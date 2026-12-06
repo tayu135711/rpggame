@@ -4,7 +4,7 @@
  *   オアシスの宝箱(一定時間ごとに出現。開けると実り・コイン。海賊に触れると消える)。
  *   やらなかったもの: ボーナスタイム(日替わり目標と役割が重なる)、波システム(船長の影の8体トリガーとぶつかる)、
  *   突進のリスク＋ダッシュ回避・海賊の巣(バランスと操作の作り直しになるため)。
- * 見せ方: 未解放のカードでも説明・出現モンスター・解放条件が見える(ジオラマはカードをタップした詳細で表示)／
+ * 見せ方: 未解放のカードは説明と解放条件だけが見え、敵名は出さない(2026/12/06 実機指摘で変更)／
  *   解放されたらトースト＋タケオの一言で一度だけ知らせる／イベントタブのNEWバッジ(ログインボーナスのバッジと共用)。
  * 実行方法: node test/test_pirate_event_visibility.js
  * event-stage.ts / island-stage.ts は関数を抜き出して vm で動かす(既存のテストと同じ形)。
@@ -300,7 +300,7 @@ check('島を出ると宝箱の参照が消える', /eventGardenChest = null;/.t
 
 // ---------- イベントステージの見せ方 ----------
 console.log('--- イベントステージの見せ方 ---');
-check('未解放のカードでも説明が見える', /event\.desc\}<br>出現: \$\{event\.enemies\}<br>🔒/.test(stageSrc));
+check('未解放のカードは説明と解放条件だけが見える(敵名なし)', /event\.desc\}<br>🔒/.test(stageSrc) && !stageSrc.includes('出現: ${event.enemies}'));
 check('未解放のカードでも解放条件が見える', stageSrc.includes('getEventStageUnlockHint(event.no)'));
 check('未解放のカードにインラインの style が無い(CSSの直書きなし)', !/style=/.test(stageSrc.match(/card\.innerHTML = unlocked[\s\S]*?`;/g)?.[0] || ''));
 check('解放通知の関数がある', /function checkEventStageUnlockNotice/.test(stageSrc));

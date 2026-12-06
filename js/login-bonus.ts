@@ -87,6 +87,9 @@ function closeLoginBonus(): void {
   // 受け取り済みの日は loginBonusLastDate が今日なので、ここで上書きしても害はない。
   loginBonusDismissedDate = getLoginBonusDate();
   if (typeof saveGame === 'function') saveGame(false);
+  // 2026/12/06 追加(タイトル作り込み): お知らせキューの次へ進む。
+  // メニューから手動で開いた場合はキューと無関係なので、active のときだけ進む。
+  finishDailyNotice('login-bonus');
 }
 
 /** アイテムを consumables に足す(お祭りの festivalGiveItem と同じ保存場所・同じ流儀)。 */
@@ -284,8 +287,122 @@ function checkLoginBonus(): void {
   // 新しい周期の自動表示より紹介を先に流す(追いかけ紹介が claimedDays を見て動くため、
   // ここで周期を進めてしまうと紹介の条件が消えてしまう)。
   if (loginBonusClaimedDays >= LOGIN_BONUS_REWARDS.length && !storyFlags.seenLoginBonusDay7Intro) return;
-  openLoginBonus();
+  // 2026/12/06 変更(タイトル作り込み): 即表示ではなくお知らせキューへ積む。
+  // 表示順は「ログインボーナス→今日のお知らせ」で、会話やメニューが
+  // 開いている間はキュー側が待つ。キューが空なら従来どおりすぐ開く。
+  enqueueDailyNotice('login-bonus');
 }
+
+/* ---------------------------------------------------------
+   お知らせの順次表示キュー (2026/12/06 追加・タイトル作り込み)
+   商業ゲームの「起動後のお知らせポップアップが順次出る」流れをお手本に、
+   島に入った直後の通知を1つずつ出す。
+   ・順序: ログインボーナス → 今日のお知らせカード(曜日イベント+釣り大会)
+   ・各ポップアップは × / とじる で閉じ、次があれば次を表示する
+   ・会話・メニュー・他モーダルが開いている間は待つ(割り込まない)
+   ・表示条件(1日1回)は従来の記録(noticeDay / weekdayNoticeDay /
+     loginBonus の日付判定)を踏襲し、記録は「実際に表示したとき」に行う
+   ・従来のトースト2本(釣り大会・曜日イベント)はこのカードに一本化した
+--------------------------------------------------------- */
+type DailyNoticeKind = 'login-bonus' | 'daily-card';
+const dailyNoticeQueue: DailyNoticeKind[] = [];
+let dailyNoticeActive: DailyNoticeKind | null = null;
+let dailyNoticeWatchId: ReturnType<typeof setTimeout> | null = null;
+let dailyNoticeCardLines: string[] = [];
+let dailyNoticeCardMarks: (() => void)[] = [];
+
+function canShowDailyNotice(): boolean {
+  if (typeof islandOverlayOpen !== 'undefined' && !islandOverlayOpen) return false;
+  if (typeof dialogueOpen !== 'undefined' && dialogueOpen) return false;
+  if (typeof isIslandMenuOpen === 'function' && isIslandMenuOpen()) return false;
+  if (loginBonusOpen) return false;
+  const card = document.getElementById('daily-notice-modal');
+  if (card && card.classList && typeof card.classList.contains === 'function' && card.classList.contains('show')) return false;
+  if (typeof (window as any).isAnyOverlayVisible === 'function' && (window as any).isAnyOverlayVisible()) return false;
+  return true;
+}
+
+function pumpDailyNoticeQueue(): void {
+  if (dailyNoticeActive !== null) return;
+  if (dailyNoticeQueue.length === 0) return;
+  if (!canShowDailyNotice()) {
+    if (dailyNoticeWatchId === null) {
+      dailyNoticeWatchId = setTimeout(() => { dailyNoticeWatchId = null; pumpDailyNoticeQueue(); }, 500);
+    }
+    return;
+  }
+  const kind = dailyNoticeQueue.shift()!;
+  dailyNoticeActive = kind;
+  if (kind === 'login-bonus') {
+    openLoginBonus();
+    // openLoginBonus が開かなかった場合(受け取り済み等)は次へ進む
+    if (!loginBonusOpen) finishDailyNotice('login-bonus');
+  } else {
+    showDailyNoticeCard();
+  }
+}
+
+function enqueueDailyNotice(kind: DailyNoticeKind): void {
+  // メニューから手動でログインボーナスを開いている最中は、キューで待たせず
+  // 従来どおりその場で開き直す(受け取り可能になった日の周期リセット等を
+  // 手動表示の上書きで反映するため)。表示中(dailyNoticeActive)の場合も
+  // 開き直しが正しいので、重複ガードより先に判定する。
+  if (kind === 'login-bonus' && loginBonusOpen) {
+    openLoginBonus();
+    return;
+  }
+  if (dailyNoticeActive === kind || dailyNoticeQueue.includes(kind)) return;
+  dailyNoticeQueue.push(kind);
+  pumpDailyNoticeQueue();
+}
+
+function finishDailyNotice(kind: DailyNoticeKind): void {
+  if (dailyNoticeActive !== kind) return;
+  dailyNoticeActive = null;
+  pumpDailyNoticeQueue();
+}
+
+/** 今日のお知らせカードへ1行分の素材を積む。markShown は表示した瞬間に呼ぶ。 */
+function queueDailyNoticeCardLine(html: string, markShown?: () => void): void {
+  dailyNoticeCardLines.push(html);
+  if (markShown) dailyNoticeCardMarks.push(markShown);
+  enqueueDailyNotice('daily-card');
+}
+
+function showDailyNoticeCard(): void {
+  const modal = document.getElementById('daily-notice-modal');
+  const body = document.getElementById('daily-notice-body');
+  if (!modal || !body || dailyNoticeCardLines.length === 0) {
+    dailyNoticeCardLines = [];
+    dailyNoticeCardMarks = [];
+    finishDailyNotice('daily-card');
+    return;
+  }
+  body.innerHTML = dailyNoticeCardLines
+    .map(line => `<div class="daily-notice-item">${line}</div>`)
+    .join('');
+  const hint = document.getElementById('daily-notice-queue-hint');
+  if (hint) hint.textContent = dailyNoticeQueue.length > 0 ? `ほか ${dailyNoticeQueue.length} 件のお知らせ` : '';
+  modal.classList.add('show');
+  modal.setAttribute('aria-hidden', 'false');
+  if (typeof SFX !== 'undefined' && typeof SFX.menu === 'function') SFX.menu();
+  // 表示したので、1日1回の記録を付ける(積んだだけでは付けない)
+  const marks = dailyNoticeCardMarks;
+  dailyNoticeCardLines = [];
+  dailyNoticeCardMarks = [];
+  marks.forEach(mark => { try { mark(); } catch (e) { /* 記録に失敗してもカードは出す */ } });
+}
+
+function closeDailyNoticeCard(): void {
+  const modal = document.getElementById('daily-notice-modal');
+  if (modal) { modal.classList.remove('show'); modal.setAttribute('aria-hidden', 'true'); }
+  finishDailyNotice('daily-card');
+}
+
+document.getElementById('btn-daily-notice-close')?.addEventListener('click', closeDailyNoticeCard);
+document.getElementById('btn-daily-notice-ok')?.addEventListener('click', closeDailyNoticeCard);
+(window as any).queueDailyNoticeCardLine = queueDailyNoticeCardLine;
+(window as any).enqueueDailyNotice = enqueueDailyNotice;
 
 document.getElementById('btn-login-bonus-claim')?.addEventListener('click', claimLoginBonus);
 document.getElementById('btn-login-bonus-close')?.addEventListener('click', closeLoginBonus);

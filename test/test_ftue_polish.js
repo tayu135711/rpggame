@@ -135,7 +135,8 @@ check('あそびかた「デコモード」節に読み替え対象のIDがあ�
   indexHtml.includes('id="help-deco-mode-text"'));
 check('デコモード節をタッチ向け(タップ/↺↻ボタン)に読み替える',
   islandHelpSrc.includes('help-deco-mode-text') &&
-  islandHelpSrc.includes('光るスポットをタップし'));
+  islandHelpSrc.includes('置く場所をタップして') &&
+  islandHelpSrc.includes('緑の輪'));
 check('デコモード内の移動先案内が端末向けの動詞を使う',
   decorationSrc.includes('function decorationTapVerb()') &&
   !decorationSrc.includes('をクリックしてね') &&

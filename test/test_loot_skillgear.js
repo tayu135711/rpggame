@@ -130,18 +130,26 @@ function loadFunctions(relFile, names, globals = {}) {
 console.log('\n[loot-skillgear] 特技変更装備の定義表');
 const defs = evalLiteral(config, 'SKILL_CHANGE_EQUIP_DEFS');
 const defByKey = Object.fromEntries(defs.map(d => [d.key, d]));
-check('定義は3品 (主人公・タケオ・スイートポテトに1品ずつ)',
-  defs.length === 3
+check('定義は6品 (主人公・タケオ・スイートポテトに2品ずつ)',
+  // 2026/12/06 変更(装備拡充): 星5の2品目 (かぜのバンダナ/おどるはっぴ/ほくほくの帽子) が加わり全6品
+  defs.length === 6
   && defByKey.bravePendant && defByKey.bravePendant.forChara === 'trainer'
   && defByKey.bigGameHook && defByKey.bigGameHook.forChara === 'takeo'
-  && defByKey.matchingRibbon && defByKey.matchingRibbon.forChara === 'sweetPotato',
+  && defByKey.matchingRibbon && defByKey.matchingRibbon.forChara === 'sweetPotato'
+  && defByKey.windBandana && defByKey.windBandana.forChara === 'trainer' && defByKey.windBandana.rarity === 5
+  && defByKey.danceHappi && defByKey.danceHappi.forChara === 'takeo' && defByKey.danceHappi.rarity === 5
+  && defByKey.hokuhokuHat && defByKey.hokuhokuHat.forChara === 'sweetPotato' && defByKey.hokuhokuHat.rarity === 5,
   JSON.stringify(defs.map(d => d.key)));
 check('装備名と技名は設計どおり',
   defByKey.bravePendant.name === 'ゆうきのペンダント' && defByKey.bravePendant.skill.name === 'ゆうきの連撃'
   && defByKey.bigGameHook.name === '大物の釣り針' && defByKey.bigGameHook.skill.name === '大物一本釣り'
-  && defByKey.matchingRibbon.name === 'おそろいのリボン' && defByKey.matchingRibbon.skill.name === 'やさしいお茶会');
+  && defByKey.matchingRibbon.name === 'おそろいのリボン' && defByKey.matchingRibbon.skill.name === 'やさしいお茶会'
+  && defByKey.windBandana.name === 'かぜのバンダナ' && defByKey.windBandana.skill.name === 'かぜきり'
+  && defByKey.danceHappi.name === 'おどるはっぴ' && defByKey.danceHappi.skill.name === 'さかなダンス'
+  && defByKey.hokuhokuHat.name === 'ほくほくの帽子' && defByKey.hokuhokuHat.skill.name === 'ほくほくガード');
 check('目玉プールの解禁ステージは加入後 (主人公3 / タケオ5 / スイートポテト14)',
-  defByKey.bravePendant.minStage === 3 && defByKey.bigGameHook.minStage === 5 && defByKey.matchingRibbon.minStage === 14);
+  defByKey.bravePendant.minStage === 3 && defByKey.bigGameHook.minStage === 5 && defByKey.matchingRibbon.minStage === 14
+  && defByKey.windBandana.minStage === 10 && defByKey.danceHappi.minStage === 12 && defByKey.hokuhokuHat.minStage === 15);
 check('部位は頭/服/足のいずれか、レア度は範囲内',
   defs.every(d => ['頭', '服', '足'].includes(d.part) && d.rarity >= 1 && d.rarity <= 5));
 
@@ -284,9 +292,10 @@ console.log('\n[loot-skillgear] アイテム生成');
 /* ================= 入手経路: 目玉プール ================= */
 console.log('\n[loot-skillgear] 入手経路: 金の宝箱の目玉プール');
 const specialPool = evalLiteral(maze, 'CHEST_SPECIAL_POOL');
-check('CHEST_SPECIAL_POOL に3品のキーが入っている',
+check('CHEST_SPECIAL_POOL に特技変更装備6品のキーが入っている',
   // 2026/12/06 変更(船移動 Phase 4): 船パーツ7品 (kind: 'shipPart') が加わり全10品になった
-  specialPool.length === 10 && ['bravePendant', 'bigGameHook', 'matchingRibbon'].every(k => specialPool.some(e => e.key === k)));
+  // 2026/12/06 変更(装備拡充): 特技変更3品+効果つき5品が加わり全18品になった
+  specialPool.length === 18 && ['bravePendant', 'bigGameHook', 'matchingRibbon', 'windBandana', 'danceHappi', 'hokuhokuHat'].every(k => specialPool.some(e => e.key === k)));
 {
   const mazeFns2 = loadFunctions('js/maze-generate.ts', ['getAvailableChestSpecialEntries'], {
     CHEST_SPECIAL_POOL: specialPool,
@@ -296,33 +305,36 @@ check('CHEST_SPECIAL_POOL に3品のキーが入っている',
   check('ステージ1では何も出ない (解禁前)', mazeFns2.getAvailableChestSpecialEntries(1).length === 0);
   check('ステージ3ではペンダントだけ', JSON.stringify(mazeFns2.getAvailableChestSpecialEntries(3).map(e => e.key)) === '["bravePendant"]');
   check('ステージ5ではペンダント+釣り針', JSON.stringify(mazeFns2.getAvailableChestSpecialEntries(5).map(e => e.key)) === '["bravePendant","bigGameHook"]');
-  check('ステージ14では3品全部', mazeFns2.getAvailableChestSpecialEntries(14).length === 3);
-  check('イベント (101) は実効13扱いでリボンは出ない', JSON.stringify(mazeFns2.getAvailableChestSpecialEntries(101).map(e => e.key)) === '["bravePendant","bigGameHook"]');
+  // 2026/12/06 変更(装備拡充): 2品目 (バンダナ10/はっぴ12) が加わり、ステージ14では特技変更5品
+  // (このハーネスでは効果つき・船パーツは定義スタブが無いため出ない)
+  check('ステージ14では特技変更5品 (ほくほくの帽子は15から)', JSON.stringify(mazeFns2.getAvailableChestSpecialEntries(14).map(e => e.key)) === '["bravePendant","bigGameHook","matchingRibbon","windBandana","danceHappi"]');
+  check('イベント (101) は実効13扱いでリボンと帽子は出ない', JSON.stringify(mazeFns2.getAvailableChestSpecialEntries(101).map(e => e.key)) === '["bravePendant","bigGameHook","windBandana","danceHappi"]');
   const mazeFnsOwned = loadFunctions('js/maze-generate.ts', ['getAvailableChestSpecialEntries'], {
     CHEST_SPECIAL_POOL: specialPool,
     getSkillChangeEquipDef: getDefStub,
     playerEquipInventory: [{ skillChangeKey: 'bravePendant' }],
   });
   check('所持済みのペンダントはプールから外れる',
-    JSON.stringify(mazeFnsOwned.getAvailableChestSpecialEntries(14).map(e => e.key)) === '["bigGameHook","matchingRibbon"]');
+    JSON.stringify(mazeFnsOwned.getAvailableChestSpecialEntries(14).map(e => e.key)) === '["bigGameHook","matchingRibbon","windBandana","danceHappi"]');
   // カテゴリ抽選: 目玉帯を引いたとき、出せる項目があれば special、無ければ equip
-  const fakeMath = { random: () => 0.60, floor: Math.floor, max: Math.max, min: Math.min };
+  // (2026/12/06 宝箱レア度: 金の重みは 家具55/装備25/目玉15/コイン5、目玉帯は80〜95%)
+  const fakeMath = { random: () => 0.85, floor: Math.floor, max: Math.max, min: Math.min };
   const rollWith = loadFunctions('js/maze-generate.ts', ['rollChestLootCategory'], {
     CHEST_SPECIAL_POOL: specialPool,
     getAvailableChestSpecialEntries: () => [{ key: 'bravePendant' }],
-    window: { GOLDEN_CHEST_LOOT_WEIGHTS: { equip: 55, special: 25, coin: 20 }, CHEST_LOOT_WEIGHTS: { coin: 40, item: 35, equip: 25 } },
+    window: { GOLDEN_CHEST_LOOT_WEIGHTS: { furniture: 55, equip: 25, special: 15, coin: 5 }, CHEST_LOOT_WEIGHTS: { coin: 40, item: 35, equip: 25 } },
     Math: fakeMath,
     currentStageNo: 5,
   });
-  check('金: 目玉帯+出せる項目あり → special', rollWith.rollChestLootCategory(true) === 'special');
+  check('金: 目玉帯+出せる項目あり → special', rollWith.rollChestLootCategory('gold') === 'special');
   const rollWithout = loadFunctions('js/maze-generate.ts', ['rollChestLootCategory'], {
     CHEST_SPECIAL_POOL: specialPool,
     getAvailableChestSpecialEntries: () => [],
-    window: { GOLDEN_CHEST_LOOT_WEIGHTS: { equip: 55, special: 25, coin: 20 }, CHEST_LOOT_WEIGHTS: { coin: 40, item: 35, equip: 25 } },
+    window: { GOLDEN_CHEST_LOOT_WEIGHTS: { furniture: 55, equip: 25, special: 15, coin: 5 }, CHEST_LOOT_WEIGHTS: { coin: 40, item: 35, equip: 25 } },
     Math: fakeMath,
     currentStageNo: 5,
   });
-  check('金: 目玉帯+出せる項目なし → equip に合流', rollWithout.rollChestLootCategory(true) === 'equip');
+  check('金: 目玉帯+出せる項目なし → equip に合流', rollWithout.rollChestLootCategory('gold') === 'equip');
   check('openChest に special 分岐がある', maze.includes("lootCategory === 'special'") && maze.includes('createSkillChangeEquipItem'));
   const gachaBody = extractFunctionSource(stripTypes('js/island-shop.ts'), 'createEquipItem');
   check('ガチャ・通常生成 (createEquipItem) は skillChangeKey を付けない',
@@ -379,7 +391,7 @@ console.log('\n[loot-skillgear] ラベル表示とセーブ互換');
     cfgFns.getEquipSkillChangeLabel({ skillChangeKey: 'bravePendant' }));
   check('通常装備のラベルは空', cfgFns.getEquipSkillChangeLabel({}) === '' && cfgFns.getEquipSkillChangeLabel(null) === '');
   check('装備画面にラベル表示がある', dex.includes('getEquipSkillChangeLabel'));
-  check('合成結果の表示にラベルがある', fusion.includes('getEquipSkillChangeLabel'));
+  check('ダイヤショップの購入結果の表示にラベルがある(旧ガチャ結果の置き換え)', shop.includes('getEquipSkillChangeLabel') && shop.includes('getEquipSpecialEffectLabel'));
   check('宝箱ポップアップにラベルがある', maze.includes('getEquipSkillChangeLabel'));
   check('セーブに skillChangeKey を書き出す', save.includes('skillChangeKey: it.skillChangeKey'));
   check('EquipItemLike の skillChangeKey は任意項目 (旧セーブ安全)', save.includes('skillChangeKey?: string'));

@@ -11,7 +11,7 @@ const helpCloseButton = document.getElementById('btn-help-close');
 // 島NPCのヒント書き換え(2026/12/05 FTUE監査)と同じ流儀。
 const helpDecoModeText = document.getElementById('help-deco-mode-text');
 if (helpDecoModeText && typeof isCoarsePointerDevice === 'function' && isCoarsePointerDevice()) {
-  helpDecoModeText.textContent = '島メニューの「島をデコる」を押すと上空から島を見下ろします。光るスポットをタップし、家具を選んで、↺↻ボタン（スティックの左右でも回せます）で向きを決めて設置します。「もどる」で通常視点に戻ります。';
+  helpDecoModeText.textContent = '島メニューの「島をデコる」を押すと上空から島を見下ろします。「家具をえらぶ」で家具を選び、置く場所をタップして、緑の輪が出たら「ここに置く」で設置します。向きは↺↻ボタンで変えられます。置いた家具をタップすると移動・回転・片付けができ、「元に戻す」も使えます。「おわる」で通常視点に戻ります。';
 }
 
 function openHelpBook(): void {

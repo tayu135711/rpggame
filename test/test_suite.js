@@ -1810,7 +1810,7 @@ test('宝箱の報酬表示はキラキラ・ガチャ音を使わず、控え�
   const maze = readSrc('js/maze-generate.ts');
   const popup = maze.slice(maze.indexOf('function showChestLootPopup'), maze.indexOf('function openChest'));
   assert.match(popup, /window\.SFX\.coin\(\)/, '結果表示音は短いコイン音');
-  assert.ok(!popup.includes('window.SFX.gacha()'), 'ガチャの派手な音は鳴らさない');
+  assert.ok(!popup.includes('window.SFX.fanfare()'), 'ファンファーレの派手な音は鳴らさない');
   assert.match(readSrc('js/audio.ts'), /chest\(\)\s*\{\s*\[440, 587, 698\][^\n]*0\.075/);
   assert.match(readSrc('css/style.css'), /#chest-loot-box\s*\{[^}]*animation: chestBoxPop 0\.22s ease-out;/);
 });
@@ -2069,8 +2069,12 @@ test('港の方角に、外周の岩の「あき」がある(桟橋の通路が�
   const { port, gaps } = readPortLayout();
   const deg = (Math.atan2(port.x, port.z) * 180 / Math.PI + 360) % 360; // x=sin, z=cos 基準
   assert.ok(gaps.some(g => deg >= g.from && deg <= g.to), `港の角度 ${deg.toFixed(1)}° が岩のあき ${JSON.stringify(gaps)} に入っていない`);
-  // 14°刻みで岩を置く時、通路(幅±0.9=半径8.65で約±6°)にかかる岩はすべて外れていること
-  for (let rock = 0; rock < 360; rock += 14) {
+  // 岩の刻みは実装(island-scene.ts の buildBoundaryRocks)から読み取る。
+  // その刻みで岩を置く時、通路(幅±0.9=半径8.65で約±6°)にかかる岩はすべて外れていること
+  const stepMatch = readSrc('js/island-scene.ts').match(/for \(let deg = 0; deg < 360; deg \+= (\d+)\)/);
+  assert.ok(stepMatch, '境界岩の刻みが読み取れない');
+  const rockStep = Number(stepMatch[1]);
+  for (let rock = 0; rock < 360; rock += rockStep) {
     const diff = Math.min(Math.abs(rock - deg), 360 - Math.abs(rock - deg));
     if (diff <= 8) assert.ok(gaps.some(g => rock >= g.from && rock <= g.to), `通路に近い岩 ${rock}° があきから漏れている`);
   }
@@ -2397,7 +2401,7 @@ test('賞味期限切れ(おいしさの期限)は食べても安全: 食中毒�
 
 test('あそびかたヘルプ: 鮮度と期限・冷蔵庫・食中毒・魚の傷みを説明している(古い説明は残っていない)', () => {
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
-  const help = html.slice(html.indexOf('id="help-modal"'), html.indexOf('id="gacha-modal"'));
+  const help = html.slice(html.indexOf('id="help-modal"'), html.indexOf('id="party-modal"'));
   ['鮮度と期限', '冷蔵庫(ボックス)', '食中毒', '栄養とバランス', 'バランス総攻撃', '消費期限', '賞味期限', '10分の1', '元に戻りません', '魚の消費期限', '新鮮のごほうび・食べ頃', '追熟'].forEach(w => {
     assert.ok(help.includes(w), `ヘルプに「${w}」の説明があること`);
   });
@@ -2642,7 +2646,7 @@ test('ステージ5寄り道: 精霊の光2つで小さな聖域を開く', () =
     assert(main.includes('chestJustPressed') && main.includes('openChest(chest)'), '近接キーで直接開封する');
     assert(!main.includes('showChestConfirm'), '確認ダイアログの関数自体が無い(2026/12/03 dvで削除)');
     assert(maze.includes('playChestOpenAnimation(chest, chest.isGolden || chest.isBossReward)'), '特別箱で掲げる演出を呼ぶ');
-    assert(trainer.includes('u.armR.rotation.x') && trainer.includes('rewardMesh'), '右手と獲得アイテムの演出がある');
+    assert(trainer.includes('u.armR.rotation.x') && trainer.includes('joy: special'), '右手の演出と金の宝箱の喜びモーションがある');
   });
   test('会話演出: 主人公以外の声チップと話者アニメーションがある', () => {
     const story = fs.readFileSync(path.join(__dirname, '..', 'js/story.ts'), 'utf8');
@@ -2659,23 +2663,25 @@ test('ステージ5寄り道: 精霊の光2つで小さな聖域を開く', () =
     assert(story.includes('dialogueSpeakerRegistry') && story.includes('item.names.includes(speaker)'), '登録済み話者を検索する');
     assert(maze.includes('dialogueSpeakerNames') && maze.includes('dialogueSpeakerRegistry'), '村人の会話名とモデルを登録する');
   });
-  test('特別宝箱: 掲げるアイテム名を実報酬へ差し替える', () => {
+  test('特別宝箱: 宝箱の上のお宝名を実報酬へ差し替える', () => {
     const maze = fs.readFileSync(path.join(__dirname, '..', 'js/maze-generate.ts'), 'utf8');
     const trainer = fs.readFileSync(path.join(__dirname, '..', 'js/models-trainer.ts'), 'utf8');
     assert(maze.includes('setChestRewardShowcase(showcaseIcon, showcaseName)'), '報酬確定後に展示内容を更新する');
-    assert(trainer.includes('setChestRewardShowcase') && trainer.includes('CanvasTexture'), '手元にアイコンと報酬名を表示する');
+    assert(trainer.includes('attachChestShowcaseLabel(icon, name)'), '宝箱の上のお宝に実報酬名を付ける');
   });
-  test('金の宝箱: ボス報酬にも固定IDが付き、再訪で復活しない', () => {
+  test('金の宝箱: ボス報酬にも固定IDが付き、通常宝箱は再訪で復活しない', () => {
     const maze = fs.readFileSync(path.join(__dirname, '..', 'js/maze-generate.ts'), 'utf8');
     assert(maze.includes("stage${currentStageNo || 1}-boss-reward-chest"), 'ボス報酬の金箱にステージ固定IDがある');
-    assert(maze.includes('if (id && openedChestIds.has(id)) return;'), '開封済みIDで生成を抑止する');
+    assert(maze.includes('if (!isBossReward && id && openedChestIds.has(id)) return false;'), '通常宝箱は開封済みIDで生成を抑止する');
   });
   // 2026/11/10 追加: クリア済みステージで金の宝箱が出ず、島(祭壇)へ戻れなくなる不具合の再発防止
-  test('金の宝箱: 開封済みで出さなかったときは false を返し、ボス撃破処理は「宝箱なし」の帰還にする', () => {
+  // 2026/12/06 変更(宝箱レア度): ボスの金の宝箱は再戦時にも出現する (初回=証のみ、再戦=装備1品)
+  test('金の宝箱: ボス宝箱は再戦でも出現し、通常宝箱は開封済みなら false を返す', () => {
     const maze = fs.readFileSync(path.join(__dirname, '..', 'js/maze-generate.ts'), 'utf8').replace(/\r\n/g, '\n');
     const cmds = fs.readFileSync(path.join(__dirname, '..', 'js/battle-commands.ts'), 'utf8').replace(/\r\n/g, '\n');
     assert(maze.includes('isBossReward: boolean = false): boolean {'), 'spawnChest が出したかどうかを返す');
-    assert(maze.includes('if (id && openedChestIds.has(id)) return false;'), '開封済みなら false');
+    assert(maze.includes('if (!isBossReward && id && openedChestIds.has(id)) return false;'), '通常宝箱は開封済みなら false、ボス宝箱は再戦でも出す');
+    assert(maze.includes('isFirstClearReward'), 'ボス宝箱は初回かどうかを持つ (初回=証のみ)');
     assert(cmds.includes("chestSpawned = window.spawnChest(0, -8, true, null, true) !== false;"), '通常ボスは spawnChest の結果で宝箱の有無を決める');
     assert(!/window\.spawnChest\(0, -8, true, null, true\);\n\s*chestSpawned = true;/.test(cmds), '出たかどうかを見ずに chestSpawned=true にしない');
   });
@@ -2702,15 +2708,15 @@ test('島デコ: 設置済みデコを解放済みの空きスポットへ移動
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   const decoration = fs.readFileSync(path.join(__dirname, '..', 'js', 'island-decoration.ts'), 'utf8');
   const css = fs.readFileSync(path.join(__dirname, '..', 'css', 'style.css'), 'utf8');
-  assert.ok(html.includes('id="btn-decoration-editor-move"'), '場所をかえるボタンがある');
-  assert.ok(decoration.includes('decorationMoveSourceSlotId'), '移動元を保持する');
-  assert.ok(decoration.includes('空いているスポットを えらんでね'), '占有済みスポットへの誤移動を防ぐ');
+  assert.ok(html.includes('id="btn-decoration-editor-move"'), '動かすボタンがある');
+  assert.ok(decoration.includes('decorationPlacementSource') && decoration.includes("startDecorationPlacement('move'"), '移動元を配置プレビューで保持する');
+  assert.ok(decoration.includes('このスポットにはもう置いてあるよ'), '占有済みスポットへの誤移動を防ぐ');
   assert.ok(decoration.includes('moveDecorationToSlot') && decoration.includes('registerIslandDynamicObstacle'), '移動後の配置と当たり判定を更新する');
   assert.ok(decoration.includes('saveGame(false)'), '移動結果を保存する');
   const rotatePanel = html.match(/<div id="decoration-rotate-panel"[^>]*>/)?.[0] || '';
-  assert.ok(!rotatePanel.includes('bottom:'), '回転パネルの位置をインラインで固定しない');
-  assert.ok(css.includes('body.decoration-editing #decoration-rotate-panel { bottom: max(160px'), 'PCで操作バーの上に回転パネルを配置する');
-  assert.ok(css.includes('body.decoration-editing #decoration-rotate-panel { bottom: max(176px'), 'スマホで操作バーの上に回転パネルを配置する');
+  assert.ok(!rotatePanel.includes('bottom:'), '配置パネルの位置をインラインで固定しない');
+  assert.ok(css.includes('.decoration-placement-panel') && css.includes('bottom: max(76px'), 'PCで縮んだ操作バーの上に配置パネルを配置する');
+  assert.ok(css.includes('bottom: max(72px'), 'スマホ横持ちでも縮んだ操作バーの上に配置パネルを配置する');
 });
 
 test('島デコ: 噴水・岩に加えて街灯・ベンチ・ヤシの木を移動して保存できる', () => {
@@ -2720,7 +2726,7 @@ test('島デコ: 噴水・岩に加えて街灯・ベンチ・ヤシの木を移
   assert.ok(scene.includes("id: `lamp-${index}`") && scene.includes("id: `bench-${index}`") && scene.includes("id: `tree-${index}`"), '景観物が可動対象として登録される');
   assert.ok(scene.includes('props: Record<string, { x: number; z: number }>') && scene.includes('props,') && scene.includes('state?.props'), '景観物の位置がセーブ・ロード対象になる');
   assert.ok(scene.includes('island-decoration:${id}') && stage.includes('movableDecorationTargets.forEach'), '移動後の障害物位置も更新される');
-  assert.ok(decoration.includes('DECORATION_SLOTS.some') && decoration.includes('source.id.startsWith(\'boundary-rock-\')'), '固定スポットを避け、外周の岩だけ外周に沿って移動する');
+  assert.ok(decoration.includes('DECORATION_SLOTS.some') && decoration.includes("target.id.startsWith('boundary-rock-')"), '固定スポットを避け、外周の岩だけ外周に沿って移動する');
   assert.ok(scene.includes('islandShop.position.set(-6.5, 0, -2.6)') && scene.includes('islandHouse.position.set(6.5, 0, -2.6)'), '店や家の建物は移動対象に含めない');
 });
 

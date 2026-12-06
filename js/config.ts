@@ -553,20 +553,28 @@ const MAX_PARTY    = 3;
 const FOLLOW_GAP   = 1.3;
 const FOLLOW_SPEED = PLAYER_SPEED * 1.15;
 
-/* ---- ガチャコスト ---- */
-// 2026/12/02 変更(ダイヤショップ刷新): ダイヤをもっと高額な特別な通貨にするため、
-// プレミアムそうびガチャを 3→20ダイヤに値上げした。収入はステージ初クリア+1・
-// 24時間ぶりの再開+1・クエスト報酬が少しだけなので、20ダイヤは貯めて買う目玉商品。
-const GACHA_COST_PREMIUM_EQUIP = 20;  // ダイヤ消費(プレミアムそうびガチャ) 2026/08/04修正: 8→3 / 2026/12/02刷新: 3→20
-// 2026/12/02 追加(ダイヤショップ刷新): 新商品3つの価格と効果。
+/* ---- ダイヤショップの価格 ---- */
+// 2026/12/06 変更(ガチャ削除): ガチャはすべて廃止した(kani決定)。栄養の余韻つき
+// 星4装備はダイヤショップの直接購入(部位選択・確定)に置き換えた。価格は旧
+// プレミアムそうびガチャと同じ20ダイヤで、ダイヤの目玉の使い道を保つ。
+// 収入はステージ初クリア+1・24時間ぶりの再開+1・クエスト報酬が少しだけなので、
+// 20ダイヤは貯めて買う目玉商品という位置づけはそのまま。
+const DIAMOND_NUTRITION_EQUIP_PRICE = 20;  // 栄養の余韻つき星4装備(部位選択・確定購入)
+// 2026/12/02 追加(ダイヤショップ刷新): 新商品の価格と効果。
 const DIAMOND_EXP_BOOST_PRICE       = 5;   // けいけんブースト(次の3戦けいけんち2倍)
-const DIAMOND_RARE_FOOD_GACHA_PRICE = 10;  // レア食材ガチャ(レアなモンスター1体・★3以上確定)
 const DIAMOND_SWEET_SCENT_PRICE    = 5;   // あまい香り(次の1回の捕獲だけ成功率アップ)
 const EXP_BOOST_MULT = 2;     // けいけんブーストの倍率
 const EXP_BOOST_BATTLES = 3;  // けいけんブースト1個ぶんの戦数
 const SWEET_SCENT_CATCH_MULT = 1.5; // あまい香りの捕獲率アップ倍率
 const SPECIAL_EQUIP_EFFECT_LABELS: Record<string, string> = {
   nutritionEcho: '栄養の余韻：最初の栄養連携を1回だけ保存',
+  // 2026/12/06 追加(装備拡充): 効果つき装備 (EFFECT_EQUIP_DEFS) の効果文。
+  // 装備画面・宝箱の表示はこの表を引くので、効果の説明はここに書く。
+  nutrientBoost: '戦闘開始時、ランダムで栄養素が1つ増える',
+  startAtkBuff: '戦闘開始時、こうげき力が2ターン15%上がる',
+  startSpdBuff: '戦闘開始時、すばやさが3ターン20%上がる',
+  regen: 'ラウンド終了時、最大HPの3%回復する',
+  atkDownOnHit: 'こうげき時50%で、敵のこうげき力を3ターン25%下げる',
 };
 function getEquipSpecialEffectLabel(effectId: string | undefined | null): string {
   return effectId ? (SPECIAL_EQUIP_EFFECT_LABELS[effectId] || '特別な効果') : '';
@@ -640,6 +648,47 @@ const SKILL_CHANGE_EQUIP_DEFS: SkillChangeEquipDef[] = [
       desc: 'みかた全員の HPを 回復する お茶会',
     },
   },
+  // 2026/12/06 追加(装備拡充): 各キャラ2品目。いずれも星5で、入手は金の宝箱の
+  // 目玉プールのみ (minStage 以降)。技の期待値は元の技の ±15% 以内
+  // (検証: test_loot_star5_effects.js)。
+  {
+    key: 'windBandana', name: 'かぜのバンダナ', part: '頭', rarity: 5,
+    forChara: 'trainer', charaName: '主人公', minStage: 10,
+    // ゆうきの一撃 (1.3倍/MP8) → 威力を少し落として攻撃力ダウンを付けた技。
+    // ダメージ期待値は 1.2/1.3 = 0.92倍。デバフ (50%で2ターン15%ダウン) の
+    // 期待値ぶんを足すと元の技とほぼ同等になる。MP9 が追加効果の対価。
+    skill: {
+      role: 'attack', name: 'かぜきり', dmgMult: 1.2, mpCost: 9,
+      atkDebuffMult: 0.85, debuffTurns: 2, hitRate: 0.5,
+      effectElement: 'nature', motion: 'slash',
+      desc: '敵1体に かぜの こうげき。50%の確率で 敵のこうげき力を下げる',
+    },
+  },
+  {
+    key: 'danceHappi', name: 'おどるはっぴ', part: '服', rarity: 5,
+    forChara: 'takeo', charaName: 'タケオ', minStage: 12,
+    // 一本釣りスラッシュ (1.35倍/MP9) → 威力を落としてこんらんを付けた技。
+    // ダメージ期待値は 1.2/1.35 = 0.89倍。こんらん (20%・2ターン) は敵の行動を
+    // 50%で味方側へそらすため、その期待値ぶんで元の技に並ぶ。MP11 が対価。
+    skill: {
+      role: 'attack', name: 'さかなダンス', dmgMult: 1.2, mpCost: 11,
+      confuseChance: 0.2, confuseTurns: 2,
+      effectElement: 'water', motion: 'spin',
+      desc: '敵1体に おどりの こうげき。20%の確率で こんらんさせる',
+    },
+  },
+  {
+    key: 'hokuhokuHat', name: 'ほくほくの帽子', part: '頭', rarity: 5,
+    forChara: 'sweetPotato', charaName: 'スイートポテト', minStage: 15,
+    // みんな応援！ (こうげき+25%・会心+25%/3ターン/MP10) → 回復+攻撃アップの複合。
+    // 回復18%とこうげき+15% (3ターン) の合計期待値は、元の技とほぼ同等
+    // (検証: test_loot_star5_effects.js の戦闘シミュレーション)。MP11 が対価。
+    skill: {
+      role: 'buff', name: 'ほくほくガード', healPct: 0.18, atkBuffMult: 1.15, buffTurns: 3, mpCost: 11,
+      effectElement: 'fire', motion: 'buff',
+      desc: 'みかた全員の HPを 回復し、こうげき力を 少し上げる',
+    },
+  },
 ];
 function getSkillChangeEquipDef(key: string | null | undefined): SkillChangeEquipDef | null {
   if (!key) return null;
@@ -654,6 +703,74 @@ function getEquipSkillChangeLabel(item: { skillChangeKey?: string } | null | und
   return def ? `とくぎ変更：${def.skill.name}（${def.charaName}専用）` : '';
 }
 window.getEquipSkillChangeLabel = getEquipSkillChangeLabel;
+
+/* ---------------------------------------------------------
+   効果つき装備 (2026/12/06 追加・装備拡充)
+   ステータス補正だけでなく、戦闘中に効果が発動する固定装備。
+   アイテムは effectEquipKey (この表への参照) と specialEffect (効果ID) を持ち、
+   効果の実体はこの表の数値で決まる (セーブに効果定義を持たせない)。
+   ステータス補正は「効果の価値ぶん」を差し引くため statRarity (星−1) の
+   部位スケールで出す。同格のステータス装備と比べて合計の期待値が
+   ±15%程度に収まるよう調整済み (検証: test_loot_star5_effects.js)。
+   効果の適用は party.ts の EquipEffect 系ヘルパーが行い、本編の戦闘経路
+   (battle-ui.ts / battle-commands.ts) からだけ呼ばれる。対戦 (PvP) は
+   別エンジンのため効果は持ち込まれない (特技変更装備 Phase 4 と同じ扱い)。
+   入手は金の宝箱の目玉プール・ボス再戦宝箱 (BOSS_STAR5_DROP_TABLE)・
+   試練 (EX) のボス報酬箱。店とガチャには入れない。
+--------------------------------------------------------- */
+interface EffectEquipDef {
+  /** セーブ・内部参照用の固定キー (アイテムの effectEquipKey と対応) */
+  key: string;
+  /** 装備の名前 */
+  name: string;
+  /** 部位 (頭/服/足) */
+  part: EquipPartKey;
+  /** レア度 (表示と売却価格に使う) */
+  rarity: Rarity;
+  /** ステータス補正を引く星 (効果の価値ぶんを差し引いた値) */
+  statRarity: Rarity;
+  /** 効果の識別子 (SPECIAL_EQUIP_EFFECT_LABELS のキーと対応) */
+  effectId: 'nutrientBoost' | 'startAtkBuff' | 'startSpdBuff' | 'regen' | 'atkDownOnHit';
+  /** 金の宝箱の目玉プールに入る最低ステージ */
+  minStage: number;
+  /** バフ系: 倍率と持続ターン */
+  buffMult?: number;
+  buffTurns?: number;
+  /** 継続回復: ラウンド終了時に回復する最大HPの割合 */
+  regenPct?: number;
+  /** 攻撃時デバフ: 発動率・敵の攻撃力倍率・持続ターン */
+  debuffChance?: number;
+  debuffMult?: number;
+  debuffTurns?: number;
+}
+const EFFECT_EQUIP_DEFS: EffectEquipDef[] = [
+  {
+    key: 'manpukuHat', name: 'まんぷくの帽子', part: '頭', rarity: 5, statRarity: 4,
+    effectId: 'nutrientBoost', minStage: 9,
+  },
+  {
+    key: 'cheerMantle', name: 'はげましのマント', part: '服', rarity: 4, statRarity: 3,
+    effectId: 'startAtkBuff', minStage: 5, buffMult: 1.15, buffTurns: 2,
+  },
+  {
+    key: 'windSocks', name: 'はやてのくつした', part: '足', rarity: 4, statRarity: 3,
+    effectId: 'startSpdBuff', minStage: 6, buffMult: 1.2, buffTurns: 3,
+  },
+  {
+    key: 'moistNecklace', name: 'うるおいの首飾り', part: '頭', rarity: 5, statRarity: 4,
+    effectId: 'regen', minStage: 11, regenPct: 0.03,
+  },
+  {
+    key: 'stickyApron', name: 'ねばねばエプロン', part: '服', rarity: 5, statRarity: 4,
+    effectId: 'atkDownOnHit', minStage: 12, debuffChance: 0.5, debuffMult: 0.75, debuffTurns: 3,
+  },
+];
+function getEffectEquipDef(key: string | null | undefined): EffectEquipDef | null {
+  if (!key) return null;
+  return EFFECT_EQUIP_DEFS.find(d => d.key === key) || null;
+}
+window.getEffectEquipDef = getEffectEquipDef;
+window.EFFECT_EQUIP_DEFS = EFFECT_EQUIP_DEFS;
 
 /* ---------------------------------------------------------
    雑魚専用装備 (2026/12/06 追加・宝箱と装備の見直し Phase 3)
@@ -736,10 +853,9 @@ if (typeof ISLAND_GROWTH_MILESTONE_B !== 'undefined' && ISLAND_GROWTH_MILESTONE_
 const FUSION_COST_COINS        = 80;  // 合成1回あたりのコイン消費
 const DIAMOND_CATCH_INSURANCE_PRICE  = 3; // 「もういっかい!」(捕獲保険)の価格(ダイヤ) 2026/12/02刷新: 2→3
 const DIAMOND_DECORATION_WILLOWISP_PRICE = 3; // 限定かざりもの「ウィルオウィスプ」の価格(ダイヤ) 2026/12/03追加(cz)
-/** プレミアムそうびガチャの最低保証レアリティ(2026/07/23 決定・数値は暫定) */
-const PREMIUM_GACHA_MIN_RARITY = 5; // ダイヤショップ限定。特別な星5装備だけを出す。
-// 2026/12/03 削除(バグ修正の弾): 通常そうびガチャ(300コイン)は廃止(kani決定)。
-// GACHA_COST_EQUIP(300)と REGULAR_GACHA_MIN_RARITY(3)も一緒に削除した。
+// 2026/12/06 削除(ガチャ削除): プレミアムそうびガチャは廃止し、栄養の余韻つき
+// 星4装備はダイヤショップの直接購入に置き換えた。星5は店に置かず宝箱側で出す
+// 方針(装備拡充)はそのまま。既に所持しているガチャ産の装備はそのまま使える。
 
 /* =========================================================
    レアリティ共通テーブル
@@ -781,7 +897,7 @@ function rollRarity(): Rarity {
 }
 
 /**
- * 最低保証つきの重み付きランダムでレアリティを返す(プレミアムそうびガチャ用)
+ * 最低保証つきの重み付きランダムでレアリティを返す(値引きシール個体の捕獲など)
  * @param {number} minRarity - このレアリティ以上が確定で出る(1〜5)
  * @returns {number} minRarity〜5
  */
@@ -799,7 +915,7 @@ function rollRarityWithFloor(minRarity: Rarity): Rarity {
 /**
  * 上限つきの重み付きランダムでレアリティを返す (2026/08/04 追加。通常の宝箱用)
  * rollRarityWithFloor()の逆で、maxRarity以下だけの範囲から抽選する。
- * ガチャ=星3以上確定、通常の宝箱=星1・2のみ、黄金の宝箱=フルレンジ、と役割を分けるために追加した。
+ * 通常の宝箱=星1・2のみ、黄金の宝箱=フルレンジ、と役割を分けるために追加した。
  * @param {number} maxRarity - この値以下のレアリティのみ出る(1〜5)
  * @returns {number} 1〜maxRarity
  */
@@ -818,7 +934,7 @@ function rollRarityCapped(maxRarity: Rarity): Rarity {
    金の宝箱のレア度をステージ進行で段階的にする (2026/12/03 追加・cz デコレ刷新)
    従来は金の宝箱=rollRarity()のフルレンジ(☆1:40%/☆2:30%/☆3:18%/☆4:9%/☆5:3%)で、
    最初のステージでも☆4・☆5が出ていた。ステージが進むほど高いレア度が出やすくする。
-   ふつうの宝箱(☆2まで)はそのまま。装備ガチャ・でんぱガチャはこの対象外。
+   ふつうの宝箱(☆2まで)はそのまま。
    イベントステージ(101・102・104)は13〜16段と同じ扱いにする。
 ========================================================= */
 const GOLDEN_CHEST_RARITY_TIERS: Array<{ minStage: number; weights: number[] }> = [
@@ -846,17 +962,22 @@ function rollGoldenChestRarity(stageNo: number | null | undefined): Rarity {
 window.rollGoldenChestRarity = rollGoldenChestRarity;
 
 /**
- * 宝箱の報酬カテゴリ抽選の重み (2026/12/06 変更・宝箱見直し Phase 1)
- * 宝箱は「カテゴリを1つだけ引いて、1品だけ出す」方式に変更した。
- * ふつう: コイン40 / 消耗アイテム35 / 装備(★2まで)25。
- * 金: 装備(進行ティア)55 / 目玉(特技変更装備・船パーツ等の専用プール)25 / コイン大20。
- * 目玉プールが空の期間は、目玉を引いても装備に合流する(プールの口だけ先に用意)。
- * 以前あった家具抽選(ふつう15%・金40%)は廃止し、宝箱限定だった家具3種は
- * おまつり屋台・どうぐやへ移行した(island-decoration.ts / festival-stage.ts 参照)。
+ * 宝箱の報酬カテゴリ抽選の重み (2026/12/06 変更・宝箱レア度)
+ * 宝箱は「カテゴリを1つだけ引いて、1品だけ出す」方式 (一宝箱には一景品)。
+ * レア度はブロンズ/銀/金/ボスの金の4種:
+ *  ブロンズ: コイン40 / 消耗アイテム35 / 装備(★2まで)25 (従来のふつうの宝箱)。
+ *  銀: 回復薬寄りの消耗アイテム45 / コイン(多め)35 / 装備(★3まで)20。
+ *  金: 家具55 / 装備(進行ティア)25 / 目玉(特技変更装備・船パーツ)15 / コイン大5。
+ *  ボスの金: 抽選なし。初回クリアは証だけ、再戦時は装備1品 (openChest 側で扱う)。
+ * 目玉プールが空の期間は、目玉を引いても装備に合流する。
+ * 家具は金の宝箱から出る (全18種・未所持優先。island-decoration.ts の
+ * rollChestFurnitureKey)。どうぐやの家具販売はそのまま残す (価格不変)。
  */
 const CHEST_LOOT_WEIGHTS = { coin: 40, item: 35, equip: 25 };
-const GOLDEN_CHEST_LOOT_WEIGHTS = { equip: 55, special: 25, coin: 20 };
+const SILVER_CHEST_LOOT_WEIGHTS = { item: 45, coin: 35, equip: 20 };
+const GOLDEN_CHEST_LOOT_WEIGHTS = { furniture: 55, equip: 25, special: 15, coin: 5 };
 window.CHEST_LOOT_WEIGHTS = CHEST_LOOT_WEIGHTS;
+window.SILVER_CHEST_LOOT_WEIGHTS = SILVER_CHEST_LOOT_WEIGHTS;
 window.GOLDEN_CHEST_LOOT_WEIGHTS = GOLDEN_CHEST_LOOT_WEIGHTS;
 
 /* =========================================================
@@ -877,7 +998,7 @@ window.GOLDEN_CHEST_LOOT_WEIGHTS = GOLDEN_CHEST_LOOT_WEIGHTS;
    代わりに party.ts 側で rarity: 4 を直接指定して★4を実現している。
    そのため captureRarityTier: 'ally' はENEMY_TYPES内では今も未使用(該当ゼロ)
    のまま — 将来「捕獲」で仲間になる★4モンスターを追加する時のための仕組みとして残す。
-   なお装備ガチャ(rollRarity/rollRarityWithFloor/rollRarityCapped)・値引き
+   なお宝箱のレア度抽選(rollRarity/rollRarityWithFloor/rollRarityCapped)・値引き
    シール個体(捕獲時★5確定)はこの再設計の対象外で、従来通り。
 ========================================================= */
 function rollMonsterCaptureRarity(enemyType: EnemyTypeLike | null | undefined): Rarity {
@@ -1534,7 +1655,7 @@ const BGM_PATHS: Record<string, string> = {
   title:      'audio/title.mp3',         // タイトル画面
   island:     'audio/island.mp3',        // 島マップ(ハブ)
   shop:       'audio/shop.mp3',          // どうぐや
-  gachaBox:   'audio/gacha_box.mp3',     // ガチャ/パーティ(ボックス)画面
+  box:        'audio/box.mp3',           // パーティ(ボックス)/ずかん画面 (2026/12/06 ガチャ削除で改名)
   stage1:     'audio/stage1.mp3',        // ステージ1 (ケーキのしま) 1F/2F探索中
   stage2:     'audio/forest_plain.mp3',  // ステージ2 (わがしのしま) 1F/2F探索中
   stage3:     'audio/peaceful_beach.mp3',// ステージ3 (フルーツパーラーのしま) 1F/2F探索中
@@ -1753,8 +1874,8 @@ window.EQUIP_PART_TRAIT_LABELS = EQUIP_PART_TRAIT_LABELS;
 
 /**
  * レア度別 装備の売却価格(コイン) (2026/08/13 追加)
- * どうぐやの「売却する」タブで使用。プレミアムガチャ(ダイヤ20)で再び引き直すより
- * 明確に割安になるよう、「ガチャ→即売却」を繰り返して稼ぐ抜け道にならないようにしている。
+ * どうぐやの「売却する」タブで使用。宝箱で装備を集めて即売却を繰り返して
+ * 稼ぐ抜け道にならないよう、買い戻しより明確に割安な水準にしている。
  */
 const EQUIP_SELL_PRICE_BY_RARITY: Record<Rarity, number> = {
   1: 8,
@@ -2888,11 +3009,10 @@ window.WIPE_PENALTY_COIN_RATIO = WIPE_PENALTY_COIN_RATIO;
 (window as any).scaleEnemyHp = scaleEnemyHp;
 (window as any).scaleEnemyAtk = scaleEnemyAtk;
 (window as any).rollDebuffHit = rollDebuffHit;
-window.GACHA_COST_PREMIUM_EQUIP = GACHA_COST_PREMIUM_EQUIP;
+window.DIAMOND_NUTRITION_EQUIP_PRICE = DIAMOND_NUTRITION_EQUIP_PRICE;
 window.DIAMOND_CATCH_INSURANCE_PRICE = DIAMOND_CATCH_INSURANCE_PRICE;
 window.DIAMOND_DECORATION_WILLOWISP_PRICE = DIAMOND_DECORATION_WILLOWISP_PRICE;
 window.DIAMOND_EXP_BOOST_PRICE = DIAMOND_EXP_BOOST_PRICE;
-window.DIAMOND_RARE_FOOD_GACHA_PRICE = DIAMOND_RARE_FOOD_GACHA_PRICE;
 window.DIAMOND_SWEET_SCENT_PRICE = DIAMOND_SWEET_SCENT_PRICE;
 window.EXP_BOOST_MULT = EXP_BOOST_MULT;
 window.EXP_BOOST_BATTLES = EXP_BOOST_BATTLES;

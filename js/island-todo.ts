@@ -195,8 +195,8 @@ function claimTodoReward(id: string): void {
     openedChestIds.add(`todo-reward:${id}`);
   }
 
-  if (typeof SFX !== 'undefined' && typeof SFX.gacha === 'function') {
-    SFX.gacha();
+  if (typeof SFX !== 'undefined' && typeof SFX.fanfare === 'function') {
+    SFX.fanfare();
   } else if (typeof SFX !== 'undefined' && typeof SFX.victory === 'function') {
     SFX.victory();
   }

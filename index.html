@@ -48,10 +48,27 @@
      JSに一切依存せず素のHTML/CSSだけで最初のペイントから表示され、
      bootstrap()が実際の読み込み進捗に応じて#boot-loading-barの幅を更新し、
      完了時にフェードアウトして自身を消す(src/main.ts参照)。 -->
-<div id="boot-loading-screen" class="effect-overlay">
-  <div id="boot-loading-logo">くうたび</div>
+<!-- 2026/12/06 刷新(タイトル作り込み): 商業ゲームの起動動画をお手本に、
+     スプラッシュ演出(食べ物キャラが弾んで集まり、ロゴが1字ずつ組み上がる)と
+     読み込みステータス(実進捗の％)を足した。演出はCSSのみで最初のペイントから
+     動き、src/main.ts が進捗とステータス文言を更新し、タップ/キーで演出を
+     早送りできる。読み込み自体は並行して進む。 -->
+<div id="boot-loading-screen" class="effect-overlay" role="status" aria-label="読み込み中">
+  <div class="boot-splash-motes" aria-hidden="true"></div>
+  <div id="boot-splash-stage" aria-hidden="true">
+    <div id="boot-loading-logo" class="display"><span>く</span><span>う</span><span>た</span><span>び</span></div>
+    <div class="boot-splash-foods">
+      <span class="boot-food boot-food-rice">🍙</span>
+      <span class="boot-food boot-food-carrot">🥕</span>
+      <span class="boot-food boot-food-fish">🐟</span>
+      <span class="boot-food boot-food-berry">🍓</span>
+      <span class="boot-food boot-food-cake">🍰</span>
+    </div>
+  </div>
   <div id="boot-loading-sub">〜 食べて、集めて、強くなる 〜</div>
+  <div id="boot-loading-status">ゲームに必要なデータを確認しています</div>
   <div id="boot-loading-bar-outer"><div id="boot-loading-bar"></div></div>
+  <div id="boot-splash-skip-hint">タップでスキップ</div>
 </div>
 
 <!-- 2026/12/04 追加: 階移動(stairs / fall)のローディングだけ、タイトル画面の
@@ -75,6 +92,10 @@
     <strong id="scene-transition-title">場面を準備中</strong>
     <span id="scene-transition-caption">たべものたちが てくてく移動中……</span>
   </div>
+  <!-- 2026/12/06 追加(タイトル作り込み): ローディング画面の格上げ。
+       LOADING表示と、起動待ち(start)では実進捗の％も出す。 -->
+  <div id="scene-transition-loading" aria-hidden="true">LOADING<span class="loading-dots"><span>.</span><span>.</span><span>.</span></span></div>
+  <div id="scene-transition-progress" aria-hidden="true"></div>
   <div class="scene-transition-bar-outer" aria-hidden="true"><div class="scene-transition-bar"></div></div>
 </div>
 
@@ -398,20 +419,49 @@
      起動時に最初に表示する。「はじめから」「つづきから」を選ぶまで
      ゲーム内の操作は受け付けない(裏では島マップがそのまま動いている)。
 ======================================================== -->
+<!-- 2026/12/06 刷新(タイトル作り込み): 商業ゲームのタイトル画面をお手本に、
+     島のキービジュアル(背景の3Dプレビューを全景の引き画に変更)+大きなロゴ+
+     「タップしてスタート」→メニュー、という流れにした。下部には読み込みの
+     進行ステータスとバージョン表記を置く。横画面前提のレイアウト。 -->
 <div id="title-screen" class="game-screen">
   <div class="title-motes" aria-hidden="true"></div>
   <div id="title-logo-wrap">
     <h1 id="title-logo" class="display" aria-label="くうたび"><span>くう</span><span>たび</span></h1>
     <div id="title-sub">食べて、集めて、強くなる</div>
   </div>
+  <div id="title-tap-start" role="button" tabindex="0" aria-label="タップしてスタート">タップしてスタート</div>
   <div id="title-menu" role="menu">
     <button class="btn title-btn title-btn-primary" id="btn-title-continue" role="menuitem"><span>つづきから</span></button>
     <button class="btn title-btn title-btn-secondary" id="btn-title-new" role="menuitem"><span>はじめから</span></button>
     <button class="btn title-btn title-btn-quiet" id="btn-title-settings" role="menuitem"><span>設定</span></button>
   </div>
-  <div class="title-version-corner">ver. 1.0</div>
+  <div id="title-load-status" role="status" aria-live="polite"></div>
+  <div class="title-bottom-bar">
+    <span class="title-version-corner">ver. 1.0</span>
+    <span class="title-copyright">© 2026 kuutabi — 食べて、集めて、強くなる冒険RPG</span>
+  </div>
   <div class="title-tip-hidden" hidden><div id="title-tip"></div></div>
   <button id="btn-mute-toggle" title="サウンド オン/オフ">♪ オン</button>
+</div>
+
+<!-- 今日のお知らせカード (2026/12/06 追加・タイトル作り込み)
+     ゲーム開始直後(島に入ったとき)に、ログインボーナス→今日のお知らせの順で
+     ポップアップを順次表示する。曜日イベントと釣り大会のお知らせは
+     このカード1枚にまとめる(従来のトースト2本の上書き競合を解消)。
+     表示条件(1日1回)は従来の記録(noticeDay / weekdayNoticeDay)を踏襲する。 -->
+<div id="daily-notice-modal" class="modal-overlay" aria-hidden="true">
+  <div id="daily-notice-box" class="modal-box tag-panel" role="dialog" aria-modal="true" aria-labelledby="daily-notice-title">
+    <button class="modal-close-x" id="btn-daily-notice-close" type="button" aria-label="とじる">×</button>
+    <div class="daily-notice-heading">
+      <span class="daily-notice-kicker">TODAY'S NEWS</span>
+      <h2 id="daily-notice-title">今日のお知らせ</h2>
+    </div>
+    <div id="daily-notice-body"></div>
+    <div class="daily-notice-footer">
+      <span id="daily-notice-queue-hint"></span>
+      <button class="btn" id="btn-daily-notice-ok" type="button">とじる</button>
+    </div>
+  </div>
 </div>
 
 <!-- 新規開始時の主人公外見選択 -->
@@ -512,7 +562,6 @@
 <div id="island-overlay" class="game-screen">
   <div id="island-title" class="tag-panel display">しまマップ</div>
   <div id="island-hint">WASD / 矢印キー で あるける</div>
-  <div id="island-weather-line"></div>
   <div id="island-guide-hint" class="tag-panel">まずは タケオに 話しかけよう</div>
   <div id="island-discovery-hint">Z / Enter / Space で しらべる</div>
   <div id="takeo-talk-hint" style="display:none;">Z / Enter / Space で 話す</div>
@@ -593,7 +642,7 @@
   <div id="sailing-hud" style="display:none;">
     <div id="sailing-dest-label">🧭 島を探そう</div>
     <button class="btn" id="btn-sail-return" type="button">⚓ 港にもどる</button>
-    <div id="sailing-hint">スティック / WASD で操船 ・ 島に近づくと上陸できる ・ 魚影のそばで止まると釣りができる</div>
+    <div id="sailing-hint">スティックで操船 ・ 島に近づくと上陸 ・ 魚影で止まると釣り</div>
   </div>
 
   <!-- 島3Dビュー -->
@@ -882,24 +931,10 @@
     <div class="help-section"><strong>冷蔵庫(ボックス)</strong><p>ボックスに預けた仲間は、傷む速さが10分の1になり、「あと◯◯」がのびます。ただし止まるわけではなく、傷んでしまったものは元に戻りません。傷む前に預けるのがコツです。</p></div>
     <div class="help-section"><strong>食中毒</strong><p>消費期限が切れたもの(傷んでいるもの)を食べると、食中毒になることがあります。当たるかどうかは運で、半分近い確率です。すぐには分からず、次のステージへ出発したときに発動して、体力がじわじわ減り、そのステージのコインと経験値が半分になります。傷んだ仲間をパーティに入れて連れていくと、戦闘でも症状(命中率が下がる、動けなくなる、すばやさが下がるなど)が出ます。賞味期限が切れただけなら、食べても食中毒にはなりません。</p></div>
     <div class="help-section"><strong>釣り</strong><p>釣りざおとえさを用意して、釣り場で決定キー。魚がかかったら、表示に合わせて決定キーを押します。釣った魚も傷みます。「もちもの」の「魚の消費期限」を見て、早めに食べるか、「ぜんぶ入れる」で冷蔵庫に入れましょう。</p></div>
-    <div class="help-section"><strong>デコモード</strong><p id="help-deco-mode-text">島メニューの「島をデコる」を押すと上空から島を見下ろします。光るスポットをクリックし、家具を選んで、A/Dまたは左右キーで向きを決めて設置します。「もどる」で通常視点に戻ります。</p></div>
+    <div class="help-section"><strong>宝箱</strong><p>宝箱にはレア度があります。ブロンズはコイン・どうぐ・装備、銀は回復薬と多めのコイン、金は家具や装備などの景品が入っています。ボスを倒したときの金の宝箱は、初回クリアで「証」、もう一度倒すと装備がもらえます。1つの宝箱から出るのは1品だけです。</p></div>
+    <div class="help-section"><strong>船で出かける</strong><p>ステージ1をクリアすると、港から船で出航できます。スティック（PCはWASD）で操船し、島に近づくと上陸できます。魚影のそばで船を止めると釣りができます。「港にもどる」でいつでも無料で帰れます。まだ見つけていない島は、船で近づいて見つけましょう。</p></div>
+    <div class="help-section"><strong>デコモード</strong><p id="help-deco-mode-text">島メニューの「島をデコる」を押すと上空から島を見下ろします。「家具をえらぶ」で家具を選び、置く場所をクリックして、緑の輪が出たら「ここに置く」で設置します。向きは↺↻またはA/D・左右キーで変えられます。置いた家具をクリックすると移動・回転・片付けができ、「元に戻す」も使えます。「おわる」で通常視点に戻ります。</p></div>
     <button class="btn capture" id="btn-help-close">とじる</button>
-  </div>
-</div>
-
-<!-- ========================================================
-     ガチャモーダル
-======================================================== -->
-<div id="gacha-modal" class="modal-overlay">
-  <div id="gacha-box" class="modal-box tag-panel">
-    <div class="modal-title display">プレミアムそうびガチャ</div>
-    <div id="gacha-result">プレミアムそうびガチャ: ダイヤを20消費して、星5以上確定の装備を1つひくよ</div>
-    <!-- 2026/08/15追加(仕様会議⑩): タメ演出用。ひいた瞬間に光る玉が出て、★の数に応じて
-         回転スピード・光の強さ・長さが変わる -->
-    <div id="gacha-charge"><div id="gacha-charge-core"></div></div>
-
-    <button class="btn capture" id="btn-gacha-pull">ひく</button>
-    <button class="btn" id="btn-gacha-close">とじる</button>
   </div>
 </div>
 
@@ -1320,48 +1355,80 @@
   </div>
 </div>
 
-<!-- デコレーションアイテムの選択パネル (2026/09/01 追加)。上空視点で光るスポットをクリックして開く。
-     一覧はJS(island-decoration.ts)側で動的に生成する(所持数によって出し分けるため)。 -->
-<div id="decoration-picker-panel" class="modal-box tag-panel modal-centered is-confirm" style="display:none; padding:18px 22px; min-width:260px; max-width:320px;">
-  <div class="display" style="font-size:15px; margin-bottom:10px; color:var(--plum);">なにを かざる？</div>
-  <div id="decoration-picker-list" style="display:flex; flex-direction:column; gap:8px; margin-bottom:12px; max-height:50vh; overflow-y:auto;"></div>
-  <div class="modal-actions">
-    <button class="btn btn-danger" id="btn-decoration-cancel">やめる</button>
+<!-- デコレーションアイテムの選択シート (2026/12/06 刷新)。
+     家具を先にえらび、次に島の上で置く場所をプレビューする流れに統一した。
+     一覧はJS(island-decoration.ts)側で、置ける家具を先に並べて動的に生成する。 -->
+<div id="decoration-picker-panel" class="decoration-picker-panel" style="display:none;">
+  <div class="decoration-picker-head">
+    <div class="decoration-picker-heading">
+      <div class="decoration-picker-title">家具をえらぶ</div>
+      <div id="decoration-picker-help">置きたい家具をタップしてね</div>
+    </div>
+    <button class="btn decoration-icon-btn" id="btn-decoration-cancel" aria-label="家具えらびをやめる">×</button>
+  </div>
+  <div id="decoration-picker-list" class="decoration-picker-list"></div>
+  <div class="decoration-picker-foot">
+    <button class="btn" id="btn-decoration-toggle-unowned">もっていない家具</button>
+    <button class="btn" id="btn-decoration-shop">どうぐやで買う</button>
   </div>
 </div>
 
-<!-- 島を見下ろして編集するデコレーションモードの操作バー。スポット選択後の操作だけを表示する。 -->
+<!-- 初回だけ出す、島デコの短い案内。操作バー側にも現在の手順を常に出す。 -->
+<div id="decoration-guide" class="decoration-guide" style="display:none;" role="note">
+  <div class="decoration-guide-title">島をデコる やり方</div>
+  <ol class="decoration-guide-steps">
+    <li><b>1</b> 家具をえらぶ</li>
+    <li><b>2</b> 置く場所をタップ</li>
+    <li><b>3</b> 緑の輪で「ここに置く」</li>
+  </ol>
+  <button class="btn btn-ok" id="btn-decoration-guide-ok">わかった</button>
+</div>
+
+<!-- 島を見下ろして編集するデコレーションモードの操作バー。
+     現在の手順・選択中の家具・保存状態と、次に押すボタンを常に見せる。 -->
 <div id="decoration-editor-toolbar" class="decoration-editor-toolbar" style="display:none;">
-  <div class="decoration-editor-heading">
-    <span class="decoration-editor-title">島をデコる</span>
-    <span id="decoration-editor-selection">スポットをえらんでね</span>
-  </div>
-  <div class="decoration-editor-actions">
-    <button class="btn" id="btn-decoration-editor-move" style="display:none;">場所をかえる</button>
-    <button class="btn" id="btn-decoration-editor-remove" style="display:none;">かたづける</button>
-    <button class="btn" id="btn-decoration-editor-close">もどる</button>
-  </div>
-</div>
-
-<!-- むき調整パネル (2026/09/01 追加)。アイテム選択後、設置確定前にプレビューしながら向きを回せる。
-     ←/→回転ボタンはaction-btn仕組みを流用しているため、キーボード(A/D・矢印キー)と
-     ジョイスティック(左右倒し)も同じkeys['a']/keys['d']経由で自動的に効く。 -->
-<!-- 2026/10/08 修正: 以前は画面中央(top:50%)に大きく出ていて、向きを回している飾り本体が
-     パネルの裏に隠れて見えなかった。画面下に寄せた横長の細いバーにして、飾りが見えるようにした。 -->
-<div id="decoration-rotate-panel" class="modal-box tag-panel" style="display:none; position:fixed; left:50%; transform:translateX(-50%); z-index:60; text-align:center; padding:10px 14px; width:min(94vw, 470px); box-sizing:border-box;">
-  <div style="display:flex; align-items:baseline; justify-content:center; gap:10px; margin-bottom:8px; flex-wrap:wrap;">
-    <span class="display" style="font-size:14px; color:var(--plum);">むきを きめてね</span>
-    <span id="decoration-rotate-item-name" style="font-size:12px; font-weight:700; opacity:0.8;"></span>
-    <span style="font-size:var(--fs-xs); opacity:0.7;">(おしたままで まわるよ)</span>
-  </div>
-  <div style="display:flex; gap:8px; justify-content:center; align-items:center;">
-    <button class="btn action-btn" data-key="a" style="background:var(--paper); box-shadow:2px 2px 0 var(--ink); font-size:20px; width:46px; height:46px; min-width:0; padding:0; border-radius:50%; display:inline-flex; align-items:center; justify-content:center;">↺</button>
-    <button class="btn action-btn" data-key="d" style="background:var(--paper); box-shadow:2px 2px 0 var(--ink); font-size:20px; width:46px; height:46px; min-width:0; padding:0; border-radius:50%; display:inline-flex; align-items:center; justify-content:center;">↻</button>
-    <div class="modal-actions" style="margin-left:4px;">
-      <button class="btn btn-danger" id="btn-decoration-rotate-cancel" style="padding:8px 14px;">やめる</button>
-      <button class="btn btn-ok" id="btn-decoration-rotate-confirm" style="padding:8px 14px;">これにする</button>
+  <div class="decoration-editor-main">
+    <div class="decoration-editor-heading">
+      <span class="decoration-editor-title">島をデコる</span>
+      <span id="decoration-editor-selection">家具をえらぶか、置いた家具をタップ</span>
+      <span id="decoration-editor-status">「家具をえらぶ」を押してね</span>
+    </div>
+    <div class="decoration-editor-meta">
+      <div class="decoration-steps" aria-label="デコレーションの手順">
+        <span class="decoration-step" data-decoration-step="1">1 家具</span>
+        <span class="decoration-step" data-decoration-step="2">2 場所</span>
+        <span class="decoration-step" data-decoration-step="3">3 置く</span>
+      </div>
+      <span id="decoration-save-state">変更は自動で保存されます</span>
     </div>
   </div>
+  <div class="decoration-editor-actions">
+    <button class="btn btn-ok" id="btn-decoration-editor-pick">家具をえらぶ</button>
+    <button class="btn" id="btn-decoration-editor-move" style="display:none;">動かす</button>
+    <button class="btn" id="btn-decoration-editor-rotate" style="display:none;">まわす</button>
+    <button class="btn" id="btn-decoration-editor-remove" style="display:none;">しまう</button>
+    <button class="btn" id="btn-decoration-editor-deselect" style="display:none;">やめる</button>
+    <button class="btn" id="btn-decoration-editor-undo" disabled>元に戻す</button>
+    <button class="btn" id="btn-decoration-editor-close">おわる</button>
+  </div>
+</div>
+
+<!-- 配置プレビュー操作バー (2026/12/06 刷新)。半透明の家具と足元の輪で
+     置ける場所を確認し、向きを変えてから確定する。 -->
+<div id="decoration-rotate-panel" class="decoration-placement-panel" style="display:none;">
+  <div class="decoration-placement-head">
+    <span id="decoration-placement-mode-label">置く場所をえらぶ</span>
+    <span id="decoration-rotate-item-name"></span>
+    <span id="decoration-placement-validity" class="decoration-placement-validity">場所をタップしてね</span>
+  </div>
+  <div class="decoration-placement-actions">
+    <button class="btn action-btn decoration-round-btn" id="btn-decoration-rotate-left" data-key="a" aria-label="左へ回す">↺</button>
+    <button class="btn action-btn decoration-round-btn" id="btn-decoration-rotate-right" data-key="d" aria-label="右へ回す">↻</button>
+    <button class="btn" id="btn-decoration-placement-back">家具をえらび直す</button>
+    <button class="btn btn-danger" id="btn-decoration-rotate-cancel">やめる</button>
+    <button class="btn btn-ok" id="btn-decoration-rotate-confirm">ここに置く</button>
+  </div>
+  <div id="decoration-placement-hint">島をタップ／ドラッグすると場所を変えられるよ</div>
 </div>
 
 <!-- 汎用「はい/いいえ」確認ダイアログ (2026/09/01 追加、js/confirm-dialog.ts が制御)。

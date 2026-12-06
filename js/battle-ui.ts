@@ -1476,7 +1476,9 @@ function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = fals
   const battleTitleEl = document.getElementById('battle-title');
   if (battleTitleEl) {
     // 2026/12/03 追加(df): 迷宮のトレーナー戦は、トレーナーの名前で勝負をしかけてきたと出す
-    battleTitleEl.textContent = (enemy as any).isTrainerBattle
+    battleTitleEl.textContent = (enemy as any).isSeaEncounter
+      ? `てき船が あらわれた！ ${enemy.type.name} たち`
+      : (enemy as any).isTrainerBattle
       ? `トレーナーの${(enemy as any).trainerName || ''}が 勝負を しかけてきた！`
       : enemy.isBoss
       ? `ボスが たちふさがった！ ${enemy.type.name}`
@@ -1490,6 +1492,9 @@ function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = fals
       enemy.type.name + (enemy.isBoss ? '(ボス)' : '');
   }
   log('戦闘開始！');
+  // 2026/12/06 追加(装備拡充): 効果つき装備の戦闘開始効果 (栄養素+1・バフ) を
+  // リセット直後に適用する。対戦 (PvP) は別系統なのでここは通らない。
+  if (typeof window.applyBattleStartEquipEffects === 'function') window.applyBattleStartEquipEffects();
   if (typeof window.SFX !== 'undefined') {
     if (enemy.isBoss && typeof window.SFX.bossAppear === 'function') {
       window.SFX.bossAppear();
@@ -1950,6 +1955,8 @@ function endBattle(): void {
   const graceMs = typeof window.ENCOUNTER_GRACE_MS === 'number' ? window.ENCOUNTER_GRACE_MS : 3000;
   encounterGraceUntil = performance.now() + graceMs;
   resumeExplorationBgm();
+  // 2026/12/06 追加: 海上戦闘なら、文脈を戻して航行画面へ復帰させる (対象外では何もしない)
+  if (typeof window !== 'undefined' && typeof (window as any).onSeaBattleEnd === 'function') (window as any).onSeaBattleEnd();
 }
 window.endBattle = endBattle;
 
@@ -2256,7 +2263,7 @@ function showEvolutionModal(entry: LevelUpResult, onComplete: () => void): void 
   if (closeBtn) closeBtn.style.display = 'none';
   modal.style.display = 'flex';
 
-  if (typeof window.SFX !== 'undefined' && typeof window.SFX.gacha === 'function') window.SFX.gacha();
+  if (typeof window.SFX !== 'undefined' && typeof window.SFX.fanfare === 'function') window.SFX.fanfare();
 
   // 1.8秒後、変身（ホワイトアウト・姿の切り替え・ファンファーレ）
   setTimeout(() => {
@@ -3711,6 +3718,8 @@ function finishRoundBookkeeping(): void {
       if (typeof window !== 'undefined' && typeof window.skillLogSetOutcome === 'function') window.skillLogSetOutcome('lose');
       // 2026/12/03 追加(dn・ボスラッシュ): ラッシュ中の全滅は、戦闘を終える前に記録を確定する。
       if (typeof window !== 'undefined' && typeof window.onBossRushWipe === 'function') window.onBossRushWipe();
+      // 2026/12/06 追加: 海上戦闘中の全滅は、島へ戻る前に航行を畳む (対象外では何もしない)
+      if (typeof window !== 'undefined' && typeof (window as any).onSeaBattleWipe === 'function') (window as any).onSeaBattleWipe();
       endBattle();
       hideGameOverOverlay(false); // 島へ戻る演出なので、ゆっくりフェードアウトさせる
       if (typeof window.openIslandOverlay === 'function') window.openIslandOverlay();
@@ -3748,6 +3757,9 @@ function finishRoundBookkeeping(): void {
     });
     updateAllyHpList();
   }
+  // 2026/12/06 追加(装備拡充): 効果つき装備の継続回復 (うるおいの首飾り) を
+  // 継続ダメージの直後に適用する。対戦 (PvP) は別系統なのでここは通らない。
+  if (typeof window.applyEquipRegenTick === 'function') window.applyEquipRegenTick();
   // 敵にかかった攻撃力低下のターン経過
   battleState.enemies.forEach((e: BattleEnemy) => {
     if ((e.atkDebuffTurns || 0) > 0) {

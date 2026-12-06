@@ -156,8 +156,13 @@ const MEASURE_JS = ({ scopeSel, insets }) => {
   const problems = [], warnings = [];
   const cs = (el) => getComputedStyle(el);
   const vis = (el) => {
-    const c = cs(el);
-    if (c.display === 'none' || c.visibility === 'hidden' || Number(c.opacity) === 0) return false;
+    /* 祖先が透明・非表示なら要素も見えていない(タイトルのメニュー等、出現前コンテナ内の要素を拾わない) */
+    let n = el;
+    while (n && n !== document.body) {
+      const c = cs(n);
+      if (c.display === 'none' || c.visibility === 'hidden' || Number(c.opacity) === 0) return false;
+      n = n.parentElement;
+    }
     const r = el.getBoundingClientRect();
     return r.width > 0.5 && r.height > 0.5;
   };
@@ -708,6 +713,13 @@ async function drainDialoguesFast(page, timeout = 120000) {
       const dlg = typeof dialogueOpen !== 'undefined' && dialogueOpen;
       const cut = typeof openingCutscenePlaying !== 'undefined' && openingCutscenePlaying;
       const confirm = typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen;
+      const dn = document.getElementById('daily-notice-modal');
+      if (dn && dn.classList.contains('show') && dn.getBoundingClientRect().height > 0) {
+        document.getElementById('btn-daily-notice-ok')?.click();
+        clearSince = 0;
+        await new Promise(r => setTimeout(r, 250));
+        continue;
+      }
       const lb = document.getElementById('login-bonus-modal');
       if (lb && getComputedStyle(lb).display !== 'none' && lb.getBoundingClientRect().height > 0) {
         const claim = document.getElementById('btn-login-bonus-claim');
@@ -743,7 +755,7 @@ async function drainDialoguesFast(page, timeout = 120000) {
 }
 
 /* 戦闘をタップで駆動する。choose(snap) は押すボタンセレクタを返す */
-async function driveBattle(page, size, choose, timeout = 180000) {
+async function driveBattle(page, size, choose, timeout = 180000, opts = {}) {
   /* 演出速度を上げて、ソフトウェア描画でもラウンドが進むようにする */
   await tap(page, size, '#btn-battle-speed', { wait: 200 }).catch(() => {});
   await tap(page, size, '#btn-battle-speed', { wait: 200 }).catch(() => {});
@@ -765,7 +777,7 @@ async function driveBattle(page, size, choose, timeout = 180000) {
       };
     }).catch(() => ({ active: false }));
     if (snap.gameOver) return 'gameover';
-    if (snap.victory) { await tap(page, size, '#btn-battle-victory-close', { wait: 600 }).catch(() => {}); return 'victory'; }
+    if (snap.victory) { if (opts.onVictory) await opts.onVictory().catch(() => {}); await tap(page, size, '#btn-battle-victory-close', { wait: 600 }).catch(() => {}); return 'victory'; }
     /* 勝利後のレベルアップ表示(電波ステータス)・図鑑新規登録・宝箱演出が戦闘終了を止めるため捌く */
     const postBattle = await ev(page, () => {
       const vis = (id) => { const el = document.getElementById(id); return !!el && getComputedStyle(el).display !== 'none' && el.getBoundingClientRect().height > 0; };
@@ -1150,9 +1162,11 @@ async function runScreens(size) {
         await tap(page, size, '#btn-item', { wait: 600 });
         await recordScreen(page, size, insetsApplied, 'battle-item', '#item-panel', { scroll: true });
         await tap(page, size, '#btn-item-close', { wait: 400 }).catch(() => tap(page, size, '#btn-cmd-back', { wait: 400 }).catch(() => {}));
-        /* つかまえる: 敵HPを1にして捕獲→残りを片付ける */
+        /* 弁当につめる: 敵HPを1にして、つめるボタンが使える状態を記録→捕獲→残りを片付ける */
         await ev(page, () => { (typeof battleState !== 'undefined' && battleState ? battleState.enemies : []).forEach(e => { e.hp = 1; }); const e = currentEnemy(); if (e) e.hp = 1; });
-        const capResult = await driveBattle(page, size, (snap) => (snap.enemyHp !== null && snap.enemyHp <= 1 && snap.captureReady) ? '#btn-capture' : '#btn-normal-atk', 420000);
+        await waitFor(page, '弁当につめる可能', `(() => { const b = document.getElementById('btn-capture'); return b && !b.disabled && b.getBoundingClientRect().height > 0; })()`, 30000).catch(() => {});
+        await recordScreen(page, size, insetsApplied, 'battle-bento', '#battle-screen');
+        const capResult = await driveBattle(page, size, (snap) => (snap.enemyHp !== null && snap.enemyHp <= 1 && snap.captureReady) ? '#btn-capture' : '#btn-normal-atk', 900000);
         await shot(page, size.name, 'battle-capture-end');
         if (capResult === 'gameover') throw new Error('捕獲戦で全滅');
         await drainDialogues(page, size, 8000);
@@ -1172,7 +1186,9 @@ async function runScreens(size) {
           await tap(page, size, '#btn-all-out', { wait: 700 });
           await recordScreen(page, size, insetsApplied, 'battle-allout-action', '#battle-screen', { settle: 200 });
         }
-        const winResult = await driveBattle(page, size, () => '#btn-normal-atk', 420000);
+        const winResult = await driveBattle(page, size, () => '#btn-normal-atk', 900000, {
+          onVictory: async () => { await recordScreen(page, size, insetsApplied, 'battle-victory', '#battle-victory-modal'); },
+        });
         if (winResult === 'gameover') throw new Error('勝利戦で全滅');
         await drainDialogues(page, size, 6000);
         /* 敗北: 全員HP0→ゲームオーバー→島帰還 */
@@ -1234,8 +1250,10 @@ async function runScreens(size) {
     /* 船移動 */
     if (shouldRun('sailing')) {
       try {
+        await drainDialoguesFast(page, 15000).catch(() => {});
         await ev(page, () => { if (typeof openStageSelectScreen === 'function') openStageSelectScreen(); });
         await sleep(500);
+        await drainDialoguesFast(page, 8000).catch(() => {});
         await tap(page, size, '#btn-sail-depart', { wait: 1500 });
         await waitFor(page, '航行開始', `typeof isSailingActive === 'function' && isSailingActive()`, 20000);
         await recordScreen(page, size, insetsApplied, 'sailing', '#sailing-hud', { canvasSel: '#island-canvas', occupancy: true });
@@ -1261,7 +1279,13 @@ async function runScreens(size) {
         });
         await waitFor(page, 'オアシス入場', `typeof currentMapMode !== 'undefined' && currentMapMode === 'eventGarden'`, 30000);
         await drainDialogues(page, size, 8000);
-        await ev(page, () => { if (typeof closeOasisGuideCard === 'function') closeOasisGuideCard(); }).catch(() => {});
+        /* 案内カードは到着直後に遅れて出ることがあるため、消えるまで待ってから測る */
+        for (let i = 0; i < 20; i++) {
+          const guideVis = await ev(page, () => { const el = document.getElementById('oasis-guide-modal'); return !!el && getComputedStyle(el).display !== 'none' && el.getBoundingClientRect().height > 0; }).catch(() => false);
+          if (!guideVis) break;
+          await ev(page, () => { if (typeof closeOasisGuideCard === 'function') closeOasisGuideCard(); document.getElementById('btn-oasis-guide-close')?.click(); }).catch(() => {});
+          await sleep(400);
+        }
         await sleep(500);
         await recordScreen(page, size, insetsApplied, 'oasis-field', 'body', { canvasSel: '#canvas-container canvas', occupancy: true });
         await ev(page, () => { if (typeof openOasisGuideCard === 'function') openOasisGuideCard(); });
@@ -1328,9 +1352,16 @@ async function runScreens(size) {
         let importOk = false;
         if (dl) {
           const dlPath = await dl.path();
-          const fcPromise = page.waitForEvent('filechooser', { timeout: 15000 }).catch(() => null);
+          await ev(page, () => { document.getElementById('btn-import-save-trigger')?.scrollIntoView({ block: 'center' }); }).catch(() => {});
+          await sleep(400);
+          let fcPromise = page.waitForEvent('filechooser', { timeout: 30000 }).catch(() => null);
           await tap(page, size, '#btn-import-save-trigger', { wait: 400 });
-          const fc = await fcPromise;
+          let fc = await fcPromise;
+          if (!fc) {
+            fcPromise = page.waitForEvent('filechooser', { timeout: 30000 }).catch(() => null);
+            await ev(page, () => { document.getElementById('btn-import-save-trigger')?.click(); }).catch(() => {});
+            fc = await fcPromise;
+          }
           if (fc && dlPath) {
             await fc.setFiles(dlPath);
             await waitFor(page, 'インポート確認', `typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen`, 15000).catch(() => {});

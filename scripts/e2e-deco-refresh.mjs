@@ -398,8 +398,37 @@ async function runAfter(page, label, full) {
   await shot(page, `${label}-08-finished`);
 
   await page.reload({ waitUntil: 'domcontentloaded', timeout: 180000 });
-  await page.waitForSelector('#btn-title-continue', { state: 'visible', timeout: 600000 });
+  await page.waitForSelector('#btn-title-continue', { state: 'attached', timeout: 600000 });
+  // タイトルは「タップしてスタート」でメニューを開いてから「つづきから」を押す。
+  // 島のキー画面だけでも islandPlayer が存在するため、タイトルが閉じて
+  // セーブが読み込まれるまで待たないと未ロード状態を測ってしまう。
+  await page.evaluate(() => document.getElementById('title-tap-start')?.click());
+  await page.waitForFunction(() => {
+    const b = document.getElementById('btn-title-continue');
+    const menu = document.getElementById('title-screen')?.classList.contains('title-menu-open');
+    return !!b && !b.disabled && menu;
+  }, null, { timeout: 600000 });
   await page.evaluate(() => document.getElementById('btn-title-continue').click());
+  {
+    const deadline = Date.now() + 600000;
+    for (;;) {
+      const loaded = await page.evaluate(({ id, bench }) => {
+        if (document.body.classList.contains('title-screen-active')) return false;
+        if (typeof dialogueOpen !== 'undefined' && dialogueOpen) {
+          if (typeof window.advanceDialogue === 'function') window.advanceDialogue();
+          return false;
+        }
+        return typeof freeDecorations !== 'undefined'
+          && freeDecorations.some(r => r.id === id)
+          && typeof decorationInventory !== 'undefined'
+          && decorationInventory.bench === bench;
+      }, { id: placed.id, bench: benchBeforePlace - 1 }).catch(() => false);
+      if (loaded) break;
+      if (Date.now() > deadline) break;
+      await closeLoginBonusIfOpen(page);
+      await sleep(500);
+    }
+  }
   await waitIslandControllable(page);
   await closeLoginBonusIfOpen(page);
   s = await state(page);

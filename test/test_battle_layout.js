@@ -284,6 +284,18 @@ const css = fs.readFileSync(path.join(repoRoot, 'css/style.css'), 'utf8');
     check('待ち時間の倍率は、モーションの遅れと同じ比率で伸ばしてある(ズレ防止)', paceExpr.length === 3 && Math.abs(Number(paceExpr[2]) - base) < 1e-9, paceExpr.slice(1).join(' / '));
     check('速度ボタンは 1.0 → 1.5 → 2.0 → 1.0 の順に切り替わる', /cur < 1\.25 \? 1\.5 : \(cur < 1\.75 \? 2\.0 : 1\.0\)/.test(uiSrc2));
 
+    // 2026/12/06 追加: ラウンド演出中は栄養パネルと行動順をフェードアウトして3Dシーンを見せる
+    console.log('\n--- 演出中フェードアウト(栄養パネル・行動順) ---');
+    check('演出中は栄養パネルと行動順が opacity:0 になるCSSがある', /#battle-overlay\.battle-performing #battle-nutrition-feedback,\s*\n#battle-overlay\.battle-performing #battle-turn-order \{\s*\n  opacity: 0;/.test(cssSrc));
+    check('フェードアウト中はパネルがタップを受けない(pointer-events: none)', /#battle-overlay\.battle-performing #battle-nutrition-feedback,\s*\n#battle-overlay\.battle-performing #battle-turn-order \{\s*\n  opacity: 0;\s*\n  pointer-events: none;/.test(cssSrc));
+    check('resolveRound は isBattleResolving と同じ場所でフェードアウトを付け、外し忘れがない', (uiSrc2.match(/setBattlePerforming\(true\)/g) || []).length === 1 && (uiSrc2.match(/setBattlePerforming\(false\)/g) || []).length >= 4, `true=${(uiSrc2.match(/setBattlePerforming\(true\)/g) || []).length} false=${(uiSrc2.match(/setBattlePerforming\(false\)/g) || []).length}`);
+    check('setBattlePerforming が window に公開されている', ev('typeof window.setBattlePerforming') === 'function');
+    ev('window.setBattlePerforming(true);');
+    check('実行確認: 付けると #battle-overlay に battle-performing が付く', doc.getElementById('battle-overlay').classList.contains('battle-performing'));
+    ev('window.setBattlePerforming(false);');
+    check('実行確認: 外すと battle-performing が消える', !doc.getElementById('battle-overlay').classList.contains('battle-performing'));
+    check('縦持ち(幅600px以下)の栄養パネルは幅を詰めてある(188px/48vw)', /#battle-nutrition-feedback \{ top: 62px; right: 8px; width: min\(188px, 48vw\);/.test(cssSrc));
+
     // 2026/11/27 追加: スマホ横画面(高さが低い画面)で、栄養パネルがコマンドボタンに被らない
     console.log('\n--- スマホ横画面: 栄養パネルとコマンドボタン ---');
     const mobileBlock = (cssSrc.match(/@media \(orientation: landscape\) and \(max-height: 520px\) \{\n  body #battle-actions \{[\s\S]*?\n\}\n/) || [''])[0];
@@ -310,7 +322,7 @@ const css = fs.readFileSync(path.join(repoRoot, 'css/style.css'), 'utf8');
     check('幅700px以下では、行動順が細いので、空きの左端を150pxまで広げる', /left: calc\(138px \+ \(100vw - 432px\) \/ 2\);/.test(centerBlock700) && /width: min\(330px, max\(200px, calc\(100vw - 432px\)\)\);/.test(centerBlock700));
     const portraitBlock = (cssSrc.match(/@media \(max-width: 420px\) and \(orientation: portrait\) \{\n  body #battle-turn-order \.turn-order-item:nth-child\(n\+4\)[\s\S]*?\n\}\n/) || [''])[0];
     check('縦画面の細い幅では、行動順は上から3人までにして、下の選択チップに被らないようにする', /turn-order-item:nth-child\(n\+4\) \{ display: none; \}/.test(portraitBlock));
-    check('縦画面の細い幅では、ステージ名の表示を栄養パネルに被らない幅に収め、長い名前は「…」にする', /#battle-top-bonus \{ max-width: calc\(100vw - 76px - min\(205px, 53vw\)\); \}/.test(portraitBlock) && /text-overflow: ellipsis/.test(portraitBlock));
+    check('縦画面の細い幅では、ステージ名の表示を栄養パネルに被らない幅に収め、長い名前は「…」にする', /#battle-top-bonus \{ max-width: calc\(100vw - 76px - min\(188px, 48vw\)\); \}/.test(portraitBlock) && /text-overflow: ellipsis/.test(portraitBlock));
     check('縦画面: 栄養パネルの補足文を隠して高さを縮め、HPバーと選択チップを栄養パネルの下へ移している',
       /\.battle-nutrition-plan,[\s\S]*?display: none;/.test(portraitBlock) &&
       /body #enemy-hp-float\s*\{ top: \d+px; \}/.test(portraitBlock) &&

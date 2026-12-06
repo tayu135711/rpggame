@@ -2357,7 +2357,20 @@ function playChestOpenAnimation(chest: any, special: boolean): void {
     start: performance.now(), duration: special ? 1250 : 720,
     special, baseY: currentY, targetY, baseArmX: u.armR.rotation.x,
     baseArmZ: u.armR.rotation.z, rewardMesh,
+    // 2026/12/06 追加: 金の宝箱・ボス報酬箱では「喜びモーション」にする。
+    // 両腕を上げて小さく跳ねる (電波人間の動画の喜ぶポーズが手本)。
+    // 実際の動きは models-common.ts の chestOpenAnim 更新側で付ける。
+    joy: special,
+    basePosY: player.position.y,
+    baseArmLX: u.armL ? u.armL.rotation.x : 0,
+    baseArmLZ: u.armL ? u.armL.rotation.z : 0,
+    // 3Dモデルの主人公は、動きのデータが腕を上書きしないよう一時停止する (勝利ポーズと同じ作法)
+    prevBlockyMixerPaused: u.blockyMixerPaused,
   };
+  if (special) {
+    if (u.isBlockyHero) u.blockyMixerPaused = true;
+    if (typeof window.setCharacterEmotion === 'function') window.setCharacterEmotion(player, 'happy', 1400);
+  }
 }
 if (typeof window !== 'undefined') window.playChestOpenAnimation = playChestOpenAnimation;
 

@@ -1612,8 +1612,25 @@ function updateCharacterPresentation(model: any, elapsedMs: number) {
     while (angleDelta < -Math.PI) angleDelta += Math.PI * 2;
     model.rotation.y = chestAnim.baseY + angleDelta * eased;
     if (chestAnim.rewardMesh) chestAnim.rewardMesh.rotation.y += 0.09;
+    // 2026/12/06 追加: 金の宝箱の喜びモーション。左腕も右腕とそろえて上げ、
+    // 小さく2回跳ねる (playChestOpenAnimation が joy を立てたときだけ)
+    if (chestAnim.joy) {
+      const armL = model.userData.armL;
+      if (armL) {
+        armL.rotation.x = chestAnim.baseArmLX - Math.sin(Math.min(1, p * 1.35) * Math.PI) * 1.35;
+        armL.rotation.z = chestAnim.baseArmLZ - Math.sin(p * Math.PI) * 0.35;
+      }
+      const hopMs = p * chestAnim.duration - 150;
+      model.position.y = (chestAnim.basePosY || 0) + (hopMs > 0 ? 0.2 * Math.abs(Math.sin(Math.PI * hopMs / 330)) : 0);
+    }
     if (p >= 1) {
       if (arm) { arm.rotation.x = chestAnim.baseArmX; arm.rotation.z = chestAnim.baseArmZ; }
+      if (chestAnim.joy) {
+        const armL = model.userData.armL;
+        if (armL) { armL.rotation.x = chestAnim.baseArmLX; armL.rotation.z = chestAnim.baseArmLZ; }
+        model.position.y = chestAnim.basePosY || 0;
+        model.userData.blockyMixerPaused = chestAnim.prevBlockyMixerPaused;
+      }
       model.rotation.y = chestAnim.baseY;
       if (chestAnim.rewardMesh) {
         if (chestAnim.rewardMesh.parent) chestAnim.rewardMesh.parent.remove(chestAnim.rewardMesh);

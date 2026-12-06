@@ -280,8 +280,17 @@ window.applyFieldAtmosphere = applyFieldAtmosphere;
 let islandAtmosphereBase: AtmosphereBase | null = null;
 let lastIslandAtmosphereKey = '';
 
+/** タイトル画面のキービジュアル表示中か(main.ts の titleScreenOpen)。
+ *  タイトルでは実時刻が夜でも島を明るい昼の姿で見せるため、雰囲気の計算だけ
+ *  昼・晴れに寄せる。夜の敵・釣り等のゲーム側の判定は実時刻のまま変えない。 */
+function isTitlePreviewActive(): boolean {
+  return typeof titleScreenOpen !== 'undefined' && !!titleScreenOpen;
+}
+window.isTitlePreviewActive = isTitlePreviewActive;
+
 /** 島の雰囲気を時間帯・天気に合わせる。オープニングカットシーン中は触らない
- *  (カットシーンが STORM→CLEAR の光を補間しているため。終わった後の更新で反映される)。 */
+ *  (カットシーンが STORM→CLEAR の光を補間しているため。終わった後の更新で反映される)。
+ *  タイトル画面表示中は、夜でもキービジュアルが暗くならないよう昼・晴れで計算する。 */
 function applyIslandAtmosphere(): void {
   if (typeof openingCutscenePlaying !== 'undefined' && openingCutscenePlaying) return;
   const scene = (typeof islandScene !== 'undefined') ? islandScene : null;
@@ -301,9 +310,10 @@ function applyIslandAtmosphere(): void {
       bg: (scene.background && typeof scene.background.getHex === 'function') ? scene.background.getHex() : 0x87b5d6,
     };
   }
-  const hour = getGameJstHour();
-  const weather = getTodayWeather();
-  const key = `${hour}:${weather}`;
+  const titlePreview = isTitlePreviewActive();
+  const hour = titlePreview ? 12 : getGameJstHour();
+  const weather = titlePreview ? 'sunny' : getTodayWeather();
+  const key = `${titlePreview ? 'title:' : ''}${hour}:${weather}`;
   if (key === lastIslandAtmosphereKey) return;
   lastIslandAtmosphereKey = key;
   const target = computeAtmosphereTarget(islandAtmosphereBase, weather, hour);
@@ -557,19 +567,21 @@ function getRainCamera(isIsland: boolean): any {
  *  雨・ホタルの動きは毎フレーム。 */
 function updateWeatherTime(dt: number): void {
   const now = (typeof performance !== 'undefined') ? performance.now() : 0;
-  const key = `${getGameJstHour()}:${getTodayWeather()}`;
+  const titlePreview = isTitlePreviewActive();
+  const key = `${getGameJstHour()}:${getTodayWeather()}:${titlePreview ? 'title' : 'game'}`;
   if (key !== lastWeatherTimeKey || now - lastWeatherTimeCheckMs >= 1000) {
     lastWeatherTimeCheckMs = now;
     lastWeatherTimeKey = key;
     applyFieldAtmosphere();
     applyIslandAtmosphere();
-    setRainVisible(getTodayWeather() === 'rainy');
+    // タイトルのキービジュアルには雨を降らせない(明るい昼の島を見せる)
+    setRainVisible(!titlePreview && getTodayWeather() === 'rainy');
   }
   // 雨の動き(毎フレーム)
   if (fieldRain && fieldRain.visible) updateRainPoints(fieldRain, getRainCamera(false), dt);
   if (islandRain && islandRain.visible) updateRainPoints(islandRain, getRainCamera(true), dt);
-  // ホタル・夜の釣り場(毎フレーム)
-  const night = getNightFactor();
+  // ホタル・夜の釣り場(毎フレーム)。タイトルでは昼扱いで消す。
+  const night = titlePreview ? 0 : getNightFactor();
   updateFireflies(dt, night);
   updateNightFishingSpot(dt, night);
 }

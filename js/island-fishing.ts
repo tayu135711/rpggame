@@ -1590,7 +1590,7 @@ function landFish(success: boolean, catchInfo?: { name: string; sizeCm: number }
   if (typeof window.onFishCaughtForRecipes === 'function') window.onFishCaughtForRecipes(caught.name);
 
   const showResult = () => {
-    if (typeof SFX !== 'undefined' && typeof SFX.gacha === 'function') SFX.gacha();
+    if (typeof SFX !== 'undefined' && typeof SFX.fanfare === 'function') SFX.fanfare();
     showFishCatchCutin(caught);
     showFishSpoilHintOnce();
   };

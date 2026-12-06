@@ -1105,7 +1105,7 @@ function playAllyDrawBirthReveal(fighter: Fighter, onDone: () => void): void {
   revealEl.style.setProperty('--ally-draw-glow-color', glowHex);
   burstEl.style.setProperty('--ally-draw-burst-color', glowHex);
 
-  if (typeof SFX !== 'undefined' && SFX.gacha) SFX.gacha();
+  if (typeof SFX !== 'undefined' && SFX.fanfare) SFX.fanfare();
   void burstEl.offsetWidth; // 強制リフローでCSSアニメを確実に頭から再生させる
   burstEl.classList.add('show');
 

@@ -2331,10 +2331,11 @@ function triggerDashExhaustion(group?: any): void {
 }
 if (typeof window !== 'undefined') window.triggerDashExhaustion = triggerDashExhaustion;
 
-/** 宝箱操作用: 右手を伸ばす短い演出。金箱/証箱では手に光を掲げる。 */
+/** 宝箱操作用: 右手を伸ばす短い演出。金箱/証箱ではカメラを向いて大きくジャンプして喜ぶ。 */
 function playChestOpenAnimation(chest: any, special: boolean): void {
   const player = (window as any).player;
-  if (!player?.userData?.armR) return;
+  if (!player?.userData) return;
+  if (!special && !player.userData.armR) return;
   // 2026/11/12 追加: 3Dモデルの主人公は、手を伸ばす動き(interact-right)も流す
   if (player.userData.isBlockyHero && typeof window.playBlockyHeroClip === 'function') window.playBlockyHeroClip(player, 'interact-right');
   const u = player.userData;
@@ -2343,58 +2344,39 @@ function playChestOpenAnimation(chest: any, special: boolean): void {
   const targetY = special
     ? currentY + Math.PI
     : Math.atan2(chest.mesh.position.x - player.position.x, chest.mesh.position.z - player.position.z);
-  let rewardMesh: any = null;
-  if (special) {
-    rewardMesh = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.16, 0),
-      new THREE.MeshStandardMaterial({ color: 0xffd447, emissive: 0xff8a18, emissiveIntensity: 0.75, flatShading: true })
-    );
-    rewardMesh.position.set(0, -0.4, 0.06);
-    rewardMesh.castShadow = true;
-    u.armR.add(rewardMesh);
-  }
+  // お宝は宝箱の上に浮かぶショーケース側で見せるため、手元には二重に出さない
+  const rewardMesh: any = null;
   u.chestOpenAnim = {
-    start: performance.now(), duration: special ? 1250 : 720,
-    special, baseY: currentY, targetY, baseArmX: u.armR.rotation.x,
-    baseArmZ: u.armR.rotation.z, rewardMesh,
+    start: performance.now(), duration: special ? 1850 : 720,
+    special, baseY: currentY, targetY,
+    baseArmX: u.armR ? u.armR.rotation.x : 0,
+    baseArmZ: u.armR ? u.armR.rotation.z : 0,
+    rewardMesh,
     // 2026/12/06 追加: 金の宝箱・ボス報酬箱では「喜びモーション」にする。
-    // 両腕を上げて小さく跳ねる (電波人間の動画の喜ぶポーズが手本)。
+    // ためてから1回大きくジャンプし、頂点で両腕を上げる (電波人間の動画が手本)。
     // 実際の動きは models-common.ts の chestOpenAnim 更新側で付ける。
     joy: special,
     basePosY: player.position.y,
     baseArmLX: u.armL ? u.armL.rotation.x : 0,
     baseArmLZ: u.armL ? u.armL.rotation.z : 0,
+    baseLegLX: u.legL ? u.legL.rotation.x : 0,
+    baseLegRX: u.legR ? u.legR.rotation.x : 0,
+    baseHeadX: u.headGroup ? u.headGroup.rotation.x : 0,
     // 3Dモデルの主人公は、動きのデータが腕を上書きしないよう一時停止する (勝利ポーズと同じ作法)
     prevBlockyMixerPaused: u.blockyMixerPaused,
   };
   if (special) {
     if (u.isBlockyHero) u.blockyMixerPaused = true;
-    if (typeof window.setCharacterEmotion === 'function') window.setCharacterEmotion(player, 'happy', 1400);
+    if (typeof window.setCharacterEmotion === 'function') window.setCharacterEmotion(player, 'happy', 1900);
   }
 }
 if (typeof window !== 'undefined') window.playChestOpenAnimation = playChestOpenAnimation;
 
-/** 報酬が確定した後、掲げている光を実際の報酬名に差し替える。 */
+/** 報酬名は宝箱の上に浮かぶお宝のラベルへ出す (手元には二重に出さない)。 */
 function setChestRewardShowcase(icon: string, name: string): void {
-  const player = (window as any).player;
-  const anim = player?.userData?.chestOpenAnim;
-  const reward = anim?.rewardMesh;
-  if (!reward || !name) return;
-  if (reward.userData.labelSprite?.parent) reward.userData.labelSprite.parent.remove(reward.userData.labelSprite);
-  const canvas = document.createElement('canvas');
-  canvas.width = 320; canvas.height = 88;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return;
-  ctx.fillStyle = 'rgba(35,24,30,0.88)';
-  ctx.roundRect(4, 4, 312, 80, 18); ctx.fill();
-  ctx.font = 'bold 28px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#fff4c7';
-  ctx.fillText(`${icon} ${name}`, 160, 44);
-  const texture = new THREE.CanvasTexture(canvas);
-  const label = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, transparent: true, depthTest: false }));
-  label.position.set(0, 0.34, 0);
-  label.scale.set(0.95, 0.26, 1);
-  reward.add(label);
-  reward.userData.labelSprite = label;
+  if (!name) return;
+  if (typeof (window as any).attachChestShowcaseLabel === 'function') {
+    (window as any).attachChestShowcaseLabel(icon, name);
+  }
 }
 if (typeof window !== 'undefined') window.setChestRewardShowcase = setChestRewardShowcase;

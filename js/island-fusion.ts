@@ -2,7 +2,7 @@
    食材合成屋 (2026/08/13 追加)
    「ガチャの建物」が誰も入れない書き割りだった問題への対応として新設。
    手持ちの仲間2体をかけあわせて、ランダムな新しい仲間1体を生み出すミニゲーム。
-   学びの回廊のガチャは「無料のボーナスルート」として残し、こちらはコインでいつでも
+   学びの回廊はクイズの正解数に応じた確定のコイン報酬で、こちらはコインでいつでも
    遊べる通常入口という役割分担。どうぐや/ダイヤショップと同じ構造を踏襲している。
 --------------------------------------------------------- */
 const FUSION_SHOP_POS = { x: -6.5, z: -2.6 }; // 既存の「ガチャの建物」と同じ座標をそのまま流用
@@ -436,7 +436,7 @@ function showFusionRevealAnimation(
   });
 
   modal.classList.add('show');
-  if (typeof SFX !== 'undefined' && SFX.gacha) SFX.gacha();
+  if (typeof SFX !== 'undefined' && SFX.fanfare) SFX.fanfare();
 
   const revealWithTimers = showFusionRevealAnimation as typeof showFusionRevealAnimation & {
     _burstTimer?: ReturnType<typeof setTimeout>;
@@ -457,7 +457,7 @@ function showFusionRevealAnimation(
 
   // ② バーストの少し後に結果発表(レア度で光彩色を変え、星は1つずつポップイン)
   revealWithTimers._revealTimer = setTimeout(() => {
-    if (typeof SFX !== 'undefined' && SFX.gacha) SFX.gacha();
+    if (typeof SFX !== 'undefined' && SFX.fanfare) SFX.fanfare();
     const glow = FUSION_RARITY_GLOW[rarity] || FUSION_RARITY_GLOW[1];
     if (resultBox) resultBox.style.setProperty('--fusion-glow-color', glow);
     if (resultIcon) resultIcon.src = (typeof getFighterIconUrl === 'function') ? getFighterIconUrl(fused) : '';
@@ -565,98 +565,3 @@ window.fusionShopRenderer = fusionShopRenderer;
 window.fusionShopScene    = fusionShopScene;
 window.fusionShopCamera   = fusionShopCamera;
 window.updateFusionMerchantIdle = updateFusionMerchantIdle;
-
-document.getElementById('btn-gacha-close')!.addEventListener('click', () => {
-  gachaModal.style.display = 'none';
-  if (typeof playBgm === 'function') playBgm(BGM_PATHS.island);
-});
-
-window.addEventListener('keydown', (event: KeyboardEvent) => {
-  const key = event.key.toLowerCase();
-  if (gachaModal.style.display !== 'flex' || (key !== 'escape' && key !== 'x')) return;
-  const closeBtn = document.getElementById('btn-gacha-close') as HTMLButtonElement | null;
-  if (closeBtn?.disabled) return; // 抽選演出中は結果を壊さない
-  event.preventDefault();
-  event.stopPropagation();
-  closeBtn?.click();
-}, true);
-
-/** ダイヤショップからだけ開く栄養装備ガチャ。通常のガチャ画面からは選べない。 */
-function openPremiumEquipGacha(): void {
-  gachaResultEl.textContent = `星4・栄養装備ガチャ: ダイヤを${GACHA_COST_PREMIUM_EQUIP}こ消費して、特別効果つき装備を1つひくよ`;
-  gachaModal.style.display = 'flex';
-  (document.getElementById('btn-gacha-close') as HTMLButtonElement | null)?.focus();
-  if (typeof playBgm === 'function') playBgm(BGM_PATHS.gachaBox);
-}
-window.openPremiumEquipGacha = openPremiumEquipGacha;
-
-// でんぱガチャは廃止(仕様書5-5)。仲間の入手はバトル内の捕獲のみ。
-// ダイヤの使い道はプレミアムそうびガチャ(レア度保証)に一本化(仕様書5-13)
-// 2026/12/03 変更(バグ修正の弾): 通常そうびガチャ(300コイン)は廃止(kani決定)。
-// ガチャはプレミアム(ダイヤ20)だけ。タブも通常ガチャの分岐も無くした。
-document.getElementById('btn-gacha-pull')!.addEventListener('click', () => {
-  if (diamonds < GACHA_COST_PREMIUM_EQUIP) {
-    gachaResultEl.textContent = 'ダイヤが たりない…';
-    return;
-  }
-  // 2026/12/03 追加(バグ修正の弾・E2): 他のダイヤの買い物と同じく、引く前に確認ダイアログを挟む。
-  // 実際にダイヤが減るのはこの「ひく」ボタンなので、ここで確認する。
-  if (typeof confirmDiamondPurchase === 'function') {
-    confirmDiamondPurchase(`プレミアムそうびガチャを ダイヤ${GACHA_COST_PREMIUM_EQUIP}こで ひきますか？`, 'ひく', () => { void executeEquipGachaPull(); });
-  } else {
-    void executeEquipGachaPull();
-  }
-});
-
-/** 実際にガチャを1回引く処理 (2026/08/15修正・仕様会議⑩: タメ→結果ポップインの演出を追加) */
-async function executeEquipGachaPull() {
-  diamonds -= GACHA_COST_PREMIUM_EQUIP;
-  updateCurrencyUI();
-
-  // 連打で多重に演出が走らないよう、タメ〜結果表示の間はボタンを封じる
-  const pullBtn  = document.getElementById('btn-gacha-pull')! as HTMLButtonElement | null;
-  const closeBtn = document.getElementById('btn-gacha-close')! as HTMLButtonElement | null;
-  if (pullBtn)  pullBtn.disabled  = true;
-  if (closeBtn) closeBtn.disabled = true;
-
-  // 2026/12/06 変更(装備拡充): 星5は店に置かず宝箱側で出す方針のため、
-  // プレミアムは星4確定 (PREMIUM_GACHA_RARITY) に変更した。
-  const rolledRarity = PREMIUM_GACHA_RARITY;
-  const newEquip = createEquipItem(rolledRarity, 'nutritionEcho');
-
-  // ① タメ演出: ★の数が多いほど、光る玉の演出が激しく・長く続く
-  const chargeEl = document.getElementById('gacha-charge')!;
-  gachaResultEl.style.display = 'none';
-  if (chargeEl) {
-    chargeEl.className = `tier${rolledRarity}`;
-    chargeEl.style.display = 'flex';
-  }
-  if (typeof SFX !== 'undefined' && SFX.gachaCharge) SFX.gachaCharge(rolledRarity);
-  const chargeDuration = 350 + rolledRarity * 220; // ★1=570ms 〜 ★5=1450ms
-  await new Promise(resolve => setTimeout(resolve, chargeDuration));
-
-  if (chargeEl) chargeEl.style.display = 'none';
-
-  // ② 結果ポップイン。★4以上は画面フラッシュも添える
-  playerEquipInventory.push(newEquip);
-  const stars = '★'.repeat(rolledRarity) + '☆'.repeat(5 - rolledRarity);
-  const specialLabel = typeof getEquipSpecialEffectLabel === 'function' ? getEquipSpecialEffectLabel(newEquip.specialEffect) : '';
-  const skillChangeLabel = typeof getEquipSkillChangeLabel === 'function' ? getEquipSkillChangeLabel(newEquip) : '';
-  gachaResultEl.innerHTML = `<span style="color:var(--green);">${newEquip.name}</span> をてにいれた！<br><span style="color:#e0a83a;">${stars}</span><br>HP+${newEquip.hpBonus} / 攻撃力+${newEquip.atkBonus}${specialLabel ? `<br><span style="color:var(--gold);">${specialLabel}</span>` : ''}${skillChangeLabel ? `<br><span style="color:var(--gold);">${skillChangeLabel}</span>` : ''}`;
-  gachaResultEl.style.display = 'flex';
-  gachaResultEl.classList.remove('reveal-pop');
-  void gachaResultEl.offsetWidth; // アニメーション再トリガー
-  gachaResultEl.classList.add('reveal-pop');
-
-  if (typeof SFX !== 'undefined' && typeof SFX.gacha === 'function') SFX.gacha();
-  if (rolledRarity >= 4 && typeof SFX !== 'undefined' && SFX.evolve) SFX.evolve(); // 高レア追加の華やかな音を重ねる
-  if (rolledRarity >= 4 && typeof triggerScreenFlashGlobal === 'function') {
-    triggerScreenFlashGlobal(rolledRarity === 5 ? '#fff54a' : '#d888ff', rolledRarity === 5 ? 0.5 : 0.35);
-  }
-
-  showToast(`${newEquip.name} を てにいれた！`);
-  if (typeof saveGame === 'function') saveGame(false);
-
-  if (pullBtn)  pullBtn.disabled  = false;
-  if (closeBtn) closeBtn.disabled = false;
-}

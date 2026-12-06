@@ -390,7 +390,7 @@ console.log('\n[loot-skillgear] ラベル表示とセーブ互換');
     cfgFns.getEquipSkillChangeLabel({ skillChangeKey: 'bravePendant' }));
   check('通常装備のラベルは空', cfgFns.getEquipSkillChangeLabel({}) === '' && cfgFns.getEquipSkillChangeLabel(null) === '');
   check('装備画面にラベル表示がある', dex.includes('getEquipSkillChangeLabel'));
-  check('合成結果の表示にラベルがある', fusion.includes('getEquipSkillChangeLabel'));
+  check('ダイヤショップの購入結果の表示にラベルがある(旧ガチャ結果の置き換え)', shop.includes('getEquipSkillChangeLabel') && shop.includes('getEquipSpecialEffectLabel'));
   check('宝箱ポップアップにラベルがある', maze.includes('getEquipSkillChangeLabel'));
   check('セーブに skillChangeKey を書き出す', save.includes('skillChangeKey: it.skillChangeKey'));
   check('EquipItemLike の skillChangeKey は任意項目 (旧セーブ安全)', save.includes('skillChangeKey?: string'));

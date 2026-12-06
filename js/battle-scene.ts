@@ -386,6 +386,7 @@ function getBattleBiomeBuilder(stageNo: number, random: () => number): (() => an
     case 7: return () => window.buildRockClusterProp(0x4a2a22, random);
     case 8: return () => random() < 0.5 ? window.buildLeafyTreeProp(0xd8a850, 0x6a4a28) : window.buildBerryBushProp(0x7a8a3a, 0xf0d888);
     case 12: return () => window.buildPineTreeProp(0x223a24, 0x2a2018);
+    case 901: return () => window.buildRockClusterProp(0x5a7a8a, random); // 海上戦闘: 海の岩礁
     default: return null; // 海上(4)・城内(9)・祭壇(10)・深淵(11)などは今まで通り無地
   }
 }
@@ -441,6 +442,7 @@ const BATTLE_ARENA_MIDGROUND_KINDS: Record<number, ArenaMidgroundKind[]> = {
   11: ['crystal', 'rockCluster', 'crystal'], // 深淵: 紫の結晶
   12: ['pineTree', 'mushroom', 'pineTree'], // 不気味な森: 大きな松と光るキノコ
   13: ['rockWall', 'torii', 'rockCluster'], // スイートポテト: 夕焼けの岩壁と鳥居
+  901: ['rockCluster', 'rockCluster', 'rockCluster'], // 海上戦闘: 岩礁
 };
 const BATTLE_ARENA_MIDGROUND_DEFAULT: ArenaMidgroundKind[] = ['rockCluster', 'crystal', 'rockCluster'];
 
@@ -693,6 +695,8 @@ const STAGE_SKY_THEMES: Record<number, StageSkyTheme> = {
   102: { skyTop: '#5a6470', skyHorizon: '#2a2e34', groundInner: '#4a5058', groundOuter: '#26292e', hemiSky: '#cfd8e2', hemiGround: '#2a2e34', hemiIntensity: 0.72, sunColor: '#ffe2ae', sunIntensity: 0.46 }, // 忘れられた倉庫: 灰青→暗灰、倉庫のコンクリ風の地面(光だけ暖色で電灯の感じを出す)
   103: { skyTop: '#ffd9a0', skyHorizon: '#e08a4a', groundInner: '#f0c47a', groundOuter: '#b8693d', hemiSky: '#fff0d0', hemiGround: '#b8693d', hemiIntensity: 0.78, sunColor: '#fff2c8', sunIntensity: 0.5 }, // おかし工房の市場: 甘い黄→焼き色、市場の石畳風の地面
   104: { skyTop: '#0a1830', skyHorizon: '#2a4a7a', groundInner: '#2c4a6e', groundOuter: '#101f38', hemiSky: '#a8c8ee', hemiGround: '#14263f', hemiIntensity: 0.7, sunColor: '#bfe0ff', sunIntensity: 0.5 }, // 星くず宇宙ステーション: 濃紺→鋼青、ステーションの床風の地面
+  // 2026/12/06 追加: 海上の敵船との戦闘 (船の甲板の上)。青い海と空、木の甲板風の地面。
+  901: { skyTop: '#7ec8ee', skyHorizon: '#cfeef8', groundInner: '#a9713c', groundOuter: '#5a3a20', hemiSky: '#e8f6ff', hemiGround: '#2a6a8a', hemiIntensity: 0.76, sunColor: '#ffffff', sunIntensity: 0.5 },
 };
 const STAGE_SKY_THEME_DEFAULT: StageSkyTheme = {
   skyTop: '#bcd4e8', skyHorizon: '#5f6870', groundInner: '#e8ecef', groundOuter: '#5f6870',
@@ -710,6 +714,7 @@ const STAGE_SKY_LANDMARK_COLORS: Record<number, number> = {
   // 2026/12/05 追加: 専用テーマを持たせたステージの光輪色(各ステージの glow 色に合わせた)
   14: 0xcfeaff, 15: 0xffd9a0, 16: 0xff8a5a, 17: 0x9fe89a,
   101: 0xa8ecd8, 102: 0xffc86a, 103: 0xffe09b, 104: 0x8fd9ff,
+  901: 0xfff2b8, // 海上戦闘: 太陽の光輪
 };
 
 /** ステージの空に遠景の光輪を置き、空のグラデーションに視線の目印を加える。 */
@@ -1068,8 +1073,56 @@ function disposeBattleBgCache(): void {
   if (entry.floorTex && entry.floorTex !== battleFloor.material.map) entry.floorTex.dispose();
 }
 
+/**
+ * 海上戦闘の背景 (2026/12/06 追加): 甲板の周りに広がる海と、遠くの敵船の影。
+ * 甲板 (地面テクスチャ) の外側に水面の円盤を敷き、敵船のシルエットと
+ * 白波の輪を遠景に置く。影は落とさない。
+ */
+function buildSeaBattleBackdrop(): any {
+  const group = new THREE.Group();
+  const water = new THREE.Mesh(
+    new THREE.CircleGeometry(34, 36),
+    new THREE.MeshStandardMaterial({ color: 0x2a86c4, flatShading: true, roughness: 0.85 })
+  );
+  water.rotation.x = -Math.PI / 2;
+  water.position.y = -0.06;
+  group.add(water);
+  // 白波の輪 (水面の動きの目印)
+  for (let i = 0; i < 5; i++) {
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(0.8, 1.05, 20),
+      new THREE.MeshBasicMaterial({ color: 0xd8f4ff, transparent: true, opacity: 0.35, depthWrite: false, side: THREE.DoubleSide })
+    );
+    ring.rotation.x = -Math.PI / 2;
+    const a = -0.9 + i * 0.45;
+    const d = 8.5 + (i % 3) * 2.2;
+    ring.position.set(Math.sin(a) * d, 0.0, -1.5 - Math.cos(a) * d);
+    ring.scale.setScalar(1.6 + (i % 3) * 0.5);
+    group.add(ring);
+  }
+  // 遠くの敵船のシルエット (船体・マスト・帆)
+  const shipMat = new THREE.MeshStandardMaterial({ color: 0x3a3f4a, flatShading: true, roughness: 1 });
+  const ship = new THREE.Group();
+  const hull = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.7, 1.1), shipMat);
+  hull.position.y = 0.35;
+  ship.add(hull);
+  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 3.2, 6), shipMat);
+  mast.position.y = 2.2;
+  ship.add(mast);
+  const sail = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 2.2), new THREE.MeshStandardMaterial({ color: 0x454b57, flatShading: true, roughness: 1, side: THREE.DoubleSide }));
+  sail.position.y = 2.3;
+  ship.add(sail);
+  ship.position.set(-6.5, 0, -11.5);
+  ship.rotation.y = 0.5;
+  group.add(ship);
+  group.traverse((o: any) => { o.castShadow = false; o.receiveShadow = false; });
+  return group;
+}
+
 function updateBattleBackground(): void {
-  const currentStage: number = currentStageNo || 1;
+  // 2026/12/06 追加: 海上の敵船との戦闘は専用の海の背景 (901) を使う。
+  // currentStageNo 自体は代表ステージ (レベル・捕獲・BGMの帯) のまま変えない。
+  const currentStage: number = (window as any).__seaBattleBg ? 901 : (currentStageNo || 1);
   const bgImageUrl = STAGE_BG_IMAGES[currentStage];
   const islandOverlayForBg = document.getElementById('island-overlay');
   const islandVisibleForBg = islandOverlayForBg ? islandOverlayForBg.style.display !== 'none' : false;
@@ -1167,6 +1220,7 @@ function updateBattleBackground(): void {
     battleBgGroup.add(battleSkySphere);
     battleBgGroup.add(buildBattleSkyLandmark(currentStage));
     if (currentStage === 10) battleBgGroup.add(buildBattleAltarBackdrop());
+    if (currentStage === 901) battleBgGroup.add(buildSeaBattleBackdrop());
 
     battleHorizonLine = buildBattleHorizonLine(currentStage);
     if (battleHorizonLine) battleBgGroup.add(battleHorizonLine);
@@ -1578,6 +1632,23 @@ function buildEncounterGroup(seedEnemy: BattleEnemy): BattleEnemy[] {
       } as BattleEnemy);
     }
     return trainerGroup;
+  }
+  // 2026/12/06 追加: 海上の敵船との戦闘は、海域ごとに決めた編成 (seaParty) で出す。
+  // trainerParty と同じ作法で、全員に isSeaEncounter を付けて勝利処理が働くようにする。
+  if (Array.isArray((seedEnemy as any).seaParty) && (seedEnemy as any).seaParty.length > 0) {
+    const partyTypes = (seedEnemy as any).seaParty;
+    const seaGroup = [seedEnemy];
+    for (let i = 1; i < partyTypes.length; i++) {
+      const type = partyTypes[i];
+      const scaledHp = (typeof window.scaleEnemyHp === 'function') ? window.scaleEnemyHp(type.baseHp) : type.baseHp;
+      seaGroup.push({ type, hp: scaledHp, maxHp: scaledHp,
+        alive: true, isBoss: false, mesh: null,
+        isSeaEncounter: true,
+        seaAreaId: (seedEnemy as any).seaAreaId,
+        atkDebuffMult: 1, atkDebuffTurns: 0, bound: false,
+      } as BattleEnemy);
+    }
+    return seaGroup;
   }
   // ステージ固有のイベント敵は、通常のランダム増援ではなく指定数の同じ敵で出す。
   if (typeof (seedEnemy as any).eventGroupSize === 'number') {

@@ -386,7 +386,7 @@ test('話し手: タケオが島にいる間はタケオ、離れたあと(seenT
 test('説明は店の実際の中身と合っている(どうぐや=回復薬・釣り・かざり・装備を売る / ダイヤショップ=もういっかい！ / 食材合成屋=近づいたら詳しく)', () => {
   const all = (id) => ['takeo', 'sweet'].map(k => SHOP_TEXT[id][k].join('')).join('');
   ['回復薬', '釣りの道具', '島のかざり', '売る'].forEach(k => assert.ok(all('itemShop').includes(k), k));
-  ['ダイヤ', 'もういっかい！', '捕獲'].forEach(k => assert.ok(all('diamondShop').includes(k), k));
+  ['ダイヤ', 'もういっかい！', '弁当につめる'].forEach(k => assert.ok(all('diamondShop').includes(k), k));
   ['食材合成屋', '近づいたら'].forEach(k => assert.ok(all('fusionShop').includes(k), k));
   assert.ok(SHOP_TEXT.itemShop.takeo[0].includes('右手') && SHOP_TEXT.fusionShop.takeo[0].includes('左手') && SHOP_TEXT.diamondShop.takeo[0].includes('奥'), '方角が建物の位置と合っている');
 });

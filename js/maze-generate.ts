@@ -2852,7 +2852,7 @@ function openChest(chest: MazeChest): void {
       // 2026/12/03 追加(db): あほなミミックは戦わない。開けた瞬間に逃げ出す。
       // (会話モーダルだと読んでいる間に逃げられてしまうので、セリフはトーストで出す)
       if (typeof window.SFX !== 'undefined' && typeof window.SFX.chest === 'function') window.SFX.chest();
-      if (typeof window.showToast === 'function') window.showToast('あ、バレた！ あほなミミックだ！ 逃げる前に つかまえよう！', { duration: 4000 });
+      if (typeof window.showToast === 'function') window.showToast('あ、バレた！ あほなミミックだ！ 逃げる前に 弁当につめよう！', { duration: 4000 });
       if (typeof window.playChestOpenAnimation === 'function') window.playChestOpenAnimation(chest, false);
       if (typeof window.triggerChestOpenAnimation === 'function') window.triggerChestOpenAnimation(chest);
       setTimeout(() => {

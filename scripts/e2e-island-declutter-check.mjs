@@ -201,26 +201,45 @@ for (const vp of VIEWPORTS) {
       await writeFile(path.join(OUT, `census-${vp.name}.json`), JSON.stringify(c0, null, 2));
       record(`${vp.name}-census-title`, true, `街灯${c0.lamps} ベンチ${c0.benches} 木${c0.trees} 境界岩${c0.boundaryRocks} 歩行内小道具${c0.propsInsideWalkable} 描画コール${c0.drawCalls}`);
     }
-    // メニューを開いて「はじめから」
-    await ev(page, () => document.getElementById('title-tap-start')?.click()).catch(() => {});
-    await sleep(800);
+    // メニューを開いて「はじめから」。
+    // 混雑環境ではクリックのアクショナビリティ判定が通らないことがあるため、
+    // 全スクリプト読み込み完了を待ってからキー入力(Enter)でメニューを開く。
     {
+      const t0 = Date.now();
+      for (;;) {
+        if (Date.now() - t0 > 300000) throw new Error('ゲームの読み込みが終わらない');
+        const loaded = await ev(page, () => typeof window.isGameFullyLoaded === 'function' ? window.isGameFullyLoaded() : true).catch(() => false);
+        if (loaded) break;
+        await sleep(1000);
+      }
+    }
+    {
+      const t0 = Date.now();
+      let opened = false;
+      while (Date.now() - t0 < 180000 && !opened) {
+        await page.keyboard.press('Enter').catch(() => {});
+        await sleep(800);
+        opened = await ev(page, () => document.getElementById('title-screen')?.classList.contains('title-menu-open') === true).catch(() => false);
+        if (!opened) await ev(page, () => document.getElementById('title-tap-start')?.click()).catch(() => {});
+      }
+      if (!opened) throw new Error('タイトルメニューが開かない');
+    }
+    await ev(page, () => document.getElementById('btn-title-new').click());
+    {
+      // セーブ削除の確認が出る場合は「はい」で進める。見た目選択が出るまで待つ。
       const t0 = Date.now();
       let shown = false;
       while (Date.now() - t0 < 240000 && !shown) {
         const st = await ev(page, () => ({
           confirm: window.confirmDialogOpen === true,
-          appearance: document.getElementById('appearance-modal')?.classList.contains('show'),
           startVisible: (() => { const b = document.getElementById('btn-appearance-start'); return !!b && b.offsetParent !== null; })(),
-        })).catch(() => ({ confirm: false, appearance: false, startVisible: false }));
-        if (st.appearance || st.startVisible) { shown = true; break; }
+        })).catch(() => ({ confirm: false, startVisible: false }));
+        if (st.startVisible) { shown = true; break; }
         if (st.confirm) await ev(page, () => document.getElementById('btn-generic-confirm-yes')?.click()).catch(() => {});
-        else await ev(page, () => document.getElementById('btn-title-new')?.click()).catch(() => {});
-        await sleep(1500);
+        await sleep(600);
       }
       if (!shown) throw new Error('見た目選択が開かない');
     }
-    await waitVisible(page, '#btn-appearance-start');
     await ev(page, () => document.getElementById('btn-appearance-start').click());
     await waitIslandControllable(page);
     await closeLoginBonusIfOpen(page);
@@ -234,23 +253,43 @@ for (const vp of VIEWPORTS) {
       `噴水=${c.fountain.exists} 港=${c.port.exists}(船=${c.port.boat}) 建物3棟=${c.buildings.fusion.exists && c.buildings.itemShop.exists && c.buildings.diamondShop.exists}`);
     record(`${vp.name}-npcs`, !!(c.npcs.takeo && c.npcs.mukimuki && c.npcs.kinako), `タケオ=${c.npcs.takeo} ムキムキマン=${c.npcs.mukimuki} きなこ=${c.npcs.kinako}`);
 
-    // 歩行テスト: 北(噴水方向)へ歩いて当たり判定で止まること、南へ戻れること
-    const pos0 = await ev(page, () => ({ x: islandPlayer.position.x, z: islandPlayer.position.z }));
+    // 歩行テスト: 北(噴水方向)へ歩いて当たり判定で止まること、南へ戻れること。
+    // 低速環境では移動がフレーム数に比例して遅くなるため、固定時間ではなく
+    // 「目標の移動量に達するまで押し続ける」方式にする。
+    const getPos = () => ev(page, () => ({ x: islandPlayer.position.x, z: islandPlayer.position.z }));
+    const pos0 = await getPos();
     await page.keyboard.down('ArrowUp');
-    await sleep(2500);
+    let pos1 = pos0;
+    {
+      const t0 = Date.now();
+      while (Date.now() - t0 < 150000) {
+        await sleep(700);
+        pos1 = await getPos();
+        const d = Math.hypot(pos1.x - c.fountain.x, pos1.z - c.fountain.z);
+        if (pos1.z < pos0.z - 0.8 && d < 2.3) break; // 噴水の手前まで来た
+      }
+    }
     await page.keyboard.up('ArrowUp');
     await sleep(300);
-    const pos1 = await ev(page, () => ({ x: islandPlayer.position.x, z: islandPlayer.position.z }));
+    pos1 = await getPos();
     const distFountain = Math.hypot(pos1.x - c.fountain.x, pos1.z - c.fountain.z);
-    record(`${vp.name}-walk-north`, pos1.z < pos0.z - 0.5, `z ${pos0.z.toFixed(2)} -> ${pos1.z.toFixed(2)}`);
-    record(`${vp.name}-fountain-collision`, distFountain >= 1.2, `噴水中心からの距離 ${distFountain.toFixed(2)} (噴水半径1.55の内側に入っていない)`);
+    record(`${vp.name}-walk-north`, pos1.z < pos0.z - 0.8, `z ${pos0.z.toFixed(2)} -> ${pos1.z.toFixed(2)}`);
+    record(`${vp.name}-fountain-collision`, distFountain >= 1.2 && distFountain < 2.6, `噴水中心からの距離 ${distFountain.toFixed(2)} (噴水の手前で止まり、半径1.55の内側に入っていない)`);
     await shot(page, vp.name, `${vp.name}-03-island-plaza.png`, `${vp.name}-plaza-shot`);
     await page.keyboard.down('ArrowDown');
-    await sleep(1800);
+    let pos2 = pos1;
+    {
+      const t0 = Date.now();
+      while (Date.now() - t0 < 120000) {
+        await sleep(700);
+        pos2 = await getPos();
+        if (pos2.z > pos1.z + 0.8) break;
+      }
+    }
     await page.keyboard.up('ArrowDown');
     await sleep(300);
-    const pos2 = await ev(page, () => ({ x: islandPlayer.position.x, z: islandPlayer.position.z }));
-    record(`${vp.name}-walk-south`, pos2.z > pos1.z + 0.5, `z ${pos1.z.toFixed(2)} -> ${pos2.z.toFixed(2)}`);
+    pos2 = await getPos();
+    record(`${vp.name}-walk-south`, pos2.z > pos1.z + 0.8, `z ${pos1.z.toFixed(2)} -> ${pos2.z.toFixed(2)}`);
   } catch (e) {
     record(`${vp.name}-flow`, false, String(e && e.message || e).slice(0, 300));
     await page.screenshot({ path: path.join(OUT, `${vp.name}-99-error.png`), timeout: 60000 }).catch(() => {});

@@ -263,8 +263,23 @@ const CLOSE_ALL_JS = () => {
   }
   return closed;
 };
+/* waitForSelector はページ側の遷移(load 未完了など)が終わらないと、要素が見えていても
+   待ち続けることがあるため、evaluate のポーリングで可視判定する */
+const isShownNow = async (page, sel) => page.evaluate((s) => {
+  const el = document.querySelector(s);
+  if (!el) return false;
+  const c = getComputedStyle(el);
+  if (c.display === 'none' || c.visibility === 'hidden') return false;
+  const r = el.getBoundingClientRect();
+  return r.width > 0 && r.height > 0;
+}, sel).catch(() => false);
 const waitVisible = async (page, sel, ms = 6000) => {
-  try { await page.waitForSelector(sel, { state: 'visible', timeout: ms }); return true; } catch { return false; }
+  const t0 = Date.now();
+  while (Date.now() - t0 < ms) {
+    if (await isShownNow(page, sel)) return true;
+    await sleep(250);
+  }
+  return isShownNow(page, sel);
 };
 const escClose = async (page) => { await page.keyboard.press('Escape'); await sleep(450); };
 const clickIfVisible = async (page, sel) => {
@@ -335,20 +350,27 @@ for (const vp of VIEWPORTS) {
   };
 
   try {
-    await page.goto(BASE + 'index.html', { waitUntil: 'load', timeout: 120000 });
+    /* 'load' 待ちは外部リソースの遅延で完了しないことがあるため DOM 構築までで進み、
+       要素の出現は下の waitForSelector で担保する */
+    await page.goto(BASE + 'index.html', { waitUntil: 'domcontentloaded', timeout: 120000 });
 
     /* タイトル画面 */
     if (!ONLY || ONLY.includes('title')) {
-      await page.waitForSelector('#btn-title-new', { state: 'visible', timeout: 60000 });
+      if (!await waitVisible(page, '#btn-title-new', 180000)) throw new Error('タイトルのはじめからが出ない');
       await record('title', 'タイトル画面', '#title-screen');
     } else {
-      await page.waitForSelector('#btn-title-new, #btn-appearance-start', { state: 'visible', timeout: 60000 });
+      if (!await waitVisible(page, '#btn-title-new, #btn-appearance-start', 180000)) throw new Error('タイトルが出ない');
     }
 
-    /* 見た目選択 → 島 */
+    /* 見た目選択 → 島(ハンドラ未装着のうちのクリック空振りに備えて押し直す) */
     if (await page.isVisible('#btn-title-new') && !(await page.isVisible('#btn-appearance-start'))) {
-      await page.evaluate(() => document.getElementById('btn-title-new').click());
-      await page.waitForSelector('#btn-appearance-start', { state: 'visible', timeout: 30000 });
+      const t0 = Date.now();
+      for (;;) {
+        await page.evaluate(() => document.getElementById('btn-title-new')?.click()).catch(() => {});
+        const shown = await waitVisible(page, '#btn-appearance-start', 8000);
+        if (shown) break;
+        if (Date.now() - t0 > 240000) throw new Error('見た目選択が開かない');
+      }
     }
     if (!ONLY || ONLY.includes('appearance')) await record('appearance', '見た目選択', '#appearance-modal');
     /* page.click はプレビューのアニメーションで stable にならず失敗することがあるため evaluate で押す */
@@ -395,28 +417,24 @@ for (const vp of VIEWPORTS) {
       await record('island', '島HUD', '#island-overlay');
     }
 
-    /* 天気ピル(吹き出し表示中の島HUD): 通貨バー/メニューボタンと重ならないか。
-       2026/12/05 追加(実機指摘): 中央配置だと狭幅で両側のHUDに文頭・文末が隠れた */
+    /* 島HUD上部: 天気の常時表示ピルは廃止済み(2026/12/06 ユーザー要望)。
+       ピル要素が存在しないことと、通貨バー/メニューボタンが画面内に
+       収まっていることを確認する。 */
     if (!ONLY || ONLY.includes('weatherhud')) {
-      await page.evaluate(() => { if (typeof renderIslandWeatherLine === 'function') renderIslandWeatherLine(); });
       await sleep(350);
       const w = await page.evaluate(() => {
         const rect = (el) => { if (!el) return null; const r = el.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; };
-        const ov = (a, b) => (!a || !b) ? 0 : Math.max(0, Math.min(a.r, b.r) - Math.max(a.l, b.l)) * Math.max(0, Math.min(a.b, b.b) - Math.max(a.t, b.t));
         const problems = [];
         const pill = document.getElementById('island-weather-line');
-        if (!pill || !pill.textContent.trim()) problems.push({ type: 'missing', el: '#island-weather-line' });
-        else {
-          const o1 = ov(rect(pill), rect(document.getElementById('island-currency')));
-          if (o1 > 1) problems.push({ type: 'overlap', el: '#island-weather-line × #island-currency', rect: { area: Math.round(o1) } });
-          const o2 = ov(rect(pill), rect(document.getElementById('btn-island-menu-toggle')));
-          if (o2 > 1) problems.push({ type: 'overlap', el: '#island-weather-line × #btn-island-menu-toggle', rect: { area: Math.round(o2) } });
-          const pr = rect(pill);
-          if (pr.l < -1 || pr.r > innerWidth + 1) problems.push({ type: 'h-out', el: '#island-weather-line', rect: pr });
+        if (pill) problems.push({ type: 'should-not-exist', el: '#island-weather-line' });
+        for (const [name, el] of [['#island-currency', document.getElementById('island-currency')], ['#btn-island-menu-toggle', document.getElementById('btn-island-menu-toggle')]]) {
+          if (!el) { problems.push({ type: 'missing', el: name }); continue; }
+          const r = rect(el);
+          if (r.l < -1 || r.r > innerWidth + 1) problems.push({ type: 'h-out', el: name, rect: r });
         }
         return problems;
       });
-      /* 案内ピル(#orientation-hint)表示中: 通貨バー/メニューボタン/天気ピルと
+      /* 案内ピル(#orientation-hint)表示中: 通貨バー/メニューボタンと
          重ならないか。2026/12/05 追加(実機指摘): 縦持ちでピルが通貨チップに
          重なり、コインの数字とメニューのバッジが隠れた。
          自動/タップで閉じた状態(.orientation-hint-dismissed)を外して
@@ -453,7 +471,6 @@ for (const vp of VIEWPORTS) {
         const targets = [
           ['#island-currency', document.getElementById('island-currency')],
           ['#btn-island-menu-toggle', document.getElementById('btn-island-menu-toggle')],
-          ['#island-weather-line', document.getElementById('island-weather-line')],
         ];
         for (const [name, el] of targets) {
           if (!el) continue;
@@ -465,7 +482,7 @@ for (const vp of VIEWPORTS) {
         return problems;
       });
       w.push(...op2);
-      rows.push({ id: 'weatherhud', name: '天気ピルと通貨バー', ok: w.length === 0, problems: w });
+      rows.push({ id: 'weatherhud', name: '島HUD上部(天気表示なし・案内ピル)', ok: w.length === 0, problems: w });
       await shot('weatherhud');
     }
 

@@ -2003,8 +2003,8 @@ function checkEventStageUnlockNotice(): void {
     if (typeof showDialogueOnce === 'function') {
       const key = 'seenEventUnlockNotice_' + newly.join('_');
       showDialogueOnce(key, [
-        { name: 'タケオ', text: `おい、見ろよ！「${names}」が解放されたぞ！` },
-        { name: 'タケオ', text: 'ステージ選択の「イベント」タブから行ける。気になるなら寄ってみな！' },
+        { name: 'タケオ', voice: 'takeo_062', text: `おい、見ろよ！「${names}」が解放されたぞ！` },
+        { name: 'タケオ', voice: 'takeo_063', text: 'ステージ選択の「イベント」タブから行ける。気になるなら寄ってみな！' },
       ]);
     }
   };

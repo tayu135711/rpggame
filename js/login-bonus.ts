@@ -77,6 +77,8 @@ function renderLoginBonusCards(): void {
 }
 
 function closeLoginBonus(): void {
+  // 2026/12/06 追加(タケオのボイス): 閉じたら再生中のボイスも止める
+  if (typeof window.stopTakeoVoice === 'function') window.stopTakeoVoice();
   const modal = document.getElementById('login-bonus-modal');
   if (modal) modal.style.display = 'none';
   loginBonusOpen = false;
@@ -191,6 +193,18 @@ function checkLoginBonusDay7Intro(): void {
   loginBonusDay7IntroWatchId = setTimeout(tick, 900);
 }
 
+// 2026/12/06 追加(タケオのボイス): 一言に対応する台本ID。getLoginBonusTakeoLine と同じ判定で選ぶ。
+// takeo_075(7日目)は録音除外中のため、voice.ts の表で無音になっている。
+const LOGIN_BONUS_TAKEO_VOICE_IDS: Record<number, string> = {
+  1: 'takeo_069', 2: 'takeo_070', 3: 'takeo_071', 4: 'takeo_072',
+  5: 'takeo_073', 6: 'takeo_074', 7: 'takeo_075',
+};
+function getLoginBonusTakeoVoiceId(nextDay: number, viewOnly: boolean): string {
+  if (viewOnly) return 'takeo_076';
+  if (nextDay === 1 && loginBonusCyclesCompleted >= 1) return 'takeo_068';
+  return LOGIN_BONUS_TAKEO_VOICE_IDS[nextDay] || LOGIN_BONUS_TAKEO_VOICE_IDS[1]!;
+}
+
 /** タケオの一言(日替わり)。nextDay は次に受け取る日(1〜7)。 */
 function getLoginBonusTakeoLine(nextDay: number): string {
   if (nextDay === 1 && loginBonusCyclesCompleted >= 1) {
@@ -222,11 +236,13 @@ function setupLoginBonusModal(viewOnly: boolean): void {
       () => (typeof buildTakeoNPC === 'function' ? buildTakeoNPC({ muscular: true }) : null));
   }
   const takeoLineEl = document.getElementById('login-bonus-takeo-line');
+  let takeoVoiceId = '';
   if (takeoLineEl) {
     const nextDay = Math.min(LOGIN_BONUS_REWARDS.length, loginBonusClaimedDays + 1);
     takeoLineEl.textContent = viewOnly
       ? '今日のぶんは もう渡したぞ。また明日、取りに来いよ！'
       : getLoginBonusTakeoLine(nextDay);
+    takeoVoiceId = getLoginBonusTakeoVoiceId(nextDay, viewOnly);
   }
   const result = document.getElementById('login-bonus-result');
   if (result) { result.textContent = ''; result.style.display = 'none'; }
@@ -236,6 +252,8 @@ function setupLoginBonusModal(viewOnly: boolean): void {
     claimButton.textContent = viewOnly ? '今日は うけとり済み' : 'うけとる';
   }
   modal.style.display = 'flex';
+  // 2026/12/06 追加(タケオのボイス): 一言が表示されたら対応する録音を再生する
+  if (takeoVoiceId && typeof window.playTakeoVoice === 'function') window.playTakeoVoice(takeoVoiceId);
 }
 
 function openLoginBonus(manual = false): void {

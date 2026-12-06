@@ -419,6 +419,22 @@ function getBgmEl(slot: 1 | 2 = bgmActiveSlot): HTMLAudioElement | null {
   return document.getElementById(slot === 1 ? 'bgm-player' : 'bgm-player-2') as HTMLAudioElement | null;
 }
 
+// 2026/12/06 追加(タケオのボイス): ボイス再生中はBGMを少し下げる(ダッキング)。
+// 実効音量は常にこの係数を掛けた値にし、曲切り替え・音量変更・ミュートの
+// どの経路でもダッキングが外れないようにする。
+let bgmDuckFactor = 1;
+function effectiveBgmVolume(): number {
+  return clampAudioVolume(audioMuted ? 0 : bgmVolume * bgmDuckFactor);
+}
+function setBgmDucking(on: boolean): void {
+  const next = on ? 0.35 : 1;
+  if (next === bgmDuckFactor) return;
+  bgmDuckFactor = next;
+  const el = getBgmEl();
+  if (el) fadeBgmVolume(el, effectiveBgmVolume(), on ? 120 : 250, bgmFadeToken);
+}
+window.setBgmDucking = setBgmDucking;
+
 /** 指定した要素のvolumeを、指定ミリ秒かけて目標値へなめらかに変化させる。 */
 function fadeBgmVolume(el: HTMLAudioElement, to: number, duration: number, token: number, onDone?: () => void): void {
   const from = clampAudioVolume(el.volume);
@@ -452,7 +468,7 @@ function playBgm(src?: string, loop: boolean = true, fadeMs: number = 500): void
   if (!sourceChanged) {
     // 2026/09/24 修正: BGMの切り替えがおかしい(同じ曲を再開するたびに最初からになる)問題を修正
     currentEl.loop = loop;
-    currentEl.volume = clampAudioVolume(audioMuted ? 0 : bgmVolume);
+    currentEl.volume = effectiveBgmVolume();
     // if (src) currentEl.currentTime = 0; // ← 同じ曲の場合に最初から再生し直すのをやめる
     currentEl.play().catch(() => {});
     return;
@@ -471,7 +487,7 @@ function playBgm(src?: string, loop: boolean = true, fadeMs: number = 500): void
   nextEl.volume = 0;
   nextEl.play().catch(() => {});
 
-  const targetVol = clampAudioVolume(audioMuted ? 0 : bgmVolume);
+  const targetVol = effectiveBgmVolume();
   if (fadeMs > 0 && !audioMuted) {
     fadeBgmVolume(nextEl, targetVol, fadeMs, token);
     fadeBgmVolume(prevEl, 0, fadeMs, token, () => { prevEl.pause(); });
@@ -493,6 +509,8 @@ function stopBgm(): void {
 function setAudioMuted(v: boolean): void {
   audioMuted = v;
   window.audioMuted = v; // 2026/08/28 追加: 再代入のたびwindow側も更新(primitiveのため)
+  // 2026/12/06 追加(タケオのボイス): ミュートしたら再生中のボイスも止める
+  if (v && typeof window.stopTakeoVoice === 'function') window.stopTakeoVoice();
   bgmFadeToken++; // 進行中のフェードがあれば打ち切り、ミュート状態を確実に反映する
   // 2026/09/17 修正(バグ): 打ち切るだけだと、クロスフェードの最中にミュート操作が割り込んだ場合、
   // フェードアウト中だった非アクティブ側の<audio>要素がpause()も音量確定もされないまま
@@ -501,7 +519,7 @@ function setAudioMuted(v: boolean): void {
   // アクティブ側は従来どおり音量を確定させ、非アクティブ側(=本来鳴っていてはいけない側)は
   // ここで無条件にpauseして音量も0に確定させ、確実に片付ける。
   const activeEl = getBgmEl();
-  if (activeEl) activeEl.volume = clampAudioVolume(audioMuted ? 0 : bgmVolume);
+  if (activeEl) activeEl.volume = effectiveBgmVolume();
   const inactiveEl = getBgmEl(bgmActiveSlot === 1 ? 2 : 1);
   if (inactiveEl) { inactiveEl.volume = 0; inactiveEl.pause(); }
 }
@@ -515,7 +533,7 @@ function setAudioVolumes(next: { bgm?: number; sfx?: number }): void {
     localStorage.setItem('capture-rpg-sfx-volume', String(sfxVolume));
   } catch { /* localStorage不可環境でもゲーム音は使える */ }
   const activeEl = getBgmEl();
-  if (activeEl) activeEl.volume = clampAudioVolume(audioMuted ? 0 : bgmVolume);
+  if (activeEl) activeEl.volume = effectiveBgmVolume();
 }
 window.setAudioVolumes = setAudioVolumes;
 

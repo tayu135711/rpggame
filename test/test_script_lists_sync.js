@@ -48,7 +48,7 @@ const htmlList = [...html.matchAll(/<script[^>]*\ssrc="([^"]+)"/g)].map((x) => x
   .filter((s) => !s.replace(/^\.\//, '').endsWith('src/main.ts'))
   .map(normalize);
 
-check('3か所とも97ファイルある', legacy.length === 97 && swList.length === 97 && htmlList.length === 97,
+check('3か所とも96ファイルある', legacy.length === 96 && swList.length === 96 && htmlList.length === 96,
   `legacy=${legacy.length} sw=${swList.length} html=${htmlList.length}`);
 
 function firstDiff(a, b) {

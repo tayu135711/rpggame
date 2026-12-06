@@ -55,9 +55,6 @@ const legacyScripts = [
   // 2026/10/14 追加: 栄養つき総攻撃の連携攻撃(約7秒)。executeAllOutAttack(battle-commands)から呼ばれる
   'js/battle-coop.ts',
   'js/battle-skill-log.ts', // 2026/12/04 復活(判断バッチ): 技バランス調査ログの受け側。呼び出し側(戦闘コードの window.skillLog*)だけ残って受け側が無く、ログが一切出なかった
-  // 2026/12/06 追加: 船バトル (Phase A1)。battleRenderer・タイミングリング・101のランク式を
-  // 実行時に使うため、戦闘系と maze-stage14-16.ts の後ろに置く
-  'js/ship-battle.ts',
   'js/pvp-battle.ts', 'js/online-room.ts',
   // 2026/10/16 追加: 画質・FPS・まぶしさ・画面のゆれの設定。島/戦闘の描画が出来た後で読み込む
   // ※後読み分割(2026/12/04)以降、初回適用は全本の読み込み完了後に src/main.ts 側から行う

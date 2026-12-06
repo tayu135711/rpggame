@@ -10495,15 +10495,17 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
    ・右上のver.表記、ロゴ周りの飾り文字(✦ ✧ • ☼ と帯の吹き出し)、重なっていた説明文を全部撤去
    ・ロゴは「くうたび」1行のまま、縁取り+立体の影+やわらかい光で見せる
    ・メニューは文字だけの縦リスト(選択中は左に目印の三角と光の帯)。↑↓キー/Enterでも選べる
-   ・背面の島シーンはそのまま見せ、左だけ暗くして文字を読みやすくする(ビネット)
+   ・背面の島シーンは明るく見せ、文字の後ろだけ薄い影と縁取りで読みやすくする
    これより上の「タイトル」関連CSSは古い履歴として残してある。ここが最終版。
 ========================================================= */
 #title-screen {
   align-items: stretch; justify-content: flex-start;
+  /* 2026/12/06: ビネットと強い暗幕は「黒いモヤ」になるため撤去。
+     ロゴ/メニューの後ろだけ薄く影を付け、島は明るく見せる。 */
   background:
-    radial-gradient(ellipse at 50% 55%, transparent 45%, rgba(4,16,26,.55) 100%),
-    linear-gradient(90deg, rgba(5,20,32,.62) 0%, rgba(5,20,32,.28) 38%, transparent 62%),
-    linear-gradient(0deg, rgba(4,14,22,.5) 0%, transparent 32%);
+    linear-gradient(90deg, rgba(5,19,29,.34) 0%, rgba(5,19,29,.14) 30%, transparent 56%),
+    linear-gradient(0deg, rgba(4,15,23,.24) 0%, transparent 24%),
+    radial-gradient(ellipse at 50% -10%, rgba(255,244,200,.14), transparent 55%);
   backdrop-filter: none;
 }
 #title-screen::before, #title-screen::after { display: none; }
@@ -10546,7 +10548,7 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
 #title-logo span:last-child { color: var(--white); }
 #title-sub {
   display: flex; align-items: center; gap: .9em; margin-top: 18px;
-  color: rgba(255,246,214,.95); font-size: clamp(13px, 1.5vw, 19px); font-weight: 800; letter-spacing: .32em; text-shadow: 0 2px 6px rgba(0,20,30,.7);
+  color: rgba(255,246,214,.95); font-size: clamp(13px, 1.5vw, 19px); font-weight: 800; letter-spacing: .32em; text-shadow: 0 2px 8px rgba(0,20,30,.85), 0 0 18px rgba(0,20,30,.35);
 }
 #title-sub::before { content: ''; width: clamp(28px, 4vw, 64px); height: 2px; background: linear-gradient(90deg, rgba(255,226,150,.95), rgba(255,226,150,0)); }
 
@@ -10580,7 +10582,7 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
 
 /* 縦長・スマホ */
 @media (max-width: 760px) {
-  #title-screen { background: radial-gradient(ellipse at 50% 55%, transparent 40%, rgba(4,16,26,.55) 100%), linear-gradient(180deg, rgba(5,20,32,.5) 0%, transparent 40%, rgba(4,14,22,.62) 100%); }
+  #title-screen { background: linear-gradient(180deg, rgba(5,20,32,.20) 0%, transparent 30%, rgba(4,14,22,.26) 100%), radial-gradient(ellipse at 50% -10%, rgba(255,244,200,.12), transparent 55%); }
   #title-logo-wrap { left: 6%; right: 6%; top: 15%; width: auto; text-align: center; }
   #title-logo { justify-content: center; font-size: min(26vw, 108px); }
   #title-sub { justify-content: center; font-size: clamp(12px, 3.4vw, 16px); letter-spacing: .2em; }
@@ -11789,12 +11791,15 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   --kt-shadow: 0 12px 34px rgba(3, 14, 22, .30);
 }
 
-/* Title: make the world feel like a scene, not a darkened webpage. */
+/* Title: make the world feel like a scene, not a darkened webpage.
+   2026/12/06 修正: 左82%・下72%の暗幕が重なって「黒いモヤ」に見えたため、
+   全体を暗くする幕を撤去。ロゴとメニューの後ろ(左端と最下部)だけに
+   薄い影を残し、上からは暖かい光を足して島を明るく見せる。 */
 #title-screen {
   background:
-    linear-gradient(90deg, rgba(5, 19, 29, .82) 0%, rgba(5, 19, 29, .60) 28%, rgba(5, 19, 29, .12) 66%, rgba(5, 19, 29, .04) 100%),
-    linear-gradient(0deg, rgba(4, 15, 23, .72) 0%, transparent 38%, rgba(4, 15, 23, .10) 100%),
-    radial-gradient(ellipse at 18% 28%, rgba(225, 183, 100, .13), transparent 38%);
+    linear-gradient(90deg, rgba(5, 19, 29, .34) 0%, rgba(5, 19, 29, .14) 30%, transparent 56%),
+    linear-gradient(0deg, rgba(4, 15, 23, .24) 0%, transparent 24%),
+    radial-gradient(ellipse at 50% -10%, rgba(255, 244, 200, .14), transparent 55%);
 }
 #title-logo-wrap { top: 13%; left: 7.5%; width: min(60%, 760px); }
 #title-logo {
@@ -13997,7 +14002,7 @@ body.field-ui-blocked #orientation-hint {
 #boot-loading-screen {
   background:
     radial-gradient(ellipse at 50% 30%, rgba(255,246,200,.28), transparent 46%),
-    linear-gradient(180deg, rgb(121,199,216) 0%, rgb(77,157,181) 34%, rgb(46,111,142) 62%, rgb(23,63,92) 100%);
+    linear-gradient(180deg, rgb(138,212,226) 0%, rgb(94,172,196) 34%, rgb(63,132,164) 62%, rgb(38,92,124) 100%);
   gap: 8px;
 }
 .boot-splash-motes {
@@ -14079,7 +14084,7 @@ body.field-ui-blocked #orientation-hint {
   padding: 12px 34px; border-radius: 999px;
   font-size: clamp(17px, 2.2vw, 24px); font-weight: 900; letter-spacing: .22em; color: var(--white);
   text-shadow: 0 2px 8px rgba(0,16,26,.8);
-  background: linear-gradient(90deg, rgba(8,30,44,0), rgba(8,30,44,.55), rgba(8,30,44,0));
+  background: linear-gradient(90deg, rgba(8,30,44,0), rgba(8,30,44,.62), rgba(8,30,44,0));
   cursor: pointer; user-select: none; -webkit-user-select: none;
   animation: title-tap-blink 1.6s ease-in-out infinite;
 }
@@ -14110,7 +14115,7 @@ body.field-ui-blocked #orientation-hint {
   position: absolute; left: 0; right: 0; bottom: 0; z-index: 3;
   display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
   padding: 8px max(18px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
-  background: linear-gradient(0deg, rgba(4,14,22,.55), rgba(4,14,22,0));
+  background: linear-gradient(0deg, rgba(4,14,22,.30), rgba(4,14,22,0));
   pointer-events: none;
 }
 .title-bottom-bar .title-version-corner { position: static; }
@@ -14120,7 +14125,8 @@ body.field-ui-blocked #orientation-hint {
 /* ---- 今日のお知らせカード ---- */
 /* モーダルの初期状態は非表示(.modal-overlay の既定は display:flex なので、id 側で消す。
    開くときは JS が .show クラスで表示する。他のモーダルと同じ決まり) */
-#daily-notice-modal { display: none; }
+/* お知らせは開始直後の明るい島の上に出るため、他モーダルより薄い幕にする */
+#daily-notice-modal { display: none; background: rgba(5,13,19,.40); backdrop-filter: blur(3px) saturate(1.02); }
 #daily-notice-box { position: relative; width: min(520px, 92vw); }
 .daily-notice-heading { text-align: center; margin-bottom: 10px; }
 .daily-notice-kicker { display: block; font-size: 12px; font-weight: 900; letter-spacing: .34em; color: var(--c-amber-600); }

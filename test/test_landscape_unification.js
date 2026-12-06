@@ -8,6 +8,9 @@ const css = read('css/style.css');
 const main = read('js/main.ts');
 const modal = read('js/modal-manager.ts');
 const manifest = JSON.parse(read('public/manifest.json'));
+const islandStage = read('js/island-stage.ts');
+const eventStage = read('js/event-stage.ts');
+const mazeLate = read('js/maze-stage14-16.ts');
 
 const portraitGate = (css.match(/\/\* 縦持ちゲート:[\s\S]*?@media \(orientation: portrait\) \{[\s\S]*?\n\}\n@keyframes orientationPhoneTurn/) || [''])[0];
 const fieldBlockedRule = (css.match(/body\.field-ui-blocked #mobile-controls,[\s\S]*?\{[\s\S]*?\}/) || [''])[0];
@@ -35,6 +38,13 @@ const checks = [
   ['bodyにセーフエリアpaddingを入れない(キャンバスのずれ防止)', !/html, body \{[^}]*padding-(left|right): env\(safe-area/.test(css)],
   ['フィールドキャンバスはブロック表示で全面を覆う', /#canvas-container canvas \{\s*display: block/.test(css)],
   ['ステージ選択のダイヤチップが全画面ボタンと重ならない', /@media \(orientation: landscape\) and \(max-width: 1100px\) \{\s*#stage-select-status-hud \{\s*margin-right: calc\(56px/.test(css)],
+  ['音量スライダーはタップできる高さ40px以上', /\.audio-setting-row input \{[^}]*min-height: 40px/.test(css)],
+  ['オアシスのクエストHUDはステージ選択表示中に隠れる', islandStage.includes('function syncEventGardenQuestHudForStageSelect()') && islandStage.includes("hud.style.display = stageSelectVisible || !gardenActive ? 'none' : 'block'") && eventStage.includes('closeStageSelectScreen();')],
+  ['屋台モーダルはセーフエリアとdvhに収まってスクロールする', mazeLate.includes('env(safe-area-inset-top)') && mazeLate.includes('max-height:min(86dvh, calc(100dvh - 24px))') && mazeLate.includes('overscroll-behavior:contain')],
+  ['ミニマップ拡大ボタンは高さ40px以上', /#btn-minimap-zoom \{[^}]*min-height: 40px/.test(css)],
+  ['オアシスのクエストHUDは横画面で幅を絞る', css.includes('#event-garden-quest-hud { top: 60px; width: min(240px, 34vw)')],
+  ['戦闘の味方カードは5人でも1行に収まる幅', /body \.ally-card \{ width: 100px; min-width: 100px; padding: 4px 5px; gap: 4px; box-sizing: border-box/.test(css)],
+  ['ミニマップはtransform縮小でボタン実寸を40px未満にしない', css.includes('#minimap-wrap { width: 124px; padding: 6px; gap: 4px; transform: none; }')],
 ];
 
 let failed = 0;

@@ -905,6 +905,7 @@ html, body {
 
 #btn-minimap-zoom {
   width: 100%;
+  min-height: 40px;
   border: 2px solid var(--ink);
   background: var(--gold);
   color: var(--white);
@@ -2295,7 +2296,7 @@ body.title-screen-active #mobile-action {
 .appearance-choice.selected .appearance-check { display: block; }
 .appearance-gender:focus-visible, .appearance-choice:focus-visible { outline: 3px solid var(--c-amber-50); outline-offset: 2px; }
 .appearance-footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 12px; border-top: 2px solid var(--c-blue-700); }.appearance-footer span { color: var(--c-blue-400); font-size: var(--fs-xs); font-weight: 800; }.appearance-footer .btn { padding: 9px 13px; border: 2px solid var(--c-amber-200); border-radius: 9px; background: var(--gold); color: var(--c-amber-50); box-shadow: 2px 2px 0 var(--c-gray-950); font-size: var(--fs-xs); font-weight: 950; }
-.audio-setting-row { display: grid; grid-template-columns: 55px 1fr 42px; align-items: center; gap: 10px; margin-top: 15px; padding: 13px; border: 2px solid var(--c-blue-700); border-radius: 10px; background: rgba(255,255,255,.06); color: var(--c-amber-50); font-size: 12px; font-weight: 950; }.audio-setting-row input { accent-color: var(--c-amber-200); }.audio-setting-row output { color: var(--c-amber-200); font-size: var(--fs-xs); text-align: right; }.audio-settings-close { display: block; margin: 18px auto 0; padding: 8px 22px; border: 2px solid var(--c-amber-200); border-radius: 9px; background: var(--c-violet-950); color: var(--c-amber-50); box-shadow: 2px 2px 0 var(--c-gray-950); font-weight: 900; }
+.audio-setting-row { display: grid; grid-template-columns: 55px 1fr 42px; align-items: center; gap: 10px; margin-top: 15px; padding: 13px; border: 2px solid var(--c-blue-700); border-radius: 10px; background: rgba(255,255,255,.06); color: var(--c-amber-50); font-size: 12px; font-weight: 950; }.audio-setting-row input { accent-color: var(--c-amber-200); min-height: 40px; height: 40px; padding: 12px 0; box-sizing: border-box; cursor: pointer; }.audio-setting-row output { color: var(--c-amber-200); font-size: var(--fs-xs); text-align: right; }.audio-settings-close { display: block; margin: 18px auto 0; min-height: 44px; padding: 8px 22px; border: 2px solid var(--c-amber-200); border-radius: 9px; background: var(--c-violet-950); color: var(--c-amber-50); box-shadow: 2px 2px 0 var(--c-gray-950); font-weight: 900; }
 @media (max-width: 560px) { #appearance-box, #audio-settings-box { width: calc(100vw - 16px); padding: 16px; }.appearance-body { grid-template-columns: 1fr; gap: 10px; }.appearance-stage { min-height: clamp(190px, 34vh, 270px); }.appearance-choice-thumb { width: 70px; height: 70px; }.appearance-footer { align-items: stretch; flex-direction: column; text-align: center; }.appearance-footer .btn { width: 100%; } }
 /* スマホ横向きなど、高さが足りない画面: 見出しを小さくし、プレビューを左に置いたまま、全体が画面に収まるよう詰める */
 @media (max-height: 520px) {
@@ -11429,7 +11430,10 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
    (パーティ/もちもの/ずかん/島にもどる・高さ約52px)が右上に横並びになるため、
    パネルがその裏に回って左端のボタンだけが覗いていた。ボタンの下から始める。 */
 @media (orientation: landscape) and (max-height: 520px) and (min-width: 701px) {
-  #event-garden-quest-hud { top: 60px; max-height: calc(100dvh - 144px); }
+  /* 2026/12/06 追加(横画面統一・占有率): 中央の視界を塞がないよう幅を絞り、題名は1行に収める */
+  #event-garden-quest-hud { top: 60px; width: min(240px, 34vw); max-height: calc(100dvh - 144px); padding: 7px 10px; }
+  .event-garden-quest-title { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #event-garden-quest-summary { font-size: 12px; }
 }
 
 
@@ -13987,9 +13991,10 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
    情報は消さず小さくし、必要なものは開けば見られる形を保つ(ミニマップ拡大など)。
    タップ対象は40px以上を維持する(表示専用のチップ類だけ縮める)。 */
 @media (orientation: landscape) and (max-height: 520px) {
-  /* 戦闘: 味方カードと下部バーを詰めて3Dシーンの高さを稼ぐ */
-  .ally-card { width: 120px; min-width: 120px; padding: 4px 6px; gap: 4px; }
-  .ally-card-icon-wrap { width: 30px; height: 30px; }
+  /* 戦闘: 味方カードと下部バーを詰めて3Dシーンの高さを稼ぐ。
+     5人編成でも1行に収まる幅(104px×5+すき間)にして、2段積みでシーンを圧迫しない */
+  body .ally-card { width: 100px; min-width: 100px; padding: 4px 5px; gap: 4px; box-sizing: border-box; }
+  .ally-card-icon-wrap { width: 28px; height: 28px; }
   .ally-card-icon { width: 24px; height: 24px; }
   .ally-card-name { font-size: 11px; }
   .ally-card-body { gap: 2px; }
@@ -14003,9 +14008,10 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   .turn-order-item { padding: 2px 6px 2px 3px; font-size: 11px; }
   /* 戦闘: 栄養パネルは少し小さく(必殺技ボタンは40px以上を維持) */
   #battle-nutrition-feedback { top: 56px; width: min(215px, 33vw); padding: 5px 7px; }
-  /* フィールド: ミニマップは小さく(拡大ボタンで大きく見られる) */
+  /* フィールド: ミニマップは小さく(拡大ボタンで大きく見られる)。
+     transform:scale で縮めると拡大ボタンの実寸まで40px未満になるため、実寸で小さくする */
   #minimap-canvas { width: 104px; height: 104px; }
-  #minimap-wrap { width: 124px; padding: 6px; gap: 4px; }
+  #minimap-wrap { width: 124px; padding: 6px; gap: 4px; transform: none; }
   /* フィールド: ガイドと目標バナーは詰める */
   #hud { padding: 6px 10px; font-size: 12px; line-height: 1.45; max-width: min(300px, calc(100vw - 28px)); }
   #stage-guide-hint { top: 64px; padding: 5px 12px; font-size: 11px; max-width: 72vw; white-space: normal; text-align: center; }

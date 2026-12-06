@@ -1516,8 +1516,8 @@ function ensureMarketStallModal(): HTMLElement {
   modal.setAttribute('role', 'dialog');
   modal.setAttribute('aria-modal', 'true');
   modal.setAttribute('aria-label', '市場の屋台');
-  modal.style.cssText = 'display:none; position:fixed; inset:0; z-index:60; align-items:center; justify-content:center; background:rgba(20,10,4,0.55);';
-  modal.innerHTML = '<div id="market-stall-box" style="max-width:520px; width:92%; max-height:86vh; overflow-y:auto; background:var(--panel-bg, #fff8ee); border-radius:14px; padding:18px; box-shadow:0 10px 30px rgba(0,0,0,0.35);"></div>';
+  modal.style.cssText = 'display:none; position:fixed; inset:0; z-index:60; align-items:center; justify-content:center; background:rgba(20,10,4,0.55); box-sizing:border-box; padding:max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));';
+  modal.innerHTML = '<div id="market-stall-box" style="max-width:520px; width:min(520px, calc(100vw - 24px)); max-height:min(86dvh, calc(100dvh - 24px)); overflow-y:auto; overscroll-behavior:contain; box-sizing:border-box; background:var(--panel-bg, #fff8ee); border-radius:14px; padding:18px; box-shadow:0 10px 30px rgba(0,0,0,0.35);"></div>';
   modal.addEventListener('click', (e) => { if (e.target === modal) closeMarketStallModal(); });
   document.body.appendChild(modal);
   document.addEventListener('keydown', (e) => {

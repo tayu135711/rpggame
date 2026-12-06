@@ -2588,6 +2588,11 @@ function setupEventStageGarden(): void {
   // つかまえる回数も同じ理由で素の変数側を戻す(window 経由では実体に届いていなかった)
   captureUsesLeft = typeof window.MAX_CAPTURE_USES === 'number' ? window.MAX_CAPTURE_USES : 3;
 
+  // 2026/12/06 追加(横画面統一): 遷移元がステージ選択のまま setup だけ呼ばれても、
+  // ステージ選択画面とクエストHUDが重ならないよう、先に選択画面を閉じる。
+  if (typeof closeExStageSelectScreen === 'function') closeExStageSelectScreen();
+  if (typeof closeStageSelectScreen === 'function') closeStageSelectScreen();
+
   const minimapWrap = document.getElementById('minimap-wrap');
   if (minimapWrap) minimapWrap.style.display = 'none';
 

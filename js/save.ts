@@ -1414,6 +1414,13 @@ function loadGame(showMsg: boolean = true): boolean {
 function deleteSave(): void {
   // 2026/12/03 追加(バグ修正の弾・S1): はじめから遊ぶときは、読み込み失敗のブロックも解除する。
   saveLoadFailed = false;
+  // 2026/12/06 追加(ユーザーの指示): 新規開始時のコイン・ダイヤは0から。
+  // 定義側(island-scene.ts の var 初期値)も0だが、同じページで続きを読み込んだ後に
+  // はじめからを選ぶ経路でも前回の所持が残らないよう、ここで明示的に0へ戻す。
+  // 既存セーブの所持量には影響しない(ロード時はセーブの値で上書きされる)。
+  coins = 0;
+  diamonds = 0;
+  if (typeof updateCurrencyUI === 'function') updateCurrencyUI();
   // 2026/12/03 修正(小バグS11): バックアップと保存時刻も一緒に消す。
   // 以前は本体だけ消していたため、削除後にバックアップが残り続けた。
   try { localStorage.removeItem(SAVE_KEY); } catch (err) { /* noop */ }

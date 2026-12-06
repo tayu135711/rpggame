@@ -2197,10 +2197,14 @@ function renderStageSelectGrid() {
     if (st.no === 10 && !window.FEATURE_FLAGS?.exStages) return;
     const item = document.createElement('div');
     const isCleared = isStageCleared(st.no);
-    item.className = `stage-list-item${isCleared ? ' cleared' : ' current'}`;
+    // 未発見の島 (発見ゲートが効いている間) は一覧でも名前を伏せる。
+    // 船で探しに行くのが主役で、発見すると従来表示に戻る。
+    const discoveryBlocked = typeof (window as any).isSailDiscoveryBlocked === 'function'
+      && (window as any).isSailDiscoveryBlocked(st.no);
+    item.className = `stage-list-item${isCleared ? ' cleared' : ' current'}${discoveryBlocked ? ' undiscovered' : ''}`;
     item.innerHTML = `
       <div class="stage-item-check${isCleared ? '' : ' current-check'}">${isCleared ? '✓' : st.no}</div>
-      <div class="stage-item-text">${st.no}. ${st.name}</div>
+      <div class="stage-item-text">${discoveryBlocked ? `${st.no}. ？？？` : `${st.no}. ${st.name}`}</div>
     `;
     item.addEventListener('click', () => {
       if (typeof SFX !== 'undefined' && typeof SFX.cursor === 'function') SFX.cursor();
@@ -2266,6 +2270,13 @@ function selectStage(st: any, tileEl: any) {
   if (tileEl) tileEl.classList.add('selected');
   selectedStage = st;
   const [c1, c2] = STAGE_THEME_COLORS[st.no] || STAGE_THEME_DEFAULT;
+
+  // 発見ゲート (sailing.ts): 未発見の島は、名前・出現する敵・風景・説明などの
+  // 詳細を伏せて「？？？」として出す。船で発見すると従来表示に戻る。
+  // フラグOFF・未解放・海に無いステージ・発見済みでは常に false。
+  const sailDiscoveryBlocked = st.unlocked
+    && typeof (window as any).isSailDiscoveryBlocked === 'function'
+    && (window as any).isSailDiscoveryBlocked(st.no);
 
   // 旧見出しバー互換
   const legacyBannerEl = document.getElementById('stage-detail-banner');
@@ -2804,9 +2815,10 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
   (window as any).getStagePreviewDioramaUrl = getStagePreviewDioramaUrl;
 
   // 上部ワイド風景プレビュー (STAGE_BG_IMAGES & 3Dマップジオラマ)
+  // 未発見の間は風景も敵の姿も見せない (ジオラマ自体を生成しない)
   const scenePreviewEl = document.getElementById('stage-detail-scene-preview');
-  const bgImage = st.unlocked && typeof STAGE_BG_IMAGES !== 'undefined' ? STAGE_BG_IMAGES[st.no] : null;
-  const dioramaUrl = st.unlocked ? getStagePreviewDioramaUrl(st.no) : null;
+  const bgImage = st.unlocked && !sailDiscoveryBlocked && typeof STAGE_BG_IMAGES !== 'undefined' ? STAGE_BG_IMAGES[st.no] : null;
+  const dioramaUrl = st.unlocked && !sailDiscoveryBlocked ? getStagePreviewDioramaUrl(st.no) : null;
   const activeBg = dioramaUrl || bgImage;
 
   if (scenePreviewEl) {
@@ -2815,25 +2827,25 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
       : `radial-gradient(circle at 50% 30%, rgba(255,255,255,0.4), transparent 60%), linear-gradient(135deg, ${c1}, ${c2})`;
     scenePreviewEl.classList.toggle('has-image', !!activeBg);
     const span = scenePreviewEl.querySelector('span');
-    if (span) span.textContent = '島の探索風景';
+    if (span) span.textContent = sailDiscoveryBlocked ? '？？？' : '島の探索風景';
   }
 
   // 画像内の敵を見落としても、出現敵を名前で確認できるようにする。
   const enemyListEl = document.getElementById('stage-preview-enemy-list');
   const mapLabelEl = document.getElementById('stage-preview-map-label');
-  if (mapLabelEl) mapLabelEl.textContent = STAGE_PREVIEW_MAP_LABELS[st.no] || '探索マップ';
+  if (mapLabelEl) mapLabelEl.textContent = sailDiscoveryBlocked ? '？？？' : (STAGE_PREVIEW_MAP_LABELS[st.no] || '探索マップ');
   if (enemyListEl) {
     const enemyTypes = (window as any).ENEMY_TYPES || [];
     const pair: number[] = STAGE_PREVIEW_MONSTERS[st.no] || [];
     const uniqueIndices = Array.from(new Set(pair.concat(STAGE_PREVIEW_CROWD[st.no] || [])));
-    enemyListEl.innerHTML = st.unlocked && uniqueIndices.length
+    enemyListEl.innerHTML = st.unlocked && !sailDiscoveryBlocked && uniqueIndices.length
       ? uniqueIndices.slice(0, 5).map((idx: number, index: number) => {
           const enemy = enemyTypes[idx];
           const name = enemy?.name || '？？？';
           const role = index < 2 ? '代表敵' : '道中にも出現';
           return `<span class="stage-preview-enemy-chip ${index < 2 ? 'featured' : ''}"><strong>${name}</strong><small>${role}</small></span>`;
         }).join('')
-      : '<span class="stage-preview-enemy-locked">解放すると出現する敵が分かります</span>';
+      : `<span class="stage-preview-enemy-locked">${sailDiscoveryBlocked ? '船で見つけると出現する敵が分かります' : '解放すると出現する敵が分かります'}</span>`;
   }
 
   // ステージごとの風景モチーフ (ジオラマ画像がある場合は非表示にしてクリアに見せる)
@@ -2846,7 +2858,7 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
     13: ['🍠', '🌇', '🌸'],
   };
   if (stageArtEl) {
-    if (dioramaUrl) {
+    if (dioramaUrl || sailDiscoveryBlocked) {
       stageArtEl.style.display = 'none';
     } else {
       stageArtEl.style.display = '';
@@ -2863,7 +2875,9 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
   // タイトルプレート
   const titleNameEl = document.getElementById('stage-detail-name');
   if (titleNameEl) {
-    titleNameEl.textContent = st.unlocked ? `${st.no}. ${st.name}` : `ステージ${st.no} (未解放)`;
+    titleNameEl.textContent = !st.unlocked
+      ? `ステージ${st.no} (未解放)`
+      : sailDiscoveryBlocked ? `${st.no}. ？？？` : `${st.no}. ${st.name}`;
   }
 
   // 推奨Lv/登場モンスターLv帯
@@ -2874,7 +2888,7 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
   const staminaCostEl = document.getElementById('stage-detail-stamina-cost');
   if (staminaCostEl) staminaCostEl.textContent = String(typeof STAMINA_COST_STAGE !== 'undefined' ? STAMINA_COST_STAGE : 1);
 
-  if (st.unlocked && typeof getStageLevelInfo === 'function') {
+  if (st.unlocked && !sailDiscoveryBlocked && typeof getStageLevelInfo === 'function') {
     const lv = getStageLevelInfo(st.no);
     if (lvBadgeEl) {
       lvBadgeEl.textContent = `推奨 Lv.${lv.recommended}`;
@@ -2890,7 +2904,7 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
   }
 
   if (readinessEl) {
-    if (st.unlocked && typeof TRAINER !== 'undefined') {
+    if (st.unlocked && !sailDiscoveryBlocked && typeof TRAINER !== 'undefined') {
       const fighters = [TRAINER, ...party];
       const avgLevel = Math.round(fighters.reduce((sum: number, f: any) => sum + (f.level || 1), 0) / Math.max(1, fighters.length));
       const lowHpCount = fighters.filter((f: any) => f.hp < f.maxHp).length;
@@ -2919,22 +2933,21 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
     }
   }
   if (cautionEl) {
-    const caution = st.unlocked ? getStageCaution(st.no) : '';
+    const caution = st.unlocked && !sailDiscoveryBlocked ? getStageCaution(st.no) : '';
     cautionEl.textContent = caution;
     cautionEl.style.display = caution ? 'block' : 'none';
   }
 
   // 説明文
-  // 2026/12/06 追加(船移動 Phase 1): 海に置かれた島(ステージ1・2)が未発見の間は、
-  // ステージ選択からは出発できず、船で探しに行く案内を出す (sailing.ts の発見ゲート)。
-  const sailDiscoveryBlocked = st.unlocked
-    && typeof (window as any).isSailDiscoveryBlocked === 'function'
-    && (window as any).isSailDiscoveryBlocked(st.no);
+  // 未発見の間はステージ説明 (島のテーマが分かる文) 自体を出さず、
+  // 船で探しに行く案内だけを出す (発見ゲートは selectStage の冒頭で判定済み)。
   const descEl = document.getElementById('stage-detail-desc');
   if (descEl) {
-    descEl.textContent = st.unlocked
-      ? st.desc + (sailDiscoveryBlocked ? '\n⛵ まだ見つけていない島。港から船で出航して、探しに行こう。' : '')
-      : `まだ たんけんできない……\n${getStageUnlockHint(st.no)}`;
+    descEl.textContent = !st.unlocked
+      ? `まだ たんけんできない……\n${getStageUnlockHint(st.no)}`
+      : sailDiscoveryBlocked
+        ? '⛵ まだ見つけていない島。港から船で出航して、探しに行こう。'
+        : st.desc;
   }
 
   // 食材ヒント
@@ -2942,11 +2955,11 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
   if (discoveryEl) {
     const preview = STAGE_DISCOVERY_PREVIEWS[st.no];
     const visualProfile = typeof window.getStageVisualProfile === 'function' ? window.getStageVisualProfile(st.no) : null;
-    if (preview && st.unlocked) {
+    if (preview && st.unlocked && !sailDiscoveryBlocked) {
       discoveryEl.innerHTML = `<div class="stage-discovery-label">この島で出会うかも</div><div class="stage-discovery-mood">${preview.mood}</div><div class="stage-discovery-foods">${preview.foods.map(food => `<span>${food}</span>`).join('')}</div>${visualProfile ? `<div class="stage-discovery-concept">迷路：${visualProfile.mazeConcept}</div>` : ''}<div class="stage-discovery-hint">${preview.hint}</div>`;
       discoveryEl.className = 'stage-discovery has-preview';
     } else {
-      discoveryEl.innerHTML = '<div class="stage-discovery-label">この島で出会うもの</div><div class="stage-discovery-locked">解放すると、食材のヒントが見られるよ…</div>';
+      discoveryEl.innerHTML = `<div class="stage-discovery-label">この島で出会うもの</div><div class="stage-discovery-locked">${sailDiscoveryBlocked ? '船で見つけると、この島で出会うものが分かるよ…' : '解放すると、食材のヒントが見られるよ…'}</div>`;
       discoveryEl.className = 'stage-discovery';
     }
   }

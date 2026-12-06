@@ -11,6 +11,9 @@
      Phase 1  … 第1海域「ひだまり海」: ステージ1・2 と実りのオアシス (99)。
      Phase 2  … 海域を全域へ拡張 (第2〜第4海域 + 全ステージの島の配置)、
                 海流・漂流物・海上釣り (魚影スポット) を追加。
+     仕上げ   … 航行カメラを低め・水平寄りにし、航行中は主人公を映さない
+                (船が主役の画にする)。ステージ選択で未発見ステージの
+                詳細を伏せる表示は island-stage.ts 側 (発見ゲート連動)。
                 例外 (設計 2.2): ステージ10 (試練の祭壇) と 17 (最終決戦の間)
                 は海に置かない。ステージ9 (カニロードの城) は海面に突き出た
                 尖塔だけを出す。ステージ11 (？？？) は発見するまで遠景自体を
@@ -368,6 +371,8 @@ let sailBoatHome: { pos: any; rot: any; scale: any } | null = null;
 let sailSavedFog: { near: number; far: number } | null = null;
 let sailSavedCamFar = 60;
 let sailMenuButtonsDisplay: string | null = null;
+// 航行中は主人公を映さない (船が主役の画にする)。開始前の表示状態を控えて終了時に戻す
+let sailSavedHeroVisible: boolean | null = null;
 
 /* ---------------------------------------------------------
    解放・発見の判定
@@ -1220,6 +1225,13 @@ function startSailing(): void {
   const hud = document.getElementById('sailing-hud');
   if (hud) hud.style.display = 'block';
 
+  // 航行中は主人公を映さない (船だけが主役の画にする)。元の表示状態を控え、
+  // 帰港・上陸で endSailingMode が戻す。
+  if (typeof islandPlayer !== 'undefined' && islandPlayer) {
+    sailSavedHeroVisible = islandPlayer.visible !== false;
+    islandPlayer.visible = false;
+  }
+
   sailingActive = true;
   sailApplyAreaVisibility();
   if (typeof showToast === 'function') {
@@ -1270,6 +1282,12 @@ function endSailingMode(restoreHeroToPort: boolean): void {
   }
   const hud = document.getElementById('sailing-hud');
   if (hud) hud.style.display = 'none';
+
+  // 主人公の表示を航行前に戻す (帰港・上陸のどちらでも通常表示へ)
+  if (typeof islandPlayer !== 'undefined' && islandPlayer && sailSavedHeroVisible !== null) {
+    islandPlayer.visible = sailSavedHeroVisible;
+  }
+  sailSavedHeroVisible = null;
 
   if (restoreHeroToPort && typeof islandPlayer !== 'undefined' && islandPlayer) {
     islandPlayer.position.set(PORT_POS.x, 0, PORT_POS.z);
@@ -1875,25 +1893,20 @@ function updateSailing(dt: number): void {
     Math.sin(sailTime * 0.9 + bobPhase) * 0.03
   );
 
-  // --- 主人公は甲板に立たせる (出港カットシーンと同じ見せ方) ---
-  if (typeof islandPlayer !== 'undefined' && islandPlayer) {
-    islandPlayer.position.set(boat.position.x, boat.position.y + 0.39, boat.position.z);
-    islandPlayer.rotation.y = sailHeading;
-    if (typeof (window as any).updateCharacterPresentation === 'function') {
-      (window as any).updateCharacterPresentation(islandPlayer, performance.now());
-    }
-  }
+  // --- 主人公は航行中は表示しない (startSailing で visible=false 済み。
+  // 船だけが映る画にするため、甲板への追随配置もしない) ---
 
-  // --- カメラ (船の後ろ・少し上から。向きは船より緩やかに追う) ---
+  // --- カメラ (船の後ろ・低めから水平寄りに。船が主役の画にする。
+  // 向きは船より緩やかに追う) ---
   sailCamYaw = sailTurnToward(sailCamYaw, sailHeading, 1.9 * dt);
-  const camDist = 13, camHeight = 10.5;
+  const camDist = 12.5, camHeight = 5.6;
   const camTarget = new THREE.Vector3(
     boat.position.x - Math.sin(sailCamYaw) * camDist,
     camHeight,
     boat.position.z - Math.cos(sailCamYaw) * camDist
   );
   islandCamera.position.lerp(camTarget, 1 - Math.exp(-5 * dt));
-  islandCamera.lookAt(boat.position.x + Math.sin(sailCamYaw) * 5, 0.4, boat.position.z + Math.cos(sailCamYaw) * 5);
+  islandCamera.lookAt(boat.position.x + Math.sin(sailCamYaw) * 5.5, 1.1, boat.position.z + Math.cos(sailCamYaw) * 5.5);
   if (typeof (window as any).getPortraitFov === 'function') {
     const wantFov = (window as any).getPortraitFov(45, islandCamera.aspect);
     if (Math.abs(islandCamera.fov - wantFov) > 0.01) {

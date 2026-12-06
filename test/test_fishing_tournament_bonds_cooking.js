@@ -68,6 +68,7 @@ return code
 .replace(/: \{[^}]*\} \{/g, ' {') // 戻り値のオブジェクト型
 .replace(/: \{[^}]*\}/g, '') // 引数のオブジェクト型
 .replace(/: string \| null \| undefined/g, '')
+.replace(/: string \| null/g, '') // 2026/12/06 追加(タイトル作り込み): お知らせカード化で増えた型注釈
 .replace(/: string\[\]/g, '')
 .replace(/: Fighter \| null \| undefined/g, '')
 .replace(/: Fighter/g, '')
@@ -130,16 +131,15 @@ check('大会は3日に1回きり(2026-12-04→2026-12-07の間に大会の日�
 // ================= A. 釣り大会(実走: 当日のお知らせ) =================
 console.log('== A. 釣り大会(実走: 当日のお知らせ) ==');
 function makeNoticeHarness(fixedDate) {
+// 2026/12/06 変更(タイトル作り込み): お知らせはトーストから
+// 「今日のお知らせカード」(お知らせキュー)へ移った。キュー側の
+// queueDailyNoticeCardLine をモックし、素材が積まれることと、
+// 表示時コールバックで記録されることを検証する。
 const code = [
 'let tournamentState = { trophies: [], bestSizeCm: 0, bestSizeName: "", bestCount: 0, daysJoined: 0, lastDay: "", todayCount: 0, todayBestCm: 0, todayBestName: "", todayRare: false, noticeDay: "" };',
-'let tournamentDayNoticeWatchId = null;',
-'const window = {};',
-'let islandOverlayOpen = true; let dialogueOpen = false;',
-'let toastLog = []; let pendingTick = null;',
-'function setTimeout(fn, ms) { pendingTick = fn; return 1; }',
-'function showToast(msg) { toastLog.push(msg); }',
+'const cardLines = []; const cardMarks = [];',
+'const window = { queueDailyNoticeCardLine: (html, mark) => { cardLines.push(html); if (mark) cardMarks.push(mark); } };',
 'function saveGame() {}',
-'function isIslandMenuOpen() { return false; }',
 'const FISHING_TOURNAMENT_EVERY_DAYS = 3;',
 stripTypes(extractFn(tournamentSrc, 'getFishingTournamentDate') || ''),
 stripTypes(extractFn(tournamentSrc, 'getFishingTournamentDayNumber') || ''),
@@ -148,7 +148,7 @@ stripTypes(extractFn(tournamentSrc, 'ensureTournamentDay') || ''),
 stripTypes((extractFn(tournamentSrc, 'checkFishingTournamentDayNotice') || '').replace(/ as any/g, '')),
 // 日付を固定する(後勝ちの関数宣言で上書き)
 `function getFishingTournamentDate() { return "${fixedDate}"; }`,
-'return { checkFishingTournamentDayNotice, getState: () => tournamentState, getToastLog: () => toastLog, hasPending: () => !!pendingTick, runTick: () => { const t = pendingTick; pendingTick = null; if (t) t(); } };',
+'return { checkFishingTournamentDayNotice, getState: () => tournamentState, getCardLines: () => cardLines, showCard: () => { cardMarks.forEach(m => m()); } };',
 ].join('\n');
 try { return new Function(code)(); } catch (e) { check('お知らせの関数を切り出して動かせる', false, String(e)); return null; }
 }
@@ -156,17 +156,17 @@ try { return new Function(code)(); } catch (e) { check('お知らせの関数を
 const h = makeNoticeHarness('2026-12-04'); // 大会の日
 if (h) {
 h.checkFishingTournamentDayNotice();
-check('お知らせ: 大会の日は島到着で予約される', h.hasPending());
-h.runTick();
-check('お知らせ: 大会の日はトーストが1回出る', h.getToastLog().length === 1 && h.getToastLog()[0].includes('釣り大会の日'));
-check('お知らせ: 出した日が記録される', h.getState().noticeDay === '2026-12-04');
+check('お知らせ: 大会の日はカード素材が積まれる', h.getCardLines().length === 1 && h.getCardLines()[0].includes('釣り大会の日'));
+check('お知らせ: 積んだだけではまだ記録されない', h.getState().noticeDay === '');
+h.showCard();
+check('お知らせ: カード表示時に出した日が記録される', h.getState().noticeDay === '2026-12-04');
 h.checkFishingTournamentDayNotice();
-check('お知らせ: 同じ日にはもう出ない(1日1回まで)', !h.hasPending() && h.getToastLog().length === 1);
+check('お知らせ: 同じ日にはもう出ない(1日1回まで)', h.getCardLines().length === 1);
 }
 const h2 = makeNoticeHarness('2026-12-05'); // 大会の日ではない
 if (h2) {
 h2.checkFishingTournamentDayNotice();
-check('お知らせ: 大会の日でなければ出ない', !h2.hasPending() && h2.getToastLog().length === 0);
+check('お知らせ: 大会の日でなければ出ない', h2.getCardLines().length === 0);
 }
 }
 

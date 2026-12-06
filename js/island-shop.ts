@@ -49,7 +49,13 @@ function createEquipItem(rarity: Rarity, specialEffect?: string) {
  * 2026/12/06 拡張(Phase 4): 試練のボス報酬箱から特技変更装備を出すため、
  * spec.skillChangeKey をそのままアイテムに載せられるようにした。
  */
-function createFixedEquipItem(spec: { name: string; part: EquipPartKey; rarity: Rarity; specialEffect?: string; skillChangeKey?: string }) {
+function createFixedEquipItem(spec: { name: string; part: EquipPartKey; rarity: Rarity; specialEffect?: string; skillChangeKey?: string; effectEquipKey?: string }) {
+  // 2026/12/06 追加(装備拡充): ボス再戦の星5表 (BOSS_STAR5_DROP_TABLE) の
+  // 効果つき装備は、定義表から生成する (ステータス補正は statRarity で引く)。
+  if (spec.effectEquipKey) {
+    const effectItem = createEffectEquipItem(spec.effectEquipKey);
+    if (effectItem) return effectItem;
+  }
   const bonus = getEquipStat(spec.part, spec.rarity);
   return {
     id: performance.now() + Math.random(),
@@ -64,6 +70,31 @@ function createFixedEquipItem(spec: { name: string; part: EquipPartKey; rarity: 
   };
 }
 window.createFixedEquipItem = createFixedEquipItem;
+
+/**
+ * 2026/12/06 追加(装備拡充): 効果つき装備を1つ生成する。
+ * 定義 (config.ts の EFFECT_EQUIP_DEFS) から名前・部位・レア度を引き、
+ * ステータス補正は効果の価値ぶんを差し引いた statRarity の部位スケールから出す。
+ * アイテムは effectEquipKey と specialEffect (効果ID・表示用) を持つ。
+ * 所持リストへの追加は呼び出し側で行う。定義が無ければ null。
+ */
+function createEffectEquipItem(key: string) {
+  const def = (typeof getEffectEquipDef === 'function') ? getEffectEquipDef(key) : null;
+  if (!def) return null;
+  const bonus = getEquipStat(def.part, def.statRarity);
+  return {
+    id: performance.now() + Math.random(),
+    name: def.name,
+    part: def.part,
+    rarity: def.rarity,
+    hpBonus: bonus.hp,
+    atkBonus: bonus.atk,
+    specialEffect: def.effectId,
+    effectEquipKey: def.key,
+    equippedTo: null,
+  };
+}
+window.createEffectEquipItem = createEffectEquipItem;
 
 /**
  * 2026/12/06 追加(宝箱見直し Phase 4): 特技変更装備を1つ生成する。
@@ -1276,8 +1307,8 @@ function renderDiamondShopList() {
     <div class="shop-item-row shop-section-title">特別装備</div>
     <div class="shop-item-row">
       <div>
-        <div class="shop-item-name">星5・栄養装備ガチャ</div>
-        <div class="shop-item-desc">星5確定。固有効果「栄養の余韻」がつく装備を1つひくよ</div>
+        <div class="shop-item-name">星4・栄養装備ガチャ</div>
+        <div class="shop-item-desc">星4確定。固有効果「栄養の余韻」がつく装備を1つひくよ</div>
       </div>
       ${renderPurchaseButton('btn-buy-special-equip-gacha', GACHA_COST_PREMIUM_EQUIP, `ダイヤ${GACHA_COST_PREMIUM_EQUIP}こでひく`, 'diamonds')}
     </div>

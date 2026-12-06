@@ -46,10 +46,27 @@
      JSに一切依存せず素のHTML/CSSだけで最初のペイントから表示され、
      bootstrap()が実際の読み込み進捗に応じて#boot-loading-barの幅を更新し、
      完了時にフェードアウトして自身を消す(src/main.ts参照)。 -->
-<div id="boot-loading-screen" class="effect-overlay">
-  <div id="boot-loading-logo">くうたび</div>
+<!-- 2026/12/06 刷新(タイトル作り込み): 商業ゲームの起動動画をお手本に、
+     スプラッシュ演出(食べ物キャラが弾んで集まり、ロゴが1字ずつ組み上がる)と
+     読み込みステータス(実進捗の％)を足した。演出はCSSのみで最初のペイントから
+     動き、src/main.ts が進捗とステータス文言を更新し、タップ/キーで演出を
+     早送りできる。読み込み自体は並行して進む。 -->
+<div id="boot-loading-screen" class="effect-overlay" role="status" aria-label="読み込み中">
+  <div class="boot-splash-motes" aria-hidden="true"></div>
+  <div id="boot-splash-stage" aria-hidden="true">
+    <div id="boot-loading-logo" class="display"><span>く</span><span>う</span><span>た</span><span>び</span></div>
+    <div class="boot-splash-foods">
+      <span class="boot-food boot-food-rice">🍙</span>
+      <span class="boot-food boot-food-carrot">🥕</span>
+      <span class="boot-food boot-food-fish">🐟</span>
+      <span class="boot-food boot-food-berry">🍓</span>
+      <span class="boot-food boot-food-cake">🍰</span>
+    </div>
+  </div>
   <div id="boot-loading-sub">〜 食べて、集めて、強くなる 〜</div>
+  <div id="boot-loading-status">ゲームに必要なデータを確認しています</div>
   <div id="boot-loading-bar-outer"><div id="boot-loading-bar"></div></div>
+  <div id="boot-splash-skip-hint">タップでスキップ</div>
 </div>
 
 <!-- 2026/12/04 追加: 階移動(stairs / fall)のローディングだけ、タイトル画面の
@@ -73,6 +90,10 @@
     <strong id="scene-transition-title">場面を準備中</strong>
     <span id="scene-transition-caption">たべものたちが てくてく移動中……</span>
   </div>
+  <!-- 2026/12/06 追加(タイトル作り込み): ローディング画面の格上げ。
+       LOADING表示と、起動待ち(start)では実進捗の％も出す。 -->
+  <div id="scene-transition-loading" aria-hidden="true">LOADING<span class="loading-dots"><span>.</span><span>.</span><span>.</span></span></div>
+  <div id="scene-transition-progress" aria-hidden="true"></div>
   <div class="scene-transition-bar-outer" aria-hidden="true"><div class="scene-transition-bar"></div></div>
 </div>
 
@@ -396,20 +417,49 @@
      起動時に最初に表示する。「はじめから」「つづきから」を選ぶまで
      ゲーム内の操作は受け付けない(裏では島マップがそのまま動いている)。
 ======================================================== -->
+<!-- 2026/12/06 刷新(タイトル作り込み): 商業ゲームのタイトル画面をお手本に、
+     島のキービジュアル(背景の3Dプレビューを全景の引き画に変更)+大きなロゴ+
+     「タップしてスタート」→メニュー、という流れにした。下部には読み込みの
+     進行ステータスとバージョン表記を置く。横画面前提のレイアウト。 -->
 <div id="title-screen" class="game-screen">
   <div class="title-motes" aria-hidden="true"></div>
   <div id="title-logo-wrap">
     <h1 id="title-logo" class="display" aria-label="くうたび"><span>くう</span><span>たび</span></h1>
     <div id="title-sub">食べて、集めて、強くなる</div>
   </div>
+  <div id="title-tap-start" role="button" tabindex="0" aria-label="タップしてスタート">タップしてスタート</div>
   <div id="title-menu" role="menu">
     <button class="btn title-btn title-btn-primary" id="btn-title-continue" role="menuitem"><span>つづきから</span></button>
     <button class="btn title-btn title-btn-secondary" id="btn-title-new" role="menuitem"><span>はじめから</span></button>
     <button class="btn title-btn title-btn-quiet" id="btn-title-settings" role="menuitem"><span>設定</span></button>
   </div>
-  <div class="title-version-corner">ver. 1.0</div>
+  <div id="title-load-status" role="status" aria-live="polite"></div>
+  <div class="title-bottom-bar">
+    <span class="title-version-corner">ver. 1.0</span>
+    <span class="title-copyright">© 2026 kuutabi — 食べて、集めて、強くなる冒険RPG</span>
+  </div>
   <div class="title-tip-hidden" hidden><div id="title-tip"></div></div>
   <button id="btn-mute-toggle" title="サウンド オン/オフ">♪ オン</button>
+</div>
+
+<!-- 今日のお知らせカード (2026/12/06 追加・タイトル作り込み)
+     ゲーム開始直後(島に入ったとき)に、ログインボーナス→今日のお知らせの順で
+     ポップアップを順次表示する。曜日イベントと釣り大会のお知らせは
+     このカード1枚にまとめる(従来のトースト2本の上書き競合を解消)。
+     表示条件(1日1回)は従来の記録(noticeDay / weekdayNoticeDay)を踏襲する。 -->
+<div id="daily-notice-modal" class="modal-overlay" aria-hidden="true">
+  <div id="daily-notice-box" class="modal-box tag-panel" role="dialog" aria-modal="true" aria-labelledby="daily-notice-title">
+    <button class="modal-close-x" id="btn-daily-notice-close" type="button" aria-label="とじる">×</button>
+    <div class="daily-notice-heading">
+      <span class="daily-notice-kicker">TODAY'S NEWS</span>
+      <h2 id="daily-notice-title">今日のお知らせ</h2>
+    </div>
+    <div id="daily-notice-body"></div>
+    <div class="daily-notice-footer">
+      <span id="daily-notice-queue-hint"></span>
+      <button class="btn" id="btn-daily-notice-ok" type="button">とじる</button>
+    </div>
+  </div>
 </div>
 
 <!-- 新規開始時の主人公外見選択 -->
@@ -510,7 +560,6 @@
 <div id="island-overlay" class="game-screen">
   <div id="island-title" class="tag-panel display">しまマップ</div>
   <div id="island-hint">WASD / 矢印キー で あるける</div>
-  <div id="island-weather-line"></div>
   <div id="island-guide-hint" class="tag-panel">まずは タケオに 話しかけよう</div>
   <div id="island-discovery-hint">Z / Enter / Space で しらべる</div>
   <div id="takeo-talk-hint" style="display:none;">Z / Enter / Space で 話す</div>
@@ -892,7 +941,7 @@
 <div id="gacha-modal" class="modal-overlay">
   <div id="gacha-box" class="modal-box tag-panel">
     <div class="modal-title display">プレミアムそうびガチャ</div>
-    <div id="gacha-result">プレミアムそうびガチャ: ダイヤを20消費して、星5以上確定の装備を1つひくよ</div>
+    <div id="gacha-result">プレミアムそうびガチャ: ダイヤを20消費して、星4確定の装備を1つひくよ</div>
     <!-- 2026/08/15追加(仕様会議⑩): タメ演出用。ひいた瞬間に光る玉が出て、★の数に応じて
          回転スピード・光の強さ・長さが変わる -->
     <div id="gacha-charge"><div id="gacha-charge-core"></div></div>

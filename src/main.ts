@@ -146,6 +146,22 @@ gameFullyLoadedPromise.catch(() => {});
 (window as any).getGameScriptLoadError = () => gameScriptLoadError;
 
 /**
+ * 2026/12/06 追加(タイトル作り込み): 読み込みの実進捗をタイトル画面と
+ * 起動待ちローディング(start)から参照するための公開API。
+ * settled は「読み込み成功か失敗かが確定した本数」で、％表示はこれを
+ * そのまま使う(見せかけの進捗にしない)。
+ */
+let scriptLoadSettledCount = 0;
+let scriptLoadTotalCount = 0;
+let scriptLoadCoreDone = false;
+(window as any).getGameScriptLoadProgress = () => ({
+  settled: scriptLoadSettledCount,
+  total: scriptLoadTotalCount,
+  coreDone: scriptLoadCoreDone,
+  percent: scriptLoadTotalCount > 0 ? Math.round((scriptLoadSettledCount / scriptLoadTotalCount) * 100) : 100,
+});
+
+/**
  * 2026/12/04 変更(判断バッチ): スクリプト読み込み失敗時の表示。
  * 以前は失敗時も起動画面を消してしまい、一部機能が欠けたままタイトル画面が
  * 操作できてしまった。失敗したら起動画面(#boot-loading-screen)は消さず、
@@ -189,6 +205,32 @@ async function bootstrap() {
   // 反映できる。演出のための見せかけの進捗ではなく、本当の進捗。
   const barEl = document.getElementById('boot-loading-bar');
   const total = legacyScripts.length;
+  scriptLoadTotalCount = total;
+
+  // 2026/12/06 追加(タイトル作り込み): スプラッシュ演出の制御。
+  // 演出はCSSアニメーションで流れており、読み込みは並行して進む。
+  // タップ/キーで演出を早送りでき、コア読み込みが演出より先に終わっても
+  // 演出の残り(最大で約1.6秒)だけ待ってからタイトルへ移る。
+  // 読み込みが遅い環境では演出が先に終わり、完成状態のまま待つ。
+  const splashStartedAt = performance.now();
+  const SPLASH_DURATION_MS = 1600;
+  let splashSkipped = false;
+  const skipSplash = () => {
+    if (splashSkipped) return;
+    splashSkipped = true;
+    document.getElementById('boot-loading-screen')?.classList.add('boot-splash-skip');
+  };
+  window.addEventListener('pointerdown', skipSplash);
+  window.addEventListener('keydown', skipSplash);
+  const statusEl = document.getElementById('boot-loading-status');
+  const updateSplashStatus = () => {
+    if (!statusEl) return;
+    const percent = total > 0 ? Math.round((scriptLoadSettledCount / total) * 100) : 100;
+    statusEl.textContent = scriptLoadCoreDone
+      ? '読み込みが完了しました！'
+      : `ゲームに必要なデータを確認しています ${percent}%`;
+  };
+  updateSplashStatus();
   const resolvedPaths = legacyScripts.map((script) => (
     script === 'js/config.ts'
       ? configScript
@@ -212,7 +254,9 @@ async function bootstrap() {
     statuses[index] = ok ? 'ok' : 'failed';
     if (error) failureByIndex.set(index, error);
     settled++;
+    scriptLoadSettledCount = settled;
     if (barEl) barEl.style.width = `${Math.round((settled / total) * 100)}%`;
+    updateSplashStatus();
     // async=false の実行は挿入順どおりなので、コア集合の添え字がすべて
     // settle した時点で、コアは(成功/失敗を含め)確定している。
     if (!coreChecked && statuses.slice(0, coreLastIndex + 1).every((s) => s !== 'pending')) {
@@ -265,11 +309,24 @@ async function bootstrap() {
     return;
   }
   coreOk = true;
+  scriptLoadCoreDone = true;
+  updateSplashStatus();
   // 2026/11/12 追加: 主人公の3Dモデル(約110KB)の読み込みを少しだけ待つ(最大4秒)。待ち切れなくても起動はそのまま進み、
   // 読み込みが終わった時点で島・フィールドの主人公が作り直される(models-blocky-hero.ts の applyBlockyHeroToPlayers)
   const blockyLoader = (window as any).loadBlockyHeroAssets;
   if (typeof blockyLoader === 'function') {
     await Promise.race([blockyLoader(), new Promise((resolve) => setTimeout(resolve, 4000))]);
+  }
+  // 2026/12/06 追加(タイトル作り込み): スプラッシュ演出の残りだけ待つ。
+  // スキップ済み・reduced-motion のときは待たない。演出は読み込みと並行に
+  // 流れているので、読み込みに時間がかかった環境では追加の待ちはほぼ無い。
+  window.removeEventListener('pointerdown', skipSplash);
+  window.removeEventListener('keydown', skipSplash);
+  const reduceMotion = typeof window.matchMedia === 'function'
+    && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (!splashSkipped && !reduceMotion) {
+    const splashRemaining = SPLASH_DURATION_MS - (performance.now() - splashStartedAt);
+    if (splashRemaining > 0) await new Promise((resolve) => setTimeout(resolve, splashRemaining));
   }
   const screenEl = document.getElementById('boot-loading-screen');
   if (screenEl) {

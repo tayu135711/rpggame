@@ -832,10 +832,14 @@ function triggerSupportSkillMotion(mesh: BattleObject3DLike, role: string = 'buf
         ud.armL.rotation.x = armLBase.x + 0.3 * wave;
         ud.armL.rotation.z = armLBase.z + 0.1 * wave;
       } else {
+        // 2026/12/06 修正(癒しの泉の手の向きと同件): 「腕を横に開く」符号は腕のある側で決まる。
+        // 固定符号(左+・右-)では armL が -x 側の手続きモデルで腕が内側へ寄っていた。
+        const spreadSignL = typeof window.armOutwardSign === 'function' ? window.armOutwardSign(ud.armL) : 1;
+        const spreadSignR = typeof window.armOutwardSign === 'function' ? window.armOutwardSign(ud.armR) : -1;
         ud.armL.rotation.x = armLBase.x - profile.armRaise * wave;
-        ud.armL.rotation.z = armLBase.z + profile.armSpread * wave;
+        ud.armL.rotation.z = armLBase.z + spreadSignL * profile.armSpread * wave;
         ud.armR.rotation.x = armRBase.x - profile.armRaise * wave;
-        ud.armR.rotation.z = armRBase.z - profile.armSpread * wave;
+        ud.armR.rotation.z = armRBase.z + spreadSignR * profile.armSpread * wave;
       }
     }
     if (t >= 1) {

@@ -2361,12 +2361,22 @@ type ChestLootCategory = 'coin' | 'item' | 'equip' | 'special' | 'furniture';
  *  2026/12/06 (宝箱見直し Phase 4): 特技変更装備3品を投入した。
  *  2026/12/06 (船移動 Phase 4): 船パーツ7品も投入した (kind: 'shipPart'、
  *  定義と所持判定は ship-parts.ts 側。解禁ステージは定義の chestMinStage)。
+ *  2026/12/06 (装備拡充): 特技変更装備3品 (星5) と効果つき装備5品
+ *  (kind: 'effectEquip'、定義は config.ts の EFFECT_EQUIP_DEFS) を投入した。
  *  実際に引けるかどうかは getAvailableChestSpecialEntries が
  *  「未所持・そのキャラ加入後のステージ以降」で絞る。 */
-const CHEST_SPECIAL_POOL: Array<{ key: string; kind?: 'equip' | 'shipPart' }> = [
+const CHEST_SPECIAL_POOL: Array<{ key: string; kind?: 'equip' | 'shipPart' | 'effectEquip' }> = [
   { key: 'bravePendant' },
   { key: 'bigGameHook' },
   { key: 'matchingRibbon' },
+  { key: 'windBandana' },
+  { key: 'danceHappi' },
+  { key: 'hokuhokuHat' },
+  { key: 'cheerMantle', kind: 'effectEquip' },
+  { key: 'windSocks', kind: 'effectEquip' },
+  { key: 'manpukuHat', kind: 'effectEquip' },
+  { key: 'moistNecklace', kind: 'effectEquip' },
+  { key: 'stickyApron', kind: 'effectEquip' },
   { key: 'sail_stripe', kind: 'shipPart' },
   { key: 'hull_candy', kind: 'shipPart' },
   { key: 'figurehead_whale', kind: 'shipPart' },
@@ -2384,14 +2394,16 @@ const CHEST_SPECIAL_POOL: Array<{ key: string; kind?: 'equip' | 'shipPart' }> = 
  * 船パーツ (kind: 'shipPart') は ship-parts.ts の定義 (chestMinStage) と
  * 所持判定 (ownsShipPart) で同じ条件にそろえる。
  */
-function getAvailableChestSpecialEntries(stageNo: number | null | undefined): Array<{ key: string; kind?: 'equip' | 'shipPart' }> {
+function getAvailableChestSpecialEntries(stageNo: number | null | undefined): Array<{ key: string; kind?: 'equip' | 'shipPart' | 'effectEquip' }> {
   if (!Array.isArray(CHEST_SPECIAL_POOL) || CHEST_SPECIAL_POOL.length === 0) return [];
   const stage = (typeof stageNo === 'number' && Number.isFinite(stageNo)) ? stageNo : 1;
   const effective = stage >= 100 ? 13 : Math.max(1, stage);
   const owned = new Set<string>();
+  const ownedEffect = new Set<string>();
   if (typeof playerEquipInventory !== 'undefined' && Array.isArray(playerEquipInventory)) {
     playerEquipInventory.forEach(it => {
       if (it && typeof it.skillChangeKey === 'string') owned.add(it.skillChangeKey);
+      if (it && typeof it.effectEquipKey === 'string') ownedEffect.add(it.effectEquipKey);
     });
   }
   return CHEST_SPECIAL_POOL.filter(entry => {
@@ -2403,6 +2415,14 @@ function getAvailableChestSpecialEntries(stageNo: number | null | undefined): Ar
       if (!partDef || typeof partDef.chestMinStage !== 'number') return false;
       if (typeof g.ownsShipPart === 'function' && g.ownsShipPart(entry.key)) return false;
       return effective >= partDef.chestMinStage;
+    }
+    if (entry.kind === 'effectEquip') {
+      // 2026/12/06 追加(装備拡充): 効果つき装備は EFFECT_EQUIP_DEFS の
+      // minStage と effectEquipKey の所持判定で同じ条件にそろえる。
+      const effectDef = (typeof getEffectEquipDef === 'function') ? getEffectEquipDef(entry.key) : null;
+      if (!effectDef) return false;
+      if (ownedEffect.has(effectDef.key)) return false;
+      return effective >= effectDef.minStage;
     }
     const def = (typeof getSkillChangeEquipDef === 'function') ? getSkillChangeEquipDef(entry.key) : null;
     if (!def) return false;
@@ -2828,7 +2848,7 @@ if (typeof window !== 'undefined') window.attachChestShowcaseLabel = attachChest
    補正値は createFixedEquipItem が getEquipStat の部位スケールから出す。
    表に無いボス (将来追加分) はランダム抽選にフォールバックする。
 --------------------------------------------------------- */
-interface BossFixedDropSpec { name: string; part: EquipPartKey; rarity: Rarity; specialEffect?: string; skillChangeKey?: string }
+interface BossFixedDropSpec { name: string; part: EquipPartKey; rarity: Rarity; specialEffect?: string; skillChangeKey?: string; effectEquipKey?: string }
 const BOSS_FIXED_DROP_TABLE: Record<string, BossFixedDropSpec> = {
   'バースデーケーキ王':       { name: '王のろうそく冠',       part: '頭', rarity: 3 },
   '羊羹将軍':                 { name: '将軍の陣羽織',         part: '服', rarity: 3 },
@@ -2903,11 +2923,103 @@ function getBossFixedDropSpec(chest: MazeChest): BossFixedDropSpec | null {
         return { name: def.name, part: def.part, rarity: def.rarity, skillChangeKey: def.key };
       }
     }
+    // 2026/12/06 追加(装備拡充): 試練の報酬箱は、未所持なら効果つき装備も優先する
+    // (特技変更装備の次。船パーツは getBossShipPartDrop がさらに後で判定する)
+    const effectKey = (ex && typeof EX_EFFECT_DROP_BY_BASE_STAGE !== 'undefined') ? EX_EFFECT_DROP_BY_BASE_STAGE[ex.baseStage] : undefined;
+    if (effectKey) {
+      const effectDef = (typeof getEffectEquipDef === 'function') ? getEffectEquipDef(effectKey) : null;
+      const effectOwned = effectDef && typeof playerEquipInventory !== 'undefined' && Array.isArray(playerEquipInventory)
+        && playerEquipInventory.some(it => it && it.effectEquipKey === effectDef.key);
+      if (effectDef && !effectOwned) {
+        return { name: effectDef.name, part: effectDef.part, rarity: effectDef.rarity, effectEquipKey: effectDef.key };
+      }
+    }
   }
   return BOSS_FIXED_DROP_TABLE[bossName] || null;
 }
 window.getBossFixedDropSpec = getBossFixedDropSpec;
 window.resolveBossNameForRewardChest = resolveBossNameForRewardChest;
+
+/* ---------------------------------------------------------
+   ボス再戦の星5ドロップ表 (2026/12/06 追加・装備拡充)
+   星5装備は店に置かず、宝箱側で出す方針 (2026/12/06 ユーザー決定) の
+   主経路が「2回目以降のボス宝箱」。この表はボス→星5装備の対応を定義する。
+   再戦宝箱の出現・開封の配線は宝箱レア度側の実装が担い、開封時は
+   getBossStar5DropSpec(chest) を引いて createFixedEquipItem(spec) で渡す想定。
+   全20ボスに星5を1品ずつ用意し、どの星5も入手可能にする。
+   効果つき装備 (effectEquipKey) を割り当てた5ボスは、その効果品を既に
+   持っている場合に同部位の素の星5 (plainName) へ振り替える
+   (効果品は1品だけ意味があるため。振り替え先も星5なので格は落ちない)。
+   初回固定品が既に星5の4ボス (おにぎりロード・ダークモンブラン・
+   龍のひげ飴の精・のこりび菌王) は、再戦品を別アイテムにしてある。
+--------------------------------------------------------- */
+interface BossStar5DropSpec extends BossFixedDropSpec {
+  /** 効果品を所持済みのときに出す素の星5の名前 (effectEquipKey がある場合のみ) */
+  plainName?: string;
+}
+const BOSS_STAR5_DROP_TABLE: Record<string, BossStar5DropSpec> = {
+  'バースデーケーキ王':       { name: '金色のろうそく冠',   part: '頭', rarity: 5 },
+  '羊羹将軍':                 { name: '金箔の陣羽織',       part: '服', rarity: 5 },
+  'マスクメロン将軍':         { name: '完熟の王冠',         part: '頭', rarity: 5 },
+  'ケガ二マン':               { name: '再生のマント',       part: '服', rarity: 5 },
+  '海の精霊':                 { name: 'うるおいの首飾り',   part: '頭', rarity: 5, effectEquipKey: 'moistNecklace', plainName: '潮騒のティアラ' },
+  'うに大王':                 { name: 'ウニの黄金冠',       part: '頭', rarity: 5 },
+  '溶岩ステーキ王':           { name: '溶岩の王冠',         part: '頭', rarity: 5 },
+  '大あくびフランスパン将軍': { name: '大あくびの王冠',     part: '頭', rarity: 5 },
+  'カニロード':               { name: 'ねばねばエプロン',   part: '服', rarity: 5, effectEquipKey: 'stickyApron', plainName: 'カニの甲羅マント' },
+  'おにぎりロード':           { name: 'まんぷくの帽子',     part: '頭', rarity: 5, effectEquipKey: 'manpukuHat', plainName: 'おにぎりの冠' },
+  'マロンライダー':           { name: 'マロンのライダースーツ', part: '服', rarity: 5 },
+  'ダークモンブラン':         { name: 'はげましのマント',   part: '服', rarity: 5, effectEquipKey: 'cheerMantle', plainName: '黒フリルのケープ' },
+  'キーンとひめ':             { name: '氷結のティアラ',     part: '頭', rarity: 5 },
+  '高野豆腐将軍':             { name: '高野の黄金笠',       part: '頭', rarity: 5 },
+  '龍のひげ飴の精':           { name: 'はやてのくつした',   part: '足', rarity: 5, effectEquipKey: 'windSocks', plainName: '龍のくつ' },
+  'のこりび菌王':             { name: 'のこりびのマント',   part: '服', rarity: 5 },
+  'カビカビ船長':             { name: '船長の黄金帽',       part: '頭', rarity: 5 },
+  'たな卸し大佐':             { name: '大佐の黄金の長靴',   part: '足', rarity: 5 },
+  'ねむたげフランスパン元帥': { name: '元帥の黄金肩章',     part: '服', rarity: 5 },
+  '冷凍庫の番人':             { name: '番人の氷結マント',   part: '服', rarity: 5 },
+};
+window.BOSS_STAR5_DROP_TABLE = BOSS_STAR5_DROP_TABLE;
+
+/**
+ * 2026/12/06 追加(装備拡充): ボス再戦宝箱の中身 (星5装備) を引く。
+ * 通常・試練 (土台解決)・ステージ11のいずれも resolveBossNameForRewardChest で
+ * 統一される。効果つき装備の割り当てがあるボスは、その効果品を既に持っていれば
+ * 同部位の素の星5に振り替える。表に無い・解決できない場合は null
+ * (呼び出し側はランダム星5などへフォールバックすること)。
+ */
+function getBossStar5DropSpec(chest: MazeChest): BossFixedDropSpec | null {
+  const bossName = resolveBossNameForRewardChest(chest);
+  if (!bossName) return null;
+  const spec = BOSS_STAR5_DROP_TABLE[bossName];
+  if (!spec) return null;
+  if (spec.effectEquipKey) {
+    const owned = typeof playerEquipInventory !== 'undefined' && Array.isArray(playerEquipInventory)
+      && playerEquipInventory.some(it => it && it.effectEquipKey === spec.effectEquipKey);
+    if (owned) {
+      return { name: spec.plainName || spec.name, part: spec.part, rarity: 5 };
+    }
+    return { name: spec.name, part: spec.part, rarity: 5, effectEquipKey: spec.effectEquipKey };
+  }
+  return { name: spec.name, part: spec.part, rarity: 5 };
+}
+window.getBossStar5DropSpec = getBossStar5DropSpec;
+
+/**
+ * 2026/12/06 追加(装備拡充): 試練 (EX) のボス報酬箱だけの効果つき装備ドロップ。
+ * EX_SKILL_CHANGE_DROP_BY_BASE_STAGE と同じ「予約枠」の考え方で、縁のあるボスの
+ * EX 箱では未所持の効果つき装備を出す。優先順位は 特技変更装備 → 効果つき装備 →
+ * 船パーツ → 通常の固定ドロップ。キーは EX_STAGES の baseStage:
+ * 3=マスクメロン将軍 (はげましのマント) / 6=うに大王 (はやてのくつした) /
+ * 8=大あくびフランスパン将軍 (まんぷくの帽子)。
+ * うるおいの首飾り・ねばねばエプロンは EX 対象ボスが無いため、目玉プールと
+ * ボス再戦宝箱 (海の精霊・カニロード) が入手経路になる。
+ */
+const EX_EFFECT_DROP_BY_BASE_STAGE: Record<number, string> = {
+  3: 'cheerMantle',
+  6: 'windSocks',
+  8: 'manpukuHat',
+};
 
 /**
  * 2026/12/06 追加(船移動 Phase 4): 試練 (EX) のボス報酬箱だけの船パーツドロップ。
@@ -2936,6 +3048,14 @@ function getBossShipPartDrop(chest: MazeChest): string | null {
     const skillOwned = sdef && typeof playerEquipInventory !== 'undefined' && Array.isArray(playerEquipInventory)
       && playerEquipInventory.some(it => it && it.skillChangeKey === sdef.key);
     if (sdef && !skillOwned) return null;
+  }
+  // 2026/12/06 追加(装備拡充): 効果つき装備が未所持なら、そちらも優先する
+  const effectKey = (typeof EX_EFFECT_DROP_BY_BASE_STAGE !== 'undefined') ? EX_EFFECT_DROP_BY_BASE_STAGE[ex.baseStage] : undefined;
+  if (effectKey) {
+    const edef = (typeof getEffectEquipDef === 'function') ? getEffectEquipDef(effectKey) : null;
+    const effectOwned = edef && typeof playerEquipInventory !== 'undefined' && Array.isArray(playerEquipInventory)
+      && playerEquipInventory.some(it => it && it.effectEquipKey === edef.key);
+    if (edef && !effectOwned) return null;
   }
   const g: any = (typeof window !== 'undefined') ? window : globalThis;
   if (typeof g.getShipPartDef !== 'function' || !g.getShipPartDef(partKey)) return null;
@@ -3223,8 +3343,36 @@ function openChest(chest: MazeChest): void {
       const specialEquip = (!specialShipPartGranted && entry && entry.kind !== 'shipPart'
         && typeof window.createSkillChangeEquipItem === 'function')
         ? window.createSkillChangeEquipItem(entry.key) : null;
+      // 2026/12/06 追加(装備拡充): 目玉には効果つき装備も混ざる (kind: 'effectEquip')。
+      const effectEquip = (!specialShipPartGranted && entry && entry.kind === 'effectEquip'
+        && typeof window.createEffectEquipItem === 'function')
+        ? window.createEffectEquipItem(entry.key) : null;
       if (specialShipPartGranted) {
         // 船パーツを渡したので、特技変更装備の処理はしない
+      } else if (effectEquip) {
+        if (Array.isArray(window.playerEquipInventory)) window.playerEquipInventory.push(effectEquip);
+        const EFFECT_PART_ICON: Record<string, string> = { '頭': '👑', '服': '🛡️', '足': '👢' };
+        const effectPartIcon = EFFECT_PART_ICON[effectEquip.part] || '⚔️';
+        const effectRarity = effectEquip.rarity || 4;
+        const effectStars = '★'.repeat(effectRarity) + '☆'.repeat(Math.max(0, 5 - effectRarity));
+        const effectStatLabel = [
+          effectEquip.atkBonus ? `攻撃力+${effectEquip.atkBonus}` : '',
+          effectEquip.hpBonus ? `HP+${effectEquip.hpBonus}` : '',
+        ].filter(Boolean).join(' ');
+        const effectLabel = (typeof getEquipSpecialEffectLabel === 'function') ? getEquipSpecialEffectLabel(effectEquip.specialEffect) : '';
+        lootItems.push({ icon: effectEquip.part || '装', iconHtml: `<span>${effectPartIcon}</span>`, label: effectEquip.name });
+        popupEntries.push({
+          type: 'equip',
+          icon: effectPartIcon,
+          name: effectEquip.name,
+          badgeClass: `badge-equip-r${Math.min(5, Math.max(1, effectRarity))}`,
+          stars: effectStars,
+          statTag: [effectStatLabel, effectLabel].filter(Boolean).join(' / ') || undefined,
+          subText: effectEquip.part ? `[${effectEquip.part}そうび]` : undefined
+        });
+        showcaseIcon = effectPartIcon;
+        showcaseName = effectEquip.name;
+        showcaseIconHtml = `<span>${effectPartIcon}</span>`;
       } else if (specialEquip) {
         if (Array.isArray(window.playerEquipInventory)) window.playerEquipInventory.push(specialEquip);
         const EQUIP_PART_ICON: Record<string, string> = { '頭': '👑', '服': '🛡️', '足': '👢' };

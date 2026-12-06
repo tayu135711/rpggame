@@ -85,10 +85,22 @@ check('銀は 回復薬寄りアイテム45/コイン35/装備20',
 check('金は 家具55/装備25/目玉15/コイン5 (家具が主役)',
   goldenWeights.furniture === 55 && goldenWeights.equip === 25 && goldenWeights.special === 15 && goldenWeights.coin === 5,
   JSON.stringify(goldenWeights));
-check('金の目玉プールは特技変更装備3品＋船パーツ7品のまま',
-  Array.isArray(specialPool) && specialPool.length === 10
-  && ['bravePendant', 'bigGameHook', 'matchingRibbon'].every(k => specialPool.some(e => e.key === k))
-  && specialPool.filter(e => e.kind === 'shipPart').length === 7,
+check('金の目玉プールには特技変更装備3品が入った (Phase 4)',
+  Array.isArray(specialPool)
+  && ['bravePendant', 'bigGameHook', 'matchingRibbon'].every(k => specialPool.some(e => e.key === k)),
+  JSON.stringify(specialPool));
+check('金の目玉プールには船パーツ7品も入った (船移動 Phase 4)',
+  // 2026/12/06 変更(装備拡充): 特技変更3品+効果つき5品が加わり全18品になった
+  Array.isArray(specialPool) && specialPool.length === 18
+  && specialPool.filter(e => e.kind === 'shipPart').length === 7
+  && ['sail_stripe', 'hull_candy', 'figurehead_whale', 'cannon_silver', 'figurehead_moon', 'hull_gold', 'cannon_gold']
+    .every(k => specialPool.some(e => e.key === k && e.kind === 'shipPart')),
+  JSON.stringify(specialPool));
+check('金の目玉プールには効果つき装備5品も入った (装備拡充)',
+  Array.isArray(specialPool)
+  && specialPool.filter(e => e.kind === 'effectEquip').length === 5
+  && ['cheerMantle', 'windSocks', 'manpukuHat', 'moistNecklace', 'stickyApron']
+    .every(k => specialPool.some(e => e.key === k && e.kind === 'effectEquip')),
   JSON.stringify(specialPool));
 check('重みは window に公開される(他ファイルから読める)',
   config.includes('window.CHEST_LOOT_WEIGHTS = CHEST_LOOT_WEIGHTS')

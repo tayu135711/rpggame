@@ -263,8 +263,23 @@ const CLOSE_ALL_JS = () => {
   }
   return closed;
 };
+/* waitForSelector はページ側の遷移(load 未完了など)が終わらないと、要素が見えていても
+   待ち続けることがあるため、evaluate のポーリングで可視判定する */
+const isShownNow = async (page, sel) => page.evaluate((s) => {
+  const el = document.querySelector(s);
+  if (!el) return false;
+  const c = getComputedStyle(el);
+  if (c.display === 'none' || c.visibility === 'hidden') return false;
+  const r = el.getBoundingClientRect();
+  return r.width > 0 && r.height > 0;
+}, sel).catch(() => false);
 const waitVisible = async (page, sel, ms = 6000) => {
-  try { await page.waitForSelector(sel, { state: 'visible', timeout: ms }); return true; } catch { return false; }
+  const t0 = Date.now();
+  while (Date.now() - t0 < ms) {
+    if (await isShownNow(page, sel)) return true;
+    await sleep(250);
+  }
+  return isShownNow(page, sel);
 };
 const escClose = async (page) => { await page.keyboard.press('Escape'); await sleep(450); };
 const clickIfVisible = async (page, sel) => {
@@ -335,20 +350,27 @@ for (const vp of VIEWPORTS) {
   };
 
   try {
-    await page.goto(BASE + 'index.html', { waitUntil: 'load', timeout: 120000 });
+    /* 'load' 待ちは外部リソースの遅延で完了しないことがあるため DOM 構築までで進み、
+       要素の出現は下の waitForSelector で担保する */
+    await page.goto(BASE + 'index.html', { waitUntil: 'domcontentloaded', timeout: 120000 });
 
     /* タイトル画面 */
     if (!ONLY || ONLY.includes('title')) {
-      await page.waitForSelector('#btn-title-new', { state: 'visible', timeout: 60000 });
+      if (!await waitVisible(page, '#btn-title-new', 180000)) throw new Error('タイトルのはじめからが出ない');
       await record('title', 'タイトル画面', '#title-screen');
     } else {
-      await page.waitForSelector('#btn-title-new, #btn-appearance-start', { state: 'visible', timeout: 60000 });
+      if (!await waitVisible(page, '#btn-title-new, #btn-appearance-start', 180000)) throw new Error('タイトルが出ない');
     }
 
-    /* 見た目選択 → 島 */
+    /* 見た目選択 → 島(ハンドラ未装着のうちのクリック空振りに備えて押し直す) */
     if (await page.isVisible('#btn-title-new') && !(await page.isVisible('#btn-appearance-start'))) {
-      await page.evaluate(() => document.getElementById('btn-title-new').click());
-      await page.waitForSelector('#btn-appearance-start', { state: 'visible', timeout: 30000 });
+      const t0 = Date.now();
+      for (;;) {
+        await page.evaluate(() => document.getElementById('btn-title-new')?.click()).catch(() => {});
+        const shown = await waitVisible(page, '#btn-appearance-start', 8000);
+        if (shown) break;
+        if (Date.now() - t0 > 240000) throw new Error('見た目選択が開かない');
+      }
     }
     if (!ONLY || ONLY.includes('appearance')) await record('appearance', '見た目選択', '#appearance-modal');
     /* page.click はプレビューのアニメーションで stable にならず失敗することがあるため evaluate で押す */

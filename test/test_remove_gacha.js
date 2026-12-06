@@ -61,9 +61,11 @@ check('モンスターは捕獲と食材合成で手に入る(レア度表と合
 check('村のぶきやは星4まで(星5を店に置かない)', read('js/village-town.ts').includes('const r = Math.min(4, Math.max(1, th.rarity))'));
 
 console.log('\n[remove-gacha] ダイヤショップの直接購入とダイヤ経済');
-for (const fn of ['buyCatchInsurance', 'buyExpBoost', 'buySweetScent', 'buyWillOWispDecoration', 'buyNutritionEquip']) {
+for (const fn of ['buyCatchInsurance', 'buyExpBoost', 'buySweetScent', 'buyNutritionEquip']) {
   check(`${fn} が残っている`, new RegExp(`function ${fn}\\(`).test(shop));
 }
+// 2026/12/06 宝箱レア度: ウィルオウィスプは金の宝箱入手に移行し、購入関数は廃止された
+check('buyWillOWispDecoration は廃止されている(金の宝箱入手に移行)', !/function buyWillOWispDecoration\(/.test(shop));
 check('ダイヤ購入はすべて確認を挟む', (shop.match(/confirmDiamondPurchase\(/g) || []).length >= 5);
 check('ダイヤ収入(ステージ初クリア・クエスト・ログインボーナス)が残っている',
   /diamonds \+= 1/.test(read('js/island-scene.ts'))

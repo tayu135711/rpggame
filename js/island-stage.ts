@@ -1104,9 +1104,19 @@ function updateTitleIslandPreview(dt: number) {
   islandPlayer.rotation.y = Math.atan2(x - previous.x, z - previous.z);
   updateWalkAnimation(islandPlayer, dt, true);
   if (typeof window.updateCharacterPresentation === 'function') window.updateCharacterPresentation(islandPlayer, performance.now());
-  const target = islandPlayer.position.clone().add(new THREE.Vector3(0, 1.05, 5.8));
-  islandCamera.position.lerp(target, Math.min(1, dt * 3));
-  islandCamera.lookAt(islandPlayer.position.clone().add(new THREE.Vector3(0, 0.42, 0)));
+  // 2026/12/06 変更(タイトル作り込み): 主人公に寄る画から、島の全景を見せる
+  // キービジュアルの引き画へ。カメラは島の南側・高めに置き、ゆっくり左右へ
+  // パンしながら微妙に寄っては引く。島の広さ(拡張段階)に合わせて距離を決める
+  // ので、港の船(左奥)や建物、歩く主人公まで1枚の画に入る。
+  const islandRadius = (typeof getCurrentIslandRadius === 'function') ? getCurrentIslandRadius() : 11;
+  const panX = Math.sin(t * 0.06) * islandRadius * 0.42;
+  const dolly = Math.sin(t * 0.045 + 1.2) * 1.6;
+  // 島全体(建物・港の船まで)が1枚に入る距離まで引く。半径8.5で約21、13.4で約30。
+  const camY = islandRadius * 0.95 + 3.5;
+  const camZ = islandRadius * 1.9 + 5.0 + dolly;
+  const target = new THREE.Vector3(panX, camY, camZ);
+  islandCamera.position.lerp(target, Math.min(1, dt * 1.6));
+  islandCamera.lookAt(new THREE.Vector3(panX * 0.3, 0.8, -0.5));
 }
 // 他のクラシックスクリプトからも島シーンを確実に参照できるよう公開する。
 window.updateIslandPlayer = updateIslandPlayer;

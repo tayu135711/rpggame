@@ -103,46 +103,37 @@ function ensureTournamentDay(today: string): void {
   tournamentState.todayRare = false;
 }
 
-let tournamentDayNoticeWatchId: ReturnType<typeof setTimeout> | null = null;
-
 /**
  * 大会当日のお知らせ (2026/12/05 追加・追加コンテンツ監査)。
  * 大会の日は島メニューのボタンを開かないと気づけなかったため、島に着いたときに
- * 1日1回だけトーストで知らせる。ログインボーナス等のモーダル・会話・メニューが
- * 開いている間は待つ(トーストは上書き式なので、割り込むと大事な表示を消してしまう)。
- * 出した日はセーブに残すので、その日に島へ何度戻っても・読み直しても再表示しない。
+ * 1日1回だけ知らせる。出した日はセーブに残すので、その日に島へ何度戻っても・
+ * 読み直しても再表示しない。
+ * 2026/12/06 変更(タイトル作り込み): トースト表示から「今日のお知らせカード」
+ * (お知らせキュー)へ移した。表示タイミングの待ち(会話・メニュー・モーダル中は
+ * 待つ)はキュー側が担い、1日1回の記録はカードが実際に表示された瞬間に付ける。
  */
 function checkFishingTournamentDayNotice(): void {
   const today = getFishingTournamentDate();
   ensureTournamentDay(today);
   if (!isFishingTournamentDay(today)) return;
   if (tournamentState.noticeDay === today) return;
-  if (tournamentDayNoticeWatchId !== null) return;
-  const tick = () => {
-    tournamentDayNoticeWatchId = null;
-    if (typeof islandOverlayOpen !== 'undefined' && !islandOverlayOpen) return; // 島を離れていたら出さない
-    if (typeof dialogueOpen !== 'undefined' && dialogueOpen) { tournamentDayNoticeWatchId = setTimeout(tick, 500); return; }
-    if (typeof isIslandMenuOpen === 'function' && isIslandMenuOpen()) { tournamentDayNoticeWatchId = setTimeout(tick, 500); return; }
-    if (typeof (window as any).isAnyOverlayVisible === 'function' && (window as any).isAnyOverlayVisible()) { tournamentDayNoticeWatchId = setTimeout(tick, 500); return; }
-    if (tournamentState.noticeDay === today) return;
+  if (typeof (window as any).queueDailyNoticeCardLine !== 'function') return;
+  // 2026/12/05 追加(曜日イベント Phase 1): 曜日イベントの「きょうは◯◯の日」も
+  // 同じ島到着のタイミングで出るため、カードの1行に合成して出す
+  // (出した記録もイベント側に残す)。
+  let noticeMessage = '🎣 <strong>きょうは釣り大会の日！</strong> 釣った魚が大会の記録に入るよ';
+  let eventText: string | null = null;
+  if (typeof (window as any).getEventWeekdayNoticeText === 'function') {
+    eventText = (window as any).getEventWeekdayNoticeText(today);
+    if (eventText) noticeMessage = `🎣 <strong>きょうは釣り大会の日！</strong> 釣った魚が大会の記録に入るよ<br>${eventText}`;
+  }
+  (window as any).queueDailyNoticeCardLine(noticeMessage, () => {
     tournamentState.noticeDay = today;
-    // 2026/12/05 追加(曜日イベント Phase 1): 曜日イベントの「きょうは◯◯の日」も
-    // 同じ島到着のタイミングで出るため、トーストの上書きで消し合わないよう、
-    // イベント側の文面があれば1本に合成して出す(出した記録もイベント側に残す)。
-    let noticeMessage = '🎣 きょうは釣り大会の日！ 釣った魚が大会の記録に入るよ';
-    if (typeof (window as any).getEventWeekdayNoticeText === 'function') {
-      const eventText = (window as any).getEventWeekdayNoticeText(today);
-      if (eventText) {
-        noticeMessage = `🎣 きょうは釣り大会の日！ 釣った魚が大会の記録に入るよ<br>${eventText}`;
-        if (typeof (window as any).markEventWeekdayNoticeShown === 'function') {
-          (window as any).markEventWeekdayNoticeShown(today);
-        }
-      }
+    if (eventText && typeof (window as any).markEventWeekdayNoticeShown === 'function') {
+      (window as any).markEventWeekdayNoticeShown(today);
     }
     if (typeof saveGame === 'function') saveGame(false);
-    if (typeof showToast === 'function') showToast(noticeMessage, { duration: 4200 });
-  };
-  tournamentDayNoticeWatchId = setTimeout(tick, 900);
+  });
 }
 
 /** トロフィーを1つ渡す(すでに持っていれば何もしない)。報酬もここで渡す */

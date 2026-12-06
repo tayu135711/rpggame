@@ -1582,10 +1582,80 @@ const settingsModal = document.getElementById('audio-settings-modal');
 settingsBtn?.addEventListener('click', () => { settingsModal?.classList.add('show'); settingsModal?.setAttribute('aria-hidden', 'false'); });
 document.getElementById('btn-audio-settings-close')?.addEventListener('click', () => { settingsModal?.classList.remove('show'); settingsModal?.setAttribute('aria-hidden', 'true'); });
 
+/* ---------------------------------------------------------
+   タップしてスタート → メニュー (2026/12/06 追加・タイトル作り込み)
+   商業ゲームのタイトル画面をお手本に、表示直後はロゴと
+   「タップしてスタート」だけを見せ、タップ/キーでメニューを開く。
+   既存の入口(つづきから/はじめから/設定)とキーボード操作はそのまま。
+--------------------------------------------------------- */
+let titleMenuOpen = false;
+// メニューを開く前はボタンへキーボードフォーカスが入らないようにする
+document.querySelectorAll<HTMLButtonElement>('#title-menu .title-btn').forEach(b => { b.tabIndex = -1; });
+function openTitleMenu() {
+  if (!titleScreenOpen || titleMenuOpen) return;
+  titleMenuOpen = true;
+  titleScreenEl?.classList.add('title-menu-open');
+  document.querySelectorAll<HTMLButtonElement>('#title-menu .title-btn').forEach(b => { b.tabIndex = 0; });
+  if (typeof SFX !== 'undefined' && typeof SFX.menu === 'function') SFX.menu();
+  // キーボード派のために、開いたら「つづきから」(無効なら「はじめから」)へフォーカスを移す
+  const first = (btnTitleContinue && !btnTitleContinue.disabled) ? btnTitleContinue : btnTitleNew;
+  first?.focus();
+}
+const titleTapStartEl = document.getElementById('title-tap-start');
+titleTapStartEl?.addEventListener('click', openTitleMenu);
+titleTapStartEl?.addEventListener('keydown', (e: KeyboardEvent) => {
+  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openTitleMenu(); }
+});
+// 画面のどこをタップしてもメニューを開く(ボタン類の操作は除く)
+titleScreenEl?.addEventListener('pointerdown', (e: PointerEvent) => {
+  if (titleMenuOpen) return;
+  const target = e.target as HTMLElement | null;
+  if (target && target.closest('button, .modal-overlay')) return;
+  openTitleMenu();
+});
+document.addEventListener('keydown', (e: KeyboardEvent) => {
+  if (!titleScreenOpen || titleMenuOpen) return;
+  if (window.confirmDialogOpen) return;
+  if (document.querySelector('.modal-overlay.show, .modal-overlay[aria-hidden="false"]')) return;
+  if (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+    e.preventDefault();
+    openTitleMenu();
+  }
+});
+
+/* ---------------------------------------------------------
+   タイトル下部の読み込みステータス (2026/12/06 追加・タイトル作り込み)
+   後読みスクリプトの実進捗を「ゲームのデータを読み込んでいます 68%」と
+   表示し、そろったら「準備ができました！」を出して消える。
+--------------------------------------------------------- */
+const titleLoadStatusEl = document.getElementById('title-load-status');
+let titleLoadStatusTimer: number | null = null;
+function updateTitleLoadStatus() {
+  if (!titleLoadStatusEl) return;
+  const w = window as any;
+  const progress = (typeof w.getGameScriptLoadProgress === 'function') ? w.getGameScriptLoadProgress() : null;
+  const fullyLoaded = typeof w.isGameFullyLoaded === 'function' && w.isGameFullyLoaded();
+  if (fullyLoaded || (progress && progress.percent >= 100)) {
+    titleLoadStatusEl.textContent = '準備ができました！';
+    if (titleLoadStatusTimer !== null) { clearInterval(titleLoadStatusTimer); titleLoadStatusTimer = null; }
+    window.setTimeout(() => titleLoadStatusEl.classList.add('title-load-done'), 1500);
+    return;
+  }
+  if (progress) {
+    titleLoadStatusEl.textContent = `ゲームのデータを読み込んでいます ${progress.percent}%`;
+  }
+}
+if (titleLoadStatusEl) {
+  updateTitleLoadStatus();
+  titleLoadStatusTimer = window.setInterval(updateTitleLoadStatus, 200);
+}
+
 // 2026/11/11 追加: タイトル画面を ↑↓ で選び Enter で決められるようにする(ゲームらしい操作感)。
 // モーダル(設定・見た目選択・確認ダイアログ)が開いている間は何もしない。
 document.addEventListener('keydown', (e: KeyboardEvent) => {
   if (!titleScreenOpen || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+  // 2026/12/06 追加(タイトル作り込み): メニューが開く前の矢印キーは「メニューを開く」側で処理する
+  if (!titleMenuOpen) return;
   if (window.confirmDialogOpen) return;
   if (document.querySelector('.modal-overlay.show, .modal-overlay[aria-hidden="false"]')) return;
   const items = Array.from(document.querySelectorAll<HTMLButtonElement>('#title-menu .title-btn')).filter(b => !b.disabled);
@@ -1634,6 +1704,8 @@ if (btnTitleContinue) {
 
 function closeTitleScreen() {
   titleScreenOpen = false;
+  // 2026/12/06 追加(タイトル作り込み): 読み込みステータスのポーリングを止める
+  if (titleLoadStatusTimer !== null) { clearInterval(titleLoadStatusTimer); titleLoadStatusTimer = null; }
   if (titleScreenEl) titleScreenEl.style.display = 'none';
   // 2026/08/11 修正: タイトル画面の半透明背景から島メニュー/dpad等が
   // 透けて見えていたバグ対応。ゲーム開始まではbodyにこのクラスを付けて

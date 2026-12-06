@@ -2642,7 +2642,7 @@ test('ステージ5寄り道: 精霊の光2つで小さな聖域を開く', () =
     assert(main.includes('chestJustPressed') && main.includes('openChest(chest)'), '近接キーで直接開封する');
     assert(!main.includes('showChestConfirm'), '確認ダイアログの関数自体が無い(2026/12/03 dvで削除)');
     assert(maze.includes('playChestOpenAnimation(chest, chest.isGolden || chest.isBossReward)'), '特別箱で掲げる演出を呼ぶ');
-    assert(trainer.includes('u.armR.rotation.x') && trainer.includes('rewardMesh'), '右手と獲得アイテムの演出がある');
+    assert(trainer.includes('u.armR.rotation.x') && trainer.includes('joy: special'), '右手の演出と金の宝箱の喜びモーションがある');
   });
   test('会話演出: 主人公以外の声チップと話者アニメーションがある', () => {
     const story = fs.readFileSync(path.join(__dirname, '..', 'js/story.ts'), 'utf8');
@@ -2659,11 +2659,11 @@ test('ステージ5寄り道: 精霊の光2つで小さな聖域を開く', () =
     assert(story.includes('dialogueSpeakerRegistry') && story.includes('item.names.includes(speaker)'), '登録済み話者を検索する');
     assert(maze.includes('dialogueSpeakerNames') && maze.includes('dialogueSpeakerRegistry'), '村人の会話名とモデルを登録する');
   });
-  test('特別宝箱: 掲げるアイテム名を実報酬へ差し替える', () => {
+  test('特別宝箱: 宝箱の上のお宝名を実報酬へ差し替える', () => {
     const maze = fs.readFileSync(path.join(__dirname, '..', 'js/maze-generate.ts'), 'utf8');
     const trainer = fs.readFileSync(path.join(__dirname, '..', 'js/models-trainer.ts'), 'utf8');
     assert(maze.includes('setChestRewardShowcase(showcaseIcon, showcaseName)'), '報酬確定後に展示内容を更新する');
-    assert(trainer.includes('setChestRewardShowcase') && trainer.includes('CanvasTexture'), '手元にアイコンと報酬名を表示する');
+    assert(trainer.includes('attachChestShowcaseLabel(icon, name)'), '宝箱の上のお宝に実報酬名を付ける');
   });
   test('金の宝箱: ボス報酬にも固定IDが付き、再訪で復活しない', () => {
     const maze = fs.readFileSync(path.join(__dirname, '..', 'js/maze-generate.ts'), 'utf8');

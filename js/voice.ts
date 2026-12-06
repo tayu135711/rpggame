@@ -164,6 +164,12 @@ const TAKEO_VOICE_FILES: Record<string, string[] | null> = {
   takeo_144: ['takeo_144.mp3'],
   takeo_145: ['takeo_145.mp3'],
   takeo_146: ['takeo_146.mp3'],
+  // 台本抽出時に話者名「？？？」だったため台本(146行)に含まれていなかった
+  // タケオのセリフ4行。録音が届いたらファイルを追加してここに書けば有効化できる。
+  takeo_147: null, // オープニング「おぉ？ なんだなんだ？」
+  takeo_148: null, // オープニング「ここは おかしな島だが……」
+  takeo_149: null, // 初対面「そういえば あんたに 自己紹介してなかったな。おれは タケオ！」
+  takeo_150: null, // ステージ12再会「……よお。」
 };
 
 const TAKEO_VOICE_BASE_PATH = 'audio/voice/takeo/';

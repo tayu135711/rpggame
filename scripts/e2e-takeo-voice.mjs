@@ -198,35 +198,78 @@ try {
   // 新規開始 → 島。導入の会話を歩く
   const onIsland = await startNewGameToIsland(page);
   record('boot-island', onIsland, 'タイトル→見た目選択→島へ到達');
-  // 導入会話(オープニング〜島チュートリアル)を送りながら観測する
-  let islandSeen = [];
+  // 導入会話(オープニング〜島チュートリアル)を送りながら観測する。
+  // 会話が開くまで待ち、操作可能になるまで観測し続ける。
+  const islandSeen = [];
   let duckObserved = false;
-  for (let round = 0; round < 6; round++) {
-    const r = await walkDialogue(page, `島の導入 round${round}`, 40);
-    islandSeen = islandSeen.concat(r.seen);
-    duckObserved = duckObserved || r.duckObserved;
-    const st = await voiceState(page);
-    if (!st.dialogueOpen) break;
-    await sleep(800);
+  {
+    // 会話が開くたびに送りながら観測する。初対面→島チュートリアルまで
+    // 連続して流れるため、「操作可能かつ会話が3秒間開かない」まで観測を続ける。
+    const t0 = Date.now();
+    let quietSince = null;
+    while (Date.now() - t0 < 360000) {
+      const st = await voiceState(page);
+      if (st.dialogueOpen) {
+        quietSince = null;
+        islandSeen.push({ speaker: st.speaker, voiceId: st.currentId, lastStartedId: st.lastStartedId });
+        if (st.playing && st.bgmVolume !== null && st.bgmVolume < 0.39) duckObserved = true;
+        await page.evaluate(() => { if (typeof window.advanceDialogue === 'function') window.advanceDialogue(); }).catch(() => {});
+        await sleep(450);
+        continue;
+      }
+      const s = await page.evaluate(() => ({
+        cut: typeof openingCutscenePlaying !== 'undefined' ? openingCutscenePlaying : null,
+        island: typeof islandPlayer !== 'undefined' && !!islandPlayer,
+        overlay: (() => { const o = document.getElementById('island-overlay'); return !!o && o.style.display !== 'none'; })(),
+      })).catch(() => ({ cut: null, island: false, overlay: false }));
+      if (!s.cut && s.island && s.overlay && islandSeen.length > 0) {
+        if (quietSince === null) quietSince = Date.now();
+        if (Date.now() - quietSince > 3000) break;
+      } else {
+        quietSince = null;
+      }
+      await sleep(500);
+    }
   }
+  console.log('  [info] 島の導入: ' + islandSeen.map((s) => `${s.speaker || '?'}:${s.voiceId || '-'}`).join(' / '));
   const islandVoiceIds = [...new Set(islandSeen.map((s) => s.voiceId).filter(Boolean))];
-  record('island-dialogue-voice', islandVoiceIds.length > 0, `島の導入会話で再生されたID: ${islandVoiceIds.join(', ') || 'なし'}`);
+  record('island-dialogue-voice', islandVoiceIds.includes('takeo_001') && islandVoiceIds.includes('takeo_007'),
+    `島の導入会話で初対面001とチュートリアル007が再生 (ids=${islandVoiceIds.join(', ') || 'なし'})`);
   await shot(page, '03-island.png');
 
-  // タケオ初対面(001〜004)を確実に流す
+  // タケオ初対面(001〜004)を確実に流す。会話が閉じている状態から始める。
   await page.evaluate(() => {
-    if (typeof storyFlags !== 'undefined') storyFlags.metTakeo = false;
+    const m = document.getElementById('login-bonus-modal');
+    if (m && getComputedStyle(m).display !== 'none') document.getElementById('btn-login-bonus-close')?.click();
+  }).catch(() => {});
+  await waitFor(page, () => typeof dialogueOpen === 'undefined' || !dialogueOpen, 60000, 'dialogue-closed');
+  const countBeforeFm = (await voiceState(page)).startedCount;
+  await page.evaluate(() => {
+    if (typeof storyFlags !== 'undefined') { storyFlags.metTakeo = false; storyFlags.sweetPotatoJoined = false; }
     if (typeof window.showDialogue === 'function' && typeof getTakeoLines === 'function') window.showDialogue(getTakeoLines());
   });
   await sleep(700);
-  const beforeFirst = await voiceState(page);
-  record('first-meeting-001', beforeFirst.currentId === 'takeo_001' && beforeFirst.playing, `初対面1行目で takeo_001 再生 (current=${beforeFirst.currentId})`);
+  // 1行目は「？？？」名義の予約行(takeo_147)で無音、2行目は主人公、3行目で takeo_001
+  const fmLine1 = await voiceState(page);
+  record('reserved-147-silent', fmLine1.speaker === '？？？' && fmLine1.currentId === null && fmLine1.startedCount === countBeforeFm,
+    `予約行(？？？)は無音で進む (speaker=${fmLine1.speaker}, started=${fmLine1.startedCount})`);
+  const advanceUntil = async (pred, label) => {
+    const t0 = Date.now();
+    let st = await voiceState(page);
+    while (!pred(st) && Date.now() - t0 < 30000) {
+      await page.evaluate(() => window.advanceDialogue()).catch(() => {});
+      await sleep(400);
+      st = await voiceState(page);
+    }
+    console.log(`  [info] advanceUntil ${label}: current=${st.currentId} speaker=${st.speaker} playing=${st.playing}`);
+    return st;
+  };
+  const beforeFirst = await advanceUntil((st) => st.currentId === 'takeo_001', 'takeo_001');
+  record('first-meeting-001', beforeFirst.currentId === 'takeo_001' && beforeFirst.playing, `初対面で takeo_001 再生 (current=${beforeFirst.currentId})`);
   const duckNow = beforeFirst.bgmVolume !== null && beforeFirst.bgmVolume < 0.39;
   record('bgm-ducking', duckObserved || duckNow, `ボイス再生中のBGM音量低下 (観測値=${beforeFirst.bgmVolume})`);
-  // 送ると前の音声が止まって次の行に切り替わる
-  await page.evaluate(() => window.advanceDialogue());
-  await sleep(500);
-  const afterAdvance = await voiceState(page);
+  // 送ると前の音声が止まり(主人公の行では無音)、次のタケオの行で切り替わる
+  const afterAdvance = await advanceUntil((st) => st.currentId === 'takeo_002', 'takeo_002');
   record('advance-switches', afterAdvance.currentId === 'takeo_002' && afterAdvance.startedCount > beforeFirst.startedCount,
     `セリフ送りで takeo_002 に切り替わる (current=${afterAdvance.currentId})`);
   const fm = await walkDialogue(page, '初対面', 20);

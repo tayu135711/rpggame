@@ -112,14 +112,14 @@ ctx.setShipFlagChar('いちごタルト姫');
 ctx.applyShipParts(boat, ALL_NULL);
 check('キャラ旗ではマテリアルが差し替わる', flag.material !== baseMaterial);
 check('キャラ旗には布のテクスチャが付く', !!flag.material.map);
-check('キャラ旗は少し大きくなる (×1.65)', near(flag.scale.x, 1.65), String(flag.scale.x));
+check('キャラ旗は少し大きくなる (×1.9)', near(flag.scale.x, 1.9), String(flag.scale.x));
 const charMaterial = flag.material;
 ctx.applyShipParts(boat, ALL_NULL);
 check('付け直しても同じマテリアルを使い回す (増殖しない)', flag.material === charMaterial);
 
 ctx.applyBoatGrowthTier(boat, 3);
 ctx.applyShipParts(boat, ALL_NULL);
-check('成長レベル3では成長倍率×キャラ倍率になる', near(flag.scale.x, 1.5 * 1.65), String(flag.scale.x));
+check('成長レベル3では成長倍率×キャラ倍率になる', near(flag.scale.x, 1.5 * 1.9), String(flag.scale.x));
 check('成長レベル3でもキャラ旗のまま', flag.material === charMaterial);
 
 ctx.applyShipParts(boat, { hull: 'hull_gold', cannon: null, sail: null, figurehead: null });

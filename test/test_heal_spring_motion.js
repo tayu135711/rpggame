@@ -12,13 +12,53 @@ const rotation = () => ({
   x: 0, y: 0, z: 0,
   set(x, y, z) { this.x = x; this.y = y; this.z = z; },
 });
+// 2026/12/06: モーションはクォータニオンで正準姿勢へ寄せる形になったため、
+// THREE.Quaternion の最小モック(copy/clone/slerp/set)を用意し、
+// slerp の結果を rotation(Euler XYZ)へ反映して従来の検証を続けられるようにする。
+function quatToEulerXYZ(q) {
+  const { x, y, z, w } = q;
+  const m11 = 1 - 2 * (y * y + z * z), m12 = 2 * (x * y - z * w), m13 = 2 * (x * z + y * w);
+  const m22 = 1 - 2 * (x * x + z * z), m23 = 2 * (y * z - x * w);
+  const m32 = 2 * (y * z + x * w), m33 = 1 - 2 * (x * x + y * y);
+  const ey = Math.asin(Math.max(-1, Math.min(1, m13)));
+  return { x: Math.atan2(-m23, m33), y: ey, z: Math.atan2(-m12, m11) };
+}
+class MockQuaternion {
+  constructor(x = 0, y = 0, z = 0, w = 1) { this.x = x; this.y = y; this.z = z; this.w = w; this._sync = null; }
+  set(x, y, z, w) { this.x = x; this.y = y; this.z = z; this.w = w; if (this._sync) this._sync(); return this; }
+  clone() { return new MockQuaternion(this.x, this.y, this.z, this.w); }
+  copy(q) { return this.set(q.x, q.y, q.z, q.w); }
+  slerp(q, t) {
+    let dot = this.x * q.x + this.y * q.y + this.z * q.z + this.w * q.w;
+    const s = dot < 0 ? -1 : 1;
+    dot = Math.min(1, Math.abs(dot));
+    const theta = Math.acos(dot);
+    const sin = Math.sin(theta);
+    const a = sin < 1e-6 ? 1 - t : Math.sin((1 - t) * theta) / sin;
+    const b = sin < 1e-6 ? t : Math.sin(t * theta) / sin;
+    return this.set(
+      a * this.x + b * s * q.x,
+      a * this.y + b * s * q.y,
+      a * this.z + b * s * q.z,
+      a * this.w + b * s * q.w,
+    );
+  }
+}
+const makeArm = (px) => {
+  const arm = { rotation: rotation(), position: { x: px }, quaternion: new MockQuaternion() };
+  arm.quaternion._sync = () => {
+    const e = quatToEulerXYZ(arm.quaternion);
+    arm.rotation.set(e.x, e.y, e.z);
+  };
+  return arm;
+};
 let now = 1000;
 const frames = [];
 const model = {
   rotation: rotation(),
   userData: {
-    armL: { rotation: rotation() },
-    armR: { rotation: rotation() },
+    armL: makeArm(0.4),
+    armR: makeArm(-0.4),
     isBlockyHero: true,
     blockyMixerPaused: false,
   },
@@ -27,6 +67,9 @@ const motion = loadActualFunction('js/main.ts', 'playSpringHealMotion', {
   window: { player: model },
   performance: { now: () => now },
   requestAnimationFrame: (fn) => frames.push(fn),
+  THREE: { Quaternion: MockQuaternion },
+  armOutwardSign: loadActualFunction('js/main.ts', 'armOutwardSign').invoke,
+  computeSpringHealArmQuaternion: loadActualFunction('js/main.ts', 'computeSpringHealArmQuaternion').invoke,
 });
 
 motion.invoke();

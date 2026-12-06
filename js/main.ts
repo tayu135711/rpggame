@@ -915,8 +915,8 @@ function animate() {
           storyFlags[stickerFlag] = true;
           if (typeof window.saveGame === 'function') window.saveGame(false);
           window.showToast(e.discountTier === '50'
-            ? '半額シールの敵だ！ 経験値がさらにたくさんもらえる超レアな敵だよ！ 捕まえると★5確定だけど、すぐに逃げるから気をつけて！'
-            : '値引きシールの敵は、経験値がたくさんもらえるレアな敵だよ！ 捕まえると★5確定だけど、すぐに逃げるから気をつけて！',
+            ? '半額シールの敵だ！ 経験値がさらにたくさんもらえる超レアな敵だよ！ 弁当につめると★5確定だけど、すぐに逃げるから気をつけて！'
+            : '値引きシールの敵は、経験値がたくさんもらえるレアな敵だよ！ 弁当につめると★5確定だけど、すぐに逃げるから気をつけて！',
             { duration: 5200 });
         }
       }
@@ -1447,6 +1447,38 @@ function showGateConfirm() {
 --------------------------------------------------------- */
 let pendingHealSpot: any = null;
 
+// 2026/12/06 修正(癒しの泉の手の向き): 腕が体のどちら側にあるかで「外向き」の符号を決める。
+// ブロッキー主人公は armL が +x 側、手続きモデル(人間・ゴーレム・おばけ)は armL が -x 側に
+// あり、固定符号の z 回転では片方の系統で手が内側へ寄ってしまう。親座標系での
+// arm.position.x の符号がそのまま外向きの符号になる。
+function armOutwardSign(arm: any): number {
+  return arm && arm.position && arm.position.x < 0 ? -1 : 1;
+}
+window.armOutwardSign = armOutwardSign;
+
+// 癒しの泉で回復を受ける姿勢の腕クォータニオン(ピーク姿勢。純関数でテスト可能)。
+// 合成順: 前へ上げる(pitch -1.35) * 外へ開く(spread) * 手のひらを上に向けるねじり(twist)。
+// 手続き人間の手は親指が内側・前側に付いているため、ねじりなしでは手のひらが上を向いても
+// 親指が内側に残る(解剖学的にありえない向き)。±90° ねじることで手のひらが上・親指が外になる。
+// ブロッキーは素の合成で手のひら(前面)が上・親指側が外になるのでねじりは不要。
+function computeSpringHealArmQuaternion(sideSign: number, usePalmTwist: boolean, shimmer: number): { x: number; y: number; z: number; w: number } {
+  const qAxis = (ax: number, ay: number, az: number, angle: number) => {
+    const s = Math.sin(angle / 2);
+    return { x: ax * s, y: ay * s, z: az * s, w: Math.cos(angle / 2) };
+  };
+  const qMul = (a: { x: number; y: number; z: number; w: number }, b: { x: number; y: number; z: number; w: number }) => ({
+    x: a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y,
+    y: a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x,
+    z: a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w,
+    w: a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z,
+  });
+  const pitch = qAxis(1, 0, 0, -1.35);
+  const spread = qAxis(0, 0, 1, sideSign * 0.2 + shimmer);
+  const twist = qAxis(0, 1, 0, usePalmTwist ? sideSign * Math.PI / 2 : 0);
+  return qMul(qMul(pitch, spread), twist);
+}
+window.computeSpringHealArmQuaternion = computeSpringHealArmQuaternion;
+
 function playSpringHealMotion(): void {
   const model = window.player;
   const u = model && model.userData;
@@ -1458,9 +1490,15 @@ function playSpringHealMotion(): void {
     return;
   }
 
-  const saveRotation = (arm: any) => ({ x: arm.rotation.x, y: arm.rotation.y, z: arm.rotation.z });
-  const leftBase = saveRotation(u.armL);
-  const rightBase = saveRotation(u.armR);
+  // 2026/12/06 修正(癒しの泉の手の向き): 開始時点の腕の角度(歩行の振りの途中など)を
+  // そのまま土台にすると、左右で高さの違う手になる。開始姿勢はクォータニオンで保持し、
+  // 左右対称なピーク姿勢へ lift で寄せることで、ピークでは必ず左右対称になる。
+  const leftBaseQ = u.armL.quaternion.clone();
+  const rightBaseQ = u.armR.quaternion.clone();
+  const leftSide = armOutwardSign(u.armL);
+  const rightSide = armOutwardSign(u.armR);
+  // 手続き人間(heroForm なし・非ブロッキー)だけ手のひらのねじりが要る
+  const usePalmTwist = !u.isBlockyHero && !u.heroForm;
   const bodyBaseZ = model.rotation.z;
   const startedAt = performance.now();
   const duration = 1800;
@@ -1475,17 +1513,24 @@ function playSpringHealMotion(): void {
     const lift = t < 0.28 ? smooth(t / 0.28) : t < 0.72 ? 1 : 1 - smooth((t - 0.72) / 0.28);
     const shimmer = t > 0.2 && t < 0.78 ? Math.sin(t * Math.PI * 12) * 0.035 : 0;
     // 2026/12/03(第14弾 di): 両腕を前に出す形に直した。以前は z を左右に ±2.45(約140°)回して
-    // いたので、腕が胴体を突き抜けて食い込んでいた。x を -1.15(前に上げる)にし、
-    // z は外側へ少しだけ開く(左+0.28・右-0.28)ので、腕は体の前で開いた姿勢になる。
-    // x のマイナスが「前に上げる」向きなのは、料理の「さし出す」動き(island-stage.ts)や
+    // いたので、腕が胴体を突き抜けて食い込んでいた。
+    // 2026/12/06 修正(癒しの泉の手の向き): 固定符号(左+0.28・右-0.28)では手続きモデル
+    // (armL が -x 側)で手が内側へ寄り、-1.15 の上げ角では手が水平より下に垂れて
+    // 「手の向きがおかしい」見え方になっていた。ピーク姿勢を左右対称な正準姿勢
+    // (前へ -1.35・外へ 0.20・手のひら上向き)にして、開始姿勢から寄せる形に変えた。
+    // 前へ上げる向きの符号は、料理の「さし出す」動き(island-stage.ts)や
     // ムキムキマンの金づち振り(island-scene.ts)と同じ向き。
-    u.armL.rotation.set(leftBase.x - 1.15 * lift, leftBase.y, leftBase.z + 0.28 * lift + shimmer);
-    u.armR.rotation.set(rightBase.x - 1.15 * lift, rightBase.y, rightBase.z - 0.28 * lift - shimmer);
+    const applyArm = (arm: any, baseQ: any, side: number, shimmerArm: number) => {
+      const target = computeSpringHealArmQuaternion(side, usePalmTwist, shimmerArm);
+      arm.quaternion.copy(baseQ).slerp(new THREE.Quaternion(target.x, target.y, target.z, target.w), lift);
+    };
+    applyArm(u.armL, leftBaseQ, leftSide, shimmer);
+    applyArm(u.armR, rightBaseQ, rightSide, -shimmer);
     model.rotation.z = bodyBaseZ + Math.sin(t * Math.PI) * 0.035;
 
     if (t >= 1) {
-      u.armL.rotation.set(leftBase.x, leftBase.y, leftBase.z);
-      u.armR.rotation.set(rightBase.x, rightBase.y, rightBase.z);
+      u.armL.quaternion.copy(leftBaseQ);
+      u.armR.quaternion.copy(rightBaseQ);
       model.rotation.z = bodyBaseZ;
       u.fieldHealMotionUntil = 0;
       if (u.isBlockyHero) u.blockyMixerPaused = false;
@@ -1544,10 +1589,80 @@ const settingsModal = document.getElementById('audio-settings-modal');
 settingsBtn?.addEventListener('click', () => { settingsModal?.classList.add('show'); settingsModal?.setAttribute('aria-hidden', 'false'); });
 document.getElementById('btn-audio-settings-close')?.addEventListener('click', () => { settingsModal?.classList.remove('show'); settingsModal?.setAttribute('aria-hidden', 'true'); });
 
+/* ---------------------------------------------------------
+   タップしてスタート → メニュー (2026/12/06 追加・タイトル作り込み)
+   商業ゲームのタイトル画面をお手本に、表示直後はロゴと
+   「タップしてスタート」だけを見せ、タップ/キーでメニューを開く。
+   既存の入口(つづきから/はじめから/設定)とキーボード操作はそのまま。
+--------------------------------------------------------- */
+let titleMenuOpen = false;
+// メニューを開く前はボタンへキーボードフォーカスが入らないようにする
+document.querySelectorAll<HTMLButtonElement>('#title-menu .title-btn').forEach(b => { b.tabIndex = -1; });
+function openTitleMenu() {
+  if (!titleScreenOpen || titleMenuOpen) return;
+  titleMenuOpen = true;
+  titleScreenEl?.classList.add('title-menu-open');
+  document.querySelectorAll<HTMLButtonElement>('#title-menu .title-btn').forEach(b => { b.tabIndex = 0; });
+  if (typeof SFX !== 'undefined' && typeof SFX.menu === 'function') SFX.menu();
+  // キーボード派のために、開いたら「つづきから」(無効なら「はじめから」)へフォーカスを移す
+  const first = (btnTitleContinue && !btnTitleContinue.disabled) ? btnTitleContinue : btnTitleNew;
+  first?.focus();
+}
+const titleTapStartEl = document.getElementById('title-tap-start');
+titleTapStartEl?.addEventListener('click', openTitleMenu);
+titleTapStartEl?.addEventListener('keydown', (e: KeyboardEvent) => {
+  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openTitleMenu(); }
+});
+// 画面のどこをタップしてもメニューを開く(ボタン類の操作は除く)
+titleScreenEl?.addEventListener('pointerdown', (e: PointerEvent) => {
+  if (titleMenuOpen) return;
+  const target = e.target as HTMLElement | null;
+  if (target && target.closest('button, .modal-overlay')) return;
+  openTitleMenu();
+});
+document.addEventListener('keydown', (e: KeyboardEvent) => {
+  if (!titleScreenOpen || titleMenuOpen) return;
+  if (window.confirmDialogOpen) return;
+  if (document.querySelector('.modal-overlay.show, .modal-overlay[aria-hidden="false"]')) return;
+  if (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+    e.preventDefault();
+    openTitleMenu();
+  }
+});
+
+/* ---------------------------------------------------------
+   タイトル下部の読み込みステータス (2026/12/06 追加・タイトル作り込み)
+   後読みスクリプトの実進捗を「ゲームのデータを読み込んでいます 68%」と
+   表示し、そろったら「準備ができました！」を出して消える。
+--------------------------------------------------------- */
+const titleLoadStatusEl = document.getElementById('title-load-status');
+let titleLoadStatusTimer: number | null = null;
+function updateTitleLoadStatus() {
+  if (!titleLoadStatusEl) return;
+  const w = window as any;
+  const progress = (typeof w.getGameScriptLoadProgress === 'function') ? w.getGameScriptLoadProgress() : null;
+  const fullyLoaded = typeof w.isGameFullyLoaded === 'function' && w.isGameFullyLoaded();
+  if (fullyLoaded || (progress && progress.percent >= 100)) {
+    titleLoadStatusEl.textContent = '準備ができました！';
+    if (titleLoadStatusTimer !== null) { clearInterval(titleLoadStatusTimer); titleLoadStatusTimer = null; }
+    window.setTimeout(() => titleLoadStatusEl.classList.add('title-load-done'), 1500);
+    return;
+  }
+  if (progress) {
+    titleLoadStatusEl.textContent = `ゲームのデータを読み込んでいます ${progress.percent}%`;
+  }
+}
+if (titleLoadStatusEl) {
+  updateTitleLoadStatus();
+  titleLoadStatusTimer = window.setInterval(updateTitleLoadStatus, 200);
+}
+
 // 2026/11/11 追加: タイトル画面を ↑↓ で選び Enter で決められるようにする(ゲームらしい操作感)。
 // モーダル(設定・見た目選択・確認ダイアログ)が開いている間は何もしない。
 document.addEventListener('keydown', (e: KeyboardEvent) => {
   if (!titleScreenOpen || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+  // 2026/12/06 追加(タイトル作り込み): メニューが開く前の矢印キーは「メニューを開く」側で処理する
+  if (!titleMenuOpen) return;
   if (window.confirmDialogOpen) return;
   if (document.querySelector('.modal-overlay.show, .modal-overlay[aria-hidden="false"]')) return;
   const items = Array.from(document.querySelectorAll<HTMLButtonElement>('#title-menu .title-btn')).filter(b => !b.disabled);
@@ -1596,6 +1711,8 @@ if (btnTitleContinue) {
 
 function closeTitleScreen() {
   titleScreenOpen = false;
+  // 2026/12/06 追加(タイトル作り込み): 読み込みステータスのポーリングを止める
+  if (titleLoadStatusTimer !== null) { clearInterval(titleLoadStatusTimer); titleLoadStatusTimer = null; }
   if (titleScreenEl) titleScreenEl.style.display = 'none';
   // 2026/08/11 修正: タイトル画面の半透明背景から島メニュー/dpad等が
   // 透けて見えていたバグ対応。ゲーム開始まではbodyにこのクラスを付けて

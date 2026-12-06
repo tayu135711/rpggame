@@ -60,15 +60,23 @@ function record(id, ok, detail) {
 const browser = await chromium.launch({
   headless: !process.env.E2E_HEADED,
   executablePath: process.env.E2E_CHROMIUM_PATH || undefined,
-  args: ['--use-gl=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'],
+  args: ['--use-gl=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required', '--disable-dev-shm-usage'],
 });
 await rm(OUT, { recursive: true, force: true });
 await mkdir(OUT, { recursive: true });
-const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, hasTouch: true });
+// swiftshader の負荷を抑えるため本編は小さめの横画面で回し、最後にスマホ横持ちへ切り替える
+const context = await browser.newContext({ viewport: { width: 1024, height: 600 }, hasTouch: true });
 const page = await context.newPage();
 page.on('pageerror', (e) => console.log('  [pageerror]', String(e).slice(0, 200)));
 
-async function waitIslandControllable(timeoutMs = 600000) {
+async function clickTitleTapStart() {
+  await safeEval(() => {
+    const t = document.getElementById('title-tap-start');
+    if (t && t.getClientRects().length) t.click();
+  });
+}
+
+async function waitIslandControllable(timeoutMs = 900000) {
   const t0 = Date.now();
   let lastLog = 0;
   for (;;) {
@@ -81,6 +89,8 @@ async function waitIslandControllable(timeoutMs = 600000) {
       appearance: !!document.getElementById('appearance-modal')?.classList.contains('show'),
       island: typeof islandPlayer !== 'undefined' && !!islandPlayer,
       title: typeof titleScreenOpen !== 'undefined' ? titleScreenOpen : false,
+      tapStart: (() => { const t = document.getElementById('title-tap-start'); return !!t && t.getClientRects().length > 0; })(),
+      notice: (() => { const m = document.getElementById('daily-notice-modal'); return !!m && (m.classList.contains('show') || getComputedStyle(m).display !== 'none'); })(),
       overlay: (() => { const o = document.getElementById('island-overlay'); return !!o && o.style.display !== 'none'; })(),
     }));
     if (Date.now() - lastLog > 30000) {
@@ -92,10 +102,16 @@ async function waitIslandControllable(timeoutMs = 600000) {
       await sleep(600);
       continue;
     }
+    if (s.notice) {
+      await safeEval(() => { const b = document.getElementById('btn-daily-notice-ok') || document.getElementById('btn-daily-notice-close'); if (b) b.click(); });
+      await sleep(500);
+      continue;
+    }
     if (s.title) {
+      if (s.tapStart) await clickTitleTapStart();
       await safeEval(() => {
         const b = document.getElementById('btn-title-continue');
-        if (b && !b.disabled) b.click();
+        if (b && !b.disabled && b.getClientRects().length) b.click();
       });
       await sleep(600);
       continue;
@@ -183,6 +199,8 @@ try {
     }
   };
   await waitFor(() => {
+    const t = document.getElementById('title-tap-start');
+    if (t && t.getClientRects().length) t.click();
     const b = document.getElementById('btn-title-new');
     return !!b && b.getClientRects().length > 0;
   }, 300000, 'タイトルの新規ボタン');
@@ -212,6 +230,9 @@ try {
   await safeEval(() => document.getElementById('btn-appearance-start').click());
   await sleep(1000);
   await waitIslandControllable();
+  // 仕込みに使うグローバルがそろうまで待つ (遅延読み込みや再読込との競合対策)
+  await waitFor(() => typeof openedChestIds !== 'undefined' && typeof storyFlags !== 'undefined'
+    && typeof caughtMonsters !== 'undefined' && typeof saveGame === 'function', 300000, '仕込み用グローバル');
   await safeEval(() => {
     openedChestIds.add('stage-cleared:1');
     if (typeof STAGES !== 'undefined') STAGES.forEach(s => { if (s.no === 2) s.unlocked = true; });
@@ -233,6 +254,8 @@ try {
   await sleep(600);
   await page.reload({ waitUntil: 'domcontentloaded', timeout: 300000 });
   await waitFor(() => {
+    const t = document.getElementById('title-tap-start');
+    if (t && t.getClientRects().length) t.click();
     const b = document.getElementById('btn-title-continue');
     return !!b && b.getClientRects().length > 0 && !b.disabled;
   }, 600000, 'タイトルのつづきボタン');
@@ -245,7 +268,8 @@ try {
       if (!title) break;
       if (Date.now() - t0 > 900000) throw new Error('つづきからでタイトルが閉じない');
       if (Date.now() - lastClick > 60000) {
-        await safeEval(() => document.getElementById('btn-title-continue').click());
+        await clickTitleTapStart();
+        await safeEval(() => document.getElementById('btn-title-continue')?.click());
         lastClick = Date.now();
       }
       await sleep(800);
@@ -287,7 +311,7 @@ try {
   await sleep(1200);
   const afterSet = await flagState();
   record('flag-set-port',
-    afterSet.char === 'いちごタルト姫' && afterSet.hasMap === true && Math.abs(afterSet.scale - 1.65) < 0.01,
+    afterSet.char === 'いちごタルト姫' && afterSet.hasMap === true && Math.abs(afterSet.scale - 1.9) < 0.01,
     `char=${afterSet.char} map=${afterSet.hasMap} scale=${afterSet.scale.toFixed(2)}`);
   record('flag-draw-calls', Math.abs(afterSet.calls - before.calls) <= 2,
     `描画コール 変更前=${before.calls} 変更後=${afterSet.calls} (旗はテクスチャ差し替えのみ)`);
@@ -344,6 +368,8 @@ try {
   await sleep(600);
   await page.reload({ waitUntil: 'domcontentloaded', timeout: 300000 });
   await waitFor(() => {
+    const t = document.getElementById('title-tap-start');
+    if (t && t.getClientRects().length) t.click();
     const b = document.getElementById('btn-title-continue');
     return !!b && b.getClientRects().length > 0 && !b.disabled;
   }, 600000, 'タイトルのつづきボタン(2回目)');
@@ -356,7 +382,8 @@ try {
       if (!title) break;
       if (Date.now() - t0 > 900000) throw new Error('つづきからでタイトルが閉じない(2回目)');
       if (Date.now() - lastClick > 60000) {
-        await safeEval(() => document.getElementById('btn-title-continue').click());
+        await clickTitleTapStart();
+        await safeEval(() => document.getElementById('btn-title-continue')?.click());
         lastClick = Date.now();
       }
       await sleep(800);

@@ -249,7 +249,7 @@ function setShipFlagChar(name: string | null): boolean {
 }
 
 const SHIP_FLAG_BASE_COLOR = 0xc8362a; // 素の旗の色 (models-scenery.ts の flagMat と同じ)
-const SHIP_FLAG_CHAR_SCALE = 1.65;     // キャラ旗は絵柄が読めるよう少し大きくする
+const SHIP_FLAG_CHAR_SCALE = 1.9;      // キャラ旗は絵柄が読めるよう少し大きくする
 const shipFlagMaterialCache = new Map<string, any>();
 
 function shipFlagColorCss(hex: number): string {
@@ -313,7 +313,7 @@ function buildShipFlagMaterial(species: any): any {
           c2.beginPath();
           c2.arc(128, 84, 60, 0, Math.PI * 2);
           c2.clip();
-          c2.drawImage(img, 128 - 62, 84 - 62, 124, 124);
+          c2.drawImage(img, 128 - 75, 84 - 75, 150, 150);
           c2.restore();
           c2.beginPath();
           c2.arc(128, 84, 62, 0, Math.PI * 2);

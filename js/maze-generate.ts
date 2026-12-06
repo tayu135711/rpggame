@@ -2317,12 +2317,21 @@ type ChestLootCategory = 'coin' | 'item' | 'equip' | 'special';
 
 /** 金の宝箱の「目玉」プール (特技変更装備・船パーツ等の専用報酬の置き場所)。
  *  2026/12/06 (宝箱見直し Phase 4): 特技変更装備3品を投入した。
+ *  2026/12/06 (船移動 Phase 4): 船パーツ7品も投入した (kind: 'shipPart'、
+ *  定義と所持判定は ship-parts.ts 側。解禁ステージは定義の chestMinStage)。
  *  実際に引けるかどうかは getAvailableChestSpecialEntries が
  *  「未所持・そのキャラ加入後のステージ以降」で絞る。 */
-const CHEST_SPECIAL_POOL: Array<{ key: string }> = [
+const CHEST_SPECIAL_POOL: Array<{ key: string; kind?: 'equip' | 'shipPart' }> = [
   { key: 'bravePendant' },
   { key: 'bigGameHook' },
   { key: 'matchingRibbon' },
+  { key: 'sail_stripe', kind: 'shipPart' },
+  { key: 'hull_candy', kind: 'shipPart' },
+  { key: 'figurehead_whale', kind: 'shipPart' },
+  { key: 'cannon_silver', kind: 'shipPart' },
+  { key: 'figurehead_moon', kind: 'shipPart' },
+  { key: 'hull_gold', kind: 'shipPart' },
+  { key: 'cannon_gold', kind: 'shipPart' },
 ];
 
 /**
@@ -2330,8 +2339,10 @@ const CHEST_SPECIAL_POOL: Array<{ key: string }> = [
  * 条件: 定義がある / まだ持っていない (skillChangeKey で所持判定) /
  * ステージが定義の minStage (そのキャラ加入後のステージ) 以降。
  * イベントステージ (100番台) は消耗アイテムと同じく実効ステージ13として扱う。
+ * 船パーツ (kind: 'shipPart') は ship-parts.ts の定義 (chestMinStage) と
+ * 所持判定 (ownsShipPart) で同じ条件にそろえる。
  */
-function getAvailableChestSpecialEntries(stageNo: number | null | undefined): Array<{ key: string }> {
+function getAvailableChestSpecialEntries(stageNo: number | null | undefined): Array<{ key: string; kind?: 'equip' | 'shipPart' }> {
   if (!Array.isArray(CHEST_SPECIAL_POOL) || CHEST_SPECIAL_POOL.length === 0) return [];
   const stage = (typeof stageNo === 'number' && Number.isFinite(stageNo)) ? stageNo : 1;
   const effective = stage >= 100 ? 13 : Math.max(1, stage);
@@ -2342,6 +2353,15 @@ function getAvailableChestSpecialEntries(stageNo: number | null | undefined): Ar
     });
   }
   return CHEST_SPECIAL_POOL.filter(entry => {
+    if (entry.kind === 'shipPart') {
+      // ship-parts.ts の API は window 経由。window が無い検証環境でも落ちないよう
+      // グローバルオブジェクトを安全に引く (ブラウザでは window === globalThis)。
+      const g: any = (typeof window !== 'undefined') ? window : globalThis;
+      const partDef = (typeof g.getShipPartDef === 'function') ? g.getShipPartDef(entry.key) : null;
+      if (!partDef || typeof partDef.chestMinStage !== 'number') return false;
+      if (typeof g.ownsShipPart === 'function' && g.ownsShipPart(entry.key)) return false;
+      return effective >= partDef.chestMinStage;
+    }
     const def = (typeof getSkillChangeEquipDef === 'function') ? getSkillChangeEquipDef(entry.key) : null;
     if (!def) return false;
     if (owned.has(def.key)) return false;
@@ -2784,6 +2804,41 @@ function getBossFixedDropSpec(chest: MazeChest): BossFixedDropSpec | null {
 window.getBossFixedDropSpec = getBossFixedDropSpec;
 window.resolveBossNameForRewardChest = resolveBossNameForRewardChest;
 
+/**
+ * 2026/12/06 追加(船移動 Phase 4): 試練 (EX) のボス報酬箱だけの船パーツドロップ。
+ * EX_SKILL_CHANGE_DROP_BY_BASE_STAGE と同じ「予約枠」の考え方で、土台ボスに
+ * 縁のある船パーツを出す。優先順位は 特技変更装備 (未所持ならそちらが先) →
+ * 船パーツ (未所持なら) → 通常の固定ドロップ。通常ステージのボス報酬箱は
+ * Phase 3 の固定表どおりで変えない。
+ * 海の精霊 (土台5) = 精霊の帆。タケオの釣り針を持っていれば次に帆が出る。
+ */
+const EX_SHIP_PART_DROP_BY_BASE_STAGE: Record<number, string> = {
+  5: 'sail_spirit',
+};
+
+/** ボス報酬の宝箱 (試練のみ) から出す船パーツのキー。対象外・所持済みは null */
+function getBossShipPartDrop(chest: MazeChest): string | null {
+  const exMatch = /^stage10-ex(\d+)-boss-reward-chest$/.exec(chest.id || '');
+  if (!exMatch) return null;
+  const ex = (typeof EX_STAGES !== 'undefined') ? EX_STAGES[parseInt(exMatch[1]!, 10)] : null;
+  if (!ex) return null;
+  const partKey = EX_SHIP_PART_DROP_BY_BASE_STAGE[ex.baseStage];
+  if (!partKey) return null;
+  // 特技変更装備が未所持なら、そちらを優先する (getBossFixedDropSpec の既存仕様)
+  const skillKey = EX_SKILL_CHANGE_DROP_BY_BASE_STAGE[ex.baseStage];
+  if (skillKey) {
+    const sdef = (typeof getSkillChangeEquipDef === 'function') ? getSkillChangeEquipDef(skillKey) : null;
+    const skillOwned = sdef && typeof playerEquipInventory !== 'undefined' && Array.isArray(playerEquipInventory)
+      && playerEquipInventory.some(it => it && it.skillChangeKey === sdef.key);
+    if (sdef && !skillOwned) return null;
+  }
+  const g: any = (typeof window !== 'undefined') ? window : globalThis;
+  if (typeof g.getShipPartDef !== 'function' || !g.getShipPartDef(partKey)) return null;
+  if (typeof g.ownsShipPart === 'function' && g.ownsShipPart(partKey)) return null;
+  return partKey;
+}
+window.getBossShipPartDrop = getBossShipPartDrop;
+
 function openChest(chest: MazeChest): void {
   if (chest.opened) return;
   chest.opened = true;
@@ -2827,18 +2882,10 @@ function openChest(chest: MazeChest): void {
     const wasOpened = openedChestIds.has(chest.id);
     openedChestIds.add(chest.id);
     if (!wasOpened) {
-      const unlockMap: Record<string, string> = {
-        'stage6-tide-niche-chest': 'カビた難破船',
-        'stage5-f1-spirit-sanctuary': '忘れられた倉庫',
-        'stage3-f1-fruit-parlor': 'おかし工房の市場',
-        'stage2-f1-switch-treasure': '星くず宇宙ステーション',
-      };
-      const unlockedName = unlockMap[chest.id];
-      if (unlockedName && typeof window.showToast === 'function') {
-        setTimeout(() => {
-          window.showToast(`★ 隠し宝箱の報酬で イベントステージ「${unlockedName}」が解放された！`);
-        }, 1200);
-      }
+      // 2026/12/06 変更(解放条件の付け直し): 隠し宝箱はイベントステージの解放
+      // キーではなくなった(解放は相当ステージのクリア＋クリア済み保護に統一)。
+      // 以前出ていた「隠し宝箱の報酬でイベントステージが解放された」トーストは
+      // 実物と食い違うため出さない。宝箱の中身(報酬)自体は従来どおり。
     }
     if (typeof window.saveGame === 'function') window.saveGame(false);
   }
@@ -2905,7 +2952,30 @@ function openChest(chest: MazeChest): void {
         applyCoinReward();
       }
     }
-    if (lootCategory === 'equip') {
+    // 2026/12/06 追加(船移動 Phase 4): 試練のボス報酬箱は、条件が合えば装備の代わりに
+    // 船パーツを出す (証+1品の枠はそのまま。パーツが戦利品1品になる)。
+    let bossShipPartGranted = false;
+    if (lootCategory === 'equip' && chest.isBossReward && typeof getBossShipPartDrop === 'function') {
+      const partKey = getBossShipPartDrop(chest);
+      const partDef = partKey && typeof (window as any).getShipPartDef === 'function'
+        ? (window as any).getShipPartDef(partKey) : null;
+      if (partKey && partDef && typeof (window as any).grantShipPart === 'function'
+        && (window as any).grantShipPart(partKey)) {
+        bossShipPartGranted = true;
+        lootItems.push({ icon: '⛵', iconHtml: '<span>⛵</span>', label: partDef.name });
+        popupEntries.push({
+          type: 'story',
+          icon: '⛵',
+          name: partDef.name,
+          badgeClass: 'badge-story',
+          subText: '船パーツ'
+        });
+        showcaseIcon = '⛵';
+        showcaseName = partDef.name;
+        showcaseIconHtml = '<span>⛵</span>';
+      }
+    }
+    if (lootCategory === 'equip' && !bossShipPartGranted) {
       // 2026/12/06 追加(宝箱見直し Phase 3): ボス報酬の宝箱は固定ドロップ表から出す。
       // 表に無いボスだけ、従来のランダム抽選にフォールバックする。
       const fixedDropSpec = chest.isBossReward && typeof getBossFixedDropSpec === 'function' ? getBossFixedDropSpec(chest) : null;
@@ -2966,11 +3036,35 @@ function openChest(chest: MazeChest): void {
     if (lootCategory === 'special') {
       // 2026/12/06 追加(宝箱見直し Phase 4): 金の宝箱の目玉 = 特技変更装備。
       // 出せる項目 (未所持・加入後ステージ) から1つ引いて渡す。
+      // 2026/12/06 追加(船移動 Phase 4): 目玉には船パーツも混ざる (kind: 'shipPart')。
       const available = getAvailableChestSpecialEntries(currentStageNo);
       const entry = available.length ? available[Math.floor(Math.random() * available.length)] : null;
-      const specialEquip = (entry && typeof window.createSkillChangeEquipItem === 'function')
+      let specialShipPartGranted = false;
+      if (entry && entry.kind === 'shipPart') {
+        const partDef = typeof (window as any).getShipPartDef === 'function'
+          ? (window as any).getShipPartDef(entry.key) : null;
+        if (partDef && typeof (window as any).grantShipPart === 'function'
+          && (window as any).grantShipPart(entry.key)) {
+          specialShipPartGranted = true;
+          lootItems.push({ icon: '⛵', iconHtml: '<span>⛵</span>', label: partDef.name });
+          popupEntries.push({
+            type: 'story',
+            icon: '⛵',
+            name: partDef.name,
+            badgeClass: 'badge-story',
+            subText: '船パーツ'
+          });
+          showcaseIcon = '⛵';
+          showcaseName = partDef.name;
+          showcaseIconHtml = '<span>⛵</span>';
+        }
+      }
+      const specialEquip = (!specialShipPartGranted && entry && entry.kind !== 'shipPart'
+        && typeof window.createSkillChangeEquipItem === 'function')
         ? window.createSkillChangeEquipItem(entry.key) : null;
-      if (specialEquip) {
+      if (specialShipPartGranted) {
+        // 船パーツを渡したので、特技変更装備の処理はしない
+      } else if (specialEquip) {
         if (Array.isArray(window.playerEquipInventory)) window.playerEquipInventory.push(specialEquip);
         const EQUIP_PART_ICON: Record<string, string> = { '頭': '👑', '服': '🛡️', '足': '👢' };
         const partIcon = EQUIP_PART_ICON[specialEquip.part] || '⚔️';

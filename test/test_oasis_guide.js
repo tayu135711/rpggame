@@ -1,8 +1,10 @@
 // オアシス案内刷新 (2026/12/06) の回帰テスト
 //  ・「今日の案内」カード: 4イベント分の状態 (未解放／きょうは閉まっている／
 //    開いている)・目的1行・場所の目印1行が、曜日で正しく切り替わる
-//  ・第1章 (101) は源泉の船長の影が主役。初回クリアまでは曜日に関係なく
-//    「いま挑戦できる」と出す (影との戦闘は曜日ゲートの対象外)
+//  ・第1章 (101) は源泉の船長の影が主役。解放済みなら初回クリアまでは曜日
+//    に関係なく「いま挑戦できる」と出す (影との戦闘は曜日ゲートの対象外)。
+//    未解放なら特例は効かず、他の章と同じく「🔒＋解放ヒント」になる
+//    (2026/12/06 解放条件の付け直し)
 //  ・案内 (カード・看板・要約・初回会話・あそびかた) に船バトルへの言及が無い
 //    (船バトルは 2026/12/06 のユーザー決定で撤廃。モジュールと入口の撤去は別タスク)
 //  ・自動表示は1日1回 (guideShownDay)。旧セーブ (項目なし) でも壊れない
@@ -81,7 +83,7 @@ console.log('\n[1] 今日の案内カードの内容');
   check('日曜: 4件すべて開いている', list.every((e) => e.state === 'open'));
   check('日曜: ラベルに日曜の全開放が入る', byNo(list, 104).stateLabel.includes('日曜は全部開く'));
 
-  // 第1章の途中 (wreckClears=0): 101 は曜日に関係なく挑戦できる
+  // 第1章の途中 (wreckClears=0・解放済み): 101 は曜日に関係なく挑戦できる
   sandbox.eventGardenProgress.wreckClears = 0;
   list = entries('2026-12-08', ALL); // 火曜は 101 の閉まっている日
   check('第1章の途中: 101 は閉まっている日でも「いま挑戦できる」',
@@ -92,7 +94,14 @@ console.log('\n[1] 今日の案内カードの内容');
   list = entries('2026-12-06', [101]);
   check('未解放: 102〜104 は locked で解放ヒントが出る',
     [102, 103, 104].every((no) => byNo(list, no).state === 'locked' && byNo(list, no).stateLabel.includes(`解放ヒント${no}`)));
-  check('未解放でも 101 は挑戦できる表示のまま', byNo(list, 101).state === 'open');
+  check('101 が解放済みなら表示は open のまま', byNo(list, 101).state === 'open');
+
+  // 2026/12/06 付け直し: 101 が未解放なら、第1章の途中でも特例は効かず locked
+  sandbox.eventGardenProgress.wreckClears = 0;
+  list = entries('2026-12-06', []);
+  check('未解放: 101 も locked で解放ヒントが出る (特例より解放が先)',
+    byNo(list, 101).state === 'locked' && byNo(list, 101).stateLabel.includes('解放ヒント101'));
+  sandbox.eventGardenProgress.wreckClears = 1;
 
   // 省略時 (isEventStageUnlocked で判定) の経路
   sandbox.__unlocked = new Set([102]);
@@ -175,9 +184,10 @@ console.log('\n[3] 配線');
   check('案内まわりの関数が window に公開されている',
     eventSrc.includes('(window as any).openOasisGuideCard = openOasisGuideCard')
     && eventSrc.includes('(window as any).getOasisGuideEntries = getOasisGuideEntries'));
-  // 船バトルのモジュール・入口の撤去は別タスク。ここでは触っていないことだけ確認する
-  check('船バトルの入口コードには触っていない (撤去は別タスク)',
-    eventSrc.includes('buildEventShipBattleStand') && eventSrc.includes('enterEventShipBattle'));
+  // 船バトルは 2026/12/06 のユーザー決定で撤廃済み (別タスクで実施)。
+  // 案内まわりが船バトルの入口に依存していないことを確認する
+  check('船バトルの入口コードは撤廃済みで、案内は依存していない',
+    !eventSrc.includes('buildEventShipBattleStand') && !eventSrc.includes('enterEventShipBattle'));
 }
 
 console.log(`\n結果: ${passed} passed, ${failed} failed`);

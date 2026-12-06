@@ -3,13 +3,14 @@
 *
 * 刷新の要点:
 * 1. 「海賊ゾンビ8体撃退で船長が出現」を船長出現の必須条件から外した。
-* - 船バトル(大砲台/ステージ選択ボタン)は従来どおり狩りと無関係に船長戦へ直行する。
 * - 船長の影は来訪時から源泉にいて、倒した訪問の間だけ消える(再戦は次の来訪)。
 * 2. 狩りは副次的な役割(実り・討伐報酬・今日の目標)として残り、進捗データは消さない。
 * 3. クリア加算(wreckClears)・ブルーチーズの精の仲間化・報酬/ランクは、
-* 船バトルのフィナーレ経路(A2接続済みの runEventWreckFinale)で従来どおり付く。
-* 4. 目的表示の主役は船バトル。クエストパネルは「タイトル＋目的1行」の要約が既定で、
+* 難破船のフィナーレ経路(runEventWreckFinale)で従来どおり付く。
+* 4. 目的表示の主役は源泉の船長の影。クエストパネルは「タイトル＋目的1行」の要約が既定で、
 * 進み具合・報酬条件・素材説明は「くわしく見る」の中。
+* 5. 船バトルは2026/12/06に撤廃済み。モジュールと入口(大砲台/ステージ選択ボタン)が
+* 残っていないこともここで確認する。
 * 実行方法: node test/test_pirate_101_refresh.js
 */
 const fs = require('fs');
@@ -19,7 +20,6 @@ const { transformSync} = require('rolldown/experimental');
 
 const root = path.join(__dirname, '..');
 const eventSrc = fs.readFileSync(path.join(root, 'js', 'event-stage.ts'), 'utf8').replace(/\r\n/g, '\n');
-const shipSrc = fs.readFileSync(path.join(root, 'js', 'ship-battle.ts'), 'utf8').replace(/\r\n/g, '\n');
 const battleCmdSrc = fs.readFileSync(path.join(root, 'js', 'battle-commands.ts'), 'utf8').replace(/\r\n/g, '\n');
 const mazeSrc = fs.readFileSync(path.join(root, 'js', 'maze-stage14-16.ts'), 'utf8').replace(/\r\n/g, '\n');
 const stageSrc = fs.readFileSync(path.join(root, 'js', 'island-stage.ts'), 'utf8').replace(/\r\n/g, '\n');
@@ -51,13 +51,10 @@ return vm.runInContext('(function(){\n' + js + '\n;return (' + ret + ');\n})()',
 // ---------- 1. 船長出現から狩りの必須条件が外れている ----------
 console.log('--- 船長出現の条件 ---');
 {
-const startSrc = extractFunction(shipSrc, 'function startShipBattleEvent101(');
-check('船バトルの入口関数が抜き出せる',!!startSrc);
-check('船バトル開始に撃退数・影撃破の条件が無い',
-!!startSrc &&!/piratesDefeated|bossCleared|killsSinceBoss/.test(startSrc));
-const enterSrc = extractFunction(eventSrc, 'function enterEventShipBattle(');
-check('大砲台の入口は曜日ゲートのみで、撃退数の条件が無い',
-!!enterSrc && /guardEventWeekdayEntrance\(101\)/.test(enterSrc) &&!/piratesDefeated|bossCleared/.test(enterSrc));
+check('船バトルのモジュールが撤廃されている',
+!fs.existsSync(path.join(root, 'js', 'ship-battle.ts')));
+check('船バトルの入口(大砲台)が残っていない',
+!/enterEventShipBattle|buildEventShipBattleStand|大砲台/.test(eventSrc));
 const buildSrc = extractFunction(eventSrc, 'function buildEventGardenBoss(');
 check('船長の影は来訪時から表示される',!!buildSrc && /group\.visible = true;/.test(buildSrc));
 check('影の表示に撃退数の条件が無い',!!buildSrc &&!/piratesDefeated >= 8/.test(buildSrc));
@@ -80,8 +77,10 @@ check('再戦カウンターは記録として数え続ける',!!foeSrc && /even
 // ---------- 3. クリア加算・仲間化・報酬は従来の正規経路 ----------
 console.log('--- フィナーレ経路 ---');
 {
-check('甲板戦の勝利が runEventWreckFinale に接続されている',
+check('難破船の船長戦の勝利が runEventWreckFinale に接続されている',
 /currentStageNo === 101 && currentMapMode === 'bossArena' && typeof window\.runEventWreckFinale === 'function'/.test(battleCmdSrc));
+check('船バトル経由の分岐が戦闘コードに残っていない',
+!/isShipBattleDeckBattle|shipBattleDeck/.test(battleCmdSrc));
 const finaleSrc = extractFunction(mazeSrc, 'function runEventWreckFinale(');
 check('フィナーレが抜き出せる',!!finaleSrc);
 check('フィナーレで難破船クリア報酬が付く',!!finaleSrc && /grantEventWreckClearRewards\(\)/.test(finaleSrc));
@@ -92,7 +91,7 @@ const grantSrc = extractFunction(eventSrc, 'function grantEventChapterRewards(')
 check('クリア回数の加算(wreckClears)が報酬関数の表で生きている',
 !!grantSrc && /clearsKey: 'wreckClears'/.test(grantSrc) && /progress\[t\.clearsKey\] = \(progress\[t\.clearsKey\] \|\| 0\) \+ 1;/.test(grantSrc));
 check('ボスラッシュの参加条件は wreckClears>=1 のまま', /clears\.wreck >= 1/.test(bossRushSrc));
-check('倉庫の解放は wreckClears>=1 のまま', /eventGardenProgress\.wreckClears >= 1\) buildEventWarehouse/.test(eventSrc));
+check('倉庫の出現は wreckClears>=1 ＋ 102解放済み (2026/12/06 解放条件の付け直し)', /eventGardenProgress\.wreckClears >= 1 && eventBuildingUnlocked\(102\)\) buildEventWarehouse/.test(eventSrc));
 }
 
 // ---------- 4. 旧セーブの狩り進捗が壊れない ----------
@@ -127,10 +126,11 @@ check('初回案内は「倒さなくても船長には会える」と伝える'
 check('あそびかたの①は船長の影', eventSrc.includes('①【船長の影'));
 check('あそびかたに「8体撃退」の手順が残っていない',!eventSrc.includes('海賊ゾンビを8体'));
 check('ステージ詳細の注意書きから「8体目で船長が出現」が消えている',!stageSrc.includes('8体目で船長が出現'));
-check('ステージ詳細の説明は船バトルが主役', stageSrc.includes('船バトルでカビカビ船長を倒して、源泉を取り戻そう'));
-check('ステージ詳細の目標チップは船バトルの流れ', stageSrc.includes('船バトル → 接舷 → 船長戦'));
+check('ステージ詳細の説明は船長の影が主役', stageSrc.includes('源泉の船長の影を倒して、難破船でカビカビ船長に挑もう'));
+check('ステージ詳細の目標チップは影と難破船の流れ', stageSrc.includes('影は体当たりで3回攻撃') && stageSrc.includes('難破船で船長戦'));
 check('カードの進捗ラベルに「/8」の条件表示が無い',!/討伐 \$\{progress\.piratesDefeated \|\| 0\}\/8/.test(stageSrc));
-check('101の直接カードの説明が船バトル中心', stageSrc.includes('船バトルで船長と決戦！ 難破船の探索もできる'));
+check('101の直接カードの説明が難破船中心', stageSrc.includes('カビ海賊の難破船を探索して、船長を倒そう'));
+check('ステージ選択に船バトルへの言及が残っていない',!/船バトル|大砲台/.test(stageSrc));
 }
 
 // ---------- 6. パネルは要約表示が既定 ----------
@@ -152,10 +152,9 @@ check('要約行のスタイルがある', /#event-garden-quest-summary \{/.test
 check('縦持ちのパネル幅は 205px 以下に絞った', /width: min\(205px/.test(cssSrc));
 
 // 要約文の実行テスト: 進行度ごとに1行の目的が返る
-const availSrc = extractFunction(eventSrc, 'function isEventShipBattleAvailable(');
 const summarySrc = extractFunction(eventSrc, 'function getEventGardenQuestSummary(');
-check('要約関数が抜き出せる',!!availSrc &&!!summarySrc);
-if (availSrc && summarySrc) {
+check('要約関数が抜き出せる',!!summarySrc);
+if (summarySrc) {
 const baseProgress = {
 piratesDefeated: 0, bossCleared: false, bossWins: 0, claimedMilestones: [], claimedBossMilestones: [],
 wreckClears: 0, claimedWreckMilestones: [], warehouseClears: 0, claimedWarehouseMilestones: [],
@@ -164,16 +163,16 @@ killsSinceBoss: 0, dailyDate: '', dailyDefeats: 0, dailyGoalClaimed: false,
 };
 const ctx = {
 console,
-window: { FEATURE_FLAGS: { shipBattle: true}},
+window: { FEATURE_FLAGS: {}},
 isEventStageUnlocked: () => true,
 eventGardenProgress: JSON.parse(JSON.stringify(baseProgress)),
 eventGardenBoss: null,
 eventGardenBossHp: 3,
 };
 vm.createContext(ctx);
-const fns = runJsIn(ctx, availSrc + '\n' + summarySrc, '{ getEventGardenQuestSummary}');
+const fns = runJsIn(ctx, summarySrc, '{ getEventGardenQuestSummary}');
 const fresh = fns.getEventGardenQuestSummary();
-check('未クリアの要約は船長の影が主役', fresh.includes('船長の影') && !fresh.includes('船バトル'), fresh);
+check('未クリアの要約は船長の影が主役', fresh.includes('船長の影') && fresh.includes('難破船') && !fresh.includes('船バトル'), fresh);
 ctx.eventGardenBoss = { visible: true};
 ctx.eventGardenBossHp = 2;
 const fighting = fns.getEventGardenQuestSummary();

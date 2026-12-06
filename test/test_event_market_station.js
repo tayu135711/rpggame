@@ -103,11 +103,14 @@ const s103 = story.slice(story.indexOf('stage103BossIntro'), story.indexOf('stag
 check('103の文章に 将軍(ステージ8のボス名)は出てこない', !s103.includes('大あくびフランスパン将軍'));
 
 console.log('\n[解放条件]');
-check('103の解放にオアシス側の代替経路(倉庫クリア)が増えた',
-  /stageNo === 103\) \{\s*\/\/[^\n]*\n\s*return !!\(chests && chests\.has\('stage3-f1-fruit-parlor'\)\) \|\| !!\(garden && \(garden\.warehouseClears/.test(islandStage)
-  || /stageNo === 103\) \{[\s\S]{0,300}warehouseClears/.test(islandStage));
-check('103の解放ヒントが両経路に触れている', islandStage.includes('「忘れられた倉庫」クリアで解放'));
-check('従来の解放(ステージ3の宝箱)はそのまま使える', islandStage.includes("chests.has('stage3-f1-fruit-parlor')"));
+// 2026/12/06 付け直し: 解放は「相当ステージのクリア＋クリア済み保護」に統一。
+// 103 の相当ステージは 8 (STAGE_LEVEL_ALIAS)。隠し宝箱キーは廃止。
+check('103の解放はステージ8クリアが条件',
+  /stageNo === 103\) \{[\s\S]{0,200}cleared\(8\)/.test(islandStage));
+check('103の解放にはクリア済み保護(市場クリア記録)がある',
+  /stageNo === 103\) \{[\s\S]{0,300}marketClears/.test(islandStage));
+check('103の解放ヒントは新条件(ステージ8クリア)', islandStage.includes('ステージ8をクリアすると解放されます'));
+check('隠し宝箱は103の解放キーではない', !islandStage.includes("chests.has('stage3-f1-fruit-parlor')"));
 
 console.log('\n[フィナーレ: 報酬と「精」の仲間入り]');
 {

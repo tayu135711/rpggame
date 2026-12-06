@@ -392,44 +392,6 @@
 </div>
 
 <!-- ========================================================
-     船バトル (2026/12/06 追加・船バトル Phase A1)
-     battle-canvas を一時的に借りて、大砲フェーズ専用のシーンを描く。
-     UI はこのオーバーレイ側に持ち、戦闘側の HUD には触れない。
-======================================================== -->
-<div id="ship-battle-overlay" class="game-screen" style="display:none;">
-  <div id="ship-battle-stage"></div>
-  <div id="ship-battle-hud">
-    <div class="ship-hp-block ship-hp-ally">
-      <div class="ship-hp-name">じぶんの船</div>
-      <div class="ship-hp-track"><div id="ship-battle-player-hp-fill" class="ship-hp-fill"></div></div>
-      <div id="ship-battle-player-hp-text" class="ship-hp-text"></div>
-    </div>
-    <div id="ship-battle-timer" aria-label="のこり時間"></div>
-    <div class="ship-hp-block ship-hp-enemy">
-      <div class="ship-hp-name">カビカビ船長の船</div>
-      <div class="ship-hp-track"><div id="ship-battle-enemy-hp-fill" class="ship-hp-fill enemy"></div></div>
-      <div id="ship-battle-enemy-hp-text" class="ship-hp-text"></div>
-    </div>
-  </div>
-  <div id="ship-battle-guide">大砲で てきの船を ねらえ！ 弾は仲間だよ</div>
-  <div id="ship-battle-ring" aria-hidden="true"></div>
-  <div id="ship-battle-ring-hint" style="display:none;">光っているところで もう一度「うつ」を押してね</div>
-  <div id="ship-battle-message" role="status" aria-live="polite"></div>
-  <div id="ship-battle-controls">
-    <button class="btn ship-battle-ammo-btn" id="ship-battle-ammo-btn" type="button"></button>
-    <button class="btn ship-battle-fire-btn" id="ship-battle-fire-btn" type="button">うつ</button>
-    <button class="btn ship-battle-abandon-btn" id="ship-battle-abandon-btn" type="button">あきらめる</button>
-  </div>
-  <div id="ship-battle-result" class="modal-overlay" style="display:none;">
-    <div class="modal-box tag-panel ship-battle-result-box">
-      <div id="ship-battle-result-title" class="display"></div>
-      <div id="ship-battle-result-body"></div>
-      <button class="btn" id="ship-battle-result-close" type="button">もどる</button>
-    </div>
-  </div>
-</div>
-
-<!-- ========================================================
      タイトル画面 (2026/07/26 追加)
      起動時に最初に表示する。「はじめから」「つづきから」を選ぶまで
      ゲーム内の操作は受け付けない(裏では島マップがそのまま動いている)。
@@ -1091,6 +1053,19 @@
 </div>
 
 <!-- ========================================================
+     船パーツのカスタマイズ (2026/12/06 追加・船移動 Phase 4)
+     窓口は港の整備士ムキムキマン。中身は js/ship-parts.ts が描く。
+======================================================== -->
+<div id="ship-parts-modal" class="modal-overlay" style="display:none;" role="dialog" aria-label="船のカスタマイズ">
+  <div id="ship-parts-box" class="modal-box tag-panel">
+    <div class="modal-title display">⛵ 船のカスタマイズ</div>
+    <div id="ship-parts-coins"></div>
+    <div id="ship-parts-list"></div>
+    <button class="btn" id="btn-ship-parts-close">とじる</button>
+  </div>
+</div>
+
+<!-- ========================================================
      学びの回廊 神社クイズ (3Dアリーナ版・2026/08/10 採用)
 ======================================================== -->
 <div id="shrine-quiz-modal" class="modal-overlay" style="display:none;" role="dialog">
@@ -1246,8 +1221,6 @@
         <!-- 下部アクションバー：迷わず出発できるよう操作をひとつに絞る -->
         <div id="stage-preview-footer">
           <button class="btn btn-depart-hero" id="btn-depart">出発する</button>
-          <!-- 2026/12/06 追加 (船バトル Phase A1): 101 (海賊デー) の詳細でのみ出す -->
-          <button class="btn" id="btn-ship-battle" style="display:none;">⚓ 船バトルに挑戦</button>
           <!-- 2026/12/06 追加 (船移動 Phase 1): ステージ1クリア後に解放。船で海へ出る -->
           <button class="btn" id="btn-sail-depart" style="display:none;">⛵ 船で出航する</button>
         </div>
@@ -1624,6 +1597,7 @@
 <script src="js/boss-rush.ts"></script>
 <script src="js/island-stage.ts"></script>
 <script src="js/sailing.ts"></script>
+<script src="js/ship-parts.ts"></script>
 <script src="js/island-discovery.ts"></script>
 <script src="js/island-shop.ts"></script>
 <script src="js/island-fusion.ts"></script>
@@ -1675,7 +1649,6 @@
 <script src="js/battle-commands.ts"></script>
 <script src="js/battle-coop.ts"></script>
 <script src="js/battle-skill-log.ts"></script>
-<script src="js/ship-battle.ts"></script>
 <script src="js/pvp-battle.ts"></script>
 <script src="js/online-room.ts"></script>
 <script src="js/graphics-settings.ts"></script>

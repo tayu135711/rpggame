@@ -2023,7 +2023,7 @@ function selectEventStage(tileEl: HTMLElement): void {
     : { piratesDefeated: 0, bossCleared: false, bossWins: 0, wreckClears: 0, claimedMilestones: [] };
   const bossCleared = !!progress.bossCleared;
   const wreckClears = Math.max(0, Number((progress as any).wreckClears) || 0);
-  // 2026/12/06 変更(海賊刷新): 第1章のクリア判定は難破船クリア(船バトル経由でも付く)を主にし、
+  // 2026/12/06 変更(海賊刷新): 第1章のクリア判定は難破船クリアを主にし、
   // 影の撃破だけでも従来どおりクリア扱いにする。
   const chapter1Cleared = bossCleared || wreckClears >= 1;
   const hero = document.getElementById('stage-preview-hero');
@@ -2062,12 +2062,12 @@ function selectEventStage(tileEl: HTMLElement): void {
   setText('stage-detail-monsterlv', '出現：海賊ゾンビ ×3 / カビカビ船長（ボス）');
   // 2026/12/05 変更(説明文の1行化・曜日イベント Phase 1): 常時表示の説明は1行の要約だけにし、
   // 詳しい物語・進み方は「くわしく見る」(extra-details 内の discovery / caution)へ寄せた。
-  setText('stage-detail-desc', '船バトルでカビカビ船長を倒して、源泉を取り戻そう');
+  setText('stage-detail-desc', '源泉の船長の影を倒して、難破船でカビカビ船長に挑もう');
   const bossWins = Math.max(0, Number(progress.bossWins) || 0);
   const nextBossGoal = [3, 5, 10].find(n => n > bossWins && !(progress.claimedBossMilestones || []).includes(n));
   setText('stage-detail-caution', chapter1Cleared
     ? `第1章クリア済み。難破船クリア ${wreckClears}回・船長の影 ${bossWins}勝。次の特別報酬：${nextBossGoal ? `影${nextBossGoal}勝` : '全達成'}。`
-    : `オアシス南東の大砲台から船バトルに挑戦！ 接舷できれば甲板で船長と決戦。源泉の船長の影を倒しても難破船が現れるよ。`);
+    : `源泉にいる船長の影に体当たりで3回ぶつけて倒すと、島の奥に難破船が現れるよ。中で本物の船長と戦おう。`);
   const lvBadge = document.getElementById('stage-detail-lv-badge');
   const monsterLv = document.getElementById('stage-detail-monsterlv');
   if (lvBadge) lvBadge.style.display = 'inline-flex';
@@ -2079,8 +2079,8 @@ function selectEventStage(tileEl: HTMLElement): void {
     discovery.className = 'stage-discovery has-preview event-discovery';
     discovery.innerHTML = `
       <div class="stage-discovery-label">第1章の目標とクリア後チャレンジ</div>
-      <div class="stage-discovery-mood">第1章「封じられた源泉」― 船バトルで船長を倒して源泉を解放しよう。物語はこの章で完結！クリア後は討伐数と船長の勝利数を伸ばすチャレンジに挑戦できます。</div>
-      <div class="stage-discovery-foods"><span>船バトル → 接舷 → 船長戦</span><span>影は体当たりで3回攻撃</span></div>
+      <div class="stage-discovery-mood">第1章「封じられた源泉」― 船長の影を追い払い、難破船で船長を倒して源泉を解放しよう。物語はこの章で完結！クリア後は討伐数と船長の勝利数を伸ばすチャレンジに挑戦できます。</div>
+      <div class="stage-discovery-foods"><span>影は体当たりで3回攻撃</span><span>難破船で船長戦</span></div>
       <div class="stage-discovery-hint">累積報酬：海賊5 / 15 / 30 / 50体（${claimed.length}/4）・船長3 / 5 / 10勝（${claimedBoss.length}/3）</div>
     `;
   }
@@ -2118,38 +2118,47 @@ function selectEventStage(tileEl: HTMLElement): void {
   btnDepart.textContent = oasisSailBlocked ? '船で探しに行こう' : 'イベントへ出発';
   btnDepart.disabled = false;
   if (stageDetailBarEl) stageDetailBarEl.classList.add('show');
-  refreshShipBattleStageSelectButton();
 }
 
 function isEventStageUnlocked(stageNo: number): boolean {
   if (window.FEATURE_FLAGS?.allEventStages) return true;
-  const chests = typeof openedChestIds !== 'undefined' ? openedChestIds : null;
   const garden = typeof (window as any).getEventGardenSaveState === 'function'
     ? (window as any).getEventGardenSaveState()
     : null;
+  // 2026/12/06 付け直し(解放条件の不整合の修正): 解放は「相当ステージ
+  // (config.ts の STAGE_LEVEL_ALIAS: 101=9 / 102=11 / 103=8 / 104=12)のクリア」に
+  // 統一する。以前の隠し宝箱キーは相当ステージより大幅に手前(104はステージ2、
+  // 103はステージ3)で開いてしまい、レベル帯が合わないままイベントに入れて
+  // 進行がおかしくなっていた。さらにオアシスの源泉の影は無条件で倒せて、
+  // その bossCleared が 101 の代替解放になるため、ステージ1攻略中でも
+  // 101 経由で Lv.41 の海賊を捕獲できてしまっていた(影への体当たりにも
+  // 101 解放を必須化してある。event-stage.ts の updateEventGardenBoss)。
+  // ただし、そのイベントをすでにクリア済みのプレイヤーは条件変更で
+  // 締め出さない(クリア済み保護: 記録がある限り開いたままにする)。
+  const cleared = (no: number) => typeof isStageCleared === 'function' && isStageCleared(no);
   if (stageNo === 101) {
-    return !!(chests && chests.has('stage6-tide-niche-chest')) || !!(garden && garden.bossCleared);
+    return cleared(9) || !!(garden && (garden.bossCleared || (garden.wreckClears || 0) >= 1));
   }
   if (stageNo === 102) {
-    return !!(chests && chests.has('stage5-f1-spirit-sanctuary')) || !!(garden && (garden.wreckClears || 0) >= 1);
+    return cleared(11) || !!(garden && (garden.warehouseClears || 0) >= 1);
   }
   if (stageNo === 103) {
-    // 2026/12/04 変更(流用解消): 他章と同じくオアシス側の代替経路を追加(第2章クリア)。
-    // 従来はステージ3の隠し宝箱だけで、103だけ不揃いだった。
-    return !!(chests && chests.has('stage3-f1-fruit-parlor')) || !!(garden && (garden.warehouseClears || 0) >= 1);
+    return cleared(8) || !!(garden && (garden.marketClears || 0) >= 1);
   }
   if (stageNo === 104) {
-    return !!(chests && (chests.has('stage2-f1-switch-treasure') || chests.has('stage-cleared:8'))) || !!(garden && (garden.warehouseClears || 0) >= 1);
+    return cleared(12) || !!(garden && (garden.stationClears || 0) >= 1);
   }
   return true;
 }
 
 function getEventStageUnlockHint(stageNo: number): string {
+  // 2026/12/06 付け直し: ヒントも新しい解放条件(相当ステージのクリア)に合わせる。
+  // クリア済み保護で開いているプレイヤーにはこのヒントは表示されない。
   const hints: Record<number, string> = {
-    101: 'ステージ6の隠し宝箱、または「実りのオアシス」ボス撃破で解放',
-    102: 'ステージ5の隠し部屋「精霊の聖域」の宝箱、または「カビた難破船」クリアで解放',
-    103: 'ステージ3の隠し部屋「フルーツパーラー」の宝箱、または「忘れられた倉庫」クリアで解放',
-    104: 'ステージ2のスイッチ部屋宝箱、またはステージ8クリアで解放',
+    101: 'ステージ9をクリアすると解放されます',
+    102: 'ステージ11をクリアすると解放されます',
+    103: 'ステージ8をクリアすると解放されます',
+    104: 'ステージ12をクリアすると解放されます',
   };
   return hints[stageNo] ?? '探索を進めると解放されます';
 }
@@ -2226,12 +2235,12 @@ function renderEventStageCard(): void {
   const item = document.createElement('div');
   item.className = 'stage-list-item event-stage-item cleared';
   // 2026/12/06 変更(海賊刷新): 進捗ラベルから「討伐 X/8」の条件表示を外し、
-  // クリア前は船バトルへの誘導、クリア後は難破船クリア回数を出す。
+  // クリア前は船長の影への誘導、クリア後は難破船クリア回数を出す。
   const chapter1Done = !!progress.bossCleared || (progress.wreckClears || 0) >= 1;
   item.innerHTML = `
     <div class="stage-item-check">★</div>
     <div class="stage-item-text">実りのオアシス</div>
-    <span class="event-stage-progress-label">${chapter1Done ? `第1章クリア・難破船${progress.wreckClears || 0}回` : '船バトルで船長に挑戦'}</span>
+    <span class="event-stage-progress-label">${chapter1Done ? `第1章クリア・難破船${progress.wreckClears || 0}回` : '船長の影に挑戦'}</span>
   `;
   item.addEventListener('click', () => {
     if (typeof SFX !== 'undefined' && typeof SFX.cursor === 'function') SFX.cursor();
@@ -2243,7 +2252,7 @@ function renderEventStageCard(): void {
   // 2026/12/05 変更(説明文の1行化): カードと詳細の説明は1行の要約だけにする。
   // 元の紹介文は selectDirectEventStage の「くわしく見る」(discovery)側に残してある。
   const directEvents = [
-    { no: 101, name: 'カビた難破船', desc: '船バトルで船長と決戦！ 難破船の探索もできる', enemies: 'カビパン海賊・カビみかん砲手' },
+    { no: 101, name: 'カビた難破船', desc: 'カビ海賊の難破船を探索して、船長を倒そう', enemies: 'カビパン海賊・カビみかん砲手' },
     { no: 102, name: '忘れられた倉庫', desc: '期限切れ食材の倉庫をかたづけて、大佐を倒そう', enemies: '期限切れ缶づめ兵・期限切れおべんとう兵' },
     { no: 103, name: 'おかし工房の市場', desc: 'おかし工房の市場で買い物して、元帥を倒そう', enemies: 'シュークリームぼうず・キャンディツイスト' },
     { no: 104, name: '星くず宇宙ステーション', desc: '宇宙ステーションの奥で、冷凍庫の番人を倒そう', enemies: 'いちごかき氷の精・ソフトクリームスライム' },
@@ -2278,7 +2287,7 @@ function selectDirectEventStage(stageNo: number, tileEl: HTMLElement): void {
   // 2026/12/05 変更(説明文の1行化): 常時表示の説明は1行の要約だけ。元の紹介文は
   // 下の discoveryTexts(「くわしく見る」側)に残してある。
   const descriptions: Record<number, string> = {
-    101: '船バトルで船長と決戦！ 難破船の探索もできる',
+    101: 'カビ海賊の難破船を探索して、船長を倒そう',
     102: '期限切れ食材の倉庫をかたづけて、大佐を倒そう',
     103: 'おかし工房の市場で買い物して、元帥を倒そう',
     104: '宇宙ステーションの奥で、冷凍庫の番人を倒そう',
@@ -2338,7 +2347,7 @@ function selectDirectEventStage(stageNo: number, tileEl: HTMLElement): void {
   const discovery = document.getElementById('stage-detail-discovery');
   // 2026/12/05 変更(説明文の1行化): mood には、常時表示から外した元の紹介文をそのまま残す。
   const discoveryTexts: Record<number, { mood: string; hint: string }> = {
-    101: { mood: '難破した大型帆船に巣くうカビの海賊団。腐った食材を武器に立ちふさがる。', hint: '海賊デーの主役は船バトル！ この詳細の「船バトル」ボタン、またはオアシス南東の大砲台から挑戦できる。難破船ではカビパン海賊・カビみかん砲手が待ち受ける。' },
+    101: { mood: '難破した大型帆船に巣くうカビの海賊団。腐った食材を武器に立ちふさがる。', hint: 'カビパン海賊・カビみかん砲手が待ち受ける。船長室でカビカビ船長に挑め！' },
     102: { mood: '廃線沿いの古倉庫に眠る期限切れ食材が暴れ出した。大佐を倒して在庫を一掃しよう。', hint: '期限切れ食材の兵士たちをかたづけ、たな卸し大佐を倒して倉庫を制圧しよう。' },
     103: { mood: 'パンとお菓子が生き物になった不思議な工房市場。屋台で買い物もできる。甘い香りの裏に手ごわい敵が潜む。', hint: 'シュークリームぼうずやキャンディツイストに注意。屋台では買い物と値引き交渉ができる！' },
     104: { mood: '冷凍食材が漂う宇宙ステーション回廊。アイスの精たちが中央管制室を守っている。', hint: 'いちごかき氷の精・ソフトクリームスライムを越えて中央管制室へ。重力の渦に乗ると、浮かぶカプセルに手が届く。' },
@@ -2355,30 +2364,6 @@ function selectDirectEventStage(stageNo: number, tileEl: HTMLElement): void {
   btnDepart.textContent = !unlocked ? '未解放' : !openToday ? 'きょうはお休み' : 'イベントへ出発';
   btnDepart.disabled = !unlocked || !openToday;
   if (stageDetailBarEl) stageDetailBarEl.classList.add('show');
-  refreshShipBattleStageSelectButton();
-}
-
-/**
- * 船バトルボタン (2026/12/06 追加・船バトル Phase A1) の表示更新。
- * 101 (海賊デー) の詳細を開いていて、フラグ有効・解放済み・きょう開いている
- * ときだけ出す。それ以外の選択では隠す (selectStage / selectEventStage /
- * selectDirectEventStage の各末尾から呼ぶ)。
- */
-function refreshShipBattleStageSelectButton(): void {
-  const btn = document.getElementById('btn-ship-battle') as HTMLButtonElement | null;
-  if (!btn) return;
-  const show = !!window.FEATURE_FLAGS?.shipBattle
-    && selectedEventStage && selectedEventStageNo === 101
-    && isEventStageUnlocked(101) && isEventOpenToday(101);
-  btn.style.display = show ? '' : 'none';
-}
-
-const btnShipBattleEl = document.getElementById('btn-ship-battle');
-if (btnShipBattleEl) {
-  btnShipBattleEl.addEventListener('click', () => {
-    if (typeof SFX !== 'undefined' && typeof SFX.cursor === 'function') SFX.cursor();
-    if (typeof (window as any).startShipBattleEvent101 === 'function') (window as any).startShipBattleEvent101();
-  });
 }
 
 /**
@@ -2414,10 +2399,14 @@ function renderStageSelectGrid() {
     if (st.no === 10 && !window.FEATURE_FLAGS?.exStages) return;
     const item = document.createElement('div');
     const isCleared = isStageCleared(st.no);
-    item.className = `stage-list-item${isCleared ? ' cleared' : ' current'}`;
+    // 未発見の島 (発見ゲートが効いている間) は一覧でも名前を伏せる。
+    // 船で探しに行くのが主役で、発見すると従来表示に戻る。
+    const discoveryBlocked = typeof (window as any).isSailDiscoveryBlocked === 'function'
+      && (window as any).isSailDiscoveryBlocked(st.no);
+    item.className = `stage-list-item${isCleared ? ' cleared' : ' current'}${discoveryBlocked ? ' undiscovered' : ''}`;
     item.innerHTML = `
       <div class="stage-item-check${isCleared ? '' : ' current-check'}">${isCleared ? '✓' : st.no}</div>
-      <div class="stage-item-text">${st.no}. ${st.name}</div>
+      <div class="stage-item-text">${discoveryBlocked ? `${st.no}. ？？？` : `${st.no}. ${st.name}`}</div>
     `;
     item.addEventListener('click', () => {
       if (typeof SFX !== 'undefined' && typeof SFX.cursor === 'function') SFX.cursor();
@@ -2483,6 +2472,13 @@ function selectStage(st: any, tileEl: any) {
   if (tileEl) tileEl.classList.add('selected');
   selectedStage = st;
   const [c1, c2] = STAGE_THEME_COLORS[st.no] || STAGE_THEME_DEFAULT;
+
+  // 発見ゲート (sailing.ts): 未発見の島は、名前・出現する敵・風景・説明などの
+  // 詳細を伏せて「？？？」として出す。船で発見すると従来表示に戻る。
+  // フラグOFF・未解放・海に無いステージ・発見済みでは常に false。
+  const sailDiscoveryBlocked = st.unlocked
+    && typeof (window as any).isSailDiscoveryBlocked === 'function'
+    && (window as any).isSailDiscoveryBlocked(st.no);
 
   // 旧見出しバー互換
   const legacyBannerEl = document.getElementById('stage-detail-banner');
@@ -3021,9 +3017,10 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
   (window as any).getStagePreviewDioramaUrl = getStagePreviewDioramaUrl;
 
   // 上部ワイド風景プレビュー (STAGE_BG_IMAGES & 3Dマップジオラマ)
+  // 未発見の間は風景も敵の姿も見せない (ジオラマ自体を生成しない)
   const scenePreviewEl = document.getElementById('stage-detail-scene-preview');
-  const bgImage = st.unlocked && typeof STAGE_BG_IMAGES !== 'undefined' ? STAGE_BG_IMAGES[st.no] : null;
-  const dioramaUrl = st.unlocked ? getStagePreviewDioramaUrl(st.no) : null;
+  const bgImage = st.unlocked && !sailDiscoveryBlocked && typeof STAGE_BG_IMAGES !== 'undefined' ? STAGE_BG_IMAGES[st.no] : null;
+  const dioramaUrl = st.unlocked && !sailDiscoveryBlocked ? getStagePreviewDioramaUrl(st.no) : null;
   const activeBg = dioramaUrl || bgImage;
 
   if (scenePreviewEl) {
@@ -3032,25 +3029,25 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
       : `radial-gradient(circle at 50% 30%, rgba(255,255,255,0.4), transparent 60%), linear-gradient(135deg, ${c1}, ${c2})`;
     scenePreviewEl.classList.toggle('has-image', !!activeBg);
     const span = scenePreviewEl.querySelector('span');
-    if (span) span.textContent = '島の探索風景';
+    if (span) span.textContent = sailDiscoveryBlocked ? '？？？' : '島の探索風景';
   }
 
   // 画像内の敵を見落としても、出現敵を名前で確認できるようにする。
   const enemyListEl = document.getElementById('stage-preview-enemy-list');
   const mapLabelEl = document.getElementById('stage-preview-map-label');
-  if (mapLabelEl) mapLabelEl.textContent = STAGE_PREVIEW_MAP_LABELS[st.no] || '探索マップ';
+  if (mapLabelEl) mapLabelEl.textContent = sailDiscoveryBlocked ? '？？？' : (STAGE_PREVIEW_MAP_LABELS[st.no] || '探索マップ');
   if (enemyListEl) {
     const enemyTypes = (window as any).ENEMY_TYPES || [];
     const pair: number[] = STAGE_PREVIEW_MONSTERS[st.no] || [];
     const uniqueIndices = Array.from(new Set(pair.concat(STAGE_PREVIEW_CROWD[st.no] || [])));
-    enemyListEl.innerHTML = st.unlocked && uniqueIndices.length
+    enemyListEl.innerHTML = st.unlocked && !sailDiscoveryBlocked && uniqueIndices.length
       ? uniqueIndices.slice(0, 5).map((idx: number, index: number) => {
           const enemy = enemyTypes[idx];
           const name = enemy?.name || '？？？';
           const role = index < 2 ? '代表敵' : '道中にも出現';
           return `<span class="stage-preview-enemy-chip ${index < 2 ? 'featured' : ''}"><strong>${name}</strong><small>${role}</small></span>`;
         }).join('')
-      : '<span class="stage-preview-enemy-locked">解放すると出現する敵が分かります</span>';
+      : `<span class="stage-preview-enemy-locked">${sailDiscoveryBlocked ? '船で見つけると出現する敵が分かります' : '解放すると出現する敵が分かります'}</span>`;
   }
 
   // ステージごとの風景モチーフ (ジオラマ画像がある場合は非表示にしてクリアに見せる)
@@ -3063,7 +3060,7 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
     13: ['🍠', '🌇', '🌸'],
   };
   if (stageArtEl) {
-    if (dioramaUrl) {
+    if (dioramaUrl || sailDiscoveryBlocked) {
       stageArtEl.style.display = 'none';
     } else {
       stageArtEl.style.display = '';
@@ -3080,7 +3077,9 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
   // タイトルプレート
   const titleNameEl = document.getElementById('stage-detail-name');
   if (titleNameEl) {
-    titleNameEl.textContent = st.unlocked ? `${st.no}. ${st.name}` : `ステージ${st.no} (未解放)`;
+    titleNameEl.textContent = !st.unlocked
+      ? `ステージ${st.no} (未解放)`
+      : sailDiscoveryBlocked ? `${st.no}. ？？？` : `${st.no}. ${st.name}`;
   }
 
   // 推奨Lv/登場モンスターLv帯
@@ -3091,7 +3090,7 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
   const staminaCostEl = document.getElementById('stage-detail-stamina-cost');
   if (staminaCostEl) staminaCostEl.textContent = String(typeof STAMINA_COST_STAGE !== 'undefined' ? STAMINA_COST_STAGE : 1);
 
-  if (st.unlocked && typeof getStageLevelInfo === 'function') {
+  if (st.unlocked && !sailDiscoveryBlocked && typeof getStageLevelInfo === 'function') {
     const lv = getStageLevelInfo(st.no);
     if (lvBadgeEl) {
       lvBadgeEl.textContent = `推奨 Lv.${lv.recommended}`;
@@ -3107,7 +3106,7 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
   }
 
   if (readinessEl) {
-    if (st.unlocked && typeof TRAINER !== 'undefined') {
+    if (st.unlocked && !sailDiscoveryBlocked && typeof TRAINER !== 'undefined') {
       const fighters = [TRAINER, ...party];
       const avgLevel = Math.round(fighters.reduce((sum: number, f: any) => sum + (f.level || 1), 0) / Math.max(1, fighters.length));
       const lowHpCount = fighters.filter((f: any) => f.hp < f.maxHp).length;
@@ -3136,22 +3135,21 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
     }
   }
   if (cautionEl) {
-    const caution = st.unlocked ? getStageCaution(st.no) : '';
+    const caution = st.unlocked && !sailDiscoveryBlocked ? getStageCaution(st.no) : '';
     cautionEl.textContent = caution;
     cautionEl.style.display = caution ? 'block' : 'none';
   }
 
   // 説明文
-  // 2026/12/06 追加(船移動 Phase 1): 海に置かれた島(ステージ1・2)が未発見の間は、
-  // ステージ選択からは出発できず、船で探しに行く案内を出す (sailing.ts の発見ゲート)。
-  const sailDiscoveryBlocked = st.unlocked
-    && typeof (window as any).isSailDiscoveryBlocked === 'function'
-    && (window as any).isSailDiscoveryBlocked(st.no);
+  // 未発見の間はステージ説明 (島のテーマが分かる文) 自体を出さず、
+  // 船で探しに行く案内だけを出す (発見ゲートは selectStage の冒頭で判定済み)。
   const descEl = document.getElementById('stage-detail-desc');
   if (descEl) {
-    descEl.textContent = st.unlocked
-      ? st.desc + (sailDiscoveryBlocked ? '\n⛵ まだ見つけていない島。港から船で出航して、探しに行こう。' : '')
-      : `まだ たんけんできない……\n${getStageUnlockHint(st.no)}`;
+    descEl.textContent = !st.unlocked
+      ? `まだ たんけんできない……\n${getStageUnlockHint(st.no)}`
+      : sailDiscoveryBlocked
+        ? '⛵ まだ見つけていない島。港から船で出航して、探しに行こう。'
+        : st.desc;
   }
 
   // 食材ヒント
@@ -3159,11 +3157,11 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
   if (discoveryEl) {
     const preview = STAGE_DISCOVERY_PREVIEWS[st.no];
     const visualProfile = typeof window.getStageVisualProfile === 'function' ? window.getStageVisualProfile(st.no) : null;
-    if (preview && st.unlocked) {
+    if (preview && st.unlocked && !sailDiscoveryBlocked) {
       discoveryEl.innerHTML = `<div class="stage-discovery-label">この島で出会うかも</div><div class="stage-discovery-mood">${preview.mood}</div><div class="stage-discovery-foods">${preview.foods.map(food => `<span>${food}</span>`).join('')}</div>${visualProfile ? `<div class="stage-discovery-concept">迷路：${visualProfile.mazeConcept}</div>` : ''}<div class="stage-discovery-hint">${preview.hint}</div>`;
       discoveryEl.className = 'stage-discovery has-preview';
     } else {
-      discoveryEl.innerHTML = '<div class="stage-discovery-label">この島で出会うもの</div><div class="stage-discovery-locked">解放すると、食材のヒントが見られるよ…</div>';
+      discoveryEl.innerHTML = `<div class="stage-discovery-label">この島で出会うもの</div><div class="stage-discovery-locked">${sailDiscoveryBlocked ? '船で見つけると、この島で出会うものが分かるよ…' : '解放すると、食材のヒントが見られるよ…'}</div>`;
       discoveryEl.className = 'stage-discovery';
     }
   }
@@ -3171,7 +3169,6 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
   // 出発ボタン
   btnDepart.textContent = !st.unlocked ? '条件を満たしてね' : sailDiscoveryBlocked ? '船で探しに行こう' : '出発する';
   btnDepart.disabled    = !st.unlocked;
-  refreshShipBattleStageSelectButton();
 
   // 出発前パーティアイコン
   const partyRowEl = document.getElementById('stage-detail-party')!;

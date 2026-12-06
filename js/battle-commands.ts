@@ -2149,15 +2149,8 @@ function runBossVictorySequence(captured: boolean): void {
   // フィナーレ会話と麹の精の加入を挟んでから通常のクリア処理へ進む。
   const proceed = () => {
     // 2026/11/21 追加: イベント難破船(ステージ番号101)のボスを倒した時は、会話 → 報酬・ブルーチーズの精 → 通常のクリア処理。
-    // 2026/12/06 追加(船バトル Phase A2): 船バトル経由の甲板戦も同じフィナーレに合流するが、
-    // 後始末は船バトル側の next (文脈復元 → 通常の戦闘終了) を使う。宝箱出現・帰還予約はしない。
     if (currentStageNo === 101 && currentMapMode === 'bossArena' && typeof window.runEventWreckFinale === 'function') {
-      if (typeof (window as any).isShipBattleDeckBattle === 'function' && (window as any).isShipBattleDeckBattle()
-        && typeof (window as any).shipBattleDeckFinaleNext === 'function') {
-        window.runEventWreckFinale((window as any).shipBattleDeckFinaleNext);
-      } else {
-        window.runEventWreckFinale(finishClear);
-      }
+      window.runEventWreckFinale(finishClear);
       return;
     }
     // 第2章「忘れられた倉庫」(ステージ番号102): 会話 → 報酬・梅干しの精 → 通常のクリア処理。

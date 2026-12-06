@@ -93,7 +93,7 @@ function applyEventGardenFoeTint(f: EventGardenFoe, hex: number | null, force = 
 
 let eventGardenSceneActive = false;
 let eventGardenTime = 0;
-let eventGardenPromptTarget: 'forage' | 'boat' | 'helpSign' | 'guideSign' | 'wreck' | 'warehouse' | 'market' | 'station' | 'chest' | 'shipBattle' | null = null;
+let eventGardenPromptTarget: 'forage' | 'boat' | 'helpSign' | 'guideSign' | 'wreck' | 'warehouse' | 'market' | 'station' | 'chest' | null = null;
 let eventGardenKeyWasDown = false;
 
 // イベントステージ用の装飾・島オブジェクト保持
@@ -146,9 +146,10 @@ interface EventGardenSaveState {
   marketBestScore: number;
   /** 星くずステーションのカプセル集めベストタイム(秒。小さいほど良い。2026/12/06 追加・曜日イベント Phase 4)。0 は未記録。旧セーブでは 0 が既定 */
   stationBestCapsuleTime: number;
-  /** 船バトルのベストランク (2026/12/06 追加・船バトル Phase A1)。'S'|'A'|'B'|'' (未記録)。旧セーブでは '' が既定 */
+  /** 船バトルのベストランク (旧・船バトル Phase A1 の記録)。2026/12/06 に船バトルは撤廃。
+   *  セーブ互換のため項目だけ残し、読み込んでも使わない (値は保持される)。 */
   shipBattleBestRank: string;
-  /** 船バトルの挑戦回数 (2026/12/06 追加・船バトル Phase A1)。旧セーブでは 0 が既定 */
+  /** 船バトルの挑戦回数 (旧・船バトル Phase A1 の記録)。同上、互換のためだけに残す */
   shipBattlePlays: number;
 }
 let eventGardenProgress: EventGardenSaveState = {
@@ -207,12 +208,6 @@ function addEventGardenGrowth(compostState: { berries: number; nuts: number; gro
 const EVENT_WRECK_X = 8.5;
 const EVENT_WRECK_Z = -8.5;
 let eventGardenWreckBuilt = false;
-
-// 船バトルの大砲台 (2026/12/06 追加・船バトル Phase A1)。南東の岸に置く。
-// 表示条件は FEATURE_FLAGS.shipBattle が有効で、101 が解放済みのときだけ。
-const EVENT_SHIP_BATTLE_X = 5.5;
-const EVENT_SHIP_BATTLE_Z = 5.2;
-let eventGardenShipBattleBuilt = false;
 
 // 第2章「忘れられた倉庫」(難破船を1回クリアすると島の左奥に開く。迷路はステージ番号102)
 const EVENT_WAREHOUSE_X = -8.5;
@@ -357,39 +352,6 @@ function recordStationCapsuleResult(seconds: number): { best: number; isNewBest:
 (window as any).recordStationCapsuleResult = recordStationCapsuleResult;
 
 /**
- * 船バトルの結果を記録する (2026/12/06 追加・船バトル Phase A1)。
- * 残すのは記録だけ (ベストランクと挑戦回数)。ランク報酬は A2 で 101 本編の
- * フィナーレ経由に接続するまでは付けない (二重付けを防ぐ。設計 第4.6/第9章)。
- * ship-battle.ts の決着処理から呼ばれる。
- */
-function recordShipBattleResult(rank: 'S' | 'A' | 'B' | null): { best: string; isNewBest: boolean; plays: number } {
-  eventGardenProgress.shipBattlePlays = Math.max(0, Math.floor(eventGardenProgress.shipBattlePlays || 0)) + 1;
-  const order: Record<string, number> = { S: 3, A: 2, B: 1, '': 0 };
-  const current = eventGardenProgress.shipBattleBestRank || '';
-  const isNewBest = !!rank && (order[rank] ?? 0) > (order[current] ?? 0);
-  if (isNewBest) eventGardenProgress.shipBattleBestRank = rank as string;
-  if (typeof window.saveGame === 'function') window.saveGame(false);
-  return { best: eventGardenProgress.shipBattleBestRank, isNewBest, plays: eventGardenProgress.shipBattlePlays };
-}
-(window as any).recordShipBattleResult = recordShipBattleResult;
-
-/** 船バトルの記録を読む (初回リング案内の判定などに使う) */
-function getShipBattleRecord(): { bestRank: string; plays: number } {
-  return {
-    bestRank: eventGardenProgress.shipBattleBestRank || '',
-    plays: Math.max(0, Math.floor(eventGardenProgress.shipBattlePlays || 0)),
-  };
-}
-(window as any).getShipBattleRecord = getShipBattleRecord;
-
-/** 船バトルの入口が今使えるか(フラグ有効＋101解放済み)。目的表示の主役判定に使う */
-function isEventShipBattleAvailable(): boolean {
-  if (!(window as any).FEATURE_FLAGS?.shipBattle) return false;
-  if (!!(window as any).FEATURE_FLAGS?.allEventStages) return true;
-  return typeof isEventStageUnlocked === 'function' && isEventStageUnlocked(101);
-}
-
-/**
  * パネルの要約(常時表示はこの1行だけ。2026/12/06 変更・視界改善と海賊刷新):
  * 第1章の主役は源泉の船長の影。難破船クリア後は後続の章を案内する。
  * (船バトルは 2026/12/06 のユーザー決定で撤廃。案内文にも出さない)
@@ -450,7 +412,8 @@ function getEventGardenToday(): string {
    ・イベント101〜104は、Asia/Tokyo の曜日で入口が開閉する。
      月・木=101(海賊デー) / 火・金=102(倉庫デー) / 水・土=103(市場デー) /
      日曜=全部開く(104 星くずステーションは日曜だけ)。
-   ・曜日ゲートは既存の解放条件(隠し宝箱・前章クリア)の上に重ねる追加条件。
+   ・曜日ゲートは解放条件(相当ステージのクリア＋クリア済み保護)の上に
+     重ねる追加条件。
      判定は「入口を開く瞬間」だけに行い、入場済みのステージは日付をまたいでも
      追い出さない(このブロックの関数をステージ内部の更新から呼ばないこと)。
    ・端末の時計をずらす対策はしない(ソロゲーム。本人の遊び方の自由)。
@@ -623,9 +586,12 @@ interface OasisGuideEntry {
  * 案内カードに出す4イベント分の表示データを組み立てる。
  * 状態はステージ選択と同じ3つ(未解放／きょうは閉まっている／開いている)。
  * ただし第1章(101)はオアシスそのものの章で、源泉の影とは曜日に関係なく
- * 戦える(曜日ゲートは難破船に乗りこむ瞬間だけ)ため、初回クリアまでは
- * 「いま挑戦できる」として出す。unlockedNos を渡せばその一覧で判定する
- * (テスト用)。省略時は isEventStageUnlocked で判定する。
+ * 戦える(曜日ゲートは難破船に乗りこむ瞬間だけ)ため、解放済みで初回
+ * クリア前なら「いま挑戦できる」として出す。2026/12/06 の解放条件の
+ * 付け直しで、未解放のうちは他の章と同じく「🔒＋解放ヒント」を出す
+ * (以前は未解放でも特例で挑戦できる表示になり、案内と実物が食い違った)。
+ * unlockedNos を渡せばその一覧で判定する(テスト用)。省略時は
+ * isEventStageUnlocked で判定する。
  */
 function getOasisGuideEntries(dateStr?: string, unlockedNos?: number[]): OasisGuideEntry[] {
   const today = dateStr || getEventGardenToday();
@@ -639,13 +605,13 @@ function getOasisGuideEntries(dateStr?: string, unlockedNos?: number[]): OasisGu
       : (typeof isEventStageUnlocked === 'function' ? isEventStageUnlocked(stageNo) : false);
     let state: OasisGuideEntry['state'];
     let stateLabel: string;
-    if (stageNo === 101 && eventGardenProgress.wreckClears < 1) {
-      // 第1章の途中: 影との戦闘はいつでもできる。ここが今の目的。
-      state = 'open';
-      stateLabel = 'いま挑戦できる！';
-    } else if (!unlocked) {
+    if (!unlocked) {
       state = 'locked';
       stateLabel = `🔒 ${(typeof getEventStageUnlockHint === 'function') ? getEventStageUnlockHint(stageNo) : 'まだ開いていない'}`;
+    } else if (stageNo === 101 && eventGardenProgress.wreckClears < 1) {
+      // 第1章の途中(解放済み): 影との戦闘はいつでもできる。ここが今の目的。
+      state = 'open';
+      stateLabel = 'いま挑戦できる！';
     } else if (isEventStageOpenOnWeekday(stageNo, today)) {
       state = 'open';
       stateLabel = weekday === 0 ? '今日！（日曜は全部開く）' : '今日！';
@@ -1443,8 +1409,24 @@ function guardEventWeekdayEntrance(stageNo: number): boolean {
   return false;
 }
 
+/** 解放ガード (2026/12/06 追加・解放条件の付け直し): オアシス内の入口も
+ * ステージ選択と同じ解放条件(isEventStageUnlocked)を見る。以前は入口側が
+ * 解放チェックを見ておらず、建物さえ出ていれば未解放でも入れてしまった。
+ * 未解放なら解放ヒントを出して入れない。曜日ゲートより先に判定する
+ * (未解放のイベントに曜日の案内を出しても意味がないため)。 */
+function guardEventUnlockEntrance(stageNo: number): boolean {
+  if (typeof isEventStageUnlocked !== 'function' || isEventStageUnlocked(stageNo)) return true;
+  const hint = typeof getEventStageUnlockHint === 'function' ? getEventStageUnlockHint(stageNo) : 'まだ開いていない';
+  if (typeof showToast === 'function') {
+    showToast(`🔒 まだ開いていないよ。${hint}`, { duration: 3600 });
+  }
+  if (typeof (window as any).SFX !== 'undefined' && typeof (window as any).SFX.cancel === 'function') (window as any).SFX.cancel();
+  return false;
+}
+
 /** 難破船の入口: 乗りこむと、島を出て迷路(ステージ番号101)が始まる */
 function enterEventWreck(): void {
+  if (!guardEventUnlockEntrance(101)) return;
   if (!guardEventWeekdayEntrance(101)) return;
   const go = () => {
     leaveEventGardenStage(false);
@@ -1454,70 +1436,6 @@ function enterEventWreck(): void {
     window.openConfirmDialog({
       message: '難破船に乗りこみますか？（奥にカビカビ船長がいるよ）',
       yesLabel: '乗りこむ',
-      noLabel: 'やめておく',
-      onYes: go,
-    });
-  } else {
-    go();
-  }
-}
-
-/** 船バトルの大砲台 (2026/12/06 追加・船バトル Phase A1)。岸に置いた大砲と看板だけの小物 */
-function buildEventShipBattleStand(scene: any): void {
-  if (eventGardenShipBattleBuilt || !scene) return;
-  eventGardenShipBattleBuilt = true;
-  const g = new THREE.Group();
-  const woodMat = new THREE.MeshStandardMaterial({ color: 0x6b4a2b, roughness: 0.9, flatShading: true });
-  const ironMat = new THREE.MeshStandardMaterial({ color: 0x3a3a44, roughness: 0.5, metalness: 0.5, flatShading: true });
-  // 土台
-  const base = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.5, 1.6), woodMat);
-  base.position.y = 0.25;
-  g.add(base);
-  // 大砲 (海=南東を向く)
-  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.26, 1.5, 10), ironMat);
-  barrel.rotation.x = Math.PI / 2 - 0.15;
-  barrel.rotation.y = Math.PI / 4;
-  barrel.position.set(0.25, 0.85, 0.25);
-  g.add(barrel);
-  [-1, 1].forEach((side) => {
-    const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.1, 10), woodMat);
-    wheel.rotation.z = Math.PI / 2;
-    wheel.position.set(side * 0.62, 0.34, -0.1);
-    g.add(wheel);
-  });
-  // 弾置きの樽
-  const barrelProp = buildGardenBarrel();
-  barrelProp.position.set(-1.3, 0, 0.7);
-  g.add(barrelProp);
-  g.position.set(EVENT_SHIP_BATTLE_X, 0, EVENT_SHIP_BATTLE_Z);
-  g.rotation.y = Math.PI / 4; // 海 (島の外側・南東) を向く
-  scene.add(g);
-  eventGardenDecorations.push(g);
-  if (typeof (window as any).buildAltarPlaque === 'function') {
-    const sign = (window as any).buildAltarPlaque([
-      { text: '船バトル', size: 40, color: '#5a2e1a' },
-      { text: `${interactKeyLabel()} で 大砲勝負！`, size: 24, color: '#8a5a2a' },
-    ], '#fdf3e0', '#b5772e', 2.2, 0.7);
-    sign.position.set(EVENT_SHIP_BATTLE_X - 1.9, 0.9, EVENT_SHIP_BATTLE_Z - 1.2);
-    sign.rotation.y = Math.PI / 4;
-    scene.add(sign);
-    eventGardenDecorations.push(sign);
-  }
-}
-
-/** 船バトルの入口 (2026/12/06 追加・Phase A1)。曜日ゲートは101と同じ。
- *  オアシスのシーンはそのまま残し、船バトルは専用オーバーレイで開く
- *  (終われば大砲台の前に戻ってくる)。 */
-function enterEventShipBattle(): void {
-  if (!(window as any).FEATURE_FLAGS?.shipBattle) return;
-  if (!guardEventWeekdayEntrance(101)) return;
-  const go = () => {
-    if (typeof (window as any).startShipBattleEvent101 === 'function') (window as any).startShipBattleEvent101();
-  };
-  if (typeof window.openConfirmDialog === 'function') {
-    window.openConfirmDialog({
-      message: '船バトルに挑戦しますか？（大砲で船長の船と撃ち合うよ）',
-      yesLabel: '挑戦する',
       noLabel: 'やめておく',
       onYes: go,
     });
@@ -1618,6 +1536,7 @@ function buildEventWarehouse(scene: any): void {
 
 /** 倉庫の入口: 入ると、島を出て迷路(ステージ番号102)が始まる */
 function enterEventWarehouse(): void {
+  if (!guardEventUnlockEntrance(102)) return;
   if (!guardEventWeekdayEntrance(102)) return;
   const go = () => {
     leaveEventGardenStage(false);
@@ -1696,6 +1615,7 @@ function buildEventMarket(scene: any): void {
 }
 
 function enterEventMarket(): void {
+  if (!guardEventUnlockEntrance(103)) return;
   if (!guardEventWeekdayEntrance(103)) return;
   const go = () => {
     leaveEventGardenStage(false);
@@ -1788,6 +1708,7 @@ function buildEventSpaceStation(scene: any): void {
 }
 
 function enterEventSpaceStation(): void {
+  if (!guardEventUnlockEntrance(104)) return;
   if (!guardEventWeekdayEntrance(104)) return;
   const go = () => {
     leaveEventGardenStage(false);
@@ -2538,6 +2459,23 @@ function updateEventGardenBoss(dt: number, px: number, pz: number): void {
   }
   if (distance > 2.15 || eventGardenBossCooldown > 0) return;
 
+  // 2026/12/06 追加(解放条件の付け直し): 影への体当たりは 101 の解放が必須。
+  // 以前は無条件で倒せて、その bossCleared が 101 の代替解放になっていたため、
+  // ステージ1攻略中でも「影→101→Lv.41 海賊の捕獲」が成立してしまっていた。
+  // 未解放のうちは影の表示自体は残し、ぶつかってもヒントを出すだけにする
+  // (ヒントは eventGardenBossPromptCooldown で間引く)。
+  if (typeof isEventStageUnlocked === 'function' && !isEventStageUnlocked(101)) {
+    if (eventGardenBossPromptCooldown <= 0) {
+      eventGardenBossPromptCooldown = 4;
+      if (typeof window.showToast === 'function') {
+        const hint = typeof getEventStageUnlockHint === 'function' ? getEventStageUnlockHint(101) : '';
+        window.showToast(`🔒 船長の影は濃い霧に包まれている…（${hint}）`, { duration: 3600 });
+      }
+      if (typeof (window as any).SFX !== 'undefined' && typeof (window as any).SFX.cancel === 'function') (window as any).SFX.cancel();
+    }
+    return;
+  }
+
   // 2026/11/21 修正: 以前は「ジャンプで上から踏む(プレイヤーの高さ > 0.85)」が条件だったが、
   // このゲームにはジャンプ操作が無く、船長の影は永遠に倒せなかった。海賊ゾンビと同じく、ぶつかるだけで1回当たる。
   // 2026/12/03 変更(cp): 当たるたびに影は別の場所へ逃げる。次に当たるまでの間隔も変わる(1回目→1.05秒、2回目→1.35秒)。
@@ -2808,25 +2746,24 @@ function setupEventStageGarden(): void {
   // 難破船(船長の影を倒したことがあれば最初から。初回は倒した瞬間に現れる)
   eventGardenWreckBuilt = false;
   const allEventStages = !!(window as any).FEATURE_FLAGS?.allEventStages;
-  if (eventGardenProgress.bossCleared) buildEventWreck(scene);
+  // 2026/12/06 追加(解放条件の付け直し): 建物の出現にも「解放済み」を必須にし、
+  // 案内カード・看板の「🔒 未解放」と実物を一致させる。進行条件(前章クリア)
+  // だけを満たして相当ステージが未クリアのうちは、建物自体を出さない
+  // (入口の解放ガードと二重に止める)。
+  const eventBuildingUnlocked = (no: number) => allEventStages
+    || (typeof isEventStageUnlocked === 'function' && isEventStageUnlocked(no));
+  if (eventGardenProgress.bossCleared && eventBuildingUnlocked(101)) buildEventWreck(scene);
   if (allEventStages && !eventGardenWreckBuilt) buildEventWreck(scene);
   // 倉庫(第2章): 難破船を1回クリアしていれば開いている
   eventGardenWarehouseBuilt = false;
-  if (eventGardenProgress.wreckClears >= 1) buildEventWarehouse(scene);
+  if (eventGardenProgress.wreckClears >= 1 && eventBuildingUnlocked(102)) buildEventWarehouse(scene);
   if (allEventStages && !eventGardenWarehouseBuilt) buildEventWarehouse(scene);
   eventGardenMarketBuilt = false;
-  if (eventGardenProgress.warehouseClears >= 1) buildEventMarket(scene);
+  if (eventGardenProgress.warehouseClears >= 1 && eventBuildingUnlocked(103)) buildEventMarket(scene);
   if (allEventStages && !eventGardenMarketBuilt) buildEventMarket(scene);
   eventGardenStationBuilt = false;
-  if (eventGardenProgress.warehouseClears >= 1) buildEventSpaceStation(scene);
+  if (eventGardenProgress.warehouseClears >= 1 && eventBuildingUnlocked(104)) buildEventSpaceStation(scene);
   if (allEventStages && !eventGardenStationBuilt) buildEventSpaceStation(scene);
-  // 船バトルの大砲台 (2026/12/06 追加・Phase A1): フラグ有効＋101解放済みのときだけ置く
-  eventGardenShipBattleBuilt = false;
-  if (!!(window as any).FEATURE_FLAGS?.shipBattle
-    && (allEventStages || (typeof isEventStageUnlocked === 'function' && isEventStageUnlocked(101)))) {
-    buildEventShipBattleStand(scene);
-  }
-
   // 看板
   if (typeof (window as any).buildAltarPlaque === 'function') {
     const boatSign = (window as any).buildAltarPlaque([
@@ -2988,7 +2925,7 @@ function setupEventStageGarden(): void {
   }
 
   // 初回訪問会話
-  // 2026/12/06 変更(案内刷新): 船バトル撤廃にあわせ、主役を源泉の船長の影に戻し、
+  // 2026/12/06 変更(案内刷新・船バトル撤廃): 船バトル撤廃にあわせ、主役を源泉の船長の影に戻し、
   // 「きょうの案内」看板への誘導を足したため、キーを v6 に上げて既存プレイヤーにも
   // 新しい案内を1回見せる(旧 v5 は船バトル中心の内容だった)。
   if (typeof (window as any).showDialogueOnce === 'function') {
@@ -3274,9 +3211,8 @@ function updateEventStageGarden(dt: number): void {
   const distWarehouse = eventGardenWarehouseBuilt ? Math.hypot(px - EVENT_WAREHOUSE_X, pz - EVENT_WAREHOUSE_Z) : Infinity;
   const distMarket = eventGardenMarketBuilt ? Math.hypot(px - EVENT_MARKET_X, pz - EVENT_MARKET_Z) : Infinity;
   const distStation = eventGardenStationBuilt ? Math.hypot(px - EVENT_STATION_X, pz - EVENT_STATION_Z) : Infinity;
-  const distShipBattle = eventGardenShipBattleBuilt ? Math.hypot(px - EVENT_SHIP_BATTLE_X, pz - EVENT_SHIP_BATTLE_Z) : Infinity;
 
-  let target: 'forage' | 'boat' | 'helpSign' | 'guideSign' | 'wreck' | 'warehouse' | 'market' | 'station' | 'shipBattle' | null = null;
+  let target: 'forage' | 'boat' | 'helpSign' | 'guideSign' | 'wreck' | 'warehouse' | 'market' | 'station' | 'chest' | null = null;
   let hintText: string | null = null;
 
   if (distWreck <= 3.4) {
@@ -3291,9 +3227,6 @@ function updateEventStageGarden(dt: number): void {
   } else if (distStation <= 3.4) {
     target = 'station';
     hintText = `${interactKeyLabel()} で 宇宙ステーションにドッキング`;
-  } else if (distShipBattle <= 3.0) {
-    target = 'shipBattle';
-    hintText = `${interactKeyLabel()} で 船バトルに挑戦`;
   } else if (distGuideSign <= 2.0) {
     target = 'guideSign';
     hintText = `${interactKeyLabel()} で きょうの案内を見る`;
@@ -3348,8 +3281,6 @@ function updateEventStageGarden(dt: number): void {
       enterEventMarket();
     } else if (target === 'station') {
       enterEventSpaceStation();
-    } else if (target === 'shipBattle') {
-      enterEventShipBattle();
     } else if (target === 'boat') {
       returnToIslandFromGarden();
     } else if (target === 'chest') {

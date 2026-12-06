@@ -77,6 +77,9 @@
   --c-gray-300: rgb(184,204,212);  /* ×1 */
   --c-gray-700: rgb(110,104,112);  /* ×1 */
   --c-gray-950: rgb(27,27,27);  /* ×4 */
+  /* slate (未発見の島リスト用: 霧のむこうの鈍い青灰) */
+  --c-slate-300: rgb(125,138,160);  /* ×1 */
+  --c-slate-500: rgb(91,106,132);  /* ×1 */
   /* brown */
   --c-brown-700: rgb(142,76,39);  /* ×8 */
   --c-brown-800: rgb(107,74,42);  /* ×2 */
@@ -3030,6 +3033,12 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
 .stage-list-item.current:not(.selected) {
   background: linear-gradient(180deg, var(--c-cyan-400b) 0%, var(--c-blue-600) 100%);
 }
+/* 未発見の島 (名前を伏せた「？？？」): 霧のむこうにある感じの鈍い色にして、
+   発見済みの島と見分けられるようにする。文字は current と同じ明色で
+   コントラストは落とさない */
+.stage-list-item.undiscovered:not(.selected) {
+  background: linear-gradient(180deg, var(--c-slate-300) 0%, var(--c-slate-500) 100%);
+}
 .stage-list-item .stage-item-check.current-check {
   background: var(--c-orange-400b);
 }
@@ -5303,6 +5312,90 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
   color: var(--c-brown-900b);
   text-shadow: none;
   letter-spacing: 0;
+}
+
+/* 船パーツのカスタマイズ (2026/12/06 追加・船移動 Phase 4) */
+#ship-parts-box {
+  width: min(430px, calc(100vw - 24px));
+  max-height: 88vh;
+  overflow-y: auto;
+}
+
+#ship-parts-coins {
+  text-align: right;
+  font-weight: 900;
+  color: var(--c-brown-900b);
+  margin-bottom: 10px;
+}
+
+.ship-part-slot {
+  margin-bottom: 14px;
+}
+
+.ship-part-slot-title {
+  font-weight: 900;
+  font-size: 14px;
+  color: var(--c-brown-900b);
+  margin-bottom: 6px;
+}
+
+.ship-part-effect {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--c-brown-700);
+}
+
+.ship-part-source {
+  font-size: 12px;
+  color: var(--c-brown-800b);
+  white-space: nowrap;
+}
+
+.ship-part-action {
+  flex: none;
+}
+
+.ship-part-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: var(--paper);
+  border: 2px solid var(--c-amber-200e);
+  margin-bottom: 6px;
+}
+
+.ship-part-row.is-equipped {
+  border-color: var(--c-amber-400);
+  background: var(--c-amber-50);
+}
+
+.ship-part-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.ship-part-name {
+  font-weight: 800;
+  font-size: 14px;
+}
+
+.ship-part-desc {
+  font-size: 12px;
+  color: var(--c-brown-900b);
+}
+
+.ship-part-btn {
+  flex: none;
+  min-height: 40px;
+}
+
+.ship-part-none,
+.ship-part-hint {
+  font-size: 12px;
+  color: var(--c-brown-800b);
+  padding: 2px 4px 4px;
 }
 
 #chest-loot-items-container {
@@ -9895,6 +9988,8 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   font-size: var(--fs-xs);
   font-weight: 800;
   line-height: 1.35;
+  /* 2026/12/06 追加: ラウンド演出中のフェードアウト(#battle-overlay.battle-performing)を滑らかにする */
+  transition: opacity .25s ease;
   /* 2026/12/03 修正: パネルの黒い空き部分を押すとふつうの攻撃が出る不具合。
      pointer-events:none だとタップがパネルをすり抜け、下の戦闘画面タップ(=通常こうげき)が発動していた。
      battle-ui.ts の closest() ガードは、タップの対象がパネル内に無いため効かなかった。
@@ -9939,7 +10034,14 @@ body:has(#battle-overlay[style*="flex"]) #toast {
 .denpa-tab-box .denpa-detail-stats { display: none; }
 
 @media (max-width: 600px) {
-  #battle-nutrition-feedback { top: 62px; right: 8px; width: min(205px, 53vw); font-size: var(--fs-xs); }
+  /* 2026/12/06 変更: 縦持ちではパネルが3Dエリアの右半分を大きく塞いでいたため、
+     幅と余白を詰めて占有面積を減らす。情報(タイトル/スロット/総攻撃ボタン)は
+     すべて残し、ボタン40px・文字12pxの基準も守る。補足文は従来どおり
+     縦持ちのルール(orientation: portrait / max-width: 700px)で隠れている */
+  #battle-nutrition-feedback { top: 62px; right: 8px; width: min(188px, 48vw); padding: 6px 8px; font-size: var(--fs-xs); }
+  /* スロットの基本ルール(#battle-nutrition-feedback .battle-nutrition-slots)より後勝ちさせるため body を付ける */
+  body #battle-nutrition-feedback .battle-nutrition-slots { margin-top: 3px; gap: 3px; }
+  #battle-nutrition-feedback .nutrition-allout-wrap { margin: 3px 0 1px; }
   .battle-nutrition-slots { font-size: var(--fs-xs); }
   #balanced-nutrition-burst { top: 30%; }
 }
@@ -13123,6 +13225,28 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   flex-direction: column;
   gap: 5px;
   pointer-events: none;
+  /* 2026/12/06 追加: ラウンド演出中のフェードアウトを滑らかにする */
+  transition: opacity .25s ease;
+}
+
+/* =========================================================
+   2026/12/06 追加: ラウンド演出中は「胃袋の栄養」パネルと行動順リストを
+   フェードアウトして、3Dの戦闘シーンを見えるようにする。
+   実機の縦持ちでは両者が画面上部の大半を覆い、「何が起きているか
+   分からない」という指摘があった。付け外しは battle-ui.ts の
+   setBattlePerforming(resolveRound の実行中だけ付く)。
+   display は変えず opacity だけにするので、オーバーレイ判定や
+   パネル内のボタン状態には影響しない。敵HPバーと中央の演出テキスト
+   (技名・結果)は演出中も残す。
+   ========================================================= */
+#battle-overlay.battle-performing #battle-nutrition-feedback,
+#battle-overlay.battle-performing #battle-turn-order {
+  opacity: 0;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  #battle-nutrition-feedback,
+  #battle-turn-order { transition: none; }
 }
 
 .turn-order-item {
@@ -13352,7 +13476,8 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
 /* 2026/11/27: 縦画面の細い幅(360px前後)で、行動順の一覧が右の「胃袋の栄養」パネルの左端に少し被っていた。
    一覧の幅を「画面幅 − パネルの幅 − 余白」までにして、長い名前は「…」で省略する */
 @media (max-width: 420px) and (orientation: portrait) {
-  body #battle-turn-order { max-width: calc(100vw - 214px); }
+  /* 2026/12/06 変更: 栄養パネルの幅が min(188px, 48vw) に縮んだ分、差し引く幅も合わせる */
+  body #battle-turn-order { max-width: calc(100vw - 197px); }
   body #battle-turn-order .turn-order-item { max-width: 100%; box-sizing: border-box; }
   body #battle-turn-order .turn-order-name { max-width: 54px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
@@ -13409,7 +13534,7 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
    ステージ名などのボーナス表示は、右の栄養パネルに被らない幅までにして、長い名前は「…」で省略する */
 @media (max-width: 420px) and (orientation: portrait) {
   body #battle-turn-order .turn-order-item:nth-child(n+4) { display: none; }
-  body #battle-top-bonus { max-width: calc(100vw - 76px - min(205px, 53vw)); }
+  body #battle-top-bonus { max-width: calc(100vw - 76px - min(188px, 48vw)); }
   body #battle-top-bonus > * { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; box-sizing: border-box; }
   /* 縦画面: 栄養パネルの補足文を隠して高さを縮め、その下へHPバーと選択チップを移す */
   body #battle-nutrition-feedback .battle-nutrition-plan,
@@ -13915,169 +14040,3 @@ body.field-ui-blocked #orientation-hint {
     right: max(12px, env(safe-area-inset-right));
   }
 }
-
-/* =========================================================
-   船バトル (2026/12/06 追加・船バトル Phase A1)
-   battle-canvas を借りて描く大砲フェーズ専用オーバーレイ。
-========================================================= */
-#ship-battle-overlay {
-  position: fixed;
-  inset: 0;
-  /* 通常戦闘 (30) と同じ層。島のモバイル操作ボタン (25) より前面、
-     結果モーダル (--z-modal 50) と確認ダイアログ (--z-confirm 70) より背面 */
-  z-index: 30;
-  flex-direction: column;
-  color: var(--ink);
-  font-family: 'M PLUS Rounded 1c', 'Hiragino Maru Gothic ProN', sans-serif;
-  overflow: hidden;
-  background: linear-gradient(180deg, var(--c-sky-400) 0%, rgba(168, 220, 240, 1) 55%, var(--c-blue-600) 100%);
-}
-#ship-battle-stage {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-}
-#ship-battle-stage #battle-canvas {
-  width: 100%;
-  height: 100%;
-  display: block;
-}
-#ship-battle-hud {
-  position: relative;
-  z-index: 5;
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 10px;
-  padding: max(10px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 0 max(12px, env(safe-area-inset-left));
-  pointer-events: none;
-}
-.ship-hp-block {
-  flex: 1 1 0;
-  max-width: 300px;
-  background: rgba(13, 30, 44, 0.66);
-  border-radius: 10px;
-  padding: 7px 10px 8px;
-  color: var(--white);
-}
-.ship-hp-block.ship-hp-enemy { text-align: right; }
-.ship-hp-name { font-size: 12px; font-weight: 700; letter-spacing: 0.04em; }
-.ship-hp-track {
-  height: 12px;
-  margin-top: 4px;
-  border-radius: 6px;
-  background: rgba(255, 255, 255, 0.25);
-  overflow: hidden;
-}
-.ship-hp-fill {
-  height: 100%;
-  width: 100%;
-  border-radius: 6px;
-  background: linear-gradient(180deg, var(--c-green-300), var(--c-green-500b));
-  transition: width 0.35s ease;
-}
-.ship-hp-fill.enemy { background: linear-gradient(180deg, var(--c-orange-400b), var(--c-red-600b)); margin-left: auto; }
-.ship-hp-text { font-size: var(--fs-xs); margin-top: 3px; opacity: 0.92; }
-#ship-battle-timer {
-  flex: 0 0 auto;
-  min-width: 74px;
-  text-align: center;
-  background: rgba(13, 30, 44, 0.66);
-  color: var(--white);
-  border-radius: 10px;
-  padding: 8px 10px;
-  font-size: 17px;
-  font-weight: 800;
-}
-#ship-battle-timer.ship-timer-low { color: var(--c-red-400); }
-#ship-battle-guide {
-  position: relative;
-  z-index: 5;
-  align-self: center;
-  margin-top: 8px;
-  background: rgba(255, 251, 235, 0.92);
-  border: 2px solid rgba(43, 24, 16, 0.35);
-  border-radius: 999px;
-  padding: 5px 16px;
-  font-size: 14px;
-  font-weight: 700;
-  pointer-events: none;
-}
-#ship-battle-ring {
-  position: absolute;
-  z-index: 6;
-  right: max(16px, env(safe-area-inset-right));
-  bottom: 118px;
-  width: 108px;
-  height: 108px;
-  pointer-events: none;
-}
-#ship-battle-ring-hint {
-  position: absolute;
-  z-index: 6;
-  right: max(10px, env(safe-area-inset-right));
-  bottom: 232px;
-  max-width: 190px;
-  background: rgba(13, 30, 44, 0.78);
-  color: var(--white);
-  border-radius: 10px;
-  padding: 6px 10px;
-  font-size: 12px;
-  line-height: 1.45;
-}
-#ship-battle-message {
-  position: absolute;
-  z-index: 6;
-  left: 50%;
-  top: 34%;
-  transform: translateX(-50%);
-  max-width: min(86vw, 480px);
-  text-align: center;
-  font-size: clamp(19px, 4.6vw, 30px);
-  font-weight: 900;
-  color: var(--white);
-  text-shadow: 0 2px 0 rgba(43, 24, 16, 0.65), 0 0 14px rgba(43, 24, 16, 0.45);
-  opacity: 0;
-  transition: opacity 0.25s ease;
-  pointer-events: none;
-}
-#ship-battle-message.show { opacity: 1; }
-#ship-battle-controls {
-  position: absolute;
-  z-index: 7;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  display: flex;
-  align-items: stretch;
-  justify-content: center;
-  gap: 10px;
-  padding: 10px max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
-}
-#ship-battle-controls .btn {
-  border-radius: 12px;
-  font-weight: 800;
-  min-height: 54px;
-}
-.ship-battle-ammo-btn {
-  flex: 0 1 168px;
-  font-size: 13px;
-  line-height: 1.35;
-  background: rgba(255, 251, 235, 0.95);
-}
-.ship-battle-fire-btn {
-  flex: 0 1 190px;
-  font-size: 21px;
-  background: var(--red);
-  color: var(--white);
-}
-.ship-battle-fire-btn:disabled { opacity: 0.45; }
-.ship-battle-abandon-btn {
-  flex: 0 0 auto;
-  font-size: 13px;
-  background: rgba(13, 30, 44, 0.55);
-  color: var(--white);
-}
-.ship-battle-result-box { text-align: center; max-width: min(88vw, 420px); }
-#ship-battle-result-title { font-size: 22px; margin-bottom: 10px; }
-#ship-battle-result-body { font-size: 14px; line-height: 1.8; margin-bottom: 16px; white-space: pre-line; }

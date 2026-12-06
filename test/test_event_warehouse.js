@@ -150,7 +150,7 @@ console.log('\n[倉庫のクリア報酬と梅干しの精]');
 }
 
 console.log('\n[島の入口・戦闘後のつなぎ込み]');
-check('難破船を1回クリアすると倉庫が開く(島に入った時)', eventSrc.includes('if (eventGardenProgress.wreckClears >= 1) buildEventWarehouse(scene);'));
+check('難破船を1回クリアすると倉庫が開く(島に入った時)', eventSrc.includes('if (eventGardenProgress.wreckClears >= 1 && eventBuildingUnlocked(102)) buildEventWarehouse(scene);'));
 check('倉庫の近くで Z/Enter を押すと入口の操作になる', eventSrc.includes("target = 'warehouse';") && eventSrc.includes('enterEventWarehouse();'));
 check('入ると、島を出て(島のメニューは開かず)迷路102が始まる', /function enterEventWarehouse[\s\S]*leaveEventGardenStage\(false\);[\s\S]*setupStage102Floor1/.test(eventSrc));
 check('倉庫のクリア回数が、保存・読み込みの両方に入る(旧セーブは0から)',

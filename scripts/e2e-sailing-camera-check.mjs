@@ -1,0 +1,468 @@
+#!/usr/bin/env node
+/* =========================================================
+   航行カメラ (船のすぐ後ろの追尾カメラ) の確認 (2026/12/06 追加)
+   - 船の成長最大 (段階3) + パーツ全装着の船で、船が画面下部に大きく
+     映り、前方の島・魚影・桟橋が見える構図であること
+   - 直進・旋回中・接岸直前 (上陸確認)・魚影のそば (釣り確認) で
+     操作に支障がないこと
+   - PC (1280x800) とスマホ横持ち (844x390) の両方で確認する
+   実ブラウザ (playwright-core + swiftshader) で通し確認し、
+   スクリーンショットを e2e-report/sailing-camera/ に残す。
+   使い方: npm run build && node scripts/e2e-sailing-camera-check.mjs
+   npm test には含めない (他の e2e と同じ扱い)。
+   ========================================================= */
+import { createServer } from 'node:http';
+import { readFile, mkdir, rm, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const DIST = process.env.E2E_DIST ? path.resolve(process.env.E2E_DIST) : path.join(ROOT, 'dist');
+const OUT = path.join(ROOT, 'e2e-report', 'sailing-camera');
+
+let chromium;
+try { ({ chromium } = await import('playwright-core')); }
+catch { console.error('playwright-core が見つかりません。'); process.exit(2); }
+if (!existsSync(path.join(DIST, 'index.html'))) { console.error('dist/ がありません。先に npm run build を実行してください。'); process.exit(2); }
+
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.glb': 'model/gltf-binary', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json' };
+const server = createServer(async (req, res) => {
+  try {
+    let p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+    if (p.endsWith('/')) p += 'index.html';
+    const file = path.normalize(path.join(DIST, p));
+    if (!file.startsWith(DIST)) { res.writeHead(403).end(); return; }
+    const data = await readFile(file);
+    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream' }).end(data);
+  } catch { res.writeHead(404).end('not found'); }
+});
+await new Promise(r => server.listen(0, '127.0.0.1', r));
+const BASE = `http://127.0.0.1:${server.address().port}/`;
+
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+async function safeEval(fn, arg) {
+  for (let i = 0; i < 20; i++) {
+    try { return await page.evaluate(fn, arg); }
+    catch (e) {
+      if (!String(e).includes('Execution context was destroyed') && !String(e).includes('navigation')) throw e;
+      await page.waitForLoadState('domcontentloaded', { timeout: 30000 }).catch(() => {});
+      await sleep(1000);
+    }
+  }
+  return page.evaluate(fn, arg);
+}
+const results = [];
+function record(id, ok, detail) {
+  results.push({ id, ok, detail });
+  console.log(`${ok ? '  [OK]  ' : '  [NG]  '} ${id}: ${detail}`);
+}
+
+const browser = await chromium.launch({
+  headless: !process.env.E2E_HEADED,
+  executablePath: process.env.E2E_CHROMIUM_PATH || undefined,
+  args: ['--use-gl=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'],
+});
+await rm(OUT, { recursive: true, force: true });
+await mkdir(OUT, { recursive: true });
+const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, hasTouch: true });
+const page = await context.newPage();
+page.on('pageerror', (e) => console.log('  [pageerror]', String(e).slice(0, 200)));
+
+async function waitIslandControllable(timeoutMs = 600000) {
+  const t0 = Date.now();
+  let lastLog = 0;
+  for (;;) {
+    if (Date.now() - t0 > timeoutMs) throw new Error('島で動けるようにならない');
+    const s = await safeEval(() => ({
+      cut: typeof openingCutscenePlaying !== 'undefined' ? openingCutscenePlaying : null,
+      dlg: typeof dialogueOpen !== 'undefined' ? dialogueOpen : false,
+      choice: !!document.querySelector('.quiz-option-btn')?.getClientRects().length,
+      confirm: window.confirmDialogOpen === true,
+      appearance: !!document.getElementById('appearance-modal')?.classList.contains('show'),
+      island: typeof islandPlayer !== 'undefined' && !!islandPlayer,
+      // タイトル画面の背景プレビューでも islandPlayer は存在するため、タイトルが閉じたことも必須にする
+      title: typeof titleScreenOpen !== 'undefined' ? titleScreenOpen : false,
+      overlay: (() => { const o = document.getElementById('island-overlay'); return !!o && o.style.display !== 'none'; })(),
+    }));
+    if (Date.now() - lastLog > 30000) {
+      lastLog = Date.now();
+      console.log('  [waitIsland]', JSON.stringify(s));
+    }
+    if (s.appearance) {
+      await safeEval(() => document.getElementById('btn-appearance-start')?.click());
+      await sleep(600);
+      continue;
+    }
+    if (s.title) {
+      // 再読込直後はタイトルが開いている。「つづきから」が押せるなら押して島へ進む
+      await safeEval(() => {
+        const b = document.getElementById('btn-title-continue');
+        if (b && !b.disabled) b.click();
+      });
+      await sleep(600);
+      continue;
+    }
+    if (s.choice) {
+      await safeEval(() => document.querySelector('.quiz-option-btn')?.click());
+      await sleep(250);
+      continue;
+    }
+    if (s.confirm) {
+      await safeEval(() => { const b = document.getElementById('btn-generic-confirm-no'); if (b) b.click(); });
+      await sleep(250);
+      continue;
+    }
+    if (s.dlg) {
+      await safeEval(() => { if (typeof window.advanceDialogue === 'function') window.advanceDialogue(); });
+      await sleep(120);
+      continue;
+    }
+    if (!s.cut && !s.title && s.island && s.overlay) break;
+    await sleep(400);
+  }
+  await sleep(800);
+}
+
+async function closeLoginBonusIfOpen() {
+  const visible = await safeEval(() => {
+    const m = document.getElementById('login-bonus-modal');
+    return !!m && (m.classList.contains('show') || getComputedStyle(m).display !== 'none');
+  });
+  if (visible) {
+    await safeEval(() => { const b = document.getElementById('btn-login-bonus-close'); if (b) b.click(); });
+    await sleep(500);
+  }
+  return visible;
+}
+
+async function dismissDialogues(timeoutMs = 90000) {
+  const t0 = Date.now();
+  for (;;) {
+    const s = await safeEval(() => ({
+      dlg: typeof dialogueOpen !== 'undefined' ? dialogueOpen : false,
+      choice: !!document.querySelector('.quiz-option-btn')?.getClientRects().length,
+      confirm: window.confirmDialogOpen === true,
+    }));
+    if (!s.dlg && !s.choice && !s.confirm) return;
+    if (Date.now() - t0 > timeoutMs) throw new Error('会話が閉じない');
+    if (s.choice) {
+      await safeEval(() => document.querySelector('.quiz-option-btn')?.click());
+    } else if (s.dlg) {
+      await safeEval(() => { if (typeof window.advanceDialogue === 'function') window.advanceDialogue(); });
+    } else if (s.confirm) {
+      await safeEval(() => { const b = document.getElementById('btn-generic-confirm-no'); if (b) b.click(); });
+    }
+    await sleep(250);
+  }
+}
+
+async function sailState() {
+  return safeEval(() => ({
+    active: window.isSailingActive ? window.isSailingActive() : false,
+    heading: typeof sailHeading !== 'undefined' ? sailHeading : null,
+    speed: typeof sailSpeed !== 'undefined' ? sailSpeed : null,
+    turnVel: typeof sailTurnVel !== 'undefined' ? sailTurnVel : null,
+    x: islandPort && islandPort.userData.boat ? islandPort.userData.boat.position.x : null,
+    z: islandPort && islandPort.userData.boat ? islandPort.userData.boat.position.z : null,
+  }));
+}
+
+async function waitSail(pred, timeoutMs, label) {
+  const t0 = Date.now();
+  let last = null;
+  for (;;) {
+    last = await sailState();
+    if (pred(last)) return last;
+    if (Date.now() - t0 > timeoutMs) throw new Error(`${label} が時間内に満たされない: ${JSON.stringify(last)}`);
+    const dlg = await safeEval(() => (typeof dialogueOpen !== 'undefined' ? dialogueOpen : false));
+    if (dlg) await safeEval(() => { if (typeof window.advanceDialogue === 'function') window.advanceDialogue(); });
+    await sleep(400);
+  }
+}
+
+async function waitConfirm(textPart, timeoutMs, label) {
+  const t0 = Date.now();
+  for (;;) {
+    const shown = await safeEval(() => {
+      const yes = document.getElementById('btn-generic-confirm-yes');
+      const msg = document.querySelector('#generic-confirm-modal .confirm-message, #generic-confirm-message');
+      return {
+        yes: !!yes && yes.getClientRects().length > 0,
+        text: msg ? msg.textContent : '',
+      };
+    });
+    if (shown.yes && shown.text.includes(textPart)) return shown;
+    if (Date.now() - t0 > timeoutMs) throw new Error(`${label} が時間内に出ない: ${JSON.stringify(shown)}`);
+    await sleep(300);
+  }
+}
+
+async function clickConfirmNo() {
+  await safeEval(() => { const b = document.getElementById('btn-generic-confirm-no'); if (b) b.click(); });
+  await sleep(600);
+}
+
+// カメラと船の画面内位置を数値で確かめる (船のバウンディングボックスを投影する)
+async function cameraMetrics() {
+  return safeEval(() => {
+    const boat = islandPort.userData.boat;
+    const cam = islandCamera;
+    const dist = Math.hypot(cam.position.x - boat.position.x, cam.position.z - boat.position.z);
+    const box = new THREE.Box3().setFromObject(boat);
+    box.min.y = Math.max(box.min.y, 0); // 水面より下は見えないので、水面との境目で測る
+    const corners = [];
+    for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) {
+      const v = new THREE.Vector3(x, y, z).project(cam);
+      corners.push({ x: v.x, y: v.y, z: v.z });
+    }
+    const xs = corners.map(c => c.x), ys = corners.map(c => c.y);
+    return {
+      dist, camY: cam.position.y, fov: cam.fov,
+      heroVisible: (typeof islandPlayer !== 'undefined' && islandPlayer) ? islandPlayer.visible : null,
+      minX: Math.min(...xs), maxX: Math.max(...xs), minY: Math.min(...ys), maxY: Math.max(...ys),
+      allInFront: corners.every(c => c.z < 1),
+      growth: boat.userData.growthLevel,
+      equipped: window.getEquippedShipParts ? window.getEquippedShipParts() : null,
+    };
+  });
+}
+
+function checkFraming(id, m, expectedFov = 55) {
+  const spanY = (m.maxY - m.minY) / 2;
+  record(id,
+    m.dist > 5.0 && m.dist < 6.8 && Math.abs(m.camY - 2.9) < 0.15 && Math.abs(m.fov - expectedFov) < 1.5
+    && m.heroVisible === false && m.allInFront
+    && m.minX > -1.02 && m.maxX < 1.02 && m.minY > -1.0 && m.maxY < 0.95 && spanY > 0.45,
+    `距離=${m.dist.toFixed(2)} 高さ=${m.camY.toFixed(2)} FOV=${m.fov.toFixed(1)} 主人公表示=${m.heroVisible} 船の画面内 x[${m.minX.toFixed(2)},${m.maxX.toFixed(2)}] y[${m.minY.toFixed(2)},${m.maxY.toFixed(2)}] 縦占有=${spanY.toFixed(2)}`);
+}
+
+try {
+  /* ===== 1. 新規開始 → ステージ1クリア済みを仕込んでリロード ===== */
+  await page.goto(BASE + 'index.html', { waitUntil: 'domcontentloaded', timeout: 300000 });
+  const waitFor = async (fn, timeoutMs, label) => {
+    const t0 = Date.now();
+    for (;;) {
+      const v = await safeEval(fn);
+      if (v) return v;
+      if (Date.now() - t0 > timeoutMs) throw new Error(`${label} が時間内に現れない`);
+      await sleep(600);
+    }
+  };
+  await waitFor(() => {
+    const b = document.getElementById('btn-title-new');
+    return !!b && b.getClientRects().length > 0;
+  }, 300000, 'タイトルの新規ボタン');
+  // 後読みスクリプトがそろうまで待ってから押す (関所の待ちで詰まらないように)
+  await waitFor(() => typeof window.isGameFullyLoaded !== 'function' || window.isGameFullyLoaded(), 900000, '全スクリプト読み込み');
+  await safeEval(() => document.getElementById('btn-title-new').click());
+  {
+    const t0 = Date.now();
+    let lastClick = Date.now();
+    for (;;) {
+      const st = await safeEval(() => ({
+        confirm: window.confirmDialogOpen === true,
+        appearance: !!document.getElementById('appearance-modal')?.classList.contains('show'),
+        title: typeof titleScreenOpen !== 'undefined' ? titleScreenOpen : false,
+      }));
+      if (st.appearance) break;
+      if (Date.now() - t0 > 900000) throw new Error('見た目選択モーダル が時間内に現れない');
+      if (st.confirm) {
+        await safeEval(() => document.getElementById('btn-generic-confirm-yes')?.click());
+        lastClick = Date.now();
+      } else if (st.title && Date.now() - lastClick > 60000) {
+        // 高負荷でクリックが効いていない場合に備え、タイトル表示中は押し直す
+        await safeEval(() => document.getElementById('btn-title-new').click());
+        lastClick = Date.now();
+      }
+      await sleep(800);
+    }
+  }
+  await safeEval(() => document.getElementById('btn-appearance-start').click());
+  await sleep(1000);
+  console.log('  [after-appearance-start]', JSON.stringify(await safeEval(() => ({
+    title: typeof titleScreenOpen !== 'undefined' ? titleScreenOpen : null,
+    appearance: !!document.getElementById('appearance-modal')?.classList.contains('show'),
+    cut: typeof openingCutscenePlaying !== 'undefined' ? openingCutscenePlaying : null,
+  }))));
+  await waitIslandControllable();
+  await safeEval(() => {
+    openedChestIds.add('stage-cleared:1');
+    if (typeof STAGES !== 'undefined') STAGES.forEach(s => { if (s.no === 2) s.unlocked = true; });
+    storyFlags.seenTakeoIslandTutorial = true;
+    storyFlags.metTakeo = true;
+    storyFlags.drawnFirstAlly = true;
+    storyFlags.sailingIntroSeen = true;
+    if (typeof party !== 'undefined' && party.length === 0 && typeof deserializeMonster === 'function') {
+      const t = ENEMY_TYPES.find(x => x && x.name);
+      const m = deserializeMonster({ typeName: t.name, hp: 60, maxHp: 60, atk: 12, level: 5, exp: 0, rarity: 3, mp: 30, maxMp: 30, evolved: false, freshnessElapsedMs: 0, equips: { '頭': null, '服': null, '足': null } }, () => null);
+      if (m) party.push(m);
+    }
+    saveGame(false);
+  });
+  await sleep(600);
+  await page.reload({ waitUntil: 'domcontentloaded', timeout: 300000 });
+  await waitFor(() => {
+    const b = document.getElementById('btn-title-continue');
+    return !!b && b.getClientRects().length > 0 && !b.disabled;
+  }, 600000, 'タイトルのつづきボタン');
+  await waitFor(() => typeof window.isGameFullyLoaded !== 'function' || window.isGameFullyLoaded(), 900000, '全スクリプト読み込み(再読込後)');
+  {
+    const t0 = Date.now();
+    let lastClick = 0;
+    for (;;) {
+      // スクリプト読み込み前は titleScreenOpen が未定義になるため、未定義は「まだタイトル」として扱う
+      const title = await safeEval(() => (typeof titleScreenOpen !== 'undefined' ? titleScreenOpen : true));
+      if (!title) break;
+      if (Date.now() - t0 > 900000) throw new Error('つづきからでタイトルが閉じない');
+      if (Date.now() - lastClick > 60000) {
+        await safeEval(() => document.getElementById('btn-title-continue').click());
+        lastClick = Date.now();
+      }
+      await sleep(800);
+    }
+  }
+  await waitIslandControllable();
+  await closeLoginBonusIfOpen();
+
+  // 船を成長最大 (段階3) + パーツ全装着にして、最も大きい姿で構図を見る
+  const shipSetup = await safeEval(() => {
+    const boat = islandPort.userData.boat;
+    applyBoatGrowthTier(boat, 3);
+    ['hull_gold', 'cannon_gold', 'sail_big', 'figurehead_whale'].forEach(k => window.grantShipPart(k));
+    window.equipShipPart('hull', 'hull_gold');
+    window.equipShipPart('cannon', 'cannon_gold');
+    window.equipShipPart('sail', 'sail_big');
+    window.equipShipPart('figurehead', 'figurehead_whale');
+    return { growth: boat.userData.growthLevel, equipped: window.getEquippedShipParts() };
+  });
+  record('ship-setup', shipSetup.growth === 3 && shipSetup.equipped.sail === 'sail_big' && shipSetup.equipped.cannon === 'cannon_gold',
+    `成長段階=${shipSetup.growth} 装着=${JSON.stringify(shipSetup.equipped)}`);
+
+  /* ===== 2. 出航 ===== */
+  await safeEval(() => { if (typeof window.openStageSelect === 'function') window.openStageSelect(); });
+  await sleep(2000);
+  console.log('  [depart-state]', JSON.stringify(await safeEval(() => {
+    const b = document.getElementById('btn-sail-depart');
+    const scr = document.getElementById('stage-select-screen');
+    return {
+      btn: !!b, btnDisplay: b ? b.style.display : null,
+      btnRects: b ? b.getClientRects().length : 0,
+      screen: scr ? scr.style.display : null,
+      unlocked: typeof isSailingUnlocked === 'function' ? isSailingUnlocked() : null,
+    };
+  })));
+  let departed = false;
+  for (let attempt = 0; attempt < 3 && !departed; attempt++) {
+    await safeEval(() => document.getElementById('btn-sail-depart').click());
+    try {
+      await waitSail(s => s.active, 45000, '航行開始');
+      departed = true;
+    } catch {
+      await dismissDialogues().catch(() => {});
+      await safeEval(() => { if (typeof window.openStageSelect === 'function') window.openStageSelect(); });
+      await sleep(1000);
+    }
+  }
+  if (!departed) throw new Error('出航できなかった');
+  await dismissDialogues();
+  record('depart', true, '出航した');
+
+  /* ===== 3. 直進: ステージ1の島へ向けて進み、船越しに島が見える ===== */
+  await safeEval(() => {
+    const boat = islandPort.userData.boat;
+    boat.position.set(-30, boat.position.y, -38);
+    sailHeading = Math.PI; // -z 方向 (ステージ1方面)
+    sailCamYaw = sailHeading;
+    sailSpeed = 0; sailTurnVel = 0;
+    sailSnapCameraToFrame();
+  });
+  await page.keyboard.down('w');
+  await waitSail(s => s.speed > 6, 180000, '直進で加速');
+  await sleep(800);
+  checkFraming('framing-pc-straight', await cameraMetrics());
+  await page.screenshot({ path: path.join(OUT, 'pc-straight.png'), timeout: 120000 });
+
+  /* ===== 4. 旋回中: 船が中央付近に収まったまま回る ===== */
+  await page.keyboard.up('w');
+  await page.keyboard.down('d'); // 東へ旋回
+  const turning = await waitSail(s => Math.abs(s.turnVel) > 0.8, 120000, '旋回中');
+  checkFraming('framing-pc-turning', await cameraMetrics());
+  await page.screenshot({ path: path.join(OUT, 'pc-turning.png'), timeout: 120000 });
+  record('turning', Math.abs(turning.turnVel) > 0.8, `旋回速度=${turning.turnVel.toFixed(2)} rad/s で撮影`);
+  await page.keyboard.up('d');
+  await waitSail(s => s.speed < 0.8, 120000, '減速して止まる');
+
+  /* ===== 5. 魚影のそば: 止まると釣り確認が出る (魚影が船越しに見える位置) ===== */
+  await safeEval(() => {
+    const boat = islandPort.userData.boat;
+    boat.position.set(-40, boat.position.y, -91); // 魚影 (-40,-95) の手前4
+    sailHeading = Math.PI; sailCamYaw = sailHeading;
+    sailSpeed = 0; sailTurnVel = 0;
+    sailSnapCameraToFrame();
+  });
+  await waitConfirm('釣り', 120000, '釣り確認');
+  record('fish-prompt', true, '魚影のそばで釣り確認が出た');
+  await page.screenshot({ path: path.join(OUT, 'pc-fish.png'), timeout: 120000 });
+  await clickConfirmNo();
+
+  /* ===== 6. 接岸直前: 上陸確認が出るまで寄る ===== */
+  await safeEval(() => {
+    const port = SAIL_PORTS.find(p => p.stageNo === 1);
+    const d = sailDockPoint(port);
+    const boat = islandPort.userData.boat;
+    boat.position.set(d.x + 16, boat.position.y, d.z);
+    sailHeading = -Math.PI / 2; sailCamYaw = sailHeading;
+    sailSpeed = 0; sailTurnVel = 0;
+    sailSnapCameraToFrame();
+  });
+  await page.keyboard.down('a');
+  await waitConfirm('上陸', 240000, '上陸確認');
+  await page.keyboard.up('a');
+  record('dock-prompt', true, '接岸で上陸確認が出た');
+  await page.screenshot({ path: path.join(OUT, 'pc-docking.png'), timeout: 120000 });
+  await clickConfirmNo();
+
+  /* ===== 7. スマホ横持ち (844x390): 直進と接岸の構図 ===== */
+  await page.setViewportSize({ width: 844, height: 390 });
+  await sleep(1500);
+  await safeEval(() => {
+    const boat = islandPort.userData.boat;
+    boat.position.set(-30, boat.position.y, -38);
+    sailHeading = Math.PI; sailCamYaw = sailHeading;
+    sailSpeed = 0; sailTurnVel = 0;
+    sailSnapCameraToFrame();
+  });
+  await page.keyboard.down('w');
+  await waitSail(s => s.speed > 6, 180000, 'スマホ横持ちで直進');
+  await sleep(800);
+  checkFraming('framing-phone-straight', await cameraMetrics(), 60); // 横に長い画面はFOV60の補正が効く
+  await page.screenshot({ path: path.join(OUT, 'phone-straight.png'), timeout: 120000 });
+  await page.keyboard.up('w');
+  await waitSail(s => s.speed < 0.8, 120000, '減速');
+  await safeEval(() => {
+    const port = SAIL_PORTS.find(p => p.stageNo === 1);
+    const d = sailDockPoint(port);
+    const boat = islandPort.userData.boat;
+    boat.position.set(d.x + 16, boat.position.y, d.z);
+    sailHeading = -Math.PI / 2; sailCamYaw = sailHeading;
+    sailSpeed = 0; sailTurnVel = 0;
+    sailSnapCameraToFrame();
+  });
+  await page.keyboard.down('a');
+  await waitConfirm('上陸', 240000, 'スマホ横持ちで上陸確認');
+  await page.keyboard.up('a');
+  record('phone-dock-prompt', true, 'スマホ横持ちでも接岸で上陸確認が出た');
+  await page.screenshot({ path: path.join(OUT, 'phone-docking.png'), timeout: 120000 });
+  await clickConfirmNo();
+} catch (e) {
+  record('fatal', false, String(e && e.message || e).slice(0, 300));
+  try { await page.screenshot({ path: path.join(OUT, 'fatal.png'), timeout: 120000 }); } catch {}
+}
+
+const okCount = results.filter(r => r.ok).length;
+console.log(`\n結果: ${okCount}/${results.length} OK`);
+await writeFile(path.join(OUT, 'report.json'), JSON.stringify({ at: new Date().toISOString(), results }, null, 2));
+await browser.close();
+server.close();
+process.exit(results.every(r => r.ok) ? 0 : 1);

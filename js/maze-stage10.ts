@@ -743,11 +743,11 @@ function runExBossVictorySequence(captured: boolean, exIdx: number) {
     chestSpawned = spawnChest(0, -8, true, `stage10-ex${exIdx}-boss-reward-chest`, true) !== false;
     if (chestSpawned) {
       showToast(captured
-        ? `${ex.name}を つかまえた！ 金の宝箱が出現した！ 開けると祭壇にもどれるよ`
+        ? `${ex.name}を 弁当につめた！ 金の宝箱が出現した！ 開けると祭壇にもどれるよ`
         : `${ex.name}を たおした！ 金の宝箱が出現した！ 開けると祭壇にもどれるよ`);
     } else {
       showToast(captured
-        ? `${ex.name}を つかまえた！ (金の宝箱は もう取っているよ)`
+        ? `${ex.name}を 弁当につめた！ (金の宝箱は もう取っているよ)`
         : `${ex.name}を たおした！ (金の宝箱は もう取っているよ)`);
     }
   }

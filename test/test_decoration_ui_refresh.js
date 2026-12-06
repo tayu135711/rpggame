@@ -132,7 +132,7 @@ console.log('\n[decoration-ui-refresh] スマホ横持ちとセーブ互換');
 check('編集ボタンは44px以上のタップ高さを持つ',
   css.includes('.decoration-editor-actions .btn') && css.includes('min-height: 44px'));
 check('家具カードも押しやすい高さを持つ',
-  css.includes('.decoration-picker-card') && css.includes('min-height: 72px'));
+  css.includes('.decoration-picker-card') && css.includes('min-height: 88px'));
 check('家具選択は画面中央を塞がず下部シートで開く',
   css.includes('.decoration-picker-panel') && css.includes('bottom: max(10px')
   && css.includes('.decoration-editor-toolbar.is-picker-open'));

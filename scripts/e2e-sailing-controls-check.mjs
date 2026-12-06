@@ -206,15 +206,28 @@ try {
   };
   await openTitleMenu();
   await waitFor(() => !!document.getElementById('btn-title-new'), 300000, 'タイトルの新規ボタン');
-  await safeEval(() => document.getElementById('btn-title-new')?.click());
-  await waitFor(() => {
-    if (window.confirmDialogOpen === true) {
-      document.getElementById('btn-generic-confirm-yes')?.click();
-      return false;
+  {
+    const t0 = Date.now();
+    let lastClick = 0;
+    for (;;) {
+      const st = await safeEval(() => ({
+        confirm: window.confirmDialogOpen === true,
+        appearance: !!document.getElementById('appearance-modal')?.classList.contains('show'),
+        title: typeof titleScreenOpen !== 'undefined' ? titleScreenOpen : false,
+      }));
+      if (st.appearance) break;
+      if (Date.now() - t0 > 900000) throw new Error('見た目選択モーダル が時間内に現れない');
+      if (st.confirm) {
+        await safeEval(() => document.getElementById('btn-generic-confirm-yes')?.click());
+        lastClick = Date.now();
+      } else if (Date.now() - lastClick > 60000) {
+        await openTitleMenu();
+        await safeEval(() => document.getElementById('btn-title-new')?.click());
+        lastClick = Date.now();
+      }
+      await sleep(800);
     }
-    const m = document.getElementById('appearance-modal');
-    return !!m && m.classList.contains('show');
-  }, 600000, '見た目選択モーダル');
+  }
   await safeEval(() => document.getElementById('btn-appearance-start')?.click());
   await waitIslandControllable();
   await safeEval(() => {
@@ -235,7 +248,21 @@ try {
   await page.reload({ waitUntil: 'domcontentloaded', timeout: 300000 });
   await openTitleMenu();
   await waitFor(() => !!document.getElementById('btn-title-continue'), 600000, 'タイトルのつづきボタン');
-  await safeEval(() => document.getElementById('btn-title-continue')?.click());
+  {
+    const t0 = Date.now();
+    let lastClick = 0;
+    for (;;) {
+      const title = await safeEval(() => (typeof titleScreenOpen !== 'undefined' ? titleScreenOpen : true));
+      if (!title) break;
+      if (Date.now() - t0 > 900000) throw new Error('つづきからでタイトルが閉じない');
+      if (Date.now() - lastClick > 60000) {
+        await openTitleMenu();
+        await safeEval(() => document.getElementById('btn-title-continue')?.click());
+        lastClick = Date.now();
+      }
+      await sleep(800);
+    }
+  }
   await waitIslandControllable();
   await closeLoginBonusIfOpen();
   record('boot', true, '新規開始→ステージ1クリア済み状態で島に到着');

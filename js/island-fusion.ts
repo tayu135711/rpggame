@@ -436,7 +436,7 @@ function showFusionRevealAnimation(
   });
 
   modal.classList.add('show');
-  if (typeof SFX !== 'undefined' && SFX.gacha) SFX.gacha();
+  if (typeof SFX !== 'undefined' && SFX.fanfare) SFX.fanfare();
 
   const revealWithTimers = showFusionRevealAnimation as typeof showFusionRevealAnimation & {
     _burstTimer?: ReturnType<typeof setTimeout>;
@@ -457,7 +457,7 @@ function showFusionRevealAnimation(
 
   // ② バーストの少し後に結果発表(レア度で光彩色を変え、星は1つずつポップイン)
   revealWithTimers._revealTimer = setTimeout(() => {
-    if (typeof SFX !== 'undefined' && SFX.gacha) SFX.gacha();
+    if (typeof SFX !== 'undefined' && SFX.fanfare) SFX.fanfare();
     const glow = FUSION_RARITY_GLOW[rarity] || FUSION_RARITY_GLOW[1];
     if (resultBox) resultBox.style.setProperty('--fusion-glow-color', glow);
     if (resultIcon) resultIcon.src = (typeof getFighterIconUrl === 'function') ? getFighterIconUrl(fused) : '';

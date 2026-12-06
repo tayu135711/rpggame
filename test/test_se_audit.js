@@ -49,6 +49,8 @@ console.log('\n[1. SE参照の全数検証]');
     /(?:window\.)?SFX\.([a-zA-Z]+)/g,
     /\(SFX as any\)\.([a-zA-Z]+)/g,
     /\bsfx\('([a-zA-Z]+)'\)/g,
+    /\bcoopSfx\('([a-zA-Z]+)'\)/g,
+    /\bcoopElementSfx\('([a-zA-Z]+)'/g,
     /playFishSfx\('([a-zA-Z]+)'/g,
   ];
   const scanFile = (p) => {

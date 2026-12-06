@@ -2221,7 +2221,7 @@ function showDexNewRegistration(type: any, onClose?: (() => void) | null): void 
   `;
   // 豆知識もキャッチコピーも無いときは、空の枠だけが残らないよう枠ごと隠す
   triviaEl.style.display = triviaEl.textContent.trim() ? '' : 'none';
-  if (typeof SFX !== 'undefined' && typeof SFX.gacha === 'function') SFX.gacha();
+  if (typeof SFX !== 'undefined' && typeof SFX.fanfare === 'function') SFX.fanfare();
 
   const el = document.getElementById('dex-new-registration')! as
     HTMLElement & { _pendingOnClose?: (() => void) | null };

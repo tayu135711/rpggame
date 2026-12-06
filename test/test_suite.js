@@ -1810,7 +1810,7 @@ test('宝箱の報酬表示はキラキラ・ガチャ音を使わず、控え�
   const maze = readSrc('js/maze-generate.ts');
   const popup = maze.slice(maze.indexOf('function showChestLootPopup'), maze.indexOf('function openChest'));
   assert.match(popup, /window\.SFX\.coin\(\)/, '結果表示音は短いコイン音');
-  assert.ok(!popup.includes('window.SFX.gacha()'), 'ガチャの派手な音は鳴らさない');
+  assert.ok(!popup.includes('window.SFX.fanfare()'), 'ファンファーレの派手な音は鳴らさない');
   assert.match(readSrc('js/audio.ts'), /chest\(\)\s*\{\s*\[440, 587, 698\][^\n]*0\.075/);
   assert.match(readSrc('css/style.css'), /#chest-loot-box\s*\{[^}]*animation: chestBoxPop 0\.22s ease-out;/);
 });

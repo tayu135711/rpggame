@@ -290,7 +290,7 @@ function playCookingAnimation(recipe: IslandMeal, recipeIndex: number, fishName:
   if (typeof SFX !== 'undefined' && typeof SFX.cursor === 'function') SFX.cursor();
   text.textContent = '食材を いれて……'; if (speech) speech.textContent = 'いっくよー！';
   window.setTimeout(() => { text.textContent = 'まぜまぜ中……'; if (speech) speech.textContent = 'ぐるぐる まぜまぜ！'; animation.classList.add('mixing'); }, 650);
-  window.setTimeout(() => { text.textContent = 'いい におい！'; if (speech) speech.textContent = 'わぁ……いい におい！'; burst.classList.add('show'); if (typeof SFX !== 'undefined' && typeof SFX.gacha === 'function') SFX.gacha(); }, 1900);
+  window.setTimeout(() => { text.textContent = 'いい におい！'; if (speech) speech.textContent = 'わぁ……いい におい！'; burst.classList.add('show'); if (typeof SFX !== 'undefined' && typeof SFX.fanfare === 'function') SFX.fanfare(); }, 1900);
   window.setTimeout(() => {
     text.textContent = 'できあがり！'; if (speech) speech.textContent = 'できたーっ！'; result.textContent = `${recipe.name}　${recipe.description}`; if (typeof SFX !== 'undefined' && typeof SFX.coin === 'function') SFX.coin();
     // 2026/12/04 追加: できあがりに料理の画像も出す (対応画像が無い料理はテキストのみ)

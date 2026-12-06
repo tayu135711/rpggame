@@ -2493,70 +2493,8 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   white-space: nowrap;
 }
 
-/* 今日の天気と時間帯 (2026/12/03 追加 dk: 島の画面の上に表示) */
-#island-weather-line {
-  position: absolute;
-  top: 20px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 1;
-  font-size: var(--fs-xs);
-  font-weight: 700;
-  color: var(--ink);
-  background: var(--paper);
-  border: 1.5px solid var(--ink);
-  border-radius: 999px;
-  padding: 4px 12px;
-  /* 2026/12/05 修正(UIスイープ検出): max-width をピル全体(パディング+枠込み)の
-     上限にするため border-box にする。content-box のままだと最大幅に
-     左右パディング24px+枠3pxが上乗せされ、左寄せ配置(下のメディアクエリ)と
-     合わさって長い天気文で右端が画面外へはみ出した(390px幅で右端393px)。 */
-  box-sizing: border-box;
-  width: max-content;
-  max-width: 90vw;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-#island-weather-line:empty {
-  display: none;
-}
-
-/* 2026/12/05 修正(実機指摘): 幅1200px以下では上部中央のままだと、左上の通貨バーと
-   右上のメニューボタンに両側から挟まれて文頭・文末が裏に隠れた(横向きの実機と
-   縦持ちの両方で再現)。中央寄せをやめ、通貨バーの下の左側へ逃がす。
-   左列はタイトル/ヒント(中央)とも重ならない。 */
-@media (max-width: 1200px) {
-  #island-weather-line {
-    left: max(16px, env(safe-area-inset-left));
-    transform: none;
-    top: calc(max(16px, env(safe-area-inset-top)) + 76px);
-    text-align: left;
-    /* 2026/12/05 修正(UIスイープ検出): 左寄せ配置では 90vw の最大幅に
-       左オフセットが織り込まれておらず、長い天気文で右端がはみ出した。
-       左オフセットと右マージン16pxを差し引いた幅を上限にする
-       (box-sizing: border-box なのでパディング・枠はこの内側に収まる)。 */
-    max-width: calc(100vw - max(16px, env(safe-area-inset-left)) - 16px);
-  }
-}
-
-/* 2026/12/04 修正(全画面点検): 縦持ちでは横画面の案内帯(#orientation-hint)が
-   上部中央に出るため、天気ピル(中央)と重なって互いに隠れていた。
-   2026/12/05 修正(実機指摘): top:44px では通貨バー(縦持ちは最大2段・下端~118px)の
-   下段とメニューボタンに重なって文頭が見えなかったため、通貨バーの下まで下げ、
-   長いヒント文が「…」で切れないよう折り返す。
-   2026/12/05 修正(実機指摘): 案内ピル自体も通貨バー/メニューボタンに重なったため、
-   ピルを「メニューボタンの下端+50px」へ移した(下の #orientation-hint ルール)。
-   天気ピルはそのピル(高さ約27px)の下に来るよう、同じ基準式+88px に合わせる。 */
-@media (orientation: portrait) and (max-width: 760px) {
-  #island-weather-line {
-    top: calc(max(60px, env(safe-area-inset-top) + 52px) + 88px);
-    white-space: normal;
-    text-align: left;
-    border-radius: 16px;
-    line-height: 1.45;
-  }
-}
+/* 2026/12/06 変更: 天気・時間帯の常時表示ピル(#island-weather-line)は廃止した
+   (ユーザー要望「くもりとかの情報いらない」)。天気そのものの演出・効果は残る。 */
 
 /* タケオさんへの会話ヒント (2026/07/27 追加) */
 /* ムキムキマンも同じヒントを使う (2026/12/03 追加) */
@@ -11790,8 +11728,7 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
    メニューボタンに重なり、コインの数字やバッジが隠れたうえ、タップしても
    閉じられなかった。ピルを「メニューボタンの下端より下」へ逃がし
    (メニューは top:max(60px, safe-area+52px)・高さ42px なので +50px で
-   その下端+8px。通貨バー(最大2段・下端はこの式より常に上)にも重ならない)、
-   天気ピルはさらにその下へ下げた(天気側のルール参照)。
+   その下端+8px。通貨バー(最大2段・下端はこの式より常に上)にも重ならない)。
    あわせて pointer-events を auto に戻してタップで閉じられるようにし、
    一定時間でも自動で消えるようにした(付け外しは main.ts の
    setupOrientationHint)。ピル自身の小さな範囲だけがタップを受けるので、

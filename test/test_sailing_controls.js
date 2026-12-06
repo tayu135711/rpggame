@@ -96,9 +96,16 @@ const ctx = runBundle([
   extractConst(sailing, 'const SAIL_CAM_WIDE_ASPECT', ';'),
   extractConst(sailing, 'const SAIL_CAM_WIDE_LOOK_HEIGHT', ';'),
   extractConst(sailing, 'const SAIL_CAM_WIDE_FOV', ';'),
+  extractConst(sailing, 'const SAIL_SPEED_TAU_ACCEL', ';'),
+  extractConst(sailing, 'const SAIL_SPEED_TAU_DECEL', ';'),
+  extractConst(sailing, 'const SAIL_SPEED_TAU_COAST', ';'),
+  extractConst(sailing, 'const SAIL_SPEED_TAU_DOCK_BRAKE', ';'),
+  extractConst(sailing, 'const SAIL_BOAT_SCALE', ';'),
+  extractConst(sailing, 'const SAIL_BOAT_RADIUS', ';'),
   ...['sailAngleDiff', 'sailTurnToward', 'sailApproachSpeed', 'sailStickSpeedFraction',
     'sailApplyDeadzone', 'sailTurnStep', 'sailAlignmentFactor', 'sailDockSpeedCap',
-    'sailCamYawStep', 'sailCameraFrame', 'sailPushOutOfCircles']
+    'sailCamYawStep', 'sailCameraFrame', 'sailPushOutOfCircles',
+    'sailDesiredHeading', 'sailHullSway', 'sailOarFrequency', 'sailOarStroke']
     .map((fn) => extractFunction(sailing, fn)),
 ].join('\n'), {});
 const S = (expr) => vm.runInContext(expr, ctx);
@@ -139,7 +146,7 @@ check('旋回: 90度は2秒以内に収束する', Math.abs(turn90.diff) < 0.01,
 check('旋回: 行き過ぎて揺れない (オーバーシュートなし)', turn90.overshoot < 1e-9, `overshoot=${turn90.overshoot}`);
 check('旋回: 出だしは滑らか (初フレームの回転が上限いっぱいでない)',
   turn90.firstStep < S('SAIL_TURN_RATE') * DT, `firstStep=${turn90.firstStep}`);
-check('旋回: 角速度は上限 (2.6 rad/s) を超えない', turn90.peakVel <= 2.6 + 1e-9, `peak=${turn90.peakVel}`);
+check('旋回: 角速度は上限 (SAIL_TURN_RATE) を超えない', turn90.peakVel <= S('SAIL_TURN_RATE') + 1e-9, `peak=${turn90.peakVel}`);
 const turn180 = simTurn(Math.PI, 1, 2.5);
 check('旋回: 180度も2.5秒以内に収束する', Math.abs(turn180.diff) < 0.01, `diff=${turn180.diff}`);
 const turnSmall = simTurn(0.1, 1, 1);
@@ -148,7 +155,7 @@ check('旋回: 小さい修正は穏やかに収まる (角速度が小さい)',
 const turnLow = simTurn(Math.PI / 2, 0, 2);
 check('旋回: 低速では機敏になる (上限が高速時より大きい)',
   turnLow.peakVel > turn90.peakVel * 1.2, `low=${turnLow.peakVel} high=${turn90.peakVel}`);
-check('旋回: 低速の上限は +35% まで', turnLow.peakVel <= 2.6 * 1.35 + 1e-9, `peak=${turnLow.peakVel}`);
+check('旋回: 低速の上限は +70% まで', turnLow.peakVel <= S('SAIL_TURN_RATE') * 1.70 + 1e-9, `peak=${turnLow.peakVel}`);
 
 /* ================= 向きの合い具合による減速 ================= */
 check('減速係数: 正面は 1', near(S('sailAlignmentFactor(0)'), 1, 1e-9));
@@ -176,6 +183,7 @@ check('上陸補助: 近づくほど上限が下がる',
 function simSteerStep(state, desired, useNew) {
   const maxSpeed = 10.5;
   let target = 0;
+  let dockBraking = false;
   if (useNew) {
     const sf = state.speed / maxSpeed;
     [state.heading, state.vel] = S(`sailTurnStep(${state.heading}, ${desired}, ${state.vel}, ${sf}, ${DT})`);
@@ -183,18 +191,23 @@ function simSteerStep(state, desired, useNew) {
     const dist = Math.hypot(state.x, state.z);
     const angle = Math.abs(S(`sailAngleDiff(${desired}, ${Math.atan2(-state.x, -state.z)})`));
     const cap = S(`sailDockSpeedCap(${dist}, ${angle}, 1.6)`);
-    if (cap < target) target = cap;
+    if (cap < target) { target = cap; dockBraking = true; }
   } else {
     state.heading = S(`sailTurnToward(${state.heading}, ${desired}, 2.6 * ${DT})`);
     target = maxSpeed;
   }
-  const tau = useNew ? (target < state.speed ? 0.26 : 0.50) : 0.55;
+  const align = useNew ? S(`sailAlignmentFactor(sailAngleDiff(${state.heading}, ${desired}))`) : 1;
+  const tau = useNew
+    ? (target < state.speed
+      ? (dockBraking ? S('SAIL_SPEED_TAU_DOCK_BRAKE') : S('SAIL_SPEED_TAU_DECEL') * (0.35 + 0.65 * align))
+      : S('SAIL_SPEED_TAU_ACCEL'))
+    : 0.55;
   state.speed = S(`sailApproachSpeed(${state.speed}, ${target}, ${tau}, ${DT})`);
 }
 function simMove(state) {
   state.x += Math.sin(state.heading) * state.speed * DT;
   state.z += Math.cos(state.heading) * state.speed * DT;
-  [state.x, state.z] = S(`sailPushOutOfCircles(${state.x}, ${state.z}, [{x:0, z:-13, r:10.5}], 1.1)`);
+  [state.x, state.z] = S(`sailPushOutOfCircles(${state.x}, ${state.z}, [{x:0, z:-13, r:10.5}], ${S('SAIL_BOAT_RADIUS')})`);
 }
 // シナリオA: 沖から桟橋へ滑り込み、確認範囲に入った時点で入力を離す
 function simApproach(useNew) {
@@ -207,7 +220,7 @@ function simApproach(useNew) {
       simSteerStep(st, Math.atan2(-st.x, -st.z), useNew);
     } else {
       if (useNew) { st.heading += st.vel * DT; st.vel *= Math.exp(-DT / 0.06); }
-      st.speed = S(`sailApproachSpeed(${st.speed}, 0, 0.35, ${DT})`);
+      st.speed = S(`sailApproachSpeed(${st.speed}, 0, ${S('SAIL_SPEED_TAU_COAST')}, ${DT})`);
     }
     simMove(st);
     if (released && st.speed < 0.05) break;
@@ -223,31 +236,37 @@ check('接岸A: 旧モデルより3以上遅い速さで入る (止まりやす�
 check('接岸A: 入力なしで滑っても確認範囲内に止まる', appNew.finalDist <= 7.5, `finalDist=${appNew.finalDist}`);
 check('接岸A: 到達が旧モデルの1.6倍以上遅くならない (補助で待たされない)',
   appNew.entryTime <= appOld.entryTime * 1.6, `new=${appNew.entryTime} old=${appOld.entryTime}`);
-// シナリオB: 桟橋を通り過ぎて離れていく船が切り返す (行き過ぎの回復)
+// シナリオB: 桟橋を通り過ぎて離れていく船が切り返す (行き過ぎの回復)。
+// 2026/12/06: 緩やかな旋回・加速へ寄せたため、「旧モデルより速く戻る」ではなく
+// 「行き過ぎが小さく、確認範囲へ2.2秒以内に戻り、入る速さが穏やか」で評価する
+// (旧モデルは減速せず突っ込むため戻りは速いが、確認範囲へ高速で入る)。
 function simTurnBack(useNew) {
   const st = { x: 6, z: 8, heading: Math.atan2(6, 8), vel: 0, speed: 10.5 };
-  let maxDist = Math.hypot(st.x, st.z), reentryTime = null;
+  let maxDist = Math.hypot(st.x, st.z), reentryTime = null, reentrySpeed = null;
   for (let i = 0; i < 60 * 10; i++) {
     simSteerStep(st, Math.atan2(-st.x, -st.z), useNew);
     simMove(st);
     const dist = Math.hypot(st.x, st.z);
     maxDist = Math.max(maxDist, dist);
-    if (dist <= 7.5) { reentryTime = (i + 1) * DT; break; }
+    if (dist <= 7.5) { reentryTime = (i + 1) * DT; reentrySpeed = st.speed; break; }
   }
-  return { maxDist, reentryTime };
+  return { maxDist, reentryTime, reentrySpeed };
 }
 const backNew = simTurnBack(true);
 const backOld = simTurnBack(false);
 check('接岸B: 切り返しの行き過ぎ距離が旧モデルより小さい', backNew.maxDist < backOld.maxDist - 1.5,
   `new=${backNew.maxDist} old=${backOld.maxDist}`);
-check('接岸B: 確認範囲へ戻るのが旧モデルより速い',
-  backNew.reentryTime !== null && backOld.reentryTime !== null && backNew.reentryTime < backOld.reentryTime,
+check('接岸B: 確認範囲へ2.2秒以内に戻る (回復が鈍くない)',
+  backNew.reentryTime !== null && backNew.reentryTime < 2.2,
   `new=${backNew.reentryTime} old=${backOld.reentryTime}`);
+check('接岸B: 戻るときの速さが旧モデルより穏やか (止まりやすい)',
+  backNew.reentrySpeed !== null && backOld.reentrySpeed !== null && backNew.reentrySpeed < backOld.reentrySpeed - 2,
+  `new=${backNew.reentrySpeed} old=${backOld.reentrySpeed}`);
 
 /* ================= カメラ追従 ================= */
 function simCamera(useNew, seconds) {
   let camYaw = 0, heading = 0;
-  const turnRate = 2.6;
+  const turnRate = S('SAIL_TURN_RATE');
   for (let i = 0; i < Math.round(seconds / DT); i++) {
     heading += turnRate * DT;
     camYaw = useNew
@@ -282,11 +301,11 @@ check('数値: 帆パーツの倍率は従来どおり掛かる', updateSailingS
    船越しに前方の海・島・岩礁が見える構図であることを投影計算で固定する。
    船の寸法は成長最大 (マスト高さ約2.85) とパーツ装着 (両舷の大砲) を想定。 */
 const frame0 = S('sailCameraFrame(0, 0, 0)');
-check('構図: カメラは船のすぐ後ろ (距離5.6・高さ2.9)',
-  near(Math.hypot(frame0.x, frame0.z), 5.6, 1e-9) && frame0.y === 2.9 && frame0.z < 0,
+check('構図: カメラは船のすぐ後ろ (距離6.0・高さ3.0、船1.2倍に合わせて微調整)',
+  near(Math.hypot(frame0.x, frame0.z), 6.0, 1e-9) && frame0.y === 3.0 && frame0.z < 0,
   JSON.stringify(frame0));
-check('構図: 注視点は船越しの前方 (前方4.2・高さ1.05)、FOVは55',
-  near(frame0.lookZ, 4.2, 1e-9) && frame0.lookY === 1.05 && frame0.fov === 55, JSON.stringify(frame0));
+check('構図: 注視点は船越しの前方 (前方4.5・高さ1.15)、FOVは55',
+  near(frame0.lookZ, 4.5, 1e-9) && frame0.lookY === 1.15 && frame0.fov === 55, JSON.stringify(frame0));
 check('構図: 旧構図 (距離12.5・高さ5.6) より大幅に近い・低い',
   S('SAIL_CAM_DIST') < 12.5 / 2 && S('SAIL_CAM_HEIGHT') < 5.6 * 0.6);
 function projectToNdc(p, aspect) {
@@ -306,13 +325,14 @@ function projectToNdc(p, aspect) {
   const tanV = Math.tan((fr.fov * Math.PI / 180) / 2);
   return { x: x / (z * tanV * aspect), y: y / (z * tanV), z };
 }
+const BOAT_SCALE = S('SAIL_BOAT_SCALE');
 for (const [label, aspect] of [['PC 1280x800', 1280 / 800], ['スマホ横持ち 844x390', 844 / 390]]) {
   const shipPts = [];
-  for (const x of [-0.72, 0.72]) for (const y of [0, 0.7, 1.5, 2.85]) for (const z of [-1.0, 1.45]) shipPts.push([x, y, z]);
+  for (const x of [-0.72, 0.72]) for (const y of [0, 0.7, 1.5, 2.85]) for (const z of [-1.0, 1.45]) shipPts.push([x * BOAT_SCALE, y * BOAT_SCALE, z * BOAT_SCALE]);
   const proj = shipPts.map((p) => projectToNdc(p, aspect));
   const xs = proj.map((p) => p.x), ys = proj.map((p) => p.y);
-  const mast = projectToNdc([0, 2.85, 0.15], aspect);
-  const stern = projectToNdc([0, 0, -1.0], aspect);
+  const mast = projectToNdc([0, 2.85 * BOAT_SCALE, 0.15 * BOAT_SCALE], aspect);
+  const stern = projectToNdc([0, 0, -1.0 * BOAT_SCALE], aspect);
   check(`構図(${label}): 成長最大・パーツ装着でも船が画面内に収まる`,
     Math.min(...xs) > -0.95 && Math.max(...xs) < 0.95 && Math.min(...ys) > -0.98 && Math.max(...ys) < 0.85,
     `x[${Math.min(...xs).toFixed(2)},${Math.max(...xs).toFixed(2)}] y[${Math.min(...ys).toFixed(2)},${Math.max(...ys).toFixed(2)}]`);
@@ -329,9 +349,9 @@ for (const [label, aspect] of [['PC 1280x800', 1280 / 800], ['スマホ横持ち
 }
 const wideFrame = S('sailCameraFrame(0, 0, 0, 844 / 390)');
 check('構図: 横に長い画面では注視点を上げてFOVを広げ、マストが上部HUDと重なりにくい',
-  wideFrame.lookY === 1.95 && wideFrame.fov === 60
-  && projectToNdc([0, 2.95, 0.15], 844 / 390).y < 0.3
-  && projectToNdc([0, 0, -1.0], 844 / 390).y > -0.98,
+  wideFrame.lookY === 2.05 && wideFrame.fov === 60
+  && projectToNdc([0, 2.85 * BOAT_SCALE, 0.15 * BOAT_SCALE], 844 / 390).y < 0.35
+  && projectToNdc([0, 0, -1.0 * BOAT_SCALE], 844 / 390).y > -0.98,
   JSON.stringify(wideFrame));
 check('配線: 航行更新が新しいカメラ構図を使う',
   updateSailingSrc.includes('sailCameraFrame(') && updateSailingSrc.includes('SAIL_CAM_POS_FOLLOW_RATE'));
@@ -340,6 +360,110 @@ check('配線: 出航時と海域ゲート通過時にカメラを構図へ即�
   && sailing.includes('sailSnapCameraToFrame(); // 暗転の間にカメラも'));
 check('配線: 旧来の遠いカメラ定数は残っていない',
   !sailing.includes('const camDist = 12.5, camHeight = 5.6'));
+
+/* ================= 操作方向: 画面基準 (カメラ相対) =================
+   スティック上=前進、右=画面右へ曲がる、左=画面左へ曲がることを、
+   どの方位でも成り立つ形で固定する (旧実装はワールド方位へ直接変換
+   していたため、船が -z 以外を向くときに左右が逆に感じられた)。 */
+const dirOf = (h) => [Math.sin(h), Math.cos(h)];
+const screenRightOf = (h) => [-Math.cos(h), Math.sin(h)];
+for (const h of [0, Math.PI / 2, Math.PI, -Math.PI / 2, 0.7, -2.1]) {
+  const label = `方位${(h * 180 / Math.PI).toFixed(0)}°`;
+  const dRight = S(`sailDesiredHeading(1, 0, ${h})`);
+  const dLeft = S(`sailDesiredHeading(-1, 0, ${h})`);
+  const dUp = S(`sailDesiredHeading(0, -1, ${h})`);
+  const dDown = S(`sailDesiredHeading(0, 1, ${h})`);
+  const r = screenRightOf(h);
+  const dotR = (d) => dirOf(d)[0] * r[0] + dirOf(d)[1] * r[1];
+  check(`方向(${label}): 右入力は画面右を向く`, dotR(dRight) > 0.99, `dotR=${dotR(dRight).toFixed(3)}`);
+  check(`方向(${label}): 左入力は画面左を向く`, dotR(dLeft) < -0.99, `dotR=${dotR(dLeft).toFixed(3)}`);
+  check(`方向(${label}): 上入力は前進 (方位が変わらない)`,
+    Math.abs(S(`sailAngleDiff(${dUp}, ${h})`)) < 1e-9, `desired=${dUp}`);
+  check(`方向(${label}): 下入力は反転方向を向く`,
+    Math.abs(Math.abs(S(`sailAngleDiff(${dDown}, ${h})`)) - Math.PI) < 1e-9, `desired=${dDown}`);
+  const dUpRight = S(`sailDesiredHeading(0.7, -0.7, ${h})`);
+  check(`方向(${label}): 右上入力は前方右寄りを向く`,
+    dotR(dUpRight) > 0.6 && Math.abs(S(`sailAngleDiff(${dUpRight}, ${h})`)) < Math.PI / 2,
+    `dotR=${dotR(dUpRight).toFixed(3)}`);
+}
+check('配線: 操船が画面基準の方位変換を使う',
+  updateSailingSrc.includes('sailDesiredHeading(sailInputVecX, sailInputVecZ, sailCamYaw)')
+  && !updateSailingSrc.includes('Math.atan2(sailInputVecX, sailInputVecZ)'));
+
+/* ================= 緩やかな進み方 (加速・減速・旋回) ================= */
+check('緩やかさ: 加速の時定数は旧来 (0.50) より大きい', S('SAIL_SPEED_TAU_ACCEL') > 0.5, String(S('SAIL_SPEED_TAU_ACCEL')));
+check('緩やかさ: 入力なしの滑りは加速より緩やか (慣性で滑る)',
+  S('SAIL_SPEED_TAU_COAST') > S('SAIL_SPEED_TAU_DECEL') && S('SAIL_SPEED_TAU_DECEL') < S('SAIL_SPEED_TAU_ACCEL'));
+{
+  // 最高速まで加速する時間を測る (旧時定数 0.50 との比較)
+  const timeTo = (tau) => {
+    let v = 0;
+    for (let i = 0; i < 60 * 10; i++) { v = S(`sailApproachSpeed(${v}, 10.5, ${tau}, ${DT})`); if (v > 10.5 * 0.9) return (i + 1) * DT; }
+    return Infinity;
+  };
+  const tNew = timeTo(S('SAIL_SPEED_TAU_ACCEL'));
+  const tOld = timeTo(0.5);
+  check('緩やかさ: 最高速の9割までの時間が旧来より長い (すっと進む)',
+    tNew > tOld * 1.3 && tNew < 4, `new=${tNew.toFixed(2)}s old=${tOld.toFixed(2)}s`);
+  // 入力を離してからの滑走距離 (旧時定数 0.35 との比較)
+  const glideDist = (tau) => {
+    let v = 10.5, d = 0;
+    for (let i = 0; i < 60 * 10; i++) { v = S(`sailApproachSpeed(${v}, 0, ${tau}, ${DT})`); d += v * DT; if (v < 0.05) break; }
+    return d;
+  };
+  const gNew = glideDist(S('SAIL_SPEED_TAU_COAST'));
+  const gOld = glideDist(0.35);
+  check('緩やかさ: 入力を離すと旧来より長く滑る (慣性)',
+    gNew > gOld * 1.5, `new=${gNew.toFixed(1)} old=${gOld.toFixed(1)}`);
+}
+check('緩やかさ: 旋回上限は旧来 (2.6) より小さい (大きくゆったり曲がる)',
+  S('SAIL_TURN_RATE') < 2.6 && S('SAIL_TURN_RATE') > 1.5, String(S('SAIL_TURN_RATE')));
+
+/* ================= 船体の揺れとオール ================= */
+{
+  let maxY = 0, maxPitch = 0, maxRoll = 0;
+  for (let t = 0; t < 30; t += 0.05) {
+    const sw = S(`sailHullSway(${t}, 0.5, 0, 1.3)`);
+    maxY = Math.max(maxY, Math.abs(sw.y));
+    maxPitch = Math.max(maxPitch, Math.abs(sw.pitch - 0.014 * 0.5));
+    maxRoll = Math.max(maxRoll, Math.abs(sw.roll));
+  }
+  check('揺れ: 上下の振幅は穏やか (0.05〜0.13)', maxY > 0.05 && maxY < 0.13, `maxY=${maxY.toFixed(3)}`);
+  check('揺れ: ピッチの振幅は約1.8度 (0.02〜0.045 rad)', maxPitch > 0.02 && maxPitch < 0.045, `maxPitch=${maxPitch.toFixed(3)}`);
+  check('揺れ: ロールの振幅は約2.6度 (0.03〜0.06 rad)', maxRoll > 0.03 && maxRoll < 0.06, `maxRoll=${maxRoll.toFixed(3)}`);
+  const swFast = S('sailHullSway(2.0, 1, 0, 1.3)');
+  const swSlow = S('sailHullSway(2.0, 0, 0, 1.3)');
+  check('揺れ: 速いほど船首が少し持ち上がる', swFast.pitch > swSlow.pitch, `${swFast.pitch} > ${swSlow.pitch}`);
+  const swTurnR = S('sailHullSway(2.0, 0.5, -2, 1.3)');
+  const swTurnL = S('sailHullSway(2.0, 0.5, 2, 1.3)');
+  check('揺れ: 旋回方向へ船体が傾く', swTurnR.roll < swSlow.roll && swTurnL.roll > swSlow.roll,
+    `right=${swTurnR.roll.toFixed(3)} left=${swTurnL.roll.toFixed(3)}`);
+}
+check('オール: 漕ぎ周期は速度に連動する (速いほど速い)',
+  S('sailOarFrequency(0)') < S('sailOarFrequency(0.5)') && S('sailOarFrequency(0.5)') < S('sailOarFrequency(1)')
+  && near(S('sailOarFrequency(0)'), 0.4, 1e-9) && near(S('sailOarFrequency(1)'), 1.2, 1e-9),
+  `${S('sailOarFrequency(0)')}→${S('sailOarFrequency(1)')}`);
+{
+  const catchPose = S('sailOarStroke(0, 1)');
+  const pullPose = S('sailOarStroke(Math.PI / 2, 1)');
+  const releasePose = S('sailOarStroke(Math.PI, 1)');
+  const recoveryPose = S('sailOarStroke(Math.PI * 1.5, 1)');
+  const restPose = S('sailOarStroke(0.7, 0)');
+  check('オール: キャッチでは刃が船首寄り', catchPose.swing > 0.3, `swing=${catchPose.swing}`);
+  check('オール: 引く相では刃が深く沈む', pullPose.dip > catchPose.dip + 0.1, `dip=${pullPose.dip}`);
+  check('オール: リリースでは刃が船尾寄り', releasePose.swing < -0.3, `swing=${releasePose.swing}`);
+  check('オール: 戻し相では刃が上がる', recoveryPose.dip < restPose.dip, `dip=${recoveryPose.dip}`);
+  check('オール: 休止時は水面すれすれで止まる', near(restPose.dip, 0.30, 1e-9) && near(restPose.swing, 0, 1e-9),
+    JSON.stringify(restPose));
+}
+const scenery = read('js/models-scenery.ts');
+check('配線: 船モデルに両舷のオールがある (3本ずつ)', scenery.includes('boat.userData.oars = oars')
+  && scenery.includes('[-0.72, -0.02, 0.68]'));
+check('配線: 航行更新がオールの姿勢を反映する', updateSailingSrc.includes('sailApplyOarPose(boat, sailOarPhase, sailOarAmp)'));
+check('配線: 航行中は船を拡大し、当たり判定も合わせる',
+  sailing.includes('boat.scale.multiplyScalar(SAIL_BOAT_SCALE)')
+  && updateSailingSrc.includes('sailPushOutOfCircles(nx, nz, obstacles, SAIL_BOAT_RADIUS)'));
+check('数値: 船の拡大率は 1.2 (「もうちょい」の範囲)', S('SAIL_BOAT_SCALE') === 1.2);
 
 console.log(`\n結果: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

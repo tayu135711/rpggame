@@ -165,7 +165,8 @@ console.log('\n[3. 設定連動]');
 console.log('\n[4. 割り当て漏れ修正の配線]');
 {
   const shop = read('js/island-shop.ts');
-  const shopFns = ['buyTierItem', 'buyDecorationItem', 'sellEquipItem', 'buyFishingRod', 'buyBait', 'buyPotion', 'buyRevive', 'buyMpPotion', 'buyCatchInsurance', 'buyExpBoost', 'buySweetScent', 'buyWillOWispDecoration', 'buyRareFoodGacha'];
+  // 2026/12/06 宝箱レア度: buyWillOWispDecoration は廃止 (ウィルオウィスプは金の宝箱入手)
+  const shopFns = ['buyTierItem', 'buyDecorationItem', 'sellEquipItem', 'buyFishingRod', 'buyBait', 'buyPotion', 'buyRevive', 'buyMpPotion', 'buyCatchInsurance', 'buyExpBoost', 'buySweetScent', 'buyRareFoodGacha'];
   const shopMissing = shopFns.filter((fn) => !(extractFunction(shop, `function ${fn}(`) || '').includes('SFX.coin'));
   check('店の全購入・売却で成立音(coin)が鳴る', shopMissing.length === 0, shopMissing.join(', '));
 

@@ -199,7 +199,9 @@ function check(name, cond, extra) {
 }
 const ev = (code) => window.eval(code);
 async function press() {
-  ev("window.keys = window.keys || {}; window.keys['z'] = true;");
+  // 環境負荷で update 間隔が120msを超えると誤爆防止の抑制 (vtSuppressUntil) が入り、
+  // press が効かなくなる。テストでは抑制を外してから押す (入店の確認が目的のため)。
+  ev("window.keys = window.keys || {}; vtSuppressUntil = 0; window.keys['z'] = true;");
   ev('updateVillageTown();');
   ev("window.keys['z'] = false;");
   ev('updateVillageTown();');

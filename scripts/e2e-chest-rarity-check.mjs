@@ -7,6 +7,7 @@
 // 使い方: npm run build のあと node scripts/e2e-chest-rarity-check.mjs
 import { chromium } from 'playwright-core';
 import { spawn } from 'node:child_process';
+import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -32,12 +33,15 @@ function check(name, ok, detail) {
 let browser = null;
 try {
   {
+    // fetch (undici) は接続直後の切断でプロセスごと落ちることがあるため http で確認する
+    const probe = () => new Promise((resolve) => {
+      const req = http.get(BASE, (res) => { res.resume(); resolve(res.statusCode === 200); });
+      req.on('error', () => resolve(false));
+      req.setTimeout(3000, () => { req.destroy(); resolve(false); });
+    });
     const t0 = Date.now();
     for (;;) {
-      try {
-        const res = await fetch(BASE);
-        if (res.ok) break;
-      } catch (e) { /* まだ起動していない */ }
+      if (await probe()) break;
       if (Date.now() - t0 > 60000) throw new Error('配信サーバーが起動しない');
       await sleep(500);
     }

@@ -94,10 +94,12 @@ for (const fn of ['buyPotion', 'buyRevive', 'buyMpPotion', 'buyTierItem', 'buyDe
   const body = fnBody(islandShop, fn);
   check(`${fn}: coins 残高チェックが coins -= より前`, !!body && body.indexOf('coins <') >= 0 && body.indexOf('coins <') < body.indexOf('coins -='));
 }
-for (const fn of ['buyCatchInsurance', 'buyExpBoost', 'buySweetScent', 'buyWillOWispDecoration', 'buyRareFoodGacha']) {
+for (const fn of ['buyCatchInsurance', 'buyExpBoost', 'buySweetScent', 'buyRareFoodGacha']) {
   const body = fnBody(islandShop, fn);
   check(`${fn}: diamonds 残高チェックが diamonds -= より前`, !!body && body.indexOf('diamonds <') >= 0 && body.indexOf('diamonds <') < body.indexOf('diamonds -='));
 }
+// 2026/12/06 宝箱レア度: ウィルオウィスプは金の宝箱入手に移行し、購入関数は廃止された
+check('buyWillOWispDecoration は廃止されている(金の宝箱入手に移行)', !fnBody(islandShop, 'buyWillOWispDecoration'));
 check('buyRareFoodGacha: プールが空ならダイヤを減らさず返す', (() => {
   const body = fnBody(islandShop, 'buyRareFoodGacha');
   return !!body && body.indexOf('if (!pool.length)') < body.indexOf('diamonds -= price');

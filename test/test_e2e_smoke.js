@@ -442,11 +442,14 @@ async function driveBattle(plan, timeoutMs = 300000) {
 /* ---------------- 通しプレイ本体 ---------------- */
 (async () => {
   // 全体の保険: どこかで詰まったら状態を出して落とす
+  // 2026/12/06: 並行作業で混雑した環境ではタイマー駆動の戦闘演出が伸び、
+  // 進行しているのに9分で切れることがあった。詰まり検出が目的なので
+  // lategame と同じ15分に広げる。
   const watchdog = setTimeout(() => {
     console.log(`\n[FAIL] 全体タイムアウト 状態=${dumpState()}`);
     console.log(`結果: ${passed} passed / ${failed + 1} failed`);
     process.exit(1);
-  }, 9 * 60 * 1000);
+  }, 15 * 60 * 1000);
 
   try {
     check('全スクリプトが読み込みエラーなく起動する', loadErrors.length === 0, loadErrors.slice(0, 3).join(' / '));
@@ -796,7 +799,8 @@ async function driveBattle(plan, timeoutMs = 300000) {
       ev(`diamonds === 1 && stageProofs === 1 && openedChestIds.has('stage-cleared:1')`),
       () => `diamonds=${ev('diamonds')} proofs=${ev('stageProofs')}`);
     // ボス報酬の宝箱を開ける(帰還タイマーが来る前に)
-    // 2026/12/06 宝箱見直し: ボス報酬は「証＋戦利品1品(装備)」で、コインは出ない
+    // 2026/12/06 宝箱レア度: ボスの金の宝箱は初回クリア=証のみ、再戦=装備1品
+    // (一宝箱には一景品)。この通しプレイは初回なので証が増え、装備は増えない。
     const goldChest = ev(`(() => { const c = chests.find(c => c.isGolden && !c.opened); return c ? { x: c.mesh.position.x, z: c.mesh.position.z } : null; })()`);
     if (goldChest) {
       const equipBeforeChest = ev(`playerEquipInventory.length`);
@@ -805,8 +809,8 @@ async function driveBattle(plan, timeoutMs = 300000) {
       await pressZ();
       await sleep(800);
       await drainDialogues(15000);
-      check('ボス報酬の宝箱を開けて戦利品(装備)が増える',
-        ev(`playerEquipInventory.length > ${equipBeforeChest} && chests.some(c => c.isGolden && c.opened)`),
+      check('ボスの金の宝箱は初回=証のみで装備は増えない(一宝箱には一景品)',
+        ev(`storyItems.size === ${storyBeforeChest} + 1 && playerEquipInventory.length === ${equipBeforeChest} && chests.some(c => c.isGolden && c.opened)`),
         () => `equip=${equipBeforeChest}->${ev('playerEquipInventory.length')} story=${storyBeforeChest}->${ev('storyItems.size')}`);
     } else {
       check('金の宝箱が出ている', false, 'ボス報酬の宝箱が見つからない');

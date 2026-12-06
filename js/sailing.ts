@@ -1867,27 +1867,50 @@ function sailFadeEl(): any {
   return document.getElementById('opening-fade');
 }
 
+/**
+ * フェード操作の世代番号。フェードアウトの後始末 (rAF / 保険タイマー) が、
+ * 後から始まった新しいフェードインを打ち消さないようにするための印。
+ */
+let sailFadeSeq = 0;
+
 /** 画面を黒くする (出発カットシーンと同じ opening-fade の作法) */
 function sailFadeToBlack(ms: number): void {
   const fadeEl = sailFadeEl();
   if (!fadeEl) return;
+  sailFadeSeq++; // 進行中のフェードアウトの後始末を無効化する
+  const seq = sailFadeSeq;
   fadeEl.style.display = 'block';
   fadeEl.style.transition = 'none';
   fadeEl.classList.add('hidden'); // 透明な状態から確実に開始する
   void fadeEl.offsetHeight; // 強制リフロー
   fadeEl.style.transition = `opacity ${ms}ms ease`;
-  requestAnimationFrame(() => fadeEl.classList.remove('hidden')); // 黒くフェードイン
+  requestAnimationFrame(() => {
+    if (seq === sailFadeSeq) fadeEl.classList.remove('hidden'); // 黒くフェードイン
+  });
 }
 
-/** 黒から戻す */
+/**
+ * 黒から戻す。到着遷移の仕様として、暗転は必ず解除されることを保証する:
+ * rAF が回らない環境 (タブ非表示・極端な低FPS) でも保険タイマーが
+ * hidden を付けて透明へ戻すため、黒画面のまま固まることはない。
+ */
 function sailFadeFromBlack(ms: number): void {
   const fadeEl = sailFadeEl();
   if (!fadeEl) return;
+  sailFadeSeq++;
+  const seq = sailFadeSeq;
+  fadeEl.style.display = 'block';
   fadeEl.style.transition = 'none';
   fadeEl.classList.remove('hidden');
   void fadeEl.offsetHeight;
   fadeEl.style.transition = `opacity ${ms}ms ease`;
-  requestAnimationFrame(() => fadeEl.classList.add('hidden'));
+  requestAnimationFrame(() => {
+    if (seq === sailFadeSeq) fadeEl.classList.add('hidden');
+  });
+  // 保険: rAF が発火しなくても、フェード時間+αで必ず透明へ戻す
+  setTimeout(() => {
+    if (seq === sailFadeSeq) fadeEl.classList.add('hidden');
+  }, ms + 250);
 }
 
 /**
@@ -2079,8 +2102,12 @@ function sailReturnToPort(): void {
   sailTransitioning = true;
   sailFadeToBlack(350);
   setTimeout(() => {
-    endSailingMode(true);
-    sailFadeFromBlack(450);
+    try {
+      endSailingMode(true);
+    } finally {
+      // 到着遷移の仕様: 暗転は必ず解除する (例外時も黒画面で固まらない)
+      sailFadeFromBlack(450);
+    }
     if (typeof showToast === 'function') showToast('港にもどった');
   }, 380);
 }
@@ -2092,24 +2119,28 @@ function sailTravelThroughGate(gate: SailGateDef): void {
   sailTransitioning = true;
   sailFadeToBlack(350);
   setTimeout(() => {
-    sailCurrentAreaId = gate.toAreaId;
-    const boat = sailBoat();
-    if (boat) {
-      boat.position.set(gate.spawnX, 0, gate.spawnZ);
+    try {
+      sailCurrentAreaId = gate.toAreaId;
+      const boat = sailBoat();
+      if (boat) {
+        boat.position.set(gate.spawnX, 0, gate.spawnZ);
+      }
+      sailHeading = gate.spawnHeading;
+      sailCamYaw = gate.spawnHeading;
+      sailTurnVel = 0;
+      sailInputVecX = 0;
+      sailInputVecZ = 0;
+      sailSpeed = 2;
+      sailPromptTarget = null;
+      sailDeclinedKey = null;
+      sailGateCooldownUntil = performance.now() + 1500;
+      sailApplyAreaVisibility();
+      sailSnapCameraToFrame(); // 暗転の間にカメラも新しい海域の船の後ろへ移す
+    } finally {
+      // 到着遷移の仕様: 暗転は必ず解除し、遷移中フラグも必ず戻す
+      sailTransitioning = false;
+      sailFadeFromBlack(450);
     }
-    sailHeading = gate.spawnHeading;
-    sailCamYaw = gate.spawnHeading;
-    sailTurnVel = 0;
-    sailInputVecX = 0;
-    sailInputVecZ = 0;
-    sailSpeed = 2;
-    sailPromptTarget = null;
-    sailDeclinedKey = null;
-    sailGateCooldownUntil = performance.now() + 1500;
-    sailApplyAreaVisibility();
-    sailSnapCameraToFrame(); // 暗転の間にカメラも新しい海域の船の後ろへ移す
-    sailTransitioning = false;
-    sailFadeFromBlack(450);
     if (typeof showToast === 'function') {
       showToast(`🌊 ${sailAreaById(gate.toAreaId).name} に 入った`);
     }
@@ -2143,16 +2174,23 @@ function sailLandAtPort(port: SailPortDef): void {
   sailTransitioning = true;
   sailFadeToBlack(500);
   setTimeout(() => {
-    if (typeof (window as any).commitStageEntryDeparture === 'function') {
-      (window as any).commitStageEntryDeparture(port.stageNo === 99
-        ? { kind: 'event', stageNo: null }
-        : { kind: 'main', stageNo: port.stageNo });
+    try {
+      if (typeof (window as any).commitStageEntryDeparture === 'function') {
+        (window as any).commitStageEntryDeparture(port.stageNo === 99
+          ? { kind: 'event', stageNo: null }
+          : { kind: 'main', stageNo: port.stageNo });
+      }
+      endSailingMode(false);
+      // 食事の消費は遷移の締めで (メニュー経由のカットシーン終了時と同じ位置)
+      if (typeof (window as any).consumeActiveMeal === 'function') (window as any).consumeActiveMeal();
+      setupFn();
+      if (typeof closeIslandOverlay === 'function') closeIslandOverlay();
+    } finally {
+      // 到着遷移の仕様: 暗転は必ず解除する。以前はここでフェードを戻しておらず、
+      // 上陸後に黒画面のまま固まっていた (2026/12/06 実機報告)。setupFn が
+      // 例外を投げても黒画面で固まらないよう、解除は finally で保証する。
+      sailFadeFromBlack(450);
     }
-    endSailingMode(false);
-    // 食事の消費は遷移の締めで (メニュー経由のカットシーン終了時と同じ位置)
-    if (typeof (window as any).consumeActiveMeal === 'function') (window as any).consumeActiveMeal();
-    setupFn();
-    if (typeof closeIslandOverlay === 'function') closeIslandOverlay();
   }, 560);
 }
 

@@ -50,7 +50,7 @@ check('src/main.ts から legacyScripts を取り出せる', !!legacyMatch);
 const scripts = legacyMatch
   ? [...legacyMatch[1].matchAll(/'([^']+)'/g)].map((x) => x[1])
   : [];
-check('読み込み対象が97ファイルある (走査が空振りしていない)', scripts.length === 97, String(scripts.length));
+check('読み込み対象が96ファイルある (走査が空振りしていない)', scripts.length === 96, String(scripts.length));
 
 const seen = new Map(); // 名前 -> [{file, kind}]
 const parseFailures = [];

@@ -1806,7 +1806,7 @@ function selectEventStage(tileEl: HTMLElement): void {
     : { piratesDefeated: 0, bossCleared: false, bossWins: 0, wreckClears: 0, claimedMilestones: [] };
   const bossCleared = !!progress.bossCleared;
   const wreckClears = Math.max(0, Number((progress as any).wreckClears) || 0);
-  // 2026/12/06 変更(海賊刷新): 第1章のクリア判定は難破船クリア(船バトル経由でも付く)を主にし、
+  // 2026/12/06 変更(海賊刷新): 第1章のクリア判定は難破船クリアを主にし、
   // 影の撃破だけでも従来どおりクリア扱いにする。
   const chapter1Cleared = bossCleared || wreckClears >= 1;
   const hero = document.getElementById('stage-preview-hero');
@@ -1845,12 +1845,12 @@ function selectEventStage(tileEl: HTMLElement): void {
   setText('stage-detail-monsterlv', '出現：海賊ゾンビ ×3 / カビカビ船長（ボス）');
   // 2026/12/05 変更(説明文の1行化・曜日イベント Phase 1): 常時表示の説明は1行の要約だけにし、
   // 詳しい物語・進み方は「くわしく見る」(extra-details 内の discovery / caution)へ寄せた。
-  setText('stage-detail-desc', '船バトルでカビカビ船長を倒して、源泉を取り戻そう');
+  setText('stage-detail-desc', '源泉の船長の影を倒して、難破船でカビカビ船長に挑もう');
   const bossWins = Math.max(0, Number(progress.bossWins) || 0);
   const nextBossGoal = [3, 5, 10].find(n => n > bossWins && !(progress.claimedBossMilestones || []).includes(n));
   setText('stage-detail-caution', chapter1Cleared
     ? `第1章クリア済み。難破船クリア ${wreckClears}回・船長の影 ${bossWins}勝。次の特別報酬：${nextBossGoal ? `影${nextBossGoal}勝` : '全達成'}。`
-    : `オアシス南東の大砲台から船バトルに挑戦！ 接舷できれば甲板で船長と決戦。源泉の船長の影を倒しても難破船が現れるよ。`);
+    : `源泉にいる船長の影に体当たりで3回ぶつけて倒すと、島の奥に難破船が現れるよ。中で本物の船長と戦おう。`);
   const lvBadge = document.getElementById('stage-detail-lv-badge');
   const monsterLv = document.getElementById('stage-detail-monsterlv');
   if (lvBadge) lvBadge.style.display = 'inline-flex';
@@ -1862,8 +1862,8 @@ function selectEventStage(tileEl: HTMLElement): void {
     discovery.className = 'stage-discovery has-preview event-discovery';
     discovery.innerHTML = `
       <div class="stage-discovery-label">第1章の目標とクリア後チャレンジ</div>
-      <div class="stage-discovery-mood">第1章「封じられた源泉」― 船バトルで船長を倒して源泉を解放しよう。物語はこの章で完結！クリア後は討伐数と船長の勝利数を伸ばすチャレンジに挑戦できます。</div>
-      <div class="stage-discovery-foods"><span>船バトル → 接舷 → 船長戦</span><span>影は体当たりで3回攻撃</span></div>
+      <div class="stage-discovery-mood">第1章「封じられた源泉」― 船長の影を追い払い、難破船で船長を倒して源泉を解放しよう。物語はこの章で完結！クリア後は討伐数と船長の勝利数を伸ばすチャレンジに挑戦できます。</div>
+      <div class="stage-discovery-foods"><span>影は体当たりで3回攻撃</span><span>難破船で船長戦</span></div>
       <div class="stage-discovery-hint">累積報酬：海賊5 / 15 / 30 / 50体（${claimed.length}/4）・船長3 / 5 / 10勝（${claimedBoss.length}/3）</div>
     `;
   }
@@ -1901,7 +1901,6 @@ function selectEventStage(tileEl: HTMLElement): void {
   btnDepart.textContent = oasisSailBlocked ? '船で探しに行こう' : 'イベントへ出発';
   btnDepart.disabled = false;
   if (stageDetailBarEl) stageDetailBarEl.classList.add('show');
-  refreshShipBattleStageSelectButton();
 }
 
 function isEventStageUnlocked(stageNo: number): boolean {
@@ -2009,12 +2008,12 @@ function renderEventStageCard(): void {
   const item = document.createElement('div');
   item.className = 'stage-list-item event-stage-item cleared';
   // 2026/12/06 変更(海賊刷新): 進捗ラベルから「討伐 X/8」の条件表示を外し、
-  // クリア前は船バトルへの誘導、クリア後は難破船クリア回数を出す。
+  // クリア前は船長の影への誘導、クリア後は難破船クリア回数を出す。
   const chapter1Done = !!progress.bossCleared || (progress.wreckClears || 0) >= 1;
   item.innerHTML = `
     <div class="stage-item-check">★</div>
     <div class="stage-item-text">実りのオアシス</div>
-    <span class="event-stage-progress-label">${chapter1Done ? `第1章クリア・難破船${progress.wreckClears || 0}回` : '船バトルで船長に挑戦'}</span>
+    <span class="event-stage-progress-label">${chapter1Done ? `第1章クリア・難破船${progress.wreckClears || 0}回` : '船長の影に挑戦'}</span>
   `;
   item.addEventListener('click', () => {
     if (typeof SFX !== 'undefined' && typeof SFX.cursor === 'function') SFX.cursor();
@@ -2026,7 +2025,7 @@ function renderEventStageCard(): void {
   // 2026/12/05 変更(説明文の1行化): カードと詳細の説明は1行の要約だけにする。
   // 元の紹介文は selectDirectEventStage の「くわしく見る」(discovery)側に残してある。
   const directEvents = [
-    { no: 101, name: 'カビた難破船', desc: '船バトルで船長と決戦！ 難破船の探索もできる', enemies: 'カビパン海賊・カビみかん砲手' },
+    { no: 101, name: 'カビた難破船', desc: 'カビ海賊の難破船を探索して、船長を倒そう', enemies: 'カビパン海賊・カビみかん砲手' },
     { no: 102, name: '忘れられた倉庫', desc: '期限切れ食材の倉庫をかたづけて、大佐を倒そう', enemies: '期限切れ缶づめ兵・期限切れおべんとう兵' },
     { no: 103, name: 'おかし工房の市場', desc: 'おかし工房の市場で買い物して、元帥を倒そう', enemies: 'シュークリームぼうず・キャンディツイスト' },
     { no: 104, name: '星くず宇宙ステーション', desc: '宇宙ステーションの奥で、冷凍庫の番人を倒そう', enemies: 'いちごかき氷の精・ソフトクリームスライム' },
@@ -2061,7 +2060,7 @@ function selectDirectEventStage(stageNo: number, tileEl: HTMLElement): void {
   // 2026/12/05 変更(説明文の1行化): 常時表示の説明は1行の要約だけ。元の紹介文は
   // 下の discoveryTexts(「くわしく見る」側)に残してある。
   const descriptions: Record<number, string> = {
-    101: '船バトルで船長と決戦！ 難破船の探索もできる',
+    101: 'カビ海賊の難破船を探索して、船長を倒そう',
     102: '期限切れ食材の倉庫をかたづけて、大佐を倒そう',
     103: 'おかし工房の市場で買い物して、元帥を倒そう',
     104: '宇宙ステーションの奥で、冷凍庫の番人を倒そう',
@@ -2121,7 +2120,7 @@ function selectDirectEventStage(stageNo: number, tileEl: HTMLElement): void {
   const discovery = document.getElementById('stage-detail-discovery');
   // 2026/12/05 変更(説明文の1行化): mood には、常時表示から外した元の紹介文をそのまま残す。
   const discoveryTexts: Record<number, { mood: string; hint: string }> = {
-    101: { mood: '難破した大型帆船に巣くうカビの海賊団。腐った食材を武器に立ちふさがる。', hint: '海賊デーの主役は船バトル！ この詳細の「船バトル」ボタン、またはオアシス南東の大砲台から挑戦できる。難破船ではカビパン海賊・カビみかん砲手が待ち受ける。' },
+    101: { mood: '難破した大型帆船に巣くうカビの海賊団。腐った食材を武器に立ちふさがる。', hint: 'カビパン海賊・カビみかん砲手が待ち受ける。船長室でカビカビ船長に挑め！' },
     102: { mood: '廃線沿いの古倉庫に眠る期限切れ食材が暴れ出した。大佐を倒して在庫を一掃しよう。', hint: '期限切れ食材の兵士たちをかたづけ、たな卸し大佐を倒して倉庫を制圧しよう。' },
     103: { mood: 'パンとお菓子が生き物になった不思議な工房市場。屋台で買い物もできる。甘い香りの裏に手ごわい敵が潜む。', hint: 'シュークリームぼうずやキャンディツイストに注意。屋台では買い物と値引き交渉ができる！' },
     104: { mood: '冷凍食材が漂う宇宙ステーション回廊。アイスの精たちが中央管制室を守っている。', hint: 'いちごかき氷の精・ソフトクリームスライムを越えて中央管制室へ。重力の渦に乗ると、浮かぶカプセルに手が届く。' },
@@ -2138,30 +2137,6 @@ function selectDirectEventStage(stageNo: number, tileEl: HTMLElement): void {
   btnDepart.textContent = !unlocked ? '未解放' : !openToday ? 'きょうはお休み' : 'イベントへ出発';
   btnDepart.disabled = !unlocked || !openToday;
   if (stageDetailBarEl) stageDetailBarEl.classList.add('show');
-  refreshShipBattleStageSelectButton();
-}
-
-/**
- * 船バトルボタン (2026/12/06 追加・船バトル Phase A1) の表示更新。
- * 101 (海賊デー) の詳細を開いていて、フラグ有効・解放済み・きょう開いている
- * ときだけ出す。それ以外の選択では隠す (selectStage / selectEventStage /
- * selectDirectEventStage の各末尾から呼ぶ)。
- */
-function refreshShipBattleStageSelectButton(): void {
-  const btn = document.getElementById('btn-ship-battle') as HTMLButtonElement | null;
-  if (!btn) return;
-  const show = !!window.FEATURE_FLAGS?.shipBattle
-    && selectedEventStage && selectedEventStageNo === 101
-    && isEventStageUnlocked(101) && isEventOpenToday(101);
-  btn.style.display = show ? '' : 'none';
-}
-
-const btnShipBattleEl = document.getElementById('btn-ship-battle');
-if (btnShipBattleEl) {
-  btnShipBattleEl.addEventListener('click', () => {
-    if (typeof SFX !== 'undefined' && typeof SFX.cursor === 'function') SFX.cursor();
-    if (typeof (window as any).startShipBattleEvent101 === 'function') (window as any).startShipBattleEvent101();
-  });
 }
 
 /**
@@ -2954,7 +2929,6 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
   // 出発ボタン
   btnDepart.textContent = !st.unlocked ? '条件を満たしてね' : sailDiscoveryBlocked ? '船で探しに行こう' : '出発する';
   btnDepart.disabled    = !st.unlocked;
-  refreshShipBattleStageSelectButton();
 
   // 出発前パーティアイコン
   const partyRowEl = document.getElementById('stage-detail-party')!;

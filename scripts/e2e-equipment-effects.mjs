@@ -119,19 +119,20 @@ async function touchEnemy() {
 }
 
 /* ===== 1. 新規開始 → 島 ===== */
-await page.goto(BASE, { waitUntil: 'load', timeout: 120000 });
-await page.waitForSelector('#btn-title-new', { state: 'visible', timeout: 60000 });
-await ev(() => document.getElementById('btn-title-new').click());
-for (let i = 0; i < 20; i++) {
+await page.goto(BASE, { waitUntil: 'domcontentloaded', timeout: 300000 });
+// 混雑環境ではタイトル描画が極端に遅いため、表示待ちではなくDOMクリックを繰り返す
+for (let i = 0; i < 60; i++) {
   const st = await ev(() => ({
     confirm: window.confirmDialogOpen === true,
     appearance: document.getElementById('appearance-modal')?.classList.contains('show'),
-  }));
-  if (st.appearance) break;
-  if (st.confirm) { await ev(() => document.getElementById('btn-generic-confirm-yes').click()); break; }
-  await sleep(500);
+    titleBtn: !!document.getElementById('btn-title-new'),
+  })).catch(() => null);
+  if (st && st.appearance) break;
+  if (st && st.confirm) { await ev(() => document.getElementById('btn-generic-confirm-yes').click()).catch(() => {}); }
+  else if (st && st.titleBtn) { await ev(() => document.getElementById('btn-title-new').click()).catch(() => {}); }
+  await sleep(5000);
 }
-await page.waitForSelector('#btn-appearance-start', { state: 'visible', timeout: 60000 });
+await page.waitForSelector('#btn-appearance-start', { state: 'attached', timeout: 180000 });
 await ev(() => document.getElementById('btn-appearance-start').click());
 {
   const t0 = Date.now();

@@ -341,5 +341,49 @@ check('main.ts の読み込み順に sailing がある', main.includes("'js/isla
 check('index.html に出航ボタンと航行HUDがある',
   indexHtml.includes('id="btn-sail-depart"') && indexHtml.includes('id="sailing-hud"') && indexHtml.includes('id="btn-sail-return"'));
 
+/* ================= 仕上げ: 航行カメラ・主人公非表示・未発見表示 ================= */
+// --- 主人公: 航行中は隠し、終了時に元の表示へ戻す ---
+const startSailingSrc = sailing.slice(sailing.indexOf('function startSailing('), sailing.indexOf('function endSailingMode'));
+check('仕上げ: 出航時に主人公を隠す (元の表示状態を控える)',
+  startSailingSrc.includes('sailSavedHeroVisible = islandPlayer.visible !== false')
+  && startSailingSrc.includes('islandPlayer.visible = false'));
+const endSailingSrc = sailing.slice(sailing.indexOf('function endSailingMode'), sailing.indexOf('function sailReturnToPort'));
+check('仕上げ: 帰港・上陸で主人公の表示を元に戻す',
+  endSailingSrc.includes('islandPlayer.visible = sailSavedHeroVisible'));
+const updateSailingSrc = sailing.slice(sailing.indexOf('function updateSailing('), sailing.indexOf('function sailUpdateHudLabel'));
+check('仕上げ: 航行中は主人公を甲板へ追随配置しない',
+  !updateSailingSrc.includes('islandPlayer.position.set(boat.position'));
+// --- カメラ: 低め・水平寄り (旧: camDist 13 / camHeight 10.5) ---
+check('仕上げ: 航行カメラが低くなった (camHeight 5.6 / camDist 12.5)',
+  updateSailingSrc.includes('const camDist = 12.5, camHeight = 5.6'));
+check('仕上げ: 注視点が船の前方・低め (水平寄りの画)',
+  updateSailingSrc.includes('Math.sin(sailCamYaw) * 5.5, 1.1'));
+
+// --- ステージ選択: 未発見は「？？？」、発見後は従来表示 ---
+const gridSrc = stage.slice(stage.indexOf('function renderStageSelectGrid'), stage.indexOf('function getStageUnlockHint'));
+check('仕上げ: 一覧は未発見の間だけ名前を伏せる (？？？)',
+  gridSrc.includes('isSailDiscoveryBlocked') && gridSrc.includes('？？？') && gridSrc.includes('undiscovered'));
+const selectSrc = stage.slice(stage.indexOf('function selectStage('), stage.indexOf('// ポップアップを閉じる'));
+check('仕上げ: 詳細は冒頭で発見ゲートを判定する',
+  selectSrc.includes('const sailDiscoveryBlocked = st.unlocked'));
+check('仕上げ: 詳細タイトルは未発見の間「？？？」になる',
+  selectSrc.includes('sailDiscoveryBlocked ? `${st.no}. ？？？`'));
+check('仕上げ: 敵リストは未発見の間出ない',
+  selectSrc.includes('st.unlocked && !sailDiscoveryBlocked && uniqueIndices.length'));
+check('仕上げ: ジオラマと背景画像は未発見の間生成・表示しない',
+  selectSrc.includes('!sailDiscoveryBlocked ? getStagePreviewDioramaUrl(st.no) : null')
+  && selectSrc.includes('!sailDiscoveryBlocked && typeof STAGE_BG_IMAGES'));
+check('仕上げ: マップ名・推奨Lv・注意・食材ヒントも未発見の間伏せる',
+  selectSrc.includes("sailDiscoveryBlocked ? '？？？'")
+  && selectSrc.includes('!sailDiscoveryBlocked && typeof getStageLevelInfo')
+  && selectSrc.includes('st.unlocked && !sailDiscoveryBlocked ? getStageCaution')
+  && selectSrc.includes('preview && st.unlocked && !sailDiscoveryBlocked'));
+check('仕上げ: 説明文は未発見の間テーマ文を出さず案内だけにする',
+  selectSrc.includes("'⛵ まだ見つけていない島。港から船で出航して、探しに行こう。'")
+  && !selectSrc.includes('st.desc + (sailDiscoveryBlocked'));
+// 発見の前後で表示が切り替わることは、ゲート関数の VM テスト
+// (未発見→ブロック / markSailPortVisited 後→解放) が担保する。
+// フラグOFFでは isSailDiscoveryBlocked が常に false なので従来表示に戻る。
+
 console.log(`\n結果: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

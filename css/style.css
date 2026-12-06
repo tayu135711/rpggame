@@ -77,6 +77,9 @@
   --c-gray-300: rgb(184,204,212);  /* ×1 */
   --c-gray-700: rgb(110,104,112);  /* ×1 */
   --c-gray-950: rgb(27,27,27);  /* ×4 */
+  /* slate (未発見の島リスト用: 霧のむこうの鈍い青灰) */
+  --c-slate-300: rgb(125,138,160);  /* ×1 */
+  --c-slate-500: rgb(91,106,132);  /* ×1 */
   /* brown */
   --c-brown-700: rgb(142,76,39);  /* ×8 */
   --c-brown-800: rgb(107,74,42);  /* ×2 */
@@ -3029,6 +3032,12 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
 }
 .stage-list-item.current:not(.selected) {
   background: linear-gradient(180deg, var(--c-cyan-400b) 0%, var(--c-blue-600) 100%);
+}
+/* 未発見の島 (名前を伏せた「？？？」): 霧のむこうにある感じの鈍い色にして、
+   発見済みの島と見分けられるようにする。文字は current と同じ明色で
+   コントラストは落とさない */
+.stage-list-item.undiscovered:not(.selected) {
+  background: linear-gradient(180deg, var(--c-slate-300) 0%, var(--c-slate-500) 100%);
 }
 .stage-list-item .stage-item-check.current-check {
   background: var(--c-orange-400b);

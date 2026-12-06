@@ -2712,18 +2712,10 @@ function openChest(chest: MazeChest): void {
     const wasOpened = openedChestIds.has(chest.id);
     openedChestIds.add(chest.id);
     if (!wasOpened) {
-      const unlockMap: Record<string, string> = {
-        'stage6-tide-niche-chest': 'カビた難破船',
-        'stage5-f1-spirit-sanctuary': '忘れられた倉庫',
-        'stage3-f1-fruit-parlor': 'おかし工房の市場',
-        'stage2-f1-switch-treasure': '星くず宇宙ステーション',
-      };
-      const unlockedName = unlockMap[chest.id];
-      if (unlockedName && typeof window.showToast === 'function') {
-        setTimeout(() => {
-          window.showToast(`★ 隠し宝箱の報酬で イベントステージ「${unlockedName}」が解放された！`);
-        }, 1200);
-      }
+      // 2026/12/06 変更(解放条件の付け直し): 隠し宝箱はイベントステージの解放
+      // キーではなくなった(解放は相当ステージのクリア＋クリア済み保護に統一)。
+      // 以前出ていた「隠し宝箱の報酬でイベントステージが解放された」トーストは
+      // 実物と食い違うため出さない。宝箱の中身(報酬)自体は従来どおり。
     }
     if (typeof window.saveGame === 'function') window.saveGame(false);
   }

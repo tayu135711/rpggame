@@ -390,7 +390,7 @@ check('海賊: 討伐マイルストーン5・15・30・50が残っている', [
 check('海賊: 船長の影(来訪時から出現・HP3・再戦)が残っている', /group\.visible = true;/.test(eventSrc) && /eventGardenBossHp = 3/.test(eventSrc) && !/EVENT_GARDEN_BOSS_REMATCH_KILLS/.test(eventSrc));
 check('海賊: レアのやさい・船長の影の収穫物が残っている', eventSrc.includes("grantFieldHarvest('vegetable', 1)") && eventSrc.includes("grantFieldHarvest('vegetable', firstClear ? 2 : 1)"));
 check('海賊: 再戦カウンターのセーブ・復元が残っている', eventSrc.includes('killsSinceBoss'));
-check('イベント: 解放条件が変わっていない', stageSrc.includes("chests.has('stage6-tide-niche-chest')") && stageSrc.includes("chests.has('stage3-f1-fruit-parlor')"));
+check('イベント: 解放条件は相当ステージのクリア＋クリア済み保護 (2026/12/06 付け直し)', stageSrc.includes('cleared(9)') && stageSrc.includes('cleared(11)') && stageSrc.includes('cleared(8)') && stageSrc.includes('cleared(12)') && !stageSrc.includes("chests.has('stage6-tide-niche-chest')") && !stageSrc.includes("chests.has('stage3-f1-fruit-parlor')"));
 check('イベント: ログインボーナス7日目のバッジの仕組みが残っている', /claimed7 && !seen/.test(stageSrc) && stageSrc.includes('seenEventTabAfterLogin7'));
 check('イベント: ジオラマは詳細で表示される(カードをタップしたとき)', stageSrc.includes('getStagePreviewDioramaUrl(stageNo)'));
 check('やらなかったもの: ボーナスタイム・波システム・突進のリスク・海賊の巣は無い',

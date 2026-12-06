@@ -262,8 +262,8 @@ function setupStage9Arena(n: 1 | 2 | 3 | 4) {
       spawnTakeoEnemy(0, enemyZ);
       if (typeof showDialogueOnce === 'function') {
         showDialogueOnce('stage9-takeo-warn', [
-          { name: 'タケオ', text: '……すまない。ここから先には 行かせられない。' },
-          { name: 'タケオ', text: '力ずくでも、通してもらう……！' },
+          { name: 'タケオ', voice: 'takeo_112', text: '……すまない。ここから先には 行かせられない。' },
+          { name: 'タケオ', voice: 'takeo_113', text: '力ずくでも、通してもらう……！' },
         ]);
       }
     }
@@ -282,8 +282,8 @@ function setupStage9Arena(n: 1 | 2 | 3 | 4) {
         };
         if (typeof showDialogueOnce === 'function') {
           showDialogueOnce('stage9-takeo-join', [
-            { name: 'タケオ', text: '……ぐっ。頭が、すこし はっきりした気がする。' },
-            { name: 'タケオ', text: 'おれも 連れて行ってくれ。カニロードは、おれが 止める。' },
+            { name: 'タケオ', voice: 'takeo_114', text: '……ぐっ。頭が、すこし はっきりした気がする。' },
+            { name: 'タケオ', voice: 'takeo_115', text: 'おれも 連れて行ってくれ。カニロードは、おれが 止める。' },
           ], openFinalGate);
         } else {
           openFinalGate();

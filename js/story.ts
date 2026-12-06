@@ -47,6 +47,10 @@ interface DialogueChoiceOption {
 type DialogueLine = string | {
   name?: string;
   text?: string;
+  // 2026/12/06 追加(タケオのボイス): 台本ID(takeo_NNN)。この行が表示されたら
+  // voice.ts が対応する録音を再生する。音声が無い行(除外4行)もIDだけ付けておき、
+  // 撮り直しが届いたら voice.ts の表の差し替えだけで有効化できるようにする
+  voice?: string;
   // 2026/12/05 追加: 選択肢行。choice がある行は本文を持たず、選ぶまで会話が止まる
   choice?: DialogueChoiceOption[];
   choiceTitle?: string;
@@ -64,6 +68,7 @@ let dialogueTypingTimer: number | null = null;
 let dialogueTypingActive: boolean = false;
 let dialogueCurrentLineText: string = '';
 let dialogueCurrentVisibleLength: number = 0;
+let dialogueCurrentVoiceId: string = ''; // 2026/12/06 追加(タケオのボイス): 表示中の行の台本ID(無ければ空)
 let dialogueSpeechUtterance: SpeechSynthesisUtterance | null = null;
 let dialogueBlipLastAt = 0;
 let dialogueSpeakerModel: any = null;
@@ -254,6 +259,8 @@ function renderDialogueLineText(text: string, speaker: string): void {
   // 2026/10/16 追加: 設定の「文字の速さ」(はやい=0.45倍 / すぐ表示=0 / ふつう=1)
   const typingSpeedScale = (typeof window.getTextSpeedScale === 'function') ? window.getTextSpeedScale() : 1;
   const isProtagonistLine = isProtagonistSpeaker(speaker) && !!text;
+  // 2026/12/06 追加(タケオのボイス): ボイスが鳴る行では文字送りのピコピコ音を止める(声と重なって聞き取りにくいため)
+  const voiceWillPlay = !!dialogueCurrentVoiceId && typeof window.isTakeoVoiceEnabled === 'function' && window.isTakeoVoiceEnabled();
   const shouldType = !!text && typingSpeedScale > 0;
   stopDialogueTyping();
   dialogueCurrentLineText = text || '';
@@ -263,7 +270,7 @@ function renderDialogueLineText(text: string, speaker: string): void {
     if (isProtagonistLine) speakDialogueLine(dialogueCurrentLineText, speaker);
     else {
       stopDialogueSpeech();
-      playDialogueBlip(speaker, dialogueCurrentLineText[0] || '');
+      if (!voiceWillPlay) playDialogueBlip(speaker, dialogueCurrentLineText[0] || '');
     }
     dialogueTextEl.textContent = dialogueCurrentLineText;
     return;
@@ -281,7 +288,7 @@ function renderDialogueLineText(text: string, speaker: string): void {
     const nextChar = dialogueCurrentLineText[dialogueCurrentVisibleLength]!;
     dialogueCurrentVisibleLength += 1;
     dialogueTextEl.textContent = dialogueCurrentLineText.slice(0, dialogueCurrentVisibleLength);
-    if (!isProtagonistLine) playDialogueBlip(speaker, nextChar);
+    if (!isProtagonistLine && !voiceWillPlay) playDialogueBlip(speaker, nextChar);
     const prevChar = dialogueCurrentLineText[dialogueCurrentVisibleLength - 2] || '';
     const baseDelay = getDialogueTypingDelay(nextChar, prevChar) * typingSpeedScale;
     const delay = isProtagonistLine ? baseDelay : baseDelay * 1.45;
@@ -304,6 +311,27 @@ function isBattleResultUiOpen(): boolean {
     const inline = el.style ? el.style.display : '';
     return inline === 'flex' || inline === 'block' || !!(el.classList && el.classList.contains('show'));
   });
+}
+
+/** 2026/12/06 追加(タケオのボイス): 会話行(選択肢の先の行も含む)から台本IDを集める */
+function collectDialogueVoiceIds(lines: DialogueLine[]): string[] {
+  const ids: string[] = [];
+  const visit = (line: DialogueLine) => {
+    if (typeof line !== 'object' || line === null) return;
+    if (typeof line.voice === 'string' && line.voice) ids.push(line.voice);
+    if (Array.isArray(line.choice)) {
+      for (const opt of line.choice) {
+        if (opt && Array.isArray(opt.lines)) opt.lines.forEach(visit);
+      }
+    }
+  };
+  lines.forEach(visit);
+  return ids;
+}
+function preloadDialogueVoices(lines: DialogueLine[]): void {
+  if (typeof window.preloadTakeoVoices !== 'function') return;
+  const ids = collectDialogueVoiceIds(lines);
+  if (ids.length > 0) window.preloadTakeoVoices(ids);
 }
 
 function showDialogue(lines: DialogueLine[] | DialogueLine, onComplete?: () => void): void {
@@ -329,6 +357,7 @@ function showDialogue(lines: DialogueLine[] | DialogueLine, onComplete?: () => v
   if (dialogueOpen) {
     const prevComplete = dialogueOnComplete;
     dialogueQueue.push(...linesArray);
+    if (typeof preloadDialogueVoices === 'function') preloadDialogueVoices(linesArray); // 2026/12/06 追加(タケオのボイス): 続きの行の音声も先読みする
     dialogueOnComplete = (prevComplete || onComplete)
       ? () => { try { if (prevComplete) prevComplete(); } finally { if (onComplete) onComplete(); } }
       : null;
@@ -336,6 +365,7 @@ function showDialogue(lines: DialogueLine[] | DialogueLine, onComplete?: () => v
   }
   stopDialogueTyping();
   dialogueQueue      = linesArray;
+  if (typeof preloadDialogueVoices === 'function') preloadDialogueVoices(linesArray); // 2026/12/06 追加(タケオのボイス): この会話の音声を先読みする
   dialogueOnComplete = onComplete || null;
   dialogueOpen       = true;
   document.body.classList.add('dialogue-active'); // 2026/10/23 追加: 会話中は島の看板・メニュー等を隠す(css/style.css)
@@ -370,6 +400,9 @@ function advanceDialogue(): void {
   if (dialogueChoiceOpen) return;
   if (dialogueQueue.length === 0) {
     stopDialogueTyping();
+    // 2026/12/06 追加(タケオのボイス): 会話が終わったら再生中のボイスも止める
+    dialogueCurrentVoiceId = '';
+    if (typeof window.stopTakeoVoice === 'function') window.stopTakeoVoice();
     if (dialogueBoxEl) dialogueBoxEl.style.display = 'none';
     dialogueOpen = false;
     document.body.classList.remove('dialogue-active'); // 2026/10/23 追加
@@ -386,6 +419,9 @@ function advanceDialogue(): void {
   const line = dialogueQueue.shift()!;
   // 2026/12/05 追加: 選択肢行に当たったら、クイズモーダルを流用して選択肢を出し、選ぶまで止まる
   if (isDialogueChoiceLine(line)) {
+    // 2026/12/06 追加(タケオのボイス): 選択肢が出る時点で前の行のボイスは止める
+    dialogueCurrentVoiceId = '';
+    if (typeof window.stopTakeoVoice === 'function') window.stopTakeoVoice();
     openDialogueChoice(line as any);
     return;
   }
@@ -412,7 +448,12 @@ function advanceDialogue(): void {
     }
     dialogueNameRowEl.style.display = speaker ? 'flex' : 'none';
   }
+  // 2026/12/06 追加(タケオのボイス): この行の台本IDを覚えてから表示し、表示と同時に再生する。
+  // ボイスの無い行へ進んだら前の行のボイスを止める(セリフ送りで止まる)。音声の終了は待たない。
+  dialogueCurrentVoiceId = (typeof line === 'object' && line !== null && typeof line.voice === 'string') ? line.voice : '';
   renderDialogueLineText(text, speaker);
+  if (dialogueCurrentVoiceId && typeof window.playTakeoVoice === 'function') window.playTakeoVoice(dialogueCurrentVoiceId);
+  else if (typeof window.stopTakeoVoice === 'function') window.stopTakeoVoice();
   // 2026/12/02 追加(ボス戦の会話演出): パーティの並びで話している人を光らせるためのフック。
   // 設定されているときだけ呼ぶ(他の会話には影響しない)。フックが壊れても会話自体は止めない。
   if (typeof (window as any).onDialogueLineShown === 'function') {
@@ -683,11 +724,11 @@ const STORY: Record<string, any> = {
     '── しばらくして。あたりが 妙に静かになる──まるで海そのものが 息をひそめたように。',
     '暗闇の中、何かが 小さく 光ったような 気がした。',
     { name: 'あなた', text: 'いてて……。' },
-    { name: '？？？', text: 'おぉ？ なんだなんだ？' },
+    { name: '？？？', voice: 'takeo_147', text: 'おぉ？ なんだなんだ？' },
     '波打ちぎわに倒れていた あなたの周りだけ、砂が うっすらと 甘い香りに 包まれていた。',
     '（？？？は それに気づいていないようだった）',
     { name: 'あなた', text: 'ここは どこ……？ 船は……？' },
-    { name: '？？？', text: 'ここは おかしな島だが……まぁ よくこんな辺鄙な場所に来たな〜。まぁ ゆっくりしてな。' },
+    { name: '？？？', voice: 'takeo_148', text: 'ここは おかしな島だが……まぁ よくこんな辺鄙な場所に来たな〜。まぁ ゆっくりしてな。' },
     'こうして、あなたの「おかしな島」でのぼうけんが はじまる。',
   ],
 
@@ -698,18 +739,18 @@ const STORY: Record<string, any> = {
   // 目の前で困っている(記憶喪失の)主人公に、タケオが実際に語りかけている
   // 口調に書き直した(「他人事っぽい」との指摘への対応)。
   takeoIslandTutorial: [
-    { name: 'タケオ', text: 'さて……そんな行くあてもなさそうな顔してるし、まずは俺がこの島の歩き方を教えてやるよ。説明のあいだは大人しく話を聞いてろ。' },
-    { name: 'タケオ', text: '歩くのはWASDか矢印キー、スマホなら左のスティックだ。人や物に近づいてZ・Enter・Spaceを押せば、話したり調べたりできるぞ。難しく考えるな、すぐ慣れる。' },
-    { name: 'タケオ', text: 'どうぐやと食材合成屋も広場にあるにはあるが、あそこはまだ開いてない。今使える場所だけ、俺が案内してやるよ。' },
-    { name: 'タケオ', text: 'ほら、この黄色い道しるべについてこい。迷子になっても知らんぞ……なんてな、ちゃんと最後まで連れてってやるから安心しな。' },
+    { name: 'タケオ', voice: 'takeo_007', text: 'さて……そんな行くあてもなさそうな顔してるし、まずは俺がこの島の歩き方を教えてやるよ。説明のあいだは大人しく話を聞いてろ。' },
+    { name: 'タケオ', voice: 'takeo_008', text: '歩くのはWASDか矢印キー、スマホなら左のスティックだ。人や物に近づいてZ・Enter・Spaceを押せば、話したり調べたりできるぞ。難しく考えるな、すぐ慣れる。' },
+    { name: 'タケオ', voice: 'takeo_009', text: 'どうぐやと食材合成屋も広場にあるにはあるが、あそこはまだ開いてない。今使える場所だけ、俺が案内してやるよ。' },
+    { name: 'タケオ', voice: 'takeo_010', text: 'ほら、この黄色い道しるべについてこい。迷子になっても知らんぞ……なんてな、ちゃんと最後まで連れてってやるから安心しな。' },
   ],
   takeoWaypointFishing: [
-    { name: 'タケオ', text: 'ここが つり場だ。つりざお・えさが揃えば、お前でも魚くらい釣れるようになる。釣った魚は食って腹の足しにしろ。' },
-    { name: 'タケオ', text: 'ステージへ出るたびに 胃袋を1つ使う。腹ペコで倒れる前に、魚を食うか、島のパーティ画面で出発前に回復しとけよ。', tutorialTarget: '#island-currency', tutorialCursorLabel: '胃袋の残り' },
+    { name: 'タケオ', voice: 'takeo_011', text: 'ここが つり場だ。つりざお・えさが揃えば、お前でも魚くらい釣れるようになる。釣った魚は食って腹の足しにしろ。' },
+    { name: 'タケオ', voice: 'takeo_012', text: 'ステージへ出るたびに 胃袋を1つ使う。腹ペコで倒れる前に、魚を食うか、島のパーティ画面で出発前に回復しとけよ。', tutorialTarget: '#island-currency', tutorialCursorLabel: '胃袋の残り' },
   ],
   takeoTutorialPortReached: [
-    { name: 'タケオ', text: 'おう、ちゃんとついてこられたな。見どころあるじゃねぇか。ここがステージへ出発する船だ。' },
-    { name: 'タケオ', text: '船の前でZ・Enter・Spaceを押せば出発を聞かれる。戦い方は、最初の敵と会った時に俺が実際に見せてやる。まずは押してみな！' },
+    { name: 'タケオ', voice: 'takeo_013', text: 'おう、ちゃんとついてこられたな。見どころあるじゃねぇか。ここがステージへ出発する船だ。' },
+    { name: 'タケオ', voice: 'takeo_014', text: '船の前でZ・Enter・Spaceを押せば出発を聞かれる。戦い方は、最初の敵と会った時に俺が実際に見せてやる。まずは押してみな！' },
   ],
 
   // 2026/09/25 追加: 港に着いた直後(takeoTutorialPortReachedの直後)、まだ仲間が
@@ -717,10 +758,10 @@ const STORY: Record<string, any> = {
   // 誘う専用イベント。この後character-draw.tsのお絵かきモーダルが開く。
   // 初回の一度きり(storyFlags.drawnFirstAllyで判定)。
   takeoDrawAllyIntro: [
-    { name: 'タケオ', text: 'って、おい待てよ。お前……よく考えたら、まだ仲間が一匹もいねぇじゃねぇか。' },
-    { name: 'タケオ', text: 'このまま送り出すのは さすがに心配だ。……よし、ちょっと待ってろ。' },
-    { name: 'タケオ', text: 'ほら、紙とクレヨンだ。頭に浮かんだやつを、適当でいいから描いてみな。' },
-    { name: 'タケオ', text: '下手でも気にすんな。お前が描いたぶんだけ、そいつの力になる。属性の色も選んでいいぞ。描けたら「できた！」を押しな。' },
+    { name: 'タケオ', voice: 'takeo_015', text: 'って、おい待てよ。お前……よく考えたら、まだ仲間が一匹もいねぇじゃねぇか。' },
+    { name: 'タケオ', voice: 'takeo_016', text: 'このまま送り出すのは さすがに心配だ。……よし、ちょっと待ってろ。' },
+    { name: 'タケオ', voice: 'takeo_017', text: 'ほら、紙とクレヨンだ。頭に浮かんだやつを、適当でいいから描いてみな。' },
+    { name: 'タケオ', voice: 'takeo_018', text: '下手でも気にすんな。お前が描いたぶんだけ、そいつの力になる。属性の色も選んでいいぞ。描けたら「できた！」を押しな。' },
   ],
 
   // 2026/08/17 追加: 島を出て初めてステージ1へ入った直後の実戦導入。
@@ -728,10 +769,10 @@ const STORY: Record<string, any> = {
   // 2026/10/01 変更: 村の刷新(village-town.ts)に合わせて、ゲートへ向かう前に村で準備する流れに変更。
   // 初回だけ、どうぐや→おばあさんの家の宝箱を終えるまでゲートが開かない(village-town.tsのチュートリアル)。
   stage1VillageTutorial: [
-    { name: 'タケオ', text: 'ここが 最初の冒険の入口だ。ゲートへ向かう前に、まずは村で準備を整えよう。' },
-    { name: 'タケオ', text: 'どうぐやを のぞいて、おばあさんの家の宝箱も 開けてみな。建物の入口に近づくと出る「Z」の表示を押せば(スマホはタップ)、中に入れるぞ。' },
-    { name: 'タケオ', text: '準備ができたら奥のゲートだ。近づいて「はい」を選べば、ケーキのしまの探索が始まる。' },
-    { name: 'タケオ', text: '探索中は、敵の頭上の「！」が赤いときに近づくと戦闘になるから気をつけな。分からなくなったら、画面の目的地表示とミニマップを見れば大丈夫だ。' },
+    { name: 'タケオ', voice: 'takeo_079', text: 'ここが 最初の冒険の入口だ。ゲートへ向かう前に、まずは村で準備を整えよう。' },
+    { name: 'タケオ', voice: 'takeo_080', text: 'どうぐやを のぞいて、おばあさんの家の宝箱も 開けてみな。建物の入口に近づくと出る「Z」の表示を押せば(スマホはタップ)、中に入れるぞ。' },
+    { name: 'タケオ', voice: 'takeo_081', text: '準備ができたら奥のゲートだ。近づいて「はい」を選べば、ケーキのしまの探索が始まる。' },
+    { name: 'タケオ', voice: 'takeo_082', text: '探索中は、敵の頭上の「！」が赤いときに近づくと戦闘になるから気をつけな。分からなくなったら、画面の目的地表示とミニマップを見れば大丈夫だ。' },
   ],
 
   /** タケオの話を聞かないまま船に向かおうとした時に割りこむ引き止め (2026/08/13 追加。2026/11/30: 記憶喪失設定の廃止に合わせて説明を変更) */
@@ -746,7 +787,7 @@ const STORY: Record<string, any> = {
   // このあとの実戦形式(startBattleTutorialPractice、battle-ui.js)で、
   // 1コマンドずつ実際に押しながら覚える形に置き換えた。
   takeoFirstBattleAdvice: [
-    { name: 'タケオ', text: 'おっと、さっそく敵だな！ 操作は難しくない、実際にボタンを押しながら覚えていこうぜ。' },
+    { name: 'タケオ', voice: 'takeo_088', text: 'おっと、さっそく敵だな！ 操作は難しくない、実際にボタンを押しながら覚えていこうぜ。' },
   ],
 
   // 2026/08/18 追加: つかまえる/総攻撃/にげる・もどるは実戦練習の対象外なので、
@@ -760,22 +801,22 @@ const STORY: Record<string, any> = {
 
   // 島メニューの段階解放時に流す短い説明。機能を開いた瞬間に目的が分かるようにする。
   islandMenuUnlockDex: [
-    { name: 'タケオ', text: '仲間のことを詳しく見たくなったら、島メニューの「ずかん」を見てみよう。' },
+    { name: 'タケオ', voice: 'takeo_059', text: '仲間のことを詳しく見たくなったら、島メニューの「ずかん」を見てみよう。' },
   ],
   islandMenuUnlockFood: [
-    { name: 'タケオ', text: '島メニューに「もちもの」と「デコる」が増えたぞ。食べ物を確認したり、島のスポットを飾ったりできる！' },
+    { name: 'タケオ', voice: 'takeo_060', text: '島メニューに「もちもの」と「デコる」が増えたぞ。食べ物を確認したり、島のスポットを飾ったりできる！' },
   ],
   islandMenuUnlockCooking: [
-    { name: 'タケオ', text: '「料理・おべんとう」が使えるようになったぞ。食べ物を組み合わせて、探索の準備をしよう！' },
+    { name: 'タケオ', voice: 'takeo_061', text: '「料理・おべんとう」が使えるようになったぞ。食べ物を組み合わせて、探索の準備をしよう！' },
   ],
 
   // 2026/08/13 追加: ステージ1 1階/2階に入った直後の「甘い匂い」会話
   stage1FloorOneSmell: [
     { name: 'あなた', text: 'わあ、ケーキのお城の中って、甘い香りがするんだね！ 奥でスイーツパーティでもしているのかな？' },
     { name: 'あなた', text: 'おいしそうな香りだな〜。くんくん……あれ？ なにしにきたんだっけ？' },
-    { name: 'タケオ', text: 'めしを さがしにきたんだろ！ しっかりしろ！' },
+    { name: 'タケオ', voice: 'takeo_089', text: 'めしを さがしにきたんだろ！ しっかりしろ！' },
     { name: 'あなた', text: 'あ、そうだった！ 船に乗せる食べ物を 探すんだった！' },
-    { name: 'タケオ', text: 'そうだ！ ……でも 確かに、奥から めちゃくちゃ甘くて おいしそうな匂いがするな。あの匂いの正体を 確かめに行こうぜ！' },
+    { name: 'タケオ', voice: 'takeo_090', text: 'そうだ！ ……でも 確かに、奥から めちゃくちゃ甘くて おいしそうな匂いがするな。あの匂いの正体を 確かめに行こうぜ！' },
   ],
 
   // 2026/12/03 追加: 弱点の説明フェーズ(初回のみ)。ステージ1・1階の匂いの会話の
@@ -785,8 +826,8 @@ const STORY: Record<string, any> = {
   // 2026/12/04 変更(段階1・案4): 5行→2行に圧縮した。残りの説明(敵ごとの弱点の違い・
   // 「弱点」の札・ずかんの栄養メモ)は、初めて弱点を突いた瞬間に weaknessHitTip で出す。
   weaknessExplainer: [
-    { name: 'タケオ', text: '戦う前に、大事な話だ。食べ物には「弱点の栄養」がある。不足しがちな栄養が、そのまま弱点になるんだ。' },
-    { name: 'タケオ', text: '甘いものは タンパク質が不足しがちだ。胃袋にためた栄養で「特殊必殺技」を押すと、弱点に刺さって よく効くぞ。' },
+    { name: 'タケオ', voice: 'takeo_091', text: '戦う前に、大事な話だ。食べ物には「弱点の栄養」がある。不足しがちな栄養が、そのまま弱点になるんだ。' },
+    { name: 'タケオ', voice: 'takeo_092', text: '甘いものは タンパク質が不足しがちだ。胃袋にためた栄養で「特殊必殺技」を押すと、弱点に刺さって よく効くぞ。' },
   ],
   // 2026/12/05 追加(会話選択肢パイロット②): 弱点説明の直後に差し込む確認クイズ。
   // weaknessExplainer 本体は変えず、呼び出し側(maze-stage1)で続けて出す。
@@ -799,13 +840,13 @@ const STORY: Record<string, any> = {
         {
           label: 'タンパク質', correct: true,
           lines: [
-            { name: 'タケオ', text: 'その通り！ 甘いものは タンパク質が不足しがちだ。胃袋の栄養で特殊必殺技を押せば、弱点に刺さるぞ。' },
+            { name: 'タケオ', voice: 'takeo_093', text: 'その通り！ 甘いものは タンパク質が不足しがちだ。胃袋の栄養で特殊必殺技を押せば、弱点に刺さるぞ。' },
           ],
         },
         {
           label: '炭水化物',
           lines: [
-            { name: 'タケオ', text: '逆だ逆だ。炭水化物は、ごはんやパンの栄養だ。甘いものに足りないのはタンパク質。からだを作る栄養の方だぞ。' },
+            { name: 'タケオ', voice: 'takeo_094', text: '逆だ逆だ。炭水化物は、ごはんやパンの栄養だ。甘いものに足りないのはタンパク質。からだを作る栄養の方だぞ。' },
           ],
         },
       ],
@@ -816,9 +857,9 @@ const STORY: Record<string, any> = {
   weaknessHitTip: '弱点ヒット！ 敵によって弱点は変わるよ（魚は炭水化物、肉はビタミンが不足しがち）。戦闘中は「弱点」の札が目印。ついた弱点は、ずかんの栄養メモに理由つきで記録されるよ。',
   stage1FloorTwoSmell: [
     { name: 'あなた', text: 'くんくん！ いい香り、甘い匂いがしてくるよ！' },
-    { name: 'タケオ', text: 'お、おお……！ ほんとだ、鼻が曲がりそうなくらい 甘ぇ匂いがするな！' },
+    { name: 'タケオ', voice: 'takeo_095', text: 'お、おお……！ ほんとだ、鼻が曲がりそうなくらい 甘ぇ匂いがするな！' },
     { name: 'あなた', text: 'ケーキかな？ ドーナツかな？ おなか すいてきちゃったな〜！' },
-    { name: 'タケオ', text: 'おいおい、よだれ垂れてるぞ！ ……よし、匂いのする方に 気をつけながら 進んでみようぜ。どんな甘いやつが 潜んでるか 楽しみだな！' },
+    { name: 'タケオ', voice: 'takeo_096', text: 'おいおい、よだれ垂れてるぞ！ ……よし、匂いのする方に 気をつけながら 進んでみようぜ。どんな甘いやつが 潜んでるか 楽しみだな！' },
   ],
 
   // 2026/08/13 全面改訂: ボス部屋に着くと自動でケーキに駆け寄り→かぶりつこうとした瞬間に王が起き上がってクリームを飛ばされる、の一幕を挟んでから本編の会話へ
@@ -831,7 +872,7 @@ const STORY: Record<string, any> = {
     { name: 'バースデーケーキ王', text: '誰だ、余の眠りを妨げる奴はー！' },
     '(ケーキが むくっと 起き上がり、クリームが あなたの顔に 飛び散った)',
     { name: 'あなた', text: 'わぷっ！ ……あ、あまーい！' },
-    { name: 'タケオ', text: 'おい！！ 大丈夫か！？ ……って、顔中 クリームまみれじゃねぇか！' },
+    { name: 'タケオ', voice: 'takeo_097', text: 'おい！！ 大丈夫か！？ ……って、顔中 クリームまみれじゃねぇか！' },
     { name: 'バースデーケーキ王', text: 'フフフッ♪ 余をただのお菓子だと思って近づいたな？ 甘いのは味だけじゃない、お前たちの考えだー！' },
     { name: 'あなた', text: 'つ、つい かぶりつきそうに……。だって すっごく美味しそうで……！' },
     // 2026/12/05 追加(会話選択肢パイロット③): 王への返事を3トーンで選ぶ。戦闘の流れは変えない。
@@ -853,7 +894,7 @@ const STORY: Record<string, any> = {
         ]},
       ],
     },
-    { name: 'タケオ', text: '気をつけろ！ あいつをやっつけて、船に乗せる ごちそうを 手に入れるぞ！' },
+    { name: 'タケオ', voice: 'takeo_098', text: '気をつけろ！ あいつをやっつけて、船に乗せる ごちそうを 手に入れるぞ！' },
   ],
   stage1BossVictory: [
     { name: 'バースデーケーキ王', text: '……くっ。まさか この余が……' },
@@ -861,12 +902,12 @@ const STORY: Record<string, any> = {
     'バースデーケーキ王は それ以上語らず、静かに座りこんだ。',
     'こうして、船に乗せる食料と、ボスからの手がかりを手に入れ、あなたたちは 島へ戻った。',
     { name: 'あなた', text: 'ふぅ〜！ 無事に島に戻ってきたね！ 船に食料もたくさん積めたぞ〜！' },
-    { name: 'タケオ', text: 'おう！ あのデカいケーキも食えたし、宝箱もゲットできたし、大成功だったな！' },
+    { name: 'タケオ', voice: 'takeo_099', text: 'おう！ あのデカいケーキも食えたし、宝箱もゲットできたし、大成功だったな！' },
     { name: 'あなた', text: 'タケオさん、一緒についてきてくれてありがとう！ すっごく心強かったよ！' },
-    { name: 'タケオ', text: 'ヘヘッ、礼には及ばねぇよ。ガッツもあるし、戦い方も バッチリ覚えたみたいだな。' },
-    { name: 'タケオ', text: '……よし！ これだけの腕前があれば、あとは お前ひとりで 大丈夫だな。' },
+    { name: 'タケオ', voice: 'takeo_100', text: 'ヘヘッ、礼には及ばねぇよ。ガッツもあるし、戦い方も バッチリ覚えたみたいだな。' },
+    { name: 'タケオ', voice: 'takeo_101', text: '……よし！ これだけの腕前があれば、あとは お前ひとりで 大丈夫だな。' },
     { name: 'あなた', text: 'ええっ！？ タケオさんは 一緒に行かないの！？' },
-    { name: 'タケオ', text: '俺は この島が 気楽で気に入ってんだよ。それに、世界を見るのは お前自身の 冒険だろ？ 気をつけて行ってこいよ！' },
+    { name: 'タケオ', voice: 'takeo_102', text: '俺は この島が 気楽で気に入ってんだよ。それに、世界を見るのは お前自身の 冒険だろ？ 気をつけて行ってこいよ！' },
     { name: 'あなた', text: 'タケオさん……うん！ 頑張るよ！ 本当にありがとう！' },
   ],
 
@@ -900,7 +941,7 @@ const STORY: Record<string, any> = {
   ],
 
   stage4BossIntro: [
-    { name: 'タケオ', text: 'カニ軍団の 気配がする……ここは オレも 一緒に戦うよ。' },
+    { name: 'タケオ', voice: 'takeo_105', text: 'カニ軍団の 気配がする……ここは オレも 一緒に戦うよ。' },
     { name: 'あなた', text: 'タケオが 一緒だと 心強いよ！' },
     { name: 'ケガ二マン', text: 'ほう……島の案内人まで 連れてくるとはな。' },
     { name: 'ケガ二マン', text: 'だが 誰が来ようと、この波打ちぎわは 通さぬ！' },
@@ -911,26 +952,26 @@ const STORY: Record<string, any> = {
     { name: 'ケガ二マン', text: 'カニロードさま……おれは、命令を……' },
     'ケガ二マンの体が、黒いしぶきとなって ゆっくり崩れていく。',
     'しぶきの一部は消えず、波音の中で しばらく その場に漂っていた。',
-    { name: 'タケオ', text: '……なんだ、あれ。こっちへ 来るぞ……！' },
+    { name: 'タケオ', voice: 'takeo_106', text: '……なんだ、あれ。こっちへ 来るぞ……！' },
     '黒いしぶきが、タケオの足もとから じわりと のぼっていく。',
     { name: 'あなた', text: 'タケオ、大丈夫！？' },
-    { name: 'タケオ', text: 'う、動けない……体が、勝手に……！' },
+    { name: 'タケオ', voice: 'takeo_107', text: 'う、動けない……体が、勝手に……！' },
     'タケオの声が、ほんの一瞬だけ 別の誰かの声と重なった。',
     { name: 'あなた', text: 'タケオ！ 声が聞こえる！？' },
     '返事はない。波の音だけが、長く ふたりの間を流れた。',
     'やがて黒いしぶきは、何事もなかったように タケオの体へ消えていった。',
-    { name: 'タケオ', text: '……あれ？ おれ、いま……' },
+    { name: 'タケオ', voice: 'takeo_108', text: '……あれ？ おれ、いま……' },
     { name: 'あなた', text: '黒いものに つかまってたんだ。覚えてないの？' },
-    { name: 'タケオ', text: '……いや、何も。心配かけて すまない。' },
+    { name: 'タケオ', voice: 'takeo_109', text: '……いや、何も。心配かけて すまない。' },
     'タケオは笑った。けれど、その目は一度だけ 深い海のほうを見ていた。',
   ],
 
   // ステージ4の海へ入る前に、カニ軍団が食料を集めている理由を短く示す。
   stage4Intro: [
     { name: 'あなた', text: 'この島の海、あちこちに 食料の箱が 流されてる……。' },
-    { name: 'タケオ', text: 'カニ軍団が 近くの島から 食べ物を取り上げてるらしい。カニロードの城へ 運んでるんだと。' },
+    { name: 'タケオ', voice: 'takeo_103', text: 'カニ軍団が 近くの島から 食べ物を取り上げてるらしい。カニロードの城へ 運んでるんだと。' },
     { name: 'あなた', text: '食べ物を独り占めしてるなら、止めないと！' },
-    { name: 'タケオ', text: 'おう。ただし、相手は荒波とカニだ。おれも一緒に行くぞ。' },
+    { name: 'タケオ', voice: 'takeo_104', text: 'おう。ただし、相手は荒波とカニだ。おれも一緒に行くぞ。' },
   ],
 
   stage5BossIntro: [
@@ -998,8 +1039,8 @@ const STORY: Record<string, any> = {
     'だが、迎えに出てきたタケオのようすは、いつもと明らかに違っていた。',
     '胸元を強くおさえ、息を荒げながら、遠くの海をじっと見つめている。',
     { name: 'あなた', text: 'タケオ……？ だいじょうぶ？ どこかケガでもしたの？' },
-    { name: 'タケオ', text: 'ただ……カニ軍団のしまを越えたあたりから、胸の奥が 妙に疼きやがるんだ。' },
-    { name: 'タケオ', text: '……すまねぇ。ちょっと ひとりで 海を見てくる。心配すんな。' },
+    { name: 'タケオ', voice: 'takeo_110', text: 'ただ……カニ軍団のしまを越えたあたりから、胸の奥が 妙に疼きやがるんだ。' },
+    { name: 'タケオ', voice: 'takeo_111', text: '……すまねぇ。ちょっと ひとりで 海を見てくる。心配すんな。' },
     'そう言い残すと、タケオは 呼びとめる声にも耳を貸さず、足早に 港の船へと向かってしまった。',
     '残されたのは、静まりかえった 島の中央広場だけだった。',
     { name: 'スイートポテト', text: '……どうしたの……？?' },
@@ -1168,13 +1209,13 @@ const STORY: Record<string, any> = {
   stage9BossIntro: [
     '玉座の間の奥、深い海の底とつながっているかのような 暗い水底に、カニロードが 静かに待っていた。',
     { name: 'カニロード', text: '……ここまで 来たか、ちいさき者よ。' },
-    { name: 'タケオ', text: '……カニロード。おれを 操っていたのは、お前で 間違いないな。' },
+    { name: 'タケオ', voice: 'takeo_116', text: '……カニロード。おれを 操っていたのは、お前で 間違いないな。' },
     { name: 'カニロード', text: 'ふ……お前が 正気を取り戻すとはな。この城の主として、少々 誤算だった。' },
     { name: 'あなた', text: 'タケオを 元に戻して! ' },
     { name: 'カニロード', text: '……わしは ただ、深い海の底から 命じられるまま 動いていただけよ。' },
     { name: 'あなた', text: '（……あれ、カニロードの 甲羅の上で、黒い虫みたいなのが うごめいてる……？）' },
     { name: 'カニロード', text: '食べ物を独占すれば島一帯を支配できるしな……カッカ' },
-    { name: 'タケオ', text: '……行くぞ。今度こそ、おれとあんたの決着をつける。' },
+    { name: 'タケオ', voice: 'takeo_117', text: '……行くぞ。今度こそ、おれとあんたの決着をつける。' },
     { name: 'カニロード', text: 'カッカッカ。' },
     'カニロードが 巨大なハサミを構え、静かな水底に 波紋が広がった。',
   ],
@@ -1190,10 +1231,10 @@ const STORY: Record<string, any> = {
     { name: 'カニロード', text: '……ば、ばかな……この わしが……ちっぽけな 旅人ひとりに……' },
     { name: 'カニロード', text: 'ぐ、う……深い 海の底で、ずっと ひとりで まもってきた この城が……' },
     'その言葉を最後に、カニロードの体から 力が抜けていった。',
-    { name: 'タケオ', text: '……終わった、のか。' },
+    { name: 'タケオ', voice: 'takeo_118', text: '……終わった、のか。' },
     { name: 'あなた', text: 'タケオ……! 一緒に戦ってくれて、ありがとう。頭のほうは、もう大丈夫？' },
-    { name: 'タケオ', text: '……だいぶ 楽になった。だが、まだ 完全には……戻りきれてない気がする。' },
-    { name: 'タケオ', text: 'すまん……もう少しだけ、島には戻れそうにない。おれのことは 気にせず、先に進んでくれ。' },
+    { name: 'タケオ', voice: 'takeo_119', text: '……だいぶ 楽になった。だが、まだ 完全には……戻りきれてない気がする。' },
+    { name: 'タケオ', voice: 'takeo_120', text: 'すまん……もう少しだけ、島には戻れそうにない。おれのことは 気にせず、先に進んでくれ。' },
     { name: 'あなた', text: 'そんな……! でも……わかった。絶対に、また会おうね。' },
     'タケオの姿は、そう言い残すと 静かに 波間へ とけるように 消えていった。',
     { name: 'あなた', text: '（……深いところから、なにかの声。まだ何かが 終わってない気がする）' },
@@ -1505,18 +1546,18 @@ const STORY: Record<string, any> = {
   finalFeast: [
     '── 島の広場に、あたたかい湯気が立ちのぼっていた。',
     '長いテーブルには、焼きたてのパン、ほかほかのスープ、冷たいフルーツ……みんなが、席についている。',
-    { name: 'タケオ', text: 'よう、おかえり！ ……おっと、まずは 手を洗ってこい。ごはんは それからだ！' },
+    { name: 'タケオ', voice: 'takeo_143', text: 'よう、おかえり！ ……おっと、まずは 手を洗ってこい。ごはんは それからだ！' },
     { name: 'あなた', text: 'はーい！ ちゃんと洗ってきたよ。' },
     { name: 'スイートポテト', text: 'お肉も お魚も、中まで しっかり 火を通したわ。安心して 食べてね。' },
     { name: 'スイートポテト', text: 'デザートは、冷やしておいたわ。おそとに 置きっぱなしは、ダメだものね。' },
     { name: 'ダークモンブラン', text: 'あたしの渾身のモンブランも、並べておいたわ。……甘さなら、今日だけは みんなに分けてあげる♪' },
     { name: '麹の精', text: 'ぼくのは、じっくり発酵させた おみそのスープだよ。いい菌の ごちそうさ。' },
-    { name: 'タケオ', text: '……ところでよ。ずっと胸の奥が疼いてたのが、ぴたりと止んでるんだ。おまえらが、やってくれたんだな。' },
+    { name: 'タケオ', voice: 'takeo_144', text: '……ところでよ。ずっと胸の奥が疼いてたのが、ぴたりと止んでるんだ。おまえらが、やってくれたんだな。' },
     { name: 'あなた', text: 'みんなが 力を貸してくれたからだよ。' },
-    { name: 'タケオ', text: '……へへっ。ほら、冷めないうちに 食え食え！' },
+    { name: 'タケオ', voice: 'takeo_145', text: '……へへっ。ほら、冷めないうちに 食え食え！' },
     '── みんなで、手を合わせて。「いただきます！」',
     { name: 'あなた', text: 'うまいものを探して来たけど……いちばんのごちそうは、みんなで食べる ごはんだったね。' },
-    { name: 'タケオ', text: '港の船は、食料も つんで、いつでも 出発できる。……まあ、もう少しだけ、ここで 食っていこうぜ。' },
+    { name: 'タケオ', voice: 'takeo_146', text: '港の船は、食料も つんで、いつでも 出発できる。……まあ、もう少しだけ、ここで 食っていこうぜ。' },
     '湯気の向こうで、島の夕日が、ゆっくりと 海にとけていった。',
   ],
 
@@ -1609,19 +1650,19 @@ const STORY: Record<string, any> = {
   ],
 
   stage12TakeoReunion: [
-    { name: '？？？', text: '……よお。' },
-    { name: 'タケオ', text: 'ひさしぶりだな。……って、そんな驚いた顔すんなよ。' },
+    { name: '？？？', voice: 'takeo_150', text: '……よお。' },
+    { name: 'タケオ', voice: 'takeo_127', text: 'ひさしぶりだな。……って、そんな驚いた顔すんなよ。' },
     { name: 'あなた', text: 'タケオ！？ ほ、ほんとに 戻ってきてくれたの！？' },
-    { name: 'タケオ', text: 'おう。「絶対 また会おう」って 言ったろ？ 約束は 守る主義でな。' },
-    { name: 'タケオ', text: '……つっても、まだ 本調子ってわけでも ないんだけどな。' },
-    { name: 'タケオ', text: '頭の奥に、まだ 何かひっかかってる感じが 抜けなくてよ。その気配を たどってきたら、この森に行き着いたんだ。' },
-    { name: 'タケオ', text: '気配の出どころは、海の底の……ずっと深いところだ。ここは、その通り道にすぎねぇ気がする。' },
+    { name: 'タケオ', voice: 'takeo_128', text: 'おう。「絶対 また会おう」って 言ったろ？ 約束は 守る主義でな。' },
+    { name: 'タケオ', voice: 'takeo_129', text: '……つっても、まだ 本調子ってわけでも ないんだけどな。' },
+    { name: 'タケオ', voice: 'takeo_130', text: '頭の奥に、まだ 何かひっかかってる感じが 抜けなくてよ。その気配を たどってきたら、この森に行き着いたんだ。' },
+    { name: 'タケオ', voice: 'takeo_131', text: '気配の出どころは、海の底の……ずっと深いところだ。ここは、その通り道にすぎねぇ気がする。' },
     { name: 'あなた', text: 'じゃあ、この森の奥に……まだ タケオを 苦しめてるものが いるかもしれないってこと？' },
-    { name: 'タケオ', text: '……たぶんな。だから 今度は、ちゃんと 自分の足で 決着つけに来た。' },
-    { name: 'タケオ', text: 'あー……それと、締まらねぇ話だが、このへんで 財布も落としてる気がするんだよな。' },
+    { name: 'タケオ', voice: 'takeo_132', text: '……たぶんな。だから 今度は、ちゃんと 自分の足で 決着つけに来た。' },
+    { name: 'タケオ', voice: 'takeo_133', text: 'あー……それと、締まらねぇ話だが、このへんで 財布も落としてる気がするんだよな。' },
     { name: 'あなた', text: 'もう……ふふっ、タケオさんらしいや。' },
     { name: 'あなた', text: '手伝うからね！ 今度は こっちが、タケオを 守る番だから。' },
-    { name: 'タケオ', text: 'ヘヘッ、頼もしくなったじゃねぇか。……よし、行くぞ。' },
+    { name: 'タケオ', voice: 'takeo_134', text: 'ヘヘッ、頼もしくなったじゃねぇか。……よし、行くぞ。' },
     { name: 'あなた', text: '……あれ、いま 木の向こうで、黒いのが うごめいたような……' },
     '木々のすきまから、なにかの視線を感じる……',
   ],
@@ -1631,7 +1672,7 @@ const STORY: Record<string, any> = {
    * ここで「彼がこの森に呼ばれる理由がある」ことをもう一段はっきりさせる。
    */
   stage12Room1TakeoUnease: [
-    { name: 'タケオ', text: '……この文字、なんでか 見覚えがある気がするな。うまく 思い出せねぇけど。' },
+    { name: 'タケオ', voice: 'takeo_121', text: '……この文字、なんでか 見覚えがある気がするな。うまく 思い出せねぇけど。' },
   ],
 
   /**
@@ -1639,7 +1680,7 @@ const STORY: Record<string, any> = {
    * カニロード戦(stage9)の経験と結びつく一言を足し、恐怖の正体をぼんやり示唆する。
    */
   stage12Room2TakeoDread: [
-    { name: 'タケオ', text: '……って財布はどこだ？' },
+    { name: 'タケオ', voice: 'takeo_122', text: '……って財布はどこだ？' },
   ],
 
   /**
@@ -1649,11 +1690,11 @@ const STORY: Record<string, any> = {
    */
   stage12BossIntro: [
     '森の一番奥、木々さえも寄りつかない 暗い空き地に、けものに乗った 小さな影があった。',
-    { name: 'タケオ', text: '……こいつだ！財布を持っているのはこいつだ！' },
+    { name: 'タケオ', voice: 'takeo_135', text: '……こいつだ！財布を持っているのはこいつだ！' },
     { name: 'マロンライダー', text: '……なんだ！？このガマガエルのイカした財布は俺様のだ！！！' },
     { name: 'あなた', text: 'タケオの財布を返せ！' },
     { name: 'マロンライダー', text: 'うるせぇ！俺様のものは俺様の。お前たちのも俺のものだぞ！！！' },
-    { name: 'タケオ', text: '悪いが力ずくでも返してもらうぞ！' },
+    { name: 'タケオ', voice: 'takeo_136', text: '悪いが力ずくでも返してもらうぞ！' },
     'マロンライダーの乗った けものが、うなり声とともに 身がまえた。',
   ],
 
@@ -1665,13 +1706,13 @@ const STORY: Record<string, any> = {
   stage12BossVictory: [
     'マロンライダーの姿が、煙のように 薄れて 消えていく。',
     '足元の落ち葉をかき分けると、すっかり色あせた 古い財布が 転がっていた。',
-    { name: 'タケオ', text: 'お、おおっ！？ やっぱり俺の財布だったか……。' },
+    { name: 'タケオ', voice: 'takeo_137', text: 'お、おおっ！？ やっぱり俺の財布だったか……。' },
     { name: 'あなた', text: 'ふふっ' },
-    { name: 'タケオ', text: '……ただ、頭の奥の ひっかかりは、まだ 消えちゃいない。気配の 出どころは、この森じゃ なかったみたいだ。' },
+    { name: 'タケオ', voice: 'takeo_138', text: '……ただ、頭の奥の ひっかかりは、まだ 消えちゃいない。気配の 出どころは、この森じゃ なかったみたいだ。' },
     { name: 'あなた', text: 'そっか……。でも、今度は ひとりじゃ ないよ。決着は、みんなで つけよう。' },
-    { name: 'タケオ', text: '悪い、悪い。……よし！ これで 心置きなく、また 一緒に 旅ができるな。' },
+    { name: 'タケオ', voice: 'takeo_139', text: '悪い、悪い。……よし！ これで 心置きなく、また 一緒に 旅ができるな。' },
     { name: 'あなた', text: 'うん！ また よろしくね、タケオ。' },
-    { name: 'タケオ', text: '……決めた。これからは お前たちの仲間として、最後まで ついていくぜ。' },
+    { name: 'タケオ', voice: 'takeo_140', text: '……決めた。これからは お前たちの仲間として、最後まで ついていくぜ。' },
     { name: 'システム', text: 'タケオが なかまに くわわった！' },
   ],
 
@@ -1683,31 +1724,32 @@ const STORY: Record<string, any> = {
   // 2026/08/13 全面改訂: オープニングの「？？？」と初対面する場面。船が出せない理由と、
   // ステージ1限定でタケオが一時的に同行することを、ここでまとめて説明する。
   takeoFirstMeeting: [
-    { name: '？？？', text: 'そういえば あんたに 自己紹介してなかったな。おれは タケオ！' },
+    { name: '？？？', voice: 'takeo_149', text: 'そういえば あんたに 自己紹介してなかったな。おれは タケオ！' },
     { name: 'あなた', text: 'はじめまして！ うまいものを探して旅してたんだけど、嵐で船が……流れ着いちゃって。' },
-    { name: 'タケオ', text: 'そりゃ災難だったな。……で、さっき 船に行こうとしてただろ？ あの船は ちゃんと動くんだが……いま 出発するのは ムリだ！' },
+    { name: 'タケオ', voice: 'takeo_001', text: 'そりゃ災難だったな。……で、さっき 船に行こうとしてただろ？ あの船は ちゃんと動くんだが……いま 出発するのは ムリだ！' },
     { name: 'あなた', text: 'えっ！？ 動くのに、どうしてですか？' },
-    { name: 'タケオ', text: 'この島、食べ物がぜんぜん無いんだよ！ 腹がへっては 戦ができぬ、ってな。' },
+    { name: 'タケオ', voice: 'takeo_002', text: 'この島、食べ物がぜんぜん無いんだよ！ 腹がへっては 戦ができぬ、ってな。' },
     { name: 'あなた', text: 'そ、それは大変だ……！' },
-    { name: 'タケオ', text: '……ただ、この島に来たばかりの お前を 一人でいかせるのは 心配だな。' },
-    { name: 'タケオ', text: 'よし！ 最初は 俺もついていこう！' },
+    { name: 'タケオ', voice: 'takeo_003', text: '……ただ、この島に来たばかりの お前を 一人でいかせるのは 心配だな。' },
+    { name: 'タケオ', voice: 'takeo_004', text: 'よし！ 最初は 俺もついていこう！' },
     { name: 'あなた', text: '本当ですか！？' },
+    // 2026/12/06: 「弁当につめる」改名で文言が変わったため、takeo_005/006 は再録音までボイスなし(文字表示のみ)
     { name: 'タケオ', text: 'おう！ 大丈夫だ！ 食べ物を 弁当につめて仲間にもできるからな！' },
     { name: 'タケオ', text: 'まずは そこらの森か海で、食べ物になる生き物を 弁当につめてみようぜ！' },
   ],
   takeoHintsEarly: [
-    [{ name: 'タケオ', text: 'ケーキのしまの奥に、あまいもんがありそうだな' }],
-    [{ name: 'タケオ', text: '宝箱は奥の方に隠れとることが多い。よう探すんだぞ。' }],
-    [{ name: 'タケオ', text: '安心しな！最初は俺がついていくからな！' }],
-    [{ name: 'タケオ', text: 'なかまが増えたら、パーティの並び順も見直してみるといいぞ。' }],
+    [{ name: 'タケオ', voice: 'takeo_021', text: 'ケーキのしまの奥に、あまいもんがありそうだな' }],
+    [{ name: 'タケオ', voice: 'takeo_022', text: '宝箱は奥の方に隠れとることが多い。よう探すんだぞ。' }],
+    [{ name: 'タケオ', voice: 'takeo_023', text: '安心しな！最初は俺がついていくからな！' }],
+    [{ name: 'タケオ', voice: 'takeo_024', text: 'なかまが増えたら、パーティの並び順も見直してみるといいぞ。' }],
   ],
   takeoHintsMid: [
-    [{ name: 'タケオ', text: 'わがしのしまにも 渡れるようになったか。気をつけて行くんだぞ。' }],
+    [{ name: 'タケオ', voice: 'takeo_025', text: 'わがしのしまにも 渡れるようになったか。気をつけて行くんだぞ。' }],
   ],
   takeoHintsLate: [
-    [{ name: 'タケオ', text: 'ここまで来るとは、たいしたもんだ。' }],
-    [{ name: 'タケオ', text: 'お前になら、話してもいいかもしれんな。いや……まだ早いか。まぁ話すことも特にないがな' }],
-    [{ name: 'タケオ', text: '海の底には、まだ誰も知らんことが 眠っておるものだ。' }],
+    [{ name: 'タケオ', voice: 'takeo_026', text: 'ここまで来るとは、たいしたもんだ。' }],
+    [{ name: 'タケオ', voice: 'takeo_027', text: 'お前になら、話してもいいかもしれんな。いや……まだ早いか。まぁ話すことも特にないがな' }],
+    [{ name: 'タケオ', voice: 'takeo_028', text: '海の底には、まだ誰も知らんことが 眠っておるものだ。' }],
   ],
 
   // 2026/12/03 追加: ムキムキマン(船の整備士)の会話。タケオが紹介する(初回のみ)。
@@ -1715,9 +1757,9 @@ const STORY: Record<string, any> = {
   // 離れたあと(ステージ4の後日談のあと)の自己紹介。mukimukiBeforeTakeo: タケオに
   // まだ会っていないときに話しかけた場合(フラグは立てず、タケオの紹介は後日に残す)。
   mukimukiIntroTakeo: [
-    { name: 'タケオ', text: 'あ、紹介するよ。こいつが船の整備士、ムキムキマンだ！' },
+    { name: 'タケオ', voice: 'takeo_077', text: 'あ、紹介するよ。こいつが船の整備士、ムキムキマンだ！' },
     { name: 'ムキムキマン', text: 'おう！ 俺がムキムキマンだ！ この船の面倒は 俺にまかせな！' },
-    { name: 'タケオ', text: '船のことなら、あいつに聞けば間違いない。……筋肉のことは聞くなよ？' },
+    { name: 'タケオ', voice: 'takeo_078', text: '船のことなら、あいつに聞けば間違いない。……筋肉のことは聞くなよ？' },
     { name: 'ムキムキマン', text: '筋肉のことも聞いていいぞ！ 船も筋肉も、磨けば光るんだ！' },
   ],
   mukimukiIntroSelf: [
@@ -1798,47 +1840,47 @@ const STORY: Record<string, any> = {
   // 2026/12/03 追加: ログインボーナス7日目の紹介。7日目のダイヤ5はそのまま残し、
   // 受け取ったときにタケオが実りのオアシス(海賊ステージ)を紹介する。
   loginBonusDay7Intro: [
-    { name: 'タケオ', text: '7日目だな！ 毎日来てくれて、ありがとうよ！' },
-    { name: 'タケオ', text: '実はな、いい知らせがある。海の向こうに「実りのオアシス」って場所があるんだ。' },
-    { name: 'タケオ', text: 'そこには海賊がうろついてて、倒すと野いちごや木の実が手に入るらしい。' },
-    { name: 'タケオ', text: 'ステージ選択の「イベント」タブから行けるから、気が向いたら寄ってみな！' },
+    { name: 'タケオ', voice: 'takeo_064', text: '7日目だな！ 毎日来てくれて、ありがとうよ！' },
+    { name: 'タケオ', voice: 'takeo_065', text: '実はな、いい知らせがある。海の向こうに「実りのオアシス」って場所があるんだ。' },
+    { name: 'タケオ', voice: 'takeo_066', text: 'そこには海賊がうろついてて、倒すと野いちごや木の実が手に入るらしい。' },
+    { name: 'タケオ', voice: 'takeo_067', text: 'ステージ選択の「イベント」タブから行けるから、気が向いたら寄ってみな！' },
   ],
 
   // 2026/08/02 追加、2026/08/03 復元: 釣った魚をタケオに渡した時の反応(好感度が上がるほどセリフが変わる)
   takeoFishGiftEarly: [
-    { name: 'タケオ', text: 'お、魚か！ありがとよ。……お前、なかなか見所あるな。' },
+    { name: 'タケオ', voice: 'takeo_035', text: 'お、魚か！ありがとよ。……お前、なかなか見所あるな。' },
   ],
   takeoFishGiftMid: [
-    { name: 'タケオ', text: 'また持ってきてくれたのか。……おれも、もらい甲斐があるってもんよ。' },
+    { name: 'タケオ', voice: 'takeo_036', text: 'また持ってきてくれたのか。……おれも、もらい甲斐があるってもんよ。' },
   ],
   takeoFishGiftLate: [
-    { name: 'タケオ', text: '……何度も何度も、律儀なやつだ。悪い気はせんな。' },
+    { name: 'タケオ', voice: 'takeo_037', text: '……何度も何度も、律儀なやつだ。悪い気はせんな。' },
   ],
   // 2026/10/13 追加: レア魚(ブリ・マグロなど)を渡した時の特別なセリフ。
   // %FISH% は getTakeoFishGiftLines() 内で実際の魚名に置換する。
   takeoFishGiftRare: [
-    { name: 'タケオ', text: '%FISH%だと……！？こいつは珍しい。……お前、相当やるな。' },
+    { name: 'タケオ', voice: 'takeo_038', text: '%FISH%だと……！？こいつは珍しい。……お前、相当やるな。' },
   ],
   // 2026/12/05 追加(会話選択肢パイロット④): 魚を贈ったとき、反応会話の前に差し込む選択肢。
   // どの返事でも好感度(takeoAffinity)の増え方は同じで、変わるのは会話だけ。
   // マイルストーン到達時は出さない(節目の会話をそのまま主役にする)。
   takeoFishGiftChoice: [
-    { name: 'タケオ', text: 'おっ、その魚……まさか、おれにくれるのか？' },
+    { name: 'タケオ', voice: 'takeo_031', text: 'おっ、その魚……まさか、おれにくれるのか？' },
     {
       choiceTitle: 'タケオへの へんじ',
       choicePrompt: 'なんて言って渡す？',
       choice: [
         { label: 'いつものお礼です、どうぞ', tone: 'serious', lines: [
           { name: 'あなた', text: 'いつも助けてくれるお礼です。受け取ってください。' },
-          { name: 'タケオ', text: 'かたじけない……！ 旅の相棒に、そう言ってもらえるとはな。' },
+          { name: 'タケオ', voice: 'takeo_032', text: 'かたじけない……！ 旅の相棒に、そう言ってもらえるとはな。' },
         ]},
         { label: '食べきれないので、どうぞ', tone: 'normal', lines: [
           { name: 'あなた', text: 'たくさん釣れて、食べきれないんです。よかったら、どうぞ。' },
-          { name: 'タケオ', text: 'おお、ありがたい！ 今夜の味噌汁が楽しみじゃ。' },
+          { name: 'タケオ', voice: 'takeo_033', text: 'おお、ありがたい！ 今夜の味噌汁が楽しみじゃ。' },
         ]},
         { label: '特大サイズですよ！', tone: 'funny', lines: [
           { name: 'あなた', text: '見てください、この大きさ！ 特大サイズですよ！' },
-          { name: 'タケオ', text: 'ほほう、見事な大きさじゃ！ ありがたく頂くぞ。' },
+          { name: 'タケオ', voice: 'takeo_034', text: 'ほほう、見事な大きさじゃ！ ありがたく頂くぞ。' },
         ]},
       ],
     },
@@ -1847,13 +1889,13 @@ const STORY: Record<string, any> = {
   // 2026/08/19 追加: 好感度がTAKEO_RECRUIT_FISH_THRESHOLDに初めて到達した瞬間だけの特別な会話。
   // (正式加入とは別。あくまで「魚を渡し続けたご褒美」の一回きりイベント)
   takeoAffinityMilestone: [
-    { name: 'タケオ', text: 'お前……よくもまあ、これだけ魚を運んでくれたな。' },
-    { name: 'タケオ', text: '礼だ、受け取っとけ。……次会う時も、期待しとるぞ。' },
+    { name: 'タケオ', voice: 'takeo_039', text: 'お前……よくもまあ、これだけ魚を運んでくれたな。' },
+    { name: 'タケオ', voice: 'takeo_040', text: '礼だ、受け取っとけ。……次会う時も、期待しとるぞ。' },
   ],
   // タケオが恒久的な仲間になる瞬間の会話
   takeoRecruited: [
-    { name: 'タケオ', text: '……決めた。お前についていくとするか。' },
-    { name: 'タケオ', text: '海のことなら おれに任せろ。荒れた海の読み方も、腐った魚の見分け方もな。' },
+    { name: 'タケオ', voice: 'takeo_141', text: '……決めた。お前についていくとするか。' },
+    { name: 'タケオ', voice: 'takeo_142', text: '海のことなら おれに任せろ。荒れた海の読み方も、腐った魚の見分け方もな。' },
     { name: 'システム', text: 'タケオが なかまに くわわった！' },
   ],
 
@@ -1879,17 +1921,17 @@ const STORY: Record<string, any> = {
     { name: 'スイートポテト', text: '……ふふ。じゃあ、帰ってこられる場所を、ちゃんと守らなきゃね。' },
   ],
   takeoWithSweetPotato: [
-    [{ name: 'タケオ', text: 'スイートポテト、無理して笑ってねぇか？' }, { name: 'スイートポテト', text: '……少しだけ。でも、今は隣にいてくれるから大丈夫。' }],
-    [{ name: 'スイートポテト', text: 'タケオさん、魚の見分け方……今度、教えてください。' }, { name: 'タケオ', text: 'おう。お前さんには特別に、いい魚の見分け方を教えてやるよ。' }],
+    [{ name: 'タケオ', voice: 'takeo_029', text: 'スイートポテト、無理して笑ってねぇか？' }, { name: 'スイートポテト', text: '……少しだけ。でも、今は隣にいてくれるから大丈夫。' }],
+    [{ name: 'スイートポテト', text: 'タケオさん、魚の見分け方……今度、教えてください。' }, { name: 'タケオ', voice: 'takeo_030', text: 'おう。お前さんには特別に、いい魚の見分け方を教えてやるよ。' }],
   ],
 
   // 2026/08/14 追加: 食材合成屋が解放されて初めて近づいたときの説明会話
   fusionShopExplainTakeo: [
-    { name: 'タケオ', text: 'お前がここまで ずいぶん探検して回ったからな……その頑張りが、こんな新しい店まで 呼び込んだのかもな。' },
-    { name: 'タケオ', text: 'おっ、ここが新しくできた「食材合成屋」だ！ シャッフルさんってやつが 仕切ってるお店だぜ。' },
-    { name: 'タケオ', text: 'なかまを 2体えらんで かけあわせると、あたらしいなかまが 1体うまれるんだと。' },
-    { name: 'タケオ', text: 'ただし、かけあわせた2体は そのまま いなくなっちまう。よく考えて選べよ！' },
-    { name: 'タケオ', text: '運が良けりゃ レア度の高いやつも うまれてくるらしいぜ。一回 試してみるといい！' },
+    { name: 'タケオ', voice: 'takeo_051', text: 'お前がここまで ずいぶん探検して回ったからな……その頑張りが、こんな新しい店まで 呼び込んだのかもな。' },
+    { name: 'タケオ', voice: 'takeo_052', text: 'おっ、ここが新しくできた「食材合成屋」だ！ シャッフルさんってやつが 仕切ってるお店だぜ。' },
+    { name: 'タケオ', voice: 'takeo_053', text: 'なかまを 2体えらんで かけあわせると、あたらしいなかまが 1体うまれるんだと。' },
+    { name: 'タケオ', voice: 'takeo_054', text: 'ただし、かけあわせた2体は そのまま いなくなっちまう。よく考えて選べよ！' },
+    { name: 'タケオ', voice: 'takeo_055', text: '運が良けりゃ レア度の高いやつも うまれてくるらしいぜ。一回 試してみるといい！' },
   ],
   fusionShopExplainSweetPotato: [
     { name: 'スイートポテト', text: 'あなたが ここまで がんばって探検したから、こんな店まで できたのかもね。' },
@@ -2036,12 +2078,13 @@ function getStage2SweetPotatoLines(): DialogueLine[] | DialogueLine {
  * スイートポテト。ステージ4クリア直後に開くダイヤショップは、ちょうどこの切り替わりの時期にあたる。
  * 方角は、島の広場を手前(主人公の後ろのカメラ)から見たもの: どうぐや=右手 / 食材合成屋=左手 / ダイヤショップ=奥。
  */
-const SHOP_REVEAL_TEXT: Record<string, { takeo: string[]; sweet: string[] }> = {
+// 2026/12/06 変更(タケオのボイス): takeo側の各行に台本ID(voice)を付けた
+const SHOP_REVEAL_TEXT: Record<string, { takeo: { text: string; voice: string }[]; sweet: string[] }> = {
   itemShop: {
     takeo: [
-      'おっ、広場の右手に 新しい店が できてるぞ！ 光の柱が 立ってるだろ？',
-      'あれが「どうぐや」だ。回復薬や 釣りの道具、島のかざりを コインで 買えるらしい。',
-      'いらなくなった 装備は 売ることも できるみたいだぜ。さっそく のぞいてみろよ！',
+      { text: 'おっ、広場の右手に 新しい店が できてるぞ！ 光の柱が 立ってるだろ？', voice: 'takeo_043' },
+      { text: 'あれが「どうぐや」だ。回復薬や 釣りの道具、島のかざりを コインで 買えるらしい。', voice: 'takeo_044' },
+      { text: 'いらなくなった 装備は 売ることも できるみたいだぜ。さっそく のぞいてみろよ！', voice: 'takeo_045' },
     ],
     sweet: [
       '……広場の右手に、新しいお店が できてるよ。光の柱が 立ってるところ。',
@@ -2051,9 +2094,10 @@ const SHOP_REVEAL_TEXT: Record<string, { takeo: string[]; sweet: string[] }> = {
   },
   diamondShop: {
     takeo: [
-      'お、見ろよ。広場の奥に 見なれない店が できてるぞ！ 光の柱の ところだ。',
-      'あれは「ダイヤショップ」。ダイヤを使って 買い物する、ちょっと特別な店らしい。',
-      '弁当につめるのに しっぱいしても その場でもう一度 なげなおせる「もういっかい！」が 売ってるんだと。ダイヤは貴重だから、ここぞという時に 使えよ！',
+      { text: 'お、見ろよ。広場の奥に 見なれない店が できてるぞ！ 光の柱の ところだ。', voice: 'takeo_046' },
+      { text: 'あれは「ダイヤショップ」。ダイヤを使って 買い物する、ちょっと特別な店らしい。', voice: 'takeo_047' },
+      // 2026/12/06: 「弁当につめる」改名で文言が変わったため、takeo_048 は再録音までボイスなし(文字表示のみ)
+      { text: '弁当につめるのに しっぱいしても その場でもう一度 なげなおせる「もういっかい！」が 売ってるんだと。ダイヤは貴重だから、ここぞという時に 使えよ！' },
     ],
     sweet: [
       '……広場の奥に、見なれないお店が できてるよ。光の柱の ところ。',
@@ -2063,8 +2107,8 @@ const SHOP_REVEAL_TEXT: Record<string, { takeo: string[]; sweet: string[] }> = {
   },
   fusionShop: {
     takeo: [
-      '広場の左手に 新しい店が できてるぞ！ 光の柱が 立ってる所だ。',
-      'あれは「食材合成屋」。近づいたら、くわしく 教えてやるよ。',
+      { text: '広場の左手に 新しい店が できてるぞ！ 光の柱が 立ってる所だ。', voice: 'takeo_049' },
+      { text: 'あれは「食材合成屋」。近づいたら、くわしく 教えてやるよ。', voice: 'takeo_050' },
     ],
     sweet: [
       '……広場の左手に、新しいお店が できてるよ。光の柱の ところ。',
@@ -2080,7 +2124,8 @@ function getShopRevealLines(shopId: string): DialogueLine[] {
   if (!t) return [];
   const takeoAway = typeof storyFlags !== 'undefined' && !!storyFlags.seenTakeoCurseAftermath;
   const name = takeoAway ? 'スイートポテト' : 'タケオ';
-  return (takeoAway ? t.sweet : t.takeo).map(text => ({ name, text }));
+  if (takeoAway) return t.sweet.map(text => ({ name, text }));
+  return t.takeo.map(e => ({ name, text: e.text, voice: e.voice }));
 }
 
 /**
@@ -2239,12 +2284,13 @@ window.getShopRevealLines = getShopRevealLines;
  * 装備できることを、2〜3行で教える。店の紹介と同じく、タケオがすでに島を
  * 離れている(ステージ4の後日談)場合は、代わりにスイートポテトが話す。
  */
-const EQUIP_GUIDE_TEXT: Record<string, { takeo: string[]; sweet: string[] }> = {
+// 2026/12/06 変更(タケオのボイス): takeo側の各行に台本ID(voice)を付けた
+const EQUIP_GUIDE_TEXT: Record<string, { takeo: { text: string; voice: string }[]; sweet: string[] }> = {
   equip: {
     takeo: [
-      'おっ、そうびを 手に入れたな！',
-      '主人公は 頭・服・足の 3つを 装備できるんだ。強い装備ほど 攻撃力や HP が 上がるぞ。',
-      'パーティ画面で 主人公をえらんで、「そうび変更」を 押してみろよ。',
+      { text: 'おっ、そうびを 手に入れたな！', voice: 'takeo_056' },
+      { text: '主人公は 頭・服・足の 3つを 装備できるんだ。強い装備ほど 攻撃力や HP が 上がるぞ。', voice: 'takeo_057' },
+      { text: 'パーティ画面で 主人公をえらんで、「そうび変更」を 押してみろよ。', voice: 'takeo_058' },
     ],
     sweet: [
       '……そうびを 手に入れたね。',
@@ -2258,7 +2304,8 @@ const EQUIP_GUIDE_TEXT: Record<string, { takeo: string[]; sweet: string[] }> = {
 function getEquipGuideLines(): DialogueLine[] {
   const takeoAway = typeof storyFlags !== 'undefined' && !!storyFlags.seenTakeoCurseAftermath;
   const name = takeoAway ? 'スイートポテト' : 'タケオ';
-  return (takeoAway ? EQUIP_GUIDE_TEXT.equip.sweet : EQUIP_GUIDE_TEXT.equip.takeo).map(text => ({ name, text }));
+  if (takeoAway) return EQUIP_GUIDE_TEXT.equip.sweet.map(text => ({ name, text }));
+  return EQUIP_GUIDE_TEXT.equip.takeo.map(e => ({ name, text: e.text, voice: e.voice }));
 }
 
 /**

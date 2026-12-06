@@ -353,11 +353,12 @@ check('仕上げ: 帰港・上陸で主人公の表示を元に戻す',
 const updateSailingSrc = sailing.slice(sailing.indexOf('function updateSailing('), sailing.indexOf('function sailUpdateHudLabel'));
 check('仕上げ: 航行中は主人公を甲板へ追随配置しない',
   !updateSailingSrc.includes('islandPlayer.position.set(boat.position'));
-// --- カメラ: 低め・水平寄り (旧: camDist 13 / camHeight 10.5) ---
-check('仕上げ: 航行カメラが低くなった (camHeight 5.6 / camDist 12.5)',
-  updateSailingSrc.includes('const camDist = 12.5, camHeight = 5.6'));
-check('仕上げ: 注視点が船の前方・低め (水平寄りの画)',
-  updateSailingSrc.includes('Math.sin(sailCamYaw) * 5.5, 1.1'));
+// --- カメラ: 船のすぐ後ろの追尾カメラ (スライムもりもり3をお手本に近づけた) ---
+check('仕上げ: 航行カメラが船のすぐ後ろに近づいた (距離5.6・高さ2.9)',
+  sailing.includes('const SAIL_CAM_DIST = 5.6;') && sailing.includes('const SAIL_CAM_HEIGHT = 2.9;'));
+check('仕上げ: 注視点は船越しの前方で、広いFOVで見通しを確保する',
+  sailing.includes('const SAIL_CAM_LOOK_AHEAD = 4.2;') && sailing.includes('const SAIL_CAM_BASE_FOV = 55;')
+  && updateSailingSrc.includes('sailCameraFrame('));
 
 // --- ステージ選択: 未発見は「？？？」、発見後は従来表示 ---
 const gridSrc = stage.slice(stage.indexOf('function renderStageSelectGrid'), stage.indexOf('function getStageUnlockHint'));

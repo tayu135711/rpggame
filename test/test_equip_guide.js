@@ -54,7 +54,7 @@ const guideFnSrc = extractFunction(storySrc, 'function maybeShowEquipGuide(');
 check('案内の文面・行生成・判定が story.ts にある', !!(tableSrc && linesFnSrc && guideFnSrc));
 
 const guideCode = [
-  (tableSrc || '').replace(': Record<string, { takeo: string[]; sweet: string[] }>', ''),
+  (tableSrc || '').replace(': Record<string, { takeo: { text: string; voice: string }[]; sweet: string[] }>', ''),
   (linesFnSrc || '').replace('function getEquipGuideLines(): DialogueLine[] {', 'function getEquipGuideLines() {'),
   'let equipGuideInProgress = false;',
   (guideFnSrc || '')

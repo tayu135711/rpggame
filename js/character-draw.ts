@@ -1241,8 +1241,8 @@ function finishCharacterDraw(): void {
   playAllyDrawBirthReveal(fighter, () => {
     if (modal) modal.classList.remove('show');
     const outroLines = [
-      { name: 'タケオ', text: `おお、「${name}」か。いいじゃねぇか、お前らしい一体だ。` },
-      { name: 'タケオ', text: 'これでもう一人ぼっちじゃないぞ。しっかり連れて、冒険してこいよ。' },
+      { name: 'タケオ', voice: 'takeo_019', text: `おお、「${name}」か。いいじゃねぇか、お前らしい一体だ。` },
+      { name: 'タケオ', voice: 'takeo_020', text: 'これでもう一人ぼっちじゃないぞ。しっかり連れて、冒険してこいよ。' },
     ];
     if (typeof showDialogue === 'function') {
       showDialogue(outroLines, () => { if (complete) complete(); });

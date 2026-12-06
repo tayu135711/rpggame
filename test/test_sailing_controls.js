@@ -87,9 +87,18 @@ const ctx = runBundle([
   extractConst(sailing, 'const SAIL_CAM_FEEDFORWARD', ';'),
   extractConst(sailing, 'const SAIL_CAM_LEAD', ';'),
   extractConst(sailing, 'const SAIL_CAM_LEAD_MAX', ';'),
+  extractConst(sailing, 'const SAIL_CAM_DIST', ';'),
+  extractConst(sailing, 'const SAIL_CAM_HEIGHT', ';'),
+  extractConst(sailing, 'const SAIL_CAM_LOOK_AHEAD', ';'),
+  extractConst(sailing, 'const SAIL_CAM_LOOK_HEIGHT', ';'),
+  extractConst(sailing, 'const SAIL_CAM_BASE_FOV', ';'),
+  extractConst(sailing, 'const SAIL_CAM_POS_FOLLOW_RATE', ';'),
+  extractConst(sailing, 'const SAIL_CAM_WIDE_ASPECT', ';'),
+  extractConst(sailing, 'const SAIL_CAM_WIDE_LOOK_HEIGHT', ';'),
+  extractConst(sailing, 'const SAIL_CAM_WIDE_FOV', ';'),
   ...['sailAngleDiff', 'sailTurnToward', 'sailApproachSpeed', 'sailStickSpeedFraction',
     'sailApplyDeadzone', 'sailTurnStep', 'sailAlignmentFactor', 'sailDockSpeedCap',
-    'sailCamYawStep', 'sailPushOutOfCircles']
+    'sailCamYawStep', 'sailCameraFrame', 'sailPushOutOfCircles']
     .map((fn) => extractFunction(sailing, fn)),
 ].join('\n'), {});
 const S = (expr) => vm.runInContext(expr, ctx);
@@ -267,8 +276,70 @@ check('配線: スティック移動でベクトルが更新される', mainTs.i
 check('配線: スティックを離すとベクトルが無効になる', mainTs.includes('joyVec.active = false'));
 check('数値: 最高速の基準値は不変 (10.5)', S('SAIL_MAX_SPEED') === 10.5);
 check('数値: 帆パーツの倍率は従来どおり掛かる', updateSailingSrc.includes('getShipSailSpeedMult'));
-check('画角: カメラ距離・高さはユーザー承認済みの現行維持', updateSailingSrc.includes('const camDist = 12.5, camHeight = 5.6'));
-check('画角: 注視点も現行維持', updateSailingSrc.includes('Math.sin(sailCamYaw) * 5.5, 1.1'));
+
+/* ================= カメラ構図: 船のすぐ後ろの追尾カメラ =================
+   スライムもりもり3の航行画面をお手本に、船が画面下部に大きく映り、
+   船越しに前方の海・島・岩礁が見える構図であることを投影計算で固定する。
+   船の寸法は成長最大 (マスト高さ約2.85) とパーツ装着 (両舷の大砲) を想定。 */
+const frame0 = S('sailCameraFrame(0, 0, 0)');
+check('構図: カメラは船のすぐ後ろ (距離5.6・高さ2.9)',
+  near(Math.hypot(frame0.x, frame0.z), 5.6, 1e-9) && frame0.y === 2.9 && frame0.z < 0,
+  JSON.stringify(frame0));
+check('構図: 注視点は船越しの前方 (前方4.2・高さ1.05)、FOVは55',
+  near(frame0.lookZ, 4.2, 1e-9) && frame0.lookY === 1.05 && frame0.fov === 55, JSON.stringify(frame0));
+check('構図: 旧構図 (距離12.5・高さ5.6) より大幅に近い・低い',
+  S('SAIL_CAM_DIST') < 12.5 / 2 && S('SAIL_CAM_HEIGHT') < 5.6 * 0.6);
+function projectToNdc(p, aspect) {
+  // heading=0 のとき前方=+z。カメラと注視点はアスペクト比ごとの構図を使う
+  const fr = S(`sailCameraFrame(0, 0, 0, ${aspect})`);
+  const cam = [fr.x, fr.y, fr.z];
+  const tgt = [fr.lookX, fr.lookY, fr.lookZ];
+  let f = tgt.map((v, i) => v - cam[i]);
+  const fl = Math.hypot(...f); f = f.map((v) => v / fl);
+  let r = [-f[2], 0, f[0]];
+  const rl = Math.hypot(...r); r = r.map((v) => v / rl);
+  const u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
+  const d = p.map((v, i) => v - cam[i]);
+  const z = d.reduce((s, v, i) => s + v * f[i], 0);
+  const x = d.reduce((s, v, i) => s + v * r[i], 0);
+  const y = d.reduce((s, v, i) => s + v * u[i], 0);
+  const tanV = Math.tan((fr.fov * Math.PI / 180) / 2);
+  return { x: x / (z * tanV * aspect), y: y / (z * tanV), z };
+}
+for (const [label, aspect] of [['PC 1280x800', 1280 / 800], ['スマホ横持ち 844x390', 844 / 390]]) {
+  const shipPts = [];
+  for (const x of [-0.72, 0.72]) for (const y of [0, 0.7, 1.5, 2.85]) for (const z of [-1.0, 1.45]) shipPts.push([x, y, z]);
+  const proj = shipPts.map((p) => projectToNdc(p, aspect));
+  const xs = proj.map((p) => p.x), ys = proj.map((p) => p.y);
+  const mast = projectToNdc([0, 2.85, 0.15], aspect);
+  const stern = projectToNdc([0, 0, -1.0], aspect);
+  check(`構図(${label}): 成長最大・パーツ装着でも船が画面内に収まる`,
+    Math.min(...xs) > -0.95 && Math.max(...xs) < 0.95 && Math.min(...ys) > -0.98 && Math.max(...ys) < 0.85,
+    `x[${Math.min(...xs).toFixed(2)},${Math.max(...xs).toFixed(2)}] y[${Math.min(...ys).toFixed(2)},${Math.max(...ys).toFixed(2)}]`);
+  check(`構図(${label}): 船が大きく映る (縦の占有が画面の5割超)`,
+    (Math.max(...ys) - Math.min(...ys)) / 2 > 0.5, `span=${((Math.max(...ys) - Math.min(...ys)) / 2).toFixed(2)}`);
+  check(`構図(${label}): 船尾は画面下部、マスト先端は上部寄りに収まる`,
+    stern.y < -0.7 && mast.y > 0.1 && mast.y < 0.65, `stern=${stern.y.toFixed(2)} mast=${mast.y.toFixed(2)}`);
+  const objLow = projectToNdc([0, 0, 25], aspect);
+  const objHigh = projectToNdc([0, 3, 25], aspect);
+  const horizon = projectToNdc([0, 0, 200], aspect);
+  check(`構図(${label}): 前方の島・岩礁と水平線が見える (船越しの見通し)`,
+    objLow.y > -0.2 && objHigh.y < 0.5 && horizon.y > -0.1 && horizon.y < 0.35,
+    `obj25[${objLow.y.toFixed(2)},${objHigh.y.toFixed(2)}] horizon=${horizon.y.toFixed(2)}`);
+}
+const wideFrame = S('sailCameraFrame(0, 0, 0, 844 / 390)');
+check('構図: 横に長い画面では注視点を上げてFOVを広げ、マストが上部HUDと重なりにくい',
+  wideFrame.lookY === 1.95 && wideFrame.fov === 60
+  && projectToNdc([0, 2.95, 0.15], 844 / 390).y < 0.3
+  && projectToNdc([0, 0, -1.0], 844 / 390).y > -0.98,
+  JSON.stringify(wideFrame));
+check('配線: 航行更新が新しいカメラ構図を使う',
+  updateSailingSrc.includes('sailCameraFrame(') && updateSailingSrc.includes('SAIL_CAM_POS_FOLLOW_RATE'));
+check('配線: 出航時と海域ゲート通過時にカメラを構図へ即座に合わせる',
+  sailing.includes('sailSnapCameraToFrame(); // 出航の最初の1フレームから')
+  && sailing.includes('sailSnapCameraToFrame(); // 暗転の間にカメラも'));
+check('配線: 旧来の遠いカメラ定数は残っていない',
+  !sailing.includes('const camDist = 12.5, camHeight = 5.6'));
 
 console.log(`\n結果: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

@@ -118,13 +118,13 @@ check('項目の無いセーブでも壊れない', empty.piratesDefeated === 0 
 }
 }
 
-// ---------- 5. 目的表示は船バトルが主役 ----------
+// ---------- 5. 目的表示は船長の影が主役 (2026/12/06 船バトル撤廃で方針変更) ----------
 console.log('--- 目的表示・導線 ---');
 {
-check('初回案内は v5 キーで、船バトル(大砲台)を主役に案内する',
-eventSrc.includes("showDialogueOnce('seenEventStageGardenIntro_v5'") && eventSrc.includes('南東の岸の大砲台から「船バトル」'));
+check('初回案内は v6 キーで、船長の影を主役に案内する',
+eventSrc.includes("showDialogueOnce('seenEventStageGardenIntro_v6'") && eventSrc.includes('中央北の源泉にいる「船長の影」'));
 check('初回案内は「倒さなくても船長には会える」と伝える', eventSrc.includes('倒さなくても船長には会える'));
-check('あそびかたの①は船バトル', eventSrc.includes('①'));
+check('あそびかたの①は船長の影', eventSrc.includes('①【船長の影'));
 check('あそびかたに「8体撃退」の手順が残っていない',!eventSrc.includes('海賊ゾンビを8体'));
 check('ステージ詳細の注意書きから「8体目で船長が出現」が消えている',!stageSrc.includes('8体目で船長が出現'));
 check('ステージ詳細の説明は船バトルが主役', stageSrc.includes('船バトルでカビカビ船長を倒して、源泉を取り戻そう'));
@@ -173,7 +173,7 @@ eventGardenBossHp: 3,
 vm.createContext(ctx);
 const fns = runJsIn(ctx, availSrc + '\n' + summarySrc, '{ getEventGardenQuestSummary}');
 const fresh = fns.getEventGardenQuestSummary();
-check('未クリアの要約は船バトル(大砲台)が主役', fresh.includes('大砲台') && fresh.includes('船バトル'), fresh);
+check('未クリアの要約は船長の影が主役', fresh.includes('船長の影') && !fresh.includes('船バトル'), fresh);
 ctx.eventGardenBoss = { visible: true};
 ctx.eventGardenBossHp = 2;
 const fighting = fns.getEventGardenQuestSummary();
@@ -186,11 +186,11 @@ ctx.eventGardenProgress.warehouseClears = 1;
 ctx.eventGardenProgress.stationClears = 1;
 const all = fns.getEventGardenQuestSummary();
 check('全章制覇後は周回を案内する', all.includes('全章制覇'), all);
-// 船バトルが使えない環境(フラグ無効)では影ルートを案内する
+// 船バトル撤廃後: 要約はフラグに関係なく影ルートを案内する
 ctx.window.FEATURE_FLAGS.shipBattle = false;
 ctx.eventGardenProgress = JSON.parse(JSON.stringify(baseProgress));
 const noShip = fns.getEventGardenQuestSummary();
-check('船バトル無効時は難破船ルートを案内する', noShip.includes('船長の影'), noShip);
+check('要約は船バトルに触れず影ルートを案内する', noShip.includes('船長の影') && !noShip.includes('船バトル'), noShip);
 }
 }
 

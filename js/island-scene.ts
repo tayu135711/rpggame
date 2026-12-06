@@ -532,9 +532,15 @@ const islandBenches: any[] = [];
 // 2026/08/11 修正: [6.4,-2.8]と[-6.6,-2.4]が、それぞれどうぐや(6.5,-2.6)と
 // ガチャの建物(-6.5,-2.6)からの距離が約0.22しかなく、建物モデルに木がめり込んで
 // 表示されていたため、建物と重ならない位置まで外側へ離した。
+// 2026/12/06 整理: ユーザーの実機評価「島マップの初期にものがいっぱい置かれすぎてる」
+// を受け、6本→3本に間引き、広場の内側ではなく外周寄り(半径約7.9)へ寄せた。
+// 座標の根拠(いずれもフェーズAの可動半径8.5の内側):
+//   [4.5, 6.5]  発見ポイント「浜辺の天然塩」(6.7,4.2)から約3.1、デコスポットdecoB1から約1.9
+//   [2.0, -7.6] 発見ポイント「朝露ハーブ」(4.9,-7.0)から約3.0、ダイヤショップ(0,-6.6)から約2.2
+//   [-8.0, -0.7] 食材合成屋(-6.5,-2.6)から約2.4、発見ポイント「月明かりの魚影」(-8.2,2.5)から約3.2
+// 港の通路(約203°)・釣り桟橋の通路(約312°)にもかからない。
 const islandTreeSpots = [
-  [5.6, 2.4], [-5.9, 2.0],
-  [3.4, 5.4], [-3.6, 5.6], [-1.4, -6.4], [2.6, -6.0],
+  [4.5, 6.5], [2.0, -7.6], [-8.0, -0.7],
 ];
 const islandTrees: any[] = [];
 islandTreeSpots.forEach(([x, z]) => {
@@ -560,7 +566,11 @@ islandTreeSpots.forEach(([x, z]) => {
 // フェーズが切り替わるたびに古い岩を撤去して新しい半径で作り直せる形にする。
 // 2026/10/08 変更: 港を約347°→約203°へ移したので、「あき」も2か所に分けた。
 //   ・釣り桟橋(約312°): 300〜326°(以前は港の方角も含めて290〜360°を丸ごと開けていた)
-//   ・港(約203°): 190〜216°(14°刻みの岩196°と210°が、桟橋の通路の両脇に来るため外す)
+//   ・港(約203°): 190〜216°(通路の両脇に来る岩を外すため)
+// 2026/12/06 整理: 岩の間隔を14°→21°に広げ、大きさも少し小さくした(22個→16個)。
+// 21°刻みでは港の通路(約203°)の両脇は189°と210°で、210°はあきの中、189°は通路中心から
+// 約2.1離れて通路(幅±0.9)にかからない。釣り桟橋(約312°)も294°と315°で、315°はあきの中、
+// 294°は約2.7離れる。境界が見える役割は保ちつつ、岩の輪の圧迫感を減らす。
 // どちらも「その方角の桟橋で外へ通り抜けられる」ための開口なので、港/釣り桟橋を動かしたら必ず合わせること
 // (test_suite.js に、港の角度があきの中に入っているかの回帰テストがある)。
 const ISLAND_BOUNDARY_GAPS: Array<{ from: number; to: number }> = [
@@ -602,7 +612,8 @@ function buildBoundaryRocks(radius: number): void {
 
   const boundaryRadius = radius + 0.15; // 可動範囲のすぐ外側
   let rockIndex = 0;
-  for (let deg = 0; deg < 360; deg += 14) {
+  // 2026/12/06 整理: 間隔14°→21°(上記の理由。test_suite.js がこの刻みを読み取って通路の安全を検査する)
+  for (let deg = 0; deg < 360; deg += 21) {
     if (isInIslandBoundaryGap(deg)) continue;
     const savedAngle = islandBoundaryRockAngles[rockIndex];
     const angle: number = typeof savedAngle === 'number' && Number.isFinite(savedAngle) ? savedAngle : deg;
@@ -613,7 +624,7 @@ function buildBoundaryRocks(radius: number): void {
     const boundaryRock = buildRockClusterProp();
     boundaryRock.position.set(bx, 0, bz);
     boundaryRock.rotation.y = Math.random() * Math.PI * 2;
-    const rs = 0.36 + Math.random() * 0.18;
+    const rs = 0.32 + Math.random() * 0.14; // 2026/12/06 整理: 0.36〜0.54 → 0.32〜0.46 に少し小さく
     boundaryRock.scale.set(rs, rs, rs);
     islandScene.add(boundaryRock);
     islandBoundaryRocks.push(boundaryRock);
@@ -1072,7 +1083,7 @@ window.refreshIslandBoundary = refreshIslandBoundary;
 //       隠れて島の画面で一度も見えなかった(船が見えるのは出航演出だけ)。左奥なら、広場から
 //       奥に向かって歩く正面に桟橋と船が見える。ヒント文「左奥の 船」とも一致する。
 // 配置の根拠(角度は x=sin, z=cos 基準で約203°):
-//   ・外周の岩の並び(14°刻み)の196°と210°のちょうど真ん中(岩の「あき」は ISLAND_BOUNDARY_GAPS で確保)
+//   ・外周の岩の並び(21°刻み)の189°と210°の間(岩の「あき」は ISLAND_BOUNDARY_GAPS で確保)
 //   ・歩ける通路(幅±0.9)が、ガチャ・ダイヤショップの建物の当たり判定と、デコの置き場所に重ならない
 //     (デコ置き場所decoC3は 210°→222° に少しずらした。island-decoration.ts参照)
 //   ・島の中心から港までの距離は従来どおり約12.3(桟橋・歩ける通路・出航演出は全てここから計算される)

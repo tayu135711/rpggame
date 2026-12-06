@@ -116,7 +116,7 @@ function renderDenpaSignatureBox(fighter: Fighter): void {
   if (!equipped && owned.length === 0) {
     const hint = document.createElement('span');
     hint.className = 'denpa-signature-effect';
-    hint.textContent = `${def.speciesName} を たおしたり つかまえたりすると 手に入ることがあるよ`;
+    hint.textContent = `${def.speciesName} を たおしたり 弁当につめたりすると 手に入ることがあるよ`;
     btnWrap.appendChild(hint);
   }
 }
@@ -1770,7 +1770,7 @@ window.checkIslandMenuUnlockTutorials = checkIslandMenuUnlockTutorials;
 document.getElementById('btn-open-party')!.addEventListener('click', () => {
   renderPartyRoster({ locked: false });
   partyModal.style.display = 'flex';
-  if (typeof playBgm === 'function') playBgm(BGM_PATHS.gachaBox);
+  if (typeof playBgm === 'function') playBgm(BGM_PATHS.box);
 });
 
 // 2026/12/05 追加: 島メニューの「みため」。新規開始時と同じ選択画面を島からも開けるようにし、
@@ -1896,7 +1896,7 @@ function renderDexGrid() {
   // 戦闘で遭遇しないため discoveredMonsters に永遠に入らず、発見だけ満タンに届かなかった。
   // タケオは開始時からの仲間でセルも常時表示され、捕獲側でも +1 済みなので、発見側も同じく数える。
   const discoveredCount = discovered.size + (takeoProfile ? 1 : 0);
-  dexProgressEl.textContent = `発見 ${discoveredCount}/${totalDexCount} ・捕獲 ${caughtCount}/${totalDexCount}`;
+  dexProgressEl.textContent = `発見 ${discoveredCount}/${totalDexCount} ・弁当につめた ${caughtCount}/${totalDexCount}`;
 
   if (dexFilterBarEl) {
     const stageOptions = Array.from(new Set(ENEMY_TYPES.map((_: any, idx: number) => typeof getMonsterHomeStage === 'function' ? getMonsterHomeStage(idx) : null).filter(Boolean)))
@@ -1904,7 +1904,7 @@ function renderDexGrid() {
     dexFilterBarEl.innerHTML = `<label for="dex-filter-select">表示：</label><select id="dex-filter-select">
       <option value="all" ${dexFilter === 'all' ? 'selected' : ''}>すべて</option>
       <option value="unseen" ${dexFilter === 'unseen' ? 'selected' : ''}>未発見のみ</option>
-      <option value="uncaught" ${dexFilter === 'uncaught' ? 'selected' : ''}>未捕獲のみ</option>
+      <option value="uncaught" ${dexFilter === 'uncaught' ? 'selected' : ''}>つめてない子のみ</option>
       ${stageOptions.map(stage => `<option value="stage-${stage}" ${dexFilter === `stage-${stage}` ? 'selected' : ''}>${formatStageLabel(stage as number)}</option>`).join('')}
     </select>`;
     (document.getElementById('dex-filter-select') as HTMLSelectElement | null)?.addEventListener('change', (event) => {
@@ -2125,7 +2125,7 @@ function buildDexSignatureEquipHtml(type: any): string {
     ? `<div style="margin-top:4px;"><span class="dex-signature-name">${def.icon} ${escapeHtml(def.name)}</span> <span class="dex-signature-state" style="color:var(--green);">入手済み（所持 ${ownedCount}個）</span></div>
        <div style="margin-top:2px;">${escapeHtml(def.effectDesc)}</div>
        <div style="margin-top:2px; opacity:0.75;">付け替えは 仲間のステータス画面からできるよ</div>`
-    : `<div style="margin-top:4px; opacity:0.75;">？？？（${escapeHtml(def.speciesName)} を たおしたり つかまえたりすると 手に入ることがある）</div>`;
+    : `<div style="margin-top:4px; opacity:0.75;">？？？（${escapeHtml(def.speciesName)} を たおしたり 弁当につめたりすると 手に入ることがある）</div>`;
   return `
     <div class="dex-signature-box" style="padding:8px 10px; border:1.5px solid var(--ink); border-radius:10px; background:rgba(255,247,214,0.65); text-align:left; font-size:var(--fs-xs); line-height:1.6;">
       <div style="font-weight:800;">🎁 専用装備</div>
@@ -2150,8 +2150,8 @@ function renderDexDetailContent(type: any, idx: number, showEvolved: boolean) {
   let bodyHtml;
   if (!isCaught) {
     bodyHtml = type.uncatchable
-      ? `<div class="dex-detail-catch-tip">このモンスターは つかまえられない</div>すがたを見たことはあるけど、くわしい情報は まだ わからない……${buildDexLoreHtml(type)}`
-      : `まだ つかまえていない……つかまえると、くわしい情報が わかるようになるよ`;
+      ? `<div class="dex-detail-catch-tip">このモンスターは 弁当につめられない</div>すがたを見たことはあるけど、くわしい情報は まだ わからない……${buildDexLoreHtml(type)}`
+      : `まだ 弁当につめていない……弁当につめると、くわしい情報が わかるようになるよ`;
   } else {
     const knowledgeLine = (typeof getMonsterKnowledgeLine === 'function')
       ? getMonsterKnowledgeLine(type.name, 'dex')
@@ -2161,7 +2161,7 @@ function renderDexDetailContent(type: any, idx: number, showEvolved: boolean) {
     bodyHtml = `
       ${gapCatch ? `<div class="dex-detail-catch-tip">${gapCatch}</div>` : ''}
       ${knowledgeLine ? knowledgeLine : 'この子の豆知識は、まだ研究中みたい…'}
-      <div style="margin-top:8px; font-size:var(--fs-xs); opacity:0.7;">これまでに ${count}匹 つかまえた</div>
+      <div style="margin-top:8px; font-size:var(--fs-xs); opacity:0.7;">これまでに ${count}匹 弁当につめた</div>
       ${buildDexNutritionMemoHtml(type)}
       ${buildDexSignatureEquipHtml(type)}
       ${buildDexLoreHtml(type)}
@@ -2223,7 +2223,7 @@ function showDexNewRegistration(type: any, onClose?: (() => void) | null): void 
   `;
   // 豆知識もキャッチコピーも無いときは、空の枠だけが残らないよう枠ごと隠す
   triviaEl.style.display = triviaEl.textContent.trim() ? '' : 'none';
-  if (typeof SFX !== 'undefined' && typeof SFX.gacha === 'function') SFX.gacha();
+  if (typeof SFX !== 'undefined' && typeof SFX.fanfare === 'function') SFX.fanfare();
 
   const el = document.getElementById('dex-new-registration')! as
     HTMLElement & { _pendingOnClose?: (() => void) | null };

@@ -178,7 +178,7 @@ const VILLAGE_STORY: Record<number, VillageStory> = {
     grannyName: 'ケーキ屋のおばあさん', childName: 'ケーキ屋の子', signA: 'ケーキ屋', signB: 'こどもの家',
     granny: [
       'おや、見ない顔だね。ようこそ、ケーキの村へ。ゆっくりしていっておくれ。',
-      '甘いものは傷みやすいのが玉にきずでね。つかまえた子も、ほうっておくと だんだん鮮度が落ちてしまうんだよ。',
+      '甘いものは傷みやすいのが玉にきずでね。弁当につめた子も、ほうっておくと だんだん鮮度が落ちてしまうんだよ。',
       'そんなときは「ボックス」に預けるといい。冷蔵庫みたいなもので、預けているあいだは 傷みがゆっくりになるのさ。',
       '島に戻ったら、メニューの「パーティ」から 実際に預けてごらん。やり方は 画面でも 案内が出るよ。',
       VILLAGE_HINT_BACK,
@@ -339,7 +339,10 @@ function isVillageTownSpeaker(name: string): boolean {
   return [...Object.values(VILLAGE_STORY), VILLAGE_STORY_DEFAULT].some(v => v.grannyName === name || v.childName === name);
 }
 window.isVillageTownSpeaker = isVillageTownSpeaker;
-function vtTalk(name: string, texts: string[]): { name: string; text: string }[] { return texts.map(text => ({ name, text })); }
+// 2026/12/06 変更(タケオのボイス): voices を渡すと各行に台本IDが付く(タケオの行だけ渡す)
+function vtTalk(name: string, texts: string[], voices?: string[]): { name: string; text: string; voice?: string }[] {
+  return texts.map((text, i) => (voices && voices[i] ? { name, text, voice: voices[i] } : { name, text }));
+}
 
 // ===== 栄養の豆知識 (2026/12/03 追加) =====
 // 掲示板は読むたびに1つずつ順番に、村人(おばあさん・子ども)は村ごとに決まった1つを、
@@ -1139,8 +1142,10 @@ function vtWares(kind: 'item' | 'arms', th: VillageTheme): VillageWare[] {
       })),
     ];
   }
-  const r = Math.min(5, Math.max(1, th.rarity)) as Rarity;
-  const rUp = Math.min(5, r + 1) as Rarity;
+  // 2026/12/06 変更(装備拡充): 星5装備は店に置かず宝箱側で出す方針のため、
+  // 村のぶきやは星4までにする (テーマが星5の村も星4に丸める)。
+  const r = Math.min(4, Math.max(1, th.rarity)) as Rarity;
+  const rUp = Math.min(4, r + 1) as Rarity;
   const defs: { key: string; rarity: Rarity; part: EquipPartKey; pi: number; tag: string }[] = [
     { key: 'head', rarity: r, part: '頭', pi: 0, tag: '' },
     { key: 'body', rarity: r, part: '服', pi: 1, tag: '' },
@@ -1303,7 +1308,7 @@ function villageGateBlocked(): boolean {
       'おっと、ゲートの前に まず 村で準備だ。ダンジョンは 何が あるか 分からないからな。',
       `やることは あと ${todo.length}つ。${todo.join('。それと、')}。`,
       '建物の入口に近づくと出る「Z」の表示を押せば(スマホはタップ)、中に入れるぜ。',
-    ]));
+    ], ['takeo_083', 'takeo_084', 'takeo_085']));
   }
   return true;
 }
@@ -1358,7 +1363,7 @@ function vtStartFishPractice(): void {
   if (typeof showDialogue !== 'function') return;
   showDialogue([
     { name: 'おばあさん', text: 'おや、その宝箱には わしが釣ってきた アジが 入っておったじゃろ。いい魚じゃ、食べてみなされ。' },
-    { name: 'タケオ', text: '魚は タンパク質が豊富なんだ。甘いお菓子の敵は タンパク質が不足しがちだから、弱点に刺さるぞ。' },
+    { name: 'タケオ', voice: 'takeo_086', text: '魚は タンパク質が豊富なんだ。甘いお菓子の敵は タンパク質が不足しがちだから、弱点に刺さるぞ。' },
   ], () => {
     if (typeof (window as any).eatFishForTutorial === 'function') (window as any).eatFishForTutorial(VT_TUT_FISH_NAME);
     const f2 = (window as any).storyFlags;
@@ -1369,7 +1374,7 @@ function vtStartFishPractice(): void {
     if (typeof showDialogue === 'function') {
       showDialogue(vtTalk('タケオ', [
         'よし、胃袋に タンパク質が入ったな。戦闘で「特殊必殺技」を押せば、弱点ヒットが見られるはずだ。',
-      ]));
+      ], ['takeo_087']));
     }
   });
 }

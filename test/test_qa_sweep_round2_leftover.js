@@ -13,8 +13,8 @@
  *  (d) 編成ボーナスの配線は battle-commands.ts に7箇所(鮮度と同じ数)。6箇所目は必殺技の追撃
  *      (第1周QAの正当な追加)、7箇所目はこんらん中の味方の攻撃(R2-2で追加)。
  *      こんらん攻撃に編成ボーナスが実際に乗ることを実ダメージでも確かめる。
- *  (e) プレミアムそうびガチャ: 引く→結果表示→ボタンが戻る。例外でボタンが残らないことの
- *      正常系の確認(異常系の経路は静的に存在しないことを確認済み。R2-2 調査)。
+ *  (e) ガチャ削除(2026/12/06): ガチャモーダルが無く、栄養装備はダイヤショップの
+ *      直接購入(確認→ダイヤ20減算→星4・栄養の余韻つき装備)で買えることの確認。
  */
 const fs = require('fs');
 const path = require('path');
@@ -332,24 +332,28 @@ check('(d) こんらん攻撃: ボーナス+4%が乗り 1040 ダメージにな�
 ev('Math.random = window.__r2;');
 ev('endPartyFormationBonus();');
 
-// ======== (e) プレミアムそうびガチャ: 引いて結果が出てボタンが戻る ========
+// ======== (e) ガチャ削除: 栄養装備はダイヤショップの直接購入で買える ========
+check('(e) ガチャモーダルが存在しない', ev('document.getElementById("gacha-modal")') === null);
 const equipBefore = ev('playerEquipInventory.length');
 ev('diamonds = 50;');
-ev('document.getElementById("btn-gacha-pull").click()');
-check('(e) ガチャ: 確認ダイアログが出る', ev('confirmDialogOpen') === true);
+ev('renderDiamondShopList();');
+ev('document.getElementById("btn-buy-nutrition-equip-head").click()');
+check('(e) 栄養装備: 確認ダイアログが出る', ev('confirmDialogOpen') === true);
 ev('document.getElementById("btn-generic-confirm-yes").click()');
-check('(e) ガチャ: 演出中は「ひく」「とじる」ボタンが disabled になる',
-  ev('document.getElementById("btn-gacha-pull").disabled') === true
-  && ev('document.getElementById("btn-gacha-close").disabled') === true);
-await sleep(2600); // タメ演出は星5で 350+5*220=1450ms。余裕を見て待つ
-check('(e) ガチャ: 結果表示後にボタンが戻る(例外で残らない)',
-  ev('document.getElementById("btn-gacha-pull").disabled') === false
-  && ev('document.getElementById("btn-gacha-close").disabled') === false);
-check('(e) ガチャ: ダイヤが20減り、装備が1つ増える',
+check('(e) 栄養装備: ダイヤが20減り、装備が1つ増える',
   ev('diamonds') === 30 && ev('playerEquipInventory.length') === equipBefore + 1,
   'diamonds=' + ev('diamonds') + ' equips=' + ev('playerEquipInventory.length'));
-check('(e) ガチャ: 結果に「てにいれた」が出る',
-  /てにいれた/.test(ev('document.getElementById("gacha-result").textContent')));
+check('(e) 栄養装備: 星4・栄養の余韻つき・頭の装備が手に入る',
+  ev('playerEquipInventory[playerEquipInventory.length - 1].rarity') === 4
+  && ev('playerEquipInventory[playerEquipInventory.length - 1].specialEffect') === 'nutritionEcho'
+  && ev('playerEquipInventory[playerEquipInventory.length - 1].part') === '頭');
+ev('diamonds = 10;');
+ev('renderDiamondShopList();');
+ev('document.getElementById("btn-buy-nutrition-equip-feet").click()');
+ev('document.getElementById("btn-generic-confirm-yes").click()');
+check('(e) 栄養装備: ダイヤが足りなければ買えない',
+  ev('diamonds') === 10 && ev('playerEquipInventory.length') === equipBefore + 1,
+  'diamonds=' + ev('diamonds') + ' equips=' + ev('playerEquipInventory.length'));
 
 out.forEach(line => console.log(' [' + line.slice(0, 4) + '] ' + line.slice(5)));
 const failed = out.filter(x => x.startsWith('FAIL')).length;

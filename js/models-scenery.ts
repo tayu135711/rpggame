@@ -534,7 +534,7 @@ function buildIslandFountain() {
   return g;
 }
 
-/** ガチャの建物 (青い屋根、ダイヤの看板) */
+/** 食材合成屋の建物 (青い屋根。旧ガチャの建物を転用) */
 function buildShopBuilding() {
   const g = new THREE.Group();
   const wallMat = new THREE.MeshStandardMaterial({ color: 0x3f6fb0, flatShading: true, roughness: 0.9 });
@@ -567,7 +567,7 @@ function buildShopBuilding() {
   diamond.position.set(0, 1.35, 1.05);
   g.add(diamond);
 
-  const sign = buildSignboard('ガチャ', '#eaf3ff');
+  const sign = buildSignboard('合成', '#eaf3ff');
   sign.position.set(0, 1.85, 1.02);
   g.add(sign);
 

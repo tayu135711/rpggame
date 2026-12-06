@@ -1303,6 +1303,11 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
     const statusTargets = targets.filter((t: BattleEnemy) => t.hp > 0);
     applySkillStatusEffects(effSkillAtk, statusTargets, true);
   }
+  // 2026/12/06 追加(装備拡充): 攻撃時デバフ装備 (ねばねばエプロン) の判定。
+  // この技で攻撃した生き残りの敵ごとに1回ずつ抽選する。
+  if (typeof window.maybeApplyEquipDebuffOnHit === 'function') {
+    targets.filter((t: BattleEnemy) => t.hp > 0).forEach((t: BattleEnemy) => window.maybeApplyEquipDebuffOnHit!(fighter, t));
+  }
   if (skill.cleanseSelf) {
     if (typeof window.getAllFighters === 'function') {
       window.getAllFighters().forEach((f: Fighter) => { f.atkDebuffTurns = 0; f.atkDebuffMult = 1; f.bound = false; });
@@ -1704,6 +1709,8 @@ async function executeSingleAttackCore(fighter: Fighter, element: string | null)
   if (element && typeof window.spawnElementEffect === 'function') window.spawnElementEffect(targetMesh, element);
   if (typeof window.showDamagePopup === 'function') window.showDamagePopup(dmg, affinity > 1.0, false, 'enemy', normalCrit || elementCrit);
   updateHpBar();
+  // 2026/12/06 追加(装備拡充): 攻撃時デバフ装備 (ねばねばエプロン) の判定
+  if (typeof window.maybeApplyEquipDebuffOnHit === 'function') window.maybeApplyEquipDebuffOnHit(fighter, e);
 
   if (e.hp <= 0) {
     handleEnemyDefeated(e);
@@ -1730,6 +1737,8 @@ async function executeSingleAttackCore(fighter: Fighter, element: string | null)
     if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(targetMesh, { sourceMesh: model });
     if (typeof window.showDamagePopup === 'function') window.showDamagePopup(dmg, false, false, 'enemy');
     updateHpBar();
+    // 2026/12/06 追加(装備拡充): 追撃でも攻撃時デバフ装備の判定を行う
+    if (typeof window.maybeApplyEquipDebuffOnHit === 'function') window.maybeApplyEquipDebuffOnHit(fighter, e);
     if (e.hp <= 0) {
       handleEnemyDefeated(e);
       await wait(Math.max(200, motionEndAt - battleNow()));
@@ -2208,11 +2217,11 @@ function runBossVictorySequence(captured: boolean): void {
       if (typeof window.showToast === 'function') {
         if (chestSpawned) {
           window.showToast(captured
-            ? 'ボスをつかまえた！ 金の宝箱が出現した！ 取ってから しまにもどろう'
+            ? 'ボスを弁当につめた！ 金の宝箱が出現した！ 取ってから しまにもどろう'
             : 'ボスを倒した！ 金の宝箱が出現した！ 取ってから しまにもどろう');
         } else {
           window.showToast(captured
-            ? 'ボスをつかまえた！ (金の宝箱は もう取っているよ)'
+            ? 'ボスを弁当につめた！ (金の宝箱は もう取っているよ)'
             : 'ボスを倒した！ (金の宝箱は もう取っているよ)');
         }
       }
@@ -2481,7 +2490,7 @@ async function executeCapture(isInsuranceRetry: boolean = false): Promise<void> 
     const scentMult = (typeof window.SWEET_SCENT_CATCH_MULT === 'number') ? window.SWEET_SCENT_CATCH_MULT : 1.5;
     chance = Math.min(0.95, chance * scentMult);
     consumables.sweetScent--;
-    log('あまい香りが ただよっている！ つかまえやすくなった！');
+    log('あまい香りが ただよっている！ 弁当につめやすくなった！');
     if (typeof saveGame === 'function') saveGame(false);
   }
   const bossCatchPenalty = typeof window.BOSS_CATCH_PENALTY === 'number' ? window.BOSS_CATCH_PENALTY : 0.4;
@@ -2489,14 +2498,14 @@ async function executeCapture(isInsuranceRetry: boolean = false): Promise<void> 
   // 2026-12-02 変更(お弁当箱の捕獲演出): 結果は先に決めておき、演出で見せる。
   // 白いフラッシュだけだった投げの瞬間を、お弁当箱が飛んで敵が入る演出にした。
   const caught = Math.random() < chance;
-  log(`お弁当箱をなげた！ (成功率 約${Math.round(chance * 100)}%)`);
+  log(`お弁当箱をなげた！ (つめる成功率 約${Math.round(chance * 100)}%)`);
   if (typeof window.playBentoCaptureCinematic === 'function') {
     await window.playBentoCaptureCinematic(e, caught);
   }
   if (!battleState) return;
 
   if (caught) {
-    log(`やった！ ${e.type.name} をつかまえた！`);
+    log(`やった！ ${e.type.name} を弁当につめた！`);
     if (typeof window.HAPTICS !== 'undefined') window.HAPTICS.capture();
 
     const rollFloor: (minRarity: Rarity) => Rarity = (typeof window.rollRarityWithFloor === 'function')
@@ -2567,7 +2576,7 @@ async function executeCapture(isInsuranceRetry: boolean = false): Promise<void> 
     pendingRecruits.push({ fighter: captured, type: e.type });
     // 2026/12/06 追加: 図鑑「設定」の解放導出用に、捕獲時点のレベルも最高到達として残す
     if (typeof window.recordLoreMaxLevel === 'function') window.recordLoreMaxLevel(e.type.name, calcLv);
-    log(`${e.type.name} を つかまえた！ バトルがおわると なかまになるよ`);
+    log(`${e.type.name} を 弁当につめた！ バトルがおわると なかまになるよ`);
 
     const knowledgeLine = (typeof window.getMonsterKnowledgeLine === 'function')
       ? window.getMonsterKnowledgeLine(e.type.name, 'capture') : null;
@@ -2637,7 +2646,7 @@ async function executeCapture(isInsuranceRetry: boolean = false): Promise<void> 
     // 以前は分身すら消えず、雑魚が残ると勝利処理が走らなかった(たおしたときと同じ)。
     if (e.isBoss) removeBossSummonedMinions(e);
 
-    // 2026/12/03 追加(dn・ボスラッシュ): ラッシュのボスをつかまえたら、残りの敵も
+    // 2026/12/03 追加(dn・ボスラッシュ): ラッシュのボスを弁当につめたら、残りの敵も
     // 分身と同じく消える(たおしたときと同じ。勝利処理が止まらないように)。
     if ((e as any).isBossRush && typeof battleState !== 'undefined' && battleState && battleState.enemies) {
       const livingMinions = battleState.enemies.filter((m: BattleEnemy) => m !== e && m.alive);
@@ -2661,7 +2670,7 @@ async function executeCapture(isInsuranceRetry: boolean = false): Promise<void> 
       battleScopedTimeout(() => showPostBattlePopups(endBattle), 900);
     }
   } else {
-    log(`あ！お弁当箱から ${e.type.name} が でてしまった…`);
+    log(`あ！ 弁当につめられなかった… ${e.type.name} が お弁当箱から でてしまった！`);
 
     if (typeof consumables !== 'undefined' && consumables.catchInsurance > 0 && battleState) {
       const useInsurance = await confirmDiamondPrompt(

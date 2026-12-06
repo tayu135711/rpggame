@@ -1,9 +1,6 @@
 /* ---------------------------------------------------------
-   ガチャモーダル & 装備インベントリ
+   装備インベントリ
 --------------------------------------------------------- */
-const gachaModal    = document.getElementById('gacha-modal')!;
-const gachaResultEl = document.getElementById('gacha-result')!;
-
 /** プレイヤーの所持装備リスト */
 const playerEquipInventory: EquipItemLike[] = [];
 
@@ -49,7 +46,13 @@ function createEquipItem(rarity: Rarity, specialEffect?: string) {
  * 2026/12/06 拡張(Phase 4): 試練のボス報酬箱から特技変更装備を出すため、
  * spec.skillChangeKey をそのままアイテムに載せられるようにした。
  */
-function createFixedEquipItem(spec: { name: string; part: EquipPartKey; rarity: Rarity; specialEffect?: string; skillChangeKey?: string }) {
+function createFixedEquipItem(spec: { name: string; part: EquipPartKey; rarity: Rarity; specialEffect?: string; skillChangeKey?: string; effectEquipKey?: string }) {
+  // 2026/12/06 追加(装備拡充): ボス再戦の星5表 (BOSS_STAR5_DROP_TABLE) の
+  // 効果つき装備は、定義表から生成する (ステータス補正は statRarity で引く)。
+  if (spec.effectEquipKey) {
+    const effectItem = createEffectEquipItem(spec.effectEquipKey);
+    if (effectItem) return effectItem;
+  }
   const bonus = getEquipStat(spec.part, spec.rarity);
   return {
     id: performance.now() + Math.random(),
@@ -64,6 +67,31 @@ function createFixedEquipItem(spec: { name: string; part: EquipPartKey; rarity: 
   };
 }
 window.createFixedEquipItem = createFixedEquipItem;
+
+/**
+ * 2026/12/06 追加(装備拡充): 効果つき装備を1つ生成する。
+ * 定義 (config.ts の EFFECT_EQUIP_DEFS) から名前・部位・レア度を引き、
+ * ステータス補正は効果の価値ぶんを差し引いた statRarity の部位スケールから出す。
+ * アイテムは effectEquipKey と specialEffect (効果ID・表示用) を持つ。
+ * 所持リストへの追加は呼び出し側で行う。定義が無ければ null。
+ */
+function createEffectEquipItem(key: string) {
+  const def = (typeof getEffectEquipDef === 'function') ? getEffectEquipDef(key) : null;
+  if (!def) return null;
+  const bonus = getEquipStat(def.part, def.statRarity);
+  return {
+    id: performance.now() + Math.random(),
+    name: def.name,
+    part: def.part,
+    rarity: def.rarity,
+    hpBonus: bonus.hp,
+    atkBonus: bonus.atk,
+    specialEffect: def.effectId,
+    effectEquipKey: def.key,
+    equippedTo: null,
+  };
+}
+window.createEffectEquipItem = createEffectEquipItem;
 
 /**
  * 2026/12/06 追加(宝箱見直し Phase 4): 特技変更装備を1つ生成する。
@@ -120,10 +148,9 @@ window.createSkillChangeEquipItem = createSkillChangeEquipItem;
   });
 })();
 
-/* 2026/12/03 変更(バグ修正の弾): 通常そうびガチャ(300コイン)は廃止した(kani決定)。
- * ガチャはプレミアムそうびガチャ(ダイヤ20)とレア食材ガチャ(ダイヤ10)だけ残す。
- * 通常ガチャの入口だった openGachaModal() は削除。プレミアムの入口は
- * island-fusion.ts の openPremiumEquipGacha()(ダイヤショップからだけ開く)。 */
+/* 2026/12/06 変更(ガチャ削除): ガチャはすべて廃止した(kani決定)。
+ * 栄養の余韻つき星4装備はダイヤショップの直接購入(部位を選んで買う)に置き換え、
+ * レアなモンスターは弁当につめる・食材合成で手に入れる形に戻した。 */
 
 /* ---------------------------------------------------------
    アイテムショップ (どうぐや) — 2026/07/25 追加
@@ -696,7 +723,7 @@ function renderItemShopSellRows() {
       <div class="shop-item-row">
         <div>
           <div class="shop-item-name">売れる そうびが 無いよ</div>
-          <div class="shop-item-desc">${equippedCount > 0 ? 'いま持っているそうびは 全部だれかに装備されてるみたい。パーティ編成画面で外してから来てね' : 'ガチャや食材合成でそうびを手に入れると、ここで売れるようになるよ'}</div>
+          <div class="shop-item-desc">${equippedCount > 0 ? 'いま持っているそうびは 全部だれかに装備されてるみたい。パーティ編成画面で外してから来てね' : '宝箱やお店でそうびを手に入れると、ここで売れるようになるよ'}</div>
         </div>
       </div>`;
   }
@@ -1241,7 +1268,7 @@ let diamondShopTab: 'buy' | 'quiz' = 'buy';
  * ダイヤは貴重な通貨なのに、これまで1タップで即購入だったため、誤タップで
  * 取り返しがつかなかった。共通の確認ダイアログで「買う/やめる」を挟む。
  * コインの買い物は従来どおり確認なし(安価で、連打で買い足す使い方を妨げない)。
- * 星5ガチャはガチャ画面の「ひく」が実質の確認になるため、ここでは挟まない。
+ * (2026/12/06 ガチャ削除により、ダイヤの買い物はすべてここで確認する)
  */
 function confirmDiamondPurchase(message: string, yesLabel: string, onYes: () => void) {
   if (typeof openConfirmDialog === 'function') {
@@ -1276,10 +1303,24 @@ function renderDiamondShopList() {
     <div class="shop-item-row shop-section-title">特別装備</div>
     <div class="shop-item-row">
       <div>
-        <div class="shop-item-name">星5・栄養装備ガチャ</div>
-        <div class="shop-item-desc">星5確定。固有効果「栄養の余韻」がつく装備を1つひくよ</div>
+        <div class="shop-item-name">栄養の余韻の帽子（星4・頭）</div>
+        <div class="shop-item-desc">固有効果「栄養の余韻」がつく装備。部位を選んで買えるよ</div>
       </div>
-      ${renderPurchaseButton('btn-buy-special-equip-gacha', GACHA_COST_PREMIUM_EQUIP, `ダイヤ${GACHA_COST_PREMIUM_EQUIP}こでひく`, 'diamonds')}
+      ${renderPurchaseButton('btn-buy-nutrition-equip-head', DIAMOND_NUTRITION_EQUIP_PRICE, `ダイヤ${DIAMOND_NUTRITION_EQUIP_PRICE}こで買う`, 'diamonds')}
+    </div>
+    <div class="shop-item-row">
+      <div>
+        <div class="shop-item-name">栄養の余韻の服（星4・服）</div>
+        <div class="shop-item-desc">固有効果「栄養の余韻」がつく装備。部位を選んで買えるよ</div>
+      </div>
+      ${renderPurchaseButton('btn-buy-nutrition-equip-body', DIAMOND_NUTRITION_EQUIP_PRICE, `ダイヤ${DIAMOND_NUTRITION_EQUIP_PRICE}こで買う`, 'diamonds')}
+    </div>
+    <div class="shop-item-row">
+      <div>
+        <div class="shop-item-name">栄養の余韻のくつ（星4・足）</div>
+        <div class="shop-item-desc">固有効果「栄養の余韻」がつく装備。部位を選んで買えるよ</div>
+      </div>
+      ${renderPurchaseButton('btn-buy-nutrition-equip-feet', DIAMOND_NUTRITION_EQUIP_PRICE, `ダイヤ${DIAMOND_NUTRITION_EQUIP_PRICE}こで買う`, 'diamonds')}
     </div>
     <div class="shop-item-row shop-section-title">けいけんアップ</div>
     <div class="shop-item-row">
@@ -1289,26 +1330,18 @@ function renderDiamondShopList() {
       </div>
       ${renderPurchaseButton('btn-buy-exp-boost', DIAMOND_EXP_BOOST_PRICE, `ダイヤ${DIAMOND_EXP_BOOST_PRICE}こで買う`, 'diamonds')}
     </div>
-    <div class="shop-item-row shop-section-title">レア食材</div>
-    <div class="shop-item-row">
-      <div>
-        <div class="shop-item-name">レア食材ガチャ</div>
-        <div class="shop-item-desc">レアなモンスターが1体、ボックス(冷蔵庫)に届くよ。★3以上は確定！★が高いほど強いよ。</div>
-      </div>
-      ${renderPurchaseButton('btn-buy-rare-food-gacha', DIAMOND_RARE_FOOD_GACHA_PRICE, `ダイヤ${DIAMOND_RARE_FOOD_GACHA_PRICE}こでひく`, 'diamonds')}
-    </div>
-    <div class="shop-item-row shop-section-title">つかまえるサポート</div>
+    <div class="shop-item-row shop-section-title">弁当につめるサポート</div>
     <div class="shop-item-row">
       <div>
         <div class="shop-item-name">もういっかい！</div>
-        <div class="shop-item-desc">捕獲に しっぱいしたとき、その場でもう一度 なげなおせる (のこり ${insuranceCount}こ)</div>
+        <div class="shop-item-desc">弁当につめるのに しっぱいしたとき、その場でもう一度 なげなおせる (のこり ${insuranceCount}こ)</div>
       </div>
       ${renderPurchaseButton('btn-buy-catch-insurance', DIAMOND_CATCH_INSURANCE_PRICE, `ダイヤ${DIAMOND_CATCH_INSURANCE_PRICE}こで買う`, 'diamonds')}
     </div>
     <div class="shop-item-row">
       <div>
         <div class="shop-item-name">あまい香り</div>
-        <div class="shop-item-desc">次の1回の捕獲だけ、成功率が上がる (のこり ${sweetScentCount}回ぶん)</div>
+        <div class="shop-item-desc">次の1回だけ、つめる成功率が上がる (のこり ${sweetScentCount}回ぶん)</div>
       </div>
       ${renderPurchaseButton('btn-buy-sweet-scent', DIAMOND_SWEET_SCENT_PRICE, `ダイヤ${DIAMOND_SWEET_SCENT_PRICE}こで買う`, 'diamonds')}
     </div>
@@ -1337,9 +1370,17 @@ function renderDiamondShopList() {
   const expBoostBtn = document.getElementById('btn-buy-exp-boost')!;
   if (expBoostBtn) expBoostBtn.addEventListener('click', () =>
     confirmDiamondPurchase(`「けいけんブースト」を ダイヤ${DIAMOND_EXP_BOOST_PRICE}こで 買いますか？`, '買う', buyExpBoost));
-  const rareFoodBtn = document.getElementById('btn-buy-rare-food-gacha')!;
-  if (rareFoodBtn) rareFoodBtn.addEventListener('click', () =>
-    confirmDiamondPurchase(`レア食材ガチャを ダイヤ${DIAMOND_RARE_FOOD_GACHA_PRICE}こで ひきますか？`, 'ひく', buyRareFoodGacha));
+  // 2026/12/06 変更(ガチャ削除): 栄養の余韻つき星4装備は部位を選んで直接買う形にした
+  const nutritionEquipBtns: Array<[string, EquipPartKey, string]> = [
+    ['btn-buy-nutrition-equip-head', '頭', '栄養の余韻の帽子'],
+    ['btn-buy-nutrition-equip-body', '服', '栄養の余韻の服'],
+    ['btn-buy-nutrition-equip-feet', '足', '栄養の余韻のくつ'],
+  ];
+  nutritionEquipBtns.forEach(([id, part, name]) => {
+    const btn = document.getElementById(id)!;
+    if (btn) btn.addEventListener('click', () =>
+      confirmDiamondPurchase(`「${name}」を ダイヤ${DIAMOND_NUTRITION_EQUIP_PRICE}こで 買いますか？`, '買う', () => buyNutritionEquip(part, name)));
+  });
   const sweetScentBtn = document.getElementById('btn-buy-sweet-scent')!;
   if (sweetScentBtn) sweetScentBtn.addEventListener('click', () =>
     confirmDiamondPurchase(`「あまい香り」を ダイヤ${DIAMOND_SWEET_SCENT_PRICE}こで 買いますか？`, '買う', buySweetScent));
@@ -1347,15 +1388,6 @@ function renderDiamondShopList() {
   const willowispBtn = document.getElementById('btn-buy-decoration-willowisp')!;
   if (willowispBtn) willowispBtn.addEventListener('click', () =>
     confirmDiamondPurchase(`限定かざりもの「ウィルオウィスプ」を ダイヤ${DIAMOND_DECORATION_WILLOWISP_PRICE}こで 買いますか？`, '買う', buyWillOWispDecoration));
-  const specialEquipBtn = document.getElementById('btn-buy-special-equip-gacha')!;
-  if (specialEquipBtn) specialEquipBtn.addEventListener('click', () => {
-    if (diamonds < GACHA_COST_PREMIUM_EQUIP) {
-      showToast('ダイヤが たりないよ！');
-      return;
-    }
-    closeDiamondShop();
-    if (typeof window.openPremiumEquipGacha === 'function') window.openPremiumEquipGacha();
-  });
   const quizBtn = document.getElementById('btn-shop-quiz-start')!;
   if (quizBtn) quizBtn.addEventListener('click', openShopQuiz);
   if (diamondPanel) diamondPanel.scrollTop = prevScrollTop;
@@ -1411,7 +1443,7 @@ function buySweetScent() {
   if (typeof SFX !== 'undefined' && typeof SFX.coin === 'function') SFX.coin(); // 2026/12/04 SE監査: 売買の成立音(他のコイン場面と同じ)
   if (typeof consumables !== 'undefined') consumables.sweetScent = (consumables.sweetScent || 0) + 1;
   updateCurrencyUI();
-  showToast('あまい香りを 買った！ つぎの捕獲だけ 成功率アップ！');
+  showToast('あまい香りを 買った！ つぎの1回だけ つめる成功率アップ！');
   if (diamondShopDialogueEl) diamondShopDialogueEl.textContent = 'つぎにお弁当箱を投げるとき、成功しやすくなるよ！';
   if (typeof saveGame === 'function') saveGame(false);
   renderDiamondShopList();
@@ -1437,77 +1469,24 @@ function buyWillOWispDecoration() {
   renderDiamondShopList();
 }
 
-// 2026/12/02 追加(ダイヤショップ刷新): レア食材ガチャ。レアなモンスター1体がボックス(冷蔵庫)に届く。
-// 仲間はふつうバトル内の捕獲だけで手に入る決まりだったが、これは「食材」として冷蔵庫に届く特別なもの。
-// ボスと捕獲できない子は出ない。レア度は★3以上確定。レベルはパーティの平均くらいにする。
-function buyRareFoodGacha() {
+// 2026/12/06 変更(ガチャ削除): 栄養の余韻つき星4装備の直接購入。
+// 旧プレミアムそうびガチャ(ダイヤ20で星4・栄養の余韻を抽選)の置き換えで、
+// 部位を選んで確定で買える。価格は旧ガチャと同じ20ダイヤで、ダイヤの使い道を保つ。
+function buyNutritionEquip(part: EquipPartKey, name: string) {
   if (!diamondShopUiReady) return;
-  const price = (typeof DIAMOND_RARE_FOOD_GACHA_PRICE === 'number') ? DIAMOND_RARE_FOOD_GACHA_PRICE : 10;
+  const price = (typeof DIAMOND_NUTRITION_EQUIP_PRICE === 'number') ? DIAMOND_NUTRITION_EQUIP_PRICE : 20;
   if (diamonds < price) {
     showToast('ダイヤが たりないよ！');
     if (diamondShopDialogueEl) diamondShopDialogueEl.textContent = 'おっと、ダイヤが たりないみたいだね…';
     return;
   }
-  const bossIdx = new Set(Object.values((typeof STAGE_BOSS_TYPE_IDX !== 'undefined') ? STAGE_BOSS_TYPE_IDX : {}));
-  // 2026/12/03 修正(バグ修正の弾・E1): プールは「解放済みステージの種族」だけにする。
-  // 未解放ステージの種族や、出現ステージが分からない種族(進化形など)は出さない。
-  const isStageReleasedForGacha = (stageNo: number): boolean => {
-    if (stageNo >= 100) {
-      return (typeof isEventStageUnlocked === 'function') ? isEventStageUnlocked(stageNo) : false;
-    }
-    const st = (typeof STAGES !== 'undefined') ? STAGES.find((s: any) => s.no === stageNo) : null;
-    return !!st && !!st.unlocked;
-  };
-  const pool = (typeof ENEMY_TYPES !== 'undefined' ? ENEMY_TYPES : [])
-    .filter((t: any, idx: number) => {
-      if (!t || t.uncatchable || bossIdx.has(idx)) return false;
-      const home = (typeof getMonsterHomeStage === 'function') ? getMonsterHomeStage(idx) : null;
-      if (home == null) return false;
-      return isStageReleasedForGacha(home);
-    });
-  if (!pool.length) {
-    showToast('いまは ひけないみたい…');
-    return;
-  }
-  const type = pool[Math.floor(Math.random() * pool.length)];
   diamonds -= price;
   if (typeof SFX !== 'undefined' && typeof SFX.coin === 'function') SFX.coin(); // 2026/12/04 SE監査: 売買の成立音(他のコイン場面と同じ)
-  const rollFloor = (typeof window.rollRarityWithFloor === 'function') ? window.rollRarityWithFloor : () => 3;
-  const rarity = rollFloor(3);
-  const fighters = (typeof TRAINER !== 'undefined' ? [TRAINER] : []).concat((typeof party !== 'undefined') ? party : []);
-  const avgLevel = fighters.length
-    ? Math.max(1, Math.round(fighters.reduce((s: number, f: any) => s + (f.level || 1), 0) / fighters.length))
-    : 1;
-  const captureBaseHp = (typeof type.captureBaseHp === 'number') ? type.captureBaseHp : (type.baseHp as number);
-  const recruitStats = (typeof window.calcRecruitStats === 'function')
-    ? window.calcRecruitStats(captureBaseHp, false)
-    : { maxHp: Math.round(captureBaseHp * 1.15), hp: Math.round(captureBaseHp * 1.15 * 0.8), atk: Math.round(5 + captureBaseHp / 9) };
-  // 2026/12/03 追加(バグ修正の弾・E1): レア度がステータスに反映されるようにする。
-  // ★3=そのまま、★4=HP・攻撃×1.1、★5=HP・攻撃×1.25(ガチャの目玉として)。
-  const rarityMult = rarity >= 5 ? 1.25 : rarity >= 4 ? 1.1 : 1;
-  recruitStats.maxHp = Math.round(recruitStats.maxHp * rarityMult);
-  recruitStats.hp = Math.round(recruitStats.maxHp * 0.8);
-  recruitStats.atk = Math.round(recruitStats.atk * rarityMult);
-  const mpMax = (typeof window.calcMaxMp === 'function') ? window.calcMaxMp(avgLevel) : 30;
-  const fighter: Fighter = {
-    name: type.name as string, color: type.color,
-    hp: recruitStats.hp, maxHp: recruitStats.maxHp, atk: recruitStats.atk,
-    typeRef: type, element: type.element, level: avgLevel, exp: 0, rarity,
-    mp: mpMax, maxMp: mpMax, equips: { 頭: null, 服: null, 足: null },
-  };
-  if (typeof window.initFreshness === 'function') window.initFreshness(fighter);
-  // 2026/12/03 修正(バグ修正の弾・E1): 表示どおり、必ずボックス(冷蔵庫)に届ける。
-  // 旧: パーティに空きがあれば直接パーティに入っていた(表示と違う)。
-  if (typeof box !== 'undefined') box.push(fighter);
-  // 2026/12/03 追加(バグ修正の弾・E1): 初めての種族なら、図鑑のマイルストーンも見る(捕獲と同じ)。
-  if (typeof window.markMonsterCaught === 'function') {
-    const isFirstCatch = window.markMonsterCaught(type.name);
-    if (isFirstCatch && typeof window.checkDexMilestones === 'function') window.checkDexMilestones();
-  }
-  if (typeof updatePartyPanel === 'function') updatePartyPanel();
+  const newEquip = createFixedEquipItem({ name, part, rarity: 4, specialEffect: 'nutritionEcho' });
+  playerEquipInventory.push(newEquip);
   updateCurrencyUI();
-  showToast(`レア食材ガチャ！ ${type.name}（★${rarity}）を手に入れた！`);
-  if (diamondShopDialogueEl) diamondShopDialogueEl.textContent = `おめでとう！ ${type.name}が 冷蔵庫に届いたよ！`;
+  showToast(`「${name}」を 買った！`);
+  if (diamondShopDialogueEl) diamondShopDialogueEl.textContent = '栄養の余韻つきの特別な装備だよ！パーティ編成で付けてみてね！';
   if (typeof saveGame === 'function') saveGame(false);
   renderDiamondShopList();
 }

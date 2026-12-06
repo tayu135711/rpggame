@@ -222,7 +222,7 @@ function finishShrineQuiz() {
 }
 window.finishShrineQuiz = finishShrineQuiz;
 
-function showShrineResult(isFullClear: boolean, onClose: () => void, equipName: string | null, correctCount: number) {
+function showShrineResult(isFullClear: boolean, onClose: () => void, rewardLabel: string | null, correctCount: number) {
   if (typeof dialogueOpen !== 'undefined') dialogueOpen = true;
   window.dialogueOpen = true; // 2026/09/01 追加
   const modal = document.getElementById('shrine-result-modal')!;
@@ -244,7 +244,7 @@ function showShrineResult(isFullClear: boolean, onClose: () => void, equipName: 
   } else {
     icon.textContent = '宝';
     title.textContent = `${correctCount}問 正解！`;
-    body.innerHTML = `知識の報酬として<br>「${equipName}」を てにいれた！`;
+    body.innerHTML = `知識の報酬として<br>「${rewardLabel}」を てにいれた！`;
     if (typeof SFX !== 'undefined' && typeof SFX.chest === 'function') SFX.chest();
   }
 

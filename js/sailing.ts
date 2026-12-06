@@ -148,6 +148,29 @@ const SAIL_CAM_FEEDFORWARD = 0.55;
 /** カメラの注視方向の先読み (旋回速度×これ、最大 SAIL_CAM_LEAD_MAX) */
 const SAIL_CAM_LEAD = 0.16;
 const SAIL_CAM_LEAD_MAX = 0.28;
+/**
+ * 航行カメラの構図 (2026/12/06: スライムもりもり3の航行画面をお手本に、
+ * 船のすぐ後ろ・低い位置から船越しに前方を見る追尾カメラへ変更)。
+ * 旧: 距離12.5・高さ5.6・注視点は前方5.5・高さ1.1・FOV45。
+ * 近づけた分、FOVを広げて島・岩礁・魚影への見通しを確保する。
+ * 船の成長 (マスト最大高さ約2.85) とパーツ装着時でも、船尾の水面との
+ * 境目が画面下部に収まり、マスト先端が画面上部に収まる値にしてある。
+ */
+const SAIL_CAM_DIST = 5.6;
+const SAIL_CAM_HEIGHT = 2.9;
+const SAIL_CAM_LOOK_AHEAD = 4.2;
+const SAIL_CAM_LOOK_HEIGHT = 1.05;
+const SAIL_CAM_BASE_FOV = 55;
+/**
+ * 横に長い画面 (スマホ横持ち等、アスペクト比1.9超) 用の補正。縦が短い分、
+ * 上部の航行HUDとマストが重なりやすいため、注視点を上げて船を画面下寄りに置き、
+ * FOVを少し広げて船尾が下端で切れないようにする。
+ */
+const SAIL_CAM_WIDE_ASPECT = 1.9;
+const SAIL_CAM_WIDE_LOOK_HEIGHT = 1.95;
+const SAIL_CAM_WIDE_FOV = 60;
+/** カメラ位置の追従の速さ (1/s)。近いカメラでも旋回に置いていかれないよう旧来より速くする */
+const SAIL_CAM_POS_FOLLOW_RATE = 12;
 /** 上陸/帰港の確認を出す距離 */
 const SAIL_PROMPT_RADIUS = 7.5;
 
@@ -349,6 +372,26 @@ function sailCamYawStep(camYaw: number, heading: number, turnVel: number, dt: nu
   let step = (diff * SAIL_CAM_FOLLOW_GAIN + turnVel * SAIL_CAM_FEEDFORWARD) * dt;
   if (Math.abs(turnVel) < 0.1 && Math.abs(step) > Math.abs(diff)) step = diff;
   return camYaw + step;
+}
+
+/**
+ * 航行カメラの目標位置と注視点。船のすぐ後ろ (船尾から約4.6)・低い位置に置き、
+ * 船越しに前方の海・島・岩礁が見える構図にする。純粋関数 (テスト用)。
+ */
+function sailCameraFrame(boatX: number, boatZ: number, camYaw: number, aspect: number = 1.6): {
+  x: number; y: number; z: number; lookX: number; lookY: number; lookZ: number; fov: number;
+} {
+  const sx = Math.sin(camYaw), cz = Math.cos(camYaw);
+  const wide = aspect > SAIL_CAM_WIDE_ASPECT;
+  return {
+    x: boatX - sx * SAIL_CAM_DIST,
+    y: SAIL_CAM_HEIGHT,
+    z: boatZ - cz * SAIL_CAM_DIST,
+    lookX: boatX + sx * SAIL_CAM_LOOK_AHEAD,
+    lookY: wide ? SAIL_CAM_WIDE_LOOK_HEIGHT : SAIL_CAM_LOOK_HEIGHT,
+    lookZ: boatZ + cz * SAIL_CAM_LOOK_AHEAD,
+    fov: wide ? SAIL_CAM_WIDE_FOV : SAIL_CAM_BASE_FOV,
+  };
 }
 
 /**
@@ -1766,6 +1809,25 @@ function sailFadeFromBlack(ms: number): void {
   requestAnimationFrame(() => fadeEl.classList.add('hidden'));
 }
 
+/**
+ * 航行カメラを目標構図へ即座に合わせる。出航時と海域ゲート通過時に使い、
+ * 遠くからカメラが飛んでくる遷移を見せない (近いカメラでは特に目立つため)。
+ */
+function sailSnapCameraToFrame(): void {
+  const boat = sailBoat();
+  if (!boat || typeof islandCamera === 'undefined' || !islandCamera) return;
+  const frame = sailCameraFrame(boat.position.x, boat.position.z, sailCamYaw, islandCamera.aspect);
+  islandCamera.position.set(frame.x, frame.y, frame.z);
+  islandCamera.lookAt(frame.lookX, frame.lookY, frame.lookZ);
+  const wantFov = (typeof (window as any).getPortraitFov === 'function')
+    ? (window as any).getPortraitFov(frame.fov, islandCamera.aspect)
+    : frame.fov;
+  if (Math.abs(islandCamera.fov - wantFov) > 0.01) {
+    islandCamera.fov = wantFov;
+    islandCamera.updateProjectionMatrix();
+  }
+}
+
 /** 航行モードに入る。ステージ選択の「船で出航する」から呼ばれる */
 function startSailing(): void {
   if (sailingActive || sailTransitioning) return;
@@ -1850,6 +1912,7 @@ function startSailing(): void {
 
   sailingActive = true;
   sailApplyAreaVisibility();
+  sailSnapCameraToFrame(); // 出航の最初の1フレームから船のすぐ後ろの構図にする
   if (typeof showToast === 'function') {
     showToast('⛵ 出航！ 島に近づくと上陸できるよ。港にもどると無料で帰れる');
   }
@@ -1953,6 +2016,7 @@ function sailTravelThroughGate(gate: SailGateDef): void {
     sailDeclinedKey = null;
     sailGateCooldownUntil = performance.now() + 1500;
     sailApplyAreaVisibility();
+    sailSnapCameraToFrame(); // 暗転の間にカメラも新しい海域の船の後ろへ移す
     sailTransitioning = false;
     sailFadeFromBlack(450);
     if (typeof showToast === 'function') {
@@ -2283,7 +2347,7 @@ function sailLandSeaFish(success: boolean): void {
 }
 
 function sailShowSeaFishCutin(caught: { name: string; sizeCm: number }): void {
-  if (typeof SFX !== 'undefined' && typeof SFX.gacha === 'function') SFX.gacha();
+  if (typeof SFX !== 'undefined' && typeof SFX.fanfare === 'function') SFX.fanfare();
   if (typeof (window as any).showFishCatchCutin === 'function') (window as any).showFishCatchCutin(caught);
   if (typeof (window as any).showFishSpoilHintOnce === 'function') (window as any).showFishSpoilHintOnce();
 }
@@ -2940,19 +3004,16 @@ function updateSailing(dt: number): void {
   // --- 主人公は航行中は表示しない (startSailing で visible=false 済み。
   // 船だけが映る画にするため、甲板への追随配置もしない) ---
 
-  // --- カメラ (船の後ろ・低めから水平寄りに。船が主役の画にする。
+  // --- カメラ (船のすぐ後ろ・低い位置から船越しに前方を見る追尾カメラ。
+  // スライムもりもり3の航行画面をお手本に、船が画面下部に大きく映る構図。
   // 向きは旋回速度への先読みつきで追い、旋回中も船が中央付近に収まる) ---
   sailCamYaw = sailCamYawStep(sailCamYaw, sailHeading, sailTurnVel, dt);
-  const camDist = 12.5, camHeight = 5.6;
-  const camTarget = new THREE.Vector3(
-    boat.position.x - Math.sin(sailCamYaw) * camDist,
-    camHeight,
-    boat.position.z - Math.cos(sailCamYaw) * camDist
-  );
-  islandCamera.position.lerp(camTarget, 1 - Math.exp(-5 * dt));
-  islandCamera.lookAt(boat.position.x + Math.sin(sailCamYaw) * 5.5, 1.1, boat.position.z + Math.cos(sailCamYaw) * 5.5);
+  const camFrame = sailCameraFrame(boat.position.x, boat.position.z, sailCamYaw, islandCamera.aspect);
+  const camTarget = new THREE.Vector3(camFrame.x, camFrame.y, camFrame.z);
+  islandCamera.position.lerp(camTarget, 1 - Math.exp(-SAIL_CAM_POS_FOLLOW_RATE * dt));
+  islandCamera.lookAt(camFrame.lookX, camFrame.lookY, camFrame.lookZ);
   if (typeof (window as any).getPortraitFov === 'function') {
-    const wantFov = (window as any).getPortraitFov(45, islandCamera.aspect);
+    const wantFov = (window as any).getPortraitFov(camFrame.fov, islandCamera.aspect);
     if (Math.abs(islandCamera.fov - wantFov) > 0.01) {
       islandCamera.fov = wantFov;
       islandCamera.updateProjectionMatrix();

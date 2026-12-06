@@ -2333,6 +2333,10 @@ function returnToIslandAfterBoss(): void {
     // あるが呼ばれていなかった)を鳴らす。帰還で自動回復は無いので、ここでは「帰還のジングル」として使う。
     if (typeof window.SFX !== 'undefined' && typeof window.SFX.inn === 'function') window.SFX.inn();
     if (typeof window.showToast === 'function') window.showToast('しまに戻ってきた！');
+    // 2026/12/06 追加(クリア演出): クリアの保留データがあれば、島で「仲間全員で喜ぶ
+    // 一幕→リザルト」を再生する。エンディングが先に流れる場合は、閉じたあとに
+    // この openIsland が呼ばれるので、一幕もエンディングの後に回る。
+    if (typeof window.playStageClearCelebrationIfPending === 'function') window.playStageClearCelebrationIfPending();
   };
   // 2026/11/20 追加: ステージ16を最後までクリアした初回だけ、島へ戻る前にエンディング(スタッフロール)を流す。
   // 流している間も、閉じたあとに必ず openIsland が呼ばれる(ending.ts)。

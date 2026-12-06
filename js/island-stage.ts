@@ -212,6 +212,215 @@ let islandPlayerCookingAnimation: {
   eyes: { open: boolean; blink: boolean };
 } | null = null;
 
+/* ---------------------------------------------------------
+   ステージクリアのお祝い一幕 (2026/12/06 追加)
+   ボスを倒して島へ戻ると、仲間全員が集まってカメラの方を向き、そろって喜ぶ
+   (電波人間の動画が手本)。動きは戦闘の勝利ポーズ (computeVictoryPose) を流用する。
+   クリアの保存・解放は battle-commands.ts の finishClear で完了済みで、
+   ここは保留データ (window.pendingStageClearCelebration) を消費して
+   演出とリザルト表示だけを行う。演出を途中で閉じても処理は二重に走らない。
+--------------------------------------------------------- */
+interface IslandClearCelebrationEntry {
+  model: any;
+  index: number;
+  height: number;
+  isHero: boolean;
+  baseRotationY: number;
+  basePosY: number;
+  prevBlockyMixerPaused: any;
+}
+interface IslandClearCelebrationState {
+  startedAt: number;
+  entries: IslandClearCelebrationEntry[];
+  payload: { stageNo: number | null; stageName: string; loot: any[]; hadChest: boolean };
+  finished: boolean;
+}
+let islandClearCelebration: IslandClearCelebrationState | null = null;
+let clearCelebrationWaitTimer: number | null = null;
+
+function measureCelebrationModelHeight(model: any): number {
+  try {
+    const box = new THREE.Box3().setFromObject(model);
+    const h = box.max.y - box.min.y;
+    return (Number.isFinite(h) && h > 0.1) ? h : 1.05;
+  } catch (e) { return 1.05; }
+}
+
+/**
+ * 帰還直後に呼ばれる入口。会話・ログインボーナス・メニュー等が開いている間は
+ * 少し待ってから始め、それらが閉じない/島を離れた場合は一幕を諦める
+ * (クリア自体は保存済みなので、諦めても進行には影響しない)。
+ */
+function playStageClearCelebrationIfPending(): void {
+  if (!(window as any).pendingStageClearCelebration) return;
+  if (clearCelebrationWaitTimer != null) return; // 既に開始待ち
+  const waitStartedAt = performance.now();
+  const tryStart = () => {
+    clearCelebrationWaitTimer = null;
+    const payload = (window as any).pendingStageClearCelebration;
+    if (!payload) return;
+    const islandEl = document.getElementById('island-overlay');
+    if (!islandEl || islandEl.style.display === 'none') {
+      (window as any).pendingStageClearCelebration = null;
+      return;
+    }
+    const loginBonus = document.getElementById('login-bonus-modal');
+    const blocked =
+      (typeof dialogueOpen !== 'undefined' && dialogueOpen) ||
+      (!!loginBonus && loginBonus.style.display === 'flex') ||
+      isIslandMenuOpen() ||
+      !!islandClearCelebration || !!islandPlayerEatAnimation || !!islandPlayerCookingAnimation;
+    if (blocked) {
+      // ログインボーナスや装備ガイドを読み終わるまで待てるよう、猶予は長めに取る
+      if (performance.now() - waitStartedAt < 45000) {
+        clearCelebrationWaitTimer = window.setTimeout(tryStart, 300);
+      } else {
+        (window as any).pendingStageClearCelebration = null;
+      }
+      return;
+    }
+    // 消費は開始前に確定させる (二重再生防止)
+    (window as any).pendingStageClearCelebration = null;
+    playStageClearCelebration(payload);
+  };
+  clearCelebrationWaitTimer = window.setTimeout(tryStart, 700);
+}
+(window as any).playStageClearCelebrationIfPending = playStageClearCelebrationIfPending;
+
+function playStageClearCelebration(payload: IslandClearCelebrationState['payload']): void {
+  const hero: any = (window as any).islandPlayer;
+  const scene: any = (window as any).islandScene;
+  if (!hero || !scene || typeof (window as any).computeVictoryPose !== 'function') {
+    showStageClearCelebrationResult(payload);
+    return;
+  }
+  const entries: IslandClearCelebrationEntry[] = [{
+    model: hero, index: 0, height: measureCelebrationModelHeight(hero), isHero: true,
+    baseRotationY: hero.rotation.y, basePosY: hero.position.y,
+    prevBlockyMixerPaused: hero.userData ? hero.userData.blockyMixerPaused : undefined,
+  }];
+  if (hero.userData) hero.userData.blockyMixerPaused = true;
+  const fighters: any[] = (typeof (window as any).getAllFighters === 'function') ? ((window as any).getAllFighters() || []) : [];
+  let slot = 0;
+  for (const f of fighters) {
+    if (!f || f.isTrainer) continue;
+    const tr = f.typeRef;
+    if (!tr) continue;
+    let model: any = null;
+    try {
+      if (f.evolved && typeof tr.evolvedBuild === 'function') model = tr.evolvedBuild({ ally: true });
+      else if (typeof tr.build === 'function') model = tr.build({ ally: true, hatless: !!(f.equips && f.equips['頭']) });
+    } catch (e) { model = null; }
+    if (!model) continue;
+    if (typeof (window as any).enhanceCharacterModel === 'function') {
+      try { (window as any).enhanceCharacterModel(model, { outlineColor: 0x272447, accentColor: 0xfff2cf }); } catch (e) { /* 強調表示なしでも続ける */ }
+    }
+    if (typeof attachEquipmentVisuals === 'function') {
+      try { attachEquipmentVisuals(model, f); } catch (e) { /* 装備見た目なしでも続ける */ }
+    }
+    const s = (typeof (window as any).companionScaleFor === 'function') ? (window as any).companionScaleFor(model, 'island') : 0.48;
+    model.scale.set(s, s, s);
+    slot++;
+    const side = slot % 2 === 1 ? -1 : 1;
+    const rank = Math.ceil(slot / 2);
+    model.position.set(
+      hero.position.x + side * (0.95 + (rank - 1) * 0.85),
+      0,
+      hero.position.z + 0.3 - (rank - 1) * 0.5
+    );
+    model.rotation.y = Math.PI;
+    scene.add(model);
+    entries.push({
+      model, index: slot, height: measureCelebrationModelHeight(model), isHero: false,
+      baseRotationY: Math.PI, basePosY: 0, prevBlockyMixerPaused: undefined,
+    });
+    if (typeof (window as any).setCharacterEmotion === 'function') (window as any).setCharacterEmotion(model, 'happy', 2800);
+  }
+  if (typeof (window as any).setCharacterEmotion === 'function') (window as any).setCharacterEmotion(hero, 'happy', 2800);
+  islandClearCelebration = { startedAt: performance.now(), entries, payload, finished: false };
+  const overlay = document.getElementById('stage-clear-celebration');
+  const stageEl = document.getElementById('stage-clear-celebration-stage');
+  if (stageEl) stageEl.textContent = payload.stageName ? `${payload.stageName} クリア！` : 'ステージクリア！';
+  if (overlay) {
+    overlay.classList.remove('show');
+    void overlay.offsetWidth; // アニメーションを頭から再生し直す
+    overlay.classList.add('show');
+  }
+  if (typeof window.SFX !== 'undefined' && typeof window.SFX.stageClearFanfare === 'function') window.SFX.stageClearFanfare();
+  window.addEventListener('pointerdown', skipStageClearCelebration);
+  window.addEventListener('keydown', skipStageClearCelebrationKey);
+}
+
+function updateStageClearCelebration(now: number): void {
+  const state = islandClearCelebration;
+  if (!state) return;
+  const stagger = typeof (window as any).VICTORY_POSE_STAGGER_MS === 'number' ? (window as any).VICTORY_POSE_STAGGER_MS : 90;
+  const poseMs = typeof (window as any).VICTORY_POSE_MS === 'number' ? (window as any).VICTORY_POSE_MS : 1500;
+  const total = poseMs + stagger * Math.max(0, state.entries.length - 1) + 650;
+  const elapsed = now - state.startedAt;
+  for (const entry of state.entries) {
+    const model = entry.model;
+    if (typeof (window as any).updateCharacterPresentation === 'function') (window as any).updateCharacterPresentation(model, now);
+    const t = Math.max(0, elapsed - entry.index * stagger);
+    const pose = (window as any).computeVictoryPose(t, entry.index);
+    model.rotation.y = pose.rotY;
+    model.position.y = entry.basePosY + pose.y * (entry.height / 1.69);
+    const ud = model.userData;
+    if (ud && ud.armL && ud.armR) {
+      ud.armL.rotation.x = -2.9 * pose.arm;
+      ud.armR.rotation.x = -2.9 * pose.arm;
+      ud.armL.rotation.z = -pose.spread;
+      ud.armR.rotation.z = pose.spread;
+    }
+  }
+  if (elapsed >= total) finishStageClearCelebration();
+}
+
+function finishStageClearCelebration(): void {
+  const state = islandClearCelebration;
+  if (!state || state.finished) return;
+  state.finished = true;
+  islandClearCelebration = null;
+  window.removeEventListener('pointerdown', skipStageClearCelebration);
+  window.removeEventListener('keydown', skipStageClearCelebrationKey);
+  const overlay = document.getElementById('stage-clear-celebration');
+  if (overlay) overlay.classList.remove('show');
+  const scene: any = (window as any).islandScene;
+  for (const entry of state.entries) {
+    const model = entry.model;
+    const ud = model.userData;
+    if (ud && ud.armL && ud.armR) {
+      ud.armL.rotation.set(0, 0, 0);
+      ud.armR.rotation.set(0, 0, 0);
+    }
+    model.position.y = entry.basePosY;
+    if (entry.isHero) {
+      model.rotation.y = entry.baseRotationY;
+      if (ud) ud.blockyMixerPaused = entry.prevBlockyMixerPaused;
+    } else {
+      if (scene) scene.remove(model);
+      if (typeof (window as any).disposeModel === 'function') (window as any).disposeModel(model);
+    }
+  }
+  showStageClearCelebrationResult(state.payload);
+}
+
+function showStageClearCelebrationResult(payload: IslandClearCelebrationState['payload']): void {
+  if (typeof (window as any).showStageClearResultModal === 'function') {
+    (window as any).showStageClearResultModal(payload.loot || [], payload.stageName || '', undefined, 'とじる');
+  }
+}
+
+function skipStageClearCelebration(): void {
+  // 開始直後の誤タップ (帰還操作の残りなど) で即終了しないよう少しだけ猶予を置く
+  if (islandClearCelebration && performance.now() - islandClearCelebration.startedAt > 400) finishStageClearCelebration();
+}
+function skipStageClearCelebrationKey(e: KeyboardEvent): void {
+  if (!islandClearCelebration) return;
+  if (performance.now() - islandClearCelebration.startedAt <= 400) return;
+  if (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape' || e.key === 'z' || e.key === 'Z') finishStageClearCelebration();
+}
+
 function createIslandMealFood(): any {
   const food = new THREE.Group();
   food.userData.isMealFood = true;
@@ -649,6 +858,14 @@ function updateIslandPlayer(dt: number) {
     return;
   }
   if (islandPlayerCookingAnimation) {
+    followIslandCamera();
+    return;
+  }
+  // 2026/12/06 追加: クリアのお祝い一幕の間は移動入力を受けず、ポーズの更新とカメラだけ回す
+  if (islandClearCelebration) {
+    smoothIslandMoveX = 0;
+    smoothIslandMoveZ = 0;
+    updateStageClearCelebration(performance.now());
     followIslandCamera();
     return;
   }

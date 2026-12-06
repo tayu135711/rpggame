@@ -117,8 +117,37 @@ const SAIL_HOME_DOCK = { x: -6.7, z: -14.5 };
 const SAIL_HUB_KEEP_OUT = 15.6;
 /** 船の最高速 (徒歩 ISLAND_PLAYER_SPEED=3.8 の約2.7倍。天気倍率が別に掛かる) */
 const SAIL_MAX_SPEED = 10.5;
-/** 旋回速度 (rad/s)。船らしい穏やかな向きの変わり方にする */
+/** 旋回速度の上限 (rad/s、最高速時)。低速では下のボーナス分だけ機敏になる */
 const SAIL_TURN_RATE = 2.6;
+/** 旋回: 角度差に対する目標旋回速度の比例ゲイン (1/s)。小さい修正は穏やかに、大きい旋回は上限まで素早く回す */
+const SAIL_TURN_GAIN = 6.0;
+/** 旋回速度が目標へ追いつく時定数 (秒)。旋回の出だしと止まりを滑らかにする */
+const SAIL_TURN_TAU = 0.12;
+/** 低速時の旋回上限ボーナス (速度0で +35%)。接岸の向き合わせを機敏にする */
+const SAIL_LOW_SPEED_TURN_BONUS = 0.35;
+/** スティック入力のデッドゾーン (正規化した倒し量)。これ以下は無入力として扱う */
+const SAIL_INPUT_DEADZONE = 0.10;
+/** アナログ入力の平滑化の時定数 (秒)。指のブレで船首がふらつかないようにする */
+const SAIL_INPUT_SMOOTH_TAU = 0.07;
+/** 上陸補助が効く距離 (桟橋から)。この範囲で桟橋へ向かうと速度に上限がかかる */
+const SAIL_DOCK_ASSIST_RADIUS = 18;
+/** 上陸補助の速度上限の傾き (上限 = 距離 × これ) */
+const SAIL_DOCK_CAP_SLOPE = 0.72;
+/** 上陸補助の速度上限の下限 (桟橋のすぐそばでもこの速さで寄れる) */
+const SAIL_DOCK_CAP_FLOOR = 1.6;
+/** 魚影への接近補助の速度上限の下限 */
+const SAIL_FISH_CAP_FLOOR = 1.4;
+/** 上陸補助が最大限効く角度 (進みたい向きと桟橋への向きのずれ、rad) */
+const SAIL_DOCK_CAP_ANGLE_FULL = 0.70;
+/** 上陸補助が効かなくなる角度 (rad)。横切るとき・離れるときは減速しない */
+const SAIL_DOCK_CAP_ANGLE_NONE = 1.13;
+/** カメラ追従: 向きの差への比例ゲイン (1/s) */
+const SAIL_CAM_FOLLOW_GAIN = 3.2;
+/** カメラ追従: 船の旋回速度への先読み係数 (旋回中も船が画面中央付近に収まる) */
+const SAIL_CAM_FEEDFORWARD = 0.55;
+/** カメラの注視方向の先読み (旋回速度×これ、最大 SAIL_CAM_LEAD_MAX) */
+const SAIL_CAM_LEAD = 0.16;
+const SAIL_CAM_LEAD_MAX = 0.28;
 /** 上陸/帰港の確認を出す距離 */
 const SAIL_PROMPT_RADIUS = 7.5;
 
@@ -250,6 +279,79 @@ function sailApproachSpeed(speed: number, target: number, tau: number, dt: numbe
 }
 
 /**
+ * スティックの倒し量 (0〜1) を速度の割合へ変換する応答カーブ (1.3乗)。
+ * 浅い倒しでは細かく速度を調整でき、深く倒すと気持ちよく加速する。
+ */
+function sailStickSpeedFraction(mag: number): number {
+  const m = Math.max(0, Math.min(1, mag));
+  return Math.pow(m, 1.3);
+}
+
+/** デッドゾーンを適用して倒し量を 0〜1 に振り直す (dz 以下は 0) */
+function sailApplyDeadzone(mag: number, dz: number): number {
+  if (!(mag > dz)) return 0;
+  return Math.min(1, (mag - dz) / Math.max(0.01, 1 - dz));
+}
+
+/**
+ * 旋回の1ステップ。角速度 (turnVel) の状態を持ち、角度差に比例した
+ * 目標角速度へ滑らかに追いつかせることで、旋回の出だし・止まりを
+ * 滑らかにしつつ、小さい修正は穏やかに、大きい旋回は上限速度まで
+ * 素早く回す。低速では上限を上げて接岸の向き合わせを機敏にする。
+ * 目標を跨がないようステップを角度差で止める (行き過ぎて揺れない)。
+ * 戻り値: [新しい heading, 新しい turnVel]
+ */
+function sailTurnStep(heading: number, desired: number, turnVel: number, speedFrac: number, dt: number): [number, number] {
+  const sf = Math.max(0, Math.min(1, speedFrac));
+  const maxRate = SAIL_TURN_RATE * (1 + SAIL_LOW_SPEED_TURN_BONUS * (1 - sf));
+  const diff = sailAngleDiff(heading, desired);
+  const targetVel = Math.max(-maxRate, Math.min(maxRate, diff * SAIL_TURN_GAIN));
+  const k = 1 - Math.exp(-Math.max(0, dt) / SAIL_TURN_TAU);
+  let vel = turnVel + (targetVel - turnVel) * k;
+  let step = vel * dt;
+  if (Math.abs(step) >= Math.abs(diff)) { step = diff; vel = 0; }
+  return [heading + step, vel];
+}
+
+/**
+ * 進みたい向きと船首のずれに応じた速度の割合。
+ * 正面=1、真横≒0.58、正反対=0.25。大きく向きを変えるときは自然に
+ * 減速し、旋回の弧が小さくなって接岸で行き過ぎにくくなる。
+ */
+function sailAlignmentFactor(diff: number): number {
+  const c = (Math.cos(diff) + 1) / 2;
+  return 0.25 + 0.75 * Math.pow(c, 1.2);
+}
+
+/**
+ * 上陸補助の速度上限。対象までの距離 dist と、進みたい向きと対象への
+ * 向きのずれ angleToDock (rad) から上限を返す。上限が効かない場合は
+ * 大きい値 (30) を返す。対象へ真っ直ぐ向かうときだけ強く効き、
+ * 横切るとき・離れるときは効かない (角度で滑らかに弱まる)。
+ */
+function sailDockSpeedCap(dist: number, angleToDock: number, floor: number): number {
+  if (!(dist < SAIL_DOCK_ASSIST_RADIUS)) return 30;
+  const a = Math.abs(angleToDock);
+  if (a >= SAIL_DOCK_CAP_ANGLE_NONE) return 30;
+  const t = Math.min(1, (SAIL_DOCK_CAP_ANGLE_NONE - a) / (SAIL_DOCK_CAP_ANGLE_NONE - SAIL_DOCK_CAP_ANGLE_FULL));
+  const cap = Math.max(floor, dist * SAIL_DOCK_CAP_SLOPE);
+  return cap + (30 - cap) * (1 - t);
+}
+
+/**
+ * カメラの向きの1ステップ。船の旋回速度への先読み (フィードフォワード) と
+ * 角度差への比例追従を組み合わせ、旋回中も船が画面中央付近に収まり、
+ * 旋回が止まるときは滑らかに収まるようにする。
+ */
+function sailCamYawStep(camYaw: number, heading: number, turnVel: number, dt: number): number {
+  const lead = Math.max(-SAIL_CAM_LEAD_MAX, Math.min(SAIL_CAM_LEAD_MAX, turnVel * SAIL_CAM_LEAD));
+  const diff = sailAngleDiff(camYaw, heading + lead);
+  let step = (diff * SAIL_CAM_FOLLOW_GAIN + turnVel * SAIL_CAM_FEEDFORWARD) * dt;
+  if (Math.abs(turnVel) < 0.1 && Math.abs(step) > Math.abs(diff)) step = diff;
+  return camYaw + step;
+}
+
+/**
  * 円の障害物 (島・岩礁) の外へ押し出す。circles は {x, z, r} で、
  * margin は船の分の余白。押し出した後の [x, z] を返す。
  */
@@ -343,6 +445,9 @@ let sailAreaGroups: Map<number, any> = new Map();
 let sailCurrentAreaId = 1;
 let sailHeading = 0;        // 船の進行方向 (島の移動と同じ atan2(dx, dz) 規約)
 let sailSpeed = 0;          // 現在の速さ
+let sailTurnVel = 0;        // 旋回の角速度 (rad/s)。旋回の出だし・止まりを滑らかにするための状態
+let sailInputVecX = 0;      // 平滑化したアナログ入力ベクトル (スティックのブレ取り用)
+let sailInputVecZ = 0;
 let sailCamYaw = 0;         // カメラ用の緩やかに追う向き
 let sailTime = 0;           // 揺れアニメーション用
 let sailTransitioning = false; // 上陸・帰港・海域遷移の暗転中は操作を受けない
@@ -1213,6 +1318,9 @@ function startSailing(): void {
   // 船首 (-z ローカル) が沖を向いている状態から、進行方向の規約へ変換する
   sailHeading = boat.rotation.y + Math.PI;
   sailSpeed = 0;
+  sailTurnVel = 0;
+  sailInputVecX = 0;
+  sailInputVecZ = 0;
   sailCamYaw = sailHeading;
   sailTime = 0;
   sailPromptTarget = null;
@@ -1333,6 +1441,9 @@ function sailTravelThroughGate(gate: SailGateDef): void {
     }
     sailHeading = gate.spawnHeading;
     sailCamYaw = gate.spawnHeading;
+    sailTurnVel = 0;
+    sailInputVecX = 0;
+    sailInputVecZ = 0;
     sailSpeed = 2;
     sailPromptTarget = null;
     sailDeclinedKey = null;
@@ -1747,6 +1858,33 @@ function sailInputBlocked(): boolean {
   return false;
 }
 
+/**
+ * 上陸補助: 今いる海域の桟橋・帰港先・魚影のうち、進みたい向き (desired) の
+ * 先にあるものへの速度上限を返す (効かない場合は 30)。
+ * 上陸できる距離などの判定そのものは変えず、近づくときの速さだけを整えて、
+ * 行き過ぎて何度も切り返す事態を減らす。
+ */
+function sailDockApproachCap(bx: number, bz: number, desired: number): number {
+  let cap = 30;
+  const consider = (tx: number, tz: number, floor: number) => {
+    const dx = tx - bx, dz = tz - bz;
+    const dist = Math.hypot(dx, dz);
+    if (dist >= SAIL_DOCK_ASSIST_RADIUS || dist < 1e-4) return;
+    const angle = Math.abs(sailAngleDiff(desired, Math.atan2(dx, dz)));
+    cap = Math.min(cap, sailDockSpeedCap(dist, angle, floor));
+  };
+  SAIL_PORTS.filter(p => p.areaId === sailCurrentAreaId).forEach(port => {
+    if (port.kind === 'hidden' && !sailIsStage11Visible()) return; // 伏せた島へは補助も出さない
+    const dock = sailDockPoint(port);
+    consider(dock.x, dock.z, SAIL_DOCK_CAP_FLOOR);
+  });
+  if (sailCurrentAreaId === 1) consider(SAIL_HOME_DOCK.x, SAIL_HOME_DOCK.z, SAIL_DOCK_CAP_FLOOR);
+  SAIL_FISH_SPOTS.filter(s => s.areaId === sailCurrentAreaId).forEach(spot => {
+    consider(spot.x, spot.z, SAIL_FISH_CAP_FLOOR);
+  });
+  return cap;
+}
+
 function updateSailing(dt: number): void {
   const boat = sailBoat();
   if (!boat) return;
@@ -1765,25 +1903,62 @@ function updateSailing(dt: number): void {
   seaFishKeyWasDown = fishKeyDown;
 
   // --- 入力と操船 (釣りの待機中・あわせ中は船を止める) ---
-  let dx = 0, dz = 0;
-  if (!blocked && !fishingLock && typeof keys !== 'undefined') {
-    if (keys['w'] || keys['arrowup']) dz -= 1;
-    if (keys['s'] || keys['arrowdown']) dz += 1;
-    if (keys['a'] || keys['arrowleft']) dx -= 1;
-    if (keys['d'] || keys['arrowright']) dx += 1;
+  // スティックはアナログの倒し量・向きをそのまま使い (微調整と細かい進路修正が
+  // できるように)、キーボードは従来の8方向入力を使う。どちらも同じ応答カーブと
+  // 旋回モデルを通るので、PCとスマホで手触りが揃う。
+  let rawX = 0, rawZ = 0, analogInput = false;
+  if (!blocked && !fishingLock) {
+    const joy = typeof (window as any).getJoystickVector === 'function'
+      ? (window as any).getJoystickVector() : null;
+    if (joy && joy.active) {
+      rawX = joy.x; rawZ = joy.y; analogInput = true;
+    } else if (typeof keys !== 'undefined') {
+      if (keys['w'] || keys['arrowup']) rawZ -= 1;
+      if (keys['s'] || keys['arrowdown']) rawZ += 1;
+      if (keys['a'] || keys['arrowleft']) rawX -= 1;
+      if (keys['d'] || keys['arrowright']) rawX += 1;
+      const len = Math.hypot(rawX, rawZ);
+      if (len > 1) { rawX /= len; rawZ /= len; }
+    }
   }
-  const hasInput = (dx !== 0 || dz !== 0);
-  if (hasInput) {
-    const desired = Math.atan2(dx, dz);
-    sailHeading = sailTurnToward(sailHeading, desired, SAIL_TURN_RATE * dt);
+  // アナログ入力は平滑化して指のブレを取る。キーボードと入力遮断時は即時に反映する。
+  if (analogInput) {
+    const k = 1 - Math.exp(-Math.max(0, dt) / SAIL_INPUT_SMOOTH_TAU);
+    sailInputVecX += (rawX - sailInputVecX) * k;
+    sailInputVecZ += (rawZ - sailInputVecZ) * k;
+  } else {
+    sailInputVecX = rawX;
+    sailInputVecZ = rawZ;
   }
+  const inputMag = sailApplyDeadzone(Math.hypot(sailInputVecX, sailInputVecZ), SAIL_INPUT_DEADZONE);
+  const hasInput = inputMag > 0;
   const weatherMult = typeof (window as any).getWeatherMoveSpeedMult === 'function'
     ? (window as any).getWeatherMoveSpeedMult() : 1;
   // 2026/12/06 追加(Phase 4): 帆パーツの速度倍率 (設計: 帆=航行速度)
   const partsSpeedMult = typeof (window as any).getShipSailSpeedMult === 'function'
     ? (window as any).getShipSailSpeedMult() : 1;
-  const targetSpeed = hasInput ? SAIL_MAX_SPEED * weatherMult * partsSpeedMult : 0;
-  sailSpeed = sailApproachSpeed(sailSpeed, targetSpeed, hasInput ? 0.55 : 0.35, dt);
+  const maxSpeedNow = SAIL_MAX_SPEED * weatherMult * partsSpeedMult;
+  let targetSpeed = 0;
+  if (hasInput) {
+    const desired = Math.atan2(sailInputVecX, sailInputVecZ);
+    // 旋回: 角速度モデルで滑らかに。低速では機敏に、高速では穏やかに回る
+    const speedFrac = maxSpeedNow > 0 ? sailSpeed / maxSpeedNow : 0;
+    [sailHeading, sailTurnVel] = sailTurnStep(sailHeading, desired, sailTurnVel, speedFrac, dt);
+    // 速度: 倒し量のカーブ × 向きの合い具合 (大きく曲がるときは自然に減速する)
+    const align = sailAlignmentFactor(sailAngleDiff(sailHeading, desired));
+    targetSpeed = maxSpeedNow * sailStickSpeedFraction(inputMag) * align;
+    // 上陸補助: 桟橋・魚影へ向かうときだけ、近づくほど速度に上限をかける
+    const cap = sailDockApproachCap(boat.position.x, boat.position.z, desired);
+    if (cap < targetSpeed) targetSpeed = cap;
+  } else {
+    // 入力を離したら旋回は素早く収める (わずかな惰性だけ残して止まりを滑らかに)
+    sailHeading += sailTurnVel * dt;
+    sailTurnVel *= Math.exp(-Math.max(0, dt) / 0.06);
+    if (Math.abs(sailTurnVel) < 0.01) sailTurnVel = 0;
+  }
+  // 加速は船らしく緩やかに、減速 (旋回・接岸・入力なし) は素早く効かせる
+  const speedTau = !hasInput ? 0.35 : (targetSpeed < sailSpeed ? 0.26 : 0.50);
+  sailSpeed = sailApproachSpeed(sailSpeed, targetSpeed, speedTau, dt);
 
   const area = sailAreaById(sailCurrentAreaId);
   if (Math.abs(sailSpeed) > 0.01 || !fishingLock) {
@@ -1917,8 +2092,8 @@ function updateSailing(dt: number): void {
   // 船だけが映る画にするため、甲板への追随配置もしない) ---
 
   // --- カメラ (船の後ろ・低めから水平寄りに。船が主役の画にする。
-  // 向きは船より緩やかに追う) ---
-  sailCamYaw = sailTurnToward(sailCamYaw, sailHeading, 1.9 * dt);
+  // 向きは旋回速度への先読みつきで追い、旋回中も船が中央付近に収まる) ---
+  sailCamYaw = sailCamYawStep(sailCamYaw, sailHeading, sailTurnVel, dt);
   const camDist = 12.5, camHeight = 5.6;
   const camTarget = new THREE.Vector3(
     boat.position.x - Math.sin(sailCamYaw) * camDist,

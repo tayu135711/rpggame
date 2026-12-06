@@ -263,6 +263,13 @@ async function pumpBattleModals(opts = {}) {
     const close = document.getElementById('btn-login-bonus-close');
     if (close) { close.click(); await sleep(120); return true; }
   }
+  // 2026/12/06 追加(タイトル作り込み): 今日のお知らせカード(曜日イベント・釣り大会)も
+  // ログインボーナスの次にポップアップで出る。閉じてから出発するのが実プレイの動き。
+  const dailyNotice = document.getElementById('daily-notice-modal');
+  if (dailyNotice && dailyNotice.classList.contains('show')) {
+    const btn = document.getElementById('btn-daily-notice-ok');
+    if (btn) { btn.click(); await sleep(120); return true; }
+  }
   // ボス報酬の宝箱→戦利品リビール→ステージクリア画面(閉じると帰還タイマーが再予約される)
   const lootReveal = document.getElementById('loot-reveal-modal');
   if (lootReveal && lootReveal.style.display === 'flex') {
@@ -335,7 +342,7 @@ async function waitForGateConfirm(label, timeoutMs = 30000) {
       panel: disp('generic-confirm-panel'),
       msg: (document.getElementById('generic-confirm-message') || {}).textContent || null,
       fieldMenu: (typeof isFieldMenuOpen === 'function') ? isFieldMenuOpen() : null,
-      shownModals: (() => { const ids = ['party-modal','dex-modal','dex-new-registration','battle-victory-modal','inventory-modal','gacha-modal','village-shop-modal','fish-catch-modal','evolution-modal','dex-viewer-modal','help-modal','shrine-quiz-modal','shrine-result-modal','loot-reveal-modal','chest-loot-modal','stage-clear-modal','denpa-status-modal','nutrition-note-modal','appearance-modal','fishing-ring-modal']; const out = {}; for (const id of ids) { const el = document.getElementById(id); if (el && el.style.display && el.style.display !== 'none') out[id] = el.style.display; } return out; })(),
+      shownModals: (() => { const ids = ['party-modal','dex-modal','dex-new-registration','battle-victory-modal','inventory-modal','village-shop-modal','fish-catch-modal','evolution-modal','dex-viewer-modal','help-modal','shrine-quiz-modal','shrine-result-modal','loot-reveal-modal','chest-loot-modal','stage-clear-modal','denpa-status-modal','nutrition-note-modal','appearance-modal','fishing-ring-modal']; const out = {}; for (const id of ids) { const el = document.getElementById(id); if (el && el.style.display && el.style.display !== 'none') out[id] = el.style.display; } return out; })(),
       minimap: (typeof minimapZoomOpen !== 'undefined') ? minimapZoomOpen : null,
       eat: (typeof eatConfirmOpen !== 'undefined') ? eatConfirmOpen : null,
       ppos: { x: Math.round(player.position.x * 10) / 10, z: Math.round(player.position.z * 10) / 10 },

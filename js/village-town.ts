@@ -178,7 +178,7 @@ const VILLAGE_STORY: Record<number, VillageStory> = {
     grannyName: 'ケーキ屋のおばあさん', childName: 'ケーキ屋の子', signA: 'ケーキ屋', signB: 'こどもの家',
     granny: [
       'おや、見ない顔だね。ようこそ、ケーキの村へ。ゆっくりしていっておくれ。',
-      '甘いものは傷みやすいのが玉にきずでね。つかまえた子も、ほうっておくと だんだん鮮度が落ちてしまうんだよ。',
+      '甘いものは傷みやすいのが玉にきずでね。弁当につめた子も、ほうっておくと だんだん鮮度が落ちてしまうんだよ。',
       'そんなときは「ボックス」に預けるといい。冷蔵庫みたいなもので、預けているあいだは 傷みがゆっくりになるのさ。',
       '島に戻ったら、メニューの「パーティ」から 実際に預けてごらん。やり方は 画面でも 案内が出るよ。',
       VILLAGE_HINT_BACK,
@@ -1142,8 +1142,10 @@ function vtWares(kind: 'item' | 'arms', th: VillageTheme): VillageWare[] {
       })),
     ];
   }
-  const r = Math.min(5, Math.max(1, th.rarity)) as Rarity;
-  const rUp = Math.min(5, r + 1) as Rarity;
+  // 2026/12/06 変更(装備拡充): 星5装備は店に置かず宝箱側で出す方針のため、
+  // 村のぶきやは星4までにする (テーマが星5の村も星4に丸める)。
+  const r = Math.min(4, Math.max(1, th.rarity)) as Rarity;
+  const rUp = Math.min(4, r + 1) as Rarity;
   const defs: { key: string; rarity: Rarity; part: EquipPartKey; pi: number; tag: string }[] = [
     { key: 'head', rarity: r, part: '頭', pi: 0, tag: '' },
     { key: 'body', rarity: r, part: '服', pi: 1, tag: '' },

@@ -503,15 +503,13 @@ function markEventWeekdayNoticeShown(dateStr?: string): void {
   if (typeof saveGame === 'function') saveGame(false);
 }
 
-let eventWeekdayNoticeWatchId: ReturnType<typeof setTimeout> | null = null;
-
 /**
  * 曜日イベントの日次お知らせ (2026/12/05 追加・Phase 1)。
- * 島に着いたときに1日1回だけトーストで知らせる。釣り大会の日は、釣り大会側の
- * お知らせが文面を合成して1本で出すので、こちらは出し終わるまで待つ
- * (トーストは上書き式で、2本出すと後が前を消してしまう)。
- * ログインボーナス等のモーダル・会話・メニューが開いている間は待つ
- * (釣り大会のお知らせと同じ待ち方)。
+ * 島に着いたときに1日1回だけ知らせる。釣り大会の日は、釣り大会側の
+ * お知らせが文面を合成して1本で出すので、こちらは単独では出さない。
+ * 2026/12/06 変更(タイトル作り込み): トースト表示から「今日のお知らせカード」
+ * (お知らせキュー)へ移した。表示タイミングの待ち(会話・メニュー・モーダル中は
+ * 待つ)はキュー側が担い、1日1回の記録はカードが実際に表示された瞬間に付ける。
  */
 function checkEventWeekdayNotice(): void {
   const today = getEventGardenToday();
@@ -525,18 +523,10 @@ function checkEventWeekdayNotice(): void {
       : null;
     if (tState && tState.noticeDay !== today) return;
   }
-  if (eventWeekdayNoticeWatchId !== null) return;
-  const tick = () => {
-    eventWeekdayNoticeWatchId = null;
-    if (typeof islandOverlayOpen !== 'undefined' && !islandOverlayOpen) return; // 島を離れていたら出さない
-    if (typeof dialogueOpen !== 'undefined' && dialogueOpen) { eventWeekdayNoticeWatchId = setTimeout(tick, 500); return; }
-    if (typeof isIslandMenuOpen === 'function' && isIslandMenuOpen()) { eventWeekdayNoticeWatchId = setTimeout(tick, 500); return; }
-    if (typeof (window as any).isAnyOverlayVisible === 'function' && (window as any).isAnyOverlayVisible()) { eventWeekdayNoticeWatchId = setTimeout(tick, 500); return; }
-    if (eventGardenProgress.weekdayNoticeDay === today) return;
+  if (typeof (window as any).queueDailyNoticeCardLine !== 'function') return;
+  (window as any).queueDailyNoticeCardLine(text, () => {
     markEventWeekdayNoticeShown(today);
-    if (typeof showToast === 'function') showToast(text, { duration: 4200 });
-  };
-  eventWeekdayNoticeWatchId = setTimeout(tick, 900);
+  });
 }
 
 /* =========================================================

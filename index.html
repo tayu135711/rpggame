@@ -46,10 +46,27 @@
      JSに一切依存せず素のHTML/CSSだけで最初のペイントから表示され、
      bootstrap()が実際の読み込み進捗に応じて#boot-loading-barの幅を更新し、
      完了時にフェードアウトして自身を消す(src/main.ts参照)。 -->
-<div id="boot-loading-screen" class="effect-overlay">
-  <div id="boot-loading-logo">くうたび</div>
+<!-- 2026/12/06 刷新(タイトル作り込み): 商業ゲームの起動動画をお手本に、
+     スプラッシュ演出(食べ物キャラが弾んで集まり、ロゴが1字ずつ組み上がる)と
+     読み込みステータス(実進捗の％)を足した。演出はCSSのみで最初のペイントから
+     動き、src/main.ts が進捗とステータス文言を更新し、タップ/キーで演出を
+     早送りできる。読み込み自体は並行して進む。 -->
+<div id="boot-loading-screen" class="effect-overlay" role="status" aria-label="読み込み中">
+  <div class="boot-splash-motes" aria-hidden="true"></div>
+  <div id="boot-splash-stage" aria-hidden="true">
+    <div id="boot-loading-logo" class="display"><span>く</span><span>う</span><span>た</span><span>び</span></div>
+    <div class="boot-splash-foods">
+      <span class="boot-food boot-food-rice">🍙</span>
+      <span class="boot-food boot-food-carrot">🥕</span>
+      <span class="boot-food boot-food-fish">🐟</span>
+      <span class="boot-food boot-food-berry">🍓</span>
+      <span class="boot-food boot-food-cake">🍰</span>
+    </div>
+  </div>
   <div id="boot-loading-sub">〜 食べて、集めて、強くなる 〜</div>
+  <div id="boot-loading-status">ゲームに必要なデータを確認しています</div>
   <div id="boot-loading-bar-outer"><div id="boot-loading-bar"></div></div>
+  <div id="boot-splash-skip-hint">タップでスキップ</div>
 </div>
 
 <!-- 2026/12/04 追加: 階移動(stairs / fall)のローディングだけ、タイトル画面の
@@ -73,6 +90,10 @@
     <strong id="scene-transition-title">場面を準備中</strong>
     <span id="scene-transition-caption">たべものたちが てくてく移動中……</span>
   </div>
+  <!-- 2026/12/06 追加(タイトル作り込み): ローディング画面の格上げ。
+       LOADING表示と、起動待ち(start)では実進捗の％も出す。 -->
+  <div id="scene-transition-loading" aria-hidden="true">LOADING<span class="loading-dots"><span>.</span><span>.</span><span>.</span></span></div>
+  <div id="scene-transition-progress" aria-hidden="true"></div>
   <div class="scene-transition-bar-outer" aria-hidden="true"><div class="scene-transition-bar"></div></div>
 </div>
 
@@ -323,7 +344,7 @@
       </button>
       <button class="btn cmd capture-btn" id="btn-capture">
         <span class="cmd-icon icon-capture"></span>
-        <span id="capture-text">つかまえる</span>
+        <span id="capture-text">弁当につめる</span>
       </button>
       <button class="btn cmd run-btn" id="btn-run">
         <span class="cmd-icon icon-run"></span>
@@ -381,8 +402,8 @@
       <p>炎・水・自然は三すくみ、闇と光はおたがいに弱点です。食べ物を食べると胃袋に栄養がたまります。戦闘中は右の「胃袋の栄養」から使いたい栄養をタップで選んで、その下の「特殊必殺技」ボタンを押すと、選んだ栄養が1つ消費されて、その属性の連携攻撃になります（例: 脂質→闇）。敵の弱点の栄養（敵のHPバーの横に表示）を使うと「弱点ヒット！」で追加ダメージ+25%に、ザコは足止め・ボスは攻撃力ダウンのおまけがつきます。栄養を使いたくないときや空のときは、「ふつうの総攻撃」ボタンを押してね。</p>
     </div>
     <div class="battle-help-section">
-      <strong>つかまえる・にげる</strong>
-      <p><b>つかまえる</b>は弱ったてきを仲間にするチャンスです。<b>にげる</b>は戦闘を離脱しますが、失敗することがあります。</p>
+      <strong>弁当につめる・にげる</strong>
+      <p><b>弁当につめる</b>は弱ったてきを弁当箱に入れて仲間にするチャンスです。<b>にげる</b>は戦闘を離脱しますが、失敗することがあります。</p>
     </div>
     <div class="battle-help-buttons">
       <button class="btn" id="btn-battle-retire" style="background:var(--red);" title="戦闘をやめて島に戻る">島にもどる</button>
@@ -396,20 +417,49 @@
      起動時に最初に表示する。「はじめから」「つづきから」を選ぶまで
      ゲーム内の操作は受け付けない(裏では島マップがそのまま動いている)。
 ======================================================== -->
+<!-- 2026/12/06 刷新(タイトル作り込み): 商業ゲームのタイトル画面をお手本に、
+     島のキービジュアル(背景の3Dプレビューを全景の引き画に変更)+大きなロゴ+
+     「タップしてスタート」→メニュー、という流れにした。下部には読み込みの
+     進行ステータスとバージョン表記を置く。横画面前提のレイアウト。 -->
 <div id="title-screen" class="game-screen">
   <div class="title-motes" aria-hidden="true"></div>
   <div id="title-logo-wrap">
     <h1 id="title-logo" class="display" aria-label="くうたび"><span>くう</span><span>たび</span></h1>
     <div id="title-sub">食べて、集めて、強くなる</div>
   </div>
+  <div id="title-tap-start" role="button" tabindex="0" aria-label="タップしてスタート">タップしてスタート</div>
   <div id="title-menu" role="menu">
     <button class="btn title-btn title-btn-primary" id="btn-title-continue" role="menuitem"><span>つづきから</span></button>
     <button class="btn title-btn title-btn-secondary" id="btn-title-new" role="menuitem"><span>はじめから</span></button>
     <button class="btn title-btn title-btn-quiet" id="btn-title-settings" role="menuitem"><span>設定</span></button>
   </div>
-  <div class="title-version-corner">ver. 1.0</div>
+  <div id="title-load-status" role="status" aria-live="polite"></div>
+  <div class="title-bottom-bar">
+    <span class="title-version-corner">ver. 1.0</span>
+    <span class="title-copyright">© 2026 kuutabi — 食べて、集めて、強くなる冒険RPG</span>
+  </div>
   <div class="title-tip-hidden" hidden><div id="title-tip"></div></div>
   <button id="btn-mute-toggle" title="サウンド オン/オフ">♪ オン</button>
+</div>
+
+<!-- 今日のお知らせカード (2026/12/06 追加・タイトル作り込み)
+     ゲーム開始直後(島に入ったとき)に、ログインボーナス→今日のお知らせの順で
+     ポップアップを順次表示する。曜日イベントと釣り大会のお知らせは
+     このカード1枚にまとめる(従来のトースト2本の上書き競合を解消)。
+     表示条件(1日1回)は従来の記録(noticeDay / weekdayNoticeDay)を踏襲する。 -->
+<div id="daily-notice-modal" class="modal-overlay" aria-hidden="true">
+  <div id="daily-notice-box" class="modal-box tag-panel" role="dialog" aria-modal="true" aria-labelledby="daily-notice-title">
+    <button class="modal-close-x" id="btn-daily-notice-close" type="button" aria-label="とじる">×</button>
+    <div class="daily-notice-heading">
+      <span class="daily-notice-kicker">TODAY'S NEWS</span>
+      <h2 id="daily-notice-title">今日のお知らせ</h2>
+    </div>
+    <div id="daily-notice-body"></div>
+    <div class="daily-notice-footer">
+      <span id="daily-notice-queue-hint"></span>
+      <button class="btn" id="btn-daily-notice-ok" type="button">とじる</button>
+    </div>
+  </div>
 </div>
 
 <!-- 新規開始時の主人公外見選択 -->
@@ -510,7 +560,6 @@
 <div id="island-overlay" class="game-screen">
   <div id="island-title" class="tag-panel display">しまマップ</div>
   <div id="island-hint">WASD / 矢印キー で あるける</div>
-  <div id="island-weather-line"></div>
   <div id="island-guide-hint" class="tag-panel">まずは タケオに 話しかけよう</div>
   <div id="island-discovery-hint">Z / Enter / Space で しらべる</div>
   <div id="takeo-talk-hint" style="display:none;">Z / Enter / Space で 話す</div>
@@ -876,28 +925,12 @@
     <div class="help-section"><strong>胃袋と探索</strong><p>胃袋は探索できる回数です。出発すると減り、仲間や魚を食べると回復します。満タンの時でも、みんなのHPが減っていれば、回復のために食べられます。</p></div>
     <div class="help-section"><strong>栄養とバランス</strong><p>食べた仲間や魚の栄養は、胃袋に3つまでたまります。3枠すべて違う栄養になると、「特殊必殺技」ボタンから「バランス総攻撃！」が使えます。おべんとうを食べても栄養が入ります。同じ栄養が重なっても失敗ではないので、栄養カルテの「つぎはおすすめ」を見ながら、いろいろな食べ物を食べてみよう。栄養メモでは、実際の栄養について学べますが、ゲーム内の表示は病気の診断ではありません。</p></div>
     <div class="help-section"><strong>鮮度と期限</strong><p>仲間と魚は、時間がたつと傷みます。期限は食べ物ごとに種類が違います。弁当や魚のように傷みやすいものは「消費期限」(安全に食べられる期限)で、過ぎると危険です。羊羹やチョコのように傷みにくいものは「賞味期限」(おいしく食べられる期限)で、過ぎても安全ですが、味が落ちて少し元気がなくなります。カードの「あと◯◯」が期限までの残り時間です。</p></div>
-    <div class="help-section"><strong>新鮮のごほうび・食べ頃</strong><p>新鮮なうちは、戦闘のこうげきが少し上がります(+5%)。食べたときの強さ(主人公が強くなる量・全員のHP回復)も、新鮮なら満額です。「もうすぐ期限」になるとボーナスは消えて、賞味期限が切れると味が落ちて弱くなります。メロンのように「追熟」する食べ物は、捕まえた直後はまだ固く、しばらくすると「食べ頃」になります。食べ頃のときが最強(戦闘+15%・食べると力が1.5倍)ですが、待ちすぎると熟しすぎて傷みはじめます。パイナップルやいちごは追熟しないので、新鮮なうちが一番です。</p></div>
+    <div class="help-section"><strong>新鮮のごほうび・食べ頃</strong><p>新鮮なうちは、戦闘のこうげきが少し上がります(+5%)。食べたときの強さ(主人公が強くなる量・全員のHP回復)も、新鮮なら満額です。「もうすぐ期限」になるとボーナスは消えて、賞味期限が切れると味が落ちて弱くなります。メロンのように「追熟」する食べ物は、弁当につめた直後はまだ固く、しばらくすると「食べ頃」になります。食べ頃のときが最強(戦闘+15%・食べると力が1.5倍)ですが、待ちすぎると熟しすぎて傷みはじめます。パイナップルやいちごは追熟しないので、新鮮なうちが一番です。</p></div>
     <div class="help-section"><strong>冷蔵庫(ボックス)</strong><p>ボックスに預けた仲間は、傷む速さが10分の1になり、「あと◯◯」がのびます。ただし止まるわけではなく、傷んでしまったものは元に戻りません。傷む前に預けるのがコツです。</p></div>
     <div class="help-section"><strong>食中毒</strong><p>消費期限が切れたもの(傷んでいるもの)を食べると、食中毒になることがあります。当たるかどうかは運で、半分近い確率です。すぐには分からず、次のステージへ出発したときに発動して、体力がじわじわ減り、そのステージのコインと経験値が半分になります。傷んだ仲間をパーティに入れて連れていくと、戦闘でも症状(命中率が下がる、動けなくなる、すばやさが下がるなど)が出ます。賞味期限が切れただけなら、食べても食中毒にはなりません。</p></div>
     <div class="help-section"><strong>釣り</strong><p>釣りざおとえさを用意して、釣り場で決定キー。魚がかかったら、表示に合わせて決定キーを押します。釣った魚も傷みます。「もちもの」の「魚の消費期限」を見て、早めに食べるか、「ぜんぶ入れる」で冷蔵庫に入れましょう。</p></div>
     <div class="help-section"><strong>デコモード</strong><p id="help-deco-mode-text">島メニューの「島をデコる」を押すと上空から島を見下ろします。「家具をえらぶ」で家具を選び、置く場所をクリックして、緑の輪が出たら「ここに置く」で設置します。向きは↺↻またはA/D・左右キーで変えられます。置いた家具をクリックすると移動・回転・片付けができ、「元に戻す」も使えます。「おわる」で通常視点に戻ります。</p></div>
     <button class="btn capture" id="btn-help-close">とじる</button>
-  </div>
-</div>
-
-<!-- ========================================================
-     ガチャモーダル
-======================================================== -->
-<div id="gacha-modal" class="modal-overlay">
-  <div id="gacha-box" class="modal-box tag-panel">
-    <div class="modal-title display">プレミアムそうびガチャ</div>
-    <div id="gacha-result">プレミアムそうびガチャ: ダイヤを20消費して、星5以上確定の装備を1つひくよ</div>
-    <!-- 2026/08/15追加(仕様会議⑩): タメ演出用。ひいた瞬間に光る玉が出て、★の数に応じて
-         回転スピード・光の強さ・長さが変わる -->
-    <div id="gacha-charge"><div id="gacha-charge-core"></div></div>
-
-    <button class="btn capture" id="btn-gacha-pull">ひく</button>
-    <button class="btn" id="btn-gacha-close">とじる</button>
   </div>
 </div>
 

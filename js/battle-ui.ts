@@ -549,22 +549,26 @@ function updateCommandUI(): void {
   const captureUses = (typeof captureUsesLeft === 'number') ? captureUsesLeft : 0;
   if (btnCapture) {
     if (!isTrainer) {
-      if (captureTextEl) captureTextEl.textContent = 'つかまえる';
-      btnCapture.title = 'なかまは つかまえられないよ';
+      if (captureTextEl) captureTextEl.textContent = '弁当につめる';
+      btnCapture.title = 'なかまは 弁当につめられないよ';
       btnCapture.classList.add('mp-short');
+      btnCapture.classList.remove('capture-uncatchable');
       btnCapture.disabled = true;
     } else if (uncatchable) {
       // 精霊の分身などは幻なので、そもそも「つかまえる」を選べないことを明示する(2026/07/28 追加)
-      if (captureTextEl) captureTextEl.textContent = 'つかまえられない';
+      if (captureTextEl) captureTextEl.textContent = '弁当につめられない';
       btnCapture.title = (currentStageNo === 1 && (typeof window.currentEnemy === 'function') && window.currentEnemy()?.isBoss)
-        ? 'ステージ1のボスは いまは つかまえられない'
-        : 'まぼろしの相手は つかまえられない';
+        ? 'ステージ1のボスは いまは 弁当につめられない'
+        : 'まぼろしの相手は 弁当につめられない';
       btnCapture.classList.add('mp-short');
+      // 2026/12/06 追加: 「弁当につめられない」は長いので、狭い画面では折り返して全部見せる
+      btnCapture.classList.add('capture-uncatchable');
       btnCapture.disabled = true;
     } else {
       // 残り回数をボタンに表示(2026/07/28 追加: 0になったらグレーアウトはsetActionButtons側で処理)
-      if (captureTextEl) captureTextEl.textContent = `つかまえる×${captureUses}`;
+      if (captureTextEl) captureTextEl.textContent = `弁当につめる×${captureUses}`;
       btnCapture.title = '';
+      btnCapture.classList.remove('capture-uncatchable');
       btnCapture.classList.toggle('mp-short', captureUses <= 0);
       btnCapture.disabled = captureUses <= 0;
     }
@@ -1486,6 +1490,9 @@ function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = fals
       enemy.type.name + (enemy.isBoss ? '(ボス)' : '');
   }
   log('戦闘開始！');
+  // 2026/12/06 追加(装備拡充): 効果つき装備の戦闘開始効果 (栄養素+1・バフ) を
+  // リセット直後に適用する。対戦 (PvP) は別系統なのでここは通らない。
+  if (typeof window.applyBattleStartEquipEffects === 'function') window.applyBattleStartEquipEffects();
   if (typeof window.SFX !== 'undefined') {
     if (enemy.isBoss && typeof window.SFX.bossAppear === 'function') {
       window.SFX.bossAppear();
@@ -2252,7 +2259,7 @@ function showEvolutionModal(entry: LevelUpResult, onComplete: () => void): void 
   if (closeBtn) closeBtn.style.display = 'none';
   modal.style.display = 'flex';
 
-  if (typeof window.SFX !== 'undefined' && typeof window.SFX.gacha === 'function') window.SFX.gacha();
+  if (typeof window.SFX !== 'undefined' && typeof window.SFX.fanfare === 'function') window.SFX.fanfare();
 
   // 1.8秒後、変身（ホワイトアウト・姿の切り替え・ファンファーレ）
   setTimeout(() => {
@@ -3744,6 +3751,9 @@ function finishRoundBookkeeping(): void {
     });
     updateAllyHpList();
   }
+  // 2026/12/06 追加(装備拡充): 効果つき装備の継続回復 (うるおいの首飾り) を
+  // 継続ダメージの直後に適用する。対戦 (PvP) は別系統なのでここは通らない。
+  if (typeof window.applyEquipRegenTick === 'function') window.applyEquipRegenTick();
   // 敵にかかった攻撃力低下のターン経過
   battleState.enemies.forEach((e: BattleEnemy) => {
     if ((e.atkDebuffTurns || 0) > 0) {

@@ -65,8 +65,8 @@ console.log('\n[1. BGM参照の全数検証]');
   const lacking = stageNos.filter((n) => !keys.has(`stage${n}`) || !keys.has(`boss${n}`));
   check('全ステージ(1〜17・101〜104)に探索曲とボス曲が登録されている', lacking.length === 0,
     `不足: ${lacking.join(',')}`);
-  check('基本曲(title/island/shop/gachaBox/battle/stageClear/village/shrine)が揃っている',
-    ['title', 'island', 'shop', 'gachaBox', 'battle', 'stageClear', 'village', 'shrine'].every((k) => keys.has(k)));
+  check('基本曲(title/island/shop/box/battle/stageClear/village/shrine)が揃っている',
+    ['title', 'island', 'shop', 'box', 'battle', 'stageClear', 'village', 'shrine'].every((k) => keys.has(k)));
   check('フォールバック先(stage1/boss1)が存在する', keys.has('stage1') && keys.has('boss1'));
 }
 

@@ -2441,49 +2441,61 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   letter-spacing: 0.05em;
 }
 
-/* 航行中HUD (2026/12/06 追加・船移動): 行き先ラベル+帰港ボタン+操作ヒント */
+/* 航行中HUD (2026/12/06 追加・船移動 / 同日再配置): 前方視界 (画面中央〜上部中央) を
+   塞がないよう、常時表示は右上の隅に寄せる。行き先ラベルと帰港ボタンは右上
+   (全画面ボタンの下)、操作ヒントは右下に一時表示だけ出す (JSが
+   .sailing-hint-visible を付けた数秒間だけ見える。右下は航行中に空いている)。 */
 #sailing-hud {
   position: absolute;
-  top: 108px;
-  left: 50%;
-  transform: translateX(-50%);
+  inset: 0;
   z-index: 5;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
   pointer-events: none;
-  width: max-content;
-  max-width: 92vw;
 }
 #sailing-dest-label {
-  font-size: 14px;
+  position: absolute;
+  top: calc(max(14px, env(safe-area-inset-top)) + 48px);
+  right: max(10px, env(safe-area-inset-right));
+  font-size: 12px;
   font-weight: 800;
   color: var(--ink);
   background: rgba(255, 250, 240, 0.9);
   border: 1.5px solid var(--ink);
   border-radius: 999px;
-  padding: 5px 16px;
+  padding: 3px 10px;
   white-space: nowrap;
-  max-width: 92vw;
+  max-width: 52vw;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 #btn-sail-return {
+  position: absolute;
+  top: calc(max(14px, env(safe-area-inset-top)) + 80px);
+  right: max(10px, env(safe-area-inset-right));
   pointer-events: auto;
   font-size: 13px;
   font-weight: 800;
-  padding: 6px 16px;
+  padding: 8px 16px;
   border-radius: 999px;
 }
 #sailing-hint {
+  position: absolute;
+  bottom: calc(max(12px, env(safe-area-inset-bottom)) + 8px);
+  right: max(10px, env(safe-area-inset-right));
   font-size: 12px;
   font-weight: 700;
   color: var(--ink);
-  background: rgba(255, 250, 240, 0.75);
+  background: rgba(255, 250, 240, 0.85);
   border-radius: 999px;
-  padding: 3px 12px;
-  white-space: nowrap;
+  padding: 3px 10px;
+  max-width: min(70vw, 420px);
+  text-align: right;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.6s ease, visibility 0.6s;
+}
+#sailing-hint.sailing-hint-visible {
+  opacity: 1;
+  visibility: visible;
 }
 
 /* 今日の天気と時間帯 (2026/12/03 追加 dk: 島の画面の上に表示) */

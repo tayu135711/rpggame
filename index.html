@@ -821,6 +821,21 @@
 </div>
 
 <!-- ========================================================
+     実りのオアシス「今日の案内」カード (2026/12/06 追加)
+     到着時に1日1回だけ自動で開き、桟橋の看板から開き直せる。
+     中身の組み立ては js/event-stage.ts の renderOasisGuideCard。
+======================================================== -->
+<div id="oasis-guide-modal" class="modal-overlay" style="display:none;" role="dialog" aria-modal="true" aria-labelledby="oasis-guide-title">
+  <div id="oasis-guide-box" class="modal-box tag-panel">
+    <div class="modal-title display" id="oasis-guide-title">🗺 きょうの案内</div>
+    <div id="oasis-guide-date"></div>
+    <div id="oasis-guide-list"></div>
+    <p id="oasis-guide-note">光の柱が立っている場所は、きょう行ける入口だよ。入口の看板でも、その日の状態と目的が読めるよ。</p>
+    <button class="btn capture modal-close" id="btn-oasis-guide-close">とじる</button>
+  </div>
+</div>
+
+<!-- ========================================================
      もちものメニュー (2026/08/06 追加)
 ======================================================== -->
 <div id="inventory-modal" class="modal-overlay">

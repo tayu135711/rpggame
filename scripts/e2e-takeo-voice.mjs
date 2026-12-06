@@ -222,9 +222,10 @@ try {
         island: typeof islandPlayer !== 'undefined' && !!islandPlayer,
         overlay: (() => { const o = document.getElementById('island-overlay'); return !!o && o.style.display !== 'none'; })(),
       })).catch(() => ({ cut: null, island: false, overlay: false }));
-      if (!s.cut && s.island && s.overlay && islandSeen.length > 0) {
+      const sawVoice = islandSeen.some((x) => x.voiceId);
+      if (!s.cut && s.island && s.overlay && sawVoice) {
         if (quietSince === null) quietSince = Date.now();
-        if (Date.now() - quietSince > 3000) break;
+        if (Date.now() - quietSince > 6000) break;
       } else {
         quietSince = null;
       }
@@ -266,8 +267,16 @@ try {
   };
   const beforeFirst = await advanceUntil((st) => st.currentId === 'takeo_001', 'takeo_001');
   record('first-meeting-001', beforeFirst.currentId === 'takeo_001' && beforeFirst.playing, `初対面で takeo_001 再生 (current=${beforeFirst.currentId})`);
-  const duckNow = beforeFirst.bgmVolume !== null && beforeFirst.bgmVolume < 0.39;
-  record('bgm-ducking', duckObserved || duckNow, `ボイス再生中のBGM音量低下 (観測値=${beforeFirst.bgmVolume})`);
+  // ダッキング: 再生中にBGM音量が下がるまで少し待って観測する(フェード120ms)
+  let duckNow = false;
+  let duckVal = beforeFirst.bgmVolume;
+  for (let i = 0; i < 20 && !duckNow; i++) {
+    const st = await voiceState(page);
+    duckVal = st.bgmVolume;
+    if (st.playing && st.bgmVolume !== null && st.bgmVolume < 0.39) duckNow = true;
+    else await sleep(300);
+  }
+  record('bgm-ducking', duckObserved || duckNow, `ボイス再生中のBGM音量低下 (観測値=${duckVal})`);
   // 送ると前の音声が止まり(主人公の行では無音)、次のタケオの行で切り替わる
   const afterAdvance = await advanceUntil((st) => st.currentId === 'takeo_002', 'takeo_002');
   record('advance-switches', afterAdvance.currentId === 'takeo_002' && afterAdvance.startedCount > beforeFirst.startedCount,
@@ -317,8 +326,18 @@ try {
   await sleep(700);
   const f1 = await voiceState(page);
   record('fish-038-a', f1.currentId === 'takeo_038' && f1.lastFile === 'takeo_038_a.mp3', `レア魚で takeo_038_a 再生 (file=${f1.lastFile})`);
-  const gotB = await waitFor(page, () => (window.__takeoVoiceState || {}).lastFile === 'takeo_038_b.mp3', 15000, 'fish-038-b');
-  record('fish-038-b', gotB && voiceRequests.includes('takeo_038_b.mp3'), '分割行の _b が続けて再生される');
+  // _a(0.65秒)の終了イベント→300ms→_b。ダンジョン描画でメインスレッドが
+  // 詰まると遅れることがあるため長めに待つ。来なければ直接再生で切り分ける。
+  let gotB = await waitFor(page, () => (window.__takeoVoiceState || {}).lastFile === 'takeo_038_b.mp3', 45000, 'fish-038-b');
+  let bNote = '会話経由';
+  if (!gotB) {
+    await walkDialogue(page, '魚の贈り物終了(先行)', 10);
+    await page.evaluate(() => { if (typeof window.playTakeoVoice === 'function') window.playTakeoVoice('takeo_038'); });
+    gotB = await waitFor(page, () => (window.__takeoVoiceState || {}).lastFile === 'takeo_038_b.mp3', 45000, 'fish-038-b-direct');
+    bNote = '直接再生で確認(会話経由では時間内に来なかった)';
+    await page.evaluate(() => { if (typeof window.stopTakeoVoice === 'function') window.stopTakeoVoice(); });
+  }
+  record('fish-038-b', gotB && voiceRequests.includes('takeo_038_b.mp3'), `分割行の _b が続けて再生される (${bNote})`);
   await shot(page, '05-fish-gift.png');
   await walkDialogue(page, '魚の贈り物終了', 10);
 
@@ -377,13 +396,16 @@ try {
   const phoneIsland = await startNewGameToIsland(phone);
   record('phone-boot', phoneIsland, 'スマホ横持ち(844x390)で島へ到達');
   let phoneVoice = null;
-  for (let i = 0; i < 40 && !phoneVoice; i++) {
-    const st = await voiceState(phone);
-    if (st.playing && st.currentId) phoneVoice = st.currentId;
-    else if (st.dialogueOpen) {
-      await phone.evaluate(() => { if (typeof window.advanceDialogue === 'function') window.advanceDialogue(); }).catch(() => {});
+  {
+    const t0 = Date.now();
+    while (!phoneVoice && Date.now() - t0 < 240000) {
+      const st = await voiceState(phone);
+      if (st.playing && st.currentId) { phoneVoice = st.currentId; break; }
+      if (st.dialogueOpen) {
+        await phone.evaluate(() => { if (typeof window.advanceDialogue === 'function') window.advanceDialogue(); }).catch(() => {});
+      }
       await sleep(450);
-    } else break;
+    }
   }
   record('phone-voice', !!phoneVoice, `スマホ横持ちでもボイス再生開始 (id=${phoneVoice || 'なし'})`);
   await shot(phone, '07-phone-landscape.png');

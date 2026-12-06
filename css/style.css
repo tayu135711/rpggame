@@ -13952,3 +13952,175 @@ body.field-ui-blocked #orientation-hint {
     right: max(12px, env(safe-area-inset-right));
   }
 }
+
+/* =========================================================
+   タイトル作り込み (2026/12/06)
+   商業スマホゲームの起動動画をお手本に、起動〜タイトル〜開始直後の
+   流れを整える。横画面前提。既存のタイトル最終層(10470行〜)の上に
+   重ねる形で、スプラッシュ/タップしてスタート/読み込みステータス/
+   今日のお知らせ/LOADING表示を追加する。
+========================================================= */
+
+/* ---- スプラッシュ(起動画面) ---- */
+#boot-loading-screen {
+  background:
+    radial-gradient(ellipse at 50% 30%, rgba(255,246,200,.28), transparent 46%),
+    linear-gradient(180deg, rgb(121,199,216) 0%, rgb(77,157,181) 34%, rgb(46,111,142) 62%, rgb(23,63,92) 100%);
+  gap: 8px;
+}
+.boot-splash-motes {
+  position: absolute; inset: 0; pointer-events: none; overflow: hidden;
+  background-repeat: no-repeat;
+  background-image:
+    radial-gradient(circle, rgba(255,240,190,.85) 0 2px, transparent 3px),
+    radial-gradient(circle, rgba(255,255,255,.75) 0 1.5px, transparent 2.5px),
+    radial-gradient(circle, rgba(255,226,150,.8) 0 2.5px, transparent 3.5px),
+    radial-gradient(circle, rgba(255,255,255,.6) 0 1.5px, transparent 2.5px);
+  background-size: 26px 26px, 20px 20px, 30px 30px, 18px 18px;
+  background-position: 14% 78%, 34% 60%, 62% 84%, 82% 66%;
+  opacity: 0; animation: title-mote-rise 7s ease-in-out infinite;
+}
+#boot-splash-stage { position: relative; display: flex; flex-direction: column; align-items: center; }
+#boot-loading-logo {
+  display: flex; gap: .04em;
+  font-family: 'Mochiy Pop One', 'M PLUS Rounded 1c', 'Hiragino Maru Gothic ProN', sans-serif;
+  font-size: clamp(56px, 12vw, 118px); line-height: 1.05; letter-spacing: .03em; font-weight: 400;
+  color: var(--c-amber-100c);
+  -webkit-text-stroke: .09em var(--c-teal-900); paint-order: stroke fill;
+  filter: drop-shadow(0 .05em 0 var(--c-teal-950)) drop-shadow(0 .07em .12em rgba(0,0,0,.4)) drop-shadow(0 0 .35em rgba(255,214,120,.4));
+}
+#boot-loading-logo span { display: inline-block; opacity: 0; animation: boot-logo-letter .55s cubic-bezier(.2,1.4,.4,1) both; }
+#boot-loading-logo span:nth-child(1) { animation-delay: .15s; }
+#boot-loading-logo span:nth-child(2) { animation-delay: .32s; }
+#boot-loading-logo span:nth-child(3) { animation-delay: .49s; }
+#boot-loading-logo span:nth-child(4) { animation-delay: .66s; color: var(--white); }
+@keyframes boot-logo-letter {
+  0% { opacity: 0; transform: translateY(-46px) scale(.6) rotate(-6deg); }
+  60% { opacity: 1; transform: translateY(5px) scale(1.08) rotate(2deg); }
+  100% { opacity: 1; transform: translateY(0) scale(1) rotate(0); }
+}
+.boot-splash-foods { display: flex; gap: clamp(10px, 3vw, 26px); margin-top: 10px; }
+.boot-food {
+  display: inline-block; font-size: clamp(26px, 5.5vw, 44px);
+  filter: drop-shadow(0 5px 3px rgba(10,40,50,.35));
+  opacity: 0; animation: boot-food-hop .6s cubic-bezier(.2,1.5,.4,1) both, boot-food-bob 1.6s ease-in-out infinite;
+}
+.boot-food-rice   { animation-delay: .55s, 1.2s; }
+.boot-food-carrot { animation-delay: .68s, 1.35s; }
+.boot-food-fish   { animation-delay: .81s, 1.5s; }
+.boot-food-berry  { animation-delay: .94s, 1.65s; }
+.boot-food-cake   { animation-delay: 1.07s, 1.8s; }
+@keyframes boot-food-hop {
+  0% { opacity: 0; transform: translateY(38px) scale(.5); }
+  55% { opacity: 1; transform: translateY(-9px) scale(1.12); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes boot-food-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-5px); }
+}
+#boot-loading-sub { margin-top: 14px; font-size: clamp(12px, 1.6vw, 16px); font-weight: 800; letter-spacing: .18em; opacity: 0; animation: boot-fade-in .5s 1.05s ease both; }
+#boot-loading-status { margin-top: 22px; font-size: 13px; font-weight: 700; letter-spacing: .06em; color: rgba(255,250,230,.92); text-shadow: 0 1px 4px rgba(0,20,30,.6); min-height: 1.4em; }
+#boot-loading-bar-outer { width: min(340px, 70vw); height: 10px; }
+#boot-splash-skip-hint {
+  position: absolute; right: max(16px, env(safe-area-inset-right)); bottom: max(14px, env(safe-area-inset-bottom));
+  font-size: 12px; font-weight: 700; letter-spacing: .1em; color: rgba(255,250,230,.65);
+  opacity: 0; animation: boot-fade-in .5s 1.3s ease both;
+}
+@keyframes boot-fade-in { from { opacity: 0; } to { opacity: 1; } }
+/* スキップ: 演出を最終状態へ早送りする(src/main.ts が付ける) */
+#boot-loading-screen.boot-splash-skip #boot-loading-logo span,
+#boot-loading-screen.boot-splash-skip .boot-food,
+#boot-loading-screen.boot-splash-skip #boot-loading-sub,
+#boot-loading-screen.boot-splash-skip #boot-splash-skip-hint {
+  animation-duration: .01s; animation-delay: 0s;
+}
+#boot-loading-screen.boot-splash-skip .boot-food { animation: boot-food-bob 1.6s ease-in-out infinite; opacity: 1; }
+#boot-loading-screen.boot-splash-skip #boot-loading-logo span { opacity: 1; }
+@media (prefers-reduced-motion: reduce) {
+  #boot-loading-logo span, .boot-food, #boot-loading-sub, #boot-splash-skip-hint, .boot-splash-motes { animation: none; opacity: 1; }
+}
+
+/* ---- タイトル: タップしてスタート → メニュー ---- */
+#title-tap-start {
+  position: absolute; left: 50%; bottom: 16%; transform: translateX(-50%); z-index: 3;
+  padding: 12px 34px; border-radius: 999px;
+  font-size: clamp(17px, 2.2vw, 24px); font-weight: 900; letter-spacing: .22em; color: var(--white);
+  text-shadow: 0 2px 8px rgba(0,16,26,.8);
+  background: linear-gradient(90deg, rgba(8,30,44,0), rgba(8,30,44,.55), rgba(8,30,44,0));
+  cursor: pointer; user-select: none; -webkit-user-select: none;
+  animation: title-tap-blink 1.6s ease-in-out infinite;
+}
+@keyframes title-tap-blink { 0%, 100% { opacity: 1; } 50% { opacity: .35; } }
+#title-tap-start:focus-visible { outline: 2px solid var(--c-amber-200f); outline-offset: 3px; opacity: 1; }
+#title-screen.title-menu-open #title-tap-start { display: none; }
+/* メニューを開く前は見せず・押せず・フォーカスも入らない状態にする
+   (visibility:hidden ではなく opacity で消すのは、E2Eの可視判定を
+   壊さないため。フォーカスは js/main.ts の tabindex 管理で防ぐ) */
+#title-screen:not(.title-menu-open) #title-menu { opacity: 0; pointer-events: none; animation: none; }
+#title-screen.title-menu-open #title-menu { animation: title-rise .55s cubic-bezier(.2,.8,.2,1) both; }
+@media (max-width: 760px) {
+  #title-tap-start { bottom: 14%; }
+  #title-screen.title-menu-open #title-menu { animation-name: title-rise-center; }
+}
+@media (prefers-reduced-motion: reduce) { #title-tap-start { animation: none; } }
+
+/* ---- タイトル下部: 読み込みステータスとバージョン ---- */
+#title-load-status {
+  position: absolute; left: 50%; bottom: max(40px, calc(env(safe-area-inset-bottom) + 34px)); transform: translateX(-50%); z-index: 3;
+  width: max-content; max-width: 92vw; white-space: nowrap;
+  font-size: 12.5px; font-weight: 700; letter-spacing: .08em; color: rgba(255,250,230,.88);
+  text-shadow: 0 1px 5px rgba(0,20,30,.75);
+  transition: opacity .6s ease;
+}
+#title-load-status.title-load-done { opacity: 0; }
+.title-bottom-bar {
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 3;
+  display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
+  padding: 8px max(18px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
+  background: linear-gradient(0deg, rgba(4,14,22,.55), rgba(4,14,22,0));
+  pointer-events: none;
+}
+.title-bottom-bar .title-version-corner { position: static; }
+.title-copyright { font-size: 12px; font-weight: 700; letter-spacing: .1em; color: rgba(255,246,214,.55); text-shadow: 0 1px 4px rgba(0,20,30,.7); text-align: right; }
+@media (max-width: 560px) { .title-copyright { display: none; } }
+
+/* ---- 今日のお知らせカード ---- */
+/* モーダルの初期状態は非表示(.modal-overlay の既定は display:flex なので、id 側で消す。
+   開くときは JS が .show クラスで表示する。他のモーダルと同じ決まり) */
+#daily-notice-modal { display: none; }
+#daily-notice-box { position: relative; width: min(520px, 92vw); }
+.daily-notice-heading { text-align: center; margin-bottom: 10px; }
+.daily-notice-kicker { display: block; font-size: 12px; font-weight: 900; letter-spacing: .34em; color: var(--c-amber-600); }
+#daily-notice-title { margin: 2px 0 0; font-size: 21px; font-weight: 900; letter-spacing: .08em; }
+#daily-notice-body { display: grid; gap: 10px; padding: 4px 2px 2px; }
+.daily-notice-item {
+  padding: 12px 14px; border-radius: 12px;
+  background: rgba(255, 248, 225, .72); border: 1.5px solid rgba(185, 126, 16, .35);
+  font-size: 14.5px; font-weight: 700; line-height: 1.65;
+}
+.daily-notice-item strong { color: var(--c-amber-600); }
+.daily-notice-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; }
+#daily-notice-queue-hint { font-size: 12px; font-weight: 700; opacity: .65; }
+#daily-notice-box .modal-close-x {
+  position: absolute; top: 8px; right: 10px; z-index: 2;
+  width: 34px; height: 34px; border: 0; border-radius: 50%;
+  background: rgba(60, 40, 10, .08); color: inherit; font-size: 20px; font-weight: 900; line-height: 1; cursor: pointer;
+}
+#daily-notice-box .modal-close-x:hover { background: rgba(60, 40, 10, .18); }
+#daily-notice-modal.show { display: flex; }
+
+/* ---- ローディング画面: LOADING表示と進捗 ---- */
+#scene-transition-loading {
+  font-size: clamp(15px, 2.4vw, 20px); font-weight: 900; letter-spacing: .34em;
+  color: rgba(255,250,230,.95); text-shadow: 0 2px 6px rgba(0,0,0,.3);
+}
+#scene-transition-loading .loading-dots span { animation: loading-dot-blink 1.2s ease-in-out infinite; }
+#scene-transition-loading .loading-dots span:nth-child(2) { animation-delay: .2s; }
+#scene-transition-loading .loading-dots span:nth-child(3) { animation-delay: .4s; }
+@keyframes loading-dot-blink { 0%, 100% { opacity: .25; } 50% { opacity: 1; } }
+#scene-transition-progress { display: none; font-size: 13px; font-weight: 800; letter-spacing: .08em; color: rgba(255,250,230,.9); text-shadow: 0 1px 5px rgba(0,0,0,.3); }
+#scene-transition-screen[data-scene="start"] #scene-transition-progress { display: block; }
+#scene-transition-screen[data-scene="start"] .scene-transition-bar-outer { display: block; width: min(280px, 64vw); height: 9px; border-radius: 5px; background: rgba(255,255,255,.18); overflow: hidden; }
+#scene-transition-screen[data-scene="start"] .scene-transition-bar { animation: none; width: 0%; transition: width .2s ease-out; }
+@media (prefers-reduced-motion: reduce) { #scene-transition-loading .loading-dots span { animation: none; } }

@@ -52,7 +52,11 @@ function stripTsAnnotations(code) {
     .replace(/\(cb: \(\) => void\): void/g, '(cb)')
     .replace(/\(\): string/g, '()')
     .replace(/\(\): boolean/g, '()')
-    .replace(/\(\): void/g, '()');
+    .replace(/\(\): void/g, '()')
+    // 2026/12/06 追加(タイトル作り込み): 起動待ちの進捗ポーリングで増えた型注釈
+    .replace(/: number \| null/g, '')
+    .replace(/ as HTMLElement \| null/g, '')
+    .replace(/= window as any;/g, '= window;');
 }
 
 // ---------- (1) ローディング画面の土台 (modal-manager.ts) ----------
@@ -209,18 +213,28 @@ if (loadingBlock) {
   const screenEl = makeStubEl();
   const titleEl = makeStubEl();
   const captionEl = makeStubEl();
+  const progressEl = makeStubEl();
+  const barEl = makeStubEl();
+  barEl.style = {};
   const fakeDocument = {
     getElementById: (id) => {
       if (id === 'scene-transition-screen') return screenEl;
       if (id === 'scene-transition-title') return titleEl;
       if (id === 'scene-transition-caption') return captionEl;
+      if (id === 'scene-transition-progress') return progressEl;
       return null;
     },
+    querySelector: (sel) => (sel.includes('scene-transition-bar') ? barEl : null),
   };
   const timeoutCalls = [];
+  const intervalCalls = [];
   const fakeWindow = {
     getLoadingTip: () => ({ title: 'テストの豆知識', content: 'テストの内容だよ' }),
+    // 2026/12/06 追加(タイトル作り込み): 起動待ち(start)の進捗ポーリング用
+    getGameScriptLoadProgress: () => ({ settled: 30, total: 97, coreDone: true, percent: 31 }),
     setTimeout: (fn, ms) => { timeoutCalls.push(ms); return timeoutCalls.length; },
+    setInterval: (fn, ms) => { intervalCalls.push(ms); return intervalCalls.length; },
+    clearInterval: () => {},
   };
   const fakeRaf = (cb) => { cb(); return 1; };
   const fakeTimeout = (fn, ms) => { timeoutCalls.push(ms); fn(); return timeoutCalls.length; };
@@ -230,6 +244,8 @@ if (loadingBlock) {
     stairs: { title: '2かいへ のぼる…', caption: '階段を のぼっています……' },
     // 2026/12/03 追加(dj): 落とし穴の fall モード。
     fall: { title: 'おちた！', caption: 'ゆかの下へ ずるずる……' },
+    // 2026/12/06 追加(タイトル作り込み): 起動待ちの start モード。
+    start: { title: 'ゲームの準備中…', caption: 'たべものたちが てくてく移動中……' },
   });
 
   check('getTransitionLoadingTipLine は豆知識1行を返す',
@@ -254,6 +270,16 @@ if (loadingBlock) {
   api.hideTransitionLoading();
   check('hideTransitionLoading を2回呼んでも余計なタイマーは増えない',
     timeoutCalls.length === timeoutsBeforeHide + 1);
+
+  // 2026/12/06 追加(タイトル作り込み): 起動待ち(start)は読み込みの実進捗を％とバーで出す
+  api.showTransitionLoading('start');
+  check('showTransitionLoading(start) は進捗％を表示する',
+    progressEl.textContent.includes('31%') && barEl.style.width === '31%');
+  check('start の進捗はポーリングで更新される',
+    intervalCalls.length >= 1);
+  api.hideTransitionLoading();
+  check('hideTransitionLoading で進捗ポーリングが止まる(表示状態でなくなる)',
+    api.isTransitionLoadingVisible() === false);
 
   let rafCalled = false;
   api.afterTwoFrames(() => { rafCalled = true; });

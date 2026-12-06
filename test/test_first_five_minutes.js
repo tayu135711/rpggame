@@ -237,17 +237,21 @@ console.log('\n== (c) ログインボーナスのガード ==');
     const LOGIN_BONUS_REWARDS = [1, 2, 3, 4, 5, 6, 7];
     function getLoginBonusDate() { return '2026-12-04'; }
     function openLoginBonus() { openCalls++; }
+    // 2026/12/06: checkLoginBonus は即表示ではなくお知らせキューへ積む。
+    // キュー側が openLoginBonus を呼ぶ流れは test_title_screen で確認する。
+    var enqueuedKinds = [];
+    function enqueueDailyNotice(kind) { enqueuedKinds.push(kind); openLoginBonus(); }
     `,
     { storyFlags: {} },
     'login-bonus.ts');
 
   ctx.checkLoginBonus();
-  check('島のチュートリアル未完了では出ない', ctx.openCalls === 0);
+  check('島のチュートリアル未完了では出ない', ctx.openCalls === 0 && ctx.enqueuedKinds.length === 0);
   check('未完了のあいだは何も消費されない(日付の記録が進まない)', ctx.loginBonusLastDate === '');
 
   ctx.storyFlags.seenTakeoIslandTutorial = true;
   ctx.checkLoginBonus();
-  check('チュートリアル完了後は出る', ctx.openCalls === 1);
+  check('チュートリアル完了後は出る(お知らせキュー経由)', ctx.openCalls === 1 && ctx.enqueuedKinds[0] === 'login-bonus');
 }
 
 /* =========================================================

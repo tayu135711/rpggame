@@ -19,7 +19,11 @@ const OUT = path.join(root, 'e2e-report', 'chest-motion');
 fs.mkdirSync(OUT, { recursive: true });
 const PORT = 8977;
 const CHROME = process.env.CHROME_PATH || `${process.env.HOME}/.cache/ms-playwright/chromium-1248/chrome-linux64/chrome`;
-const server = spawn('python3', ['-m', 'http.server', String(PORT), '--directory', path.join(root, 'dist')], { stdio: 'ignore' });
+const server = spawn('python3', ['-c', `
+import http.server, functools, sys
+handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=sys.argv[1])
+http.server.ThreadingHTTPServer(('127.0.0.1', ${PORT}), handler).serve_forever()
+`, path.join(root, 'dist')], { stdio: 'ignore' });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const logPath = path.join(OUT, 'check-progress.log');
 fs.writeFileSync(logPath, '');
@@ -49,6 +53,9 @@ try {
   await waitServer();
   browser = await chromium.launch({ executablePath: CHROME, args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
   const page = await browser.newPage({ viewport: { width: 844, height: 390 } });
+  // 外部フォントの取得待ちで起動が止まらないよう遮断する (見た目の検証には影響しない範囲)
+  await page.route('https://fonts.googleapis.com/**', (r) => r.abort());
+  await page.route('https://fonts.gstatic.com/**', (r) => r.abort());
   page.on('pageerror', (e) => log('pageerror: ' + e.message));
   page.on('console', (m) => { if (m.type() === 'error') log('console.error: ' + m.text().slice(0, 300)); });
   page.on('requestfailed', (r) => log('requestfailed: ' + r.url().slice(0, 160) + ' ' + (r.failure()?.errorText || '')));
@@ -60,7 +67,7 @@ try {
     while (Date.now() - t0 < timeoutMs) {
       const state = await ev(() => {
         const quiz = document.getElementById('shrine-quiz-modal');
-        const quizOpen = !!quiz && quiz.style.display !== 'none' && quiz.offsetParent !== null;
+        const quizOpen = !!quiz && getComputedStyle(quiz).display !== 'none';
         if (quizOpen) {
           const next = document.getElementById('btn-shrine-quiz-next');
           if (next && next.style.display !== 'none') { next.click(); return 'quiz-next'; }
@@ -83,11 +90,17 @@ try {
   }
 
   // 起動: タイトル → はじめから → 見た目選択 → 島（e2e-chest-clear-check と同じ手順）
-  await page.goto(`http://127.0.0.1:${PORT}/`, { waitUntil: 'load', timeout: 240000 });
-  await page.waitForSelector('#btn-title-new', { state: 'visible', timeout: 180000 });
-  await ev(() => { localStorage.clear(); sessionStorage.clear(); });
-  await page.reload({ waitUntil: 'load', timeout: 240000 });
-  await page.waitForSelector('#btn-title-new', { state: 'visible', timeout: 180000 });
+  await page.goto(`http://127.0.0.1:${PORT}/`, { waitUntil: 'domcontentloaded', timeout: 600000 });
+  await page.waitForSelector('#btn-title-new', { state: 'visible', timeout: 600000 });
+  // Service Worker の更新リロードと競合しないよう、少し待ってからストレージを消す
+  await sleep(4000);
+  await page.waitForSelector('#btn-title-new', { state: 'visible', timeout: 600000 });
+  for (let i = 0; i < 10; i++) {
+    try { await ev(() => { localStorage.clear(); sessionStorage.clear(); }); break; }
+    catch (e) { await sleep(2000); await page.waitForSelector('#btn-title-new', { state: 'visible', timeout: 180000 }).catch(() => {}); }
+  }
+  await page.reload({ waitUntil: 'domcontentloaded', timeout: 600000 });
+  await page.waitForSelector('#btn-title-new', { state: 'visible', timeout: 600000 });
   await log('タイトル到達');
   await ev(() => document.getElementById('btn-title-new').click());
   for (let i = 0; i < 160; i++) {
@@ -113,7 +126,7 @@ try {
         overlay: (() => { const o = document.getElementById('island-overlay'); return !!o && o.style.display !== 'none'; })(),
         nameModal: (() => { const el = document.getElementById('name-input-modal'); return !!el && (el.classList.contains('show') || getComputedStyle(el).display !== 'none'); })(),
         confirm: window.confirmDialogOpen === true,
-        quiz: (() => { const q = document.getElementById('shrine-quiz-modal'); return !!q && q.style.display !== 'none' && q.offsetParent !== null; })(),
+        quiz: (() => { const q = document.getElementById('shrine-quiz-modal'); return !!q && getComputedStyle(q).display !== 'none'; })(),
       })).catch(() => null);
       if (!s) { await sleep(500); continue; }
       if (Date.now() - lastLog > 20000) { lastLog = Date.now(); await log('島待ち状態: ' + JSON.stringify(s)); }
@@ -214,7 +227,7 @@ try {
       const origRAF = window.requestAnimationFrame.bind(window);
       const record = () => {
         const t = performance.now() - window.__ms.t0;
-        if (t > 4200) { window.requestAnimationFrame = origRAF; return; }
+        if (t > 6000) { window.requestAnimationFrame = origRAF; return; }
         const fx = document.getElementById('golden-chest-fx');
         const bannerEl = document.getElementById('golden-chest-fx-banner');
         const rect = bannerEl ? bannerEl.getBoundingClientRect() : null;
@@ -240,11 +253,17 @@ try {
   }
 
   // ---- 1つ目: モーション計測（計測中はページ操作をしない） ----
+  // シェーダーの初回コンパイルでフレームが止まらないよう、先に1つ開けて温める
+  const warmup = await openGoldenChest('e2e-motion-warmup');
+  check('温め用宝箱を開けた', warmup.opened === true);
+  await sleep(3200);
+  await drainDialogues(60000);
+
   const open1 = await openChestWithSampler('e2e-motion-1');
   check('金の宝箱を開けた', open1.opened === true);
   const baseArmRX = open1.base.armRX ?? 0;
   await log(`サンプラー開始 gem=${open1.foundGem} light=${open1.foundLight} points=${open1.points}`);
-  await sleep(5600);
+  await sleep(7600);
   const samples = await ev(() => window.__ms.samples);
   await log(`計測サンプル数: ${samples.length}`);
   fs.writeFileSync(path.join(OUT, 'samples-1.json'), JSON.stringify(samples, null, 1));
@@ -285,7 +304,7 @@ try {
     const opened = await openGoldenChest(`e2e-motion-shot${shotIdx}`);
     check(`撮影用宝箱${shotIdx}を開けた (${name})`, opened.opened === true);
     await sleep(at);
-    await page.screenshot({ path: path.join(OUT, name), timeout: 120000 }).catch((e) => log('screenshot失敗 ' + name + ': ' + e.message));
+    await page.screenshot({ path: path.join(OUT, name), timeout: 180000 }).catch((e) => log('screenshot失敗 ' + name + ': ' + e.message));
     await log(`撮影 ${name} (${at}ms)`);
     await drainDialogues(60000);
   }
@@ -321,7 +340,7 @@ try {
   await sleep(600);
   const open3 = await openChestWithSampler('e2e-motion-3');
   check('PC横画面で金の宝箱を開けた', open3.opened === true);
-  await sleep(5600);
+  await sleep(7600);
   const pcSamples = await ev(() => window.__ms.samples);
   fs.writeFileSync(path.join(OUT, 'samples-pc.json'), JSON.stringify(pcSamples, null, 1));
   const pcMaxGemY = Math.max(...pcSamples.map((s) => s.gemY ?? 0));
@@ -330,7 +349,7 @@ try {
   const openPcShot = await openGoldenChest('e2e-motion-pc-shot');
   check('PC撮影用宝箱を開けた', openPcShot.opened === true);
   await sleep(1700);
-  await page.screenshot({ path: path.join(OUT, '05-pc-float.png'), timeout: 120000 }).catch((e) => log('screenshot失敗 05: ' + e.message));
+  await page.screenshot({ path: path.join(OUT, '05-pc-float.png'), timeout: 180000 }).catch((e) => log('screenshot失敗 05: ' + e.message));
 } catch (e) {
   check('例外', false, e.message);
   await log('例外: ' + e.stack);

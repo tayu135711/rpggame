@@ -2820,7 +2820,7 @@ function getBossFixedDropSpec(chest: MazeChest): BossFixedDropSpec | null {
     }
     // 2026/12/06 追加(装備拡充): 試練の報酬箱は、未所持なら効果つき装備も優先する
     // (特技変更装備の次。船パーツは getBossShipPartDrop がさらに後で判定する)
-    const effectKey = ex ? EX_EFFECT_DROP_BY_BASE_STAGE[ex.baseStage] : undefined;
+    const effectKey = (ex && typeof EX_EFFECT_DROP_BY_BASE_STAGE !== 'undefined') ? EX_EFFECT_DROP_BY_BASE_STAGE[ex.baseStage] : undefined;
     if (effectKey) {
       const effectDef = (typeof getEffectEquipDef === 'function') ? getEffectEquipDef(effectKey) : null;
       const effectOwned = effectDef && typeof playerEquipInventory !== 'undefined' && Array.isArray(playerEquipInventory)
@@ -2945,7 +2945,7 @@ function getBossShipPartDrop(chest: MazeChest): string | null {
     if (sdef && !skillOwned) return null;
   }
   // 2026/12/06 追加(装備拡充): 効果つき装備が未所持なら、そちらも優先する
-  const effectKey = EX_EFFECT_DROP_BY_BASE_STAGE[ex.baseStage];
+  const effectKey = (typeof EX_EFFECT_DROP_BY_BASE_STAGE !== 'undefined') ? EX_EFFECT_DROP_BY_BASE_STAGE[ex.baseStage] : undefined;
   if (effectKey) {
     const edef = (typeof getEffectEquipDef === 'function') ? getEffectEquipDef(effectKey) : null;
     const effectOwned = edef && typeof playerEquipInventory !== 'undefined' && Array.isArray(playerEquipInventory)

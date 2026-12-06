@@ -2510,22 +2510,190 @@ let goldenChestFxTimer: number = 0;
  * どちらも無い中身でも、コインのSVGアイコン+名前で「金の宝箱らしい」見せ方に落ちる。
  * 操作は止めない(要素側が pointer-events: none)ので、後ろの会話・クリア画面はそのまま進む。
  */
+let goldenChestFxDismiss: (() => void) | null = null;
 function showGoldenChestFx(icon: string, name: string, iconHtml: string = ''): void {
   const fx = document.getElementById('golden-chest-fx');
   const iconEl = document.getElementById('golden-chest-fx-icon');
   const nameEl = document.getElementById('golden-chest-fx-name');
+  const bannerEl = document.getElementById('golden-chest-fx-banner');
   if (!fx || !iconEl || !nameEl) return;
   if (iconHtml) iconEl.innerHTML = iconHtml;
   else if (icon) iconEl.textContent = icon;
   else iconEl.innerHTML = '<span class="icon-coin"></span>';
   nameEl.textContent = name || '金の宝箱';
+  // 2026/12/06 追加: 電波人間の動画を手本に、下部へ「○○を手に入れた！」を大きく発表する
+  if (bannerEl) bannerEl.textContent = `${name || 'おたから'} を手に入れた！`;
   fx.classList.remove('show');
   void fx.offsetWidth; // 連続で開けたときにアニメーションを頭から再生し直す
   fx.classList.add('show');
   if (goldenChestFxTimer) window.clearTimeout(goldenChestFxTimer);
-  goldenChestFxTimer = window.setTimeout(() => { fx.classList.remove('show'); }, 1750);
+  if (goldenChestFxDismiss) window.removeEventListener('pointerdown', goldenChestFxDismiss);
+  // タップで演出を早送り(スキップ)できるようにする。既定の動作は止めないので、
+  // 同じタップで後ろの会話が進んでも問題ない
+  const dismiss = () => {
+    fx.classList.remove('show');
+    if (goldenChestFxTimer) { window.clearTimeout(goldenChestFxTimer); goldenChestFxTimer = 0; }
+    window.removeEventListener('pointerdown', dismiss);
+    if (goldenChestFxDismiss === dismiss) goldenChestFxDismiss = null;
+    dismissGoldenChestShowcase();
+  };
+  goldenChestFxDismiss = dismiss;
+  window.addEventListener('pointerdown', dismiss);
+  goldenChestFxTimer = window.setTimeout(() => {
+    fx.classList.remove('show');
+    window.removeEventListener('pointerdown', dismiss);
+    if (goldenChestFxDismiss === dismiss) goldenChestFxDismiss = null;
+  }, 1750);
 }
 if (typeof window !== 'undefined') window.showGoldenChestFx = showGoldenChestFx;
+
+/* ---------------------------------------------------------
+   金の宝箱の3Dショーケース (2026/12/06 追加)
+   電波人間の動画を手本に、開封した宝箱の上で「お宝が光の柱とともに
+   せり上がる」一幕を3Dで出す。演出専用で、報酬の抽選・付与には触れない。
+   約2.4秒で自動的に消え、タップ (showGoldenChestFx の dismiss) でも消える。
+--------------------------------------------------------- */
+interface GoldenChestShowcaseState {
+  group: any; gem: any; light: any; pillar: any;
+  start: number; fadeStart: number;
+  labelSprite: any;
+}
+let goldenChestShowcase: GoldenChestShowcaseState | null = null;
+
+function cleanupGoldenChestShowcase(sc: GoldenChestShowcaseState): void {
+  if (goldenChestShowcase === sc) goldenChestShowcase = null;
+  const scene: any = (window as any).scene;
+  if (scene && sc.group) scene.remove(sc.group);
+  if (sc.group && typeof sc.group.traverse === 'function') {
+    sc.group.traverse((obj: any) => {
+      if (obj.geometry && typeof obj.geometry.dispose === 'function') obj.geometry.dispose();
+      const mats = Array.isArray(obj.material) ? obj.material : (obj.material ? [obj.material] : []);
+      mats.forEach((m: any) => {
+        if (m.map && typeof m.map.dispose === 'function') m.map.dispose();
+        if (typeof m.dispose === 'function') m.dispose();
+      });
+    });
+  }
+}
+
+/** 演出を早送りで消す (タップ時)。immediate=true なら即座に片付ける */
+function dismissGoldenChestShowcase(immediate: boolean = false): void {
+  const sc = goldenChestShowcase;
+  if (!sc) return;
+  if (immediate) { cleanupGoldenChestShowcase(sc); return; }
+  if (!sc.fadeStart) sc.fadeStart = performance.now();
+}
+if (typeof window !== 'undefined') window.dismissGoldenChestShowcase = dismissGoldenChestShowcase;
+
+function playGoldenChestShowcase(chest: any): void {
+  if (typeof THREE === 'undefined') return;
+  const scene: any = (window as any).scene;
+  if (!scene || !chest || !chest.mesh) return;
+  dismissGoldenChestShowcase(true);
+  const group = new THREE.Group();
+  group.position.copy(chest.mesh.position);
+  // 光の柱
+  const pillar = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.34, 0.62, 2.9, 12, 1, true),
+    new THREE.MeshBasicMaterial({ color: 0xffd76a, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })
+  );
+  pillar.position.y = 1.45;
+  group.add(pillar);
+  // せり上がるお宝 (手に掲げる報酬と同じ金色の八面体)
+  const gem = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.24, 0),
+    new THREE.MeshStandardMaterial({ color: 0xffd447, emissive: 0xff9a1f, emissiveIntensity: 1.15, flatShading: true })
+  );
+  gem.position.y = 0.72;
+  group.add(gem);
+  // 後光 (放射グラデーションのスプライト)
+  try {
+    const gc = document.createElement('canvas');
+    gc.width = 128; gc.height = 128;
+    const gctx = gc.getContext('2d');
+    if (gctx) {
+      const grad = gctx.createRadialGradient(64, 64, 4, 64, 64, 64);
+      grad.addColorStop(0, 'rgba(255,236,170,0.95)');
+      grad.addColorStop(0.45, 'rgba(255,205,90,0.45)');
+      grad.addColorStop(1, 'rgba(255,205,90,0)');
+      gctx.fillStyle = grad;
+      gctx.fillRect(0, 0, 128, 128);
+      const glowTex = new THREE.CanvasTexture(gc);
+      const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }));
+      glow.scale.set(1.8, 1.8, 1);
+      gem.add(glow);
+    }
+  } catch (e) { /* 後光が作れなくても演出本体は続ける */ }
+  const light = new THREE.PointLight(0xffc860, 0, 8, 2);
+  light.position.y = 1.2;
+  group.add(light);
+  scene.add(group);
+  const sc: GoldenChestShowcaseState = { group, gem, light, pillar, start: performance.now(), fadeStart: 0, labelSprite: null };
+  goldenChestShowcase = sc;
+  const DURATION = 2400;
+  const animateShowcase = () => {
+    if (goldenChestShowcase !== sc) return; // 差し替え・片付け済み
+    const now = performance.now();
+    const elapsed = now - sc.start;
+    const riseT = Math.min(1, elapsed / 1100);
+    const rise = 1 - Math.pow(1 - riseT, 3);
+    const bob = elapsed > 1100 ? Math.sin((elapsed - 1100) / 280) * 0.07 : 0;
+    sc.gem.position.y = 0.72 + rise * 1.35 + bob;
+    sc.gem.rotation.y += 0.055;
+    sc.light.position.y = sc.gem.position.y;
+    const fadeIn = Math.min(1, elapsed / 250);
+    let fadeOut = 1;
+    if (sc.fadeStart) fadeOut = Math.max(0, 1 - (now - sc.fadeStart) / 180);
+    else if (elapsed > DURATION - 350) fadeOut = Math.max(0, (DURATION - elapsed) / 350);
+    const k = fadeIn * fadeOut;
+    sc.pillar.material.opacity = 0.34 * k;
+    sc.light.intensity = 1.7 * k;
+    if (sc.labelSprite) sc.labelSprite.material.opacity = k;
+    sc.gem.traverse((obj: any) => {
+      if (obj.isSprite && obj !== sc.labelSprite) obj.material.opacity = 0.9 * k;
+    });
+    if ((sc.fadeStart && fadeOut <= 0) || elapsed >= DURATION) { cleanupGoldenChestShowcase(sc); return; }
+    requestAnimationFrame(animateShowcase);
+  };
+  requestAnimationFrame(animateShowcase);
+}
+if (typeof window !== 'undefined') window.playGoldenChestShowcase = playGoldenChestShowcase;
+
+/**
+ * ショーケースのお宝に「中身の名前」ラベルを付ける (setChestRewardShowcase と同じ描き方)。
+ * 中身が確定するタイミング (抽選後) に openChest から呼ばれる。
+ */
+function attachChestShowcaseLabel(_icon: string, name: string): void {
+  const sc = goldenChestShowcase;
+  if (!sc || !name || typeof THREE === 'undefined') return;
+  try {
+    if (sc.labelSprite && sc.labelSprite.parent) sc.labelSprite.parent.remove(sc.labelSprite);
+    const canvas = document.createElement('canvas');
+    canvas.width = 320; canvas.height = 88;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.fillStyle = 'rgba(43,28,8,0.88)';
+    ctx.beginPath();
+    if (typeof (ctx as any).roundRect === 'function') (ctx as any).roundRect(6, 10, 308, 66, 18);
+    else ctx.rect(6, 10, 308, 66);
+    ctx.fill();
+    ctx.strokeStyle = '#ffd447';
+    ctx.lineWidth = 4;
+    ctx.stroke();
+    ctx.fillStyle = '#fff6d8';
+    ctx.font = 'bold 30px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(name, 160, 45, 292);
+    const tex = new THREE.CanvasTexture(canvas);
+    const label = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
+    label.position.set(0, 0.44, 0);
+    label.scale.set(1.2, 0.33, 1);
+    sc.gem.add(label);
+    sc.labelSprite = label;
+  } catch (e) { /* ラベルが付けられなくても演出本体は続ける */ }
+}
+if (typeof window !== 'undefined') window.attachChestShowcaseLabel = attachChestShowcaseLabel;
 
 /* ---------------------------------------------------------
    ボス報酬箱の固定ドロップ表 (2026/12/06 追加・宝箱見直し Phase 3)
@@ -2652,6 +2820,8 @@ function openChest(chest: MazeChest): void {
   }
   if (typeof window.SFX !== 'undefined' && typeof window.SFX.chest === 'function') window.SFX.chest();
   if (typeof window.playChestOpenAnimation === 'function') window.playChestOpenAnimation(chest, chest.isGolden || chest.isBossReward);
+  // 2026/12/06 追加: 金の宝箱・ボス報酬箱では、宝箱の上でお宝が光とともにせり上がる3D演出も重ねる
+  if (chest.isGolden || chest.isBossReward) playGoldenChestShowcase(chest);
   if (typeof window.triggerChestOpenAnimation === 'function') window.triggerChestOpenAnimation(chest);
   if (chest.id) {
     const wasOpened = openedChestIds.has(chest.id);
@@ -2847,6 +3017,7 @@ function openChest(chest: MazeChest): void {
     }
     if (chest.isGolden || chest.isBossReward) {
       if (typeof window.setChestRewardShowcase === 'function') window.setChestRewardShowcase(showcaseIcon, showcaseName);
+      attachChestShowcaseLabel(showcaseIcon, showcaseName);
     }
     // 2026/12/03 追加: 金の宝箱だけの特別演出。報酬が確定したこのタイミングで、専用効果音
     // 「ピコーン」(SFX.goldChest)と、中身のアイコンが中央にポップする演出を出す。
@@ -2863,12 +3034,19 @@ function openChest(chest: MazeChest): void {
     if (typeof window.saveGame === 'function') window.saveGame(false);
 
     const exBossReturnPending = (window as any).exBossReturnPending === true;
-    if (sameScene && chest.isBossReward && currentMapMode === 'bossArena' && !exBossReturnPending && typeof showStageClearScreen === 'function') {
+    // 2026/12/06 変更(クリア演出): ボスアリーナの報酬箱は、その場でクリア画面を出さず、
+    // 島へ戻ったあとの「仲間全員で喜ぶ一幕→リザルト」に集約する (電波人間の動画が手本)。
+    // ここでは戦利品を保留ペイロードへ渡し、通常の宝箱と同じ会話表示の流れに合流させる。
+    // 試練 (exBossReturnPending) の宝箱は従来どおり祭壇帰還の流れのまま。
+    const isStageClearChest = sameScene && chest.isBossReward && currentMapMode === 'bossArena' && !exBossReturnPending;
+    if (isStageClearChest) {
+      const pendingClear = (window as any).pendingStageClearCelebration;
+      if (pendingClear) { pendingClear.loot = lootItems; pendingClear.hadChest = true; }
+      // 保険: 会話を閉じ忘れても帰還できるよう長めのタイマーを張っておく
+      // (会話を閉じれば onChestClosed が 1600ms に張り替える)
       if (typeof window.scheduleBossReturn === 'function') window.scheduleBossReturn(120000);
-      showStageClearScreen(lootItems, () => {
-        if (typeof window.scheduleBossReturn === 'function') window.scheduleBossReturn(300);
-      });
-    } else if (sameScene) {
+    }
+    if (sameScene) {
       // 2026/11/16 変更: 宝箱の開封メッセージを中央モーダルではなく、いつもの会話ダイアログ(下部)でテンポよく表示する
       // 2026/12/06 変更(宝箱見直し Phase 1): 表示は「宝箱をあけた！」＋獲得1行の2行に簡素化。
       // ボス報酬の宝箱だけは例外で、証の行がもう1行付く(証＋戦利品1品)。
@@ -3107,30 +3285,45 @@ function showLootRevealQueueThen(lootQueue: any[], onDone: () => void): void {
   showNext();
 }
 
+/**
+ * クリアのリザルト表示 (手に入れたもの一覧) だけを出す。
+ * 2026/12/06: 島でのお祝い一幕のあとにも同じ表示を使い回すため切り出した。
+ * closeLabel を変えられる (島では帰還済みなので「とじる」)。閉じると既定の文言に戻す。
+ * 戦利品が空のときは「なかった」旨の1行を出す (宝箱を開けずに帰った場合など)。
+ */
+function showStageClearResultModal(lootQueue: any[], stageName: string, onClose?: () => void, closeLabel?: string): void {
+  const modal        = document.getElementById('stage-clear-modal');
+  const listEl        = document.getElementById('stage-clear-loot-list');
+  const stageNameEl   = document.getElementById('stage-clear-stagename');
+  if (!modal) { if (onClose) onClose(); return; }
+
+  if (stageNameEl) stageNameEl.textContent = stageName || '';
+  if (listEl) {
+    listEl.innerHTML = lootQueue && lootQueue.length
+      ? lootQueue.map(item =>
+          `<div class="stage-clear-loot-row"><span class="stage-clear-loot-icon">${item.iconHtml || item.icon}</span><span>${item.label}</span></div>`
+        ).join('')
+      : '<div class="stage-clear-loot-row"><span>（こんかいの おたからは なかった）</span></div>';
+  }
+  modal.style.display = 'flex';
+
+  const btn = document.getElementById('btn-stage-clear-close');
+  if (btn) {
+    btn.textContent = closeLabel || 'しまへ もどる';
+    btn.onclick = () => {
+      modal.style.display = 'none';
+      btn.textContent = 'しまへ もどる';
+      if (onClose) onClose();
+    };
+  }
+}
+if (typeof window !== 'undefined') window.showStageClearResultModal = showStageClearResultModal;
+
 function showStageClearScreen(lootQueue: any[], onClose?: () => void): void {
   showLootRevealQueueThen(lootQueue, () => {
-    const modal        = document.getElementById('stage-clear-modal');
-    const listEl        = document.getElementById('stage-clear-loot-list');
-    const stageNameEl   = document.getElementById('stage-clear-stagename');
-    if (!modal) { if (onClose) onClose(); return; }
-
     const stages: any[] = window.STAGES || [];
     const stage = (typeof currentStageNo === 'number') ? stages.find(s => s.no === currentStageNo) : null;
-    if (stageNameEl) stageNameEl.textContent = stage ? stage.name : '';
-    if (listEl) {
-      listEl.innerHTML = lootQueue.map(item =>
-        `<div class="stage-clear-loot-row"><span class="stage-clear-loot-icon">${item.iconHtml || item.icon}</span><span>${item.label}</span></div>`
-      ).join('');
-    }
-    modal.style.display = 'flex';
-
-    const btn = document.getElementById('btn-stage-clear-close');
-    if (btn) {
-      btn.onclick = () => {
-        modal.style.display = 'none';
-        if (onClose) onClose();
-      };
-    }
+    showStageClearResultModal(lootQueue, stage ? stage.name : '', onClose);
   });
 }
 

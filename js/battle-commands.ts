@@ -2230,6 +2230,24 @@ function runBossVictorySequence(captured: boolean): void {
     scheduleBossReturn(chestSpawned ? 15000 : 1800, !chestSpawned);
     log('ステージクリア！');
     unlockNextStageAndSave();
+    // 2026/12/06 追加(クリア演出): クリア保存が済んだあとで、島へ戻ったときの
+    // 「仲間全員で喜ぶ一幕→リザルト」用の保留データを置く。保存・解放の処理は
+    // 上の unlockNextStageAndSave で完了済みで、演出側はこのデータを消費するだけ
+    // (演出を途中で閉じてもクリア処理が二重に走ることはない)。
+    // 戦利品は宝箱を開けたときに openChest がここへ足す。宝箱なし/入手済みの場合は空のまま。
+    {
+      const stageList: any[] = (window as any).STAGES || [];
+      const stageDef = stageList.find((s: any) => s.no === currentStageNo);
+      const eventStageNames: Record<number, string> = {
+        101: 'カビた難破船', 102: '忘れられた倉庫', 103: 'おかし工房の市場', 104: '星くず宇宙ステーション',
+      };
+      (window as any).pendingStageClearCelebration = {
+        stageNo: currentStageNo,
+        stageName: stageDef ? stageDef.name : (eventStageNames[currentStageNo as number] || ''),
+        loot: [] as any[],
+        hadChest: chestSpawned,
+      };
+    }
   };
 
   if (lines && typeof window.showDialogueOnce === 'function') {

@@ -5556,6 +5556,94 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
   from { opacity: 0; transform: translateY(8px); }
   to { opacity: 1; transform: translateY(0); }
 }
+/* 「○○を手に入れた！」の大きな発表バナー (2026/12/06 追加): 電波人間の動画を手本に、
+   開封の瞬間を「ごほうびの瞬間」として下部に大きく出す。演出全体の寿命(1.75秒)に追随する */
+#golden-chest-fx-banner {
+  position: absolute;
+  left: 50%;
+  bottom: max(9%, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  max-width: 92vw;
+  padding: 10px 26px;
+  font-size: clamp(22px, 6vw, 36px);
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  color: var(--c-amber-100);
+  background: var(--scrim-strong);
+  border: 3px solid var(--c-amber-300);
+  border-radius: 16px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
+  animation: goldenChestFxBannerIn 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) 0.1s both;
+}
+@keyframes goldenChestFxBannerIn {
+  0% { opacity: 0; transform: translateX(-50%) translateY(18px) scale(0.7); }
+  100% { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
+}
+@media (max-width: 480px) {
+  #golden-chest-fx-banner { white-space: normal; text-align: center; }
+}
+/* ステージクリアのお祝い一幕 (2026/12/06 追加): 島で全員がカメラを向いて喜ぶ場面の
+   「CLEAR!!」大表示。pointer-events: none で、タップは island-stage 側のスキップ判定が拾う */
+#stage-clear-celebration {
+  position: fixed;
+  inset: 0;
+  z-index: calc(var(--z-modal) + 4);
+  display: none;
+  align-items: flex-start;
+  justify-content: center;
+  pointer-events: none;
+  font-family: 'M PLUS Rounded 1c', 'Hiragino Maru Gothic ProN', sans-serif;
+}
+#stage-clear-celebration.show {
+  display: flex;
+}
+.scc-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-top: max(10vh, env(safe-area-inset-top));
+}
+#stage-clear-celebration-title {
+  font-size: clamp(54px, 15vw, 112px);
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: 0.04em;
+  color: var(--c-amber-300);
+  text-shadow: 0 3px 0 var(--c-amber-400), 0 8px 28px rgba(0, 0, 0, 0.55);
+  animation: sccTitlePop 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+@keyframes sccTitlePop {
+  0% { opacity: 0; transform: scale(0.3) rotate(-6deg); }
+  60% { opacity: 1; transform: scale(1.12) rotate(2deg); }
+  100% { opacity: 1; transform: scale(1) rotate(0deg); }
+}
+#stage-clear-celebration-stage {
+  margin-top: 10px;
+  padding: 5px 20px;
+  font-size: clamp(16px, 4.5vw, 24px);
+  font-weight: 900;
+  color: var(--c-amber-100);
+  background: var(--scrim-strong);
+  border: 2px solid var(--c-amber-300);
+  border-radius: 999px;
+  animation: goldenChestFxNameIn 0.4s ease-out 0.25s both;
+}
+.scc-skip-hint {
+  position: absolute;
+  left: 50%;
+  bottom: max(4%, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  font-size: 12px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.85);
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.7);
+  animation: sccHintBlink 1.2s ease-in-out 0.8s infinite alternate;
+}
+@keyframes sccHintBlink {
+  from { opacity: 0.45; }
+  to { opacity: 1; }
+}
 #stage-clear-stagename {
   font-size: 12px;
   font-weight: 800;

@@ -1404,6 +1404,141 @@ function getEquippedSkillChangeSkill(fighter: Fighter | null | undefined): Skill
 }
 window.getEquippedSkillChangeSkill = getEquippedSkillChangeSkill;
 
+/* ---- 効果つき装備 (2026/12/06 追加・装備拡充) ---- */
+
+/** その個体が付けている効果つき装備の定義一覧 (頭→服→足の順) */
+function getEquippedEffectEquips(fighter: Fighter | null | undefined): Array<{ item: EquipItemLike; def: EffectEquipDef }> {
+  const out: Array<{ item: EquipItemLike; def: EffectEquipDef }> = [];
+  if (!fighter || !fighter.equips) return out;
+  for (const part of ['頭', '服', '足'] as const) {
+    const item = fighter.equips[part];
+    if (!item || typeof item.effectEquipKey !== 'string') continue;
+    const def = (typeof getEffectEquipDef === 'function') ? getEffectEquipDef(item.effectEquipKey) : null;
+    if (def) out.push({ item, def });
+  }
+  return out;
+}
+window.getEquippedEffectEquips = getEquippedEffectEquips;
+
+/** その個体が effectId の効果つき装備を付けているか */
+function hasEquipEffect(fighter: Fighter | null | undefined, effectId: string): boolean {
+  return getEquippedEffectEquips(fighter).some(e => e.def.effectId === effectId);
+}
+window.hasEquipEffect = hasEquipEffect;
+
+/** 装備効果のログ表示名 (装備名 + 効果)。log が無い環境 (検証) では何もしない */
+function equipEffectLog(fighter: Fighter, itemName: string, text: string): void {
+  if (typeof log !== 'function') return;
+  const name = (typeof escapeHtml === 'function') ? escapeHtml(fighter.name) : fighter.name;
+  log(`<span style="color:var(--gold); font-weight:bold;">✦ ${name}の ${itemName}！</span> ${text}`);
+}
+
+/**
+ * 戦闘開始時の装備効果 (栄養素+1・攻撃/すばやさバフ) を適用する。
+ * actuallyStartBattle (battle-ui.ts) のステータスリセット直後に呼ばれる。
+ * バフは既存のバフ欄へ「強い方を残す」形で書き、戦闘ログと技ログに残す。
+ * 栄養素はパーティ共有の胃袋に入るため、戦闘ごとに1回だけ増やす。
+ * 胃袋が満杯 (3つ) のときは、計画した組み合わせを押し出さないよう増やさない。
+ * 対戦 (PvP) は別エンジンのため、この関数は呼ばれない (効果は持ち込まれない)。
+ */
+function applyBattleStartEquipEffects(): void {
+  const fighters: Fighter[] = (typeof getAllFighters === 'function') ? getAllFighters() : [];
+  let nutrientDone = false;
+  fighters.forEach(fighter => {
+    if (!fighter || fighter.hp <= 0) return;
+    getEquippedEffectEquips(fighter).forEach(({ item, def }) => {
+      if (def.effectId === 'startAtkBuff' && def.buffMult) {
+        const before = fighter.atkBuffMult || 1;
+        fighter.atkBuffMult = Math.max(before, def.buffMult);
+        fighter.atkBuffTurns = Math.max(fighter.atkBuffTurns || 0, def.buffTurns || 2);
+        if (typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') {
+          window.skillLogBuffApplied(fighter.name, item.name, 'atk', before, fighter.atkBuffMult, fighter.atkBuffTurns);
+        }
+        equipEffectLog(fighter, item.name, 'こうげき力が 上がった！');
+      } else if (def.effectId === 'startSpdBuff' && def.buffMult) {
+        const before = fighter.spdBuffMult || 1;
+        fighter.spdBuffMult = Math.max(before, def.buffMult);
+        fighter.spdBuffTurns = Math.max(fighter.spdBuffTurns || 0, def.buffTurns || 3);
+        if (typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') {
+          window.skillLogBuffApplied(fighter.name, item.name, 'spd', before, fighter.spdBuffMult, fighter.spdBuffTurns);
+        }
+        equipEffectLog(fighter, item.name, 'すばやくなった！');
+      } else if (def.effectId === 'nutrientBoost' && !nutrientDone) {
+        nutrientDone = true;
+        const buffer: string[] = (typeof window !== 'undefined' && typeof window.getNutritionBuffer === 'function')
+          ? window.getNutritionBuffer() : [];
+        if (buffer.length >= 3) {
+          equipEffectLog(fighter, item.name, '胃袋の栄養が いっぱいで 増えなかった。');
+          return;
+        }
+        const ids = ['protein', 'carb', 'fat', 'vitamin', 'mineral'];
+        const names: Record<string, string> = {
+          protein: 'たんぱく質', carb: '炭水化物', fat: '脂質', vitamin: 'ビタミン', mineral: 'ミネラル',
+        };
+        const picked = ids[Math.floor(Math.random() * ids.length)]!;
+        if (typeof addNutrient === 'function') addNutrient(picked as Nutrient);
+        equipEffectLog(fighter, item.name, `胃袋に ${names[picked] || picked}が 増えた！`);
+        if (typeof window !== 'undefined' && typeof window.updateNutritionBattleUI === 'function') window.updateNutritionBattleUI();
+      }
+    });
+  });
+}
+window.applyBattleStartEquipEffects = applyBattleStartEquipEffects;
+
+/**
+ * ラウンド終了時の装備効果 (継続回復) を適用する。
+ * finishRoundBookkeeping (battle-ui.ts) の継続ダメージ処理の隣で呼ばれる。
+ * 回復量は最大HPの割合で、実際に回復したときだけログを出す。
+ */
+function applyEquipRegenTick(): void {
+  const fighters: Fighter[] = (typeof getAllFighters === 'function') ? getAllFighters() : [];
+  let healedAny = false;
+  fighters.forEach(fighter => {
+    if (!fighter || fighter.hp <= 0 || fighter.hp >= fighter.maxHp) return;
+    if ((fighter as any).rotting) return; // 腐敗(仮死状態)の間は回復もしない
+    getEquippedEffectEquips(fighter).forEach(({ item, def }) => {
+      if (def.effectId !== 'regen' || !def.regenPct) return;
+      if (fighter.hp >= fighter.maxHp) return;
+      const amount = Math.max(1, Math.round(fighter.maxHp * def.regenPct));
+      const before = fighter.hp;
+      fighter.hp = Math.min(fighter.maxHp, fighter.hp + amount);
+      if (fighter.hp > before) {
+        healedAny = true;
+        equipEffectLog(fighter, item.name, `HPが ${fighter.hp - before} 回復した！`);
+        const mesh = (typeof findModelFor === 'function') ? findModelFor(fighter) : null;
+        if (mesh && typeof window !== 'undefined' && typeof window.spawnHealEffect === 'function') {
+          window.spawnHealEffect(mesh, { color: 0x5be0ff });
+        }
+      }
+    });
+  });
+  if (healedAny && typeof window !== 'undefined' && typeof window.updateAllyHpList === 'function') window.updateAllyHpList();
+}
+window.applyEquipRegenTick = applyEquipRegenTick;
+
+/**
+ * 攻撃が当たったときの装備効果 (確率で敵のこうげき力を下げる) を判定する。
+ * 通常攻撃 (executeSingleAttackCore) と攻撃とくぎ (executeSkillAttackCore) の
+ * 着弾後に呼ばれる。倒れた敵には付けない。既存のデバフより弱い場合は上書きしない。
+ */
+function maybeApplyEquipDebuffOnHit(fighter: Fighter | null | undefined, enemy: BattleEnemy | null | undefined): void {
+  if (!fighter || !enemy || enemy.hp <= 0) return;
+  getEquippedEffectEquips(fighter).forEach(({ item, def }) => {
+    if (def.effectId !== 'atkDownOnHit' || !def.debuffMult) return;
+    if (Math.random() >= (def.debuffChance || 0)) return;
+    const before = enemy.atkDebuffMult || 1;
+    if (def.debuffMult >= before) return; // 既により強いデバフが付いている
+    enemy.atkDebuffMult = def.debuffMult;
+    enemy.atkDebuffTurns = Math.max(enemy.atkDebuffTurns || 0, def.debuffTurns || 3);
+    if (typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') {
+      window.skillLogBuffApplied(enemy.type ? enemy.type.name : '敵', item.name, 'atkDown', before, def.debuffMult, enemy.atkDebuffTurns);
+    }
+    equipEffectLog(fighter, item.name, `<b>${(typeof escapeHtml === 'function' && enemy.type) ? escapeHtml(enemy.type.name) : (enemy.type ? enemy.type.name : '敵')}</b> の こうげき力が さがった！`);
+    if (typeof window !== 'undefined' && typeof window.updateHpBar === 'function') window.updateHpBar();
+  });
+}
+window.maybeApplyEquipDebuffOnHit = maybeApplyEquipDebuffOnHit;
+
 /** 専用装備を付ける。種族が合わない・既に他の個体が付けているアイテムは不可。
  *  既に付けているものがあれば先に外す (付け替え)。ステータス補正は無いので数値は触らない。 */
 function equipSignatureItem(fighter: Fighter, item: SignatureEquipItem | null | undefined): boolean {

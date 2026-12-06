@@ -567,6 +567,13 @@ const EXP_BOOST_BATTLES = 3;  // けいけんブースト1個ぶんの戦数
 const SWEET_SCENT_CATCH_MULT = 1.5; // あまい香りの捕獲率アップ倍率
 const SPECIAL_EQUIP_EFFECT_LABELS: Record<string, string> = {
   nutritionEcho: '栄養の余韻：最初の栄養連携を1回だけ保存',
+  // 2026/12/06 追加(装備拡充): 効果つき装備 (EFFECT_EQUIP_DEFS) の効果文。
+  // 装備画面・宝箱・ガチャの表示はこの表を引くので、効果の説明はここに書く。
+  nutrientBoost: '戦闘開始時、ランダムで栄養素が1つ増える',
+  startAtkBuff: '戦闘開始時、こうげき力が2ターン15%上がる',
+  startSpdBuff: '戦闘開始時、すばやさが3ターン20%上がる',
+  regen: 'ラウンド終了時、最大HPの3%回復する',
+  atkDownOnHit: 'こうげき時50%で、敵のこうげき力を3ターン25%下げる',
 };
 function getEquipSpecialEffectLabel(effectId: string | undefined | null): string {
   return effectId ? (SPECIAL_EQUIP_EFFECT_LABELS[effectId] || '特別な効果') : '';
@@ -640,6 +647,47 @@ const SKILL_CHANGE_EQUIP_DEFS: SkillChangeEquipDef[] = [
       desc: 'みかた全員の HPを 回復する お茶会',
     },
   },
+  // 2026/12/06 追加(装備拡充): 各キャラ2品目。いずれも星5で、入手は金の宝箱の
+  // 目玉プールのみ (minStage 以降)。技の期待値は元の技の ±15% 以内
+  // (検証: test_loot_star5_effects.js)。
+  {
+    key: 'windBandana', name: 'かぜのバンダナ', part: '頭', rarity: 5,
+    forChara: 'trainer', charaName: '主人公', minStage: 10,
+    // ゆうきの一撃 (1.3倍/MP8) → 威力を少し落として攻撃力ダウンを付けた技。
+    // ダメージ期待値は 1.2/1.3 = 0.92倍。デバフ (50%で2ターン15%ダウン) の
+    // 期待値ぶんを足すと元の技とほぼ同等になる。MP9 が追加効果の対価。
+    skill: {
+      role: 'attack', name: 'かぜきり', dmgMult: 1.2, mpCost: 9,
+      atkDebuffMult: 0.85, debuffTurns: 2, hitRate: 0.5,
+      effectElement: 'nature', motion: 'slash',
+      desc: '敵1体に かぜの こうげき。50%の確率で 敵のこうげき力を下げる',
+    },
+  },
+  {
+    key: 'danceHappi', name: 'おどるはっぴ', part: '服', rarity: 5,
+    forChara: 'takeo', charaName: 'タケオ', minStage: 12,
+    // 一本釣りスラッシュ (1.35倍/MP9) → 威力を落としてこんらんを付けた技。
+    // ダメージ期待値は 1.2/1.35 = 0.89倍。こんらん (20%・2ターン) は敵の行動を
+    // 50%で味方側へそらすため、その期待値ぶんで元の技に並ぶ。MP11 が対価。
+    skill: {
+      role: 'attack', name: 'さかなダンス', dmgMult: 1.2, mpCost: 11,
+      confuseChance: 0.2, confuseTurns: 2,
+      effectElement: 'water', motion: 'spin',
+      desc: '敵1体に おどりの こうげき。20%の確率で こんらんさせる',
+    },
+  },
+  {
+    key: 'hokuhokuHat', name: 'ほくほくの帽子', part: '頭', rarity: 5,
+    forChara: 'sweetPotato', charaName: 'スイートポテト', minStage: 15,
+    // みんな応援！ (こうげき+25%・会心+25%/3ターン/MP10) → 回復+攻撃アップの複合。
+    // 回復18%とこうげき+15% (3ターン) の合計期待値は、元の技とほぼ同等
+    // (検証: test_loot_star5_effects.js の戦闘シミュレーション)。MP11 が対価。
+    skill: {
+      role: 'buff', name: 'ほくほくガード', healPct: 0.18, atkBuffMult: 1.15, buffTurns: 3, mpCost: 11,
+      effectElement: 'fire', motion: 'buff',
+      desc: 'みかた全員の HPを 回復し、こうげき力を 少し上げる',
+    },
+  },
 ];
 function getSkillChangeEquipDef(key: string | null | undefined): SkillChangeEquipDef | null {
   if (!key) return null;
@@ -654,6 +702,74 @@ function getEquipSkillChangeLabel(item: { skillChangeKey?: string } | null | und
   return def ? `とくぎ変更：${def.skill.name}（${def.charaName}専用）` : '';
 }
 window.getEquipSkillChangeLabel = getEquipSkillChangeLabel;
+
+/* ---------------------------------------------------------
+   効果つき装備 (2026/12/06 追加・装備拡充)
+   ステータス補正だけでなく、戦闘中に効果が発動する固定装備。
+   アイテムは effectEquipKey (この表への参照) と specialEffect (効果ID) を持ち、
+   効果の実体はこの表の数値で決まる (セーブに効果定義を持たせない)。
+   ステータス補正は「効果の価値ぶん」を差し引くため statRarity (星−1) の
+   部位スケールで出す。同格のステータス装備と比べて合計の期待値が
+   ±15%程度に収まるよう調整済み (検証: test_loot_star5_effects.js)。
+   効果の適用は party.ts の EquipEffect 系ヘルパーが行い、本編の戦闘経路
+   (battle-ui.ts / battle-commands.ts) からだけ呼ばれる。対戦 (PvP) は
+   別エンジンのため効果は持ち込まれない (特技変更装備 Phase 4 と同じ扱い)。
+   入手は金の宝箱の目玉プール・ボス再戦宝箱 (BOSS_STAR5_DROP_TABLE)・
+   試練 (EX) のボス報酬箱。店とガチャには入れない。
+--------------------------------------------------------- */
+interface EffectEquipDef {
+  /** セーブ・内部参照用の固定キー (アイテムの effectEquipKey と対応) */
+  key: string;
+  /** 装備の名前 */
+  name: string;
+  /** 部位 (頭/服/足) */
+  part: EquipPartKey;
+  /** レア度 (表示と売却価格に使う) */
+  rarity: Rarity;
+  /** ステータス補正を引く星 (効果の価値ぶんを差し引いた値) */
+  statRarity: Rarity;
+  /** 効果の識別子 (SPECIAL_EQUIP_EFFECT_LABELS のキーと対応) */
+  effectId: 'nutrientBoost' | 'startAtkBuff' | 'startSpdBuff' | 'regen' | 'atkDownOnHit';
+  /** 金の宝箱の目玉プールに入る最低ステージ */
+  minStage: number;
+  /** バフ系: 倍率と持続ターン */
+  buffMult?: number;
+  buffTurns?: number;
+  /** 継続回復: ラウンド終了時に回復する最大HPの割合 */
+  regenPct?: number;
+  /** 攻撃時デバフ: 発動率・敵の攻撃力倍率・持続ターン */
+  debuffChance?: number;
+  debuffMult?: number;
+  debuffTurns?: number;
+}
+const EFFECT_EQUIP_DEFS: EffectEquipDef[] = [
+  {
+    key: 'manpukuHat', name: 'まんぷくの帽子', part: '頭', rarity: 5, statRarity: 4,
+    effectId: 'nutrientBoost', minStage: 9,
+  },
+  {
+    key: 'cheerMantle', name: 'はげましのマント', part: '服', rarity: 4, statRarity: 3,
+    effectId: 'startAtkBuff', minStage: 5, buffMult: 1.15, buffTurns: 2,
+  },
+  {
+    key: 'windSocks', name: 'はやてのくつした', part: '足', rarity: 4, statRarity: 3,
+    effectId: 'startSpdBuff', minStage: 6, buffMult: 1.2, buffTurns: 3,
+  },
+  {
+    key: 'moistNecklace', name: 'うるおいの首飾り', part: '頭', rarity: 5, statRarity: 4,
+    effectId: 'regen', minStage: 11, regenPct: 0.03,
+  },
+  {
+    key: 'stickyApron', name: 'ねばねばエプロン', part: '服', rarity: 5, statRarity: 4,
+    effectId: 'atkDownOnHit', minStage: 12, debuffChance: 0.5, debuffMult: 0.75, debuffTurns: 3,
+  },
+];
+function getEffectEquipDef(key: string | null | undefined): EffectEquipDef | null {
+  if (!key) return null;
+  return EFFECT_EQUIP_DEFS.find(d => d.key === key) || null;
+}
+window.getEffectEquipDef = getEffectEquipDef;
+window.EFFECT_EQUIP_DEFS = EFFECT_EQUIP_DEFS;
 
 /* ---------------------------------------------------------
    雑魚専用装備 (2026/12/06 追加・宝箱と装備の見直し Phase 3)
@@ -736,8 +852,10 @@ if (typeof ISLAND_GROWTH_MILESTONE_B !== 'undefined' && ISLAND_GROWTH_MILESTONE_
 const FUSION_COST_COINS        = 80;  // 合成1回あたりのコイン消費
 const DIAMOND_CATCH_INSURANCE_PRICE  = 3; // 「もういっかい!」(捕獲保険)の価格(ダイヤ) 2026/12/02刷新: 2→3
 const DIAMOND_DECORATION_WILLOWISP_PRICE = 3; // 限定かざりもの「ウィルオウィスプ」の価格(ダイヤ) 2026/12/03追加(cz)
-/** プレミアムそうびガチャの最低保証レアリティ(2026/07/23 決定・数値は暫定) */
-const PREMIUM_GACHA_MIN_RARITY = 5; // ダイヤショップ限定。特別な星5装備だけを出す。
+/** プレミアムそうびガチャの確定レアリティ (2026/12/06 変更・装備拡充: 星5は店に置かず
+ * 宝箱側で出す方針のため、ガチャは星4確定に変更した。既に所持している星5の
+ * プレミアム装備はそのまま使える) */
+const PREMIUM_GACHA_RARITY = 4; // ダイヤショップ限定。栄養の余韻つきの星4装備を出す。
 // 2026/12/03 削除(バグ修正の弾): 通常そうびガチャ(300コイン)は廃止(kani決定)。
 // GACHA_COST_EQUIP(300)と REGULAR_GACHA_MIN_RARITY(3)も一緒に削除した。
 

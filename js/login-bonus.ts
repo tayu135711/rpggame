@@ -202,6 +202,7 @@ const LOGIN_BONUS_TAKEO_VOICE_IDS: Record<number, string> = {
 function getLoginBonusTakeoVoiceId(nextDay: number, viewOnly: boolean): string {
   if (viewOnly) return 'takeo_076';
   if (nextDay === 1 && loginBonusCyclesCompleted >= 1) return 'takeo_068';
+  // 4日目(takeo_072)は「弁当につめる」改名で文言変更のため、再録音まで voice.ts 側で無音
   return LOGIN_BONUS_TAKEO_VOICE_IDS[nextDay] || LOGIN_BONUS_TAKEO_VOICE_IDS[1]!;
 }
 
@@ -214,7 +215,7 @@ function getLoginBonusTakeoLine(nextDay: number): string {
     1: 'よう、来たな！ ログインボーナスは毎日もらえるぜ。まずは1日目だ！',
     2: '2日目だ！ コインは島の店で使えるぜ。ため込むだけじゃ もったいないぞ。',
     3: '3日目！ ダイヤは貴重だぞ。ダイヤショップで大事に使えよ。',
-    4: '4日目だ！ 今日は「あまい香り」。捕まえたい相手がいるときに使うといいぜ。',
+    4: '4日目だ！ 今日は「あまい香り」。弁当につめたい相手がいるときに使うといいぜ。',
     5: '5日目！ 折り返しは過ぎたな。この調子で毎日来いよ！',
     6: '6日目だ！ 見ろよ、この筋肉！ 毎日来るたびに、俺も鍛えてるんだぜ！',
     // 以前の予告文は「明日で7日目だ！」だったが、実際には7日目当日に出ていた。

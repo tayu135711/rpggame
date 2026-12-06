@@ -354,10 +354,10 @@ const updateSailingSrc = sailing.slice(sailing.indexOf('function updateSailing('
 check('仕上げ: 航行中は主人公を甲板へ追随配置しない',
   !updateSailingSrc.includes('islandPlayer.position.set(boat.position'));
 // --- カメラ: 船のすぐ後ろの追尾カメラ (スライムもりもり3をお手本に近づけた) ---
-check('仕上げ: 航行カメラが船のすぐ後ろに近づいた (距離5.6・高さ2.9)',
-  sailing.includes('const SAIL_CAM_DIST = 5.6;') && sailing.includes('const SAIL_CAM_HEIGHT = 2.9;'));
+check('仕上げ: 航行カメラが船のすぐ後ろに近づいた (距離6.0・高さ3.0、船1.2倍に合わせて微調整)',
+  sailing.includes('const SAIL_CAM_DIST = 6.0;') && sailing.includes('const SAIL_CAM_HEIGHT = 3.0;'));
 check('仕上げ: 注視点は船越しの前方で、広いFOVで見通しを確保する',
-  sailing.includes('const SAIL_CAM_LOOK_AHEAD = 4.2;') && sailing.includes('const SAIL_CAM_BASE_FOV = 55;')
+  sailing.includes('const SAIL_CAM_LOOK_AHEAD = 4.5;') && sailing.includes('const SAIL_CAM_BASE_FOV = 55;')
   && updateSailingSrc.includes('sailCameraFrame('));
 
 // --- ステージ選択: 未発見は「？？？」、発見後は従来表示 ---

@@ -1303,6 +1303,11 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
     const statusTargets = targets.filter((t: BattleEnemy) => t.hp > 0);
     applySkillStatusEffects(effSkillAtk, statusTargets, true);
   }
+  // 2026/12/06 追加(装備拡充): 攻撃時デバフ装備 (ねばねばエプロン) の判定。
+  // この技で攻撃した生き残りの敵ごとに1回ずつ抽選する。
+  if (typeof window.maybeApplyEquipDebuffOnHit === 'function') {
+    targets.filter((t: BattleEnemy) => t.hp > 0).forEach((t: BattleEnemy) => window.maybeApplyEquipDebuffOnHit!(fighter, t));
+  }
   if (skill.cleanseSelf) {
     if (typeof window.getAllFighters === 'function') {
       window.getAllFighters().forEach((f: Fighter) => { f.atkDebuffTurns = 0; f.atkDebuffMult = 1; f.bound = false; });
@@ -1704,6 +1709,8 @@ async function executeSingleAttackCore(fighter: Fighter, element: string | null)
   if (element && typeof window.spawnElementEffect === 'function') window.spawnElementEffect(targetMesh, element);
   if (typeof window.showDamagePopup === 'function') window.showDamagePopup(dmg, affinity > 1.0, false, 'enemy', normalCrit || elementCrit);
   updateHpBar();
+  // 2026/12/06 追加(装備拡充): 攻撃時デバフ装備 (ねばねばエプロン) の判定
+  if (typeof window.maybeApplyEquipDebuffOnHit === 'function') window.maybeApplyEquipDebuffOnHit(fighter, e);
 
   if (e.hp <= 0) {
     handleEnemyDefeated(e);
@@ -1730,6 +1737,8 @@ async function executeSingleAttackCore(fighter: Fighter, element: string | null)
     if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(targetMesh, { sourceMesh: model });
     if (typeof window.showDamagePopup === 'function') window.showDamagePopup(dmg, false, false, 'enemy');
     updateHpBar();
+    // 2026/12/06 追加(装備拡充): 追撃でも攻撃時デバフ装備の判定を行う
+    if (typeof window.maybeApplyEquipDebuffOnHit === 'function') window.maybeApplyEquipDebuffOnHit(fighter, e);
     if (e.hp <= 0) {
       handleEnemyDefeated(e);
       await wait(Math.max(200, motionEndAt - battleNow()));

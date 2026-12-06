@@ -1486,6 +1486,9 @@ function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = fals
       enemy.type.name + (enemy.isBoss ? '(ボス)' : '');
   }
   log('戦闘開始！');
+  // 2026/12/06 追加(装備拡充): 効果つき装備の戦闘開始効果 (栄養素+1・バフ) を
+  // リセット直後に適用する。対戦 (PvP) は別系統なのでここは通らない。
+  if (typeof window.applyBattleStartEquipEffects === 'function') window.applyBattleStartEquipEffects();
   if (typeof window.SFX !== 'undefined') {
     if (enemy.isBoss && typeof window.SFX.bossAppear === 'function') {
       window.SFX.bossAppear();
@@ -3744,6 +3747,9 @@ function finishRoundBookkeeping(): void {
     });
     updateAllyHpList();
   }
+  // 2026/12/06 追加(装備拡充): 効果つき装備の継続回復 (うるおいの首飾り) を
+  // 継続ダメージの直後に適用する。対戦 (PvP) は別系統なのでここは通らない。
+  if (typeof window.applyEquipRegenTick === 'function') window.applyEquipRegenTick();
   // 敵にかかった攻撃力低下のターン経過
   battleState.enemies.forEach((e: BattleEnemy) => {
     if ((e.atkDebuffTurns || 0) > 0) {

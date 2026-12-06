@@ -395,28 +395,24 @@ for (const vp of VIEWPORTS) {
       await record('island', '島HUD', '#island-overlay');
     }
 
-    /* 天気ピル(吹き出し表示中の島HUD): 通貨バー/メニューボタンと重ならないか。
-       2026/12/05 追加(実機指摘): 中央配置だと狭幅で両側のHUDに文頭・文末が隠れた */
+    /* 島HUD上部: 天気の常時表示ピルは廃止済み(2026/12/06 ユーザー要望)。
+       ピル要素が存在しないことと、通貨バー/メニューボタンが画面内に
+       収まっていることを確認する。 */
     if (!ONLY || ONLY.includes('weatherhud')) {
-      await page.evaluate(() => { if (typeof renderIslandWeatherLine === 'function') renderIslandWeatherLine(); });
       await sleep(350);
       const w = await page.evaluate(() => {
         const rect = (el) => { if (!el) return null; const r = el.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; };
-        const ov = (a, b) => (!a || !b) ? 0 : Math.max(0, Math.min(a.r, b.r) - Math.max(a.l, b.l)) * Math.max(0, Math.min(a.b, b.b) - Math.max(a.t, b.t));
         const problems = [];
         const pill = document.getElementById('island-weather-line');
-        if (!pill || !pill.textContent.trim()) problems.push({ type: 'missing', el: '#island-weather-line' });
-        else {
-          const o1 = ov(rect(pill), rect(document.getElementById('island-currency')));
-          if (o1 > 1) problems.push({ type: 'overlap', el: '#island-weather-line × #island-currency', rect: { area: Math.round(o1) } });
-          const o2 = ov(rect(pill), rect(document.getElementById('btn-island-menu-toggle')));
-          if (o2 > 1) problems.push({ type: 'overlap', el: '#island-weather-line × #btn-island-menu-toggle', rect: { area: Math.round(o2) } });
-          const pr = rect(pill);
-          if (pr.l < -1 || pr.r > innerWidth + 1) problems.push({ type: 'h-out', el: '#island-weather-line', rect: pr });
+        if (pill) problems.push({ type: 'should-not-exist', el: '#island-weather-line' });
+        for (const [name, el] of [['#island-currency', document.getElementById('island-currency')], ['#btn-island-menu-toggle', document.getElementById('btn-island-menu-toggle')]]) {
+          if (!el) { problems.push({ type: 'missing', el: name }); continue; }
+          const r = rect(el);
+          if (r.l < -1 || r.r > innerWidth + 1) problems.push({ type: 'h-out', el: name, rect: r });
         }
         return problems;
       });
-      /* 案内ピル(#orientation-hint)表示中: 通貨バー/メニューボタン/天気ピルと
+      /* 案内ピル(#orientation-hint)表示中: 通貨バー/メニューボタンと
          重ならないか。2026/12/05 追加(実機指摘): 縦持ちでピルが通貨チップに
          重なり、コインの数字とメニューのバッジが隠れた。
          自動/タップで閉じた状態(.orientation-hint-dismissed)を外して
@@ -453,7 +449,6 @@ for (const vp of VIEWPORTS) {
         const targets = [
           ['#island-currency', document.getElementById('island-currency')],
           ['#btn-island-menu-toggle', document.getElementById('btn-island-menu-toggle')],
-          ['#island-weather-line', document.getElementById('island-weather-line')],
         ];
         for (const [name, el] of targets) {
           if (!el) continue;
@@ -465,7 +460,7 @@ for (const vp of VIEWPORTS) {
         return problems;
       });
       w.push(...op2);
-      rows.push({ id: 'weatherhud', name: '天気ピルと通貨バー', ok: w.length === 0, problems: w });
+      rows.push({ id: 'weatherhud', name: '島HUD上部(天気表示なし・案内ピル)', ok: w.length === 0, problems: w });
       await shot('weatherhud');
     }
 

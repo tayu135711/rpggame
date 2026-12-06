@@ -305,7 +305,9 @@ console.log('-- F. 仲良し2人組・トレーナー・海賊 --');
   check('F7 逃げる海賊の速さはプレイヤー(4.8)より遅い', read('js/event-stage.ts').includes('const fleeSpeed = f.chaseSpeed * 1.15;'));
   check('F8 海賊の討伐マイルストーンは 5/15/30/50体', read('js/event-stage.ts').includes('count: 5, berries: 2') && read('js/event-stage.ts').includes('count: 50, berries: 8'));
   check('F9 海賊に宝箱を取られると消える(盗難の配線)', read('js/event-stage.ts').includes("despawnEventGardenChest('pirate')"));
-  check('F10 船長の影は海賊8体撃退で出現する', read('js/event-stage.ts').includes('eventGardenProgress.piratesDefeated >= 8'));
+  // 2026/12/06 変更(海賊刷新): 影は撃退数で出現する仕様を廃止し、来訪時から源泉にいる。
+  check('F10 船長の影は撃退数に関係なく来訪時から出現する', read('js/event-stage.ts').includes('group.visible = true;')
+    && !read('js/event-stage.ts').includes('eventGardenProgress.piratesDefeated >= 8'));
 }
 
 // ---------- G. 釣り大会・ボスラッシュ・ステージ16連戦 ----------

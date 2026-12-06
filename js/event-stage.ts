@@ -127,7 +127,8 @@ interface EventGardenSaveState {
   marketClears: number;
   /** 市場クリア回数の追加報酬(3・5・10回)のうち、受け取り済みのもの */
   claimedMarketMilestones: number[];
-  /** 船長を倒してから撃退した海賊ゾンビの数(再戦の登場条件。2026/12/03 追加 cp: セーブに残し、島を出ても0に戻らない) */
+  /** 船長を倒してから撃退した海賊ゾンビの数(2026/12/03 追加 cp: セーブに残し、島を出ても0に戻らない)。
+   * 2026/12/06 変更(海賊刷新): 影の再戦条件からは外し、記録としてだけ残す(データは消さない) */
   killsSinceBoss: number;
   /** 日替わりの討伐目標(2026/12/03 追加 cw)。日付は Asia/Tokyo で判定(ログインボーナスと同じ) */
   dailyDate: string;
@@ -182,7 +183,9 @@ let eventGardenFleeIntroShown = false;
 // 2026/12/03 追加(cw): オアシスの宝箱。使うときだけ現れ、開けるか海賊に取られると消える。
 let eventGardenChest: any = null;
 let eventGardenChestTimer = 20;
-const EVENT_GARDEN_BOSS_REMATCH_KILLS = 8;
+// 2026/12/06 削除(海賊刷新): 再戦に必要な撃退数の定数は廃止。
+// 船長の影は来訪時から源泉にいて、倒した訪問の間だけ姿を消す(再戦は次の来訪から)。
+// 海賊ゾンビ狩りは船長・クリアの条件ではなく、実り集めと討伐報酬のための寄り道になった。
 let eventGardenQuestHud: HTMLElement | null = null;
 
 /** 2026/12/03 追加(バグ修正の弾・I5): 作物を植えているときだけ、肥料(growth)を増やす。
@@ -369,34 +372,63 @@ function getShipBattleRecord(): { bestRank: string; plays: number } {
 }
 (window as any).getShipBattleRecord = getShipBattleRecord;
 
+/** 船バトルの入口が今使えるか(フラグ有効＋101解放済み)。目的表示の主役判定に使う */
+function isEventShipBattleAvailable(): boolean {
+  if (!(window as any).FEATURE_FLAGS?.shipBattle) return false;
+  if (!!(window as any).FEATURE_FLAGS?.allEventStages) return true;
+  return typeof isEventStageUnlocked === 'function' && isEventStageUnlocked(101);
+}
+
+/**
+ * パネルの要約(常時表示はこの1行だけ。2026/12/06 変更・視界改善と海賊刷新):
+ * 海賊デーの主役は船バトル。難破船クリア後は後続の章を案内する。
+ */
+function getEventGardenQuestSummary(): string {
+  const p = eventGardenProgress;
+  // 第1章の決着前で影と交戦中(1回以上当てた)なら、その場の目的を優先する
+  if (p.wreckClears < 1 && eventGardenBoss && eventGardenBoss.visible && eventGardenBossHp < 3) {
+    return `⚔ 船長の影に体当たり！ あと ${eventGardenBossHp} 回`;
+  }
+  if (p.wreckClears < 1) {
+    return isEventShipBattleAvailable()
+      ? '⚓ 南東の大砲台で船バトル！ 船長を倒して源泉を取り戻そう'
+      : '⚔ 源泉の船長の影を倒して、難破船へ進もう';
+  }
+  if (p.warehouseClears < 1) return '★ 難破船クリア！ 左奥の「忘れられた倉庫」へ進もう';
+  if (p.stationClears < 1) return '★ 倉庫クリア！ 市場と星くず宇宙ステーションへ進もう';
+  return '★ 全章制覇！ 船バトルと各章の周回で報酬を集めよう';
+}
+
 function updateEventGardenQuestHud(): void {
+  const summary = eventGardenQuestHud?.querySelector('#event-garden-quest-summary');
   const status = eventGardenQuestHud?.querySelector('#event-garden-quest-status');
+  if (!summary && !status) return;
+  const p = eventGardenProgress;
+  const defeated = p.piratesDefeated;
+  const nextMilestone = [5, 15, 30, 50].find(n => n > defeated && !p.claimedMilestones.includes(n));
+  const nextBossMilestone = [3, 5, 10].find(n => n > p.bossWins && !p.claimedBossMilestones.includes(n));
+  if (summary) summary.textContent = getEventGardenQuestSummary();
   if (!status) return;
-  const defeated = eventGardenProgress.piratesDefeated;
-  const bossUnlocked = defeated >= 8;
-  const nextMilestone = [5, 15, 30, 50].find(n => n > defeated && !eventGardenProgress.claimedMilestones.includes(n));
-  const nextBossMilestone = [3, 5, 10].find(n => n > eventGardenProgress.bossWins && !eventGardenProgress.claimedBossMilestones.includes(n));
-  const objective = bossUnlocked
-    ? (eventGardenProgress.bossCleared
-      ? (eventGardenProgress.wreckClears >= 1
-        ? (eventGardenProgress.stationClears >= 1
-          ? `★ 倉庫クリア ${eventGardenProgress.warehouseClears}回 / 宇宙ステーション ${eventGardenProgress.stationClears}回\n星くず宇宙ステーションを制覇した！`
-          : `★ 難破船クリア ${eventGardenProgress.wreckClears}回 / 倉庫クリア ${eventGardenProgress.warehouseClears}回 / 市場クリア ${eventGardenProgress.marketClears}回\n島の右奥に「おかし工房の市場」が開いている`)
-        : `★ 船長の影を撃破！ 島の奥の難破船へ\n難破船クリア ${eventGardenProgress.wreckClears}回 / 影との再戦 ${eventGardenProgress.bossWins}回`)
-      : `⚔ 船長の影に挑戦！\n体当たりで HP ${eventGardenBossHp}/3`)
-    : `海賊ゾンビを撃退 ${defeated}/8体\nあと ${Math.max(0, 8 - defeated)}体で船長が出現`;
-  const pirateGoal = nextMilestone ? `次の討伐報酬：${nextMilestone}体` : '海賊討伐報酬コンプリート';
-  const bossGoal = nextBossMilestone ? `船長討伐報酬：${eventGardenProgress.bossWins}/${nextBossMilestone}勝` : '船長討伐報酬コンプリート';
+  // 詳細側(「くわしく見る」の中): 進み方・進み具合・次の報酬・今日の目標。
+  // 2026/12/06 変更(海賊刷新): 狩りは条件ではなく寄り道として案内する。
+  const routeLines: string[] = [];
+  if (isEventShipBattleAvailable()) {
+    routeLines.push('船バトル: 南東の大砲台から挑戦（大砲→接舷→甲板で船長戦）');
+  }
+  routeLines.push('難破船: 源泉の船長の影（体当たり×3）を倒すと、島の奥に出現');
+  routeLines.push(`クリア状況: 難破船 ${p.wreckClears}回 / 倉庫 ${p.warehouseClears}回 / 市場 ${p.marketClears}回 / ステーション ${p.stationClears}回`);
+  const pirateGoal = nextMilestone ? `次の討伐報酬：${nextMilestone}体（現在 ${defeated}体）` : '海賊討伐報酬コンプリート';
+  const bossGoal = nextBossMilestone ? `船長討伐報酬：${p.bossWins}/${nextBossMilestone}勝` : '船長討伐報酬コンプリート';
   // 2026/12/03 追加(cw): 日替わりの討伐目標。日付が変わっていれば今日はまだ0体。
   const today = getEventGardenToday();
   const dailyTarget = getEventGardenDailyGoalTarget(today);
-  const dailyDone = eventGardenProgress.dailyDate === today ? eventGardenProgress.dailyDefeats : 0;
-  const dailyClaimed = eventGardenProgress.dailyDate === today && eventGardenProgress.dailyGoalClaimed;
+  const dailyDone = p.dailyDate === today ? p.dailyDefeats : 0;
+  const dailyClaimed = p.dailyDate === today && p.dailyGoalClaimed;
   const dailyLine = dailyClaimed
     ? `今日の目標: 海賊×${dailyTarget}体 達成済み★`
     // 2026/12/03 修正(小バグ): 表示は目標で止める。以前は 12/5体 のように目標を超えて数えていた。
     : `今日の目標: 海賊×${dailyTarget}体 (${Math.min(dailyDone, dailyTarget)}/${dailyTarget})`;
-  status.textContent = `${objective}\n${pirateGoal} / ${bossGoal}\n${dailyLine}`;
+  status.textContent = `${routeLines.join('\n')}\n${pirateGoal} / ${bossGoal}\n${dailyLine}`;
 }
 
 /** 2026/12/03 追加(cw): 日替わりの討伐目標。日付は Asia/Tokyo で判定(ログインボーナスと同じ)。 */
@@ -573,15 +605,18 @@ function mountEventGardenQuestHud(): void {
     const hud = document.createElement('aside');
     hud.id = 'event-garden-quest-hud';
     // 2026/12/05 変更(文章整理): 以前は進捗・報酬条件・素材説明が1枚に並ぶ「長文の壁」
-    // だったため、要約(進み具合・次の目標・今日の目標 = #event-garden-quest-status)は
-    // 常時表示のまま、報酬条件と素材の説明は <details> の詳細側へ移した。
-    // 書かれている情報(数値・条件・説明文)は変えず、見出しを足して開閉で整理しただけ。
+    // だったため、要約と詳細(<details>)に分けた。
+    // 2026/12/06 変更(視界改善): 実機で「パネルが画面の右半分を塞ぐ」との指摘を受け、
+    // 常時表示は「タイトル＋目的1行 (#event-garden-quest-summary)」だけにし、
+    // 進み具合・次の報酬・今日の目標 (#event-garden-quest-status) も詳細側へ移した。
+    // 情報そのもの(数値・条件・説明文)は変えていない。
     hud.innerHTML = `
       <span class="event-garden-quest-kicker">EVENT EPISODE 01</span>
       <strong class="event-garden-quest-title">実りのオアシス ― 難破船・倉庫・星くず宇宙ステーション</strong>
-      <div id="event-garden-quest-status" aria-live="polite"></div>
+      <div id="event-garden-quest-summary" aria-live="polite"></div>
       <details class="event-garden-quest-details">
-        <summary class="event-garden-quest-more">くわしく見る（報酬の条件・素材について）</summary>
+        <summary class="event-garden-quest-more">くわしく見る（進み具合・報酬の条件・素材について）</summary>
+        <div id="event-garden-quest-status" aria-live="polite"></div>
         <div class="event-garden-quest-rewards"><span class="event-garden-quest-heading">追加報酬の条件</span>海賊討伐 5 / 15 / 30 / 50体 ＋ 影 3 / 5 / 10勝 ＋ 難破船・倉庫・市場・宇宙ステーション 各3 / 5 / 10回で追加報酬</div>
         <div class="event-garden-quest-rewards"><span class="event-garden-quest-heading">素材「まつりの実り」について</span>各章をクリアすると「まつりの実り」がもらえるよ。島のおまつりの特別屋台での交換や、畑の限定作物「星くずメロン」の肥料に使えるよ</div>
       </details>
@@ -873,14 +908,15 @@ function showEventGardenHelpDialogue(onComplete?: () => void): void {
   if (typeof window.showDialogue !== 'function') return;
   const defeated = eventGardenProgress.piratesDefeated;
   window.showDialogue([
-    { name: '旅のひろい屋', text: '【実りのオアシス 第1章：封じられた源泉】\n海賊ゾンビたちが島の源泉を封じ、実りが少なくなってしまったんだ。まず島を荒らす船長の影を追い払って、そのあと島の奥に現れる難破船で、本物のカビカビ船長を倒してほしい！' },
-    { name: '旅のひろい屋', text: `①【海賊ゾンビを8体撃退】\n外周のゾンビに体当たりしよう(ぶつかると倒せるよ)。現在 ${defeated}/8体。8体撃退すると、源泉の前に船長の影が現れるよ！` },
-    { name: '旅のひろい屋', text: '②【船長の影との戦い】\n影には体当たりを3回当てよう。影はぶつかるたびに影にまぎれて逃げるので、追いかけてぶつかるんだ。残り1回になると、影は逃げ回るよ。倒すと、島の奥に難破船が現れるよ。' },
-    { name: '旅のひろい屋', text: '③【難破船とやりこみ報酬】\n難破船の中は迷路。奥には、本物のカビカビ船長が待っているよ。倒すと源泉が戻って、いいカビの仲間もできる！ ゾンビ撃退5・15・30・50体、影3・5・10勝、難破船クリア3・5・10回で追加報酬だよ。' },
-    { name: '旅のひろい屋', text: '④【第2章：忘れられた倉庫】\n難破船を1回クリアすると、島の左奥に「忘れられた倉庫」が開くよ。中は期限切れの食べ物でいっぱい。倉庫の主を倒すと、保存食の達人の仲間もできる！ 倉庫クリア3・5・10回でも追加報酬だよ。(おすすめ: ステージ11クリア以上)' },
+    { name: '旅のひろい屋', text: '【実りのオアシス 第1章：封じられた源泉】\n海賊ゾンビたちが島の源泉を封じ、実りが少なくなってしまったんだ。元凶はカビカビ船長。南東の岸の大砲台から「船バトル」で、船長の船に挑んでほしい！' },
+    { name: '旅のひろい屋', text: '①【船バトル（海賊デーの主役）】\n大砲で船長の船と撃ち合い、追いつめるか沈めれば接舷！ 甲板で本物のカビカビ船長と決戦だ。勝つと源泉が戻って、いいカビの仲間もできる。成績しだいでランク報酬もあるよ。' },
+    { name: '旅のひろい屋', text: '②【船長の影と難破船】\nもう1つの行き方。源泉にいる船長の影には体当たりを3回当てよう。影はぶつかるたびに影にまぎれて逃げるので、追いかけてぶつかるんだ。残り1回になると、影は逃げ回るよ。倒すと、島の奥に難破船が現れる。影は島に来るたびに戻ってくるから、再戦はいつでもどうぞ。' },
+    { name: '旅のひろい屋', text: '③【難破船とやりこみ報酬】\n難破船の中は迷路。奥には、本物のカビカビ船長が待っているよ。船バトルと同じく、倒すと源泉が戻って仲間もできる！ ゾンビ撃退5・15・30・50体、影3・5・10勝、難破船クリア3・5・10回で追加報酬だよ。' },
+    { name: '旅のひろい屋', text: `④【海賊ゾンビは寄り道】\n外周のゾンビは体当たりで倒せるよ(現在 ${defeated}体撃退)。実り集め・討伐報酬・今日の目標のための相手で、倒さなくても船長には会えるんだ。` },
+    { name: '旅のひろい屋', text: '⑤【第2章：忘れられた倉庫】\n難破船を1回クリアすると、島の左奥に「忘れられた倉庫」が開くよ。中は期限切れの食べ物でいっぱい。倉庫の主を倒すと、保存食の達人の仲間もできる！ 倉庫クリア3・5・10回でも追加報酬だよ。(おすすめ: ステージ11クリア以上)' },
     { name: '旅のひろい屋', text: '【第3章：おかし工房の市場】\n倉庫を1回クリアすると、島の右側に「おかし工房の市場」が開くよ。甘い香りの迷路の奥で、ねむたげフランスパン元帥が待っているよ。市場クリア3・5・10回でも追加報酬だよ。' },
-    { name: '旅のひろい屋', text: '⑤【星くず宇宙ステーション】\n倉庫を1回クリアすると、島の北西に宇宙ステーションが開くよ。中央管制室の冷凍庫の番人を倒して、星の信号を取り戻そう！ クリア3・5・10回で追加報酬だよ。' },
-    { name: '旅のひろい屋', text: '⑥【島の施設】\nぼくと野いちご・木の実を交換したりもできるよ。実りは畑の肥料や料理の材料にもなるし、交換で畑の収穫物や釣りのえさも手に入るよ。南の船か「島にもどる」ボタンでいつでも帰れるんだ。' }
+    { name: '旅のひろい屋', text: '⑥【星くず宇宙ステーション】\n倉庫を1回クリアすると、島の北西に宇宙ステーションが開くよ。中央管制室の冷凍庫の番人を倒して、星の信号を取り戻そう！ クリア3・5・10回で追加報酬だよ。' },
+    { name: '旅のひろい屋', text: '⑦【島の施設】\nぼくと野いちご・木の実を交換したりもできるよ。実りは畑の肥料や料理の材料にもなるし、交換で畑の収穫物や釣りのえさも手に入るよ。南の船か「島にもどる」ボタンでいつでも帰れるんだ。' }
   ], onComplete);
 }
 
@@ -2043,30 +2079,11 @@ function defeatEventGardenFoe(f: EventGardenFoe): void {
   if (typeof window.updateCurrencyUI === 'function') window.updateCurrencyUI();
   if (typeof window.saveGame === 'function') window.saveGame(false);
 
-  // 初回: 8体撃退で船長が現れる。クリア後: 船長を倒してから8体撃退するたびに再戦にやってくる。
-  // (2026/11/17 修正: 倒した直後の1体で、体力0の船長がすぐ復活して1回踏むだけで毎回報酬が出る不具合)
-  if (eventGardenBoss && !eventGardenBoss.visible) {
-    const isFirstAppearance = !eventGardenProgress.bossCleared;
-    // 2026/12/03 修正(バグ修正の弾・I1): 再戦カウンターは eventGardenProgress.killsSinceBoss に統一する。
-    // 旧: モジュール変数 eventGardenKillsSinceBoss を増やしていたが、セーブされるのは
-    // eventGardenProgress.killsSinceBoss(一度も増えない)だったので、リロードで進み具合がリセットされていた。
-    if (!isFirstAppearance) eventGardenProgress.killsSinceBoss++;
-    const appears = isFirstAppearance ? eventGardenProgress.piratesDefeated >= 8 : eventGardenProgress.killsSinceBoss >= EVENT_GARDEN_BOSS_REMATCH_KILLS;
-    if (appears) {
-      eventGardenBossHp = 3;
-      eventGardenBossCooldown = 1.5;
-      (eventGardenBoss.userData.hpOrbs || []).forEach((orb: any) => { orb.visible = true; });
-      eventGardenBoss.visible = true;
-      if (typeof window.showDialogue === 'function') {
-        window.showDialogue(isFirstAppearance ? [
-          { name: '案内', text: '海賊ゾンビを8体撃退した！源泉を封じていた船長の影が姿を現した！' },
-          { name: '船長の影', text: 'ここから先は通さんぞ！体当たりで3回、ワシにぶつかってみろ！' },
-        ] : [
-          { name: '船長の影', text: 'リベンジに来たぞ！今度こそ負けん！（体当たりで3回ぶつかろう）' },
-        ]);
-      }
-    }
-  }
+  // 2026/12/06 変更(海賊刷新): 影の出現は撃退数に連動させない。影は来訪時から源泉にいて
+  // (buildEventGardenBoss)、倒した訪問の間だけ姿を消し、次の来訪で戻る(再戦可)。
+  // ここでは再戦カウンターを「記録として」数え続けるだけにする(出現条件からは外した。
+  // セーブ項目自体は互換のため残す。2026/12/03 の I1 修正=進捗フィールドで数える流儀は維持)。
+  if (eventGardenProgress.bossCleared) eventGardenProgress.killsSinceBoss++;
   updateEventGardenQuestHud();
 
   // 撃破トースト(実際に手に入った数で表示する)
@@ -2127,7 +2144,10 @@ function buildEventGardenBoss(scene: any): any {
   group.userData.hpOrbs = hpOrbs;
   group.userData.bodyMat = shadowMats[0] || null;
   group.position.set(0, 0, -10.4);
-  group.visible = eventGardenProgress.piratesDefeated >= 8;
+  // 2026/12/06 変更(海賊刷新): 影は撃退数に関係なく、来訪時から源泉にいる。
+  // 倒すとその訪問の間だけ消え、次の来訪で HP・体力玉とも戻って再戦できる
+  // (setupEventStageGarden が eventGardenBossHp = 3 に戻し、玉は生成時に表示される)。
+  group.visible = true;
   scene.add(group);
   return group;
 }
@@ -2672,7 +2692,7 @@ function setupEventStageGarden(): void {
     spawnEventGardenFoe(foe);
   }
 
-  // ⑪ 8体撃退後に現れる章ボス。再訪時は進行状況を引き継ぎ、再戦できる。
+  // ⑪ 章ボス(船長の影)。来訪時から源泉にいて、倒しても次の来訪で再戦できる。
   eventGardenBoss = buildEventGardenBoss(scene);
   eventGardenDecorations.push(eventGardenBoss);
   // 2026/12/03 追加(cw): 宝箱と逃げる海賊の案内は、入るたびに最初から。
@@ -2698,11 +2718,14 @@ function setupEventStageGarden(): void {
   }
 
   // 初回訪問会話
+  // 2026/12/06 変更(海賊刷新): 導線の主役を船バトルに寄せたため、キーを v5 に上げて
+  // 既存プレイヤーにも新しい案内を1回見せる(旧 v4 の内容は「8体撃退→影出現」だった)。
   if (typeof (window as any).showDialogueOnce === 'function') {
-    (window as any).showDialogueOnce('seenEventStageGardenIntro_v4', [
-      { name: '案内', text: '【実りのオアシス 第1章：封じられた源泉】\n海賊ゾンビが島の源泉を封じ、オアシスの実りを奪ってしまいました。まず船長の影を追い払い、島の奥に現れる難破船で、本物の船長を倒そう！' },
-      { name: '案内', text: `まずは外周の海賊ゾンビを8体撃退。体当たり(ぶつかる)だけで倒せます。現在の累計は ${eventGardenProgress.piratesDefeated}体です。` },
-      { name: '案内', text: '8体撃退すると船長の影が出現！体当たりで3回ぶつかると、島の奥に難破船が現れます。難破船の中は迷路で、本物のカビカビ船長との戦いが待っています(おすすめ: ステージ9クリア以上)。難破船を1回クリアすると、島の左奥に第2章「忘れられた倉庫」が開きます(おすすめ: ステージ11クリア以上)。クリア後も、海賊討伐・影との再戦・難破船と倉庫のクリア報酬を目指して何度でも挑戦できます。' },
+    (window as any).showDialogueOnce('seenEventStageGardenIntro_v5', [
+      { name: '案内', text: '【実りのオアシス 第1章：封じられた源泉】\n海賊ゾンビが島の源泉を封じ、オアシスの実りを奪ってしまいました。元凶のカビカビ船長を倒して、源泉を取り戻そう！' },
+      { name: '案内', text: '船長に会う方法は2つ。まずは南東の岸の大砲台から「船バトル」！ 大砲で船長の船と撃ち合い、接舷できたら甲板で船長と決戦だ。(おすすめ: ステージ9クリア以上)' },
+      { name: '案内', text: 'もう1つは、源泉にいる「船長の影」を体当たりで3回ぶつけて追い払う方法。倒すと島の奥に難破船が現れて、中で本物の船長と戦える。' },
+      { name: '案内', text: '外周の海賊ゾンビは、実り集め・討伐報酬・今日の目標のための寄り道。倒さなくても船長には会えるよ。難破船を1回クリアすると、島の左奥に第2章「忘れられた倉庫」が開きます(おすすめ: ステージ11クリア以上)。クリア後も、船バトル・影との再戦・各章のクリア報酬を目指して何度でも挑戦できます。' },
       { name: '案内', text: '島の施設も活用しよう。旅のひろい屋と野いちご・木の実を交換したりできます。南の船からいつでも帰還できます。' },
     ]);
   }

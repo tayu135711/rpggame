@@ -1803,9 +1803,12 @@ function selectEventStage(tileEl: HTMLElement): void {
 
   const progress = typeof (window as any).getEventGardenSaveState === 'function'
     ? (window as any).getEventGardenSaveState()
-    : { piratesDefeated: 0, bossCleared: false, bossWins: 0, claimedMilestones: [] };
-  const defeated = Math.max(0, Number(progress.piratesDefeated) || 0);
+    : { piratesDefeated: 0, bossCleared: false, bossWins: 0, wreckClears: 0, claimedMilestones: [] };
   const bossCleared = !!progress.bossCleared;
+  const wreckClears = Math.max(0, Number((progress as any).wreckClears) || 0);
+  // 2026/12/06 変更(海賊刷新): 第1章のクリア判定は難破船クリア(船バトル経由でも付く)を主にし、
+  // 影の撃破だけでも従来どおりクリア扱いにする。
+  const chapter1Cleared = bossCleared || wreckClears >= 1;
   const hero = document.getElementById('stage-preview-hero');
   hero?.classList.add('event-stage-preview');
   const scenePreview = document.getElementById('stage-detail-scene-preview');
@@ -1842,12 +1845,12 @@ function selectEventStage(tileEl: HTMLElement): void {
   setText('stage-detail-monsterlv', '出現：海賊ゾンビ ×3 / カビカビ船長（ボス）');
   // 2026/12/05 変更(説明文の1行化・曜日イベント Phase 1): 常時表示の説明は1行の要約だけにし、
   // 詳しい物語・進み方は「くわしく見る」(extra-details 内の discovery / caution)へ寄せた。
-  setText('stage-detail-desc', '海賊ゾンビを倒して、オアシスの源泉を取り戻そう');
+  setText('stage-detail-desc', '船バトルでカビカビ船長を倒して、源泉を取り戻そう');
   const bossWins = Math.max(0, Number(progress.bossWins) || 0);
   const nextBossGoal = [3, 5, 10].find(n => n > bossWins && !(progress.claimedBossMilestones || []).includes(n));
-  setText('stage-detail-caution', bossCleared
-    ? `第1章クリア済み。船長再戦 ${bossWins}勝。次の特別報酬：${nextBossGoal ? `${nextBossGoal}勝` : '全達成'}。`
-    : `現在 ${defeated}/8体撃退。8体目で船長が出現。倒せばこの章の物語は完結し、以後は再戦チャレンジに挑めます。`);
+  setText('stage-detail-caution', chapter1Cleared
+    ? `第1章クリア済み。難破船クリア ${wreckClears}回・船長の影 ${bossWins}勝。次の特別報酬：${nextBossGoal ? `影${nextBossGoal}勝` : '全達成'}。`
+    : `オアシス南東の大砲台から船バトルに挑戦！ 接舷できれば甲板で船長と決戦。源泉の船長の影を倒しても難破船が現れるよ。`);
   const lvBadge = document.getElementById('stage-detail-lv-badge');
   const monsterLv = document.getElementById('stage-detail-monsterlv');
   if (lvBadge) lvBadge.style.display = 'inline-flex';
@@ -1859,8 +1862,8 @@ function selectEventStage(tileEl: HTMLElement): void {
     discovery.className = 'stage-discovery has-preview event-discovery';
     discovery.innerHTML = `
       <div class="stage-discovery-label">第1章の目標とクリア後チャレンジ</div>
-      <div class="stage-discovery-mood">第1章「封じられた源泉」― 海賊を撃退して源泉を解放しよう。物語はこの章で完結！クリア後は討伐数と船長の勝利数を伸ばすチャレンジに挑戦できます。</div>
-      <div class="stage-discovery-foods"><span>海賊8体 → 船長戦</span><span>体当たりで3回攻撃</span></div>
+      <div class="stage-discovery-mood">第1章「封じられた源泉」― 船バトルで船長を倒して源泉を解放しよう。物語はこの章で完結！クリア後は討伐数と船長の勝利数を伸ばすチャレンジに挑戦できます。</div>
+      <div class="stage-discovery-foods"><span>船バトル → 接舷 → 船長戦</span><span>影は体当たりで3回攻撃</span></div>
       <div class="stage-discovery-hint">累積報酬：海賊5 / 15 / 30 / 50体（${claimed.length}/4）・船長3 / 5 / 10勝（${claimedBoss.length}/3）</div>
     `;
   }
@@ -2002,13 +2005,16 @@ function checkEventStageUnlockNotice(): void {
 function renderEventStageCard(): void {
   const progress = typeof (window as any).getEventGardenSaveState === 'function'
     ? (window as any).getEventGardenSaveState()
-    : { piratesDefeated: 0, bossCleared: false, bossWins: 0 };
+    : { piratesDefeated: 0, bossCleared: false, bossWins: 0, wreckClears: 0 };
   const item = document.createElement('div');
   item.className = 'stage-list-item event-stage-item cleared';
+  // 2026/12/06 変更(海賊刷新): 進捗ラベルから「討伐 X/8」の条件表示を外し、
+  // クリア前は船バトルへの誘導、クリア後は難破船クリア回数を出す。
+  const chapter1Done = !!progress.bossCleared || (progress.wreckClears || 0) >= 1;
   item.innerHTML = `
     <div class="stage-item-check">★</div>
     <div class="stage-item-text">実りのオアシス</div>
-    <span class="event-stage-progress-label">${progress.bossCleared ? `第1章クリア・船長${progress.bossWins || 0}勝` : `討伐 ${progress.piratesDefeated || 0}/8`}</span>
+    <span class="event-stage-progress-label">${chapter1Done ? `第1章クリア・難破船${progress.wreckClears || 0}回` : '船バトルで船長に挑戦'}</span>
   `;
   item.addEventListener('click', () => {
     if (typeof SFX !== 'undefined' && typeof SFX.cursor === 'function') SFX.cursor();
@@ -2020,7 +2026,7 @@ function renderEventStageCard(): void {
   // 2026/12/05 変更(説明文の1行化): カードと詳細の説明は1行の要約だけにする。
   // 元の紹介文は selectDirectEventStage の「くわしく見る」(discovery)側に残してある。
   const directEvents = [
-    { no: 101, name: 'カビた難破船', desc: 'カビ海賊の難破船を探索して、船長を倒そう', enemies: 'カビパン海賊・カビみかん砲手' },
+    { no: 101, name: 'カビた難破船', desc: '船バトルで船長と決戦！ 難破船の探索もできる', enemies: 'カビパン海賊・カビみかん砲手' },
     { no: 102, name: '忘れられた倉庫', desc: '期限切れ食材の倉庫をかたづけて、大佐を倒そう', enemies: '期限切れ缶づめ兵・期限切れおべんとう兵' },
     { no: 103, name: 'おかし工房の市場', desc: 'おかし工房の市場で買い物して、元帥を倒そう', enemies: 'シュークリームぼうず・キャンディツイスト' },
     { no: 104, name: '星くず宇宙ステーション', desc: '宇宙ステーションの奥で、冷凍庫の番人を倒そう', enemies: 'いちごかき氷の精・ソフトクリームスライム' },
@@ -2055,7 +2061,7 @@ function selectDirectEventStage(stageNo: number, tileEl: HTMLElement): void {
   // 2026/12/05 変更(説明文の1行化): 常時表示の説明は1行の要約だけ。元の紹介文は
   // 下の discoveryTexts(「くわしく見る」側)に残してある。
   const descriptions: Record<number, string> = {
-    101: 'カビ海賊の難破船を探索して、船長を倒そう',
+    101: '船バトルで船長と決戦！ 難破船の探索もできる',
     102: '期限切れ食材の倉庫をかたづけて、大佐を倒そう',
     103: 'おかし工房の市場で買い物して、元帥を倒そう',
     104: '宇宙ステーションの奥で、冷凍庫の番人を倒そう',
@@ -2115,7 +2121,7 @@ function selectDirectEventStage(stageNo: number, tileEl: HTMLElement): void {
   const discovery = document.getElementById('stage-detail-discovery');
   // 2026/12/05 変更(説明文の1行化): mood には、常時表示から外した元の紹介文をそのまま残す。
   const discoveryTexts: Record<number, { mood: string; hint: string }> = {
-    101: { mood: '難破した大型帆船に巣くうカビの海賊団。腐った食材を武器に立ちふさがる。', hint: 'カビパン海賊・カビみかん砲手が待ち受ける。船長室でカビカビ船長に挑め！' },
+    101: { mood: '難破した大型帆船に巣くうカビの海賊団。腐った食材を武器に立ちふさがる。', hint: '海賊デーの主役は船バトル！ この詳細の「船バトル」ボタン、またはオアシス南東の大砲台から挑戦できる。難破船ではカビパン海賊・カビみかん砲手が待ち受ける。' },
     102: { mood: '廃線沿いの古倉庫に眠る期限切れ食材が暴れ出した。大佐を倒して在庫を一掃しよう。', hint: '期限切れ食材の兵士たちをかたづけ、たな卸し大佐を倒して倉庫を制圧しよう。' },
     103: { mood: 'パンとお菓子が生き物になった不思議な工房市場。屋台で買い物もできる。甘い香りの裏に手ごわい敵が潜む。', hint: 'シュークリームぼうずやキャンディツイストに注意。屋台では買い物と値引き交渉ができる！' },
     104: { mood: '冷凍食材が漂う宇宙ステーション回廊。アイスの精たちが中央管制室を守っている。', hint: 'いちごかき氷の精・ソフトクリームスライムを越えて中央管制室へ。重力の渦に乗ると、浮かぶカプセルに手が届く。' },

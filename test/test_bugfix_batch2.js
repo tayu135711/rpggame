@@ -517,8 +517,10 @@ check('モジュール変数のカウンターは無くなっている',
   !/let eventGardenKillsSinceBoss/.test(stripLineComments(eventSrc)));
 check('再戦カウンターは進捗フィールドで数える',
   /eventGardenProgress\.killsSinceBoss\+\+/.test(eventSrc));
-check('再戦の登場条件も進捗フィールドで見る',
-  /eventGardenProgress\.killsSinceBoss >= EVENT_GARDEN_BOSS_REMATCH_KILLS/.test(eventSrc));
+// 2026/12/06 変更(海賊刷新): カウンターは記録専用になり、登場条件からは外れた。
+// I1 の本題(セーブされる進捗フィールドで数える・倒したら0に戻る)はそのまま担保する。
+check('再戦カウンターは登場条件に使われていない(記録専用)',
+  !/eventGardenProgress\.killsSinceBoss >=/.test(eventSrc));
 check('船長を倒したら進捗フィールドを0に戻す',
   /eventGardenProgress\.killsSinceBoss = 0;/.test(eventSrc));
 {

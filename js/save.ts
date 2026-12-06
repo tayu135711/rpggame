@@ -39,8 +39,8 @@ interface SerializedFighterCommon {
   appearance?: 'short' | 'cap' | 'ribbon';
   gender?: 'boy' | 'girl';
   skin?: string; // 2026/11/12 追加: 主人公の3Dモデルの見た目(a〜r)。旧セーブには無いので e
-  form?: string; // 2026/12/05 追加: 主人公の体型('human'|'slime'|'golem'|'ghost')。旧セーブには無いので 'human'
-  formColor?: number; // 2026/12/05 追加: 体型ごとの体の色のインデックス。旧セーブには無いので 0
+  form?: string; // 2026/12/05 追加: 主人公のすがた('human'|'slime'|'golem'|'ghost')。旧セーブには無いので 'human'
+  formColor?: number; // 2026/12/05 追加: 体の色のインデックス。2026/12/06 の作り直しでモンスター形態は本人の色(0)に固定され、この値はモンスター形態では使われない
   hp: number;
   maxHp: number;
   atk: number;
@@ -231,8 +231,14 @@ function equipIdOf(equipItem: EquipItemLike | null | undefined): number | null {
 
 /** トレーナー・仲間 共通のステータス部分をシリアライズする */
 function serializeFighterCommon(f: Fighter): SerializedFighterCommon {
+  // 2026/12/06 作り直し: モンスター形態は本人の色に固定なので、formColor は 0 で書き出す
+  // (色ちがい時代の値が残っていても、保存のたびに本人の色へ寄る)。
+  const trainerForm = ['human', 'slime', 'golem', 'ghost'].includes(f.form || '') ? (f.form as string) : 'human';
+  const trainerFormColor = trainerForm === 'human'
+    ? ((typeof f.formColor === 'number' && Number.isFinite(f.formColor)) ? Math.max(0, Math.min(15, Math.floor(f.formColor))) : 0)
+    : 0;
   return {
-    ...(f.isTrainer ? { appearance: f.appearance || 'short', gender: f.gender === 'girl' ? 'girl' as const : 'boy' as const, skin: /^[a-r]$/.test(f.skin || '') ? f.skin : 'e', form: ['human', 'slime', 'golem', 'ghost'].includes(f.form || '') ? f.form : 'human', formColor: (typeof f.formColor === 'number' && Number.isFinite(f.formColor)) ? Math.max(0, Math.min(15, Math.floor(f.formColor))) : 0 } : {}),
+    ...(f.isTrainer ? { appearance: f.appearance || 'short', gender: f.gender === 'girl' ? 'girl' as const : 'boy' as const, skin: /^[a-r]$/.test(f.skin || '') ? f.skin : 'e', form: trainerForm, formColor: trainerFormColor } : {}),
     hp: f.hp, maxHp: f.maxHp, atk: f.atk,
     level: f.level || 1, exp: f.exp || 0, rarity: f.rarity || 1,
     // MP (2026/07/27 追加: とくぎ使用に必要)
@@ -884,10 +890,14 @@ function loadGame(showMsg: boolean = true): boolean {
     TRAINER.appearance = data.trainer.appearance === 'cap' || data.trainer.appearance === 'ribbon' ? data.trainer.appearance : 'short';
     TRAINER.gender = data.trainer.gender === 'girl' ? 'girl' : 'boy'; // 2026/10/19 追加: 旧セーブには無いので男の子
     TRAINER.skin = /^[a-r]$/.test(data.trainer.skin || '') ? data.trainer.skin : 'e'; // 2026/11/12 追加: 旧セーブには無いので e
-    // 2026/12/05 追加: 主人公の体型。旧セーブ・不正値は人間型/色0に落とす(skin と同じ作法)。
+    // 2026/12/05 追加: 主人公のすがた。旧セーブ・不正値は主人公(人間)/色0に落とす(skin と同じ作法)。
     // 旧バージョンで保存された形態でも、生成側(buildHeroModel)が常に有効な見た目に解決するので壊れない。
+    // 2026/12/06 作り直し: モンスター形態は色ちがいを廃止したので、色ちがい時代の
+    // formColor(例: まっちゃスライムの 2)は読み込みで 0 に寄せ、本人の色に戻す。
     TRAINER.form = ['human', 'slime', 'golem', 'ghost'].includes(data.trainer.form || '') ? data.trainer.form : 'human';
-    TRAINER.formColor = (typeof data.trainer.formColor === 'number' && Number.isFinite(data.trainer.formColor)) ? Math.max(0, Math.min(15, Math.floor(data.trainer.formColor))) : 0;
+    TRAINER.formColor = TRAINER.form === 'human'
+      ? ((typeof data.trainer.formColor === 'number' && Number.isFinite(data.trainer.formColor)) ? Math.max(0, Math.min(15, Math.floor(data.trainer.formColor))) : 0)
+      : 0;
     TRAINER._iconUrl = null; // 読み込んだ見た目でアイコンを作り直す
     if (typeof window.applyBlockyHeroToPlayers === 'function') window.applyBlockyHeroToPlayers(); // 3Dモデルの見た目(絵)を読み込んで、主人公を作り直す
     // 2026/12/03 修正(小バグS4): トレーナーの数値も型チェックする。壊れたセーブで

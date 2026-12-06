@@ -490,12 +490,16 @@ for (const vp of VIEWPORTS) {
           const ov = (a, b) => Math.max(0, Math.min(a.r, b.r) - Math.max(a.l, b.l)) * Math.max(0, Math.min(a.b, b.b) - Math.max(a.t, b.t));
           const p = document.getElementById('event-garden-quest-hud');
           // 2026/12/05 追加(文章整理の担保): 要約/詳細に分けても情報が欠けていないこと。
-          // 要約側に「今日の目標」、詳細(details)側に報酬条件と素材説明が残っているか。
-          const statusEl = p.querySelector('#event-garden-quest-status');
-          if (!statusEl || !statusEl.textContent.includes('今日の目標')) problems.push({ type: 'content-missing', el: '#event-garden-quest-status(今日の目標)' });
+          // 2026/12/06 変更(視界改善): 常時表示は「タイトル＋目的1行」の要約だけにし、
+          // 進み具合・今日の目標・報酬条件・素材説明はすべて詳細(details)側へ移した。
+          const summaryEl = p.querySelector('#event-garden-quest-summary');
+          if (!summaryEl || !summaryEl.textContent.trim()) problems.push({ type: 'content-missing', el: '#event-garden-quest-summary(目的1行)' });
+          else if (summaryEl.closest('details')) problems.push({ type: 'content-missing', el: '#event-garden-quest-summary は詳細の外(常時表示)でなければならない' });
           const detailsEl = p.querySelector('details.event-garden-quest-details');
           if (!detailsEl) problems.push({ type: 'content-missing', el: 'details.event-garden-quest-details' });
           else {
+            const statusEl = detailsEl.querySelector('#event-garden-quest-status');
+            if (!statusEl || !statusEl.textContent.includes('今日の目標')) problems.push({ type: 'content-missing', el: 'details > #event-garden-quest-status(今日の目標)' });
             for (const key of ['追加報酬', 'まつりの実り', '星くずメロン']) {
               if (!detailsEl.textContent.includes(key)) problems.push({ type: 'content-missing', el: 'details(' + key + ')' });
             }

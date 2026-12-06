@@ -5,10 +5,16 @@
 
 
 /* ---------------------------------------------------------
-   主人公の体型バリエーション (2026/12/05 追加)
+   主人公のすがた (2026/12/05 追加、2026/12/06 作り直し)
    形態は4つまでを想定したレジストリ(HERO_FORMS)で管理する。
+   ・2026/12/06 の作り直し: 当初は「型+色ちがい」だったが、ユーザーの意図は
+     「型ではなく、そのキャラそのものになれる」ことだったため、モンスターの
+     3形態は色ちがいを廃止し、選ぶとその種族本人の姿そのまま
+     (モンスターとして登場するときと同一の色・素材・形)になる。
+     色表は各種族の正規の見た目1色だけを持ち、sanitizeHeroFormColor が
+     構造的にその1色へ寄せる (旧セーブの色指定は読み込みで無効化される)。
    ・保存値(TRAINER.form / formColor)は sanitizeHeroForm で必ず有効値に直す。
-     未実装の形態が保存されていても、生成入口 buildHeroModel が人間型に
+     未実装の形態が保存されていても、生成入口 buildHeroModel が人間に
      落とすため、セーブは壊れない(巻き戻し可能な設計)。
    ・解放は「元ネタの種族を仲間にしているか」を party/box から動的に判定する。
      解放フラグ自体は保存しないので、既に仲間にしている既存プレイヤーも
@@ -18,46 +24,37 @@ type HeroFormId = 'human' | 'slime' | 'golem' | 'ghost';
 
 interface HeroFormDef {
   id: HeroFormId;
+  /** 選択UIに出す名前。モンスター形態はキャラ名そのもの (例: 「いちごスライム」) */
   label: string;
-  /** 実装済みか。false の形態は選択肢に出さず、生成も人間型に落とす */
+  /** 実装済みか。false の形態は選択肢に出さず、生成も人間に落とす */
   implemented: boolean;
   /** 解放条件の元ネタ種族名(ENEMY_TYPES の name)。null は最初から解放 */
   unlockTypeName: string | null;
 }
 
 const HERO_FORMS: HeroFormDef[] = [
-  { id: 'human', label: '人間型',   implemented: true,  unlockTypeName: null },
-  { id: 'slime', label: 'スライム型', implemented: true,  unlockTypeName: 'いちごスライム' },
-  { id: 'golem', label: 'ゴーレム型', implemented: true,  unlockTypeName: '干し柿ゴーレム' },
-  { id: 'ghost', label: 'おばけ型',  implemented: true,  unlockTypeName: '大福おばけ' },
+  { id: 'human', label: '主人公',       implemented: true,  unlockTypeName: null },
+  { id: 'slime', label: 'いちごスライム', implemented: true,  unlockTypeName: 'いちごスライム' },
+  { id: 'golem', label: '干し柿ゴーレム', implemented: true,  unlockTypeName: '干し柿ゴーレム' },
+  { id: 'ghost', label: '大福おばけ',    implemented: true,  unlockTypeName: '大福おばけ' },
 ];
 
-/** スライム型の体の色(formColor のインデックスに対応) */
+/**
+ * いちごスライム本人の色 (buildStrawberrySlime と同一)。
+ * 色ちがいは廃止したので表はこの1色だけ。formColor は常に 0 に寄る。
+ */
 const HERO_SLIME_COLORS: { name: string; body: number; cheek: number }[] = [
   { name: 'いちご',   body: 0xff3f5f, cheek: 0xffb0c0 },
-  { name: 'そら',     body: 0x4aa8e0, cheek: 0xbfe3ff },
-  { name: 'まっちゃ', body: 0x7ab648, cheek: 0xd8edb0 },
-  { name: 'ぶどう',   body: 0x9a68c8, cheek: 0xe3c8ff },
-  { name: 'みかん',   body: 0xff9430, cheek: 0xffd9a8 },
-  { name: 'チョコ',   body: 0x7a4a28, cheek: 0xffb0a0 },
 ];
 
-/** ゴーレム型の体の色(岩の色)。cheek は柿霜(白い粉)の色として使う */
+/** 干し柿ゴーレム本人の色 (buildDriedPersimmonGolem と同一)。cheek は柿霜(白い粉)の色 */
 const HERO_GOLEM_COLORS: { name: string; body: number; cheek: number }[] = [
   { name: 'かき',     body: 0xb5651d, cheek: 0xf0ead8 },
-  { name: 'いわ',     body: 0x8a8378, cheek: 0xe8e4da },
-  { name: 'すな',     body: 0xc9a86a, cheek: 0xf5ecd4 },
-  { name: 'こけ',     body: 0x7a8a4a, cheek: 0xe4ecd0 },
-  { name: 'ようがん', body: 0x9a4a3a, cheek: 0xf0d8c8 },
-  { name: 'あおいわ', body: 0x6a7a8a, cheek: 0xdce8f0 },
 ];
 
-/** おばけ型の体の色(もちの色)。 */
+/** 大福おばけ本人の色 (buildDaifukuGhost と同一) */
 const HERO_GHOST_COLORS: { name: string; body: number; cheek: number }[] = [
   { name: 'しろもち', body: 0xede0c8, cheek: 0xffb0c0 },
-  { name: 'さくら',   body: 0xf7c8d4, cheek: 0xff9ab0 },
-  { name: 'まっちゃ', body: 0xb9cf8e, cheek: 0xffb0c0 },
-  { name: 'くろみつ', body: 0x8a6844, cheek: 0xffc8a8 },
 ];
 
 function heroFormDef(form: unknown): HeroFormDef {
@@ -70,7 +67,7 @@ function sanitizeHeroForm(v: unknown): HeroFormId {
   return (typeof v === 'string' && HERO_FORMS.some(f => f.id === v)) ? (v as HeroFormId) : 'human';
 }
 
-/** その形態の体の色の表(人間型はスライムの表を返すが使われない) */
+/** その形態の正規の色の表(モンスター形態は本人の1色だけ。人間はスライムの表を返すが使われない) */
 function heroFormColors(form: unknown): { name: string; body: number; cheek: number }[] {
   const id = sanitizeHeroForm(form);
   if (id === 'ghost') return HERO_GHOST_COLORS;
@@ -78,7 +75,11 @@ function heroFormColors(form: unknown): { name: string; body: number; cheek: num
   return HERO_SLIME_COLORS;
 }
 
-/** 体の色の保存値を、その形態の色数の範囲内の整数に直す */
+/**
+ * 体の色の保存値を、その形態の色数の範囲内の整数に直す。
+ * モンスター形態の色表は1色だけなので、どんな値が保存されていても
+ * 本人の色(0)に寄る = 色ちがいの旧セーブも安全に本人の姿へ戻る。
+ */
 function sanitizeHeroFormColor(v: unknown, form?: unknown): number {
   const colors = heroFormColors(form);
   const n = (typeof v === 'number' && Number.isFinite(v)) ? Math.floor(v) : 0;
@@ -175,9 +176,10 @@ const GOLEM_HERO_ROD_POS = { x: 0.6, y: 0.58, z: 0.28 };
 const GHOST_HERO_ROD_POS = { x: 0.55, y: 0.52, z: 0.3 };
 
 /**
- * スライム型の主人公モデル (2026/12/05 追加)
+ * いちごスライム本人の姿の主人公モデル (2026/12/05 追加、2026/12/06 作り直し)
  * いちごスライム(buildStrawberrySlime)の造形言語(球体ボディ+つや+種つぶ+
- * ヘタ+目・口・ほっぺ)を主人公用に転用し、体の色を選べるようにした。手足なし。
+ * ヘタ+目・口・ほっぺ)を主人公用に転用したもの。色は本人の色に固定で、
+ * 色ちがいは無い(2026/12/06 の作り直し)。手足なし。
  * 部品契約: head/headGroup は体全体を包むグループ(食事・首かしげ等の演出互換)、
  * 目は暗色の球ペア(共通基盤のまばたき・表情が自動で付く条件)、
  * equipTintMaterials に体をタグ付けし、服の装備は体の色・つやの変化で表す。
@@ -295,12 +297,12 @@ function buildSlimeHeroModel(opts?: { colorIndex?: number }): any {
 }
 
 /**
- * ゴーレム型の主人公モデル (2026/12/06 追加: Phase 2)
+ * 干し柿ゴーレム本人の姿の主人公モデル (2026/12/06 追加: Phase 2、同日作り直し)
  * 干し柿ゴーレム(buildDriedPersimmonGolem)の造形(低ポリ岩ボディ+柿霜+へた+
  * 吊るし紐)を主人公用に転用し、太い岩の腕2本(armL/armR)を持たせた。
  * 腕があるので、宝箱開け・釣り竿・戦闘の腕モーションなど armR/armL 前提の
  * 既存演出がそのまま生きる。脚はなし(歩行は専用の重い上下動で表す)。
- * 体の色(岩の色)を選べる。柿霜の粒は再生成で見た目が変わらないよう固定配置。
+ * 色は本人の色に固定で、色ちがいは無い。柿霜の粒は固定配置。
  * 部品契約: head/headGroup は体と顔をまとめるグループ、目は暗色の球ペア、
  * equipTintMaterials に体(main)と腕(alt)をタグ付けする。
  */
@@ -431,9 +433,10 @@ function buildGolemHeroModel(opts?: { colorIndex?: number }): any {
 const GHOST_HERO_FLOAT_BASE = 0.14;
 
 /**
- * おばけ型の主人公モデル (2026/12/06 追加: Phase 3)
+ * 大福おばけ本人の姿の主人公モデル (2026/12/06 追加: Phase 3、同日作り直し)
  * 大福おばけ(buildDaifukuGhost)の造形(もち球体+つまみ+桜の葉+きなこ粉+
- * ほっぺ+内蔵の腕)を主人公用に転用し、体の色(もちの色)を選べるようにした。
+ * ほっぺ+内蔵の腕)を主人公用に転用したもの。色は本人の色に固定で、
+ * 色ちがいは無い。
  * 脚なし・浮遊系。腕は元モデルと同じく userData.armL/armR に登録する
  * (ensureModelArmNodes が重ねて付けないための決まり)。
  * きなこ粉は再生成で見た目が変わらないよう固定配置にする。

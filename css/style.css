@@ -2261,6 +2261,9 @@ body.title-screen-active #mobile-action {
 .appearance-form-locked { opacity: .55; cursor: not-allowed; }
 .appearance-form-locked:hover { transform: none; }
 .appearance-form-note { display: block; font-size: var(--fs-xs); font-weight: 700; opacity: .85; }
+.appearance-form-info { display: grid; gap: 2px; padding: 10px 12px; border: 2px solid var(--c-blue-700); border-radius: 12px; background: rgba(255,255,255,.06); color: var(--c-amber-50); }
+.appearance-form-info strong { font-size: 13px; font-weight: 950; }
+.appearance-form-info small { color: var(--c-blue-400); font-size: var(--fs-xs); font-weight: 800; line-height: 1.35; }
 .appearance-gender { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; padding: 6px 8px; border: 2px solid var(--c-blue-700); border-radius: 12px; background: rgba(255,255,255,.06); color: var(--c-amber-50); font: inherit; font-size: 13px; font-weight: 950; cursor: pointer; transition: transform .14s ease, border-color .14s ease, background .14s ease, box-shadow .14s ease; }
 .appearance-gender-mark { display: grid; place-items: center; width: 28px; height: 28px; flex: 0 0 28px; border-radius: 50%; background: var(--appearance-color); color: var(--white); font-size: 17px; font-weight: 950; box-shadow: 0 2px 0 rgba(0,0,0,.3); }
 .appearance-gender:hover { transform: translateY(-2px); border-color: var(--c-gray-300); background: rgba(255,255,255,.1); }
@@ -11164,6 +11167,8 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
 }
 .event-garden-quest-kicker { display:block; font-size: 12px; font-weight: 950; letter-spacing: .13em; color: rgb(83,132,86); }
 .event-garden-quest-title { display:block; margin: 2px 0 5px; font-size: 14px; font-weight: 950; }
+/* 2026/12/06 追加(視界改善): 常時表示は目的1行だけ。それ以外は「くわしく見る」の中 */
+#event-garden-quest-summary { font-size: 12.5px; line-height: 1.5; font-weight: 900; }
 #event-garden-quest-status { font-size: 12px; line-height: 1.55; font-weight: 900; white-space: pre-line; }
 .event-garden-quest-rewards { margin-top: 5px; padding-top: 5px; border-top: 1px solid rgba(75,130,82,.24); font-size: 12px; line-height:1.45; font-weight:800; color:rgb(84,120,91); }
 /* 2026/12/05 追加(文章整理): 報酬条件・素材説明をしまう折りたたみ。
@@ -11174,8 +11179,10 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
 @media (max-width: 560px) {
   /* 2026/12/05 修正(実機指摘): 右上の全画面ボタン(高さ約52px)の裏にパネル上端が
      隠れないよう、ボタンの下から始める。高さ上限も開始位置ぶん詰める。 */
-  #event-garden-quest-hud { top: max(58px, env(safe-area-inset-top)); right: 8px; width: min(225px, calc(100vw - 16px)); max-height: calc(100dvh - 142px); padding: 7px 9px; }
+  /* 2026/12/06 変更(視界改善): 要約表示への移行に合わせ、縦持ちでは幅も少し絞る */
+  #event-garden-quest-hud { top: max(58px, env(safe-area-inset-top)); right: 8px; width: min(205px, calc(100vw - 16px)); max-height: calc(100dvh - 142px); padding: 7px 9px; }
   .event-garden-quest-title { font-size: 12px; }
+  #event-garden-quest-summary { font-size: 12px; }
   #event-garden-quest-status { font-size: 12px; }
 }
 

@@ -19,9 +19,9 @@ interface PvpModelDescriptor {
   appearance?: 'short' | 'cap' | 'ribbon';
   gender?: 'boy' | 'girl';
   skin?: string;
-  /** 主人公の体型 (2026/12/05 追加)。受信側でホワイトリスト検証し、不正値は 'human' に落とす */
+  /** 主人公のすがた (2026/12/05 追加)。受信側でホワイトリスト検証し、不正値は 'human' に落とす */
   form?: string;
-  /** 体の色のインデックス (2026/12/05 追加)。受信側で範囲内に丸める */
+  /** 体の色のインデックス (2026/12/05 追加)。2026/12/06 の作り直しでモンスター形態は本人の色(0)固定 */
   formColor?: number;
   color?: number;
 }
@@ -48,7 +48,8 @@ function pvpBuildModelDescriptor(fighter: PvpModelSource): PvpModelDescriptor {
       gender: fighter.gender,
       skin: fighter.skin,
       form: fighter.form,
-      formColor: fighter.formColor,
+      // 2026/12/06 作り直し: モンスター形態は本人の色に固定なので、送信値も 0 に寄せる
+      formColor: (!fighter.form || fighter.form === 'human') ? fighter.formColor : 0,
     };
   }
   const typeName = fighter.typeRef?.name || fighter.typeName;

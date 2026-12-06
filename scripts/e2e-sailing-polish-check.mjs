@@ -221,7 +221,7 @@ try {
     `一覧の文言=「${masked.listText}」 class=「${masked.listClass}」`);
   record('masked-detail', masked.title === '2. ？？？' && masked.mapLabel === '？？？' && !masked.previewHasImage && !masked.lvBadgeShown,
     `タイトル=「${masked.title}」 マップ名=「${masked.mapLabel}」 風景画像=${masked.previewHasImage} 推奨Lv表示=${masked.lvBadgeShown}`);
-  record('masked-enemies', masked.enemyText.includes('船で見つけると') && !masked.enemyText.includes('大福おばけ') && !masked.enemyText.includes('たい焼き忍者'),
+  record('masked-enemies', masked.enemyText === '？？？' && !masked.enemyText.includes('大福おばけ') && !masked.enemyText.includes('たい焼き忍者'),
     `敵リスト=「${masked.enemyText}」`);
   record('masked-desc', masked.desc.startsWith('⛵'),
     `説明文=「${masked.desc}」`);

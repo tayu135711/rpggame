@@ -2457,6 +2457,8 @@ function handleEnemyDefeated(e: BattleEnemy): void {
   } else if (e.isBoss) {
     runBossVictorySequence(false);
   } else {
+    // 2026/12/06 追加: 海上戦闘の勝利を控える (敵船は戦闘終了後に沈む)
+    if ((e as any).isSeaEncounter && typeof window !== 'undefined' && typeof (window as any).onSeaBattleVictory === 'function') (window as any).onSeaBattleVictory(false);
     battleScopedTimeout(() => showPostBattlePopups(endBattle), 900);
   }
 }
@@ -2663,6 +2665,8 @@ async function executeCapture(isInsuranceRetry: boolean = false): Promise<void> 
     } else if (e.isBoss) {
       runBossVictorySequence(true);
     } else {
+      // 2026/12/06 追加: 海上戦闘を捕獲で制した場合は、敵船は沈まずに離脱する
+      if ((e as any).isSeaEncounter && typeof window !== 'undefined' && typeof (window as any).onSeaBattleVictory === 'function') (window as any).onSeaBattleVictory(true);
       battleScopedTimeout(() => showPostBattlePopups(endBattle), 900);
     }
   } else {
@@ -3108,6 +3112,8 @@ if (btnRun) {
         battleCameraActionLocked = false;
         // 2026/12/02 追加(技ログ): 逃げたことを控えてから戦闘を終える。OFFなら何もしない。
         if (typeof window !== 'undefined' && typeof window.skillLogSetOutcome === 'function') window.skillLogSetOutcome('flee');
+        // 2026/12/06 追加: 海上戦闘から逃げたら、敵船に再エンカウントの猶予を付ける
+        if (typeof window !== 'undefined' && typeof (window as any).onSeaBattleFlee === 'function') (window as any).onSeaBattleFlee();
         endBattle();
       }, 1200);
       if (typeof window.SFX !== 'undefined' && typeof window.SFX.fleeSuccess === 'function') window.SFX.fleeSuccess();

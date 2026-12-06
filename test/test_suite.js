@@ -1810,7 +1810,7 @@ test('宝箱の報酬表示はキラキラ・ガチャ音を使わず、控え�
   const maze = readSrc('js/maze-generate.ts');
   const popup = maze.slice(maze.indexOf('function showChestLootPopup'), maze.indexOf('function openChest'));
   assert.match(popup, /window\.SFX\.coin\(\)/, '結果表示音は短いコイン音');
-  assert.ok(!popup.includes('window.SFX.gacha()'), 'ガチャの派手な音は鳴らさない');
+  assert.ok(!popup.includes('window.SFX.fanfare()'), 'ファンファーレの派手な音は鳴らさない');
   assert.match(readSrc('js/audio.ts'), /chest\(\)\s*\{\s*\[440, 587, 698\][^\n]*0\.075/);
   assert.match(readSrc('css/style.css'), /#chest-loot-box\s*\{[^}]*animation: chestBoxPop 0\.22s ease-out;/);
 });
@@ -2069,8 +2069,12 @@ test('港の方角に、外周の岩の「あき」がある(桟橋の通路が�
   const { port, gaps } = readPortLayout();
   const deg = (Math.atan2(port.x, port.z) * 180 / Math.PI + 360) % 360; // x=sin, z=cos 基準
   assert.ok(gaps.some(g => deg >= g.from && deg <= g.to), `港の角度 ${deg.toFixed(1)}° が岩のあき ${JSON.stringify(gaps)} に入っていない`);
-  // 14°刻みで岩を置く時、通路(幅±0.9=半径8.65で約±6°)にかかる岩はすべて外れていること
-  for (let rock = 0; rock < 360; rock += 14) {
+  // 岩の刻みは実装(island-scene.ts の buildBoundaryRocks)から読み取る。
+  // その刻みで岩を置く時、通路(幅±0.9=半径8.65で約±6°)にかかる岩はすべて外れていること
+  const stepMatch = readSrc('js/island-scene.ts').match(/for \(let deg = 0; deg < 360; deg \+= (\d+)\)/);
+  assert.ok(stepMatch, '境界岩の刻みが読み取れない');
+  const rockStep = Number(stepMatch[1]);
+  for (let rock = 0; rock < 360; rock += rockStep) {
     const diff = Math.min(Math.abs(rock - deg), 360 - Math.abs(rock - deg));
     if (diff <= 8) assert.ok(gaps.some(g => rock >= g.from && rock <= g.to), `通路に近い岩 ${rock}° があきから漏れている`);
   }
@@ -2397,7 +2401,7 @@ test('賞味期限切れ(おいしさの期限)は食べても安全: 食中毒�
 
 test('あそびかたヘルプ: 鮮度と期限・冷蔵庫・食中毒・魚の傷みを説明している(古い説明は残っていない)', () => {
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
-  const help = html.slice(html.indexOf('id="help-modal"'), html.indexOf('id="gacha-modal"'));
+  const help = html.slice(html.indexOf('id="help-modal"'), html.indexOf('id="party-modal"'));
   ['鮮度と期限', '冷蔵庫(ボックス)', '食中毒', '栄養とバランス', 'バランス総攻撃', '消費期限', '賞味期限', '10分の1', '元に戻りません', '魚の消費期限', '新鮮のごほうび・食べ頃', '追熟'].forEach(w => {
     assert.ok(help.includes(w), `ヘルプに「${w}」の説明があること`);
   });

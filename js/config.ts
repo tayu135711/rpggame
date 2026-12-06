@@ -553,14 +553,15 @@ const MAX_PARTY    = 3;
 const FOLLOW_GAP   = 1.3;
 const FOLLOW_SPEED = PLAYER_SPEED * 1.15;
 
-/* ---- ガチャコスト ---- */
-// 2026/12/02 変更(ダイヤショップ刷新): ダイヤをもっと高額な特別な通貨にするため、
-// プレミアムそうびガチャを 3→20ダイヤに値上げした。収入はステージ初クリア+1・
-// 24時間ぶりの再開+1・クエスト報酬が少しだけなので、20ダイヤは貯めて買う目玉商品。
-const GACHA_COST_PREMIUM_EQUIP = 20;  // ダイヤ消費(プレミアムそうびガチャ) 2026/08/04修正: 8→3 / 2026/12/02刷新: 3→20
-// 2026/12/02 追加(ダイヤショップ刷新): 新商品3つの価格と効果。
+/* ---- ダイヤショップの価格 ---- */
+// 2026/12/06 変更(ガチャ削除): ガチャはすべて廃止した(kani決定)。栄養の余韻つき
+// 星4装備はダイヤショップの直接購入(部位選択・確定)に置き換えた。価格は旧
+// プレミアムそうびガチャと同じ20ダイヤで、ダイヤの目玉の使い道を保つ。
+// 収入はステージ初クリア+1・24時間ぶりの再開+1・クエスト報酬が少しだけなので、
+// 20ダイヤは貯めて買う目玉商品という位置づけはそのまま。
+const DIAMOND_NUTRITION_EQUIP_PRICE = 20;  // 栄養の余韻つき星4装備(部位選択・確定購入)
+// 2026/12/02 追加(ダイヤショップ刷新): 新商品の価格と効果。
 const DIAMOND_EXP_BOOST_PRICE       = 5;   // けいけんブースト(次の3戦けいけんち2倍)
-const DIAMOND_RARE_FOOD_GACHA_PRICE = 10;  // レア食材ガチャ(レアなモンスター1体・★3以上確定)
 const DIAMOND_SWEET_SCENT_PRICE    = 5;   // あまい香り(次の1回の捕獲だけ成功率アップ)
 const EXP_BOOST_MULT = 2;     // けいけんブーストの倍率
 const EXP_BOOST_BATTLES = 3;  // けいけんブースト1個ぶんの戦数
@@ -568,7 +569,7 @@ const SWEET_SCENT_CATCH_MULT = 1.5; // あまい香りの捕獲率アップ倍�
 const SPECIAL_EQUIP_EFFECT_LABELS: Record<string, string> = {
   nutritionEcho: '栄養の余韻：最初の栄養連携を1回だけ保存',
   // 2026/12/06 追加(装備拡充): 効果つき装備 (EFFECT_EQUIP_DEFS) の効果文。
-  // 装備画面・宝箱・ガチャの表示はこの表を引くので、効果の説明はここに書く。
+  // 装備画面・宝箱の表示はこの表を引くので、効果の説明はここに書く。
   nutrientBoost: '戦闘開始時、ランダムで栄養素が1つ増える',
   startAtkBuff: '戦闘開始時、こうげき力が2ターン15%上がる',
   startSpdBuff: '戦闘開始時、すばやさが3ターン20%上がる',
@@ -852,12 +853,9 @@ if (typeof ISLAND_GROWTH_MILESTONE_B !== 'undefined' && ISLAND_GROWTH_MILESTONE_
 const FUSION_COST_COINS        = 80;  // 合成1回あたりのコイン消費
 const DIAMOND_CATCH_INSURANCE_PRICE  = 3; // 「もういっかい!」(捕獲保険)の価格(ダイヤ) 2026/12/02刷新: 2→3
 const DIAMOND_DECORATION_WILLOWISP_PRICE = 3; // 限定かざりもの「ウィルオウィスプ」の価格(ダイヤ) 2026/12/03追加(cz)
-/** プレミアムそうびガチャの確定レアリティ (2026/12/06 変更・装備拡充: 星5は店に置かず
- * 宝箱側で出す方針のため、ガチャは星4確定に変更した。既に所持している星5の
- * プレミアム装備はそのまま使える) */
-const PREMIUM_GACHA_RARITY = 4; // ダイヤショップ限定。栄養の余韻つきの星4装備を出す。
-// 2026/12/03 削除(バグ修正の弾): 通常そうびガチャ(300コイン)は廃止(kani決定)。
-// GACHA_COST_EQUIP(300)と REGULAR_GACHA_MIN_RARITY(3)も一緒に削除した。
+// 2026/12/06 削除(ガチャ削除): プレミアムそうびガチャは廃止し、栄養の余韻つき
+// 星4装備はダイヤショップの直接購入に置き換えた。星5は店に置かず宝箱側で出す
+// 方針(装備拡充)はそのまま。既に所持しているガチャ産の装備はそのまま使える。
 
 /* =========================================================
    レアリティ共通テーブル
@@ -899,7 +897,7 @@ function rollRarity(): Rarity {
 }
 
 /**
- * 最低保証つきの重み付きランダムでレアリティを返す(プレミアムそうびガチャ用)
+ * 最低保証つきの重み付きランダムでレアリティを返す(値引きシール個体の捕獲など)
  * @param {number} minRarity - このレアリティ以上が確定で出る(1〜5)
  * @returns {number} minRarity〜5
  */
@@ -917,7 +915,7 @@ function rollRarityWithFloor(minRarity: Rarity): Rarity {
 /**
  * 上限つきの重み付きランダムでレアリティを返す (2026/08/04 追加。通常の宝箱用)
  * rollRarityWithFloor()の逆で、maxRarity以下だけの範囲から抽選する。
- * ガチャ=星3以上確定、通常の宝箱=星1・2のみ、黄金の宝箱=フルレンジ、と役割を分けるために追加した。
+ * 通常の宝箱=星1・2のみ、黄金の宝箱=フルレンジ、と役割を分けるために追加した。
  * @param {number} maxRarity - この値以下のレアリティのみ出る(1〜5)
  * @returns {number} 1〜maxRarity
  */
@@ -936,7 +934,7 @@ function rollRarityCapped(maxRarity: Rarity): Rarity {
    金の宝箱のレア度をステージ進行で段階的にする (2026/12/03 追加・cz デコレ刷新)
    従来は金の宝箱=rollRarity()のフルレンジ(☆1:40%/☆2:30%/☆3:18%/☆4:9%/☆5:3%)で、
    最初のステージでも☆4・☆5が出ていた。ステージが進むほど高いレア度が出やすくする。
-   ふつうの宝箱(☆2まで)はそのまま。装備ガチャ・でんぱガチャはこの対象外。
+   ふつうの宝箱(☆2まで)はそのまま。
    イベントステージ(101・102・104)は13〜16段と同じ扱いにする。
 ========================================================= */
 const GOLDEN_CHEST_RARITY_TIERS: Array<{ minStage: number; weights: number[] }> = [
@@ -995,7 +993,7 @@ window.GOLDEN_CHEST_LOOT_WEIGHTS = GOLDEN_CHEST_LOOT_WEIGHTS;
    代わりに party.ts 側で rarity: 4 を直接指定して★4を実現している。
    そのため captureRarityTier: 'ally' はENEMY_TYPES内では今も未使用(該当ゼロ)
    のまま — 将来「捕獲」で仲間になる★4モンスターを追加する時のための仕組みとして残す。
-   なお装備ガチャ(rollRarity/rollRarityWithFloor/rollRarityCapped)・値引き
+   なお宝箱のレア度抽選(rollRarity/rollRarityWithFloor/rollRarityCapped)・値引き
    シール個体(捕獲時★5確定)はこの再設計の対象外で、従来通り。
 ========================================================= */
 function rollMonsterCaptureRarity(enemyType: EnemyTypeLike | null | undefined): Rarity {
@@ -1652,7 +1650,7 @@ const BGM_PATHS: Record<string, string> = {
   title:      'audio/title.mp3',         // タイトル画面
   island:     'audio/island.mp3',        // 島マップ(ハブ)
   shop:       'audio/shop.mp3',          // どうぐや
-  gachaBox:   'audio/gacha_box.mp3',     // ガチャ/パーティ(ボックス)画面
+  box:        'audio/box.mp3',           // パーティ(ボックス)/ずかん画面 (2026/12/06 ガチャ削除で改名)
   stage1:     'audio/stage1.mp3',        // ステージ1 (ケーキのしま) 1F/2F探索中
   stage2:     'audio/forest_plain.mp3',  // ステージ2 (わがしのしま) 1F/2F探索中
   stage3:     'audio/peaceful_beach.mp3',// ステージ3 (フルーツパーラーのしま) 1F/2F探索中
@@ -1871,8 +1869,8 @@ window.EQUIP_PART_TRAIT_LABELS = EQUIP_PART_TRAIT_LABELS;
 
 /**
  * レア度別 装備の売却価格(コイン) (2026/08/13 追加)
- * どうぐやの「売却する」タブで使用。プレミアムガチャ(ダイヤ20)で再び引き直すより
- * 明確に割安になるよう、「ガチャ→即売却」を繰り返して稼ぐ抜け道にならないようにしている。
+ * どうぐやの「売却する」タブで使用。宝箱で装備を集めて即売却を繰り返して
+ * 稼ぐ抜け道にならないよう、買い戻しより明確に割安な水準にしている。
  */
 const EQUIP_SELL_PRICE_BY_RARITY: Record<Rarity, number> = {
   1: 8,
@@ -3006,11 +3004,10 @@ window.WIPE_PENALTY_COIN_RATIO = WIPE_PENALTY_COIN_RATIO;
 (window as any).scaleEnemyHp = scaleEnemyHp;
 (window as any).scaleEnemyAtk = scaleEnemyAtk;
 (window as any).rollDebuffHit = rollDebuffHit;
-window.GACHA_COST_PREMIUM_EQUIP = GACHA_COST_PREMIUM_EQUIP;
+window.DIAMOND_NUTRITION_EQUIP_PRICE = DIAMOND_NUTRITION_EQUIP_PRICE;
 window.DIAMOND_CATCH_INSURANCE_PRICE = DIAMOND_CATCH_INSURANCE_PRICE;
 window.DIAMOND_DECORATION_WILLOWISP_PRICE = DIAMOND_DECORATION_WILLOWISP_PRICE;
 window.DIAMOND_EXP_BOOST_PRICE = DIAMOND_EXP_BOOST_PRICE;
-window.DIAMOND_RARE_FOOD_GACHA_PRICE = DIAMOND_RARE_FOOD_GACHA_PRICE;
 window.DIAMOND_SWEET_SCENT_PRICE = DIAMOND_SWEET_SCENT_PRICE;
 window.EXP_BOOST_MULT = EXP_BOOST_MULT;
 window.EXP_BOOST_BATTLES = EXP_BOOST_BATTLES;

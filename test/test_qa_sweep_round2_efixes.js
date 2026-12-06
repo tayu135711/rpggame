@@ -93,9 +93,9 @@ check('Escape一覧に fishing-ring-modal が無い', !srcMain.includes("'fishin
 check('中断は cancelFishing() が担う(モーダルごと片付ける)', read('js/island-fishing.ts').includes('function cancelFishing()'));
 check('他の Escape 対象 (fish-catch-modal 等) は残っている', srcMain.includes("['fish-catch-modal', 'btn-fish-catch-close']"));
 
-// ---------- E-03: tsconfig include のファイル(ボスラッシュ撤廃で6ファイル) ----------
+// ---------- E-03: tsconfig include のファイル(ボスラッシュ・釣り大会撤廃で5ファイル) ----------
 console.log('--- E-03: tsconfig include ---');
-for (const f of ['js/fishing-tournament.ts', 'js/hidden-rooms.ts', 'js/login-bonus.ts', 'js/models-blocky-hero.ts', 'js/runtime-lifecycle.ts', 'js/weather-time.ts']) {
+for (const f of ['js/hidden-rooms.ts', 'js/login-bonus.ts', 'js/models-blocky-hero.ts', 'js/runtime-lifecycle.ts', 'js/weather-time.ts']) {
   check(`tsconfig include に ${f} がある`, tsconfig.include.includes(f));
   check(`${f} がディスクに存在する`, fs.existsSync(path.join(root, f)));
 }
@@ -122,30 +122,24 @@ check('#stage-select-header-title のルールは残っている', /#stage-selec
 check('index.html に stage-select-header-title がある', html.includes('id="stage-select-header-title"'));
 check('#ex-stage-select-title のルールは残っている(生きている方)', /#ex-stage-select-title\s*\{/.test(css));
 
-// ---------- E-06/Q-04: isCompostEligible の上書き意図 ----------
+// ---------- E-06/Q-04: isCompostEligible の整理(2026/12/06 おまつり・畑削除) ----------
 console.log('--- E-06/Q-04: isCompostEligible の整理 ---');
 {
   const compost = read('js/island-compost.ts');
-  const festival = read('js/festival-stage.ts');
-  const cBody = fnBody(compost, 'isCompostEligible');
-  const fBody = fnBody(festival, 'isFestivalShareEligible');
-  check('両関数が同じ述語を持つ(box含む・party除外・SPOILED・期限use)',
-    !!cBody && !!fBody
-    && cBody.includes('box.includes(fighter)') && fBody.includes('box.includes(fighter)')
-    && cBody.includes("getDeadlineType(fighter) === 'use'") && fBody.includes("getDeadlineType(fighter) === 'use'")
-    && cBody.includes('FRESHNESS_STATUS.SPOILED') && fBody.includes('FRESHNESS_STATUS.SPOILED'));
-  check('festival版は typeof ガード付きの防御版', !!fBody && fBody.includes("typeof box !== 'undefined'") && fBody.includes("typeof getFreshnessStatus === 'function'"));
-  check('festival版の window.isCompostEligible 代入に「正とする」旨の注記がある', festival.includes('こちらを window.isCompostEligible の正とする'));
-  check('compost版の代入に「後で上書きされる」旨の注記がある', compost.includes('festival-stage.ts') && compost.includes('上書き'));
-  check('両関数は内部でも使われている(両方必要)', compost.includes('isCompostEligible(fighter)') && festival.includes('isFestivalShareEligible(fighter)'));
-  check('island-dex は festival版優先・compost版フォールバックの ?? 連鎖', read('js/island-dex.ts').includes('window.isFestivalShareEligible?.(sel) ?? window.isCompostEligible?.(sel)'));
+  const dex = read('js/island-dex.ts');
+  check('isCompostEligible / isFestivalShareEligible はもう無い(肥料化・おすそわけの廃止)',
+    !compost.includes('function isCompostEligible') && !dex.includes('isFestivalShareEligible') && !dex.includes('isCompostEligible'));
+  check('island-dex に おすそわけの ?? 連鎖が残っていない',
+    !dex.includes('window.isFestivalShareEligible?.(sel) ?? window.isCompostEligible?.(sel)'));
+  check('ボックスに「たい肥にする」「屋台におすそわけ」ボタンが無い',
+    !dex.includes('data-compost-member') && !dex.includes('data-share-member'));
 }
 
 // ---------- E-08: getActiveIslandMeal の削除 ----------
 console.log('--- E-08: getActiveIslandMeal の削除 ---');
 check('getActiveIslandMeal のエクスポートが無い(注記の言及のみ)', !read('js/island-life.ts').includes('getActiveIslandMeal =') && !read('js/island-life.ts').includes('window.getActiveIslandMeal')); // 注: 削除の注記コメント中の名前は残る
 check('現在の食事は window.cookingBuff で読める', read('js/island-life.ts').includes('(window as any).cookingBuff = activeIslandMeal'));
-check('openCompostModal は互換エイリアスとして残す(削除対象外)', read('js/island-compost.ts').includes('window.openCompostModal = openFieldModal'));
+check('openCompostModal / openFieldModal はもう無い(2026/12/06 畑削除)', !read('js/island-compost.ts').includes('openCompostModal') && !read('js/island-compost.ts').includes('openFieldModal'));
 
 // ---------- E-12: maze-gate-prompt の除去 ----------
 console.log('--- E-12: maze-gate-prompt ---');

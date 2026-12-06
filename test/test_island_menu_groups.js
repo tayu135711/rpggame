@@ -14,7 +14,7 @@ assert.deepEqual(
   groups.map(group => [...group.querySelectorAll(':scope > button')].map(button => button.id)),
   [
     ['btn-open-party', 'btn-open-inventory', 'btn-open-dex', 'btn-open-todo', 'btn-open-login-bonus', 'btn-open-appearance'],
-    ['btn-open-cooking', 'btn-open-festival', 'btn-open-field', 'btn-open-fishing-tournament', 'btn-open-pvp', 'btn-decoration-mode', 'btn-open-ally-draw-hut'],
+    ['btn-open-cooking', 'btn-open-pvp', 'btn-decoration-mode', 'btn-open-ally-draw-hut'],
     ['btn-open-help', 'btn-open-settings', 'btn-save-game', 'btn-restore-save'],
   ],
 );
@@ -30,9 +30,6 @@ for (const [buttonId, sectionId] of [
   ['btn-open-appearance', 'common'],
   ['btn-open-ally-draw-hut', 'play'],
   ['btn-open-cooking', 'play'],
-  ['btn-open-festival', 'play'],
-  ['btn-open-field', 'play'],
-  ['btn-open-fishing-tournament', 'play'],
   ['btn-decoration-mode', 'play'],
 ]) {
   assert.match(source, new RegExp(`buttonId: '${buttonId}', sectionId: '${sectionId}'`));

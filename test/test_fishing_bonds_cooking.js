@@ -1,11 +1,11 @@
 /**
-* test/test_fishing_tournament_bonds_cooking.js — 第9弾「釣り大会＋仲間とのきずな＋料理B＋釣りのバグ修正」(2026/12/03 追加)
+* test/test_fishing_bonds_cooking.js — 第9弾「釣り＋仲間とのきずな＋料理B＋釣りのバグ修正」(2026/12/03 追加・2026/12/07 釣り大会撤廃に追随)
 *
-* 実行方法: node test/test_fishing_tournament_bonds_cooking.js
+* 実行方法: node test/test_fishing_bonds_cooking.js
 *
 * 確認すること:
-* A. 釣り大会: 3日に1回(JSTの日付)、大会の日だけ記録。トロフィー3種(大物賞・数釣り賞・レア賞)と報酬。
-* はじめてのトロフィーでキラキラおにぎりのレシピをおぼえる。トロフィーと自己ベストはセーブに残る。
+* A. 釣り大会の撤廃(2026/12/07): 大会の入口・記録・お知らせ・セーブ項目が残っていないこと。
+* キラキラおにぎりのレシピは「60cm以上の大物を釣る」へ付け替えられていること。
 * B. レア魚の難易度(案A): 抽選をあわせの前に移し、魚種ごとにリングのパラメータを変える。
 * ロッド1基準: ブリはゾーン70°→55°・針1300ms→1100ms・猶予1700ms→1400ms。
 * マグロはゾーン70°→45°・針1300ms→950ms・猶予1700ms→1200ms。ロッド2・3では同じ割合で補正。
@@ -35,7 +35,6 @@ const freshnessSrc = read('js/freshness.ts');
 const partySrc = read('js/party.ts');
 const saveSrc = read('js/save.ts');
 const stomachSrc = read('js/stomach.ts');
-const tournamentSrc = read('js/fishing-tournament.ts');
 const mainSrc = read('src/main.ts');
 const swSrc = read('sw.js');
 const cssSrc = read('css/style.css');
@@ -77,98 +76,21 @@ return code
 .replace(/: void/g, '');
 }
 
-// ================= A. 釣り大会(静的) =================
-console.log('== A. 釣り大会 ==');
-check('大会のファイル js/fishing-tournament.ts がある', fs.existsSync(path.join(root, 'js/fishing-tournament.ts')));
-check('大会は3日に1回(EVERY_DAYS=3・日数%3===0)', tournamentSrc.includes('FISHING_TOURNAMENT_EVERY_DAYS = 3') && tournamentSrc.includes('% FISHING_TOURNAMENT_EVERY_DAYS === 0'));
-check('トロフィーが3種ある(大物賞・数釣り賞・レア賞)', ['大物賞', '数釣り賞', 'レア賞'].every(n => tournamentSrc.includes(n)));
-check('大物賞は60cm以上→コイン+200', tournamentSrc.includes('FISHING_TOURNAMENT_BIG_CM = 60') && tournamentSrc.includes("id === 'big-catch'") && tournamentSrc.includes('window.coins += 200'));
-check('数釣り賞は大会の日に10匹→えさ+5', tournamentSrc.includes('FISHING_TOURNAMENT_MANY_COUNT = 10') && tournamentSrc.includes('addFishingBait(5)'));
-check('レア賞はブリかマグロ→ダイヤ+1', tournamentSrc.includes("id === 'rare-catch'") && tournamentSrc.includes('window.diamonds += 1'));
-check('はじめてのトロフィーでキラキラおにぎりのレシピをおぼえる', tournamentSrc.includes("window.unlockRecipe('キラキラおにぎり'"));
-check('大会の記録は大会の日だけ(大会の日でなければ何もしない)', tournamentSrc.includes("if (!isFishingTournamentDay(today)) return;"));
-check('釣った魚を大会の記録に入れる呼び出しが島・迷路の両方にある',
-islandFishingSrc.includes('window.recordTournamentCatch(caught)') && mazeSrc.includes('window.recordTournamentCatch(caught)'));
-check('釣り大会のモーダル・ボタンが index.html にある', htmlSrc.includes('id="btn-open-fishing-tournament"') && htmlSrc.includes('id="fishing-tournament-modal"'));
-check('島メニューに「釣り大会」ボタンがある', htmlSrc.includes('釣り大会</span><span class="menu-btn-desc">魚を釣ってトロフィーをねらおう'));
-check('大会の新ファイルが src/main.ts の legacyScripts にある', mainSrc.includes("'js/fishing-tournament.ts'"));
-check('大会の新ファイルが sw.js のプリキャッシュにある', swSrc.includes("'./js/fishing-tournament.js'"));
-check('大会の記録がセーブに残る(保存・復元)', saveSrc.includes('fishingTournament:') && saveSrc.includes('restoreFishingTournamentSaveState') && saveSrc.includes('getFishingTournamentSaveState'));
-check('大会当日のお知らせがある(checkFishingTournamentDayNotice)', tournamentSrc.includes('function checkFishingTournamentDayNotice'));
-check('大会当日のお知らせは島を開くときに呼ばれる(openIslandOverlay)', islandStageSrc.includes('window.checkFishingTournamentDayNotice()'));
-check('お知らせは1日1回まで(noticeDay をセーブに残し、旧セーブでは空文字が既定)', tournamentSrc.includes('noticeDay') && tournamentSrc.includes("noticeDay: (typeof state?.noticeDay === 'string') ? state.noticeDay : ''"));
-
-// ================= A. 釣り大会(実走: 日付のルール) =================
-console.log('== A. 釣り大会(実走) ==');
-let tournamentFns = null;
-{
-const constEvery = tournamentSrc.match(/const FISHING_TOURNAMENT_EVERY_DAYS = 3;/);
-const code = [
-constEvery? constEvery[0]: '',
-stripTypes(extractFn(tournamentSrc, 'getFishingTournamentDate') || ''),
-stripTypes(extractFn(tournamentSrc, 'getFishingTournamentDayNumber') || ''),
-stripTypes(extractFn(tournamentSrc, 'isFishingTournamentDay') || ''),
-stripTypes(extractFn(tournamentSrc, 'getNextFishingTournamentDate') || ''),
-'return { isFishingTournamentDay, getNextFishingTournamentDate, getFishingTournamentDayNumber};',
-].join('\n');
-try { tournamentFns = new Function(code)();} catch (e) { tournamentFns = null; check('大会の日付関数を切り出して動かせる', false, String(e));}
-}
-if (tournamentFns) {
-const dayTable = [
-['2026-12-01', true], ['2026-12-02', false], ['2026-12-03', false], ['2026-12-04', true],
-['2026-12-05', false], ['2026-12-06', false], ['2026-12-07', true], ['2027-01-01', false],
-];
-for (const [date, expected] of dayTable) {
-check(`大会の日: ${date} は${expected? '': '大会の日では'}${expected? '大会の日': 'ない'}`, tournamentFns.isFishingTournamentDay(date) === expected);
-}
-check('つぎの大会の日: 2026-12-02 → 2026-12-04', tournamentFns.getNextFishingTournamentDate('2026-12-02') === '2026-12-04');
-check('つぎの大会の日: 大会の日のつぎは3日後(2026-12-04 → 2026-12-07)', tournamentFns.getNextFishingTournamentDate('2026-12-04') === '2026-12-07');
-check('大会は3日に1回きり(2026-12-04→2026-12-07の間に大会の日はない)',
-!tournamentFns.isFishingTournamentDay('2026-12-05') &&!tournamentFns.isFishingTournamentDay('2026-12-06'));
-}
-
-// ================= A. 釣り大会(実走: 当日のお知らせ) =================
-console.log('== A. 釣り大会(実走: 当日のお知らせ) ==');
-function makeNoticeHarness(fixedDate) {
-const code = [
-'let tournamentState = { trophies: [], bestSizeCm: 0, bestSizeName: "", bestCount: 0, daysJoined: 0, lastDay: "", todayCount: 0, todayBestCm: 0, todayBestName: "", todayRare: false, noticeDay: "" };',
-'let tournamentDayNoticeWatchId = null;',
-'const window = {};',
-'let islandOverlayOpen = true; let dialogueOpen = false;',
-'let toastLog = []; let pendingTick = null;',
-'function setTimeout(fn, ms) { pendingTick = fn; return 1; }',
-'function showToast(msg) { toastLog.push(msg); }',
-'function saveGame() {}',
-'function isIslandMenuOpen() { return false; }',
-'const FISHING_TOURNAMENT_EVERY_DAYS = 3;',
-stripTypes(extractFn(tournamentSrc, 'getFishingTournamentDate') || ''),
-stripTypes(extractFn(tournamentSrc, 'getFishingTournamentDayNumber') || ''),
-stripTypes(extractFn(tournamentSrc, 'isFishingTournamentDay') || ''),
-stripTypes(extractFn(tournamentSrc, 'ensureTournamentDay') || ''),
-stripTypes((extractFn(tournamentSrc, 'checkFishingTournamentDayNotice') || '').replace(/ as any/g, '')),
-// 日付を固定する(後勝ちの関数宣言で上書き)
-`function getFishingTournamentDate() { return "${fixedDate}"; }`,
-'return { checkFishingTournamentDayNotice, getState: () => tournamentState, getToastLog: () => toastLog, hasPending: () => !!pendingTick, runTick: () => { const t = pendingTick; pendingTick = null; if (t) t(); } };',
-].join('\n');
-try { return new Function(code)(); } catch (e) { check('お知らせの関数を切り出して動かせる', false, String(e)); return null; }
-}
-{
-const h = makeNoticeHarness('2026-12-04'); // 大会の日
-if (h) {
-h.checkFishingTournamentDayNotice();
-check('お知らせ: 大会の日は島到着で予約される', h.hasPending());
-h.runTick();
-check('お知らせ: 大会の日はトーストが1回出る', h.getToastLog().length === 1 && h.getToastLog()[0].includes('釣り大会の日'));
-check('お知らせ: 出した日が記録される', h.getState().noticeDay === '2026-12-04');
-h.checkFishingTournamentDayNotice();
-check('お知らせ: 同じ日にはもう出ない(1日1回まで)', !h.hasPending() && h.getToastLog().length === 1);
-}
-const h2 = makeNoticeHarness('2026-12-05'); // 大会の日ではない
-if (h2) {
-h2.checkFishingTournamentDayNotice();
-check('お知らせ: 大会の日でなければ出ない', !h2.hasPending() && h2.getToastLog().length === 0);
-}
-}
+// ================= A. 釣り大会の撤廃(2026/12/07) =================
+console.log('== A. 釣り大会の撤廃 ==');
+check('釣り大会のファイル js/fishing-tournament.ts が無い', !fs.existsSync(path.join(root, 'js/fishing-tournament.ts')));
+check('釣り大会のボタン・モーダルが index.html に無い', !htmlSrc.includes('btn-open-fishing-tournament') && !htmlSrc.includes('fishing-tournament-modal'));
+check('釣り大会のファイルが src/main.ts の legacyScripts に無い', !mainSrc.includes("'js/fishing-tournament.ts'"));
+check('釣り大会のファイルが sw.js のプリキャッシュに無い', !swSrc.includes("'./js/fishing-tournament.js'"));
+check('釣った魚の大会記録の呼び出しが島・迷路・海のどこにも無い',
+  !islandFishingSrc.includes('recordTournamentCatch') && !mazeSrc.includes('recordTournamentCatch'));
+check('大会当日のお知らせの呼び出しが無い', !islandStageSrc.includes('checkFishingTournamentDayNotice'));
+check('セーブに釣り大会の保存・復元が無い', !saveSrc.includes('getFishingTournamentSaveState') && !saveSrc.includes('restoreFishingTournamentSaveState'));
+check('島メニューに釣り大会の解放登録が無い', !islandDexSrc.includes('btn-open-fishing-tournament'));
+check('キラキラおにぎりは60cm以上の大物を釣るとおぼえる',
+  islandLifeSrc.includes("unlockRecipe('キラキラおにぎり'") && islandLifeSrc.includes('sizeCm >= 60') && islandLifeSrc.includes('60cm以上の大物を釣ると おぼえるよ'));
+check('レシピ解放フックに魚のサイズが渡る(島・迷路)',
+  islandFishingSrc.includes('onFishCaughtForRecipes(caught.name, caught.sizeCm)') && mazeSrc.includes('onFishCaughtForRecipes(caught.name, caught.sizeCm)'));
 
 // ================= B. レア魚の難易度(実走) =================
 console.log('== B. レア魚の難易度 ==');
@@ -314,14 +236,14 @@ console.log('== D. 料理B ==');
 check('レシピは5つ(ぽかぽかおべんとう・やさいスープ・うみのミネラルしる・バターさかなソテー・キラキラおにぎり)',
 ['ぽかぽかおべんとう', 'やさいスープ', 'うみのミネラルしる', 'バターさかなソテー', 'キラキラおにぎり'].every(n => islandLifeSrc.includes(`name: '${n}'`)));
 check('レシピの解放の仕組みがある(isRecipeUnlocked・unlockRecipe・getRecipeUnlockHint)', islandLifeSrc.includes('function isRecipeUnlocked') && islandLifeSrc.includes('function unlockRecipe') && islandLifeSrc.includes('function getRecipeUnlockHint'));
-check('やさいスープは畑のはじめての収穫でおぼえる', islandCompostSrc.includes("unlockRecipe('やさいスープ'"));
+check('やさいスープはやさいを手に入れるとおぼえる', islandCompostSrc.includes("unlockRecipe('やさいスープ'"));
 check('うみのミネラルしるはタイ・ヒラメをはじめて釣るとおぼえる', islandLifeSrc.includes("unlockRecipe('うみのミネラルしる'"));
 check('バターさかなソテーはブリ・マグロをはじめて釣るとおぼえる', islandLifeSrc.includes("unlockRecipe('バターさかなソテー'"));
 check('まだおぼえていないレシピは「？？？のおべんとう」で出る', islandLifeSrc.includes('？？？のおべんとう'));
 check('ロック中のレシピを押すと解放のヒントが出る', islandLifeSrc.includes('まだ おぼえていないよ'));
 check('「拾っても大丈夫」: おべんとうタブはレシピの解放で絞らない(持っているおべんとうは食べられる)',
 (() => { const bento = islandLifeSrc.slice(islandLifeSrc.indexOf("cookingTab === 'bento'")); return!bento.slice(0, 1500).includes('isRecipeUnlocked');})());
-check('「拾っても大丈夫」: おまつりの限定メニューなど、レシピ外の料理は addCookedMeal でそのまま入る',
+check('「拾っても大丈夫」: 限定メニューなど、レシピ外の料理は addCookedMeal でそのまま入る',
 !/function addCookedMeal[\s\S]{0,600}?isRecipeUnlocked/.test(islandLifeSrc));
 check('「拾っても大丈夫」: 旧セーブは作ったことがあるレシピ＋スタートレシピをおぼえている扱いにする(移行処理)',
 islandLifeSrc.includes('unlockedRecipes = [\'ぽかぽかおべんとう\']') && /restoreCookingSaveState[\s\S]{0,1200}?cookedMeals\.forEach/.test(islandLifeSrc));
@@ -333,7 +255,7 @@ check('料理が終わったらコック帽とエプロンを外して片付け�
 check('出発時に仲間と一緒に食べる演出がある(みんなで 食べよう！)', stomachSrc.includes('みんなで 食べよう！') && stomachSrc.includes('みんなで食べると、もっと おいしいね。'));
 check('出発時のおべんとうが「一緒に食べる」で呼ばれる', islandLifeSrc.includes('together: true'));
 check('食卓のカードに仲間の名前を出す欄がある(#meal-eat-companions)', htmlSrc.includes('id="meal-eat-companions"') && cssSrc.includes('#meal-eat-companions'));
-check('新規テストが npm test のチェーンに入っている', packageSrc.includes('test_fishing_tournament_bonds_cooking.js'));
+check('新規テストが npm test のチェーンに入っている', packageSrc.includes('test_fishing_bonds_cooking.js'));
 
 // ================= 結果 =================
 console.log(`\n${passed} passed, ${failed} failed`);

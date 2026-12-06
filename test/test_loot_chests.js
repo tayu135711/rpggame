@@ -21,7 +21,6 @@ const config = read('js/config.ts');
 const maze = read('js/maze-generate.ts');
 const village = read('js/village-town.ts');
 const deco = read('js/island-decoration.ts');
-const festival = read('js/festival-stage.ts');
 const shop = read('js/island-shop.ts');
 
 let passed = 0, failed = 0;
@@ -74,7 +73,6 @@ const goldenWeights = evalLiteral(config, 'GOLDEN_CHEST_LOOT_WEIGHTS');
 const consumablePool = evalLiteral(maze, 'CHEST_CONSUMABLE_POOL');
 const specialPool = evalLiteral(maze, 'CHEST_SPECIAL_POOL');
 const decoDefs = evalLiteral(deco, 'DECORATION_ITEM_DEFS');
-const specialTrades = evalLiteral(festival, 'FESTIVAL_SPECIAL_TRADES');
 
 console.log('\n[loot-chests] カテゴリ抽選の重み(金/普通のプール分離)');
 check('ふつうの重みは コイン40/アイテム35/装備25',
@@ -174,11 +172,10 @@ check('消耗アイテムのポップアップ用バッジCSSがある(varのみ
   (() => { const css = read('css/style.css'); const m = css.match(/\.badge-item \{[^}]*\}/); return !!m && m[0].includes('var('); })());
 
 console.log('\n[loot-chests] 家具3種の移行先');
-check('カップケーキは特別屋台の実り交換で手に入る',
-  specialTrades.some(t => t.decorationKey === 'cupcake' && t.kind === 'decoration'));
-check('光るキノコも特別屋台のまま(説明文は実態通り)',
-  specialTrades.some(t => t.decorationKey === 'glowmushroom')
-  && !specialTrades.some(t => (t.desc || '').includes('宝箱でしか')));
+check('カップケーキは宝箱ルート(source=chest。2026/12/06 おまつり撤廃で付け替え)',
+  decoDefs.find(d => d.key === 'cupcake').source === 'chest');
+check('光るキノコも宝箱ルート(source=chest)',
+  decoDefs.find(d => d.key === 'glowmushroom').source === 'chest');
 check('キャンディケーンはどうぐやで買える(source=shop・100コイン)',
   decoDefs.find(d => d.key === 'candycane').source === 'shop'
   && decoDefs.find(d => d.key === 'candycane').price === 100

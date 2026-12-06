@@ -89,7 +89,7 @@ function closeLoginBonus(): void {
   if (typeof saveGame === 'function') saveGame(false);
 }
 
-/** アイテムを consumables に足す(お祭りの festivalGiveItem と同じ保存場所・同じ流儀)。 */
+/** アイテムを consumables に足す。 */
 function grantLoginBonusItem(itemKey: string, amount: number): void {
   if (typeof consumables === 'undefined' || !consumables) return;
   const c = consumables as any;

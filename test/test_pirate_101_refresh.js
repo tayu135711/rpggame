@@ -146,7 +146,7 @@ check('要約(#event-garden-quest-summary)が詳細より前=常時表示側に�
 summaryIdx >= 0 && detailsIdx > summaryIdx, `summary=${summaryIdx} details=${detailsIdx}`);
 check('進み具合(#event-garden-quest-status)は詳細の中にある',
 statusIdx > detailsIdx && detailsIdx >= 0, `status=${statusIdx} details=${detailsIdx}`);
-check('詳細の見出しが「進み具合」を含む', mountSrc.includes('くわしく見る（進み具合・報酬の条件・素材について）'));
+check('詳細の見出しが「進み具合」を含む', mountSrc.includes('くわしく見る（進み具合・報酬の条件）'));
 }
 check('要約行のスタイルがある', /#event-garden-quest-summary \{/.test(cssSrc));
 check('縦持ちのパネル幅は 205px 以下に絞った', /width: min\(205px/.test(cssSrc));

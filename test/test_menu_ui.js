@@ -17,11 +17,11 @@ function check(name, fn) {
 
 // ---- 島メニュー: 全ボタンにラベルと短い説明がある ----
 const islandButtons = [...document.querySelectorAll('#island-menu-dropdown-panel .island-menu-section > button')];
-check('島メニューのボタンは17個(ボスラッシュ撤廃後。どれも配線済み)', () => {
+check('島メニューのボタンは15個(おまつり・畑撤廃後。どれも配線済み)', () => {
   assert.deepEqual(islandButtons.map(b => b.id), [
     'btn-open-party', 'btn-open-inventory', 'btn-open-dex', 'btn-open-todo',
     'btn-open-login-bonus', 'btn-open-appearance',
-    'btn-open-cooking', 'btn-open-festival', 'btn-open-field', 'btn-open-fishing-tournament',
+    'btn-open-cooking',
     'btn-open-pvp', 'btn-decoration-mode', 'btn-open-ally-draw-hut',
     'btn-open-help', 'btn-open-settings', 'btn-save-game', 'btn-restore-save',
   ]);

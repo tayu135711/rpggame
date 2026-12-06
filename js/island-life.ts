@@ -17,7 +17,7 @@ const MEAL_RECIPES: IslandMeal[] = [
 ];
 
 /** 料理の画像 (2026/12/04 追加)。料理名→画像ファイル名 (images/dishes/ 配下)。
- * プレイヤーが作る/受け取る料理ぜんぶに1枚ずつ用意する (基本レシピ6・組み合わせ4・おまつり屋台3)。
+ * プレイヤーが作る/受け取る料理ぜんぶに1枚ずつ用意する (基本レシピ6・組み合わせ4・限定メニュー3)。
  * 対応が無い料理や読み込みに失敗した場合は、画像なしの従来表示にフォールバックする。
  * 画像はプリキャッシュせず、料理の画面を開いたときに必要な分だけ読み込む。 */
 const DISH_IMAGE_FILES: Record<string, string> = {
@@ -50,23 +50,23 @@ function dishImageHtml(mealName: string, className: string): string {
 /**
  * レシピ集め (2026/12/03 追加・釣り大会)。レシピは最初から全部あるのではなく、集める形。
  * ・ぽかぽかおべんとう … はじめから おぼえている(スタートレシピ)
- * ・やさいスープ … 畑で はじめて収穫する(畑の収穫時に解放)
+ * ・やさいスープ … やさいを はじめて手に入れる(どうぐやの購入・付与のどちらでも解放。grantFieldHarvest 経由)
  * ・うみのミネラルしる … タイかヒラメを はじめて釣る
  * ・バターさかなソテー … ブリかマグロ(レア魚)を はじめて釣る
- * ・キラキラおにぎり … 釣り大会で はじめてトロフィーをもらう
- * ・きなこだんご … 島の東側(畑の近く)にいる隠しNPC「きなこ」に はじめて話しかける (2026/12/04 追加・ed)
- * 解放されていないレシピでも、できあがりのおべんとう(おまつりの限定メニューなど)は
+ * ・キラキラおにぎり … 60cm以上の大物を はじめて釣る
+ * ・きなこだんご … 島の東側にいる隠しNPC「きなこ」に はじめて話しかける (2026/12/04 追加・ed)
+ * 解放されていないレシピでも、できあがりのおべんとう(限定メニューなど)は
  * そのまま持てる・食べられる(「拾っても大丈夫」)。組み合わせ料理はレシピではなく、
  * いつでも作れる(材料さえあれば)。
  */
 interface RecipeUnlockDef { name: string; hint: string; }
 const RECIPE_UNLOCKS: RecipeUnlockDef[] = [
   { name: 'ぽかぽかおべんとう', hint: 'はじめから おぼえているよ' },
-  { name: 'やさいスープ', hint: '畑で はじめて収穫すると おぼえるよ' },
+  { name: 'やさいスープ', hint: 'やさいを はじめて手に入れると おぼえるよ（どうぐやで買えるよ）' },
   { name: 'うみのミネラルしる', hint: 'タイかヒラメを はじめて釣ると おぼえるよ' },
   { name: 'バターさかなソテー', hint: 'ブリかマグロを はじめて釣ると おぼえるよ' },
-  { name: 'キラキラおにぎり', hint: '釣り大会で はじめてトロフィーをもらうと おぼえるよ' },
-  { name: 'きなこだんご', hint: '島の東側、畑の近くにいる きなこ から もらえるよ' },
+  { name: 'キラキラおにぎり', hint: '60cm以上の大物を釣ると おぼえるよ' },
+  { name: 'きなこだんご', hint: '島の東側にいる きなこ から もらえるよ' },
 ];
 let unlockedRecipes: string[] = ['ぽかぽかおべんとう'];
 function isRecipeUnlocked(recipeName: string): boolean {
@@ -87,10 +87,12 @@ function unlockRecipe(recipeName: string, reason?: string): boolean {
   if (typeof saveGame === 'function') saveGame(false);
   return true;
 }
-/** 魚を釣ったときのレシピ解放フック(島・迷路の両方から呼ぶ) */
-function onFishCaughtForRecipes(fishName: string): void {
+/** 魚を釣ったときのレシピ解放フック(島・迷路・海の釣りから呼ぶ) */
+function onFishCaughtForRecipes(fishName: string, sizeCm?: number): void {
   if (fishName === 'タイ' || fishName === 'ヒラメ') unlockRecipe('うみのミネラルしる', 'タイ・ヒラメを釣った');
   if (fishName === 'ブリ' || fishName === 'マグロ') unlockRecipe('バターさかなソテー', 'レアな魚を釣った');
+  // 2026/12/07 付け替え(釣り大会撤廃): 旧「大会でトロフィー」→「60cm以上の大物を釣る」
+  if (typeof sizeCm === 'number' && sizeCm >= 60) unlockRecipe('キラキラおにぎり', '大物を釣った');
 }
 (window as any).unlockRecipe = unlockRecipe;
 (window as any).isRecipeUnlocked = isRecipeUnlocked;
@@ -148,12 +150,12 @@ function getCookingFishBreakdownText(): string {
     .map((s: any) => `${s.name}×${inventory[s.name]}`);
   return parts.length > 0 ? `魚 ${total}匹（${parts.join('・')}）` : `魚 ${total}匹`;
 }
-/** 畑の収穫物の表示 (2026/12/03 追加 cr)。料理Aでは材料としては使わないが、つながりが見えるようにする */
+/** 料理の素材の表示。つながりが見えるようにする */
 function getFieldHarvestText(): string {
   const c = (typeof (window as any).getFieldHarvestCounts === 'function')
     ? (window as any).getFieldHarvestCounts()
     : { vegetable: 0, herb: 0, berries: 0, nuts: 0 };
-  return `畑の収穫物: やさい×${c.vegetable}・ハーブ×${c.herb}・野いちご×${c.berries}・木の実×${c.nuts}・星くずメロン×${c.melon || 0}`;
+  return `料理の素材: やさい×${c.vegetable}・ハーブ×${c.herb}・野いちご×${c.berries}・木の実×${c.nuts}・星くずメロン×${c.melon || 0}`;
 }
 /* 2026/12/04 削除(実機指摘): 島メニューの「料理・おべんとう」ボタンに出ていた
    状態バッジ(未作成/準備中)は、「未作成」が未実装の意味に読めて製品版の
@@ -221,8 +223,8 @@ function renderCookingModal() {
     if (!recipe) return;
     showToast(`「${recipe.name}」は まだ おぼえていないよ。${getRecipeUnlockHint(recipe.name)}`, { duration: 4200 });
   }));
-  // 2026/12/03 追加(cs・料理C): 基本レシピとは別の「組み合わせでつくる」入口。魚1匹＋畑の材料1つで作る
-  list.innerHTML += `<button class="cooking-recipe cooking-combo-btn" data-combo="1"><span class="cooking-recipe-name"><span class="cooking-recipe-mark" aria-hidden="true"></span>組み合わせでつくる</span><span class="cooking-recipe-desc">魚1匹＋畑の材料1つで、栄養と効果が決まるよ</span></button>`;
+  // 基本レシピとは別の「組み合わせでつくる」入口。魚1匹＋素材1つで作る
+  list.innerHTML += `<button class="cooking-recipe cooking-combo-btn" data-combo="1"><span class="cooking-recipe-name"><span class="cooking-recipe-mark" aria-hidden="true"></span>組み合わせでつくる</span><span class="cooking-recipe-desc">魚1匹＋素材1つで、栄養と効果が決まるよ</span></button>`;
   list.querySelectorAll<HTMLButtonElement>('.cooking-combo-btn').forEach(b => b.addEventListener('click', () => renderCookingComboFishPicker()));
 }
 function openCookingModal() {
@@ -337,8 +339,7 @@ const COMBO_INGREDIENTS: ComboIngredientDef[] = [
   { kind: 'vegetable', name: 'やさい', nutrient: 'vitamin', effectText: '食中毒耐性+0.2' },
   { kind: 'herb', name: 'ハーブ', nutrient: 'mineral', effectText: '会心率+5%' },
   { kind: 'nuts', name: '木の実', nutrient: 'fat', effectText: '攻撃力+5%' },
-  // 2026/12/04 追加(イベント連動): 畑の限定作物。イベント素材「まつりの実り」を肥料にして育てる。
-  // 甘さ(糖分=炭水化物)が栄養になり、効果は強めの攻撃力+10%(限定作物ぶんの目玉)。
+  // どうぐやで買える高級素材。甘さ(糖分=炭水化物)が栄養になり、効果は強めの攻撃力+10%。
   { kind: 'melon', name: '星くずメロン', nutrient: 'carb', effectText: '攻撃力+10%' },
 ];
 /** 組み合わせ料理の名前 (2026/12/03 追加 ct)。材料ごとに名前を付け、魚種はおべんとう一覧で前に付く
@@ -496,7 +497,7 @@ function renderCookingComboFishPicker(): void {
     .filter((e: any) => e.usable > 0);
   status.textContent = species.length === 0
     ? '組み合わせ料理に使う魚がないよ（傷んだ魚は料理に使えないよ）'
-    : '組み合わせ料理に使う魚をえらんでね（魚1匹＋畑の材料1つ）';
+    : '組み合わせ料理に使う魚をえらんでね（魚1匹＋素材1つ）';
   list.innerHTML = species.map(({ s, usable }: any) => {
     const nutrient = (typeof getNutrientOfFish === 'function') ? getNutrientOfFish(s.name) : '';
     const nutrientText = nutrient && (typeof NUTRIENT_NAMES !== 'undefined') ? NUTRIENT_NAMES[nutrient] : '';
@@ -512,7 +513,7 @@ function renderCookingComboFishPicker(): void {
   }));
 }
 
-/** 組み合わせ料理に合わせる畑の材料をえらぶ (2026/12/03 追加 cs・料理C)。
+/** 組み合わせ料理に合わせる素材をえらぶ (2026/12/03 追加 cs・料理C)。
  * ボタンにできあがり（栄養と効果）が書いてあり、作る前に分かる */
 function renderCookingComboIngredientPicker(fishName: string): void {
   const list = document.getElementById('cooking-list'); const status = document.getElementById('cooking-status'); if (!list || !status) return;
@@ -523,7 +524,7 @@ function renderCookingComboIngredientPicker(fishName: string): void {
   const stock: Record<string, number> = { vegetable: counts.vegetable || 0, herb: counts.herb || 0, nuts: counts.nuts || 0, melon: counts.melon || 0 };
   const fishNutrient = (typeof getNutrientOfFish === 'function') ? getNutrientOfFish(fishName) : '';
   const fishNutrientText = fishNutrient && (typeof NUTRIENT_NAMES !== 'undefined') ? NUTRIENT_NAMES[fishNutrient] : '';
-  status.textContent = `「${fishName}」に合わせる畑の材料をえらんでね。ボタンに できあがりが書いてあるよ`;
+  status.textContent = `「${fishName}」に合わせる素材をえらんでね。ボタンに できあがりが書いてあるよ`;
   list.innerHTML = `<div class="cooking-combo-preview">つかう魚: ${escapeMealText(fishName)}${fishNutrientText ? `（${fishNutrientText}）` : ''}</div>` +
     COMBO_INGREDIENTS.map(c => {
       const preview = getComboPreviewText(fishName, c.kind);
@@ -539,7 +540,7 @@ function renderCookingComboIngredientPicker(fishName: string): void {
   }));
 }
 
-/** 組み合わせ料理を作る (2026/12/03 追加 cs・料理C)。魚1匹＋畑の材料1つを消費する */
+/** 組み合わせ料理を作る (2026/12/03 追加 cs・料理C)。魚1匹＋素材1つを消費する */
 function cookComboMeal(fishName: string, ingredientKind: string): void {
   const meal = buildComboMeal(fishName, ingredientKind);
   if (!meal) { renderCookingModal(); return; }
@@ -597,8 +598,9 @@ function playMealEatAnimation(meal: IslandMeal) {
   }
 }
 function getCookingSaveState() { return { cookedMeals: cookedMeals.map(m => ({ ...m })), activeMealName: activeIslandMeal?.name || null, activeMealFishName: activeIslandMeal?.fishName || null, unlockedRecipes: [...unlockedRecipes] }; }
-/** おべんとうを1つ追加する (2026/12/03 追加 ct・おまつりC)。
- * おまつり限定メニューを実りと交換したときに呼ぶ。新しいおべんとうが「つぎに食べる」になる(料理で作ったときと同じ) */
+/** できあがりのおべんとうを1つ追加する。
+ * 新しいおべんとうが「つぎに食べる」になる(料理で作ったときと同じ)。
+ * 所持分は cookedMeals に効果インライン保存されるため、旧おまつり限定メニューもそのまま使える。 */
 function addCookedMeal(meal: IslandMeal): void {
   if (!meal || typeof meal.name !== 'string' || typeof meal.uses !== 'number') return;
   cookedMeals.push({ ...meal });

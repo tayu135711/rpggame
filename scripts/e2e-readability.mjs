@@ -267,21 +267,30 @@ function menuClick(btnId) {
   };
 }
 const CLOSE_ALL_JS = () => {
-  const closeIds = ['btn-party-close', 'btn-inventory-close', 'btn-dex-close', 'btn-todo-close', 'btn-cooking-close', 'btn-field-close', 'btn-fishing-tournament-close', 'pvp-close', 'btn-help-close', 'btn-audio-settings-close', 'btn-generic-confirm-no'];
+  const closeIds = ['btn-party-close', 'btn-inventory-close', 'btn-dex-close', 'btn-todo-close', 'btn-cooking-close', 'pvp-close', 'btn-help-close', 'btn-audio-settings-close', 'btn-generic-confirm-no'];
   let closed = 0;
   for (const id of closeIds) {
     const b = document.getElementById(id);
     if (b && b.offsetParent !== null) { b.click(); closed++; }
   }
-  const fest = document.getElementById('festival-modal');
-  if (fest && fest.offsetParent !== null) {
-    const cb = fest.querySelector('#btn-festival-close, .modal-close, [data-close]');
-    if (cb) { cb.click(); closed++; }
-  }
   return closed;
 };
 const waitVisible = async (page, sel, ms = 6000) => {
-  try { await page.waitForSelector(sel, { state: 'visible', timeout: ms }); return true; } catch { return false; }
+  /* 2026/12/06 変更: swiftshader の重い3D描画下では page.waitForSelector の
+     rAF ポーリングが飢餓状態になり、実際に表示されているモーダルでも
+     timeout になる偽陰性が出た。表示判定は Playwright の visible と同じ
+     (display/visibility/矩形)にして、ポーリングだけ setInterval に替える。 */
+  try {
+    await page.waitForFunction((s) => {
+      const el = document.querySelector(s);
+      if (!el) return false;
+      const c = getComputedStyle(el);
+      if (c.display === 'none' || c.visibility === 'hidden') return false;
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && r.height > 0;
+    }, sel, { polling: 100, timeout: ms });
+    return true;
+  } catch { return false; }
 };
 const escClose = async (page) => { await page.keyboard.press('Escape'); await sleep(450); };
 const clickIfVisible = async (page, sel) => {
@@ -304,9 +313,6 @@ const SCREENS = [
   { id: 'dex', name: '図鑑', openBtn: 'btn-open-dex', scope: '#dex-modal', closeSel: '#btn-dex-close' },
   { id: 'todo', name: 'やること帳', openBtn: 'btn-open-todo', scope: '#todo-modal', closeSel: '#btn-todo-close' },
   { id: 'cooking', name: '料理・おべんとう', openBtn: 'btn-open-cooking', scope: '#cooking-modal', closeSel: '#btn-cooking-close' },
-  { id: 'festival', name: 'おまつり', openBtn: 'btn-open-festival', scope: '#festival-modal', closeFn: async (page) => { await clickIfVisible(page, '#festival-modal .modal-close, #festival-modal [data-close], #btn-festival-close'); } },
-  { id: 'field', name: '畑', openBtn: 'btn-open-field', scope: '#field-modal', closeSel: '#btn-field-close' },
-  { id: 'fishing', name: '釣り大会', openBtn: 'btn-open-fishing-tournament', scope: '#fishing-tournament-modal', closeSel: '#btn-fishing-tournament-close' },
   { id: 'pvp', name: '対戦(部屋コード)', openBtn: 'btn-open-pvp', scope: '#pvp-room-overlay', closeSel: '#pvp-close' },
   { id: 'help', name: 'あそびかた', openBtn: 'btn-open-help', scope: '#help-modal', closeSel: '#btn-help-close' },
   { id: 'settings', name: '設定', openBtn: 'btn-open-settings', scope: '#audio-settings-modal', closeSel: '#btn-audio-settings-close' },

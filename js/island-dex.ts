@@ -1099,12 +1099,8 @@ function renderDenpaRosterView(): void {
     }
 
     const eatBtnHtml = canEat ? `<button class="denpa-btn-act eat" onclick="requestEatFromBox(${boxIdx})" title="食べてHPと栄養を受け継ぐ">たべる</button>` : '';
-    // 2026/11/19 変更: イベントを隠している間(FEATURE_FLAGS.eventStages=false)は「屋台におすそわけ」も出さない
-    const shareBtnHtml = window.FEATURE_FLAGS?.eventStages && denpaRosterTab === 'box' && boxIdx >= 0 && (window.isFestivalShareEligible?.(sel) ?? window.isCompostEligible?.(sel))
-      // 2026/12/03 変更(小バグ・整理): 旧 compostBoxMember(+1ルート)は削除済みのため、
-      // フォールバックを消し、おすそわけ(shareBoxMemberToFestival)だけ呼ぶ。
-      ? `<button class="denpa-btn-act share compost" onclick="typeof shareBoxMemberToFestival === 'function' && shareBoxMemberToFestival(${boxIdx})" title="屋台におすそわけしてスタンプと栄養をもらう">屋台におすそわけ</button>`
-      : '';
+    // 2026/12/06 削除(おまつり削除): 屋台へのおすそわけボタンは無くなった。
+    const shareBtnHtml = '';
     const statusBtnHtml = `<button class="denpa-btn-act secondary" onclick="showDenpaStatusModal(denpaSelectedFighter, { isLevelUp: false })">ステータス</button>`;
     // 2026/12/03 追加(cn): 装備の案内を見るまで、「そうび変更」ボタンに初回だけ目印(NEWバッジ+光る枠)を付ける。
     // 条件は「装備を1つ以上持っている」かつ「案内をまだ見ていない」かつ「装備画面をまだ開いていない」。
@@ -1236,7 +1232,7 @@ window.showPartyBoxDiffHelp = function(): void {
     (window as any).showDialogue([
       { name: '案内役', text: '【⚔️ パーティ】と【❄️ ボックス】の違いを説明するよ！' },
       { name: '案内役', text: '【⚔️ パーティ】\nいっしょに冒険に出る仲間だよ（あなた＋最大3体）。\n戦うと経験値がもらえて、レベルが上がるよ。ただし食べ物なので、時間がたつと鮮度は落ちていくよ。' },
-      { name: '案内役', text: '【❄️ ボックス】\n島でおるすばんしている仲間だよ。冷蔵庫なので、傷む速さが10分の1になるよ（止まるわけじゃないよ）。\nそのかわり、冒険には出られないし、経験値ももらえないよ。「たべる」や「たい肥にする」はここからできるよ。' },
+      { name: '案内役', text: '【❄️ ボックス】\n島でおるすばんしている仲間だよ。冷蔵庫なので、傷む速さが10分の1になるよ（止まるわけじゃないよ）。\nそのかわり、冒険には出られないし、経験値ももらえないよ。「たべる」はここからできるよ。' },
       { name: '案内役', text: '【💡 入れかえかた】\n① 仲間のカードをタップして選ぶ\n② 下に出る「⚔️ パーティへ入れる」か「❄️ パーティから外す」を押すだけ！\nパーティがいっぱいのときは、先に1体はずしてね。' },
     ]);
   } else if (typeof (window as any).showToast === 'function') {
@@ -1684,15 +1680,6 @@ const ISLAND_MENU_UNLOCKS = [
   { buttonId: 'btn-open-appearance', sectionId: 'common', unlocked: () => true },
   { buttonId: 'btn-open-cooking', sectionId: 'play', unlocked: () =>
     typeof getIslandGrowthStageCount === 'function' && getIslandGrowthStageCount() >= 2 },
-  // 2026/12/03 追加(cp): 島メニューの「おまつり」(屋台通りへ直接行ける)。もちものと同じタイミングで開く。
-  { buttonId: 'btn-open-festival', sectionId: 'play', unlocked: () =>
-    typeof getIslandGrowthStageCount === 'function' && getIslandGrowthStageCount() >= 1 },
-  // 2026/12/03 追加(cr): 島メニューの「畑」(たい肥で作物を育てる)。おまつりと同じタイミングで開く。
-  { buttonId: 'btn-open-field', sectionId: 'play', unlocked: () =>
-    typeof getIslandGrowthStageCount === 'function' && getIslandGrowthStageCount() >= 1 },
-  // 2026/12/03 追加(釣り大会): 島メニューの「釣り大会」。おまつり・畑と同じタイミングで開く。
-  { buttonId: 'btn-open-fishing-tournament', sectionId: 'play', unlocked: () =>
-    typeof getIslandGrowthStageCount === 'function' && getIslandGrowthStageCount() >= 1 },
   { buttonId: 'btn-decoration-mode', sectionId: 'play', unlocked: () =>
     typeof getIslandGrowthStageCount === 'function' && getIslandGrowthStageCount() >= 1 },
 ] as const;
@@ -2422,7 +2409,7 @@ function openInventoryModal() {
   if (modal) modal.style.display = 'flex';
   if (typeof SFX !== 'undefined' && typeof SFX.menu === 'function') SFX.menu();
 }
-window.openInventoryModal = openInventoryModal; // 2026/12/03 追加(cp): おまつりの「食べる」導線からも開けるようにする
+window.openInventoryModal = openInventoryModal; // 他の画面の「食べる」導線からも開けるようにする
 function closeInventoryModal() {
   const modal = document.getElementById('inventory-modal')!;
   if (modal) modal.style.display = 'none';

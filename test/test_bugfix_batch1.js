@@ -39,7 +39,6 @@ const mainSrc = read('js/main.ts');
 const mazeSrc = read('js/maze-generate.ts');
 const lifeSrc = read('js/island-life.ts');
 const sceneSrc = read('js/island-scene.ts');
-const festivalSrc = read('js/festival-stage.ts');
 const eventSrc = read('js/event-stage.ts');
 const battleCmdSrc = read('js/battle-commands.ts');
 const battleUiSrc = read('js/battle-ui.ts');
@@ -102,47 +101,9 @@ console.log('--- 大1: ボスを先に倒すとクリアになる ---');
 // ---------- 3. 大2: 薬の報酬が consumables に届く＋救済 ----------
 console.log('--- 大2: 薬の報酬が consumables に届く＋救済 ---');
 {
-  // festivalGiveItem: そのまま呼ぶ
-  const giveSrc = extractFunction(festivalSrc, 'function festivalGiveItem(');
-  check('festivalGiveItem が抜き出せる', !!giveSrc);
-  if (giveSrc) {
-    const ctx = { console, consumables: { potion: 0, mpPotion: 0, revive: 0 } };
-    vm.createContext(ctx);
-    const give = runJsIn(ctx, 'js/festival-stage.ts', giveSrc, 'festivalGiveItem');
-    give('potion', 2);
-    give('revive', 1);
-    check('おまつりの薬が consumables に入る', ctx.consumables.potion === 2 && ctx.consumables.revive === 1,
-      `potion=${ctx.consumables.potion} revive=${ctx.consumables.revive}`);
-    give('nope', 5);
-    check('知らない薬キーは無視される', ctx.consumables.nope === undefined);
-  }
-  // スタンプ報酬の救済: すでに claimed 済みの薬だけまとめて付与
-  const compTable = festivalSrc.match(/const FESTIVAL_STAMP_POTION_COMPENSATION[^=]*= \[[\s\S]*?\n\];/);
-  const compSrc = extractFunction(festivalSrc, 'function grantFestivalStampPotionCompensation(');
-  check('スタンプ救済の表と関数が抜き出せる', !!compTable && !!compSrc);
-  if (compTable && compSrc) {
-    const ctx = {
-      console,
-      consumables: { potion: 0, mpPotion: 0, revive: 0 },
-      festivalState: { claimedStamps: [3, 5, 7, 25] },
-    };
-    vm.createContext(ctx);
-    const grant = runJsIn(ctx, 'js/festival-stage.ts',
-      giveSrc + '\n' + compTable[0] + '\n' + compSrc, 'grantFestivalStampPotionCompensation');
-    check('救済で薬がまとめて付与される(3→1・5→3・7→MP2・25→かけら2)',
-      grant() === true && ctx.consumables.potion === 4 && ctx.consumables.mpPotion === 2 && ctx.consumables.revive === 2,
-      `potion=${ctx.consumables.potion} mp=${ctx.consumables.mpPotion} revive=${ctx.consumables.revive}`);
-    const ctx2 = {
-      console,
-      consumables: { potion: 0, mpPotion: 0, revive: 0 },
-      festivalState: { claimedStamps: [] },
-    };
-    vm.createContext(ctx2);
-    const grant2 = runJsIn(ctx2, 'js/festival-stage.ts',
-      giveSrc + '\n' + compTable[0] + '\n' + compSrc, 'grantFestivalStampPotionCompensation');
-    check('claimed が無ければ救済はなにもしない', grant2() === false
-      && ctx2.consumables.potion === 0 && ctx2.consumables.mpPotion === 0 && ctx2.consumables.revive === 0);
-  }
+  // 2026/12/06 おまつり削除: おまつりの薬付与とスタンプ救済は無くなった
+  check('おまつりの薬付与・スタンプ救済の参照が残っていない',
+    !/festivalGiveItem|grantFestivalStampPotionCompensation/.test(saveSrc));
   // 実り交換の薬: HARVEST_TRADES の onTrade を直接呼ぶ
   const tradesMatch = eventSrc.match(/const HARVEST_TRADES[^=]*= \[[\s\S]*?\n\];/);
   check('HARVEST_TRADES が抜き出せる', !!tradesMatch);
@@ -178,10 +139,9 @@ console.log('--- 大2: 薬の報酬が consumables に届く＋救済 ---');
   // 救済はロード時に一度だけ(フラグ付き)
   check('救済は potionCompensationGranted フラグで一度だけ',
     /potionCompensationGranted/.test(saveSrc)
-    && saveSrc.indexOf('grantFestivalStampPotionCompensation') >= 0
     && saveSrc.indexOf('grantEventGardenPotionCompensation') >= 0);
   check('ゲーム側に playerInventory への書き込みが残っていない(コメントを除く)',
-    !/playerInventory/.test(stripLineComments(festivalSrc)) && !/playerInventory/.test(stripLineComments(eventSrc)));
+    !/playerInventory/.test(stripLineComments(eventSrc)));
 }
 
 // ---------- 4. 大3: ロード時の収穫引き継ぎが現行セーブで発火しない ----------

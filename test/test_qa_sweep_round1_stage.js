@@ -15,7 +15,7 @@
  *  dq 板チョコ(壁ミミック)の見た目・抜け道 / dr ミミック祭りのコイン×2・仲良し2人組の回復は一度だけ
  *  ds トレーナーの再訪時の自動挑戦なし・チョコ壁の敵の押し出し・落とし穴の宝箱
  *  dt デコレの判定・祭りのスタンプ順序
- * 釣り大会の3日周期、天気の雨・夜の釣り補正、ステージ16の連戦の記録も見る。
+ * 釣り大会の撤廃、天気の雨・夜の釣り補正、ステージ16の連戦の記録も見る。
  * 純粋関数は抜き出して動かし、それ以外はソースの静的検査で確かめる。
  */
 const fs = require('fs');
@@ -32,8 +32,6 @@ const stage10Src = read('js/maze-stage10.ts');
 const stage12Src = read('js/maze-stage12.ts');
 const stage1416Src = read('js/maze-stage14-16.ts');
 const hiddenSrc = read('js/hidden-rooms.ts');
-const festivalSrc = read('js/festival-stage.ts');
-const tournamentSrc = read('js/fishing-tournament.ts');
 const configSrc = read('js/config.ts');
 const saveSrc = read('js/save.ts');
 const enemyTypesSrc = read('js/models-enemy-types.ts');
@@ -256,11 +254,9 @@ console.log('-- E. 過去の修正の再確認(dq/dr/ds/dt) --');
   check('E16 落とし穴の宝箱: 置けなければ警告を出す', mazeSrc.includes("console.warn(`[pitfall] 宝箱を置ける場所が無かった"));
   // 偽の出口: 一度断ったら離れるとまた聞ける。
   check('E17 偽の出口: 断ったあと離れるとまた聞ける(promptAnswered リセット)', mazeSrc.includes('f.promptAnswered = false;'));
-  // dt: 祭りのスタンプ順序(目標が昇順で、達成チェックが順に走る)。
-  const stampBlock = festivalSrc.match(/const FESTIVAL_STAMP_GOALS[\s\S]*?\n\];/);
-  const goals = stampBlock ? [...stampBlock[0].matchAll(/goal: (\d+)/g)].map((m) => Number(m[1])) : [];
-  check('E18 祭りのスタンプ目標は昇順(3,5,7,10,15…)', goals.length >= 5 && goals.every((g, i) => i === 0 || g > goals[i - 1]), `goals=${goals.join(',')}`);
-  check('E19 祭りのごほうび倍率は最大2倍(重なっても2倍)', /return \(isFestivalLuckyDay\(dayKey\) \|\| getFestivalSpecialStallId\(dayKey\) === stallId\) \? 2 : 1;/.test(festivalSrc));
+  // 2026/12/06 おまつり削除: スタンプ目標とごほうび倍率はもう無い。
+  check('E18 おまつりのスタンプ目標はもう無い', !mazeSrc.includes('FESTIVAL_STAMP_GOALS'));
+  check('E19 おまつりのごほうび倍率はもう無い', !mazeSrc.includes('isFestivalLuckyDay'));
   // 隠し部屋: クイズの報酬をもらった部屋は再訪でクイズを開かない(復元)。
   check('E20 隠し部屋: クイズ済みは :quiz フラグから復元される', (hiddenSrc.match(/quizDone: hasHiddenRoomFlag\(id, ':quiz'\)/g) || []).length >= 3);
   check('E21 隠し部屋: レア敵・ミミックの倒し済みは :cleared フラグで再出現しない',
@@ -296,37 +292,14 @@ console.log('-- F. 仲良し2人組・トレーナー・海賊 --');
     && !read('js/event-stage.ts').includes('eventGardenProgress.piratesDefeated >= 8'));
 }
 
-// ---------- G. 釣り大会・ステージ16連戦 ----------
-console.log('-- G. 釣り大会・ステージ16連戦 --');
+// ---------- G. 釣り大会の撤廃・ステージ16連戦 ----------
+console.log('-- G. 釣り大会の撤廃・ステージ16連戦 --');
 {
-  const everyDays = tournamentSrc.match(/const FISHING_TOURNAMENT_EVERY_DAYS = (\d+);/);
-  check('G1 釣り大会は3日に1回', !!everyDays && Number(everyDays[1]) === 3);
-  const tourFns = (() => {
-    const consts = 'const FISHING_TOURNAMENT_EVERY_DAYS = 3;';
-    const fns = ['function getFishingTournamentDate(', 'function getFishingTournamentDayNumber(', 'function isFishingTournamentDay(', 'function getNextFishingTournamentDate(']
-      .map((sig) => extractFunction(tournamentSrc, sig)).join('\n');
-    const js = transformSync(path.join(root, 'js', 'fishing-tournament.ts'), `${consts}\n${fns}`).code;
-    return new Function(`${js}\nreturn { getFishingTournamentDayNumber, isFishingTournamentDay, getNextFishingTournamentDate };`)();
-  })();
-  check('G2 釣り大会の日付→日数が連日で1ずつ増える',
-    tourFns.getFishingTournamentDayNumber('2026-12-03') + 1 === tourFns.getFishingTournamentDayNumber('2026-12-04'));
-  check('G3 釣り大会の日は3日に1回だけ(3日連続で1日だけ)',
-    ['2026-12-03', '2026-12-04', '2026-12-05'].filter((d) => tourFns.isFishingTournamentDay(d)).length === 1);
-  check('G4 つぎの大会の日は大会の日で、きょうより後', (() => {
-    const next = tourFns.getNextFishingTournamentDate('2026-12-03');
-    return tourFns.isFishingTournamentDay(next) && next > '2026-12-03';
-  })(), `next=${tourFns.getNextFishingTournamentDate('2026-12-03')}`);
-  check('G5 大会の日から3日後がつぎの大会の日', (() => {
-    for (let d = 1; d <= 10; d++) {
-      const day = `2026-12-${String(d).padStart(2, '0')}`;
-      if (!tourFns.isFishingTournamentDay(day)) continue;
-      const next = new Date(`${day}T00:00:00+09:00`);
-      next.setDate(next.getDate() + 3);
-      const expect = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Tokyo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(next);
-      return tourFns.getNextFishingTournamentDate(day) === expect;
-    }
-    return false;
-  })());
+  check('G1 釣り大会のファイルは撤廃されている', !fs.existsSync(path.join(root, 'js/fishing-tournament.ts')));
+  check('G2 釣り大会の入口・記録の呼び出しが残っていない',
+    !read('js/island-fishing.ts').includes('recordTournamentCatch') && !read('js/maze-generate.ts').includes('recordTournamentCatch'));
+  check('G3 キラキラおにぎりは60cm以上の大物でおぼえる',
+    read('js/island-life.ts').includes('sizeCm >= 60'));
   // ステージ16の連戦は廃止(ボスは龍のひげ飴の精だけ)。菌王はステージ17で1体の形態変化になった。
   const configSrc2 = read('js/config.ts');
   const formMatch = configSrc2.match(/KIN_KING_FORM_TYPE_IDX[^=]*=\s*\[([^\]]+)\]/);

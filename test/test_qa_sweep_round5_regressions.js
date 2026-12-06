@@ -63,7 +63,7 @@ function check(label, ok, detail) {
   const modalIds = [...html.matchAll(/id="([a-zA-Z0-9-]+-modal)"/g)].map(x => x[1]);
   const uniqueIds = [...new Set(modalIds)];
   check('モーダルの id が取得できる', uniqueIds.length >= 20, `${uniqueIds.length}件`);
-  const skip = new Set(['fishing-tournament-modal']); // 別バッチ(zip cp)で修正済み
+  const skip = new Set([]); // 釣り大会モーダルは撤廃済み(2026/12/07)
   for (const id of uniqueIds) {
     if (skip.has(id)) continue;
     const tagMatch = html.match(new RegExp(`<[^>]*id="${id}"[^>]*>`));

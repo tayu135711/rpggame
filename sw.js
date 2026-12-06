@@ -11,7 +11,7 @@
      新しいファイルに総入れ替えされる。ゲームの中身を更新したときはここを上げること。
 ========================================================= */
 
-const CACHE_VERSION = 'v113'; // 2026/12/06: タケオのボイス再生(voice.js)を追加。ボイス音声自体はプリキャッシュに入れず、会話開始時に読み込む
+const CACHE_VERSION = 'v114'; // 2026/12/07: あそぶ・つくる削減(おまつり・畑・釣り大会・ボスラッシュ削除) // 2026/12/06: タケオのボイス再生(voice.js)を追加。ボイス音声自体はプリキャッシュに入れず、会話開始時に読み込む
 const CACHE_NAME = `capture-rpg-${CACHE_VERSION}`;
 
 // 2026/09/13 追加: fetchハンドラ内で cache.put(req, res) を呼ぶ前に必ずこれを通す。
@@ -101,7 +101,6 @@ const PRECACHE_URLS = [
   './js/island-compost.js',
   './js/island-decoration.js',
   './js/island-fishing.js',
-  './js/fishing-tournament.js',
   './js/island-stage.js',
   './js/sailing.js', // 2026/12/06 追加(船移動): legacyScripts の読み込み順に合わせた
   './js/ship-parts.js', // 2026/12/06 追加(船移動 Phase 4): legacyScripts の読み込み順に合わせた
@@ -111,7 +110,6 @@ const PRECACHE_URLS = [
   './js/island-dex.js',
   './js/island-corridor.js',
   './js/event-stage.js',
-  './js/festival-stage.js',
   './js/island-todo.js',
   './js/island-help.js',
   './js/save.js',

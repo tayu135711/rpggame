@@ -250,21 +250,31 @@ function menuClick(btnId) {
 }
 /* 開いているモーダルを全部閉じる(次の画面の計測に残さない) */
 const CLOSE_ALL_JS = () => {
-  const closeIds = ['btn-party-close', 'btn-inventory-close', 'btn-dex-close', 'btn-todo-close', 'btn-cooking-close', 'btn-field-close', 'btn-fishing-tournament-close', 'pvp-close', 'btn-help-close', 'btn-audio-settings-close', 'btn-generic-confirm-no'];
+  const closeIds = ['btn-party-close', 'btn-inventory-close', 'btn-dex-close', 'btn-todo-close', 'btn-cooking-close', 'pvp-close', 'btn-help-close', 'btn-audio-settings-close', 'btn-generic-confirm-no'];
   let closed = 0;
   for (const id of closeIds) {
     const b = document.getElementById(id);
     if (b && b.offsetParent !== null) { b.click(); closed++; }
   }
-  const fest = document.getElementById('festival-modal');
-  if (fest && fest.offsetParent !== null) {
-    const cb = fest.querySelector('#btn-festival-close, .modal-close, [data-close]');
-    if (cb) { cb.click(); closed++; }
-  }
   return closed;
 };
 const waitVisible = async (page, sel, ms = 6000) => {
-  try { await page.waitForSelector(sel, { state: 'visible', timeout: ms }); return true; } catch { return false; }
+  /* 2026/12/06 変更: swiftshader の重い3D描画下では page.waitForSelector の
+     rAF ポーリングが飢餓状態になり、実際に表示されているモーダル
+     (locator.isVisible / checkVisibility とも true)でも timeout になる
+     偽陰性が出た。表示判定そのものは Playwright の visible と同じ
+     (display/visibility/矩形)にして、ポーリングだけ setInterval に替える。 */
+  try {
+    await page.waitForFunction((s) => {
+      const el = document.querySelector(s);
+      if (!el) return false;
+      const c = getComputedStyle(el);
+      if (c.display === 'none' || c.visibility === 'hidden') return false;
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && r.height > 0;
+    }, sel, { polling: 100, timeout: ms });
+    return true;
+  } catch { return false; }
 };
 const escClose = async (page) => { await page.keyboard.press('Escape'); await sleep(450); };
 const clickIfVisible = async (page, sel) => {
@@ -287,9 +297,6 @@ const SCREENS = [
   { id: 'dex', name: '図鑑', openBtn: 'btn-open-dex', scope: '#dex-modal', closeSel: '#btn-dex-close' },
   { id: 'todo', name: 'やること帳', openBtn: 'btn-open-todo', scope: '#todo-modal', closeSel: '#btn-todo-close' },
   { id: 'cooking', name: '料理・おべんとう', openBtn: 'btn-open-cooking', scope: '#cooking-modal', closeSel: '#btn-cooking-close' },
-  { id: 'festival', name: 'おまつり', openBtn: 'btn-open-festival', scope: '#festival-modal', closeFn: async (page) => { await clickIfVisible(page, '#festival-modal .modal-close, #festival-modal [data-close], #btn-festival-close'); } },
-  { id: 'field', name: '畑', openBtn: 'btn-open-field', scope: '#field-modal', closeSel: '#btn-field-close' },
-  { id: 'fishing', name: '釣り大会', openBtn: 'btn-open-fishing-tournament', scope: '#fishing-tournament-modal', closeSel: '#btn-fishing-tournament-close' },
   { id: 'pvp', name: '対戦(部屋コード)', openBtn: 'btn-open-pvp', scope: '#pvp-room-overlay', closeSel: '#pvp-close' },
   { id: 'help', name: 'あそびかた', openBtn: 'btn-open-help', scope: '#help-modal', closeSel: '#btn-help-close' },
   { id: 'settings', name: '設定', openBtn: 'btn-open-settings', scope: '#audio-settings-modal', closeSel: '#btn-audio-settings-close' },
@@ -499,7 +506,7 @@ for (const vp of VIEWPORTS) {
           else {
             const statusEl = detailsEl.querySelector('#event-garden-quest-status');
             if (!statusEl || !statusEl.textContent.includes('今日の目標')) problems.push({ type: 'content-missing', el: 'details > #event-garden-quest-status(今日の目標)' });
-            for (const key of ['追加報酬', 'まつりの実り', '星くずメロン']) {
+            for (const key of ['追加報酬']) {
               if (!detailsEl.textContent.includes(key)) problems.push({ type: 'content-missing', el: 'details(' + key + ')' });
             }
           }
@@ -566,15 +573,20 @@ for (const vp of VIEWPORTS) {
       if (!started) problems.push({ type: 'not-opened', el: 'playFighterEatAnimation' });
       else {
         let sawShow = false, hiddenAfter = false, toastAfter = false, toastWhileShown = false;
-        for (let i = 0; i < 80 && !(hiddenAfter && toastAfter); i++) {
+        /* 2026/12/06 変更: 結果トースト以外の島のお知らせトースト(イベント解放等)が
+           食事演出中に偶然出ると toast-during-animation の偽陽性になるため、
+           判定は結果トーストの文言(アジを食べた)だけに絞る。あわせて
+           swiftshader 下のタイマー遅延に備えてポーリングを細かく長くする。 */
+        for (let i = 0; i < 240 && !(hiddenAfter && toastAfter); i++) {
           const st = await page.evaluate(() => {
             const o = document.getElementById('meal-eat-animation');
             const t = document.getElementById('toast');
-            return { disp: o ? getComputedStyle(o).display : 'none', toastOp: t ? Number(getComputedStyle(t).opacity) : 0 };
-          }).catch(() => ({ disp: 'none', toastOp: 0 }));
-          if (st.disp !== 'none') { sawShow = true; if (st.toastOp > 0.3) toastWhileShown = true; }
-          else if (sawShow) { hiddenAfter = true; if (st.toastOp > 0.3) toastAfter = true; }
-          await sleep(500);
+            return { disp: o ? getComputedStyle(o).display : 'none', toastOp: t ? Number(getComputedStyle(t).opacity) : 0, toastText: t ? t.textContent : '' };
+          }).catch(() => ({ disp: 'none', toastOp: 0, toastText: '' }));
+          const resultToast = st.toastText.includes('アジを食べた') && st.toastOp > 0.3;
+          if (st.disp !== 'none') { sawShow = true; if (resultToast) toastWhileShown = true; }
+          else if (sawShow) { hiddenAfter = true; if (resultToast) toastAfter = true; }
+          await sleep(250);
         }
         if (!sawShow) problems.push({ type: 'not-opened', el: '#meal-eat-animation' });
         if (!hiddenAfter) problems.push({ type: 'not-closed', el: '#meal-eat-animation' });
@@ -631,7 +643,16 @@ for (const vp of VIEWPORTS) {
         const opened = await menuClick(sc.openBtn)(page);
         if (opened === 'locked') { rows.push({ id: sc.id, name: sc.name, ok: false, problems: [{ type: 'locked', el: sc.openBtn }] }); continue; }
         if (opened !== 'clicked') { rows.push({ id: sc.id, name: sc.name, ok: false, problems: [{ type: 'open-button-missing', el: sc.openBtn }] }); continue; }
-        const vis = await waitVisible(page, sc.scope, 10000);
+        let vis = await waitVisible(page, sc.scope, 10000);
+        if (!vis) {
+          /* 2026/12/06 追加: ステージ選択から島へ戻った直後など、遷移と競合して
+             1回目のクリックが空振りすることがあるため、開き直しを1回だけ試す。
+             2回目でも開かなければ not-opened として記録する。 */
+          await page.evaluate(CLOSE_ALL_JS);
+          await escClose(page);
+          const retry = await menuClick(sc.openBtn)(page);
+          if (retry === 'clicked') vis = await waitVisible(page, sc.scope, 10000);
+        }
         if (!vis) { rows.push({ id: sc.id, name: sc.name, ok: false, problems: [{ type: 'not-opened', el: sc.scope }] }); await page.evaluate(CLOSE_ALL_JS); await escClose(page); continue; }
         await record(sc.id, sc.name, sc.scope);
         if (process.env.E2E_PROBE === sc.id) {

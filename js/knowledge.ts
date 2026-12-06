@@ -873,8 +873,7 @@ const KNOWLEDGE_BANK: KnowledgeEntry[] = [
     format: 'キャラ',
   },
   {
-    // 2026/12/04 追加(イベント連動): 畑の限定作物「星くずメロン」の豆知識。
-    // 収穫時に getMonsterKnowledgeLine('星くずメロン', 'dex') で表示され、
+    // どうぐやで買える素材「星くずメロン」の豆知識。
     // 栄養のまめ知識(getNutritionKnowledgeEntries)にも混ざる。
     id: 'nutrition-stardust-melon',
     category: '栄養のまめ知識',

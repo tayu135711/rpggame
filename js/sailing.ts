@@ -1818,8 +1818,7 @@ function sailLandSeaFish(success: boolean): void {
   if (!caught) return;
   // 在庫の加算とセーブは演出より先に済ませる (演出中に離脱しても魚が消えない)
   if (typeof (window as any).addCaughtFishToStock === 'function') (window as any).addCaughtFishToStock(caught);
-  if (typeof (window as any).recordTournamentCatch === 'function') (window as any).recordTournamentCatch(caught);
-  if (typeof (window as any).onFishCaughtForRecipes === 'function') (window as any).onFishCaughtForRecipes(caught.name);
+  if (typeof (window as any).onFishCaughtForRecipes === 'function') (window as any).onFishCaughtForRecipes(caught.name, caught.sizeCm);
   if (typeof saveGame === 'function') saveGame(false);
   // 魚が水面から船へ跳ねる演出 (作れなければ即カットイン)
   const boat = sailBoat();

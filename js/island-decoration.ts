@@ -24,8 +24,8 @@ interface DecorationItemDef {
   price: number;
   /** テーマ(ピッカーでグループ分けして見せる) */
   theme: '自然' | '和風' | '海' | 'お菓子' | 'ふしぎ';
-  /** 主な入手ルート。'shop'=どうぐや、'chest'=ステージの宝箱、'diamond'=ダイヤショップ、'festival'=おまつりスタンプ、'harvest'=実り交換 */
-  source: 'shop' | 'chest' | 'diamond' | 'festival' | 'harvest';
+  /** 主な入手ルート。'shop'=どうぐや、'chest'=ステージの宝箱、'diamond'=ダイヤショップ */
+  source: 'shop' | 'chest' | 'diamond';
   /** フェーズB/C到達報酬で1個ずつもらえる、最初の7種だけ true */
   starter: boolean;
 }
@@ -41,17 +41,18 @@ const DECORATION_ITEM_DEFS: DecorationItemDef[] = [
   // 2026/12/03 追加(cz・デコレ刷新): 既存モデル流用で10種追加、かざれる種類を17種に拡大。
   // どうぐやで買える6種(50〜100コイン)、宝箱だけのレア家具3種、ダイヤショップ限定1種。
   // 2026/12/06 変更(宝箱見直し Phase 1): 宝箱から家具が出る仕組みは廃止。
-  // レア家具3種は入手先を移行した(カップケーキ・光るキノコ=おまつり特別屋台の実り交換、
-  // キャンディケーン=どうぐやの高額枠100コイン)。既に持っている分はそのまま使える。
+  // レア家具3種は入手先を移行した(キャンディケーン=どうぐやの高額枠100コイン)。
+  // 2026/12/06 変更(おまつり削除): カップケーキ・光るキノコは入手先を宝箱へ移した
+  // (宝箱側の配線は宝箱見直しが入れる)。既に持っている分はそのまま使える。
   { key: 'palmtree',    label: 'ヤシの木',       build: () => buildPalmTree(0, 0, 1), icon: '🌴', price: 60, theme: '自然', source: 'shop', starter: false },
   { key: 'rock',        label: '岩',           build: () => buildRockClusterProp(), icon: '🪨', price: 50, theme: '自然', source: 'shop', starter: false },
   { key: 'berrybush',   label: 'ベリーの木',   build: () => buildBerryBushProp(),  icon: '🫐', price: 80, theme: '自然', source: 'shop', starter: false },
   { key: 'fallenlog',   label: '倒木',         build: () => buildFallenLogProp(),  icon: '🪵', price: 50, theme: '自然', source: 'shop', starter: false },
   { key: 'signboard',   label: '看板',         build: () => buildSignboard('くうたび'), icon: '🪧', price: 60, theme: '和風', source: 'shop', starter: false },
   { key: 'dryingnet',   label: '干し網',       build: () => buildDryingNet(),      icon: '🎣', price: 70, theme: '海',   source: 'shop', starter: false },
-  { key: 'cupcake',     label: 'カップケーキ', build: () => buildCupcakeProp(),    icon: '🧁', price: 0,  theme: 'お菓子', source: 'harvest', starter: false },
+  { key: 'cupcake',     label: 'カップケーキ', build: () => buildCupcakeProp(),    icon: '🧁', price: 0,  theme: 'お菓子', source: 'chest', starter: false },
   { key: 'candycane',   label: 'キャンディケーン', build: () => buildCandyCaneProp(), icon: '🍬', price: 100, theme: 'お菓子', source: 'shop', starter: false },
-  { key: 'glowmushroom', label: '光るキノコ',  build: () => buildGlowMushroomClusterProp(), icon: '🍄', price: 0, theme: '自然', source: 'harvest', starter: false },
+  { key: 'glowmushroom', label: '光るキノコ',  build: () => buildGlowMushroomClusterProp(), icon: '🍄', price: 0, theme: '自然', source: 'chest', starter: false },
   // ウィルオウィスプは人魂の光だけのモデルなので、地面に置くと半分埋まって見える。
   // 浮かせたラッパーに入れて、ほたるのように空中で光る家具にする。
   { key: 'willowisp',  label: 'ウィルオウィスプ', build: () => { const inner = buildWillOWispProp(); const g = new THREE.Group(); inner.position.y = 0.9; g.add(inner); return g; }, icon: '🔮', price: 0, theme: 'ふしぎ', source: 'diamond', starter: false },
@@ -85,8 +86,6 @@ function getDecorationSourceHint(def: DecorationItemDef): string {
     case 'shop': return 'どうぐやで買えるよ';
     case 'chest': return 'ステージの宝箱から出るよ';
     case 'diamond': return 'ダイヤショップ限定だよ';
-    case 'festival': return 'おまつりのスタンプでもらえるよ';
-    case 'harvest': return '実り交換でもらえるよ';
     default: return '';
   }
 }
@@ -222,7 +221,7 @@ const DECORATION_FIXED_BUILDINGS: Array<{ x: number; z: number; radius: number }
   { x: -6.5, z: -2.6, radius: 1.65 },
   { x: 6.5, z: -2.6, radius: 1.65 },
   { x: 0, z: -6.6, radius: 1.5 },
-  { x: 7.0, z: 1.2, radius: 1.5 }, // たい肥の丘(畑)。island-compost.ts の COMPOST_HILL_POS と同じ座標(変更時は両方直すこと)
+  { x: 7.0, z: 1.2, radius: 1.5 }, // 丘。island-compost.ts の COMPOST_HILL_POS と同じ座標(変更時は両方直すこと)
   { x: TAKEO_POS.x, z: TAKEO_POS.z, radius: 0.9 },
   { x: MUKIMUKI_POS.x, z: MUKIMUKI_POS.z, radius: 0.9 }, // ムキムキマン (2026/12/03 追加)
   { x: KINAKO_POS.x, z: KINAKO_POS.z, radius: 0.9 }, // きなこ (2026/12/04 追加・ed)。island-scene.ts の KINAKO_POS と同じ座標

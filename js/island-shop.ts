@@ -136,6 +136,17 @@ const POTION_PRICE   = 15;
 const REVIVE_PRICE   = 40; // ふっかつのくすり(2026/07/28 追加: 戦闘中に仲間が倒れても復活できる手段が無いという要望から)
 const MP_POTION_PRICE = 20; // MPのくすり(2026/08/14 追加: 「みんなMP回復もほしい」との要望から)
 const DECORATION_ITEM_PRICE = 30; // 2026/09/01 追加: かざりもの単品売り(同じ種類を複数箇所に置けるようにする再入手手段)
+/** 料理の素材の品ぞろえ (2026/12/06 追加・畑削除): 畑で育てていた素材はどうぐやで買えるようにした。
+ * 購入で素材ストック(island-compost.ts)が増える。やさいは初入手でやさいスープのレシピが解放される。 */
+interface MaterialShopItem { kind: 'berries' | 'nuts' | 'vegetable' | 'herb' | 'melon'; name: string; price: number; desc: string; }
+const MATERIAL_SHOP_ITEMS: MaterialShopItem[] = [
+  { kind: 'berries', name: '野いちご', price: 20, desc: '仲間へのプレゼントや交換に使える素材' },
+  { kind: 'nuts', name: '木の実', price: 20, desc: '組み合わせ料理の材料。プレゼントにも使えるよ' },
+  { kind: 'vegetable', name: 'やさい', price: 30, desc: '組み合わせ料理の材料になるよ' },
+  { kind: 'herb', name: 'ハーブ', price: 30, desc: '組み合わせ料理の材料になるよ' },
+  { kind: 'melon', name: '星くずメロン', price: 150, desc: '組み合わせ料理の材料。攻撃力が大きく上がるよ' },
+];
+(window as any).MATERIAL_SHOP_ITEMS = MATERIAL_SHOP_ITEMS;
 let itemShopCooldownUntil = 0;
 let shopPromptAnswered  = false; // 一度「いいえ」を選んだら、離れるまで再度たずねない
 const itemShopListEl = document.getElementById('item-shop-list')!;
@@ -506,7 +517,7 @@ function renderItemShopList() {
       <button class="shop-tab-btn ${itemShopTab === 'sell' ? 'active' : ''}" id="btn-item-shop-tab-sell">売却する</button>
     </div>
     ${itemShopTab === 'buy' ? `<div class="shop-category-bar" aria-label="商品カテゴリ">
-      ${[['all','すべて'],['recovery','回復'],['fishing','釣り'],['decoration','デコ']].map(([key,label]) => `<button class="shop-category-btn ${itemShopCategory === key ? 'active' : ''}" data-category="${key}">${label}</button>`).join('')}
+      ${[['all','すべて'],['recovery','回復'],['material','素材'],['fishing','釣り'],['decoration','デコ']].map(([key,label]) => `<button class="shop-category-btn ${itemShopCategory === key ? 'active' : ''}" data-category="${key}">${label}</button>`).join('')}
     </div>` : ''}`;
   itemShopListEl.innerHTML = tabsHtml + (itemShopTab === 'sell' ? renderItemShopSellRows() : renderItemShopBuyRows());
 
@@ -541,13 +552,17 @@ function renderItemShopList() {
   itemShopListEl.querySelectorAll('.btn-buy-decoration').forEach(btn => {
     btn.addEventListener('click', () => buyDecorationItem((btn as HTMLElement).id.replace('btn-buy-decoration-', '')));
   });
+  itemShopListEl.querySelectorAll('.btn-buy-material').forEach(btn => {
+    btn.addEventListener('click', () => buyMaterialItem((btn as HTMLElement).id.replace('btn-buy-material-', '')));
+  });
   bindFishingGearShopButtons();
   // カテゴリの振り分けは行のクラスで行う(以前は品名の文字列で判定していたため、
   // 名前に「くすり」等を含む別カテゴリの商品が混ざると誤判定する作りだった)
   itemShopListEl.querySelectorAll('.shop-item-row').forEach(row => {
     const category = row.classList.contains('shop-recovery-row') ? 'recovery'
-      : row.classList.contains('shop-fishing-row') ? 'fishing'
-        : row.classList.contains('shop-decoration-row') ? 'decoration' : 'all';
+      : row.classList.contains('shop-material-row') ? 'material'
+        : row.classList.contains('shop-fishing-row') ? 'fishing'
+          : row.classList.contains('shop-decoration-row') ? 'decoration' : 'all';
     row.classList.toggle('shop-category-hidden', itemShopCategory !== 'all' && category !== itemShopCategory);
   });
   if (shopPanel) shopPanel.scrollTop = prevScrollTop;
@@ -626,9 +641,56 @@ function renderItemShopBuyRows() {
       ${renderPurchaseButton('btn-buy-revive', REVIVE_PRICE, `${REVIVE_PRICE}コインで買う`)}
     </div>
     ${renderTierShopRows('revive')}
+    ${renderMaterialShopRows()}
     ${renderFishingGearShopRows()}
     ${renderDecorationShopRows()}`;
 }
+
+/** 料理の素材の購入欄 (2026/12/06 追加・畑削除)。在庫は素材ストックから出す */
+function renderMaterialShopRows(): string {
+  const counts = (typeof (window as any).getFieldHarvestCounts === 'function')
+    ? (window as any).getFieldHarvestCounts()
+    : { vegetable: 0, herb: 0, berries: 0, nuts: 0, melon: 0 };
+  const stock: Record<string, number> = {
+    berries: counts.berries || 0, nuts: counts.nuts || 0,
+    vegetable: counts.vegetable || 0, herb: counts.herb || 0, melon: counts.melon || 0,
+  };
+  const rows = MATERIAL_SHOP_ITEMS.map((item) => `
+    <div class="shop-item-row shop-material-row">
+      <div>
+        <div class="shop-item-name">${item.name}</div>
+        <div class="shop-item-desc">${item.desc} (のこり ${stock[item.kind]}こ)</div>
+      </div>
+      ${renderPurchaseButton(`btn-buy-material-${item.kind}`, item.price, `${item.price}コインで買う`, 'coins', 'btn-buy-material')}
+    </div>`).join('');
+  return `<div class="shop-item-row shop-section-title shop-material-row">料理の素材</div>${rows}`;
+}
+
+/** 素材を1個買う (2026/12/06 追加・畑削除)。素材ストックが増える */
+function buyMaterialItem(kind: string): void {
+  const item = MATERIAL_SHOP_ITEMS.find((m) => m.kind === kind);
+  if (!item) return;
+  if (coins < item.price) {
+    showToast('コインが たりないよ！');
+    if (shopDialogueEl) shopDialogueEl.textContent = 'あちゃー、コインが たりないみたいだね…';
+    triggerSweetPotatoReaction('sad');
+    return;
+  }
+  coins -= item.price;
+  if (typeof SFX !== 'undefined' && typeof SFX.coin === 'function') SFX.coin();
+  if (item.kind === 'berries') {
+    if (typeof (window as any).addCompostBerries === 'function') (window as any).addCompostBerries(1);
+  } else if (typeof (window as any).grantFieldHarvest === 'function') {
+    (window as any).grantFieldHarvest(item.kind, 1);
+  }
+  updateCurrencyUI();
+  showToast(`${item.name}を 買った！`);
+  if (shopDialogueEl) shopDialogueEl.textContent = '料理の材料だね。おいしく作ってね！';
+  triggerSweetPotatoReaction('happy');
+  if (typeof saveGame === 'function') saveGame(false);
+  renderItemShopList();
+}
+(window as any).buyMaterialItem = buyMaterialItem;
 
 /**
  * かざりもの単品売り (2026/09/01 追加)

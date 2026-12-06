@@ -527,9 +527,8 @@ check('船長を倒したら進捗フィールドを0に戻す',
   // 船長を倒したらカウンターが0に戻る(セーブされる進捗フィールドのほう)
   const scaleSrc = extractFunction(eventSrc, 'function scaleCoinForEvent(');
   const bossSrc = extractFunction(eventSrc, 'function defeatEventGardenBoss(');
-  const growthSrc = extractFunction(eventSrc, 'function addEventGardenGrowth(');
   const milestonesMatch = eventSrc.match(/const CAPTAIN_MILESTONES[^=]*= \[[\s\S]*?\n\];/);
-  check('船長の撃破関数が抜き出せる', !!scaleSrc && !!bossSrc && !!growthSrc);
+  check('船長の撃破関数が抜き出せる', !!scaleSrc && !!bossSrc);
   if (scaleSrc && bossSrc) {
     const toasts = [];
     const ctx = {
@@ -550,8 +549,7 @@ check('船長を倒したら進捗フィールドを0に戻す',
       spawnGardenBurst: () => {},
     };
     vm.createContext(ctx);
-    // 2026/12/03 追加(バグ修正の弾・I5): defeatEventGardenBoss は addEventGardenGrowth も呼ぶので、一緒に抜き出す
-    const code = (milestonesMatch ? milestonesMatch[0] + '\n' : '') + (growthSrc || '') + '\n' + scaleSrc + '\n' + bossSrc;
+    const code = (milestonesMatch ? milestonesMatch[0] + '\n' : '') + scaleSrc + '\n' + bossSrc;
     const fn = runJsIn(ctx, 'js/event-stage.ts', code, 'defeatEventGardenBoss');
     fn();
     check('船長を倒したら再戦カウンターが0に戻る', ctx.eventGardenProgress.killsSinceBoss === 0, `killsSinceBoss=${ctx.eventGardenProgress.killsSinceBoss}`);
@@ -586,102 +584,36 @@ console.log('--- I4: 組み合わせ料理のやさいの相性ボーナス ---'
   }
 }
 
-// ---------- I5: 作物を植えていないのに肥料がたまる ----------
-console.log('--- I5: 作物を植えていないときの肥料 ---');
+// ---------- I5: 肥料ボーナスと畑(2026/12/06 おまつり・畑削除で仕様変更) ----------
+console.log('--- I5: 肥料ボーナスと畑の削除 ---');
 {
-  const addGrowthSrc = extractFunction(compostSrc, 'function addCompostGrowth(');
-  const companionSrc = extractFunction(compostSrc, 'function addFieldCompanionFertilizer(');
+  // 肥料を増やす経路はすべて無くなり、丘の成長は保存済みの段階で固定される
+  check('addCompostGrowth はもう無い', !/function addCompostGrowth/.test(compostSrc));
+  check('addFieldCompanionFertilizer はもう無い', !/function addFieldCompanionFertilizer/.test(compostSrc));
+  check('addEventGardenGrowth はもう無い', !/function addEventGardenGrowth/.test(eventSrc));
+  check('イベント側で丘の成長を直接増やす行が無い',
+    (stripLineComments(eventSrc).match(/compostState\.growth \+=/g) || []).length === 0
+    && (eventSrc.match(/addEventGardenGrowth\(compostState, /g) || []).length === 0);
+  check('畑の作物があるかどうかを聞くヘルパーはもう無い',
+    !/function isFieldCropPlanted/.test(compostSrc) && !/function renderFieldCompanionHtml/.test(compostSrc));
+
   const restoreFieldSrc = extractFunction(compostSrc, 'function restoreFieldSaveState(');
-  const cropsMatch = compostSrc.match(/const FIELD_CROPS: FieldCropDef\[\] = \[[\s\S]*?\n\];/);
-  check('addCompostGrowth が抜き出せる', !!addGrowthSrc);
-  check('addFieldCompanionFertilizer が抜き出せる', !!companionSrc);
   check('restoreFieldSaveState が抜き出せる', !!restoreFieldSrc);
-  if (addGrowthSrc) {
-    // おまつりのボーナス(addCompostGrowth)は、作物を植えていないときはたまらない
-    const code = 'let fieldCrop = null;\nlet compostGrowth = 0;\n'
-      + 'function updateCompostHillAppearance(){}\nfunction saveGame(){ return true; }\n'
-      + addGrowthSrc + '\n'
-      + 'addCompostGrowth(2);\nconst noCrop = compostGrowth;\n'
-      + 'fieldCrop = "vegetable";\naddCompostGrowth(2);\nconst withCrop = compostGrowth;\n';
+  if (restoreFieldSrc) {
+    // 旧セーブの crop(育てていた作物)は読み捨てられ、素材在庫だけ保たれる
+    const code = 'let fieldVegetable = 0;\nlet fieldHerb = 0;\nlet fieldMelon = 0;\n'
+      + restoreFieldSrc + '\n'
+      + 'restoreFieldSaveState({ crop: "vegetable", vegetable: 2, herb: 1, melon: 3 });\n'
+      + 'const kept = { vegetable: fieldVegetable, herb: fieldHerb, melon: fieldMelon };\n'
+      + 'restoreFieldSaveState({ crop: null });\n'
+      + 'const cleared = { vegetable: fieldVegetable, herb: fieldHerb, melon: fieldMelon };\n';
     const ctx = { console, window: {} };
     vm.createContext(ctx);
-    const r = runJsIn(ctx, 'js/island-compost.ts', code, '{ noCrop, withCrop }');
-    check('作物を植えていないとき、おまつりの肥料ボーナスはたまらない', r.noCrop === 0, `growth=${r.noCrop}`);
-    check('作物を植えているときは、おまつりの肥料ボーナスがたまる', r.withCrop === 2, `growth=${r.withCrop}`);
-  }
-  if (companionSrc) {
-    // 仲間の肥料化は、作物を植えていないときは確認も出さない
-    const code = 'let fieldCrop = null;\nlet compostGrowth = 0;\n'
-      + 'const box = [{ name: "かびた仲間" }];\n'
-      + 'const toasts = [];\nfunction showToast(m){ toasts.push(m); }\n'
-      + 'const confirms = [];\nfunction openConfirmDialog(opts){ confirms.push(opts); return true; }\n'
-      + 'function isCompostEligible(){ return true; }\n'
-      + 'function renderBoxRoster(){}\nfunction getCompostStage(){ return 1; }\n'
-      + 'function updateCompostHillAppearance(){}\nfunction renderFieldModal(){}\nfunction saveGame(){ return true; }\n'
-      + companionSrc + '\n'
-      + 'addFieldCompanionFertilizer(0);\n'
-      + 'const noCropToasts = toasts.slice();\nconst noCropConfirms = confirms.length;\nconst noCropGrowth = compostGrowth;\n'
-      + 'fieldCrop = "vegetable";\naddFieldCompanionFertilizer(0);\n'
-      + 'const withCropConfirms = confirms.length;\n'
-      + 'if (confirms.length) confirms[0].onYes();\n'
-      + 'const boxLen = box.length;\nconst withCropGrowth = compostGrowth;\n';
-    const ctx = { console, window: {} };
-    vm.createContext(ctx);
-    const r = runJsIn(ctx, 'js/island-compost.ts', code, '{ noCropToasts, noCropConfirms, noCropGrowth, withCropConfirms, boxLen, withCropGrowth }');
-    check('作物を植えていないとき、仲間の肥料化は「まず作物を植えよう」と言って止まる',
-      r.noCropToasts.some((m) => m.includes('まず作物を植えよう')) && r.noCropConfirms === 0 && r.noCropGrowth === 0);
-    check('作物を植えているときは、仲間の肥料化の確認が出る', r.withCropConfirms === 1);
-    check('確認で「たい肥にする」を選ぶと仲間が肥料になる(たい肥+2)', r.boxLen === 0 && r.withCropGrowth === 2, `box=${r.boxLen} growth=${r.withCropGrowth}`);
-  }
-  if (restoreFieldSrc && cropsMatch) {
-    // 2026/12/03 変更(小バグ・畑の余りたい肥): 作物を植えていないセーブでも、ロードで肥料は残る。
-    // 以前は「肥料>0・作物なしは迂回ルート」として0に戻していたが、収穫で余ったたい肥
-    // (必要な分だけ引いた残り)も作物なしで残るようになったため、0戻しはやめた。
-    // 迂回ルート自体はバグ修正の弾・I5で塞いである。
-    const code = 'let fieldCrop = null;\nlet fieldVegetable = 0;\nlet fieldHerb = 0;\n'
-      + 'let fieldFertilizerUsed = { fish: 0, berry: 0, nuts: 0 };\nlet compostGrowth = 5;\n'
-      + 'function renderFieldModal(){}\n'
-      + cropsMatch[0] + '\n' + restoreFieldSrc + '\n'
-      + 'restoreFieldSaveState({ crop: null });\nconst noCropGrowth = compostGrowth;\n'
-      + 'compostGrowth = 3;\nrestoreFieldSaveState({ crop: "vegetable" });\n'
-      + 'const withCropGrowth = compostGrowth;\nconst cropAfter = fieldCrop;\n';
-    const ctx = { console, window: {} };
-    vm.createContext(ctx);
-    const r = runJsIn(ctx, 'js/island-compost.ts', code, '{ noCropGrowth, withCropGrowth, cropAfter }');
-    check('作物を植えていないセーブでも、ロードで肥料が残る(収穫の余り)', r.noCropGrowth === 5, `growth=${r.noCropGrowth}`);
-    check('作物を植えているセーブは、ロードで肥料が残る', r.withCropGrowth === 3 && r.cropAfter === 'vegetable', `growth=${r.withCropGrowth}`);
-  }
-  // 海賊・おまつりの肥料ボーナスも、作物を植えていないときは増えない
-  {
-    const fnSrc = extractFunction(eventSrc, 'function addEventGardenGrowth(');
-    check('addEventGardenGrowth が抜き出せる', !!fnSrc);
-    if (fnSrc) {
-      const run = (planted) => {
-        const ctx = { console, window: { isFieldCropPlanted: () => planted } };
-        vm.createContext(ctx);
-        const fn = runJsIn(ctx, 'js/event-stage.ts', fnSrc, 'addEventGardenGrowth');
-        const st = { berries: 0, nuts: 0, growth: 0 };
-        fn(st, 2);
-        return st.growth;
-      };
-      check('作物を植えていないとき、海賊の肥料ボーナスは増えない', run(false) === 0);
-      check('作物を植えているとき、海賊の肥料ボーナスは増える', run(true) === 2);
-      const ctx = { console, window: {} };
-      vm.createContext(ctx);
-      const fn = runJsIn(ctx, 'js/event-stage.ts', fnSrc, 'addEventGardenGrowth');
-      const st = { berries: 0, nuts: 0, growth: 0 };
-      fn(st, 1);
-      check('判定関数が無いときは旧どおり増やす', st.growth === 1);
-    }
-    check('海賊の肥料ボーナスは全部ヘルパー経由になっている',
-      // compostState.growth += はヘルパー本体の1か所だけ。呼び出しは8か所。
-      (stripLineComments(eventSrc).match(/compostState\.growth \+=/g) || []).length === 1
-      && (stripLineComments(eventSrc).match(/compostState\.growth\+\+/g) || []).length === 0
-      && (eventSrc.match(/addEventGardenGrowth\(compostState, /g) || []).length === 8);
-    check('仲間の肥料化の行は作物を植えていないときは出ない',
-      /function renderFieldCompanionHtml[\s\S]*?if \(!fieldCrop\) return '';/.test(compostSrc));
-    check('畑の作物があるかどうかを聞けるヘルパーがある',
-      /function isFieldCropPlanted/.test(compostSrc) && /window\.isFieldCropPlanted = isFieldCropPlanted;/.test(compostSrc));
+    const r = runJsIn(ctx, 'js/island-compost.ts', code, '{ kept, cleared }');
+    check('旧セーブの crop は読み捨てられ、素材在庫は保たれる',
+      r.kept.vegetable === 2 && r.kept.herb === 1 && r.kept.melon === 3);
+    check('在庫の無い旧セーブでも壊れず0で復元できる',
+      r.cleared.vegetable === 0 && r.cleared.herb === 0 && r.cleared.melon === 0);
   }
 }
 

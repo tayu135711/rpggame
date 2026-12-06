@@ -2311,7 +2311,7 @@ function spawnSillyMimicChest(x: number, z: number, id: string | null = null): v
    ふつう: コイン / 消耗アイテム / 装備(★2まで)。
    金: 装備(進行ティア) / 目玉 / コイン大。目玉プールが空の間は装備に合流する。
    ボス報酬の宝箱は例外で「証(確定)＋戦利品1品(装備)」(openChest 側で扱う)。
-   以前あった家具抽選(宝箱からレア家具3種)は廃止し、家具は屋台・お店へ移行した。
+   以前あった家具抽選(宝箱からレア家具3種)は廃止し、家具の入手はお店等へ移行した。
 --------------------------------------------------------- */
 type ChestLootCategory = 'coin' | 'item' | 'equip' | 'special';
 
@@ -6816,10 +6816,9 @@ function landMazeFish(success: boolean, catchInfo?: { name: string; sizeCm: numb
   // window.fishCount は let fishCount のコピー(数値)なので、増やしても直後の
   // saveGame(let を読む)に反映されず消えていた。addCaughtFishToStock 経由が本筋。
   if (typeof window.saveGame === 'function') window.saveGame(false);
-  // 釣り大会の記録・レシピ解放のフックと、カットイン(島と同じ)。
+  // レシピ解放のフックと、カットイン(島と同じ)。
   if (caught) {
-    if (typeof window.recordTournamentCatch === 'function') window.recordTournamentCatch(caught);
-    if (typeof window.onFishCaughtForRecipes === 'function') window.onFishCaughtForRecipes(caught.name);
+    if (typeof window.onFishCaughtForRecipes === 'function') window.onFishCaughtForRecipes(caught.name, caught.sizeCm);
     if (typeof window.showFishCatchCutin === 'function') window.showFishCatchCutin(caught);
   }
   if (typeof window.showToast === 'function') window.showToast('魚が つれた！ 道が ひらけた！');

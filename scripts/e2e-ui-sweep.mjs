@@ -337,6 +337,32 @@ for (const vp of VIEWPORTS) {
   try {
     await page.goto(BASE + 'index.html', { waitUntil: 'load', timeout: 120000 });
 
+    /* 縦持ちは廃止(2026/12/06 横画面統一): 全画面の回転案内が出ることだけを確認し、
+       以後の画面計測は横持ちに回してから行う(縦持ちレイアウトは検証対象外) */
+    if (vp.height > vp.width) {
+      await sleep(800);
+      const gate = await page.evaluate(() => {
+        const problems = [];
+        const el = document.getElementById('orientation-hint');
+        if (!el) return [{ type: 'missing', el: '#orientation-hint' }];
+        const r = el.getBoundingClientRect();
+        if (getComputedStyle(el).display === 'none' || r.width <= 0) problems.push({ type: 'not-visible', el: '#orientation-hint' });
+        if (Math.round(r.width) < innerWidth - 1 || Math.round(r.height) < innerHeight - 1) problems.push({ type: 'not-fullscreen', el: '#orientation-hint', rect: { w: Math.round(r.width), h: Math.round(r.height), vw: innerWidth, vh: innerHeight } });
+        if (!(el.textContent || '').includes('横画面で遊んでね')) problems.push({ type: 'text-missing', el: '#orientation-hint' });
+        if (!window.portraitOrientationBlocked) problems.push({ type: 'not-blocked', el: 'window.portraitOrientationBlocked' });
+        return problems;
+      });
+      rows.push({ id: 'portrait-gate', name: '縦持ち回転案内', ok: gate.length === 0, problems: gate });
+      await shot('portrait-gate');
+      await page.setViewportSize({ width: 844, height: 390 });
+      await sleep(800);
+      const resumed = await page.evaluate(() => {
+        const el = document.getElementById('orientation-hint');
+        return !!el && getComputedStyle(el).display === 'none' && !window.portraitOrientationBlocked;
+      });
+      rows.push({ id: 'portrait-resume', name: '横に戻して再開', ok: resumed, problems: resumed ? [] : [{ type: 'not-resumed', el: '#orientation-hint' }] });
+    }
+
     /* タイトル画面 */
     if (!ONLY || ONLY.includes('title')) {
       await page.waitForSelector('#btn-title-new', { state: 'visible', timeout: 60000 });

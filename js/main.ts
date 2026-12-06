@@ -574,39 +574,56 @@ function syncFieldUiBlocked() {
 }
 
 /* ---------------------------------------------------------
-   横画面の案内ピル(#orientation-hint)を閉じられるようにする (2026/12/05 追加・実機指摘)
-   表示自体は CSS(縦持ち・幅760px以下だけ出す)が担い、ここでは「閉じる」だけを扱う。
-   以前は pointer-events:none でタップが素通りし、閉じる手段が無かった。
-   - タップしたら閉じる(✕印も含めピル全体が対象)
-   - 縦持ちのまま約6.5秒たっても自動で閉じる
-   一度閉じたら、このページを開いている間は再表示しない(横持ちに回して
-   戻しても出さない)。付け外しは .orientation-hint-dismissed クラスで、
-   見た目の遷移は style.css 側の transition に任せる。
+   縦持ちゲート (#orientation-hint) (2026/12/06 決定: 縦持ちは廃止)
+   表示は CSS の (orientation: portrait) が担い、JSが止まっていても
+   全画面案内だけは出る。ここでは入力とゲーム更新を止めるための状態を同期する。
+   - 縦持ちの間は閉じられない。タップ・自動消去では解除しない
+   - 横向きに戻るとゲートが外れ、同じ場面・同じ状態から再開する
+   - 向きが切り替わるたびに入力状態を消し、回転直後に勝手に歩き出さない
 --------------------------------------------------------- */
-const ORIENTATION_HINT_AUTO_DISMISS_MS = 6500;
-let orientationHintDismissed = false;
-let orientationHintTimer: ReturnType<typeof setTimeout> | null = null;
-function dismissOrientationHint(): void {
-  orientationHintDismissed = true;
-  if (orientationHintTimer !== null) {
-    clearTimeout(orientationHintTimer);
-    orientationHintTimer = null;
+let portraitOrientationBlocked = false;
+function isPortraitOrientationNow(): boolean {
+  if (typeof window.matchMedia === 'function') {
+    return window.matchMedia('(orientation: portrait)').matches;
   }
-  document.getElementById('orientation-hint')?.classList.add('orientation-hint-dismissed');
+  return window.innerHeight > window.innerWidth;
+}
+function syncPortraitOrientationGate(): void {
+  const blocked = isPortraitOrientationNow();
+  const hint = document.getElementById('orientation-hint');
+  const changed = blocked !== portraitOrientationBlocked;
+  portraitOrientationBlocked = blocked;
+  (window as any).portraitOrientationBlocked = blocked;
+  document.body.classList.toggle('portrait-orientation-blocked', blocked);
+  if (hint) hint.setAttribute('aria-hidden', blocked ? 'false' : 'true');
+  if (changed) {
+    clearStuckInputKeys();
+    if (blocked && hint) {
+      try { hint.focus({ preventScroll: true }); } catch { hint.focus(); }
+    }
+    syncFieldUiBlocked();
+  }
 }
 function setupOrientationHint(): void {
-  const hint = document.getElementById('orientation-hint');
-  if (!hint) return;
-  hint.addEventListener('click', dismissOrientationHint);
-  if (typeof window.matchMedia !== 'function') return;
-  const mq = window.matchMedia('(orientation: portrait) and (max-width: 760px)');
-  const armAutoDismiss = () => {
-    if (orientationHintDismissed || orientationHintTimer !== null || !mq.matches) return;
-    orientationHintTimer = setTimeout(dismissOrientationHint, ORIENTATION_HINT_AUTO_DISMISS_MS);
+  const blockKeyboardInput = (event: KeyboardEvent) => {
+    if (!portraitOrientationBlocked) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
   };
-  if (typeof mq.addEventListener === 'function') mq.addEventListener('change', armAutoDismiss);
-  armAutoDismiss();
+  // capture で先に止めるため、戦闘・会話・タイトル等の個別 keydown へ届かない。
+  // タッチ/マウスは全画面ゲート自体が最前面で受けるので背後のボタンへ届かない。
+  window.addEventListener('keydown', blockKeyboardInput, true);
+  window.addEventListener('keyup', blockKeyboardInput, true);
+  if (typeof window.matchMedia === 'function') {
+    const mq = window.matchMedia('(orientation: portrait)');
+    if (typeof mq.addEventListener === 'function') mq.addEventListener('change', syncPortraitOrientationGate);
+    else if (typeof (mq as any).addListener === 'function') (mq as any).addListener(syncPortraitOrientationGate);
+  }
+  window.addEventListener('resize', syncPortraitOrientationGate);
+  window.addEventListener('orientationchange', syncPortraitOrientationGate);
+  syncPortraitOrientationGate();
 }
+(window as any).isPortraitOrientationBlocked = () => portraitOrientationBlocked;
 setupOrientationHint();
 
 /* ---------------------------------------------------------
@@ -619,6 +636,13 @@ function animate() {
   // 2026/10/16 追加: 設定の「最大FPS」で飛ばすフレームかどうか、FPS表示の更新(graphics-settings.ts)
   if (typeof window.graphicsFrameGate === 'function' && window.graphicsFrameGate()) return;
   const dt = Math.min(clock.getDelta(), 0.05);
+  if (portraitOrientationBlocked) {
+    // 縦持ち中はゲーム更新を止める。clock の差分はここで消費済みなので、
+    // 横に戻した瞬間に大きな dt が入って場面が跳ぶことはない。
+    clearStuckInputKeys();
+    settleInteractKeyLatch();
+    return;
+  }
   if (typeof window.updateDialogueSpeakerAnimation === 'function') window.updateDialogueSpeakerAnimation(performance.now());
   // 2026/12/04 追加(ec): 寄生虫のストーリー登場のうごめき更新(登場中だけ動く)
   if (typeof window.updateParasiteAppearances === 'function') window.updateParasiteAppearances(performance.now());

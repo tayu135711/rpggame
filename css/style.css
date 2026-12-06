@@ -551,9 +551,11 @@ html, body {
   overflow: hidden;
   background: var(--c-cyan-200);
   font-family: 'M PLUS Rounded 1c', 'Hiragino Maru Gothic ProN', 'Hiragino Sans', sans-serif;
-  /* PWA: iPhoneのノッチ/ホームインジケータに被らないようセーフエリア分の余白を確保 (2026/07/26 追加) */
-  padding-left: env(safe-area-inset-left);
-  padding-right: env(safe-area-inset-right);
+  /* 2026/12/06 修正(実機報告: Android横持ちで画面左端に水色の帯が出る):
+     以前はここに padding-left/right: env(safe-area-inset-*) を入れていたが、
+     body の中身(#canvas-container)がその分だけ右へずれ、キャンバスが画面左端を
+     覆えなくなっていた(HUDは固定配置なので帯の上に重なって見えた)。
+     セーフエリア回避は各HUD要素側で env() を使って行うため、ここには入れない。 */
 }
 
 /* 全画面切替ボタン (2026/07/30 追加) */
@@ -580,6 +582,11 @@ html, body {
 #canvas-container {
   width: 100vw;
   height: 100vh;
+  display: block;
+}
+
+/* フィールドの3Dキャンバスはビューポート全面を覆う(インライン要素の行間による隙間を防ぐ) */
+#canvas-container canvas {
   display: block;
 }
 
@@ -2828,6 +2835,14 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   align-items: center;
   gap: 8px;
 }
+
+/* 横持ちスマホ: 右上の全画面ボタン(40px)とダイヤチップが重ならないよう逃がす
+   (2026/12/06 実機報告: ダイヤの文字が切れていた) */
+@media (orientation: landscape) and (max-width: 1100px) {
+  #stage-select-status-hud {
+    margin-right: calc(56px + env(safe-area-inset-right));
+  }
+}
 #stage-select-status-hud .hud-pill {
   background: rgba(79, 62, 43, 0.82);
   backdrop-filter: blur(4px);
@@ -2874,6 +2889,11 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   border-bottom: 2px solid var(--c-amber-300c);
 }
 .tab-lr {
+  min-width: 40px;
+  min-height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   background: var(--c-blue-700);
   color: var(--white);
   font-size: var(--fs-xs);
@@ -3568,14 +3588,14 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
 
 /* 2026/08/14 追加: 通常のステージ選択画面から「EXステージに いどむ」ボタンで開ける、
    証の祭壇まで毎回歩かなくてもEXステージを選べる専用画面 */
+/* 試練への近道ボタンは詳細ペイン下部のアクションバーに置く(2026/12/06 鬼チェック:
+   画面中央に浮かせるとステージ一覧と詳細名プレートに重なっていた) */
 #btn-open-ex-stage-select {
-  position: absolute;
-  left: 50%;
-  bottom: max(140px, calc(120px + env(safe-area-inset-bottom)));
-  transform: translateX(-50%);
+  position: static;
+  order: -1;
+  margin-right: auto;
   font-size: 12px;
   padding: 9px 22px;
-  z-index: 1;
   background: var(--plum);
 }
 
@@ -3616,6 +3636,19 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
 }
 #ex-stage-select-proof span { color: var(--c-orange-600); }
 
+/* 解放/クリア状況。位置指定が無く画面上端で切れていたため左上に置く(2026/12/06 鬼チェック) */
+#ex-stage-select-progress {
+  position: absolute;
+  top: max(10px, env(safe-area-inset-top));
+  left: max(12px, env(safe-area-inset-left));
+  max-width: min(320px, 36vw);
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--ink);
+  padding: 6px 12px;
+  z-index: 1;
+}
+
 #ex-stage-select-grid {
   position: absolute;
   top: 112px;
@@ -3625,6 +3658,10 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   overflow-y: auto;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  /* 行を内容の高さで固定し、足りない分はスクロールさせる(2026/12/06 鬼チェック:
+     既定の stretch でタイルが34pxまで潰れていた) */
+  align-content: start;
+  grid-auto-rows: max-content;
   gap: 14px;
   padding: 6px 20px 20px;
 }
@@ -3767,7 +3804,7 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   #stage-detail-bar .btn { width: calc(100% - 32px); padding: 10px 0; text-align: center; }
 
   #btn-stage-select-exit { font-size: var(--fs-xs); padding: 7px 20px; }
-  #btn-open-ex-stage-select { font-size: var(--fs-xs); padding: 7px 18px; bottom: max(126px, calc(106px + env(safe-area-inset-bottom))); }
+  #btn-open-ex-stage-select { font-size: var(--fs-xs); padding: 7px 18px; }
 
   #ex-stage-detail-bar {
     flex-wrap: wrap;
@@ -8243,7 +8280,8 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   border-radius: 12px;
   box-shadow: 0 16px 42px rgba(9,17,28,.38), 0 3px 0 rgba(32,39,51,.2);
   padding: 14px 15px 12px;
-  z-index: 5;
+  /* 栄養パネル(z-index:31)より手前に出す(2026/12/06 鬼チェック: 「つかう」ボタンが覆われていた) */
+  z-index: 40;
   display: none;
 }
 
@@ -8330,7 +8368,7 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   border: 2.5px solid var(--ink);
   box-shadow: 3px 3px 0 var(--ink);
   padding: 10px 12px;
-  z-index: 5;
+  z-index: 40;
   display: none;
 }
 
@@ -8977,6 +9015,9 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   gap: 4px;
 }
 .denpa-roster-tab {
+  /* スマホ横持ちのタップ対象を40px以上にする(2026/12/06 鬼チェック) */
+  min-height: 44px;
+  min-width: 44px;
   padding: 3px 8px;
   font-size: var(--fs-xs);
   font-weight: 800;
@@ -10499,7 +10540,8 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
 }
 
 /* ロゴ */
-#title-logo-wrap { position: absolute; left: 8%; top: 17%; width: 52%; z-index: 2; text-align: left; text-shadow: none; animation: title-rise .9s cubic-bezier(.2,.8,.2,1) both; }
+/* ロゴとサブタイトルは装飾のみ。ミュートボタン等を覆ってタップを奪わないようにする(2026/12/06 鬼チェック) */
+#title-logo-wrap { position: absolute; left: 8%; top: 17%; width: 52%; z-index: 2; text-align: left; text-shadow: none; animation: title-rise .9s cubic-bezier(.2,.8,.2,1) both; pointer-events: none; }
 #title-logo {
   display: flex; flex-wrap: nowrap; align-items: baseline; justify-content: flex-start; gap: 0 .06em; margin: 0;
   font-family: 'Mochiy Pop One', 'M PLUS Rounded 1c', 'Hiragino Maru Gothic ProN', sans-serif;
@@ -11060,7 +11102,7 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   align-items: center;
 }
 #party-box:not(.equipment-mode) .denpa-roster-tab {
-  min-height: 32px;
+  min-height: 44px;
   padding: 5px 11px;
   border-radius: 999px;
   font-weight: 900;
@@ -11398,7 +11440,7 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
 #party-box:not(.equipment-mode) .denpa-roster-header { padding: 2px 2px 10px; border-bottom: 1px solid var(--kuutabi-line); }
 #party-box:not(.equipment-mode) .denpa-roster-title { color: var(--kuutabi-ink); font-size: 18px; letter-spacing: .035em; }
 #party-box:not(.equipment-mode) .denpa-party-badge { border: 1px solid rgba(32,39,51,.12); border-radius: 4px; background: rgb(230,225,213); color: rgb(82,91,103); box-shadow: none; }
-#party-box:not(.equipment-mode) .denpa-roster-tab { min-height: 34px; border: 1px solid rgba(32,39,51,.18); border-radius: 5px; background: rgb(255,253,248); color: rgb(75,85,98); box-shadow: none; transition: background .16s ease, color .16s ease, border-color .16s ease; }
+#party-box:not(.equipment-mode) .denpa-roster-tab { min-height: 44px; border: 1px solid rgba(32,39,51,.18); border-radius: 5px; background: rgb(255,253,248); color: rgb(75,85,98); box-shadow: none; transition: background .16s ease, color .16s ease, border-color .16s ease; }
 #party-box:not(.equipment-mode) .denpa-tab-party .denpa-roster-tab.active { border-color: rgb(155,66,43); background: rgb(155,66,43); color: rgb(255,250,241); }
 .party-portrait-cards-wrapper { gap: 12px; padding: 12px 2px 10px; }
 .party-portrait-card {
@@ -11443,7 +11485,7 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
 /* Stage selection: restrained atlas/editorial styling; event accent is brass, not neon. */
 #stage-select-book-board { border: 1px solid rgba(255,255,255,.55); border-radius: 12px; background: rgb(241,238,229); box-shadow: 0 16px 42px rgba(20,31,42,.28), 0 2px 0 rgba(32,39,51,.20); }
 #stage-select-tabs { gap: 7px; padding: 12px 16px 10px; background: rgb(231,225,212); border-bottom: 1px solid rgba(47,55,63,.18); }
-.stage-tab-btn { padding: 8px 23px; border: 1px solid rgba(42,51,60,.18); border-radius: 4px; background: rgb(248,246,239); color: rgb(80,90,99); box-shadow: none; font-size: 12px; letter-spacing: .06em; }
+.stage-tab-btn { min-height: 44px; padding: 8px 23px; border: 1px solid rgba(42,51,60,.18); border-radius: 4px; background: rgb(248,246,239); color: rgb(80,90,99); box-shadow: none; font-size: 12px; letter-spacing: .06em; }
 .stage-tab-btn.active { transform: none; border-color: rgb(56,93,101); background: rgb(56,93,101); color: rgb(255,255,255); box-shadow: inset 0 -2px rgba(0,0,0,.12); }
 .stage-tab-btn:hover:not(.active) { background: rgb(255,255,255); color: rgb(39,52,61); }
 .stage-tab-event, .stage-tab-event.active { border-color: rgb(169,138,76); background: rgb(233,223,200); color: rgb(107,85,43); box-shadow: none; }
@@ -11678,7 +11720,8 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   :where(button, .btn, .stage-tab-btn, .party-portrait-card, .denpa-slot) { transition-duration: .01ms; }
 }
 
-/* スマホは横画面を基本にする。縦持ちでも操作不能にはせず案内だけを出す。 */
+/* 2026/12/06 決定: 縦持ちは廃止し、横画面だけを設計・検証対象にする。
+   縦持ちでは下の全画面ゲートを出し、横へ回すと状態を保ったまま再開する。 */
 #orientation-hint { display: none; }
 #app-update-hint {
   position: fixed; left: 50%; bottom: max(14px, env(safe-area-inset-bottom)); z-index: 10001;
@@ -11689,41 +11732,92 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
 }
 #app-update-hint.show { display: flex; }
 #btn-apply-app-update { min-height: 44px; padding: 5px 10px; border: 1px solid var(--c-amber-200); border-radius: 5px; background: var(--c-amber-200); color: var(--c-brown-900); font-weight: 900; }
-/* 2026/12/02 変更: 縦持ちで案内が全画面をふさぎ、お絵かきなどが操作できなかった。
-   小さな帯にして、タップは下の画面へ通す(pointer-events:none)。
-   2026/12/05 変更(実機指摘): 上部中央(top:6px)のままだと島の通貨バーと
-   メニューボタンに重なり、コインの数字やバッジが隠れたうえ、タップしても
-   閉じられなかった。ピルを「メニューボタンの下端より下」へ逃がし
-   (メニューは top:max(60px, safe-area+52px)・高さ42px なので +50px で
-   その下端+8px。通貨バー(最大2段・下端はこの式より常に上)にも重ならない)、
-   天気ピルはさらにその下へ下げた(天気側のルール参照)。
-   あわせて pointer-events を auto に戻してタップで閉じられるようにし、
-   一定時間でも自動で消えるようにした(付け外しは main.ts の
-   setupOrientationHint)。ピル自身の小さな範囲だけがタップを受けるので、
-   2026/12/02 の「帯が操作をふさぐ」問題は再発しない。 */
-@media (orientation: portrait) and (max-width: 760px) {
+/* 縦持ちゲート: 閉じるボタンも自動消去も持たない。CSSだけで最初の描画から
+   表示できるため、起動中やJSエラー時でも真っ白画面にならない。横向きに
+   回るとメディアクエリが外れて消え、ゲーム側の状態はそのまま残る。 */
+@media (orientation: portrait) {
+  body.portrait-orientation-blocked { overflow: hidden; }
   #orientation-hint {
-    position: fixed; left: 50%; top: calc(max(60px, env(safe-area-inset-top) + 52px) + 50px); transform: translateX(-50%);
-    z-index: 10000; display: flex; flex-direction: row; align-items: center; justify-content: center; gap: 8px;
-    padding: 5px 12px; border-radius: 999px; pointer-events: auto; cursor: pointer;
-    background: rgba(13,23,32,.82); color: var(--c-amber-50); font-size: 12px; white-space: nowrap;
-    transition: opacity .45s ease, visibility .45s ease;
+    position: fixed;
+    inset: 0;
+    z-index: 10003;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    padding:
+      calc(24px + env(safe-area-inset-top))
+      calc(20px + env(safe-area-inset-right))
+      calc(24px + env(safe-area-inset-bottom))
+      calc(20px + env(safe-area-inset-left));
+    background:
+      radial-gradient(circle at 50% 34%, rgba(125,211,252,.24), transparent 34%),
+      linear-gradient(180deg, #123044 0%, #0b2233 58%, #071824 100%);
+    color: var(--c-amber-50);
+    pointer-events: auto;
+    touch-action: none;
+    overscroll-behavior: contain;
+    user-select: none;
+    -webkit-user-select: none;
   }
-  /* タイトル画面では上部にHUDが無いため、従来どおり最上部に出す */
-  body.title-screen-active #orientation-hint {
-    top: max(6px, env(safe-area-inset-top));
+  .orientation-hint-card {
+    width: min(420px, 100%);
+    box-sizing: border-box;
+    padding: 34px 28px 30px;
+    border: 2px solid rgba(246,231,194,.42);
+    border-radius: 24px;
+    background: rgba(9,28,42,.82);
+    box-shadow: 0 24px 60px rgba(0,0,0,.38), inset 0 1px 0 rgba(255,255,255,.12);
+    text-align: center;
   }
-  /* タップ or 自動で閉じたあと(main.ts が .orientation-hint-dismissed を付ける) */
-  #orientation-hint.orientation-hint-dismissed {
-    opacity: 0; visibility: hidden; pointer-events: none;
+  .orientation-hint-phone {
+    width: 54px;
+    height: 90px;
+    margin: 0 auto 22px;
+    border: 4px solid var(--c-amber-200);
+    border-radius: 12px;
+    box-shadow: 0 10px 24px rgba(0,0,0,.28);
+    transform-origin: 50% 50%;
+    animation: orientationPhoneTurn 2.4s ease-in-out infinite;
   }
-  #orientation-hint span { display: none; }
-  .orientation-hint-icon { font-size: 16px; line-height: 1; color: var(--c-amber-200); }
-  .orientation-hint-close { font-size: 12px; line-height: 1; color: var(--c-amber-200); opacity: .85; }
-  /* お絵かき中は案内を出さない(描く場所に重ならないように) */
-  body:has(#ally-draw-modal.show) #orientation-hint { display: none; }
+  .orientation-hint-phone span {
+    display: block;
+    width: 16px;
+    height: 4px;
+    margin: 8px auto 0;
+    border-radius: 999px;
+    background: rgba(246,231,194,.72);
+  }
+  .orientation-hint-logo {
+    margin-bottom: 8px;
+    color: var(--c-amber-200);
+    font-size: 20px;
+    font-weight: 900;
+    letter-spacing: .18em;
+  }
+  #orientation-hint strong {
+    display: block;
+    font-size: clamp(28px, 8vw, 40px);
+    line-height: 1.2;
+    letter-spacing: .04em;
+  }
+  #orientation-hint span {
+    display: block;
+    margin-top: 14px;
+    color: rgba(255,246,220,.9);
+    font-size: clamp(15px, 4.2vw, 18px);
+    font-weight: 700;
+    line-height: 1.75;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .orientation-hint-phone { animation: none; transform: rotate(-90deg); }
+  }
 }
-@keyframes orientationNudge { 0%,100% { transform: rotate(0) scale(1); } 50% { transform: rotate(90deg) scale(1.08); } }
+@keyframes orientationPhoneTurn {
+  0%, 18% { transform: rotate(0deg); }
+  52%, 82% { transform: rotate(-90deg); }
+  100% { transform: rotate(0deg); }
+}
 
 /* 横持ちの小型端末では、選択画面を左右2ペインに保つ。 */
 @media (orientation: landscape) and (max-height: 600px) {
@@ -13793,6 +13887,37 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
 /* 横向き(高さ520px以下・幅701px以上): EXステージ選択。
    一覧が29pxしかなく(上112px・下190pxの予約が大きすぎ)、タイルの基本の見た目も無かった。
    上下の予約を詰め、もどるボタンは右上へ移し、タイルも少し小さくして行数を増やす。 */
+/* 横持ちスマホ(高さ520px以下): 画面占有率の削減(2026/12/06 ユーザー要望)。
+   常時表示UIが3D画面を覆いすぎないよう、戦闘・フィールドの常設パネルを詰める。
+   情報は消さず小さくし、必要なものは開けば見られる形を保つ(ミニマップ拡大など)。
+   タップ対象は40px以上を維持する(表示専用のチップ類だけ縮める)。 */
+@media (orientation: landscape) and (max-height: 520px) {
+  /* 戦闘: 味方カードと下部バーを詰めて3Dシーンの高さを稼ぐ */
+  .ally-card { width: 120px; min-width: 120px; padding: 4px 6px; gap: 4px; }
+  .ally-card-icon-wrap { width: 30px; height: 30px; }
+  .ally-card-icon { width: 24px; height: 24px; }
+  .ally-card-name { font-size: 11px; }
+  .ally-card-body { gap: 2px; }
+  #ally-hp-list { gap: 4px; padding: 2px 4px; }
+  #battle-bottom-bar { padding: 2px 6px calc(6px + env(safe-area-inset-bottom)); }
+  /* 戦闘: 敵HPバーは細く・上へ寄せて中央を空ける */
+  #enemy-hp-float { top: 92px; width: min(360px, 48vw); padding: 3px 8px; }
+  #enemy-hp-float .hpbar-label { margin-bottom: 2px; }
+  /* 戦闘: 行動順は表示専用なので細くする */
+  #battle-turn-order { top: calc(max(12px, env(safe-area-inset-top)) + 112px); gap: 3px; }
+  .turn-order-item { padding: 2px 6px 2px 3px; font-size: 11px; }
+  /* 戦闘: 栄養パネルは少し小さく(必殺技ボタンは40px以上を維持) */
+  #battle-nutrition-feedback { top: 56px; width: min(215px, 33vw); padding: 5px 7px; }
+  /* フィールド: ミニマップは小さく(拡大ボタンで大きく見られる) */
+  #minimap-canvas { width: 104px; height: 104px; }
+  #minimap-wrap { width: 124px; padding: 6px; gap: 4px; }
+  /* フィールド: ガイドと目標バナーは詰める */
+  #hud { padding: 6px 10px; font-size: 12px; line-height: 1.45; max-width: min(300px, calc(100vw - 28px)); }
+  #stage-guide-hint { top: 64px; padding: 5px 12px; font-size: 11px; max-width: 72vw; white-space: normal; text-align: center; }
+  /* 島: 通貨チップを詰める */
+  .currency-badge { padding: 3px 8px; font-size: 11px; }
+}
+
 @media (orientation: landscape) and (max-height: 520px) and (min-width: 701px) {
   #ex-stage-select-title { top: 8px; }
   #ex-stage-select-proof { top: 48px; }
@@ -13904,13 +14029,12 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
    描かれるため、島メニューのパネルの上にスティックとはなすボタンが重なって
    見えていた。display ではなく opacity/visibility で隠すのは、店・戦闘・
    ステージ選択が inline style の display で付け外しする既存の仕組みと
-   干渉しないため。#orientation-hint(横画面の案内帯)も、メニュー表示中は
-   通貨表示やメニュー見出しに被るので一緒に隠す。
+   干渉しないため。縦持ちゲート(#orientation-hint)はモーダル表示中でも
+   必ず最前面に出す必要があるため、ここでは隠さない。
 ========================================================= */
 body.field-ui-blocked #mobile-controls,
 body.field-ui-blocked #mobile-action,
-body.field-ui-blocked #hud,
-body.field-ui-blocked #orientation-hint {
+body.field-ui-blocked #hud {
   opacity: 0 !important;
   visibility: hidden !important;
   pointer-events: none !important;

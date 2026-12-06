@@ -187,8 +187,15 @@ function getOverlayScanElements(): Element[] {
   return overlayScanCache;
 }
 
+function isPortraitOrientationBlocked(): boolean {
+  return (window as any).portraitOrientationBlocked === true ||
+    !!document.body?.classList.contains('portrait-orientation-blocked');
+}
+
 function isAnyOverlayVisible(): boolean {
-  return getOverlayScanElements().some(isOverlayElementVisible);
+  // 縦持ちゲートは .modal-overlay ではないが、表示中はフィールド/島の時間を止める。
+  // closeAllVisibleOverlays の走査対象には入れないため、場面遷移で誤って閉じられることはない。
+  return isPortraitOrientationBlocked() || getOverlayScanElements().some(isOverlayElementVisible);
 }
 
 /**
@@ -240,5 +247,6 @@ function closeAllVisibleOverlays(): number {
   }
   return closed;
 }
+(window as any).isPortraitOrientationBlocked = isPortraitOrientationBlocked;
 (window as any).isAnyOverlayVisible = isAnyOverlayVisible;
 (window as any).closeAllVisibleOverlays = closeAllVisibleOverlays;

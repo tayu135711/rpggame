@@ -1,0 +1,47 @@
+const fs = require('fs');
+const path = require('path');
+
+const root = path.join(__dirname, '..');
+const read = (rel) => fs.readFileSync(path.join(root, rel), 'utf8');
+const html = read('index.html');
+const css = read('css/style.css');
+const main = read('js/main.ts');
+const modal = read('js/modal-manager.ts');
+const manifest = JSON.parse(read('public/manifest.json'));
+
+const portraitGate = (css.match(/\/\* 縦持ちゲート:[\s\S]*?@media \(orientation: portrait\) \{[\s\S]*?\n\}\n@keyframes orientationPhoneTurn/) || [''])[0];
+const fieldBlockedRule = (css.match(/body\.field-ui-blocked #mobile-controls,[\s\S]*?\{[\s\S]*?\}/) || [''])[0];
+
+const checks = [
+  ['PWAの向き指定が横画面になっている', manifest.orientation === 'landscape'],
+  ['縦持ち案内が全画面ダイアログになっている', html.includes('id="orientation-hint" role="dialog"') && html.includes('aria-modal="true"') && html.includes('横画面で遊んでね') && html.includes('続きからそのまま遊べます')],
+  ['縦持ち案内に閉じる操作が残っていない', !html.includes('タップで閉じる') && !html.includes('orientation-hint-close') && !css.includes('orientation-hint-dismissed') && !main.includes('ORIENTATION_HINT_AUTO_DISMISS_MS')],
+  ['縦持ちゲートが画面全体を覆ってタッチを受ける', portraitGate.includes('inset: 0') && portraitGate.includes('z-index: 10003') && portraitGate.includes('pointer-events: auto') && portraitGate.includes('touch-action: none')],
+  ['縦持ちゲートがセーフエリアを避ける', portraitGate.includes('env(safe-area-inset-top)') && portraitGate.includes('env(safe-area-inset-right)') && portraitGate.includes('env(safe-area-inset-bottom)') && portraitGate.includes('env(safe-area-inset-left)')],
+  ['モーダル表示中でも縦持ちゲートを隠さない', !!fieldBlockedRule && !fieldBlockedRule.includes('#orientation-hint')],
+  ['縦持ち状態をbodyとwindowへ同期する', main.includes("window.matchMedia('(orientation: portrait)')") && main.includes("classList.toggle('portrait-orientation-blocked'") && main.includes('(window as any).portraitOrientationBlocked = blocked')],
+  ['縦持ち中はキーボード入力をcaptureで止める', main.includes("window.addEventListener('keydown', blockKeyboardInput, true)") && main.includes("window.addEventListener('keyup', blockKeyboardInput, true)") && main.includes('stopImmediatePropagation()')],
+  ['縦持ち中はメインループのゲーム更新を止める', main.includes('if (portraitOrientationBlocked)') && main.includes('clearStuckInputKeys();\n    settleInteractKeyLatch();\n    return;')],
+  ['縦持ちゲートがオーバーレイ判定へ統合されている', modal.includes('function isPortraitOrientationBlocked()') && modal.includes('return isPortraitOrientationBlocked() || getOverlayScanElements()')],
+  ['横持ちレイアウトのメディアクエリが残っている', css.includes('@media (orientation: landscape) and (max-height: 600px)')],
+  /* スマホ横持ち鬼チェック(2026/12/06)で直した問題の回帰テスト */
+  ['パーティのタブは高さ44px以上(34pxに戻っていない)', !/\.denpa-roster-tab \{ min-height: 34px/.test(css) && /#party-box:not\(\.equipment-mode\) \.denpa-roster-tab \{ min-height: 44px/.test(css)],
+  ['ステージ選択タブは高さ44px以上', /\.stage-tab-btn \{ min-height: 44px/.test(css)],
+  ['試練への近道ボタンは詳細ペインのアクションバー内にある', html.indexOf('id="btn-open-ex-stage-select"') > html.indexOf('id="stage-preview-footer"') && !/#btn-open-ex-stage-select \{\s*position: absolute/.test(css)],
+  ['試練グリッドは行を潰さずスクロールする', css.includes('align-content: start') && css.includes('grid-auto-rows: max-content')],
+  ['試練の解放状況は左上に配置される', /#ex-stage-select-progress \{\s*position: absolute/.test(css)],
+  ['タイトルロゴはタップを奪わない', /#title-logo-wrap \{[^}]*pointer-events: none/.test(css)],
+  /* 実機報告(2026/12/06): Android横持ちで左端に帯が出た問題の回帰テスト */
+  ['bodyにセーフエリアpaddingを入れない(キャンバスのずれ防止)', !/html, body \{[^}]*padding-(left|right): env\(safe-area/.test(css)],
+  ['フィールドキャンバスはブロック表示で全面を覆う', /#canvas-container canvas \{\s*display: block/.test(css)],
+  ['ステージ選択のダイヤチップが全画面ボタンと重ならない', /@media \(orientation: landscape\) and \(max-width: 1100px\) \{\s*#stage-select-status-hud \{\s*margin-right: calc\(56px/.test(css)],
+];
+
+let failed = 0;
+for (const [label, ok] of checks) {
+  if (ok) console.log(`  [PASS] ${label}`);
+  else { console.error(`  [FAIL] ${label}`); failed++; }
+}
+console.log(`横画面統一テスト: ${checks.length - failed} passed, ${failed} failed`);
+process.exitCode = failed ? 1 : 0;
+

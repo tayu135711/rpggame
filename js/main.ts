@@ -274,6 +274,12 @@ document.addEventListener('visibilitychange', () => {
   const DEAD_ZONE   = 10;  // これより中心に近い間はどの方向にも倒していない扱い
   let activeTouchId: number | null = null;
 
+  // 2026/12/06 追加: 船移動のアナログ操船用に、倒し量つきのベクトルも公開する。
+  // x/y は -1〜1 (右・下がプラス、長さは最大1)。島・フィールドの移動は
+  // 従来どおり keys だけを見るので、この公開で挙動は変わらない。
+  const joyVec = { x: 0, y: 0, active: false };
+  (window as any).getJoystickVector = () => joyVec;
+
   function clearDirs() { DIRS.forEach(k => { keys[k] = false; }); }
 
   function applyVector(dx: number, dy: number) {
@@ -306,11 +312,17 @@ document.addEventListener('visibilitychange', () => {
     const dist = Math.hypot(dx, dy);
     if (dist > MAX_RADIUS) { dx = dx / dist * MAX_RADIUS; dy = dy / dist * MAX_RADIUS; }
     stick.style.transform = `translate(${dx}px, ${dy}px)`;
+    joyVec.x = dx / MAX_RADIUS;
+    joyVec.y = dy / MAX_RADIUS;
+    joyVec.active = true;
     applyVector(dx, dy);
   }
 
   function resetStick() {
     stick.style.transform = 'translate(0px, 0px)';
+    joyVec.x = 0;
+    joyVec.y = 0;
+    joyVec.active = false;
     clearDirs();
     base.classList.remove('active');
     activeTouchId = null;

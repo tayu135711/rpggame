@@ -106,18 +106,25 @@ async function waitIslandControllable(page) {
   await sleep(1200);
 }
 
-async function closeLoginBonusIfOpen(page) {
-  for (let i = 0; i < 6; i++) {
-    const visible = await ev(page, () => {
-      const m = document.getElementById('login-bonus-modal');
-      return !!m && (m.classList.contains('show') || getComputedStyle(m).display !== 'none');
-    }).catch(() => false);
-    if (!visible) { await sleep(500); continue; }
-    await ev(page, () => { const b = document.querySelector('#btn-login-bonus-close, #login-bonus-modal .btn'); if (b) b.click(); }).catch(() => {});
-    await sleep(600);
-    await page.keyboard.press('Escape').catch(() => {});
-    await sleep(400);
-    return;
+/* 島到着直後のお知らせ(ログインボーナス→今日のお知らせカード)をすべて閉じる。
+   カードが開いている間は移動入力が効かないため、歩行確認の前に必ず閉じ切る。 */
+async function closeAnnouncements(page) {
+  const t0 = Date.now();
+  while (Date.now() - t0 < 180000) {
+    const st = await ev(page, () => {
+      const shown = (id) => { const m = document.getElementById(id); return !!m && (m.classList.contains('show') || getComputedStyle(m).display !== 'none'); };
+      return {
+        login: shown('login-bonus-modal'),
+        notice: shown('daily-notice-modal') || !!document.querySelector('#daily-notice-modal.show, .daily-notice-card'),
+        anyModal: !!document.querySelector('.modal-overlay.show'),
+        dlg: typeof dialogueOpen !== 'undefined' ? dialogueOpen : false,
+      };
+    }).catch(() => ({ login: false, notice: false, anyModal: false, dlg: false }));
+    if (!st.login && !st.notice && !st.anyModal && !st.dlg) return;
+    if (st.login) await ev(page, () => { const b = document.querySelector('#btn-login-bonus-close, #login-bonus-modal .btn'); if (b) b.click(); }).catch(() => {});
+    if (st.notice) await ev(page, () => { const b = document.querySelector('#btn-daily-notice-ok, #btn-daily-notice-close, #daily-notice-modal .btn'); if (b) b.click(); }).catch(() => {});
+    if (st.dlg) await ev(page, () => { if (typeof window.advanceDialogue === 'function') window.advanceDialogue(); }).catch(() => {});
+    await sleep(700);
   }
 }
 
@@ -243,7 +250,7 @@ for (const vp of VIEWPORTS) {
     }
     await ev(page, () => document.getElementById('btn-appearance-start').click());
     await waitIslandControllable(page);
-    await closeLoginBonusIfOpen(page);
+    await closeAnnouncements(page);
     await sleep(800);
     await shot(page, vp.name, `${vp.name}-02-island-spawn.png`, `${vp.name}-island-shot`);
 

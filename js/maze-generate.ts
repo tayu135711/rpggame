@@ -2699,6 +2699,9 @@ if (typeof window !== 'undefined') window.showGoldenChestFx = showGoldenChestFx;
 --------------------------------------------------------- */
 interface GoldenChestShowcaseState {
   group: any; gem: any; light: any; pillar: any;
+  ring: any; sparkles: any;
+  sparkleData: Array<{ angle: number; radius: number; speed: number; yOff: number; phase: number }>;
+  lidHinge: any; chestMesh: any; chestGeneration: number;
   start: number; fadeStart: number;
   labelSprite: any;
 }
@@ -2708,6 +2711,11 @@ function cleanupGoldenChestShowcase(sc: GoldenChestShowcaseState): void {
   if (goldenChestShowcase === sc) goldenChestShowcase = null;
   const scene: any = (window as any).scene;
   if (scene && sc.group) scene.remove(sc.group);
+  // 演出中は開いた宝箱を見せ続け、片付けのときに宝箱ごと消す
+  // (シーンが切り替わっていたら旧シーンの宝箱には触らない)
+  if (scene && sc.chestMesh && (typeof mazeSceneGeneration !== 'number' || sc.chestGeneration === mazeSceneGeneration)) {
+    scene.remove(sc.chestMesh);
+  }
   if (sc.group && typeof sc.group.traverse === 'function') {
     sc.group.traverse((obj: any) => {
       if (obj.geometry && typeof obj.geometry.dispose === 'function') obj.geometry.dispose();
@@ -2736,19 +2744,41 @@ function playGoldenChestShowcase(chest: any): void {
   dismissGoldenChestShowcase(true);
   const group = new THREE.Group();
   group.position.copy(chest.mesh.position);
+  // 蓋はショーケース側で開ける (triggerChestOpenAnimation 側の蓋アニメと二重にしない)
+  const lidHinge = chest.mesh.userData ? chest.mesh.userData.lidHinge : null;
+  if (lidHinge) {
+    chest.mesh.userData.goldenShowcaseOwnsLid = true;
+    lidHinge.rotation.x = 0;
+  }
+  // 宝箱の目印マーカーはお宝と重なるので演出中は隠す
+  if (typeof chest.mesh.traverse === 'function') {
+    chest.mesh.traverse((obj: any) => {
+      if (obj && obj.isMesh && obj.position && obj.position.y > 1.5 && obj.material && obj.material.color
+        && typeof obj.material.color.getHex === 'function' && obj.material.color.getHex() === 0xffe45e) obj.visible = false;
+    });
+  }
   // 光の柱
   const pillar = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.34, 0.62, 2.9, 12, 1, true),
+    new THREE.CylinderGeometry(0.42, 0.72, 3.2, 14, 1, true),
     new THREE.MeshBasicMaterial({ color: 0xffd76a, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })
   );
-  pillar.position.y = 1.45;
+  pillar.position.y = 1.6;
   group.add(pillar);
-  // せり上がるお宝 (手に掲げる報酬と同じ金色の八面体)
-  const gem = new THREE.Mesh(
-    new THREE.OctahedronGeometry(0.24, 0),
-    new THREE.MeshStandardMaterial({ color: 0xffd447, emissive: 0xff9a1f, emissiveIntensity: 1.15, flatShading: true })
+  // 宝箱の口で光る輪
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(0.3, 0.56, 28),
+    new THREE.MeshBasicMaterial({ color: 0xffe9a8, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })
   );
-  gem.position.y = 0.72;
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.9;
+  group.add(ring);
+  // せり上がるお宝 (蓋が開くまでは宝箱の中に隠れている)
+  const gem = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.3, 0),
+    new THREE.MeshStandardMaterial({ color: 0xffd447, emissive: 0xff9a1f, emissiveIntensity: 1.3, flatShading: true, transparent: true, opacity: 0 })
+  );
+  gem.position.y = 0.78;
+  gem.visible = false;
   group.add(gem);
   // 後光 (放射グラデーションのスプライト)
   try {
@@ -2764,38 +2794,97 @@ function playGoldenChestShowcase(chest: any): void {
       gctx.fillRect(0, 0, 128, 128);
       const glowTex = new THREE.CanvasTexture(gc);
       const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }));
-      glow.scale.set(1.8, 1.8, 1);
+      glow.scale.set(2.1, 2.1, 1);
       gem.add(glow);
     }
   } catch (e) { /* 後光が作れなくても演出本体は続ける */ }
-  const light = new THREE.PointLight(0xffc860, 0, 8, 2);
-  light.position.y = 1.2;
+  // キラキラ粒子 (お宝の周りを漂う)
+  const sparkleData: Array<{ angle: number; radius: number; speed: number; yOff: number; phase: number }> = [];
+  const sparklePositions = new Float32Array(22 * 3);
+  for (let i = 0; i < 22; i++) {
+    sparkleData.push({
+      angle: (i / 22) * Math.PI * 2 + (i % 5) * 0.37,
+      radius: 0.34 + (i % 7) * 0.07,
+      speed: 0.7 + (i % 4) * 0.22,
+      yOff: -0.3 + (i % 6) * 0.14,
+      phase: i * 1.37,
+    });
+  }
+  const sparkleGeo = new THREE.BufferGeometry();
+  sparkleGeo.setAttribute('position', new THREE.BufferAttribute(sparklePositions, 3));
+  const sparkles = new THREE.Points(sparkleGeo, new THREE.PointsMaterial({
+    color: 0xffe9a8, size: 0.12, transparent: true, opacity: 0,
+    blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true,
+  }));
+  sparkles.frustumCulled = false;
+  group.add(sparkles);
+  const light = new THREE.PointLight(0xffc860, 0, 9, 2);
+  light.position.y = 1.1;
   group.add(light);
   scene.add(group);
-  const sc: GoldenChestShowcaseState = { group, gem, light, pillar, start: performance.now(), fadeStart: 0, labelSprite: null };
+  const sc: GoldenChestShowcaseState = {
+    group, gem, light, pillar, ring, sparkles, sparkleData, lidHinge,
+    chestMesh: chest.mesh,
+    chestGeneration: (typeof mazeSceneGeneration === 'number' ? mazeSceneGeneration : -1),
+    start: performance.now(), fadeStart: 0, labelSprite: null,
+  };
   goldenChestShowcase = sc;
   const DURATION = 2400;
+  const LID_MS = 520;
+  const RISE_START = 240;
+  const RISE_MS = 1000;
+  const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
+  const easeOutBack = (t: number) => { const c = 1.35; const u = t - 1; return 1 + (c + 1) * u * u * u + c * u * u; };
   const animateShowcase = () => {
     if (goldenChestShowcase !== sc) return; // 差し替え・片付け済み
+    if (typeof mazeSceneGeneration === 'number' && sc.chestGeneration !== mazeSceneGeneration) { cleanupGoldenChestShowcase(sc); return; }
     const now = performance.now();
     const elapsed = now - sc.start;
-    const riseT = Math.min(1, elapsed / 1100);
-    const rise = 1 - Math.pow(1 - riseT, 3);
-    const bob = elapsed > 1100 ? Math.sin((elapsed - 1100) / 280) * 0.07 : 0;
-    sc.gem.position.y = 0.72 + rise * 1.35 + bob;
-    sc.gem.rotation.y += 0.055;
+    // 1) 蓋が開く (少し行き過ぎてから収まる)
+    if (sc.lidHinge) {
+      const lidT = clamp01(elapsed / LID_MS);
+      sc.lidHinge.rotation.x = -2.02 * easeOutBack(lidT);
+    }
+    // 2) お宝が宝箱の中からせり上がり、宝箱の上に浮かぶ
+    const riseT = clamp01((elapsed - RISE_START) / RISE_MS);
+    const rise = easeOutBack(riseT);
+    const floatT = Math.max(0, elapsed - (RISE_START + RISE_MS));
+    const bob = floatT > 0 ? Math.sin(floatT / 330) * 0.09 : 0;
+    sc.gem.visible = elapsed >= RISE_START;
+    sc.gem.position.y = 0.78 + rise * 1.24 + bob;
+    sc.gem.scale.setScalar(0.35 + 0.65 * clamp01(riseT * 1.6));
+    sc.gem.rotation.y = elapsed * 0.0028;
+    sc.gem.rotation.x = Math.sin(elapsed / 520) * 0.12;
     sc.light.position.y = sc.gem.position.y;
-    const fadeIn = Math.min(1, elapsed / 250);
+    const fadeIn = clamp01(elapsed / 220);
     let fadeOut = 1;
     if (sc.fadeStart) fadeOut = Math.max(0, 1 - (now - sc.fadeStart) / 180);
     else if (elapsed > DURATION - 350) fadeOut = Math.max(0, (DURATION - elapsed) / 350);
     const k = fadeIn * fadeOut;
-    sc.pillar.material.opacity = 0.34 * k;
-    sc.light.intensity = 1.7 * k;
+    const riseK = clamp01(riseT);
+    sc.pillar.material.opacity = 0.36 * k * (0.35 + 0.65 * riseK);
+    const pillarScale = 0.55 + 0.45 * riseK;
+    sc.pillar.scale.set(pillarScale, 1, pillarScale);
+    sc.ring.material.opacity = 0.5 * k * (1 - riseK * 0.45);
+    const ringScale = 0.75 + riseK * 0.75 + (floatT > 0 ? Math.sin(floatT / 300) * 0.05 : 0);
+    sc.ring.scale.set(ringScale, ringScale, 1);
+    sc.light.intensity = 2.0 * k;
+    sc.gem.material.opacity = k;
     if (sc.labelSprite) sc.labelSprite.material.opacity = k;
     sc.gem.traverse((obj: any) => {
       if (obj.isSprite && obj !== sc.labelSprite) obj.material.opacity = 0.9 * k;
     });
+    // 3) キラキラ粒子がお宝の周りを漂う
+    if (sc.sparkles && sc.sparkleData) {
+      const pos = sc.sparkles.geometry.attributes.position;
+      sc.sparkleData.forEach((s, i) => {
+        const a = s.angle + (elapsed / 1000) * s.speed;
+        pos.setXYZ(i, Math.cos(a) * s.radius, sc.gem.position.y + s.yOff + Math.sin(elapsed / 300 + s.phase) * 0.06, Math.sin(a) * s.radius);
+      });
+      pos.needsUpdate = true;
+      sc.sparkles.material.opacity = 0.95 * k * clamp01(riseT * 2);
+      sc.sparkles.visible = elapsed >= RISE_START;
+    }
     if ((sc.fadeStart && fadeOut <= 0) || elapsed >= DURATION) { cleanupGoldenChestShowcase(sc); return; }
     requestAnimationFrame(animateShowcase);
   };
@@ -2831,8 +2920,8 @@ function attachChestShowcaseLabel(_icon: string, name: string): void {
     ctx.fillText(name, 160, 45, 292);
     const tex = new THREE.CanvasTexture(canvas);
     const label = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
-    label.position.set(0, 0.44, 0);
-    label.scale.set(1.2, 0.33, 1);
+    label.position.set(0, 0.52, 0);
+    label.scale.set(1.45, 0.4, 1);
     sc.gem.add(label);
     sc.labelSprite = label;
   } catch (e) { /* ラベルが付けられなくても演出本体は続ける */ }
@@ -3117,7 +3206,10 @@ function openChest(chest: MazeChest): void {
 
   setTimeout(() => {
     const sameScene = mazeSceneGeneration === chestGeneration;
-    if (window.scene) window.scene.remove(chest.mesh);
+    // 金の宝箱・ボス報酬箱は、お宝が浮かぶ間も開いた宝箱を見せるため
+    // ショーケースの片付け (cleanupGoldenChestShowcase) で宝箱を消す
+    const keepChestForShowcase = (chest.isGolden || chest.isBossReward) && !!goldenChestShowcase;
+    if (!keepChestForShowcase && window.scene) window.scene.remove(chest.mesh);
     // 2026/12/06 変更(宝箱レア度): 報酬は「カテゴリを1つだけ引いて1品だけ」(例外なし)。
     // ブロンズ=コイン/消耗アイテム/装備(★2まで)、銀=回復薬寄り/コイン多め/装備(★3まで)、
     // 金=家具/装備(進行ティア)/目玉/コイン大。
@@ -3406,7 +3498,6 @@ function openChest(chest: MazeChest): void {
     // 以前あった「証＋装備1品」の二重付与は廃止し、どの宝箱も1品だけを出す。
     if (chest.isGolden || chest.isBossReward) {
       if (typeof window.setChestRewardShowcase === 'function') window.setChestRewardShowcase(showcaseIcon, showcaseName);
-      attachChestShowcaseLabel(showcaseIcon, showcaseName);
     }
     // 2026/12/03 追加: 金の宝箱だけの特別演出。報酬が確定したこのタイミングで、専用効果音
     // 「ピコーン」(SFX.goldChest)と、中身のアイコンが中央にポップする演出を出す。
@@ -3671,7 +3762,7 @@ function showLootRevealQueueThen(lootQueue: any[], onDone: () => void): void {
     if (iconEl) { if (item.iconHtml) iconEl.innerHTML = item.iconHtml; else iconEl.textContent = item.icon; }
     if (nameEl) nameEl.textContent = item.label;
     box.style.display = 'flex';
-    if (typeof window.SFX !== 'undefined' && typeof window.SFX.gacha === 'function') window.SFX.gacha();
+    if (typeof window.SFX !== 'undefined' && typeof window.SFX.fanfare === 'function') window.SFX.fanfare();
   };
 
   if (btn) {
@@ -3729,7 +3820,8 @@ let openingChestAnims: any[] = [];
 
 function triggerChestOpenAnimation(chest: any): void {
   const hinge = chest.mesh.userData.lidHinge;
-  if (hinge) {
+  // 金の宝箱・ボス報酬箱の蓋はショーケース側で開ける (二重に回さない)
+  if (hinge && !chest.mesh.userData.goldenShowcaseOwnsLid) {
     openingChestAnims.push({ hinge, start: performance.now(), duration: 550 });
   }
 

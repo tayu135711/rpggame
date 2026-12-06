@@ -266,7 +266,7 @@ if (fxSrc) {
   let showFx = null;
   try {
     showFx = new Function('document', 'window',
-      'let goldenChestFxTimer = 0;\nlet goldenChestFxDismiss = null;\nfunction dismissGoldenChestShowcase() {}\n' + stripTypes(fxSrc) + '\nreturn showGoldenChestFx;'
+      'let goldenChestFxTimer = 0; let goldenChestFxDismiss = null; function dismissGoldenChestShowcase() {}\n' + stripTypes(fxSrc) + '\nreturn showGoldenChestFx;'
     )(fakeDocument, fakeWindow);
     check('showGoldenChestFx を動かせる', typeof showFx === 'function');
   } catch (err) {
@@ -296,7 +296,7 @@ if (fxSrc) {
     let noThrow = true;
     try {
       const emptyShow = new Function('document', 'window',
-        'let goldenChestFxTimer = 0;\n' + stripTypes(fxSrc) + '\nreturn showGoldenChestFx;'
+        'let goldenChestFxTimer = 0; let goldenChestFxDismiss = null; function dismissGoldenChestShowcase() {}\n' + stripTypes(fxSrc) + '\nreturn showGoldenChestFx;'
       )({ getElementById: () => null }, fakeWindow);
       emptyShow('👑', 'x', '');
     } catch (err) { noThrow = false; }

@@ -416,13 +416,13 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
   // 2026/12/03 追加(dq): 壁から飛び出す板チョコ。迷宮のチョコの壁に擬態している。
   // ミミックと同じくらいの強さで、ステージに合わせて spawnChocoBar が baseHp/atk を上書きする。
   // 壁からしか出ないが、捕獲できる(図鑑に載る)。進化はしない。手足は付けない。
-  // 注意: レア食材ガチャ(ダイヤ10)のプールは「捕獲できる全種族」なので、板チョコも対象に入る。
+  // 注意: 捕獲できる全種族が食材合成の素材にもなるため、板チョコも対象に入る。
   // 合成の対象にはならない(STAGE_MOB_TYPE_IDX / STAGE_BOSS_TYPE_IDX のプールにいないため)。
   { name: '板チョコ', color: 0x6b3a1f, build: buildChocoBar, baseHp: 60, captureBaseHp: 54, atk: 9, catchMod: 1.0, element: 'dark',
     fleeResistance: 0.3, moveName: 'チョコパンチ' },
   // 2026/12/04 追加(eb): 菌王ビブリオ大王の「仮の姿」(idx 68)。ステージ17の最終戦で
   // 最初に戦う導入の形態。タケオに取りついた黒いしぶきと、カニロードを操っていた
-  // 寄生虫の正体。菌の形態より弱め。捕獲不可(レア食材ガチャの対象にもならない)。
+  // 寄生虫の正体。菌の形態より弱め。捕獲不可。
   { name: '寄生虫ビブリオ', color: 0x2e2438, build: buildParasiteVibrio, baseHp: 380, captureBaseHp: 342, atk: 38, catchMod: 0.3, element: 'dark',
     uncatchable: true, fleeResistance: 0.97, bodySlam: false, captureRarityTier: 'apex', moveName: 'くろいしぶき', ultimateMotion: 'breath',
     // 必殺技は lifesteal(宿主から栄養を吸う寄生虫らしさ。dw の「1種類につき最大2体」を守るため poison にはしない)

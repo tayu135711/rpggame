@@ -64,9 +64,9 @@ console.log('--- 過去の修正: do / ds / dt ---');
 // ds M3: 確認ダイアログの上書き競合
 check('ds M3: 開いている最中の openConfirmDialog は false を返す', /if \(confirmDialogOpen\) return false;/.test(confirmDialogSrc));
 check('ds M3: 呼び出し側は true のときだけ promptOpen を立てる旨の注記がある', confirmDialogSrc.includes('true が返ったときだけ'));
-// ds E2: プレミアムそうびガチャに確認
-check('ds E2: ガチャの「ひく」は confirmDiamondPurchase を通す', islandFusion.includes('confirmDiamondPurchase') && islandFusion.includes('プレミアムそうびガチャを'));
-check('ds E2: ガチャ演出中は ひく/とじる を disabled にする', islandFusion.includes('pullBtn.disabled') && islandFusion.includes('closeBtn.disabled'));
+// ds E2: 栄養装備の直接購入に確認(2026/12/06 ガチャ削除で置き換え)
+check('ds E2: 栄養装備の購入は confirmDiamondPurchase を通す', islandShop.includes('confirmDiamondPurchase') && islandShop.includes('buyNutritionEquip'));
+check('ds E2: ガチャの入口・演出が無い', !islandFusion.includes('btn-gacha-pull') && !islandFusion.includes('executeEquipGachaPull'));
 // ds E3: 合成に確認
 {
   const body = fnBody(islandFusion, 'executeFusion');
@@ -94,15 +94,17 @@ for (const fn of ['buyPotion', 'buyRevive', 'buyMpPotion', 'buyTierItem', 'buyDe
   const body = fnBody(islandShop, fn);
   check(`${fn}: coins 残高チェックが coins -= より前`, !!body && body.indexOf('coins <') >= 0 && body.indexOf('coins <') < body.indexOf('coins -='));
 }
-for (const fn of ['buyCatchInsurance', 'buyExpBoost', 'buySweetScent', 'buyRareFoodGacha']) {
+for (const fn of ['buyCatchInsurance', 'buyExpBoost', 'buySweetScent', 'buyNutritionEquip']) {
   const body = fnBody(islandShop, fn);
   check(`${fn}: diamonds 残高チェックが diamonds -= より前`, !!body && body.indexOf('diamonds <') >= 0 && body.indexOf('diamonds <') < body.indexOf('diamonds -='));
 }
 // 2026/12/06 宝箱レア度: ウィルオウィスプは金の宝箱入手に移行し、購入関数は廃止された
 check('buyWillOWispDecoration は廃止されている(金の宝箱入手に移行)', !fnBody(islandShop, 'buyWillOWispDecoration'));
-check('buyRareFoodGacha: プールが空ならダイヤを減らさず返す', (() => {
-  const body = fnBody(islandShop, 'buyRareFoodGacha');
-  return !!body && body.indexOf('if (!pool.length)') < body.indexOf('diamonds -= price');
+// 2026/12/06 ガチャ削除: レア食材ガチャの購入関数も廃止された
+check('buyRareFoodGacha は廃止されている(ガチャ削除)', !fnBody(islandShop, 'buyRareFoodGacha'));
+check('buyNutritionEquip: 残高チェックで止まれば装備を増やさない', (() => {
+  const body = fnBody(islandShop, 'buyNutritionEquip');
+  return !!body && body.indexOf('diamonds < price') < body.indexOf('playerEquipInventory.push');
 })());
 // 売却: 装備中は売れない・存在しない装備は売れない
 {

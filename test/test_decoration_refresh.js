@@ -221,7 +221,7 @@ check('ブロンズは☆2・銀は☆3の上限(rollRarityCapped の段階化)'
 }
 check('金の宝箱が rollGoldenChestRarity(ステージ番号) を使う',
   maze.includes('rollGoldenChestRarity(currentStageNo)'));
-check('装備ガチャ・でんぱガチャは段階表の対象外(rollRarity本体は変わらない)',
+check('段階表の対象外の抽選(rollRarity本体)は変わらない',
   config.includes('function rollRarity(): Rarity') && config.includes('const RARITY_WEIGHTS = [40, 30, 18, 9, 3]'));
 
 console.log('\n[decoration-refresh] 入手ルート');

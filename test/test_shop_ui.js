@@ -118,17 +118,20 @@ check('合成屋: パネルと候補グリッドのスクロール位置を戻�
 // --- 4. ダイヤ購入の確認 ---
 check('ダイヤ購入の確認ヘルパー confirmDiamondPurchase がある',
   /function confirmDiamondPurchase\(/.test(shopSrc) && /openConfirmDialog/.test(shopSrc));
-for (const [label, fn] of [['もういっかい！', 'buyCatchInsurance'], ['けいけんブースト', 'buyExpBoost'], ['レア食材ガチャ', 'buyRareFoodGacha'], ['あまい香り', 'buySweetScent']]) {
+for (const [label, fn] of [['もういっかい！', 'buyCatchInsurance'], ['けいけんブースト', 'buyExpBoost'], ['あまい香り', 'buySweetScent']]) {
   check(`ダイヤ商品「${label}」は確認を挟んでから買う`, new RegExp(`confirmDiamondPurchase\\([^;]*${fn}\\)`).test(shopSrc));
   check(`買う処理 ${fn} 自体は残っている`, new RegExp(`function ${fn}\\(`).test(shopSrc));
 }
 
-// --- 5. ガチャ(2026/12/03 変更: 通常そうびガチャは廃止。プレミアムだけ残す) ---
-check('通常ガチャのタブ(tab-equip)が index.html に無い', !/id="tab-equip"/.test(html));
-check('通常ガチャの入口 openGachaModal が無い', !/function openGachaModal\(/.test(shopSrc));
-check('プレミアムガチャの入口 openPremiumEquipGacha が残っている', /function openPremiumEquipGacha\(/.test(fusionSrc));
-check('ガチャをひく処理はダイヤ(プレミアム)だけを使う',
-  /diamonds < GACHA_COST_PREMIUM_EQUIP/.test(fusionSrc) && !/GACHA_COST_EQUIP/.test(fusionSrc) && !/coins -= GACHA_COST_EQUIP/.test(fusionSrc));
+// --- 5. ガチャ削除(2026/12/06: ガチャはすべて廃止。栄養装備は直接購入) ---
+check('ガチャモーダルが index.html に無い', !/id="gacha-modal"/.test(html) && !/btn-gacha-pull/.test(html));
+check('ガチャの入口 openGachaModal / openPremiumEquipGacha が無い',
+  !/function openGachaModal\(/.test(shopSrc) && !/function openPremiumEquipGacha\(/.test(fusionSrc));
+check('栄養の余韻つき星4装備は部位を選んで直接買える',
+  /btn-buy-nutrition-equip-head/.test(shopSrc) && /btn-buy-nutrition-equip-body/.test(shopSrc)
+  && /btn-buy-nutrition-equip-feet/.test(shopSrc) && /function buyNutritionEquip\(/.test(shopSrc));
+check('栄養装備の購入も確認を挟む',
+  /confirmDiamondPurchase\([^;]*buyNutritionEquip/.test(shopSrc));
 
 // --- 6. 村の店モーダルのボタン ---
 check('村の店: 買うボタンが min-height:44px', /min-width:92px;min-height:44px;/.test(villageSrc));

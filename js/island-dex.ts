@@ -1770,7 +1770,7 @@ window.checkIslandMenuUnlockTutorials = checkIslandMenuUnlockTutorials;
 document.getElementById('btn-open-party')!.addEventListener('click', () => {
   renderPartyRoster({ locked: false });
   partyModal.style.display = 'flex';
-  if (typeof playBgm === 'function') playBgm(BGM_PATHS.gachaBox);
+  if (typeof playBgm === 'function') playBgm(BGM_PATHS.box);
 });
 
 // 2026/12/05 追加: 島メニューの「みため」。新規開始時と同じ選択画面を島からも開けるようにし、
@@ -1840,6 +1840,8 @@ function openRetireConfirmDialog(): void {
     // battleState が無いので、この呼び出しは何もせず安全に通過する。
       // 2026/12/03 追加(dn・ボスラッシュ): ラッシュ中のリタイアは、戦闘を終える前に記録を確定する。
       if (typeof window !== 'undefined' && typeof window.onBossRushRetire === 'function') window.onBossRushRetire();
+      // 2026/12/06 追加: 海上戦闘中のリタイアは、島へ戻る前に航行を畳む (対象外では何もしない)
+      if (typeof window !== 'undefined' && typeof (window as any).onSeaBattleRetire === 'function') (window as any).onSeaBattleRetire();
       if (window.battleState && typeof window.endBattle === 'function') window.endBattle();
       openIslandOverlay();
       showToast('しまに もどったよ');
@@ -2221,7 +2223,7 @@ function showDexNewRegistration(type: any, onClose?: (() => void) | null): void 
   `;
   // 豆知識もキャッチコピーも無いときは、空の枠だけが残らないよう枠ごと隠す
   triviaEl.style.display = triviaEl.textContent.trim() ? '' : 'none';
-  if (typeof SFX !== 'undefined' && typeof SFX.gacha === 'function') SFX.gacha();
+  if (typeof SFX !== 'undefined' && typeof SFX.fanfare === 'function') SFX.fanfare();
 
   const el = document.getElementById('dex-new-registration')! as
     HTMLElement & { _pendingOnClose?: (() => void) | null };

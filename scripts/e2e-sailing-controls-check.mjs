@@ -267,7 +267,7 @@ try {
       const s = await sailState();
       const predicted = angDiff(s.heading + s.turnVel * 0.18, Math.PI / 2);
       console.log(`  [trace-east] heading=${s.heading.toFixed(3)} turnVel=${s.turnVel.toFixed(3)} camYaw=${s.camYaw.toFixed(3)} speed=${s.speed.toFixed(2)} predicted=${predicted.toFixed(3)}`);
-      if (predicted <= 0.02) break;
+      if (predicted >= -0.02) break; // angDiff は (目標-現在) なので 0 へ下から近づく
       if (Date.now() - t0 > 300000) throw new Error(`東へ旋回 が時間内に満たされない: ${JSON.stringify(s)}`);
       await sleep(100);
     }
@@ -297,9 +297,9 @@ try {
   while (Date.now() - t0 < 300000) {
     const s = await sailState();
     const d = angDiff(s.heading, Math.PI);
-    // 惰性で止まる予測点 (heading + turnVel×τ) が北に達したら離す
-    if (!released && d + s.turnVel * 0.18 >= 0) { await page.keyboard.up('a'); released = true; }
-    if (released && d > 0) maxOvershoot = Math.max(maxOvershoot, d); // 離した後に π を越えた分
+    // 惰性で止まる予測点 (heading + turnVel×τ) が北に達したら離す (d は 目標-現在)
+    if (!released && d - s.turnVel * 0.18 <= 0) { await page.keyboard.up('a'); released = true; }
+    if (released && d < 0) maxOvershoot = Math.max(maxOvershoot, -d); // 離した後に π を越えた分
     if (released && Math.abs(s.turnVel) < 0.05) { settled = Math.abs(d) < 0.15; break; }
     await sleep(100);
   }

@@ -576,7 +576,9 @@ async function driveBattle(plan, timeoutMs = 300000) {
       // 村テストと同じ流儀: 探索ループが止まっていた直後の入力抑制(350ms)を
       // 抜けるまで updateVillageTown を回し続けてからキーを押す
       for (let i = 0; i < 24; i++) { ev(`updateVillageTown();`); await sleep(25); }
-      ev(`window.keys['z'] = true; updateVillageTown(); window.keys['z'] = false; updateVillageTown();`);
+      // 環境負荷で update 間隔が120msを超えると抑制が再武装され、回し続けても
+      // 抜けられない。押す直前に抑制を外す (ドア入場の確認が目的のため)。
+      ev(`vtSuppressUntil = 0; window.keys['z'] = true; updateVillageTown(); window.keys['z'] = false; updateVillageTown();`);
       await sleep(650); // ドア遷移の暗転(vtBusy)が終わるまで待つ
     };
     const vtStand = (t, dz = 0) => ev(`player.position.set(${t.x}, 0, ${t.z + dz});`);

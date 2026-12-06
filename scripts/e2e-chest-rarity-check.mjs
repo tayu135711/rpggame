@@ -71,18 +71,24 @@ try {
     try { await page.goto(BASE, { waitUntil: 'domcontentloaded', timeout: 180000 }); break; }
     catch (e) { if (attempt === 2) throw e; logLine('  [retry] goto: ' + String(e).slice(0, 120)); await sleep(3000); }
   }
-  await page.waitForSelector('#btn-title-new', { state: 'visible', timeout: 240000 });
-  await ev(() => document.getElementById('btn-title-new').click());
-  for (let i = 0; i < 20; i++) {
-    const st = await ev(() => ({
-      confirm: window.confirmDialogOpen === true,
-      appearance: document.getElementById('appearance-modal')?.classList.contains('show'),
-    }));
-    if (st.appearance) break;
-    if (st.confirm) { await ev(() => document.getElementById('btn-generic-confirm-yes').click()); break; }
-    await sleep(500);
+  // タイトル画面刷新 (スプラッシュ→タイトル) と混雑環境に合わせ、
+  // main側E2Eと同じポーリング+DOMクリック方式で進める
+  {
+    const t0 = Date.now();
+    for (;;) {
+      if (Date.now() - t0 > 300000) throw new Error('タイトルから新規開始に進めない');
+      const st = await ev(() => ({
+        confirm: window.confirmDialogOpen === true,
+        appearance: document.getElementById('appearance-modal')?.classList.contains('show'),
+        titleBtn: !!document.getElementById('btn-title-new'),
+      })).catch(() => null);
+      if (st && st.appearance) break;
+      if (st && st.confirm) { await ev(() => document.getElementById('btn-generic-confirm-yes').click()).catch(() => {}); }
+      else if (st && st.titleBtn) { await ev(() => document.getElementById('btn-title-new').click()).catch(() => {}); }
+      await sleep(3000);
+    }
   }
-  await page.waitForSelector('#btn-appearance-start', { state: 'visible', timeout: 240000 });
+  await page.waitForSelector('#btn-appearance-start', { state: 'attached', timeout: 240000 });
   await ev(() => document.getElementById('btn-appearance-start').click());
   {
     const t0 = Date.now();
@@ -253,8 +259,19 @@ try {
   await ev(() => { saveGame(false); });
   await sleep(600);
   await page.reload({ waitUntil: 'domcontentloaded', timeout: 180000 });
-  await page.waitForSelector('#btn-title-continue', { state: 'visible', timeout: 240000 });
-  await ev(() => document.getElementById('btn-title-continue').click());
+  {
+    const t0 = Date.now();
+    for (;;) {
+      if (Date.now() - t0 > 300000) throw new Error('つづきからを押せない');
+      const st = await ev(() => ({
+        cont: !!document.getElementById('btn-title-continue'),
+        island: (() => { const o = document.getElementById('island-overlay'); return !!o && o.style.display !== 'none'; })(),
+      })).catch(() => null);
+      if (st && st.island) break;
+      if (st && st.cont) { await ev(() => document.getElementById('btn-title-continue').click()).catch(() => {}); }
+      await sleep(3000);
+    }
+  }
   {
     const t0 = Date.now();
     for (;;) {

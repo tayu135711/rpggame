@@ -2658,10 +2658,19 @@ function startSeaBattle(ship: SailEnemyShipState): void {
   } else if (typeof startBattle === 'function') {
     startBattle(enemy);
   }
-  // 保険: 何らかの理由で戦闘が始まらなかったら、航行へ戻す
-  window.setTimeout(() => {
+  // 保険: 何らかの理由で戦闘が始まらなかったら、航行へ戻す。
+  // 低FPS環境では戦闘開始まで時間がかかるため、戦闘状態か戦闘画面が見えたら
+  // 見張りを止め、30秒たっても始まらなければ戻す。
+  const watchdogStart = performance.now();
+  const watchdog = (): void => {
     if (!seaBattleActive) return;
-    if (typeof window !== 'undefined' && (window as any).battleState) return;
+    const battleOverlay = document.getElementById('battle-overlay');
+    const battleVisible = !!battleOverlay && battleOverlay.style.display !== 'none' && battleOverlay.getClientRects().length > 0;
+    if ((typeof window !== 'undefined' && (window as any).battleState) || battleVisible) return;
+    if (performance.now() - watchdogStart < 30000) {
+      window.setTimeout(watchdog, 2000);
+      return;
+    }
     seaBattleActive = false;
     seaBattlePending = false;
     seaBattleShip = null;
@@ -2671,7 +2680,8 @@ function startSeaBattle(ship: SailEnemyShipState): void {
       sailRestoreIslandViewAfterBattle();
       ship.immunityUntil = performance.now() + 5000;
     }
-  }, 3000);
+  };
+  window.setTimeout(watchdog, 3000);
 }
 
 /** 勝利 (全滅させた / 全員つかまえた) の記録。実際の沈没・離脱は戦闘終了後に行う */

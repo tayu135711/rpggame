@@ -2702,15 +2702,15 @@ test('島デコ: 設置済みデコを解放済みの空きスポットへ移動
   const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
   const decoration = fs.readFileSync(path.join(__dirname, '..', 'js', 'island-decoration.ts'), 'utf8');
   const css = fs.readFileSync(path.join(__dirname, '..', 'css', 'style.css'), 'utf8');
-  assert.ok(html.includes('id="btn-decoration-editor-move"'), '場所をかえるボタンがある');
-  assert.ok(decoration.includes('decorationMoveSourceSlotId'), '移動元を保持する');
-  assert.ok(decoration.includes('空いているスポットを えらんでね'), '占有済みスポットへの誤移動を防ぐ');
+  assert.ok(html.includes('id="btn-decoration-editor-move"'), '動かすボタンがある');
+  assert.ok(decoration.includes('decorationPlacementSource') && decoration.includes("startDecorationPlacement('move'"), '移動元を配置プレビューで保持する');
+  assert.ok(decoration.includes('このスポットにはもう置いてあるよ'), '占有済みスポットへの誤移動を防ぐ');
   assert.ok(decoration.includes('moveDecorationToSlot') && decoration.includes('registerIslandDynamicObstacle'), '移動後の配置と当たり判定を更新する');
   assert.ok(decoration.includes('saveGame(false)'), '移動結果を保存する');
   const rotatePanel = html.match(/<div id="decoration-rotate-panel"[^>]*>/)?.[0] || '';
-  assert.ok(!rotatePanel.includes('bottom:'), '回転パネルの位置をインラインで固定しない');
-  assert.ok(css.includes('body.decoration-editing #decoration-rotate-panel { bottom: max(160px'), 'PCで操作バーの上に回転パネルを配置する');
-  assert.ok(css.includes('body.decoration-editing #decoration-rotate-panel { bottom: max(176px'), 'スマホで操作バーの上に回転パネルを配置する');
+  assert.ok(!rotatePanel.includes('bottom:'), '配置パネルの位置をインラインで固定しない');
+  assert.ok(css.includes('.decoration-placement-panel') && css.includes('bottom: max(76px'), 'PCで縮んだ操作バーの上に配置パネルを配置する');
+  assert.ok(css.includes('bottom: max(72px'), 'スマホ横持ちでも縮んだ操作バーの上に配置パネルを配置する');
 });
 
 test('島デコ: 噴水・岩に加えて街灯・ベンチ・ヤシの木を移動して保存できる', () => {
@@ -2720,7 +2720,7 @@ test('島デコ: 噴水・岩に加えて街灯・ベンチ・ヤシの木を移
   assert.ok(scene.includes("id: `lamp-${index}`") && scene.includes("id: `bench-${index}`") && scene.includes("id: `tree-${index}`"), '景観物が可動対象として登録される');
   assert.ok(scene.includes('props: Record<string, { x: number; z: number }>') && scene.includes('props,') && scene.includes('state?.props'), '景観物の位置がセーブ・ロード対象になる');
   assert.ok(scene.includes('island-decoration:${id}') && stage.includes('movableDecorationTargets.forEach'), '移動後の障害物位置も更新される');
-  assert.ok(decoration.includes('DECORATION_SLOTS.some') && decoration.includes('source.id.startsWith(\'boundary-rock-\')'), '固定スポットを避け、外周の岩だけ外周に沿って移動する');
+  assert.ok(decoration.includes('DECORATION_SLOTS.some') && decoration.includes("target.id.startsWith('boundary-rock-')"), '固定スポットを避け、外周の岩だけ外周に沿って移動する');
   assert.ok(scene.includes('islandShop.position.set(-6.5, 0, -2.6)') && scene.includes('islandHouse.position.set(6.5, 0, -2.6)'), '店や家の建物は移動対象に含めない');
 });
 

@@ -4046,44 +4046,153 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
 .island-menu-action { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 #btn-decoration-mode.active { background: var(--green); color: var(--white); }
 
-/* 2026/10/26: デコモードは歩き回る画面から、島を見下ろしてスポットを選ぶ編集画面へ変更。 */
+/* 2026/12/06 刷新: 家具選択→場所プレビュー→確定の手順を常に見せる編集UI。
+   操作バーは下部に固定し、家具シートと配置バーはその上に重ねて島を見失わない。 */
 .decoration-editor-toolbar {
   position: fixed;
   left: 50%;
-  bottom: max(28px, calc(env(safe-area-inset-bottom, 0px) + 18px));
+  bottom: max(10px, env(safe-area-inset-bottom, 0px));
   transform: translateX(-50%);
   z-index: var(--z-hud);
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px 14px;
-  width: min(96vw, 820px);
-  padding: 10px 14px;
+  flex-direction: column;
+  gap: 6px;
+  width: min(98vw, 980px);
+  max-height: 30vh;
+  padding: 8px 10px;
   box-sizing: border-box;
   color: var(--c-amber-50);
-  background: rgba(22, 47, 58, .92);
+  background: rgba(22, 47, 58, .94);
   border: 2px solid rgba(255, 214, 101, .88);
   border-radius: 16px;
   box-shadow: 0 5px 0 rgba(20, 35, 42, .45), 0 8px 24px rgba(0, 0, 0, .22);
   pointer-events: auto;
 }
-.decoration-editor-heading { min-width: 0; flex: 1 1 300px; display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; }
+.decoration-editor-main { display: flex; align-items: center; justify-content: space-between; gap: 8px 14px; min-width: 0; }
+.decoration-editor-heading { min-width: 0; flex: 1 1 auto; display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 9px; }
 .decoration-editor-title { font-weight: 950; font-size: 15px; white-space: nowrap; }
-#decoration-editor-selection { min-width: 0; flex: 1 1 180px; overflow-wrap: anywhere; font-size: 12px; opacity: .86; }
-.decoration-editor-actions { display: flex; flex: 0 1 auto; flex-wrap: wrap; gap: 7px; }
-.decoration-editor-actions .btn { padding: 7px 11px; font-size: 12px; }
+#decoration-editor-selection { min-width: 0; overflow-wrap: anywhere; font-size: 13px; font-weight: 850; }
+#decoration-editor-status { min-width: 0; overflow-wrap: anywhere; font-size: 12px; opacity: .88; }
+.decoration-editor-meta { flex: 0 0 auto; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
+.decoration-steps { display: flex; gap: 4px; }
+.decoration-step { padding: 3px 7px; border: 1px solid rgba(255,255,255,.35); border-radius: 999px; font-size: 11px; font-weight: 900; opacity: .55; white-space: nowrap; }
+.decoration-step.active { background: var(--c-amber-300); color: var(--c-violet-950); border-color: var(--c-amber-300); opacity: 1; }
+.decoration-step.done { background: var(--c-green-700); color: var(--white); border-color: var(--c-green-700); opacity: 1; }
+#decoration-save-state { font-size: 11px; font-weight: 800; opacity: .82; white-space: nowrap; }
+.decoration-editor-actions { display: flex; gap: 7px; overflow-x: auto; padding-bottom: 1px; scrollbar-width: thin; }
+.decoration-editor-actions .btn,
+.decoration-picker-foot .btn,
+.decoration-placement-actions .btn,
+.decoration-guide .btn { min-height: 44px; padding: 8px 13px; font-size: 13px; white-space: nowrap; }
+.decoration-editor-actions .btn:disabled,
+.decoration-placement-actions .btn:disabled { opacity: .45; filter: grayscale(.35); }
+.decoration-editor-toolbar.is-picker-open { display: none !important; }
+.decoration-editor-toolbar.is-placement .decoration-editor-actions { display: none; }
 #btn-decoration-editor-remove { background: var(--c-red-600b); color: var(--white); }
 #btn-decoration-editor-close { background: var(--c-amber-200); color: var(--c-violet-950); }
 body.decoration-editing #island-canvas { cursor: crosshair; }
-body.decoration-editing #decoration-rotate-panel { bottom: max(160px, calc(env(safe-area-inset-bottom, 0px) + 150px)); }
+body.decoration-editing #mobile-controls { display: none !important; }
+
+.decoration-guide {
+  position: fixed;
+  left: 50%;
+  top: max(54px, calc(env(safe-area-inset-top, 0px) + 44px));
+  transform: translateX(-50%);
+  z-index: calc(var(--z-hud) + 4);
+  width: min(94vw, 580px);
+  box-sizing: border-box;
+  padding: 10px 12px;
+  color: var(--c-violet-950);
+  background: rgba(255, 248, 220, .97);
+  border: 2px solid var(--c-amber-500);
+  border-radius: 16px;
+  box-shadow: 0 6px 24px rgba(0,0,0,.24);
+  text-align: center;
+}
+.decoration-guide-title { font-size: 15px; font-weight: 950; }
+.decoration-guide-steps { display: flex; justify-content: center; flex-wrap: wrap; gap: 6px 14px; margin: 7px 0 9px; padding: 0; list-style: none; font-size: 13px; font-weight: 800; }
+.decoration-guide-steps b { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%; background: var(--c-amber-400); }
+
+.decoration-picker-panel {
+  position: fixed;
+  flex-direction: column;
+  left: 50%;
+  bottom: max(10px, env(safe-area-inset-bottom, 0px));
+  transform: translateX(-50%);
+  z-index: calc(var(--z-hud) + 3);
+  width: min(97vw, 920px);
+  max-height: min(48vh, 300px);
+  box-sizing: border-box;
+  padding: 10px 12px;
+  color: var(--c-violet-950);
+  background: rgba(255, 248, 220, .98);
+  border: 2px solid var(--c-amber-500);
+  border-radius: 18px;
+  box-shadow: 0 8px 28px rgba(0,0,0,.26);
+}
+.decoration-picker-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+.decoration-picker-title { font-size: 16px; font-weight: 950; color: var(--plum); }
+#decoration-picker-help { font-size: 12px; font-weight: 750; opacity: .78; }
+.decoration-icon-btn { min-width: 44px; min-height: 44px; padding: 0; font-size: 22px; line-height: 1; }
+.decoration-picker-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 7px; flex: 1 1 auto; min-height: 0; max-height: min(34vh, 220px); overflow-y: auto; padding: 2px; }
+.decoration-picker-section { grid-column: 1 / -1; margin-top: 3px; font-size: 12px; font-weight: 950; color: var(--plum); }
+.decoration-picker-empty { grid-column: 1 / -1; padding: 12px; border-radius: 12px; background: rgba(255,255,255,.62); font-size: 13px; font-weight: 800; text-align: center; }
+.decoration-picker-card { min-height: 72px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 7px 5px; box-shadow: 2px 2px 0 var(--ink); }
+.decoration-picker-card .decoration-card-icon { font-size: 24px; line-height: 1; }
+.decoration-picker-card .decoration-card-label { font-size: 13px; font-weight: 900; line-height: 1.15; }
+.decoration-picker-card .decoration-card-meta { font-size: 11px; font-weight: 750; line-height: 1.2; opacity: .82; }
+.decoration-picker-card.owned { background: var(--green); }
+.decoration-picker-card.unowned { background: var(--cream); opacity: .72; }
+.decoration-picker-foot { display: flex; justify-content: flex-end; gap: 7px; margin-top: 8px; }
+#btn-decoration-shop { background: var(--gold); }
+
+.decoration-placement-panel {
+  position: fixed;
+  flex-direction: column;
+  left: 50%;
+  bottom: max(76px, calc(env(safe-area-inset-bottom, 0px) + 66px));
+  transform: translateX(-50%);
+  z-index: calc(var(--z-hud) + 3);
+  width: min(94vw, 560px);
+  box-sizing: border-box;
+  padding: 6px 10px;
+  color: var(--c-violet-950);
+  background: rgba(255, 248, 220, .98);
+  border: 2px solid var(--c-amber-500);
+  border-radius: 18px;
+  box-shadow: 0 8px 28px rgba(0,0,0,.26);
+  text-align: center;
+}
+.decoration-placement-head { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 3px 8px; margin-bottom: 4px; }
+#decoration-placement-mode-label { font-size: 13px; font-weight: 950; color: var(--plum); }
+#decoration-rotate-item-name { font-size: 12px; font-weight: 900; }
+.decoration-placement-validity { padding: 2px 7px; border-radius: 999px; font-size: 11px; font-weight: 900; background: rgba(255,255,255,.7); }
+.decoration-placement-validity.valid { background: var(--c-green-700); color: var(--white); }
+.decoration-placement-validity.invalid { background: var(--c-red-600b); color: var(--white); }
+.decoration-placement-actions { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 5px; }
+.decoration-placement-panel .decoration-round-btn { width: 44px; height: 44px; min-width: 44px; min-height: 44px; padding: 0; border-radius: 50%; font-size: 20px; background: var(--paper); box-shadow: 2px 2px 0 var(--ink); }
+#decoration-placement-hint { margin-top: 3px; font-size: 11px; font-weight: 750; opacity: .76; }
+
+@media (orientation: landscape) and (max-height: 430px) {
+  .decoration-editor-toolbar { gap: 4px; padding: 6px 8px; bottom: max(6px, env(safe-area-inset-bottom, 0px)); }
+  .decoration-editor-main { gap: 4px 8px; }
+  .decoration-editor-title { font-size: 13px; }
+  #decoration-editor-selection { font-size: 12px; }
+  #decoration-editor-status { font-size: 11px; }
+  .decoration-step { padding: 2px 5px; font-size: 10px; }
+  #decoration-save-state { font-size: 10px; }
+  .decoration-picker-panel { bottom: max(6px, env(safe-area-inset-bottom, 0px)); }
+  .decoration-placement-panel { bottom: max(72px, calc(env(safe-area-inset-bottom, 0px) + 64px)); }
+  .decoration-picker-panel { max-height: 54vh; padding: 8px 10px; }
+  .decoration-picker-list { max-height: 34vh; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); }
+  .decoration-picker-card { min-height: 64px; }
+  .decoration-guide { top: max(42px, calc(env(safe-area-inset-top, 0px) + 34px)); padding: 8px 10px; }
+}
 
 @media (max-width: 560px) {
-  .decoration-editor-toolbar { align-items: stretch; flex-direction: column; gap: 8px; padding: 9px 10px; bottom: max(16px, env(safe-area-inset-bottom)); }
-  .decoration-editor-heading { justify-content: center; }
-  .decoration-editor-actions { justify-content: center; }
-  .decoration-editor-actions .btn { flex: 1 1 0; }
-  body.decoration-editing #decoration-rotate-panel { bottom: max(176px, calc(env(safe-area-inset-bottom, 0px) + 166px)); }
+  .decoration-editor-main { align-items: flex-start; }
+  .decoration-editor-meta { display: none; }
+  .decoration-editor-actions .btn { flex: 0 0 auto; }
 }
 
 #btn-island-menu-toggle {
@@ -13901,9 +14010,9 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
 }
 
 /* 横向き(高さ520px以下・幅701px以上): デコレーションのツールバー。
-   幅が広くてジョイスティックとはなすボタンに重なっていたため、少し細くする。 */
+   編集UI刷新後は手順と操作を下部へ集約し、移動用スティックは編集中に隠す。 */
 @media (orientation: landscape) and (max-height: 520px) and (min-width: 701px) {
-  .decoration-editor-toolbar { width: min(60vw, 560px); }
+  .decoration-editor-toolbar { width: min(97vw, 900px); }
 }
 
 /* 横向き(高さ520px以下・幅701px以上): 島の店3つ(どうぐや/ダイヤショップ/食材合成屋)。

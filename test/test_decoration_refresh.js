@@ -26,6 +26,7 @@ const eventStage = read('js/event-stage.ts');
 const save = read('js/save.ts');
 const scene = read('js/island-scene.ts');
 const css = read('css/style.css');
+const html = read('index.html');
 
 let passed = 0, failed = 0;
 function check(name, cond, detail) {
@@ -158,12 +159,17 @@ check('じゆう配置の基本上限が25(20→25)', freeMaxMatch && Number(fre
 }
 
 console.log('\n[decoration-refresh] ピッカーの改善');
-check('ピッカーが所持数だけで絞り込まなくなった(全種類を出す)',
-  !/renderDecorationPickerList[\s\S]*?filter\(def => \(decorationInventory\[def\.key\] \|\| 0\) > 0\)/.test(deco));
+check('ピッカーは持っている家具を先に出し、もっていない家具も開いて全種類を見られる',
+  deco.includes("ownedHeader.textContent = '持っている家具'")
+  && deco.includes('decorationPickerShowUnowned')
+  && deco.includes("unownedHeader.textContent = 'もっていない家具'")
+  && html.includes('id="btn-decoration-toggle-unowned"'));
 check('ピッカーがテーマ別に見出し付きで並べる',
   deco.includes('DECORATION_THEME_ORDER') && deco.includes("header.textContent = theme"));
-check('所持数0の種類はグレー表示(opacity)で、入手方法のヒントが付く',
-  deco.includes("btn.style.opacity = '0.6'") && deco.includes('getDecorationSourceHint(def)'));
+check('所持数0の種類は未所持カード表示で、入手方法のヒントが付く',
+  deco.includes("owned > 0 ? 'owned' : 'unowned'")
+  && css.includes('.decoration-picker-card.unowned')
+  && deco.includes('getDecorationSourceHint(def)'));
 {
   const hintFn = loadActualFunction('js/island-decoration.ts', 'getDecorationSourceHint', {}).invoke;
   check('入手方法のヒントがルートごとに違う',
@@ -173,8 +179,10 @@ check('所持数0の種類はグレー表示(opacity)で、入手方法のヒン
     && hintFn({ source: 'festival' }).includes('おまつり')
     && hintFn({ source: 'harvest' }).includes('実り交換'));
 }
-check('ピッカーの一番下に「どうぐやで買う」(お店への導線)がある',
-  deco.includes('どうぐやで買う') && deco.includes("typeof openItemShop === 'function') openItemShop()"));
+check('ピッカーのフッターに「どうぐやで買う」(お店への導線)がある',
+  html.includes('id="btn-decoration-shop"') && html.includes('どうぐやで買う')
+  && deco.includes("getElementById('btn-decoration-shop')")
+  && deco.includes("typeof openItemShop === 'function') openItemShop()"));
 
 console.log('\n[decoration-refresh] 宝箱から家具は出ない(2026/12/06 宝箱見直し Phase 1)');
 check('宝箱の家具抽選は撤去された(候補リスト・抽選関数・確率定数が無い)',

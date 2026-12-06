@@ -375,6 +375,39 @@ function pickFishCatch(rodTier: number): { name: string; sizeCm: number } {
 window.pickFishCatch = pickFishCatch;
 
 /**
+ * 海上釣り (船の魚影スポット) 用の魚種テーブル (2026/12/06 追加・船移動 Phase 2)。
+ * 設計 (ship-sailing-proposal 4.4): 釣りの抽選は単一テーブルしか無かったため、
+ * 場所分岐として沖の重みを別に持つ。沖は小魚 (イワシ・アジ) が減り、
+ * タイ・ブリ・マグロなど大きめの魚が出やすい。魚種そのものは FISH_SPECIES と
+ * 共通 (サイズ・鮮度・カットイン等の既存の仕組みをそのまま使う)。
+ * 雨・夜のレア倍率 (getFishingRareWeightMult) は桟橋と同じくブリ・マグロに効く
+ * ので、「雨の日は船で釣りに行く理由」がそのまま成立する。
+ */
+const SEA_FISH_WEIGHTS: Record<string, number> = {
+  'アジ': 14, 'イワシ': 6, 'サバ': 22, 'タイ': 16, 'ヒラメ': 10, 'ブリ': 7, 'マグロ': 3,
+};
+
+/** 海上釣りの魚種・サイズを抽選する (pickFishCatch と同じ作法・重みだけ場所別) */
+function pickSeaFishCatch(rodTier: number): { name: string; sizeCm: number } {
+  const rareMult = (typeof window !== 'undefined' && typeof window.getFishingRareWeightMult === 'function') ? window.getFishingRareWeightMult() : 1;
+  const weights = FISH_SPECIES.map(f => {
+    const base = SEA_FISH_WEIGHTS[f.name] ?? f.weight;
+    return (f.name === 'ブリ' || f.name === 'マグロ') ? base * rareMult : base;
+  });
+  const totalWeight = weights.reduce((sum, w) => sum + w, 0);
+  let r = Math.random() * totalWeight;
+  let species = FISH_SPECIES[FISH_SPECIES.length - 1]!;
+  for (let i = 0; i < FISH_SPECIES.length; i++) {
+    if (r < weights[i]!) { species = FISH_SPECIES[i]!; break; }
+    r -= weights[i]!;
+  }
+  const rodSizeBonus = Math.max(0, (rodTier || 0) - 1) * 2; // 上位ロッドほど少し大きめが出やすい (桟橋と同じ)
+  const sizeCm = Math.round(species.minCm + Math.random() * (species.maxCm - species.minCm) + rodSizeBonus);
+  return { name: species.name, sizeCm: Math.min(sizeCm, species.maxCm + rodSizeBonus) };
+}
+window.pickSeaFishCatch = pickSeaFishCatch;
+
+/**
  * 釣った魚を在庫に入れる (2026/12/03 追加・釣り大会)。島の桟橋と迷路の釣りゲートの共通入口。
  * 迷路側は以前 window.fishCount++ だけで、fishStock に入らずカットインも出ず、
  * セーブもローカル fishCount のため次に島で釣ると迷路分が消えていた。

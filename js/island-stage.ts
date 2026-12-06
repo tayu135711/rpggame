@@ -3073,9 +3073,10 @@ btnDepart.addEventListener('click', () => {
     if (typeof SFX !== 'undefined' && typeof SFX.cancel === 'function') SFX.cancel();
     return;
   }
-  // 2026/12/06 追加(船移動 Phase 1・発見ゲート): 海に置かれた島 (ステージ1・2と
-  // オアシス) が未発見の間は、ステージ選択からは出発できない。初回は船で
-  // 辿り着いて上陸することが行き方になり、発見後は従来どおり即出発できる。
+  // 2026/12/06 追加(船移動 Phase 1・発見ゲート、Phase 2 で全海域へ拡張): 海に
+  // 置かれた島 (全ステージの島とオアシス。10・17 は海に置かない) が未発見の
+  // 間は、ステージ選択からは出発できない。初回は船で辿り着いて上陸することが
+  // 行き方になり、発見後は従来どおり即出発できる。
   // 判定は sailing.ts 側 (フラグOFF・未解放・対象外ステージでは常に false)。
   const sailGateStageNo = launchingEvent
     ? (selectedEventStageNo === null ? 99 : null)

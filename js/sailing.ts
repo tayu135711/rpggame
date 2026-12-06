@@ -1,5 +1,5 @@
 /* =========================================================
-   sailing.ts — 船移動 (船で海を巡る層) Phase 0 / 0.5 / 1 (2026/12/06 追加)
+   sailing.ts — 船移動 (船で海を巡る層) Phase 0 / 0.5 / 1 / 2 (2026/12/06 追加)
    設計: ~/workspace/ship-sailing-proposal.md (独立レビュー反映済みの最終版)
 
    実装範囲:
@@ -8,9 +8,13 @@
                 拡張する。常駐 WebGL コンテキストは増やさない。
      Phase 0.5… 出発処理の共通化は island-stage.ts 側
                 (prepareStageEntryDeparture / commitStageEntryDeparture)。
-     Phase 1  … 第1海域「ひだまり海」: ステージ1・2 と実りのオアシス (99) の
-                遠景の島を置き、航行・上陸・発見登録・ファストトラベル連携
-                までを通す。海上釣り・海流・敵船は入れない (Phase 2〜3)。
+     Phase 1  … 第1海域「ひだまり海」: ステージ1・2 と実りのオアシス (99)。
+     Phase 2  … 海域を全域へ拡張 (第2〜第4海域 + 全ステージの島の配置)、
+                海流・漂流物・海上釣り (魚影スポット) を追加。
+                例外 (設計 2.2): ステージ10 (試練の祭壇) と 17 (最終決戦の間)
+                は海に置かない。ステージ9 (カニロードの城) は海面に突き出た
+                尖塔だけを出す。ステージ11 (？？？) は発見するまで遠景自体を
+                出さず、濃い霧と岩礁だけにしておく。
 
    決めごと (設計の確定事項):
      - 解放 (=挑戦資格) は一切変えない。変わるのは初回の到達手段だけ:
@@ -24,41 +28,89 @@
      - FEATURE_FLAGS.sailing が OFF なら、発見ゲートも含めて全て従来動作。
    依存: THREE, island-scene.ts (islandScene/islandCamera/islandPort/PORT_POS),
          island-stage.ts (updateIslandPlayer からの委譲・共通入場処理・
-         closeIslandOverlay 等), save.ts (任意項目 sailing の保存/復元フック)
+         closeIslandOverlay 等), island-fishing.ts (海上釣りの共通部品),
+         save.ts (任意項目 sailing の保存/復元フック)
 ========================================================= */
 
 /* ---------------------------------------------------------
-   海域と港の定義 (Phase 1: 第1海域「ひだまり海」)
-   座標は拠点の島を原点とするワールド座標。島の遠景は記号的な
-   低ポリモデルでよく、ステージ内部の作り込みとは切り離す。
+   海域と港の定義
+   座標はワールド座標 (拠点の島が原点)。海域ごとに中心を 1000 ずつ
+   ずらしてあり、表示中の海域グループだけを見せる。遠景の島は
+   記号的な低ポリモデルでよく、ステージ内部の作り込みとは切り離す。
 --------------------------------------------------------- */
-interface SailPortDef {
-  stageNo: number;      // 1, 2, 99 (オアシス)
+interface SailAreaDef {
+  id: number;
   name: string;
-  x: number; z: number; // 島の中心
+  cx: number; cz: number;   // 海域の中心 (ワールド)
+  radius: number;           // 海域の広さ (中心からの半径)
+  unlockStageNo: number;    // この海域が開く連動ステージ (0 = 最初から)
+}
+
+const SAIL_AREAS: SailAreaDef[] = [
+  { id: 1, name: 'ひだまり海',       cx: 0,    cz: 0, radius: 150, unlockStageNo: 0 },
+  { id: 2, name: 'うみかぜ海',       cx: 1000, cz: 0, radius: 155, unlockStageNo: 3 },
+  { id: 3, name: 'あらなみ海',       cx: 2000, cz: 0, radius: 155, unlockStageNo: 7 },
+  { id: 4, name: 'しんかい・封印海域', cx: 3000, cz: 0, radius: 155, unlockStageNo: 12 },
+];
+
+interface SailPortDef {
+  stageNo: number;      // 1〜16 (10・17 は海に置かない), 99 (オアシス)
+  name: string;
+  x: number; z: number; // 島の中心 (ワールド)
   landRadius: number;   // 島の当たり判定 (中心からの半径)
+  areaId: number;       // 所属海域
+  kind: 'island' | 'spire' | 'hidden';
+  sandColor: number;
+  landColor: number;
 }
 
 const SAIL_PORTS: SailPortDef[] = [
-  { stageNo: 1,  name: 'ケーキのしま',   x: -80, z: -58,  landRadius: 10.5 },
-  { stageNo: 2,  name: 'わがしのしま',   x: 86,  z: -72,  landRadius: 10.5 },
-  { stageNo: 99, name: '実りのオアシス', x: 6,   z: -126, landRadius: 10.5 },
+  // 第1海域「ひだまり海」
+  { stageNo: 1,  name: 'ケーキのしま',       x: -80,  z: -58,  landRadius: 10.5, areaId: 1, kind: 'island', sandColor: 0xe8d8a8, landColor: 0x77b255 },
+  { stageNo: 2,  name: 'わがしのしま',       x: 86,   z: -72,  landRadius: 10.5, areaId: 1, kind: 'island', sandColor: 0xe8d8a8, landColor: 0x77b255 },
+  { stageNo: 99, name: '実りのオアシス',     x: 6,    z: -126, landRadius: 10.5, areaId: 1, kind: 'island', sandColor: 0xe8d8a8, landColor: 0x77b255 },
+  // 第2海域「うみかぜ海」
+  { stageNo: 3,  name: 'フルーツパーラーのしま', x: 930,  z: -58,  landRadius: 10.5, areaId: 2, kind: 'island', sandColor: 0xf0dfae, landColor: 0x8fce62 },
+  { stageNo: 4,  name: 'カニ軍団のしま',     x: 1080, z: -50,  landRadius: 10.5, areaId: 2, kind: 'island', sandColor: 0xe6cf9e, landColor: 0x9db98a },
+  { stageNo: 5,  name: '海の精霊の修行の場', x: 984,  z: -116, landRadius: 10.5, areaId: 2, kind: 'island', sandColor: 0xd8ecf2, landColor: 0x7fc4c9 },
+  { stageNo: 6,  name: '魚介のしま',         x: 1094, z: 40,   landRadius: 10.5, areaId: 2, kind: 'island', sandColor: 0xe8d8a8, landColor: 0x6fae5e },
+  // 第3海域「あらなみ海」
+  { stageNo: 7,  name: '焼肉のしま',         x: 1920, z: -46,  landRadius: 10.5, areaId: 3, kind: 'island', sandColor: 0x9a7a5c, landColor: 0x6e5540 },
+  { stageNo: 8,  name: 'パン屋さんの島',     x: 2074, z: -66,  landRadius: 10.5, areaId: 3, kind: 'island', sandColor: 0xf2e3b3, landColor: 0xe8cf87 },
+  { stageNo: 9,  name: 'カニロードの城',     x: 1986, z: -120, landRadius: 6.5,  areaId: 3, kind: 'spire',  sandColor: 0x4a5568, landColor: 0x4a5568 },
+  { stageNo: 11, name: '？？？',             x: 2096, z: 54,   landRadius: 10.5, areaId: 3, kind: 'hidden', sandColor: 0x5a5f6e, landColor: 0x3f4653 },
+  // 第4海域「しんかい・封印海域」
+  { stageNo: 12, name: '不気味な森',         x: 2916, z: -40,  landRadius: 10.5, areaId: 4, kind: 'island', sandColor: 0x6a7a5a, landColor: 0x47663c },
+  { stageNo: 13, name: 'スイートポテトの記憶', x: 3056, z: -84, landRadius: 10.5, areaId: 4, kind: 'island', sandColor: 0xf0d7ae, landColor: 0xa87fae },
+  { stageNo: 14, name: 'ひえひえの雪国',     x: 2950, z: 56,   landRadius: 10.5, areaId: 4, kind: 'island', sandColor: 0xffffff, landColor: 0xeef6ff },
+  { stageNo: 15, name: 'ほしがきの砂漠',     x: 3088, z: 26,   landRadius: 10.5, areaId: 4, kind: 'island', sandColor: 0xf0d9a0, landColor: 0xe6c884 },
+  { stageNo: 16, name: '龍のひげ飴の谷',     x: 3000, z: -124, landRadius: 10.5, areaId: 4, kind: 'island', sandColor: 0xf0dfae, landColor: 0xd9a84e },
 ];
 const SAIL_PORT_NOS: number[] = SAIL_PORTS.map(p => p.stageNo);
 
-/** 上陸判定をする「桟橋の先」の地点。島の中心から拠点方向へ landRadius+2.5 */
+/** 海域の定義を引く */
+function sailAreaById(areaId: number): SailAreaDef {
+  return SAIL_AREAS.find(a => a.id === areaId) || SAIL_AREAS[0]!;
+}
+
+/** 港の定義を引く */
+function sailPortByStage(stageNo: number): SailPortDef | null {
+  return SAIL_PORTS.find(p => p.stageNo === stageNo) || null;
+}
+
+/** 上陸判定をする「桟橋の先」の地点。島の中心から海域の中心方向へ landRadius+2.5 */
 function sailDockPoint(port: SailPortDef): { x: number; z: number } {
-  const len = Math.hypot(port.x, port.z) || 1;
+  const area = sailAreaById(port.areaId);
+  const dx = area.cx - port.x, dz = area.cz - port.z;
+  const len = Math.hypot(dx, dz) || 1;
   const r = port.landRadius + 2.5;
-  return { x: port.x - (port.x / len) * r, z: port.z - (port.z / len) * r };
+  return { x: port.x + (dx / len) * r, z: port.z + (dz / len) * r };
 }
 
 /** 拠点の港に停泊している船の位置 (ワールド)。ここが帰港の目的地 */
 const SAIL_HOME_DOCK = { x: -6.7, z: -14.5 };
 
-/** 海の広さ (原点からの半径)。これより沖には出られない */
-const SAIL_SEA_RADIUS = 150;
-/** 拠点の島の keep-out 半径 (草地の最大半径 14.5 + 船の余白) */
+/** 拠点の島の keep-out 半径 (草地の最大半径 14.5 + 船の余白)。第1海域だけに効く */
 const SAIL_HUB_KEEP_OUT = 15.6;
 /** 船の最高速 (徒歩 ISLAND_PLAYER_SPEED=3.8 の約2.7倍。天気倍率が別に掛かる) */
 const SAIL_MAX_SPEED = 10.5;
@@ -68,12 +120,107 @@ const SAIL_TURN_RATE = 2.6;
 const SAIL_PROMPT_RADIUS = 7.5;
 
 /** 岩礁 (当たり判定つきの障害物)。航路のど真ん中は避けて配置する */
-const SAIL_ROCKS: Array<{ x: number; z: number; r: number }> = [
-  { x: -32, z: -18, r: 2.0 }, { x: -48, z: -88, r: 2.6 }, { x: 42, z: -34, r: 2.0 },
-  { x: 66, z: -108, r: 2.4 }, { x: -14, z: -58, r: 1.8 }, { x: 34, z: -126, r: 2.0 },
-  { x: -62, z: -30, r: 1.8 }, { x: 104, z: -28, r: 2.2 }, { x: -104, z: -92, r: 2.6 },
-  { x: -30, z: -120, r: 2.2 }, { x: 58, z: -140, r: 2.4 }, { x: -120, z: -20, r: 2.4 },
+const SAIL_ROCKS: Array<{ x: number; z: number; r: number; areaId: number }> = [
+  // 第1海域 (Phase 1 の配置そのまま)
+  { x: -32, z: -18, r: 2.0, areaId: 1 }, { x: -48, z: -88, r: 2.6, areaId: 1 }, { x: 42, z: -34, r: 2.0, areaId: 1 },
+  { x: 66, z: -108, r: 2.4, areaId: 1 }, { x: -14, z: -58, r: 1.8, areaId: 1 }, { x: 34, z: -126, r: 2.0, areaId: 1 },
+  { x: -62, z: -30, r: 1.8, areaId: 1 }, { x: 104, z: -28, r: 2.2, areaId: 1 }, { x: -104, z: -92, r: 2.6, areaId: 1 },
+  { x: -30, z: -120, r: 2.2, areaId: 1 }, { x: 58, z: -140, r: 2.4, areaId: 1 }, { x: -120, z: -20, r: 2.4, areaId: 1 },
+  // 第2海域
+  { x: 965, z: -15, r: 2.0, areaId: 2 }, { x: 1030, z: -95, r: 2.4, areaId: 2 }, { x: 905, z: -95, r: 2.2, areaId: 2 },
+  { x: 1120, z: -95, r: 2.0, areaId: 2 }, { x: 880, z: 45, r: 2.4, areaId: 2 }, { x: 1045, z: 85, r: 2.2, areaId: 2 },
+  { x: 955, z: 55, r: 1.8, areaId: 2 }, { x: 1125, z: 85, r: 2.6, areaId: 2 }, { x: 1010, z: 120, r: 2.2, areaId: 2 },
+  { x: 895, z: 110, r: 2.0, areaId: 2 },
+  // 第3海域 (ステージ11の周りの岩礁は「姿を伏せる」ための目隠しも兼ねる)
+  { x: 1960, z: -95, r: 2.2, areaId: 3 }, { x: 2035, z: -20, r: 1.8, areaId: 3 }, { x: 1885, z: -80, r: 2.4, areaId: 3 },
+  { x: 2120, z: -110, r: 2.2, areaId: 3 }, { x: 1880, z: 30, r: 2.0, areaId: 3 }, { x: 2050, z: 100, r: 2.4, areaId: 3 },
+  { x: 1945, z: 80, r: 1.8, areaId: 3 }, { x: 2128, z: 110, r: 2.0, areaId: 3 }, { x: 2020, z: -60, r: 1.8, areaId: 3 },
+  { x: 2214, z: 74, r: 2.2, areaId: 3 }, { x: 2220, z: 120, r: 2.0, areaId: 3 }, { x: 2166, z: 142, r: 2.2, areaId: 3 },
+  // 第4海域
+  { x: 2970, z: -95, r: 2.2, areaId: 4 }, { x: 3040, z: -30, r: 1.8, areaId: 4 }, { x: 2885, z: -85, r: 2.4, areaId: 4 },
+  { x: 3120, z: -60, r: 2.2, areaId: 4 }, { x: 2880, z: 15, r: 2.0, areaId: 4 }, { x: 3030, z: 95, r: 2.4, areaId: 4 },
+  { x: 2920, z: 95, r: 2.0, areaId: 4 }, { x: 3125, z: 95, r: 2.2, areaId: 4 }, { x: 2985, z: 120, r: 2.0, areaId: 4 },
+  { x: 3070, z: -115, r: 2.0, areaId: 4 },
 ];
+
+/* ---------------------------------------------------------
+   海域間ゲート (海流の出口)。渦巻く海流の輪に触れると暗転して
+   隣の海域へ出る。開いていない海域へのゲートは灰色で回らず、
+   障害物として船を押し返す (詰みにはならない)。
+--------------------------------------------------------- */
+interface SailGateDef {
+  areaId: number;          // このゲートがある海域
+  toAreaId: number;        // 行き先の海域
+  x: number; z: number;    // ゲートの位置 (ワールド)
+  spawnX: number; spawnZ: number; // 遷移先での出現位置 (ワールド)
+  spawnHeading: number;    // 遷移後の船首方向
+  label: string;           // 行き先の表示名
+}
+
+const SAIL_GATES: SailGateDef[] = [
+  { areaId: 1, toAreaId: 2, x: 126,  z: -24, spawnX: 882,  spawnZ: -24, spawnHeading: Math.PI / 2,  label: 'うみかぜ海' },
+  { areaId: 2, toAreaId: 1, x: 874,  z: -24, spawnX: 118,  spawnZ: -24, spawnHeading: -Math.PI / 2, label: 'ひだまり海' },
+  { areaId: 2, toAreaId: 3, x: 1126, z: 16,  spawnX: 1882, spawnZ: 16,  spawnHeading: Math.PI / 2,  label: 'あらなみ海' },
+  { areaId: 3, toAreaId: 2, x: 1874, z: 16,  spawnX: 1118, spawnZ: 16,  spawnHeading: -Math.PI / 2, label: 'うみかぜ海' },
+  { areaId: 3, toAreaId: 4, x: 2126, z: -36, spawnX: 2882, spawnZ: -36, spawnHeading: Math.PI / 2,  label: 'しんかい・封印海域' },
+  { areaId: 4, toAreaId: 3, x: 2874, z: -36, spawnX: 2118, spawnZ: -36, spawnHeading: -Math.PI / 2, label: 'あらなみ海' },
+];
+/** ゲートに触れたと判定する距離 */
+const SAIL_GATE_RADIUS = 5.5;
+
+/* ---------------------------------------------------------
+   海流 (流れの帯)。帯の中では船が流れの向きへ押される。
+   速い移動路にも、進路の邪魔にもなる、穏やかな強さにする。
+--------------------------------------------------------- */
+interface SailCurrentDef {
+  areaId: number;
+  x1: number; z1: number;  // 帯の中心線の始点 (ワールド)
+  x2: number; z2: number;  // 帯の中心線の終点 (ワールド)
+  halfWidth: number;       // 帯の半幅
+  strength: number;        // 押す速さ (船の最高速 10.5 に対して穏やかに)
+}
+
+const SAIL_CURRENTS: SailCurrentDef[] = [
+  // 第1海域: 拠点→ステージ1方面、拠点→オアシス方面
+  { areaId: 1, x1: 24, z1: -16, x2: -52, z2: -40, halfWidth: 7, strength: 3.2 },
+  { areaId: 1, x1: 10, z1: -84, x2: 4, z2: -108, halfWidth: 6, strength: 3.0 },
+  // 第2海域: 入口→ステージ3方面、ステージ4→東ゲート方面
+  { areaId: 2, x1: 896, z1: -24, x2: 952, z2: -44, halfWidth: 7, strength: 3.2 },
+  { areaId: 2, x1: 1052, z1: -30, x2: 1110, z2: 8, halfWidth: 7, strength: 3.2 },
+  // 第3海域: 入口→ステージ7方面、尖塔 (ステージ9) 方面
+  { areaId: 3, x1: 1896, z1: 16, x2: 1948, z2: -24, halfWidth: 7, strength: 3.2 },
+  { areaId: 3, x1: 1996, z1: -84, x2: 1990, z2: -104, halfWidth: 6, strength: 3.0 },
+  // 第4海域: 入口→ステージ12方面、ステージ16方面
+  { areaId: 4, x1: 2896, z1: -36, x2: 2948, z2: -40, halfWidth: 7, strength: 3.2 },
+  { areaId: 4, x1: 3006, z1: -84, x2: 3002, z2: -106, halfWidth: 6, strength: 3.0 },
+];
+
+/* ---------------------------------------------------------
+   魚影スポット (海上釣り) と漂流物
+--------------------------------------------------------- */
+interface SailFishSpotDef { areaId: number; x: number; z: number; }
+
+const SAIL_FISH_SPOTS: SailFishSpotDef[] = [
+  { areaId: 1, x: -40, z: -95 }, { areaId: 1, x: 55, z: -30 }, { areaId: 1, x: -105, z: -15 },
+  { areaId: 2, x: 945, z: -95 }, { areaId: 2, x: 1030, z: 80 }, { areaId: 2, x: 1095, z: -70 },
+  { areaId: 3, x: 1935, z: -95 }, { areaId: 3, x: 2060, z: 60 }, { areaId: 3, x: 1960, z: 85 },
+  { areaId: 4, x: 2940, z: -95 }, { areaId: 4, x: 3090, z: -30 }, { areaId: 4, x: 2950, z: 85 },
+];
+/** 魚影スポットに「近づいた」と判定する距離 */
+const SAIL_FISH_SPOT_RADIUS = 4.2;
+
+interface SailDriftSpotDef { areaId: number; x: number; z: number; }
+
+const SAIL_DRIFT_SPOTS: SailDriftSpotDef[] = [
+  { areaId: 1, x: -25, z: -70 }, { areaId: 1, x: 70, z: -100 }, { areaId: 1, x: -60, z: -110 },
+  { areaId: 2, x: 960, z: -20 }, { areaId: 2, x: 1040, z: -95 }, { areaId: 2, x: 920, z: 60 },
+  { areaId: 3, x: 1980, z: -60 }, { areaId: 3, x: 2050, z: -100 }, { areaId: 3, x: 1900, z: -60 },
+  { areaId: 4, x: 2980, z: -70 }, { areaId: 4, x: 3060, z: 70 }, { areaId: 4, x: 2900, z: 40 },
+];
+/** 漂流物に触れたと判定する距離 */
+const SAIL_DRIFT_RADIUS = 2.4;
+/** 漂流物が拾われてから再出現するまでの秒数 */
+const SAIL_DRIFT_RESPAWN_SEC = 75;
 
 /* ---------------------------------------------------------
    純粋関数 (テストから直接呼べるよう、THREE・DOM・状態に触らない形にする)
@@ -124,22 +271,97 @@ function sailClampToSea(x: number, z: number, radius: number): [number, number] 
   return [(x / dist) * radius, (z / dist) * radius];
 }
 
+/** 海域 (中心 cx, cz・半径 radius の円) の内側に収める */
+function sailClampToArea(x: number, z: number, area: SailAreaDef): [number, number] {
+  const [lx, lz] = sailClampToSea(x - area.cx, z - area.cz, area.radius);
+  return [lx + area.cx, lz + area.cz];
+}
+
+/** 点 (x, z) が線分 (x1, z1)-(x2, z2) からどれだけ離れているか */
+function sailDistanceToSegment(x: number, z: number, x1: number, z1: number, x2: number, z2: number): number {
+  const dx = x2 - x1, dz = z2 - z1;
+  const lenSq = dx * dx + dz * dz;
+  let t = lenSq > 0 ? ((x - x1) * dx + (z - z1) * dz) / lenSq : 0;
+  t = Math.max(0, Math.min(1, t));
+  return Math.hypot(x - (x1 + dx * t), z - (z1 + dz * t));
+}
+
+/**
+ * 海流の押し量。帯の中にいれば流れの向き (始点→終点) × strength、
+ * 外なら [0, 0]。海域が違う海流は無視する。
+ */
+function sailCurrentPushAt(x: number, z: number, areaId: number, currents: SailCurrentDef[]): [number, number] {
+  let px = 0, pz = 0;
+  for (const c of currents) {
+    if (c.areaId !== areaId) continue;
+    if (sailDistanceToSegment(x, z, c.x1, c.z1, c.x2, c.z2) > c.halfWidth) continue;
+    const dx = c.x2 - c.x1, dz = c.z2 - c.z1;
+    const len = Math.hypot(dx, dz) || 1;
+    px += (dx / len) * c.strength;
+    pz += (dz / len) * c.strength;
+  }
+  return [px, pz];
+}
+
+/**
+ * 漂流物の報酬抽選 (r1 で種類、r2 で量)。経済を壊さない小ささに留める:
+ * コイン (30〜60) / えさ+3 / あたり (コイン 90〜120)。
+ */
+function sailRollDriftReward(r1: number, r2: number): { kind: 'coins' | 'bait' | 'jackpot'; amount: number } {
+  if (r1 < 0.5) return { kind: 'coins', amount: 30 + Math.floor(r2 * 31) };
+  if (r1 < 0.8) return { kind: 'bait', amount: 3 };
+  return { kind: 'jackpot', amount: 90 + Math.floor(r2 * 31) };
+}
+
+/**
+ * 漂流物の再出現位置を決める。海域内のランダムな点のうち、島と岩礁に
+ * 重ならない最初の候補を返す (最大 tries 回試して、駄目なら中心付近)。
+ */
+function sailPickDriftRespawn(area: SailAreaDef, rand: () => number, tries = 8): { x: number; z: number } {
+  for (let i = 0; i < tries; i++) {
+    const a = rand() * Math.PI * 2;
+    const r = 40 + rand() * (area.radius - 60);
+    const x = area.cx + Math.cos(a) * r;
+    const z = area.cz + Math.sin(a) * r;
+    const blocked = SAIL_PORTS.some(p => p.areaId === area.id && Math.hypot(x - p.x, z - p.z) < p.landRadius + 7)
+      || SAIL_ROCKS.some(rk => rk.areaId === area.id && Math.hypot(x - rk.x, z - rk.z) < rk.r + 5);
+    if (!blocked) return { x, z };
+  }
+  return { x: area.cx + 30, z: area.cz + 30 };
+}
+
 /* ---------------------------------------------------------
    状態
 --------------------------------------------------------- */
 let sailVisitedPorts: Set<number> = new Set();
 let sailingActive = false;
 let sailSeaBuilt = false;
-let sailSeaGroup: any = null;
+let sailAreaGroups: Map<number, any> = new Map();
+let sailCurrentAreaId = 1;
 let sailHeading = 0;        // 船の進行方向 (島の移動と同じ atan2(dx, dz) 規約)
 let sailSpeed = 0;          // 現在の速さ
 let sailCamYaw = 0;         // カメラ用の緩やかに追う向き
 let sailTime = 0;           // 揺れアニメーション用
-let sailTransitioning = false; // 上陸・帰港の暗転中は操作を受けない
-let sailPromptTarget: string | null = null;  // 確認表示中の対象 ('home' or stageNo)
+let sailTransitioning = false; // 上陸・帰港・海域遷移の暗転中は操作を受けない
+let sailPromptTarget: string | null = null;  // 確認表示中の対象 ('home' / 'port:N' / 'fish:N')
 let sailDeclinedKey: string | null = null;   // 「やめる」を選んだ対象 (離れるまで再表示しない)
 let sailHomeArmed = false; // 出航直後は帰港確認を出さない (一度港から離れたら有効化する)
 let sailHudLabelAt = 0;
+let sailGateCooldownUntil = 0;   // 海域遷移直後のゲート再判定を抑える
+let sailGateToastAt = 0;         // 閉じたゲートの案内トーストの間引き
+let sailStage11Revealed = false; // ステージ11の島影をこの航行で見つけたか (発見済みなら常時表示)
+/** ゲートの見た目 (開閉で色と回転を切り替えるため保持) */
+let sailGateVisuals: Array<{ def: SailGateDef; swirl: any; ringMat: any }> = [];
+/** 海流の矢印 (流れるアニメーション用) */
+let sailCurrentVisuals: Array<{ def: SailCurrentDef; arrows: any[] }> = [];
+/** 魚影スポットの見た目 */
+let sailFishSpotVisuals: Array<{ def: SailFishSpotDef; ripples: any[]; shadow: any; phase: number }> = [];
+/** 漂流物の状態 (セーブには残さない、その航行かぎり) */
+interface SailDriftState { def: SailDriftSpotDef; mesh: any; taken: boolean; respawnAt: number; x: number; z: number }
+let sailDriftStates: SailDriftState[] = [];
+/** ステージ11の島と霧のパッチ (発見連動の表示切り替え用) */
+let sailHiddenIslandGroup: any = null;
+let sailHiddenFogGroup: any = null;
 /** 開始時に控える、船の港ローカル変換 (帰港時にそのまま戻す) */
 let sailBoatHome: { pos: any; rot: any; scale: any } | null = null;
 /** 開始時に控える、島シーンのフォグとカメラの遠方クリップ (復元用) */
@@ -160,6 +382,20 @@ function isSailingUnlocked(): boolean {
   return typeof isStageCleared === 'function' ? isStageCleared(1) : false;
 }
 
+/** ステージが解放 (挑戦可能) か。STAGES の unlocked フラグが正 */
+function sailIsStageUnlocked(stageNo: number): boolean {
+  if (typeof STAGES === 'undefined') return false;
+  const st = STAGES.find(s => s.no === stageNo);
+  return !!st && !!st.unlocked;
+}
+
+/** 海域が開いているか (連動ステージの解放に連動。解放条件そのものは変えない) */
+function sailIsAreaOpen(area: SailAreaDef): boolean {
+  if (!isSailingFeatureOn()) return false;
+  if (area.unlockStageNo <= 0) return true;
+  return sailIsStageUnlocked(area.unlockStageNo);
+}
+
 function isSailPortVisited(stageNo: number): boolean {
   return sailVisitedPorts.has(stageNo);
 }
@@ -178,6 +414,11 @@ function isSailDiscoveryBlocked(stageNo: number): boolean {
 function markSailPortVisited(stageNo: number): void {
   if (!SAIL_PORT_NOS.includes(stageNo)) return;
   sailVisitedPorts.add(stageNo);
+}
+
+/** ステージ11の島影が見える状態か (発見済み、またはこの航行で姿を見つけた) */
+function sailIsStage11Visible(): boolean {
+  return sailVisitedPorts.has(11) || sailStage11Revealed;
 }
 
 /* ---------------------------------------------------------
@@ -201,11 +442,15 @@ function restoreSailingSaveState(state: any): void {
 /**
  * 既存プレイヤーの救済 (旧セーブ互換): この機能より前に到達していた島は
  * 「行ったことがある」ので発見済みとして扱う。判定は進行の記録から導く:
-   メインの島はクリア記録、オアシスはイベント側の進行記録から。
+ * メインの島はクリア記録、海に置いた全ステージが対象。オアシスは
+ * イベント側の進行記録から。
  */
 function backfillSailVisitedPorts(): void {
-  [1, 2].forEach(no => {
-    if (typeof isStageCleared === 'function' && isStageCleared(no)) sailVisitedPorts.add(no);
+  SAIL_PORTS.forEach(port => {
+    if (port.stageNo === 99) return;
+    if (typeof isStageCleared === 'function' && isStageCleared(port.stageNo)) {
+      sailVisitedPorts.add(port.stageNo);
+    }
   });
   const garden = typeof (window as any).getEventGardenSaveState === 'function'
     ? (window as any).getEventGardenSaveState() : null;
@@ -218,42 +463,83 @@ function backfillSailVisitedPorts(): void {
 }
 
 /* ---------------------------------------------------------
-   海の見た目 (遠景の島・岩礁・水面)。初回の出航時に一度だけ作る。
-   遠景モデルは記号的な低ポリで、影は落とさない (描画負荷と影カメラの
-   範囲外対策)。島シーンの静的プロップと同じ作法で、色は素のまま出す。
+   海の見た目 (遠景の島・岩礁・水面・ゲート・海流・魚影・漂流物)。
+   初回の出航時に海域ごとに一度だけ作る。遠景モデルは記号的な
+   低ポリで、影は落とさない (描画負荷と影カメラの範囲外対策)。
+   表示は現在の海域のグループだけに絞る。
 --------------------------------------------------------- */
 function sailMat(color: number): any {
   return new THREE.MeshStandardMaterial({ color, flatShading: true, roughness: 0.95 });
 }
 
+function sailGlowMat(color: number): any {
+  return new THREE.MeshBasicMaterial({ color });
+}
+
 function buildSailIslandBase(port: SailPortDef): any {
   const g = new THREE.Group();
-  const sand = new THREE.Mesh(new THREE.CircleGeometry(port.landRadius + 1.6, 24), sailMat(0xe8d8a8));
+  const sand = new THREE.Mesh(new THREE.CircleGeometry(port.landRadius + 1.6, 24), sailMat(port.sandColor));
   sand.rotation.x = -Math.PI / 2;
   sand.position.y = 0.02;
   g.add(sand);
-  const grass = new THREE.Mesh(new THREE.CircleGeometry(port.landRadius, 24), sailMat(0x77b255));
+  const grass = new THREE.Mesh(new THREE.CircleGeometry(port.landRadius, 24), sailMat(port.landColor));
   grass.rotation.x = -Math.PI / 2;
   grass.position.y = 0.07;
   g.add(grass);
-  // 桟橋 (島から拠点のほうへ伸ばす板)。座標はすべて島ローカル:
-  // 拠点→島の単位ベクトル u の逆向き (-u) が「拠点のほう」。
-  const len = Math.hypot(port.x, port.z) || 1;
-  const ux = port.x / len, uz = port.z / len;
-  const dockLocal = { x: -ux * (port.landRadius + 2.5), z: -uz * (port.landRadius + 2.5) };
+  // 桟橋 (島から海域の中心のほうへ伸ばす板)。座標はすべて島ローカル:
+  // 島→海域中心の単位ベクトル u の向きが「中心のほう」。
+  const area = sailAreaById(port.areaId);
+  const dx = area.cx - port.x, dz = area.cz - port.z;
+  const len = Math.hypot(dx, dz) || 1;
+  const ux = dx / len, uz = dz / len;
+  const dockLocal = { x: ux * (port.landRadius + 2.5), z: uz * (port.landRadius + 2.5) };
   const pier = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.12, Math.hypot(dockLocal.x, dockLocal.z) + 1.5), sailMat(0x9a6a3a));
   pier.position.set(dockLocal.x / 2, 0.12, dockLocal.z / 2);
   pier.rotation.y = Math.atan2(dockLocal.x, dockLocal.z);
   g.add(pier);
-  // 島名の看板 (桟橋の付け根に立て、拠点のほうを向ける)
+  // 島名の看板 (桟橋の付け根に立て、海域の中心のほうを向ける)
   if (typeof buildSignboard === 'function') {
     const sign = buildSignboard(port.name, '#fff8ec');
     sign.scale.setScalar(3.2);
-    sign.position.set(-ux * (port.landRadius - 1.5), 1.1, -uz * (port.landRadius - 1.5));
-    sign.rotation.y = Math.atan2(-ux, -uz);
+    sign.position.set(ux * (port.landRadius - 1.5), 1.1, uz * (port.landRadius - 1.5));
+    sign.rotation.y = Math.atan2(ux, uz);
     g.add(sign);
   }
   return g;
+}
+
+/** 飾りの小物ヘルパー (島ローカル座標で置く) */
+function sailTree(g: any, x: number, z: number, trunkColor: number, leafColor: number, s = 1): void {
+  const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.11 * s, 0.16 * s, 1.1 * s, 6), sailMat(trunkColor));
+  trunk.position.set(x, 0.55 * s, z);
+  g.add(trunk);
+  const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.85 * s, 8, 6), sailMat(leafColor));
+  leaf.position.set(x, 1.35 * s, z);
+  g.add(leaf);
+}
+
+function sailRockAt(g: any, x: number, z: number, s: number, color = 0x8a8f98): void {
+  const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(1, 0), sailMat(color));
+  rock.position.set(x, s * 0.3, z);
+  rock.scale.setScalar(s);
+  rock.rotation.set(x * 1.3, z * 2.1, x * 0.7);
+  g.add(rock);
+}
+
+function sailLamp(g: any, x: number, z: number, color = 0xffc46b): void {
+  const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 1.5, 6), sailMat(0x5a4632));
+  post.position.set(x, 0.75, z);
+  g.add(post);
+  const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.17, 8, 6), sailGlowMat(color));
+  lamp.position.set(x, 1.6, z);
+  g.add(lamp);
+}
+
+function sailCrystal(g: any, x: number, z: number, s: number, color: number): void {
+  const c = new THREE.Mesh(new THREE.OctahedronGeometry(s, 0), sailMat(color));
+  c.position.set(x, s * 0.9, z);
+  c.rotation.y = x + z;
+  g.add(c);
 }
 
 function decorateSailCakeIsland(g: any): void {
@@ -340,50 +626,377 @@ function decorateSailOasisIsland(g: any): void {
   });
 }
 
-function buildSailSea(): void {
-  if (sailSeaBuilt) return;
-  sailSeaBuilt = true;
+function decorateSailFruitIsland(g: any): void {
+  // フルーツパーラーのしま: 色とりどりの果実の木とガラスのドーム
+  const fruitColors = [0xe33e4e, 0xff9d2e, 0xffe066, 0x9ede55, 0xd96fd0];
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2 + 0.5;
+    sailTree(g, Math.cos(a) * 4.4, Math.sin(a) * 4.4, 0x8a5a2b, 0x4e9a3d, 1.15);
+    const fruit = new THREE.Mesh(new THREE.SphereGeometry(0.34, 8, 6), sailMat(fruitColors[i % fruitColors.length]));
+    fruit.position.set(Math.cos(a) * 4.4 + 0.5, 1.5, Math.sin(a) * 4.4 + 0.3);
+    g.add(fruit);
+  }
+  const dome = new THREE.Mesh(
+    new THREE.SphereGeometry(2.2, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2),
+    new THREE.MeshStandardMaterial({ color: 0xbfe8ff, flatShading: true, roughness: 0.2, transparent: true, opacity: 0.55 })
+  );
+  dome.position.y = 0.1;
+  g.add(dome);
+}
+
+function decorateSailCrabIsland(g: any): void {
+  // カニ軍団のしま: 砂の砦と錨と、カニのハサミ岩
+  const wall = new THREE.Mesh(new THREE.CylinderGeometry(3.1, 3.4, 1.0, 8, 1, true), sailMat(0xd9c08a));
+  wall.position.y = 0.55;
+  g.add(wall);
+  const tower = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.1, 2.6, 8), sailMat(0xc9ae76));
+  tower.position.set(0, 1.3, 0);
+  g.add(tower);
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(1.3, 0.9, 8), sailMat(0xb0503c));
+  roof.position.set(0, 3.05, 0);
+  g.add(roof);
+  [-3.9, 3.9].forEach(x => {
+    const claw = new THREE.Mesh(new THREE.ConeGeometry(0.55, 1.8, 6), sailMat(0xc4452e));
+    claw.position.set(x, 0.8, 2.6);
+    claw.rotation.z = x < 0 ? 0.5 : -0.5;
+    g.add(claw);
+  });
+  const anchorMat = sailMat(0x5a6068);
+  const anchorBar = new THREE.Mesh(new THREE.BoxGeometry(0.18, 2.0, 0.18), anchorMat);
+  anchorBar.position.set(3.4, 0.9, -3.2);
+  anchorBar.rotation.z = 0.35;
+  g.add(anchorBar);
+  const anchorCross = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.16, 0.16), anchorMat);
+  anchorCross.position.set(3.15, 1.55, -3.2);
+  anchorCross.rotation.z = 0.35;
+  g.add(anchorCross);
+}
+
+function decorateSailSpiritIsland(g: any): void {
+  // 海の精霊の修行の場: 水晶と浮かぶ光と珊瑚
+  sailCrystal(g, -2.6, -1.8, 1.15, 0x9fd8ff);
+  sailCrystal(g, 2.4, -2.4, 0.85, 0xc4ecff);
+  sailCrystal(g, 0.4, 2.8, 0.7, 0x7fc4ff);
+  sailCrystal(g, -3.4, 2.2, 0.55, 0xd8f4ff);
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2 + 0.8;
+    const orb = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 6), sailGlowMat(0xbfefff));
+    orb.position.set(Math.cos(a) * 3.6, 2.0 + (i % 2) * 0.5, Math.sin(a) * 3.6);
+    g.add(orb);
+  }
+  [-4.2, 4.4].forEach(x => {
+    const coral = new THREE.Mesh(new THREE.ConeGeometry(0.5, 1.6, 5), sailMat(0xff8fa8));
+    coral.position.set(x, 0.7, 3.4);
+    g.add(coral);
+  });
+}
+
+function decorateSailHarborIsland(g: any): void {
+  // 魚介のしま: 港の木箱・樽と小さな灯台
+  [[-3.6, 2.4], [-2.7, 2.4], [-3.15, 3.3], [3.8, 3.0], [4.5, 3.0]].forEach(([x, z]) => {
+    const crate = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.85, 0.85), sailMat(0xb5854a));
+    crate.position.set(x, 0.5, z);
+    g.add(crate);
+  });
+  [[-4.4, -1.5], [2.9, -3.6]].forEach(([x, z]) => {
+    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.95, 8), sailMat(0x9a6a3a));
+    barrel.position.set(x, 0.5, z);
+    g.add(barrel);
+  });
+  const lightBase = new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.85, 3.2, 8), sailMat(0xf2ede2));
+  lightBase.position.set(0.5, 1.6, -1.2);
+  g.add(lightBase);
+  const lightStripe = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.78, 0.7, 8), sailMat(0xd43a2a));
+  lightStripe.position.set(0.5, 2.1, -1.2);
+  g.add(lightStripe);
+  const lightTop = new THREE.Mesh(new THREE.SphereGeometry(0.34, 8, 6), sailGlowMat(0xffe9a8));
+  lightTop.position.set(0.5, 3.5, -1.2);
+  g.add(lightTop);
+}
+
+function decorateSailGrillIsland(g: any): void {
+  // 焼肉のしま: 黒い岩と鉄板グリルと煙突のけむり
+  sailRockAt(g, -3.8, -2.6, 1.3, 0x4a4038);
+  sailRockAt(g, 4.2, 1.8, 1.0, 0x4a4038);
+  sailRockAt(g, -2.2, 4.0, 0.8, 0x55483c);
+  const grill = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.7, 1.8), sailMat(0x2e2a26));
+  grill.position.set(0.4, 0.45, -0.6);
+  g.add(grill);
+  const coals = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.14, 1.4), sailGlowMat(0xff5a26));
+  coals.position.set(0.4, 0.86, -0.6);
+  g.add(coals);
+  const chimney = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.45, 2.6, 7), sailMat(0x6e6258));
+  chimney.position.set(-1.8, 1.3, -2.2);
+  g.add(chimney);
+  for (let i = 0; i < 3; i++) {
+    const smoke = new THREE.Mesh(new THREE.SphereGeometry(0.5 + i * 0.22, 7, 6),
+      new THREE.MeshStandardMaterial({ color: 0xcfd4d8, flatShading: true, transparent: true, opacity: 0.55 }));
+    smoke.position.set(-1.8 + i * 0.35, 2.9 + i * 0.75, -2.2);
+    g.add(smoke);
+  }
+}
+
+function decorateSailBakeryIsland(g: any): void {
+  // パン屋さんの島: 大きな窯とパンと小麦
+  const oven = new THREE.Mesh(new THREE.SphereGeometry(1.9, 10, 8), sailMat(0xb0764a));
+  oven.scale.set(1, 0.78, 1);
+  oven.position.set(-0.8, 0.6, -1.4);
+  g.add(oven);
+  const ovenMouth = new THREE.Mesh(new THREE.CircleGeometry(0.62, 10), sailGlowMat(0xff8a3c));
+  ovenMouth.position.set(-0.8, 0.75, 0.48);
+  g.add(ovenMouth);
+  const chimney = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 1.6, 7), sailMat(0x9a6a4a));
+  chimney.position.set(-0.8, 2.2, -1.4);
+  g.add(chimney);
+  [[2.6, 1.8], [3.5, 2.3], [2.9, 0.8]].forEach(([x, z]) => {
+    const loaf = new THREE.Mesh(new THREE.SphereGeometry(0.55, 8, 6), sailMat(0xd9a860));
+    loaf.scale.set(1.35, 0.7, 0.8);
+    loaf.position.set(x, 0.42, z);
+    g.add(loaf);
+  });
+  for (let i = 0; i < 5; i++) {
+    const wheat = new THREE.Mesh(new THREE.ConeGeometry(0.16, 1.5, 5), sailMat(0xe8c95c));
+    const a = (i / 5) * Math.PI * 2 + 0.3;
+    wheat.position.set(Math.cos(a) * 4.8, 0.8, Math.sin(a) * 4.8);
+    g.add(wheat);
+  }
+}
+
+function decorateSailForestIsland(g: any): void {
+  // 不気味な森: 暗い大樹と光るキノコ
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2 + 0.6;
+    sailTree(g, Math.cos(a) * 4.2, Math.sin(a) * 4.2, 0x3a2e22, 0x2c5230, 1.5);
+  }
+  sailTree(g, 0, -0.5, 0x3a2e22, 0x24403a, 1.9);
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2 + 1.2;
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.3, 8, 5, 0, Math.PI * 2, 0, Math.PI / 2), sailGlowMat(0x7fe8d8));
+    cap.position.set(Math.cos(a) * 2.6, 0.32, Math.sin(a) * 2.6);
+    g.add(cap);
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 0.34, 6), sailMat(0xd8e2d0));
+    stem.position.set(Math.cos(a) * 2.6, 0.17, Math.sin(a) * 2.6);
+    g.add(stem);
+  }
+}
+
+function decorateSailMemoryIsland(g: any): void {
+  // スイートポテトの記憶: 紫の丘と焼きいもと記憶の灯
+  const mound = new THREE.Mesh(new THREE.SphereGeometry(3.2, 12, 9), sailMat(0x9a76a8));
+  mound.scale.set(1, 0.45, 1);
+  mound.position.y = 0.1;
+  g.add(mound);
+  [[-3.4, 2.2], [3.6, 1.6], [1.8, -3.8]].forEach(([x, z]) => {
+    const potato = new THREE.Mesh(new THREE.SphereGeometry(0.6, 8, 6), sailMat(0x7a4a6e));
+    potato.scale.set(1.3, 0.75, 0.85);
+    potato.position.set(x, 0.4, z);
+    g.add(potato);
+  });
+  sailLamp(g, -2.4, -2.8, 0xffd9a8);
+  sailLamp(g, 3.0, -2.2, 0xffd9a8);
+  sailLamp(g, 0.2, 3.6, 0xffd9a8);
+}
+
+function decorateSailSnowIsland(g: any): void {
+  // ひえひえの雪国: 雪の丘と氷の結晶
+  const mound = new THREE.Mesh(new THREE.SphereGeometry(3.3, 12, 9), sailMat(0xffffff));
+  mound.scale.set(1, 0.4, 1);
+  mound.position.y = 0.08;
+  g.add(mound);
+  sailCrystal(g, -2.8, -2.0, 1.1, 0xbfe4ff);
+  sailCrystal(g, 2.6, -2.6, 0.85, 0xd8f2ff);
+  sailCrystal(g, 3.4, 2.4, 0.65, 0xa8d8ff);
+  sailCrystal(g, -3.6, 2.6, 0.6, 0xe2f4ff);
+  sailTree(g, -1.2, 3.4, 0x6a5138, 0xeef6ff, 1.1);
+  sailTree(g, 1.6, 3.8, 0x6a5138, 0xeef6ff, 0.9);
+}
+
+function decorateSailDesertIsland(g: any): void {
+  // ほしがきの砂漠: 砂丘と干し柿の木とのれん
+  const dune = new THREE.Mesh(new THREE.SphereGeometry(3.4, 12, 9), sailMat(0xecd096));
+  dune.scale.set(1, 0.35, 1);
+  dune.position.y = 0.08;
+  g.add(dune);
+  sailRockAt(g, -4.0, -2.4, 0.9, 0xc9a86a);
+  sailRockAt(g, 4.4, 2.8, 0.7, 0xc9a86a);
+  [-0.7, 0.7].forEach(dx => {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 2.3, 6), sailMat(0x8a6a42));
+    post.position.set(dx, 1.15, -2.6);
+    g.add(post);
+  });
+  const bar = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.14, 0.14), sailMat(0x8a6a42));
+  bar.position.set(0, 2.25, -2.6);
+  g.add(bar);
+  for (let i = 0; i < 4; i++) {
+    const persimmon = new THREE.Mesh(new THREE.SphereGeometry(0.17, 7, 6), sailMat(0xe87f2e));
+    persimmon.position.set(-0.66 + i * 0.44, 1.85, -2.6);
+    g.add(persimmon);
+  }
+  sailTree(g, 3.2, -3.4, 0x8a6a42, 0xd8b25c, 1.0);
+}
+
+function decorateSailDragonIsland(g: any): void {
+  // 龍のひげ飴の谷: 金色のあめ細工の柱と赤い灯と龍の岩
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI * 2 + 0.4;
+    const x = Math.cos(a) * 3.4, z = Math.sin(a) * 3.4;
+    for (let j = 0; j < 3; j++) {
+      const seg = new THREE.Mesh(new THREE.BoxGeometry(0.85 - j * 0.16, 0.85, 0.85 - j * 0.16), sailMat(0xe8b84e));
+      seg.position.set(x, 0.5 + j * 0.82, z);
+      seg.rotation.y = j * 0.5 + i;
+      g.add(seg);
+    }
+  }
+  sailLamp(g, -3.0, -3.0, 0xff7a5c);
+  sailLamp(g, 3.2, 3.0, 0xff7a5c);
+  const dragonRock = new THREE.Mesh(new THREE.DodecahedronGeometry(1.5, 0), sailMat(0x8a7a68));
+  dragonRock.scale.set(1.7, 0.8, 0.8);
+  dragonRock.position.set(0.4, 0.5, 3.6);
+  g.add(dragonRock);
+}
+
+function decorateSailHiddenIsland(g: any): void {
+  // ？？？: 黒い岩と、わずかな灯火だけの島
+  sailRockAt(g, -3.4, -2.2, 1.4, 0x2e3238);
+  sailRockAt(g, 3.8, 1.6, 1.1, 0x2e3238);
+  sailRockAt(g, 0.5, -4.2, 0.9, 0x363b42);
+  sailLamp(g, -2.2, 2.6, 0xffc46b);
+  sailLamp(g, 2.6, -2.4, 0xffc46b);
+  sailLamp(g, 0.2, 0.4, 0xffe2a8);
+}
+
+/** ステージ9 (海底城): 海面に突き出た尖塔だけを見せる専用の姿 */
+function buildSailSpireIsland(port: SailPortDef): any {
+  const g = new THREE.Group();
+  const base = new THREE.Mesh(new THREE.CircleGeometry(port.landRadius + 1.2, 20), sailMat(0x3c4654));
+  base.rotation.x = -Math.PI / 2;
+  base.position.y = 0.03;
+  g.add(base);
+  const tower = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 2.7, 9.5, 10), sailMat(0x5c6a7a));
+  tower.position.y = 4.4;
+  g.add(tower);
+  const towerTop = new THREE.Mesh(new THREE.ConeGeometry(2.1, 2.2, 10), sailMat(0x37424f));
+  towerTop.position.y = 10.2;
+  g.add(towerTop);
+  const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.42, 9, 7), sailGlowMat(0xff5a4a));
+  lamp.position.y = 8.6;
+  g.add(lamp);
+  // 門 (海域の中心側に開く2本柱と梁) と小さな桟橋
+  const area = sailAreaById(port.areaId);
+  const dx = area.cx - port.x, dz = area.cz - port.z;
+  const len = Math.hypot(dx, dz) || 1;
+  const ux = dx / len, uz = dz / len;
+  const gateDist = port.landRadius - 0.6;
+  const gx = ux * gateDist, gz = uz * gateDist;
+  const sideX = -uz, sideZ = ux;
+  [-1.1, 1.1].forEach(off => {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 3.6, 7), sailMat(0x6a7889));
+    post.position.set(gx + sideX * off, 1.5, gz + sideZ * off);
+    g.add(post);
+  });
+  const beam = new THREE.Mesh(new THREE.BoxGeometry(3.1, 0.4, 0.5), sailMat(0x6a7889));
+  beam.position.set(gx, 3.4, gz);
+  beam.rotation.y = Math.atan2(ux, uz) + Math.PI / 2;
+  g.add(beam);
+  const dockLocal = { x: ux * (port.landRadius + 2.5), z: uz * (port.landRadius + 2.5) };
+  const pier = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.12, Math.hypot(dockLocal.x, dockLocal.z) + 1.2), sailMat(0x7a6a52));
+  pier.position.set(dockLocal.x / 2, 0.12, dockLocal.z / 2);
+  pier.rotation.y = Math.atan2(dockLocal.x, dockLocal.z);
+  g.add(pier);
+  if (typeof buildSignboard === 'function') {
+    const sign = buildSignboard(port.name, '#fff8ec');
+    sign.scale.setScalar(3.0);
+    sign.position.set(ux * (port.landRadius - 0.5), 1.1, uz * (port.landRadius - 0.5));
+    sign.rotation.y = Math.atan2(ux, uz);
+    g.add(sign);
+  }
+  return g;
+}
+
+/** ステージ11の場所に漂う濃い霧 (島影が見えない間の目隠し) */
+function buildSailHiddenFog(port: SailPortDef): any {
+  const g = new THREE.Group();
+  const fogMat = new THREE.MeshStandardMaterial({ color: 0xb8c2cc, flatShading: true, transparent: true, opacity: 0.5 });
+  [[0, 0, 5.5], [-5, 2, 4], [5, -2, 4.4], [1, 5, 3.6], [-2, -5, 3.8]].forEach(([x, z, s]) => {
+    const puff = new THREE.Mesh(new THREE.SphereGeometry(s, 8, 6), fogMat);
+    puff.scale.y = 0.32;
+    puff.position.set(x, 0.8, z);
+    g.add(puff);
+  });
+  g.position.set(port.x, 0, port.z);
+  return g;
+}
+
+function decorateSailIslandFor(port: SailPortDef, deco: any): void {
+  switch (port.stageNo) {
+    case 1: decorateSailCakeIsland(deco); break;
+    case 2: decorateSailWagashiIsland(deco); break;
+    case 99: decorateSailOasisIsland(deco); break;
+    case 3: decorateSailFruitIsland(deco); break;
+    case 4: decorateSailCrabIsland(deco); break;
+    case 5: decorateSailSpiritIsland(deco); break;
+    case 6: decorateSailHarborIsland(deco); break;
+    case 7: decorateSailGrillIsland(deco); break;
+    case 8: decorateSailBakeryIsland(deco); break;
+    case 11: decorateSailHiddenIsland(deco); break;
+    case 12: decorateSailForestIsland(deco); break;
+    case 13: decorateSailMemoryIsland(deco); break;
+    case 14: decorateSailSnowIsland(deco); break;
+    case 15: decorateSailDesertIsland(deco); break;
+    case 16: decorateSailDragonIsland(deco); break;
+  }
+}
+
+/** 海域1つ分の見た目を作る (水面・島・岩礁・ゲート・海流・魚影・漂流物) */
+function buildSailAreaGroup(area: SailAreaDef): any {
   const group = new THREE.Group();
-  group.name = 'sailSea';
+  group.name = 'sailSea' + area.id;
 
   // 水面 (不透明にして、島の水面 (半透明) と重なっても描画が安定するように)
   const sea = new THREE.Mesh(
-    new THREE.CircleGeometry(SAIL_SEA_RADIUS + 60, 40),
+    new THREE.CircleGeometry(area.radius + 60, 40),
     new THREE.MeshStandardMaterial({ color: 0x2f8fd0, flatShading: true, roughness: 1 })
   );
   sea.rotation.x = -Math.PI / 2;
-  sea.position.y = -0.14;
+  sea.position.set(area.cx, -0.14, area.cz);
   group.add(sea);
 
   // 波紋 (島の周りの波紋と同じ表現を、海にも控えめに散らす)
   const rippleGeo = new THREE.RingGeometry(0.5, 0.72, 20);
-  for (let i = 0; i < 9; i++) {
+  for (let i = 0; i < 6; i++) {
     const mat = new THREE.MeshBasicMaterial({ color: 0xc5efff, transparent: true, opacity: 0.14, depthWrite: false, side: THREE.DoubleSide });
     const ripple = new THREE.Mesh(rippleGeo, mat);
-    const a = (i / 9) * Math.PI * 2 + 0.7;
+    const a = (i / 6) * Math.PI * 2 + area.id * 0.9 + 0.7;
     const r = 34 + (i % 4) * 26;
     ripple.rotation.x = -Math.PI / 2;
-    ripple.position.set(Math.cos(a) * r, -0.05, Math.sin(a) * r);
+    ripple.position.set(area.cx + Math.cos(a) * r, -0.05, area.cz + Math.sin(a) * r);
     ripple.scale.setScalar(2.2 + (i % 3));
     group.add(ripple);
   }
 
   // 目的地の島々
-  SAIL_PORTS.forEach(port => {
-    const island = buildSailIslandBase(port);
+  SAIL_PORTS.filter(p => p.areaId === area.id).forEach(port => {
+    let island: any;
+    if (port.kind === 'spire') {
+      island = buildSailSpireIsland(port);
+    } else {
+      island = buildSailIslandBase(port);
+      const deco = new THREE.Group();
+      decorateSailIslandFor(port, deco);
+      island.add(deco);
+    }
     island.position.set(port.x, 0, port.z);
-    // 島ごとの飾りは島ローカル座標で付ける (base の子として島グループへ)
-    const deco = new THREE.Group();
-    if (port.stageNo === 1) decorateSailCakeIsland(deco);
-    else if (port.stageNo === 2) decorateSailWagashiIsland(deco);
-    else if (port.stageNo === 99) decorateSailOasisIsland(deco);
-    island.add(deco);
     group.add(island);
+    if (port.kind === 'hidden') {
+      sailHiddenIslandGroup = island;
+      sailHiddenFogGroup = buildSailHiddenFog(port);
+      group.add(sailHiddenFogGroup);
+    }
   });
 
   // 岩礁
   const rockGeo = new THREE.DodecahedronGeometry(1, 0);
-  SAIL_ROCKS.forEach((rock, i) => {
+  SAIL_ROCKS.filter(r => r.areaId === area.id).forEach((rock, i) => {
     const mesh = new THREE.Mesh(rockGeo, sailMat(0x8a8f98));
     mesh.position.set(rock.x, -rock.r * 0.35, rock.z);
     mesh.scale.setScalar(rock.r);
@@ -391,13 +1004,131 @@ function buildSailSea(): void {
     group.add(mesh);
   });
 
+  // 海域間ゲート (渦巻く海流の輪)
+  SAIL_GATES.filter(gt => gt.areaId === area.id).forEach(gt => {
+    const gateGroup = new THREE.Group();
+    gateGroup.position.set(gt.x, 0, gt.z);
+    const ringMat = new THREE.MeshBasicMaterial({ color: 0x9fe8ff, transparent: true, opacity: 0.75, side: THREE.DoubleSide, depthWrite: false });
+    const ring = new THREE.Mesh(new THREE.RingGeometry(3.4, 4.6, 26), ringMat);
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.02;
+    gateGroup.add(ring);
+    const swirl = new THREE.Group();
+    for (let i = 0; i < 3; i++) {
+      const arrow = new THREE.Mesh(new THREE.ConeGeometry(0.55, 1.7, 4),
+        new THREE.MeshBasicMaterial({ color: 0xe8fbff, transparent: true, opacity: 0.9 }));
+      const a = (i / 3) * Math.PI * 2;
+      arrow.position.set(Math.cos(a) * 4.0, 0.05, Math.sin(a) * 4.0);
+      arrow.rotation.x = -Math.PI / 2;
+      arrow.rotation.z = -a;
+      swirl.add(arrow);
+    }
+    gateGroup.add(swirl);
+    group.add(gateGroup);
+    sailGateVisuals.push({ def: gt, swirl, ringMat });
+  });
+
+  // 海流 (半透明の帯と、流れていく矢印)
+  SAIL_CURRENTS.filter(c => c.areaId === area.id).forEach(c => {
+    const len = Math.hypot(c.x2 - c.x1, c.z2 - c.z1);
+    const midX = (c.x1 + c.x2) / 2, midZ = (c.z1 + c.z2) / 2;
+    const band = new THREE.Mesh(
+      new THREE.PlaneGeometry(len, c.halfWidth * 2),
+      new THREE.MeshBasicMaterial({ color: 0x9fe0ff, transparent: true, opacity: 0.13, depthWrite: false, side: THREE.DoubleSide })
+    );
+    band.rotation.x = -Math.PI / 2;
+    band.rotation.z = -Math.atan2(c.z2 - c.z1, c.x2 - c.x1);
+    band.position.set(midX, -0.04, midZ);
+    group.add(band);
+    const arrows: any[] = [];
+    for (let i = 0; i < 4; i++) {
+      const arrow = new THREE.Mesh(new THREE.ConeGeometry(0.5, 1.6, 4),
+        new THREE.MeshBasicMaterial({ color: 0xd8f6ff, transparent: true, opacity: 0.65 }));
+      arrow.rotation.x = -Math.PI / 2;
+      arrow.rotation.z = -Math.atan2(c.z2 - c.z1, c.x2 - c.x1) - Math.PI / 2;
+      group.add(arrow);
+      arrows.push(arrow);
+    }
+    sailCurrentVisuals.push({ def: c, arrows });
+  });
+
+  // 魚影スポット (波紋と、水面下を泳ぐ魚の影)
+  SAIL_FISH_SPOTS.filter(s => s.areaId === area.id).forEach((spot, idx) => {
+    const spotGroup = new THREE.Group();
+    spotGroup.position.set(spot.x, 0, spot.z);
+    const ripples: any[] = [];
+    for (let i = 0; i < 2; i++) {
+      const rip = new THREE.Mesh(new THREE.RingGeometry(0.55, 0.75, 18),
+        new THREE.MeshBasicMaterial({ color: 0xeafcff, transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide }));
+      rip.rotation.x = -Math.PI / 2;
+      rip.position.y = -0.03;
+      spotGroup.add(rip);
+      ripples.push(rip);
+    }
+    const shadow = new THREE.Mesh(new THREE.CircleGeometry(0.85, 12),
+      new THREE.MeshBasicMaterial({ color: 0x0d3049, transparent: true, opacity: 0.4, depthWrite: false }));
+    shadow.rotation.x = -Math.PI / 2;
+    shadow.scale.set(1.5, 0.6, 1);
+    shadow.position.y = -0.08;
+    spotGroup.add(shadow);
+    group.add(spotGroup);
+    sailFishSpotVisuals.push({ def: spot, ripples, shadow, phase: idx * 1.7 + area.id });
+  });
+
+  // 漂流物 (木箱と樽。触れると拾える)
+  SAIL_DRIFT_SPOTS.filter(d => d.areaId === area.id).forEach(d => {
+    const mesh = new THREE.Group();
+    const crate = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.7, 0.9), sailMat(0xb5854a));
+    crate.position.y = 0.1;
+    mesh.add(crate);
+    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.8, 8), sailMat(0x9a6a3a));
+    barrel.position.set(0.85, 0.05, 0.3);
+    barrel.rotation.z = Math.PI / 2;
+    mesh.add(barrel);
+    mesh.position.set(d.x, 0, d.z);
+    group.add(mesh);
+    sailDriftStates.push({ def: d, mesh, taken: false, respawnAt: 0, x: d.x, z: d.z });
+  });
+
   group.visible = false;
   islandScene.add(group);
-  sailSeaGroup = group;
+  return group;
+}
+
+function buildSailSea(): void {
+  if (sailSeaBuilt) return;
+  sailSeaBuilt = true;
+  SAIL_AREAS.forEach(area => {
+    sailAreaGroups.set(area.id, buildSailAreaGroup(area));
+  });
+  sailRefreshHiddenIsland();
+}
+
+/** 現在の海域のグループだけを見せる */
+function sailApplyAreaVisibility(): void {
+  sailAreaGroups.forEach((group, id) => {
+    group.visible = sailingActive && id === sailCurrentAreaId;
+  });
+}
+
+/** ステージ11の島影と霧の表示を、発見状態に合わせて切り替える */
+function sailRefreshHiddenIsland(): void {
+  const visible = sailIsStage11Visible();
+  if (sailHiddenIslandGroup) sailHiddenIslandGroup.visible = visible;
+  if (sailHiddenFogGroup) sailHiddenFogGroup.visible = !visible;
+}
+
+/** ゲートの見た目を開閉状態に合わせる (開いている=水色で回る、閉じている=灰色で静止) */
+function sailRefreshGateVisuals(): void {
+  sailGateVisuals.forEach(v => {
+    const open = sailIsAreaOpen(sailAreaById(v.def.toAreaId));
+    v.ringMat.color.setHex(open ? 0x9fe8ff : 0x8a8f98);
+    v.ringMat.opacity = open ? 0.75 : 0.4;
+  });
 }
 
 /* ---------------------------------------------------------
-   出航・帰港・上陸
+   出航・帰港・上陸・海域遷移
 --------------------------------------------------------- */
 function sailBoat(): any {
   return (typeof islandPort !== 'undefined' && islandPort && islandPort.userData)
@@ -445,7 +1176,10 @@ function startSailing(): void {
   if (io) io.style.display = 'flex';
 
   buildSailSea();
-  if (sailSeaGroup) sailSeaGroup.visible = true;
+  sailCurrentAreaId = 1;
+  sailRefreshGateVisuals();
+  sailRefreshHiddenIsland();
+  sailApplyAreaVisibility();
 
   // 船を港 (islandPort の子) から島シーン直下へ移し、ワールド変換を保ったまま
   // 操作対象にする。見た目 (成長段階・パーツ) は同じ船オブジェクトなので
@@ -487,6 +1221,7 @@ function startSailing(): void {
   if (hud) hud.style.display = 'block';
 
   sailingActive = true;
+  sailApplyAreaVisibility();
   if (typeof showToast === 'function') {
     showToast('⛵ 出航！ 島に近づくと上陸できるよ。港にもどると無料で帰れる');
   }
@@ -501,12 +1236,15 @@ function endSailingMode(restoreHeroToPort: boolean): void {
   sailPromptTarget = null;
   sailDeclinedKey = null;
   sailHomeArmed = false;
+  sailCancelSeaFishing();
   // 航行用の確認ダイアログが開いたままなら閉じる (島に戻った後に残さない)
   if (typeof (window as any).closeConfirmDialog === 'function') {
     (window as any).closeConfirmDialog('sail-land');
     (window as any).closeConfirmDialog('sail-home');
+    (window as any).closeConfirmDialog('sail-fish');
   }
-  if (sailSeaGroup) sailSeaGroup.visible = false;
+  sailCurrentAreaId = 1;
+  sailApplyAreaVisibility();
 
   const boat = sailBoat();
   if (boat && sailBoatHome) {
@@ -552,6 +1290,33 @@ function sailReturnToPort(): void {
   }, 380);
 }
 
+/** 海域間ゲートを通って隣の海域へ出る (無料・無処理) */
+function sailTravelThroughGate(gate: SailGateDef): void {
+  if (!sailingActive || sailTransitioning) return;
+  sailCancelSeaFishing();
+  sailTransitioning = true;
+  sailFadeToBlack(350);
+  setTimeout(() => {
+    sailCurrentAreaId = gate.toAreaId;
+    const boat = sailBoat();
+    if (boat) {
+      boat.position.set(gate.spawnX, 0, gate.spawnZ);
+    }
+    sailHeading = gate.spawnHeading;
+    sailCamYaw = gate.spawnHeading;
+    sailSpeed = 2;
+    sailPromptTarget = null;
+    sailDeclinedKey = null;
+    sailGateCooldownUntil = performance.now() + 1500;
+    sailApplyAreaVisibility();
+    sailTransitioning = false;
+    sailFadeFromBlack(450);
+    if (typeof showToast === 'function') {
+      showToast(`🌊 ${sailAreaById(gate.toAreaId).name} に 入った`);
+    }
+  }, 380);
+}
+
 /** 目的地の setup 関数を引く (メニュー経由の解決と同じ規則) */
 function sailResolveSetupFn(port: SailPortDef): any {
   if (port.stageNo === 99) return (window as any).setupEventStageGarden;
@@ -593,7 +1358,7 @@ function sailLandAtPort(port: SailPortDef): void {
 }
 
 /* ---------------------------------------------------------
-   確認ダイアログ (上陸・帰港)
+   確認ダイアログ (上陸・帰港・海上釣り)
 --------------------------------------------------------- */
 function sailPromptKeyFor(port: SailPortDef | null): string {
   return port ? `port:${port.stageNo}` : 'home';
@@ -601,25 +1366,43 @@ function sailPromptKeyFor(port: SailPortDef | null): string {
 
 function sailMaybeShowPrompt(): void {
   if (sailTransitioning) return;
+  if (seaFishState !== 'idle') return; // 釣りの最中は他の確認を出さない
   if (typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen) return;
   if (typeof dialogueOpen !== 'undefined' && dialogueOpen) return;
   const boat = sailBoat();
   if (!boat) return;
   const bx = boat.position.x, bz = boat.position.z;
 
-  // 近くの対象 (目的地の桟橋 or 拠点の港) を探す
+  // 近くの対象 (目的地の桟橋 or 拠点の港 or 魚影スポット) を探す。
+  // 対象は今いる海域のものだけ (他の海域は 1000 単位で遠いが、明示して絞る)。
   let target: SailPortDef | null = null;
   let targetDist = Infinity;
-  SAIL_PORTS.forEach(port => {
+  SAIL_PORTS.filter(p => p.areaId === sailCurrentAreaId).forEach(port => {
+    if (port.kind === 'hidden' && !sailIsStage11Visible()) return; // 姿が見えていない島は対象外
     const dock = sailDockPoint(port);
     const d = Math.hypot(bx - dock.x, bz - dock.z);
     if (d < targetDist) { targetDist = d; target = port; }
   });
-  const homeDist = Math.hypot(bx - SAIL_HOME_DOCK.x, bz - SAIL_HOME_DOCK.z);
+  const homeDist = sailCurrentAreaId === 1
+    ? Math.hypot(bx - SAIL_HOME_DOCK.x, bz - SAIL_HOME_DOCK.z) : Infinity;
   if (homeDist > SAIL_PROMPT_RADIUS + 2) sailHomeArmed = true; // 一度港を離れたら帰港確認が有効になる
   const nearHome = sailHomeArmed && homeDist <= SAIL_PROMPT_RADIUS && homeDist <= targetDist;
-  const nearPort = !nearHome && target !== null && targetDist <= SAIL_PROMPT_RADIUS;
-  const key = nearHome ? 'home' : (nearPort ? sailPromptKeyFor(target) : null);
+
+  // 魚影スポット: 船がほぼ止まっている時だけ、釣りの誘いを出す
+  let fishSpot: SailFishSpotDef | null = null;
+  let fishDist = Infinity;
+  if (Math.abs(sailSpeed) < 0.8 && performance.now() >= seaFishCooldownUntil) {
+    SAIL_FISH_SPOTS.filter(s => s.areaId === sailCurrentAreaId).forEach(spot => {
+      const d = Math.hypot(bx - spot.x, bz - spot.z);
+      if (d < fishDist) { fishDist = d; fishSpot = spot; }
+    });
+  }
+  const nearFish = !nearHome && fishSpot !== null && fishDist <= SAIL_FISH_SPOT_RADIUS && fishDist <= targetDist;
+
+  const nearPort = !nearHome && !nearFish && target !== null && targetDist <= SAIL_PROMPT_RADIUS;
+  const key = nearHome ? 'home'
+    : (nearFish ? `fish:${fishSpot!.areaId}:${fishSpot!.x}:${fishSpot!.z}`
+      : (nearPort ? sailPromptKeyFor(target) : null));
 
   if (key === null) {
     // どの対象からも離れたら「やめる」の記録を解除し、次はまた尋ねる
@@ -640,6 +1423,16 @@ function sailMaybeShowPrompt(): void {
       onYes: () => { sailPromptTarget = null; sailReturnToPort(); },
       onNo: () => { sailDeclinedKey = 'home'; sailPromptTarget = null; },
     });
+  } else if (nearFish && fishSpot) {
+    const spot: SailFishSpotDef = fishSpot;
+    openConfirmDialog({
+      id: 'sail-fish',
+      message: '魚影が ゆれている…… ここで 釣りをしますか？',
+      yesLabel: '釣りをする',
+      noLabel: 'やめる',
+      onYes: () => { sailPromptTarget = null; sailRequestSeaFishing(spot); },
+      onNo: () => { sailDeclinedKey = key; sailPromptTarget = null; },
+    });
   } else if (target) {
     const port: SailPortDef = target;
     const visited = isSailPortVisited(port.stageNo);
@@ -652,6 +1445,264 @@ function sailMaybeShowPrompt(): void {
       onNo: () => { sailDeclinedKey = sailPromptKeyFor(port); sailPromptTarget = null; },
     });
   }
+}
+
+/* ---------------------------------------------------------
+   海上釣り (魚影スポット)
+   設計 4.4: 流用は「波紋の表現」と共通部品 (リング判定・在庫・大会記録)
+   だけに留め、抽選は場所分岐 (pickSeaFishCatch)、投げ演出は船上用に
+   別途用意する。船を動かしながらの釣り (トローリング) は入れない:
+   止まる→釣る、の区切りを保ち、待機中・あわせ中は操船入力を止める。
+--------------------------------------------------------- */
+type SeaFishState = 'idle' | 'waiting' | 'bite';
+let seaFishState: SeaFishState = 'idle';
+let seaFishSpot: SailFishSpotDef | null = null;
+let seaFishAttempt = 0;
+let seaFishBiteTimer: number | null = null;
+let seaFishPendingCatch: { name: string; sizeCm: number } | null = null;
+let seaFishCooldownUntil = 0;
+let seaFishBobber: any = null;
+let seaFishTarget = { x: 0, z: 0 };
+let seaFishAnim: { fish: any; startAt: number; fromX: number; fromZ: number; caught: { name: string; sizeCm: number } } | null = null;
+let seaFishKeyWasDown = false;
+const SEA_FISH_JUMP_MS = 850;
+
+/** つりざおの段階 (island-fishing.ts の let が正。window の鏡は予備) */
+function sailFishingRodTier(): number {
+  try {
+    if (typeof fishingRodTier !== 'undefined') return fishingRodTier;
+  } catch (e) { /* 未読み込みなら window 側を見る */ }
+  return typeof (window as any).fishingRodTier === 'number' ? (window as any).fishingRodTier : 0;
+}
+
+/** えさの数 (同上) */
+function sailFishingBaitCount(): number {
+  try {
+    if (typeof baitCount !== 'undefined') return baitCount;
+  } catch (e) { /* 未読み込みなら window 側を見る */ }
+  return typeof (window as any).baitCount === 'number' ? (window as any).baitCount : 0;
+}
+
+function sailEnsureBobber(): any {
+  if (seaFishBobber) return seaFishBobber;
+  const g = new THREE.Group();
+  const lower = new THREE.Mesh(new THREE.SphereGeometry(0.17, 8, 6), sailMat(0xf2f2f2));
+  lower.position.y = -0.03;
+  g.add(lower);
+  const upper = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), sailMat(0xd42a3a));
+  upper.position.y = 0.09;
+  g.add(upper);
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.3, 0.48, 16),
+    new THREE.MeshBasicMaterial({ color: 0xeafcff, transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide }));
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = -0.1;
+  g.add(ring);
+  g.visible = false;
+  islandScene.add(g);
+  seaFishBobber = g;
+  return g;
+}
+
+function sailDisposeObject(obj: any): void {
+  if (!obj) return;
+  obj.traverse((o: any) => {
+    if (o.geometry) o.geometry.dispose();
+    const materials = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
+    materials.forEach((m: any) => m && m.dispose && m.dispose());
+  });
+  if (obj.parent) obj.parent.remove(obj);
+}
+
+/** 海上釣りの開始確認 (つりざお/えさが無ければ確認せずトースト案内のみ。迷路の釣りゲートと同じ流儀) */
+function sailRequestSeaFishing(spot: SailFishSpotDef): void {
+  if (!sailingActive || seaFishState !== 'idle') return;
+  if (sailFishingRodTier() <= 0) {
+    if (typeof showToast === 'function') showToast('つりざおを 持っていないよ。どうぐやの スイートポテトに 相談してみよう！');
+    return;
+  }
+  if (sailFishingBaitCount() <= 0) {
+    if (typeof showToast === 'function') showToast('えさが ない！どうぐやで えさを 買ってこよう！');
+    return;
+  }
+  seaFishSpot = spot;
+  if (typeof (window as any).showFishingStartConfirm === 'function') {
+    (window as any).showFishingStartConfirm(() => sailStartSeaFishing());
+  } else {
+    sailStartSeaFishing();
+  }
+}
+
+/** 海上釣りを開始する (えさを1個消費し、船首の先へウキを投げる) */
+function sailStartSeaFishing(): void {
+  if (!sailingActive || seaFishState !== 'idle' || !seaFishSpot) return;
+  if (sailFishingRodTier() <= 0 || sailFishingBaitCount() <= 0) return;
+  if (typeof (window as any).spendFishingBait === 'function' && !(window as any).spendFishingBait(1)) {
+    if (typeof showToast === 'function') showToast('えさが ない！どうぐやで えさを 買ってこよう！');
+    return;
+  }
+  const boat = sailBoat();
+  if (!boat) return;
+  seaFishState = 'waiting';
+  const attempt = ++seaFishAttempt;
+  seaFishTarget = {
+    x: boat.position.x + Math.sin(sailHeading) * 4.2,
+    z: boat.position.z + Math.cos(sailHeading) * 4.2,
+  };
+  const bobber = sailEnsureBobber();
+  bobber.position.set(seaFishTarget.x, 0, seaFishTarget.z);
+  bobber.visible = true;
+  if (typeof (window as any).spawnFishingSplash === 'function') {
+    (window as any).spawnFishingSplash(seaFishTarget.x, seaFishTarget.z, 1);
+  }
+  if (typeof (window as any).playFishSfx === 'function') (window as any).playFishSfx('fishCast');
+  if (typeof showToast === 'function') showToast('つりざおを なげた……');
+  const tiers = (window as any).FISHING_ROD_TIERS || [];
+  const rod = tiers[sailFishingRodTier()] || { waitMin: 1200, waitMax: 3000 };
+  const waitMs = rod.waitMin + Math.random() * (rod.waitMax - rod.waitMin);
+  seaFishBiteTimer = window.setTimeout(() => {
+    seaFishBiteTimer = null;
+    sailTriggerSeaFishingBite(attempt);
+  }, waitMs);
+}
+
+/** アタリ。安全なタイミング (航行中で、他に何も開いていない) でだけリングを出す */
+function sailTriggerSeaFishingBite(attempt: number): void {
+  if (attempt !== seaFishAttempt || seaFishState !== 'waiting') return;
+  if (!sailingActive) { sailCancelSeaFishing(); return; }
+  if (sailInputBlocked() || sailTransitioning) {
+    seaFishBiteTimer = window.setTimeout(() => {
+      seaFishBiteTimer = null;
+      sailTriggerSeaFishingBite(attempt);
+    }, 300);
+    return;
+  }
+  seaFishState = 'bite';
+  const tier = sailFishingRodTier();
+  seaFishPendingCatch = typeof (window as any).pickSeaFishCatch === 'function'
+    ? (window as any).pickSeaFishCatch(tier)
+    : (typeof (window as any).pickFishCatch === 'function' ? (window as any).pickFishCatch(tier) : null);
+  if (typeof (window as any).playFishSfx === 'function') (window as any).playFishSfx('fishBite');
+  const tiers = (window as any).FISHING_ROD_TIERS || [];
+  const rod = tiers[tier] || { ringSpinMs: 1300, hitDurationMs: 1700, zoneSizeDeg: 70 };
+  if (typeof (window as any).openFishingRingUI === 'function') {
+    (window as any).openFishingRingUI(rod, (success: boolean) => sailLandSeaFish(success), seaFishPendingCatch);
+  } else {
+    sailLandSeaFish(true); // 保険: UI部品が無ければ即成功にして遊びを止めない
+  }
+}
+
+/** 海上釣りの決着。成功なら魚を在庫へ入れ、船へ跳ねる演出の後にカットインを出す */
+function sailLandSeaFish(success: boolean): void {
+  if (seaFishState !== 'bite' && seaFishState !== 'waiting') return;
+  seaFishState = 'idle';
+  seaFishCooldownUntil = performance.now() + 900;
+  if (seaFishBobber) seaFishBobber.visible = false;
+  if (!success) {
+    if (typeof (window as any).spawnFishingSplash === 'function') {
+      (window as any).spawnFishingSplash(seaFishTarget.x, seaFishTarget.z, 0.7);
+    }
+    if (typeof showToast === 'function') showToast('……にげられた');
+    seaFishPendingCatch = null;
+    return;
+  }
+  const caught = seaFishPendingCatch
+    || (typeof (window as any).pickSeaFishCatch === 'function' ? (window as any).pickSeaFishCatch(sailFishingRodTier()) : null);
+  seaFishPendingCatch = null;
+  if (!caught) return;
+  // 在庫の加算とセーブは演出より先に済ませる (演出中に離脱しても魚が消えない)
+  if (typeof (window as any).addCaughtFishToStock === 'function') (window as any).addCaughtFishToStock(caught);
+  if (typeof (window as any).recordTournamentCatch === 'function') (window as any).recordTournamentCatch(caught);
+  if (typeof (window as any).onFishCaughtForRecipes === 'function') (window as any).onFishCaughtForRecipes(caught.name);
+  if (typeof saveGame === 'function') saveGame(false);
+  // 魚が水面から船へ跳ねる演出 (作れなければ即カットイン)
+  const boat = sailBoat();
+  if (boat && typeof (window as any).buildFish3D === 'function') {
+    const fish = (window as any).buildFish3D(caught.name);
+    if (fish) {
+      const len = typeof (window as any).fishWorldLength === 'function' ? (window as any).fishWorldLength(caught.sizeCm) : 1;
+      const scale = len / 1.06;
+      fish.scale.set(scale, scale, scale);
+      fish.position.set(seaFishTarget.x, 0, seaFishTarget.z);
+      islandScene.add(fish);
+      seaFishAnim = { fish, startAt: performance.now(), fromX: seaFishTarget.x, fromZ: seaFishTarget.z, caught };
+      if (typeof (window as any).spawnFishingSplash === 'function') {
+        (window as any).spawnFishingSplash(seaFishTarget.x, seaFishTarget.z, 1.6);
+      }
+      if (typeof (window as any).playFishSfx === 'function') (window as any).playFishSfx('fishJump');
+      return;
+    }
+  }
+  sailShowSeaFishCutin(caught);
+}
+
+function sailShowSeaFishCutin(caught: { name: string; sizeCm: number }): void {
+  if (typeof SFX !== 'undefined' && typeof SFX.gacha === 'function') SFX.gacha();
+  if (typeof (window as any).showFishCatchCutin === 'function') (window as any).showFishCatchCutin(caught);
+  if (typeof (window as any).showFishSpoilHintOnce === 'function') (window as any).showFishSpoilHintOnce();
+}
+
+/** 海上釣りを中断する (帰港・上陸・海域遷移・航行終了の共通の後片付け) */
+function sailCancelSeaFishing(): void {
+  seaFishAttempt++;
+  if (seaFishBiteTimer !== null) { window.clearTimeout(seaFishBiteTimer); seaFishBiteTimer = null; }
+  if (seaFishState === 'bite') {
+    if (typeof (window as any).disposeFishingRing === 'function') (window as any).disposeFishingRing();
+    const modal = document.getElementById('fishing-ring-modal');
+    if (modal) modal.style.display = 'none';
+  }
+  if (typeof (window as any).hideFishingStartConfirm === 'function') (window as any).hideFishingStartConfirm();
+  seaFishState = 'idle';
+  seaFishPendingCatch = null;
+  seaFishSpot = null;
+  if (seaFishBobber) seaFishBobber.visible = false;
+  if (seaFishAnim) {
+    sailDisposeObject(seaFishAnim.fish);
+    seaFishAnim = null;
+  }
+}
+
+/* ---------------------------------------------------------
+   漂流物 (触れると拾える)
+--------------------------------------------------------- */
+function sailPickupDrift(state: SailDriftState): void {
+  state.taken = true;
+  state.respawnAt = performance.now() + SAIL_DRIFT_RESPAWN_SEC * 1000;
+  if (state.mesh) state.mesh.visible = false;
+  const reward = sailRollDriftReward(Math.random(), Math.random());
+  if (reward.kind === 'bait') {
+    if (typeof (window as any).addFishingBait === 'function') (window as any).addFishingBait(reward.amount);
+    if (typeof showToast === 'function') showToast(`漂流物を ひろった！ えさ +${reward.amount}`);
+  } else {
+    if (typeof (window as any).coins === 'number') (window as any).coins += reward.amount;
+    if (typeof showToast === 'function') {
+      showToast(reward.kind === 'jackpot'
+        ? `漂流物を ひろった！ あたり！ ${reward.amount} コイン`
+        : `漂流物を ひろった！ ${reward.amount} コイン`);
+    }
+  }
+  if (typeof SFX !== 'undefined' && typeof SFX.pickup === 'function') SFX.pickup();
+  if (typeof saveGame === 'function') saveGame(false);
+}
+
+/** 漂流物の再出現と浮き沈み */
+function sailUpdateDrifts(now: number): void {
+  sailDriftStates.forEach(state => {
+    if (state.def.areaId !== sailCurrentAreaId || !state.mesh) return;
+    if (state.taken) {
+      if (now >= state.respawnAt) {
+        const area = sailAreaById(state.def.areaId);
+        const spot = sailPickDriftRespawn(area, Math.random);
+        state.x = spot.x;
+        state.z = spot.z;
+        state.taken = false;
+        state.mesh.visible = true;
+      } else {
+        return;
+      }
+    }
+    state.mesh.position.set(state.x, Math.sin(sailTime * 1.2 + state.x) * 0.08, state.z);
+    state.mesh.rotation.y = sailTime * 0.15 + state.z;
+  });
 }
 
 /* ---------------------------------------------------------
@@ -668,11 +1719,22 @@ function updateSailing(dt: number): void {
   const boat = sailBoat();
   if (!boat) return;
   sailTime += dt;
+  const now = performance.now();
   const blocked = sailInputBlocked() || sailTransitioning;
+  const fishingLock = seaFishState !== 'idle';
 
-  // --- 入力と操船 ---
+  // --- 海上釣りの「あわせ」入力 (あわせ中はリングが唯一の入力先) ---
+  const fishKeyDown = typeof keys !== 'undefined' && !!(keys['z'] || keys['enter'] || keys[' ']);
+  if (seaFishState === 'bite' && fishKeyDown && !seaFishKeyWasDown) {
+    try {
+      if (typeof fishingRingCtrl !== 'undefined' && fishingRingCtrl) fishingRingCtrl.press();
+    } catch (e) { /* リングが無い環境では何もしない */ }
+  }
+  seaFishKeyWasDown = fishKeyDown;
+
+  // --- 入力と操船 (釣りの待機中・あわせ中は船を止める) ---
   let dx = 0, dz = 0;
-  if (!blocked && typeof keys !== 'undefined') {
+  if (!blocked && !fishingLock && typeof keys !== 'undefined') {
     if (keys['w'] || keys['arrowup']) dz -= 1;
     if (keys['s'] || keys['arrowdown']) dz += 1;
     if (keys['a'] || keys['arrowleft']) dx -= 1;
@@ -688,21 +1750,120 @@ function updateSailing(dt: number): void {
   const targetSpeed = hasInput ? SAIL_MAX_SPEED * weatherMult : 0;
   sailSpeed = sailApproachSpeed(sailSpeed, targetSpeed, hasInput ? 0.55 : 0.35, dt);
 
-  if (Math.abs(sailSpeed) > 0.01) {
-    const stepX = Math.sin(sailHeading) * sailSpeed * dt;
-    const stepZ = Math.cos(sailHeading) * sailSpeed * dt;
-    let nx = boat.position.x + stepX;
-    let nz = boat.position.z + stepZ;
-    // 障害物 (目的地の島・岩礁・拠点の島) の外へ押し出してから、海の範囲に収める
-    const obstacles: Array<{ x: number; z: number; r: number }> = [
-      { x: 0, z: 0, r: SAIL_HUB_KEEP_OUT },
-      ...SAIL_PORTS.map(p => ({ x: p.x, z: p.z, r: p.landRadius })),
-      ...SAIL_ROCKS,
-    ];
+  const area = sailAreaById(sailCurrentAreaId);
+  if (Math.abs(sailSpeed) > 0.01 || !fishingLock) {
+    let nx = boat.position.x + Math.sin(sailHeading) * sailSpeed * dt;
+    let nz = boat.position.z + Math.cos(sailHeading) * sailSpeed * dt;
+    // 海流: 帯の中では流れに押される (入力が無くても流される)
+    const [pushX, pushZ] = sailCurrentPushAt(nx, nz, sailCurrentAreaId, SAIL_CURRENTS);
+    nx += pushX * dt;
+    nz += pushZ * dt;
+    // 障害物 (今の海域の島・岩礁・閉じたゲート・拠点の島) の外へ押し出してから、海域に収める
+    const obstacles: Array<{ x: number; z: number; r: number }> = [];
+    if (sailCurrentAreaId === 1) obstacles.push({ x: 0, z: 0, r: SAIL_HUB_KEEP_OUT });
+    SAIL_PORTS.filter(p => p.areaId === sailCurrentAreaId)
+      .forEach(p => obstacles.push({ x: p.x, z: p.z, r: p.landRadius }));
+    SAIL_ROCKS.filter(r => r.areaId === sailCurrentAreaId)
+      .forEach(r => obstacles.push({ x: r.x, z: r.z, r: r.r }));
+    SAIL_GATES.filter(gt => gt.areaId === sailCurrentAreaId && !sailIsAreaOpen(sailAreaById(gt.toAreaId)))
+      .forEach(gt => obstacles.push({ x: gt.x, z: gt.z, r: 5.0 }));
     [nx, nz] = sailPushOutOfCircles(nx, nz, obstacles, 1.1);
-    [nx, nz] = sailClampToSea(nx, nz, SAIL_SEA_RADIUS);
+    [nx, nz] = sailClampToArea(nx, nz, area);
     boat.position.x = nx;
     boat.position.z = nz;
+  }
+
+  // --- 海域間ゲート (開いているゲートに触れたら遷移) ---
+  let traveled = false;
+  if (!sailTransitioning && now >= sailGateCooldownUntil) {
+    for (const gate of SAIL_GATES.filter(gt => gt.areaId === sailCurrentAreaId)) {
+      const d = Math.hypot(boat.position.x - gate.x, boat.position.z - gate.z);
+      if (d > SAIL_GATE_RADIUS) continue;
+      if (sailIsAreaOpen(sailAreaById(gate.toAreaId))) {
+        sailTravelThroughGate(gate);
+        traveled = true;
+      } else if (now - sailGateToastAt > 4000) {
+        sailGateToastAt = now;
+        const need = sailAreaById(gate.toAreaId).unlockStageNo;
+        if (typeof showToast === 'function') {
+          showToast(`この先の海は まだ開いていない…… (ステージ${need}を 解放すると 進めるよ)`);
+        }
+      }
+      break;
+    }
+  }
+
+  // --- ステージ11の発見 (近づくと霧のむこうに島影が現れる) ---
+  if (sailCurrentAreaId === 3 && !sailIsStage11Visible()) {
+    const p11 = sailPortByStage(11);
+    if (p11 && Math.hypot(boat.position.x - p11.x, boat.position.z - p11.z) < 34) {
+      sailStage11Revealed = true;
+      sailRefreshHiddenIsland();
+      if (typeof showToast === 'function') showToast('霧のむこうに、島影が……！');
+    }
+  }
+
+  // --- 漂流物 (触れたら拾う) ---
+  sailUpdateDrifts(now);
+  if (!traveled) {
+    for (const state of sailDriftStates) {
+      if (state.taken || state.def.areaId !== sailCurrentAreaId) continue;
+      if (Math.hypot(boat.position.x - state.x, boat.position.z - state.z) <= SAIL_DRIFT_RADIUS) {
+        sailPickupDrift(state);
+        break;
+      }
+    }
+  }
+
+  // --- 見た目のアニメーション (ゲート・海流・魚影・ウキ・跳ねる魚) ---
+  sailGateVisuals.forEach(v => {
+    if (v.def.areaId !== sailCurrentAreaId) return;
+    if (sailIsAreaOpen(sailAreaById(v.def.toAreaId))) v.swirl.rotation.y -= dt * 1.6;
+  });
+  sailCurrentVisuals.forEach(v => {
+    if (v.def.areaId !== sailCurrentAreaId) return;
+    const len = Math.hypot(v.def.x2 - v.def.x1, v.def.z2 - v.def.z1) || 1;
+    v.arrows.forEach((arrow, i) => {
+      const t = (sailTime * v.def.strength / len + i / v.arrows.length) % 1;
+      arrow.position.set(
+        v.def.x1 + (v.def.x2 - v.def.x1) * t,
+        0.0,
+        v.def.z1 + (v.def.z2 - v.def.z1) * t
+      );
+    });
+  });
+  sailFishSpotVisuals.forEach(v => {
+    if (v.def.areaId !== sailCurrentAreaId) return;
+    const period = (seaFishState === 'waiting' && seaFishSpot === v.def) ? 900 : 1900;
+    v.ripples.forEach((rip, i) => {
+      const ph = ((now / period) + i * 0.5 + v.phase) % 1;
+      const sc = 0.7 + ph * 1.6;
+      rip.scale.set(sc, sc, sc);
+      rip.material.opacity = (1 - ph) * 0.55;
+    });
+    v.shadow.position.x = Math.sin(sailTime * 0.7 + v.phase) * 0.9;
+    v.shadow.position.z = Math.cos(sailTime * 0.55 + v.phase) * 0.9;
+    v.shadow.rotation.z = sailTime * 0.4 + v.phase;
+  });
+  if (seaFishBobber && seaFishBobber.visible) {
+    seaFishBobber.position.y = Math.sin(sailTime * 2.1) * 0.05;
+  }
+  if (seaFishAnim) {
+    const t = (now - seaFishAnim.startAt) / SEA_FISH_JUMP_MS;
+    if (t >= 1) {
+      const caught = seaFishAnim.caught;
+      sailDisposeObject(seaFishAnim.fish);
+      seaFishAnim = null;
+      sailShowSeaFishCutin(caught);
+    } else {
+      const f = seaFishAnim.fish;
+      f.position.set(
+        seaFishAnim.fromX + (boat.position.x - seaFishAnim.fromX) * t,
+        Math.sin(t * Math.PI) * 1.8 + 0.1,
+        seaFishAnim.fromZ + (boat.position.z - seaFishAnim.fromZ) * t
+      );
+      f.rotation.z = t * Math.PI * 1.5;
+    }
   }
 
   // --- 船の見た目 (向き・波の揺れ) ---
@@ -747,28 +1908,32 @@ function updateSailing(dt: number): void {
   }
 
   // --- 確認とHUD ---
-  if (!blocked) sailMaybeShowPrompt();
-  const now = performance.now();
+  if (!blocked && !traveled) sailMaybeShowPrompt();
   if (now - sailHudLabelAt > 200) {
     sailHudLabelAt = now;
     sailUpdateHudLabel(boat.position.x, boat.position.z);
   }
 }
 
-/** HUDの行き先表示: 一番近い島の名前と距離感を出す */
+/** HUDの行き先表示: 今の海域名と、一番近い島の名前と距離感を出す */
 function sailUpdateHudLabel(bx: number, bz: number): void {
   const label = document.getElementById('sailing-dest-label');
   if (!label) return;
   let best: SailPortDef | null = null;
   let bestDist = Infinity;
-  SAIL_PORTS.forEach(port => {
+  SAIL_PORTS.filter(p => p.areaId === sailCurrentAreaId).forEach(port => {
+    if (port.kind === 'hidden' && !sailIsStage11Visible()) return; // 伏せた島は名前も距離も出さない
     const d = Math.hypot(bx - port.x, bz - port.z);
     if (d < bestDist) { bestDist = d; best = port; }
   });
-  if (!best) return;
+  const area = sailAreaById(sailCurrentAreaId);
+  if (!best) {
+    label.textContent = `🧭 ${area.name}`;
+    return;
+  }
   const port: SailPortDef = best;
   const visitedMark = isSailPortVisited(port.stageNo) ? '' : '（まだ見つけていない）';
-  label.textContent = `🧭 いちばん近い島: ${port.name}${visitedMark} ・ あと ${Math.max(0, Math.round(bestDist - port.landRadius))}m`;
+  label.textContent = `🧭 ${area.name} ・ いちばん近い島: ${port.name}${visitedMark} ・ あと ${Math.max(0, Math.round(bestDist - port.landRadius))}m`;
 }
 
 /** 「船で出航する」ボタンの表示を解放状態に合わせる (ステージ選択を開く時に呼ばれる) */
@@ -782,6 +1947,23 @@ function refreshSailDepartButton(): void {
 --------------------------------------------------------- */
 function isSailingActive(): boolean { return sailingActive; }
 
+function getSailCurrentAreaId(): number { return sailCurrentAreaId; }
+
+function getSailSeaFishState(): string { return seaFishState; }
+
+/** E2E・デバッグ用: 海のレイアウトと現在地を返す */
+function getSailLayout(): any {
+  return {
+    areas: SAIL_AREAS,
+    ports: SAIL_PORTS,
+    gates: SAIL_GATES,
+    currents: SAIL_CURRENTS,
+    fishSpots: SAIL_FISH_SPOTS,
+    driftSpots: SAIL_DRIFT_SPOTS,
+    currentAreaId: sailCurrentAreaId,
+  };
+}
+
 (window as any).isSailingActive = isSailingActive;
 (window as any).updateSailing = updateSailing;
 (window as any).startSailing = startSailing;
@@ -794,6 +1976,11 @@ function isSailingActive(): boolean { return sailingActive; }
 (window as any).refreshSailDepartButton = refreshSailDepartButton;
 (window as any).getSailingSaveState = getSailingSaveState;
 (window as any).restoreSailingSaveState = restoreSailingSaveState;
+(window as any).getSailCurrentAreaId = getSailCurrentAreaId;
+(window as any).getSailSeaFishState = getSailSeaFishState;
+(window as any).getSailLayout = getSailLayout;
+(window as any).sailIsAreaOpen = sailIsAreaOpen;
+(window as any).sailIsStage11Visible = sailIsStage11Visible;
 
 // 「港にもどる」ボタン (航行中の非常手段。詰み防止のため常時出しておく)
 const btnSailReturnEl = document.getElementById('btn-sail-return');
@@ -801,5 +1988,17 @@ if (btnSailReturnEl) {
   btnSailReturnEl.addEventListener('click', () => {
     if (typeof SFX !== 'undefined' && typeof SFX.cursor === 'function') SFX.cursor();
     sailReturnToPort();
+  });
+}
+
+// 釣りのリング表示をタップしても「あわせ」になるように (スマホ対策)。
+// 島の釣り側のリスナーは島の fishingState を見るので、海上釣りではこちらが受ける。
+const fishingRingBoxEl = document.getElementById('fishing-ring-box');
+if (fishingRingBoxEl) {
+  fishingRingBoxEl.addEventListener('click', () => {
+    if (seaFishState !== 'bite') return;
+    try {
+      if (typeof fishingRingCtrl !== 'undefined' && fishingRingCtrl) fishingRingCtrl.press();
+    } catch (e) { /* リングが無い環境では何もしない */ }
   });
 }

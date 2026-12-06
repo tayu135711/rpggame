@@ -17,6 +17,7 @@ const { transformSync } = require('rolldown/experimental');
 const root = path.join(__dirname, '..');
 const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
 const sailing = read('js/sailing.ts');
+const fishing = read('js/island-fishing.ts');
 const stage = read('js/island-stage.ts');
 const save = read('js/save.ts');
 const config = read('js/config.ts');
@@ -82,13 +83,25 @@ function runBundle(bundleSrc, globals) {
 /* ================= 航行の純粋関数 + 発見ゲート + 保存 ================= */
 const garden = { state: null };
 let clearedSet = new Set();
+const stagesStub = [
+  { no: 3, unlocked: false }, { no: 7, unlocked: false }, { no: 12, unlocked: false },
+];
 const sailCtx = runBundle([
+  extractConst(sailing, 'const SAIL_AREAS', '];'),
   extractConst(sailing, 'const SAIL_PORTS', '];'),
   extractConst(sailing, 'const SAIL_PORT_NOS', ';'),
+  extractConst(sailing, 'const SAIL_GATES', '];'),
+  extractConst(sailing, 'const SAIL_CURRENTS', '];'),
+  extractConst(sailing, 'const SAIL_FISH_SPOTS', '];'),
+  extractConst(sailing, 'const SAIL_DRIFT_SPOTS', '];'),
+  extractConst(sailing, 'const SAIL_ROCKS', '];'),
   extractConst(sailing, 'let sailVisitedPorts', ';'),
-  ...['sailDockPoint', 'sailAngleDiff', 'sailTurnToward', 'sailApproachSpeed',
-    'sailPushOutOfCircles', 'sailClampToSea', 'isSailingFeatureOn', 'isSailingUnlocked',
-    'isSailPortVisited', 'isSailDiscoveryBlocked', 'markSailPortVisited',
+  extractConst(sailing, 'let sailStage11Revealed', ';'),
+  ...['sailAreaById', 'sailPortByStage', 'sailDockPoint', 'sailAngleDiff', 'sailTurnToward', 'sailApproachSpeed',
+    'sailPushOutOfCircles', 'sailClampToSea', 'sailClampToArea', 'sailDistanceToSegment',
+    'sailCurrentPushAt', 'sailRollDriftReward', 'sailPickDriftRespawn',
+    'isSailingFeatureOn', 'isSailingUnlocked', 'sailIsStageUnlocked', 'sailIsAreaOpen',
+    'isSailPortVisited', 'isSailDiscoveryBlocked', 'markSailPortVisited', 'sailIsStage11Visible',
     'getSailingSaveState', 'restoreSailingSaveState', 'backfillSailVisitedPorts']
     .map((fn) => extractFunction(sailing, fn)),
 ].join('\n'), {
@@ -96,6 +109,7 @@ const sailCtx = runBundle([
     FEATURE_FLAGS: { sailing: true },
     getEventGardenSaveState: () => garden.state,
   },
+  STAGES: stagesStub,
   isStageCleared: (no) => clearedSet.has(no),
   isEventStageUnlocked: () => false,
 });
@@ -139,7 +153,8 @@ S('restoreSailingSaveState({})');
 check('旧セーブ補完: クリア済みのステージ1は発見済みになる', S('isSailPortVisited(1)') === true);
 check('未発見のステージ2はブロックされる', S('isSailDiscoveryBlocked(2)') === true);
 check('未発見のオアシス(99)はブロックされる', S('isSailDiscoveryBlocked(99)') === true);
-check('海域外のステージ3はブロックされない (従来どおり)', S('isSailDiscoveryBlocked(3)') === false);
+check('Phase 2: 未発見のステージ3もブロックされる (全海域へ拡張)', S('isSailDiscoveryBlocked(3)') === true);
+check('海に置かないステージ10・17はブロックされない (従来どおり)', S('isSailDiscoveryBlocked(10)') === false && S('isSailDiscoveryBlocked(17)') === false);
 S('markSailPortVisited(2)');
 check('発見登録後はステージ2が解放される', S('isSailDiscoveryBlocked(2)') === false);
 check('保存状態は visitedPorts だけを持つ', JSON.stringify(Object.keys(S('getSailingSaveState()'))) === '["visitedPorts"]');
@@ -165,6 +180,82 @@ vm.runInContext('window.FEATURE_FLAGS.sailing = false', sailCtx);
 check('フラグOFF: 解放されない', S('isSailingUnlocked()') === false);
 check('フラグOFF: 発見ブロックが一切効かない', S('isSailDiscoveryBlocked(2)') === false && S('isSailDiscoveryBlocked(99)') === false);
 vm.runInContext('window.FEATURE_FLAGS.sailing = true', sailCtx);
+
+/* ================= Phase 2: 全海域・配置・例外・ギミック ================= */
+// --- 配置の網羅: 海に置くのは 1〜9・11〜16 と 99。10 と 17 は置かない ---
+const portNos = S('SAIL_PORT_NOS');
+check('Phase 2: 海に置くステージは 1-9,11-16,99 の16港', JSON.stringify(portNos) === '[1,2,99,3,4,5,6,7,8,9,11,12,13,14,15,16]', JSON.stringify(portNos));
+check('Phase 2: ステージ10 (試練の祭壇) と 17 (最終決戦の間) は海に無い', !portNos.includes(10) && !portNos.includes(17));
+// --- 海域への所属 ---
+const areaOf = (no) => S(`sailPortByStage(${no}).areaId`);
+check('Phase 2: ステージ3〜6は第2海域', [3, 4, 5, 6].every(no => areaOf(no) === 2));
+check('Phase 2: ステージ7・8・9・11は第3海域', [7, 8, 9, 11].every(no => areaOf(no) === 3));
+check('Phase 2: ステージ12〜16は第4海域', [12, 13, 14, 15, 16].every(no => areaOf(no) === 4));
+check('Phase 2: ステージ1・2・99は第1海域', [1, 2, 99].every(no => areaOf(no) === 1));
+// --- 例外の形: 9は尖塔、11は伏せ ---
+check('Phase 2: ステージ9は尖塔 (spire)', S('sailPortByStage(9).kind') === 'spire');
+check('Phase 2: ステージ11は伏せ (hidden)', S('sailPortByStage(11).kind') === 'hidden');
+// --- 全港が所属海域の円の中にある ---
+const portsInArea = S('SAIL_PORTS.every(p => { const a = sailAreaById(p.areaId); return Math.hypot(p.x - a.cx, p.z - a.cz) + p.landRadius < a.radius; })');
+check('Phase 2: 全港が所属海域の範囲内に収まる', portsInArea === true);
+// --- 接岸点は海域の中心側 ---
+const dock3 = S('sailDockPoint(sailPortByStage(3))');
+const port3 = S('sailPortByStage(3)');
+check('Phase 2: 接岸点は海域中心の側にある (第2海域)', Math.hypot(dock3.x - 1000, dock3.z) < Math.hypot(port3.x - 1000, port3.z));
+
+// --- 海域の開閉 (連動ステージの解放に連動) ---
+stagesStub.forEach(s => { s.unlocked = false; });
+check('Phase 2: 第1海域は最初から開いている', S('sailIsAreaOpen(sailAreaById(1))') === true);
+check('Phase 2: 第2海域はステージ3未解放では閉じている', S('sailIsAreaOpen(sailAreaById(2))') === false);
+stagesStub.find(s => s.no === 3).unlocked = true;
+check('Phase 2: ステージ3解放で第2海域が開く', S('sailIsAreaOpen(sailAreaById(2))') === true);
+check('Phase 2: 第3海域はステージ7解放まで閉じている', S('sailIsAreaOpen(sailAreaById(3))') === false);
+check('Phase 2: 第4海域はステージ12解放まで閉じている', S('sailIsAreaOpen(sailAreaById(4))') === false);
+vm.runInContext('window.FEATURE_FLAGS.sailing = false', sailCtx);
+check('Phase 2: フラグOFFでは海域も開かない', S('sailIsAreaOpen(sailAreaById(2))') === false);
+vm.runInContext('window.FEATURE_FLAGS.sailing = true', sailCtx);
+
+// --- ゲート: 隣り合う海域を往復でつなぎ、出現位置は遷移先の内側 ---
+const gates = S('SAIL_GATES');
+check('Phase 2: ゲートは6つ (3接続×往復)', gates.length === 6);
+check('Phase 2: ゲートは隣の海域同士をつなぐ', gates.every(g => Math.abs(g.toAreaId - g.areaId) === 1));
+const spawnOk = S('SAIL_GATES.every(g => { const a = sailAreaById(g.toAreaId); return Math.hypot(g.spawnX - a.cx, g.spawnZ - a.cz) < a.radius - 10; })');
+check('Phase 2: ゲートの出現位置は遷移先海域の内側', spawnOk === true);
+const spawnNotOnGate = S('SAIL_GATES.every(g => SAIL_GATES.filter(o => o.areaId === g.toAreaId).every(o => Math.hypot(g.spawnX - o.x, g.spawnZ - o.z) > 5.5))');
+check('Phase 2: 出現位置は遷移先ゲートの判定範囲外 (即再遷移しない)', spawnNotOnGate === true);
+
+// --- 海域クランプ ---
+const clampedA2 = S('sailClampToArea(1000 + 999, 0, sailAreaById(2))');
+check('Phase 2: sailClampToArea は海域中心の円に収める', near(Math.hypot(clampedA2[0] - 1000, clampedA2[1]), 155, 0.001));
+
+// --- 海流: 帯の中では流れ方向へ、帯の外と他海域では押されない ---
+const pushIn = S('sailCurrentPushAt(-14, -28, 1, SAIL_CURRENTS)'); // 第1海域・ステージ1方面の帯の中心線上
+check('Phase 2: 海流の帯の中では流れの向きに押される', pushIn[0] < -2.5 && Math.abs(pushIn[1]) < 1.2, JSON.stringify(pushIn));
+check('Phase 2: 海流の帯の外では押されない', JSON.stringify(S('sailCurrentPushAt(60, 60, 1, SAIL_CURRENTS)')) === '[0,0]');
+check('Phase 2: 他海域の海流は効かない', JSON.stringify(S('sailCurrentPushAt(-14, -28, 2, SAIL_CURRENTS)')) === '[0,0]');
+
+// --- 漂流物の報酬: 種類の境界と量の範囲 ---
+check('Phase 2: 漂流物 r1<0.5 はコイン30〜60', (() => { const r = S('sailRollDriftReward(0.49, 0.5)'); return r.kind === 'coins' && r.amount >= 30 && r.amount <= 60; })());
+check('Phase 2: 漂流物 0.5<=r1<0.8 はえさ+3', (() => { const r = S('sailRollDriftReward(0.5, 0)'); return r.kind === 'bait' && r.amount === 3; })());
+check('Phase 2: 漂流物 r1>=0.8 はあたりコイン90〜120', (() => { const r = S('sailRollDriftReward(0.8, 0.99)'); return r.kind === 'jackpot' && r.amount >= 90 && r.amount <= 120; })());
+// --- 漂流物の再出現位置: 島・岩礁に重ならない ---
+const respawn = S('sailPickDriftRespawn(sailAreaById(2), () => 0.42)');
+const respawnFree = S(`SAIL_PORTS.every(p => p.areaId !== 2 || Math.hypot(${respawn.x} - p.x, ${respawn.z} - p.z) >= p.landRadius + 7)`);
+check('Phase 2: 漂流物の再出現位置は島に重ならない', respawnFree === true, JSON.stringify(respawn));
+
+// --- 魚影スポットと漂流物は海域ごとに3つずつ ---
+check('Phase 2: 魚影スポットは全海域に3つずつ', [1, 2, 3, 4].every(id => S(`SAIL_FISH_SPOTS.filter(s => s.areaId === ${id}).length`) === 3));
+check('Phase 2: 漂流物は全海域に3つずつ', [1, 2, 3, 4].every(id => S(`SAIL_DRIFT_SPOTS.filter(s => s.areaId === ${id}).length`) === 3));
+
+// --- 発見ゲートと補完の拡張 ---
+clearedSet = new Set([1, 5, 13]);
+S('restoreSailingSaveState({})');
+check('Phase 2: 補完は全海域のクリア済み島に効く (5・13も発見済み)', S('isSailPortVisited(5)') === true && S('isSailPortVisited(13)') === true);
+check('Phase 2: 未発見のステージ16はブロックされる', S('isSailDiscoveryBlocked(16)') === true);
+check('Phase 2: ステージ11は未発見では島影が見えない', S('sailIsStage11Visible()') === false);
+S('markSailPortVisited(11)');
+check('Phase 2: ステージ11は発見すると島影が見える', S('sailIsStage11Visible()') === true);
+clearedSet = new Set([1]);
 
 /* ================= Phase 0.5: 入場時処理の等価性 ================= */
 const calls = { consume: [], poison: 0, tick: 0, toast: 0 };
@@ -238,6 +329,13 @@ check('上陸の入場も prepare/commit を使う',
 check('出航直後に帰港確認が出ない (sailHomeArmed で港を離れるまで無効)',
   sailing.includes('sailHomeArmed = false') && sailing.includes('sailHomeArmed = true'));
 check('上陸では食事消費も入場側で確定する', sailing.includes('consumeActiveMeal()'));
+check('Phase 2: 海域遷移 (sailTravelThroughGate) がある', sailing.includes('function sailTravelThroughGate'));
+check('Phase 2: 海上釣りが共通部品 (リング・大会記録) を使う', sailing.includes('openFishingRingUI') && sailing.includes('recordTournamentCatch'));
+check('Phase 2: 海上釣りの抽選は場所分岐 (pickSeaFishCatch)', sailing.includes('pickSeaFishCatch') && fishing.includes('function pickSeaFishCatch') && fishing.includes('SEA_FISH_WEIGHTS'));
+check('Phase 2: 海上釣りは桟橋の抽選 (pickFishCatch) を書き換えていない', fishing.includes('function pickFishCatch(rodTier: number)'));
+check('Phase 2: 漂流物の拾得がある', sailing.includes('function sailPickupDrift') && sailing.includes('sailRollDriftReward'));
+check('Phase 2: ステージ11は発見連動で表示を切り替える', sailing.includes('sailRefreshHiddenIsland') && sailing.includes('sailStage11Revealed'));
+check('Phase 2: 海域ごとにグループを分けて表示を絞る', sailing.includes('sailApplyAreaVisibility') && sailing.includes('buildSailAreaGroup'));
 check('main.ts の読み込み順に sailing がある', main.includes("'js/island-stage.ts', 'js/sailing.ts'"));
 check('index.html に出航ボタンと航行HUDがある',
   indexHtml.includes('id="btn-sail-depart"') && indexHtml.includes('id="sailing-hud"') && indexHtml.includes('id="btn-sail-return"'));

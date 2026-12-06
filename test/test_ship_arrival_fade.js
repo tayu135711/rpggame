@@ -91,6 +91,9 @@ function makeEnv(opts = {}) {
     // 航行の状態 (sailing.ts のモジュール変数の代わり)
     sailingActive: true,
     sailTransitioning: false,
+    // 海上戦闘の状態 (帰港のガードが参照する)
+    seaBattlePending: false,
+    seaBattleActive: false,
     sailCurrentAreaId: 1,
     sailHeading: 0, sailCamYaw: 0, sailTurnVel: 0,
     sailInputVecX: 0, sailInputVecZ: 0, sailSpeed: 0,

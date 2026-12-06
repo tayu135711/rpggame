@@ -1142,8 +1142,10 @@ function vtWares(kind: 'item' | 'arms', th: VillageTheme): VillageWare[] {
       })),
     ];
   }
-  const r = Math.min(5, Math.max(1, th.rarity)) as Rarity;
-  const rUp = Math.min(5, r + 1) as Rarity;
+  // 2026/12/06 変更(宝箱レア度): 星5装備は店に置かない (入手はボス再戦宝箱・金の宝箱・試練報酬箱)。
+  // 村のぶきやは星4までにする。
+  const r = Math.min(4, Math.max(1, th.rarity)) as Rarity;
+  const rUp = Math.min(4, r + 1) as Rarity;
   const defs: { key: string; rarity: Rarity; part: EquipPartKey; pi: number; tag: string }[] = [
     { key: 'head', rarity: r, part: '頭', pi: 0, tag: '' },
     { key: 'body', rarity: r, part: '服', pi: 1, tag: '' },

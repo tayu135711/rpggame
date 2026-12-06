@@ -2665,17 +2665,19 @@ test('ステージ5寄り道: 精霊の光2つで小さな聖域を開く', () =
     assert(maze.includes('setChestRewardShowcase(showcaseIcon, showcaseName)'), '報酬確定後に展示内容を更新する');
     assert(trainer.includes('setChestRewardShowcase') && trainer.includes('CanvasTexture'), '手元にアイコンと報酬名を表示する');
   });
-  test('金の宝箱: ボス報酬にも固定IDが付き、再訪で復活しない', () => {
+  test('金の宝箱: ボス報酬にも固定IDが付き、通常宝箱は再訪で復活しない', () => {
     const maze = fs.readFileSync(path.join(__dirname, '..', 'js/maze-generate.ts'), 'utf8');
     assert(maze.includes("stage${currentStageNo || 1}-boss-reward-chest"), 'ボス報酬の金箱にステージ固定IDがある');
-    assert(maze.includes('if (id && openedChestIds.has(id)) return;'), '開封済みIDで生成を抑止する');
+    assert(maze.includes('if (!isBossReward && id && openedChestIds.has(id)) return false;'), '通常宝箱は開封済みIDで生成を抑止する');
   });
   // 2026/11/10 追加: クリア済みステージで金の宝箱が出ず、島(祭壇)へ戻れなくなる不具合の再発防止
-  test('金の宝箱: 開封済みで出さなかったときは false を返し、ボス撃破処理は「宝箱なし」の帰還にする', () => {
+  // 2026/12/06 変更(宝箱レア度): ボスの金の宝箱は再戦時にも出現する (初回=証のみ、再戦=装備1品)
+  test('金の宝箱: ボス宝箱は再戦でも出現し、通常宝箱は開封済みなら false を返す', () => {
     const maze = fs.readFileSync(path.join(__dirname, '..', 'js/maze-generate.ts'), 'utf8').replace(/\r\n/g, '\n');
     const cmds = fs.readFileSync(path.join(__dirname, '..', 'js/battle-commands.ts'), 'utf8').replace(/\r\n/g, '\n');
     assert(maze.includes('isBossReward: boolean = false): boolean {'), 'spawnChest が出したかどうかを返す');
-    assert(maze.includes('if (id && openedChestIds.has(id)) return false;'), '開封済みなら false');
+    assert(maze.includes('if (!isBossReward && id && openedChestIds.has(id)) return false;'), '通常宝箱は開封済みなら false、ボス宝箱は再戦でも出す');
+    assert(maze.includes('isFirstClearReward'), 'ボス宝箱は初回かどうかを持つ (初回=証のみ)');
     assert(cmds.includes("chestSpawned = window.spawnChest(0, -8, true, null, true) !== false;"), '通常ボスは spawnChest の結果で宝箱の有無を決める');
     assert(!/window\.spawnChest\(0, -8, true, null, true\);\n\s*chestSpawned = true;/.test(cmds), '出たかどうかを見ずに chestSpawned=true にしない');
   });

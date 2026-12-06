@@ -306,23 +306,24 @@ check('CHEST_SPECIAL_POOL に3品のキーが入っている',
   check('所持済みのペンダントはプールから外れる',
     JSON.stringify(mazeFnsOwned.getAvailableChestSpecialEntries(14).map(e => e.key)) === '["bigGameHook","matchingRibbon"]');
   // カテゴリ抽選: 目玉帯を引いたとき、出せる項目があれば special、無ければ equip
-  const fakeMath = { random: () => 0.60, floor: Math.floor, max: Math.max, min: Math.min };
+  // (2026/12/06 宝箱レア度: 金の重みは 家具55/装備25/目玉15/コイン5、目玉帯は80〜95%)
+  const fakeMath = { random: () => 0.85, floor: Math.floor, max: Math.max, min: Math.min };
   const rollWith = loadFunctions('js/maze-generate.ts', ['rollChestLootCategory'], {
     CHEST_SPECIAL_POOL: specialPool,
     getAvailableChestSpecialEntries: () => [{ key: 'bravePendant' }],
-    window: { GOLDEN_CHEST_LOOT_WEIGHTS: { equip: 55, special: 25, coin: 20 }, CHEST_LOOT_WEIGHTS: { coin: 40, item: 35, equip: 25 } },
+    window: { GOLDEN_CHEST_LOOT_WEIGHTS: { furniture: 55, equip: 25, special: 15, coin: 5 }, CHEST_LOOT_WEIGHTS: { coin: 40, item: 35, equip: 25 } },
     Math: fakeMath,
     currentStageNo: 5,
   });
-  check('金: 目玉帯+出せる項目あり → special', rollWith.rollChestLootCategory(true) === 'special');
+  check('金: 目玉帯+出せる項目あり → special', rollWith.rollChestLootCategory('gold') === 'special');
   const rollWithout = loadFunctions('js/maze-generate.ts', ['rollChestLootCategory'], {
     CHEST_SPECIAL_POOL: specialPool,
     getAvailableChestSpecialEntries: () => [],
-    window: { GOLDEN_CHEST_LOOT_WEIGHTS: { equip: 55, special: 25, coin: 20 }, CHEST_LOOT_WEIGHTS: { coin: 40, item: 35, equip: 25 } },
+    window: { GOLDEN_CHEST_LOOT_WEIGHTS: { furniture: 55, equip: 25, special: 15, coin: 5 }, CHEST_LOOT_WEIGHTS: { coin: 40, item: 35, equip: 25 } },
     Math: fakeMath,
     currentStageNo: 5,
   });
-  check('金: 目玉帯+出せる項目なし → equip に合流', rollWithout.rollChestLootCategory(true) === 'equip');
+  check('金: 目玉帯+出せる項目なし → equip に合流', rollWithout.rollChestLootCategory('gold') === 'equip');
   check('openChest に special 分岐がある', maze.includes("lootCategory === 'special'") && maze.includes('createSkillChangeEquipItem'));
   const gachaBody = extractFunctionSource(stripTypes('js/island-shop.ts'), 'createEquipItem');
   check('ガチャ・通常生成 (createEquipItem) は skillChangeKey を付けない',

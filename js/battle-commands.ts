@@ -2204,17 +2204,12 @@ function runBossVictorySequence(captured: boolean): void {
     if (typeof window.spawnChest === 'function' && currentMapMode === 'bossArena') {
       // 2026/11/10 修正: クリア済みのステージ(金の宝箱を開封済み)では宝箱は出ない。以前はそれでも
       // 「出現した！」と案内して宝箱待ちの帰還タイマー(15秒)にしていたため、宝箱が無いのに島へ戻れなかった。
+      // 2026/12/06 変更(宝箱レア度): ボスの金の宝箱は再戦時にも出現する (初回=証のみ、再戦=装備1品)。
       chestSpawned = window.spawnChest(0, -8, true, null, true) !== false;
-      if (typeof window.showToast === 'function') {
-        if (chestSpawned) {
-          window.showToast(captured
-            ? 'ボスをつかまえた！ 金の宝箱が出現した！ 取ってから しまにもどろう'
-            : 'ボスを倒した！ 金の宝箱が出現した！ 取ってから しまにもどろう');
-        } else {
-          window.showToast(captured
-            ? 'ボスをつかまえた！ (金の宝箱は もう取っているよ)'
-            : 'ボスを倒した！ (金の宝箱は もう取っているよ)');
-        }
+      if (typeof window.showToast === 'function' && chestSpawned) {
+        window.showToast(captured
+          ? 'ボスをつかまえた！ 金の宝箱が出現した！ 取ってから しまにもどろう'
+          : 'ボスを倒した！ 金の宝箱が出現した！ 取ってから しまにもどろう');
       }
     }
     battleScopedTimeout(() => showPostBattlePopups(endBattle), 900);

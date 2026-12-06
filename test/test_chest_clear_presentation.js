@@ -120,9 +120,9 @@ check('CSS に CLEAR!! のポップアニメーションがある', css.includes
 
 // ---------- (8) 報酬・抽選に触れていないことの確認 ----------
 check('金の宝箱のコイン量は不変 (80〜140)',
-  mazeGen.includes('chest.isGolden ? 80 + Math.floor(Math.random() * 61) : 10 + Math.floor(Math.random() * 21)'));
+  mazeGen.includes("chestRarity === 'gold' || chestRarity === 'bossGold' ? 80 + Math.floor(Math.random() * 61)"));
 check('抽選は「カテゴリ1つだけ」方式のまま',
-  mazeGen.includes('rollChestLootCategory(chest.isGolden)'));
+  mazeGen.includes('rollChestLootCategory(chestRarity)'));
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

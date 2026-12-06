@@ -43,21 +43,25 @@ const DECORATION_ITEM_DEFS: DecorationItemDef[] = [
   // 2026/12/06 変更(宝箱見直し Phase 1): 宝箱から家具が出る仕組みは廃止。
   // レア家具3種は入手先を移行した(カップケーキ・光るキノコ=おまつり特別屋台の実り交換、
   // キャンディケーン=どうぐやの高額枠100コイン)。既に持っている分はそのまま使える。
+  // 2026/12/06 変更(宝箱レア度): 家具は金の宝箱から出るようになった (全18種・未所持優先)。
+  // おまつり実り交換・ボスラッシュ・ダイヤショップ限定だった4種は宝箱入手に移行。
+  // どうぐやの家具販売はそのまま残す (価格不変)。
   { key: 'palmtree',    label: 'ヤシの木',       build: () => buildPalmTree(0, 0, 1), icon: '🌴', price: 60, theme: '自然', source: 'shop', starter: false },
   { key: 'rock',        label: '岩',           build: () => buildRockClusterProp(), icon: '🪨', price: 50, theme: '自然', source: 'shop', starter: false },
   { key: 'berrybush',   label: 'ベリーの木',   build: () => buildBerryBushProp(),  icon: '🫐', price: 80, theme: '自然', source: 'shop', starter: false },
   { key: 'fallenlog',   label: '倒木',         build: () => buildFallenLogProp(),  icon: '🪵', price: 50, theme: '自然', source: 'shop', starter: false },
   { key: 'signboard',   label: '看板',         build: () => buildSignboard('くうたび'), icon: '🪧', price: 60, theme: '和風', source: 'shop', starter: false },
   { key: 'dryingnet',   label: '干し網',       build: () => buildDryingNet(),      icon: '🎣', price: 70, theme: '海',   source: 'shop', starter: false },
-  { key: 'cupcake',     label: 'カップケーキ', build: () => buildCupcakeProp(),    icon: '🧁', price: 0,  theme: 'お菓子', source: 'harvest', starter: false },
+  { key: 'cupcake',     label: 'カップケーキ', build: () => buildCupcakeProp(),    icon: '🧁', price: 0,  theme: 'お菓子', source: 'chest', starter: false },
   { key: 'candycane',   label: 'キャンディケーン', build: () => buildCandyCaneProp(), icon: '🍬', price: 100, theme: 'お菓子', source: 'shop', starter: false },
-  { key: 'glowmushroom', label: '光るキノコ',  build: () => buildGlowMushroomClusterProp(), icon: '🍄', price: 0, theme: '自然', source: 'harvest', starter: false },
+  { key: 'glowmushroom', label: '光るキノコ',  build: () => buildGlowMushroomClusterProp(), icon: '🍄', price: 0, theme: '自然', source: 'chest', starter: false },
   // ウィルオウィスプは人魂の光だけのモデルなので、地面に置くと半分埋まって見える。
   // 浮かせたラッパーに入れて、ほたるのように空中で光る家具にする。
-  { key: 'willowisp',  label: 'ウィルオウィスプ', build: () => { const inner = buildWillOWispProp(); const g = new THREE.Group(); inner.position.y = 0.9; g.add(inner); return g; }, icon: '🔮', price: 0, theme: 'ふしぎ', source: 'diamond', starter: false },
+  { key: 'willowisp',  label: 'ウィルオウィスプ', build: () => { const inner = buildWillOWispProp(); const g = new THREE.Group(); inner.position.y = 0.9; g.add(inner); return g; }, icon: '🔮', price: 0, theme: 'ふしぎ', source: 'chest', starter: false },
   // 2026/12/03 追加(dn・ボスラッシュ): ラッシュ限定の家具。マイルストーン(5連勝・EX制覇)でもらえる。
   // 「全種類集めた」マイルストーンの対象にも入る(宝箱レア・ダイヤ限定と同じ扱い)。
-  { key: 'trophy',     label: 'トロフィー',     build: () => buildTrophyProp(),    icon: '🏆', price: 0,  theme: 'ふしぎ', source: 'rush', starter: false },
+  // 2026/12/06 変更(宝箱レア度): 入手先は金の宝箱に移行 (ボスラッシュ廃止に伴う付け替え)。
+  { key: 'trophy',     label: 'トロフィー',     build: () => buildTrophyProp(),    icon: '🏆', price: 0,  theme: 'ふしぎ', source: 'chest', starter: false },
 ];
 
 /** ピッカーでテーマ別に並べる順番 */
@@ -83,7 +87,7 @@ window.grantDecorationItem = grantDecorationItem;
 function getDecorationSourceHint(def: DecorationItemDef): string {
   switch (def.source) {
     case 'shop': return 'どうぐやで買えるよ';
-    case 'chest': return 'ステージの宝箱から出るよ';
+    case 'chest': return '金の宝箱から出るよ';
     case 'diamond': return 'ダイヤショップ限定だよ';
     case 'festival': return 'おまつりのスタンプでもらえるよ';
     case 'harvest': return '実り交換でもらえるよ';
@@ -91,6 +95,33 @@ function getDecorationSourceHint(def: DecorationItemDef): string {
     default: return '';
   }
 }
+
+/**
+ * 2026/12/06 追加(宝箱レア度): その家具を今いくつ持っているか (在庫＋配置済み)。
+ * 金の宝箱の家具抽選で「未所持かどうか」の判定に使う。
+ */
+function getDecorationOwnedCount(itemKey: string): number {
+  let count = (typeof decorationInventory !== 'undefined') ? (decorationInventory[itemKey] || 0) : 0;
+  if (typeof placedDecorations !== 'undefined' && placedDecorations) {
+    Object.values(placedDecorations).forEach(k => { if (k === itemKey) count++; });
+  }
+  return count;
+}
+window.getDecorationOwnedCount = getDecorationOwnedCount;
+
+/**
+ * 2026/12/06 追加(宝箱レア度): 金の宝箱から出す家具を1つ抽選する。
+ * 全18種が対象。まだ持っていない種類があれば、その中から出す (集め切りやすくするため)。
+ * 全種類持っていれば、全種類から出す (家具は複数所持できるので重複も無駄にならない)。
+ */
+function rollChestFurnitureKey(): string | null {
+  if (!Array.isArray(DECORATION_ITEM_DEFS) || DECORATION_ITEM_DEFS.length === 0) return null;
+  const unowned = DECORATION_ITEM_DEFS.filter(d => getDecorationOwnedCount(d.key) === 0);
+  const pool = unowned.length ? unowned : DECORATION_ITEM_DEFS;
+  const picked = pool[Math.floor(Math.random() * pool.length)];
+  return picked ? picked.key : null;
+}
+window.rollChestFurnitureKey = rollChestFurnitureKey;
 
 // 見た目の大きさに合わせた歩行障害物半径。全家具を同じ半径にすると、
 // デコ部屋やパラソルのような大きい家具で通り抜けたり、小物の周りで

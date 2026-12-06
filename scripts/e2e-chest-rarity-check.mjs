@@ -1,0 +1,308 @@
+// 宝箱レア度 (ブロンズ/銀/金/ボスの金) の実ブラウザ確認 (2026/12/06)
+//   ① 4種の宝箱を並べて見た目 (色分け) を撮影し、rarity フィールドを確認する
+//   ② ブロンズ=コイン / 銀=回復薬 / 金=家具 を重み固定で開け、「一宝箱には一景品」を確認する
+//   ③ ボスの金: 初回は証だけ、再戦 (再出現) は装備1品 (バースデーケーキ王の王冠)
+//   ④ 開封済みの通常宝箱は復活せず、ボス宝箱だけ再出現する。セーブ→再読込後も同じ
+// 足場としてステージ1のフィールドに検証用の宝箱を置く (配置そのものは単体テストが担保)。
+// 使い方: npm run build のあと node scripts/e2e-chest-rarity-check.mjs
+import { chromium } from 'playwright-core';
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const OUT = path.join(root, 'e2e-report', 'chest-rarity');
+fs.mkdirSync(OUT, { recursive: true });
+const PORT = 8966;
+const CHROME = process.env.CHROME_PATH || `${process.env.HOME}/.cache/ms-playwright/chromium-1248/chrome-linux64/chrome`;
+const server = spawn('python3', ['-m', 'http.server', String(PORT), '--directory', path.join(root, 'dist')], { stdio: 'ignore' });
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const BASE = `http://127.0.0.1:${PORT}/`;
+
+let passed = 0, failed = 0;
+const LOG_FILE = path.join(OUT, 'check-progress.log');
+fs.writeFileSync(LOG_FILE, '');
+function logLine(s) { console.log(s); try { fs.appendFileSync(LOG_FILE, s + '\n'); } catch (e) {} }
+function check(name, ok, detail) {
+  if (ok) { passed++; logLine('  [PASS] ' + name); }
+  else { failed++; logLine('  [FAIL] ' + name + (detail ? ' — ' + detail : '')); }
+}
+
+let browser = null;
+try {
+  {
+    const t0 = Date.now();
+    for (;;) {
+      try {
+        const res = await fetch(BASE);
+        if (res.ok) break;
+      } catch (e) { /* まだ起動していない */ }
+      if (Date.now() - t0 > 60000) throw new Error('配信サーバーが起動しない');
+      await sleep(500);
+    }
+  }
+  browser = await chromium.launch({
+    executablePath: CHROME,
+    args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox'],
+  });
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'block' });
+  const page = await ctx.newPage();
+  page.on('pageerror', (e) => console.log('[pageerror]', String(e).slice(0, 300)));
+  const ev = (fn, arg) => page.evaluate(fn, arg);
+
+  const drainDialogues = async (maxMs = 20000) => {
+    const t0 = Date.now();
+    while (Date.now() - t0 < maxMs) {
+      const dlg = await ev(() => (typeof dialogueOpen !== 'undefined' ? dialogueOpen : false));
+      if (!dlg) return true;
+      await ev(() => { if (typeof window.advanceDialogue === 'function') window.advanceDialogue(); });
+      await sleep(160);
+    }
+    return false;
+  };
+
+  /* ===== 1. 新規開始 → 島 → ステージ1フィールド ===== */
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try { await page.goto(BASE, { waitUntil: 'domcontentloaded', timeout: 180000 }); break; }
+    catch (e) { if (attempt === 2) throw e; logLine('  [retry] goto: ' + String(e).slice(0, 120)); await sleep(3000); }
+  }
+  await page.waitForSelector('#btn-title-new', { state: 'visible', timeout: 60000 });
+  await ev(() => document.getElementById('btn-title-new').click());
+  for (let i = 0; i < 20; i++) {
+    const st = await ev(() => ({
+      confirm: window.confirmDialogOpen === true,
+      appearance: document.getElementById('appearance-modal')?.classList.contains('show'),
+    }));
+    if (st.appearance) break;
+    if (st.confirm) { await ev(() => document.getElementById('btn-generic-confirm-yes').click()); break; }
+    await sleep(500);
+  }
+  await page.waitForSelector('#btn-appearance-start', { state: 'visible', timeout: 60000 });
+  await ev(() => document.getElementById('btn-appearance-start').click());
+  {
+    const t0 = Date.now();
+    for (;;) {
+      if (Date.now() - t0 > 300000) throw new Error('島で動けるようにならない');
+      const s = await ev(() => ({
+        cut: typeof openingCutscenePlaying !== 'undefined' ? openingCutscenePlaying : null,
+        dlg: typeof dialogueOpen !== 'undefined' ? dialogueOpen : false,
+        island: typeof islandPlayer !== 'undefined' && !!islandPlayer,
+        overlay: (() => { const o = document.getElementById('island-overlay'); return !!o && o.style.display !== 'none'; })(),
+      }));
+      if (s.dlg) { await ev(() => { if (typeof window.advanceDialogue === 'function') window.advanceDialogue(); }); await sleep(120); continue; }
+      if (!s.cut && s.island && s.overlay) break;
+      await sleep(400);
+    }
+  }
+  await ev(() => { const b = document.getElementById('btn-login-bonus-close'); if (b) b.click(); });
+  await ev(() => { closeIslandOverlay(); reloadCurrentStage(1); });
+  await sleep(2500);
+  await drainDialogues(15000);
+  check('ステージ1に入った', await ev(() => typeof currentStageNo === 'number' && currentStageNo === 1 && !!player));
+  // 宝箱確認に集中するため、フィールドの敵は取り除く (エンカウント回避)
+  await ev(() => { if (typeof enemies !== 'undefined' && Array.isArray(enemies)) enemies.length = 0; });
+
+  /* ===== 2. 4種の宝箱を並べる ===== */
+  const spawned = await ev(() => {
+    const px = player.position.x, pz = player.position.z;
+    const results = {};
+    results.bronze = window.spawnChest(px - 4.5, pz - 2, false, 'e2e-bronze-chest');
+    results.silver = window.spawnChest(px - 1.5, pz - 2, false, 'e2e-silver-secret-chest');
+    results.gold = window.spawnChest(px + 1.5, pz - 2, true, 'e2e-gold-chest');
+    results.boss = window.spawnChest(px + 4.5, pz - 2, true, 'stage1-boss-reward-chest', true);
+    const byId = {};
+    for (const c of chests) byId[c.id] = { rarity: c.rarity, isGolden: c.isGolden, isFirstClearReward: c.isFirstClearReward };
+    return { results, byId };
+  });
+  check('4種とも出現した', spawned.results.bronze && spawned.results.silver && spawned.results.gold && spawned.results.boss, JSON.stringify(spawned.results));
+  check('rarity が正しい (bronze/silver/gold/bossGold)',
+    spawned.byId['e2e-bronze-chest']?.rarity === 'bronze'
+    && spawned.byId['e2e-silver-secret-chest']?.rarity === 'silver'
+    && spawned.byId['e2e-gold-chest']?.rarity === 'gold'
+    && spawned.byId['stage1-boss-reward-chest']?.rarity === 'bossGold',
+    JSON.stringify(spawned.byId));
+  check('ボス宝箱は初回扱い (isFirstClearReward)', spawned.byId['stage1-boss-reward-chest']?.isFirstClearReward === true);
+  await sleep(1800);
+  await page.screenshot({ path: path.join(OUT, '01-four-rarities.png') });
+  logLine('[ok] 4種の宝箱を撮影');
+
+  /* ===== 状態スナップショット ===== */
+  const snapshot = async () => ev(() => ({
+    coins: typeof coins !== 'undefined' ? coins : -1,
+    consumables: Object.assign({}, consumables),
+    equips: (playerEquipInventory || []).map((e) => e.name),
+    decorations: Object.assign({}, decorationInventory),
+    proofs: (typeof storyItems !== 'undefined' && storyItems) ? storyItems.size : -1,
+    proofIds: (typeof storyItems !== 'undefined' && storyItems) ? [...storyItems] : [],
+  }));
+  const sumObj = (o) => Object.values(o || {}).reduce((a, b) => a + (typeof b === 'number' ? b : 0), 0);
+  const openById = async (id) => {
+    await ev((cid) => {
+      const c = chests.find((x) => x.id === cid);
+      if (c) window.openChest(c);
+    }, id);
+    await sleep(2600); // 金の演出 (1750ms) が終わるのを待つ
+    await drainDialogues(20000);
+    await sleep(400);
+  };
+
+  /* ===== 3. ブロンズ=コイン / 銀=回復薬 / 金=家具 (重み固定) ===== */
+  await ev(() => {
+    window.__savedWeights = {
+      bronze: window.CHEST_LOOT_WEIGHTS, silver: window.SILVER_CHEST_LOOT_WEIGHTS, gold: window.GOLDEN_CHEST_LOOT_WEIGHTS,
+    };
+    window.CHEST_LOOT_WEIGHTS = { coin: 100, item: 0, equip: 0 };
+    window.SILVER_CHEST_LOOT_WEIGHTS = { item: 100, coin: 0, equip: 0 };
+    window.GOLDEN_CHEST_LOOT_WEIGHTS = { furniture: 100, equip: 0, special: 0, coin: 0 };
+  });
+  {
+    const before = await snapshot();
+    await openById('e2e-bronze-chest');
+    const after = await snapshot();
+    const coinDelta = after.coins - before.coins;
+    check('ブロンズ: コインが1品だけ増えた (10〜30系)', coinDelta >= 10 && coinDelta <= 120, `delta=${coinDelta}`);
+    check('ブロンズ: 他の景品は増えていない (一景品)',
+      sumObj(after.consumables) === sumObj(before.consumables)
+      && after.equips.length === before.equips.length
+      && sumObj(after.decorations) === sumObj(before.decorations)
+      && after.proofs === before.proofs);
+  }
+  {
+    const before = await snapshot();
+    await openById('e2e-silver-secret-chest');
+    const after = await snapshot();
+    const changed = Object.keys(after.consumables).filter((k) => (after.consumables[k] || 0) !== (before.consumables[k] || 0));
+    check('銀: 回復薬が1品だけ増えた', changed.length === 1 && /^(potion|revive)/.test(changed[0]) && after.consumables[changed[0]] === (before.consumables[changed[0]] || 0) + 1,
+      JSON.stringify(changed));
+    check('銀: 他の景品は増えていない (一景品)',
+      after.coins === before.coins && after.equips.length === before.equips.length
+      && sumObj(after.decorations) === sumObj(before.decorations) && after.proofs === before.proofs);
+  }
+  {
+    const before = await snapshot();
+    await openById('e2e-gold-chest');
+    const after = await snapshot();
+    check('金: 家具が1品だけ増えた', sumObj(after.decorations) === sumObj(before.decorations) + 1,
+      JSON.stringify(after.decorations));
+    check('金: 他の景品は増えていない (一景品)',
+      after.coins === before.coins && sumObj(after.consumables) === sumObj(before.consumables)
+      && after.equips.length === before.equips.length && after.proofs === before.proofs);
+    await page.screenshot({ path: path.join(OUT, '02-gold-furniture-opened.png') });
+  }
+  await ev(() => {
+    window.CHEST_LOOT_WEIGHTS = window.__savedWeights.bronze;
+    window.SILVER_CHEST_LOOT_WEIGHTS = window.__savedWeights.silver;
+    window.GOLDEN_CHEST_LOOT_WEIGHTS = window.__savedWeights.gold;
+  });
+
+  /* ===== 4. ボスの金: 初回=証のみ / 再戦=装備1品 ===== */
+  {
+    const before = await snapshot();
+    await openById('stage1-boss-reward-chest');
+    const after = await snapshot();
+    check('ボスの金・初回: 証だけ増えた', after.proofs === before.proofs + 1 && after.proofIds.includes('holecake-fragment'),
+      JSON.stringify(after.proofIds));
+    check('ボスの金・初回: 装備・コイン・家具は増えていない (一景品)',
+      after.equips.length === before.equips.length && after.coins === before.coins
+      && sumObj(after.decorations) === sumObj(before.decorations)
+      && sumObj(after.consumables) === sumObj(before.consumables));
+    await page.screenshot({ path: path.join(OUT, '03-boss-gold-first-proof.png') });
+  }
+  {
+    const respawn = await ev(() => {
+      const px = player.position.x, pz = player.position.z;
+      const ok = window.spawnChest(px + 4.5, pz - 2, true, 'stage1-boss-reward-chest', true);
+      const c = chests.find((x) => x.id === 'stage1-boss-reward-chest' && !x.opened);
+      return { ok, isFirstClearReward: c ? c.isFirstClearReward : null };
+    });
+    check('ボス宝箱は再戦でも出現する (初回扱いではない)', respawn.ok === true && respawn.isFirstClearReward === false, JSON.stringify(respawn));
+    const before = await snapshot();
+    await openById('stage1-boss-reward-chest');
+    const after = await snapshot();
+    const newEquips = after.equips.filter((n) => !before.equips.includes(n));
+    check('ボスの金・再戦: 装備が1品だけ増えた (バースデーケーキ王の王冠)',
+      after.equips.length === before.equips.length + 1 && newEquips.includes('バースデーケーキ王の王冠'),
+      JSON.stringify(newEquips));
+    check('ボスの金・再戦: 証・コイン・家具は増えていない (一景品)',
+      after.proofs === before.proofs && after.coins === before.coins
+      && sumObj(after.decorations) === sumObj(before.decorations));
+    await page.screenshot({ path: path.join(OUT, '04-boss-gold-rematch-equip.png') });
+  }
+
+  /* ===== 5. 開封済みの通常宝箱は復活しない ===== */
+  {
+    const again = await ev(() => {
+      const px = player.position.x, pz = player.position.z;
+      return {
+        bronze: window.spawnChest(px - 4.5, pz - 2, false, 'e2e-bronze-chest'),
+        silver: window.spawnChest(px - 1.5, pz - 2, false, 'e2e-silver-secret-chest'),
+        gold: window.spawnChest(px + 1.5, pz - 2, true, 'e2e-gold-chest'),
+        boss: window.spawnChest(px + 4.5, pz - 2, true, 'stage1-boss-reward-chest', true),
+      };
+    });
+    check('開封済みのブロンズ/銀/金は復活しない', again.bronze === false && again.silver === false && again.gold === false, JSON.stringify(again));
+    check('ボス宝箱だけは再出現する', again.boss === true, JSON.stringify(again));
+  }
+
+  /* ===== 6. セーブ→再読込後も開封記録が保たれる ===== */
+  await ev(() => { saveGame(false); });
+  await sleep(600);
+  await page.reload({ waitUntil: 'domcontentloaded', timeout: 180000 });
+  await page.waitForSelector('#btn-title-continue', { state: 'visible', timeout: 60000 });
+  await ev(() => document.getElementById('btn-title-continue').click());
+  {
+    const t0 = Date.now();
+    for (;;) {
+      if (Date.now() - t0 > 180000) throw new Error('つづきからで島に戻れない');
+      const s = await ev(() => ({
+        dlg: typeof dialogueOpen !== 'undefined' ? dialogueOpen : false,
+        island: (() => { const o = document.getElementById('island-overlay'); return !!o && o.style.display !== 'none'; })(),
+      }));
+      if (s.dlg) { await ev(() => { if (typeof window.advanceDialogue === 'function') window.advanceDialogue(); }); await sleep(150); continue; }
+      if (s.island) break;
+      await sleep(400);
+    }
+  }
+  await ev(() => { const b = document.getElementById('btn-login-bonus-close'); if (b) b.click(); });
+  const persisted = await ev(() => ({
+    bronzeOpened: openedChestIds.has('e2e-bronze-chest'),
+    bossOpened: openedChestIds.has('stage1-boss-reward-chest'),
+    proofs: (typeof storyItems !== 'undefined' && storyItems) ? [...storyItems] : [],
+    equips: (playerEquipInventory || []).map((e) => e.name),
+    decorations: Object.assign({}, decorationInventory),
+  }));
+  check('再読込後も開封記録が残る (ブロンズ・ボス)', persisted.bronzeOpened === true && persisted.bossOpened === true, JSON.stringify(persisted));
+  check('再読込後も証・装備・家具が残る',
+    persisted.proofs.includes('holecake-fragment')
+    && persisted.equips.includes('バースデーケーキ王の王冠')
+    && sumObj(persisted.decorations) >= 1,
+    JSON.stringify(persisted));
+  await ev(() => { closeIslandOverlay(); reloadCurrentStage(1); });
+  await sleep(2500);
+  await drainDialogues(15000);
+  await ev(() => { if (typeof enemies !== 'undefined' && Array.isArray(enemies)) enemies.length = 0; });
+  {
+    const again = await ev(() => {
+      const px = player.position.x, pz = player.position.z;
+      return {
+        bronze: window.spawnChest(px - 4.5, pz - 2, false, 'e2e-bronze-chest'),
+        boss: window.spawnChest(px + 4.5, pz - 2, true, 'stage1-boss-reward-chest', true),
+      };
+    });
+    check('再読込後もブロンズは復活せず、ボス宝箱は再出現する', again.bronze === false && again.boss === true, JSON.stringify(again));
+    await sleep(1200);
+    await page.screenshot({ path: path.join(OUT, '05-after-reload.png') });
+  }
+
+  logLine(`\n結果: ${passed} passed, ${failed} failed`);
+  fs.writeFileSync(path.join(OUT, 'result.json'), JSON.stringify({ passed, failed }, null, 2));
+  if (failed > 0) process.exitCode = 1;
+} catch (err) {
+  console.error('[fatal]', err);
+  logLine('[fatal] ' + String(err && err.stack || err));
+  process.exitCode = 1;
+} finally {
+  if (browser) await browser.close().catch(() => {});
+  server.kill();
+}

@@ -50,8 +50,13 @@ try {
     executablePath: CHROME,
     args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox'],
   });
-  const ctx = await browser.newContext({ viewport: { width: 960, height: 600 }, serviceWorkers: 'block' });
+  // Service Worker は止めない (初回ロード後の SW リロードを経ないと
+  // タイトルが操作可能にならないため。main側E2Eの知見)
+  const ctx = await browser.newContext({ viewport: { width: 960, height: 600 } });
   const page = await ctx.newPage();
+  // 音声・画像は検証対象外なので読み込まず、メモリと時間を節約する
+  await page.route('**/*.mp3', (route) => route.abort());
+  await page.route('**/*.{png,jpg,jpeg,webp}', (route) => route.abort());
   page.on('pageerror', (e) => logLine('[pageerror] ' + String(e).slice(0, 300)));
   page.on('crash', () => logLine('[crash] renderer crashed'));
   const ev = (fn, arg) => page.evaluate(fn, arg);
@@ -72,11 +77,29 @@ try {
     return false;
   };
 
+  // 新タイトル導線: 「タップしてスタート」を押してメニューを開く
+  const tapTitleToMenu = async () => {
+    const t0 = Date.now();
+    for (;;) {
+      const st = await evT(() => {
+        const tap = document.getElementById('title-tap-start');
+        const menuOpen = document.getElementById('title-screen')?.classList.contains('title-menu-open')
+          || document.querySelector('.title-menu-open') !== null;
+        return { tapVisible: !!tap && tap.getClientRects().length > 0 && getComputedStyle(tap).display !== 'none', menuOpen };
+      });
+      if (st && st.menuOpen) return;
+      if (st && st.tapVisible) await evT(() => document.getElementById('title-tap-start')?.click());
+      if (Date.now() - t0 > 180000) return; // 旧導線では何もしない
+      await sleep(800);
+    }
+  };
+
   /* ===== 1. 新規開始 → 島 → ステージ1フィールド ===== */
   for (let attempt = 0; attempt < 3; attempt++) {
     try { await page.goto(BASE, { waitUntil: 'domcontentloaded', timeout: 180000 }); break; }
     catch (e) { if (attempt === 2) throw e; logLine('  [retry] goto: ' + String(e).slice(0, 120)); await sleep(3000); }
   }
+  await tapTitleToMenu();
   // タイトル画面刷新 (スプラッシュ→タイトル) と混雑環境に合わせ、
   // main側E2Eと同じポーリング+DOMクリック方式で進める。
   // 後読みスクリプトの完了 (gameFullyLoaded) を待つ関所があるため、
@@ -100,6 +123,7 @@ try {
         if (nullStreak >= 8) {
           logLine('  [title] 状態が取れないため再読込する');
           await page.reload({ waitUntil: 'domcontentloaded', timeout: 180000 }).catch(() => {});
+          await tapTitleToMenu();
           nullStreak = 0;
         }
       } else {
@@ -282,6 +306,7 @@ try {
   await ev(() => { saveGame(false); });
   await sleep(600);
   await page.reload({ waitUntil: 'domcontentloaded', timeout: 180000 });
+  await tapTitleToMenu();
   {
     const t0 = Date.now();
     for (;;) {

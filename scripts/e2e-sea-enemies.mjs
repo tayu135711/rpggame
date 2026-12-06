@@ -212,11 +212,13 @@ async function setKeys(want) {
   for (const k of [...held]) if (!want.includes(k)) { await page.keyboard.up(k); held.delete(k); }
   for (const k of want) if (!held.has(k)) { await page.keyboard.down(k); held.add(k); }
 }
+// 操船入力は画面基準 (カメラ相対): desired = camYaw - atan2(inputX, -inputZ)。
+// 目標方位 want に対して φ = camYaw - want を8方向へ量子化してキーを選ぶ。
 const COMBOS = [
-  { keys: ['w'], h: Math.PI }, { keys: ['s'], h: 0 },
-  { keys: ['a'], h: -Math.PI / 2 }, { keys: ['d'], h: Math.PI / 2 },
-  { keys: ['w', 'a'], h: Math.PI * 0.75 }, { keys: ['w', 'd'], h: -Math.PI * 0.75 },
-  { keys: ['s', 'a'], h: -Math.PI * 0.25 }, { keys: ['s', 'd'], h: Math.PI * 0.25 },
+  { keys: ['w'], phi: 0 }, { keys: ['s'], phi: Math.PI },
+  { keys: ['d'], phi: Math.PI / 2 }, { keys: ['a'], phi: -Math.PI / 2 },
+  { keys: ['w', 'd'], phi: Math.PI * 0.25 }, { keys: ['w', 'a'], phi: -Math.PI * 0.25 },
+  { keys: ['s', 'd'], phi: Math.PI * 0.75 }, { keys: ['s', 'a'], phi: -Math.PI * 0.75 },
 ];
 const norm = (a) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
 async function steerTowardShip(timeoutMs) {
@@ -238,6 +240,7 @@ async function steerTowardShip(timeoutMs) {
       }
       return {
         x: boat.position.x, z: boat.position.z,
+        camYaw: (typeof sailCamYaw === 'number') ? sailCamYaw : (typeof sailHeading === 'number' ? sailHeading : 0),
         battle: typeof battleState !== 'undefined' && !!battleState,
         seaBattle: typeof window.isSeaBattleActive === 'function' ? window.isSeaBattleActive() : false,
         dlg: typeof dialogueOpen !== 'undefined' ? dialogueOpen : false,
@@ -265,10 +268,18 @@ async function steerTowardShip(timeoutMs) {
     const dx = s.ship.x - s.x, dz = s.ship.z - s.z;
     if (s.dist < 2.5) { await setKeys([]); await sleep(400); continue; }
     const want = Math.atan2(dx, dz);
+    const phi = norm(s.camYaw - want);
     let best = COMBOS[0], bestDiff = 1e9;
-    for (const c of COMBOS) { const d = Math.abs(norm(c.h - want)); if (d < bestDiff) { bestDiff = d; best = c; } }
+    for (const c of COMBOS) { const d = Math.abs(norm(c.phi - phi)); if (d < bestDiff) { bestDiff = d; best = c; } }
     await setKeys(best.keys);
-    await sleep(600);
+    // 近距離では緩やかな旋回で周回しないよう、短く押して離す (減速しながら寄せる)
+    if (s.dist < 12) {
+      await sleep(300);
+      await setKeys([]);
+      await sleep(250);
+    } else {
+      await sleep(600);
+    }
   }
 }
 async function getShipPos(index = 0) {
@@ -339,10 +350,12 @@ async function battleLoop(mode, timeoutMs = 700000) {
       victoryModal: (() => { const m = document.getElementById('battle-victory-modal'); return !!m && m.getClientRects().length > 0; })(),
       denpaModal: (() => { const m = document.getElementById('denpa-status-modal'); return !!m && m.getClientRects().length > 0; })(),
       pend: (typeof pendingRecruits !== 'undefined' && pendingRecruits) ? pendingRecruits.length : 0,
+      capUses: (typeof captureUsesLeft === 'number') ? captureUsesLeft : -1,
+      diamondPrompt: (() => { const p = document.getElementById('diamond-confirm-panel'); return !!p && p.style.display !== 'none' && p.getClientRects().length > 0; })(),
       sailing: typeof window.isSailingActive === 'function' ? window.isSailingActive() : false,
       islandVisible: (() => { const o = document.getElementById('island-overlay'); return !!o && o.style.display !== 'none'; })(),
     }));
-    if (iter % 25 === 0) progress(`battle ${mode} iter=${iter} enemies=${s.enemies} atk=${s.atkReady} cap=${s.capReady} run=${s.runReady} victory=${s.victoryModal} denpa=${s.denpaModal} captured=${capturedOnce}`);
+    if (iter % 25 === 0) progress(`battle ${mode} iter=${iter} enemies=${s.enemies} atk=${s.atkReady} cap=${s.capReady} run=${s.runReady} victory=${s.victoryModal} denpa=${s.denpaModal} captured=${capturedOnce} trainer=${s.trainerTurn} capUses=${s.capUses} diamond=${s.diamondPrompt}`);
     if (!s.battle) {
       await dismissPopups();
       await sleep(600);
@@ -370,6 +383,12 @@ async function battleLoop(mode, timeoutMs = 700000) {
       if (!s.trainerTurn && s.defReady) {
         await ev(() => document.getElementById('btn-defend').click());
         await sleep(300);
+        continue;
+      }
+      if (s.diamondPrompt) {
+        // 「もういっかい！」保険の確認: 使って投げなおす
+        await ev(() => document.getElementById('btn-diamond-confirm-yes')?.click()).catch(() => {});
+        await sleep(400);
         continue;
       }
       if (s.trainerTurn && !s.capReady) capStall++;
@@ -727,6 +746,11 @@ try {
     // 捕獲しやすいよう敵HPを下げてから「弁当につめる」を繰り返す
     await ev(() => {
       if (typeof battleState !== 'undefined' && battleState) battleState.enemies.forEach(e => { e.hp = 1; });
+      // 低FPS環境でラウンド数を抑えるための補助 (HP1と同じ扱い): あまい香りと保険を持たせる
+      if (typeof consumables !== 'undefined' && consumables) {
+        consumables.sweetScent = Math.max(consumables.sweetScent || 0, 10);
+        consumables.catchInsurance = Math.max(consumables.catchInsurance || 0, 5);
+      }
     });
     const cap = await battleLoop('capture', 1800000);
     // 戦闘の完全終了 (battleState が消える) まで勝利画面等を閉じながら待つ。

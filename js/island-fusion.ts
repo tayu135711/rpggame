@@ -581,9 +581,9 @@ window.addEventListener('keydown', (event: KeyboardEvent) => {
   closeBtn?.click();
 }, true);
 
-/** ダイヤショップからだけ開く特別星5ガチャ。通常のガチャ画面からは選べない。 */
+/** ダイヤショップからだけ開く栄養装備ガチャ。通常のガチャ画面からは選べない。 */
 function openPremiumEquipGacha(): void {
-  gachaResultEl.textContent = `星5・栄養装備ガチャ: ダイヤを${GACHA_COST_PREMIUM_EQUIP}こ消費して、特別効果つき装備を1つひくよ`;
+  gachaResultEl.textContent = `星4・栄養装備ガチャ: ダイヤを${GACHA_COST_PREMIUM_EQUIP}こ消費して、特別効果つき装備を1つひくよ`;
   gachaModal.style.display = 'flex';
   (document.getElementById('btn-gacha-close') as HTMLButtonElement | null)?.focus();
   if (typeof playBgm === 'function') playBgm(BGM_PATHS.gachaBox);
@@ -619,8 +619,9 @@ async function executeEquipGachaPull() {
   if (pullBtn)  pullBtn.disabled  = true;
   if (closeBtn) closeBtn.disabled = true;
 
-  // プレミアムは従来どおり星5以上確定の保証を維持する。
-  const rolledRarity = rollRarityWithFloor(PREMIUM_GACHA_MIN_RARITY);
+  // 2026/12/06 変更(装備拡充): 星5は店に置かず宝箱側で出す方針のため、
+  // プレミアムは星4確定 (PREMIUM_GACHA_RARITY) に変更した。
+  const rolledRarity = PREMIUM_GACHA_RARITY;
   const newEquip = createEquipItem(rolledRarity, 'nutritionEcho');
 
   // ① タメ演出: ★の数が多いほど、光る玉の演出が激しく・長く続く

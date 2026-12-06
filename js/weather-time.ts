@@ -17,9 +17,9 @@
 type GameTimeSlot = 'morning' | 'day' | 'evening';
 type GameWeather = 'sunny' | 'cloudy' | 'rainy';
 
-const WEATHER_TIME_SLOT_LABELS: Record<GameTimeSlot, string> = { morning: 'あさ', day: 'ひる', evening: 'よる' };
-const WEATHER_LABELS: Record<GameWeather, string> = { sunny: 'はれ', cloudy: 'くもり', rainy: 'あめ' };
-const WEATHER_ICONS: Record<GameWeather, string> = { sunny: '☀', cloudy: '☁', rainy: '☂' };
+// 2026/12/06 変更: 天気・時間帯の常時表示(島画面のピル)は廃止した
+// (ユーザー要望「くもりとかの情報いらない」)。表示専用のラベル定数は削除。
+// 天気そのものの演出・効果(空の見た目、雨、見つかりやすさ、速度)は残る。
 
 /* Intl のフォーマッタは作り直すと重いので、1つだけ作って使い回す。 */
 let jstHourFormatter: Intl.DateTimeFormat | null = null;
@@ -539,27 +539,6 @@ function isNightFishingSpotActive(): boolean {
 window.isNightFishingSpotActive = isNightFishingSpotActive;
 
 /* ---------------------------------------------------------
-   島の天気・時間帯の表示
---------------------------------------------------------- */
-
-/** 島の画面の上に出す、今日の天気と時間帯の表示。 */
-function renderIslandWeatherLine(): void {
-  const el = (typeof document !== 'undefined') ? document.getElementById('island-weather-line') : null;
-  if (!el) return;
-  const weather = getTodayWeather();
-  const slot = getGameTimeSlot();
-  // ヒントには実装されている効果を全部出す(2026/12/05 追加コンテンツ監査):
-  // 晴れ=移動1.05倍のみ。くもり=移動0.95倍+視界0.8倍。雨=移動0.9倍+視界0.9倍+レア魚が出やすい。
-  let hint = '';
-  if (weather === 'rainy') hint = '雨の日は釣りがしやすい・足はおそい・少し見つかりにくい';
-  else if (weather === 'sunny') hint = '晴れの日は足取りが軽い';
-  else hint = 'くもりの日は見つかりにくい・足は少しおそい';
-  if (slot === 'evening') hint += '／よるは闇の敵が出やすい';
-  el.textContent = `${WEATHER_ICONS[weather]} ${WEATHER_LABELS[weather]}・${WEATHER_TIME_SLOT_LABELS[slot]} — ${hint}`;
-}
-window.renderIslandWeatherLine = renderIslandWeatherLine;
-
-/* ---------------------------------------------------------
    毎フレームの更新(main.ts の animate() から呼ぶ)
 --------------------------------------------------------- */
 
@@ -574,7 +553,7 @@ function getRainCamera(isIsland: boolean): any {
 }
 
 /** 毎フレーム main.ts の animate() から呼ぶ。
- *  雰囲気の適用と表示はキーが変わったときだけ(1時間に1回程度+1秒ごとの再確認)。
+ *  雰囲気の適用はキーが変わったときだけ(1時間に1回程度+1秒ごとの再確認)。
  *  雨・ホタルの動きは毎フレーム。 */
 function updateWeatherTime(dt: number): void {
   const now = (typeof performance !== 'undefined') ? performance.now() : 0;
@@ -584,7 +563,6 @@ function updateWeatherTime(dt: number): void {
     lastWeatherTimeKey = key;
     applyFieldAtmosphere();
     applyIslandAtmosphere();
-    renderIslandWeatherLine();
     setRainVisible(getTodayWeather() === 'rainy');
   }
   // 雨の動き(毎フレーム)

@@ -175,6 +175,10 @@ const TAKEO_VOICE_FILES: Record<string, string[] | null> = {
 const TAKEO_VOICE_BASE_PATH = 'audio/voice/takeo/';
 const TAKEO_VOICE_SPLIT_GAP_MS = 300; // 分割行(_a→_b)の間。名前などが入る部分の「間」
 
+// 2026/12/06: 「弁当につめる」改名で文言が変わった行。録音は旧文言(つかまえて/捕獲)のため、
+// 再録音が届くまで再生も先読みもしない(文字表示のみ)。撮り直したらこの集合から外すだけで有効化できる。
+const TAKEO_VOICE_RENAMED_SILENT_IDS = new Set<string>(['takeo_005', 'takeo_006', 'takeo_048', 'takeo_072']);
+
 function readStoredVoiceEnabled(): boolean {
   try {
     const raw = localStorage.getItem('capture-rpg-voice-enabled');
@@ -226,6 +230,7 @@ function getTakeoVoiceAudio(file: string): HTMLAudioElement {
 function preloadTakeoVoices(ids: string[]): void {
   if (!voiceEnabled) return;
   for (const id of ids) {
+    if (TAKEO_VOICE_RENAMED_SILENT_IDS.has(id)) continue;
     const files = TAKEO_VOICE_FILES[id];
     if (!files) continue;
     for (const file of files) {
@@ -277,6 +282,7 @@ function playTakeoVoiceFile(file: string, token: number, onEnded: () => void): v
 /** 台本IDのボイスを再生する。音声なし・設定オフ・ミュート時は無音で戻る。 */
 function playTakeoVoice(id: string): void {
   stopTakeoVoice();
+  if (TAKEO_VOICE_RENAMED_SILENT_IDS.has(id)) return;
   if (!isTakeoVoiceEnabled()) return;
   const files = TAKEO_VOICE_FILES[id];
   if (!files || files.length === 0) return;

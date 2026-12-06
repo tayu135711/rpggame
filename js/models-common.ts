@@ -1602,32 +1602,61 @@ function updateCharacterPresentation(model: any, elapsedMs: number) {
   if (chestAnim) {
     const p = Math.min(1, Math.max(0, (elapsedMs - chestAnim.start) / chestAnim.duration));
     const eased = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+    const ss = (a: number, b: number, x: number) => {
+      const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+      return t * t * (3 - 2 * t);
+    };
     const arm = model.userData.armR;
-    if (arm) {
-      arm.rotation.x = chestAnim.baseArmX - Math.sin(Math.min(1, p * 1.35) * Math.PI) * (chestAnim.special ? 1.35 : 0.72);
-      arm.rotation.z = chestAnim.baseArmZ + Math.sin(p * Math.PI) * (chestAnim.special ? 0.14 : -0.08);
-    }
     let angleDelta = chestAnim.targetY - chestAnim.baseY;
     while (angleDelta > Math.PI) angleDelta -= Math.PI * 2;
     while (angleDelta < -Math.PI) angleDelta += Math.PI * 2;
-    model.rotation.y = chestAnim.baseY + angleDelta * eased;
-    if (chestAnim.rewardMesh) chestAnim.rewardMesh.rotation.y += 0.09;
-    // 2026/12/06 追加: 金の宝箱の喜びモーション。左腕も右腕とそろえて上げ、
-    // 小さく2回跳ねる (playChestOpenAnimation が joy を立てたときだけ)
     if (chestAnim.joy) {
+      // 2026/12/06 追加: 金の宝箱の喜びモーション。すばやくカメラを向き、
+      // ためてから1回大きくジャンプする。頂点で両腕を上げ、着地で収まる
+      // (playChestOpenAnimation が joy を立てたときだけ)。
+      model.rotation.y = chestAnim.baseY + angleDelta * ss(0, 0.34, p);
+      const crouch = ss(0.3, 0.42, p) * (1 - ss(0.42, 0.52, p));
+      const jumpU = Math.min(1, Math.max(0, (p - 0.42) / 0.34));
+      const jumpAir = (p > 0.42 && p < 0.76) ? 4 * jumpU * (1 - jumpU) : 0;
+      const settle = p >= 0.76
+        ? Math.max(0, 0.05 * Math.sin((p - 0.76) * Math.PI * 6) * (1 - (p - 0.76) / 0.24))
+        : 0;
+      model.position.y = (chestAnim.basePosY || 0) + 0.62 * jumpAir - 0.07 * crouch + settle;
+      const armRaise = ss(0.34, 0.59, p) * (1 - ss(0.78, 0.96, p)) - 0.22 * crouch;
+      if (arm) {
+        arm.rotation.x = chestAnim.baseArmX - armRaise * 1.55;
+        arm.rotation.z = chestAnim.baseArmZ + armRaise * 0.28;
+      }
       const armL = model.userData.armL;
       if (armL) {
-        armL.rotation.x = chestAnim.baseArmLX - Math.sin(Math.min(1, p * 1.35) * Math.PI) * 1.35;
-        armL.rotation.z = chestAnim.baseArmLZ - Math.sin(p * Math.PI) * 0.35;
+        armL.rotation.x = chestAnim.baseArmLX - armRaise * 1.55;
+        armL.rotation.z = chestAnim.baseArmLZ - armRaise * 0.28;
       }
-      const hopMs = p * chestAnim.duration - 150;
-      model.position.y = (chestAnim.basePosY || 0) + (hopMs > 0 ? 0.2 * Math.abs(Math.sin(Math.PI * hopMs / 330)) : 0);
+      const legL = model.userData.legL;
+      const legR = model.userData.legR;
+      if (legL) legL.rotation.x = (chestAnim.baseLegLX || 0) + jumpAir * 0.5 - crouch * 0.15;
+      if (legR) legR.rotation.x = (chestAnim.baseLegRX || 0) - jumpAir * 0.35 - crouch * 0.15;
+      const head = model.userData.headGroup;
+      if (head) head.rotation.x = (chestAnim.baseHeadX || 0) - jumpAir * 0.16 + crouch * 0.08;
+    } else {
+      if (arm) {
+        arm.rotation.x = chestAnim.baseArmX - Math.sin(Math.min(1, p * 1.35) * Math.PI) * 0.72;
+        arm.rotation.z = chestAnim.baseArmZ + Math.sin(p * Math.PI) * -0.08;
+      }
+      model.rotation.y = chestAnim.baseY + angleDelta * eased;
     }
+    if (chestAnim.rewardMesh) chestAnim.rewardMesh.rotation.y += 0.09;
     if (p >= 1) {
       if (arm) { arm.rotation.x = chestAnim.baseArmX; arm.rotation.z = chestAnim.baseArmZ; }
       if (chestAnim.joy) {
         const armL = model.userData.armL;
         if (armL) { armL.rotation.x = chestAnim.baseArmLX; armL.rotation.z = chestAnim.baseArmLZ; }
+        const legL = model.userData.legL;
+        const legR = model.userData.legR;
+        if (legL) legL.rotation.x = chestAnim.baseLegLX || 0;
+        if (legR) legR.rotation.x = chestAnim.baseLegRX || 0;
+        const head = model.userData.headGroup;
+        if (head) head.rotation.x = chestAnim.baseHeadX || 0;
         model.position.y = chestAnim.basePosY || 0;
         model.userData.blockyMixerPaused = chestAnim.prevBlockyMixerPaused;
       }

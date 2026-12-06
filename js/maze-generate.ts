@@ -2319,12 +2319,22 @@ type ChestLootCategory = 'coin' | 'item' | 'equip' | 'special';
  *  2026/12/06 (宝箱見直し Phase 4): 特技変更装備3品を投入した。
  *  2026/12/06 (船移動 Phase 4): 船パーツ7品も投入した (kind: 'shipPart'、
  *  定義と所持判定は ship-parts.ts 側。解禁ステージは定義の chestMinStage)。
+ *  2026/12/06 (装備拡充): 特技変更装備3品 (星5) と効果つき装備5品
+ *  (kind: 'effectEquip'、定義は config.ts の EFFECT_EQUIP_DEFS) を投入した。
  *  実際に引けるかどうかは getAvailableChestSpecialEntries が
  *  「未所持・そのキャラ加入後のステージ以降」で絞る。 */
-const CHEST_SPECIAL_POOL: Array<{ key: string; kind?: 'equip' | 'shipPart' }> = [
+const CHEST_SPECIAL_POOL: Array<{ key: string; kind?: 'equip' | 'shipPart' | 'effectEquip' }> = [
   { key: 'bravePendant' },
   { key: 'bigGameHook' },
   { key: 'matchingRibbon' },
+  { key: 'windBandana' },
+  { key: 'danceHappi' },
+  { key: 'hokuhokuHat' },
+  { key: 'cheerMantle', kind: 'effectEquip' },
+  { key: 'windSocks', kind: 'effectEquip' },
+  { key: 'manpukuHat', kind: 'effectEquip' },
+  { key: 'moistNecklace', kind: 'effectEquip' },
+  { key: 'stickyApron', kind: 'effectEquip' },
   { key: 'sail_stripe', kind: 'shipPart' },
   { key: 'hull_candy', kind: 'shipPart' },
   { key: 'figurehead_whale', kind: 'shipPart' },
@@ -2342,14 +2352,16 @@ const CHEST_SPECIAL_POOL: Array<{ key: string; kind?: 'equip' | 'shipPart' }> = 
  * 船パーツ (kind: 'shipPart') は ship-parts.ts の定義 (chestMinStage) と
  * 所持判定 (ownsShipPart) で同じ条件にそろえる。
  */
-function getAvailableChestSpecialEntries(stageNo: number | null | undefined): Array<{ key: string; kind?: 'equip' | 'shipPart' }> {
+function getAvailableChestSpecialEntries(stageNo: number | null | undefined): Array<{ key: string; kind?: 'equip' | 'shipPart' | 'effectEquip' }> {
   if (!Array.isArray(CHEST_SPECIAL_POOL) || CHEST_SPECIAL_POOL.length === 0) return [];
   const stage = (typeof stageNo === 'number' && Number.isFinite(stageNo)) ? stageNo : 1;
   const effective = stage >= 100 ? 13 : Math.max(1, stage);
   const owned = new Set<string>();
+  const ownedEffect = new Set<string>();
   if (typeof playerEquipInventory !== 'undefined' && Array.isArray(playerEquipInventory)) {
     playerEquipInventory.forEach(it => {
       if (it && typeof it.skillChangeKey === 'string') owned.add(it.skillChangeKey);
+      if (it && typeof it.effectEquipKey === 'string') ownedEffect.add(it.effectEquipKey);
     });
   }
   return CHEST_SPECIAL_POOL.filter(entry => {
@@ -2361,6 +2373,14 @@ function getAvailableChestSpecialEntries(stageNo: number | null | undefined): Ar
       if (!partDef || typeof partDef.chestMinStage !== 'number') return false;
       if (typeof g.ownsShipPart === 'function' && g.ownsShipPart(entry.key)) return false;
       return effective >= partDef.chestMinStage;
+    }
+    if (entry.kind === 'effectEquip') {
+      // 2026/12/06 追加(装備拡充): 効果つき装備は EFFECT_EQUIP_DEFS の
+      // minStage と effectEquipKey の所持判定で同じ条件にそろえる。
+      const effectDef = (typeof getEffectEquipDef === 'function') ? getEffectEquipDef(entry.key) : null;
+      if (!effectDef) return false;
+      if (ownedEffect.has(effectDef.key)) return false;
+      return effective >= effectDef.minStage;
     }
     const def = (typeof getSkillChangeEquipDef === 'function') ? getSkillChangeEquipDef(entry.key) : null;
     if (!def) return false;
@@ -2575,6 +2595,9 @@ if (typeof window !== 'undefined') window.showGoldenChestFx = showGoldenChestFx;
 --------------------------------------------------------- */
 interface GoldenChestShowcaseState {
   group: any; gem: any; light: any; pillar: any;
+  ring: any; sparkles: any;
+  sparkleData: Array<{ angle: number; radius: number; speed: number; yOff: number; phase: number }>;
+  lidHinge: any; chestMesh: any; chestGeneration: number;
   start: number; fadeStart: number;
   labelSprite: any;
 }
@@ -2584,6 +2607,11 @@ function cleanupGoldenChestShowcase(sc: GoldenChestShowcaseState): void {
   if (goldenChestShowcase === sc) goldenChestShowcase = null;
   const scene: any = (window as any).scene;
   if (scene && sc.group) scene.remove(sc.group);
+  // 演出中は開いた宝箱を見せ続け、片付けのときに宝箱ごと消す
+  // (シーンが切り替わっていたら旧シーンの宝箱には触らない)
+  if (scene && sc.chestMesh && (typeof mazeSceneGeneration !== 'number' || sc.chestGeneration === mazeSceneGeneration)) {
+    scene.remove(sc.chestMesh);
+  }
   if (sc.group && typeof sc.group.traverse === 'function') {
     sc.group.traverse((obj: any) => {
       if (obj.geometry && typeof obj.geometry.dispose === 'function') obj.geometry.dispose();
@@ -2612,19 +2640,41 @@ function playGoldenChestShowcase(chest: any): void {
   dismissGoldenChestShowcase(true);
   const group = new THREE.Group();
   group.position.copy(chest.mesh.position);
+  // 蓋はショーケース側で開ける (triggerChestOpenAnimation 側の蓋アニメと二重にしない)
+  const lidHinge = chest.mesh.userData ? chest.mesh.userData.lidHinge : null;
+  if (lidHinge) {
+    chest.mesh.userData.goldenShowcaseOwnsLid = true;
+    lidHinge.rotation.x = 0;
+  }
+  // 宝箱の目印マーカーはお宝と重なるので演出中は隠す
+  if (typeof chest.mesh.traverse === 'function') {
+    chest.mesh.traverse((obj: any) => {
+      if (obj && obj.isMesh && obj.position && obj.position.y > 1.5 && obj.material && obj.material.color
+        && typeof obj.material.color.getHex === 'function' && obj.material.color.getHex() === 0xffe45e) obj.visible = false;
+    });
+  }
   // 光の柱
   const pillar = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.34, 0.62, 2.9, 12, 1, true),
+    new THREE.CylinderGeometry(0.42, 0.72, 3.2, 14, 1, true),
     new THREE.MeshBasicMaterial({ color: 0xffd76a, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })
   );
-  pillar.position.y = 1.45;
+  pillar.position.y = 1.6;
   group.add(pillar);
-  // せり上がるお宝 (手に掲げる報酬と同じ金色の八面体)
-  const gem = new THREE.Mesh(
-    new THREE.OctahedronGeometry(0.24, 0),
-    new THREE.MeshStandardMaterial({ color: 0xffd447, emissive: 0xff9a1f, emissiveIntensity: 1.15, flatShading: true })
+  // 宝箱の口で光る輪
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(0.3, 0.56, 28),
+    new THREE.MeshBasicMaterial({ color: 0xffe9a8, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })
   );
-  gem.position.y = 0.72;
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.9;
+  group.add(ring);
+  // せり上がるお宝 (蓋が開くまでは宝箱の中に隠れている)
+  const gem = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.3, 0),
+    new THREE.MeshStandardMaterial({ color: 0xffd447, emissive: 0xff9a1f, emissiveIntensity: 1.3, flatShading: true, transparent: true, opacity: 0 })
+  );
+  gem.position.y = 0.78;
+  gem.visible = false;
   group.add(gem);
   // 後光 (放射グラデーションのスプライト)
   try {
@@ -2640,38 +2690,97 @@ function playGoldenChestShowcase(chest: any): void {
       gctx.fillRect(0, 0, 128, 128);
       const glowTex = new THREE.CanvasTexture(gc);
       const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }));
-      glow.scale.set(1.8, 1.8, 1);
+      glow.scale.set(2.1, 2.1, 1);
       gem.add(glow);
     }
   } catch (e) { /* 後光が作れなくても演出本体は続ける */ }
-  const light = new THREE.PointLight(0xffc860, 0, 8, 2);
-  light.position.y = 1.2;
+  // キラキラ粒子 (お宝の周りを漂う)
+  const sparkleData: Array<{ angle: number; radius: number; speed: number; yOff: number; phase: number }> = [];
+  const sparklePositions = new Float32Array(22 * 3);
+  for (let i = 0; i < 22; i++) {
+    sparkleData.push({
+      angle: (i / 22) * Math.PI * 2 + (i % 5) * 0.37,
+      radius: 0.34 + (i % 7) * 0.07,
+      speed: 0.7 + (i % 4) * 0.22,
+      yOff: -0.3 + (i % 6) * 0.14,
+      phase: i * 1.37,
+    });
+  }
+  const sparkleGeo = new THREE.BufferGeometry();
+  sparkleGeo.setAttribute('position', new THREE.BufferAttribute(sparklePositions, 3));
+  const sparkles = new THREE.Points(sparkleGeo, new THREE.PointsMaterial({
+    color: 0xffe9a8, size: 0.12, transparent: true, opacity: 0,
+    blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true,
+  }));
+  sparkles.frustumCulled = false;
+  group.add(sparkles);
+  const light = new THREE.PointLight(0xffc860, 0, 9, 2);
+  light.position.y = 1.1;
   group.add(light);
   scene.add(group);
-  const sc: GoldenChestShowcaseState = { group, gem, light, pillar, start: performance.now(), fadeStart: 0, labelSprite: null };
+  const sc: GoldenChestShowcaseState = {
+    group, gem, light, pillar, ring, sparkles, sparkleData, lidHinge,
+    chestMesh: chest.mesh,
+    chestGeneration: (typeof mazeSceneGeneration === 'number' ? mazeSceneGeneration : -1),
+    start: performance.now(), fadeStart: 0, labelSprite: null,
+  };
   goldenChestShowcase = sc;
   const DURATION = 2400;
+  const LID_MS = 520;
+  const RISE_START = 240;
+  const RISE_MS = 1000;
+  const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
+  const easeOutBack = (t: number) => { const c = 1.35; const u = t - 1; return 1 + (c + 1) * u * u * u + c * u * u; };
   const animateShowcase = () => {
     if (goldenChestShowcase !== sc) return; // 差し替え・片付け済み
+    if (typeof mazeSceneGeneration === 'number' && sc.chestGeneration !== mazeSceneGeneration) { cleanupGoldenChestShowcase(sc); return; }
     const now = performance.now();
     const elapsed = now - sc.start;
-    const riseT = Math.min(1, elapsed / 1100);
-    const rise = 1 - Math.pow(1 - riseT, 3);
-    const bob = elapsed > 1100 ? Math.sin((elapsed - 1100) / 280) * 0.07 : 0;
-    sc.gem.position.y = 0.72 + rise * 1.35 + bob;
-    sc.gem.rotation.y += 0.055;
+    // 1) 蓋が開く (少し行き過ぎてから収まる)
+    if (sc.lidHinge) {
+      const lidT = clamp01(elapsed / LID_MS);
+      sc.lidHinge.rotation.x = -2.02 * easeOutBack(lidT);
+    }
+    // 2) お宝が宝箱の中からせり上がり、宝箱の上に浮かぶ
+    const riseT = clamp01((elapsed - RISE_START) / RISE_MS);
+    const rise = easeOutBack(riseT);
+    const floatT = Math.max(0, elapsed - (RISE_START + RISE_MS));
+    const bob = floatT > 0 ? Math.sin(floatT / 330) * 0.09 : 0;
+    sc.gem.visible = elapsed >= RISE_START;
+    sc.gem.position.y = 0.78 + rise * 1.24 + bob;
+    sc.gem.scale.setScalar(0.35 + 0.65 * clamp01(riseT * 1.6));
+    sc.gem.rotation.y = elapsed * 0.0028;
+    sc.gem.rotation.x = Math.sin(elapsed / 520) * 0.12;
     sc.light.position.y = sc.gem.position.y;
-    const fadeIn = Math.min(1, elapsed / 250);
+    const fadeIn = clamp01(elapsed / 220);
     let fadeOut = 1;
     if (sc.fadeStart) fadeOut = Math.max(0, 1 - (now - sc.fadeStart) / 180);
     else if (elapsed > DURATION - 350) fadeOut = Math.max(0, (DURATION - elapsed) / 350);
     const k = fadeIn * fadeOut;
-    sc.pillar.material.opacity = 0.34 * k;
-    sc.light.intensity = 1.7 * k;
+    const riseK = clamp01(riseT);
+    sc.pillar.material.opacity = 0.36 * k * (0.35 + 0.65 * riseK);
+    const pillarScale = 0.55 + 0.45 * riseK;
+    sc.pillar.scale.set(pillarScale, 1, pillarScale);
+    sc.ring.material.opacity = 0.5 * k * (1 - riseK * 0.45);
+    const ringScale = 0.75 + riseK * 0.75 + (floatT > 0 ? Math.sin(floatT / 300) * 0.05 : 0);
+    sc.ring.scale.set(ringScale, ringScale, 1);
+    sc.light.intensity = 2.0 * k;
+    sc.gem.material.opacity = k;
     if (sc.labelSprite) sc.labelSprite.material.opacity = k;
     sc.gem.traverse((obj: any) => {
       if (obj.isSprite && obj !== sc.labelSprite) obj.material.opacity = 0.9 * k;
     });
+    // 3) キラキラ粒子がお宝の周りを漂う
+    if (sc.sparkles && sc.sparkleData) {
+      const pos = sc.sparkles.geometry.attributes.position;
+      sc.sparkleData.forEach((s, i) => {
+        const a = s.angle + (elapsed / 1000) * s.speed;
+        pos.setXYZ(i, Math.cos(a) * s.radius, sc.gem.position.y + s.yOff + Math.sin(elapsed / 300 + s.phase) * 0.06, Math.sin(a) * s.radius);
+      });
+      pos.needsUpdate = true;
+      sc.sparkles.material.opacity = 0.95 * k * clamp01(riseT * 2);
+      sc.sparkles.visible = elapsed >= RISE_START;
+    }
     if ((sc.fadeStart && fadeOut <= 0) || elapsed >= DURATION) { cleanupGoldenChestShowcase(sc); return; }
     requestAnimationFrame(animateShowcase);
   };
@@ -2707,8 +2816,8 @@ function attachChestShowcaseLabel(_icon: string, name: string): void {
     ctx.fillText(name, 160, 45, 292);
     const tex = new THREE.CanvasTexture(canvas);
     const label = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
-    label.position.set(0, 0.44, 0);
-    label.scale.set(1.2, 0.33, 1);
+    label.position.set(0, 0.52, 0);
+    label.scale.set(1.45, 0.4, 1);
     sc.gem.add(label);
     sc.labelSprite = label;
   } catch (e) { /* ラベルが付けられなくても演出本体は続ける */ }
@@ -2723,7 +2832,7 @@ if (typeof window !== 'undefined') window.attachChestShowcaseLabel = attachChest
    補正値は createFixedEquipItem が getEquipStat の部位スケールから出す。
    表に無いボス (将来追加分) は従来のランダム抽選にフォールバックする。
 --------------------------------------------------------- */
-interface BossFixedDropSpec { name: string; part: EquipPartKey; rarity: Rarity; specialEffect?: string; skillChangeKey?: string }
+interface BossFixedDropSpec { name: string; part: EquipPartKey; rarity: Rarity; specialEffect?: string; skillChangeKey?: string; effectEquipKey?: string }
 const BOSS_FIXED_DROP_TABLE: Record<string, BossFixedDropSpec> = {
   'バースデーケーキ王':       { name: '王のろうそく冠',       part: '頭', rarity: 3 },
   '羊羹将軍':                 { name: '将軍の陣羽織',         part: '服', rarity: 3 },
@@ -2798,11 +2907,103 @@ function getBossFixedDropSpec(chest: MazeChest): BossFixedDropSpec | null {
         return { name: def.name, part: def.part, rarity: def.rarity, skillChangeKey: def.key };
       }
     }
+    // 2026/12/06 追加(装備拡充): 試練の報酬箱は、未所持なら効果つき装備も優先する
+    // (特技変更装備の次。船パーツは getBossShipPartDrop がさらに後で判定する)
+    const effectKey = (ex && typeof EX_EFFECT_DROP_BY_BASE_STAGE !== 'undefined') ? EX_EFFECT_DROP_BY_BASE_STAGE[ex.baseStage] : undefined;
+    if (effectKey) {
+      const effectDef = (typeof getEffectEquipDef === 'function') ? getEffectEquipDef(effectKey) : null;
+      const effectOwned = effectDef && typeof playerEquipInventory !== 'undefined' && Array.isArray(playerEquipInventory)
+        && playerEquipInventory.some(it => it && it.effectEquipKey === effectDef.key);
+      if (effectDef && !effectOwned) {
+        return { name: effectDef.name, part: effectDef.part, rarity: effectDef.rarity, effectEquipKey: effectDef.key };
+      }
+    }
   }
   return BOSS_FIXED_DROP_TABLE[bossName] || null;
 }
 window.getBossFixedDropSpec = getBossFixedDropSpec;
 window.resolveBossNameForRewardChest = resolveBossNameForRewardChest;
+
+/* ---------------------------------------------------------
+   ボス再戦の星5ドロップ表 (2026/12/06 追加・装備拡充)
+   星5装備は店に置かず、宝箱側で出す方針 (2026/12/06 ユーザー決定) の
+   主経路が「2回目以降のボス宝箱」。この表はボス→星5装備の対応を定義する。
+   再戦宝箱の出現・開封の配線は宝箱レア度側の実装が担い、開封時は
+   getBossStar5DropSpec(chest) を引いて createFixedEquipItem(spec) で渡す想定。
+   全20ボスに星5を1品ずつ用意し、どの星5も入手可能にする。
+   効果つき装備 (effectEquipKey) を割り当てた5ボスは、その効果品を既に
+   持っている場合に同部位の素の星5 (plainName) へ振り替える
+   (効果品は1品だけ意味があるため。振り替え先も星5なので格は落ちない)。
+   初回固定品が既に星5の4ボス (おにぎりロード・ダークモンブラン・
+   龍のひげ飴の精・のこりび菌王) は、再戦品を別アイテムにしてある。
+--------------------------------------------------------- */
+interface BossStar5DropSpec extends BossFixedDropSpec {
+  /** 効果品を所持済みのときに出す素の星5の名前 (effectEquipKey がある場合のみ) */
+  plainName?: string;
+}
+const BOSS_STAR5_DROP_TABLE: Record<string, BossStar5DropSpec> = {
+  'バースデーケーキ王':       { name: '金色のろうそく冠',   part: '頭', rarity: 5 },
+  '羊羹将軍':                 { name: '金箔の陣羽織',       part: '服', rarity: 5 },
+  'マスクメロン将軍':         { name: '完熟の王冠',         part: '頭', rarity: 5 },
+  'ケガ二マン':               { name: '再生のマント',       part: '服', rarity: 5 },
+  '海の精霊':                 { name: 'うるおいの首飾り',   part: '頭', rarity: 5, effectEquipKey: 'moistNecklace', plainName: '潮騒のティアラ' },
+  'うに大王':                 { name: 'ウニの黄金冠',       part: '頭', rarity: 5 },
+  '溶岩ステーキ王':           { name: '溶岩の王冠',         part: '頭', rarity: 5 },
+  '大あくびフランスパン将軍': { name: '大あくびの王冠',     part: '頭', rarity: 5 },
+  'カニロード':               { name: 'ねばねばエプロン',   part: '服', rarity: 5, effectEquipKey: 'stickyApron', plainName: 'カニの甲羅マント' },
+  'おにぎりロード':           { name: 'まんぷくの帽子',     part: '頭', rarity: 5, effectEquipKey: 'manpukuHat', plainName: 'おにぎりの冠' },
+  'マロンライダー':           { name: 'マロンのライダースーツ', part: '服', rarity: 5 },
+  'ダークモンブラン':         { name: 'はげましのマント',   part: '服', rarity: 5, effectEquipKey: 'cheerMantle', plainName: '黒フリルのケープ' },
+  'キーンとひめ':             { name: '氷結のティアラ',     part: '頭', rarity: 5 },
+  '高野豆腐将軍':             { name: '高野の黄金笠',       part: '頭', rarity: 5 },
+  '龍のひげ飴の精':           { name: 'はやてのくつした',   part: '足', rarity: 5, effectEquipKey: 'windSocks', plainName: '龍のくつ' },
+  'のこりび菌王':             { name: 'のこりびのマント',   part: '服', rarity: 5 },
+  'カビカビ船長':             { name: '船長の黄金帽',       part: '頭', rarity: 5 },
+  'たな卸し大佐':             { name: '大佐の黄金の長靴',   part: '足', rarity: 5 },
+  'ねむたげフランスパン元帥': { name: '元帥の黄金肩章',     part: '服', rarity: 5 },
+  '冷凍庫の番人':             { name: '番人の氷結マント',   part: '服', rarity: 5 },
+};
+window.BOSS_STAR5_DROP_TABLE = BOSS_STAR5_DROP_TABLE;
+
+/**
+ * 2026/12/06 追加(装備拡充): ボス再戦宝箱の中身 (星5装備) を引く。
+ * 通常・試練 (土台解決)・ステージ11のいずれも resolveBossNameForRewardChest で
+ * 統一される。効果つき装備の割り当てがあるボスは、その効果品を既に持っていれば
+ * 同部位の素の星5に振り替える。表に無い・解決できない場合は null
+ * (呼び出し側はランダム星5などへフォールバックすること)。
+ */
+function getBossStar5DropSpec(chest: MazeChest): BossFixedDropSpec | null {
+  const bossName = resolveBossNameForRewardChest(chest);
+  if (!bossName) return null;
+  const spec = BOSS_STAR5_DROP_TABLE[bossName];
+  if (!spec) return null;
+  if (spec.effectEquipKey) {
+    const owned = typeof playerEquipInventory !== 'undefined' && Array.isArray(playerEquipInventory)
+      && playerEquipInventory.some(it => it && it.effectEquipKey === spec.effectEquipKey);
+    if (owned) {
+      return { name: spec.plainName || spec.name, part: spec.part, rarity: 5 };
+    }
+    return { name: spec.name, part: spec.part, rarity: 5, effectEquipKey: spec.effectEquipKey };
+  }
+  return { name: spec.name, part: spec.part, rarity: 5 };
+}
+window.getBossStar5DropSpec = getBossStar5DropSpec;
+
+/**
+ * 2026/12/06 追加(装備拡充): 試練 (EX) のボス報酬箱だけの効果つき装備ドロップ。
+ * EX_SKILL_CHANGE_DROP_BY_BASE_STAGE と同じ「予約枠」の考え方で、縁のあるボスの
+ * EX 箱では未所持の効果つき装備を出す。優先順位は 特技変更装備 → 効果つき装備 →
+ * 船パーツ → 通常の固定ドロップ。キーは EX_STAGES の baseStage:
+ * 3=マスクメロン将軍 (はげましのマント) / 6=うに大王 (はやてのくつした) /
+ * 8=大あくびフランスパン将軍 (まんぷくの帽子)。
+ * うるおいの首飾り・ねばねばエプロンは EX 対象ボスが無いため、目玉プールと
+ * ボス再戦宝箱 (海の精霊・カニロード) が入手経路になる。
+ */
+const EX_EFFECT_DROP_BY_BASE_STAGE: Record<number, string> = {
+  3: 'cheerMantle',
+  6: 'windSocks',
+  8: 'manpukuHat',
+};
 
 /**
  * 2026/12/06 追加(船移動 Phase 4): 試練 (EX) のボス報酬箱だけの船パーツドロップ。
@@ -2832,6 +3033,14 @@ function getBossShipPartDrop(chest: MazeChest): string | null {
       && playerEquipInventory.some(it => it && it.skillChangeKey === sdef.key);
     if (sdef && !skillOwned) return null;
   }
+  // 2026/12/06 追加(装備拡充): 効果つき装備が未所持なら、そちらも優先する
+  const effectKey = (typeof EX_EFFECT_DROP_BY_BASE_STAGE !== 'undefined') ? EX_EFFECT_DROP_BY_BASE_STAGE[ex.baseStage] : undefined;
+  if (effectKey) {
+    const edef = (typeof getEffectEquipDef === 'function') ? getEffectEquipDef(effectKey) : null;
+    const effectOwned = edef && typeof playerEquipInventory !== 'undefined' && Array.isArray(playerEquipInventory)
+      && playerEquipInventory.some(it => it && it.effectEquipKey === edef.key);
+    if (edef && !effectOwned) return null;
+  }
   const g: any = (typeof window !== 'undefined') ? window : globalThis;
   if (typeof g.getShipPartDef !== 'function' || !g.getShipPartDef(partKey)) return null;
   if (typeof g.ownsShipPart === 'function' && g.ownsShipPart(partKey)) return null;
@@ -2852,7 +3061,7 @@ function openChest(chest: MazeChest): void {
       // 2026/12/03 追加(db): あほなミミックは戦わない。開けた瞬間に逃げ出す。
       // (会話モーダルだと読んでいる間に逃げられてしまうので、セリフはトーストで出す)
       if (typeof window.SFX !== 'undefined' && typeof window.SFX.chest === 'function') window.SFX.chest();
-      if (typeof window.showToast === 'function') window.showToast('あ、バレた！ あほなミミックだ！ 逃げる前に つかまえよう！', { duration: 4000 });
+      if (typeof window.showToast === 'function') window.showToast('あ、バレた！ あほなミミックだ！ 逃げる前に 弁当につめよう！', { duration: 4000 });
       if (typeof window.playChestOpenAnimation === 'function') window.playChestOpenAnimation(chest, false);
       if (typeof window.triggerChestOpenAnimation === 'function') window.triggerChestOpenAnimation(chest);
       setTimeout(() => {
@@ -2892,7 +3101,10 @@ function openChest(chest: MazeChest): void {
 
   setTimeout(() => {
     const sameScene = mazeSceneGeneration === chestGeneration;
-    if (window.scene) window.scene.remove(chest.mesh);
+    // 金の宝箱・ボス報酬箱は、お宝が浮かぶ間も開いた宝箱を見せるため
+    // ショーケースの片付け (cleanupGoldenChestShowcase) で宝箱を消す
+    const keepChestForShowcase = (chest.isGolden || chest.isBossReward) && !!goldenChestShowcase;
+    if (!keepChestForShowcase && window.scene) window.scene.remove(chest.mesh);
     // 2026/12/06 変更(宝箱見直し Phase 1): 報酬は「カテゴリを1つだけ引いて1品だけ」。
     // ふつう=コイン/消耗アイテム/装備(★2まで)、金=装備(進行ティア)/目玉/コイン大。
     // ボス報酬の宝箱だけは例外で「証(確定)＋戦利品1品(装備)」にする。
@@ -3062,8 +3274,36 @@ function openChest(chest: MazeChest): void {
       const specialEquip = (!specialShipPartGranted && entry && entry.kind !== 'shipPart'
         && typeof window.createSkillChangeEquipItem === 'function')
         ? window.createSkillChangeEquipItem(entry.key) : null;
+      // 2026/12/06 追加(装備拡充): 目玉には効果つき装備も混ざる (kind: 'effectEquip')。
+      const effectEquip = (!specialShipPartGranted && entry && entry.kind === 'effectEquip'
+        && typeof window.createEffectEquipItem === 'function')
+        ? window.createEffectEquipItem(entry.key) : null;
       if (specialShipPartGranted) {
         // 船パーツを渡したので、特技変更装備の処理はしない
+      } else if (effectEquip) {
+        if (Array.isArray(window.playerEquipInventory)) window.playerEquipInventory.push(effectEquip);
+        const EFFECT_PART_ICON: Record<string, string> = { '頭': '👑', '服': '🛡️', '足': '👢' };
+        const effectPartIcon = EFFECT_PART_ICON[effectEquip.part] || '⚔️';
+        const effectRarity = effectEquip.rarity || 4;
+        const effectStars = '★'.repeat(effectRarity) + '☆'.repeat(Math.max(0, 5 - effectRarity));
+        const effectStatLabel = [
+          effectEquip.atkBonus ? `攻撃力+${effectEquip.atkBonus}` : '',
+          effectEquip.hpBonus ? `HP+${effectEquip.hpBonus}` : '',
+        ].filter(Boolean).join(' ');
+        const effectLabel = (typeof getEquipSpecialEffectLabel === 'function') ? getEquipSpecialEffectLabel(effectEquip.specialEffect) : '';
+        lootItems.push({ icon: effectEquip.part || '装', iconHtml: `<span>${effectPartIcon}</span>`, label: effectEquip.name });
+        popupEntries.push({
+          type: 'equip',
+          icon: effectPartIcon,
+          name: effectEquip.name,
+          badgeClass: `badge-equip-r${Math.min(5, Math.max(1, effectRarity))}`,
+          stars: effectStars,
+          statTag: [effectStatLabel, effectLabel].filter(Boolean).join(' / ') || undefined,
+          subText: effectEquip.part ? `[${effectEquip.part}そうび]` : undefined
+        });
+        showcaseIcon = effectPartIcon;
+        showcaseName = effectEquip.name;
+        showcaseIconHtml = `<span>${effectPartIcon}</span>`;
       } else if (specialEquip) {
         if (Array.isArray(window.playerEquipInventory)) window.playerEquipInventory.push(specialEquip);
         const EQUIP_PART_ICON: Record<string, string> = { '頭': '👑', '服': '🛡️', '足': '👢' };
@@ -3111,7 +3351,6 @@ function openChest(chest: MazeChest): void {
     }
     if (chest.isGolden || chest.isBossReward) {
       if (typeof window.setChestRewardShowcase === 'function') window.setChestRewardShowcase(showcaseIcon, showcaseName);
-      attachChestShowcaseLabel(showcaseIcon, showcaseName);
     }
     // 2026/12/03 追加: 金の宝箱だけの特別演出。報酬が確定したこのタイミングで、専用効果音
     // 「ピコーン」(SFX.goldChest)と、中身のアイコンが中央にポップする演出を出す。
@@ -3428,7 +3667,8 @@ let openingChestAnims: any[] = [];
 
 function triggerChestOpenAnimation(chest: any): void {
   const hinge = chest.mesh.userData.lidHinge;
-  if (hinge) {
+  // 金の宝箱・ボス報酬箱の蓋はショーケース側で開ける (二重に回さない)
+  if (hinge && !chest.mesh.userData.goldenShowcaseOwnsLid) {
     openingChestAnims.push({ hinge, start: performance.now(), duration: 550 });
   }
 

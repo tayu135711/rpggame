@@ -1570,7 +1570,7 @@ function consumeNutrient(n: Nutrient): boolean {
   if (idx === -1) return false;
   if (nutritionEchoCharges > 0 && hasNutritionEchoEquipment()) {
     nutritionEchoCharges -= 1;
-    nutritionChangeNote = '星5装備「栄養の余韻」で 栄養がのこった！';
+    nutritionChangeNote = '装備「栄養の余韻」で 栄養がのこった！';
     announceNutritionTransition(before, before);
     updateNutritionStatusUI();
     updateAllOutNutrientUI();

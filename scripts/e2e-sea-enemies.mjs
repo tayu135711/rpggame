@@ -58,24 +58,32 @@ async function shot(name) {
   catch (e) { console.log(`  [shot失敗] ${name}: ${String(e.message || e).slice(0, 120)}`); }
 }
 
-const browser = await chromium.launch({
-  headless: !process.env.E2E_HEADED,
-  executablePath: process.env.E2E_CHROMIUM_PATH || undefined,
-  args: ['--use-gl=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required', '--disable-dev-shm-usage', '--disable-extensions'],
-});
 await rm(OUT, { recursive: true, force: true });
 await mkdir(OUT, { recursive: true });
-const page = await browser.newPage({ viewport: { width: 960, height: 600 } });
-page.setDefaultTimeout(45000);
-// Service Worker は止めない (初回ロード後の SW リロードを経ないと
-// タイトルが操作可能にならないため。競合は ev の再試行で吸収する)
-// 音声は検証対象外なので読み込まず、メモリと時間を節約する
-await page.route('**/*.mp3', (route) => route.abort());
-await page.route('**/*.{png,jpg,jpeg,webp}', (route) => route.abort());
+// メモリ節約のため、セーブ仕込み後にブラウザを作り直す (永続プロファイルでセーブを引き継ぐ)
+const USER_DATA_DIR = path.join(OUT, 'profile');
+let browser = null;
+let page = null;
 const t0log = Date.now();
 const progress = (msg) => console.log(`  [${Math.round((Date.now() - t0log) / 1000)}s] ${msg}`);
-page.on('pageerror', (e) => console.log('  [pageerror]', String(e).slice(0, 200)));
-page.on('framenavigated', (f) => { if (f === page.mainFrame()) console.log('  [nav]', f.url().slice(0, 80)); });
+async function launchBrowser() {
+  browser = await chromium.launchPersistentContext(USER_DATA_DIR, {
+    headless: !process.env.E2E_HEADED,
+    executablePath: process.env.E2E_CHROMIUM_PATH || undefined,
+    viewport: { width: 960, height: 600 },
+    args: ['--use-gl=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required', '--disable-dev-shm-usage', '--disable-extensions'],
+  });
+  page = browser.pages()[0] || await browser.newPage();
+  page.setDefaultTimeout(45000);
+  // Service Worker は止めない (初回ロード後の SW リロードを経ないと
+  // タイトルが操作可能にならないため。競合は ev の再試行で吸収する)
+  // 音声・画像は検証対象外なので読み込まず、メモリと時間を節約する
+  await page.route('**/*.mp3', (route) => route.abort());
+  await page.route('**/*.{png,jpg,jpeg,webp}', (route) => route.abort());
+  page.on('pageerror', (e) => console.log('  [pageerror]', String(e).slice(0, 200)));
+  page.on('framenavigated', (f) => { if (f === page.mainFrame()) console.log('  [nav]', f.url().slice(0, 80)); });
+}
+await launchBrowser();
 // ナビゲーション (SW更新など) と競合した evaluate を再試行する
 async function ev(fn, arg) {
   let lastErr;
@@ -143,6 +151,16 @@ async function openStageSelectViaPort(timeoutMs = 300000) {
     if (iter % 8 === 0) progress(`port loop ${iter}: dlg=${s.dlg} choice=${s.choice} confirm=${s.confirmYes} select=${s.selectOpen} pos=(${s.px},${s.pz}) overlay=${s.overlay}`);
     if (s.selectOpen) return;
     if (await closeLoginBonusIfOpen()) continue;
+    // 今日のお知らせカード (新タイトル導線) が出ていたら閉じる
+    const noticeClosed = await ev(() => {
+      const m = document.getElementById('daily-notice-modal');
+      if (m && m.classList.contains('show')) {
+        const b = document.getElementById('btn-daily-notice-ok');
+        if (b) { b.click(); return true; }
+      }
+      return false;
+    }).catch(() => false);
+    if (noticeClosed) { await sleep(500); continue; }
     if (s.choice) { await ev(() => document.querySelector('.quiz-option-btn')?.click()); await sleep(300); continue; }
     if (s.dlg) { await ev(() => { if (typeof window.advanceDialogue === 'function') window.advanceDialogue(); }); await sleep(150); continue; }
     if (s.confirmYes) { await ev(() => document.getElementById('btn-generic-confirm-yes').click()); await sleep(500); continue; }
@@ -286,11 +304,29 @@ async function battleLoop(mode, timeoutMs = 700000) {
   }
 }
 
+// 新タイトル導線: 「タップしてスタート」を押してメニューを開く
+async function tapTitleToMenu() {
+  const t0 = Date.now();
+  for (;;) {
+    const st = await ev(() => {
+      const tap = document.getElementById('title-tap-start');
+      const menuOpen = document.getElementById('title-screen')?.classList.contains('title-menu-open')
+        || document.querySelector('.title-menu-open') !== null;
+      return { tapVisible: !!tap && tap.getClientRects().length > 0 && getComputedStyle(tap).display !== 'none', menuOpen };
+    }).catch(() => null);
+    if (st && st.menuOpen) return;
+    if (st && st.tapVisible) await ev(() => document.getElementById('title-tap-start').click()).catch(() => {});
+    if (Date.now() - t0 > 120000) return; // 旧導線では何もしない
+    await sleep(800);
+  }
+}
+
 try {
   /* ===== 1. 新規開始 → 島 ===== */
   progress('goto');
   await page.goto(BASE, { waitUntil: 'domcontentloaded', timeout: 180000 });
   progress('title');
+  await tapTitleToMenu();
   // waitForSelector の安定判定が重い環境で詰まるため、evaluate ポーリングで待つ
   {
     const t0 = Date.now();
@@ -368,7 +404,11 @@ try {
     return { keys: keys.slice(0, 8), hasSave: keys.some(k => /save/i.test(k)) };
   });
   record('seed-save', saveWritten.hasSave, `localStorage keys=${saveWritten.keys.join(',')}`);
-  await page.reload({ waitUntil: 'domcontentloaded', timeout: 180000 });
+  // ブラウザを作り直してメモリを解放し、同じプロファイルで「つづきから」進める
+  await browser.close();
+  await launchBrowser();
+  await page.goto(BASE, { waitUntil: 'domcontentloaded', timeout: 180000 });
+  await tapTitleToMenu();
   // タイトルの「つづきから」が出るまで待つ (重い環境向けに長め。途中経過も記録する)
   {
     const t0 = Date.now();

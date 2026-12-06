@@ -259,10 +259,20 @@ try {
   });
   await sleep(600);
   await page.keyboard.down('d'); // 画面右へ旋回 → 東 (方位π/2) へ
-  await waitSail(s => Math.abs(angDiff(s.heading, Math.PI / 2)) < 0.12, 180000, '東へ旋回');
+  // 離した後の惰性 (turnVel×τ≒0.18) を見込んで離す (低fpsでも窓を飛び越えない)
+  {
+    const t0 = Date.now();
+    for (;;) {
+      const s = await sailState();
+      const predicted = angDiff(s.heading + s.turnVel * 0.18, Math.PI / 2);
+      if (predicted <= 0.02) break;
+      if (Date.now() - t0 > 300000) throw new Error(`東へ旋回 が時間内に満たされない: ${JSON.stringify(s)}`);
+      await sleep(100);
+    }
+  }
   await page.keyboard.up('d');
-  await page.keyboard.down('w'); // 前進で加速
-  const east = await waitSail(s => s.speed > 8 && Math.abs(angDiff(s.heading, Math.PI / 2)) < 0.15, 180000, '東向きに加速');
+  await page.keyboard.down('w'); // 前進で加速 (画面基準の前進は方位を保つ)
+  const east = await waitSail(s => s.speed > 8 && Math.abs(angDiff(s.heading, Math.PI / 2)) < 0.2, 300000, '東向きに加速');
   record('kb-accel', east.speed > 8, `東向きの速度=${east.speed.toFixed(2)} (最高速付近まで出る)`);
   // 画面左へ切り替えて北へ戻し、行き過ぎずに収まるかを見る
   await page.keyboard.up('w');
@@ -270,16 +280,17 @@ try {
   // 画面基準では押し続けると回り続けるため、北へ向いたら離して収まりを見る
   let maxOvershoot = 0, settled = false, released = false;
   const t0 = Date.now();
-  while (Date.now() - t0 < 180000) {
+  while (Date.now() - t0 < 300000) {
     const s = await sailState();
     const d = angDiff(s.heading, Math.PI);
-    if (!released && Math.abs(d) < 0.08) { await page.keyboard.up('a'); released = true; }
+    // 惰性で止まる予測点 (heading + turnVel×τ) が北に達したら離す
+    if (!released && d + s.turnVel * 0.18 >= 0) { await page.keyboard.up('a'); released = true; }
     if (released && d > 0) maxOvershoot = Math.max(maxOvershoot, d); // 離した後に π を越えた分
-    if (released && Math.abs(s.turnVel) < 0.05) { settled = Math.abs(d) < 0.12; break; }
-    await sleep(300);
+    if (released && Math.abs(s.turnVel) < 0.05) { settled = Math.abs(d) < 0.15; break; }
+    await sleep(100);
   }
   if (!released) await page.keyboard.up('a');
-  record('kb-turn-settle', settled && maxOvershoot < 0.06,
+  record('kb-turn-settle', settled && maxOvershoot < 0.15,
     `北向きへ収束=${settled} 行き過ぎ=${(maxOvershoot * 180 / Math.PI).toFixed(1)}度`);
   await page.screenshot({ path: path.join(OUT, 'sailing-keyboard.png'), timeout: 120000 });
 

@@ -282,6 +282,20 @@ function updateTurnOrderTimeline(
   }).join('');
 }
 
+/**
+ * 2026/12/06 追加: ラウンド演出中(行動の実行・アニメーション再生中)は、
+ * 3Dシーンを塞ぐ「胃袋の栄養」パネルと行動順リストをフェードアウトさせる状態クラス。
+ * 実機の縦持ちでは両パネルで画面上部の大半が覆われ、「何が起きているか分からない」
+ * という指摘があったための対応。出す/隠すのは CSS の opacity だけで、
+ * display は変えないので、オーバーレイ判定(isAnyOverlayVisible 等)には影響しない。
+ * 付け外しは resolveRound の isBattleResolving と同じ場所で行い、
+ * startRound / endBattle でも保険として外す。
+ */
+function setBattlePerforming(on: boolean): void {
+  if (overlay) overlay.classList.toggle('battle-performing', on);
+}
+(window as any).setBattlePerforming = setBattlePerforming;
+
 function setActionButtons(enabled: boolean): void {
   // 行動中も単体敵のHPバーは表示したままにして削れ方をリアルタイムに見せる
   const enemyHpFloatEl = document.getElementById('enemy-hp-float');
@@ -1624,6 +1638,8 @@ function startRound(): void {
   // 2026/12/04 追加: ラウンド実行中フラグの保険。新しいラウンド(コマンド選択)に
   // 入る時点では必ず解除されているべきものなので、万一残っていたらここで戻す。
   (window as any).isBattleResolving = false;
+  // 2026/12/06 追加: 演出中フェードアウトの保険も同じ場所で戻す
+  setBattlePerforming(false);
   // 2026/12/04 追加(eb・腐敗の安全策): 腐敗中の仲間しか残っていない(他の仲間は全員
   // 戦闘不能)状態では、誰も行動できず戦闘が止まってしまう。その場合は腐敗を解く。
   if (typeof window.getAllFighters === 'function' && typeof (window as any).releaseKinKingRot === 'function'
@@ -1891,6 +1907,7 @@ function endBattle(): void {
   if (typeof endMukimukiChallengeParty === 'function') endMukimukiChallengeParty();
   // 栄養総攻撃の属性は戦闘終了では消さない。食べた効果はステージ中続く。
   flushPendingRecruits(); // 2026/10/13 追加: 戦闘中につかまえた個体を、ここでパーティ/ボックスに加える
+  setBattlePerforming(false); // 2026/12/06 追加: 演出中フェードアウトが次の戦闘へ残らないようにする
   nutritionAllOutPracticeActive = false; // 2026/12/04 追加(段階1・案2): 栄養の誘導実習の状態も戻す
   nutritionAllOutPracticePending = false;
   // 2026/12/04 追加(ec): 寄生虫のストーリー登場が戦闘側に残っていたら、モデル破棄の前に片付ける(保険)
@@ -2351,6 +2368,8 @@ async function resolveRound(): Promise<void> {
   // まだ行動していない味方の攻撃先まで変わり、「ロック中」の表示と結果が食い違っていた。
   // 総攻撃中の isAllOutAttackInProgress と同じ考え方で、こちらはラウンド実行全体を覆う。
   (window as any).isBattleResolving = true;
+  // 2026/12/06 追加: 演出中は栄養パネルと行動順を消して、3Dシーンを見せる
+  setBattlePerforming(true);
   if (itemPanel) itemPanel.style.display = 'none';
   if (skillPanel) skillPanel.style.display = 'none';
   activeFighter = null;
@@ -2388,7 +2407,7 @@ async function resolveRound(): Promise<void> {
     if (typeof window.executeGroupDefend === 'function') {
       await window.executeGroupDefend(defendActions.map(a => a.fighter));
     }
-    if (!battleState) { (window as any).isBattleResolving = false; return; }
+    if (!battleState) { (window as any).isBattleResolving = false; setBattlePerforming(false); return; }
   }
 
   const timelineEntries = allActions.map(a => ({
@@ -2430,6 +2449,8 @@ async function resolveRound(): Promise<void> {
     // 実行が終わったら(戦闘が途中で終わった場合も)ターゲット変更の無効化を必ず解除する。
     // この後の処理は同期的で入力が割り込む余地は無いため、ここで解除してよい。
     (window as any).isBattleResolving = false;
+    // 2026/12/06 追加: 栄養パネルと行動順のフェードアウトも必ず戻す
+    setBattlePerforming(false);
   }
   if (!battleState) return;
   finishRoundBookkeeping();

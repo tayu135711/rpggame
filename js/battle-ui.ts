@@ -549,22 +549,26 @@ function updateCommandUI(): void {
   const captureUses = (typeof captureUsesLeft === 'number') ? captureUsesLeft : 0;
   if (btnCapture) {
     if (!isTrainer) {
-      if (captureTextEl) captureTextEl.textContent = 'つかまえる';
-      btnCapture.title = 'なかまは つかまえられないよ';
+      if (captureTextEl) captureTextEl.textContent = '弁当につめる';
+      btnCapture.title = 'なかまは 弁当につめられないよ';
       btnCapture.classList.add('mp-short');
+      btnCapture.classList.remove('capture-uncatchable');
       btnCapture.disabled = true;
     } else if (uncatchable) {
       // 精霊の分身などは幻なので、そもそも「つかまえる」を選べないことを明示する(2026/07/28 追加)
-      if (captureTextEl) captureTextEl.textContent = 'つかまえられない';
+      if (captureTextEl) captureTextEl.textContent = '弁当につめられない';
       btnCapture.title = (currentStageNo === 1 && (typeof window.currentEnemy === 'function') && window.currentEnemy()?.isBoss)
-        ? 'ステージ1のボスは いまは つかまえられない'
-        : 'まぼろしの相手は つかまえられない';
+        ? 'ステージ1のボスは いまは 弁当につめられない'
+        : 'まぼろしの相手は 弁当につめられない';
       btnCapture.classList.add('mp-short');
+      // 2026/12/06 追加: 「弁当につめられない」は長いので、狭い画面では折り返して全部見せる
+      btnCapture.classList.add('capture-uncatchable');
       btnCapture.disabled = true;
     } else {
       // 残り回数をボタンに表示(2026/07/28 追加: 0になったらグレーアウトはsetActionButtons側で処理)
-      if (captureTextEl) captureTextEl.textContent = `つかまえる×${captureUses}`;
+      if (captureTextEl) captureTextEl.textContent = `弁当につめる×${captureUses}`;
       btnCapture.title = '';
+      btnCapture.classList.remove('capture-uncatchable');
       btnCapture.classList.toggle('mp-short', captureUses <= 0);
       btnCapture.disabled = captureUses <= 0;
     }

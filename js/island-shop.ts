@@ -1328,18 +1328,18 @@ function renderDiamondShopList() {
       </div>
       ${renderPurchaseButton('btn-buy-rare-food-gacha', DIAMOND_RARE_FOOD_GACHA_PRICE, `ダイヤ${DIAMOND_RARE_FOOD_GACHA_PRICE}こでひく`, 'diamonds')}
     </div>
-    <div class="shop-item-row shop-section-title">つかまえるサポート</div>
+    <div class="shop-item-row shop-section-title">弁当につめるサポート</div>
     <div class="shop-item-row">
       <div>
         <div class="shop-item-name">もういっかい！</div>
-        <div class="shop-item-desc">捕獲に しっぱいしたとき、その場でもう一度 なげなおせる (のこり ${insuranceCount}こ)</div>
+        <div class="shop-item-desc">弁当につめるのに しっぱいしたとき、その場でもう一度 なげなおせる (のこり ${insuranceCount}こ)</div>
       </div>
       ${renderPurchaseButton('btn-buy-catch-insurance', DIAMOND_CATCH_INSURANCE_PRICE, `ダイヤ${DIAMOND_CATCH_INSURANCE_PRICE}こで買う`, 'diamonds')}
     </div>
     <div class="shop-item-row">
       <div>
         <div class="shop-item-name">あまい香り</div>
-        <div class="shop-item-desc">次の1回の捕獲だけ、成功率が上がる (のこり ${sweetScentCount}回ぶん)</div>
+        <div class="shop-item-desc">次の1回だけ、つめる成功率が上がる (のこり ${sweetScentCount}回ぶん)</div>
       </div>
       ${renderPurchaseButton('btn-buy-sweet-scent', DIAMOND_SWEET_SCENT_PRICE, `ダイヤ${DIAMOND_SWEET_SCENT_PRICE}こで買う`, 'diamonds')}
     </div>
@@ -1442,7 +1442,7 @@ function buySweetScent() {
   if (typeof SFX !== 'undefined' && typeof SFX.coin === 'function') SFX.coin(); // 2026/12/04 SE監査: 売買の成立音(他のコイン場面と同じ)
   if (typeof consumables !== 'undefined') consumables.sweetScent = (consumables.sweetScent || 0) + 1;
   updateCurrencyUI();
-  showToast('あまい香りを 買った！ つぎの捕獲だけ 成功率アップ！');
+  showToast('あまい香りを 買った！ つぎの1回だけ つめる成功率アップ！');
   if (diamondShopDialogueEl) diamondShopDialogueEl.textContent = 'つぎにお弁当箱を投げるとき、成功しやすくなるよ！';
   if (typeof saveGame === 'function') saveGame(false);
   renderDiamondShopList();

@@ -206,7 +206,7 @@ try {
   };
   await openTitleMenu();
   await waitFor(() => !!document.getElementById('btn-title-new'), 300000, 'タイトルの新規ボタン');
-  await safeEval(() => document.getElementById('btn-title-new').click());
+  await safeEval(() => document.getElementById('btn-title-new')?.click());
   await waitFor(() => {
     if (window.confirmDialogOpen === true) {
       document.getElementById('btn-generic-confirm-yes')?.click();
@@ -215,7 +215,7 @@ try {
     const m = document.getElementById('appearance-modal');
     return !!m && m.classList.contains('show');
   }, 600000, '見た目選択モーダル');
-  await safeEval(() => document.getElementById('btn-appearance-start').click());
+  await safeEval(() => document.getElementById('btn-appearance-start')?.click());
   await waitIslandControllable();
   await safeEval(() => {
     openedChestIds.add('stage-cleared:1');
@@ -235,7 +235,7 @@ try {
   await page.reload({ waitUntil: 'domcontentloaded', timeout: 300000 });
   await openTitleMenu();
   await waitFor(() => !!document.getElementById('btn-title-continue'), 600000, 'タイトルのつづきボタン');
-  await safeEval(() => document.getElementById('btn-title-continue').click());
+  await safeEval(() => document.getElementById('btn-title-continue')?.click());
   await waitIslandControllable();
   await closeLoginBonusIfOpen();
   record('boot', true, '新規開始→ステージ1クリア済み状態で島に到着');
@@ -266,6 +266,7 @@ try {
     for (;;) {
       const s = await sailState();
       const predicted = angDiff(s.heading + s.turnVel * 0.18, Math.PI / 2);
+      console.log(`  [trace-east] heading=${s.heading.toFixed(3)} turnVel=${s.turnVel.toFixed(3)} camYaw=${s.camYaw.toFixed(3)} speed=${s.speed.toFixed(2)} predicted=${predicted.toFixed(3)}`);
       if (predicted <= 0.02) break;
       if (Date.now() - t0 > 300000) throw new Error(`東へ旋回 が時間内に満たされない: ${JSON.stringify(s)}`);
       await sleep(100);
@@ -275,7 +276,17 @@ try {
   // カメラが方位に追いついてから前進する (画面基準の前進はカメラ方位へ向かうため)
   await waitSail(s => Math.abs(s.turnVel) < 0.05 && Math.abs(angDiff(s.camYaw, s.heading)) < 0.06, 300000, 'カメラ追従の収まり');
   await page.keyboard.down('w'); // 前進で加速 (画面基準の前進は方位を保つ)
-  const east = await waitSail(s => s.speed > 8 && Math.abs(angDiff(s.heading, Math.PI / 2)) < 0.2, 300000, '東向きに加速');
+  {
+    const t0 = Date.now();
+    for (;;) {
+      const s = await sailState();
+      console.log(`  [trace-w] heading=${s.heading.toFixed(3)} turnVel=${s.turnVel.toFixed(3)} camYaw=${s.camYaw.toFixed(3)} speed=${s.speed.toFixed(2)}`);
+      if (s.speed > 8 && Math.abs(angDiff(s.heading, Math.PI / 2)) < 0.2) break;
+      if (Date.now() - t0 > 300000) throw new Error(`東向きに加速 が時間内に満たされない: ${JSON.stringify(s)}`);
+      await sleep(500);
+    }
+  }
+  const east = await sailState();
   record('kb-accel', east.speed > 8, `東向きの速度=${east.speed.toFixed(2)} (最高速付近まで出る)`);
   // 画面左へ切り替えて北へ戻し、行き過ぎずに収まるかを見る
   await page.keyboard.up('w');

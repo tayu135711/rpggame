@@ -1770,7 +1770,7 @@ window.checkIslandMenuUnlockTutorials = checkIslandMenuUnlockTutorials;
 document.getElementById('btn-open-party')!.addEventListener('click', () => {
   renderPartyRoster({ locked: false });
   partyModal.style.display = 'flex';
-  if (typeof playBgm === 'function') playBgm(BGM_PATHS.gachaBox);
+  if (typeof playBgm === 'function') playBgm(BGM_PATHS.box);
 });
 
 // 2026/12/05 追加: 島メニューの「みため」。新規開始時と同じ選択画面を島からも開けるようにし、

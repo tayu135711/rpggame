@@ -3850,7 +3850,7 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   #island-menu-buttons .btn { font-size: 16px; padding: 12px 20px; }
   .currency-badge { padding: 9px 18px; font-size: 16px; }
 
-  #gacha-box, #party-box {
+  #party-box {
     width: min(680px, 76vw);
     padding: 30px;
   }
@@ -4379,9 +4379,9 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
   50%      { transform: translateY(4px); }
 }
 /* =========================================================
-   モーダル (ガチャ・パーティ)
+   モーダル (パーティ等)
 ========================================================= */
-#gacha-modal, #party-modal, #battle-victory-modal, #shop-quiz-modal, #inventory-modal, #todo-modal, #help-modal, #shrine-quiz-modal, #shrine-result-modal {
+#party-modal, #battle-victory-modal, #shop-quiz-modal, #inventory-modal, #todo-modal, #help-modal, #shrine-quiz-modal, #shrine-result-modal {
   position: fixed;
   inset: 0;
   z-index: var(--z-modal);
@@ -4397,7 +4397,7 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
   animation: dexRegistrationFadeIn 0.18s ease;
 }
 
-#gacha-box, #party-box, #battle-victory-box, #shop-quiz-box, #inventory-box, #todo-box, #help-box, #shrine-quiz-box, #shrine-result-box {
+#party-box, #battle-victory-box, #shop-quiz-box, #inventory-box, #todo-box, #help-box, #shrine-quiz-box, #shrine-result-box {
   width: min(360px, 88vw);
   padding: 20px;
   text-align: center;
@@ -6845,75 +6845,6 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
   color: var(--plum);
   margin-bottom: 12px;
 }
-
-#gacha-result {
-  min-height: 64px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  font-weight: 800;
-  color: var(--ink);
-  margin-bottom: 14px;
-  font-size: 14px;
-  line-height: 1.5;
-  transition: opacity 0.15s;
-}
-
-/* =========================================================
-   演出: ガチャ タメ→結果 (2026/08/15追加・仕様会議⑩)
-   旧仕様は「ひく」を押した瞬間に結果テキストが即差し替わるだけだった。
-   ここでは「ひく」直後にタメの光る玉(#gacha-charge)を表示し、
-   ★の数に応じて色・回転速度・持続時間を変えたあと、結果をポップインで見せる。
-========================================================= */
-#gacha-charge {
-  display: none;
-  align-items: center;
-  justify-content: center;
-  height: 64px;
-  margin-bottom: 14px;
-}
-#gacha-charge-core {
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
-  background: radial-gradient(circle, var(--c-amber-50b) 0%, var(--c-amber-200c) 45%, var(--c-orange-400b) 100%);
-  box-shadow: 0 0 10px 4px rgba(255, 190, 80, 0.6);
-}
-/* ★の数が多いほど、回転が速く・光が強く・玉が大きくなる(JS側でtier1〜5クラスを付与) */
-#gacha-charge.tier1 #gacha-charge-core { animation: gacha-charge-spin 1.1s linear infinite; }
-#gacha-charge.tier2 #gacha-charge-core { animation: gacha-charge-spin 0.9s linear infinite; }
-#gacha-charge.tier3 #gacha-charge-core {
-  animation: gacha-charge-spin 0.7s linear infinite, gacha-charge-grow 0.7s ease-in-out infinite alternate;
-  background: radial-gradient(circle, var(--white) 0%, var(--c-cyan-300) 45%, var(--water) 100%);
-  box-shadow: 0 0 14px 6px rgba(80, 170, 255, 0.7);
-}
-#gacha-charge.tier4 #gacha-charge-core {
-  animation: gacha-charge-spin 0.5s linear infinite, gacha-charge-grow 0.5s ease-in-out infinite alternate;
-  background: radial-gradient(circle, var(--white) 0%, var(--purple) 45%, var(--c-purple-700) 100%);
-  box-shadow: 0 0 20px 8px rgba(180, 90, 255, 0.75);
-}
-#gacha-charge.tier5 #gacha-charge-core {
-  animation: gacha-charge-spin 0.32s linear infinite, gacha-charge-grow 0.32s ease-in-out infinite alternate;
-  background: radial-gradient(circle, var(--white) 0%, var(--c-lime-100) 40%, var(--c-red-500b) 100%);
-  box-shadow: 0 0 28px 12px rgba(255, 180, 40, 0.85);
-}
-@keyframes gacha-charge-spin {
-  from { transform: rotate(0deg); }
-  to   { transform: rotate(360deg); }
-}
-@keyframes gacha-charge-grow {
-  from { transform: scale(1); }
-  to   { transform: scale(1.35); }
-}
-
-/* 結果ポップイン。★の数が多いほど大きく弾む */
-@keyframes gacha-result-pop {
-  0%   { opacity: 0; transform: scale(0.5); }
-  60%  { opacity: 1; transform: scale(1.12); }
-  100% { opacity: 1; transform: scale(1); }
-}
-#gacha-result.reveal-pop { animation: gacha-result-pop 0.45s cubic-bezier(0.22, 1.6, 0.4, 1) forwards; }
 
 /* =========================================================
    パーティ編成ロスター

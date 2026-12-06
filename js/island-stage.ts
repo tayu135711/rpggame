@@ -107,7 +107,6 @@ function isIslandMenuOpen() {
     flexOpen('party-modal') ||
     flexOpen('dex-modal') ||
     flexOpen('dex-new-registration') ||
-    flexOpen('gacha-modal') ||
     flexOpen('inventory-modal') ||
     flexOpen('todo-modal') ||
     flexOpen('fish-catch-modal') ||

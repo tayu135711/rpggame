@@ -96,13 +96,20 @@ async function waitIslandControllable(page, timeoutMs = 900000) {
 }
 
 async function closeLoginBonusIfOpen(page) {
-  const visible = await page.evaluate(() => {
-    const m = document.getElementById('login-bonus-modal');
-    return !!m && (m.classList.contains('show') || getComputedStyle(m).display !== 'none');
-  });
-  if (visible) {
-    await page.evaluate(() => document.getElementById('btn-login-bonus-close')?.click());
-    await sleep(500);
+  // ログインボーナスの次に「今日のお知らせ」が出るため、どちらも閉じるまで繰り返す。
+  for (let i = 0; i < 12; i++) {
+    const target = await page.evaluate(() => {
+      const visible = (id) => {
+        const m = document.getElementById(id);
+        return !!m && (m.classList.contains('show') || getComputedStyle(m).display !== 'none');
+      };
+      if (visible('login-bonus-modal')) return 'btn-login-bonus-close';
+      if (visible('daily-notice-modal')) return 'btn-daily-notice-ok';
+      return null;
+    }).catch(() => null);
+    if (!target) break;
+    await page.evaluate((id) => document.getElementById(id)?.click(), target);
+    await sleep(600);
   }
 }
 
@@ -166,6 +173,7 @@ async function project(page, x, z) {
 }
 
 async function tapWorld(page, x, z) {
+  await closeLoginBonusIfOpen(page);
   const p = await project(page, x, z);
   const hit = await page.evaluate(({ px, py }) => {
     const el = document.elementFromPoint(px, py);
@@ -224,6 +232,7 @@ async function state(page) {
 }
 
 async function enterDeco(page) {
+  await closeLoginBonusIfOpen(page);
   await page.evaluate(() => {
     const panel = document.getElementById('island-menu-dropdown-panel');
     const toggle = document.getElementById('btn-island-menu-toggle');

@@ -250,31 +250,38 @@ function menuClick(btnId) {
 }
 /* 開いているモーダルを全部閉じる(次の画面の計測に残さない) */
 const CLOSE_ALL_JS = () => {
-  const closeIds = ['btn-party-close', 'btn-inventory-close', 'btn-dex-close', 'btn-todo-close', 'btn-cooking-close', 'pvp-close', 'btn-help-close', 'btn-audio-settings-close', 'btn-generic-confirm-no'];
+  const closeIds = ['btn-party-close', 'btn-inventory-close', 'btn-dex-close', 'btn-todo-close', 'btn-cooking-close', 'pvp-close', 'btn-help-close', 'btn-audio-settings-close', 'btn-generic-confirm-no', 'btn-daily-notice-ok', 'btn-login-bonus-close'];
+
   let closed = 0;
   for (const id of closeIds) {
     const b = document.getElementById(id);
-    if (b && b.offsetParent !== null) { b.click(); closed++; }
+    /* fixed 配置のモーダル内ボタンは offsetParent が null になるため、表示判定は computed style と矩形で行う */
+    if (b) {
+      const c = getComputedStyle(b);
+      const r = b.getBoundingClientRect();
+      if (c.display !== 'none' && c.visibility !== 'hidden' && r.width > 0 && r.height > 0) { b.click(); closed++; }
+    }
   }
   return closed;
 };
+/* waitForSelector はページ側の遷移(load 未完了など)が終わらないと、要素が見えていても
+   待ち続けることがあるため、evaluate のポーリングで可視判定する */
+const isShownNow = async (page, sel) => page.evaluate((s) => {
+  const el = document.querySelector(s);
+  if (!el) return false;
+  const c = getComputedStyle(el);
+  if (c.display === 'none' || c.visibility === 'hidden') return false;
+  const r = el.getBoundingClientRect();
+  return r.width > 0 && r.height > 0;
+}, sel).catch(() => false);
 const waitVisible = async (page, sel, ms = 6000) => {
-  /* 2026/12/06 変更: swiftshader の重い3D描画下では page.waitForSelector の
-     rAF ポーリングが飢餓状態になり、実際に表示されているモーダル
-     (locator.isVisible / checkVisibility とも true)でも timeout になる
-     偽陰性が出た。表示判定そのものは Playwright の visible と同じ
-     (display/visibility/矩形)にして、ポーリングだけ setInterval に替える。 */
-  try {
-    await page.waitForFunction((s) => {
-      const el = document.querySelector(s);
-      if (!el) return false;
-      const c = getComputedStyle(el);
-      if (c.display === 'none' || c.visibility === 'hidden') return false;
-      const r = el.getBoundingClientRect();
-      return r.width > 0 && r.height > 0;
-    }, sel, { polling: 100, timeout: ms });
-    return true;
-  } catch { return false; }
+  const t0 = Date.now();
+  while (Date.now() - t0 < ms) {
+    if (await isShownNow(page, sel)) return true;
+    await sleep(250);
+  }
+  return isShownNow(page, sel);
+
 };
 const escClose = async (page) => { await page.keyboard.press('Escape'); await sleep(450); };
 const clickIfVisible = async (page, sel) => {
@@ -341,20 +348,43 @@ for (const vp of VIEWPORTS) {
   };
 
   try {
-    await page.goto(BASE + 'index.html', { waitUntil: 'load', timeout: 120000 });
+    /* 'load' 待ちは外部リソースの遅延で完了しないことがあるため DOM 構築までで進み、
+       要素の出現は下の waitForSelector で担保する */
+    await page.goto(BASE + 'index.html', { waitUntil: 'domcontentloaded', timeout: 120000 });
 
     /* タイトル画面 */
+    /* 2026/12/06: タイトルは「タップしてスタート」→メニューの2段になった。
+       実プレイ同様にタップしてメニューを開いてから測る */
+    /* swiftshader 環境では waitForSelector の visible 判定が遅れることがあるため、
+       evaluate 側のポーリングでも待つ */
+    const waitShown = async (id, ms = 180000) => {
+      await page.waitForFunction((elId) => {
+        const el = document.getElementById(elId);
+        if (!el) return false;
+        const c = getComputedStyle(el);
+        const r = el.getBoundingClientRect();
+        return c.display !== 'none' && c.visibility !== 'hidden' && r.width > 0 && r.height > 0;
+      }, id, { timeout: ms, polling: 500 });
+    };
+    await waitShown('title-tap-start');
+    await page.evaluate(() => document.getElementById('title-tap-start').click());
+    await sleep(600);
     if (!ONLY || ONLY.includes('title')) {
-      await page.waitForSelector('#btn-title-new', { state: 'visible', timeout: 60000 });
+      if (!await waitVisible(page, '#btn-title-new', 180000)) throw new Error('タイトルのはじめからが出ない');
       await record('title', 'タイトル画面', '#title-screen');
     } else {
-      await page.waitForSelector('#btn-title-new, #btn-appearance-start', { state: 'visible', timeout: 60000 });
+      if (!await waitVisible(page, '#btn-title-new, #btn-appearance-start', 180000)) throw new Error('タイトルが出ない');
     }
 
-    /* 見た目選択 → 島 */
+    /* 見た目選択 → 島(ハンドラ未装着のうちのクリック空振りに備えて押し直す) */
     if (await page.isVisible('#btn-title-new') && !(await page.isVisible('#btn-appearance-start'))) {
-      await page.evaluate(() => document.getElementById('btn-title-new').click());
-      await page.waitForSelector('#btn-appearance-start', { state: 'visible', timeout: 30000 });
+      const t0 = Date.now();
+      for (;;) {
+        await page.evaluate(() => document.getElementById('btn-title-new')?.click()).catch(() => {});
+        const shown = await waitVisible(page, '#btn-appearance-start', 8000);
+        if (shown) break;
+        if (Date.now() - t0 > 240000) throw new Error('見た目選択が開かない');
+      }
     }
     if (!ONLY || ONLY.includes('appearance')) await record('appearance', '見た目選択', '#appearance-modal');
     /* page.click はプレビューのアニメーションで stable にならず失敗することがあるため evaluate で押す */
@@ -386,6 +416,15 @@ for (const vp of VIEWPORTS) {
       await clickIfVisible(page, '#btn-login-bonus-close, #login-bonus-modal .btn');
       await escClose(page);
     }
+    /* 2026/12/06: ログインボーナスの次に今日のお知らせカードが出る。
+       測って閉じないと以降のモーダルが開けない */
+    for (let i = 0; i < 20; i++) {
+      const noticeVisible = await page.evaluate(() => { const m = document.getElementById('daily-notice-modal'); return !!m && m.classList.contains('show'); });
+      if (!noticeVisible) break;
+      if (!ONLY || ONLY.includes('dailynotice')) await record('dailynotice', '今日のお知らせ', '#daily-notice-modal');
+      await page.evaluate(() => document.getElementById('btn-daily-notice-ok')?.click());
+      await sleep(500);
+    }
 
     /* 進行済み状態を仕込む */
     const seed = await page.evaluate(SEED_JS);
@@ -401,28 +440,24 @@ for (const vp of VIEWPORTS) {
       await record('island', '島HUD', '#island-overlay');
     }
 
-    /* 天気ピル(吹き出し表示中の島HUD): 通貨バー/メニューボタンと重ならないか。
-       2026/12/05 追加(実機指摘): 中央配置だと狭幅で両側のHUDに文頭・文末が隠れた */
+    /* 島HUD上部: 天気の常時表示ピルは廃止済み(2026/12/06 ユーザー要望)。
+       ピル要素が存在しないことと、通貨バー/メニューボタンが画面内に
+       収まっていることを確認する。 */
     if (!ONLY || ONLY.includes('weatherhud')) {
-      await page.evaluate(() => { if (typeof renderIslandWeatherLine === 'function') renderIslandWeatherLine(); });
       await sleep(350);
       const w = await page.evaluate(() => {
         const rect = (el) => { if (!el) return null; const r = el.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; };
-        const ov = (a, b) => (!a || !b) ? 0 : Math.max(0, Math.min(a.r, b.r) - Math.max(a.l, b.l)) * Math.max(0, Math.min(a.b, b.b) - Math.max(a.t, b.t));
         const problems = [];
         const pill = document.getElementById('island-weather-line');
-        if (!pill || !pill.textContent.trim()) problems.push({ type: 'missing', el: '#island-weather-line' });
-        else {
-          const o1 = ov(rect(pill), rect(document.getElementById('island-currency')));
-          if (o1 > 1) problems.push({ type: 'overlap', el: '#island-weather-line × #island-currency', rect: { area: Math.round(o1) } });
-          const o2 = ov(rect(pill), rect(document.getElementById('btn-island-menu-toggle')));
-          if (o2 > 1) problems.push({ type: 'overlap', el: '#island-weather-line × #btn-island-menu-toggle', rect: { area: Math.round(o2) } });
-          const pr = rect(pill);
-          if (pr.l < -1 || pr.r > innerWidth + 1) problems.push({ type: 'h-out', el: '#island-weather-line', rect: pr });
+        if (pill) problems.push({ type: 'should-not-exist', el: '#island-weather-line' });
+        for (const [name, el] of [['#island-currency', document.getElementById('island-currency')], ['#btn-island-menu-toggle', document.getElementById('btn-island-menu-toggle')]]) {
+          if (!el) { problems.push({ type: 'missing', el: name }); continue; }
+          const r = rect(el);
+          if (r.l < -1 || r.r > innerWidth + 1) problems.push({ type: 'h-out', el: name, rect: r });
         }
         return problems;
       });
-      /* 案内ピル(#orientation-hint)表示中: 通貨バー/メニューボタン/天気ピルと
+      /* 案内ピル(#orientation-hint)表示中: 通貨バー/メニューボタンと
          重ならないか。2026/12/05 追加(実機指摘): 縦持ちでピルが通貨チップに
          重なり、コインの数字とメニューのバッジが隠れた。
          自動/タップで閉じた状態(.orientation-hint-dismissed)を外して
@@ -459,7 +494,6 @@ for (const vp of VIEWPORTS) {
         const targets = [
           ['#island-currency', document.getElementById('island-currency')],
           ['#btn-island-menu-toggle', document.getElementById('btn-island-menu-toggle')],
-          ['#island-weather-line', document.getElementById('island-weather-line')],
         ];
         for (const [name, el] of targets) {
           if (!el) continue;
@@ -471,7 +505,7 @@ for (const vp of VIEWPORTS) {
         return problems;
       });
       w.push(...op2);
-      rows.push({ id: 'weatherhud', name: '天気ピルと通貨バー', ok: w.length === 0, problems: w });
+      rows.push({ id: 'weatherhud', name: '島HUD上部(天気表示なし・案内ピル)', ok: w.length === 0, problems: w });
       await shot('weatherhud');
     }
 
@@ -567,7 +601,9 @@ for (const vp of VIEWPORTS) {
       }
       const started = await page.evaluate(() => {
         if (typeof playFighterEatAnimation !== 'function') return false;
-        playFighterEatAnimation('アジ', 'たんぱく質', { onFinish: () => { if (typeof window.showToast === 'function') window.showToast('🍽️ アジを食べた！ 胃袋+1 / HP回復 / たんぱく質（連携攻撃）', { duration: 2800 }); } });
+        // 計測環境では page.evaluate 自体が数秒かかることがあるため、結果トーストの
+        // 表示時間は実プレイ(2800ms)より長くして、消える前に測れるようにする。
+        playFighterEatAnimation('アジ', 'たんぱく質', { onFinish: () => { if (typeof window.showToast === 'function') window.showToast('🍽️ アジを食べた！ 胃袋+1 / HP回復 / たんぱく質（連携攻撃）', { duration: 10000 }); } });
         return true;
       });
       if (!started) problems.push({ type: 'not-opened', el: 'playFighterEatAnimation' });
@@ -645,13 +681,12 @@ for (const vp of VIEWPORTS) {
         if (opened !== 'clicked') { rows.push({ id: sc.id, name: sc.name, ok: false, problems: [{ type: 'open-button-missing', el: sc.openBtn }] }); continue; }
         let vis = await waitVisible(page, sc.scope, 10000);
         if (!vis) {
-          /* 2026/12/06 追加: ステージ選択から島へ戻った直後など、遷移と競合して
-             1回目のクリックが空振りすることがあるため、開き直しを1回だけ試す。
-             2回目でも開かなければ not-opened として記録する。 */
+          /* swiftshader 環境では開くまでの描画が遅れることがあるため、1回だけ開き直して長く待つ */
           await page.evaluate(CLOSE_ALL_JS);
           await escClose(page);
           const retry = await menuClick(sc.openBtn)(page);
-          if (retry === 'clicked') vis = await waitVisible(page, sc.scope, 10000);
+          if (retry === 'clicked') vis = await waitVisible(page, sc.scope, 30000);
+
         }
         if (!vis) { rows.push({ id: sc.id, name: sc.name, ok: false, problems: [{ type: 'not-opened', el: sc.scope }] }); await page.evaluate(CLOSE_ALL_JS); await escClose(page); continue; }
         await record(sc.id, sc.name, sc.scope);

@@ -274,6 +274,13 @@ async function pumpBattleModals(opts = {}) {
     const close = document.getElementById('btn-login-bonus-close');
     if (close) { close.click(); await sleep(120); return true; }
   }
+  // 2026/12/06 追加(タイトル作り込み): 今日のお知らせカード(曜日イベント・釣り大会)も
+  // ログインボーナスの次にポップアップで出る。閉じてから出発するのが実プレイの動き。
+  const dailyNotice = document.getElementById('daily-notice-modal');
+  if (dailyNotice && dailyNotice.classList.contains('show')) {
+    const btn = document.getElementById('btn-daily-notice-ok');
+    if (btn) { btn.click(); await sleep(120); return true; }
+  }
   // ボス報酬の宝箱→戦利品リビール→ステージクリア画面(閉じると帰還タイマーが再予約される)
   const lootReveal = document.getElementById('loot-reveal-modal');
   if (lootReveal && lootReveal.style.display === 'flex') {
@@ -346,7 +353,7 @@ async function waitForGateConfirm(label, timeoutMs = 30000) {
       panel: disp('generic-confirm-panel'),
       msg: (document.getElementById('generic-confirm-message') || {}).textContent || null,
       fieldMenu: (typeof isFieldMenuOpen === 'function') ? isFieldMenuOpen() : null,
-      shownModals: (() => { const ids = ['party-modal','dex-modal','dex-new-registration','battle-victory-modal','inventory-modal','gacha-modal','village-shop-modal','fish-catch-modal','evolution-modal','dex-viewer-modal','help-modal','shrine-quiz-modal','shrine-result-modal','loot-reveal-modal','chest-loot-modal','stage-clear-modal','denpa-status-modal','nutrition-note-modal','appearance-modal','fishing-ring-modal']; const out = {}; for (const id of ids) { const el = document.getElementById(id); if (el && el.style.display && el.style.display !== 'none') out[id] = el.style.display; } return out; })(),
+      shownModals: (() => { const ids = ['party-modal','dex-modal','dex-new-registration','battle-victory-modal','inventory-modal','village-shop-modal','fish-catch-modal','evolution-modal','dex-viewer-modal','help-modal','shrine-quiz-modal','shrine-result-modal','loot-reveal-modal','chest-loot-modal','stage-clear-modal','denpa-status-modal','nutrition-note-modal','appearance-modal','fishing-ring-modal']; const out = {}; for (const id of ids) { const el = document.getElementById(id); if (el && el.style.display && el.style.display !== 'none') out[id] = el.style.display; } return out; })(),
       minimap: (typeof minimapZoomOpen !== 'undefined') ? minimapZoomOpen : null,
       eat: (typeof eatConfirmOpen !== 'undefined') ? eatConfirmOpen : null,
       ppos: { x: Math.round(player.position.x * 10) / 10, z: Math.round(player.position.z * 10) / 10 },
@@ -435,11 +442,14 @@ async function driveBattle(plan, timeoutMs = 300000) {
 /* ---------------- 通しプレイ本体 ---------------- */
 (async () => {
   // 全体の保険: どこかで詰まったら状態を出して落とす
+  // 2026/12/06: 並行作業で混雑した環境ではタイマー駆動の戦闘演出が伸び、
+  // 進行しているのに9分で切れることがあった。詰まり検出が目的なので
+  // lategame と同じ15分に広げる。
   const watchdog = setTimeout(() => {
     console.log(`\n[FAIL] 全体タイムアウト 状態=${dumpState()}`);
     console.log(`結果: ${passed} passed / ${failed + 1} failed`);
     process.exit(1);
-  }, 9 * 60 * 1000);
+  }, 15 * 60 * 1000);
 
   try {
     check('全スクリプトが読み込みエラーなく起動する', loadErrors.length === 0, loadErrors.slice(0, 3).join(' / '));
@@ -569,7 +579,9 @@ async function driveBattle(plan, timeoutMs = 300000) {
       // 村テストと同じ流儀: 探索ループが止まっていた直後の入力抑制(350ms)を
       // 抜けるまで updateVillageTown を回し続けてからキーを押す
       for (let i = 0; i < 24; i++) { ev(`updateVillageTown();`); await sleep(25); }
-      ev(`window.keys['z'] = true; updateVillageTown(); window.keys['z'] = false; updateVillageTown();`);
+      // 環境負荷で update 間隔が120msを超えると抑制が再武装され、回し続けても
+      // 抜けられない。押す直前に抑制を外す (ドア入場の確認が目的のため)。
+      ev(`updateVillageTown(); vtSuppressUntil = 0; window.keys['z'] = true; updateVillageTown(); window.keys['z'] = false; updateVillageTown();`);
       await sleep(650); // ドア遷移の暗転(vtBusy)が終わるまで待つ
     };
     const vtStand = (t, dz = 0) => ev(`player.position.set(${t.x}, 0, ${t.z + dz});`);
@@ -787,7 +799,8 @@ async function driveBattle(plan, timeoutMs = 300000) {
       ev(`diamonds === 1 && stageProofs === 1 && openedChestIds.has('stage-cleared:1')`),
       () => `diamonds=${ev('diamonds')} proofs=${ev('stageProofs')}`);
     // ボス報酬の宝箱を開ける(帰還タイマーが来る前に)
-    // 2026/12/06 宝箱見直し: ボス報酬は「証＋戦利品1品(装備)」で、コインは出ない
+    // 2026/12/06 宝箱レア度: ボスの金の宝箱は初回クリア=証のみ、再戦=装備1品
+    // (一宝箱には一景品)。この通しプレイは初回なので証が増え、装備は増えない。
     const goldChest = ev(`(() => { const c = chests.find(c => c.isGolden && !c.opened); return c ? { x: c.mesh.position.x, z: c.mesh.position.z } : null; })()`);
     if (goldChest) {
       const equipBeforeChest = ev(`playerEquipInventory.length`);
@@ -796,8 +809,8 @@ async function driveBattle(plan, timeoutMs = 300000) {
       await pressZ();
       await sleep(800);
       await drainDialogues(15000);
-      check('ボス報酬の宝箱を開けて戦利品(装備)が増える',
-        ev(`playerEquipInventory.length > ${equipBeforeChest} && chests.some(c => c.isGolden && c.opened)`),
+      check('ボスの金の宝箱は初回=証のみで装備は増えない(一宝箱には一景品)',
+        ev(`storyItems.size === ${storyBeforeChest} + 1 && playerEquipInventory.length === ${equipBeforeChest} && chests.some(c => c.isGolden && c.opened)`),
         () => `equip=${equipBeforeChest}->${ev('playerEquipInventory.length')} story=${storyBeforeChest}->${ev('storyItems.size')}`);
     } else {
       check('金の宝箱が出ている', false, 'ボス報酬の宝箱が見つからない');

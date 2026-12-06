@@ -352,98 +352,68 @@ console.log('--- S3: 別のセーブの読み込みで進捗を初期化 ---');
     /if \(!data\.trainer && typeof TRAINER !== 'undefined'\)/.test(loadSrc));
 }
 
-// ---------- E1: レア食材ガチャ(ダイヤ10)の表示と中身が違う ----------
-console.log('--- E1: レア食材ガチャ ---');
+// ---------- E1: ガチャ削除(2026/12/06) ----------
+console.log('--- E1: ガチャ削除 ---');
 {
-  const fnSrc = extractFunction(shopSrc, 'function buyRareFoodGacha(');
-  check('buyRareFoodGacha が抜き出せる', !!fnSrc);
-  if (fnSrc) {
-    check('ガチャの仲間は必ずボックス(冷蔵庫)に届く', /if \(typeof box !== 'undefined'\) box\.push\(fighter\);/.test(fnSrc));
-    check('ガチャの仲間は直接パーティに入らない', !/party\.push\(fighter\)/.test(fnSrc));
-    check('レア度がステータスに反映される(★4=×1.1、★5=×1.25)',
-      /rarity >= 5 \? 1\.25 : rarity >= 4 \? 1\.1 : 1/.test(fnSrc));
-    check('プールは出現ステージが分かる種族だけにする', /if \(home == null\) return false;/.test(fnSrc));
-    check('プールは解放済みステージの種族だけにする', /getMonsterHomeStage/.test(fnSrc) && /isStageReleasedForGacha/.test(fnSrc));
-    check('初めての種族なら図鑑のマイルストーンを見る', /checkDexMilestones/.test(fnSrc));
-    check('説明文に「★が高いほど強いよ」と書いてある', /★が高いほど強いよ/.test(shopSrc));
-  }
-  // ガチャの動き: パーティに空きがあってもボックスに届き、未解放ステージの種族は出ない
-  {
-    const fnSrc2 = extractFunction(shopSrc, 'function buyRareFoodGacha(');
-    if (fnSrc2) {
-      const makeCtx = (rollRarity) => {
-        let dexCalled = false;
-        const ctx = {
-          console,
-          window: {
-            rollRarityWithFloor: () => rollRarity,
-            calcRecruitStats: (baseHp) => ({ maxHp: Math.round(baseHp * 1.15), hp: Math.round(baseHp * 1.15 * 0.8), atk: Math.round(5 + baseHp / 9) }),
-            calcMaxMp: () => 30,
-            initFreshness: () => {},
-            markMonsterCaught: () => true,
-            checkDexMilestones: () => { dexCalled = true; },
-          },
-          diamondShopUiReady: true,
-          DIAMOND_RARE_FOOD_GACHA_PRICE: 10,
-          diamonds: 20,
-          STAGE_BOSS_TYPE_IDX: { 16: 3 },
-          ENEMY_TYPES: [
-            { name: 'ステージ1の仲間', color: 0xff0000, baseHp: 50, captureBaseHp: 45, element: 'fire' },
-            { name: 'ステージ16の仲間', color: 0x00ff00, baseHp: 200, captureBaseHp: 180, element: 'water' },
-            { name: 'つかまえられない', color: 0x0000ff, baseHp: 60, captureBaseHp: 54, element: 'nature', uncatchable: true },
-            { name: 'ボス', color: 0xffff00, baseHp: 500, captureBaseHp: 450, element: 'dark' },
-          ],
-          STAGES: [{ no: 1, unlocked: true }, { no: 16, unlocked: false }],
-          getMonsterHomeStage: (idx) => [1, 16, 1, 16][idx],
-          isEventStageUnlocked: () => false,
-          TRAINER: { level: 5 },
-          party: [{ name: 'パーティの仲間', level: 5 }],
-          box: [],
-          diamondShopDialogueEl: { textContent: '' },
-          updatePartyPanel: () => {},
-          updateCurrencyUI: () => {},
-          showToast: () => {},
-          saveGame: () => true,
-          renderDiamondShopList: () => {},
-        };
-        vm.createContext(ctx);
-        return { ctx, isDexCalled: () => dexCalled };
-      };
-      // ★5のとき: ボックスに届き、HP・攻撃が1.25倍になる
-      {
-        const t = makeCtx(5);
-        const fn = runJsIn(t.ctx, 'js/island-shop.ts', fnSrc2, 'buyRareFoodGacha');
-        fn();
-        check('パーティに空きがあってもボックスに届く', t.ctx.box.length === 1 && t.ctx.party.length === 1, `box=${t.ctx.box.length} party=${t.ctx.party.length}`);
-        check('出るのは解放済みステージの種族だけ(ステージ1)', t.ctx.box[0] && t.ctx.box[0].name === 'ステージ1の仲間', `name=${t.ctx.box[0] && t.ctx.box[0].name}`);
-        check('★5はHPが1.25倍になる', t.ctx.box[0].maxHp === 65, `maxHp=${t.ctx.box[0].maxHp}`);
-        check('★5は攻撃が1.25倍になる', t.ctx.box[0].atk === 13, `atk=${t.ctx.box[0].atk}`);
-        check('★5はレア度5で記録される', t.ctx.box[0].rarity === 5);
-        check('初めての種族なら図鑑のマイルストーンを見る', t.isDexCalled());
-        check('ダイヤが10減る', t.ctx.diamonds === 10, `diamonds=${t.ctx.diamonds}`);
-      }
-      // ★3のとき: 倍率は付かない
-      {
-        const t = makeCtx(3);
-        const fn = runJsIn(t.ctx, 'js/island-shop.ts', fnSrc2, 'buyRareFoodGacha');
-        fn();
-        check('★3はHP・攻撃そのまま', t.ctx.box[0].maxHp === 52 && t.ctx.box[0].atk === 10, `maxHp=${t.ctx.box[0].maxHp} atk=${t.ctx.box[0].atk}`);
-      }
-    }
-  }
+  check('レア食材ガチャ buyRareFoodGacha が無い', !/function buyRareFoodGacha/.test(shopSrc));
+  check('レア食材ガチャの入口・価格定数が無い',
+    !/btn-buy-rare-food-gacha/.test(shopSrc) && !/DIAMOND_RARE_FOOD_GACHA_PRICE/.test(shopSrc));
+  // モンスターの入手は弁当につめる(捕獲)と食材合成に戻る。捕獲のレア度表と
+  // 合成のレア度計算が残っていることで、高レアの仲間も入手可能なままになる
+  const configSrc = read('js/config.ts');
+  check('捕獲のレア度表(rollMonsterCaptureRarity)が残っている',
+    /function rollMonsterCaptureRarity/.test(configSrc)
+    && /tier === 'apex'/.test(configSrc) && /tier === 'miniboss'/.test(configSrc));
+  check('食材合成のレア度計算が残っている',
+    /Math\.round\(\(rarityA \+ rarityB\) \/ 2\)/.test(fusionSrc));
 }
 
-// ---------- E2: プレミアムそうびガチャ(ダイヤ20)に確認ダイアログが無い ----------
-console.log('--- E2: プレミアムそうびガチャの確認 ---');
+// ---------- E2: 栄養装備の直接購入(旧プレミアムそうびガチャの置き換え) ----------
+console.log('--- E2: 栄養装備の直接購入 ---');
 {
-  const pullIdx = fusionSrc.indexOf("btn-gacha-pull");
-  const pullBlock = fusionSrc.slice(pullIdx, fusionSrc.indexOf('function executeEquipGachaPull'));
-  check('「ひく」ボタンは確認ダイアログを挟んでから引く',
-    /confirmDiamondPurchase/.test(pullBlock) && /executeEquipGachaPull/.test(pullBlock));
+  check('栄養装備の購入ボタンは確認ダイアログを挟んでから買う',
+    /confirmDiamondPurchase\([^;]*buyNutritionEquip/.test(shopSrc));
   check('確認の文面にダイヤ20こと書いてある',
-    /プレミアムそうびガチャを ダイヤ\$\{GACHA_COST_PREMIUM_EQUIP\}こで ひきますか？/.test(pullBlock));
-  check('ダイヤが足りないときは確認を出さずに止まる',
-    /ダイヤが たりない/.test(pullBlock));
+    /ダイヤ\$\{DIAMOND_NUTRITION_EQUIP_PRICE\}こで 買いますか？/.test(shopSrc));
+  // 動き: ダイヤ20で星4・栄養の余韻つき装備が1つ増え、足りなければ増えない
+  const fnSrc = extractFunction(shopSrc, 'function buyNutritionEquip(');
+  check('buyNutritionEquip が抜き出せる', !!fnSrc);
+  if (fnSrc) {
+    const makeCtx = (diamonds) => {
+      const ctx = {
+        console,
+        diamondShopUiReady: true,
+        DIAMOND_NUTRITION_EQUIP_PRICE: 20,
+        diamonds,
+        playerEquipInventory: [],
+        createFixedEquipItem: (spec) => ({ ...spec, hpBonus: 10, atkBonus: 5, equippedTo: null }),
+        diamondShopDialogueEl: { textContent: '' },
+        updateCurrencyUI: () => {},
+        showToast: () => {},
+        saveGame: () => true,
+        renderDiamondShopList: () => {},
+      };
+      vm.createContext(ctx);
+      return ctx;
+    };
+    {
+      const ctx = makeCtx(25);
+      const fn = runJsIn(ctx, 'js/island-shop.ts', fnSrc, 'buyNutritionEquip');
+      fn('頭', '栄養の余韻の帽子');
+      check('ダイヤが20減る', ctx.diamonds === 5, `diamonds=${ctx.diamonds}`);
+      check('星4・栄養の余韻つき装備が1つ増える',
+        ctx.playerEquipInventory.length === 1
+        && ctx.playerEquipInventory[0].rarity === 4
+        && ctx.playerEquipInventory[0].specialEffect === 'nutritionEcho'
+        && ctx.playerEquipInventory[0].part === '頭');
+    }
+    {
+      const ctx = makeCtx(10);
+      const fn = runJsIn(ctx, 'js/island-shop.ts', fnSrc, 'buyNutritionEquip');
+      fn('服', '栄養の余韻の服');
+      check('ダイヤが足りなければ買えない', ctx.diamonds === 10 && ctx.playerEquipInventory.length === 0);
+    }
+  }
 }
 
 // ---------- E3: 合成に確認ダイアログが無い ----------

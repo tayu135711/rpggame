@@ -41,21 +41,47 @@ check('playGoldenChestShowcase が定義されている', /function playGoldenCh
 check('playGoldenChestShowcase が window に出ている', mazeGen.includes('window.playGoldenChestShowcase = playGoldenChestShowcase;'));
 check('openChest が金の宝箱・ボス報酬箱でショーケースを呼ぶ',
   mazeGen.includes('if (chest.isGolden || chest.isBossReward) playGoldenChestShowcase(chest);'));
-check('ショーケースは光の柱 (CylinderGeometry) を使う', mazeGen.includes('new THREE.CylinderGeometry(0.34, 0.62, 2.9, 12, 1, true)'));
-check('ショーケースのお宝は金色の八面体', mazeGen.includes('new THREE.OctahedronGeometry(0.24, 0)'));
-check('ショーケースは PointLight で照らす', mazeGen.includes('new THREE.PointLight(0xffc860, 0, 8, 2)'));
+check('ショーケースは光の柱 (CylinderGeometry) を使う', mazeGen.includes('new THREE.CylinderGeometry(0.42, 0.72, 3.2, 14, 1, true)'));
+check('ショーケースのお宝は金色の八面体', mazeGen.includes('new THREE.OctahedronGeometry(0.3, 0)'));
+check('ショーケースは PointLight で照らす', mazeGen.includes('new THREE.PointLight(0xffc860, 0, 9, 2)'));
 check('ショーケースは片付け関数で dispose する', mazeGen.includes('function cleanupGoldenChestShowcase('));
 check('中身の名前ラベル attachChestShowcaseLabel が定義されている', /function attachChestShowcaseLabel\(/.test(mazeGen));
-check('openChest が抽選後にラベルを付ける',
-  mazeGen.includes('attachChestShowcaseLabel(showcaseIcon, showcaseName);'));
+check('openChest が抽選後にラベルを付ける (setChestRewardShowcase 経由)',
+  mazeGen.includes('window.setChestRewardShowcase(showcaseIcon, showcaseName);') &&
+  modelsTrainer.includes('attachChestShowcaseLabel(icon, name)'));
+check('蓋はショーケース側で開ける (行き過ぎて収まる回転)',
+  mazeGen.includes('goldenShowcaseOwnsLid = true') &&
+  mazeGen.includes('sc.lidHinge.rotation.x = -2.02 * easeOutBack(lidT)'));
+check('triggerChestOpenAnimation は蓋を二重に回さない',
+  mazeGen.includes('!chest.mesh.userData.goldenShowcaseOwnsLid'));
+check('お宝は蓋が開くまで宝箱の中に隠れている',
+  mazeGen.includes('sc.gem.visible = elapsed >= RISE_START'));
+check('お宝は宝箱の上で浮遊する (上下の揺れと回転)',
+  mazeGen.includes('Math.sin(floatT / 330) * 0.09') &&
+  mazeGen.includes('sc.gem.rotation.y = elapsed * 0.0028'));
+check('キラキラ粒子がお宝の周りを漂う',
+  mazeGen.includes('new THREE.Points(') && mazeGen.includes('sc.sparkles.material.opacity'));
+check('宝箱の口で光る輪がある', mazeGen.includes('new THREE.RingGeometry(0.3, 0.56, 28)'));
+check('演出中は開いた宝箱を見せ続け、片付けで消す',
+  mazeGen.includes('keepChestForShowcase') && mazeGen.includes('scene.remove(sc.chestMesh)'));
 
 // ---------- (3) 主人公の喜びモーション ----------
 check('playChestOpenAnimation が joy フラグを立てる (金の宝箱だけ)',
   modelsTrainer.includes('joy: special,'));
 check('金の宝箱では happy の表情になる',
-  modelsTrainer.includes("window.setCharacterEmotion(player, 'happy', 1400)"));
-check('chestOpenAnim の更新で joy の両腕上げ+跳ねがある',
-  modelsCommon.includes('if (chestAnim.joy)') && modelsCommon.includes('chestAnim.baseArmLX'));
+  modelsTrainer.includes("window.setCharacterEmotion(player, 'happy', 1900)"));
+check('喜びモーションはジャンプ込みで長め (1850ms)',
+  modelsTrainer.includes('duration: special ? 1850 : 720'));
+check('chestOpenAnim の更新で joy のため→ジャンプ→着地がある',
+  modelsCommon.includes('const crouch =') &&
+  modelsCommon.includes('0.62 * jumpAir') &&
+  modelsCommon.includes('armRaise * 1.55'));
+check('お宝は手元に二重に出さない (宝箱の上だけ)',
+  !modelsTrainer.includes('u.armR.add(rewardMesh)') &&
+  modelsTrainer.includes('const rewardMesh: any = null;'));
+check('joy の終了時に脚と頭も戻す',
+  modelsCommon.includes('legL.rotation.x = chestAnim.baseLegLX || 0') &&
+  modelsCommon.includes('head.rotation.x = chestAnim.baseHeadX || 0'));
 check('joy の終了時に位置とミキサー状態を戻す',
   modelsCommon.includes('model.userData.blockyMixerPaused = chestAnim.prevBlockyMixerPaused;'));
 
@@ -120,9 +146,9 @@ check('CSS に CLEAR!! のポップアニメーションがある', css.includes
 
 // ---------- (8) 報酬・抽選に触れていないことの確認 ----------
 check('金の宝箱のコイン量は不変 (80〜140)',
-  mazeGen.includes('chest.isGolden ? 80 + Math.floor(Math.random() * 61) : 10 + Math.floor(Math.random() * 21)'));
+  mazeGen.includes("chestRarity === 'gold' || chestRarity === 'bossGold' ? 80 + Math.floor(Math.random() * 61)"));
 check('抽選は「カテゴリ1つだけ」方式のまま',
-  mazeGen.includes('rollChestLootCategory(chest.isGolden)'));
+  mazeGen.includes('rollChestLootCategory(chestRarity)'));
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

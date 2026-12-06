@@ -2,8 +2,8 @@
   デコレモードの刷新 (2026/12/03 追加・cz) のテスト
   ・家具が7種→17種に増え、テーマ別・入手ルート別に分かれていること
   ・ピッカーに所持数0の種類もグレー表示で出る＋お店への導線があること
-  ・(2026/12/06 宝箱見直し Phase 1 で変更) 宝箱から家具は出なくなり、旧・宝箱限定の
-    レア家具3種は おまつり特別屋台の実り交換／どうぐや へ移行したこと
+  ・(2026/12/06 宝箱レア度で変更) 家具は金の宝箱から出るようになり、宝箱限定は
+    カップケーキ・光るキノコ・ウィルオウィスプ・トロフィーの4種になったこと
   ・金の宝箱の装備レア度がステージ進行で段階的に変わること
   ・じゆう配置の上限が基本25・拡張Dありで30になること
   ・可動物(噴水・街灯・ベンチ・ヤシの木・外周の岩)の位置がセーブ・復元されること
@@ -25,6 +25,7 @@ const eventStage = read('js/event-stage.ts');
 const save = read('js/save.ts');
 const scene = read('js/island-scene.ts');
 const css = read('css/style.css');
+const html = read('index.html');
 
 let passed = 0, failed = 0;
 function check(name, cond, detail) {
@@ -92,14 +93,13 @@ check('既存7種の値段は30コインのまま',
 const newShopPrices = defs.filter(d => !d.starter && d.source === 'shop').map(d => d.price);
 check('新しいどうぐや家具は7種で、値段は50〜100コイン(2026/12/06 キャンディケーンが移行して+1種)',
   newShopPrices.length === 7 && newShopPrices.every(p => p >= 50 && p <= 100), `prices=${newShopPrices.join(',')}`);
-check('旧・宝箱限定のレア家具3種は宝箱ルート(source=chest。2026/12/06 おまつり撤廃で付け替え、宝箱側の配線は宝箱見直し)',
-  JSON.stringify(defs.filter(d => d.source === 'chest').map(d => d.key).sort()) === JSON.stringify(['cupcake', 'glowmushroom', 'trophy'])
-  && defs.find(d => d.key === 'cupcake').source === 'chest'
-  && defs.find(d => d.key === 'glowmushroom').source === 'chest'
+check('宝箱限定の家具は4種(カップケーキ・光るキノコ・ウィルオウィスプ・トロフィー)',
+  defs.filter(d => d.source === 'chest').map(d => d.key).sort().join(',') === 'cupcake,glowmushroom,trophy,willowisp'
+
   && defs.find(d => d.key === 'candycane').source === 'shop'
   && defs.find(d => d.key === 'candycane').price === 100);
-check('ダイヤショップ限定はウィルオウィスプ1種',
-  defs.filter(d => d.source === 'diamond').map(d => d.key).join(',') === 'willowisp');
+check('ダイヤショップ限定の家具は0種(ウィルオウィスプは宝箱へ移行)',
+  defs.filter(d => d.source === 'diamond').length === 0);
 check('テーマは5つ(自然・和風・海・お菓子・ふしぎ)ある',
   ['自然', '和風', '海', 'お菓子', 'ふしぎ'].every(t => defs.some(d => d.theme === t)));
 check('全ての家具に障害物半径がある',
@@ -156,12 +156,17 @@ check('じゆう配置の基本上限が25(20→25)', freeMaxMatch && Number(fre
 }
 
 console.log('\n[decoration-refresh] ピッカーの改善');
-check('ピッカーが所持数だけで絞り込まなくなった(全種類を出す)',
-  !/renderDecorationPickerList[\s\S]*?filter\(def => \(decorationInventory\[def\.key\] \|\| 0\) > 0\)/.test(deco));
+check('ピッカーは持っている家具を先に出し、もっていない家具も開いて全種類を見られる',
+  deco.includes("ownedHeader.textContent = '持っている家具'")
+  && deco.includes('decorationPickerShowUnowned')
+  && deco.includes("unownedHeader.textContent = 'もっていない家具'")
+  && html.includes('id="btn-decoration-toggle-unowned"'));
 check('ピッカーがテーマ別に見出し付きで並べる',
   deco.includes('DECORATION_THEME_ORDER') && deco.includes("header.textContent = theme"));
-check('所持数0の種類はグレー表示(opacity)で、入手方法のヒントが付く',
-  deco.includes("btn.style.opacity = '0.6'") && deco.includes('getDecorationSourceHint(def)'));
+check('所持数0の種類は未所持カード表示で、入手方法のヒントが付く',
+  deco.includes("owned > 0 ? 'owned' : 'unowned'")
+  && css.includes('.decoration-picker-card.unowned')
+  && deco.includes('getDecorationSourceHint(def)'));
 {
   const hintFn = loadActualFunction('js/island-decoration.ts', 'getDecorationSourceHint', {}).invoke;
   check('入手方法のヒントがルートごとに違う',
@@ -169,17 +174,20 @@ check('所持数0の種類はグレー表示(opacity)で、入手方法のヒン
     && hintFn({ source: 'chest' }).includes('宝箱')
     && hintFn({ source: 'diamond' }).includes('ダイヤショップ'));
 }
-check('ピッカーの一番下に「どうぐやで買う」(お店への導線)がある',
-  deco.includes('どうぐやで買う') && deco.includes("typeof openItemShop === 'function') openItemShop()"));
+check('ピッカーのフッターに「どうぐやで買う」(お店への導線)がある',
+  html.includes('id="btn-decoration-shop"') && html.includes('どうぐやで買う')
+  && deco.includes("getElementById('btn-decoration-shop')")
+  && deco.includes("typeof openItemShop === 'function') openItemShop()"));
 
-console.log('\n[decoration-refresh] 宝箱から家具は出ない(2026/12/06 宝箱見直し Phase 1)');
-check('宝箱の家具抽選は撤去された(候補リスト・抽選関数・確率定数が無い)',
-  !maze.includes('CHEST_FURNITURE_KEYS') && !maze.includes('rollChestFurnitureKey')
-  && !maze.includes('gotFurnitureKey') && !config.includes('CHEST_FURNITURE_CHANCE')
-  && !config.includes('GOLDEN_CHEST_FURNITURE_CHANCE'));
-check('移行先: カップケーキと光るキノコは宝箱ルート(source=chest)になっている',
+console.log('\n[decoration-refresh] 家具は金の宝箱から出る(2026/12/06 宝箱レア度)');
+check('金の宝箱の家具抽選がある(grantChestFurniture 経由・全18種から未所持優先)',
+  maze.includes('grantChestFurniture()') && deco.includes('function rollChestFurnitureKey()')
+  && deco.includes('getDecorationOwnedCount(d.key) === 0')
+  && config.includes('furniture: 55'));
+check('移行先: おまつりの特別屋台は撤廃され、カップケーキと光るキノコは宝箱ルート(source=chest)',
   defs.find(d => d.key === 'cupcake').source === 'chest'
   && defs.find(d => d.key === 'glowmushroom').source === 'chest');
+
 check('移行先: キャンディケーンはどうぐやの品ぞろえ(source=shop)に入る',
   shop.includes("def.source === 'shop'") && defs.find(d => d.key === 'candycane').source === 'shop');
 check('宝箱家具のバッジ用CSSは残っている(過去の表示互換のため)',
@@ -197,8 +205,8 @@ check('後半(13〜16)は☆4・☆5の合計が30%ある',
   tiers[3].weights[3] + tiers[3].weights[4] === 30, `weights=${tiers[3].weights.join(',')}`);
 check('段階が進むほど☆1の割合が下がり、☆4・☆5の割合が上がる',
   tiers.every((t, i) => i === 0 || (t.weights[0] < tiers[i - 1].weights[0] && t.weights[3] + t.weights[4] > tiers[i - 1].weights[3] + tiers[i - 1].weights[4])));
-check('ふつうの宝箱は☆2までの上限がそのまま(rollRarityCapped(2))',
-  maze.includes('rollRarityCapped(2)'));
+check('ブロンズは☆2・銀は☆3の上限(rollRarityCapped の段階化)',
+  maze.includes("rollRarityCapped(chestRarity === 'silver' ? 3 : 2)"));
 {
   const rollFn = loadActualFunction('js/config.ts', 'rollGoldenChestRarity', {
     GOLDEN_CHEST_RARITY_TIERS: tiers,
@@ -217,7 +225,7 @@ check('ふつうの宝箱は☆2までの上限がそのまま(rollRarityCapped(
 }
 check('金の宝箱が rollGoldenChestRarity(ステージ番号) を使う',
   maze.includes('rollGoldenChestRarity(currentStageNo)'));
-check('装備ガチャ・でんぱガチャは段階表の対象外(rollRarity本体は変わらない)',
+check('段階表の対象外の抽選(rollRarity本体)は変わらない',
   config.includes('function rollRarity(): Rarity') && config.includes('const RARITY_WEIGHTS = [40, 30, 18, 9, 3]'));
 
 console.log('\n[decoration-refresh] 入手ルート');
@@ -225,11 +233,12 @@ check('どうぐやは「shop」の種類だけを並べ、種類ごとの値段
   shop.includes("def.source === 'shop'") && shop.includes('const price = (typeof def.price'));
 check('どうぐやの購入も種類ごとの値段を使う(既存7種は30コインのまま)',
   shop.includes('const price = (typeof itemDef.price'));
-check('ダイヤショップ限定家具「ウィルオウィスプ」(ダイヤ3こ)がある',
-  shop.includes('ウィルオウィスプ') && shop.includes('buyWillOWispDecoration')
-  && config.includes('const DIAMOND_DECORATION_WILLOWISP_PRICE = 3;'));
+check('ウィルオウィスプはダイヤショップから外れ金の宝箱入手になった',
+  defs.find(d => d.key === 'willowisp').source === 'chest'
+  && shop.includes('金の宝箱入手に移行'));
 check('おまつりスタンプの入手ルートはもう無い',
   !defs.some(d => d.source === 'festival' || d.source === 'harvest'));
+
 check('実り交換に家具が2品ある(干し網・看板)',
   harvestTrades.some(t => t.id === 'deco-dryingnet') && harvestTrades.some(t => t.id === 'deco-signboard'));
 check('フェーズB/C到達報酬は最初の7種だけ(新家具まで配らない)',

@@ -77,11 +77,16 @@ interface MazeEnemy {
   [key: string]: unknown;
 }
 
+/** 宝箱のレア度 (2026/12/06 追加・宝箱レア度)。ブロンズ/銀/金/ボスの金の4種 */
+type ChestRarity = 'bronze' | 'silver' | 'gold' | 'bossGold';
+
 interface MazeChest {
   mesh: any;
   opened: boolean;
   promptAnswered?: boolean;
-  isGolden: boolean;
+  isGolden: boolean; // 金・ボスの金なら true (演出・互換用。レア度本体は rarity)
+  rarity?: ChestRarity;
+  isFirstClearReward?: boolean; // ボスの金: 初回クリアの宝箱か (true=証のみ / false=再戦で装備1品)
   id: string | null;
   isMimic: boolean;
   isSillyMimic?: boolean; // 2026/12/03 追加(db): あほなミミックの宝箱

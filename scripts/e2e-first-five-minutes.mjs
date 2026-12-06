@@ -145,6 +145,8 @@ async function runViewport(vp) {
     await page.waitForSelector('#btn-appearance-start, #btn-title-new', { state: 'visible', timeout: 60000 });
     await shot('first-screen');
     if (await page.isVisible('#btn-title-new') && !(await page.isVisible('#btn-appearance-start'))) {
+      // 2026/12/06 変更(タイトル作り込み): 「タップしてスタート」でメニューを開いてから押す
+      await page.click('#title-tap-start');
       await page.click('#btn-title-new'); await page.waitForSelector('#btn-appearance-start', { state: 'visible', timeout: 30000 });
     }
     return '見た目選択が表示された';

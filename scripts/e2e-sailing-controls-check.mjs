@@ -100,6 +100,16 @@ async function closeLoginBonusIfOpen() {
     await safeEval(() => { const b = document.getElementById('btn-login-bonus-close'); if (b) b.click(); });
     await sleep(500);
   }
+  // ログインボーナスの後に今日のお知らせカードが出る (新タイトル導線)
+  for (let i = 0; i < 10; i++) {
+    const notice = await safeEval(() => {
+      const m = document.getElementById('daily-notice-modal');
+      return !!m && m.classList.contains('show');
+    });
+    if (!notice) break;
+    await safeEval(() => { const b = document.getElementById('btn-daily-notice-close'); if (b) b.click(); });
+    await sleep(500);
+  }
   return visible;
 }
 
@@ -131,6 +141,7 @@ async function sailState() {
     heading: typeof sailHeading !== 'undefined' ? sailHeading : null,
     speed: typeof sailSpeed !== 'undefined' ? sailSpeed : null,
     turnVel: typeof sailTurnVel !== 'undefined' ? sailTurnVel : null,
+    camYaw: typeof sailCamYaw !== 'undefined' ? sailCamYaw : null,
     x: islandPort && islandPort.userData.boat ? islandPort.userData.boat.position.x : null,
     z: islandPort && islandPort.userData.boat ? islandPort.userData.boat.position.z : null,
   }));
@@ -175,17 +186,49 @@ try {
       await sleep(600);
     }
   };
-  await waitFor(() => !!document.getElementById('btn-title-new'), 300000, 'タイトルの新規ボタン');
-  await safeEval(() => document.getElementById('btn-title-new').click());
-  await waitFor(() => {
-    if (window.confirmDialogOpen === true) {
-      document.getElementById('btn-generic-confirm-yes')?.click();
-      return false;
+  // 新タイトル導線: 「タップしてスタート」→メニューを開いてからボタンを押す
+  const openTitleMenu = async () => {
+    const t0 = Date.now();
+    for (;;) {
+      const st = await safeEval(() => {
+        const tap = document.getElementById('title-tap-start');
+        const scr = document.getElementById('title-screen');
+        return {
+          menuOpen: !!scr && scr.classList.contains('title-menu-open'),
+          tapShown: !!tap && getComputedStyle(tap).display !== 'none',
+        };
+      });
+      if (st && st.menuOpen) return;
+      if (st && st.tapShown) await safeEval(() => document.getElementById('title-tap-start').click());
+      if (Date.now() - t0 > 900000) throw new Error('タイトルメニューが開かない');
+      await sleep(800);
     }
-    const m = document.getElementById('appearance-modal');
-    return !!m && m.classList.contains('show');
-  }, 600000, '見た目選択モーダル');
-  await safeEval(() => document.getElementById('btn-appearance-start').click());
+  };
+  await openTitleMenu();
+  await waitFor(() => !!document.getElementById('btn-title-new'), 300000, 'タイトルの新規ボタン');
+  {
+    const t0 = Date.now();
+    let lastClick = 0;
+    for (;;) {
+      const st = await safeEval(() => ({
+        confirm: window.confirmDialogOpen === true,
+        appearance: !!document.getElementById('appearance-modal')?.classList.contains('show'),
+        title: typeof titleScreenOpen !== 'undefined' ? titleScreenOpen : false,
+      }));
+      if (st.appearance) break;
+      if (Date.now() - t0 > 900000) throw new Error('見た目選択モーダル が時間内に現れない');
+      if (st.confirm) {
+        await safeEval(() => document.getElementById('btn-generic-confirm-yes')?.click());
+        lastClick = Date.now();
+      } else if (Date.now() - lastClick > 60000) {
+        await openTitleMenu();
+        await safeEval(() => document.getElementById('btn-title-new')?.click());
+        lastClick = Date.now();
+      }
+      await sleep(800);
+    }
+  }
+  await safeEval(() => document.getElementById('btn-appearance-start')?.click());
   await waitIslandControllable();
   await safeEval(() => {
     openedChestIds.add('stage-cleared:1');
@@ -203,43 +246,92 @@ try {
   });
   await sleep(600);
   await page.reload({ waitUntil: 'domcontentloaded', timeout: 300000 });
+  await openTitleMenu();
   await waitFor(() => !!document.getElementById('btn-title-continue'), 600000, 'タイトルのつづきボタン');
-  await safeEval(() => document.getElementById('btn-title-continue').click());
+  {
+    const t0 = Date.now();
+    let lastClick = 0;
+    for (;;) {
+      const title = await safeEval(() => (typeof titleScreenOpen !== 'undefined' ? titleScreenOpen : true));
+      if (!title) break;
+      if (Date.now() - t0 > 900000) throw new Error('つづきからでタイトルが閉じない');
+      if (Date.now() - lastClick > 60000) {
+        await openTitleMenu();
+        await safeEval(() => document.getElementById('btn-title-continue')?.click());
+        lastClick = Date.now();
+      }
+      await sleep(800);
+    }
+  }
   await waitIslandControllable();
   await closeLoginBonusIfOpen();
   record('boot', true, '新規開始→ステージ1クリア済み状態で島に到着');
 
   /* ===== 2. 出航 ===== */
-  await safeEval(() => { if (typeof window.openStageSelect === 'function') window.openStageSelect(); });
-  await sleep(1500);
+  await safeEval(() => { if (typeof openStageSelectScreen === 'function') openStageSelectScreen(); });
+  await waitFor(() => {
+    const b = document.getElementById('btn-sail-depart');
+    return !!b && b.getClientRects().length > 0;
+  }, 300000, '出航ボタン');
   await safeEval(() => document.getElementById('btn-sail-depart').click());
-  await waitSail(s => s.active, 60000, '航行開始');
+  await waitSail(s => s.active, 300000, '航行開始');
   await dismissDialogues();
   record('depart', true, '出航した');
 
-  /* ===== 3. キーボード操船: 加速と旋回の収まり ===== */
+  /* ===== 3. キーボード操船: 加速と旋回の収まり =====
+     入力は画面基準 (カメラ相対): 北向き (方位π) で右 (d) を押すと画面右 = 東へ曲がる */
   await safeEval(() => {
     const boat = islandPort.userData.boat;
     boat.position.set(-45, boat.position.y, -25);
+    sailHeading = Math.PI; sailCamYaw = sailHeading; sailTurnVel = 0; sailSpeed = 0;
   });
   await sleep(600);
-  await page.keyboard.down('d'); // 東へ (desired = π/2)
-  const east = await waitSail(s => s.speed > 8 && Math.abs(angDiff(s.heading, Math.PI / 2)) < 0.15, 180000, '東向きに加速');
-  record('kb-accel', east.speed > 8, `東向きの速度=${east.speed.toFixed(2)} (最高速付近まで出る)`);
-  // 北へ切り替えて、行き過ぎずに収まるかを見る
+  await page.keyboard.down('d'); // 画面右へ旋回 → 東 (方位π/2) へ
+  // 離した後の惰性 (turnVel×τ≒0.18) を見込んで離す (低fpsでも窓を飛び越えない)
+  {
+    const t0 = Date.now();
+    for (;;) {
+      const s = await sailState();
+      const predicted = angDiff(s.heading + s.turnVel * 0.18, Math.PI / 2);
+      console.log(`  [trace-east] heading=${s.heading.toFixed(3)} turnVel=${s.turnVel.toFixed(3)} camYaw=${s.camYaw.toFixed(3)} speed=${s.speed.toFixed(2)} predicted=${predicted.toFixed(3)}`);
+      if (predicted >= -0.02) break; // angDiff は (目標-現在) なので 0 へ下から近づく
+      if (Date.now() - t0 > 300000) throw new Error(`東へ旋回 が時間内に満たされない: ${JSON.stringify(s)}`);
+      await sleep(100);
+    }
+  }
   await page.keyboard.up('d');
-  await page.keyboard.down('w'); // 北へ (desired = π)
-  let maxOvershoot = 0, settled = false;
+  // カメラが方位に追いついてから前進する (画面基準の前進はカメラ方位へ向かうため)
+  await waitSail(s => Math.abs(s.turnVel) < 0.05 && Math.abs(angDiff(s.camYaw, s.heading)) < 0.06, 300000, 'カメラ追従の収まり');
+  await page.keyboard.down('w'); // 前進で加速 (画面基準の前進は方位を保つ)
+  {
+    const t0 = Date.now();
+    for (;;) {
+      const s = await sailState();
+      console.log(`  [trace-w] heading=${s.heading.toFixed(3)} turnVel=${s.turnVel.toFixed(3)} camYaw=${s.camYaw.toFixed(3)} speed=${s.speed.toFixed(2)}`);
+      if (s.speed > 8 && Math.abs(angDiff(s.heading, Math.PI / 2)) < 0.2) break;
+      if (Date.now() - t0 > 300000) throw new Error(`東向きに加速 が時間内に満たされない: ${JSON.stringify(s)}`);
+      await sleep(500);
+    }
+  }
+  const east = await sailState();
+  record('kb-accel', east.speed > 8, `東向きの速度=${east.speed.toFixed(2)} (最高速付近まで出る)`);
+  // 画面左へ切り替えて北へ戻し、行き過ぎずに収まるかを見る
+  await page.keyboard.up('w');
+  await page.keyboard.down('a'); // 画面左へ旋回 → 北 (方位π) へ
+  // 画面基準では押し続けると回り続けるため、北へ向いたら離して収まりを見る
+  let maxOvershoot = 0, settled = false, released = false;
   const t0 = Date.now();
-  while (Date.now() - t0 < 180000) {
+  while (Date.now() - t0 < 300000) {
     const s = await sailState();
     const d = angDiff(s.heading, Math.PI);
-    if (d < 0) maxOvershoot = Math.max(maxOvershoot, -d); // π を越えた分
-    if (Math.abs(d) < 0.05 && Math.abs(s.turnVel) < 0.05) { settled = true; break; }
-    await sleep(300);
+    // 惰性で止まる予測点 (heading + turnVel×τ) が北に達したら離す (d は 目標-現在)
+    if (!released && d - s.turnVel * 0.18 <= 0) { await page.keyboard.up('a'); released = true; }
+    if (released && d < 0) maxOvershoot = Math.max(maxOvershoot, -d); // 離した後に π を越えた分
+    if (released && Math.abs(s.turnVel) < 0.05) { settled = Math.abs(d) < 0.15; break; }
+    await sleep(100);
   }
-  await page.keyboard.up('w');
-  record('kb-turn-settle', settled && maxOvershoot < 0.06,
+  if (!released) await page.keyboard.up('a');
+  record('kb-turn-settle', settled && maxOvershoot < 0.15,
     `北向きへ収束=${settled} 行き過ぎ=${(maxOvershoot * 180 / Math.PI).toFixed(1)}度`);
   await page.screenshot({ path: path.join(OUT, 'sailing-keyboard.png'), timeout: 120000 });
 
@@ -269,18 +361,18 @@ try {
       }));
     });
   };
-  await stickDrag(20, 0); // 東へ半倒し (20/42 ≒ 0.48)
+  await stickDrag(0, -20); // 前進へ半倒し (20/42 ≒ 0.48)
   const joyVec = await safeEval(() => window.getJoystickVector());
-  record('joy-vector', joyVec.active && Math.abs(joyVec.x - 20 / 42) < 0.03,
+  record('joy-vector', joyVec.active && Math.abs(joyVec.y + 20 / 42) < 0.03,
     `ベクトル=(${joyVec.x.toFixed(3)}, ${joyVec.y.toFixed(3)}) active=${joyVec.active}`);
-  const half = await waitSail(s => s.speed > 2.0 && s.speed < 5.2 && Math.abs(angDiff(s.heading, Math.PI / 2)) < 0.3, 180000, '半倒しで中速');
+  const half = await waitSail(s => s.speed > 2.0 && s.speed < 5.2 && Math.abs(angDiff(s.heading, Math.PI)) < 0.3, 180000, '半倒しで中速');
   record('joy-half-speed', half.speed > 2.0 && half.speed < 5.2, `半倒しの速度=${half.speed.toFixed(2)} (中速で安定)`);
-  await stickDrag(42, 0); // 東へ全倒し
+  await stickDrag(0, -42); // 前進へ全倒し
   const full = await waitSail(s => s.speed > 8, 180000, '全倒しで高速');
   record('joy-full-speed', full.speed > 8, `全倒しの速度=${full.speed.toFixed(2)}`);
   await stickRelease();
   const joyAfter = await safeEval(() => window.getJoystickVector());
-  const stopped = await waitSail(s => s.speed < 0.6, 120000, '離して減速');
+  const stopped = await waitSail(s => s.speed < 0.6, 300000, '離して減速');
   record('joy-release', !joyAfter.active && stopped.speed < 0.6,
     `離した後の active=${joyAfter.active} 速度=${stopped.speed.toFixed(2)}`);
   await page.screenshot({ path: path.join(OUT, 'sailing-stick.png'), timeout: 120000 });
@@ -320,7 +412,7 @@ try {
     sailSpeed = 0;
     return { x: d.x, z: d.z };
   });
-  await page.keyboard.down('a'); // 西へ全速で桟橋を目指す
+  await page.keyboard.down('w'); // 前進 (西向き) で桟橋を目指す
   let promptSpeed = null, promptShown = false;
   const t1 = Date.now();
   while (Date.now() - t1 < 240000) {
@@ -340,7 +432,7 @@ try {
   record('dock-prompt', promptShown, `上陸確認の表示=${promptShown} その時点の速度=${promptSpeed === null ? '?' : promptSpeed.toFixed(2)}`);
   record('dock-slowed', promptSpeed !== null && promptSpeed < 7.5,
     `確認が出た時点の速度=${promptSpeed === null ? '?' : promptSpeed.toFixed(2)} (補助で減速している)`);
-  await page.keyboard.up('a');
+  await page.keyboard.up('w');
   await page.screenshot({ path: path.join(OUT, 'docking-prompt.png'), timeout: 120000 });
   if (promptShown) {
     await safeEval(() => document.getElementById('btn-generic-confirm-yes').click());

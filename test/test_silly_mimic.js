@@ -121,8 +121,9 @@ console.log('--- 宝箱の分岐 ---');
   check('spawnChest: あほなミミックの判定が普通のミミックより先',
     spawnChestFn.indexOf('isSillyMimicChestId') !== -1
     && spawnChestFn.indexOf('isSillyMimicChestId') < spawnChestFn.indexOf('isMimicChestId'));
-  check('spawnChest: 金の宝箱・ボス報酬は対象外(判定の前に弾く)',
-    /!isGolden && !isBossReward && isSillyMimicChestId/.test(spawnChestFn));
+  check('spawnChest: ミミック化はブロンズだけ(金・銀・ボスの金は対象外)',
+    /rarity === 'bronze' && isSillyMimicChestId/.test(spawnChestFn)
+    && /rarity === 'bronze' && isMimicChestId/.test(spawnChestFn));
   const sillyChestFn = extractFunction(mazeSrc, 'function spawnSillyMimicChest');
   check('あほなミミックの宝箱: マーカーが普通のミミックと同じピンク(0xff5b75・見た目で区別できない)',
     sillyChestFn.includes('0xff5b75'));

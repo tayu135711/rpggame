@@ -587,7 +587,7 @@ function getLoreLockHint(name: string, index: number, uncatchable: boolean): str
     return proxy ? `${proxy}を もう一度 たおすと 開くよ` : 'もう一度 たおすと 開くよ';
   }
   switch (index) {
-    case 0: return 'つかまえると 開くよ';
+    case 0: return '弁当につめると 開くよ';
     case 1: return 'この子のレベルが 15になると 開くよ';
     case 2: return 'この子のレベルが 30になると 開くよ';
     case 3: return '食べると 開くよ';

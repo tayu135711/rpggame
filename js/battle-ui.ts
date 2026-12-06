@@ -549,22 +549,26 @@ function updateCommandUI(): void {
   const captureUses = (typeof captureUsesLeft === 'number') ? captureUsesLeft : 0;
   if (btnCapture) {
     if (!isTrainer) {
-      if (captureTextEl) captureTextEl.textContent = 'つかまえる';
-      btnCapture.title = 'なかまは つかまえられないよ';
+      if (captureTextEl) captureTextEl.textContent = '弁当につめる';
+      btnCapture.title = 'なかまは 弁当につめられないよ';
       btnCapture.classList.add('mp-short');
+      btnCapture.classList.remove('capture-uncatchable');
       btnCapture.disabled = true;
     } else if (uncatchable) {
       // 精霊の分身などは幻なので、そもそも「つかまえる」を選べないことを明示する(2026/07/28 追加)
-      if (captureTextEl) captureTextEl.textContent = 'つかまえられない';
+      if (captureTextEl) captureTextEl.textContent = '弁当につめられない';
       btnCapture.title = (currentStageNo === 1 && (typeof window.currentEnemy === 'function') && window.currentEnemy()?.isBoss)
-        ? 'ステージ1のボスは いまは つかまえられない'
-        : 'まぼろしの相手は つかまえられない';
+        ? 'ステージ1のボスは いまは 弁当につめられない'
+        : 'まぼろしの相手は 弁当につめられない';
       btnCapture.classList.add('mp-short');
+      // 2026/12/06 追加: 「弁当につめられない」は長いので、狭い画面では折り返して全部見せる
+      btnCapture.classList.add('capture-uncatchable');
       btnCapture.disabled = true;
     } else {
       // 残り回数をボタンに表示(2026/07/28 追加: 0になったらグレーアウトはsetActionButtons側で処理)
-      if (captureTextEl) captureTextEl.textContent = `つかまえる×${captureUses}`;
+      if (captureTextEl) captureTextEl.textContent = `弁当につめる×${captureUses}`;
       btnCapture.title = '';
+      btnCapture.classList.remove('capture-uncatchable');
       btnCapture.classList.toggle('mp-short', captureUses <= 0);
       btnCapture.disabled = captureUses <= 0;
     }
@@ -1472,7 +1476,9 @@ function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = fals
   const battleTitleEl = document.getElementById('battle-title');
   if (battleTitleEl) {
     // 2026/12/03 追加(df): 迷宮のトレーナー戦は、トレーナーの名前で勝負をしかけてきたと出す
-    battleTitleEl.textContent = (enemy as any).isTrainerBattle
+    battleTitleEl.textContent = (enemy as any).isSeaEncounter
+      ? `てき船が あらわれた！ ${enemy.type.name} たち`
+      : (enemy as any).isTrainerBattle
       ? `トレーナーの${(enemy as any).trainerName || ''}が 勝負を しかけてきた！`
       : enemy.isBoss
       ? `ボスが たちふさがった！ ${enemy.type.name}`
@@ -1486,6 +1492,9 @@ function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = fals
       enemy.type.name + (enemy.isBoss ? '(ボス)' : '');
   }
   log('戦闘開始！');
+  // 2026/12/06 追加(装備拡充): 効果つき装備の戦闘開始効果 (栄養素+1・バフ) を
+  // リセット直後に適用する。対戦 (PvP) は別系統なのでここは通らない。
+  if (typeof window.applyBattleStartEquipEffects === 'function') window.applyBattleStartEquipEffects();
   if (typeof window.SFX !== 'undefined') {
     if (enemy.isBoss && typeof window.SFX.bossAppear === 'function') {
       window.SFX.bossAppear();
@@ -1944,6 +1953,8 @@ function endBattle(): void {
   const graceMs = typeof window.ENCOUNTER_GRACE_MS === 'number' ? window.ENCOUNTER_GRACE_MS : 3000;
   encounterGraceUntil = performance.now() + graceMs;
   resumeExplorationBgm();
+  // 2026/12/06 追加: 海上戦闘なら、文脈を戻して航行画面へ復帰させる (対象外では何もしない)
+  if (typeof window !== 'undefined' && typeof (window as any).onSeaBattleEnd === 'function') (window as any).onSeaBattleEnd();
 }
 window.endBattle = endBattle;
 
@@ -2250,7 +2261,7 @@ function showEvolutionModal(entry: LevelUpResult, onComplete: () => void): void 
   if (closeBtn) closeBtn.style.display = 'none';
   modal.style.display = 'flex';
 
-  if (typeof window.SFX !== 'undefined' && typeof window.SFX.gacha === 'function') window.SFX.gacha();
+  if (typeof window.SFX !== 'undefined' && typeof window.SFX.fanfare === 'function') window.SFX.fanfare();
 
   // 1.8秒後、変身（ホワイトアウト・姿の切り替え・ファンファーレ）
   setTimeout(() => {
@@ -3703,6 +3714,9 @@ function finishRoundBookkeeping(): void {
       gameOverReturnTimeout = null;
       // 2026/12/02 追加(技ログ): 負けを控えてから戦闘を終える。OFFなら何もしない。
       if (typeof window !== 'undefined' && typeof window.skillLogSetOutcome === 'function') window.skillLogSetOutcome('lose');
+      // 2026/12/06 追加: 海上戦闘中の全滅は、島へ戻る前に航行を畳む (対象外では何もしない)
+      if (typeof window !== 'undefined' && typeof (window as any).onSeaBattleWipe === 'function') (window as any).onSeaBattleWipe();
+
       endBattle();
       hideGameOverOverlay(false); // 島へ戻る演出なので、ゆっくりフェードアウトさせる
       if (typeof window.openIslandOverlay === 'function') window.openIslandOverlay();
@@ -3740,6 +3754,9 @@ function finishRoundBookkeeping(): void {
     });
     updateAllyHpList();
   }
+  // 2026/12/06 追加(装備拡充): 効果つき装備の継続回復 (うるおいの首飾り) を
+  // 継続ダメージの直後に適用する。対戦 (PvP) は別系統なのでここは通らない。
+  if (typeof window.applyEquipRegenTick === 'function') window.applyEquipRegenTick();
   // 敵にかかった攻撃力低下のターン経過
   battleState.enemies.forEach((e: BattleEnemy) => {
     if ((e.atkDebuffTurns || 0) > 0) {

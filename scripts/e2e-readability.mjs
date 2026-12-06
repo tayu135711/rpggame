@@ -441,7 +441,6 @@ for (const vp of VIEWPORTS) {
         if (!hint) break;
         await sleep(500);
       }
-      await page.evaluate(() => { if (typeof renderIslandWeatherLine === 'function') renderIslandWeatherLine(); });
       await sleep(350);
       await measure('island', '島HUD', '#island-overlay');
     }

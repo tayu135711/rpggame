@@ -534,7 +534,7 @@ function buildIslandFountain() {
   return g;
 }
 
-/** ガチャの建物 (青い屋根、ダイヤの看板) */
+/** 食材合成屋の建物 (青い屋根。旧ガチャの建物を転用) */
 function buildShopBuilding() {
   const g = new THREE.Group();
   const wallMat = new THREE.MeshStandardMaterial({ color: 0x3f6fb0, flatShading: true, roughness: 0.9 });
@@ -567,7 +567,7 @@ function buildShopBuilding() {
   diamond.position.set(0, 1.35, 1.05);
   g.add(diamond);
 
-  const sign = buildSignboard('ガチャ', '#eaf3ff');
+  const sign = buildSignboard('合成', '#eaf3ff');
   sign.position.set(0, 1.85, 1.02);
   g.add(sign);
 
@@ -739,6 +739,34 @@ function buildPortDock() {
   boom.position.set(0.03, 0.95, -0.21);
   boom.rotation.x = -1.25;
   boat.add(boom);
+
+  // 2026/12/06 追加: 両舷のオール (3本ずつ)。大砲パーツ (z=-0.38/0.34) と
+  // 重ならない位置に置く。漕ぐ動きは sailing.ts が速度に連動して付ける。
+  // 停泊中は刃が水面すれすれの休止姿勢 (dip 0.30) で止まる。
+  const oars: Array<{ pivot: any; side: number }> = [];
+  [-1, 1].forEach((side) => {
+    [-0.72, -0.02, 0.68].forEach((oz) => {
+      const pivot = new THREE.Group();
+      pivot.position.set(side * 0.48, 0.40, oz);
+      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.030, 1.15, 6), keelMat);
+      shaft.rotation.z = Math.PI / 2;
+      shaft.position.x = side * 0.50;
+      shaft.castShadow = true;
+      pivot.add(shaft);
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.02, 0.12), deckMat);
+      blade.position.x = side * 1.02;
+      blade.castShadow = true;
+      pivot.add(blade);
+      const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.07, 6), mastMat);
+      collar.rotation.z = Math.PI / 2;
+      collar.position.x = side * 0.05;
+      pivot.add(collar);
+      pivot.rotation.z = -side * 0.30;
+      boat.add(pivot);
+      oars.push({ pivot, side });
+    });
+  });
+  boat.userData.oars = oars;
 
   // 2026/12/04 追加(段階5): 船の成長(applyBoatGrowthTier)で調整する部品への参照を控える。
   // 成長部品のグループと現在の段階もここに持つ(セーブには保存しない。拡張レベルから導く)。

@@ -740,15 +740,12 @@ function runExBossVictorySequence(captured: boolean, exIdx: number) {
     // 2026/11/10 修正(バグ): 以前はEXボス5体が同じ宝箱ID(stage10-boss-reward-chest)を共有していたため、
     // 1体目の宝箱を開けると2体目以降の宝箱が出なくなっていた。それでも「開けると祭壇にもどれるよ」と案内して
     // 宝箱を待つ(保険タイマー3分)ので、祭壇へ戻れなかった。EXボスごとに別IDにし、出なかったときは宝箱なしの帰還にする。
+    // 2026/12/06 変更(宝箱レア度): 試練の金の宝箱は再挑戦でも出現する (装備1品)。
     chestSpawned = spawnChest(0, -8, true, `stage10-ex${exIdx}-boss-reward-chest`, true) !== false;
     if (chestSpawned) {
       showToast(captured
-        ? `${ex.name}を つかまえた！ 金の宝箱が出現した！ 開けると祭壇にもどれるよ`
+        ? `${ex.name}を 弁当につめた！ 金の宝箱が出現した！ 開けると祭壇にもどれるよ`
         : `${ex.name}を たおした！ 金の宝箱が出現した！ 開けると祭壇にもどれるよ`);
-    } else {
-      showToast(captured
-        ? `${ex.name}を つかまえた！ (金の宝箱は もう取っているよ)`
-        : `${ex.name}を たおした！ (金の宝箱は もう取っているよ)`);
     }
   }
   // 2026/10/23 修正(バグ): 以前は「撃破の瞬間から15秒後」に固定で祭壇へ戻していた。勝利ポーズ→レベルアップ→

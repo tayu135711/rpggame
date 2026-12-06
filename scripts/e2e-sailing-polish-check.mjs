@@ -95,7 +95,7 @@ async function openStageSelectViaPort(timeoutMs = 180000) {
   for (;;) {
     if (Date.now() - t0 > timeoutMs) {
       // 高負荷で歩行が間に合わない場合の予備経路: 直接開いて少し待つ
-      await page.evaluate(() => { if (typeof window.openStageSelect === 'function') window.openStageSelect(); });
+      await page.evaluate(() => { if (typeof openStageSelectScreen === 'function') openStageSelectScreen(); });
       for (let i = 0; i < 30; i++) {
         const opened = await page.evaluate(() => {
           const el = document.getElementById('stage-select-screen');
@@ -156,6 +156,8 @@ async function selectStageByNo(no) {
 try {
   /* ===== 1. 新規開始 → ステージ1クリア済みを仕込んでリロード ===== */
   await page.goto(BASE + 'index.html', { waitUntil: 'load', timeout: 120000 });
+  await page.waitForSelector('#title-tap-start', { state: 'visible', timeout: 300000 }).catch(() => {});
+  await page.evaluate(() => { const t = document.getElementById('title-tap-start'); if (t) t.click(); }).catch(() => {});
   await page.waitForSelector('#btn-title-new', { state: 'visible', timeout: 60000 });
   await page.evaluate(() => document.getElementById('btn-title-new').click());
   // 高負荷環境では確認ダイアログの出現が遅れることがあるため、長めに待つ
@@ -189,6 +191,8 @@ try {
   });
   await sleep(600);
   await page.reload({ waitUntil: 'load', timeout: 120000 });
+  await page.waitForSelector('#title-tap-start', { state: 'visible', timeout: 300000 }).catch(() => {});
+  await page.evaluate(() => { const t = document.getElementById('title-tap-start'); if (t) t.click(); }).catch(() => {});
   await page.waitForSelector('#btn-title-continue', { state: 'visible', timeout: 60000 });
   await page.evaluate(() => document.getElementById('btn-title-continue').click());
   await waitIslandControllable();
@@ -217,7 +221,7 @@ try {
     `一覧の文言=「${masked.listText}」 class=「${masked.listClass}」`);
   record('masked-detail', masked.title === '2. ？？？' && masked.mapLabel === '？？？' && !masked.previewHasImage && !masked.lvBadgeShown,
     `タイトル=「${masked.title}」 マップ名=「${masked.mapLabel}」 風景画像=${masked.previewHasImage} 推奨Lv表示=${masked.lvBadgeShown}`);
-  record('masked-enemies', masked.enemyText.includes('船で見つけると') && !masked.enemyText.includes('大福おばけ') && !masked.enemyText.includes('たい焼き忍者'),
+  record('masked-enemies', masked.enemyText === '？？？' && !masked.enemyText.includes('大福おばけ') && !masked.enemyText.includes('たい焼き忍者'),
     `敵リスト=「${masked.enemyText}」`);
   record('masked-desc', masked.desc.startsWith('⛵'),
     `説明文=「${masked.desc}」`);

@@ -67,6 +67,7 @@ return code
 .replace(/: \{[^}]*\} \{/g, ' {') // 戻り値のオブジェクト型
 .replace(/: \{[^}]*\}/g, '') // 引数のオブジェクト型
 .replace(/: string \| null \| undefined/g, '')
+.replace(/: string \| null/g, '') // 2026/12/06 追加(タイトル作り込み): お知らせカード化で増えた型注釈
 .replace(/: string\[\]/g, '')
 .replace(/: Fighter \| null \| undefined/g, '')
 .replace(/: Fighter/g, '')

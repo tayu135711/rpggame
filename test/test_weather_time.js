@@ -369,6 +369,21 @@ check('島: オープニングカットシーン中は雰囲気を触らない',
   ctx.openingCutscenePlaying = false;
   return ctx.islandHemi.intensity === 0.67;
 })());
+check('島: タイトル表示中は夜・雨でも昼の明るさになる', (() => {
+  ctx.titleScreenOpen = true;
+  setClock(22, 'rainy');
+  wcall('applyIslandAtmosphere()');
+  const day = approx(ctx.islandHemi.intensity, 0.67) && approx(ctx.islandSun.intensity, 0.55)
+    && ctx.islandScene.background.getHex() === 0x87b5d6
+    && wcall('islandStreetlightGlows[0].color.getHex()') === 0x8a7a5a;
+  return day;
+})());
+check('島: タイトルを閉じると実時刻の雰囲気に戻る', (() => {
+  ctx.titleScreenOpen = false;
+  setClock(22, 'sunny');
+  wcall('applyIslandAtmosphere()');
+  return approx(ctx.islandHemi.intensity, 0.67 * 0.6) && approx(ctx.islandSun.intensity, 0.55 * 0.55);
+})());
 wcall('mountIslandFireflies()');
 check('ホタル: 24匹いる', wcall('islandFireflies.geometry.getAttribute(\'position\').array.length') === 24 * 3);
 check('ホタル: 昼は見えない', (() => { wcall('updateFireflies(0.1, 0)'); return wcall('islandFireflies.visible') === false; })());
@@ -388,33 +403,24 @@ check('夜の釣り場: 昼は見えない', (() => { wcall('updateNightFishingS
 check('夜の釣り場: 夜は見える', (() => { wcall('updateNightFishingSpot(0.1, 1)'); return wcall('nightFishingSpotMarker.visible') === true; })());
 check('夜の釣り場: 夜だけ有効', wcall('isNightFishingSpotActive()') === (wcall('getGameTimeSlot()') === 'evening'));
 
-console.log('-- 島の天気・時間帯の表示 --');
-wcall('renderIslandWeatherLine()');
-check('天気の表示: 天気と時間帯とヒントが出る', weatherEl.textContent.includes('・') && weatherEl.textContent.includes('—') && weatherEl.textContent.length > 5);
-check('天気の表示: 雨の日は釣りのヒント', (() => {
-  setClock(12, 'rainy');
-  wcall('renderIslandWeatherLine()');
-  return weatherEl.textContent.includes('あめ') && weatherEl.textContent.includes('釣り');
-})());
-check('天気の表示: 晴れの日は足取りのヒント', (() => {
-  setClock(12, 'sunny');
-  wcall('renderIslandWeatherLine()');
-  return weatherEl.textContent.includes('はれ') && weatherEl.textContent.includes('足取り');
-})());
-check('天気の表示: くもりの日は視界と足のヒントが出る(移動0.95倍の説明漏れ対策)', (() => {
+console.log('-- 天気・時間帯の常時表示は廃止(2026/12/06) --');
+check('天気の表示: 表示関数 renderIslandWeatherLine が無い', wcall('typeof renderIslandWeatherLine') === 'undefined');
+check('天気の表示: 毎フレーム更新しても表示要素へ書き込まない', (() => {
   setClock(12, 'cloudy');
-  wcall('renderIslandWeatherLine()');
-  return weatherEl.textContent.includes('くもり') && weatherEl.textContent.includes('見つかりにくい') && weatherEl.textContent.includes('おそい');
+  wcall('updateWeatherTime(0.016)');
+  return weatherEl.textContent === '';
 })());
-check('天気の表示: 雨の日は足と視界のヒントも出る(移動0.9倍・視界0.9倍の説明漏れ対策)', (() => {
+check('天気の効果は残る: くもりは移動0.95倍・視界0.8倍', (() => {
+  setClock(12, 'cloudy');
+  return wcall('getWeatherMoveSpeedMult()') === 0.95 && wcall('getWeatherVisionMult()') === 0.8;
+})());
+check('天気の効果は残る: 雨は移動0.9倍・視界0.9倍', (() => {
   setClock(12, 'rainy');
-  wcall('renderIslandWeatherLine()');
-  return weatherEl.textContent.includes('あめ') && weatherEl.textContent.includes('釣り') && weatherEl.textContent.includes('おそい') && weatherEl.textContent.includes('見つかりにくい');
+  return wcall('getWeatherMoveSpeedMult()') === 0.9 && wcall('getWeatherVisionMult()') === 0.9;
 })());
-check('天気の表示: 夜は闇の敵のヒント', (() => {
-  setClock(22, 'sunny');
-  wcall('renderIslandWeatherLine()');
-  return weatherEl.textContent.includes('よる') && weatherEl.textContent.includes('闇の敵');
+check('天気の効果は残る: 晴れは移動1.05倍', (() => {
+  setClock(12, 'sunny');
+  return wcall('getWeatherMoveSpeedMult()') === 1.05;
 })());
 
 console.log('-- 天気・時間帯による敵の置き換え --');
@@ -628,14 +634,9 @@ check('読み込み: legacyScripts に weather-time.ts がある', mainTsSrc.inc
 check('読み込み: sw.js のプリキャッシュに weather-time.js がある', swSrc.includes("'./js/weather-time.js'"));
 check('読み込み: weather-time.ts が island-scene.ts より先に読まれる',
   mainTsSrc.indexOf("'js/weather-time.ts'") < mainTsSrc.indexOf("'js/island-scene.ts'"));
-check('表示: index.html に天気の表示欄がある', indexHtml.includes('id="island-weather-line"'));
-check('表示: 天気の表示のCSSがある(変数だけを使う)', (() => {
-  const start = cssSrc.indexOf('#island-weather-line {');
-  if (start < 0) return false;
-  const end = cssSrc.indexOf('}', start);
-  const block = cssSrc.slice(start, end);
-  return block.includes('var(--ink)') && block.includes('var(--paper)') && !/#[0-9a-fA-F]{3,6}/.test(block);
-})());
+check('表示: index.html に天気の表示欄がない(2026/12/06 廃止)', !indexHtml.includes('id="island-weather-line"'));
+check('表示: 天気ピルのCSSルールがない', !cssSrc.includes('#island-weather-line {') && !cssSrc.includes('#island-weather-line:empty'));
+check('表示: weather-time.ts に天気表示の描画コードがない', !weatherSrc.includes('renderIslandWeatherLine') && !weatherSrc.includes('island-weather-line'));
 check('テスト: package.json のチェーンに新規テストがある', packageJson.includes('test/test_weather_time.js'));
 
 console.log(`\n${passed} passed, ${failed} failed`);

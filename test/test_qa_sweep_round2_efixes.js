@@ -177,7 +177,7 @@ console.log('--- Q-01: 代表的な実行時ガードの再確認 ---');
 check('battle-effects: ビーム/斬撃とも points が空なら return する', (read('js/battle-effects.ts').match(/if \(points\.length === 0\) return;/g) || []).length >= 2);
 check('battle-coop: retarget は次の敵が無ければ return し target を null にしない', read('js/battle-coop.ts').includes('if (!next) return false;'));
 check('battle-coop: 開始時に target が無ければ通常総攻撃へ逃げる', read('js/battle-coop.ts').includes('if (!element || !target || !tMesh'));
-check('island-shop: ガチャの type は pool が空でないことを確認してから取る', read('js/island-shop.ts').includes('if (!pool.length)') && read('js/island-shop.ts').includes('const type = pool[Math.floor'));
+check('island-shop: ガチャ削除後も栄養装備の購入は残高チェックをしてから減算する', read('js/island-shop.ts').includes('function buyNutritionEquip(') && read('js/island-shop.ts').indexOf('diamonds < price') < read('js/island-shop.ts').indexOf('diamonds -= price'));
 check('battle-commands: ムキムキマン加入は if (type) の内側で captureBaseHp を使う', /if \(type\) \{\n\s+const captureBaseHp/.test(read('js/battle-commands.ts')));
 check('maze-generate: 仲良しペアのマーカーは talk へのフォールバックがある', read('js/maze-generate.ts').includes('PAIR_EVENT_MARKERS[kind] || PAIR_EVENT_MARKERS.talk'));
 

@@ -41,9 +41,12 @@ const DECORATION_ITEM_DEFS: DecorationItemDef[] = [
   // 2026/12/03 追加(cz・デコレ刷新): 既存モデル流用で10種追加、かざれる種類を17種に拡大。
   // どうぐやで買える6種(50〜100コイン)、宝箱だけのレア家具3種、ダイヤショップ限定1種。
   // 2026/12/06 変更(宝箱見直し Phase 1): 宝箱から家具が出る仕組みは廃止。
-  // レア家具3種は入手先を移行した(キャンディケーン=どうぐやの高額枠100コイン)。
-  // 2026/12/06 変更(おまつり削除): カップケーキ・光るキノコは入手先を宝箱へ移した
-  // (宝箱側の配線は宝箱見直しが入れる)。既に持っている分はそのまま使える。
+  // レア家具3種は入手先を移行した(カップケーキ・光るキノコ=おまつり特別屋台の実り交換、
+  // キャンディケーン=どうぐやの高額枠100コイン)。既に持っている分はそのまま使える。
+  // 2026/12/06 変更(宝箱レア度): 家具は金の宝箱から出るようになった (全18種・未所持優先)。
+  // おまつり実り交換・ボスラッシュ・ダイヤショップ限定だった4種は宝箱入手に移行。
+  // どうぐやの家具販売はそのまま残す (価格不変)。
+
   { key: 'palmtree',    label: 'ヤシの木',       build: () => buildPalmTree(0, 0, 1), icon: '🌴', price: 60, theme: '自然', source: 'shop', starter: false },
   { key: 'rock',        label: '岩',           build: () => buildRockClusterProp(), icon: '🪨', price: 50, theme: '自然', source: 'shop', starter: false },
   { key: 'berrybush',   label: 'ベリーの木',   build: () => buildBerryBushProp(),  icon: '🫐', price: 80, theme: '自然', source: 'shop', starter: false },
@@ -55,9 +58,11 @@ const DECORATION_ITEM_DEFS: DecorationItemDef[] = [
   { key: 'glowmushroom', label: '光るキノコ',  build: () => buildGlowMushroomClusterProp(), icon: '🍄', price: 0, theme: '自然', source: 'chest', starter: false },
   // ウィルオウィスプは人魂の光だけのモデルなので、地面に置くと半分埋まって見える。
   // 浮かせたラッパーに入れて、ほたるのように空中で光る家具にする。
-  { key: 'willowisp',  label: 'ウィルオウィスプ', build: () => { const inner = buildWillOWispProp(); const g = new THREE.Group(); inner.position.y = 0.9; g.add(inner); return g; }, icon: '🔮', price: 0, theme: 'ふしぎ', source: 'diamond', starter: false },
-  // 2026/12/06 変更(ボスラッシュ撤廃): 入手先を宝箱へ移した(宝箱側の配線は宝箱見直しが入れる)。
+  { key: 'willowisp',  label: 'ウィルオウィスプ', build: () => { const inner = buildWillOWispProp(); const g = new THREE.Group(); inner.position.y = 0.9; g.add(inner); return g; }, icon: '🔮', price: 0, theme: 'ふしぎ', source: 'chest', starter: false },
+  // 2026/12/03 追加(dn・ボスラッシュ): ラッシュ限定の家具。マイルストーン(5連勝・EX制覇)でもらえる。
   // 「全種類集めた」マイルストーンの対象にも入る(宝箱レア・ダイヤ限定と同じ扱い)。
+  // 2026/12/06 変更(宝箱レア度): 入手先は金の宝箱に移行 (ボスラッシュ廃止に伴う付け替え)。
+
   { key: 'trophy',     label: 'トロフィー',     build: () => buildTrophyProp(),    icon: '🏆', price: 0,  theme: 'ふしぎ', source: 'chest', starter: false },
 ];
 
@@ -84,11 +89,52 @@ window.grantDecorationItem = grantDecorationItem;
 function getDecorationSourceHint(def: DecorationItemDef): string {
   switch (def.source) {
     case 'shop': return 'どうぐやで買えるよ';
-    case 'chest': return 'ステージの宝箱から出るよ';
+    case 'chest': return '金の宝箱から出るよ';
     case 'diamond': return 'ダイヤショップ限定だよ';
     default: return '';
   }
 }
+
+/**
+ * 2026/12/06 追加(宝箱レア度): その家具を今いくつ持っているか (在庫＋配置済み)。
+ * 金の宝箱の家具抽選で「未所持かどうか」の判定に使う。
+ */
+function getDecorationOwnedCount(itemKey: string): number {
+  let count = (typeof decorationInventory !== 'undefined') ? (decorationInventory[itemKey] || 0) : 0;
+  if (typeof placedDecorations !== 'undefined' && placedDecorations) {
+    Object.values(placedDecorations).forEach(k => { if (k === itemKey) count++; });
+  }
+  return count;
+}
+window.getDecorationOwnedCount = getDecorationOwnedCount;
+
+/**
+ * 2026/12/06 追加(宝箱レア度): 金の宝箱から出す家具を1つ抽選する。
+ * 全18種が対象。まだ持っていない種類があれば、その中から出す (集め切りやすくするため)。
+ * 全種類持っていれば、全種類から出す (家具は複数所持できるので重複も無駄にならない)。
+ */
+function rollChestFurnitureKey(): string | null {
+  if (!Array.isArray(DECORATION_ITEM_DEFS) || DECORATION_ITEM_DEFS.length === 0) return null;
+  const unowned = DECORATION_ITEM_DEFS.filter(d => getDecorationOwnedCount(d.key) === 0);
+  const pool = unowned.length ? unowned : DECORATION_ITEM_DEFS;
+  // 宝箱でしか手に入らない4種 (おまつり・ボスラッシュ・ダイヤ限定だった家具) は
+  // 金の宝箱28個×55%の範囲で集め切れるよう、未所持プールで3倍出やすくする
+  // (均等だと4種そろう確率が約55%、3倍で約91%。2026/12/06 宝箱レア度)
+  let totalWeight = 0;
+  const weights = pool.map(d => {
+    const w = (unowned.length && d.source === 'chest') ? 3 : 1;
+    totalWeight += w;
+    return w;
+  });
+  let roll = Math.random() * totalWeight;
+  for (let i = 0; i < pool.length; i++) {
+    roll -= weights[i]!;
+    if (roll <= 0) return pool[i]!.key;
+  }
+  const picked = pool[pool.length - 1];
+  return picked ? picked.key : null;
+}
+window.rollChestFurnitureKey = rollChestFurnitureKey;
 
 // 見た目の大きさに合わせた歩行障害物半径。全家具を同じ半径にすると、
 // デコ部屋やパラソルのような大きい家具で通り抜けたり、小物の周りで
@@ -179,35 +225,20 @@ let decorationFreeMeshes: Record<string, any> = {};    // freeId -> じゆう配
 let decorationSelectedSlotId: string | null = null;
 let decorationSelectedMovableId: string | null = null;
 let decorationSelectedFreeId: string | null = null;
-let decorationMoveSourceSlotId: string | null = null;
-let decorationMoveSourceMovableId: string | null = null;
-let decorationMoveSourceFreeId: string | null = null;
 let freeDecorationSeq = 0; // じゆう配置のID採番(再読込時は既存IDの最大値から再開する)
 let decorationEditorCameraActive = false;
 let decorationEditorPointerBound = false;
+let decorationSelectionRing: any = null;
+let decorationEditorPulseTime = 0;
+let decorationSessionChanged = false;
+let decorationLastSaveOk = true;
 
 function setDecorationEditorSelection(slotId: string | null): void {
   decorationSelectedSlotId = slotId;
   decorationSelectedMovableId = null;
   decorationSelectedFreeId = null;
-  Object.keys(decorationSlotMarkers).forEach(id => {
-    decorationSlotMarkers[id].scale.setScalar(id === slotId ? 1.28 : 1);
-  });
-  const selectionEl = document.getElementById('decoration-editor-selection');
-  const moveBtn = document.getElementById('btn-decoration-editor-move') as HTMLElement | null;
-  const removeBtn = document.getElementById('btn-decoration-editor-remove') as HTMLElement | null;
-  if (!slotId) {
-    if (selectionEl) selectionEl.textContent = 'スポットをえらんでね';
-    if (moveBtn) moveBtn.style.display = 'none';
-    if (removeBtn) removeBtn.style.display = 'none';
-    return;
-  }
-  const slot = DECORATION_SLOTS.find(s => s.id === slotId);
-  const placedKey = slot ? placedDecorations[slot.id] : null;
-  const itemDef = placedKey ? DECORATION_ITEM_DEFS.find(def => def.key === placedKey) : null;
-  if (selectionEl) selectionEl.textContent = itemDef ? `${slot?.label}：${itemDef.label}` : `${slot?.label}：なにもない`;
-  if (moveBtn) moveBtn.style.display = itemDef ? 'inline-flex' : 'none';
-  if (removeBtn) removeBtn.style.display = itemDef ? 'inline-flex' : 'none';
+  updateDecorationSelectionRing();
+  updateDecorationEditorUI();
 }
 
 function getDecorationMovableTargets(): Array<{ id: string; label: string; x: number; z: number; radius: number }> {
@@ -319,16 +350,8 @@ function setDecorationMovableSelection(id: string | null): void {
   decorationSelectedSlotId = null;
   decorationSelectedMovableId = id;
   decorationSelectedFreeId = null;
-  Object.keys(decorationSlotMarkers).forEach(slotId => {
-    decorationSlotMarkers[slotId].scale.setScalar(1);
-  });
-  const selectionEl = document.getElementById('decoration-editor-selection');
-  const moveBtn = document.getElementById('btn-decoration-editor-move') as HTMLElement | null;
-  const removeBtn = document.getElementById('btn-decoration-editor-remove') as HTMLElement | null;
-  const target = id ? getDecorationMovableTargets().find(item => item.id === id) : null;
-  if (selectionEl) selectionEl.textContent = target ? `${target.label}（移動できます）` : 'スポットをえらんでね';
-  if (moveBtn) moveBtn.style.display = target ? 'inline-flex' : 'none';
-  if (removeBtn) removeBtn.style.display = 'none';
+  updateDecorationSelectionRing();
+  updateDecorationEditorUI();
 }
 
 /** じゆう配置した飾りの選択。スポット・可動物の選択と相互に切り替わる */
@@ -336,17 +359,235 @@ function setDecorationFreeSelection(id: string | null): void {
   decorationSelectedSlotId = null;
   decorationSelectedMovableId = null;
   decorationSelectedFreeId = id;
-  Object.keys(decorationSlotMarkers).forEach(slotId => {
-    decorationSlotMarkers[slotId].scale.setScalar(1);
-  });
+  updateDecorationSelectionRing();
+  updateDecorationEditorUI();
+}
+
+function clearDecorationSelection(): void {
+  decorationSelectedSlotId = null;
+  decorationSelectedMovableId = null;
+  decorationSelectedFreeId = null;
+  updateDecorationSelectionRing();
+  updateDecorationEditorUI();
+}
+
+type DecorationSelectionInfo =
+  | { kind: 'slot'; slotId: string; label: string; x: number; z: number; radius: number; canRotate: boolean; canRemove: boolean }
+  | { kind: 'free'; freeId: string; label: string; x: number; z: number; radius: number; canRotate: boolean; canRemove: boolean }
+  | { kind: 'movable'; movableId: string; label: string; x: number; z: number; radius: number; canRotate: boolean; canRemove: boolean };
+
+function getDecorationSelectionInfo(): DecorationSelectionInfo | null {
+  if (decorationSelectedSlotId) {
+    const slot = DECORATION_SLOTS.find(s => s.id === decorationSelectedSlotId);
+    if (!slot) return null;
+    const itemKey = placedDecorations[slot.id];
+    const itemDef = itemKey ? getDecorationItemDef(itemKey) : null;
+    return {
+      kind: 'slot',
+      slotId: slot.id,
+      label: itemDef ? itemDef.label : slot.label,
+      x: slot.x,
+      z: slot.z,
+      radius: itemKey ? getDecorationObstacleRadius(itemKey) : 0.75,
+      canRotate: !!itemDef,
+      canRemove: !!itemDef,
+    };
+  }
+  if (decorationSelectedFreeId) {
+    const rec = freeDecorations.find(item => item.id === decorationSelectedFreeId);
+    if (!rec) return null;
+    const itemDef = getDecorationItemDef(rec.itemKey);
+    return {
+      kind: 'free',
+      freeId: rec.id,
+      label: itemDef ? itemDef.label : 'かざり',
+      x: rec.x,
+      z: rec.z,
+      radius: getDecorationObstacleRadius(rec.itemKey),
+      canRotate: true,
+      canRemove: true,
+    };
+  }
+  if (decorationSelectedMovableId) {
+    const target = getDecorationMovableTargets().find(item => item.id === decorationSelectedMovableId);
+    if (!target) return null;
+    return { kind: 'movable', movableId: target.id, label: target.label, x: target.x, z: target.z, radius: target.radius, canRotate: false, canRemove: false };
+  }
+  return null;
+}
+
+function buildDecorationSelectionRing(): any {
+  const group = new THREE.Group();
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(0.86, 1, 48),
+    new THREE.MeshBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0.95, side: THREE.DoubleSide, depthWrite: false })
+  );
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.055;
+  group.add(ring);
+  const disc = new THREE.Mesh(
+    new THREE.CircleGeometry(0.86, 48),
+    new THREE.MeshBasicMaterial({ color: 0xffd166, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false })
+  );
+  disc.rotation.x = -Math.PI / 2;
+  disc.position.y = 0.045;
+  group.add(disc);
+  group.visible = false;
+  return group;
+}
+
+function updateDecorationSelectionRing(): void {
+  if (!decorationSelectionRing) {
+    decorationSelectionRing = buildDecorationSelectionRing();
+    islandScene.add(decorationSelectionRing);
+  }
+  const info = getDecorationSelectionInfo();
+  const placementActive = typeof decorationPlacementActive !== 'undefined' && decorationPlacementActive;
+  if (!decorationModeActive || !info || placementActive) {
+    decorationSelectionRing.visible = false;
+    return;
+  }
+  decorationSelectionRing.visible = true;
+  decorationSelectionRing.position.set(info.x, 0, info.z);
+  decorationSelectionRing.scale.setScalar(info.radius + 0.28);
+}
+
+function getDecorationPlacementStep(): number {
+  if (typeof decorationPlacementActive !== 'undefined' && decorationPlacementActive) {
+    return (typeof decorationPlacementValid !== 'undefined' && decorationPlacementValid) ? 3 : 2;
+  }
+  if (typeof decorationPickerOpen !== 'undefined' && decorationPickerOpen) return 1;
+  return getDecorationSelectionInfo() ? 2 : 1;
+}
+
+function updateDecorationEditorUI(): void {
+  const toolbarEl = document.getElementById('decoration-editor-toolbar');
   const selectionEl = document.getElementById('decoration-editor-selection');
+  const statusEl = document.getElementById('decoration-editor-status');
+  const saveEl = document.getElementById('decoration-save-state');
+  const pickBtn = document.getElementById('btn-decoration-editor-pick') as HTMLElement | null;
   const moveBtn = document.getElementById('btn-decoration-editor-move') as HTMLElement | null;
+  const rotateBtn = document.getElementById('btn-decoration-editor-rotate') as HTMLElement | null;
   const removeBtn = document.getElementById('btn-decoration-editor-remove') as HTMLElement | null;
-  const rec = id ? freeDecorations.find(item => item.id === id) : null;
-  const itemDef = rec ? DECORATION_ITEM_DEFS.find(def => def.key === rec.itemKey) : null;
-  if (selectionEl) selectionEl.textContent = rec ? `${itemDef ? itemDef.label : 'かざり'}（じゆう配置・移動できます）` : 'スポットをえらんでね';
-  if (moveBtn) moveBtn.style.display = rec ? 'inline-flex' : 'none';
-  if (removeBtn) removeBtn.style.display = rec ? 'inline-flex' : 'none';
+  const deselectBtn = document.getElementById('btn-decoration-editor-deselect') as HTMLElement | null;
+  const undoBtn = document.getElementById('btn-decoration-editor-undo') as HTMLButtonElement | null;
+  const placementActive = typeof decorationPlacementActive !== 'undefined' && decorationPlacementActive;
+  const pickerOpen = typeof decorationPickerOpen !== 'undefined' && decorationPickerOpen;
+  const info = getDecorationSelectionInfo();
+  const placementItemKey = typeof decorationPlacementItemKey !== 'undefined' ? decorationPlacementItemKey : null;
+  const placementLabel = typeof getDecorationPlacementLabel === 'function' ? getDecorationPlacementLabel() : '';
+  const placementMode = typeof decorationPlacementMode !== 'undefined' ? decorationPlacementMode : 'place';
+  const placementValid = typeof decorationPlacementValid !== 'undefined' ? decorationPlacementValid : false;
+  const placementReason = typeof decorationPlacementReason !== 'undefined' ? decorationPlacementReason : '';
+  if (toolbarEl) {
+    toolbarEl.classList.toggle('is-picker-open', pickerOpen);
+    toolbarEl.classList.toggle('is-placement', placementActive);
+  }
+
+  if (selectionEl) {
+    if (placementActive) selectionEl.textContent = placementLabel || '家具を置く場所をえらんでね';
+    else if (info) selectionEl.textContent = `${info.label}をえらんだよ`;
+    else selectionEl.textContent = `家具をえらぶか、置いた家具を${decorationTapVerb()}`;
+  }
+  if (statusEl) {
+    if (placementActive) {
+      statusEl.textContent = placementMode === 'rotate'
+        ? '↺↻で向きを変えて「この向きにする」を押してね'
+        : placementValid
+          ? '緑の輪だよ。向きを決めて確定してね'
+          : placementReason || `置ける場所を${decorationTapVerb()}してね`;
+    } else if (pickerOpen) {
+      statusEl.textContent = `置きたい家具を${decorationTapVerb()}してね`;
+    } else if (info) {
+      statusEl.textContent = info.kind === 'slot' && !placedDecorations[info.slotId]
+        ? 'このスポットに置く家具をえらんでね'
+        : info.canRotate ? '動かす・まわす・しまうが使えるよ' : '動かすことができるよ';
+    } else {
+      statusEl.textContent = '「家具をえらぶ」を押してね';
+    }
+  }
+  if (saveEl) {
+    saveEl.textContent = !decorationSessionChanged
+      ? '変更は自動で保存されます'
+      : decorationLastSaveOk ? '保存ずみ' : '保存に失敗しました';
+  }
+
+  const step = getDecorationPlacementStep();
+  document.querySelectorAll<HTMLElement>('[data-decoration-step]').forEach(el => {
+    const n = Number(el.dataset.decorationStep || 0);
+    el.classList.toggle('active', n === step);
+    el.classList.toggle('done', n < step);
+  });
+
+  const showSelectionActions = !!info && !(info.kind === 'slot' && !placedDecorations[info.slotId]) && !placementActive && !pickerOpen;
+  if (pickBtn) pickBtn.style.display = placementActive ? 'none' : 'inline-flex';
+  if (moveBtn) moveBtn.style.display = showSelectionActions ? 'inline-flex' : 'none';
+  if (rotateBtn) rotateBtn.style.display = showSelectionActions && info?.canRotate ? 'inline-flex' : 'none';
+  if (removeBtn) removeBtn.style.display = showSelectionActions && info?.canRemove ? 'inline-flex' : 'none';
+  if (deselectBtn) deselectBtn.style.display = showSelectionActions ? 'inline-flex' : 'none';
+  if (undoBtn) {
+    const undoCount = typeof decorationUndoStack !== 'undefined' ? decorationUndoStack.length : 0;
+    undoBtn.disabled = undoCount === 0 || placementActive || pickerOpen;
+    undoBtn.textContent = undoCount > 0 ? `元に戻す（${undoCount}）` : '元に戻す';
+  }
+  if (typeof updateDecorationPlacementPanel === 'function') updateDecorationPlacementPanel();
+}
+
+interface DecorationUndoSnapshot {
+  inventory: Record<string, number>;
+  placed: Record<string, string>;
+  rotations: Record<string, number>;
+  free: FreeDecorationPlacement[];
+  movable: Array<{ id: string; x: number; z: number }>;
+}
+
+function captureDecorationUndoSnapshot(): DecorationUndoSnapshot {
+  return {
+    inventory: { ...decorationInventory },
+    placed: { ...placedDecorations },
+    rotations: { ...placedDecorationRotations },
+    free: freeDecorations.map(rec => ({ ...rec })),
+    movable: getDecorationMovableTargets().map(target => ({ id: target.id, x: target.x, z: target.z })),
+  };
+}
+
+function pushDecorationUndoSnapshot(): void {
+  decorationUndoStack.push(captureDecorationUndoSnapshot());
+  if (decorationUndoStack.length > 20) decorationUndoStack.shift();
+  updateDecorationEditorUI();
+}
+
+function restoreDecorationUndoSnapshot(snapshot: DecorationUndoSnapshot): void {
+  Object.keys(decorationInventory).forEach(key => delete decorationInventory[key]);
+  Object.assign(decorationInventory, snapshot.inventory);
+  Object.keys(placedDecorations).forEach(key => delete placedDecorations[key]);
+  Object.assign(placedDecorations, snapshot.placed);
+  Object.keys(placedDecorationRotations).forEach(key => delete placedDecorationRotations[key]);
+  Object.assign(placedDecorationRotations, snapshot.rotations);
+  freeDecorations.splice(0, freeDecorations.length, ...snapshot.free.map(rec => ({ ...rec })));
+
+  const move = window.moveIslandDecoration;
+  if (typeof move === 'function') {
+    snapshot.movable.forEach(saved => {
+      const current = getDecorationMovableTargets().find(target => target.id === saved.id);
+      if (current && (Math.abs(current.x - saved.x) > 0.001 || Math.abs(current.z - saved.z) > 0.001)) {
+        move(saved.id, saved.x, saved.z);
+      }
+    });
+  }
+  clearDecorationSelection();
+  rebuildIslandDecorationsFromState();
+  decorationSessionChanged = true;
+  decorationLastSaveOk = typeof saveGame !== 'function' || saveGame(false);
+  if (typeof showToast === 'function') showToast(decorationLastSaveOk ? 'ひとつ前に戻したよ' : '戻したけれど、セーブに失敗しました…');
+  updateDecorationEditorUI();
+}
+
+function undoDecorationChange(): void {
+  if (!decorationModeActive || decorationPlacementActive || decorationPickerOpen) return;
+  const snapshot = decorationUndoStack.pop();
+  if (!snapshot) return;
+  restoreDecorationUndoSnapshot(snapshot);
 }
 
 function updateDecorationEditorCamera(dt: number = 0.016): void {
@@ -366,23 +607,11 @@ window.updateDecorationEditorCamera = updateDecorationEditorCamera;
  * 置けない場所なら false を返し、呼び出し側は従来どおりの選択解除にする。
  * 上限に達している場合は理由を伝えて true(タップを消費した扱い)を返す。
  */
-function tryStartFreeDecorationPlacement(x: number, z: number): boolean {
-  if (freeDecorations.length >= getFreeDecorationMax()) {
-    if (typeof showToast === 'function') showToast(`じゆうに置けるのは ${getFreeDecorationMax()}こまでだよ`);
-    return true;
-  }
-  const minRadius = Math.min(...DECORATION_ITEM_DEFS.map(def => getDecorationObstacleRadius(def.key)));
-  if (!canPlaceFreeDecorationAt(minRadius, x, z)) return false;
-  openDecorationPickerForFreePoint(x, z);
-  return true;
-}
-
-function selectDecorationSlotAtPointer(event: PointerEvent): void {
-  if (!decorationModeActive || decorationPickerOpen || decorationPreviewActive) return;
+function getDecorationGroundPoint(event: PointerEvent): { x: number; z: number } | null {
   const canvas = document.getElementById('island-canvas') as HTMLCanvasElement | null;
-  if (!canvas) return;
+  if (!canvas) return null;
   const rect = canvas.getBoundingClientRect();
-  if (!rect.width || !rect.height) return;
+  if (!rect.width || !rect.height) return null;
   const ndc = new THREE.Vector2(
     ((event.clientX - rect.left) / rect.width) * 2 - 1,
     -((event.clientY - rect.top) / rect.height) * 2 + 1
@@ -390,86 +619,40 @@ function selectDecorationSlotAtPointer(event: PointerEvent): void {
   const raycaster = new THREE.Raycaster();
   raycaster.setFromCamera(ndc, islandCamera);
   const hit = new THREE.Vector3();
-  if (!raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hit)) return;
+  if (!raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hit)) return null;
+  return { x: hit.x, z: hit.z };
+}
 
-  // 2026/12/03 追加: じゆう配置した飾りの移動中は、タップした地点がそのまま移動先になる
-  if (decorationMoveSourceFreeId) {
-    const source = freeDecorations.find(item => item.id === decorationMoveSourceFreeId);
-    if (!source) {
-      decorationMoveSourceFreeId = null;
-      return;
-    }
-    if (Math.hypot(hit.x - source.x, hit.z - source.z) < 0.75) {
-      decorationMoveSourceFreeId = null;
-      setDecorationFreeSelection(source.id);
-      if (typeof showToast === 'function') showToast('移動を やめたよ');
-      return;
-    }
-    if (!canPlaceFreeDecoration(source.itemKey, hit.x, hit.z, source.id)) {
-      if (typeof showToast === 'function') showToast('施設や ほかの飾りと ぶつからない場所をえらんでね');
-      return;
-    }
-    if (!moveFreeDecoration(source.id, hit.x, hit.z)) {
-      if (typeof showToast === 'function') showToast('この飾りは 移動できないよ');
-      return;
-    }
-    decorationMoveSourceFreeId = null;
-    setDecorationFreeSelection(source.id);
-    if (typeof saveGame === 'function' && !saveGame(false)) {
-      if (typeof showToast === 'function') showToast('移動はできたけれど、セーブに しっぱいしました…');
-      return;
-    }
-    if (typeof showToast === 'function') showToast('飾りを 移動したよ');
+function tryStartFreeDecorationPlacement(x: number, z: number): boolean {
+  const minRadius = Math.min(...DECORATION_ITEM_DEFS.map(def => getDecorationObstacleRadius(def.key)));
+  if (!canPlaceFreeDecorationAt(minRadius, x, z)) {
+    if (typeof showToast === 'function') showToast(getFreeDecorationPlacementIssue(minRadius, x, z));
+    return false;
+  }
+  openDecorationPickerForFreePoint(x, z);
+  return true;
+}
+
+function selectDecorationSlotAtPointer(event: PointerEvent): void {
+  if (!decorationModeActive || decorationPickerOpen) return;
+  const hit = getDecorationGroundPoint(event);
+  if (!hit) return;
+
+  if (decorationPlacementActive) {
+    decorationPlacementPointerId = event.pointerId;
+    const canvas = document.getElementById('island-canvas') as HTMLCanvasElement | null;
+    try { canvas?.setPointerCapture(event.pointerId); } catch { /* 取得できなくてもタップ位置は使える */ }
+    if (decorationPlacementMode !== 'rotate') setDecorationPlacementPoint(hit.x, hit.z);
     return;
   }
 
-  if (decorationMoveSourceMovableId) {
-    const source = getDecorationMovableTargets().find(item => item.id === decorationMoveSourceMovableId);
-    if (!source) {
-      decorationMoveSourceMovableId = null;
-      return;
-    }
-    if (Math.hypot(hit.x - source.x, hit.z - source.z) < 0.75) {
-      decorationMoveSourceMovableId = null;
-      setDecorationMovableSelection(source.id);
-      if (typeof showToast === 'function') showToast('移動を やめたよ');
-      return;
-    }
-    if (source.id.startsWith('boundary-rock-')) {
-      const radius = typeof getCurrentIslandRadius === 'function' ? getCurrentIslandRadius() + 0.15 : 12;
-      const angle = Math.atan2(hit.x, hit.z);
-      hit.set(Math.sin(angle) * radius, 0, Math.cos(angle) * radius);
-    }
-    if (!canMoveDecorationTo(source, hit.x, hit.z)) {
-      if (typeof showToast === 'function') showToast('施設や ほかの飾りと ぶつからない場所をえらんでね');
-      return;
-    }
-    const move = window.moveIslandDecoration;
-    if (typeof move !== 'function' || !move(source.id, hit.x, hit.z)) {
-      if (typeof showToast === 'function') showToast('この飾りは 移動できないよ');
-      return;
-    }
-    decorationMoveSourceMovableId = null;
-    setDecorationMovableSelection(source.id);
-    if (typeof saveGame === 'function' && !saveGame(false)) {
-      if (typeof showToast === 'function') showToast('移動はできたけれど、セーブに しっぱいしました…');
-      return;
-    }
-    if (typeof showToast === 'function') showToast(`${source.label}を 移動したよ`);
+  const nearestFree = freeDecorations
+    .map(rec => ({ rec, distance: Math.hypot(hit.x - rec.x, hit.z - rec.z) }))
+    .filter(item => item.distance <= getDecorationObstacleRadius(item.rec.itemKey) + 0.35)
+    .sort((a, b) => a.distance - b.distance)[0];
+  if (nearestFree) {
+    setDecorationFreeSelection(nearestFree.rec.id);
     return;
-  }
-
-  // 2026/12/03 追加: じゆう配置した飾りをタップしたら、それを選ぶ
-  // (スポットへの移動操作中は、スポット側の判定を優先する)
-  if (!decorationMoveSourceSlotId) {
-    const nearestFree = freeDecorations
-      .map(rec => ({ rec, distance: Math.hypot(hit.x - rec.x, hit.z - rec.z) }))
-      .filter(item => item.distance <= getDecorationObstacleRadius(item.rec.itemKey) + 0.35)
-      .sort((a, b) => a.distance - b.distance)[0];
-    if (nearestFree) {
-      setDecorationFreeSelection(nearestFree.rec.id);
-      return;
-    }
   }
 
   const movableTargets = getDecorationMovableTargets();
@@ -497,30 +680,11 @@ function selectDecorationSlotAtPointer(event: PointerEvent): void {
     }
   });
   if (!nearest) {
-    // 2026/12/03 追加: スポットでも可動物でもない場所をタップしたら、
-    // 置ける場所であれば じゆう配置の起点にする。置けない場所なら従来どおり選択解除。
-    if (!decorationMoveSourceSlotId && !decorationMoveSourceMovableId && !decorationMoveSourceFreeId
-        && tryStartFreeDecorationPlacement(hit.x, hit.z)) {
-      return;
-    }
-    setDecorationEditorSelection(null);
+    if (tryStartFreeDecorationPlacement(hit.x, hit.z)) return;
+    clearDecorationSelection();
     return;
   }
   const slotId = (nearest as DecorationSlot).id;
-  if (decorationMoveSourceSlotId) {
-    if (slotId === decorationMoveSourceSlotId) {
-      decorationMoveSourceSlotId = null;
-      setDecorationEditorSelection(slotId);
-      if (typeof showToast === 'function') showToast('移動を やめたよ');
-      return;
-    }
-    if (placedDecorations[slotId]) {
-      if (typeof showToast === 'function') showToast('空いているスポットを えらんでね');
-      return;
-    }
-    moveDecorationToSlot(decorationMoveSourceSlotId, slotId);
-    return;
-  }
   setDecorationEditorSelection(slotId);
   if (placedDecorations[slotId]) {
     if (typeof SFX !== 'undefined' && typeof SFX.menu === 'function') SFX.menu();
@@ -529,24 +693,45 @@ function selectDecorationSlotAtPointer(event: PointerEvent): void {
   }
 }
 
+function handleDecorationPointerMove(event: PointerEvent): void {
+  if (!decorationModeActive || !decorationPlacementActive || decorationPlacementMode === 'rotate') return;
+  if (event.pointerType !== 'mouse' && decorationPlacementPointerId !== event.pointerId) return;
+  const hit = getDecorationGroundPoint(event);
+  if (hit) setDecorationPlacementPoint(hit.x, hit.z);
+}
+
+function handleDecorationPointerUp(event: PointerEvent): void {
+  if (decorationPlacementPointerId === event.pointerId) decorationPlacementPointerId = null;
+}
+
 function bindDecorationEditorPointer(): void {
   if (decorationEditorPointerBound) return;
   const canvas = document.getElementById('island-canvas');
   if (!canvas) return;
   canvas.addEventListener('pointerdown', selectDecorationSlotAtPointer);
+  canvas.addEventListener('pointermove', handleDecorationPointerMove);
+  canvas.addEventListener('pointerup', handleDecorationPointerUp);
+  canvas.addEventListener('pointercancel', handleDecorationPointerUp);
   decorationEditorPointerBound = true;
 }
 
-/** 空きスポットのマーカー(淡いピンクの光る輪) */
+/** 空きスポットのマーカー。置ける場所だと分かるよう、輪と中心点を出す。 */
 function buildDecorationSlotMarker(): any {
   const g = new THREE.Group();
   const ring = new THREE.Mesh(
-    new THREE.RingGeometry(0.32, 0.48, 20),
-    new THREE.MeshBasicMaterial({ color: 0xffc9e8, transparent: true, opacity: 0.75, side: THREE.DoubleSide })
+    new THREE.RingGeometry(0.55, 0.78, 36),
+    new THREE.MeshBasicMaterial({ color: 0xffc9e8, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false })
   );
   ring.rotation.x = -Math.PI / 2;
-  ring.position.y = 0.03;
+  ring.position.y = 0.035;
   g.add(ring);
+  const dot = new THREE.Mesh(
+    new THREE.CircleGeometry(0.16, 24),
+    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false })
+  );
+  dot.rotation.x = -Math.PI / 2;
+  dot.position.y = 0.04;
+  g.add(dot);
   return g;
 }
 
@@ -635,19 +820,34 @@ function syncDecorationSlotsVisibility(): void {
 syncDecorationSlotsVisibility();
 window.syncDecorationSlotsVisibility = syncDecorationSlotsVisibility;
 
+function maybeShowDecorationGuide(): void {
+  const guide = document.getElementById('decoration-guide');
+  if (!guide) return;
+  const seen = typeof storyFlags !== 'undefined' && !!(storyFlags as any).seenDecorationRefreshGuide;
+  guide.style.display = seen ? 'none' : 'block';
+}
+
+function dismissDecorationGuide(): void {
+  const guide = document.getElementById('decoration-guide');
+  if (guide) guide.style.display = 'none';
+  if (typeof storyFlags !== 'undefined' && !(storyFlags as any).seenDecorationRefreshGuide) {
+    (storyFlags as any).seenDecorationRefreshGuide = true;
+    if (typeof saveGame === 'function') saveGame(false);
+  }
+}
+
 function setDecorationMode(active: boolean): void {
-  if (!active && decorationModeActive && decorationPreviewActive) {
-    openConfirmDialog({
-      message: '回転内容を すてて もどりますか？',
-      yesLabel: 'すてる',
-      noLabel: 'つづける',
-      onYes: () => {
-        teardownDecorationPreview();
-        setDecorationMode(false);
-      },
-      onNo: () => { if (typeof SFX !== 'undefined' && typeof SFX.cancel === 'function') SFX.cancel(); },
-    });
-    return;
+  const wasActive = decorationModeActive;
+  if (active && !wasActive) {
+    decorationUndoStack = [];
+    decorationSessionChanged = false;
+    decorationLastSaveOk = true;
+  }
+  if (!active && wasActive) {
+    if (decorationPlacementActive) teardownDecorationPlacement();
+    closeDecorationPicker();
+    const guide = document.getElementById('decoration-guide');
+    if (guide) guide.style.display = 'none';
   }
   decorationModeActive = active;
   decorationEditorCameraActive = active;
@@ -657,13 +857,11 @@ function setDecorationMode(active: boolean): void {
   if (typeof islandGuideGroup !== 'undefined' && islandGuideGroup) islandGuideGroup.visible = !active;
   if (active) bindDecorationEditorPointer();
   if (!active) {
-    decorationMoveSourceSlotId = null;
-    decorationMoveSourceMovableId = null;
-    decorationMoveSourceFreeId = null;
-    setDecorationEditorSelection(null);
-    if (decorationPreviewActive) teardownDecorationPreview();
-    closeDecorationPicker();
+    clearDecorationSelection();
     if (typeof followIslandCamera === 'function') followIslandCamera(true);
+    if (wasActive && decorationSessionChanged && typeof showToast === 'function') {
+      showToast(decorationLastSaveOk ? '島の飾りを保存したよ' : '島の飾りのセーブに失敗しました…');
+    }
   }
   Object.keys(decorationSlotMarkers).forEach(id => {
     if (!decorationModeActive) {
@@ -675,10 +873,13 @@ function setDecorationMode(active: boolean): void {
     syncDecorationSlotsVisibility();
     const toolbar = document.getElementById('decoration-editor-toolbar');
     if (toolbar) toolbar.style.display = 'flex';
-    if (typeof window.showToast === 'function') window.showToast('あいている場所をタップすると、すきな場所に かざれるよ');
+    maybeShowDecorationGuide();
+    updateDecorationSelectionRing();
+    updateDecorationEditorUI();
   } else {
     const toolbar = document.getElementById('decoration-editor-toolbar');
     if (toolbar) toolbar.style.display = 'none';
+    if (decorationSelectionRing) decorationSelectionRing.visible = false;
   }
   if (decorationTalkHintEl && !decorationModeActive) decorationTalkHintEl.style.display = 'none';
   const btn = document.getElementById('btn-decoration-mode');
@@ -788,26 +989,21 @@ const btnDecorationEditorClose = document.getElementById('btn-decoration-editor-
 const btnDecorationEditorMove = document.getElementById('btn-decoration-editor-move');
 const btnDecorationEditorRemove = document.getElementById('btn-decoration-editor-remove');
 if (btnDecorationEditorClose) btnDecorationEditorClose.addEventListener('click', () => setDecorationMode(false));
+const btnDecorationEditorPick = document.getElementById('btn-decoration-editor-pick');
+if (btnDecorationEditorPick) btnDecorationEditorPick.addEventListener('click', () => openDecorationPicker());
 if (btnDecorationEditorMove) btnDecorationEditorMove.addEventListener('click', () => {
-  if (decorationSelectedFreeId) {
-    decorationMoveSourceFreeId = decorationSelectedFreeId;
-    if (typeof showToast === 'function') showToast(`移動先を${decorationTapVerb()}してね（施設やほかの飾りの近くには置けないよ）`);
-    return;
-  }
-  if (decorationSelectedMovableId) {
-    decorationMoveSourceMovableId = decorationSelectedMovableId;
-    if (typeof showToast === 'function') {
-      showToast(decorationSelectedMovableId === 'fountain'
-        ? `噴水の移動先を${decorationTapVerb()}してね（お店の近くには置けないよ）`
-        : decorationSelectedMovableId.startsWith('boundary-rock-')
-          ? `岩を置きたい外周の場所を${decorationTapVerb()}してね`
-          : `移動先を${decorationTapVerb()}してね（施設やほかの飾りの近くには置けないよ）`);
-    }
-    return;
-  }
-  if (!decorationSelectedSlotId || !placedDecorations[decorationSelectedSlotId]) return;
-  decorationMoveSourceSlotId = decorationSelectedSlotId;
-  if (typeof showToast === 'function') showToast(`移動先の 空きスポットを ${decorationTapVerb()}してね`);
+  const selection = getDecorationSelectionInfo();
+  if (!selection) return;
+  if (selection.kind === 'slot') startDecorationPlacement('move', { kind: 'slot', slotId: selection.slotId });
+  else if (selection.kind === 'free') startDecorationPlacement('move', { kind: 'free', freeId: selection.freeId });
+  else if (selection.kind === 'movable') startDecorationPlacement('move', { kind: 'movable', movableId: selection.movableId });
+});
+const btnDecorationEditorRotate = document.getElementById('btn-decoration-editor-rotate');
+if (btnDecorationEditorRotate) btnDecorationEditorRotate.addEventListener('click', () => {
+  const selection = getDecorationSelectionInfo();
+  if (!selection) return;
+  if (selection.kind === 'slot') startDecorationPlacement('rotate', { kind: 'slot', slotId: selection.slotId });
+  else if (selection.kind === 'free') startDecorationPlacement('rotate', { kind: 'free', freeId: selection.freeId });
 });
 if (btnDecorationEditorRemove) btnDecorationEditorRemove.addEventListener('click', () => {
   if (decorationSelectedFreeId) {
@@ -816,26 +1012,56 @@ if (btnDecorationEditorRemove) btnDecorationEditorRemove.addEventListener('click
   }
   if (decorationSelectedSlotId) openDecorationRemoveConfirm(decorationSelectedSlotId);
 });
+const btnDecorationEditorDeselect = document.getElementById('btn-decoration-editor-deselect');
+if (btnDecorationEditorDeselect) btnDecorationEditorDeselect.addEventListener('click', clearDecorationSelection);
+const btnDecorationEditorUndo = document.getElementById('btn-decoration-editor-undo');
+if (btnDecorationEditorUndo) btnDecorationEditorUndo.addEventListener('click', undoDecorationChange);
+const btnDecorationGuideOk = document.getElementById('btn-decoration-guide-ok');
+if (btnDecorationGuideOk) btnDecorationGuideOk.addEventListener('click', dismissDecorationGuide);
 
 let decorationInteractKeyWasDown = false;
 // (旧 nearDecorationSlotId は近接表示の旧フロー専用だったため、旧フローと一緒に削除した)
 let decorationPickerOpen = false;
 
-// 2026/09/01 追加: 設置前に向きを自由に回せる「むき調整プレビュー」用の状態。
-// 確定するまでは decorationInventory を消費せず、キャンセルすればアイテム選択に戻れる。
+// 配置プレビュー用の状態。確定するまでは在庫や配置済みデータを変えない。
+// decorationPreview* は影更新と島入力の停止条件を保つため、配置中だけ鏡として使う。
 const decorationRotatePanel = document.getElementById('decoration-rotate-panel');
 const btnDecorationRotateConfirm = document.getElementById('btn-decoration-rotate-confirm');
 const btnDecorationRotateCancel  = document.getElementById('btn-decoration-rotate-cancel');
 const DECORATION_ROTATE_SPEED = Math.PI * 0.9; // ラジアン/秒。1回転(2π)がだいたい7秒弱
+const DECORATION_ROTATE_STEP = Math.PI / 12;
 let decorationPreviewActive = false;
-let decorationPreviewSlotId: string | null = null;
-let decorationPreviewFreePoint: { x: number; z: number } | null = null; // じゆう配置プレビュー中は対象地点を持つ
-let decorationPreviewItemKey: string | null = null;
 let decorationPreviewMesh: any = null;
 let decorationPreviewRotation = 0;
+let decorationUndoStack: DecorationUndoSnapshot[] = [];
 
-// 2026/12/03 追加: アイテム選択パネルの対象。スポット設置か、じゆう配置かを持つ。
+type DecorationPlacementMode = 'place' | 'move' | 'rotate';
+type DecorationPlacementSource =
+  | { kind: 'inventory' }
+  | { kind: 'slot'; slotId: string }
+  | { kind: 'free'; freeId: string }
+  | { kind: 'movable'; movableId: string };
+let decorationPlacementActive = false;
+let decorationPlacementMode: DecorationPlacementMode = 'place';
+let decorationPlacementSource: DecorationPlacementSource = { kind: 'inventory' };
+let decorationPlacementItemKey: string | null = null;
+let decorationPlacementLabel = '';
+let decorationPlacementRadius = 0.5;
+let decorationPlacementPoint = { x: 0, z: 0 };
+let decorationPlacementSlotId: string | null = null;
+let decorationPlacementValid = false;
+let decorationPlacementReason = '';
+let decorationPlacementRotation = 0;
+let decorationPlacementGhost: any = null;
+let decorationPlacementFinalMesh: any = null;
+let decorationPlacementOriginalMesh: any = null;
+let decorationPlacementFootprint: any = null;
+let decorationPlacementPointerId: number | null = null;
+let decorationPlacementSuggestedTarget: { kind: 'slot'; slotId: string } | { kind: 'free'; x: number; z: number } | null = null;
+
+// 家具選択の対象。スポット/地点を先に触った場合だけ、初期位置の提案として持つ。
 let decorationPickerTarget: { kind: 'slot'; slotId: string } | { kind: 'free'; x: number; z: number } | null = null;
+let decorationPickerShowUnowned = false;
 
 /**
  * 所持しているアイテムの一覧ボタンを描画する
@@ -844,84 +1070,122 @@ let decorationPickerTarget: { kind: 'slot'; slotId: string } | { kind: 'free'; x
  * 見た目でも選べるようにする。0個の種類をタップすると入手方法のヒントが出る。
  * 一番下には「どうぐやで買う」ボタン(お店への導線)を付ける。
  */
-function renderDecorationPickerList(slotId: string): void {
+function createDecorationPickerCard(def: DecorationItemDef): HTMLButtonElement {
+  const owned = decorationInventory[def.key] || 0;
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = `btn decoration-picker-card ${owned > 0 ? 'owned' : 'unowned'}`;
+  btn.dataset.decorationItem = def.key;
+  const icon = document.createElement('span');
+  icon.className = 'decoration-card-icon';
+  icon.textContent = def.icon;
+  const label = document.createElement('span');
+  label.className = 'decoration-card-label';
+  label.textContent = def.label;
+  const meta = document.createElement('span');
+  meta.className = 'decoration-card-meta';
+  meta.textContent = owned > 0 ? `のこり ${owned}` : getDecorationSourceHint(def);
+  btn.append(icon, label, meta);
+  if (owned > 0) {
+    btn.addEventListener('click', () => {
+      decorationPlacementSuggestedTarget = decorationPickerTarget;
+      startDecorationPlacement('place', { kind: 'inventory' }, def.key);
+    });
+  } else {
+    btn.addEventListener('click', () => {
+      if (typeof showToast === 'function') showToast(`${def.label}は ${getDecorationSourceHint(def)}`);
+    });
+  }
+  return btn;
+}
+
+function renderDecorationPickerList(): void {
   if (!decorationPickerList) return;
   decorationPickerList.innerHTML = '';
-  DECORATION_THEME_ORDER.forEach(theme => {
-    const defs = DECORATION_ITEM_DEFS.filter(def => def.theme === theme);
-    if (defs.length === 0) return;
-    const header = document.createElement('div');
-    header.style.fontSize = '12px';
-    header.style.fontWeight = '700';
-    header.style.opacity = '0.75';
-    header.style.marginTop = '4px';
-    header.textContent = theme;
-    decorationPickerList.appendChild(header);
-    defs.forEach(def => {
-      const owned = decorationInventory[def.key] || 0;
-      const btn = document.createElement('button');
-      btn.className = 'btn';
-      btn.style.boxShadow = '2px 2px 0 var(--ink)';
-      if (owned > 0) {
-        btn.style.background = 'var(--green)';
-        btn.textContent = `${def.icon} ${def.label}（のこり${owned}）`;
-        btn.addEventListener('click', () => {
-          if (decorationPickerTarget && decorationPickerTarget.kind === 'free') {
-            openDecorationFreeRotatePreview(decorationPickerTarget.x, decorationPickerTarget.z, def.key);
-          } else {
-            openDecorationRotatePreview(slotId, def.key);
-          }
-        });
-      } else {
-        // 持っていない種類はグレー表示。タップすると入手方法のヒントが出る。
-        btn.style.background = 'var(--cream)';
-        btn.style.opacity = '0.6';
-        btn.textContent = `${def.icon} ${def.label}（もっていない・${getDecorationSourceHint(def)}）`;
-        btn.addEventListener('click', () => {
-          if (typeof showToast === 'function') showToast(`${def.label}は ${getDecorationSourceHint(def)}`);
-        });
-      }
-      decorationPickerList.appendChild(btn);
+  const help = document.getElementById('decoration-picker-help');
+  if (help) {
+    help.textContent = decorationPickerTarget?.kind === 'slot'
+      ? 'このスポットに置く家具をえらんでね'
+      : decorationPickerTarget?.kind === 'free'
+        ? `${decorationTapVerb()}した場所に置く家具をえらんでね`
+        : '置きたい家具をえらんでね';
+  }
+  const ownedDefs = DECORATION_ITEM_DEFS.filter(def => (decorationInventory[def.key] || 0) > 0);
+  const ownedHeader = document.createElement('div');
+  ownedHeader.className = 'decoration-picker-section';
+  ownedHeader.textContent = '持っている家具';
+  decorationPickerList.appendChild(ownedHeader);
+  if (ownedDefs.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'decoration-picker-empty';
+    empty.textContent = '置ける家具がまだないよ。どうぐやで買うか、宝箱で見つけてね。';
+    decorationPickerList.appendChild(empty);
+  } else {
+    ownedDefs.forEach(def => decorationPickerList.appendChild(createDecorationPickerCard(def)));
+  }
+  const toggle = document.getElementById('btn-decoration-toggle-unowned') as HTMLButtonElement | null;
+  if (toggle) {
+    toggle.textContent = decorationPickerShowUnowned ? 'もっていない家具を閉じる' : 'もっていない家具を見る';
+    toggle.setAttribute('aria-expanded', String(decorationPickerShowUnowned));
+  }
+  if (decorationPickerShowUnowned) {
+    const unownedHeader = document.createElement('div');
+    unownedHeader.className = 'decoration-picker-section';
+    unownedHeader.textContent = 'もっていない家具';
+    decorationPickerList.appendChild(unownedHeader);
+    DECORATION_THEME_ORDER.forEach(theme => {
+      const defs = DECORATION_ITEM_DEFS.filter(def => def.theme === theme && (decorationInventory[def.key] || 0) <= 0);
+      if (defs.length === 0) return;
+      const header = document.createElement('div');
+      header.className = 'decoration-picker-section';
+      header.textContent = theme;
+      decorationPickerList.appendChild(header);
+      defs.forEach(def => decorationPickerList.appendChild(createDecorationPickerCard(def)));
     });
-  });
-  // お店への導線: どうぐやで買える種類もあるので、ピッカーから直接お店へ行けるようにする
-  const shopBtn = document.createElement('button');
-  shopBtn.className = 'btn';
-  shopBtn.style.background = 'var(--gold)';
-  shopBtn.style.boxShadow = '2px 2px 0 var(--ink)';
-  shopBtn.style.marginTop = '4px';
-  shopBtn.textContent = '🛍️ どうぐやで買う';
-  shopBtn.addEventListener('click', () => {
-    closeDecorationPicker();
-    setDecorationMode(false);
-    if (typeof openItemShop === 'function') openItemShop();
-  });
-  decorationPickerList.appendChild(shopBtn);
+  }
 }
 
-function openDecorationPicker(slotId: string): void {
-  decorationPickerTarget = { kind: 'slot', slotId };
+function openDecorationPicker(slotId?: string): void {
+  decorationPickerTarget = slotId ? { kind: 'slot', slotId } : null;
   decorationPickerOpen = true;
-  renderDecorationPickerList(slotId);
-  if (decorationPickerPanel) decorationPickerPanel.style.display = 'block';
+  renderDecorationPickerList();
+  if (decorationPickerPanel) decorationPickerPanel.style.display = 'flex';
+  updateDecorationEditorUI();
 }
 
-/** じゆう配置用: タップした好きな場所を対象に、アイテム選択パネルを開く */
+/** じゆう配置用: タップした好きな場所を初期位置の提案として、家具選択を開く */
 function openDecorationPickerForFreePoint(x: number, z: number): void {
   decorationPickerTarget = { kind: 'free', x, z };
   decorationPickerOpen = true;
-  renderDecorationPickerList('');
-  if (decorationPickerPanel) decorationPickerPanel.style.display = 'block';
+  renderDecorationPickerList();
+  if (decorationPickerPanel) decorationPickerPanel.style.display = 'flex';
+  updateDecorationEditorUI();
 }
 function closeDecorationPicker(): void {
   decorationPickerOpen = false;
   decorationPickerTarget = null;
   if (decorationPickerPanel) decorationPickerPanel.style.display = 'none';
+  if (decorationModeActive) updateDecorationEditorUI();
 }
 if (btnDecorationCancel) {
   btnDecorationCancel.addEventListener('click', () => {
     if (typeof SFX !== 'undefined' && typeof SFX.cancel === 'function') SFX.cancel();
     closeDecorationPicker();
+  });
+}
+const btnDecorationToggleUnowned = document.getElementById('btn-decoration-toggle-unowned');
+if (btnDecorationToggleUnowned) {
+  btnDecorationToggleUnowned.addEventListener('click', () => {
+    decorationPickerShowUnowned = !decorationPickerShowUnowned;
+    renderDecorationPickerList();
+  });
+}
+const btnDecorationShop = document.getElementById('btn-decoration-shop');
+if (btnDecorationShop) {
+  btnDecorationShop.addEventListener('click', () => {
+    closeDecorationPicker();
+    setDecorationMode(false);
+    if (typeof openItemShop === 'function') openItemShop();
   });
 }
 
@@ -935,123 +1199,673 @@ function openDecorationRemoveConfirm(slotId: string): void {
     message: 'かたづけますか？',
     yesLabel: 'かたづける',
     noLabel: 'やめる',
-    onYes: () => removeDecoration(slotId),
+    onYes: () => {
+      pushDecorationUndoSnapshot();
+      removeDecoration(slotId);
+      decorationSessionChanged = true;
+      decorationLastSaveOk = typeof saveGame !== 'function' || saveGame(false);
+      if (!decorationLastSaveOk && typeof showToast === 'function') showToast('かたづけたけれど、セーブに失敗しました…');
+      updateDecorationEditorUI();
+    },
     onNo: () => { if (typeof SFX !== 'undefined' && typeof SFX.cancel === 'function') SFX.cancel(); },
   });
 }
 
-/**
- * アイテム選択後、設置を確定する前に「むき調整プレビュー」を開く。
- * まだdecorationInventoryは消費しない(キャンセルすれば何も減らない)。
- * この時点でメッシュを1回だけ生成して使い回す(花だん/パラソルは色がランダム抽選のため、
- * 確定時に再生成するとプレビューと見た目が変わってしまう)。
- */
-function openDecorationRotatePreview(slotId: string, itemKey: string): void {
-  const slot = DECORATION_SLOTS.find(s => s.id === slotId);
-  if (!slot) return;
-  decorationPreviewFreePoint = null;
-  beginDecorationPreview(itemKey, slot.x, slot.z, slotId);
+function getFreeDecorationPlacementIssue(radius: number, x: number, z: number, ignoreFreeId?: string | null): string {
+  if (!Number.isFinite(x) || !Number.isFinite(z) || !Number.isFinite(radius)) return `置ける場所を${decorationTapVerb()}してね`;
+  const islandRadius = typeof getCurrentIslandRadius === 'function' ? getCurrentIslandRadius() : 12;
+  if (Math.hypot(x, z) + radius > islandRadius - 0.25) return '島の外には置けないよ';
+  if (DECORATION_FIXED_BUILDINGS.some(b => Math.hypot(x - b.x, z - b.z) < radius + b.radius + 0.2)) {
+    return '施設や人の近くには置けないよ';
+  }
+  const landmarkSpots = [
+    { x: Math.sin(270 * Math.PI / 180) * 12.8, z: Math.cos(270 * Math.PI / 180) * 12.8 },
+    { x: 0, z: 12.6 },
+  ];
+  if (landmarkSpots.some(p => Math.hypot(x - p.x, z - p.z) < radius + 1.7 + 0.2)) return '施設や人の近くには置けないよ';
+  if (Math.hypot(x, z - 3.6) < radius + 0.8 + 0.2) return '通る場所をふさいでしまうよ';
+  if (getDecorationMovableTargets().some(t => Math.hypot(x - t.x, z - t.z) < radius + t.radius + 0.2)) {
+    return 'ほかの飾りと重なってしまうよ';
+  }
+  if (DECORATION_SLOTS.some(slot => Math.hypot(x - slot.x, z - slot.z) < radius + 0.9)) {
+    return 'スポットの近くには置けないよ';
+  }
+  if (freeDecorations.some(rec => rec.id !== ignoreFreeId
+      && Math.hypot(x - rec.x, z - rec.z) < radius + (DECORATION_OBSTACLE_RADII[rec.itemKey] || 0.72) + 0.2)) {
+    return 'ほかの飾りと重なってしまうよ';
+  }
+  const laneInset = Math.max(0, islandRadius - 1.0);
+  const portLen = Math.hypot(PORT_POS.x, PORT_POS.z) || 1;
+  if (decorationDistanceToSegment(
+    x, z,
+    PORT_POS.x / portLen * laneInset, PORT_POS.z / portLen * laneInset,
+    PORT_POS.x / portLen * (portLen + 3.5), PORT_POS.z / portLen * (portLen + 3.5),
+  ) < radius + 0.9 + 0.15) return '港への道をふさいでしまうよ';
+  if (typeof FISHING_DOCK_START !== 'undefined' && typeof FISHING_DOCK_END !== 'undefined') {
+    const fishLen = Math.hypot(FISHING_DOCK_START.x, FISHING_DOCK_START.z) || 1;
+    if (decorationDistanceToSegment(
+      x, z,
+      FISHING_DOCK_START.x / fishLen * laneInset, FISHING_DOCK_START.z / fishLen * laneInset,
+      FISHING_DOCK_END.x, FISHING_DOCK_END.z,
+    ) < radius + 0.9 + 0.15) return '釣り場への道をふさいでしまうよ';
+  }
+  return 'この場所には置けないよ';
 }
 
-/** じゆう配置用: タップした地点で「むき調整プレビュー」を開く */
-function openDecorationFreeRotatePreview(x: number, z: number, itemKey: string): void {
-  decorationPreviewFreePoint = { x, z };
-  beginDecorationPreview(itemKey, x, z, null);
+function getMovablePlacementIssue(target: { id: string; radius: number }, x: number, z: number): string {
+  const islandRadius = typeof getCurrentIslandRadius === 'function' ? getCurrentIslandRadius() : 12;
+  if (!target.id.startsWith('boundary-rock-') && Math.hypot(x, z) + target.radius > islandRadius - 0.25) return '島の外には置けないよ';
+  if (DECORATION_FIXED_BUILDINGS.some(b => Math.hypot(x - b.x, z - b.z) < target.radius + b.radius + 0.2)) return '施設や人の近くには置けないよ';
+  if (getDecorationMovableTargets().some(other => other.id !== target.id
+      && Math.hypot(x - other.x, z - other.z) < target.radius + other.radius + 0.2)) return 'ほかの飾りと重なってしまうよ';
+  if (DECORATION_SLOTS.some(slot => Math.hypot(x - slot.x, z - slot.z) < target.radius + 0.9)) return 'スポットの近くには置けないよ';
+  return 'この場所には置けないよ';
 }
 
-/** むき調整プレビューの共通開始処理。slotId が null のときは じゆう配置用 */
-function beginDecorationPreview(itemKey: string, x: number, z: number, slotId: string | null): void {
-  const itemDef = DECORATION_ITEM_DEFS.find(d => d.key === itemKey);
-  if (!itemDef) { decorationPreviewFreePoint = null; return; }
+function isDecorationSlotUnlocked(slot: DecorationSlot): boolean {
+  const cleared = typeof getIslandGrowthStageCount === 'function' ? getIslandGrowthStageCount() : -1;
+  return isPhaseReached(slot.minPhase, cleared);
+}
 
-  closeDecorationPicker();
-  decorationPreviewActive = true;
-  decorationPreviewSlotId = slotId;
-  decorationPreviewItemKey = itemKey;
-  decorationPreviewRotation = Math.atan2(-x, -z); // 初期値は従来どおり中心向き
+function getDecorationPlacementLabel(): string {
+  if (!decorationPlacementActive) return '';
+  if (decorationPlacementMode === 'rotate') return `${decorationPlacementLabel}の向きを変えるよ`;
+  if (decorationPlacementMode === 'move') return `${decorationPlacementLabel}を動かすよ`;
+  return `${decorationPlacementLabel}を置くよ`;
+}
 
-  decorationPreviewMesh = itemDef.build();
-  decorationPreviewMesh.position.set(x, 0, z);
-  decorationPreviewMesh.rotation.y = decorationPreviewRotation;
-  islandScene.add(decorationPreviewMesh);
+function buildDecorationFootprint(radius: number): any {
+  const group = new THREE.Group();
+  const disc = new THREE.Mesh(
+    new THREE.CircleGeometry(1, 48),
+    new THREE.MeshBasicMaterial({ color: 0x35c759, transparent: true, opacity: 0.3, side: THREE.DoubleSide, depthWrite: false }),
+  );
+  disc.rotation.x = -Math.PI / 2;
+  disc.position.y = 0.06;
+  disc.renderOrder = 5;
+  disc.name = 'decoration-footprint-disc';
+  group.add(disc);
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(0.7, 1, 48),
+    new THREE.MeshBasicMaterial({ color: 0x35c759, transparent: true, opacity: 0.95, side: THREE.DoubleSide, depthWrite: false }),
+  );
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.07;
+  ring.renderOrder = 6;
+  ring.name = 'decoration-footprint-ring';
+  group.add(ring);
+  const dot = new THREE.Mesh(
+    new THREE.CircleGeometry(0.16, 24),
+    new THREE.MeshBasicMaterial({ color: 0x35c759, transparent: true, opacity: 0.95, side: THREE.DoubleSide, depthWrite: false }),
+  );
+  dot.rotation.x = -Math.PI / 2;
+  dot.position.y = 0.07;
+  dot.renderOrder = 6;
+  dot.name = 'decoration-footprint-dot';
+  group.add(dot);
+  group.scale.setScalar(Math.max(0.55, radius + 0.28));
+  return group;
+}
 
-  // 2026/09/01 追加: 一覧からタップした直後にパネルが切り替わると「何を選んだんだっけ」と
-  // なりやすいので、プレビュー中も選んだアイテム名を表示しておく
-  const itemNameEl = document.getElementById('decoration-rotate-item-name');
-  if (itemNameEl) itemNameEl.textContent = itemDef.label;
+function setDecorationFootprintState(valid: boolean): void {
+  if (!decorationPlacementFootprint) return;
+  const color = valid ? 0x35c759 : 0xff3b30;
+  decorationPlacementFootprint.traverse((child: any) => {
+    if (child.material) child.material.color.setHex(color);
+  });
+}
 
-  // プレビュー中は空きスロットの光る輪マーカーを一旦隠す(実物が重なって見えるため)
-  if (slotId && decorationSlotMarkers[slotId]) {
-    decorationSlotMarkers[slotId].visible = false;
+function makeDecorationGhost(sourceMesh: any): any {
+  const ghost = sourceMesh.clone(true);
+  ghost.traverse((child: any) => {
+    child.castShadow = false;
+    child.receiveShadow = false;
+    if (child.material) {
+      const materials = Array.isArray(child.material) ? child.material : [child.material];
+      const cloned = materials.map((material: any) => {
+        const next = material.clone();
+        next.transparent = true;
+        next.opacity = 0.58;
+        next.depthWrite = false;
+        return next;
+      });
+      child.material = Array.isArray(child.material) ? cloned : cloned[0];
+    }
+  });
+  return ghost;
+}
+
+function disposeDecorationGhost(ghost: any, disposeGeometry = false): void {
+  if (!ghost) return;
+  ghost.traverse((child: any) => {
+    if (disposeGeometry) child.geometry?.dispose?.();
+    if (!child.material) return;
+    const materials = Array.isArray(child.material) ? child.material : [child.material];
+    materials.forEach((material: any) => material.dispose?.());
+  });
+}
+
+function disposeDecorationMesh(mesh: any): void {
+  if (!mesh) return;
+  mesh.traverse((child: any) => {
+    child.geometry?.dispose?.();
+    if (!child.material) return;
+    const materials = Array.isArray(child.material) ? child.material : [child.material];
+    materials.forEach((material: any) => material.dispose?.());
+  });
+}
+
+function buildMovableDecorationGhost(targetId: string): any {
+  if (targetId === 'fountain') {
+    const group = new THREE.Group();
+    const basin = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.25, 1.4, 0.45, 24),
+      new THREE.MeshStandardMaterial({ color: 0x9fd8ef }),
+    );
+    basin.position.y = 0.23;
+    group.add(basin);
+    const pillar = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.22, 0.3, 1.1, 16),
+      new THREE.MeshStandardMaterial({ color: 0xe8f7ff }),
+    );
+    pillar.position.y = 0.75;
+    group.add(pillar);
+    return makeDecorationGhost(group);
+  }
+  const key = targetId.startsWith('lamp-') ? 'lamppost'
+    : targetId.startsWith('bench-') ? 'bench'
+    : targetId.startsWith('tree-') ? 'palmtree'
+    : 'rock';
+  const def = DECORATION_ITEM_DEFS.find(item => item.key === key);
+  return makeDecorationGhost(def ? def.build() : new THREE.Group());
+}
+
+function evaluateDecorationPlacement(rawX: number, rawZ: number): { x: number; z: number; slotId: string | null; valid: boolean; reason: string } {
+  if (decorationPlacementMode === 'rotate') {
+    return { x: decorationPlacementPoint.x, z: decorationPlacementPoint.z, slotId: decorationPlacementSlotId, valid: true, reason: '' };
+  }
+  if (decorationPlacementSource.kind === 'movable') {
+    const target = getDecorationMovableTargets().find(item => item.id === (decorationPlacementSource as { movableId: string }).movableId);
+    if (!target) return { x: rawX, z: rawZ, slotId: null, valid: false, reason: 'この飾りは動かせないよ' };
+    let x = rawX;
+    let z = rawZ;
+    if (target.id.startsWith('boundary-rock-')) {
+      const radius = typeof getCurrentIslandRadius === 'function' ? getCurrentIslandRadius() + 0.15 : 12;
+      const angle = Math.atan2(x, z);
+      x = Math.sin(angle) * radius;
+      z = Math.cos(angle) * radius;
+    }
+    const valid = canMoveDecorationTo(target, x, z);
+    return { x, z, slotId: null, valid, reason: valid ? '' : getMovablePlacementIssue(target, x, z) };
   }
 
-  if (decorationRotatePanel) decorationRotatePanel.style.display = 'block';
+  const sourceSlotId = decorationPlacementSource.kind === 'slot' ? decorationPlacementSource.slotId : null;
+  const sourceFreeId = decorationPlacementSource.kind === 'free' ? decorationPlacementSource.freeId : null;
+  const nearestSlot = DECORATION_SLOTS
+    .filter(slot => isDecorationSlotUnlocked(slot))
+    .map(slot => ({ slot, distance: Math.hypot(rawX - slot.x, rawZ - slot.z) }))
+    .filter(item => item.distance <= 1.35)
+    .sort((a, b) => a.distance - b.distance)[0]?.slot;
+  if (nearestSlot) {
+    const occupied = !!placedDecorations[nearestSlot.id] && nearestSlot.id !== sourceSlotId;
+    return {
+      x: nearestSlot.x,
+      z: nearestSlot.z,
+      slotId: nearestSlot.id,
+      valid: !occupied,
+      reason: occupied ? 'このスポットにはもう置いてあるよ' : '',
+    };
+  }
+
+  const needsFreeSlot = decorationPlacementSource.kind === 'inventory' || decorationPlacementSource.kind === 'slot';
+  if (needsFreeSlot && freeDecorations.length >= getFreeDecorationMax()) {
+    return { x: rawX, z: rawZ, slotId: null, valid: false, reason: `じゆう配置がいっぱいだよ（${getFreeDecorationMax()}こまで）` };
+  }
+  const valid = canPlaceFreeDecorationAt(decorationPlacementRadius, rawX, rawZ, sourceFreeId);
+  return {
+    x: rawX,
+    z: rawZ,
+    slotId: null,
+    valid,
+    reason: valid ? '' : getFreeDecorationPlacementIssue(decorationPlacementRadius, rawX, rawZ, sourceFreeId),
+  };
+}
+
+function findInitialDecorationPlacementPoint(itemKey: string): { x: number; z: number } {
+  // 編集カメラは南側(z+)から島を見るため、画面で見えるのは z が小さい側。
+  // 最初のプレビューが画面外やパネルの下に隠れないよう、見える帯のスポットを優先する。
+  const visibleSlot = DECORATION_SLOTS.find(slot => isDecorationSlotUnlocked(slot) && !placedDecorations[slot.id]
+    && slot.z <= -0.5 && slot.z >= -3.5 && Math.abs(slot.x) <= 10);
+  if (visibleSlot) return { x: visibleSlot.x, z: visibleSlot.z };
+  const radius = getDecorationObstacleRadius(itemKey);
+  const candidates = [
+    { x: 3.0, z: -1.5 }, { x: -3.2, z: -1.8 }, { x: 4.5, z: -0.5 }, { x: -4.5, z: -0.5 },
+    { x: 1.5, z: -3.5 }, { x: 3.2, z: -3.5 }, { x: -2.5, z: -3.5 }, { x: 0, z: -3.5 },
+    { x: 4.5, z: 0.5 }, { x: -4.5, z: 0.5 }, { x: 2.5, z: 5.5 }, { x: -2.5, z: 5.5 },
+  ];
+  const found = candidates.find(point => canPlaceFreeDecorationAt(radius, point.x, point.z));
+  if (found) return found;
+  const emptySlot = DECORATION_SLOTS.find(slot => isDecorationSlotUnlocked(slot) && !placedDecorations[slot.id]);
+  if (emptySlot) return { x: emptySlot.x, z: emptySlot.z };
+  const islandRadius = typeof getCurrentIslandRadius === 'function' ? getCurrentIslandRadius() : 12;
+  for (let ring = 2; ring < islandRadius - 1; ring += 1.25) {
+    for (let i = 0; i < 16; i++) {
+      const angle = i / 16 * Math.PI * 2;
+      const point = { x: Math.sin(angle) * ring, z: Math.cos(angle) * ring };
+      if (canPlaceFreeDecorationAt(radius, point.x, point.z)) return point;
+    }
+  }
+  return { x: 0, z: 0 };
+}
+
+function setDecorationPlacementPoint(x: number, z: number): void {
+  if (!decorationPlacementActive) return;
+  const evaluated = evaluateDecorationPlacement(x, z);
+  decorationPlacementPoint = { x: evaluated.x, z: evaluated.z };
+  decorationPlacementSlotId = evaluated.slotId;
+  decorationPlacementValid = evaluated.valid;
+  decorationPlacementReason = evaluated.reason;
+  if (decorationPlacementGhost) {
+    decorationPlacementGhost.position.set(evaluated.x, 0, evaluated.z);
+    decorationPlacementGhost.rotation.y = decorationPlacementRotation;
+  }
+  if (decorationPlacementFootprint) {
+    decorationPlacementFootprint.position.set(evaluated.x, 0, evaluated.z);
+    setDecorationFootprintState(evaluated.valid);
+  }
+  Object.keys(decorationSlotMarkers).forEach(id => {
+    decorationSlotMarkers[id].visible = id !== evaluated.slotId;
+  });
+  updateDecorationPlacementPanel();
+  updateDecorationEditorUI();
+}
+
+function rotateDecorationPlacement(delta: number): void {
+  if (!decorationPlacementActive) return;
+  decorationPlacementRotation += delta;
+  decorationPreviewRotation = decorationPlacementRotation;
+  if (decorationPlacementGhost) decorationPlacementGhost.rotation.y = decorationPlacementRotation;
+  if (typeof SFX !== 'undefined' && typeof SFX.menu === 'function') SFX.menu();
+  updateDecorationPlacementPanel();
+}
+
+function updateDecorationPlacementPanel(): void {
+  if (!decorationRotatePanel) return;
+  decorationRotatePanel.style.display = decorationPlacementActive ? 'flex' : 'none';
+  if (!decorationPlacementActive) return;
+  const itemNameEl = document.getElementById('decoration-rotate-item-name');
+  if (itemNameEl) itemNameEl.textContent = decorationPlacementLabel;
+  const modeEl = document.getElementById('decoration-placement-mode-label');
+  if (modeEl) {
+    modeEl.textContent = decorationPlacementMode === 'rotate'
+      ? '向きを変えてね'
+      : decorationPlacementMode === 'move'
+        ? `動かす場所を${decorationTapVerb()}してね`
+        : `置く場所を${decorationTapVerb()}してね`;
+  }
+  const validityEl = document.getElementById('decoration-placement-validity');
+  if (validityEl) {
+    validityEl.textContent = decorationPlacementValid
+      ? decorationPlacementMode === 'rotate' ? 'この向きで決められるよ' : 'ここに置けるよ'
+      : decorationPlacementReason || `置ける場所を${decorationTapVerb()}してね`;
+    validityEl.classList.toggle('valid', decorationPlacementValid);
+    validityEl.classList.toggle('invalid', !decorationPlacementValid);
+  }
+  const hintEl = document.getElementById('decoration-placement-hint');
+  if (hintEl) {
+    hintEl.textContent = decorationPlacementMode === 'rotate'
+      ? '↺↻で回してね'
+      : `島を${decorationTapVerb()}／ドラッグで場所を動かせるよ`;
+  }
+  const confirmBtn = btnDecorationRotateConfirm as HTMLButtonElement | null;
+  if (confirmBtn) {
+    confirmBtn.disabled = !decorationPlacementValid;
+    confirmBtn.textContent = decorationPlacementMode === 'rotate'
+      ? 'この向きにする'
+      : decorationPlacementMode === 'move'
+        ? 'ここに動かす'
+        : 'ここに置く';
+  }
+  const backBtn = document.getElementById('btn-decoration-placement-back') as HTMLElement | null;
+  if (backBtn) backBtn.style.display = decorationPlacementMode === 'place' ? 'inline-flex' : 'none';
+  const cancelBtn = btnDecorationRotateCancel as HTMLElement | null;
+  if (cancelBtn) cancelBtn.textContent = decorationPlacementMode === 'place' ? 'やめる' : '元のままにする';
+}
+
+function startDecorationPlacement(mode: DecorationPlacementMode, source: DecorationPlacementSource, itemKey?: string): void {
+  if (!decorationModeActive) return;
+  if (decorationPlacementActive) teardownDecorationPlacement();
+
+  let resolvedItemKey: string | null = null;
+  let label = '';
+  let radius = 0.5;
+  let initialPoint = { x: 0, z: 0 };
+  let initialSlotId: string | null = null;
+  let rotation = 0;
+  let finalMesh: any = null;
+  let originalMesh: any = null;
+
+  if (source.kind === 'inventory') {
+    if (!itemKey) return;
+    const def = DECORATION_ITEM_DEFS.find(item => item.key === itemKey);
+    if (!def || (decorationInventory[itemKey] || 0) <= 0) return;
+    resolvedItemKey = itemKey;
+    label = def.label;
+    radius = getDecorationObstacleRadius(itemKey);
+    finalMesh = def.build();
+    if (decorationPlacementSuggestedTarget?.kind === 'slot') {
+      const slot = DECORATION_SLOTS.find(item => item.id === (decorationPlacementSuggestedTarget as { slotId: string }).slotId);
+      if (slot) {
+        initialPoint = { x: slot.x, z: slot.z };
+        initialSlotId = slot.id;
+      }
+    } else if (decorationPlacementSuggestedTarget?.kind === 'free') {
+      initialPoint = { x: decorationPlacementSuggestedTarget.x, z: decorationPlacementSuggestedTarget.z };
+    } else {
+      initialPoint = findInitialDecorationPlacementPoint(itemKey);
+    }
+    rotation = Math.atan2(-initialPoint.x, -initialPoint.z);
+  } else if (source.kind === 'slot') {
+    const slot = DECORATION_SLOTS.find(item => item.id === source.slotId);
+    const placedKey = placedDecorations[source.slotId];
+    const def = placedKey ? DECORATION_ITEM_DEFS.find(item => item.key === placedKey) : null;
+    if (!slot || !placedKey || !def) return;
+    resolvedItemKey = placedKey;
+    label = def.label;
+    radius = getDecorationObstacleRadius(placedKey);
+    initialPoint = { x: slot.x, z: slot.z };
+    initialSlotId = slot.id;
+    rotation = typeof placedDecorationRotations[slot.id] === 'number'
+      ? placedDecorationRotations[slot.id]!
+      : Math.atan2(-slot.x, -slot.z);
+    originalMesh = decorationPlacedMeshes[slot.id] || null;
+    if (!originalMesh) {
+      rebuildIslandDecorationsFromState();
+      originalMesh = decorationPlacedMeshes[slot.id] || null;
+    }
+    if (!originalMesh) return;
+    finalMesh = originalMesh;
+  } else if (source.kind === 'free') {
+    const rec = freeDecorations.find(item => item.id === source.freeId);
+    const def = rec ? DECORATION_ITEM_DEFS.find(item => item.key === rec.itemKey) : null;
+    if (!rec || !def) return;
+    resolvedItemKey = rec.itemKey;
+    label = def.label;
+    radius = getDecorationObstacleRadius(rec.itemKey);
+    initialPoint = { x: rec.x, z: rec.z };
+    rotation = rec.rotation;
+    originalMesh = decorationFreeMeshes[rec.id] || null;
+    if (!originalMesh) {
+      rebuildFreeDecorationsFromState();
+      originalMesh = decorationFreeMeshes[rec.id] || null;
+    }
+    if (!originalMesh) return;
+    finalMesh = originalMesh;
+  } else {
+    const target = getDecorationMovableTargets().find(item => item.id === source.movableId);
+    if (!target || mode === 'rotate') return;
+    label = target.label;
+    radius = target.radius;
+    initialPoint = { x: target.x, z: target.z };
+    rotation = 0;
+  }
+
+  closeDecorationPicker();
+  decorationPlacementActive = true;
+  decorationPlacementMode = mode;
+  decorationPlacementSource = source;
+  decorationPlacementItemKey = resolvedItemKey;
+  decorationPlacementLabel = label;
+  decorationPlacementRadius = radius;
+  decorationPlacementPoint = initialPoint;
+  decorationPlacementSlotId = initialSlotId;
+  decorationPlacementRotation = rotation;
+  decorationPlacementFinalMesh = finalMesh;
+  decorationPlacementOriginalMesh = originalMesh;
+  decorationPlacementGhost = source.kind === 'movable'
+    ? buildMovableDecorationGhost(source.movableId)
+    : makeDecorationGhost(finalMesh);
+  decorationPlacementFootprint = buildDecorationFootprint(radius);
+  if (originalMesh) originalMesh.visible = false;
+  islandScene.add(decorationPlacementGhost);
+  islandScene.add(decorationPlacementFootprint);
+  decorationPreviewActive = true;
+  decorationPreviewMesh = decorationPlacementGhost;
+  decorationPreviewRotation = rotation;
+  setDecorationPlacementPoint(initialPoint.x, initialPoint.z);
+  updateDecorationSelectionRing();
+  updateDecorationEditorUI();
   if (typeof SFX !== 'undefined' && typeof SFX.menu === 'function') SFX.menu();
 }
 
-/** プレビュー用メッシュを片付け、光る輪マーカーを元に戻す(確定・キャンセル共通の後始末) */
-function teardownDecorationPreview(): void {
-  if (decorationPreviewMesh) {
-    islandScene.remove(decorationPreviewMesh);
-    decorationPreviewMesh = null;
+function teardownDecorationPlacement(preserveFinalMesh = false): void {
+  if (decorationPlacementGhost) {
+    islandScene.remove(decorationPlacementGhost);
+    disposeDecorationGhost(decorationPlacementGhost, decorationPlacementSource.kind === 'movable');
+    decorationPlacementGhost = null;
   }
-  if (decorationPreviewSlotId && decorationSlotMarkers[decorationPreviewSlotId]) {
-    decorationSlotMarkers[decorationPreviewSlotId].visible = true;
+  if (!preserveFinalMesh && decorationPlacementSource.kind === 'inventory' && decorationPlacementFinalMesh) {
+    disposeDecorationMesh(decorationPlacementFinalMesh);
   }
+  if (decorationPlacementFootprint) {
+    islandScene.remove(decorationPlacementFootprint);
+    decorationPlacementFootprint.traverse((child: any) => {
+      child.geometry?.dispose?.();
+      child.material?.dispose?.();
+    });
+    decorationPlacementFootprint = null;
+  }
+  if (decorationPlacementOriginalMesh) decorationPlacementOriginalMesh.visible = true;
+  Object.keys(decorationSlotMarkers).forEach(id => { decorationSlotMarkers[id].visible = true; });
+  decorationPlacementActive = false;
+  decorationPlacementItemKey = null;
+  decorationPlacementFinalMesh = null;
+  decorationPlacementOriginalMesh = null;
+  decorationPlacementPointerId = null;
+  decorationPlacementSuggestedTarget = null;
   decorationPreviewActive = false;
-  decorationPreviewSlotId = null;
-  decorationPreviewFreePoint = null;
-  decorationPreviewItemKey = null;
+  decorationPreviewMesh = null;
   if (decorationRotatePanel) decorationRotatePanel.style.display = 'none';
+  if (decorationModeActive) {
+    updateDecorationSelectionRing();
+    updateDecorationEditorUI();
+  }
 }
 
-/** 「これにする」。プレビュー中のメッシュ・向きをそのまま確定設置する */
-function confirmDecorationRotatePreview(): void {
-  const slotId = decorationPreviewSlotId;
-  const freePoint = decorationPreviewFreePoint;
-  const itemKey = decorationPreviewItemKey;
-  const mesh = decorationPreviewMesh;
-  const rotation = decorationPreviewRotation;
-  decorationPreviewMesh = null; // teardownで消されないよう先に切り離す(このメッシュはそのまま設置に使う)
-  teardownDecorationPreview();
-  if (!itemKey || !mesh) return;
-  if (slotId) {
-    placeDecoration(slotId, itemKey, mesh, rotation);
+function cancelDecorationPlacement(backToPicker = false): void {
+  if (!decorationPlacementActive) return;
+  const suggested = decorationPlacementSuggestedTarget;
+  const mode = decorationPlacementMode;
+  teardownDecorationPlacement();
+  if (typeof SFX !== 'undefined' && typeof SFX.cancel === 'function') SFX.cancel();
+  if (backToPicker && mode === 'place') {
+    if (suggested?.kind === 'slot') openDecorationPicker(suggested.slotId);
+    else if (suggested?.kind === 'free') openDecorationPickerForFreePoint(suggested.x, suggested.z);
+    else openDecorationPicker();
+  }
+}
+
+function applySlotDecorationRotation(slotId: string, rotation: number): boolean {
+  if (!placedDecorations[slotId]) return false;
+  placedDecorationRotations[slotId] = rotation;
+  const mesh = decorationPlacedMeshes[slotId];
+  if (mesh) mesh.rotation.y = rotation;
+  setDecorationEditorSelection(slotId);
+  if (typeof showToast === 'function') showToast('向きを変えたよ');
+  if (typeof saveGame === 'function') saveGame(false);
+  return true;
+}
+
+function applyFreeDecorationRotation(id: string, rotation: number): boolean {
+  const rec = freeDecorations.find(item => item.id === id);
+  if (!rec) return false;
+  rec.rotation = rotation;
+  const mesh = decorationFreeMeshes[id];
+  if (mesh) mesh.rotation.y = rotation;
+  setDecorationFreeSelection(id);
+  if (typeof showToast === 'function') showToast('向きを変えたよ');
+  if (typeof saveGame === 'function') saveGame(false);
+  return true;
+}
+
+function convertSlotDecorationToFree(slotId: string, x: number, z: number, rotation: number): boolean {
+  const itemKey = placedDecorations[slotId];
+  const slot = DECORATION_SLOTS.find(item => item.id === slotId);
+  const mesh = decorationPlacedMeshes[slotId];
+  const itemDef = itemKey ? DECORATION_ITEM_DEFS.find(item => item.key === itemKey) : null;
+  if (!itemKey || !slot || !mesh || !itemDef) return false;
+  if (freeDecorations.length >= getFreeDecorationMax()) return false;
+  if (!canPlaceFreeDecoration(itemKey, x, z)) return false;
+
+  delete placedDecorations[slotId];
+  delete placedDecorationRotations[slotId];
+  delete decorationPlacedMeshes[slotId];
+  if (typeof (window as any).unregisterIslandDynamicObstacle === 'function') {
+    (window as any).unregisterIslandDynamicObstacle(`deco:${slotId}`);
+  }
+  const marker = buildDecorationSlotMarker();
+  marker.position.set(slot.x, 0, slot.z);
+  islandScene.add(marker);
+  decorationSlotMarkers[slotId] = marker;
+
+  const id = nextFreeDecorationId();
+  freeDecorations.push({ id, itemKey, x, z, rotation });
+  mesh.position.set(x, 0, z);
+  mesh.rotation.y = rotation;
+  mesh.visible = true;
+  decorationFreeMeshes[id] = mesh;
+  if (typeof (window as any).registerIslandDynamicObstacle === 'function') {
+    (window as any).registerIslandDynamicObstacle(`deco-free:${id}`, x, z, getDecorationObstacleRadius(itemKey));
+  }
+  setDecorationFreeSelection(id);
+  if (typeof showToast === 'function') showToast(`${itemDef.label}を 移動したよ！`);
+  if (typeof SFX !== 'undefined' && typeof SFX.menu === 'function') SFX.menu();
+  checkDecorationCollectionMilestones();
+  if (typeof saveGame === 'function') saveGame(false);
+  return true;
+}
+
+function convertFreeDecorationToSlot(freeId: string, slotId: string, rotation: number): boolean {
+  const index = freeDecorations.findIndex(item => item.id === freeId);
+  const slot = DECORATION_SLOTS.find(item => item.id === slotId);
+  if (index < 0 || !slot || placedDecorations[slotId] || !isDecorationSlotUnlocked(slot)) return false;
+  const rec = freeDecorations[index]!;
+  const mesh = decorationFreeMeshes[freeId];
+  const itemDef = DECORATION_ITEM_DEFS.find(item => item.key === rec.itemKey);
+  if (!mesh || !itemDef) return false;
+
+  freeDecorations.splice(index, 1);
+  delete decorationFreeMeshes[freeId];
+  if (typeof (window as any).unregisterIslandDynamicObstacle === 'function') {
+    (window as any).unregisterIslandDynamicObstacle(`deco-free:${freeId}`);
+  }
+  if (decorationSlotMarkers[slotId]) {
+    islandScene.remove(decorationSlotMarkers[slotId]);
+    delete decorationSlotMarkers[slotId];
+  }
+  placedDecorations[slotId] = rec.itemKey;
+  placedDecorationRotations[slotId] = rotation;
+  mesh.position.set(slot.x, 0, slot.z);
+  mesh.rotation.y = rotation;
+  mesh.visible = true;
+  decorationPlacedMeshes[slotId] = mesh;
+  if (typeof (window as any).registerIslandDynamicObstacle === 'function') {
+    (window as any).registerIslandDynamicObstacle(`deco:${slotId}`, slot.x, slot.z, getDecorationObstacleRadius(rec.itemKey));
+  }
+  setDecorationEditorSelection(slotId);
+  if (typeof showToast === 'function') showToast(`${itemDef.label}を 移動したよ！`);
+  if (typeof SFX !== 'undefined' && typeof SFX.menu === 'function') SFX.menu();
+  checkDecorationCollectionMilestones();
+  if (typeof saveGame === 'function') saveGame(false);
+  return true;
+}
+
+function confirmDecorationPlacement(): void {
+  if (!decorationPlacementActive || !decorationPlacementValid) return;
+  const mode = decorationPlacementMode;
+  const source = decorationPlacementSource;
+  const itemKey = decorationPlacementItemKey;
+  const point = { ...decorationPlacementPoint };
+  const slotId = decorationPlacementSlotId;
+  const rotation = decorationPlacementRotation;
+  const finalMesh = decorationPlacementFinalMesh;
+  const freeCountBefore = freeDecorations.length;
+  pushDecorationUndoSnapshot();
+  const undoLength = decorationUndoStack.length;
+  teardownDecorationPlacement(true);
+
+  let success = false;
+  if (mode === 'rotate') {
+    if (source.kind === 'slot') success = applySlotDecorationRotation(source.slotId, rotation);
+    else if (source.kind === 'free') success = applyFreeDecorationRotation(source.freeId, rotation);
+  } else if (source.kind === 'inventory' && itemKey) {
+    if (slotId) {
+      placeDecoration(slotId, itemKey, finalMesh, rotation);
+      success = placedDecorations[slotId] === itemKey;
+    } else {
+      placeFreeDecoration(itemKey, point.x, point.z, rotation, finalMesh);
+      success = freeDecorations.length === freeCountBefore + 1;
+    }
+  } else if (source.kind === 'slot') {
+    if (slotId === source.slotId) {
+      success = applySlotDecorationRotation(source.slotId, rotation);
+    } else if (slotId) {
+      moveDecorationToSlot(source.slotId, slotId);
+      success = placedDecorations[slotId] === itemKey;
+      const movedMesh = decorationPlacedMeshes[slotId];
+      if (success && movedMesh && Math.abs(movedMesh.rotation.y - rotation) > 0.0001) {
+        applySlotDecorationRotation(slotId, rotation);
+      }
+    } else {
+      success = convertSlotDecorationToFree(source.slotId, point.x, point.z, rotation);
+    }
+  } else if (source.kind === 'free') {
+    if (slotId) {
+      success = convertFreeDecorationToSlot(source.freeId, slotId, rotation);
+    } else {
+      success = moveFreeDecoration(source.freeId, point.x, point.z);
+      if (success) {
+        applyFreeDecorationRotation(source.freeId, rotation);
+        if (typeof showToast === 'function') showToast('飾りを 移動したよ');
+      }
+    }
+  } else if (source.kind === 'movable') {
+    const move = window.moveIslandDecoration;
+    success = typeof move === 'function' && !!move(source.movableId, point.x, point.z);
+    if (success) {
+      setDecorationMovableSelection(source.movableId);
+      if (typeof showToast === 'function') showToast(`${decorationPlacementLabel || '飾り'}を 移動したよ`);
+      if (typeof saveGame === 'function') saveGame(false);
+    }
+  }
+
+  if (!success) {
+    if (decorationUndoStack.length === undoLength) decorationUndoStack.pop();
+    if (source.kind === 'slot') setDecorationEditorSelection(source.slotId);
+    else if (source.kind === 'free') setDecorationFreeSelection(source.freeId);
+    else if (source.kind === 'movable') setDecorationMovableSelection(source.movableId);
+    if (typeof showToast === 'function') showToast('ここには置けないよ。べつの場所をえらんでね');
+    updateDecorationEditorUI();
     return;
   }
-  if (freePoint) {
-    // 選んだアイテムの大きさでは置けない場所だった場合は、メッシュを片付けて
-    // アイテム選択に戻る(小さい飾りなら置けるかもしれないため)
-    if (freeDecorations.length >= getFreeDecorationMax()) {
-      islandScene.remove(mesh);
-      if (typeof showToast === 'function') showToast(`じゆうに置けるのは ${getFreeDecorationMax()}こまでだよ`);
-      return;
-    }
-    if (!canPlaceFreeDecoration(itemKey, freePoint.x, freePoint.z)) {
-      islandScene.remove(mesh);
-      if (typeof showToast === 'function') showToast('この大きさでは ここに置けないよ。ちいさい飾りか、べつの場所をえらんでね');
-      openDecorationPickerForFreePoint(freePoint.x, freePoint.z);
-      return;
-    }
-    placeFreeDecoration(itemKey, freePoint.x, freePoint.z, rotation, mesh);
-  }
-}
-if (btnDecorationRotateConfirm) {
-  btnDecorationRotateConfirm.addEventListener('click', confirmDecorationRotatePreview);
+  decorationSessionChanged = true;
+  decorationLastSaveOk = typeof saveGame !== 'function' || saveGame(false);
+  if (!decorationLastSaveOk && typeof showToast === 'function') showToast('配置はできたけれど、セーブに失敗しました…');
+  updateDecorationEditorUI();
 }
 
-/** 「やめる」。プレビューを破棄してアイテム選択パネルへ戻る */
-function cancelDecorationRotatePreview(): void {
-  const slotId = decorationPreviewSlotId;
-  const freePoint = decorationPreviewFreePoint;
-  teardownDecorationPreview();
-  if (typeof SFX !== 'undefined' && typeof SFX.cancel === 'function') SFX.cancel();
-  if (slotId) openDecorationPicker(slotId);
-  else if (freePoint) openDecorationPickerForFreePoint(freePoint.x, freePoint.z);
+if (btnDecorationRotateConfirm) {
+  btnDecorationRotateConfirm.addEventListener('click', confirmDecorationPlacement);
 }
 if (btnDecorationRotateCancel) {
-  btnDecorationRotateCancel.addEventListener('click', cancelDecorationRotatePreview);
+  btnDecorationRotateCancel.addEventListener('click', () => cancelDecorationPlacement(false));
 }
+const btnDecorationRotateLeft = document.getElementById('btn-decoration-rotate-left');
+if (btnDecorationRotateLeft) btnDecorationRotateLeft.addEventListener('click', () => rotateDecorationPlacement(-DECORATION_ROTATE_STEP));
+const btnDecorationRotateRight = document.getElementById('btn-decoration-rotate-right');
+if (btnDecorationRotateRight) btnDecorationRotateRight.addEventListener('click', () => rotateDecorationPlacement(DECORATION_ROTATE_STEP));
+const btnDecorationPlacementBack = document.getElementById('btn-decoration-placement-back');
+if (btnDecorationPlacementBack) btnDecorationPlacementBack.addEventListener('click', () => cancelDecorationPlacement(true));
 
 /** 指定スロットに指定アイテムを設置する(所持数を1消費し、マーカーをプロップに差し替える)
  *  prebuiltMesh/rotationOverride を渡した場合はそれをそのまま使う(むき調整プレビュー確定用)。
@@ -1137,7 +1951,6 @@ function moveDecorationToSlot(sourceSlotId: string, destinationSlotId: string): 
   if (typeof (window as any).registerIslandDynamicObstacle === 'function') {
     (window as any).registerIslandDynamicObstacle(`deco:${destinationSlotId}`, destination.x, destination.z, getDecorationObstacleRadius(itemKey));
   }
-  decorationMoveSourceSlotId = null;
   setDecorationEditorSelection(destinationSlotId);
   if (typeof showToast === 'function') showToast('家具を 移動したよ！');
   if (typeof SFX !== 'undefined' && typeof SFX.menu === 'function') SFX.menu();
@@ -1255,7 +2068,14 @@ function openDecorationFreeRemoveConfirm(id: string): void {
     message: 'かたづけますか？',
     yesLabel: 'かたづける',
     noLabel: 'やめる',
-    onYes: () => removeFreeDecoration(id),
+    onYes: () => {
+      pushDecorationUndoSnapshot();
+      removeFreeDecoration(id);
+      decorationSessionChanged = true;
+      decorationLastSaveOk = typeof saveGame !== 'function' || saveGame(false);
+      if (!decorationLastSaveOk && typeof showToast === 'function') showToast('かたづけたけれど、セーブに失敗しました…');
+      updateDecorationEditorUI();
+    },
     onNo: () => { if (typeof SFX !== 'undefined' && typeof SFX.cancel === 'function') SFX.cancel(); },
   });
 }
@@ -1350,14 +2170,32 @@ function updateDecorationShadowState(): void {
 function updateDecorationProximity(dt?: number): void {
   updateDecorationShadowState();
   if (decorationModeActive) {
-    updateDecorationEditorCamera(typeof dt === 'number' ? dt : 0.016);
+    const delta = typeof dt === 'number' ? dt : 0.016;
+    updateDecorationEditorCamera(delta);
     if (decorationTalkHintEl) decorationTalkHintEl.style.display = 'none';
-    if (decorationPreviewActive) {
-      const step = DECORATION_ROTATE_SPEED * (typeof dt === 'number' ? dt : 0.016);
-      if (keys['a'] || keys['arrowleft']) decorationPreviewRotation -= step;
-      if (keys['d'] || keys['arrowright']) decorationPreviewRotation += step;
-      if (decorationPreviewMesh) decorationPreviewMesh.rotation.y = decorationPreviewRotation;
-      decorationInteractKeyWasDown = !!(keys['z'] || keys['enter'] || keys[' ']);
+    decorationEditorPulseTime += delta;
+    const pulse = 1 + Math.sin(decorationEditorPulseTime * 4) * 0.06;
+    Object.values(decorationSlotMarkers).forEach(marker => marker.scale.setScalar(pulse));
+    if (decorationSelectionRing?.visible) {
+      const info = getDecorationSelectionInfo();
+      if (info) decorationSelectionRing.scale.setScalar((info.radius + 0.28) * pulse);
+    }
+    if (decorationPlacementFootprint) {
+      decorationPlacementFootprint.scale.setScalar(Math.max(0.55, decorationPlacementRadius + 0.28) * pulse);
+    }
+    if (decorationPlacementActive) {
+      const step = DECORATION_ROTATE_SPEED * delta;
+      let rotated = false;
+      if (keys['a'] || keys['arrowleft']) { decorationPlacementRotation -= step; rotated = true; }
+      if (keys['d'] || keys['arrowright']) { decorationPlacementRotation += step; rotated = true; }
+      if (rotated) {
+        decorationPreviewRotation = decorationPlacementRotation;
+        if (decorationPlacementGhost) decorationPlacementGhost.rotation.y = decorationPlacementRotation;
+      }
+      const interactDown = !!(keys['z'] || keys['enter'] || keys[' ']);
+      if (interactDown && !decorationInteractKeyWasDown && decorationPlacementValid) confirmDecorationPlacement();
+      else if (keys['escape']) cancelDecorationPlacement(false);
+      decorationInteractKeyWasDown = interactDown;
       return;
     }
     decorationInteractKeyWasDown = false;

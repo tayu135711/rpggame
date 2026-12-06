@@ -1,12 +1,9 @@
 /*
-  宝箱見直し Phase 1+2 (2026/12/06) の回帰テスト
-  ・宝箱の報酬は「カテゴリを1つだけ引いて1品だけ」
-    ふつう=コイン/消耗アイテム/装備(★2まで)、金=装備(進行ティア)/目玉/コイン大
-  ・金の目玉プールが空の間は、目玉を引いても装備に合流する
-  ・消耗アイテムのプールはステージ進行で上位ティアが混ざる
-  ・宝箱から家具は出ない。旧・宝箱限定家具3種は屋台/どうぐやで手に入る
-  ・金の格下げ: 村の家Bと夜の宝箱はふつうの宝箱に(ID不変)。お礼・隠し・隠し部屋・ボス報酬は金のまま
-  ・旧セーブ互換: 宝箱IDと開封記録(openedChestIds)の仕組みは不変
+  宝箱レア度 (2026/12/06) の回帰テスト
+  ・レア度はブロンズ/銀/金/ボスの金の4種。配置は従来の spawnChest 引数とIDから導出する
+  ・一宝箱には一景品 (例外なし)。ボスの金は初回クリア=証だけ、再戦=装備1品、再戦でも出現する
+  ・金は家具が主役 (全18種・未所持優先)。銀は回復薬寄り＋コイン多め＋装備★3まで
+  ・開封済み宝箱のIDと記録は不変 (ボス宝箱だけ再戦で再出現する)
   実行方法: node test/test_loot_chests.js
 */
 const fs = require('fs');
@@ -17,11 +14,15 @@ const { loadActualFunction } = require('./actual_logic_loader');
 
 const root = path.join(__dirname, '..');
 const read = (p) => fs.readFileSync(path.join(root, p), 'utf8').replace(/\r\n/g, '\n');
+const readOptional = (p) => { try { return read(p); } catch (e) { return ''; } };
 const config = read('js/config.ts');
 const maze = read('js/maze-generate.ts');
 const village = read('js/village-town.ts');
 const deco = read('js/island-decoration.ts');
 const shop = read('js/island-shop.ts');
+const battleCmd = read('js/battle-commands.ts');
+const islandStage = read('js/island-stage.ts');
+const html = read('index.html');
 
 let passed = 0, failed = 0;
 function check(name, cond, detail) {
@@ -59,7 +60,6 @@ function extractLiteral(src, constName) {
 }
 function evalLiteral(src, constName) {
   const literal = extractLiteral(src, constName);
-  // オブジェクトリテラルは文として解釈されないよう括弧で包む
   const expr = literal.startsWith('{') ? `(${literal})` : literal;
   const stripped = transformSync('eval.ts', expr);
   if (stripped.errors.length > 0) throw new Error(`型除去に失敗(${constName})`);
@@ -68,85 +68,132 @@ function evalLiteral(src, constName) {
   return ctx.__evaled;
 }
 
-const normalWeights = evalLiteral(config, 'CHEST_LOOT_WEIGHTS');
+const bronzeWeights = evalLiteral(config, 'CHEST_LOOT_WEIGHTS');
+const silverWeights = evalLiteral(config, 'SILVER_CHEST_LOOT_WEIGHTS');
 const goldenWeights = evalLiteral(config, 'GOLDEN_CHEST_LOOT_WEIGHTS');
 const consumablePool = evalLiteral(maze, 'CHEST_CONSUMABLE_POOL');
 const specialPool = evalLiteral(maze, 'CHEST_SPECIAL_POOL');
 const decoDefs = evalLiteral(deco, 'DECORATION_ITEM_DEFS');
 
-console.log('\n[loot-chests] カテゴリ抽選の重み(金/普通のプール分離)');
-check('ふつうの重みは コイン40/アイテム35/装備25',
-  normalWeights.coin === 40 && normalWeights.item === 35 && normalWeights.equip === 25,
-  JSON.stringify(normalWeights));
-check('金の重みは 装備55/目玉25/コイン大20 で、消耗アイテムは混ざらない',
-  goldenWeights.equip === 55 && goldenWeights.special === 25 && goldenWeights.coin === 20
-  && !('item' in goldenWeights),
+console.log('\n[loot-chests] レア度ごとの重み');
+check('ブロンズは コイン40/アイテム35/装備25 (従来のふつう)',
+  bronzeWeights.coin === 40 && bronzeWeights.item === 35 && bronzeWeights.equip === 25,
+  JSON.stringify(bronzeWeights));
+check('銀は 回復薬寄りアイテム45/コイン35/装備20',
+  silverWeights.item === 45 && silverWeights.coin === 35 && silverWeights.equip === 20,
+  JSON.stringify(silverWeights));
+check('金は 家具55/装備25/目玉15/コイン5 (家具が主役)',
+  goldenWeights.furniture === 55 && goldenWeights.equip === 25 && goldenWeights.special === 15 && goldenWeights.coin === 5,
   JSON.stringify(goldenWeights));
 check('金の目玉プールには特技変更装備3品が入った (Phase 4)',
   Array.isArray(specialPool)
   && ['bravePendant', 'bigGameHook', 'matchingRibbon'].every(k => specialPool.some(e => e.key === k)),
   JSON.stringify(specialPool));
 check('金の目玉プールには船パーツ7品も入った (船移動 Phase 4)',
-  Array.isArray(specialPool) && specialPool.length === 10
+  // 2026/12/06 変更(装備拡充): 特技変更3品+効果つき5品が加わり全18品になった
+  Array.isArray(specialPool) && specialPool.length === 18
   && specialPool.filter(e => e.kind === 'shipPart').length === 7
   && ['sail_stripe', 'hull_candy', 'figurehead_whale', 'cannon_silver', 'figurehead_moon', 'hull_gold', 'cannon_gold']
     .every(k => specialPool.some(e => e.key === k && e.kind === 'shipPart')),
   JSON.stringify(specialPool));
+check('金の目玉プールには効果つき装備5品も入った (装備拡充)',
+  Array.isArray(specialPool)
+  && specialPool.filter(e => e.kind === 'effectEquip').length === 5
+  && ['cheerMantle', 'windSocks', 'manpukuHat', 'moistNecklace', 'stickyApron']
+    .every(k => specialPool.some(e => e.key === k && e.kind === 'effectEquip')),
+  JSON.stringify(specialPool));
 check('重みは window に公開される(他ファイルから読める)',
   config.includes('window.CHEST_LOOT_WEIGHTS = CHEST_LOOT_WEIGHTS')
+  && config.includes('window.SILVER_CHEST_LOOT_WEIGHTS = SILVER_CHEST_LOOT_WEIGHTS')
   && config.includes('window.GOLDEN_CHEST_LOOT_WEIGHTS = GOLDEN_CHEST_LOOT_WEIGHTS'));
-check('旧い家具確率・装備ドロップ率の定数は廃止された',
-  !config.includes('CHEST_FURNITURE_CHANCE') && !config.includes('const CHEST_EQUIP_DROP_CHANCE'));
+
+console.log('\n[loot-chests] レア度の導出 (配置・IDから)');
+const rarityFn = loadActualFunction('js/maze-generate.ts', 'chestRarityForSpawn', {}).invoke;
+check('ボス報酬はボスの金', rarityFn(true, 'stage1-boss-reward-chest', true) === 'bossGold');
+check('金色指定は金 (隠し部屋・お礼・スイッチ宝箱)', rarityFn(true, 'stage2-f1-switch-treasure', false) === 'gold'
+  && rarityFn(true, 'village-1-thanks', false) === 'gold');
+check('奥の固定宝箱は銀', rarityFn(false, 'stage3-f2-fixed-chest', false) === 'silver');
+check('村の家Bは銀', rarityFn(false, 'village-1-house-b', false) === 'silver');
+check('村の裏の隠し宝箱は銀', rarityFn(false, 'village-5-back', false) === 'silver');
+check('夜の宝箱は銀', rarityFn(false, 'night-chest-3-0-20261206', false) === 'silver');
+check('秘密の宝箱は銀', rarityFn(false, 'stage4-secret-chest', false) === 'silver'
+  && rarityFn(false, 'stage11-memory-3-4', false) === 'silver');
+check('紋章の隠し箱・ステージ12の部屋・101船長室は銀',
+  rarityFn(false, 'stage9-crest-cache', false) === 'silver'
+  && rarityFn(false, 'stage12-room6-chest', false) === 'silver'
+  && rarityFn(false, 'stage101-cabin-chest', false) === 'silver');
+check('通常の迷路宝箱・村の家A/Cはブロンズ',
+  rarityFn(false, 'stage3-f1-chest-2-5', false) === 'bronze'
+  && rarityFn(false, 'village-1-house-a', false) === 'bronze'
+  && rarityFn(false, 'stage101-cargo-chest', false) === 'bronze');
+check('ミミック化はブロンズだけ', maze.includes("rarity === 'bronze' && isMimicChestId(id, currentStageNo)"));
+check('見た目はレア度で色分けされる', maze.includes('CHEST_RARITY_COLORS') && maze.includes("silver:") && maze.includes("bossGold:"));
 
 console.log('\n[loot-chests] カテゴリ抽選の振る舞い');
 let randFn = Math.random;
 const fakeMath = { random: () => randFn(), floor: Math.floor, max: Math.max, min: Math.min };
 const categoryFn = loadActualFunction('js/maze-generate.ts', 'rollChestLootCategory', {
-  window: { CHEST_LOOT_WEIGHTS: normalWeights, GOLDEN_CHEST_LOOT_WEIGHTS: goldenWeights },
+  window: { CHEST_LOOT_WEIGHTS: bronzeWeights, SILVER_CHEST_LOOT_WEIGHTS: silverWeights, GOLDEN_CHEST_LOOT_WEIGHTS: goldenWeights },
   CHEST_SPECIAL_POOL: specialPool,
+  getAvailableChestSpecialEntries: () => [{ key: 'bravePendant' }],
   Math: fakeMath,
+  currentStageNo: 5,
 }).invoke;
 {
   randFn = Math.random;
-  const counts = { coin: 0, item: 0, equip: 0 };
-  for (let i = 0; i < 4000; i++) counts[categoryFn(false)]++;
-  check('ふつう: 3カテゴリ全部出る', counts.coin > 0 && counts.item > 0 && counts.equip > 0, JSON.stringify(counts));
-  check('ふつう: 比率は重み通り(コイン約40%)', Math.abs(counts.coin / 4000 - 0.40) < 0.06, `coin=${counts.coin}`);
-  check('ふつう: 比率は重み通り(アイテム約35%)', Math.abs(counts.item / 4000 - 0.35) < 0.06, `item=${counts.item}`);
-  check('ふつう: 比率は重み通り(装備約25%)', Math.abs(counts.equip / 4000 - 0.25) < 0.06, `equip=${counts.equip}`);
-  const gCounts = { coin: 0, item: 0, equip: 0 };
-  for (let i = 0; i < 4000; i++) gCounts[categoryFn(true)]++;
-  check('金: 消耗アイテムは絶対に出ない', gCounts.item === 0, JSON.stringify(gCounts));
-  check('金: 目玉(25%)は装備に合流するので装備が約80%', Math.abs(gCounts.equip / 4000 - 0.80) < 0.05, `equip=${gCounts.equip}`);
-  check('金: コイン大が約20%', Math.abs(gCounts.coin / 4000 - 0.20) < 0.05, `coin=${gCounts.coin}`);
+  const count = (rarity, n) => { const c = {}; for (let i = 0; i < n; i++) { const k = categoryFn(rarity); c[k] = (c[k] || 0) + 1; } return c; };
+  const b = count('bronze', 4000);
+  check('ブロンズ: コイン約40%・アイテム約35%・装備約25%',
+    Math.abs(b.coin / 4000 - 0.40) < 0.06 && Math.abs(b.item / 4000 - 0.35) < 0.06 && Math.abs(b.equip / 4000 - 0.25) < 0.06,
+    JSON.stringify(b));
+  check('ブロンズ: 家具・目玉は出ない', !b.furniture && !b.special, JSON.stringify(b));
+  const s = count('silver', 4000);
+  check('銀: アイテム約45%・コイン約35%・装備約20%',
+    Math.abs(s.item / 4000 - 0.45) < 0.06 && Math.abs(s.coin / 4000 - 0.35) < 0.06 && Math.abs(s.equip / 4000 - 0.20) < 0.06,
+    JSON.stringify(s));
+  check('銀: 家具・目玉は出ない', !s.furniture && !s.special, JSON.stringify(s));
+  const g = count('gold', 4000);
+  check('金: 家具約55%・装備約25%・目玉約15%・コイン約5%',
+    Math.abs(g.furniture / 4000 - 0.55) < 0.06 && Math.abs(g.equip / 4000 - 0.25) < 0.06
+    && Math.abs(g.special / 4000 - 0.15) < 0.05 && Math.abs(g.coin / 4000 - 0.05) < 0.04,
+    JSON.stringify(g));
+  check('金: 消耗アイテムは出ない', !g.item, JSON.stringify(g));
 }
 {
-  // 決定的な境界: 乱数を固定して「目玉を引いたら装備に合流」を直接見る
-  randFn = () => 0; check('ふつう: 乱数0なら先頭カテゴリ(コイン)', categoryFn(false) === 'coin');
-  randFn = () => 0.999; check('ふつう: 乱数最大なら末尾カテゴリ(装備)', categoryFn(false) === 'equip');
-  randFn = () => 0.60; check('金: 目玉の帯(55〜80%)を引くと装備に合流する', categoryFn(true) === 'equip');
-  randFn = () => 0.10; check('金: 装備の帯なら装備', categoryFn(true) === 'equip');
-  randFn = () => 0.95; check('金: コインの帯ならコイン', categoryFn(true) === 'coin');
+  randFn = () => 0.10; check('金: 家具の帯なら家具', categoryFn('gold') === 'furniture');
+  randFn = () => 0.85; check('金: 目玉の帯+出せる項目あり → special', categoryFn('gold') === 'special');
+  randFn = () => 0.97; check('金: コインの帯ならコイン', categoryFn('gold') === 'coin');
+  randFn = () => 0.10; check('銀: アイテムの帯ならアイテム', categoryFn('silver') === 'item');
   randFn = Math.random;
 }
+{
+  const categoryNoSpecial = loadActualFunction('js/maze-generate.ts', 'rollChestLootCategory', {
+    window: { GOLDEN_CHEST_LOOT_WEIGHTS: goldenWeights },
+    CHEST_SPECIAL_POOL: specialPool,
+    getAvailableChestSpecialEntries: () => [],
+    Math: { random: () => 0.85, floor: Math.floor, max: Math.max, min: Math.min },
+    currentStageNo: 5,
+  }).invoke;
+  check('金: 目玉帯+出せる項目なし → equip に合流', categoryNoSpecial('gold') === 'equip');
+}
 
-console.log('\n[loot-chests] 消耗アイテムのプール');
-check('プールは8種(基本3+段階5種)', consumablePool.length === 8, `len=${consumablePool.length}`);
+console.log('\n[loot-chests] 消耗アイテム (銀は回復薬寄り)');
 const consumableFn = loadActualFunction('js/maze-generate.ts', 'rollChestConsumable', {
   CHEST_CONSUMABLE_POOL: consumablePool,
   Math: fakeMath,
 }).invoke;
 {
   randFn = Math.random;
-  const seenAt = (stage, n) => { const s = new Set(); for (let i = 0; i < n; i++) s.add(consumableFn(stage).key); return s; };
-  const s1 = seenAt(1, 600);
-  check('ステージ1では基本3種だけ', [...s1].every(k => ['potion', 'mpPotion', 'revive'].includes(k)) && s1.size === 3, [...s1].join(','));
-  const s5 = seenAt(5, 1200);
-  check('ステージ5から中位(いいきずぐすり等)が混ざる', s5.has('potionM') && s5.has('reviveM') && !s5.has('potionL'), [...s5].join(','));
-  const s13 = seenAt(13, 2400);
-  check('ステージ13では全8種出る', s13.size === 8, [...s13].join(','));
-  const s101 = seenAt(101, 2400);
-  check('イベントステージ(101)は後半扱いで上位も出る', s101.has('potionMax'), [...s101].join(','));
+  const seenAt = (stage, rarity, n) => { const s = new Set(); for (let i = 0; i < n; i++) s.add(consumableFn(stage, rarity).key); return s; };
+  const b1 = seenAt(1, 'bronze', 600);
+  check('ブロンズ・ステージ1では基本3種だけ', [...b1].every(k => ['potion', 'mpPotion', 'revive'].includes(k)) && b1.size === 3, [...b1].join(','));
+  const s13 = seenAt(13, 'silver', 2400);
+  check('銀: 回復薬寄り (MPのくすりは出ない・上位の回復薬が出る)',
+    !s13.has('mpPotion') && s13.has('potionMax') && s13.has('reviveMax') && [...s13].every(k => /^(potion|revive)/.test(k)),
+    [...s13].join(','));
+  const s1 = seenAt(1, 'silver', 600);
+  check('銀・ステージ1ではきずぐすりとふっかつのくすりだけ',
+    [...s1].every(k => ['potion', 'revive'].includes(k)) && s1.size === 2, [...s1].join(','));
 }
 {
   const fakeConsumables = { potion: 4, mpPotion: 2 };
@@ -157,50 +204,95 @@ const consumableFn = loadActualFunction('js/maze-generate.ts', 'rollChestConsuma
   check('存在しないキーには付与しない', grantFn('no-such-item') === false && !('no-such-item' in fakeConsumables));
 }
 
-console.log('\n[loot-chests] openChest の配線(1品だけ・表示2行)');
-check('openChest はカテゴリを1つだけ引く', maze.includes("chest.isBossReward ? 'equip' : rollChestLootCategory(chest.isGolden)"));
-check('ボス報酬は例外(証は確定で別枠)', maze.includes("chest.isBossReward && typeof collectStoryItem === 'function'"));
-check('コインの行は「コインが出たときだけ」出る', maze.includes('if (gotCoins > 0)'));
-check('消耗アイテムの獲得行がある', maze.includes('どうぐ「${gotConsumableDef.name}」を手に入れた！'));
-check('宝箱から家具は出ない(家具抽選の残骸が無い)',
-  !maze.includes('CHEST_FURNITURE_KEYS') && !maze.includes('gotFurnitureKey') && !maze.includes('rollChestFurnitureKey'));
-check('装備のレア度は従来通り(金・ボス報酬=進行ティア / ふつう=★2まで)',
-  maze.includes('rollGoldenChestRarity(currentStageNo)') && maze.includes('rollRarityCapped(2)'));
-check('金の演出(showGoldenChestFx)は金とボス報酬だけのまま',
-  maze.includes('if (sameScene && (chest.isGolden || chest.isBossReward))'));
-check('消耗アイテムのポップアップ用バッジCSSがある(varのみ)',
-  (() => { const css = read('css/style.css'); const m = css.match(/\.badge-item \{[^}]*\}/); return !!m && m[0].includes('var('); })());
-
-console.log('\n[loot-chests] 家具3種の移行先');
-check('カップケーキは宝箱ルート(source=chest。2026/12/06 おまつり撤廃で付け替え)',
-  decoDefs.find(d => d.key === 'cupcake').source === 'chest');
-check('光るキノコも宝箱ルート(source=chest)',
-  decoDefs.find(d => d.key === 'glowmushroom').source === 'chest');
-check('キャンディケーンはどうぐやで買える(source=shop・100コイン)',
+console.log('\n[loot-chests] 家具 (金の宝箱・全18種・未所持優先)');
+check('家具は18種すべて定義されている', decoDefs.length === 18, `len=${decoDefs.length}`);
+check('おまつり・ボスラッシュ・ダイヤ限定だった4種は宝箱入手に移行',
+  ['cupcake', 'glowmushroom', 'willowisp', 'trophy'].every(k => decoDefs.find(d => d.key === k).source === 'chest'));
+check('どうぐやの家具販売は残る (価格不変)',
   decoDefs.find(d => d.key === 'candycane').source === 'shop'
   && decoDefs.find(d => d.key === 'candycane').price === 100
   && shop.includes("def.source === 'shop'"));
-// 2026/12/06 変更(あそぶ・つくる削減): 家具の入手先は金の宝箱へ移す方針になった。
-// 移行対象(トロフィー=旧ボスラッシュ、カップケーキ・光るキノコ=旧実り交換)だけ source=chest を許す。
-// 宝箱からの実際の抽選配線は宝箱見直しタスクが入れる。
-check('宝箱ルート(source=chest)の家具は移行対象3種だけ',
-  decoDefs.every(d => d.source !== 'chest' || ['trophy', 'cupcake', 'glowmushroom'].includes(d.key)));
+check('ダイヤショップにウィルオウィスプの掲載が無い',
+  !shop.includes('btn-buy-decoration-willowisp') && !shop.includes('function buyWillOWispDecoration'));
+{
+  const ownedCount = (inv, placed) => (key) => (inv[key] || 0) + Object.values(placed).filter(k => k === key).length;
+  const inv = {}; const placed = {};
+  const rollFurniture = loadActualFunction('js/island-decoration.ts', 'rollChestFurnitureKey', {
+    DECORATION_ITEM_DEFS: decoDefs,
+    getDecorationOwnedCount: ownedCount(inv, placed),
+    Math: fakeMath,
+  }).invoke;
+  randFn = Math.random;
+  const seen = new Set();
+  for (let i = 0; i < 600; i++) seen.add(rollFurniture());
+  check('未所持の間は全18種が出うる', seen.size === 18, [...seen].join(','));
+  // 17種所持済みにすると、残り1種だけが出る (未所持優先)
+  decoDefs.forEach(d => { if (d.key !== 'trophy') inv[d.key] = 1; });
+  let onlyTrophy = true;
+  for (let i = 0; i < 200; i++) if (rollFurniture() !== 'trophy') onlyTrophy = false;
+  check('未所持が1種だけなら必ずそれが出る', onlyTrophy);
+  // 配置済みも所持として数える
+  inv.trophy = 0; placed.slot1 = 'trophy';
+  const seen2 = new Set();
+  for (let i = 0; i < 600; i++) seen2.add(rollFurniture());
+  check('全種類所持済みなら重複も出る (配置済みも所持扱い)', seen2.size > 1 && seen2.has('trophy'), [...seen2].join(','));
+  // 宝箱限定の4種は未所持プールで3倍出やすい (金の宝箱28個で集め切れるように)
+  Object.keys(inv).forEach(k => { delete inv[k]; }); delete placed.slot1;
+  let chestOnlyHits = 0;
+  const N = 4000;
+  for (let i = 0; i < N; i++) {
+    const k = rollFurniture();
+    if (['cupcake', 'glowmushroom', 'willowisp', 'trophy'].includes(k)) chestOnlyHits++;
+  }
+  check('宝箱限定4種は未所持プールで出やすい (約46%)', chestOnlyHits / N > 0.38 && chestOnlyHits / N < 0.54, `${chestOnlyHits}/${N}`);
+}
+check('openChest に家具分岐がある', maze.includes("lootCategory === 'furniture'") && maze.includes('grantChestFurniture()'));
+check('家具の獲得行がある', maze.includes('家具「${gotFurnitureDef.label}」を手に入れた！'));
 
-console.log('\n[loot-chests] 金の格下げとセーブ互換');
-check('村の家Bは ふつうの宝箱に格下げ(IDは不変)',
-  village.includes('spawnChest(cx - 3.9, cz - 0.8, false, `village-${vtStageNo}-house-b`)'));
-check('村のお礼宝箱は金のまま(IDは不変)',
-  village.includes('spawnChest(spot[0]!, spot[1]!, true, `village-${stageNo}-thanks`)'));
-check('夜の宝箱は ふつうの宝箱に格下げ(ID形式は不変・日替わり復活も維持)',
-  maze.includes('spawnChest(cellToWorldX(pick.c), cellToWorldZ(pick.r), false, id)')
+
+console.log('\n[loot-chests] ボスの金 (初回=証のみ / 再戦=装備1品)');
+check('ボス宝箱は開封済みでも出現する (再戦で再出現)',
+  maze.includes('if (!isBossReward && id && openedChestIds.has(id)) return false;'));
+check('初回判定は開封記録で持つ', maze.includes('isFirstClearReward') && maze.includes('bossProofOnly'));
+check('初回は証だけ (証を渡したらカテゴリ付与をしない)',
+  maze.includes('bossProofGranted') && maze.includes('if (bossProofGranted)'));
+check('証＋装備の二重付与は廃止された',
+  !maze.includes("chest.isBossReward && typeof collectStoryItem === 'function'"));
+check('再戦の装備は再戦表→固定ドロップ(未所持)→ランダムの順',
+  maze.includes('resolveBossRematchEquipSpec') && maze.includes('BOSS_REMATCH_DROP_TABLE'));
+check('試練(EX)の箱は従来の優先 (特技変更装備・船パーツ) を維持',
+  maze.includes('isExBossChest') && maze.includes('getBossShipPartDrop(chest)') && maze.includes('getBossFixedDropSpec(chest)'));
+check('ボス撃破の案内は出現前提になった',
+  !battleCmd.includes('金の宝箱は もう取っているよ') && battleCmd.includes('金の宝箱が出現した！'));
+check('試練の案内も再挑戦で宝箱をねらえる表示',
+  islandStage.includes('もう一度いどんで、金の宝箱（装備）をねらおう'));
+check('装備レア度はレア度で段階化 (ブロンズ★2・銀★3・金/ボス=進行ティア)',
+  maze.includes("rollRarityCapped(chestRarity === 'silver' ? 3 : 2)") && maze.includes('rollGoldenChestRarity(currentStageNo)'));
+check('コイン額はレア度で段階化 (ブロンズ10〜30 / 銀40〜80 / 金80〜140)',
+  maze.includes("chestRarity === 'silver' ? 40 + Math.floor(Math.random() * 41)")
+  && maze.includes("chestRarity === 'gold' || chestRarity === 'bossGold' ? 80 + Math.floor(Math.random() * 61)"));
+
+console.log('\n[loot-chests] 一宝箱には一景品・開封記録の不変');
+check('openChest はカテゴリを1つだけ引く', maze.includes("chest.isBossReward ? 'equip' : rollChestLootCategory(chestRarity)"));
+check('獲得行は最大1行 (証・家具・どうぐ・装備・コインのどれか1つ)',
+  maze.includes('if (gotCoins > 0)') && maze.includes('if (gotFurnitureDef)') && maze.includes('if (gotItem)'));
+check('通常宝箱の開封済み抑制は不変 (開けた宝箱は復活しない)',
+  maze.includes('if (!isBossReward && id && openedChestIds.has(id)) return false;')
+  && maze.includes('function spawnChest(x: number, z: number, isGolden: boolean = false, id: string | null = null, isBossReward: boolean = false)'));
+check('宝箱IDは不変 (村の家B・お礼・夜の宝箱)',
+  village.includes('spawnChest(cx - 3.9, cz - 0.8, false, `village-${vtStageNo}-house-b`)')
+  && village.includes('spawnChest(spot[0]!, spot[1]!, true, `village-${stageNo}-thanks`)')
   && maze.includes('const id = `night-chest-${stageNo}-${floorIdx}-${dayKey}`;'));
-check('隠し金箱は金のまま(ステージ2のスイッチ宝箱)',
-  read('js/maze-stage2.ts').includes("spawnChest(roomCx, roomCz, true, 'stage2-f1-switch-treasure')"));
-check('隠し部屋の金箱は金のまま',
-  read('js/hidden-rooms.ts').includes("spawnChest(x, z, true, `${room.id}-chest`, false)"));
-check('spawnChest の引数と開封記録の仕組みは不変(旧セーブ互換)',
-  maze.includes('function spawnChest(x: number, z: number, isGolden: boolean = false, id: string | null = null, isBossReward: boolean = false)')
-  && maze.includes('if (id && openedChestIds.has(id)) return false;'));
+check('金の演出(showGoldenChestFx)は金とボスの金だけ',
+  maze.includes('if (sameScene && (chest.isGolden || chest.isBossReward))'));
+
+console.log('\n[loot-chests] 店の星5制限と案内文');
+check('村のぶきやは星4まで (星5は宝箱入手)',
+  village.includes('Math.min(4, Math.max(1, th.rarity))') && village.includes('Math.min(4, r + 1)'));
+check('あそびかたに宝箱レア度の説明がある',
+  html.includes('宝箱にはレア度があります') && html.includes('1つの宝箱から出るのは1品だけです'));
+check('家具ピッカーの入手ヒントが金の宝箱になっている',
+  deco.includes("case 'chest': return '金の宝箱から出るよ'"));
 
 console.log(`\n結果: ${passed} passed, ${failed} failed`);
 process.exit(failed > 0 ? 1 : 0);

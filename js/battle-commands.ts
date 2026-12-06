@@ -1303,6 +1303,11 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
     const statusTargets = targets.filter((t: BattleEnemy) => t.hp > 0);
     applySkillStatusEffects(effSkillAtk, statusTargets, true);
   }
+  // 2026/12/06 追加(装備拡充): 攻撃時デバフ装備 (ねばねばエプロン) の判定。
+  // この技で攻撃した生き残りの敵ごとに1回ずつ抽選する。
+  if (typeof window.maybeApplyEquipDebuffOnHit === 'function') {
+    targets.filter((t: BattleEnemy) => t.hp > 0).forEach((t: BattleEnemy) => window.maybeApplyEquipDebuffOnHit!(fighter, t));
+  }
   if (skill.cleanseSelf) {
     if (typeof window.getAllFighters === 'function') {
       window.getAllFighters().forEach((f: Fighter) => { f.atkDebuffTurns = 0; f.atkDebuffMult = 1; f.bound = false; });
@@ -1704,6 +1709,8 @@ async function executeSingleAttackCore(fighter: Fighter, element: string | null)
   if (element && typeof window.spawnElementEffect === 'function') window.spawnElementEffect(targetMesh, element);
   if (typeof window.showDamagePopup === 'function') window.showDamagePopup(dmg, affinity > 1.0, false, 'enemy', normalCrit || elementCrit);
   updateHpBar();
+  // 2026/12/06 追加(装備拡充): 攻撃時デバフ装備 (ねばねばエプロン) の判定
+  if (typeof window.maybeApplyEquipDebuffOnHit === 'function') window.maybeApplyEquipDebuffOnHit(fighter, e);
 
   if (e.hp <= 0) {
     handleEnemyDefeated(e);
@@ -1730,6 +1737,8 @@ async function executeSingleAttackCore(fighter: Fighter, element: string | null)
     if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(targetMesh, { sourceMesh: model });
     if (typeof window.showDamagePopup === 'function') window.showDamagePopup(dmg, false, false, 'enemy');
     updateHpBar();
+    // 2026/12/06 追加(装備拡充): 追撃でも攻撃時デバフ装備の判定を行う
+    if (typeof window.maybeApplyEquipDebuffOnHit === 'function') window.maybeApplyEquipDebuffOnHit(fighter, e);
     if (e.hp <= 0) {
       handleEnemyDefeated(e);
       await wait(Math.max(200, motionEndAt - battleNow()));
@@ -2204,17 +2213,12 @@ function runBossVictorySequence(captured: boolean): void {
     if (typeof window.spawnChest === 'function' && currentMapMode === 'bossArena') {
       // 2026/11/10 修正: クリア済みのステージ(金の宝箱を開封済み)では宝箱は出ない。以前はそれでも
       // 「出現した！」と案内して宝箱待ちの帰還タイマー(15秒)にしていたため、宝箱が無いのに島へ戻れなかった。
+      // 2026/12/06 変更(宝箱レア度): ボスの金の宝箱は再戦時にも出現する (初回=証のみ、再戦=装備1品)。
       chestSpawned = window.spawnChest(0, -8, true, null, true) !== false;
-      if (typeof window.showToast === 'function') {
-        if (chestSpawned) {
-          window.showToast(captured
-            ? 'ボスをつかまえた！ 金の宝箱が出現した！ 取ってから しまにもどろう'
-            : 'ボスを倒した！ 金の宝箱が出現した！ 取ってから しまにもどろう');
-        } else {
-          window.showToast(captured
-            ? 'ボスをつかまえた！ (金の宝箱は もう取っているよ)'
-            : 'ボスを倒した！ (金の宝箱は もう取っているよ)');
-        }
+      if (typeof window.showToast === 'function' && chestSpawned) {
+        window.showToast(captured
+          ? 'ボスを弁当につめた！ 金の宝箱が出現した！ 取ってから しまにもどろう'
+          : 'ボスを倒した！ 金の宝箱が出現した！ 取ってから しまにもどろう');
       }
     }
     battleScopedTimeout(() => showPostBattlePopups(endBattle), 900);
@@ -2450,6 +2454,8 @@ function handleEnemyDefeated(e: BattleEnemy): void {
   } else if (e.isBoss) {
     runBossVictorySequence(false);
   } else {
+    // 2026/12/06 追加: 海上戦闘の勝利を控える (敵船は戦闘終了後に沈む)
+    if ((e as any).isSeaEncounter && typeof window !== 'undefined' && typeof (window as any).onSeaBattleVictory === 'function') (window as any).onSeaBattleVictory(false);
     battleScopedTimeout(() => showPostBattlePopups(endBattle), 900);
   }
 }
@@ -2481,7 +2487,7 @@ async function executeCapture(isInsuranceRetry: boolean = false): Promise<void> 
     const scentMult = (typeof window.SWEET_SCENT_CATCH_MULT === 'number') ? window.SWEET_SCENT_CATCH_MULT : 1.5;
     chance = Math.min(0.95, chance * scentMult);
     consumables.sweetScent--;
-    log('あまい香りが ただよっている！ つかまえやすくなった！');
+    log('あまい香りが ただよっている！ 弁当につめやすくなった！');
     if (typeof saveGame === 'function') saveGame(false);
   }
   const bossCatchPenalty = typeof window.BOSS_CATCH_PENALTY === 'number' ? window.BOSS_CATCH_PENALTY : 0.4;
@@ -2489,14 +2495,14 @@ async function executeCapture(isInsuranceRetry: boolean = false): Promise<void> 
   // 2026-12-02 変更(お弁当箱の捕獲演出): 結果は先に決めておき、演出で見せる。
   // 白いフラッシュだけだった投げの瞬間を、お弁当箱が飛んで敵が入る演出にした。
   const caught = Math.random() < chance;
-  log(`お弁当箱をなげた！ (成功率 約${Math.round(chance * 100)}%)`);
+  log(`お弁当箱をなげた！ (つめる成功率 約${Math.round(chance * 100)}%)`);
   if (typeof window.playBentoCaptureCinematic === 'function') {
     await window.playBentoCaptureCinematic(e, caught);
   }
   if (!battleState) return;
 
   if (caught) {
-    log(`やった！ ${e.type.name} をつかまえた！`);
+    log(`やった！ ${e.type.name} を弁当につめた！`);
     if (typeof window.HAPTICS !== 'undefined') window.HAPTICS.capture();
 
     const rollFloor: (minRarity: Rarity) => Rarity = (typeof window.rollRarityWithFloor === 'function')
@@ -2567,7 +2573,7 @@ async function executeCapture(isInsuranceRetry: boolean = false): Promise<void> 
     pendingRecruits.push({ fighter: captured, type: e.type });
     // 2026/12/06 追加: 図鑑「設定」の解放導出用に、捕獲時点のレベルも最高到達として残す
     if (typeof window.recordLoreMaxLevel === 'function') window.recordLoreMaxLevel(e.type.name, calcLv);
-    log(`${e.type.name} を つかまえた！ バトルがおわると なかまになるよ`);
+    log(`${e.type.name} を 弁当につめた！ バトルがおわると なかまになるよ`);
 
     const knowledgeLine = (typeof window.getMonsterKnowledgeLine === 'function')
       ? window.getMonsterKnowledgeLine(e.type.name, 'capture') : null;
@@ -2637,6 +2643,7 @@ async function executeCapture(isInsuranceRetry: boolean = false): Promise<void> 
     // 以前は分身すら消えず、雑魚が残ると勝利処理が走らなかった(たおしたときと同じ)。
     if (e.isBoss) removeBossSummonedMinions(e);
 
+
     const allDefeated = removeEnemyFromBattle(e);
     if (!allDefeated) { await wait(200); return; }
     if (typeof window.SFX !== 'undefined' && typeof window.SFX.victory === 'function') window.SFX.victory();
@@ -2646,10 +2653,12 @@ async function executeCapture(isInsuranceRetry: boolean = false): Promise<void> 
     } else if (e.isBoss) {
       runBossVictorySequence(true);
     } else {
+      // 2026/12/06 追加: 海上戦闘を捕獲で制した場合は、敵船は沈まずに離脱する
+      if ((e as any).isSeaEncounter && typeof window !== 'undefined' && typeof (window as any).onSeaBattleVictory === 'function') (window as any).onSeaBattleVictory(true);
       battleScopedTimeout(() => showPostBattlePopups(endBattle), 900);
     }
   } else {
-    log(`あ！お弁当箱から ${e.type.name} が でてしまった…`);
+    log(`あ！ 弁当につめられなかった… ${e.type.name} が お弁当箱から でてしまった！`);
 
     if (typeof consumables !== 'undefined' && consumables.catchInsurance > 0 && battleState) {
       const useInsurance = await confirmDiamondPrompt(
@@ -2760,6 +2769,8 @@ function renderItemPanel(): void {
   const fighters: Fighter[] = (typeof window.getAllFighters === 'function') ? window.getAllFighters() : [];
   const hasFainted     = !!battleState && fighters.some(f => f.hp <= 0);
   const canUseRevive   = consumables.revive > 0 && !!battleState && hasFainted;
+  // 上位の復活薬は所持数>0の行だけ出すため、基本薬の個数では縛らない(回復薬の上位行と同じ考え方)
+  const canUseReviveTier = !!battleState && hasFainted;
   const hasMpToRestore = !!battleState && fighters.some(f => f.hp > 0 && (f.mp || 0) < (f.maxMp || 0));
   const canUseMpPotion = consumables.mpPotion > 0 && !!battleState && hasMpToRestore;
   const itemPanelTitleEl = document.getElementById('item-panel-title');
@@ -2780,7 +2791,7 @@ function renderItemPanel(): void {
       ).join('')}
       ${itemRow('btn-use-revive', '✨', 'ふっかつのくすり', `HP${Math.round(REVIVE_HEAL_PCT * 100)}%で復活`, consumables.revive, !canUseRevive)}
       ${REVIVE_TIERS.slice(1).filter(t => consumableCount(t.key) > 0).map(t =>
-        itemRow(`btn-use-${t.key}`, '✨', t.name, `HP${Math.round(t.pct * 100)}%で復活`, consumableCount(t.key), !canUseRevive)
+        itemRow(`btn-use-${t.key}`, '✨', t.name, `HP${Math.round(t.pct * 100)}%で復活`, consumableCount(t.key), !canUseReviveTier)
       ).join('')}
       ${itemRow('btn-use-mp-potion', '💧', 'MPのくすり', 'MP全回復', consumables.mpPotion, !canUseMpPotion)}`;
     const useBtn = document.getElementById('btn-use-potion');
@@ -3091,6 +3102,8 @@ if (btnRun) {
         battleCameraActionLocked = false;
         // 2026/12/02 追加(技ログ): 逃げたことを控えてから戦闘を終える。OFFなら何もしない。
         if (typeof window !== 'undefined' && typeof window.skillLogSetOutcome === 'function') window.skillLogSetOutcome('flee');
+        // 2026/12/06 追加: 海上戦闘から逃げたら、敵船に再エンカウントの猶予を付ける
+        if (typeof window !== 'undefined' && typeof (window as any).onSeaBattleFlee === 'function') (window as any).onSeaBattleFlee();
         endBattle();
       }, 1200);
       if (typeof window.SFX !== 'undefined' && typeof window.SFX.fleeSuccess === 'function') window.SFX.fleeSuccess();

@@ -45,18 +45,19 @@ const battleUiSrc = read('js/battle-ui.ts');
 const freshnessSrc = read('js/freshness.ts');
 const stomachSrc = read('js/stomach.ts');
 
-// ---------- 1. 通常ガチャの削除(kani決定) ----------
-console.log('--- 通常ガチャの削除 ---');
+// ---------- 1. ガチャの全削除(2026/12/06 kani決定) ----------
+console.log('--- ガチャの全削除 ---');
 check('ガチャのタブUIが無い(#gacha-tabs)', !/#gacha-tabs/.test(htmlSrc));
-check('HTMLに通常そうびガチャの表示が無い', !/通常そうびガチャ/.test(htmlSrc));
-check('ガチャのタイトルはプレミアムそうびガチャ', /プレミアムそうびガチャ/.test(htmlSrc));
-check('通常ガチャの入口 openGachaModal が無い',
-  !/function openGachaModal/.test(stripLineComments(shopSrc)) && !/openGachaModal\(\)/.test(stripLineComments(shopSrc)));
-check('通常ガチャの実行が無い(プレミアムの実行だけ残る)',
-  /function executeEquipGachaPull/.test(fusionSrc) && !/GACHA_COST_EQUIP/.test(fusionSrc) && !/currentGachaTab/.test(fusionSrc));
-check('プレミアムそうびガチャ(ダイヤ20)が残っている',
-  /function openPremiumEquipGacha/.test(fusionSrc) && /GACHA_COST_PREMIUM_EQUIP/.test(fusionSrc));
-check('レア食材ガチャ(ダイヤ10)が残っている', /buyRareFoodGacha/.test(shopSrc));
+check('HTMLにガチャの表示が無い', !/そうびガチャ|食材ガチャ/.test(htmlSrc));
+check('ガチャモーダルが無い(#gacha-modal)', !/id="gacha-modal"/.test(htmlSrc) && !/btn-gacha-pull/.test(htmlSrc));
+check('ガチャの入口・実行が無い',
+  !/function openGachaModal/.test(stripLineComments(shopSrc))
+  && !/function openPremiumEquipGacha/.test(fusionSrc)
+  && !/function executeEquipGachaPull/.test(fusionSrc)
+  && !/function buyRareFoodGacha/.test(shopSrc));
+check('栄養の余韻つき星4装備はダイヤショップの直接購入になった',
+  /function buyNutritionEquip/.test(shopSrc) && /DIAMOND_NUTRITION_EQUIP_PRICE/.test(shopSrc)
+  && /specialEffect: 'nutritionEcho'/.test(shopSrc));
 
 // ---------- 2. 大1: ボスを先に倒すとクリアにならない ----------
 console.log('--- 大1: ボスを先に倒すとクリアになる ---');

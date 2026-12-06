@@ -25,7 +25,7 @@ interface DecorationItemDef {
   /** テーマ(ピッカーでグループ分けして見せる) */
   theme: '自然' | '和風' | '海' | 'お菓子' | 'ふしぎ';
   /** 主な入手ルート。'shop'=どうぐや、'chest'=ステージの宝箱、'diamond'=ダイヤショップ、'festival'=おまつりスタンプ、'harvest'=実り交換 */
-  source: 'shop' | 'chest' | 'diamond' | 'festival' | 'harvest' | 'rush';
+  source: 'shop' | 'chest' | 'diamond' | 'festival' | 'harvest';
   /** フェーズB/C到達報酬で1個ずつもらえる、最初の7種だけ true */
   starter: boolean;
 }
@@ -55,9 +55,9 @@ const DECORATION_ITEM_DEFS: DecorationItemDef[] = [
   // ウィルオウィスプは人魂の光だけのモデルなので、地面に置くと半分埋まって見える。
   // 浮かせたラッパーに入れて、ほたるのように空中で光る家具にする。
   { key: 'willowisp',  label: 'ウィルオウィスプ', build: () => { const inner = buildWillOWispProp(); const g = new THREE.Group(); inner.position.y = 0.9; g.add(inner); return g; }, icon: '🔮', price: 0, theme: 'ふしぎ', source: 'diamond', starter: false },
-  // 2026/12/03 追加(dn・ボスラッシュ): ラッシュ限定の家具。マイルストーン(5連勝・EX制覇)でもらえる。
+  // 2026/12/06 変更(ボスラッシュ撤廃): 入手先を宝箱へ移した(宝箱側の配線は宝箱見直しが入れる)。
   // 「全種類集めた」マイルストーンの対象にも入る(宝箱レア・ダイヤ限定と同じ扱い)。
-  { key: 'trophy',     label: 'トロフィー',     build: () => buildTrophyProp(),    icon: '🏆', price: 0,  theme: 'ふしぎ', source: 'rush', starter: false },
+  { key: 'trophy',     label: 'トロフィー',     build: () => buildTrophyProp(),    icon: '🏆', price: 0,  theme: 'ふしぎ', source: 'chest', starter: false },
 ];
 
 /** ピッカーでテーマ別に並べる順番 */
@@ -87,7 +87,6 @@ function getDecorationSourceHint(def: DecorationItemDef): string {
     case 'diamond': return 'ダイヤショップ限定だよ';
     case 'festival': return 'おまつりのスタンプでもらえるよ';
     case 'harvest': return '実り交換でもらえるよ';
-    case 'rush': return 'ボスラッシュのマイルストーンでもらえるよ';
     default: return '';
   }
 }
@@ -101,7 +100,7 @@ const DECORATION_OBSTACLE_RADII: Record<string, number> = {
   // 2026/12/03 追加(cz): 新家具10種の半径。干し網(幅2.4)・倒木は横に長いので大きめ。
   palmtree: 0.55, rock: 0.6, berrybush: 0.7, fallenlog: 0.9, signboard: 0.5,
   dryingnet: 1.0, cupcake: 0.55, candycane: 0.45, glowmushroom: 0.6, willowisp: 0.5,
-  // 2026/12/03 追加(dn・ボスラッシュ): トロフィー(台座つきで小さいので0.55)。
+  // トロフィー(台座つきで小さいので0.55)。
   trophy: 0.55,
 };
 function getDecorationObstacleRadius(itemKey: string): number {

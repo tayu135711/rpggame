@@ -1693,10 +1693,6 @@ const ISLAND_MENU_UNLOCKS = [
   // 2026/12/03 追加(釣り大会): 島メニューの「釣り大会」。おまつり・畑と同じタイミングで開く。
   { buttonId: 'btn-open-fishing-tournament', sectionId: 'play', unlocked: () =>
     typeof getIslandGrowthStageCount === 'function' && getIslandGrowthStageCount() >= 1 },
-  // 2026/12/03 追加(dn・ボスラッシュ): 島メニューの「ボスラッシュ」。おまつり・畑・釣り大会と同じタイミングで開く。
-  // ボスを1体も倒していない間は、ラッシュの中のモードボタンが無効になって説明が出る。
-  { buttonId: 'btn-open-boss-rush', sectionId: 'play', unlocked: () =>
-    typeof getIslandGrowthStageCount === 'function' && getIslandGrowthStageCount() >= 1 },
   { buttonId: 'btn-decoration-mode', sectionId: 'play', unlocked: () =>
     typeof getIslandGrowthStageCount === 'function' && getIslandGrowthStageCount() >= 1 },
 ] as const;
@@ -1838,8 +1834,6 @@ function openRetireConfirmDialog(): void {
     // 戦闘中メニューからのリタイアでも、島へ移る前に戦闘の状態・カメラ・
     // 一時エフェクトを通常の終了処理で片付ける。フィールド側のリタイアでは
     // battleState が無いので、この呼び出しは何もせず安全に通過する。
-      // 2026/12/03 追加(dn・ボスラッシュ): ラッシュ中のリタイアは、戦闘を終える前に記録を確定する。
-      if (typeof window !== 'undefined' && typeof window.onBossRushRetire === 'function') window.onBossRushRetire();
       if (window.battleState && typeof window.endBattle === 'function') window.endBattle();
       openIslandOverlay();
       showToast('しまに もどったよ');
@@ -2087,7 +2081,7 @@ function buildDexNutritionMemoHtml(type: any): string {
 /**
  * 図鑑の「📖 設定」(2026/12/06 追加)。その種族の背景設定を、関わり具合で段階的に開く。
  * - 捕獲できる種族: 捕獲→設定1 / その種族の最高到達Lv15→設定2 / Lv30→設定3 / 食べた→設定4
- * - 捕獲できない種族: 倒した→設定1 / ボスラッシュで倒した→設定2
+ * - 捕獲できない種族: 倒した→設定1 / もう一度倒した(通算2回)→設定2
  * 未解放の段は本文を「？？？」にし、条件を薄字のヒントで添える(栄養メモの作法と同じ)。
  * 設定データが無い(未執筆の)種族は、欄そのものを出さない。
  * 呼び出し側: 捕獲済みのとき、および捕獲できない種族のときに足す。

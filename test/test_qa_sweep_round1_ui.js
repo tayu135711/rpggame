@@ -42,7 +42,7 @@ for (const id of ['login-bonus-modal', 'field-modal', 'ally-draw-modal']) {
   check(`index.html に #${id} がある`, html.includes(`id="${id}"`));
 }
 // 既存の網羅が残っていること(回帰防止)
-for (const id of ['party-modal', 'dex-modal', 'shop-quiz-modal', 'shrine-quiz-modal', 'boss-rush-modal', 'login-bonus-modal']) {
+for (const id of ['party-modal', 'dex-modal', 'shop-quiz-modal', 'shrine-quiz-modal', 'login-bonus-modal']) {
   check(`isIslandMenuOpen() が flexOpen('${id}') を含む(回帰)`, islandStage.includes(`flexOpen('${id}')`));
 }
 

@@ -81,11 +81,12 @@ const stampGoals = evalArray(festival, 'FESTIVAL_STAMP_GOALS');
 const harvestTrades = evalArray(eventStage, 'HARVEST_TRADES');
 
 console.log('\n[decoration-refresh] 家具の種類');
-check('家具が18種類ある(7種→17種→18種。ボスラッシュのトロフィー追加)', defs.length === 18, `defs.length=${defs.length}`);
+check('家具が18種類ある(7種→17種→18種。トロフィー含む)', defs.length === 18, `defs.length=${defs.length}`);
+check('トロフィーの入手先は宝箱(chest)(2026/12/06 ボスラッシュ撤廃で付け替え)', defs.find(d => d.key === 'trophy')?.source === 'chest');
 check('全ての家具にアイコン・価格・テーマ・入手ルート・starterがある',
   defs.every(d => typeof d.key === 'string' && typeof d.label === 'string' && typeof d.icon === 'string'
     && typeof d.price === 'number' && typeof d.theme === 'string'
-    && ['shop', 'chest', 'diamond', 'festival', 'harvest', 'rush'].includes(d.source)
+    && ['shop', 'chest', 'diamond', 'festival', 'harvest'].includes(d.source)
     && typeof d.starter === 'boolean' && typeof d.build === 'function'));
 const starterKeys = defs.filter(d => d.starter).map(d => d.key).sort();
 check('最初の7種だけがフェーズ報酬(starter)対象', JSON.stringify(starterKeys) === JSON.stringify(['bench', 'cottage', 'cratebuoy', 'flowerbed', 'lamppost', 'lantern', 'parasol']), `starter=${starterKeys.join(',')}`);
@@ -94,8 +95,8 @@ check('既存7種の値段は30コインのまま',
 const newShopPrices = defs.filter(d => !d.starter && d.source === 'shop').map(d => d.price);
 check('新しいどうぐや家具は7種で、値段は50〜100コイン(2026/12/06 キャンディケーンが移行して+1種)',
   newShopPrices.length === 7 && newShopPrices.every(p => p >= 50 && p <= 100), `prices=${newShopPrices.join(',')}`);
-check('旧・宝箱限定のレア家具3種は移行済み(宝箱ルートの家具は0種)',
-  defs.filter(d => d.source === 'chest').length === 0
+check('旧・宝箱限定のレア家具3種は移行済み(宝箱ルートはトロフィー1種だけ。2026/12/06 ボスラッシュ撤廃で付け替え)',
+  defs.filter(d => d.source === 'chest').map(d => d.key).join(',') === 'trophy'
   && defs.find(d => d.key === 'cupcake').source === 'harvest'
   && defs.find(d => d.key === 'glowmushroom').source === 'harvest'
   && defs.find(d => d.key === 'candycane').source === 'shop'

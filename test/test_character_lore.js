@@ -2,7 +2,7 @@
 // 対象: js/monster-lore.ts(データ+解放導出)と、各ファイルへの配線。
 //   (a) 解放条件の境界値(Lv14/15・29/30、捕獲前提、食べた)
 //   (b) 導出(所持個体・控えボックス・最高到達レベルの記録で手放しても閉じない)
-//   (c) 捕獲できない組の2段制(撃破=ステージクリア導出 / ラッシュ討伐、菌王チェーンの代理)
+//   (c) 捕獲できない組の2段制(撃破=ステージクリア導出 / もう一度たおす=通算2回、菌王チェーンの代理)
 //   (d) 未執筆の種族は状態が返らない(=図鑑に欄が出ない)
 //   (e) データ健全性(キーが実在の種族名・第1弾36体+第2弾18体+第3弾23体で全77種カバー・全出現表の網羅・文字数・確定設定との矛盾なし)
 //   (f) セーブ往復に使う作り直し(sanitize)の安全性と、配線の存在確認
@@ -34,14 +34,13 @@ const speciesNames = new Set(speciesInfo.map(s => s.name));
 // ---------- monster-lore.ts をモック環境で読み込む ----------
 const loreSrc = stripTypes('js/monster-lore.ts', read('js/monster-lore.ts'));
 const partyFighters = []; // getAllFighters の戻り(テスト側で差し替える)
-const rushSaveState = { totalWins: 0 }; // getBossRushSaveState の戻り(テスト側で差し替える)
 const sandbox = {
   console,
   ENEMY_TYPES: speciesInfo.map(s => ({ name: s.name, uncatchable: s.uncatchable })),
   caughtMonsters: new Set(),
   eatenSet: new Set(),
   loreMaxLevels: {},
-  bossRushDefeatedCounts: {},
+  loreBossDefeatCounts: {},
   openedChestIds: new Set(),
   storyFlags: {},
 };
@@ -50,7 +49,6 @@ sandbox.window = {
   box: [],
   getAllFighters: () => partyFighters,
   ENEMY_TYPES: sandbox.ENEMY_TYPES,
-  getBossRushSaveState: () => rushSaveState,
 };
 vm.createContext(sandbox);
 vm.runInContext(loreSrc, sandbox);
@@ -61,9 +59,8 @@ function resetWorld() {
   sandbox.eatenSet.clear();
   sandbox.openedChestIds.clear();
   for (const k of Object.keys(sandbox.loreMaxLevels)) delete sandbox.loreMaxLevels[k];
-  for (const k of Object.keys(sandbox.bossRushDefeatedCounts)) delete sandbox.bossRushDefeatedCounts[k];
+  for (const k of Object.keys(sandbox.loreBossDefeatCounts)) delete sandbox.loreBossDefeatCounts[k];
   for (const k of Object.keys(sandbox.storyFlags)) delete sandbox.storyFlags[k];
-  rushSaveState.totalWins = 0;
   partyFighters.length = 0;
   sandbox.window.box.length = 0;
 }
@@ -73,7 +70,7 @@ const unlocksOf = (name) => { const s = L(`getMonsterLoreState(${JSON.stringify(
 console.log('--- 解放条件の境界値(computeLoreUnlocks) ---');
 {
   const C = (facts) => L(`computeLoreUnlocks(4, false, ${JSON.stringify(facts)})`);
-  const base = { caught: false, maxLevel: 0, eaten: false, defeated: false, rushDefeated: false };
+  const base = { caught: false, maxLevel: 0, eaten: false, defeated: false, bossDefeatedTwice: false };
   check('未捕獲は全閉(レベル・食事があっても)', eq(C({ ...base, maxLevel: 99, eaten: true }), [false, false, false, false]));
   check('捕獲のみで設定1だけ開く', eq(C({ ...base, caught: true }), [true, false, false, false]));
   check('Lv14では設定2は開かない', eq(C({ ...base, caught: true, maxLevel: 14 }), [true, false, false, false]));
@@ -85,7 +82,7 @@ console.log('--- 解放条件の境界値(computeLoreUnlocks) ---');
   const U = (facts) => L(`computeLoreUnlocks(2, true, ${JSON.stringify(facts)})`);
   check('捕獲不可組: 何もなければ全閉', eq(U(base), [false, false]));
   check('捕獲不可組: 撃破で設定1', eq(U({ ...base, defeated: true }), [true, false]));
-  check('捕獲不可組: ラッシュ討伐で設定2', eq(U({ ...base, defeated: true, rushDefeated: true }), [true, true]));
+  check('捕獲不可組: もう一度たおす(通算2回)で設定2', eq(U({ ...base, defeated: true, bossDefeatedTwice: true }), [true, true]));
 }
 
 // ---------- (b) 導出の実挙動 ----------
@@ -119,55 +116,64 @@ console.log('--- 導出(所持個体・記録・手放し後) ---');
 }
 
 // ---------- (c) 捕獲できない組の2段制 ----------
-console.log('--- 捕獲できない組(撃破/ラッシュ討伐) ---');
+console.log('--- 捕獲できない組(撃破/もう一度たおす) ---');
 {
   resetWorld();
   check('海の精霊: 未撃破は全閉', eq(unlocksOf('海の精霊'), [false, false]));
   sandbox.openedChestIds.add('stage-cleared:5');
   check('海の精霊: ステージ5クリア導出で設定1', eq(unlocksOf('海の精霊'), [true, false]));
-  sandbox.bossRushDefeatedCounts['海の精霊'] = 1;
-  check('海の精霊: ラッシュ討伐の記録で設定2', eq(unlocksOf('海の精霊'), [true, true]));
+  sandbox.loreBossDefeatCounts['海の精霊'] = 1;
+  check('海の精霊: 撃破1回では設定2は開かない(もう一度必要)', eq(unlocksOf('海の精霊'), [true, false]));
+  sandbox.loreBossDefeatCounts['海の精霊'] = 2;
+  check('海の精霊: 通算2回倒すと設定2', eq(unlocksOf('海の精霊'), [true, true]));
   resetWorld();
   check('ベタベタ菌王: 未撃破は全閉', eq(unlocksOf('ベタベタ菌王'), [false, false]));
   sandbox.openedChestIds.add('stage-cleared:17');
   check('ベタベタ菌王: ステージ17クリア導出で設定1', eq(unlocksOf('ベタベタ菌王'), [true, false]));
-  sandbox.bossRushDefeatedCounts['のこりび菌王'] = 1;
-  check('ベタベタ菌王: 設定2は最終形態(のこりび菌王)のラッシュ討伐で開く(代理)', eq(unlocksOf('ベタベタ菌王'), [true, true]));
+  sandbox.loreBossDefeatCounts['のこりび菌王'] = 1;
+  check('ベタベタ菌王: 代理(のこりび菌王)が1回では設定2は開かない', eq(unlocksOf('ベタベタ菌王'), [true, false]));
+  sandbox.loreBossDefeatCounts['のこりび菌王'] = 2;
+  check('ベタベタ菌王: 設定2は最終形態(のこりび菌王)を通算2回倒すと開く(代理)', eq(unlocksOf('ベタベタ菌王'), [true, true]));
   const st = L(`getMonsterLoreState('ベタベタ菌王')`);
-  check('ベタベタ菌王のヒントが代理先を示す', st.hints[1].includes('のこりび菌王'), st.hints[1]);
+  check('ベタベタ菌王のヒントが代理先を示す', st.hints[1] === 'のこりび菌王を もう一度 たおすと 開くよ', st.hints[1]);
   // 第2弾: 水しぶきの分身(ステージ5・海の精霊の幻)
   resetWorld();
   check('水しぶきの分身: 未撃破は全閉', eq(unlocksOf('水しぶきの分身'), [false, false]));
   sandbox.openedChestIds.add('stage-cleared:5');
   check('水しぶきの分身: ステージ5クリア導出で設定1', eq(unlocksOf('水しぶきの分身'), [true, false]));
-  sandbox.bossRushDefeatedCounts['海の精霊'] = 1;
-  check('水しぶきの分身: 設定2は本体(海の精霊)のラッシュ討伐で開く(代理)', eq(unlocksOf('水しぶきの分身'), [true, true]));
+  sandbox.loreBossDefeatCounts['海の精霊'] = 2;
+  check('水しぶきの分身: 設定2は本体(海の精霊)を通算2回倒すと開く(代理)', eq(unlocksOf('水しぶきの分身'), [true, true]));
   const st2 = L(`getMonsterLoreState('水しぶきの分身')`);
-  check('水しぶきの分身のヒントが代理先を示す', st2.hints[1].includes('海の精霊'), st2.hints[1]);
+  check('水しぶきの分身のヒントが代理先を示す', st2.hints[1] === '海の精霊を もう一度 たおすと 開くよ', st2.hints[1]);
   // 第3弾: くされおにぎり・くさりたまご(ステージ17の腐敗組)
   resetWorld();
   check('くされおにぎり: 未撃破は全閉', eq(unlocksOf('くされおにぎり'), [false, false]));
   sandbox.openedChestIds.add('stage-cleared:17');
   check('くされおにぎり: ステージ17クリア導出で設定1', eq(unlocksOf('くされおにぎり'), [true, false]));
-  sandbox.bossRushDefeatedCounts['のこりび菌王'] = 1;
-  check('くされおにぎり: 設定2は最終形態(のこりび菌王)のラッシュ討伐で開く(代理)', eq(unlocksOf('くされおにぎり'), [true, true]));
+  sandbox.loreBossDefeatCounts['のこりび菌王'] = 2;
+  check('くされおにぎり: 設定2は最終形態(のこりび菌王)を通算2回倒すと開く(代理)', eq(unlocksOf('くされおにぎり'), [true, true]));
   const st3 = L(`getMonsterLoreState('くされおにぎり')`);
-  check('くされおにぎりのヒントが代理先を示す', st3.hints[1].includes('のこりび菌王'), st3.hints[1]);
+  check('くされおにぎりのヒントが代理先を示す', st3.hints[1] === 'のこりび菌王を もう一度 たおすと 開くよ', st3.hints[1]);
   resetWorld();
   sandbox.openedChestIds.add('stage-cleared:17');
-  sandbox.bossRushDefeatedCounts['のこりび菌王'] = 2;
-  check('くさりたまご: ステージ17クリア+代理討伐で両段開く', eq(unlocksOf('くさりたまご'), [true, true]));
-  // 第3弾: ムキムキマン(島の挑戦。ステージ導出でなく加入フラグ+ラッシュ到達マイルストーン)
+  sandbox.loreBossDefeatCounts['のこりび菌王'] = 2;
+  check('くさりたまご: ステージ17クリア+代理を2回倒すと両段開く', eq(unlocksOf('くさりたまご'), [true, true]));
+  // 第3弾: ムキムキマン(島の挑戦。設定1は加入フラグ、設定2はステージ17クリア。再戦できないため)
   resetWorld();
   check('ムキムキマン: 未勝利は全閉', eq(unlocksOf('ムキムキマン'), [false, false]));
-  sandbox.openedChestIds.add('stage-cleared:17');
-  check('ムキムキマン: ステージクリアでは開かない(ステージ所属ではない)', eq(unlocksOf('ムキムキマン'), [false, false]));
   sandbox.storyFlags.mukimukiJoined = true;
   check('ムキムキマン: 挑戦勝利(加入フラグ)で設定1', eq(unlocksOf('ムキムキマン'), [true, false]));
-  rushSaveState.totalWins = 1;
-  check('ムキムキマン: 設定2はラッシュ通算1勝(到達マイルストーン)で開く', eq(unlocksOf('ムキムキマン'), [true, true]));
+  sandbox.openedChestIds.add('stage-cleared:16');
+  check('ムキムキマン: ステージ16クリアでは設定2は開かない', eq(unlocksOf('ムキムキマン'), [true, false]));
+  sandbox.openedChestIds.add('stage-cleared:17');
+  check('ムキムキマン: 設定2はステージ17クリアで開く', eq(unlocksOf('ムキムキマン'), [true, true]));
   const st4 = L(`getMonsterLoreState('ムキムキマン')`);
-  check('ムキムキマンの設定2ヒントがラッシュ勝利を示す', st4.hints[1].includes('しょうり'), st4.hints[1]);
+  check('ムキムキマンの設定2ヒントがステージ17クリアを示す', st4.hints[1] === 'ステージ17を クリアすると 開くよ', st4.hints[1]);
+  // 旧セーブの折り込みで loreBossDefeatCounts が2以上なら、ステージ17未クリアでも開く
+  resetWorld();
+  sandbox.storyFlags.mukimukiJoined = true;
+  sandbox.loreBossDefeatCounts['ムキムキマン'] = 2;
+  check('ムキムキマン: 折り込み済みの記録(2回)でも設定2が開く', eq(unlocksOf('ムキムキマン'), [true, true]));
 }
 
 // ---------- (d) 未執筆の種族 ----------
@@ -188,9 +194,12 @@ console.log('--- 記録ヘルパー ---');
   check('最高到達レベルは大きい方だけ残る', sandbox.loreMaxLevels['チョコドロップ'] === 12);
   L(`recordLoreMaxLevel('タケオ', 99)`);
   check('設定が無い種族・キャラは記録しない', !('タケオ' in sandbox.loreMaxLevels));
-  L(`recordBossRushDefeat('怒りのバースデーケーキ王')`);
-  L(`recordBossRushDefeat('バースデーケーキ王')`);
-  check('ラッシュ討伐は「怒りの」を外して合算する', sandbox.bossRushDefeatedCounts['バースデーケーキ王'] === 2);
+  L(`recordLoreBossDefeat('怒りのバースデーケーキ王')`);
+  L(`recordLoreBossDefeat('バースデーケーキ王')`);
+  check('ボス撃破は「怒りの」を外して合算する', sandbox.loreBossDefeatCounts['バースデーケーキ王'] === 2);
+  L(`recordLoreBossDefeat(null)`);
+  L(`recordLoreBossDefeat('')`);
+  check('ボス撃破の記録は null・空でも落ちない', Object.keys(sandbox.loreBossDefeatCounts).length === 1);
   const s = L(`sanitizeLoreCountRecord({ a: '3', b: -1, c: 2.7, d: 'x' }, {})`);
   check('sanitize: 数値化できるものだけ0以上の整数に', eq(s, { a: 3, c: 2 }), JSON.stringify(s));
   const s2 = L(`sanitizeLoreCountRecord({ 'チョコおばけ': 2, 'チョコドロップ': 1 }, { 'チョコおばけ': 'チョコドロップ' })`);
@@ -289,17 +298,17 @@ console.log('--- 配線 ---');
   const saveSrc = read('js/save.ts');
   const partySrc = read('js/party.ts');
   const battleCommandsSrc = read('js/battle-commands.ts');
-  const bossRushSrc = read('js/boss-rush.ts');
   const dexSrc = read('js/island-dex.ts');
   const mainSrc = read('src/main.ts');
   const swSrc = read('sw.js');
   const indexSrc = read('index.html');
   check('save.ts が loreMaxLevels を保存・復元する', saveSrc.includes('loreMaxLevels:') && saveSrc.includes('data.loreMaxLevels'));
-  check('save.ts が bossRushDefeatedCounts を保存・復元する', saveSrc.includes('bossRushDefeatedCounts:') && saveSrc.includes('data.bossRushDefeatedCounts'));
-  check('config.ts に2つの記録の置き場がある', read('js/config.ts').includes('let loreMaxLevels') && read('js/config.ts').includes('let bossRushDefeatedCounts'));
+  check('save.ts が loreBossDefeatCounts を保存・復元する', saveSrc.includes('loreBossDefeatCounts:') && saveSrc.includes('data.loreBossDefeatCounts'));
+  check('save.ts が旧セーブの記録を折り込む', saveSrc.includes('foldLegacyLoreBossDefeats') && saveSrc.includes('data.bossRushDefeatedCounts') && saveSrc.includes('data.bossRush'));
+  check('config.ts に2つの記録の置き場がある', read('js/config.ts').includes('let loreMaxLevels') && read('js/config.ts').includes('let loreBossDefeatCounts'));
   check('party.ts のレベルアップで最高到達レベルを記録する', partySrc.includes('recordLoreMaxLevel'));
   check('捕獲時に捕獲レベルを記録する', battleCommandsSrc.includes('recordLoreMaxLevel'));
-  check('ボスラッシュ勝利で討伐を記録する', bossRushSrc.includes('recordBossRushDefeat'));
+  check('ボス撃破で討伐を記録する', battleCommandsSrc.includes('recordLoreBossDefeatForEnemy') && battleCommandsSrc.includes('recordLoreBossDefeat'));
   check('図鑑に設定欄(buildDexLoreHtml)がある', dexSrc.includes('buildDexLoreHtml') && dexSrc.includes('📖 設定'));
   check('読み込み一覧に monster-lore が入っている', mainSrc.includes("'js/monster-lore.ts'") && swSrc.includes("'./js/monster-lore.js'") && indexSrc.includes('js/monster-lore.ts'));
 }

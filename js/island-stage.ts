@@ -162,8 +162,6 @@ function isIslandMenuOpen() {
     document.getElementById('shop-screen')?.style.display === 'block' ||
     document.getElementById('diamond-shop-screen')?.style.display === 'block' ||
     document.getElementById('fusion-shop-screen')?.style.display === 'block' ||
-    // 2026/12/03 追加(dn・ボスラッシュ): ラッシュのモーダルも開いているメニューに入れる。
-    flexOpen('boss-rush-modal') ||
     // 2026/12/03 追加(QA第1周・C): 島で開くモーダルが3つ漏れていた。どれも .modal-overlay
     // (flex表示)で画面を覆うのに、ここに入っていないと開いている間もWASD/十字キーで
     // 裏を歩けてしまい、近接確認ダイアログがモーダルの上に割り込んで出ていた。

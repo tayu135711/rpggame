@@ -1461,7 +1461,7 @@ function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = fals
   (window as any).lastBattleKnowledgeShownNames = [];
   // 状態異常・バフのリセット (前回のバトルの束縛・攻撃力低下・ぼうぎょ↓・すばやさ↓・毒・やけどなどを持ち越さない)
   // 2026/12/04 変更(段階4 C-2): 敵側も味方と同じく専用関数(resetEnemyBattleStatus)に集約した。
-  // 入口(通常・ボス・トレーナー・ボスラッシュ・ムキムキマン挑戦)はすべて actuallyStartBattle を
+  // 入口(通常・ボス・トレーナー・ムキムキマン挑戦)はすべて actuallyStartBattle を
   // 通るので、ここで呼べば全入口に行き渡る。対戦だけは別系統(pvp-battle.ts の PvpFighter)で、
   // そちらは pvpStartBattle(online-room.ts) が resetPvpFighterBattleStatus を両チームに呼ぶ。
   if (typeof window.getAllFighters === 'function') {
@@ -1653,8 +1653,6 @@ function startRound(): void {
   }
   // 2026/12/02 追加(技ログ): ラウンド数を数える。OFFなら何もしない。
   if (typeof window !== 'undefined' && typeof window.skillLogRoundStart === 'function') window.skillLogRoundStart();
-  // 2026/12/03 追加(dn・ボスラッシュ): ラッシュのターン数を数える。
-  if (typeof window !== 'undefined' && typeof window.onBossRushRoundStart === 'function') window.onBossRushRoundStart();
   // 前ラウンドで発動した「ぼうぎょ」の効果はここでリセットする
   // (敵の反撃 → finishEnemyTurn → startRound の順で呼ばれるため、
   //  防御の効果が実際に使われた"後"にリセットされる)
@@ -3705,8 +3703,6 @@ function finishRoundBookkeeping(): void {
       gameOverReturnTimeout = null;
       // 2026/12/02 追加(技ログ): 負けを控えてから戦闘を終える。OFFなら何もしない。
       if (typeof window !== 'undefined' && typeof window.skillLogSetOutcome === 'function') window.skillLogSetOutcome('lose');
-      // 2026/12/03 追加(dn・ボスラッシュ): ラッシュ中の全滅は、戦闘を終える前に記録を確定する。
-      if (typeof window !== 'undefined' && typeof window.onBossRushWipe === 'function') window.onBossRushWipe();
       endBattle();
       hideGameOverOverlay(false); // 島へ戻る演出なので、ゆっくりフェードアウトさせる
       if (typeof window.openIslandOverlay === 'function') window.openIslandOverlay();

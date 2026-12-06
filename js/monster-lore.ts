@@ -9,10 +9,12 @@
    - 捕獲できる種族(4段): 設定1=捕獲 / 設定2=その種族の最高到達Lv15 /
      設定3=Lv30 / 設定4=食べたことがある
    - 捕獲できない種族(2段): 設定1=所属ステージで倒した /
-     設定2=ボスラッシュで倒した
+     設定2=そのボスを通常プレイでもう一度倒した(通算2回)
    解放状態そのものはセーブに持たず、捕獲・食事の記録、種族別の
-   最高到達レベル(loreMaxLevels)、ステージクリア記録、ボスラッシュ
-   討伐記録(bossRushDefeatedCounts)から毎回導出する。
+   最高到達レベル(loreMaxLevels)、ステージクリア記録、ボス撃破記録
+   (loreBossDefeatCounts)から毎回導出する。
+   (2026/12/06 変更: ボスラッシュ撤廃にともない、設定2の条件を
+   「ボスラッシュで倒した」から「通常プレイでもう一度倒した」に付け替えた)
    未執筆の種族は getMonsterLore() が null を返し、図鑑に欄自体が出ない。
 ========================================================= */
 
@@ -22,7 +24,7 @@ interface LoreFacts {
   maxLevel: number;
   eaten: boolean;
   defeated: boolean;
-  rushDefeated: boolean;
+  bossDefeatedTwice: boolean;
 }
 
 /** 図鑑「設定」の1種族ぶんの状態(UIとテストが使う形) */
@@ -515,13 +517,14 @@ const LORE_DEFEAT_FLAG: Record<string, string> = {
 };
 
 /**
- * ボスラッシュに単体では登場しない種族の「設定2(ラッシュ討伐)」の代理。
- * 菌王チェーンはラッシュでは最終形態(のこりび菌王)が代表で登場するため、
- * 前の形態の設定2は「のこりび菌王をラッシュで倒した」ことで開く。
- * 水しぶきの分身は海の精霊の幻なので、本体(海の精霊)のラッシュ討伐で開く。
+ * ボスとして単体では倒せない種族の「設定2(もう一度たおす)」の代理。
+ * 菌王チェーンは1回の戦闘で形態変化し、撃破として記録されるのは
+ * 最終形態(のこりび菌王)だけなので、前の形態の設定2は
+ * 「のこりび菌王を通算2回倒した」ことで開く。
+ * 水しぶきの分身は海の精霊の幻なので、本体(海の精霊)の撃破で開く。
  * くされおにぎり・くさりたまごはステージ17の腐敗組で、同じく最終形態が代表。
  */
-const LORE_RUSH_PROXY: Record<string, string> = {
+const LORE_BOSS_PROXY: Record<string, string> = {
   '水しぶきの分身': '海の精霊',
   '寄生虫ビブリオ': 'のこりび菌王',
   'ベタベタ菌王': 'のこりび菌王',
@@ -531,13 +534,14 @@ const LORE_RUSH_PROXY: Record<string, string> = {
 };
 
 /**
- * ラッシュに代理すら立てられない種族の「設定2」の代替(第3弾)。
- * ムキムキマンはラッシュに登場せず、加入後は再戦もできないため、
- * 設計 §3.2 の予備案どおり「ラッシュの到達マイルストーン」で代替する:
- * ボスラッシュの通算勝利数(bossRush.totalWins)が この数以上で開く。
+ * 「もう一度たおす」では開けない種族の「設定2」の代替。
+ * ムキムキマンは島の挑戦で1回だけ戦う相手で、加入後は再戦できないため、
+ * ステージ17クリア(openedChestIds の 'stage-cleared:17')で開く。
+ * 旧セーブの折り込みで loreBossDefeatCounts が2以上になっている場合も開く
+ * (collectLoreFacts 側で両方を見る)。
  */
-const LORE_RUSH_MILESTONE: Record<string, number> = {
-  'ムキムキマン': 1,
+const LORE_BOSS_CLEAR_STAGE: Record<string, number> = {
+  'ムキムキマン': 17,
 };
 
 /** その種族の設定データ(未執筆なら null) */
@@ -557,11 +561,11 @@ function isMonsterLoreUncatchable(name: string): boolean {
 /**
  * 段ごとの解放判定(純粋関数)。境界値の単体テストはここに対して行う。
  * 捕獲できる種族: [捕獲, Lv15, Lv30, 食べた]。すべて「捕獲」が前提。
- * 捕獲できない種族: [撃破, ラッシュ討伐]。
+ * 捕獲できない種族: [撃破, もう一度たおした(通算2回)]。
  */
 function computeLoreUnlocks(fragCount: number, uncatchable: boolean, facts: LoreFacts): boolean[] {
   if (uncatchable) {
-    const unlocks = [!!facts.defeated, !!facts.rushDefeated];
+    const unlocks = [!!facts.defeated, !!facts.bossDefeatedTwice];
     return unlocks.slice(0, Math.max(0, fragCount));
   }
   const unlocks = [
@@ -577,9 +581,10 @@ function computeLoreUnlocks(fragCount: number, uncatchable: boolean, facts: Lore
 function getLoreLockHint(name: string, index: number, uncatchable: boolean): string {
   if (uncatchable) {
     if (index === 0) return 'たおすと 開くよ';
-    if (typeof LORE_RUSH_MILESTONE[name] === 'number') return 'ボスラッシュで しょうりすると 開くよ';
-    const proxy = LORE_RUSH_PROXY[name];
-    return proxy ? `ボスラッシュで ${proxy}を たおすと 開くよ` : 'ボスラッシュで たおすと 開くよ';
+    const clearStage = LORE_BOSS_CLEAR_STAGE[name];
+    if (typeof clearStage === 'number') return `ステージ${clearStage}を クリアすると 開くよ`;
+    const proxy = LORE_BOSS_PROXY[name];
+    return proxy ? `${proxy}を もう一度 たおすと 開くよ` : 'もう一度 たおすと 開くよ';
   }
   switch (index) {
     case 0: return 'つかまえると 開くよ';
@@ -627,24 +632,22 @@ function collectLoreFacts(name: string): LoreFacts {
   if (!defeated && defeatFlag && typeof storyFlags !== 'undefined' && storyFlags) {
     defeated = !!(storyFlags as any)[defeatFlag];
   }
-  const rushName = LORE_RUSH_PROXY[name] ?? name;
-  const rushCount = (typeof bossRushDefeatedCounts !== 'undefined' && bossRushDefeatedCounts)
-    ? (bossRushDefeatedCounts[rushName] || 0) : 0;
-  let rushDefeated = rushCount > 0;
-  const milestone = LORE_RUSH_MILESTONE[name];
-  if (!rushDefeated && typeof milestone === 'number'
-    && typeof (window as any).getBossRushSaveState === 'function') {
-    try {
-      const totalWins = (window as any).getBossRushSaveState()?.totalWins || 0;
-      rushDefeated = totalWins >= milestone;
-    } catch { /* 取得失敗時は未到達として扱う */ }
+  const bossName = LORE_BOSS_PROXY[name] ?? name;
+  const bossCount = (typeof loreBossDefeatCounts !== 'undefined' && loreBossDefeatCounts)
+    ? (loreBossDefeatCounts[bossName] || 0) : 0;
+  let bossDefeatedTwice = bossCount >= 2;
+  const clearStage = LORE_BOSS_CLEAR_STAGE[name];
+  if (!bossDefeatedTwice && typeof clearStage === 'number'
+    && (typeof openedChestIds !== 'undefined')
+    && openedChestIds.has(`stage-cleared:${clearStage}`)) {
+    bossDefeatedTwice = true;
   }
   return {
     caught,
     maxLevel: getLoreSpeciesMaxLevel(name),
     eaten,
     defeated,
-    rushDefeated,
+    bossDefeatedTwice,
   };
 }
 
@@ -673,12 +676,52 @@ function recordLoreMaxLevel(name: string | null | undefined, level: number): voi
   if (lv > (loreMaxLevels[name] || 0)) loreMaxLevels[name] = lv;
 }
 
-/** ボスラッシュで倒した種族を記録する(EXの「怒りの〜」は素の種族名に寄せる) */
-function recordBossRushDefeat(name: string | null | undefined): void {
+/**
+ * 通常プレイでボスとして倒した種族を記録する(EXの「怒りの〜」は素の種族名に寄せる)。
+ * 呼び出し側は battle-commands.ts のボス撃破処理(recordLoreBossDefeatForEnemy)。
+ * 捕獲できない種族の設定2(通算2回で開く)の導出に使う。
+ */
+function recordLoreBossDefeat(name: string | null | undefined): void {
   if (!name) return;
   const base = name.startsWith('怒りの') ? name.slice('怒りの'.length) : name;
-  if (typeof bossRushDefeatedCounts === 'undefined') return;
-  bossRushDefeatedCounts[base] = (bossRushDefeatedCounts[base] || 0) + 1;
+  if (typeof loreBossDefeatCounts === 'undefined') return;
+  loreBossDefeatCounts[base] = (loreBossDefeatCounts[base] || 0) + 1;
+}
+
+/**
+ * セーブ読み込み用: 旧形式(ボスラッシュ時代)の記録を loreBossDefeatCounts へ折り込む。
+ * save.ts の読み込みから呼ばれる。開いていた設定2が閉じ直さないようにするのが目的。
+ * - 旧 bossRushDefeatedCounts[k] > 0(ラッシュで倒して開いていた) → 最低2にする(旧記録の回数が多ければその回数を保つ)
+ * - 旧 bossRush.totalWins >= 1(ムキムキマンの設定2が開いていた) → ムキムキマンを最低2にする
+ * - 旧セーブ(isLegacySave: loreBossDefeatCounts 項目が無い)では、ステージクリア記録から
+ *   「1回は倒した」ぶんを補う。クリア済みのステージのボスは通常プレイで1回倒しているはず
+ *   なので、もう1回倒せば設定2が開く(ヒント「もう一度たおすと開くよ」と食い違わない)。
+ *   対象は LORE_DEFEAT_STAGE の全ボス(代理種族は代理先のボスへ寄せる)。
+ */
+function foldLegacyLoreBossDefeats(
+  counts: Record<string, number>,
+  legacyRushCounts: Record<string, number> | null | undefined,
+  legacyTotalWins: number | null | undefined,
+  clearedStageNos: number[] | null | undefined,
+  isLegacySave: boolean,
+): Record<string, number> {
+  if (legacyRushCounts) {
+    for (const [k, v] of Object.entries(legacyRushCounts)) {
+      if (typeof v === 'number' && v > 0) counts[k] = Math.max(counts[k] || 0, v, 2);
+    }
+  }
+  if (typeof legacyTotalWins === 'number' && legacyTotalWins >= 1) {
+    counts['ムキムキマン'] = Math.max(counts['ムキムキマン'] || 0, 2);
+  }
+  if (isLegacySave && Array.isArray(clearedStageNos)) {
+    const cleared = new Set(clearedStageNos);
+    for (const [species, stageNo] of Object.entries(LORE_DEFEAT_STAGE)) {
+      if (!cleared.has(stageNo)) continue;
+      const bossName = LORE_BOSS_PROXY[species] ?? species;
+      counts[bossName] = Math.max(counts[bossName] || 0, 1);
+    }
+  }
+  return counts;
 }
 
 /**
@@ -701,5 +744,6 @@ function sanitizeLoreCountRecord(raw: unknown, renames?: Record<string, string>)
 (window as any).getMonsterLoreState = getMonsterLoreState;
 (window as any).computeLoreUnlocks = computeLoreUnlocks;
 (window as any).recordLoreMaxLevel = recordLoreMaxLevel;
-(window as any).recordBossRushDefeat = recordBossRushDefeat;
+(window as any).recordLoreBossDefeat = recordLoreBossDefeat;
+(window as any).foldLegacyLoreBossDefeats = foldLegacyLoreBossDefeats;
 (window as any).sanitizeLoreCountRecord = sanitizeLoreCountRecord;

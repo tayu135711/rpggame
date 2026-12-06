@@ -5,7 +5,7 @@
  * 検査した不具合(修正ずみ):
  *  Q1 weather-time.ts getNightFactor: 4-8時と16-19時のランプが逆向きで、
  *     8時・16時・19時の境目で明るさが跳んでいた(4時→0・16時→1 が誤り)。
- *  Q2 maze-generate.ts healPartyByPct / boss-rush.ts healBossRushParty:
+ *  Q2 maze-generate.ts healPartyByPct:
  *     戦闘不能(HP<=0)の仲間まで回復して蘇生していた(他の回復と同じ決まりに統一)。
  *  Q3 追従モデルの初期位置が南の壁の外に出ていた(パーティ3体・追従2体目のとき):
  *     ステージ12の部屋1〜6・ボスの間、ステージ9アリーナ、ステージ10EXアリーナ、村。
@@ -31,7 +31,6 @@ const stage9Src = read('js/maze-stage9.ts');
 const stage10Src = read('js/maze-stage10.ts');
 const stage12Src = read('js/maze-stage12.ts');
 const stage1416Src = read('js/maze-stage14-16.ts');
-const bossRushSrc = read('js/boss-rush.ts');
 const hiddenSrc = read('js/hidden-rooms.ts');
 const festivalSrc = read('js/festival-stage.ts');
 const tournamentSrc = read('js/fishing-tournament.ts');
@@ -129,19 +128,6 @@ console.log('-- B. 回復は戦闘不能の仲間を蘇生しない(Q2) --');
     check('B2 戦闘不能の仲間は HP0 のまま(蘇生しない)', party[0].hp === 0, `実際は ${party[0].hp}`);
     check('B3 生きている仲間は 12% 回復する(50→62)', party[1].hp === 62, `実際は ${party[1].hp}`);
     check('B4 満タンの仲間は超えない', party[2].hp === 100);
-  }
-  const healBossRushParty = fnFromSnippet(extractFunction(bossRushSrc, 'function healBossRushParty('), 'healBossRushParty', 'boss-rush.ts');
-  check('B5 healBossRushParty が抜き出せる', !!healBossRushParty);
-  if (healBossRushParty) {
-    const fighters = [
-      { hp: 0, maxHp: 100, mp: 0, maxMp: 20 },   // 戦闘不能
-      { hp: 40, maxHp: 100, mp: 5, maxMp: 20 },  // 生きている
-    ];
-    const prevWindow = global.window;
-    global.window = { getPlayerFighters: () => fighters, updateBattleUI: () => {}, updatePartyPanel: () => {} };
-    try { healBossRushParty(0.5); } finally { global.window = prevWindow; }
-    check('B6 ボスラッシュの合間回復でも戦闘不能は HP0・MP0 のまま', fighters[0].hp === 0 && fighters[0].mp === 0, `実際は HP${fighters[0].hp} MP${fighters[0].mp}`);
-    check('B7 生きている仲間は HP・MP が 50% 回復する', fighters[1].hp === 90 && fighters[1].mp === 15, `実際は HP${fighters[1].hp} MP${fighters[1].mp}`);
   }
   check('B8 他の回復と同じ決まり(healPartyOnEat は hp>0 だけ)', /if \(f\.hp > 0 && f\.hp < f\.maxHp\)/.test(read('js/stomach.ts')));
 }
@@ -310,8 +296,8 @@ console.log('-- F. 仲良し2人組・トレーナー・海賊 --');
     && !read('js/event-stage.ts').includes('eventGardenProgress.piratesDefeated >= 8'));
 }
 
-// ---------- G. 釣り大会・ボスラッシュ・ステージ16連戦 ----------
-console.log('-- G. 釣り大会・ボスラッシュ・ステージ16連戦 --');
+// ---------- G. 釣り大会・ステージ16連戦 ----------
+console.log('-- G. 釣り大会・ステージ16連戦 --');
 {
   const everyDays = tournamentSrc.match(/const FISHING_TOURNAMENT_EVERY_DAYS = (\d+);/);
   check('G1 釣り大会は3日に1回', !!everyDays && Number(everyDays[1]) === 3);
@@ -341,12 +327,6 @@ console.log('-- G. 釣り大会・ボスラッシュ・ステージ16連戦 --')
     }
     return false;
   })());
-  const scoreFn = fnFromSnippet(extractFunction(bossRushSrc, 'function calcBossRushFightScore('), 'calcBossRushFightScore', 'boss-rush.ts');
-  check('G6 ボスラッシュのスコア: 満タン・0ターンで1500点', !!scoreFn && scoreFn(1, 0) === 1500);
-  check('G7 ボスラッシュのスコア: 最低100点(0%・100ターンでも100)', !!scoreFn && scoreFn(0, 100) === 100);
-  check('G8 ボスラッシュのスコア: ターンが多いほど低い', !!scoreFn && scoreFn(0.5, 5) > scoreFn(0.5, 10));
-  check('G9 ボスラッシュ: EXは1体でもEXボスを倒すと解放', bossRushSrc.includes('states.some((s: any) => s && s.cleared)'));
-  check('G10 ボスラッシュ: 挑戦回数は確定時に1回だけ増える', (bossRushSrc.match(/bossRushSave\.totalRuns \+= 1;/g) || []).length === 1);
   // ステージ16の連戦は廃止(ボスは龍のひげ飴の精だけ)。菌王はステージ17で1体の形態変化になった。
   const configSrc2 = read('js/config.ts');
   const formMatch = configSrc2.match(/KIN_KING_FORM_TYPE_IDX[^=]*=\s*\[([^\]]+)\]/);

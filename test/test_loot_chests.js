@@ -183,7 +183,11 @@ check('キャンディケーンはどうぐやで買える(source=shop・100コ�
   decoDefs.find(d => d.key === 'candycane').source === 'shop'
   && decoDefs.find(d => d.key === 'candycane').price === 100
   && shop.includes("def.source === 'shop'"));
-check('宝箱ルート(source=chest)の家具はもう無い', decoDefs.every(d => d.source !== 'chest'));
+// 2026/12/06 変更(あそぶ・つくる削減): 家具の入手先は金の宝箱へ移す方針になった。
+// 移行対象(トロフィー=旧ボスラッシュ、カップケーキ・光るキノコ=旧実り交換)だけ source=chest を許す。
+// 宝箱からの実際の抽選配線は宝箱見直しタスクが入れる。
+check('宝箱ルート(source=chest)の家具は移行対象3種だけ',
+  decoDefs.every(d => d.source !== 'chest' || ['trophy', 'cupcake', 'glowmushroom'].includes(d.key)));
 
 console.log('\n[loot-chests] 金の格下げとセーブ互換');
 check('村の家Bは ふつうの宝箱に格下げ(IDは不変)',

@@ -4,7 +4,7 @@
   ・決戦ロード(一本道): 封印の松明が順番に灯る / カビの海 / 歴代ボスの石像 /
     途中の腐った食べ物 / 決戦の間の手前の回復スポット
   ・菌王の形態変化(寄生虫→ベタベタ→ぷくぷく→のこりび)を実際に動かして確かめる
-  ・のこりび菌王の覚醒(第2形態)、ボスラッシュ 17:54
+  ・のこりび菌王の覚醒(第2形態)、ステージ17のボス 17:54
   ・固有技「腐敗」の安全策(同時1体・行動可能2体以上・形態変化/覚醒/撃破で解除)
   ・敵の光復活(対象はザコのみ・30%・再撃破は無報酬/捕獲不可・ソフトロックしない)
   ・ストーリー補強(因果の明示・菌王の過去・ステージ12の名指し・日常の裏付け)
@@ -160,23 +160,22 @@ function formEnemy(idx, hp) {
 {
   const ctx = makeFormCtx();
   check('HPが残っていると変化しない', ctx.maybeTransformKinKingForm(formEnemy(68, 100)) === false);
-  const rush = formEnemy(54, 0); rush.isBossRush = true;
-  check('ボスラッシュでは形態変化しない', ctx.maybeTransformKinKingForm(rush) === false);
+  const exBoss = formEnemy(68, 0); exBoss.isExBoss = true;
+  check('EXボスでは形態変化しない(試練の流れは不変)', ctx.maybeTransformKinKingForm(exBoss) === false);
   const ctx16 = makeFormCtx(); ctx16.currentStageNo = 16;
   check('ステージ16では形態変化しない', ctx16.maybeTransformKinKingForm(formEnemy(68, 0)) === false);
 }
 
-/* ---------- 4. のこりび菌王の覚醒とボスラッシュ ---------- */
-console.log('\n[4. 覚醒(第2形態)とボスラッシュ]');
+/* ---------- 4. のこりび菌王の覚醒と最終ボス ---------- */
+console.log('\n[4. 覚醒(第2形態)と最終ボス]');
 {
   const p2start = config.indexOf('BOSS_PHASE2_CONFIGS');
   const p2block = config.slice(p2start, config.indexOf('\n};', p2start));
   check('BOSS_PHASE2_CONFIGS に 54(のこりび菌王の覚醒)がある', /^  54: \{/m.test(p2block));
   check('覚醒で最大HPの50%で復活する既存ルールを使う(maybeTriggerBossPhase2 は全ボス共通)',
     effectsSrc.includes('function maybeTriggerBossPhase2') && read('js/battle-commands.ts').includes('maybeTriggerBossPhase2'));
-  const rush = read('js/boss-rush.ts');
-  check('ボスラッシュのメインステージ一覧に 17 が入る', /BOSS_RUSH_MAIN_STAGES[^=]*=\s*\[[^\]]*17/.test(rush.replace(/\n/g, ' ')) || rush.includes('17'));
-  check('ボスラッシュはクリア済みステージだけを対象にする既存ルールのまま', rush.includes('cleared'));
+  check('ステージ17のボスは のこりび菌王(idx54)(図鑑設定の代理先)', /17: 54/.test(config));
+  check('最終ボス撃破は図鑑のボス撃破記録に残る配線がある', read('js/battle-commands.ts').includes('recordLoreBossDefeatForEnemy(e)'));
 }
 
 /* ---------- 5. 固有技「腐敗」の安全策 ---------- */
@@ -222,8 +221,8 @@ console.log('\n[6. 敵の光復活]');
   check('ザコは復活対象', ctx.isLightReviveEligible(zako) === true);
   check('ボスは対象外', ctx.isLightReviveEligible({ isBoss: true }) === false);
   check('分身・召喚は対象外', ctx.isLightReviveEligible({ isClone: true }) === false && ctx.isLightReviveEligible({ isSummoned: true }) === false);
-  check('特殊戦闘(トレーナー/ボスラッシュ/ムキムキマン挑戦)は対象外',
-    ctx.isLightReviveEligible({ isTrainerBattle: true }) === false && ctx.isLightReviveEligible({ isBossRush: true }) === false && ctx.isLightReviveEligible({ isMukimukiChallenge: true }) === false);
+  check('特殊戦闘(トレーナー/ムキムキマン挑戦)は対象外',
+    ctx.isLightReviveEligible({ isTrainerBattle: true }) === false && ctx.isLightReviveEligible({ isMukimukiChallenge: true }) === false);
   check('1回復活した敵はもう復活しない', ctx.isLightReviveEligible({ revivedByLight: true }) === false);
   ctx.recordFaintedEnemy(zako);
   ctx.recordFaintedEnemy(zako);

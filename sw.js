@@ -102,7 +102,6 @@ const PRECACHE_URLS = [
   './js/island-decoration.js',
   './js/island-fishing.js',
   './js/fishing-tournament.js',
-  './js/boss-rush.js',
   './js/island-stage.js',
   './js/sailing.js', // 2026/12/06 追加(船移動): legacyScripts の読み込み順に合わせた
   './js/ship-parts.js', // 2026/12/06 追加(船移動 Phase 4): legacyScripts の読み込み順に合わせた

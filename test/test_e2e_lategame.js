@@ -9,9 +9,8 @@
       怒りの溶岩ステーキ王を撃破 → cleared記録・金の宝箱 → 祭壇へ帰還
       → 7つクリアでステージ11が解放されること
     → 島へ帰還 → セーブ往復
-    → ボスラッシュ: 通常ラッシュで3連勝(マイルストーン獲得) → やめる
-      → 記録確定・島のBGMへ復帰 → もう1周3連勝してもマイルストーンが
-      二重に付与されないこと
+    → 図鑑設定のボス撃破記録: 試練ボスの撃破が loreBossDefeatCounts に残り、
+      セーブ往復でも保たれること(ボスラッシュ撤廃後の付け替え確認)
     (フィクスチャ: ステージ16クリア済みまで進んだ状態)
     → セーブ往復
     → ステージ17: 村 → 決戦ロード → 決戦の間 → 最終戦(菌王の4形態変化
@@ -467,8 +466,7 @@ function snapshotState() {
     partyNames: party.map(f => f.name).join(','),
     boxNames: box.map(f => f.name).join(','),
     endingSeen: !!storyFlags.endingSeen,
-    rushRuns: window.getBossRushSaveState ? window.getBossRushSaveState().totalRuns : -1,
-    rushWins: window.getBossRushSaveState ? window.getBossRushSaveState().totalWins : -1,
+    loreBossDefeats: JSON.stringify(typeof loreBossDefeatCounts !== 'undefined' ? loreBossDefeatCounts : {}),
   }))()`);
 }
 
@@ -659,56 +657,20 @@ async function retireToIsland(label = '島へ戻る') {
     roundTrip('試練クリア後');
     await drainDialogues(10000);
 
-    /* ===== ボスラッシュ: 3連勝→やめる / もう1周で二重付与チェック ===== */
-    console.log('\n[ボスラッシュ]');
-    healPartyFull();
-    check('ボスラッシュの顔ぶれはクリア済みステージの9体',
-      ev(`window.getBossRushRoster('normal').length === 9`),
-      () => `roster=${ev(`window.getBossRushRoster('normal').length`)}`);
-    const runBossRush = async (runLabel, winsWanted) => {
-      ev(`stamina = MAX_STAMINA;`);
-      click('#btn-open-boss-rush');
-      await waitFor('ボスラッシュ画面が開く', () => isShown(document.getElementById('boss-rush-modal')), 15000);
-      click('#btn-boss-rush-normal');
-      for (let w = 1; w <= winsWanted; w++) {
-        await waitForBattleStart(`${runLabel} ${w}戦目が始まる`, 60000);
-        await driveBattle(() => '#btn-normal-atk', 300000);
-        await settleUntil(`${runLabel} ${w}勝後の合間画面が出る`, () => !!document.getElementById('btn-boss-rush-next'), 60000);
-        check(`${runLabel}: ${w}連勝の合間画面が出る`,
-          (document.getElementById('boss-rush-body')?.textContent || '').includes(`${w}連勝`));
-        if (w < winsWanted) click('#btn-boss-rush-next');
-      }
-      click('#btn-boss-rush-quit');
-      await waitFor(`${runLabel}: 結果画面が出る`,
-        () => (document.getElementById('boss-rush-body')?.textContent || '').includes('ボスラッシュ終了'), 30000);
-    };
-    click('#btn-open-boss-rush');
-    await waitFor('ボスラッシュ画面が開く', () => isShown(document.getElementById('boss-rush-modal')), 15000);
-    check('試練ラッシュはEXボス撃破の記録でも解放される(ステージ17クリアとのOR条件)',
-      document.getElementById('btn-boss-rush-ex').disabled === false);
-    click('#btn-boss-rush-close');
-    await sleep(300);
-
-    await runBossRush('ラッシュ1周目', 3);
-    check('1周目: 3連勝でマイルストーン(m3)が1回だけ付与される',
-      ev(`(() => { const s = window.getBossRushSaveState(); return s.claimedMilestones.filter(k => k === 'm3').length === 1 && s.titles.filter(t => t === 'ラッシュ見習い').length === 1; })()`),
-      () => JSON.stringify(ev(`window.getBossRushSaveState()`)));
-    check('1周目: やめると記録が確定する(挑戦1回・3勝・ベスト3連勝)',
-      ev(`(() => { const s = window.getBossRushSaveState(); return s.totalRuns === 1 && s.totalWins === 3 && s.bestStreak === 3; })()`),
-      () => JSON.stringify(ev(`window.getBossRushSaveState()`)));
-    check('ラッシュ終了で島のBGMに戻る',
-      currentBgmSrc() === ev(`BGM_PATHS.island`),
-      `bgm=${currentBgmSrc()} island=${ev('BGM_PATHS.island')}`);
-    check('ラッシュの進行状態が片付いている', ev(`window.isBossRushActive() === false`));
-    click('#btn-boss-rush-close');
-    await sleep(300);
-
-    await runBossRush('ラッシュ2周目', 3);
-    check('2周目: 同じマイルストーンは二重に付与されない',
-      ev(`(() => { const s = window.getBossRushSaveState(); return s.claimedMilestones.filter(k => k === 'm3').length === 1 && s.titles.filter(t => t === 'ラッシュ見習い').length === 1 && s.totalRuns === 2 && s.totalWins === 6; })()`),
-      () => JSON.stringify(ev(`window.getBossRushSaveState()`)));
-    click('#btn-boss-rush-close');
-    await sleep(300);
+    /* ===== 図鑑設定: ボス撃破記録(ボスラッシュ撤廃後の付け替え) ===== */
+    console.log('\n[図鑑設定: ボス撃破記録]');
+    check('島メニューにボスラッシュのボタンが無い', !document.getElementById('btn-open-boss-rush'));
+    check('試練ボス(怒りの溶岩ステーキ王)の撃破が素の種族名で記録される',
+      ev(`loreBossDefeatCounts['溶岩ステーキ王'] === 1`),
+      () => JSON.stringify(ev(`loreBossDefeatCounts`)));
+    check('「怒りの」付きの名前では記録されない',
+      ev(`!('怒りの溶岩ステーキ王' in loreBossDefeatCounts)`));
+    roundTrip('ボス撃破記録');
+    check('セーブ往復後もボス撃破記録が残る',
+      ev(`loreBossDefeatCounts['溶岩ステーキ王'] === 1`),
+      () => JSON.stringify(ev(`loreBossDefeatCounts`)));
+    check('海の精霊の設定2はまだ開いていない(通算2回が必要)',
+      ev(`window.getMonsterLoreState('海の精霊').unlocks[1] === false`));
     await drainDialogues(10000);
 
     /* ===== フィクスチャB: ステージ16クリア済みまで進んだ状態 ===== */
@@ -836,8 +798,13 @@ async function retireToIsland(label = '島へ戻る') {
       ev(`storyFlags.endingSeen === true`), dumpState());
     check('エンディング後に島へ戻れる', backToIsland === true, dumpState());
     await drainDialogues(15000);
-    check('ステージ17クリアで試練ラッシュが解放される',
-      ev(`window.isBossRushExUnlocked() === true`));
+    check('最終ボス撃破が のこりび菌王 として記録される(形態変化の最終形態)',
+      ev(`loreBossDefeatCounts['のこりび菌王'] === 1`),
+      () => JSON.stringify(ev(`loreBossDefeatCounts`)));
+    check('ステージ17クリアでムキムキマンの設定2が開く',
+      ev(`window.getMonsterLoreState('ムキムキマン').unlocks[1] === true`));
+    check('のこりび菌王1回では菌王チェーンの設定2はまだ開かない(もう1回必要)',
+      ev(`window.getMonsterLoreState('ベタベタ菌王').unlocks[1] === false`));
     roundTrip('エンディング後');
     await drainDialogues(10000);
 

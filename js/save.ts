@@ -174,9 +174,11 @@ interface SaveData {
   discoveredWeaknesses?: string[];
   eatenMonsters?: string[];
   caughtCounts: Record<string, number>;
-  // 2026/12/06 追加: 図鑑「設定」の解放導出用(種族別の最高到達レベル/ボスラッシュ討伐数)。
+  // 2026/12/06 追加: 図鑑「設定」の解放導出用(種族別の最高到達レベル/ボス撃破回数)。
   // 旧セーブには無いので任意項目
   loreMaxLevels?: Record<string, number>;
+  loreBossDefeatCounts?: Record<string, number>;
+  // 旧形式(ボスラッシュ時代): 読み込み時に loreBossDefeatCounts へ折り込む専用。書き込みはしない
   bossRushDefeatedCounts?: Record<string, number>;
   // 2026/12/06 追加(宝箱見直し Phase 3): 雑魚専用装備の所持 (id と定義 key のみ。種族名は定義から復元する)。
   // 旧セーブには無いので任意項目 (無ければ所持なし)
@@ -210,7 +212,7 @@ interface SaveData {
   // 2026/12/06 追加(船移動): 発見した島(港)の記録だけ。航行中の状態は保存しない。旧セーブでは未設定。
   // 2026/12/06 追加(Phase 4): shipParts は船パーツの所持・装着 (ship-parts.ts)。旧セーブでは未設定=素の船。
   sailing?: { visitedPorts: number[]; shipParts?: { owned: string[]; equipped: Record<string, string | null>; seenIntro: boolean } };
-  // 2026/12/03 追加(dn・ボスラッシュ): ベスト連勝・ベストスコア・称号・マイルストーン。旧セーブでは未設定。
+  // 旧形式(ボスラッシュ時代): 読み込み時の折り込み(totalWins)専用。書き込みはしない
   bossRush?: { bestStreak: number; bestScore: number; totalRuns: number; totalWins: number; titles: string[]; claimedMilestones: string[] };
   // 2026/12/03 追加(cr): 畑の状態(植えている作物・収穫した やさい/ハーブ)。旧セーブでは未設定。
   field?: FieldSaveState;
@@ -340,7 +342,7 @@ function deserializeMonster(
     'ホールケーキ王': 'バースデーケーキ王',
     'ホールケーキ大王': 'バースデーケーキ大王',
   };
-  // 2026/12/04 追加(セーブ互換性総点検): EXボス(祭壇・ボスラッシュ)として捕獲した個体は
+  // 2026/12/04 追加(セーブ互換性総点検): EXボス(祭壇)として捕獲した個体は
   // typeName が「怒りの〜」で保存されるが、ENEMY_TYPES には素の種族名しか無いため、
   // そのままだと種族が引けずに読み飛ばされ、捕獲した仲間がリロードで消えていた。
   // 戦闘モーションの参照(battle-scene.ts)が「怒りの」を外して引く流儀に合わせ、
@@ -556,9 +558,9 @@ function buildSaveData(): SaveData {
     discoveredWeaknesses: (typeof discoveredWeaknesses !== 'undefined') ? Array.from(discoveredWeaknesses) : [],
     eatenMonsters: (typeof eatenMonsters !== 'undefined') ? Array.from(eatenMonsters) : [],
     caughtCounts:       (typeof caughtCounts !== 'undefined') ? caughtCounts : {},
-    // 2026/12/06 追加: 図鑑「設定」の解放導出用(種族別の最高到達レベル/ボスラッシュ討伐数)
+    // 2026/12/06 追加: 図鑑「設定」の解放導出用(種族別の最高到達レベル/ボス撃破回数)
     loreMaxLevels:       (typeof loreMaxLevels !== 'undefined') ? loreMaxLevels : {},
-    bossRushDefeatedCounts: (typeof bossRushDefeatedCounts !== 'undefined') ? bossRushDefeatedCounts : {},
+    loreBossDefeatCounts: (typeof loreBossDefeatCounts !== 'undefined') ? loreBossDefeatCounts : {},
     // 2026/08/04 追加: 学びの回廊(16シート)。知識の門パートをクリア済みのステージ番号
     clearedCorridors:  (typeof clearedCorridors !== 'undefined') ? Array.from(clearedCorridors) : [],
     // 2026/08/10 追加: EXステージ(証の祭壇)の解放/クリア状況
@@ -597,8 +599,6 @@ function buildSaveData(): SaveData {
     fishingTournament: (typeof window.getFishingTournamentSaveState === 'function') ? window.getFishingTournamentSaveState() : undefined,
     // 2026/12/06 追加(船移動): 発見した島の記録 (任意項目。航行中の状態は保存しない)
     sailing: (typeof window.getSailingSaveState === 'function') ? window.getSailingSaveState() : undefined,
-    // 2026/12/03 追加(dn・ボスラッシュ): ベスト記録・称号・マイルストーン。旧セーブには無いので任意項目
-    bossRush: (typeof window.getBossRushSaveState === 'function') ? window.getBossRushSaveState() : undefined,
     eventGarden: (typeof window.getEventGardenSaveState === 'function') ? window.getEventGardenSaveState() : undefined,
     festival: (typeof window.getFestivalSaveState === 'function') ? window.getFestivalSaveState() : undefined,
     islandMovableDecorations: (typeof window.getIslandMovableDecorationSaveState === 'function')
@@ -1089,8 +1089,6 @@ function loadGame(showMsg: boolean = true): boolean {
   if (typeof window.restoreFishingTournamentSaveState === 'function') window.restoreFishingTournamentSaveState(data.fishingTournament || {});
   // 2026/12/06 追加(船移動): 発見した島の記録を復元 (旧セーブには無いので無ければ初期状態+進行からの補完)
   if (typeof window.restoreSailingSaveState === 'function') window.restoreSailingSaveState(data.sailing || {});
-  // 2026/12/03 追加(dn・ボスラッシュ): ベスト記録・称号・マイルストーン(旧セーブには無いので無ければ初期状態)
-  if (typeof window.restoreBossRushSaveState === 'function') window.restoreBossRushSaveState(data.bossRush || {});
   // 2026/11/17 追加: 実りのオアシスの討伐数・ボス撃破・マイルストーンを復元。
   if (typeof window.restoreEventGardenSaveState === 'function') window.restoreEventGardenSaveState(data.eventGarden || {});
   if (typeof window.restoreFestivalSaveState === 'function') window.restoreFestivalSaveState(data.festival || {});
@@ -1237,15 +1235,37 @@ function loadGame(showMsg: boolean = true): boolean {
     }
     caughtCounts = sanitizedCounts;
   }
-  // 2026/12/06 追加: 図鑑「設定」の解放導出用(種族別の最高到達レベル/ボスラッシュ討伐数)。
+  // 2026/12/06 追加: 図鑑「設定」の解放導出用(種族別の最高到達レベル/ボス撃破回数)。
   // 旧セーブには項目が無いので、その場合は空(=現在の所持個体からの導出にフォールバック)。
   if (typeof loreMaxLevels !== 'undefined') {
     loreMaxLevels = (typeof sanitizeLoreCountRecord === 'function')
       ? sanitizeLoreCountRecord(data.loreMaxLevels, RENAMED_MONSTER_NAMES) : {};
   }
-  if (typeof bossRushDefeatedCounts !== 'undefined') {
-    bossRushDefeatedCounts = (typeof sanitizeLoreCountRecord === 'function')
-      ? sanitizeLoreCountRecord(data.bossRushDefeatedCounts, RENAMED_MONSTER_NAMES) : {};
+  if (typeof loreBossDefeatCounts !== 'undefined') {
+    const sanitizeCounts = (typeof sanitizeLoreCountRecord === 'function')
+      ? sanitizeLoreCountRecord : null;
+    loreBossDefeatCounts = sanitizeCounts
+      ? sanitizeCounts(data.loreBossDefeatCounts, RENAMED_MONSTER_NAMES) : {};
+    // 2026/12/06 追加(ボスラッシュ撤廃): 旧セーブの記録を折り込む。
+    // ラッシュで開いていた設定2を閉じ直さないための保護(monster-lore.ts 参照)。
+    // 旧項目は折り込み後に書き戻さないので、二度目の読み込みでは何も起きない。
+    if (typeof foldLegacyLoreBossDefeats === 'function') {
+      const legacyRushCounts = sanitizeCounts
+        ? sanitizeCounts(data.bossRushDefeatedCounts, RENAMED_MONSTER_NAMES) : {};
+      const legacyTotalWins = (data.bossRush && typeof data.bossRush.totalWins === 'number')
+        ? data.bossRush.totalWins : 0;
+      const clearedStageNos = (Array.isArray(data.openedChests) ? data.openedChests : [])
+        .filter((x: unknown) => typeof x === 'string' && x.startsWith('stage-cleared:'))
+        .map((x: string) => Number(x.slice('stage-cleared:'.length)))
+        .filter((n: number) => Number.isFinite(n));
+      foldLegacyLoreBossDefeats(
+        loreBossDefeatCounts,
+        legacyRushCounts,
+        legacyTotalWins,
+        clearedStageNos,
+        data.loreBossDefeatCounts == null,
+      );
+    }
   }
   // 2026/08/04 追加: 学びの回廊クリア済みステージ
   if (typeof clearedCorridors !== 'undefined') clearedCorridors = numberSet(data.clearedCorridors);

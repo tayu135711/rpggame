@@ -267,7 +267,7 @@ function menuClick(btnId) {
   };
 }
 const CLOSE_ALL_JS = () => {
-  const closeIds = ['btn-party-close', 'btn-inventory-close', 'btn-dex-close', 'btn-todo-close', 'btn-cooking-close', 'btn-field-close', 'btn-fishing-tournament-close', 'btn-boss-rush-close', 'pvp-close', 'btn-help-close', 'btn-audio-settings-close', 'btn-generic-confirm-no'];
+  const closeIds = ['btn-party-close', 'btn-inventory-close', 'btn-dex-close', 'btn-todo-close', 'btn-cooking-close', 'btn-field-close', 'btn-fishing-tournament-close', 'pvp-close', 'btn-help-close', 'btn-audio-settings-close', 'btn-generic-confirm-no'];
   let closed = 0;
   for (const id of closeIds) {
     const b = document.getElementById(id);
@@ -307,7 +307,6 @@ const SCREENS = [
   { id: 'festival', name: 'おまつり', openBtn: 'btn-open-festival', scope: '#festival-modal', closeFn: async (page) => { await clickIfVisible(page, '#festival-modal .modal-close, #festival-modal [data-close], #btn-festival-close'); } },
   { id: 'field', name: '畑', openBtn: 'btn-open-field', scope: '#field-modal', closeSel: '#btn-field-close' },
   { id: 'fishing', name: '釣り大会', openBtn: 'btn-open-fishing-tournament', scope: '#fishing-tournament-modal', closeSel: '#btn-fishing-tournament-close' },
-  { id: 'bossrush', name: 'ボスラッシュ', openBtn: 'btn-open-boss-rush', scope: '#boss-rush-modal', closeSel: '#btn-boss-rush-close' },
   { id: 'pvp', name: '対戦(部屋コード)', openBtn: 'btn-open-pvp', scope: '#pvp-room-overlay', closeSel: '#pvp-close' },
   { id: 'help', name: 'あそびかた', openBtn: 'btn-open-help', scope: '#help-modal', closeSel: '#btn-help-close' },
   { id: 'settings', name: '設定', openBtn: 'btn-open-settings', scope: '#audio-settings-modal', closeSel: '#btn-audio-settings-close' },

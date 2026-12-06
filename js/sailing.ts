@@ -1397,7 +1397,7 @@ function startSailing(): void {
   islandCamera.far = 600;
   islandCamera.updateProjectionMatrix();
 
-  // 航行中は島メニュー (ボスラッシュ等の別導線) を開けないようにする
+  // 航行中は島メニュー (島の別導線) を開けないようにする
   const menuButtons = document.getElementById('island-menu-buttons');
   if (menuButtons) {
     sailMenuButtonsDisplay = menuButtons.style.display;

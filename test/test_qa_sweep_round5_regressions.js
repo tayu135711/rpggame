@@ -7,8 +7,8 @@
  *       script タグが実物になっていた(本番で全 .ts が404、開発では全ファイル二重実行)。
  *       → 一覧の script タグが全てコメントの中にあることを、コメントの開閉を走査して確認する。
  *  R5-2 #field-modal に初期非表示ルールが無く、起動直後から表示されていた
- *       (ボスラッシュ等と同じ欠陥)。全モーダルについて「隠す仕組みがあること」を確認する。
- *       ※ boss-rush-modal / fishing-tournament-modal は別バッチ(zip cp)で修正済みのため、
+ *       (他のモーダルと同じ欠陥)。全モーダルについて「隠す仕組みがあること」を確認する。
+ *       ※ fishing-tournament-modal は別バッチ(zip cp)で修正済みのため、
  *         この土台(f051917)では対象から外している。統合後に外してよい。
  *  R5-3 図鑑の「発見」数がタケオ分を数えず、満タンに届かなかった(island-dex.ts)。
  *       → renderDexGrid が discoveredCount(タケオ込み)で表示していることを確認する。
@@ -63,7 +63,7 @@ function check(label, ok, detail) {
   const modalIds = [...html.matchAll(/id="([a-zA-Z0-9-]+-modal)"/g)].map(x => x[1]);
   const uniqueIds = [...new Set(modalIds)];
   check('モーダルの id が取得できる', uniqueIds.length >= 20, `${uniqueIds.length}件`);
-  const skip = new Set(['boss-rush-modal', 'fishing-tournament-modal']); // 別バッチ(zip cp)で修正済み
+  const skip = new Set(['fishing-tournament-modal']); // 別バッチ(zip cp)で修正済み
   for (const id of uniqueIds) {
     if (skip.has(id)) continue;
     const tagMatch = html.match(new RegExp(`<[^>]*id="${id}"[^>]*>`));

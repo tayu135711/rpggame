@@ -93,9 +93,9 @@ check('Escape一覧に fishing-ring-modal が無い', !srcMain.includes("'fishin
 check('中断は cancelFishing() が担う(モーダルごと片付ける)', read('js/island-fishing.ts').includes('function cancelFishing()'));
 check('他の Escape 対象 (fish-catch-modal 等) は残っている', srcMain.includes("['fish-catch-modal', 'btn-fish-catch-close']"));
 
-// ---------- E-03: tsconfig include の7ファイル ----------
+// ---------- E-03: tsconfig include のファイル(ボスラッシュ撤廃で6ファイル) ----------
 console.log('--- E-03: tsconfig include ---');
-for (const f of ['js/boss-rush.ts', 'js/fishing-tournament.ts', 'js/hidden-rooms.ts', 'js/login-bonus.ts', 'js/models-blocky-hero.ts', 'js/runtime-lifecycle.ts', 'js/weather-time.ts']) {
+for (const f of ['js/fishing-tournament.ts', 'js/hidden-rooms.ts', 'js/login-bonus.ts', 'js/models-blocky-hero.ts', 'js/runtime-lifecycle.ts', 'js/weather-time.ts']) {
   check(`tsconfig include に ${f} がある`, tsconfig.include.includes(f));
   check(`${f} がディスクに存在する`, fs.existsSync(path.join(root, f)));
 }
@@ -108,8 +108,6 @@ for (const f of ['js/boss-rush.ts', 'js/fishing-tournament.ts', 'js/hidden-rooms
 }
 // E-03追加後に新出していた型エラーの修正(型だけの安全な修正)が残っていること
 console.log('--- E-03: 新出型エラーの修正 ---');
-check('boss-rush: シャッフルで未定義ガード付きで交換する', read('js/boss-rush.ts').includes('if (swapA === undefined || swapB === undefined) continue;'));
-check('boss-rush: theme に number[] の注釈がある', read('js/boss-rush.ts').includes('const theme: number[] ='));
 check('hidden-rooms: pickHiddenRoomEntrance が grid: any[][] | null を受ける', read('js/hidden-rooms.ts').includes('pickHiddenRoomEntrance(grid: any[][] | null'));
 check('login-bonus: reward が無ければ return するガードがある', read('js/login-bonus.ts').includes('if (!reward) return;'));
 check('models-blocky-hero: ctx を CanvasRenderingContext2D にキャスト', read('js/models-blocky-hero.ts').includes('as CanvasRenderingContext2D | null'));

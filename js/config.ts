@@ -2624,13 +2624,14 @@ let caughtCounts: Record<string, number> = {};
 
 /* ---------------------------------------------------------
    図鑑「設定」の段階解放 (2026/12/06 追加。js/monster-lore.ts 参照)
-   loreMaxLevels:          名前 → その種族で到達した最高レベル
-                           (育てた個体を手放しても解放が閉じ直さないよう残す)
-   bossRushDefeatedCounts: 名前 → ボスラッシュで倒した回数
-                           (捕獲できない種族の「設定2」の導出に使う)
+   loreMaxLevels:       名前 → その種族で到達した最高レベル
+                        (育てた個体を手放しても解放が閉じ直さないよう残す)
+   loreBossDefeatCounts: 名前 → 通常プレイでボスとして倒した回数
+                        (捕獲できない種族の「設定2=通算2回」の導出に使う。
+                         旧 bossRushDefeatedCounts は読み込み時に折り込む)
 --------------------------------------------------------- */
 let loreMaxLevels: Record<string, number> = {};
-let bossRushDefeatedCounts: Record<string, number> = {};
+let loreBossDefeatCounts: Record<string, number> = {};
 
 /** そのモンスターを新しく「発見」扱いにする(戦闘で出会った時に呼ぶ) */
 function markMonsterDiscovered(name: string | null | undefined): void {

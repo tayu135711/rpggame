@@ -4491,7 +4491,7 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
 #cooking-box { width: min(390px, 92vw); max-height: 82vh; overflow-y: auto; text-align: center; }
 /* 2026/12/03 追加(cr): 畑のモーダル。たい肥の丘の成長・作物・肥料・収穫 */
 /* 2026/12/04 修正(全面点検): #field-modal には初期非表示のルールが無く、.modal-overlay の
-   既定(display:flex)のまま起動直後から表示されていた(ボスラッシュ等と同じ欠陥)。
+   既定(display:flex)のまま起動直後から表示されていた(他のモーダルと同じ欠陥)。
    開くときは JS が inline で display:flex を付けるため、このルールと競合しない。 */
 #field-modal { display: none; }
 #field-box { width: min(390px, 92vw); max-height: 82vh; overflow-y: auto; text-align: center; }
@@ -4632,28 +4632,6 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
 .fishing-tournament-trophy-desc { font-size: var(--fs-xs); font-weight: 700; }
 .fishing-tournament-trophy-state { margin-left: auto; font-size: var(--fs-xs); font-weight: 900; color: var(--c-gray-700); }
 .fishing-tournament-trophy.got .fishing-tournament-trophy-state { color: var(--c-orange-600); }
-/* 2026/12/03 追加(dn・ボスラッシュ): ラッシュのモーダル。釣り大会と同じ並びで、変数だけを使う */
-/* モーダルの初期状態は非表示(.modal-overlay の既定は display:flex なので、id 側で消す。
-   開くときは JS がインラインの display:flex で上書きする。他のモーダルと同じ決まり) */
-#boss-rush-modal { display: none; }
-.boss-rush-records { padding: 10px 12px; border: 2px solid var(--c-amber-400b); border-radius: 12px; background: var(--c-amber-50); color: var(--ink); font-weight: 800; line-height: 1.6; margin-bottom: 10px; }
-.boss-rush-section-title { font-weight: 900; font-size: var(--fs-md); color: var(--ink); margin: 12px 0 6px; }
-.boss-rush-modes { display: grid; gap: 8px; margin: 6px 0; }
-.boss-rush-mode-btn { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; }
-.boss-rush-note { font-size: var(--fs-sm); color: var(--c-gray-700); margin: 6px 0; }
-.boss-rush-trophies { display: grid; gap: 8px; margin: 6px 0; }
-.boss-rush-trophy { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 10px; border: 2px solid var(--c-gray-300); border-radius: 12px; background: var(--c-gray-100); color: var(--ink); }
-.boss-rush-trophy.got { border-color: var(--c-amber-400b); background: var(--c-amber-50); }
-.boss-rush-trophy span:first-child { font-weight: 900; }
-.boss-rush-trophy span:last-child { margin-left: auto; font-size: var(--fs-xs); font-weight: 700; }
-.boss-rush-titles { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
-.boss-rush-title-chip { padding: 4px 10px; border: 2px solid var(--c-amber-400b); border-radius: 999px; background: var(--c-amber-50); color: var(--ink); font-size: var(--fs-sm); font-weight: 900; }
-.boss-rush-roster { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
-.boss-rush-roster-chip { padding: 4px 10px; border: 2px solid var(--c-gray-300); border-radius: 999px; background: var(--c-gray-100); color: var(--ink); font-size: var(--fs-sm); font-weight: 700; }
-.boss-rush-between { padding: 10px 12px; border: 2px solid var(--c-amber-400b); border-radius: 12px; background: var(--c-amber-50); color: var(--ink); margin-bottom: 10px; }
-.boss-rush-between-title { font-weight: 900; font-size: var(--fs-lg); }
-.boss-rush-next { font-weight: 800; margin-top: 4px; line-height: 1.6; }
-.boss-rush-best { font-weight: 900; color: var(--c-orange-600); margin-top: 4px; }
 .fishing-tournament-best { padding: 8px 12px; border: 2px solid var(--c-amber-400b); border-radius: 12px; background: var(--white); color: var(--ink); font-size: var(--fs-sm); font-weight: 700; line-height: 1.7; }
 .fishing-tournament-note { font-size: var(--fs-xs); color: var(--c-gray-700); line-height: 1.6; margin-top: 10px; }
 /* 2026/12/03 追加(釣り大会・きずな): ステータスモーダルのプレゼント欄 */

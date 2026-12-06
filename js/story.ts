@@ -357,7 +357,7 @@ function showDialogue(lines: DialogueLine[] | DialogueLine, onComplete?: () => v
   if (dialogueOpen) {
     const prevComplete = dialogueOnComplete;
     dialogueQueue.push(...linesArray);
-    preloadDialogueVoices(linesArray); // 2026/12/06 追加(タケオのボイス): 続きの行の音声も先読みする
+    if (typeof preloadDialogueVoices === 'function') preloadDialogueVoices(linesArray); // 2026/12/06 追加(タケオのボイス): 続きの行の音声も先読みする
     dialogueOnComplete = (prevComplete || onComplete)
       ? () => { try { if (prevComplete) prevComplete(); } finally { if (onComplete) onComplete(); } }
       : null;
@@ -365,7 +365,7 @@ function showDialogue(lines: DialogueLine[] | DialogueLine, onComplete?: () => v
   }
   stopDialogueTyping();
   dialogueQueue      = linesArray;
-  preloadDialogueVoices(linesArray); // 2026/12/06 追加(タケオのボイス): この会話の音声を先読みする
+  if (typeof preloadDialogueVoices === 'function') preloadDialogueVoices(linesArray); // 2026/12/06 追加(タケオのボイス): この会話の音声を先読みする
   dialogueOnComplete = onComplete || null;
   dialogueOpen       = true;
   document.body.classList.add('dialogue-active'); // 2026/10/23 追加: 会話中は島の看板・メニュー等を隠す(css/style.css)

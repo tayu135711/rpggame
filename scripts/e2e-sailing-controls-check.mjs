@@ -100,6 +100,16 @@ async function closeLoginBonusIfOpen() {
     await safeEval(() => { const b = document.getElementById('btn-login-bonus-close'); if (b) b.click(); });
     await sleep(500);
   }
+  // ログインボーナスの後に今日のお知らせカードが出る (新タイトル導線)
+  for (let i = 0; i < 10; i++) {
+    const notice = await safeEval(() => {
+      const m = document.getElementById('daily-notice-modal');
+      return !!m && m.classList.contains('show');
+    });
+    if (!notice) break;
+    await safeEval(() => { const b = document.getElementById('btn-daily-notice-close'); if (b) b.click(); });
+    await sleep(500);
+  }
   return visible;
 }
 
@@ -175,6 +185,25 @@ try {
       await sleep(600);
     }
   };
+  // 新タイトル導線: 「タップしてスタート」→メニューを開いてからボタンを押す
+  const openTitleMenu = async () => {
+    const t0 = Date.now();
+    for (;;) {
+      const st = await safeEval(() => {
+        const tap = document.getElementById('title-tap-start');
+        const scr = document.getElementById('title-screen');
+        return {
+          menuOpen: !!scr && scr.classList.contains('title-menu-open'),
+          tapShown: !!tap && getComputedStyle(tap).display !== 'none',
+        };
+      });
+      if (st && st.menuOpen) return;
+      if (st && st.tapShown) await safeEval(() => document.getElementById('title-tap-start').click());
+      if (Date.now() - t0 > 900000) throw new Error('タイトルメニューが開かない');
+      await sleep(800);
+    }
+  };
+  await openTitleMenu();
   await waitFor(() => !!document.getElementById('btn-title-new'), 300000, 'タイトルの新規ボタン');
   await safeEval(() => document.getElementById('btn-title-new').click());
   await waitFor(() => {
@@ -203,6 +232,7 @@ try {
   });
   await sleep(600);
   await page.reload({ waitUntil: 'domcontentloaded', timeout: 300000 });
+  await openTitleMenu();
   await waitFor(() => !!document.getElementById('btn-title-continue'), 600000, 'タイトルのつづきボタン');
   await safeEval(() => document.getElementById('btn-title-continue').click());
   await waitIslandControllable();
@@ -210,10 +240,13 @@ try {
   record('boot', true, '新規開始→ステージ1クリア済み状態で島に到着');
 
   /* ===== 2. 出航 ===== */
-  await safeEval(() => { if (typeof window.openStageSelect === 'function') window.openStageSelect(); });
-  await sleep(1500);
+  await safeEval(() => { if (typeof openStageSelectScreen === 'function') openStageSelectScreen(); });
+  await waitFor(() => {
+    const b = document.getElementById('btn-sail-depart');
+    return !!b && b.getClientRects().length > 0;
+  }, 300000, '出航ボタン');
   await safeEval(() => document.getElementById('btn-sail-depart').click());
-  await waitSail(s => s.active, 60000, '航行開始');
+  await waitSail(s => s.active, 300000, '航行開始');
   await dismissDialogues();
   record('depart', true, '出航した');
 

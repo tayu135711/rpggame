@@ -85,6 +85,12 @@ async function closeLoginBonusIfOpen() {
     return !!m && (m.classList.contains('show') || getComputedStyle(m).display !== 'none');
   });
   if (visible) { await safeEval(() => { const b = document.getElementById('btn-login-bonus-close'); if (b) b.click(); }); await sleep(500); }
+  for (let i = 0; i < 10; i++) {
+    const notice = await safeEval(() => { const m = document.getElementById('daily-notice-modal'); return !!m && m.classList.contains('show'); });
+    if (!notice) break;
+    await safeEval(() => { const b = document.getElementById('btn-daily-notice-close'); if (b) b.click(); });
+    await sleep(500);
+  }
 }
 async function dismissDialogues(timeoutMs = 90000) {
   const t0 = Date.now();
@@ -147,6 +153,27 @@ async function measureTurn(h0, key, label, expect) {
 
 try {
   await page.goto(BASE + 'index.html', { waitUntil: 'domcontentloaded', timeout: 300000 });
+  // 新タイトル導線: 「タップしてスタート」→メニューを開く (旧タイトルでは即戻る)
+  const openTitleMenu = async () => {
+    const t0 = Date.now();
+    for (;;) {
+      const st = await safeEval(() => {
+        const tap = document.getElementById('title-tap-start');
+        const scr = document.getElementById('title-screen');
+        const nb = document.getElementById('btn-title-new');
+        return {
+          menuOpen: !!scr && scr.classList.contains('title-menu-open'),
+          tapShown: !!tap && getComputedStyle(tap).display !== 'none',
+          newVisible: !!nb && nb.getClientRects().length > 0,
+          hasTap: !!tap,
+        };
+      });
+      if (st && (st.menuOpen || (!st.hasTap && st.newVisible))) return;
+      if (st && st.tapShown) await safeEval(() => document.getElementById('title-tap-start').click());
+      if (Date.now() - t0 > 900000) throw new Error('タイトルメニューが開かない');
+      await sleep(800);
+    }
+  };
   if (hasState) {
     console.log('[step] resuming from saved state');
     const waitFor2 = async (fn, timeoutMs, label) => {
@@ -158,6 +185,7 @@ try {
         await sleep(600);
       }
     };
+    await openTitleMenu();
     await waitFor2(() => {
       const b = document.getElementById('btn-title-continue');
       return !!b && b.getClientRects().length > 0 && !b.disabled;
@@ -195,6 +223,7 @@ try {
       await sleep(600);
     }
   };
+  await openTitleMenu();
   await waitFor(() => {
     const b = document.getElementById('btn-title-new');
     return !!b && b.getClientRects().length > 0;
@@ -241,6 +270,7 @@ try {
   });
   await sleep(600);
   await page.reload({ waitUntil: 'domcontentloaded', timeout: 300000 });
+  await openTitleMenu();
   await waitFor(() => {
     const b = document.getElementById('btn-title-continue');
     return !!b && b.getClientRects().length > 0 && !b.disabled;

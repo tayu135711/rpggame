@@ -133,7 +133,36 @@ async function closeLoginBonusIfOpen() {
     await safeEval(() => { const b = document.getElementById('btn-login-bonus-close'); if (b) b.click(); });
     await sleep(500);
   }
+  // ログインボーナスの後に今日のお知らせカードが出る (新タイトル導線)
+  for (let i = 0; i < 10; i++) {
+    const notice = await safeEval(() => {
+      const m = document.getElementById('daily-notice-modal');
+      return !!m && m.classList.contains('show');
+    });
+    if (!notice) break;
+    await safeEval(() => { const b = document.getElementById('btn-daily-notice-close'); if (b) b.click(); });
+    await sleep(500);
+  }
   return visible;
+}
+
+// 新タイトル導線: 「タップしてスタート」→メニューを開く
+async function openTitleMenu() {
+  const t0 = Date.now();
+  for (;;) {
+    const st = await safeEval(() => {
+      const tap = document.getElementById('title-tap-start');
+      const scr = document.getElementById('title-screen');
+      return {
+        menuOpen: !!scr && scr.classList.contains('title-menu-open'),
+        tapShown: !!tap && getComputedStyle(tap).display !== 'none',
+      };
+    });
+    if (st && st.menuOpen) return;
+    if (st && st.tapShown) await safeEval(() => document.getElementById('title-tap-start').click());
+    if (Date.now() - t0 > 900000) throw new Error('タイトルメニューが開かない');
+    await sleep(800);
+  }
 }
 
 async function dismissDialogues(timeoutMs = 90000) {
@@ -249,6 +278,7 @@ try {
       await sleep(600);
     }
   };
+  await openTitleMenu();
   await waitFor(() => {
     const b = document.getElementById('btn-title-new');
     return !!b && b.getClientRects().length > 0;
@@ -302,6 +332,7 @@ try {
   });
   await sleep(600);
   await page.reload({ waitUntil: 'domcontentloaded', timeout: 300000 });
+  await openTitleMenu();
   await waitFor(() => {
     const b = document.getElementById('btn-title-continue');
     return !!b && b.getClientRects().length > 0 && !b.disabled;
@@ -340,7 +371,7 @@ try {
     `成長段階=${shipSetup.growth} 装着=${JSON.stringify(shipSetup.equipped)}`);
 
   /* ===== 2. 出航 ===== */
-  await safeEval(() => { if (typeof window.openStageSelect === 'function') window.openStageSelect(); });
+  await safeEval(() => { if (typeof openStageSelectScreen === 'function') openStageSelectScreen(); });
   await sleep(2000);
   console.log('  [depart-state]', JSON.stringify(await safeEval(() => {
     const b = document.getElementById('btn-sail-depart');
@@ -360,7 +391,7 @@ try {
       departed = true;
     } catch {
       await dismissDialogues().catch(() => {});
-      await safeEval(() => { if (typeof window.openStageSelect === 'function') window.openStageSelect(); });
+      await safeEval(() => { if (typeof openStageSelectScreen === 'function') openStageSelectScreen(); });
       await sleep(1000);
     }
   }

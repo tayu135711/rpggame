@@ -154,6 +154,8 @@ async function selectStageByNo(no) {
 try {
   /* ===== 1. 新規開始 → 導入を抜ける ===== */
   await page.goto(BASE + 'index.html', { waitUntil: 'load', timeout: 120000 });
+  await page.waitForSelector('#title-tap-start', { state: 'visible', timeout: 300000 }).catch(() => {});
+  await page.evaluate(() => { const t = document.getElementById('title-tap-start'); if (t) t.click(); }).catch(() => {});
   await page.waitForSelector('#btn-title-new', { state: 'visible', timeout: 60000 });
   await page.evaluate(() => document.getElementById('btn-title-new').click());
   // 起動時点で初期セーブが作られていると「セーブデータを けして…」の確認が
@@ -193,6 +195,8 @@ try {
   });
   await sleep(600);
   await page.reload({ waitUntil: 'load', timeout: 120000 });
+  await page.waitForSelector('#title-tap-start', { state: 'visible', timeout: 300000 }).catch(() => {});
+  await page.evaluate(() => { const t = document.getElementById('title-tap-start'); if (t) t.click(); }).catch(() => {});
   await page.waitForSelector('#btn-title-continue', { state: 'visible', timeout: 60000 });
   await page.evaluate(() => document.getElementById('btn-title-continue').click());
   await waitIslandControllable();
@@ -326,6 +330,8 @@ try {
 
   /* ===== 5. リロード (=帰還相当) → ファストトラベルで即出発 ===== */
   await page.reload({ waitUntil: 'load', timeout: 120000 });
+  await page.waitForSelector('#title-tap-start', { state: 'visible', timeout: 300000 }).catch(() => {});
+  await page.evaluate(() => { const t = document.getElementById('title-tap-start'); if (t) t.click(); }).catch(() => {});
   await page.waitForSelector('#btn-title-continue', { state: 'visible', timeout: 60000 });
   await page.evaluate(() => document.getElementById('btn-title-continue').click());
   await waitIslandControllable();

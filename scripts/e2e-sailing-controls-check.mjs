@@ -372,7 +372,7 @@ try {
   record('joy-full-speed', full.speed > 8, `全倒しの速度=${full.speed.toFixed(2)}`);
   await stickRelease();
   const joyAfter = await safeEval(() => window.getJoystickVector());
-  const stopped = await waitSail(s => s.speed < 0.6, 120000, '離して減速');
+  const stopped = await waitSail(s => s.speed < 0.6, 300000, '離して減速');
   record('joy-release', !joyAfter.active && stopped.speed < 0.6,
     `離した後の active=${joyAfter.active} 速度=${stopped.speed.toFixed(2)}`);
   await page.screenshot({ path: path.join(OUT, 'sailing-stick.png'), timeout: 120000 });

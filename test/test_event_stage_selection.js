@@ -9,7 +9,7 @@ const serviceWorker = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
 const checks = [
   ['イベントタブに101〜104の直接カードがある', stage.includes('directEvents') && [101, 102, 103, 104].every(n => stage.includes(`no: ${n}`))],
   ['直接イベントは対応するFloor1へ出発する', stage.includes("setupStage' + selectedEventStageNo + 'Floor1")],
-  ['条件付き解放モードが有効で、隠し宝箱連動判定がある', config.includes('allEventStages: false') && stage.includes('isEventStageUnlocked') && stage.includes('stage3-f1-fruit-parlor')],
+  ['条件付き解放モードが有効で、相当ステージクリア連動の解放判定がある', config.includes('allEventStages: false') && stage.includes('isEventStageUnlocked') && stage.includes('cleared(9)') && stage.includes('cleared(12)') && !stage.includes('stage3-f1-fruit-parlor')],
   ['全解放フラグが有効なときは島に4つの入口が生成される', event.includes('allEventStages && !eventGardenWreckBuilt') && event.includes('allEventStages && !eventGardenWarehouseBuilt') && event.includes('allEventStages && !eventGardenMarketBuilt') && event.includes('allEventStages && !eventGardenStationBuilt')],
   ['102の景観は倉庫ラックで構成し、テーマに合わない列車・線路を置かない', maze.includes('function buildEventWarehouseRack') && maze.includes('spawnEventWarehouseRacks(group, cols, rows)') && !maze.includes("'railroad-straight.glb'") && !maze.includes("'train-locomotive-a.glb'")],
   ['倉庫テーマ変更後の旧モデルをオフラインキャッシュ対象から外す', !serviceWorker.includes('railroad-straight.glb') && !serviceWorker.includes('train-locomotive-a.glb') && !serviceWorker.includes('train-carriage-box.glb') && !serviceWorker.includes('events/102/roof-flat-square.glb') && !serviceWorker.includes('events/102/column-thin.glb')],

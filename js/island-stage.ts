@@ -1905,33 +1905,43 @@ function selectEventStage(tileEl: HTMLElement): void {
 
 function isEventStageUnlocked(stageNo: number): boolean {
   if (window.FEATURE_FLAGS?.allEventStages) return true;
-  const chests = typeof openedChestIds !== 'undefined' ? openedChestIds : null;
   const garden = typeof (window as any).getEventGardenSaveState === 'function'
     ? (window as any).getEventGardenSaveState()
     : null;
+  // 2026/12/06 付け直し(解放条件の不整合の修正): 解放は「相当ステージ
+  // (config.ts の STAGE_LEVEL_ALIAS: 101=9 / 102=11 / 103=8 / 104=12)のクリア」に
+  // 統一する。以前の隠し宝箱キーは相当ステージより大幅に手前(104はステージ2、
+  // 103はステージ3)で開いてしまい、レベル帯が合わないままイベントに入れて
+  // 進行がおかしくなっていた。さらにオアシスの源泉の影は無条件で倒せて、
+  // その bossCleared が 101 の代替解放になるため、ステージ1攻略中でも
+  // 101 経由で Lv.41 の海賊を捕獲できてしまっていた(影への体当たりにも
+  // 101 解放を必須化してある。event-stage.ts の updateEventGardenBoss)。
+  // ただし、そのイベントをすでにクリア済みのプレイヤーは条件変更で
+  // 締め出さない(クリア済み保護: 記録がある限り開いたままにする)。
+  const cleared = (no: number) => typeof isStageCleared === 'function' && isStageCleared(no);
   if (stageNo === 101) {
-    return !!(chests && chests.has('stage6-tide-niche-chest')) || !!(garden && garden.bossCleared);
+    return cleared(9) || !!(garden && (garden.bossCleared || (garden.wreckClears || 0) >= 1));
   }
   if (stageNo === 102) {
-    return !!(chests && chests.has('stage5-f1-spirit-sanctuary')) || !!(garden && (garden.wreckClears || 0) >= 1);
+    return cleared(11) || !!(garden && (garden.warehouseClears || 0) >= 1);
   }
   if (stageNo === 103) {
-    // 2026/12/04 変更(流用解消): 他章と同じくオアシス側の代替経路を追加(第2章クリア)。
-    // 従来はステージ3の隠し宝箱だけで、103だけ不揃いだった。
-    return !!(chests && chests.has('stage3-f1-fruit-parlor')) || !!(garden && (garden.warehouseClears || 0) >= 1);
+    return cleared(8) || !!(garden && (garden.marketClears || 0) >= 1);
   }
   if (stageNo === 104) {
-    return !!(chests && (chests.has('stage2-f1-switch-treasure') || chests.has('stage-cleared:8'))) || !!(garden && (garden.warehouseClears || 0) >= 1);
+    return cleared(12) || !!(garden && (garden.stationClears || 0) >= 1);
   }
   return true;
 }
 
 function getEventStageUnlockHint(stageNo: number): string {
+  // 2026/12/06 付け直し: ヒントも新しい解放条件(相当ステージのクリア)に合わせる。
+  // クリア済み保護で開いているプレイヤーにはこのヒントは表示されない。
   const hints: Record<number, string> = {
-    101: 'ステージ6の隠し宝箱、または「実りのオアシス」ボス撃破で解放',
-    102: 'ステージ5の隠し部屋「精霊の聖域」の宝箱、または「カビた難破船」クリアで解放',
-    103: 'ステージ3の隠し部屋「フルーツパーラー」の宝箱、または「忘れられた倉庫」クリアで解放',
-    104: 'ステージ2のスイッチ部屋宝箱、またはステージ8クリアで解放',
+    101: 'ステージ9をクリアすると解放されます',
+    102: 'ステージ11をクリアすると解放されます',
+    103: 'ステージ8をクリアすると解放されます',
+    104: 'ステージ12をクリアすると解放されます',
   };
   return hints[stageNo] ?? '探索を進めると解放されます';
 }

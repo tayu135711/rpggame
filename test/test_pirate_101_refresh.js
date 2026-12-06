@@ -91,7 +91,7 @@ const grantSrc = extractFunction(eventSrc, 'function grantEventChapterRewards(')
 check('クリア回数の加算(wreckClears)が報酬関数の表で生きている',
 !!grantSrc && /clearsKey: 'wreckClears'/.test(grantSrc) && /progress\[t\.clearsKey\] = \(progress\[t\.clearsKey\] \|\| 0\) \+ 1;/.test(grantSrc));
 check('ボスラッシュの参加条件は wreckClears>=1 のまま', /clears\.wreck >= 1/.test(bossRushSrc));
-check('倉庫の解放は wreckClears>=1 のまま', /eventGardenProgress\.wreckClears >= 1\) buildEventWarehouse/.test(eventSrc));
+check('倉庫の出現は wreckClears>=1 ＋ 102解放済み (2026/12/06 解放条件の付け直し)', /eventGardenProgress\.wreckClears >= 1 && eventBuildingUnlocked\(102\)\) buildEventWarehouse/.test(eventSrc));
 }
 
 // ---------- 4. 旧セーブの狩り進捗が壊れない ----------

@@ -58,7 +58,7 @@ const browser = await chromium.launch({
 await rm(OUT, { recursive: true, force: true });
 await mkdir(OUT, { recursive: true });
 
-const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+const page = await browser.newPage({ viewport: { width: 844, height: 390 } });
 page.on('pageerror', (e) => console.log('  [pageerror]', String(e).slice(0, 200)));
 
 async function shot(name) {
@@ -98,19 +98,25 @@ async function walkDialogue(maxSteps = 60) {
   return page.evaluate(() => typeof dialogueOpen === 'undefined' || !dialogueOpen).catch(() => false);
 }
 async function startNewGameToIsland() {
-  await page.goto(BASE, { waitUntil: 'domcontentloaded' });
-  // Service Worker の更新で一度リロードが入ることがあるため、クリックは再試行する
-  for (let attempt = 0; attempt < 6; attempt++) {
-    try {
-      await page.waitForSelector('#btn-title-new', { state: 'visible', timeout: 360000 });
-      await page.evaluate(() => document.getElementById('btn-title-new').click());
-      break;
-    } catch (e) {
-      if (!/Execution context was destroyed|Target page|navigation/i.test(String(e))) throw e;
-      await page.waitForLoadState('domcontentloaded').catch(() => {});
-      await sleep(1000);
+  console.log('  [info] タイトルへ移動');
+  await page.goto(BASE, { waitUntil: 'commit', timeout: 120000 }).catch(() => {});
+  console.log('  [info] タイトル表示待ち');
+  // Service Worker の更新で一度リロードが入るため、ボタンが安定して存在するまで
+  // evaluate でポーリングしてからクリックする(waitForSelector は負荷環境で詰まる)。
+  let clicked = false;
+  for (let attempt = 0; attempt < 40 && !clicked; attempt++) {
+    const ready = await page.evaluate(() => document.readyState === 'complete' && !!document.getElementById('btn-title-new')).catch(() => false);
+    if (ready) {
+      await sleep(2000); // SWリロードをやり過ごす
+      const still = await page.evaluate(() => !!document.getElementById('btn-title-new')).catch(() => false);
+      if (still) {
+        clicked = await page.evaluate(() => { document.getElementById('btn-title-new').click(); return true; }).catch(() => false);
+      }
     }
+    if (!clicked) await sleep(3000);
   }
+  if (!clicked) { await shot('00-title-timeout.png'); return false; }
+  console.log('  [info] はじめからを押した');
   // セーブがある場合は確認ダイアログが出る
   for (let i = 0; i < 40; i++) {
     const st = await page.evaluate(() => ({
@@ -124,8 +130,10 @@ async function startNewGameToIsland() {
     await sleep(400);
   }
   const shown = await waitFor(() => !!document.getElementById('appearance-modal')?.classList.contains('show'), 300000, 'appearance');
-  if (!shown) return false;
+  console.log(`  [info] 見た目選択 shown=${shown}`);
+  if (!shown) { await shot('00-appearance-timeout.png'); return false; }
   await page.evaluate(() => document.getElementById('btn-appearance-start').click());
+  console.log('  [info] 島へ出発');
   // 漂着カットシーン→島。会話を送りながら操作可能になるまで待つ
   const onIsland = await waitFor(() => {
     const el = document.getElementById('island-overlay') || document.getElementById('island-canvas');
@@ -165,9 +173,16 @@ await page.evaluate(() => {
   if (typeof saveGame === 'function') saveGame(false);
 });
 await sleep(500);
-await page.reload({ waitUntil: 'domcontentloaded' });
-await page.waitForSelector('#btn-title-continue', { state: 'visible', timeout: 360000 });
-await page.evaluate(() => document.getElementById('btn-title-continue').click());
+await page.reload({ waitUntil: 'commit', timeout: 120000 }).catch(() => {});
+for (let attempt = 0; attempt < 40; attempt++) {
+  const ready = await page.evaluate(() => document.readyState === 'complete' && !!document.getElementById('btn-title-continue')).catch(() => false);
+  if (ready) {
+    await sleep(2000);
+    const ok = await page.evaluate(() => { const b = document.getElementById('btn-title-continue'); if (b && !b.disabled) { b.click(); return true; } return false; }).catch(() => false);
+    if (ok) break;
+  }
+  await sleep(3000);
+}
 await waitFor(() => typeof coins !== 'undefined' && coins === 50, 120000, 'continue-load');
 await sleep(1500);
 await dismissLoginBonus();

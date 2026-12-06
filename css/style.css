@@ -1821,14 +1821,21 @@ body #battle-actions {
 /* もどる: ◀ */
 #battle-actions .icon-back::before { left: 4px; top: 3px; border-top: 7px solid transparent; border-bottom: 7px solid transparent; border-right: 12px solid var(--white); }
 #battle-actions .icon-skill::after, #battle-actions .icon-attack::after, #battle-actions .icon-shield::after, #battle-actions .icon-run::after, #battle-actions .icon-back::after { content: none; }
-#battle-actions #capture-text { font-size: var(--fs-xs); letter-spacing: -0.02em; }
+/* 2026/12/06 変更(弁当につめる改名): ラベルが長くなったので、文字サイズ(12px基準)は
+   変えずに余白と字間を詰めて収める。つめられない表示だけは入りきらない画面で折り返す */
+#battle-actions .btn.cmd.capture-btn { padding-left: 5px; padding-right: 4px; gap: 3px; }
+#battle-actions .btn.cmd.capture-btn .cmd-icon { margin: -2px; }
+#battle-actions #capture-text { font-size: var(--fs-xs); letter-spacing: -0.05em; }
+#battle-actions .btn.cmd.capture-uncatchable #capture-text { white-space: normal; line-height: 1.15; }
 /* 小さい画面(スマホ横向き・縦向き): 同じ2列のまま、少し小さくする */
 @media (max-width: 700px), (max-height: 480px) {
   body #battle-actions { width: 224px; max-width: calc(100vw - 16px); gap: 4px; padding: 0; }
   #battle-actions .btn.cmd { min-height: 40px; padding: 3px 7px 3px 6px; gap: 5px; font-size: var(--fs-xs); border-width: 1.5px; }  /* 狭い画面は40px(味方カードとの重なりを増やさないため。広い画面は44px) */
   /* 枠は20pxのまま、描いた中身だけ0.8倍にする(枠を小さくすると二重に縮む) */
   #battle-actions .btn.cmd .cmd-icon { margin: -2px; transform: scale(0.8); }
-  #battle-actions #capture-text { font-size: var(--fs-xs); letter-spacing: -0.05em; }
+  #battle-actions .btn.cmd.capture-btn { padding-left: 4px; padding-right: 3px; gap: 2px; }
+  #battle-actions .btn.cmd.capture-btn .cmd-icon { margin: -3px; }
+  #battle-actions #capture-text { letter-spacing: -0.09em; }
 }
 .btn:active  { transform: translate(3px, 3px); box-shadow: 0 0 0 var(--ink); }
 .btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
@@ -13634,7 +13641,7 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
     gap: 4px;
   }
   #battle-overlay #battle-actions .btn.cmd .cmd-icon { margin: -2px; transform: scale(0.8); }
-  #battle-overlay #battle-actions #capture-text { letter-spacing: -0.05em; }
+  #battle-overlay #battle-actions #capture-text { letter-spacing: -0.09em; }
 
   /* 下部バー: 余白を少し詰め、行動ステータスは幅いっぱいにする。
      横画面向けの右の逃げ場(常時確保ルール)はコマンド群がフロー内に

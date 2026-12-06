@@ -63,7 +63,7 @@ check('A2 捕獲成功: ラッシュの分岐がEXボスより先にある',
 check('A3 ラッシュのボスを倒したら残りの敵も消える(分身と同じ扱い)',
   battleCommandsSrc.includes('のこりの敵が 消えた！'));
 check('A4 捕獲でも残りの敵を消す',
-  battleCommandsSrc.includes('ラッシュのボスをつかまえたら、残りの敵も'));
+  battleCommandsSrc.includes('ラッシュのボスを弁当につめたら、残りの敵も'));
 check('A5 startRound: ラッシュのターン数を数えるフックがある',
   battleUiSrc.includes('window.onBossRushRoundStart'));
 check('A6 全滅: endBattleの前にラッシュの記録を確定するフックがある',

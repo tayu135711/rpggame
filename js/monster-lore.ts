@@ -682,6 +682,54 @@ function recordBossRushDefeat(name: string | null | undefined): void {
 }
 
 /**
+ * 新しく開いた設定断片の知らせ待ち(2026/12/07 追加)。
+ * 解放のきっかけ(捕獲・レベル到達・食べる・倒す)の前後で解放状態を比べ、
+ * 新しく開いた断片をここへ控える。見せる場所は場面ごとに決める:
+ * 捕獲で初めて登録される種族は図鑑登録ポップアップ(発表画面)、
+ * それ以外は勝利リザルトや食べた直後の知らせで出す。
+ * セーブには保存しない(セッション内だけの控え)。
+ */
+let pendingLoreUnlocks: { name: string; tier: number }[] = [];
+
+/** 解放状態の控えを取る(差分検出用)。設定の無い種族は null */
+function snapshotLoreUnlocks(name: string | null | undefined): boolean[] | null {
+  if (!name) return null;
+  const st = getMonsterLoreState(name);
+  return st ? st.unlocks.slice() : null;
+}
+
+/** 控えと比べて新しく開いた断片を知らせ待ちへ積む(同じ断片は1回だけ) */
+function queueNewLoreUnlocks(name: string | null | undefined, before: boolean[] | null): void {
+  if (!name) return;
+  const st = getMonsterLoreState(name);
+  if (!st) return;
+  st.unlocks.forEach((open, i) => {
+    if (!open) return;
+    if (before && before[i]) return;
+    if (!pendingLoreUnlocks.some((u) => u.name === name && u.tier === i)) {
+      pendingLoreUnlocks.push({ name, tier: i });
+    }
+  });
+}
+
+/** 知らせ待ちを取り出す(name 指定でその種族だけ。取り出した分は控えから消える) */
+function consumeLoreUnlocks(name?: string): { name: string; tier: number }[] {
+  if (!name) {
+    const all = pendingLoreUnlocks.slice();
+    pendingLoreUnlocks.length = 0;
+    return all;
+  }
+  const mine = pendingLoreUnlocks.filter((u) => u.name === name);
+  pendingLoreUnlocks = pendingLoreUnlocks.filter((u) => u.name !== name);
+  return mine;
+}
+
+/** 知らせ待ちの中身だけ見る(消さない) */
+function peekLoreUnlocks(): { name: string; tier: number }[] {
+  return pendingLoreUnlocks.slice();
+}
+
+/**
  * セーブ読み込み用: 種族名→数値の記録を安全な形に作り直す。
  * caughtCounts の作り直しと同じ方針(0以上の整数だけ、改名は新名へ寄せて合算)。
  */
@@ -703,3 +751,7 @@ function sanitizeLoreCountRecord(raw: unknown, renames?: Record<string, string>)
 (window as any).recordLoreMaxLevel = recordLoreMaxLevel;
 (window as any).recordBossRushDefeat = recordBossRushDefeat;
 (window as any).sanitizeLoreCountRecord = sanitizeLoreCountRecord;
+(window as any).snapshotLoreUnlocks = snapshotLoreUnlocks;
+(window as any).queueNewLoreUnlocks = queueNewLoreUnlocks;
+(window as any).consumeLoreUnlocks = consumeLoreUnlocks;
+(window as any).peekLoreUnlocks = peekLoreUnlocks;

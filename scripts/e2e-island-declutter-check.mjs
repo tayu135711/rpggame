@@ -81,7 +81,7 @@ async function waitVisible(page, selector, timeoutMs = 180000) {
 async function waitIslandControllable(page) {
   const t0 = Date.now();
   for (;;) {
-    if (Date.now() - t0 > 420000) throw new Error('導入が7分たっても終わらない');
+    if (Date.now() - t0 > 1200000) throw new Error('導入が20分たっても終わらない');
     const s = await page.evaluate(() => ({
       cut: typeof openingCutscenePlaying !== 'undefined' ? openingCutscenePlaying : null,
       dlg: typeof dialogueOpen !== 'undefined' ? dialogueOpen : (window.dialogueOpen || false),
@@ -95,7 +95,8 @@ async function waitIslandControllable(page) {
       continue;
     }
     if (s.dlg) {
-      await page.evaluate(() => { if (typeof window.advanceDialogue === 'function') window.advanceDialogue(); }).catch(() => {});
+      // 1回の往復で複数行進める(混雑環境では往復自体が遅いため)
+      await page.evaluate(() => { if (typeof window.advanceDialogue === 'function') { for (let i = 0; i < 6; i++) window.advanceDialogue(); } }).catch(() => {});
       await sleep(150);
       continue;
     }

@@ -31,6 +31,10 @@ interface EquipItemLike {
    * SKILL_CHANGE_EQUIP_DEFS への参照)。旧セーブ・通常装備には無いので任意項目。
    * 無い場合は「特技変更なし」として読む (安全側)。 */
   skillChangeKey?: string;
+  /** 2026/12/06 追加(装備拡充): 効果つき装備の定義キー (config.ts の
+   * EFFECT_EQUIP_DEFS への参照)。旧セーブ・通常装備には無いので任意項目。
+   * 無い場合は「戦闘効果なし」として読む (安全側)。 */
+  effectEquipKey?: string;
   equippedTo: Fighter | null;
 }
 
@@ -209,7 +213,7 @@ interface SaveData {
   fishingTournament?: { trophies: string[]; bestSizeCm: number; bestSizeName: string; bestCount: number; daysJoined: number; lastDay: string; todayCount: number; todayBestCm: number; todayBestName: string; todayRare: boolean };
   // 2026/12/06 追加(船移動): 発見した島(港)の記録だけ。航行中の状態は保存しない。旧セーブでは未設定。
   // 2026/12/06 追加(Phase 4): shipParts は船パーツの所持・装着 (ship-parts.ts)。旧セーブでは未設定=素の船。
-  sailing?: { visitedPorts: number[]; shipParts?: { owned: string[]; equipped: Record<string, string | null>; seenIntro: boolean } };
+  sailing?: { visitedPorts: number[]; shipParts?: { owned: string[]; equipped: Record<string, string | null>; seenIntro: boolean; flagChar?: string | null } };
   // 2026/12/03 追加(dn・ボスラッシュ): ベスト連勝・ベストスコア・称号・マイルストーン。旧セーブでは未設定。
   bossRush?: { bestStreak: number; bestScore: number; totalRuns: number; totalWins: number; titles: string[]; claimedMilestones: string[] };
   // 2026/12/03 追加(cr): 畑の状態(植えている作物・収穫した やさい/ハーブ)。旧セーブでは未設定。
@@ -486,6 +490,8 @@ function buildSaveData(): SaveData {
       hpBonus: it.hpBonus, atkBonus: it.atkBonus, specialEffect: it.specialEffect,
       // 2026/12/06 追加(宝箱見直し Phase 4): 特技変更装備の定義キー。旧セーブには無い (undefined は保存時に落ちる)
       skillChangeKey: it.skillChangeKey,
+      // 2026/12/06 追加(装備拡充): 効果つき装備の定義キー。同上
+      effectEquipKey: it.effectEquipKey,
     })),
     // 2026/12/06 追加(宝箱見直し Phase 3): 専用装備の所持 (id と定義 key のみ) と図鑑の入手記録
     signatureEquipInventory: (typeof signatureEquipInventory !== 'undefined' ? signatureEquipInventory : []).map(it => ({ id: it.id, key: it.key })),
@@ -1414,6 +1420,13 @@ function loadGame(showMsg: boolean = true): boolean {
 function deleteSave(): void {
   // 2026/12/03 追加(バグ修正の弾・S1): はじめから遊ぶときは、読み込み失敗のブロックも解除する。
   saveLoadFailed = false;
+  // 2026/12/06 追加(ユーザーの指示): 新規開始時のコイン・ダイヤは0から。
+  // 定義側(island-scene.ts の var 初期値)も0だが、同じページで続きを読み込んだ後に
+  // はじめからを選ぶ経路でも前回の所持が残らないよう、ここで明示的に0へ戻す。
+  // 既存セーブの所持量には影響しない(ロード時はセーブの値で上書きされる)。
+  coins = 0;
+  diamonds = 0;
+  if (typeof updateCurrencyUI === 'function') updateCurrencyUI();
   // 2026/12/03 修正(小バグS11): バックアップと保存時刻も一緒に消す。
   // 以前は本体だけ消していたため、削除後にバックアップが残り続けた。
   try { localStorage.removeItem(SAVE_KEY); } catch (err) { /* noop */ }

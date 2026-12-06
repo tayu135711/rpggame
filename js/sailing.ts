@@ -1843,7 +1843,7 @@ function sailLandSeaFish(success: boolean): void {
 }
 
 function sailShowSeaFishCutin(caught: { name: string; sizeCm: number }): void {
-  if (typeof SFX !== 'undefined' && typeof SFX.gacha === 'function') SFX.gacha();
+  if (typeof SFX !== 'undefined' && typeof SFX.fanfare === 'function') SFX.fanfare();
   if (typeof (window as any).showFishCatchCutin === 'function') (window as any).showFishCatchCutin(caught);
   if (typeof (window as any).showFishSpoilHintOnce === 'function') (window as any).showFishSpoilHintOnce();
 }

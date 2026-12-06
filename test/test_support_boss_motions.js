@@ -345,12 +345,15 @@ check('ための光(spawnBossChargeGlow)をためと一緒に呼ぶ',
 --------------------------------------------------------- */
 console.log('\n[playSpringHealMotion] 泉の腕の向き');
 const mainSrc = read('js/main.ts');
-check('泉の回復は両腕を前に上げる(xで-1.15)',
-  /leftBase\.x - 1\.15 \* lift/.test(mainSrc) && /rightBase\.x - 1\.15 \* lift/.test(mainSrc));
+// 2026/12/06: 手の向きの修正で、開始姿勢へ固定角を足す形から、左右対称な正準姿勢
+// (前へ -1.35・外へ 0.20・手のひら上向き)へ寄せる形に変わった。角度の詳細は
+// test_spring_heal_motion.js で検証する。ここでは配線と旧固定符号の不在を見る。
+check('泉の回復は両腕を前に上げる正準姿勢へ寄せる',
+  /computeSpringHealArmQuaternion\(side, usePalmTwist, shimmerArm\)/.test(mainSrc) && /qAxis\(1, 0, 0, -1\.35\)/.test(mainSrc));
 check('泉の回復で腕が体を突き抜ける向き(±2.45)が残っていない',
   !/2\.45 \* lift/.test(mainSrc));
-check('泉の回復は腕を外側へ少しだけ開く(左+0.28・右-0.28)',
-  /leftBase\.z \+ 0\.28 \* lift/.test(mainSrc) && /rightBase\.z - 0\.28 \* lift/.test(mainSrc));
+check('泉の回復は腕のある側で外向きを決める(固定符号が残っていない)',
+  /armOutwardSign\(u\.armL\)/.test(mainSrc) && !/leftBase\.z \+ 0\.28/.test(mainSrc) && !/rightBase\.z - 0\.28/.test(mainSrc));
 
 console.log(`\nPassed: ${passed}, Failed: ${failed}`);
 process.exit(failed ? 1 : 0);

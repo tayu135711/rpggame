@@ -251,7 +251,7 @@ interface FestivalSpecialTrade {
 const FESTIVAL_SPECIAL_TRADES: FestivalSpecialTrade[] = [
   { id: 'special-potion-max', name: 'まんたんぐすり ×1', desc: 'HPを全回復する一番強い薬。店ではステージ13まで買えない', costFruits: 3, kind: 'item', itemKey: 'potionMax', amount: 1 },
   { id: 'special-revive-max', name: 'せいなるふっかつのくすり ×1', desc: '倒れた仲間をHP全回復で復活。店ではステージ12まで買えない', costFruits: 3, kind: 'item', itemKey: 'reviveMax', amount: 1 },
-  { id: 'special-scent', name: 'あまい香り ×2', desc: '捕獲がしやすくなる香り。ダイヤショップでしか買えない品', costFruits: 2, kind: 'item', itemKey: 'sweetScent', amount: 2 },
+  { id: 'special-scent', name: 'あまい香り ×2', desc: '弁当につめやすくなる香り。ダイヤショップでしか買えない品', costFruits: 2, kind: 'item', itemKey: 'sweetScent', amount: 2 },
   {
     id: 'special-full-course', name: 'まつりフルコース', desc: '特別屋台だけのおべんとう。攻撃力20%アップ＋会心率+5%、2食分', costFruits: 4, kind: 'meal',
     meal: { name: 'まつりフルコース', description: '攻撃力20%アップ＋会心率+5%', atkMult: 1.2, poisonResist: 0, critBonus: 0.05, uses: 2, nutrient: 'protein' },

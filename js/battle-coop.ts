@@ -694,8 +694,8 @@ function coopElementSfx(name: string, element: string): void {
   // 属性ごとに既存の短いSEを使い分け、連携攻撃の属性が音でも伝わるようにする。
   if (name === 'skillReady') {
     if (element === 'water') { coopSfx('heal'); return; }
-    if (element === 'nature') { coopSfx('gachaCharge'); return; }
-    if (element === 'dark') { coopSfx('gachaCharge'); return; }
+    if (element === 'nature') { coopSfx('chargeUp'); return; }
+    if (element === 'dark') { coopSfx('chargeUp'); return; }
   }
   coopSfx(name);
 }
@@ -990,7 +990,7 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient, balanc
   events.push({ at: COOP_PHASE.chargeEnd, run: () => {
     flashOrange(0.25);
     pulseCoopAnimeFx(balanced ? '#ffd34e' : elementColor, false, balanced, element);
-    coopElementSfx('gachaCharge', element);
+    coopElementSfx('chargeUp', element);
   } });
 
   // 乱舞: 1人ずつの突撃。踏み込みの風切り音 → 当たる瞬間にダメージを入れる

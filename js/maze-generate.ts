@@ -3609,7 +3609,7 @@ function showLootRevealQueueThen(lootQueue: any[], onDone: () => void): void {
     if (iconEl) { if (item.iconHtml) iconEl.innerHTML = item.iconHtml; else iconEl.textContent = item.icon; }
     if (nameEl) nameEl.textContent = item.label;
     box.style.display = 'flex';
-    if (typeof window.SFX !== 'undefined' && typeof window.SFX.gacha === 'function') window.SFX.gacha();
+    if (typeof window.SFX !== 'undefined' && typeof window.SFX.fanfare === 'function') window.SFX.fanfare();
   };
 
   if (btn) {

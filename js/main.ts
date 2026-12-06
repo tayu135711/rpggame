@@ -516,18 +516,11 @@ function isFieldMenuOpen() {
     flexOpen('dex-new-registration') ||
     flexOpen('battle-victory-modal') ||
     flexOpen('inventory-modal') ||
-    // 2026/08/14 追加(重要バグ): 学びの回廊(神社アリーナ)を全問正解でクリアすると
-    // showShrineResult→exitShrineArena→openGachaModal の流れでフィールド(迷路)側に
-    // 居ながら gacha-modal を開くが、openGachaModal() は dialogueOpen を立てないため
-    // ここに gacha-modal が抜けていると時間が止まらず、ガチャ画面の裏で敵が動き続けて
-    // 戦闘に入ってしまっていた。島側の isIslandMenuOpen() には元々入っており、
-    // フィールド側だけ判定漏れだった。
-    flexOpen('gacha-modal') ||
     flexOpen('village-shop-modal') || // 2026/10/01 追加: 村のお店の購入画面
     // 2026/08/14 追加(重要バグ): 迷路内の釣りゲート(ステージ6)で「あわせ」の
     // タイミングリング(fishing-ring-modal)が出ている間もここに入れ忘れていたため、
     // 敵の徘徊・エンカウント判定が止まらず、リング操作中に敵とぶつかって強制的に
-    // 戦闘へ突入し釣りが中断される、gacha-modalと同種のバグがあった。
+    // 戦闘へ突入し釣りが中断されるバグがあった。
     // (fishing-ring-modalはflex表示ではなくblock表示のため個別に判定する)
     document.getElementById('fishing-ring-modal')?.style.display === 'block' ||
     window.confirmDialogOpen ||

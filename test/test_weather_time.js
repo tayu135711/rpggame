@@ -369,6 +369,21 @@ check('島: オープニングカットシーン中は雰囲気を触らない',
   ctx.openingCutscenePlaying = false;
   return ctx.islandHemi.intensity === 0.67;
 })());
+check('島: タイトル表示中は夜・雨でも昼の明るさになる', (() => {
+  ctx.titleScreenOpen = true;
+  setClock(22, 'rainy');
+  wcall('applyIslandAtmosphere()');
+  const day = approx(ctx.islandHemi.intensity, 0.67) && approx(ctx.islandSun.intensity, 0.55)
+    && ctx.islandScene.background.getHex() === 0x87b5d6
+    && wcall('islandStreetlightGlows[0].color.getHex()') === 0x8a7a5a;
+  return day;
+})());
+check('島: タイトルを閉じると実時刻の雰囲気に戻る', (() => {
+  ctx.titleScreenOpen = false;
+  setClock(22, 'sunny');
+  wcall('applyIslandAtmosphere()');
+  return approx(ctx.islandHemi.intensity, 0.67 * 0.6) && approx(ctx.islandSun.intensity, 0.55 * 0.55);
+})());
 wcall('mountIslandFireflies()');
 check('ホタル: 24匹いる', wcall('islandFireflies.geometry.getAttribute(\'position\').array.length') === 24 * 3);
 check('ホタル: 昼は見えない', (() => { wcall('updateFireflies(0.1, 0)'); return wcall('islandFireflies.visible') === false; })());

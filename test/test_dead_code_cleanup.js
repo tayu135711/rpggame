@@ -84,7 +84,7 @@ console.log('\n[dead-code] CSS: 孤立したクラス・id');
 ['shop-category-heading', 'fusion-shop-summary', 'fusion-select', 'locked-check', 'monster-pill', 'nutrition-bias-note', 'area-summary', 'nutrition-delta', 'ally-card-element', 'chest-loot-sparkle', 'icon-stamina', 'fire-btn', 'water-btn', 'nature-btn', 'dark-btn', 'light-btn', 'altar-info-proof', 'battle-nutrition-tutorial', 'denpa-guide-add', 'denpa-guide-remove', 'box-role', 'box-interaction-guide', 'box-room', 'festival-stage-item', 'plan-weak', 'panel-box'].forEach((name) => {
   check(`.${name} は無い`, clsGone(style, name));
 });
-check('#gacha-tabs は無い(#gacha-result は残る)', !/#gacha-tabs(?![-\w])/.test(style) && /#gacha-result/.test(style));
+check('ガチャのCSSは無い(#gacha-tabs/#gacha-result/#gacha-charge)', !/#gacha-tabs(?![-\w])/.test(style) && !/#gacha-result/.test(style) && !/#gacha-charge/.test(style));
 check('#meal-count-badge のルールは無い(コメントでの言及だけ残る)', !/#meal-count-badge\s*\{/.test(style));
 check('.enemy-weakness-badge のクラスルールは無い(#enemy-weakness-badge のidは残る)', !/\.enemy-weakness-badge\s*\{/.test(style) && /#enemy-weakness-badge/.test(style));
 

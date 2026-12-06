@@ -16,6 +16,7 @@ const mainSrc = fs.readFileSync(path.join(root, 'js', 'main.ts'), 'utf8');
 const islandStageSrc = fs.readFileSync(path.join(root, 'js', 'island-stage.ts'), 'utf8');
 const modalSrc = fs.readFileSync(path.join(root, 'js', 'modal-manager.ts'), 'utf8');
 const bonusSrc = fs.readFileSync(path.join(root, 'js', 'login-bonus.ts'), 'utf8');
+const weatherSrc = fs.readFileSync(path.join(root, 'js', 'weather-time.ts'), 'utf8');
 
 let failed = 0;
 function check(label, ok, detail) {
@@ -58,6 +59,16 @@ check('バージョン表記とコピーライト表記がある',
   html.includes('title-bottom-bar') && html.includes('ver. 1.0') && html.includes('© 2026 kuutabi'));
 check('キービジュアルは島全景の引き画(半径連動+パン)',
   islandStageSrc.includes('getCurrentIslandRadius') && islandStageSrc.includes('panX') && islandStageSrc.includes('camZ'));
+check('タイトル全体を暗くする幕(黒いモヤ)が残っていない',
+  !css.includes('rgba(5, 19, 29, .82)') && !css.includes('rgba(4, 15, 23, .72)')
+  && !css.includes('rgba(4,16,26,.55)') && !css.includes('rgba(5,20,32,.62)')
+  && css.includes('rgba(5, 19, 29, .34)'));
+check('タイトルでは夜でも島が昼の明るさで見える',
+  weatherSrc.includes('function isTitlePreviewActive()')
+  && weatherSrc.includes("const hour = titlePreview ? 12 : getGameJstHour()")
+  && weatherSrc.includes("const weather = titlePreview ? 'sunny' : getTodayWeather()"));
+check('お知らせカードの幕は他モーダルより薄い',
+  css.includes('#daily-notice-modal { display: none; background: rgba(5,13,19,.40);'));
 
 // ---------- 3. ローディング画面 ----------
 console.log('[3] ローディング画面');

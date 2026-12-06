@@ -1486,7 +1486,13 @@ function buyNutritionEquip(part: EquipPartKey, name: string) {
   playerEquipInventory.push(newEquip);
   updateCurrencyUI();
   showToast(`「${name}」を 買った！`);
-  if (diamondShopDialogueEl) diamondShopDialogueEl.textContent = '栄養の余韻つきの特別な装備だよ！パーティ編成で付けてみてね！';
+  // 旧ガチャ結果表示と同じく、購入直後に効果ラベルを見せる
+  const specialLabel = typeof getEquipSpecialEffectLabel === 'function' ? getEquipSpecialEffectLabel(newEquip.specialEffect) : '';
+  const skillChangeLabel = typeof getEquipSkillChangeLabel === 'function' ? getEquipSkillChangeLabel(newEquip) : '';
+  const labelText = [specialLabel, skillChangeLabel].filter(Boolean).join(' / ');
+  if (diamondShopDialogueEl) diamondShopDialogueEl.textContent = labelText
+    ? `「${labelText}」つきの特別な装備だよ！パーティ編成で付けてみてね！`
+    : '栄養の余韻つきの特別な装備だよ！パーティ編成で付けてみてね！';
   if (typeof saveGame === 'function') saveGame(false);
   renderDiamondShopList();
 }

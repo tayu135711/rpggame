@@ -1476,7 +1476,9 @@ function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = fals
   const battleTitleEl = document.getElementById('battle-title');
   if (battleTitleEl) {
     // 2026/12/03 追加(df): 迷宮のトレーナー戦は、トレーナーの名前で勝負をしかけてきたと出す
-    battleTitleEl.textContent = (enemy as any).isTrainerBattle
+    battleTitleEl.textContent = (enemy as any).isSeaEncounter
+      ? `てき船が あらわれた！ ${enemy.type.name} たち`
+      : (enemy as any).isTrainerBattle
       ? `トレーナーの${(enemy as any).trainerName || ''}が 勝負を しかけてきた！`
       : enemy.isBoss
       ? `ボスが たちふさがった！ ${enemy.type.name}`
@@ -1953,6 +1955,8 @@ function endBattle(): void {
   const graceMs = typeof window.ENCOUNTER_GRACE_MS === 'number' ? window.ENCOUNTER_GRACE_MS : 3000;
   encounterGraceUntil = performance.now() + graceMs;
   resumeExplorationBgm();
+  // 2026/12/06 追加: 海上戦闘なら、文脈を戻して航行画面へ復帰させる (対象外では何もしない)
+  if (typeof window !== 'undefined' && typeof (window as any).onSeaBattleEnd === 'function') (window as any).onSeaBattleEnd();
 }
 window.endBattle = endBattle;
 
@@ -3714,6 +3718,8 @@ function finishRoundBookkeeping(): void {
       if (typeof window !== 'undefined' && typeof window.skillLogSetOutcome === 'function') window.skillLogSetOutcome('lose');
       // 2026/12/03 追加(dn・ボスラッシュ): ラッシュ中の全滅は、戦闘を終える前に記録を確定する。
       if (typeof window !== 'undefined' && typeof window.onBossRushWipe === 'function') window.onBossRushWipe();
+      // 2026/12/06 追加: 海上戦闘中の全滅は、島へ戻る前に航行を畳む (対象外では何もしない)
+      if (typeof window !== 'undefined' && typeof (window as any).onSeaBattleWipe === 'function') (window as any).onSeaBattleWipe();
       endBattle();
       hideGameOverOverlay(false); // 島へ戻る演出なので、ゆっくりフェードアウトさせる
       if (typeof window.openIslandOverlay === 'function') window.openIslandOverlay();

@@ -202,8 +202,7 @@ const LOGIN_BONUS_TAKEO_VOICE_IDS: Record<number, string> = {
 function getLoginBonusTakeoVoiceId(nextDay: number, viewOnly: boolean): string {
   if (viewOnly) return 'takeo_076';
   if (nextDay === 1 && loginBonusCyclesCompleted >= 1) return 'takeo_068';
-  // 2026/12/06: 4日目は「弁当につめる」改名で文言が変わったため、takeo_072 は再録音まで無音
-  if (nextDay === 4) return '';
+  // 4日目(takeo_072)は「弁当につめる」改名で文言変更のため、再録音まで voice.ts 側で無音
   return LOGIN_BONUS_TAKEO_VOICE_IDS[nextDay] || LOGIN_BONUS_TAKEO_VOICE_IDS[1]!;
 }
 

@@ -2069,8 +2069,12 @@ test('港の方角に、外周の岩の「あき」がある(桟橋の通路が�
   const { port, gaps } = readPortLayout();
   const deg = (Math.atan2(port.x, port.z) * 180 / Math.PI + 360) % 360; // x=sin, z=cos 基準
   assert.ok(gaps.some(g => deg >= g.from && deg <= g.to), `港の角度 ${deg.toFixed(1)}° が岩のあき ${JSON.stringify(gaps)} に入っていない`);
-  // 14°刻みで岩を置く時、通路(幅±0.9=半径8.65で約±6°)にかかる岩はすべて外れていること
-  for (let rock = 0; rock < 360; rock += 14) {
+  // 岩の刻みは実装(island-scene.ts の buildBoundaryRocks)から読み取る。
+  // その刻みで岩を置く時、通路(幅±0.9=半径8.65で約±6°)にかかる岩はすべて外れていること
+  const stepMatch = readSrc('js/island-scene.ts').match(/for \(let deg = 0; deg < 360; deg \+= (\d+)\)/);
+  assert.ok(stepMatch, '境界岩の刻みが読み取れない');
+  const rockStep = Number(stepMatch[1]);
+  for (let rock = 0; rock < 360; rock += rockStep) {
     const diff = Math.min(Math.abs(rock - deg), 360 - Math.abs(rock - deg));
     if (diff <= 8) assert.ok(gaps.some(g => rock >= g.from && rock <= g.to), `通路に近い岩 ${rock}° があきから漏れている`);
   }

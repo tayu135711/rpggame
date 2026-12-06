@@ -1888,6 +1888,9 @@ function startSailing(): void {
   }
   const hud = document.getElementById('sailing-hud');
   if (hud) hud.style.display = 'block';
+  // 航行中は「はなす」ボタンを隠し、操作ヒントは出航直後の数秒だけ出す
+  sailSetMobileActionHidden(true);
+  sailShowHintBriefly();
 
   // 航行中は主人公を映さない (船だけが主役の画にする)。元の表示状態を控え、
   // 帰港・上陸で endSailingMode が戻す。
@@ -1968,6 +1971,8 @@ function endSailingMode(restoreHeroToPort: boolean): void {
   }
   const hud = document.getElementById('sailing-hud');
   if (hud) hud.style.display = 'none';
+  sailHideHint();
+  sailSetMobileActionHidden(false);
 
   // 主人公の表示を航行前に戻す (帰港・上陸のどちらでも通常表示へ)
   if (typeof islandPlayer !== 'undefined' && islandPlayer && sailSavedHeroVisible !== null) {
@@ -2254,6 +2259,7 @@ function sailStartSeaFishing(): void {
   const boat = sailBoat();
   if (!boat) return;
   seaFishState = 'waiting';
+  sailSetMobileActionHidden(false); // あわせ入力として「はなす」を戻す
   const attempt = ++seaFishAttempt;
   seaFishTarget = {
     x: boat.position.x + Math.sin(sailHeading) * 4.2,
@@ -2306,6 +2312,7 @@ function sailTriggerSeaFishingBite(attempt: number): void {
 function sailLandSeaFish(success: boolean): void {
   if (seaFishState !== 'bite' && seaFishState !== 'waiting') return;
   seaFishState = 'idle';
+  if (sailingActive) sailSetMobileActionHidden(true); // 釣りが終わったら航行中の表示に戻す
   seaFishCooldownUntil = performance.now() + 900;
   if (seaFishBobber) seaFishBobber.visible = false;
   if (!success) {
@@ -2363,6 +2370,7 @@ function sailCancelSeaFishing(): void {
   }
   if (typeof (window as any).hideFishingStartConfirm === 'function') (window as any).hideFishingStartConfirm();
   seaFishState = 'idle';
+  if (sailingActive) sailSetMobileActionHidden(true); // 航行が続く場合は隠したままにする
   seaFishPendingCatch = null;
   seaFishSpot = null;
   if (seaFishBobber) seaFishBobber.visible = false;
@@ -2658,10 +2666,19 @@ function startSeaBattle(ship: SailEnemyShipState): void {
   } else if (typeof startBattle === 'function') {
     startBattle(enemy);
   }
-  // 保険: 何らかの理由で戦闘が始まらなかったら、航行へ戻す
-  window.setTimeout(() => {
+  // 保険: 何らかの理由で戦闘が始まらなかったら、航行へ戻す。
+  // 低FPS環境では戦闘開始まで時間がかかるため、戦闘状態か戦闘画面が見えたら
+  // 見張りを止め、30秒たっても始まらなければ戻す。
+  const watchdogStart = performance.now();
+  const watchdog = (): void => {
     if (!seaBattleActive) return;
-    if (typeof window !== 'undefined' && (window as any).battleState) return;
+    const battleOverlay = document.getElementById('battle-overlay');
+    const battleVisible = !!battleOverlay && battleOverlay.style.display !== 'none' && battleOverlay.getClientRects().length > 0;
+    if ((typeof window !== 'undefined' && (window as any).battleState) || battleVisible) return;
+    if (performance.now() - watchdogStart < 30000) {
+      window.setTimeout(watchdog, 2000);
+      return;
+    }
     seaBattleActive = false;
     seaBattlePending = false;
     seaBattleShip = null;
@@ -2671,7 +2688,8 @@ function startSeaBattle(ship: SailEnemyShipState): void {
       sailRestoreIslandViewAfterBattle();
       ship.immunityUntil = performance.now() + 5000;
     }
-  }, 3000);
+  };
+  window.setTimeout(watchdog, 3000);
 }
 
 /** 勝利 (全滅させた / 全員つかまえた) の記録。実際の沈没・離脱は戦闘終了後に行う */
@@ -3059,8 +3077,58 @@ function sailUpdateHudLabel(bx: number, bz: number): void {
     return;
   }
   const port: SailPortDef = best;
-  const visitedMark = isSailPortVisited(port.stageNo) ? '' : '（まだ見つけていない）';
-  label.textContent = `🧭 ${area.name} ・ いちばん近い島: ${port.name}${visitedMark} ・ あと ${Math.max(0, Math.round(bestDist - port.landRadius))}m${enemyMark}`;
+  const visitedMark = isSailPortVisited(port.stageNo) ? '' : '（未発見）';
+  // 2026/12/06: 前方視界を塞がないよう、島名と距離だけの短い表示にする (敵船の警告は残す)
+  label.textContent = `🧭 ${port.name}${visitedMark} あと${Math.max(0, Math.round(bestDist - port.landRadius))}m${enemyMark}`;
+}
+
+/* ---------------------------------------------------------
+   航行中HUDの出し分け (2026/12/06: 前方視界を塞がないための整理)
+   - 操作ヒントは常時表示をやめ、出航直後の数秒だけ出す (最初の数回だけ。
+     説明はあそびかたの「船で出かける」にもある)
+   - 「はなす」ボタンは航行中は意味がないので隠し、海上釣りの
+     あわせ入力として使う間だけ戻す
+--------------------------------------------------------- */
+const SAIL_HINT_SHOW_MS = 6000;
+const SAIL_HINT_MAX_SHOWS = 3;
+const SAIL_HINT_COUNT_KEY = 'kuutabi-sail-hint-shown';
+let sailHintTimer: number | null = null;
+
+function sailSetHintVisible(visible: boolean): void {
+  const hint = document.getElementById('sailing-hint');
+  if (hint) hint.classList.toggle('sailing-hint-visible', visible);
+}
+
+function sailHideHint(): void {
+  if (sailHintTimer !== null) { window.clearTimeout(sailHintTimer); sailHintTimer = null; }
+  sailSetHintVisible(false);
+}
+
+/** 出航直後だけ操作ヒントを数秒出す (表示回数は端末に記録し、慣れたら出さない) */
+function sailShowHintBriefly(): void {
+  sailHideHint();
+  let shown = 0;
+  try { shown = Number(localStorage.getItem(SAIL_HINT_COUNT_KEY) || 0) || 0; } catch (e) { shown = 0; }
+  if (shown >= SAIL_HINT_MAX_SHOWS) return;
+  const hint = document.getElementById('sailing-hint');
+  if (!hint) return;
+  const touch = typeof (window as any).isCoarsePointerDevice === 'function'
+    && (window as any).isCoarsePointerDevice();
+  hint.textContent = touch
+    ? 'スティックで操船 ・ 島に近づくと上陸 ・ 魚影で止まると釣り'
+    : 'WASDで操船 ・ 島に近づくと上陸 ・ 魚影で止まると釣り';
+  sailSetHintVisible(true);
+  try { localStorage.setItem(SAIL_HINT_COUNT_KEY, String(shown + 1)); } catch (e) { /* 保存できなくても表示は続ける */ }
+  sailHintTimer = window.setTimeout(() => {
+    sailHintTimer = null;
+    sailSetHintVisible(false);
+  }, SAIL_HINT_SHOW_MS);
+}
+
+/** 航行中に意味のない「はなす」ボタンの出し分け (海上釣りのあわせ中だけ出す) */
+function sailSetMobileActionHidden(hidden: boolean): void {
+  const el = document.getElementById('mobile-action');
+  if (el) el.style.display = hidden ? 'none' : '';
 }
 
 /** 「船で出航する」ボタンの表示を解放状態に合わせる (ステージ選択を開く時に呼ばれる) */

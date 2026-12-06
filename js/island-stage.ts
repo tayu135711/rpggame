@@ -2037,6 +2037,7 @@ function selectEventStage(tileEl: HTMLElement): void {
   const chapter1Cleared = bossCleared || wreckClears >= 1;
   const hero = document.getElementById('stage-preview-hero');
   hero?.classList.add('event-stage-preview');
+  hero?.classList.remove('stage-preview-locked');
   const scenePreview = document.getElementById('stage-detail-scene-preview');
   if (scenePreview) {
     // 他ステージと同じ3Dジオラマを表示する(以前はグラデーションのみで、実機で「空」に見えた)。
@@ -2067,8 +2068,15 @@ function selectEventStage(tileEl: HTMLElement): void {
   };
   setText('stage-detail-name', '★ 実りのオアシス');
   setText('stage-detail-stamina-cost', String(typeof STAMINA_COST_STAGE !== 'undefined' ? STAMINA_COST_STAGE : 1));
-  setText('stage-detail-lv-badge', 'イベント / 推奨 Lv.5〜');
-  setText('stage-detail-monsterlv', '出現：海賊ゾンビ ×3 / カビカビ船長（ボス）');
+  const oasisLevelInfo = typeof getStageLevelInfo === 'function' ? getStageLevelInfo(99) : null;
+  setText('stage-detail-lv-badge', oasisLevelInfo ? `イベント / 推奨 Lv.${oasisLevelInfo.recommended}〜` : 'イベントステージ');
+  setText('stage-detail-monsterlv', oasisLevelInfo ? `登場モンスター: Lv.${oasisLevelInfo.minLv}〜${oasisLevelInfo.maxLv}` : '出現：海賊ゾンビ ×3 / カビカビ船長（ボス）');
+  const oasisEnemyList = document.getElementById('stage-preview-enemy-list');
+  const oasisMapLabel = document.getElementById('stage-preview-map-label');
+  if (oasisMapLabel) oasisMapLabel.textContent = '実りのオアシス';
+  if (oasisEnemyList) {
+    oasisEnemyList.innerHTML = '<span class="stage-preview-enemy-chip featured"><strong>海賊ゾンビ</strong><small>代表敵</small></span><span class="stage-preview-enemy-chip featured"><strong>カビカビ船長</strong><small>ボス</small></span>';
+  }
   // 2026/12/05 変更(説明文の1行化・曜日イベント Phase 1): 常時表示の説明は1行の要約だけにし、
   // 詳しい物語・進み方は「くわしく見る」(extra-details 内の discovery / caution)へ寄せた。
   setText('stage-detail-desc', '源泉の船長の影を倒して、難破船でカビカビ船長に挑もう');
@@ -2274,11 +2282,13 @@ function renderEventStageCard(): void {
     const card = document.createElement('div');
     card.className = `stage-list-item event-stage-item direct-event-stage${unlocked ? (openToday ? '' : ' weekday-closed') : ' locked'}`;
     if (!unlocked) {
-      card.innerHTML = `<div class="stage-item-check">🔒</div><div class="stage-item-text">${event.name}</div><small>${event.desc}<br>出現: ${event.enemies}<br>🔒 ${getEventStageUnlockHint(event.no)}</small>`;
+      // 未解放のうちは敵名を出さない。目的1行と解放条件だけにして、詳細の「？？？」と食い違わせない。
+      card.innerHTML = `<div class="stage-item-check">🔒</div><div class="stage-item-text">${event.name}</div><small>${event.desc}<br>🔒 ${getEventStageUnlockHint(event.no)}</small>`;
     } else if (openToday) {
-      card.innerHTML = `<div class="stage-item-check">${event.no}</div><div class="stage-item-text">${event.name}<span class="event-stage-today-badge">今日！</span></div><small>${event.enemies}</small>`;
+      // 解放済みのカードも目的1行だけ。敵名は右の詳細で出す(カードと詳細で重ねない)。
+      card.innerHTML = `<div class="stage-item-check">${event.no}</div><div class="stage-item-text">${event.name}<span class="event-stage-today-badge">今日！</span></div><small>${event.desc}</small>`;
     } else {
-      card.innerHTML = `<div class="stage-item-check">${event.no}</div><div class="stage-item-text">${event.name}</div><small>🌙 きょうはお休み（つぎは${getEventNextOpenLabel(event.no)}・日曜は全部開くよ）</small>`;
+      card.innerHTML = `<div class="stage-item-check">${event.no}</div><div class="stage-item-text">${event.name}</div><small>🌙 きょうはお休み・つぎは${getEventNextOpenLabel(event.no)}</small>`;
     }
     card.addEventListener('click', () => selectDirectEventStage(event.no, card));
     stageSelectGridEl.appendChild(card);
@@ -2301,6 +2311,10 @@ function selectDirectEventStage(stageNo: number, tileEl: HTMLElement): void {
     103: 'おかし工房の市場で買い物して、元帥を倒そう',
     104: '宇宙ステーションの奥で、冷凍庫の番人を倒そう',
   };
+  const unlocked = isEventStageUnlocked(stageNo);
+  // 曜日ゲート (2026/12/05 追加・Phase 1): 入口の状態は「未解放／きょうは閉まっている／
+  // 開いている」の3つを区別して出す(解放条件と曜日の案内を混ぜない)。
+  const openToday = unlocked && isEventOpenToday(stageNo);
   const scenePreview = document.getElementById('stage-detail-scene-preview');
   const diorama = typeof (window as any).getStagePreviewDioramaUrl === 'function'
     ? (window as any).getStagePreviewDioramaUrl(stageNo)
@@ -2310,36 +2324,52 @@ function selectDirectEventStage(stageNo: number, tileEl: HTMLElement): void {
       ? `url('${diorama}') center/cover no-repeat`
       : 'linear-gradient(135deg, #33485c, #121820)';
     scenePreview.classList.toggle('has-image', !!diorama);
-    scenePreview.innerHTML = `<span>敵編成プレビュー / ${names[stageNo]}</span>`;
+    scenePreview.innerHTML = unlocked
+      ? `<span>敵編成プレビュー / ${names[stageNo]}</span>`
+      : '<span>🔒 ？？？</span>';
   }
-  document.getElementById('stage-preview-hero')?.classList.remove('event-stage-preview');
+  const previewHero = document.getElementById('stage-preview-hero');
+  previewHero?.classList.remove('event-stage-preview');
+  previewHero?.classList.toggle('stage-preview-locked', !unlocked);
   const setText = (id: string, value: string) => { const el = document.getElementById(id); if (el) el.textContent = value; };
   setText('stage-detail-name', `${stageNo}. ${names[stageNo] ?? 'イベントステージ'}`);
   setText('stage-detail-stamina-cost', String(typeof STAMINA_COST_STAGE !== 'undefined' ? STAMINA_COST_STAGE : 1));
-  setText('stage-detail-lv-badge', `イベント / 推奨 Lv.${stageNo === 102 ? 11 : stageNo === 104 ? 12 : stageNo === 103 ? 8 : 9}〜`);
+  // 推奨Lvは相当ステージ番号(9など)ではなく、getStageLevelInfo の実レベル帯で出す
+  // (101: 推奨41・登場35〜60 / 102: 51・43〜71 / 103: 36・31〜54 / 104: 56・48〜77)。
+  const levelInfo = typeof getStageLevelInfo === 'function' ? getStageLevelInfo(stageNo) : null;
+  setText('stage-detail-lv-badge', levelInfo ? `イベント / 推奨 Lv.${levelInfo.recommended}〜` : 'イベントステージ');
   const monsterLabels: Record<number, string> = {
     101: 'カビパン海賊 / カビみかん砲手',
     102: '期限切れ缶づめ兵 / 期限切れおべんとう兵',
     103: 'くるくるクロワッサン / メロンパンぼうや',
     104: 'いちごかき氷の精 / ソフトクリームスライム',
   };
-  setText('stage-detail-monsterlv', monsterLabels[stageNo] ?? '出現モンスター');
+  setText('stage-detail-monsterlv', !unlocked ? '？？？' : levelInfo ? `登場モンスター: Lv.${levelInfo.minLv}〜${levelInfo.maxLv}` : (monsterLabels[stageNo] ?? '出現モンスター'));
+  const enemyListEl = document.getElementById('stage-preview-enemy-list');
+  const mapLabelEl = document.getElementById('stage-preview-map-label');
+  if (mapLabelEl) mapLabelEl.textContent = unlocked ? (names[stageNo] ?? '探索マップ') : '？？？';
+  if (enemyListEl) {
+    enemyListEl.innerHTML = unlocked
+      ? (monsterLabels[stageNo] ?? '').split(' / ').filter(Boolean).map((name, index) => `<span class="stage-preview-enemy-chip ${index < 2 ? 'featured' : ''}"><strong>${name}</strong><small>${index < 2 ? '代表敵' : '道中にも出現'}</small></span>`).join('')
+      : '<span class="stage-preview-enemy-locked">？？？</span>';
+  }
   setText('stage-detail-desc', descriptions[stageNo] ?? 'イベントステージへ出発できます。');
   const lv = document.getElementById('stage-detail-lv-badge');
   const monster = document.getElementById('stage-detail-monsterlv');
   if (lv) lv.style.display = 'inline-flex';
   if (monster) monster.style.display = 'inline-flex';
   const readiness = document.getElementById('stage-detail-readiness');
-  const readinessLabels: Record<number, string> = {
-    101: '推奨 Lv.9〜 / カビ海賊の船長を目指して出発しよう',
-    102: '推奨 Lv.11〜 / 期限切れ食材の大佐に挑もう',
-    103: '推奨 Lv.8〜 / おかし工房のボスをたおそう',
-    104: '推奨 Lv.12〜 / 宇宙ステーションの奥を目指そう',
+  const readinessGoals: Record<number, string> = {
+    101: 'カビ海賊の船長を目指して出発しよう',
+    102: '期限切れ食材の大佐に挑もう',
+    103: 'おかし工房のボスをたおそう',
+    104: '宇宙ステーションの奥を目指そう',
   };
-  const unlocked = isEventStageUnlocked(stageNo);
-  // 曜日ゲート (2026/12/05 追加・Phase 1): 入口の状態は「未解放／きょうは閉まっている／
-  // 開いている」の3つを区別して出す(解放条件と曜日の案内を混ぜない)。
-  const openToday = unlocked && isEventOpenToday(stageNo);
+  const readinessLabels: Record<number, string> = {};
+  [101, 102, 103, 104].forEach(no => {
+    const info = typeof getStageLevelInfo === 'function' ? getStageLevelInfo(no) : null;
+    readinessLabels[no] = info ? `推奨 Lv.${info.recommended}〜 / ${readinessGoals[no]}` : readinessGoals[no];
+  });
   if (readiness) {
     if (!unlocked) {
       readiness.className = 'not-ready';
@@ -2365,7 +2395,7 @@ function selectDirectEventStage(stageNo: number, tileEl: HTMLElement): void {
     const dt = discoveryTexts[stageNo] ?? { mood: 'イベントステージを探索しよう', hint: 'モンスターを弁当につめて仲間にしよう。' };
     discovery.className = 'stage-discovery has-preview event-discovery';
     discovery.innerHTML = !unlocked
-      ? `<div class="stage-discovery-label">解放条件</div><div class="stage-discovery-mood">${getEventStageUnlockHint(stageNo)}</div><div class="stage-discovery-hint">条件を満たすとイベントタブから出発できるようになります（曜日で開く日が決まっているよ）。</div>`
+      ? `<div class="stage-discovery-label">解放条件</div><div class="stage-discovery-mood">${getEventStageUnlockHint(stageNo)}</div>`
       : !openToday
         ? `<div class="stage-discovery-label">イベントステージ情報</div><div class="stage-discovery-mood">${dt.mood}</div><div class="stage-discovery-hint">🌙 きょうは閉まっているよ。つぎは${getEventNextOpenLabel(stageNo)}に開くよ（日曜は全部開くよ）。</div>`
         : `<div class="stage-discovery-label">イベントステージ情報</div><div class="stage-discovery-mood">${dt.mood}</div><div class="stage-discovery-hint">${dt.hint}</div>`;
@@ -3038,13 +3068,14 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
       : `radial-gradient(circle at 50% 30%, rgba(255,255,255,0.4), transparent 60%), linear-gradient(135deg, ${c1}, ${c2})`;
     scenePreviewEl.classList.toggle('has-image', !!activeBg);
     const span = scenePreviewEl.querySelector('span');
-    if (span) span.textContent = sailDiscoveryBlocked ? '？？？' : '島の探索風景';
+    if (span) span.textContent = !st.unlocked ? '🔒 ？？？' : sailDiscoveryBlocked ? '？？？' : '島の探索風景';
   }
+  document.getElementById('stage-preview-hero')?.classList.toggle('stage-preview-locked', !st.unlocked);
 
   // 画像内の敵を見落としても、出現敵を名前で確認できるようにする。
   const enemyListEl = document.getElementById('stage-preview-enemy-list');
   const mapLabelEl = document.getElementById('stage-preview-map-label');
-  if (mapLabelEl) mapLabelEl.textContent = sailDiscoveryBlocked ? '？？？' : (STAGE_PREVIEW_MAP_LABELS[st.no] || '探索マップ');
+  if (mapLabelEl) mapLabelEl.textContent = !st.unlocked || sailDiscoveryBlocked ? '？？？' : (STAGE_PREVIEW_MAP_LABELS[st.no] || '探索マップ');
   if (enemyListEl) {
     const enemyTypes = (window as any).ENEMY_TYPES || [];
     const pair: number[] = STAGE_PREVIEW_MONSTERS[st.no] || [];
@@ -3056,7 +3087,7 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
           const role = index < 2 ? '代表敵' : '道中にも出現';
           return `<span class="stage-preview-enemy-chip ${index < 2 ? 'featured' : ''}"><strong>${name}</strong><small>${role}</small></span>`;
         }).join('')
-      : `<span class="stage-preview-enemy-locked">${sailDiscoveryBlocked ? '船で見つけると出現する敵が分かります' : '解放すると出現する敵が分かります'}</span>`;
+      : '<span class="stage-preview-enemy-locked">？？？</span>';
   }
 
   // ステージごとの風景モチーフ (ジオラマ画像がある場合は非表示にしてクリアに見せる)
@@ -3069,7 +3100,7 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
     13: ['🍠', '🌇', '🌸'],
   };
   if (stageArtEl) {
-    if (dioramaUrl || sailDiscoveryBlocked) {
+    if (dioramaUrl || sailDiscoveryBlocked || !st.unlocked) {
       stageArtEl.style.display = 'none';
     } else {
       stageArtEl.style.display = '';
@@ -3155,7 +3186,7 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
   const descEl = document.getElementById('stage-detail-desc');
   if (descEl) {
     descEl.textContent = !st.unlocked
-      ? `まだ たんけんできない……\n${getStageUnlockHint(st.no)}`
+      ? `🔒 ${getStageUnlockHint(st.no)}`
       : sailDiscoveryBlocked
         ? '⛵ まだ見つけていない島。港から船で出航して、探しに行こう。'
         : st.desc;
@@ -3170,7 +3201,7 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
       discoveryEl.innerHTML = `<div class="stage-discovery-label">この島で出会うかも</div><div class="stage-discovery-mood">${preview.mood}</div><div class="stage-discovery-foods">${preview.foods.map(food => `<span>${food}</span>`).join('')}</div>${visualProfile ? `<div class="stage-discovery-concept">迷路：${visualProfile.mazeConcept}</div>` : ''}<div class="stage-discovery-hint">${preview.hint}</div>`;
       discoveryEl.className = 'stage-discovery has-preview';
     } else {
-      discoveryEl.innerHTML = `<div class="stage-discovery-label">この島で出会うもの</div><div class="stage-discovery-locked">${sailDiscoveryBlocked ? '船で見つけると、この島で出会うものが分かるよ…' : '解放すると、食材のヒントが見られるよ…'}</div>`;
+      discoveryEl.innerHTML = '<div class="stage-discovery-label">この島で出会うもの</div><div class="stage-discovery-locked">？？？</div>';
       discoveryEl.className = 'stage-discovery';
     }
   }
@@ -3594,7 +3625,9 @@ function selectExStage(exIdx: number, tileEl: any) {
   const exIconEl = document.getElementById('ex-stage-detail-icon');
   if (exIconEl) {
     exIconEl.textContent = st.unlocked ? '誓' : '錠';
-    exIconEl.style.background = `linear-gradient(150deg, ${c1}, ${c2})`;
+    exIconEl.style.background = st.unlocked
+      ? `linear-gradient(150deg, ${c1}, ${c2})`
+      : 'linear-gradient(150deg, #4a4a58, #23232d)';
   }
   const exNameEl = document.getElementById('ex-stage-detail-name');
   if (exNameEl) exNameEl.textContent = st.unlocked ? ex.name : `試練${exIdx + 1}`;

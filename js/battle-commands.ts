@@ -2776,6 +2776,8 @@ function renderItemPanel(): void {
   const fighters: Fighter[] = (typeof window.getAllFighters === 'function') ? window.getAllFighters() : [];
   const hasFainted     = !!battleState && fighters.some(f => f.hp <= 0);
   const canUseRevive   = consumables.revive > 0 && !!battleState && hasFainted;
+  // 上位の復活薬は所持数>0の行だけ出すため、基本薬の個数では縛らない(回復薬の上位行と同じ考え方)
+  const canUseReviveTier = !!battleState && hasFainted;
   const hasMpToRestore = !!battleState && fighters.some(f => f.hp > 0 && (f.mp || 0) < (f.maxMp || 0));
   const canUseMpPotion = consumables.mpPotion > 0 && !!battleState && hasMpToRestore;
   const itemPanelTitleEl = document.getElementById('item-panel-title');
@@ -2796,7 +2798,7 @@ function renderItemPanel(): void {
       ).join('')}
       ${itemRow('btn-use-revive', '✨', 'ふっかつのくすり', `HP${Math.round(REVIVE_HEAL_PCT * 100)}%で復活`, consumables.revive, !canUseRevive)}
       ${REVIVE_TIERS.slice(1).filter(t => consumableCount(t.key) > 0).map(t =>
-        itemRow(`btn-use-${t.key}`, '✨', t.name, `HP${Math.round(t.pct * 100)}%で復活`, consumableCount(t.key), !canUseRevive)
+        itemRow(`btn-use-${t.key}`, '✨', t.name, `HP${Math.round(t.pct * 100)}%で復活`, consumableCount(t.key), !canUseReviveTier)
       ).join('')}
       ${itemRow('btn-use-mp-potion', '💧', 'MPのくすり', 'MP全回復', consumables.mpPotion, !canUseMpPotion)}`;
     const useBtn = document.getElementById('btn-use-potion');

@@ -155,7 +155,7 @@ console.log('\n[ブルーチーズの精と戦闘後の流れ]');
 
 console.log('\n[島の入口・戦闘後のつなぎ込み]');
 check('船長の影を倒すと(初回)難破船が現れる', eventSrc.includes('if (firstClear && (window as any).scene) buildEventWreck((window as any).scene);'));
-check('影を倒したことがあれば、島に入った時から難破船がある', eventSrc.includes('if (eventGardenProgress.bossCleared) buildEventWreck(scene);'));
+check('影を倒したことがあれば、島に入った時から難破船がある', eventSrc.includes('if (eventGardenProgress.bossCleared && eventBuildingUnlocked(101)) buildEventWreck(scene);'));
 check('難破船の近くで Z/Enter を押すと入口の操作になる', eventSrc.includes("target = 'wreck';") && eventSrc.includes('enterEventWreck();'));
 check('乗りこむと、島を出て(島のメニューは開かず)迷路101が始まる',
   /function enterEventWreck[\s\S]*leaveEventGardenStage\(false\);[\s\S]*setupStage101Floor1/.test(eventSrc) && eventSrc.includes('toIsland && typeof (window as any).openIslandOverlay'));

@@ -450,7 +450,8 @@ function getEventGardenToday(): string {
    ・イベント101〜104は、Asia/Tokyo の曜日で入口が開閉する。
      月・木=101(海賊デー) / 火・金=102(倉庫デー) / 水・土=103(市場デー) /
      日曜=全部開く(104 星くずステーションは日曜だけ)。
-   ・曜日ゲートは既存の解放条件(隠し宝箱・前章クリア)の上に重ねる追加条件。
+   ・曜日ゲートは解放条件(相当ステージのクリア＋クリア済み保護)の上に
+     重ねる追加条件。
      判定は「入口を開く瞬間」だけに行い、入場済みのステージは日付をまたいでも
      追い出さない(このブロックの関数をステージ内部の更新から呼ばないこと)。
    ・端末の時計をずらす対策はしない(ソロゲーム。本人の遊び方の自由)。
@@ -623,9 +624,12 @@ interface OasisGuideEntry {
  * 案内カードに出す4イベント分の表示データを組み立てる。
  * 状態はステージ選択と同じ3つ(未解放／きょうは閉まっている／開いている)。
  * ただし第1章(101)はオアシスそのものの章で、源泉の影とは曜日に関係なく
- * 戦える(曜日ゲートは難破船に乗りこむ瞬間だけ)ため、初回クリアまでは
- * 「いま挑戦できる」として出す。unlockedNos を渡せばその一覧で判定する
- * (テスト用)。省略時は isEventStageUnlocked で判定する。
+ * 戦える(曜日ゲートは難破船に乗りこむ瞬間だけ)ため、解放済みで初回
+ * クリア前なら「いま挑戦できる」として出す。2026/12/06 の解放条件の
+ * 付け直しで、未解放のうちは他の章と同じく「🔒＋解放ヒント」を出す
+ * (以前は未解放でも特例で挑戦できる表示になり、案内と実物が食い違った)。
+ * unlockedNos を渡せばその一覧で判定する(テスト用)。省略時は
+ * isEventStageUnlocked で判定する。
  */
 function getOasisGuideEntries(dateStr?: string, unlockedNos?: number[]): OasisGuideEntry[] {
   const today = dateStr || getEventGardenToday();
@@ -639,13 +643,13 @@ function getOasisGuideEntries(dateStr?: string, unlockedNos?: number[]): OasisGu
       : (typeof isEventStageUnlocked === 'function' ? isEventStageUnlocked(stageNo) : false);
     let state: OasisGuideEntry['state'];
     let stateLabel: string;
-    if (stageNo === 101 && eventGardenProgress.wreckClears < 1) {
-      // 第1章の途中: 影との戦闘はいつでもできる。ここが今の目的。
-      state = 'open';
-      stateLabel = 'いま挑戦できる！';
-    } else if (!unlocked) {
+    if (!unlocked) {
       state = 'locked';
       stateLabel = `🔒 ${(typeof getEventStageUnlockHint === 'function') ? getEventStageUnlockHint(stageNo) : 'まだ開いていない'}`;
+    } else if (stageNo === 101 && eventGardenProgress.wreckClears < 1) {
+      // 第1章の途中(解放済み): 影との戦闘はいつでもできる。ここが今の目的。
+      state = 'open';
+      stateLabel = 'いま挑戦できる！';
     } else if (isEventStageOpenOnWeekday(stageNo, today)) {
       state = 'open';
       stateLabel = weekday === 0 ? '今日！（日曜は全部開く）' : '今日！';
@@ -1443,8 +1447,24 @@ function guardEventWeekdayEntrance(stageNo: number): boolean {
   return false;
 }
 
+/** 解放ガード (2026/12/06 追加・解放条件の付け直し): オアシス内の入口も
+ * ステージ選択と同じ解放条件(isEventStageUnlocked)を見る。以前は入口側が
+ * 解放チェックを見ておらず、建物さえ出ていれば未解放でも入れてしまった。
+ * 未解放なら解放ヒントを出して入れない。曜日ゲートより先に判定する
+ * (未解放のイベントに曜日の案内を出しても意味がないため)。 */
+function guardEventUnlockEntrance(stageNo: number): boolean {
+  if (typeof isEventStageUnlocked !== 'function' || isEventStageUnlocked(stageNo)) return true;
+  const hint = typeof getEventStageUnlockHint === 'function' ? getEventStageUnlockHint(stageNo) : 'まだ開いていない';
+  if (typeof showToast === 'function') {
+    showToast(`🔒 まだ開いていないよ。${hint}`, { duration: 3600 });
+  }
+  if (typeof (window as any).SFX !== 'undefined' && typeof (window as any).SFX.cancel === 'function') (window as any).SFX.cancel();
+  return false;
+}
+
 /** 難破船の入口: 乗りこむと、島を出て迷路(ステージ番号101)が始まる */
 function enterEventWreck(): void {
+  if (!guardEventUnlockEntrance(101)) return;
   if (!guardEventWeekdayEntrance(101)) return;
   const go = () => {
     leaveEventGardenStage(false);
@@ -1618,6 +1638,7 @@ function buildEventWarehouse(scene: any): void {
 
 /** 倉庫の入口: 入ると、島を出て迷路(ステージ番号102)が始まる */
 function enterEventWarehouse(): void {
+  if (!guardEventUnlockEntrance(102)) return;
   if (!guardEventWeekdayEntrance(102)) return;
   const go = () => {
     leaveEventGardenStage(false);
@@ -1696,6 +1717,7 @@ function buildEventMarket(scene: any): void {
 }
 
 function enterEventMarket(): void {
+  if (!guardEventUnlockEntrance(103)) return;
   if (!guardEventWeekdayEntrance(103)) return;
   const go = () => {
     leaveEventGardenStage(false);
@@ -1788,6 +1810,7 @@ function buildEventSpaceStation(scene: any): void {
 }
 
 function enterEventSpaceStation(): void {
+  if (!guardEventUnlockEntrance(104)) return;
   if (!guardEventWeekdayEntrance(104)) return;
   const go = () => {
     leaveEventGardenStage(false);
@@ -2538,6 +2561,23 @@ function updateEventGardenBoss(dt: number, px: number, pz: number): void {
   }
   if (distance > 2.15 || eventGardenBossCooldown > 0) return;
 
+  // 2026/12/06 追加(解放条件の付け直し): 影への体当たりは 101 の解放が必須。
+  // 以前は無条件で倒せて、その bossCleared が 101 の代替解放になっていたため、
+  // ステージ1攻略中でも「影→101→Lv.41 海賊の捕獲」が成立してしまっていた。
+  // 未解放のうちは影の表示自体は残し、ぶつかってもヒントを出すだけにする
+  // (ヒントは eventGardenBossPromptCooldown で間引く)。
+  if (typeof isEventStageUnlocked === 'function' && !isEventStageUnlocked(101)) {
+    if (eventGardenBossPromptCooldown <= 0) {
+      eventGardenBossPromptCooldown = 4;
+      if (typeof window.showToast === 'function') {
+        const hint = typeof getEventStageUnlockHint === 'function' ? getEventStageUnlockHint(101) : '';
+        window.showToast(`🔒 船長の影は濃い霧に包まれている…（${hint}）`, { duration: 3600 });
+      }
+      if (typeof (window as any).SFX !== 'undefined' && typeof (window as any).SFX.cancel === 'function') (window as any).SFX.cancel();
+    }
+    return;
+  }
+
   // 2026/11/21 修正: 以前は「ジャンプで上から踏む(プレイヤーの高さ > 0.85)」が条件だったが、
   // このゲームにはジャンプ操作が無く、船長の影は永遠に倒せなかった。海賊ゾンビと同じく、ぶつかるだけで1回当たる。
   // 2026/12/03 変更(cp): 当たるたびに影は別の場所へ逃げる。次に当たるまでの間隔も変わる(1回目→1.05秒、2回目→1.35秒)。
@@ -2808,17 +2848,23 @@ function setupEventStageGarden(): void {
   // 難破船(船長の影を倒したことがあれば最初から。初回は倒した瞬間に現れる)
   eventGardenWreckBuilt = false;
   const allEventStages = !!(window as any).FEATURE_FLAGS?.allEventStages;
-  if (eventGardenProgress.bossCleared) buildEventWreck(scene);
+  // 2026/12/06 追加(解放条件の付け直し): 建物の出現にも「解放済み」を必須にし、
+  // 案内カード・看板の「🔒 未解放」と実物を一致させる。進行条件(前章クリア)
+  // だけを満たして相当ステージが未クリアのうちは、建物自体を出さない
+  // (入口の解放ガードと二重に止める)。
+  const eventBuildingUnlocked = (no: number) => allEventStages
+    || (typeof isEventStageUnlocked === 'function' && isEventStageUnlocked(no));
+  if (eventGardenProgress.bossCleared && eventBuildingUnlocked(101)) buildEventWreck(scene);
   if (allEventStages && !eventGardenWreckBuilt) buildEventWreck(scene);
   // 倉庫(第2章): 難破船を1回クリアしていれば開いている
   eventGardenWarehouseBuilt = false;
-  if (eventGardenProgress.wreckClears >= 1) buildEventWarehouse(scene);
+  if (eventGardenProgress.wreckClears >= 1 && eventBuildingUnlocked(102)) buildEventWarehouse(scene);
   if (allEventStages && !eventGardenWarehouseBuilt) buildEventWarehouse(scene);
   eventGardenMarketBuilt = false;
-  if (eventGardenProgress.warehouseClears >= 1) buildEventMarket(scene);
+  if (eventGardenProgress.warehouseClears >= 1 && eventBuildingUnlocked(103)) buildEventMarket(scene);
   if (allEventStages && !eventGardenMarketBuilt) buildEventMarket(scene);
   eventGardenStationBuilt = false;
-  if (eventGardenProgress.warehouseClears >= 1) buildEventSpaceStation(scene);
+  if (eventGardenProgress.warehouseClears >= 1 && eventBuildingUnlocked(104)) buildEventSpaceStation(scene);
   if (allEventStages && !eventGardenStationBuilt) buildEventSpaceStation(scene);
   // 船バトルの大砲台 (2026/12/06 追加・Phase A1): フラグ有効＋101解放済みのときだけ置く
   eventGardenShipBattleBuilt = false;

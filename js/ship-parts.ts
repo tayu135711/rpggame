@@ -15,6 +15,9 @@
    - セーブは sailing の任意項目 shipParts に所持・装着を保存する
      (sailing.ts の getSailingSaveState / restoreSailingSaveState 経由)。
      旧セーブは項目なし = 素の船として読む。
+   - 旗 (2026/12/06 追加): 図鑑に登録した (捕獲した) キャラを旗に出せる。
+     旗の布にキャラの絵柄 (図鑑と同じ撮影画像) を出し、見た目だけの変更。
+     選択は shipParts.flagChar に保存し、旧セーブは素の旗に落ちる。
 ========================================================= */
 
 type ShipPartSlot = 'hull' | 'cannon' | 'sail' | 'figurehead';
@@ -84,6 +87,7 @@ function getShipPartDef(key: string): ShipPartDef | null {
 let shipPartsOwned = new Set<string>();
 let shipPartsEquipped: Record<ShipPartSlot, string | null> = { hull: null, cannon: null, sail: null, figurehead: null };
 let shipPartsSeenIntro = false;
+let shipFlagCharName: string | null = null; // 旗に出すキャラ (図鑑登録済みの種族名)。null = 素の旗
 
 function shipPartsFeatureOn(): boolean {
   const flags = (window as any).FEATURE_FLAGS;
@@ -131,6 +135,7 @@ interface ShipPartsSaveState {
   owned: string[];
   equipped: Record<ShipPartSlot, string | null>;
   seenIntro: boolean;
+  flagChar?: string | null; // 旗に出すキャラの種族名 (任意項目。旧セーブは素の旗)
 }
 
 function getShipPartsSaveState(): ShipPartsSaveState {
@@ -138,6 +143,7 @@ function getShipPartsSaveState(): ShipPartsSaveState {
     owned: Array.from(shipPartsOwned),
     equipped: { ...shipPartsEquipped },
     seenIntro: shipPartsSeenIntro,
+    flagChar: shipFlagCharName,
   };
 }
 
@@ -145,6 +151,7 @@ function restoreShipPartsSaveState(state: any): void {
   shipPartsOwned = new Set<string>();
   shipPartsEquipped = { hull: null, cannon: null, sail: null, figurehead: null };
   shipPartsSeenIntro = false;
+  shipFlagCharName = null;
   if (state && typeof state === 'object') {
     if (Array.isArray(state.owned)) {
       state.owned.forEach((k: any) => {
@@ -161,6 +168,12 @@ function restoreShipPartsSaveState(state: any): void {
       });
     }
     shipPartsSeenIntro = state.seenIntro === true;
+    // 旗のキャラは種族名の実在だけをここで確かめる (図鑑登録の判定は
+    // 選ぶときに setShipFlagChar が行う。セーブ読み込み時は図鑑側の
+    // 復元がまだ済んでいない順序のため、ここでは登録済みかを見ない)。
+    if (typeof state.flagChar === 'string' && findShipFlagSpecies(state.flagChar)) {
+      shipFlagCharName = state.flagChar;
+    }
   }
   refreshShipParts();
 }
@@ -190,6 +203,164 @@ function hasShipNightVision(): boolean {
   if (!shipPartsFeatureOn()) return false;
   const def = equippedShipPartDef('figurehead');
   return !!(def && def.nightVision);
+}
+
+/* ---------------------------------------------------------
+   旗のキャラ (図鑑に登録したキャラを旗に出す。見た目だけ)
+--------------------------------------------------------- */
+function shipFlagSpeciesList(): any[] {
+  const list = (window as any).ENEMY_TYPES;
+  return Array.isArray(list) ? list : [];
+}
+
+function findShipFlagSpecies(name: string): any | null {
+  return shipFlagSpeciesList().find((t: any) => t && t.name === name) || null;
+}
+
+function shipFlagCaughtNames(): Set<string> {
+  try {
+    if (typeof caughtMonsters !== 'undefined' && caughtMonsters) return caughtMonsters;
+  } catch (e) { /* 図鑑側が未初期化の環境では空に倒す */ }
+  return new Set<string>();
+}
+
+/** 旗に出せるキャラの一覧 (図鑑に登録済みの種族だけ。図鑑の並び順) */
+function getShipFlagCandidates(): Array<{ name: string; color: number }> {
+  const caught = shipFlagCaughtNames();
+  return shipFlagSpeciesList()
+    .filter((t: any) => t && typeof t.name === 'string' && caught.has(t.name))
+    .map((t: any) => ({ name: t.name, color: typeof t.color === 'number' ? t.color : 0xc8362a }));
+}
+
+function getShipFlagChar(): string | null {
+  return shipFlagCharName;
+}
+
+/** 旗のキャラを選ぶ。null は素の旗。図鑑未登録のキャラは選べない */
+function setShipFlagChar(name: string | null): boolean {
+  if (name !== null) {
+    if (!findShipFlagSpecies(name)) return false;
+    if (!shipFlagCaughtNames().has(name)) return false;
+  }
+  shipFlagCharName = name;
+  refreshShipParts();
+  if (typeof (window as any).saveGame === 'function') (window as any).saveGame(false);
+  return true;
+}
+
+const SHIP_FLAG_BASE_COLOR = 0xc8362a; // 素の旗の色 (models-scenery.ts の flagMat と同じ)
+const SHIP_FLAG_CHAR_SCALE = 1.65;     // キャラ旗は絵柄が読めるよう少し大きくする
+const shipFlagMaterialCache = new Map<string, any>();
+
+function shipFlagColorCss(hex: number): string {
+  return '#' + (hex >>> 0).toString(16).padStart(6, '0');
+}
+
+/**
+ * キャラ旗の布のマテリアルを作る。種族の色の布に、図鑑と同じ撮影画像
+ * (getMonsterTypeIconUrl) を丸い紋章の中へ描く。撮影が使えない環境では
+ * 名前の頭文字の紋章に倒す。種族ごとに1回だけ作って使い回す。
+ */
+function buildShipFlagMaterial(species: any): any {
+  const cached = shipFlagMaterialCache.get(species.name);
+  if (cached) return cached;
+  const colorHex = typeof species.color === 'number' ? species.color : SHIP_FLAG_BASE_COLOR;
+  let material: any = null;
+  try {
+    const canvas = document.createElement('canvas');
+    canvas.width = 256;
+    canvas.height = 168;
+    const c2 = canvas.getContext('2d');
+    if (!c2) throw new Error('no 2d context');
+    const drawBase = () => {
+      c2.fillStyle = shipFlagColorCss(colorHex);
+      c2.fillRect(0, 0, 256, 168);
+      c2.strokeStyle = '#d9a441';
+      c2.lineWidth = 10;
+      c2.strokeRect(5, 5, 246, 158);
+      c2.beginPath();
+      c2.arc(128, 84, 62, 0, Math.PI * 2);
+      c2.fillStyle = '#fffaf0';
+      c2.fill();
+      c2.strokeStyle = '#d9a441';
+      c2.lineWidth = 5;
+      c2.stroke();
+    };
+    drawBase();
+    // 撮影画像が届くまでの仮の紋章 (名前の頭文字)
+    c2.fillStyle = '#5a3a1a';
+    c2.font = 'bold 64px sans-serif';
+    c2.textAlign = 'center';
+    c2.textBaseline = 'middle';
+    c2.fillText(String(species.name).charAt(0), 128, 88);
+    const tex = new THREE.CanvasTexture(canvas);
+    material = new THREE.MeshStandardMaterial({
+      map: tex, flatShading: true, roughness: 0.9, side: THREE.DoubleSide,
+    });
+    // 図鑑の撮影画像を紋章の中へ描く (dataURL なので読み込みはすぐ終わる)
+    let iconUrl = '';
+    try {
+      if (typeof (window as any).getMonsterTypeIconUrl === 'function') {
+        iconUrl = (window as any).getMonsterTypeIconUrl(species, false) || '';
+      }
+    } catch (e) { iconUrl = ''; }
+    if (iconUrl && typeof Image !== 'undefined') {
+      const img = new Image();
+      img.onload = () => {
+        try {
+          drawBase();
+          c2.save();
+          c2.beginPath();
+          c2.arc(128, 84, 60, 0, Math.PI * 2);
+          c2.clip();
+          c2.drawImage(img, 128 - 62, 84 - 62, 124, 124);
+          c2.restore();
+          c2.beginPath();
+          c2.arc(128, 84, 62, 0, Math.PI * 2);
+          c2.strokeStyle = '#d9a441';
+          c2.lineWidth = 5;
+          c2.stroke();
+          tex.needsUpdate = true;
+        } catch (e) { /* 描けなければ頭文字の紋章のまま */ }
+      };
+      img.src = iconUrl;
+    }
+  } catch (e) {
+    material = null;
+  }
+  if (!material) {
+    material = new THREE.MeshStandardMaterial({
+      color: colorHex, flatShading: true, roughness: 0.9, side: THREE.DoubleSide,
+    });
+  }
+  shipFlagMaterialCache.set(species.name, material);
+  return material;
+}
+
+/** 旗を素の状態 (成長段階ぶんの大きさ・素のマテリアル) へ戻す */
+function resetShipFlagVisual(boat: any): void {
+  const bp = boat && boat.userData ? boat.userData.boatParts : null;
+  if (!bp || !bp.flag) return;
+  const flag = bp.flag;
+  if (!flag.userData.baseMaterial) flag.userData.baseMaterial = flag.material;
+  flag.material = flag.userData.baseMaterial;
+  const lv = typeof boat.userData.growthLevel === 'number' ? boat.userData.growthLevel : 0;
+  const baseScale = lv >= 1 ? 1.5 : 1; // applyBoatGrowthTier の旗の倍率と合わせる
+  flag.scale.set(baseScale, baseScale, 1);
+}
+
+/** 選んだキャラを旗へ出す (applyShipParts の最後に呼ぶ) */
+function applyShipFlagVisual(boat: any): void {
+  const bp = boat && boat.userData ? boat.userData.boatParts : null;
+  if (!bp || !bp.flag || !shipFlagCharName) return;
+  const species = findShipFlagSpecies(shipFlagCharName);
+  if (!species) return;
+  const flag = bp.flag;
+  if (!flag.userData.baseMaterial) flag.userData.baseMaterial = flag.material;
+  flag.material = buildShipFlagMaterial(species);
+  const lv = typeof boat.userData.growthLevel === 'number' ? boat.userData.growthLevel : 0;
+  const scale = (lv >= 1 ? 1.5 : 1) * SHIP_FLAG_CHAR_SCALE;
+  flag.scale.set(scale, scale, 1);
 }
 
 /* ---------------------------------------------------------
@@ -378,6 +549,7 @@ function applyShipParts(boat: any, equipped: Record<ShipPartSlot, string | null>
     bp.sail.visible = true;
     if (bp.sail.userData && bp.sail.userData.baseMaterial) bp.sail.material = bp.sail.userData.baseMaterial;
   }
+  resetShipFlagVisual(boat);
   if (!shipPartsFeatureOn()) return;
   const g = new THREE.Group();
   g.name = 'shipParts';
@@ -397,6 +569,7 @@ function applyShipParts(boat: any, equipped: Record<ShipPartSlot, string | null>
     boat.add(g);
     boat.userData.partsGroup = g;
   }
+  applyShipFlagVisual(boat);
 }
 
 /** 港の船 (島シーンの船) へ現在の装着を反映する */
@@ -463,6 +636,40 @@ function renderShipPartsUI(): void {
     });
     html += '</div>';
   });
+  // 旗: 図鑑に登録したキャラを選んで旗に出す (見た目だけ)
+  const flagCandidates = getShipFlagCandidates();
+  html += '<div class="ship-part-slot"><div class="ship-part-slot-title">🚩 旗</div>';
+  html += `<div class="ship-part-row${shipFlagCharName === null ? ' is-equipped' : ''}">
+    <div class="ship-part-info"><div class="ship-part-name">素の旗</div>
+    <div class="ship-part-desc">いつもの赤い旗</div></div>
+    <div class="ship-part-action">${shipFlagCharName === null
+      ? '<button class="btn ship-part-btn" disabled>使用中</button>'
+      : '<button class="btn ship-part-btn" data-action="flag" data-key="">これにする</button>'}</div></div>`;
+  if (flagCandidates.length === 0) {
+    html += '<div class="ship-flag-empty">図鑑に登録したキャラがまだいない。キャラを集めると、旗に出せるようになるよ。</div>';
+  } else {
+    html += '<div class="ship-flag-grid">';
+    flagCandidates.forEach(cand => {
+      const active = shipFlagCharName === cand.name;
+      let iconHtml = '';
+      try {
+        const species = findShipFlagSpecies(cand.name);
+        if (species && typeof (window as any).getMonsterTypeIconUrl === 'function') {
+          const url = (window as any).getMonsterTypeIconUrl(species, false);
+          if (url) iconHtml = `<img class="ship-flag-icon" src="${url}" alt="${cand.name}">`;
+        }
+      } catch (e) { iconHtml = ''; }
+      html += `<div class="ship-flag-cell${active ? ' is-equipped' : ''}">
+        ${iconHtml}
+        <div class="ship-flag-name">${cand.name}</div>
+        ${active
+          ? '<button class="btn ship-part-btn ship-flag-btn" disabled>使用中</button>'
+          : `<button class="btn ship-part-btn ship-flag-btn" data-action="flag" data-key="${cand.name}">これにする</button>`}
+      </div>`;
+    });
+    html += '</div>';
+  }
+  html += '</div>';
   list.innerHTML = html;
   list.querySelectorAll('button[data-action]').forEach(btn => {
     btn.addEventListener('click', () => {
@@ -471,6 +678,7 @@ function renderShipPartsUI(): void {
       const slot = btn.getAttribute('data-slot') as ShipPartSlot | null;
       if (action === 'buy') buyShipPart(key);
       else if (action === 'equip' && slot) equipShipPart(slot, key === '' ? null : key);
+      else if (action === 'flag') setShipFlagChar(key === '' ? null : key);
       renderShipPartsUI();
     });
   });
@@ -520,8 +728,8 @@ function offerShipPartsAfterTalk(fallback: () => void): void {
   const first = !shipPartsSeenIntro;
   const line = first
     ? (joined
-      ? '船の整備なら任せろ！ パーツの付け替えも始めたぜ。船体・大砲・帆・船首像、好きに組めるんだ。'
-      : 'おう、船の整備士ムキムキマンだ。パーツの付け替えもやってるぜ。')
+      ? '船の整備なら任せろ！ パーツの付け替えも始めたぜ。船体・大砲・帆・船首像に、旗のキャラまで好きに組めるんだ。'
+      : 'おう、船の整備士ムキムキマンだ。パーツの付け替えもやってるぜ。旗に集めたキャラを出すこともできるぜ。')
     : '船の調子はどうだ？ パーツの付け替えをするか？';
   if (first) shipPartsSeenIntro = true;
   showDialogue([{ name: 'ムキムキマン', text: line }], () => {
@@ -549,6 +757,9 @@ function offerShipPartsAfterTalk(fallback: () => void): void {
 (window as any).getShipCurrentResistMult = getShipCurrentResistMult;
 (window as any).getShipFishRadiusMult = getShipFishRadiusMult;
 (window as any).hasShipNightVision = hasShipNightVision;
+(window as any).getShipFlagCandidates = getShipFlagCandidates;
+(window as any).getShipFlagChar = getShipFlagChar;
+(window as any).setShipFlagChar = setShipFlagChar;
 (window as any).applyShipParts = applyShipParts;
 (window as any).refreshShipParts = refreshShipParts;
 (window as any).openShipPartsUI = openShipPartsUI;

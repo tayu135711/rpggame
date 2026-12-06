@@ -5398,6 +5398,54 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
   padding: 2px 4px 4px;
 }
 
+/* 旗のキャラ選択 (2026/12/06 追加) */
+.ship-flag-empty {
+  font-size: 12px;
+  color: var(--c-brown-800b);
+  padding: 4px 4px 6px;
+}
+
+.ship-flag-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 8px;
+}
+
+.ship-flag-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 6px;
+  border-radius: 12px;
+  background: var(--paper);
+  border: 2px solid var(--c-amber-200e);
+}
+
+.ship-flag-cell.is-equipped {
+  border-color: var(--c-amber-400);
+  background: var(--c-amber-50);
+}
+
+.ship-flag-icon {
+  width: 56px;
+  height: 56px;
+  object-fit: contain;
+}
+
+.ship-flag-name {
+  font-size: 12px;
+  font-weight: 800;
+  text-align: center;
+  line-height: 1.25;
+}
+
+.ship-flag-btn {
+  min-height: 40px;
+  font-size: 12px;
+  padding: 4px 8px;
+}
+
 #chest-loot-items-container {
   display: flex;
   flex-direction: column;

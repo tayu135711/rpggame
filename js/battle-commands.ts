@@ -1923,6 +1923,8 @@ function unlockNextStageAndSave(): void {
     nextStage.unlocked = true;
     // 2026/11/19 追加: EXを隠している間は、ステージ10(証の祭壇)が開いた時にステージ11も一緒に開く
     if (typeof window.reconcileFeatureFlagUnlocks === 'function') window.reconcileFeatureFlagUnlocks();
+    // 2026/12/07 追加: 新しい海域が開いたら、島で落ち着いたタイミングに知らせる
+    if (typeof (window as any).sailOnStageUnlocked === 'function') (window as any).sailOnStageUnlocked();
     if (typeof window.diamonds !== 'undefined') {
       window.diamonds += 1;
       if (typeof window.updateCurrencyUI === 'function') window.updateCurrencyUI();

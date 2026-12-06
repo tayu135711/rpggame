@@ -239,6 +239,8 @@ const SAIL_GATES: SailGateDef[] = [
 ];
 /** ゲートに触れたと判定する距離 */
 const SAIL_GATE_RADIUS = 5.5;
+/** 閉じたゲートの解放条件を案内し始める距離 (押し返される位置より外側) */
+const SAIL_GATE_NOTICE_RADIUS = 15;
 
 /* ---------------------------------------------------------
    海流 (流れの帯)。帯の中では船が流れの向きへ押される。
@@ -729,8 +731,46 @@ let sailHudLabelAt = 0;
 let sailGateCooldownUntil = 0;   // 海域遷移直後のゲート再判定を抑える
 let sailGateToastAt = 0;         // 閉じたゲートの案内トーストの間引き
 let sailStage11Revealed = false; // ステージ11の島影をこの航行で見つけたか (発見済みなら常時表示)
-/** ゲートの見た目 (開閉で色と回転を切り替えるため保持) */
-let sailGateVisuals: Array<{ def: SailGateDef; swirl: any; ringMat: any }> = [];
+/** ゲートの見た目 (開閉で色・回転・光の柱・バリア・ラベルを切り替えるため保持) */
+interface SailGateVisual {
+  def: SailGateDef;
+  group: any;
+  swirl: any;
+  ringMat: any;
+  pillar: any;      // 開いたゲートの光の柱 (遠くからでも目印になる)
+  pillarMat: any;
+  orb: any;         // 柱の上に浮かぶ光の玉
+  barrier: any;     // 閉じたゲートのバリア (閉じていることが分かる見た目)
+  label: any;       // 行き先ラベル (スプライト)
+  labelKey: string; // ラベル再生成の判定用
+  phase: number;    // アニメーションの位相ずらし
+}
+let sailGateVisuals: SailGateVisual[] = [];
+/** 海域解放のお知らせを出した海域 (セーブに残す。旧セーブは復元時に現在開いている海域で埋める) */
+let sailAnnouncedAreas: Set<number> = new Set([1]);
+let sailAreaNoticeTimer: number | null = null;
+/** 海図で選んだ行き先 (セーブに残さない、その航行かぎり。帰港しても次の出航まで保持する) */
+interface SailChartTarget {
+  kind: 'port' | 'gate';
+  areaId: number;   // 対象が実際に置かれている海域 (港の所属 / ゲートのある海域)
+  stageNo: number;  // kind=port のステージ番号 (0 = 拠点の島)
+  toAreaId: number; // kind=gate の行き先海域
+  name: string;     // HUDに出す名前 (未発見の島は「？？？の島」)
+}
+let sailChartTarget: SailChartTarget | null = null;
+let sailChartOpen = false;
+/** 海図のマーカー (描画とタップ判定で共用する。座標はキャンバスのCSSピクセル) */
+interface SailChartMarker {
+  kind: 'port' | 'gate' | 'home' | 'ship';
+  areaId: number;
+  stageNo: number;
+  toAreaId: number;
+  name: string | null;  // 未発見の港は null (名前を出さない)
+  visited: boolean;
+  open: boolean;        // ゲートの開閉 (港では使わない)
+  x: number; y: number; r: number;
+}
+let sailChartMarkers: SailChartMarker[] = [];
 /** 海流の矢印 (流れるアニメーション用) */
 let sailCurrentVisuals: Array<{ def: SailCurrentDef; arrows: any[] }> = [];
 /** 魚影スポットの見た目 */
@@ -847,11 +887,208 @@ function sailIsStage11Visible(): boolean {
 }
 
 /* ---------------------------------------------------------
+   海域解放のお知らせ・ゲート案内・海図の純粋関数 (2026/12/07 追加)
+   実機フィードバック「新しい海域が開いたことが分かりにくい」への対応。
+   数値 (速度・発見距離・解放条件) は変えず、目印と案内だけを足す。
+--------------------------------------------------------- */
+
+/** お知らせをまだ出していない、開いている海域の一覧 (第1海域は最初から開いているので除く) */
+function sailAreasToAnnounce(
+  areas: SailAreaDef[],
+  isOpen: (area: SailAreaDef) => boolean,
+  announced: Set<number>
+): SailAreaDef[] {
+  return areas.filter(a => a.unlockStageNo > 0 && isOpen(a) && !announced.has(a.id));
+}
+
+/**
+ * 画面基準の相対方位を8方向の矢印にする。
+ * rel は sailAngleDiff(カメラの向き, 対象への方位) で、0=正面、負=画面右、正=画面左
+ * (操船の画面基準変換 sailDesiredHeading と同じ規約)。
+ */
+function sailBearingArrow(rel: number): string {
+  const arrows = ['↑', '↖', '←', '↙', '↓', '↘', '→', '↗'];
+  const idx = ((Math.round(rel / (Math.PI / 4)) % 8) + 8) % 8;
+  return arrows[idx]!;
+}
+
+/** 対象への方位 (船の進行方向と同じ atan2(dx, dz) 規約) */
+function sailBearingTo(bx: number, bz: number, tx: number, tz: number): number {
+  return Math.atan2(tx - bx, tz - bz);
+}
+
+/** 8方位の言葉 (-z を北とする海図の慣習) */
+function sailCompassWord(dx: number, dz: number): string {
+  const words = ['北', '北東', '東', '南東', '南', '南西', '西', '北西'];
+  const idx = ((Math.round(Math.atan2(dx, -dz) / (Math.PI / 4)) % 8) + 8) % 8;
+  return words[idx]!;
+}
+
+/**
+ * 今いる海域から目的の海域へ向かうとき、次にくぐるゲート。
+ * 海域は西から東へ1列に並んでいるので、隣の海域へのゲートが正解になる。
+ */
+function sailNextGateToward(fromAreaId: number, toAreaId: number, gates: SailGateDef[]): SailGateDef | null {
+  if (fromAreaId === toAreaId) return null;
+  const step = toAreaId > fromAreaId ? fromAreaId + 1 : fromAreaId - 1;
+  return gates.find(g => g.areaId === fromAreaId && g.toAreaId === step) || null;
+}
+
+/** 今いる海域で一番近いゲート (開いているもの／閉じているものを分けて返す) */
+function sailNearestGates(
+  bx: number, bz: number, areaId: number,
+  gates: SailGateDef[],
+  isOpen: (areaId: number) => boolean
+): { open: { gate: SailGateDef; dist: number } | null; closed: { gate: SailGateDef; dist: number } | null } {
+  let open: { gate: SailGateDef; dist: number } | null = null;
+  let closed: { gate: SailGateDef; dist: number } | null = null;
+  gates.filter(g => g.areaId === areaId).forEach(gate => {
+    const dist = Math.hypot(bx - gate.x, bz - gate.z);
+    if (isOpen(gate.toAreaId)) {
+      if (!open || dist < open.dist) open = { gate, dist };
+    } else if (!closed || dist < closed.dist) {
+      closed = { gate, dist };
+    }
+  });
+  return { open, closed };
+}
+
+/** 海図で選んだ行き先の案内先 (同じ海域なら対象そのもの、違う海域なら次のゲート) */
+function sailChartTargetPoint(
+  target: SailChartTarget,
+  areaId: number,
+  ports: SailPortDef[],
+  gates: SailGateDef[],
+  homeDock: { x: number; z: number }
+): { x: number; z: number; name: string; shoreAdjust: number; arriveRadius: number } | null {
+  if (target.areaId !== areaId) {
+    const gate = sailNextGateToward(areaId, target.areaId, gates);
+    if (!gate) return null;
+    return {
+      x: gate.x, z: gate.z,
+      name: `${sailAreaById(gate.toAreaId).name}へのゲート`,
+      shoreAdjust: 0,
+      arriveRadius: SAIL_GATE_RADIUS,
+    };
+  }
+  if (target.kind === 'gate') {
+    const gate = gates.find(g => g.areaId === target.areaId && g.toAreaId === target.toAreaId);
+    if (!gate) return null;
+    return {
+      x: gate.x, z: gate.z,
+      name: `${sailAreaById(gate.toAreaId).name}へのゲート`,
+      shoreAdjust: 0,
+      arriveRadius: SAIL_GATE_RADIUS,
+    };
+  }
+  if (target.stageNo === 0) {
+    return { x: homeDock.x, z: homeDock.z, name: '拠点の島', shoreAdjust: 0, arriveRadius: SAIL_PROMPT_RADIUS };
+  }
+  const port = ports.find(p => p.stageNo === target.stageNo);
+  if (!port) return null;
+  return {
+    x: port.x, z: port.z,
+    name: target.name,
+    shoreAdjust: port.landRadius,
+    arriveRadius: SAIL_PROMPT_RADIUS + port.landRadius,
+  };
+}
+
+/** 海図の4パネル配置 (キャンバスのCSSピクセル座標) */
+interface SailChartPanel { areaId: number; x: number; y: number; w: number; h: number; headerH: number }
+function sailChartLayout(w: number, h: number): SailChartPanel[] {
+  const gap = 8;
+  const headerH = 24;
+  const panelW = (w - gap * (SAIL_AREAS.length + 1)) / SAIL_AREAS.length;
+  const panelH = h - gap * 2;
+  return SAIL_AREAS.map((area, i) => ({
+    areaId: area.id,
+    x: gap + i * (panelW + gap),
+    y: gap,
+    w: panelW,
+    h: panelH,
+    headerH,
+  }));
+}
+
+/** 海図パネル内の地図描画範囲 (ヘッダーを除く) */
+function sailChartMapRect(panel: SailChartPanel): { x: number; y: number; w: number; h: number } {
+  return { x: panel.x + 4, y: panel.y + panel.headerH, w: panel.w - 8, h: panel.h - panel.headerH - 4 };
+}
+
+/** ワールド座標を海図パネルの座標へ写す (-z が上) */
+function sailChartWorldToPanel(area: SailAreaDef, x: number, z: number, rect: { x: number; y: number; w: number; h: number }): [number, number] {
+  const range = area.radius + 14;
+  const px = rect.x + ((x - (area.cx - range)) / (range * 2)) * rect.w;
+  const py = rect.y + ((z - (area.cz - range)) / (range * 2)) * rect.h;
+  return [px, py];
+}
+
+/**
+ * 海図のマーカー一覧を作る (描画とタップ判定の土台)。
+ * 未発見の港は名前なし (？表示)、ステージ11は姿が見えるまで出さない。
+ */
+function sailChartBuildMarkers(
+  panels: SailChartPanel[],
+  visited: Set<number>,
+  stage11Visible: boolean,
+  isOpen: (areaId: number) => boolean,
+  ship: { areaId: number; x: number; z: number }
+): SailChartMarker[] {
+  const markers: SailChartMarker[] = [];
+  const panelOf = (areaId: number) => panels.find(p => p.areaId === areaId) || panels[0]!;
+  SAIL_PORTS.forEach(port => {
+    if (port.kind === 'hidden' && !stage11Visible) return;
+    const area = sailAreaById(port.areaId);
+    const [x, y] = sailChartWorldToPanel(area, port.x, port.z, sailChartMapRect(panelOf(port.areaId)));
+    const isVisited = visited.has(port.stageNo);
+    markers.push({
+      kind: 'port', areaId: port.areaId, stageNo: port.stageNo, toAreaId: 0,
+      name: isVisited ? port.name : null,
+      visited: isVisited, open: false, x, y, r: 8,
+    });
+  });
+  {
+    const area = sailAreaById(1);
+    const [x, y] = sailChartWorldToPanel(area, SAIL_HOME_DOCK.x, SAIL_HOME_DOCK.z, sailChartMapRect(panelOf(1)));
+    markers.push({ kind: 'home', areaId: 1, stageNo: 0, toAreaId: 0, name: '拠点の島', visited: true, open: false, x, y, r: 9 });
+  }
+  SAIL_GATES.forEach(gate => {
+    const area = sailAreaById(gate.areaId);
+    const [x, y] = sailChartWorldToPanel(area, gate.x, gate.z, sailChartMapRect(panelOf(gate.areaId)));
+    markers.push({
+      kind: 'gate', areaId: gate.areaId, stageNo: 0, toAreaId: gate.toAreaId,
+      name: gate.label, visited: false, open: isOpen(gate.toAreaId), x, y, r: 9,
+    });
+  });
+  {
+    const area = sailAreaById(ship.areaId);
+    const [x, y] = sailChartWorldToPanel(area, ship.x, ship.z, sailChartMapRect(panelOf(ship.areaId)));
+    markers.push({ kind: 'ship', areaId: ship.areaId, stageNo: 0, toAreaId: 0, name: null, visited: false, open: false, x, y, r: 10 });
+  }
+  return markers;
+}
+
+/** 海図マーカーから行き先 (SailChartTarget) を作る。船マーカーは対象外 */
+function sailChartTargetFromMarker(marker: SailChartMarker): SailChartTarget | null {
+  if (marker.kind === 'ship') return null;
+  if (marker.kind === 'gate') {
+    return { kind: 'gate', areaId: marker.areaId, stageNo: 0, toAreaId: marker.toAreaId, name: `${marker.name || ''}へのゲート` };
+  }
+  return {
+    kind: 'port', areaId: marker.areaId, stageNo: marker.stageNo, toAreaId: 0,
+    name: marker.name || '？？？の島',
+  };
+}
+
+/* ---------------------------------------------------------
    セーブ (任意項目 sailing)。「航行中」の状態は保存しない。
 --------------------------------------------------------- */
-function getSailingSaveState(): { visitedPorts: number[]; shipParts?: any } {
-  const state: { visitedPorts: number[]; shipParts?: any } = {
+function getSailingSaveState(): { visitedPorts: number[]; announcedAreas: number[]; shipParts?: any } {
+  const state: { visitedPorts: number[]; announcedAreas: number[]; shipParts?: any } = {
     visitedPorts: Array.from(sailVisitedPorts).sort((a, b) => a - b),
+    // 2026/12/07 追加: 海域解放のお知らせを出した海域 (二重に出さないため)
+    announcedAreas: Array.from(sailAnnouncedAreas).sort((a, b) => a - b),
   };
   // 2026/12/06 追加(Phase 4): 船パーツの所持・装着も sailing の任意項目に含める
   if (typeof (window as any).getShipPartsSaveState === 'function') {
@@ -869,6 +1106,22 @@ function restoreSailingSaveState(state: any): void {
     });
   }
   backfillSailVisitedPorts();
+  // 2026/12/07 追加: 海域解放のお知らせ済み海域の復元。
+  // 項目が無い旧セーブは「今開いている海域はお知らせ済み」として埋め、
+  // 昔開いた海域のお知らせが遡って出ないようにする (ステージ解放状況は
+  // save.ts 側で先に復元済みなので、ここで判定できる)。
+  sailAnnouncedAreas = new Set([1]);
+  if (state && Array.isArray(state.announcedAreas)) {
+    state.announcedAreas.forEach((n: any) => {
+      const id = Math.floor(Number(n));
+      if (SAIL_AREAS.some(a => a.id === id)) sailAnnouncedAreas.add(id);
+    });
+  } else {
+    SAIL_AREAS.forEach(area => {
+      if (sailIsAreaOpen(area)) sailAnnouncedAreas.add(area.id);
+    });
+  }
+  sailEnsureAreaNoticeWatcher();
   // 2026/12/06 追加(Phase 4): 船パーツの復元 (項目が無い旧セーブは素の船になる)
   if (typeof (window as any).restoreShipPartsSaveState === 'function') {
     (window as any).restoreShipPartsSaveState(state ? state.shipParts : undefined);
@@ -1707,10 +1960,15 @@ function buildSailAreaGroup(area: SailAreaDef): any {
     group.add(mesh);
   });
 
-  // 海域間ゲート (渦巻く海流の輪)
+  // 海域間ゲート (渦巻く海流の輪 + 開いたゲートの光の柱 + 閉じたゲートのバリア)
+  // 2026/12/07 追加: 水面の輪だけでは遠くから気づけないため、開いたゲートには
+  // 光の柱と浮かぶ光の玉、閉じたゲートには灰色のバリアと柱を足し、
+  // 行き先ラベルを浮かべて「どこへ行けるか／何で開くか」が分かるようにした。
   SAIL_GATES.filter(gt => gt.areaId === area.id).forEach(gt => {
     const gateGroup = new THREE.Group();
     gateGroup.position.set(gt.x, 0, gt.z);
+    // バリアと柱が海域の中心を向くよう、グループごと中心方向へ向ける (輪は回転対称)
+    gateGroup.rotation.y = Math.atan2(area.cx - gt.x, area.cz - gt.z);
     const ringMat = new THREE.MeshBasicMaterial({ color: 0x9fe8ff, transparent: true, opacity: 0.75, side: THREE.DoubleSide, depthWrite: false });
     const ring = new THREE.Mesh(new THREE.RingGeometry(3.4, 4.6, 26), ringMat);
     ring.rotation.x = -Math.PI / 2;
@@ -1727,8 +1985,39 @@ function buildSailAreaGroup(area: SailAreaDef): any {
       swirl.add(arrow);
     }
     gateGroup.add(swirl);
+    // 開いたゲートの目印: 空へ伸びる光の柱と、その上に浮かぶ光の玉
+    const pillarMat = new THREE.MeshBasicMaterial({
+      color: 0x7fe3ff, transparent: true, opacity: 0.26,
+      blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
+    });
+    const pillar = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 2.4, 15, 14, 1, true), pillarMat);
+    pillar.position.y = 7.5;
+    gateGroup.add(pillar);
+    const orb = new THREE.Mesh(
+      new THREE.SphereGeometry(0.85, 12, 10),
+      new THREE.MeshBasicMaterial({ color: 0xeafcff, transparent: true, opacity: 0.95 })
+    );
+    orb.position.y = 6.2;
+    gateGroup.add(orb);
+    // 閉じたゲートの見た目: 灰色のバリア円盤と両側の柱
+    const barrier = new THREE.Group();
+    const barrierDisc = new THREE.Mesh(
+      new THREE.CircleGeometry(4.3, 24),
+      new THREE.MeshBasicMaterial({ color: 0x8a8f98, transparent: true, opacity: 0.32, side: THREE.DoubleSide, depthWrite: false })
+    );
+    barrierDisc.position.y = 3.4;
+    barrier.add(barrierDisc);
+    [-4.2, 4.2].forEach(px => {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.5, 5.5, 0.5), sailMat(0x6b7078));
+      post.position.set(px, 2.75, 0);
+      barrier.add(post);
+    });
+    gateGroup.add(barrier);
     group.add(gateGroup);
-    sailGateVisuals.push({ def: gt, swirl, ringMat });
+    sailGateVisuals.push({
+      def: gt, group: gateGroup, swirl, ringMat, pillar, pillarMat, orb, barrier,
+      label: null, labelKey: '', phase: sailGateVisuals.length * 1.37,
+    });
   });
 
   // 海流 (半透明の帯と、流れていく矢印)
@@ -1835,11 +2124,68 @@ function sailRefreshHiddenIsland(): void {
 }
 
 /** ゲートの見た目を開閉状態に合わせる (開いている=水色で回る、閉じている=灰色で静止) */
+/** ゲートの行き先ラベル (敵船ラベルと同じキャンバススプライト方式) */
+function sailRefreshGateLabel(v: SailGateVisual): void {
+  const toArea = sailAreaById(v.def.toAreaId);
+  const open = sailIsAreaOpen(toArea);
+  const key = `${toArea.name}:${open ? 'open' : `locked${toArea.unlockStageNo}`}`;
+  if (v.label && v.labelKey === key) return;
+  v.labelKey = key;
+  const canvas = document.createElement('canvas');
+  canvas.width = 360; canvas.height = 120;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = 'rgba(24,20,28,0.82)';
+    const r = 18;
+    ctx.beginPath();
+    ctx.moveTo(r, 6); ctx.lineTo(360 - r, 6); ctx.quadraticCurveTo(354, 6, 354, r);
+    ctx.lineTo(354, 114 - r); ctx.quadraticCurveTo(354, 114, 360 - r, 114);
+    ctx.lineTo(r, 114); ctx.quadraticCurveTo(6, 114, 6, 114 - r);
+    ctx.lineTo(6, r); ctx.quadraticCurveTo(6, 6, r, 6);
+    ctx.fill();
+    ctx.strokeStyle = open ? '#57d8ff' : '#9aa0a8';
+    ctx.lineWidth = 4;
+    ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const line1 = open ? `${toArea.name}へ` : toArea.name;
+    let fontPx = 34;
+    ctx.font = `bold ${fontPx}px sans-serif`;
+    while (ctx.measureText(line1).width > 330 && fontPx > 20) {
+      fontPx -= 2;
+      ctx.font = `bold ${fontPx}px sans-serif`;
+    }
+    ctx.fillText(line1, 180, open ? 62 : 44);
+    if (!open) {
+      ctx.fillStyle = '#ffd97a';
+      ctx.font = 'bold 26px sans-serif';
+      ctx.fillText(`ステージ${toArea.unlockStageNo}で開く`, 180, 86);
+    }
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  if (!v.label) {
+    v.label = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
+    v.label.scale.set(5.6, 1.87, 1);
+    v.label.position.set(0, 8.4, 0);
+    v.group.add(v.label);
+  } else {
+    if (v.label.material.map) v.label.material.map.dispose();
+    v.label.material.map = tex;
+    v.label.material.needsUpdate = true;
+  }
+}
+
 function sailRefreshGateVisuals(): void {
   sailGateVisuals.forEach(v => {
     const open = sailIsAreaOpen(sailAreaById(v.def.toAreaId));
     v.ringMat.color.setHex(open ? 0x9fe8ff : 0x8a8f98);
     v.ringMat.opacity = open ? 0.75 : 0.4;
+    // 開いたゲートは光の柱と光の玉、閉じたゲートはバリアを見せる
+    if (v.pillar) v.pillar.visible = open;
+    if (v.orb) v.orb.visible = open;
+    if (v.barrier) v.barrier.visible = !open;
+    sailRefreshGateLabel(v);
   });
 }
 
@@ -2033,6 +2379,8 @@ function startSailing(): void {
 function endSailingMode(restoreHeroToPort: boolean): void {
   if (!sailingActive) return;
   sailingActive = false;
+  // 海図が開いたまま航行が終わる経路でも、画面に残さない
+  if (sailChartOpen) closeSeaChart();
   sailTransitioning = false;
   seaBattlePending = false;
   sailSpeed = 0;
@@ -2115,6 +2463,11 @@ function sailReturnToPort(): void {
 /** 海域間ゲートを通って隣の海域へ出る (無料・無処理) */
 function sailTravelThroughGate(gate: SailGateDef): void {
   if (!sailingActive || sailTransitioning) return;
+  // 海図の行き先がこのゲートだったら、くぐった時点で到着として消す
+  if (sailChartTarget && sailChartTarget.kind === 'gate'
+    && sailChartTarget.areaId === gate.areaId && sailChartTarget.toAreaId === gate.toAreaId) {
+    sailChartTarget = null;
+  }
   sailCancelSeaFishing();
   sailTransitioning = true;
   sailFadeToBlack(350);
@@ -2165,6 +2518,10 @@ function sailLandAtPort(port: SailPortDef): void {
   // 胃袋が空で入場できなくても、島を見つけた事実は残り、次からは
   // ステージ選択 (ファストトラベル) で同じ門番にかかるだけになる。
   markSailPortVisited(port.stageNo);
+  // 海図の行き先がこの島だったら、上陸で到着として消す
+  if (sailChartTarget && sailChartTarget.kind === 'port' && sailChartTarget.stageNo === port.stageNo) {
+    sailChartTarget = null;
+  }
   if (typeof saveGame === 'function') saveGame(false);
 
   if (typeof (window as any).prepareStageEntryDeparture === 'function'
@@ -3050,27 +3407,36 @@ function updateSailing(dt: number): void {
   }
 
   // --- 海域間ゲート (開いているゲートに触れたら遷移) ---
+  // 2026/12/07 修正: 閉じたゲートは障害物として船を押し返す (中心から6.3以上離れる) ため、
+  // 接触距離 (5.5) で判定していた従来の案内トーストは一度も出なかった。
+  // 閉じたゲートは少し離れた位置から解放条件を案内する。
+  // また、海図などのモーダルで入力が止まっている間は、海流で流されても遷移しない。
   let traveled = false;
-  if (!sailTransitioning && !seaBattlePending && !seaBattleActive && now >= sailGateCooldownUntil) {
+  if (!blocked && !sailTransitioning && !seaBattlePending && !seaBattleActive && now >= sailGateCooldownUntil) {
     for (const gate of SAIL_GATES.filter(gt => gt.areaId === sailCurrentAreaId)) {
       const d = Math.hypot(boat.position.x - gate.x, boat.position.z - gate.z);
       if (d > SAIL_GATE_RADIUS) continue;
       if (sailIsAreaOpen(sailAreaById(gate.toAreaId))) {
         sailTravelThroughGate(gate);
         traveled = true;
-      } else if (now - sailGateToastAt > 4000) {
-        sailGateToastAt = now;
-        const need = sailAreaById(gate.toAreaId).unlockStageNo;
-        if (typeof showToast === 'function') {
-          showToast(`この先の海は まだ開いていない…… (ステージ${need}を 解放すると 進めるよ)`);
-        }
       }
       break;
     }
   }
+  if (!blocked && !traveled) {
+    const near = sailNearestGates(boat.position.x, boat.position.z, sailCurrentAreaId, SAIL_GATES,
+      areaId => sailIsAreaOpen(sailAreaById(areaId)));
+    if (near.closed && near.closed.dist < SAIL_GATE_NOTICE_RADIUS && now - sailGateToastAt > 4000) {
+      sailGateToastAt = now;
+      const need = sailAreaById(near.closed.gate.toAreaId).unlockStageNo;
+      if (typeof showToast === 'function') {
+        showToast(`この先の「${near.closed.gate.label}」は まだ開いていない…… (ステージ${need}を 解放すると 進めるよ)`);
+      }
+    }
+  }
 
   // --- ステージ11の発見 (近づくと霧のむこうに島影が現れる) ---
-  if (sailCurrentAreaId === 3 && !sailIsStage11Visible()) {
+  if (!blocked && sailCurrentAreaId === 3 && !sailIsStage11Visible()) {
     const p11 = sailPortByStage(11);
     if (p11 && Math.hypot(boat.position.x - p11.x, boat.position.z - p11.z) < 34) {
       sailStage11Revealed = true;
@@ -3086,7 +3452,7 @@ function updateSailing(dt: number): void {
 
   // --- 漂流物 (触れたら拾う) ---
   sailUpdateDrifts(now);
-  if (!traveled) {
+  if (!blocked && !traveled) {
     for (const state of sailDriftStates) {
       if (state.taken || state.def.areaId !== sailCurrentAreaId) continue;
       if (Math.hypot(boat.position.x - state.x, boat.position.z - state.z) <= SAIL_DRIFT_RADIUS) {
@@ -3099,7 +3465,12 @@ function updateSailing(dt: number): void {
   // --- 見た目のアニメーション (ゲート・海流・魚影・ウキ・跳ねる魚) ---
   sailGateVisuals.forEach(v => {
     if (v.def.areaId !== sailCurrentAreaId) return;
-    if (sailIsAreaOpen(sailAreaById(v.def.toAreaId))) v.swirl.rotation.y -= dt * 1.6;
+    if (sailIsAreaOpen(sailAreaById(v.def.toAreaId))) {
+      v.swirl.rotation.y -= dt * 1.6;
+      // 光の柱はゆっくり明滅し、光の玉は上下に浮かぶ (遠くからでも目印になる)
+      if (v.pillarMat) v.pillarMat.opacity = 0.24 + Math.sin(sailTime * 2.0 + v.phase) * 0.07;
+      if (v.orb) v.orb.position.y = 6.2 + Math.sin(sailTime * 1.4 + v.phase) * 0.5;
+    }
   });
   sailCurrentVisuals.forEach(v => {
     if (v.def.areaId !== sailCurrentAreaId) return;
@@ -3197,30 +3568,89 @@ function updateSailing(dt: number): void {
   }
 }
 
-/** HUDの行き先表示: 今の海域名と、一番近い島の名前と距離感を出す */
-function sailUpdateHudLabel(bx: number, bz: number): void {
-  const label = document.getElementById('sailing-dest-label');
-  if (!label) return;
+/**
+ * HUDの行き先案内 (2026/12/07 追加): 海図で選んだ行き先を最優先にし、
+ * 次に近い閉じたゲート、開いたゲートと一番近い島のうち近い方を、
+ * 画面基準の矢印と距離で出す。行き先に着いたら arrived を返す。
+ */
+function sailHudGuidance(
+  bx: number, bz: number, camYaw: number, areaId: number,
+  target: SailChartTarget | null,
+  ports: SailPortDef[],
+  gates: SailGateDef[],
+  isOpen: (areaId: number) => boolean,
+  isVisited: (stageNo: number) => boolean,
+  stage11Visible: boolean,
+  homeDock: { x: number; z: number }
+): { text: string; arrived: boolean } {
+  const arrowTo = (tx: number, tz: number) =>
+    sailBearingArrow(sailAngleDiff(camYaw, sailBearingTo(bx, bz, tx, tz)));
+  // 海図で選んだ行き先
+  if (target) {
+    const point = sailChartTargetPoint(target, areaId, ports, gates, homeDock);
+    if (point) {
+      const dist = Math.hypot(bx - point.x, bz - point.z);
+      const arrived = target.areaId === areaId && dist <= point.arriveRadius;
+      const shown = Math.max(0, Math.round(dist - point.shoreAdjust));
+      return { text: `🧭 ${point.name} ${arrowTo(point.x, point.z)} あと${shown}m`, arrived };
+    }
+  }
+  const near = sailNearestGates(bx, bz, areaId, gates, isOpen);
+  // 近い閉じたゲートは、解放条件つきで知らせる (開いていないことが分かりにくい、への対応)
+  if (near.closed && near.closed.dist < 24) {
+    const toArea = sailAreaById(near.closed.gate.toAreaId);
+    return {
+      text: `🔒 ${toArea.name}へのゲート ${arrowTo(near.closed.gate.x, near.closed.gate.z)} あと${Math.round(near.closed.dist)}m・ステージ${toArea.unlockStageNo}で開く`,
+      arrived: false,
+    };
+  }
+  // 一番近い島 (伏せた島は名前も距離も出さない)
   let best: SailPortDef | null = null;
   let bestDist = Infinity;
-  SAIL_PORTS.filter(p => p.areaId === sailCurrentAreaId).forEach(port => {
-    if (port.kind === 'hidden' && !sailIsStage11Visible()) return; // 伏せた島は名前も距離も出さない
+  ports.filter(p => p.areaId === areaId).forEach(port => {
+    if (port.kind === 'hidden' && !stage11Visible) return;
     const d = Math.hypot(bx - port.x, bz - port.z);
     if (d < bestDist) { bestDist = d; best = port; }
   });
-  const area = sailAreaById(sailCurrentAreaId);
+  const islandShoreDist = best ? Math.max(0, bestDist - (best as SailPortDef).landRadius) : Infinity;
+  // 開いたゲートの方が島より近ければ、ゲートへの案内を出す
+  if (near.open && near.open.dist < islandShoreDist) {
+    const toArea = sailAreaById(near.open.gate.toAreaId);
+    return {
+      text: `🌊 ${toArea.name}へのゲート ${arrowTo(near.open.gate.x, near.open.gate.z)} あと${Math.round(near.open.dist)}m`,
+      arrived: false,
+    };
+  }
+  if (!best) {
+    return { text: `🧭 ${sailAreaById(areaId).name}`, arrived: false };
+  }
+  const port: SailPortDef = best;
+  const visitedMark = isVisited(port.stageNo) ? '' : '（未発見）';
+  return {
+    text: `🧭 ${port.name}${visitedMark} ${arrowTo(port.x, port.z)} あと${Math.round(islandShoreDist)}m`,
+    arrived: false,
+  };
+}
+
+/** HUDの行き先表示: 海図の行き先／ゲート／一番近い島を、矢印と距離で出す */
+function sailUpdateHudLabel(bx: number, bz: number): void {
+  const label = document.getElementById('sailing-dest-label');
+  if (!label) return;
+  const guidance = sailHudGuidance(
+    bx, bz, sailCamYaw, sailCurrentAreaId, sailChartTarget,
+    SAIL_PORTS, SAIL_GATES,
+    areaId => sailIsAreaOpen(sailAreaById(areaId)),
+    isSailPortVisited,
+    sailIsStage11Visible(),
+    SAIL_HOME_DOCK
+  );
+  if (guidance.arrived) sailChartTarget = null;
   // 敵船が近いときは警告を添える (2026/12/06)
   const enemyNear = sailEnemyShips.some(s => s.def.areaId === sailCurrentAreaId && s.mode === 'patrol'
     && Math.hypot(bx - s.x, bz - s.z) < 32);
   const enemyMark = enemyNear ? ' ・ ⚠ てき船が 近い！' : '';
-  if (!best) {
-    label.textContent = `🧭 ${area.name}${enemyMark}`;
-    return;
-  }
-  const port: SailPortDef = best;
-  const visitedMark = isSailPortVisited(port.stageNo) ? '' : '（未発見）';
-  // 2026/12/06: 前方視界を塞がないよう、島名と距離だけの短い表示にする (敵船の警告は残す)
-  label.textContent = `🧭 ${port.name}${visitedMark} あと${Math.max(0, Math.round(bestDist - port.landRadius))}m${enemyMark}`;
+  // 2026/12/06: 前方視界を塞がないよう、名前と距離だけの短い表示にする (敵船の警告は残す)
+  label.textContent = `${guidance.text}${enemyMark}`;
 }
 
 /* ---------------------------------------------------------
@@ -3279,6 +3709,386 @@ function refreshSailDepartButton(): void {
 }
 
 /* ---------------------------------------------------------
+   海域解放のお知らせ (2026/12/07 追加)
+   新しい海域が開いた瞬間 (連動ステージの解放) には出さず、島に戻って
+   クリア演出・リザルト・会話が終わった「空いた瞬間」にモーダルで知らせる。
+   お知らせ済み海域はセーブに残し、二重に出さない。
+--------------------------------------------------------- */
+function sailPendingAreaNotices(): SailAreaDef[] {
+  if (!isSailingFeatureOn()) return [];
+  return sailAreasToAnnounce(SAIL_AREAS, sailIsAreaOpen, sailAnnouncedAreas);
+}
+
+/** お知らせを出してよい場面か (島にいて、演出・会話・他の画面と重ならないとき) */
+function sailCanShowAreaNotice(): boolean {
+  if (!isSailingFeatureOn()) return false;
+  if (sailingActive || sailTransitioning) return false;
+  if (typeof dialogueOpen !== 'undefined' && dialogueOpen) return false;
+  if (typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen) return false;
+  if ((window as any).pendingStageClearCelebration) return false;
+  const celebration = document.getElementById('stage-clear-celebration');
+  if (celebration && celebration.classList.contains('show')) return false;
+  if (typeof isAnyOverlayVisible === 'function' && isAnyOverlayVisible()) return false;
+  const title = document.getElementById('title-screen');
+  if (title && getComputedStyle(title).display !== 'none') return false;
+  const stageSelect = document.getElementById('stage-select-screen');
+  if (stageSelect && getComputedStyle(stageSelect).display !== 'none') return false;
+  const battle = document.getElementById('battle-overlay');
+  if (battle && getComputedStyle(battle).display !== 'none') return false;
+  const io = document.getElementById('island-overlay');
+  if (!io || io.style.display === 'none') return false;
+  return true;
+}
+
+function sailEnsureAreaNoticeWatcher(): void {
+  if (sailAreaNoticeTimer !== null) return;
+  if (typeof window === 'undefined' || typeof window.setInterval !== 'function') return;
+  if (!sailPendingAreaNotices().length) return;
+  sailAreaNoticeTimer = window.setInterval(sailAreaNoticeTick, 500);
+}
+
+function sailAreaNoticeTick(): void {
+  const pending = sailPendingAreaNotices();
+  if (!pending.length) {
+    if (sailAreaNoticeTimer !== null) { window.clearInterval(sailAreaNoticeTimer); sailAreaNoticeTimer = null; }
+    return;
+  }
+  if (!sailCanShowAreaNotice()) return;
+  if (sailAreaNoticeTimer !== null) { window.clearInterval(sailAreaNoticeTimer); sailAreaNoticeTimer = null; }
+  sailShowAreaOpenNotice(pending[0]!);
+}
+
+function sailShowAreaOpenNotice(area: SailAreaDef): void {
+  sailAnnouncedAreas.add(area.id);
+  if (typeof saveGame === 'function') saveGame(false);
+  const title = document.getElementById('sea-area-notice-title');
+  const body = document.getElementById('sea-area-notice-body');
+  const fromArea = sailAreaById(area.id - 1);
+  const gate = SAIL_GATES.find(g => g.toAreaId === area.id && g.areaId === area.id - 1);
+  const dirWord = gate ? sailCompassWord(gate.x - fromArea.cx, gate.z - fromArea.cz) : '東';
+  if (title) title.textContent = '🌊 新しい海域が開いた！';
+  if (body) {
+    body.innerHTML = `「${area.name}」へ行けるようになったよ。<br>`
+      + `港から船で出航して、「${fromArea.name}」の${dirWord}にある光の柱のゲートを目指そう。<br>`
+      + '海図で場所を確かめられるよ。';
+  }
+  if (typeof SFX !== 'undefined' && typeof SFX.fanfare === 'function') SFX.fanfare();
+  openModal('sea-area-notice-modal');
+}
+
+function sailCloseAreaOpenNotice(): void {
+  closeModal('sea-area-notice-modal');
+  // 続けて開いた海域があれば、次も知らせる
+  sailEnsureAreaNoticeWatcher();
+}
+
+/** ステージ解放の瞬間に battle-commands.ts から呼ばれる (お知らせの見張りを始める) */
+function sailOnStageUnlocked(): void {
+  sailEnsureAreaNoticeWatcher();
+}
+
+/* ---------------------------------------------------------
+   海図 (2026/12/07 追加)
+   4海域を横に並べたパネルで描く。発見済みの島は名前つき、未発見は
+   「？」だけ (ステージ11は姿が見えるまで出さない)。島やゲートを
+   タップすると航行HUDの行き先になる (自動操船はしない)。
+   開いている間は他のモーダルと同じく航行入力が止まり、船は減速して
+   止まる。敵船も止まるので、読んでいる間に戦闘が始まることはない。
+--------------------------------------------------------- */
+function sailChartShipState(): { areaId: number; x: number; z: number } {
+  const boat = sailBoat();
+  if (sailingActive && boat) {
+    return { areaId: sailCurrentAreaId, x: boat.position.x, z: boat.position.z };
+  }
+  return { areaId: 1, x: SAIL_HOME_DOCK.x, z: SAIL_HOME_DOCK.z };
+}
+
+function sailChartCssColor(hex: number): string {
+  return `#${hex.toString(16).padStart(6, '0')}`;
+}
+
+function sailChartRoundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number): void {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y); ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r); ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h); ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r); ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
+
+function sailDrawSeaChart(): void {
+  const canvas = document.getElementById('sea-chart-canvas') as HTMLCanvasElement | null;
+  if (!canvas) return;
+  const cssW = canvas.clientWidth;
+  if (cssW <= 0) return;
+  const gap = 8;
+  const headerH = 24;
+  const panelW = (cssW - gap * (SAIL_AREAS.length + 1)) / SAIL_AREAS.length;
+  const cssH = Math.round(panelW + headerH + gap * 2 + 8);
+  canvas.style.height = `${cssH}px`;
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  canvas.width = Math.round(cssW * dpr);
+  canvas.height = Math.round(cssH * dpr);
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  ctx.scale(dpr, dpr);
+  const panels = sailChartLayout(cssW, cssH);
+  const ship = sailChartShipState();
+  sailChartMarkers = sailChartBuildMarkers(
+    panels, sailVisitedPorts, sailIsStage11Visible(),
+    areaId => sailIsAreaOpen(sailAreaById(areaId)), ship
+  );
+  const seaTints = ['#cdeefb', '#b5e2f6', '#9fd2ee', '#84bce4'];
+  const ink = '#3a2a20';
+  // パネル (海域の範囲)
+  panels.forEach(panel => {
+    const area = sailAreaById(panel.areaId);
+    const open = sailIsAreaOpen(area);
+    const isCurrent = panel.areaId === ship.areaId;
+    sailChartRoundRect(ctx, panel.x, panel.y, panel.w, panel.h, 8);
+    ctx.fillStyle = seaTints[panel.areaId - 1] || '#b5e2f6';
+    ctx.fill();
+    ctx.strokeStyle = isCurrent ? '#e8a020' : ink;
+    ctx.lineWidth = isCurrent ? 3 : 1.5;
+    ctx.stroke();
+    // 海域名 (未解放は鍵つき)
+    ctx.fillStyle = ink;
+    ctx.font = 'bold 13px "M PLUS Rounded 1c", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(open ? area.name : `🔒 ${area.name}`, panel.x + panel.w / 2, panel.y + panel.headerH / 2 + 1);
+    if (!open) {
+      const rect = sailChartMapRect(panel);
+      ctx.fillStyle = 'rgba(23,28,46,0.42)';
+      ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
+    }
+  });
+  // ゲート同士を結ぶ破線 (隣の海域へのつながり)
+  ctx.strokeStyle = 'rgba(31,127,193,0.55)';
+  ctx.lineWidth = 2;
+  ctx.setLineDash([4, 4]);
+  SAIL_GATES.forEach(gate => {
+    if (gate.toAreaId <= gate.areaId) return;
+    const a = sailChartMarkers.find(m => m.kind === 'gate' && m.areaId === gate.areaId && m.toAreaId === gate.toAreaId);
+    const b = sailChartMarkers.find(m => m.kind === 'gate' && m.areaId === gate.toAreaId && m.toAreaId === gate.areaId);
+    if (!a || !b) return;
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(b.x, b.y);
+    ctx.stroke();
+  });
+  ctx.setLineDash([]);
+  const portByNo = (no: number) => SAIL_PORTS.find(p => p.stageNo === no);
+  // 港
+  sailChartMarkers.filter(m => m.kind === 'port').forEach(m => {
+    const port = portByNo(m.stageNo);
+    ctx.beginPath();
+    ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
+    if (m.visited && port) {
+      ctx.fillStyle = sailChartCssColor(port.landColor);
+      ctx.fill();
+      ctx.strokeStyle = sailChartCssColor(port.sandColor);
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.font = 'bold 11px "M PLUS Rounded 1c", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+      ctx.lineWidth = 3;
+      const ly = m.y - m.r - 8 < 30 ? m.y + m.r + 9 : m.y - m.r - 8;
+      ctx.strokeText(m.name || '', m.x, ly);
+      ctx.fillStyle = ink;
+      ctx.fillText(m.name || '', m.x, ly);
+    } else {
+      ctx.fillStyle = '#9aa0a8';
+      ctx.fill();
+      ctx.strokeStyle = ink;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 12px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('？', m.x, m.y + 1);
+    }
+  });
+  // 拠点の島
+  sailChartMarkers.filter(m => m.kind === 'home').forEach(m => {
+    ctx.font = '15px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('⚓', m.x, m.y);
+    ctx.font = 'bold 11px "M PLUS Rounded 1c", sans-serif';
+    ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+    ctx.lineWidth = 3;
+    ctx.strokeText('拠点の島', m.x, m.y + m.r + 8);
+    ctx.fillStyle = ink;
+    ctx.fillText('拠点の島', m.x, m.y + m.r + 8);
+  });
+  // ゲート
+  sailChartMarkers.filter(m => m.kind === 'gate').forEach(m => {
+    ctx.beginPath();
+    ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
+    if (m.open) {
+      ctx.fillStyle = 'rgba(87,216,255,0.35)';
+      ctx.fill();
+      ctx.strokeStyle = '#1f7fc1';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(m.x, m.y, m.r - 3.5, 0, Math.PI * 2);
+      ctx.strokeStyle = '#57d8ff';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      // 行き先の向き (東の海域へは右、西へは左)
+      const dir = m.toAreaId > m.areaId ? 1 : -1;
+      ctx.beginPath();
+      ctx.moveTo(m.x + dir * 4.5, m.y);
+      ctx.lineTo(m.x - dir * 3, m.y - 3.5);
+      ctx.lineTo(m.x - dir * 3, m.y + 3.5);
+      ctx.closePath();
+      ctx.fillStyle = '#1f7fc1';
+      ctx.fill();
+    } else {
+      ctx.fillStyle = 'rgba(154,160,168,0.4)';
+      ctx.fill();
+      ctx.strokeStyle = '#6b7078';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.font = '11px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('🔒', m.x, m.y + 1);
+    }
+    const need = sailAreaById(m.toAreaId).unlockStageNo;
+    ctx.font = 'bold 10px "M PLUS Rounded 1c", sans-serif';
+    ctx.textBaseline = 'middle';
+    ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+    ctx.lineWidth = 3;
+    const label = m.open ? `${m.name}へ` : `ステージ${need}`;
+    // ラベルはパネルの内側へ寄せ、隣のパネルのラベルと重ならないようにする
+    const east = m.toAreaId > m.areaId;
+    ctx.textAlign = east ? 'right' : 'left';
+    const lx = east ? m.x - m.r - 4 : m.x + m.r + 4;
+    ctx.strokeText(label, lx, m.y);
+    ctx.fillStyle = ink;
+    ctx.fillText(label, lx, m.y);
+  });
+  // 未解放海域の解放条件 (パネルの下部。マーカーと重ならない位置)
+  panels.forEach(panel => {
+    const area = sailAreaById(panel.areaId);
+    if (sailIsAreaOpen(area)) return;
+    const rect = sailChartMapRect(panel);
+    ctx.font = 'bold 12px "M PLUS Rounded 1c", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+    ctx.lineWidth = 3;
+    const text = `ステージ${area.unlockStageNo}を解放すると開く`;
+    ctx.strokeText(text, rect.x + rect.w / 2, rect.y + rect.h - 12);
+    ctx.fillStyle = ink;
+    ctx.fillText(text, rect.x + rect.w / 2, rect.y + rect.h - 12);
+  });
+  // 行き先の目印 (金色の輪)
+  if (sailChartTarget) {
+    const t = sailChartTarget;
+    const m = sailChartMarkers.find(mm =>
+      (t.kind === 'gate' && mm.kind === 'gate' && mm.areaId === t.areaId && mm.toAreaId === t.toAreaId)
+      || (t.kind === 'port' && t.stageNo === 0 && mm.kind === 'home')
+      || (t.kind === 'port' && t.stageNo !== 0 && mm.kind === 'port' && mm.stageNo === t.stageNo));
+    if (m) {
+      ctx.beginPath();
+      ctx.arc(m.x, m.y, m.r + 5, 0, Math.PI * 2);
+      ctx.strokeStyle = '#e8a020';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+    }
+  }
+  // 自船
+  sailChartMarkers.filter(m => m.kind === 'ship').forEach(m => {
+    ctx.beginPath();
+    ctx.moveTo(m.x, m.y);
+    ctx.lineTo(m.x + Math.sin(sailHeading) * 13, m.y + Math.cos(sailHeading) * 13);
+    ctx.strokeStyle = '#e8542a';
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+    ctx.font = '17px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('⛵', m.x, m.y);
+  });
+  // 北の向き (右下の隅。海域名と重ならない位置)
+  ctx.fillStyle = ink;
+  ctx.font = 'bold 11px sans-serif';
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('北 ↑', cssW - 12, cssH - 14);
+  sailUpdateChartFooter();
+}
+
+function sailUpdateChartFooter(): void {
+  const label = document.getElementById('sea-chart-target-label');
+  const clearBtn = document.getElementById('btn-sea-chart-clear') as HTMLButtonElement | null;
+  if (label) {
+    label.textContent = sailChartTarget
+      ? `行き先：${sailChartTarget.name}（航行中に矢印で案内するよ）`
+      : '島やゲートをタップすると、行き先の目印になるよ';
+  }
+  if (clearBtn) clearBtn.style.display = sailChartTarget ? '' : 'none';
+}
+
+function openSeaChart(): void {
+  if (!isSailingFeatureOn()) return;
+  if (!isSailingUnlocked()) {
+    if (typeof showToast === 'function') showToast('船移動は ステージ1をクリアすると 解放されるよ');
+    return;
+  }
+  sailChartOpen = true;
+  openModal('sea-chart-modal');
+  sailDrawSeaChart();
+  const closeBtn = document.getElementById('btn-sea-chart-close') as HTMLButtonElement | null;
+  if (closeBtn) closeBtn.focus();
+}
+
+function closeSeaChart(): void {
+  sailChartOpen = false;
+  closeModal('sea-chart-modal');
+}
+
+function sailChartCanvasTap(clientX: number, clientY: number): void {
+  const canvas = document.getElementById('sea-chart-canvas') as HTMLCanvasElement | null;
+  if (!canvas) return;
+  const rect = canvas.getBoundingClientRect();
+  const x = clientX - rect.left;
+  const y = clientY - rect.top;
+  let best: SailChartMarker | null = null;
+  let bestDist = Infinity;
+  sailChartMarkers.forEach(m => {
+    if (m.kind === 'ship') return;
+    const d = Math.hypot(x - m.x, y - m.y);
+    if (d <= Math.max(m.r + 8, 20) && d < bestDist) { bestDist = d; best = m; }
+  });
+  if (!best) return;
+  const target = sailChartTargetFromMarker(best);
+  if (!target) return;
+  const same = sailChartTarget
+    && sailChartTarget.kind === target.kind
+    && sailChartTarget.stageNo === target.stageNo
+    && sailChartTarget.toAreaId === target.toAreaId
+    && sailChartTarget.areaId === target.areaId;
+  sailChartTarget = same ? null : target;
+  if (typeof SFX !== 'undefined' && typeof SFX.cursor === 'function') SFX.cursor();
+  if (typeof showToast === 'function') {
+    showToast(sailChartTarget ? `行き先：${sailChartTarget.name}` : '行き先を消したよ');
+  }
+  sailDrawSeaChart();
+}
+
+/* ---------------------------------------------------------
    公開API
 --------------------------------------------------------- */
 function isSailingActive(): boolean { return sailingActive; }
@@ -3329,6 +4139,23 @@ function getSailLayout(): any {
 }));
 /** E2E・デバッグ用: 海上戦闘中かどうか */
 (window as any).isSeaBattleActive = () => seaBattleActive;
+// 2026/12/07 追加: 海図と海域解放のお知らせ
+(window as any).openSeaChart = openSeaChart;
+(window as any).closeSeaChart = closeSeaChart;
+(window as any).sailOnStageUnlocked = sailOnStageUnlocked;
+/** E2E・デバッグ用: 海図マーカーと行き先 */
+(window as any).getSailChartMarkers = (): SailChartMarker[] => sailChartMarkers;
+(window as any).getSailChartTarget = (): SailChartTarget | null => sailChartTarget;
+(window as any).getSailHudGuidance = (): { text: string; arrived: boolean } => {
+  const boat = sailBoat();
+  return sailHudGuidance(
+    boat ? boat.position.x : 0, boat ? boat.position.z : 0,
+    sailCamYaw, sailCurrentAreaId, sailChartTarget,
+    SAIL_PORTS, SAIL_GATES,
+    areaId => sailIsAreaOpen(sailAreaById(areaId)),
+    isSailPortVisited, sailIsStage11Visible(), SAIL_HOME_DOCK
+  );
+};
 
 // 「港にもどる」ボタン (航行中の非常手段。詰み防止のため常時出しておく)
 const btnSailReturnEl = document.getElementById('btn-sail-return');
@@ -3338,6 +4165,82 @@ if (btnSailReturnEl) {
     sailReturnToPort();
   });
 }
+
+// 2026/12/07 追加: 海図ボタン (航行HUDと島のメニュー) と海域解放のお知らせの配線
+const btnSailChartEl = document.getElementById('btn-sail-chart');
+if (btnSailChartEl) {
+  btnSailChartEl.addEventListener('click', e => {
+    e.stopPropagation();
+    openSeaChart();
+  });
+}
+const btnOpenSeaChartEl = document.getElementById('btn-open-sea-chart');
+if (btnOpenSeaChartEl) {
+  btnOpenSeaChartEl.addEventListener('click', e => {
+    e.stopPropagation();
+    openSeaChart();
+  });
+}
+const seaChartCanvasEl = document.getElementById('sea-chart-canvas');
+if (seaChartCanvasEl) {
+  seaChartCanvasEl.addEventListener('click', e => {
+    e.stopPropagation();
+    sailChartCanvasTap((e as MouseEvent).clientX, (e as MouseEvent).clientY);
+  });
+}
+const seaChartModalEl = document.getElementById('sea-chart-modal');
+if (seaChartModalEl) {
+  seaChartModalEl.addEventListener('click', e => {
+    if (e.target === seaChartModalEl) closeSeaChart();
+  });
+}
+const btnSeaChartCloseEl = document.getElementById('btn-sea-chart-close');
+if (btnSeaChartCloseEl) {
+  btnSeaChartCloseEl.addEventListener('click', e => {
+    e.stopPropagation();
+    closeSeaChart();
+  });
+}
+const btnSeaChartClearEl = document.getElementById('btn-sea-chart-clear');
+if (btnSeaChartClearEl) {
+  btnSeaChartClearEl.addEventListener('click', e => {
+    e.stopPropagation();
+    sailChartTarget = null;
+    sailDrawSeaChart();
+  });
+}
+const btnSeaNoticeCloseEl = document.getElementById('btn-sea-area-notice-close');
+if (btnSeaNoticeCloseEl) {
+  btnSeaNoticeCloseEl.addEventListener('click', e => {
+    e.stopPropagation();
+    sailCloseAreaOpenNotice();
+  });
+}
+const btnSeaNoticeChartEl = document.getElementById('btn-sea-area-notice-chart');
+if (btnSeaNoticeChartEl) {
+  btnSeaNoticeChartEl.addEventListener('click', e => {
+    e.stopPropagation();
+    closeModal('sea-area-notice-modal');
+    openSeaChart();
+  });
+}
+const seaNoticeModalEl = document.getElementById('sea-area-notice-modal');
+if (seaNoticeModalEl) {
+  seaNoticeModalEl.addEventListener('click', e => {
+    if (e.target === seaNoticeModalEl) sailCloseAreaOpenNotice();
+  });
+}
+window.addEventListener('resize', () => {
+  if (sailChartOpen) sailDrawSeaChart();
+});
+document.addEventListener('keydown', e => {
+  if (!sailChartOpen) return;
+  if (e.key === 'Escape' || e.key === 'x' || e.key === 'X') {
+    e.preventDefault();
+    e.stopPropagation();
+    closeSeaChart();
+  }
+}, true);
 
 // 釣りのリング表示をタップしても「あわせ」になるように (スマホ対策)。
 // 島の釣り側のリスナーは島の fishingState を見るので、海上釣りではこちらが受ける。

@@ -157,6 +157,7 @@
   --c-blue-800: rgb(49,85,101);  /* ×6 */
   --c-blue-900: rgb(33,68,90);  /* ×3 */
   --c-sky-400: rgb(107,184,255);  /* 行動順タイムライン: 味方の色 */
+  --c-sea-chart-bg: rgb(234,247,253);  /* 海図キャンバスの下地 */
   --c-red-450: rgb(255,91,105);  /* 行動順タイムライン: 敵の色 */
   --c-navy-950: rgb(22,24,34);  /* 行動順タイムライン: NOWタグの文字 */
   /* violet */
@@ -2477,6 +2478,17 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
 #btn-sail-return {
   position: absolute;
   top: calc(max(14px, env(safe-area-inset-top)) + 80px);
+  right: max(10px, env(safe-area-inset-right));
+  pointer-events: auto;
+  font-size: 13px;
+  font-weight: 800;
+  padding: 8px 16px;
+  border-radius: 999px;
+}
+/* 海図ボタン (2026/12/07 追加): 帰港ボタンの下、右上の隅に置く */
+#btn-sail-chart {
+  position: absolute;
+  top: calc(max(14px, env(safe-area-inset-top)) + 122px);
   right: max(10px, env(safe-area-inset-right));
   pointer-events: auto;
   font-size: 13px;
@@ -5438,6 +5450,61 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
   width: min(430px, calc(100vw - 24px));
   max-height: 88vh;
   overflow-y: auto;
+}
+
+/* 海図と海域解放のお知らせ (2026/12/07 追加)。
+   海図は4海域を横に並べるので、通常のモーダルより横に広く取る。
+   スマホ横持ち (844×390) でも島名が読める大きさにする。 */
+#sea-chart-box {
+  width: min(880px, calc(100vw - 20px));
+  max-height: 94vh;
+  overflow-y: auto;
+  padding: 14px 16px 12px;
+}
+#sea-chart-canvas {
+  display: block;
+  width: 100%;
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+  background: var(--c-sea-chart-bg);
+  touch-action: manipulation;
+}
+#sea-chart-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 10px;
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--ink);
+}
+#btn-sea-chart-clear {
+  flex-shrink: 0;
+  font-size: 13px;
+  font-weight: 800;
+  padding: 6px 14px;
+  border-radius: 999px;
+}
+#btn-sea-chart-close {
+  margin-top: 10px;
+}
+#sea-area-notice-box {
+  width: min(430px, calc(100vw - 24px));
+  text-align: center;
+}
+#sea-area-notice-body {
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.7;
+  color: var(--ink);
+  margin: 8px 0 14px;
+}
+#sea-area-notice-actions {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+  flex-wrap: wrap;
 }
 
 #ship-parts-coins {

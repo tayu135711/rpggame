@@ -1126,8 +1126,16 @@ async function sailingFlow(page, size, insetsApplied, extra = {}) {
   await waitFor(page, '航行開始', `typeof isSailingActive === 'function' && isSailingActive()`, 120000);
   await record(page, size, insetsApplied, 'sailing', '#sailing-hud', { canvasSel: '#island-canvas', occupancy: true, ...extra });
   const b0 = await ev(page, () => { const b = sailBoat(); return { x: b.position.x, z: b.position.z }; });
-  await joystickDrag(page, size, 0, -1, 1600);
-  const b1 = await ev(page, () => { const b = sailBoat(); return { x: b.position.x, z: b.position.z }; });
+  /* ソフトウェア描画ではゲーム内時間が実時間よりかなり遅く進むため、移動を確認できるまで保持し続ける */
+  let b1 = b0;
+  for (const [dx, dy] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) {
+    for (let hold = 0; hold < 8; hold++) {
+      await joystickDrag(page, size, dx, dy, 4000);
+      b1 = await ev(page, () => { const b = sailBoat(); return { x: b.position.x, z: b.position.z }; });
+      if (Math.hypot(b1.x - b0.x, b1.z - b0.z) > 0.5) break;
+    }
+    if (Math.hypot(b1.x - b0.x, b1.z - b0.z) > 0.5) break;
+  }
   const moved = Math.hypot(b1.x - b0.x, b1.z - b0.z) > 0.5;
   const rec = report.sizes[size.name].screens.at(-1);
   rec.boat = { before: b0, after: b1, moved };

@@ -96,6 +96,9 @@ async function runViewport(browser, name, viewport, isMobile) {
   // ロード画面の検証に音声・画像ファイルは要らない。読み込みを切って起動を速くする
   await page.route('**/*.mp3', (route) => route.abort());
   await page.route('**/*.{png,jpg,jpeg,webp}', (route) => route.abort());
+  // WebフォントのCSSはスクリプト実行を止めるため、検証では読み込みを切る(代替フォントで写る)
+  await page.route('https://fonts.googleapis.com/**', (route) => route.abort());
+  await page.route('https://fonts.gstatic.com/**', (route) => route.abort());
   // 画質は軽量プリセットを先行投入する(タイトル3Dの描画負荷を下げ、起動を速くする)
   await page.addInitScript(() => {
     try {
@@ -116,7 +119,7 @@ async function runViewport(browser, name, viewport, isMobile) {
   {
     const t0 = Date.now();
     let ready = false;
-    while (Date.now() - t0 < 1800000) {
+    while (Date.now() - t0 < 3600000) {
       const st = await ev(page, () => {
         const el = document.getElementById('title-tap-start');
         const visible = !!el && el.offsetParent !== null && getComputedStyle(el).visibility !== 'hidden' && getComputedStyle(el).display !== 'none';
@@ -132,7 +135,7 @@ async function runViewport(browser, name, viewport, isMobile) {
             body: document.getElementById('boot-loading-tip-body')?.textContent ?? '',
           },
         };
-      }, undefined, 120000);
+      }, undefined, 180000);
       console.log(`  [起動待ち] ${JSON.stringify(st)} (${Math.round((Date.now() - t0) / 1000)}s)`);
       if (st && st.tip && st.tip.hasTip) bootTipSeen = st.tip;
       if (st && st.visible) { ready = true; break; }

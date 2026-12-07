@@ -14720,7 +14720,11 @@ body.field-ui-blocked #orientation-hint {
     background: var(--cream);
     box-shadow: 2px 2px 0 var(--ink);
   }
-  #ship-parts-box { width: min(840px, 94vw); padding: 22px 26px; }
+  /* 船カスタマイズ: プレビューを大きくし、性能欄とパーツ一覧も広げる */
+  #ship-parts-box { width: min(1080px, 94vw); padding: 22px 26px; }
+  #ship-parts-main { grid-template-columns: minmax(0, 1fr) 280px; gap: 16px; }
+  #ship-parts-stage { max-height: 52vh; }
+  .ship-part-cards { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
   #sea-chart-box { width: min(1140px, 96vw); }
   #sea-area-notice-box { width: min(560px, 92vw); }
   #chest-loot-box { width: min(580px, 92vw); }

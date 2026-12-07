@@ -475,6 +475,49 @@ console.log('-- チョコの川 --');
   check('川: 流れる速さは2.2(歩き4.8より遅いので逆らって歩ける)', Math.hypot(movedX, movedZ) < 4.8 * 0.5);
   check('川: 初めて乗るとヒントのトーストが出る', toasts.some((t) => t.includes('チョコの川')));
 }
+{
+  // 2026/12/07 追加: 壁際の細い帯でも流れが効くこと(川沿いの抜け道の回帰テスト)。
+  // 以前は流れの行き先を半径0.5で判定していたため、壁までの距離0.4〜0.5の帯では
+  // 流れが止まり、壁に張り付いて歩くと川を避けて通れた。
+  resetRecords();
+  ctx.currentStageNo = 2;
+  spawn(makeGrid(), 0, 0, 'ステージ2 (1かい)');
+  const river = debug().chocoRivers[0];
+  const riverAxis = river.dirX !== 0 ? 'x' : 'z';
+  // 廊下(幅5)の両側の壁を実判定にする。壁の内側の面は川の中心から±2.25
+  const wallRects = riverAxis === 'x' ? [
+    { minX: river.minX - 5, maxX: river.maxX + 5, minZ: river.z - 2.75, maxZ: river.z - 2.25 },
+    { minX: river.minX - 5, maxX: river.maxX + 5, minZ: river.z + 2.25, maxZ: river.z + 2.75 },
+  ] : [
+    { minX: river.x - 2.75, maxX: river.x - 2.25, minZ: river.minZ - 5, maxZ: river.maxZ + 5 },
+    { minX: river.x + 2.25, maxX: river.x + 2.75, minZ: river.minZ - 5, maxZ: river.maxZ + 5 },
+  ];
+  ctx.collidesWithWalls = (x, z, r) => wallRects.some((w) => {
+    const dx = Math.max(w.minX - x, 0, x - w.maxX);
+    const dz = Math.max(w.minZ - z, 0, z - w.maxZ);
+    return dx * dx + dz * dz < r * r;
+  });
+  // 片側の壁に張り付いた位置(壁まで約0.43)。通常移動では壁まで0.4まで寄れる
+  const hug = (side) => riverAxis === 'x'
+    ? setPlayer(river.x, river.z + side * 1.82)
+    : setPlayer(river.x + side * 1.82, river.z);
+  hug(-1);
+  const beforeX = playerPos.x, beforeZ = playerPos.z;
+  for (let i = 0; i < 5; i++) update(0.1);
+  check('川: 片側の壁際の帯でも流される(抜け道にならない)',
+    Math.abs((playerPos.x - beforeX) - river.dirX * 2.2 * 0.5) < 0.05 &&
+    Math.abs((playerPos.z - beforeZ) - river.dirZ * 2.2 * 0.5) < 0.05,
+    `moved=(${playerPos.x - beforeX}, ${playerPos.z - beforeZ})`);
+  // 反対側も同じ
+  hug(1);
+  const beforeX2 = playerPos.x, beforeZ2 = playerPos.z;
+  for (let i = 0; i < 5; i++) update(0.1);
+  check('川: 反対側の壁際の帯でも流される',
+    Math.abs((playerPos.x - beforeX2) - river.dirX * 2.2 * 0.5) < 0.05 &&
+    Math.abs((playerPos.z - beforeZ2) - river.dirZ * 2.2 * 0.5) < 0.05,
+    `moved=(${playerPos.x - beforeX2}, ${playerPos.z - beforeZ2})`);
+  ctx.collidesWithWalls = () => false;
+}
 
 console.log('-- 敵の大群 --');
 {

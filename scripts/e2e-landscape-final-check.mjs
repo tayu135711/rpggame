@@ -1154,6 +1154,20 @@ async function runCore(size, { fresh = false, full = false } = {}) {
       /* 種付け直後は漂着イベントの会話が続いているため、再読み込みして
          種付け済みセーブの「つづきから」で自由な島状態に入り直す */
       await resetToIsland(page, size);
+    } else if (!SAVE_CACHE) {
+      /* 単独実行でセーブがない場合は、はじめから→種付けで島まで進める */
+      await gotoTitle(page);
+      await record(page, size, insetsApplied, 'title', '#title-screen');
+      await openTitleMenu(page);
+      await clickEv(page, '#btn-title-new');
+      const confirmShown = await waitFor(page, 'はじめから確認', `(() => { const el = document.getElementById('generic-confirm-panel'); return !!el && getComputedStyle(el).display !== 'none'; })()`, 20000).then(() => true).catch(() => false);
+      if (confirmShown) await clickEv(page, '#btn-generic-confirm-yes');
+      await waitFor(page, '見た目選択表示', `(() => { const el = document.getElementById('appearance-modal'); return !!el && getComputedStyle(el).display !== 'none'; })()`, 180000);
+      await record(page, size, insetsApplied, 'appearance', '#appearance-modal');
+      await clickEv(page, '#btn-appearance-start');
+      await waitIslandInteractive(page, size, 600000);
+      await seedAndCache(page);
+      await resetToIsland(page, size);
     } else {
       await gotoTitle(page);
       await record(page, size, insetsApplied, 'title', '#title-screen');

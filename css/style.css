@@ -14890,7 +14890,11 @@ body.field-ui-blocked #orientation-hint {
     background: var(--cream);
     box-shadow: 2px 2px 0 var(--ink);
   }
-  #ship-parts-box { width: min(840px, 94vw); padding: 22px 26px; }
+  /* 船カスタマイズ: プレビューを大きくし、性能欄とパーツ一覧も広げる */
+  #ship-parts-box { width: min(1080px, 94vw); padding: 22px 26px; }
+  #ship-parts-main { grid-template-columns: minmax(0, 1fr) 280px; gap: 16px; }
+  #ship-parts-stage { max-height: 52vh; }
+  .ship-part-cards { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
   #sea-chart-box { width: min(1140px, 96vw); }
   #sea-area-notice-box { width: min(560px, 92vw); }
   #chest-loot-box { width: min(580px, 92vw); }
@@ -14899,6 +14903,19 @@ body.field-ui-blocked #orientation-hint {
   #fish-catch-box { width: min(500px, 92vw); }
   .nutrition-note-card { width: min(660px, 92vw); }
   #dialogue-box { width: min(920px, 92vw); padding: 20px 28px 18px; }
+
+  /* ミニマップ拡大: キャンバスも画面に合わせて大きくする */
+  #minimap-zoom-canvas { width: min(540px, 62vh); height: min(540px, 62vh); }
+
+  /* 対戦の背景えらび: パネルを広げてサムネイルを3列に */
+  .pvp-bg-panel { width: min(560px, calc(100vw - 28px)); }
+  .pvp-bg-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+  /* ステージ内の屋台 (インライン幅520px): PCでは広げて品名と説明が折り返さない形に */
+  #market-stall-box { max-width: min(780px, 94vw) !important; padding: 22px 26px !important; }
+
+  /* 島をデコるの家具えらび: 横に広く、高さも取って一覧を見渡す */
+  .decoration-picker-panel { width: min(97vw, 1120px); max-height: min(58vh, 440px); }
 }
 
 /* さらに広い画面 (1920×1080級): 一覧を3列にして見渡しを増やす */

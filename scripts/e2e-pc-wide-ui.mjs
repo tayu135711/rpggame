@@ -45,15 +45,23 @@ try {
   }
   browser = await chromium.launch({
     executablePath: CHROME,
-    args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox', '--disable-dev-shm-usage'],
+    args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox', '--disable-dev-shm-usage', '--renderer-process-limit=1', '--js-flags=--max-old-space-size=384', '--disable-extensions', '--mute-audio'],
   });
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+  // 3D描画ループを低速化し、スクリプト読み込みとDOM計測にCPUを回す (完全停止だと読み込み連鎖が止まる)
+  await ctx.addInitScript(() => {
+    window.requestAnimationFrame = (cb) => setTimeout(() => cb(performance.now()), 120);
+  });
   const page = await ctx.newPage();
   await page.route('**/*.mp3', (route) => route.abort());
   await page.route('**/*.{png,jpg,jpeg,webp}', (route) => route.abort());
   page.on('pageerror', (e) => console.log('[pageerror] ' + String(e).slice(0, 200)));
+  let browserDead = false;
   const ev = (fn, arg) => Promise.race([
-    page.evaluate(fn, arg).catch((e) => { console.log('[eval-error] ' + String(e).slice(0, 200)); return null; }),
+    page.evaluate(fn, arg).catch((e) => {
+      if (String(e).includes('has been closed')) browserDead = true;
+      console.log('[eval-error] ' + String(e).slice(0, 200)); return null;
+    }),
     sleep(45000).then(() => null),
   ]);
 
@@ -63,7 +71,8 @@ try {
     for (;;) {
       const ready = await ev(() => typeof openCookingModal === 'function' && typeof openDexModal === 'function' && typeof openInventoryModal === 'function');
       if (ready) break;
-      if (++tries > 600) throw new Error('ゲームが読み込めない');
+      if (browserDead) throw new Error('ブラウザが終了した');
+      if (++tries > 160) throw new Error('ゲームが読み込めない');
       await sleep(1500);
     }
     console.log('[load] ready');

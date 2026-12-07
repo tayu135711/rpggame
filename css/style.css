@@ -5790,6 +5790,33 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
   flex-wrap: wrap;
 }
 
+/* ステージ解放の演出 (2026/12/07 追加) */
+#stage-unlock-reveal-box {
+  width: min(520px, calc(100vw - 24px));
+  text-align: center;
+}
+#stage-unlock-reveal-canvas {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  border-radius: 12px;
+  background: linear-gradient(180deg, #9fd4e8 0%, #2f7fb8 100%);
+  margin: 6px 0 10px;
+}
+#stage-unlock-reveal-body {
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.7;
+  color: var(--ink);
+  margin: 4px 0 14px;
+}
+#stage-unlock-reveal-actions {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+  flex-wrap: wrap;
+}
+
 #ship-parts-coins {
   text-align: right;
   font-weight: 900;

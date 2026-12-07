@@ -399,7 +399,8 @@ ev(`
   window.__battleStatusSink = (m) => { __logs.push(String(m)); };
   updateAllyHpList = () => {}; updateHpBar = () => {};
   var __defeated = [];
-  handleEnemyDefeated = (e) => { __defeated.push(e); };
+  // 実コードの handleEnemyDefeated は defeatHandled を立てて二重処理を防ぐので、モックも合わせる
+  handleEnemyDefeated = (e) => { if (e.defeatHandled) return; e.defeatHandled = true; __defeated.push(e); };
   var __events = { popups: [], hits: [], flashes: 0, shakes: 0, effects: 0, shock: 0 };
   window.showDamagePopup = (d, big, h, side, crit) => __events.popups.push({ d, big, crit });
   window.triggerHitReaction = (m, o) => __events.hits.push(o && o.big);

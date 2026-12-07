@@ -2105,6 +2105,15 @@ function sailReturnToPort(): void {
     try {
       endSailingMode(true);
     } finally {
+      // 2026/12/07 追加(ロード画面の見直し): 帰港も行き先と海の豆知識つきで見せる。
+      if (typeof (window as any).showTransitionLoading === 'function'
+        && typeof (window as any).hideTransitionLoading === 'function') {
+        (window as any).showTransitionLoading('stage', {
+          title: '島へ帰る…',
+          tipContext: { kind: 'sea' },
+        });
+        (window as any).hideTransitionLoading();
+      }
       // 到着遷移の仕様: 暗転は必ず解除する (例外時も黒画面で固まらない)
       sailFadeFromBlack(450);
     }
@@ -2119,6 +2128,7 @@ function sailTravelThroughGate(gate: SailGateDef): void {
   sailTransitioning = true;
   sailFadeToBlack(350);
   setTimeout(() => {
+    let loadingShown = false;
     try {
       sailCurrentAreaId = gate.toAreaId;
       const boat = sailBoat();
@@ -2137,11 +2147,33 @@ function sailTravelThroughGate(gate: SailGateDef): void {
       sailApplyAreaVisibility();
       sailSnapCameraToFrame(); // 暗転の間にカメラも新しい海域の船の後ろへ移す
     } finally {
+      // 2026/12/07 追加(ロード画面の見直し): 海域移動も行き先(海域名)と
+      // 海の豆知識つきで見せる。ゲートは解放済みの海域へしか通れないため、
+      // 海域名を出してよい。遷移中フラグはロード画面が消え始めるまで保ち、
+      // 最低表示の裏で操船・敵船遭遇・ゲート再判定が進まないようにする。
+      try {
+        if (typeof (window as any).showTransitionLoading === 'function'
+          && typeof (window as any).hideTransitionLoading === 'function') {
+          (window as any).showTransitionLoading('stage', {
+            title: `${sailAreaById(gate.toAreaId).name}へ移動中…`,
+            tipContext: { kind: 'sea' },
+          });
+          loadingShown = true;
+          (window as any).hideTransitionLoading(() => {
+            sailTransitioning = false;
+            if (typeof showToast === 'function') {
+              showToast(`🌊 ${sailAreaById(gate.toAreaId).name} に 入った`);
+            }
+          });
+        }
+      } catch (e) {
+        loadingShown = false;
+      }
       // 到着遷移の仕様: 暗転は必ず解除し、遷移中フラグも必ず戻す
-      sailTransitioning = false;
+      if (!loadingShown) sailTransitioning = false;
       sailFadeFromBlack(450);
     }
-    if (typeof showToast === 'function') {
+    if (!loadingShown && typeof showToast === 'function') {
       showToast(`🌊 ${sailAreaById(gate.toAreaId).name} に 入った`);
     }
   }, 380);
@@ -2164,6 +2196,9 @@ function sailLandAtPort(port: SailPortDef): void {
   // 発見の登録は「島に辿り着いて上陸しようとした」時点で確定させる。
   // 胃袋が空で入場できなくても、島を見つけた事実は残り、次からは
   // ステージ選択 (ファストトラベル) で同じ門番にかかるだけになる。
+  // 2026/12/07 追加(ロード画面の見直し): 初回発見の上陸では、ロード画面で
+  // 島名を先に明かさないよう、発見登録の前に初回かどうかを控える。
+  const firstDiscovery = !sailVisitedPorts.has(port.stageNo);
   markSailPortVisited(port.stageNo);
   if (typeof saveGame === 'function') saveGame(false);
 
@@ -2186,6 +2221,21 @@ function sailLandAtPort(port: SailPortDef): void {
       setupFn();
       if (typeof closeIslandOverlay === 'function') closeIslandOverlay();
     } finally {
+      // 2026/12/07 追加(ロード画面の見直し): セットアップが終わったら、行き先と
+      // 海・そのステージの種族に合う豆知識つきのロード画面を見せてから入る。
+      // 初回発見の上陸では島名を出さず「？？？」にする(発見の瞬間を先に明かさない)。
+      if (typeof (window as any).showTransitionLoading === 'function'
+        && typeof (window as any).hideTransitionLoading === 'function') {
+        const destInfo = (typeof (window as any).getStageLoadingInfo === 'function')
+          ? (window as any).getStageLoadingInfo(port.stageNo) : null;
+        const destName = firstDiscovery ? '？？？' : (destInfo ? destInfo.name : '？？？');
+        (window as any).showTransitionLoading('stage', {
+          title: `${destName}へ移動中…`,
+          // 初回発見では種族別の豆知識も出さない(敵の顔ぶれを先に明かさない)。
+          tipContext: { kind: 'sea', species: firstDiscovery ? [] : (destInfo ? destInfo.species : []) },
+        });
+        (window as any).hideTransitionLoading();
+      }
       // 到着遷移の仕様: 暗転は必ず解除する。以前はここでフェードを戻しておらず、
       // 上陸後に黒画面のまま固まっていた (2026/12/06 実機報告)。setupFn が
       // 例外を投げても黒画面で固まらないよう、解除は finally で保証する。
@@ -2895,6 +2945,10 @@ function sailInputBlocked(): boolean {
   if (typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen) return true;
   if (typeof dialogueOpen !== 'undefined' && dialogueOpen) return true;
   if (typeof isIslandMenuOpen === 'function' && isIslandMenuOpen()) return true;
+  // 2026/12/07 追加(ロード画面の見直し): ロード画面の最低表示中は操船入力を
+  // 受けず、敵船の遭遇判定も止める(裏で進んで二重遷移しないため)。
+  if (typeof (window as any).isTransitionLoadingVisible === 'function'
+    && (window as any).isTransitionLoadingVisible()) return true;
   return false;
 }
 
@@ -3312,6 +3366,8 @@ function getSailLayout(): any {
 (window as any).getSailingSaveState = getSailingSaveState;
 (window as any).restoreSailingSaveState = restoreSailingSaveState;
 (window as any).getSailCurrentAreaId = getSailCurrentAreaId;
+// 2026/12/07 追加(ロード画面の見直し): 海戦ローディングの行き先表示用。
+(window as any).getSailAreaName = (areaId: number): string => sailAreaById(areaId).name;
 (window as any).getSailSeaFishState = getSailSeaFishState;
 (window as any).getSailLayout = getSailLayout;
 (window as any).sailIsAreaOpen = sailIsAreaOpen;

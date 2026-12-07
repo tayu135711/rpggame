@@ -1794,7 +1794,13 @@ function updateSurpriseElements(dt: number): void {
       if (player) player.position.y = -Math.min(1, fs.t / PITFALL_FALL_MS) * 2.4;
       if (fs.t >= PITFALL_FALL_MS) {
         fs.phase = 'transitioning';
-        if (typeof (window as any).showTransitionLoading === 'function') (window as any).showTransitionLoading('fall');
+        if (typeof (window as any).showTransitionLoading === 'function') {
+          // 2026/12/07 追加(ロード画面の見直し): 落ちた先のステージ名だけ添える
+          // (豆知識は出さず、驚きの間を保つ)。
+          const fallInfo = (typeof (window as any).getStageLoadingInfo === 'function' && typeof currentStageNo === 'number')
+            ? (window as any).getStageLoadingInfo(currentStageNo) : null;
+          (window as any).showTransitionLoading('fall', fallInfo ? { destination: fallInfo.name } : undefined);
+        }
         if (typeof (window as any).afterTwoFrames === 'function') (window as any).afterTwoFrames(runPitfallTransition);
         else runPitfallTransition();
       }

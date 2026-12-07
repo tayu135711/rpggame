@@ -45,29 +45,35 @@ try {
   }
   browser = await chromium.launch({
     executablePath: CHROME,
-    args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox', '--disable-dev-shm-usage'],
+    args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox', '--disable-dev-shm-usage', '--renderer-process-limit=1', '--js-flags=--max-old-space-size=384', '--disable-extensions', '--mute-audio'],
   });
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const page = await ctx.newPage();
-  await page.route('**/*.mp3', (route) => route.abort());
-  await page.route('**/*.{png,jpg,jpeg,webp}', (route) => route.abort());
   page.on('pageerror', (e) => console.log('[pageerror] ' + String(e).slice(0, 200)));
+  let browserDead = false;
   const ev = (fn, arg) => Promise.race([
-    page.evaluate(fn, arg).catch((e) => { console.log('[eval-error] ' + String(e).slice(0, 200)); return null; }),
-    sleep(45000).then(() => null),
+    page.evaluate(fn, arg).catch((e) => {
+      if (String(e).includes('has been closed')) browserDead = true;
+      console.log('[eval-error] ' + String(e).slice(0, 200)); return null;
+    }),
+    sleep(20000).then(() => null),
   ]);
 
-  await page.goto(BASE, { waitUntil: 'domcontentloaded', timeout: 180000 });
+  await page.goto(BASE, { waitUntil: 'commit', timeout: 300000 }).catch((e) => console.log('[goto] ' + String(e).slice(0, 120)));
   {
-    const t0 = Date.now();
+    let tries = 0;
     for (;;) {
       const ready = await ev(() => typeof openCookingModal === 'function' && typeof openDexModal === 'function' && typeof openInventoryModal === 'function');
       if (ready) break;
-      if (Date.now() - t0 > 900000) throw new Error('ゲームが読み込めない');
+      if (browserDead) throw new Error('ブラウザが終了した');
+      if (++tries > 160) throw new Error('ゲームが読み込めない');
+      if (tries % 10 === 0) console.log('[load] waiting tries=' + tries);
       await sleep(1500);
     }
     console.log('[load] ready');
   }
+  // 3D描画ループを止めてCPUを空ける (モーダルのレイアウト計測には不要)
+  await ev(() => { window.requestAnimationFrame = () => 0; });
   await sleep(1500);
 
   const measure = (sel) => ev((s) => {

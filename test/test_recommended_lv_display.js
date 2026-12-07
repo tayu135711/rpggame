@@ -36,7 +36,7 @@ check('上書きはステージ3・6・11・17だけ', JSON.stringify(Object.key
   JSON.stringify(overrides));
 check('ステージ3は15', overrides[3] === 15);
 check('ステージ6は28', overrides[6] === 28);
-check('ステージ11は61', overrides[11] === 61);
+check('ステージ11は58 (2026/12/07 弱体化に合わせた推定)', overrides[11] === 58);
 check('ステージ17は87', overrides[17] === 87);
 
 console.log('--- getStageLevelInfo の組み込み ---');
@@ -48,7 +48,7 @@ check('上書き表は表示関数と window 公開以外で使われていな�
   (config.match(/STAGE_RECOMMENDED_LV_DISPLAY/g) ?? []).length === 5); // 定義・コメント内言及・参照・window公開(2回)
 
 console.log('--- メイン17ステージの表示値 ---');
-const expectedMain = { 1: 1, 2: 6, 3: 15, 4: 16, 5: 21, 6: 28, 7: 31, 8: 36, 9: 41, 10: 46, 11: 61, 12: 56, 13: 61, 14: 66, 15: 71, 16: 76, 17: 87 };
+const expectedMain = { 1: 1, 2: 6, 3: 15, 4: 16, 5: 21, 6: 28, 7: 31, 8: 36, 9: 41, 10: 46, 11: 58, 12: 56, 13: 61, 14: 66, 15: 71, 16: 76, 17: 87 };
 let mainOk = true;
 for (let no = 1; no <= 17; no++) {
   const got = overrides[no] ?? formula(no);

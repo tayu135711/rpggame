@@ -61,11 +61,23 @@ const BASE = `http://127.0.0.1:${server.address().port}/`;
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 const log = (...a) => console.error('[soak]', ...a);
 
-const browser = await chromium.launch({
-  headless: true,
-  executablePath: process.env.E2E_CHROMIUM_PATH || undefined,
-  args: ['--use-gl=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required', '--enable-precise-memory-info'],
-});
+/* 混雑環境ではブラウザ起動自体が180秒を超えることがあるため、長めの
+   タイムアウトで数回試す (2026/12/07) */
+let browser = null;
+for (let attempt = 1; attempt <= 4 && !browser; attempt++) {
+  try {
+    browser = await chromium.launch({
+      headless: true,
+      timeout: 420000,
+      executablePath: process.env.E2E_CHROMIUM_PATH || undefined,
+      args: ['--use-gl=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required', '--enable-precise-memory-info'],
+    });
+  } catch (e) {
+    log(`browser launch failed (attempt ${attempt}): ${String(e).slice(0, 160)}`);
+    await sleep(5000);
+  }
+}
+if (!browser) throw new Error('ブラウザを起動できない');
 /* Service Worker を止める (e2e-first-five-minutes.mjs と同じ)。
    SW 経由だと後読みスクリプトの読み込み完了 (gameFullyLoaded) が
    環境依存で不安定になり、新規開始の流れ自体が始まらないことがある。 */

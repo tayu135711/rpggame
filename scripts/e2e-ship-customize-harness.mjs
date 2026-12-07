@@ -136,12 +136,15 @@ try {
         g.drawImage(src, 0, 0, 64, 48);
         const d = g.getImageData(0, 0, 64, 48).data;
         const colors = new Set();
-        let opaque = 0;
         for (let i = 0; i < d.length; i += 4) {
-          if (d[i + 3] > 40) opaque++;
           colors.add((d[i] >> 4) + ',' + (d[i + 1] >> 4) + ',' + (d[i + 2] >> 4));
         }
-        resolve({ opaqueRatio: opaque / (64 * 48), colorCount: colors.size, hash: Array.from(d.slice(0, 4000)).join(',') });
+        // 不透明率は船のいる中央領域で測る (舞台が横に広いと全体比が下がるため)
+        let opaque = 0;
+        for (let y = 10; y < 38; y++) for (let x = 16; x < 48; x++) {
+          if (d[(y * 64 + x) * 4 + 3] > 40) opaque++;
+        }
+        resolve({ opaqueRatio: opaque / (32 * 28), colorCount: colors.size, hash: Array.from(d.slice(0, 4000)).join(',') });
       } catch (e) { resolve(null); }
     }));
   }));

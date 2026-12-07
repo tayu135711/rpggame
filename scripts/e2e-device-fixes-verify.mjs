@@ -187,13 +187,8 @@ async function setupParty(page) {
       const t = ENEMY_TYPES[i++];
       if (t && t.name && !party.some(p => p.name === t.name)) party.push(mk(t, 31));
     }
-    // 実機報告のカニロード戦は味方5人(主人公+4)だったので、タケオを加えて5人にする。
-    // MAX_PARTY=3 のため recruitTakeoPermanently はボックス行きになる。直接パーティへ移す。
-    if (typeof window.recruitTakeoPermanently === 'function') {
-      window.recruitTakeoPermanently();
-      const bi = (typeof box !== 'undefined') ? box.findIndex(b => b && b.name === 'タケオ') : -1;
-      if (bi >= 0) party.push(box.splice(bi, 1)[0]);
-    }
+    // 2026/12/08 検証用: 実機の5人編成は主人公+仲間3+タケオ(ゲスト)。
+    // タケオをパーティにも入れるとゲストと二重に出て6人になるため、ここでは入れない
     TRAINER.level = 31; TRAINER.maxHp = 420; TRAINER.hp = 420; TRAINER.atk = 62;
     return { party: party.map(p => p.name), fighters: window.getAllFighters().map(f => f.name) };
   });
@@ -597,7 +592,7 @@ async function startBossBattle(page, stageNo) {
 
   const partyInfo = await setupParty(page);
   console.log(`party: ${JSON.stringify(partyInfo)}`);
-  check('編成: 味方5人(主人公+4)', partyInfo.fighters.length === 5, JSON.stringify(partyInfo.fighters));
+  check('編成: 戦闘前は主人公+仲間3(タケオは戦闘でゲスト参加)', partyInfo.fighters.length === 4, JSON.stringify(partyInfo.fighters));
 
   for (const vp of VIEWPORTS) {
     await page.setViewportSize({ width: vp.width, height: vp.height }).catch(() => {});
@@ -611,8 +606,7 @@ async function startBossBattle(page, stageNo) {
           f.spdBuffTurns = 3; f.spdBuffMult = 1.2;
           f.critBuffTurns = 3; f.critBuffPct = 0.25;
         });
-        if (typeof window.updateBattleUI === 'function') window.updateBattleUI();
-        if (typeof window.renderPartyRoster === 'function') window.renderPartyRoster();
+        if (typeof window.updateAllyHpList === 'function') window.updateAllyHpList();
       });
       await sleep(1500);
       await measureCards(page, vp.name);

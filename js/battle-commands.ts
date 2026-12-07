@@ -858,7 +858,7 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
     log(`<span style="color:var(--blue);">${escapeHtml(fighter.name)}が てきの こうげきを ひきつけた！</span>`);
   }
   // 2026/12/07 仕様変更: 単体デバフの対象もコマンド選択時の控えで決める(味方対象の補助は対象外)
-  const enemy = resolveCommandTarget(lockedTarget);
+  const enemy = (typeof resolveCommandTarget === 'function' ? resolveCommandTarget(lockedTarget) : ((typeof window.currentEnemy === 'function') ? window.currentEnemy() : null));
   // 2026/12/06 追加(宝箱見直し Phase 3): 専用装備の上乗せ (あんこの手裏剣=こんらん率、
   // もちもちお守り=デバフ命中率) を反映した技のコピー。以後のデバフ判定はこのコピーで回す
   // (元の skill 定義や表示は変えない)。
@@ -985,7 +985,7 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
     return;
   }
   // 2026/12/07 仕様変更: コマンド選択時に控えた対象を攻撃する(倒れていたら次の生存敵へ)
-  const e = resolveCommandTarget(lockedTarget);
+  const e = (typeof resolveCommandTarget === 'function' ? resolveCommandTarget(lockedTarget) : ((typeof window.currentEnemy === 'function') ? window.currentEnemy() : null));
   if (!e) return;
   const skillElement: ElementKey = skill.effectElement || fighter.element || 'nature';
 
@@ -1643,7 +1643,7 @@ async function executeSingleAttack(fighter: Fighter, element: string | null, loc
 
 async function executeSingleAttackCore(fighter: Fighter, element: string | null, lockedTarget: BattleEnemy | null = null): Promise<void> {
   // 2026/12/07 仕様変更: コマンド選択時に控えた対象を攻撃する(倒れていたら次の生存敵へ)
-  const e = resolveCommandTarget(lockedTarget);
+  const e = (typeof resolveCommandTarget === 'function' ? resolveCommandTarget(lockedTarget) : ((typeof window.currentEnemy === 'function') ? window.currentEnemy() : null));
   if (!e) return;
 
   const preImpairment = (typeof window.checkFreshnessImpairment === 'function') ? window.checkFreshnessImpairment(fighter) : null;
@@ -1823,7 +1823,7 @@ window.executeConfusedAllyAttack = executeConfusedAllyAttack;
 async function executeMagicForkAttack(fighter: Fighter, lockedTarget: BattleEnemy | null = null): Promise<void> {
   const FORK_BASE_MULT = 1.6; // 通常こうげき(倍率1.0相当)より明確に強くする基礎倍率
   // 2026/12/07 仕様変更: コマンド選択時に控えた対象を攻撃する(倒れていたら次の生存敵へ)
-  const e = resolveCommandTarget(lockedTarget);
+  const e = (typeof resolveCommandTarget === 'function' ? resolveCommandTarget(lockedTarget) : ((typeof window.currentEnemy === 'function') ? window.currentEnemy() : null));
   if (!e) return;
 
   const preImpairment = (typeof window.checkFreshnessImpairment === 'function') ? window.checkFreshnessImpairment(fighter) : null;
@@ -2492,7 +2492,7 @@ function handleEnemyDefeated(e: BattleEnemy): void {
  *  という香りの説明とも一致させるため、再挑戦では香りの倍率も付けない)。 */
 async function executeCapture(isInsuranceRetry: boolean = false, lockedTarget: BattleEnemy | null = null): Promise<void> {
   // 2026/12/07 仕様変更: コマンド選択時に控えた対象へ投げる(倒れていたら次の生存敵へ)
-  const e = resolveCommandTarget(lockedTarget);
+  const e = (typeof resolveCommandTarget === 'function' ? resolveCommandTarget(lockedTarget) : ((typeof window.currentEnemy === 'function') ? window.currentEnemy() : null));
   if (!e) return;
   // ステージ1のボスは最初のクリアでは捕獲不可。UIを経由しない呼び出しからも守る。
   if (e.type && (e.type.uncatchable || (currentStageNo === 1 && e.isBoss))) return;

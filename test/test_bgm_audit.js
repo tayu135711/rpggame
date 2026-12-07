@@ -4,7 +4,7 @@
   ・getStageBgm / getBossBgm / getBossBgmForBattle / getBattleBgm の解決結果(実物を抜き出して実行)
   ・通常戦闘BGMのステージ別割り当て(通常グループ=battle、緊張グループ=strong_enemy、2026/12/05追加)
   ・ステージ17最終戦の形態変化で、のこりび菌王(最終形態)の専用曲へ切り替わる(実物を動かす)
-  ・ボスラッシュ終了→島、対戦開始/終了、ムキムキマン挑戦、タイトル曲の自動再生リトライの配線
+  ・対戦開始/終了、ムキムキマン挑戦、タイトル曲の自動再生リトライの配線
   ゲーム本体は起動せず、必要な関数だけ抜き出して作り物(モック)の上で動かす。
 */
 const fs = require('fs');
@@ -156,8 +156,6 @@ console.log('\n[3. ステージ17形態変化のBGM切り替え]');
 /* ---------- 4. 場面遷移のBGM配線(ソース確認) ---------- */
 console.log('\n[4. 場面遷移のBGM配線]');
 {
-  const rush = read('js/boss-rush.ts');
-  check('ボスラッシュ終了で島の曲へ戻す', extractFunction(rush, 'function finishBossRush(').includes('BGM_PATHS') && extractFunction(rush, 'function finishBossRush(').includes('.island'));
   const room = read('js/online-room.ts');
   check('対戦開始で戦闘BGMへ切り替える', extractFunction(room, 'function pvpStartBattle(').includes('BGM_PATHS.battle'));
   check('対戦終了で島の曲へ戻す', extractFunction(room, 'function pvpFinish(').includes('BGM_PATHS.island'));

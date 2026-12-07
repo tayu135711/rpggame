@@ -23,7 +23,7 @@ const eventSrc = fs.readFileSync(path.join(root, 'js', 'event-stage.ts'), 'utf8'
 const battleCmdSrc = fs.readFileSync(path.join(root, 'js', 'battle-commands.ts'), 'utf8').replace(/\r\n/g, '\n');
 const mazeSrc = fs.readFileSync(path.join(root, 'js', 'maze-stage14-16.ts'), 'utf8').replace(/\r\n/g, '\n');
 const stageSrc = fs.readFileSync(path.join(root, 'js', 'island-stage.ts'), 'utf8').replace(/\r\n/g, '\n');
-const bossRushSrc = fs.readFileSync(path.join(root, 'js', 'boss-rush.ts'), 'utf8').replace(/\r\n/g, '\n');
+const configSrc = fs.readFileSync(path.join(root, 'js', 'config.ts'), 'utf8').replace(/\r\n/g, '\n');
 const cssSrc = fs.readFileSync(path.join(root, 'css', 'style.css'), 'utf8');
 
 let failed = 0;
@@ -90,7 +90,7 @@ check('フィナーレでブルーチーズの精が仲間になる',
 const grantSrc = extractFunction(eventSrc, 'function grantEventChapterRewards(');
 check('クリア回数の加算(wreckClears)が報酬関数の表で生きている',
 !!grantSrc && /clearsKey: 'wreckClears'/.test(grantSrc) && /progress\[t\.clearsKey\] = \(progress\[t\.clearsKey\] \|\| 0\) \+ 1;/.test(grantSrc));
-check('ボスラッシュの参加条件は wreckClears>=1 のまま', /clears\.wreck >= 1/.test(bossRushSrc));
+check('101のボスは STAGE_BOSS_TYPE_IDX でカビカビ船長(idx59)', /101: 59/.test(configSrc));
 check('倉庫の出現は wreckClears>=1 ＋ 102解放済み (2026/12/06 解放条件の付け直し)', /eventGardenProgress\.wreckClears >= 1 && eventBuildingUnlocked\(102\)\) buildEventWarehouse/.test(eventSrc));
 }
 
@@ -146,7 +146,7 @@ check('要約(#event-garden-quest-summary)が詳細より前=常時表示側に�
 summaryIdx >= 0 && detailsIdx > summaryIdx, `summary=${summaryIdx} details=${detailsIdx}`);
 check('進み具合(#event-garden-quest-status)は詳細の中にある',
 statusIdx > detailsIdx && detailsIdx >= 0, `status=${statusIdx} details=${detailsIdx}`);
-check('詳細の見出しが「進み具合」を含む', mountSrc.includes('くわしく見る（進み具合・報酬の条件・素材について）'));
+check('詳細の見出しが「進み具合」を含む', mountSrc.includes('くわしく見る（進み具合・報酬の条件）'));
 }
 check('要約行のスタイルがある', /#event-garden-quest-summary \{/.test(cssSrc));
 check('縦持ちのパネル幅は 205px 以下に絞った', /width: min\(205px/.test(cssSrc));

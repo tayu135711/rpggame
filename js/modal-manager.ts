@@ -4,11 +4,10 @@ const managedModalIds = new Set<string>();
 let sceneTransitionTimer: number | null = null;
 let sceneTransitionCleanupTimer: number | null = null;
 
-type SceneTransition = 'cooking' | 'compost' | 'battle' | 'stairs' | 'fall' | 'start';
+type SceneTransition = 'cooking' | 'battle' | 'stairs' | 'fall' | 'start';
 
 const SCENE_TRANSITION_COPY: Record<SceneTransition, { title: string; caption: string }> = {
   cooking: { title: '料理のじゅんび中', caption: '食材をもって 厨房へてくてく……' },
-  compost: { title: '丘へおでかけ中', caption: '土のにおいに さそわれて……' },
   // 2026/12/03 追加(dc): 戦闘開始・階段上昇のローディング。caption は表示時に豆知識1行へ差し替える。
   battle: { title: '戦闘準備中…', caption: 'たべものたちが てくてく移動中……' },
   stairs: { title: '2かいへ のぼる…', caption: '階段を のぼっています……' },

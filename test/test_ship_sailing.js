@@ -97,11 +97,14 @@ const sailCtx = runBundle([
   extractConst(sailing, 'const SAIL_ROCKS', '];'),
   extractConst(sailing, 'let sailVisitedPorts', ';'),
   extractConst(sailing, 'let sailStage11Revealed', ';'),
+  extractConst(sailing, 'let sailAnnouncedAreas', ';'),
+  extractConst(sailing, 'let sailAreaNoticeTimer', ';'),
   ...['sailAreaById', 'sailPortByStage', 'sailDockPoint', 'sailAngleDiff', 'sailTurnToward', 'sailApproachSpeed',
     'sailPushOutOfCircles', 'sailClampToSea', 'sailClampToArea', 'sailDistanceToSegment',
     'sailCurrentPushAt', 'sailRollDriftReward', 'sailPickDriftRespawn',
     'isSailingFeatureOn', 'isSailingUnlocked', 'sailIsStageUnlocked', 'sailIsAreaOpen',
     'isSailPortVisited', 'isSailDiscoveryBlocked', 'markSailPortVisited', 'sailIsStage11Visible',
+    'sailAreasToAnnounce', 'sailPendingAreaNotices', 'sailEnsureAreaNoticeWatcher',
     'getSailingSaveState', 'restoreSailingSaveState', 'backfillSailVisitedPorts']
     .map((fn) => extractFunction(sailing, fn)),
 ].join('\n'), {
@@ -157,7 +160,7 @@ check('Phase 2: 未発見のステージ3もブロックされる (全海域へ�
 check('海に置かないステージ10・17はブロックされない (従来どおり)', S('isSailDiscoveryBlocked(10)') === false && S('isSailDiscoveryBlocked(17)') === false);
 S('markSailPortVisited(2)');
 check('発見登録後はステージ2が解放される', S('isSailDiscoveryBlocked(2)') === false);
-check('保存状態は visitedPorts だけを持つ', JSON.stringify(Object.keys(S('getSailingSaveState()'))) === '["visitedPorts"]');
+check('保存状態は visitedPorts と announcedAreas を持つ', JSON.stringify(Object.keys(S('getSailingSaveState()'))) === '["visitedPorts","announcedAreas"]');
 check('保存状態に 1 と 2 が入る', JSON.stringify(S('getSailingSaveState().visitedPorts')) === '[1,2]');
 
 // --- 保存/復元の堅牢性 (旧セーブ・壊れた値) ---
@@ -331,7 +334,7 @@ check('出航直後に帰港確認が出ない (sailHomeArmed で港を離れる
   sailing.includes('sailHomeArmed = false') && sailing.includes('sailHomeArmed = true'));
 check('上陸では食事消費も入場側で確定する', sailing.includes('consumeActiveMeal()'));
 check('Phase 2: 海域遷移 (sailTravelThroughGate) がある', sailing.includes('function sailTravelThroughGate'));
-check('Phase 2: 海上釣りが共通部品 (リング・大会記録) を使う', sailing.includes('openFishingRingUI') && sailing.includes('recordTournamentCatch'));
+check('Phase 2: 海上釣りが共通部品 (リング・レシピ解放) を使う', sailing.includes('openFishingRingUI') && sailing.includes('onFishCaughtForRecipes'));
 check('Phase 2: 海上釣りの抽選は場所分岐 (pickSeaFishCatch)', sailing.includes('pickSeaFishCatch') && fishing.includes('function pickSeaFishCatch') && fishing.includes('SEA_FISH_WEIGHTS'));
 check('Phase 2: 海上釣りは桟橋の抽選 (pickFishCatch) を書き換えていない', fishing.includes('function pickFishCatch(rodTier: number)'));
 check('Phase 2: 漂流物の拾得がある', sailing.includes('function sailPickupDrift') && sailing.includes('sailRollDriftReward'));

@@ -446,8 +446,8 @@
 
 <!-- 今日のお知らせカード (2026/12/06 追加・タイトル作り込み)
      ゲーム開始直後(島に入ったとき)に、ログインボーナス→今日のお知らせの順で
-     ポップアップを順次表示する。曜日イベントと釣り大会のお知らせは
-     このカード1枚にまとめる(従来のトースト2本の上書き競合を解消)。
+     ポップアップを順次表示する。曜日イベントのお知らせは
+     このカード1枚にまとめる(従来のトーストの上書き競合を解消)。
      表示条件(1日1回)は従来の記録(noticeDay / weekdayNoticeDay)を踏襲する。 -->
 <div id="daily-notice-modal" class="modal-overlay" aria-hidden="true">
   <div id="daily-notice-box" class="modal-box tag-panel" role="dialog" aria-modal="true" aria-labelledby="daily-notice-title">
@@ -611,6 +611,7 @@
           <button class="btn" id="btn-open-party"><span class="menu-btn-icon" style="--menu-icon-bg:#ffcf99" aria-hidden="true">👥</span><span class="menu-btn-text"><span class="menu-btn-label">パーティ</span><span class="menu-btn-desc">仲間を編成する</span></span></button>
           <button class="btn" id="btn-open-inventory"><span class="menu-btn-icon" style="--menu-icon-bg:#ffe066" aria-hidden="true">🎒</span><span class="menu-btn-text"><span class="menu-btn-label">もちもの</span><span class="menu-btn-desc">アイテムを見る・使う</span></span></button>
           <button class="btn" id="btn-open-dex"><span class="menu-btn-icon" style="--menu-icon-bg:#8ecae6" aria-hidden="true">📖</span><span class="menu-btn-text"><span class="menu-btn-label">ずかん</span><span class="menu-btn-desc">仲間の記録を見る</span></span></button>
+          <button class="btn" id="btn-open-sea-chart"><span class="menu-btn-icon" style="--menu-icon-bg:#a8dcf0" aria-hidden="true">🗺️</span><span class="menu-btn-text"><span class="menu-btn-label">海図</span><span class="menu-btn-desc">海と島の場所を見る</span></span></button>
           <button class="btn" id="btn-open-todo"><span class="menu-btn-icon" style="--menu-icon-bg:#ffb3c1" aria-hidden="true">📝</span><span class="menu-btn-text"><span class="menu-btn-label">やること帳 <span id="todo-attention-badge" aria-label="未達成の目標">0</span></span><span class="menu-btn-desc">目標と報酬を見る</span></span></button>
           <button class="btn" id="btn-open-login-bonus"><span class="menu-btn-icon" style="--menu-icon-bg:#ffe9a8" aria-hidden="true">🎁</span><span class="menu-btn-text"><span class="menu-btn-label">ログインボーナス</span><span class="menu-btn-desc">毎日のごほうびを見る</span></span></button>
           <button class="btn" id="btn-open-appearance"><span class="menu-btn-icon" style="--menu-icon-bg:#c8f2e0" aria-hidden="true">🪞</span><span class="menu-btn-text"><span class="menu-btn-label">みため</span><span class="menu-btn-desc">主人公の見た目・すがたを変える</span></span></button>
@@ -618,10 +619,6 @@
         <div class="island-menu-section" data-menu-section="play">
           <div class="island-menu-section-title">あそぶ・つくる</div>
           <button class="btn island-menu-action" id="btn-open-cooking"><span class="menu-btn-icon" style="--menu-icon-bg:#ffab8a" aria-hidden="true">🍱</span><span class="menu-btn-text"><span class="menu-btn-label">料理・おべんとう</span><span class="menu-btn-desc">料理を作って準備する</span></span></button>
-          <button class="btn" id="btn-open-festival"><span class="menu-btn-icon" style="--menu-icon-bg:#ff8a8a" aria-hidden="true">🏮</span><span class="menu-btn-text"><span class="menu-btn-label">おまつり</span><span class="menu-btn-desc">屋台で栄養をわたす</span></span></button>
-          <button class="btn" id="btn-open-field"><span class="menu-btn-icon" style="--menu-icon-bg:#95d5b2" aria-hidden="true">🌱</span><span class="menu-btn-text"><span class="menu-btn-label">畑</span><span class="menu-btn-desc">たい肥で作物を育てる</span></span></button>
-          <button class="btn" id="btn-open-fishing-tournament"><span class="menu-btn-icon" style="--menu-icon-bg:#7fe0d4" aria-hidden="true">🎣</span><span class="menu-btn-text"><span class="menu-btn-label">釣り大会</span><span class="menu-btn-desc">魚を釣ってトロフィーをねらおう</span></span></button>
-          <button class="btn" id="btn-open-boss-rush"><span class="menu-btn-icon" style="--menu-icon-bg:#c3aef0" aria-hidden="true">👹</span><span class="menu-btn-text"><span class="menu-btn-label">ボスラッシュ</span><span class="menu-btn-desc">クリアしたボスと連戦する</span></span></button>
           <button class="btn" id="btn-open-pvp"><span class="menu-btn-icon" style="--menu-icon-bg:#b8c6db" aria-hidden="true">🤝</span><span class="menu-btn-text"><span class="menu-btn-label">部屋コード対戦</span><span class="menu-btn-desc">友だちと対戦する</span></span></button>
           <button class="btn" id="btn-decoration-mode"><span class="menu-btn-icon" style="--menu-icon-bg:#e6c79c" aria-hidden="true">🛋️</span><span class="menu-btn-text"><span class="menu-btn-label">島をデコる</span><span class="menu-btn-desc">島に家具を置く</span></span></button>
           <button class="btn" id="btn-open-ally-draw-hut"><span class="menu-btn-icon" style="--menu-icon-bg:#e0aaff" aria-hidden="true">🎨</span><span class="menu-btn-text"><span class="menu-btn-label">おえかき小屋</span><span class="menu-btn-desc">仲間を描いて増やす</span></span></button>
@@ -642,6 +639,7 @@
   <div id="sailing-hud" style="display:none;">
     <div id="sailing-dest-label">🧭 島を探そう</div>
     <button class="btn" id="btn-sail-return" type="button">⚓ 港にもどる</button>
+    <button class="btn" id="btn-sail-chart" type="button">🗺 海図</button>
     <div id="sailing-hint">スティックで操船 ・ 島に近づくと上陸 ・ 魚影で止まると釣り</div>
   </div>
 
@@ -845,9 +843,11 @@
   <div id="battle-victory-box" class="modal-box tag-panel">
     <div class="modal-title display">しょうり！</div>
     <div id="battle-victory-rewards"></div>
-    <div id="battle-victory-knowledge" style="display:none"></div>
-    <div id="battle-victory-drops" style="display:none"></div>
-    <div id="battle-victory-party-list"></div>
+    <div id="battle-victory-scroll">
+      <div id="battle-victory-knowledge" style="display:none"></div>
+      <div id="battle-victory-drops" style="display:none"></div>
+      <div id="battle-victory-party-list"></div>
+    </div>
     <button class="btn capture" id="btn-battle-victory-close">つぎへ</button>
   </div>
 </div>
@@ -932,7 +932,7 @@
     <div class="help-section"><strong>食中毒</strong><p>消費期限が切れたもの(傷んでいるもの)を食べると、食中毒になることがあります。当たるかどうかは運で、半分近い確率です。すぐには分からず、次のステージへ出発したときに発動して、体力がじわじわ減り、そのステージのコインと経験値が半分になります。傷んだ仲間をパーティに入れて連れていくと、戦闘でも症状(命中率が下がる、動けなくなる、すばやさが下がるなど)が出ます。賞味期限が切れただけなら、食べても食中毒にはなりません。</p></div>
     <div class="help-section"><strong>釣り</strong><p>釣りざおとえさを用意して、釣り場で決定キー。魚がかかったら、表示に合わせて決定キーを押します。釣った魚も傷みます。「もちもの」の「魚の消費期限」を見て、早めに食べるか、「ぜんぶ入れる」で冷蔵庫に入れましょう。</p></div>
     <div class="help-section"><strong>宝箱</strong><p>宝箱にはレア度があります。ブロンズはコイン・どうぐ・装備、銀は回復薬と多めのコイン、金は家具や装備などの景品が入っています。ボスを倒したときの金の宝箱は、初回クリアで「証」、もう一度倒すと装備がもらえます。1つの宝箱から出るのは1品だけです。</p></div>
-    <div class="help-section"><strong>船で出かける</strong><p>ステージ1をクリアすると、港から船で出航できます。スティック（PCはWASD）で操船し、島に近づくと上陸できます。魚影のそばで船を止めると釣りができます。「港にもどる」でいつでも無料で帰れます。まだ見つけていない島は、船で近づいて見つけましょう。</p></div>
+    <div class="help-section"><strong>船で出かける</strong><p>ステージ1をクリアすると、港から船で出航できます。スティック（PCはWASD）で操船し、島に近づくと上陸できます。魚影のそばで船を止めると釣りができます。「港にもどる」でいつでも無料で帰れます。まだ見つけていない島は、船で近づいて見つけましょう。海図（メニューと航行中のボタン）で島とゲートの場所が分かります。光の柱のゲートをくぐると次の海へ進めます。閉じたゲートは、ステージを進めると開きます。</p></div>
     <div class="help-section"><strong>デコモード</strong><p id="help-deco-mode-text">島メニューの「島をデコる」を押すと上空から島を見下ろします。「家具をえらぶ」で家具を選び、置く場所をクリックして、緑の輪が出たら「ここに置く」で設置します。向きは↺↻またはA/D・左右キーで変えられます。置いた家具をクリックすると移動・回転・片付けができ、「元に戻す」も使えます。「おわる」で通常視点に戻ります。</p></div>
     <button class="btn capture" id="btn-help-close">とじる</button>
   </div>
@@ -992,7 +992,10 @@
     <img id="dex-new-registration-icon" src="" alt="">
     <div id="dex-new-registration-name"></div>
     <div id="dex-new-registration-element"></div>
-    <div id="dex-new-registration-trivia"></div>
+    <div id="dex-new-registration-scroll">
+      <div id="dex-new-registration-trivia"></div>
+      <div id="dex-new-registration-lore"></div>
+    </div>
     <button class="btn" id="btn-dex-new-registration-close">とじる</button>
   </div>
 </div>
@@ -1102,6 +1105,34 @@
     <div id="ship-parts-coins"></div>
     <div id="ship-parts-list"></div>
     <button class="btn" id="btn-ship-parts-close">とじる</button>
+  </div>
+</div>
+
+<!-- ========================================================
+     海図と海域解放のお知らせ (2026/12/07 追加)
+     海域が開いたことが分かりにくい、という実機フィードバックへの対応。
+     中身は js/sailing.ts が描く。
+======================================================== -->
+<div id="sea-chart-modal" class="modal-overlay" style="display:none;" role="dialog" aria-label="海図">
+  <div id="sea-chart-box" class="modal-box tag-panel">
+    <div class="modal-title display">🗺 海図</div>
+    <canvas id="sea-chart-canvas"></canvas>
+    <div id="sea-chart-footer">
+      <span id="sea-chart-target-label">島やゲートをタップすると、行き先の目印になるよ</span>
+      <button class="btn" id="btn-sea-chart-clear" type="button" style="display:none;">行き先を消す</button>
+    </div>
+    <button class="btn" id="btn-sea-chart-close">とじる</button>
+  </div>
+</div>
+
+<div id="sea-area-notice-modal" class="modal-overlay" style="display:none;" role="dialog" aria-label="新しい海域のお知らせ">
+  <div id="sea-area-notice-box" class="modal-box tag-panel">
+    <div class="modal-title display" id="sea-area-notice-title">🌊 新しい海域が開いた！</div>
+    <div id="sea-area-notice-body"></div>
+    <div id="sea-area-notice-actions">
+      <button class="btn" id="btn-sea-area-notice-chart">🗺 海図を見る</button>
+      <button class="btn" id="btn-sea-area-notice-close">とじる</button>
+    </div>
   </div>
 </div>
 
@@ -1666,8 +1697,6 @@
 <script src="js/island-compost.ts"></script>
 <script src="js/island-decoration.ts"></script>
 <script src="js/island-fishing.ts"></script>
-<script src="js/fishing-tournament.ts"></script>
-<script src="js/boss-rush.ts"></script>
 <script src="js/island-stage.ts"></script>
 <script src="js/sailing.ts"></script>
 <script src="js/ship-parts.ts"></script>
@@ -1677,7 +1706,6 @@
 <script src="js/island-dex.ts"></script>
 <script src="js/island-corridor.ts"></script>
 <script src="js/event-stage.ts"></script>
-<script src="js/festival-stage.ts"></script>
 <script src="js/island-todo.ts"></script>
 <script src="js/island-help.ts"></script>
 <script src="js/save.ts"></script>
@@ -1756,19 +1784,6 @@
     <button class="btn" id="btn-cooking-close">とじる</button>
   </div>
 </div>
-<div id="field-modal" class="modal-overlay" role="dialog" aria-label="畑">
-  <div id="field-box" class="modal-box tag-panel">
-    <div class="modal-title display">畑</div>
-    <p id="field-stage" class="field-stage"></p>
-    <div class="field-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span></span></div>
-    <p id="field-progress" class="field-progress-text"></p>
-    <p id="field-next" class="field-next"></p>
-    <div id="field-crop"></div>
-    <div id="field-fertilizer"></div>
-    <p id="field-stock" class="field-stock"></p>
-    <button class="btn" id="btn-field-close">とじる</button>
-  </div>
-</div>
 <div id="meal-eat-animation" aria-live="polite">
   <div id="meal-eat-stage" aria-hidden="true">
     <div class="meal-eat-stage-glow"></div>
@@ -1787,20 +1802,5 @@
   </div>
 </div>
 
-<!-- 2026/12/03 追加(釣り大会): 釣り大会のモーダル -->
-<div id="fishing-tournament-modal" class="modal-overlay" role="dialog" aria-label="釣り大会">
-  <div id="fishing-tournament-box" class="modal-box tag-panel">
-    <div class="modal-title display">釣り大会</div>
-    <div id="fishing-tournament-body"></div>
-    <button class="btn" id="btn-fishing-tournament-close">とじる</button>
-  </div>
-</div>
-<div id="boss-rush-modal" class="modal-overlay" role="dialog" aria-label="ボスラッシュ">
-  <div id="boss-rush-box" class="modal-box tag-panel">
-    <div class="modal-title display">ボスラッシュ</div>
-    <div id="boss-rush-body"></div>
-    <button class="btn" id="btn-boss-rush-close">とじる</button>
-  </div>
-</div>
 </body>
 </html>

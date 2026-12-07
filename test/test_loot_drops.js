@@ -441,10 +441,9 @@ console.log('\n[loot-drops] 装備画面・図鑑の配線');
   check('ステータス画面が付け替えボックスを描く', dex.includes('renderDenpaSignatureBox(fighter)'));
   check('図鑑詳細に専用装備の記録欄がある', dex.includes('buildDexSignatureEquipHtml(type)'));
   check('図鑑の記録は入手記録 (signatureEquipObtained) で出し分ける', dex.includes('signatureEquipObtained.has(type.name)'));
-  check('食べる・合成・おすそわけで個体が消えるとき装備を付け戻す',
+  check('食べる・合成で個体が消えるとき装備を付け戻す',
     read('js/stomach.ts').includes('detachSignatureEquip(fighter)')
-    && read('js/island-fusion.ts').includes('detachSignatureEquip(fighter)')
-    && read('js/festival-stage.ts').includes('detachSignatureEquip(fighter)'));
+    && read('js/island-fusion.ts').includes('detachSignatureEquip(fighter)'));
 }
 
 console.log('\n[loot-drops] PvP に持ち込まない');

@@ -9,7 +9,7 @@ const checks = [
   ['筆の種類ごとの描画設定がある', ['marker', 'pencil', 'crayon', 'spray', 'stamp'].every((id) => draw.includes(`${id}:`))],
   ['スタンプとスプレーの描画処理がある', draw.includes("brush === 'stamp'") && draw.includes("brush === 'spray'")],
   ['1手もどすがキャンバス履歴を復元する', draw.includes('allyDrawUndoStack') && draw.includes('putImageData')],
-  ['お絵描きUIがモバイル幅に対応する', css.includes('#ally-draw-brushes') && css.includes('@media (max-width: 430px)')],
+  ['お絵描きUIがモバイル幅に対応する', css.includes('#ally-draw-brushes') && css.includes('#ally-draw-panel {\n  width: min(360px, 100%);')],
 ];
 let failed = 0;
 for (const [label, ok] of checks) {

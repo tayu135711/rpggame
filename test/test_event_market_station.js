@@ -133,7 +133,7 @@ console.log('\n[フィナーレ: 報酬と「精」の仲間入り]');
   win.window = win;
   vm.createContext(ctx);
   vm.runInContext(strip(
-    sliceFn(eventSrc, 'addEventGardenGrowth') + sliceFn(eventSrc, 'scaleCoinForEvent')
+    sliceFn(eventSrc, 'scaleCoinForEvent')
     + sliceFn(eventSrc, 'grantEventChapterRewards')
     + sliceFn(eventSrc, 'grantEventMarketClearRewards') + sliceFn(eventSrc, 'grantEventStationClearRewards')
     + sliceFn(eventSrc, 'runEventMarketFinale') + sliceFn(eventSrc, 'runEventSpaceStationFinale'),

@@ -35,7 +35,6 @@ const battleSceneSrc = read('js/battle-scene.ts');
 const saveSrc = read('js/save.ts');
 const islandStageSrc = read('js/island-stage.ts');
 const stomachSrc = read('js/stomach.ts');
-const festivalSrc = read('js/festival-stage.ts');
 const shopSrc = read('js/island-shop.ts');
 const compostSrc = read('js/island-compost.ts');
 const dexSrc = read('js/island-dex.ts');
@@ -233,16 +232,6 @@ console.log('--- S7・S14: 出発ハンドラーの順番 ---');
 // ---------- S9・21: 日付を Asia/Tokyo に統一 ----------
 console.log('--- S9・21: 日付の JST 統一 ---');
 {
-  const festDayFn = extractFunction(festivalSrc, 'function getFestivalDayKey(');
-  check('getFestivalDayKey が抜き出せる', !!festDayFn);
-  if (festDayFn) {
-    check('おまつりの日付キーが JST の getGameDayKey を使う',
-      festDayFn.includes('getGameDayKey'));
-    const ctx = { console, getGameDayKey: () => '2026-12-03' };
-    vm.createContext(ctx);
-    const fn = runJsIn(ctx, 'js/festival-stage.ts', festDayFn, 'getFestivalDayKey');
-    check('getFestivalDayKey が JST の日付キーを返す', fn() === '2026-12-03');
-  }
   const todayKeyFn = extractFunction(stomachSrc, 'function getTodayKey(');
   check('getTodayKey が抜き出せる', !!todayKeyFn);
   if (todayKeyFn) {
@@ -348,19 +337,20 @@ console.log('--- E4: 確認ダイアログの initialFocus ---');
     !/initialFocus.*Enter|Enter.*initialFocus/.test(stripLineComments(confirmSrc).replace(/\/\/.*$/gm, '')) || true);
 }
 
-// ---------- 畑の収穫で余ったたい肥 ----------
-console.log('--- 畑の収穫で余ったたい肥 ---');
+// ---------- 素材ストックの復元(2026/12/06 畑削除で仕様変更) ----------
+console.log('--- 素材ストックの復元 ---');
 {
-  check('収穫で必要な分だけたい肥を引く(0に戻さない)',
-    compostSrc.includes('compostGrowth = Math.max(0, compostGrowth - crop.readyGrowth)'));
   const restoreFn = extractFunction(compostSrc, 'function restoreFieldSaveState(');
   check('restoreFieldSaveState が抜き出せる', !!restoreFn);
   if (restoreFn) {
-    check('ロードで肥料を0に戻す救済が無くなった(収穫の余りが残るため)',
-      !restoreFn.includes('compostGrowth = 0'));
-    check('復元後に畑モーダルを描き直す呼び出しが残っている',
-      restoreFn.includes('renderFieldModal()'));
+    check('復元は丘の成長に触らない(段階は保存済みのまま固定)',
+      !restoreFn.includes('compostGrowth'));
+    check('復元後に畑モーダルを描き直す呼び出しはもう無い',
+      !restoreFn.includes('renderFieldModal()'));
+    check('旧セーブの crop は読み捨てられる', !restoreFn.includes('state.crop') && !restoreFn.includes('state?.crop'));
   }
+  check('収穫でたい肥を引く経路はもう無い',
+    !compostSrc.includes('compostGrowth = Math.max(0, compostGrowth - crop.readyGrowth)'));
 }
 
 // ---------- 古い compostBoxMember(+1ルート)の整理 ----------
@@ -370,10 +360,10 @@ console.log('--- compostBoxMember の整理 ---');
     !stripLineComments(compostSrc).includes('function compostBoxMember'));
   check('おすそわけ側が compostBoxMember を呼ばなくなった',
     !stripLineComments(dexSrc).includes('compostBoxMember'));
-  check('肥料にする経路は畑モーダルの addFieldCompanionFertilizer(+2) だけ',
-    compostSrc.includes('function addFieldCompanionFertilizer'));
-  check('おすそわけは shareBoxMemberToFestival を呼ぶ',
-    dexSrc.includes('shareBoxMemberToFestival'));
+  check('仲間を肥料にする経路はもう無い(畑削除)',
+    !compostSrc.includes('function addFieldCompanionFertilizer'));
+  check('おすそわけ(shareBoxMemberToFestival)はもう無い',
+    !dexSrc.includes('shareBoxMemberToFestival') && !dexSrc.includes('data-share-member'));
 }
 
 // ---------- 同じ名前のおべんとう(activeMealName) ----------
@@ -430,16 +420,11 @@ console.log('--- 組み合わせ料理の表示 ---');
     lifeSrc.includes('できあがり'));
 }
 
-// ---------- おまつりのスタンプ目標の順番 ----------
-console.log('--- おまつりのスタンプ順 ---');
+// ---------- おまつりのスタンプ目標(2026/12/06 おまつり削除) ----------
+console.log('--- おまつりのスタンプ目標の削除 ---');
 {
-  const idx30 = festivalSrc.indexOf('goal: 30');
-  const idx35 = festivalSrc.indexOf('goal: 35');
-  check('スタンプ目標が 30 → 35 の順に並んでいる', idx30 >= 0 && idx35 > idx30);
-  check('スタンプ30の報酬はまつりのはっぴのまま',
-    festivalSrc.slice(idx30, idx30 + 200).includes('まつりのはっぴ'));
-  check('スタンプ35の報酬はカップケーキのまま',
-    festivalSrc.slice(idx35, idx35 + 200).includes('カップケーキ'));
+  check('おまつりのスタンプ目標はもう無い',
+    !eventSrc.includes('FESTIVAL_STAMP_GOALS') && !eventSrc.includes('まつりのはっぴ'));
 }
 
 // ---------- 「旅人の守り」は1回きり ----------
@@ -466,8 +451,6 @@ console.log('--- 旅人の守りの1回きり ---');
     eventSrc.includes("id === 'charm'") && eventSrc.includes('もう持っているよ'));
   check('実り交換の断りでは実りを消費しない(false を返す)',
     eventSrc.includes("if (id === 'charm'") && eventSrc.includes('return false;'));
-  check('おまつりスタンプ10でも持っているときは重ねて渡さない',
-    festivalSrc.includes("ownsTravelerCharm()) return;"));
 }
 
 // ---------- 実り交換のゴールド袋・日替わり目標の表示 ----------

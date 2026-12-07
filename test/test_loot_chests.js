@@ -249,6 +249,7 @@ check('ダイヤショップにウィルオウィスプの掲載が無い',
 check('openChest に家具分岐がある', maze.includes("lootCategory === 'furniture'") && maze.includes('grantChestFurniture()'));
 check('家具の獲得行がある', maze.includes('家具「${gotFurnitureDef.label}」を手に入れた！'));
 
+
 console.log('\n[loot-chests] ボスの金 (初回=証のみ / 再戦=装備1品)');
 check('ボス宝箱は開封済みでも出現する (再戦で再出現)',
   maze.includes('if (!isBossReward && id && openedChestIds.has(id)) return false;'));

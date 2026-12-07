@@ -50,7 +50,7 @@ let islandDiscoveryTime = 0;
 
 function islandDiscoveryTimeSlot(): 'morning' | 'day' | 'evening' {
   // 2026/12/03 変更(dk): 端末の時刻ではなく Asia/Tokyo に統一
-  // (ログインボーナス・海賊・おまつりと同じ。weather-time.ts の getGameJstHour)。
+  // (ログインボーナス・海賊と同じ。weather-time.ts の getGameJstHour)。
   const hour = (typeof window !== 'undefined' && typeof window.getGameJstHour === 'function') ? window.getGameJstHour() : new Date().getHours();
   if (hour >= 5 && hour < 10) return 'morning';
   // 2026/10/16 修正: 以前は hour < 4 だったため、4時台だけ朝でも夜でもない「昼」扱いになっていた。
@@ -122,9 +122,9 @@ ISLAND_DISCOVERIES.forEach(addIslandDiscoveryVisual);
 
 // 採集依頼をくれる小さな旅人。既存のNPCモデルに依存せず、読み込み順にも強い簡易モデルにする。
 const forageNpc = new THREE.Group();
-// 2026/11/09 移動: 南側動線(4.3, 6.0)から外れ、たい肥の丘(6.4, 2.8)の隣・東の菜園エリア(7.2, 2.0)へ配置。
+// 2026/11/09 移動: 南側動線(4.3, 6.0)から外れ、丘(6.4, 2.8)の隣・東のエリア(7.2, 2.0)へ配置。
 // 以前は中央〜南への主要動線をふさぐ位置にいたため、通行の邪魔になっていた。
-// たい肥と採集依頼は「島の東エリア」でテーマが近いため、まとめると案内が自然になる。
+// 丘と採集依頼は「島の東エリア」でテーマが近いため、まとめると案内が自然になる。
 const FORAGE_NPC_POS = { x: 7.2, z: 2.0 };
 forageNpc.position.set(FORAGE_NPC_POS.x, 0, FORAGE_NPC_POS.z);
 const forageBody = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 0.75, 10), new THREE.MeshStandardMaterial({ color: 0x5b82ae, roughness: 0.8 }));

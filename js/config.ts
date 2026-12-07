@@ -972,6 +972,7 @@ window.rollGoldenChestRarity = rollGoldenChestRarity;
  * 目玉プールが空の期間は、目玉を引いても装備に合流する。
  * 家具は金の宝箱から出る (全18種・未所持優先。island-decoration.ts の
  * rollChestFurnitureKey)。どうぐやの家具販売はそのまま残す (価格不変)。
+
  */
 const CHEST_LOOT_WEIGHTS = { coin: 40, item: 35, equip: 25 };
 const SILVER_CHEST_LOOT_WEIGHTS = { item: 45, coin: 35, equip: 20 };
@@ -1835,9 +1836,10 @@ const BOSS_CATCH_PENALTY = 0.4; // 2026/08/03 修正: 捕獲確率が高すぎ�
  *
  * 2026/08/17: v1→v2。フィールドの追加のみで互換性は保つが、バージョン管理の
  * 土台(migrateSaveData関数)を導入するためバージョン番号を上げた。
+ * 2026/12/06: v3→v4。おまつり・畑の削除に伴い、まつりの実りを換金する破壊的変更。
  */
 const SAVE_KEY     = 'capture_rpg_save_v1';
-const SAVE_VERSION = 3;
+const SAVE_VERSION = 4;
 
 /**
  * レア度別 装備ステータスボーナス (1個あたり)
@@ -2101,10 +2103,26 @@ window.getStageVisualProfile = getStageVisualProfile;
 window.validateStageVisualProfiles = validateStageVisualProfiles;
 
 /**
+ * 推奨Lvの表示上書き (2026/12/07 通しプレイ検証の実測に基づく)。
+ * 式の基準値は敵レベル・捕獲レベル(calcCaptureLevel)と共有のため変更せず、
+ * 表示する推奨Lvだけを「普通に遊んで届く目安」に合わせる。敵の数値・経験値・
+ * 解放条件・報酬には使われない表示専用の値。キーはメインのステージ番号で、
+ * イベント(99・101〜104)は相当ステージの式のまま(実レベル帯と一致させる)。
+ * 実測は料理未使用・序盤は連携未使用のドライバーのため、突破Lvから少し割り引いた。
+ */
+const STAGE_RECOMMENDED_LV_DISPLAY: Record<number, number> = {
+  3: 15,  // 式11: 平均12.3でマスクメロン将軍に4回全滅、平均17で突破
+  6: 28,  // 式26: 推奨どおりでもうに大王に4回全滅、平均31+復活薬で突破
+  11: 61, // 式51: おにぎりロード(HP7150)に5回全滅、主人公62前後で撃破
+  17: 87, // 式81: 栄養連携と回復薬の在庫が前提、料理未使用で主人公90・5回目に勝利
+};
+
+/**
  * ステージ選択ポップアップ用: そのステージのモンスターのレベル目安を計算する
  * (2026/08/17 追加)。calcCaptureLevel/rollDisplayLevelForStageと同じ「ステージ基準値」の
  * 考え方をそのまま流用し、雑魚〜ボスのだいたいのレベル幅と、ポップアップに出す
- * 「推奨Lv」(=雑魚基準値をそのまま採用)をまとめて返す。あくまで目安表示用の簡易値。
+ * 「推奨Lv」をまとめて返す。推奨LvはSTAGE_RECOMMENDED_LV_DISPLAYの上書きがあれば
+ * それを優先する表示専用の目安で、minLv/maxLvは実際の敵レベル帯のまま。
  * @param {number} stageNo
  * @returns {{recommended:number, minLv:number, maxLv:number}}
  */
@@ -2112,8 +2130,9 @@ function getStageLevelInfo(stageNo: number): { recommended: number; minLv: numbe
   const stage    = (typeof stageNo === 'number' && stageNo >= 1) ? (STAGE_LEVEL_ALIAS[stageNo] ?? stageNo) : 1; // 2026/11/21: イベントの番号(99・101・102)は通常ステージ相当に読み替える
   const base     = CAPTURE_LEVEL_BASE_STAGE1 + CAPTURE_LEVEL_PER_STAGE * (stage - 1);
   const bossBase = base + CAPTURE_LEVEL_BOSS_BONUS;
+  const displayRecommended = (typeof stageNo === 'number') ? STAGE_RECOMMENDED_LV_DISPLAY[stageNo] : undefined;
   return {
-    recommended: Math.max(1, base),
+    recommended: Math.max(1, displayRecommended ?? base),
     minLv:       Math.max(1, Math.round(base * 0.85)),
     maxLv:       Math.max(1, Math.round(bossBase * 1.15)),
   };
@@ -2457,8 +2476,7 @@ const SILLY_MIMIC_ATK_RATIO = 0.3; // こうげきは普通のミミックの30%
 /** ミミック祭り (2026/12/03 追加・バグ修正の弾)。
  * 「ミミック祭りの間は宝箱のコイン2倍」というコメントと呼び出しだけが残っていて、
  * calcMimicFestivalCoins がどこにも定義されていなかったため、2倍は一度も動いていなかった。
- * 祭りの日は日付のハッシュで決まる(おまつりの「大あたりの日」と同じ仕組み、約7日に1日。
- * ハッシュの塩が違うので、おまつりの大あたりの日とは別の日になる)。
+ * 祭りの日は日付のハッシュで決まる(約7日に1日)。
  * その日は宝箱のコインと、あほなミミックが逃げるときにばらまくコインが2倍になる。 */
 function mimicFestivalDayHash(dayKey: string): number {
   let seed = 0;
@@ -2503,7 +2521,7 @@ const EX_STAGES_NEEDED_FOR_STAGE11 = 7;
  * 遊びの要素が多くなりすぎたので、まず「消す」のではなく「隠す」ことで整理する。
  * データ(セーブ・ステージ定義・コード)は残るので、true に戻せばそのまま復活する。
  *   exStages    : EXステージ(証の祭壇・エクストラのタブ・証の表示)
- *   eventStages : イベント(実りのオアシス島・おまつり屋台通り・星くず宇宙ステーション)
+ *   eventStages : イベント(実りのオアシス島・星くず宇宙ステーション)
  *   sailing     : 船移動(船で海を巡る層。OFFにすると発見ゲートも含めて全て従来フローに戻る)
  * EXを隠している間は、ステージ11(最終決戦)の解放条件を「EXを7つクリア」から
  * 「ステージ9クリア(=ステージ10が開いた時点)」に付け替える(reconcileFeatureFlagUnlocks)。
@@ -2745,13 +2763,14 @@ let caughtCounts: Record<string, number> = {};
 
 /* ---------------------------------------------------------
    図鑑「設定」の段階解放 (2026/12/06 追加。js/monster-lore.ts 参照)
-   loreMaxLevels:          名前 → その種族で到達した最高レベル
-                           (育てた個体を手放しても解放が閉じ直さないよう残す)
-   bossRushDefeatedCounts: 名前 → ボスラッシュで倒した回数
-                           (捕獲できない種族の「設定2」の導出に使う)
+   loreMaxLevels:       名前 → その種族で到達した最高レベル
+                        (育てた個体を手放しても解放が閉じ直さないよう残す)
+   loreBossDefeatCounts: 名前 → 通常プレイでボスとして倒した回数
+                        (捕獲できない種族の「設定2=通算2回」の導出に使う。
+                         旧 bossRushDefeatedCounts は読み込み時に折り込む)
 --------------------------------------------------------- */
 let loreMaxLevels: Record<string, number> = {};
-let bossRushDefeatedCounts: Record<string, number> = {};
+let loreBossDefeatCounts: Record<string, number> = {};
 
 /** そのモンスターを新しく「発見」扱いにする(戦闘で出会った時に呼ぶ) */
 function markMonsterDiscovered(name: string | null | undefined): void {
@@ -2977,6 +2996,7 @@ window.LATE_STAGE_EXP_BONUS_PER_STAGE = LATE_STAGE_EXP_BONUS_PER_STAGE;
 (window as any).lateStageExpMult = lateStageExpMult;
 window.STORY_ITEMS = STORY_ITEMS;
 window.STAGE_LEVEL_ALIAS = STAGE_LEVEL_ALIAS;
+window.STAGE_RECOMMENDED_LV_DISPLAY = STAGE_RECOMMENDED_LV_DISPLAY;
 window.EVENT_STAGE_NAMES = EVENT_STAGE_NAMES;
 window.formatStageLabel = formatStageLabel;
 

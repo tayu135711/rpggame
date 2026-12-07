@@ -1354,16 +1354,10 @@ async function runMainLoop(size) {
     await joystickDrag(page, size, 1, 0, 900);
     const p1 = await ev(page, () => ({ x: player.position.x, z: player.position.z }));
     step('フィールド歩行', Math.hypot(p1.x - p0.x, p1.z - p0.z) > 0.3, `${JSON.stringify(p0)}->${JSON.stringify(p1)}`);
-    /* 上陸直後は導入イベント(住人との会話等)が終わるまで敵が出ないステージがある。
-       「はなす」が見えたら押し、会話を送り、少し進む、を敵が出るまで繰り返す */
-    for (let i = 0; i < 24; i++) {
-      const hasEnemy = await ev(page, () => typeof enemies !== 'undefined' && enemies.some(x => x.alive && !x.isBoss)).catch(() => false);
-      if (hasEnemy) break;
-      const talk = await centerOf(page, '#mobile-action .action-btn').catch(() => null);
-      if (talk) await tapPoint(page, size, talk.x, talk.y).catch(() => {});
-      await drainDialogues(page, size, 20000).catch(() => {});
-      await joystickDrag(page, size, 0, -1, 700).catch(() => {});
-    }
+    /* 船上陸の入口では導入イベントが終わるまで敵が出ないため、歩行確認の後は
+       battleFlowと同じ自由探索の入口(reloadCurrentStage)で敵を出してから接触する */
+    await ev(page, () => { if (typeof reloadCurrentStage === 'function') reloadCurrentStage(1); });
+    await waitFor(page, '敵出現', `typeof enemies !== 'undefined' && enemies.some(x => x.alive && !x.isBoss)`, 300000);
     await drainDialogues(page, size, 60000).catch(() => {});
     await ev(page, () => { const e = enemies.find(x => x.alive && !x.isBoss); if (e) e.mesh.position.set(player.position.x + 2.2, e.mesh.position.y, player.position.z); });
     let battleStarted = false;
@@ -1374,16 +1368,13 @@ async function runMainLoop(size) {
     if (!battleStarted) {
       /* battleFlowと同じ段階式の補助(座標移動→敵を寄せる→直接エンカウント) */
       for (let attempt = 0; attempt < 12 && !battleStarted; attempt++) {
-        const diag = await ev(page, (a) => {
+        await ev(page, (a) => {
           const e = enemies.find(x => x.alive && !x.isBoss);
-          const d = { attempt: a, enemies: enemies.filter(x => x.alive).length, hasTarget: !!e, locked: typeof encounterLocked !== 'undefined' ? encounterLocked : null, gen: typeof mazeSceneGeneration !== 'undefined' ? mazeSceneGeneration : null, dlg: typeof dialogueOpen !== 'undefined' ? dialogueOpen : null, cut: typeof openingCutscenePlaying !== 'undefined' ? openingCutscenePlaying : null, stage: typeof currentStageNo !== 'undefined' ? currentStageNo : null };
-          if (!e) return d;
+          if (!e) return;
           if (a < 4) player.position.set(e.mesh.position.x, 0, e.mesh.position.z);
           else if (a < 8) { e.mesh.position.set(player.position.x + 1.0, e.mesh.position.y, player.position.z); if (e.wanderTarget) e.wanderTarget.set(player.position.x + 1.0, 0, player.position.z); }
           else if (typeof triggerEncounter === 'function') triggerEncounter(e);
-          return d;
-        }, attempt).catch(() => null);
-        console.log('[mainloop diag]', JSON.stringify(diag));
+        }, attempt);
         await sleep(1500);
         await drainDialoguesFast(page, 8000).catch(() => {});
         battleStarted = await ev(page, () => typeof battleState !== 'undefined' && !!battleState).catch(() => false);

@@ -4664,6 +4664,44 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
   animation: dialogue-bounce 1.1s ease-in-out infinite;
 }
 
+/* 2026/12/07 変更: 会話選択肢を会話ボックス内に出す(旧: クイズモーダル流用で画面中央)。
+   直前のセリフを隠さず、その下に問いかけと選択肢ボタンを積む。ボタンは .btn の
+   min-height:44px をそのまま使い、スマホ横持ちでも押しやすい大きさを保つ。 */
+#dialogue-box.choice-open {
+  max-height: calc(100dvh - 48px);
+  overflow-y: auto;
+}
+#dialogue-choice-area {
+  margin-top: 10px;
+  border-top: 2px dashed rgba(42, 31, 51, 0.25);
+  padding-top: 10px;
+}
+#dialogue-choice-title {
+  font-size: calc(12px * var(--gfx-text-scale, 1));
+  font-weight: 800;
+  color: var(--plum);
+  margin-bottom: 2px;
+}
+#dialogue-choice-prompt {
+  font-size: calc(13px * var(--gfx-text-scale, 1));
+  font-weight: 800;
+  color: var(--ink);
+  margin-bottom: 8px;
+}
+#dialogue-choice-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 8px;
+}
+.dialogue-choice-btn {
+  font-size: calc(13px * var(--gfx-text-scale, 1));
+  padding: 8px 10px;
+  white-space: normal;
+  word-break: break-word;
+  line-height: 1.35;
+  text-align: center;
+}
+
 @keyframes dialogue-bounce {
   0%, 100% { transform: translateY(0); }
   50%      { transform: translateY(4px); }

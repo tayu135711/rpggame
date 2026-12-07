@@ -79,7 +79,6 @@ let pvpResolving = false;
 let pvpPresentationEpoch = 0;
 let pvpStageAnchor: Comment | null = null;
 let pvpBarAnchor: Comment | null = null;
-let pvpSkillPanelAnchor: Comment | null = null;
 let pvpMovedButtons: Array<{ el: HTMLElement; display: string }> = [];
 let pvpSavedSkillClass = '';
 /** このターンに行動する(生きている)味方の番号と、すでに選んだ行動。通常戦闘と同じく1人ずつ順番に選ぶ */
@@ -151,29 +150,20 @@ function pvpMountBattleStage(): void {
 }
 
 /**
- * 通常戦闘のとくぎパネル (#skill-panel) も対戦画面へ移す。
- * 対戦でも通常戦闘と同じ「とくぎを開いて選ぶ」操作にするため (2026/12/05)。
+ * 通常戦闘のとくぎパネル (#skill-panel) は対戦でも同じ操作で使う。
  * 中身の描画と「つかう/とじる」の処理は対戦専用のものを使う
  * (通常戦闘側のハンドラは battleState が無い間は動かず、対戦側のハンドラは
  *  対戦のパネルを開いていない間は動かないので、同じボタンでも競合しない)。
+ * 2026/12/07 変更: パネルは下部コマンド欄 (#battle-bottom-bar) の中へ移したため、
+ * コマンド欄と一緒に移動する。ここでは閉じた状態にそろえるだけにした
+ * (配置は下部バーの上端基準なので、通常戦闘・対戦のどちらでも重ならない)。
  */
 function pvpMountSkillPanel(): void {
-  if (!pvpSkillPanel || pvpSkillPanelAnchor) return;
-  const dialog = pvpBattleStage?.parentElement;
-  if (!dialog || !pvpSkillPanel.parentNode) return;
-  pvpSkillPanelAnchor = document.createComment('skill-panel-home');
-  pvpSkillPanel.parentNode.insertBefore(pvpSkillPanelAnchor, pvpSkillPanel);
-  dialog.appendChild(pvpSkillPanel);
-  pvpSkillPanel.style.display = 'none';
+  if (pvpSkillPanel) pvpSkillPanel.style.display = 'none';
 }
 
 function pvpRestoreSkillPanel(): void {
   pvpCloseSkillPanel();
-  if (!pvpSkillPanel || !pvpSkillPanelAnchor) return;
-  pvpSkillPanelAnchor.parentNode?.insertBefore(pvpSkillPanel, pvpSkillPanelAnchor.nextSibling);
-  pvpSkillPanelAnchor.remove();
-  pvpSkillPanelAnchor = null;
-  pvpSkillPanel.style.display = 'none';
   if (pvpSkillUseButton) pvpSkillUseButton.disabled = false;
   if (pvpSkillCloseButton) pvpSkillCloseButton.disabled = false;
 }
@@ -1126,7 +1116,7 @@ function pvpToggleSkillPanel(): void {
   pvpSkillPanelFighter = idx;
   pvpSkillPanelChoice = 0;
   pvpRenderSkillPanel();
-  if (pvpSkillPanel) pvpSkillPanel.style.display = 'block';
+  if (pvpSkillPanel) pvpSkillPanel.style.display = 'flex';
 }
 
 /** 通常戦闘の renderSkillPanel と同じ見た目・文言で、対戦用に描く */

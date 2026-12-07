@@ -54,7 +54,10 @@ for (let attempt = 1; attempt <= 5 && !browser; attempt++) {
 }
 if (!browser) throw new Error('ブラウザが起動しない');
 await mkdir(OUT, { recursive: true });
-const page = await browser.newPage({ viewport: { width: 844, height: 390 } });
+/* SWの再読み込みで実行コンテキストが壊れるのを防ぎ、BGMの読み込みも省く */
+const context = await browser.newContext({ viewport: { width: 844, height: 390 }, serviceWorkers: 'block' });
+const page = await context.newPage();
+await page.route('**/*.mp3', (route) => route.abort());
 await page.route('https://fonts.googleapis.com/**', (r) => r.abort());
 await page.route('https://fonts.gstatic.com/**', (r) => r.abort());
 await page.addInitScript(() => {
@@ -153,8 +156,11 @@ await ev(() => { if (typeof closeAllVisibleOverlays === 'function') closeAllVisi
 await sleep(600);
 console.log('boot ok');
 
-/* ステージ4へ入る */
-await evLong(() => { window.setupStage4(); });
+/* ステージ4へ入る(通常の出発カットシーンが閉じる島オーバーレイも閉じる) */
+await evLong(() => {
+  window.setupStage4();
+  if (typeof window.closeIslandOverlay === 'function') window.closeIslandOverlay();
+});
 await sleep(3000);
 for (let i = 0; i < 40; i++) {
   const dlg = await evLong(() => typeof dialogueOpen !== 'undefined' ? dialogueOpen : false);

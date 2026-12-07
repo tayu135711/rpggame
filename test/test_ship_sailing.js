@@ -99,12 +99,15 @@ const sailCtx = runBundle([
   extractConst(sailing, 'let sailStage11Revealed', ';'),
   extractConst(sailing, 'let sailAnnouncedAreas', ';'),
   extractConst(sailing, 'let sailAreaNoticeTimer', ';'),
+  // 2026/12/07 追加: 船の停泊港 (出航は最後の港から)
+  extractConst(sailing, 'let sailShipDockStageNo', ';'),
   ...['sailAreaById', 'sailPortByStage', 'sailDockPoint', 'sailAngleDiff', 'sailTurnToward', 'sailApproachSpeed',
     'sailPushOutOfCircles', 'sailClampToSea', 'sailClampToArea', 'sailDistanceToSegment',
     'sailCurrentPushAt', 'sailRollDriftReward', 'sailPickDriftRespawn',
     'isSailingFeatureOn', 'isSailingUnlocked', 'sailIsStageUnlocked', 'sailIsAreaOpen',
     'sailPortVisitedByProgress', 'isSailPortVisited', 'isSailDiscoveryBlocked', 'markSailPortVisited', 'sailIsStage11Visible',
     'sailAreasToAnnounce', 'sailPendingAreaNotices', 'sailEnsureAreaNoticeWatcher',
+    'sailNormalizeShipDock', 'sailIsShipDockUsable',
     'getSailingSaveState', 'restoreSailingSaveState', 'backfillSailVisitedPorts']
     .map((fn) => extractFunction(sailing, fn)),
 ].join('\n'), {
@@ -172,8 +175,19 @@ check('回帰: 未クリア・未到達のステージ2は従来どおりブロ�
 check('回帰: 保存状態にもクリア済みステージ1が発見済みとして残る',
   JSON.stringify(S('getSailingSaveState().visitedPorts')) === '[1]', JSON.stringify(S('getSailingSaveState()')));
 S('markSailPortVisited(2)');
-check('保存状態は visitedPorts と announcedAreas と announcedReveals を持つ', JSON.stringify(Object.keys(S('getSailingSaveState()'))) === '["visitedPorts","announcedAreas","announcedReveals"]');
+check('保存状態は visitedPorts・announcedAreas・announcedReveals・shipDock を持つ', JSON.stringify(Object.keys(S('getSailingSaveState()'))) === '["visitedPorts","announcedAreas","announcedReveals","shipDock"]');
 check('保存状態に 1 と 2 が入る', JSON.stringify(S('getSailingSaveState().visitedPorts')) === '[1,2]');
+check('停泊港の初期値は拠点の島 (0)', S('getSailingSaveState().shipDock') === 0);
+
+// --- 2026/12/07: 船の停泊港の保存/復元 ---
+S('restoreSailingSaveState({ shipDock: 8 })');
+check('未発見の港が停泊港のセーブは拠点の島へ戻る', S('getSailingSaveState().shipDock') === 0);
+S('markSailPortVisited(8)');
+stagesStub.forEach(s => { if (s.no === 7) s.unlocked = true; }); // 第3海域を開く
+S('restoreSailingSaveState({ visitedPorts: [8], shipDock: 8 })');
+check('発見済みで海域が開いている港は停泊港として復元される', S('getSailingSaveState().shipDock') === 8);
+S('restoreSailingSaveState({ shipDock: 12345 })');
+check('壊れた停泊港の値は拠点の島へ戻る', S('getSailingSaveState().shipDock') === 0);
 
 // --- 保存/復元の堅牢性 (旧セーブ・壊れた値) ---
 S('restoreSailingSaveState(undefined)');
@@ -337,7 +351,7 @@ check('save.ts に sailing の型・保存・復元がある',
 check('sailing.ts が window に保存/復元を公開する',
   sailing.includes('getSailingSaveState = getSailingSaveState') &&
   sailing.includes('restoreSailingSaveState = restoreSailingSaveState'));
-check('航行中フラグは保存対象に含まれない (getSailingSaveState は visitedPorts のみ)',
+check('航行中フラグは保存対象に含まれない (getSailingSaveState は visitedPorts・shipDock 等のみ)',
   /function getSailingSaveState\(\)[^{]*\{[^}]*visitedPorts/.test(sailing));
 check('船は islandScene.attach で海へ出す (成長段階ごと運ぶ)',
   sailing.includes('islandScene.attach(boat)'));

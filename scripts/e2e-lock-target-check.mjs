@@ -68,16 +68,31 @@ await page.addInitScript((dump) => {
   for (const [k, v] of Object.entries(dump)) {
     try { localStorage.setItem(k, v); } catch (e) { /* noop */ }
   }
+  // Service Worker の更新でページが再読み込みされると戦闘が消えるため、登録を無効化する
+  // (配信はこのスクリプトのサーバーが担うので SW は不要)
+  try {
+    if (navigator.serviceWorker) {
+      navigator.serviceWorker.register = () => Promise.resolve({
+        scope: location.href, addEventListener() {}, removeEventListener() {},
+        unregister: () => Promise.resolve(true), update: () => Promise.resolve(),
+      });
+      navigator.serviceWorker.getRegistrations = () => Promise.resolve([]);
+      navigator.serviceWorker.getRegistration = () => Promise.resolve(undefined);
+    }
+  } catch (e) { /* noop */ }
 }, saveDump);
 page.on('pageerror', (e) => console.log('  [pageerror]', String(e.message || e).slice(0, 160)));
 const ev = async (fn, arg) => {
-  try { return await page.evaluate(fn, arg); }
-  catch (e) {
-    if (String(e.message || e).includes('Execution context was destroyed')) {
-      await sleep(2000);
-      return page.evaluate(fn, arg);
+  // ページ遷移(更新バナーの再読み込み等)で実行コンテキストが壊れたら、落ち着くまで再試行する
+  for (let attempt = 0; ; attempt++) {
+    try { return await page.evaluate(fn, arg); }
+    catch (e) {
+      if (String(e.message || e).includes('Execution context was destroyed') && attempt < 10) {
+        await sleep(2000);
+        continue;
+      }
+      throw e;
     }
-    throw e;
   }
 };
 async function shot(name) {
@@ -101,8 +116,20 @@ const battleStateOf = () => ev(() => {
     dlgText: (document.getElementById('dialogue-box')?.textContent || '').replace(/\s+/g, ' ').slice(0, 100),
     victoryClose: (() => { const x = document.getElementById('btn-battle-victory-close'); return !!x && x.offsetParent !== null; })(),
     denpaNext: (() => { const x = document.getElementById('btn-denpa-status-next'); return !!x && x.offsetParent !== null; })(),
+    notice: (() => { const x = document.getElementById('daily-notice-modal'); return !!x && x.getAttribute('aria-hidden') !== 'true' && getComputedStyle(x).display !== 'none'; })(),
+    loginBonus: (() => { const x = document.getElementById('login-bonus-modal'); return !!x && getComputedStyle(x).display !== 'none'; })(),
   };
 }).catch(() => ({ error: true }));
+
+/** 島到着時のポップアップ(ログインボーナス→今日のお知らせ)を閉じる */
+async function dismissPopups() {
+  await ev(() => {
+    const lb = document.getElementById('login-bonus-modal');
+    if (lb && getComputedStyle(lb).display !== 'none') document.getElementById('btn-login-bonus-claim')?.click();
+    const dn = document.getElementById('daily-notice-modal');
+    if (dn && dn.getAttribute('aria-hidden') !== 'true' && getComputedStyle(dn).display !== 'none') document.getElementById('btn-daily-notice-ok')?.click();
+  }).catch(() => {});
+}
 
 /** 会話を進める: 送り関数・会話ボックスのクリック・選択肢の先頭クリックを試す */
 async function advanceAnyDialogue() {
@@ -123,9 +150,12 @@ async function drainDialogues(maxMs = 30000) {
       dlg: typeof dialogueOpen !== 'undefined' ? dialogueOpen : false,
       victoryClose: (() => { const x = document.getElementById('btn-battle-victory-close'); return !!x && x.offsetParent !== null; })(),
       denpaNext: (() => { const x = document.getElementById('btn-denpa-status-next'); return !!x && x.offsetParent !== null; })(),
+      notice: (() => { const x = document.getElementById('daily-notice-modal'); return !!x && x.getAttribute('aria-hidden') !== 'true' && getComputedStyle(x).display !== 'none'; })(),
+      loginBonus: (() => { const x = document.getElementById('login-bonus-modal'); return !!x && getComputedStyle(x).display !== 'none'; })(),
     })).catch(() => null);
     if (!s) { await sleep(400); continue; }
     if (s.dlg) { await advanceAnyDialogue(); await sleep(250); continue; }
+    if (s.notice || s.loginBonus) { await dismissPopups(); await sleep(400); continue; }
     if (s.victoryClose) { await ev(() => document.getElementById('btn-battle-victory-close')?.click()); await sleep(400); continue; }
     if (s.denpaNext) { await ev(() => document.getElementById('btn-denpa-status-next')?.click()); await sleep(400); continue; }
     return true;
@@ -148,14 +178,26 @@ async function runRound(actions, maxMs = 900000) {
     if (s && s.error) { await sleep(800); continue; }
     if (!s) { await drainDialogues(20000); return null; }
     if (s.dlg) { await advanceAnyDialogue(); await sleep(250); continue; }
+    if (s.notice || s.loginBonus) { await dismissPopups(); await sleep(400); continue; }
     if (s.victoryClose) { await ev(() => document.getElementById('btn-battle-victory-close')?.click()); await sleep(400); continue; }
     if (s.denpaNext) { await ev(() => document.getElementById('btn-denpa-status-next')?.click()); await sleep(400); continue; }
     if (s.resolving) return waitRoundEnd();
     if (s.atkReady && s.active) {
       const who = s.active.includes('カニマン') ? 'kani' : 'hero';
       if (actions[who] && !done.has(who)) {
+        const beforeActive = s.active;
+        // クリックが効かなかった場合に備え、選択が進むまで最大3回試す
+        for (let attempt = 0; attempt < 3; attempt++) {
+          await actions[who]();
+          let progressed = false;
+          for (let i = 0; i < 20; i++) {
+            await sleep(300);
+            const s2 = await battleStateOf().catch(() => null);
+            if (!s2 || s2.resolving || s2.active !== beforeActive || !s2.atkReady) { progressed = true; break; }
+          }
+          if (progressed) break;
+        }
         done.add(who);
-        await actions[who]();
         continue;
       }
     }
@@ -175,6 +217,7 @@ async function waitRoundEnd(maxMs = 1500000) {
     if (s && s.error) { await sleep(800); continue; }
     if (!s) { await drainDialogues(20000); return null; } // 戦闘終了
     if (s.dlg) { await advanceAnyDialogue(); await sleep(250); continue; }
+    if (s.notice || s.loginBonus) { await dismissPopups(); await sleep(400); continue; }
     if (s.victoryClose) { await ev(() => document.getElementById('btn-battle-victory-close')?.click()); await sleep(400); continue; }
     if (s.denpaNext) { await ev(() => document.getElementById('btn-denpa-status-next')?.click()); await sleep(400); continue; }
     if (s.resolving) sawResolving = true;
@@ -190,8 +233,47 @@ const clickChip = (idx) => ev((i) => {
   if (!chip) throw new Error(`敵チップ ${i} が無い`);
   chip.click();
 }, idx);
-const clickAtk = () => ev(() => document.getElementById('btn-normal-atk').click());
-const clickAllOut = () => ev(() => document.getElementById('btn-all-out').click());
+async function clickBattleBtn(id) {
+  // ボタンが有効になるまで待ってから押す(disabled のうちに押すと空振りする)。
+  // 会話が残っているとボタンが無効のままになるので、待つ間に会話も送る。
+  for (let i = 0; i < 200; i++) {
+    const s = await battleStateOf().catch(() => null);
+    if (s && s.dlg) { await advanceAnyDialogue(); await sleep(250); continue; }
+    if (s && (s.notice || s.loginBonus)) { await dismissPopups(); await sleep(400); continue; }
+    const ok = await ev((bid) => {
+      const b = document.getElementById(bid);
+      if (!b || b.disabled) return false;
+      const cs = getComputedStyle(b);
+      if (cs.display === 'none' || cs.visibility === 'hidden') return false;
+      b.click();
+      return true;
+    }, id).catch(() => false);
+    if (ok) return;
+    if (i % 20 === 19) {
+      const diag = await ev((bid) => {
+        const b = document.getElementById(bid);
+        return {
+          btn: b ? { disabled: b.disabled, display: getComputedStyle(b).display } : null,
+          active: (typeof activeFighter !== 'undefined' && activeFighter) ? activeFighter.name : null,
+          turnQueue: (typeof turnQueue !== 'undefined') ? turnQueue.map((f) => f.name) : null,
+          queued: (typeof queuedFighters !== 'undefined') ? queuedFighters.map((f) => f.name) : null,
+          resolving: !!window.isBattleResolving,
+          dlg: typeof dialogueOpen !== 'undefined' ? dialogueOpen : null,
+          dlgText: (document.getElementById('dialogue-box')?.textContent || '').replace(/\s+/g, ' ').slice(0, 80),
+        };
+      }, id).catch((e) => ({ error: String(e.message || e).slice(0, 100) }));
+      console.log(`  [diag click ${id}] ${JSON.stringify(diag)}`);
+    }
+    await sleep(300);
+  }
+  throw new Error(`${id} が押せない`);
+}
+const clickAtk = () => clickBattleBtn('btn-normal-atk');
+// 総攻撃の実ボタンは胃袋パネルの btn-normal-all-out(btn-all-out は非表示の判定用)
+async function clickAllOut() {
+  try { await clickBattleBtn('btn-normal-all-out'); return; } catch (e) { /* フォールバックへ */ }
+  await ev(() => { const b = document.getElementById('btn-all-out'); if (b && !b.disabled) b.click(); });
+}
 
 /** いちごスライム2体との戦闘を始める。hpA/hpB で各個体のHPを指定する */
 async function startStrawberryBattle(hpA, hpB) {
@@ -205,10 +287,11 @@ async function startStrawberryBattle(hpA, hpB) {
     startBattle(seed);
     // 2体目(いちごB)のHPは戦闘開始直後にそろえる
     const tune = () => {
+      if (window.__lockTuneStop) return true;
       if (typeof battleState !== 'undefined' && battleState && battleState.enemies.length === 2) {
         battleState.enemies[0].hp = hpA; battleState.enemies[0].maxHp = Math.max(hpA, 600);
         battleState.enemies[1].hp = hpB; battleState.enemies[1].maxHp = Math.max(hpB, 600);
-        battleState.enemies.forEach((e) => { e.atk = 1; });
+        battleState.enemies.forEach((e) => { e.atk = 1; e.mp = 0; e.maxMp = 0; }); // 回復とくぎでHPが戻らないようMPを封じる
         // 戦闘用に組み直された味方の数値をそろえる(主人公が先に行動し、ダメージは30前後)
         const fs = window.getAllFighters();
         fs.forEach((f) => { f.hp = f.maxHp = 9999; f.atk = 30; });
@@ -220,21 +303,28 @@ async function startStrawberryBattle(hpA, hpB) {
       }
       return false;
     };
+    window.__lockTuneStop = false;
     if (!tune()) {
       const iv = setInterval(() => { if (tune()) clearInterval(iv); }, 100);
+      window.__lockTuneIv = iv;
       setTimeout(() => clearInterval(iv), 30000);
     }
   }, { hpA, hpB });
   const t0 = Date.now();
+  let lastDiagAt = 0;
   while (Date.now() - t0 < 300000) {
     const s = await battleStateOf();
+    if (Date.now() - lastDiagAt > 15000) {
+      lastDiagAt = Date.now();
+      console.log(`  [diag startBattle] ${JSON.stringify(s)}`);
+    }
     if (s && s.enemies && s.enemies.length === 2) {
       // 戦闘セットアップで敵が組み直される場合があるため、HPがそろうまで毎回そろえ直す
       const tuned = await ev(({ hpA, hpB }) => {
         if (typeof battleState === 'undefined' || !battleState || battleState.enemies.length !== 2) return false;
         battleState.enemies[0].hp = hpA; battleState.enemies[0].maxHp = Math.max(hpA, 600);
         battleState.enemies[1].hp = hpB; battleState.enemies[1].maxHp = Math.max(hpB, 600);
-        battleState.enemies.forEach((e) => { e.atk = 1; });
+        battleState.enemies.forEach((e) => { e.atk = 1; e.mp = 0; e.maxMp = 0; }); // 回復とくぎでHPが戻らないようMPを封じる
         const fs = window.getAllFighters();
         fs.forEach((f) => { f.hp = f.maxHp = 9999; f.atk = 30; });
         const hero = fs.find((f) => f.isTrainer) || fs[0];
@@ -245,7 +335,11 @@ async function startStrawberryBattle(hpA, hpB) {
       }, { hpA, hpB }).catch(() => false);
       if (tuned && s.atkReady) {
         const s2 = await battleStateOf();
-        if (s2 && s2.enemies[0].hp === hpA && s2.enemies[1].hp === hpB) return s2;
+        if (s2 && s2.enemies[0].hp === hpA && s2.enemies[1].hp === hpB) {
+          // 以後のHP調整を止める(戦闘中のダメージを上書きしないため)
+          await ev(() => { window.__lockTuneStop = true; if (window.__lockTuneIv) clearInterval(window.__lockTuneIv); }).catch(() => {});
+          return s2;
+        }
       }
     }
     if (s && s.dlg) { await ev(() => { if (typeof window.advanceDialogue === 'function') window.advanceDialogue(); }); }
@@ -313,14 +407,17 @@ await sleep(2500);
 await drainDialogues(60000);
 
 /* ===== 3. 戦闘1: ②(ロックなし総攻撃) → ①(いちごA/B) → ②(ロック中総攻撃) ===== */
-let s = await startStrawberryBattle(600, 600);
+// 敵HPは終盤セーブの装備込みダメージでも戦闘が終わらないよう大きくする
+let s = await startStrawberryBattle(99999, 99999);
 record('battle1-start', s.enemies.length === 2 && s.targetIdx === 0 && s.isLockedOn === false,
   `enemies=${JSON.stringify(s.enemies)} targetIdx=${s.targetIdx} locked=${s.isLockedOn}`);
+await shot('00-battle1-start.png');
 
-// ②-1: ロックなしで総攻撃。終わったあと選択中の敵(いちごA=idx0)へ戻ること
+// ②-1: ロックなしで総攻撃。終わったあと選択中の敵(いちごA=idx0)へ戻ること。
+// 総攻撃は単体集中(公開済み仕様)なので、ダメージはAだけに入る。
 s = await runRound({ hero: async () => { await clickAllOut(); }, kani: async () => { await clickAllOut(); } });
 record('② ロックなし総攻撃のあと選択中の敵へ戻る',
-  !!s && s.targetIdx === 0 && s.isLockedOn === false && s.enemies[0].hp < 600 && s.enemies[1].hp < 600,
+  !!s && s.targetIdx === 0 && s.isLockedOn === false && s.enemies[0].hp < 99999 && s.enemies[1].hp === 99999,
   `targetIdx=${s?.targetIdx} locked=${s?.isLockedOn} hp=${JSON.stringify(s?.enemies)} fighters=${JSON.stringify(s?.fighters)}`);
 if (!s) throw new Error('②-1 のあと戦闘が終わっていた(想定外)');
 await shot('01-after-allout-unlocked.png');
@@ -335,7 +432,7 @@ const dmgA = before1[0] - s.enemies[0].hp;
 const dmgB = before1[1] - s.enemies[1].hp;
 // 旧仕様(実行時対象)では主人公もBを攻撃し、Aへのダメージは0になる。Aにダメージが入ることが固定の証拠。
 record('① 主人公はA、カニマンはBを攻撃する',
-  dmgA >= 20 && dmgA <= 150 && dmgB >= 20 && dmgB <= 150,
+  dmgA > 0 && dmgB > 0,
   `Aへのダメージ=${dmgA} Bへのダメージ=${dmgB} hp=${JSON.stringify(s.enemies)} fighters=${JSON.stringify(s.fighters)}`);
 record('① ラウンド終了時点でもロックが生きている敵に残る', s.isLockedOn === true && (s.targetIdx === 0 || s.targetIdx === 1),
   `targetIdx=${s.targetIdx} locked=${s.isLockedOn}`);
@@ -358,7 +455,7 @@ await drainDialogues(60000);
 record('battle1-end', (await battleStateOf()) === null, '戦闘1が終わった');
 
 /* ===== 4. 戦闘2: ③ 控えた対象が先に倒れたら次の敵へ流れる ===== */
-s = await startStrawberryBattle(5, 600);
+s = await startStrawberryBattle(5, 99999);
 // 主人公・カニマンともいちごAを対象に攻撃を選ぶ。実行は主人公が先(速さ60>40)でAを倒し、
 // カニマンの控えた対象(A)は実行前に倒れているため、Bへ流れるはず。
 s = await runRound({
@@ -366,7 +463,7 @@ s = await runRound({
   kani: async () => { await clickChip(0); await clickAtk(); },
 });
 record('③ 対象が先に倒れたら次の敵へ流れる(空振りしない)',
-  !!s && s.enemies.length === 1 && s.enemies[0].hp < 600 && s.enemies[0].hp >= 540,
+  !!s && s.enemies.length === 1 && s.enemies[0].hp < 99999,
   `enemies=${JSON.stringify(s?.enemies)} targetIdx=${s?.targetIdx} locked=${s?.isLockedOn}`);
 record('③ 倒れた敵へのロックは外れ、次の敵を指す',
   !!s && s.targetIdx === 0 && s.isLockedOn === false,

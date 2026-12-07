@@ -217,33 +217,56 @@ try {
   await sleep(500);
 
   /* ===== 船移動: 海域3で敵船戦 ===== */
+  // 仕込んだクリア記録で解放演出・海域お知らせが割り込むと入力が塞がれるため、
+  // 発表済みにしてから出航する (2026/12/08 最終確認で判明)
+  await ev(() => {
+    try { for (let n = 1; n <= 17; n++) sailAnnouncedStageReveals.add(n); } catch (e) { /* 到達できない環境では無視 */ }
+    try { [1, 2, 3, 4].forEach((a) => sailAnnouncedAreas.add(a)); } catch (e) { /* 同上 */ }
+    if (typeof closeModal === 'function') { closeModal('stage-unlock-reveal-modal'); closeModal('sea-area-notice-modal'); }
+  });
   await ev(() => { if (typeof startSailing === 'function') startSailing(); });
   await sleep(2500);
   const sailing = await ev(() => typeof sailingActive !== 'undefined' && sailingActive === true);
   check('船移動が始まる', sailing);
-  // 海域3へ移し、敵船の近くへ船を置く
+  // 海域3へ移し、敵船の近くへ船を置く。巡回で離れないよう毎回寄せ直し、
+  // 塞がっている場合はモーダル・会話を掃除してから再試行する。
   let battle = null;
-  for (let attempt = 0; attempt < 4 && !battle; attempt++) {
-    await ev(() => {
-      // 海域3の敵船を探し、その位置へ自船を寄せる
-      const ships = (typeof sailEnemyShips !== 'undefined') ? sailEnemyShips.filter((s) => s.def && s.def.areaId === 3 && s.mode !== 'gone' && s.mode !== 'sinking') : [];
-      const ship = ships[0];
-      const boat = (typeof sailBoat === 'function') ? sailBoat() : null;
-      if (ship && boat) {
-        sailCurrentAreaId = 3;
-        if (typeof sailApplyAreaVisibility === 'function') sailApplyAreaVisibility();
-        boat.position.set(ship.x + 1.2, boat.position.y, ship.z + 1.2);
-      }
-    });
-    for (let i = 0; i < 40; i++) {
+  let lastDiag = null;
+  for (let attempt = 0; attempt < 6 && !battle; attempt++) {
+    for (let i = 0; i < 40 && !battle; i++) {
       await sleep(500);
-      const s = await ev(() => ({
-        mode: window.currentMapMode,
-        battle: typeof inBattle !== 'undefined' ? inBattle : null,
-        enemies: (typeof enemies !== 'undefined' && Array.isArray(enemies)) ? enemies.map((e) => e.type && e.type.name) : [],
-      }));
+      const s = await ev(() => {
+        // 割り込みモーダル・会話の掃除
+        if (typeof dialogueOpen !== 'undefined' && dialogueOpen && typeof window.advanceDialogue === 'function') window.advanceDialogue();
+        if (typeof closeModal === 'function') { closeModal('stage-unlock-reveal-modal'); closeModal('sea-area-notice-modal'); }
+        const ships = (typeof sailEnemyShips !== 'undefined') ? sailEnemyShips.filter((x) => x.def && x.def.areaId === 3 && x.mode !== 'gone' && x.mode !== 'sinking') : [];
+        const ship = ships[0];
+        const boat = (typeof sailBoat === 'function') ? sailBoat() : null;
+        let dist = null;
+        if (ship && boat) {
+          sailCurrentAreaId = 3;
+          if (typeof sailApplyAreaVisibility === 'function') sailApplyAreaVisibility();
+          boat.position.set(ship.x + 1.2, boat.position.y, ship.z + 1.2);
+          dist = Math.hypot(boat.position.x - ship.x, boat.position.z - ship.z);
+        }
+        return {
+          mode: window.currentMapMode,
+          battle: typeof inBattle !== 'undefined' ? inBattle : null,
+          enemies: (typeof enemies !== 'undefined' && Array.isArray(enemies)) ? enemies.map((e) => e.type && e.type.name) : [],
+          diag: {
+            ships: ships.length,
+            shipMode: ship ? ship.mode : null,
+            dist,
+            blocked: (typeof sailInputBlocked === 'function') ? sailInputBlocked() : null,
+            transitioning: typeof sailTransitioning !== 'undefined' ? sailTransitioning : null,
+            immunityLeftMs: ship ? Math.max(0, Math.round(ship.immunityUntil - performance.now())) : null,
+          },
+        };
+      });
+      lastDiag = s.diag;
       if (s.enemies.length > 0 && (s.mode === 'battle' || s.battle)) { battle = s; break; }
     }
+    if (!battle) console.log(`  [diag attempt ${attempt}]`, JSON.stringify(lastDiag));
   }
   check('海域3で敵船戦が始まる', !!battle, battle ? JSON.stringify(battle.enemies) : 'battle not started');
   if (battle) {

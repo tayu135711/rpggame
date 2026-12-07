@@ -72,7 +72,8 @@ check('タッチ判定では「はなす」ボタンで', touch && touch.de === 
 /* ---------- 3. 案内文がヘルパーを使う (生のキー表記が残っていない) ---------- */
 console.log('\n[3] 案内文のキー表記');
 const guidanceFiles = {
-  'js/event-stage.ts': ['interactKeyLabel()'],
+  // js/event-stage.ts は実りのオアシス削除(2026-12-07)でキー案内文自体が
+  // 無くなったため対象外。下の生キー表記チェックで再発は防ぐ。
   'js/island-discovery.ts': ['interactKeyLabel()'],
   'js/island-fishing.ts': ['interactKeyLabel()'],
   'js/island-scene.ts': ['interactKeyLabel()'],

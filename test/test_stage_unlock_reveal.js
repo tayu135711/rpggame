@@ -68,6 +68,8 @@ const fnNames = [
   'sailPortVisitedByProgress', 'isSailPortVisited', 'markSailPortVisited',
   'backfillSailVisitedPorts', 'sailPendingStageReveals',
   'getSailingSaveState', 'restoreSailingSaveState',
+  // 2026/12/07: 停泊港 (直接移動) の保存/復元が restore に加わったため依存も抜く
+  'sailNormalizeShipDock', 'sailIsShipDockUsable', 'sailCanFastTravelTo',
 ];
 const fns = fnNames.map((n) => extractFunction(sailing, n)).join('\n');
 const areasConst = extractConst(sailing, 'const SAIL_AREAS', '];');
@@ -79,6 +81,7 @@ function makeEnv() {
     let sailVisitedPorts = new Set();
     let sailAnnouncedAreas = new Set([1]);
     let sailAnnouncedStageReveals = new Set();
+    let sailShipDockStageNo = 0;
     let clearedSet = new Set();
     function isStageCleared(n) { return clearedSet.has(n); }
     function isSailingFeatureOn() { return true; }
@@ -93,6 +96,7 @@ function makeEnv() {
     }
     ${fns}
     ({ sailIsPortLandable, sailLockedPortReason, sailPendingStageReveals, getSailingSaveState, restoreSailingSaveState,
+       sailCanFastTravelTo, sailIsStageUnlocked, SAIL_PORTS,
        resetStages, markSailPortVisited,
        setCleared: (arr) => { clearedSet = new Set(arr); },
        getAnnounced: () => Array.from(sailAnnouncedStageReveals).sort((a,b)=>a-b),
@@ -168,6 +172,20 @@ console.log('--- 解放演出の対象 ---');
   check('発表済みなら演出対象なし', env.sailPendingStageReveals().length === 0);
   env.setAnnounced([]);
   check('ステージ1は演出対象にしない', JSON.stringify(env.sailPendingStageReveals()) === '[2,3]');
+}
+
+console.log('--- 直接移動との整合 ---');
+{
+  const e = makeEnv();
+  e.resetStages([1, 2, 3, 4]); // 5以降は未解放
+  e.setVisited([1, 2, 3, 4, 5]); // 旧ルールで5を発見済みでも
+  const visited = new Set([1, 2, 3, 4, 5]);
+  check('直接移動は未解放ステージの港へは行けない (発見済みでも)',
+    e.sailCanFastTravelTo(5, visited, () => true, e.SAIL_PORTS, (n) => e.sailIsStageUnlocked(n)) === false);
+  check('直接移動は解放済み＋発見済みの港へ行ける',
+    e.sailCanFastTravelTo(4, visited, () => true, e.SAIL_PORTS, (n) => e.sailIsStageUnlocked(n)) === true);
+  check('未解放でも発見済みの港への上陸はセーブ互換で許す (門と直接移動の役割分担)',
+    e.sailIsPortLandable(5) === true);
 }
 
 console.log('--- セーブ互換 (旧セーブで遡って出ない) ---');

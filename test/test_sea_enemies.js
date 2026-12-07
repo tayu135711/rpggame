@@ -154,25 +154,35 @@ const {
 console.log('--- 敵編成 (海域ごと) ---');
 check('編成定義が4海域ぶんある', SAIL_SEA_ENEMY_AREAS.length === 4);
 const BOSS_IDX = new Set([1, 9, 13, 15, 17, 23, 29, 35, 36, 37, 38, 39, 40, 41, 42, 45, 48, 51, 52, 53, 54, 59, 64, 66, 68, 73, 75]);
+// 2026/12/07 オアシス削除: カビ系(56〜59)は海の敵船へ移設し、捕獲不可のまま。
+// 海域3はカビ海賊(56〜58)、海域4は加えてカビカビ船長(59)が船長格でまれに出る。
+// それ以外のボス級・捕獲不可種族は海域に入れない。
+const MOLD_IDX = new Set([56, 57, 58, 59]);
 for (const def of SAIL_SEA_ENEMY_AREAS) {
   const allIdx = [...def.leadPool, ...def.crewPool];
   check(`海域${def.areaId}: 編成の種族がすべて実在する`,
     allIdx.every(i => ENEMY_TYPES[i] && ENEMY_TYPES[i].name),
     allIdx.filter(i => !ENEMY_TYPES[i]).join(','));
-  check(`海域${def.areaId}: ボス級・準ボス級を含まない`,
-    allIdx.every(i => !BOSS_IDX.has(i)),
-    allIdx.filter(i => BOSS_IDX.has(i)).join(','));
-  check(`海域${def.areaId}: 捕獲不可の種族を含まない (弁当につめるが使える)`,
-    allIdx.every(i => !ENEMY_TYPES[i].uncatchable && ENEMY_TYPES[i].catchMod !== 0));
+  check(`海域${def.areaId}: カビ系以外のボス級・準ボス級を含まない`,
+    allIdx.every(i => !BOSS_IDX.has(i) || i === 59),
+    allIdx.filter(i => BOSS_IDX.has(i) && i !== 59).join(','));
+  check(`海域${def.areaId}: カビ系以外の捕獲不可種族を含まない`,
+    allIdx.every(i => MOLD_IDX.has(i) || (!ENEMY_TYPES[i].uncatchable && ENEMY_TYPES[i].catchMod !== 0)),
+    allIdx.filter(i => !MOLD_IDX.has(i) && (ENEMY_TYPES[i].uncatchable || ENEMY_TYPES[i].catchMod === 0)).join(','));
 }
+check('カビカビ船長(59)は海域4の先頭候補にだけいる',
+  SAIL_SEA_ENEMY_AREAS[3].leadPool.includes(59)
+  && SAIL_SEA_ENEMY_AREAS.slice(0, 3).every(d => ![...d.leadPool, ...d.crewPool].includes(59)));
+check('カビ系(56〜59)は全員捕獲不可のまま',
+  [56, 57, 58, 59].every(i => ENEMY_TYPES[i].uncatchable === true));
 // 強さの帯: 海域が深いほど強い種族になる (種族の baseHp で見る)
 const maxHp = (def) => Math.max(...[...def.leadPool, ...def.crewPool].map(i => ENEMY_TYPES[i].baseHp));
 const minHp = (def) => Math.min(...[...def.leadPool, ...def.crewPool].map(i => ENEMY_TYPES[i].baseHp));
 check('海域1は序盤帯 (全種族 baseHp 60以下)', maxHp(SAIL_SEA_ENEMY_AREAS[0]) <= 60, `max=${maxHp(SAIL_SEA_ENEMY_AREAS[0])}`);
 check('海域2は中盤帯 (baseHp 70〜110)', minHp(SAIL_SEA_ENEMY_AREAS[1]) >= 70 && maxHp(SAIL_SEA_ENEMY_AREAS[1]) <= 110,
   `min=${minHp(SAIL_SEA_ENEMY_AREAS[1])} max=${maxHp(SAIL_SEA_ENEMY_AREAS[1])}`);
-check('海域3・4の先頭は海賊系 (56〜58)',
-  [SAIL_SEA_ENEMY_AREAS[2], SAIL_SEA_ENEMY_AREAS[3]].every(d => d.leadPool.every(i => SAIL_PIRATE_TYPE_IDX.includes(i))));
+check('海域3・4の先頭はカビ海賊系 (56〜59)',
+  [SAIL_SEA_ENEMY_AREAS[2], SAIL_SEA_ENEMY_AREAS[3]].every(d => d.leadPool.every(i => [56, 57, 58, 59].includes(i))));
 check('海域3・4は海賊が主役 (pirateCrewChance 0.5以上)',
   SAIL_SEA_ENEMY_AREAS[2].pirateCrewChance >= 0.5 && SAIL_SEA_ENEMY_AREAS[3].pirateCrewChance >= 0.5);
 check('海域1・2に海賊は出ない (序盤には強すぎるため)',

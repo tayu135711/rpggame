@@ -46,9 +46,11 @@ try {
   }
   browser = await chromium.launch({
     executablePath: CHROME,
-    args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox', '--disable-dev-shm-usage', '--renderer-process-limit=1', '--js-flags=--max-old-space-size=384', '--disable-extensions', '--mute-audio'],
+    args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox', '--disable-dev-shm-usage', '--js-flags=--max-old-space-size=768', '--disable-extensions', '--mute-audio'],
   });
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+  // reducedMotion でモーダルの入場アニメーションを止め、寸法計測を安定させる。
+  // serviceWorkers は止めて、SW更新による再読込で計測が壊れないようにする。
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 }, reducedMotion: 'reduce', serviceWorkers: 'block' });
   // 高負荷環境でも読み込めるよう、描画を軽くし音声ファイルの読み込みを止める
   await ctx.addInitScript(() => {
     try {

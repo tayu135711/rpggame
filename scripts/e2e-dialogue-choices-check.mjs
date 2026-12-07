@@ -106,9 +106,9 @@ try {
     const t = document.getElementById('title-screen'); if (t) t.style.display = 'none';
     document.body.classList.remove('title-screen-active');
     document.body.style.background = '#1d2b3a';
-    // タイトルの3Dプレビュー等の rAF ループを止めてメインスレッドを空ける
-    // (会話のタイプ表示は setTimeout 駆動なので影響しない)
-    window.requestAnimationFrame = () => 0;
+    // rAF は止めない: 止めると会話ボックスのポップインアニメーション(scale .96→1)が
+    // 進まずボタン高さが42pxに見え、スクリーンショットの安定待ちも永遠に終わらない。
+    // 3D負荷は WebGL 無効化と画像/音声ブロックで既に落としてある。
   });
   await sleep(500);
   await page.setViewportSize({ width: 1280, height: 720 });
@@ -129,7 +129,7 @@ try {
         }
         return 'stuck';
       } catch (e) { return 'error: ' + String(e && e.message || e).slice(0, 200); }
-    }, linesExpr, 180000);
+    }, linesExpr, 300000);
     if (r !== 'choice') {
       const probe = await evT(() => ({
         dlg: typeof dialogueOpen !== 'undefined' ? dialogueOpen : '(undef)',
@@ -197,7 +197,7 @@ try {
   checkLayout('①PC', m, 'かぶりつきそうに');
   check('①PC: 問いかけが出る', !!m && m.prompt.includes('なんて返事する？') && m.title.includes('バースデーケーキ王'), `${m && m.title} / ${m && m.prompt}`);
   check('①PC: 3トーンの順序', !!m && JSON.stringify(m.labels) === JSON.stringify(['ごちそうは もらっていくよ！', '船の食料を 分けてください', '……いただきます！']), JSON.stringify(m && m.labels));
-  await page.screenshot({ path: path.join(OUT, '01-cake-pc.png'), timeout: 120000 });
+  await page.screenshot({ path: path.join(OUT, '01-cake-pc.png'), timeout: 300000 });
   // 選択中にボックスをクリックしても・Zキーを押しても進まない
   // (force: 高負荷時の安定性チェック回避。実ポインターイベントは通常どおり飛ぶ)
   await page.click('#dialogue-text', { force: true });
@@ -220,7 +220,7 @@ try {
   check('②: 村の老人の選択肢にたどり着く', await openChoice('window.STAGE_VILLAGE_DIALOGUES[1]'));
   m = await measureChoice();
   checkLayout('②844x390', m, '');
-  await page.screenshot({ path: path.join(OUT, '02-village-phone.png'), timeout: 120000 });
+  await page.screenshot({ path: path.join(OUT, '02-village-phone.png'), timeout: 300000 });
   await page.click('#dialogue-choice-options button[data-idx="2"]', { force: true });
   await sleep(400);
   check('②844x390: 面白トーンの反応が出る', (await evT(() => (document.getElementById('dialogue-text') || {}).textContent || '')).length > 0);
@@ -234,7 +234,7 @@ try {
   checkLayout('③740x360', m, '特殊必殺技');
   check('③740x360: クイズの問いかけが出る', !!m && m.prompt.includes('弱点になる栄養') && m.title.includes('かくにんクイズ'), `${m && m.title} / ${m && m.prompt}`);
   check('③740x360: 答えの選択肢は2つ', !!m && JSON.stringify(m.labels) === JSON.stringify(['タンパク質', '炭水化物']), JSON.stringify(m && m.labels));
-  await page.screenshot({ path: path.join(OUT, '03-quiz-phone.png'), timeout: 120000 });
+  await page.screenshot({ path: path.join(OUT, '03-quiz-phone.png'), timeout: 300000 });
   await page.click('#dialogue-choice-options button[data-idx="0"]', { force: true });
   await sleep(400);
   check('③740x360: 正解の反応が出る', (await evT(() => (document.getElementById('dialogue-text') || {}).textContent || '')).includes('その通り'));
@@ -246,7 +246,7 @@ try {
   check('④: ケーキ王の選択肢にたどり着く', await openChoice('window.STORY.stage1BossIntro'));
   m = await measureChoice();
   checkLayout('④844x390', m, 'かぶりつきそうに');
-  await page.screenshot({ path: path.join(OUT, '04-cake-phone.png'), timeout: 120000 });
+  await page.screenshot({ path: path.join(OUT, '04-cake-phone.png'), timeout: 300000 });
   check('④844x390: 最後まで進んで onComplete が1回', await drainDialogue() && (await evT(() => window.__cbCount)) === 1);
 } catch (e) {
   failed++;

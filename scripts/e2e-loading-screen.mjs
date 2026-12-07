@@ -30,6 +30,25 @@ function check(label, ok, detail = '') {
   else { console.error(`  [FAIL] ${label}${detail ? ` — ${detail}` : ''}`); failed++; }
 }
 
+// スクリーンショットはCDP経由で撮る。page.screenshot はフォント読み込み完了を
+// 待つため、混雑環境では240秒でも終わらないことがあった(2026/12/07 実測)。
+// フォントは最大10秒だけ待ってから撮る(間に合わなければ代替フォントで写る)。
+async function shot(page, file) {
+  try {
+    await page.evaluate(() => Promise.race([
+      document.fonts ? document.fonts.ready : Promise.resolve(),
+      new Promise((r) => setTimeout(r, 10000)),
+    ])).catch(() => {});
+    const cdp = await page.context().newCDPSession(page);
+    const { data } = await cdp.send('Page.captureScreenshot', { format: 'png' });
+    const { writeFile } = await import('node:fs/promises');
+    await writeFile(path.join(outDir, file), Buffer.from(data, 'base64'));
+    await cdp.detach().catch(() => {});
+  } catch (e) {
+    console.log(`  [screenshot NG] ${file}: ${String(e.message || e).slice(0, 120)}`);
+  }
+}
+
 async function measureLoading(page, scene, opts, expectedMinMs) {
   return page.evaluate(async ({ scene, opts, expectedMinMs }) => {
     const screen = document.getElementById('scene-transition-screen');
@@ -60,11 +79,13 @@ async function runViewport(browser, name, viewport, isMobile) {
   const context = await browser.newContext({ viewport, isMobile, hasTouch: isMobile });
   const page = await context.newPage();
   page.on('pageerror', (err) => console.error('  [pageerror]', err.message));
+  // ロード画面の検証に音声・画像ファイルは要らない。読み込みを切って起動を速くする
+  await page.route('**/*.mp3', (route) => route.abort());
+  await page.route('**/*.{png,jpg,jpeg,webp}', (route) => route.abort());
 
   const bootStart = Date.now();
-  await page.goto(`http://localhost:${PORT}/`, { waitUntil: 'domcontentloaded' });
-  await page.waitForTimeout(900);
-  await page.screenshot({ path: path.join(outDir, `${name}-01-boot.png`) });
+  await page.goto(`http://localhost:${PORT}/`, { waitUntil: 'domcontentloaded', timeout: 180000 });
+  await shot(page, `${name}-01-boot.png`);
   const bootTip = await page.evaluate(() => {
     const card = document.getElementById('boot-loading-tip-card');
     return {
@@ -146,7 +167,7 @@ async function runViewport(browser, name, viewport, isMobile) {
   check('ステージ入場でロード画面が出る', !!(probe && probe.start), JSON.stringify(probe));
   if (probe && probe.start) {
     await page.waitForTimeout(600);
-    await page.screenshot({ path: path.join(outDir, `${name}-02-stage-entry-loading.png`) });
+    await shot(page, `${name}-02-stage-entry-loading.png`);
     for (let i = 0; i < 120; i++) {
       probe = await page.evaluate(() => window.__loadingProbe).catch(() => null);
       if (probe && probe.end) break;
@@ -161,12 +182,12 @@ async function runViewport(browser, name, viewport, isMobile) {
   await page.waitForTimeout(800);
   const inStage = await page.evaluate(() => typeof currentStageNo === 'number' && currentStageNo === 1 && !!player).catch(() => false);
   check('ロード画面のあとステージ1に入っている', inStage);
-  await page.screenshot({ path: path.join(outDir, `${name}-03-stage1.png`) });
+  await shot(page, `${name}-03-stage1.png`);
 
   // battle: 行き先=ステージ名、豆知識=種族/栄養、最低2600ms
   const battle = await measureLoading(page, 'battle',
     { destination: 'ケーキのしま', tipContext: { kind: 'battle', species: ['チョコドロップ'] } }, 2600);
-  await page.screenshot({ path: path.join(outDir, `${name}-04-after-battle-loading.png`) });
+  await shot(page, `${name}-04-after-battle-loading.png`);
   check('battle ロードは最低表示(2600ms)ぶん表示される', battle.totalMs >= 2500, `${Math.round(battle.totalMs)}ms`);
   check('battle ロードに行き先が出る', battle.destination.includes('ケーキのしま'), battle.destination);
   check('battle ロードの豆知識は種族のもの', battle.tipBody.includes('チョコ') || battle.tipTitle.includes('チョコ'), `${battle.tipTitle}/${battle.tipBody}`);
@@ -178,7 +199,7 @@ async function runViewport(browser, name, viewport, isMobile) {
     window.showTransitionLoading('battle', { destination: 'ケーキのしま', tipContext: { kind: 'battle', species: ['チョコドロップ'] } });
   });
   await page.waitForTimeout(900);
-  await page.screenshot({ path: path.join(outDir, `${name}-05-battle-loading.png`) });
+  await shot(page, `${name}-05-battle-loading.png`);
   const midState = await page.evaluate(() => ({
     visible: window.isTransitionLoadingVisible(),
     overlay: window.isAnyOverlayVisible(),
@@ -222,7 +243,10 @@ async function runViewport(browser, name, viewport, isMobile) {
   await context.close();
 }
 
-const browser = await chromium.launch({ executablePath: CHROME, args: ['--use-gl=swiftshader'] });
+const browser = await chromium.launch({
+  executablePath: CHROME,
+  args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox', '--disable-dev-shm-usage'],
+});
 try {
   await runViewport(browser, 'pc', { width: 1280, height: 720 }, false);
   await runViewport(browser, 'phone', { width: 844, height: 390 }, true);

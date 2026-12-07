@@ -3315,10 +3315,27 @@ function sailRestoreIslandViewAfterBattle(): void {
   if (typeof playBgm === 'function' && typeof BGM_PATHS !== 'undefined') playBgm(BGM_PATHS.island);
 }
 
+/** 戦闘が始まらなかったとき航行へ戻す (演出中止・開始失敗・見張りタイムアウト共通) */
+function sailAbortSeaBattle(): void {
+  if (!seaBattleActive) return;
+  if ((window as any).battleState) return; // 戦闘が始まっているなら畳まない
+  const ship = seaBattleShip;
+  seaBattleActive = false;
+  seaBattlePending = false;
+  seaBattleShip = null;
+  seaBattleOutcome = null;
+  sailRestoreSeaBattleContext();
+  if (sailingActive) {
+    sailRestoreIslandViewAfterBattle();
+    if (ship) ship.immunityUntil = performance.now() + 5000;
+  }
+}
+
 /**
  * 敵船との戦闘を始める。戦闘自体は通常戦闘 (triggerEncounter 経由)。
- * 文脈 (代表ステージ・海の背景) を戦闘の間だけ差し替え、島オーバーレイを
- * 隠してメインループを戦闘分岐へ寄せる (ムキムキマン挑戦と同じ作法)。
+ * 文脈 (代表ステージ・海の背景) を戦闘の間だけ差し替える。島オーバーレイは
+ * エンカウント演出の黒フェードが掛かり切った瞬間に隠してメインループを
+ * 戦闘分岐へ寄せる (ムキムキマン挑戦と同じ作法)。
  */
 function startSeaBattle(ship: SailEnemyShipState): void {
   if (!sailingActive || seaBattleActive || seaBattlePending || sailTransitioning) return;
@@ -3359,12 +3376,22 @@ function startSeaBattle(ship: SailEnemyShipState): void {
       : 1 + 5 * (def.repStageNo - 1),
   };
 
-  const io = document.getElementById('island-overlay');
-  if (io) io.style.display = 'none';
-
+  // 2026/12/07 修正(実機報告「敵船との戦闘になる時一瞬だけマップが表示される」):
+  // 島オーバーレイをここで即座に隠すと、エンカウント演出(「！」→黒フェード)の間
+  // メインループがフィールド分岐へ入り、航行画面の代わりにマップが一瞬見えてしまう。
+  // オーバーレイは黒フェードが掛かり切った瞬間(beforeBattleStart)に隠し、
+  // 演出中は航行画面のまま「！」とフェードを見せる。演出が中止されたら航行へ戻す。
+  const hideIslandOverlayForBattle = () => {
+    const io = document.getElementById('island-overlay');
+    if (io) io.style.display = 'none';
+  };
   if (typeof (window as any).triggerEncounter === 'function') {
-    (window as any).triggerEncounter(enemy);
+    (window as any).triggerEncounter(enemy, {
+      beforeBattleStart: hideIslandOverlayForBattle,
+      onAbort: () => sailAbortSeaBattle(),
+    });
   } else if (typeof startBattle === 'function') {
+    hideIslandOverlayForBattle();
     startBattle(enemy);
   }
   // 保険: 何らかの理由で戦闘が始まらなかったら、航行へ戻す。
@@ -3380,15 +3407,7 @@ function startSeaBattle(ship: SailEnemyShipState): void {
       window.setTimeout(watchdog, 2000);
       return;
     }
-    seaBattleActive = false;
-    seaBattlePending = false;
-    seaBattleShip = null;
-    seaBattleOutcome = null;
-    sailRestoreSeaBattleContext();
-    if (sailingActive) {
-      sailRestoreIslandViewAfterBattle();
-      ship.immunityUntil = performance.now() + 5000;
-    }
+    sailAbortSeaBattle();
   };
   window.setTimeout(watchdog, 3000);
 }

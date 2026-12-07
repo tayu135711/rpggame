@@ -249,7 +249,9 @@ function setShipFlagChar(name: string | null): boolean {
 }
 
 const SHIP_FLAG_BASE_COLOR = 0xc8362a; // 素の旗の色 (models-scenery.ts の flagMat と同じ)
-const SHIP_FLAG_CHAR_SCALE = 1.9;      // キャラ旗は絵柄が読めるよう少し大きくする
+const SHIP_FLAG_CHAR_SCALE = 2.85;     // キャラ旗は絵柄が読めるよう大きくする (2026/12/07: 1.9→2.85、従来の1.5倍)
+const SHIP_FLAG_CHAR_SCALE_OLD = 1.9;  // 拡大前のキャラ倍率 (旗の下端の高さを従来とそろえる基準)
+const SHIP_FLAG_HALF_HEIGHT = 0.09;    // 旗メッシュ (PlaneGeometry 高さ0.18) の半分
 const shipFlagMaterialCache = new Map<string, any>();
 
 function shipFlagColorCss(hex: number): string {
@@ -268,31 +270,31 @@ function buildShipFlagMaterial(species: any): any {
   let material: any = null;
   try {
     const canvas = document.createElement('canvas');
-    canvas.width = 256;
-    canvas.height = 168;
+    canvas.width = 512;
+    canvas.height = 336;
     const c2 = canvas.getContext('2d');
     if (!c2) throw new Error('no 2d context');
     const drawBase = () => {
       c2.fillStyle = shipFlagColorCss(colorHex);
-      c2.fillRect(0, 0, 256, 168);
+      c2.fillRect(0, 0, 512, 336);
       c2.strokeStyle = '#d9a441';
-      c2.lineWidth = 10;
-      c2.strokeRect(5, 5, 246, 158);
+      c2.lineWidth = 20;
+      c2.strokeRect(10, 10, 492, 316);
       c2.beginPath();
-      c2.arc(128, 84, 62, 0, Math.PI * 2);
+      c2.arc(256, 168, 124, 0, Math.PI * 2);
       c2.fillStyle = '#fffaf0';
       c2.fill();
       c2.strokeStyle = '#d9a441';
-      c2.lineWidth = 5;
+      c2.lineWidth = 10;
       c2.stroke();
     };
     drawBase();
     // 撮影画像が届くまでの仮の紋章 (名前の頭文字)
     c2.fillStyle = '#5a3a1a';
-    c2.font = 'bold 64px sans-serif';
+    c2.font = 'bold 128px sans-serif';
     c2.textAlign = 'center';
     c2.textBaseline = 'middle';
-    c2.fillText(String(species.name).charAt(0), 128, 88);
+    c2.fillText(String(species.name).charAt(0), 256, 176);
     const tex = new THREE.CanvasTexture(canvas);
     material = new THREE.MeshStandardMaterial({
       map: tex, flatShading: true, roughness: 0.9, side: THREE.DoubleSide,
@@ -311,14 +313,14 @@ function buildShipFlagMaterial(species: any): any {
           drawBase();
           c2.save();
           c2.beginPath();
-          c2.arc(128, 84, 60, 0, Math.PI * 2);
+          c2.arc(256, 168, 120, 0, Math.PI * 2);
           c2.clip();
-          c2.drawImage(img, 128 - 75, 84 - 75, 150, 150);
+          c2.drawImage(img, 256 - 150, 168 - 150, 300, 300);
           c2.restore();
           c2.beginPath();
-          c2.arc(128, 84, 62, 0, Math.PI * 2);
+          c2.arc(256, 168, 124, 0, Math.PI * 2);
           c2.strokeStyle = '#d9a441';
-          c2.lineWidth = 5;
+          c2.lineWidth = 10;
           c2.stroke();
           tex.needsUpdate = true;
         } catch (e) { /* 描けなければ頭文字の紋章のまま */ }
@@ -337,6 +339,28 @@ function buildShipFlagMaterial(species: any): any {
   return material;
 }
 
+/** 旗の中心Yの基準 (applyBoatGrowthTier が付ける位置と合わせる) */
+function shipFlagBaseY(lv: number): number {
+  if (lv < 1) return 2.15;
+  const mastTop = 0.35 + 1.7 * (lv >= 3 ? 1.35 : 1.18);
+  return mastTop + 0.14;
+}
+
+/** 成長部品の旗の縁取り・紋章グループ (applyBoatGrowthTier の flagTrim) */
+function shipFlagTrimGroup(boat: any): any {
+  const g = boat && boat.userData ? boat.userData.growthGroup : null;
+  if (!g || !g.children) return null;
+  return g.children.find((c: any) => c.userData && c.userData.growthPart === 'flagTrim') || null;
+}
+
+/** 旗の中心Yを動かし、縁取り・紋章も同じ高さへ追従させる */
+function setShipFlagCenterY(boat: any, y: number): void {
+  const bp = boat.userData.boatParts;
+  bp.flag.position.y = y;
+  const trim = shipFlagTrimGroup(boat);
+  if (trim) trim.children.forEach((c: any) => { c.position.y = y; });
+}
+
 /** 旗を素の状態 (成長段階ぶんの大きさ・素のマテリアル) へ戻す */
 function resetShipFlagVisual(boat: any): void {
   const bp = boat && boat.userData ? boat.userData.boatParts : null;
@@ -347,6 +371,7 @@ function resetShipFlagVisual(boat: any): void {
   const lv = typeof boat.userData.growthLevel === 'number' ? boat.userData.growthLevel : 0;
   const baseScale = lv >= 1 ? 1.5 : 1; // applyBoatGrowthTier の旗の倍率と合わせる
   flag.scale.set(baseScale, baseScale, 1);
+  setShipFlagCenterY(boat, shipFlagBaseY(lv));
 }
 
 /** 選んだキャラを旗へ出す (applyShipParts の最後に呼ぶ) */
@@ -359,8 +384,13 @@ function applyShipFlagVisual(boat: any): void {
   if (!flag.userData.baseMaterial) flag.userData.baseMaterial = flag.material;
   flag.material = buildShipFlagMaterial(species);
   const lv = typeof boat.userData.growthLevel === 'number' ? boat.userData.growthLevel : 0;
-  const scale = (lv >= 1 ? 1.5 : 1) * SHIP_FLAG_CHAR_SCALE;
+  const growthScale = lv >= 1 ? 1.5 : 1;
+  const scale = growthScale * SHIP_FLAG_CHAR_SCALE;
   flag.scale.set(scale, scale, 1);
+  // 大きくしたぶん中心を持ち上げ、旗の下端を従来のキャラ旗とそろえる
+  // (下端が帆へかぶらないようにする)
+  const lift = SHIP_FLAG_HALF_HEIGHT * growthScale * (SHIP_FLAG_CHAR_SCALE - SHIP_FLAG_CHAR_SCALE_OLD);
+  setShipFlagCenterY(boat, shipFlagBaseY(lv) + lift);
 }
 
 /* ---------------------------------------------------------

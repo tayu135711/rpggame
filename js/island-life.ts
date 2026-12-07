@@ -239,7 +239,7 @@ function openCookingModal() {
     void modal.offsetWidth;
     modal.classList.add('is-entering');
     window.setTimeout(() => modal.classList.remove('is-entering'), 900);
-  });
+  }, { tipContext: { kind: 'cooking' } });
 }
 function closeCookingModal() { closeModal('cooking-modal'); }
 function setCookingButtonsDisabled(disabled: boolean) {

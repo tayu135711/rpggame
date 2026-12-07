@@ -2312,7 +2312,7 @@ const EVENT_GARDEN_CHEST_SPOTS: { x: number; z: number }[] = [
 
 /** 宝箱の置き場所を決める。NPC・施設・船から離れた開けた場所にする。 */
 function pickEventGardenChestPosition(): { x: number; z: number } {
-  for (let attempt = 0; attempt < 10; attempt++) {
+  for (let attempt = 0; attempt < 40; attempt++) {
     const angle = Math.random() * Math.PI * 2;
     const radius = 5.5 + Math.random() * 8.5; // 5.5〜14
     const x = Math.cos(angle) * radius;
@@ -2320,7 +2320,9 @@ function pickEventGardenChestPosition(): { x: number; z: number } {
     const tooClose = EVENT_GARDEN_CHEST_SPOTS.some(s => Math.hypot(x - s.x, z - s.z) < 3.2);
     if (!tooClose) return { x, z };
   }
-  return { x: 0, z: -4 };
+  // 2026/12/07 修正: 旧フォールバック (0,-4) は半径4で条件(5.5〜14)を満たさず、
+  // 抽選が外れ続けると条件外の場所に出ていた。条件を満たす固定点にする
+  return { x: 0, z: -12 };
 }
 
 function buildEventGardenChest(scene: any): any {

@@ -310,13 +310,20 @@ try {
   // startSailing を直接呼ぶ。出航ボタンの経路自体は既存E2Eで確認済み)
   {
     const t0 = Date.now();
+    let lastLog = 0;
     for (;;) {
       const st = await ev(() => ({
         active: window.isSailingActive ? window.isSailingActive() : false,
         unlocked: window.isSailingUnlocked ? window.isSailingUnlocked() : null,
+        cleared1: typeof isStageCleared === 'function' ? isStageCleared(1) : null,
+        featureOn: !!(window.FEATURE_FLAGS && window.FEATURE_FLAGS.sailing),
+        boat: typeof islandPort !== 'undefined' && !!islandPort?.userData?.boat,
+        transitioning: typeof sailTransitioning !== 'undefined' ? sailTransitioning : null,
+        startErr: window.__sailStartErr || null,
         dlg: typeof dialogueOpen !== 'undefined' ? dialogueOpen : false,
         confirm: window.confirmDialogOpen === true,
       })).catch(() => null);
+      if (Date.now() - lastLog > 30000) { lastLog = Date.now(); progress(`depart wait: ${JSON.stringify(st)}`); }
       if (st && st.active) break;
       if (st && st.unlocked === false) {
         await ev(() => {
@@ -330,7 +337,10 @@ try {
       }
       if (st && st.dlg) await ev(() => { if (typeof window.advanceDialogue === 'function') window.advanceDialogue(); }).catch(() => {});
       else if (st && st.confirm) await ev(() => document.getElementById('btn-generic-confirm-yes').click()).catch(() => {});
-      else await ev(() => { if (typeof window.startSailing === 'function') window.startSailing(); }).catch(() => {});
+      else await ev(() => {
+        try { if (typeof window.startSailing === 'function') window.startSailing(); }
+        catch (e) { window.__sailStartErr = String(e && e.message || e).slice(0, 200); }
+      }).catch(() => {});
       if (Date.now() - t0 > 300000) break;
       await sleep(1500);
     }

@@ -310,7 +310,10 @@ console.log('\n[12] 二重実行・連打のガード');
   // 2026/12/04 修正(全面点検): 逃走判定が「ねらっている敵」から「生存中の全敵」に広がった
   // (召喚・分身経由でボス戦から逃げられた穴の修正)。条件の形が変わったため正規表現を追随させる。
   // 2026/12/04 修正(判断バッチ): 衛兵ボス(isGuardBoss)も逃走不可に統一したため、再度追随。
-  check('にげるはボスからはできない', /if \(e\.isBoss \|\| e\.isGuardBoss \|\| \(battleState && Array\.isArray\(battleState\.enemies\)\s*&& battleState\.enemies\.some\(\(en: any\) => en && \(en\.isBoss \|\| en\.isGuardBoss\) && en\.hp > 0\)\)\) \{\s*log\('ボスからは にげられない！'\)/.test(commandsSrc));
+  // 2026/12/07 修正(ステージ2もち兵隊): fleeableEvent の衛兵ボスだけは逃走できるようになった。
+  // 生存中のボス級を fleeBlockers に集め、fleeableEvent でないものが1体でもいれば逃走不可、の形に追随。
+  check('にげるはボスからはできない', /const fleeBlockers: any\[\] = \[\];[\s\S]*?if \(fleeBlockers\.some\(\(en: any\) => !en\.fleeableEvent\)\) \{\s*log\('ボスからは にげられない！'\)/.test(commandsSrc)
+    && /battleState\.enemies\.forEach\(\(en: any\) => \{\s*if \(en && \(en\.isBoss \|\| en\.isGuardBoss\) && en\.hp > 0 && en !== e\) fleeBlockers\.push\(en\);/.test(commandsSrc));
   // 2026/12/04 追加(判断バッチ): fleeResistance=1(タケオ・ミミック等)は逃走完全耐性。
   // 下限クランプ(最低4%)を適用せず成功率0にすること。通常の敵は従来どおりクランプする。
   check('逃走完全耐性(fleeResistance=1)はクランプせず成功率0', /runChance = \(rawFleeResistance >= 1\)\s*\?\s*0\s*:\s*Math\.max\(0\.04, Math\.min\(0\.88, runChance\)\)/.test(commandsSrc));

@@ -117,9 +117,16 @@ try {
   const bootInPage = (budgetMs) => page.evaluate(async (budget) => {
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const t0 = Date.now();
+    // let 宣言のグローバルは初期化前だと typeof でも TDZ エラーになるため、
+    // 個別に try/catch で読む (読み込み途中のポーリング対策)。
+    const g = (name) => { try { return eval(name); } catch (e) { return undefined; } };
     const state = () => {
       const tap = document.getElementById('title-tap-start');
       const o = document.getElementById('island-overlay');
+      const cut = g('openingCutscenePlaying');
+      const dlg = g('dialogueOpen');
+      const islandPlayerV = g('islandPlayer');
+      const titleOpen = g('titleScreenOpen');
       return {
         confirm: window.confirmDialogOpen === true,
         appearance: document.getElementById('appearance-modal')?.classList.contains('show'),
@@ -127,17 +134,19 @@ try {
         titleBtn: !!document.getElementById('btn-title-new'),
         tapVisible: !!tap && tap.getClientRects().length > 0 && getComputedStyle(tap).display !== 'none',
         menuOpen: document.getElementById('title-screen')?.classList.contains('title-menu-open') || document.querySelector('.title-menu-open') !== null,
-        cut: typeof openingCutscenePlaying !== 'undefined' ? openingCutscenePlaying : null,
-        dlg: typeof dialogueOpen !== 'undefined' ? dialogueOpen : false,
-        island: typeof islandPlayer !== 'undefined' && !!islandPlayer,
+        cut: cut === undefined ? null : cut,
+        dlg: dlg === undefined ? false : dlg,
+        island: !!islandPlayerV,
         overlay: !!o && o.style.display !== 'none',
-        titleClosed: typeof titleScreenOpen === 'undefined' || titleScreenOpen === false,
+        titleClosed: titleOpen === undefined || titleOpen === false,
       };
     };
     let appearanceStarted = false;
     for (;;) {
       const s = state();
-      if (!s.cut && s.island && s.overlay && s.titleClosed && !s.dlg) return 'island';
+      // titleClosed は島到達後も true のまま残ることがあるため条件に入れない
+      // (islandPlayer と島オーバーレイの両方が出ていれば島にいる)
+      if (!s.cut && s.island && s.overlay && !s.dlg) return 'island';
       if (Date.now() - t0 > budget) return s.cut ? 'cutscene' : JSON.stringify(s);
       if (s.dlg) {
         const b = document.querySelector('.quiz-option-btn');
@@ -171,70 +180,115 @@ try {
   await ev(() => { const b = document.getElementById('btn-login-bonus-close'); if (b) b.click(); });
 
   /* ===== 共通: ステージへ入り、落とし穴に入って遷移先を測る ===== */
-  async function enterStage(stageNo) {
-    await ev((n) => { closeIslandOverlay(); reloadCurrentStage(n); }, stageNo);
+  // SW再読込で実行コンテキストが切れることがあるため、evaluate は再試行し、
+  // ステージから外れていたら島経由で入り直す。
+  const safeEv = async (fn, arg) => {
+    for (let i = 0; i < 10; i++) {
+      try { return await page.evaluate(fn, arg); }
+      catch (e) { await sleep(1000); }
+    }
+    return null;
+  };
+  const readStageState = () => safeEv(() => {
+    const G = (name) => { try { return eval(name); } catch (e) { return undefined; } };
+    return {
+      stage: G('currentStageNo'),
+      hasPlayer: !!window.player,
+      island: !!G('islandPlayer'),
+    };
+  });
+  async function enterStageRaw(stageNo) {
+    await safeEv((n) => { closeIslandOverlay(); reloadCurrentStage(n); }, stageNo);
     await sleep(2500);
     await drainDialogues(15000);
     // エンカウント回避のためフィールドの敵を取り除く
-    await ev(() => { if (typeof enemies !== 'undefined' && Array.isArray(enemies)) enemies.length = 0; });
-    return ev((n) => typeof currentStageNo === 'number' && currentStageNo === n && !!player, stageNo);
+    await safeEv(() => { const G = (name) => { try { return eval(name); } catch (e) { return undefined; } }; const es = G('enemies'); if (Array.isArray(es)) es.length = 0; });
   }
+  async function ensureInStage(stageNo) {
+    for (let attempt = 0; attempt < 6; attempt++) {
+      const s = await readStageState();
+      if (s && s.stage === stageNo && s.hasPlayer) {
+        await safeEv(() => { const G = (name) => { try { return eval(name); } catch (e) { return undefined; } }; const es = G('enemies'); if (Array.isArray(es)) es.length = 0; });
+        return true;
+      }
+      if (s && s.island) { await enterStageRaw(stageNo); continue; }
+      const status = await bootInPage(90000);
+      logLine('  [reboot] ' + status);
+      if (status === 'cutscene') await page.mouse.click(480, 300).catch(() => {});
+      await sleep(500);
+    }
+    const s = await readStageState();
+    return !!(s && s.stage === stageNo && s.hasPlayer);
+  }
+  const enterStage = ensureInStage;
 
   async function fallIntoPitfall(stageNo) {
-    // Floor2 セットアップの呼び出しを数える (落とし穴が呼んだら不具合)
-    await ev((n) => {
-      window.__pitfallFloor2Calls = 0;
-      window.__pitfallToasts = [];
-      const origToast = window.showToast;
-      window.__origShowToast = origToast;
-      window.showToast = function (msg) { window.__pitfallToasts.push(String(msg)); return origToast && origToast.apply(this, arguments); };
-      const key = 'setupStage' + n + 'Floor2';
-      if (typeof window[key] === 'function') {
-        const orig = window[key];
-        window[key] = function () { window.__pitfallFloor2Calls++; return orig.apply(this, arguments); };
+    for (let attempt = 0; attempt < 2; attempt++) {
+      if (!(await ensureInStage(stageNo))) return { ok: false, reason: 'ステージに入れない' };
+      // Floor2 セットアップの呼び出しを数える (落とし穴が呼んだら不具合)
+      const wrapped = await safeEv((n) => {
+        window.__pitfallFloor2Calls = 0;
+        window.__pitfallToasts = [];
+        const origToast = window.showToast;
+        window.__origShowToast = origToast;
+        window.showToast = function (msg) { window.__pitfallToasts.push(String(msg)); return origToast && origToast.apply(this, arguments); };
+        const key = 'setupStage' + n + 'Floor2';
+        if (typeof window[key] === 'function') {
+          const orig = window[key];
+          window[key] = function () { window.__pitfallFloor2Calls++; return orig.apply(this, arguments); };
+        }
+        return true;
+      }, stageNo);
+      if (!wrapped) continue;
+      const info = await safeEv(() => {
+        if (!window.player || typeof window.getSurpriseElementsDebug !== 'function') return null;
+        const dbg = window.getSurpriseElementsDebug();
+        return {
+          pitfalls: dbg.pitfalls,
+          startX: window.player.position.x, startZ: window.player.position.z,
+        };
+      });
+      if (!info) continue;
+      if (!info.pitfalls.length) return { ok: false, reason: '落とし穴が無い' };
+      const p = info.pitfalls[0];
+      // 落とし穴の上に立つ (落下判定は距離で発火する)
+      const teleported = await safeEv((pt) => { if (!window.player) return false; window.player.position.set(pt.x, 0, pt.z); return true; }, p);
+      if (!teleported) continue;
+      const readState = () => safeEv((inf) => {
+        const G = (name) => { try { return eval(name); } catch (e) { return undefined; } };
+        const pl = window.player;
+        if (!pl) return null;
+        const cs = G('chests');
+        return {
+          floor2Calls: window.__pitfallFloor2Calls || 0,
+          toasts: window.__pitfallToasts || [],
+          x: pl.position.x, z: pl.position.z, y: pl.position.y,
+          distFromStart: Math.hypot(pl.position.x - inf.startX, pl.position.z - inf.startZ),
+          falling: window.surprisePitfallFalling === true,
+          treasure: Array.isArray(cs)
+            ? cs.filter((c) => c && c.id && String(c.id).includes('pitfall-treasure')).map((c) => ({ id: c.id, x: c.mesh ? c.mesh.position.x : c.x, z: c.mesh ? c.mesh.position.z : c.z }))
+            : [],
+        };
+      }, info);
+      // 遷移完了まで待つ: Floor2呼び出し or ふりだし復帰 or トースト
+      const t0 = Date.now();
+      let state = null;
+      let lost = false;
+      while (Date.now() - t0 < 90000) {
+        state = await readState();
+        if (!state) { lost = true; break; }
+        if (state.floor2Calls > 0) break;
+        if (!state.falling && state.toasts.some((t) => t.includes('ふりだし') || t.includes('おちた'))) break;
+        await sleep(400);
       }
-    }, stageNo);
-    const info = await ev(() => {
-      const dbg = window.getSurpriseElementsDebug();
-      return {
-        pitfalls: dbg.pitfalls,
-        startX: player.position.x, startZ: player.position.z,
-      };
-    });
-    if (!info.pitfalls.length) return { ok: false, reason: '落とし穴が無い' };
-    const p = info.pitfalls[0];
-    // 落とし穴の上に立つ (落下判定は距離で発火する)
-    await ev((pt) => { player.position.set(pt.x, 0, pt.z); }, p);
-    // 遷移完了まで待つ: Floor2呼び出し or ふりだし復帰 or トースト
-    const t0 = Date.now();
-    let state = null;
-    while (Date.now() - t0 < 60000) {
-      state = await ev((inf) => ({
-        floor2Calls: window.__pitfallFloor2Calls || 0,
-        toasts: window.__pitfallToasts || [],
-        x: player.position.x, z: player.position.z, y: player.position.y,
-        distFromStart: Math.hypot(player.position.x - inf.startX, player.position.z - inf.startZ),
-        falling: window.surprisePitfallFalling === true,
-        treasure: (typeof chests !== 'undefined' && Array.isArray(chests))
-          ? chests.filter((c) => c && c.id && String(c.id).includes('pitfall-treasure')).map((c) => ({ id: c.id, x: c.mesh ? c.mesh.position.x : c.x, z: c.mesh ? c.mesh.position.z : c.z }))
-          : [],
-      }), info);
-      if (state.floor2Calls > 0) break;
-      if (!state.falling && state.toasts.some((t) => t.includes('ふりだし') || t.includes('おちた'))) break;
-      await sleep(400);
+      if (lost) continue; // 再読込で状態を失った場合は入り直して再試行
+      await sleep(800);
+      state = await readState();
+      if (!state) continue;
+      await safeEv(() => { if (window.__origShowToast) window.showToast = window.__origShowToast; });
+      return { ok: true, info, state };
     }
-    await sleep(800);
-    state = await ev((inf) => ({
-      floor2Calls: window.__pitfallFloor2Calls || 0,
-      toasts: window.__pitfallToasts || [],
-      x: player.position.x, z: player.position.z, y: player.position.y,
-      distFromStart: Math.hypot(player.position.x - inf.startX, player.position.z - inf.startZ),
-      treasure: (typeof chests !== 'undefined' && Array.isArray(chests))
-        ? chests.filter((c) => c && c.id && String(c.id).includes('pitfall-treasure')).map((c) => ({ id: c.id, x: c.mesh ? c.mesh.position.x : c.x, z: c.mesh ? c.mesh.position.z : c.z }))
-        : [],
-    }), info);
-    await ev(() => { if (window.__origShowToast) window.showToast = window.__origShowToast; });
-    return { ok: true, info, state };
+    return { ok: false, reason: '落とし穴の確認を完了できない' };
   }
 
   /* ===== 2. ステージ2の落とし穴 ===== */
@@ -254,26 +308,31 @@ try {
   /* ===== 3. ステージ2の階段は2かいへ上がる ===== */
   check('ステージ2に入り直した', await enterStage(2));
   {
-    await ev(() => {
+    await safeEv(() => {
       window.__stairsFloor2Calls = 0;
       const orig = window.setupStage2Floor2;
       window.setupStage2Floor2 = function () { window.__stairsFloor2Calls++; return orig.apply(this, arguments); };
+      return true;
     });
-    const gate = await ev(() => (typeof bossGate !== 'undefined' && bossGate)
-      ? { x: bossGate.x, z: bossGate.z, kind: bossGate.kind } : null);
+    const gate = await safeEv(() => {
+      const G = (name) => { try { return eval(name); } catch (e) { return undefined; } };
+      const bg = G('bossGate');
+      return bg ? { x: bg.x, z: bg.z, kind: bg.kind } : null;
+    });
     check('ステージ2: 階段ゲートがある', !!gate && gate.kind === 'stairs', JSON.stringify(gate));
     if (gate) {
-      await ev((g) => { player.position.set(g.x, 0, g.z); }, gate);
+      await safeEv((g) => { if (!window.player) return false; window.player.position.set(g.x, 0, g.z); return true; }, gate);
       const t0 = Date.now();
       let calls = 0;
-      while (Date.now() - t0 < 60000) {
-        const st = await ev(() => ({
+      while (Date.now() - t0 < 90000) {
+        const st = await safeEv(() => ({
           confirm: window.confirmDialogOpen === true,
           calls: window.__stairsFloor2Calls || 0,
         }));
+        if (!st) break;
         calls = st.calls;
         if (calls > 0) break;
-        if (st.confirm) await ev(() => document.getElementById('btn-generic-confirm-yes')?.click());
+        if (st.confirm) await safeEv(() => { document.getElementById('btn-generic-confirm-yes')?.click(); return true; });
         await sleep(400);
       }
       check('ステージ2: 階段で2かいへ上がる', calls > 0, 'calls=' + calls);

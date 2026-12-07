@@ -260,6 +260,14 @@ try {
             blocked: (typeof sailInputBlocked === 'function') ? sailInputBlocked() : null,
             transitioning: typeof sailTransitioning !== 'undefined' ? sailTransitioning : null,
             immunityLeftMs: ship ? Math.max(0, Math.round(ship.immunityUntil - performance.now())) : null,
+            sailTime: typeof sailTime !== 'undefined' ? Math.round(sailTime * 10) / 10 : null,
+            seaPending: typeof seaBattlePending !== 'undefined' ? seaBattlePending : null,
+            seaActive: typeof seaBattleActive !== 'undefined' ? seaBattleActive : null,
+            fishState: typeof seaFishState !== 'undefined' ? seaFishState : null,
+            mapMode: window.currentMapMode,
+            cutscene: typeof openingCutscenePlaying !== 'undefined' ? openingCutscenePlaying : null,
+            areaId: typeof sailCurrentAreaId !== 'undefined' ? sailCurrentAreaId : null,
+            battleOverlay: (() => { const o = document.getElementById('battle-overlay'); return o ? o.style.display : null; })(),
           },
         };
       });

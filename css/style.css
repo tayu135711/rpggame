@@ -7717,10 +7717,17 @@ body:has(#battle-overlay[style*="flex"]) #toast {
 #boot-loading-bar {
   width: 0%;
   height: 100%;
-  background: var(--gold);
+  background: linear-gradient(180deg, var(--c-amber-300), var(--gold));
+  box-shadow: inset 0 2px 0 rgba(255,255,255,.45);
   transition: width 0.18s ease-out;
 }
 
+/* 2026/12/07 刷新(ロード画面の見直し): 全シーン共通のロード画面。
+   タイトル画面のキービジュアル(昼の島)と世界観をそろえ、空のグラデーション+
+   島の景色(丘・海・小道)+歩く食べ物キャラ+豆知識カード+進捗バーで構成する。
+   シーンごとの色味は data-scene で空の色だけ切り替える(景色は共通)。
+   景色(.loading-ground)と豆知識カード(.loading-tip-card)は起動画面
+   (#boot-loading-screen)と共用する。 */
 #scene-transition-screen {
   position: fixed;
   inset: 0;
@@ -7729,51 +7736,123 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 18px;
   overflow: hidden;
-  background: radial-gradient(ellipse at 50% 40%, var(--c-green-500b), var(--c-green-800));
+  background:
+    radial-gradient(ellipse at 78% 12%, rgba(255,240,190,.5), transparent 34%),
+    linear-gradient(180deg, var(--c-cyan-200) 0%, var(--c-cyan-300) 34%, var(--c-cyan-400b) 62%, var(--c-blue-600) 100%);
   color: var(--cream);
   font-family: 'M PLUS Rounded 1c', 'Hiragino Maru Gothic ProN', sans-serif;
   opacity: 0;
   pointer-events: none;
+  transition: opacity .28s ease;
 }
+#scene-transition-screen.is-entering { display: flex; opacity: 0; pointer-events: auto; }
 #scene-transition-screen.is-active { display: flex; opacity: 1; pointer-events: auto; }
 #scene-transition-screen.is-exiting { opacity: 0; transition: opacity .32s ease; }
-#scene-transition-screen[data-scene="cooking"] { background: radial-gradient(ellipse at 50% 42%, var(--c-orange-600), var(--c-brown-950)); }
-/* 2026/12/03 追加(dc): 戦闘開始・階段上昇のローディングの背景色。 */
-#scene-transition-screen[data-scene="battle"] { background: radial-gradient(ellipse at 50% 40%, var(--c-red-700), var(--c-red-950)); }
-#scene-transition-screen[data-scene="stairs"] { background: radial-gradient(ellipse at 50% 40%, var(--c-blue-600), var(--c-blue-900)); }
-/* 豆知識1行は長くなるので、読みやすい幅と行間にする。 */
-#scene-transition-screen[data-scene="battle"] .scene-transition-copy span,
-#scene-transition-screen[data-scene="stairs"] .scene-transition-copy span { max-width: 560px; line-height: 1.6; }
-.scene-transition-world { position: relative; width: min(460px, 88vw); height: min(260px, 37vh); min-height: 190px; overflow: hidden; border: 1px solid rgba(255,255,255,.2); border-radius: 48% 48% 22px 22px; background: linear-gradient(180deg, rgba(164,222,230,.38), rgba(207,227,151,.15) 70%, rgba(96,133,61,.56)); box-shadow: inset 0 0 35px rgba(255,255,255,.16), 0 18px 45px rgba(18,30,17,.24); }
-.scene-transition-world::before { position: absolute; inset: 0; content: ''; opacity: .25; background: radial-gradient(circle at 20% 27%, white 0 2px, transparent 3px), radial-gradient(circle at 73% 37%, white 0 2px, transparent 3px), radial-gradient(circle at 55% 18%, white 0 1px, transparent 2px); }
-.scene-transition-sun { position: absolute; top: 16%; right: 18%; width: 30px; height: 30px; border-radius: 50%; background: var(--c-amber-200); box-shadow: 0 0 0 9px rgba(255,222,132,.12), 0 0 32px rgba(255,222,132,.48); animation: transition-sun-pulse 2.4s ease-in-out infinite alternate; }
-.scene-transition-hill { position: absolute; bottom: 20%; width: 75%; height: 42%; border-radius: 50% 50% 0 0; }
-.scene-transition-hill-back { left: -18%; background: rgba(157,205,123,.62); transform: rotate(-7deg); }
-.scene-transition-hill-front { right: -15%; bottom: 14%; background: rgba(103,157,83,.82); transform: rotate(9deg); }
-.scene-transition-path { position: absolute; bottom: -34%; left: 50%; width: 39%; height: 76%; border-radius: 50% 50% 0 0; background: linear-gradient(180deg,rgba(239,205,140,.9),rgba(174,122,75,.72)); transform: translateX(-50%) perspective(140px) rotateX(27deg); box-shadow: 0 -3px 0 rgba(255,239,197,.2); }
-.scene-transition-food { position: absolute; z-index: 1; right: 8%; bottom: 20%; left: 8%; height: 64px; }
-.scene-walker { position: absolute; bottom: 0; display: block; font-size: clamp(32px, 8vw, 46px); filter: drop-shadow(0 5px 2px rgba(30,44,23,.3)); animation: transition-food-walk 1.15s cubic-bezier(.36,.03,.62,.98) infinite; }
-.scene-walker-rice { left: 12%; animation-delay: -.72s; }
-.scene-walker-carrot { left: 40%; font-size: clamp(28px, 7vw, 40px); animation-delay: -.38s; }
-.scene-walker-fish { left: 68%; animation-delay: -.1s; }
-.scene-transition-copy { display: grid; gap: 6px; padding: 0 18px; text-align: center; text-shadow: 0 2px 6px rgba(0,0,0,.24); }
-.scene-transition-copy strong { font-size: clamp(18px, 5vw, 24px); font-weight: 900; letter-spacing: .04em; }
-.scene-transition-copy span { font-size: 13px; font-weight: 800; opacity: .88; }
-#scene-transition-screen[data-scene="cooking"] .scene-transition-world { background: linear-gradient(180deg,rgba(255,219,155,.34),rgba(181,110,56,.3) 68%,rgba(91,52,34,.5)); }
-/* 2026/12/04 追加: 階移動(stairs / fall)のローディングを、タイトル画面の起動ロード
-   (#boot-loading-screen)と同じ見た目の系統に揃える。背景は起動ロードと同じ var(--ink)、
-   ロゴ「くうたび」と金色のバーを出し、風景イラスト(.scene-transition-world)は隠す。
-   階移動は実進捗を測れないため、バーは一定速度で流れる不定形アニメーションにする。
-   cooking / compost / battle は従来の見た目のまま。 */
-.scene-transition-logo, .scene-transition-bar-outer { display: none; }
-#scene-transition-screen[data-scene="stairs"], #scene-transition-screen[data-scene="fall"] { background: var(--ink); }
-#scene-transition-screen[data-scene="stairs"] .scene-transition-world, #scene-transition-screen[data-scene="fall"] .scene-transition-world { display: none; }
-#scene-transition-screen[data-scene="stairs"] .scene-transition-logo, #scene-transition-screen[data-scene="fall"] .scene-transition-logo { display: block; font-size: 28px; font-weight: 800; letter-spacing: .04em; }
-#scene-transition-screen[data-scene="stairs"] .scene-transition-bar-outer, #scene-transition-screen[data-scene="fall"] .scene-transition-bar-outer { display: block; width: min(220px, 60vw); height: 8px; border-radius: 5px; background: rgba(255,255,255,.18); overflow: hidden; }
-.scene-transition-bar { width: 40%; height: 100%; border-radius: 5px; background: var(--gold); animation: transition-loading-bar-slide 1.1s ease-in-out infinite; }
-@keyframes transition-loading-bar-slide { 0% { transform: translateX(-110%); } 100% { transform: translateX(280%); } }
+#scene-transition-screen[data-scene="battle"] {
+  background:
+    radial-gradient(ellipse at 78% 14%, rgba(255,214,150,.55), transparent 36%),
+    linear-gradient(180deg, var(--c-orange-400b) 0%, var(--c-red-500) 42%, var(--c-red-700) 74%, var(--c-red-900) 100%);
+}
+#scene-transition-screen[data-scene="stairs"] {
+  background:
+    radial-gradient(ellipse at 78% 12%, rgba(255,240,190,.45), transparent 34%),
+    linear-gradient(180deg, var(--c-blue-300) 0%, var(--c-blue-500) 40%, var(--c-blue-700) 74%, var(--c-blue-900) 100%);
+}
+#scene-transition-screen[data-scene="fall"] {
+  background:
+    radial-gradient(ellipse at 50% 8%, rgba(255,240,190,.3), transparent 40%),
+    linear-gradient(180deg, var(--c-blue-700) 0%, var(--c-blue-900) 58%, var(--c-navy-950) 100%);
+}
+#scene-transition-screen[data-scene="cooking"] {
+  background:
+    radial-gradient(ellipse at 78% 12%, rgba(255,246,200,.55), transparent 36%),
+    linear-gradient(180deg, var(--c-amber-200) 0%, var(--c-orange-400) 44%, var(--c-orange-600) 78%, var(--c-brown-800) 100%);
+}
+.scene-transition-sky { position: absolute; inset: 0; pointer-events: none; }
+.scene-transition-sun { position: absolute; top: 9%; right: 14%; width: 52px; height: 52px; border-radius: 50%; background: var(--c-amber-200); box-shadow: 0 0 0 14px rgba(255,222,132,.14), 0 0 54px rgba(255,222,132,.5); animation: transition-sun-pulse 2.4s ease-in-out infinite alternate; }
+.scene-transition-cloud { position: absolute; width: 150px; height: 34px; border-radius: 999px; background: rgba(255,255,255,.75); filter: blur(1px); animation: loading-cloud-drift 26s linear infinite; }
+.scene-transition-cloud::before { position: absolute; left: 22px; top: -14px; width: 56px; height: 30px; border-radius: 50%; background: inherit; content: ''; }
+.scene-transition-cloud::after { position: absolute; right: 20px; top: -9px; width: 42px; height: 22px; border-radius: 50%; background: inherit; content: ''; }
+.scene-transition-cloud-a { top: 14%; left: -170px; }
+.scene-transition-cloud-b { top: 26%; left: -170px; width: 110px; height: 26px; opacity: .65; animation-duration: 38s; animation-delay: -18s; }
+@keyframes loading-cloud-drift { from { transform: translateX(0); } to { transform: translateX(calc(100vw + 360px)); } }
+/* 島の景色(起動画面と共用): 下部に丘・海・小道を敷く。 */
+.loading-ground { position: absolute; left: 0; right: 0; bottom: 0; height: 30vh; min-height: 120px; pointer-events: none; overflow: hidden; }
+.loading-hill { position: absolute; bottom: 16%; width: 80%; height: 62%; border-radius: 50% 50% 0 0; }
+.loading-hill-back { left: -22%; background: rgba(157,205,123,.55); transform: rotate(-6deg); }
+.loading-hill-front { right: -20%; bottom: 10%; background: rgba(103,157,83,.8); transform: rotate(7deg); }
+.loading-sea { position: absolute; left: 0; right: 0; bottom: 0; height: 34%; background: linear-gradient(180deg, rgba(85,186,213,.75), rgba(37,139,179,.95)); }
+.loading-sea::before { position: absolute; inset: 0; content: ''; opacity: .32; background: repeating-linear-gradient(90deg, rgba(255,255,255,.28) 0 26px, transparent 26px 64px); animation: loading-sea-shimmer 5s linear infinite; }
+@keyframes loading-sea-shimmer { from { background-position: 0 0; } to { background-position: 128px 0; } }
+.loading-path { position: absolute; bottom: 26%; left: 50%; width: min(420px, 72vw); height: 40%; border-radius: 50% 50% 0 0; background: linear-gradient(180deg, rgba(239,205,140,.92), rgba(196,142,84,.9)); transform: translateX(-50%); box-shadow: 0 -3px 0 rgba(255,239,197,.25); }
+.loading-path::before { position: absolute; inset: 0; content: ''; opacity: .2; background: repeating-linear-gradient(90deg, rgba(120,78,38,.35) 0 14px, transparent 14px 44px); animation: loading-path-move 1.1s linear infinite; }
+@keyframes loading-path-move { from { background-position: 0 0; } to { background-position: -44px 0; } }
+.scene-transition-food { position: absolute; z-index: 1; right: 6%; bottom: 40%; left: 6%; height: 64px; }
+.scene-walker { position: absolute; bottom: 0; display: block; font-size: clamp(30px, 6.5vw, 44px); filter: drop-shadow(0 5px 2px rgba(30,44,23,.3)); animation: transition-food-walk 1.15s cubic-bezier(.36,.03,.62,.98) infinite; }
+.scene-walker-rice { left: 6%; animation-delay: -.72s; }
+.scene-walker-carrot { left: 26%; font-size: clamp(26px, 5.5vw, 38px); animation-delay: -.38s; }
+.scene-walker-fish { left: 46%; animation-delay: -.1s; }
+.scene-walker-berry { left: 64%; animation-delay: -.55s; }
+.scene-walker-cake { left: 82%; animation-delay: -.24s; }
+.scene-transition-content {
+  position: relative; z-index: 2;
+  display: flex; flex-direction: column; align-items: center; gap: 12px;
+  padding: 16px 16px 24vh;
+  max-width: 100vw; box-sizing: border-box;
+}
+.scene-transition-logo {
+  font-family: 'Mochiy Pop One', 'M PLUS Rounded 1c', 'Hiragino Maru Gothic ProN', sans-serif;
+  font-size: clamp(26px, 5vw, 40px); line-height: 1.1; letter-spacing: .06em;
+  color: var(--c-amber-100c);
+  -webkit-text-stroke: .08em var(--c-teal-900); paint-order: stroke fill;
+  filter: drop-shadow(0 .05em 0 var(--c-teal-950)) drop-shadow(0 .07em .12em rgba(0,0,0,.35));
+}
+.scene-transition-copy { text-align: center; }
+.scene-transition-copy strong {
+  display: inline-block; padding: 6px 20px; border-radius: 999px;
+  font-size: clamp(17px, 4.5vw, 23px); font-weight: 900; letter-spacing: .06em;
+  color: var(--cream); background: rgba(20,44,58,.55);
+  box-shadow: 0 3px 10px rgba(10,30,40,.3), inset 0 0 0 1.5px rgba(255,255,255,.22);
+  text-shadow: 0 2px 5px rgba(0,0,0,.3);
+}
+/* 行き先表示(ステージ名など)。無い遷移では JS が隠す。 */
+.scene-transition-destination {
+  padding: 4px 16px; border-radius: 999px;
+  font-size: clamp(13px, 3.4vw, 16px); font-weight: 900; letter-spacing: .08em;
+  color: var(--c-amber-100c); background: rgba(20,44,58,.45);
+  box-shadow: inset 0 0 0 1.5px rgba(255,222,132,.35);
+  text-shadow: 0 2px 5px rgba(0,0,0,.3);
+}
+/* 豆知識カード(起動画面と共用) */
+.loading-tip-card {
+  display: grid; gap: 4px; justify-items: center; text-align: center;
+  width: min(560px, 88vw); box-sizing: border-box;
+  padding: 12px 18px 14px; border-radius: 16px;
+  background: linear-gradient(180deg, rgba(255,250,230,.97), rgba(251,236,200,.95));
+  color: var(--ink);
+  border: 2px solid rgba(185,126,16,.45);
+  box-shadow: 0 10px 26px rgba(10,30,40,.28), inset 0 1px 0 rgba(255,255,255,.8);
+}
+.loading-tip-label { font-size: 12px; font-weight: 900; letter-spacing: .3em; color: var(--c-amber-600); }
+.loading-tip-card strong { font-size: clamp(15px, 3.6vw, 19px); font-weight: 900; line-height: 1.4; }
+.loading-tip-card span:last-child { font-size: clamp(13px, 3.2vw, 15px); font-weight: 700; line-height: 1.65; }
+.scene-transition-bar-outer { display: block; width: min(340px, 70vw); height: 12px; border-radius: 999px; background: rgba(10,30,40,.45); box-shadow: inset 0 1px 3px rgba(0,0,0,.35), 0 0 0 1.5px rgba(255,255,255,.25); overflow: hidden; }
+.scene-transition-bar { width: 0%; height: 100%; border-radius: 999px; background: linear-gradient(180deg, var(--c-amber-300), var(--gold)); box-shadow: inset 0 2px 0 rgba(255,255,255,.45); transition: width .15s linear; }
+/* 出入りの演出: 中身が順に浮かび上がる */
+#scene-transition-screen.is-active .scene-transition-content > * { animation: loading-rise .5s cubic-bezier(.2,.8,.2,1) both; }
+#scene-transition-screen.is-active .scene-transition-content > *:nth-child(2) { animation-delay: .06s; }
+#scene-transition-screen.is-active .scene-transition-content > *:nth-child(3) { animation-delay: .12s; }
+#scene-transition-screen.is-active .scene-transition-content > *:nth-child(4) { animation-delay: .18s; }
+#scene-transition-screen.is-active .scene-transition-content > *:nth-child(5) { animation-delay: .24s; }
+#scene-transition-screen.is-active .scene-transition-content > *:nth-child(6) { animation-delay: .3s; }
+@keyframes loading-rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: translateY(0); } }
+@media (max-height: 500px) {
+  .scene-transition-content { gap: 7px; padding-bottom: 21vh; }
+  .scene-transition-logo { font-size: 24px; }
+  .loading-tip-card { padding: 8px 14px 10px; }
+  .loading-ground { height: 24vh; min-height: 96px; }
+}
 
 #opening-fade {
   position: fixed;
@@ -14358,6 +14437,12 @@ body.field-ui-blocked #orientation-hint {
   50% { transform: translateY(-5px); }
 }
 #boot-loading-sub { margin-top: 14px; font-size: clamp(12px, 1.6vw, 16px); font-weight: 800; letter-spacing: .18em; opacity: 0; animation: boot-fade-in .5s 1.05s ease both; }
+/* 2026/12/07 追加(ロード画面の見直し): 起動画面の豆知識カード。
+   中身が入るまでは場所だけ確保して隠し、入ったらふわっと出す(src/main.ts)。 */
+#boot-loading-screen .loading-ground { z-index: 0; }
+#boot-splash-stage, #boot-loading-sub, #boot-loading-tip-card, #boot-loading-status, #boot-loading-bar-outer { position: relative; z-index: 1; }
+#boot-loading-tip-card { margin-top: 14px; opacity: 0; transform: translateY(8px); transition: opacity .45s ease, transform .45s ease; }
+#boot-loading-tip-card.has-tip { opacity: 1; transform: translateY(0); }
 #boot-loading-status { margin-top: 22px; font-size: 13px; font-weight: 700; letter-spacing: .06em; color: rgba(255,250,230,.92); text-shadow: 0 1px 4px rgba(0,20,30,.6); min-height: 1.4em; }
 #boot-loading-bar-outer { width: min(340px, 70vw); height: 10px; }
 #boot-splash-skip-hint {
@@ -14449,7 +14534,9 @@ body.field-ui-blocked #orientation-hint {
 #daily-notice-box .modal-close-x:hover { background: rgba(60, 40, 10, .18); }
 #daily-notice-modal.show { display: flex; }
 
-/* ---- ローディング画面: LOADING表示と進捗 ---- */
+/* ---- ローディング画面: LOADING表示と進捗 ----
+   2026/12/07 変更(ロード画面の見直し): 進捗％とバーは全シーンで出す。
+   start は実進捗、その他は最低表示への近づき具合を modal-manager.ts が反映する。 */
 #scene-transition-loading {
   font-size: clamp(15px, 2.4vw, 20px); font-weight: 900; letter-spacing: .34em;
   color: rgba(255,250,230,.95); text-shadow: 0 2px 6px rgba(0,0,0,.3);
@@ -14458,11 +14545,13 @@ body.field-ui-blocked #orientation-hint {
 #scene-transition-loading .loading-dots span:nth-child(2) { animation-delay: .2s; }
 #scene-transition-loading .loading-dots span:nth-child(3) { animation-delay: .4s; }
 @keyframes loading-dot-blink { 0%, 100% { opacity: .25; } 50% { opacity: 1; } }
-#scene-transition-progress { display: none; font-size: 13px; font-weight: 800; letter-spacing: .08em; color: rgba(255,250,230,.9); text-shadow: 0 1px 5px rgba(0,0,0,.3); }
-#scene-transition-screen[data-scene="start"] #scene-transition-progress { display: block; }
-#scene-transition-screen[data-scene="start"] .scene-transition-bar-outer { display: block; width: min(280px, 64vw); height: 9px; border-radius: 5px; background: rgba(255,255,255,.18); overflow: hidden; }
-#scene-transition-screen[data-scene="start"] .scene-transition-bar { animation: none; width: 0%; transition: width .2s ease-out; }
-@media (prefers-reduced-motion: reduce) { #scene-transition-loading .loading-dots span { animation: none; } }
+#scene-transition-progress { font-size: 13px; font-weight: 800; letter-spacing: .08em; color: rgba(255,250,230,.92); text-shadow: 0 1px 5px rgba(0,0,0,.3); min-height: 1.2em; }
+@media (prefers-reduced-motion: reduce) {
+  #scene-transition-loading .loading-dots span { animation: none; }
+  .scene-transition-cloud, .loading-sea::before, .loading-path::before { animation: none; }
+  #scene-transition-screen.is-active .scene-transition-content > * { animation: none; }
+  #scene-transition-screen { transition: none; }
+}
 
 /* =========================================================
    PCの広い画面を活かすUI (2026/12/07 追加)

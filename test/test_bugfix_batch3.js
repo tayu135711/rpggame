@@ -208,7 +208,7 @@ console.log('--- S6: スタミナバッジ ---');
 console.log('--- S7・S14: 出発ハンドラーの順番 ---');
 {
   const handlerIdx = islandStageSrc.indexOf("btnDepart.addEventListener");
-  const handler = islandStageSrc.slice(handlerIdx, islandStageSrc.indexOf('playDepartureCutscene(setupFn);', handlerIdx) + 30);
+  const handler = islandStageSrc.slice(handlerIdx, islandStageSrc.indexOf('playDepartureCutscene(setupFn,', handlerIdx) + 30);
   check('出発ハンドラーが抜き出せる', handler.length > 500);
   if (handler.length > 500) {
     const unlockAt = handler.indexOf('isEventStageUnlocked(selectedEventStageNo)');

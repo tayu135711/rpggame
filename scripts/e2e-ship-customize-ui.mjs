@@ -49,6 +49,15 @@ try {
     args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox', '--disable-dev-shm-usage', '--renderer-process-limit=1', '--js-flags=--max-old-space-size=384', '--disable-extensions', '--mute-audio'],
   });
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+  // 高負荷環境でも読み込めるよう、描画を軽くし音声ファイルの読み込みを止める
+  await ctx.addInitScript(() => {
+    try {
+      localStorage.setItem('capture-rpg-graphics-v1', JSON.stringify({
+        preset: 'light', renderScale: '0.5', shadow: 'off', bloom: 'off', look: 'off', fpsLimit: 30,
+      }));
+    } catch (e) { /* ignore */ }
+  });
+  await ctx.route(/\.(mp3|wav|ogg)(\?|$)/, (route) => route.abort());
   const page = await ctx.newPage();
   page.on('pageerror', (e) => console.log('[pageerror] ' + String(e).slice(0, 200)));
   let browserDead = false;

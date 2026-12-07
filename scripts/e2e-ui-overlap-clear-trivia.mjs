@@ -144,13 +144,12 @@ function hitTest(id) {
 async function victoryScenario(label, shotName) {
   await page.evaluate(() => {
     // 豆知識3件+ドロップ1件+パーティ5行で、実機スクリーンショットより長くする
-    pendingCaptureKnowledge.length = 0;
-    pendingCaptureKnowledge.push(
-      'チョコドロップを つかまえた！ チョコは カカオの実から作られ、エネルギー源として運動の前にも向いています。\n栄養：糖質・脂質・ポリフェノール',
-      'いちごスライムを つかまえた！ いちごはビタミンCが多く、風邪の予防や肌の健康を助けます。\n栄養：ビタミンC・葉酸・食物繊維',
-      'おにぎりロードを つかまえた！ ごはんは糖質が中心で、脳と体を動かす燃料になります。\n栄養：糖質・ビタミンB1',
-    );
-    pendingCaptureKnowledgeNames.length = 0;
+    // 設定解放の知らせ9件+ドロップ1件+パーティ5行で、実機スクリーンショットより長くする
+    // (2026/12/07 豆知識は捕獲発表画面へ移り、リザルトには設定解放の知らせが出る)
+    pendingLoreUnlocks.length = 0;
+    ['チョコドロップ', 'いちごスライム', 'おにぎりロード'].forEach((name) => {
+      [0, 1, 2].forEach((tier) => pendingLoreUnlocks.push({ name, tier }));
+    });
     pendingBattleDrops.length = 0;
     pendingBattleDrops.push('チョコドロップは「カカオのかけら」を持っていた！');
     window.lastBattleRewardExp = 120;

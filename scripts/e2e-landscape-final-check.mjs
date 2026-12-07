@@ -1411,10 +1411,25 @@ async function runMainLoop(size) {
     const r2 = await driveBattle(page, size, () => '#btn-normal-atk', 900000);
     step('ボス戦に勝利', r2 !== 'gameover', r2);
     await drainDialoguesFast(page, 30000).catch(() => {});
-    const clearShown = await ev(page, () => { const el = document.getElementById('stage-clear-modal'); return !!el && getComputedStyle(el).display !== 'none' && el.getBoundingClientRect().height > 0; }).catch(() => false);
-    if (clearShown) {
-      await shot(page, size.name, 'mainloop-stage-clear');
-      await tap(page, size, '#btn-stage-clear-close', { wait: 1000 }).catch(() => {});
+    /* ボス撃破後は宝箱を開けてクリア演出→島へ帰還する流れのため、
+       島に戻るまで「はなす」・会話送り・モーダル閉じを繰り返す */
+    let clearShown = false;
+    for (let i = 0; i < 40; i++) {
+      const onIsland = await ev(page, () => { const el = document.getElementById('island-overlay'); return !!el && getComputedStyle(el).display !== 'none'; }).catch(() => false);
+      if (onIsland) break;
+      const clear = await ev(page, () => { const el = document.getElementById('stage-clear-modal'); return !!el && getComputedStyle(el).display !== 'none' && el.getBoundingClientRect().height > 0; }).catch(() => false);
+      if (clear) {
+        clearShown = true;
+        await shot(page, size.name, 'mainloop-stage-clear');
+        await tap(page, size, '#btn-stage-clear-close', { wait: 1000 }).catch(() => {});
+        continue;
+      }
+      const loot = await ev(page, () => ['loot-reveal-modal', 'chest-loot-modal'].some(id => { const el = document.getElementById(id); return !!el && getComputedStyle(el).display !== 'none' && el.getBoundingClientRect().height > 0; })).catch(() => false);
+      if (loot) { await tap(page, size, '#btn-loot-reveal-close', { wait: 600 }).catch(() => tap(page, size, '#btn-chest-loot-close', { wait: 600 }).catch(() => {})); continue; }
+      const talk = await centerOf(page, '#mobile-action .action-btn').catch(() => null);
+      if (talk) await tapPoint(page, size, talk.x, talk.y).catch(() => {});
+      await drainDialogues(page, size, 20000).catch(() => {});
+      await sleep(800);
     }
     await waitFor(page, '島へ帰還', `document.getElementById('island-overlay') && getComputedStyle(document.getElementById('island-overlay')).display !== 'none'`, 180000);
     await drainDialoguesFast(page, 20000).catch(() => {});

@@ -123,7 +123,15 @@ const bundle = [
   extractConst(sailing, 'const SAIL_SEA_ENEMY_AREAS', '];'),
   extractConst(sailing, 'const SAIL_PIRATE_TYPE_IDX', ';'),
   extractFunction(sailing, 'sailSeaEnemyAreaDef'),
+  extractConst(sailing, 'const SAIL_BIG_SHIP_LEAD_IDX', ';'),
+  extractConst(sailing, 'const SAIL_BIG_SHIP_REP_STAGE', '};'),
+  extractConst(sailing, 'const SAIL_BIG_SHIP_BONUS_COINS', '};'),
+  extractConst(sailing, 'const SAIL_BIG_SHIP_RADIUS', ';'),
+  extractConst(sailing, 'const SAIL_BIG_PRESENCE_ENTER', ';'),
+  extractConst(sailing, 'const SAIL_BIG_PRESENCE_EXIT', ';'),
+  extractFunction(sailing, 'sailSeaEnemyRepStage'),
   extractFunction(sailing, 'sailPickSeaParty'),
+  extractFunction(sailing, 'sailBigShipPresenceTarget'),
   extractConst(sailing, 'const SAIL_ENEMY_SHIPS', '];'),
   extractConst(sailing, 'const SAIL_ENEMY_SHIP_RADIUS', ';'),
   extractConst(sailing, 'const SAIL_ENEMY_SHIP_IMMUNITY_MS', ';'),
@@ -134,6 +142,7 @@ const bundle = [
   extractConst(sailing, 'const SAIL_SEA_LOOKS', '};'),
   extractFunction(sailing, 'sailWaveHeight'),
   extractFunction(sailing, 'sailWakeFade'),
+  extractFunction(sailing, 'sailPresenceLook'),
 ].join('\n');
 const ctx = runBundle(bundle, {});
 const exported = vm.runInContext(`({
@@ -142,6 +151,9 @@ const exported = vm.runInContext(`({
   SAIL_SEA_LOOKS, sailSeaEnemyAreaDef, sailPickSeaParty, sailEnemyShipSpotOk,
   sailPickEnemyShipRespawn, sailEnemyShipPatrolPos, sailWaveHeight, sailWakeFade,
   sailAreaById,
+  SAIL_BIG_SHIP_LEAD_IDX, SAIL_BIG_SHIP_REP_STAGE, SAIL_BIG_SHIP_BONUS_COINS,
+  SAIL_BIG_SHIP_RADIUS, SAIL_BIG_PRESENCE_ENTER, SAIL_BIG_PRESENCE_EXIT,
+  sailSeaEnemyRepStage, sailBigShipPresenceTarget, sailPresenceLook,
 })`, ctx);
 const {
   SAIL_SEA_ENEMY_AREAS, SAIL_PIRATE_TYPE_IDX, SAIL_ENEMY_SHIPS,
@@ -149,30 +161,43 @@ const {
   SAIL_SEA_LOOKS, sailSeaEnemyAreaDef, sailPickSeaParty, sailEnemyShipSpotOk,
   sailPickEnemyShipRespawn, sailEnemyShipPatrolPos, sailWaveHeight, sailWakeFade,
   sailAreaById,
+  SAIL_BIG_SHIP_LEAD_IDX, SAIL_BIG_SHIP_REP_STAGE, SAIL_BIG_SHIP_BONUS_COINS,
+  SAIL_BIG_SHIP_RADIUS, SAIL_BIG_PRESENCE_ENTER, SAIL_BIG_PRESENCE_EXIT,
+  sailSeaEnemyRepStage, sailBigShipPresenceTarget, sailPresenceLook,
 } = exported;
 
 console.log('--- 敵編成 (海域ごと) ---');
 check('編成定義が4海域ぶんある', SAIL_SEA_ENEMY_AREAS.length === 4);
 const BOSS_IDX = new Set([1, 9, 13, 15, 17, 23, 29, 35, 36, 37, 38, 39, 40, 41, 42, 45, 48, 51, 52, 53, 54, 59, 64, 66, 68, 73, 75]);
+// 2026/12/07 オアシス削除: カビ系(56〜59)は海の敵船へ移設し、捕獲不可のまま。
+// 海域3はカビ海賊(56〜58)、海域4は加えてカビカビ船長(59)が船長格でまれに出る。
+// それ以外のボス級・捕獲不可種族は海域に入れない。
+const MOLD_IDX = new Set([56, 57, 58, 59]);
 for (const def of SAIL_SEA_ENEMY_AREAS) {
   const allIdx = [...def.leadPool, ...def.crewPool];
   check(`海域${def.areaId}: 編成の種族がすべて実在する`,
     allIdx.every(i => ENEMY_TYPES[i] && ENEMY_TYPES[i].name),
     allIdx.filter(i => !ENEMY_TYPES[i]).join(','));
-  check(`海域${def.areaId}: ボス級・準ボス級を含まない`,
-    allIdx.every(i => !BOSS_IDX.has(i)),
-    allIdx.filter(i => BOSS_IDX.has(i)).join(','));
-  check(`海域${def.areaId}: 捕獲不可の種族を含まない (弁当につめるが使える)`,
-    allIdx.every(i => !ENEMY_TYPES[i].uncatchable && ENEMY_TYPES[i].catchMod !== 0));
+  check(`海域${def.areaId}: カビ系以外のボス級・準ボス級を含まない`,
+    allIdx.every(i => !BOSS_IDX.has(i) || i === 59),
+    allIdx.filter(i => BOSS_IDX.has(i) && i !== 59).join(','));
+  check(`海域${def.areaId}: カビ系以外の捕獲不可種族を含まない`,
+    allIdx.every(i => MOLD_IDX.has(i) || (!ENEMY_TYPES[i].uncatchable && ENEMY_TYPES[i].catchMod !== 0)),
+    allIdx.filter(i => !MOLD_IDX.has(i) && (ENEMY_TYPES[i].uncatchable || ENEMY_TYPES[i].catchMod === 0)).join(','));
 }
+check('カビカビ船長(59)は海域4の先頭候補にだけいる',
+  SAIL_SEA_ENEMY_AREAS[3].leadPool.includes(59)
+  && SAIL_SEA_ENEMY_AREAS.slice(0, 3).every(d => ![...d.leadPool, ...d.crewPool].includes(59)));
+check('カビ系(56〜59)は全員捕獲不可のまま',
+  [56, 57, 58, 59].every(i => ENEMY_TYPES[i].uncatchable === true));
 // 強さの帯: 海域が深いほど強い種族になる (種族の baseHp で見る)
 const maxHp = (def) => Math.max(...[...def.leadPool, ...def.crewPool].map(i => ENEMY_TYPES[i].baseHp));
 const minHp = (def) => Math.min(...[...def.leadPool, ...def.crewPool].map(i => ENEMY_TYPES[i].baseHp));
 check('海域1は序盤帯 (全種族 baseHp 60以下)', maxHp(SAIL_SEA_ENEMY_AREAS[0]) <= 60, `max=${maxHp(SAIL_SEA_ENEMY_AREAS[0])}`);
 check('海域2は中盤帯 (baseHp 70〜110)', minHp(SAIL_SEA_ENEMY_AREAS[1]) >= 70 && maxHp(SAIL_SEA_ENEMY_AREAS[1]) <= 110,
   `min=${minHp(SAIL_SEA_ENEMY_AREAS[1])} max=${maxHp(SAIL_SEA_ENEMY_AREAS[1])}`);
-check('海域3・4の先頭は海賊系 (56〜58)',
-  [SAIL_SEA_ENEMY_AREAS[2], SAIL_SEA_ENEMY_AREAS[3]].every(d => d.leadPool.every(i => SAIL_PIRATE_TYPE_IDX.includes(i))));
+check('海域3・4の先頭はカビ海賊系 (56〜59)',
+  [SAIL_SEA_ENEMY_AREAS[2], SAIL_SEA_ENEMY_AREAS[3]].every(d => d.leadPool.every(i => [56, 57, 58, 59].includes(i))));
 check('海域3・4は海賊が主役 (pirateCrewChance 0.5以上)',
   SAIL_SEA_ENEMY_AREAS[2].pirateCrewChance >= 0.5 && SAIL_SEA_ENEMY_AREAS[3].pirateCrewChance >= 0.5);
 check('海域1・2に海賊は出ない (序盤には強すぎるため)',
@@ -201,9 +226,61 @@ for (const def of SAIL_SEA_ENEMY_AREAS) {
 }
 check('未知の海域は海域1の定義に倒れる', sailSeaEnemyAreaDef(99).areaId === 1);
 
+console.log('--- 大きな強敵船 (2026/12/07 追加) ---');
+check('大きな強敵船の中心はステージ5の海の精霊 (idx17)',
+  SAIL_BIG_SHIP_LEAD_IDX === 17 && ENEMY_TYPES[17].name === '海の精霊');
+check('海の精霊は捕獲不可の種族仕様のまま', ENEMY_TYPES[17].uncatchable === true);
+for (const areaId of [3, 4]) {
+  const def = sailSeaEnemyAreaDef(areaId);
+  const rand = mulberry(4242 + areaId);
+  let okLead = true, okSize = true, okCrew = true, okCrewCatchable = true;
+  for (let i = 0; i < 300; i++) {
+    const party = sailPickSeaParty(areaId, rand, true);
+    if (party[0] !== SAIL_BIG_SHIP_LEAD_IDX) okLead = false;
+    if (party.length !== 3) okSize = false;
+    if (!party.slice(1).every(idx => def.crewPool.includes(idx) || SAIL_PIRATE_TYPE_IDX.includes(idx))) okCrew = false;
+    if (!party.slice(1).every(idx => !ENEMY_TYPES[idx].uncatchable)) okCrewCatchable = false;
+  }
+  check(`海域${areaId}: 大船の先頭は常に海の精霊`, okLead);
+  check(`海域${areaId}: 大船は3体固定`, okSize);
+  check(`海域${areaId}: 大船の取り巻きは海域の通常敵船の種族から`, okCrew);
+  check(`海域${areaId}: 大船の取り巻きは捕獲できる (弁当につめるが使える)`, okCrewCatchable);
+  check(`海域${areaId}: 大船の代表ステージは通常より高く帯の中 (3:7〜11 / 4:12〜16)`,
+    sailSeaEnemyRepStage(areaId, true) > sailSeaEnemyRepStage(areaId, false)
+    && sailSeaEnemyRepStage(areaId, true) === SAIL_BIG_SHIP_REP_STAGE[areaId]
+    && (areaId === 3 ? (SAIL_BIG_SHIP_REP_STAGE[3] >= 7 && SAIL_BIG_SHIP_REP_STAGE[3] <= 11)
+                     : (SAIL_BIG_SHIP_REP_STAGE[4] >= 12 && SAIL_BIG_SHIP_REP_STAGE[4] <= 16)));
+  check(`海域${areaId}: 大船の追加コインがある`, SAIL_BIG_SHIP_BONUS_COINS[areaId] > 0);
+}
+check('通常の敵船の代表ステージは変わらない',
+  [1, 2, 3, 4].every(a => sailSeaEnemyRepStage(a, false) === sailSeaEnemyAreaDef(a).repStageNo));
+check('大船の接触距離は通常より広い (船が大きいぶん)',
+  SAIL_BIG_SHIP_RADIUS > SAIL_ENEMY_SHIP_RADIUS && SAIL_BIG_SHIP_RADIUS <= 8);
+check('気配は通常の接近警告 (32) より手前から伝わる',
+  SAIL_BIG_PRESENCE_ENTER > 32 && SAIL_BIG_PRESENCE_EXIT > SAIL_BIG_PRESENCE_ENTER);
+check('気配のヒステリシス (入る58未満・出る74超・間は保持)',
+  sailBigShipPresenceTarget(57, false) === true
+  && sailBigShipPresenceTarget(75, true) === false
+  && sailBigShipPresenceTarget(65, true) === true
+  && sailBigShipPresenceTarget(65, false) === false
+  && sailBigShipPresenceTarget(Infinity, true) === false);
+{
+  const look3 = SAIL_SEA_LOOKS[3];
+  const calm = sailPresenceLook(look3, 0);
+  const rough = sailPresenceLook(look3, 1);
+  check('気配なしでは海の見た目は変わらない', calm.waveAmp === look3.waveAmp && calm.waveSpeed === look3.waveSpeed);
+  check('気配で波は高く速くなる (上限0.22)',
+    rough.waveAmp > look3.waveAmp && rough.waveAmp <= 0.22 && rough.waveSpeed > look3.waveSpeed);
+  check('気配の海の色は変えない (天候の視界変化とは別)',
+    rough.shallow === look3.shallow && rough.deep === look3.deep);
+}
+
 console.log('--- 敵船の配置と再出現 ---');
-check('敵船は海域ごとに3隻 (全12隻)',
-  SAIL_ENEMY_SHIPS.length === 12 && [1, 2, 3, 4].every(a => SAIL_ENEMY_SHIPS.filter(s => s.areaId === a).length === 3));
+check('敵船は通常12隻＋大きな強敵船2隻 (全14隻)',
+  SAIL_ENEMY_SHIPS.length === 14
+  && [1, 2].every(a => SAIL_ENEMY_SHIPS.filter(s => s.areaId === a).length === 3)
+  && [3, 4].every(a => SAIL_ENEMY_SHIPS.filter(s => s.areaId === a).length === 4
+    && SAIL_ENEMY_SHIPS.filter(s => s.areaId === a && s.big).length === 1));
 for (const ship of SAIL_ENEMY_SHIPS) {
   check(`初期配置 (海域${ship.areaId} ${ship.x},${ship.z}) が配置条件を満たす`,
     sailEnemyShipSpotOk(ship.areaId, ship.x, ship.z));
@@ -293,6 +370,32 @@ check('海上戦闘中は帰港・ゲート通過が止まる',
   /seaBattlePending \|\| seaBattleActive\) return/.test(sailing) && /!seaBattlePending && !seaBattleActive && now >= sailGateCooldownUntil/.test(sailing));
 check('敵船はセーブに残らない (保存状態に敵船が無い)',
   !/getSailingSaveState[\s\S]{0,400}EnemyShip/.test(sailing));
+// 大きな強敵船と気配の演出 (2026/12/07 追加)
+check('大船の船体は通常より大きく作られる',
+  /buildSailEnemyShipMesh\(big = false\)/.test(sailing) && /g\.scale\.setScalar\(1\.55\)/.test(sailing));
+check('大船のラベルは「でかい船」と出る', /でかい船・\$\{leadName\}/.test(sailing));
+check('気配の更新が敵船の更新から呼ばれる', /sailUpdateBigShipPresence\(dt, now, bx, bz\)/.test(sailing));
+check('気配のセリフは主人公のセリフ欄に出る',
+  /sailing-hero-line/.test(sailing) && /SAIL_BIG_PRESENCE_LINE/.test(sailing)
+  && /大気があれている。でかい船がいる/.test(sailing));
+check('気配で波・雲・フォグ・暗転が連動する',
+  /sailPresenceLook\(SAIL_SEA_LOOKS/.test(sailing) && /sailing-presence-veil/.test(sailing)
+  && /presenceP/.test(sailing));
+check('大船の戦闘は代表ステージを帯の上限側で始める',
+  /sailSeaEnemyRepStage\(ship\.def\.areaId, !!ship\.def\.big\)/.test(sailing)
+  && /isBigSeaShip: !!ship\.def\.big/.test(sailing));
+check('戦闘タイトルにでかい船の文言がある', /でかい船が あらわれた！/.test(battleUi));
+check('大船を沈めると追加コインがもらえる',
+  /でかい船を しずめた！ コイン/.test(sailing) && /SAIL_BIG_SHIP_BONUS_COINS\[ship\.def\.areaId\]/.test(sailing));
+check('出航・帰港で気配が初期化される',
+  (sailing.match(/sailResetBigShipPresence\(\)/g) || []).length >= 2);
+// 追跡行動との整合 (2026/12/07): 大船も通常の敵船と同じく追跡対象になる。
+// 気配の演出は追跡開始 (発見距離28) より手前 (58) から伝わり、
+// 追跡・帰還中も気配が続く。接触距離だけ大船は広い。
+check('気配は追跡・帰還中も伝わる',
+  /s\.mode !== 'patrol' && s\.mode !== 'chase' && s\.mode !== 'return'/.test(sailing));
+check('気配は追跡開始より手前から伝わる',
+  SAIL_BIG_PRESENCE_ENTER > 28);
 // 既存数値が変わっていないこと (代表ステージのレベル式そのものは config 側)
 check('レベル式は既存のまま (基準1・ステージごとに+5)',
   /CAPTURE_LEVEL_BASE_STAGE1\s*=\s*1;/.test(config) && /CAPTURE_LEVEL_PER_STAGE\s*=\s*5;/.test(config)

@@ -163,9 +163,10 @@ const forageMarker = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.055, 8, 16),
 forageMarker.rotation.x = -Math.PI / 2;
 forageMarker.position.y = 0.04;
 forageNpc.add(forageMarker);
-// 2026/11/16 変更: 旅のひろい屋はイベントステージ(実りのオアシス)へ移設するため、この島からは非表示・コリジョン除外にする
-// (オブジェクト定義・スケール定数はイベントステージ側やテストとの互換のためそのまま維持)
-forageNpc.visible = false;
+// 2026/12/07: 実りのオアシス削除に伴い、旅のひろい屋は本拠地の島へ戻した。
+// 実りの物々交換とイベント案内はここで受ける(話しかけは updateIslandDiscoveries)。
+islandDiscoveryGroup.add(forageNpc);
+forageNpc.visible = true;
 (window as any).forageNpc = forageNpc;
 (window as any).FORAGE_NPC_POS = FORAGE_NPC_POS;
 
@@ -314,8 +315,7 @@ function updateLookoutBeams(dt: number): void {
 function updateIslandDiscoveries(dt: number): void {
   if (typeof islandPlayer === 'undefined') return;
   updateLookoutBeams(dt);
-  // 2026/11/16 変更: ひろい屋はイベントステージへ移設したため、島では非表示・非対話にする
-  forageNpc.visible = false;
+  forageNpc.visible = true;
   const keyDown = !!(typeof keys !== 'undefined' && (keys['z'] || keys['enter'] || keys[' ']));
 
   let nearDiscovery: IslandDiscoveryDef | null = null;
@@ -340,6 +340,13 @@ function updateIslandDiscoveries(dt: number): void {
     nearDiscovery = null; // 拾った直後は案内を出さない
     handledPress = true;
   }
+  // 旅のひろい屋(採集ポイントが近い時はそちらを優先)
+  const nearForageNpc = !nearDiscovery && !handledPress
+    && Math.hypot(islandPlayer.position.x - FORAGE_NPC_POS.x, islandPlayer.position.z - FORAGE_NPC_POS.z) <= 1.8;
+  if (nearForageNpc && keyDown && !islandDiscoveryKeyWasDown && !islandDiscoveryDialogueBusy()) {
+    if (typeof (window as any).talkToForageNpc === 'function') (window as any).talkToForageNpc();
+    handledPress = true;
+  }
   // 見晴らし台の階段の下(採集ポイントが近い時はそちらを優先)
   const nearLookout = !nearDiscovery && !handledPress && isLookoutBuilt()
     && Math.hypot(islandPlayer.position.x - LOOKOUT_STAIR_POS.x, islandPlayer.position.z - LOOKOUT_STAIR_POS.z) <= LOOKOUT_TRIGGER_RADIUS;
@@ -353,6 +360,8 @@ function updateIslandDiscoveries(dt: number): void {
     setIslandDiscoveryHint(null);
   } else if (nearDiscovery) {
     setIslandDiscoveryHint(`${interactKeyLabel()} で ${nearDiscovery.name}をひろう`);
+  } else if (nearForageNpc) {
+    setIslandDiscoveryHint(`${interactKeyLabel()} で 旅のひろい屋と話す`);
   } else if (nearLookout) {
     setIslandDiscoveryHint(`${interactKeyLabel()} で 島を見わたす`);
   } else {

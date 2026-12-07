@@ -48,30 +48,25 @@ const js = transformSync(path.join(root, 'js', 'event-stage.ts'), code).code;
 return vm.runInContext('(function(){\n' + js + '\n;return (' + ret + ');\n})()', ctx);
 }
 
-// ---------- 1. 船長出現から狩りの必須条件が外れている ----------
-console.log('--- 船長出現の条件 ---');
+// ---------- 1. オアシス削除: 影・狩りの仕組みは無い (2026/12/07) ----------
+console.log('--- オアシス削除 ---');
 {
 check('船バトルのモジュールが撤廃されている',
 !fs.existsSync(path.join(root, 'js', 'ship-battle.ts')));
 check('船バトルの入口(大砲台)が残っていない',
 !/enterEventShipBattle|buildEventShipBattleStand|大砲台/.test(eventSrc));
-const buildSrc = extractFunction(eventSrc, 'function buildEventGardenBoss(');
-check('船長の影は来訪時から表示される',!!buildSrc && /group\.visible = true;/.test(buildSrc));
-check('影の表示に撃退数の条件が無い',!!buildSrc &&!/piratesDefeated >= 8/.test(buildSrc));
-const foeSrc = extractFunction(eventSrc, 'function defeatEventGardenFoe(');
-check('海賊を倒しても影は(その訪問では)復活しない',!!foeSrc &&!/eventGardenBoss\.visible = true/.test(foeSrc));
+check('船長の影の生成・撃破の仕組みは削除されている',
+!/buildEventGardenBoss|defeatEventGardenFoe|defeatEventGardenBoss/.test(eventSrc));
 check('出現条件の定数・比較が残っていない',
 !/EVENT_GARDEN_BOSS_REMATCH_KILLS/.test(eventSrc) &&!/killsSinceBoss >=/.test(eventSrc));
 }
 
-// ---------- 2. 狩りの副次的な役割と記録は残る ----------
-console.log('--- 狩りの扱い ---');
+// ---------- 2. 狩りの報酬はイベント章の報酬へ付け替えた ----------
+console.log('--- 報酬の付け替え ---');
 {
-const foeSrc = extractFunction(eventSrc, 'function defeatEventGardenFoe(');
-check('撃退数の記録は残る',!!foeSrc && /eventGardenProgress\.piratesDefeated \+= 1;/.test(foeSrc));
-check('討伐マイルストーン(5/15/30/50)は残る', [5, 15, 30, 50].every(n => eventSrc.includes(`count: ${n},`)));
-check('今日の目標は残る', /function updateEventGardenDailyGoal\(/.test(eventSrc));
-check('再戦カウンターは記録として数え続ける',!!foeSrc && /eventGardenProgress\.killsSinceBoss\+\+/.test(foeSrc));
+check('討伐マイルストーン表は削除されている', !eventSrc.includes('PIRATE_MILESTONES'));
+check('今日の目標は削除されている', !/function updateEventGardenDailyGoal\(/.test(eventSrc));
+check('イベント章の報酬表が残っている', eventSrc.includes('grantEventChapterRewards') && eventSrc.includes('berries: 6, nuts: 5'));
 }
 
 // ---------- 3. クリア加算・仲間化・報酬は従来の正規経路 ----------
@@ -91,7 +86,7 @@ const grantSrc = extractFunction(eventSrc, 'function grantEventChapterRewards(')
 check('クリア回数の加算(wreckClears)が報酬関数の表で生きている',
 !!grantSrc && /clearsKey: 'wreckClears'/.test(grantSrc) && /progress\[t\.clearsKey\] = \(progress\[t\.clearsKey\] \|\| 0\) \+ 1;/.test(grantSrc));
 check('101のボスは STAGE_BOSS_TYPE_IDX でカビカビ船長(idx59)', /101: 59/.test(configSrc));
-check('倉庫の出現は wreckClears>=1 ＋ 102解放済み (2026/12/06 解放条件の付け直し)', /eventGardenProgress\.wreckClears >= 1 && eventBuildingUnlocked\(102\)\) buildEventWarehouse/.test(eventSrc));
+check('102の解放は相当ステージ(11)クリア連動で、入口建物は無い', stageSrc.includes('cleared(11)') && !eventSrc.includes('buildEventWarehouse'));
 }
 
 // ---------- 4. 旧セーブの狩り進捗が壊れない ----------
@@ -108,89 +103,36 @@ const code = 'let eventGardenProgress = {};\nfunction updateEventGardenQuestHud(
 const fns = runJsIn(ctx, code, '{ restoreEventGardenSaveState, getEventGardenSaveState}');
 fns.restoreEventGardenSaveState({ piratesDefeated: 23, killsSinceBoss: 5, wreckClears: 2, bossCleared: true, bossWins: 1});
 const saved = fns.getEventGardenSaveState();
-check('旧セーブの撃退数がそのまま復元される', saved.piratesDefeated === 23, `piratesDefeated=${saved.piratesDefeated}`);
-check('旧セーブの再戦カウンターがそのまま復元される', saved.killsSinceBoss === 5, `killsSinceBoss=${saved.killsSinceBoss}`);
-check('旧セーブのクリア回数がそのまま復元される', saved.wreckClears === 2 && saved.bossCleared === true && saved.bossWins === 1);
+check('旧セーブのオアシス項目は捨てられる', saved.piratesDefeated === undefined && saved.killsSinceBoss === undefined && saved.bossWins === undefined);
+check('旧セーブのクリア回数と bossCleared はそのまま復元される', saved.wreckClears === 2 && saved.bossCleared === true);
 fns.restoreEventGardenSaveState({});
 const empty = fns.getEventGardenSaveState();
-check('項目の無いセーブでも壊れない', empty.piratesDefeated === 0 && empty.killsSinceBoss === 0 && empty.wreckClears === 0);
+check('項目の無いセーブでも壊れない', empty.wreckClears === 0 && empty.bossCleared === false);
 }
 }
 
-// ---------- 5. 目的表示は船長の影が主役 (2026/12/06 船バトル撤廃で方針変更) ----------
+// ---------- 5. 目的表示・導線はイベントタブ中心 (2026/12/07) ----------
 console.log('--- 目的表示・導線 ---');
 {
-check('初回案内は v6 キーで、船長の影を主役に案内する',
-eventSrc.includes("showDialogueOnce('seenEventStageGardenIntro_v6'") && eventSrc.includes('中央北の源泉にいる「船長の影」'));
-check('初回案内は「倒さなくても船長には会える」と伝える', eventSrc.includes('倒さなくても船長には会える'));
-check('あそびかたの①は船長の影', eventSrc.includes('①【船長の影'));
+check('初回案内 (オアシス来訪時) は削除されている', !eventSrc.includes('seenEventStageGardenIntro'));
+check('あそびかたに船長の影の手順が残っていない', !eventSrc.includes('【船長の影'));
 check('あそびかたに「8体撃退」の手順が残っていない',!eventSrc.includes('海賊ゾンビを8体'));
 check('ステージ詳細の注意書きから「8体目で船長が出現」が消えている',!stageSrc.includes('8体目で船長が出現'));
-check('ステージ詳細の説明は船長の影が主役', stageSrc.includes('源泉の船長の影を倒して、難破船でカビカビ船長に挑もう'));
-check('ステージ詳細の目標チップは影と難破船の流れ', stageSrc.includes('影は体当たりで3回攻撃') && stageSrc.includes('難破船で船長戦'));
+check('ステージ詳細の説明は難破船が主役', stageSrc.includes('カビ海賊の難破船を探索して、船長を倒そう'));
+check('ステージ詳細に影の目標チップが残っていない', !stageSrc.includes('影は体当たりで3回攻撃'));
 check('カードの進捗ラベルに「/8」の条件表示が無い',!/討伐 \$\{progress\.piratesDefeated \|\| 0\}\/8/.test(stageSrc));
 check('101の直接カードの説明が難破船中心', stageSrc.includes('カビ海賊の難破船を探索して、船長を倒そう'));
 check('ステージ選択に船バトルへの言及が残っていない',!/船バトル|大砲台/.test(stageSrc));
+check('イベントタブに案内カードの入口がある', stageSrc.includes('きょうのイベント案内'));
 }
 
-// ---------- 6. パネルは要約表示が既定 ----------
-console.log('--- 視界改善(クエストパネル) ---');
+// ---------- 6. オアシスのクエストパネルは削除 (2026/12/07) ----------
+console.log('--- クエストパネル削除 ---');
 {
-const mountSrc = extractFunction(eventSrc, 'function mountEventGardenQuestHud(');
-check('パネル生成関数が抜き出せる',!!mountSrc);
-if (mountSrc) {
-const summaryIdx = mountSrc.indexOf('id="event-garden-quest-summary"');
-const detailsIdx = mountSrc.indexOf('<details class="event-garden-quest-details">');
-const statusIdx = mountSrc.indexOf('id="event-garden-quest-status"');
-check('要約(#event-garden-quest-summary)が詳細より前=常時表示側にある',
-summaryIdx >= 0 && detailsIdx > summaryIdx, `summary=${summaryIdx} details=${detailsIdx}`);
-check('進み具合(#event-garden-quest-status)は詳細の中にある',
-statusIdx > detailsIdx && detailsIdx >= 0, `status=${statusIdx} details=${detailsIdx}`);
-check('詳細の見出しが「進み具合」を含む', mountSrc.includes('くわしく見る（進み具合・報酬の条件）'));
-}
-check('要約行のスタイルがある', /#event-garden-quest-summary \{/.test(cssSrc));
-check('縦持ちのパネル幅は 205px 以下に絞った', /width: min\(205px/.test(cssSrc));
-
-// 要約文の実行テスト: 進行度ごとに1行の目的が返る
-const summarySrc = extractFunction(eventSrc, 'function getEventGardenQuestSummary(');
-check('要約関数が抜き出せる',!!summarySrc);
-if (summarySrc) {
-const baseProgress = {
-piratesDefeated: 0, bossCleared: false, bossWins: 0, claimedMilestones: [], claimedBossMilestones: [],
-wreckClears: 0, claimedWreckMilestones: [], warehouseClears: 0, claimedWarehouseMilestones: [],
-stationClears: 0, claimedStationMilestones: [], marketClears: 0, claimedMarketMilestones: [],
-killsSinceBoss: 0, dailyDate: '', dailyDefeats: 0, dailyGoalClaimed: false,
-};
-const ctx = {
-console,
-window: { FEATURE_FLAGS: {}},
-isEventStageUnlocked: () => true,
-eventGardenProgress: JSON.parse(JSON.stringify(baseProgress)),
-eventGardenBoss: null,
-eventGardenBossHp: 3,
-};
-vm.createContext(ctx);
-const fns = runJsIn(ctx, summarySrc, '{ getEventGardenQuestSummary}');
-const fresh = fns.getEventGardenQuestSummary();
-check('未クリアの要約は船長の影が主役', fresh.includes('船長の影') && fresh.includes('難破船') && !fresh.includes('船バトル'), fresh);
-ctx.eventGardenBoss = { visible: true};
-ctx.eventGardenBossHp = 2;
-const fighting = fns.getEventGardenQuestSummary();
-check('影と交戦中は影の残り回数が出る', fighting.includes('あと 2 回'), fighting);
-ctx.eventGardenBoss = null;
-ctx.eventGardenProgress.wreckClears = 1;
-const afterWreck = fns.getEventGardenQuestSummary();
-check('難破船クリア後は倉庫を案内する', afterWreck.includes('倉庫'), afterWreck);
-ctx.eventGardenProgress.warehouseClears = 1;
-ctx.eventGardenProgress.stationClears = 1;
-const all = fns.getEventGardenQuestSummary();
-check('全章制覇後は周回を案内する', all.includes('全章制覇'), all);
-// 船バトル撤廃後: 要約はフラグに関係なく影ルートを案内する
-ctx.window.FEATURE_FLAGS.shipBattle = false;
-ctx.eventGardenProgress = JSON.parse(JSON.stringify(baseProgress));
-const noShip = fns.getEventGardenQuestSummary();
-check('要約は船バトルに触れず影ルートを案内する', noShip.includes('船長の影') && !noShip.includes('船バトル'), noShip);
-}
+check('クエストパネルの生成・要約関数は削除されている',
+!/mountEventGardenQuestHud|getEventGardenQuestSummary/.test(eventSrc));
+check('案内は「きょうのイベント案内」カードに移設されている',
+eventSrc.includes('getEventGuideEntries') && eventSrc.includes('openEventGuideCard'));
 }
 
 console.log(failed === 0? '\n全テスト合格': `\n${failed} 件失敗`);

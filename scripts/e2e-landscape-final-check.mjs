@@ -1189,10 +1189,11 @@ async function runCore(size, { fresh = false, full = false } = {}) {
     }
     await record(page, size, insetsApplied, 'island-hud', '#island-overlay', { canvasSel: '#island-canvas', occupancy: true });
     const pos0 = await ev(page, () => (typeof islandPlayer !== 'undefined') ? { x: islandPlayer.position.x, z: islandPlayer.position.z } : null);
-    /* 障害物で進めない向きもあるため、動くまで向きを変えて試す */
+    /* 障害物で進めない向きもあるため、動くまで向きを変えて試す。
+       ソフトウェア描画では島のfpsが低く移動が極端に遅いため、保持は長めにする */
     let pos1 = pos0;
     for (const [dx, dy] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) {
-      await joystickDrag(page, size, dx, dy, 1200).catch(() => {});
+      await joystickDrag(page, size, dx, dy, 6000).catch(() => {});
       pos1 = await ev(page, () => (typeof islandPlayer !== 'undefined') ? { x: islandPlayer.position.x, z: islandPlayer.position.z } : null);
       if (pos0 && pos1 && Math.hypot(pos1.x - pos0.x, pos1.z - pos0.z) > 0.3) break;
     }
@@ -1366,10 +1367,11 @@ async function runMainLoop(size) {
     step('船で出航', true);
     await shot(page, size.name, 'mainloop-sailing');
     const b0 = await ev(page, () => { const b = sailBoat(); return { x: b.position.x, z: b.position.z }; });
-    /* 岸に当たる向きもあるため、動くまで向きを変えて試す(船は加速に時間がかかる) */
+    /* 岸に当たる向きもあるため、動くまで向きを変えて試す(船は加速に時間がかかり、
+       ソフトウェア描画ではさらに遅いため保持は長めにする) */
     let b1 = b0;
     for (const [dx, dy] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) {
-      await joystickDrag(page, size, dx, dy, 2500);
+      await joystickDrag(page, size, dx, dy, 8000);
       b1 = await ev(page, () => { const b = sailBoat(); return { x: b.position.x, z: b.position.z }; });
       if (Math.hypot(b1.x - b0.x, b1.z - b0.z) > 0.5) break;
     }

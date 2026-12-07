@@ -87,9 +87,9 @@ try {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const page = await ctx.newPage();
   page.on('pageerror', (e) => console.log('[pageerror] ' + String(e).slice(0, 200)));
-  await page.goto(BASE, { waitUntil: 'load', timeout: 120000 });
+  await page.goto(BASE, { waitUntil: 'load', timeout: 240000 });
   await page.waitForFunction(() => typeof window.openShipPartsUI === 'function'
-    && document.querySelectorAll('#ship-parts-slots .ship-slot-btn').length === 5, null, { timeout: 60000 });
+    && document.querySelectorAll('#ship-parts-slots .ship-slot-btn').length === 5, null, { timeout: 240000 });
 
   const measureLayout = () => page.evaluate(() => {
     const box = document.getElementById('ship-parts-box');

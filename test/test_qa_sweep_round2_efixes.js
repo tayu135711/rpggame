@@ -144,7 +144,8 @@ check('openCompostModal / openFieldModal はもう無い(2026/12/06 畑削除)',
 // ---------- E-12: maze-gate-prompt の除去 ----------
 console.log('--- E-12: maze-gate-prompt ---');
 check('maze-gate-prompt がプロジェクト内に存在しない', !read('js/event-stage.ts').includes('maze-gate-prompt'));
-check('フォールバック先は island-discovery-hint だけ', read('js/event-stage.ts').includes("document.getElementById('island-discovery-hint')"));
+// 2026/12/07 オアシス削除: 案内の表示は island-discovery.ts 側に集約された
+check('フォールバック先は island-discovery-hint だけ', read('js/island-discovery.ts').includes("document.getElementById('island-discovery-hint')"));
 check('index.html に island-discovery-hint がある', html.includes('id="island-discovery-hint"'));
 
 // ---------- C残り1: 7日目紹介会話の島ガード ----------

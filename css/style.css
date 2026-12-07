@@ -786,7 +786,8 @@ html, body {
   position: fixed;
   top: 82px;
   left: 200px;
-  color: var(--light);
+  /* 2026/12/07: 紙色の地で4.5:1を満たすよう --light から一段濃い橙へ */
+  color: var(--c-orange-800);
   padding: 8px 14px;
   font-size: 13px;
   font-weight: 800;
@@ -840,6 +841,15 @@ html, body {
   gap: 6px;
   pointer-events: none;
   z-index: 4;
+}
+
+/* 2026/12/07: HUDバッジ群は3Dシーンの明るさに左右されず読めるよう、
+   紙色の地を敷いて文字色との比を4.5:1以上に固定する */
+#stamina-badge, #meal-count-badge, #stage11-timer-badge, #food-poison-badge, #stage6-tide-badge {
+  background: var(--paper);
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  box-shadow: 2px 2px 0 rgba(43, 24, 16, 0.35);
 }
 
 /* 探索中メニュー(パーティ・リタイア) (2026/08/03 追加) */
@@ -2462,7 +2472,8 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
 
 /* 船で出航するボタン (2026/12/06 追加・船移動) */
 #btn-sail-depart {
-  background: linear-gradient(180deg, var(--c-blue-300) 0%, var(--c-blue-600) 100%);
+  /* 2026/12/07: 白文字で4.5:1を満たすよう開始色を濃くした (旧 --c-blue-300 は約1.7:1) */
+  background: linear-gradient(180deg, var(--c-blue-600) 0%, var(--c-blue-800) 100%);
   color: var(--white);
   font-size: 14px;
   font-weight: 800;
@@ -5680,7 +5691,8 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
 }
 
 .badge-coin {
-  background: linear-gradient(135deg, var(--c-amber-100) 0%, var(--c-amber-400) 50%, var(--c-orange-600) 100%);
+  /* 2026/12/07: 文字色(--c-orange-800)との比が4.5:1以上になるよう終端を明るくした */
+  background: linear-gradient(135deg, var(--c-amber-100) 0%, var(--c-amber-300) 100%);
   color: var(--c-orange-800);
   text-shadow: 0 1px 2px rgba(255, 255, 255, 0.8);
 }
@@ -5691,28 +5703,28 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
 }
 
 .badge-equip-r2 {
-  background: linear-gradient(135deg, var(--c-green-50) 0%, var(--c-green-400) 100%);
+  background: linear-gradient(135deg, var(--c-green-50) 0%, var(--c-green-200b) 100%);
   color: var(--c-green-800);
 }
 
 .badge-equip-r3 {
-  background: linear-gradient(135deg, var(--c-purple-100) 0%, var(--c-violet-500) 100%);
+  background: linear-gradient(135deg, var(--c-purple-100) 0%, var(--c-purple-300) 100%);
   color: var(--c-purple-900);
 }
 
 .badge-equip-r4 {
-  background: linear-gradient(135deg, var(--c-purple-100) 0%, var(--purple) 100%);
+  background: linear-gradient(135deg, var(--c-purple-100) 0%, var(--c-purple-300) 100%);
   color: var(--dark);
 }
 
 .badge-equip-r5 {
-  background: linear-gradient(135deg, var(--c-amber-100) 0%, var(--c-amber-300) 50%, var(--c-red-500b) 100%);
+  background: linear-gradient(135deg, var(--c-amber-100) 0%, var(--c-amber-300) 50%, var(--c-amber-400) 100%);
   color: var(--c-red-900);
   box-shadow: 0 1px 4px rgba(120, 70, 15, 0.2);
 }
 
 .badge-story {
-  background: linear-gradient(135deg, var(--c-amber-200d) 0%, var(--c-red-600) 100%);
+  background: linear-gradient(135deg, var(--c-amber-200d) 0%, rgb(255, 182, 193) 100%);
   color: var(--c-rose-900);
   box-shadow: 0 1px 4px rgba(120, 40, 50, 0.2);
 }
@@ -9082,9 +9094,10 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   border-radius: 4px;
   color: var(--white);
 }
-.denpa-freshness-box-pill.fresh { background: linear-gradient(180deg, var(--c-green-300), var(--c-green-500b)); }
-.denpa-freshness-box-pill.warn { background: linear-gradient(180deg, var(--c-amber-300), var(--c-orange-500)); }
-.denpa-freshness-box-pill.spoiled { background: linear-gradient(180deg, var(--c-red-600), var(--c-red-700)); }
+/* 2026/12/07: 白文字で4.5:1を満たすよう各グラデーションを一段濃くした */
+.denpa-freshness-box-pill.fresh { background: linear-gradient(180deg, var(--c-green-700), var(--c-green-800)); }
+.denpa-freshness-box-pill.warn { background: linear-gradient(180deg, var(--c-orange-600), var(--c-orange-800)); }
+.denpa-freshness-box-pill.spoiled { background: linear-gradient(180deg, var(--c-red-700), var(--c-rose-900)); }
 .denpa-freshness-box-time {
   font-size: var(--fs-xs);
   font-weight: 700;
@@ -12885,7 +12898,7 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   border-radius: 12px; color: var(--ink); background: rgba(255,255,255,.62);
   font-size: var(--fs-xs); font-weight: 800;
 }
-.ally-draw-guide-icon { color: var(--c-orange-500); font-size: 18px; }
+.ally-draw-guide-icon { color: var(--c-orange-600); font-size: 18px; } /* 2026/12/07: 4.5:1確保のため一段濃く */
 #ally-draw-canvas {
   max-width: 390px; border: 3px solid var(--ink); border-radius: 18px;
   background-color: var(--paper);

@@ -6,7 +6,9 @@
  *   ④単体敵では総攻撃中に上の大きなHPバーが消える(→ test_ally_hp_mp_bars.js で確認)。
  *   ⑤ラウンド実行中(全員のコマンド選択が終わって行動が進んでいる間)も、タップで
  *     targetIdx が変わり、まだ行動していない味方の攻撃先まで変わっていた
- *     (通常攻撃・とくぎ・つかまえるは対象を実行の瞬間に currentEnemy() で決めるため)。
+ *     (当時は通常攻撃・とくぎ・つかまえるの対象が実行の瞬間に決まっていた。
+ *      2026/12/07 の仕様変更で対象は選択時に固定されるようになったが、
+ *      実行中の変更無効化は表示の紛らわしさ防止として残している)。
  * 直し方(A): 的が倒れたら生存者へ乗り換える(通常総攻撃と同じ考え方)。乗り換え時は
  *   cx/cz/tMesh・炎の柱の中心・targetIdx も移す。単体敵では今まで通り最後まで演出する。
  *   総攻撃中はチップ/キャンバスのターゲット変更を無効化する。
@@ -103,13 +105,14 @@ const startRoundFn = extractFunction(uiSrc, 'function startRound(');
 check('startRound が見つかる', !!startRoundFn);
 check('コマンド選択に入る時点で実行中フラグが残っていない(保険)', (startRoundFn || '').includes('(window as any).isBattleResolving = false;'));
 check('チップのクリックはラウンド実行中も無効',
-  /if \(\(window as any\)\.isAllOutAttackInProgress\) return;\s*\n\s*\/\/[^\n]*\n\s*\/\/[^\n]*\n\s*if \(\(window as any\)\.isBattleResolving\) return;/.test(uiSrc));
+  /if \(\(window as any\)\.isAllOutAttackInProgress\) return;(?:\s*\n\s*\/\/[^\n]*)+\s*\n\s*if \(\(window as any\)\.isBattleResolving\) return;/.test(uiSrc));
 check('キャンバスのクリックはラウンド実行中も無効',
-  /if \(\(window as any\)\.isAllOutAttackInProgress\) return;\s*\n\s*\/\/[^\n]*\n\s*\/\/[^\n]*\n\s*if \(\(window as any\)\.isBattleResolving\) return;/.test(sceneSrc));
-// 攻撃対象が「実行の瞬間に currentEnemy() で決まる」ことが、この無効化の前提
+  /if \(\(window as any\)\.isAllOutAttackInProgress\) return;(?:\s*\n\s*\/\/[^\n]*)+\s*\n\s*if \(\(window as any\)\.isBattleResolving\) return;/.test(sceneSrc));
+// 2026/12/07 仕様変更: 通常攻撃の対象は「コマンドを選んだ時点でロックしていた敵」に固定される。
+// 実行中のターゲット変更の無効化は、表示と次のラウンドの初期ロックを紛らわしくしないために残す。
 const singleCore = extractFunction(cmdSrc, 'async function executeSingleAttackCore(');
-check('通常攻撃は対象を実行時に currentEnemy() で決める(前提の確認)',
-  !!singleCore && singleCore.includes('window.currentEnemy'));
+check('通常攻撃は対象を選択時の控えで決める(2026/12/07 仕様変更)',
+  !!singleCore && singleCore.includes('resolveCommandTarget(lockedTarget)'));
 
 console.log(`総攻撃ロックオン: ${failed ? failed + ' failed' : 'all passed'}`);
 process.exitCode = failed ? 1 : 0;

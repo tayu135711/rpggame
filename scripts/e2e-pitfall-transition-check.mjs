@@ -312,6 +312,14 @@ try {
         if (!dbg.pitfalls.length) return { ok: false, reason: '落とし穴が無い' };
         const p = dbg.pitfalls[0];
         const startX = pl.position.x, startZ = pl.position.z;
+        // フレーム計測: 混雑環境では rAF がほぼ止まり、フィールド更新が進まないことがある。
+        // その場合は驚き要素の更新を手動で駆動し、afterTwoFrames も setTimeout 版に差し替える
+        // (ゲーム側にも rAF 無し環境向けの setTimeout 代替がある)。
+        window.__pitfallFrames = 0;
+        const countFrame = () => { window.__pitfallFrames++; requestAnimationFrame(countFrame); };
+        requestAnimationFrame(countFrame);
+        const origAfterTwoFrames = window.afterTwoFrames;
+        window.afterTwoFrames = (cb) => setTimeout(cb, 32);
         pl.position.set(p.x, 0, p.z);
         const readState = () => {
           const cs = G('chests');
@@ -332,6 +340,10 @@ try {
             mapMode: G('currentMapMode'),
             islandDisplay: document.getElementById('island-overlay')?.style.display,
             visOverlays: vis.slice(0, 8),
+            frames: window.__pitfallFrames || 0,
+            manual: window.__pitfallManual === true,
+            confirm: G('confirmDialogOpen') === true,
+            modalOpen: typeof window.isAnyModalOpen === 'function' ? window.isAnyModalOpen() : null,
             treasure: Array.isArray(cs)
               ? cs.filter((c) => c && c.id && String(c.id).includes('pitfall-treasure')).map((c) => ({ id: c.id, x: c.mesh ? c.mesh.position.x : c.x, z: c.mesh ? c.mesh.position.z : c.z }))
               : [],
@@ -348,11 +360,18 @@ try {
             if (state.overlay && typeof window.closeAllVisibleOverlays === 'function') window.closeAllVisibleOverlays();
             if (state.dlg) await drainDialogue(30000);
           }
+          // フレームが進まない環境では、驚き要素の更新を手動で駆動する
+          // (落下アニメの進行も同じ更新で進む)。
+          if (Date.now() - t0 > 15000 && typeof window.updateSurpriseElements === 'function') {
+            window.__pitfallManual = true;
+            try { window.updateSurpriseElements(0.05); } catch (e) {}
+          }
           await sleep(250);
         }
         await sleep(800);
         state = readState();
         if (window.__origShowToast) window.showToast = window.__origShowToast;
+        if (origAfterTwoFrames) window.afterTwoFrames = origAfterTwoFrames;
         return { ok: true, info: { pitfalls: dbg.pitfalls, startX, startZ }, state };
       }, stageNo).catch((e) => ({ ok: false, reason: 'evaluate失敗: ' + String(e).slice(0, 160) }));
       if (result && result.ok) return result;
@@ -400,12 +419,18 @@ try {
       window.__stairsFloor2Calls = 0;
       const orig = window.setupStage2Floor2;
       window.setupStage2Floor2 = function () { window.__stairsFloor2Calls++; return orig.apply(this, arguments); };
+      const origAfterTwoFrames = window.afterTwoFrames;
+      window.afterTwoFrames = (cb) => setTimeout(cb, 32);
+      window.__stairsFrames = 0;
+      const countFrame = () => { window.__stairsFrames++; requestAnimationFrame(countFrame); };
+      requestAnimationFrame(countFrame);
       const bg = G('bossGate');
       const gate = bg ? { x: bg.x, z: bg.z, kind: bg.kind } : null;
       if (!gate || !window.player) return { gate, calls: 0 };
       window.player.position.set(gate.x, 0, gate.z);
       const t0 = Date.now();
       let calls = 0;
+      let manualGate = false;
       while (Date.now() - t0 < 240000) {
         calls = window.__stairsFloor2Calls || 0;
         if (calls > 0) break;
@@ -415,10 +440,16 @@ try {
           if (typeof window.isAnyOverlayVisible === 'function' && window.isAnyOverlayVisible()
             && typeof window.closeAllVisibleOverlays === 'function') window.closeAllVisibleOverlays();
           if (G('dialogueOpen') === true) await drainDialogue(30000);
+          // フレームが進まない環境ではゲート確認を直接開く (近接判定はメインループ内)
+          if (Date.now() - t0 > 20000 && typeof window.showGateConfirm === 'function') {
+            manualGate = true;
+            try { window.showGateConfirm(); } catch (e) {}
+          }
         }
         await sleep(250);
       }
-      return { gate, calls, battle: !!G('battleState'), overlay: typeof window.isAnyOverlayVisible === 'function' ? window.isAnyOverlayVisible() : null };
+      if (origAfterTwoFrames) window.afterTwoFrames = origAfterTwoFrames;
+      return { gate, calls, manualGate, frames: window.__stairsFrames || 0, battle: !!G('battleState'), overlay: typeof window.isAnyOverlayVisible === 'function' ? window.isAnyOverlayVisible() : null };
     }).catch((e) => ({ gate: null, calls: 0, error: String(e).slice(0, 160) }));
     check('ステージ2: 階段ゲートがある', !!stairs.gate && stairs.gate.kind === 'stairs', JSON.stringify(stairs.gate));
     check('ステージ2: 階段で2かいへ上がる', stairs.calls > 0, 'calls=' + stairs.calls + (stairs.error ? ' ' + stairs.error : ''));

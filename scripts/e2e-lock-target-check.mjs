@@ -217,8 +217,11 @@ const clickChip = (idx) => ev((i) => {
   chip.click();
 }, idx);
 async function clickBattleBtn(id) {
-  // ボタンが有効になるまで待ってから押す(disabled のうちに押すと空振りする)
-  for (let i = 0; i < 40; i++) {
+  // ボタンが有効になるまで待ってから押す(disabled のうちに押すと空振りする)。
+  // 会話が残っているとボタンが無効のままになるので、待つ間に会話も送る。
+  for (let i = 0; i < 200; i++) {
+    const s = await battleStateOf().catch(() => null);
+    if (s && s.dlg) { await advanceAnyDialogue(); await sleep(250); continue; }
     const ok = await ev((bid) => {
       const b = document.getElementById(bid);
       if (!b || b.disabled) return false;

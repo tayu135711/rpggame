@@ -202,7 +202,20 @@ await page.goto(BASE + 'index.html', { waitUntil: 'domcontentloaded', timeout: 3
   }
 }
 await sleep(500);
-await page.click('#btn-appearance-start');
+/* 実クリック優先、混雑で可視判定が通らない場合は DOMクリックへ
+   フォールバックしながら、タイトルが閉じるまで繰り返す (2026/12/07) */
+{
+  const t0 = Date.now();
+  for (;;) {
+    if (Date.now() - t0 > 300000) throw new Error('「この見た目ではじめる」を押せない');
+    const closed = await page.evaluate(() => typeof titleScreenOpen !== 'undefined' && !titleScreenOpen).catch(() => false);
+    if (closed) break;
+    await page.click('#btn-appearance-start', { timeout: 15000 }).catch(async () => {
+      await page.evaluate(() => document.getElementById('btn-appearance-start')?.click()).catch(() => {});
+    });
+    await sleep(1500);
+  }
+}
 /* タイトルが実際に閉じる (titleScreenOpen=false) まで待つ。これが本当の開始条件。 */
 {
   const t0 = Date.now();
@@ -225,7 +238,7 @@ await sleep(1000);
       title: typeof titleScreenOpen !== 'undefined' ? titleScreenOpen : null,
     }));
     if (s.title) throw new Error('導入中にタイトル画面へ戻ってしまった');
-    if (s.dlg) { await page.evaluate(() => { if (typeof window.advanceDialogue === 'function') window.advanceDialogue(); }); await sleep(120); continue; }
+    if (s.dlg) { await page.evaluate(() => { const c = document.querySelector('#dialogue-choice-options .dialogue-choice-btn'); if (c && c.offsetParent !== null) { c.click(); return; } if (typeof window.advanceDialogue === 'function') window.advanceDialogue(); }); await sleep(120); continue; }
     if (!s.cut && s.island && Date.now() - t0 > 5000) break;
     await sleep(400);
   }
@@ -380,7 +393,7 @@ async function departToStage(stageNo) {
   let dlgSince = 0;
   let lastDepartClick = Date.now();
   for (;;) {
-    if (Date.now() - t0 > 300000) { await dumpState('depart-timeout'); throw new Error(`ステージ${stageNo}への出発が終わらない`); }
+    if (Date.now() - t0 > 600000) { await dumpState('depart-timeout'); throw new Error(`ステージ${stageNo}への出発が終わらない`); }
     await sleep(500);
     /* 会話が10秒以上続いたら中身を出す (何の会話で詰まっているか分かるように) */
     if (dlgSince && Date.now() - dlgSince > 10000) {
@@ -409,7 +422,21 @@ async function departToStage(stageNo) {
     if (st.confirm) { dlgSince = 0; await clickConfirmYes(['はい', 'OK', '出発', 'すすむ', 'もどる']); continue; }
     if (st.dlg) {
       if (!dlgSince) dlgSince = Date.now();
-      await page.evaluate(() => { if (typeof window.advanceDialogue === 'function') window.advanceDialogue(); });
+      /* 文字送りは1回目の送りで全文表示、2回目で次行へ進むため、
+         混雑時でも会話が進むようページ内でまとめて送る (2026/12/07) */
+      await page.evaluate(() => {
+        /* 会話の選択肢 (3トーン) が出ていたら最初の選択肢を押す。
+           advanceDialogue だけでは選択待ちで止まる (2026/12/07) */
+        const choice = document.querySelector('#dialogue-choice-options .dialogue-choice-btn');
+        if (choice && choice.offsetParent !== null) { choice.click(); return; }
+        if (typeof window.advanceDialogue !== 'function') return;
+        for (let i = 0; i < 30; i++) {
+          if (typeof dialogueOpen !== 'undefined' && !dialogueOpen) break;
+          const c = document.querySelector('#dialogue-choice-options .dialogue-choice-btn');
+          if (c && c.offsetParent !== null) { c.click(); break; }
+          window.advanceDialogue();
+        }
+      });
       /* 会話が開いていても、すでに目的地の村/フィールドに着いているなら完了として扱う */
       if (!st.island && st.stageNo === stageNo && (st.enemies > 0 || st.village)) break;
       continue;
@@ -460,7 +487,7 @@ async function enterDungeonViaGate(stageNo) {
     });
     if (st.enemies > 0 && !st.village) break;
     if (st.confirm) { await clickConfirmYes(['はい', 'すすむ', 'OK']); await sleep(600); continue; }
-    if (st.dlg) { await page.evaluate(() => { if (typeof window.advanceDialogue === 'function') window.advanceDialogue(); }); await sleep(200); continue; }
+    if (st.dlg) { await page.evaluate(() => { const c = document.querySelector('#dialogue-choice-options .dialogue-choice-btn'); if (c && c.offsetParent !== null) { c.click(); return; } if (typeof window.advanceDialogue === 'function') window.advanceDialogue(); }); await sleep(200); continue; }
     await sleep(500);
   }
   await sleep(1000);
@@ -596,7 +623,7 @@ async function runBattle() {
       continue;
     }
     if (st.dlg) {
-      await page.evaluate(() => { if (typeof window.advanceDialogue === 'function') window.advanceDialogue(); });
+      await page.evaluate(() => { const c = document.querySelector('#dialogue-choice-options .dialogue-choice-btn'); if (c && c.offsetParent !== null) { c.click(); return; } if (typeof window.advanceDialogue === 'function') window.advanceDialogue(); });
       await sleep(200);
       continue;
     }
@@ -684,7 +711,7 @@ async function backToIsland() {
     }));
     /* 島が見えていれば帰島完了。島側で会話が開いていても (ツアー等) 完了として扱う */
     if (st.island) break;
-    if (st.dlg) { await page.evaluate(() => { if (typeof window.advanceDialogue === 'function') window.advanceDialogue(); }); continue; }
+    if (st.dlg) { await page.evaluate(() => { const c = document.querySelector('#dialogue-choice-options .dialogue-choice-btn'); if (c && c.offsetParent !== null) { c.click(); return; } if (typeof window.advanceDialogue === 'function') window.advanceDialogue(); }); continue; }
   }
   await sleep(1000);
   await page.evaluate(() => { if (typeof closeAllVisibleOverlays === 'function') closeAllVisibleOverlays(); });

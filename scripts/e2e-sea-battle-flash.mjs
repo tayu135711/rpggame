@@ -72,6 +72,14 @@ async function launchBrowser() {
   await page.route('**/*.{png,jpg,jpeg,webp}', (route) => route.abort());
   await page.route('https://fonts.googleapis.com/**', (r) => r.abort());
   await page.route('https://fonts.gstatic.com/**', (r) => r.abort());
+  // SwiftShader+高負荷環境での起動詰まり対策: 軽い画質設定を先行投入する
+  await page.addInitScript(() => {
+    try {
+      localStorage.setItem('capture-rpg-graphics-v1', JSON.stringify({
+        renderScale: '0.75', shadow: 'off', bloom: 'off', look: 'off', fpsLimit: 0,
+      }));
+    } catch (e) { /* noop */ }
+  });
   page.on('pageerror', (e) => console.log('  [pageerror]', String(e).slice(0, 200)));
 }
 async function ev(fn, arg) {
@@ -97,16 +105,25 @@ async function shot(name) {
 }
 async function tapTitleToMenu() {
   const t0 = Date.now();
+  let lastLog = 0;
   for (;;) {
     const st = await ev(() => {
       const tap = document.getElementById('title-tap-start');
+      const splash = document.getElementById('title-splash');
       const menuOpen = document.getElementById('title-screen')?.classList.contains('title-menu-open')
         || document.querySelector('.title-menu-open') !== null;
-      return { tapVisible: !!tap && tap.getClientRects().length > 0 && getComputedStyle(tap).display !== 'none', menuOpen };
+      return {
+        tapVisible: !!tap && tap.getClientRects().length > 0 && getComputedStyle(tap).display !== 'none',
+        splashVisible: !!splash && splash.getClientRects().length > 0,
+        scripts: typeof showDialogue === 'function',
+        menuOpen,
+      };
     }).catch(() => null);
+    if (Date.now() - lastLog > 60000) { lastLog = Date.now(); progress(`title wait: ${JSON.stringify(st)}`); }
     if (st && st.menuOpen) return;
     if (st && st.tapVisible) await ev(() => document.getElementById('title-tap-start').click()).catch(() => {});
-    if (Date.now() - t0 > 120000) return;
+    else if (st && st.splashVisible) await ev(() => document.getElementById('title-splash').click()).catch(() => {});
+    if (Date.now() - t0 > 600000) return;
     await sleep(800);
   }
 }
@@ -293,13 +310,20 @@ try {
   // startSailing を直接呼ぶ。出航ボタンの経路自体は既存E2Eで確認済み)
   {
     const t0 = Date.now();
+    let lastLog = 0;
     for (;;) {
       const st = await ev(() => ({
         active: window.isSailingActive ? window.isSailingActive() : false,
         unlocked: window.isSailingUnlocked ? window.isSailingUnlocked() : null,
+        cleared1: typeof isStageCleared === 'function' ? isStageCleared(1) : null,
+        featureOn: !!(window.FEATURE_FLAGS && window.FEATURE_FLAGS.sailing),
+        boat: typeof islandPort !== 'undefined' && !!islandPort?.userData?.boat,
+        transitioning: typeof sailTransitioning !== 'undefined' ? sailTransitioning : null,
+        startErr: window.__sailStartErr || null,
         dlg: typeof dialogueOpen !== 'undefined' ? dialogueOpen : false,
         confirm: window.confirmDialogOpen === true,
       })).catch(() => null);
+      if (Date.now() - lastLog > 30000) { lastLog = Date.now(); progress(`depart wait: ${JSON.stringify(st)}`); }
       if (st && st.active) break;
       if (st && st.unlocked === false) {
         await ev(() => {
@@ -313,7 +337,10 @@ try {
       }
       if (st && st.dlg) await ev(() => { if (typeof window.advanceDialogue === 'function') window.advanceDialogue(); }).catch(() => {});
       else if (st && st.confirm) await ev(() => document.getElementById('btn-generic-confirm-yes').click()).catch(() => {});
-      else await ev(() => { if (typeof window.startSailing === 'function') window.startSailing(); }).catch(() => {});
+      else await ev(() => {
+        try { if (typeof window.startSailing === 'function') window.startSailing(); }
+        catch (e) { window.__sailStartErr = String(e && e.message || e).slice(0, 200); }
+      }).catch(() => {});
       if (Date.now() - t0 > 300000) break;
       await sleep(1500);
     }

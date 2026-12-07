@@ -103,7 +103,7 @@ expectRatio('出発ボタンホバー × rgb(160,95,63)', [255, 250, 242], [160,
 
 console.log('--- 見た目選択・技バナー ---');
 expectRatio('appearance-check ink × amber-400c', tok('--ink'), tok('--c-amber-400c'));
-check('skill-banner は color-mix で地を落とす', css.includes('color-mix(in srgb, var(--skill-color) 45%, #000)'));
+check('skill-banner は color-mix で地を落とす', css.includes('color-mix(in srgb, var(--skill-color) 45%, rgb(0,0,0))'));
 expectRatio('skill-banner 明るい黄(amber-200b)の45%混合 × 白',
   tok('--white'), tok('--c-amber-200b').map((c) => Math.round(c * 0.45)));
 

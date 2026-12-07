@@ -142,7 +142,7 @@ check('css: スロットの配置クラスが5つある',
   ['.slot-flag', '.slot-sail', '.slot-figurehead', '.slot-cannon', '.slot-hull'].every(c => cssSrc.includes(c)));
 check('css: スロットボタンは44px以上', /\.ship-slot-btn \{[^}]*min-height: 44px/.test(cssSrc));
 check('css: パーツボタンは44px以上', /\.ship-part-btn \{[^}]*min-height: 44px/.test(cssSrc));
-check('css: スマホ横持ち向けの詰めがある', cssSrc.includes('#ship-parts-stage { min-height: 150px'));
+check('css: スマホ横持ち向けの詰めがある', cssSrc.includes('#ship-parts-stage { min-height: 190px'));
 
 console.log(`\n結果: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

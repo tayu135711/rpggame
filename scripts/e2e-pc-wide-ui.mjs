@@ -82,6 +82,8 @@ try {
     const r = el.getBoundingClientRect();
     return { w: Math.round(r.width), h: Math.round(r.height) };
   }, sel);
+  // 占有率: 箱の幅が画面幅の何%か (報告用)
+  const occ = (box, vp) => (box ? `幅${box.w}px=画面幅の${Math.round((box.w / vp.width) * 100)}%` : '測定不可');
   const gridCols = (sel) => ev((s) => {
     const el = document.querySelector(s);
     if (!el) return null;
@@ -120,6 +122,7 @@ try {
         return { h: Math.round(r.height), text: n.textContent.trim().slice(0, 30) };
       });
       await shot(`${vp.name}-cooking`);
+      console.log(`  [占有率] 料理 ${occ(box, vp)}`);
       if (isPc) {
         check(`${vp.name} 料理の箱が広い`, box && box.w >= 900, JSON.stringify(box));
         check(`${vp.name} 料理一覧が複数列`, cols >= 2, 'cols=' + cols);
@@ -139,6 +142,7 @@ try {
       const box = await measure('#dex-box');
       const cols = await gridCols('#dex-grid');
       await shot(`${vp.name}-dex`);
+      console.log(`  [占有率] 図鑑 ${occ(box, vp)}`);
       if (isPc) {
         check(`${vp.name} 図鑑の箱が広い`, box && box.w >= 900, JSON.stringify(box));
         check(`${vp.name} 図鑑グリッドが多列`, cols >= 8, 'cols=' + cols);
@@ -155,6 +159,7 @@ try {
       const box = await measure('#inventory-box');
       const cols = await gridCols('#inventory-list');
       await shot(`${vp.name}-inventory`);
+      console.log(`  [占有率] もちもの ${occ(box, vp)}`);
       if (isPc) {
         check(`${vp.name} もちものの箱が広い`, box && box.w >= 1000, JSON.stringify(box));
         check(`${vp.name} もちもの一覧が3列`, cols === 3, 'cols=' + cols);
@@ -172,6 +177,7 @@ try {
     {
       const box = await measure('#party-box');
       await shot(`${vp.name}-party`);
+      console.log(`  [占有率] パーティ ${occ(box, vp)}`);
       if (isPc) check(`${vp.name} パーティの箱が広い`, box && box.w >= 950, JSON.stringify(box));
       else check(`${vp.name} パーティの箱は画面内`, box && box.w <= vp.width, JSON.stringify(box));
     }
@@ -183,6 +189,7 @@ try {
     {
       const board = await measure('#stage-select-book-board');
       await shot(`${vp.name}-stage-select`);
+      console.log(`  [占有率] ステージ選択 ${occ(board, vp)}`);
       if (isPc) check(`${vp.name} ステージ選択ボードが広い`, board && board.w >= 1150, JSON.stringify(board));
       else check(`${vp.name} ステージ選択ボードは画面内`, board && board.w <= vp.width, JSON.stringify(board));
     }
@@ -195,6 +202,7 @@ try {
       const panel = await measure('#shop-list-panel');
       const cols = await gridCols('#item-shop-list');
       await shot(`${vp.name}-shop`);
+      console.log(`  [占有率] 店 ${occ(panel, vp)}`);
       if (isPc) {
         check(`${vp.name} 店パネルが広い`, panel && panel.w >= 800, JSON.stringify(panel));
         check(`${vp.name} 店一覧が2列`, cols === 2, 'cols=' + cols);
@@ -210,6 +218,7 @@ try {
     {
       const box = await measure('#audio-settings-box');
       await shot(`${vp.name}-settings`);
+      console.log(`  [占有率] 設定 ${occ(box, vp)}`);
       if (isPc) check(`${vp.name} 設定の箱が広い`, box && box.w >= 800, JSON.stringify(box));
       else check(`${vp.name} 設定の箱は画面内`, box && box.w <= vp.width, JSON.stringify(box));
     }
@@ -222,11 +231,43 @@ try {
       const box = await measure('#todo-box');
       const cols = await gridCols('#todo-list');
       await shot(`${vp.name}-todo`);
+      console.log(`  [占有率] やること ${occ(box, vp)}`);
       if (isPc) {
         check(`${vp.name} やることの箱が広い`, box && box.w >= 700, JSON.stringify(box));
         check(`${vp.name} やること一覧が2列`, cols === 2, 'cols=' + cols);
       }
     }
+    await hideAll();
+
+    // 船パーツ (カスタマイズ)
+    await ev(() => { if (typeof openShipPartsUI === 'function') openShipPartsUI(); });
+    await sleep(900);
+    {
+      const box = await measure('#ship-parts-box');
+      await shot(`${vp.name}-ship-parts`);
+      console.log(`  [占有率] 船パーツ ${occ(box, vp)}`);
+      if (isPc) check(`${vp.name} 船パーツの箱が広い`, box && box.w >= 780, JSON.stringify(box));
+      else check(`${vp.name} 船パーツの箱は画面内`, box && box.w <= vp.width, JSON.stringify(box));
+    }
+    await hideAll();
+
+    // ミニマップ拡大 (オーバーレイを直接出してキャンバス寸法を測る)
+    await ev(() => {
+      const ov = document.getElementById('minimap-zoom-overlay');
+      if (ov) { ov.style.display = 'flex'; ov.classList.add('show'); }
+    });
+    await sleep(500);
+    {
+      const canvas = await measure('#minimap-zoom-canvas');
+      await shot(`${vp.name}-minimap-zoom`);
+      console.log(`  [占有率] ミニマップ拡大 ${occ(canvas, vp)}`);
+      if (isPc) check(`${vp.name} ミニマップ拡大が大きい`, canvas && canvas.w >= 420, JSON.stringify(canvas));
+      else check(`${vp.name} ミニマップ拡大は現行サイズ`, canvas && canvas.w <= 340, JSON.stringify(canvas));
+    }
+    await ev(() => {
+      const ov = document.getElementById('minimap-zoom-overlay');
+      if (ov) { ov.style.display = 'none'; ov.classList.remove('show'); }
+    });
     await hideAll();
   }
 

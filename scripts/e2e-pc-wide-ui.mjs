@@ -59,15 +59,17 @@ try {
 
   await page.goto(BASE, { waitUntil: 'domcontentloaded', timeout: 180000 });
   {
-    const t0 = Date.now();
+    let tries = 0;
     for (;;) {
       const ready = await ev(() => typeof openCookingModal === 'function' && typeof openDexModal === 'function' && typeof openInventoryModal === 'function');
       if (ready) break;
-      if (Date.now() - t0 > 900000) throw new Error('ゲームが読み込めない');
+      if (++tries > 600) throw new Error('ゲームが読み込めない');
       await sleep(1500);
     }
     console.log('[load] ready');
   }
+  // 3D描画ループを止めてCPUを空ける (モーダルのレイアウト計測には不要)
+  await ev(() => { window.requestAnimationFrame = () => 0; });
   await sleep(1500);
 
   const measure = (sel) => ev((s) => {

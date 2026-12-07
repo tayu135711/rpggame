@@ -947,9 +947,11 @@ const PITFALL_TRIGGER_DIST = 1.2;
 const PITFALL_FALL_MS = 600;
 /** チョコの川: 流れる速さ(プレイヤーの歩き4.8より遅いので逆らって歩ける)・幅
  *  2026/12/04 変更: 幅を2.2→3.0に広げ、長さも種の2マスから最大4マスまで
- *  廊下の続く限り広げるようにした(配置の決め方は spawnSurpriseElementsForStage)。 */
+ *  廊下の続く限り広げるようにした(配置の決め方は spawnSurpriseElementsForStage)。
+ *  2026/12/07 変更: 幅を3.0→3.5に広げた。幅3.0では廊下(幅4)の壁際に床の細い帯が
+ *  残り、そこを歩くと川を避けて通る抜け道に見えたため、川の縁を壁際まで届かせる。 */
 const CHOCO_RIVER_SPEED = 2.2;
-const CHOCO_RIVER_WIDTH = 3.0;
+const CHOCO_RIVER_WIDTH = 3.5;
 /** チョコの川の最大の長さ(セル数)。種になる2マスのペアから前後に広げる上限 */
 const CHOCO_RIVER_MAX_CELLS = 4;
 /** 敵の大群: 入ったら湧くまでの距離・湧く数(ステージ11以降は5体) */
@@ -1165,6 +1167,29 @@ function surpriseSwarmPool(stageNo: number): number[] {
 function chocoRiverDriftAt(river: ChocoRiver, px: number, pz: number): { dx: number; dz: number } | null {
   if (px < river.minX || px > river.maxX || pz < river.minZ || pz > river.maxZ) return null;
   return { dx: river.dirX, dz: river.dirZ };
+}
+
+/** チョコの川の流れでプレイヤーを運ぶ。
+ *  2026/12/07 修正: 以前は半径0.5で行き先を一括判定していたため、壁に張り付いた
+ *  細い帯(壁までの距離0.4〜0.5)では流れが止まり、川沿いの抜け道になっていた。
+ *  通常移動と同じ半径0.4・軸別判定にして、壁際でも流れが効くようにする。 */
+function applyChocoRiverDrift(player: any, drift: { dx: number; dz: number }, dt: number): void {
+  let nx = player.position.x;
+  let nz = player.position.z;
+  const tryX = nx + drift.dx * CHOCO_RIVER_SPEED * dt;
+  if (!(typeof collidesWithWalls === 'function' && collidesWithWalls(tryX, nz, 0.4)) &&
+      !(typeof checkCollision === 'function' && checkCollision(tryX, nz, 0.5, nx, nz)) &&
+      !(typeof isFieldPositionAllowed === 'function' && !isFieldPositionAllowed(tryX, nz))) {
+    nx = tryX;
+  }
+  const tryZ = nz + drift.dz * CHOCO_RIVER_SPEED * dt;
+  if (!(typeof collidesWithWalls === 'function' && collidesWithWalls(nx, tryZ, 0.4)) &&
+      !(typeof checkCollision === 'function' && checkCollision(nx, tryZ, 0.5, nx, nz)) &&
+      !(typeof isFieldPositionAllowed === 'function' && !isFieldPositionAllowed(nx, tryZ))) {
+    nz = tryZ;
+  }
+  player.position.x = nx;
+  player.position.z = nz;
 }
 
 /** 壁ミミックの目が開いているか。nowMs は performance.now()。eyePhase はミミックごとの位相。
@@ -1829,12 +1854,7 @@ function updateSurpriseElements(dt: number): void {
         river.hintShown = true;
         if (typeof window.showToast === 'function') window.showToast('チョコの川が ながれている！ 立っていると 運ばれちゃう！');
       }
-      const nx = player.position.x + drift.dx * CHOCO_RIVER_SPEED * dt;
-      const nz = player.position.z + drift.dz * CHOCO_RIVER_SPEED * dt;
-      if (typeof collidesWithWalls === 'function' && collidesWithWalls(nx, nz, 0.5)) continue;
-      if (typeof isFieldPositionAllowed === 'function' && !isFieldPositionAllowed(nx, nz)) continue;
-      player.position.x = nx;
-      player.position.z = nz;
+      applyChocoRiverDrift(player, drift, dt);
     }
   }
 

@@ -2320,7 +2320,7 @@ body.title-screen-active #mobile-action {
 .appearance-choice.selected { border-color: var(--c-amber-200); background: rgba(255,211,108,.14); box-shadow: 3px 4px 0 rgba(255,187,71,.34); transform: translateY(-3px); }
 .appearance-choice-thumb { display: block; width: 92px; height: 92px; max-width: 100%; border-radius: 12px; object-fit: contain; background: radial-gradient(circle at 50% 42%, var(--c-blue-700), var(--c-violet-950)); }
 .appearance-choice-copy { display: grid; gap: 2px; text-align: center; }.appearance-choice-copy strong { font-size: var(--fs-xs); font-weight: 950; line-height: 1.3; }.appearance-choice-copy small { color: var(--c-blue-400); font-size: var(--fs-xs); font-weight: 800; line-height: 1.35; }
-.appearance-check { position: absolute; top: 6px; right: 6px; display: none; width: 20px; height: 20px; border-radius: 50%; background: var(--c-amber-400c); color: var(--white); font-size: 14px; font-weight: 950; line-height: 20px; text-align: center; }
+.appearance-check { position: absolute; top: 6px; right: 6px; display: none; width: 20px; height: 20px; border-radius: 50%; background: var(--c-amber-400c); color: var(--ink); font-size: 14px; font-weight: 950; line-height: 20px; text-align: center; } /* 2026/12/07: 白文字は2.1:1のため濃色文字へ (7.9:1) */
 .appearance-choice.selected .appearance-check { display: block; }
 .appearance-gender:focus-visible, .appearance-choice:focus-visible { outline: 3px solid var(--c-amber-50); outline-offset: 2px; }
 .appearance-footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 12px; border-top: 2px solid var(--c-blue-700); }.appearance-footer span { color: var(--c-blue-400); font-size: var(--fs-xs); font-weight: 800; }.appearance-footer .btn { padding: 9px 13px; border: 2px solid var(--c-amber-200); border-radius: 9px; background: rgb(150, 100, 22); color: var(--c-amber-50); box-shadow: 2px 2px 0 var(--c-gray-950); font-size: var(--fs-xs); font-weight: 950; } /* 2026/12/07: 金地+明文字は約2.7:1だったため暗い金へ */
@@ -2962,7 +2962,8 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   background: linear-gradient(180deg, var(--c-cyan-300) 0%, var(--c-cyan-400b) 100%);
   border: 2.5px solid var(--white);
   box-shadow: 0 3px 6px rgba(15, 80, 110, 0.22), inset 0 1px 0 rgba(255,255,255,0.7);
-  color: var(--white);
+  /* 2026/12/07: 白文字だとシアンの地で1.7:1しかなかったため、クリア済みと同じ濃色文字へ (上端10.1:1 / 下端7.7:1) */
+  color: var(--c-brown-950);
   cursor: pointer;
   transition: all 0.15s ease;
 }
@@ -2998,7 +2999,8 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   width: 22px;
   height: 22px;
   border-radius: 50%;
-  background: var(--c-green-400);
+  /* 2026/12/07: 白いチェックで4.5:1を満たすよう暗くした (旧 green-400 は2.3:1) */
+  background: var(--c-green-700);
   color: var(--white);
   font-size: 13px;
   font-weight: 900;
@@ -3035,10 +3037,14 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   text-shadow: 1px 1px 0 rgba(255,255,255,0.55);
 }
 .stage-list-item.cleared:not(.selected) .stage-item-check {
+  /* 濃色チェック文字では明るい緑の地が7.6:1で合うため、クリア済みだけ地を戻す */
+  background: var(--c-green-400);
   color: var(--c-brown-950);
 }
 .stage-list-item.current:not(.selected) {
-  background: linear-gradient(180deg, var(--c-cyan-400b) 0%, var(--c-blue-600) 100%);
+  /* 2026/12/07: 白文字で4.5:1を満たすよう上端を暗くした (旧 cyan-400b は2.2:1) */
+  background: linear-gradient(180deg, var(--c-blue-600) 0%, var(--c-blue-800) 100%);
+  color: var(--white);
 }
 /* 未発見の島 (名前を伏せた「？？？」): 霧のむこうにある感じの鈍い色にして、
    発見済みの島と見分けられるようにする。文字は current と同じ明色で
@@ -3052,7 +3058,8 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   text-shadow: 1px 1px 0 rgba(15,23,42,.45);
 }
 .stage-list-item .stage-item-check.current-check {
-  background: var(--c-orange-400b);
+  /* 2026/12/07: 白いチェックで4.5:1を満たすよう暗くした (旧 orange-400b は2.4:1) */
+  background: var(--c-orange-600);
 }
 
 .stage-list-item.locked {
@@ -3539,7 +3546,8 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
 
 /* 出発する特大ボタン */
 .btn-depart-hero {
-  background: linear-gradient(180deg, var(--c-orange-400b) 0%, var(--c-red-500b) 100%);
+  /* 2026/12/07: 白文字で4.5:1を満たすよう暗くした (旧 orange-400b は2.4:1) */
+  background: linear-gradient(180deg, var(--c-orange-600) 0%, var(--c-red-700) 100%);
   color: var(--white);
   font-size: 16px;
   font-weight: 900;
@@ -7863,7 +7871,8 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   font-size: 30px;
   padding: 8px 28px;
   color: var(--white);
-  background: linear-gradient(100deg, var(--skill-color), rgba(255,255,255,0.35) 50%, var(--skill-color));
+  /* 2026/12/07: 技の色が明るくても白文字が4.5:1を超えるよう、地を黒寄りに落とす (明るい黄でも約4.9:1) */
+  background: linear-gradient(100deg, color-mix(in srgb, var(--skill-color) 45%, #000), color-mix(in srgb, var(--skill-color) 50%, #000) 50%, color-mix(in srgb, var(--skill-color) 45%, #000));
   border: 3px solid var(--ink);
   box-shadow: 4px 4px 0 rgba(0,0,0,0.35), 0 0 22px var(--skill-color);
   letter-spacing: 1px;
@@ -9319,7 +9328,8 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   cursor: pointer;
 }
 .denpa-roster-tab.active {
-  background: var(--c-green-600);
+  /* 2026/12/07: 白文字で4.5:1を満たすよう暗くした (旧 green-600 は4.3:1) */
+  background: var(--c-green-700);
   color: var(--white);
 }
 
@@ -9469,17 +9479,18 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
+/* 2026/12/07: 白文字で4.5:1を満たすよう一段濃くした (旧 fresh 1.74:1 / warn 1.67:1 / spoiled 3.67:1) */
 .denpa-slot-freshness.fresh {
-  background: linear-gradient(180deg, var(--c-green-300), var(--c-green-500b));
+  background: linear-gradient(180deg, var(--c-green-700), var(--c-green-800));
   border-color: var(--c-green-700);
 }
 .denpa-slot-freshness.warn {
-  background: linear-gradient(180deg, var(--c-amber-300), var(--c-orange-500));
+  background: linear-gradient(180deg, var(--c-orange-600), var(--c-orange-800));
   border-color: var(--c-brown-700);
   animation: denpa-warn-pulse 1.8s infinite ease-in-out;
 }
 .denpa-slot-freshness.spoiled {
-  background: linear-gradient(180deg, var(--c-red-600), var(--c-red-700));
+  background: linear-gradient(180deg, var(--c-red-700), var(--c-rose-900));
   border-color: var(--c-rose-900);
   box-shadow: 0 0 6px rgba(244, 63, 94, 0.8);
   animation: denpa-spoiled-pulse 1.2s infinite ease-in-out;
@@ -9521,7 +9532,8 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   right: 2px;
   width: 19px;
   height: 19px;
-  background: var(--c-red-600);
+  /* 2026/12/07: 白いチェックで4.5:1を満たすよう暗くした (旧 red-600 は3.7:1) */
+  background: var(--c-red-700);
   color: var(--white);
   border: 1.5px solid var(--white);
   border-radius: 50%;
@@ -9547,7 +9559,8 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   right: 2px;
   width: 19px;
   height: 19px;
-  background: var(--c-green-600);
+  /* 2026/12/07: 白い＋で4.5:1を満たすよう暗くした (旧 green-600 は4.3:1) */
+  background: var(--c-green-700);
   color: var(--white);
   border: 1.5px solid var(--white);
   border-radius: 50%;
@@ -9638,15 +9651,16 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
   white-space: nowrap;
 }
+/* 2026/12/07: 白文字で4.5:1を満たすよう一段濃くした (旧 fresh 1.74:1 / warn 1.67:1 / spoiled 3.67:1) */
 .denpa-freshness-pill.fresh {
-  background: linear-gradient(180deg, var(--c-green-300), var(--c-green-500b));
+  background: linear-gradient(180deg, var(--c-green-700), var(--c-green-800));
 }
 .denpa-freshness-pill.warn {
-  background: linear-gradient(180deg, var(--c-amber-300), var(--c-orange-500));
+  background: linear-gradient(180deg, var(--c-orange-600), var(--c-orange-800));
   animation: denpa-warn-pulse 1.8s infinite ease-in-out;
 }
 .denpa-freshness-pill.spoiled {
-  background: linear-gradient(180deg, var(--c-red-600), var(--c-red-700));
+  background: linear-gradient(180deg, var(--c-red-700), var(--c-rose-900));
   animation: denpa-spoiled-pulse 1.2s infinite ease-in-out;
 }
 .denpa-freshness-meter-track {
@@ -9694,8 +9708,9 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   font-weight: 800;
   padding: 5px 10px;
   border-radius: 6px;
-  border: 1.5px solid var(--c-green-600);
-  background: var(--c-green-500b);
+  border: 1.5px solid var(--c-green-700);
+  /* 2026/12/07: 白文字で4.5:1を満たすよう暗くした (旧 green-500b は2.8:1) */
+  background: var(--c-green-700);
   color: var(--white);
   cursor: pointer;
   white-space: nowrap;
@@ -9705,7 +9720,8 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   transform: scale(1.04);
 }
 .denpa-btn-act.remove {
-  background: var(--c-red-500);
+  /* 2026/12/07: 白文字で4.5:1を満たすよう暗くした (旧 red-500 は3.3:1) */
+  background: var(--c-red-700);
   border-color: var(--fire);
 }
 .denpa-btn-act.secondary {
@@ -9922,7 +9938,8 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   right: -4px;
   width: 18px;
   height: 18px;
-  background: var(--c-red-500);
+  /* 2026/12/07: 白い×で4.5:1を満たすよう暗くした (旧 red-500 は3.3:1) */
+  background: var(--c-red-700);
   color: var(--white);
   border: 1px solid var(--white);
   border-radius: 50%;
@@ -9948,7 +9965,8 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   font-size: var(--fs-xs);
   font-weight: 900;
   padding: 4px 8px;
-  background: linear-gradient(180deg, var(--c-rose-500), var(--c-red-500));
+  /* 2026/12/07: 白文字で4.5:1を満たすよう暗くした (旧 rose-500 は2.7:1) */
+  background: linear-gradient(180deg, var(--c-red-700), var(--c-rose-900));
   color: var(--white);
   border: 1.5px solid var(--white);
   border-radius: 999px;
@@ -10342,7 +10360,8 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   transition: all 0.12s ease;
 }
 .denpa-equip-member-tab.active {
-  background: var(--c-green-600);
+  /* 2026/12/07: 白文字で4.5:1を満たすよう暗くした (旧 green-600 は4.3:1) */
+  background: var(--c-green-700);
   color: var(--white);
   border-color: var(--c-green-800);
 }
@@ -10511,7 +10530,8 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   font-size: 12px;
   font-weight: 900;
   padding: 6px 14px;
-  background: var(--c-green-500b);
+  /* 2026/12/07: 白文字で4.5:1を満たすよう暗くした (旧 green-500b は2.8:1) */
+  background: var(--c-green-700);
   border: 1.5px solid var(--green);
   color: var(--white);
   border-radius: 6px;
@@ -10959,7 +10979,7 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
 .appearance-skin .appearance-choice-copy strong { font-size: 12px; }
 .appearance-skin .appearance-choice-copy small { color: var(--c-blue-400); font-size: var(--fs-xs); }
 .appearance-choice-number { position: absolute; top: 5px; left: 6px; display: grid; place-items: center; width: 21px; height: 21px; border-radius: 50%; background: rgba(9,20,35,.9); color: var(--c-amber-50); font-size: var(--fs-xs); font-weight: 950; }
-.appearance-skin.selected .appearance-choice-number { background: var(--c-amber-400c); color: var(--white); }
+.appearance-skin.selected .appearance-choice-number { background: var(--c-amber-400c); color: var(--ink); } /* 2026/12/07: 白文字は2.1:1のため濃色文字へ (7.9:1) */
 @media (max-width: 560px) { #appearance-options.skin-grid { grid-template-columns: repeat(3, 1fr); gap: 5px; }.appearance-skin .appearance-choice-thumb { height: 58px; }.appearance-skin .appearance-choice-copy small { display: none; }.appearance-current-selection { font-size: var(--fs-xs); } }
 
 /* ===== 装備変更画面の見やすさ(2026/11/14 追加) =====
@@ -11796,11 +11816,11 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
 .stage-tab-btn.active { transform: none; border-color: rgb(56,93,101); background: rgb(56,93,101); color: rgb(255,255,255); box-shadow: inset 0 -2px rgba(0,0,0,.12); }
 .stage-tab-btn:hover:not(.active) { background: rgb(255,255,255); color: rgb(39,52,61); }
 .stage-tab-event, .stage-tab-event.active { border-color: rgb(169,138,76); background: rgb(233,223,200); color: rgb(107,85,43); box-shadow: none; }
-.stage-tab-event.active { background: rgb(154,121,64); color: rgb(255,250,240); }
+.stage-tab-event.active { background: rgb(133,102,50); color: rgb(255,250,240); } /* 2026/12/07: 4.5:1を満たすよう真鍮色を一段濃く (旧3.9:1) */
 #stage-detail-pane { gap: 12px; }
 #stage-preview-hero { border: 1px solid rgba(34,46,52,.55); border-radius: 6px; box-shadow: 0 5px 16px rgba(22,32,38,.16); }
 #stage-preview-footer .btn-depart-hero { border: 1px solid rgb(124,74,49); border-radius: 4px; background: rgb(152,88,58); color: rgb(255,250,242); box-shadow: 0 2px 0 rgb(96,56,35); letter-spacing: .08em; }
-#stage-preview-footer .btn-depart-hero:hover { background: rgb(170,103,70); }
+#stage-preview-footer .btn-depart-hero:hover { background: rgb(160,95,63); } /* 2026/12/07: ホバー時も4.5:1を保つ (旧4.3:1) */
 @media (max-width: 560px) {
   #party-box:not(.equipment-mode) { padding: 13px 11px 12px; border-radius: 13px; }
   .party-portrait-cards-wrapper { gap: 7px; }

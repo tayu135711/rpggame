@@ -80,6 +80,33 @@ expectRatio('食中毒バッジ orange-800 × paper', tok('--c-orange-800'), tok
 check('HUDバッジ群に紙色の地がある', /#stamina-badge, #meal-count-badge, #stage11-timer-badge, #food-poison-badge, #stage6-tide-badge \{\s*\n\s*background: var\(--paper\);/.test(css));
 check('食中毒バッジは orange-800', /#food-poison-badge \{[^}]*color: var\(--c-orange-800\);/.test(css));
 
+console.log('--- ボックス画面のボタン・タブ (白文字) ---');
+expectRatio('denpa-btn-act / equip-confirm (--c-green-700)', tok('--white'), tok('--c-green-700'));
+expectRatio('denpa-btn-act.remove / tray-remove / slot-check (--c-red-700)', tok('--white'), tok('--c-red-700'));
+expectRatio('denpa-btn-heal 終了色 (--c-rose-900)', tok('--white'), tok('--c-rose-900'));
+check('denpa-btn-act は green-700', /\.denpa-btn-act \{[^}]*background: var\(--c-green-700\);/.test(css));
+check('denpa-btn-heal は red-700→rose-900', css.includes('background: linear-gradient(180deg, var(--c-red-700), var(--c-rose-900));'));
+check('鮮度ピル(詳細/スロット)も濃いグラデーション',
+  css.includes('.denpa-freshness-pill.fresh {\n  background: linear-gradient(180deg, var(--c-green-700), var(--c-green-800));')
+  && css.includes('.denpa-slot-freshness.warn {\n  background: linear-gradient(180deg, var(--c-orange-600), var(--c-orange-800));'));
+
+console.log('--- ステージ選択 ---');
+expectRatio('ステージ行の濃色文字 × cyan-300', tok('--c-brown-950'), tok('--c-cyan-300'));
+expectRatio('ステージ行の濃色文字 × cyan-400b', tok('--c-brown-950'), tok('--c-cyan-400b'));
+expectRatio('現在ステージ白文字 × blue-600', tok('--white'), tok('--c-blue-600'));
+expectRatio('現在ステージ白文字 × blue-800', tok('--white'), tok('--c-blue-800'));
+expectRatio('クリアチェック濃色文字 × green-400', tok('--c-brown-950'), tok('--c-green-400'));
+expectRatio('現在チェック白文字 × orange-600', tok('--white'), tok('--c-orange-600'));
+expectRatio('イベントタブ選択中 paper × rgb(133,102,50)', tok('--paper'), [133, 102, 50]);
+expectRatio('出発ボタン paper文字 × rgb(152,88,58)', [255, 250, 242], [152, 88, 58]);
+expectRatio('出発ボタンホバー × rgb(160,95,63)', [255, 250, 242], [160, 95, 63]);
+
+console.log('--- 見た目選択・技バナー ---');
+expectRatio('appearance-check ink × amber-400c', tok('--ink'), tok('--c-amber-400c'));
+check('skill-banner は color-mix で地を落とす', css.includes('color-mix(in srgb, var(--skill-color) 45%, #000)'));
+expectRatio('skill-banner 明るい黄(amber-200b)の45%混合 × 白',
+  tok('--white'), tok('--c-amber-200b').map((c) => Math.round(c * 0.45)));
+
 console.log('--- その他 ---');
 expectRatio('ally-draw-guide-icon orange-600 × white', tok('--c-orange-600'), tok('--white'));
 check('ステージ7熱ゲージ中段は #a06600', stage7.includes("'#a06600'"));

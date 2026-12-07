@@ -1105,7 +1105,11 @@ async function runCore(size, { fresh = false, full = false } = {}) {
       await clickEv(page, '#btn-title-continue');
       await waitIslandInteractive(page, size, 600000);
     }
+    /* 島入場でイベント会話が始まることがある(JS送りが効かない場面もあるためタップ送りを併用し、
+       メニューボタンが実際に押せる状態になってからHUDを計測する) */
+    await drainDialogues(page, size, 90000).catch(() => {});
     await drainDialoguesFast(page, 30000).catch(() => {});
+    await waitForHit(page, '#btn-island-menu-toggle', 60000).catch(() => {});
     await record(page, size, insetsApplied, 'island-hud', '#island-overlay', { canvasSel: '#island-canvas', occupancy: true });
     const pos0 = await ev(page, () => (typeof islandPlayer !== 'undefined') ? { x: islandPlayer.position.x, z: islandPlayer.position.z } : null);
     await joystickDrag(page, size, 0, -1, 900).catch(() => {});
@@ -1114,6 +1118,8 @@ async function runCore(size, { fresh = false, full = false } = {}) {
     const moved = pos0 && pos1 && Math.hypot(pos1.x - pos0.x, pos1.z - pos0.z) > 0.3;
     rec.joystick = { before: pos0, after: pos1, moved };
     if (!moved) { rec.problems.push({ type: 'joystick-fail', el: '#joystick-base' }); rec.pass = false; }
+    /* 移動でイベント会話が始まることがあるため、メニュー操作の前に流し切る */
+    await drainDialogues(page, size, 60000).catch(() => {});
     if (full) {
       try {
         try {
@@ -1121,7 +1127,7 @@ async function runCore(size, { fresh = false, full = false } = {}) {
         } catch {
           /* 遷移ベールや残ったモーダルが上にある場合は閉じて会話を流してから再試行する */
           await ev(page, () => { try { if (typeof closeAllVisibleOverlays === 'function') closeAllVisibleOverlays(); } catch {} }).catch(() => {});
-          await drainDialoguesFast(page, 20000).catch(() => {});
+          await drainDialogues(page, size, 60000).catch(() => {});
           await waitForHit(page, '#btn-island-menu-toggle', 60000);
         }
         await tap(page, size, '#btn-island-menu-toggle', { wait: 600 });

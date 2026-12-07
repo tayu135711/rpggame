@@ -535,67 +535,7 @@ for (const vp of VIEWPORTS) {
       await shot('weatherhud');
     }
 
-    /* オアシスのイベント案内パネル: パネル表示中+トースト表示+探索ボタン列の組み合わせ。
-       2026/12/05 追加(実機指摘): 本文の切れ、トーストとの重なり、背後のボタンの覗き */
-    if (!ONLY || ONLY.includes('questhud')) {
-      const mounted = await page.evaluate(() => {
-        if (typeof mountEventGardenQuestHud !== 'function') return false;
-        mountEventGardenQuestHud();
-        const eb = document.getElementById('explore-menu-buttons');
-        if (eb) eb.style.display = 'flex';
-        if (typeof window.showToast === 'function') window.showToast('カビパン海賊を撃退！ +45G / 野いちご+1 / 木の実+1');
-        return true;
-      });
-      await sleep(450);
-      if (!mounted) {
-        rows.push({ id: 'questhud', name: 'イベント案内パネル', ok: false, problems: [{ type: 'not-opened', el: 'mountEventGardenQuestHud' }] });
-      } else {
-        const q = await page.evaluate(() => {
-          const problems = [];
-          const rect = (el) => { const r = el.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; };
-          const ov = (a, b) => Math.max(0, Math.min(a.r, b.r) - Math.max(a.l, b.l)) * Math.max(0, Math.min(a.b, b.b) - Math.max(a.t, b.t));
-          const p = document.getElementById('event-garden-quest-hud');
-          // 2026/12/05 追加(文章整理の担保): 要約/詳細に分けても情報が欠けていないこと。
-          // 2026/12/06 変更(視界改善): 常時表示は「タイトル＋目的1行」の要約だけにし、
-          // 進み具合・今日の目標・報酬条件・素材説明はすべて詳細(details)側へ移した。
-          const summaryEl = p.querySelector('#event-garden-quest-summary');
-          if (!summaryEl || !summaryEl.textContent.trim()) problems.push({ type: 'content-missing', el: '#event-garden-quest-summary(目的1行)' });
-          else if (summaryEl.closest('details')) problems.push({ type: 'content-missing', el: '#event-garden-quest-summary は詳細の外(常時表示)でなければならない' });
-          const detailsEl = p.querySelector('details.event-garden-quest-details');
-          if (!detailsEl) problems.push({ type: 'content-missing', el: 'details.event-garden-quest-details' });
-          else {
-            const statusEl = detailsEl.querySelector('#event-garden-quest-status');
-            if (!statusEl || !statusEl.textContent.includes('今日の目標')) problems.push({ type: 'content-missing', el: 'details > #event-garden-quest-status(今日の目標)' });
-            for (const key of ['追加報酬']) {
-              if (!detailsEl.textContent.includes(key)) problems.push({ type: 'content-missing', el: 'details(' + key + ')' });
-            }
-          }
-          const pr = rect(p);
-          if (pr.t < -1 || pr.b > innerHeight + 1 || pr.r > innerWidth + 1 || pr.l < -1) problems.push({ type: 'panel-out', el: '#event-garden-quest-hud', rect: pr });
-          if (p.scrollHeight > p.clientHeight + 2 && !/(auto|scroll)/.test(getComputedStyle(p).overflowY)) {
-            problems.push({ type: 'v-clip', el: '#event-garden-quest-hud', scrollH: p.scrollHeight, clientH: p.clientHeight });
-          }
-          const toast = document.getElementById('toast');
-          if (toast && Number(getComputedStyle(toast).opacity) > 0.3) {
-            const o = ov(pr, rect(toast));
-            if (o > 1) problems.push({ type: 'overlap', el: '#event-garden-quest-hud × #toast', rect: { area: Math.round(o) } });
-          }
-          for (const b of document.querySelectorAll('#explore-menu-buttons .btn')) {
-            if (b.offsetParent === null) continue;
-            const o = ov(pr, rect(b));
-            if (o > 1) problems.push({ type: 'overlap', el: '#event-garden-quest-hud × 探索ボタン「' + b.textContent.trim() + '」', rect: { area: Math.round(o) } });
-          }
-          return problems;
-        });
-        rows.push({ id: 'questhud', name: 'イベント案内パネル', ok: q.length === 0, problems: q });
-        await shot('questhud');
-        await page.evaluate(() => {
-          if (typeof unmountEventGardenQuestHud === 'function') unmountEventGardenQuestHud();
-          const eb = document.getElementById('explore-menu-buttons');
-          if (eb) eb.style.display = '';
-        });
-      }
-    }
+    /* イベント案内パネル(オアシス)は 2026/12/07 に削除済みのため対象外。イベント101〜104はステージ選択のイベントタブから出発する */
 
     /* 食事演出: 閉じ切るか、結果トーストは演出の終了後に出るか、カードだけが先に
        消える旧ルールが残っていないか。2026/12/05 追加(実機指摘)。

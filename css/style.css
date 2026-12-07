@@ -2517,6 +2517,53 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   visibility: visible;
 }
 
+/* 大きな強敵船の気配の暗転 (2026/12/07 追加)。
+   画面の縁が暗くなり、視界が狭まる感じを出す。操作は邪魔しない。 */
+#sailing-presence-veil {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  opacity: 0;
+  background:
+    radial-gradient(ellipse at center, rgba(10, 16, 28, 0) 42%, rgba(10, 16, 28, 0.62) 100%),
+    linear-gradient(rgba(16, 24, 40, 0.35), rgba(16, 24, 40, 0.35));
+}
+
+/* 気配に気づいたときの主人公のセリフ (2026/12/07 追加)。
+   会話ボックスとは別物で、航行を止めずに下部中央へ短く出す。 */
+#sailing-hero-line {
+  position: absolute;
+  bottom: calc(max(12px, env(safe-area-inset-bottom)) + 44px);
+  left: 50%;
+  transform: translateX(-50%);
+  align-items: center;
+  gap: 8px;
+  max-width: min(78vw, 520px);
+  background: rgba(255, 250, 240, 0.95);
+  border: 1.5px solid var(--ink);
+  border-radius: 12px;
+  padding: 7px 14px;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.35s ease;
+}
+#sailing-hero-line.sailing-hero-line-visible {
+  opacity: 1;
+}
+#sailing-hero-line .sail-hero-name {
+  flex: none;
+  font-size: var(--fs-xs);
+  font-weight: 800;
+  color: var(--paper);
+  background: var(--ink);
+  border-radius: 999px;
+  padding: 2px 8px;
+}
+
 /* 2026/12/06 変更: 天気・時間帯の常時表示ピル(#island-weather-line)は廃止した
    (ユーザー要望「くもりとかの情報いらない」)。天気そのものの演出・効果は残る。 */
 

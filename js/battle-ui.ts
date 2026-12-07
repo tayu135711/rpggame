@@ -1495,7 +1495,9 @@ function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = fals
   if (battleTitleEl) {
     // 2026/12/03 追加(df): 迷宮のトレーナー戦は、トレーナーの名前で勝負をしかけてきたと出す
     battleTitleEl.textContent = (enemy as any).isSeaEncounter
-      ? `てき船が あらわれた！ ${enemy.type.name} たち`
+      ? ((enemy as any).isBigSeaShip
+        ? `でかい船が あらわれた！ ${enemy.type.name} たち`
+        : `てき船が あらわれた！ ${enemy.type.name} たち`)
       : (enemy as any).isTrainerBattle
       ? `トレーナーの${(enemy as any).trainerName || ''}が 勝負を しかけてきた！`
       : enemy.isBoss

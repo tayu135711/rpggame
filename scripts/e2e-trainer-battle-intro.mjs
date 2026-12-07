@@ -64,6 +64,7 @@ try {
   await waitServer();
   browser = await chromium.launch({
     executablePath: CHROME,
+    timeout: 300000,
     args: [
       '--use-gl=swiftshader', '--enable-unsafe-swiftshader',
       '--disable-dev-shm-usage', '--no-sandbox', '--disable-extensions', '--mute-audio',
@@ -174,13 +175,25 @@ try {
     page.on('console', (m) => { if (m.type() === 'error') log('console.error: ' + m.text().slice(0, 300)); });
     async function waitTitleReady() {
       const t0 = Date.now();
+      let lastLog = 0;
       for (;;) {
         if (Date.now() - t0 > 900000) throw new Error('タイトルが操作可能にならない');
-        const s = await ev(page, () => ({
-          btn: !!document.getElementById('btn-title-new'),
-          scripts: typeof showDialogue === 'function',
-        })).catch(() => null);
+        const s = await ev(page, () => {
+          const btn = document.getElementById('btn-title-new');
+          const title = document.getElementById('title-screen');
+          return {
+            btn: !!btn,
+            btnBox: !!btn && btn.getBoundingClientRect().width > 0,
+            titleDisplay: title ? getComputedStyle(title).display : null,
+            scripts: typeof showDialogue === 'function',
+            readyState: document.readyState,
+          };
+        }).catch(() => null);
         if (s && s.btn && s.scripts) break;
+        if (Date.now() - lastLog > 30000) {
+          lastLog = Date.now();
+          await log(`タイトル待ち: ${JSON.stringify(s)} (${Math.round((Date.now() - t0) / 1000)}s)`);
+        }
         await sleep(2000);
       }
     }
@@ -219,10 +232,13 @@ try {
       }
     }
     await ev(page, () => document.getElementById('btn-appearance-start').click());
+    await log('見た目選択を確定、島到達待ち');
     {
       const t0 = Date.now();
+      let lastLog = 0;
       for (;;) {
         if (Date.now() - t0 > 900000) throw new Error('島で動けるようにならない');
+        if (Date.now() - lastLog > 30000) { lastLog = Date.now(); await log(`島到達待ち ${Math.round((Date.now() - t0) / 1000)}秒`); }
         const s = await ev(page, () => ({
           cut: typeof openingCutscenePlaying !== 'undefined' ? openingCutscenePlaying : null,
           dlg: typeof dialogueOpen !== 'undefined' ? dialogueOpen : false,
@@ -253,6 +269,7 @@ try {
     }
     await ev(page, () => { const b = document.getElementById('btn-login-bonus-close'); if (b) b.click(); });
     await drainDialogues(page, 60000);
+    await log('島に到達、ステージ2へ');
     await ev(page, () => { if (typeof closeIslandOverlay === 'function') closeIslandOverlay(); window.reloadCurrentStage(2); });
     {
       const t0 = Date.now();

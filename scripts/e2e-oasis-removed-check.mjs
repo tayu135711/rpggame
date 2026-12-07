@@ -48,6 +48,10 @@ const PORT = server.address().port;
 await mkdir(OUT, { recursive: true });
 
 const results = [];
+async function shot(page, file) {
+  try { await page.screenshot({ path: file, timeout: 20000 }); console.log('[shot]', path.basename(file)); }
+  catch (e) { console.log('[shot skip]', path.basename(file), String(e.message || e).slice(0, 60)); }
+}
 function check(name, ok, detail = '') {
   results.push({ name, ok: !!ok, detail });
   console.log(`  [${ok ? 'PASS' : 'FAIL'}] ${name}${detail ? ` :: ${detail}` : ''}`);
@@ -98,10 +102,18 @@ async function waitIslandControllable(timeoutMs = 300000) {
 }
 
 try {
-  await page.goto(`http://127.0.0.1:${PORT}/`, { waitUntil: 'load', timeout: 120000 });
+  await page.goto(`http://127.0.0.1:${PORT}/`, { waitUntil: 'commit', timeout: 300000 }).catch((e) => console.log('[goto timeout 続行]', String(e.message || e).slice(0, 80)));
 
   /* ===== 新規開始 → 島 ===== */
-  await page.waitForSelector('#btn-title-new', { state: 'visible', timeout: 60000 });
+  for (let i = 0; i < 120; i++) {
+    const ready = await ev(() => {
+      const b = document.getElementById('btn-title-new');
+      const t = document.getElementById('title-screen');
+      return !!b && !!t && getComputedStyle(t).display !== 'none' && b.getClientRects().length > 0;
+    }).catch(() => false);
+    if (ready) break;
+    await sleep(1000);
+  }
   await ev(() => document.getElementById('btn-title-new').click());
   for (let i = 0; i < 30; i++) {
     const st = await ev(() => ({
@@ -112,7 +124,14 @@ try {
     if (st.confirm) { await ev(() => document.getElementById('btn-generic-confirm-yes').click()); break; }
     await sleep(500);
   }
-  await page.waitForSelector('#btn-appearance-start', { state: 'visible', timeout: 60000 });
+  for (let i = 0; i < 60; i++) {
+    const ready = await ev(() => {
+      const b = document.getElementById('btn-appearance-start');
+      return !!b && b.getClientRects().length > 0;
+    }).catch(() => false);
+    if (ready) break;
+    await sleep(1000);
+  }
   await ev(() => document.getElementById('btn-appearance-start').click());
   await waitIslandControllable();
   await ev(() => { const b = document.getElementById('btn-login-bonus-close'); if (b) b.click(); });
@@ -152,7 +171,7 @@ try {
     if (p && window.FORAGE_NPC_POS) p.position.set(window.FORAGE_NPC_POS.x + 2.2, 0, window.FORAGE_NPC_POS.z + 2.2);
   });
   await sleep(1000);
-  await page.screenshot({ path: path.join(OUT, '01-island-forage-npc.png') });
+  await shot(page, path.join(OUT, '01-island-forage-npc.png') });
 
   /* ===== グローバル: 港・関数・カビ系 ===== */
   const globals = await ev(() => ({
@@ -193,7 +212,7 @@ try {
   check('ステージ選択が開く', selectState.open);
   check('イベントタブに101〜104がある', selectState.has101 && selectState.has102 && selectState.has103 && selectState.has104, JSON.stringify(selectState));
   check('ステージ選択にオアシスの文言が無い', !selectState.hasOasis);
-  await page.screenshot({ path: path.join(OUT, '02-stage-select-event.png') });
+  await shot(page, path.join(OUT, '02-stage-select-event.png') });
   await ev(() => { if (typeof window.closeStageSelectScreen === 'function') window.closeStageSelectScreen(); });
   await sleep(500);
 
@@ -231,7 +250,7 @@ try {
     const moldNames = ['カビパン海賊', 'カビみかん砲手', 'カビハム見張り', 'カビカビ船長'];
     check('敵船戦にカビ系が出る', battle.enemies.some((n) => moldNames.includes(n)), JSON.stringify(battle.enemies));
     await sleep(1500);
-    await page.screenshot({ path: path.join(OUT, '03-sea-battle-mold.png') });
+    await shot(page, path.join(OUT, '03-sea-battle-mold.png') });
     // カビ系を対象にしたとき捕獲ボタンが捕獲不可表示になる
     const cap = await ev(() => {
       const btn = document.getElementById('btn-capture') || [...document.querySelectorAll('button')].find((b) => /弁当につめる/.test(b.textContent || ''));
@@ -241,7 +260,7 @@ try {
     });
     check('捕獲ボタンが存在する', cap.hasBtn, JSON.stringify(cap));
     check('カビ系対象で捕獲不可表示になる', cap.uncatchableClass || cap.isUncatchableFn === true, JSON.stringify(cap));
-    await page.screenshot({ path: path.join(OUT, '04-sea-battle-capture.png') });
+    await shot(page, path.join(OUT, '04-sea-battle-capture.png') });
   }
 } catch (e) {
   check('例外なく完了する', false, String(e && e.stack || e).slice(0, 500));

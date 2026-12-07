@@ -59,12 +59,21 @@ try {
     executablePath: CHROME,
     args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox'],
   });
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+  const ctx = await browser.newContext({ viewport: { width: 640, height: 360 } });
   const page = await ctx.newPage();
   await page.route('**/*.mp3', (route) => route.abort());
   await page.route('**/*.{png,jpg,jpeg,webp}', (route) => route.abort());
   page.on('pageerror', (e) => logLine('[pageerror] ' + String(e).slice(0, 300)));
   page.on('crash', () => logLine('[crash] renderer crashed'));
+  // 会話ボックスの検証に3Dは不要。WebGLを止めて描画ループの負荷を消す
+  // (jsdomテストでもWebGL無しで会話は動く。タイトル3Dプレビューは出なくなるだけ)
+  await page.addInitScript(() => {
+    const orig = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (type, ...rest) {
+      if (type === 'webgl' || type === 'webgl2' || type === 'experimental-webgl') return null;
+      return orig.call(this, type, ...rest);
+    };
+  });
   const ev = (fn, arg) => page.evaluate(fn, arg);
   const evT = (fn, arg, ms = 40000) => Promise.race([
     page.evaluate(fn, arg).catch(() => null),
@@ -100,21 +109,36 @@ try {
     window.requestAnimationFrame = () => 0;
   });
   await sleep(500);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await sleep(500);
   logLine('会話UIの駆動準備ができた');
 
   // 会話を開始し、選択肢が出るまで読み進める(往復を減らすためページ内ループで進める)
   async function openChoice(linesExpr) {
     const r = await evT((expr) => {
-      window.__cbCount = 0;
-      showDialogue(eval(expr), () => { window.__cbCount++; });
-      let n = 0;
-      while (n++ < 200) {
-        if (typeof dialogueChoiceOpen !== 'undefined' && dialogueChoiceOpen) return 'choice';
-        if (!(typeof dialogueOpen !== 'undefined' && dialogueOpen)) return 'ended';
-        window.advanceDialogue();
-      }
-      return 'stuck';
-    }, linesExpr, 120000);
+      try {
+        window.__cbCount = 0;
+        showDialogue(eval(expr), () => { window.__cbCount++; });
+        let n = 0;
+        while (n++ < 200) {
+          if (typeof dialogueChoiceOpen !== 'undefined' && dialogueChoiceOpen) return 'choice';
+          if (!(typeof dialogueOpen !== 'undefined' && dialogueOpen)) return 'ended';
+          window.advanceDialogue();
+        }
+        return 'stuck';
+      } catch (e) { return 'error: ' + String(e && e.message || e).slice(0, 200); }
+    }, linesExpr, 180000);
+    if (r !== 'choice') {
+      const probe = await evT(() => ({
+        dlg: typeof dialogueOpen !== 'undefined' ? dialogueOpen : '(undef)',
+        choice: typeof dialogueChoiceOpen !== 'undefined' ? dialogueChoiceOpen : '(undef)',
+        boxDisplay: (document.getElementById('dialogue-box') || {}).style?.display,
+        areaDisplay: (document.getElementById('dialogue-choice-area') || {}).style?.display,
+        btns: document.querySelectorAll('#dialogue-choice-options button').length,
+        text: ((document.getElementById('dialogue-text') || {}).textContent || '').slice(0, 40),
+      }), null, 60000);
+      logLine('  [diag] openChoice=' + r + ' state=' + JSON.stringify(probe));
+    }
     return r === 'choice';
   }
   async function drainDialogue() {
@@ -171,7 +195,7 @@ try {
   checkLayout('①PC', m, 'かぶりつきそうに');
   check('①PC: 問いかけが出る', !!m && m.prompt.includes('なんて返事する？') && m.title.includes('バースデーケーキ王'), `${m && m.title} / ${m && m.prompt}`);
   check('①PC: 3トーンの順序', !!m && JSON.stringify(m.labels) === JSON.stringify(['ごちそうは もらっていくよ！', '船の食料を 分けてください', '……いただきます！']), JSON.stringify(m && m.labels));
-  await page.screenshot({ path: path.join(OUT, '01-cake-pc.png') });
+  await page.screenshot({ path: path.join(OUT, '01-cake-pc.png'), timeout: 120000 });
   // 選択中にボックスをクリックしても・Zキーを押しても進まない
   // (force: 高負荷時の安定性チェック回避。実ポインターイベントは通常どおり飛ぶ)
   await page.click('#dialogue-text', { force: true });
@@ -194,7 +218,7 @@ try {
   check('②: 村の老人の選択肢にたどり着く', await openChoice('window.STAGE_VILLAGE_DIALOGUES[1]'));
   m = await measureChoice();
   checkLayout('②844x390', m, '');
-  await page.screenshot({ path: path.join(OUT, '02-village-phone.png') });
+  await page.screenshot({ path: path.join(OUT, '02-village-phone.png'), timeout: 120000 });
   await page.click('#dialogue-choice-options button[data-idx="2"]', { force: true });
   await sleep(400);
   check('②844x390: 面白トーンの反応が出る', (await evT(() => (document.getElementById('dialogue-text') || {}).textContent || '')).length > 0);
@@ -208,7 +232,7 @@ try {
   checkLayout('③740x360', m, '特殊必殺技');
   check('③740x360: クイズの問いかけが出る', !!m && m.prompt.includes('弱点になる栄養') && m.title.includes('かくにんクイズ'), `${m && m.title} / ${m && m.prompt}`);
   check('③740x360: 答えの選択肢は2つ', !!m && JSON.stringify(m.labels) === JSON.stringify(['タンパク質', '炭水化物']), JSON.stringify(m && m.labels));
-  await page.screenshot({ path: path.join(OUT, '03-quiz-phone.png') });
+  await page.screenshot({ path: path.join(OUT, '03-quiz-phone.png'), timeout: 120000 });
   await page.click('#dialogue-choice-options button[data-idx="0"]', { force: true });
   await sleep(400);
   check('③740x360: 正解の反応が出る', (await evT(() => (document.getElementById('dialogue-text') || {}).textContent || '')).includes('その通り'));
@@ -220,7 +244,7 @@ try {
   check('④: ケーキ王の選択肢にたどり着く', await openChoice('window.STORY.stage1BossIntro'));
   m = await measureChoice();
   checkLayout('④844x390', m, 'かぶりつきそうに');
-  await page.screenshot({ path: path.join(OUT, '04-cake-phone.png') });
+  await page.screenshot({ path: path.join(OUT, '04-cake-phone.png'), timeout: 120000 });
   check('④844x390: 最後まで進んで onComplete が1回', await drainDialogue() && (await evT(() => window.__cbCount)) === 1);
 } catch (e) {
   failed++;

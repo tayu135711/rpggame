@@ -78,8 +78,8 @@
   --c-gray-700: rgb(110,104,112);  /* ×1 */
   --c-gray-950: rgb(27,27,27);  /* ×4 */
   /* slate (未発見の島リスト用: 霧のむこうの鈍い青灰) */
-  --c-slate-300: rgb(125,138,160);  /* ×1 */
-  --c-slate-500: rgb(91,106,132);  /* ×1 */
+  --c-slate-300: rgb(99,114,139);  /* ×1 2026/12/07: 未発見ステージの白文字で4.5:1を満たすよう暗くした (旧125,138,160 は約3.5:1) */
+  --c-slate-500: rgb(82,97,122);  /* ×1 */
   /* brown */
   --c-brown-700: rgb(142,76,39);  /* ×8 */
   --c-brown-800: rgb(107,74,42);  /* ×2 */
@@ -92,7 +92,7 @@
   --c-red-500: rgb(240,91,87);  /* ×2 */
   --c-red-500b: rgb(255,92,26);  /* ×1 */
   --c-red-600: rgb(244,63,94);  /* ×6 */
-  --c-red-600b: rgb(190,91,87);  /* ×2 */
+  --c-red-600b: rgb(172,76,72);  /* ×2 2026/12/07: 白文字で4.5:1を満たすよう暗くした (旧190,91,87 は約4.0:1) */
   --c-red-700: rgb(190,18,60);  /* ×6 */
   --c-red-900: rgb(122,0,0);  /* ×5 */
   --c-red-950: rgb(58,8,8);  /* ×4 */
@@ -123,7 +123,7 @@
   --c-amber-400b: rgb(214,166,92);  /* ×2 */
   --c-amber-400c: rgb(224,168,58);  /* ×1 */
   --c-amber-400d: rgb(211,155,36);  /* ×1 */
-  --c-amber-600: rgb(155,119,72);  /* ×1 */
+  --c-amber-600: rgb(128,94,48);  /* ×1 2026/12/07: 明るい地の文字・白文字ボタンで4.5:1を満たすよう暗くした (旧155,119,72 は約3.9:1) */
   /* lime */
   --c-lime-100: rgb(255,245,74);  /* ×2 */
   /* green */
@@ -152,7 +152,7 @@
   --c-blue-300: rgb(164,198,255);  /* ×2 */
   --c-blue-400: rgb(158,178,194);  /* ×1 */
   --c-blue-500: rgb(133,154,168);  /* ×1 */
-  --c-blue-600: rgb(37,139,179);  /* ×1 */
+  --c-blue-600: rgb(29,116,152);  /* ×1 2026/12/07: 白文字で4.5:1を満たすよう暗くした (旧37,139,179 は約3.9:1) */
   --c-blue-700: rgb(70,97,117);  /* ×8 */
   --c-blue-800: rgb(49,85,101);  /* ×6 */
   --c-blue-900: rgb(33,68,90);  /* ×3 */
@@ -900,7 +900,7 @@ html, body {
 #btn-minimap-zoom {
   width: 100%;
   border: 2px solid var(--ink);
-  background: var(--gold);
+  background: rgb(150, 100, 22); /* 2026/12/07: 金地+白文字は約2.9:1だったため暗い金へ */
   color: var(--white);
   font-weight: 800;
   font-size: 12px;
@@ -1534,6 +1534,29 @@ html, body {
   text-overflow: ellipsis;
   color: var(--white);
 }
+/* 対戦の状態表示 (2026/12/07 補助技対応)。チップ・カードの暗い地の上で読める明色にする */
+.enemy-target-status {
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: rgb(255, 224, 102);
+}
+.ally-card-status {
+  font-size: var(--fs-xs);
+  font-weight: 800;
+  line-height: 1.3;
+  color: rgb(255, 224, 102);
+  text-shadow: 1px 1px 0 rgba(0, 0, 0, 0.55);
+}
+/* 対戦で味方対象の技の対象を選んでいる間、選べるカードを光らせる */
+.ally-card.pvp-targetable {
+  outline: 3px solid rgb(255, 214, 102);
+  outline-offset: -3px;
+  cursor: pointer;
+}
 .hpbar-outer.mini {
   height: 5px;
   margin-top: 2px;
@@ -1561,7 +1584,7 @@ html, body {
 .hp-label-tag {
   font-size: var(--fs-xs);
   font-weight: 800;
-  color: var(--c-red-500); /* 2026/10/07 修正: 明るめの赤で視認性向上 */
+  color: rgb(255, 130, 120); /* 2026/12/07: 暗いカード上で約4.4:1だったためさらに明るい赤へ (旧 --c-red-500) */
   margin-right: 3px;
   letter-spacing: 0.5px;
 }
@@ -1740,7 +1763,7 @@ html, body {
 .btn.defend-btn  { background: var(--defend); color: var(--white); }
 .btn.item-btn    { background: var(--item); color: var(--white); }
 /* 総攻撃: パーティ全員でまとめて攻撃する特別なコマンドなので目立つ色にする(2026/08/01 追加) */
-.btn.all-out-btn { background: var(--gold); color: var(--white); }
+.btn.all-out-btn { background: rgb(150, 100, 22); color: var(--white); } /* 2026/12/07: 金地+白文字は約2.9:1だったため暗い金へ */
 .btn.run-btn     { background: var(--c-blue-700); color: var(--white); }
 /* もどる: 以前は小さな丸ボタンだったが、他のコマンドと同じグリッドサイズに統一(2026/08/01 修正) */
 .btn.back-btn    { background: var(--ink); color: var(--white); }
@@ -1989,8 +2012,10 @@ body #battle-actions {
   transform: translateX(-50%) translateY(0);
 }
 .status-badge-turns {
-  background: var(--badge-color);
-  color: var(--c-gray-950);
+  /* 2026/12/07: バッジ色のままでは暗い色 (闇・赤・紫) で数字が読めなかったため、
+     地を暗く混ぜて白文字にする (色の区別は外側のバッジ枠が担う) */
+  background: color-mix(in srgb, var(--badge-color) 55%, var(--c-gray-950));
+  color: var(--white);
   border-radius: 50%;
   min-width: 18px;
   height: 18px;
@@ -2288,7 +2313,7 @@ body.title-screen-active #mobile-action {
 .appearance-check { position: absolute; top: 6px; right: 6px; display: none; width: 20px; height: 20px; border-radius: 50%; background: var(--c-amber-400c); color: var(--white); font-size: 14px; font-weight: 950; line-height: 20px; text-align: center; }
 .appearance-choice.selected .appearance-check { display: block; }
 .appearance-gender:focus-visible, .appearance-choice:focus-visible { outline: 3px solid var(--c-amber-50); outline-offset: 2px; }
-.appearance-footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 12px; border-top: 2px solid var(--c-blue-700); }.appearance-footer span { color: var(--c-blue-400); font-size: var(--fs-xs); font-weight: 800; }.appearance-footer .btn { padding: 9px 13px; border: 2px solid var(--c-amber-200); border-radius: 9px; background: var(--gold); color: var(--c-amber-50); box-shadow: 2px 2px 0 var(--c-gray-950); font-size: var(--fs-xs); font-weight: 950; }
+.appearance-footer { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 12px; border-top: 2px solid var(--c-blue-700); }.appearance-footer span { color: var(--c-blue-400); font-size: var(--fs-xs); font-weight: 800; }.appearance-footer .btn { padding: 9px 13px; border: 2px solid var(--c-amber-200); border-radius: 9px; background: rgb(150, 100, 22); color: var(--c-amber-50); box-shadow: 2px 2px 0 var(--c-gray-950); font-size: var(--fs-xs); font-weight: 950; } /* 2026/12/07: 金地+明文字は約2.7:1だったため暗い金へ */
 .audio-setting-row { display: grid; grid-template-columns: 55px 1fr 42px; align-items: center; gap: 10px; margin-top: 15px; padding: 13px; border: 2px solid var(--c-blue-700); border-radius: 10px; background: rgba(255,255,255,.06); color: var(--c-amber-50); font-size: 12px; font-weight: 950; }.audio-setting-row input { accent-color: var(--c-amber-200); }.audio-setting-row output { color: var(--c-amber-200); font-size: var(--fs-xs); text-align: right; }.audio-settings-close { display: block; margin: 18px auto 0; padding: 8px 22px; border: 2px solid var(--c-amber-200); border-radius: 9px; background: var(--c-violet-950); color: var(--c-amber-50); box-shadow: 2px 2px 0 var(--c-gray-950); font-weight: 900; }
 @media (max-width: 560px) { #appearance-box, #audio-settings-box { width: calc(100vw - 16px); padding: 16px; }.appearance-body { grid-template-columns: 1fr; gap: 10px; }.appearance-stage { min-height: clamp(190px, 34vh, 270px); }.appearance-choice-thumb { width: 70px; height: 70px; }.appearance-footer { align-items: stretch; flex-direction: column; text-align: center; }.appearance-footer .btn { width: 100%; } }
 /* スマホ横向きなど、高さが足りない画面: 見出しを小さくし、プレビューを左に置いたまま、全体が画面に収まるよう詰める */
@@ -2781,7 +2806,8 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
 }
 .adventure-badge {
   display: inline-block;
-  background: linear-gradient(180deg, var(--blue), var(--item));
+  /* 2026/12/07: 白文字で4.5:1を満たすよう上端の青を暗くした (--blue のままでは約2.6:1) */
+  background: linear-gradient(180deg, rgb(43,124,180), var(--item));
   color: var(--white);
   font-size: 15px;
   font-weight: 900;
@@ -2798,7 +2824,8 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   gap: 8px;
 }
 #stage-select-status-hud .hud-pill {
-  background: rgba(79, 62, 43, 0.82);
+  /* 2026/12/07: 明るい地の上でも白文字・数字が4.5:1を超えるよう濃くした */
+  background: rgba(56, 42, 28, 0.94);
   backdrop-filter: blur(4px);
   color: var(--white);
   font-size: 12px;
@@ -3008,12 +3035,18 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
 .stage-list-item.undiscovered:not(.selected) {
   background: linear-gradient(180deg, var(--c-slate-300) 0%, var(--c-slate-500) 100%);
 }
+/* 2026/12/07: 未発見の「？？？」は暗い文字のままで約3.1:1だったため、ロック中と同じ明色へ */
+.stage-list-item.undiscovered:not(.selected) .stage-item-text {
+  color: rgb(248,250,252);
+  text-shadow: 1px 1px 0 rgba(15,23,42,.45);
+}
 .stage-list-item .stage-item-check.current-check {
   background: var(--c-orange-400b);
 }
 
 .stage-list-item.locked {
-  background: linear-gradient(180deg, rgb(100,116,139) 0%, rgb(51,65,85) 100%);
+  /* 2026/12/07: 白文字で4.5:1を満たすよう上端を暗くした (旧100,116,139 は約4.5:1ちょうど) */
+  background: linear-gradient(180deg, rgb(88,103,126) 0%, rgb(51,65,85) 100%);
   border-color: rgb(148,163,184);
   box-shadow: 0 3px 8px rgba(15,23,42,.28), inset 0 1px 0 rgba(255,255,255,.28);
   color: rgb(241,245,249);
@@ -4166,7 +4199,7 @@ body.decoration-editing #mobile-controls { display: none !important; }
 .decoration-picker-card.owned { background: var(--green); }
 .decoration-picker-card.unowned { background: var(--cream); opacity: .72; }
 .decoration-picker-foot { display: flex; justify-content: flex-end; gap: 7px; margin-top: 8px; }
-#btn-decoration-shop { background: var(--gold); }
+#btn-decoration-shop { background: rgb(150, 100, 22); } /* 2026/12/07: 金地+白文字は約2.9:1だったため暗い金へ */
 
 .decoration-placement-panel {
   position: fixed;
@@ -4613,6 +4646,7 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
 #cooking-modal.is-cooking-scene .modal-title,
 #cooking-modal.is-cooking-scene .cooking-status,
 #cooking-modal.is-cooking-scene .cooking-help,
+#cooking-modal.is-cooking-scene #cooking-tabs,
 #cooking-modal.is-cooking-scene #cooking-flow,
 #cooking-modal.is-cooking-scene #cooking-list,
 #cooking-modal.is-cooking-scene #btn-cooking-close { display: none !important; }
@@ -4624,7 +4658,7 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
 .cooking-status { margin: 0 0 8px; font-size: 12px; font-weight: 800; color: var(--plum); }
 .cooking-help { margin: 0 0 12px; font-size: var(--fs-xs); color: var(--c-gray-700); }
 #cooking-flow { display: flex; align-items: center; justify-content: center; gap: 5px; margin: 0 auto 10px; color: var(--c-amber-600); font-size: var(--fs-xs); font-weight: 900; }
-#cooking-flow i { color: var(--c-amber-400b); font-style: normal; font-size: 15px; }
+#cooking-flow i { color: var(--c-brown-700); font-style: normal; font-size: 15px; } /* 2026/12/07: 矢印が明るい地で約2.1:1だったため濃色へ */
 #cooking-flow span { padding: 4px 7px; border: 1px solid rgba(155,106,55,.24); border-radius: 999px; background: rgba(255,255,255,.45); white-space: nowrap; }
 #cooking-flow[data-phase="1"] span[data-flow="1"], #cooking-flow[data-phase="2"] span[data-flow="2"], #cooking-flow[data-phase="3"] span[data-flow="3"] { border-color: var(--c-amber-400b); background: var(--c-amber-100b); color: var(--c-brown-700); box-shadow: 0 2px 0 rgba(142,76,39,.14); }
 #cooking-flow[data-phase="2"] span[data-flow="1"] { opacity: .65; }
@@ -5778,7 +5812,8 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
 }
 
 /* 金の宝箱の特別演出 (2026/12/03 追加): 中身のアイコンが画面中央に大きくポップする。
-   pointer-events: none で操作は止めないので、後ろで出る会話・クリア画面の流れはそのまま。
+   pointer-events: none で操作は止めない。2026/12/07 変更: 発表はバナー1つに絞り、
+   発表中は常時UIを薄くし、会話は発表後に始める (story.ts のガード)。
    全体の表示は約1.75秒(JS側のタイマーと合わせる)。色は :root の金系変数だけを使う */
 #golden-chest-fx {
   position: fixed;
@@ -5853,20 +5888,19 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
   25% { opacity: 1; }
   100% { opacity: 0; transform: translate(calc(-50% + var(--dx, 0px)), calc(-50% + var(--dy, 0px))) scale(1.1) rotate(40deg); }
 }
-#golden-chest-fx-name {
-  margin-top: 12px;
-  padding: 4px 16px;
-  font-size: var(--fs-lg);
-  font-weight: 900;
-  color: var(--c-amber-100);
-  background: var(--scrim-strong);
-  border: 2px solid var(--c-amber-300);
-  border-radius: 999px;
-  animation: goldenChestFxNameIn 0.4s ease-out 0.12s both;
+/* 2026/12/07 変更(実機報告「どちらか一つに絞った方がいい」): 名前の帯は
+   バナーの大きな文字と重複するため廃止。名前はバナーで読ませる */
+/* 発表中は常時UI(パーティパネル・スティック・はなすボタン)を薄くして
+   バナーと重ねない。発表が終われば戻る (body.gold-chest-presenting は
+   showGoldenChestFx が付け外しする) */
+#party-panel, #mobile-controls, #mobile-action {
+  transition: opacity 0.25s ease;
 }
-@keyframes goldenChestFxNameIn {
-  from { opacity: 0; transform: translateY(8px); }
-  to { opacity: 1; transform: translateY(0); }
+body.gold-chest-presenting #party-panel,
+body.gold-chest-presenting #mobile-controls,
+body.gold-chest-presenting #mobile-action {
+  opacity: 0;
+  pointer-events: none;
 }
 /* 「○○を手に入れた！」の大きな発表バナー (2026/12/06 追加): 電波人間の動画を手本に、
    開封の瞬間を「ごほうびの瞬間」として下部に大きく出す。演出全体の寿命(1.75秒)に追随する */
@@ -5940,6 +5974,11 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
   border: 2px solid var(--c-amber-300);
   border-radius: 999px;
   animation: goldenChestFxNameIn 0.4s ease-out 0.25s both;
+}
+/* ステージ名の帯の入り方 (金の宝箱の名前帯で使っていたものを流用) */
+@keyframes goldenChestFxNameIn {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 .scc-skip-hint {
   position: absolute;
@@ -8204,7 +8243,9 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   font-weight: 900;
   color: var(--c-red-600);
   letter-spacing: 3px;
-  text-shadow: 0 0 24px rgba(230, 57, 70, 0.6), 3px 3px 0 var(--c-red-950);
+  /* 2026/12/07: 明るい背景でも読めるよう輪郭の影を四方へ足した */
+  text-shadow: 0 0 24px rgba(230, 57, 70, 0.6), 3px 3px 0 var(--c-red-950), -2px -2px 0 var(--c-red-950),
+               2px -2px 0 var(--c-red-950), -2px 2px 0 var(--c-red-950), 0 6px 12px rgba(0,0,0,0.6);
 }
 .game-over-desc {
   font-size: 15px;
@@ -8212,6 +8253,8 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   color: var(--c-gray-300);
   letter-spacing: 2px;
   margin-top: 10px;
+  /* 2026/12/07: 影が無く明るい背景で消えていたため影を足した */
+  text-shadow: 0 1px 6px rgba(0,0,0,0.85), 1px 1px 0 rgba(0,0,0,0.6);
 }
 
 /* =========================================================
@@ -10216,7 +10259,8 @@ body:has(#battle-overlay[style*="flex"]) #toast {
 #balanced-nutrition-burst strong { display: block; font-size: clamp(17px, 4vw, 27px); letter-spacing: .06em; }
 #balanced-nutrition-burst small { display: block; margin-top: 4px; font-size: var(--fs-xs); }
 .balanced-nutrition-slots { display: flex; justify-content: center; gap: 7px; margin-top: 7px; }
-.balanced-nutrition-slots span { display: grid; place-items: center; width: 25px; height: 25px; border: 2px solid var(--c-amber-50b); border-radius: 6px; background: var(--light); color: var(--white); font-size: var(--fs-xs); font-weight: 900; }
+/* 2026/12/07: 光属性色 (--light) の地に白文字だと約3.8:1だったため、地を暗い琥珀色へ */
+.balanced-nutrition-slots span { display: grid; place-items: center; width: 25px; height: 25px; border: 2px solid var(--c-amber-50b); border-radius: 6px; background: rgb(146, 98, 0); color: var(--white); font-size: var(--fs-xs); font-weight: 900; }
 
 /* ボックスの一覧は顔と状態・操作を優先し、数値はステータス画面へ集約する */
 .denpa-tab-box .denpa-detail-stats { display: none; }
@@ -12454,9 +12498,10 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
 #battle-nutrition-feedback .battle-nutrition-slot .slot-el { font-size: 12px; color: rgb(255, 214, 102); }
 #battle-nutrition-feedback .battle-nutrition-slot.empty {
   border-style: dashed;
-  border-color: rgba(255, 255, 255, .18);
+  border-color: rgba(255, 255, 255, .3);
   background: transparent;
-  color: rgba(255, 255, 255, .35);
+  /* 2026/12/07: 「―」が約3.8:1だったため濃くした (押せる空きスロットなので読める濃さにする) */
+  color: rgba(255, 255, 255, .58);
   cursor: pointer;
   /* 2026/12/02 修正: ここが押せない設定だと、タップがパネルをすり抜けて
      戦闘画面の「タップでこうげき」に届き、空きスロットを押しただけでふつうの攻撃が出ていた。
@@ -12691,7 +12736,7 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
 .normal-all-out-trigger.is-unavailable:hover,
 .normal-all-out-trigger.is-unavailable:active {
   background: rgb(92, 78, 70);
-  color: rgb(200, 190, 180);
+  color: rgb(218, 208, 198); /* 2026/12/07: 約4.4:1から4.5:1以上へ */
   transform: none;
   cursor: not-allowed;
 }
@@ -13060,7 +13105,7 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
 #battle-nutrition-feedback .battle-nutrition-slot.empty {
   border: 0;
   background: repeating-linear-gradient(135deg, rgba(255, 255, 255, .08) 0 4px, transparent 4px 8px);
-  color: rgba(255, 255, 255, .4);
+  color: rgba(255, 255, 255, .58); /* 2026/12/07: 「―」が約3.8:1だったため濃くした */
 }
 #battle-nutrition-feedback .battle-nutrition-slot.is-weakness { border: 0 !important; box-shadow: inset 0 3px 0 var(--c-amber-200); }
 #battle-nutrition-feedback .battle-nutrition-slot .slot-order {
@@ -13119,10 +13164,12 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
 #battle-nutrition-feedback .nutrition-all-out-trigger:not(.is-unavailable),
 #battle-nutrition-feedback .nutrition-all-out-trigger.is-combo:not(.is-unavailable) { background: var(--red); box-shadow: none; }
 #battle-nutrition-feedback .nutrition-all-out-trigger.is-weak-hit:not(.is-unavailable) { box-shadow: inset 0 -4px 0 var(--c-amber-200); }
-#battle-nutrition-feedback .nutrition-all-out-trigger:not(.is-unavailable):hover { background: var(--c-red-500); }
+/* 2026/12/07: ホバー時の赤 (--c-red-500) は白文字で約3.3:1だったため、少しだけ明るい赤に留める */
+#battle-nutrition-feedback .nutrition-all-out-trigger:not(.is-unavailable):hover { background: rgb(208, 58, 46); }
 #battle-nutrition-feedback .nutrition-all-out-trigger:not(.is-unavailable):active { transform: translateY(2px); }
-#battle-nutrition-feedback .normal-all-out-trigger:not(.is-unavailable) { background: rgba(255, 255, 255, .2); }
-#battle-nutrition-feedback .normal-all-out-trigger:not(.is-unavailable):hover { background: rgba(255, 255, 255, .3); }
+/* 2026/12/07: 白文字が地の明るさに左右されないよう、半透明の白から濃い灰黒の単色へ */
+#battle-nutrition-feedback .normal-all-out-trigger:not(.is-unavailable) { background: rgb(84, 72, 64); }
+#battle-nutrition-feedback .normal-all-out-trigger:not(.is-unavailable):hover { background: rgb(102, 88, 78); }
 #battle-nutrition-feedback .btn-cap {
   display: inline-flex;
   align-items: center;
@@ -14278,9 +14325,9 @@ body.field-ui-blocked #orientation-hint {
   .shop-dialogue,
   #shop-dialogue, #diamond-shop-dialogue, #fusion-shop-dialogue { width: min(640px, 80vw); font-size: 13.5px; }
   .shop-list-panel { width: min(900px, 94vw); padding: 18px 20px; }
-  #shop-list-panel { max-height: 50vh; }
-  #diamond-shop-list-panel { max-height: 50vh; }
-  #fusion-shop-list-panel { max-height: 60vh; }
+  #shop-list-panel { max-height: 36vh; }
+  #diamond-shop-list-panel { max-height: 36vh; }
+  #fusion-shop-list-panel { max-height: 46vh; }
   #item-shop-list {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));

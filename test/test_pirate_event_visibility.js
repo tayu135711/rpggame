@@ -250,6 +250,15 @@ check('島を出ると宝箱の参照が消える', /eventGardenChest = null;/.t
       if (spots.some(s => Math.hypot(p.x - s[0], p.z - s[1]) < 3.2)) { ok = false; break; }
     }
     check('宝箱はNPC・施設から離れた開けた場所に出る(50回)', ok);
+    // フォールバック位置も同じ条件を満たすこと (2026/12/07: 旧 {0,-4} は半径4で条件外だった)
+    const fb = pickSrc.match(/return \{ x: (-?[\d.]+), z: (-?[\d.]+) \};/);
+    let fbOk = false;
+    if (fb) {
+      const fx = parseFloat(fb[1]); const fz = parseFloat(fb[2]);
+      const fr = Math.hypot(fx, fz);
+      fbOk = fr >= 5.5 && fr <= 14.01 && !spots.some(s => Math.hypot(fx - s[0], fz - s[1]) < 3.2);
+    }
+    check('宝箱のフォールバック位置も条件を満たす', fbOk);
   }
 }
 {

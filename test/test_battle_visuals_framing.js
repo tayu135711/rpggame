@@ -1,0 +1,135 @@
+/* =========================================================
+   戦闘まわりの見た目3件の回帰テスト (2026/12/07 追加)
+
+   実機報告:
+   1. 攻撃力↑の頭上アイコン(🔺)が大きく浮いて見えた
+      → アイコンのワールド寸法が小さいこと・頭のすぐ上にあることを固定する
+   2. 味方が画面端で切れた / ステージ11のボスが暗くて見えなかった
+      → コマンドカメラで味方の列全体が横に収まること、
+        ステージ11の戦闘ライトが「ボスが見える」明るさ以上であることを固定する
+   (3. タケオの顔はモデル描画の目視確認で扱うため、ここでは数値の固定のみ)
+   ========================================================= */
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+const { loadActualFunction } = require('./actual_logic_loader');
+
+const readSrc = (rel) => fs.readFileSync(path.join(__dirname, '..', rel), 'utf8');
+
+/* ---------- 1. 頭上アイコンの寸法と位置 ---------- */
+const sceneSrc = readSrc('js/battle-scene.ts');
+const sizeMatch = sceneSrc.match(/STATUS_OVERHEAD_ICON_WORLD_SIZE\s*=\s*([\d.]+)/);
+const gapMatch = sceneSrc.match(/STATUS_OVERHEAD_ICON_CENTER_GAP\s*=\s*([\d.]+)/);
+assert(sizeMatch && gapMatch, '頭上アイコンの寸法定数が見つかる');
+const ICON_WORLD_SIZE = Number(sizeMatch[1]);
+const ICON_CENTER_GAP = Number(gapMatch[1]);
+// 旧仕様はワールド0.5で、味方(高さ1前後)の半分近くあり宙に浮く図形に見えた
+assert(ICON_WORLD_SIZE <= 0.3, `頭上アイコンはワールド0.3以下(現在 ${ICON_WORLD_SIZE})`);
+assert(ICON_CENTER_GAP - ICON_WORLD_SIZE / 2 <= 0.12, 'アイコン下端と頭の隙間は0.12以下(頭のすぐ上)');
+
+const iconLayout = loadActualFunction('js/battle-scene.ts', 'computeStatusOverheadIconLayout', {
+  STATUS_OVERHEAD_ICON_WORLD_SIZE: ICON_WORLD_SIZE,
+  STATUS_OVERHEAD_ICON_CENTER_GAP: ICON_CENTER_GAP,
+}).invoke;
+
+for (const base of [0.52, 0.68, 0.8, 1.4, 2.4]) {
+  const topY = 1.1;
+  const { scale, y } = iconLayout(base, topY);
+  const worldSize = scale * base;
+  const gap = (y - topY) * base - worldSize / 2;
+  assert(Math.abs(worldSize - ICON_WORLD_SIZE) < 1e-9, `base=${base}: ワールド寸法が一定(${worldSize})`);
+  assert(gap > 0.02 && gap < 0.12, `base=${base}: 頭との隙間が小さい(${gap.toFixed(3)})`);
+}
+
+/* ---------- 2a. コマンドカメラで味方の列が収まる ---------- */
+const horizontalTan = loadActualFunction('js/battle-camera.ts', 'battleHorizontalTan').invoke;
+const rowExtentOf = loadActualFunction('js/battle-camera.ts', 'battleAllyRowExtent').invoke;
+const requiredDistance = loadActualFunction('js/battle-camera.ts', 'battleRequiredAllyPlaneDistance', {
+  battleHorizontalTan: horizontalTan,
+}).invoke;
+const frameCommand = loadActualFunction('js/battle-camera.ts', 'calculateBattleCommandCameraTargets', {
+  NORMAL_ENEMY_HEIGHT_BASELINE: 1.6,
+  NORMAL_ENEMY_SPAN_BASELINE: 2.2,
+  battleRequiredAllyPlaneDistance: requiredDistance,
+}).invoke;
+
+assert.strictEqual(rowExtentOf(1), 0.5, '味方1人の列の広がりは0.5');
+assert(Math.abs(rowExtentOf(5) - 2.34) < 1e-9, '味方5人の列の広がりは2.34');
+assert(rowExtentOf(6) > rowExtentOf(5) && rowExtentOf(5) > rowExtentOf(4), '人数が増えるほど列は広がる');
+
+/** 味方の列の面(z=allyZ)で、列の端 x が画面のどこ(NDC)に来るかを返す */
+function ndcAtAllyPlane(frame, allyZ, aspect, x) {
+  const camZ = frame.position.z;
+  const t = (camZ - allyZ) / (camZ - frame.look.z);
+  const centerX = frame.position.x + (frame.look.x - frame.position.x) * t;
+  const halfWidth = (camZ - allyZ) * horizontalTan(aspect);
+  return (x - centerX) / halfWidth;
+}
+
+const allyZ = -0.1;
+for (const allyCount of [1, 2, 3, 4, 5, 6]) {
+  const extent = rowExtentOf(allyCount);
+  const spacing = Math.min(1.05, 4.6 / allyCount);
+  for (const aspect of [1.33, 1.6, 1.78, 2.16]) {
+    for (let i = 0; i < allyCount; i++) {
+      const allyX = (i - (allyCount - 1) / 2) * spacing;
+      for (const enemy of [
+        { y: 0.8, z: -2.5, h: 1.6, span: 1.8 },   // 通常の敵
+        { y: 1.2, z: -3.3, h: 2.35, span: 2.15 }, // ボス(カニロード級)
+      ]) {
+        const frame = frameCommand(allyX, allyZ, 0, enemy.y, enemy.z, enemy.h, enemy.span, extent, aspect);
+        const left = ndcAtAllyPlane(frame, allyZ, aspect, -extent);
+        const right = ndcAtAllyPlane(frame, allyZ, aspect, extent);
+        assert(left >= -1.0 && right <= 1.0,
+          `味方${allyCount}人 aspect=${aspect} actor=${allyX.toFixed(2)} enemyH=${enemy.h}: 列の端が画面内(left=${left.toFixed(2)}, right=${right.toFixed(2)})`);
+      }
+    }
+  }
+}
+
+// 味方が少なく通常の敵なら、従来の肩越しの画のまま(距離が変わらない)
+const ordinary = frameCommand(0, -0.1, 0, 0.8, -2.5, 1.6, 1.8);
+assert.strictEqual(ordinary.position.z, 1.75, '通常の敵・味方1人では従来の距離のまま');
+assert(ordinary.position.x > 0.8, '肩越しの横位置も従来どおり');
+
+/* ---------- 2b. ステージ11の戦闘ライトが「ボスが見える」明るさ ---------- */
+function parseTheme(src, stageNo) {
+  const tableStart = src.indexOf('const STAGE_SKY_THEMES');
+  assert(tableStart >= 0, 'STAGE_SKY_THEMES が見つかる');
+  const m = src.slice(tableStart).match(new RegExp(`\\n\\s*${stageNo}:\\s*\\{([^}]*)\\}`));
+  assert(m, `ステージ${stageNo}のテーマが見つかる`);
+  const body = m[1];
+  const get = (key) => {
+    const mm = body.match(new RegExp(`${key}:\\s*('([^']*)'|[\\d.]+)`));
+    assert(mm, `ステージ${stageNo}の ${key} が見つかる`);
+    return mm[2] !== undefined ? mm[2] : Number(mm[1]);
+  };
+  return {
+    skyTop: get('skyTop'), skyHorizon: get('skyHorizon'),
+    hemiSky: get('hemiSky'), hemiGround: get('hemiGround'), hemiIntensity: get('hemiIntensity'),
+    sunColor: get('sunColor'), sunIntensity: get('sunIntensity'),
+    groundOpacity: body.includes('groundOpacity') ? get('groundOpacity') : 0.9,
+  };
+}
+function luminance(hex) {
+  const n = parseInt(hex.slice(1), 16);
+  const r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+  return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+}
+function effectiveLight(theme) {
+  return theme.hemiIntensity * luminance(theme.hemiSky) + theme.sunIntensity * luminance(theme.sunColor);
+}
+
+const theme11 = parseTheme(sceneSrc, 11);
+const theme5 = parseTheme(sceneSrc, 5);
+const light11 = effectiveLight(theme11);
+const light5 = effectiveLight(theme5);
+// 旧仕様は約0.10で、ボスがほぼシルエットでしか見えなかった
+assert(light11 >= 0.45, `ステージ11の実効光量が0.45以上(現在 ${light11.toFixed(2)})`);
+assert(light11 < light5, `ステージ11はステージ5より暗いまま(11=${light11.toFixed(2)}, 5=${light5.toFixed(2)})`);
+// 深淵の個性(漆黒の空・闇の地面)は変えない
+assert.strictEqual(theme11.skyTop, '#120a1a', 'ステージ11の空の色は変えない');
+assert.strictEqual(theme11.skyHorizon, '#2a1040', 'ステージ11の地平線の色は変えない');
+assert.strictEqual(theme11.groundOpacity, 0.15, 'ステージ11の地面の不透明度は変えない');
+
+console.log('test_battle_visuals_framing: OK');

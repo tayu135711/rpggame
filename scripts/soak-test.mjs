@@ -202,7 +202,20 @@ await page.goto(BASE + 'index.html', { waitUntil: 'domcontentloaded', timeout: 3
   }
 }
 await sleep(500);
-await page.click('#btn-appearance-start');
+/* 実クリック優先、混雑で可視判定が通らない場合は DOMクリックへ
+   フォールバックしながら、タイトルが閉じるまで繰り返す (2026/12/07) */
+{
+  const t0 = Date.now();
+  for (;;) {
+    if (Date.now() - t0 > 300000) throw new Error('「この見た目ではじめる」を押せない');
+    const closed = await page.evaluate(() => typeof titleScreenOpen !== 'undefined' && !titleScreenOpen).catch(() => false);
+    if (closed) break;
+    await page.click('#btn-appearance-start', { timeout: 15000 }).catch(async () => {
+      await page.evaluate(() => document.getElementById('btn-appearance-start')?.click()).catch(() => {});
+    });
+    await sleep(1500);
+  }
+}
 /* タイトルが実際に閉じる (titleScreenOpen=false) まで待つ。これが本当の開始条件。 */
 {
   const t0 = Date.now();

@@ -696,7 +696,14 @@ async function driveBattle(page, size, choose, timeout = 180000, opts = {}) {
       if (lateVictory) { if (opts.onVictory) await opts.onVictory().catch(() => {}); await tap(page, size, '#btn-battle-victory-close', { wait: 600 }).catch(() => {}); return 'victory'; }
       return 'ended';
     }
-    if (snap.dialogue) { lastProgressAt = Date.now(); const c = await centerOf(page, '#dialogue-box').catch(() => null); if (c) await tapPoint(page, size, c.x, c.y); await sleep(350); continue; }
+    if (snap.dialogue) {
+      lastProgressAt = Date.now();
+      /* 選択肢が出ている間はボックスのタップでは進まないため、選択肢(普通)を押す */
+      const choice = await ev(page, () => { const btns = [...document.querySelectorAll('#dialogue-choice-options .dialogue-choice-btn')].filter(b => b.getBoundingClientRect().height > 0); const b = btns[1] || btns[0]; if (!b) return null; const r = b.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }).catch(() => null);
+      if (choice) await tapPoint(page, size, choice.x, choice.y);
+      else { const c = await centerOf(page, '#dialogue-box').catch(() => null); if (c) await tapPoint(page, size, c.x, c.y); }
+      await sleep(350); continue;
+    }
     if (snap.cmdReady) lastProgressAt = Date.now();
     /* 進捗が止まったら、宝箱演出の早送り等のために画面中央をタップし、見えているモーダルのボタンを押す */
     if (Date.now() - lastProgressAt > 60000) {

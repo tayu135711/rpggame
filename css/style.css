@@ -5711,7 +5711,8 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
 }
 
 /* 金の宝箱の特別演出 (2026/12/03 追加): 中身のアイコンが画面中央に大きくポップする。
-   pointer-events: none で操作は止めないので、後ろで出る会話・クリア画面の流れはそのまま。
+   pointer-events: none で操作は止めない。2026/12/07 変更: 発表はバナー1つに絞り、
+   発表中は常時UIを薄くし、会話は発表後に始める (story.ts のガード)。
    全体の表示は約1.75秒(JS側のタイマーと合わせる)。色は :root の金系変数だけを使う */
 #golden-chest-fx {
   position: fixed;
@@ -5786,20 +5787,19 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
   25% { opacity: 1; }
   100% { opacity: 0; transform: translate(calc(-50% + var(--dx, 0px)), calc(-50% + var(--dy, 0px))) scale(1.1) rotate(40deg); }
 }
-#golden-chest-fx-name {
-  margin-top: 12px;
-  padding: 4px 16px;
-  font-size: var(--fs-lg);
-  font-weight: 900;
-  color: var(--c-amber-100);
-  background: var(--scrim-strong);
-  border: 2px solid var(--c-amber-300);
-  border-radius: 999px;
-  animation: goldenChestFxNameIn 0.4s ease-out 0.12s both;
+/* 2026/12/07 変更(実機報告「どちらか一つに絞った方がいい」): 名前の帯は
+   バナーの大きな文字と重複するため廃止。名前はバナーで読ませる */
+/* 発表中は常時UI(パーティパネル・スティック・はなすボタン)を薄くして
+   バナーと重ねない。発表が終われば戻る (body.gold-chest-presenting は
+   showGoldenChestFx が付け外しする) */
+#party-panel, #mobile-controls, #mobile-action {
+  transition: opacity 0.25s ease;
 }
-@keyframes goldenChestFxNameIn {
-  from { opacity: 0; transform: translateY(8px); }
-  to { opacity: 1; transform: translateY(0); }
+body.gold-chest-presenting #party-panel,
+body.gold-chest-presenting #mobile-controls,
+body.gold-chest-presenting #mobile-action {
+  opacity: 0;
+  pointer-events: none;
 }
 /* 「○○を手に入れた！」の大きな発表バナー (2026/12/06 追加): 電波人間の動画を手本に、
    開封の瞬間を「ごほうびの瞬間」として下部に大きく出す。演出全体の寿命(1.75秒)に追随する */
@@ -5873,6 +5873,11 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
   border: 2px solid var(--c-amber-300);
   border-radius: 999px;
   animation: goldenChestFxNameIn 0.4s ease-out 0.25s both;
+}
+/* ステージ名の帯の入り方 (金の宝箱の名前帯で使っていたものを流用) */
+@keyframes goldenChestFxNameIn {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 .scc-skip-hint {
   position: absolute;

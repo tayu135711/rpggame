@@ -33,17 +33,28 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 let chromium;
 ({ chromium } = await import('playwright-core'));
 const CHROME = process.env.CHROME_PATH || `${process.env.HOME}/.cache/ms-playwright/chromium-1248/chrome-linux64/chrome`;
-const browser = await chromium.launch({
-  headless: true,
-  executablePath: CHROME,
-  args: [
-    '--use-gl=swiftshader', '--enable-unsafe-swiftshader',
-    '--disable-dev-shm-usage', '--no-sandbox', '--disable-extensions', '--mute-audio',
-    '--js-flags=--max-old-space-size=768',
-  ],
-});
+let browser = null;
+for (let attempt = 1; attempt <= 5 && !browser; attempt++) {
+  try {
+    browser = await chromium.launch({
+      headless: true,
+      executablePath: CHROME,
+      timeout: 300000,
+      args: [
+        '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader',
+        '--disable-dev-shm-usage', '--no-sandbox', '--disable-extensions', '--mute-audio',
+        '--renderer-process-limit=1',
+        '--js-flags=--max-old-space-size=768',
+      ],
+    });
+  } catch (e) {
+    console.log(`[launch] attempt ${attempt} failed: ${String(e).slice(0, 120)}`);
+    await sleep(5000);
+  }
+}
+if (!browser) throw new Error('ブラウザが起動しない');
 await mkdir(OUT, { recursive: true });
-const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+const page = await browser.newPage({ viewport: { width: 844, height: 390 } });
 await page.route('https://fonts.googleapis.com/**', (r) => r.abort());
 await page.route('https://fonts.gstatic.com/**', (r) => r.abort());
 await page.addInitScript(() => {
@@ -52,6 +63,7 @@ await page.addInitScript(() => {
       renderScale: '0.75', shadow: 'off', bloom: 'off', look: 'off', fpsLimit: 0,
     }));
   } catch (e) { /* noop */ }
+  /* 注意: requestAnimationFrame を差し替えるとゲームの起動が止まるため使わない */
 });
 page.on('pageerror', e => console.log('[pageerror]', String(e).slice(0, 200)));
 page.on('crash', () => console.log('[page crash]'));
@@ -59,9 +71,18 @@ const ev = async (fn, arg) => {
   try {
     return await Promise.race([
       page.evaluate(fn, arg),
-      sleep(90000).then(() => { throw new Error('evaluate timeout'); }),
+      sleep(20000).then(() => { throw new Error('evaluate timeout'); }),
     ]);
   } catch (e) { console.log('[ev]', String(e).slice(0, 160)); return undefined; }
+};
+/* 重い処理(ステージ生成・格子探索)用の長めの待ち */
+const evLong = async (fn, arg) => {
+  try {
+    return await Promise.race([
+      page.evaluate(fn, arg),
+      sleep(180000).then(() => { throw new Error('evaluate timeout(long)'); }),
+    ]);
+  } catch (e) { console.log('[evLong]', String(e).slice(0, 160)); return undefined; }
 };
 
 const results = [];
@@ -71,9 +92,10 @@ function check(name, ok, detail = '') {
 }
 
 console.log('goto', BASE);
-await page.goto(BASE + 'index.html', { waitUntil: 'domcontentloaded', timeout: 600000 });
+await page.goto(BASE + 'index.html', { waitUntil: 'commit', timeout: 300000 }).catch((e) => console.log('[goto]', String(e).slice(0, 120)));
 {
   const t0 = Date.now();
+  let tries = 0;
   for (;;) {
     if (Date.now() - t0 > 900000) throw new Error('タイトルが操作可能にならない');
     const s = await ev(() => {
@@ -81,18 +103,21 @@ await page.goto(BASE + 'index.html', { waitUntil: 'domcontentloaded', timeout: 6
       return { btn: !!btn, scripts: typeof showDialogue === 'function' };
     });
     if (s && s.btn && s.scripts) break;
-    await sleep(2000);
+    if (++tries % 10 === 0) console.log('[load] waiting tries=' + tries);
+    await sleep(1500);
   }
+  console.log('[load] ready');
 }
 await sleep(2000);
-await ev(() => document.getElementById('btn-title-new')?.click());
+await evLong(() => document.getElementById('btn-title-new')?.click());
 for (let i = 0; i < 60; i++) {
-  const shown = await ev(() => {
+  const shown = await evLong(() => {
     const m = document.getElementById('appearance-modal');
     return !!m && (m.classList.contains('show') || m.style.display === 'flex' || m.style.display === 'block');
   });
   if (shown) break;
-  await ev(() => {
+  if (i > 0 && i % 5 === 0) await evLong(() => document.getElementById('btn-title-new')?.click());
+  await evLong(() => {
     if (typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen) {
       const btns = Array.from(document.querySelectorAll('#confirm-dialog button, .confirm-dialog button'));
       const yes = btns.find(b => /はい|OK|はじめる|すすむ/.test(b.textContent || '')) || btns[0];
@@ -101,9 +126,9 @@ for (let i = 0; i < 60; i++) {
   });
   await sleep(500);
 }
-await ev(() => document.getElementById('btn-appearance-start')?.click());
+await evLong(() => document.getElementById('btn-appearance-start')?.click());
 for (let i = 0; i < 90; i++) {
-  const closed = await ev(() => typeof titleScreenOpen !== 'undefined' && !titleScreenOpen);
+  const closed = await evLong(() => typeof titleScreenOpen !== 'undefined' && !titleScreenOpen);
   if (closed) break;
   await sleep(500);
 }
@@ -111,13 +136,14 @@ await sleep(1000);
 {
   const t0 = Date.now();
   for (;;) {
-    if (Date.now() - t0 > 300000) throw new Error('導入が終わらない');
-    const s = await ev(() => ({
+    if (Date.now() - t0 > 600000) throw new Error('導入が終わらない');
+    const s = await evLong(() => ({
       cut: typeof openingCutscenePlaying !== 'undefined' ? openingCutscenePlaying : null,
       dlg: typeof dialogueOpen !== 'undefined' ? dialogueOpen : false,
       island: typeof islandPlayer !== 'undefined' && !!islandPlayer,
     }));
-    if (s.dlg) { await ev(() => { if (typeof window.advanceDialogue === 'function') window.advanceDialogue(); }); await sleep(120); continue; }
+    if (!s) { await sleep(1000); continue; } // ナビゲーション等で評価が失敗したら再試行
+    if (s.dlg) { await evLong(() => { if (typeof window.advanceDialogue === 'function') window.advanceDialogue(); }); await sleep(120); continue; }
     if (!s.cut && s.island && Date.now() - t0 > 5000) break;
     await sleep(400);
   }
@@ -128,18 +154,18 @@ await sleep(600);
 console.log('boot ok');
 
 /* ステージ4へ入る */
-await ev(() => { window.setupStage4(); });
+await evLong(() => { window.setupStage4(); });
 await sleep(3000);
 for (let i = 0; i < 40; i++) {
-  const dlg = await ev(() => typeof dialogueOpen !== 'undefined' ? dialogueOpen : false);
+  const dlg = await evLong(() => typeof dialogueOpen !== 'undefined' ? dialogueOpen : false);
   if (!dlg) break;
-  await ev(() => { if (typeof window.advanceDialogue === 'function') window.advanceDialogue(); });
+  await evLong(() => { if (typeof window.advanceDialogue === 'function') window.advanceDialogue(); });
   await sleep(150);
 }
-await ev(() => { if (typeof closeAllVisibleOverlays === 'function') closeAllVisibleOverlays(); });
+await evLong(() => { if (typeof closeAllVisibleOverlays === 'function') closeAllVisibleOverlays(); });
 await sleep(800);
 
-const stageState = await ev(() => ({
+const stageState = await evLong(() => ({
   stageNo: typeof currentStageNo !== 'undefined' ? currentStageNo : null,
   mode: typeof currentMapMode !== 'undefined' ? currentMapMode : null,
   player: window.player ? { x: window.player.position.x, z: window.player.position.z } : null,
@@ -157,7 +183,7 @@ const entranceObstacles = await ev(() => {
 console.log('橋の出入口付近の障害物:', JSON.stringify(entranceObstacles));
 
 /* 格子探索: 本体の判定そのままで南→北・北→南・各到達点を確認する */
-const bfs = await ev(() => {
+const bfs = await evLong(() => {
   const g = (n) => { try { return (0, eval)(n); } catch { return undefined; } };
   const safe = window.isStage4SafePosition;
   const collide = g('checkCollision');
@@ -216,7 +242,7 @@ check('宝箱すべてに到達できる', bfs && bfs.chests.length > 0 && bfs.c
 check('隠し部屋の入口付近へ到達できる', bfs && bfs.hiddenRoom);
 
 /* 実際に橋を歩く(本体の移動判定を軸分離で再現し、南→北へ進めるか) */
-const walk = await ev(() => {
+const walk = await evLong(() => {
   const g = (n) => { try { return (0, eval)(n); } catch { return undefined; } };
   const collide = g('checkCollision');
   const walls = g('collidesWithWalls');
@@ -246,13 +272,17 @@ check('橋を南から北へ歩いて渡れる', walk && walk.ok, JSON.stringify
 
 /* スクリーンショット: 南の橋入口・橋中央・北の橋入口 */
 async function shot(name, x, z, rotY) {
-  await ev(({ x, z, rotY }) => {
+  await evLong(({ x, z, rotY }) => {
     window.player.position.set(x, 0, z);
     window.player.rotation.y = rotY;
   }, { x, z, rotY });
-  await sleep(1200);
-  await page.screenshot({ path: path.join(OUT, name) });
-  console.log('shot', name);
+  await sleep(2500);
+  try {
+    await page.screenshot({ path: path.join(OUT, name), timeout: 180000 });
+    console.log('shot', name);
+  } catch (e) {
+    console.log('shot failed', name, String(e).slice(0, 120));
+  }
 }
 await shot('01-south-entrance.png', 0, 12, Math.PI);
 await shot('02-bridge-center.png', 0, 0, Math.PI);

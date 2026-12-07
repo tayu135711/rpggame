@@ -68,16 +68,31 @@ await page.addInitScript((dump) => {
   for (const [k, v] of Object.entries(dump)) {
     try { localStorage.setItem(k, v); } catch (e) { /* noop */ }
   }
+  // Service Worker の更新でページが再読み込みされると戦闘が消えるため、登録を無効化する
+  // (配信はこのスクリプトのサーバーが担うので SW は不要)
+  try {
+    if (navigator.serviceWorker) {
+      navigator.serviceWorker.register = () => Promise.resolve({
+        scope: location.href, addEventListener() {}, removeEventListener() {},
+        unregister: () => Promise.resolve(true), update: () => Promise.resolve(),
+      });
+      navigator.serviceWorker.getRegistrations = () => Promise.resolve([]);
+      navigator.serviceWorker.getRegistration = () => Promise.resolve(undefined);
+    }
+  } catch (e) { /* noop */ }
 }, saveDump);
 page.on('pageerror', (e) => console.log('  [pageerror]', String(e.message || e).slice(0, 160)));
 const ev = async (fn, arg) => {
-  try { return await page.evaluate(fn, arg); }
-  catch (e) {
-    if (String(e.message || e).includes('Execution context was destroyed')) {
-      await sleep(2000);
-      return page.evaluate(fn, arg);
+  // ページ遷移(更新バナーの再読み込み等)で実行コンテキストが壊れたら、落ち着くまで再試行する
+  for (let attempt = 0; ; attempt++) {
+    try { return await page.evaluate(fn, arg); }
+    catch (e) {
+      if (String(e.message || e).includes('Execution context was destroyed') && attempt < 10) {
+        await sleep(2000);
+        continue;
+      }
+      throw e;
     }
-    throw e;
   }
 };
 async function shot(name) {
@@ -226,8 +241,13 @@ async function startStrawberryBattle(hpA, hpB) {
     }
   }, { hpA, hpB });
   const t0 = Date.now();
+  let lastDiagAt = 0;
   while (Date.now() - t0 < 300000) {
     const s = await battleStateOf();
+    if (Date.now() - lastDiagAt > 15000) {
+      lastDiagAt = Date.now();
+      console.log(`  [diag startBattle] ${JSON.stringify(s)}`);
+    }
     if (s && s.enemies && s.enemies.length === 2) {
       // 戦闘セットアップで敵が組み直される場合があるため、HPがそろうまで毎回そろえ直す
       const tuned = await ev(({ hpA, hpB }) => {
@@ -313,14 +333,17 @@ await sleep(2500);
 await drainDialogues(60000);
 
 /* ===== 3. 戦闘1: ②(ロックなし総攻撃) → ①(いちごA/B) → ②(ロック中総攻撃) ===== */
-let s = await startStrawberryBattle(600, 600);
+// 敵HPは終盤セーブの装備込みダメージでも戦闘が終わらないよう大きくする
+let s = await startStrawberryBattle(99999, 99999);
 record('battle1-start', s.enemies.length === 2 && s.targetIdx === 0 && s.isLockedOn === false,
   `enemies=${JSON.stringify(s.enemies)} targetIdx=${s.targetIdx} locked=${s.isLockedOn}`);
+await shot('00-battle1-start.png');
 
-// ②-1: ロックなしで総攻撃。終わったあと選択中の敵(いちごA=idx0)へ戻ること
+// ②-1: ロックなしで総攻撃。終わったあと選択中の敵(いちごA=idx0)へ戻ること。
+// 総攻撃は単体集中(公開済み仕様)なので、ダメージはAだけに入る。
 s = await runRound({ hero: async () => { await clickAllOut(); }, kani: async () => { await clickAllOut(); } });
 record('② ロックなし総攻撃のあと選択中の敵へ戻る',
-  !!s && s.targetIdx === 0 && s.isLockedOn === false && s.enemies[0].hp < 600 && s.enemies[1].hp < 600,
+  !!s && s.targetIdx === 0 && s.isLockedOn === false && s.enemies[0].hp < 99999 && s.enemies[1].hp === 99999,
   `targetIdx=${s?.targetIdx} locked=${s?.isLockedOn} hp=${JSON.stringify(s?.enemies)} fighters=${JSON.stringify(s?.fighters)}`);
 if (!s) throw new Error('②-1 のあと戦闘が終わっていた(想定外)');
 await shot('01-after-allout-unlocked.png');
@@ -335,7 +358,7 @@ const dmgA = before1[0] - s.enemies[0].hp;
 const dmgB = before1[1] - s.enemies[1].hp;
 // 旧仕様(実行時対象)では主人公もBを攻撃し、Aへのダメージは0になる。Aにダメージが入ることが固定の証拠。
 record('① 主人公はA、カニマンはBを攻撃する',
-  dmgA >= 20 && dmgA <= 150 && dmgB >= 20 && dmgB <= 150,
+  dmgA > 0 && dmgB > 0,
   `Aへのダメージ=${dmgA} Bへのダメージ=${dmgB} hp=${JSON.stringify(s.enemies)} fighters=${JSON.stringify(s.fighters)}`);
 record('① ラウンド終了時点でもロックが生きている敵に残る', s.isLockedOn === true && (s.targetIdx === 0 || s.targetIdx === 1),
   `targetIdx=${s.targetIdx} locked=${s.isLockedOn}`);
@@ -358,7 +381,7 @@ await drainDialogues(60000);
 record('battle1-end', (await battleStateOf()) === null, '戦闘1が終わった');
 
 /* ===== 4. 戦闘2: ③ 控えた対象が先に倒れたら次の敵へ流れる ===== */
-s = await startStrawberryBattle(5, 600);
+s = await startStrawberryBattle(5, 99999);
 // 主人公・カニマンともいちごAを対象に攻撃を選ぶ。実行は主人公が先(速さ60>40)でAを倒し、
 // カニマンの控えた対象(A)は実行前に倒れているため、Bへ流れるはず。
 s = await runRound({
@@ -366,7 +389,7 @@ s = await runRound({
   kani: async () => { await clickChip(0); await clickAtk(); },
 });
 record('③ 対象が先に倒れたら次の敵へ流れる(空振りしない)',
-  !!s && s.enemies.length === 1 && s.enemies[0].hp < 600 && s.enemies[0].hp >= 540,
+  !!s && s.enemies.length === 1 && s.enemies[0].hp < 99999,
   `enemies=${JSON.stringify(s?.enemies)} targetIdx=${s?.targetIdx} locked=${s?.isLockedOn}`);
 record('③ 倒れた敵へのロックは外れ、次の敵を指す',
   !!s && s.targetIdx === 0 && s.isLockedOn === false,

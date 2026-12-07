@@ -74,8 +74,7 @@ console.log('\n[1] 分身はボスの必殺技を使わない (第1周QAで修�
 console.log('\n[2] 魔法のフォークの使用回数は、使わなかったら返る (第1周QAで修正)');
 {
   const forkHandler = sliceBetween(commandsSrc, "if (btnMagicFork) {", "function queueAllOut");
-  // 2026/12/07 更新: ロック対象の固定で executeMagicForkAttack(fighter, lockedTarget) になった
-  check('フォークのキューに refund が付いている', /queueAction\(fighter, \(\) => executeMagicForkAttack\(fighter(?:, lockedTarget)?\), \{\s*refund:/.test(forkHandler));
+  check('フォークのキューに refund が付いている', /queueAction\(fighter, \(\) => executeMagicForkAttack\(fighter, lockedTarget\), \{\s*refund:/.test(forkHandler));
   check('refund は控えた戦闘の forkUsesRemaining を1戻す', /queuedBattle\.forkUsesRemaining\+\+/.test(forkHandler));
   check('refund 先は次の戦闘ではなくキュー時の戦闘(控えた battleState)', /const queuedBattle = battleState;/.test(forkHandler));
   check('アイテムと同じく、もどる/にげる/未実行で refund が呼ばれる仕組みがある',
@@ -320,9 +319,8 @@ console.log('\n[12] 二重実行・連打のガード');
   // 逃走不可の対象に含めない。ボス判定の条件に isTrainerBattle が混ざっていないことを守る。
   check('トレーナー戦は逃走不可の対象に含めない', !/isTrainerBattle/.test(sliceBetween(commandsSrc, 'ボスからは絶対に逃げられない', 'turnQueue')));
   // 2026/12/04 追加(判断バッチ): 「もういっかい！」保険の再挑戦では あまい香り を再消費しない
-  // 2026/12/07 更新: ロック対象の固定で executeCapture(true, e) / (isInsuranceRetry, lockedTarget) になった
-  check('捕獲の保険リトライは専用フラグで呼ばれる', /await executeCapture\(true(?:, e)?\)/.test(commandsSrc)
-    && /async function executeCapture\(isInsuranceRetry: boolean = false(?:, lockedTarget: BattleEnemy \| null = null)?\)/.test(commandsSrc));
+  check('捕獲の保険リトライは専用フラグで呼ばれる', /await executeCapture\(true, e\)/.test(commandsSrc)
+    && /async function executeCapture\(isInsuranceRetry: boolean = false, lockedTarget: BattleEnemy \| null = null\)/.test(commandsSrc));
   check('あまい香りは保険リトライでは消費しない', /if \(!isInsuranceRetry && typeof consumables !== 'undefined' && consumables\.sweetScent > 0\)/.test(commandsSrc));
   check('捕獲は1戦闘の回数制限があり、実行時に減る', /captureUsesLeft = Math\.max\(0, captureUsesLeft - 1\)/.test(commandsSrc));
 }

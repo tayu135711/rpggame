@@ -374,6 +374,14 @@ async function dumpState(tag) {
 }
 
 async function departToStage(stageNo) {
+  /* 島チュートリアルツアーが残っていると出発が止まる (実習バトルを
+     リタイアで抜けた場合など)。ソークは長時間プレイの再現が目的なので、
+     ツアー状態を完了扱いにしてから出発する (2026/12/08) */
+  await page.evaluate(() => {
+    try { islandTutorialWaypoints = null; } catch (e) {}
+    try { islandTutorialAwaitingDialogue = false; } catch (e) {}
+    if (typeof refreshIslandTutorialGuide === 'function') refreshIslandTutorialGuide();
+  }).catch(() => {});
   await page.evaluate(() => { if (typeof openStageSelectScreen === 'function') openStageSelectScreen(); });
   await sleep(900);
   const clicked = await page.evaluate((n) => {
@@ -449,6 +457,11 @@ async function departToStage(stageNo) {
     if (Date.now() - lastDepartClick > 6000) {
       lastDepartClick = Date.now();
       await page.evaluate((n) => {
+        /* ツアー状態が復活していたら再度完了扱いにし、ステージ選択も開き直す */
+        try { islandTutorialWaypoints = null; } catch (e) {}
+        try { islandTutorialAwaitingDialogue = false; } catch (e) {}
+        const ss = document.getElementById('stage-select-screen');
+        if ((!ss || ss.style.display === 'none') && typeof openStageSelectScreen === 'function') openStageSelectScreen();
         const sel = (0, eval)('typeof selectedStage !== "undefined" ? selectedStage : null');
         if (!sel || sel.no !== n) {
           const tiles = Array.from(document.querySelectorAll('#stage-select-grid .stage-list-item'));

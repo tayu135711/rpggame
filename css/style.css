@@ -5495,6 +5495,18 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
   padding: 6px 14px;
   border-radius: 999px;
 }
+/* 2026/12/07 追加: 海図から発見済みの港へ直接移動するボタン (タップ領域44px以上) */
+#btn-sea-chart-fasttravel {
+  flex-shrink: 0;
+  font-size: 14px;
+  font-weight: 800;
+  min-height: 44px;
+  padding: 8px 16px;
+  border-radius: 999px;
+}
+#btn-sea-chart-fasttravel:disabled {
+  opacity: 0.55;
+}
 #btn-sea-chart-close {
   margin-top: 10px;
 }

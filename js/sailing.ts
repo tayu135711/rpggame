@@ -26,8 +26,10 @@
      - 出航・帰港は無料。胃袋などの消費はステージ入場時のみ
        (island-stage.ts の共通関数を上陸時に呼ぶ)。
      - 船移動の解放はステージ1クリア後。序盤のチュートリアル導線は不変。
-     - 「航行中」の状態はセーブに残さない。追加の保存は visitedPorts のみ。
-       読み込み時は常に拠点の島から始まる (現行の島復元と同じ)。
+     - 「航行中」の状態はセーブに残さない。保存するのは visitedPorts と
+       船の停泊港 (shipDock)。読み込み時は主人公は拠点の島から始まるが、
+       船は最後に上陸した港に留まり、出航はその港から始まる (2026/12/07)。
+       発見済みの港へは海図から直接移動できる (未発見・未解放海域は不可)。
      - FEATURE_FLAGS.sailing が OFF なら、発見ゲートも含めて全て従来動作。
    依存: THREE, island-scene.ts (islandScene/islandCamera/islandPort/PORT_POS),
          island-stage.ts (updateIslandPlayer からの委譲・共通入場処理・
@@ -1100,16 +1102,74 @@ function sailChartTargetFromMarker(marker: SailChartMarker): SailChartTarget | n
 }
 
 /* ---------------------------------------------------------
+   船の停泊港と港への直接移動 (2026/12/07 追加)
+   実機フィードバック「船の移動元がずっと初期の島からで、遠い海域への
+   移動が毎回大変」への対応。船は最後に上陸した港に留まり、出航は
+   その港から始まる。発見済みの港へは海図から直接移動できる。
+   未発見の港と未解放海域の港へは直接移動できない (初回到達は船での
+   発見が主役、という既存方針を守る)。
+--------------------------------------------------------- */
+/** 船が停泊している港のステージ番号 (0 = 拠点の島の港)。セーブに残す */
+let sailShipDockStageNo = 0;
+
+/** セーブの shipDock を検証する。港でない値・欠落は拠点の島 (0) に戻す */
+function sailNormalizeShipDock(value: any, portNos: number[]): number {
+  const no = Math.floor(Number(value));
+  if (!Number.isFinite(no) || no <= 0) return 0;
+  return portNos.includes(no) ? no : 0;
+}
+
+/**
+ * その港へ直接移動できるか。拠点の島 (0) は常に対象。
+ * 港は「発見済み」かつ「所属海域が開いている」ときだけ対象になる。
+ */
+function sailCanFastTravelTo(
+  stageNo: number,
+  visited: Set<number>,
+  isOpen: (areaId: number) => boolean,
+  ports: SailPortDef[]
+): boolean {
+  if (stageNo === 0) return true;
+  const port = ports.find(p => p.stageNo === stageNo);
+  if (!port) return false;
+  return visited.has(stageNo) && isOpen(port.areaId);
+}
+
+/** 港に着いたときの船の位置と向き (桟橋の先・船首は沖向き) */
+function sailPortArrival(port: SailPortDef): { x: number; z: number; heading: number } {
+  const dock = sailDockPoint(port);
+  return { x: dock.x, z: dock.z, heading: Math.atan2(dock.x - port.x, dock.z - port.z) };
+}
+
+/** 船が今いる港のワールド位置と海域 (航行していないときの船の居場所) */
+function sailShipDockPoint(): { areaId: number; x: number; z: number } {
+  const port = sailPortByStage(sailShipDockStageNo);
+  if (!port) return { areaId: 1, x: SAIL_HOME_DOCK.x, z: SAIL_HOME_DOCK.z };
+  const dock = sailDockPoint(port);
+  return { areaId: port.areaId, x: dock.x, z: dock.z };
+}
+
+/** 船の停泊港として使えるか (港が実在し、発見済みで、海域が開いている) */
+function sailIsShipDockUsable(stageNo: number): boolean {
+  if (stageNo === 0) return true;
+  const port = sailPortByStage(stageNo);
+  if (!port) return false;
+  return isSailPortVisited(stageNo) && sailIsAreaOpen(sailAreaById(port.areaId));
+}
+
+/* ---------------------------------------------------------
    セーブ (任意項目 sailing)。「航行中」の状態は保存しない。
 --------------------------------------------------------- */
-function getSailingSaveState(): { visitedPorts: number[]; announcedAreas: number[]; shipParts?: any } {
+function getSailingSaveState(): { visitedPorts: number[]; announcedAreas: number[]; shipDock: number; shipParts?: any } {
   // クリア済みの島は保存にも発見済みとして残す (判定は isSailPortVisited 側でも
   // 進行記録を見るが、記録自体をそろえておくと次回以降の表示が安定する)
   backfillSailVisitedPorts();
-  const state: { visitedPorts: number[]; announcedAreas: number[]; shipParts?: any } = {
+  const state: { visitedPorts: number[]; announcedAreas: number[]; shipDock: number; shipParts?: any } = {
     visitedPorts: Array.from(sailVisitedPorts).sort((a, b) => a - b),
     // 2026/12/07 追加: 海域解放のお知らせを出した海域 (二重に出さないため)
     announcedAreas: Array.from(sailAnnouncedAreas).sort((a, b) => a - b),
+    // 2026/12/07 追加: 船の停泊港 (0 = 拠点の島)。出航はこの港から始まる
+    shipDock: sailShipDockStageNo,
   };
   // 2026/12/06 追加(Phase 4): 船パーツの所持・装着も sailing の任意項目に含める
   if (typeof (window as any).getShipPartsSaveState === 'function') {
@@ -1143,6 +1203,10 @@ function restoreSailingSaveState(state: any): void {
     });
   }
   sailEnsureAreaNoticeWatcher();
+  // 2026/12/07 追加: 船の停泊港の復元。項目が無い旧セーブは拠点の島 (0)。
+  // 発見記録や海域の開閉と食い違う値 (手編集セーブ等) も拠点の島へ戻す。
+  sailShipDockStageNo = sailNormalizeShipDock(state ? state.shipDock : undefined, SAIL_PORT_NOS);
+  if (!sailIsShipDockUsable(sailShipDockStageNo)) sailShipDockStageNo = 0;
   // 2026/12/06 追加(Phase 4): 船パーツの復元 (項目が無い旧セーブは素の船になる)
   if (typeof (window as any).restoreShipPartsSaveState === 'function') {
     (window as any).restoreShipPartsSaveState(state ? state.shipParts : undefined);
@@ -2290,8 +2354,12 @@ function sailSnapCameraToFrame(): void {
   }
 }
 
-/** 航行モードに入る。ステージ選択の「船で出航する」から呼ばれる */
-function startSailing(): void {
+/**
+ * 航行モードに入る。ステージ選択の「船で出航する」から呼ばれる。
+ * 出航は船の停泊港 (最後に上陸した港) から始まる (2026/12/07)。
+ * startStageNo を渡すとその港から始める (海図からの直接移動用)。
+ */
+function startSailing(startStageNo?: number): void {
   if (sailingActive || sailTransitioning) return;
   if (!isSailingUnlocked()) {
     if (typeof showToast === 'function') showToast('船移動は ステージ1をクリアすると 解放されるよ');
@@ -2302,12 +2370,18 @@ function startSailing(): void {
   // 出航時点で発見記録を進行記録とそろえる (クリア直後の出航でも
   // クリア済みの島が「？？？」にならないように)
   backfillSailVisitedPorts();
+  // 出航する港を決める。停泊港が使えない状態 (未発見・海域が閉じている等)
+  // なら拠点の島から始める
+  const wantDock = startStageNo !== undefined ? startStageNo : sailShipDockStageNo;
+  const departureStageNo = sailIsShipDockUsable(wantDock) ? wantDock : 0;
+  const departurePort = sailPortByStage(departureStageNo);
+  sailShipDockStageNo = departureStageNo;
   if (typeof closeStageSelectScreen === 'function') closeStageSelectScreen();
   const io = document.getElementById('island-overlay');
   if (io) io.style.display = 'flex';
 
   buildSailSea();
-  sailCurrentAreaId = 1;
+  sailCurrentAreaId = departurePort ? departurePort.areaId : 1;
   sailRefreshGateVisuals();
   sailRefreshHiddenIsland();
   sailApplyAreaVisibility();
@@ -2331,6 +2405,14 @@ function startSailing(): void {
   SAIL_HOME_DOCK.z = boatWorld.z;
   // 船首 (-z ローカル) が沖を向いている状態から、進行方向の規約へ変換する
   sailHeading = boat.rotation.y + Math.PI;
+  if (departurePort) {
+    // 停泊港から出航する: 船をその港の桟橋の先へ移し、船首は沖向きにする。
+    // 船のオブジェクトは拠点の港から移してきたものなので、帰港時の復元
+    // (sailBoatHome) はそのまま効く
+    const arrival = sailPortArrival(departurePort);
+    boat.position.set(arrival.x, 0, arrival.z);
+    sailHeading = arrival.heading;
+  }
   sailSpeed = 0;
   sailTurnVel = 0;
   sailInputVecX = 0;
@@ -2385,8 +2467,12 @@ function startSailing(): void {
   sailingActive = true;
   sailApplyAreaVisibility();
   sailSnapCameraToFrame(); // 出航の最初の1フレームから船のすぐ後ろの構図にする
+  // 出航直後に敵船と接触して即戦闘にならないよう、少しだけ猶予を付ける
+  sailEnemyShips.forEach(s => { s.immunityUntil = Math.max(s.immunityUntil, performance.now() + 3000); });
   if (typeof showToast === 'function') {
-    showToast('⛵ 出航！ 島に近づくと上陸できるよ。港にもどると無料で帰れる');
+    showToast(departurePort
+      ? `⛵ 「${departurePort.name}」の港から出航！ 島に近づくと上陸できるよ`
+      : '⛵ 出航！ 島に近づくと上陸できるよ。港にもどると無料で帰れる');
   }
 }
 
@@ -2414,6 +2500,7 @@ function endSailingMode(restoreHeroToPort: boolean): void {
     (window as any).closeConfirmDialog('sail-land');
     (window as any).closeConfirmDialog('sail-home');
     (window as any).closeConfirmDialog('sail-fish');
+    (window as any).closeConfirmDialog('sail-fasttravel');
   }
   sailCurrentAreaId = 1;
   sailApplyAreaVisibility();
@@ -2462,6 +2549,9 @@ function endSailingMode(restoreHeroToPort: boolean): void {
 /** 帰港 (無料・無処理)。確認ダイアログと「港にもどる」ボタンの両方から */
 function sailReturnToPort(): void {
   if (!sailingActive || sailTransitioning || seaBattlePending || seaBattleActive) return;
+  // 船は拠点の島の港に停泊する (次の出航はここから)
+  sailShipDockStageNo = 0;
+  if (typeof saveGame === 'function') saveGame(false);
   sailTransitioning = true;
   sailFadeToBlack(350);
   setTimeout(() => {
@@ -2515,6 +2605,119 @@ function sailTravelThroughGate(gate: SailGateDef): void {
   }, 380);
 }
 
+/* ---------------------------------------------------------
+   港への直接移動 (2026/12/07 追加)
+   海図で発見済みの港を選んで直接移動する。未発見の港と未解放海域の
+   港へは移動できない (sailCanFastTravelTo)。移動は通常の到着遷移と
+   同じ暗転の作法を通し、暗転は必ず解除する。敵船戦は発生させない
+   (到着直後は敵船に猶予を付ける)。
+--------------------------------------------------------- */
+/** その港へ直接移動できる状態か (海図ボタンの表示と実行の両方で使う) */
+function sailFastTravelEligible(stageNo: number): boolean {
+  if (!isSailingUnlocked()) return false;
+  backfillSailVisitedPorts();
+  return sailCanFastTravelTo(
+    stageNo, sailVisitedPorts,
+    areaId => sailIsAreaOpen(sailAreaById(areaId)), SAIL_PORTS
+  );
+}
+
+/** 船がすでにその港にいるか (移動しても意味がない状態か) */
+function sailIsAtPort(stageNo: number): boolean {
+  if (!sailingActive) return sailShipDockStageNo === stageNo;
+  const boat = sailBoat();
+  if (!boat) return false;
+  if (stageNo === 0) {
+    return sailCurrentAreaId === 1
+      && Math.hypot(boat.position.x - SAIL_HOME_DOCK.x, boat.position.z - SAIL_HOME_DOCK.z) <= SAIL_PROMPT_RADIUS;
+  }
+  const port = sailPortByStage(stageNo);
+  if (!port || port.areaId !== sailCurrentAreaId) return false;
+  const dock = sailDockPoint(port);
+  return Math.hypot(boat.position.x - dock.x, boat.position.z - dock.z) <= SAIL_PROMPT_RADIUS;
+}
+
+/** 海図の「この港へ移動」から呼ばれる。確認ダイアログを挟んで移動する */
+function sailFastTravelToPort(stageNo: number): void {
+  if (sailTransitioning || seaBattlePending || seaBattleActive) return;
+  if (!sailFastTravelEligible(stageNo)) {
+    if (typeof showToast === 'function') showToast('見つけていない島へは 直接移動できないよ');
+    return;
+  }
+  if (sailIsAtPort(stageNo)) {
+    if (typeof showToast === 'function') showToast('船は もう この港にいるよ');
+    return;
+  }
+  const port = sailPortByStage(stageNo);
+  const name = port ? port.name : '拠点の島';
+  openConfirmDialog({
+    id: 'sail-fasttravel',
+    message: `「${name}」の港へ 移動しますか？`,
+    yesLabel: '移動する',
+    noLabel: 'やめる',
+    onYes: () => { sailDoFastTravel(stageNo); },
+    onNo: () => { /* 海図は開いたまま */ },
+  });
+}
+
+/** 直接移動の実行 (確認済み)。航行中はその場で移し、島にいるときはその港から出航する */
+function sailDoFastTravel(stageNo: number): void {
+  if (sailTransitioning || seaBattlePending || seaBattleActive) return;
+  if (!sailFastTravelEligible(stageNo)) return;
+  // 航行中に拠点の島へ戻るのは通常の帰港と同じ扱いにする
+  if (sailingActive && stageNo === 0) {
+    if (sailChartOpen) closeSeaChart();
+    sailReturnToPort();
+    return;
+  }
+  sailCancelSeaFishing();
+  sailTransitioning = true;
+  sailFadeToBlack(350);
+  setTimeout(() => {
+    try {
+      if (sailChartOpen) closeSeaChart();
+      if (!sailingActive) {
+        // 島にいるときは、その港から出航する形で航行モードに入る
+        sailTransitioning = false;
+        startSailing(stageNo);
+        if (sailingActive && typeof saveGame === 'function') saveGame(false);
+      } else {
+        const port = sailPortByStage(stageNo);
+        const boat = sailBoat();
+        if (port && boat) {
+          const arrival = sailPortArrival(port);
+          sailCurrentAreaId = port.areaId;
+          boat.position.set(arrival.x, 0, arrival.z);
+          sailHeading = arrival.heading;
+          sailCamYaw = arrival.heading;
+          sailTurnVel = 0;
+          sailInputVecX = 0;
+          sailInputVecZ = 0;
+          sailSpeed = 0;
+          sailPromptTarget = null;
+          sailDeclinedKey = null;
+          sailGateCooldownUntil = performance.now() + 1500;
+          sailWakePoints = [];
+          // 到着直後に敵船と接触して即戦闘にならないよう猶予を付ける
+          sailEnemyShips.forEach(s => { s.immunityUntil = Math.max(s.immunityUntil, performance.now() + 3000); });
+          sailShipDockStageNo = stageNo;
+          if (sailChartTarget && sailChartTarget.kind === 'port' && sailChartTarget.stageNo === stageNo) {
+            sailChartTarget = null;
+          }
+          sailApplyAreaVisibility();
+          sailSnapCameraToFrame();
+          if (typeof saveGame === 'function') saveGame(false);
+          if (typeof showToast === 'function') showToast(`「${port.name}」の港に着いた`);
+        }
+      }
+    } finally {
+      // 到着遷移の仕様: 暗転は必ず解除し、遷移中フラグも必ず戻す
+      sailTransitioning = false;
+      sailFadeFromBlack(450);
+    }
+  }, 380);
+}
+
 /** 目的地の setup 関数を引く (メニュー経由の解決と同じ規則) */
 function sailResolveSetupFn(port: SailPortDef): any {
   if (port.stageNo === 99) return (window as any).setupEventStageGarden;
@@ -2533,6 +2736,8 @@ function sailLandAtPort(port: SailPortDef): void {
   // 胃袋が空で入場できなくても、島を見つけた事実は残り、次からは
   // ステージ選択 (ファストトラベル) で同じ門番にかかるだけになる。
   markSailPortVisited(port.stageNo);
+  // 船はこの港に停泊する (次の出航はこの港から始まる)
+  sailShipDockStageNo = port.stageNo;
   // 海図の行き先がこの島だったら、上陸で到着として消す
   if (sailChartTarget && sailChartTarget.kind === 'port' && sailChartTarget.stageNo === port.stageNo) {
     sailChartTarget = null;
@@ -3130,6 +3335,7 @@ function startSeaBattle(ship: SailEnemyShipState): void {
     (window as any).closeConfirmDialog('sail-land');
     (window as any).closeConfirmDialog('sail-home');
     (window as any).closeConfirmDialog('sail-fish');
+    (window as any).closeConfirmDialog('sail-fasttravel');
   }
   sailPromptTarget = null;
   sailSpeed = 0;
@@ -3206,6 +3412,8 @@ function onSeaBattleWipe(): void {
   seaBattleActive = false;
   seaBattlePending = false;
   seaBattleShip = null;
+  // 拠点の島へ戻るので、船の停泊港も拠点の島になる
+  sailShipDockStageNo = 0;
   sailRestoreSeaBattleContext();
   endSailingMode(true);
 }
@@ -3217,6 +3425,7 @@ function onSeaBattleRetire(): void {
   seaBattleActive = false;
   seaBattlePending = false;
   seaBattleShip = null;
+  sailShipDockStageNo = 0;
   sailRestoreSeaBattleContext();
   endSailingMode(true);
 }
@@ -3719,7 +3928,12 @@ function sailSetMobileActionHidden(hidden: boolean): void {
 /** 「船で出航する」ボタンの表示を解放状態に合わせる (ステージ選択を開く時に呼ばれる) */
 function refreshSailDepartButton(): void {
   const btn = document.getElementById('btn-sail-depart');
-  if (btn) btn.style.display = isSailingUnlocked() ? '' : 'none';
+  if (!btn) return;
+  btn.style.display = isSailingUnlocked() ? '' : 'none';
+  // 船が遠くの港にいるときは、出航する港をボタンに書いて迷わないようにする
+  backfillSailVisitedPorts();
+  const port = sailIsShipDockUsable(sailShipDockStageNo) ? sailPortByStage(sailShipDockStageNo) : null;
+  btn.textContent = port ? `⛵ 船で出航する（${port.name}の港から）` : '⛵ 船で出航する';
 }
 
 /* ---------------------------------------------------------
@@ -3814,7 +4028,8 @@ function sailChartShipState(): { areaId: number; x: number; z: number } {
   if (sailingActive && boat) {
     return { areaId: sailCurrentAreaId, x: boat.position.x, z: boat.position.z };
   }
-  return { areaId: 1, x: SAIL_HOME_DOCK.x, z: SAIL_HOME_DOCK.z };
+  // 航行していないときは、船が停泊している港の位置を出す
+  return sailShipDockPoint();
 }
 
 function sailChartCssColor(hex: number): string {
@@ -4049,12 +4264,26 @@ function sailDrawSeaChart(): void {
 function sailUpdateChartFooter(): void {
   const label = document.getElementById('sea-chart-target-label');
   const clearBtn = document.getElementById('btn-sea-chart-clear') as HTMLButtonElement | null;
+  const fastBtn = document.getElementById('btn-sea-chart-fasttravel') as HTMLButtonElement | null;
+  const target = sailChartTarget;
+  // 直接移動できるのは発見済みの港だけ (未発見の島は矢印の案内のみ)
+  const canFast = !!target && target.kind === 'port' && sailFastTravelEligible(target.stageNo);
   if (label) {
-    label.textContent = sailChartTarget
-      ? `行き先：${sailChartTarget.name}（航行中に矢印で案内するよ）`
-      : '島やゲートをタップすると、行き先の目印になるよ';
+    if (!target) {
+      label.textContent = '島やゲートをタップすると、行き先の目印になるよ';
+    } else if (target.kind === 'port' && !canFast) {
+      label.textContent = `行き先：${target.name}（見つけていない島へは直接移動できないよ）`;
+    } else if (canFast && sailIsAtPort(target.stageNo)) {
+      label.textContent = `行き先：${target.name}（船はこの港にいるよ）`;
+    } else {
+      label.textContent = `行き先：${target.name}（航行中に矢印で案内するよ）`;
+    }
   }
-  if (clearBtn) clearBtn.style.display = sailChartTarget ? '' : 'none';
+  if (clearBtn) clearBtn.style.display = target ? '' : 'none';
+  if (fastBtn) {
+    fastBtn.style.display = canFast ? '' : 'none';
+    fastBtn.disabled = canFast && sailIsAtPort(target!.stageNo);
+  }
 }
 
 function openSeaChart(): void {
@@ -4164,6 +4393,20 @@ function getSailLayout(): any {
 /** E2E・デバッグ用: 海図マーカーと行き先 */
 (window as any).getSailChartMarkers = (): SailChartMarker[] => sailChartMarkers;
 (window as any).getSailChartTarget = (): SailChartTarget | null => sailChartTarget;
+/** E2E・デバッグ用: 船の停泊港と直接移動 (2026/12/07 追加) */
+(window as any).getSailShipDockStageNo = (): number => sailShipDockStageNo;
+(window as any).sailFastTravelToPort = sailFastTravelToPort;
+(window as any).getSailBoatState = (): any => {
+  const boat = sailBoat();
+  return {
+    active: sailingActive,
+    areaId: sailCurrentAreaId,
+    x: boat ? boat.position.x : null,
+    z: boat ? boat.position.z : null,
+    dockStageNo: sailShipDockStageNo,
+    transitioning: sailTransitioning,
+  };
+};
 (window as any).getSailHudGuidance = (): { text: string; arrived: boolean } => {
   const boat = sailBoat();
   return sailHudGuidance(
@@ -4225,6 +4468,16 @@ if (btnSeaChartClearEl) {
     e.stopPropagation();
     sailChartTarget = null;
     sailDrawSeaChart();
+  });
+}
+// 2026/12/07 追加: 海図から発見済みの港へ直接移動するボタン
+const btnSeaChartFastTravelEl = document.getElementById('btn-sea-chart-fasttravel');
+if (btnSeaChartFastTravelEl) {
+  btnSeaChartFastTravelEl.addEventListener('click', e => {
+    e.stopPropagation();
+    if (sailChartTarget && sailChartTarget.kind === 'port') {
+      sailFastTravelToPort(sailChartTarget.stageNo);
+    }
   });
 }
 const btnSeaNoticeCloseEl = document.getElementById('btn-sea-area-notice-close');

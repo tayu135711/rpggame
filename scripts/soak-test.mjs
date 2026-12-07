@@ -138,7 +138,9 @@ await cdp.send('HeapProfiler.enable').catch(() => {});
 await cdp.send('Performance.enable').catch(() => {});
 
 /* ---- 起動〜島到着 (perf-audit.mjs と同じ手順) ---- */
-await page.goto(BASE + 'index.html', { waitUntil: 'load', timeout: 300000 });
+/* 2026/12/07: 'load' は全リソース完了まで待つため混雑環境で300秒を超えた。
+   後段のタイトル到達ポーリングが本当の起動確認なので、DOM構築完了で進める */
+await page.goto(BASE + 'index.html', { waitUntil: 'domcontentloaded', timeout: 300000 });
 /* 2026/12/07: 新タイトル導線 (タップしてスタート→メニュー) に対応し、
    混雑環境でも進めるようタイムアウトを延ばした */
 {

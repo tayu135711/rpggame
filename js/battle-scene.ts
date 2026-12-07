@@ -231,7 +231,8 @@ if (battleCanvas) {
     // 従来は総攻撃の約7秒間もクリックが効き、表示だけ別の敵へ移ってダメージ先と食い違っていた。
     if ((window as any).isAllOutAttackInProgress) return;
     // 2026/12/04 追加: ラウンド実行中(全員のコマンド選択が終わり、行動が進んでいる間)も
-    // ターゲット変更を無効化する。攻撃対象は実行の瞬間に targetIdx で決まるため。
+    // ターゲット変更を無効化する。(2026/12/07 仕様変更で攻撃対象は選択時に固定されるが、
+    // 実行中の切り替えは表示と次のラウンドの初期ロックを紛らわしくするため無効のまま)
     if ((window as any).isBattleResolving) return;
     const rect = battleCanvas.getBoundingClientRect();
     const x = ev.clientX - rect.left;
@@ -1330,6 +1331,29 @@ let defeatingModels: BattleObject3DLike[] = [];
 function currentEnemy(): BattleEnemy | null {
   if (!battleState || !battleState.enemies) return null;
   return battleState.enemies[battleState.targetIdx] || battleState.enemies[0] || null;
+}
+
+/**
+ * 2026/12/07 仕様変更: 通常コマンドの対象は「コマンドを選んだ時点で
+ * ロックしていた敵」に固定する。選択の瞬間にこの関数で対象の実体を控え、
+ * 実行時は resolveCommandTarget() で解決する。
+ * 味方ごとに控えるので、ロックを変えてから次の味方を選べば対象が分かれる。
+ */
+function snapshotCommandTarget(): BattleEnemy | null {
+  return currentEnemy();
+}
+
+/**
+ * 控えておいた対象を解決する。対象が生きていればその敵を返し、
+ * 実行前に倒れていたら空振りにせず現在の対象（次の生存敵）へ流れる。
+ * 控えが無い（旧経路）ときは従来どおり実行時点の対象を返す。
+ */
+function resolveCommandTarget(snapshot: BattleEnemy | null | undefined): BattleEnemy | null {
+  if (!battleState || !battleState.enemies) return null;
+  if (snapshot && snapshot.hp > 0 && battleState.enemies.indexOf(snapshot) !== -1) return snapshot;
+  const cur = currentEnemy();
+  if (cur && cur.hp > 0) return cur;
+  return battleState.enemies.find((en: BattleEnemy) => en.hp > 0) || cur || null;
 }
 
 /** 敵1体に対応する3Dモデルを返す */
@@ -2697,6 +2721,8 @@ window.allyModels = allyModels;
 window.enemyBattleModels = enemyBattleModels;
 window.defeatingModels = defeatingModels;
 window.currentEnemy = currentEnemy;
+window.snapshotCommandTarget = snapshotCommandTarget;
+window.resolveCommandTarget = resolveCommandTarget;
 window.enemyMeshFor = enemyMeshFor;
 window.updateStatusOverheadIcon = updateStatusOverheadIcon;
 window.getSpeed = getSpeed;

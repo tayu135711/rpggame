@@ -311,7 +311,7 @@ try {
   await sleep(1200);
   const afterSet = await flagState();
   record('flag-set-port',
-    afterSet.char === 'いちごタルト姫' && afterSet.hasMap === true && Math.abs(afterSet.scale - 1.9) < 0.01,
+    afterSet.char === 'いちごタルト姫' && afterSet.hasMap === true && Math.abs(afterSet.scale - 2.85) < 0.01,
     `char=${afterSet.char} map=${afterSet.hasMap} scale=${afterSet.scale.toFixed(2)}`);
   record('flag-draw-calls', Math.abs(afterSet.calls - before.calls) <= 2,
     `描画コール 変更前=${before.calls} 変更後=${afterSet.calls} (旗はテクスチャ差し替えのみ)`);
@@ -326,6 +326,12 @@ try {
   });
   await sleep(2500);
   await page.screenshot({ path: path.join(OUT, '02-port-flag.png'), timeout: 120000 });
+  // スマホ横持ちでも港の船の旗を確認 (2026/12/07 旗拡大)
+  await page.setViewportSize({ width: 844, height: 390 });
+  await sleep(2000);
+  await page.screenshot({ path: path.join(OUT, '02b-port-phone.png'), timeout: 120000 });
+  await page.setViewportSize({ width: 1024, height: 600 });
+  await sleep(1000);
 
   /* ===== 4. 出航 → 航行中の船にも旗が出る ===== */
   await safeEval(() => { if (typeof window.openStageSelect === 'function') window.openStageSelect(); });
@@ -362,6 +368,47 @@ try {
     `航行中=${sailing.sailing} char=${sailing.char} map=${sailing.hasMap}`);
   await page.screenshot({ path: path.join(OUT, '03-sailing-flag.png'), timeout: 120000 });
   await page.keyboard.up('w');
+
+  /* ===== 4b. 旗拡大後の前方視界 (PC・スマホ横持ち) ===== */
+  async function flagScreenBox() {
+    return safeEval(() => {
+      const boat = islandPort.userData.boat;
+      const flag = boat.userData.boatParts.flag;
+      flag.updateWorldMatrix(true, false);
+      const bb = flag.geometry.boundingBox || (flag.geometry.computeBoundingBox(), flag.geometry.boundingBox);
+      const corners = [
+        new THREE.Vector3(bb.min.x, bb.min.y, 0), new THREE.Vector3(bb.max.x, bb.min.y, 0),
+        new THREE.Vector3(bb.min.x, bb.max.y, 0), new THREE.Vector3(bb.max.x, bb.max.y, 0),
+      ].map(v => v.applyMatrix4(flag.matrixWorld).project(islandCamera));
+      const xs = corners.map(c => (c.x + 1) / 2 * 100);
+      const ys = corners.map(c => (1 - c.y) / 2 * 100);
+      const box = { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
+      // 前方ゾーン (x 25-75%, y 8-62%) のうち旗が占める割合
+      const ox = Math.max(0, Math.min(box.x1, 75) - Math.max(box.x0, 25));
+      const oy = Math.max(0, Math.min(box.y1, 62) - Math.max(box.y0, 8));
+      box.forwardPct = (ox * oy) / (50 * 54) * 100;
+      box.coversCenter = box.x0 < 50 && box.x1 > 50 && box.y0 < 35 && box.y1 > 35;
+      return box;
+    });
+  }
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await sleep(1500);
+  await safeEval(() => sailSnapCameraToFrame());
+  await sleep(1200);
+  const pcBox = await flagScreenBox();
+  record('flag-forward-pc', pcBox.forwardPct < 25,
+    `PC1280x720 旗 x=${pcBox.x0.toFixed(1)}-${pcBox.x1.toFixed(1)}% y=${pcBox.y0.toFixed(1)}-${pcBox.y1.toFixed(1)}% 前方ゾーン占有=${pcBox.forwardPct.toFixed(1)}%`);
+  await page.screenshot({ path: path.join(OUT, '03c-sailing-pc.png'), timeout: 120000 });
+  await page.setViewportSize({ width: 844, height: 390 });
+  await sleep(1500);
+  await safeEval(() => sailSnapCameraToFrame());
+  await sleep(1200);
+  const phoneBox = await flagScreenBox();
+  record('flag-forward-phone', phoneBox.forwardPct < 25,
+    `スマホ844x390 旗 x=${phoneBox.x0.toFixed(1)}-${phoneBox.x1.toFixed(1)}% y=${phoneBox.y0.toFixed(1)}-${phoneBox.y1.toFixed(1)}% 前方ゾーン占有=${phoneBox.forwardPct.toFixed(1)}%`);
+  await page.screenshot({ path: path.join(OUT, '03b-sailing-phone.png'), timeout: 120000 });
+  await page.setViewportSize({ width: 1024, height: 600 });
+  await sleep(1000);
 
   /* ===== 5. セーブ → 読み直しで旗が残る / 素の旗に戻せる ===== */
   await safeEval(() => saveGame(false));

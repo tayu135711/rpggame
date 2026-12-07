@@ -458,21 +458,23 @@ function showCoopBanner(title: string, sub: string, color: string): void {
   removeCoopBanner();
   const el = document.createElement('div');
   el.id = 'coop-banner';
-  el.style.cssText = 'position:fixed; left:0; right:0; top:16%; text-align:center; z-index:60; pointer-events:none;'
-    + 'opacity:0; transform:scale(1.7); transition:opacity 0.18s ease-out, transform 0.28s cubic-bezier(.2,1.4,.4,1);'
+  // 2026/12/07 縮小(ユーザー報告「総攻撃のUIが画面を占める」): 全幅・特大文字をやめ、
+  // 文字幅ぶんだけの帯を画面上部に小さく出す。敵と味方の見え方を邪魔しない大きさにする。
+  el.style.cssText = 'position:fixed; left:50%; top:9%; max-width:94vw; text-align:center; z-index:60; pointer-events:none;'
+    + 'opacity:0; transform:translateX(-50%) scale(1.3); transition:opacity 0.18s ease-out, transform 0.28s cubic-bezier(.2,1.4,.4,1);'
     + 'font-weight:900; letter-spacing:0.06em; color:#fff;'
-    + `text-shadow: 0 0 10px ${color}, 0 0 24px ${color}, 3px 3px 0 #000, -3px -3px 0 #000, 3px -3px 0 #000, -3px 3px 0 #000;`;
+    + `text-shadow: 0 0 8px ${color}, 0 0 16px ${color}, 2px 2px 0 #000, -2px -2px 0 #000, 2px -2px 0 #000, -2px 2px 0 #000;`;
   const t = document.createElement('div');
-  t.style.cssText = 'font-size:clamp(28px, 9vw, 56px); line-height:1.1;';
+  t.style.cssText = 'font-size:clamp(20px, 5.2vw, 34px); line-height:1.1;';
   t.textContent = title;
   const s = document.createElement('div');
-  s.style.cssText = 'font-size:clamp(13px, 3.6vw, 20px); margin-top:6px;';
+  s.style.cssText = 'font-size:clamp(11px, 2.4vw, 15px); margin-top:4px;';
   s.textContent = sub;
   el.appendChild(t);
   el.appendChild(s);
   document.body.appendChild(el);
   // 次のフレームで表示状態にして、transition(ぽんと出る)を発火させる
-  requestAnimationFrame(() => { el.style.opacity = '1'; el.style.transform = 'scale(1)'; });
+  requestAnimationFrame(() => { el.style.opacity = '1'; el.style.transform = 'translateX(-50%) scale(1)'; });
   setTimeout(() => { el.style.transition = 'opacity 0.5s ease-in'; el.style.opacity = '0'; }, 1400);
   setTimeout(() => el.remove(), 2000);
 }
@@ -865,6 +867,8 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient, balanc
   // 総攻撃の進行中フラグもここで立てる(executeAllOutAttack 経由では既に立っているが、
   // 直接呼ばれたときもターゲット変更のガードが効くようにする)。
   const coopPrevLockedOn = battleState ? !!battleState.isLockedOn : false;
+  // 2026/12/07 修正: 終了時にロック対象(targetIdx)も開始時点へ戻すため、開始時の敵を控える
+  const coopStartEnemy: BattleEnemy | null = battleState ? (battleState.enemies[battleState.targetIdx] || null) : null;
   if (battleState) battleState.isLockedOn = true;
   (window as any).isAllOutAttackInProgress = true;
 
@@ -934,6 +938,17 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient, balanc
     battleCameraActionLocked = false;
     // 2026/12/03 追加(cn): ロック状態を連携攻撃の開始前に戻す(戦闘が終わっていたら何もしない)。
     if (battleState) battleState.isLockedOn = coopPrevLockedOn;
+    // 2026/12/07 修正: ロック対象(targetIdx)も開始時点へ戻す。開始時の敵が倒れていたら
+    // 次の生存敵へ移し、ロックは外れる(通常総攻撃の restorePlayerLock と同じ扱い)。
+    if (battleState && coopStartEnemy) {
+      if (coopStartEnemy.hp > 0 && battleState.enemies.indexOf(coopStartEnemy) !== -1) {
+        battleState.targetIdx = battleState.enemies.indexOf(coopStartEnemy);
+      } else {
+        const nextAlive = battleState.enemies.find((en: BattleEnemy) => en.hp > 0);
+        if (nextAlive) battleState.targetIdx = battleState.enemies.indexOf(nextAlive);
+        battleState.isLockedOn = false;
+      }
+    }
   };
 
   // 2026/12/03 追加(cn): 的が途中で倒れたら、複数敵のときだけ生存者へ乗り換える。

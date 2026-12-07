@@ -58,6 +58,7 @@ try {
   browser = await chromium.launch({
     executablePath: CHROME,
     args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox'],
+    timeout: 600000,
   });
   const ctx = await browser.newContext({ viewport: { width: 640, height: 360 } });
   const page = await ctx.newPage();

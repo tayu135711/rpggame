@@ -103,7 +103,7 @@ const sailCtx = runBundle([
     'sailPushOutOfCircles', 'sailClampToSea', 'sailClampToArea', 'sailDistanceToSegment',
     'sailCurrentPushAt', 'sailRollDriftReward', 'sailPickDriftRespawn',
     'isSailingFeatureOn', 'isSailingUnlocked', 'sailIsStageUnlocked', 'sailIsAreaOpen',
-    'isSailPortVisited', 'isSailDiscoveryBlocked', 'markSailPortVisited', 'sailIsStage11Visible',
+    'sailPortVisitedByProgress', 'isSailPortVisited', 'isSailDiscoveryBlocked', 'markSailPortVisited', 'sailIsStage11Visible',
     'sailAreasToAnnounce', 'sailPendingAreaNotices', 'sailEnsureAreaNoticeWatcher',
     'getSailingSaveState', 'restoreSailingSaveState', 'backfillSailVisitedPorts']
     .map((fn) => extractFunction(sailing, fn)),
@@ -160,6 +160,17 @@ check('Phase 2: 未発見のステージ3もブロックされる (全海域へ�
 check('海に置かないステージ10・17はブロックされない (従来どおり)', S('isSailDiscoveryBlocked(10)') === false && S('isSailDiscoveryBlocked(17)') === false);
 S('markSailPortVisited(2)');
 check('発見登録後はステージ2が解放される', S('isSailDiscoveryBlocked(2)') === false);
+
+// --- 2026/12/07 回帰: クリア直後 (セーブ再読み込みなし) の出航でもクリア済み島は発見済み ---
+// ステージ1は船移動の解放前にメニューから入ってクリアするため、発見記録が付かないまま
+// 出航すると「？？？」になっていた。記録を空にして「クリアしただけ」の状態を再現する。
+S('sailVisitedPorts.clear()');
+check('回帰: 記録が無くてもクリア済みのステージ1は発見済み扱い', S('isSailPortVisited(1)') === true);
+check('回帰: クリア済みのステージ1は発見ブロックされない', S('isSailDiscoveryBlocked(1)') === false);
+check('回帰: 未クリア・未到達のステージ2は従来どおりブロックされる', S('isSailDiscoveryBlocked(2)') === true);
+check('回帰: 保存状態にもクリア済みステージ1が発見済みとして残る',
+  JSON.stringify(S('getSailingSaveState().visitedPorts')) === '[1]', JSON.stringify(S('getSailingSaveState()')));
+S('markSailPortVisited(2)');
 check('保存状態は visitedPorts と announcedAreas を持つ', JSON.stringify(Object.keys(S('getSailingSaveState()'))) === '["visitedPorts","announcedAreas"]');
 check('保存状態に 1 と 2 が入る', JSON.stringify(S('getSailingSaveState().visitedPorts')) === '[1,2]');
 

@@ -14213,3 +14213,146 @@ body.field-ui-blocked #orientation-hint {
 #scene-transition-screen[data-scene="start"] .scene-transition-bar-outer { display: block; width: min(280px, 64vw); height: 9px; border-radius: 5px; background: rgba(255,255,255,.18); overflow: hidden; }
 #scene-transition-screen[data-scene="start"] .scene-transition-bar { animation: none; width: 0%; transition: width .2s ease-out; }
 @media (prefers-reduced-motion: reduce) { #scene-transition-loading .loading-dots span { animation: none; } }
+
+/* =========================================================
+   PCの広い画面を活かすUI (2026/12/07 追加)
+   メインはPC。スマホ幅の細い列のまま出ていたモーダルを、
+   幅1024px以上・高さ521px以上の画面では広げて見渡せる形にする。
+   スマホ横持ち (844×390 / 740×360) は高さ条件で外れるため現行のまま。
+========================================================= */
+@media (min-width: 1024px) and (min-height: 521px) {
+  /* 汎用モーダル: 420px固定の細い列をやめ、内容が折り返さない幅にする */
+  .modal-box { width: min(600px, 94vw); padding: 24px 28px; }
+  .confirm-panel--generic { max-width: 460px; }
+  .modal-title { font-size: 21px; }
+
+  /* 料理・おべんとう: レシピ一覧を2列にし、材料表示と名前が折り返さない形 */
+  #cooking-box { width: min(1040px, 94vw); max-height: 88vh; padding: 24px 28px; }
+  .cooking-status { font-size: 13px; line-height: 1.6; }
+  .cooking-help { font-size: 13px; }
+  .cooking-tabs .cooking-tab { min-width: 190px; min-height: 44px; font-size: 15px; }
+  #cooking-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    align-content: start;
+  }
+  #cooking-list > .cooking-combo-btn,
+  #cooking-list > .cooking-combo-preview,
+  #cooking-list > .cooking-empty-note { grid-column: 1 / -1; }
+  .cooking-recipe { padding: 12px 14px; }
+  .cooking-recipe-name { font-size: 15px; }
+  .cooking-recipe-desc { font-size: 12.5px; line-height: 1.55; }
+  .cooking-dish-img { width: 64px; height: 64px; }
+
+  /* 図鑑: 一覧を広く、詳細は本文が読みやすい幅に */
+  #dex-box { width: min(1080px, 94vw); max-height: 88vh; padding: 24px 28px; }
+  #dex-grid {
+    grid-template-columns: repeat(auto-fill, minmax(98px, 1fr));
+    gap: 10px;
+    max-height: 64vh;
+  }
+  .dex-cell-icon { width: 54px; height: 54px; }
+  .dex-cell-name { font-size: 12px; }
+  #dex-detail-box { width: min(780px, 92vw); padding: 24px 28px; }
+  .dex-detail-body { font-size: 13px; line-height: 1.8; padding: 16px 18px; }
+  #dex-viewer-box { width: min(800px, 94vw); }
+  #dex-viewer-canvas-wrap { height: 390px; }
+  #dex-new-registration-box { width: min(540px, 92vw); }
+
+  /* もちもの: 3列で見渡す */
+  #inventory-box { width: min(1180px, 94vw); padding: 22px 26px; }
+  #inventory-list { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 12px; }
+  .inventory-row-label { font-size: 14px; }
+
+  /* パーティ編成: 箱を広げ、スロットのマスを大きくする */
+  #party-box:not(.equipment-mode) { width: min(1080px, 94vw); }
+  #party-box.equipment-mode { width: min(1240px, 96vw); }
+  #party-box:not(.equipment-mode) .denpa-roster-grid {
+    max-width: none;
+    height: clamp(210px, 34vh, 330px);
+    gap: 8px;
+    padding: 8px;
+  }
+
+  /* ステータス詳細: 2カラムのまま横に広げる */
+  .denpa-status-box { max-width: 920px; height: min(580px, 92vh); gap: 20px; }
+
+  /* 島の店 (どうぐや/ダイヤ/合成): パネルを広く高くし、どうぐやは2列 */
+  .shop-dialogue,
+  #shop-dialogue, #diamond-shop-dialogue, #fusion-shop-dialogue { width: min(640px, 80vw); font-size: 13.5px; }
+  .shop-list-panel { width: min(900px, 94vw); padding: 18px 20px; }
+  #shop-list-panel { max-height: 50vh; }
+  #diamond-shop-list-panel { max-height: 50vh; }
+  #fusion-shop-list-panel { max-height: 60vh; }
+  #item-shop-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 12px;
+    align-content: start;
+    padding-bottom: 6px;
+  }
+  #item-shop-list > .shop-tab-bar { grid-column: 1 / -1; margin-bottom: 0; }
+  #item-shop-list > .shop-category-bar { grid-column: 1 / 2; grid-row: 2; margin: 0; }
+  #item-shop-list > .shop-wallet-note { grid-column: 2 / 3; grid-row: 2; margin: 0; align-self: center; }
+  #item-shop-list > .shop-section-title { grid-column: 1 / -1; margin-top: 0; }
+  #item-shop-list > .shop-item-row { margin-bottom: 0; }
+  .shop-item-row .shop-item-name { font-size: 14px; }
+  .shop-item-row .shop-item-desc { font-size: 12px; }
+  #fusion-shop-list-panel .fusion-grid { grid-template-columns: repeat(auto-fill, minmax(94px, 1fr)); }
+
+  /* 村の店 (どうぐや/ぶきや): 箱を広げ、品物を2列に */
+  #village-shop-modal .vt-shop-box { width: min(94vw, 880px); padding: 20px 22px; }
+  #village-shop-modal .vt-shop-rows { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 22px; }
+
+  /* ステージ選択: 手帳ボードを画面幅いっぱいに近づける */
+  #stage-select-book-board { width: min(1320px, 97vw); max-height: min(780px, calc(100vh - 84px)); }
+  #stage-list-pane { flex: 0 0 36%; min-width: 330px; padding: 14px 16px 22px 22px; }
+  #stage-detail-pane { padding: 14px 22px 18px; }
+  #stage-preview-hero { height: 215px; }
+  #ex-stage-select-grid { grid-template-columns: repeat(auto-fill, minmax(175px, 1fr)); padding: 8px 28px 24px; }
+  #ex-stage-detail-bar { width: min(640px, 92vw); }
+
+  /* 設定 (見た目/音量): 横に広げて余白を活かす */
+  #appearance-box, #audio-settings-box { width: min(900px, calc(100vw - 32px)); padding: 28px 32px; }
+
+  /* その他の主要モーダル */
+  #help-box { width: min(800px, 92vw); padding: 24px 28px; }
+  #todo-box { width: min(780px, 92vw); }
+  #todo-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; gap: 8px; }
+  #battle-victory-box { width: min(660px, 92vw); }
+  #shrine-quiz-box, #shrine-result-box, #shop-quiz-box { width: min(660px, 92vw); }
+  #login-bonus-box { width: min(700px, 92vw); }
+  #login-bonus-cards { grid-template-columns: repeat(7, 1fr); }
+  #daily-notice-box { width: min(700px, 92vw); }
+  #oasis-guide-box { width: min(860px, 94vw); }
+  #oasis-guide-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; text-align: left; }
+  #oasis-guide-list .oasis-guide-item {
+    padding: 12px 14px;
+    border: 2px solid var(--ink);
+    border-radius: 12px;
+    background: var(--cream);
+    box-shadow: 2px 2px 0 var(--ink);
+  }
+  #ship-parts-box { width: min(840px, 94vw); padding: 22px 26px; }
+  #sea-chart-box { width: min(1140px, 96vw); }
+  #sea-area-notice-box { width: min(560px, 92vw); }
+  #chest-loot-box { width: min(580px, 92vw); }
+  #loot-reveal-box, #stage-clear-box { width: min(620px, 92vw); }
+  #evolution-box { width: min(580px, 92vw); }
+  #fish-catch-box { width: min(500px, 92vw); }
+  .nutrition-note-card { width: min(660px, 92vw); }
+  #dialogue-box { width: min(920px, 92vw); padding: 20px 28px 18px; }
+}
+
+/* さらに広い画面 (1920×1080級): 一覧を3列にして見渡しを増やす */
+@media (min-width: 1600px) and (min-height: 521px) {
+  #cooking-box { width: min(1240px, 94vw); }
+  #cooking-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  #dex-box { width: min(1280px, 94vw); }
+  #dex-grid { grid-template-columns: repeat(auto-fill, minmax(108px, 1fr)); }
+  #inventory-box { width: min(1320px, 94vw); }
+  #stage-select-book-board { width: min(1440px, 97vw); }
+}
+
+/* 村の店の箱: 幅と余白はクラス側で持ち、PCでは上のブロックで広げる */
+.vt-shop-box { width: min(92vw, 460px); padding: 14px; }

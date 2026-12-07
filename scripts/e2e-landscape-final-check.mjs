@@ -870,7 +870,7 @@ async function occupancyChunked(page) {
         if (!el) return true;
         if (el.id === 'minimap-canvas' || el.id === 'minimap-zoom-canvas') return false;
         if (el.tagName === 'CANVAS' || el.tagName === 'BODY' || el.tagName === 'HTML') return true;
-        return ['canvas-container', 'island-canvas-wrap', 'island-overlay', 'battle-screen', 'game-screen'].includes(el.id);
+        return ['canvas-container', 'island-canvas-wrap', 'island-overlay', 'battle-overlay', 'game-screen'].includes(el.id);
       };
       for (const y of ys) for (let x = step / 2; x < iw; x += step) {
         total++;
@@ -1036,7 +1036,7 @@ async function battleFlow(page, size, insetsApplied) {
   await drainDialoguesFast(page, 15000).catch(() => {});
   await waitFor(page, 'コマンド待ち', `(() => { const b = document.getElementById('btn-normal-atk'); return b && !b.disabled && b.getBoundingClientRect().height > 0; })()`, 120000);
   await waitFor(page, '敵モデル表示', `typeof enemyBattleModels !== 'undefined' && enemyBattleModels.length > 0`, 60000).catch(() => {});
-  await record(page, size, insetsApplied, 'battle-command', '#battle-screen', { canvasSel: '#battle-canvas', canvasSceneOnly: true, occupancy: true });
+  await record(page, size, insetsApplied, 'battle-command', '#battle-overlay', { canvasSel: '#battle-canvas', canvasSceneOnly: true, occupancy: true });
   await tap(page, size, '#btn-skill', { wait: 800 });
   await record(page, size, insetsApplied, 'battle-skill', '#skill-panel');
   await tap(page, size, '#btn-skill-close', { wait: 500 }).catch(() => tap(page, size, '#btn-cmd-back', { wait: 500 }).catch(() => {}));
@@ -1045,7 +1045,7 @@ async function battleFlow(page, size, insetsApplied) {
   await tap(page, size, '#btn-item-close', { wait: 500 }).catch(() => tap(page, size, '#btn-cmd-back', { wait: 500 }).catch(() => {}));
   await ev(page, () => { (typeof battleState !== 'undefined' && battleState ? battleState.enemies : []).forEach(e => { e.hp = 1; }); const e = currentEnemy(); if (e) e.hp = 1; });
   await waitFor(page, '弁当につめる可能', `(() => { const b = document.getElementById('btn-capture'); return b && !b.disabled && b.getBoundingClientRect().height > 0; })()`, 60000).catch(() => {});
-  await record(page, size, insetsApplied, 'battle-bento', '#battle-screen');
+  await record(page, size, insetsApplied, 'battle-bento', '#battle-overlay');
   const capResult = await driveBattle(page, size, (snap) => (snap.enemyHp !== null && snap.enemyHp <= 1 && snap.captureReady) ? '#btn-capture' : '#btn-normal-atk', 900000);
   await shot(page, size.name, 'battle-capture-end');
   if (capResult === 'gameover') throw new Error('捕獲戦で全滅');
@@ -1062,9 +1062,9 @@ async function battleFlow(page, size, insetsApplied) {
   });
   if (allOutSel) {
     await tap(page, size, allOutSel, { wait: 800 });
-    await record(page, size, insetsApplied, 'battle-allout-action', '#battle-screen', { settle: 200, fast: true });
+    await record(page, size, insetsApplied, 'battle-allout-action', '#battle-overlay', { settle: 200, fast: true });
   } else {
-    const rec = await record(page, size, insetsApplied, 'battle-allout-action', '#battle-screen', { settle: 200, fast: true });
+    const rec = await record(page, size, insetsApplied, 'battle-allout-action', '#battle-overlay', { settle: 200, fast: true });
     rec.problems.push({ type: 'allout-unavailable', el: '#btn-normal-all-out' }); rec.pass = false;
   }
   const winResult = await driveBattle(page, size, () => '#btn-normal-atk', 900000, {
@@ -1208,7 +1208,7 @@ async function runSafeArea(size) {
     await waitFor(page, '戦闘開始', `typeof battleState !== 'undefined' && !!battleState`, 120000);
     await drainDialoguesFast(page, 20000).catch(() => {});
     await waitFor(page, 'コマンド待ち', `(() => { const b = document.getElementById('btn-normal-atk'); return b && !b.disabled && b.getBoundingClientRect().height > 0; })()`, 120000);
-    await record(page, size, insetsApplied, 'battle-command', '#battle-screen', { ...SA, canvasSel: '#battle-canvas', canvasSceneOnly: true, occupancy: true });
+    await record(page, size, insetsApplied, 'battle-command', '#battle-overlay', { ...SA, canvasSel: '#battle-canvas', canvasSceneOnly: true, occupancy: true });
     await ev(page, () => { try { if (typeof endBattle === 'function') endBattle(false); } catch {} }).catch(() => {});
     await resetToIsland(page, size);
     await sailingFlow(page, size, insetsApplied, SA);

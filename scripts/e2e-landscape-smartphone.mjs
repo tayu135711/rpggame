@@ -604,7 +604,7 @@ async function recordScreen(page, size, insetsApplied, screen, scopeSel, extra =
         const tag = el.tagName;
         if (el.id === 'minimap-canvas' || el.id === 'minimap-zoom-canvas') return false;
         if (tag === 'CANVAS' || tag === 'BODY' || tag === 'HTML') return true;
-        if (el.id === 'canvas-container' || el.id === 'island-canvas-wrap' || el.id === 'island-overlay' || el.id === 'battle-screen' || el.id === 'game-screen') return true;
+        if (el.id === 'canvas-container' || el.id === 'island-canvas-wrap' || el.id === 'island-overlay' || el.id === 'battle-overlay' || el.id === 'game-screen') return true;
         return false;
       };
       for (let y = step / 2; y < ih; y += step) {
@@ -1212,7 +1212,7 @@ async function runScreens(size) {
         await drainDialogues(page, size, 8000);
         await waitFor(page, 'コマンド待ち', `(() => { const b = document.getElementById('btn-normal-atk'); return b && !b.disabled && b.getBoundingClientRect().height > 0; })()`, 30000);
         await waitFor(page, '敵モデル表示', `typeof enemyBattleModels !== 'undefined' && enemyBattleModels.length > 0`, 30000).catch(() => {});
-        await recordScreen(page, size, insetsApplied, 'battle-command', '#battle-screen', { canvasSel: '#battle-canvas', canvasSceneOnly: true, occupancy: true });
+        await recordScreen(page, size, insetsApplied, 'battle-command', '#battle-overlay', { canvasSel: '#battle-canvas', canvasSceneOnly: true, occupancy: true });
         /* とくぎパネル */
         await tap(page, size, '#btn-skill', { wait: 600 });
         await recordScreen(page, size, insetsApplied, 'battle-skill', '#skill-panel');
@@ -1224,7 +1224,7 @@ async function runScreens(size) {
         /* 弁当につめる: 敵HPを1にして、つめるボタンが使える状態を記録→捕獲→残りを片付ける */
         await ev(page, () => { (typeof battleState !== 'undefined' && battleState ? battleState.enemies : []).forEach(e => { e.hp = 1; }); const e = currentEnemy(); if (e) e.hp = 1; });
         await waitFor(page, '弁当につめる可能', `(() => { const b = document.getElementById('btn-capture'); return b && !b.disabled && b.getBoundingClientRect().height > 0; })()`, 30000).catch(() => {});
-        await recordScreen(page, size, insetsApplied, 'battle-bento', '#battle-screen');
+        await recordScreen(page, size, insetsApplied, 'battle-bento', '#battle-overlay');
         const capResult = await driveBattle(page, size, (snap) => (snap.enemyHp !== null && snap.enemyHp <= 1 && snap.captureReady) ? '#btn-capture' : '#btn-normal-atk', 900000);
         await shot(page, size.name, 'battle-capture-end');
         if (capResult === 'gameover') throw new Error('捕獲戦で全滅');
@@ -1250,9 +1250,9 @@ async function runScreens(size) {
         });
         if (allOutSel) {
           await tap(page, size, allOutSel, { wait: 700 });
-          await recordScreen(page, size, insetsApplied, 'battle-allout-action', '#battle-screen', { settle: 200 });
+          await recordScreen(page, size, insetsApplied, 'battle-allout-action', '#battle-overlay', { settle: 200 });
         } else {
-          await recordScreen(page, size, insetsApplied, 'battle-allout-action', '#battle-screen', { settle: 200 });
+          await recordScreen(page, size, insetsApplied, 'battle-allout-action', '#battle-overlay', { settle: 200 });
           const rec = report.sizes[size.name].screens.at(-1);
           rec.problems.push({ type: 'allout-unavailable', el: '#btn-normal-all-out' }); rec.pass = false;
         }
@@ -1299,7 +1299,7 @@ async function runScreens(size) {
           await waitFor(page, '試練戦闘(接近)', `typeof battleState !== 'undefined' && !!battleState`, 30000);
         });
         await drainDialogues(page, size, 8000);
-        await recordScreen(page, size, insetsApplied, 'trial-battle', '#battle-screen');
+        await recordScreen(page, size, insetsApplied, 'trial-battle', '#battle-overlay');
         await resetToIsland(page, size);
       } catch (e) { await recordFlowError(size, 'trial-battle', e); await resetToIsland(page, size).catch(() => {}); }
     }
@@ -1505,7 +1505,7 @@ async function runSafeAreaPass(size) {
     await waitFor(page, '戦闘開始', `typeof battleState !== 'undefined' && !!battleState`, 30000);
     await drainDialogues(page, size, 8000);
     await waitFor(page, 'コマンド待ち', `(() => { const b = document.getElementById('btn-normal-atk'); return b && !b.disabled && b.getBoundingClientRect().height > 0; })()`, 30000);
-    await recordScreen(page, size, insetsApplied, 'battle-command', '#battle-screen', { ...SA, canvasSel: '#battle-canvas', canvasSceneOnly: true, occupancy: true });
+    await recordScreen(page, size, insetsApplied, 'battle-command', '#battle-overlay', { ...SA, canvasSel: '#battle-canvas', canvasSceneOnly: true, occupancy: true });
     await ev(page, () => { try { if (typeof endBattle === 'function') endBattle(false); } catch {} }).catch(() => {});
     console.log(`[SA ${size.name}] sailing`);
     /* 船移動HUD */

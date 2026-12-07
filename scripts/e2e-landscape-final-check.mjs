@@ -1426,8 +1426,11 @@ async function runMainLoop(size) {
       }
       const loot = await ev(page, () => ['loot-reveal-modal', 'chest-loot-modal'].some(id => { const el = document.getElementById(id); return !!el && getComputedStyle(el).display !== 'none' && el.getBoundingClientRect().height > 0; })).catch(() => false);
       if (loot) { await tap(page, size, '#btn-loot-reveal-close', { wait: 600 }).catch(() => tap(page, size, '#btn-chest-loot-close', { wait: 600 }).catch(() => {})); continue; }
+      /* 宝箱の方を向いてから調べる(向きが違うと反応しないため、少し近づいてから押す) */
+      await joystickDrag(page, size, 0, -1, 450).catch(() => {});
       const talk = await centerOf(page, '#mobile-action .action-btn').catch(() => null);
       if (talk) await tapPoint(page, size, talk.x, talk.y).catch(() => {});
+      await page.keyboard.press('z').catch(() => {});
       await drainDialogues(page, size, 20000).catch(() => {});
       await sleep(800);
     }

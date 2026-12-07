@@ -378,6 +378,11 @@ function showDialogue(lines: DialogueLine[] | DialogueLine, onComplete?: () => v
     return;
   }
   stopDialogueTyping();
+  // 2026/12/07 追加: 前の会話の選択肢状態が残っていたら会話が送れなくなるため、
+  // 新規開始時は選択肢領域を必ず閉じてから始める(通常は終了時に閉じている)
+  closeDialogueChoiceArea();
+  dialogueChoiceOpen = false;
+  (window as any).dialogueChoiceOpen = false;
   dialogueQueue      = linesArray;
   if (typeof preloadDialogueVoices === 'function') preloadDialogueVoices(linesArray); // 2026/12/06 追加(タケオのボイス): この会話の音声を先読みする
   dialogueOnComplete = onComplete || null;

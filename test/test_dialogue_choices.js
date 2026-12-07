@@ -286,6 +286,47 @@ function checkToneChoice(name, lines) {
   check('⑤: 初回紹介済みのときだけ、入店時に声をかける',
     shopSrc.includes('seenDiamondShopMerchantIntro') && /maybeOfferSquidChatQuiz\(\);/.test(shopSrc));
 
+  console.log('\n[会話ボックス内表示の固定: DOM配置・CSS・ボイス・開始時リセット]');
+  check('選択肢領域は会話ボックスの中にある',
+    document.getElementById('dialogue-box').contains(document.getElementById('dialogue-choice-area')));
+  const cssSrc = fs.readFileSync(path.join(repoRoot, 'css/style.css'), 'utf8');
+  const btnBlock = (cssSrc.match(/\.btn \{[^}]*\}/) || [''])[0];
+  check('選択肢ボタン(.btn)の最小高さは44px以上', /min-height:\s*44px/.test(btnBlock), btnBlock.slice(0, 120));
+  const choiceOpenBlock = (cssSrc.match(/#dialogue-box\.choice-open \{[^}]*\}/) || [''])[0];
+  check('選択肢表示中はボックスが画面内に収まる(max-height+内部スクロール)',
+    /max-height:\s*calc\(100dvh/.test(choiceOpenBlock) && /overflow-y:\s*auto/.test(choiceOpenBlock), choiceOpenBlock);
+  check('選択肢ボタンのスタイルが定義されている', /\.dialogue-choice-btn \{/.test(cssSrc));
+
+  // タケオのボイスと競合しない: 選択肢が出る時点で前の行のボイスを止め、
+  // 選択中は再生しない。選んだ反応行のボイスは通常どおり再生する
+  ev(`window.__voicePlay = 0; window.__voiceStop = 0;
+      window.playTakeoVoice = () => { window.__voicePlay++; };
+      window.stopTakeoVoice = () => { window.__voiceStop++; };`);
+  await startDialogue(`[
+    { name: 'タケオ', text: 'ボイス付きの行', voice: 'takeo_001' },
+    { choiceTitle: 'テスト', choicePrompt: 'なんて返事する？', choice: [
+      { label: '返事', lines: [{ name: 'タケオ', text: '反応行', voice: 'takeo_002' }] },
+    ]},
+  ]`);
+  check('ボイス付き行で再生が呼ばれる', ev(`window.__voicePlay`) === 1, `実際=${ev(`window.__voicePlay`)}`);
+  const stopBeforeChoice = ev(`window.__voiceStop`);
+  check('選択肢にたどり着く(ボイス確認)', await advanceUntilChoice());
+  check('選択肢が出る時点でボイスが止まる', ev(`window.__voiceStop`) > stopBeforeChoice,
+    `stop=${ev(`window.__voiceStop`)} (前=${stopBeforeChoice})`);
+  check('選択中はボイスを再生しない', ev(`window.__voicePlay`) === 1, `実際=${ev(`window.__voicePlay`)}`);
+  clickOption(0);
+  await sleep(30);
+  check('反応行のボイスは再生される', ev(`window.__voicePlay`) === 2, `実際=${ev(`window.__voicePlay`)}`);
+  check('最後まで進んで onComplete が1回(ボイス確認)', await drainDialogue() && ev(`window.__cbCount`) === 1);
+
+  // 新規開始時のリセット: 選択肢状態が残っていても会話が送れる
+  ev(`dialogueChoiceOpen = true; document.getElementById('dialogue-choice-area').style.display = 'block';`);
+  await startDialogue(`[{ name: 'タケオ', text: '通常の行' }]`);
+  check('開始時に選択肢状態がリセットされる',
+    window.dialogueChoiceOpen === false && !choiceShown() && dialogueText().includes('通常の行'),
+    `choiceOpen=${window.dialogueChoiceOpen} text=${dialogueText()}`);
+  check('リセット後の会話が最後まで進む', await drainDialogue() && ev(`window.__cbCount`) === 1);
+
   console.log('\n[旧セーブ互換]');
   const saveSrc = fs.readFileSync(path.join(repoRoot, 'js/save.ts'), 'utf8');
   check('セーブ形式に選択肢の必須項目を足していない', !saveSrc.includes('dialogueChoice'));

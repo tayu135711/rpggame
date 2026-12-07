@@ -88,12 +88,45 @@ try {
     const ev = (fn, arg) => evT(page, fn, arg);
     await page.route('https://fonts.googleapis.com/**', (r) => r.abort());
     await page.route('https://fonts.gstatic.com/**', (r) => r.abort());
+    // タイトルの3Dプレビューを軽くする (SwiftShader+高負荷環境での起動詰まり対策)。
+    // addInitScript は reload のたびに走るので localStorage.clear() の後も効く
+    await page.addInitScript(() => {
+      try {
+        localStorage.setItem('capture-rpg-graphics-v1', JSON.stringify({
+          renderScale: '0.75', shadow: 'off', bloom: 'off', look: 'off', fpsLimit: 0,
+        }));
+      } catch (e) { /* noop */ }
+    });
     page.on('pageerror', (e) => log('pageerror: ' + e.message));
     page.on('console', (m) => { if (m.type() === 'error') log('console.error: ' + m.text().slice(0, 300)); });
+    // タイトルが操作可能になるまで evaluate で様子を見ながら待つ
+    // (waitForSelector の visible 判定は高負荷時に長く詰まるため、進捗を記録する)
+    async function waitTitleReady() {
+      const t0 = Date.now();
+      let lastLog = 0;
+      for (;;) {
+        if (Date.now() - t0 > 900000) throw new Error('タイトルが操作可能にならない');
+        const s = await ev(() => {
+          const btn = document.getElementById('btn-title-new');
+          const title = document.getElementById('title-screen');
+          return {
+            btn: !!btn,
+            btnBox: !!btn && btn.getBoundingClientRect().width > 0,
+            titleDisplay: title ? getComputedStyle(title).display : null,
+            scripts: typeof showDialogue === 'function',
+          };
+        }).catch(() => null);
+        if (s && s.btn && s.scripts) break;
+        if (Date.now() - lastLog > 60000) {
+          lastLog = Date.now();
+          await log(`タイトル待ち: ${JSON.stringify(s)} (${Math.round((Date.now() - t0) / 1000)}s)`);
+        }
+        await sleep(2000);
+      }
+    }
     await page.goto(`http://127.0.0.1:${PORT}/`, { waitUntil: 'domcontentloaded', timeout: 600000 });
-    await page.waitForSelector('#btn-title-new', { state: 'visible', timeout: 600000 });
+    await waitTitleReady();
     await sleep(4000);
-    await page.waitForSelector('#btn-title-new', { state: 'visible', timeout: 600000 });
     for (let i = 0; i < 10; i++) {
       try { await ev(() => { localStorage.clear(); sessionStorage.clear(); }); break; }
       catch (e) { await sleep(2000); await page.waitForSelector('#btn-title-new', { state: 'visible', timeout: 180000 }).catch(() => {}); }
@@ -102,7 +135,7 @@ try {
       try { await page.reload({ waitUntil: 'domcontentloaded', timeout: 120000 }); break; }
       catch (e) { await log('reload再試行: ' + e.message); await sleep(3000); }
     }
-    await page.waitForSelector('#btn-title-new', { state: 'visible', timeout: 600000 });
+    await waitTitleReady();
     await ev(() => document.getElementById('btn-title-new').click());
     for (let i = 0; i < 160; i++) {
       const st = await ev(() => ({
@@ -113,7 +146,18 @@ try {
       if (st.confirm) { await ev(() => document.getElementById('btn-generic-confirm-yes').click()); break; }
       await sleep(500);
     }
-    await page.waitForSelector('#btn-appearance-start', { state: 'visible', timeout: 180000 });
+    {
+      const t0 = Date.now();
+      for (;;) {
+        if (Date.now() - t0 > 600000) throw new Error('見た目選択が出ない');
+        const ok = await ev(() => {
+          const b = document.getElementById('btn-appearance-start');
+          return !!b && b.getBoundingClientRect().width > 0;
+        }).catch(() => false);
+        if (ok) break;
+        await sleep(2000);
+      }
+    }
     await ev(() => document.getElementById('btn-appearance-start').click());
     {
       const t0 = Date.now();

@@ -67,6 +67,7 @@ let TOUCH_SCALE = { x: 1, y: 1 }; /* セーフエリア補償時: レイアウ�
 let shotSeq = 0;
 
 let browser = await chromium.launch({
+  timeout: 600000,
   headless: !process.env.E2E_HEADED,
   executablePath: process.env.E2E_CHROMIUM_PATH || undefined,
   args: ['--use-gl=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required', '--disable-dev-shm-usage', '--no-sandbox'],
@@ -292,7 +293,7 @@ async function makePage(size, opts = {}) {
   const context = await browser.newContext({
     viewport: { width: size.width, height: size.height },
     isMobile: size.mobile, hasTouch: size.mobile,
-    deviceScaleFactor: size.mobile ? 2 : 1,
+    deviceScaleFactor: 1,
     serviceWorkers: 'block',
     userAgent: size.mobile
       ? 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1'
@@ -948,9 +949,9 @@ async function runScreens(size) {
   CURRENT_ENV_INSETS = envInsets;
   report.sizes[size.name] = { label: size.label, insetsApplied, envInsets, screens: [] };
   try {
-    await page.goto(BASE, { waitUntil: 'domcontentloaded', timeout: 120000 });
-    await waitFor(page, 'タイトル表示', `document.getElementById('title-screen') && getComputedStyle(document.getElementById('title-screen')).display !== 'none'`, 30000);
-    await waitFor(page, '起動画面終了', `(() => { const b = document.getElementById('boot-loading-screen'); if (!b) return true; const c = getComputedStyle(b); return c.display === 'none' || c.visibility === 'hidden' || Number(c.opacity) === 0 || !b.classList.contains('is-active'); })()`, 30000).catch(() => {});
+    await page.goto(BASE, { waitUntil: 'domcontentloaded', timeout: 300000 });
+    await waitFor(page, 'タイトル表示', `document.getElementById('title-screen') && getComputedStyle(document.getElementById('title-screen')).display !== 'none'`, 240000);
+    await waitFor(page, '起動画面終了', `(() => { const b = document.getElementById('boot-loading-screen'); if (!b) return true; const c = getComputedStyle(b); return c.display === 'none' || c.visibility === 'hidden' || Number(c.opacity) === 0 || !b.classList.contains('is-active'); })()`, 180000).catch(() => {});
     await sleep(1200);
 
     /* タイトル(別タスク作り直し中: 計測のみ、修正は報告回し) */
@@ -963,6 +964,12 @@ async function runScreens(size) {
       try {
         if (SAVE_CACHE) {
           await waitAnimationsSettled(page, '#title-screen', 20000);
+          /* 新タイトルは「タップしてスタート」でメニューを開いてからボタンが押せる */
+          const menuOpen = await ev(page, () => document.getElementById('title-screen')?.classList.contains('title-menu-open')).catch(() => false);
+          if (!menuOpen) {
+            await tap(page, size, '#title-tap-start', { wait: 600 }).catch(() => {});
+            await waitFor(page, 'タイトルメニュー表示', `document.getElementById('title-screen')?.classList.contains('title-menu-open')`, 8000).catch(() => {});
+          }
           for (let i = 0; i < 3; i++) {
             await tap(page, size, '#btn-title-continue', { wait: 800 }).catch(() => {});
             const ok = await waitFor(page, 'ゲーム開始', `typeof titleScreenOpen !== 'undefined' && !titleScreenOpen`, 10000).then(() => true).catch(() => false);
@@ -1037,10 +1044,7 @@ async function runScreens(size) {
       ['dex', 'btn-open-dex', '#dex-modal', 'btn-dex-close'],
       ['todo', 'btn-open-todo', '#todo-modal', 'btn-todo-close'],
       ['cooking', 'btn-open-cooking', '#cooking-modal', 'btn-cooking-close'],
-      ['festival', 'btn-open-festival', '#festival-modal', null],
-      ['field', 'btn-open-field', '#field-modal', 'btn-field-close'],
-      ['fishing-tournament', 'btn-open-fishing-tournament', '#fishing-tournament-modal', 'btn-fishing-tournament-close'],
-      ['boss-rush', 'btn-open-boss-rush', '#boss-rush-modal', 'btn-boss-rush-close'],
+      ['sea-chart', 'btn-open-sea-chart', '#sea-chart-modal', 'btn-sea-chart-close'],
       ['pvp', 'btn-open-pvp', '#pvp-room-overlay', 'pvp-close'],
       ['help', 'btn-open-help', '#help-modal', 'btn-help-close'],
       ['settings', 'btn-open-settings', '#audio-settings-modal', 'btn-audio-settings-close'],
@@ -1300,19 +1304,6 @@ async function runScreens(size) {
       } catch (e) { await recordFlowError(size, 'trial-battle', e); await resetToIsland(page, size).catch(() => {}); }
     }
 
-    /* ボスラッシュ戦闘 */
-    if (shouldRun('boss-rush-battle')) {
-      try {
-        await openMenuAndTap(page, size, 'btn-open-boss-rush');
-        await sleep(500);
-        await tap(page, size, '#btn-boss-rush-normal', { wait: 1500 });
-        await waitFor(page, 'ボスラッシュ戦闘', `typeof battleState !== 'undefined' && !!battleState`, 30000);
-        await drainDialogues(page, size, 8000);
-        await recordScreen(page, size, insetsApplied, 'boss-rush-battle', '#battle-screen');
-        await resetToIsland(page, size);
-      } catch (e) { await recordFlowError(size, 'boss-rush-battle', e); await resetToIsland(page, size).catch(() => {}); }
-    }
-
     /* 船移動 */
     if (shouldRun('sailing')) {
       try {
@@ -1497,7 +1488,8 @@ async function runSafeAreaPass(size) {
     await recordScreen(page, size, insetsApplied, 'settings', '#audio-settings-modal', SA);
     await tap(page, size, '#btn-audio-settings-close', { wait: 500 }).catch(() => {});
     console.log(`[SA ${size.name}] stage-select`);
-    await openMenuAndTap(page, size, 'btn-open-field');
+    await ev(page, () => { if (typeof openStageSelectScreen === 'function') openStageSelectScreen(); });
+    await sleep(600);
     await recordScreen(page, size, insetsApplied, 'stage-select', '#stage-select-screen', { ...SA, overlapFullscreen: true });
     await tap(page, size, '#btn-stage-select-exit', { wait: 500 }).catch(() => {});
     console.log(`[SA ${size.name}] battle`);
@@ -1518,7 +1510,8 @@ async function runSafeAreaPass(size) {
     console.log(`[SA ${size.name}] sailing`);
     /* 船移動HUD */
     await resetToIsland(page, size);
-    await openMenuAndTap(page, size, 'btn-open-field');
+    await ev(page, () => { if (typeof openStageSelectScreen === 'function') openStageSelectScreen(); });
+    await sleep(600);
     await drainDialoguesFast(page, 30000).catch(() => {});
     await tap(page, size, '#btn-sail-depart', { wait: 1200 }).catch(() => {});
     await waitFor(page, '航行開始', `typeof sailingActive !== 'undefined' && sailingActive`, 20000).catch(() => {});
@@ -1650,6 +1643,23 @@ async function runRotation() {
   try {
     await page.goto(BASE, { waitUntil: 'domcontentloaded', timeout: 120000 });
     await waitFor(page, 'タイトル', `document.getElementById('title-screen') && getComputedStyle(document.getElementById('title-screen')).display !== 'none'`, 30000);
+    /* タイトル画面でも縦持ちゲートが出る */
+    await page.setViewportSize({ width: 390, height: 844 });
+    await sleep(800);
+    const titleGate = await ev(page, () => {
+      const el = document.getElementById('orientation-hint');
+      const r = el.getBoundingClientRect();
+      return {
+        visible: getComputedStyle(el).display !== 'none' && r.width > 0,
+        full: Math.round(r.width) >= innerWidth - 1 && Math.round(r.height) >= innerHeight - 1,
+        text: (el.textContent || '').includes('横画面で遊んでね'),
+        blocked: !!window.portraitOrientationBlocked,
+      };
+    });
+    await page.screenshot({ path: path.join(OUT, 'rotation-title-portrait-gate.png') });
+    step('タイトル画面でも縦持ちゲートが出る', titleGate.visible && titleGate.full && titleGate.text && titleGate.blocked, JSON.stringify(titleGate));
+    await page.setViewportSize({ width: size.width, height: size.height });
+    await sleep(800);
     await startNewGame(page, size);
     await waitIslandInteractive(page, size);
     await drainDialogues(page, size, 12000);

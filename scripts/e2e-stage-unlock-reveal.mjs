@@ -108,7 +108,37 @@ async function closeLoginBonusIfOpen(page) {
   return visible;
 }
 
+// 解放演出は5.2秒で自動で閉じる。高負荷では evaluate の往復がそれを超えるため、
+// ページ側の MutationObserver で開いた瞬間に検知して自動クローズを止める。
+const revealSeenTitles = [];
+let revealObserverReady = false;
+async function installRevealObserver(page) {
+  if (revealObserverReady) return;
+  await page.exposeFunction('__revealSeen', (title) => { revealSeenTitles.push(title); }).catch(() => {});
+  await page.evaluate(() => {
+    if (window.__revealObserverInstalled) return;
+    window.__revealObserverInstalled = true;
+    const m = document.getElementById('stage-unlock-reveal-modal');
+    if (!m) return;
+    const check = () => {
+      if (getComputedStyle(m).display !== 'none') {
+        if (typeof sailRevealTimer !== 'undefined' && sailRevealTimer !== null) {
+          clearTimeout(sailRevealTimer);
+          sailRevealTimer = null;
+        }
+        const t = document.getElementById('stage-unlock-reveal-title');
+        if (typeof window.__revealSeen === 'function') window.__revealSeen(t ? t.textContent : '');
+      }
+    };
+    new MutationObserver(check).observe(m, { attributes: true, attributeFilter: ['style', 'class'] });
+    check();
+  }).catch(() => {});
+  revealObserverReady = await page.evaluate(() => !!window.__revealObserverInstalled).catch(() => false);
+}
+
 async function waitRevealModal(page, timeoutMs = 240000) {
+  await installRevealObserver(page);
+  const seenBefore = revealSeenTitles.length;
   const t0 = Date.now();
   for (;;) {
     await closeLoginBonusIfOpen(page);
@@ -125,20 +155,27 @@ async function waitRevealModal(page, timeoutMs = 240000) {
       const m = document.getElementById('stage-unlock-reveal-modal');
       const t = document.getElementById('stage-unlock-reveal-title');
       const c = document.getElementById('stage-unlock-reveal-canvas');
-      const open = !!m && getComputedStyle(m).display !== 'none';
-      // 撮影が自動クローズ (5.2秒) に間に合わない環境のため、開いていたら
-      // 同じ実行の中で自動クローズのタイマーだけ止める (演出の挙動は変えない)
-      if (open && typeof sailRevealTimer !== 'undefined' && sailRevealTimer !== null) {
-        clearTimeout(sailRevealTimer);
-        sailRevealTimer = null;
-      }
       return {
-        open,
+        open: !!m && getComputedStyle(m).display !== 'none',
         title: t ? t.textContent : '',
         canvasShown: !!c && c.style.display !== 'none',
       };
     }).catch(() => ({ open: false, title: '', canvasShown: false }));
     if (s.open) return s;
+    if (revealSeenTitles.length > seenBefore) {
+      // Observer が検知済み (タイマーは止まっているはず)。開いている状態を読み直す
+      const s2 = await page.evaluate(() => {
+        const m = document.getElementById('stage-unlock-reveal-modal');
+        const t = document.getElementById('stage-unlock-reveal-title');
+        const c = document.getElementById('stage-unlock-reveal-canvas');
+        return {
+          open: !!m && getComputedStyle(m).display !== 'none',
+          title: t ? t.textContent : '',
+          canvasShown: !!c && c.style.display !== 'none',
+        };
+      }).catch(() => null);
+      if (s2 && s2.open) return s2;
+    }
     if (Date.now() - t0 > timeoutMs) {
       const diag = await safeEval(page, () => ({
         pending: typeof window.sailPendingStageReveals === 'function' ? window.sailPendingStageReveals() : 'n/a',
@@ -255,6 +292,7 @@ try {
         };
       }).catch(() => null);
       if (!st) { await sleep(1000); continue; }
+      if (st.titleClosed) await installRevealObserver(page);
       if (st.reveal) break;
       if (!st.titleClosed) {
         if (st.confirmOpen) {

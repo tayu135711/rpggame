@@ -50,6 +50,20 @@ console.log('\n[trial-button] 説明文に重ならない配置');
   const footerRule = cssRule('#stage-preview-footer');
   check('アクションバーは狭い幅で折り返す', /flex-wrap:\s*wrap/.test(footerRule));
 }
+{
+  // スマホ横持ち (高さ390/360px) でフッターが画面外へ押し出されないこと。
+  // 詳細ペイン全体をスクロールさせず、本文だけを流してフッターを残す。
+  const paneRule = cssRule('#stage-detail-pane');
+  check('詳細ペイン全体はスクロールしない (フッターが画面外へ出ない)',
+    /overflow:\s*hidden/.test(paneRule) && !/overflow-y:\s*auto/.test(paneRule), paneRule);
+  const bodyRule = cssRule('#stage-preview-body');
+  check('本文だけがスクロールする', /overflow-y:\s*auto/.test(bodyRule) && /min-height:\s*0/.test(bodyRule));
+  const heroRule = cssRule('#stage-preview-hero');
+  check('プレビューは高さ不足時に縮む', /flex:\s*0 1 auto/.test(heroRule) && /min-height:/.test(heroRule), heroRule);
+  const enemiesRule = cssRule('#stage-preview-enemies');
+  check('出現敵の枠も縮んで内部スクロールする',
+    /flex:\s*0 1 auto/.test(enemiesRule) && /overflow-y:\s*auto/.test(enemiesRule), enemiesRule);
+}
 
 // ---------- 2. とくぎ/アイテムパネル ----------
 console.log('\n[skill-panel] ボタン列が切れず、ターン表示に重ならない配置');
@@ -78,12 +92,16 @@ console.log('\n[skill-panel] ボタン列が切れず、ターン表示に重な
   check('とくぎパネルに画面下端基準の固定距離が残っていない', !/bottom:\s*128px/.test(skillRule));
   check('とくぎパネルは縦flexでボタン列を固定する', /flex-direction:\s*column/.test(skillRule));
   check('とくぎパネルの高さは画面内に収まる上限を持つ', /max-height:[^;]*100dvh/.test(skillRule));
+  // 高さ360px級の画面で上端が画面外へ出ないよう、高さの下限を持たない
+  check('とくぎパネルの高さに下限が無い (短い画面で上端が切れない)',
+    !/max-height:[^;]*max\(\s*\d+px/.test(skillRule), skillRule);
   const scrollRule = cssRule('#skill-panel-scroll');
   check('スクロール枠はリスト+説明だけを流す', /overflow-y:\s*auto/.test(scrollRule) && /min-height:\s*0/.test(scrollRule));
   const buttonsRule = cssRule('#skill-panel-buttons');
   check('ボタン列は縮まず常に見える', /flex:\s*0 0 auto/.test(buttonsRule));
   const itemRule = cssRule('#item-panel');
   check('アイテムパネルも下部バーの上端基準', /bottom:\s*calc\(100% \+ 8px\)/.test(itemRule) && /flex-direction:\s*column/.test(itemRule));
+  check('アイテムパネルの高さにも下限が無い', !/max-height:[^;]*max\(\s*\d+px/.test(itemRule), itemRule);
   const itemListRule = cssRule('#item-panel-list');
   check('アイテム一覧だけがスクロールする', /overflow-y:\s*auto/.test(itemListRule) && /min-height:\s*0/.test(itemListRule));
 }

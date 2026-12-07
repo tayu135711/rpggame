@@ -56,6 +56,14 @@ try {
         preset: 'light', renderScale: '0.5', shadow: 'off', bloom: 'off', look: 'off', fpsLimit: 30,
       }));
     } catch (e) { /* ignore */ }
+    // 描画ループのCPU占有を抑える (確認用途では低fpsで十分)
+    const origRaf = window.requestAnimationFrame.bind(window);
+    let lastRun = 0;
+    window.requestAnimationFrame = (cb) => origRaf((t) => {
+      if (t - lastRun < 150) { window.requestAnimationFrame(cb); return; }
+      lastRun = t;
+      cb(t);
+    });
   });
   await ctx.route(/\.(mp3|wav|ogg)(\?|$)/, (route) => route.abort());
   const page = await ctx.newPage();

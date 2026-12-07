@@ -8,7 +8,7 @@
                 拡張する。常駐 WebGL コンテキストは増やさない。
      Phase 0.5… 出発処理の共通化は island-stage.ts 側
                 (prepareStageEntryDeparture / commitStageEntryDeparture)。
-     Phase 1  … 第1海域「ひだまり海」: ステージ1・2 と実りのオアシス (99)。
+     Phase 1  … 第1海域「ひだまり海」: ステージ1・2。
      Phase 2  … 海域を全域へ拡張 (第2〜第4海域 + 全ステージの島の配置)、
                 海流・漂流物・海上釣り (魚影スポット) を追加。
      仕上げ   … 航行カメラを低め・水平寄りにし、航行中は主人公を映さない
@@ -57,7 +57,7 @@ const SAIL_AREAS: SailAreaDef[] = [
 ];
 
 interface SailPortDef {
-  stageNo: number;      // 1〜16 (10・17 は海に置かない), 99 (オアシス)
+  stageNo: number;      // 1〜16 (10・17 は海に置かない)
   name: string;
   x: number; z: number; // 島の中心 (ワールド)
   landRadius: number;   // 島の当たり判定 (中心からの半径)
@@ -71,7 +71,6 @@ const SAIL_PORTS: SailPortDef[] = [
   // 第1海域「ひだまり海」
   { stageNo: 1,  name: 'ケーキのしま',       x: -80,  z: -58,  landRadius: 10.5, areaId: 1, kind: 'island', sandColor: 0xe8d8a8, landColor: 0x77b255 },
   { stageNo: 2,  name: 'わがしのしま',       x: 86,   z: -72,  landRadius: 10.5, areaId: 1, kind: 'island', sandColor: 0xe8d8a8, landColor: 0x77b255 },
-  { stageNo: 99, name: '実りのオアシス',     x: 6,    z: -126, landRadius: 10.5, areaId: 1, kind: 'island', sandColor: 0xe8d8a8, landColor: 0x77b255 },
   // 第2海域「うみかぜ海」
   { stageNo: 3,  name: 'フルーツパーラーのしま', x: 930,  z: -58,  landRadius: 10.5, areaId: 2, kind: 'island', sandColor: 0xf0dfae, landColor: 0x8fce62 },
   { stageNo: 4,  name: 'カニ軍団のしま',     x: 1080, z: -50,  landRadius: 10.5, areaId: 2, kind: 'island', sandColor: 0xe6cf9e, landColor: 0x9db98a },
@@ -255,7 +254,7 @@ interface SailCurrentDef {
 }
 
 const SAIL_CURRENTS: SailCurrentDef[] = [
-  // 第1海域: 拠点→ステージ1方面、拠点→オアシス方面
+  // 第1海域: 拠点→ステージ1方面、拠点→南方面
   { areaId: 1, x1: 24, z1: -16, x2: -52, z2: -40, halfWidth: 7, strength: 3.2 },
   { areaId: 1, x1: 10, z1: -84, x2: 4, z2: -108, halfWidth: 6, strength: 3.0 },
   // 第2海域: 入口→ステージ3方面、ステージ4→東ゲート方面
@@ -555,6 +554,8 @@ function sailPickDriftRespawn(area: SailAreaDef, rand: () => number, tries = 8):
    敵の強さは種族の baseHp/atk で決まるため、海域のステージ帯に
    合う種族だけを使う。海賊系 (56〜58) はステージ9前後の強さなので
    第3・第4海域の主役にし、序盤の海域は海らしい弱めの種族にする。
+   2026/12/07: 実りのオアシス削除に伴い、オアシスの海賊(56〜58)と
+   カビカビ船長(59)はこの海の敵船へ移設した。カビ系は弁当につめられない。
 --------------------------------------------------------- */
 interface SailSeaEnemyAreaDef {
   areaId: number;
@@ -571,8 +572,9 @@ const SAIL_SEA_ENEMY_AREAS: SailSeaEnemyAreaDef[] = [
   { areaId: 2, repStageNo: 5, leadPool: [14, 18, 19, 21], crewPool: [14, 18, 19, 20, 21, 22], pirateCrewChance: 0 },
   // あらなみ海 (ステージ7〜11帯): カビ海賊が主役
   { areaId: 3, repStageNo: 9, leadPool: [56, 57, 58], crewPool: [56, 57, 58, 28, 34], pirateCrewChance: 0.7 },
-  // しんかい・封印海域 (ステージ12〜16帯): カビ海賊＋深海の食べ物たち
-  { areaId: 4, repStageNo: 15, leadPool: [56, 57, 58], crewPool: [56, 57, 58, 47, 49, 44, 76], pirateCrewChance: 0.6 },
+  // しんかい・封印海域 (ステージ12〜16帯): カビ海賊＋深海の食べ物たち。
+  // 2026/12/07: オアシス削除に伴い、カビカビ船長(59)も船長格としてまれに現れる
+  { areaId: 4, repStageNo: 15, leadPool: [56, 57, 58, 57, 59], crewPool: [56, 57, 58, 47, 49, 44, 76], pirateCrewChance: 0.6 },
 ];
 const SAIL_PIRATE_TYPE_IDX: number[] = [56, 57, 58];
 
@@ -865,17 +867,9 @@ function sailIsAreaOpen(area: SailAreaDef): boolean {
  * 進行記録から「行ったことがある」と言える港か (2026/12/07 追加)。
  * クリア済みの島は、船で辿り着いた記録 (visitedPorts) が無くても発見済みとして扱う。
  * ステージ1は船移動の解放前にメニューから入ってクリアするため、記録だけを見ると
- * クリア直後の出航で「？？？」になってしまう (実機報告)。オアシス(99)は
- * イベント側の進行記録から導く (旧セーブ補完 backfill と同じ条件)。
+ * クリア直後の出航で「？？？」になってしまう (実機報告)。
  */
 function sailPortVisitedByProgress(stageNo: number): boolean {
-  if (stageNo === 99) {
-    const garden = typeof (window as any).getEventGardenSaveState === 'function'
-      ? (window as any).getEventGardenSaveState() : null;
-    if (garden && (((garden.piratesDefeated || 0) > 0) || garden.bossCleared)) return true;
-    return typeof isEventStageUnlocked === 'function'
-      && [101, 102, 103, 104].some(no => isEventStageUnlocked(no));
-  }
   return typeof isStageCleared === 'function' && isStageCleared(stageNo);
 }
 
@@ -1152,8 +1146,7 @@ function restoreSailingSaveState(state: any): void {
 /**
  * 既存プレイヤーの救済 (旧セーブ互換): この機能より前に到達していた島は
  * 「行ったことがある」ので発見済みとして扱う。判定は進行の記録から導く:
- * メインの島はクリア記録、海に置いた全ステージが対象。オアシスは
- * イベント側の進行記録から。
+ * メインの島はクリア記録、海に置いた全ステージが対象。
  */
 function backfillSailVisitedPorts(): void {
   SAIL_PORTS.forEach(port => {
@@ -1295,36 +1288,6 @@ function decorateSailWagashiIsland(g: any): void {
   const midBar = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.16, 0.16), toriiMat);
   midBar.position.set(0, 1.8, -5.4);
   g.add(midBar);
-}
-
-function decorateSailOasisIsland(g: any): void {
-  // 実りのオアシス: ヤシの木とテントと木箱
-  const palmAt = (x: number, z: number, tilt: number) => {
-    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.2, 2.6, 7), sailMat(0x9a6a3a));
-    trunk.position.set(x, 1.3, z);
-    trunk.rotation.z = tilt;
-    g.add(trunk);
-    for (let i = 0; i < 4; i++) {
-      const frond = new THREE.Mesh(new THREE.ConeGeometry(0.28, 2.2, 5), sailMat(0x3f9e4d));
-      const a = (i / 4) * Math.PI * 2 + 0.5;
-      frond.position.set(x + Math.cos(a) * 0.8 + tilt * -2.2, 2.85, z + Math.sin(a) * 0.8);
-      frond.rotation.z = Math.PI / 2.4 * Math.cos(a);
-      frond.rotation.x = -Math.PI / 2.4 * Math.sin(a);
-      g.add(frond);
-    }
-  };
-  palmAt(-3.4, -2.2, 0.12);
-  palmAt(3.8, 1.4, -0.1);
-  palmAt(0.6, -4.6, 0.05);
-  const tent = new THREE.Mesh(new THREE.ConeGeometry(1.7, 1.6, 4), sailMat(0xff8a5c));
-  tent.position.set(2.6, 0.9, -2.8);
-  tent.rotation.y = Math.PI / 4;
-  g.add(tent);
-  [[-2.2, 2.8], [-1.4, 2.8], [-1.8, 3.6]].forEach(([x, z]) => {
-    const crate = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.8, 0.8), sailMat(0xb5854a));
-    crate.position.set(x, 0.5, z);
-    g.add(crate);
-  });
 }
 
 function decorateSailFruitIsland(g: any): void {
@@ -1632,7 +1595,6 @@ function decorateSailIslandFor(port: SailPortDef, deco: any): void {
   switch (port.stageNo) {
     case 1: decorateSailCakeIsland(deco); break;
     case 2: decorateSailWagashiIsland(deco); break;
-    case 99: decorateSailOasisIsland(deco); break;
     case 3: decorateSailFruitIsland(deco); break;
     case 4: decorateSailCrabIsland(deco); break;
     case 5: decorateSailSpiritIsland(deco); break;
@@ -2517,7 +2479,6 @@ function sailTravelThroughGate(gate: SailGateDef): void {
 
 /** 目的地の setup 関数を引く (メニュー経由の解決と同じ規則) */
 function sailResolveSetupFn(port: SailPortDef): any {
-  if (port.stageNo === 99) return (window as any).setupEventStageGarden;
   return (window as any)['setupStage' + port.stageNo];
 }
 
@@ -2548,9 +2509,7 @@ function sailLandAtPort(port: SailPortDef): void {
   setTimeout(() => {
     try {
       if (typeof (window as any).commitStageEntryDeparture === 'function') {
-        (window as any).commitStageEntryDeparture(port.stageNo === 99
-          ? { kind: 'event', stageNo: null }
-          : { kind: 'main', stageNo: port.stageNo });
+        (window as any).commitStageEntryDeparture({ kind: 'main', stageNo: port.stageNo });
       }
       endSailingMode(false);
       // 食事の消費は遷移の締めで (メニュー経由のカットシーン終了時と同じ位置)

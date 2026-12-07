@@ -1776,15 +1776,6 @@ function openIslandOverlay() {
     document.body.classList.remove('dialogue-active'); // 2026/10/23 追加: 強制リセット時も会話中HUD非表示を解除
     window.dialogueOpen = false; // 2026/09/01 追加
   }
-  // 2026/11/16 追加: イベントステージ(実りのオアシス)から島へ戻る際のリセット
-  if (typeof currentMapMode !== 'undefined' && currentMapMode === 'eventGarden') {
-    currentMapMode = 'stage';
-    if (typeof (window as any).leaveEventGardenStage === 'function') {
-      // 2026/12/04 修正: 片付けだけを行い、島を開くのはこの関数自身の続きに任せる
-      // (引数なし(true)だと leave 側から openIslandOverlay が再入し、島を開く処理が二重に走る)。
-      (window as any).leaveEventGardenStage(false);
-    }
-  }
   islandOverlayOpen = true;
   const stageGuideHintEl = document.getElementById('stage-guide-hint');
   if (stageGuideHintEl) stageGuideHintEl.style.display = 'none';
@@ -1843,7 +1834,7 @@ function openIslandOverlay() {
   // 島に着いたタイミングでだけ、今日のログインボーナスを表示する。
   if (typeof window.checkLoginBonus === 'function') window.checkLoginBonus();
   // 2026/12/03 追加: 7日目のログインボーナスをすでに受け取り済みのセーブには、
-  // 次に島へ戻ったときに一度だけオアシスの紹介を出す。
+  // 次に島へ戻ったときに一度だけイベントステージの紹介を出す。
   if (typeof window.checkLoginBonusDay7Intro === 'function') window.checkLoginBonusDay7Intro();
   // 2026/12/03 追加(cw): 解放されたばかりのイベントステージがあれば、島に戻ったときに一度だけ知らせる。
   checkEventStageUnlockNotice();
@@ -2027,124 +2018,6 @@ function updateStageSelectHud(): void {
   if (diaEl)     diaEl.textContent     = String((typeof diamonds !== 'undefined') ? diamonds : 0);
 }
 
-function selectEventStage(tileEl: HTMLElement): void {
-  selectedStage = null;
-  selectedEventStage = true;
-  selectedEventStageNo = null;
-  document.querySelectorAll('.stage-list-item').forEach(d => d.classList.remove('selected'));
-  tileEl.classList.add('selected');
-  document.getElementById('stage-select-extra-details')?.removeAttribute('open');
-
-  const progress = typeof (window as any).getEventGardenSaveState === 'function'
-    ? (window as any).getEventGardenSaveState()
-    : { piratesDefeated: 0, bossCleared: false, bossWins: 0, wreckClears: 0, claimedMilestones: [] };
-  const bossCleared = !!progress.bossCleared;
-  const wreckClears = Math.max(0, Number((progress as any).wreckClears) || 0);
-  // 2026/12/06 変更(海賊刷新): 第1章のクリア判定は難破船クリアを主にし、
-  // 影の撃破だけでも従来どおりクリア扱いにする。
-  const chapter1Cleared = bossCleared || wreckClears >= 1;
-  const hero = document.getElementById('stage-preview-hero');
-  hero?.classList.add('event-stage-preview');
-  hero?.classList.remove('stage-preview-locked');
-  const scenePreview = document.getElementById('stage-detail-scene-preview');
-  if (scenePreview) {
-    // 他ステージと同じ3Dジオラマを表示する(以前はグラデーションのみで、実機で「空」に見えた)。
-    // 99=オアシスは海賊章の拠点なので、101(難破船)のテーマ・敵で描く。
-    // (ジオラマ関数は selectStage 内で定義され window 経由で公開されるため、同じ参照方法を使う)
-    const diorama = typeof (window as any).getStagePreviewDioramaUrl === 'function'
-      ? (window as any).getStagePreviewDioramaUrl(99)
-      : null;
-    if (diorama) {
-      scenePreview.style.background = `linear-gradient(90deg, rgba(18,12,20,.45), rgba(18,12,20,.05)), url('${diorama}') center/cover no-repeat`;
-      scenePreview.classList.add('has-image');
-    } else {
-      scenePreview.classList.remove('has-image');
-      scenePreview.style.backgroundImage = 'none';
-    }
-    scenePreview.innerHTML = '<span>実りのオアシス島 / 3Dイベントステージ</span>';
-  }
-  const art = document.getElementById('stage-preview-art');
-  if (art) {
-    art.style.setProperty('--stage-art-light', '#a9e6ff');
-    art.style.setProperty('--stage-art-dark', '#369c67');
-    art.querySelectorAll('.stage-art-prop').forEach((el, i) => { el.textContent = ['🌴', '💧', '🏴‍☠️'][i] || ''; });
-  }
-
-  const setText = (id: string, value: string) => {
-    const el = document.getElementById(id);
-    if (el) el.textContent = value;
-  };
-  setText('stage-detail-name', '★ 実りのオアシス');
-  setText('stage-detail-stamina-cost', String(typeof STAMINA_COST_STAGE !== 'undefined' ? STAMINA_COST_STAGE : 1));
-  const oasisLevelInfo = typeof getStageLevelInfo === 'function' ? getStageLevelInfo(99) : null;
-  setText('stage-detail-lv-badge', oasisLevelInfo ? `イベント / 推奨 Lv.${oasisLevelInfo.recommended}〜` : 'イベントステージ');
-  setText('stage-detail-monsterlv', oasisLevelInfo ? `登場モンスター: Lv.${oasisLevelInfo.minLv}〜${oasisLevelInfo.maxLv}` : '出現：海賊ゾンビ ×3 / カビカビ船長（ボス）');
-  const oasisEnemyList = document.getElementById('stage-preview-enemy-list');
-  const oasisMapLabel = document.getElementById('stage-preview-map-label');
-  if (oasisMapLabel) oasisMapLabel.textContent = '実りのオアシス';
-  if (oasisEnemyList) {
-    oasisEnemyList.innerHTML = '<span class="stage-preview-enemy-chip featured"><strong>海賊ゾンビ</strong><small>代表敵</small></span><span class="stage-preview-enemy-chip featured"><strong>カビカビ船長</strong><small>ボス</small></span>';
-  }
-  // 2026/12/05 変更(説明文の1行化・曜日イベント Phase 1): 常時表示の説明は1行の要約だけにし、
-  // 詳しい物語・進み方は「くわしく見る」(extra-details 内の discovery / caution)へ寄せた。
-  setText('stage-detail-desc', '源泉の船長の影を倒して、難破船でカビカビ船長に挑もう');
-  const bossWins = Math.max(0, Number(progress.bossWins) || 0);
-  const nextBossGoal = [3, 5, 10].find(n => n > bossWins && !(progress.claimedBossMilestones || []).includes(n));
-  setText('stage-detail-caution', chapter1Cleared
-    ? `第1章クリア済み。難破船クリア ${wreckClears}回・船長の影 ${bossWins}勝。次の特別報酬：${nextBossGoal ? `影${nextBossGoal}勝` : '全達成'}。`
-    : `源泉にいる船長の影に体当たりで3回ぶつけて倒すと、島の奥に難破船が現れるよ。中で本物の船長と戦おう。`);
-  const lvBadge = document.getElementById('stage-detail-lv-badge');
-  const monsterLv = document.getElementById('stage-detail-monsterlv');
-  if (lvBadge) lvBadge.style.display = 'inline-flex';
-  if (monsterLv) monsterLv.style.display = 'inline-flex';
-  const discovery = document.getElementById('stage-detail-discovery');
-  if (discovery) {
-    const claimed = Array.isArray(progress.claimedMilestones) ? progress.claimedMilestones : [];
-    const claimedBoss = Array.isArray(progress.claimedBossMilestones) ? progress.claimedBossMilestones : [];
-    discovery.className = 'stage-discovery has-preview event-discovery';
-    discovery.innerHTML = `
-      <div class="stage-discovery-label">第1章の目標とクリア後チャレンジ</div>
-      <div class="stage-discovery-mood">第1章「封じられた源泉」― 船長の影を追い払い、難破船で船長を倒して源泉を解放しよう。物語はこの章で完結！クリア後は討伐数と船長の勝利数を伸ばすチャレンジに挑戦できます。</div>
-      <div class="stage-discovery-foods"><span>影は体当たりで3回攻撃</span><span>難破船で船長戦</span></div>
-      <div class="stage-discovery-hint">累積報酬：海賊5 / 15 / 30 / 50体（${claimed.length}/4）・船長3 / 5 / 10勝（${claimedBoss.length}/3）</div>
-    `;
-  }
-  const readiness = document.getElementById('stage-detail-readiness');
-  if (readiness) {
-    const fighters = typeof TRAINER !== 'undefined' ? [TRAINER, ...party] : [];
-    const average = fighters.length ? Math.round(fighters.reduce((sum: number, f: any) => sum + (f.level || 1), 0) / fighters.length) : 1;
-    readiness.className = 'ready';
-    readiness.innerHTML = `<strong>出発前チェック（平均Lv.${average}）</strong><span>✓ 推奨Lv.5〜 / 報酬は進行状況に応じて永続保存</span>`;
-    readiness.style.display = 'flex';
-  }
-  const partyRow = document.getElementById('stage-detail-party');
-  if (partyRow && typeof TRAINER !== 'undefined' && typeof getFighterIconUrl === 'function') {
-    partyRow.innerHTML = '';
-    [TRAINER, ...party].forEach((fighter: any) => {
-      const slot = document.createElement('div');
-      slot.className = 'stage-detail-party-slot';
-      const img = document.createElement('img');
-      img.src = getFighterIconUrl(fighter);
-      img.alt = fighter.name || '';
-      slot.appendChild(img);
-      partyRow.appendChild(slot);
-    });
-    for (let i = party.length + 1; i < MAX_PARTY + 1; i++) {
-      const empty = document.createElement('div');
-      empty.className = 'stage-detail-party-slot empty';
-      partyRow.appendChild(empty);
-    }
-    partyRow.style.display = 'flex';
-  }
-  // 2026/12/06 追加(船移動 Phase 1): オアシス(99)も海に置かれる島。未発見の間は
-  // ステージ選択からは出発できず、船で探しに行く案内を出す (sailing.ts の発見ゲート)。
-  const oasisSailBlocked = typeof (window as any).isSailDiscoveryBlocked === 'function'
-    && (window as any).isSailDiscoveryBlocked(99);
-  btnDepart.textContent = oasisSailBlocked ? '船で探しに行こう' : 'イベントへ出発';
-  btnDepart.disabled = false;
-  if (stageDetailBarEl) stageDetailBarEl.classList.add('show');
-}
-
 function isEventStageUnlocked(stageNo: number): boolean {
   if (window.FEATURE_FLAGS?.allEventStages) return true;
   const garden = typeof (window as any).getEventGardenSaveState === 'function'
@@ -2154,12 +2027,10 @@ function isEventStageUnlocked(stageNo: number): boolean {
   // (config.ts の STAGE_LEVEL_ALIAS: 101=9 / 102=11 / 103=8 / 104=12)のクリア」に
   // 統一する。以前の隠し宝箱キーは相当ステージより大幅に手前(104はステージ2、
   // 103はステージ3)で開いてしまい、レベル帯が合わないままイベントに入れて
-  // 進行がおかしくなっていた。さらにオアシスの源泉の影は無条件で倒せて、
-  // その bossCleared が 101 の代替解放になるため、ステージ1攻略中でも
-  // 101 経由で Lv.41 の海賊を捕獲できてしまっていた(影への体当たりにも
-  // 101 解放を必須化してある。event-stage.ts の updateEventGardenBoss)。
+  // 進行がおかしくなっていた。
   // ただし、そのイベントをすでにクリア済みのプレイヤーは条件変更で
   // 締め出さない(クリア済み保護: 記録がある限り開いたままにする)。
+  // bossCleared は旧オアシスの船長の影の撃破記録で、解放保護のためだけに残す。
   const cleared = (no: number) => typeof isStageCleared === 'function' && isStageCleared(no);
   if (stageNo === 101) {
     return cleared(9) || !!(garden && (garden.bossCleared || (garden.wreckClears || 0) >= 1));
@@ -2255,25 +2126,22 @@ function checkEventStageUnlockNotice(): void {
 }
 
 function renderEventStageCard(): void {
-  const progress = typeof (window as any).getEventGardenSaveState === 'function'
-    ? (window as any).getEventGardenSaveState()
-    : { piratesDefeated: 0, bossCleared: false, bossWins: 0, wreckClears: 0 };
-  const item = document.createElement('div');
-  item.className = 'stage-list-item event-stage-item cleared';
-  // 2026/12/06 変更(海賊刷新): 進捗ラベルから「討伐 X/8」の条件表示を外し、
-  // クリア前は船長の影への誘導、クリア後は難破船クリア回数を出す。
-  const chapter1Done = !!progress.bossCleared || (progress.wreckClears || 0) >= 1;
-  item.innerHTML = `
-    <div class="stage-item-check">★</div>
-    <div class="stage-item-text">実りのオアシス</div>
-    <span class="event-stage-progress-label">${chapter1Done ? `第1章クリア・難破船${progress.wreckClears || 0}回` : '船長の影に挑戦'}</span>
+  // 2026/12/07: 実りのオアシス(99)の削除に伴い、イベントタブは101〜104の
+  // 直接出発カードだけにした。先頭に「きょうのイベント案内」の入口を置き、
+  // 1日1回だけ案内カードを自動で開く。
+  const guideItem = document.createElement('div');
+  guideItem.className = 'stage-list-item event-stage-item event-guide-item';
+  guideItem.innerHTML = `
+    <div class="stage-item-check">🗺</div>
+    <div class="stage-item-text">きょうのイベント案内</div>
+    <span class="event-stage-progress-label">今日開いているイベントと目的</span>
   `;
-  item.addEventListener('click', () => {
+  guideItem.addEventListener('click', () => {
     if (typeof SFX !== 'undefined' && typeof SFX.cursor === 'function') SFX.cursor();
-    selectEventStage(item);
+    if (typeof (window as any).openEventGuideCard === 'function') (window as any).openEventGuideCard();
   });
-  stageSelectGridEl.appendChild(item);
-  selectEventStage(item);
+  stageSelectGridEl.appendChild(guideItem);
+  if (typeof (window as any).checkEventGuideCard === 'function') (window as any).checkEventGuideCard();
 
   // 2026/12/05 変更(説明文の1行化): カードと詳細の説明は1行の要約だけにする。
   // 元の紹介文は selectDirectEventStage の「くわしく見る」(discovery)側に残してある。
@@ -2301,6 +2169,8 @@ function renderEventStageCard(): void {
     }
     card.addEventListener('click', () => selectDirectEventStage(event.no, card));
     stageSelectGridEl.appendChild(card);
+    // 2026/12/07: オアシスカードの自動選択の代わりに、先頭の101を選んでおく
+    if (event.no === 101) selectDirectEventStage(101, card);
   });
 }
 
@@ -2555,7 +2425,6 @@ const STAGE_PREVIEW_MONSTERS: Record<number, [number, number]> = {
   14: [45, 43], // ひえひえの雪国: キーンとひめ, いちごかき氷の精
   15: [48, 46], // ほしがきの砂漠: 高野豆腐将軍, 干し柿ゴーレム
   16: [51, 49], // 龍のひげ飴の谷: 龍のひげ飴の精, 杏仁豆腐の精
-  99: [56, 59],  // 実りのオアシス: カビパン海賊, カビカビ船長(101のテーマで描く)
   101: [56, 57], // カビた難破船
   102: [61, 62], // 忘れられた倉庫
   103: [71, 72], // おかし工房の市場: シュークリームぼうず, キャンディツイスト(2026/12/04 専用化)
@@ -2581,7 +2450,6 @@ const STAGE_PREVIEW_CROWD: Record<number, number[]> = {
   14: [43, 44, 43],
   15: [46, 47, 46],
   16: [49, 50, 49],
-  99: [56, 57, 58],
   101: [56, 57, 58],
   102: [61, 62, 63],
   103: [71, 72, 30, 32],
@@ -2809,7 +2677,7 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
     scene.add(dir);
 
     // ステージごとのマップ背景(床 + 壁)
-    const themeNo = stageNo === 99 ? 101 : stageNo;
+    const themeNo = stageNo;
     const theme = (typeof (window as any).MAZE_VISUAL_THEMES !== 'undefined')
       ? (window as any).MAZE_VISUAL_THEMES[themeNo] || (window as any).MAZE_VISUAL_THEMES[1]
       : null;
@@ -3281,7 +3149,7 @@ if (stageDetailBarEl) {
 --------------------------------------------------------- */
 interface StageEntryDepartureRequest {
   kind: 'main' | 'event';
-  /** main: ステージ番号。event: 101〜104、オアシスハブ(99)は null */
+  /** main: ステージ番号。event: 101〜104 */
   stageNo: number | null;
 }
 
@@ -3336,19 +3204,19 @@ btnDepart.addEventListener('click', () => {
   }
   // 2026/12/05 追加(曜日ゲート・Phase 1): 解放済みでも、きょう閉まっている日は出発しない。
   // 判定はこの「出発の瞬間」だけ。入場済みのステージは日付をまたいでも追い出さない。
-  // ハブ(99)は曜日ゲートの対象外(入口の建物側で判定する)。
   if (launchingEvent && selectedEventStageNo !== null && !isEventOpenToday(selectedEventStageNo)) {
     showToast(`🌙 きょうは閉まっているよ。つぎは${getEventNextOpenLabel(selectedEventStageNo)}に開くよ（日曜は全部開くよ）`);
     if (typeof SFX !== 'undefined' && typeof SFX.cancel === 'function') SFX.cancel();
     return;
   }
   // 2026/12/06 追加(船移動 Phase 1・発見ゲート、Phase 2 で全海域へ拡張): 海に
-  // 置かれた島 (全ステージの島とオアシス。10・17 は海に置かない) が未発見の
+  // 置かれた島 (全ステージの島。10・17 は海に置かない) が未発見の
   // 間は、ステージ選択からは出発できない。初回は船で辿り着いて上陸することが
   // 行き方になり、発見後は従来どおり即出発できる。
+  // イベント(101〜104)は海に島を持たないため発見ゲートの対象外。
   // 判定は sailing.ts 側 (フラグOFF・未解放・対象外ステージでは常に false)。
   const sailGateStageNo = launchingEvent
-    ? (selectedEventStageNo === null ? 99 : null)
+    ? null
     : (selectedStage ? selectedStage.no : null);
   if (sailGateStageNo !== null
     && typeof (window as any).isSailDiscoveryBlocked === 'function'
@@ -3366,7 +3234,7 @@ btnDepart.addEventListener('click', () => {
   if (launchingEvent) {
     setupFn = (selectedEventStageNo !== null)
       ? window['setupStage' + selectedEventStageNo + 'Floor1']
-      : (window as any).setupEventStageGarden;
+      : null;
   } else {
     setupFn = window['setupStage' + selectedStage.no];
   }

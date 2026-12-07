@@ -845,8 +845,6 @@ function animate() {
     if (typeof updateWillOWisps === 'function' && typeof stage12Wisps !== 'undefined' && stage12Wisps.length) {
       updateWillOWisps(stage12Wisps, dt);
     }
-    // 2026/11/16 追加: イベントステージ「実りのオアシス」の更新
-    if (typeof (window as any).updateEventStageGarden === 'function') (window as any).updateEventStageGarden(dt);
     updateExploration();
 
     if (currentMapMode === 'stage' && bossGate && bossGate.x !== null && bossGate.z !== null && !bossGate.triggered && !bossGate.promptOpen) {

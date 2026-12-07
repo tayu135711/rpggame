@@ -14371,9 +14371,9 @@ body.field-ui-blocked #orientation-hint {
   #login-bonus-box { width: min(700px, 92vw); }
   #login-bonus-cards { grid-template-columns: repeat(7, 1fr); }
   #daily-notice-box { width: min(700px, 92vw); }
-  #oasis-guide-box { width: min(860px, 94vw); }
-  #oasis-guide-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; text-align: left; }
-  #oasis-guide-list .oasis-guide-item {
+  #event-guide-box { width: min(860px, 94vw); }
+  #event-guide-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; text-align: left; }
+  #event-guide-list .event-guide-item {
     padding: 12px 14px;
     border: 2px solid var(--ink);
     border-radius: 12px;

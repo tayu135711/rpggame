@@ -1967,11 +1967,11 @@ const CAPTURE_LEVEL_BOSS_BONUS   = 11; // 2026/09/13 修正: 「もっと強く�
 /**
  * 番号が大きい特別ステージ(イベント)の「強さの目安」。値は、通常ステージの何番相当のレベルにするか。
  * 敵のレベルは「1 + 5 × (ステージ番号 − 1)」で決まるため、番号をそのまま使うと 101 で Lv500 になってしまう。
- * 99 = 実りのオアシスの島(踏みつけ)、101 = 難破船(本物の戦闘)。(2026/11/21 追加)
+ * 101 = 難破船(本物の戦闘)。(2026/11/21 追加。99=実りのオアシスは2026/12/07に削除)
  */
-const STAGE_LEVEL_ALIAS: Record<number, number> = { 99: 9, 101: 9, 102: 11, 103: 8, 104: 12 };
+const STAGE_LEVEL_ALIAS: Record<number, number> = { 101: 9, 102: 11, 103: 8, 104: 12 };
 /** イベントなどのステージ名(STAGES に載っていない番号の表示用) */
-const EVENT_STAGE_NAMES: Record<number, string> = { 99: '実りのオアシス', 101: 'カビた難破船', 102: '忘れられた倉庫', 103: 'おかし工房の市場', 104: '星くず宇宙ステーション' };
+const EVENT_STAGE_NAMES: Record<number, string> = { 101: 'カビた難破船', 102: '忘れられた倉庫', 103: 'おかし工房の市場', 104: '星くず宇宙ステーション' };
 /** 図鑑などで「出現:◯◯」と出す時の名前。番号が100以上は「イベント」 */
 function formatStageLabel(stageNo: number): string {
   return stageNo >= 100 ? 'イベント' : `ステージ${stageNo}`;
@@ -2107,7 +2107,7 @@ window.validateStageVisualProfiles = validateStageVisualProfiles;
  * 式の基準値は敵レベル・捕獲レベル(calcCaptureLevel)と共有のため変更せず、
  * 表示する推奨Lvだけを「普通に遊んで届く目安」に合わせる。敵の数値・経験値・
  * 解放条件・報酬には使われない表示専用の値。キーはメインのステージ番号で、
- * イベント(99・101〜104)は相当ステージの式のまま(実レベル帯と一致させる)。
+ * イベント(101〜104)は相当ステージの式のまま(実レベル帯と一致させる)。
  * 実測は料理未使用・序盤は連携未使用のドライバーのため、突破Lvから少し割り引いた。
  */
 const STAGE_RECOMMENDED_LV_DISPLAY: Record<number, number> = {
@@ -2127,7 +2127,7 @@ const STAGE_RECOMMENDED_LV_DISPLAY: Record<number, number> = {
  * @returns {{recommended:number, minLv:number, maxLv:number}}
  */
 function getStageLevelInfo(stageNo: number): { recommended: number; minLv: number; maxLv: number } {
-  const stage    = (typeof stageNo === 'number' && stageNo >= 1) ? (STAGE_LEVEL_ALIAS[stageNo] ?? stageNo) : 1; // 2026/11/21: イベントの番号(99・101・102)は通常ステージ相当に読み替える
+  const stage    = (typeof stageNo === 'number' && stageNo >= 1) ? (STAGE_LEVEL_ALIAS[stageNo] ?? stageNo) : 1; // 2026/11/21: イベントの番号(101・102)は通常ステージ相当に読み替える
   const base     = CAPTURE_LEVEL_BASE_STAGE1 + CAPTURE_LEVEL_PER_STAGE * (stage - 1);
   const bossBase = base + CAPTURE_LEVEL_BOSS_BONUS;
   const displayRecommended = (typeof stageNo === 'number') ? STAGE_RECOMMENDED_LV_DISPLAY[stageNo] : undefined;
@@ -2523,7 +2523,7 @@ const EX_STAGES_NEEDED_FOR_STAGE11 = 7;
  * 遊びの要素が多くなりすぎたので、まず「消す」のではなく「隠す」ことで整理する。
  * データ(セーブ・ステージ定義・コード)は残るので、true に戻せばそのまま復活する。
  *   exStages    : EXステージ(証の祭壇・エクストラのタブ・証の表示)
- *   eventStages : イベント(実りのオアシス島・星くず宇宙ステーション)
+ *   eventStages : イベント(カビた難破船・星くず宇宙ステーションなど101〜104)
  *   sailing     : 船移動(船で海を巡る層。OFFにすると発見ゲートも含めて全て従来フローに戻る)
  * EXを隠している間は、ステージ11(最終決戦)の解放条件を「EXを7つクリア」から
  * 「ステージ9クリア(=ステージ10が開いた時点)」に付け替える(reconcileFeatureFlagUnlocks)。
@@ -2694,7 +2694,7 @@ const STAGE_MOB_TYPE_IDX: Record<number, number[]> = {
   16: [49, 50],
   // 2026/12/04 追加(eb): ステージ17(最終決戦の間)。カビの仲間3種(101の難破船と同じ顔ぶれ)+腐った食べ物2種
   17: [56, 57, 58, 69, 70],
-  // 2026/11/21 追加: イベント「実りのオアシス 第1章」の難破船(ステージ番号101。STAGES には載せない特別枠)
+  // 2026/11/21 追加: イベント第1章の難破船(ステージ番号101。STAGES には載せない特別枠)
   101: [56, 57, 58],
   // 第2章「忘れられた倉庫」(ステージ番号102)
   102: [61, 62, 63],

@@ -621,13 +621,14 @@ function sailPickSeaParty(areaId: number, rand: () => number, big = false): numb
   const pickFrom = (pool: number[]): number => pool[Math.min(pool.length - 1, Math.floor(rand() * pool.length))]!;
   const party: number[] = [big ? SAIL_BIG_SHIP_LEAD_IDX : pickFrom(def.leadPool)];
   const crewCount = big ? 2 : (rand() < 0.6 ? 1 : 2); // 通常: 2体 60% / 3体 40%。大船は3体固定
+  // 大船の取り巻きは捕獲できる海の敵だけにする (カビ海賊は捕獲不可のため
+  // 通常の敵船にだけ混ざる。2026/12/07 オアシス削除との整合)
+  const bigCrewPool = def.crewPool.filter((idx) => !SAIL_PIRATE_TYPE_IDX.includes(idx));
   for (let i = 0; i < crewCount; i++) {
-    // 大船の取り巻きは捕獲できる海の敵だけにする (カビ海賊は捕獲不可のため
-    // 通常の敵船にだけ混ざる。2026/12/07 オアシス削除との整合)
     if (!big && def.pirateCrewChance > 0 && rand() < def.pirateCrewChance) {
       party.push(pickFrom(SAIL_PIRATE_TYPE_IDX));
     } else {
-      party.push(pickFrom(def.crewPool));
+      party.push(pickFrom(big && bigCrewPool.length > 0 ? bigCrewPool : def.crewPool));
     }
   }
   return party;

@@ -105,6 +105,13 @@ try {
   await page.goto(`http://127.0.0.1:${PORT}/`, { waitUntil: 'commit', timeout: 300000 }).catch((e) => console.log('[goto timeout 続行]', String(e.message || e).slice(0, 80)));
 
   /* ===== 新規開始 → 島 ===== */
+  // 全スクリプトの読み込み完了を待ってから操作する。読み込み前に押すと
+  // リスナ未装着で空振りし、タイトル背景のまま進んでしまう(2026/12/08 判明)。
+  for (let i = 0; i < 300; i++) {
+    const loaded = await ev(() => typeof window.isGameFullyLoaded === 'function' && window.isGameFullyLoaded()).catch(() => false);
+    if (loaded) break;
+    await sleep(1000);
+  }
   for (let i = 0; i < 120; i++) {
     const ready = await ev(() => {
       const b = document.getElementById('btn-title-new');
@@ -114,33 +121,18 @@ try {
     if (ready) break;
     await sleep(1000);
   }
-  await ev(() => document.getElementById('btn-title-new').click());
-  for (let i = 0; i < 30; i++) {
+  // 「はじめから」→ 見た目選択 → 開始、を titleScreenOpen=false になるまで繰り返す
+  for (let i = 0; i < 180; i++) {
+    const started = await ev(() => typeof titleScreenOpen !== 'undefined' && titleScreenOpen === false).catch(() => false);
+    if (started) break;
     const st = await ev(() => ({
       confirm: window.confirmDialogOpen === true,
       appearance: document.getElementById('appearance-modal')?.classList.contains('show'),
-    }));
-    if (st.appearance) break;
-    if (st.confirm) { await ev(() => document.getElementById('btn-generic-confirm-yes').click()); break; }
-    await sleep(500);
-  }
-  for (let i = 0; i < 60; i++) {
-    const ready = await ev(() => {
-      const b = document.getElementById('btn-appearance-start');
-      return !!b && b.getClientRects().length > 0;
-    }).catch(() => false);
-    if (ready) break;
-    await sleep(1000);
-  }
-  await ev(() => document.getElementById('btn-appearance-start').click());
-  // ゲームが実際に始まったこと(titleScreenOpen=false)を確認する。
-  // タイトル背景の島でも overlay/player は見えるため、そちらでは判定しない。
-  // 始まっていなければ、見た目選択が開いている間は開始ボタンを押し直す。
-  for (let i = 0; i < 120; i++) {
-    const started = await ev(() => typeof titleScreenOpen !== 'undefined' && titleScreenOpen === false).catch(() => false);
-    if (started) break;
-    const modalShown = await ev(() => document.getElementById('appearance-modal')?.classList.contains('show')).catch(() => false);
-    if (modalShown) await ev(() => document.getElementById('btn-appearance-start').click()).catch(() => {});
+      titleBtn: (() => { const b = document.getElementById('btn-title-new'); return !!b && b.getClientRects().length > 0; })(),
+    })).catch(() => ({}));
+    if (st.appearance) await ev(() => document.getElementById('btn-appearance-start').click()).catch(() => {});
+    else if (st.confirm) await ev(() => document.getElementById('btn-generic-confirm-yes').click()).catch(() => {});
+    else if (st.titleBtn) await ev(() => document.getElementById('btn-title-new').click()).catch(() => {});
     await sleep(1000);
   }
   await waitIslandControllable();

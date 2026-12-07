@@ -231,7 +231,8 @@ if (battleCanvas) {
     // 従来は総攻撃の約7秒間もクリックが効き、表示だけ別の敵へ移ってダメージ先と食い違っていた。
     if ((window as any).isAllOutAttackInProgress) return;
     // 2026/12/04 追加: ラウンド実行中(全員のコマンド選択が終わり、行動が進んでいる間)も
-    // ターゲット変更を無効化する。攻撃対象は実行の瞬間に targetIdx で決まるため。
+    // ターゲット変更を無効化する。(2026/12/07 仕様変更で攻撃対象は選択時に固定されるが、
+    // 実行中の切り替えは表示と次のラウンドの初期ロックを紛らわしくするため無効のまま)
     if ((window as any).isBattleResolving) return;
     const rect = battleCanvas.getBoundingClientRect();
     const x = ev.clientX - rect.left;
@@ -301,6 +302,7 @@ interface BattleEnemy {
   isBoss?: boolean;
   isPhase2?: boolean;
   isGuardBoss?: boolean;
+  fleeableEvent?: boolean; // 2026/12/07 追加: 衛兵ボス級でも逃走できるイベント敵(ステージ2もち兵隊)
   isSummoned?: boolean;
   isDiscountSticker?: boolean;
   discountTier?: '30' | '50'; // 値引きシールの種類(3割引き/半額)。2026/12/03 追加
@@ -1332,6 +1334,29 @@ function currentEnemy(): BattleEnemy | null {
   return battleState.enemies[battleState.targetIdx] || battleState.enemies[0] || null;
 }
 
+/**
+ * 2026/12/07 仕様変更: 通常コマンドの対象は「コマンドを選んだ時点で
+ * ロックしていた敵」に固定する。選択の瞬間にこの関数で対象の実体を控え、
+ * 実行時は resolveCommandTarget() で解決する。
+ * 味方ごとに控えるので、ロックを変えてから次の味方を選べば対象が分かれる。
+ */
+function snapshotCommandTarget(): BattleEnemy | null {
+  return currentEnemy();
+}
+
+/**
+ * 控えておいた対象を解決する。対象が生きていればその敵を返し、
+ * 実行前に倒れていたら空振りにせず現在の対象（次の生存敵）へ流れる。
+ * 控えが無い（旧経路）ときは従来どおり実行時点の対象を返す。
+ */
+function resolveCommandTarget(snapshot: BattleEnemy | null | undefined): BattleEnemy | null {
+  if (!battleState || !battleState.enemies) return null;
+  if (snapshot && snapshot.hp > 0 && battleState.enemies.indexOf(snapshot) !== -1) return snapshot;
+  const cur = currentEnemy();
+  if (cur && cur.hp > 0) return cur;
+  return battleState.enemies.find((en: BattleEnemy) => en.hp > 0) || cur || null;
+}
+
 /** 敵1体に対応する3Dモデルを返す */
 function enemyMeshFor(e: BattleEnemy): BattleObject3DLike | null {
   if (!battleState) return null;
@@ -1627,6 +1652,8 @@ function buildEncounterGroup(seedEnemy: BattleEnemy): BattleEnemy[] {
         isTrainerBattle: true,
         trainerKey: (seedEnemy as any).trainerKey,
         trainerName: (seedEnemy as any).trainerName,
+        trainerGender: (seedEnemy as any).trainerGender,
+        trainerPalette: (seedEnemy as any).trainerPalette,
         trainerWinLines: (seedEnemy as any).trainerWinLines,
         atkDebuffMult: 1, atkDebuffTurns: 0, bound: false,
       } as BattleEnemy);
@@ -1663,6 +1690,9 @@ function buildEncounterGroup(seedEnemy: BattleEnemy): BattleEnemy[] {
         isGuardBoss: !!seedEnemy.isGuardBoss,
         atkDebuffMult: 1, atkDebuffTurns: 0, bound: false,
         eventStoryKey: (seedEnemy as any).eventStoryKey,
+        // 2026/12/07 追加(ステージ2もち兵隊): 逃走できるイベント敵の印を全員に付ける
+        // (逃走判定は生存中のボス級を全員見るため、先頭だけでは足りない)。
+        fleeableEvent: !!(seedEnemy as any).fleeableEvent,
       } as BattleEnemy);
     }
     return eventGroup;
@@ -2697,6 +2727,8 @@ window.allyModels = allyModels;
 window.enemyBattleModels = enemyBattleModels;
 window.defeatingModels = defeatingModels;
 window.currentEnemy = currentEnemy;
+window.snapshotCommandTarget = snapshotCommandTarget;
+window.resolveCommandTarget = resolveCommandTarget;
 window.enemyMeshFor = enemyMeshFor;
 window.updateStatusOverheadIcon = updateStatusOverheadIcon;
 window.getSpeed = getSpeed;

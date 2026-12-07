@@ -76,11 +76,11 @@ function remoteTeam(fighters) {
 {
   const legitMax = remoteTeam([
     remoteFighter({ hp: 845, maxHp: 845, atk: 298, mp: 208, maxMp: 208, skills: [
-      { id: 'ひっさつ', name: 'ひっさつ', element: 'fire', dmgMult: 1, critChance: 0, mpCost: 12 },
-      { id: 'だいばくはつ', name: 'だいばくはつ', element: 'fire', dmgMult: 1.15, critChance: 0, mpCost: 12 },
+      { id: 'ひっさつ', name: 'ひっさつ', element: 'fire', dmgMult: 1, critChance: 0, mpCost: 12, role: 'attack', targetMode: 'enemy' },
+      { id: 'だいばくはつ', name: 'だいばくはつ', element: 'fire', dmgMult: 1.15, critChance: 0, mpCost: 12, role: 'attack', targetMode: 'enemy' },
     ] }),
     remoteFighter({ hp: 700, maxHp: 700, atk: 250, skills: [
-      { id: '進化技', name: '進化技', element: 'nature', dmgMult: 2.2, critChance: 0.5, mpCost: 15 },
+      { id: '進化技', name: '進化技', element: 'nature', dmgMult: 2.2, critChance: 0.5, mpCost: 15, role: 'attack', targetMode: 'enemy' },
     ] }),
     remoteFighter(),
     remoteFighter(),
@@ -94,7 +94,7 @@ function remoteTeam(fighters) {
 {
   const atCap = remoteTeam([remoteFighter({
     hp: 3000, maxHp: 3000, atk: 1000, spd: 1000, mp: 400, maxMp: 400,
-    skills: [{ id: 's', name: 's', element: 'fire', dmgMult: 5, critChance: 1, mpCost: 100 }],
+    skills: [{ id: 's', name: 's', element: 'fire', dmgMult: 5, critChance: 1, mpCost: 100, role: 'attack', targetMode: 'enemy' }],
   })]);
   assert.equal(pvpReadRemoteTeam(atCap).fighters.length, 1, '上限ちょうどの値は通る');
 }
@@ -141,5 +141,48 @@ assert.match(onlineRoomSource, /function pvpCopyRoomCode/, 'コピーボタン�
 assert.match(onlineRoomSource, /navigator\.clipboard\.writeText/, 'Clipboard API でコピーする');
 assert.match(onlineRoomSource, /roundLimit/, 'ラウンド上限決着の結果表示がある');
 assert.match(onlineRoomSource, /ラウンド上限！/, '結果表示にラウンド上限の旨が出る');
+
+/* ---------- 補助技の受信検証 (2026/12/07) ---------- */
+{
+  // 補助技 (全体回復・蘇生・バフ・デバフ・挑発) は上限内であれば通る
+  const supportTeam = remoteTeam([remoteFighter({
+    skills: [
+      { id: 'いやしのしずく', name: 'いやしのしずく', element: 'water', dmgMult: 0, critChance: 0, mpCost: 9, role: 'heal', targetMode: 'allyAll', healPct: 0.32 },
+      { id: 'せいなるひかり', name: 'せいなるひかり', element: 'light', dmgMult: 0, critChance: 0, mpCost: 13, role: 'revive', targetMode: 'faintedAll', revivePct: 0.55 },
+      { id: 'のろいのことば', name: 'のろいのことば', element: 'dark', dmgMult: 0, critChance: 0, mpCost: 9, role: 'debuff', targetMode: 'enemy', atkDebuffMult: 0.6, debuffTurns: 2, hitRate: 0.85 },
+      { id: '挑発', name: '挑発', element: 'nature', dmgMult: 0, critChance: 0, mpCost: 6, role: 'taunt', targetMode: 'self', tauntTurns: 2, selfDefBuffMult: 0.7 },
+    ],
+  })]);
+  const team = pvpReadRemoteTeam(supportTeam);
+  assert.equal(team.fighters[0].skills.length, 4, '補助技4つは通る');
+  assert.equal(team.fighters[0].skills[0].healPct, 0.32, '回復割合がそのまま届く');
+  assert.equal(team.fighters[0].skills[2].targetMode, 'enemy', '対象の種類がそのまま届く');
+}
+const supportOverCases = [
+  ['回復割合 1.01', { role: 'heal', targetMode: 'allyAll', healPct: 1.01 }],
+  ['蘇生割合 -0.1', { role: 'revive', targetMode: 'fainted', revivePct: -0.1 }],
+  ['攻撃バフ 3.01', { role: 'buff', targetMode: 'allyAll', atkBuffMult: 3.01, buffTurns: 3 }],
+  ['防御バフ 2.01', { role: 'buff', targetMode: 'ally', defBuffMult: 2.01, buffTurns: 3 }],
+  ['バフターン 11', { role: 'buff', targetMode: 'allyAll', atkBuffMult: 1.4, buffTurns: 11 }],
+  ['攻撃デバフ 1.2', { role: 'debuff', targetMode: 'enemy', atkDebuffMult: 1.2, debuffTurns: 2 }],
+  ['命中率 1.01', { role: 'debuff', targetMode: 'enemy', atkDebuffMult: 0.6, hitRate: 1.01 }],
+  ['毒割合 0.51', { role: 'debuff', targetMode: 'enemy', poisonChance: 0.5, poisonPct: 0.51 }],
+  ['役割と対象の不整合 (回復なのに敵対象)', { role: 'heal', targetMode: 'enemy', healPct: 0.3 }],
+  ['役割と対象の不整合 (蘇生なのに味方対象)', { role: 'revive', targetMode: 'ally', revivePct: 0.5 }],
+  ['役割なし', { targetMode: 'enemy' }],
+  ['対象の種類なし', { role: 'attack' }],
+  ['数値でない回復割合', { role: 'heal', targetMode: 'ally', healPct: '0.3' }],
+];
+for (const [label, extra] of supportOverCases) {
+  const data = remoteTeam([remoteFighter({
+    skills: [{ id: 's', name: 's', element: 'water', dmgMult: 0, critChance: 0, mpCost: 5, ...extra }],
+  })]);
+  assert.throws(() => pvpReadRemoteTeam(data), /正しくありません/, `補助技の不正値を弾く: ${label}`);
+}
+assert.match(onlineRoomSource, /const PVP_VERSION = 2;/, '補助技対応で通信バージョンが上がっている');
+assert.match(onlineRoomSource, /function pvpSkillTargetMode/, '技の役割から対象の種類を決める処理がある');
+assert.doesNotMatch(onlineRoomSource, /candidate\.role !== 'attack'/, '攻撃技だけに絞る旧制限が残っていない');
+assert.match(onlineRoomSource, /function pvpPickAllyTarget/, '味方対象の技の対象選択がある');
+assert.match(onlineRoomSource, /function pvpAutoPickForced/, '行動できない味方の自動処理がある');
 
 console.log('PvP consistency tests passed');

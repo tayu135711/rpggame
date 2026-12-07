@@ -776,12 +776,14 @@ test('バースデーケーキ王: ultimateEffect=selfBuffが設定されてい�
 // ---------------------------------------------------------
 console.log('\n--- 14. All-Out Attack Lock-On Consistency Tests ---');
 
-test('executeAllOutAttack: ループ内のターゲット選択がbattleState.isLockedOnではなく、開始時に捕まえたlockedEnemyAtStartを見ている', () => {
+test('executeAllOutAttack: ループ内のターゲット選択がbattleState.isLockedOnではなく、開始時に捕まえたfocusEnemyAtStartを見ている', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'battle-commands.ts'), 'utf8');
   const fnMatch = src.match(/async function executeAllOutAttack[\s\S]*?\n}\n/);
   assert.ok(fnMatch, 'executeAllOutAttack関数が見つかること');
   const body = fnMatch[0];
-  assert.ok(body.includes('lockedEnemyAtStart'), 'ループ開始前にロック対象を1回だけ捕まえていること');
+  // 2026/12/07 仕様確定: 総攻撃は単体集中。押した時点で選ばれていた敵を
+  // focusEnemyAtStart に1回だけ捕まえ、ループ内はそれ(focusTarget)を見る。
+  assert.ok(body.includes('focusEnemyAtStart'), 'ループ開始前に集中対象を1回だけ捕まえていること');
   // ループの中(target選択部分)がbattleState.isLockedOnを直接見ていないこと
   // (見てしまうと、ロック対象が総攻撃の途中で倒れた時にremoveEnemyFromBattle側の
   //  isLockedOnリセットの影響を受けて、残りの仲間の攻撃だけ他の敵にばらけてしまう)

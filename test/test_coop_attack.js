@@ -399,7 +399,7 @@ ev(`
   window.__battleStatusSink = (m) => { __logs.push(String(m)); };
   updateAllyHpList = () => {}; updateHpBar = () => {};
   var __defeated = [];
-  // 実コードの handleEnemyDefeated は defeatHandled を立てて二重処理を防ぐので、モックも合わせる
+  // 本物の handleEnemyDefeated は defeatHandled で二重処理を防ぐ(battle-commands.ts)。スタブも同じ形にする
   handleEnemyDefeated = (e) => { if (e.defeatHandled) return; e.defeatHandled = true; __defeated.push(e); };
   var __events = { popups: [], hits: [], flashes: 0, shakes: 0, effects: 0, shock: 0 };
   window.showDamagePopup = (d, big, h, side, crit) => __events.popups.push({ d, big, crit });

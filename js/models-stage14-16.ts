@@ -239,6 +239,19 @@ function buildIceHeadachePrincess(opts: { ally?: boolean } = {}) {
  * buildRockClusterPropの「ごろっとした塊」の質感を、生き物として組み直した。
  * 豆知識: 表面の白い粉は「柿霜」と呼ばれる糖分の結晶で、カビではなく甘さの証。
  */
+/** 静的な装飾メッシュを同じマテリアル同士で結合して描画回数を減らす (2026/12/07 軽量化)。
+ *  目など個別に動く部品は parts に入れないこと。結合できなければそのまま追加する。 */
+function mergeModelDecorations(g: any, parts: any[]): void {
+  if (typeof mergeStaticPropMeshes !== 'function' || parts.length < 2) {
+    parts.forEach((p) => g.add(p));
+    return;
+  }
+  const tmp = new THREE.Group();
+  parts.forEach((p) => tmp.add(p));
+  mergeStaticPropMeshes(tmp);
+  [...tmp.children].forEach((c) => g.add(c));
+}
+
 function buildDriedPersimmonGolem(opts: { ally?: boolean } = {}) {
   const g = new THREE.Group();
 
@@ -252,15 +265,21 @@ function buildDriedPersimmonGolem(opts: { ally?: boolean } = {}) {
   g.add(body);
 
   // 柿霜(白い粉の結晶、daifukuおばけのきなこ粉パターンを流用)
+  // 2026/12/07 軽量化: 単位球を拡大して使い回し、14個を1メッシュに結合する (見た目不変)
   const shisoMat = new THREE.MeshStandardMaterial({ color: 0xf0ead8, flatShading: true, roughness: 0.9 });
+  const shisoGeo = new THREE.SphereGeometry(1, 5, 5);
+  const shisoDots: any[] = [];
   for (let i = 0; i < 14; i++) {
     const angle = Math.random() * Math.PI * 2;
     const h = 0.25 + Math.random() * 0.6;
     const radius = 0.3 + Math.random() * 0.1;
-    const dot = new THREE.Mesh(new THREE.SphereGeometry(0.025 + Math.random() * 0.02, 5, 5), shisoMat);
+    const dot = new THREE.Mesh(shisoGeo, shisoMat);
+    const dotRadius = 0.025 + Math.random() * 0.02;
+    dot.scale.set(dotRadius, dotRadius, dotRadius);
     dot.position.set(Math.cos(angle) * radius, h, Math.sin(angle) * radius * 0.8);
-    g.add(dot);
+    shisoDots.push(dot);
   }
+  mergeModelDecorations(g, shisoDots);
 
   // へたの茎(ねじれた枝)
   const stemMat = new THREE.MeshStandardMaterial({ color: 0x5a3a20, flatShading: true, roughness: 0.9 });
@@ -270,15 +289,19 @@ function buildDriedPersimmonGolem(opts: { ally?: boolean } = {}) {
   g.add(stem);
 
   // へたの4枚葉(柿のヘタらしい十字配置)
+  // 2026/12/07 軽量化: 同じジオメトリを使い回し、4枚を1メッシュに結合する (見た目不変)
   const calyxMat = new THREE.MeshStandardMaterial({ color: 0x6a4a28, flatShading: true, roughness: 0.9 });
+  const calyxGeo = new THREE.ConeGeometry(0.14, 0.05, 4);
+  const leaves: any[] = [];
   for (let i = 0; i < 4; i++) {
-    const leaf = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.05, 4), calyxMat);
+    const leaf = new THREE.Mesh(calyxGeo, calyxMat);
     const angle = (i / 4) * Math.PI * 2 + Math.PI / 4;
     leaf.position.set(Math.cos(angle) * 0.14, 0.98, Math.sin(angle) * 0.14);
     leaf.rotation.x = Math.PI / 2;
     leaf.rotation.z = angle;
-    g.add(leaf);
+    leaves.push(leaf);
   }
+  mergeModelDecorations(g, leaves);
 
   // 吊るし紐(干し柿らしく茎の上に輪を作る)
   const stringMat = new THREE.MeshStandardMaterial({ color: 0xe8d8b0, roughness: 0.9 });
@@ -313,16 +336,25 @@ function buildSurumen(opts: { ally?: boolean } = {}) {
   body.castShadow = true;
   g.add(body);
 
+  // 2026/12/07 軽量化: 静的な装飾 (ヒレ・足・吸盤) は同じマテリアル同士で
+  // 結合して描画回数を減らす (見た目不変。目はまばたき対象のため結合しない)
   const finMat = new THREE.MeshStandardMaterial({ color: 0xe0a05c, flatShading: true, roughness: 0.9 });
+  const finGeo = new THREE.ConeGeometry(0.2, 0.38, 4);
+  const fins: any[] = [];
   [-1, 1].forEach(side => {
-    const fin = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.38, 4), finMat);
+    const fin = new THREE.Mesh(finGeo, finMat);
     fin.position.set(side * 0.29, 0.92, -0.02);
     fin.rotation.z = side * -0.9;
     fin.rotation.x = Math.PI / 2;
-    g.add(fin);
+    fins.push(fin);
   });
+  mergeModelDecorations(g, fins);
 
   const legMat = new THREE.MeshStandardMaterial({ color: 0xa85d34, flatShading: true, roughness: 0.95 });
+  const suckerGeo = new THREE.SphereGeometry(0.028, 6, 5);
+  const suckerMat = new THREE.MeshBasicMaterial({ color: 0xf0c080 });
+  const legs: any[] = [];
+  const suckers: any[] = [];
   for (let i = 0; i < 6; i++) {
     const side = i < 3 ? -1 : 1;
     const row = i % 3;
@@ -331,15 +363,14 @@ function buildSurumen(opts: { ally?: boolean } = {}) {
     leg.rotation.z = side * (0.5 + row * 0.16);
     leg.rotation.x = -0.2;
     leg.castShadow = true;
-    g.add(leg);
+    legs.push(leg);
 
-    const sucker = new THREE.Mesh(
-      new THREE.SphereGeometry(0.028, 6, 5),
-      new THREE.MeshBasicMaterial({ color: 0xf0c080 })
-    );
+    const sucker = new THREE.Mesh(suckerGeo, suckerMat);
     sucker.position.set(leg.position.x + side * 0.1, 0.1, leg.position.z + 0.08);
-    g.add(sucker);
+    suckers.push(sucker);
   }
+  mergeModelDecorations(g, legs);
+  mergeModelDecorations(g, suckers);
 
   const eyeMat = new THREE.MeshBasicMaterial({ color: opts.ally ? 0x2a2015 : 0x6a140a });
   [-0.105, 0.105].forEach(ex => {

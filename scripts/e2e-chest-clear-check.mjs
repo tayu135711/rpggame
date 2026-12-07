@@ -317,7 +317,6 @@ try {
     await ev(() => { if (window.__fxObs) window.__fxObs.disconnect(); });
     const fx = await ev(() => ({
       banner: document.getElementById('golden-chest-fx-banner')?.textContent || '',
-      name: document.getElementById('golden-chest-fx-name')?.textContent || '',
       pendingLoot: (window.pendingStageClearCelebration?.loot || []).length,
     }));
     fx.fxShown = fxSeen;

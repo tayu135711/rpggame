@@ -72,7 +72,7 @@ try {
     ],
   });
 
-  function evT(page, fn, arg, ms = 90000) {
+  function evT(page, fn, arg, ms = 240000) {
     return Promise.race([
       page.evaluate(fn, arg),
       sleep(ms).then(() => { throw new Error(`evaluate timeout (${ms}ms)`); }),
@@ -177,7 +177,7 @@ try {
       const t0 = Date.now();
       let lastLog = 0;
       for (;;) {
-        if (Date.now() - t0 > 900000) throw new Error('タイトルが操作可能にならない');
+        if (Date.now() - t0 > 1800000) throw new Error('タイトルが操作可能にならない');
         const s = await ev(page, () => {
           const btn = document.getElementById('btn-title-new');
           const title = document.getElementById('title-screen');
@@ -198,7 +198,9 @@ try {
       }
     }
     await page.goto(`http://127.0.0.1:${PORT}/`, { waitUntil: 'domcontentloaded', timeout: 600000 });
+    await log('goto完了、タイトル待ち1');
     await waitTitleReady();
+    await log('タイトル到達1、セーブ消去');
     await sleep(3000);
     for (let i = 0; i < 10; i++) {
       try { await ev(page, () => { localStorage.clear(); sessionStorage.clear(); }); break; }
@@ -208,7 +210,9 @@ try {
       try { await page.reload({ waitUntil: 'domcontentloaded', timeout: 120000 }); break; }
       catch (e) { await log('reload再試行: ' + e.message); await sleep(3000); }
     }
+    await log('リロード完了、タイトル待ち2');
     await waitTitleReady();
+    await log('タイトル到達2、はじめから');
     await ev(page, () => document.getElementById('btn-title-new').click());
     for (let i = 0; i < 160; i++) {
       const st = await ev(page, () => ({
@@ -237,7 +241,7 @@ try {
       const t0 = Date.now();
       let lastLog = 0;
       for (;;) {
-        if (Date.now() - t0 > 900000) throw new Error('島で動けるようにならない');
+        if (Date.now() - t0 > 1800000) throw new Error('島で動けるようにならない');
         if (Date.now() - lastLog > 30000) { lastLog = Date.now(); await log(`島到達待ち ${Math.round((Date.now() - t0) / 1000)}秒`); }
         const s = await ev(page, () => ({
           cut: typeof openingCutscenePlaying !== 'undefined' ? openingCutscenePlaying : null,

@@ -1098,6 +1098,9 @@ async function runCore(size, { fresh = false, full = false } = {}) {
       await clickEv(page, '#btn-appearance-start');
       await waitIslandInteractive(page, size, 600000);
       await seedAndCache(page);
+      /* 種付け直後は漂着イベントの会話が続いているため、再読み込みして
+         種付け済みセーブの「つづきから」で自由な島状態に入り直す */
+      await resetToIsland(page, size);
     } else {
       await gotoTitle(page);
       await record(page, size, insetsApplied, 'title', '#title-screen');

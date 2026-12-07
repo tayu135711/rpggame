@@ -3,8 +3,8 @@
  * 1) 壁から飛び出す敵(擬態): 壁に化けた板チョコ。近づくまで壁と同じ見た目。
  *    ヒントは、たまにパッと開く目と、壁のひび割れ。近づくと壁が剥がれて板チョコが飛び出し戦闘に。
  *    倒すと壁だった場所の当たり判定が外れて抜け道が開く(グリッドの壁を外してあるため)。
- * 2) 落とし穴: ひび割れた床。踏むと下の階へ落ちる(2階層ステージの1階)。
- *    1階層だけのステージではふりだし(スタート地点)に戻される。落ちた先(2かい)には宝箱が1つある。
+ * 2) 落とし穴: ひび割れた床(1階だけ)。踏むと落ちてふりだし(スタート地点)に戻される。
+ *    1階の下には階が無いので2かいへ上がることはない。落ちた先(スタート地点の近く)には宝箱が1つある。
  * 3) 動く床(チョコの川): 流れるチョコの床。立っていると勝手に運ばれる(速さ2.2、歩き4.8より遅い)。
  * 4) 敵の大群: 行き止まりに入ると、弱い敵が4〜5体いっきに湧いて囲んでくる(ステージ11以降は5体)。
  *    敵は通常の速さで、戦闘からも逃げられる(理不尽な詰みにしない)。
@@ -429,7 +429,7 @@ console.log('-- 壁ミミック(飛び出し・抜け道) --');
   check('壁ミミック: 倒した後は defeated になる', debug().wallMimics[0].defeated === true);
 }
 
-console.log('-- 落とし穴(2階層ステージ) --');
+console.log('-- 落とし穴(2かいがあるステージ) --');
 {
   resetRecords();
   ctx.currentStageNo = 2;
@@ -439,11 +439,14 @@ console.log('-- 落とし穴(2階層ステージ) --');
   update(0.016);
   check('落とし穴: 踏む前にひび割れのヒントが出る', toasts.some((t) => t.includes('ひび割れ')));
   check('落とし穴: 踏むと落下の音が鳴る', sfxCalls.includes('pitfallFall'));
-  for (let i = 0; i < 10 && floor2Calls.length === 0; i++) update(0.1);
+  for (let i = 0; i < 10 && !toasts.some((t) => t.includes('ふりだし')); i++) update(0.1);
   check('落とし穴: 落下後に「おちた！」のローディングが出る', transitionLoadingCalls.includes('fall'));
-  check('落とし穴: 2かいへのセットアップが呼ばれる', floor2Calls.includes(2));
+  // 2026/12/07 修正: 1階の下には階が無いので、穴に落ちても2かいへ上がらない
+  check('落とし穴: 2かいのセットアップは呼ばれない', floor2Calls.length === 0);
+  check('落とし穴: 2かいがあるステージでもふりだしに戻される', Math.abs(playerPos.x - cellX(0)) < 0.001 && Math.abs(playerPos.z - cellZ(0)) < 0.001);
   check('落とし穴: 落ちた先に宝箱が置かれる', chestCalls.some((c) => c.id === 'stage2-pitfall-treasure'));
-  check('落とし穴: 2かいへ落ちたトーストが出る', toasts.some((t) => t.includes('2かいへ おちた')));
+  check('落とし穴: ふりだしのトーストが出る', toasts.some((t) => t.includes('ふりだし')));
+  check('落とし穴: 「2かいへ おちた」のトーストは出ない', !toasts.some((t) => t.includes('2かいへ おちた')));
 }
 
 console.log('-- 落とし穴(1階層だけのステージ) --');
@@ -458,6 +461,7 @@ console.log('-- 落とし穴(1階層だけのステージ) --');
   check('落とし穴: 1階層だけのステージではふりだしに戻される', Math.abs(playerPos.x - cellX(0)) < 0.001 && Math.abs(playerPos.z - cellZ(0)) < 0.001);
   check('落とし穴: ふりだしのトーストが出る', toasts.some((t) => t.includes('ふりだし')));
   check('落とし穴: 1階層だけのステージでは2かいのセットアップは呼ばれない', floor2Calls.length === 0);
+  check('落とし穴: 1階層だけのステージでは宝箱は出ない(従来どおり)', !chestCalls.some((c) => c.id === 'stage11-pitfall-treasure'));
 }
 
 console.log('-- チョコの川 --');
@@ -474,6 +478,49 @@ console.log('-- チョコの川 --');
   check('川: 立っていると流れる方向へ運ばれる', Math.abs(movedX - river.dirX * 2.2 * 0.5) < 0.05 && Math.abs(movedZ - river.dirZ * 2.2 * 0.5) < 0.05);
   check('川: 流れる速さは2.2(歩き4.8より遅いので逆らって歩ける)', Math.hypot(movedX, movedZ) < 4.8 * 0.5);
   check('川: 初めて乗るとヒントのトーストが出る', toasts.some((t) => t.includes('チョコの川')));
+}
+{
+  // 2026/12/07 追加: 壁際の細い帯でも流れが効くこと(川沿いの抜け道の回帰テスト)。
+  // 以前は流れの行き先を半径0.5で判定していたため、壁までの距離0.4〜0.5の帯では
+  // 流れが止まり、壁に張り付いて歩くと川を避けて通れた。
+  resetRecords();
+  ctx.currentStageNo = 2;
+  spawn(makeGrid(), 0, 0, 'ステージ2 (1かい)');
+  const river = debug().chocoRivers[0];
+  const riverAxis = river.dirX !== 0 ? 'x' : 'z';
+  // 廊下(幅5)の両側の壁を実判定にする。壁の内側の面は川の中心から±2.25
+  const wallRects = riverAxis === 'x' ? [
+    { minX: river.minX - 5, maxX: river.maxX + 5, minZ: river.z - 2.75, maxZ: river.z - 2.25 },
+    { minX: river.minX - 5, maxX: river.maxX + 5, minZ: river.z + 2.25, maxZ: river.z + 2.75 },
+  ] : [
+    { minX: river.x - 2.75, maxX: river.x - 2.25, minZ: river.minZ - 5, maxZ: river.maxZ + 5 },
+    { minX: river.x + 2.25, maxX: river.x + 2.75, minZ: river.minZ - 5, maxZ: river.maxZ + 5 },
+  ];
+  ctx.collidesWithWalls = (x, z, r) => wallRects.some((w) => {
+    const dx = Math.max(w.minX - x, 0, x - w.maxX);
+    const dz = Math.max(w.minZ - z, 0, z - w.maxZ);
+    return dx * dx + dz * dz < r * r;
+  });
+  // 片側の壁に張り付いた位置(壁まで約0.43)。通常移動では壁まで0.4まで寄れる
+  const hug = (side) => riverAxis === 'x'
+    ? setPlayer(river.x, river.z + side * 1.82)
+    : setPlayer(river.x + side * 1.82, river.z);
+  hug(-1);
+  const beforeX = playerPos.x, beforeZ = playerPos.z;
+  for (let i = 0; i < 5; i++) update(0.1);
+  check('川: 片側の壁際の帯でも流される(抜け道にならない)',
+    Math.abs((playerPos.x - beforeX) - river.dirX * 2.2 * 0.5) < 0.05 &&
+    Math.abs((playerPos.z - beforeZ) - river.dirZ * 2.2 * 0.5) < 0.05,
+    `moved=(${playerPos.x - beforeX}, ${playerPos.z - beforeZ})`);
+  // 反対側も同じ
+  hug(1);
+  const beforeX2 = playerPos.x, beforeZ2 = playerPos.z;
+  for (let i = 0; i < 5; i++) update(0.1);
+  check('川: 反対側の壁際の帯でも流される',
+    Math.abs((playerPos.x - beforeX2) - river.dirX * 2.2 * 0.5) < 0.05 &&
+    Math.abs((playerPos.z - beforeZ2) - river.dirZ * 2.2 * 0.5) < 0.05,
+    `moved=(${playerPos.x - beforeX2}, ${playerPos.z - beforeZ2})`);
+  ctx.collidesWithWalls = () => false;
 }
 
 console.log('-- 敵の大群 --');

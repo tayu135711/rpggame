@@ -509,6 +509,13 @@ function playBgm(src?: string, loop: boolean = true, fadeMs: number = 500): void
   bgmActiveSlot = nextSlot;
 }
 
+/** 現在鳴っているBGMのパスを返す(無ければnull)。画面の開閉でBGMを元に戻すために使う */
+function getCurrentBgmSrc(): string | null {
+  const el = getBgmEl();
+  return el ? el.getAttribute('data-src') : null;
+}
+if (typeof window !== 'undefined') (window as any).getCurrentBgmSrc = getCurrentBgmSrc;
+
 function stopBgm(): void {
   const a = getBgmEl(1);
   const b = getBgmEl(2);

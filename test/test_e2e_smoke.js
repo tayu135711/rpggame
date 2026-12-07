@@ -186,6 +186,13 @@ async function drainDialogues(timeoutMs = 30000) {
     // 戦闘後モーダル(図鑑登録・レベルアップ・勝利リザルト等)が残っていたら先に捌く
     // (汎用確認は閉じない: 港の出発確認など、文脈側で答えるべき確認が開いている場合がある)
     if (await pumpBattleModals({ dismissConfirm: false })) { quietSince = null; continue; }
+    // 金の宝箱の発表中は会話が「開始待ち」で控えている(開いてはいない)。
+    // その間に「静か」と判定して抜けると、後から開いた会話が捌かれず帰還が止まる
+    if (ev(`(typeof isDialogueStartPending === 'function' && isDialogueStartPending()) || !!(document.getElementById('golden-chest-fx') && document.getElementById('golden-chest-fx').classList.contains('show'))`)) {
+      quietSince = null;
+      await sleep(120);
+      continue;
+    }
     if (ev(`typeof dialogueOpen !== 'undefined' && dialogueOpen`)) {
       quietSince = null;
       ev(`advanceDialogue();`);
@@ -279,6 +286,13 @@ async function pumpBattleModals(opts = {}) {
   const dailyNotice = document.getElementById('daily-notice-modal');
   if (dailyNotice && dailyNotice.classList.contains('show')) {
     const btn = document.getElementById('btn-daily-notice-ok');
+    if (btn) { btn.click(); await sleep(120); return true; }
+  }
+  // 2026/12/07 追加(海域解放の目印): 新しい海域が開いたお知らせも島で出る。
+  // 閉じてから出発するのが実プレイの動き。
+  const seaNotice = document.getElementById('sea-area-notice-modal');
+  if (seaNotice && seaNotice.style.display === 'flex') {
+    const btn = document.getElementById('btn-sea-area-notice-close');
     if (btn) { btn.click(); await sleep(120); return true; }
   }
   // ボス報酬の宝箱→戦利品リビール→ステージクリア画面(閉じると帰還タイマーが再予約される)

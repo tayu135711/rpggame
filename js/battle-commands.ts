@@ -243,46 +243,37 @@ async function executeAllOutAttack(
   // 変化やtargetIdxのずれに影響されない)。
   // 2026/12/02 修正: 「ロック中の総攻撃」になるのは、押した瞬間に本当にロックオンしていた時だけ。
   // (以前は選択中の敵を必ず渡していたので、ロックしていなくても常にこの扱いになっていた)
-  const lockedEnemyAtStart: BattleEnemy | null = wasLockedAtStart ? lockedTargetSnapshot : null;
+  // 2026/12/07 仕様確定(ユーザー): 総攻撃は全体攻撃ではなく、選んでいる敵1体への単体攻撃。
+  // ロックの有無にかかわらず、総攻撃を押した時点で選ばれていた敵に全員で集中する。
+  // (以前はロックなしのとき味方が敵を順番に分散して狙っていたため、全体に当たって見えていた)
+  // ロックしていたかどうか(wasLockedAtStart)は対象の決め方には使わないが、
+  // キュー側の控えを消費して false へ戻す処理は残す(次の総攻撃へ持ち越さないため)。
+  void wasLockedAtStart;
+  const focusEnemyAtStart: BattleEnemy | null =
+    (lockedTargetSnapshot && lockedTargetSnapshot.hp > 0 && battleState.enemies.includes(lockedTargetSnapshot))
+      ? lockedTargetSnapshot
+      : (((typeof window.currentEnemy === 'function') ? window.currentEnemy() : null) || null);
 
-  let enemyRotation = 0;
-  if (!lockedEnemyAtStart) {
-    // ロックなし: いま選ばれている敵から順番に、全員が別々の敵を狙う
-    const lockedOnEnemy = lockedTargetSnapshot
-      || ((typeof window.currentEnemy === 'function') ? window.currentEnemy() : null);
-    if (lockedOnEnemy) {
-      const initialAlive = battleState.enemies.filter((en: BattleEnemy) => en.hp > 0);
-      const lockedIdx = initialAlive.indexOf(lockedOnEnemy);
-      if (lockedIdx >= 0) enemyRotation = lockedIdx;
-    }
-  }
-
-  // 2026/09/11 修正(バグ): ロックオン中に総攻撃の途中でロック対象が倒れた場合、以前は
+  // 2026/09/11 修正(バグ): 総攻撃の途中で対象が倒れた場合、以前は
   // 「順番に狙う」フォールバックに合流させていたため、2人目以降の仲間がバラバラの敵を
-  // 1体ずつ攻撃してしまい、結局ばらけて見えていた(ロックオンした意味が無い、との指摘)。
-  // ロック中は「今まさに集中攻撃している相手」(focusTarget)を保持し、その相手が倒れた
-  // 瞬間だけ次の的を1回選び直して、以後また全員でその新しい相手に集中するように変更した。
-  let focusTarget: BattleEnemy | null = lockedEnemyAtStart;
+  // 1体ずつ攻撃してしまい、結局ばらけて見えていた(集中攻撃の意味が無い、との指摘)。
+  // 「今まさに集中攻撃している相手」(focusTarget)を保持し、その相手が倒れた
+  // 瞬間だけ次の的を1回選び直して、以後また全員でその新しい相手に集中する。
+  let focusTarget: BattleEnemy | null = focusEnemyAtStart;
 
   for (const f of fighters) {
     const aliveEnemies = battleState.enemies.filter((en: BattleEnemy) => en.hp > 0);
     if (aliveEnemies.length === 0) break; // 敵が全滅していたら残りのキャラは攻撃しない
 
-    let target: BattleEnemy;
-    if (lockedEnemyAtStart) {
-      // ロック中の総攻撃: 対象が倒れたら、次の的を1回だけ選び直し、以後は全員でその敵に集中する。
-      // 2026/12/02 修正: 以前はここで break していて、残りの仲間は(行動は使い切ったのに)攻撃しないまま
-      // 総攻撃が終わっていた。「1人倒すと次の味方のターンがなくなる」不具合の原因。
-      if (!focusTarget || focusTarget.hp <= 0) focusTarget = aliveEnemies[0]!;
-      target = focusTarget;
-    } else {
-      target = aliveEnemies[enemyRotation % aliveEnemies.length]!;
-      enemyRotation++;
-    }
+    // 単体集中: 対象が倒れたら、次の的を1回だけ選び直し、以後は全員でその敵に集中する。
+    // 2026/12/02 修正: 以前はここで break していて、残りの仲間は(行動は使い切ったのに)攻撃しないまま
+    // 総攻撃が終わっていた。「1人倒すと次の味方のターンがなくなる」不具合の原因。
+    if (!focusTarget || focusTarget.hp <= 0) focusTarget = aliveEnemies[0]!;
+    const target: BattleEnemy = focusTarget;
 
     // 2026/09/10 修正: 総攻撃中、実際にダメージが入る相手(target)と、3Dレティクル・
     // HPバーの「狙い先」チップ表示(battleState.targetIdx基準)がずれて見える不具合を修正。
-    // ダメージ計算(lockedEnemyAtStart優先/フォールバックローテーション)自体は変更せず、
+    // ダメージ計算(単体集中の対象解決)自体は変更せず、
     // 表示用のtargetIdxだけ「今まさに攻撃している相手」に毎回追従させる。
     const targetIdxNow = battleState.enemies.indexOf(target);
     if (targetIdxNow !== -1) battleState.targetIdx = targetIdxNow;
@@ -1923,6 +1914,8 @@ function unlockNextStageAndSave(): void {
     nextStage.unlocked = true;
     // 2026/11/19 追加: EXを隠している間は、ステージ10(証の祭壇)が開いた時にステージ11も一緒に開く
     if (typeof window.reconcileFeatureFlagUnlocks === 'function') window.reconcileFeatureFlagUnlocks();
+    // 2026/12/07 追加: 新しい海域が開いたら、島で落ち着いたタイミングに知らせる
+    if (typeof (window as any).sailOnStageUnlocked === 'function') (window as any).sailOnStageUnlocked();
     if (typeof window.diamonds !== 'undefined') {
       window.diamonds += 1;
       if (typeof window.updateCurrencyUI === 'function') window.updateCurrencyUI();

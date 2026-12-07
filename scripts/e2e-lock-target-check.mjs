@@ -221,7 +221,9 @@ async function clickBattleBtn(id) {
   for (let i = 0; i < 40; i++) {
     const ok = await ev((bid) => {
       const b = document.getElementById(bid);
-      if (!b || b.disabled || b.offsetParent === null) return false;
+      if (!b || b.disabled) return false;
+      const cs = getComputedStyle(b);
+      if (cs.display === 'none' || cs.visibility === 'hidden') return false;
       b.click();
       return true;
     }, id).catch(() => false);

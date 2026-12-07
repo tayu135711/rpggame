@@ -118,7 +118,8 @@ async function bootSeededIsland(page) {
     await sleep(1000);
   }
   await page.evaluate(() => document.getElementById('btn-title-new').click());
-  for (let i = 0; i < 720; i++) {
+  // 見た目選択の開始ボタンが押せるようになるまで待つ(低速環境向けに長めに輪询)
+  for (let i = 0; i < 2400; i++) {
     const st = await page.evaluate(() => {
       const start = document.getElementById('btn-appearance-start');
       const rect = start?.getBoundingClientRect();
@@ -126,12 +127,11 @@ async function bootSeededIsland(page) {
         confirm: window.confirmDialogOpen === true,
         startReady: !!start && !!rect && rect.width > 0 && rect.height > 0 && getComputedStyle(start).display !== 'none',
       };
-    });
+    }).catch(() => ({ confirm: false, startReady: false }));
     if (st.startReady) break;
-    if (st.confirm) await page.evaluate(() => document.getElementById('btn-generic-confirm-yes')?.click());
+    if (st.confirm) await page.evaluate(() => document.getElementById('btn-generic-confirm-yes')?.click()).catch(() => {});
     await sleep(500);
   }
-  await page.waitForSelector('#btn-appearance-start', { state: 'attached', timeout: 180000 });
   await page.evaluate(() => document.getElementById('btn-appearance-start').click());
   await waitIslandControllable(page);
   await page.evaluate(() => {

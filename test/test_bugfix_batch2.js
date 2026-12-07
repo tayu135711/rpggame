@@ -481,50 +481,18 @@ console.log('--- E3: 合成の確認 ---');
   }
 }
 
-// ---------- I1: 船長の影の再戦カウンターがセーブされない ----------
-console.log('--- I1: 船長の影の再戦カウンター ---');
+// ---------- I1: 船長の影の再戦カウンター (2026/12/07 オアシス削除で廃止) ----------
+console.log('--- I1: 船長の影の再戦カウンター(廃止確認) ---');
 check('モジュール変数のカウンターは無くなっている',
   !/let eventGardenKillsSinceBoss/.test(stripLineComments(eventSrc)));
-check('再戦カウンターは進捗フィールドで数える',
-  /eventGardenProgress\.killsSinceBoss\+\+/.test(eventSrc));
-// 2026/12/06 変更(海賊刷新): カウンターは記録専用になり、登場条件からは外れた。
-// I1 の本題(セーブされる進捗フィールドで数える・倒したら0に戻る)はそのまま担保する。
-check('再戦カウンターは登場条件に使われていない(記録専用)',
-  !/eventGardenProgress\.killsSinceBoss >=/.test(eventSrc));
-check('船長を倒したら進捗フィールドを0に戻す',
-  /eventGardenProgress\.killsSinceBoss = 0;/.test(eventSrc));
-{
-  // 船長を倒したらカウンターが0に戻る(セーブされる進捗フィールドのほう)
-  const scaleSrc = extractFunction(eventSrc, 'function scaleCoinForEvent(');
-  const bossSrc = extractFunction(eventSrc, 'function defeatEventGardenBoss(');
-  const milestonesMatch = eventSrc.match(/const CAPTAIN_MILESTONES[^=]*= \[[\s\S]*?\n\];/);
-  check('船長の撃破関数が抜き出せる', !!scaleSrc && !!bossSrc);
-  if (scaleSrc && bossSrc) {
-    const toasts = [];
-    const ctx = {
-      console,
-      window: {
-        coins: 0,
-        getCompostSaveState: () => ({ berries: 0, nuts: 0, growth: 0 }),
-        restoreCompostSaveState: () => {},
-        grantFieldHarvest: () => {},
-        updateCurrencyUI: () => {},
-        saveGame: () => true,
-        showToast: (m) => toasts.push(m),
-      },
-      eventGardenProgress: { bossCleared: false, bossWins: 0, claimedBossMilestones: [], killsSinceBoss: 7 },
-      eventGardenBoss: { visible: true, position: { x: 0, z: 0 } },
-      consumables: { potion: 0, mpPotion: 0, revive: 0 },
-      updateEventGardenQuestHud: () => {},
-      spawnGardenBurst: () => {},
-    };
-    vm.createContext(ctx);
-    const code = (milestonesMatch ? milestonesMatch[0] + '\n' : '') + scaleSrc + '\n' + bossSrc;
-    const fn = runJsIn(ctx, 'js/event-stage.ts', code, 'defeatEventGardenBoss');
-    fn();
-    check('船長を倒したら再戦カウンターが0に戻る', ctx.eventGardenProgress.killsSinceBoss === 0, `killsSinceBoss=${ctx.eventGardenProgress.killsSinceBoss}`);
-  }
-}
+// オアシス削除に伴い、再戦カウンターと船長の影の撃破処理そのものが無くなった。
+// 旧セーブの killsSinceBoss は読み込み時に無視される(進捗の型に無い)。
+check('再戦カウンターの進捗フィールドが残っていない',
+  !/killsSinceBoss/.test(stripLineComments(eventSrc)));
+check('船長の影の撃破関数が残っていない',
+  !eventSrc.includes('function defeatEventGardenBoss'));
+check('bossCleared は101解放保護のためだけに読み続ける',
+  /bossCleared: !!raw\.bossCleared/.test(eventSrc));
 
 // ---------- I4: 組み合わせ料理で、やさいだけ相性ボーナスが付かない ----------
 console.log('--- I4: 組み合わせ料理のやさいの相性ボーナス ---');

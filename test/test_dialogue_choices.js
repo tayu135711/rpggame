@@ -1,5 +1,8 @@
 /*
   会話選択肢パイロット (2026/12/05) の回帰テスト
+   ・表示は会話ボックス内 (#dialogue-choice-area)。2026/12/07 に中央モーダル
+     (#shrine-quiz-modal) 流用から移した。直前のセリフが文脈として残ること、
+     中央モーダルが出ないことも検証する。
    ・基盤: STORY会話の途中に選択肢行を差し込む拡張(DialogueLine の choice 行)。
      選ぶまで advanceDialogue は進まず、選んだ行がキューの先頭に差し込まれ、
      onComplete は分岐後も必ず1回だけ呼ばれる。
@@ -65,12 +68,17 @@ check('story.ts が読み込める', loadErrors.length === 0, loadErrors.join(' 
 check('選択肢の基盤関数が公開されている',
   typeof window.isDialogueChoiceLine === 'function' && typeof window.openDialogueChoice === 'function');
 
-/* ---------------- ドライバ ---------------- */
+/* ---------------- ドライバ ----------------
+   2026/12/07 変更: 選択肢は中央モーダル(#shrine-quiz-modal)ではなく
+   会話ボックス内(#dialogue-choice-area)に出る形に追随した。 */
 const dialogueText = () => (document.getElementById('dialogue-text') || {}).textContent || '';
-const modalShown = () => document.getElementById('shrine-quiz-modal').style.display === 'flex';
-const optionLabels = () => [...document.querySelectorAll('#shrine-quiz-options button')].map(b => b.textContent);
+const choiceShown = () => document.getElementById('dialogue-choice-area').style.display === 'block';
+const quizModalShown = () => document.getElementById('shrine-quiz-modal').style.display === 'flex';
+const choicePromptText = () => (document.getElementById('dialogue-choice-prompt') || {}).textContent || '';
+const choiceTitleText = () => (document.getElementById('dialogue-choice-title') || {}).textContent || '';
+const optionLabels = () => [...document.querySelectorAll('#dialogue-choice-options button')].map(b => b.textContent);
 function clickOption(i) {
-  const btn = document.querySelector(`#shrine-quiz-options button[data-idx="${i}"]`);
+  const btn = document.querySelector(`#dialogue-choice-options button[data-idx="${i}"]`);
   if (!btn) throw new Error(`選択肢ボタンが無い: idx=${i}`);
   btn.click();
 }
@@ -145,7 +153,11 @@ function checkToneChoice(name, lines) {
     check(`分岐${toneIdx}: 1行目が出る`, dialogueText().includes('頼みを聞いてくれんか'));
     ev(`advanceDialogue();`);
     await sleep(30);
-    check(`分岐${toneIdx}: 選択肢モーダルが出る`, window.dialogueChoiceOpen === true && modalShown());
+    check(`分岐${toneIdx}: 会話ボックス内に選択肢が出る`, window.dialogueChoiceOpen === true && choiceShown());
+    check(`分岐${toneIdx}: 中央のクイズモーダルは出ない`, !quizModalShown());
+    check(`分岐${toneIdx}: 直前のセリフが文脈として残る`, dialogueText().includes('頼みを聞いてくれんか'), `実際=${dialogueText()}`);
+    check(`分岐${toneIdx}: 問いかけが出る`, choicePromptText().includes('なんて返事する？') && choiceTitleText().includes('テスト'),
+      `title=${choiceTitleText()} prompt=${choicePromptText()}`);
     check(`分岐${toneIdx}: ボタンは3つ・順序どおり`,
       JSON.stringify(optionLabels()) === JSON.stringify(['真面目な返事', '普通の返事', '面白い返事']),
       `実際=${JSON.stringify(optionLabels())}`);
@@ -157,7 +169,7 @@ function checkToneChoice(name, lines) {
     await sleep(30);
     const expected = ['反応:真面目', '反応:普通', '反応:面白'][toneIdx];
     check(`分岐${toneIdx}: 選んだ反応行が差し込まれる`, dialogueText().includes(expected), `実際=${dialogueText()}`);
-    check(`分岐${toneIdx}: モーダルが閉じる`, !modalShown() && window.dialogueChoiceOpen === false);
+    check(`分岐${toneIdx}: 選択肢領域が閉じる`, !choiceShown() && window.dialogueChoiceOpen === false);
     ev(`advanceDialogue();`);
     await sleep(30);
     check(`分岐${toneIdx}: 選択肢の後の行へ続く`, dialogueText().includes('では頼んだぞ'));

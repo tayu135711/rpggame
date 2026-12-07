@@ -87,7 +87,7 @@ try {
         choice: typeof dialogueChoiceOpen !== 'undefined' ? dialogueChoiceOpen : false,
       }));
       if (!s.dlg) break;
-      if (s.choice) { await ev(() => { const b = document.querySelector('#shrine-quiz-modal .quiz-choice, #shrine-quiz-modal button'); if (b) b.click(); }); await sleep(300); continue; }
+      if (s.choice) { await ev(() => { const b = document.querySelector('#dialogue-choice-options button'); if (b) b.click(); }); await sleep(300); continue; }
       await ev(() => { if (typeof window.advanceDialogue === 'function') window.advanceDialogue(); });
       await sleep(150);
     }

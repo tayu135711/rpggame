@@ -63,7 +63,7 @@ type DialogueLine = string | {
 let dialogueQueue: DialogueLine[] = [];
 let dialogueOnComplete: (() => void) | null = null;
 let dialogueOpen: boolean = false;
-let dialogueChoiceOpen: boolean = false; // 2026/12/05 追加: 選択肢モーダル表示中(選ぶまで会話を送らない)
+let dialogueChoiceOpen: boolean = false; // 2026/12/05 追加: 選択肢表示中(選ぶまで会話を送らない。2026/12/07に会話ボックス内表示へ)
 let dialogueTypingTimer: number | null = null;
 let dialogueTypingActive: boolean = false;
 let dialogueCurrentLineText: string = '';
@@ -402,6 +402,10 @@ function advanceDialogue(): void {
   if (dialogueChoiceOpen) return;
   if (dialogueQueue.length === 0) {
     stopDialogueTyping();
+    // 2026/12/07 追加: 会話終了時に選択肢領域が残らないよう念のため閉じる
+    closeDialogueChoiceArea();
+    dialogueChoiceOpen = false;
+    (window as any).dialogueChoiceOpen = false;
     // 2026/12/06 追加(タケオのボイス): 会話が終わったら再生中のボイスも止める
     dialogueCurrentVoiceId = '';
     if (typeof window.stopTakeoVoice === 'function') window.stopTakeoVoice();
@@ -419,7 +423,7 @@ function advanceDialogue(): void {
     return;
   }
   const line = dialogueQueue.shift()!;
-  // 2026/12/05 追加: 選択肢行に当たったら、クイズモーダルを流用して選択肢を出し、選ぶまで止まる
+  // 2026/12/05 追加: 選択肢行に当たったら選択肢を出し、選ぶまで止まる(2026/12/07に会話ボックス内表示へ変更)
   if (isDialogueChoiceLine(line)) {
     // 2026/12/06 追加(タケオのボイス): 選択肢が出る時点で前の行のボイスは止める
     dialogueCurrentVoiceId = '';
@@ -470,61 +474,87 @@ function isDialogueChoiceLine(line: DialogueLine): boolean {
     && Array.isArray((line as any).choice) && (line as any).choice.length > 0;
 }
 
+/** 会話ボックス内の選択肢領域を閉じ、▼表示を戻す (2026/12/07 追加) */
+function closeDialogueChoiceArea(): void {
+  const areaEl = document.getElementById('dialogue-choice-area');
+  if (areaEl) areaEl.style.display = 'none';
+  const optsEl = document.getElementById('dialogue-choice-options');
+  if (optsEl) optsEl.innerHTML = '';
+  if (dialogueBoxEl) dialogueBoxEl.classList.remove('choice-open');
+  const indicatorEl = document.getElementById('dialogue-next-indicator');
+  if (indicatorEl) indicatorEl.style.display = '';
+}
+
 /**
  * 会話の途中で選択肢を出す (2026/12/05 追加: 会話選択肢パイロット)。
- * UIは既存のクイズモーダル(#shrine-quiz-modal)を流用し、新しいDOMは作らない
- * (modal-overlay クラス付きなので、重なり判定 isAnyOverlayVisible とも整合する)。
+ * 2026/12/07 変更(実機指摘): 中央のクイズモーダル流用をやめ、会話ボックス内の
+ * #dialogue-choice-area に出す。直前のセリフを読み切った状態で見せたまま、その下に
+ * 問いかけ(choicePrompt)と選択肢ボタンを積むので、誰への返事かが文脈で分かる。
+ * クイズ形式の2か所(弱点確認・イカ商人)も会話の中で聞かれるものなので同じ形に寄せた
+ * (弱点クイズは説明文を見ながら答えられる。回廊の神社クイズ等の別系統はモーダルのまま)。
  * 選んだ選択肢の lines をキューの先頭へ差し込んで会話を再開する。選択肢の中に
  * 選択肢行は入れない(深さ1段まで。混ざっていたら差し込み時に取り除き、進行を止めない)。
- * モーダルが無い環境では選択肢を読み飛ばして会話を続ける(進行を止めない)。
+ * 選択肢領域が無い環境では選択肢を読み飛ばして会話を続ける(進行を止めない)。
  * 表示中は dialogueChoiceOpen を立て、advanceDialogue が素通りしないようにする。
+ * フィールド時間の停止は dialogueOpen 側で担保されているため、モーダル流用を
+ * やめても「見えているのに時間が進む」ことはない。
  */
 function openDialogueChoice(line: any): void {
   const options = (Array.isArray(line.choice) ? line.choice : [])
     .filter((opt: any) => opt && typeof opt.label === 'string' && opt.label.length > 0);
-  const modal    = document.getElementById('shrine-quiz-modal');
-  const titleEl  = document.getElementById('shrine-quiz-title');
-  const qEl      = document.getElementById('shrine-quiz-question');
-  const optsEl   = document.getElementById('shrine-quiz-options');
-  const resultEl = document.getElementById('shrine-quiz-result');
-  const nextBtn  = document.getElementById('btn-shrine-quiz-next');
-  const gateNoEl = document.getElementById('shrine-quiz-gate-no');
-  if (!modal || !titleEl || !qEl || !optsEl || options.length === 0) {
+  const areaEl   = document.getElementById('dialogue-choice-area');
+  const titleEl  = document.getElementById('dialogue-choice-title');
+  const promptEl = document.getElementById('dialogue-choice-prompt');
+  const optsEl   = document.getElementById('dialogue-choice-options');
+  if (!areaEl || !optsEl || options.length === 0) {
     advanceDialogue();
     return;
   }
   hideTakeoTutorialCursor();
+  // 文脈として直前の行を全文見せる(文字送りの途中なら読み切った状態にする)
+  if (dialogueTypingActive) finishDialogueLine();
   dialogueChoiceOpen = true;
   (window as any).dialogueChoiceOpen = true;
-  if (gateNoEl) gateNoEl.innerHTML = '';
-  titleEl.textContent = line.choiceTitle || 'へんじを えらんでね';
-  qEl.textContent = line.choicePrompt || '';
-  if (resultEl) resultEl.style.display = 'none';
-  if (nextBtn) nextBtn.style.display = 'none';
-  optsEl.style.display = 'grid';
-  const esc = (typeof escapeHtml === 'function')
-    ? escapeHtml
-    : (s: string) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  optsEl.innerHTML = options.map((opt: any, i: number) =>
-    `<button class="btn quiz-option-btn" data-idx="${i}">${esc(opt.label)}</button>`
-  ).join('');
-  modal.style.display = 'flex';
-  if (typeof window.SFX !== 'undefined' && window.SFX && typeof window.SFX.cursor === 'function') window.SFX.cursor();
-  optsEl.querySelectorAll('button[data-idx]').forEach((btn: any) => {
-    btn.addEventListener('click', () => {
-      const opt = options[Number(btn.dataset.idx)];
-      modal.style.display = 'none';
+  const title = (typeof line.choiceTitle === 'string') ? line.choiceTitle : '';
+  const prompt = (typeof line.choicePrompt === 'string') ? line.choicePrompt : '';
+  if (titleEl) {
+    titleEl.textContent = title;
+    titleEl.style.display = title ? 'block' : 'none';
+  }
+  if (promptEl) {
+    promptEl.textContent = prompt || (title ? '' : 'へんじを えらんでね');
+    promptEl.style.display = promptEl.textContent ? 'block' : 'none';
+  }
+  // 選ぶまでは「タップで次へ」の▼を消す(送れないのに送れる表示にしない)
+  const indicatorEl = document.getElementById('dialogue-next-indicator');
+  if (indicatorEl) indicatorEl.style.display = 'none';
+  optsEl.innerHTML = '';
+  let resolved = false;
+  options.forEach((opt: any, i: number) => {
+    const btn = document.createElement('button');
+    btn.className = 'btn dialogue-choice-btn';
+    btn.dataset.idx = String(i);
+    btn.textContent = opt.label;
+    btn.addEventListener('click', (e: Event) => {
+      // ボックス側のクリック送りへ伝播させない(反応行を飛ばさないため)
+      e.stopPropagation();
+      if (resolved) return;
+      resolved = true;
+      closeDialogueChoiceArea();
       dialogueChoiceOpen = false;
       (window as any).dialogueChoiceOpen = false;
-      if (!opt) { advanceDialogue(); return; }
       // 効果フック(中段階の小さな結果)は、失敗しても会話の進行を止めない
       try { if (typeof opt.onChoose === 'function') opt.onChoose(); } catch (_) { /* noop */ }
       const insertLines = (Array.isArray(opt.lines) ? opt.lines : [])
         .filter((l: DialogueLine) => !isDialogueChoiceLine(l));
       if (insertLines.length > 0) dialogueQueue.unshift(...insertLines.slice());
       advanceDialogue();
-    }, { once: true });
+    });
+    optsEl.appendChild(btn);
   });
+  if (dialogueBoxEl) dialogueBoxEl.classList.add('choice-open');
+  areaEl.style.display = 'block';
+  if (typeof window.SFX !== 'undefined' && window.SFX && typeof window.SFX.cursor === 'function') window.SFX.cursor();
 }
 
 /** 会話中の話者を軽く跳ねさせ、頭や右手を小さく動かす。 */
@@ -645,6 +675,8 @@ window.addEventListener('resize', () => {
 if (dialogueBoxEl) {
   dialogueBoxEl.addEventListener('click', () => {
     if (!dialogueOpen) return;
+    // 2026/12/07 追加: 選択肢表示中はボックスのクリックで送らない(選択肢ボタン側で処理する)
+    if (dialogueChoiceOpen) return;
     if (dialogueTypingActive) {
       finishDialogueLine();
       return;
@@ -2262,7 +2294,7 @@ function getVillageDialogueLines(stageNo: number): DialogueLine[] | null {
 
 window.dialogueQueue = dialogueQueue;
 window.dialogueOpen = dialogueOpen;
-window.dialogueChoiceOpen = false; // 2026/12/05 追加: 選択肢モーダルの表示状態(テスト・E2E用)
+window.dialogueChoiceOpen = false; // 2026/12/05 追加: 選択肢の表示状態(テスト・E2E用)
 window.isDialogueChoiceLine = isDialogueChoiceLine; // 2026/12/05 追加: テスト用
 window.openDialogueChoice = openDialogueChoice;     // 2026/12/05 追加: テスト用
 window.showDialogue = showDialogue;

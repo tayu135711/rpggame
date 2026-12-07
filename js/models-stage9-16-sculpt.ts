@@ -10,30 +10,58 @@
   if (!T || w.__lateStageSculptPassInstalled) return;
   w.__lateStageSculptPassInstalled = true;
 
-  const material = (color: number, roughness = 0.62, metalness = 0) =>
-    new T.MeshStandardMaterial({ color, roughness, metalness });
+  // 2026/12/07 軽量化: 同じ色・質感のマテリアルは1体の中では1つにまとめ、
+  // 追加した装飾メッシュ同士を結合できるようにする (被弾フラッシュが
+  // マテリアル単位で効くため、個体をまたいだ共有はしない)。
+  let materialCache = new Map<string, any>();
+  const material = (color: number, roughness = 0.62, metalness = 0) => {
+    const key = `${color}|${roughness}|${metalness}`;
+    let m = materialCache.get(key);
+    if (!m) {
+      m = new T.MeshStandardMaterial({ color, roughness, metalness });
+      materialCache.set(key, m);
+    }
+    return m;
+  };
   const mesh = (g: any, geo: any, mat: any, p: [number, number, number], r: [number, number, number] = [0,0,0], s: [number, number, number] = [1,1,1]) => {
     const m = new T.Mesh(geo, mat); m.position.set(...p); m.rotation.set(...r); m.scale.set(...s);
     m.castShadow = true; m.receiveShadow = true; g.add(m); return m;
   };
+  // 2026/12/07 軽量化: 小さな装飾球は分割数を下げても輪郭がほぼ変わらないため、
+  // 大きさに応じて分割数を選ぶ (大きな球は従来寄りの分割を残す)。
   const orb = (g: any, color: number, p: [number,number,number], s: [number,number,number], rough = 0.62) =>
-    mesh(g, new T.SphereGeometry(1, 16, 12), material(color, rough), p, [0,0,0], s);
+    mesh(g, Math.max(s[0], s[1], s[2]) >= 0.15 ? new T.SphereGeometry(1, 14, 10) : new T.SphereGeometry(1, 10, 8), material(color, rough), p, [0,0,0], s);
   const bar = (g: any, color: number, p: [number,number,number], s: [number,number,number], r: [number,number,number] = [0,0,0], metal = 0) =>
     mesh(g, new T.BoxGeometry(1,1,1), material(color, 0.48, metal), p, r, s);
   const ring = (g: any, color: number, p: [number,number,number], radius: number, tube: number, rx = Math.PI/2) =>
-    mesh(g, new T.TorusGeometry(radius, tube, 8, 28), material(color, 0.38, 0.3), p, [rx,0,0]);
+    mesh(g, new T.TorusGeometry(radius, tube, 7, 22), material(color, 0.38, 0.3), p, [rx,0,0]);
   const spike = (g: any, color: number, p: [number,number,number], radius: number, height: number, r: [number,number,number] = [0,0,0]) =>
     mesh(g, new T.ConeGeometry(radius,height,8), material(color,0.55,0.08), p,r);
+  // 2026/12/07 軽量化: 細い管は分割数を下げても曲線の見た目がほぼ変わらない。
   const tube = (g: any, color: number, points: [number,number,number][], radius: number, rough = 0.65) => {
     const curve = new T.CatmullRomCurve3(points.map(p => new T.Vector3(...p)));
-    return mesh(g, new T.TubeGeometry(curve, 24, radius, 8, false), material(color,rough), [0,0,0]);
+    const segments: [number, number] = radius >= 0.04 ? [20, 7] : [14, 6];
+    return mesh(g, new T.TubeGeometry(curve, segments[0], radius, segments[1], false), material(color,rough), [0,0,0]);
   };
   const wrap = (name: string, detail: (g: any, opts: any) => void) => {
     const original = w[name];
     if (typeof original !== 'function' || original.__lateSculpted) return;
     const enhanced = function(this: any, ...args: any[]) {
       const g = original.apply(this,args);
-      if (g && typeof g.add === 'function') detail(g,args[0] || {});
+      if (g && typeof g.add === 'function') {
+        materialCache = new Map();
+        const before = new Set(g.children);
+        detail(g,args[0] || {});
+        // 2026/12/07 軽量化: 追加した装飾だけを同じマテリアル同士で結合し、
+        // 描画回数を減らす (本体側の目など、まばたき対象のメッシュには触らない)。
+        const added = g.children.filter((c: any) => !before.has(c));
+        if (added.length >= 2 && typeof w.mergeStaticPropMeshes === 'function') {
+          const tmp = new T.Group();
+          added.forEach((c: any) => tmp.add(c));
+          w.mergeStaticPropMeshes(tmp);
+          [...tmp.children].forEach((c: any) => g.add(c));
+        }
+      }
       return g;
     };
     enhanced.__lateSculpted = true;

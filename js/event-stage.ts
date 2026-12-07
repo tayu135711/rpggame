@@ -2320,7 +2320,9 @@ function pickEventGardenChestPosition(): { x: number; z: number } {
     const tooClose = EVENT_GARDEN_CHEST_SPOTS.some(s => Math.hypot(x - s.x, z - s.z) < 3.2);
     if (!tooClose) return { x, z };
   }
-  return { x: 0, z: -4 };
+  // 2026/12/07: 旧フォールバック {0,-4} は半径4で「5.5〜14」の条件を満たさず、
+  // テストが稀に落ちる原因だった。条件を満たす位置 (半径7・各スポットから3.2以上) にする。
+  return { x: 0, z: -7 };
 }
 
 function buildEventGardenChest(scene: any): any {

@@ -1753,9 +1753,19 @@ function checkIslandMenuUnlockTutorials(): void {
 }
 window.checkIslandMenuUnlockTutorials = checkIslandMenuUnlockTutorials;
 
+// 2026/12/07 修正(実機報告「初めて装備をするとBGMが変わる」): パーティ画面を開く前の
+// BGMを記録し、閉じるときにその曲へ戻す。従来は閉じるたびに場面判定で決め直していたため、
+// 村エリア(island.mp3)やボス戦など汎用BGMでない場所で開くと、閉じた瞬間に汎用BGMへ
+// 切り替わってしまっていた(開くときは変えないのに閉じると寄せる非対称が原因)
+let partyBgmBeforeOpen: string | null = null;
+function rememberPartyBgm(): void {
+  partyBgmBeforeOpen = (typeof getCurrentBgmSrc === 'function') ? getCurrentBgmSrc() : null;
+}
+
 document.getElementById('btn-open-party')!.addEventListener('click', () => {
   renderPartyRoster({ locked: false });
   partyModal.style.display = 'flex';
+  rememberPartyBgm();
   if (typeof playBgm === 'function') playBgm(BGM_PATHS.box);
 });
 
@@ -1774,14 +1784,18 @@ document.getElementById('btn-open-appearance')?.addEventListener('click', () => 
 document.getElementById('btn-party-close')!.addEventListener('click', () => {
   disposeBoxFridgeScene();
   partyModal.style.display = 'none';
-  // 2026/08/03 修正: 探索中に開いた場合は島のBGMに切り替えず、そのステージのBGMに戻す
+  // 2026/12/07 修正: 開く前のBGMへ戻す(村・ボス戦など汎用BGMでない場所でも変わらない)。
+  // 記録が無い場合のみ従来の場面判定にフォールバックする
   if (typeof playBgm === 'function') {
-    if (islandOverlayOpen) {
+    if (partyBgmBeforeOpen) {
+      playBgm(partyBgmBeforeOpen);
+    } else if (islandOverlayOpen) {
       playBgm(BGM_PATHS.island);
     } else if (typeof getStageBgm === 'function' && typeof currentStageNo !== 'undefined') {
       playBgm(getStageBgm(currentStageNo ?? 1));
     }
   }
+  partyBgmBeforeOpen = null;
 });
 
 /* ---------------------------------------------------------
@@ -1792,6 +1806,7 @@ if (exploreMenuPartyBtn) {
   exploreMenuPartyBtn.addEventListener('click', () => {
     renderPartyRoster({ locked: true });
     partyModal.style.display = 'flex';
+    rememberPartyBgm(); // 探索中は開いてもBGMを変えないが、閉じるときの復帰先として記録する
   });
 }
 

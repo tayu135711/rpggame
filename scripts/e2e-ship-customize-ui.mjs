@@ -52,12 +52,13 @@ try {
   const page = await ctx.newPage();
   page.on('pageerror', (e) => console.log('[pageerror] ' + String(e).slice(0, 200)));
   let browserDead = false;
+  // VM負荷が高い環境では evaluate が30秒を超えるため、長めに待つ
   const ev = (fn, arg) => Promise.race([
     page.evaluate(fn, arg).catch((e) => {
       if (String(e).includes('has been closed')) browserDead = true;
       console.log('[eval-error] ' + String(e).slice(0, 200)); return null;
     }),
-    sleep(30000).then(() => null),
+    sleep(180000).then(() => null),
   ]);
 
   await page.goto(BASE, { waitUntil: 'commit', timeout: 300000 }).catch((e) => console.log('[goto] ' + String(e).slice(0, 120)));
@@ -68,8 +69,8 @@ try {
       if (ready) break;
       if (browserDead) throw new Error('ブラウザが終了した');
       if (++tries > 160) throw new Error('ゲームが読み込めない');
-      if (tries % 10 === 0) console.log('[load] waiting tries=' + tries);
-      await sleep(1500);
+      if (tries % 5 === 0) console.log('[load] waiting tries=' + tries);
+      await sleep(3000);
     }
     console.log('[load] ready');
   }

@@ -343,12 +343,13 @@ for (const r of stageRows) {
   check(r.ttk >= 2 && r.ttk <= 65, `S${r.stage} ボス撃破ターン ${r.ttk.toFixed(1)} が想定範囲 2〜65`);
   check(r.survival >= 3.5, `S${r.stage} 味方生存ターン ${r.survival.toFixed(1)} が下限 3.5 以上`);
 }
-// 既知の外れ値 (2026/12/04 監査・判断待ち): 40ターン超は S6/S11/S17。
-// S11 (おにぎりロード HP7150) と S17 (最終戦・全形態合計 約10370) は設計上の最終盤の壁で
-// ユーザー承認済み。S6 (うに大王) だけが中盤で、水ボスの自己回復 (期待値で最大HPの4%/ターン)
+// 既知の外れ値 (2026/12/04 監査): 40ターン超は S6/S17。
+// S11 (おにぎりロード) は 2026/12/07 の弱体化 (HP7150→6000・攻撃58→52) で
+// 撃破37.6ターンとなり40ターン超から外れた。S17 (最終戦・全形態合計 約10370) は設計上の最終盤の壁。
+// S6 (うに大王) は中盤で、水ボスの自己回復 (期待値で最大HPの4%/ターン)
 // と相性不利編成が重なって長くなる別種の外れ値。この集合が変わったら再監査すること。
 const longStages = stageRows.filter((r) => r.ttk > 40).map((r) => r.stage);
-check(JSON.stringify(longStages) === JSON.stringify([6, 11, 17]), `撃破40ターン超は既知の S6/S11/S17 のみ (現在: ${longStages.join(',') || 'なし'})`);
+check(JSON.stringify(longStages) === JSON.stringify([6, 17]), `撃破40ターン超は既知の S6/S17 のみ (現在: ${longStages.join(',') || 'なし'})`);
 // 雑魚プールの実効HP (単調性の目安)
 console.log('=== 雑魚プール実効HP (scaleEnemyHp後・中央値) ===');
 let prevMed = 0;

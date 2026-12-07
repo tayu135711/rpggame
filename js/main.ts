@@ -1199,9 +1199,20 @@ const encounterFlashEl   = document.getElementById('encounter-flash');
 const encounterExclaimEl = document.getElementById('encounter-exclaim');
 let encounterLocked = false; // エンカウント連発防止フラグ
 
-function triggerEncounter(e: any) {
+// 2026/12/07 追加(敵船戦闘の遷移修正): hooks は演出の前後で呼び出し側の
+// 画面切替を差し込むための任意コールバック。
+// - beforeBattleStart: 黒フェードが掛かり切った直後、startBattle の直前に呼ばれる。
+//   敵船戦闘ではここで島オーバーレイを隠す (演出中に隠すとメインループが
+//   フィールド分岐へ入り、航行画面の代わりにマップが一瞬見えてしまうため)。
+// - onAbort: 場面切替ガードで演出ごと中止したときと、startBattle が例外で
+//   失敗したときに呼ばれる。呼び出し側は戦闘前の状態へ戻す。
+function triggerEncounter(e: any, hooks?: { beforeBattleStart?: () => void; onAbort?: () => void }) {
   if (encounterLocked) return;
   encounterLocked = true;
+  const callHook = (fn?: () => void) => {
+    if (!fn) return;
+    try { fn(); } catch (err) { console.error('エンカウント演出フック失敗:', err); }
+  };
 
   // 2026/12/04 追加(判断バッチ): 場面の世代(mazeSceneGeneration)を控える。
   // 演出タイマー(260ms+460ms)の間にゲート移動・場面切替が起きると、切り替わった先の
@@ -1235,7 +1246,7 @@ function triggerEncounter(e: any) {
   // ② 少し間を置いてから、ゆっくり黒フェードアウト(「ジャジャーン」)
   setTimeout(() => {
     // 2026/12/04 追加(判断バッチ): 場面が切り替わっていたら演出ごと中止する
-    if (encounterSceneChanged()) { encounterLocked = false; return; }
+    if (encounterSceneChanged()) { encounterLocked = false; callHook(hooks?.onAbort); return; }
     if (encounterFlashEl) {
       encounterFlashEl.style.transition = 'opacity 0.42s ease-in';
       encounterFlashEl.style.opacity = '1';
@@ -1251,6 +1262,7 @@ function triggerEncounter(e: any) {
           encounterFlashEl.style.opacity = '0';
         }
         encounterLocked = false;
+        callHook(hooks?.onAbort);
         return;
       }
       // 2026/08/04 修正(バグ): startBattle(e)の中で例外が起きると、直後の
@@ -1258,9 +1270,13 @@ function triggerEncounter(e: any) {
       // モンスターにぶつかっても戦闘が始まらなくなる不具合があった。
       // try/finally で「何が起きても必ずロックを解除する」ようにして再発を防ぐ。
       try {
+        // 黒フェードが掛かり切ったこの瞬間に、呼び出し側の画面切替を行う
+        // (敵船戦闘: 島オーバーレイを隠す)。startBattle より前に済ませる。
+        callHook(hooks?.beforeBattleStart);
         startBattle(e);
       } catch (err) {
         console.error('startBattle失敗:', err);
+        callHook(hooks?.onAbort);
       } finally {
         // ④ 黒い状態を少し保ってから、バトル画面へフェードイン
         setTimeout(() => {
@@ -1435,7 +1451,15 @@ function showGateConfirm() {
       const hideStairsLoading = () => {
         if (isStairs && typeof window.hideTransitionLoading === 'function') window.hideTransitionLoading();
       };
-      if (isStairs && typeof window.showTransitionLoading === 'function') window.showTransitionLoading('stairs');
+      if (isStairs && typeof window.showTransitionLoading === 'function') {
+        // 2026/12/07 追加(ロード画面の見直し): 行き先(ステージ名)と、そのステージの
+        // 種族に合う豆知識を出す。
+        const stairInfo = (typeof (window as any).getStageLoadingInfo === 'function' && typeof currentStageNo === 'number')
+          ? (window as any).getStageLoadingInfo(currentStageNo) : null;
+        window.showTransitionLoading('stairs', stairInfo
+          ? { destination: stairInfo.name, tipContext: { kind: 'stairs', species: stairInfo.species } }
+          : undefined);
+      }
       // 2026/08/17 追加(バグ対策・たくあんたく報告): ステージ12ボスの間で、ボスモデルの
       // 生成コード側の不具合(存在しないThree.jsコンストラクタの呼び出し)が原因で
       // action()の途中で例外が発生し、それ以降の処理(ボス配置など)が実行されずに

@@ -10,8 +10,10 @@ const root = path.join(__dirname, '..');
 const read = (p) => fs.readFileSync(path.join(root, p), 'utf8').replace(/\r\n/g, '\n');
 const audio = read('js/audio.ts');
 const mazeGen = read('js/maze-generate.ts');
+const story = read('js/story.ts');
 const html = read('index.html');
 const css = read('css/style.css');
+const smoke = read('test/test_e2e_smoke.js');
 
 let pass = 0, fail = 0;
 function check(name, ok, detail) {
@@ -88,7 +90,28 @@ check('金の宝箱の出現(spawnChest の呼び出し側)は触っていない
 // ---------- (5) HTML / CSS ----------
 check('index.html に #golden-chest-fx がある', html.includes('id="golden-chest-fx"'));
 check('index.html に #golden-chest-fx-icon がある', html.includes('id="golden-chest-fx-icon"'));
-check('index.html に #golden-chest-fx-name がある', html.includes('id="golden-chest-fx-name"'));
+// 2026/12/07 変更(実機報告): 名前の帯はバナーの大きな文字と重複するため廃止し、発表はバナー1つに絞る
+check('index.html に名前の帯 #golden-chest-fx-name が無い', !html.includes('id="golden-chest-fx-name"'));
+check('showGoldenChestFx は名前の帯を触らない', !mazeGen.includes("getElementById('golden-chest-fx-name')"));
+check('発表中は body.gold-chest-presenting で常時UIを薄くする',
+  mazeGen.includes("document.body.classList.add('gold-chest-presenting')") &&
+  mazeGen.includes("document.body.classList.remove('gold-chest-presenting')") &&
+  css.includes('body.gold-chest-presenting #party-panel'));
+check('宝箱の上の名前ラベルはバナー表示で消す (fadeChestShowcaseLabel)',
+  /function fadeChestShowcaseLabel\(\)/.test(mazeGen) &&
+  mazeGen.includes('fadeChestShowcaseLabel();') &&
+  mazeGen.includes('labelFadeStart'));
+check('会話は発表バナーが終わるまで待つ (story.ts のガードに golden-chest-fx)',
+  story.includes("'golden-chest-fx'"));
+check('開始待ちの会話は「控えている」状態として数えられる (isDialogueStartPending)',
+  story.includes('let dialogueStartPendingCount: number = 0;') &&
+  story.includes('dialogueStartPendingCount++;') &&
+  story.includes('dialogueStartPendingCount--; showDialogue(lines, onComplete);') &&
+  story.includes('function isDialogueStartPending(): boolean') &&
+  story.includes('isDialogueStartPending = isDialogueStartPending'));
+check('スモークテストの会話捌きは開始待ち・発表中を「静か」と判定しない',
+  smoke.includes('isDialogueStartPending()') &&
+  smoke.includes("getElementById('golden-chest-fx')"));
 check('キラキラ(gcfx-sparkle)が6個以上ある', (html.match(/gcfx-sparkle/g) || []).length >= 6);
 check('CSS に #golden-chest-fx のルールがある', css.includes('#golden-chest-fx {'));
 check('CSS の演出は操作を止めない(pointer-events: none)',
@@ -113,7 +136,7 @@ const goldenSelectors = [
   '#golden-chest-fx {', '#golden-chest-fx.show', '.golden-chest-fx-inner',
   '@keyframes goldenChestFxLife', '.golden-chest-fx-icon-wrap', '#golden-chest-fx-icon {',
   '@keyframes goldenChestFxPop', '.golden-chest-fx-ring', '@keyframes goldenChestFxRing',
-  '.gcfx-sparkle', '@keyframes goldenChestFxSparkle', '#golden-chest-fx-name',
+  '.gcfx-sparkle', '@keyframes goldenChestFxSparkle',
   '@keyframes goldenChestFxNameIn',
 ];
 let hexFound = [];
@@ -253,10 +276,11 @@ if (fxSrc) {
   const els = {
     'golden-chest-fx': makeEl(),
     'golden-chest-fx-icon': makeEl(),
-    'golden-chest-fx-name': makeEl(),
+    'golden-chest-fx-banner': makeEl(),
   };
   const timers = [];
-  const fakeDocument = { getElementById: (id) => els[id] || null };
+  const bodyEl = makeEl();
+  const fakeDocument = { getElementById: (id) => els[id] || null, body: bodyEl };
   const fakeWindow = {
     setTimeout(cb, ms) { timers.push({ cb, ms }); return timers.length; },
     clearTimeout() {},
@@ -277,11 +301,13 @@ if (fxSrc) {
     // iconHtml がある場合: SVG/装備アイコンがそのまま出る
     showFx('👑', '金の王冠', '<span>👑</span>');
     check('iconHtml があればアイコンにそのまま入る', els['golden-chest-fx-icon'].innerHTML === '<span>👑</span>');
-    check('名前が出る', els['golden-chest-fx-name'].textContent === '金の王冠');
+    check('名前はバナーの大きな文字で出る', els['golden-chest-fx-banner'].textContent === '金の王冠 を手に入れた！');
     check('演出が表示状態(show)になる', els['golden-chest-fx'].classList.contains('show'));
+    check('発表中は常時UIを薄くする印が付く', bodyEl.classList.contains('gold-chest-presenting'));
     check('消えるタイマーは1750ms', timers.length === 1 && timers[0].ms === 1750);
     timers[0].cb();
     check('タイマーで演出が消える', !els['golden-chest-fx'].classList.contains('show'));
+    check('発表が終わると常時UIの印も外れる', !bodyEl.classList.contains('gold-chest-presenting'));
 
     // iconHtml が無い場合: 絵文字アイコンで出る
     showFx('🛡️', '金の盾', '');
@@ -290,7 +316,7 @@ if (fxSrc) {
     // アイコンも名前も無い場合: 金の宝箱らしい汎用の見せ方に落ちる
     showFx('', '', '');
     check('アイコンが無い中身はコインのSVGに落ちる', els['golden-chest-fx-icon'].innerHTML.includes('icon-coin'));
-    check('名前が無い中身は「金の宝箱」と出る', els['golden-chest-fx-name'].textContent === '金の宝箱');
+    check('名前が無い中身は「おたから」と出る', els['golden-chest-fx-banner'].textContent === 'おたから を手に入れた！');
 
     // 要素が無い画面では何も起きない(落ちない)
     let noThrow = true;

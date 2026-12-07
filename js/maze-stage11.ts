@@ -328,7 +328,7 @@ function spawnStage11Boss(x: number, z: number) {
   e.type = Object.assign({}, e.type, {
     baseHp: STAGE11_BOSS_HP,
     atk:  STAGE11_BOSS_ATK,
-    // 野生HP(STAGE11_BOSS_HP、現在7150)は歴代最強を誇示するための数値。仲間にした時まで
+    // 野生HP(STAGE11_BOSS_HP、現在6000)は歴代最強を誇示するための数値。仲間にした時まで
     // その値を引き継ぐと壊れた強さになるため、仲間用の基準値は
     // 歴代最強ボス「カニロード」(野生換算5100)よりやや強い程度に留める。
     captureBaseHp: 420,

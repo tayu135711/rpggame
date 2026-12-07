@@ -37,6 +37,9 @@ check('ロゴ文字のアニメーションがある', css.includes('@keyframes 
 check('キャラの跳ねるアニメーションがある', css.includes('@keyframes boot-food-hop'));
 check('スキップで演出を早送りできる', css.includes('.boot-splash-skip') && srcMain.includes("classList.add('boot-splash-skip')"));
 check('演出は読み込みと並行し、残りだけ待つ', srcMain.includes('SPLASH_DURATION_MS') && srcMain.includes('splashRemaining'));
+check('スプラッシュは豆知識が読み切れる長さ(2600ms)', srcMain.includes('const SPLASH_DURATION_MS = 2600;'));
+check('起動画面に豆知識カードと島の景色がある', html.includes('id="boot-loading-tip-card"') && html.includes('class="loading-ground"'));
+check('豆知識カードは読み込み途中で中身が入る', srcMain.includes('fillBootTip') && srcMain.includes('getLoadingTip'));
 check('ステータスは実進捗の％を表示する', srcMain.includes('ゲームに必要なデータを確認しています ${percent}%'));
 
 // ---------- 2. タイトル画面 ----------
@@ -75,9 +78,9 @@ console.log('[3] ローディング画面');
 check('LOADING表示がある', html.includes('id="scene-transition-loading"') && html.includes('LOADING'));
 check('LOADINGのドットが点滅する', css.includes('@keyframes loading-dot-blink'));
 check('起動待ち(start)は実進捗を出す',
-  modalSrc.includes('startTransitionProgressPoll') && modalSrc.includes('ゲームのデータを読み込んでいます ${progress.percent}%'));
-check('料理・堆肥の遷移でも豆知識を出す',
-  modalSrc.includes("scene === 'cooking' || scene === 'compost'") && modalSrc.includes('getTransitionLoadingTipLine()'));
+  modalSrc.includes('startTransitionProgressLoop') && modalSrc.includes('ゲームのデータを読み込んでいます ${Math.round(transitionProgressValue)}%'));
+check('料理の遷移でも豆知識を出す(文脈別選択)',
+  modalSrc.includes('getLoadingTipForContext') && modalSrc.includes("cooking: { title: '料理のじゅんび中'"));
 check('進捗表示先がある', html.includes('id="scene-transition-progress"'));
 
 // ---------- 4. お知らせキュー (実走) ----------

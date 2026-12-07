@@ -56,7 +56,30 @@ function stripTsAnnotations(code) {
     // 2026/12/06 追加(タイトル作り込み): 起動待ちの進捗ポーリングで増えた型注釈
     .replace(/: number \| null/g, '')
     .replace(/ as HTMLElement \| null/g, '')
-    .replace(/= window as any;/g, '= window;');
+    .replace(/= window as any;/g, '= window;')
+    // 2026/12/07 追加(ロード画面の見直し): 最低表示・豆知識カードで増えた型注釈
+    .replace(/\(scene: SceneTransition\): void/g, '(scene)')
+    .replace(/\(onHidden\?: \(\) => void\): void/g, '(onHidden)')
+    .replace(/\(\): \{ title: string; content: string \} \| null/g, '()')
+    .replace(/\(\): number/g, '()')
+    .replace(/: Record<SceneTransition, number>/g, '')
+    .replace(/: SceneTransition \| null/g, '')
+    .replace(/: \(\(\) => void\) \| null/g, '')
+    .replace(/: Array<\(\) => void>/g, '')
+    // 2026/12/07 追加(ロード画面の見直し): 状況別表示で増えた型注釈
+    .replace(/interface \w+ \{(?:[^{}]|\{[^{}]*\})*\}/g, '')
+    .replace(/\(scene: SceneTransition, opts\?: TransitionLoadingOptions\)/g, '(scene, opts)')
+    .replace(/\(scene: SceneTransition, tipContext\?: \{ kind\?: string; species\?: string\[\] \}\)/g, '(scene, tipContext)')
+    .replace(/\(tipContext\?: \{ kind\?: string; species\?: string\[\] \}\)/g, '(tipContext)')
+    .replace(/\): \{ title: string; content: string \} \| null/g, ')')
+    .replace(/\(stageNo: number\): \{ name: string; species: string\[\] \}/g, '(stageNo)')
+    .replace(/: string\[\]/g, '')
+    .replace(/: any\[\]/g, '')
+    .replace(/\(name: string\)/g, '(name)')
+    .replace(/\(idx: any\)/g, '(idx)')
+    .replace(/\): void/g, ')')
+    .replace(/: number;/g, ';')
+    .replace(/: number =/g, ' =');
 }
 
 // ---------- (1) ローディング画面の土台 (modal-manager.ts) ----------
@@ -86,19 +109,31 @@ check('ローディング画面は既存の #scene-transition-screen を共用�
   modalSrc.includes("document.getElementById('scene-transition-screen')") && !modalSrc.includes('createElement'));
 
 // ---------- (1) 戦闘開始時のローディング (battle-ui.ts / battle-scene.ts) ----------
-check('遅延しきい値 BATTLE_LOADING_DELAY_MS = 250 がある',
-  uiSrc.includes('const BATTLE_LOADING_DELAY_MS = 250;'));
-check('戦闘直前の合図のローディング表示時間 BATTLE_LOADING_BEAT_MS = 300 がある',
-  uiSrc.includes('const BATTLE_LOADING_BEAT_MS = 300;'));
+// 2026/12/07 変更(ロード画面の見直し): 最低表示時間は modal-manager.ts に一本化。
+check('最低表示時間 TRANSITION_LOADING_MIN_MS がある(全遷移2600ms)',
+  modalSrc.includes('const TRANSITION_LOADING_MIN_MS')
+  && modalSrc.includes('battle: 2600') && modalSrc.includes('stairs: 2600')
+  && modalSrc.includes('fall: 2600') && modalSrc.includes('start: 2600')
+  && modalSrc.includes('cooking: 2600') && modalSrc.includes('stage: 2600'));
+check('最低表示は hideTransitionLoading 側で残り時間を待つ',
+  modalSrc.includes('transitionMinMs() - (transitionNowMs() - transitionLoadingShownAt)'));
+check('非表示が始まるときに進捗を 100% へ寄せる',
+  modalSrc.includes("barEl.style.width = '100%'"));
+check('ローディング表示中はフィールドの時間を止める(isAnyOverlayVisible に含む)',
+  modalSrc.includes('if (transitionLoadingVisible) return true;'));
+check('出入りのフェードは is-entering → is-active の2段',
+  modalSrc.includes("screen.classList.add('is-entering')") && cssSrc.includes('#scene-transition-screen.is-entering'));
+check('戦闘側の旧しきい値(250ms/300ms)は廃止されている',
+  !uiSrc.includes('const BATTLE_LOADING_DELAY_MS') && !uiSrc.includes('const BATTLE_LOADING_BEAT_MS'));
 check('beginBattleWithLoading が定義され window 公開されている',
   uiSrc.includes('function beginBattleWithLoading(') && uiSrc.includes('(window as any).beginBattleWithLoading = beginBattleWithLoading'));
 check('先読み済みならローディングを出さない(shouldShowBattleLoading が isBattlePrewarmedForStage を見る)',
   uiSrc.includes('function shouldShowBattleLoading(') && uiSrc.includes('window.isBattlePrewarmedForStage'));
 check('beginBattleWithLoading は表示→rAF×2→重い処理→非表示の流れ',
-  uiSrc.includes("window.showTransitionLoading('battle')") && uiSrc.includes('window.afterTwoFrames(finish)')
+  uiSrc.includes("window.showTransitionLoading('battle',") && uiSrc.includes('window.afterTwoFrames(finish)')
   && uiSrc.includes('window.hideTransitionLoading'));
-check('速く終わっても 250ms は見せてチラつきにしない',
-  uiSrc.includes('BATTLE_LOADING_DELAY_MS - elapsed'));
+check('速く終わっても最低表示までは見せてチラつきにしない(hide 側で遅延)',
+  modalSrc.includes('transitionHideTimer = window.setTimeout'));
 check('ボス戦の導入セットアップ全体がローディングのコールバックの中に入っている',
   uiSrc.includes('beginBattleWithLoading(() => {') && uiSrc.includes('actuallyStartBattle(enemy, true);'));
 check('通常戦もローディングのコールバックの中で actuallyStartBattle を呼ぶ',
@@ -129,10 +164,10 @@ check('playBattleStartRoar はボスのときだけほえ声の SFX を鳴らす
   effectsSrc.includes("if (isBoss && typeof window.SFX !== 'undefined'") && effectsSrc.includes('SFX.bossRoar'));
 check('会話が終わったらほえ演出→ローディング→startRound の流れ(finishIntro)',
   uiSrc.includes('window.playBattleStartRoar(introBossMesh, true, startAfterRoar)')
-  && uiSrc.includes("window.showTransitionLoading('battle')")
+  && uiSrc.includes("window.showTransitionLoading('battle',")
   && uiSrc.includes('startRound();'));
-check('会話のあとのローディングは 300ms だけ見せる',
-  uiSrc.includes('}, BATTLE_LOADING_BEAT_MS);'));
+check('会話のあとのローディングは最低表示を見せてから startRound する(非表示開始のコールバック)',
+  uiSrc.includes('window.hideTransitionLoading(() => startRound())'));
 check('ボス導入の叫び(会話の前)はそのまま残っている(終わったら仲間の一言を挟まずボスの会話へ直行)',
   uiSrc.includes('window.playBossRoarCinematic(roarMesh, startBossDialogue)')
   && !uiSrc.includes('startPartyTalk') && !uiSrc.includes('startPartyReaction'));
@@ -152,7 +187,8 @@ check('階段の段は全部同じ色で、一番上に青いアクセントの�
   mazeSrc.includes('new THREE.BoxGeometry(2.2, h, stepDepth), stepMat')
   && mazeSrc.includes('new THREE.BoxGeometry(2.2, 0.1, stepDepth), accent'));
 check('showGateConfirm は階段のときにローディングを出す',
-  mainSrc.includes("if (isStairs && typeof window.showTransitionLoading === 'function') window.showTransitionLoading('stairs');"));
+  mainSrc.includes("if (isStairs && typeof window.showTransitionLoading === 'function')")
+  && mainSrc.includes("window.showTransitionLoading('stairs',"));
 check('階段のセットアップは rAF×2 で描画してから実行する',
   mainSrc.includes('window.afterTwoFrames(runGateAction)'));
 check('階段のローディングは終わったら必ず消す(finally と戦闘割り込みの両方)',
@@ -169,20 +205,67 @@ check('階段シーンの背景色がある(CSS)',
   cssSrc.includes('#scene-transition-screen[data-scene="stairs"]'));
 check('新しいCSSに #hex の直書きが無い',
   !/#scene-transition-screen\[data-scene="(battle|stairs)"\][^{]*\{[^}]*#[0-9a-fA-F]{3,8}/.test(cssSrc));
-check('豆知識の行は読みやすい幅と行間になっている',
-  cssSrc.includes('#scene-transition-screen[data-scene="battle"] .scene-transition-copy span'));
-check('階移動ローディング用にタイトル画面と同じロゴとバーの部品がある(HTML)',
+check('豆知識はカード状に整えられ、読みやすい幅と行間になっている',
+  cssSrc.includes('.loading-tip-card') && cssSrc.includes('width: min(560px, 88vw)')
+  && htmlSrc.includes('id="scene-transition-tip-card"') && htmlSrc.includes('id="scene-transition-tip-title"'));
+check('ロゴとバーの部品がある(HTML)',
   htmlSrc.includes('class="scene-transition-logo"') && htmlSrc.includes('class="scene-transition-bar-outer"')
   && htmlSrc.includes('class="scene-transition-bar"'));
-check('階移動(stairs / fall)のローディングは起動ロードと同じ背景 var(--ink) になる(CSS)',
-  cssSrc.includes('#scene-transition-screen[data-scene="stairs"], #scene-transition-screen[data-scene="fall"] { background: var(--ink); }'));
-check('階移動のローディングでは風景イラストを隠し、ロゴとバーを出す(CSS)',
-  cssSrc.includes('#scene-transition-screen[data-scene="stairs"] .scene-transition-world')
-  && cssSrc.includes('#scene-transition-screen[data-scene="stairs"] .scene-transition-logo')
-  && cssSrc.includes('#scene-transition-screen[data-scene="stairs"] .scene-transition-bar-outer'));
-check('バーは起動ロードと同じ金色で、流れるアニメーションになっている(CSS)',
-  cssSrc.includes('.scene-transition-bar {') && cssSrc.includes('background: var(--gold)')
-  && cssSrc.includes('@keyframes transition-loading-bar-slide'));
+check('全シーン共通で島の景色(丘・海・小道)と歩く食べ物キャラが出る',
+  cssSrc.includes('.loading-ground') && htmlSrc.includes('class="loading-ground"')
+  && htmlSrc.includes('scene-walker-cake') && htmlSrc.includes('scene-walker-berry'));
+check('シーンごとの空の色がある(battle/stairs/fall/cooking)',
+  cssSrc.includes('#scene-transition-screen[data-scene="fall"]')
+  && cssSrc.includes('#scene-transition-screen[data-scene="cooking"]')
+  && cssSrc.includes('linear-gradient(180deg, var(--c-blue-700)'));
+check('バーは金色の実進捗バーで、流れる不定形アニメーションではない',
+  cssSrc.includes('.scene-transition-bar {') && cssSrc.includes('var(--gold)')
+  && cssSrc.includes('transition: width .15s linear')
+  && !cssSrc.includes('transition-loading-bar-slide'));
+check('起動画面にも豆知識カードと景色がある(HTML)',
+  htmlSrc.includes('id="boot-loading-tip-card"') && htmlSrc.includes('id="boot-loading-tip-title"'));
+
+// ---------- 状況に合ったテキスト(行き先・文脈別の豆知識) ----------
+const knowledgeSrc = fs.readFileSync(path.join(root, 'js', 'knowledge.ts'), 'utf8');
+const sailingSrc = fs.readFileSync(path.join(root, 'js', 'sailing.ts'), 'utf8');
+const islandStageSrc = fs.readFileSync(path.join(root, 'js', 'island-stage.ts'), 'utf8');
+const islandLifeSrc = fs.readFileSync(path.join(root, 'js', 'island-life.ts'), 'utf8');
+check('状況別の豆知識選択 getLoadingTipForContext がある(knowledge.ts)',
+  knowledgeSrc.includes('function getLoadingTipForContext(')
+  && knowledgeSrc.includes('window.getLoadingTipForContext = getLoadingTipForContext'));
+check('豆知識は種族別→場面別→一般の順で選ぶ',
+  knowledgeSrc.includes("entry.category === 'モンスター別'")
+  && knowledgeSrc.includes("case 'sea':") && knowledgeSrc.includes("case 'cooking':")
+  && knowledgeSrc.includes("case 'battle':"));
+check('行き先表示の要素がある(HTML/CSS)',
+  htmlSrc.includes('id="scene-transition-destination"') && cssSrc.includes('.scene-transition-destination'));
+check('行き先名は未発見ステージで「？？？」になる(getStageLoadingInfo)',
+  modalSrc.includes('function getStageLoadingInfo(') && modalSrc.includes('isSailDiscoveryBlocked'));
+check('戦闘ローディングは行き先と種族の文脈を渡す(battle-ui.ts)',
+  uiSrc.includes('function battleLoadingOptions(') && uiSrc.includes("kind: 'battle'") || uiSrc.includes('kind = \'battle\''));
+check('海戦ローディングは海域名と海の文脈を渡す(battle-ui.ts)',
+  uiSrc.includes('isSeaEncounter') && uiSrc.includes('getSailAreaName'));
+check('階段ローディングは行き先と種族の文脈を渡す(main.ts)',
+  mainSrc.includes("kind: 'stairs'") && mainSrc.includes('getStageLoadingInfo'));
+check('落とし穴ローディングは行き先だけ添える(maze-generate.ts)',
+  mazeSrc.includes("showTransitionLoading('fall'") && mazeSrc.includes('getStageLoadingInfo'));
+check('料理ローディングは料理の文脈を渡す(island-life.ts)',
+  islandLifeSrc.includes("tipContext: { kind: 'cooking' }"));
+check('ステージ入場は行き先タイトルつきのロード画面を出す(island-stage.ts)',
+  islandStageSrc.includes("showTransitionLoading('stage'") && islandStageSrc.includes('へ移動中…'));
+check('船の到着は初回発見で島名を明かさない(sailing.ts)',
+  sailingSrc.includes('firstDiscovery') && sailingSrc.includes("firstDiscovery ? '？？？'"));
+check('船の到着は初回発見で種族別の豆知識も出さない(sailing.ts)',
+  sailingSrc.includes('species: firstDiscovery ? []'));
+check('海域移動と帰港も行き先つきのロード画面を出す(sailing.ts)',
+  sailingSrc.includes('へ移動中…') && sailingSrc.includes('島へ帰る…'));
+check('航行中はロード表示中に入力と敵船遭遇を止める(sailing.ts)',
+  sailingSrc.includes('isTransitionLoadingVisible') && sailingSrc.includes('function sailInputBlocked()'));
+check('海域移動はロードが消え始めるまで遷移中フラグを保つ(sailing.ts)',
+  sailingSrc.includes('hideTransitionLoading(() => {') && sailingSrc.includes('sailTransitioning = false;'));
+const storySrc = fs.readFileSync(path.join(root, 'js', 'story.ts'), 'utf8');
+check('ロード表示中は会話をキーで進めず、演出も裏で出さない(story.ts)',
+  storySrc.includes('isTransitionLoadingVisible') && storySrc.includes('isLoadingVisible()'));
 
 // ---------- 実行時チェック: ローディングの表示・非表示 (modal-manager.ts を抜き出して動かす) ----------
 function makeStubEl() {
@@ -195,6 +278,7 @@ function makeStubEl() {
     },
     dataset: {},
     attributes: {},
+    style: {},
     textContent: '',
     offsetWidth: 0,
     setAttribute: (k, v) => { el.attributes[k] = v; },
@@ -209,87 +293,172 @@ check('ローディングのブロックを抜き出せた', !!loadingBlock);
 if (loadingBlock) {
   const code = 'let sceneTransitionTimer = null;\nlet sceneTransitionCleanupTimer = null;\n'
     + stripTsAnnotations(loadingBlock)
-    + '\nreturn { showTransitionLoading, hideTransitionLoading, afterTwoFrames, getTransitionLoadingTipLine, isTransitionLoadingVisible };';
+    + '\nreturn { showTransitionLoading, hideTransitionLoading, afterTwoFrames, getTransitionLoadingTipLine, isTransitionLoadingVisible, getStageLoadingInfo };';
   const screenEl = makeStubEl();
   const titleEl = makeStubEl();
   const captionEl = makeStubEl();
   const progressEl = makeStubEl();
   const barEl = makeStubEl();
-  barEl.style = {};
+  const tipTitleEl = makeStubEl();
+  const tipLabelEl = makeStubEl();
+  const tipCardEl = makeStubEl();
+  const destinationEl = makeStubEl();
   const fakeDocument = {
     getElementById: (id) => {
       if (id === 'scene-transition-screen') return screenEl;
       if (id === 'scene-transition-title') return titleEl;
       if (id === 'scene-transition-caption') return captionEl;
       if (id === 'scene-transition-progress') return progressEl;
+      if (id === 'scene-transition-bar') return barEl;
+      if (id === 'scene-transition-tip-title') return tipTitleEl;
+      if (id === 'scene-transition-tip-label') return tipLabelEl;
+      if (id === 'scene-transition-tip-card') return tipCardEl;
+      if (id === 'scene-transition-destination') return destinationEl;
       return null;
     },
     querySelector: (sel) => (sel.includes('scene-transition-bar') ? barEl : null),
   };
+  // window.setTimeout はコールバックを貯めて、テスト側で発火させる(最低表示の検証用)
+  const windowTimers = [];
   const timeoutCalls = [];
   const intervalCalls = [];
+  let fakeNow = 1000;
+  const fakePerformance = { now: () => fakeNow };
+  const fireWindowTimer = (ms) => {
+    const idx = windowTimers.findIndex((t) => t.ms === ms);
+    if (idx < 0) return false;
+    const [timer] = windowTimers.splice(idx, 1);
+    timer.fn();
+    return true;
+  };
   const fakeWindow = {
     getLoadingTip: () => ({ title: 'テストの豆知識', content: 'テストの内容だよ' }),
+    getLoadingTipForContext: (ctx) => (ctx && ctx.kind === 'sea'
+      ? { title: '海の豆知識', content: '海の内容だよ' }
+      : { title: 'テストの豆知識', content: 'テストの内容だよ' }),
     // 2026/12/06 追加(タイトル作り込み): 起動待ち(start)の進捗ポーリング用
     getGameScriptLoadProgress: () => ({ settled: 30, total: 97, coreDone: true, percent: 31 }),
-    setTimeout: (fn, ms) => { timeoutCalls.push(ms); return timeoutCalls.length; },
+    setTimeout: (fn, ms) => { windowTimers.push({ fn, ms }); timeoutCalls.push(ms); return windowTimers.length; },
     setInterval: (fn, ms) => { intervalCalls.push(ms); return intervalCalls.length; },
     clearInterval: () => {},
+    STAGES: [{ no: 1, name: 'ケーキのしま' }, { no: 11, name: '？？？' }],
+    EVENT_STAGE_NAMES: { 99: '実りのオアシス' },
+    ENEMY_TYPES: [{ name: 'チョコドロップ' }, { name: 'バースデーケーキ王' }, { name: 'ドーナツリング' }],
+    STAGE_MOB_TYPE_IDX: { 1: [0, 2] },
+    STAGE_BOSS_TYPE_IDX: { 1: 1 },
+    isSailDiscoveryBlocked: (stageNo) => stageNo === 11,
   };
   const fakeRaf = (cb) => { cb(); return 1; };
   const fakeTimeout = (fn, ms) => { timeoutCalls.push(ms); fn(); return timeoutCalls.length; };
-  const factory = new Function('window', 'document', 'requestAnimationFrame', 'setTimeout', 'clearTimeout', 'SCENE_TRANSITION_COPY', code);
-  const api = factory(fakeWindow, fakeDocument, fakeRaf, fakeTimeout, () => {}, {
+  const factory = new Function('window', 'document', 'requestAnimationFrame', 'setTimeout', 'clearTimeout', 'performance', 'SCENE_TRANSITION_COPY', code);
+  const COPY = {
     battle: { title: '戦闘準備中…', caption: 'たべものたちが てくてく移動中……' },
     stairs: { title: '2かいへ のぼる…', caption: '階段を のぼっています……' },
-    // 2026/12/03 追加(dj): 落とし穴の fall モード。
     fall: { title: 'おちた！', caption: 'ゆかの下へ ずるずる……' },
-    // 2026/12/06 追加(タイトル作り込み): 起動待ちの start モード。
     start: { title: 'ゲームの準備中…', caption: 'たべものたちが てくてく移動中……' },
-  });
+    cooking: { title: '料理のじゅんび中', caption: '食材をもって 厨房へてくてく……' },
+    stage: { title: '移動中…', caption: 'たべものたちが てくてく移動中……' },
+  };
+  const api = factory(fakeWindow, fakeDocument, fakeRaf, fakeTimeout, () => {}, fakePerformance, COPY);
 
   check('getTransitionLoadingTipLine は豆知識1行を返す',
     api.getTransitionLoadingTipLine() === '豆知識: テストの豆知識。テストの内容だよ');
+  fakeNow = 1000;
   api.showTransitionLoading('battle');
-  check('showTransitionLoading(battle) は「戦闘準備中…」と豆知識を表示する',
-    titleEl.textContent === '戦闘準備中…' && captionEl.textContent === '豆知識: テストの豆知識。テストの内容だよ');
+  check('showTransitionLoading(battle) は「戦闘準備中…」と豆知識カードを表示する',
+    titleEl.textContent === '戦闘準備中…' && tipTitleEl.textContent === 'テストの豆知識'
+    && captionEl.textContent === 'テストの内容だよ' && tipCardEl._classes.has('has-tip'));
   check('showTransitionLoading は画面を表示状態にする',
     screenEl._classes.has('is-active') && api.isTransitionLoadingVisible() === true);
-  api.showTransitionLoading('stairs');
-  check('showTransitionLoading(stairs) は「2かいへ のぼる…」を表示する',
-    titleEl.textContent === '2かいへ のぼる…');
-  api.showTransitionLoading('fall');
-  check('showTransitionLoading(fall) は「おちた！」を表示する(落とし穴用・dj追加)',
-    titleEl.textContent === 'おちた！');
-  const timeoutsBeforeHide = timeoutCalls.length;
-  api.hideTransitionLoading();
-  check('hideTransitionLoading は is-exiting を付けて 320ms 後に片付ける',
-    screenEl._classes.has('is-exiting') && timeoutCalls.includes(320));
+  check('行き先が無いときは行き先表示を隠す',
+    destinationEl.style.display === 'none');
+
+  // 最低表示: 表示から500msで hide しても、残り2100ms(2600-500)待ってから消える
+  fakeNow = 1500;
+  let hiddenCount = 0;
+  api.hideTransitionLoading(() => { hiddenCount++; });
+  api.hideTransitionLoading(() => { hiddenCount++; });
+  check('最低表示前は hide してもすぐには消えない(残り時間を待つ)',
+    api.isTransitionLoadingVisible() === true && !screenEl._classes.has('is-exiting')
+    && windowTimers.some((t) => t.ms === 2100));
+  check('最低表示が終わるまで onHidden は呼ばれない', hiddenCount === 0);
+  fireWindowTimer(2100);
+  check('最低表示が終わると is-exiting でフェードアウトし 320ms 後に片付ける',
+    screenEl._classes.has('is-exiting') && windowTimers.some((t) => t.ms === 320));
+  check('非表示が始まると onHidden が全て呼ばれる(2件)', hiddenCount === 2);
+  check('非表示が始まると進捗は 100% になる',
+    barEl.style.width === '100%' && progressEl.textContent === '100%');
   check('hideTransitionLoading のあとは表示状態ではなくなる',
     api.isTransitionLoadingVisible() === false);
+  const timersBeforeSecondHide = windowTimers.length;
   api.hideTransitionLoading();
   check('hideTransitionLoading を2回呼んでも余計なタイマーは増えない',
-    timeoutCalls.length === timeoutsBeforeHide + 1);
+    windowTimers.length === timersBeforeSecondHide);
+  fireWindowTimer(320);
+  check('片付けで is-active が外れる', !screenEl._classes.has('is-active'));
 
-  // 2026/12/06 追加(タイトル作り込み): 起動待ち(start)は読み込みの実進捗を％とバーで出す
+  // 最低表示を過ぎていれば hide で即座に消え始める
+  fakeNow = 10000;
+  api.showTransitionLoading('stairs', { destination: 'ケーキのしま', tipContext: { kind: 'stairs', species: ['チョコドロップ'] } });
+  check('showTransitionLoading(stairs) は「2かいへ のぼる…」と行き先を表示する',
+    titleEl.textContent === '2かいへ のぼる…' && destinationEl.textContent === '🧭 ケーキのしま'
+    && destinationEl.style.display === '');
+  fakeNow = 14000;
+  api.hideTransitionLoading();
+  check('最低表示を過ぎていれば hide で即座に消え始める',
+    screenEl._classes.has('is-exiting') && api.isTransitionLoadingVisible() === false);
+  fireWindowTimer(320);
+
+  // 状況に合った豆知識と行き先タイトル(stage)
+  fakeNow = 20000;
+  api.showTransitionLoading('stage', { title: '？？？へ移動中…', tipContext: { kind: 'sea', species: [] } });
+  check('stage は行き先タイトルと海の豆知識を表示する',
+    titleEl.textContent === '？？？へ移動中…' && tipTitleEl.textContent === '海の豆知識'
+    && captionEl.textContent === '海の内容だよ');
+  fakeNow = 24000;
+  api.hideTransitionLoading();
+  fireWindowTimer(320);
+
+  api.showTransitionLoading('fall', { destination: 'ケーキのしま' });
+  check('showTransitionLoading(fall) は「おちた！」と固定文を表示する(豆知識なし)',
+    titleEl.textContent === 'おちた！' && captionEl.textContent === 'ゆかの下へ ずるずる……'
+    && tipLabelEl.style.display === 'none');
+  fakeNow = 26000;
+  api.hideTransitionLoading();
+  fireWindowTimer(320);
+
+  // 起動待ち(start)は読み込みの実進捗を％とバーで出す
+  fakeNow = 30000;
   api.showTransitionLoading('start');
   check('showTransitionLoading(start) は進捗％を表示する',
     progressEl.textContent.includes('31%') && barEl.style.width === '31%');
-  check('start の進捗はポーリングで更新される',
+  check('進捗はポーリングで更新される',
     intervalCalls.length >= 1);
+  fakeNow = 34000;
   api.hideTransitionLoading();
-  check('hideTransitionLoading で進捗ポーリングが止まる(表示状態でなくなる)',
-    api.isTransitionLoadingVisible() === false);
+  check('hideTransitionLoading で表示状態ではなくなり進捗は 100% になる',
+    api.isTransitionLoadingVisible() === false
+    && progressEl.textContent === 'ゲームのデータを読み込んでいます 100%');
+  fireWindowTimer(320);
+
+  // getStageLoadingInfo: 未発見ステージは「？？？」、種族はモブ+ボス
+  const info1 = api.getStageLoadingInfo(1);
+  check('getStageLoadingInfo はステージ名と種族(モブ+ボス)を返す',
+    info1.name === 'ケーキのしま'
+    && info1.species.includes('チョコドロップ') && info1.species.includes('バースデーケーキ王'));
+  const info11 = api.getStageLoadingInfo(11);
+  check('getStageLoadingInfo は未発見ステージの名前を「？？？」にする',
+    info11.name === '？？？');
+  const info99 = api.getStageLoadingInfo(99);
+  check('getStageLoadingInfo はイベントステージ名も返す',
+    info99.name === '実りのオアシス');
 
   let rafCalled = false;
   api.afterTwoFrames(() => { rafCalled = true; });
   check('afterTwoFrames はコールバックを呼ぶ', rafCalled === true);
 
   // rAF が無い環境では setTimeout で代替する
-  const apiNoRaf = factory(fakeWindow, fakeDocument, undefined, fakeTimeout, () => {}, {
-    battle: { title: '戦闘準備中…', caption: 'x' },
-    stairs: { title: '2かいへ のぼる…', caption: 'x' },
-  });
+  const apiNoRaf = factory(fakeWindow, fakeDocument, undefined, fakeTimeout, () => {}, fakePerformance, COPY);
   let fallbackCalled = false;
   const timeoutsBefore = timeoutCalls.length;
   apiNoRaf.afterTwoFrames(() => { fallbackCalled = true; });
@@ -298,10 +467,7 @@ if (loadingBlock) {
 
   // 豆知識が取れないときはフォールバック文になる
   const fakeWindowNoTip = { getLoadingTip: () => null, setTimeout: fakeWindow.setTimeout };
-  const apiNoTip = factory(fakeWindowNoTip, fakeDocument, fakeRaf, fakeTimeout, () => {}, {
-    battle: { title: '戦闘準備中…', caption: 'x' },
-    stairs: { title: '2かいへ のぼる…', caption: 'x' },
-  });
+  const apiNoTip = factory(fakeWindowNoTip, fakeDocument, fakeRaf, fakeTimeout, () => {}, fakePerformance, COPY);
   check('豆知識が取れないときはフォールバック文になる',
     apiNoTip.getTransitionLoadingTipLine() === 'たべものたちが てくてく移動中……');
 }
@@ -312,7 +478,7 @@ const roarCode = extractFunctionTo(effectsSrc,
 check('playBattleStartRoar を抜き出せた', !!roarCode);
 if (roarCode) {
   const code = stripTsAnnotations(roarCode)
-    .replace('function playBattleStartRoar(mesh: BattleObject3DLike | null, isBoss: boolean, onDone: () => void): void', 'function playBattleStartRoar(mesh, isBoss, onDone)')
+    .replace('function playBattleStartRoar(mesh: BattleObject3DLike | null, isBoss: boolean, onDone: () => void)', 'function playBattleStartRoar(mesh, isBoss, onDone)')
     + '\nreturn playBattleStartRoar;';
   let fakeNow = 0;
   const fakePerformance = { now: () => { const v = fakeNow; fakeNow += 150; return v; } };

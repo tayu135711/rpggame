@@ -213,7 +213,9 @@ async function bootstrap() {
   // 演出の残り(最大で約1.6秒)だけ待ってからタイトルへ移る。
   // 読み込みが遅い環境では演出が先に終わり、完成状態のまま待つ。
   const splashStartedAt = performance.now();
-  const SPLASH_DURATION_MS = 1600;
+  // 2026/12/07 変更(ロード画面の見直し): 豆知識が読み切れる長さに合わせて
+  // 1600→2600ms に延ばした(スキップ可は従来どおり)。
+  const SPLASH_DURATION_MS = 2600;
   let splashSkipped = false;
   const skipSplash = () => {
     if (splashSkipped) return;
@@ -223,7 +225,28 @@ async function bootstrap() {
   window.addEventListener('pointerdown', skipSplash);
   window.addEventListener('keydown', skipSplash);
   const statusEl = document.getElementById('boot-loading-status');
+  // 2026/12/07 追加(ロード画面の見直し): 起動画面の豆知識カード。
+  // 豆知識バンク(js/knowledge.ts)が読み込まれて getLoadingTip が使えるように
+  // なった時点で1回だけ入れて表示する(入るまではカードは隠れている)。
+  let bootTipFilled = false;
+  const fillBootTip = () => {
+    if (bootTipFilled) return;
+    try {
+      const getTip = (window as any).getLoadingTip;
+      if (typeof getTip !== 'function') return;
+      const tip = getTip();
+      if (!tip || !tip.title || !tip.content) return;
+      const cardEl = document.getElementById('boot-loading-tip-card');
+      const tipTitleEl = document.getElementById('boot-loading-tip-title');
+      const tipBodyEl = document.getElementById('boot-loading-tip-body');
+      if (tipTitleEl) tipTitleEl.textContent = tip.title;
+      if (tipBodyEl) tipBodyEl.textContent = tip.content;
+      if (cardEl) cardEl.classList.add('has-tip');
+      bootTipFilled = true;
+    } catch (e) { /* 豆知識が取れなくても起動はそのまま進む */ }
+  };
   const updateSplashStatus = () => {
+    fillBootTip();
     if (!statusEl) return;
     const percent = total > 0 ? Math.round((scriptLoadSettledCount / total) * 100) : 100;
     statusEl.textContent = scriptLoadCoreDone

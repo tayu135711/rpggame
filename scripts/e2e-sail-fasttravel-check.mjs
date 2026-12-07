@@ -228,11 +228,19 @@ async function confirmNo(page) {
 
 async function openStageSelectAndDepart(page) {
   await safeEval(page, () => { if (typeof openStageSelectScreen === 'function') openStageSelectScreen(); });
-  await sleep(1200);
-  const label = await safeEval(page, () => {
-    const b = document.getElementById('btn-sail-depart');
-    return b ? { text: b.textContent, shown: b.style.display !== 'none' } : null;
-  });
+  // 高負荷環境ではステージ選択の描画が遅れるため、出航ボタンが表示され
+  // 文言が停泊港入りに更新されるまで待ってから読む (2026/12/07 堅牢化)
+  const t0 = Date.now();
+  let label = null;
+  for (;;) {
+    label = await safeEval(page, () => {
+      const b = document.getElementById('btn-sail-depart');
+      return b ? { text: b.textContent, shown: b.style.display !== 'none' } : null;
+    }).catch(() => null);
+    if (label && label.shown) break;
+    if (Date.now() - t0 > 180000) break;
+    await sleep(1000);
+  }
   await safeEval(page, () => document.getElementById('btn-sail-depart').click());
   const s = await waitBoat(page, (b) => b.active, 90000);
   return { label, state: s };
@@ -276,13 +284,19 @@ async function chartFooterState(page) {
 
 async function shot(page, name) {
   const p = path.join(OUT, name);
-  await page.screenshot({ path: p });
+  try {
+    await page.screenshot({ path: p, timeout: 60000 });
+  } catch (e) {
+    // 高負荷環境のフォント待ち等で撮れないことがある。フローは止めない
+    console.log(`  [shot失敗] ${name}: ${String(e && e.message || e).slice(0, 120)}`);
+  }
   return p;
 }
 
 async function runFlow(viewport, tag) {
   console.log(`\n=== ${tag} (${viewport.width}x${viewport.height}) ===`);
-  const context = await browser.newContext({ viewport, hasTouch: tag === 'phone', isMobile: tag === 'phone' });
+  // Service Worker の更新リロード (controllerchange) が検証中に割り込まないよう止める
+  const context = await browser.newContext({ viewport, hasTouch: tag === 'phone', isMobile: tag === 'phone', serviceWorkers: 'block' });
   const page = await context.newPage();
   try {
     await bootToIsland(page, true);

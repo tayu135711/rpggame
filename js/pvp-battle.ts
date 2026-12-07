@@ -513,23 +513,33 @@ function resolvePvpRound(
     || skill.glareChance || skill.poisonChance,
   );
 
-  /** 技の実行。敵対象の技は対象が倒れていたら空振り (MPも消費しない。従来の対戦の扱い) */
+  /**
+   * 技の実行。敵単体対象の技は、対象が倒れていたら通常戦闘と同じく次の生存者へ流れる
+   * (2026/12/07 仕様合わせ。生存者がいなければ空振りでMPも消費しない)。
+   * 味方対象(回復・蘇生)は対象の保存どおりで、流れない。
+   */
   const executeSkill = (side: PvpSide, action: PvpAction, actor: PvpFighter, skill: PvpSkill): void => {
     const own = teamFor(side);
     const opp = opposingTeamFor(side);
     const oppSide = otherSide(side);
-    if (skill.targetMode === 'enemy' && (opp.fighters[action.targetIdx!]?.hp ?? 0) <= 0) return;
+    let enemyTargetIdx = action.targetIdx!;
+    if (skill.targetMode === 'enemy') {
+      if ((opp.fighters[enemyTargetIdx]?.hp ?? 0) <= 0) {
+        enemyTargetIdx = opp.fighters.findIndex((fighter) => fighter.hp > 0);
+      }
+      if (enemyTargetIdx === -1) return;
+    }
     if (skill.targetMode === 'enemyAll' && !opp.fighters.some((fighter) => fighter.hp > 0)) return;
 
     actor.mp -= skill.mpCost;
 
     if (skill.role === 'attack') {
-      applyDamage(side, action.fighterIdx, oppSide, action.targetIdx!, skill);
-      const target = opp.fighters[action.targetIdx!]!;
+      applyDamage(side, action.fighterIdx, oppSide, enemyTargetIdx, skill);
+      const target = opp.fighters[enemyTargetIdx]!;
       // 攻撃技についたデバフ効果は1回の命中抽選でまとめて決まる (通常戦闘と同じ)
       if (target.hp > 0 && hasDebuffRiders(skill)) {
-        if (random() < (skill.hitRate ?? 1)) applyDebuffEffects(oppSide, action.targetIdx!, skill);
-        else events.push({ type: 'miss', side: oppSide, fighterIdx: action.targetIdx!, moveName: skill.name });
+        if (random() < (skill.hitRate ?? 1)) applyDebuffEffects(oppSide, enemyTargetIdx, skill);
+        else events.push({ type: 'miss', side: oppSide, fighterIdx: enemyTargetIdx, moveName: skill.name });
       }
       if (skill.cleanseSelf) {
         own.fighters.forEach((fighter, idx) => {
@@ -550,8 +560,8 @@ function resolvePvpRound(
 
     switch (skill.targetMode) {
       case 'enemy': {
-        if (random() < (skill.hitRate ?? 1)) applyDebuffEffects(oppSide, action.targetIdx!, skill);
-        else events.push({ type: 'miss', side: oppSide, fighterIdx: action.targetIdx!, moveName: skill.name });
+        if (random() < (skill.hitRate ?? 1)) applyDebuffEffects(oppSide, enemyTargetIdx, skill);
+        else events.push({ type: 'miss', side: oppSide, fighterIdx: enemyTargetIdx, moveName: skill.name });
         break;
       }
       case 'enemyAll': {
@@ -677,9 +687,15 @@ function resolvePvpRound(
     }
 
     if (action.type === 'attack') {
-      const target = opposingTeamFor(side).fighters[action.targetIdx!]!;
-      if (target.hp <= 0) continue;
-      applyDamage(side, action.fighterIdx, otherSide(side), tauntRedirect(side, action.targetIdx!), null);
+      // 2026/12/07 仕様合わせ: 対象は行動を選んだ時点で保存済み(targetIdx)。
+      // 実行前に倒れていたら、通常戦闘と同じく空振りにせず次の生存者へ流れる。
+      const opposing = opposingTeamFor(side).fighters;
+      let resolvedTargetIdx = action.targetIdx!;
+      if (!opposing[resolvedTargetIdx] || opposing[resolvedTargetIdx]!.hp <= 0) {
+        resolvedTargetIdx = opposing.findIndex((fighter) => fighter.hp > 0);
+      }
+      if (resolvedTargetIdx === -1) continue;
+      applyDamage(side, action.fighterIdx, otherSide(side), tauntRedirect(side, resolvedTargetIdx), null);
       continue;
     }
 

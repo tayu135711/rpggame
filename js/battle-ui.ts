@@ -825,7 +825,8 @@ function updateEnemyTargetRow(): void {
       // 従来は総攻撃の約7秒間もタップが効き、表示だけ別の敵へ移ってダメージ先と食い違っていた。
       if ((window as any).isAllOutAttackInProgress) return;
       // 2026/12/04 追加: ラウンド実行中(全員のコマンド選択が終わり、行動が進んでいる間)も
-      // ターゲット変更を無効化する。攻撃対象は実行の瞬間に targetIdx で決まるため。
+      // ターゲット変更を無効化する。(2026/12/07 仕様変更で攻撃対象は選択時に固定されるが、
+      // 実行中の切り替えは表示と次のラウンドの初期ロックを紛らわしくするため無効のまま)
       if ((window as any).isBattleResolving) return;
       const idx = parseInt((chip as HTMLElement).dataset.idx || '0', 10);
       if (state.enemies[idx] && state.enemies[idx].hp > 0) {
@@ -1761,13 +1762,15 @@ function nextActor(): void {
   if ((f.angerTurns || 0) > 0) {
     log(`${escapeHtml(f.name)} は おこっている！`);
     const aliveEnemies = (battleState && battleState.enemies) ? battleState.enemies.filter((e: BattleEnemy) => e.alive && e.hp > 0) : [];
-    if (aliveEnemies.length > 0) {
-      battleState.targetIdx = battleState.enemies.indexOf(aliveEnemies[Math.floor(Math.random() * aliveEnemies.length)]!);
-    }
+    // 2026/12/07 修正: おこりのランダム対象はこの行動の控えとして渡し、
+    // プレイヤーのロック(targetIdx)は動かさない。
+    const angerTarget: BattleEnemy | null = aliveEnemies.length > 0
+      ? aliveEnemies[Math.floor(Math.random() * aliveEnemies.length)]!
+      : null;
     setActionButtons(false);
     queueAction(f, () => {
       if (typeof window.executeSingleAttack === 'function') {
-        return window.executeSingleAttack(f, null);
+        return window.executeSingleAttack(f, null, angerTarget);
       }
     });
     return;
@@ -1783,9 +1786,11 @@ function nextActor(): void {
     if (itemPanel) itemPanel.style.display = 'none';
     if (skillPanel) skillPanel.style.display = 'none';
     setActionButtons(false);
+    // 2026/12/07 仕様変更: NPCの自動攻撃も、順番が来た時点でロック中の敵を対象として控える
+    const guestTarget = (typeof window.snapshotCommandTarget === 'function') ? window.snapshotCommandTarget() : null;
     queueAction(f, () => {
       if (typeof window.executeSingleAttack === 'function') {
-        return window.executeSingleAttack(f, null);
+        return window.executeSingleAttack(f, null, guestTarget);
       }
     });
     return;
@@ -2449,9 +2454,9 @@ async function resolveRound(): Promise<void> {
   if (!battleState) return;
   // 2026/12/04 追加: ラウンド実行中フラグ。コマンドを全員分選び終わってから行動が
   // 全て終わるまでのあいだ、敵ターゲットの変更(チップ/キャンバスのクリック)を
-  // 無効化するための目印。通常攻撃・攻撃とくぎ・つかまえるは、対象を選択時ではなく
-  // 実行の瞬間に currentEnemy()(= targetIdx)で決めるため、実行中に切り替えると
-  // まだ行動していない味方の攻撃先まで変わり、「ロック中」の表示と結果が食い違っていた。
+  // 無効化するための目印。2026/12/07 仕様変更で通常攻撃・攻撃とくぎ・弁当につめるの
+  // 対象は選択時に固定されるようになったが、実行中の切り替えは「ロック中」表示と
+  // 次のラウンドの初期ロックを紛らわしくするため、無効化はそのまま残す。
   // 総攻撃中の isAllOutAttackInProgress と同じ考え方で、こちらはラウンド実行全体を覆う。
   (window as any).isBattleResolving = true;
   // 2026/12/06 追加: 演出中は栄養パネルと行動順を消して、3Dシーンを見せる

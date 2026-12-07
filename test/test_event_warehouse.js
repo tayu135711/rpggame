@@ -150,9 +150,15 @@ console.log('\n[倉庫のクリア報酬と梅干しの精]');
 }
 
 console.log('\n[島の入口・戦闘後のつなぎ込み]');
-check('難破船を1回クリアすると倉庫が開く(島に入った時)', eventSrc.includes('if (eventGardenProgress.wreckClears >= 1 && eventBuildingUnlocked(102)) buildEventWarehouse(scene);'));
-check('倉庫の近くで Z/Enter を押すと入口の操作になる', eventSrc.includes("target = 'warehouse';") && eventSrc.includes('enterEventWarehouse();'));
-check('入ると、島を出て(島のメニューは開かず)迷路102が始まる', /function enterEventWarehouse[\s\S]*leaveEventGardenStage\(false\);[\s\S]*setupStage102Floor1/.test(eventSrc));
+// 2026/12/07 オアシス削除: 倉庫の入口はステージ選択のイベントタブからの直接出発。
+// 解放は相当ステージ(11)クリア、または倉庫クリア済み保護。
+const islandStageSrcW = read('js/island-stage.ts');
+check('オアシスのハブ入口(倉庫の建物・乗りこみ)が残っていない',
+  !eventSrc.includes('buildEventWarehouse') && !eventSrc.includes('enterEventWarehouse') && !eventSrc.includes("target = 'warehouse'"));
+check('102の解放: ステージ11クリアまたは倉庫クリア済み保護',
+  islandStageSrcW.includes('return cleared(11) || !!(garden && (garden.warehouseClears || 0) >= 1);'));
+check('イベント出発は解放チェックを通る',
+  islandStageSrcW.includes('isEventStageUnlocked(selectedEventStageNo)') && islandStageSrcW.includes('commitStageEntryDeparture'));
 check('倉庫のクリア回数が、保存・読み込みの両方に入る(旧セーブは0から)',
   eventSrc.includes('warehouseClears: Math.max(0, Math.floor(eventGardenProgress.warehouseClears || 0))') && eventSrc.includes('warehouseClears: Math.max(0, Math.floor(Number(raw.warehouseClears) || 0))') && eventSrc.includes('Array.isArray(raw.claimedWarehouseMilestones)'));
 check('ボス撃破後、ステージ102なら 報酬+梅干しの精 の流れへ進む', read('js/battle-commands.ts').includes("currentStageNo === 102 && currentMapMode === 'bossArena'") && read('js/battle-commands.ts').includes('window.runEventWarehouseFinale(finishClear)'));

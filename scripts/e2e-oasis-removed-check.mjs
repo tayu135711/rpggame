@@ -133,6 +133,16 @@ try {
     await sleep(1000);
   }
   await ev(() => document.getElementById('btn-appearance-start').click());
+  // ゲームが実際に始まったこと(titleScreenOpen=false)を確認する。
+  // タイトル背景の島でも overlay/player は見えるため、そちらでは判定しない。
+  // 始まっていなければ、見た目選択が開いている間は開始ボタンを押し直す。
+  for (let i = 0; i < 120; i++) {
+    const started = await ev(() => typeof titleScreenOpen !== 'undefined' && titleScreenOpen === false).catch(() => false);
+    if (started) break;
+    const modalShown = await ev(() => document.getElementById('appearance-modal')?.classList.contains('show')).catch(() => false);
+    if (modalShown) await ev(() => document.getElementById('btn-appearance-start').click()).catch(() => {});
+    await sleep(1000);
+  }
   await waitIslandControllable();
   await ev(() => { const b = document.getElementById('btn-login-bonus-close'); if (b) b.click(); });
   await sleep(500);
@@ -254,10 +264,11 @@ try {
         if (typeof window.updateSailing === 'function') {
           for (let k = 0; k < 12; k++) window.updateSailing(0.05);
         }
+        const bs = (typeof battleState !== 'undefined') ? battleState : null;
         return {
           mode: window.currentMapMode,
           battle: typeof inBattle !== 'undefined' ? inBattle : null,
-          enemies: (typeof enemies !== 'undefined' && Array.isArray(enemies)) ? enemies.map((e) => e.type && e.type.name) : [],
+          enemies: (bs && Array.isArray(bs.enemies)) ? bs.enemies.map((e) => e.type && e.type.name) : [],
           diag: {
             ships: ships.length,
             shipMode: ship ? ship.mode : null,
@@ -279,7 +290,7 @@ try {
         };
       });
       lastDiag = s.diag;
-      if (s.enemies.length > 0 && (s.mode === 'battle' || s.battle)) { battle = s; break; }
+      if (s.enemies.length > 0 && (s.mode === 'battle' || s.battle || s.diag.battleOverlay === 'flex' || s.diag.seaActive)) { battle = s; break; }
     }
     if (!battle) console.log(`  [diag attempt ${attempt}]`, JSON.stringify(lastDiag));
   }
@@ -292,7 +303,8 @@ try {
     // カビ系を対象にしたとき捕獲ボタンが捕獲不可表示になる
     const cap = await ev(() => {
       const btn = document.getElementById('btn-capture') || [...document.querySelectorAll('button')].find((b) => /弁当につめる/.test(b.textContent || ''));
-      const idx = (typeof enemies !== 'undefined') ? enemies.findIndex((e) => e.type && e.type.uncatchable) : -1;
+      const bs = (typeof battleState !== 'undefined') ? battleState : null;
+      const idx = (bs && Array.isArray(bs.enemies)) ? bs.enemies.findIndex((e) => e.type && e.type.uncatchable) : -1;
       return { hasBtn: !!btn, uncatchableClass: !!btn && btn.classList.contains('capture-uncatchable'), moldIdx: idx,
         isUncatchableFn: (typeof isCurrentEnemyUncatchable === 'function') ? isCurrentEnemyUncatchable() : null };
     });

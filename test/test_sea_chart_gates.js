@@ -220,6 +220,13 @@ check('HUD: 島の方が近ければ島案内 (発見済みの島は名前つき
       SAIL_PORTS, SAIL_GATES, id => id <= 2, no => no === 1, false, SAIL_HOME_DOCK`);
     return g.text.includes('ケーキのしま') && !g.text.includes('ゲート');
   })());
+check('HUD: 未発見の島は名前を出さず「？？？の島」になる (2026/12/07 順次解放)',
+  (() => {
+    // ケーキのしま (-80,-58) の近く、未発見
+    const g = guidanceBase(`-70, -58, 0, 1, null,
+      SAIL_PORTS, SAIL_GATES, id => id <= 2, () => false, false, SAIL_HOME_DOCK`);
+    return g.text.includes('？？？の島') && !g.text.includes('ケーキのしま');
+  })());
 check('HUD: ステージ11は姿が見えるまで案内に出ない',
   (() => {
     // ステージ11 (2096,54) のすぐそばでも、伏せている間は最寄り案内に出ない

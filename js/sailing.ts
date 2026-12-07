@@ -4033,9 +4033,10 @@ function sailHudGuidance(
     return { text: `🧭 ${sailAreaById(areaId).name}`, arrived: false };
   }
   const port: SailPortDef = best;
-  const visitedMark = isVisited(port.stageNo) ? '' : '（未発見）';
+  // 未発見の島は名前を出さない (未解放の島名も明かさないため「？？？の島」にする)
+  const shownName = isVisited(port.stageNo) ? port.name : '？？？の島';
   return {
-    text: `🧭 ${port.name}${visitedMark} ${arrowTo(port.x, port.z)} あと${Math.round(islandShoreDist)}m`,
+    text: `🧭 ${shownName} ${arrowTo(port.x, port.z)} あと${Math.round(islandShoreDist)}m`,
     arrived: false,
   };
 }

@@ -13,6 +13,7 @@ const mazeGen = read('js/maze-generate.ts');
 const story = read('js/story.ts');
 const html = read('index.html');
 const css = read('css/style.css');
+const smoke = read('test/test_e2e_smoke.js');
 
 let pass = 0, fail = 0;
 function check(name, ok, detail) {
@@ -102,6 +103,15 @@ check('宝箱の上の名前ラベルはバナー表示で消す (fadeChestShowc
   mazeGen.includes('labelFadeStart'));
 check('会話は発表バナーが終わるまで待つ (story.ts のガードに golden-chest-fx)',
   story.includes("'golden-chest-fx'"));
+check('開始待ちの会話は「控えている」状態として数えられる (isDialogueStartPending)',
+  story.includes('let dialogueStartPendingCount: number = 0;') &&
+  story.includes('dialogueStartPendingCount++;') &&
+  story.includes('dialogueStartPendingCount--; showDialogue(lines, onComplete);') &&
+  story.includes('function isDialogueStartPending(): boolean') &&
+  story.includes('isDialogueStartPending = isDialogueStartPending'));
+check('スモークテストの会話捌きは開始待ち・発表中を「静か」と判定しない',
+  smoke.includes('isDialogueStartPending()') &&
+  smoke.includes("getElementById('golden-chest-fx')"));
 check('キラキラ(gcfx-sparkle)が6個以上ある', (html.match(/gcfx-sparkle/g) || []).length >= 6);
 check('CSS に #golden-chest-fx のルールがある', css.includes('#golden-chest-fx {'));
 check('CSS の演出は操作を止めない(pointer-events: none)',

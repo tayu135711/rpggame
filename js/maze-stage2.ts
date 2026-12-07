@@ -11,6 +11,8 @@ const STAGE2_VILLAGE_SEED: number = 280400;
 const STAGE2_F1_SEED: number = 280401;
 const STAGE2_F2_SEED: number = 280402;
 let   stage2Floor: number     = 1;
+// 2026/12/07 追加: 2階のもち兵隊(突進イベントの3体)。2階を作り直すたびに入れ替える。
+let   stage2MochiGuards: any[] = [];
 
 /** ステージ2の入り口 (島から選ぶと、まず村マップから始まる) */
 function setupStage2(): void {
@@ -554,31 +556,35 @@ function setupStage2Floor2(): void {
 
     // 2026/11/25 追加: 2階の「もち兵隊」は説明文だけで終わっていたため、
     // 入口から少し進んだ通路に実際のイベント敵として配置する。
-    // 接触すると同じ見た目・名前の3体編成で戦闘になり、接触済みフラグを保存する。
+    // 2026/12/07 変更(ユーザー指示): 通路に置いて接触待ちにする形をやめ、
+    // 2階に入った直後に3体が突進してくる強制戦闘イベントにした。
+    // 入口の茶室(3x3)に3体を並べ、会話のあと突進させる(startStage2MochiChargeEvent)。
+    // 勝つまで再発生し(逃走・全滅ではフラグが立たない)、ボスの間も通れない。
     const storyFlags = window.storyFlags || {};
-    if (!storyFlags.seenStage2MochiGuardBattle) {
-      const distances = bfsDistances(grid, cols, rows, 0, 0);
-      let guardCell: { r: number; c: number } | null = null;
-      for (const targetDist of [2, 3, 1]) {
-        for (let r = 0; r < rows && !guardCell; r++) {
-          for (let c = 0; c < cols && !guardCell; c++) {
-            if (distances[r]![c] !== targetDist) continue;
-            const key = `${r},${c}`;
-            if (!usedCells.has(key)) guardCell = { r, c };
-          }
-        }
-        if (guardCell) break;
-      }
-      if (guardCell) {
-        const key = `${guardCell.r},${guardCell.c}`;
+    stage2MochiGuards = [];
+    if (!storyFlags.defeatedStage2MochiGuard) {
+      const guardCells = [{ r: 1, c: 2 }, { r: 2, c: 2 }, { r: 2, c: 1 }];
+      guardCells.forEach((cell) => {
+        const key = `${cell.r},${cell.c}`;
+        if (usedCells.has(key)) return;
         usedCells.add(key);
-        spawnEnemy(cellToWorldX(guardCell.c), cellToWorldZ(guardCell.r), [6], {
+        const gx = cellToWorldX(cell.c), gz = cellToWorldZ(cell.r);
+        const guard = spawnEnemy(gx, gz, [6], {
           standGuard: true,
           displayName: 'もち兵隊',
           eventGroupSize: 3,
-          eventStoryKey: 'seenStage2MochiGuardBattle',
+          eventStoryKey: 'defeatedStage2MochiGuard',
+          fleeableEvent: true,
+          chargeEvent: true,
         });
-      }
+        if (guard) {
+          // 入口(プレイヤーの開始位置)のほうを向かせる
+          guard.mesh.rotation.y = Math.atan2(startX - gx, startZ - gz);
+          stage2MochiGuards.push(guard);
+        }
+      });
+      // 突進イベントの最中に通常敵が入口の茶室へ湧いて競合しないよう、茶室全体を配置除外にする
+      ['0,1', '0,2', '1,0', '1,1', '2,0'].forEach((key) => usedCells.add(key));
     }
 
     let spawned = 0, guard = 0;
@@ -656,10 +662,59 @@ function setupStage2Floor2(): void {
     }
   });
 
-  if (typeof window.showDialogueOnce === 'function' && typeof window.STORY !== 'undefined' && window.STORY.stage2FloorTwoMood) {
-    if (typeof window.scopedStoryTimeout === 'function') {
-      window.scopedStoryTimeout(() => window.showDialogueOnce('seenStage2FloorTwoMood', window.STORY.stage2FloorTwoMood), 400);
-    }
+  // 2026/12/07 変更(ユーザー指示): 2階に入った直後の会話だけだった一幕を、
+  // もち兵隊が突進してくる強制戦闘イベントにした。勝つまでは入るたびに起きる。
+  if (typeof window.scopedStoryTimeout === 'function') {
+    window.scopedStoryTimeout(() => startStage2MochiChargeEvent(), 400);
   }
 }
 window.setupStage2Floor2 = setupStage2Floor2;
+
+/**
+ * 2026/12/07 追加: ステージ2・2階のもち兵隊突進イベント。
+ * 入口の茶室に並んだ3体が、会話のあとプレイヤーへ突進して強制戦闘になる。
+ * 突進中はプレイヤーの移動だけを止める(fieldEventLock)。戦闘が始まれば解除される。
+ * 逃走したら兵隊はその場に残り(接触で再戦)、2階へ入り直すと再び突進する。
+ * 勝利(捕獲で制した場合を含む)で defeatedStage2MochiGuard が立ち、二度と起きない。
+ */
+function startStage2MochiChargeEvent(): void {
+  const flags = window.storyFlags || {};
+  if (flags.defeatedStage2MochiGuard) return;
+  if (currentStageNo !== 2 || currentMapMode !== 'stage' || stage2Floor !== 2) return;
+  const guards = stage2MochiGuards.filter((g) => g && g.alive);
+  if (!guards.length) return;
+  (window as any).fieldEventLock = true;
+  const beginCharge = () => {
+    const now = performance.now();
+    guards.forEach((g) => {
+      g.chargeToPlayer = true;
+      g.chargeStartedAt = now;
+    });
+  };
+  if (typeof window.showDialogue === 'function' && typeof window.STORY !== 'undefined' && window.STORY.stage2FloorTwoMood) {
+    window.showDialogue(window.STORY.stage2FloorTwoMood, beginCharge);
+  } else {
+    beginCharge();
+  }
+}
+window.startStage2MochiChargeEvent = startStage2MochiChargeEvent;
+
+/**
+ * 2026/12/07 追加: もち兵隊に勝つまで、ボスの間へ通れない(ゲート判定から呼ばれる)。
+ * warehouse102GateBlocked と同じ扱いで、理由の会話を出して true を返す。
+ * 突進イベントを逃げて通り過ぎても、ボスの間には入れないための進行条件。
+ */
+function stage2MochiGateBlocked(): boolean {
+  if (currentStageNo !== 2 || currentMapMode !== 'stage' || stage2Floor !== 2) return false;
+  const flags = window.storyFlags || {};
+  if (flags.defeatedStage2MochiGuard) return false;
+  if (typeof window.showDialogue === 'function') {
+    window.showDialogue([
+      'ボスの間への扉の前に、もち兵隊の札が かかっている。',
+      { name: 'もち兵隊', text: '将軍のお許しなくば、この先は通行禁止であーる！' },
+      { name: 'あなた', text: 'もち兵隊を たおさないと 通れないみたいだ。入口のほうで 待っているはず……！' },
+    ]);
+  }
+  return true;
+}
+window.stage2MochiGateBlocked = stage2MochiGateBlocked;

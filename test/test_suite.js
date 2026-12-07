@@ -1067,9 +1067,9 @@ test('battle-commands.ts: btn-magic-forkコマンドが1バトルにつきforkUs
   const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'battle-commands.ts'), 'utf8');
   const idx = src.indexOf('btnMagicFork.addEventListener');
   assert.ok(idx !== -1, 'btnMagicForkのクリックハンドラが見つかること');
-  const body = src.slice(idx, idx + 500);
+  const body = src.slice(idx, idx + 700);
   assert.ok(body.includes('battleState.forkUsesRemaining = usesLeft - 1'), '残り回数を消費していること');
-  assert.ok(body.includes('executeMagicForkAttack(fighter)'), 'executeMagicForkAttackを呼んでいること');
+  assert.ok(body.includes('executeMagicForkAttack(fighter, lockedTarget)'), 'executeMagicForkAttackを選択時の対象つきで呼んでいること');
 });
 
 test('executeMagicForkAttack: 通常こうげきより高い基礎倍率(FORK_BASE_MULT)で、とどめミニゲームの結果を反映する', () => {
@@ -2759,12 +2759,13 @@ test('島デコ: 噴水・岩に加えて街灯・ベンチ・ヤシの木を移
     assert(dex.includes('Math.sin(walkPhase) * actor.walkRadiusX') && dex.includes('Math.cos(walkPhase * 0.72) * actor.walkRadiusZ'), '棚の上を周回する歩行経路がある');
     assert(dex.includes('Math.atan2(dx, dz)') && dex.includes('Math.abs(Math.sin(walkPhase * 6.2))'), '進行方向へ向きを変え、歩幅アニメーションを行う');
   });
-  test('イベント第1章: 船長の影を倒すと難破船が現れ、難破船のボス撃破で物語を完結し、再戦報酬の達成状況を保存する', () => {
-    // 2026/11/21 変更: 踏みつけの「船長の影」は前半。本物のカビカビ船長は難破船の迷路(ステージ番号101)で戦い、そこで章が完結する。
-    assert(event.includes('島の奥に「難破船」が現れた！') && event.includes('buildEventWreck((window as any).scene)'), '船長の影を倒すと難破船が現れる');
+  test('イベント第1章: 難破船はイベントタブから直接出発し、ボス撃破で物語を完結し、再戦報酬の達成状況を保存する', () => {
+    // 2026/12/07 変更: 実りのオアシス削除に伴い、旧ハブ(船長の影→難破船出現)は廃止。
+    // 入口はステージ選択のイベントタブからの直接出発で、bossCleared は101解放保護のためだけに読む。
+    assert(!event.includes('buildEventWreck') && !event.includes('enterEventWreck'), 'オアシスのハブ入口が残っていない');
     assert(event.includes('function grantEventWreckClearRewards') && event.includes('wreckClears'), '難破船のボス撃破で報酬と達成回数が記録される');
-    assert(event.includes('claimedBossMilestones') && event.includes('{ count: 3, coins: 500') && event.includes('{ count: 5, coins: 1000') && event.includes('{ count: 10, coins: 2500'), '船長3/5/10勝の段階報酬がある');
-    assert(save.includes('claimedBossMilestones?: number[]'), '新しい達成済み報酬をセーブデータに含める');
+    assert(event.includes('claimedWreckMilestones') && event.includes('{ count: 3, coins: 600') && event.includes('{ count: 5, coins: 1200') && event.includes('{ count: 10, coins: 3000'), '難破船3/5/10回クリアの段階報酬がある');
+    assert(save.includes('claimedWreckMilestones?: number[]'), '達成済み報酬をセーブデータに含める');
   });
 }
 

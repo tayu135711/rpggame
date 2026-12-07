@@ -196,12 +196,15 @@ try {
   const uiState = await page.evaluate(() => {
     const m = document.getElementById('ship-parts-modal');
     const shown = !!m && getComputedStyle(m).display !== 'none' && m.getClientRects().length > 0;
+    // 2026/12/07 刷新: スロット選択式になったため、一覧は選択中の部位だけが出る
+    const slots = document.querySelectorAll('#ship-parts-slots .ship-slot-btn').length;
     const rows = document.querySelectorAll('#ship-parts-list .ship-part-row').length;
     const buyBtns = document.querySelectorAll('#ship-parts-list button[data-action="buy"]').length;
-    return { shown, rows, buyBtns };
+    const perfRows = document.querySelectorAll('#ship-parts-perf .ship-perf-row').length;
+    return { shown, slots, rows, buyBtns, perfRows };
   });
-  record('ui', uiState.shown && uiState.rows >= 16,
-    `カスタマイズ画面 表示=${uiState.shown} 行数=${uiState.rows} 購入ボタン=${uiState.buyBtns}`);
+  record('ui', uiState.shown && uiState.slots === 5 && uiState.rows >= 4 && uiState.perfRows === 4,
+    `カスタマイズ画面 表示=${uiState.shown} スロット=${uiState.slots} 行数=${uiState.rows} 購入ボタン=${uiState.buyBtns} 性能行=${uiState.perfRows}`);
   await page.screenshot({ path: path.join(OUT, 'parts-ui.png') });
   await page.evaluate(() => window.closeShipPartsUI());
   await sleep(400);

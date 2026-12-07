@@ -11,6 +11,7 @@ const vm = require('vm');
 const { transformSync } = require('rolldown/experimental');
 
 const root = path.join(__dirname, '..');
+const sailingSrcForPirates = fs.readFileSync(path.join(__dirname, '..', 'js', 'sailing.ts'), 'utf8');
 const eventSrc = fs.readFileSync(path.join(root, 'js', 'event-stage.ts'), 'utf8').replace(/\r\n/g, '\n');
 const compostSrc = fs.readFileSync(path.join(root, 'js', 'island-compost.ts'), 'utf8');
 const lifeSrc = fs.readFileSync(path.join(root, 'js', 'island-life.ts'), 'utf8');
@@ -305,122 +306,35 @@ function makeTradeCtx(compostInit) {
     && t2.dialogues[0].some(l => l.text.includes('野いちご')));
 }
 
-// ---------- 海賊C: 海賊と船長の影の報酬 ----------
-console.log('--- 海賊C: 海賊と船長の影の報酬 ---');
-function makeDefeatCtx() {
-  const compostState = { berries: 0, nuts: 0, growth: 0 };
-  const harvestCalls = [];
-  const toasts = [];
-  const ctx = {
-    console,
-    consumables: { potion: 0, mpPotion: 0, revive: 0 },
-    window: {
-      getCompostSaveState: () => compostState,
-      restoreCompostSaveState: (s) => { compostState.berries = s.berries; compostState.nuts = s.nuts; compostState.growth = s.growth; },
-      coins: 0, updateCurrencyUI() {}, saveGame() {}, showToast: (m) => toasts.push(m),
-      grantFieldHarvest: (kind, n) => { harvestCalls.push([kind, n]); },
-      SFX: { hitBig() {} },
-      showDialogue: () => {},
-    },
-  };
-  vm.createContext(ctx);
-  return { ctx, compost: compostState, harvestCalls, toasts };
-}
-function makeFoe(kind) {
-  return {
-    g: { visible: true, position: { set() {} }, rotation: { y: 0 }, userData: {} }, x: 0, z: 0, t: 0, seed: 0, spawnCount: 0,
-    m: 0, tm: 1, dashX: 0, dashZ: 0, dashTravelled: 0, dashPattern: 0, dashSide: 1,
-    archetype: 0, attackRange: 10, windupDuration: 0.5, recoveryDuration: 1, chaseSpeed: 3,
-    coordinationCooldown: 0, flankX: 0, flankZ: 0, arms: [], alive: true,
-    kind, baseColor: 0x6b3fa0, marker: null,
-  };
-}
-{
-  const scaleSrc = extractFunction(eventSrc, 'function scaleCoinForEvent(');
-  const defeatSrc = extractFunction(eventSrc, 'function defeatEventGardenFoe(');
-  const todaySrc = extractFunction(eventSrc, 'function getEventGardenToday(');
-  const targetSrc = extractFunction(eventSrc, 'function getEventGardenDailyGoalTarget(');
-  const dailySrc = extractFunction(eventSrc, 'function updateEventGardenDailyGoal(');
-  const milestonesMatch = eventSrc.match(/const PIRATE_MILESTONES[^=]*= \[[\s\S]*?\n\];/);
-  check('海賊の撃破関数が抜き出せる', !!scaleSrc && !!defeatSrc);
-  if (scaleSrc && defeatSrc) {
-    const t = makeDefeatCtx();
-    const code = 'let eventGardenProgress = { piratesDefeated: 0, claimedMilestones: [] };\n'
-      + 'let eventGardenBoss = null;\nfunction updateEventGardenQuestHud(){}\nfunction spawnGardenBurst(){}\n'
-      + (milestonesMatch ? milestonesMatch[0] + '\n' : '')
-      + scaleSrc + '\n' + todaySrc + '\n' + targetSrc + '\n' + dailySrc + '\n' + defeatSrc;
-    const defeat = runJsIn(t.ctx, code, 'defeatEventGardenFoe');
-    defeat(makeFoe(1)); // レア
-    check('レアな海賊を倒すとやさい1こもらえる',
-      t.harvestCalls.some(c => c[0] === 'vegetable' && c[1] === 1) && t.toasts.some(x => x.includes('やさい+1')));
-    defeat(makeFoe(0)); // ふつう
-    check('ふつうの海賊では素材はもらえない', t.harvestCalls.length === 1);
-    defeat(makeFoe(2)); // 実り
-    check('実りの海賊では素材はもらえない(実りそのものが多い)', t.harvestCalls.length === 1);
-    check('海賊の報酬で丘の成長は増えない', t.compost.growth === 0);
-  }
-}
-{
-  const scaleSrc = extractFunction(eventSrc, 'function scaleCoinForEvent(');
-  const bossSrc = extractFunction(eventSrc, 'function defeatEventGardenBoss(');
-  const captainMilestonesMatch = eventSrc.match(/const CAPTAIN_MILESTONES[^=]*= \[[\s\S]*?\n\];/);
-  check('船長の影の撃破関数が抜き出せる', !!scaleSrc && !!bossSrc);
-  if (scaleSrc && bossSrc) {
-    const t = makeDefeatCtx();
-    const codeFirst = 'let eventGardenProgress = { bossCleared: false, bossWins: 0, claimedBossMilestones: [], killsSinceBoss: 7 };\n'
-      + 'let eventGardenBoss = { visible: true, position: { x: 0, z: 0 } };\n'
-      + 'function updateEventGardenQuestHud(){}\nfunction spawnGardenBurst(){}\n'
-      + (captainMilestonesMatch ? captainMilestonesMatch[0] + '\n' : '')
-      + scaleSrc + '\n' + bossSrc;
-    const defeatFirst = runJsIn(t.ctx, codeFirst, 'defeatEventGardenBoss');
-    defeatFirst();
-    check('船長の影の初回撃破でやさい2こ・ハーブ1こもらえる',
-      t.harvestCalls.some(c => c[0] === 'vegetable' && c[1] === 2)
-      && t.harvestCalls.some(c => c[0] === 'herb' && c[1] === 1)
-      && t.toasts.some(x => x.includes('やさい+2・ハーブ+1')));
-
-    const t2 = makeDefeatCtx();
-    const codeRepeat = 'let eventGardenProgress = { bossCleared: true, bossWins: 2, claimedBossMilestones: [], killsSinceBoss: 7 };\n'
-      + 'let eventGardenBoss = { visible: true, position: { x: 0, z: 0 } };\n'
-      + 'function updateEventGardenQuestHud(){}\nfunction spawnGardenBurst(){}\n'
-      + (captainMilestonesMatch ? captainMilestonesMatch[0] + '\n' : '')
-      + scaleSrc + '\n' + bossSrc;
-    const defeatRepeat = runJsIn(t2.ctx, codeRepeat, 'defeatEventGardenBoss');
-    defeatRepeat();
-    check('船長の影の再戦ではやさい1こもらえる(ハーブはなし)',
-      t2.harvestCalls.some(c => c[0] === 'vegetable' && c[1] === 1)
-      && !t2.harvestCalls.some(c => c[0] === 'herb')
-      && t2.toasts.some(x => x.includes('やさい+1')));
-    check('船長3勝の追加報酬は残っている(HPポーション3こ)',
-      t2.ctx.consumables.potion === 3 && t2.toasts.some(x => x.includes('船長3勝達成')));
-  }
-}
+// ---------- 海賊C: オアシス削除後の移設 (2026/12/07) ----------
+console.log('--- 海賊C: オアシス削除後の移設 ---');
+check('海賊の踏みつけ撃破の仕組みは削除されている', !eventSrc.includes('function defeatEventGardenFoe'));
+check('船長の影の撃破の仕組みは削除されている', !eventSrc.includes('function defeatEventGardenBoss'));
+check('海賊の報酬はイベント章の報酬に残っている', eventSrc.includes('grantEventChapterRewards'));
 
 // ---------- 既存の仕組みが残っている ----------
 console.log('--- 既存の仕組みが残っている ---');
 check('おまつりへの導線が残っていない',
   !eventSrc.includes('openFestivalModal') && !eventSrc.includes('おまつり屋台通りへ'));
-check('海賊: ひろい屋から実りの交換が開ける', /function talkToForageNpcInGarden[\s\S]*?openHarvestTradeModal/.test(eventSrc));
+check('海賊: ひろい屋から実りの交換が開ける', /function talkToForageNpc[\s\S]*?openHarvestTradeModal/.test(eventSrc));
 check('海賊: ひろい屋の案内に畑への導線が無い', !eventSrc.includes('島の「畑」も見てみてね'));
 check('海賊: 103章の報酬とフィナーレが残っている', /function grantEventMarketClearRewards/.test(eventSrc) && /function runEventMarketFinale/.test(eventSrc));
-check('海賊: 3種類の海賊と目印が残っている', /f\.kind = kindRoll === 7 \? 1 : kindRoll === 3 \? 2 : 0/.test(eventSrc) && /f\.marker\.visible = f\.kind !== 0/.test(eventSrc));
-check('海賊: 船長の影の逃げと間隔が残っている',
-  /船長の影は 影にまぎれて 逃げた/.test(eventSrc)
-  && /eventGardenBossCooldown = eventGardenBossHp === 2 \? 1\.05 : 1\.35/.test(eventSrc)
-  && /eventGardenBossHp <= 1 && distance < 5/.test(eventSrc));
+check('海賊: 3種類の海賊は海の敵船に移設されている', sailingSrcForPirates.includes('SAIL_PIRATE_TYPE_IDX'));
+check('海賊: 船長の影の仕組みは削除されている', !eventSrc.includes('eventGardenBossCooldown'));
 {
   const restoreSrc = extractFunction(eventSrc, 'function restoreEventGardenSaveState(');
   const getSrc = extractFunction(eventSrc, 'function getEventGardenSaveState(');
-  check('再戦カウンターのセーブ・復元関数が抜き出せる', !!restoreSrc && !!getSrc);
+  check('イベント進行のセーブ・復元関数が抜き出せる', !!restoreSrc && !!getSrc);
   if (restoreSrc && getSrc) {
     const ctx = { console, window: {} };
     vm.createContext(ctx);
     const code = 'let eventGardenProgress = {};\nfunction updateEventGardenQuestHud(){}\n' + restoreSrc + '\n' + getSrc;
     const fns = runJsIn(ctx, code, '{ restoreEventGardenSaveState, getEventGardenSaveState }');
     fns.restoreEventGardenSaveState({ killsSinceBoss: 5, marketClears: 2, piratesDefeated: 9 });
-    check('再戦カウンターがセーブ・復元される', fns.getEventGardenSaveState().killsSinceBoss === 5);
+    check('章のクリア回数がセーブ・復元される (オアシス項目は捨てられる)',
+      fns.getEventGardenSaveState().marketClears === 2 && fns.getEventGardenSaveState().killsSinceBoss === undefined);
     fns.restoreEventGardenSaveState({});
-    check('旧セーブ(未設定)でも復元できる', fns.getEventGardenSaveState().killsSinceBoss === 0);
+    check('旧セーブ(未設定)でも復元できる', fns.getEventGardenSaveState().marketClears === 0);
   }
 }
 {

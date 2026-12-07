@@ -634,16 +634,411 @@ function buyShipPart(key: string): boolean {
   return true;
 }
 
-function renderShipPartsUI(): void {
+/* ---------------------------------------------------------
+   カスタマイズ画面の刷新 (2026/12/07)
+   船のプレビューを中心に置き、部位スロットを船の周りに配置する
+   (スライムもりもり3の船カスタマイズ画面の形を参考。素材は自前)。
+   スロットを選ぶとその部位のパーツ一覧が下に開き、付け替えると
+   プレビュー・性能表示・ムキムキマンのひとことがその場で変わる。
+   購入・付け替えの流れとセーブ形式 (shipParts / flagChar) は従来のまま。
+--------------------------------------------------------- */
+type ShipCustomizeSlot = ShipPartSlot | 'flag';
+
+const SHIP_CUSTOMIZE_SLOTS: Array<{ slot: ShipCustomizeSlot; label: string; icon: string; posClass: string }> = [
+  { slot: 'flag', label: '旗', icon: '🚩', posClass: 'slot-flag' },
+  { slot: 'sail', label: '帆', icon: '⛵', posClass: 'slot-sail' },
+  { slot: 'figurehead', label: '船首像', icon: '🗿', posClass: 'slot-figurehead' },
+  { slot: 'cannon', label: '大砲', icon: '💣', posClass: 'slot-cannon' },
+  { slot: 'hull', label: '船体', icon: '🚢', posClass: 'slot-hull' },
+];
+
+let shipPartsSelectedSlot: ShipCustomizeSlot = 'hull';
+
+function shipCustomizeSlotLabel(slot: ShipCustomizeSlot): string {
+  const found = SHIP_CUSTOMIZE_SLOTS.find(s => s.slot === slot);
+  return found ? found.label : slot;
+}
+
+function shipCustomizeEquippedName(slot: ShipCustomizeSlot): string {
+  if (slot === 'flag') return shipFlagCharName || '素の旗';
+  const def = equippedShipPartDef(slot);
+  return def ? def.name : '素のまま';
+}
+
+/** 性能表示の行 (表示のみ。数値の変更はしない) */
+interface ShipPerfRow { label: string; value: string; active: boolean }
+function getShipPartsPerfRows(): ShipPerfRow[] {
+  const speed = getShipSailSpeedMult();
+  const fish = getShipFishRadiusMult();
+  const current = getShipCurrentResistMult();
+  const night = hasShipNightVision();
+  return [
+    { label: '航行速度', value: speed > 1 ? `+${Math.round((speed - 1) * 100)}%` : 'ふつう', active: speed > 1 },
+    { label: '魚影', value: fish > 1 ? '近づきやすい' : 'ふつう', active: fish > 1 },
+    { label: '海流', value: current < 1 ? '流されにくい' : 'ふつう', active: current < 1 },
+    { label: '夜の視界', value: night ? '広い' : 'ふつう', active: night },
+  ];
+}
+
+/** ムキムキマンのひとこと (選んでいる部位の構成への短いコメント) */
+function shipPartsCommentFor(slot: ShipCustomizeSlot): string {
+  if (slot === 'flag') {
+    return shipFlagCharName
+      ? `「${shipFlagCharName}」の旗はいい顔してるぜ。港でも目立つぞ`
+      : '集めたキャラを旗に出せるぜ。図鑑に登録したキャラから選んでくれ';
+  }
+  const def = equippedShipPartDef(slot);
+  if (!def) {
+    const bare: Record<ShipPartSlot, string> = {
+      hull: '素の船体も悪くないが、色を変えると港で目立つぜ',
+      cannon: '大砲は見た目だけだが、付けると勇ましくなるぜ',
+      sail: '帆を替えると船が速くなる。遠出が楽になるぜ',
+      figurehead: '船首像は航行の助けになる。海に合わせて選んでくれ',
+    };
+    return bare[slot];
+  }
+  const lines: Record<string, string> = {
+    hull_sturdy: 'かっちり船体はたのもしい見た目だ。鉄の帯が効いてるぜ',
+    hull_candy: 'キャンディ船体は甘い色だな。かわいさは正義だぜ',
+    hull_gold: '黄金づくりの船体は目立つな。港で自慢できるぜ',
+    cannon_bronze: 'ブロンズの大砲で勇ましくなった。両舷が締まるぜ',
+    cannon_silver: '銀の大砲は光り方が上品だ。いい腕前だぜ',
+    cannon_gold: '黄金の大砲が2門ずつ並ぶと迫力が違うぜ',
+    sail_big: 'おおきな帆は風をいっぱいに受ける。頼もしいぜ',
+    sail_stripe: 'しましま帆は目立つし速い。いい組み合わせだ',
+    sail_spirit: '精霊の帆は風の乗りが違うぜ。海を駆けるのが楽しみだな',
+    figurehead_star: 'ほしの船首像は魚を寄せる。釣りがはかどるぞ',
+    figurehead_whale: 'くじらの船首像は海流に強い。潮に逆らって進めるぜ',
+    figurehead_moon: 'つきの船首像があれば、夜の海も怖くないぜ',
+  };
+  return lines[def.key] || 'いい組み合わせだ。その調子で組んでくれ';
+}
+
+/* ---------------------------------------------------------
+   船プレビュー (専用の小さなレンダラ。モーダルを閉じたら破棄する)
+   船本体は models-scenery.ts の港の船と同じ構成で組み立て、
+   applyShipParts がそのまま使える形 (boatParts 等) にする。
+--------------------------------------------------------- */
+function buildShipPreviewBoat(): any {
+  const hullMat = new THREE.MeshStandardMaterial({ color: 0xc85a3a, flatShading: true, roughness: 0.8 });
+  const deckMat = new THREE.MeshStandardMaterial({ color: 0xe8c99a, flatShading: true, roughness: 0.85 });
+  const mastMat = new THREE.MeshStandardMaterial({ color: 0x7a5230, flatShading: true, roughness: 0.9 });
+  const sailMat = new THREE.MeshStandardMaterial({ color: 0xfffaf0, flatShading: true, roughness: 0.95, side: THREE.DoubleSide });
+  const flagMat = new THREE.MeshStandardMaterial({ color: 0xc8362a, flatShading: true, side: THREE.DoubleSide });
+  const keelMat = new THREE.MeshStandardMaterial({ color: 0x6a4a28, flatShading: true, roughness: 0.9 });
+
+  const boat = new THREE.Group();
+  const hull = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.85, 0.55, 6, 1, false), hullMat);
+  hull.scale.set(1, 1, 1.9);
+  hull.rotation.z = Math.PI / 2;
+  hull.position.y = 0.05;
+  boat.add(hull);
+  const keel = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.78, 0.34, 6, 1, false), keelMat);
+  keel.scale.set(1, 1, 1.9);
+  keel.rotation.z = Math.PI / 2;
+  keel.position.y = -0.13;
+  boat.add(keel);
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.1, 1.9), deckMat);
+  deck.position.y = 0.34;
+  boat.add(deck);
+  [-0.46, 0.46].forEach((rx: number) => {
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 1.86), keelMat);
+    rail.position.set(rx, 0.41, 0);
+    boat.add(rail);
+  });
+  const sternDeck = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.26, 0.36), deckMat);
+  sternDeck.position.set(0, 0.52, 0.74);
+  boat.add(sternDeck);
+  const sternRoof = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.06, 0.44), hullMat);
+  sternRoof.position.set(0, 0.68, 0.74);
+  boat.add(sternRoof);
+  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 1.7, 6), mastMat);
+  mast.position.set(0, 1.2, 0.1);
+  boat.add(mast);
+  const sailShape = new THREE.Shape();
+  sailShape.moveTo(0, 0.7);
+  sailShape.lineTo(0, -0.7);
+  sailShape.lineTo(0.62, -0.5);
+  sailShape.closePath();
+  const sail = new THREE.Mesh(new THREE.ShapeGeometry(sailShape), sailMat);
+  sail.position.set(0.03, 1.55, 0.1);
+  sail.rotation.y = Math.PI / 2;
+  boat.add(sail);
+  const boom = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.68, 6), mastMat);
+  boom.position.set(0.03, 0.95, -0.21);
+  boom.rotation.x = -1.25;
+  boat.add(boom);
+  const bowsprit = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.03, 0.85, 6), mastMat);
+  bowsprit.position.set(0, 0.52, -1.12);
+  bowsprit.rotation.x = -0.62;
+  boat.add(bowsprit);
+  const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 0.18), flagMat);
+  flag.position.set(0, 2.15, 0.1);
+  boat.add(flag);
+
+  boat.userData.boatParts = { mast, sail, flag, hull, deck };
+  boat.userData.boatBaseColors = { hull: 0xc85a3a };
+  sail.userData.baseMaterial = sailMat;
+  boat.userData.growthGroup = null;
+  boat.userData.growthLevel = 0;
+  boat.userData.partsGroup = null;
+  return boat;
+}
+
+interface ShipPreviewState {
+  renderer: any; scene: any; camera: any; boat: any; sea: any;
+  canvas: HTMLCanvasElement; raf: number; startedAt: number; reduced: boolean;
+  angle: number; dragging: boolean; lastX: number; userAngle: number | null;
+}
+let shipPreview: ShipPreviewState | null = null;
+let shipPreviewResizeHandler: (() => void) | null = null;
+
+function shipPreviewDisposeObject(obj: any): void {
+  if (!obj) return;
+  obj.traverse((o: any) => {
+    if (o.geometry) o.geometry.dispose();
+    if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach((m: any) => {
+      if (m && m.map && typeof m.map.dispose === 'function') m.map.dispose();
+      if (m) m.dispose();
+    });
+  });
+}
+
+function shipPreviewFrameCamera(st: ShipPreviewState): void {
+  const box = new THREE.Box3().setFromObject(st.boat);
+  const size = new THREE.Vector3(); box.getSize(size);
+  const center = new THREE.Vector3(); box.getCenter(center);
+  const fov = st.camera.fov * Math.PI / 180;
+  const aspect = Math.max(0.3, st.camera.aspect);
+  const distV = (size.y / 2) / Math.tan(fov / 2);
+  const distH = (size.x / 2) / (Math.tan(fov / 2) * aspect);
+  const dist = Math.max(distV, distH, size.z * 0.9) * 1.35;
+  const ang = st.angle;
+  st.camera.position.set(
+    center.x + Math.sin(ang) * dist,
+    center.y + size.y * 0.35,
+    center.z + Math.cos(ang) * dist
+  );
+  st.camera.lookAt(center.x, center.y, center.z);
+  st.camera.updateProjectionMatrix();
+}
+
+function shipPreviewResize(): void {
+  const st = shipPreview;
+  if (!st) return;
+  const host = st.canvas.parentElement;
+  const w = Math.max(60, host ? host.clientWidth : 320);
+  const h = Math.max(60, host ? host.clientHeight : 240);
+  st.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  st.renderer.setSize(w, h, false);
+  st.camera.aspect = w / h;
+  shipPreviewFrameCamera(st);
+}
+
+function shipPreviewTick(now: number): void {
+  const st = shipPreview;
+  if (!st) return;
+  // closeShipPartsUI 以外の経路 (場面遷移の強制クローズ等) でモーダルが
+  // 閉じられた場合も、プレビューだけ回り続けないようここで止める
+  const modal = document.getElementById('ship-parts-modal');
+  if (!modal || modal.style.display === 'none') { stopShipPreview(); return; }
+  const t = (now - st.startedAt) / 1000;
+  if (st.userAngle !== null) {
+    st.angle = st.userAngle;
+  } else if (st.reduced) {
+    st.angle = -0.55;
+  } else {
+    st.angle = -0.55 + Math.sin(t * 0.45) * 0.35;
+  }
+  if (!st.reduced) {
+    st.boat.position.y = Math.sin(t * 1.6) * 0.03;
+    st.boat.rotation.z = Math.sin(t * 1.1) * 0.02;
+  }
+  shipPreviewFrameCamera(st);
+  st.renderer.render(st.scene, st.camera);
+  st.raf = requestAnimationFrame(shipPreviewTick);
+}
+
+/** プレビューの船へ現在の装着を反映する (成長 → パーツの順序は本編と同じ) */
+function refreshShipPreviewBoat(): void {
+  const st = shipPreview;
+  if (!st) return;
+  if (typeof (window as any).applyBoatGrowthTier === 'function') {
+    const level = typeof (window as any).getIslandExpansionLevel === 'function'
+      ? (window as any).getIslandExpansionLevel() : 0;
+    (window as any).applyBoatGrowthTier(st.boat, level);
+  }
+  applyShipParts(st.boat, shipPartsEquipped);
+  shipPreviewFrameCamera(st);
+}
+
+function startShipPreview(): boolean {
+  stopShipPreview();
+  const canvas = document.getElementById('ship-parts-preview-canvas') as HTMLCanvasElement | null;
+  const fallback = document.getElementById('ship-parts-preview-fallback');
+  if (!canvas) return false;
+  try {
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+    renderer.setClearColor(0x000000, 0);
+    if (typeof (window as any).gameRuntime?.registerWebglContext === 'function') (window as any).gameRuntime.registerWebglContext('船プレビュー', canvas);
+    const scene = new THREE.Scene();
+    scene.add(new THREE.HemisphereLight(0xffffff, 0xbfe3ff, 0.85));
+    const sun = new THREE.DirectionalLight(0xffffff, 0.4);
+    sun.position.set(2, 4, 3);
+    scene.add(sun);
+    const sea = new THREE.Mesh(
+      new THREE.CircleGeometry(2.6, 28),
+      new THREE.MeshStandardMaterial({ color: 0x3f9fd8, flatShading: true, roughness: 0.7 })
+    );
+    sea.rotation.x = -Math.PI / 2;
+    sea.position.y = -0.18;
+    scene.add(sea);
+    const boat = buildShipPreviewBoat();
+    scene.add(boat);
+    const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 40);
+    const reduced = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    const now = performance.now();
+    shipPreview = { renderer, scene, camera, boat, sea, canvas, raf: 0, startedAt: now, reduced, angle: -0.55, dragging: false, lastX: 0, userAngle: null };
+    refreshShipPreviewBoat();
+    shipPreviewResize();
+    shipPreview.raf = requestAnimationFrame(shipPreviewTick);
+    shipPreviewResizeHandler = () => shipPreviewResize();
+    window.addEventListener('resize', shipPreviewResizeHandler);
+    canvas.addEventListener('pointerdown', shipPreviewPointerDown);
+    canvas.addEventListener('pointermove', shipPreviewPointerMove);
+    canvas.addEventListener('pointerup', shipPreviewPointerUp);
+    canvas.addEventListener('pointercancel', shipPreviewPointerUp);
+    canvas.addEventListener('pointerleave', shipPreviewPointerUp);
+    if (fallback) fallback.hidden = true;
+    canvas.style.display = '';
+    return true;
+  } catch (e) {
+    stopShipPreview();
+    if (fallback) fallback.hidden = false;
+    canvas.style.display = 'none';
+    return false;
+  }
+}
+
+function shipPreviewPointerDown(ev: PointerEvent): void {
+  const st = shipPreview;
+  if (!st) return;
+  st.dragging = true;
+  st.lastX = ev.clientX;
+  if (st.userAngle === null) st.userAngle = st.angle;
+}
+function shipPreviewPointerMove(ev: PointerEvent): void {
+  const st = shipPreview;
+  if (!st || !st.dragging) return;
+  const dx = ev.clientX - st.lastX;
+  st.lastX = ev.clientX;
+  st.userAngle = (st.userAngle ?? st.angle) + dx * 0.01;
+}
+function shipPreviewPointerUp(): void {
+  const st = shipPreview;
+  if (!st) return;
+  st.dragging = false;
+}
+
+function stopShipPreview(): void {
+  if (shipPreviewResizeHandler) { window.removeEventListener('resize', shipPreviewResizeHandler); shipPreviewResizeHandler = null; }
+  const st = shipPreview;
+  shipPreview = null;
+  if (!st) return;
+  if (st.raf) cancelAnimationFrame(st.raf);
+  st.canvas.removeEventListener('pointerdown', shipPreviewPointerDown);
+  st.canvas.removeEventListener('pointermove', shipPreviewPointerMove);
+  st.canvas.removeEventListener('pointerup', shipPreviewPointerUp);
+  st.canvas.removeEventListener('pointercancel', shipPreviewPointerUp);
+  st.canvas.removeEventListener('pointerleave', shipPreviewPointerUp);
+  shipPreviewDisposeObject(st.boat);
+  shipPreviewDisposeObject(st.sea);
+  try {
+    if (typeof (window as any).gameRuntime?.unregisterWebglContext === 'function') (window as any).gameRuntime.unregisterWebglContext(st.canvas);
+    st.renderer.dispose(); if (st.renderer.forceContextLoss) st.renderer.forceContextLoss();
+  } catch (e) { /* noop */ }
+  // 外見プレビューと同じ落とし穴対策: forceContextLoss した canvas は
+  // 次回オープンで描画が復旧しないため、新しい canvas に取り替えておく
+  try {
+    if (st.canvas && st.canvas.parentElement) {
+      const fresh = document.createElement('canvas');
+      fresh.id = st.canvas.id;
+      fresh.className = st.canvas.className;
+      fresh.style.cssText = st.canvas.style.cssText;
+      const ariaHidden = st.canvas.getAttribute('aria-hidden');
+      if (ariaHidden !== null) fresh.setAttribute('aria-hidden', ariaHidden);
+      st.canvas.parentElement.replaceChild(fresh, st.canvas);
+    }
+  } catch (e) { /* noop */ }
+}
+
+function renderShipPartsSlots(): void {
+  const slotsEl = document.getElementById('ship-parts-slots');
+  if (!slotsEl) return;
+  slotsEl.innerHTML = SHIP_CUSTOMIZE_SLOTS.map(({ slot, label, icon, posClass }) => {
+    const selected = shipPartsSelectedSlot === slot;
+    return `<button class="ship-slot-btn ${posClass}${selected ? ' is-selected' : ''}" data-action="slot" data-slot="${slot}" aria-pressed="${selected}">
+      <span class="ship-slot-label">${icon} ${label}</span>
+      <span class="ship-slot-current">${shipCustomizeEquippedName(slot)}</span>
+    </button>`;
+  }).join('');
+}
+
+function renderShipPartsPerf(): void {
+  const perfEl = document.getElementById('ship-parts-perf');
+  if (!perfEl) return;
+  perfEl.innerHTML = '<div class="ship-perf-title">船の性能</div>' + getShipPartsPerfRows().map(row =>
+    `<div class="ship-perf-row${row.active ? ' is-active' : ''}"><span class="ship-perf-label">${row.label}</span><span class="ship-perf-value">${row.value}</span></div>`
+  ).join('');
+}
+
+function renderShipPartsComment(): void {
+  const commentEl = document.getElementById('ship-parts-comment');
+  if (!commentEl) return;
+  commentEl.innerHTML = `<span class="ship-comment-name">ムキムキマン</span><span class="ship-comment-text">「${shipPartsCommentFor(shipPartsSelectedSlot)}」</span>`;
+}
+
+function renderShipPartsList(coinsNow: number): void {
   const list = document.getElementById('ship-parts-list');
-  const coinsEl = document.getElementById('ship-parts-coins');
   if (!list) return;
-  const coinsNow = typeof (window as any).coins === 'number' ? (window as any).coins : 0;
-  if (coinsEl) coinsEl.textContent = `所持コイン: ${coinsNow} G`;
-  let html = '';
-  SHIP_PART_SLOTS.forEach(({ slot, label, icon }) => {
+  const slot = shipPartsSelectedSlot;
+  let html = `<div class="ship-part-slot-title">${shipCustomizeSlotLabel(slot)}のパーツ</div>`;
+  if (slot === 'flag') {
+    // 旗: 図鑑に登録したキャラを選んで旗に出す (見た目だけ)
+    const flagCandidates = getShipFlagCandidates();
+    html += `<div class="ship-part-row${shipFlagCharName === null ? ' is-equipped' : ''}">
+      <div class="ship-part-info"><div class="ship-part-name">素の旗</div>
+      <div class="ship-part-desc">いつもの赤い旗</div></div>
+      <div class="ship-part-action">${shipFlagCharName === null
+        ? '<button class="btn ship-part-btn" disabled>使用中</button>'
+        : '<button class="btn ship-part-btn" data-action="flag" data-key="">これにする</button>'}</div></div>`;
+    if (flagCandidates.length === 0) {
+      html += '<div class="ship-flag-empty">図鑑に登録したキャラがまだいない。キャラを集めると、旗に出せるようになるよ。</div>';
+    } else {
+      html += '<div class="ship-flag-grid">';
+      flagCandidates.forEach(cand => {
+        const active = shipFlagCharName === cand.name;
+        let iconHtml = '';
+        try {
+          const species = findShipFlagSpecies(cand.name);
+          if (species && typeof (window as any).getMonsterTypeIconUrl === 'function') {
+            const url = (window as any).getMonsterTypeIconUrl(species, false);
+            if (url) iconHtml = `<img class="ship-flag-icon" src="${url}" alt="${cand.name}">`;
+          }
+        } catch (e) { iconHtml = ''; }
+        html += `<div class="ship-flag-cell${active ? ' is-equipped' : ''}">
+          ${iconHtml}
+          <div class="ship-flag-name">${cand.name}</div>
+          ${active
+            ? '<button class="btn ship-part-btn ship-flag-btn" disabled>使用中</button>'
+            : `<button class="btn ship-part-btn ship-flag-btn" data-action="flag" data-key="${cand.name}">これにする</button>`}
+        </div>`;
+      });
+      html += '</div>';
+    }
+  } else {
     const equippedKey = shipPartsEquipped[slot];
-    html += `<div class="ship-part-slot"><div class="ship-part-slot-title">${icon} ${label}</div>`;
+    html += '<div class="ship-part-cards">';
     html += `<div class="ship-part-row${equippedKey === null ? ' is-equipped' : ''}">
       <div class="ship-part-info"><div class="ship-part-name">素のまま</div>
       <div class="ship-part-desc">何も付けない</div></div>
@@ -658,60 +1053,45 @@ function renderShipPartsUI(): void {
       else if (owned) action = `<button class="btn ship-part-btn" data-action="equip" data-slot="${slot}" data-key="${def.key}">つける</button>`;
       else if (def.price) action = `<button class="btn ship-part-btn" data-action="buy" data-key="${def.key}" ${coinsNow < def.price ? 'disabled' : ''}>買う ${def.price}G</button>`;
       else action = `<span class="ship-part-source">${shipPartSourceLabel(def)}</span>`;
-      html += `<div class="ship-part-row${equipped ? ' is-equipped' : ''}">
+      html += `<div class="ship-part-row${equipped ? ' is-equipped' : ''}${owned ? '' : ' is-unowned'}">
         <div class="ship-part-info"><div class="ship-part-name">${def.icon} ${def.name}</div>
         <div class="ship-part-desc">${def.desc}</div>
         <div class="ship-part-effect">${def.effectLabel}</div></div>
         <div class="ship-part-action">${action}</div></div>`;
     });
     html += '</div>';
-  });
-  // 旗: 図鑑に登録したキャラを選んで旗に出す (見た目だけ)
-  const flagCandidates = getShipFlagCandidates();
-  html += '<div class="ship-part-slot"><div class="ship-part-slot-title">🚩 旗</div>';
-  html += `<div class="ship-part-row${shipFlagCharName === null ? ' is-equipped' : ''}">
-    <div class="ship-part-info"><div class="ship-part-name">素の旗</div>
-    <div class="ship-part-desc">いつもの赤い旗</div></div>
-    <div class="ship-part-action">${shipFlagCharName === null
-      ? '<button class="btn ship-part-btn" disabled>使用中</button>'
-      : '<button class="btn ship-part-btn" data-action="flag" data-key="">これにする</button>'}</div></div>`;
-  if (flagCandidates.length === 0) {
-    html += '<div class="ship-flag-empty">図鑑に登録したキャラがまだいない。キャラを集めると、旗に出せるようになるよ。</div>';
-  } else {
-    html += '<div class="ship-flag-grid">';
-    flagCandidates.forEach(cand => {
-      const active = shipFlagCharName === cand.name;
-      let iconHtml = '';
-      try {
-        const species = findShipFlagSpecies(cand.name);
-        if (species && typeof (window as any).getMonsterTypeIconUrl === 'function') {
-          const url = (window as any).getMonsterTypeIconUrl(species, false);
-          if (url) iconHtml = `<img class="ship-flag-icon" src="${url}" alt="${cand.name}">`;
-        }
-      } catch (e) { iconHtml = ''; }
-      html += `<div class="ship-flag-cell${active ? ' is-equipped' : ''}">
-        ${iconHtml}
-        <div class="ship-flag-name">${cand.name}</div>
-        ${active
-          ? '<button class="btn ship-part-btn ship-flag-btn" disabled>使用中</button>'
-          : `<button class="btn ship-part-btn ship-flag-btn" data-action="flag" data-key="${cand.name}">これにする</button>`}
-      </div>`;
-    });
-    html += '</div>';
   }
-  html += '</div>';
   list.innerHTML = html;
-  list.querySelectorAll('button[data-action]').forEach(btn => {
-    btn.addEventListener('click', () => {
-      const action = btn.getAttribute('data-action');
-      const key = btn.getAttribute('data-key') || '';
-      const slot = btn.getAttribute('data-slot') as ShipPartSlot | null;
-      if (action === 'buy') buyShipPart(key);
-      else if (action === 'equip' && slot) equipShipPart(slot, key === '' ? null : key);
-      else if (action === 'flag') setShipFlagChar(key === '' ? null : key);
-      renderShipPartsUI();
+}
+
+function renderShipPartsUI(): void {
+  const coinsEl = document.getElementById('ship-parts-coins');
+  const coinsNow = typeof (window as any).coins === 'number' ? (window as any).coins : 0;
+  if (coinsEl) coinsEl.textContent = `所持コイン: ${coinsNow} G`;
+  renderShipPartsSlots();
+  renderShipPartsPerf();
+  renderShipPartsComment();
+  renderShipPartsList(coinsNow);
+  const box = document.getElementById('ship-parts-box');
+  if (box) {
+    box.querySelectorAll('button[data-action]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const action = btn.getAttribute('data-action');
+        const key = btn.getAttribute('data-key') || '';
+        const slot = btn.getAttribute('data-slot') as ShipCustomizeSlot | null;
+        if (action === 'slot' && slot) {
+          shipPartsSelectedSlot = slot;
+          renderShipPartsUI();
+          return;
+        }
+        if (action === 'buy') buyShipPart(key);
+        else if (action === 'equip' && slot && slot !== 'flag') equipShipPart(slot, key === '' ? null : key);
+        else if (action === 'flag') setShipFlagChar(key === '' ? null : key);
+        renderShipPartsUI();
+        refreshShipPreviewBoat();
+      });
     });
-  });
+  }
 }
 
 function openShipPartsUI(): void {
@@ -726,9 +1106,12 @@ function openShipPartsUI(): void {
     const m = document.getElementById('ship-parts-modal');
     if (m) m.style.display = 'flex';
   }
+  // モーダルが表示されてからプレビューを始める (canvas の大きさが確定してから)
+  requestAnimationFrame(() => { startShipPreview(); });
 }
 
 function closeShipPartsUI(): void {
+  stopShipPreview();
   if (typeof closeModal === 'function') closeModal('ship-parts-modal');
   else {
     const m = document.getElementById('ship-parts-modal');
@@ -794,6 +1177,11 @@ function offerShipPartsAfterTalk(fallback: () => void): void {
 (window as any).refreshShipParts = refreshShipParts;
 (window as any).openShipPartsUI = openShipPartsUI;
 (window as any).closeShipPartsUI = closeShipPartsUI;
+(window as any).SHIP_CUSTOMIZE_SLOTS = SHIP_CUSTOMIZE_SLOTS;
+(window as any).getShipPartsPerfRows = getShipPartsPerfRows;
+(window as any).shipPartsCommentFor = shipPartsCommentFor;
+(window as any).buildShipPreviewBoat = buildShipPreviewBoat;
+(window as any).getShipPartsSelectedSlot = () => shipPartsSelectedSlot;
 (window as any).offerShipPartsAfterTalk = offerShipPartsAfterTalk;
 
 refreshShipParts();

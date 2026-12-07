@@ -51,6 +51,13 @@ async function ev(page, fn, arg, timeoutMs = 60000) {
 }
 
 async function measureLoading(page, scene, opts) {
+  // ページ遷移直後などはスクリプトが揃うまで待ってから測る
+  for (let i = 0; i < 60; i++) {
+    const ok = await ev(page, () => typeof window.showTransitionLoading === 'function'
+      && (typeof window.isGameFullyLoaded !== 'function' || window.isGameFullyLoaded()), undefined, 30000);
+    if (ok) break;
+    await page.waitForTimeout(2000);
+  }
   const result = await Promise.race([
     page.evaluate(async ({ scene, opts }) => {
       const screen = document.getElementById('scene-transition-screen');
@@ -62,6 +69,16 @@ async function measureLoading(page, scene, opts) {
       const destination = document.getElementById('scene-transition-destination')?.textContent ?? '';
       const tipTitle = document.getElementById('scene-transition-tip-title')?.textContent ?? '';
       const tipBody = document.getElementById('scene-transition-caption')?.textContent ?? '';
+      // is-active は rAF で付くため、先に付くのを待ってから消えるのを待つ
+      // (待たないと rAF 前に「消えた」と誤判定して実測が極端に短くなる)
+      await new Promise((resolve) => {
+        const tA = performance.now();
+        const tick = () => {
+          if (screen.classList.contains('is-active') || performance.now() - tA > 5000) resolve();
+          else setTimeout(tick, 30);
+        };
+        tick();
+      });
       await new Promise((resolve) => {
         const tick = () => {
           if (!screen.classList.contains('is-active')) resolve();
@@ -110,6 +127,9 @@ async function runViewport(browser, name, viewport, isMobile, full) {
       const card = document.getElementById('boot-loading-tip-card');
       return {
         visible,
+        // タイトル表示はコア完了時点。modal-manager等の後読みが終わるまで待つ
+        fullyLoaded: typeof window.isGameFullyLoaded === 'function' ? window.isGameFullyLoaded() : false,
+        showTL: typeof window.showTransitionLoading,
         tip: {
           hasTip: !!card?.classList.contains('has-tip'),
           title: document.getElementById('boot-loading-tip-title')?.textContent ?? '',
@@ -118,7 +138,7 @@ async function runViewport(browser, name, viewport, isMobile, full) {
       };
     }, undefined, 60000);
     if (st && st.tip && st.tip.hasTip) bootTipSeen = st.tip;
-    if (st && st.visible) { ready = true; break; }
+    if (st && st.visible && st.fullyLoaded && st.showTL === 'function') { ready = true; break; }
     await page.waitForTimeout(2000);
   }
   if (!ready) throw new Error('タイトル画面に到達しない');

@@ -207,10 +207,12 @@ console.log('\n[boat-growth] (c) 出発カットシーンの不変条件');
   check('カットシーン側は船の成長に触らない(干渉なし)',
     !fnSrc.includes('applyBoatGrowthTier') && !fnSrc.includes('refreshBoatGrowth'));
   check('船体・甲板・マストの元の寸法は不変',
-    scenery.includes('CylinderGeometry(0.55, 0.85, 0.55, 6, 1, false)')
-    && scenery.includes('BoxGeometry(0.95, 0.1, 1.9)')
-    && scenery.includes('deck.position.y = 0.34')
+    scenery.includes('function buildBoatHullMeshes')
+    && scenery.includes('function buildBoatDeckMesh')
     && scenery.includes('CylinderGeometry(0.05, 0.06, 1.7, 6)'));
+  check('船体は押し出し成形で甲板より上に出ない(2026/12/08 作り直し)',
+    scenery.includes('new THREE.ExtrudeGeometry(hullShape') && scenery.includes('hullShape.moveTo(-1.02, 0.46)')
+    && scenery.includes('deck.position.y = 0.39'));
 }
 
 /* ---------- (d) 加入後でも拡張の案内に到達できる ---------- */

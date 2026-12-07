@@ -487,8 +487,8 @@ function buildShipPartVisual(def: ShipPartDef): any {
     const railColor = def.key === 'hull_gold' ? 0xd9a441 : (def.key === 'hull_candy' ? 0xfff3e0 : 0x3f3a44);
     const railMat = shipPartMat(railColor, { roughness: def.key === 'hull_sturdy' ? 0.6 : 0.5 });
     [-0.47, 0.47].forEach(rx => {
-      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.07, 1.84), railMat);
-      rail.position.set(rx, 0.45, 0);
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.07, 1.3), railMat);
+      rail.position.set(rx, 0.50, 0.05);
       g.add(rail);
     });
     if (def.key === 'hull_candy') {
@@ -728,29 +728,21 @@ function buildShipPreviewBoat(): any {
   const keelMat = new THREE.MeshStandardMaterial({ color: 0x6a4a28, flatShading: true, roughness: 0.9 });
 
   const boat = new THREE.Group();
-  const hull = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.85, 0.55, 6, 1, false), hullMat);
-  hull.scale.set(1, 1, 1.9);
-  hull.rotation.z = Math.PI / 2;
-  hull.position.y = 0.05;
+  const { hull, keel } = buildBoatHullMeshes(hullMat, keelMat);
   boat.add(hull);
-  const keel = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.78, 0.34, 6, 1, false), keelMat);
-  keel.scale.set(1, 1, 1.9);
-  keel.rotation.z = Math.PI / 2;
-  keel.position.y = -0.13;
   boat.add(keel);
-  const deck = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.1, 1.9), deckMat);
-  deck.position.y = 0.34;
+  const deck = buildBoatDeckMesh(deckMat);
   boat.add(deck);
   [-0.46, 0.46].forEach((rx: number) => {
-    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 1.86), keelMat);
-    rail.position.set(rx, 0.41, 0);
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 1.3), keelMat);
+    rail.position.set(rx, 0.47, 0.05);
     boat.add(rail);
   });
-  const sternDeck = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.26, 0.36), deckMat);
-  sternDeck.position.set(0, 0.52, 0.74);
+  const sternDeck = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.18, 0.32), deckMat);
+  sternDeck.position.set(0, 0.48, 0.72);
   boat.add(sternDeck);
-  const sternRoof = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.06, 0.44), hullMat);
-  sternRoof.position.set(0, 0.68, 0.74);
+  const sternRoof = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.05, 0.38), hullMat);
+  sternRoof.position.set(0, 0.60, 0.72);
   boat.add(sternRoof);
   const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 1.7, 6), mastMat);
   mast.position.set(0, 1.2, 0.1);
@@ -812,7 +804,7 @@ function shipPreviewFrameCamera(st: ShipPreviewState): void {
   const aspect = Math.max(0.3, st.camera.aspect);
   const distV = (size.y / 2) / Math.tan(fov / 2);
   const distH = (size.x / 2) / (Math.tan(fov / 2) * aspect);
-  const dist = Math.max(distV, distH, size.z * 0.9) * 1.35;
+  const dist = Math.max(distV, distH, size.z * 0.9) * 1.18;
   const ang = st.angle;
   st.camera.position.set(
     center.x + Math.sin(ang) * dist,
@@ -846,9 +838,9 @@ function shipPreviewTick(now: number): void {
   if (st.userAngle !== null) {
     st.angle = st.userAngle;
   } else if (st.reduced) {
-    st.angle = -0.55;
+    st.angle = Math.PI - 1.0;
   } else {
-    st.angle = -0.55 + Math.sin(t * 0.45) * 0.35;
+    st.angle = Math.PI - 1.0 + Math.sin(t * 0.45) * 0.3;
   }
   if (!st.reduced) {
     st.boat.position.y = Math.sin(t * 1.6) * 0.03;
@@ -898,7 +890,7 @@ function startShipPreview(): boolean {
     const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 40);
     const reduced = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     const now = performance.now();
-    shipPreview = { renderer, scene, camera, boat, sea, canvas, raf: 0, startedAt: now, reduced, angle: -0.55, dragging: false, lastX: 0, userAngle: null };
+    shipPreview = { renderer, scene, camera, boat, sea, canvas, raf: 0, startedAt: now, reduced, angle: Math.PI - 1.0, dragging: false, lastX: 0, userAngle: null };
     refreshShipPreviewBoat();
     shipPreviewResize();
     shipPreview.raf = requestAnimationFrame(shipPreviewTick);

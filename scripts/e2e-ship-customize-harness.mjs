@@ -125,29 +125,39 @@ try {
     };
   });
 
-  const samplePreview = () => page.evaluate(() => new Promise((resolve) => {
-    const src = document.getElementById('ship-parts-preview-canvas');
-    if (!src) { resolve(null); return; }
-    requestAnimationFrame(() => requestAnimationFrame(() => {
-      try {
-        const c = document.createElement('canvas');
-        c.width = 64; c.height = 48;
-        const g = c.getContext('2d');
-        g.drawImage(src, 0, 0, 64, 48);
-        const d = g.getImageData(0, 0, 64, 48).data;
-        const colors = new Set();
-        for (let i = 0; i < d.length; i += 4) {
-          colors.add((d[i] >> 4) + ',' + (d[i + 1] >> 4) + ',' + (d[i + 2] >> 4));
-        }
-        // 不透明率は船のいる中央領域で測る (舞台が横に広いと全体比が下がるため)
-        let opaque = 0;
-        for (let y = 10; y < 38; y++) for (let x = 16; x < 48; x++) {
-          if (d[(y * 64 + x) * 4 + 3] > 40) opaque++;
-        }
-        resolve({ opaqueRatio: opaque / (32 * 28), colorCount: colors.size, hash: Array.from(d.slice(0, 4000)).join(',') });
-      } catch (e) { resolve(null); }
-    }));
-  }));
+  // WebGLキャンバスの直接読み取りは描画バッファの都合で空になることがあるため、
+  // 舞台のスクリーンショットを撮って画素を数える(見た目の確認として確実な方法)
+  const samplePreview = async () => {
+    const box = await page.evaluate(() => {
+      const el = document.getElementById('ship-parts-stage');
+      if (!el) return null;
+      const r = el.getBoundingClientRect();
+      return { x: r.x, y: r.y, width: r.width, height: r.height };
+    });
+    if (!box) return null;
+    const shot = await page.screenshot({ clip: box });
+    return page.evaluate(async (b64) => {
+      const img = new Image();
+      await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = 'data:image/png;base64,' + b64; });
+      const c = document.createElement('canvas');
+      c.width = 64; c.height = 48;
+      const g = c.getContext('2d');
+      g.drawImage(img, 0, 0, 64, 48);
+      const d = g.getImageData(0, 0, 64, 48).data;
+      const colors = new Set();
+      for (let i = 0; i < d.length; i += 4) {
+        colors.add((d[i] >> 4) + ',' + (d[i + 1] >> 4) + ',' + (d[i + 2] >> 4));
+      }
+      // 船のいる中央領域で、空や海の単色でない画素の割合を測る
+      let varied = 0;
+      for (let y = 10; y < 38; y++) for (let x = 16; x < 48; x++) {
+        const i = (y * 64 + x) * 4;
+        const key = (d[i] >> 4) + ',' + (d[i + 1] >> 4) + ',' + (d[i + 2] >> 4);
+        if (key !== '13,15,15' && key !== '15,15,15' && key !== '3,9,13' && key !== '4,10,14') varied++;
+      }
+      return { opaqueRatio: varied / (32 * 28), colorCount: colors.size, hash: Array.from(d.slice(0, 4000)).join(',') };
+    }, shot.toString('base64'));
+  };
 
   /* ===== PC 1280×720 ===== */
   await sleep(1500);

@@ -5628,7 +5628,8 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
    右に性能表示とムキムキマンのひとこと、下に選んだ部位のパーツ一覧を出す。 */
 #ship-parts-box {
   width: min(880px, calc(100vw - 20px));
-  max-height: 94vh;
+  /* 2026/12/08 修正: 94vh だとスマホのブラウザ表示領域とずれて上端(所持コイン)が切れた */
+  max-height: calc(100dvh - 24px);
   overflow-y: auto;
 }
 
@@ -5686,7 +5687,7 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
   align-items: center;
   gap: 1px;
   min-width: 76px;
-  min-height: 44px;
+  min-height: 46px;
   padding: 5px 8px;
   border: 2px solid var(--ink);
   border-radius: 12px;

@@ -140,7 +140,7 @@ check('ship-parts.ts: ドラッグで船を回せる', partsSrc.includes('pointe
 const cssSrc = read('css/style.css');
 check('css: スロットの配置クラスが5つある',
   ['.slot-flag', '.slot-sail', '.slot-figurehead', '.slot-cannon', '.slot-hull'].every(c => cssSrc.includes(c)));
-check('css: スロットボタンは44px以上', /\.ship-slot-btn \{[^}]*min-height: 44px/.test(cssSrc));
+check('css: スロットボタンは44px以上', /\.ship-slot-btn \{[^}]*min-height: (4[4-9]|[5-9]\d)px/.test(cssSrc));
 check('css: パーツボタンは44px以上', /\.ship-part-btn \{[^}]*min-height: 44px/.test(cssSrc));
 check('css: スマホ横持ち向けの詰めがある', cssSrc.includes('#ship-parts-stage { min-height: 190px'));
 

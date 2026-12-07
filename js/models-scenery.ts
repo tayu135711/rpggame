@@ -627,6 +627,80 @@ function buildDiamondShopBuilding() {
 }
 
 /**
+ * 船体の形 (2026/12/08 作り直し)。
+ * 旧: 六角柱(CylinderGeometry)を横倒しにしたもので、甲板より上に船体の頂点が
+ * 突き出て「船体が2つ重なって見える」と実機で指摘された。
+ * 新: 横から見た船体の輪郭を押し出して、両端を細く絞った形にする。
+ * 船首は -z、船尾は +z。甲板(y=0.34)より上には出ない(上縁 y=0.40 は甲板の縁)。
+ * 戻り値の hull は船パーツの色替え対象、keel は喫水線下の濃い帯。
+ */
+function buildBoatHullMeshes(hullMat: any, keelMat: any): { hull: any; keel: any } {
+  const taperHull = (geo: any, halfWidth: number): void => {
+    const pos = geo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const lon = pos.getX(i); // 押し出し前の x = 船の前後(-1.06〜1.0)。船首は -x 側
+      const t = Math.min(1, Math.abs(lon) / 1.05);
+      // 船首は細く尖らせ、船尾は少し残して平らな後ろ姿にする
+      const factor = 1 - (lon < 0 ? 0.82 : 0.36) * Math.pow(t, 2.2);
+      pos.setZ(i, (pos.getZ(i) - halfWidth) * factor + halfWidth);
+    }
+    pos.needsUpdate = true;
+    geo.computeVertexNormals();
+  };
+  const hullShape = new THREE.Shape();
+  hullShape.moveTo(-1.02, 0.46);
+  hullShape.lineTo(-1.07, 0.16);
+  hullShape.lineTo(-0.80, -0.20);
+  hullShape.lineTo(0.55, -0.28);
+  hullShape.lineTo(0.78, -0.20);
+  hullShape.lineTo(0.97, 0.08);
+  hullShape.lineTo(0.92, 0.46);
+  hullShape.closePath();
+  const hullGeo = new THREE.ExtrudeGeometry(hullShape, { depth: 0.88, bevelEnabled: true, bevelThickness: 0.02, bevelSize: 0.02, bevelSegments: 1 });
+  taperHull(hullGeo, 0.46);
+  const hull = new THREE.Mesh(hullGeo, hullMat);
+  hull.rotation.y = -Math.PI / 2;
+  hull.position.x = 0.46;
+  hull.castShadow = true;
+
+  const keelShape = new THREE.Shape();
+  keelShape.moveTo(-0.96, 0.04);
+  keelShape.lineTo(-0.74, -0.28);
+  keelShape.lineTo(0.58, -0.35);
+  keelShape.lineTo(0.86, -0.24);
+  keelShape.lineTo(0.93, 0.04);
+  keelShape.closePath();
+  const keelGeo = new THREE.ExtrudeGeometry(keelShape, { depth: 0.86, bevelEnabled: false });
+  taperHull(keelGeo, 0.43);
+  const keel = new THREE.Mesh(keelGeo, keelMat);
+  keel.rotation.y = -Math.PI / 2;
+  keel.position.x = 0.43;
+  return { hull, keel };
+}
+
+/**
+ * 甲板 (2026/12/08 作り直し)。船体の絞りに合わせた上から見た輪郭で作る。
+ * 旧: 長方形の板で、船首・船尾で船体からはみ出して見えた。
+ * 船首は -z。上面 y=0.39。
+ */
+function buildBoatDeckMesh(deckMat: any): any {
+  const s = new THREE.Shape();
+  s.moveTo(0, -0.98);
+  s.quadraticCurveTo(0.34, -0.85, 0.44, -0.35);
+  s.lineTo(0.46, 0.35);
+  s.quadraticCurveTo(0.42, 0.85, 0.24, 0.95);
+  s.lineTo(-0.24, 0.95);
+  s.quadraticCurveTo(-0.42, 0.85, -0.46, 0.35);
+  s.lineTo(-0.44, -0.35);
+  s.quadraticCurveTo(-0.34, -0.85, 0, -0.98);
+  const geo = new THREE.ExtrudeGeometry(s, { depth: 0.08, bevelEnabled: false });
+  const deck = new THREE.Mesh(geo, deckMat);
+  deck.rotation.x = Math.PI / 2;
+  deck.position.y = 0.39;
+  return deck;
+}
+
+/**
  * 港 (桟橋+船)。2026/07/30 追加。
  * ここに近づいて話しかけると、ステージ選択画面(専用フルスクリーン)に移動する。
  */
@@ -662,15 +736,11 @@ function buildPortDock() {
   // 桟橋の左側(-x方向)へ寄せて設置した。
   const boat = new THREE.Group();
   boat.position.set(-0.45, 0, -3.7);
-  const hull = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.85, 0.55, 6, 1, false), hullMat);
-  hull.scale.set(1, 1, 1.9);
-  hull.rotation.z = Math.PI / 2;
-  hull.position.y = 0.05;
-  hull.castShadow = true;
+  const keelMat = new THREE.MeshStandardMaterial({ color: 0x6a4a28, flatShading: true, roughness: 0.9 });
+  const { hull, keel } = buildBoatHullMeshes(hullMat, keelMat);
   boat.add(hull);
 
-  const deck = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.1, 1.9), deckMat);
-  deck.position.y = 0.34;
+  const deck = buildBoatDeckMesh(deckMat);
   boat.add(deck);
 
   const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 1.7, 6), mastMat);
@@ -695,26 +765,21 @@ function buildPortDock() {
   // 成長部品 (growthGroup) とも船パーツ (partsGroup) とも別レイヤーの常時装備で、
   // 「低ポリでかわいい」流儀のまま、船らしい重みと豪華さを足す。
   // 船首は -z、船尾は +z。主人公の立ち位置 (甲板中央) の頭上は空ける。
-  const keelMat = new THREE.MeshStandardMaterial({ color: 0x6a4a28, flatShading: true, roughness: 0.9 });
-  // 船底の濃い帯 (喫水線の下に重みを出す)
-  const keel = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.78, 0.34, 6, 1, false), keelMat);
-  keel.scale.set(1, 1, 1.9);
-  keel.rotation.z = Math.PI / 2;
-  keel.position.y = -0.13;
+  // 船底の濃い帯 (喫水線の下に重みを出す)。形は buildBoatHullMeshes で船体と一緒に作る
   boat.add(keel);
   // 甲板の縁取り (両舷の細いレール)
   [-0.46, 0.46].forEach((rx) => {
-    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 1.86), keelMat);
-    rail.position.set(rx, 0.41, 0);
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 1.3), keelMat);
+    rail.position.set(rx, 0.47, 0.05);
     boat.add(rail);
   });
   // 船尾楼 (小さな一段高い甲板) と屋根
-  const sternDeck = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.26, 0.36), deckMat);
-  sternDeck.position.set(0, 0.52, 0.74);
+  const sternDeck = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.18, 0.32), deckMat);
+  sternDeck.position.set(0, 0.48, 0.72);
   sternDeck.castShadow = true;
   boat.add(sternDeck);
-  const sternRoof = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.06, 0.44), hullMat);
-  sternRoof.position.set(0, 0.68, 0.74);
+  const sternRoof = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.05, 0.38), hullMat);
+  sternRoof.position.set(0, 0.60, 0.72);
   boat.add(sternRoof);
   // 舵輪 (船尾楼の手前)
   const wheelPost = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.035, 0.3, 6), mastMat);

@@ -125,6 +125,8 @@ function parseTheme(src, stageNo) {
     hemiSky: get('hemiSky'), hemiGround: get('hemiGround'), hemiIntensity: get('hemiIntensity'),
     sunColor: get('sunColor'), sunIntensity: get('sunIntensity'),
     groundOpacity: body.includes('groundOpacity') ? get('groundOpacity') : 0.9,
+    fogNear: body.includes('fogNear') ? get('fogNear') : 6,
+    fogFar: body.includes('fogFar') ? get('fogFar') : 14,
   };
 }
 function luminance(hex) {
@@ -147,5 +149,10 @@ assert(light11 < light5, `ステージ11はステージ5より暗いまま(11=${
 assert.strictEqual(theme11.skyTop, '#120a1a', 'ステージ11の空の色は変えない');
 assert.strictEqual(theme11.skyHorizon, '#2a1040', 'ステージ11の地平線の色は変えない');
 assert.strictEqual(theme11.groundOpacity, 0.15, 'ステージ11の地面の不透明度は変えない');
+// 霧: 待機/行動カメラからボスまでの距離(約9〜10)で霧がほぼ効かないこと。
+// 既定の霧(6〜14)では約4割がほぼ黒の霧色へ寄り、光を上げてもシルエットに戻っていた。
+const fogFactorAt = (theme, dist) => Math.min(1, Math.max(0, (dist - theme.fogNear) / (theme.fogFar - theme.fogNear)));
+assert(fogFactorAt(theme11, 10) <= 0.05, `ステージ11は距離10で霧がほぼ効かない(係数 ${fogFactorAt(theme11, 10).toFixed(2)})`);
+assert(theme11.fogFar > theme11.fogNear, 'ステージ11の霧は遠景の演出として残る');
 
 console.log('test_battle_visuals_framing: OK');

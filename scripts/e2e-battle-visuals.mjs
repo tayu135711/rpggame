@@ -289,8 +289,11 @@ async function luminanceOfRect(page, pngBase64, ndc) {
     c.width = img.naturalWidth; c.height = img.naturalHeight;
     const ctx = c.getContext('2d');
     ctx.drawImage(img, 0, 0);
-    const px = (nx) => Math.round((nx + 1) / 2 * c.width);
-    const py = (ny) => Math.round((1 - ny) / 2 * c.height);
+    // NDC は戦闘キャンバス基準。スクリーンショット全体ではなくキャンバスの矩形へ写す
+    const cv = (window.battleRenderer && window.battleRenderer.domElement) || document.getElementById('battle-canvas');
+    const cr = cv ? cv.getBoundingClientRect() : { left: 0, top: 0, width: c.width, height: c.height };
+    const px = (nx) => Math.round(cr.left + (nx + 1) / 2 * cr.width);
+    const py = (ny) => Math.round(cr.top + (1 - ny) / 2 * cr.height);
     const x0 = Math.max(0, px(ndc.minX)), x1 = Math.min(c.width, px(ndc.maxX));
     const y0 = Math.max(0, py(ndc.maxY)), y1 = Math.min(c.height, py(ndc.minY));
     const mean = (ax0, ay0, ax1, ay1) => {
@@ -301,6 +304,10 @@ async function luminanceOfRect(page, pngBase64, ndc) {
       return n ? s / n : null;
     };
     const boss = mean(x0, y0, x1, y1);
+    // ボス本体の中心部(矩形の内側40%)の明るさ。矩形全体は地面や影も含むため併記する
+    const cx0 = Math.round(x0 + (x1 - x0) * 0.3), cx1 = Math.round(x0 + (x1 - x0) * 0.7);
+    const cy0 = Math.round(y0 + (y1 - y0) * 0.3), cy1 = Math.round(y0 + (y1 - y0) * 0.7);
+    const bossCenter = mean(cx0, cy0, cx1, cy1);
     // 周囲(ボス矩形の外側リング)を背景の明るさとする
     const mx = Math.round((x1 - x0) * 0.35), my = Math.round((y1 - y0) * 0.35);
     const ringParts = [
@@ -308,7 +315,7 @@ async function luminanceOfRect(page, pngBase64, ndc) {
       mean(x0, Math.max(0, y0 - my), x1, y0), mean(x0, y1, x1, Math.min(c.height, y1 + my)),
     ].filter(v => v !== null);
     const bg = ringParts.length ? ringParts.reduce((a, b) => a + b, 0) / ringParts.length : null;
-    return { bossLuminance: boss, bgLuminance: bg, contrast: (boss !== null && bg !== null) ? boss - bg : null, rect: { x0, y0, x1, y1, w: c.width, h: c.height } };
+    return { bossLuminance: boss, bossCenterLuminance: bossCenter, bgLuminance: bg, contrast: (boss !== null && bg !== null) ? boss - bg : null, centerContrast: (bossCenter !== null && bg !== null) ? bossCenter - bg : null, rect: { x0, y0, x1, y1, w: c.width, h: c.height } };
   }, { b64: pngBase64, ndc }, 240000);
 }
 

@@ -706,6 +706,10 @@ if (dialogueBoxEl) {
 // キーボード/スマホの決定操作だけを許可し、移動やメニュー操作は受け付けない。
 window.addEventListener('keydown', (e: KeyboardEvent) => {
   if (!dialogueOpen || !['z', 'enter', ' '].includes(e.key.toLowerCase())) return;
+  // 2026/12/07 追加(ロード画面の見直し): ロード画面の最低表示中は会話を進めない
+  // (見えていない会話がキー入力で進んでしまうのを防ぐ)。
+  if (typeof (window as any).isTransitionLoadingVisible === 'function'
+    && (window as any).isTransitionLoadingVisible()) return;
   e.preventDefault();
   if (dialogueTypingActive) finishDialogueLine();
   else advanceDialogue();
@@ -744,6 +748,10 @@ function showDialogueOnce(flagKey: string, lines: DialogueLine[] | DialogueLine,
 function scopedStoryTimeout(callback: () => void, delay: number, options?: { duringBattle?: boolean }): number {
   const getGen = (): any => (typeof window !== 'undefined' ? window.mazeSceneGeneration : (globalThis as unknown as Window).mazeSceneGeneration);
   const isBattleActive = (): boolean => !!(typeof window !== 'undefined' ? window.battleState : (globalThis as unknown as Window).battleState);
+  const isLoadingVisible = (): boolean => {
+    const w = (typeof window !== 'undefined' ? window : globalThis) as any;
+    return typeof w.isTransitionLoadingVisible === 'function' && w.isTransitionLoadingVisible();
+  };
   const waitsForBattleEnd = !(options && options.duringBattle);
   const scopedGeneration = typeof getGen() === 'number' ? getGen() : null;
   const run = (): void => {
@@ -752,6 +760,12 @@ function scopedStoryTimeout(callback: () => void, delay: number, options?: { dur
       && (typeof nextGen === 'number')
       && nextGen !== scopedGeneration;
     if (changed) return; // 予約後に場面が切り替わっていたので、演出を出さずにキャンセル
+    // 2026/12/07 追加(ロード画面の見直し): ロード画面の裏で会話を出さない。
+    // 最低表示が終わって画面が見えてから出す(タイプ表示も最初から見える)。
+    if (isLoadingVisible()) {
+      setTimeout(run, 200);
+      return;
+    }
     if (waitsForBattleEnd && isBattleActive()) {
       setTimeout(run, 400); // 戦闘中は出さない。戦闘が終わるまで(場面が変わるまで)待つ
       return;
@@ -976,11 +990,14 @@ const STORY: Record<string, any> = {
     { name: 'あなた', text: 'よし……ひとりでも、ちゃんとやっていくぞ。' },
   ],
   // 2026/08/14 追加: ステージ2 森2階に入った直後。羊羹将軍配下の「もち兵隊」に足止めされる一幕。
+  // 2026/12/07 変更(ユーザー指示): 2階に入ると もち兵隊が突進してくる強制戦闘イベントになった。
+  // 会話の最後は「間を進んだ」ではなく、突進の合図に変える(maze-stage2.ts の突進イベントから再生)。
   stage2FloorTwoMood: [
     '行く手に、四角い体を直立させた「もち兵隊」が並んでいる。',
     { name: 'もち兵隊', text: 'そこ止まれー！ 将軍のお許しなくば、この先は通行禁止であーる！' },
     { name: 'あなた', text: 'でも、通してもらわないと……' },
-    '気合いを入れなおして、あなたは もち兵隊たちの間を 進んだ。',
+    { name: 'もち兵隊', text: '問答無用！ もち兵隊、突進であーる！' },
+    'もち兵隊たちが いっせいに こちらへ 突進してきた！',
   ],
 
   stage2BossVictory: [
@@ -1612,7 +1629,7 @@ const STORY: Record<string, any> = {
     '湯気の向こうで、島の夕日が、ゆっくりと 海にとけていった。',
   ],
 
-  // 2026/11/21 追加: イベント「実りのオアシス 第1章」難破船(ステージ番号101)。テーマは「もったいない」と食べ物のカビ。
+  // 2026/11/21 追加: イベント第1章「カビた難破船」(ステージ番号101)。テーマは「もったいない」と食べ物のカビ。
   stage101FloorIntro: [
     '難破船の中は、ぬるくて湿っぽい。あちこちに青緑のカビがはえている。',
     { name: 'あなた', text: 'カビは、見える所だけじゃない。根っこが奥まで入りこんでるんだよね……。' },
@@ -1889,11 +1906,12 @@ const STORY: Record<string, any> = {
   ],
 
   // 2026/12/03 追加: ログインボーナス7日目の紹介。7日目のダイヤ5はそのまま残し、
-  // 受け取ったときにタケオが実りのオアシス(海賊ステージ)を紹介する。
+  // 受け取ったときにタケオがイベントステージを紹介する。
   loginBonusDay7Intro: [
     { name: 'タケオ', voice: 'takeo_064', text: '7日目だな！ 毎日来てくれて、ありがとうよ！' },
-    { name: 'タケオ', voice: 'takeo_065', text: '実はな、いい知らせがある。海の向こうに「実りのオアシス」って場所があるんだ。' },
-    { name: 'タケオ', voice: 'takeo_066', text: 'そこには海賊がうろついてて、倒すと野いちごや木の実が手に入るらしい。' },
+    // 2026/12/07: オアシス削除に伴い文面を変更。旧ボイス(takeo_065/066)は旧文面のため付けない
+    { name: 'タケオ', text: '実はな、いい知らせがある。海の向こうには「イベントステージ」って場所があるんだ。' },
+    { name: 'タケオ', text: 'カビ海賊の難破船とか、変わった場所ばかりらしい。クリアすると野いちごや木の実が手に入るそうだ。' },
     { name: 'タケオ', voice: 'takeo_067', text: 'ステージ選択の「イベント」タブから行けるから、気が向いたら寄ってみな！' },
   ],
 

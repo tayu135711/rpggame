@@ -241,6 +241,54 @@ function playRounds(initialState, rounds, parentActs, childActs) {
   assert.equal(quick.state.winner, 'parent');
   assert.equal(quick.events.find((event) => event.type === 'result').roundLimit, undefined);
 }
+{
+  // 2026/12/07 補助技対応: 両者が回復だけを繰り返しても膠着せず、
+  // ラウンド上限で残HP割合判定により決着する
+  const healSkill = {
+    id: 'いやしのしずく', name: 'いやしのしずく', element: 'water',
+    dmgMult: 0, critChance: 0, mpCost: 0, role: 'heal', targetMode: 'allyAll', healPct: 0.32,
+  };
+  const healAction = [{ fighterIdx: 0, type: 'skill', skillId: 'いやしのしずく' }];
+  const healLoop = state(
+    [fighter('P', { hp: 40, skills: [healSkill] })],
+    [fighter('C', { hp: 90, skills: [healSkill] })],
+  );
+  const healed = resolve(healLoop, healAction, healAction, 42);
+  assert.ok(healed.events.some((event) => event.type === 'heal'), '回復技が発動して heal イベントが出る');
+  assert.ok(healed.state.parent.fighters[0].hp > 40, '回復でHPが増える');
+  const healResult = playRounds(healLoop, PVP_MAX_ROUNDS + 5, healAction, healAction);
+  assert.ok(healResult.state.winner, '回復の繰り返しでも勝者が決まる');
+  assert.equal(healResult.events.find((event) => event.type === 'result').roundLimit, true,
+    '回復膠着はラウンド上限で決着する');
+}
+{
+  // 2026/12/07 補助技対応: 蘇生技で倒れた味方が復活し、蘇生の繰り返しでも決着する
+  const reviveSkill = {
+    id: 'せいなるひかり', name: 'せいなるひかり', element: 'light',
+    dmgMult: 0, critChance: 0, mpCost: 0, role: 'revive', targetMode: 'faintedAll', revivePct: 0.55,
+  };
+  const reviveState = state(
+    [fighter('P1', { skills: [reviveSkill] }), fighter('P2', { hp: 0 })],
+    [fighter('C1', { skills: [reviveSkill] }), fighter('C2', { hp: 0 })],
+  );
+  // 生存者ぶんだけ行動を出す (蘇生後は2人ぶんになる)
+  const reviveActs = (team) => team.fighters
+    .map((f, idx) => (f.hp > 0
+      ? (idx === 0 ? { fighterIdx: 0, type: 'skill', skillId: 'せいなるひかり' } : { fighterIdx: idx, type: 'defend' })
+      : null))
+    .filter(Boolean);
+  const revived = resolve(reviveState, reviveActs(reviveState.parent), reviveActs(reviveState.child), 77);
+  assert.ok(revived.events.some((event) => event.type === 'revive'), '蘇生技が発動して revive イベントが出る');
+  assert.equal(revived.state.parent.fighters[1].hp, 55, '蘇生で最大HPの55%で復活する');
+  let reviveCurrent = reviveState;
+  let reviveResult = null;
+  for (let i = 0; i < PVP_MAX_ROUNDS + 5; i++) {
+    reviveResult = resolve(reviveCurrent, reviveActs(reviveCurrent.parent), reviveActs(reviveCurrent.child), 500 + i);
+    reviveCurrent = reviveResult.state;
+    if (reviveCurrent.winner) break;
+  }
+  assert.ok(reviveResult.state.winner, '蘇生の繰り返しでも勝者が決まる');
+}
 
 /* ---------- 補助技 (2026/12/07): 回復・蘇生・バフ・デバフ・挑発・状態異常 ---------- */
 

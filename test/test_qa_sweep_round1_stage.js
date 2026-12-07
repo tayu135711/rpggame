@@ -283,13 +283,12 @@ console.log('-- F. 仲良し2人組・トレーナー・海賊 --');
   check('F5 ステージ9の紋章: 王冠→盾→カニ爪で完成する', !!crestFn
     && crestFn(0, 0).progress === 1 && crestFn(1, 1).progress === 2 && crestFn(2, 2).complete === true);
   check('F6 ステージ9の紋章: 順番違いは最初からやり直し', !!crestFn && crestFn(1, 0).correct === false && crestFn(1, 0).progress === 0);
-  // 海賊: 逃げる海賊はプレイヤーより遅い(追いつける)。
-  check('F7 逃げる海賊の速さはプレイヤー(4.8)より遅い', read('js/event-stage.ts').includes('const fleeSpeed = f.chaseSpeed * 1.15;'));
-  check('F8 海賊の討伐マイルストーンは 5/15/30/50体', read('js/event-stage.ts').includes('count: 5, berries: 2') && read('js/event-stage.ts').includes('count: 50, berries: 8'));
-  check('F9 海賊に宝箱を取られると消える(盗難の配線)', read('js/event-stage.ts').includes("despawnEventGardenChest('pirate')"));
-  // 2026/12/06 変更(海賊刷新): 影は撃退数で出現する仕様を廃止し、来訪時から源泉にいる。
-  check('F10 船長の影は撃退数に関係なく来訪時から出現する', read('js/event-stage.ts').includes('group.visible = true;')
-    && !read('js/event-stage.ts').includes('eventGardenProgress.piratesDefeated >= 8'));
+  // 2026/12/07 オアシス削除: 海賊のフィールド徘徊・宝箱盗難・船長の影は廃止。
+  // カビ系は海の敵船へ移設した (test_sea_enemies / test_oasis_removed で担保)。
+  check('F7 逃げる海賊のフィールドAIが残っていない', !read('js/event-stage.ts').includes('const fleeSpeed = f.chaseSpeed * 1.15;'));
+  check('F8 海賊の討伐マイルストーンが残っていない', !read('js/event-stage.ts').includes('count: 5, berries: 2'));
+  check('F9 宝箱盗難の配線が残っていない', !read('js/event-stage.ts').includes("despawnEventGardenChest('pirate')"));
+  check('F10 船長の影の出現配線が残っていない', !read('js/event-stage.ts').includes('eventGardenProgress.piratesDefeated >= 8'));
 }
 
 // ---------- G. 釣り大会の撤廃・ステージ16連戦 ----------

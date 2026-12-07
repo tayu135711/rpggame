@@ -112,76 +112,25 @@ console.log('\n[1] 解放判定: 相当ステージのクリア＋クリア済�
   check('ヒント 104 はステージ12', run('getEventStageUnlockHint(104)') === 'ステージ12をクリアすると解放されます');
 }
 
-/* ---------- 2. 影への体当たりゲート ---------- */
-console.log('\n[2] 船長の影: 未解放では体当たりできない');
+/* ---------- 2. 出発ガード (2026/12/07 オアシス削除で入口建物から移設) ---------- */
+console.log('\n[2] 出発ガード: 未解放・閉まっている日は出発できない');
 {
-  const fnSrc = sliceFn(eventSrc, 'updateEventGardenBoss');
-  check('updateEventGardenBoss を抽出できる', fnSrc.length > 0);
-  const makeCtx = (unlockFn) => {
-    const log = { defeated: 0, toasts: [] };
-    const ctx = {
-      eventGardenBoss: {
-        visible: true, position: { x: 0, y: 0, z: 0 }, rotation: { y: 0 },
-        scale: { set() {} }, children: [], userData: { hpOrbs: [{ visible: true }, { visible: true }, { visible: true }] },
-      },
-      eventGardenBossHp: 3, eventGardenBossCooldown: 0, eventGardenBossPromptCooldown: 0, eventGardenTime: 0,
-      spawnGardenBurst() {}, updateEventGardenQuestHud() {},
-      defeatEventGardenBoss() { log.defeated++; },
-      isEventStageUnlocked: unlockFn,
-      getEventStageUnlockHint: () => 'ステージ9をクリアすると解放されます',
-      window: { setTimeout: () => 0, showToast: (m) => log.toasts.push(m) },
-    };
-    vm.createContext(ctx);
-    vm.runInContext(transformSync('boss-gate-extract.ts', fnSrc).code, ctx);
-    return { ctx, log };
-  };
+  const islandStageSrc = read('js/island-stage.ts');
+  check('出発ハンドラーで解放チェックをする',
+    islandStageSrc.includes('!isEventStageUnlocked(selectedEventStageNo)'));
+  check('解放チェックは曜日チェックより先にある',
+    islandStageSrc.indexOf('!isEventStageUnlocked(selectedEventStageNo)') >= 0
+    && islandStageSrc.indexOf('!isEventStageUnlocked(selectedEventStageNo)')
+       < islandStageSrc.indexOf('!isEventOpenToday(selectedEventStageNo)'));
+  check('影・入口建物の仕組みは削除されている',
+    !eventSrc.includes('function updateEventGardenBoss')
+    && !eventSrc.includes('guardEventUnlockEntrance')
+    && !eventSrc.includes('eventBuildingUnlocked'));
 
-  // 未解放: ぶつかっても HP は減らず、ヒントだけ出る
-  const locked = makeCtx(() => false);
-  locked.ctx.updateEventGardenBoss(0.016, 0.8, 0.6);
-  check('未解放: 体当たりしても影の HP は減らない', locked.ctx.eventGardenBossHp === 3);
-  check('未解放: 倒した処理は呼ばれない', locked.log.defeated === 0);
-  check('未解放: 解放ヒントのトーストが出る',
-    locked.log.toasts.some((m) => m.includes('🔒') && m.includes('ステージ9')));
-  // ヒントは間引かれる (クールダウン中は出直さない)
-  const toastCount = locked.log.toasts.length;
-  locked.ctx.updateEventGardenBoss(0.016, 0.8, 0.6);
-  check('未解放: ヒントはクールダウンで間引かれる', locked.log.toasts.length === toastCount);
-
-  // 解放済み: 従来どおり当たる
-  const open = makeCtx(() => true);
-  open.ctx.updateEventGardenBoss(0.016, 0.8, 0.6);
-  check('解放済み: 体当たりで影の HP が減る', open.ctx.eventGardenBossHp === 2);
-}
-
-/* ---------- 3. 入口ガードと建物の出現 (配線) ---------- */
-console.log('\n[3] 入口ガード・建物の出現条件');
-{
-  check('解放ガード関数がある', eventSrc.includes('function guardEventUnlockEntrance(stageNo: number): boolean'));
-  const entrances = [
-    ['enterEventWreck', 101], ['enterEventWarehouse', 102],
-    ['enterEventMarket', 103], ['enterEventSpaceStation', 104],
-  ];
-  for (const [fn, no] of entrances) {
-    const body = sliceFn(eventSrc, fn);
-    const unlockAt = body.indexOf(`guardEventUnlockEntrance(${no})`);
-    const weekdayAt = body.indexOf(`guardEventWeekdayEntrance(${no})`);
-    check(`${fn}: 解放ガードが曜日ゲートより先にある`, unlockAt >= 0 && weekdayAt > unlockAt);
-  }
-  const setupBody = sliceFn(eventSrc, 'setupEventStageGarden');
-  check('建物の出現に解放済み (eventBuildingUnlocked) が要る',
-    setupBody.includes('eventBuildingUnlocked(101)') && setupBody.includes('eventBuildingUnlocked(102)')
-    && setupBody.includes('eventBuildingUnlocked(103)') && setupBody.includes('eventBuildingUnlocked(104)'));
-  check('倉庫の出現は進行条件＋解放済み', setupBody.includes('wreckClears >= 1 && eventBuildingUnlocked(102)'));
-  check('市場・ステーションの出現は進行条件＋解放済み',
-    setupBody.includes('warehouseClears >= 1 && eventBuildingUnlocked(103)')
-    && setupBody.includes('warehouseClears >= 1 && eventBuildingUnlocked(104)'));
-
-  // 案内カード: 未解放の判定が 101 特例より先
-  const guideBody = sliceFn(eventSrc, 'getOasisGuideEntries');
-  check('案内カードは未解放を 101 特例より先に判定する',
-    guideBody.indexOf('if (!unlocked)') >= 0
-    && guideBody.indexOf('if (!unlocked)') < guideBody.indexOf('eventGardenProgress.wreckClears < 1'));
+  // 案内カード: 未解放は locked になる (101 特例は廃止)
+  const guideBody = sliceFn(eventSrc, 'getEventGuideEntries');
+  check('案内カードは未解放を locked にする',
+    guideBody.includes('if (!unlocked)') && !guideBody.includes('wreckClears < 1'));
 
   // 隠し宝箱の「解放された」トーストは廃止 (中身の報酬は従来どおり)
   check('隠し宝箱の解放トーストが無い', !mazeGenSrc.includes('unlockMap') && !mazeGenSrc.includes('が解放された！'));

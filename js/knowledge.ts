@@ -922,6 +922,67 @@ function getLoadingTip(): KnowledgeEntry | null {
   return pickKnowledgeEntry({ usage: 'ロード画面tips' });
 }
 
+/* ---------------------------------------------------------
+   2026/12/07 追加(ロード画面の見直し): 状況に合った豆知識の選択。
+   ロード画面のテキストが状況に合っていないという実機フィードバックを受け、
+   遷移の文脈(戦闘・海・料理・ステージ入場など)と、その場にいる種族に
+   合う豆知識を優先して選ぶ。合うものが無ければ一般のロード画面tipsへ倒す。
+   種族別(モンスター別)の豆知識は平易化済みなので、ロード画面でも読める。
+--------------------------------------------------------- */
+interface LoadingTipContext {
+  kind?: string;
+  species?: string[];
+}
+
+function pickRandomKnowledgeEntry(entries: KnowledgeEntry[]): KnowledgeEntry | null {
+  if (!entries.length) return null;
+  return entries[Math.floor(Math.random() * entries.length)] ?? null;
+}
+
+function getLoadingTipForContext(context: LoadingTipContext = {}): KnowledgeEntry | null {
+  const tips = getKnowledgeEntries({ usage: 'ロード画面tips' });
+  const pools: KnowledgeEntry[][] = [];
+
+  // 1. その場の種族(戦闘相手・ステージの顔ぶれ)の豆知識
+  const species = (context.species ?? []).filter((name) => typeof name === 'string' && name.length > 0);
+  if (species.length) {
+    pools.push(KNOWLEDGE_BANK.filter((entry) => entry.category === 'モンスター別' && species.includes(entry.target)));
+  }
+
+  // 2. 場面の種類に合う豆知識
+  switch (context.kind) {
+    case 'sea':
+      // 海の移動・到着: 魚や魚介の豆知識
+      pools.push(tips.filter((entry) => entry.target.includes('魚') || entry.id === 'vibrio-seafood'));
+      pools.push(tips.filter((entry) => entry.category === '個別食材'));
+      break;
+    case 'cooking':
+      // 料理の準備: 保存・冷蔵庫・期限の豆知識
+      pools.push(tips.filter((entry) => entry.category === '保存技術' || entry.category === '冷蔵庫' || entry.category === '期限の仕組み'));
+      break;
+    case 'battle':
+      // 戦闘: 栄養の豆知識(弱点の栄養素を思い出す助けになる)
+      pools.push(tips.filter((entry) => entry.category === '栄養のまめ知識'));
+      break;
+    case 'stage':
+    case 'stairs':
+      // ステージ入場・階移動: 栄養と食材の豆知識
+      pools.push(tips.filter((entry) => entry.category === '栄養のまめ知識' || entry.category === '個別食材'));
+      break;
+    default:
+      break;
+  }
+
+  // 3. 一般のロード画面tips
+  pools.push(tips);
+
+  for (const pool of pools) {
+    const picked = pickRandomKnowledgeEntry(pool);
+    if (picked) return picked;
+  }
+  return null;
+}
+
 /**
  * 豆知識の門(そうびガチャのクイズゲート)用に、ランダムな4択クイズを1問作る。
  * (2026/08/03 追加) 「この説明は何についての話？」形式:
@@ -971,4 +1032,5 @@ window.getMonsterKnowledgeEntries = getMonsterKnowledgeEntries;
 window.getNutritionKnowledgeEntries = getNutritionKnowledgeEntries;
 window.getMonsterKnowledgeLine = getMonsterKnowledgeLine;
 window.getLoadingTip = getLoadingTip;
+window.getLoadingTipForContext = getLoadingTipForContext;
 window.getRandomQuizQuestion = getRandomQuizQuestion;

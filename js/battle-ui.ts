@@ -986,10 +986,10 @@ function focusCameraOnDialogueSpeaker(speaker: string, bossName: string): void {
 // 戦闘開始は同期的な重い処理(placeBattleModels でのモデル生成・シェーダー
 // コンパイル等)を含むため、オーバーレイを出してから rAF ×2 で1フレーム譲り、
 // ブラウザに1回描画させてから重い処理へ進む。終わったら非表示にする。
-// BATTLE_LOADING_DELAY_MS: ローディングの表示しきい値・最小表示時間(ms)。
 // 先読み済みで速く終わる戦闘(2回目以降)では出さない。初回は固まるので出す。
-const BATTLE_LOADING_DELAY_MS = 250;
-const BATTLE_LOADING_BEAT_MS = 300;
+// 2026/12/07 変更(ロード画面の見直し): 最低表示時間は modal-manager.ts の
+// TRANSITION_LOADING_MIN_MS に一本化した(戦闘 2600ms)。ここでは表示→処理→
+// 非表示の流れだけを持ち、最低表示の待ちは hideTransitionLoading 側が行う。
 
 function shouldShowBattleLoading(): boolean {
   // 先読みが完了しているステージは速いので出さない(2回目以降のエンカウント)。
@@ -1001,21 +1001,44 @@ function shouldShowBattleLoading(): boolean {
   return true;
 }
 
-function beginBattleWithLoading(run: () => void): void {
+// 2026/12/07 追加(ロード画面の見直し): 戦闘ローディングの文脈。
+// 行き先は今いるステージ名、豆知識は戦闘相手とステージの顔ぶれの種族を優先する。
+function battleLoadingOptions(enemy?: any): { destination?: string; tipContext: { kind: string; species: string[] } } {
+  const species: string[] = [];
+  const enemyTypes: any[] = Array.isArray((window as any).ENEMY_TYPES) ? (window as any).ENEMY_TYPES : [];
+  const pushSpecies = (idx: any) => {
+    const type = typeof idx === 'number' ? enemyTypes[idx] : null;
+    if (type && typeof type.name === 'string' && !species.includes(type.name)) species.push(type.name);
+  };
+  if (enemy) pushSpecies(enemy.enemyTypeIdx);
+  let destination: string | undefined;
+  let kind = 'battle';
+  if (enemy && enemy.isSeaEncounter) {
+    // 海戦: 行き先は海域名、豆知識は海と敵船の顔ぶれを優先する。
+    kind = 'sea';
+    if (Array.isArray(enemy.seaParty)) enemy.seaParty.forEach(pushSpecies);
+    if (typeof (window as any).getSailAreaName === 'function' && typeof enemy.seaAreaId === 'number') {
+      destination = (window as any).getSailAreaName(enemy.seaAreaId);
+    }
+  } else if (typeof (window as any).getStageLoadingInfo === 'function' && typeof currentStageNo === 'number') {
+    const info = (window as any).getStageLoadingInfo(currentStageNo);
+    if (info) {
+      if (typeof info.name === 'string' && info.name) destination = info.name;
+      if (Array.isArray(info.species)) info.species.forEach((name: string) => { if (!species.includes(name)) species.push(name); });
+    }
+  }
+  return { destination, tipContext: { kind, species } };
+}
+
+function beginBattleWithLoading(run: () => void, enemy?: any): void {
   const canShow = typeof window.showTransitionLoading === 'function';
   if (!shouldShowBattleLoading() || !canShow) { run(); return; }
-  const shownAt = performance.now();
-  window.showTransitionLoading('battle');
+  window.showTransitionLoading('battle', battleLoadingOptions(enemy));
   const finish = () => {
     try {
       run();
     } finally {
-      // 速く終わったときでもしきい値までは見せて、チラつきにしない
-      const elapsed = performance.now() - shownAt;
-      const wait = Math.max(0, BATTLE_LOADING_DELAY_MS - elapsed);
-      setTimeout(() => {
-        if (typeof window.hideTransitionLoading === 'function') window.hideTransitionLoading();
-      }, wait);
+      if (typeof window.hideTransitionLoading === 'function') window.hideTransitionLoading();
     }
   };
   if (typeof window.afterTwoFrames === 'function') window.afterTwoFrames(finish);
@@ -1112,14 +1135,16 @@ function startBattle(enemy: BattleEnemy): void {
           if (stageNo === 9 && typeof window.endStage9ParasiteScene === 'function') window.endStage9ParasiteScene();
           // 2026/12/03 追加(dc): 会話のあと、敵がほえて剣を振り上げる短い演出を入れてから
           // ローディングを挟んで戦闘開始。ボス導入の動画(登場→叫び→会話)とは別の、
-          // 戦闘直前の合図。startRound 自体は軽いので、ローディングは 300ms だけ見せて
-          // 合図→開始の流れを作る。
+          // 戦闘直前の合図。
+          // 2026/12/07 変更(ロード画面の見直し): ローディングの最低表示(戦闘 2600ms)を
+          // 見せてからラウンドを始める。非表示の開始と同時に startRound する。
           const startAfterRoar = () => {
-            if (typeof window.showTransitionLoading === 'function') window.showTransitionLoading('battle');
-            setTimeout(() => {
+            if (typeof window.showTransitionLoading === 'function' && typeof window.hideTransitionLoading === 'function') {
+              window.showTransitionLoading('battle', battleLoadingOptions(enemy));
+              window.hideTransitionLoading(() => startRound());
+            } else {
               startRound();
-              if (typeof window.hideTransitionLoading === 'function') window.hideTransitionLoading();
-            }, BATTLE_LOADING_BEAT_MS);
+            }
           };
           const introBossMesh = Array.isArray(window.enemyBattleModels) ? window.enemyBattleModels[0] : null;
           if (typeof window.playBattleStartRoar === 'function') {
@@ -1172,7 +1197,7 @@ function startBattle(enemy: BattleEnemy): void {
         } else {
           afterEntrance();
         }
-        });
+        }, enemy);
       } else {
         // 旧式の会話モーダルだけの流れ(現在は全ステージが新式のため、実質フォールバック)。
         triggerStoryBattleCutscene(stageNo, 'intro', (enemy as any).enemyTypeIdx);
@@ -1214,7 +1239,7 @@ function startBattle(enemy: BattleEnemy): void {
       startBattleTutorialPractice();
     });
   }
-  });
+  }, enemy);
 }
 
 /**
@@ -1330,6 +1355,126 @@ function resetEnemyBattleStatus(e: BattleEnemy): void {
 }
 window.resetEnemyBattleStatus = resetEnemyBattleStatus;
 
+/* ---------------------------------------------------------
+   演出: トレーナー戦の開始演出 (2026/12/07 追加)
+   トレーナー戦(isTrainerBattle)が始まるときだけ、トレーナーの
+   アイコンと名前、大きな「バトル！」を全画面に短く出してから
+   戦闘画面を見せる。アイコンはフィールドのトレーナーと同じ
+   3Dモデル(buildTrainerModel)を getPortraitIconUrl で撮影した
+   ものを使う(新規素材なし)。表示中はタップで短縮でき、
+   時間切れでも必ず消える(世代カウンタ+強制非表示タイマー)。
+   戦闘の中身(編成・数値・報酬)には触らない純粋な見せ方だけの演出。
+--------------------------------------------------------- */
+const TRAINER_INTRO_SHOW_MS = 1400;
+const TRAINER_INTRO_FORCE_HIDE_MS = 3000;
+const TRAINER_INTRO_TAP_GUARD_MS = 250;
+let trainerIntroGeneration = 0;
+let trainerIntroShownAt = 0;
+let trainerIntroTimers: number[] = [];
+
+/** トレーナー戦の開始演出を出すべき戦闘か(通常・ボス・海の敵船・PvPでは出さない) */
+function shouldShowTrainerBattleIntro(enemy: any): boolean {
+  return !!(enemy && enemy.isTrainerBattle);
+}
+
+/** トレーナーのアイコン画像(dataURL)。撮影できない環境では空文字(色の円だけになる) */
+function getTrainerIntroIconUrl(enemy: any): string {
+  try {
+    if (typeof window.getPortraitIconUrl !== 'function'
+      || typeof (window as any).buildTrainerModel !== 'function') return '';
+    const gender = (enemy && enemy.trainerGender === 'girl') ? 'girl' : 'boy';
+    const paletteName = (enemy && typeof enemy.trainerPalette === 'string') ? enemy.trainerPalette : 'blue';
+    const palettes = (window as any).TRAINER_PALETTES || {};
+    const palette = palettes[paletteName] || palettes.blue;
+    const url = window.getPortraitIconUrl(
+      `maze-trainer-${gender}-${paletteName}`,
+      () => (window as any).buildTrainerModel({ gender, palette }),
+    );
+    return url || '';
+  } catch (e) { return ''; }
+}
+
+/** 帯と光の色に使うトレーナーの服の色(CSSカラー文字列) */
+function trainerIntroPaletteColor(enemy: any): string {
+  const palettes = (typeof window !== 'undefined' && (window as any).TRAINER_PALETTES) || {};
+  const name = (enemy && typeof enemy.trainerPalette === 'string') ? enemy.trainerPalette : 'blue';
+  const p = palettes[name] || palettes.blue;
+  const jacket = (p && typeof p.jacket === 'number') ? p.jacket : 0x2f6fd0;
+  return '#' + jacket.toString(16).padStart(6, '0');
+}
+
+function clearTrainerIntroTimers(): void {
+  trainerIntroTimers.forEach(id => clearTimeout(id));
+  trainerIntroTimers = [];
+}
+
+/** 演出を即座に消す(戦闘開始時のリセット・強制非表示用) */
+function hideTrainerBattleIntro(): void {
+  trainerIntroGeneration++;
+  clearTrainerIntroTimers();
+  const el = document.getElementById('trainer-battle-intro');
+  if (el) el.classList.remove('show', 'leaving');
+}
+
+/** 演出をふわっと消す(時間切れ・タップ短縮用) */
+function dismissTrainerBattleIntro(): void {
+  const el = document.getElementById('trainer-battle-intro');
+  if (!el || !el.classList.contains('show') || el.classList.contains('leaving')) return;
+  const gen = trainerIntroGeneration;
+  el.classList.add('leaving');
+  trainerIntroTimers.push(setTimeout(() => {
+    if (gen !== trainerIntroGeneration) return;
+    el.classList.remove('show', 'leaving');
+  }, 200));
+}
+
+function showTrainerBattleIntro(enemy: any): void {
+  const el = document.getElementById('trainer-battle-intro');
+  if (!el) return;
+  hideTrainerBattleIntro(); // 前回の残りを消して世代を進める
+  const gen = trainerIntroGeneration;
+  const artEl = document.getElementById('trainer-battle-intro-art');
+  const nameEl = document.getElementById('trainer-battle-intro-name');
+  el.style.setProperty('--trainer-color', trainerIntroPaletteColor(enemy));
+  const iconUrl = getTrainerIntroIconUrl(enemy);
+  if (artEl) artEl.style.backgroundImage = iconUrl ? `url(${iconUrl})` : 'none';
+  if (nameEl) nameEl.textContent = `トレーナーの${(enemy && enemy.trainerName) || ''}`;
+  trainerIntroShownAt = performance.now();
+  el.classList.remove('leaving');
+  void el.offsetWidth; // reflow でアニメーションを再スタートさせる
+  el.classList.add('show');
+  if (typeof window.SFX !== 'undefined' && typeof window.SFX.fanfare === 'function') window.SFX.fanfare();
+  trainerIntroTimers.push(setTimeout(() => {
+    if (gen === trainerIntroGeneration) dismissTrainerBattleIntro();
+  }, TRAINER_INTRO_SHOW_MS));
+  // 保険: 何があってもこの時間で必ず消す(画面遷移と重なっても固まらない)
+  trainerIntroTimers.push(setTimeout(() => {
+    if (gen === trainerIntroGeneration) hideTrainerBattleIntro();
+  }, TRAINER_INTRO_FORCE_HIDE_MS));
+}
+
+function isTrainerBattleIntroVisible(): boolean {
+  const el = document.getElementById('trainer-battle-intro');
+  return !!(el && el.classList.contains('show'));
+}
+
+// タップで短縮。表示直後のタップ(会話送りの名残など)で即消えないよう少しだけ待つ
+(function bindTrainerIntroTapSkip(): void {
+  const el = document.getElementById('trainer-battle-intro');
+  if (!el) return;
+  el.addEventListener('pointerdown', () => {
+    if (!el.classList.contains('show')) return;
+    if (performance.now() - trainerIntroShownAt < TRAINER_INTRO_TAP_GUARD_MS) return;
+    dismissTrainerBattleIntro();
+  });
+})();
+
+window.shouldShowTrainerBattleIntro = shouldShowTrainerBattleIntro;
+window.showTrainerBattleIntro = showTrainerBattleIntro;
+window.dismissTrainerBattleIntro = dismissTrainerBattleIntro;
+window.hideTrainerBattleIntro = hideTrainerBattleIntro;
+window.isTrainerBattleIntroVisible = isTrainerBattleIntroVisible;
+
 function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = false): void {
   // 2026/12/04 追加(全面点検): フィールドの近接確認ダイアログ(ボスゲート/いやしのいずみ/
   // 学びの回廊/偽の出口など)を開いた直後に敵と接触すると、確認が開いたまま戦闘が始まる
@@ -1393,6 +1538,8 @@ function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = fals
   // skill-banner/skill-burstと同じ「前の戦闘の演出が残る」不具合がskill-cutinにも
   // そのまま起きていた(戦闘開始直後にバー・アイコン枠だけが一瞬/居座って見える)。
   if (skillCutinEl) skillCutinEl.classList.remove('show', 'big', 'boss', 'phase2');
+  // 2026/12/07 追加: トレーナー戦の開始演出も前の戦闘から残さない
+  hideTrainerBattleIntro();
   if (damagePopupContainer) damagePopupContainer.innerHTML = ''; // 表示待ちのダメージ数値も持ち越さない
   // ステージ4・9はボス戦だけ、タケオが一時的にゲスト参戦する
   // (2026/07/28 追加、2026/08/06 修正: ステージ9のカニロード戦にも対応)
@@ -1496,7 +1643,9 @@ function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = fals
   if (battleTitleEl) {
     // 2026/12/03 追加(df): 迷宮のトレーナー戦は、トレーナーの名前で勝負をしかけてきたと出す
     battleTitleEl.textContent = (enemy as any).isSeaEncounter
-      ? `てき船が あらわれた！ ${enemy.type.name} たち`
+      ? ((enemy as any).isBigSeaShip
+        ? `でかい船が あらわれた！ ${enemy.type.name} たち`
+        : `てき船が あらわれた！ ${enemy.type.name} たち`)
       : (enemy as any).isTrainerBattle
       ? `トレーナーの${(enemy as any).trainerName || ''}が 勝負を しかけてきた！`
       : enemy.isBoss
@@ -1584,6 +1733,8 @@ function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = fals
   if (typeof window.setBattleCameraMode === 'function') window.setBattleCameraMode('action');
   // 入場ズームイン演出
   if (!deferRoundStart && typeof window.triggerEnemyEnterAnimation === 'function') window.triggerEnemyEnterAnimation();
+  // 2026/12/07 追加: トレーナー戦だけ、アイコン+「バトル！」の開始演出を出す
+  if (shouldShowTrainerBattleIntro(enemy)) showTrainerBattleIntro(enemy);
   updateHpBar();
   updateAllyHpList();
   updateBattleHeader();

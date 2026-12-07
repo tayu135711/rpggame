@@ -858,7 +858,7 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
     log(`<span style="color:var(--blue);">${escapeHtml(fighter.name)}が てきの こうげきを ひきつけた！</span>`);
   }
   // 2026/12/07 仕様変更: 単体デバフの対象もコマンド選択時の控えで決める(味方対象の補助は対象外)
-  const enemy = resolveCommandTarget(lockedTarget);
+  const enemy = (typeof resolveCommandTarget === 'function' ? resolveCommandTarget(lockedTarget) : ((typeof window.currentEnemy === 'function') ? window.currentEnemy() : null));
   // 2026/12/06 追加(宝箱見直し Phase 3): 専用装備の上乗せ (あんこの手裏剣=こんらん率、
   // もちもちお守り=デバフ命中率) を反映した技のコピー。以後のデバフ判定はこのコピーで回す
   // (元の skill 定義や表示は変えない)。
@@ -985,7 +985,7 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
     return;
   }
   // 2026/12/07 仕様変更: コマンド選択時に控えた対象を攻撃する(倒れていたら次の生存敵へ)
-  const e = resolveCommandTarget(lockedTarget);
+  const e = (typeof resolveCommandTarget === 'function' ? resolveCommandTarget(lockedTarget) : ((typeof window.currentEnemy === 'function') ? window.currentEnemy() : null));
   if (!e) return;
   const skillElement: ElementKey = skill.effectElement || fighter.element || 'nature';
 
@@ -1643,7 +1643,7 @@ async function executeSingleAttack(fighter: Fighter, element: string | null, loc
 
 async function executeSingleAttackCore(fighter: Fighter, element: string | null, lockedTarget: BattleEnemy | null = null): Promise<void> {
   // 2026/12/07 仕様変更: コマンド選択時に控えた対象を攻撃する(倒れていたら次の生存敵へ)
-  const e = resolveCommandTarget(lockedTarget);
+  const e = (typeof resolveCommandTarget === 'function' ? resolveCommandTarget(lockedTarget) : ((typeof window.currentEnemy === 'function') ? window.currentEnemy() : null));
   if (!e) return;
 
   const preImpairment = (typeof window.checkFreshnessImpairment === 'function') ? window.checkFreshnessImpairment(fighter) : null;
@@ -1823,7 +1823,7 @@ window.executeConfusedAllyAttack = executeConfusedAllyAttack;
 async function executeMagicForkAttack(fighter: Fighter, lockedTarget: BattleEnemy | null = null): Promise<void> {
   const FORK_BASE_MULT = 1.6; // 通常こうげき(倍率1.0相当)より明確に強くする基礎倍率
   // 2026/12/07 仕様変更: コマンド選択時に控えた対象を攻撃する(倒れていたら次の生存敵へ)
-  const e = resolveCommandTarget(lockedTarget);
+  const e = (typeof resolveCommandTarget === 'function' ? resolveCommandTarget(lockedTarget) : ((typeof window.currentEnemy === 'function') ? window.currentEnemy() : null));
   if (!e) return;
 
   const preImpairment = (typeof window.checkFreshnessImpairment === 'function') ? window.checkFreshnessImpairment(fighter) : null;
@@ -2174,6 +2174,39 @@ function runTrainerVictory(e: any): void {
 window.runTrainerVictory = runTrainerVictory;
 
 /**
+ * 2026/12/07 追加(ステージ2もち兵隊): イベント敵(eventStoryKey付き)に勝ったときの記録。
+ * 以前は接触した時点でフラグを立てていたが、強制戦闘イベントでは
+ * 「勝ったら再発生しない／逃走・全滅では再発生する」にするため、勝利時に立てる。
+ * 同じイベントのフィールド敵(突進してきた仲間)も一緒に取り除く。
+ * 捕獲で全員制した場合も勝利として扱う(呼び出し側の両経路から呼ぶ)。
+ */
+function markEventBattleVictory(e: any): void {
+  const key = e && (e as any).eventStoryKey;
+  if (!key) return;
+  if (typeof window.storyFlags !== 'undefined') {
+    window.storyFlags[key] = true;
+    if (typeof window.saveGame === 'function') window.saveGame(false);
+  }
+  try {
+    if (typeof enemies !== 'undefined' && Array.isArray(enemies)) {
+      enemies.forEach((fe: any) => {
+        if (fe && fe.alive && fe.eventStoryKey === key) {
+          fe.alive = false;
+          fe.chargeToPlayer = false;
+          if (fe.mesh && typeof window.scene !== 'undefined' && window.scene) {
+            window.scene.remove(fe.mesh);
+            // フィールド敵の後片付けは clearStageObjects と同じ disposeStageGeometry にそろえる
+            if (typeof disposeStageGeometry === 'function') disposeStageGeometry(fe.mesh);
+            else if (typeof window.disposeModel === 'function') window.disposeModel(fe.mesh);
+          }
+        }
+      });
+    }
+  } catch (err) { /* フィールド敵の片付けに失敗しても勝利記録は残す */ }
+}
+window.markEventBattleVictory = markEventBattleVictory;
+
+/**
  * ボスを倒した/つかまえた直後の共通シーケンス。
  */
 function runBossVictorySequence(captured: boolean): void {
@@ -2482,6 +2515,8 @@ function handleEnemyDefeated(e: BattleEnemy): void {
   } else {
     // 2026/12/06 追加: 海上戦闘の勝利を控える (敵船は戦闘終了後に沈む)
     if ((e as any).isSeaEncounter && typeof window !== 'undefined' && typeof (window as any).onSeaBattleVictory === 'function') (window as any).onSeaBattleVictory(false);
+    // 2026/12/07 追加(ステージ2もち兵隊): イベント敵の勝利を記録する(再発生しないように)
+    markEventBattleVictory(e);
     battleScopedTimeout(() => showPostBattlePopups(endBattle), 900);
   }
 }
@@ -2492,7 +2527,7 @@ function handleEnemyDefeated(e: BattleEnemy): void {
  *  という香りの説明とも一致させるため、再挑戦では香りの倍率も付けない)。 */
 async function executeCapture(isInsuranceRetry: boolean = false, lockedTarget: BattleEnemy | null = null): Promise<void> {
   // 2026/12/07 仕様変更: コマンド選択時に控えた対象へ投げる(倒れていたら次の生存敵へ)
-  const e = resolveCommandTarget(lockedTarget);
+  const e = (typeof resolveCommandTarget === 'function' ? resolveCommandTarget(lockedTarget) : ((typeof window.currentEnemy === 'function') ? window.currentEnemy() : null));
   if (!e) return;
   // ステージ1のボスは最初のクリアでは捕獲不可。UIを経由しない呼び出しからも守る。
   if (e.type && (e.type.uncatchable || (currentStageNo === 1 && e.isBoss))) return;
@@ -2667,6 +2702,8 @@ async function executeCapture(isInsuranceRetry: boolean = false, lockedTarget: B
     } else {
       // 2026/12/06 追加: 海上戦闘を捕獲で制した場合は、敵船は沈まずに離脱する
       if ((e as any).isSeaEncounter && typeof window !== 'undefined' && typeof (window as any).onSeaBattleVictory === 'function') (window as any).onSeaBattleVictory(true);
+      // 2026/12/07 追加(ステージ2もち兵隊): 捕獲で制した場合もイベント勝利として記録する
+      markEventBattleVictory(e);
       battleScopedTimeout(() => showPostBattlePopups(endBattle), 900);
     }
   } else {
@@ -3052,8 +3089,17 @@ if (btnRun) {
     // isBoss=false の standGuard 配置のため判定から漏れていた。battle-scene.ts の
     // ボス種別判定(isBoss || isGuardBoss || isExBoss)と同じ「ボス級」の考え方にそろえる。
     // EXボスは spawnBoss 経由で isBoss=true になるため、従来どおり対象になる。
-    if (e.isBoss || e.isGuardBoss || (battleState && Array.isArray(battleState.enemies)
-        && battleState.enemies.some((en: any) => en && (en.isBoss || en.isGuardBoss) && en.hp > 0))) {
+    // 2026/12/07 追加(ステージ2もち兵隊): fleeableEvent の衛兵ボスは例外で逃走できる。
+    // 強制戦闘だが、逃げたら2階へ入り直したときに再びイベントが起きる仕様のため。
+    // 生存中のボス級が全員 fleeableEvent のときだけ逃走を許す(本物のボスが混ざれば従来どおり不可)。
+    const fleeBlockers: any[] = [];
+    if (e && (e.isBoss || e.isGuardBoss)) fleeBlockers.push(e);
+    if (battleState && Array.isArray(battleState.enemies)) {
+      battleState.enemies.forEach((en: any) => {
+        if (en && (en.isBoss || en.isGuardBoss) && en.hp > 0 && en !== e) fleeBlockers.push(en);
+      });
+    }
+    if (fleeBlockers.some((en: any) => !en.fleeableEvent)) {
       log('ボスからは にげられない！');
       await wait(1000);
       if (!battleState) return;

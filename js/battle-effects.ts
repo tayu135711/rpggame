@@ -2935,7 +2935,7 @@ function spawnImpactDust(mesh: BattleObject3DLike, strength: number = 1): void {
 }
 
 // 2026/12/03 追加: おにぎりロード(巨大ボス)のダメージ反応の判定値。
-// 最大HPの5%(=7150なら358)以上のダメージでのけぞり、それ未満では びくともしない。
+// 最大HPの5%(=6000なら300)以上のダメージでのけぞり、それ未満では びくともしない。
 const ONIGIRI_LORD_FLINCH_RATIO = 0.05;
 const ONIGIRI_LORD_STOIC_FLINCH = 0.12; // 小さいダメージのひるみ倍率(ほぼ動かない)
 const ONIGIRI_LORD_RECOIL_FLINCH = 1.25; // 大きいダメージのひるみ倍率(通常より大きくのけぞる)

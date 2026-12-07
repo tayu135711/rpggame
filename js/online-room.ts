@@ -1,4 +1,5 @@
-const PVP_VERSION = 1;
+// 2026/12/07: 補助技対応で技データの形式が変わったため 2 に上げた (旧版とは対戦できない)
+const PVP_VERSION = 2;
 const PVP_TIMEOUT_MS = 60_000;
 const PVP_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
@@ -25,6 +26,13 @@ const PVP_CAP_MAX_MP = 400;
 const PVP_CAP_SKILL_COUNT = 4;
 const PVP_CAP_SKILL_DMG_MULT = 5;
 const PVP_CAP_SKILL_MP_COST = 100;
+/* 補助技の数値上限 (2026/12/07 追加)。正規の技定義の実測最大に余裕を持たせた値:
+   回復・蘇生割合は最大1.0、バフ倍率は最大で攻撃1.4/速さ1.5/防御0.5(被ダメ倍率)、
+   デバフ倍率は0.5〜0.7、持続は最大5ターン、毒は最大HPの6%/ターン */
+const PVP_CAP_SKILL_PCT = 1;
+const PVP_CAP_SKILL_BUFF_MULT = 3;
+const PVP_CAP_SKILL_TURNS = 10;
+const PVP_CAP_SKILL_POISON_PCT = 0.5;
 /** 対戦のはじめの背景(通常戦闘のステージ番号。1 = ケーキのしま) */
 const PVP_DEFAULT_BG_STAGE = 1;
 
@@ -84,6 +92,8 @@ let pvpSkillMeta: Array<Map<string, PvpSkillMeta>> = [];
 /** とくぎパネルを開いている味方の番号と、パネル内で選んでいる技の番号 (閉じている間は null) */
 let pvpSkillPanelFighter: number | null = null;
 let pvpSkillPanelChoice = 0;
+/** 味方対象の技 (単体回復・単体バフ・単体蘇生) の対象を選んでいる最中の情報 (2026/12/07) */
+let pvpAllyTargetPick: { skillId: string; mode: 'ally' | 'fainted' } | null = null;
 let pvpBgStage = PVP_DEFAULT_BG_STAGE;
 
 const pvpOverlay = document.getElementById('pvp-room-overlay') as HTMLDivElement | null;
@@ -255,6 +265,7 @@ function pvpReset(): void {
   pvpResolving = false;
   pvpCmdOrder = [];
   pvpCmdPicked = [];
+  pvpAllyTargetPick = null;
   pvpTargetIdx = null;
   pvpOwnMeta = [];
   pvpSkillMeta = [];
@@ -338,6 +349,33 @@ function pvpWholeHp(hp: number, maxHp: number): number {
   return Math.max(1, Math.min(Math.max(1, Math.round(maxHp)), Math.round(hp)));
 }
 
+/** 通常戦闘の技定義から、対戦での対象の決まり方を導出する (通常戦闘の対象ラベルと同じ考え方) */
+function pvpSkillTargetMode(skill: SkillDef): PvpTargetMode {
+  switch (skill.role) {
+    case 'attack': return 'enemy'; // 全体攻撃も対戦では単体が仕様
+    case 'debuff': return skill.target === 'all' ? 'enemyAll' : 'enemy';
+    case 'heal': return skill.target === 'single' ? 'ally' : 'allyAll';
+    case 'buff': return skill.target === 'single' ? 'ally' : 'allyAll';
+    case 'revive': return skill.reviveAll ? 'faintedAll' : 'fainted';
+    case 'taunt': return 'self';
+    default: return 'enemy';
+  }
+}
+
+/** 対戦の対象モードの表示ラベル (とくぎパネル用。通常戦闘の getSkillTargetLabel と同じ文言) */
+function pvpTargetModeLabel(mode: PvpTargetMode): string {
+  switch (mode) {
+    case 'enemy': return '敵1体';
+    case 'enemyAll': return '敵全体';
+    case 'ally': return '味方1体';
+    case 'allyAll': return '味方全体';
+    case 'fainted': return 'たおれた味方1体';
+    case 'faintedAll': return 'たおれた味方全員';
+    case 'self': return '自分';
+    default: return '敵1体';
+  }
+}
+
 function pvpBuildLocalTeam(): PvpTeam {
   if (typeof getPlayerFighters !== 'function' || typeof getFreshnessEffects !== 'function') {
     throw new Error('パーティ情報を読み込めませんでした。ゲームを再読み込みしてください。');
@@ -356,8 +394,15 @@ function pvpBuildLocalTeam(): PvpTeam {
     const pvpSkills: PvpSkill[] = [];
     const meta = new Map<string, PvpSkillMeta>();
     const addSkill = (candidate: SkillDef | null): void => {
-      if (!candidate || candidate.role !== 'attack') return;
+      if (!candidate) return;
       if (pvpSkills.some((entry) => entry.id === candidate.name)) return;
+      // 2026/12/07 変更 (補助技対応): 回復・バフ・デバフ・蘇生・挑発も対戦に持ち込む。
+      // 数値は通常戦闘の技定義そのままで、新しい数値は作らない。
+      // 装備由来の上乗せ (回復量アップ・足止めのねばり等) は対戦には持ち込まない
+      // (特技変更装備を除外する getFighterSkillInfoForPvp と同じ扱い)。
+      const num = (value: number | undefined): number | undefined => (
+        typeof value === 'number' && Number.isFinite(value) ? value : undefined
+      );
       pvpSkills.push({
         id: candidate.name,
         name: candidate.name,
@@ -365,19 +410,40 @@ function pvpBuildLocalTeam(): PvpTeam {
         dmgMult: typeof candidate.dmgMult === 'number' ? candidate.dmgMult : 1,
         critChance: typeof candidate.critChance === 'number' ? candidate.critChance : 0,
         mpCost: candidate.mpCost || 0,
+        role: candidate.role,
+        targetMode: pvpSkillTargetMode(candidate),
+        healPct: num(candidate.healPct),
+        revivePct: num(candidate.revivePct),
+        atkBuffMult: num(candidate.atkBuffMult),
+        defBuffMult: num(candidate.defBuffMult),
+        spdBuffMult: num(candidate.spdBuffMult),
+        critBuffPct: num(candidate.critBuffPct),
+        buffTurns: num(candidate.buffTurns),
+        atkDebuffMult: num(candidate.atkDebuffMult),
+        debuffTurns: num(candidate.debuffTurns),
+        hitRate: num(candidate.hitRate),
+        bindTarget: candidate.bindTarget ? true : undefined,
+        tauntTurns: num(candidate.tauntTurns),
+        selfDefBuffMult: num(candidate.selfDefBuffMult),
+        confuseChance: num(candidate.confuseChance),
+        confuseTurns: num(candidate.confuseTurns),
+        angerChance: num(candidate.angerChance),
+        angerTurns: num(candidate.angerTurns),
+        glareChance: num(candidate.glareChance),
+        glareTurns: num(candidate.glareTurns),
+        poisonChance: num(candidate.poisonChance),
+        poisonTurns: num(candidate.poisonTurns),
+        poisonPct: num(candidate.poisonPct),
+        cleanseSelf: candidate.cleanseSelf ? true : undefined,
       });
       meta.set(candidate.name, { desc: candidate.desc || '', aoe: Boolean(candidate.aoe) });
     };
     if (skillUnlocked) {
       addSkill(skill);
       // 2026/12/05 追加 (対戦監査): ボス級の仲間の第2のとくぎ (属性とくぎ) も対戦に持ち込む。
-      // 通常戦闘では 2026/12/04 から「とくぎ」パネルで ひっさつ/属性とくぎ を選べるが、
-      // 対戦は第1のとくぎしか読み込んでいなかった。
-      // ただし対戦に持ち込めるのは attack ロールの技だけという既存の規則はそのまま:
-      // 属性とくぎのうち攻撃系は火属性 (だいばくはつ) だけで、水=回復/自然=バフ/
-      // 闇=デバフ/光=復活 は、他の仲間の支援技と同じく対戦には存在しない設計。
-      // また必殺技などの全体攻撃 (aoe) も、対戦では単体扱いが仕様 (pvp-battle.ts は
-      // 単体攻撃しか計算しない)。数値や対象範囲は通常戦闘から変えていない。
+      // 2026/12/07 変更: 攻撃系 (火) だけでなく、水=回復/自然=バフ/闇=デバフ/光=復活 の
+      // 属性とくぎも使えるようになった。必殺技などの全体攻撃 (aoe) は、対戦では
+      // 単体扱いが仕様のまま (pvp-battle.ts は攻撃技を単体で計算する)。
       const second = typeof window.getFighterSecondSkillInfo === 'function'
         ? window.getFighterSecondSkillInfo(fighter) : null;
       addSkill(second);
@@ -487,6 +553,23 @@ function pvpReadRemoteTeam(value: unknown): PvpTeam {
       throw new Error('相手のキャラクター情報が正しくありません。');
     }
     const skills = entry.skills.map((rawSkill): PvpSkill => {
+      // 補助技の数値も上限チェックする (2026/12/07)。未設定の数値は undefined のまま通す。
+      const optNum = (value: unknown, min: number, max: number): number | undefined => {
+        if (value === undefined) return undefined;
+        if (!Number.isFinite(value) || Number(value) < min || Number(value) > max) {
+          throw new Error('相手の技情報が正しくありません。');
+        }
+        return Number(value);
+      };
+      const optTurns = (value: unknown): number | undefined => {
+        const turns = optNum(value, 0, PVP_CAP_SKILL_TURNS);
+        return turns === undefined ? undefined : Math.floor(turns);
+      };
+      const optFlag = (value: unknown): boolean | undefined => {
+        if (value === undefined) return undefined;
+        if (typeof value !== 'boolean') throw new Error('相手の技情報が正しくありません。');
+        return value ? true : undefined;
+      };
       if (!pvpIsRecord(rawSkill) || typeof rawSkill.id !== 'string' || typeof rawSkill.name !== 'string'
           || typeof rawSkill.element !== 'string' || !Number.isFinite(rawSkill.dmgMult)
           || !Number.isFinite(rawSkill.critChance) || !Number.isFinite(rawSkill.mpCost)
@@ -497,6 +580,19 @@ function pvpReadRemoteTeam(value: unknown): PvpTeam {
           || Number(rawSkill.mpCost) > PVP_CAP_SKILL_MP_COST) {
         throw new Error('相手の技情報が正しくありません。');
       }
+      // 役割と対象モードの組み合わせは正規の導出 (pvpSkillTargetMode) と同じ範囲だけ通す
+      const roleModes: Record<string, string[]> = {
+        attack: ['enemy'],
+        debuff: ['enemy', 'enemyAll'],
+        heal: ['ally', 'allyAll'],
+        buff: ['ally', 'allyAll'],
+        revive: ['fainted', 'faintedAll'],
+        taunt: ['self'],
+      };
+      if (typeof rawSkill.role !== 'string' || typeof rawSkill.targetMode !== 'string'
+          || !roleModes[rawSkill.role]?.includes(rawSkill.targetMode)) {
+        throw new Error('相手の技情報が正しくありません。');
+      }
       return {
         id: rawSkill.id,
         name: rawSkill.name,
@@ -504,6 +600,31 @@ function pvpReadRemoteTeam(value: unknown): PvpTeam {
         dmgMult: Number(rawSkill.dmgMult),
         critChance: Number(rawSkill.critChance),
         mpCost: Number(rawSkill.mpCost),
+        role: rawSkill.role as PvpSkillRole,
+        targetMode: rawSkill.targetMode as PvpTargetMode,
+        healPct: optNum(rawSkill.healPct, 0, PVP_CAP_SKILL_PCT),
+        revivePct: optNum(rawSkill.revivePct, 0, PVP_CAP_SKILL_PCT),
+        atkBuffMult: optNum(rawSkill.atkBuffMult, 0.1, PVP_CAP_SKILL_BUFF_MULT),
+        defBuffMult: optNum(rawSkill.defBuffMult, 0.1, 2),
+        spdBuffMult: optNum(rawSkill.spdBuffMult, 0.1, PVP_CAP_SKILL_BUFF_MULT),
+        critBuffPct: optNum(rawSkill.critBuffPct, 0, 1),
+        buffTurns: optTurns(rawSkill.buffTurns),
+        atkDebuffMult: optNum(rawSkill.atkDebuffMult, 0.1, 1),
+        debuffTurns: optTurns(rawSkill.debuffTurns),
+        hitRate: optNum(rawSkill.hitRate, 0, 1),
+        bindTarget: optFlag(rawSkill.bindTarget),
+        tauntTurns: optTurns(rawSkill.tauntTurns),
+        selfDefBuffMult: optNum(rawSkill.selfDefBuffMult, 0.1, 2),
+        confuseChance: optNum(rawSkill.confuseChance, 0, 1),
+        confuseTurns: optTurns(rawSkill.confuseTurns),
+        angerChance: optNum(rawSkill.angerChance, 0, 1),
+        angerTurns: optTurns(rawSkill.angerTurns),
+        glareChance: optNum(rawSkill.glareChance, 0, 1),
+        glareTurns: optTurns(rawSkill.glareTurns),
+        poisonChance: optNum(rawSkill.poisonChance, 0, 1),
+        poisonTurns: optTurns(rawSkill.poisonTurns),
+        poisonPct: optNum(rawSkill.poisonPct, 0, PVP_CAP_SKILL_POISON_PCT),
+        cleanseSelf: optFlag(rawSkill.cleanseSelf),
       };
     });
     return {
@@ -761,8 +882,36 @@ function pvpCreateAllyCard(fighter: PvpFighter, idx: number, active: boolean): H
   apRow.append(apLabel, apOuter, apValue);
 
   body.append(name, hpRow, apRow);
+  const badges = pvpStatusBadges(fighter);
+  if (badges.length > 0) {
+    const status = document.createElement('div');
+    status.className = 'ally-card-status';
+    status.textContent = badges.join(' ');
+    body.appendChild(status);
+  }
+  if (pvpAllyTargetPick) {
+    const eligible = pvpAllyTargetPick.mode === 'ally' ? fighter.hp > 0 : fighter.hp <= 0;
+    if (eligible) card.classList.add('pvp-targetable');
+  }
   card.append(left, body);
   return card;
+}
+
+/** カード・チップに出す状態表示 (バフ・デバフ・状態異常と残りターン) */
+function pvpStatusBadges(fighter: PvpFighter): string[] {
+  const badges: string[] = [];
+  if ((fighter.atkBuffTurns || 0) > 0) badges.push(`攻↑${fighter.atkBuffTurns}`);
+  if ((fighter.defBuffTurns || 0) > 0) badges.push(`守↑${fighter.defBuffTurns}`);
+  if ((fighter.spdBuffTurns || 0) > 0) badges.push(`速↑${fighter.spdBuffTurns}`);
+  if ((fighter.critBuffTurns || 0) > 0) badges.push(`会心↑${fighter.critBuffTurns}`);
+  if ((fighter.atkDebuffTurns || 0) > 0) badges.push(`攻↓${fighter.atkDebuffTurns}`);
+  if ((fighter.tauntTurns || 0) > 0) badges.push(`挑発中${fighter.tauntTurns}`);
+  if (fighter.bound) badges.push('足止め');
+  if ((fighter.confuseTurns || 0) > 0) badges.push(`こんらん${fighter.confuseTurns}`);
+  if ((fighter.angerTurns || 0) > 0) badges.push(`おこり${fighter.angerTurns}`);
+  if ((fighter.glareTurns || 0) > 0) badges.push(`にらみ${fighter.glareTurns}`);
+  if ((fighter.dotTurns || 0) > 0) badges.push(`どく${fighter.dotTurns}`);
+  return badges;
 }
 
 function pvpRenderAllyCards(): void {
@@ -805,6 +954,14 @@ function pvpRenderEnemyRow(): void {
     inner.style.width = `${Math.round(Math.min(1, ratio) * 100)}%`;
     outer.appendChild(inner);
     chip.append(name, outer);
+    const badges = pvpStatusBadges(fighter);
+    if (badges.length > 0) {
+      const status = document.createElement('div');
+      status.className = 'enemy-target-status';
+      status.textContent = badges.join(' ');
+      chip.appendChild(status);
+      chip.title += ` / ${badges.join(' ')}`;
+    }
     return chip;
   }));
 }
@@ -843,8 +1000,34 @@ function pvpBeginCommands(): void {
     if (fighter.hp > 0) pvpCmdOrder.push(idx);
   });
   pvpCmdPicked = [];
+  pvpAllyTargetPick = null;
   pvpEnsureTarget();
+  pvpAutoPickForced();
   pvpUpdateCommandUI();
+}
+
+/**
+ * 指示できない味方の行動を自動で決める (2026/12/07 補助技対応)。
+ * 足止め・にらみ中は行動自体が飛ぶので仮の「ぼうぎょ」を入れ (解決側で構えも取らない)、
+ * おこり中は通常攻撃を入れる (対象と倍率は解決側で通常戦闘と同じに決まる)。
+ */
+function pvpAutoPickForced(): void {
+  if (!pvpBattleState) return;
+  while (pvpCmdPicked.length < pvpCmdOrder.length) {
+    const idx = pvpCmdOrder[pvpCmdPicked.length]!;
+    const fighter = pvpBattleState[pvpOwnSide()].fighters[idx]!;
+    if (fighter.bound || (fighter.glareTurns || 0) > 0) {
+      pvpCmdPicked.push({ fighterIdx: idx, type: 'defend' });
+      continue;
+    }
+    if ((fighter.angerTurns || 0) > 0) {
+      const target = pvpEnsureTarget();
+      if (target === null) break;
+      pvpCmdPicked.push({ fighterIdx: idx, type: 'attack', targetIdx: target });
+      continue;
+    }
+    break;
+  }
 }
 
 function pvpUpdateCommandUI(): void {
@@ -859,9 +1042,9 @@ function pvpUpdateCommandUI(): void {
   // とくぎパネルは「開いたときの行動キャラ」専用。行動キャラが移ったり操作がロックされたら閉じる
   if (pvpSkillPanelFighter !== null && pvpSkillPanelFighter !== activeIdx) pvpCloseSkillPanel();
 
-  if (attack) attack.disabled = !fighter || !hasTarget;
-  if (defend) defend.disabled = !fighter;
-  if (back) back.disabled = pvpIsLocked() || pvpCmdPicked.length === 0;
+  if (attack) attack.disabled = !fighter || !hasTarget || !!pvpAllyTargetPick;
+  if (defend) defend.disabled = !fighter || !!pvpAllyTargetPick;
+  if (back) back.disabled = pvpIsLocked() || (pvpCmdPicked.length === 0 && !pvpAllyTargetPick);
   if (skillButton) {
     const skillTextEl = document.getElementById('skill-text');
     const badgeEl = document.getElementById('skill-element-badge');
@@ -879,7 +1062,8 @@ function pvpUpdateCommandUI(): void {
         : `${skill.name} (消費MP: ${skill.mpCost})`;
       // 2026/12/05 変更: ボタンはパネルを開く役目になったので、どれか1つでも使える技があれば押せる
       // (足りない技はパネル側の「つかう」が押せなくなる。通常戦闘のパネルと同じ)
-      skillButton.disabled = !fighter.skills.some((entry) => fighter.mp >= entry.mpCost) || !hasTarget;
+      // 2026/12/07 変更: 味方対象の補助技は敵の対象が無くても使えるため、敵対象の有無では止めない
+      skillButton.disabled = !fighter.skills.some((entry) => fighter.mp >= entry.mpCost);
     } else {
       skillButton.className = `btn cmd skill-btn mp-short element-${fighter?.element || 'normal'}`;
       if (badgeEl) badgeEl.textContent = '🔒';
@@ -889,8 +1073,13 @@ function pvpUpdateCommandUI(): void {
     }
   }
 
-  if (fighter) {
-    pvpActionStatus(`「${fighter.name}」は どうする？`);
+  if (fighter && pvpAllyTargetPick) {
+    pvpActionStatus(pvpAllyTargetPick.mode === 'fainted'
+      ? 'だれを ふっかつさせる？'
+      : 'だれに つかう？', 'support');
+  } else if (fighter) {
+    const confuseNote = (fighter.confuseTurns || 0) > 0 ? '（こんらん中）' : '';
+    pvpActionStatus(`「${fighter.name}」は どうする？${confuseNote}`);
   } else if (pvpLocalActions) {
     pvpActionStatus('あいての選択を まっています…', 'support');
   }
@@ -913,6 +1102,7 @@ function pvpChooseAction(type: PvpActionType): void {
     pvpCmdPicked.push({ fighterIdx: idx, type: 'attack', targetIdx: target });
   }
   pvpCloseSkillPanel();
+  pvpAutoPickForced();
   if (pvpCmdPicked.length >= pvpCmdOrder.length) pvpSubmitCommands();
   else pvpUpdateCommandUI();
 }
@@ -928,6 +1118,8 @@ function pvpCloseSkillPanel(): void {
 function pvpToggleSkillPanel(): void {
   const idx = pvpActiveFighterIdx();
   if (idx === null || !pvpBattleState) return;
+  // 味方対象を選んでいる最中は、とくぎボタンで対象選びを取り消してパネルへ戻る
+  if (pvpAllyTargetPick) pvpAllyTargetPick = null;
   if (pvpSkillPanelFighter === idx) { pvpCloseSkillPanel(); return; }
   const fighter = pvpBattleState[pvpOwnSide()].fighters[idx];
   if (!fighter || fighter.skills.length === 0) return;
@@ -946,12 +1138,23 @@ function pvpRenderSkillPanel(): void {
   const meta = pvpSkillMeta[pvpSkillPanelFighter]?.get(skill.id);
   if (pvpSkillPanelName) pvpSkillPanelName.textContent = skill.name;
   if (pvpSkillPanelDesc) {
-    // 対戦の技はすべて単体攻撃。全体攻撃の技も対戦では単体が仕様なので、その旨を注記する
-    const aoeNote = meta?.aoe ? ' ※対戦では てき1体が 対象だよ' : '';
-    pvpSkillPanelDesc.textContent = `${meta?.desc || ''}${aoeNote}【対象：敵1体】`;
+    // 全体攻撃の技は対戦では単体が仕様なので、その旨を注記する (攻撃技だけ)
+    const aoeNote = skill.role === 'attack' && meta?.aoe ? ' ※対戦では てき1体が 対象だよ' : '';
+    // ターン数のある補助技は通常戦闘のパネルと同じ注記を付ける (足止めは数え方が違うので除く)
+    const countsCastTurn = !skill.bindTarget && !!(skill.buffTurns || skill.debuffTurns || skill.tauntTurns);
+    const turnNote = countsCastTurn ? ' ※つかったターンも 数えるよ' : '';
+    pvpSkillPanelDesc.textContent = `${meta?.desc || ''}${aoeNote}${turnNote}【対象：${pvpTargetModeLabel(skill.targetMode)}】`;
   }
   if (pvpSkillPanelMp) pvpSkillPanelMp.textContent = `ひつようMP: ${skill.mpCost} (のこりMP: ${Math.floor(fighter.mp)})`;
-  if (pvpSkillUseButton) pvpSkillUseButton.disabled = fighter.mp < skill.mpCost;
+  if (pvpSkillUseButton) {
+    // 蘇生は復活できる味方がいないと使えない (通常戦闘の対象選択と同じ)。
+    // 敵対象の技は狙える敵がいないと使えない。
+    const ownFighters = pvpBattleState[pvpOwnSide()].fighters;
+    const noReviveTarget = (skill.targetMode === 'fainted' || skill.targetMode === 'faintedAll')
+      && !ownFighters.some((entry) => entry.hp <= 0);
+    const noEnemyTarget = skill.targetMode === 'enemy' && pvpEnsureTarget() === null;
+    pvpSkillUseButton.disabled = fighter.mp < skill.mpCost || noReviveTarget || noEnemyTarget;
+  }
   if (!pvpSkillPanelList) return;
   if (fighter.skills.length < 2) {
     pvpSkillPanelList.replaceChildren();
@@ -989,17 +1192,61 @@ function pvpUseSelectedSkill(): void {
   const fighter = pvpBattleState[pvpOwnSide()].fighters[idx];
   const skill = fighter?.skills[pvpSkillPanelChoice] || fighter?.skills[0];
   if (!fighter || !skill || fighter.mp < skill.mpCost) return;
-  const target = pvpEnsureTarget();
-  if (target === null) return;
-  pvpCmdPicked.push({ fighterIdx: idx, type: 'skill', targetIdx: target, skillId: skill.id });
+  // 味方1体・たおれた味方1体が対象の技は、カードをタップして対象を選ぶ
+  if (skill.targetMode === 'ally' || skill.targetMode === 'fainted') {
+    pvpAllyTargetPick = { skillId: skill.id, mode: skill.targetMode };
+    pvpCloseSkillPanel();
+    pvpUpdateCommandUI();
+    return;
+  }
+  if (skill.targetMode === 'enemy') {
+    const target = pvpEnsureTarget();
+    if (target === null) return;
+    pvpCmdPicked.push({ fighterIdx: idx, type: 'skill', targetIdx: target, skillId: skill.id });
+  } else {
+    pvpCmdPicked.push({ fighterIdx: idx, type: 'skill', skillId: skill.id });
+  }
   pvpCloseSkillPanel();
+  pvpAutoPickForced();
+  if (pvpCmdPicked.length >= pvpCmdOrder.length) pvpSubmitCommands();
+  else pvpUpdateCommandUI();
+}
+
+/** 味方対象の技の対象カードが選ばれたときの確定処理 */
+function pvpPickAllyTarget(targetIdx: number): void {
+  if (!pvpAllyTargetPick || !pvpBattleState) return;
+  const idx = pvpActiveFighterIdx();
+  if (idx === null) return;
+  const target = pvpBattleState[pvpOwnSide()].fighters[targetIdx];
+  if (!target) return;
+  if (pvpAllyTargetPick.mode === 'ally' ? target.hp <= 0 : target.hp > 0) return;
+  pvpCmdPicked.push({ fighterIdx: idx, type: 'skill', targetIdx, skillId: pvpAllyTargetPick.skillId });
+  pvpAllyTargetPick = null;
+  pvpAutoPickForced();
   if (pvpCmdPicked.length >= pvpCmdOrder.length) pvpSubmitCommands();
   else pvpUpdateCommandUI();
 }
 
 function pvpUndoAction(): void {
-  if (pvpIsLocked() || pvpCmdPicked.length === 0) return;
-  pvpCmdPicked.pop();
+  if (pvpIsLocked()) return;
+  // 味方対象を選んでいる最中は、まず対象選びを取り消す
+  if (pvpAllyTargetPick) {
+    pvpAllyTargetPick = null;
+    pvpUpdateCommandUI();
+    return;
+  }
+  if (pvpCmdPicked.length === 0) return;
+  // 自動で決まった行動 (足止め・にらみ・おこり) は取り消しの対象にせず、
+  // その手前の手動の行動まで戻す
+  let removedManual = false;
+  while (pvpCmdPicked.length > 0 && !removedManual) {
+    const last = pvpCmdPicked[pvpCmdPicked.length - 1]!;
+    const lastFighter = pvpBattleState?.[pvpOwnSide()].fighters[last.fighterIdx];
+    const forced = !!lastFighter && (lastFighter.bound || (lastFighter.glareTurns || 0) > 0 || (lastFighter.angerTurns || 0) > 0);
+    pvpCmdPicked.pop();
+    if (!forced) removedManual = true;
+  }
+  pvpAutoPickForced();
   pvpUpdateCommandUI();
 }
 
@@ -1032,8 +1279,13 @@ function pvpOnBarClick(event: Event): void {
     else if (button.id === 'btn-cmd-back') pvpUndoAction();
     return;
   }
-  // 通常戦闘と同じく、行動中のキャラのカードをタップすると とくぎ(使えなければ こうげき)
   const card = target?.closest<HTMLElement>('.ally-card');
+  // 味方対象の技の対象選び中は、カードのタップで対象を確定する
+  if (pvpAllyTargetPick && card) {
+    pvpPickAllyTarget(Number(card.dataset.idx));
+    return;
+  }
+  // 通常戦闘と同じく、行動中のキャラのカードをタップすると とくぎ(使えなければ こうげき)
   if (card?.classList.contains('active')) {
     const skillButton = document.getElementById('btn-skill') as HTMLButtonElement | null;
     pvpChooseAction(skillButton && !skillButton.disabled ? 'skill' : 'attack');
@@ -1102,14 +1354,22 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<b
     }
 
     if (event.type === 'damage') {
-      const targetSide: PvpSide = event.side === 'parent' ? 'child' : 'parent';
+      const targetSide: PvpSide = event.targetSide ?? (event.side === 'parent' ? 'child' : 'parent');
       const targetTeam = targetSide === 'parent' ? pvpBattleState.parent : pvpBattleState.child;
       const target = targetTeam.fighters[event.targetIdx!];
       if (!target) continue;
       const weakness = event.affinity! > 1 ? ' 効果ばつぐん！' : event.affinity! < 1 ? ' いまひとつ…' : '';
       const critical = event.critical ? ' 会心！' : '';
-      pvpAppendLog(`${fighter.name} の ${event.moveName}！ ${target.name} に ${event.damage} ダメージ。${critical}${weakness}`);
-      pvpActionStatus(`${fighter.name} の ${event.moveName}！`);
+      if (event.forced === 'confuse') {
+        pvpAppendLog(`${fighter.name} は こんらんして ${target === fighter ? '自分' : target.name} を こうげきした！ ${event.damage} のダメージ！`);
+        pvpActionStatus(`${fighter.name} は こんらんしている！`);
+      } else if (event.forced === 'anger') {
+        pvpAppendLog(`${fighter.name} は おこっている！ ${target.name} に ${event.damage} ダメージ。${critical}${weakness}`);
+        pvpActionStatus(`${fighter.name} は おこっている！`);
+      } else {
+        pvpAppendLog(`${fighter.name} の ${event.moveName}！ ${target.name} に ${event.damage} ダメージ。${critical}${weakness}`);
+        pvpActionStatus(`${fighter.name} の ${event.moveName}！`);
+      }
 
       const attackerModel = pvpModelForSide(event.side, event.fighterIdx);
       const targetModel = pvpModelForSide(targetSide, event.targetIdx!);
@@ -1162,6 +1422,169 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<b
       const model = pvpModelForSide(event.side, event.fighterIdx);
       window.triggerFaintEffect?.(model);
       if (!await pvpWaitForBattleTime(480, epoch)) return false;
+      continue;
+    }
+
+    if (event.type === 'skill') {
+      // 補助技の使用宣言。効果は続く heal/revive/buff/debuff イベントで見せる
+      pvpAppendLog(`${fighter.name} の ${event.moveName}！`);
+      pvpActionStatus(`${fighter.name} の ${event.moveName}！`);
+      const skill = fighter.skills.find((entry) => entry.name === event.moveName);
+      const model = pvpModelForSide(event.side, event.fighterIdx);
+      window.setBattleCameraMode?.('action');
+      if (typeof window.triggerSupportSkillMotion === 'function') {
+        window.triggerSupportSkillMotion(model, skill?.role || 'buff');
+      }
+      if (typeof window.spawnSupportSkillEffect === 'function') {
+        window.spawnSupportSkillEffect(model, skill?.element || fighter.element, skill?.role || 'buff');
+      }
+      if (pvpView && event.mpCost) {
+        const viewActor = pvpView[event.side].fighters[event.fighterIdx];
+        if (viewActor) viewActor.mp = Math.max(0, viewActor.mp - event.mpCost);
+        pvpRefreshHud();
+      }
+      if (!await pvpWaitForBattleTime(500, epoch)) return false;
+      window.setBattleCameraMode?.('room');
+      continue;
+    }
+
+    if (event.type === 'heal') {
+      const amount = event.amount || 0;
+      pvpAppendLog(amount > 0
+        ? `${fighter.name} の HPが ${amount} かいふくした！`
+        : `${fighter.name} の HPは まんたんだ！`);
+      pvpActionStatus(amount > 0 ? `${fighter.name} の HPが かいふくした！` : `${fighter.name} の HPは まんたんだ！`, 'support');
+      const model = pvpModelForSide(event.side, event.fighterIdx);
+      if (amount > 0 && typeof window.spawnHealEffect === 'function') {
+        window.spawnHealEffect(model, { color: 0x5be0ff });
+      }
+      if (amount > 0 && typeof window.triggerSupportTargetReaction === 'function') {
+        window.triggerSupportTargetReaction(model, 'heal');
+      }
+      if (amount > 0 && typeof window.SFX !== 'undefined' && typeof window.SFX.heal === 'function') window.SFX.heal();
+      if (pvpView) {
+        const viewTarget = pvpView[event.side].fighters[event.fighterIdx];
+        if (viewTarget) viewTarget.hp = Math.min(viewTarget.maxHp, viewTarget.hp + amount);
+        pvpRefreshHud();
+      }
+      if (!await pvpWaitForBattleTime(420, epoch)) return false;
+      continue;
+    }
+
+    if (event.type === 'revive') {
+      pvpAppendLog(`${fighter.name} が ふっかつした！`);
+      pvpActionStatus(`${fighter.name} が ふっかつした！`, 'support');
+      const model = pvpModelForSide(event.side, event.fighterIdx);
+      if (typeof window.triggerReviveVisual === 'function') window.triggerReviveVisual(model);
+      if (typeof window.triggerSupportTargetReaction === 'function') {
+        window.triggerSupportTargetReaction(model, 'revive');
+      }
+      if (pvpView) {
+        const viewTarget = pvpView[event.side].fighters[event.fighterIdx];
+        if (viewTarget) viewTarget.hp = event.amount || viewTarget.hp;
+        pvpRefreshHud();
+      }
+      if (!await pvpWaitForBattleTime(480, epoch)) return false;
+      continue;
+    }
+
+    if (event.type === 'buff' || event.type === 'debuff') {
+      const buffText: Record<string, string> = {
+        atk: `${fighter.name} の こうげき力が 上がった！`,
+        def: `${fighter.name} が かたくなった！`,
+        spd: `${fighter.name} が すばやくなった！`,
+        crit: `${fighter.name} の 会心率が 上がった！`,
+        taunt: `${fighter.name} が てきの こうげきを ひきつけた！`,
+        cleanse: `${fighter.name} の からだの へんかが もとにもどった！`,
+        atkDown: `${fighter.name} の こうげきりょくが さがった！`,
+        bind: `${fighter.name} は からみつかれて うごけなくなった！`,
+        confuse: `${fighter.name} は こんらんした！`,
+        anger: `${fighter.name} は おこった！ こうげき力が 上がった！`,
+        glare: `${fighter.name} は にらまれて うごけなくなった！`,
+        poison: `${fighter.name} は 「どく」状態になった！`,
+      };
+      const text = buffText[event.stat || ''] || `${fighter.name} に 効果があった！`;
+      pvpAppendLog(text);
+      pvpActionStatus(text, event.type === 'buff' ? 'support' : 'result');
+      const model = pvpModelForSide(event.side, event.fighterIdx);
+      if (typeof window.triggerSupportTargetReaction === 'function') {
+        window.triggerSupportTargetReaction(model, event.type === 'buff' ? 'buff' : 'debuff');
+      }
+      // 表示側の状態も合わせておく (バッジ表示用。ラウンド終了時に正しい状態へ置き換わる)
+      if (pvpView) {
+        const viewTarget = pvpView[event.side].fighters[event.fighterIdx];
+        const skill = pvpBattleState[event.side].fighters
+          .flatMap((entry) => entry.skills)
+          .find((entry) => entry.name === event.moveName)
+          || pvpBattleState[event.side === 'parent' ? 'child' : 'parent'].fighters
+            .flatMap((entry) => entry.skills)
+            .find((entry) => entry.name === event.moveName);
+        if (viewTarget && skill) {
+          if (event.stat === 'atk') { viewTarget.atkBuffMult = skill.atkBuffMult; viewTarget.atkBuffTurns = skill.buffTurns || 3; }
+          if (event.stat === 'def') { viewTarget.defBuffMult = skill.defBuffMult; viewTarget.defBuffTurns = skill.buffTurns || 3; }
+          if (event.stat === 'spd') { viewTarget.spdBuffMult = skill.spdBuffMult; viewTarget.spdBuffTurns = skill.buffTurns || 3; }
+          if (event.stat === 'crit') { viewTarget.critBuffPct = skill.critBuffPct; viewTarget.critBuffTurns = skill.buffTurns || 3; }
+          if (event.stat === 'taunt') {
+            viewTarget.tauntTurns = skill.tauntTurns || 0;
+            if (skill.selfDefBuffMult) { viewTarget.defBuffMult = skill.selfDefBuffMult; viewTarget.defBuffTurns = Math.max(viewTarget.defBuffTurns || 0, skill.tauntTurns || 0); }
+          }
+          if (event.stat === 'cleanse') { viewTarget.atkDebuffTurns = 0; viewTarget.atkDebuffMult = 1; viewTarget.bound = false; }
+          if (event.stat === 'atkDown') { viewTarget.atkDebuffMult = skill.atkDebuffMult; viewTarget.atkDebuffTurns = skill.debuffTurns || 2; }
+          if (event.stat === 'bind') viewTarget.bound = true;
+          if (event.stat === 'confuse') viewTarget.confuseTurns = skill.confuseTurns || 2;
+          if (event.stat === 'anger') viewTarget.angerTurns = skill.angerTurns || 2;
+          if (event.stat === 'glare') viewTarget.glareTurns = skill.glareTurns || 1;
+          if (event.stat === 'poison') { viewTarget.dotTurns = skill.poisonTurns || 3; viewTarget.dotPctPerTurn = skill.poisonPct || 0.06; }
+        }
+        pvpRefreshHud();
+      }
+      if (!await pvpWaitForBattleTime(300, epoch)) return false;
+      continue;
+    }
+
+    if (event.type === 'miss') {
+      const skill = fighter.skills.find((entry) => entry.name === event.moveName);
+      const text = skill?.role === 'heal'
+        ? '回復できる みかたが いなかった。'
+        : skill?.role === 'revive'
+          ? 'たおれている みかたは いなかった。'
+          : `${fighter.name} には きかなかった！`;
+      pvpAppendLog(text);
+      pvpActionStatus(text, 'support');
+      if (!await pvpWaitForBattleTime(320, epoch)) return false;
+      continue;
+    }
+
+    if (event.type === 'skip') {
+      const text = event.stat === 'glare'
+        ? `${fighter.name} は にらまれて うごけない！`
+        : `${fighter.name} は からみつかれて うごけない！`;
+      pvpAppendLog(text);
+      pvpActionStatus(text, 'result');
+      if (pvpView && event.stat === 'bind') {
+        const viewTarget = pvpView[event.side].fighters[event.fighterIdx];
+        if (viewTarget) viewTarget.bound = false;
+        pvpRefreshHud();
+      }
+      if (!await pvpWaitForBattleTime(380, epoch)) return false;
+      continue;
+    }
+
+    if (event.type === 'poison') {
+      pvpAppendLog(`${fighter.name} は 「どく」で ${event.damage} のダメージを うけた！`);
+      pvpActionStatus(`${fighter.name} は 「どく」で ダメージ！`, 'result');
+      const model = pvpModelForSide(event.side, event.fighterIdx);
+      window.showDamagePopup(
+        event.damage || 0, false, false,
+        pvpIsLocalSide(event.side) ? 'ally' : 'enemy', false, model,
+      );
+      if (pvpView) {
+        const viewTarget = pvpView[event.side].fighters[event.fighterIdx];
+        if (viewTarget) viewTarget.hp = Math.max(1, viewTarget.hp - (event.damage || 0));
+        pvpRefreshHud();
+      }
+      if (!await pvpWaitForBattleTime(340, epoch)) return false;
+      continue;
     }
   }
   return epoch === pvpPresentationEpoch && !pvpFinished;

@@ -258,6 +258,10 @@ check('配線: 閉じたゲートの案内は押し返されない距離で出�
 check('配線: 海図のCSSがある', styleCss.includes('#sea-chart-box') && styleCss.includes('#btn-sail-chart'));
 check('配線: あそびかたに海図とゲートの説明がある',
   indexHtml.includes('海図（メニューと航行中のボタン）') && indexHtml.includes('光の柱のゲート'));
+check('配線: 海図を開いている間は上陸確認を出さない',
+  /function sailMaybeShowPrompt\(\): void \{\n  if \(sailChartOpen\) return;/.test(sailing));
+check('配線: 海図を開くときに開いている上陸確認を閉じる',
+  sailing.includes("closeConfirmDialog('sail-land')") && sailing.includes('sailPromptTarget = null;\n  openModal('));
 
 console.log(`\n海域の目印と海図: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

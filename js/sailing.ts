@@ -3003,6 +3003,7 @@ function sailPromptKeyFor(port: SailPortDef | null): string {
 }
 
 function sailMaybeShowPrompt(): void {
+  if (sailChartOpen) return; // 海図を開いている間は上陸確認を重ねない (2026/12/08 全体バグチェック)
   if (sailTransitioning) return;
   if (seaFishState !== 'idle') return; // 釣りの最中は他の確認を出さない
   if (typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen) return;
@@ -4872,6 +4873,14 @@ function openSeaChart(): void {
     return;
   }
   sailChartOpen = true;
+  // 開いている上陸確認が海図に重ならないよう閉じる (閉じた後は海図を閉じた時点で再度尋ねる)
+  if (typeof (window as any).closeConfirmDialog === 'function') {
+    (window as any).closeConfirmDialog('sail-land');
+    (window as any).closeConfirmDialog('sail-land-locked');
+    (window as any).closeConfirmDialog('sail-home');
+    (window as any).closeConfirmDialog('sail-fish');
+  }
+  sailPromptTarget = null;
   openModal('sea-chart-modal');
   sailDrawSeaChart();
   const closeBtn = document.getElementById('btn-sea-chart-close') as HTMLButtonElement | null;

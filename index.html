@@ -389,29 +389,37 @@
 
     <!-- 味方HPカードリスト -->
     <div id="ally-hp-list"></div>
-  </div>
 
-  <!-- アイテム選択ミニウィンドウ -->
-  <div id="item-panel">
-    <div id="item-panel-title" class="display">アイテム</div>
-    <div id="item-panel-list"></div>
-    <button class="btn" id="btn-item-close">とじる</button>
-  </div>
-
-  <!-- とくぎ 説明ミニウィンドウ (2026/08/12 追加: 使う前に効果が分かるように) -->
-  <div id="skill-panel">
-    <div id="skill-panel-title" class="display">とくぎ</div>
-    <!-- 2026/12/04 追加: 技が2つある仲間(ボス級)だけ、ここに選択リストが出る。
-         1つだけの仲間では空のまま(display:none)。中身は renderSkillPanel が作る。 -->
-    <div id="skill-panel-list" style="display:none"></div>
-    <div id="skill-panel-body">
-      <div id="skill-panel-name"></div>
-      <div id="skill-panel-desc"></div>
-      <div id="skill-panel-mp"></div>
+    <!-- アイテム選択ミニウィンドウ
+         2026/12/07 修正: 以前は画面下端から固定距離 (bottom:128px) に浮かせていたため、
+         下部バーの高さが伸びるとターン表示に重なった。下部バーの子にして
+         バーの上端を基準に置くことで、バーの高さによらず重ならないようにした -->
+    <div id="item-panel">
+      <div id="item-panel-title" class="display">アイテム</div>
+      <div id="item-panel-list"></div>
+      <button class="btn" id="btn-item-close">とじる</button>
     </div>
-    <div id="skill-panel-buttons">
-      <button class="btn" id="btn-skill-use">つかう</button>
-      <button class="btn" id="btn-skill-close">とじる</button>
+
+    <!-- とくぎ 説明ミニウィンドウ (2026/08/12 追加: 使う前に効果が分かるように)
+         2026/12/07 修正: パネル全体がスクロールする形だと「つかう/とじる」が
+         下端で切れて半分しか見えなかった。リスト+説明だけをスクロールさせ、
+         ボタン列は常に見える形にした。配置の基準はアイテムパネルと同じく下部バー -->
+    <div id="skill-panel">
+      <div id="skill-panel-title" class="display">とくぎ</div>
+      <div id="skill-panel-scroll">
+        <!-- 2026/12/04 追加: 技が2つある仲間(ボス級)だけ、ここに選択リストが出る。
+             1つだけの仲間では空のまま(display:none)。中身は renderSkillPanel が作る。 -->
+        <div id="skill-panel-list" style="display:none"></div>
+        <div id="skill-panel-body">
+          <div id="skill-panel-name"></div>
+          <div id="skill-panel-desc"></div>
+          <div id="skill-panel-mp"></div>
+        </div>
+      </div>
+      <div id="skill-panel-buttons">
+        <button class="btn" id="btn-skill-use">つかう</button>
+        <button class="btn" id="btn-skill-close">とじる</button>
+      </div>
     </div>
   </div>
 
@@ -1359,6 +1367,9 @@
 
         <!-- 下部アクションバー：迷わず出発できるよう操作をひとつに絞る -->
         <div id="stage-preview-footer">
+          <!-- 2026/12/07 修正: 以前は画面下部に浮かせていたため、ステージ説明文に
+               重なって文字を隠していた。アクションバー内へ移し、重ならない配置にした -->
+          <button class="btn" id="btn-open-ex-stage-select" style="display:none;">試練ステージに いどむ</button>
           <button class="btn btn-depart-hero" id="btn-depart">出発する</button>
           <!-- 2026/12/06 追加 (船移動 Phase 1): ステージ1クリア後に解放。船で海へ出る -->
           <button class="btn" id="btn-sail-depart" style="display:none;">⛵ 船で出航する</button>
@@ -1369,7 +1380,6 @@
 
   <!-- 閉じる／島にもどるボタン -->
   <button class="btn" id="btn-stage-select-exit">✕ 島にもどる</button>
-  <button class="btn" id="btn-open-ex-stage-select" style="display:none;">試練ステージに いどむ</button>
   <!-- 旧モーダル互換用 (古いJSキャッシュ対策) -->
   <div id="stage-detail-bar" style="display:none;">
     <button id="btn-stage-detail-close" aria-label="とじる"></button>

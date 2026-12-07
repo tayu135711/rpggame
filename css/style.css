@@ -5542,9 +5542,13 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
 
 #ship-parts-stage {
   position: relative;
+  /* aspect-ratio は付けない (高さ上限と組み合わさると幅まで縮んでしまうため)。
+     幅は列いっぱい (最大540px) を使い、高さは右の性能欄に合わせて伸ばす */
+  width: 100%;
+  max-width: 540px;
+  margin: 0 auto;
   min-height: 240px;
-  max-height: 46vh;
-  aspect-ratio: 4 / 3;
+  max-height: 52vh;
   border: 2px solid var(--ink);
   border-radius: 14px;
   overflow: hidden;
@@ -5723,7 +5727,7 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
 @media (max-height: 480px) {
   #ship-parts-box { padding: 10px 14px; }
   #ship-parts-main { grid-template-columns: minmax(0, 1fr) 190px; gap: 8px; }
-  #ship-parts-stage { min-height: 150px; max-height: 42vh; }
+  #ship-parts-stage { min-height: 190px; max-height: 52vh; }
   .ship-slot-btn { min-width: 64px; padding: 4px 6px; }
   .ship-slot-current { max-width: 84px; }
   .ship-perf-row { padding: 2px 0; }

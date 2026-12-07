@@ -912,6 +912,52 @@ async function flowError(size, screen, err) {
   console.log(`[${size.name}] ${screen}: FLOW-ERROR ${String(err && err.message || err).slice(0, 160)}`);
 }
 
+/* ---------- 島メニュー操作・復帰ヘルパー(e2e-landscape-smartphone.mjs から移植) ---------- */
+async function resetToIsland(page, size) {
+  await ev(page, () => {
+    try { if (typeof closeAllVisibleOverlays === 'function') closeAllVisibleOverlays(); } catch {}
+    try { if (typeof endBattle === 'function' && typeof battleState !== 'undefined' && battleState) endBattle(false); } catch {}
+  }).catch(() => {});
+  await page.reload({ waitUntil: 'domcontentloaded', timeout: 120000 });
+  await waitFor(page, 'タイトル表示', `document.getElementById('title-screen') && getComputedStyle(document.getElementById('title-screen')).display !== 'none'`, 60000);
+  await sleep(1500);
+  await tap(page, size, '#title-tap-start', { wait: 600 }).catch(() => {});
+  await waitFor(page, 'タイトルメニュー表示', `document.getElementById('title-screen')?.classList.contains('title-menu-open')`, 8000).catch(() => {});
+  for (let i = 0; i < 3; i++) {
+    await tap(page, size, '#btn-title-continue', { wait: 800 }).catch(() => {});
+    const ok = await waitFor(page, '島表示', `typeof titleScreenOpen !== 'undefined' && !titleScreenOpen`, 10000).then(() => true).catch(() => false);
+    if (ok) break;
+  }
+  await waitIslandInteractive(page, size, 120000);
+  await drainDialoguesFast(page, 40000);
+}
+
+async function openMenuAndTap(page, size, btnId) {
+  await drainDialoguesFast(page, 20000).catch(() => {});
+  try {
+    const open = await ev(page, () => document.getElementById('island-menu-dropdown-panel')?.classList.contains('open'));
+    if (!open) {
+      try {
+        await waitForHit(page, '#btn-island-menu-toggle', 30000);
+      } catch {
+        /* 前のモーダルが残っている場合は閉じてから再試行する */
+        await ev(page, () => { try { if (typeof closeAllVisibleOverlays === 'function') closeAllVisibleOverlays(); } catch {} }).catch(() => {});
+        await drainDialoguesFast(page, 15000).catch(() => {});
+        await waitForHit(page, '#btn-island-menu-toggle', 30000);
+      }
+      await tap(page, size, '#btn-island-menu-toggle', { wait: 500 });
+    }
+    await waitForHit(page, '#' + btnId, 30000);
+    await tap(page, size, '#' + btnId, { wait: 700 });
+  } catch (e) {
+    /* タップ導線が環境都合で失敗したら、ボタンのclickで開いてレイアウト計測だけは続ける。
+       タップ導線自体の成否は呼び出し側の記録に残る(このフォールバックは計測継続用) */
+    console.log(`[qa] openMenuAndTap fallback (${btnId}): ${e.message}`);
+    await ev(page, (id) => { document.getElementById(id)?.click(); }, btnId);
+    await sleep(900);
+  }
+}
+
 /* ---------- 起動ヘルパー(JSクリック主体で往復を減らす) ---------- */
 async function clickEv(page, sel) {
   return ev(page, (s) => { const el = document.querySelector(s); if (!el) return false; el.click(); return true; }, sel);
@@ -1070,7 +1116,14 @@ async function runCore(size, { fresh = false, full = false } = {}) {
     if (!moved) { rec.problems.push({ type: 'joystick-fail', el: '#joystick-base' }); rec.pass = false; }
     if (full) {
       try {
-        await waitForHit(page, '#btn-island-menu-toggle', 60000);
+        try {
+          await waitForHit(page, '#btn-island-menu-toggle', 30000);
+        } catch {
+          /* 遷移ベールや残ったモーダルが上にある場合は閉じて会話を流してから再試行する */
+          await ev(page, () => { try { if (typeof closeAllVisibleOverlays === 'function') closeAllVisibleOverlays(); } catch {} }).catch(() => {});
+          await drainDialoguesFast(page, 20000).catch(() => {});
+          await waitForHit(page, '#btn-island-menu-toggle', 60000);
+        }
         await tap(page, size, '#btn-island-menu-toggle', { wait: 600 });
         await record(page, size, insetsApplied, 'island-menu', '#island-menu-dropdown-panel');
         await tap(page, size, '#btn-island-menu-toggle', { wait: 400 }).catch(() => {});

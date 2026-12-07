@@ -10322,8 +10322,9 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   right: max(12px, env(safe-area-inset-right));
   z-index: 31;
   display: none;
+  /* 2026/12/07 縮小: 総攻撃UIが画面を占めるという報告を受け、余白を詰めた(幅はPCの見やすさのため維持し、スマホ横持ち側で詰める) */
   width: min(230px, 42vw);
-  padding: 7px 9px;
+  padding: 5px 7px;
   border: 2px solid rgba(255, 239, 178, .86);
   border-radius: 9px;
   background: rgba(24, 20, 24, .78);
@@ -13511,13 +13512,15 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
 
   body #battle-nutrition-feedback {
     top: 58px; /* 右上の速度ボタン(上から12〜56px)の下 */
-    width: min(236px, 42vw);
-    padding: 3px 8px 4px;
+    /* 2026/12/07 縮小: 幅236→208px、余白も詰める(ボタン高さは基準の40pxのまま) */
+    width: min(208px, 40vw);
+    padding: 3px 6px 3px;
   }
-  body #battle-nutrition-feedback .battle-nutrition-title { margin: 0 0 2px; line-height: 1.2; }
+  body #battle-nutrition-feedback .battle-nutrition-title { margin: 0 0 1px; line-height: 1.2; }
   body #battle-nutrition-feedback .battle-nutrition-title span { padding: 0 10px 0 8px; line-height: 1.3; }
-  body #battle-nutrition-feedback .battle-nutrition-slots { gap: 3px; margin: 0 0 6px; }
-  /* 栄養スロットは48px、総攻撃ボタンは56pxに別のルールで広げられていた。基準の40pxまで詰める */
+  body #battle-nutrition-feedback .battle-nutrition-slots { gap: 3px; margin: 0 0 4px; }
+  /* 栄養スロットは48px、総攻撃ボタンは56pxに別のルールで広げられていた。基準の40pxまで詰める
+     (2026/12/07: スロットは押せるボタンなので基準の40pxを下回らせない。縮小は幅と余白で行う) */
   body #battle-nutrition-feedback .battle-nutrition-slot { min-height: 40px; padding: 2px 1px; }
   body #battle-nutrition-feedback .nutrition-allout-wrap { margin-top: 0; }
   body #battle-nutrition-feedback .nutrition-all-out-trigger,
@@ -13557,7 +13560,7 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
    さらに十数pxずれるため、余白を多めに取って詰める。ボタン自体は40pxのまま(タップしやすさを保つ)。 */
 @media (orientation: landscape) and (max-height: 400px) {
   /* 栄養パネル: 見出しを隠し、スロットと総攻撃ボタンを36pxまで詰めて高さ約85pxにする */
-  body #battle-nutrition-feedback { top: 56px; padding: 2px 7px 3px; }
+  body #battle-nutrition-feedback { top: 56px; padding: 2px 6px 2px; }
   body #battle-nutrition-feedback .battle-nutrition-title { display: none; }
   body #battle-nutrition-feedback .battle-nutrition-slots { gap: 2px; margin: 0 0 4px; }
   body #battle-nutrition-feedback .battle-nutrition-slot { min-height: 36px; padding: 2px 1px; }

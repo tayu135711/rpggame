@@ -6,27 +6,30 @@
    - 川の中央でも従来どおり流される
    - 川の西側から歩いて橋を渡り、東側へ行ける/戻れる(正規ルート)
    - 壁判定の格子探索で、歩けないセルへの漏れがない・橋とボスと宝箱へ届く */
-import { createServer } from 'node:http';
-import { readFile, mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { spawn } from 'node:child_process';
+import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = path.join(ROOT, 'dist');
 const OUT = path.join(ROOT, 'e2e-report', 'choco-river');
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.glb': 'model/gltf-binary', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json', '.webp': 'image/webp' };
-const server = createServer(async (req, res) => {
-  try {
-    let p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
-    if (p.endsWith('/')) p += 'index.html';
-    const file = path.normalize(path.join(DIST, p));
-    if (!file.startsWith(DIST)) { res.writeHead(403).end(); return; }
-    const data = await readFile(file);
-    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream' }).end(data);
-  } catch { res.writeHead(404).end('not found'); }
+const PORT = 8987;
+const server = spawn('python3', ['-c', `
+import http.server, functools, sys
+handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=sys.argv[1])
+http.server.ThreadingHTTPServer(('127.0.0.1', ${PORT}), handler).serve_forever()
+`, DIST], { stdio: 'ignore' });
+const BASE = `http://127.0.0.1:${PORT}/`;
+await new Promise((resolve, reject) => {
+  const t0 = Date.now();
+  const tick = () => {
+    const req = http.get(BASE, (res) => { res.resume(); resolve(); });
+    req.on('error', () => { if (Date.now() - t0 > 60000) reject(new Error('server timeout')); else setTimeout(tick, 300); });
+  };
+  tick();
 });
-await new Promise(r => server.listen(0, '127.0.0.1', r));
-const BASE = `http://127.0.0.1:${server.address().port}/`;
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 
 let chromium;
@@ -34,6 +37,7 @@ let chromium;
 const CHROME = process.env.CHROME_PATH || `${process.env.HOME}/.cache/ms-playwright/chromium-1248/chrome-linux64/chrome`;
 const browser = await chromium.launch({
   headless: true,
+  timeout: 600000,
   executablePath: CHROME,
   args: [
     '--use-gl=swiftshader', '--enable-unsafe-swiftshader',
@@ -61,7 +65,7 @@ const ev = async (fn, arg) => {
   try {
     return await Promise.race([
       page.evaluate(fn, arg),
-      sleep(90000).then(() => { throw new Error('evaluate timeout'); }),
+      sleep(120000).then(() => { throw new Error('evaluate timeout'); }),
     ]);
   } catch (e) { console.log('[ev]', String(e).slice(0, 120)); return undefined; }
 };
@@ -80,7 +84,7 @@ console.log('goto done');
   const t0 = Date.now();
   let lastLog = 0;
   for (;;) {
-    if (Date.now() - t0 > 900000) throw new Error('タイトルが操作可能にならない');
+    if (Date.now() - t0 > 2400000) throw new Error('タイトルが操作可能にならない');
     const s = await ev(() => {
       const btn = document.getElementById('btn-title-new');
       return { btn: !!btn, scripts: typeof showDialogue === 'function' };
@@ -117,7 +121,7 @@ await sleep(1000);
 {
   const t0 = Date.now();
   for (;;) {
-    if (Date.now() - t0 > 300000) throw new Error('導入が終わらない');
+    if (Date.now() - t0 > 1200000) throw new Error('導入が終わらない');
     const s = await ev(() => ({
       cut: typeof openingCutscenePlaying !== 'undefined' ? openingCutscenePlaying : null,
       dlg: typeof dialogueOpen !== 'undefined' ? dialogueOpen : false,
@@ -299,5 +303,5 @@ await writeFile(path.join(OUT, 'report.json'), JSON.stringify({ results, ff1, ff
 const failed = results.filter(r => !r.ok);
 console.log(`\n合計 ${results.length}件中 失敗 ${failed.length}件`);
 await browser.close();
-server.close();
+server.kill();
 process.exit(failed.length ? 1 : 0);

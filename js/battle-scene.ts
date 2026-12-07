@@ -1652,6 +1652,8 @@ function buildEncounterGroup(seedEnemy: BattleEnemy): BattleEnemy[] {
         isTrainerBattle: true,
         trainerKey: (seedEnemy as any).trainerKey,
         trainerName: (seedEnemy as any).trainerName,
+        trainerGender: (seedEnemy as any).trainerGender,
+        trainerPalette: (seedEnemy as any).trainerPalette,
         trainerWinLines: (seedEnemy as any).trainerWinLines,
         atkDebuffMult: 1, atkDebuffTurns: 0, bound: false,
       } as BattleEnemy);

@@ -169,8 +169,19 @@ async function runRound(actions, maxMs = 900000) {
     if (s.atkReady && s.active) {
       const who = s.active.includes('カニマン') ? 'kani' : 'hero';
       if (actions[who] && !done.has(who)) {
+        const beforeActive = s.active;
+        // クリックが効かなかった場合に備え、選択が進むまで最大3回試す
+        for (let attempt = 0; attempt < 3; attempt++) {
+          await actions[who]();
+          let progressed = false;
+          for (let i = 0; i < 20; i++) {
+            await sleep(300);
+            const s2 = await battleStateOf().catch(() => null);
+            if (!s2 || s2.resolving || s2.active !== beforeActive || !s2.atkReady) { progressed = true; break; }
+          }
+          if (progressed) break;
+        }
         done.add(who);
-        await actions[who]();
         continue;
       }
     }
@@ -205,8 +216,22 @@ const clickChip = (idx) => ev((i) => {
   if (!chip) throw new Error(`敵チップ ${i} が無い`);
   chip.click();
 }, idx);
-const clickAtk = () => ev(() => document.getElementById('btn-normal-atk').click());
-const clickAllOut = () => ev(() => document.getElementById('btn-all-out').click());
+async function clickBattleBtn(id) {
+  // ボタンが有効になるまで待ってから押す(disabled のうちに押すと空振りする)
+  for (let i = 0; i < 40; i++) {
+    const ok = await ev((bid) => {
+      const b = document.getElementById(bid);
+      if (!b || b.disabled || b.offsetParent === null) return false;
+      b.click();
+      return true;
+    }, id).catch(() => false);
+    if (ok) return;
+    await sleep(300);
+  }
+  throw new Error(`${id} が押せない`);
+}
+const clickAtk = () => clickBattleBtn('btn-normal-atk');
+const clickAllOut = () => clickBattleBtn('btn-all-out');
 
 /** いちごスライム2体との戦闘を始める。hpA/hpB で各個体のHPを指定する */
 async function startStrawberryBattle(hpA, hpB) {

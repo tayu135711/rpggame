@@ -157,6 +157,10 @@
   --c-blue-800: rgb(49,85,101);  /* ×6 */
   --c-blue-900: rgb(33,68,90);  /* ×3 */
   --c-sky-400: rgb(107,184,255);  /* 行動順タイムライン: 味方の色 */
+  --c-sky-100: rgb(191,233,255);  /* 船カスタマイズのプレビュー背景 (空の上) */
+  --c-sky-50: rgb(232,248,255);   /* 船カスタマイズのプレビュー背景 (水平線) */
+  --c-sea-300: rgb(126,200,238);  /* 船カスタマイズのプレビュー背景 (海の上) */
+  --c-sea-400: rgb(74,168,221);   /* 船カスタマイズのプレビュー背景 (海の下) */
   --c-sea-chart-bg: rgb(234,247,253);  /* 海図キャンバスの下地 */
   --c-red-450: rgb(255,91,105);  /* 行動順タイムライン: 敵の色 */
   --c-navy-950: rgb(22,24,34);  /* 行動順タイムライン: NOWタグの文字 */
@@ -5478,7 +5482,7 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
   border: 2px solid var(--ink);
   border-radius: 14px;
   overflow: hidden;
-  background: linear-gradient(180deg, #bfe9ff 0%, #e8f8ff 55%, #7ec8ee 56%, #4aa8dd 100%);
+  background: linear-gradient(180deg, var(--c-sky-100) 0%, var(--c-sky-50) 55%, var(--c-sea-300) 56%, var(--c-sea-400) 100%);
 }
 
 #ship-parts-preview-canvas {
@@ -5537,7 +5541,7 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
 }
 
 .ship-slot-current {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   line-height: 1.2;
   max-width: 110px;
@@ -5616,7 +5620,7 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
 }
 
 .ship-comment-name {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 900;
   color: var(--c-brown-700);
 }
@@ -5654,7 +5658,7 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
   #ship-parts-main { grid-template-columns: minmax(0, 1fr) 190px; gap: 8px; }
   #ship-parts-stage { min-height: 150px; max-height: 42vh; }
   .ship-slot-btn { min-width: 64px; padding: 4px 6px; }
-  .ship-slot-current { max-width: 84px; font-size: 10px; }
+  .ship-slot-current { max-width: 84px; }
   .ship-perf-row { padding: 2px 0; }
   .ship-comment-text { font-size: 12px; }
   .ship-part-cards { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }

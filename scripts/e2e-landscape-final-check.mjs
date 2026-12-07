@@ -217,11 +217,23 @@ const MEASURE_JS = ({ scopeSel, insets }) => {
       }
       if (inBand) problems.push({ type: 'safe-area', el: desc(el), rect: rectOf(el) });
     }
-    const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
-    if (cx >= 0 && cx < vw && cy >= 0 && cy < vh && r.width >= 4 && r.height >= 4) {
-      const top = document.elementFromPoint(cx, cy);
-      if (top && top !== el && !el.contains(top) && !top.contains(el)) {
-        problems.push({ type: 'covered', el: desc(el), by: desc(top), rect: rectOf(el) });
+    /* 覆われ判定: 中心1点だけだと再描画の瞬間に旧ノードの矩形と新ノードがずれて
+       誤検知する(パーティ画面のカード等)。接続中の要素について複数点を調べ、
+       どこも要素自身(子孫含む)に当たらない場合だけ覆われとする */
+    if (el.isConnected && r.width >= 4 && r.height >= 4) {
+      const pts = [[0.5, 0.5], [0.25, 0.5], [0.75, 0.5], [0.5, 0.25], [0.5, 0.75]];
+      let hitSelf = false, coverBy = null, sampled = 0;
+      for (const [fx, fy] of pts) {
+        const px = r.left + r.width * fx, py = r.top + r.height * fy;
+        if (px < 0 || px >= vw || py < 0 || py >= vh) continue;
+        sampled++;
+        const top = document.elementFromPoint(px, py);
+        if (!top) continue;
+        if (top === el || el.contains(top) || top.contains(el)) { hitSelf = true; break; }
+        if (!coverBy) coverBy = top;
+      }
+      if (sampled > 0 && !hitSelf && coverBy) {
+        problems.push({ type: 'covered', el: desc(el), by: desc(coverBy), rect: rectOf(el) });
       }
     }
     interRects.push({ el, r });
@@ -465,7 +477,15 @@ async function touchDrag(page, x1, y1, x2, y2, holdMs = 900) {
 /* ジョイスティックを方向(dx,dy)へ倒して保持する。dx,dy は画面座標の単位ベクトル */
 async function joystickDrag(page, size, dx, dy, holdMs = 1200) {
   const c = await centerOf(page, '#joystick-base');
-  if (!c) throw new Error('ジョイスティックなし');
+  if (!c) {
+    /* PCでは仮想ジョイスティックが出ないため、キーボードの矢印キーで代用する */
+    if (size.mobile) throw new Error('ジョイスティックなし');
+    const key = Math.abs(dx) >= Math.abs(dy) ? (dx >= 0 ? 'ArrowRight' : 'ArrowLeft') : (dy >= 0 ? 'ArrowDown' : 'ArrowUp');
+    await page.keyboard.down(key);
+    await sleep(holdMs);
+    await page.keyboard.up(key);
+    return;
+  }
   const dist = Math.min(c.w, c.h) * 0.42;
   if (size.mobile) {
     await touchDrag(page, c.x, c.y, c.x + dx * dist, c.y + dy * dist, holdMs);
@@ -1297,6 +1317,7 @@ async function runMainLoop(size) {
     step('島に到着', true);
     await ev(page, () => { if (typeof openStageSelectScreen === 'function') openStageSelectScreen(); });
     await sleep(800);
+    await drainDialogues(page, size, 30000).catch(() => {});
     await tap(page, size, '#btn-sail-depart', { wait: 1500 });
     await waitFor(page, '航行開始', `typeof isSailingActive === 'function' && isSailingActive()`, 120000);
     step('船で出航', true);

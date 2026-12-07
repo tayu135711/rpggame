@@ -131,7 +131,8 @@ console.log('\n[2] セーブ互換');
   const run = (expr) => vm.runInContext(expr, sandbox);
   run('restoreEventGardenSaveState({ piratesDefeated: 12, wreckClears: 2 })');
   check('旧セーブ復元で weekdayNoticeDay は空文字に落ちる', run('getEventGardenSaveState().weekdayNoticeDay') === '');
-  check('旧セーブの既存記録はそのまま残る', run('getEventGardenSaveState().piratesDefeated') === 12 && run('getEventGardenSaveState().wreckClears') === 2);
+  // 2026/12/07 オアシス削除: piratesDefeated 等の旧項目は捨てられ、イベント進行は残る
+  check('旧セーブのイベント進行は残り、削除済み項目で壊れない', run('getEventGardenSaveState().wreckClears') === 2);
   run("restoreEventGardenSaveState({ weekdayNoticeDay: '2026-12-07' })");
   check('新セーブの weekdayNoticeDay は往復する', run('getEventGardenSaveState().weekdayNoticeDay') === '2026-12-07');
   run('restoreEventGardenSaveState({ weekdayNoticeDay: 12345 })');
@@ -145,11 +146,14 @@ check('曜日関数が window に公開されている',
   && eventSrc.includes('(window as any).checkEventWeekdayNotice = checkEventWeekdayNotice')
   && eventSrc.includes('(window as any).getEventWeekdayNoticeText = getEventWeekdayNoticeText')
   && eventSrc.includes('(window as any).markEventWeekdayNoticeShown = markEventWeekdayNoticeShown'));
-check('ハブの入口4つすべてに曜日ガードがある',
-  ['enterEventWreck', 'enterEventWarehouse', 'enterEventMarket', 'enterEventSpaceStation'].every(fn => {
-    const i = eventSrc.indexOf(`function ${fn}(`);
-    return i >= 0 && eventSrc.slice(i, i + 200).includes('guardEventWeekdayEntrance(');
-  }));
+// 2026/12/07 オアシス削除: 入口はステージ選択のイベントタブに一本化。
+// 曜日ガードは出発ボタンの無効化(isEventOpenToday)で効く。
+check('ステージ選択の出発に曜日ガードがある',
+  islandStageSrc.includes('btnDepart.disabled = !unlocked || !openToday')
+  && islandStageSrc.includes('isEventStageOpenOnWeekday(stageNo)'));
+check('オアシスのハブ入口関数は残っていない',
+  ['enterEventWreck', 'enterEventWarehouse', 'enterEventMarket', 'enterEventSpaceStation', 'guardEventWeekdayEntrance']
+    .every(fn => !eventSrc.includes(`function ${fn}(`)));
 check('お知らせは1日1回 (weekdayNoticeDay で判定)',
   eventSrc.includes('if (eventGardenProgress.weekdayNoticeDay === today) return;'));
 check('曜日お知らせは釣り大会に依存しない (大会撤廃)',

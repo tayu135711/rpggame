@@ -13,7 +13,7 @@
 → 被ダメージの記録(周回ランク用)
 → クリア処理(章報酬+ランク報酬+ブルーチーズの精の加入)
 → ボスの間(カビカビ船長)
-→ ハブ側: 船長の影が本物の船長モデルの影バージョンになっている
+→ 船長モデルの生成(旧ハブ「船長の影」は2026/12/07オアシス削除で廃止)
 
 描画はモック、戦闘そのものは行わない(構造と状態遷移のテスト)。
 エンカウントは猶予時間を延ばして止め、敵の撃破は alive=false で再現する
@@ -227,27 +227,18 @@ await sleep(250);
 check('ボスの間に入る', ev(`currentMapMode === 'bossArena'`), ev(`String(currentMapMode)`));
 check('ボスはカビカビ船長', ev(`enemies.some(e => e.isBoss && e.type.name === 'カビカビ船長')`));
 
-console.log('\n[ハブ: 船長の影と海賊の色替え]');
+console.log('\n[船長モデルとカビ系の捕獲不可]');
+// 2026/12/07 オアシス削除: 旧ハブの「船長の影」(buildEventGardenBoss)と
+// 海賊の色替え(applyEventGardenFoeTint)は廃止。船長モデル自体は残る。
 const bossInfo = ev(`(() => {
-const g = buildEventGardenBoss(scene);
-const modelBox = new THREE.Box3().setFromObject(g.children[0]);
+const g = ENEMY_TYPES[59].build();
+const modelBox = new THREE.Box3().setFromObject(g);
 let meshes = 0; g.traverse(o => { if (o.isMesh) meshes++;});
-return { h: modelBox.max.y - modelBox.min.y, orbs: (g.userData.hpOrbs || []).length, meshes};
+return { h: modelBox.max.y - modelBox.min.y, meshes};
 })()`);
-check('船長の影は本物の船長モデル(高さ約4.4・メッシュ多数)', bossInfo.h > 4.0 && bossInfo.h < 4.9 && bossInfo.meshes >= 20, JSON.stringify(bossInfo));
-check('船長の影のHP玉は3つ', bossInfo.orbs === 3);
-const tintOk = ev(`(() => {
-const model = ENEMY_TYPES[56].build();
-const mats = [];
-model.traverse(c => { if (c.isMesh && c.material && c.material.color) mats.push({ mat: c.material, raw: c.material.color.getHex(), base: c.material.color.getHex()});});
-const foe = { tintMats: mats, lastTint: null};
-applyEventGardenFoeTint(foe, 0xff3030, true);
-const flashed = mats.every(m => m.mat.color.getHex() === 0xff3030);
-applyEventGardenFoeTint(foe, null, true);
-const restored = mats.every(m => m.mat.color.getHex() === m.base);
-return flashed && restored;
-})()`);
-check('海賊の色替え: 点滅→基本色へ戻る', tintOk === true);
+check('カビカビ船長のモデルが生成できる(高さ約2.4・メッシュ多数)', bossInfo.h > 2.0 && bossInfo.h < 3.0 && bossInfo.meshes >= 20, JSON.stringify(bossInfo));
+check('オアシスのハブ関数が残っていない', ev(`typeof buildEventGardenBoss === 'undefined' && typeof applyEventGardenFoeTint === 'undefined'`));
+check('カビ系(56〜59)は捕獲不可のまま', ev(`[56,57,58,59].every(i => ENEMY_TYPES[i].uncatchable === true)`));
 
 const fatalErrors = windowErrors.filter(e =>!/AudioContext|autoplay/i.test(e));
 check('実行時エラーが出ていない', fatalErrors.length === 0, fatalErrors.slice(0, 3).join(' / '));

@@ -498,6 +498,11 @@ const MONSTER_LORE: Record<string, string[]> = {
 const LORE_DEFEAT_STAGE: Record<string, number> = {
   '水しぶきの分身': 5,
   '海の精霊': 5,
+  // 2026/12/07: カビ系は弁当につめられないため、設定は撃破で開く(101クリアで導出)
+  'カビパン海賊': 101,
+  'カビみかん砲手': 101,
+  'カビハム見張り': 101,
+  'カビカビ船長': 101,
   '寄生虫ビブリオ': 17,
   'ベタベタ菌王': 17,
   'ぷくぷく菌王': 17,
@@ -526,6 +531,10 @@ const LORE_DEFEAT_FLAG: Record<string, string> = {
  */
 const LORE_BOSS_PROXY: Record<string, string> = {
   '水しぶきの分身': '海の精霊',
+  // カビ系の船員はボスではないため、設定2は船長の撃破回数で開く
+  'カビパン海賊': 'カビカビ船長',
+  'カビみかん砲手': 'カビカビ船長',
+  'カビハム見張り': 'カビカビ船長',
   '寄生虫ビブリオ': 'のこりび菌王',
   'ベタベタ菌王': 'のこりび菌王',
   'ぷくぷく菌王': 'のこりび菌王',
@@ -564,8 +573,12 @@ function isMonsterLoreUncatchable(name: string): boolean {
  * 捕獲できない種族: [撃破, もう一度たおした(通算2回)]。
  */
 function computeLoreUnlocks(fragCount: number, uncatchable: boolean, facts: LoreFacts): boolean[] {
-  if (uncatchable) {
-    const unlocks = [!!facts.defeated, !!facts.bossDefeatedTwice];
+  // 2026/12/07: カビ系のように後から捕獲不可になった種族でも、過去に捕獲した
+  // 個体がいる場合は従来の捕獲経路の解放を保つ(開いた設定が閉じ直さないように)。
+  if (uncatchable && !facts.caught) {
+    // 4段ある種族(カビ系)は、2段目以降を「もう一度たおす」でまとめて開く。
+    // 段数ぶんの判定を返さないと3・4段目が永久に開かなくなるため。
+    const unlocks = [!!facts.defeated, !!facts.bossDefeatedTwice, !!facts.bossDefeatedTwice, !!facts.bossDefeatedTwice];
     return unlocks.slice(0, Math.max(0, fragCount));
   }
   const unlocks = [
@@ -661,7 +674,7 @@ function getMonsterLoreState(name: string | null | undefined): MonsterLoreState 
   return {
     lore,
     unlocks: computeLoreUnlocks(lore.length, uncatchable, facts),
-    hints: lore.map((_, i) => getLoreLockHint(name, i, uncatchable)),
+    hints: lore.map((_, i) => getLoreLockHint(name, i, uncatchable && !facts.caught)),
     maxLevel: facts.maxLevel,
     uncatchable,
   };

@@ -19,7 +19,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // --- ハーネスHTMLを組み立てる (実物のモーダル構造とCSSを使う) ---
 const indexHtml = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
-const modalMatch = indexHtml.match(/<div id="ship-parts-modal"[\s\S]*?<\/div>\s*<\/div>/);
+const modalMatch = indexHtml.match(/<div id="ship-parts-modal"[\s\S]*?<button class="btn" id="btn-ship-parts-close">とじる<\/button>\s*<\/div>\s*<\/div>/);
 if (!modalMatch) { console.error('ship-parts-modal が index.html に見つからない'); process.exit(2); }
 const css = fs.readFileSync(path.join(root, 'css/style.css'), 'utf8');
 const shipPartsTs = fs.readFileSync(path.join(root, 'js/ship-parts.ts'), 'utf8');
@@ -154,7 +154,7 @@ try {
   check('PC: プレビューの舞台が大きく出る', pc1.stageW >= 400 && pc1.stageH >= 200, `stage=${pc1.stageW}x${pc1.stageH}`);
   check('PC: スロットは5つで舞台内に収まる', pc1.slotCount === 5 && pc1.slotsInStage);
   check('PC: スロットボタンは44px以上', pc1.slotMinH >= 44, `minH=${pc1.slotMinH}`);
-  check('PC: 旗スロットは舞台の上側中央', pc1.slotRects.flag && Math.abs(pc1.slotRects.flag.cx - pc1.stageCx) <= 30 && pc1.slotRects.flag.cy < pc1.stageCy,
+  check('PC: 旗スロットは舞台の左上 (マスト頂上を隠さない)', pc1.slotRects.flag && pc1.slotRects.flag.cx < pc1.stageCx - 60 && pc1.slotRects.flag.cy < pc1.stageCy,
     JSON.stringify(pc1.slotRects.flag));
   check('PC: 船首像スロットは左側', pc1.slotRects.figurehead && pc1.slotRects.figurehead.cx < pc1.stageCx, JSON.stringify(pc1.slotRects.figurehead));
   check('PC: 船体スロットは下側中央', pc1.slotRects.hull && Math.abs(pc1.slotRects.hull.cx - pc1.stageCx) <= 30 && pc1.slotRects.hull.cy > pc1.stageCy,

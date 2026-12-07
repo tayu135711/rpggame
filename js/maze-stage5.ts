@@ -12,6 +12,12 @@ const STAGE5_F1_SEED: number = 570401;
 const STAGE5_F2_SEED: number = 570402;
 let   stage5Floor: number     = 1;
 
+// 2026/12/07 変更(ステージ5の敵刷新): 旧出現は水しぶきの分身(16)1種だけだったため、
+// 海と精霊の修行の場に合う既存種族を加えた。水しぶきの分身は目玉として重み3倍
+// (出現率37.5%)、ほかは各12.5%。平均は HP79.4/攻撃14.75 で旧(80/15)とほぼ同じ帯。
+// 種族の中身は STAGE_MOB_TYPE_IDX[5] とそろえる(増援・トレーナー・隠し部屋の守りも同じ顔ぶれ)。
+const STAGE5_ENEMY_POOL: number[] = [16, 16, 16, 12, 14, 18, 22, 10];
+
 function setupStage5(): void {
   captureUsesLeft = typeof window.MAX_CAPTURE_USES === 'number' ? window.MAX_CAPTURE_USES : 3;
   setRaftVisual(false);
@@ -153,7 +159,7 @@ function setupStage5Floor1(): void {
       const key = `${r},${c}`;
       if (usedCells.has(key)) continue;
       usedCells.add(key);
-      spawnEnemy(cellToWorldX(c), cellToWorldZ(r), [16]);
+      spawnEnemy(cellToWorldX(c), cellToWorldZ(r), STAGE5_ENEMY_POOL);
       spawned++;
     }
 
@@ -327,7 +333,7 @@ function setupStage5Floor2(): void {
       const key = `${r},${c}`;
       if (usedCells.has(key)) continue;
       usedCells.add(key);
-      spawnEnemy(cellToWorldX(c), cellToWorldZ(r), [16]);
+      spawnEnemy(cellToWorldX(c), cellToWorldZ(r), STAGE5_ENEMY_POOL);
       spawned++;
     }
 

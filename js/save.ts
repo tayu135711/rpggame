@@ -219,8 +219,11 @@ interface SaveData {
   bossRush?: { bestStreak: number; bestScore: number; totalRuns: number; totalWins: number; titles: string[]; claimedMilestones: string[] };
   // 素材の在庫(やさい/ハーブ/星くずメロン)。旧セーブの crop は読み捨てる。
   field?: FieldSaveState;
-  // 2026/11/17 追加: 実りのオアシスイベントの周回・ボス進行状況。旧セーブでは未設定。
-  eventGarden?: { piratesDefeated: number; bossCleared: boolean; bossWins: number; claimedMilestones: number[]; claimedBossMilestones?: number[]; wreckClears?: number; claimedWreckMilestones?: number[]; warehouseClears?: number; claimedWarehouseMilestones?: number[]; stationClears?: number; claimedStationMilestones?: number[]; marketClears?: number; claimedMarketMilestones?: number[]; killsSinceBoss?: number; dailyDate?: string; dailyDefeats?: number; dailyGoalClaimed?: boolean };
+  // 2026/11/17 追加: イベントステージの周回・ボス進行状況。旧セーブでは未設定。
+  // 2026/12/07: オアシス削除に伴い海賊討伐・日替わり等の項目を外した。
+  // bossCleared は旧オアシスの船長の影の記録で、101解放保護のためだけに残す。
+  // 旧セーブに残った削除済み項目は読み込み時に無視される。
+  eventGarden?: { bossCleared: boolean; wreckClears?: number; claimedWreckMilestones?: number[]; warehouseClears?: number; claimedWarehouseMilestones?: number[]; stationClears?: number; claimedStationMilestones?: number[]; marketClears?: number; claimedMarketMilestones?: number[] };
   // 旧セーブ読み込み専用 (2026/12/06 おまつり削除): おまつり屋台通りの進行。
   // v2→v3 マイグレーションが参照するため型だけ残す。書き込みはしない。
   festival?: { day: string; servedToday: string[]; totalServed: number; claimedStamps: number[]; migratedHarvest?: boolean };
@@ -1115,7 +1118,7 @@ function loadGame(showMsg: boolean = true): boolean {
   if (typeof window.restoreFieldSaveState === 'function') window.restoreFieldSaveState(data.field || {});
   // 2026/12/06 追加(船移動): 発見した島の記録を復元 (旧セーブには無いので無ければ初期状態+進行からの補完)
   if (typeof window.restoreSailingSaveState === 'function') window.restoreSailingSaveState(data.sailing || {});
-  // 2026/11/17 追加: 実りのオアシスの討伐数・ボス撃破・マイルストーンを復元。
+  // 2026/11/17 追加: イベント進行(クリア回数・マイルストーン等)を復元。
   if (typeof window.restoreEventGardenSaveState === 'function') window.restoreEventGardenSaveState(data.eventGarden || {});
   // 2026/12/06 削除(おまつり削除): おまつりの進行は復元しない(旧セーブの festival は読み捨て)。
   festivalFruitsConverted = !!data.festivalFruitsConverted;
@@ -1437,8 +1440,9 @@ function loadGame(showMsg: boolean = true): boolean {
   potionCompensationGranted = !!data.potionCompensationGranted;
   if (!potionCompensationGranted) {
     try {
+      // 2026/12/07: オアシス削除に伴い、海賊マイルストーン薬の補償呼び出しは外した
+      // (対象の報酬自体が無くなったため)。フラグの読み書きだけ互換のため残す。
       let compensated = false;
-      if (typeof window.grantEventGardenPotionCompensation === 'function') compensated = window.grantEventGardenPotionCompensation() || compensated;
       potionCompensationGranted = true;
       if (compensated && typeof window.showToast === 'function') showToast('不具合で届かなかった薬を お届けしました！');
       if (typeof saveGame === 'function') saveGame(false);

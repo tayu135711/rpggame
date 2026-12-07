@@ -249,6 +249,11 @@ try {
           boat.position.set(ship.x + 1.2, boat.position.y, ship.z + 1.2);
           dist = Math.hypot(boat.position.x - ship.x, boat.position.z - ship.z);
         }
+        // このVMでは rAF がほぼ止まるため、航行更新を手動で進める
+        // (実ゲームの updateSailing をそのまま呼ぶ。接触判定は本体コード)
+        if (typeof window.updateSailing === 'function') {
+          for (let k = 0; k < 12; k++) window.updateSailing(0.05);
+        }
         return {
           mode: window.currentMapMode,
           battle: typeof inBattle !== 'undefined' ? inBattle : null,
@@ -266,6 +271,8 @@ try {
             fishState: typeof seaFishState !== 'undefined' ? seaFishState : null,
             mapMode: window.currentMapMode,
             cutscene: typeof openingCutscenePlaying !== 'undefined' ? openingCutscenePlaying : null,
+            portraitBlocked: typeof window.isPortraitOrientationBlocked === 'function' ? window.isPortraitOrientationBlocked() : null,
+            titleOpen: typeof titleScreenOpen !== 'undefined' ? titleScreenOpen : null,
             areaId: typeof sailCurrentAreaId !== 'undefined' ? sailCurrentAreaId : null,
             battleOverlay: (() => { const o = document.getElementById('battle-overlay'); return o ? o.style.display : null; })(),
           },

@@ -146,10 +146,23 @@ await page.goto(BASE + 'index.html', { waitUntil: 'load', timeout: 300000 });
     await sleep(800);
   }
 }
-await page.waitForSelector('#btn-title-new', { state: 'visible', timeout: 120000 });
-/* タイトルと見た目選択は実クリックで進める (実E2Eと同じ。合成 click だと
-   新規開始の関所を抜けられないことがあった) */
-await page.click('#btn-title-new');
+/* 「はじめから」は実クリック優先、混雑で可視判定が通らない場合は
+   DOMクリックへフォールバックしながら見た目選択が出るまで繰り返す */
+{
+  const t0 = Date.now();
+  for (;;) {
+    if (Date.now() - t0 > 300000) throw new Error('「はじめから」を押せない');
+    const shown = await page.evaluate(() => {
+      const m = document.getElementById('appearance-modal');
+      return !!m && (m.classList.contains('show') || m.style.display === 'flex' || m.style.display === 'block');
+    }).catch(() => false);
+    if (shown) break;
+    await page.click('#btn-title-new', { timeout: 15000 }).catch(async () => {
+      await page.evaluate(() => document.getElementById('btn-title-new')?.click()).catch(() => {});
+    });
+    await sleep(1500);
+  }
+}
 /* 見た目選択モーダルが出るまで待つ。後読みスクリプトの読み込み待ち
    (waitForFullGameScripts) を挟むため、環境によっては時間がかかる。
    ここで焦って開始ボタンを空押しすると、タイトル画面が開いたまま

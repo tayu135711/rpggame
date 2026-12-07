@@ -1664,6 +1664,9 @@ const ISLAND_MENU_UNLOCKS = [
   { buttonId: 'btn-open-dex', sectionId: 'common', unlocked: () =>
     (typeof openedChestIds !== 'undefined' && openedChestIds.has('tutorial:village1:done')) ||
     (typeof getIslandGrowthStageCount === 'function' && getIslandGrowthStageCount() >= 1) },
+  // 2026/12/07 追加: 海図は船移動が解放されてから (船で出航できるようになってから)
+  { buttonId: 'btn-open-sea-chart', sectionId: 'common', unlocked: () =>
+    typeof (window as any).isSailingUnlocked === 'function' && (window as any).isSailingUnlocked() },
   { buttonId: 'btn-open-ally-draw-hut', sectionId: 'play', unlocked: () => {
     if (typeof getAllyDrawHutStatus !== 'function') return false;
     const status = getAllyDrawHutStatus();

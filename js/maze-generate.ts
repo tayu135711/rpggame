@@ -915,9 +915,11 @@ if (typeof window !== 'undefined') {
    1 壁から飛び出す敵(擬態): 壁に化けた板チョコ。近づくと飛び出して戦闘に。
      倒すと抜け道が開く(壁だった場所のグリッドの壁を外してあるため)。
      見分けのヒントは、たまにパッと開く目と、壁のひび割れ。
-   2 落とし穴: ひび割れた床。踏むと下の階へ落ちる(2階層ステージの1階)。
-     1階層だけのステージではふりだし(スタート地点)に戻される。
-     落ちた先(2かい)には宝箱が1つ置いてある。
+   2 落とし穴: ひび割れた床(1階だけに置く)。踏むと落ちて、ふりだし
+     (スタート地点)に戻される。1階の下には階が無いため、2かいへ上がる
+     ことはない(2026/12/07 修正: 以前は2かいのセットアップを呼んでいて、
+     穴に落ちると2かいへ上がってしまっていた)。
+     2かいがあるステージでは、落ちた先(スタート地点の近く)に宝箱が1つ置いてある。
    3 動く床(チョコの川): 流れるチョコの床。立っていると勝手に運ばれる。
    4 敵の大群: 行き止まりに入ると、弱い敵が4〜5体いっきに湧いて囲んでくる。
      囲まれても逃げられる(敵は通常の速さで、戦闘からも逃げられる)。
@@ -1303,8 +1305,8 @@ function spawnPitfallTile(x: number, z: number, r: number, c: number): Pitfall |
   return rec;
 }
 
-/** 落とし穴を踏んだときの処理。落下アニメのあと、下の階へ落ちる(2階層ステージ)か
- *  ふりだしに戻る(1階層だけのステージ)。 */
+/** 落とし穴を踏んだときの処理。落下アニメのあと、ふりだし(スタート地点)に戻る。
+ *  落とし穴は1階だけに置かれ、1階の下には階が無いので、2かいへ上がることはない。 */
 function triggerPitfall(p: Pitfall): void {
   p.used = true;
   if (p.hole) p.hole.visible = true;
@@ -1325,33 +1327,26 @@ function runPitfallTransition(): void {
     if (typeof (window as any).hideTransitionLoading === 'function') (window as any).hideTransitionLoading();
     return;
   }
-  const stageNo = typeof currentStageNo === 'number' ? currentStageNo : 1;
-  if (surpriseHasFloor2(stageNo)) {
-    const fn = (window as any)['setupStage' + stageNo + 'Floor2'];
-    if (typeof fn === 'function') {
-      fn();
-      // 落下で沈んだ高さを元に戻す(2かいのセットアップが位置を決めるが、念のため)
-      if (player) player.position.y = 0;
-      spawnPitfallTreasure();
-      if (typeof window.showToast === 'function') window.showToast('2かいへ おちた！');
-    } else if (player) {
-      player.position.y = 0;
-    }
-  } else {
-    // 1階層だけのステージ: スタート地点に戻される(HPダメージは無し。進み具合が戻るだけ)
-    if (player) {
-      player.position.set(cellToWorldX(surpriseStartC), 0, cellToWorldZ(surpriseStartR));
-      const followers = (typeof window !== 'undefined') ? (window as any).fieldPartyModels || [] : [];
-      followers.forEach((m: any, i: number) => {
-        if (m) m.position.set(cellToWorldX(surpriseStartC), 0, cellToWorldZ(surpriseStartR) + 1.3 * (i + 1));
-      });
-    }
-    if (typeof window.showToast === 'function') window.showToast('ふりだしに もどされた！');
+  // 落とし穴は1階だけに置かれ、1階の下には階が無い。落ちたらふりだし
+  // (スタート地点)に戻される(HPダメージは無し。進み具合が戻るだけ)。
+  // 2026/12/07 修正: 以前は2かいがあるステージで setupStageNFloor2 を呼んでいて、
+  // 穴に落ちると階段と同じく2かいへ上がってしまっていた(実機報告)。
+  if (player) {
+    player.position.set(cellToWorldX(surpriseStartC), 0, cellToWorldZ(surpriseStartR));
+    const followers = (typeof window !== 'undefined') ? (window as any).fieldPartyModels || [] : [];
+    followers.forEach((m: any, i: number) => {
+      if (m) m.position.set(cellToWorldX(surpriseStartC), 0, cellToWorldZ(surpriseStartR) + 1.3 * (i + 1));
+    });
   }
+  // 落ちたごほうびの宝箱は、従来どおり2かいがあるステージだけに出す
+  // (着地点が2かいからスタート地点へ変わるだけで、出現範囲は変えない)。
+  const stageNo = typeof currentStageNo === 'number' ? currentStageNo : 1;
+  if (surpriseHasFloor2(stageNo)) spawnPitfallTreasure();
+  if (typeof window.showToast === 'function') window.showToast('ふりだしに もどされた！');
   if (typeof (window as any).hideTransitionLoading === 'function') (window as any).hideTransitionLoading();
 }
 
-/** 落とし穴で2かいへ落ちたあと、着地点の近くに宝箱を1つ置く(落ちたごほうび)。
+/** 落とし穴でふりだしに戻されたあと、着地点の近くに宝箱を1つ置く(落ちたごほうび)。
  *  壁に重ならず、既存の宝箱とも重ならない場所を探す。開封済みなら出さない。 */
 function spawnPitfallTreasure(): void {
   const player = (typeof window !== 'undefined') ? window.player : null;
@@ -1616,7 +1611,7 @@ function spawnSurpriseElementsForStage(grid: MazeCell[][], startR: number = 0, s
     spawnWallMimicDisguise(pos.x, pos.z, pos.axis, wallPick, stageNo, floorIdx);
   }
 
-  // 2 落とし穴(1階だけ。2階層ステージは1階、1階層ステージはその階)
+  // 2 落とし穴(1階だけ。落ちるとふりだしに戻される)
   if (floorIdx === 0) {
     const corridorCells = findSurpriseCorridorCells(grid, cols, rows, startR, startC, farR, farC)
       .filter(cd => !usedCells.has(`${cd.r},${cd.c}`));

@@ -231,6 +231,21 @@ async function clickBattleBtn(id) {
       return true;
     }, id).catch(() => false);
     if (ok) return;
+    if (i % 20 === 19) {
+      const diag = await ev((bid) => {
+        const b = document.getElementById(bid);
+        return {
+          btn: b ? { disabled: b.disabled, display: getComputedStyle(b).display } : null,
+          active: (typeof activeFighter !== 'undefined' && activeFighter) ? activeFighter.name : null,
+          turnQueue: (typeof turnQueue !== 'undefined') ? turnQueue.map((f) => f.name) : null,
+          queued: (typeof queuedFighters !== 'undefined') ? queuedFighters.map((f) => f.name) : null,
+          resolving: !!window.isBattleResolving,
+          dlg: typeof dialogueOpen !== 'undefined' ? dialogueOpen : null,
+          dlgText: (document.getElementById('dialogue-box')?.textContent || '').replace(/\s+/g, ' ').slice(0, 80),
+        };
+      }, id).catch((e) => ({ error: String(e.message || e).slice(0, 100) }));
+      console.log(`  [diag click ${id}] ${JSON.stringify(diag)}`);
+    }
     await sleep(300);
   }
   throw new Error(`${id} が押せない`);

@@ -156,7 +156,7 @@ function showTransitionLoading(scene: SceneTransition, opts?: TransitionLoadingO
   const destinationEl = document.getElementById('scene-transition-destination');
   if (destinationEl) {
     if (opts && opts.destination) {
-      destinationEl.textContent = `🧭 ${opts.destination}`;
+      destinationEl.textContent = opts.destination;
       destinationEl.style.display = '';
     } else {
       destinationEl.textContent = '';

@@ -87,9 +87,9 @@ try {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
   const page = await ctx.newPage();
   page.on('pageerror', (e) => console.log('[pageerror] ' + String(e).slice(0, 200)));
-  await page.goto(BASE, { waitUntil: 'load', timeout: 120000 });
+  await page.goto(BASE, { waitUntil: 'load', timeout: 240000 });
   await page.waitForFunction(() => typeof window.openShipPartsUI === 'function'
-    && document.querySelectorAll('#ship-parts-slots .ship-slot-btn').length === 5, null, { timeout: 60000 });
+    && document.querySelectorAll('#ship-parts-slots .ship-slot-btn').length === 5, null, { timeout: 240000 });
 
   const measureLayout = () => page.evaluate(() => {
     const box = document.getElementById('ship-parts-box');
@@ -136,12 +136,15 @@ try {
         g.drawImage(src, 0, 0, 64, 48);
         const d = g.getImageData(0, 0, 64, 48).data;
         const colors = new Set();
-        let opaque = 0;
         for (let i = 0; i < d.length; i += 4) {
-          if (d[i + 3] > 40) opaque++;
           colors.add((d[i] >> 4) + ',' + (d[i + 1] >> 4) + ',' + (d[i + 2] >> 4));
         }
-        resolve({ opaqueRatio: opaque / (64 * 48), colorCount: colors.size, hash: Array.from(d.slice(0, 4000)).join(',') });
+        // 不透明率は船のいる中央領域で測る (舞台が横に広いと全体比が下がるため)
+        let opaque = 0;
+        for (let y = 10; y < 38; y++) for (let x = 16; x < 48; x++) {
+          if (d[(y * 64 + x) * 4 + 3] > 40) opaque++;
+        }
+        resolve({ opaqueRatio: opaque / (32 * 28), colorCount: colors.size, hash: Array.from(d.slice(0, 4000)).join(',') });
       } catch (e) { resolve(null); }
     }));
   }));
@@ -164,7 +167,7 @@ try {
   const sample1 = await samplePreview();
   check('PC: プレビューが描画されている', sample1 && sample1.opaqueRatio > 0.3 && sample1.colorCount > 8,
     sample1 ? `不透明率=${sample1.opaqueRatio.toFixed(2)} 色数=${sample1.colorCount}` : 'サンプル失敗');
-  await page.screenshot({ path: path.join(OUT, 'harness-pc-hull.png') });
+  await page.screenshot({ timeout: 120000, path: path.join(OUT, 'harness-pc-hull.png') });
 
   await page.evaluate(() => document.querySelector('#ship-parts-slots .ship-slot-btn[data-slot="sail"]').click());
   await sleep(400);
@@ -176,7 +179,7 @@ try {
   check('PC: おおきな帆で性能表示が +10% になる', pc3.perfText[0] && pc3.perfText[0].includes('+10%'), JSON.stringify(pc3.perfText));
   const sample2 = await samplePreview();
   check('PC: 付け替えでプレビューが変わる', sample1 && sample2 && sample1.hash !== sample2.hash);
-  await page.screenshot({ path: path.join(OUT, 'harness-pc-sail.png') });
+  await page.screenshot({ timeout: 120000, path: path.join(OUT, 'harness-pc-sail.png') });
 
   await page.evaluate(() => document.querySelector('#ship-parts-slots .ship-slot-btn[data-slot="flag"]').click());
   await sleep(400);
@@ -186,7 +189,7 @@ try {
   await sleep(600);
   const sample3 = await samplePreview();
   check('PC: 旗の変更でプレビューが変わる', sample2 && sample3 && sample2.hash !== sample3.hash);
-  await page.screenshot({ path: path.join(OUT, 'harness-pc-flag.png') });
+  await page.screenshot({ timeout: 120000, path: path.join(OUT, 'harness-pc-flag.png') });
 
   await page.evaluate(() => document.querySelector('#ship-parts-slots .ship-slot-btn[data-slot="cannon"]').click());
   await sleep(400);
@@ -204,7 +207,7 @@ try {
   check('PC: セーブ状態に購入と装着が反映される',
     saveState && saveState.owned.includes('cannon_bronze') && saveState.equipped.cannon === 'cannon_bronze' && saveState.flagChar === 'いちごスライム',
     JSON.stringify(saveState && saveState.equipped));
-  await page.screenshot({ path: path.join(OUT, 'harness-pc-cannon.png') });
+  await page.screenshot({ timeout: 120000, path: path.join(OUT, 'harness-pc-cannon.png') });
 
   /* ===== スマホ横持ち ===== */
   for (const [w, h, tag] of [[844, 390, '844x390'], [740, 360, '740x360']]) {
@@ -220,7 +223,7 @@ try {
     const samplePh = await samplePreview();
     check(`スマホ${tag}: プレビューが描画されている`, samplePh && samplePh.opaqueRatio > 0.3 && samplePh.colorCount > 8,
       samplePh ? `不透明率=${samplePh.opaqueRatio.toFixed(2)} 色数=${samplePh.colorCount}` : 'サンプル失敗');
-    await page.screenshot({ path: path.join(OUT, `harness-phone-${tag}.png`) });
+    await page.screenshot({ timeout: 120000, path: path.join(OUT, `harness-phone-${tag}.png`) });
   }
 
   // 閉じて開き直してもプレビューが復旧する

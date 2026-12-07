@@ -458,8 +458,9 @@ console.log('--- ゴールド袋・日替わり目標 ---');
 {
   check('ゴールド袋150G が scaleCoinForEvent を通る',
     eventSrc.includes('scaleCoinForEvent(150)'));
-  check('日替わり目標の表示が目標で止まる(Math.min)',
-    eventSrc.includes('Math.min(dailyDone, dailyTarget)'));
+  // 2026/12/07 オアシス削除: 日替わり目標そのものが廃止された
+  check('日替わり目標の表示コードが残っていない',
+    !eventSrc.includes('dailyTarget') && !eventSrc.includes('dailyDone'));
 }
 
 // ---------- デコレの「全種類集めた」の判定 ----------

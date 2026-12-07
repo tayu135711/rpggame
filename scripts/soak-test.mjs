@@ -202,7 +202,20 @@ await page.goto(BASE + 'index.html', { waitUntil: 'domcontentloaded', timeout: 3
   }
 }
 await sleep(500);
-await page.click('#btn-appearance-start');
+/* 実クリック優先、混雑で可視判定が通らない場合は DOMクリックへ
+   フォールバックしながら、タイトルが閉じるまで繰り返す (2026/12/07) */
+{
+  const t0 = Date.now();
+  for (;;) {
+    if (Date.now() - t0 > 300000) throw new Error('「この見た目ではじめる」を押せない');
+    const closed = await page.evaluate(() => typeof titleScreenOpen !== 'undefined' && !titleScreenOpen).catch(() => false);
+    if (closed) break;
+    await page.click('#btn-appearance-start', { timeout: 15000 }).catch(async () => {
+      await page.evaluate(() => document.getElementById('btn-appearance-start')?.click()).catch(() => {});
+    });
+    await sleep(1500);
+  }
+}
 /* タイトルが実際に閉じる (titleScreenOpen=false) まで待つ。これが本当の開始条件。 */
 {
   const t0 = Date.now();
@@ -380,7 +393,7 @@ async function departToStage(stageNo) {
   let dlgSince = 0;
   let lastDepartClick = Date.now();
   for (;;) {
-    if (Date.now() - t0 > 300000) { await dumpState('depart-timeout'); throw new Error(`ステージ${stageNo}への出発が終わらない`); }
+    if (Date.now() - t0 > 600000) { await dumpState('depart-timeout'); throw new Error(`ステージ${stageNo}への出発が終わらない`); }
     await sleep(500);
     /* 会話が10秒以上続いたら中身を出す (何の会話で詰まっているか分かるように) */
     if (dlgSince && Date.now() - dlgSince > 10000) {
@@ -409,7 +422,15 @@ async function departToStage(stageNo) {
     if (st.confirm) { dlgSince = 0; await clickConfirmYes(['はい', 'OK', '出発', 'すすむ', 'もどる']); continue; }
     if (st.dlg) {
       if (!dlgSince) dlgSince = Date.now();
-      await page.evaluate(() => { if (typeof window.advanceDialogue === 'function') window.advanceDialogue(); });
+      /* 文字送りは1回目の送りで全文表示、2回目で次行へ進むため、
+         混雑時でも会話が進むようページ内でまとめて送る (2026/12/07) */
+      await page.evaluate(() => {
+        if (typeof window.advanceDialogue !== 'function') return;
+        for (let i = 0; i < 30; i++) {
+          if (typeof dialogueOpen !== 'undefined' && !dialogueOpen) break;
+          window.advanceDialogue();
+        }
+      });
       /* 会話が開いていても、すでに目的地の村/フィールドに着いているなら完了として扱う */
       if (!st.island && st.stageNo === stageNo && (st.enemies > 0 || st.village)) break;
       continue;

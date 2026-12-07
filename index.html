@@ -63,25 +63,28 @@
   </div>
   <div id="boot-splash-stage" aria-hidden="true">
     <div id="boot-loading-logo" class="display"><span>く</span><span>う</span><span>た</span><span>び</span></div>
+    <!-- 2026/12/07 変更(ロード画面の見直し): 絵文字は安っぽく見えるため、
+         CSS図形の食べ物シルエットに置き換えた(中身は空で見た目はCSS)。 -->
     <div class="boot-splash-foods">
-      <span class="boot-food boot-food-rice">🍙</span>
-      <span class="boot-food boot-food-carrot">🥕</span>
-      <span class="boot-food boot-food-fish">🐟</span>
-      <span class="boot-food boot-food-berry">🍓</span>
-      <span class="boot-food boot-food-cake">🍰</span>
+      <span class="boot-food boot-food-rice"></span>
+      <span class="boot-food boot-food-carrot"></span>
+      <span class="boot-food boot-food-fish"></span>
+      <span class="boot-food boot-food-berry"></span>
+      <span class="boot-food boot-food-cake"></span>
     </div>
   </div>
   <div id="boot-loading-sub">〜 食べて、集めて、強くなる 〜</div>
+  <div id="boot-loading-status">ゲームに必要なデータを確認しています</div>
+  <div id="boot-loading-bar-outer"><div id="boot-loading-bar"></div></div>
   <!-- 2026/12/07 追加(ロード画面の見直し): 起動画面にも豆知識カードを出す。
        中身は getLoadingTip が使えるようになった時点で src/main.ts が入れる
-       (入るまでは空で隠れている)。 -->
+       (入るまでは空で隠れている)。豆知識は主役ではないため進捗バーの下に
+       控えめに置く。 -->
   <div id="boot-loading-tip-card" class="loading-tip-card" aria-hidden="true">
-    <span class="loading-tip-label">📖 豆知識</span>
+    <span class="loading-tip-label">豆知識</span>
     <strong id="boot-loading-tip-title"></strong>
     <span id="boot-loading-tip-body"></span>
   </div>
-  <div id="boot-loading-status">ゲームに必要なデータを確認しています</div>
-  <div id="boot-loading-bar-outer"><div id="boot-loading-bar"></div></div>
   <div id="boot-splash-skip-hint">タップでスキップ</div>
 </div>
 
@@ -101,11 +104,11 @@
     <div class="loading-sea"></div>
     <div class="loading-path"></div>
     <div class="scene-transition-food">
-      <span class="scene-walker scene-walker-rice">🍙</span>
-      <span class="scene-walker scene-walker-carrot">🥕</span>
-      <span class="scene-walker scene-walker-fish">🐟</span>
-      <span class="scene-walker scene-walker-berry">🍓</span>
-      <span class="scene-walker scene-walker-cake">🍰</span>
+      <span class="scene-walker scene-walker-rice"></span>
+      <span class="scene-walker scene-walker-carrot"></span>
+      <span class="scene-walker scene-walker-fish"></span>
+      <span class="scene-walker scene-walker-berry"></span>
+      <span class="scene-walker scene-walker-cake"></span>
     </div>
   </div>
   <div class="scene-transition-content">
@@ -114,14 +117,15 @@
       <strong id="scene-transition-title">場面を準備中</strong>
     </div>
     <div id="scene-transition-destination" class="scene-transition-destination" style="display:none"></div>
-    <div id="scene-transition-tip-card" class="loading-tip-card">
-      <span id="scene-transition-tip-label" class="loading-tip-label">📖 豆知識</span>
-      <strong id="scene-transition-tip-title"></strong>
-      <span id="scene-transition-caption">たべものたちが てくてく移動中……</span>
-    </div>
     <div id="scene-transition-loading" aria-hidden="true">LOADING<span class="loading-dots"><span>.</span><span>.</span><span>.</span></span></div>
     <div class="scene-transition-bar-outer" aria-hidden="true"><div id="scene-transition-bar" class="scene-transition-bar"></div></div>
     <div id="scene-transition-progress" aria-hidden="true"></div>
+    <!-- 豆知識は主役ではないため、進捗バーの下に控えめに置く -->
+    <div id="scene-transition-tip-card" class="loading-tip-card">
+      <span id="scene-transition-tip-label" class="loading-tip-label">豆知識</span>
+      <strong id="scene-transition-tip-title"></strong>
+      <span id="scene-transition-caption">たべものたちが てくてく移動中……</span>
+    </div>
   </div>
 </div>
 
@@ -438,6 +442,22 @@
       <button class="btn" id="btn-battle-menu-close">とじる</button>
     </div>
   </div>
+</div>
+
+<!-- ========================================================
+     トレーナー戦の開始演出 (2026/12/07 追加)
+     トレーナー戦が始まるときだけ、トレーナーのアイコンと
+     「バトル！」を短く出してから戦闘画面を見せる。タップで短縮できる。
+     表示・消去は battle-ui.ts の showTrainerBattleIntro が担う。
+======================================================== -->
+<div id="trainer-battle-intro" aria-hidden="true">
+  <div id="trainer-battle-intro-band"></div>
+  <div id="trainer-battle-intro-main">
+    <div id="trainer-battle-intro-art"></div>
+    <div id="trainer-battle-intro-name"></div>
+    <div id="trainer-battle-intro-call">バトル！</div>
+  </div>
+  <div id="trainer-battle-intro-hint">タップでスキップ</div>
 </div>
 
 <!-- ========================================================
@@ -967,7 +987,7 @@
     <div class="help-section"><strong>食中毒</strong><p>消費期限が切れたもの(傷んでいるもの)を食べると、食中毒になることがあります。当たるかどうかは運で、半分近い確率です。すぐには分からず、次のステージへ出発したときに発動して、体力がじわじわ減り、そのステージのコインと経験値が半分になります。傷んだ仲間をパーティに入れて連れていくと、戦闘でも症状(命中率が下がる、動けなくなる、すばやさが下がるなど)が出ます。賞味期限が切れただけなら、食べても食中毒にはなりません。</p></div>
     <div class="help-section"><strong>釣り</strong><p>釣りざおとえさを用意して、釣り場で決定キー。魚がかかったら、表示に合わせて決定キーを押します。釣った魚も傷みます。「もちもの」の「魚の消費期限」を見て、早めに食べるか、「ぜんぶ入れる」で冷蔵庫に入れましょう。</p></div>
     <div class="help-section"><strong>宝箱</strong><p>宝箱にはレア度があります。ブロンズはコイン・どうぐ・装備、銀は回復薬と多めのコイン、金は家具や装備などの景品が入っています。ボスを倒したときの金の宝箱は、初回クリアで「証」、もう一度倒すと装備がもらえます。1つの宝箱から出るのは1品だけです。</p></div>
-    <div class="help-section"><strong>船で出かける</strong><p>ステージ1をクリアすると、港から船で出航できます。スティック（PCはWASD）で操船し、島に近づくと上陸できます。魚影のそばで船を止めると釣りができます。「港にもどる」でいつでも無料で帰れます。まだ見つけていない島は、船で近づいて見つけましょう。海図（メニューと航行中のボタン）で島とゲートの場所が分かります。光の柱のゲートをくぐると次の海へ進めます。閉じたゲートは、ステージを進めると開きます。海のてき船は近づくと追いかけてきますが、全速で離れれば振り切れます。触れると戦闘になります。あらなみ海としんかい・封印海域にはでかい敵船がいて、近づくと海が荒れて主人公が気配に気づきます。沈めるとコインが多めにもらえます。</p></div>
+    <div class="help-section"><strong>船で出かける</strong><p>ステージ1をクリアすると、港から船で出航できます。スティック（PCはWASD）で操船し、島に近づくと上陸できます。魚影のそばで船を止めると釣りができます。「港にもどる」でいつでも無料で帰れます。まだ見つけていない島は、船で近づいて見つけましょう。海図（メニューと航行中のボタン）で島とゲートの場所が分かります。光の柱のゲートをくぐると次の海へ進めます。閉じたゲートは、ステージを進めると開きます。船は最後に上陸した港から出航します。海図で見つけた島を選ぶと、その港へ直接移動できます。海のてき船は近づくと追いかけてきますが、全速で離れれば振り切れます。触れると戦闘になります。あらなみ海としんかい・封印海域にはでかい敵船がいて、近づくと海が荒れて主人公が気配に気づきます。沈めるとコインが多めにもらえます。</p></div>
     <div class="help-section"><strong>デコモード</strong><p id="help-deco-mode-text">島メニューの「島をデコる」を押すと上空から島を見下ろします。「家具をえらぶ」で家具を選び、置く場所をクリックして、緑の輪が出たら「ここに置く」で設置します。向きは↺↻またはA/D・左右キーで変えられます。置いた家具をクリックすると移動・回転・片付けができ、「元に戻す」も使えます。「おわる」で通常視点に戻ります。</p></div>
     <button class="btn capture" id="btn-help-close">とじる</button>
   </div>
@@ -1168,6 +1188,7 @@
     <canvas id="sea-chart-canvas"></canvas>
     <div id="sea-chart-footer">
       <span id="sea-chart-target-label">島やゲートをタップすると、行き先の目印になるよ</span>
+      <button class="btn" id="btn-sea-chart-fasttravel" type="button" style="display:none;">⛵ この港へ移動</button>
       <button class="btn" id="btn-sea-chart-clear" type="button" style="display:none;">行き先を消す</button>
     </div>
     <button class="btn" id="btn-sea-chart-close">とじる</button>
@@ -1406,6 +1427,12 @@
     <div id="dialogue-name"></div>
   </div>
   <div id="dialogue-text"></div>
+  <!-- 2026/12/07 変更: 会話選択肢は中央モーダルではなく会話ボックス内に出す(直前のセリフを見せたまま選べる) -->
+  <div id="dialogue-choice-area" style="display:none;">
+    <div id="dialogue-choice-title"></div>
+    <div id="dialogue-choice-prompt"></div>
+    <div id="dialogue-choice-options"></div>
+  </div>
   <div id="dialogue-next-indicator">▼</div>
 </div>
 

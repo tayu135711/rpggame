@@ -66,6 +66,12 @@ try {
     let stable = 0;
     while (Date.now() - t0 < timeoutMs) {
       const state = await ev(() => {
+        // 2026/12/07 変更: 会話選択肢は会話ボックス内(#dialogue-choice-options)に出る
+        if (typeof dialogueChoiceOpen !== 'undefined' && dialogueChoiceOpen) {
+          const opt = document.querySelector('#dialogue-choice-options button');
+          if (opt) { opt.click(); return 'choice-opt'; }
+          return 'choice-wait';
+        }
         const quiz = document.getElementById('shrine-quiz-modal');
         const quizOpen = !!quiz && getComputedStyle(quiz).display !== 'none';
         if (quizOpen) {
@@ -79,7 +85,6 @@ try {
           if (typeof window.advanceDialogue === 'function') window.advanceDialogue();
           return 'dialogue';
         }
-        if (typeof dialogueChoiceOpen !== 'undefined' && dialogueChoiceOpen) return 'choice-wait';
         return 'clear';
       }).catch(() => 'error');
       if (state === 'clear') { stable++; if (stable >= 3) return true; }
@@ -143,7 +148,7 @@ try {
         await ev(() => { const i = document.getElementById('player-name-input'); if (i) i.value = 'てすと'; document.getElementById('name-confirm-btn')?.click(); });
         await sleep(400); continue;
       }
-      if (s.dlg) { await ev(() => { if (typeof window.advanceDialogue === 'function') window.advanceDialogue(); }); await sleep(150); continue; }
+      if (s.dlg) { await ev(() => { if (typeof dialogueChoiceOpen !== 'undefined' && dialogueChoiceOpen) { document.querySelector('#dialogue-choice-options button')?.click(); return; } if (typeof window.advanceDialogue === 'function') window.advanceDialogue(); }); await sleep(150); continue; }
       if (!s.cut && s.island && s.overlay) break;
       await sleep(400);
     }

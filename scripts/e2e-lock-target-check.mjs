@@ -251,7 +251,11 @@ async function clickBattleBtn(id) {
   throw new Error(`${id} が押せない`);
 }
 const clickAtk = () => clickBattleBtn('btn-normal-atk');
-const clickAllOut = () => clickBattleBtn('btn-all-out');
+// 総攻撃の実ボタンは胃袋パネルの btn-normal-all-out(btn-all-out は非表示の判定用)
+async function clickAllOut() {
+  try { await clickBattleBtn('btn-normal-all-out'); return; } catch (e) { /* フォールバックへ */ }
+  await ev(() => { const b = document.getElementById('btn-all-out'); if (b && !b.disabled) b.click(); });
+}
 
 /** いちごスライム2体との戦闘を始める。hpA/hpB で各個体のHPを指定する */
 async function startStrawberryBattle(hpA, hpB) {

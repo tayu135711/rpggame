@@ -115,6 +115,10 @@ console.log('--- 直接移動できる港の判定 (sailCanFastTravelTo) ---');
   check('発見済みでも未解放海域の港 (8) は対象外', sailCanFastTravelTo(8, visited, open12, SAIL_PORTS) === false);
   const openAll = () => true;
   check('海域が開けば発見済みの港 (8) は対象', sailCanFastTravelTo(8, visited, openAll, SAIL_PORTS) === true);
+  check('発見済み・海域開放でも未解放ステージの港 (8) は対象外',
+    sailCanFastTravelTo(8, visited, openAll, SAIL_PORTS, (n) => n <= 7) === false
+    && sailCanFastTravelTo(8, visited, openAll, SAIL_PORTS, (n) => n <= 8) === true
+    && sailCanFastTravelTo(0, visited, openAll, SAIL_PORTS, () => false) === true);
   check('未発見のステージ11は対象外 (発見後は対象)',
     sailCanFastTravelTo(11, visited, openAll, SAIL_PORTS) === false
     && sailCanFastTravelTo(11, new Set([11]), openAll, SAIL_PORTS) === true);

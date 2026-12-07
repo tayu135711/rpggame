@@ -1237,11 +1237,15 @@ function sailCanFastTravelTo(
   stageNo: number,
   visited: Set<number>,
   isOpen: (areaId: number) => boolean,
-  ports: SailPortDef[]
+  ports: SailPortDef[],
+  isUnlocked?: (stageNo: number) => boolean
 ): boolean {
   if (stageNo === 0) return true;
   const port = ports.find(p => p.stageNo === stageNo);
   if (!port) return false;
+  // 2026/12/07: ステージ順次解放の決定に合わせ、直接移動も解放済みの
+  // ステージの港に限る (発見済みでも未解放のステージへは飛べない)
+  if (isUnlocked && !isUnlocked(stageNo)) return false;
   return visited.has(stageNo) && isOpen(port.areaId);
 }
 
@@ -2749,8 +2753,9 @@ function sailTravelThroughGate(gate: SailGateDef): void {
 
 /* ---------------------------------------------------------
    港への直接移動 (2026/12/07 追加)
-   海図で発見済みの港を選んで直接移動する。未発見の港と未解放海域の
-   港へは移動できない (sailCanFastTravelTo)。移動は通常の到着遷移と
+   海図で発見済みの港を選んで直接移動する。未発見の港・未解放海域の
+   港・未解放ステージの港へは移動できない (sailCanFastTravelTo)。
+   移動は通常の到着遷移と
    同じ暗転の作法を通し、暗転は必ず解除する。敵船戦は発生させない
    (到着直後は敵船に猶予を付ける)。
 --------------------------------------------------------- */
@@ -2760,7 +2765,8 @@ function sailFastTravelEligible(stageNo: number): boolean {
   backfillSailVisitedPorts();
   return sailCanFastTravelTo(
     stageNo, sailVisitedPorts,
-    areaId => sailIsAreaOpen(sailAreaById(areaId)), SAIL_PORTS
+    areaId => sailIsAreaOpen(sailAreaById(areaId)), SAIL_PORTS,
+    n => sailIsStageUnlocked(n)
   );
 }
 

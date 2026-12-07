@@ -99,12 +99,15 @@ const sailCtx = runBundle([
   extractConst(sailing, 'let sailStage11Revealed', ';'),
   extractConst(sailing, 'let sailAnnouncedAreas', ';'),
   extractConst(sailing, 'let sailAreaNoticeTimer', ';'),
+  // 2026/12/07 追加: 船の停泊港 (出航は最後の港から)
+  extractConst(sailing, 'let sailShipDockStageNo', ';'),
   ...['sailAreaById', 'sailPortByStage', 'sailDockPoint', 'sailAngleDiff', 'sailTurnToward', 'sailApproachSpeed',
     'sailPushOutOfCircles', 'sailClampToSea', 'sailClampToArea', 'sailDistanceToSegment',
     'sailCurrentPushAt', 'sailRollDriftReward', 'sailPickDriftRespawn',
     'isSailingFeatureOn', 'isSailingUnlocked', 'sailIsStageUnlocked', 'sailIsAreaOpen',
     'sailPortVisitedByProgress', 'isSailPortVisited', 'isSailDiscoveryBlocked', 'markSailPortVisited', 'sailIsStage11Visible',
     'sailAreasToAnnounce', 'sailPendingAreaNotices', 'sailEnsureAreaNoticeWatcher',
+    'sailNormalizeShipDock', 'sailIsShipDockUsable',
     'getSailingSaveState', 'restoreSailingSaveState', 'backfillSailVisitedPorts']
     .map((fn) => extractFunction(sailing, fn)),
 ].join('\n'), {
@@ -155,7 +158,8 @@ check('ステージ1クリアで解放される', S('isSailingUnlocked()') === t
 S('restoreSailingSaveState({})');
 check('旧セーブ補完: クリア済みのステージ1は発見済みになる', S('isSailPortVisited(1)') === true);
 check('未発見のステージ2はブロックされる', S('isSailDiscoveryBlocked(2)') === true);
-check('未発見のオアシス(99)はブロックされる', S('isSailDiscoveryBlocked(99)') === true);
+// 2026/12/07 オアシス削除: 99 は港ではなくなった
+check('オアシス(99)は港に無くブロック対象でもない', S('SAIL_PORT_NOS.includes(99)') === false && S('isSailDiscoveryBlocked(99)') === false);
 check('Phase 2: 未発見のステージ3もブロックされる (全海域へ拡張)', S('isSailDiscoveryBlocked(3)') === true);
 check('海に置かないステージ10・17はブロックされない (従来どおり)', S('isSailDiscoveryBlocked(10)') === false && S('isSailDiscoveryBlocked(17)') === false);
 S('markSailPortVisited(2)');
@@ -171,14 +175,26 @@ check('回帰: 未クリア・未到達のステージ2は従来どおりブロ�
 check('回帰: 保存状態にもクリア済みステージ1が発見済みとして残る',
   JSON.stringify(S('getSailingSaveState().visitedPorts')) === '[1]', JSON.stringify(S('getSailingSaveState()')));
 S('markSailPortVisited(2)');
-check('保存状態は visitedPorts と announcedAreas を持つ', JSON.stringify(Object.keys(S('getSailingSaveState()'))) === '["visitedPorts","announcedAreas"]');
+check('保存状態は visitedPorts・announcedAreas・shipDock を持つ', JSON.stringify(Object.keys(S('getSailingSaveState()'))) === '["visitedPorts","announcedAreas","shipDock"]');
 check('保存状態に 1 と 2 が入る', JSON.stringify(S('getSailingSaveState().visitedPorts')) === '[1,2]');
+check('停泊港の初期値は拠点の島 (0)', S('getSailingSaveState().shipDock') === 0);
+
+// --- 2026/12/07: 船の停泊港の保存/復元 ---
+S('restoreSailingSaveState({ shipDock: 8 })');
+check('未発見の港が停泊港のセーブは拠点の島へ戻る', S('getSailingSaveState().shipDock') === 0);
+S('markSailPortVisited(8)');
+stagesStub.forEach(s => { if (s.no === 7) s.unlocked = true; }); // 第3海域を開く
+S('restoreSailingSaveState({ visitedPorts: [8], shipDock: 8 })');
+check('発見済みで海域が開いている港は停泊港として復元される', S('getSailingSaveState().shipDock') === 8);
+S('restoreSailingSaveState({ shipDock: 12345 })');
+check('壊れた停泊港の値は拠点の島へ戻る', S('getSailingSaveState().shipDock') === 0);
 
 // --- 保存/復元の堅牢性 (旧セーブ・壊れた値) ---
 S('restoreSailingSaveState(undefined)');
 check('restore(undefined) で落ちない', true);
 S('restoreSailingSaveState({ visitedPorts: [99, 12345, "x", 2] })');
-check('不正な港番号は捨てられる', JSON.stringify(S('getSailingSaveState().visitedPorts')) === '[1,2,99]', JSON.stringify(S('getSailingSaveState()')));
+// 2026/12/07 オアシス削除: 旧セーブの 99 も不正な港番号として捨てられる
+check('不正な港番号は捨てられる (旧セーブの99含む)', JSON.stringify(S('getSailingSaveState().visitedPorts')) === '[1,2]', JSON.stringify(S('getSailingSaveState()')));
 
 // --- 補完: ステージ2クリア済み・イベント庭園の進行 ---
 clearedSet = new Set([1, 2]);
@@ -186,7 +202,8 @@ S('restoreSailingSaveState({})');
 check('補完: ステージ2クリア済みなら発見済み', S('isSailPortVisited(2)') === true);
 garden.state = { piratesDefeated: 2, bossCleared: false };
 S('restoreSailingSaveState({})');
-check('補完: イベント庭園を遊んだ形跡があればオアシス発見済み', S('isSailPortVisited(99)') === true);
+// 2026/12/07 オアシス削除: 旧イベント庭園の記録があっても 99 は発見済みにならない
+check('補完: 旧イベント庭園の記録があってもオアシス(99)は発見済みにならない', S('isSailPortVisited(99)') === false);
 garden.state = null;
 
 // --- フラグOFFで完全に従来挙動 ---
@@ -196,16 +213,16 @@ check('フラグOFF: 発見ブロックが一切効かない', S('isSailDiscover
 vm.runInContext('window.FEATURE_FLAGS.sailing = true', sailCtx);
 
 /* ================= Phase 2: 全海域・配置・例外・ギミック ================= */
-// --- 配置の網羅: 海に置くのは 1〜9・11〜16 と 99。10 と 17 は置かない ---
+// --- 配置の網羅: 海に置くのは 1〜9・11〜16。10 と 17 は置かない (99は2026/12/07削除) ---
 const portNos = S('SAIL_PORT_NOS');
-check('Phase 2: 海に置くステージは 1-9,11-16,99 の16港', JSON.stringify(portNos) === '[1,2,99,3,4,5,6,7,8,9,11,12,13,14,15,16]', JSON.stringify(portNos));
+check('Phase 2: 海に置くステージは 1-9,11-16 の15港', JSON.stringify(portNos) === '[1,2,3,4,5,6,7,8,9,11,12,13,14,15,16]', JSON.stringify(portNos));
 check('Phase 2: ステージ10 (試練の祭壇) と 17 (最終決戦の間) は海に無い', !portNos.includes(10) && !portNos.includes(17));
 // --- 海域への所属 ---
 const areaOf = (no) => S(`sailPortByStage(${no}).areaId`);
 check('Phase 2: ステージ3〜6は第2海域', [3, 4, 5, 6].every(no => areaOf(no) === 2));
 check('Phase 2: ステージ7・8・9・11は第3海域', [7, 8, 9, 11].every(no => areaOf(no) === 3));
 check('Phase 2: ステージ12〜16は第4海域', [12, 13, 14, 15, 16].every(no => areaOf(no) === 4));
-check('Phase 2: ステージ1・2・99は第1海域', [1, 2, 99].every(no => areaOf(no) === 1));
+check('Phase 2: ステージ1・2は第1海域', [1, 2].every(no => areaOf(no) === 1));
 // --- 例外の形: 9は尖塔、11は伏せ ---
 check('Phase 2: ステージ9は尖塔 (spire)', S('sailPortByStage(9).kind') === 'spire');
 check('Phase 2: ステージ11は伏せ (hidden)', S('sailPortByStage(11).kind') === 'hidden');
@@ -334,7 +351,7 @@ check('save.ts に sailing の型・保存・復元がある',
 check('sailing.ts が window に保存/復元を公開する',
   sailing.includes('getSailingSaveState = getSailingSaveState') &&
   sailing.includes('restoreSailingSaveState = restoreSailingSaveState'));
-check('航行中フラグは保存対象に含まれない (getSailingSaveState は visitedPorts のみ)',
+check('航行中フラグは保存対象に含まれない (getSailingSaveState は visitedPorts・shipDock 等のみ)',
   /function getSailingSaveState\(\)[^{]*\{[^}]*visitedPorts/.test(sailing));
 check('船は islandScene.attach で海へ出す (成長段階ごと運ぶ)',
   sailing.includes('islandScene.attach(boat)'));

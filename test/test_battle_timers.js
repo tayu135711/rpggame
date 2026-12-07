@@ -143,6 +143,8 @@ console.log('\n[会話: 表示中にもう一度呼ばれても、先の会話�
     const calls = { advance: 0 };
     const t = loadActualFunction('js/story.ts', 'showDialogue', {
       dialogueOpen: open, dialogueQueue: ['先の残り行'], dialogueOnComplete: null,
+      // 2026/12/07 追加: showDialogue が開始時に選択肢状態をリセットするようになったため
+      dialogueChoiceOpen: false, closeDialogueChoiceArea: () => {},
       isBattleResultUiOpen: () => false, stopDialogueTyping: () => {}, advanceDialogue: () => { calls.advance++; },
       document: { body: { classList: { add: () => {}, remove: () => {}, toggle: () => {} } } },
       window: {}, dialogueBoxEl: null, setTimeout: () => 0,

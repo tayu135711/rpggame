@@ -138,5 +138,58 @@ check('村の豆知識7件目は冷蔵庫の話で正解は「冷蔵庫での保
 check('村の豆知識8件目は手洗いの話で正解は「手洗い」',
   tips[7].includes('手を洗おう') && answers[7] === '手洗い');
 
+// ---------- 状況別の豆知識選択 (2026/12/07 追加・ロード画面の見直し) ----------
+function extractFn(src, signature) {
+  const start = src.indexOf(signature);
+  if (start < 0) return null;
+  const end = src.indexOf('\n}\n', start);
+  return end < 0 ? null : src.slice(start, end + 3);
+}
+const ctxCode = [
+  extractFn(kbSrc, 'function getKnowledgeEntries('),
+  extractFn(kbSrc, 'function pickRandomKnowledgeEntry('),
+  extractFn(kbSrc, 'function getLoadingTipForContext('),
+].join('\n')
+  .replace(/\(filters: KnowledgeFilter = \{\}\): KnowledgeEntry\[\]/g, '(filters = {})')
+  .replace(/\(entries: KnowledgeEntry\[\]\): KnowledgeEntry \| null/g, '(entries)')
+  .replace(/\(context: LoadingTipContext = \{\}\): KnowledgeEntry \| null/g, '(context = {})')
+  .replace(/: KnowledgeEntry\[\]\[\]/g, '')
+  .replace(/\(name\) => typeof name === 'string'/g, '(name) => typeof name === \'string\'');
+check('状況別選択の関数を抜き出せた', !ctxCode.includes('null') || ctxCode.includes('getLoadingTipForContext'));
+if (ctxCode.includes('getLoadingTipForContext')) {
+  const getLoadingTipForContext = new Function('KNOWLEDGE_BANK', ctxCode + '\nreturn getLoadingTipForContext;')(KNOWLEDGE_BANK);
+  const sample = (ctx, n) => Array.from({ length: n }, () => getLoadingTipForContext(ctx)).filter(Boolean);
+
+  const seaTips = sample({ kind: 'sea' }, 30);
+  check('海の文脈では魚・魚介の豆知識が選ばれる',
+    seaTips.length === 30 && seaTips.every((t) => t.target.includes('魚') || t.id === 'vibrio-seafood'),
+    seaTips.map((t) => t.id).join(','));
+
+  const cookingTips = sample({ kind: 'cooking' }, 30);
+  check('料理の文脈では保存・冷蔵庫・期限の豆知識が選ばれる',
+    cookingTips.length === 30 && cookingTips.every((t) => ['保存技術', '冷蔵庫', '期限の仕組み'].includes(t.category)),
+    cookingTips.map((t) => t.id).join(','));
+
+  const battleTips = sample({ kind: 'battle' }, 30);
+  check('戦闘の文脈では栄養の豆知識が選ばれる',
+    battleTips.length === 30 && battleTips.every((t) => t.category === '栄養のまめ知識'),
+    battleTips.map((t) => t.id).join(','));
+
+  const speciesTips = sample({ kind: 'battle', species: ['チョコドロップ'] }, 10);
+  check('種族の文脈ではその種族の豆知識が優先される',
+    speciesTips.length === 10 && speciesTips.every((t) => t.target === 'チョコドロップ'),
+    speciesTips.map((t) => t.id).join(','));
+
+  const generalTips = sample({}, 30);
+  check('文脈なしでは一般のロード画面tipsが選ばれる',
+    generalTips.length === 30 && generalTips.every((t) => t.usageIdeas.includes('ロード画面tips')),
+    generalTips.map((t) => t.id).join(','));
+
+  const fallbackTips = sample({ kind: 'battle', species: ['存在しない種族'] }, 10);
+  check('合う種族が無いときは場面別の豆知識へ倒れる',
+    fallbackTips.length === 10 && fallbackTips.every((t) => t.category === '栄養のまめ知識'),
+    fallbackTips.map((t) => t.id).join(','));
+}
+
 console.log(failed === 0 ? '豆知識の整理: all passed' : `豆知識の整理: ${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);

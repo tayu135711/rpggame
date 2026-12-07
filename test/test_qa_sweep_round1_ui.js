@@ -238,11 +238,17 @@ console.log('--- 実行時: modal-manager.ts の遷移ローディング ---');
   assert.equal(title.textContent, '2かいへ のぼる…');
   assert.equal(qa.isTransitionLoadingVisible(), true);
   qa.hideTransitionLoading();
-  assert.equal(screen.classList.contains('is-exiting'), true);
+  // 2026/12/07 変更(ロード画面の見直し): 最低表示時間があるため、hide 直後は
+  // まだ消えず、残り時間のタイマーが張られる。タイマーが進むと消え始める。
+  assert.equal(screen.classList.contains('is-exiting'), false);
+  assert.equal(qa.isTransitionLoadingVisible(), true);
   assert.equal(scheduled.length, 1);
   scheduled[0]();
-  assert.equal(screen.classList.contains('is-active'), false);
+  assert.equal(screen.classList.contains('is-exiting'), true);
   assert.equal(qa.isTransitionLoadingVisible(), false);
+  assert.equal(scheduled.length, 2);
+  scheduled[1]();
+  assert.equal(screen.classList.contains('is-active'), false);
   console.log('  [PASS] 遷移ローディング: 表示・非表示・二重表示・未表示時の hide');
   passed++;
 }

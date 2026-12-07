@@ -100,8 +100,6 @@
     "js/mold-chase.ts",
     "js/village-town.ts",
     "js/event-stage.ts",
-    "js/boss-rush.ts",
-    "js/fishing-tournament.ts",
     "js/hidden-rooms.ts",
     "js/login-bonus.ts",
     "js/models-blocky-hero.ts",

@@ -1,6 +1,4 @@
 // 横断点検 (2026/12/05) の回帰テスト
-//  ・ボスラッシュの胃袋まわり: 旧称「スタミナ」と「待てば回復する」誤案内を排除し、
-//    ステージ出発と同じ案内 (getStomachDepletedHelpMessage) に統一した
 //  ・あそびかたの「胃袋と探索」: 満タンでもHPが減っていれば回復のために食べられる
 //    実態に合わせて説明を直した
 //  ・決定キーの案内表記: タッチ端末では「はなす」ボタン表記に切り替える共通ヘルパー
@@ -21,7 +19,6 @@ function check(name, condition) {
 }
 
 const configSrc = read('js/config.ts');
-const bossRushSrc = read('js/boss-rush.ts');
 const indexHtml = read('index.html');
 
 /* ---------- 1. 決定キー表示ヘルパーの定義と公開 ---------- */
@@ -97,15 +94,8 @@ const mazeGenSrc = read('js/maze-generate.ts');
 check('迷宮トーストに生のキー表記が残っていない',
   !mazeGenSrc.includes("'Zをおして ") && !mazeGenSrc.includes("'Zで "));
 
-/* ---------- 4. ボスラッシュの胃袋表記 ---------- */
-console.log('\n[4] ボスラッシュの胃袋表記');
-check('旧トースト「スタミナが足りない」が無い', !bossRushSrc.includes('スタミナが足りない'));
-check('「すこし待ってから来てね」の誤案内が無い', !bossRushSrc.includes('すこし待ってから来てね'));
-check('入場ノートが「胃袋を1つ使う」になっている', bossRushSrc.includes('入場で胃袋を1つ使うよ'));
-check('不足時はステージ出発と同じ案内を使う', bossRushSrc.includes('getStomachDepletedHelpMessage'));
-
-/* ---------- 5. あそびかたの胃袋説明 ---------- */
-console.log('\n[5] あそびかたの胃袋説明');
+/* ---------- 4. あそびかたの胃袋説明 ---------- */
+console.log('\n[4] あそびかたの胃袋説明');
 check('「満タンの時は食べられません」の旧説明が無い', !indexHtml.includes('満タンの時は食べられません'));
 check('満タンでも回復のために食べられる説明がある', indexHtml.includes('回復のために食べられます'));
 

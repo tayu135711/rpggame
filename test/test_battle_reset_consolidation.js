@@ -7,7 +7,6 @@
   味方は既存の resetFighterBattleStatus へ集約し、入口6種すべてから呼ばれる形にした:
     通常・ボス … main.ts のエンカウント/ボス戦 → startBattle → actuallyStartBattle
     トレーナー … maze-generate.ts → actuallyStartBattle
-    ラッシュ … boss-rush.ts → actuallyStartBattle
     挑戦 (ムキムキマン) … island-scene.ts → actuallyStartBattle
     対戦 … 別系統 (PvpFighter)。pvpStartBattle (online-room.ts) が
            resetPvpFighterBattleStatus (pvp-battle.ts) を両チームに呼ぶ
@@ -149,8 +148,6 @@ console.log('\n[入口6種からの呼び出し]');
   const trainer = sliceBetween(maze, 'function startTrainerBattle', '\nfunction ');
   check('トレーナー: 開始関数が actuallyStartBattle を呼ぶ',
     trainer.includes('actuallyStartBattle(seed)'));
-  const rush = read('js/boss-rush.ts');
-  check('ラッシュ: boss-rush.ts が actuallyStartBattle を呼ぶ', rush.includes('actuallyStartBattle(enemy)'));
   const island = read('js/island-scene.ts');
   check('挑戦: island-scene.ts が actuallyStartBattle を呼ぶ', island.includes('actuallyStartBattle(enemy)'));
 

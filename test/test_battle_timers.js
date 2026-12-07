@@ -81,13 +81,14 @@ console.log('\n[戦闘スコープ外の生タイマーが残っていない]');
   check('ステージクリアバナーを消すタイマーが戦闘スコープ', /battleScopedTimeout\(\(\) => el\.classList\.remove\('show'\), 2700\)/.test(cmd));
   check('ステージ解放の反映は、戦闘が先に終わっても実行されるよう生タイマーのまま',
     /setTimeout\(\(\) => \{\s*\/\/ 2026\/09\/11 修正\(バグ\): どうぐや/.test(cmd));
-  // 2026/12/03 更新: 捕獲の豆知識は、タイマーで出す方式をやめて pendingCaptureKnowledge に積み、
-  // 戦闘後のポップアップ(showPostBattlePopups)でまとめて出す方式に変わった。タイマーが無いので、
-  // 戦闘が先に終わっても消えない(戦闘スコープのタイマーに戻っていないことも見る)。
-  check('捕獲の豆知識は、戦闘後ポップアップ用のキューに積まれ、戦闘スコープのタイマーに載っていない',
-    /pendingCaptureKnowledge\.push\(line\)/.test(cmd)
-    && /const knowledgeLines = \(typeof pendingCaptureKnowledge !== 'undefined'\) \? pendingCaptureKnowledge\.slice\(\)/.test(read('js/battle-ui.ts'))
-    && !/battleScopedTimeout\([^\n]*knowledgeLine/.test(cmd));
+  // 2026/12/07 更新(豆知識の表示場所): 捕獲の豆知識は図鑑登録ポップアップ
+  // (捕獲の発表画面)で出す形に戻り、リザルト向けの保留キューは廃止された。
+  // タイマー方式にも戻っていないことを見る(戦闘が先に終わっても消えない)。
+  check('捕獲の豆知識は、発表画面で出す方式で、タイマーにもリザルト用キューにも載っていない',
+    !/pendingCaptureKnowledge/.test(cmd)
+    && !/pendingCaptureKnowledge/.test(read('js/battle-ui.ts'))
+    && !/battleScopedTimeout\([^\n]*knowledgeLine/.test(cmd)
+    && /getMonsterKnowledgeLine\(type\.name, 'dex'\)/.test(read('js/island-dex.ts')));
   const scene = read('js/battle-scene.ts');
   check('ボスの吹き出しを消すタイマーが戦闘スコープ', /bossSpeechTimer = scopedTimeout\(hideBossSpeech, holdMs\)/.test(scene));
   const ui = read('js/battle-ui.ts');

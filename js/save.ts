@@ -178,9 +178,11 @@ interface SaveData {
   discoveredWeaknesses?: string[];
   eatenMonsters?: string[];
   caughtCounts: Record<string, number>;
-  // 2026/12/06 追加: 図鑑「設定」の解放導出用(種族別の最高到達レベル/ボスラッシュ討伐数)。
+  // 2026/12/06 追加: 図鑑「設定」の解放導出用(種族別の最高到達レベル/ボス撃破回数)。
   // 旧セーブには無いので任意項目
   loreMaxLevels?: Record<string, number>;
+  loreBossDefeatCounts?: Record<string, number>;
+  // 旧形式(ボスラッシュ時代): 読み込み時に loreBossDefeatCounts へ折り込む専用。書き込みはしない
   bossRushDefeatedCounts?: Record<string, number>;
   // 2026/12/06 追加(宝箱見直し Phase 3): 雑魚専用装備の所持 (id と定義 key のみ。種族名は定義から復元する)。
   // 旧セーブには無いので任意項目 (無ければ所持なし)
@@ -209,19 +211,23 @@ interface SaveData {
   dexCoinBonusMult?: number;
   cooking?: { cookedMeals: any[]; activeMealName: string | null; activeMealFishName?: string | null; unlockedRecipes?: string[] };
   compost?: CompostSaveState;
-  // 2026/12/03 追加(釣り大会): トロフィーと自己ベスト。旧セーブでは未設定。
-  fishingTournament?: { trophies: string[]; bestSizeCm: number; bestSizeName: string; bestCount: number; daysJoined: number; lastDay: string; todayCount: number; todayBestCm: number; todayBestName: string; todayRare: boolean };
+  // 旧形式(釣り大会時代)の fishingTournament は読み込み時に無視する。おぼえたレシピは unlockedRecipes 側に残る
   // 2026/12/06 追加(船移動): 発見した島(港)の記録だけ。航行中の状態は保存しない。旧セーブでは未設定。
   // 2026/12/06 追加(Phase 4): shipParts は船パーツの所持・装着 (ship-parts.ts)。旧セーブでは未設定=素の船。
   sailing?: { visitedPorts: number[]; shipParts?: { owned: string[]; equipped: Record<string, string | null>; seenIntro: boolean; flagChar?: string | null } };
-  // 2026/12/03 追加(dn・ボスラッシュ): ベスト連勝・ベストスコア・称号・マイルストーン。旧セーブでは未設定。
+  // 旧形式(ボスラッシュ時代): 読み込み時の折り込み(totalWins)専用。書き込みはしない
+
   bossRush?: { bestStreak: number; bestScore: number; totalRuns: number; totalWins: number; titles: string[]; claimedMilestones: string[] };
-  // 2026/12/03 追加(cr): 畑の状態(植えている作物・収穫した やさい/ハーブ)。旧セーブでは未設定。
+  // 素材の在庫(やさい/ハーブ/星くずメロン)。旧セーブの crop は読み捨てる。
   field?: FieldSaveState;
   // 2026/11/17 追加: 実りのオアシスイベントの周回・ボス進行状況。旧セーブでは未設定。
   eventGarden?: { piratesDefeated: number; bossCleared: boolean; bossWins: number; claimedMilestones: number[]; claimedBossMilestones?: number[]; wreckClears?: number; claimedWreckMilestones?: number[]; warehouseClears?: number; claimedWarehouseMilestones?: number[]; stationClears?: number; claimedStationMilestones?: number[]; marketClears?: number; claimedMarketMilestones?: number[]; killsSinceBoss?: number; dailyDate?: string; dailyDefeats?: number; dailyGoalClaimed?: boolean };
-  // 2026/11/18 追加: おまつり屋台通りの進行(きょう渡した屋台・スタンプ)。旧セーブでは未設定。
+  // 旧セーブ読み込み専用 (2026/12/06 おまつり削除): おまつり屋台通りの進行。
+  // v2→v3 マイグレーションが参照するため型だけ残す。書き込みはしない。
   festival?: { day: string; servedToday: string[]; totalServed: number; claimedStamps: number[]; migratedHarvest?: boolean };
+  // 2026/12/06 追加(おまつり削除): 所持まつりの実りを 1個=30コインへ換金済みかどうか。
+  // 二重換金を防ぐフラグ。旧セーブでは未設定。
+  festivalFruitsConverted?: boolean;
   // 2026/12/03 追加(バグ修正の弾・大2の救済): バグで届かなかった薬の報酬を一度だけ補償したかどうか。旧セーブでは未設定。
   potionCompensationGranted?: boolean;
   islandMovableDecorations?: IslandMovableDecorationSaveState;
@@ -344,7 +350,7 @@ function deserializeMonster(
     'ホールケーキ王': 'バースデーケーキ王',
     'ホールケーキ大王': 'バースデーケーキ大王',
   };
-  // 2026/12/04 追加(セーブ互換性総点検): EXボス(祭壇・ボスラッシュ)として捕獲した個体は
+  // 2026/12/04 追加(セーブ互換性総点検): EXボス(祭壇)として捕獲した個体は
   // typeName が「怒りの〜」で保存されるが、ENEMY_TYPES には素の種族名しか無いため、
   // そのままだと種族が引けずに読み飛ばされ、捕獲した仲間がリロードで消えていた。
   // 戦闘モーションの参照(battle-scene.ts)が「怒りの」を外して引く流儀に合わせ、
@@ -475,6 +481,10 @@ function deserializeMonster(
 /** 現在のゲーム状態をまるごとシリアライズする */
 /** 2026/12/03 追加(バグ修正の弾・大2の救済): バグで届かなかった薬の報酬の補償を済ませたかどうか。 */
 let potionCompensationGranted = false;
+/** 2026/12/06 追加(おまつり削除): まつりの実りの換金を済ませたかどうか(セーブに残す)。 */
+let festivalFruitsConverted = false;
+/** 換金で増えたコイン数(ロード成功時のトースト用。セーブには残さない)。 */
+let festivalFruitConversionCoins = 0;
 
 function buildSaveData(): SaveData {
   return {
@@ -562,9 +572,9 @@ function buildSaveData(): SaveData {
     discoveredWeaknesses: (typeof discoveredWeaknesses !== 'undefined') ? Array.from(discoveredWeaknesses) : [],
     eatenMonsters: (typeof eatenMonsters !== 'undefined') ? Array.from(eatenMonsters) : [],
     caughtCounts:       (typeof caughtCounts !== 'undefined') ? caughtCounts : {},
-    // 2026/12/06 追加: 図鑑「設定」の解放導出用(種族別の最高到達レベル/ボスラッシュ討伐数)
+    // 2026/12/06 追加: 図鑑「設定」の解放導出用(種族別の最高到達レベル/ボス撃破回数)
     loreMaxLevels:       (typeof loreMaxLevels !== 'undefined') ? loreMaxLevels : {},
-    bossRushDefeatedCounts: (typeof bossRushDefeatedCounts !== 'undefined') ? bossRushDefeatedCounts : {},
+    loreBossDefeatCounts: (typeof loreBossDefeatCounts !== 'undefined') ? loreBossDefeatCounts : {},
     // 2026/08/04 追加: 学びの回廊(16シート)。知識の門パートをクリア済みのステージ番号
     clearedCorridors:  (typeof clearedCorridors !== 'undefined') ? Array.from(clearedCorridors) : [],
     // 2026/08/10 追加: EXステージ(証の祭壇)の解放/クリア状況
@@ -598,15 +608,11 @@ function buildSaveData(): SaveData {
     dexCoinBonusMult:  (typeof dexCoinBonusMult === 'number') ? dexCoinBonusMult : 1,
     cooking: (typeof window.getCookingSaveState === 'function') ? window.getCookingSaveState() : { cookedMeals: [], activeMealName: null },
     compost: (typeof window.getCompostSaveState === 'function') ? window.getCompostSaveState() : { growth: 0, berries: 0, nuts: 0 },
-    field: (typeof window.getFieldSaveState === 'function') ? window.getFieldSaveState() : { crop: null, vegetable: 0, herb: 0 },
-    // 2026/12/03 追加(釣り大会): トロフィーと自己ベスト。旧セーブには無いので任意項目
-    fishingTournament: (typeof window.getFishingTournamentSaveState === 'function') ? window.getFishingTournamentSaveState() : undefined,
+    field: (typeof window.getFieldSaveState === 'function') ? window.getFieldSaveState() : { vegetable: 0, herb: 0, melon: 0 },
+    festivalFruitsConverted: festivalFruitsConverted,
     // 2026/12/06 追加(船移動): 発見した島の記録 (任意項目。航行中の状態は保存しない)
     sailing: (typeof window.getSailingSaveState === 'function') ? window.getSailingSaveState() : undefined,
-    // 2026/12/03 追加(dn・ボスラッシュ): ベスト記録・称号・マイルストーン。旧セーブには無いので任意項目
-    bossRush: (typeof window.getBossRushSaveState === 'function') ? window.getBossRushSaveState() : undefined,
     eventGarden: (typeof window.getEventGardenSaveState === 'function') ? window.getEventGardenSaveState() : undefined,
-    festival: (typeof window.getFestivalSaveState === 'function') ? window.getFestivalSaveState() : undefined,
     islandMovableDecorations: (typeof window.getIslandMovableDecorationSaveState === 'function')
       ? window.getIslandMovableDecorationSaveState()
       : undefined,
@@ -773,6 +779,22 @@ function migrateSaveData(data: SaveData): SaveData {
     v = 3;
   }
 
+  if (v < 4) {
+    // v3→v4 (2026/12/06 おまつり・畑の削除): 所持まつりの実りを 1個=30コインへ
+    // 一回だけ換金する。festivalFruitsConverted フラグで二重換金を防ぎ、
+    // compost から festivalFruits を外す。畑の crop は復元側が読み捨てる。
+    const fruits = Math.max(0, Math.floor(Number(data.compost?.festivalFruits) || 0));
+    if (!data.festivalFruitsConverted && fruits > 0) {
+      const coins = fruits * 30;
+      data.coins = (data.coins || 0) + coins;
+      festivalFruitConversionCoins = coins;
+    }
+    data.festivalFruitsConverted = true;
+    if (data.compost) delete data.compost.festivalFruits;
+    data.version = 4;
+    v = 4;
+  }
+
   return data;
 }
 
@@ -804,6 +826,7 @@ function loadGame(showMsg: boolean = true): boolean {
 
   // バージョンマイグレーション (2026/08/17 追加)
   // 旧バージョンのフィールド変換をここで一括処理してからロードを続ける
+  festivalFruitConversionCoins = 0;
   try { data = migrateSaveData(data); }
   catch (err) { console.warn('マイグレーション失敗(続行):', err); }
 
@@ -1091,19 +1114,12 @@ function loadGame(showMsg: boolean = true): boolean {
   if (typeof window.restoreCookingSaveState === 'function') window.restoreCookingSaveState(data.cooking || {});
   if (typeof window.restoreCompostSaveState === 'function') window.restoreCompostSaveState(data.compost || {});
   if (typeof window.restoreFieldSaveState === 'function') window.restoreFieldSaveState(data.field || {});
-  // 2026/12/03 追加(釣り大会): トロフィーと自己ベスト(旧セーブには無いので無ければ初期状態)
-  if (typeof window.restoreFishingTournamentSaveState === 'function') window.restoreFishingTournamentSaveState(data.fishingTournament || {});
   // 2026/12/06 追加(船移動): 発見した島の記録を復元 (旧セーブには無いので無ければ初期状態+進行からの補完)
   if (typeof window.restoreSailingSaveState === 'function') window.restoreSailingSaveState(data.sailing || {});
-  // 2026/12/03 追加(dn・ボスラッシュ): ベスト記録・称号・マイルストーン(旧セーブには無いので無ければ初期状態)
-  if (typeof window.restoreBossRushSaveState === 'function') window.restoreBossRushSaveState(data.bossRush || {});
   // 2026/11/17 追加: 実りのオアシスの討伐数・ボス撃破・マイルストーンを復元。
   if (typeof window.restoreEventGardenSaveState === 'function') window.restoreEventGardenSaveState(data.eventGarden || {});
-  if (typeof window.restoreFestivalSaveState === 'function') window.restoreFestivalSaveState(data.festival || {});
-  // 2026/12/03 削除(バグ修正の弾・大3): ロード時の migrateHarvestToFestival の呼び出しを消した。
-  // v2→v3 の移行は migrateSaveData() が既に処理済みで、ここでの呼び出しは v3(現行)セーブに
-  // だけ発火し、稼いだばかりの実りをスタンプに変えてしまう(無償配布)バグになっていた。
-  // v2の報酬は migrateSaveData では checkFestivalStampRewards を呼ばないので、次の屋台利用まで待つ。
+  // 2026/12/06 削除(おまつり削除): おまつりの進行は復元しない(旧セーブの festival は読み捨て)。
+  festivalFruitsConverted = !!data.festivalFruitsConverted;
 
   // --- 釣り→タケオ好感度システム (2026/08/02 追加、2026/08/03 復元) ---
   // 2026/12/03 修正(第1周B): typeof だけだと NaN が通る。Math.max(0, NaN) は NaN のまま
@@ -1243,15 +1259,37 @@ function loadGame(showMsg: boolean = true): boolean {
     }
     caughtCounts = sanitizedCounts;
   }
-  // 2026/12/06 追加: 図鑑「設定」の解放導出用(種族別の最高到達レベル/ボスラッシュ討伐数)。
+  // 2026/12/06 追加: 図鑑「設定」の解放導出用(種族別の最高到達レベル/ボス撃破回数)。
   // 旧セーブには項目が無いので、その場合は空(=現在の所持個体からの導出にフォールバック)。
   if (typeof loreMaxLevels !== 'undefined') {
     loreMaxLevels = (typeof sanitizeLoreCountRecord === 'function')
       ? sanitizeLoreCountRecord(data.loreMaxLevels, RENAMED_MONSTER_NAMES) : {};
   }
-  if (typeof bossRushDefeatedCounts !== 'undefined') {
-    bossRushDefeatedCounts = (typeof sanitizeLoreCountRecord === 'function')
-      ? sanitizeLoreCountRecord(data.bossRushDefeatedCounts, RENAMED_MONSTER_NAMES) : {};
+  if (typeof loreBossDefeatCounts !== 'undefined') {
+    const sanitizeCounts = (typeof sanitizeLoreCountRecord === 'function')
+      ? sanitizeLoreCountRecord : null;
+    loreBossDefeatCounts = sanitizeCounts
+      ? sanitizeCounts(data.loreBossDefeatCounts, RENAMED_MONSTER_NAMES) : {};
+    // 2026/12/06 追加(ボスラッシュ撤廃): 旧セーブの記録を折り込む。
+    // ラッシュで開いていた設定2を閉じ直さないための保護(monster-lore.ts 参照)。
+    // 旧項目は折り込み後に書き戻さないので、二度目の読み込みでは何も起きない。
+    if (typeof foldLegacyLoreBossDefeats === 'function') {
+      const legacyRushCounts = sanitizeCounts
+        ? sanitizeCounts(data.bossRushDefeatedCounts, RENAMED_MONSTER_NAMES) : {};
+      const legacyTotalWins = (data.bossRush && typeof data.bossRush.totalWins === 'number')
+        ? data.bossRush.totalWins : 0;
+      const clearedStageNos = (Array.isArray(data.openedChests) ? data.openedChests : [])
+        .filter((x: unknown) => typeof x === 'string' && x.startsWith('stage-cleared:'))
+        .map((x: string) => Number(x.slice('stage-cleared:'.length)))
+        .filter((n: number) => Number.isFinite(n));
+      foldLegacyLoreBossDefeats(
+        loreBossDefeatCounts,
+        legacyRushCounts,
+        legacyTotalWins,
+        clearedStageNos,
+        data.loreBossDefeatCounts == null,
+      );
+    }
   }
   // 2026/08/04 追加: 学びの回廊クリア済みステージ
   if (typeof clearedCorridors !== 'undefined') clearedCorridors = numberSet(data.clearedCorridors);
@@ -1394,14 +1432,13 @@ function loadGame(showMsg: boolean = true): boolean {
 
   // 2026/12/03 追加(バグ修正の弾・大2の救済): バグで届かなかった薬の報酬(claimed済みの
   // スタンプ・マイルストーンの薬)を一度だけまとめて付与する。フラグを立ててすぐ保存し、
-  // 二度と配らないようにする。consumables・festival・eventGarden はこの時点で復元済み。
+  // 二度と配らないようにする。consumables・eventGarden はこの時点で復元済み。
   // 2026/12/03 修正(第1周B): 補償の呼び出しを try/catch で囲む。補償側が投げても
   // ロード自体は成功しているので、例外で死んでタイトルに戻れなくなるのを防ぐ。
   potionCompensationGranted = !!data.potionCompensationGranted;
   if (!potionCompensationGranted) {
     try {
       let compensated = false;
-      if (typeof window.grantFestivalStampPotionCompensation === 'function') compensated = window.grantFestivalStampPotionCompensation() || compensated;
       if (typeof window.grantEventGardenPotionCompensation === 'function') compensated = window.grantEventGardenPotionCompensation() || compensated;
       potionCompensationGranted = true;
       if (compensated && typeof window.showToast === 'function') showToast('不具合で届かなかった薬を お届けしました！');
@@ -1412,6 +1449,11 @@ function loadGame(showMsg: boolean = true): boolean {
     }
   }
 
+  // 2026/12/06 追加(おまつり削除): まつりの実りの換金があったら伝える(換金自体は migrateSaveData)。
+  if (festivalFruitConversionCoins > 0 && typeof window.showToast === 'function') {
+    showToast(`まつりの実りは ${festivalFruitConversionCoins}コインに換金したよ`);
+  }
+
   if (showMsg) showToast('セーブデータを よみこみました！');
   return true;
 }
@@ -1420,6 +1462,8 @@ function loadGame(showMsg: boolean = true): boolean {
 function deleteSave(): void {
   // 2026/12/03 追加(バグ修正の弾・S1): はじめから遊ぶときは、読み込み失敗のブロックも解除する。
   saveLoadFailed = false;
+  festivalFruitsConverted = false;
+  festivalFruitConversionCoins = 0;
   // 2026/12/06 追加(ユーザーの指示): 新規開始時のコイン・ダイヤは0から。
   // 定義側(island-scene.ts の var 初期値)も0だが、同じページで続きを読み込んだ後に
   // はじめからを選ぶ経路でも前回の所持が残らないよう、ここで明示的に0へ戻す。
@@ -1427,6 +1471,7 @@ function deleteSave(): void {
   coins = 0;
   diamonds = 0;
   if (typeof updateCurrencyUI === 'function') updateCurrencyUI();
+
   // 2026/12/03 修正(小バグS11): バックアップと保存時刻も一緒に消す。
   // 以前は本体だけ消していたため、削除後にバックアップが残り続けた。
   try { localStorage.removeItem(SAVE_KEY); } catch (err) { /* noop */ }

@@ -1585,9 +1585,8 @@ function landFish(success: boolean, catchInfo?: { name: string; sizeCm: number }
   }
   const caught = catchInfo || pickFishCatch(fishingRodTier);
   addCaughtFishToStock(caught);
-  // 釣り大会の記録・レシピ解放のフック(読み込まれていない環境では何もしない)
-  if (typeof window.recordTournamentCatch === 'function') window.recordTournamentCatch(caught);
-  if (typeof window.onFishCaughtForRecipes === 'function') window.onFishCaughtForRecipes(caught.name);
+  // レシピ解放のフック(読み込まれていない環境では何もしない)
+  if (typeof window.onFishCaughtForRecipes === 'function') window.onFishCaughtForRecipes(caught.name, caught.sizeCm);
 
   const showResult = () => {
     if (typeof SFX !== 'undefined' && typeof SFX.fanfare === 'function') SFX.fanfare();

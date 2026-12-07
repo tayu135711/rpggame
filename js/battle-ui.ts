@@ -76,6 +76,9 @@ let turnQueue: Fighter[] = [];
 /** 現在コマンド選択中のキャラ */
 let activeFighter: Fighter | null = null;
 let bossReturnScheduled: boolean = false;
+// 2026/12/07 追加(豆知識の表示場所): 戦闘開始時の設定解放状態の控え(種族名→解放済みフラグ)。
+// 勝利時に比べ直して、この戦闘で新しく開いた断片を見分ける。
+let battleLoreSnapshot: Record<string, boolean[] | null> = {};
 /** 2026/10/20 追加: 宝箱が無いボス戦は、勝利リザルト(レベルアップ画面)を閉じてから島へ戻す。true の間は島へ戻る処理を保留している */
 let bossReturnAfterResults: boolean = false;
 
@@ -1456,16 +1459,31 @@ function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = fals
   if (typeof levelUpResultsQueue !== 'undefined') levelUpResultsQueue = [];
   // 図鑑新規登録演出のキューも同様に新しい戦闘のたびリセットする (2026/08/06 追加)
   if (typeof pendingDexNewRegistrations !== 'undefined') pendingDexNewRegistrations = [];
-  // 捕獲時の豆知識の保留も同様に新しい戦闘のたびリセットする (2026/12/02 追加)
-  if (typeof pendingCaptureKnowledge !== 'undefined') pendingCaptureKnowledge.length = 0;
   // 2026/12/06 追加(宝箱見直し Phase 3): 戦闘ドロップの表示行も同様にリセットする
   if (typeof pendingBattleDrops !== 'undefined') pendingBattleDrops.length = 0;
-  // 2026/12/04 追加: 豆知識を積んだ種族名の控えと、前戦闘のリザルトで見せた種族の控えも戻す
-  if (typeof pendingCaptureKnowledgeNames !== 'undefined') pendingCaptureKnowledgeNames.length = 0;
-  (window as any).lastBattleKnowledgeShownNames = [];
+  // 2026/12/07 変更(豆知識の表示場所): 捕獲時の豆知識は勝利リザルトではなく
+  // 図鑑登録ポップアップ(捕獲の発表画面)で見せる形に戻した。そのため
+  // リザルト向けの豆知識の保留は廃止し、代わりに「この戦闘で新しく開いた
+  // 設定断片」を後で見分けられるよう、戦闘開始時の解放状態を控える。
+  // 対象は味方全員の種族(レベル到達で開く分)と敵の種族(捕獲・倒すで開く分)。
+  battleLoreSnapshot = {};
+  if (typeof (window as any).snapshotLoreUnlocks === 'function') {
+    const snap = (window as any).snapshotLoreUnlocks as (n: string) => boolean[] | null;
+    if (typeof window.getAllFighters === 'function') {
+      window.getAllFighters().forEach((f: Fighter) => {
+        const nm = f && f.typeRef && f.typeRef.name;
+        if (nm && !(nm in battleLoreSnapshot)) battleLoreSnapshot[nm] = snap(nm);
+      });
+    }
+    group.forEach((e: any) => {
+      const nm = e && e.type && e.type.name;
+      if (nm && !(nm in battleLoreSnapshot)) battleLoreSnapshot[nm] = snap(nm);
+    });
+  }
+  if (typeof (window as any).consumeLoreUnlocks === 'function') (window as any).consumeLoreUnlocks();
   // 状態異常・バフのリセット (前回のバトルの束縛・攻撃力低下・ぼうぎょ↓・すばやさ↓・毒・やけどなどを持ち越さない)
   // 2026/12/04 変更(段階4 C-2): 敵側も味方と同じく専用関数(resetEnemyBattleStatus)に集約した。
-  // 入口(通常・ボス・トレーナー・ボスラッシュ・ムキムキマン挑戦)はすべて actuallyStartBattle を
+  // 入口(通常・ボス・トレーナー・ムキムキマン挑戦)はすべて actuallyStartBattle を
   // 通るので、ここで呼べば全入口に行き渡る。対戦だけは別系統(pvp-battle.ts の PvpFighter)で、
   // そちらは pvpStartBattle(online-room.ts) が resetPvpFighterBattleStatus を両チームに呼ぶ。
   if (typeof window.getAllFighters === 'function') {
@@ -1662,8 +1680,6 @@ function startRound(): void {
   }
   // 2026/12/02 追加(技ログ): ラウンド数を数える。OFFなら何もしない。
   if (typeof window !== 'undefined' && typeof window.skillLogRoundStart === 'function') window.skillLogRoundStart();
-  // 2026/12/03 追加(dn・ボスラッシュ): ラッシュのターン数を数える。
-  if (typeof window !== 'undefined' && typeof window.onBossRushRoundStart === 'function') window.onBossRushRoundStart();
   // 前ラウンドで発動した「ぼうぎょ」の効果はここでリセットする
   // (敵の反撃 → finishEnemyTurn → startRound の順で呼ばれるため、
   //  防御の効果が実際に使われた"後"にリセットされる)
@@ -2069,7 +2085,7 @@ function showBattleVictoryResults(onDone: () => void): void {
 
   const modal = document.getElementById('battle-victory-modal');
   const fighters: Fighter[] = (typeof window.getAllFighters === 'function') ? window.getAllFighters() : [];
-  if (!modal || !fighters.length) { (window as any).lastBattleKnowledgeShownNames = []; onDone(); return; }
+  if (!modal || !fighters.length) { onDone(); return; }
   // 2026/11/11 追加: 勝利したら味方が全員カメラの方へ向き直って、にっこり顔になる
   (window.allyModels || []).forEach((model: any) => {
     if (!model || !model.userData) return;
@@ -2113,20 +2129,47 @@ function showBattleVictoryResults(onDone: () => void): void {
     }
   }
 
-  // 2026/12/02 追加(豆知識の見直し): 捕獲したときの豆知識をリザルトに表示する。
-  // 以前はトースト(数秒で消える)で出していたので読めなかった。次の戦闘では startBattle で
-  // 空にするので、ここで出し切る。1行ごとに「この子を食べるとどの栄養がとれるか」も入っている。
+  // 2026/12/07 変更(豆知識の表示場所): 捕獲時の豆知識は図鑑登録ポップアップ
+  // (捕獲の発表画面)で見せる形に戻した。リザルトでは、この戦闘で新しく開いた
+  // 設定断片だけを知らせる。初めて登録される種族の分はポップアップ側で出すので、
+  // ここでは控えたままにして、ポップアップが取り出す。
+  const loreUnlockLines: { name: string; tier: number; text: string }[] = [];
+  if (typeof (window as any).queueNewLoreUnlocks === 'function') {
+    Object.keys(battleLoreSnapshot).forEach((nm) => (window as any).queueNewLoreUnlocks(nm, battleLoreSnapshot[nm]));
+  }
+  battleLoreSnapshot = {};
+  const popupBoundNames = new Set<string>(
+    ((typeof pendingDexNewRegistrations !== 'undefined') ? pendingDexNewRegistrations : [])
+      .map((t: any) => t && t.name).filter(Boolean) as string[]);
+  if (typeof (window as any).peekLoreUnlocks === 'function') {
+    const queued = (window as any).peekLoreUnlocks() as { name: string; tier: number }[];
+    const handledNames = new Set<string>();
+    queued.forEach((u) => {
+      if (popupBoundNames.has(u.name)) return;
+      const lore = (typeof (window as any).getMonsterLore === 'function') ? (window as any).getMonsterLore(u.name) : null;
+      const text = lore && lore[u.tier] ? lore[u.tier] : '';
+      if (text) loreUnlockLines.push({ name: u.name, tier: u.tier, text });
+      handledNames.add(u.name);
+    });
+    handledNames.forEach((nm) => (window as any).consumeLoreUnlocks(nm));
+  }
+  // 味方の行に付ける分(その子の行の下に出す)と、独立した行で出す分に分ける
+  const fighterSpecies = new Set<string>(fighters.map((f: Fighter) => f.typeRef && f.typeRef.name).filter(Boolean) as string[]);
+  const loreBySpecies = new Map<string, string[]>();
+  const loreBlockLines: string[] = [];
+  loreUnlockLines.forEach((u) => {
+    if (fighterSpecies.has(u.name)) {
+      if (!loreBySpecies.has(u.name)) loreBySpecies.set(u.name, []);
+      loreBySpecies.get(u.name)!.push(`📖 設定が開いた：${u.text}`);
+    } else {
+      loreBlockLines.push(`📖 ${u.name} の設定が開いた：${u.text}`);
+    }
+  });
   const knowledgeEl = document.getElementById('battle-victory-knowledge');
-  const knowledgeLines = (typeof pendingCaptureKnowledge !== 'undefined') ? pendingCaptureKnowledge.slice() : [];
-  if (typeof pendingCaptureKnowledge !== 'undefined') pendingCaptureKnowledge.length = 0;
-  // 2026/12/04 追加: このリザルトで豆知識を見せる種族を控えておく。戦闘終了後に続く
-  // 図鑑登録ポップアップ(showDexNewRegistration)が、同じ豆知識を繰り返さないようにするため。
-  (window as any).lastBattleKnowledgeShownNames = (typeof pendingCaptureKnowledgeNames !== 'undefined') ? pendingCaptureKnowledgeNames.slice() : [];
-  if (typeof pendingCaptureKnowledgeNames !== 'undefined') pendingCaptureKnowledgeNames.length = 0;
   if (knowledgeEl) {
-    if (knowledgeLines.length > 0) {
-      knowledgeEl.innerHTML = knowledgeLines.map((line: string) =>
-        `<div class="battle-victory-knowledge-line">📖 ${escapeHtml(line).replace(/\n/g, '<br>')}</div>`).join('');
+    if (loreBlockLines.length > 0) {
+      knowledgeEl.innerHTML = loreBlockLines.map((line: string) =>
+        `<div class="battle-victory-knowledge-line">${escapeHtml(line)}</div>`).join('');
       knowledgeEl.style.display = 'block';
     } else {
       knowledgeEl.innerHTML = '';
@@ -2185,6 +2228,7 @@ function showBattleVictoryResults(onDone: () => void): void {
             <div class="battle-victory-expbar-outer"><div class="battle-victory-expbar-inner" data-target-pct="${pct}" style="width:${r ? 0 : pct}%;"></div></div>
             ${statRow}
             ${evolveBadge}${rarityBadge}${skillBadge}
+            ${(loreBySpecies.get((f.typeRef && f.typeRef.name) || '') || []).map((l: string) => `<div class="battle-victory-lore-line">${escapeHtml(l)}</div>`).join('')}
           </div>
         </div>
       `;
@@ -3718,10 +3762,9 @@ function finishRoundBookkeeping(): void {
       gameOverReturnTimeout = null;
       // 2026/12/02 追加(技ログ): 負けを控えてから戦闘を終える。OFFなら何もしない。
       if (typeof window !== 'undefined' && typeof window.skillLogSetOutcome === 'function') window.skillLogSetOutcome('lose');
-      // 2026/12/03 追加(dn・ボスラッシュ): ラッシュ中の全滅は、戦闘を終える前に記録を確定する。
-      if (typeof window !== 'undefined' && typeof window.onBossRushWipe === 'function') window.onBossRushWipe();
       // 2026/12/06 追加: 海上戦闘中の全滅は、島へ戻る前に航行を畳む (対象外では何もしない)
       if (typeof window !== 'undefined' && typeof (window as any).onSeaBattleWipe === 'function') (window as any).onSeaBattleWipe();
+
       endBattle();
       hideGameOverOverlay(false); // 島へ戻る演出なので、ゆっくりフェードアウトさせる
       if (typeof window.openIslandOverlay === 'function') window.openIslandOverlay();

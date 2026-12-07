@@ -2354,6 +2354,7 @@ function spawnSillyMimicChest(x: number, z: number, id: string | null = null): v
    銀: 回復薬寄りの消耗アイテム / コイン(多め) / 装備(★3まで)。
    金: 家具 / 装備(進行ティア) / 目玉 / コイン大。目玉プールが空の間は装備に合流する。
    ボスの金: 抽選なし。初回クリアは証だけ、再戦時は装備1品 (openChest 側で扱う)。
+
 --------------------------------------------------------- */
 type ChestLootCategory = 'coin' | 'item' | 'equip' | 'special' | 'furniture';
 
@@ -7210,10 +7211,9 @@ function landMazeFish(success: boolean, catchInfo?: { name: string; sizeCm: numb
   // window.fishCount は let fishCount のコピー(数値)なので、増やしても直後の
   // saveGame(let を読む)に反映されず消えていた。addCaughtFishToStock 経由が本筋。
   if (typeof window.saveGame === 'function') window.saveGame(false);
-  // 釣り大会の記録・レシピ解放のフックと、カットイン(島と同じ)。
+  // レシピ解放のフックと、カットイン(島と同じ)。
   if (caught) {
-    if (typeof window.recordTournamentCatch === 'function') window.recordTournamentCatch(caught);
-    if (typeof window.onFishCaughtForRecipes === 'function') window.onFishCaughtForRecipes(caught.name);
+    if (typeof window.onFishCaughtForRecipes === 'function') window.onFishCaughtForRecipes(caught.name, caught.sizeCm);
     if (typeof window.showFishCatchCutin === 'function') window.showFishCatchCutin(caught);
   }
   if (typeof window.showToast === 'function') window.showToast('魚が つれた！ 道が ひらけた！');

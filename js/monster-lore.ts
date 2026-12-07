@@ -9,10 +9,12 @@
    - 捕獲できる種族(4段): 設定1=捕獲 / 設定2=その種族の最高到達Lv15 /
      設定3=Lv30 / 設定4=食べたことがある
    - 捕獲できない種族(2段): 設定1=所属ステージで倒した /
-     設定2=ボスラッシュで倒した
+     設定2=そのボスを通常プレイでもう一度倒した(通算2回)
    解放状態そのものはセーブに持たず、捕獲・食事の記録、種族別の
-   最高到達レベル(loreMaxLevels)、ステージクリア記録、ボスラッシュ
-   討伐記録(bossRushDefeatedCounts)から毎回導出する。
+   最高到達レベル(loreMaxLevels)、ステージクリア記録、ボス撃破記録
+   (loreBossDefeatCounts)から毎回導出する。
+   (2026/12/06 変更: ボスラッシュ撤廃にともない、設定2の条件を
+   「ボスラッシュで倒した」から「通常プレイでもう一度倒した」に付け替えた)
    未執筆の種族は getMonsterLore() が null を返し、図鑑に欄自体が出ない。
 ========================================================= */
 
@@ -22,7 +24,7 @@ interface LoreFacts {
   maxLevel: number;
   eaten: boolean;
   defeated: boolean;
-  rushDefeated: boolean;
+  bossDefeatedTwice: boolean;
 }
 
 /** 図鑑「設定」の1種族ぶんの状態(UIとテストが使う形) */
@@ -43,14 +45,14 @@ const MONSTER_LORE: Record<string, string[]> = {
     '「溶ける前に、誰かの 特別な日の おまけになりたい」。小さな体の、大きな願い。',
   ],
   'ドーナツリング': [
-    '揚げたての 輪っかが、ショーケースの中で くっついて 離れられなくなり、そのまま 目覚めた。輪の形が 自慢。',
+    '揚げたての 輪っかが、ショーケースで くっついて 離れられなくなった。そのまま 目覚めた 輪の形が 自慢。',
     '転がって 移動するのが 一番速い。でも 目が 回るので、止まったあとは 必ず ふらつく。',
     '時間が たつと 油の 風味が 落ちるのが 悩み。だから いつも「今が 一番おいしい」と 言い聞かせている。',
     '願いは「誰かの おやつの時間の 真ん中に いること」。輪の中から 世界を 見てみたい。',
   ],
   'いちごタルト姫': [
-    'パティシエが 心を込めて 仕上げた タルトが、売り場で 一番の お姫様扱いを 受けて その気になった。',
-    '「姫」らしく 振る舞うが、いちごは 摘んだ時が 一番おいしいと 知っているので、実は いつも 焦っている。',
+    'パティシエが 心を込めて 仕上げた タルト。売り場で 一番の お姫様扱いを 受けて、その気に なった。',
+    '「姫」らしく 振る舞うが、実は いつも 焦っている。いちごは 摘んだ時が 一番おいしいと 知っているから。',
     'タルトの 土台は 町一番の 職人の作。姫の 品格の 半分は、土台の おかげだったりする。',
     '願いは「一番おいしい うちに、誰かの 特別な お茶会に 呼ばれること」。',
   ],
@@ -70,7 +72,7 @@ const MONSTER_LORE: Record<string, string[]> = {
     '捨てられた大福が、怒りで おばけになった姿。「なんで あたしだけ 残したの」が 口ぐせ。',
     '怒っているのは 最初だけ。甘いものを もらうと すぐ もちもち笑顔になる、単純で 憎めない子。',
     '実は 捨てられたのではなく、「最後の ひと口用に 大事に 取っておかれた」だけだった。……まだ 知らない。',
-    '今の願いは ただひとつ。「おいしいうちに、誰かに 食べてほしい」。怒りの下に ずっと その気持ちが ある。',
+    '今の願いは ただひとつ、「おいしいうちに、誰かに 食べてほしい」。怒りの下に ずっと その気持ちが ある。',
   ],
   'たい焼き忍者': [
     'たい焼き屋の 型から こぼれた 一匹が、焼きたての 熱さで 目覚め、そのまま 忍びの 道へ。',
@@ -79,7 +81,7 @@ const MONSTER_LORE: Record<string, string[]> = {
     '願いは「頭から しっぽまで、あんこ たっぷりの まま 食べてもらうこと」。忍者でも 本望は そこ。',
   ],
   'みたらし団子三兄弟': [
-    '串に 刺さったまま 売れ残った 三つの団子が、「離れたくない」と 願ったら 本当に 離れられなくなった。',
+    '串に 刺さったまま 売れ残った 三つの団子。「離れたくない」と 願ったら、本当に 離れられなくなった。',
     '長男は しっかり者、次男は 食いしん坊、三男は 甘えん坊。ケンカしても 串の 上では すぐ 仲直り。',
     '時間が たつと 硬くなる 体質なので、三人とも「今日のうちに」が 口ぐせ。明日の 約束は しない。',
     '願いは「三人 一緒に、焼きたての 香りの 中で 食べてもらうこと」。一人だけ 残るのが 一番 怖い。',
@@ -91,7 +93,7 @@ const MONSTER_LORE: Record<string, string[]> = {
     '腐る前に スライムになったので、永遠に 完熟のまま。誰かに 食べられる日を、のんきに 待っている。',
   ],
   'パイナップル鎧武者': [
-    '南の島の 畑で 一番大きく 育った パイナップルが、硬い皮を 鎧と 思って 武者を 名乗り始めた。',
+    '南の島で 一番大きく 育った パイナップルが、硬い皮を 鎧と 思って 武者を 名乗り始めた。',
     '見た目は いかついが、中は 甘い。葉っぱの 兜を 取られると、急に 自信が なくなる。',
     'メロンと 違って、収穫されたら もう 甘くならない。だから「今の甘さが 全力」と 開き直っている。',
     '願いは「食べ頃を 見極めてもらって、最高の 状態で 食べてもらうこと」。',
@@ -116,7 +118,7 @@ const MONSTER_LORE: Record<string, string[]> = {
   ],
   // ===== ステージ6〜9の雑魚(第2弾) =====
   'さけにぎり坊や': [
-    '寿司屋の ショーケースで 一番前に 並んだ さけにぎりが、「早く 食べてほしい」気持ちで 坊やになった。',
+    '寿司屋の ショーケースで 一番前に 並んだ さけにぎり。「早く 食べてほしい」気持ちで 坊やになった。',
     '元気いっぱいの 末っ子気質。まぐろ一太刀を 兄のように 慕っていて、酢飯の 締まり具合を よく 褒められる。',
     'ピンク色は 自慢。でも その色の もとは、エビやカニを 食べて 育った 証だと 知って、少し 複雑な 気持ち。',
     '願いは「大とろに 進化して、回らない お寿司屋さんの カウンターに 並ぶこと」。今は 練習で 回ってばかり。',
@@ -146,21 +148,21 @@ const MONSTER_LORE: Record<string, string[]> = {
     '願いは「チーズを 載せて 進化して、家族の 休日の 主役に なること」。デミグラスは 多めが いい。',
   ],
   'ぎょうざ忍者': [
-    '包まれたまま 冷凍庫で 眠る 間に、忍びの 心を 宿した ぎょうざ。目覚めは 静かで、誰も 気づかなかった。',
+    '包まれたまま 冷凍庫で 眠る 間に、忍びの 心を 持った ぎょうざ。目覚めは 静かで、誰も 気づかなかった。',
     '皮の パリッと感が 命。任務の 前は 焼き目を 整えるのが 日課で、手裏剣は その 焼き目の 破片。',
     '冷凍の ままなら 一か月でも 眠っていられる。本当は その眠りが 一番 落ち着く、と 誰にも 言っていない。',
     '願いは「一口サイズに 進化して、誰かの おつまみの 決め手に なること」。ニラの 香りは 強めが 本望。',
   ],
   'からあげ番長': [
-    '居酒屋の 厨房で 一番 大きな 一口として 揚がった からあげが、後輩たちの 憧れで 番長になった。',
+    '居酒屋の 厨房で 一番 大きな 一口として 揚がった からあげ。後輩たちの 憧れで 番長になった。',
     '面倒見が よく、揚げたての 後輩を 見ると 音で 鼓舞する。ステーキ王とは「いい音」自慢の ライバル。',
     '本当の 敵は 時間で、腐るより 先に 衣の 油が 古くなる。だから「揚げたて」に こだわる。',
     '願いは「骨付きに 進化して、居酒屋の 名物として 看板に 名前を 残すこと」。',
   ],
   'うでぐるぐるソーセージ': [
-    '燻製小屋で 吊るされたまま、ぐるぐる 巻かれて 干される 間に 目覚めた。巻きの 美しさが 自慢。',
+    '煙で いぶす 小屋で 吊るされたまま、ぐるぐる 巻かれて 干される 間に 目覚めた。巻きの 美しさが 自慢。',
     'のんびり屋で、急かされると 巻きが 緩む。でも 燻された 香りには 誰にも 負けない 自信が ある。',
-    '塩漬けと 燻製の おかげで、生の 肉より ずっと 長持ちする 体。それが ぐるぐるの 余裕の もと。',
+    '塩漬けと 煙いぶしの おかげで、生の 肉より ずっと 長持ちする 体。それが ぐるぐるの 余裕の もと。',
     '願いは「とぐろを 巻いた ジャンボに 進化して、バーベキューの 主役に なること」。',
   ],
   'しゃぶしゃぶゆらり': [
@@ -176,7 +178,7 @@ const MONSTER_LORE: Record<string, string[]> = {
     '願いは「発酵バターで 進化して、休日の 朝の コーヒーの お供に なること」。',
   ],
   'メロンパンぼうや': [
-    '焼きたての メロンパンが、自分の 名前に メロンが 入っている 理由を 考え始めて、坊やになった。',
+    '焼きたての メロンパンが、自分の 名前に メロンが 入っている 理由を 考え始めた。考えている うちに 坊やになった。',
     '外は サクサク、中は ふんわり。湿気を 吸うと しょんぼりするが、トースターで 温めれば 元気 復活。',
     '実は メロンの 味は しない。でも 溝の 模様が メロンに 似ているだけで、みんなに 愛されてきたと 知っている。',
     '願いは「ジャンボに 進化して、遠足の おやつの 一番 人気に なること」。',
@@ -195,7 +197,7 @@ const MONSTER_LORE: Record<string, string[]> = {
   ],
   'プレッツェルの騎士': [
     '結び目の 形に 誇りを 持つ プレッツェルが、騎士の 誓いを 立てて 槍を 取った。結びは 誓いの 形。',
-    '礼儀正しく、塩加減に 厳しい。槍は 岩塩の 結晶で、振るう たびに 塩が 舞う。',
+    '礼儀正しく、塩加減に 厳しい。槍は 岩塩で できていて、振るう たびに 塩が 舞う。',
     'あの 濃い 焼き色は、焼く前の ひと手間の おかげ。本人は「素顔は もっと 白い」と 誰にも 言わない。',
     '願いは「岩塩の 聖騎士に 進化して、祝祭の 食卓を 守り抜くこと」。',
   ],
@@ -237,25 +239,25 @@ const MONSTER_LORE: Record<string, string[]> = {
     '願いは「溶ける前に、誰かの 手の中で くるくるの まま 味わってもらうこと」。',
   ],
   '干し柿ゴーレム': [
-    '軒先に 吊るされた 干し柿が、何十日も 風に 吹かれる うちに、大きな 体と 石のような 心を 持った。',
+    '軒先に 吊るされた 干し柿が、何十日も 風に 吹かれ続けた。大きな 体と 石のような 心を 持った。',
     '動きは ゆっくり。でも 一度 決めたことは 絶対に 曲げない、頑固で 頼れる 性格。',
-    '体の 白い粉は カビと 間違われがち。あれは 甘さが 結晶になった「よく 干せた 証」なのに、説明が 面倒で 黙っている。',
+    '体の 白い粉は カビと 間違われがち。あれは 甘さが 固まった「よく 干せた 証」なのに、説明が 面倒で 黙っている。',
     '願いは「寒い 冬の日に、温かい お茶の 横で ゆっくり 味わってもらうこと」。',
   ],
   'するめん': [
-    '漁師の 家の 軒先で 干されていた イカが、「噛めば 噛むほど 味が出る」自慢を している うちに 目覚めた。',
+    '漁師の 家の 軒先で 干されていた イカ。「噛めば 噛むほど 味が出る」自慢を している うちに 目覚めた。',
     'せっかちが 苦手。何事も じっくり 噛んで 考える 性格で、返事が いつも ワンテンポ 遅れる。',
     '湿気を 吸うと 柔らかく なる 体質。雨の日は 少し 気が 弱くなるので、密閉された 場所が 好き。',
     '願いは「誰かの 長い 夜話の お供に、最後まで 噛み続けてもらうこと」。',
   ],
   '杏仁豆腐の精': [
-    '中華料理屋の デザートとして 作られた 杏仁豆腐が、ふるふるの 美しさを 誇る うちに 精になった。',
+    '中華料理屋の デザートとして 作られた 杏仁豆腐。ふるふるの 美しさを 誇る うちに 精になった。',
     '揺れる 姿が 自慢で、歩く たびに わざと 大きく ふるふるする。注目されると 嬉しい。',
     'あの 香りの もとは 杏の 種の 中身。今は アーモンドの 香りで 仕上げることも 多いと 知っても、動じない おおらかさ。',
     '願いは「食事の 最後に、誰かの 口を さっぱりと しあげること」。締めの 一品が 本望。',
   ],
   '小籠包ボム': [
-    '蒸籠の中で 蒸されながら、「中の スープを こぼすまい」と 力み続けた 小籠包が、ボムの 姿になった。',
+    '蒸し器の中で 蒸されながら、「中の スープを こぼすまい」と 力み続けた 小籠包。力みすぎて ボムの 姿になった。',
     '普段は おっとり。でも 皮が 破れそうに なると、つい 爆発して スープを まき散らしてしまう。',
     '中の スープは、肉の ゼラチンが 熱で 溶けたもの。冷めると 固まってしまうので、実は 寒いのが 苦手。',
     '願いは「蒸したての 湯気の 中で、れんげの 上に そっと 乗せてもらうこと」。',
@@ -285,13 +287,13 @@ const MONSTER_LORE: Record<string, string[]> = {
     '願いは「船が 海に 戻る日まで、食料庫を 守り切ること」。見張りの 誇りは 最後まで。',
   ],
   'ブルーチーズの精': [
-    '熟成庫で 長い 時間を かけて 青カビと 暮らした チーズが、「選ばれた カビ」の 誇りを 持って 精になった。',
+    '寝かせておく 倉庫で 長い 時間、青カビと 暮らした チーズ。「選ばれた カビ」の 誇りを 持って 精になった。',
     '香りは 強いが、性格は 穏やか。自分の 匂いが 苦手な 子には、そっと 距離を 取ってあげる 優しさが ある。',
     '体の 青い すじは、食品のために 選ばれた 安全な カビの 証。船の カビたちとは、同じ 仲間でも 道が 違う。',
     '願いは「好きな 人に、とことん 好きだと 言ってもらうこと」。好みの 分かれる 自分を 誇りに 思っている。',
   ],
   '期限切れ缶づめ兵': [
-    '倉庫の 奥で 賞味期限を 過ぎた 缶づめが、「まだ 戦える」と 大佐に 志願して 兵になった。',
+    '倉庫の 奥で 賞味期限を 過ぎた 缶づめが、「まだ 戦える」と 大佐に 言って 兵になった。',
     '規則に うるさく、先入れ先出しの 列を 乱す 者が 大嫌い。自分の 列だけは いつも 一番前。',
     '期限は「おいしさの 目安」で、過ぎても すぐ 腐るわけじゃ ない。でも 缶が 膨らんだら 終わりだと、誰より 知っている。',
     '願いは「いつか 誰かの 食卓で、パカッと 開けてもらうこと」。開けられる 日が 勲章。',
@@ -315,7 +317,7 @@ const MONSTER_LORE: Record<string, string[]> = {
     '願いは「一番 大きな おにぎりの 真ん中に 座ること」。あの ロードの 帰りを、蔵で 待っている。',
   ],
   'シュークリームぼうず': [
-    'おかし工房の ショーケースで、カスタードを たっぷり 詰められた シュークリームが 坊やになった。',
+    'おかし工房の ショーケースで、カスタードを たっぷり 詰められた シュークリーム。詰められすぎて 坊やになった。',
     '中身に 自信が あって、軽く つつかれるのが 嫌い。「すぐ 出ちゃうんだから」が 口ぐせ。',
     'シュー皮は 湿気に 弱く、時間が たつと しんなりする。だから 作りたての 朝が 一番 元気。',
     '願いは「工房の 看板商品として、行列の 先頭で 選ばれること」。',
@@ -329,7 +331,7 @@ const MONSTER_LORE: Record<string, string[]> = {
   'マカロンの精': [
     'おかし工房の 職人が、何度も 失敗を 重ねて やっと 焼き上げた マカロンが、精になった。繊細さは その 苦労の 証。',
     '見た目には うるさいが、根は 頑張り屋。表面の つやと、ふちの レース模様が 自慢。',
-    '湿気と 乾燥の 両方が 苦手な、とても デリケートな 体。工房の 職人だけが、その 扱いを 知っている。',
+    '湿気と 乾燥の 両方が 苦手な、とても 傷みやすい 体。工房の 職人だけが、その 扱いを 知っている。',
     '願いは「市場の 一番 目立つ 場所で、誰かの 特別な 贈り物に 選ばれること」。',
   ],
   'シャーベットの精': [
@@ -347,13 +349,13 @@ const MONSTER_LORE: Record<string, string[]> = {
   ],
   '羊羹将軍': [
     '昔の 戦の時代から 残る、非常食の羊羹。何十年も 倉庫で 眠り続け、気づけば 将軍の心が 芽生えていた。',
-    '地味な見た目が コンプレックス。でも 日持ちの良さは 全食材の 中でも 最強クラス。それが 誇り。',
+    '地味な見た目が コンプレックス。でも 日持ちの良さは 全食材の 中でも 最強クラスで、それが 誇り。',
     '賞味期限は とっくに 過ぎているが、羊羹は 砂糖の力で そう簡単には 傷まない。本人は そのことを よく 知らない。',
     '「いざという時、誰かの 命を つなぐのが 非常食の 本懐」。出番が 来る日を、倉庫の すみで 静かに 待っている。',
   ],
   'マスクメロン将軍': [
-    '高級果物店の 一番上に 置かれた マスクメロンが、「将軍」の 扱いを 受け続けて 本当に 将軍になった。',
-    '網目模様は 勲章だと 思っている。追熟で 甘くなるまで、絶対に 本気を 出さない 慎重派。',
+    '高級果物店の 一番上に 置かれた マスクメロン。「将軍」の 扱いを 受け続けて、本当に 将軍になった。',
+    '網目模様は 勲章だと 思っている。とったあとも 甘くなるまで、絶対に 本気を 出さない 慎重派。',
     '実は「食べ頃」の 見極めが 一番の 悩み。早すぎても 遅すぎても ダメなのが、高級品の 宿命。',
     '願いは「完熟の その日に、ピカピカに 磨かれて 食卓の 主役に なること」。',
   ],
@@ -376,7 +378,7 @@ const MONSTER_LORE: Record<string, string[]> = {
     '願いは「完璧な 焼き加減で、誰かの 記念日の 主役に なること」。',
   ],
   '大あくびフランスパン将軍': [
-    'パン屋の 窯の そばで 何年も 居眠りしていた フランスパンが、気づけば 将軍の 位に 上り詰めていた。',
+    'パン屋の 窯の そばで 何年も 居眠りしていた フランスパン。気づけば 将軍の 位に 上り詰めていた。',
     'いつも 眠そうなのは、焼きたての 香りで 自分まで リラックスしてしまうから。あくびが うつる。',
     '油が 入らない シンプルな 体は、固くなるのが 早い。だから「今日のうちに」の 大切さを 誰より 知っている。',
     '願いは「焼きたての 朝に、温かい スープと 一緒に 食べてもらうこと」。眠い目を こすって 待っている。',
@@ -384,12 +386,12 @@ const MONSTER_LORE: Record<string, string[]> = {
   'カニロード': [
     '深海の 城に 君臨する タラバガニ。大きすぎる ハサミと 体で、海底の 誰もが 一目 置く 王になった。',
     '磨き上げた ハサミが 自慢。戦いの 前にも、必ず ハサミを 磨く 儀式を 欠かさない。',
-    '実は カニではなく ヤドカリに 近い 仲間。脚も 見た目より 少ない。そのことは 城の 最高機密。',
-    '願いは「王としてではなく、一匹の 海の幸として 誰かの 食卓に 上ること」……とは、口が 裂けても 言わない。',
+    '実は カニではなく ヤドカリに 近い 仲間で、脚も 見た目より 少ない。そのことは 城の 最高機密。',
+    '願いは「王ではなく、一匹の 海の幸として 誰かの 食卓に 上ること」。……とは、口が 裂けても 言わない。',
   ],
   'おにぎりロード': [
     '遠足の お弁当で「一番 大きな おにぎり」として 握られた。食べられる前に 山に 落ち、長い年月を かけて ロード（王）の 風格を 身につけた。',
-    '具は 梅干し。酸っぱいものが 苦手な 子どもに 避けられ続けた 過去があり、梅干しの精には 頭が 上がらない。',
+    '具は 梅干しで、酸っぱいものが 苦手な 子どもに 避けられ続けた 過去がある。梅干しの精には 頭が 上がらない。',
     '海苔は 雨に 弱い。ロードの すみかには、雨の日にだけ 開く「海苔の 乾燥室」が あるという。',
     '「握られた者は、食べてもらって こそ 完成する」。最強の王が 最後に 望むのは、意外にも ささやかなこと。',
   ],
@@ -400,7 +402,7 @@ const MONSTER_LORE: Record<string, string[]> = {
     '願いは「旬の 秋に、ほくほくの 焼き栗として 誰かを 笑顔に すること」。',
   ],
   'ダークモンブラン': [
-    '高級パティスリーの ショーケースで、「主役」に 選ばれなかった モンブラン。選ばれた 姉妹への 憧れと 悔しさが、黒いフリルを 纏わせた。',
+    '高級パティスリーの ショーケースで、「主役」に 選ばれなかった モンブラン。選ばれた 姉妹への 憧れと 悔しさが、黒いフリルを まとわせた。',
     'ハートの髪留めは「かわいい主役」の 研究の 成果。鏡の前で 笑顔の 練習を 毎日 欠かさない 努力家。',
     'ピンクの目は、泣くのを こらえた 証拠だと 言い張る。本当は 生まれた時から その色で、本人も 理由を 知らない。',
     '「選ばれなかった」のではなく「まだ 選ばれていない」。いつか 誰かの 特別な日に 選ばれる日を 信じている。',
@@ -469,15 +471,15 @@ const MONSTER_LORE: Record<string, string[]> = {
     '仲間の ほとんどは 本当は 無害な 菌だった。王に 従うしか なかっただけ、なのかもしれない。',
   ],
   'のこりび菌王': [
-    '冷蔵庫の 奥で 忘れられた 食べ物たちに ついた 菌が、長い時間を かけて 王に 育った。「忘れられた者」の 集合体。その怒りの 正体は、寂しさだった。',
+    '冷蔵庫の 奥で 忘れられた 食べ物たちに ついた 菌が、長い時間を かけて 王に 育った。「忘れられた者」の 集合体で、その怒りの 正体は 寂しさだった。',
     '本当の願いは「ちゃんと お別れを してもらうこと」。倒されることすら、見つけてもらうための 手段だったのかもしれない。',
   ],
   'くされおにぎり': [
-    '最終決戦の 間に 置かれた お弁当の おにぎりが、菌に むしばまれて 動き出した。握られた 時の 温かさだけは、まだ 覚えている。',
+    '最終決戦の 間に 置かれた お弁当の おにぎりが、菌に おかされて 動き出した。握られた 時の 温かさだけは、まだ 覚えている。',
     '本当の 願いは「腐る 前の 自分に 戻ること」。それが 無理だと、どこかで 分かっている。',
   ],
   'くさりたまご': [
-    '冷蔵庫の 奥で 忘れられた 卵が、長い 時間の 果てに 菌と 一つに なった。期限を 過ぎた 者の 末路の 一つ。',
+    '冷蔵庫の 奥で 忘れられた 卵が、長い 時間の 果てに 菌と 一つに なった。期限を 過ぎた 者の 最後の 姿の 一つ。',
     '殻の 中身は 誰も 知らない。本人も「開けられる 日が 来なければ、それで いい」と 思っている。',
   ],
   'ムキムキマン': [
@@ -515,13 +517,14 @@ const LORE_DEFEAT_FLAG: Record<string, string> = {
 };
 
 /**
- * ボスラッシュに単体では登場しない種族の「設定2(ラッシュ討伐)」の代理。
- * 菌王チェーンはラッシュでは最終形態(のこりび菌王)が代表で登場するため、
- * 前の形態の設定2は「のこりび菌王をラッシュで倒した」ことで開く。
- * 水しぶきの分身は海の精霊の幻なので、本体(海の精霊)のラッシュ討伐で開く。
+ * ボスとして単体では倒せない種族の「設定2(もう一度たおす)」の代理。
+ * 菌王チェーンは1回の戦闘で形態変化し、撃破として記録されるのは
+ * 最終形態(のこりび菌王)だけなので、前の形態の設定2は
+ * 「のこりび菌王を通算2回倒した」ことで開く。
+ * 水しぶきの分身は海の精霊の幻なので、本体(海の精霊)の撃破で開く。
  * くされおにぎり・くさりたまごはステージ17の腐敗組で、同じく最終形態が代表。
  */
-const LORE_RUSH_PROXY: Record<string, string> = {
+const LORE_BOSS_PROXY: Record<string, string> = {
   '水しぶきの分身': '海の精霊',
   '寄生虫ビブリオ': 'のこりび菌王',
   'ベタベタ菌王': 'のこりび菌王',
@@ -531,13 +534,14 @@ const LORE_RUSH_PROXY: Record<string, string> = {
 };
 
 /**
- * ラッシュに代理すら立てられない種族の「設定2」の代替(第3弾)。
- * ムキムキマンはラッシュに登場せず、加入後は再戦もできないため、
- * 設計 §3.2 の予備案どおり「ラッシュの到達マイルストーン」で代替する:
- * ボスラッシュの通算勝利数(bossRush.totalWins)が この数以上で開く。
+ * 「もう一度たおす」では開けない種族の「設定2」の代替。
+ * ムキムキマンは島の挑戦で1回だけ戦う相手で、加入後は再戦できないため、
+ * ステージ17クリア(openedChestIds の 'stage-cleared:17')で開く。
+ * 旧セーブの折り込みで loreBossDefeatCounts が2以上になっている場合も開く
+ * (collectLoreFacts 側で両方を見る)。
  */
-const LORE_RUSH_MILESTONE: Record<string, number> = {
-  'ムキムキマン': 1,
+const LORE_BOSS_CLEAR_STAGE: Record<string, number> = {
+  'ムキムキマン': 17,
 };
 
 /** その種族の設定データ(未執筆なら null) */
@@ -557,11 +561,11 @@ function isMonsterLoreUncatchable(name: string): boolean {
 /**
  * 段ごとの解放判定(純粋関数)。境界値の単体テストはここに対して行う。
  * 捕獲できる種族: [捕獲, Lv15, Lv30, 食べた]。すべて「捕獲」が前提。
- * 捕獲できない種族: [撃破, ラッシュ討伐]。
+ * 捕獲できない種族: [撃破, もう一度たおした(通算2回)]。
  */
 function computeLoreUnlocks(fragCount: number, uncatchable: boolean, facts: LoreFacts): boolean[] {
   if (uncatchable) {
-    const unlocks = [!!facts.defeated, !!facts.rushDefeated];
+    const unlocks = [!!facts.defeated, !!facts.bossDefeatedTwice];
     return unlocks.slice(0, Math.max(0, fragCount));
   }
   const unlocks = [
@@ -577,9 +581,10 @@ function computeLoreUnlocks(fragCount: number, uncatchable: boolean, facts: Lore
 function getLoreLockHint(name: string, index: number, uncatchable: boolean): string {
   if (uncatchable) {
     if (index === 0) return 'たおすと 開くよ';
-    if (typeof LORE_RUSH_MILESTONE[name] === 'number') return 'ボスラッシュで しょうりすると 開くよ';
-    const proxy = LORE_RUSH_PROXY[name];
-    return proxy ? `ボスラッシュで ${proxy}を たおすと 開くよ` : 'ボスラッシュで たおすと 開くよ';
+    const clearStage = LORE_BOSS_CLEAR_STAGE[name];
+    if (typeof clearStage === 'number') return `ステージ${clearStage}を クリアすると 開くよ`;
+    const proxy = LORE_BOSS_PROXY[name];
+    return proxy ? `${proxy}を もう一度 たおすと 開くよ` : 'もう一度 たおすと 開くよ';
   }
   switch (index) {
     case 0: return '弁当につめると 開くよ';
@@ -627,24 +632,22 @@ function collectLoreFacts(name: string): LoreFacts {
   if (!defeated && defeatFlag && typeof storyFlags !== 'undefined' && storyFlags) {
     defeated = !!(storyFlags as any)[defeatFlag];
   }
-  const rushName = LORE_RUSH_PROXY[name] ?? name;
-  const rushCount = (typeof bossRushDefeatedCounts !== 'undefined' && bossRushDefeatedCounts)
-    ? (bossRushDefeatedCounts[rushName] || 0) : 0;
-  let rushDefeated = rushCount > 0;
-  const milestone = LORE_RUSH_MILESTONE[name];
-  if (!rushDefeated && typeof milestone === 'number'
-    && typeof (window as any).getBossRushSaveState === 'function') {
-    try {
-      const totalWins = (window as any).getBossRushSaveState()?.totalWins || 0;
-      rushDefeated = totalWins >= milestone;
-    } catch { /* 取得失敗時は未到達として扱う */ }
+  const bossName = LORE_BOSS_PROXY[name] ?? name;
+  const bossCount = (typeof loreBossDefeatCounts !== 'undefined' && loreBossDefeatCounts)
+    ? (loreBossDefeatCounts[bossName] || 0) : 0;
+  let bossDefeatedTwice = bossCount >= 2;
+  const clearStage = LORE_BOSS_CLEAR_STAGE[name];
+  if (!bossDefeatedTwice && typeof clearStage === 'number'
+    && (typeof openedChestIds !== 'undefined')
+    && openedChestIds.has(`stage-cleared:${clearStage}`)) {
+    bossDefeatedTwice = true;
   }
   return {
     caught,
     maxLevel: getLoreSpeciesMaxLevel(name),
     eaten,
     defeated,
-    rushDefeated,
+    bossDefeatedTwice,
   };
 }
 
@@ -673,12 +676,100 @@ function recordLoreMaxLevel(name: string | null | undefined, level: number): voi
   if (lv > (loreMaxLevels[name] || 0)) loreMaxLevels[name] = lv;
 }
 
-/** ボスラッシュで倒した種族を記録する(EXの「怒りの〜」は素の種族名に寄せる) */
-function recordBossRushDefeat(name: string | null | undefined): void {
+/**
+ * 通常プレイでボスとして倒した種族を記録する(EXの「怒りの〜」は素の種族名に寄せる)。
+ * 呼び出し側は battle-commands.ts のボス撃破処理(recordLoreBossDefeatForEnemy)。
+ * 捕獲できない種族の設定2(通算2回で開く)の導出に使う。
+ */
+function recordLoreBossDefeat(name: string | null | undefined): void {
   if (!name) return;
   const base = name.startsWith('怒りの') ? name.slice('怒りの'.length) : name;
-  if (typeof bossRushDefeatedCounts === 'undefined') return;
-  bossRushDefeatedCounts[base] = (bossRushDefeatedCounts[base] || 0) + 1;
+  if (typeof loreBossDefeatCounts === 'undefined') return;
+  loreBossDefeatCounts[base] = (loreBossDefeatCounts[base] || 0) + 1;
+}
+
+/**
+ * セーブ読み込み用: 旧形式(ボスラッシュ時代)の記録を loreBossDefeatCounts へ折り込む。
+ * save.ts の読み込みから呼ばれる。開いていた設定2が閉じ直さないようにするのが目的。
+ * - 旧 bossRushDefeatedCounts[k] > 0(ラッシュで倒して開いていた) → 最低2にする(旧記録の回数が多ければその回数を保つ)
+ * - 旧 bossRush.totalWins >= 1(ムキムキマンの設定2が開いていた) → ムキムキマンを最低2にする
+ * - 旧セーブ(isLegacySave: loreBossDefeatCounts 項目が無い)では、ステージクリア記録から
+ *   「1回は倒した」ぶんを補う。クリア済みのステージのボスは通常プレイで1回倒しているはず
+ *   なので、もう1回倒せば設定2が開く(ヒント「もう一度たおすと開くよ」と食い違わない)。
+ *   対象は LORE_DEFEAT_STAGE の全ボス(代理種族は代理先のボスへ寄せる)。
+ */
+function foldLegacyLoreBossDefeats(
+  counts: Record<string, number>,
+  legacyRushCounts: Record<string, number> | null | undefined,
+  legacyTotalWins: number | null | undefined,
+  clearedStageNos: number[] | null | undefined,
+  isLegacySave: boolean,
+): Record<string, number> {
+  if (legacyRushCounts) {
+    for (const [k, v] of Object.entries(legacyRushCounts)) {
+      if (typeof v === 'number' && v > 0) counts[k] = Math.max(counts[k] || 0, v, 2);
+    }
+  }
+  if (typeof legacyTotalWins === 'number' && legacyTotalWins >= 1) {
+    counts['ムキムキマン'] = Math.max(counts['ムキムキマン'] || 0, 2);
+  }
+  if (isLegacySave && Array.isArray(clearedStageNos)) {
+    const cleared = new Set(clearedStageNos);
+    for (const [species, stageNo] of Object.entries(LORE_DEFEAT_STAGE)) {
+      if (!cleared.has(stageNo)) continue;
+      const bossName = LORE_BOSS_PROXY[species] ?? species;
+      counts[bossName] = Math.max(counts[bossName] || 0, 1);
+    }
+  }
+  return counts;
+}
+
+/**
+ * 新しく開いた設定断片の知らせ待ち(2026/12/07 追加)。
+ * 解放のきっかけ(捕獲・レベル到達・食べる・倒す)の前後で解放状態を比べ、
+ * 新しく開いた断片をここへ控える。見せる場所は場面ごとに決める:
+ * 捕獲で初めて登録される種族は図鑑登録ポップアップ(発表画面)、
+ * それ以外は勝利リザルトや食べた直後の知らせで出す。
+ * セーブには保存しない(セッション内だけの控え)。
+ */
+let pendingLoreUnlocks: { name: string; tier: number }[] = [];
+
+/** 解放状態の控えを取る(差分検出用)。設定の無い種族は null */
+function snapshotLoreUnlocks(name: string | null | undefined): boolean[] | null {
+  if (!name) return null;
+  const st = getMonsterLoreState(name);
+  return st ? st.unlocks.slice() : null;
+}
+
+/** 控えと比べて新しく開いた断片を知らせ待ちへ積む(同じ断片は1回だけ) */
+function queueNewLoreUnlocks(name: string | null | undefined, before: boolean[] | null): void {
+  if (!name) return;
+  const st = getMonsterLoreState(name);
+  if (!st) return;
+  st.unlocks.forEach((open, i) => {
+    if (!open) return;
+    if (before && before[i]) return;
+    if (!pendingLoreUnlocks.some((u) => u.name === name && u.tier === i)) {
+      pendingLoreUnlocks.push({ name, tier: i });
+    }
+  });
+}
+
+/** 知らせ待ちを取り出す(name 指定でその種族だけ。取り出した分は控えから消える) */
+function consumeLoreUnlocks(name?: string): { name: string; tier: number }[] {
+  if (!name) {
+    const all = pendingLoreUnlocks.slice();
+    pendingLoreUnlocks.length = 0;
+    return all;
+  }
+  const mine = pendingLoreUnlocks.filter((u) => u.name === name);
+  pendingLoreUnlocks = pendingLoreUnlocks.filter((u) => u.name !== name);
+  return mine;
+}
+
+/** 知らせ待ちの中身だけ見る(消さない) */
+function peekLoreUnlocks(): { name: string; tier: number }[] {
+  return pendingLoreUnlocks.slice();
 }
 
 /**
@@ -701,5 +792,10 @@ function sanitizeLoreCountRecord(raw: unknown, renames?: Record<string, string>)
 (window as any).getMonsterLoreState = getMonsterLoreState;
 (window as any).computeLoreUnlocks = computeLoreUnlocks;
 (window as any).recordLoreMaxLevel = recordLoreMaxLevel;
-(window as any).recordBossRushDefeat = recordBossRushDefeat;
+(window as any).recordLoreBossDefeat = recordLoreBossDefeat;
+(window as any).foldLegacyLoreBossDefeats = foldLegacyLoreBossDefeats;
 (window as any).sanitizeLoreCountRecord = sanitizeLoreCountRecord;
+(window as any).snapshotLoreUnlocks = snapshotLoreUnlocks;
+(window as any).queueNewLoreUnlocks = queueNewLoreUnlocks;
+(window as any).consumeLoreUnlocks = consumeLoreUnlocks;
+(window as any).peekLoreUnlocks = peekLoreUnlocks;

@@ -1,3 +1,6 @@
+// test/test_island_compost.js — 素材ストックと丘の景色 (2026/12/06 作り直し)
+// 畑(作付け・肥料・収穫)とおまつりを削除したため、このテストは
+// 「素材の在庫が壊れず、丘は保存済み段階のまま固定表示される」ことを固定する。
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
@@ -32,7 +35,6 @@ class Geometry {
   dispose() {}
 }
 const elements = new Map();
-const selectorElements = new Map();
 const makeElement = () => {
   const classes = new Set();
   return {
@@ -50,7 +52,7 @@ const makeElement = () => {
     addEventListener() {},
   };
 };
-const confirmCalls = [];
+const unlockCalls = [];
 const context = {
   THREE: {
     Group,
@@ -66,32 +68,19 @@ const context = {
       if (!elements.has(id)) elements.set(id, makeElement());
       return elements.get(id);
     },
-    querySelector(selector) {
-      if (!selectorElements.has(selector)) selectorElements.set(selector, makeElement());
-      return selectorElements.get(selector);
-    },
+    querySelector() { return makeElement(); },
   },
   window: {
     setTimeout() { return 1; },
     clearTimeout() {},
+    unlockRecipe(name, reason) { unlockCalls.push([name, reason]); return true; },
   },
-  playScreenTransition(scene, enter) { enter(); },
-  box: [],
-  party: [],
-  FRESHNESS_STATUS: { SPOILED: 'SPOILED' },
-  isFreshnessTarget: fighter => !!fighter.freshnessTarget,
-  getDeadlineType: fighter => fighter.deadlineType,
-  getFreshnessStatus: fighter => fighter.status,
-  openConfirmDialog: options => confirmCalls.push(options),
-  // 2026/12/04 B-1: escapeHtml は runtime-lifecycle.ts の共通関数になったため、ハーネス側でも用意する
-  escapeHtml: (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'),
   showToast() {},
-  renderBoxRoster() {},
   saveGame: () => true,
-  SFX: { save() {} },
 };
 vm.createContext(context);
 vm.runInContext(code, context);
+const ev = (expr) => vm.runInContext(expr, context);
 
 let passed = 0;
 function check(name, condition) {
@@ -100,42 +89,63 @@ function check(name, condition) {
   console.log(`  [PASS] ${name}`);
 }
 
-check('成長段階が草・花・実り・木の実の木へ進む', [0, 1, 2, 3, 4].every((stage, index) => (
-  vm.runInContext(`getCompostStage(${[0, 1, 3, 6, 10][index]})`, context) === stage
+check('丘の段階が成長度から割り出せる(0/1/3/6/10)', [0, 1, 2, 3, 4].every((stage, index) => (
+  ev(`getCompostStage(${[0, 1, 3, 6, 10][index]})`) === stage
 )));
 
-const expiredUseBy = { name: '期限切れの魚', freshnessTarget: true, deadlineType: 'use', status: 'SPOILED' };
-const expiredBestBy = { name: '期限切れの羊羹', freshnessTarget: true, deadlineType: 'best', status: 'SPOILED' };
-const safeMember = { name: '新鮮な魚', freshnessTarget: true, deadlineType: 'use', status: 'FRESH' };
-context.box.push(expiredUseBy, expiredBestBy, safeMember);
-check('消費期限切れだけがたい肥の対象になる',
-  context.isCompostEligible(expiredUseBy)
-  && !context.isCompostEligible(expiredBestBy)
-  && !context.isCompostEligible(safeMember));
+check('畑・おまつりの関数はもう無い',
+  ev(`typeof plantFieldCrop`) === 'undefined'
+  && ev(`typeof addFieldFertilizer`) === 'undefined'
+  && ev(`typeof harvestFieldCrop`) === 'undefined'
+  && ev(`typeof addFieldCompanionFertilizer`) === 'undefined'
+  && ev(`typeof isFieldCropPlanted`) === 'undefined'
+  && ev(`typeof getFieldCropInfo`) === 'undefined'
+  && ev(`typeof addCompostGrowth`) === 'undefined'
+  && ev(`typeof addFestivalFruits`) === 'undefined'
+  && ev(`typeof window.openFieldModal`) === 'undefined');
 
-context.addFieldCompanionFertilizer(0);
-check('作物を植えていないときは、たい肥化の確認は出ない(バグ修正の弾・I5)',
-  confirmCalls.length === 0 && context.box.length === 3);
-// 2026/12/03 変更(バグ修正の弾・I5): たい肥化は作物を植えているときだけできる。先に植える。
-vm.runInContext('plantFieldCrop("vegetable")', context);
-context.addFieldCompanionFertilizer(0);
-check('たい肥化には確認操作が必要', confirmCalls.length === 1 && context.box.length === 3);
-confirmCalls[0].onYes();
-check('確認後に対象の仲間だけがボックスから消え、丘が成長する(たい肥+2)',
-  context.box.length === 2 && context.box[0] === expiredBestBy
-  && vm.runInContext('getCompostSaveState().growth', context) === 2);
+check('野いちごを増やして使える(足りなければ減らない)',
+  (ev('addCompostBerries(3)'), ev('getCompostSaveState().berries') === 3
+    && ev('spendCompostBerries(2)') === true && ev('getCompostSaveState().berries') === 1
+    && ev('spendCompostBerries(5)') === false && ev('getCompostSaveState().berries') === 1));
 
-vm.runInContext('restoreCompostSaveState({ growth: 6, berries: 2, nuts: 1 })', context);
+check('木の実を付与して使える',
+  (ev(`grantFieldHarvest('nuts', 2)`), ev('getCompostSaveState().nuts') === 2
+    && ev('spendCompostNuts(1)') === true && ev('getCompostSaveState().nuts') === 1
+    && ev('spendCompostNuts(9)') === false && ev('getCompostSaveState().nuts') === 1));
+
+check('素材を付与して料理の材料として使える',
+  (ev(`grantFieldHarvest('vegetable', 2)`), ev(`grantFieldHarvest('herb', 1)`), ev(`grantFieldHarvest('melon', 1)`),
+    ev('getFieldHarvestCounts().vegetable') === 2 && ev('getFieldHarvestCounts().herb') === 1 && ev('getFieldHarvestCounts().melon') === 1
+    && ev(`consumeFieldHarvest('vegetable')`) === true && ev('getFieldHarvestCounts().vegetable') === 1
+    && ev(`consumeFieldHarvest('melon')`) === true && ev(`consumeFieldHarvest('melon')`) === false));
+
+check('やさいを手に入れるとやさいスープの解放が呼ばれる',
+  unlockCalls.some(([name]) => name === 'やさいスープ'));
+
+check('素材の付与・消費で丘の成長は増えない(段階は固定)',
+  ev('getCompostSaveState().growth') === 0);
+
+ev('restoreCompostSaveState({ growth: 6, berries: 2, nuts: 1 })');
 check('丘の成長と食材在庫をセーブ状態から復元できる',
-  JSON.stringify(vm.runInContext('getCompostSaveState()', context)) === JSON.stringify({ growth: 6, berries: 2, nuts: 1, festivalFruits: 0 }));
-// 2026/12/02 に、たい肥の丘の画面(モーダル・丘の絵)は削除され、残りは数値の仕組みだけになった。
-// 段階の確認は、画面ではなく復元された成長度から割り出す形に合わせる。
-check('成長段階は復元された成長度から割り出せる(丘の画面は持たない)',
-  vm.runInContext('getCompostStage()', context) === 3);
-vm.runInContext('restoreCompostSaveState({ growth: 10, berries: 4, nuts: 3 })', context);
-check('最大段階も数値として復元される',
-  vm.runInContext('getCompostStage()', context) === 4
-  && JSON.stringify(vm.runInContext('getCompostSaveState()', context)) === JSON.stringify({ growth: 10, berries: 4, nuts: 3, festivalFruits: 0 }));
+  JSON.stringify(ev('getCompostSaveState()')) === JSON.stringify({ growth: 6, berries: 2, nuts: 1 }));
+check('成長段階は復元された成長度から割り出せる',
+  ev('getCompostStage()') === 3);
+
+ev('restoreCompostSaveState({ growth: 10, berries: 4, nuts: 3, festivalFruits: 9 })');
+check('旧セーブのまつりの実りは読み捨てられ、在庫と段階は保たれる',
+  ev('getCompostStage()') === 4
+  && JSON.stringify(ev('getCompostSaveState()')) === JSON.stringify({ growth: 10, berries: 4, nuts: 3 }));
+
+ev(`restoreFieldSaveState({ crop: 'herb', vegetable: 2, herb: 3, melon: 1 })`);
+check('旧セーブの作物(crop)は読み捨てられ、素材在庫は保たれる',
+  JSON.stringify(ev('getFieldSaveState()')) === JSON.stringify({ vegetable: 2, herb: 3, melon: 1 }));
+ev('restoreFieldSaveState(null)');
+check('素材の項目が無い旧セーブでも初期値で復元できる',
+  JSON.stringify(ev('getFieldSaveState()')) === JSON.stringify({ vegetable: 0, herb: 0, melon: 0 }));
+
+check('畑のモーダルとボタンがHTMLに残っていない',
+  !html.includes('id="field-modal"') && !html.includes('id="btn-open-field"') && !html.includes('id="btn-open-festival"'));
 check('画面切り替えに歩く食べ物の演出を用意する',
   html.includes('id="scene-transition-screen"') && html.includes('scene-walker-rice')
   && html.includes('scene-walker-carrot') && html.includes('scene-walker-fish')

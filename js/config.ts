@@ -972,6 +972,7 @@ window.rollGoldenChestRarity = rollGoldenChestRarity;
  * 目玉プールが空の期間は、目玉を引いても装備に合流する。
  * 家具は金の宝箱から出る (全18種・未所持優先。island-decoration.ts の
  * rollChestFurnitureKey)。どうぐやの家具販売はそのまま残す (価格不変)。
+
  */
 const CHEST_LOOT_WEIGHTS = { coin: 40, item: 35, equip: 25 };
 const SILVER_CHEST_LOOT_WEIGHTS = { item: 45, coin: 35, equip: 20 };
@@ -1835,9 +1836,10 @@ const BOSS_CATCH_PENALTY = 0.4; // 2026/08/03 修正: 捕獲確率が高すぎ�
  *
  * 2026/08/17: v1→v2。フィールドの追加のみで互換性は保つが、バージョン管理の
  * 土台(migrateSaveData関数)を導入するためバージョン番号を上げた。
+ * 2026/12/06: v3→v4。おまつり・畑の削除に伴い、まつりの実りを換金する破壊的変更。
  */
 const SAVE_KEY     = 'capture_rpg_save_v1';
-const SAVE_VERSION = 3;
+const SAVE_VERSION = 4;
 
 /**
  * レア度別 装備ステータスボーナス (1個あたり)
@@ -2474,8 +2476,7 @@ const SILLY_MIMIC_ATK_RATIO = 0.3; // こうげきは普通のミミックの30%
 /** ミミック祭り (2026/12/03 追加・バグ修正の弾)。
  * 「ミミック祭りの間は宝箱のコイン2倍」というコメントと呼び出しだけが残っていて、
  * calcMimicFestivalCoins がどこにも定義されていなかったため、2倍は一度も動いていなかった。
- * 祭りの日は日付のハッシュで決まる(おまつりの「大あたりの日」と同じ仕組み、約7日に1日。
- * ハッシュの塩が違うので、おまつりの大あたりの日とは別の日になる)。
+ * 祭りの日は日付のハッシュで決まる(約7日に1日)。
  * その日は宝箱のコインと、あほなミミックが逃げるときにばらまくコインが2倍になる。 */
 function mimicFestivalDayHash(dayKey: string): number {
   let seed = 0;
@@ -2520,7 +2521,7 @@ const EX_STAGES_NEEDED_FOR_STAGE11 = 7;
  * 遊びの要素が多くなりすぎたので、まず「消す」のではなく「隠す」ことで整理する。
  * データ(セーブ・ステージ定義・コード)は残るので、true に戻せばそのまま復活する。
  *   exStages    : EXステージ(証の祭壇・エクストラのタブ・証の表示)
- *   eventStages : イベント(実りのオアシス島・おまつり屋台通り・星くず宇宙ステーション)
+ *   eventStages : イベント(実りのオアシス島・星くず宇宙ステーション)
  *   sailing     : 船移動(船で海を巡る層。OFFにすると発見ゲートも含めて全て従来フローに戻る)
  * EXを隠している間は、ステージ11(最終決戦)の解放条件を「EXを7つクリア」から
  * 「ステージ9クリア(=ステージ10が開いた時点)」に付け替える(reconcileFeatureFlagUnlocks)。
@@ -2762,13 +2763,14 @@ let caughtCounts: Record<string, number> = {};
 
 /* ---------------------------------------------------------
    図鑑「設定」の段階解放 (2026/12/06 追加。js/monster-lore.ts 参照)
-   loreMaxLevels:          名前 → その種族で到達した最高レベル
-                           (育てた個体を手放しても解放が閉じ直さないよう残す)
-   bossRushDefeatedCounts: 名前 → ボスラッシュで倒した回数
-                           (捕獲できない種族の「設定2」の導出に使う)
+   loreMaxLevels:       名前 → その種族で到達した最高レベル
+                        (育てた個体を手放しても解放が閉じ直さないよう残す)
+   loreBossDefeatCounts: 名前 → 通常プレイでボスとして倒した回数
+                        (捕獲できない種族の「設定2=通算2回」の導出に使う。
+                         旧 bossRushDefeatedCounts は読み込み時に折り込む)
 --------------------------------------------------------- */
 let loreMaxLevels: Record<string, number> = {};
-let bossRushDefeatedCounts: Record<string, number> = {};
+let loreBossDefeatCounts: Record<string, number> = {};
 
 /** そのモンスターを新しく「発見」扱いにする(戦闘で出会った時に呼ぶ) */
 function markMonsterDiscovered(name: string | null | undefined): void {

@@ -11957,25 +11957,6 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
    切れていたため、高さに上限を付けてパネル内スクロールにした(スクロールできるよう
    pointer-events も auto に変更)。(b) 下端はトースト(下部中央・高さ約70px)の
    ゾーンに届かない位置で止め、トーストが本文に重ならないようにした。 */
-#event-garden-quest-hud {
-  position: fixed;
-  z-index: 36;
-  top: max(12px, env(safe-area-inset-top));
-  right: max(12px, env(safe-area-inset-right));
-  width: min(300px, calc(100vw - 24px));
-  max-height: calc(100dvh - 96px);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
-  padding: 10px 13px;
-  border: 2px solid rgba(255,255,255,.88);
-  border-radius: 14px;
-  color: rgb(33,77,54);
-  background: linear-gradient(145deg, rgba(255,251,218,.96), rgba(218,246,219,.94));
-  box-shadow: 0 5px 18px rgba(25,75,48,.28), inset 0 1px 0 rgb(255,255,255);
-  pointer-events: auto;
-  backdrop-filter: blur(8px);
-}
 .event-garden-quest-kicker { display:block; font-size: 12px; font-weight: 950; letter-spacing: .13em; color: rgb(83,132,86); }
 .event-garden-quest-title { display:block; margin: 2px 0 5px; font-size: 14px; font-weight: 950; }
 /* 2026/12/06 追加(視界改善): 常時表示は目的1行だけ。それ以外は「くわしく見る」の中 */
@@ -11991,7 +11972,6 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   /* 2026/12/05 修正(実機指摘): 右上の全画面ボタン(高さ約52px)の裏にパネル上端が
      隠れないよう、ボタンの下から始める。高さ上限も開始位置ぶん詰める。 */
   /* 2026/12/06 変更(視界改善): 要約表示への移行に合わせ、縦持ちでは幅も少し絞る */
-  #event-garden-quest-hud { top: max(58px, env(safe-area-inset-top)); right: 8px; width: min(205px, calc(100vw - 16px)); max-height: calc(100dvh - 142px); padding: 7px 9px; }
   .event-garden-quest-title { font-size: 12px; }
   #event-garden-quest-summary { font-size: 12px; }
   #event-garden-quest-status { font-size: 12px; }
@@ -12002,7 +11982,6 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
    パネルがその裏に回って左端のボタンだけが覗いていた。ボタンの下から始める。 */
 @media (orientation: landscape) and (max-height: 520px) and (min-width: 701px) {
   /* 2026/12/06 追加(横画面統一・占有率): 中央の視界を塞がないよう幅を絞り、題名は1行に収める */
-  #event-garden-quest-hud { top: 60px; width: min(240px, 34vw); max-height: calc(100dvh - 144px); padding: 7px 10px; }
   .event-garden-quest-title { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #event-garden-quest-summary { font-size: 12px; }
 }

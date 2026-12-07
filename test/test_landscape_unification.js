@@ -25,6 +25,10 @@ const checks = [
   ['縦持ち状態をbodyとwindowへ同期する', main.includes("window.matchMedia('(orientation: portrait)')") && main.includes("classList.toggle('portrait-orientation-blocked'") && main.includes('(window as any).portraitOrientationBlocked = blocked')],
   ['縦持ち中はキーボード入力をcaptureで止める', main.includes("window.addEventListener('keydown', blockKeyboardInput, true)") && main.includes("window.addEventListener('keyup', blockKeyboardInput, true)") && main.includes('stopImmediatePropagation()')],
   ['縦持ち中はメインループのゲーム更新を止める', main.includes('if (portraitOrientationBlocked)') && main.includes('clearStuckInputKeys();\n    settleInteractKeyLatch();\n    return;')],
+  ['回転で縦持ちゲートが再評価される(横に戻すと再開できる)', main.includes("mq.addEventListener('change', syncPortraitOrientationGate)") && main.includes("window.addEventListener('orientationchange', syncPortraitOrientationGate)") && main.includes("window.addEventListener('resize', syncPortraitOrientationGate)")],
+  /* PC広画面UIとの共存: PC向けは高さ521px以上に限られ、スマホ横持ち(高さ390/360)には効かない */
+  ['PC広画面ブロックは高さ521px以上に限られる', css.includes('@media (min-width: 1024px) and (min-height: 521px)') && css.includes('@media (min-width: 1600px) and (min-height: 521px)')],
+  ['スマホ横持ち向けの占有率ルールは高さ条件で分離されている', css.includes('@media (orientation: landscape) and (max-height: 520px) and (min-width: 701px)')],
   ['縦持ちゲートがオーバーレイ判定へ統合されている', modal.includes('function isPortraitOrientationBlocked()') && modal.includes('return isPortraitOrientationBlocked() || getOverlayScanElements()')],
   ['横持ちレイアウトのメディアクエリが残っている', css.includes('@media (orientation: landscape) and (max-height: 600px)')],
   /* スマホ横持ち鬼チェック(2026/12/06)で直した問題の回帰テスト */
@@ -39,10 +43,11 @@ const checks = [
   ['フィールドキャンバスはブロック表示で全面を覆う', /#canvas-container canvas \{\s*display: block/.test(css)],
   ['ステージ選択のダイヤチップが全画面ボタンと重ならない', /@media \(orientation: landscape\) and \(max-width: 1100px\) \{\s*#stage-select-status-hud \{\s*margin-right: calc\(56px/.test(css)],
   ['音量スライダーはタップできる高さ40px以上', /\.audio-setting-row input \{[^}]*min-height: 40px/.test(css)],
-  ['オアシスのクエストHUDはステージ選択表示中に隠れる', islandStage.includes('function syncEventGardenQuestHudForStageSelect()') && islandStage.includes("hud.style.display = stageSelectVisible || !gardenActive ? 'none' : 'block'") && eventStage.includes('closeStageSelectScreen();')],
+  /* 実りのオアシスは2026/12/07に完全削除済み。クエストHUDの要素・同期コード・CSSが残っていないこと */
+  ['削除済みオアシスのクエストHUDが残っていない', !html.includes('event-garden-quest-hud') && !islandStage.includes('syncEventGardenQuestHudForStageSelect') && !css.includes('#event-garden-quest-hud')],
+  ['試練出発時はステージ選択画面を閉じてから遷移する', islandStage.includes('closeExStageSelectScreen();\n      closeStageSelectScreen();') && islandStage.indexOf('closeStageSelectScreen();') < islandStage.indexOf('enterExArena(selectedExIdx)')],
   ['屋台モーダルはセーフエリアとdvhに収まってスクロールする', mazeLate.includes('env(safe-area-inset-top)') && mazeLate.includes('max-height:min(86dvh, calc(100dvh - 24px))') && mazeLate.includes('overscroll-behavior:contain')],
   ['ミニマップ拡大ボタンは高さ40px以上', /#btn-minimap-zoom \{[^}]*min-height: 40px/.test(css)],
-  ['オアシスのクエストHUDは横画面で幅を絞る', css.includes('#event-garden-quest-hud { top: 60px; width: min(240px, 34vw)')],
   ['戦闘の味方カードは5人でも1行に収まる幅', /body \.ally-card \{ width: 100px; min-width: 100px; padding: 4px 5px; gap: 4px; box-sizing: border-box/.test(css)],
   ['ミニマップはtransform縮小でボタン実寸を40px未満にしない', css.includes('#minimap-wrap { width: 124px; padding: 6px; gap: 4px; transform: none; }')],
 ];

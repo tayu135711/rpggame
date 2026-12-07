@@ -3335,18 +3335,6 @@ function applyFeatureFlagsToStageSelect(): void {
   }
 }
 
-function syncEventGardenQuestHudForStageSelect() {
-  const hud = document.getElementById('event-garden-quest-hud');
-  if (!hud) return;
-  const stageSelectVisible =
-    document.getElementById('stage-select-screen')?.style.display === 'block' ||
-    document.getElementById('ex-stage-select-screen')?.style.display === 'block';
-  const gardenActive =
-    (typeof currentMapMode !== 'undefined' && currentMapMode === 'eventGarden') ||
-    (window as any).currentMapMode === 'eventGarden';
-  hud.style.display = stageSelectVisible || !gardenActive ? 'none' : 'block';
-}
-
 function openStageSelectScreen() {
   if (!guardTutorialPortDeparture()) return;
   reconcileFeatureFlagUnlocks();
@@ -3388,7 +3376,6 @@ function openStageSelectScreen() {
   const mc = document.getElementById('mobile-controls'); if (mc) mc.style.display = 'none';
   const ma = document.getElementById('mobile-action');   if (ma) ma.style.display = 'none';
   refreshEventTabLoginBadge(); // 2026/12/03 追加: 7日目のログインボーナス後のNEWバッジ
-  syncEventGardenQuestHudForStageSelect();
 }
 
 /**
@@ -3414,7 +3401,6 @@ function closeStageSelectScreen() {
   stageSelectOpen = false;
   const mc = document.getElementById('mobile-controls'); if (mc) mc.style.removeProperty('display');
   const ma = document.getElementById('mobile-action');   if (ma) ma.style.removeProperty('display');
-  syncEventGardenQuestHudForStageSelect();
 }
 
 // タブ切り替えリスナー (2026/10/29 追加)
@@ -3636,7 +3622,6 @@ function openExStageSelectScreen() {
   (btnExStageSelectExit as HTMLButtonElement | null)?.focus();
   const mc = document.getElementById('mobile-controls')!; if (mc) mc.style.display = 'none';
   const ma = document.getElementById('mobile-action')!;   if (ma) ma.style.display = 'none';
-  syncEventGardenQuestHudForStageSelect();
 }
 
 function closeExStageSelectScreen() {
@@ -3646,7 +3631,6 @@ function closeExStageSelectScreen() {
   // 呼び出し元(通常のステージ選択画面)に戻す。実際に出発する場合はこの直後に
   // closeStageSelectScreen()が呼ばれて上書きされるので問題ない
   if (stageSelectOpen) stageSelectScreenEl.style.display = 'block';
-  syncEventGardenQuestHudForStageSelect();
 }
 
 if (btnOpenExStageSelect) {

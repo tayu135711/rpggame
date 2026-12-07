@@ -237,6 +237,16 @@ interface IslandClearCelebrationState {
 let islandClearCelebration: IslandClearCelebrationState | null = null;
 let clearCelebrationWaitTimer: number | null = null;
 
+/** CLEAR!! 一幕かステージクリア結果が画面を占有しているか。帰還直後の案内会話はこれが終わるまで待つ。 */
+function isStageClearPresentationOpen(): boolean {
+  if (typeof document === 'undefined') return !!islandClearCelebration;
+  const resultModal = document.getElementById('stage-clear-modal');
+  const celebration = document.getElementById('stage-clear-celebration');
+  return !!islandClearCelebration ||
+    (!!resultModal && resultModal.style.display === 'flex') ||
+    (!!celebration && celebration.classList.contains('show'));
+}
+
 function measureCelebrationModelHeight(model: any): number {
   try {
     const box = new THREE.Box3().setFromObject(model);
@@ -263,7 +273,7 @@ function playStageClearCelebrationIfPending(): void {
       (window as any).pendingStageClearCelebration = null;
       return;
     }
-    const loginBonus = document.getElementById('login-bonus-modal');
+    const loginBonus = typeof document !== 'undefined' ? document.getElementById('login-bonus-modal') : null;
     const blocked =
       (typeof dialogueOpen !== 'undefined' && dialogueOpen) ||
       (!!loginBonus && loginBonus.style.display === 'flex') ||
@@ -1896,7 +1906,13 @@ function checkShopRevealEvents() {
   const tick = () => {
     shopRevealWatchId = null;
     if (!islandOverlayOpen) return; // 島を出た。次に島を開いたとき、もう一度ここから判定される
-    if (openingCutscenePlaying || isIslandMenuOpen()) { shopRevealWatchId = setTimeout(tick, 500); return; } // 会話・メニュー中は待つ
+    const loginBonus = typeof document !== 'undefined' ? document.getElementById('login-bonus-modal') : null;
+    if (openingCutscenePlaying || (typeof dialogueOpen !== 'undefined' && dialogueOpen) || isIslandMenuOpen() ||
+        (typeof isStageClearPresentationOpen === 'function' && isStageClearPresentationOpen()) ||
+        (!!loginBonus && loginBonus.style.display === 'flex')) {
+      shopRevealWatchId = setTimeout(tick, 500);
+      return;
+    } // 会話・メニュー・クリア結果の表示中は待つ
     if (typeof window.spawnIslandShopBeam === 'function') window.spawnIslandShopBeam(target.pos.x, target.pos.z, target.color);
     const lines = (typeof getShopRevealLines === 'function') ? getShopRevealLines(target.id) : [];
     showDialogueOnce(target.flag, lines, () => checkShopRevealEvents()); // 次に紹介する店があれば続ける
@@ -2219,6 +2235,7 @@ function checkEventStageUnlockNotice(): void {
     if (typeof islandOverlayOpen !== 'undefined' && !islandOverlayOpen) return;
     if (typeof dialogueOpen !== 'undefined' && dialogueOpen) { eventUnlockNoticeWatchId = setTimeout(tick, 500); return; }
     if (typeof isIslandMenuOpen === 'function' && isIslandMenuOpen()) { eventUnlockNoticeWatchId = setTimeout(tick, 500); return; }
+    if (typeof isStageClearPresentationOpen === 'function' && isStageClearPresentationOpen()) { eventUnlockNoticeWatchId = setTimeout(tick, 500); return; }
     const unlocked = EVENT_STAGE_NUMBERS.filter(no => isEventStageUnlocked(no));
     if (!storyFlags.eventUnlockNoticeReady) {
       unlocked.forEach(no => { storyFlags['seenEventUnlock' + no] = true; });

@@ -2202,6 +2202,8 @@ function showBattleVictoryResults(onDone: () => void): void {
   }
 
   modal.style.display = 'flex';
+  const victoryScrollEl = document.getElementById('battle-victory-scroll');
+  if (victoryScrollEl) victoryScrollEl.scrollTop = 0;
 
   const closeBtn = document.getElementById('btn-battle-victory-close') as HTMLButtonElement | null;
   const onClose = () => {

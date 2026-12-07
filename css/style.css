@@ -5712,6 +5712,16 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
   padding: 22px;
   text-align: center;
 }
+#stage-clear-box {
+  max-height: calc(100dvh - 24px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+#stage-clear-box .modal-title,
+#stage-clear-stagename,
+#btn-stage-clear-close { flex: 0 0 auto; }
+#btn-stage-clear-close { align-self: center; min-width: 160px; }
 #loot-reveal-icon {
   font-size: 64px;
   line-height: 1;
@@ -5911,6 +5921,11 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
   margin: 4px 0 10px;
 }
 #stage-clear-loot-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
   text-align: left;
   background: var(--cream);
   border: 2px solid var(--ink);
@@ -6056,7 +6071,29 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
 @media (max-height: 650px) {
   #inventory-box { max-height: calc(100vh - 12px); }
 }
-#battle-victory-box { width: min(420px, 92vw); max-height: 84vh; display: flex; flex-direction: column; }
+#battle-victory-box {
+  width: min(420px, 92vw);
+  max-height: calc(100dvh - 24px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+#battle-victory-box .modal-title,
+#battle-victory-rewards,
+#btn-battle-victory-close { flex: 0 0 auto; }
+#battle-victory-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  padding-right: 2px;
+}
+#btn-battle-victory-close {
+  align-self: center;
+  min-width: 160px;
+  margin-top: 12px;
+}
 #battle-victory-rewards {
   text-align: center;
   font-size: 13px;
@@ -6212,10 +6249,7 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
   display: flex;
   flex-direction: column;
   gap: 8px;
-  overflow-y: auto;
-  max-height: 54vh;
   padding: 2px;
-  margin-bottom: 12px;
 }
 .battle-victory-row {
   display: flex;

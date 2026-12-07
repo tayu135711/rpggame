@@ -3790,6 +3790,7 @@ function showStageClearResultModal(lootQueue: any[], stageName: string, onClose?
           `<div class="stage-clear-loot-row"><span class="stage-clear-loot-icon">${item.iconHtml || item.icon}</span><span>${item.label}</span></div>`
         ).join('')
       : '<div class="stage-clear-loot-row"><span>（こんかいの おたからは なかった）</span></div>';
+    listEl.scrollTop = 0;
   }
   modal.style.display = 'flex';
 

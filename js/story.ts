@@ -302,9 +302,9 @@ function renderDialogueLineText(text: string, speaker: string): void {
  * @param lines - 会話行の配列または単一の会話行
  * @param onComplete - 全て表示し終えたら呼ばれるコールバック
  */
-/** 勝利リザルト(レベルアップのステータス)や進化演出を表示中か */
+/** 勝利リザルト(レベルアップのステータス)・進化演出・ステージクリア結果を表示中か */
 function isBattleResultUiOpen(): boolean {
-  return ['battle-victory-modal', 'evolution-modal'].some(id => {
+  return ['battle-victory-modal', 'evolution-modal', 'stage-clear-modal', 'stage-clear-celebration'].some(id => {
     const el = document.getElementById(id);
     if (!el) return false;
     // どちらも JS が style.display を 'flex' にして表示する(class で開くものは .show)
@@ -346,6 +346,8 @@ function showDialogue(lines: DialogueLine[] | DialogueLine, onComplete?: () => v
   }
   // 2026/10/20 追加: レベルアップのステータス画面(勝利リザルト)や進化演出を表示している間は、会話を始めない。
   // 会話は結果画面より手前(z-index 90 > 46)に出るため、始まると結果が隠れて、読む前に流れてしまっていた。閉じるまで待つ。
+  // 2026/12/07 追加(実機報告): ステージクリアの CLEAR!! 一幕と結果モーダルも同じ扱いにし、
+  // 店紹介などの帰還会話が結果ボタンを覆わないよう、結果を閉じてから会話を始める。
   if (isBattleResultUiOpen()) {
     setTimeout(() => showDialogue(lines, onComplete), 300);
     return;

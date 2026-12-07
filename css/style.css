@@ -8202,7 +8202,7 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   padding: 8px 28px;
   color: var(--white);
   /* 2026/12/07: 技の色が明るくても白文字が4.5:1を超えるよう、地を黒寄りに落とす (明るい黄でも約4.9:1) */
-  background: linear-gradient(100deg, color-mix(in srgb, var(--skill-color) 45%, #000), color-mix(in srgb, var(--skill-color) 50%, #000) 50%, color-mix(in srgb, var(--skill-color) 45%, #000));
+  background: linear-gradient(100deg, color-mix(in srgb, var(--skill-color) 45%, var(--black)), color-mix(in srgb, var(--skill-color) 50%, var(--black)) 50%, color-mix(in srgb, var(--skill-color) 45%, var(--black)));
   border: 3px solid var(--ink);
   box-shadow: 4px 4px 0 rgba(0,0,0,0.35), 0 0 22px var(--skill-color);
   letter-spacing: 1px;

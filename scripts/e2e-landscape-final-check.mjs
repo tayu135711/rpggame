@@ -524,12 +524,13 @@ async function drainDialogues(page, size, timeout = 12000) {
         choices: vis('dialogue-choices'),
         loot: vis('loot-reveal-modal') || vis('chest-loot-modal'),
         dexNew: vis('dex-new-registration'),
+        seaNotice: vis('sea-area-notice-modal'),
         dlgCenter: center(document.getElementById('dialogue-box')),
         choiceCenter: center(document.querySelector('#dialogue-choices button')),
         text: (document.getElementById('dialogue-text')?.textContent || '').slice(0, 60),
       };
     }).catch(() => ({}));
-    if (!state.dialogue && !state.confirm && !state.loot && !state.dexNew && !state.cut) {
+    if (!state.dialogue && !state.confirm && !state.loot && !state.dexNew && !state.cut && !state.seaNotice) {
       /* 会話チェーンの合間で一瞬だけ閉じることがあるため、連続で空を確認してから戻る */
       if (++clearStreak >= 3) return true;
       await sleep(400);
@@ -544,6 +545,8 @@ async function drainDialogues(page, size, timeout = 12000) {
       await tap(page, size, '#btn-loot-reveal-close', { wait: 200 }).catch(() => tap(page, size, '#btn-chest-loot-close', { wait: 200 }).catch(() => {}));
     } else if (state.dexNew) {
       await tap(page, size, '#btn-dex-new-close', { wait: 200 }).catch(() => {});
+    } else if (state.seaNotice) {
+      await tap(page, size, '#btn-sea-area-notice-close', { wait: 200 }).catch(() => {});
     } else if (state.dialogue) {
       if (state.text === lastText) stuckTaps++; else { stuckTaps = 0; lastText = state.text; }
       if (stuckTaps >= 4) {
@@ -584,6 +587,13 @@ async function drainDialoguesFast(page, timeout = 120000) {
         const close = document.getElementById('btn-login-bonus-close');
         if (claim && claim.getBoundingClientRect().height > 0 && !claim.disabled) claim.click();
         else if (close) close.click();
+        clearSince = 0;
+        await new Promise(r => setTimeout(r, 250));
+        continue;
+      }
+      const sa = document.getElementById('sea-area-notice-modal');
+      if (sa && getComputedStyle(sa).display !== 'none' && sa.getBoundingClientRect().height > 0) {
+        document.getElementById('btn-sea-area-notice-close')?.click();
         clearSince = 0;
         await new Promise(r => setTimeout(r, 250));
         continue;
@@ -1112,7 +1122,13 @@ async function runCore(size, { fresh = false, full = false } = {}) {
        メニューボタンが実際に押せる状態になってからHUDを計測する) */
     await drainDialogues(page, size, 90000).catch(() => {});
     await drainDialoguesFast(page, 30000).catch(() => {});
-    await waitForHit(page, '#btn-island-menu-toggle', 60000).catch(() => {});
+    /* 海域解放のお知らせ等が遅れて出ることがあるため、押せる状態になるまで流し直す */
+    for (let i = 0; i < 3; i++) {
+      const hit = await waitForHit(page, '#btn-island-menu-toggle', 20000).then(() => true).catch(() => false);
+      if (hit) break;
+      await drainDialogues(page, size, 30000).catch(() => {});
+      await drainDialoguesFast(page, 15000).catch(() => {});
+    }
     await record(page, size, insetsApplied, 'island-hud', '#island-overlay', { canvasSel: '#island-canvas', occupancy: true });
     const pos0 = await ev(page, () => (typeof islandPlayer !== 'undefined') ? { x: islandPlayer.position.x, z: islandPlayer.position.z } : null);
     await joystickDrag(page, size, 0, -1, 900).catch(() => {});

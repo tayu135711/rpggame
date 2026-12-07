@@ -126,6 +126,12 @@ try {
     }));
   }));
 
+  // モーダルの入場アニメーション (pop-in 0.2s) が終わってから測る
+  const settleLayout = () => page.waitForFunction(() => {
+    const s = document.querySelector('#ship-parts-slots .ship-slot-btn');
+    return s && s.getBoundingClientRect().height >= 43.5;
+  }, null, { timeout: 30000 }).catch(() => {});
+
   const measureLayout = () => ev(() => {
     const box = document.getElementById('ship-parts-box');
     const stage = document.getElementById('ship-parts-stage');
@@ -154,6 +160,7 @@ try {
   /* ===== PC 1280×720 ===== */
   await ev(() => window.openShipPartsUI());
   await sleep(2500);
+  await settleLayout();
   const pc1 = await measureLayout();
   console.log('[pc] ' + JSON.stringify(pc1));
   check('PC: モーダルが表示され画面幅に収まる', pc1 && pc1.shown && pc1.boxInView);
@@ -165,11 +172,12 @@ try {
   const sample1 = await samplePreview();
   check('PC: プレビューが描画されている', sample1 && sample1.opaqueRatio > 0.3 && sample1.colorCount > 8,
     sample1 ? `不透明率=${sample1.opaqueRatio.toFixed(2)} 色数=${sample1.colorCount}` : 'サンプル失敗');
-  await page.screenshot({ path: path.join(OUT, 'pc-hull.png') });
+  await page.screenshot({ timeout: 120000, path: path.join(OUT, 'pc-hull.png') });
 
   // 帆スロットへ切り替え → パーツ一覧が帆になり、付け替えでプレビューと性能が変わる
   await ev(() => document.querySelector('#ship-parts-slots .ship-slot-btn[data-slot="sail"]').click());
   await sleep(600);
+  await settleLayout();
   const pc2 = await measureLayout();
   check('PC: 帆スロットで一覧が帆のパーツになる', pc2 && pc2.listTitle.includes('帆のパーツ') && pc2.rows >= 4, `title=${pc2 && pc2.listTitle} rows=${pc2 && pc2.rows}`);
   await ev(() => document.querySelector('#ship-parts-list button[data-action="equip"][data-key="sail_big"]').click());
@@ -181,14 +189,14 @@ try {
   check('PC: おおきな帆で性能表示が +10% になる', perfAfter && perfAfter[0].includes('+10%'), JSON.stringify(perfAfter));
   const sample2 = await samplePreview();
   check('PC: 付け替えでプレビューが変わる', sample1 && sample2 && sample1.hash !== sample2.hash);
-  await page.screenshot({ path: path.join(OUT, 'pc-sail.png') });
+  await page.screenshot({ timeout: 120000, path: path.join(OUT, 'pc-sail.png') });
 
   // 旗スロット → 候補が出て選べる
   await ev(() => document.querySelector('#ship-parts-slots .ship-slot-btn[data-slot="flag"]').click());
   await sleep(600);
   const flagCells = await ev(() => document.querySelectorAll('#ship-parts-list .ship-flag-cell').length);
   check('PC: 旗スロットで図鑑登録キャラの候補が出る', flagCells >= 1, `候補=${flagCells}`);
-  await page.screenshot({ path: path.join(OUT, 'pc-flag.png') });
+  await page.screenshot({ timeout: 120000, path: path.join(OUT, 'pc-flag.png') });
 
   // 未所持パーツ: 買うボタンで購入でき、装着とセーブに反映される
   await ev(() => document.querySelector('#ship-parts-slots .ship-slot-btn[data-slot="cannon"]').click());
@@ -218,6 +226,7 @@ try {
   await page.setViewportSize({ width: 844, height: 390 });
   await ev(() => window.openShipPartsUI());
   await sleep(2500);
+  await settleLayout();
   const ph1 = await measureLayout();
   console.log('[phone] ' + JSON.stringify(ph1));
   check('スマホ: モーダルが画面幅に収まる', ph1 && ph1.shown && ph1.boxInView);
@@ -227,7 +236,7 @@ try {
   const samplePh = await samplePreview();
   check('スマホ: プレビューが描画されている', samplePh && samplePh.opaqueRatio > 0.3 && samplePh.colorCount > 8,
     samplePh ? `不透明率=${samplePh.opaqueRatio.toFixed(2)} 色数=${samplePh.colorCount}` : 'サンプル失敗');
-  await page.screenshot({ path: path.join(OUT, 'phone-844x390.png') });
+  await page.screenshot({ timeout: 120000, path: path.join(OUT, 'phone-844x390.png') });
 
   // 閉じて開き直してもプレビューが復旧する (canvas 取り替え対策の確認)
   await ev(() => window.closeShipPartsUI());
@@ -237,12 +246,13 @@ try {
   const sampleRe = await samplePreview();
   check('再オープンでもプレビューが描画される', sampleRe && sampleRe.opaqueRatio > 0.3 && sampleRe.colorCount > 8,
     sampleRe ? `不透明率=${sampleRe.opaqueRatio.toFixed(2)} 色数=${sampleRe.colorCount}` : 'サンプル失敗');
-  await page.screenshot({ path: path.join(OUT, 'phone-reopen.png') });
+  await page.screenshot({ timeout: 120000, path: path.join(OUT, 'phone-reopen.png') });
 
   /* ===== スマホ横持ち 740×360 (小さい画面でも収まること) ===== */
   await page.setViewportSize({ width: 740, height: 360 });
   await ev(() => window.openShipPartsUI());
   await sleep(2500);
+  await settleLayout();
   const sm1 = await measureLayout();
   console.log('[phone740] ' + JSON.stringify(sm1));
   check('スマホ740: モーダルが画面幅に収まる', sm1 && sm1.shown && sm1.boxInView);
@@ -252,14 +262,14 @@ try {
   const sampleSm = await samplePreview();
   check('スマホ740: プレビューが描画されている', sampleSm && sampleSm.opaqueRatio > 0.3 && sampleSm.colorCount > 8,
     sampleSm ? `不透明率=${sampleSm.opaqueRatio.toFixed(2)} 色数=${sampleSm.colorCount}` : 'サンプル失敗');
-  await page.screenshot({ path: path.join(OUT, 'phone-740x360.png') });
+  await page.screenshot({ timeout: 120000, path: path.join(OUT, 'phone-740x360.png') });
 
   fs.writeFileSync(path.join(OUT, 'report.json'), JSON.stringify({ results }, null, 2));
   console.log(failed ? `\nNG: ${failed} 件` : '\n全項目 OK');
   process.exitCode = failed ? 1 : 0;
 } catch (e) {
   console.error('E2E 失敗:', e);
-  try { await page.screenshot({ path: path.join(OUT, 'error.png') }); } catch { /* ignore */ }
+  try { await page.screenshot({ timeout: 120000, path: path.join(OUT, 'error.png') }); } catch { /* ignore */ }
   process.exitCode = 1;
 } finally {
   if (browser) await browser.close().catch(() => {});

@@ -865,6 +865,8 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient, balanc
   // 総攻撃の進行中フラグもここで立てる(executeAllOutAttack 経由では既に立っているが、
   // 直接呼ばれたときもターゲット変更のガードが効くようにする)。
   const coopPrevLockedOn = battleState ? !!battleState.isLockedOn : false;
+  // 2026/12/07 修正: 終了時にロック対象(targetIdx)も開始時点へ戻すため、開始時の敵を控える
+  const coopStartEnemy: BattleEnemy | null = battleState ? (battleState.enemies[battleState.targetIdx] || null) : null;
   if (battleState) battleState.isLockedOn = true;
   (window as any).isAllOutAttackInProgress = true;
 
@@ -934,6 +936,17 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient, balanc
     battleCameraActionLocked = false;
     // 2026/12/03 追加(cn): ロック状態を連携攻撃の開始前に戻す(戦闘が終わっていたら何もしない)。
     if (battleState) battleState.isLockedOn = coopPrevLockedOn;
+    // 2026/12/07 修正: ロック対象(targetIdx)も開始時点へ戻す。開始時の敵が倒れていたら
+    // 次の生存敵へ移し、ロックは外れる(通常総攻撃の restorePlayerLock と同じ扱い)。
+    if (battleState && coopStartEnemy) {
+      if (coopStartEnemy.hp > 0 && battleState.enemies.indexOf(coopStartEnemy) !== -1) {
+        battleState.targetIdx = battleState.enemies.indexOf(coopStartEnemy);
+      } else {
+        const nextAlive = battleState.enemies.find((en: BattleEnemy) => en.hp > 0);
+        if (nextAlive) battleState.targetIdx = battleState.enemies.indexOf(nextAlive);
+        battleState.isLockedOn = false;
+      }
+    }
   };
 
   // 2026/12/03 追加(cn): 的が途中で倒れたら、複数敵のときだけ生存者へ乗り換える。

@@ -248,8 +248,15 @@ function resolvePvpRound(
       continue;
     }
 
-    const target = opposingTeamFor(side).fighters[action.targetIdx!]!;
-    if (target.hp <= 0) continue;
+    // 2026/12/07 仕様合わせ: 対象は行動を選んだ時点で保存済み(targetIdx)。
+    // 実行前に倒れていたら、通常戦闘と同じく空振りにせず次の生存者へ流れる。
+    const opposingFighters = opposingTeamFor(side).fighters;
+    let resolvedTargetIdx = action.targetIdx!;
+    if (!opposingFighters[resolvedTargetIdx] || opposingFighters[resolvedTargetIdx]!.hp <= 0) {
+      resolvedTargetIdx = opposingFighters.findIndex((fighter) => fighter.hp > 0);
+    }
+    if (resolvedTargetIdx === -1) continue;
+    const target = opposingFighters[resolvedTargetIdx]!;
 
     const skill = action.type === 'skill'
       ? actor.skills.find((candidate) => candidate.id === action.skillId)!
@@ -277,7 +284,7 @@ function resolvePvpRound(
       type: 'damage',
       side,
       fighterIdx: action.fighterIdx,
-      targetIdx: action.targetIdx,
+      targetIdx: resolvedTargetIdx,
       damage,
       critical,
       affinity,
@@ -286,7 +293,7 @@ function resolvePvpRound(
       mpCost: skill?.mpCost || 0,
     });
     if (target.hp === 0) {
-      events.push({ type: 'faint', side: side === 'parent' ? 'child' : 'parent', fighterIdx: action.targetIdx! });
+      events.push({ type: 'faint', side: side === 'parent' ? 'child' : 'parent', fighterIdx: resolvedTargetIdx });
     }
   }
 

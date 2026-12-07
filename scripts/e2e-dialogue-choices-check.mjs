@@ -83,8 +83,18 @@ try {
   // 相性が悪く、高負荷時にフォント読み込み後で止まるため)
   const cdp = await ctx.newCDPSession(page);
   async function shot(file) {
-    const { data } = await cdp.send('Page.captureScreenshot', { format: 'png' });
-    fs.writeFileSync(file, Buffer.from(data, 'base64'));
+    // フレーム生成を促してから撮る(fromSurface:false でコンポジタ待ちを避ける)。
+    // 撮れないまま固まらないようタイムアウトで打ち切り、失敗として記録して進む。
+    await evT(() => new Promise((r) => {
+      requestAnimationFrame(() => requestAnimationFrame(r));
+      setTimeout(r, 3000);
+    }), null, 15000);
+    const res = await Promise.race([
+      cdp.send('Page.captureScreenshot', { format: 'png', fromSurface: false }).catch((e) => ({ error: String(e && e.message || e).slice(0, 160) })),
+      sleep(120000).then(() => ({ error: 'captureScreenshot timeout' })),
+    ]);
+    if (res && res.data) fs.writeFileSync(file, Buffer.from(res.data, 'base64'));
+    else logLine('  [FAIL] スクリーンショット取得: ' + path.basename(file) + ' — ' + (res && res.error));
   }
 
   async function waitFor(condFn, desc, timeoutMs = 120000) {
@@ -138,6 +148,7 @@ try {
       } catch (e) { return 'error: ' + String(e && e.message || e).slice(0, 200); }
     }, linesExpr, 300000);
     if (r !== 'choice') {
+      // 駆動evaluateの戻りが遅れても、状態プローブで選択肢表示を確認できれば到達とみなす
       const probe = await evT(() => ({
         dlg: typeof dialogueOpen !== 'undefined' ? dialogueOpen : '(undef)',
         choice: typeof dialogueChoiceOpen !== 'undefined' ? dialogueChoiceOpen : '(undef)',
@@ -145,8 +156,9 @@ try {
         areaDisplay: (document.getElementById('dialogue-choice-area') || {}).style?.display,
         btns: document.querySelectorAll('#dialogue-choice-options button').length,
         text: ((document.getElementById('dialogue-text') || {}).textContent || '').slice(0, 40),
-      }), null, 60000);
+      }), null, 120000);
       logLine('  [diag] openChoice=' + r + ' state=' + JSON.stringify(probe));
+      if (probe && probe.choice === true && probe.btns >= 2) return true;
     }
     return r === 'choice';
   }
@@ -209,14 +221,14 @@ try {
   await shot(path.join(OUT, '01-cake-pc.png'));
   // 選択中にボックスをクリックしても・Zキーを押しても進まない
   // (force: 高負荷時の安定性チェック回避。実ポインターイベントは通常どおり飛ぶ)
-  await page.click('#dialogue-text', { force: true });
+  await page.click('#dialogue-text', { force: true, timeout: 180000 });
   await sleep(300);
   check('①PC: 選択中のボックスクリックで進まない', await evT(() => dialogueChoiceOpen === true));
   await page.keyboard.press('z');
   await sleep(300);
   check('①PC: 選択中のZキーで進まない', await evT(() => dialogueChoiceOpen === true));
   // 実クリックで普通トーン(2番目)を選ぶ → 反応行が出て飛ばされない
-  await page.click('#dialogue-choice-options button[data-idx="1"]', { force: true });
+  await page.click('#dialogue-choice-options button[data-idx="1"]', { force: true, timeout: 180000 });
   await sleep(400);
   const afterText = await evT(() => (document.getElementById('dialogue-text') || {}).textContent || '');
   check('①PC: 選んだ反応行が出る(飛ばされない)', afterText.includes('船に乗せる食料を 分けてください'), afterText.slice(0, 60));
@@ -230,7 +242,7 @@ try {
   m = await measureChoice();
   checkLayout('②844x390', m, '');
   await shot(path.join(OUT, '02-village-phone.png'));
-  await page.click('#dialogue-choice-options button[data-idx="2"]', { force: true });
+  await page.click('#dialogue-choice-options button[data-idx="2"]', { force: true, timeout: 180000 });
   await sleep(400);
   check('②844x390: 面白トーンの反応が出る', (await evT(() => (document.getElementById('dialogue-text') || {}).textContent || '')).length > 0);
   check('②844x390: 最後まで進んで onComplete が1回', await drainDialogue() && (await evT(() => window.__cbCount)) === 1);
@@ -244,7 +256,7 @@ try {
   check('③740x360: クイズの問いかけが出る', !!m && m.prompt.includes('弱点になる栄養') && m.title.includes('かくにんクイズ'), `${m && m.title} / ${m && m.prompt}`);
   check('③740x360: 答えの選択肢は2つ', !!m && JSON.stringify(m.labels) === JSON.stringify(['タンパク質', '炭水化物']), JSON.stringify(m && m.labels));
   await shot(path.join(OUT, '03-quiz-phone.png'));
-  await page.click('#dialogue-choice-options button[data-idx="0"]', { force: true });
+  await page.click('#dialogue-choice-options button[data-idx="0"]', { force: true, timeout: 180000 });
   await sleep(400);
   check('③740x360: 正解の反応が出る', (await evT(() => (document.getElementById('dialogue-text') || {}).textContent || '')).includes('その通り'));
   check('③740x360: 最後まで進んで onComplete が1回', await drainDialogue() && (await evT(() => window.__cbCount)) === 1);

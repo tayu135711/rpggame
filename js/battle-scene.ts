@@ -302,6 +302,7 @@ interface BattleEnemy {
   isBoss?: boolean;
   isPhase2?: boolean;
   isGuardBoss?: boolean;
+  fleeableEvent?: boolean; // 2026/12/07 追加: 衛兵ボス級でも逃走できるイベント敵(ステージ2もち兵隊)
   isSummoned?: boolean;
   isDiscountSticker?: boolean;
   discountTier?: '30' | '50'; // 値引きシールの種類(3割引き/半額)。2026/12/03 追加
@@ -1651,6 +1652,8 @@ function buildEncounterGroup(seedEnemy: BattleEnemy): BattleEnemy[] {
         isTrainerBattle: true,
         trainerKey: (seedEnemy as any).trainerKey,
         trainerName: (seedEnemy as any).trainerName,
+        trainerGender: (seedEnemy as any).trainerGender,
+        trainerPalette: (seedEnemy as any).trainerPalette,
         trainerWinLines: (seedEnemy as any).trainerWinLines,
         atkDebuffMult: 1, atkDebuffTurns: 0, bound: false,
       } as BattleEnemy);
@@ -1687,6 +1690,9 @@ function buildEncounterGroup(seedEnemy: BattleEnemy): BattleEnemy[] {
         isGuardBoss: !!seedEnemy.isGuardBoss,
         atkDebuffMult: 1, atkDebuffTurns: 0, bound: false,
         eventStoryKey: (seedEnemy as any).eventStoryKey,
+        // 2026/12/07 追加(ステージ2もち兵隊): 逃走できるイベント敵の印を全員に付ける
+        // (逃走判定は生存中のボス級を全員見るため、先頭だけでは足りない)。
+        fleeableEvent: !!(seedEnemy as any).fleeableEvent,
       } as BattleEnemy);
     }
     return eventGroup;

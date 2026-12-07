@@ -28,9 +28,15 @@ check('ステージ/BOSSのBGMが設定されている', /stage104:\s+'audio\/up
 check('通常ステージ一覧には混ざらない', !/\{ no:104,/.test(config));
 
 console.log('\n[島からイベント104への導線]');
-check('倉庫クリア後に宇宙ステーションが建つ', /warehouseClears >= 1 && eventBuildingUnlocked\(104\)\) buildEventSpaceStation\(scene\)/.test(event));
-check('入口の操作対象と入場処理がある', /target = 'station';/.test(event) && /function enterEventSpaceStation/.test(event));
-check('島を閉じてステージ104を開始する', /function enterEventSpaceStation[\s\S]*leaveEventGardenStage\(false\);[\s\S]*setupStage104Floor1/.test(event));
+// 2026/12/07 オアシス削除: 入口はステージ選択のイベントタブからの直接出発。
+// 解放は相当ステージ(12)クリア、またはステーションクリア済み保護。
+const islandStageSrcS = read('js/island-stage.ts');
+check('オアシスのハブ入口(ステーションの建物・乗りこみ)が残っていない',
+  !/buildEventSpaceStation/.test(event) && !/function enterEventSpaceStation/.test(event) && !/target = 'station';/.test(event));
+check('104の解放: ステージ12クリアまたはステーションクリア済み保護',
+  islandStageSrcS.includes('return cleared(12) || !!(garden && (garden.stationClears || 0) >= 1);'));
+check('イベント出発は解放チェックを通る',
+  islandStageSrcS.includes('isEventStageUnlocked(selectedEventStageNo)') && islandStageSrcS.includes('commitStageEntryDeparture'));
 check('ステージ104のクリア回数を保存・復元する', /stationClears: Math\.max\(0, Math\.floor\(eventGardenProgress\.stationClears/.test(event) && /stationClears: Math\.max\(0, Math\.floor\(Number\(raw\.stationClears\)/.test(event) && /claimedStationMilestones/.test(event));
 check('共通セーブ型にも追加フィールドがある', /stationClears\?: number/.test(save) && /claimedStationMilestones\?: number\[\]/.test(save));
 

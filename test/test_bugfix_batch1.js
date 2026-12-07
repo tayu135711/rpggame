@@ -119,28 +119,15 @@ console.log('--- 大2: 薬の報酬が consumables に届く＋救済 ---');
       ctx.consumables.potion === 1 && ctx.consumables.mpPotion === 1 && ctx.consumables.revive === 1,
       `potion=${ctx.consumables.potion} mp=${ctx.consumables.mpPotion} revive=${ctx.consumables.revive}`);
   }
-  // オアシスのマイルストーン救済
-  const pirateTable = eventSrc.match(/const PIRATE_MILESTONES[^=]*= \[[\s\S]*?\n\];/);
-  const captainTable = eventSrc.match(/const CAPTAIN_MILESTONES[^=]*= \[[\s\S]*?\n\];/);
-  const gardenCompSrc = extractFunction(eventSrc, 'function grantEventGardenPotionCompensation(');
-  check('オアシス救済の表と関数が抜き出せる', !!pirateTable && !!captainTable && !!gardenCompSrc);
-  if (pirateTable && captainTable && gardenCompSrc) {
-    const ctx = {
-      console,
-      consumables: { potion: 0, mpPotion: 0, revive: 0 },
-      eventGardenProgress: { claimedMilestones: [15, 30, 50], claimedBossMilestones: [3, 5, 10] },
-    };
-    vm.createContext(ctx);
-    const grant = runJsIn(ctx, 'js/event-stage.ts',
-      pirateTable[0] + '\n' + captainTable[0] + '\n' + gardenCompSrc, 'grantEventGardenPotionCompensation');
-    check('オアシスの救済で薬がまとめて付与される(海賊15・30・50＋船長3・5・10)',
-      grant() === true && ctx.consumables.potion === 5 && ctx.consumables.mpPotion === 5 && ctx.consumables.revive === 3,
-      `potion=${ctx.consumables.potion} mp=${ctx.consumables.mpPotion} revive=${ctx.consumables.revive}`);
-  }
-  // 救済はロード時に一度だけ(フラグ付き)
-  check('救済は potionCompensationGranted フラグで一度だけ',
+  // 2026/12/07 オアシス削除: マイルストーン救済の表と関数は廃止。
+  // 薬は実り交換・店・銀の宝箱など既存の入手先で賄える。
+  check('オアシス救済の表と関数が残っていない',
+    !/const PIRATE_MILESTONES/.test(eventSrc) && !/const CAPTAIN_MILESTONES/.test(eventSrc)
+    && !eventSrc.includes('function grantEventGardenPotionCompensation'));
+  // 救済フラグは旧セーブ互換のため読み書きだけ残し、付与は呼ばない
+  check('救済の呼び出しは外れ、フラグの互換だけ残る',
     /potionCompensationGranted/.test(saveSrc)
-    && saveSrc.indexOf('grantEventGardenPotionCompensation') >= 0);
+    && saveSrc.indexOf('grantEventGardenPotionCompensation()') < 0);
   check('ゲーム側に playerInventory への書き込みが残っていない(コメントを除く)',
     !/playerInventory/.test(stripLineComments(eventSrc)));
 }

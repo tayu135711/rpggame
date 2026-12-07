@@ -1,5 +1,8 @@
 /*
   会話選択肢パイロット (2026/12/05) の回帰テスト
+   ・表示は会話ボックス内 (#dialogue-choice-area)。2026/12/07 に中央モーダル
+     (#shrine-quiz-modal) 流用から移した。直前のセリフが文脈として残ること、
+     中央モーダルが出ないことも検証する。
    ・基盤: STORY会話の途中に選択肢行を差し込む拡張(DialogueLine の choice 行)。
      選ぶまで advanceDialogue は進まず、選んだ行がキューの先頭に差し込まれ、
      onComplete は分岐後も必ず1回だけ呼ばれる。
@@ -65,12 +68,17 @@ check('story.ts が読み込める', loadErrors.length === 0, loadErrors.join(' 
 check('選択肢の基盤関数が公開されている',
   typeof window.isDialogueChoiceLine === 'function' && typeof window.openDialogueChoice === 'function');
 
-/* ---------------- ドライバ ---------------- */
+/* ---------------- ドライバ ----------------
+   2026/12/07 変更: 選択肢は中央モーダル(#shrine-quiz-modal)ではなく
+   会話ボックス内(#dialogue-choice-area)に出る形に追随した。 */
 const dialogueText = () => (document.getElementById('dialogue-text') || {}).textContent || '';
-const modalShown = () => document.getElementById('shrine-quiz-modal').style.display === 'flex';
-const optionLabels = () => [...document.querySelectorAll('#shrine-quiz-options button')].map(b => b.textContent);
+const choiceShown = () => document.getElementById('dialogue-choice-area').style.display === 'block';
+const quizModalShown = () => document.getElementById('shrine-quiz-modal').style.display === 'flex';
+const choicePromptText = () => (document.getElementById('dialogue-choice-prompt') || {}).textContent || '';
+const choiceTitleText = () => (document.getElementById('dialogue-choice-title') || {}).textContent || '';
+const optionLabels = () => [...document.querySelectorAll('#dialogue-choice-options button')].map(b => b.textContent);
 function clickOption(i) {
-  const btn = document.querySelector(`#shrine-quiz-options button[data-idx="${i}"]`);
+  const btn = document.querySelector(`#dialogue-choice-options button[data-idx="${i}"]`);
   if (!btn) throw new Error(`選択肢ボタンが無い: idx=${i}`);
   btn.click();
 }
@@ -145,7 +153,11 @@ function checkToneChoice(name, lines) {
     check(`分岐${toneIdx}: 1行目が出る`, dialogueText().includes('頼みを聞いてくれんか'));
     ev(`advanceDialogue();`);
     await sleep(30);
-    check(`分岐${toneIdx}: 選択肢モーダルが出る`, window.dialogueChoiceOpen === true && modalShown());
+    check(`分岐${toneIdx}: 会話ボックス内に選択肢が出る`, window.dialogueChoiceOpen === true && choiceShown());
+    check(`分岐${toneIdx}: 中央のクイズモーダルは出ない`, !quizModalShown());
+    check(`分岐${toneIdx}: 直前のセリフが文脈として残る`, dialogueText().includes('頼みを聞いてくれんか'), `実際=${dialogueText()}`);
+    check(`分岐${toneIdx}: 問いかけが出る`, choicePromptText().includes('なんて返事する？') && choiceTitleText().includes('テスト'),
+      `title=${choiceTitleText()} prompt=${choicePromptText()}`);
     check(`分岐${toneIdx}: ボタンは3つ・順序どおり`,
       JSON.stringify(optionLabels()) === JSON.stringify(['真面目な返事', '普通の返事', '面白い返事']),
       `実際=${JSON.stringify(optionLabels())}`);
@@ -157,7 +169,7 @@ function checkToneChoice(name, lines) {
     await sleep(30);
     const expected = ['反応:真面目', '反応:普通', '反応:面白'][toneIdx];
     check(`分岐${toneIdx}: 選んだ反応行が差し込まれる`, dialogueText().includes(expected), `実際=${dialogueText()}`);
-    check(`分岐${toneIdx}: モーダルが閉じる`, !modalShown() && window.dialogueChoiceOpen === false);
+    check(`分岐${toneIdx}: 選択肢領域が閉じる`, !choiceShown() && window.dialogueChoiceOpen === false);
     ev(`advanceDialogue();`);
     await sleep(30);
     check(`分岐${toneIdx}: 選択肢の後の行へ続く`, dialogueText().includes('では頼んだぞ'));
@@ -273,6 +285,50 @@ function checkToneChoice(name, lines) {
     shopSrc.includes('squidChatQuizOfferedDay') && shopSrc.includes('getGameDayKey'));
   check('⑤: 初回紹介済みのときだけ、入店時に声をかける',
     shopSrc.includes('seenDiamondShopMerchantIntro') && /maybeOfferSquidChatQuiz\(\);/.test(shopSrc));
+
+  console.log('\n[会話ボックス内表示の固定: DOM配置・CSS・ボイス・開始時リセット]');
+  check('選択肢領域は会話ボックスの中にある',
+    document.getElementById('dialogue-box').contains(document.getElementById('dialogue-choice-area')));
+  const cssSrc = fs.readFileSync(path.join(repoRoot, 'css/style.css'), 'utf8');
+  const btnBlocks = cssSrc.match(/\.btn \{[^}]*\}/g) || [];
+  const choiceBtnBlock = (cssSrc.match(/\.dialogue-choice-btn \{[^}]*\}/) || [''])[0];
+  check('選択肢ボタン(.btn)の最小高さは44px以上',
+    btnBlocks.some(b => /min-height:\s*44px/.test(b)) && !/min-height:\s*(?:[0-3]?\d|4[0-3])px/.test(choiceBtnBlock),
+    btnBlocks.join(' ').slice(0, 120));
+  const choiceOpenBlock = (cssSrc.match(/#dialogue-box\.choice-open \{[^}]*\}/) || [''])[0];
+  check('選択肢表示中はボックスが画面内に収まる(max-height+内部スクロール)',
+    /max-height:\s*calc\(100dvh/.test(choiceOpenBlock) && /overflow-y:\s*auto/.test(choiceOpenBlock), choiceOpenBlock);
+  check('選択肢ボタンのスタイルが定義されている', /\.dialogue-choice-btn \{/.test(cssSrc));
+
+  // タケオのボイスと競合しない: 選択肢が出る時点で前の行のボイスを止め、
+  // 選択中は再生しない。選んだ反応行のボイスは通常どおり再生する
+  ev(`window.__voicePlay = 0; window.__voiceStop = 0;
+      window.playTakeoVoice = () => { window.__voicePlay++; };
+      window.stopTakeoVoice = () => { window.__voiceStop++; };`);
+  await startDialogue(`[
+    { name: 'タケオ', text: 'ボイス付きの行', voice: 'takeo_001' },
+    { choiceTitle: 'テスト', choicePrompt: 'なんて返事する？', choice: [
+      { label: '返事', lines: [{ name: 'タケオ', text: '反応行', voice: 'takeo_002' }] },
+    ]},
+  ]`);
+  check('ボイス付き行で再生が呼ばれる', ev(`window.__voicePlay`) === 1, `実際=${ev(`window.__voicePlay`)}`);
+  const stopBeforeChoice = ev(`window.__voiceStop`);
+  check('選択肢にたどり着く(ボイス確認)', await advanceUntilChoice());
+  check('選択肢が出る時点でボイスが止まる', ev(`window.__voiceStop`) > stopBeforeChoice,
+    `stop=${ev(`window.__voiceStop`)} (前=${stopBeforeChoice})`);
+  check('選択中はボイスを再生しない', ev(`window.__voicePlay`) === 1, `実際=${ev(`window.__voicePlay`)}`);
+  clickOption(0);
+  await sleep(30);
+  check('反応行のボイスは再生される', ev(`window.__voicePlay`) === 2, `実際=${ev(`window.__voicePlay`)}`);
+  check('最後まで進んで onComplete が1回(ボイス確認)', await drainDialogue() && ev(`window.__cbCount`) === 1);
+
+  // 新規開始時のリセット: 選択肢状態が残っていても会話が送れる
+  ev(`dialogueChoiceOpen = true; document.getElementById('dialogue-choice-area').style.display = 'block';`);
+  await startDialogue(`[{ name: 'タケオ', text: '通常の行' }]`);
+  check('開始時に選択肢状態がリセットされる',
+    window.dialogueChoiceOpen === false && !choiceShown() && dialogueText().includes('通常の行'),
+    `choiceOpen=${window.dialogueChoiceOpen} text=${dialogueText()}`);
+  check('リセット後の会話が最後まで進む', await drainDialogue() && ev(`window.__cbCount`) === 1);
 
   console.log('\n[旧セーブ互換]');
   const saveSrc = fs.readFileSync(path.join(repoRoot, 'js/save.ts'), 'utf8');

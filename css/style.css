@@ -4651,6 +4651,7 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
 #cooking-modal.is-cooking-scene .modal-title,
 #cooking-modal.is-cooking-scene .cooking-status,
 #cooking-modal.is-cooking-scene .cooking-help,
+#cooking-modal.is-cooking-scene #cooking-tabs,
 #cooking-modal.is-cooking-scene #cooking-flow,
 #cooking-modal.is-cooking-scene #cooking-list,
 #cooking-modal.is-cooking-scene #btn-cooking-close { display: none !important; }
@@ -14321,9 +14322,9 @@ body.field-ui-blocked #orientation-hint {
   .shop-dialogue,
   #shop-dialogue, #diamond-shop-dialogue, #fusion-shop-dialogue { width: min(640px, 80vw); font-size: 13.5px; }
   .shop-list-panel { width: min(900px, 94vw); padding: 18px 20px; }
-  #shop-list-panel { max-height: 50vh; }
-  #diamond-shop-list-panel { max-height: 50vh; }
-  #fusion-shop-list-panel { max-height: 60vh; }
+  #shop-list-panel { max-height: 36vh; }
+  #diamond-shop-list-panel { max-height: 36vh; }
+  #fusion-shop-list-panel { max-height: 46vh; }
   #item-shop-list {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));

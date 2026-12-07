@@ -58,6 +58,8 @@ await rm(OUT, { recursive: true, force: true });
 await mkdir(OUT, { recursive: true });
 // プロファイルは再実行で再利用する (起動が重い環境向けの再開対応)。消すときは手動で。
 const USER_DATA_DIR = path.join(ROOT, 'e2e-report', 'stage2-mochi-charge-profile');
+// 旧プロファイルのService Workerが更新リロードを起こすため毎回作り直す
+await rm(USER_DATA_DIR, { recursive: true, force: true });
 await mkdir(USER_DATA_DIR, { recursive: true });
 let browser = null;
 let page = null;
@@ -65,6 +67,7 @@ const t0log = Date.now();
 const progress = (msg) => console.log(`  [${Math.round((Date.now() - t0log) / 1000)}s] ${msg}`);
 async function launchBrowser() {
   browser = await chromium.launchPersistentContext(USER_DATA_DIR, {
+    serviceWorkers: 'block',
     timeout: 600000,
     headless: !process.env.E2E_HEADED,
     executablePath: process.env.E2E_CHROMIUM_PATH || undefined,
@@ -76,6 +79,16 @@ async function launchBrowser() {
   await page.route('**/*.mp3', (route) => route.abort());
   await page.route('**/*.{png,jpg,jpeg,webp}', (route) => route.abort());
   page.on('pageerror', (e) => console.log('  [pageerror]', String(e).slice(0, 200)));
+  page.on('framenavigated', (f) => { if (f === page.mainFrame()) console.log('  [navigated]', f.url().slice(0, 80)); });
+  await page.addInitScript(() => {
+    try {
+      const prev = sessionStorage.getItem('e2e-reload-trace');
+      if (prev) { window.__e2eReloadTrace = prev; }
+      window.addEventListener('beforeunload', () => {
+        try { sessionStorage.setItem('e2e-reload-trace', new Error('beforeunload').stack || 'no-stack'); } catch {}
+      });
+    } catch {}
+  });
 }
 await launchBrowser();
 async function ev(fn, arg) {
@@ -242,13 +255,29 @@ async function enterFloor2ViaStairs() {
   await waitFor('ステージ2スクリプト', () => typeof window.setupStage2Floor1 === 'function' && typeof window.setupStage2Floor2 === 'function', 600000, 1000);
   // 島オーバーレイを閉じて1階を作り、階段ゲートの前へ移動して確認ダイアログで「はい」を選ぶ (実際の入場経路)
   await ev(() => {
-    if (typeof window.closeIslandOverlay === 'function') window.closeIslandOverlay();
     if (typeof window.setupStage2Floor1 === 'function') window.setupStage2Floor1();
+    if (typeof window.closeIslandOverlay === 'function') window.closeIslandOverlay();
   });
   await sleep(1500);
+  // 高負荷時は1階の構築完了まで時間がかかるため、階段ゲートが立つまで待つ
+  await waitFor('階段ゲート生成', () => typeof bossGate !== 'undefined' && bossGate && bossGate.x !== null, 180000, 1000);
   await advanceDialogueUntilClosed(30000);
+  // フィールドメニューが開いていると探索更新が止まるため閉じる
+  await closeLoginBonusIfOpen();
+  await dismissPopups();
+  await waitFor('フィールドメニュー閉鎖', () => {
+    if (typeof isFieldMenuOpen !== 'function') return true;
+    if (!isFieldMenuOpen()) return true;
+    const lb = document.getElementById('btn-login-bonus-close');
+    if (lb && lb.getClientRects().length > 0) lb.click();
+    return false;
+  }, 120000, 500);
   await ev(() => {
     if (typeof bossGate !== 'undefined' && bossGate && typeof player !== 'undefined' && player) {
+      // 会話送りの途中でゲート確認に「やめる」と答えた扱いになっている場合に備え、
+      // 新鮮に近づいた状態に戻す (promptAnswered は 3.2 以上離れないとリセットされない)
+      bossGate.promptAnswered = false;
+      bossGate.promptOpen = false;
       player.position.set(bossGate.x, 0, bossGate.z + 1.2);
     }
   });
@@ -256,6 +285,51 @@ async function enterFloor2ViaStairs() {
   if (!stairsOk) {
     const diag = await fieldState().catch(() => null);
     progress(`stairs diag: ${JSON.stringify(diag)}`);
+    const extra = await ev(() => ({
+      gate: (typeof bossGate !== 'undefined' && bossGate) ? { x: bossGate.x, z: bossGate.z, triggered: bossGate.triggered, promptOpen: bossGate.promptOpen, promptAnswered: bossGate.promptAnswered } : null,
+      player: (typeof player !== 'undefined' && player) ? { x: player.position.x, z: player.position.z } : null,
+      confirm: typeof window.confirmDialogOpen !== 'undefined' ? window.confirmDialogOpen : null,
+      mapMode: typeof currentMapMode !== 'undefined' ? currentMapMode : null,
+      dlgOpen: typeof window.dialogueOpen !== 'undefined' ? window.dialogueOpen : null,
+      paused: typeof window.gamePaused !== 'undefined' ? window.gamePaused : null,
+      battle: typeof battleState !== 'undefined' ? !!battleState : null,
+      showGate: typeof showGateConfirm !== 'undefined' ? typeof showGateConfirm : null,
+      openConfirm: typeof openConfirmDialog !== 'undefined' ? typeof openConfirmDialog : null,
+      mochiBlocked: typeof window.stage2MochiGateBlocked === 'function' ? window.stage2MochiGateBlocked() : null,
+      stageSelectOpen: typeof stageSelectOpen !== 'undefined' ? stageSelectOpen : null,
+      fishingConfirm: typeof fishingStartConfirmOpen !== 'undefined' ? fishingStartConfirmOpen : null,
+      fieldMenu: typeof isFieldMenuOpen === 'function' ? isFieldMenuOpen() : null,
+      overlays: [...document.querySelectorAll('.modal-overlay, .modal, [id$="-modal"], [id$="-overlay"]')].filter(el => { const r = el.getClientRects(); return r.length > 0 && getComputedStyle(el).display !== 'none' && getComputedStyle(el).visibility !== 'hidden'; }).map(el => el.id || el.className).slice(0, 10),
+      shopVisible: typeof shopVisible !== 'undefined' ? shopVisible : null,
+      islandMode: typeof currentMapMode !== 'undefined' ? currentMapMode : null,
+      titleOpen: typeof titleScreenOpen !== 'undefined' ? titleScreenOpen : null,
+      portraitBlocked: typeof portraitOrientationBlocked !== 'undefined' ? portraitOrientationBlocked : null,
+      islandOverlayDisplay: document.getElementById('island-overlay')?.style.display ?? null,
+      roomBattle: typeof roomBattleActive !== 'undefined' ? roomBattleActive : null,
+      diamondShop: typeof diamondShopVisible !== 'undefined' ? diamondShopVisible : null,
+      fusionShop: typeof fusionShopVisible !== 'undefined' ? fusionShopVisible : null,
+      titleDisplay: (document.getElementById('title-screen') || {}).style?.display || null,
+    })).catch((e) => ({ err: String(e).slice(0, 200) }));
+    progress(`stairs extra: ${JSON.stringify(extra)}`);
+    const frames = await ev(() => new Promise((r) => {
+      let n = 0; const t = performance.now();
+      const f = () => { n++; if (performance.now() - t < 3000) requestAnimationFrame(f); else r({ frames: n, vis: document.visibilityState }); };
+      requestAnimationFrame(f);
+      setTimeout(() => r({ frames: n, vis: document.visibilityState, timeout: true }), 8000);
+    })).catch((e) => ({ err: String(e).slice(0, 200) }));
+    progress(`frames: ${JSON.stringify(frames)}`);
+    const manual = await ev(() => {
+      const out = {};
+      try { showGateConfirm(); out.afterShow = typeof window.confirmDialogOpen !== 'undefined' ? window.confirmDialogOpen : null; } catch (e) { out.showErr = String(e).slice(0, 200); }
+      try { if (typeof updateSurpriseElements === 'function') { updateSurpriseElements(0.016); out.surprise = 'ok'; } } catch (e) { out.surpriseErr = String(e).slice(0, 200); }
+      try { if (typeof updateMazeTrainers === 'function') { updateMazeTrainers(0.016); out.trainers = 'ok'; } } catch (e) { out.trainersErr = String(e).slice(0, 200); }
+      try { updateExploration(); out.explore = 'ok'; } catch (e) { out.exploreErr = String(e).slice(0, 200); }
+      return out;
+    }).catch((e) => ({ err: String(e).slice(0, 200) }));
+    progress(`manual: ${JSON.stringify(manual)}`);
+    const trace = await ev(() => window.__e2eReloadTrace || null).catch(() => null);
+    progress(`reload-trace: ${trace ? String(trace).slice(0, 600) : 'none'}`);
+    await shot('stairs-fail.png').catch(() => {});
     throw new Error('階段の確認ダイアログ が時間内に満たされない');
   }
   await ev(() => document.getElementById('btn-generic-confirm-yes').click());
@@ -328,7 +402,11 @@ try {
     startContinueGame();
   });
   await waitIslandControllable();
+  // 後読みスクリプトがそろうまでタイトルが閉じないため、閉じるまで待つ
+  await waitFor('タイトル終了', () => typeof titleScreenOpen !== 'undefined' && titleScreenOpen === false, 300000, 1000);
   await closeLoginBonusIfOpen();
+  const bootTitle = await ev(() => typeof titleScreenOpen !== 'undefined' ? titleScreenOpen : null).catch(() => null);
+  progress(`boot titleOpen=${bootTitle}`);
   record('boot', true, '仕込みセーブから島に到着 (ステージ2解放+強いパーティ)');
 
   /* ===== 3. 階段から2階へ → 突進 → 強制戦闘 → 逃走 ===== */
@@ -347,6 +425,8 @@ try {
   /* ===== 4. 未勝利ではボスの間へ通れない ===== */
   await ev(() => {
     if (typeof bossGate !== 'undefined' && bossGate && typeof player !== 'undefined' && player) {
+      bossGate.promptAnswered = false;
+      bossGate.promptOpen = false;
       player.position.set(bossGate.x, 0, bossGate.z + 1.2);
     }
   });
@@ -377,6 +457,8 @@ try {
     `dlg=${afterReentry.dlg} battle=${afterReentry.battle} 兵隊=${afterReentry.guards.length}体 lock=${afterReentry.lock}`);
   await ev(() => {
     if (typeof bossGate !== 'undefined' && bossGate && typeof player !== 'undefined' && player) {
+      bossGate.promptAnswered = false;
+      bossGate.promptOpen = false;
       player.position.set(bossGate.x, 0, bossGate.z + 1.2);
     }
   });

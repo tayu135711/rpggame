@@ -288,6 +288,12 @@ async function tapChartMarker(page, kind, stageNo) {
   let pt = null;
   for (let attempt = 0; attempt < 4; attempt++) {
     await drainDialogue(page);
+    // 上陸確認が海図に重なっていたら「やめる」で閉じてからタップする
+    await safeEval(page, () => {
+      const no = document.getElementById('btn-generic-confirm-no');
+      if (no && no.getClientRects().length > 0) no.click();
+    }).catch(() => {});
+    await sleep(300);
     pt = await safeEval(page, ([k, no]) => {
       const canvas = document.getElementById('sea-chart-canvas');
       const markers = window.getSailChartMarkers ? window.getSailChartMarkers() : [];

@@ -161,5 +161,6 @@ for (const relPath of legacyScripts) {
     'hps=' + ev('__hps()'));
 
   console.log(`総攻撃単体チェック: ${failed ? failed + ' failed' : 'all passed'}`);
-  process.exitCode = failed ? 1 : 0;
-})().catch((e) => { console.error('挙動チェックで例外:', e && e.stack || e); process.exitCode = 1; });
+  // jsdom 上のゲーム側タイマーがイベントループを掴んだままになるため、明示的に終了する
+  process.exit(failed ? 1 : 0);
+})().catch((e) => { console.error('挙動チェックで例外:', e && e.stack || e); process.exit(1); });

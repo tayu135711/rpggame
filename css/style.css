@@ -14225,7 +14225,11 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
      下部バーの右側をコマンド群のぶんだけ空け、カードを少し細くして1行に収める。
      コマンド群は右端14px・幅280px(高さ520px以下は224px)なので、右の余白は302px/246pxにする。 */
   #battle-bottom-bar { padding-right: 302px; }
-  body .ally-card { width: 114px; min-width: 114px; }
+  /* 2026/12/08 修正(実機指摘): 5人編成だと114px固定×5が収まらず2行に折り返し、
+     下部バーが伸びて行動順や敵HPバーに被っていた。カードは残り幅を分け合う形にして
+     常に1行に収める(上限140pxでPCの見た目は従来どおり) */
+  body #ally-hp-list { flex-wrap: nowrap; }
+  body .ally-card { flex: 1 1 0; min-width: 0; width: auto; max-width: 140px; }
   /* 2026/12/04 修正(バグ): 108px のままだと本文列が約46pxしかなく、HP行の固定分
      (ラベル+余白+数値の最小幅 約64px)だけで溢れて HP/MPバーが 0px に潰れ、
      数値もカード右端で切れて見えた。カードを少し広げ、アイコンを小さくし、
@@ -14234,6 +14238,34 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   body .ally-card-icon { width: 27px; height: 27px; }
   body .hp-row, body .ap-row { gap: 4px; }
   body .hp-label, body .ap-label { margin-right: 0; }
+}
+
+/* 2026/12/08 追加(実機指摘): スマホ横持ちで5人編成+バフになると、カードが圧迫して
+   名前が切れ、バフバッジが2段になって下部バーが伸びていた。
+   カード内をグリッドに組み替える: 1行目=アイコン+名前+Lv、2・3行目=HP/MP(全幅)、
+   4行目=バフバッジ(小さく1行に収める)。DOMは変えず display:contents で中身を直接並べる */
+@media (orientation: landscape) and (max-height: 520px) {
+  body #ally-hp-list { align-items: stretch; gap: 4px; }
+  body .ally-card {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: "icon name level" "hp hp hp" "mp mp mp" "badges badges badges";
+    column-gap: 4px;
+    row-gap: 2px;
+    align-items: center;
+    padding: 3px 5px;
+  }
+  body .ally-card-left, body .ally-card-body { display: contents; }
+  body .ally-card-icon-wrap { grid-area: icon; width: 22px; height: 22px; }
+  body .ally-card-icon { width: 17px; height: 17px; }
+  body .ally-card-name { grid-area: name; font-size: 11px; }
+  body .ally-card-level { grid-area: level; font-size: 10px; }
+  body .hp-row { grid-area: hp; }
+  body .ap-row { grid-area: mp; }
+  body .ally-card > .status-badges { grid-area: badges; gap: 2px; }
+  body .hp-num, body .ap-val { min-width: 18px; font-size: 11px; }
+  body .hpbar-outer.small, body .ap-bar-outer { height: 8px; }
+  body .status-badge { font-size: 10px; padding: 0 4px; }
 }
 
 /* 2026/11/27: 縦画面の細い幅(360px前後)で、行動順の一覧が右の「胃袋の栄養」パネルの左端に少し被っていた。

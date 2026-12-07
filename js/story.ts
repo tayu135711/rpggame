@@ -152,9 +152,6 @@ function getDialoguePortraitUrl(speaker: string): string | null {
   if (speaker === 'タケオ' && typeof window.buildTakeoNPC === 'function') {
     return window.getPortraitIconUrl('takeo', window.buildTakeoNPC);
   }
-  if (speaker === 'きなこ' && typeof window.buildKinakoNPC === 'function') {
-    return window.getPortraitIconUrl('kinako', window.buildKinakoNPC);
-  }
   if (speaker === 'スイートポテト' && typeof window.buildSweetPotatoNPC === 'function') {
     return window.getPortraitIconUrl('sweetpotato', window.buildSweetPotatoNPC);
   }
@@ -1846,23 +1843,7 @@ const STORY: Record<string, any> = {
     [{ name: 'ムキムキマン', text: 'タケオとは長い付き合いだ。あいつ、昔はもっとムキムキだったんだぜ？' }],
   ],
 
-  // 2026/12/04 追加(ed): 隠しNPC「きなこ」(きなこ餅)。島の東側、丘の近くのすみっこにいる。
-  // 初回は自己紹介と、贈り物のレシピ「きなこだんご」(解放は island-scene.ts の talkToKinako が行う)。
-  // メタな言及は控えめに、「ずっと見守っていた」程度に留める。
-  kinakoFirstMeet: [
-    { name: 'きなこ', text: 'あ、みつかっちゃった。わたしは きなこ。きなこ餅の きなこだよ。' },
-    { name: 'きなこ', text: 'この島の すみっこで、ずっと みんなの冒険を 見てたんだ。……食べ物の冒険って、いいよね。' },
-    { name: 'あなた', text: '（……なんだか、ほっとする子だな）' },
-    { name: 'きなこ', text: 'お礼に、わたしの とっておきを あげるね。きなこだんごの 作り方だよ。甘くて、ほっとする味がするんだ。' },
-    { name: 'きなこ', text: '疲れたら、思い出してね。だれかが そばで 見守ってるってこと。' },
-  ],
-  kinakoLines: [
-    [{ name: 'きなこ', text: '今日も いい冒険だった？ わたしは ここで まるくなってるのが 仕事なんだ。' }],
-    [{ name: 'きなこ', text: 'きなこはね、大豆を 炒って 粉にしたものなんだって。香ばしいでしょ。' }],
-    [{ name: 'きなこ', text: '困ったときは、深呼吸。……わたしは いつも ここにいるからね。' }],
-    [{ name: 'きなこ', text: '仲間が 増えると、島が にぎやかになるね。見てるだけで うれしいな。' }],
-    [{ name: 'きなこ', text: 'たまには 休むのも 冒険のうちだよ。だんごでも 食べて いきなよ。' }],
-  ],
+  // きなこNPCの会話は 2026/12/08 のNPC撤去で削除した(レシピはタケオ経由)。
 
   // 2026/12/03 追加: 島の拡張D(ムキムキマンに2000G払って島を広げる)。
   mukimukiExpansionOffer: [
@@ -2066,6 +2047,13 @@ function getTakeoLines(): DialogueLine[] | DialogueLine {
     if (typeof window.saveGame === 'function') window.saveGame(false);
     return STORY.takeoFirstMeeting;
   }
+  // 2026/12/08 付け替え: きなこNPC撤去に伴い、レシピ「きなこだんご」は
+  // タケオに話しかけたときに一度だけ教わる形にした(metKinako を「贈り物済み」印に流用)。
+  if (!storyFlags.metKinako) {
+    storyFlags.metKinako = true;
+    if (typeof window.unlockRecipe === 'function') window.unlockRecipe('きなこだんご', 'タケオに教わった');
+    if (typeof window.saveGame === 'function') window.saveGame(false);
+  }
   const stagesList = window.STAGES;
   const stage2Unlocked = typeof stagesList !== 'undefined' && !!stagesList.find((s: any) => s.no === 2 && s.unlocked);
   if (!stage2Unlocked) return pickRandomStoryLine(STORY.takeoHintsEarly);
@@ -2079,11 +2067,6 @@ function getTakeoLines(): DialogueLine[] | DialogueLine {
 /** ムキムキマンに話しかけたときの会話行を返す (ランダムに1行) */
 function getMukimukiLines(): DialogueLine[] | DialogueLine {
   return pickRandomStoryLine(STORY.mukimukiLines);
-}
-
-/** きなこに話しかけたときの会話行を返す (ランダムに1行。2026/12/04 追加・ed) */
-function getKinakoLines(): DialogueLine[] | DialogueLine {
-  return pickRandomStoryLine(STORY.kinakoLines);
 }
 
 /** 2026/12/03 追加(da): 仲間になった後のムキムキマンの会話行を返す (ランダムに1行) */
@@ -2342,7 +2325,6 @@ window.STORY = STORY;
 window.getTakeoFishGiftLines = getTakeoFishGiftLines;
 window.pickRandomStoryLine = pickRandomStoryLine;
 window.getTakeoLines = getTakeoLines;
-window.getKinakoLines = getKinakoLines;
 window.showTakeoIslandTutorial = showTakeoIslandTutorial;
 window.getStage2SweetPotatoLines = getStage2SweetPotatoLines;
 window.getFusionShopExplainLines = getFusionShopExplainLines;

@@ -351,17 +351,19 @@ ctx.openingCutscenePlaying = false;
 ctx.islandObstacles = [];
 ctx.DECORATION_FIXED_BUILDINGS = [];
 ctx.FISHING_DOCK_END = { x: -13.5, z: 12.0 };
+// 2026/12/08: 夜の街灯は island-scene.ts の広場の街灯と二重配置だったため撤去した。
+// mountIslandStreetlights は何も置かない(街灯は island-scene.ts 側の2本に一本化)。
 wcall('mountIslandStreetlights()');
-check('街灯: 4本立つ', ctx.islandScene.children.filter((c) => c.children && c.children.length === 3).length === 4);
-check('街灯: 当たり判定と置けない場所に登録される', ctx.islandObstacles.length === 4 && ctx.DECORATION_FIXED_BUILDINGS.length === 4);
-check('街灯: 2回目は増えない', (() => { wcall('mountIslandStreetlights()'); return ctx.islandObstacles.length === 4; })());
+check('街灯: 二重配置はしない(何も置かない)', ctx.islandScene.children.length === 0);
+check('街灯: 当たり判定にも登録しない', ctx.islandObstacles.length === 0 && ctx.DECORATION_FIXED_BUILDINGS.length === 0);
+check('街灯: 2回目も増えない', (() => { wcall('mountIslandStreetlights()'); return ctx.islandObstacles.length === 0; })());
 setClock(22, 'sunny');
 wcall('applyIslandAtmosphere()');
 check('島: 夜 は hemi・sun が暗くなる', approx(ctx.islandHemi.intensity, 0.67 * 0.6) && approx(ctx.islandSun.intensity, 0.55 * 0.55));
-check('街灯: 夜 は玉が明るい色になる', wcall('islandStreetlightGlows[0].color.getHex()') === 0xffe9a0);
+check('街灯: 夜の更新でも落ちない(玉は無い)', wcall('islandStreetlightGlows.length') === 0);
 setClock(12, 'sunny');
 wcall('applyIslandAtmosphere()');
-check('街灯: 昼 は玉が消えた色になる', wcall('islandStreetlightGlows[0].color.getHex()') === 0x8a7a5a);
+check('街灯: 昼の更新でも落ちない', wcall('islandStreetlightGlows.length') === 0);
 check('島: オープニングカットシーン中は雰囲気を触らない', (() => {
   ctx.openingCutscenePlaying = true;
   ctx.islandHemi.intensity = 0.67;
@@ -375,7 +377,7 @@ check('島: タイトル表示中は夜・雨でも昼の明るさになる', ((
   wcall('applyIslandAtmosphere()');
   const day = approx(ctx.islandHemi.intensity, 0.67) && approx(ctx.islandSun.intensity, 0.55)
     && ctx.islandScene.background.getHex() === 0x87b5d6
-    && wcall('islandStreetlightGlows[0].color.getHex()') === 0x8a7a5a;
+    && wcall('islandStreetlightGlows.length') === 0;
   return day;
 })());
 check('島: タイトルを閉じると実時刻の雰囲気に戻る', (() => {

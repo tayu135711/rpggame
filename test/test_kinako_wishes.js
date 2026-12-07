@@ -1,7 +1,6 @@
 /*
-  きなこの希望3件(ed)のテスト (2026/12/04 追加)
-   1. 隠しNPC「きなこ」: モデル・配置(畑の近くの東側、フェーズA範囲内・他施設と非重なり)・
-      話しかけ配線・初回にレシピ「きなこだんご」をもらう配線
+  きなこの希望3件(ed)のテスト (2026/12/04 追加、2026/12/08 更新)
+   1. きなこNPCの撤去: 島東側の人物要素を外し、レシピ「きなこだんご」はタケオ経由に付け替え
    2. 宴の記念撮影: 最後の食卓のあとにモーダルが出て、集合写真を撮って PNG 保存できる。
       撮影は party.ts の _captureRenderer 流用(新しい WebGLRenderer を作らない)
    3. 仲間同士の掛け合い: セリフプール(汎用12本+専用6ペア)と選択ロジック(実際に動かす)
@@ -21,9 +20,8 @@ function check(name, cond, detail) {
 }
 const count = (src, re) => (src.match(re) || []).length;
 
-/* ================= 1. 隠しNPC「きなこ」 ================= */
-console.log('\n[1. 隠しNPC「きなこ」]');
-const trainerSrc = read('js/models-trainer.ts');
+/* ================= 1. きなこNPCの撤去 (2026/12/08) ================= */
+console.log('\n[1. きなこNPCの撤去]');
 const storySrc = read('js/story.ts');
 const islandSceneSrc = read('js/island-scene.ts');
 const islandStageSrc = read('js/island-stage.ts');
@@ -31,44 +29,24 @@ const islandDecoSrc = read('js/island-decoration.ts');
 const htmlSrc = read('index.html');
 const cssSrc = read('css/style.css');
 
-{
-  const start = trainerSrc.indexOf('function buildKinakoNPC');
-  const end = trainerSrc.indexOf('function buildSweetPotatoNPC');
-  const fn = start >= 0 && end > start ? trainerSrc.slice(start, end) : '';
-  check('buildKinakoNPC がある', fn.length > 0);
-  check('きなこ餅の体(丸い餅+上のこぶ)で作られている', fn.includes('SphereGeometry') && fn.includes('topLump'));
-  check('目は黒(0x221a1a)', fn.includes('0x221a1a'));
-  check('目が赤くない(赤い目の色を使っていない)', !['0xff0000', '0xff3a1a', '0xff2222', '0xcc0000'].some(c => fn.includes(c)));
-  check('まばたき(setBlink)と isKinako の印がある', fn.includes('setBlink') && fn.includes('isKinako'));
-}
-check('STORY に きなこの初回会話と日常会話がある', storySrc.includes('kinakoFirstMeet') && storySrc.includes('kinakoLines'));
-check('きなこの初回会話は5行で、贈り物(きなこだんご)に触れている',
-  /kinakoFirstMeet: \[[\s\S]{0,900}?\]/.test(storySrc) && storySrc.includes('きなこだんごの 作り方'));
-check('getKinakoLines がある', storySrc.includes('function getKinakoLines'));
-check('会話の顔アイコンに きなこ の分岐がある', storySrc.includes("speaker === 'きなこ'") && storySrc.includes('buildKinakoNPC'));
-check('島に KINAKO_POS (7.6, 3.2) で配置される', islandSceneSrc.includes('const KINAKO_POS = { x: 7.6, z: 3.2 }'));
-check('島のシーンで buildKinakoNPC() のモデルが置かれる', islandSceneSrc.includes('const kinakoNPC = buildKinakoNPC()'));
-check('話しかけ判定(updateKinakoProximity)と待機アニメ(updateKinakoIdle)がある',
-  islandSceneSrc.includes('function updateKinakoProximity') && islandSceneSrc.includes('function updateKinakoIdle'));
-check('talkToKinako: 初回は kinakoFirstMeet、metKinako フラグで分岐する',
-  islandSceneSrc.includes('function talkToKinako') && islandSceneSrc.includes('STORY.kinakoFirstMeet') && islandSceneSrc.includes('storyFlags.metKinako'));
-check('初回の贈り物はレシピ「きなこだんご」の解放', islandSceneSrc.includes("unlockRecipe('きなこだんご'"));
-check('会話中の話者モデルに きなこ が返る', islandSceneSrc.includes("speaker === 'きなこ' ? kinakoNPC"));
-check('島の毎フレーム更新から呼ばれる', islandStageSrc.includes('updateKinakoIdle(dt)') && islandStageSrc.includes('updateKinakoProximity()'));
-check('島の当たり判定に きなこ が入る', islandStageSrc.includes('{ x: KINAKO_POS.x, z: KINAKO_POS.z, r: 0.6 }'));
-check('デコの立ち入り禁止に きなこ が入る', islandDecoSrc.includes('{ x: KINAKO_POS.x, z: KINAKO_POS.z, radius: 0.9 }'));
-check('話しかけヒントの要素がある', htmlSrc.includes('id="kinako-talk-hint"'));
-check('ヒントのCSSがある', cssSrc.includes('#kinako-talk-hint'));
-{
-  // 配置の妥当性: フェーズA(半径8.5)の内側で、畑・ヤシの木・他のNPCと重ならない
-  const m = islandSceneSrc.match(/const KINAKO_POS = \{ x: ([\d.]+), z: ([\d.]+) \}/);
-  const pos = m ? { x: Number(m[1]), z: Number(m[2]) } : { x: NaN, z: NaN };
-  const dist = (a, b) => Math.hypot(pos.x - a.x, pos.z - a.z);
-  check('フェーズAの可動半径(8.5)の内側にいる', Math.hypot(pos.x, pos.z) <= 8.5, `r=${Math.hypot(pos.x, pos.z)}`);
-  check('畑の丘(7.0, 1.2)と重ならない(1.8以上離れている)', dist({ x: 7.0, z: 1.2 }, pos) >= 1.8, `d=${dist({ x: 7.0, z: 1.2 }, pos)}`);
-  check('ヤシの木(5.6, 2.4)と重ならない(1.5以上離れている)', dist({ x: 5.6, z: 2.4 }, pos) >= 1.5);
-  check('タケオ・ムキムキマンと離れている', dist({ x: -3.6, z: 7.2 }, pos) > 3 && dist({ x: -1.7, z: -8.0 }, pos) > 3);
-}
+check('STORY に きなこの会話が無い', !storySrc.includes('kinakoFirstMeet') && !storySrc.includes('kinakoLines'));
+check('getKinakoLines が無い', !storySrc.includes('function getKinakoLines'));
+check('会話の顔アイコンに きなこ の分岐が無い', !storySrc.includes("speaker === 'きなこ'"));
+check('島に KINAKO_POS の配置が無い', !islandSceneSrc.includes('KINAKO_POS'));
+check('島のシーンで きなこモデルを置かない', !islandSceneSrc.includes('const kinakoNPC = buildKinakoNPC()'));
+check('話しかけ判定・待機アニメが無い',
+  !islandSceneSrc.includes('function updateKinakoProximity') && !islandSceneSrc.includes('function updateKinakoIdle'));
+check('talkToKinako が無い', !islandSceneSrc.includes('function talkToKinako'));
+check('島の毎フレーム更新から呼ばれない', !islandStageSrc.includes('updateKinakoIdle') && !islandStageSrc.includes('updateKinakoProximity'));
+check('島の当たり判定に きなこ が無い', !islandStageSrc.includes('KINAKO_POS'));
+check('デコの立ち入り禁止に きなこ が無い', !islandDecoSrc.includes('KINAKO_POS'));
+check('話しかけヒントの要素が無い', !htmlSrc.includes('id="kinako-talk-hint"'));
+check('レシピ「きなこだんご」はタケオに話しかけると教わる',
+  storySrc.includes("unlockRecipe('きなこだんご', 'タケオに教わった')") && storySrc.includes('storyFlags.metKinako'));
+check('レシピのヒントはタケオを指す', read('js/island-life.ts').includes("hint: 'タケオに 話しかけると 教えてもらえるよ'"));
+check('採集NPC(旅のひろい屋)は東側から南西へ移った', read('js/island-discovery.ts').includes('const FORAGE_NPC_POS = { x: -4.6, z: -4.6 }'));
+check('広場の街灯は2本に間引かれた', islandSceneSrc.includes('[[-3.8, 3.4], [3.8, -4.6]]'));
+check('夜の街灯の二重配置が無い', !read('js/weather-time.ts').includes('ISLAND_STREETLIGHT_POS'));
 
 /* ================= 1b. レシピ「きなこだんご」(実際に動かす) ================= */
 console.log('\n[1b. レシピ「きなこだんご」]');
@@ -109,7 +87,7 @@ console.log('\n[1b. レシピ「きなこだんご」]');
     JSON.stringify(dango));
   check('既存レシピの並び(0〜4)は変わっていない', life(`MEAL_RECIPES[4].name`) === 'うみのミネラルしる' && life(`MEAL_RECIPES[0].name`) === 'ぽかぽかおべんとう');
   check('はじめは きなこだんご を おぼえていない', life(`isRecipeUnlocked('きなこだんご')`) === false);
-  check('解放のヒントが きなこ に触れている', String(life(`getRecipeUnlockHint('きなこだんご')`)).includes('きなこ'));
+  check('解放のヒントがタケオに触れている', String(life(`getRecipeUnlockHint('きなこだんご')`)).includes('タケオ'));
   check('unlockRecipe で おぼえられる(2回目は false)', life(`unlockRecipe('きなこだんご')`) === true
     && life(`isRecipeUnlocked('きなこだんご')`) === true && life(`unlockRecipe('きなこだんご')`) === false);
 }

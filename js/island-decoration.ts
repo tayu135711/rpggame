@@ -255,7 +255,6 @@ const DECORATION_FIXED_BUILDINGS: Array<{ x: number; z: number; radius: number }
   { x: 7.0, z: 1.2, radius: 1.5 }, // 丘。island-compost.ts の COMPOST_HILL_POS と同じ座標(変更時は両方直すこと)
   { x: TAKEO_POS.x, z: TAKEO_POS.z, radius: 0.9 },
   { x: MUKIMUKI_POS.x, z: MUKIMUKI_POS.z, radius: 0.9 }, // ムキムキマン (2026/12/03 追加)
-  { x: KINAKO_POS.x, z: KINAKO_POS.z, radius: 0.9 }, // きなこ (2026/12/04 追加・ed)。island-scene.ts の KINAKO_POS と同じ座標
   { x: PORT_POS.x, z: PORT_POS.z, radius: 1.8 },
 ];
 

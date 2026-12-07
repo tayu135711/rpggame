@@ -97,7 +97,7 @@ check('PC: 原文のまま表示される',
 console.log('\n[3] 島NPCへの話しかけ (向き判定なし)');
 check('タケオの近接判定に向き条件が無い', !islandSceneSrc.includes('isFacingTarget(TAKEO_POS)'));
 check('ムキムキマンの近接判定に向き条件が無い', !islandSceneSrc.includes('isFacingTarget(MUKIMUKI_POS)'));
-check('きなこの近接判定に向き条件が無い', !islandSceneSrc.includes('isFacingTarget(KINAKO_POS)'));
+check('きなこNPCは撤去されている(2026/12/08)', !islandSceneSrc.includes('KINAKO_POS'));
 
 /* ---------- 4. 話しかけヒントの端末対応 ---------- */
 console.log('\n[4] 話しかけヒントのキー表記');
@@ -105,8 +105,7 @@ check('タケオのヒントを端末向けに書き換える',
   islandSceneSrc.includes("takeoTalkHintEl.textContent = `${interactKeyLabel()} で 話す`"));
 check('ムキムキマンのヒントを端末向けに書き換える',
   islandSceneSrc.includes("mukimukiTalkHintEl.textContent = `${interactKeyLabel()} で 話す`"));
-check('きなこのヒントを端末向けに書き換える',
-  islandSceneSrc.includes("kinakoTalkHintEl.textContent = `${interactKeyLabel()} で 話す`"));
+check('きなこのヒント要素は撤去されている', !islandSceneSrc.includes('kinakoTalkHintEl'));
 check('かざるヒントを端末向けに書き換える',
   decorationSrc.includes("decorationTalkHintEl.textContent = `${interactKeyLabel()} で かざる`"));
 check('村人ヒント(updateVillagerHint)を端末向けに書き換える',

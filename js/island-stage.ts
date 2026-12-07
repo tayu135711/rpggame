@@ -37,7 +37,6 @@ const islandObstacles = [
   { x: 6.5,  z: -2.6, r: 1.15 }, // どうぐやの建物
   { x: TAKEO_POS.x, z: TAKEO_POS.z, r: 0.6 }, // タケオさん
   { x: MUKIMUKI_POS.x, z: MUKIMUKI_POS.z, r: 0.6 }, // ムキムキマン (2026/12/03 追加)
-  { x: KINAKO_POS.x, z: KINAKO_POS.z, r: 0.6 }, // きなこ (2026/12/04 追加・ed)
   { x: PORT_POS.x,  z: PORT_POS.z,  r: 1.3 }, // 港の桟橋
   { x: 0, z: -6.6, r: 1.05 }, // ダイヤショップの建物
 ];
@@ -1022,8 +1021,6 @@ function updateIslandPlayer(dt: number) {
   updateTakeoProximity();
   updateMukimukiIdle(dt); // 2026/12/03 追加: ムキムキマンの待機アニメ
   updateMukimukiProximity(); // 2026/12/03 追加: ムキムキマンへの話しかけ判定
-  updateKinakoIdle(dt); // 2026/12/04 追加(ed): 隠しNPCきなこの待機アニメ
-  updateKinakoProximity(); // 2026/12/04 追加(ed): きなこへの話しかけ判定
   updateFishingIdle(dt);
   updateFishingProximity();
   updatePortIdle(dt);

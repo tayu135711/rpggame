@@ -509,9 +509,11 @@ function refreshItemShopLockVisual() {
 }
 refreshItemShopLockVisual();
 
-// 街灯 (広場の四隅)
+// 街灯 (広場の対角2か所)。2026/12/08: 四隅4本から2本に間引いた
+// (実機指摘「街灯も重なっていますし、こんななくていいかも」)。
+// 夜の街灯(weather-time.ts)との二重配置も解消した。
 const islandLamps: any[] = [];
-[[-3.8, 3.4], [3.8, 3.4], [-3.8, -4.6], [3.8, -4.6]].forEach(([x, z]) => {
+[[-3.8, 3.4], [3.8, -4.6]].forEach(([x, z]) => {
   const lamp = buildLamppost();
   lamp.position.set(x, 0, z);
   islandScene.add(lamp);
@@ -1151,7 +1153,7 @@ const TAKEO_POS = { x: -3.6, z: 7.2 };
 takeoNPC.position.set(TAKEO_POS.x, 0, TAKEO_POS.z);
 takeoNPC.rotation.y = Math.PI * 0.3;
 islandScene.add(takeoNPC);
-(window as any).getDialogueSpeakerModel = (speaker: string) => speaker === 'タケオ' ? takeoNPC : (speaker === 'きなこ' ? kinakoNPC : null);
+(window as any).getDialogueSpeakerModel = (speaker: string) => speaker === 'タケオ' ? takeoNPC : null;
 
 /* ---------------------------------------------------------
    ムキムキマン (船の整備士NPC。2026/12/03 追加)
@@ -1174,24 +1176,10 @@ mukimukiNPC.rotation.y = MUKIMUKI_ROT_Y;
 islandScene.add(mukimukiNPC);
 
 /* ---------------------------------------------------------
-   きなこ (島の隠しNPC。2026/12/04 追加・ed)
-   きなこ餅の小さなNPC。丘(7.0, 1.2)の近くの東側のすみっこにいる。
-   座標の根拠: 丘の当たり判定(半径1.0)から約2.1離し、ヤシの木(5.6, 2.4)とも
-   約2.1離す。中心からの距離は約8.25で、フェーズAの可動半径(8.5)の内側に入る
-   (最初から見つけられる)。ガイドの道しるべは付けない(隠しNPCのため)。
+   きなこ (島の隠しNPC) は 2026/12/08 に撤去した。
+   ユーザーの実機指摘「島の右側のきなこや人の要素なくしていい」による。
+   レシピ「きなこだんご」の入手はタケオへの話しかけに移した (story.ts getTakeoLines)。
 --------------------------------------------------------- */
-const KINAKO_POS = { x: 7.6, z: 3.2 };
-const KINAKO_ROT_Y = Math.atan2(0 - KINAKO_POS.x, 2.0 - KINAKO_POS.z); // 丘と広場の間の通路のほうを向く
-const kinakoNPC = buildKinakoNPC();
-if (typeof window.enhanceCharacterModel === 'function') window.enhanceCharacterModel(kinakoNPC, { outlineColor: 0x2d2030 });
-// 小さな餅なので、タケオより小さい倍率にする
-const kinakoIslandScale = 0.6;
-kinakoNPC.scale.set(kinakoIslandScale, kinakoIslandScale, kinakoIslandScale);
-kinakoNPC.userData.baseScale = kinakoIslandScale;
-kinakoNPC.position.set(KINAKO_POS.x, 0, KINAKO_POS.z);
-kinakoNPC.rotation.y = KINAKO_ROT_Y;
-islandScene.add(kinakoNPC);
-(window as any).KINAKO_POS = KINAKO_POS;
 
 /* ---------------------------------------------------------
    チュートリアル導線 (2026/08/17 追加)
@@ -1672,94 +1660,7 @@ function updateMukimukiProximity() {
   talkToMukimukiMan();
 }
 
-let kinakoIdleTime = 0;
-let kinakoBlinkTimer = 2.8;
-let kinakoBlinkRemaining = 0;
-
-/** きなこの待機アニメ (餅らしい、ゆっくりした呼吸のつぶれ伸び + まばたき + 小さな首かしげ) */
-function updateKinakoIdle(dt: number) {
-  kinakoIdleTime += dt;
-  const ud = kinakoNPC.userData;
-  const base = typeof ud.baseScale === 'number' ? ud.baseScale : 0.6;
-
-  // 1. まばたきタイマー制御 (ムキムキマンと同じ形)
-  if (kinakoBlinkRemaining > 0) {
-    kinakoBlinkRemaining -= dt;
-    if (kinakoBlinkRemaining <= 0 && typeof ud.setBlink === 'function') ud.setBlink(false);
-  } else {
-    kinakoBlinkTimer -= dt;
-    if (kinakoBlinkTimer <= 0) {
-      if (typeof ud.setBlink === 'function') ud.setBlink(true);
-      kinakoBlinkRemaining = 0.15;
-      kinakoBlinkTimer = 2.5 + Math.random() * 3.0;
-    }
-  }
-
-  // 2. 呼吸: ゆっくり つぶれて ふくらむ (餅のやわらかさ)
-  const breath = Math.sin(kinakoIdleTime * 1.4);
-  kinakoNPC.scale.set(base * (1 + breath * 0.03), base * (1 - breath * 0.045), base * (1 + breath * 0.03));
-  kinakoNPC.rotation.y = KINAKO_ROT_Y + Math.sin(kinakoIdleTime * 0.35) * 0.06;
-
-  // 3. 頭(顔)の小さな動き
-  if (ud.headGroup) {
-    ud.headGroup.rotation.z = Math.sin(kinakoIdleTime * 0.7) * 0.05;
-    ud.headGroup.rotation.x = Math.sin(kinakoIdleTime * 1.4) * 0.03;
-  }
-}
-
-let kinakoCooldownUntil = 0;
-let kinakoInteractKeyWasDown = false;
-const kinakoTalkHintEl = document.getElementById('kinako-talk-hint')!;
-if (kinakoTalkHintEl && typeof interactKeyLabel === 'function') kinakoTalkHintEl.textContent = `${interactKeyLabel()} で 話す`;
-
-/**
- * きなこへの近接判定+入力処理。updateMukimukiProximity()と同じ設計
- * (距離+エッジ検出)。隠しNPCなので、ヒントは近づいた時だけ出す。
- */
-function updateKinakoProximity() {
-  const dist = Math.hypot(
-    islandPlayer.position.x - KINAKO_POS.x,
-    islandPlayer.position.z - KINAKO_POS.z
-  );
-  const near = dist <= 1.7; // 2026/12/05 変更(FTUE監査): タケオと同じく向き判定を撤廃
-  const keyDown = !!(keys['z'] || keys['enter'] || keys[' ']);
-
-  if (typeof dialogueOpen !== 'undefined' && dialogueOpen) {
-    if (kinakoTalkHintEl) kinakoTalkHintEl.style.display = 'none';
-    kinakoInteractKeyWasDown = keyDown;
-    return;
-  }
-
-  if (kinakoTalkHintEl) kinakoTalkHintEl.style.display = near ? 'block' : 'none';
-
-  const justPressed = keyDown && !kinakoInteractKeyWasDown;
-  kinakoInteractKeyWasDown = keyDown;
-
-  if (!near || !justPressed) return;
-  if (isAnyIslandConfirmOpen()) return; // 他の確認ダイアログと重ねて出さない
-  if (performance.now() < kinakoCooldownUntil) return;
-  kinakoCooldownUntil = performance.now() + 800;
-
-  talkToKinako();
-}
-
-/**
- * きなこに話しかけたときの会話 (2026/12/04 追加・ed)。
- * 初回は自己紹介のあと、贈り物としてレシピ「きなこだんご」をおぼえる。
- * 2回目以降は短い日常のセリフをランダムに1つ。
- */
-function talkToKinako(): void {
-  if (typeof showDialogue !== 'function' || typeof storyFlags === 'undefined' || typeof STORY === 'undefined') return;
-  if (!storyFlags.metKinako) {
-    showDialogue(STORY.kinakoFirstMeet, () => {
-      storyFlags.metKinako = true;
-      if (typeof unlockRecipe === 'function') unlockRecipe('きなこだんご', 'きなこの贈り物');
-      if (typeof saveGame === 'function') saveGame(false);
-    });
-    return;
-  }
-  if (typeof getKinakoLines === 'function') showDialogue(getKinakoLines());
-}
+// きなこの待機アニメ・近接判定・会話は 2026/12/08 のNPC撤去で削除した。
 
 /** ムキムキマンに話しかけたときの会話。初回はタケオの紹介(一度だけ)が流れる */
 function talkToMukimukiMan(): void {

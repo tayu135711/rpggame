@@ -57,7 +57,6 @@ const fixedPoints = [
   ['主人公の出現場所', { x: 0, z: 3.6 }, 2.0],
   ['タケオ', posOf(/const TAKEO_POS = \{ x: (-?[\d.]+), z: (-?[\d.]+) \}/, scene, 'TAKEO_POS'), 1.5],
   ['ムキムキマン', posOf(/const MUKIMUKI_POS = \{ x: (-?[\d.]+), z: (-?[\d.]+) \}/, scene, 'MUKIMUKI_POS'), 1.5],
-  ['きなこ', posOf(/const KINAKO_POS = \{ x: (-?[\d.]+), z: (-?[\d.]+) \}/, scene, 'KINAKO_POS'), 1.5],
 ];
 const discoveries = [...discovery.matchAll(/pos: \{ x: (-?[\d.]+), z: (-?[\d.]+) \}/g)]
   .map((m, i) => [`発見ポイント${i + 1}`, { x: Number(m[1]), z: Number(m[2]) }, 1.5]);
@@ -111,12 +110,12 @@ check('境界岩の大きさは0.32〜0.46(整理前0.36〜0.54)',
   scene.includes('const rs = 0.32 + Math.random() * 0.14'));
 
 // --- 歩行エリア内の密度 ---
-const lampBlock = scene.match(/\[\[-3\.8, 3\.4\], \[3\.8, 3\.4\], \[-3\.8, -4\.6\], \[3\.8, -4\.6\]\]/);
-check('街灯は広場の四隅に4本(変更なし)', !!lampBlock);
+const lampBlock = scene.match(/\[\[-3\.8, 3\.4\], \[3\.8, -4\.6\]\]/);
+check('街灯は広場の対角に2本(2026/12/08に4本から間引き)', !!lampBlock);
 const benchBlock = scene.match(/\[\[2\.6, 4\.2, -0\.15\]\]/);
 check('ベンチは1台(変更なし)', !!benchBlock);
-check('歩行エリア内の常設小道具は9個(噴水1+街灯4+ベンチ1+木3。整理前12個)',
-  1 + 4 + 1 + trees.length === 9, `実際: ${1 + 4 + 1 + trees.length}個`);
+check('歩行エリア内の常設小道具は7個(噴水1+街灯2+ベンチ1+木3)',
+  1 + 2 + 1 + trees.length === 7, `実際: ${1 + 2 + 1 + trees.length}個`);
 
 console.log(`\n結果: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

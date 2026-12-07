@@ -399,45 +399,16 @@ function updateRainPoints(points: any, camera: any, dt: number): void {
    夜の街灯・ホタル・夜の釣り場(島)
 --------------------------------------------------------- */
 
-/** 街灯の位置(広場の四隅。建物・NPC・デコスポットと重ならない)。 */
-const ISLAND_STREETLIGHT_POS: Array<{ x: number; z: number }> = [
-  { x: 3.9, z: 3.9 }, { x: -3.9, z: 3.9 }, { x: 3.9, z: -3.9 }, { x: -3.9, z: -3.9 },
-];
+/* 2026/12/08 撤去: ここで広場の四隅に街灯を4本立てていたが、island-scene.ts の
+   広場の街灯(±3.8)とほぼ同じ位置に重なって8本に見えていた(実機指摘)。
+   街灯は island-scene.ts 側の2本に一本化し、こちらは何もしない。
+   呼び出し側(island-stage.ts)と夜の明るさ更新は残しても害がない形にしておく。 */
 let islandStreetlightGlows: any[] = [];
 let islandStreetlightsMounted = false;
 
-/** 島に街灯を4本立てる(初回だけ)。夜になると玉が明るく光る。 */
+/** 旧・夜の街灯の配置。街灯は island-scene.ts 側に一本化したため何もしない。 */
 function mountIslandStreetlights(): void {
-  if (islandStreetlightsMounted) return;
-  const scene = (typeof islandScene !== 'undefined') ? islandScene : null;
-  if (!scene || typeof THREE === 'undefined') return;
   islandStreetlightsMounted = true;
-  ISLAND_STREETLIGHT_POS.forEach((pos) => {
-    const group = new THREE.Group();
-    const pole = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.09, 0.12, 2.2, 8),
-      new THREE.MeshStandardMaterial({ color: 0x3a2a1a, roughness: 1 })
-    );
-    pole.position.y = 1.1; pole.castShadow = true; group.add(pole);
-    const glowMat = new THREE.MeshBasicMaterial({ color: 0x8a7a5a });
-    const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), glowMat);
-    lamp.position.y = 2.35; group.add(lamp);
-    const cap = new THREE.Mesh(
-      new THREE.ConeGeometry(0.3, 0.25, 8),
-      new THREE.MeshStandardMaterial({ color: 0x3a2a1a, roughness: 1 })
-    );
-    cap.position.y = 2.6; group.add(cap);
-    group.position.set(pos.x, 0, pos.z);
-    scene.add(group);
-    islandStreetlightGlows.push(glowMat);
-    // 当たり判定(島の障害物)と、自由配置の置けない場所に登録する。
-    if (typeof islandObstacles !== 'undefined' && Array.isArray(islandObstacles)) {
-      islandObstacles.push({ x: pos.x, z: pos.z, r: 0.35 });
-    }
-    if (typeof DECORATION_FIXED_BUILDINGS !== 'undefined' && Array.isArray(DECORATION_FIXED_BUILDINGS)) {
-      DECORATION_FIXED_BUILDINGS.push({ x: pos.x, z: pos.z, radius: 0.9 });
-    }
-  });
 }
 window.mountIslandStreetlights = mountIslandStreetlights;
 

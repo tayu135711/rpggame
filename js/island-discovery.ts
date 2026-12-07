@@ -123,9 +123,10 @@ ISLAND_DISCOVERIES.forEach(addIslandDiscoveryVisual);
 // 採集依頼をくれる小さな旅人。既存のNPCモデルに依存せず、読み込み順にも強い簡易モデルにする。
 const forageNpc = new THREE.Group();
 // 2026/11/09 移動: 南側動線(4.3, 6.0)から外れ、丘(6.4, 2.8)の隣・東のエリア(7.2, 2.0)へ配置。
-// 以前は中央〜南への主要動線をふさぐ位置にいたため、通行の邪魔になっていた。
-// 丘と採集依頼は「島の東エリア」でテーマが近いため、まとめると案内が自然になる。
-const FORAGE_NPC_POS = { x: 7.2, z: 2.0 };
+// 2026/12/08 移動: ユーザーの実機指摘「島の右側のきなこや人の要素なくしていい」で
+// 東側を空けるため、港への通り道の脇・広場南西の角(-4.6, -4.6)へ移した。
+// 港レーン(約203°)からは約2.4離れ、食材合成屋(-6.5, -2.6)からも約2.8離れる。
+const FORAGE_NPC_POS = { x: -4.6, z: -4.6 };
 forageNpc.position.set(FORAGE_NPC_POS.x, 0, FORAGE_NPC_POS.z);
 const forageBody = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 0.75, 10), new THREE.MeshStandardMaterial({ color: 0x5b82ae, roughness: 0.8 }));
 forageBody.position.y = 0.42;

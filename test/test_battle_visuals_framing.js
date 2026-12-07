@@ -51,46 +51,62 @@ const frameCommand = loadActualFunction('js/battle-camera.ts', 'calculateBattleC
   NORMAL_ENEMY_HEIGHT_BASELINE: 1.6,
   NORMAL_ENEMY_SPAN_BASELINE: 2.2,
   battleRequiredAllyPlaneDistance: requiredDistance,
+  battleHorizontalTan: horizontalTan,
 }).invoke;
 
-assert.strictEqual(rowExtentOf(1), 0.5, '味方1人の列の広がりは0.5');
-assert(Math.abs(rowExtentOf(5) - 2.34) < 1e-9, '味方5人の列の広がりは2.34');
+assert.strictEqual(rowExtentOf(1), 1.0, '味方1人の列の広がりは1.0(張り出すパーツ込み)');
+assert(Math.abs(rowExtentOf(5) - 2.84) < 1e-9, '味方5人の列の広がりは2.84');
 assert(rowExtentOf(6) > rowExtentOf(5) && rowExtentOf(5) > rowExtentOf(4), '人数が増えるほど列は広がる');
 
-/** 味方の列の面(z=allyZ)で、列の端 x が画面のどこ(NDC)に来るかを返す */
-function ndcAtAllyPlane(frame, allyZ, aspect, x) {
-  const camZ = frame.position.z;
-  const t = (camZ - allyZ) / (camZ - frame.look.z);
-  const centerX = frame.position.x + (frame.look.x - frame.position.x) * t;
-  const halfWidth = (camZ - allyZ) * horizontalTan(aspect);
-  return (x - centerX) / halfWidth;
+/** カメラ位置と注視点から、点 p の画面横位置(NDC x)を透視投影で求める */
+function projectNdcX(frame, aspect, p) {
+  const C = frame.position, L = frame.look;
+  const f = [L.x - C.x, L.y - C.y, L.z - C.z];
+  const fl = Math.hypot(...f); f[0] /= fl; f[1] /= fl; f[2] /= fl;
+  // right = normalize(cross(forward, up(0,1,0)))
+  const r = [f[1] * 0 - f[2] * 1, f[2] * 0 - f[0] * 0, f[0] * 1 - f[1] * 0];
+  const rl = Math.hypot(...r); r[0] /= rl; r[1] /= rl; r[2] /= rl;
+  const v = [p.x - C.x, p.y - C.y, p.z - C.z];
+  const dotR = v[0] * r[0] + v[1] * r[1] + v[2] * r[2];
+  const dotF = v[0] * f[0] + v[1] * f[1] + v[2] * f[2];
+  return dotR / (dotF * horizontalTan(aspect));
 }
 
 const allyZ = -0.1;
 for (const allyCount of [1, 2, 3, 4, 5, 6]) {
   const extent = rowExtentOf(allyCount);
   const spacing = Math.min(1.05, 4.6 / allyCount);
-  for (const aspect of [1.33, 1.6, 1.78, 2.16]) {
+  const rowHalf = ((allyCount - 1) / 2) * spacing;
+  // 端のキャラの外側の点: 体の端(0.5)と、釣り竿のような張り出し(0.98)
+  const edgePoints = [
+    { x: -(rowHalf + 0.5), y: 0.9 }, { x: rowHalf + 0.5, y: 0.9 },
+    { x: -(rowHalf + 0.98), y: 1.2 }, { x: rowHalf + 0.98, y: 1.2 },
+    { x: -extent, y: 0.9 }, { x: extent, y: 0.9 },
+  ];
+  for (const aspect of [1.33, 1.6, 1.78, 2.16, 2.22, 4.22]) {
     for (let i = 0; i < allyCount; i++) {
       const allyX = (i - (allyCount - 1) / 2) * spacing;
       for (const enemy of [
-        { y: 0.8, z: -2.5, h: 1.6, span: 1.8 },   // 通常の敵
-        { y: 1.2, z: -3.3, h: 2.35, span: 2.15 }, // ボス(カニロード級)
+        { x: 0, y: 0.8, z: -2.5, h: 1.6, span: 1.8 },    // 通常の敵(中央)
+        { x: -1.1, y: 0.8, z: -3.4, h: 1.6, span: 1.8 }, // 複数敵の左を狙う
+        { x: 1.1, y: 0.8, z: -3.4, h: 1.6, span: 1.8 },  // 複数敵の右を狙う
+        { x: 0, y: 1.2, z: -3.3, h: 2.35, span: 2.15 },  // ボス(カニロード級)
       ]) {
-        const frame = frameCommand(allyX, allyZ, 0, enemy.y, enemy.z, enemy.h, enemy.span, extent, aspect);
-        const left = ndcAtAllyPlane(frame, allyZ, aspect, -extent);
-        const right = ndcAtAllyPlane(frame, allyZ, aspect, extent);
-        assert(left >= -1.0 && right <= 1.0,
-          `味方${allyCount}人 aspect=${aspect} actor=${allyX.toFixed(2)} enemyH=${enemy.h}: 列の端が画面内(left=${left.toFixed(2)}, right=${right.toFixed(2)})`);
+        const frame = frameCommand(allyX, allyZ, enemy.x, enemy.y, enemy.z, enemy.h, enemy.span, extent, aspect);
+        for (const p of edgePoints) {
+          const ndc = projectNdcX(frame, aspect, { x: p.x, y: p.y, z: allyZ });
+          assert(Math.abs(ndc) <= 1.0,
+            `味方${allyCount}人 aspect=${aspect} actor=${allyX.toFixed(2)} enemyX=${enemy.x} edgeX=${p.x.toFixed(2)}: 画面内(ndc=${ndc.toFixed(2)})`);
+        }
       }
     }
   }
 }
 
-// 味方が少なく通常の敵なら、従来の肩越しの画のまま(距離が変わらない)
+// 味方1人・通常の敵では、肩越しの画のまま大きくは変わらない(少しだけ引く)
 const ordinary = frameCommand(0, -0.1, 0, 0.8, -2.5, 1.6, 1.8);
-assert.strictEqual(ordinary.position.z, 1.75, '通常の敵・味方1人では従来の距離のまま');
-assert(ordinary.position.x > 0.8, '肩越しの横位置も従来どおり');
+assert(ordinary.position.z >= 1.75 && ordinary.position.z <= 2.6, `通常の敵・味方1人では距離が大きく変わらない(z=${ordinary.position.z.toFixed(2)})`);
+assert(ordinary.position.x > 0.7, '肩越しの横位置も従来どおり');
 
 /* ---------- 2b. ステージ11の戦闘ライトが「ボスが見える」明るさ ---------- */
 function parseTheme(src, stageNo) {

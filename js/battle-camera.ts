@@ -258,12 +258,14 @@ function updateCommandShoulderCameraTarget(): void {
 /**
  * 味方の列が画面の横にどれだけ広がるか(中心0から端のキャラの外側まで、ワールド単位)。
  * 配置側(battle-scene.ts)の間隔 spacing = min(1.05, 4.6/n) と同じ式で求め、
- * キャラの体の半分の幅として 0.5 を足す。
+ * 端のキャラの半分の幅として 1.0 を足す。体の半幅は約0.5だが、タケオの釣り竿のように
+ * 横へ大きく張り出すパーツがあるため、その分まで収まる余裕を持たせる
+ * (2026/12/07 実測: 5人編成でタケオの竿先が NDC 1.19 まで出ていた)。
  */
 function battleAllyRowExtent(allyCount: number): number {
   const n = Math.max(1, Math.floor(allyCount) || 1);
   const spacing = Math.min(1.05, 4.6 / n);
-  return ((n - 1) / 2) * spacing + 0.5;
+  return ((n - 1) / 2) * spacing + 1.0;
 }
 
 /** 横方向の画角の tan(半角)。縦FOV42度を前提に、画面比から求める */
@@ -288,7 +290,7 @@ function calculateBattleCommandCameraTargets(
   enemyZ: number,
   enemyHeight: number,
   enemySpan: number,
-  allyRowExtent: number = 0.5,
+  allyRowExtent: number = 1.0,
   aspect: number = 1.78
 ): { position: { x: number; y: number; z: number }; look: { x: number; y: number; z: number } } {
   const side = allyX >= 0 ? 1 : -1;
@@ -308,6 +310,28 @@ function calculateBattleCommandCameraTargets(
     const needed = allyZ + battleRequiredAllyPlaneDistance(allyRowExtent, centerAtAllyPlane, aspect);
     if (needed <= camZ) break;
     camZ = needed;
+  }
+  // 斜めから見るぶん、上の近似だけでは端がわずかに出ることがある(実測 NDC 1.19)。
+  // 列の両端を透視投影で直接確かめ、収まるまで少しずつ引く。
+  {
+    const camY = 1.52 + pullback * 0.3;
+    const lookY = Math.min(2.4, Math.max(1.02, enemyY));
+    const tanH = battleHorizontalTan(aspect);
+    const edgeNdcX = (z, px) => {
+      const fx = lookX - camX, fy = lookY - camY, fz = enemyZ - z;
+      const fl = Math.hypot(fx, fy, fz) || 1;
+      // right = normalize(cross(forward, up))。up=(0,1,0) なので right.y = 0
+      let rx = -fz / fl, rz = fx / fl;
+      const rl = Math.hypot(rx, rz) || 1; rx /= rl; rz /= rl;
+      const vx = px - camX, vy = 1.3 - camY, vz = allyZ - z;
+      const dotR = vx * rx + vz * rz;
+      const dotF = (vx * fx + vy * fy + vz * fz) / fl;
+      return dotF > 0 ? dotR / (dotF * tanH) : Infinity;
+    };
+    for (let i = 0; i < 12; i++) {
+      if (Math.abs(edgeNdcX(camZ, -allyRowExtent)) <= 0.98 && Math.abs(edgeNdcX(camZ, allyRowExtent)) <= 0.98) break;
+      camZ += Math.max(0.15, (camZ - allyZ) * 0.06);
+    }
   }
   const spreadLift = Math.max(0, camZ - (allyZ + 3.4)) * 0.12;
   return {

@@ -15,6 +15,7 @@ const frameBattleCommandCamera = loadActualFunction(
   {
     NORMAL_ENEMY_HEIGHT_BASELINE: 1.6, NORMAL_ENEMY_SPAN_BASELINE: 2.2,
     battleRequiredAllyPlaneDistance,
+    battleHorizontalTan,
   }
 ).invoke;
 const frameCinematicSideCamera = loadActualFunction(
@@ -25,7 +26,10 @@ const frameCinematicSideCamera = loadActualFunction(
 const ordinaryEnemy = frameBattleCommandCamera(0, -0.1, 0, 0.8, -2.5, 1.6, 1.8);
 const oversizedEnemy = frameBattleCommandCamera(0, -0.1, 0, 2.1, -2.5, 4.2, 5.5);
 
-assert.strictEqual(ordinaryEnemy.position.z, 1.75, 'ordinary enemies keep the familiar command framing');
+// 2026/12/07: 列の広がりに張り出すパーツ(釣り竿等)の分を含めたため、
+// 味方1人でも少しだけ引く(1.75→約2.25)。肩越しの画自体は維持する。
+assert(ordinaryEnemy.position.z >= 1.75 && ordinaryEnemy.position.z <= 2.6, 'ordinary enemies keep the familiar command framing (slight pullback only)');
+assert(ordinaryEnemy.position.x > 0.7, 'ordinary framing keeps the shoulder offset');
 assert(oversizedEnemy.position.z > ordinaryEnemy.position.z + 4, 'oversized enemies pull the command camera back');
 assert(oversizedEnemy.position.y > ordinaryEnemy.position.y, 'oversized enemies raise the camera');
 assert(oversizedEnemy.look.y > ordinaryEnemy.look.y, 'the camera aims higher on oversized enemies');

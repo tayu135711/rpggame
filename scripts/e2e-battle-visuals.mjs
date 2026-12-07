@@ -316,13 +316,24 @@ async function runBattleScenario(page, vpName, stageNo, label) {
   const run = { viewport: vpName, stage: stageNo, label, shots: [], measures: {} };
   await evT(page, (s) => { reloadCurrentStage(s); }, stageNo);
   await sleep(2500);
-  const bossInfo = await evT(page, () => {
-    const boss = enemies.find(e => e.isBoss && e.alive) || enemies.find(e => e.alive);
+  const bossInfo = await evT(page, (stageNo) => {
+    let boss = enemies.find(e => e.isBoss && e.alive);
+    // フィールドにボスがいないステージ(11のおにぎりロード等)は ENEMY_TYPES からボスを作る
+    if (!boss) {
+      const bossNames = { 9: 'カニロード', 11: 'おにぎりロード' };
+      const name = bossNames[stageNo];
+      const type = name && typeof ENEMY_TYPES !== 'undefined' ? ENEMY_TYPES.find(t => t && t.name === name) : null;
+      if (type) {
+        const hp = Math.max(100, type.baseHp || 100);
+        boss = { type, hp, maxHp: hp, alive: true, isBoss: true, mesh: null, atkDebuffMult: 1, atkDebuffTurns: 0, bound: false };
+      }
+    }
+    if (!boss) boss = enemies.find(e => e.alive);
     if (!boss) return null;
     if (typeof closeIslandOverlay === 'function') closeIslandOverlay();
     startBattle(boss);
     return { name: boss.type?.name, isBoss: !!boss.isBoss };
-  });
+  }, stageNo);
   run.boss = bossInfo;
   await waitCommandReady(page);
   // ボス登場の会話が後から始まることがあるので、会話が閉じてコマンドに戻るまで送る
@@ -489,7 +500,8 @@ async function endBattle(page) {
   const flushMetrics = async () => {
     await writeFile(path.join(OUT, 'metrics.json'), JSON.stringify(metrics, null, 2)).catch(() => {});
   };
-  for (const vp of VIEWPORTS) {
+  const vpList = VIEWPORTS.filter(v => !process.env.BV_VIEWPORTS || process.env.BV_VIEWPORTS.split(',').includes(v.name));
+  for (const vp of vpList) {
     await page.setViewportSize({ width: vp.width, height: vp.height }).catch(() => {});
     await sleep(800);
     if (vp.name === 'phone') {
@@ -498,7 +510,10 @@ async function endBattle(page) {
       await flushMetrics();
     }
     // ステージごとに独立に試す(片方の失敗でもう片方を落とさない)
-    for (const [stageNo, label] of [[9, 'kani'], [11, 'onigiri']]) {
+    // BV_STAGES=11 のように絞れる(修正前ビルドでの比較撮影用)
+    const stageList = [[9, 'kani'], [11, 'onigiri']].filter(([n]) =>
+      !process.env.BV_STAGES || process.env.BV_STAGES.split(',').map(Number).includes(n));
+    for (const [stageNo, label] of stageList) {
       try {
         console.log(`[${vp.name}] stage${stageNo} ${label}`);
         await runBattleScenario(page, vp.name, stageNo, label);

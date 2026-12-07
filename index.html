@@ -413,6 +413,22 @@
 </div>
 
 <!-- ========================================================
+     トレーナー戦の開始演出 (2026/12/07 追加)
+     トレーナー戦が始まるときだけ、トレーナーのアイコンと
+     「バトル！」を短く出してから戦闘画面を見せる。タップで短縮できる。
+     表示・消去は battle-ui.ts の showTrainerBattleIntro が担う。
+======================================================== -->
+<div id="trainer-battle-intro" aria-hidden="true">
+  <div id="trainer-battle-intro-band"></div>
+  <div id="trainer-battle-intro-main">
+    <div id="trainer-battle-intro-art"></div>
+    <div id="trainer-battle-intro-name"></div>
+    <div id="trainer-battle-intro-call">バトル！</div>
+  </div>
+  <div id="trainer-battle-intro-hint">タップでスキップ</div>
+</div>
+
+<!-- ========================================================
      タイトル画面 (2026/07/26 追加)
      起動時に最初に表示する。「はじめから」「つづきから」を選ぶまで
      ゲーム内の操作は受け付けない(裏では島マップがそのまま動いている)。

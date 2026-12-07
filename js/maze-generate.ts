@@ -6384,6 +6384,9 @@ function startTrainerBattle(t: MazeTrainer): void {
     isTrainerBattle: true,
     trainerKey: t.key,
     trainerName: t.def.name,
+    // 2026/12/07 追加: 開始演出のアイコン撮影に使う見た目(性別・服の色)
+    trainerGender: t.def.gender,
+    trainerPalette: t.def.palette,
     trainerWinLines: t.def.win,
     atkDebuffMult: 1, atkDebuffTurns: 0, bound: false,
   };

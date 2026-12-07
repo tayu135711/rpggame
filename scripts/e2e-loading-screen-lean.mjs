@@ -92,12 +92,55 @@ async function measureLoading(page, scene, opts) {
     }, { scene, opts }).catch((e) => { console.log(`  [eval-error] measureLoading ${scene}: ${String(e.message || e).slice(0, 160)}`); return null; }),
     new Promise((r) => setTimeout(() => r(null), 120000)),
   ]);
-  return result || { visibleAtStart: false, title: '', destination: '', tipTitle: '', tipBody: '', totalMs: 0, barWidth: '' };
+  if (result && result.totalMs > 0) return result;
+  // 遷移などで測れなかった場合は一度だけ測り直す
+  console.log(`  [retry] measureLoading ${scene}`);
+  await page.waitForTimeout(3000);
+  for (let i = 0; i < 60; i++) {
+    const ok = await ev(page, () => typeof window.showTransitionLoading === 'function'
+      && (typeof window.isGameFullyLoaded !== 'function' || window.isGameFullyLoaded()), undefined, 30000);
+    if (ok) break;
+    await page.waitForTimeout(2000);
+  }
+  const retry = await Promise.race([
+    page.evaluate(async ({ scene, opts }) => {
+      const screen = document.getElementById('scene-transition-screen');
+      const t0 = performance.now();
+      window.showTransitionLoading(scene, opts);
+      window.hideTransitionLoading();
+      const visibleAtStart = window.isTransitionLoadingVisible();
+      const title = document.getElementById('scene-transition-title')?.textContent ?? '';
+      const destination = document.getElementById('scene-transition-destination')?.textContent ?? '';
+      const tipTitle = document.getElementById('scene-transition-tip-title')?.textContent ?? '';
+      const tipBody = document.getElementById('scene-transition-caption')?.textContent ?? '';
+      await new Promise((resolve) => {
+        const tA = performance.now();
+        const tick = () => {
+          if (screen.classList.contains('is-active') || performance.now() - tA > 5000) resolve();
+          else setTimeout(tick, 30);
+        };
+        tick();
+      });
+      await new Promise((resolve) => {
+        const tick = () => {
+          if (!screen.classList.contains('is-active')) resolve();
+          else setTimeout(tick, 50);
+        };
+        tick();
+      });
+      const totalMs = performance.now() - t0;
+      const barWidth = document.getElementById('scene-transition-bar')?.style.width ?? '';
+      return { visibleAtStart, title, destination, tipTitle, tipBody, totalMs, barWidth };
+    }, { scene, opts }).catch(() => null),
+    new Promise((r) => setTimeout(() => r(null), 120000)),
+  ]);
+  return retry || result || { visibleAtStart: false, title: '', destination: '', tipTitle: '', tipBody: '', totalMs: 0, barWidth: '' };
 }
 
 async function runViewport(browser, name, viewport, isMobile, full) {
   console.log(`\n== ${name} (${viewport.width}×${viewport.height}) ==`);
-  const context = await browser.newContext({ viewport, isMobile, hasTouch: isMobile });
+  // Service Worker の更新でページが再読み込みされると実測が壊れるため止める
+  const context = await browser.newContext({ viewport, isMobile, hasTouch: isMobile, serviceWorkers: 'block' });
   const page = await context.newPage();
   page.on('pageerror', (err) => console.error('  [pageerror]', err.message));
   await page.route('**/*.mp3', (route) => route.abort());
@@ -181,7 +224,7 @@ async function runViewport(browser, name, viewport, isMobile, full) {
   await context.close();
 }
 
-const browser = await chromium.launch({ executablePath: CHROME, args: ['--no-sandbox'] });
+const browser = await chromium.launch({ executablePath: CHROME, args: ['--no-sandbox', '--disable-dev-shm-usage'] });
 try {
   await runViewport(browser, 'pc', { width: 1280, height: 720 }, false, true);
   await runViewport(browser, 'phone', { width: 844, height: 390 }, true, false);

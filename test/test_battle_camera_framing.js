@@ -1,10 +1,21 @@
 const assert = require('assert');
 const { loadActualFunction } = require('./actual_logic_loader');
 
+// 2026/12/07: calculateBattleCommandCameraTargets が味方の列の収まり計算
+// (battleRequiredAllyPlaneDistance)を使うようになったため、実物の補助関数を渡す
+const battleHorizontalTan = loadActualFunction('js/battle-camera.ts', 'battleHorizontalTan').invoke;
+const battleRequiredAllyPlaneDistance = loadActualFunction(
+  'js/battle-camera.ts', 'battleRequiredAllyPlaneDistance', { battleHorizontalTan }
+).invoke;
+const battleAllyRowExtent = loadActualFunction('js/battle-camera.ts', 'battleAllyRowExtent').invoke;
+
 const frameBattleCommandCamera = loadActualFunction(
   'js/battle-camera.ts',
   'calculateBattleCommandCameraTargets',
-  { NORMAL_ENEMY_HEIGHT_BASELINE: 1.6, NORMAL_ENEMY_SPAN_BASELINE: 2.2 }
+  {
+    NORMAL_ENEMY_HEIGHT_BASELINE: 1.6, NORMAL_ENEMY_SPAN_BASELINE: 2.2,
+    battleRequiredAllyPlaneDistance,
+  }
 ).invoke;
 const frameCinematicSideCamera = loadActualFunction(
   'js/battle-camera.ts',
@@ -36,6 +47,9 @@ class Vector3 {
 }
 
 const cameraGlobals = {
+  // 2026/12/07: updateActionCameraForEnemyScale が味方の列の引き計算を使うため
+  battleAllyRowExtent,
+  battleRequiredAllyPlaneDistance,
   THREE: { Vector3 },
   window: {
     battleCameraBase: new Vector3(0, 2.5, 4.6),

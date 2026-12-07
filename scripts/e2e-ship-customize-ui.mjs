@@ -218,6 +218,21 @@ try {
     sampleRe ? `不透明率=${sampleRe.opaqueRatio.toFixed(2)} 色数=${sampleRe.colorCount}` : 'サンプル失敗');
   await page.screenshot({ path: path.join(OUT, 'phone-reopen.png') });
 
+  /* ===== スマホ横持ち 740×360 (小さい画面でも収まること) ===== */
+  await page.setViewportSize({ width: 740, height: 360 });
+  await ev(() => window.openShipPartsUI());
+  await sleep(2500);
+  const sm1 = await measureLayout();
+  console.log('[phone740] ' + JSON.stringify(sm1));
+  check('スマホ740: モーダルが画面幅に収まる', sm1 && sm1.shown && sm1.boxInView);
+  check('スマホ740: スロットは5つで舞台内に収まる', sm1 && sm1.slotCount === 5 && sm1.slotsInStage);
+  check('スマホ740: スロットボタンは44px以上', sm1 && sm1.slotMinH >= 44, `minH=${sm1 && sm1.slotMinH}`);
+  check('スマホ740: プレビューの舞台が出る', sm1 && sm1.stageW >= 300 && sm1.stageH >= 140, `stage=${sm1 && sm1.stageW}x${sm1 && sm1.stageH}`);
+  const sampleSm = await samplePreview();
+  check('スマホ740: プレビューが描画されている', sampleSm && sampleSm.opaqueRatio > 0.3 && sampleSm.colorCount > 8,
+    sampleSm ? `不透明率=${sampleSm.opaqueRatio.toFixed(2)} 色数=${sampleSm.colorCount}` : 'サンプル失敗');
+  await page.screenshot({ path: path.join(OUT, 'phone-740x360.png') });
+
   fs.writeFileSync(path.join(OUT, 'report.json'), JSON.stringify({ results }, null, 2));
   console.log(failed ? `\nNG: ${failed} 件` : '\n全項目 OK');
   process.exitCode = failed ? 1 : 0;

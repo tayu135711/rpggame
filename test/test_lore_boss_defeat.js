@@ -121,9 +121,11 @@ const clearStageMap = L('LORE_BOSS_CLEAR_STAGE');
 // ================= B. 設定2の入手可能性 =================
 console.log('--- B. 捕獲できない全種族の設定2が到達可能 ---');
 {
-  check('B1 捕獲できない種族は9体で、全員に設定(2段)がある',
-    uncatchableNames.length === 9
-    && uncatchableNames.every((n) => { const l = L(`getMonsterLore(${JSON.stringify(n)})`); return Array.isArray(l) && l.length === 2; }),
+  // 2026/12/07 オアシス削除: カビ系4種が捕獲不可に加わり13体。カビ系は4段のまま
+  const MOLD_FOUR = ['カビパン海賊', 'カビみかん砲手', 'カビハム見張り', 'カビカビ船長'];
+  check('B1 捕獲できない種族は13体で、全員に設定がある(カビ系4段・他2段)',
+    uncatchableNames.length === 13
+    && uncatchableNames.every((n) => { const l = L(`getMonsterLore(${JSON.stringify(n)})`); return Array.isArray(l) && l.length === (MOLD_FOUR.includes(n) ? 4 : 2); }),
     uncatchableNames.join(','));
 
   for (const name of uncatchableNames) {
@@ -141,8 +143,12 @@ console.log('--- B. 捕獲できない全種族の設定2が到達可能 ---');
       L(`recordLoreBossDefeat(${JSON.stringify(target)})`);
     }
     const afterSecond = unlocksOf(name);
-    check(`B2 ${name}: 1回目で設定1、もう1回(またはステージ17)で設定2が開く`,
-      eq(afterFirst, [true, false]) && eq(afterSecond, [true, true]),
+    // カビ系(4段)は2段目以降が「もう一度たおす」でまとめて開く
+    const fragN = MOLD_FOUR.includes(name) ? 4 : 2;
+    const expectFirst = Array.from({ length: fragN }, (_, i) => i === 0);
+    const expectSecond = Array.from({ length: fragN }, () => true);
+    check(`B2 ${name}: 1回目で設定1、もう1回(またはステージ17)で残りが開く`,
+      eq(afterFirst, expectFirst) && eq(afterSecond, expectSecond),
       `first=${JSON.stringify(afterFirst)} second=${JSON.stringify(afterSecond)}`);
   }
 
@@ -158,9 +164,12 @@ console.log('--- B. 捕獲できない全種族の設定2が到達可能 ---');
   check('B4 のこりび菌王はステージ17のボス(STAGE_BOSS_TYPE_IDX[17])',
     speciesInfo[bossMap[17]] && speciesInfo[bossMap[17]].name === 'のこりび菌王',
     `idx=${bossMap[17]} name=${speciesInfo[bossMap[17]]?.name}`);
-  check('B5 代理の行き先はすべてステージ5/17のボスか本人',
-    Object.entries(bossProxy).every(([, v]) => v === '海の精霊' || v === 'のこりび菌王'),
+  check('B5 代理の行き先はすべて再戦できるボス(ステージ5/17・イベント101)',
+    Object.entries(bossProxy).every(([, v]) => v === '海の精霊' || v === 'のこりび菌王' || v === 'カビカビ船長'),
     JSON.stringify(bossProxy));
+  check('B5b カビカビ船長はイベント101のボス(STAGE_BOSS_TYPE_IDX[101])で再戦できる',
+    speciesInfo[bossMap[101]] && speciesInfo[bossMap[101]].name === 'カビカビ船長',
+    `idx=${bossMap[101]} name=${speciesInfo[bossMap[101]]?.name}`);
   const mazeGenSrc = read('js/maze-generate.ts');
   check('B6 ボスアリーナは入るたびにボスを出現させる(再戦できる)',
     mazeGenSrc.includes('spawnBoss(0, -6, bossIdxMap[currentStageNo || 1] || 1)'));

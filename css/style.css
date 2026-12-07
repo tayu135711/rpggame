@@ -1091,6 +1091,11 @@ html, body {
   color: var(--ink);
   font-family: 'M PLUS Rounded 1c', 'Hiragino Maru Gothic ProN', sans-serif;
   overflow: hidden; /* 画面内に収まらない要素があってもスクロールさせない */
+  /* 2026/12/07 追加(横画面統一・セーフエリア): .game-screen のセーフエリアpaddingを
+     ここでは外し、3Dビュー(#battle-stage-wrap)を画面端まで広げる。paddingが残ると
+     ノッチ側に背景色の帯が出る(フィールドの左端帯と同じ問題)。HUD側は各要素が
+     個別にセーフエリアを避ける(トップ行・下部バー等)。 */
+  padding: 0;
 }
 
 /* 戦闘の3Dビュー = 画面いっぱいの背景。この上にHUDをフロート表示する */
@@ -1135,8 +1140,8 @@ html, body {
 
 #battle-top-row {
   position: absolute;
-  top: 10px;
-  left: 10px;
+  top: max(10px, env(safe-area-inset-top));
+  left: max(10px, env(safe-area-inset-left));
   display: flex;
   align-items: center;
   gap: 10px;
@@ -1147,8 +1152,8 @@ html, body {
    ボス(特に縦に大きいモンスター)の頭が隠れないようにするため */
 #battle-top-bonus {
   position: absolute;
-  top: 58px;
-  left: 10px;
+  top: calc(max(10px, env(safe-area-inset-top)) + 48px);
+  left: max(10px, env(safe-area-inset-left));
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -3981,7 +3986,7 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   }
   .btn.cmd { min-width: 54px; min-height: 40px; padding: 3px 6px; font-size: var(--fs-xs); }
   /* スマホ戦闘HUD: ボーナス・敵HP・行動順を別レーンに分け、タイトルへの重なりを防ぐ */
-  #battle-top-bonus { top: 58px; left: 8px; max-width: 48vw; flex-direction: row; flex-wrap: wrap; gap: 3px; }
+  #battle-top-bonus { top: 58px; left: max(8px, env(safe-area-inset-left)); max-width: 48vw; flex-direction: row; flex-wrap: wrap; gap: 3px; }
   .battle-bonus-chip { padding: 3px 5px; border-radius: 6px; font-size: var(--fs-xs); }
   #battle-title { top: 104px; max-width: 82vw; padding: 4px 9px; font-size: 12px; }
   #enemy-hp-float { top: 137px; width: min(330px, 84vw); padding: 4px 7px; }
@@ -12313,7 +12318,7 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   backdrop-filter: blur(8px);
 }
 #battle-bottom-bar {
-  padding: 7px 12px max(12px, env(safe-area-inset-bottom));
+  padding: 7px max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
   background: linear-gradient(180deg, rgba(10,20,29,.02), rgba(10,20,29,.78) 24%, rgba(10,20,29,.94));
 }
 #battle-actions { right: max(16px, env(safe-area-inset-right)); bottom: max(88px, calc(env(safe-area-inset-bottom) + 82px)); }
@@ -12360,7 +12365,7 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   #btn-island-menu-toggle { min-height: 40px; padding: 0 13px; font-size: 12px; }
   #island-menu-dropdown-panel { min-width: min(252px, calc(100vw - 20px)); max-height: min(66vh, 520px); }
   #battle-actions { right: max(9px, env(safe-area-inset-right)); bottom: max(82px, calc(env(safe-area-inset-bottom) + 76px)); }
-  #battle-bottom-bar { padding-left: 7px; padding-right: 7px; }
+  #battle-bottom-bar { padding-left: max(7px, env(safe-area-inset-left)); padding-right: max(7px, env(safe-area-inset-right)); }
 }
 @media (max-width: 420px) {
   #island-currency { max-width: calc(100vw - 186px); flex-wrap: wrap; }
@@ -14352,7 +14357,7 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   .ally-card-icon { width: 24px; height: 24px; }
   .ally-card-body { gap: 2px; }
   #ally-hp-list { gap: 4px; padding: 2px 4px; }
-  #battle-bottom-bar { padding: 2px 6px calc(6px + env(safe-area-inset-bottom)); }
+  #battle-bottom-bar { padding: 2px max(6px, env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left)); }
   /* 戦闘: 敵HPバーは細く・上へ寄せて中央を空ける */
   #enemy-hp-float { top: 92px; width: min(360px, 48vw); padding: 3px 8px; }
   #enemy-hp-float .hpbar-label { margin-bottom: 2px; }

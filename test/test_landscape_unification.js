@@ -41,6 +41,12 @@ const checks = [
   /* 実機報告(2026/12/06): Android横持ちで左端に帯が出た問題の回帰テスト */
   ['bodyにセーフエリアpaddingを入れない(キャンバスのずれ防止)', !/html, body \{[^}]*padding-(left|right): env\(safe-area/.test(css)],
   ['フィールドキャンバスはブロック表示で全面を覆う', /#canvas-container canvas \{\s*display: block/.test(css)],
+  /* 戦闘画面: .game-screen のセーフエリアpaddingが残ると3Dビューが内側に寄って
+     ノッチ側に背景色の帯が出る(2026/12/07 実測: canvas-gap NG)。overlayはpadding 0で
+     3Dビューを端まで広げ、HUDは各要素がセーフエリアを避ける */
+  ['戦闘overlayはセーフエリアpaddingなしで3Dビューを端まで広げる', /#battle-overlay \{[^}]*padding: 0;/.test(css)],
+  ['戦闘トップ行はセーフエリアを避ける', /#battle-top-row \{\s*position: absolute;\s*top: max\(10px, env\(safe-area-inset-top\)\);\s*left: max\(10px, env\(safe-area-inset-left\)\)/.test(css)],
+  ['戦闘下部バーは左右のセーフエリアを避ける', /#battle-bottom-bar \{\s*padding: 7px max\(12px, env\(safe-area-inset-right\)\) max\(12px, env\(safe-area-inset-bottom\)\) max\(12px, env\(safe-area-inset-left\)\)/.test(css)],
   ['ステージ選択のダイヤチップが全画面ボタンと重ならない', /@media \(orientation: landscape\) and \(max-width: 1100px\) \{\s*#stage-select-status-hud \{\s*margin-right: calc\(56px/.test(css)],
   ['音量スライダーはタップできる高さ40px以上', /\.audio-setting-row input \{[^}]*min-height: 40px/.test(css)],
   /* 実りのオアシスは2026/12/07に完全削除済み。クエストHUDの要素・同期コード・CSSが残っていないこと */

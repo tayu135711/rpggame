@@ -1354,6 +1354,9 @@ async function runMainLoop(size) {
     await joystickDrag(page, size, 1, 0, 900);
     const p1 = await ev(page, () => ({ x: player.position.x, z: player.position.z }));
     step('フィールド歩行', Math.hypot(p1.x - p0.x, p1.z - p0.z) > 0.3, `${JSON.stringify(p0)}->${JSON.stringify(p1)}`);
+    /* 上陸直後は導入イベント中などで敵が出ていないことがあるため、敵の出現と会話終了を待つ */
+    await waitFor(page, '敵出現', `typeof enemies !== 'undefined' && enemies.some(x => x.alive && !x.isBoss)`, 300000).catch(() => {});
+    await drainDialogues(page, size, 60000).catch(() => {});
     await ev(page, () => { const e = enemies.find(x => x.alive && !x.isBoss); if (e) e.mesh.position.set(player.position.x + 2.2, e.mesh.position.y, player.position.z); });
     let battleStarted = false;
     for (let i = 0; i < 10 && !battleStarted; i++) {

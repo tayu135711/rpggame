@@ -379,6 +379,13 @@ check('大船を沈めると追加コインがもらえる',
   /でかい船を しずめた！ コイン/.test(sailing) && /SAIL_BIG_SHIP_BONUS_COINS\[ship\.def\.areaId\]/.test(sailing));
 check('出航・帰港で気配が初期化される',
   (sailing.match(/sailResetBigShipPresence\(\)/g) || []).length >= 2);
+// 追跡行動との整合 (2026/12/07): 大船も通常の敵船と同じく追跡対象になる。
+// 気配の演出は追跡開始 (発見距離28) より手前 (58) から伝わり、
+// 追跡・帰還中も気配が続く。接触距離だけ大船は広い。
+check('気配は追跡・帰還中も伝わる',
+  /s\.mode !== 'patrol' && s\.mode !== 'chase' && s\.mode !== 'return'/.test(sailing));
+check('気配は追跡開始より手前から伝わる',
+  SAIL_BIG_PRESENCE_ENTER > 28);
 // 既存数値が変わっていないこと (代表ステージのレベル式そのものは config 側)
 check('レベル式は既存のまま (基準1・ステージごとに+5)',
   /CAPTURE_LEVEL_BASE_STAGE1\s*=\s*1;/.test(config) && /CAPTURE_LEVEL_PER_STAGE\s*=\s*5;/.test(config)

@@ -986,10 +986,10 @@ function focusCameraOnDialogueSpeaker(speaker: string, bossName: string): void {
 // 戦闘開始は同期的な重い処理(placeBattleModels でのモデル生成・シェーダー
 // コンパイル等)を含むため、オーバーレイを出してから rAF ×2 で1フレーム譲り、
 // ブラウザに1回描画させてから重い処理へ進む。終わったら非表示にする。
-// BATTLE_LOADING_DELAY_MS: ローディングの表示しきい値・最小表示時間(ms)。
 // 先読み済みで速く終わる戦闘(2回目以降)では出さない。初回は固まるので出す。
-const BATTLE_LOADING_DELAY_MS = 250;
-const BATTLE_LOADING_BEAT_MS = 300;
+// 2026/12/07 変更(ロード画面の見直し): 最低表示時間は modal-manager.ts の
+// TRANSITION_LOADING_MIN_MS に一本化した(戦闘 2600ms)。ここでは表示→処理→
+// 非表示の流れだけを持ち、最低表示の待ちは hideTransitionLoading 側が行う。
 
 function shouldShowBattleLoading(): boolean {
   // 先読みが完了しているステージは速いので出さない(2回目以降のエンカウント)。
@@ -1001,21 +1001,44 @@ function shouldShowBattleLoading(): boolean {
   return true;
 }
 
-function beginBattleWithLoading(run: () => void): void {
+// 2026/12/07 追加(ロード画面の見直し): 戦闘ローディングの文脈。
+// 行き先は今いるステージ名、豆知識は戦闘相手とステージの顔ぶれの種族を優先する。
+function battleLoadingOptions(enemy?: any): { destination?: string; tipContext: { kind: string; species: string[] } } {
+  const species: string[] = [];
+  const enemyTypes: any[] = Array.isArray((window as any).ENEMY_TYPES) ? (window as any).ENEMY_TYPES : [];
+  const pushSpecies = (idx: any) => {
+    const type = typeof idx === 'number' ? enemyTypes[idx] : null;
+    if (type && typeof type.name === 'string' && !species.includes(type.name)) species.push(type.name);
+  };
+  if (enemy) pushSpecies(enemy.enemyTypeIdx);
+  let destination: string | undefined;
+  let kind = 'battle';
+  if (enemy && enemy.isSeaEncounter) {
+    // 海戦: 行き先は海域名、豆知識は海と敵船の顔ぶれを優先する。
+    kind = 'sea';
+    if (Array.isArray(enemy.seaParty)) enemy.seaParty.forEach(pushSpecies);
+    if (typeof (window as any).getSailAreaName === 'function' && typeof enemy.seaAreaId === 'number') {
+      destination = (window as any).getSailAreaName(enemy.seaAreaId);
+    }
+  } else if (typeof (window as any).getStageLoadingInfo === 'function' && typeof currentStageNo === 'number') {
+    const info = (window as any).getStageLoadingInfo(currentStageNo);
+    if (info) {
+      if (typeof info.name === 'string' && info.name) destination = info.name;
+      if (Array.isArray(info.species)) info.species.forEach((name: string) => { if (!species.includes(name)) species.push(name); });
+    }
+  }
+  return { destination, tipContext: { kind, species } };
+}
+
+function beginBattleWithLoading(run: () => void, enemy?: any): void {
   const canShow = typeof window.showTransitionLoading === 'function';
   if (!shouldShowBattleLoading() || !canShow) { run(); return; }
-  const shownAt = performance.now();
-  window.showTransitionLoading('battle');
+  window.showTransitionLoading('battle', battleLoadingOptions(enemy));
   const finish = () => {
     try {
       run();
     } finally {
-      // 速く終わったときでもしきい値までは見せて、チラつきにしない
-      const elapsed = performance.now() - shownAt;
-      const wait = Math.max(0, BATTLE_LOADING_DELAY_MS - elapsed);
-      setTimeout(() => {
-        if (typeof window.hideTransitionLoading === 'function') window.hideTransitionLoading();
-      }, wait);
+      if (typeof window.hideTransitionLoading === 'function') window.hideTransitionLoading();
     }
   };
   if (typeof window.afterTwoFrames === 'function') window.afterTwoFrames(finish);
@@ -1112,14 +1135,16 @@ function startBattle(enemy: BattleEnemy): void {
           if (stageNo === 9 && typeof window.endStage9ParasiteScene === 'function') window.endStage9ParasiteScene();
           // 2026/12/03 追加(dc): 会話のあと、敵がほえて剣を振り上げる短い演出を入れてから
           // ローディングを挟んで戦闘開始。ボス導入の動画(登場→叫び→会話)とは別の、
-          // 戦闘直前の合図。startRound 自体は軽いので、ローディングは 300ms だけ見せて
-          // 合図→開始の流れを作る。
+          // 戦闘直前の合図。
+          // 2026/12/07 変更(ロード画面の見直し): ローディングの最低表示(戦闘 2600ms)を
+          // 見せてからラウンドを始める。非表示の開始と同時に startRound する。
           const startAfterRoar = () => {
-            if (typeof window.showTransitionLoading === 'function') window.showTransitionLoading('battle');
-            setTimeout(() => {
+            if (typeof window.showTransitionLoading === 'function' && typeof window.hideTransitionLoading === 'function') {
+              window.showTransitionLoading('battle', battleLoadingOptions(enemy));
+              window.hideTransitionLoading(() => startRound());
+            } else {
               startRound();
-              if (typeof window.hideTransitionLoading === 'function') window.hideTransitionLoading();
-            }, BATTLE_LOADING_BEAT_MS);
+            }
           };
           const introBossMesh = Array.isArray(window.enemyBattleModels) ? window.enemyBattleModels[0] : null;
           if (typeof window.playBattleStartRoar === 'function') {
@@ -1172,7 +1197,7 @@ function startBattle(enemy: BattleEnemy): void {
         } else {
           afterEntrance();
         }
-        });
+        }, enemy);
       } else {
         // 旧式の会話モーダルだけの流れ(現在は全ステージが新式のため、実質フォールバック)。
         triggerStoryBattleCutscene(stageNo, 'intro', (enemy as any).enemyTypeIdx);
@@ -1214,7 +1239,7 @@ function startBattle(enemy: BattleEnemy): void {
       startBattleTutorialPractice();
     });
   }
-  });
+  }, enemy);
 }
 
 /**

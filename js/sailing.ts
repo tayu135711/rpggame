@@ -550,6 +550,8 @@ function sailPickDriftRespawn(area: SailAreaDef, rand: () => number, tries = 8):
 /* ---------------------------------------------------------
    海の敵船 (2026/12/06 追加)
    海上に目に見える敵船が漂い、触れると通常戦闘が始まる。
+   2026/12/07 追加: プレイヤーの船を見つけると追いかけてくる
+   (自船より少し遅いので、全速で逃げれば振り切れる)。
    戦闘そのものは通常戦闘 (船バトルの大砲フェーズ等は復活させない)。
    敵の編成は既存種と既存のレベル式 (代表ステージ) の範囲で組む:
    敵の強さは種族の baseHp/atk で決まるため、海域のステージ帯に
@@ -622,6 +624,20 @@ const SAIL_ENEMY_SHIP_RADIUS = 4.2;
 const SAIL_ENEMY_SHIP_IMMUNITY_MS = 20000;
 /** 倒した敵船が再出現するまでの秒数 */
 const SAIL_ENEMY_SHIP_RESPAWN_SEC = 90;
+/** 敵船がプレイヤーの船を見つけて追跡を始める距離 (2026/12/07 追加) */
+const SAIL_ENEMY_SHIP_DETECT_RADIUS = 28;
+/** 追跡を諦めて巡回に戻る距離 (発見距離より大きくして、境界で出入りしない) */
+const SAIL_ENEMY_SHIP_GIVEUP_RADIUS = 44;
+/** 追跡速度 (自船の最高速度に対する割合)。全速で逃げれば振り切れる */
+const SAIL_ENEMY_SHIP_CHASE_SPEED_MULT = 0.82;
+/** 追跡時の旋回速度 (rad/秒)。急には曲がれないので、切り返しでも振り切れる */
+const SAIL_ENEMY_SHIP_CHASE_TURN_RATE = 1.7;
+/** 追跡速度の立ち上がりの時定数 (秒) */
+const SAIL_ENEMY_SHIP_CHASE_ACCEL_TAU = 0.9;
+/** 巡回へ戻るときの速度 */
+const SAIL_ENEMY_SHIP_RETURN_SPEED = 5.2;
+/** 敵船の船体半径 (陸地への押し出し用) */
+const SAIL_ENEMY_SHIP_HULL_RADIUS = 2.4;
 
 /**
  * 敵船の配置が航行の邪魔にならないか (港・ゲート・魚影・漂流物・岩礁・
@@ -672,6 +688,45 @@ function sailEnemyShipPatrolPos(def: SailEnemyShipDef, t: number): [number, numb
   // 進行方向 (円の接線)。atan2(dx, dz) 規約に合わせる
   const heading = Math.atan2(-Math.sin(a), Math.cos(a));
   return [x, z, heading];
+}
+
+/**
+ * 敵船の行動モードの遷移 (2026/12/07 追加・純粋関数)。
+ * patrol: 発見距離内で追跡へ / chase: 離れるか追跡不可で帰還へ /
+ * return: 巡回点へ着いたら巡回へ、再発見したら追跡へ。
+ * canChase は猶予中・戦闘中・モーダル中などで false になる。
+ */
+function sailEnemyShipNextMode(mode: string, distToPlayer: number, distToPatrol: number, canChase: boolean): string {
+  if (mode === 'patrol') {
+    return canChase && distToPlayer <= SAIL_ENEMY_SHIP_DETECT_RADIUS ? 'chase' : 'patrol';
+  }
+  if (mode === 'chase') {
+    return !canChase || distToPlayer > SAIL_ENEMY_SHIP_GIVEUP_RADIUS ? 'return' : 'chase';
+  }
+  if (mode === 'return') {
+    if (canChase && distToPlayer <= SAIL_ENEMY_SHIP_DETECT_RADIUS) return 'chase';
+    return distToPatrol <= 0.6 ? 'patrol' : 'return';
+  }
+  return mode;
+}
+
+/**
+ * 追跡速度 (自船の最高速度×天候倍率の82%)。
+ * 自船は最高速度×天候倍率×帆パーツ倍率で進むため、全速で逃げれば
+ * 必ず振り切れる (帆パーツが良いほど余裕が増える)。
+ */
+function sailEnemyShipChaseSpeed(weatherMult: number): number {
+  return SAIL_MAX_SPEED * weatherMult * SAIL_ENEMY_SHIP_CHASE_SPEED_MULT;
+}
+
+/**
+ * 目標へ舵を切って進む (純粋関数)。向きは旋回速度で制限する。
+ * 戻り値は [x, z, heading]。陸地への押し出しは呼び出し側で行う。
+ */
+function sailEnemyShipSteer(x: number, z: number, heading: number, tx: number, tz: number, speed: number, turnRate: number, dt: number): [number, number, number] {
+  const desired = Math.atan2(tx - x, tz - z);
+  const h = sailTurnToward(heading, desired, turnRate * dt);
+  return [x + Math.sin(h) * speed * dt, z + Math.cos(h) * speed * dt, h];
 }
 
 /* ---------------------------------------------------------
@@ -798,7 +853,7 @@ let sailBowFoamL: any = null;
 let sailBowFoamR: any = null;
 let sailSternFoam: any = null;
 /** 敵船の状態 (セーブには残さない、その航行かぎり) */
-type SailEnemyShipMode = 'patrol' | 'sinking' | 'leaving' | 'gone';
+type SailEnemyShipMode = 'patrol' | 'chase' | 'return' | 'sinking' | 'leaving' | 'gone';
 interface SailEnemyShipState {
   def: SailEnemyShipDef;
   mesh: any;
@@ -809,6 +864,7 @@ interface SailEnemyShipState {
   immunityUntil: number;   // 逃げた直後の猶予
   x: number; z: number; heading: number;
   patrolT: number;         // 巡回の時計 (止まっている間は進めない)
+  chaseSpeedNow: number;   // 追跡・帰還中の現在の速さ (加速の立ち上がり用)
   leaveHeading: number;    // 離脱 (捕獲勝利) の進路
   partyIdx: number[];      // 今の編成 (ENEMY_TYPES インデックス)
   labelKey: string;        // ラベル再生成の判定用
@@ -2100,7 +2156,7 @@ function buildSailAreaGroup(area: SailAreaDef): any {
     group.add(mesh);
     const state: SailEnemyShipState = {
       def, mesh, label: null, mode: 'patrol', modeAt: 0, respawnAt: 0,
-      immunityUntil: 0, x: def.x, z: def.z, heading: 0, patrolT: 0, leaveHeading: 0,
+      immunityUntil: 0, x: def.x, z: def.z, heading: 0, patrolT: 0, chaseSpeedNow: 0, leaveHeading: 0,
       partyIdx: sailPickSeaParty(area.id, Math.random), labelKey: '',
     };
     sailRefreshEnemyShipLabel(state);
@@ -2379,6 +2435,8 @@ function startSailing(): void {
     const now0 = performance.now();
     sailEnemyShips.forEach(s => {
       if (s.mode === 'gone' && now0 >= s.respawnAt) s.respawnAt = now0;
+      // 出航し直したら追跡は仕切り直す (巡回へ戻る動きから始める)
+      if (s.mode === 'chase') s.mode = 'return';
     });
   }
 
@@ -3015,24 +3073,67 @@ function sailUpdateEnemyShips(dt: number, now: number, holdPosition: boolean): v
   const bx = boat.position.x, bz = boat.position.z;
   for (const ship of sailEnemyShips) {
     if (ship.def.areaId !== sailCurrentAreaId) continue;
-    if (ship.mode === 'patrol') {
-      if (!holdPosition) ship.patrolT += dt;
-      const [x, z, heading] = sailEnemyShipPatrolPos(ship.def, ship.patrolT);
-      ship.x = x; ship.z = z; ship.heading = heading;
-      ship.mesh.position.set(x, Math.sin(sailTime * 1.15 + ship.def.phase) * 0.07, z);
+    if (ship.mode === 'patrol' || ship.mode === 'chase' || ship.mode === 'return') {
+      // 追跡してよい状態か (猶予中・戦闘中・遷移中・釣り中は追わない)。
+      // 接触で戦闘に入る条件もこれと同等 (2026/12/07 追跡追加)
+      const canChase = !holdPosition && !seaBattlePending && !seaBattleActive
+        && !sailTransitioning && seaFishState === 'idle' && now >= ship.immunityUntil;
+      // 巡回点 (追跡・帰還中は patrolT を止めるので、帰還先は離れた地点のまま)
+      const [px, pz] = sailEnemyShipPatrolPos(ship.def, ship.patrolT);
+      let dist = Math.hypot(bx - ship.x, bz - ship.z);
+      if (!holdPosition) {
+        const next = sailEnemyShipNextMode(ship.mode, dist, Math.hypot(px - ship.x, pz - ship.z), canChase);
+        if (next !== ship.mode) {
+          if (next === 'chase' && ship.mode === 'patrol') {
+            // 巡回の速さから滑らかに加速する
+            ship.chaseSpeedNow = ship.def.patrolR * ship.def.patrolSpeed;
+          }
+          ship.mode = next as SailEnemyShipMode;
+          ship.modeAt = now;
+        }
+      }
+      if (ship.mode === 'patrol') {
+        if (!holdPosition) ship.patrolT += dt;
+        const [x, z, heading] = sailEnemyShipPatrolPos(ship.def, ship.patrolT);
+        ship.x = x; ship.z = z; ship.heading = heading;
+        ship.chaseSpeedNow = 0;
+      } else if (!holdPosition) {
+        const weatherMult = typeof (window as any).getWeatherMoveSpeedMult === 'function'
+          ? (window as any).getWeatherMoveSpeedMult() : 1;
+        const targetSpeed = ship.mode === 'chase'
+          ? sailEnemyShipChaseSpeed(weatherMult) : SAIL_ENEMY_SHIP_RETURN_SPEED;
+        ship.chaseSpeedNow = sailApproachSpeed(ship.chaseSpeedNow, targetSpeed, SAIL_ENEMY_SHIP_CHASE_ACCEL_TAU, dt);
+        const tx = ship.mode === 'chase' ? bx : px;
+        const tz = ship.mode === 'chase' ? bz : pz;
+        let [nx, nz, nh] = sailEnemyShipSteer(ship.x, ship.z, ship.heading, tx, tz, ship.chaseSpeedNow, SAIL_ENEMY_SHIP_CHASE_TURN_RATE, dt);
+        // 陸地 (島・岩礁・閉じたゲート・拠点の島) には入らない。自船と同じ押し出しを使う
+        const obstacles: Array<{ x: number; z: number; r: number }> = [];
+        if (ship.def.areaId === 1) obstacles.push({ x: 0, z: 0, r: SAIL_HUB_KEEP_OUT });
+        SAIL_PORTS.filter(p => p.areaId === ship.def.areaId)
+          .forEach(p => obstacles.push({ x: p.x, z: p.z, r: p.landRadius }));
+        SAIL_ROCKS.filter(r => r.areaId === ship.def.areaId)
+          .forEach(r => obstacles.push({ x: r.x, z: r.z, r: r.r }));
+        SAIL_GATES.filter(gt => gt.areaId === ship.def.areaId && !sailIsAreaOpen(sailAreaById(gt.toAreaId)))
+          .forEach(gt => obstacles.push({ x: gt.x, z: gt.z, r: 5.0 }));
+        [nx, nz] = sailPushOutOfCircles(nx, nz, obstacles, SAIL_ENEMY_SHIP_HULL_RADIUS);
+        [nx, nz] = sailClampToArea(nx, nz, sailAreaById(ship.def.areaId));
+        ship.x = nx; ship.z = nz; ship.heading = nh;
+        if (ship.mode === 'return' && Math.hypot(px - ship.x, pz - ship.z) <= 0.6) {
+          ship.x = px; ship.z = pz;
+        }
+      }
+      ship.mesh.position.set(ship.x, Math.sin(sailTime * 1.15 + ship.def.phase) * 0.07, ship.z);
       ship.mesh.rotation.set(
         Math.sin(sailTime * 0.95 + ship.def.phase) * 0.02,
-        heading - Math.PI,
+        ship.heading - Math.PI,
         Math.sin(sailTime * 0.8 + ship.def.phase) * 0.035
       );
-      const dist = Math.hypot(bx - x, bz - z);
+      dist = Math.hypot(bx - ship.x, bz - ship.z);
       if (!sailSeenEnemyShipToast && dist < 30) {
         sailSeenEnemyShipToast = true;
         if (typeof showToast === 'function') showToast('⚠ てき船だ！ 近づくと 戦闘になるよ');
       }
-      const canEncounter = !holdPosition && !seaBattlePending && !seaBattleActive
-        && !sailTransitioning && seaFishState === 'idle' && now >= ship.immunityUntil;
-      if (canEncounter && dist <= SAIL_ENEMY_SHIP_RADIUS) {
+      if (canChase && dist <= SAIL_ENEMY_SHIP_RADIUS) {
         startSeaBattle(ship);
         return;
       }
@@ -3066,12 +3167,14 @@ function sailUpdateEnemyShips(dt: number, now: number, holdPosition: boolean): v
       if (now >= ship.respawnAt) {
         const area = sailAreaById(ship.def.areaId);
         const others = sailEnemyShips
-          .filter(s => s !== ship && s.def.areaId === ship.def.areaId && s.mode === 'patrol')
+          .filter(s => s !== ship && s.def.areaId === ship.def.areaId
+            && (s.mode === 'patrol' || s.mode === 'chase' || s.mode === 'return'))
           .map(s => ({ x: s.x, z: s.z }));
         const spot = sailPickEnemyShipRespawn(area, Math.random, bx, bz, others, { x: ship.def.x, z: ship.def.z });
         ship.def.x = spot.x;
         ship.def.z = spot.z;
         ship.patrolT = 0;
+        ship.chaseSpeedNow = 0;
         ship.partyIdx = sailPickSeaParty(ship.def.areaId, Math.random);
         sailRefreshEnemyShipLabel(ship);
         ship.mesh.rotation.set(0, 0, 0);
@@ -3429,7 +3532,8 @@ function updateSailing(dt: number): void {
     // 敵船 (2026/12/06): すり抜けないよう押し出す (接触距離4.2の方が先に効くので、
     // 実質は逃げた直後の猶予中と戦闘演出中の押し出しになる)
     sailEnemyShips.forEach(s => {
-      if (s.def.areaId === sailCurrentAreaId && s.mode === 'patrol') {
+      if (s.def.areaId === sailCurrentAreaId
+        && (s.mode === 'patrol' || s.mode === 'chase' || s.mode === 'return')) {
         obstacles.push({ x: s.x, z: s.z, r: 2.4 });
       }
     });
@@ -3678,10 +3782,13 @@ function sailUpdateHudLabel(bx: number, bz: number): void {
     SAIL_HOME_DOCK
   );
   if (guidance.arrived) sailChartTarget = null;
-  // 敵船が近いときは警告を添える (2026/12/06)
-  const enemyNear = sailEnemyShips.some(s => s.def.areaId === sailCurrentAreaId && s.mode === 'patrol'
+  // 敵船が近いときは警告を添える (2026/12/06)。追跡中はその旨を出す (2026/12/07)
+  const enemyChasing = sailEnemyShips.some(s => s.def.areaId === sailCurrentAreaId && s.mode === 'chase');
+  const enemyNear = sailEnemyShips.some(s => s.def.areaId === sailCurrentAreaId
+    && (s.mode === 'patrol' || s.mode === 'chase' || s.mode === 'return')
     && Math.hypot(bx - s.x, bz - s.z) < 32);
-  const enemyMark = enemyNear ? ' ・ ⚠ てき船が 近い！' : '';
+  const enemyMark = enemyChasing ? ' ・ ⚠ てき船が 追いかけてくる！'
+    : (enemyNear ? ' ・ ⚠ てき船が 近い！' : '');
   // 2026/12/06: 前方視界を塞がないよう、名前と距離だけの短い表示にする (敵船の警告は残す)
   label.textContent = `${guidance.text}${enemyMark}`;
 }

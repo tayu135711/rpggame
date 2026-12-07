@@ -92,7 +92,9 @@ try {
   // 起動: 会話ボックスはシーン非依存の固定UIなので、スクリプト読み込み後に
   // 実データ(STORY等)で showDialogue を駆動して検証する(3Dシーン起動は不要)。
   // タイトル画面はボックス(z70)より下(z20)だが、クリックの重なりを避けるため隠す。
-  await page.goto(BASE, { waitUntil: 'domcontentloaded', timeout: 600000 });
+  // 高負荷環境では domcontentloaded が10分以上来ないことがあるため commit で受け、
+  // 読み込み完了は下の evaluate ポーリング(waitFor)で判定する
+  await page.goto(BASE, { waitUntil: 'commit', timeout: 600000 });
   await waitFor(async () => await evT(() => (
     typeof showDialogue === 'function'
     && typeof window.advanceDialogue === 'function'

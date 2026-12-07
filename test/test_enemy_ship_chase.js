@@ -290,7 +290,8 @@ check('追跡モードが定義されている', /'patrol' \| 'chase' \| 'return
 check('更新処理が追跡・帰還を扱う',
   sailing.includes("ship.mode === 'patrol' || ship.mode === 'chase' || ship.mode === 'return'"));
 check('追跡中も接触で戦闘に入る (startSeaBattle へ接続)',
-  /if \(canChase && dist <= SAIL_ENEMY_SHIP_RADIUS\) \{\s*\n\s*startSeaBattle\(ship\);/.test(sailing));
+  /if \(canChase && dist <= shipRadius\) \{\s*\n\s*startSeaBattle\(ship\);/.test(sailing)
+  && /const shipRadius = ship\.def\.big \? SAIL_BIG_SHIP_RADIUS : SAIL_ENEMY_SHIP_RADIUS;/.test(sailing));
 check('HUDに追跡中の警告がある', sailing.includes('てき船が 追いかけてくる！'));
 check('自船の押し出しが追跡中の敵船にも効く',
   /s\.mode === 'patrol' \|\| s\.mode === 'chase' \|\| s\.mode === 'return'/.test(sailing));

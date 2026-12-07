@@ -46,7 +46,7 @@ const browser = await chromium.launch({
   ],
 });
 await mkdir(OUT, { recursive: true });
-const page = await browser.newPage({ viewport: { width: 844, height: 390 } });
+const page = await browser.newPage({ viewport: { width: 740, height: 360 } });
 // 外部フォントの取得待ちで起動が詰まらないよう遮断し、画質設定を軽く先行投入する
 // (e2e-gold-chest-overlap.mjs と同じ高負荷環境対策)
 await page.route('https://fonts.googleapis.com/**', (r) => r.abort());
@@ -54,7 +54,7 @@ await page.route('https://fonts.gstatic.com/**', (r) => r.abort());
 await page.addInitScript(() => {
   try {
     localStorage.setItem('capture-rpg-graphics-v1', JSON.stringify({
-      renderScale: '0.75', shadow: 'off', bloom: 'off', look: 'off', fpsLimit: 0,
+      renderScale: '0.5', shadow: 'off', bloom: 'off', look: 'off', fpsLimit: 15,
     }));
   } catch (e) { /* noop */ }
 });
@@ -127,6 +127,7 @@ await sleep(1000);
       dlg: typeof dialogueOpen !== 'undefined' ? dialogueOpen : false,
       island: typeof islandPlayer !== 'undefined' && !!islandPlayer,
     }));
+    if (!s) { await sleep(1000); continue; }
     if (s.dlg) { await ev(() => { if (typeof window.advanceDialogue === 'function') window.advanceDialogue(); }); await sleep(120); continue; }
     if (!s.cut && s.island && Date.now() - t0 > 5000) break;
     await sleep(400);
@@ -150,8 +151,17 @@ async function enterStage6(floorFn) {
   await sleep(800);
 }
 
+async function evRetry(fn, arg, tries = 8) {
+  for (let i = 0; i < tries; i++) {
+    const r = await ev(fn, arg);
+    if (r !== undefined) return r;
+    await sleep(2000);
+  }
+  return undefined;
+}
+
 async function getRiver() {
-  return ev(() => {
+  return evRetry(() => {
     const dbg = window.getSurpriseElementsDebug();
     return dbg.chocoRivers[0] || null;
   });
@@ -159,7 +169,7 @@ async function getRiver() {
 
 async function driftTest(river, offset, label) {
   // offset: 川の中心から流れと直角方向のずれ(壁際の帯は±1.3前後)
-  const start = await ev(({ river, offset }) => {
+  const start = await evRetry(({ river, offset }) => {
     const axisX = river.dirX !== 0;
     const x = axisX ? river.x : river.x + offset;
     const z = axisX ? river.z + offset : river.z;
@@ -167,14 +177,14 @@ async function driftTest(river, offset, label) {
     return { x, z };
   }, { river, offset });
   await sleep(3000);
-  const end = await ev(() => ({ x: window.player.position.x, z: window.player.position.z }));
+  const end = await evRetry(() => ({ x: window.player.position.x, z: window.player.position.z }));
   const moved = (end.x - start.x) * river.dirX + (end.z - start.z) * river.dirZ;
   check(label, moved > 2.5, `moved=${moved.toFixed(2)} start=(${start.x.toFixed(2)},${start.z.toFixed(2)}) end=(${end.x.toFixed(2)},${end.z.toFixed(2)})`);
   return end;
 }
 
 async function floodFill() {
-  return ev(() => {
+  return evRetry(() => {
     const g = (n) => { try { return (0, eval)(n); } catch { return undefined; } };
     const grid = g('currentMazeGrid');
     const cols = window.MAZE_COLS, rows = window.MAZE_ROWS, cell = window.CELL;
@@ -247,7 +257,7 @@ await driftTest(river1, 0, '1階: 川の中央でも流される');
 
 /* 正規ルート: 川の西側から歩いて橋を渡る(キーボード。東へはS+D) */
 {
-  const start = await ev(({ river }) => {
+  const start = await evRetry(({ river }) => {
     const x = river.minX - 1, z = river.z;
     window.player.position.set(x, 0, z);
     return { x, z };
@@ -257,8 +267,8 @@ await driftTest(river1, 0, '1階: 川の中央でも流される');
   await sleep(9000);
   await page.keyboard.up('d');
   await page.keyboard.up('s');
-  const end = await ev(() => ({ x: window.player.position.x, z: window.player.position.z }));
-  const bridgeX = await ev(() => (0, eval)('cellToWorldX')(6));
+  const end = await evRetry(() => ({ x: window.player.position.x, z: window.player.position.z }));
+  const bridgeX = await evRetry(() => (0, eval)('cellToWorldX')(6));
   check('1階: 川の西側から歩いて橋(列6)を渡れる', end.x > bridgeX, `start.x=${start.x.toFixed(2)} end=(${end.x.toFixed(2)},${end.z.toFixed(2)}) bridgeX=${bridgeX}`);
   await page.screenshot({ path: path.join(OUT, 'f1-after-crossing.png') });
   // 戻る: 西へはW+A
@@ -267,7 +277,7 @@ await driftTest(river1, 0, '1階: 川の中央でも流される');
   await sleep(9000);
   await page.keyboard.up('a');
   await page.keyboard.up('w');
-  const back = await ev(() => ({ x: window.player.position.x, z: window.player.position.z }));
+  const back = await evRetry(() => ({ x: window.player.position.x, z: window.player.position.z }));
   check('1階: 橋を渡った先から西側へ戻れる', back.x < bridgeX, `back=(${back.x.toFixed(2)},${back.z.toFixed(2)})`);
 }
 
@@ -276,7 +286,7 @@ await page.setViewportSize({ width: 1280, height: 720 });
 await ev(({ river }) => { window.player.position.set(river.x, 0, river.z - 1.3); }, { river: river1 });
 await sleep(2500);
 await page.screenshot({ path: path.join(OUT, 'f1-river-pc.png') });
-await page.setViewportSize({ width: 844, height: 390 });
+await page.setViewportSize({ width: 740, height: 360 });
 
 const ff1 = await floodFill();
 check('1階: 歩けないセルへの漏れがない', ff1.leakedCells.length === 0, JSON.stringify(ff1.leakedCells));

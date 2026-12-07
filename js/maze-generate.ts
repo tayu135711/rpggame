@@ -1814,7 +1814,13 @@ function updateSurpriseElements(dt: number): void {
       if (player) player.position.y = -Math.min(1, fs.t / PITFALL_FALL_MS) * 2.4;
       if (fs.t >= PITFALL_FALL_MS) {
         fs.phase = 'transitioning';
-        if (typeof (window as any).showTransitionLoading === 'function') (window as any).showTransitionLoading('fall');
+        if (typeof (window as any).showTransitionLoading === 'function') {
+          // 2026/12/07 追加(ロード画面の見直し): 落ちた先のステージ名だけ添える
+          // (豆知識は出さず、驚きの間を保つ)。
+          const fallInfo = (typeof (window as any).getStageLoadingInfo === 'function' && typeof currentStageNo === 'number')
+            ? (window as any).getStageLoadingInfo(currentStageNo) : null;
+          (window as any).showTransitionLoading('fall', fallInfo ? { destination: fallInfo.name } : undefined);
+        }
         if (typeof (window as any).afterTwoFrames === 'function') (window as any).afterTwoFrames(runPitfallTransition);
         else runPitfallTransition();
       }
@@ -6404,6 +6410,9 @@ function startTrainerBattle(t: MazeTrainer): void {
     isTrainerBattle: true,
     trainerKey: t.key,
     trainerName: t.def.name,
+    // 2026/12/07 追加: 開始演出のアイコン撮影に使う見た目(性別・服の色)
+    trainerGender: t.def.gender,
+    trainerPalette: t.def.palette,
     trainerWinLines: t.def.win,
     atkDebuffMult: 1, atkDebuffTurns: 0, bound: false,
   };
@@ -6523,6 +6532,12 @@ interface SpawnEnemyOptions {
   displayName?: string;
   eventGroupSize?: number;
   eventStoryKey?: string;
+  // 2026/12/07 追加(ステージ2もち兵隊): 衛兵ボス級でも逃走できるイベント敵。
+  // 逃走の可否だけを変え、ボス級の扱い(捕獲補正・演出)はそのままにする。
+  fleeableEvent?: boolean;
+  // 2026/12/07 追加(ステージ2もち兵隊): プレイヤーへ突進するイベント敵。
+  // 突進の開始は配置側が chargeToPlayer を立てて合図する(main.ts の敵AIが動かす)。
+  chargeEvent?: boolean;
 }
 
 /**
@@ -6561,16 +6576,16 @@ function weatherSubstituteEnemyPool(pool: number[]): number[] {
 }
 window.weatherSubstituteEnemyPool = weatherSubstituteEnemyPool;
 
-function spawnEnemy(x: number, z: number, allowedIndices: number[] = [0, 1, 2, 3, 4], opts: SpawnEnemyOptions = {}): void {
+function spawnEnemy(x: number, z: number, allowedIndices: number[] = [0, 1, 2, 3, 4], opts: SpawnEnemyOptions = {}): any {
   // 2026/12/03 追加(dk): 天気・時間帯による置き換え(守りボスは対象外)。
   // typeof ガード付き(テストで spawnEnemy だけ抜き出して動かす場合もあるため)。
   const spawnPool = opts.standGuard ? allowedIndices
     : ((typeof weatherSubstituteEnemyPool === 'function') ? weatherSubstituteEnemyPool(allowedIndices) : allowedIndices);
   const randIdx = spawnPool[Math.floor(Math.random() * spawnPool.length)];
-  if (randIdx === undefined) return;
+  if (randIdx === undefined) return null;
   const enemyTypes = window.ENEMY_TYPES || [];
   const baseType  = enemyTypes[randIdx];
-  if (!baseType) return;
+  if (!baseType) return null;
   const type = opts.displayName ? { ...baseType, name: opts.displayName } : baseType;
   const mesh  = type.build();
   const guardAccent = typeof window.getCharacterAccentColor === 'function' ? window.getCharacterAccentColor(type.element, 0xffbd5b) : 0xffbd5b;
@@ -6616,7 +6631,7 @@ function spawnEnemy(x: number, z: number, allowedIndices: number[] = [0, 1, 2, 3
   // 2026/12/02(タスクC): 雑魚のHPは ENEMY_HP_MULT(1.3倍)でまとめて調整する。ボスは
   // spawnBoss 側で BOSS_HP_MULT をかけた baseHp を持つので、ここは通らない。
   const fieldHp = (typeof window.scaleEnemyHp === 'function') ? window.scaleEnemyHp(type.baseHp) : type.baseHp;
-  enemies.push({
+  const spawnedEnemy: any = {
     mesh, type,
     hp: fieldHp, maxHp: fieldHp,
     alive: true,
@@ -6632,9 +6647,16 @@ function spawnEnemy(x: number, z: number, allowedIndices: number[] = [0, 1, 2, 3
     fleeSpeedMult,
     eventGroupSize: opts.eventGroupSize,
     eventStoryKey: opts.eventStoryKey,
+    // 2026/12/07 追加(ステージ2もち兵隊): 逃走できるイベント敵と突進イベントの印。
+    fleeableEvent: !!opts.fleeableEvent,
+    chargeEvent: !!opts.chargeEvent,
+    chargeToPlayer: false,
+    chargeStartedAt: 0,
     chaseSpeedMult,
     displayLevel: rollDisplayLevelForStage(currentStageNo, standGuard),
-  });
+  };
+  enemies.push(spawnedEnemy);
+  return spawnedEnemy;
 }
 
 function rollDisplayLevelForStage(stageNo: number | null | undefined, isBoss: boolean): number {
@@ -6784,6 +6806,9 @@ function spawnBoss(x: number, z: number, enemyTypeIdx: number = 1, boost?: { hpM
 --------------------------------------------------------- */
 function clearStageObjects(): void {
   if (typeof mazeSceneGeneration === 'number') { mazeSceneGeneration++; window.mazeSceneGeneration = mazeSceneGeneration; }
+  // 2026/12/07 追加(ステージ2もち兵隊): 突進イベントの入力ロックは場面切替で必ず解く
+  // (イベントの途中で場面が変わっても、移動できないまま残らないように)。
+  (window as any).fieldEventLock = false;
   if (typeof (window as any).disposeLateStageEventMechanic === 'function') (window as any).disposeLateStageEventMechanic();
   // 2026/12/03 追加(dh): 動くチョコ壁も片付ける
   if (typeof clearMovingChocolateWalls === 'function') clearMovingChocolateWalls();

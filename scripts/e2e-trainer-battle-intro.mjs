@@ -72,7 +72,7 @@ try {
     ],
   });
 
-  function evT(page, fn, arg, ms = 240000) {
+  function evT(page, fn, arg, ms = 90000) {
     return Promise.race([
       page.evaluate(fn, arg),
       sleep(ms).then(() => { throw new Error(`evaluate timeout (${ms}ms)`); }),
@@ -164,13 +164,17 @@ try {
   async function bootToStage2(page) {
     await page.route('https://fonts.googleapis.com/**', (r) => r.abort());
     await page.route('https://fonts.gstatic.com/**', (r) => r.abort());
-    await page.addInitScript(() => {
+    // 通しプレイ検証のエンディング到達セーブを仕込んで「つづきから」で島へ入る
+    // (はじめからの見た目選択・名前入力・オープニングを省き、高負荷環境でも短く起動する)
+    const seedSave = JSON.parse(fs.readFileSync(path.join(root, '..', 'playthrough-run', 'save-ending.json'), 'utf8'));
+    await page.addInitScript((seed) => {
       try {
         localStorage.setItem('capture-rpg-graphics-v1', JSON.stringify({
           renderScale: '0.75', shadow: 'off', bloom: 'off', look: 'off', fpsLimit: 0,
         }));
+        for (const [k, v] of Object.entries(seed)) localStorage.setItem(k, v);
       } catch (e) { /* noop */ }
-    });
+    }, seedSave);
     page.on('pageerror', (e) => log('pageerror: ' + e.message));
     page.on('console', (m) => { if (m.type() === 'error') log('console.error: ' + m.text().slice(0, 300)); });
     async function waitTitleReady() {
@@ -179,17 +183,14 @@ try {
       for (;;) {
         if (Date.now() - t0 > 1800000) throw new Error('タイトルが操作可能にならない');
         const s = await ev(page, () => {
-          const btn = document.getElementById('btn-title-new');
-          const title = document.getElementById('title-screen');
+          const btn = document.getElementById('btn-title-continue');
           return {
             btn: !!btn,
-            btnBox: !!btn && btn.getBoundingClientRect().width > 0,
-            titleDisplay: title ? getComputedStyle(title).display : null,
+            btnEnabled: !!btn && !btn.disabled && btn.getBoundingClientRect().width > 0,
             scripts: typeof showDialogue === 'function',
-            readyState: document.readyState,
           };
         }).catch(() => null);
-        if (s && s.btn && s.scripts) break;
+        if (s && s.btnEnabled && s.scripts) break;
         if (Date.now() - lastLog > 30000) {
           lastLog = Date.now();
           await log(`タイトル待ち: ${JSON.stringify(s)} (${Math.round((Date.now() - t0) / 1000)}s)`);
@@ -198,87 +199,43 @@ try {
       }
     }
     await page.goto(`http://127.0.0.1:${PORT}/`, { waitUntil: 'domcontentloaded', timeout: 600000 });
-    await log('goto完了、タイトル待ち1');
+    await log('goto完了、タイトル待ち');
     await waitTitleReady();
-    await log('タイトル到達1、セーブ消去');
-    await sleep(3000);
-    for (let i = 0; i < 10; i++) {
-      try { await ev(page, () => { localStorage.clear(); sessionStorage.clear(); }); break; }
-      catch (e) { await sleep(2000); }
-    }
-    for (let i = 0; i < 5; i++) {
-      try { await page.reload({ waitUntil: 'domcontentloaded', timeout: 120000 }); break; }
-      catch (e) { await log('reload再試行: ' + e.message); await sleep(3000); }
-    }
-    await log('リロード完了、タイトル待ち2');
-    await waitTitleReady();
-    await log('タイトル到達2、はじめから');
-    await ev(page, () => document.getElementById('btn-title-new').click());
-    for (let i = 0; i < 160; i++) {
-      const st = await ev(page, () => ({
-        confirm: window.confirmDialogOpen === true,
-        appearance: document.getElementById('appearance-modal')?.classList.contains('show'),
-      })).catch(() => ({}));
-      if (st.appearance) break;
-      if (st.confirm) { await ev(page, () => document.getElementById('btn-generic-confirm-yes').click()); break; }
-      await sleep(500);
-    }
-    {
-      const t0 = Date.now();
-      for (;;) {
-        if (Date.now() - t0 > 600000) throw new Error('見た目選択が出ない');
-        const ok = await ev(page, () => {
-          const b = document.getElementById('btn-appearance-start');
-          return !!b && b.getBoundingClientRect().width > 0;
-        }).catch(() => false);
-        if (ok) break;
-        await sleep(2000);
-      }
-    }
-    await ev(page, () => document.getElementById('btn-appearance-start').click());
-    await log('見た目選択を確定、島到達待ち');
+    await log('タイトル到達、つづきから');
+    await ev(page, () => document.getElementById('btn-title-continue').click());
     {
       const t0 = Date.now();
       let lastLog = 0;
       for (;;) {
         if (Date.now() - t0 > 1800000) throw new Error('島で動けるようにならない');
         if (Date.now() - lastLog > 30000) { lastLog = Date.now(); await log(`島到達待ち ${Math.round((Date.now() - t0) / 1000)}秒`); }
-        const s = await ev(page, () => ({
-          cut: typeof openingCutscenePlaying !== 'undefined' ? openingCutscenePlaying : null,
-          dlg: typeof dialogueOpen !== 'undefined' ? dialogueOpen : false,
-          island: typeof islandPlayer !== 'undefined' && !!islandPlayer,
-          overlay: (() => { const o = document.getElementById('island-overlay'); return !!o && o.style.display !== 'none'; })(),
-          nameModal: (() => { const el = document.getElementById('name-input-modal'); return !!el && (el.classList.contains('show') || getComputedStyle(el).display !== 'none'); })(),
-          confirm: window.confirmDialogOpen === true,
-          quiz: (() => { const q = document.getElementById('shrine-quiz-modal'); return !!q && getComputedStyle(q).display !== 'none'; })(),
-        })).catch(() => null);
+        const s = await ev(page, () => {
+          // 起動直後のお知らせ類は閉じて進める
+          const lb = document.getElementById('btn-login-bonus-close');
+          if (lb && lb.getBoundingClientRect().width > 0) lb.click();
+          const nb = document.getElementById('btn-notice-close') || document.getElementById('btn-title-notice-close');
+          if (nb && nb.getBoundingClientRect().width > 0) nb.click();
+          return {
+            dlg: typeof dialogueOpen !== 'undefined' ? dialogueOpen : false,
+            island: typeof islandPlayer !== 'undefined' && !!islandPlayer,
+            overlay: (() => { const o = document.getElementById('island-overlay'); return !!o && o.style.display !== 'none'; })(),
+            confirm: window.confirmDialogOpen === true,
+          };
+        }).catch(() => null);
         if (!s) { await sleep(500); continue; }
         if (s.confirm) { await ev(page, () => document.getElementById('btn-generic-confirm-yes')?.click()); await sleep(400); continue; }
-        if (s.quiz) {
-          await ev(page, () => {
-            const next = document.getElementById('btn-shrine-quiz-next');
-            if (next && next.style.display !== 'none') { next.click(); return; }
-            document.querySelector('#shrine-quiz-options button')?.click();
-          });
-          await sleep(400); continue;
-        }
-        if (s.nameModal) {
-          await ev(page, () => { const i = document.getElementById('player-name-input'); if (i) i.value = 'てすと'; document.getElementById('name-confirm-btn')?.click(); });
-          await sleep(400); continue;
-        }
         if (s.dlg) { await ev(page, () => { if (typeof window.advanceDialogue === 'function') window.advanceDialogue(); }); await sleep(150); continue; }
-        if (!s.cut && s.island && s.overlay) break;
+        if (s.island && s.overlay) break;
         await sleep(400);
       }
     }
-    await ev(page, () => { const b = document.getElementById('btn-login-bonus-close'); if (b) b.click(); });
     await drainDialogues(page, 60000);
     await log('島に到達、ステージ2へ');
     await ev(page, () => { if (typeof closeIslandOverlay === 'function') closeIslandOverlay(); window.reloadCurrentStage(2); });
     {
       const t0 = Date.now();
       let entered = false;
-      while (Date.now() - t0 < 300000) {
+      while (Date.now() - t0 < 600000) {
         const s = await ev(page, () => ({
           stageNo: typeof currentStageNo !== 'undefined' ? currentStageNo : null,
           player: typeof player !== 'undefined' && !!player,

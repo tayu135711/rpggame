@@ -875,14 +875,18 @@ for (const vp of VIEWPORTS) {
       /* E: 管理対象モーダルの開閉繰り返しで状態が壊れないこと */
       await comboTry('repeat', '組み合わせ: 開閉の繰り返し', async () => {
         const problems = [];
+        // 低フレームレート環境では固定待ちだと状態更新が間に合わないため、条件が満たされるまで待つ
+        const waitPred = async (cond) => {
+          let st = await page.evaluate(PRED);
+          for (let t = 0; t < 20 && !cond(st); t++) { await sleep(500); st = await page.evaluate(PRED); }
+          return st;
+        };
         for (let i = 0; i < 2; i++) {
           await menuClick('btn-open-cooking')(page);
-          await sleep(300);
-          const open = await page.evaluate(PRED);
+          const open = await waitPred((s) => s.anyManaged);
           if (!open.anyManaged) problems.push({ type: 'managed-set-not-registered', el: 'cooking-modal #' + i });
           await page.evaluate(() => { const b = document.getElementById('btn-cooking-close'); if (b) b.click(); });
-          await sleep(350);
-          const closed = await page.evaluate(PRED);
+          const closed = await waitPred((s) => !s.anyManaged && !s.island && !s.blocked);
           if (closed.anyManaged || closed.island || closed.blocked) problems.push({ type: 'managed-set-leak', el: 'cooking-modal #' + i });
         }
         return problems;

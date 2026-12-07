@@ -5832,12 +5832,16 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
 /* ステージ解放の演出 (2026/12/07 追加) */
 #stage-unlock-reveal-box {
   width: min(520px, calc(100vw - 24px));
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
   text-align: center;
 }
 #stage-unlock-reveal-canvas {
   display: block;
   width: 100%;
   aspect-ratio: 16 / 9;
+  /* スマホ横持ち (高さ390px) でもタイトル・本文・ボタンが収まるよう高さを抑える */
+  max-height: 44vh;
   border-radius: 12px;
   background: linear-gradient(180deg, #9fd4e8 0%, #2f7fb8 100%);
   margin: 6px 0 10px;

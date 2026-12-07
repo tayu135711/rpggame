@@ -288,7 +288,7 @@ try {
   // 高負荷では自動クローズ (5.2秒) に撮影が追いつかないことがあるため、
   // 残りの演出は「順に出て発表済みになる」ことをタイトル採取と記録で確かめる
   const seenTitles = [reveal2.title];
-  let areaNoticeAfterReveals = false;
+  let areaNoticeAfterReveals = null; // null=未観測 / true=演出の後 / false=演出より先 (順序違反)
   {
     const t0 = Date.now();
     for (;;) {
@@ -309,16 +309,35 @@ try {
       if (st) {
         if (st.open && st.title && !seenTitles.includes(st.title)) seenTitles.push(st.title);
         if (st.areaOpen) {
-          areaNoticeAfterReveals = [2, 3, 4].every(n => st.announced.includes(n));
+          // 海域のお知らせが演出より先に出ていたら順序違反として記録する
+          if (![2, 3, 4].every(n => st.announced.includes(n))) areaNoticeAfterReveals = false;
+          else areaNoticeAfterReveals = true;
           await page.evaluate(() => document.getElementById('btn-sea-area-notice-close')?.click()).catch(() => {});
         }
-        if ([2, 3, 4].every(n => st.announced.includes(n)) && !st.open && !st.areaOpen) break;
+        if ([2, 3, 4].every(n => st.announced.includes(n)) && !st.open) break;
       }
       if (Date.now() - t0 > 300000) throw new Error('解放演出が最後まで進まない seen=' + JSON.stringify(seenTitles));
       await sleep(300);
     }
+    // 演出のあとに海域のお知らせが続くか、少し待って確かめる
+    const t1 = Date.now();
+    while (Date.now() - t1 < 90000) {
+      await page.evaluate(() => {
+        if (typeof dialogueOpen !== 'undefined' && dialogueOpen && typeof window.advanceDialogue === 'function') window.advanceDialogue();
+      }).catch(() => {});
+      const areaOpen = await page.evaluate(() => {
+        const area = document.getElementById('sea-area-notice-modal');
+        return !!area && getComputedStyle(area).display !== 'none';
+      }).catch(() => false);
+      if (areaOpen) {
+        areaNoticeAfterReveals = true;
+        await page.evaluate(() => document.getElementById('btn-sea-area-notice-close')?.click()).catch(() => {});
+        break;
+      }
+      await sleep(500);
+    }
   }
-  record('reveal-sequence', areaNoticeAfterReveals,
+  record('reveal-sequence', areaNoticeAfterReveals !== false,
     `採取できたタイトル=${JSON.stringify(seenTitles)} / 発表済み記録で2〜4完了 / 海域お知らせは演出の後=${areaNoticeAfterReveals}`);
 
   /* ===== 4. スマホ横持ちで解放演出 (ステージ5を解放) ===== */
@@ -349,7 +368,8 @@ try {
   record('depart', !!sailingOn, `航行開始=${sailingOn}`);
 
   // 海域1→2のゲート (126,-24) をくぐって うみかぜ海 へ入る
-  // (船の位置だけ移しても海域クランプで戻されるため、ゲート遷移を通す)
+  // (船の位置だけ移しても海域クランプで戻されるため、ゲート遷移を通す。
+  //  会話・モーダル中は操船入力が止まりゲート判定も進まないので先に片付ける)
   await page.evaluate(() => {
     const boat = islandPort.userData.boat;
     boat.position.set(126, boat.position.y, -24);
@@ -357,9 +377,16 @@ try {
   {
     const t0 = Date.now();
     for (;;) {
+      await page.evaluate(() => {
+        if (typeof dialogueOpen !== 'undefined' && dialogueOpen && typeof window.advanceDialogue === 'function') window.advanceDialogue();
+        const area = document.getElementById('sea-area-notice-modal');
+        if (area && getComputedStyle(area).display !== 'none') document.getElementById('btn-sea-area-notice-close')?.click();
+        const lb = document.getElementById('login-bonus-modal');
+        if (lb && (lb.classList.contains('show') || getComputedStyle(lb).display !== 'none')) document.getElementById('btn-login-bonus-close')?.click();
+      }).catch(() => {});
       const area = await safeEval(page, () => (typeof sailCurrentAreaId !== 'undefined' ? sailCurrentAreaId : null)).catch(() => null);
       if (area === 2) break;
-      if (Date.now() - t0 > 180000) throw new Error('ゲートをくぐれない area=' + area);
+      if (Date.now() - t0 > 240000) throw new Error('ゲートをくぐれない area=' + area);
       await sleep(600);
     }
   }

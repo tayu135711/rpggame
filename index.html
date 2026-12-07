@@ -1101,6 +1101,20 @@
   <div id="ship-parts-box" class="modal-box tag-panel">
     <div class="modal-title display">⛵ 船のカスタマイズ</div>
     <div id="ship-parts-coins"></div>
+    <!-- 2026/12/07 刷新: 船のプレビューを中心に、部位スロットを船の周りに置く
+         (スライムもりもり3の船カスタマイズ画面の形を参考。素材は自前)。
+         スロット・性能・ひとこと・パーツ一覧は js/ship-parts.ts が描く。 -->
+    <div id="ship-parts-main">
+      <div id="ship-parts-stage">
+        <canvas id="ship-parts-preview-canvas" aria-hidden="true"></canvas>
+        <div id="ship-parts-preview-fallback" hidden>⛵</div>
+        <div id="ship-parts-slots"></div>
+      </div>
+      <div id="ship-parts-side">
+        <div id="ship-parts-perf"></div>
+        <div id="ship-parts-comment"></div>
+      </div>
+    </div>
     <div id="ship-parts-list"></div>
     <button class="btn" id="btn-ship-parts-close">とじる</button>
   </div>

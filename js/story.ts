@@ -302,9 +302,9 @@ function renderDialogueLineText(text: string, speaker: string): void {
  * @param lines - 会話行の配列または単一の会話行
  * @param onComplete - 全て表示し終えたら呼ばれるコールバック
  */
-/** 勝利リザルト(レベルアップのステータス)や進化演出を表示中か */
+/** 勝利リザルト(レベルアップのステータス)・進化演出・ステージクリア結果・金の宝箱の発表バナーを表示中か */
 function isBattleResultUiOpen(): boolean {
-  return ['battle-victory-modal', 'evolution-modal'].some(id => {
+  return ['battle-victory-modal', 'evolution-modal', 'stage-clear-modal', 'stage-clear-celebration', 'golden-chest-fx'].some(id => {
     const el = document.getElementById(id);
     if (!el) return false;
     // どちらも JS が style.display を 'flex' にして表示する(class で開くものは .show)
@@ -346,6 +346,10 @@ function showDialogue(lines: DialogueLine[] | DialogueLine, onComplete?: () => v
   }
   // 2026/10/20 追加: レベルアップのステータス画面(勝利リザルト)や進化演出を表示している間は、会話を始めない。
   // 会話は結果画面より手前(z-index 90 > 46)に出るため、始まると結果が隠れて、読む前に流れてしまっていた。閉じるまで待つ。
+  // 2026/12/07 追加(実機報告): ステージクリアの CLEAR!! 一幕と結果モーダルも同じ扱いにし、
+  // 店紹介などの帰還会話が結果ボタンを覆わないよう、結果を閉じてから会話を始める。
+  // 2026/12/07 追加(実機報告): 金の宝箱の発表バナーも同じ扱いにし、「宝箱をあけた！」の
+  // 会話がバナーを覆わないよう、発表が終わってから会話を始める (発表はバナー1つに絞る)。
   if (isBattleResultUiOpen()) {
     setTimeout(() => showDialogue(lines, onComplete), 300);
     return;
@@ -1778,7 +1782,7 @@ const STORY: Record<string, any> = {
     [{ name: 'ムキムキマン', text: 'タケオとは長い付き合いだ。あいつ、昔はもっとムキムキだったんだぜ？' }],
   ],
 
-  // 2026/12/04 追加(ed): 隠しNPC「きなこ」(きなこ餅)。島の東側、畑の近くのすみっこにいる。
+  // 2026/12/04 追加(ed): 隠しNPC「きなこ」(きなこ餅)。島の東側、丘の近くのすみっこにいる。
   // 初回は自己紹介と、贈り物のレシピ「きなこだんご」(解放は island-scene.ts の talkToKinako が行う)。
   // メタな言及は控えめに、「ずっと見守っていた」程度に留める。
   kinakoFirstMeet: [

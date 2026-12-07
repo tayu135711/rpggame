@@ -4678,7 +4678,7 @@ function maybeTriggerBossPhase2(e: BattleEnemy): void {
      行動できる仲間が0体になる使い方はしない(対象は「行動できる仲間が2体以上」
      いるときだけ。1人パーティでは使わない)。さらに、残りの仲間が全員倒れて
      行動できる者がいなくなった場合は、ラウンド開始時に腐敗を解く(startRound)。
-   使う形態: 仮の姿〜第3形態の全形態(ボスラッシュの のこりび菌王 も使う)。
+   使う形態: 仮の姿〜第3形態の全形態(のこりび菌王も使う)。
 --------------------------------------------------------- */
 const KIN_KING_ROT_ATK_BUFF = 1.3;
 (window as any).KIN_KING_ROT_ATK_BUFF = KIN_KING_ROT_ATK_BUFF;
@@ -4734,7 +4734,7 @@ function releaseKinKingRot(e: BattleEnemy): void {
 --------------------------------------------------------- */
 function isKinKingFormBattle(e: BattleEnemy): boolean {
   if (!e || !e.isBoss) return false;
-  if ((e as any).isBossRush || e.isExBoss) return false;
+  if (e.isExBoss) return false;
   if (typeof currentStageNo === 'undefined' || currentStageNo !== 17) return false;
   if (typeof currentMapMode === 'undefined' || currentMapMode !== 'bossArena') return false;
   const forms = (typeof window !== 'undefined' && Array.isArray((window as any).KIN_KING_FORM_TYPE_IDX))

@@ -1,27 +1,21 @@
 /*
-  test/test_trivia_duplicate.js — 捕獲時の豆知識の重複表示の回帰テスト (2026/12/04 追加)
+  test/test_trivia_duplicate.js — 捕獲時の豆知識・設定断片の表示場所の回帰テスト
 
-  症状 (ユーザーの実機スクショで確認):
-    大福おばけを捕獲した戦闘のあと、
-    1. 勝利リザルトに同じ豆知識のボックスが2つ並んだ
-       (同じ種族を1戦闘で2匹捕獲すると、匹数ぶん同じ行が積まれていた)。
-    2. 続く図鑑登録ポップアップでも同じ豆知識がもう一度出た
-       (リザルトとポップアップの二重表示)。
-
-  直し方:
-    - executeCapture: 同じ種族の豆知識は1戦闘で1行だけ積む
-      (pendingCaptureKnowledgeNames で種族ごとに重複を防ぐ)。
-    - showBattleVictoryResults: リザルトで見せた種族を
-      window.lastBattleKnowledgeShownNames に控える。
-    - showDexNewRegistration: 控えにある種族は豆知識を繰り返さない
-      (登録の知らせだけにする)。キューを出し終えたら控えを消すので、
-      合成など戦闘を経ない登録では従来どおり豆知識が出る。
+  2026/12/04 追加: 豆知識の重複表示(リザルトに2つ並ぶ・ポップアップでもう一度出る)を直した。
+  2026/12/07 変更(豆知識の表示場所): ユーザーの提案で、豆知識は捕獲の発表画面
+  (図鑑登録ポップアップ、キャラと名前が出る画面)で見せる形に戻した。
+  勝利リザルトでは豆知識を出さず、「この戦闘で新しく開いた設定断片」だけを知らせる。
+  新しく開いた断片は、戦闘開始時の解放状態との差分で拾う
+  (捕獲で開く分はポップアップ、レベル到達・倒すで開く分はリザルト、食べる分は食べた直後)。
 
   このテストは test_e2e_smoke.js と同じ jsdom 環境にゲーム全本を読み込み、
   実物の executeCapture / showBattleVictoryResults /
   showDexRegistrationQueueThen / showDexNewRegistration を駆動して、
-  豆知識が捕獲フロー全体で1回だけ描画されることを確認する。
-  周辺のタイマー・演出・コマンドUI再描画だけをスタブに差し替え、
+  - 豆知識が発表画面で1回だけ出ること(リザルトでは出ない)
+  - 捕獲で開いた設定断片が発表画面に出ること
+  - 倒して開いた設定断片(捕獲できないボス)がリザルトに出ること
+  - 食べて開く断片が差分で拾えること
+  を確認する。周辺のタイマー・演出・コマンドUI再描画だけをスタブに差し替え、
   捕獲判定・豆知識の生成・描画そのものは実物を使う。捕獲は
   Math.random を固定して必ず成功させる。
 */
@@ -36,30 +30,35 @@ const read = (p) => fs.readFileSync(path.join(repoRoot, p), 'utf8').replace(/\r\
 let passed = 0, failed = 0;
 function check(name, cond, detail) {
   if (cond) { passed++; console.log(`  [PASS] ${name}`); }
-  else { failed++; console.log(`  [FAIL] ${name}${detail !== undefined ? ' => ' + detail : ''}`); }
+  else { failed++; console.log(`  [FAIL] ${name}${detail !== undefined ? ' => ' + (typeof detail === 'function' ? detail() : detail) : ''}`); }
 }
 
 /* ================= 静的チェック: 配線が外れていないこと ================= */
-console.log('\n[static] 豆知識の重複防止の配線');
+console.log('\n[static] 豆知識・設定断片の表示場所の配線');
 {
   const cmd = read('js/battle-commands.ts');
   const bui = read('js/battle-ui.ts');
   const dex = read('js/island-dex.ts');
-  check('捕獲側: 種族名の控えリストが宣言されている',
-    /let pendingCaptureKnowledgeNames: string\[\] = \[\];/.test(cmd));
-  check('捕獲側: 同じ種族の豆知識は2回積まない (includes ガード + 両方 push)',
-    /if \(!pendingCaptureKnowledgeNames\.includes\(e\.type\.name\)\) \{\s*pendingCaptureKnowledgeNames\.push\(e\.type\.name\);\s*pendingCaptureKnowledge\.push\(line\);/.test(cmd));
-  check('戦闘開始時: 豆知識の保留と種族の控えが両方リセットされる',
-    /pendingCaptureKnowledge\.length = 0;[\s\S]{0,300}pendingCaptureKnowledgeNames\.length = 0;/.test(bui));
-  check('リザルト: 見せた種族を window.lastBattleKnowledgeShownNames に控える',
-    /\(window as any\)\.lastBattleKnowledgeShownNames = \(typeof pendingCaptureKnowledgeNames !== 'undefined'\) \? pendingCaptureKnowledgeNames\.slice\(\) : \[\];/.test(bui));
-  check('図鑑登録ポップアップ: 控えにある種族は豆知識を繰り返さない',
-    /knowledgeAlreadyShown/.test(dex) && /lastBattleKnowledgeShownNames/.test(dex)
-    && /knowledgeAlreadyShown \? '' : \(knowledgeLine/.test(dex));
-  check('図鑑登録ポップアップ: 中身が無いときは空の枠を隠す',
+  const lore = read('js/monster-lore.ts');
+  const stomach = read('js/stomach.ts');
+  check('捕獲側: リザルト向け豆知識の保留キューは廃止されている',
+    !/pendingCaptureKnowledge/.test(cmd) && !/pendingCaptureKnowledge/.test(bui));
+  check('戦闘開始時: 設定の解放状態を控える(差分検出の土台)',
+    /battleLoreSnapshot = \{\};/.test(bui) && /snapshotLoreUnlocks/.test(bui));
+  check('リザルト: 差分で新しく開いた断片を拾い、登録ポップアップ行きは残す',
+    /queueNewLoreUnlocks\(nm, battleLoreSnapshot\[nm\]\)/.test(bui) && /popupBoundNames/.test(bui));
+  check('リザルト: 豆知識そのものは描画しない',
+    !/getMonsterKnowledgeLine/.test(bui) && !/lastBattleKnowledgeShownNames/.test(bui));
+  check('発表画面: 豆知識を常に出す(「すでに見せた」控えで消さない)',
+    !/knowledgeAlreadyShown/.test(dex) && /getMonsterKnowledgeLine\(type\.name, 'dex'\)/.test(dex));
+  check('発表画面: 栄養の行と設定断片の欄がある',
+    /この子を食べると/.test(dex) && /dex-new-registration-lore/.test(dex) && /consumeLoreUnlocks\(type\.name\)/.test(dex));
+  check('発表画面: 中身が無いときは空の枠を隠す',
     /triviaEl\.style\.display = triviaEl\.textContent\.trim\(\) \? '' : 'none';/.test(dex));
-  check('図鑑登録キュー: 出し終えたら控えを消す (合成などの登録に影響させない)',
-    /if \(!queue\.length\) \{[\s\S]{0,240}?\(window as any\)\.lastBattleKnowledgeShownNames = \[\];/.test(dex));
+  check('設定側: 差分検出と知らせ待ちの仕組みがある',
+    /function snapshotLoreUnlocks/.test(lore) && /function queueNewLoreUnlocks/.test(lore) && /function consumeLoreUnlocks/.test(lore));
+  check('食べる場面: 記録の前後で差分を取り、開いた断片を知らせる',
+    /loreBeforeEat/.test(stomach) && /loreOpenedByEat/.test(stomach));
 }
 
 /* ================= 機能チェック: 実物を駆動する ================= */
@@ -171,15 +170,18 @@ async function waitFor(desc, cond, timeoutMs = 30000) {
 const countOccurrences = (text, marker) => (text || '').split(marker).length - 1;
 
 (async () => {
-  console.log('\n[functional] 捕獲フローで豆知識が1回だけ出ること');
+  console.log('\n[functional] 捕獲フローで豆知識と設定断片が出る場所');
   check('全スクリプトが読み込める', loadErrors.length === 0, loadErrors.join(' / '));
   await waitFor('ゲーム本体の関数がそろう',
-    `typeof executeCapture === 'function' && typeof showBattleVictoryResults === 'function' && typeof showDexRegistrationQueueThen === 'function' && typeof ENEMY_TYPES !== 'undefined'`);
+    `typeof executeCapture === 'function' && typeof showBattleVictoryResults === 'function' && typeof showDexRegistrationQueueThen === 'function' && typeof ENEMY_TYPES !== 'undefined' && typeof window.snapshotLoreUnlocks === 'function'`);
 
   const targetName = '大福おばけ';
   const captureLine = ev(`window.getMonsterKnowledgeLine(${JSON.stringify(targetName)}, 'capture')`);
   check('対象の種族に捕獲時の豆知識がある', typeof captureLine === 'string' && captureLine.length > 0, String(captureLine));
-  const marker = String(captureLine).split('。')[0]; // 例: 「豆知識: デンプンの老化」
+  const marker = String(captureLine).split('。')[0]; // 例: 「豆知識: 団子が固くなる理由」
+  const lore1 = ev(`window.getMonsterLore(${JSON.stringify(targetName)})[0]`);
+  check('対象の種族に設定断片の1つ目がある', typeof lore1 === 'string' && lore1.length > 0, String(lore1));
+  const lore1Marker = String(lore1).slice(0, 12);
 
   /* 周辺だけスタブに差し替える (捕獲・豆知識・描画は実物) */
   ev(`window.playBentoCaptureCinematic = async () => {};`);
@@ -190,6 +192,11 @@ const countOccurrences = (text, marker) => (text || '').split(marker).length - 1
   ev(`ENEMY_TYPES.find(t => t.name === ${JSON.stringify(targetName)})._dexIconUrl = 'data:,';`);
   ev(`if (typeof TRAINER !== 'undefined' && TRAINER) TRAINER._iconUrl = 'data:,';`);
 
+  /* 戦闘開始時の控えに相当する解放状態を、捕獲の前に取っておく */
+  ev(`battleLoreSnapshot = {}; battleLoreSnapshot[${JSON.stringify(targetName)}] = window.snapshotLoreUnlocks(${JSON.stringify(targetName)});`);
+  check('捕獲前は設定断片が開いていない',
+    ev(`window.getMonsterLoreState(${JSON.stringify(targetName)}).unlocks.every(u => !u)`));
+
   /* 同じ種族2匹の戦闘を用意して、実物の executeCapture で2匹とも捕獲する */
   ev(`(() => {
     const type = ENEMY_TYPES.find(t => t.name === ${JSON.stringify(targetName)});
@@ -199,53 +206,94 @@ const countOccurrences = (text, marker) => (text || '').split(marker).length - 1
   })()`);
   await ev(`executeCapture()`);
   check('1匹目の捕獲で保留が積まれる',
-    ev(`pendingRecruits.length === 1 && pendingCaptureKnowledge.length === 1`),
-    () => `recruits=${ev('pendingRecruits.length')} knowledge=${ev('pendingCaptureKnowledge.length')}`);
+    ev(`pendingRecruits.length === 1`),
+    () => `recruits=${ev('pendingRecruits.length')}`);
   await ev(`executeCapture()`);
   check('2匹とも捕獲できている (保留の仲間は2匹)',
     ev(`pendingRecruits.length === 2`), () => `recruits=${ev('pendingRecruits.length')}`);
-  check('同じ種族の豆知識は1行だけ (匹数ぶん積まれない)',
-    ev(`pendingCaptureKnowledge.length === 1 && pendingCaptureKnowledgeNames.length === 1 && pendingCaptureKnowledgeNames[0] === ${JSON.stringify(targetName)}`),
-    () => `knowledge=${ev('pendingCaptureKnowledge.length')} names=${ev('JSON.stringify(pendingCaptureKnowledgeNames)')}`);
   check('図鑑の新規登録キューには種族が1つだけ入る',
     ev(`pendingDexNewRegistrations.length === 1`),
     () => `queue=${ev('pendingDexNewRegistrations.length')}`);
+  check('捕獲で設定断片の1つ目が開いた状態になる',
+    ev(`window.getMonsterLoreState(${JSON.stringify(targetName)}).unlocks[0] === true`));
   ev(`battleState = null;`);
 
-  /* 勝利リザルト (実物): 豆知識ボックスは1つだけ */
+  /* 勝利リザルト (実物): 豆知識は出ず、登録ポップアップ行きの断片は控えたまま */
   ev(`showBattleVictoryResults(() => {});`);
   const knowledgeEl = document.getElementById('battle-victory-knowledge');
-  check('リザルトに豆知識ボックスが1つだけ描画される',
-    knowledgeEl.querySelectorAll('.battle-victory-knowledge-line').length === 1,
-    () => `lines=${knowledgeEl.querySelectorAll('.battle-victory-knowledge-line').length}`);
-  check('リザルト内の豆知識の出現は1回だけ',
-    countOccurrences(knowledgeEl.textContent, marker) === 1,
-    () => `count=${countOccurrences(knowledgeEl.textContent, marker)}`);
-  check('栄養の説明 (この子を食べると…) は残っている',
-    /この子を食べると/.test(knowledgeEl.textContent));
-  check('見せた種族が控えに残る',
-    ev(`Array.isArray(window.lastBattleKnowledgeShownNames) && window.lastBattleKnowledgeShownNames.length === 1 && window.lastBattleKnowledgeShownNames[0] === ${JSON.stringify(targetName)}`),
-    () => JSON.stringify(ev(`window.lastBattleKnowledgeShownNames`)));
+  check('リザルトに豆知識は出ない',
+    countOccurrences(knowledgeEl.textContent, marker) === 0,
+    () => `text=${knowledgeEl.textContent.trim().slice(0, 60)}`);
+  check('リザルトに栄養の行も出ない (発表画面へ移った)',
+    !/この子を食べると/.test(knowledgeEl.textContent));
+  check('捕獲で開いた断片はポップアップ行きとして控えられている',
+    ev(`window.peekLoreUnlocks().some(u => u.name === ${JSON.stringify(targetName)} && u.tier === 0)`),
+    () => JSON.stringify(ev(`window.peekLoreUnlocks()`)));
 
-  /* 図鑑登録ポップアップ (実物のキュー経由): 同じ豆知識は繰り返さない */
+  /* 図鑑登録ポップアップ (実物のキュー経由): 豆知識と設定断片が出る */
   ev(`showDexRegistrationQueueThen(() => {});`);
   const regEl = document.getElementById('dex-new-registration');
   const triviaEl = document.getElementById('dex-new-registration-trivia');
+  const loreEl = document.getElementById('dex-new-registration-lore');
   check('登録ポップアップが表示される', regEl.style.display === 'flex', () => `display=${regEl.style.display}`);
-  check('登録ポップアップで豆知識を繰り返さない',
-    countOccurrences(triviaEl.textContent, marker) === 0,
-    () => `trivia=${triviaEl.textContent.trim().slice(0, 60)}`);
+  check('発表画面に豆知識が1回だけ出る',
+    countOccurrences(triviaEl.textContent, marker) === 1,
+    () => `trivia=${triviaEl.textContent.trim().slice(0, 80)}`);
+  check('発表画面に栄養の行が出る',
+    /この子を食べると/.test(triviaEl.textContent),
+    () => `trivia=${triviaEl.textContent.trim().slice(0, 80)}`);
+  check('発表画面に新しく開いた設定断片が出る',
+    !!loreEl && loreEl.style.display !== 'none' && loreEl.textContent.includes(lore1Marker),
+    () => `lore=${loreEl ? loreEl.textContent.trim().slice(0, 80) : '(なし)'}`);
+  check('発表画面で控えが消費される',
+    ev(`!window.peekLoreUnlocks().some(u => u.name === ${JSON.stringify(targetName)})`),
+    () => JSON.stringify(ev(`window.peekLoreUnlocks()`)));
   document.getElementById('btn-dex-new-registration-close').click();
-  check('キューを出し終えたら控えが消える',
-    ev(`Array.isArray(window.lastBattleKnowledgeShownNames) && window.lastBattleKnowledgeShownNames.length === 0`),
-    () => JSON.stringify(ev(`window.lastBattleKnowledgeShownNames`)));
 
-  /* 戦闘を経ない登録 (合成など) では、従来どおり豆知識が出る */
+  /* 戦闘を経ない登録 (合成など) でも、発表画面に豆知識が出る */
   ev(`showDexNewRegistration(ENEMY_TYPES.find(t => t.name === ${JSON.stringify(targetName)}));`);
-  check('戦闘を経ない登録では豆知識が出る',
+  check('戦闘を経ない登録でも豆知識が出る',
     countOccurrences(triviaEl.textContent, marker) === 1 && triviaEl.style.display !== 'none',
     () => `trivia=${triviaEl.textContent.trim().slice(0, 60)}`);
   document.getElementById('btn-dex-new-registration-close').click();
+
+  /* 倒して開く断片 (捕獲できない種族) はリザルトに出る */
+  const bossName = '水しぶきの分身';
+  const bossLore1 = ev(`window.getMonsterLore(${JSON.stringify(bossName)})[0]`);
+  const bossMarker = String(bossLore1).slice(0, 12);
+  ev(`battleLoreSnapshot = {}; battleLoreSnapshot[${JSON.stringify(bossName)}] = window.snapshotLoreUnlocks(${JSON.stringify(bossName)});`);
+  check('倒す前はその種族の設定断片が開いていない',
+    ev(`window.getMonsterLoreState(${JSON.stringify(bossName)}).unlocks[0] === false`));
+  ev(`openedChestIds.add('stage-cleared:5');`);
+  ev(`showBattleVictoryResults(() => {});`);
+  check('倒して開いた断片がリザルトに出る',
+    knowledgeEl.textContent.includes(bossMarker) && /設定が開いた/.test(knowledgeEl.textContent),
+    () => `text=${knowledgeEl.textContent.trim().slice(0, 80)}`);
+  check('リザルトで控えが消費される',
+    ev(`!window.peekLoreUnlocks().some(u => u.name === ${JSON.stringify(bossName)})`),
+    () => JSON.stringify(ev(`window.peekLoreUnlocks()`)));
+
+  /* 食べて開く断片 (4つ目) は差分で拾える */
+  const eatBefore = ev(`window.snapshotLoreUnlocks(${JSON.stringify(targetName)})`);
+  check('食べる前は4つ目の断片が閉じている',
+    ev(`window.getMonsterLoreState(${JSON.stringify(targetName)}).unlocks[3] === false`));
+  ev(`window.markMonsterEaten(${JSON.stringify(targetName)});`);
+  ev(`window.queueNewLoreUnlocks(${JSON.stringify(targetName)}, ${JSON.stringify(eatBefore)});`);
+  check('食べると4つ目の断片が知らせ待ちに入る',
+    ev(`window.peekLoreUnlocks().some(u => u.name === ${JSON.stringify(targetName)} && u.tier === 3)`),
+    () => JSON.stringify(ev(`window.peekLoreUnlocks()`)));
+  ev(`window.consumeLoreUnlocks();`);
+
+  /* レベル到達で開く断片 (2つ目・3つ目) も差分で拾える */
+  const lvBefore = ev(`window.snapshotLoreUnlocks(${JSON.stringify(targetName)})`);
+  ev(`window.recordLoreMaxLevel(${JSON.stringify(targetName)}, 30);`);
+  ev(`window.queueNewLoreUnlocks(${JSON.stringify(targetName)}, ${JSON.stringify(lvBefore)});`);
+  check('Lv30到達で2つ目と3つ目の断片が知らせ待ちに入る',
+    ev(`window.peekLoreUnlocks().filter(u => u.name === ${JSON.stringify(targetName)}).map(u => u.tier).sort().join(',') === '1,2'`),
+    () => JSON.stringify(ev(`window.peekLoreUnlocks()`)));
+  ev(`window.consumeLoreUnlocks();`);
+  check('同じ差分をもう一度取っても二重に積まれない',
+    ev(`(window.queueNewLoreUnlocks(${JSON.stringify(targetName)}, window.snapshotLoreUnlocks(${JSON.stringify(targetName)})), window.peekLoreUnlocks().length === 0)`));
 
   console.log(`\n[trivia-duplicate] ${passed} passed / ${failed} failed`);
   process.exit(failed ? 1 : 0);

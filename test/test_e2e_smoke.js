@@ -281,6 +281,13 @@ async function pumpBattleModals(opts = {}) {
     const btn = document.getElementById('btn-daily-notice-ok');
     if (btn) { btn.click(); await sleep(120); return true; }
   }
+  // 2026/12/07 追加(海域解放の目印): 新しい海域が開いたお知らせも島で出る。
+  // 閉じてから出発するのが実プレイの動き。
+  const seaNotice = document.getElementById('sea-area-notice-modal');
+  if (seaNotice && seaNotice.style.display === 'flex') {
+    const btn = document.getElementById('btn-sea-area-notice-close');
+    if (btn) { btn.click(); await sleep(120); return true; }
+  }
   // ボス報酬の宝箱→戦利品リビール→ステージクリア画面(閉じると帰還タイマーが再予約される)
   const lootReveal = document.getElementById('loot-reveal-modal');
   if (lootReveal && lootReveal.style.display === 'flex') {
@@ -859,7 +866,7 @@ async function driveBattle(plan, timeoutMs = 300000) {
         eatAnim: typeof islandPlayerEatAnimation !== 'undefined' ? !!islandPlayerEatAnimation : '(不明)',
         cookingAnim: typeof islandPlayerCookingAnimation !== 'undefined' ? !!islandPlayerCookingAnimation : '(不明)',
         fishingState: typeof fishingState !== 'undefined' ? fishingState : '(不明)',
-        extraModals: (() => { const o = {}; ['todo-modal','fusion-reveal-modal','shop-quiz-modal','stage-select-screen','ex-stage-select-screen','shop-screen','diamond-shop-screen','fusion-shop-screen','boss-rush-modal'].forEach(id => { const e = document.getElementById(id); if (e) o[id] = e.style.display; }); o['menu-dropdown-open'] = !!document.getElementById('island-menu-dropdown-panel')?.classList.contains('open'); o['audio-settings-show'] = !!document.getElementById('audio-settings-modal')?.classList.contains('show'); o['decorationPreview'] = typeof decorationPreviewActive !== 'undefined' ? decorationPreviewActive : '(不明)'; o['decorationPicker'] = typeof decorationPickerOpen !== 'undefined' ? decorationPickerOpen : '(不明)'; o['fishingStartConfirm'] = typeof fishingStartConfirmOpen !== 'undefined' ? fishingStartConfirmOpen : '(不明)'; return o; })(),
+        extraModals: (() => { const o = {}; ['todo-modal','fusion-reveal-modal','shop-quiz-modal','stage-select-screen','ex-stage-select-screen','shop-screen','diamond-shop-screen','fusion-shop-screen'].forEach(id => { const e = document.getElementById(id); if (e) o[id] = e.style.display; }); o['menu-dropdown-open'] = !!document.getElementById('island-menu-dropdown-panel')?.classList.contains('open'); o['audio-settings-show'] = !!document.getElementById('audio-settings-modal')?.classList.contains('show'); o['decorationPreview'] = typeof decorationPreviewActive !== 'undefined' ? decorationPreviewActive : '(不明)'; o['decorationPicker'] = typeof decorationPickerOpen !== 'undefined' ? decorationPickerOpen : '(不明)'; o['fishingStartConfirm'] = typeof fishingStartConfirmOpen !== 'undefined' ? fishingStartConfirmOpen : '(不明)'; return o; })(),
         metTakeo: typeof storyFlags !== 'undefined' ? !!storyFlags.metTakeo : '(不明)',
         playerPos: typeof islandPlayer !== 'undefined' ? [Math.round(islandPlayer.position.x * 10) / 10, Math.round(islandPlayer.position.z * 10) / 10] : '(不明)',
         portPos: typeof PORT_POS !== 'undefined' ? [PORT_POS.x, PORT_POS.z] : '(不明)',

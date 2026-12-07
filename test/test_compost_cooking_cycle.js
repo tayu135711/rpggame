@@ -1,4 +1,4 @@
-// 堆肥C(肥料の種類で育つ作物が変わる)＋料理C(材料の組み合わせで作る)のテスト (2026/12/03 追加 cs)
+// 素材ストック＋料理C(材料の組み合わせで作る)のテスト (2026/12/06 作り直し: 畑削除に伴う追随)
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
@@ -9,7 +9,6 @@ const compostSource = fs.readFileSync(path.join(root, 'js', 'island-compost.ts')
 const lifeSource = fs.readFileSync(path.join(root, 'js', 'island-life.ts'), 'utf8');
 const css = fs.readFileSync(path.join(root, 'css', 'style.css'), 'utf8');
 const packageJson = fs.readFileSync(path.join(root, 'package.json'), 'utf8');
-const festivalSource = fs.readFileSync(path.join(root, 'js', 'festival-stage.ts'), 'utf8');
 const eventSource = fs.readFileSync(path.join(root, 'js', 'event-stage.ts'), 'utf8');
 
 let passed = 0;
@@ -54,124 +53,68 @@ const makeElement = () => {
   };
 };
 
-// ---------- 堆肥C: 畑の vm ----------
-const compostElements = new Map();
-const compostSelectorElements = new Map();
+// ---------- 素材ストックの vm ----------
 const compostContext = {
   THREE: {
     Group, Mesh, MeshStandardMaterial: class {}, SphereGeometry: Geometry, ConeGeometry: Geometry, CylinderGeometry: Geometry,
   },
   islandScene: { add() {} },
   document: {
-    getElementById(id) {
-      if (!compostElements.has(id)) compostElements.set(id, makeElement());
-      return compostElements.get(id);
-    },
-    querySelector(selector) {
-      if (!compostSelectorElements.has(selector)) compostSelectorElements.set(selector, makeElement());
-      return compostSelectorElements.get(selector);
-    },
+    getElementById() { return makeElement(); },
+    querySelector() { return makeElement(); },
   },
   window: { setTimeout() { return 1; }, clearTimeout() {} },
-  playScreenTransition(scene, enter) { enter(); },
-  box: [],
-  party: [],
-  FRESHNESS_STATUS: { SPOILED: 'SPOILED' },
-  isFreshnessTarget: fighter => !!fighter.freshnessTarget,
-  getDeadlineType: fighter => fighter.deadlineType,
-  getFreshnessStatus: fighter => fighter.status,
-  openConfirmDialog: (opts) => { if (opts && typeof opts.onYes === 'function') opts.onYes(); },
   showToast() {},
-  renderBoxRoster() {},
   saveGame: () => true,
-  SFX: { save() {}, coin() {} },
-  fishStock: [],
-  getFishFreshnessStatus: f => f.status,
-  consumeOneFish: (mode, kind) => {
-    const i = compostContext.fishStock.findIndex(f => f.status === kind);
-    if (i < 0) return null;
-    return compostContext.fishStock.splice(i, 1)[0];
-  },
 };
 vm.createContext(compostContext);
 vm.runInContext(transformSync('island-compost.ts', compostSource).code, compostContext);
 const compost = (expr) => vm.runInContext(expr, compostContext);
 
-// (1) 肥料の種類で育つ作物が変わる
-compostContext.fishStock = [
-  { name: 'アジ', status: 'SPOILED' }, { name: 'イワシ', status: 'SPOILED' }, { name: 'サバ', status: 'SPOILED' },
-];
-compost(`restoreCompostSaveState({ growth: 0, berries: 3, nuts: 3 })`);
-compost(`restoreFieldSaveState({ crop: null, vegetable: 0, herb: 0 })`);
-compost(`plantFieldCrop('vegetable')`);
-compost(`addFieldFertilizer('fish')`);
-check('魚の肥料は やさいに合うので たい肥+2',
+// (1) 素材を付与できて、丘の成長は増えない
+compost(`restoreCompostSaveState({ growth: 2, berries: 3, nuts: 3 })`);
+compost(`restoreFieldSaveState({ vegetable: 0, herb: 0, melon: 0 })`);
+compost(`grantFieldHarvest('vegetable', 3)`);
+compost(`grantFieldHarvest('herb', 2)`);
+compost(`grantFieldHarvest('melon', 1)`);
+check('素材を付与できる(やさい・ハーブ・星くずメロン)',
+  compost(`getFieldSaveState().vegetable`) === 3 && compost(`getFieldSaveState().herb`) === 2
+  && compost(`getFieldSaveState().melon`) === 1);
+check('素材の付与で丘の成長は増えない(段階は固定)',
   compost(`getCompostSaveState().growth`) === 2);
-compost(`addFieldFertilizer('berry')`);
-check('合わない肥料(野いちご→やさい)は たい肥+1',
-  compost(`getCompostSaveState().growth`) === 3);
-compost(`harvestFieldCrop()`);
-check('合う肥料で早く育った やさいを収穫できる',
-  compost(`getFieldSaveState().vegetable`) === 3 && compost(`getCompostSaveState().growth`) === 0);
-compost(`plantFieldCrop('herb')`);
-compost(`addFieldFertilizer('berry')`);
-check('野いちごの肥料は ハーブに合うので たい肥+2',
-  compost(`getCompostSaveState().growth`) === 2);
-compost(`addFieldFertilizer('fish')`);
-check('合わない肥料(魚→ハーブ)は たい肥+1',
-  compost(`getCompostSaveState().growth`) === 3);
-compost(`restoreCompostSaveState({ growth: 0, berries: 0, nuts: 3 })`);
-compost(`restoreFieldSaveState({ crop: null, vegetable: 0, herb: 0 })`);
-compost(`plantFieldCrop('nuts')`);
-compost(`addFieldFertilizer('nuts')`);
-check('木の実の肥料は 木の実に合うので たい肥+2、木の実を1こ使う',
-  compost(`getCompostSaveState().growth`) === 2 && compost(`getCompostSaveState().nuts`) === 2);
-check('畑モーダルに肥料の相性と入れた肥料の数が表示される', (() => {
-  compost(`renderFieldModal()`);
-  const html = compostElements.get('field-fertilizer').innerHTML;
-  return html.includes('育ちやすい') && html.includes('木の実') && html.includes('いま入れた肥料');
-})());
+check('0以下の付与は無視される',
+  (compost(`grantFieldHarvest('vegetable', 0)`), compost(`grantFieldHarvest('vegetable', -2)`),
+    compost(`getFieldSaveState().vegetable`) === 3));
 
-// 期限切れの仲間を肥料にできる(おすそわけとは別ルート)
-compost(`restoreCompostSaveState({ growth: 1, berries: 0, nuts: 0 })`);
-compostContext.box.push({ name: 'くされかけの仲間', freshnessTarget: true, deadlineType: 'use', status: 'SPOILED' });
-compost(`addFieldCompanionFertilizer(0)`);
-check('期限切れの仲間を肥料にすると たい肥+2、仲間はボックスからいなくなる',
-  compost(`getCompostSaveState().growth`) === 3 && compostContext.box.length === 0
-  && compost(`getCompostSaveState().berries`) === 1);
-compostContext.box.push({ name: '元気な仲間', freshnessTarget: true, deadlineType: 'use', status: 'FRESH' });
-compost(`addFieldCompanionFertilizer(0)`);
-check('期限切れでない仲間は肥料にできない',
-  compost(`getCompostSaveState().growth`) === 3 && compostContext.box.length === 1);
-
-// (2) 収穫物が料理の材料として使える
-compost(`restoreFieldSaveState({ crop: null, vegetable: 3, herb: 2 })`);
-check('収穫した やさいを材料として1つ使える',
+// (2) 素材が料理の材料として使える
+check('やさいを材料として1つ使える',
   compost(`consumeFieldHarvest('vegetable')`) === true && compost(`getFieldSaveState().vegetable`) === 2);
 check('在庫が0の材料は使えない',
   compost(`consumeFieldHarvest('vegetable')`) === true && compost(`consumeFieldHarvest('vegetable')`) === true
   && compost(`consumeFieldHarvest('vegetable')`) === false && compost(`getFieldSaveState().vegetable`) === 0);
+check('木の実の材料は木の実の財布から引かれる',
+  compost(`consumeFieldHarvest('nuts')`) === true && compost(`getCompostSaveState().nuts`) === 2);
 
-// (6) 畑・材料の在庫のセーブ・復元と旧セーブ互換
-compost(`restoreFieldSaveState({ crop: 'nuts', vegetable: 5, herb: 2 })`);
-check('畑の状態をセーブ・復元できる(形は変わらない)',
-  JSON.stringify(compost(`getFieldSaveState()`)) === JSON.stringify({ crop: 'nuts', vegetable: 5, herb: 2, melon: 0 }));
+// (3) 素材の在庫のセーブ・復元と旧セーブ互換
+compost(`restoreFieldSaveState({ crop: 'nuts', vegetable: 5, herb: 2, melon: 1 })`);
+check('素材の状態をセーブ・復元できる(旧cropは読み捨て)',
+  JSON.stringify(compost(`getFieldSaveState()`)) === JSON.stringify({ vegetable: 5, herb: 2, melon: 1 }));
 compost(`restoreFieldSaveState({})`);
-check('畑の項目が無い旧セーブでも初期値で復元できる',
-  JSON.stringify(compost(`getFieldSaveState()`)) === JSON.stringify({ crop: null, vegetable: 0, herb: 0, melon: 0 }));
+check('素材の項目が無い旧セーブでも初期値で復元できる',
+  JSON.stringify(compost(`getFieldSaveState()`)) === JSON.stringify({ vegetable: 0, herb: 0, melon: 0 }));
 
-// (7) おまつりの「おすそわけ」とオアシスの交換が壊れていない
-// 2026/12/03 変更(小バグ・整理): 旧 compostBoxMember(+1ルート)は削除。肥料にする経路は
-// 畑モーダルの addFieldCompanionFertilizer(+2) だけ。
-check('おまつりの「おすそわけ」とオアシスの交換が残っている',
-  festivalSource.includes('shareBoxMemberToFestival')
-  && eventSource.includes('openHarvestTradeModal')
-  && compostSource.includes('function addFieldCompanionFertilizer')
+// (4) オアシスの実り交換は残り、おまつり・畑の経路は無い
+check('オアシスの実り交換が残っている',
+  eventSource.includes('openHarvestTradeModal') && eventSource.includes('HARVEST_TRADES'));
+check('おまつり・畑の経路が残っていない',
+  !eventSource.includes('openFestivalModal')
+  && !compostSource.includes('function addFieldCompanionFertilizer')
+  && !compostSource.includes('function plantFieldCrop')
   && !compostSource.includes('function compostBoxMember'));
 
 // ---------- 料理C: 組み合わせ料理の vm ----------
 const lifeElements = new Map();
-const fieldStock = { vegetable: 3, herb: 2, nuts: 2, berries: 1 };
+const fieldStock = { vegetable: 3, herb: 2, nuts: 2, berries: 1, melon: 0 };
 const lifeFishStock = [{ name: 'タイ' }, { name: 'タイ' }, { name: 'ブリ' }, { name: 'アジ' }];
 const lifeContext = {
   document: {
@@ -192,7 +135,6 @@ const lifeContext = {
       return true;
     },
   },
-  // 2026/12/04 B-1: escapeHtml は runtime-lifecycle.ts の共通関数になったため、ハーネス側でも用意する
   escapeHtml: (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'),
   showToast() {},
   saveGame: () => true,
@@ -218,7 +160,7 @@ vm.createContext(lifeContext);
 vm.runInContext(transformSync('island-life.ts', lifeSource).code, lifeContext);
 const life = (expr) => vm.runInContext(expr, lifeContext);
 
-// (4) 既存5レシピの基本の効果が変わっていない (+2026/12/04 ed: きなこだんごが末尾に追加された)
+// (5) 既存5レシピの基本の効果が変わっていない (+2026/12/04 ed: きなこだんごが末尾に追加された)
 check('既存5レシピの基本の効果が変わっていない(+きなこだんご追加)', JSON.stringify(life(`MEAL_RECIPES.map(r => [r.name, r.atkMult, r.poisonResist, r.critBonus, r.uses, r.nutrient])`)) === JSON.stringify([
   ['ぽかぽかおべんとう', 1.2, 0, 0, 1, 'protein'],
   ['やさいスープ', 1, 0.5, 0, 1, 'vitamin'],
@@ -228,13 +170,13 @@ check('既存5レシピの基本の効果が変わっていない(+きなこだ�
   ['きなこだんご', 1.05, 0, 0.05, 1, 'carb'],
 ]));
 
-// (5) 料理Aの魚種ボーナスが残っている
+// (6) 料理Aの魚種ボーナスが残っている
 check('料理Aの魚種ボーナスが残っている(タイのミネラルしる・ブリのソテー)',
   life(`getFishCookingBonus(MEAL_RECIPES[4], 'タイ').atkMult`) === 1.15
   && life(`getFishCookingBonus(MEAL_RECIPES[3], 'ブリ').atkMult`) === 1.2
   && life(`getFishCookingBonus(MEAL_RECIPES[3], 'ブリ').uses`) === 2);
 
-// (3) 材料の組み合わせで栄養と効果が決まる
+// (7) 材料の組み合わせで栄養と効果が決まる
 const taiHerb = life(`computeComboMeal('タイ', 'herb')`);
 check('タイ＋ハーブはミネラルで相性ぴったり(会心+12%・1食)',
   taiHerb.nutrient === 'mineral' && taiHerb.matched === true && taiHerb.critBonus === 0.12
@@ -298,9 +240,9 @@ check('ハーブを使い切ると材料えらびでハーブのボタンが押�
   return html.includes('data-ingredient="herb" disabled') && html.includes('data-ingredient="vegetable"');
 })());
 
-// (8) 新しいCSSに #hex の直書きが無い
-check('組み合わせ料理・畑の新しいCSSに #hex の直書きが無い', (() => {
-  const start = css.indexOf('/* 2026/12/03 追加(cs): 組み合わせ料理');
+// (8) 組み合わせ料理のCSSに #hex の直書きが無い
+check('組み合わせ料理のCSSに #hex の直書きが無い', (() => {
+  const start = css.indexOf('.cooking-combo-btn');
   const slice = css.slice(start, css.indexOf('}', css.indexOf('.cooking-combo-preview')) + 1);
   return !/#[0-9a-fA-F]{3,8}\b/.test(slice);
 })());

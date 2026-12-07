@@ -29,7 +29,6 @@ const onlineRoomSrc = read('js/online-room.ts');
 const islandDexSrc = read('js/island-dex.ts');
 const islandCompostSrc = read('js/island-compost.ts');
 const islandLifeSrc = read('js/island-life.ts');
-const fishingTournamentSrc = read('js/fishing-tournament.ts');
 const freshnessSrc = read('js/freshness.ts');
 const partySrc = read('js/party.ts');
 const stomachSrc = read('js/stomach.ts');
@@ -53,9 +52,9 @@ const defFiles = allJs.filter(f => /^function escapeHtml\(/m.test(read(`js/${f}`
 check('トップレベルの escapeHtml 定義は runtime-lifecycle.ts の1か所だけ', defFiles.length === 1 && defFiles[0] === 'runtime-lifecycle.ts');
 check('online-room.ts の pvpEscapeHtml は廃止され、共通版を使う',
   !/function pvpEscapeHtml/.test(onlineRoomSrc) && /setBattleActionStatus\(escapeHtml\(message\)/.test(onlineRoomSrc));
-check('island-compost.ts の escapeFieldName は廃止され、共通版を使う',
-  !/function escapeFieldName/.test(islandCompostSrc) && islandCompostSrc.includes('escapeHtml(f.name)'));
-check('fishing-tournament.ts のローカル escapeHtml は廃止された', !/const escapeHtml = \(v: string\)/.test(fishingTournamentSrc));
+check('island-compost.ts の escapeFieldName は廃止され、名前のHTML描画自体が無い(畑モーダル削除)',
+  !/function escapeFieldName/.test(islandCompostSrc) && !islandCompostSrc.includes('f.name'));
+check('fishing-tournament.ts 自体が撤廃されている', !fs.existsSync(path.join(root, 'js/fishing-tournament.ts')));
 check('island-life.ts の escapeMealText は共通版に委譲する', /function escapeMealText\(v: string\): string \{ return escapeHtml\(v\); \}/.test(islandLifeSrc));
 
 /* ---------- 3. escapeHtml の実動作 ---------- */

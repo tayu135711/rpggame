@@ -92,7 +92,7 @@ function closeLoginBonus(): void {
   finishDailyNotice('login-bonus');
 }
 
-/** アイテムを consumables に足す(お祭りの festivalGiveItem と同じ保存場所・同じ流儀)。 */
+/** アイテムを consumables に足す。 */
 function grantLoginBonusItem(itemKey: string, amount: number): void {
   if (typeof consumables === 'undefined' || !consumables) return;
   const c = consumables as any;
@@ -297,12 +297,12 @@ function checkLoginBonus(): void {
    お知らせの順次表示キュー (2026/12/06 追加・タイトル作り込み)
    商業ゲームの「起動後のお知らせポップアップが順次出る」流れをお手本に、
    島に入った直後の通知を1つずつ出す。
-   ・順序: ログインボーナス → 今日のお知らせカード(曜日イベント+釣り大会)
+   ・順序: ログインボーナス → 今日のお知らせカード(曜日イベント)
    ・各ポップアップは × / とじる で閉じ、次があれば次を表示する
    ・会話・メニュー・他モーダルが開いている間は待つ(割り込まない)
    ・表示条件(1日1回)は従来の記録(noticeDay / weekdayNoticeDay /
      loginBonus の日付判定)を踏襲し、記録は「実際に表示したとき」に行う
-   ・従来のトースト2本(釣り大会・曜日イベント)はこのカードに一本化した
+   ・従来の曜日イベントのトーストはこのカードに一本化した
 --------------------------------------------------------- */
 type DailyNoticeKind = 'login-bonus' | 'daily-card';
 const dailyNoticeQueue: DailyNoticeKind[] = [];

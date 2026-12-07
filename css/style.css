@@ -157,6 +157,7 @@
   --c-blue-800: rgb(49,85,101);  /* ×6 */
   --c-blue-900: rgb(33,68,90);  /* ×3 */
   --c-sky-400: rgb(107,184,255);  /* 行動順タイムライン: 味方の色 */
+  --c-sea-chart-bg: rgb(234,247,253);  /* 海図キャンバスの下地 */
   --c-red-450: rgb(255,91,105);  /* 行動順タイムライン: 敵の色 */
   --c-navy-950: rgb(22,24,34);  /* 行動順タイムライン: NOWタグの文字 */
   /* violet */
@@ -2509,6 +2510,17 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   padding: 8px 16px;
   border-radius: 999px;
 }
+/* 海図ボタン (2026/12/07 追加): 帰港ボタンの下、右上の隅に置く */
+#btn-sail-chart {
+  position: absolute;
+  top: calc(max(14px, env(safe-area-inset-top)) + 122px);
+  right: max(10px, env(safe-area-inset-right));
+  pointer-events: auto;
+  font-size: 13px;
+  font-weight: 800;
+  padding: 8px 16px;
+  border-radius: 999px;
+}
 #sailing-hint {
   position: absolute;
   bottom: calc(max(12px, env(safe-area-inset-bottom)) + 8px);
@@ -4634,30 +4646,13 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
 #cooking-modal.is-cooking-scene .modal-title,
 #cooking-modal.is-cooking-scene .cooking-status,
 #cooking-modal.is-cooking-scene .cooking-help,
+#cooking-modal.is-cooking-scene #cooking-tabs,
 #cooking-modal.is-cooking-scene #cooking-flow,
 #cooking-modal.is-cooking-scene #cooking-list,
 #cooking-modal.is-cooking-scene #btn-cooking-close { display: none !important; }
 #cooking-modal.is-cooking-scene #cooking-animation { position: fixed; left: 50%; bottom: max(16px, env(safe-area-inset-bottom)); width: min(440px, calc(100vw - 24px)); margin: 0; transform: translateX(-50%); pointer-events: auto; }
 #cooking-modal.is-entering #cooking-box { animation: scene-box-reveal .72s cubic-bezier(.18,.84,.24,1) both; }
-.denpa-btn-act.compost { background: var(--c-amber-600); color: var(--white); }
 #cooking-box { width: min(390px, 92vw); max-height: 82vh; overflow-y: auto; text-align: center; }
-/* 2026/12/03 追加(cr): 畑のモーダル。たい肥の丘の成長・作物・肥料・収穫 */
-/* 2026/12/04 修正(全面点検): #field-modal には初期非表示のルールが無く、.modal-overlay の
-   既定(display:flex)のまま起動直後から表示されていた(ボスラッシュ等と同じ欠陥)。
-   開くときは JS が inline で display:flex を付けるため、このルールと競合しない。 */
-#field-modal { display: none; }
-#field-box { width: min(390px, 92vw); max-height: 82vh; overflow-y: auto; text-align: center; }
-.field-stage { margin: 0 0 8px; font-size: 14px; font-weight: 900; color: var(--plum); }
-.field-progress-track { height: 10px; margin: 0 0 4px; border-radius: 6px; background: var(--c-gray-700); overflow: hidden; }
-.field-progress-track > span { display: block; height: 100%; width: var(--progress, 0%); background: var(--green); }
-.field-progress-text { margin: 0 0 6px; font-size: var(--fs-xs); color: var(--c-gray-700); }
-.field-next { margin: 0 0 10px; font-size: var(--fs-xs); font-weight: 800; color: var(--c-brown-700); }
-.field-hint { margin: 0 0 6px; font-size: var(--fs-xs); color: var(--c-gray-700); }
-#field-crop, #field-fertilizer { display: grid; gap: 8px; margin: 10px 0; }
-.field-plant-btn, .field-fertilizer-btn, .field-harvest-btn { width: 100%; }
-.field-stock { margin: 0 0 12px; font-size: 12px; font-weight: 800; color: var(--plum); }
-/* 2026/12/03 追加(cs): 畑の肥料の相性メモと、組み合わせ料理のできあがりプレビュー */
-.field-match-note { margin: 0 0 6px; font-size: var(--fs-xs); font-weight: 800; color: var(--c-brown-700); }
 .cooking-combo-btn { width: 100%; border-style: dashed; }
 .cooking-combo-preview { margin: 0 0 8px; font-size: var(--fs-xs); font-weight: 800; color: var(--plum); }
 .cooking-status { margin: 0 0 8px; font-size: 12px; font-weight: 800; color: var(--plum); }
@@ -4731,7 +4726,6 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
 .cooking-recipe-body { display: flex; flex: 1 1 auto; flex-direction: column; gap: 3px; min-width: 0; text-align: left; }
 #cooking-result-img { position: relative; z-index: 3; width: 118px; height: 118px; margin: 8px auto 0; object-fit: cover; border: 3px solid var(--white); border-radius: 16px; box-shadow: 0 6px 16px rgba(90,50,20,.28); }
 #cooking-animation.complete #cooking-result-img { animation: cooking-result-pop .45s cubic-bezier(.2,.9,.3,1.3) both; }
-.festival-dish-img { width: 42px; height: 42px; margin-right: 7px; object-fit: cover; border-radius: 9px; vertical-align: -13px; }
 #cooking-burst { position: absolute; left: 50%; top: 50%; width: 150px; height: 150px; transform: translate(-50%,-50%) scale(.1); opacity: 0; border-radius: 50%; background: repeating-conic-gradient(var(--c-amber-200b) 0deg 5deg, transparent 5deg 16deg); pointer-events: none; }
 #cooking-burst.show { animation: cooking-burst .55s ease-out forwards; }
 @keyframes cooking-scene-in { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: scale(1); } }
@@ -4770,44 +4764,6 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
 #meal-eat-nutrient.has-nutrient { animation: meal-nutrient-in .55s .08s cubic-bezier(.2,1.4,.4,1) forwards; }
 /* 2026/12/03 追加(釣り大会): 出発時にみんなで食べるときの仲間の名前(食卓のカードの中) */
 #meal-eat-companions { position: relative; z-index: 3; margin-top: 4px; color: var(--plum); font-size: var(--fs-xs); font-weight: 800; line-height: 1.5; }
-/* 2026/12/03 追加(釣り大会): 釣り大会のモーダル */
-/* モーダルの初期状態は非表示(.modal-overlay の既定は display:flex なので、id 側で消す。
-   開くときは JS がインラインの display:flex で上書きする。他のモーダルと同じ決まり) */
-#fishing-tournament-modal { display: none; }
-.fishing-tournament-today { padding: 10px 12px; border: 2px solid var(--c-amber-400b); border-radius: 12px; background: var(--c-amber-50); color: var(--ink); font-weight: 800; line-height: 1.6; margin-bottom: 10px; }
-.fishing-tournament-progress { margin-top: 4px; font-size: var(--fs-sm); }
-.fishing-tournament-trophies { display: grid; gap: 8px; margin: 10px 0; }
-.fishing-tournament-trophy { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 10px; border: 2px solid var(--c-gray-300); border-radius: 12px; background: var(--c-gray-100); color: var(--ink); }
-.fishing-tournament-trophy.got { border-color: var(--c-amber-400b); background: var(--c-amber-50); }
-.fishing-tournament-trophy-icon { font-size: 20px; }
-.fishing-tournament-trophy-name { font-weight: 900; }
-.fishing-tournament-trophy-desc { font-size: var(--fs-xs); font-weight: 700; }
-.fishing-tournament-trophy-state { margin-left: auto; font-size: var(--fs-xs); font-weight: 900; color: var(--c-gray-700); }
-.fishing-tournament-trophy.got .fishing-tournament-trophy-state { color: var(--c-orange-600); }
-/* 2026/12/03 追加(dn・ボスラッシュ): ラッシュのモーダル。釣り大会と同じ並びで、変数だけを使う */
-/* モーダルの初期状態は非表示(.modal-overlay の既定は display:flex なので、id 側で消す。
-   開くときは JS がインラインの display:flex で上書きする。他のモーダルと同じ決まり) */
-#boss-rush-modal { display: none; }
-.boss-rush-records { padding: 10px 12px; border: 2px solid var(--c-amber-400b); border-radius: 12px; background: var(--c-amber-50); color: var(--ink); font-weight: 800; line-height: 1.6; margin-bottom: 10px; }
-.boss-rush-section-title { font-weight: 900; font-size: var(--fs-md); color: var(--ink); margin: 12px 0 6px; }
-.boss-rush-modes { display: grid; gap: 8px; margin: 6px 0; }
-.boss-rush-mode-btn { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; }
-.boss-rush-note { font-size: var(--fs-sm); color: var(--c-gray-700); margin: 6px 0; }
-.boss-rush-trophies { display: grid; gap: 8px; margin: 6px 0; }
-.boss-rush-trophy { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 10px; border: 2px solid var(--c-gray-300); border-radius: 12px; background: var(--c-gray-100); color: var(--ink); }
-.boss-rush-trophy.got { border-color: var(--c-amber-400b); background: var(--c-amber-50); }
-.boss-rush-trophy span:first-child { font-weight: 900; }
-.boss-rush-trophy span:last-child { margin-left: auto; font-size: var(--fs-xs); font-weight: 700; }
-.boss-rush-titles { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
-.boss-rush-title-chip { padding: 4px 10px; border: 2px solid var(--c-amber-400b); border-radius: 999px; background: var(--c-amber-50); color: var(--ink); font-size: var(--fs-sm); font-weight: 900; }
-.boss-rush-roster { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
-.boss-rush-roster-chip { padding: 4px 10px; border: 2px solid var(--c-gray-300); border-radius: 999px; background: var(--c-gray-100); color: var(--ink); font-size: var(--fs-sm); font-weight: 700; }
-.boss-rush-between { padding: 10px 12px; border: 2px solid var(--c-amber-400b); border-radius: 12px; background: var(--c-amber-50); color: var(--ink); margin-bottom: 10px; }
-.boss-rush-between-title { font-weight: 900; font-size: var(--fs-lg); }
-.boss-rush-next { font-weight: 800; margin-top: 4px; line-height: 1.6; }
-.boss-rush-best { font-weight: 900; color: var(--c-orange-600); margin-top: 4px; }
-.fishing-tournament-best { padding: 8px 12px; border: 2px solid var(--c-amber-400b); border-radius: 12px; background: var(--white); color: var(--ink); font-size: var(--fs-sm); font-weight: 700; line-height: 1.7; }
-.fishing-tournament-note { font-size: var(--fs-xs); color: var(--c-gray-700); line-height: 1.6; margin-top: 10px; }
 /* 2026/12/03 追加(釣り大会・きずな): ステータスモーダルのプレゼント欄 */
 .denpa-present-box { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--c-gray-300); }
 .denpa-present-title { font-size: var(--fs-xs); font-weight: 900; color: var(--ink); }
@@ -5274,6 +5230,38 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
   line-height: 1.6;
   margin-bottom: 12px;
 }
+/* 2026/12/07 追加(豆知識の表示場所): 発表画面の豆知識と設定断片は、
+   キャラと名前の見せ方を壊さないよう、長くなったらこの欄の中でスクロールする */
+#dex-new-registration-scroll {
+  max-height: 38vh;
+  overflow-y: auto;
+  margin-bottom: 12px;
+}
+#dex-new-registration-scroll #dex-new-registration-trivia { margin-bottom: 8px; }
+.dex-new-registration-nutrition {
+  margin-top: 6px;
+  font-weight: 700;
+  color: var(--plum);
+}
+#dex-new-registration-lore {
+  text-align: left;
+  background: var(--paper);
+  border: 2px dashed var(--ink);
+  padding: 10px;
+  font-size: var(--fs-xs);
+  line-height: 1.6;
+}
+.dex-new-registration-lore-title { font-weight: 800; margin-bottom: 4px; }
+.dex-new-registration-lore-fragment { margin-bottom: 6px; }
+.dex-new-registration-lore-fragment:last-child { margin-bottom: 0; }
+/* 2026/12/07 追加(豆知識の表示場所): スマホ横持ちのような低い画面でも、
+   発表画面の箱が画面からはみ出て閉じるボタンが見えなくならないようにする */
+#dex-new-registration-box { max-height: calc(100dvh - 16px); overflow-y: auto; }
+@media (max-height: 520px) {
+  #dex-new-registration-box { padding: 12px 16px; }
+  #dex-new-registration-icon { width: 64px; height: 64px; margin: 2px auto; }
+  #dex-new-registration-scroll { max-height: 34vh; }
+}
 
 /* 進化専用モーダル (2026/08/17 追加) */
 #evolution-modal {
@@ -5471,6 +5459,61 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
   width: min(430px, calc(100vw - 24px));
   max-height: 88vh;
   overflow-y: auto;
+}
+
+/* 海図と海域解放のお知らせ (2026/12/07 追加)。
+   海図は4海域を横に並べるので、通常のモーダルより横に広く取る。
+   スマホ横持ち (844×390) でも島名が読める大きさにする。 */
+#sea-chart-box {
+  width: min(880px, calc(100vw - 20px));
+  max-height: 94vh;
+  overflow-y: auto;
+  padding: 14px 16px 12px;
+}
+#sea-chart-canvas {
+  display: block;
+  width: 100%;
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+  background: var(--c-sea-chart-bg);
+  touch-action: manipulation;
+}
+#sea-chart-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 10px;
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--ink);
+}
+#btn-sea-chart-clear {
+  flex-shrink: 0;
+  font-size: 13px;
+  font-weight: 800;
+  padding: 6px 14px;
+  border-radius: 999px;
+}
+#btn-sea-chart-close {
+  margin-top: 10px;
+}
+#sea-area-notice-box {
+  width: min(430px, calc(100vw - 24px));
+  text-align: center;
+}
+#sea-area-notice-body {
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.7;
+  color: var(--ink);
+  margin: 8px 0 14px;
+}
+#sea-area-notice-actions {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+  flex-wrap: wrap;
 }
 
 #ship-parts-coins {
@@ -5745,6 +5788,16 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
   padding: 22px;
   text-align: center;
 }
+#stage-clear-box {
+  max-height: calc(100dvh - 24px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+#stage-clear-box .modal-title,
+#stage-clear-stagename,
+#btn-stage-clear-close { flex: 0 0 auto; }
+#btn-stage-clear-close { align-self: center; min-width: 160px; }
 #loot-reveal-icon {
   font-size: 64px;
   line-height: 1;
@@ -5759,7 +5812,8 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
 }
 
 /* 金の宝箱の特別演出 (2026/12/03 追加): 中身のアイコンが画面中央に大きくポップする。
-   pointer-events: none で操作は止めないので、後ろで出る会話・クリア画面の流れはそのまま。
+   pointer-events: none で操作は止めない。2026/12/07 変更: 発表はバナー1つに絞り、
+   発表中は常時UIを薄くし、会話は発表後に始める (story.ts のガード)。
    全体の表示は約1.75秒(JS側のタイマーと合わせる)。色は :root の金系変数だけを使う */
 #golden-chest-fx {
   position: fixed;
@@ -5834,20 +5888,19 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
   25% { opacity: 1; }
   100% { opacity: 0; transform: translate(calc(-50% + var(--dx, 0px)), calc(-50% + var(--dy, 0px))) scale(1.1) rotate(40deg); }
 }
-#golden-chest-fx-name {
-  margin-top: 12px;
-  padding: 4px 16px;
-  font-size: var(--fs-lg);
-  font-weight: 900;
-  color: var(--c-amber-100);
-  background: var(--scrim-strong);
-  border: 2px solid var(--c-amber-300);
-  border-radius: 999px;
-  animation: goldenChestFxNameIn 0.4s ease-out 0.12s both;
+/* 2026/12/07 変更(実機報告「どちらか一つに絞った方がいい」): 名前の帯は
+   バナーの大きな文字と重複するため廃止。名前はバナーで読ませる */
+/* 発表中は常時UI(パーティパネル・スティック・はなすボタン)を薄くして
+   バナーと重ねない。発表が終われば戻る (body.gold-chest-presenting は
+   showGoldenChestFx が付け外しする) */
+#party-panel, #mobile-controls, #mobile-action {
+  transition: opacity 0.25s ease;
 }
-@keyframes goldenChestFxNameIn {
-  from { opacity: 0; transform: translateY(8px); }
-  to { opacity: 1; transform: translateY(0); }
+body.gold-chest-presenting #party-panel,
+body.gold-chest-presenting #mobile-controls,
+body.gold-chest-presenting #mobile-action {
+  opacity: 0;
+  pointer-events: none;
 }
 /* 「○○を手に入れた！」の大きな発表バナー (2026/12/06 追加): 電波人間の動画を手本に、
    開封の瞬間を「ごほうびの瞬間」として下部に大きく出す。演出全体の寿命(1.75秒)に追随する */
@@ -5922,6 +5975,11 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
   border-radius: 999px;
   animation: goldenChestFxNameIn 0.4s ease-out 0.25s both;
 }
+/* ステージ名の帯の入り方 (金の宝箱の名前帯で使っていたものを流用) */
+@keyframes goldenChestFxNameIn {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
 .scc-skip-hint {
   position: absolute;
   left: 50%;
@@ -5944,6 +6002,11 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
   margin: 4px 0 10px;
 }
 #stage-clear-loot-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
   text-align: left;
   background: var(--cream);
   border: 2px solid var(--ink);
@@ -6089,7 +6152,29 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
 @media (max-height: 650px) {
   #inventory-box { max-height: calc(100vh - 12px); }
 }
-#battle-victory-box { width: min(420px, 92vw); max-height: 84vh; display: flex; flex-direction: column; }
+#battle-victory-box {
+  width: min(420px, 92vw);
+  max-height: calc(100dvh - 24px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+#battle-victory-box .modal-title,
+#battle-victory-rewards,
+#btn-battle-victory-close { flex: 0 0 auto; }
+#battle-victory-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  padding-right: 2px;
+}
+#btn-battle-victory-close {
+  align-self: center;
+  min-width: 160px;
+  margin-top: 12px;
+}
 #battle-victory-rewards {
   text-align: center;
   font-size: 13px;
@@ -6103,7 +6188,9 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
 }
 .battle-victory-coin { color: var(--gold); }
 .battle-victory-exp  { color: var(--plum); }
-/* 2026/12/02 追加(豆知識の見直し): 勝利リザルトに出す捕獲時の豆知識。紙メモ風にして読みやすくする */
+/* 2026/12/02 追加(豆知識の見直し): 勝利リザルトに出す紙メモ風の行。
+   2026/12/07 変更(豆知識の表示場所): 豆知識は図鑑登録ポップアップへ戻し、
+   ここには「新しく開いた設定断片」の知らせだけを出す。 */
 #battle-victory-knowledge { margin-bottom: 12px; }
 .battle-victory-knowledge-line {
   text-align: left;
@@ -6117,6 +6204,18 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
   margin-bottom: 6px;
 }
 .battle-victory-knowledge-line:last-child { margin-bottom: 0; }
+/* 2026/12/07 追加(豆知識の表示場所): 味方の行の下に出す「設定が開いた」の行 */
+.battle-victory-lore-line {
+  text-align: left;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1.5px dashed var(--ink);
+  border-radius: 8px;
+  padding: 6px 8px;
+  margin-top: 6px;
+}
 /* 2026/12/06 追加(宝箱見直し Phase 3): 勝利リザルトに出す戦闘ドロップ (雑魚専用装備) の行 */
 #battle-victory-drops { margin-bottom: 12px; }
 .battle-victory-drop-line {
@@ -6245,10 +6344,7 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
   display: flex;
   flex-direction: column;
   gap: 8px;
-  overflow-y: auto;
-  max-height: 54vh;
   padding: 2px;
-  margin-bottom: 12px;
 }
 .battle-victory-row {
   display: flex;
@@ -12461,122 +12557,6 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
 .cooking-next-tag { margin-left: 8px; padding: 1px 7px; border-radius: 4px; background: rgb(214, 120, 40); color: rgb(255, 255, 255); font-size: 12px; }
 .cooking-empty { padding: 18px 8px; text-align: center; color: rgb(110, 80, 40); font-weight: 800; line-height: 1.6; }
 
-/* =========================================================
-   2026/11/18 おまつり屋台通り(js/festival-stage.ts)
-========================================================= */
-#festival-modal { position: fixed; inset: 0; z-index: calc(var(--z-modal) + 20); display: none; align-items: center; justify-content: center; padding: 14px; background: rgba(20, 8, 12, .72); }
-#festival-box {
-  width: min(560px, 100%);
-  max-height: calc(100dvh - 28px);
-  overflow-y: auto;
-  padding: 16px 16px 18px;
-  border: 3px solid rgb(205, 38, 48);
-  border-radius: 14px;
-  background: linear-gradient(180deg, rgb(255, 244, 214), rgb(255, 233, 190));
-  color: rgb(70, 38, 14);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, .45);
-}
-.festival-title { margin: 0 0 6px; font-size: 22px; font-weight: 900; text-align: center; color: rgb(168, 28, 36); letter-spacing: .08em; }
-.festival-title::before, .festival-title::after { content: '🏮'; margin: 0 8px; }
-.festival-lead, .festival-hint { margin: 6px 0; font-size: 13px; font-weight: 800; line-height: 1.5; }
-.festival-label { display: block; margin-bottom: 4px; font-size: 13px; font-weight: 900; color: rgb(140, 70, 20); }
-.festival-stomach { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0; padding: 8px 10px; border-radius: 10px; background: rgba(255, 255, 255, .6); }
-.festival-stomach .festival-label { margin: 0 4px 0 0; }
-.festival-chip { padding: 3px 10px; border-radius: 999px; background: rgb(214, 120, 40); color: rgb(255, 255, 255); font-size: 13px; font-weight: 900; }
-.festival-chip.empty { background: rgba(0, 0, 0, .12); color: rgb(110, 80, 40); }
-.festival-stalls { display: grid; gap: 8px; margin: 10px 0; }
-.festival-stall { padding: 10px 12px; border: 2px solid rgb(214, 170, 96); border-radius: 12px; background: rgb(255, 252, 240); }
-.festival-stall.done { opacity: .62; }
-/* 2026/12/03 追加(cp): 特別な屋台の目印・店主のひとこと・大あたりの日のお知らせ・食べる導線。変数のみ。 */
-.festival-stall.special { border-color: var(--gold); box-shadow: 0 0 0 2px var(--c-amber-100); }
-.festival-stall-say { margin-top: 3px; font-size: 13px; font-weight: 800; color: var(--plum); }
-.festival-stall-special { margin-top: 3px; font-size: 13px; font-weight: 900; color: var(--gold); }
-.festival-lucky { margin: 6px 0; padding: 6px 10px; border-radius: 10px; background: var(--c-amber-100); color: var(--gold); font-size: 14px; font-weight: 900; text-align: center; }
-.festival-eat-guide { margin: 8px 0; padding: 8px 10px; border-radius: 10px; background: rgba(255, 255, 255, .6); font-size: 13px; font-weight: 800; line-height: 1.6; }
-.festival-eat-link { margin-left: 6px; padding: 6px 12px; border: 0; border-radius: 999px; background: var(--green); color: var(--c-amber-50); font: inherit; font-size: 13px; font-weight: 900; cursor: pointer; }
-/* 2026/12/03 追加(ct): おまつりCの実りの屋台と、海賊Cの実り交換モーダル。変数のみ。 */
-.festival-harvest { margin: 10px 0; padding: 10px 12px; border: 2px solid var(--c-amber-200); border-radius: 12px; background: var(--c-amber-50); }
-.festival-harvest-stock, .festival-harvest-crop { margin-top: 4px; font-size: 13px; font-weight: 800; line-height: 1.5; }
-.festival-harvest-crop { color: var(--green); }
-.festival-harvest-item { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; align-items: center; margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--c-amber-200); }
-.festival-harvest-name { font-size: 14px; font-weight: 900; }
-.festival-harvest-desc { font-size: 12px; font-weight: 800; color: var(--c-brown-800); }
-.festival-harvest-cost { font-size: 13px; font-weight: 900; color: var(--gold); text-align: right; }
-.festival-harvest-btn { grid-row: 1 / span 2; grid-column: 2; min-height: 44px; padding: 6px 14px; border: 0; border-radius: 10px; background: var(--green); color: var(--c-amber-50); font: inherit; font-size: 14px; font-weight: 900; cursor: pointer; }
-.festival-harvest-btn:disabled { background: var(--c-gray-300); cursor: default; }
-#harvest-trade-modal { position: fixed; inset: 0; z-index: calc(var(--z-modal) + 20); display: none; align-items: center; justify-content: center; padding: 14px; background: rgba(20, 8, 12, .72); }
-#harvest-trade-box { width: min(560px, 100%); max-height: calc(100dvh - 28px); overflow-y: auto; padding: 16px 16px 18px; border: 3px solid var(--green); border-radius: 14px; background: var(--c-amber-50); color: var(--c-brown-900); box-shadow: 0 10px 30px rgba(0, 0, 0, .45); }
-.harvest-trade-title { margin: 0 0 6px; font-size: 20px; font-weight: 900; text-align: center; }
-.harvest-trade-stock { margin: 4px 0; font-size: 13px; font-weight: 800; }
-.harvest-trade-lead { margin: 6px 0; font-size: 13px; font-weight: 800; line-height: 1.5; }
-.harvest-trade-list { display: grid; gap: 8px; margin: 10px 0; }
-.harvest-trade-item { padding: 10px 12px; border: 2px solid var(--c-amber-200); border-radius: 12px; background: var(--c-amber-50); }
-.harvest-trade-name { font-size: 15px; font-weight: 900; }
-.harvest-trade-desc { margin-top: 2px; font-size: 13px; font-weight: 800; color: var(--c-brown-800); }
-.harvest-trade-cost { margin-top: 3px; font-size: 13px; font-weight: 900; color: var(--gold); }
-.harvest-trade-btn, .harvest-trade-close { width: 100%; min-height: 44px; margin-top: 8px; border: 0; border-radius: 10px; background: var(--green); color: var(--c-amber-50); font: inherit; font-size: 15px; font-weight: 900; cursor: pointer; }
-.harvest-trade-btn:disabled { background: var(--c-gray-300); cursor: default; }
-.harvest-trade-close { background: var(--c-gray-700); margin-top: 12px; }
-/* 実りのオアシス「今日の案内」カード (2026/12/06 追加)。枠組みは .modal-overlay 側。
-   中身は4イベント分の状態・目的・場所を1件ずつ並べるだけにし、長文は入れない。 */
-#oasis-guide-box { width: min(560px, 100%); max-height: calc(100dvh - 28px); overflow-y: auto; padding: 16px 16px 18px; border: 3px solid var(--c-blue-600); border-radius: 14px; background: var(--c-amber-50); color: var(--c-brown-900); box-shadow: 0 10px 30px rgba(0, 0, 0, .45); }
-#oasis-guide-date { margin: 2px 0 4px; font-size: 14px; font-weight: 900; text-align: center; }
-.oasis-guide-item { margin-top: 8px; padding: 10px 12px; border: 2px solid var(--c-amber-200); border-radius: 12px; background: var(--c-amber-50); }
-.oasis-guide-item.open { border-color: var(--c-amber-300); background: var(--c-amber-50b); }
-.oasis-guide-item.closed, .oasis-guide-item.locked { opacity: .72; }
-.oasis-guide-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
-.oasis-guide-name { font-size: 15px; font-weight: 900; }
-.oasis-guide-state { font-size: 12px; font-weight: 900; text-align: right; }
-.oasis-guide-state.open { color: var(--c-orange-500); }
-.oasis-guide-objective { margin-top: 3px; font-size: 13px; font-weight: 800; line-height: 1.55; }
-.oasis-guide-place { margin-top: 2px; font-size: 12px; font-weight: 800; line-height: 1.5; color: var(--c-brown-800); }
-#oasis-guide-note { margin: 10px 0 2px; font-size: 12px; font-weight: 800; line-height: 1.55; }
-#btn-oasis-guide-close { width: 100%; margin-top: 10px; }
-.festival-stall-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
-.festival-stall-head strong { font-size: 16px; font-weight: 900; }
-.festival-stall-head span { font-size: 12px; font-weight: 800; color: rgb(140, 100, 60); }
-.festival-stall-need, .festival-stall-reward { margin-top: 3px; font-size: 14px; font-weight: 800; }
-.festival-stall-reward { color: rgb(168, 28, 36); }
-.festival-serve, .festival-close {
-  width: 100%;
-  min-height: 44px;
-  margin-top: 8px;
-  border: 0;
-  border-radius: 10px;
-  background: rgb(214, 100, 30);
-  color: rgb(255, 255, 255);
-  font: inherit;
-  font-size: 15px;
-  font-weight: 900;
-  cursor: pointer;
-}
-.festival-serve:disabled { background: rgba(0, 0, 0, .16); color: rgb(110, 80, 40); cursor: default; }
-.festival-close { background: rgb(40, 120, 160); margin-top: 12px; }
-.festival-stamps { margin: 10px 0; padding: 8px 10px; border-radius: 10px; background: rgba(255, 255, 255, .6); }
-.festival-stamps ul { margin: 0; padding-left: 0; list-style: none; font-size: 13px; font-weight: 800; line-height: 1.7; }
-.festival-stamps li.got { color: rgb(60, 130, 60); }
-/* 屋台モーダル上部の会場ジオラマ */
-.festival-stage-scene {
-  position: relative; height: 132px; margin: -16px -16px 12px; overflow: hidden;
-  border-bottom: 3px solid var(--c-red-700); background: var(--c-violet-950);
-}
-.festival-scene-sky { position: absolute; inset: 0; background: radial-gradient(circle at 50% 5%, var(--c-amber-200b) 0 3%, transparent 4%), linear-gradient(180deg, var(--c-violet-950) 0 48%, var(--c-red-900) 49% 60%, var(--c-orange-500) 61%); }
-.festival-scene-lanterns { position: absolute; inset: 8px 9% auto; display: flex; justify-content: space-between; font-size: 25px; filter: drop-shadow(0 2px 3px rgba(0,0,0,.5)); }
-.festival-scene-lanterns i { font-style: normal; animation: festivalLanternFloat 2.2s ease-in-out infinite alternate; }
-.festival-scene-lanterns i:nth-child(2n) { animation-delay: -.7s; }
-@keyframes festivalLanternFloat { to { transform: translateY(4px); } }
-.festival-scene-stalls { position: absolute; left: 8%; right: 8%; bottom: 28px; display: flex; justify-content: space-around; align-items: end; gap: 7px; }
-.festival-scene-stalls b { flex: 1; padding: 9px 3px 7px; border-radius: 8px 8px 2px 2px; color: var(--c-brown-950); background: var(--c-amber-200); border-top: 6px solid var(--c-red-700); text-align: center; font-size: 12px; box-shadow: 0 4px 0 rgba(43,26,18,.35); }
-.festival-scene-stalls b:nth-child(2n) { background: var(--c-green-300b); border-top-color: var(--c-blue-700); }
-.festival-scene-path { position: absolute; left: 20%; right: 20%; bottom: -22px; height: 64px; display: flex; justify-content: space-around; padding-top: 8px; border-radius: 50% 50% 0 0; background: var(--c-amber-200d); color: var(--c-orange-500); font-size: 15px; }
-.festival-scene-sign { position: absolute; right: 12px; bottom: 7px; padding: 3px 8px; border-radius: 999px; color: var(--c-amber-50); background: rgba(43,26,18,.75); font-size: 12px; font-weight: 900; }
-@media (max-width: 430px) {
-  .festival-card-scene { gap: 8px; }
-  .festival-card-scene b { padding-left: 7px; padding-right: 7px; }
-  .festival-scene-stalls { left: 4%; right: 4%; }
-  .festival-scene-stalls b { font-size: 12px; }
-}
-
 /* ===== ボックス画面の見直し (2026/11/18) =====
    困りごと: 冷蔵庫の絵が縦に大きく、しかも白×白で仲間が見えにくかった。仲間の一覧は冷蔵庫の下に押し出されて、
             スクロールしないと全員が見えなかった。
@@ -12680,98 +12660,6 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   #party-box:not(.equipment-mode) .denpa-tab-box .denpa-roster-tabs {
     width: 100%;
   }
-}
-
-/* ---------------------------------------------------------
-   おまつり屋台通り・たい肥統合 (2026/11/18)
---------------------------------------------------------- */
-.denpa-btn-act.share {
-  background: rgb(214, 120, 40);
-  color: rgb(255, 255, 255);
-  border: 2px solid rgb(168, 80, 20);
-  min-height: 40px;
-}
-.denpa-btn-act.share:hover {
-  background: rgb(230, 136, 56);
-}
-.festival-share-box {
-  margin: 10px 0;
-  padding: 10px 12px;
-  border-radius: 12px;
-  background: rgba(255, 255, 255, .75);
-  border: 2px dashed rgb(214, 150, 80);
-}
-.festival-share-box.empty {
-  border-style: solid;
-  border-color: rgba(214, 170, 96, .5);
-  background: rgba(255, 255, 255, .45);
-}
-.festival-share-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 8px;
-  margin-bottom: 4px;
-}
-.festival-share-head strong {
-  font-size: 15px;
-  font-weight: 900;
-  color: rgb(140, 70, 20);
-}
-.festival-share-head span {
-  font-size: 12px;
-  font-weight: 800;
-  color: rgb(160, 100, 50);
-}
-.festival-share-desc,
-.festival-share-hint {
-  margin: 4px 0 8px;
-  font-size: 13px;
-  font-weight: 800;
-  line-height: 1.5;
-  color: rgb(70, 50, 30);
-}
-.festival-share-list {
-  display: grid;
-  gap: 6px;
-  margin-top: 6px;
-}
-.festival-share-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 6px 10px;
-  border-radius: 8px;
-  background: rgb(255, 252, 240);
-  border: 1px solid rgb(230, 200, 150);
-}
-.festival-share-name {
-  flex: 1;
-  font-size: 14px;
-  font-weight: 900;
-  color: rgb(50, 40, 30);
-}
-.festival-share-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 40px;
-  padding: 4px 14px;
-  border-radius: 8px;
-  border: none;
-  background: rgb(214, 120, 40);
-  color: rgb(255, 255, 255);
-  font-size: 14px;
-  font-weight: 900;
-  cursor: pointer;
-  touch-action: manipulation;
-}
-.festival-share-btn:hover {
-  background: rgb(230, 136, 56);
-}
-.festival-share-btn:active {
-  transform: translateY(1px);
 }
 
 /* ---------------------------------------------------------
@@ -14369,3 +14257,146 @@ body.field-ui-blocked #orientation-hint {
 #scene-transition-screen[data-scene="start"] .scene-transition-bar-outer { display: block; width: min(280px, 64vw); height: 9px; border-radius: 5px; background: rgba(255,255,255,.18); overflow: hidden; }
 #scene-transition-screen[data-scene="start"] .scene-transition-bar { animation: none; width: 0%; transition: width .2s ease-out; }
 @media (prefers-reduced-motion: reduce) { #scene-transition-loading .loading-dots span { animation: none; } }
+
+/* =========================================================
+   PCの広い画面を活かすUI (2026/12/07 追加)
+   メインはPC。スマホ幅の細い列のまま出ていたモーダルを、
+   幅1024px以上・高さ521px以上の画面では広げて見渡せる形にする。
+   スマホ横持ち (844×390 / 740×360) は高さ条件で外れるため現行のまま。
+========================================================= */
+@media (min-width: 1024px) and (min-height: 521px) {
+  /* 汎用モーダル: 420px固定の細い列をやめ、内容が折り返さない幅にする */
+  .modal-box { width: min(600px, 94vw); padding: 24px 28px; }
+  .confirm-panel--generic { max-width: 460px; }
+  .modal-title { font-size: 21px; }
+
+  /* 料理・おべんとう: レシピ一覧を2列にし、材料表示と名前が折り返さない形 */
+  #cooking-box { width: min(1040px, 94vw); max-height: 88vh; padding: 24px 28px; }
+  .cooking-status { font-size: 13px; line-height: 1.6; }
+  .cooking-help { font-size: 13px; }
+  .cooking-tabs .cooking-tab { min-width: 190px; min-height: 44px; font-size: 15px; }
+  #cooking-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    align-content: start;
+  }
+  #cooking-list > .cooking-combo-btn,
+  #cooking-list > .cooking-combo-preview,
+  #cooking-list > .cooking-empty-note { grid-column: 1 / -1; }
+  .cooking-recipe { padding: 12px 14px; }
+  .cooking-recipe-name { font-size: 15px; }
+  .cooking-recipe-desc { font-size: 12.5px; line-height: 1.55; }
+  .cooking-dish-img { width: 64px; height: 64px; }
+
+  /* 図鑑: 一覧を広く、詳細は本文が読みやすい幅に */
+  #dex-box { width: min(1080px, 94vw); max-height: 88vh; padding: 24px 28px; }
+  #dex-grid {
+    grid-template-columns: repeat(auto-fill, minmax(98px, 1fr));
+    gap: 10px;
+    max-height: 64vh;
+  }
+  .dex-cell-icon { width: 54px; height: 54px; }
+  .dex-cell-name { font-size: 12px; }
+  #dex-detail-box { width: min(780px, 92vw); padding: 24px 28px; }
+  .dex-detail-body { font-size: 13px; line-height: 1.8; padding: 16px 18px; }
+  #dex-viewer-box { width: min(800px, 94vw); }
+  #dex-viewer-canvas-wrap { height: 390px; }
+  #dex-new-registration-box { width: min(540px, 92vw); }
+
+  /* もちもの: 3列で見渡す */
+  #inventory-box { width: min(1180px, 94vw); padding: 22px 26px; }
+  #inventory-list { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 12px; }
+  .inventory-row-label { font-size: 14px; }
+
+  /* パーティ編成: 箱を広げ、スロットのマスを大きくする */
+  #party-box:not(.equipment-mode) { width: min(1080px, 94vw); }
+  #party-box.equipment-mode { width: min(1240px, 96vw); }
+  #party-box:not(.equipment-mode) .denpa-roster-grid {
+    max-width: none;
+    height: clamp(210px, 34vh, 330px);
+    gap: 8px;
+    padding: 8px;
+  }
+
+  /* ステータス詳細: 2カラムのまま横に広げる */
+  .denpa-status-box { max-width: 920px; height: min(580px, 92vh); gap: 20px; }
+
+  /* 島の店 (どうぐや/ダイヤ/合成): パネルを広く高くし、どうぐやは2列 */
+  .shop-dialogue,
+  #shop-dialogue, #diamond-shop-dialogue, #fusion-shop-dialogue { width: min(640px, 80vw); font-size: 13.5px; }
+  .shop-list-panel { width: min(900px, 94vw); padding: 18px 20px; }
+  #shop-list-panel { max-height: 36vh; }
+  #diamond-shop-list-panel { max-height: 36vh; }
+  #fusion-shop-list-panel { max-height: 46vh; }
+  #item-shop-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 12px;
+    align-content: start;
+    padding-bottom: 6px;
+  }
+  #item-shop-list > .shop-tab-bar { grid-column: 1 / -1; margin-bottom: 0; }
+  #item-shop-list > .shop-category-bar { grid-column: 1 / 2; grid-row: 2; margin: 0; }
+  #item-shop-list > .shop-wallet-note { grid-column: 2 / 3; grid-row: 2; margin: 0; align-self: center; }
+  #item-shop-list > .shop-section-title { grid-column: 1 / -1; margin-top: 0; }
+  #item-shop-list > .shop-item-row { margin-bottom: 0; }
+  .shop-item-row .shop-item-name { font-size: 14px; }
+  .shop-item-row .shop-item-desc { font-size: 12px; }
+  #fusion-shop-list-panel .fusion-grid { grid-template-columns: repeat(auto-fill, minmax(94px, 1fr)); }
+
+  /* 村の店 (どうぐや/ぶきや): 箱を広げ、品物を2列に */
+  #village-shop-modal .vt-shop-box { width: min(94vw, 880px); padding: 20px 22px; }
+  #village-shop-modal .vt-shop-rows { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 22px; }
+
+  /* ステージ選択: 手帳ボードを画面幅いっぱいに近づける */
+  #stage-select-book-board { width: min(1320px, 97vw); max-height: min(780px, calc(100vh - 84px)); }
+  #stage-list-pane { flex: 0 0 36%; min-width: 330px; padding: 14px 16px 22px 22px; }
+  #stage-detail-pane { padding: 14px 22px 18px; }
+  #stage-preview-hero { height: 215px; }
+  #ex-stage-select-grid { grid-template-columns: repeat(auto-fill, minmax(175px, 1fr)); padding: 8px 28px 24px; }
+  #ex-stage-detail-bar { width: min(640px, 92vw); }
+
+  /* 設定 (見た目/音量): 横に広げて余白を活かす */
+  #appearance-box, #audio-settings-box { width: min(900px, calc(100vw - 32px)); padding: 28px 32px; }
+
+  /* その他の主要モーダル */
+  #help-box { width: min(800px, 92vw); padding: 24px 28px; }
+  #todo-box { width: min(780px, 92vw); }
+  #todo-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; gap: 8px; }
+  #battle-victory-box { width: min(660px, 92vw); }
+  #shrine-quiz-box, #shrine-result-box, #shop-quiz-box { width: min(660px, 92vw); }
+  #login-bonus-box { width: min(700px, 92vw); }
+  #login-bonus-cards { grid-template-columns: repeat(7, 1fr); }
+  #daily-notice-box { width: min(700px, 92vw); }
+  #oasis-guide-box { width: min(860px, 94vw); }
+  #oasis-guide-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; text-align: left; }
+  #oasis-guide-list .oasis-guide-item {
+    padding: 12px 14px;
+    border: 2px solid var(--ink);
+    border-radius: 12px;
+    background: var(--cream);
+    box-shadow: 2px 2px 0 var(--ink);
+  }
+  #ship-parts-box { width: min(840px, 94vw); padding: 22px 26px; }
+  #sea-chart-box { width: min(1140px, 96vw); }
+  #sea-area-notice-box { width: min(560px, 92vw); }
+  #chest-loot-box { width: min(580px, 92vw); }
+  #loot-reveal-box, #stage-clear-box { width: min(620px, 92vw); }
+  #evolution-box { width: min(580px, 92vw); }
+  #fish-catch-box { width: min(500px, 92vw); }
+  .nutrition-note-card { width: min(660px, 92vw); }
+  #dialogue-box { width: min(920px, 92vw); padding: 20px 28px 18px; }
+}
+
+/* さらに広い画面 (1920×1080級): 一覧を3列にして見渡しを増やす */
+@media (min-width: 1600px) and (min-height: 521px) {
+  #cooking-box { width: min(1240px, 94vw); }
+  #cooking-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  #dex-box { width: min(1280px, 94vw); }
+  #dex-grid { grid-template-columns: repeat(auto-fill, minmax(108px, 1fr)); }
+  #inventory-box { width: min(1320px, 94vw); }
+  #stage-select-book-board { width: min(1440px, 97vw); }
+}
+
+/* 村の店の箱: 幅と余白はクラス側で持ち、PCでは上のブロックで広げる */
+.vt-shop-box { width: min(92vw, 460px); padding: 14px; }

@@ -915,9 +915,11 @@ if (typeof window !== 'undefined') {
    1 壁から飛び出す敵(擬態): 壁に化けた板チョコ。近づくと飛び出して戦闘に。
      倒すと抜け道が開く(壁だった場所のグリッドの壁を外してあるため)。
      見分けのヒントは、たまにパッと開く目と、壁のひび割れ。
-   2 落とし穴: ひび割れた床。踏むと下の階へ落ちる(2階層ステージの1階)。
-     1階層だけのステージではふりだし(スタート地点)に戻される。
-     落ちた先(2かい)には宝箱が1つ置いてある。
+   2 落とし穴: ひび割れた床(1階だけに置く)。踏むと落ちて、ふりだし
+     (スタート地点)に戻される。1階の下には階が無いため、2かいへ上がる
+     ことはない(2026/12/07 修正: 以前は2かいのセットアップを呼んでいて、
+     穴に落ちると2かいへ上がってしまっていた)。
+     2かいがあるステージでは、落ちた先(スタート地点の近く)に宝箱が1つ置いてある。
    3 動く床(チョコの川): 流れるチョコの床。立っていると勝手に運ばれる。
    4 敵の大群: 行き止まりに入ると、弱い敵が4〜5体いっきに湧いて囲んでくる。
      囲まれても逃げられる(敵は通常の速さで、戦闘からも逃げられる)。
@@ -1303,8 +1305,8 @@ function spawnPitfallTile(x: number, z: number, r: number, c: number): Pitfall |
   return rec;
 }
 
-/** 落とし穴を踏んだときの処理。落下アニメのあと、下の階へ落ちる(2階層ステージ)か
- *  ふりだしに戻る(1階層だけのステージ)。 */
+/** 落とし穴を踏んだときの処理。落下アニメのあと、ふりだし(スタート地点)に戻る。
+ *  落とし穴は1階だけに置かれ、1階の下には階が無いので、2かいへ上がることはない。 */
 function triggerPitfall(p: Pitfall): void {
   p.used = true;
   if (p.hole) p.hole.visible = true;
@@ -1325,33 +1327,26 @@ function runPitfallTransition(): void {
     if (typeof (window as any).hideTransitionLoading === 'function') (window as any).hideTransitionLoading();
     return;
   }
-  const stageNo = typeof currentStageNo === 'number' ? currentStageNo : 1;
-  if (surpriseHasFloor2(stageNo)) {
-    const fn = (window as any)['setupStage' + stageNo + 'Floor2'];
-    if (typeof fn === 'function') {
-      fn();
-      // 落下で沈んだ高さを元に戻す(2かいのセットアップが位置を決めるが、念のため)
-      if (player) player.position.y = 0;
-      spawnPitfallTreasure();
-      if (typeof window.showToast === 'function') window.showToast('2かいへ おちた！');
-    } else if (player) {
-      player.position.y = 0;
-    }
-  } else {
-    // 1階層だけのステージ: スタート地点に戻される(HPダメージは無し。進み具合が戻るだけ)
-    if (player) {
-      player.position.set(cellToWorldX(surpriseStartC), 0, cellToWorldZ(surpriseStartR));
-      const followers = (typeof window !== 'undefined') ? (window as any).fieldPartyModels || [] : [];
-      followers.forEach((m: any, i: number) => {
-        if (m) m.position.set(cellToWorldX(surpriseStartC), 0, cellToWorldZ(surpriseStartR) + 1.3 * (i + 1));
-      });
-    }
-    if (typeof window.showToast === 'function') window.showToast('ふりだしに もどされた！');
+  // 落とし穴は1階だけに置かれ、1階の下には階が無い。落ちたらふりだし
+  // (スタート地点)に戻される(HPダメージは無し。進み具合が戻るだけ)。
+  // 2026/12/07 修正: 以前は2かいがあるステージで setupStageNFloor2 を呼んでいて、
+  // 穴に落ちると階段と同じく2かいへ上がってしまっていた(実機報告)。
+  if (player) {
+    player.position.set(cellToWorldX(surpriseStartC), 0, cellToWorldZ(surpriseStartR));
+    const followers = (typeof window !== 'undefined') ? (window as any).fieldPartyModels || [] : [];
+    followers.forEach((m: any, i: number) => {
+      if (m) m.position.set(cellToWorldX(surpriseStartC), 0, cellToWorldZ(surpriseStartR) + 1.3 * (i + 1));
+    });
   }
+  // 落ちたごほうびの宝箱は、従来どおり2かいがあるステージだけに出す
+  // (着地点が2かいからスタート地点へ変わるだけで、出現範囲は変えない)。
+  const stageNo = typeof currentStageNo === 'number' ? currentStageNo : 1;
+  if (surpriseHasFloor2(stageNo)) spawnPitfallTreasure();
+  if (typeof window.showToast === 'function') window.showToast('ふりだしに もどされた！');
   if (typeof (window as any).hideTransitionLoading === 'function') (window as any).hideTransitionLoading();
 }
 
-/** 落とし穴で2かいへ落ちたあと、着地点の近くに宝箱を1つ置く(落ちたごほうび)。
+/** 落とし穴でふりだしに戻されたあと、着地点の近くに宝箱を1つ置く(落ちたごほうび)。
  *  壁に重ならず、既存の宝箱とも重ならない場所を探す。開封済みなら出さない。 */
 function spawnPitfallTreasure(): void {
   const player = (typeof window !== 'undefined') ? window.player : null;
@@ -1616,7 +1611,7 @@ function spawnSurpriseElementsForStage(grid: MazeCell[][], startR: number = 0, s
     spawnWallMimicDisguise(pos.x, pos.z, pos.axis, wallPick, stageNo, floorIdx);
   }
 
-  // 2 落とし穴(1階だけ。2階層ステージは1階、1階層ステージはその階)
+  // 2 落とし穴(1階だけ。落ちるとふりだしに戻される)
   if (floorIdx === 0) {
     const corridorCells = findSurpriseCorridorCells(grid, cols, rows, startR, startC, farR, farC)
       .filter(cd => !usedCells.has(`${cd.r},${cd.c}`));
@@ -2354,6 +2349,7 @@ function spawnSillyMimicChest(x: number, z: number, id: string | null = null): v
    銀: 回復薬寄りの消耗アイテム / コイン(多め) / 装備(★3まで)。
    金: 家具 / 装備(進行ティア) / 目玉 / コイン大。目玉プールが空の間は装備に合流する。
    ボスの金: 抽選なし。初回クリアは証だけ、再戦時は装備1品 (openChest 側で扱う)。
+
 --------------------------------------------------------- */
 type ChestLootCategory = 'coin' | 'item' | 'equip' | 'special' | 'furniture';
 
@@ -2652,30 +2648,40 @@ let goldenChestFxTimer: number = 0;
  * 2026/12/03 追加: 金の宝箱だけの特別演出。中身のアイコンを画面中央に大きくポップさせる。
  * iconHtml があればそれ(SVGアイコン)を優先し、無ければ icon(絵文字)を大きく出す。
  * どちらも無い中身でも、コインのSVGアイコン+名前で「金の宝箱らしい」見せ方に落ちる。
- * 操作は止めない(要素側が pointer-events: none)ので、後ろの会話・クリア画面はそのまま進む。
+ * 操作は止めない(要素側が pointer-events: none)。
+ * 2026/12/07 変更(実機報告「ここも被ってますね。どちらか一つに絞った方がいい」):
+ * 発表はこのバナー1つに絞る。名前の帯(旧 #golden-chest-fx-name)はバナーの大きな文字と
+ * 重複するので廃止し、宝箱の上の名前ラベルはバナーが出るタイミングで消す。
+ * 発表中は body.gold-chest-presenting でパーティパネル等の常時UIを薄くし、
+ * 会話(「宝箱をあけた！」等)は story.ts のガードで発表が終わるまで待たせる。
  */
 let goldenChestFxDismiss: (() => void) | null = null;
 function showGoldenChestFx(icon: string, name: string, iconHtml: string = ''): void {
   const fx = document.getElementById('golden-chest-fx');
   const iconEl = document.getElementById('golden-chest-fx-icon');
-  const nameEl = document.getElementById('golden-chest-fx-name');
   const bannerEl = document.getElementById('golden-chest-fx-banner');
-  if (!fx || !iconEl || !nameEl) return;
+  if (!fx || !iconEl) return;
   if (iconHtml) iconEl.innerHTML = iconHtml;
   else if (icon) iconEl.textContent = icon;
   else iconEl.innerHTML = '<span class="icon-coin"></span>';
-  nameEl.textContent = name || '金の宝箱';
   // 2026/12/06 追加: 電波人間の動画を手本に、下部へ「○○を手に入れた！」を大きく発表する
   if (bannerEl) bannerEl.textContent = `${name || 'おたから'} を手に入れた！`;
   fx.classList.remove('show');
   void fx.offsetWidth; // 連続で開けたときにアニメーションを頭から再生し直す
   fx.classList.add('show');
+  // 発表中は常時UI(パーティパネル等)を薄くしてバナーと重ねない
+  if (document.body) document.body.classList.add('gold-chest-presenting');
+  // 宝箱の上の名前ラベルは、バナーが名前を発表するので同時に読ませず消す
+  if (typeof fadeChestShowcaseLabel === 'function') fadeChestShowcaseLabel();
   if (goldenChestFxTimer) window.clearTimeout(goldenChestFxTimer);
   if (goldenChestFxDismiss) window.removeEventListener('pointerdown', goldenChestFxDismiss);
-  // タップで演出を早送り(スキップ)できるようにする。既定の動作は止めないので、
-  // 同じタップで後ろの会話が進んでも問題ない
-  const dismiss = () => {
+  const endPresentation = () => {
     fx.classList.remove('show');
+    if (document.body) document.body.classList.remove('gold-chest-presenting');
+  };
+  // タップで演出を早送り(スキップ)できるようにする。既定の動作は止めない
+  const dismiss = () => {
+    endPresentation();
     if (goldenChestFxTimer) { window.clearTimeout(goldenChestFxTimer); goldenChestFxTimer = 0; }
     window.removeEventListener('pointerdown', dismiss);
     if (goldenChestFxDismiss === dismiss) goldenChestFxDismiss = null;
@@ -2684,7 +2690,7 @@ function showGoldenChestFx(icon: string, name: string, iconHtml: string = ''): v
   goldenChestFxDismiss = dismiss;
   window.addEventListener('pointerdown', dismiss);
   goldenChestFxTimer = window.setTimeout(() => {
-    fx.classList.remove('show');
+    endPresentation();
     window.removeEventListener('pointerdown', dismiss);
     if (goldenChestFxDismiss === dismiss) goldenChestFxDismiss = null;
   }, 1750);
@@ -2703,7 +2709,7 @@ interface GoldenChestShowcaseState {
   sparkleData: Array<{ angle: number; radius: number; speed: number; yOff: number; phase: number }>;
   lidHinge: any; chestMesh: any; chestGeneration: number;
   start: number; fadeStart: number;
-  labelSprite: any;
+  labelSprite: any; labelFadeStart: number;
 }
 let goldenChestShowcase: GoldenChestShowcaseState | null = null;
 
@@ -2736,6 +2742,18 @@ function dismissGoldenChestShowcase(immediate: boolean = false): void {
   if (!sc.fadeStart) sc.fadeStart = performance.now();
 }
 if (typeof window !== 'undefined') window.dismissGoldenChestShowcase = dismissGoldenChestShowcase;
+
+/**
+ * 2026/12/07 追加(実機報告): 発表バナーが名前を出すので、宝箱の上の名前ラベルは
+ * バナーと同時に読ませず消す。ラベル自体は演出の一部として残し、バナー表示の
+ * タイミング (showGoldenChestFx) で短くフェードアウトさせる。
+ */
+function fadeChestShowcaseLabel(): void {
+  const sc = goldenChestShowcase;
+  if (!sc || !sc.labelSprite || sc.labelFadeStart) return;
+  sc.labelFadeStart = performance.now();
+}
+if (typeof window !== 'undefined') window.fadeChestShowcaseLabel = fadeChestShowcaseLabel;
 
 function playGoldenChestShowcase(chest: any): void {
   if (typeof THREE === 'undefined') return;
@@ -2826,7 +2844,7 @@ function playGoldenChestShowcase(chest: any): void {
     group, gem, light, pillar, ring, sparkles, sparkleData, lidHinge,
     chestMesh: chest.mesh,
     chestGeneration: (typeof mazeSceneGeneration === 'number' ? mazeSceneGeneration : -1),
-    start: performance.now(), fadeStart: 0, labelSprite: null,
+    start: performance.now(), fadeStart: 0, labelSprite: null, labelFadeStart: 0,
   };
   goldenChestShowcase = sc;
   const DURATION = 2400;
@@ -2870,7 +2888,12 @@ function playGoldenChestShowcase(chest: any): void {
     sc.ring.scale.set(ringScale, ringScale, 1);
     sc.light.intensity = 2.0 * k;
     sc.gem.material.opacity = k;
-    if (sc.labelSprite) sc.labelSprite.material.opacity = k;
+    if (sc.labelSprite) {
+      // バナーが出たら名前ラベルは短く消す (名前はバナーの大きな文字で読ませる)
+      const labelFade = sc.labelFadeStart ? Math.max(0, 1 - (now - sc.labelFadeStart) / 200) : 1;
+      sc.labelSprite.material.opacity = k * labelFade;
+      sc.labelSprite.visible = labelFade > 0;
+    }
     sc.gem.traverse((obj: any) => {
       if (obj.isSprite && obj !== sc.labelSprite) obj.material.opacity = 0.9 * k;
     });
@@ -3790,6 +3813,7 @@ function showStageClearResultModal(lootQueue: any[], stageName: string, onClose?
           `<div class="stage-clear-loot-row"><span class="stage-clear-loot-icon">${item.iconHtml || item.icon}</span><span>${item.label}</span></div>`
         ).join('')
       : '<div class="stage-clear-loot-row"><span>（こんかいの おたからは なかった）</span></div>';
+    listEl.scrollTop = 0;
   }
   modal.style.display = 'flex';
 
@@ -7209,10 +7233,9 @@ function landMazeFish(success: boolean, catchInfo?: { name: string; sizeCm: numb
   // window.fishCount は let fishCount のコピー(数値)なので、増やしても直後の
   // saveGame(let を読む)に反映されず消えていた。addCaughtFishToStock 経由が本筋。
   if (typeof window.saveGame === 'function') window.saveGame(false);
-  // 釣り大会の記録・レシピ解放のフックと、カットイン(島と同じ)。
+  // レシピ解放のフックと、カットイン(島と同じ)。
   if (caught) {
-    if (typeof window.recordTournamentCatch === 'function') window.recordTournamentCatch(caught);
-    if (typeof window.onFishCaughtForRecipes === 'function') window.onFishCaughtForRecipes(caught.name);
+    if (typeof window.onFishCaughtForRecipes === 'function') window.onFishCaughtForRecipes(caught.name, caught.sizeCm);
     if (typeof window.showFishCatchCutin === 'function') window.showFishCatchCutin(caught);
   }
   if (typeof window.showToast === 'function') window.showToast('魚が つれた！ 道が ひらけた！');

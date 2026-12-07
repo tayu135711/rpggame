@@ -192,18 +192,6 @@ let eventGardenChestTimer = 20;
 // 海賊ゾンビ狩りは船長・クリアの条件ではなく、実り集めと討伐報酬のための寄り道になった。
 let eventGardenQuestHud: HTMLElement | null = null;
 
-/** 2026/12/03 追加(バグ修正の弾・I5): 作物を植えているときだけ、肥料(growth)を増やす。
- * 植えていないのに増やすと、あとで植えたときに即収穫になってしまう。
- * ベリー・木の実は肥料の在庫(植えてから使う)なので、ガードは growth だけ。
- * 判定関数が無いとき(テスト用の抜き出しなど)は、旧どおり増やす。 */
-function addEventGardenGrowth(compostState: { berries: number; nuts: number; growth: number }, n: number): void {
-  const planted = (typeof (window as any).isFieldCropPlanted === 'function')
-    ? (window as any).isFieldCropPlanted()
-    : true;
-  if (!planted) return;
-  compostState.growth += n;
-}
-
 // 難破船(船長の影を倒すと島の奥に現れる。本物のカビカビ船長がいる迷路への入口)。迷路はステージ番号101(maze-stage14-16.ts)
 const EVENT_WRECK_X = 8.5;
 const EVENT_WRECK_Z = -8.5;
@@ -497,7 +485,7 @@ function getEventWeekdayNoticeText(dateStr?: string, unlockedNos?: number[]): st
   return `${info.icon} きょうは${info.dayName}！ 実りのオアシスで「${stageName}」が開いてるよ`;
 }
 
-/** お知らせを出したことを記録する(釣り大会側の合成表示からも呼ばれる) */
+/** お知らせを出したことを記録する */
 function markEventWeekdayNoticeShown(dateStr?: string): void {
   eventGardenProgress.weekdayNoticeDay = dateStr || getEventGardenToday();
   if (typeof saveGame === 'function') saveGame(false);
@@ -505,26 +493,20 @@ function markEventWeekdayNoticeShown(dateStr?: string): void {
 
 /**
  * 曜日イベントの日次お知らせ (2026/12/05 追加・Phase 1)。
- * 島に着いたときに1日1回だけ知らせる。釣り大会の日は、釣り大会側の
- * お知らせが文面を合成して1本で出すので、こちらは単独では出さない。
+ * 島に着いたときに1日1回だけ知らせる。
  * 2026/12/06 変更(タイトル作り込み): トースト表示から「今日のお知らせカード」
  * (お知らせキュー)へ移した。表示タイミングの待ち(会話・メニュー・モーダル中は
  * 待つ)はキュー側が担い、1日1回の記録はカードが実際に表示された瞬間に付ける。
+
  */
 function checkEventWeekdayNotice(): void {
   const today = getEventGardenToday();
   if (eventGardenProgress.weekdayNoticeDay === today) return;
   const text = getEventWeekdayNoticeText(today);
   if (!text) return;
-  // 釣り大会の日で、大会のお知らせがまだ出ていないなら、合成表示はあちらに任せる
-  if (typeof (window as any).isFishingTournamentDay === 'function' && (window as any).isFishingTournamentDay(today)) {
-    const tState = typeof (window as any).getFishingTournamentSaveState === 'function'
-      ? (window as any).getFishingTournamentSaveState()
-      : null;
-    if (tState && tState.noticeDay !== today) return;
-  }
   if (typeof (window as any).queueDailyNoticeCardLine !== 'function') return;
   (window as any).queueDailyNoticeCardLine(text, () => {
+
     markEventWeekdayNoticeShown(today);
   });
 }
@@ -739,7 +721,6 @@ function updateEventGardenDailyGoal(compostState: { berries: number; nuts: numbe
   if (typeof window.coins === 'number') window.coins += coins;
   compostState.berries += 2;
   compostState.nuts += 1;
-  addEventGardenGrowth(compostState, 1);
   return `\n★ 今日の目標達成！ +${coins}G / 野いちご+2 / 木の実+1`;
 }
 
@@ -758,10 +739,9 @@ function mountEventGardenQuestHud(): void {
       <strong class="event-garden-quest-title">実りのオアシス ― 難破船・倉庫・星くず宇宙ステーション</strong>
       <div id="event-garden-quest-summary" aria-live="polite"></div>
       <details class="event-garden-quest-details">
-        <summary class="event-garden-quest-more">くわしく見る（進み具合・報酬の条件・素材について）</summary>
+        <summary class="event-garden-quest-more">くわしく見る（進み具合・報酬の条件）</summary>
         <div id="event-garden-quest-status" aria-live="polite"></div>
         <div class="event-garden-quest-rewards"><span class="event-garden-quest-heading">追加報酬の条件</span>海賊討伐 5 / 15 / 30 / 50体 ＋ 影 3 / 5 / 10勝 ＋ 難破船・倉庫・市場・宇宙ステーション 各3 / 5 / 10回で追加報酬</div>
-        <div class="event-garden-quest-rewards"><span class="event-garden-quest-heading">素材「まつりの実り」について</span>各章をクリアすると「まつりの実り」がもらえるよ。島のおまつりの特別屋台での交換や、畑の限定作物「星くずメロン」の肥料に使えるよ</div>
       </details>
     `;
     document.body.appendChild(hud);
@@ -858,12 +838,12 @@ const HARVEST_TRADES: HarvestTradeItem[] = [
       }
     }
   },
-  // 2026/12/03 追加(ct・海賊C): 循環を回すための品目。実り→畑の収穫物・釣りのえさ。
-  // 畑で育てなくても組み合わせ料理の材料が手に入り、えさが増えると魚が釣れて肥料・料理の材料になる。
+  // 循環を回すための品目。実り→料理の素材・釣りのえさ。
+  // 交換で組み合わせ料理の材料が手に入り、えさが増えると魚が釣れて料理の材料になる。
   {
     id: 'vegetable',
     name: 'やさい ×1',
-    desc: '畑の収穫物。組み合わせ料理の材料になるよ',
+    desc: '組み合わせ料理の材料になるよ',
     costBerries: 3,
     costNuts: 0,
     onTrade: () => {
@@ -873,7 +853,7 @@ const HARVEST_TRADES: HarvestTradeItem[] = [
   {
     id: 'herb',
     name: 'ハーブ ×1',
-    desc: '畑の収穫物。組み合わせ料理の材料になるよ',
+    desc: '組み合わせ料理の材料になるよ',
     costBerries: 0,
     costNuts: 3,
     onTrade: () => {
@@ -883,7 +863,7 @@ const HARVEST_TRADES: HarvestTradeItem[] = [
   {
     id: 'bait',
     name: '魚のえさ ×5',
-    desc: '釣りのえさ。魚を釣ると肥料や料理の材料になるよ',
+    desc: '釣りのえさ。魚を釣ると料理の材料になるよ',
     costBerries: 2,
     costNuts: 0,
     onTrade: () => {
@@ -916,7 +896,7 @@ const HARVEST_TRADES: HarvestTradeItem[] = [
 
 /** 実り交換を1件実行する (2026/12/03 追加 ct)。実りが足りなければ false。モーダルとテストの両方から呼ぶ */
 /** 「旅人の守り」をすでに持っているか(装備中も含む)。限定装備は1回きりなので、
- * 実り交換とおまつりスタンプ10の両方で重複を防ぐ (2026/12/03 追加・小バグ)。 */
+ * 実り交換での重複を防ぐ (2026/12/03 追加・小バグ)。 */
 function ownsTravelerCharm(): boolean {
   if (Array.isArray((window as any).playerEquipInventory)
     && (window as any).playerEquipInventory.some((it: any) => it && it.name === '旅人の守り')) return true;
@@ -998,8 +978,8 @@ function renderHarvestTradeModal(): void {
   boxEl.innerHTML =
     '<h2 class="harvest-trade-title">実りの物々交換</h2>' +
     `<p class="harvest-trade-stock">いまの実り: 野いちご ${compostState.berries}こ / 木の実 ${compostState.nuts}こ</p>` +
-    `<p class="harvest-trade-stock">畑の収穫物: やさい ${field.vegetable}こ・ハーブ ${field.herb}こ　えさ ${baitCount}こ</p>` +
-    '<p class="harvest-trade-lead">実りは畑の肥料や料理の材料にもなるよ。交換したやさい・ハーブは、島の料理で組み合わせ料理の材料になるよ。</p>' +
+    `<p class="harvest-trade-stock">料理の素材: やさい ${field.vegetable}こ・ハーブ ${field.herb}こ　えさ ${baitCount}こ</p>` +
+    '<p class="harvest-trade-lead">交換したやさい・ハーブは、島の料理で組み合わせ料理の材料になるよ。</p>' +
     '<div class="harvest-trade-list">' +
     HARVEST_TRADES.map(t => {
       const ok = compostState.berries >= t.costBerries && compostState.nuts >= t.costNuts;
@@ -1058,7 +1038,7 @@ function showEventGardenHelpDialogue(onComplete?: () => void): void {
     { name: '旅のひろい屋', text: '④【第2章：忘れられた倉庫】\n難破船を1回クリアすると、島の左奥に「忘れられた倉庫」が開くよ。中は期限切れの食べ物でいっぱい。倉庫の主を倒すと、保存食の達人の仲間もできる！ 倉庫クリア3・5・10回でも追加報酬だよ。(おすすめ: ステージ11クリア以上)' },
     { name: '旅のひろい屋', text: '⑤【第3章：おかし工房の市場】\n倉庫を1回クリアすると、島の右側に「おかし工房の市場」が開くよ。甘い香りの迷路の奥で、ねむたげフランスパン元帥が待っているよ。市場クリア3・5・10回でも追加報酬だよ。' },
     { name: '旅のひろい屋', text: '⑥【星くず宇宙ステーション】\n倉庫を1回クリアすると、島の左手前に宇宙ステーションが開くよ。中央管制室の冷凍庫の番人を倒して、星の信号を取り戻そう！ クリア3・5・10回で追加報酬だよ。' },
-    { name: '旅のひろい屋', text: '⑦【島の施設】\nぼくと野いちご・木の実を交換したりもできるよ。実りは畑の肥料や料理の材料にもなるし、交換で畑の収穫物や釣りのえさも手に入るよ。南の船か「島にもどる」ボタンでいつでも帰れるんだ。' }
+    { name: '旅のひろい屋', text: '⑦【島の施設】\nぼくと野いちご・木の実を交換したりもできるよ。交換で料理の素材や釣りのえさも手に入るよ。南の船か「島にもどる」ボタンでいつでも帰れるんだ。' }
   ], onComplete);
 }
 
@@ -1068,18 +1048,16 @@ function talkToForageNpcInGarden(): void {
 
   if (typeof window.openConfirmDialog === 'function') {
     window.openConfirmDialog({
-      message: '旅のひろい屋「ようこそ実りのオアシス島へ！\n集めた野いちご・木の実は、ぼくと交換できるよ。\n実りは畑の肥料や料理の材料にもなるよ。島の「畑」も見てみてね。\nおまつり屋台通りへ行くこともできるよ。(あそびかたは、南の桟橋の手引き看板で読めるよ)」',
+      message: '旅のひろい屋「ようこそ実りのオアシス島へ！\n集めた野いちご・木の実は、ぼくと交換できるよ。\n交換した素材は料理の材料になるよ。(あそびかたは、南の桟橋の手引き看板で読めるよ)」',
       yesLabel: '実りを交換する',
-      noLabel: 'おまつり屋台通りへ',
+      noLabel: 'あそびかたを聞く',
       onYes: () => {
         if (typeof (window as any).openHarvestTradeModal === 'function') {
           (window as any).openHarvestTradeModal();
         }
       },
       onNo: () => {
-        if (typeof (window as any).openFestivalModal === 'function') {
-          (window as any).openFestivalModal();
-        }
+        showEventGardenHelpDialogue();
       }
     });
   } else {
@@ -1722,45 +1700,44 @@ function enterEventSpaceStation(): void {
  * 戦闘後の流れ(maze-stage14-16.ts の runEventWreckFinale / runEventWarehouseFinale)から呼ばれる。表示用のメッセージを返す。
  */
 function grantEventChapterRewards(kind: 'wreck' | 'warehouse' | 'station' | 'market'): { firstClear: boolean; messages: string[] } {
-  // 2026/12/04 追加(イベント連動): 全章共通で、クリア報酬に共通素材「まつりの実り」を足す。
-  // 初回5こ・周回2こ・マイルストーン(3/5/10回)で+3こ。おまつりの特別屋台と畑の
-  // 限定作物(星くずメロン)の肥料に使う素材で、「周回→素材→交換・育成」の循環を作る。
+  // 報酬はコイン・野いちご・木の実 (2026/12/06: まつりの実りはおまつり削除に伴い外した。
+  // コイン・野いちご・木の実の数値は変えていない)。
   const tables = {
     wreck: {
       label: '難破船', clearsKey: 'wreckClears', claimedKey: 'claimedWreckMilestones',
-      first: { coins: 1200, berries: 6, nuts: 5, festivalFruits: 5 }, repeat: { coins: 400, berries: 2, nuts: 1, festivalFruits: 2 },
+      first: { coins: 1200, berries: 6, nuts: 5 }, repeat: { coins: 400, berries: 2, nuts: 1 },
       milestones: [
-        { count: 3, coins: 600, berries: 4, nuts: 3, festivalFruits: 3 },
-        { count: 5, coins: 1200, berries: 6, nuts: 5, festivalFruits: 3 },
-        { count: 10, coins: 3000, berries: 12, nuts: 10, festivalFruits: 3 },
+        { count: 3, coins: 600, berries: 4, nuts: 3 },
+        { count: 5, coins: 1200, berries: 6, nuts: 5 },
+        { count: 10, coins: 3000, berries: 12, nuts: 10 },
       ],
     },
     warehouse: {
       label: '倉庫', clearsKey: 'warehouseClears', claimedKey: 'claimedWarehouseMilestones',
-      first: { coins: 1800, berries: 8, nuts: 6, festivalFruits: 5 }, repeat: { coins: 600, berries: 3, nuts: 2, festivalFruits: 2 },
+      first: { coins: 1800, berries: 8, nuts: 6 }, repeat: { coins: 600, berries: 3, nuts: 2 },
       milestones: [
-        { count: 3, coins: 900, berries: 5, nuts: 4, festivalFruits: 3 },
-        { count: 5, coins: 1800, berries: 8, nuts: 6, festivalFruits: 3 },
-        { count: 10, coins: 4500, berries: 15, nuts: 12, festivalFruits: 3 },
+        { count: 3, coins: 900, berries: 5, nuts: 4 },
+        { count: 5, coins: 1800, berries: 8, nuts: 6 },
+        { count: 10, coins: 4500, berries: 15, nuts: 12 },
       ],
     },
     // 2026/12/03 追加(cp): 第3章「おかし工房の市場」。倉庫と宇宙ステーションの間の規模。
     market: {
       label: '市場', clearsKey: 'marketClears', claimedKey: 'claimedMarketMilestones',
-      first: { coins: 2100, berries: 9, nuts: 7, festivalFruits: 5 }, repeat: { coins: 700, berries: 3, nuts: 2, festivalFruits: 2 },
+      first: { coins: 2100, berries: 9, nuts: 7 }, repeat: { coins: 700, berries: 3, nuts: 2 },
       milestones: [
-        { count: 3, coins: 1050, berries: 5, nuts: 4, festivalFruits: 3 },
-        { count: 5, coins: 2100, berries: 9, nuts: 7, festivalFruits: 3 },
-        { count: 10, coins: 5250, berries: 18, nuts: 14, festivalFruits: 3 },
+        { count: 3, coins: 1050, berries: 5, nuts: 4 },
+        { count: 5, coins: 2100, berries: 9, nuts: 7 },
+        { count: 10, coins: 5250, berries: 18, nuts: 14 },
       ],
     },
     station: {
       label: '宇宙ステーション', clearsKey: 'stationClears', claimedKey: 'claimedStationMilestones',
-      first: { coins: 2400, berries: 10, nuts: 8, festivalFruits: 5 }, repeat: { coins: 800, berries: 4, nuts: 3, festivalFruits: 2 },
+      first: { coins: 2400, berries: 10, nuts: 8 }, repeat: { coins: 800, berries: 4, nuts: 3 },
       milestones: [
-        { count: 3, coins: 1200, berries: 6, nuts: 5, festivalFruits: 3 },
-        { count: 5, coins: 2400, berries: 10, nuts: 8, festivalFruits: 3 },
-        { count: 10, coins: 6000, berries: 20, nuts: 16, festivalFruits: 3 },
+        { count: 3, coins: 1200, berries: 6, nuts: 5 },
+        { count: 5, coins: 2400, berries: 10, nuts: 8 },
+        { count: 10, coins: 6000, berries: 20, nuts: 16 },
       ],
     },
   };
@@ -1771,16 +1748,12 @@ function grantEventChapterRewards(kind: 'wreck' | 'warehouse' | 'station' | 'mar
   if (!Array.isArray(progress[t.claimedKey])) progress[t.claimedKey] = [];
   const compostState = typeof window.getCompostSaveState === 'function'
     ? window.getCompostSaveState()
-    : { berries: 0, nuts: 0, growth: 0, festivalFruits: 0 };
-  // 2026/12/04 追加(イベント連動): 旧い getCompostSaveState (まつりの実り未対応)でも落とさない。
-  if (typeof (compostState as any).festivalFruits !== 'number') (compostState as any).festivalFruits = 0;
+    : { berries: 0, nuts: 0, growth: 0 };
   const base = firstClear ? t.first : t.repeat;
   let coins = scaleCoinForEvent(base.coins);
   compostState.berries += base.berries;
   compostState.nuts += base.nuts;
-  (compostState as any).festivalFruits += base.festivalFruits;
-  addEventGardenGrowth(compostState, 2);
-  const messages: string[] = [`${t.label}クリア！ +${coins}G / 野いちご+${base.berries} / 木の実+${base.nuts} / まつりの実り+${base.festivalFruits}`];
+  const messages: string[] = [`${t.label}クリア！ +${coins}G / 野いちご+${base.berries} / 木の実+${base.nuts}`];
   for (const m of t.milestones) {
     if (progress[t.clearsKey] >= m.count && !progress[t.claimedKey].includes(m.count)) {
       progress[t.claimedKey].push(m.count);
@@ -1788,9 +1761,7 @@ function grantEventChapterRewards(kind: 'wreck' | 'warehouse' | 'station' | 'mar
       coins += milestoneCoins;
       compostState.berries += m.berries;
       compostState.nuts += m.nuts;
-      (compostState as any).festivalFruits += m.festivalFruits;
-      addEventGardenGrowth(compostState, 1);
-      messages.push(`★ ${t.label}${m.count}回クリア！ +${milestoneCoins}G / 野いちご+${m.berries} / 木の実+${m.nuts} / まつりの実り+${m.festivalFruits}`);
+      messages.push(`★ ${t.label}${m.count}回クリア！ +${milestoneCoins}G / 野いちご+${m.berries} / 木の実+${m.nuts}`);
     }
   }
   if (typeof window.restoreCompostSaveState === 'function') window.restoreCompostSaveState(compostState);
@@ -2148,7 +2119,6 @@ function defeatEventGardenFoe(f: EventGardenFoe): void {
   const nutGain = isRare || isHarvest ? 2 : (Math.random() < 0.65 ? 1 : 0);
   compostState.berries += berryGain;
   compostState.nuts += nutGain;
-  addEventGardenGrowth(compostState, 1);
 
   // 章の討伐数はセーブに残し、再訪・再起動後も続きから挑戦できる。
   eventGardenProgress.piratesDefeated += 1;
@@ -2162,7 +2132,6 @@ function defeatEventGardenFoe(f: EventGardenFoe): void {
       eventGardenProgress.claimedMilestones.push(milestone.count);
       compostState.berries += milestone.berries;
       compostState.nuts += milestone.nuts;
-      addEventGardenGrowth(compostState, 1);
       const milestoneGetCoins = scaleCoinForEvent(milestone.coins);
       if (typeof window.coins === 'number') window.coins += milestoneGetCoins;
       let itemText = '';
@@ -2175,7 +2144,7 @@ function defeatEventGardenFoe(f: EventGardenFoe): void {
       milestoneMessage += `\n★ ${milestone.count}体達成！ +${milestoneGetCoins}G / 野いちご+${milestone.berries} / 木の実+${milestone.nuts}${itemText}`;
     }
   }
-  // 2026/12/03 追加(ct・海賊C): レアな海賊は畑の収穫物を持っている。循環の材料がその場で手に入る。
+  // 2026/12/03 追加(ct・海賊C): レアな海賊は料理の素材を持っている。循環の材料がその場で手に入る。
   let cycleBonusText = '';
   if (isRare && typeof (window as any).grantFieldHarvest === 'function') {
     (window as any).grantFieldHarvest('vegetable', 1);
@@ -2274,9 +2243,8 @@ function defeatEventGardenBoss(): void {
   const rewardCoins = scaleCoinForEvent(firstClear ? 900 : 350);
   compostState.berries += firstClear ? 5 : 2;
   compostState.nuts += firstClear ? 4 : 1;
-  addEventGardenGrowth(compostState, 2);
 
-  // 2026/12/03 追加(ct・海賊C): 船長の影を倒すと畑の収穫物も手に入る。初回は多め。
+  // 2026/12/03 追加(ct・海賊C): 船長の影を倒すと料理の素材も手に入る。初回は多め。
   let bossHarvestText = '';
   if (typeof (window as any).grantFieldHarvest === 'function') {
     (window as any).grantFieldHarvest('vegetable', firstClear ? 2 : 1);
@@ -2296,7 +2264,6 @@ function defeatEventGardenBoss(): void {
       bonusCoins += bossMilestoneCoins;
       compostState.berries += milestone.berries;
       compostState.nuts += milestone.nuts;
-      addEventGardenGrowth(compostState, 1);
       let itemText = '';
       if (milestone.items && typeof consumables !== 'undefined' && consumables) {
         for (const item of milestone.items) {
@@ -2407,7 +2374,6 @@ function openEventGardenChest(): void {
     : { berries: 0, nuts: 0, growth: 0 };
   compostState.berries += 2;
   compostState.nuts += 1;
-  addEventGardenGrowth(compostState, 1);
   let vegText = '';
   if (Math.random() < 0.25 && typeof (window as any).grantFieldHarvest === 'function') {
     (window as any).grantFieldHarvest('vegetable', 1);
@@ -3287,7 +3253,7 @@ function updateEventStageGarden(dt: number): void {
 (window as any).openHarvestTradeModal = openHarvestTradeModal;
 (window as any).grantEventWreckClearRewards = grantEventWreckClearRewards;
 (window as any).grantEventWarehouseClearRewards = grantEventWarehouseClearRewards;
-// 曜日イベント Phase 1: 曜日ゲート・日次お知らせ (island-stage.ts / fishing-tournament.ts から使う)
+// 曜日イベント Phase 1: 曜日ゲート・日次お知らせ (island-stage.ts から使う)
 (window as any).isEventStageOpenOnWeekday = isEventStageOpenOnWeekday;
 (window as any).getEventStageNextOpenWeekdayName = getEventStageNextOpenWeekdayName;
 (window as any).getEventWeekdayFromDate = getEventWeekdayFromDate;

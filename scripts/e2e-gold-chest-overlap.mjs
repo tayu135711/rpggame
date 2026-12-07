@@ -26,7 +26,7 @@ http.server.ThreadingHTTPServer(('127.0.0.1', ${PORT}), handler).serve_forever()
 `, path.join(root, 'dist')], { stdio: 'ignore' });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const logPath = path.join(OUT, 'check-progress.log');
-fs.writeFileSync(logPath, '');
+fs.appendFileSync(logPath, `\n--- run ${process.argv[2] || 'all'} ${new Date().toISOString()} ---\n`);
 async function log(msg) {
   const line = `[${new Date().toISOString()}] ${msg}`;
   console.log(line);
@@ -50,10 +50,31 @@ function waitServer() {
   });
 }
 
+// 画面サイズを引数で選べる (例: node scripts/e2e-gold-chest-overlap.mjs pc)。
+// 引数なしは全サイズ。環境負荷でブラウザが落ちる場合は1サイズずつ別プロセスで回す。
+const VIEWPORTS = {
+  pc: [{ label: 'pc', viewport: { width: 1280, height: 720 }, shotPrefix: 'pc' }],
+  phone844: [{ label: 'phone844', viewport: { width: 844, height: 390 }, shotPrefix: 'phone844' }],
+  phone740: [{ label: 'phone740', viewport: { width: 740, height: 360 }, shotPrefix: 'phone740' }],
+};
+const selected = VIEWPORTS[process.argv[2]] || [
+  { label: 'pc', viewport: { width: 1280, height: 720 }, shotPrefix: 'pc' },
+  { label: 'phone844', viewport: { width: 844, height: 390 }, shotPrefix: 'phone844' },
+  { label: 'phone740', viewport: { width: 740, height: 360 }, shotPrefix: 'phone740' },
+];
+const reportName = process.argv[2] ? `report-${process.argv[2]}.json` : 'report.json';
+
 let browser;
 try {
   await waitServer();
-  browser = await chromium.launch({ executablePath: CHROME, args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
+  browser = await chromium.launch({
+    executablePath: CHROME,
+    args: [
+      '--use-gl=swiftshader', '--enable-unsafe-swiftshader',
+      '--disable-dev-shm-usage', '--no-sandbox', '--disable-extensions', '--mute-audio',
+      '--js-flags=--max-old-space-size=768',
+    ],
+  });
 
   async function bootToStage1(page) {
     const ev = (fn, arg) => page.evaluate(fn, arg);
@@ -225,14 +246,19 @@ try {
   }
 
   async function runViewport(label, viewport, shotPrefix) {
-    const page = await browser.newPage({ viewport });
-    try {
-      await bootToStage1(page);
-    } catch (e) {
-      // 起動が環境負荷で詰まったら一度だけ再読み込みしてやり直す
-      await log(`${label}: 起動失敗、再読み込みして再試行: ${e.message}`);
-      await page.reload({ waitUntil: 'domcontentloaded', timeout: 180000 }).catch(() => {});
-      await bootToStage1(page);
+    let page = await browser.newPage({ viewport });
+    // 起動が環境負荷で詰まったりページが落ちたりしたら、新しいページでやり直す (最大3回)
+    for (let attempt = 1; ; attempt++) {
+      try {
+        await bootToStage1(page);
+        break;
+      } catch (e) {
+        if (attempt >= 3) throw e;
+        await log(`${label}: 起動失敗 (${attempt}回目)、新しいページで再試行: ${e.message}`);
+        await page.close().catch(() => {});
+        await sleep(5000);
+        page = await browser.newPage({ viewport });
+      }
     }
     await log(`${label}: ステージ1到達`);
     check(`${label}: ステージ1に入った`, true);
@@ -349,15 +375,15 @@ try {
     await page.close();
   }
 
-  await runViewport('pc', { width: 1280, height: 720 }, 'pc');
-  await runViewport('phone844', { width: 844, height: 390 }, 'phone844');
-  await runViewport('phone740', { width: 740, height: 360 }, 'phone740');
+  for (const v of selected) {
+    await runViewport(v.label, v.viewport, v.shotPrefix);
+  }
 } catch (err) {
   failed++;
   await log('FATAL: ' + (err && err.stack ? err.stack : err));
   results.push({ name: 'fatal', ok: false, detail: String(err && err.message ? err.message : err) });
 } finally {
-  fs.writeFileSync(path.join(OUT, 'report.json'), JSON.stringify({ passed, failed, results }, null, 2));
+  fs.writeFileSync(path.join(OUT, reportName), JSON.stringify({ passed, failed, results }, null, 2));
   console.log(`\n${passed} passed, ${failed} failed`);
   if (browser) await browser.close().catch(() => {});
   server.kill();

@@ -488,6 +488,10 @@ async function enterDungeonViaGate(stageNo) {
       const gate = g('typeof bossGate !== "undefined" ? bossGate : null');
       const player = g('typeof player !== "undefined" ? player : null');
       if (gate && player && gate.x !== null && gate.z !== null) {
+        /* promptAnswered が立つとゲートから離れるまで再提示されないため、
+           毎回リセットしてから寄る (2026/12/08) */
+        gate.promptAnswered = false;
+        gate.promptOpen = false;
         player.position.set(gate.x, 0, gate.z);
       }
       return {

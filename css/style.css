@@ -1533,6 +1533,29 @@ html, body {
   text-overflow: ellipsis;
   color: var(--white);
 }
+/* 対戦の状態表示 (2026/12/07 補助技対応)。チップ・カードの暗い地の上で読める明色にする */
+.enemy-target-status {
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: rgb(255, 224, 102);
+}
+.ally-card-status {
+  font-size: var(--fs-xs);
+  font-weight: 800;
+  line-height: 1.3;
+  color: rgb(255, 224, 102);
+  text-shadow: 1px 1px 0 rgba(0, 0, 0, 0.55);
+}
+/* 対戦で味方対象の技の対象を選んでいる間、選べるカードを光らせる */
+.ally-card.pvp-targetable {
+  outline: 3px solid rgb(255, 214, 102);
+  outline-offset: -3px;
+  cursor: pointer;
+}
 .hpbar-outer.mini {
   height: 5px;
   margin-top: 2px;

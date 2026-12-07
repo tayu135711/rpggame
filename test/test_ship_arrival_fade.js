@@ -101,6 +101,10 @@ function makeEnv(opts = {}) {
     sailChartTarget: null,
     sailVisitedPorts: new Set(),
     isSailPortVisited: (no) => globals.sailVisitedPorts.has(no),
+    // 2026/12/07 追加: 上陸の門 (順次解放) の判定用スタブ
+    STAGES: [{ no: 1, name: 'ケーキのしま', unlocked: true }],
+    SAIL_PORTS: [{ stageNo: 1, name: 'ケーキのしま' }],
+    isStageCleared: () => false,
     // 依存関数のスタブ (呼び出し順を記録する)
     sailBoat: () => ({ position: { x: 0, y: 0, z: 0, set(x, y, z) { this.x = x; this.y = y; this.z = z; } } }),
     sailApplyAreaVisibility: () => { calls.push('applyAreaVisibility'); if (opts.throwInApplyArea) throw new Error('applyArea boom'); },
@@ -132,6 +136,11 @@ function makeEnv(opts = {}) {
     extractFunction(sailing, 'sailReturnToPort'),
     extractFunction(sailing, 'sailTravelThroughGate'),
     extractFunction(sailing, 'sailResolveSetupFn'),
+    extractFunction(sailing, 'sailIsStageUnlocked'),
+    extractFunction(sailing, 'sailIsPortLandable'),
+    extractFunction(sailing, 'sailStageNameOf'),
+    extractFunction(sailing, 'sailLockedPortReason'),
+    extractFunction(sailing, 'sailPortByStage'),
     extractFunction(sailing, 'sailLandAtPort'),
   ].join('\n');
   const ctx = vm.createContext(globals);

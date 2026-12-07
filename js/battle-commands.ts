@@ -175,7 +175,7 @@ async function executeAllOutAttack(
   (window as any).isAllOutAttackInProgress = true;
   // キュー経由だけでなく、特殊総攻撃のフォールバックからも対象を明示的に受け取る。
   // ここを暗黙の currentEnemy() 任せにすると、途中の targetIdx 更新で別の敵へ移る。
-  const lockedTargetSnapshot = queuedAllOutLockedTarget || forcedTarget;
+  const lockedEnemyAtStart = queuedAllOutLockedTarget || forcedTarget;
   queuedAllOutLockedTarget = null;
   // 2026/12/02 修正: ロックしたかどうかも、ここで1回だけ取り出してすぐ false へ戻す。
   // 以前は queuedAllOutWasLocked が残ったままだったので、次にロックしていない
@@ -207,7 +207,7 @@ async function executeAllOutAttack(
         log(stillHave ? 'このコンボは まだ じゅんびちゅう！ ふつうの総攻撃に なった' : '栄養が たりなくなったので ふつうの総攻撃に なった');
       } else {
         const balanced = comboPlan ? comboPlan.isBalanced : (typeof window.isBalancedNutrition === 'function' && window.isBalancedNutrition());
-        await executeCoopAttack(fighters, availableNutrient, balanced, comboPlan, lockedTargetSnapshot);
+        await executeCoopAttack(fighters, availableNutrient, balanced, comboPlan, lockedEnemyAtStart);
         (window as any).isAllOutAttackInProgress = false;
         return;
       }
@@ -250,8 +250,8 @@ async function executeAllOutAttack(
   // キュー側の控えを消費して false へ戻す処理は残す(次の総攻撃へ持ち越さないため)。
   void wasLockedAtStart;
   const focusEnemyAtStart: BattleEnemy | null =
-    (lockedTargetSnapshot && lockedTargetSnapshot.hp > 0 && battleState.enemies.includes(lockedTargetSnapshot))
-      ? lockedTargetSnapshot
+    (lockedEnemyAtStart && lockedEnemyAtStart.hp > 0 && battleState.enemies.includes(lockedEnemyAtStart))
+      ? lockedEnemyAtStart
       : (((typeof window.currentEnemy === 'function') ? window.currentEnemy() : null) || null);
 
   // 2026/09/11 修正(バグ): 総攻撃の途中で対象が倒れた場合、以前は

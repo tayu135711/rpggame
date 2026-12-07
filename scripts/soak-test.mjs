@@ -126,8 +126,27 @@ await cdp.send('HeapProfiler.enable').catch(() => {});
 await cdp.send('Performance.enable').catch(() => {});
 
 /* ---- 起動〜島到着 (perf-audit.mjs と同じ手順) ---- */
-await page.goto(BASE + 'index.html', { waitUntil: 'load', timeout: 120000 });
-await page.waitForSelector('#btn-title-new', { state: 'visible', timeout: 60000 });
+await page.goto(BASE + 'index.html', { waitUntil: 'load', timeout: 300000 });
+/* 2026/12/07: 新タイトル導線 (タップしてスタート→メニュー) に対応し、
+   混雑環境でも進めるようタイムアウトを延ばした */
+{
+  const t0 = Date.now();
+  for (;;) {
+    if (Date.now() - t0 > 300000) throw new Error('タイトルメニューが開かない');
+    const st = await page.evaluate(() => {
+      const tap = document.getElementById('title-tap-start');
+      return {
+        tapVisible: !!tap && tap.getClientRects().length > 0 && getComputedStyle(tap).display !== 'none',
+        menuOpen: document.getElementById('title-screen')?.classList.contains('title-menu-open') || document.querySelector('.title-menu-open') !== null,
+        newVisible: (() => { const b = document.getElementById('btn-title-new'); return !!b && b.getClientRects().length > 0; })(),
+      };
+    }).catch(() => null);
+    if (st && st.newVisible) break;
+    if (st && st.tapVisible && !st.menuOpen) await page.evaluate(() => document.getElementById('title-tap-start')?.click()).catch(() => {});
+    await sleep(800);
+  }
+}
+await page.waitForSelector('#btn-title-new', { state: 'visible', timeout: 120000 });
 /* タイトルと見た目選択は実クリックで進める (実E2Eと同じ。合成 click だと
    新規開始の関所を抜けられないことがあった) */
 await page.click('#btn-title-new');
@@ -139,7 +158,7 @@ await page.click('#btn-title-new');
 {
   const t0 = Date.now();
   for (;;) {
-    if (Date.now() - t0 > 240000) throw new Error('見た目選択モーダルが出ない');
+    if (Date.now() - t0 > 420000) throw new Error('見た目選択モーダルが出ない');
     const shown = await page.evaluate(() => {
       const m = document.getElementById('appearance-modal');
       return !!m && (m.classList.contains('show') || m.style.display === 'flex' || m.style.display === 'block');
@@ -161,7 +180,7 @@ await page.click('#btn-appearance-start');
 {
   const t0 = Date.now();
   for (;;) {
-    if (Date.now() - t0 > 120000) throw new Error('タイトル画面が閉じない (titleScreenOpen が true のまま)');
+    if (Date.now() - t0 > 300000) throw new Error('タイトル画面が閉じない (titleScreenOpen が true のまま)');
     const closed = await page.evaluate(() => typeof titleScreenOpen !== 'undefined' && !titleScreenOpen);
     if (closed) break;
     await sleep(500);
@@ -171,7 +190,7 @@ await sleep(1000);
 {
   const t0 = Date.now();
   for (;;) {
-    if (Date.now() - t0 > 300000) throw new Error('導入が終わらない');
+    if (Date.now() - t0 > 600000) throw new Error('導入が終わらない');
     const s = await page.evaluate(() => ({
       cut: typeof openingCutscenePlaying !== 'undefined' ? openingCutscenePlaying : null,
       dlg: typeof dialogueOpen !== 'undefined' ? dialogueOpen : (window.dialogueOpen || false),
@@ -190,6 +209,11 @@ await sleep(600);
 
 const unlockStages = () => page.evaluate(() => {
   if (typeof STAGES !== 'undefined' && Array.isArray(STAGES)) STAGES.forEach(s => { s.unlocked = true; });
+  /* 2026/12/07: 船移動の発見ゲート (未発見ステージは船で到達するまで出発できない) を
+     往復計測の前提として全港「発見済み」にする (メニュー出発の経路はそのまま使う) */
+  try {
+    (0, eval)('if (typeof sailVisitedPorts !== "undefined" && typeof SAIL_PORT_NOS !== "undefined") SAIL_PORT_NOS.forEach(n => sailVisitedPorts.add(n));');
+  } catch (e) { /* noop */ }
 });
 await unlockStages();
 /* 以後のロードの復元元になる、素の状態で1回セーブしておく */
@@ -329,7 +353,7 @@ async function departToStage(stageNo) {
   let dlgSince = 0;
   let lastDepartClick = Date.now();
   for (;;) {
-    if (Date.now() - t0 > 90000) { await dumpState('depart-timeout'); throw new Error(`ステージ${stageNo}への出発が終わらない`); }
+    if (Date.now() - t0 > 300000) { await dumpState('depart-timeout'); throw new Error(`ステージ${stageNo}への出発が終わらない`); }
     await sleep(500);
     /* 会話が10秒以上続いたら中身を出す (何の会話で詰まっているか分かるように) */
     if (dlgSince && Date.now() - dlgSince > 10000) {
@@ -391,7 +415,7 @@ async function departToStage(stageNo) {
 async function enterDungeonViaGate(stageNo) {
   const t0 = Date.now();
   for (;;) {
-    if (Date.now() - t0 > 120000) { await dumpState('gate-timeout'); throw new Error(`ステージ${stageNo}のダンジョンへ入れない`); }
+    if (Date.now() - t0 > 300000) { await dumpState('gate-timeout'); throw new Error(`ステージ${stageNo}のダンジョンへ入れない`); }
     const st = await page.evaluate(() => {
       const g = (expr) => { try { return (0, eval)(expr); } catch (e) { return null; } };
       const gate = g('typeof bossGate !== "undefined" ? bossGate : null');
@@ -679,6 +703,8 @@ for (let i = 1; i <= CYCLES; i++) {
   }
   await backToIsland();
   samples.push(await sample(`cycle${i}`));
+  /* 2026/12/07: 途中で止まっても計測が残るよう、サイクルごとに書き出す */
+  await writeFile(OUT_FILE, JSON.stringify({ cycles: CYCLES, stageRotation: STAGE_ROTATION, battleResults, samples, partial: i < CYCLES }, null, 2)).catch(() => {});
 }
 
 /* ---- 判定 ---- */

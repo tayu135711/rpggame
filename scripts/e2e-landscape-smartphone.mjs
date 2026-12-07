@@ -221,9 +221,19 @@ const MEASURE_JS = ({ scopeSel, insets }) => {
     if (centerInView && (raw.width < 39.5 || raw.height < 39.5)) {
       problems.push({ type: 'tap-small', el: desc(el), w: Math.round(raw.width), h: Math.round(raw.height) });
     }
-    /* セーフエリア干渉(ノッチ帯に押せる要素が入る) */
+    /* セーフエリア干渉(ノッチ帯に押せる要素が入る)。
+       スクロール可能な入れ物の中の要素は、スクロールで帯の外へ出せるなら干渉としない */
     if (insets && centerInView) {
-      const inBand = (raw.left < insets.left - 0.5 && raw.right > 0) || (raw.right > vw - insets.right + 0.5 && raw.left < vw) || (raw.bottom > vh - insets.bottom + 0.5 && raw.top < vh) || (raw.top < insets.top - 0.5 && raw.bottom > 0);
+      let inBand = (raw.left < insets.left - 0.5 && raw.right > 0) || (raw.right > vw - insets.right + 0.5 && raw.left < vw) || (raw.bottom > vh - insets.bottom + 0.5 && raw.top < vh) || (raw.top < insets.top - 0.5 && raw.bottom > 0);
+      if (inBand) {
+        const anc = scrollAnc(el);
+        if (anc) {
+          const canClearBottom = raw.bottom - Math.max(0, anc.scrollHeight - anc.clientHeight - anc.scrollTop) <= vh - insets.bottom + 0.5;
+          const canClearTop = raw.top + anc.scrollTop >= insets.top - 0.5;
+          const onlyVerticalBand = !((raw.left < insets.left - 0.5 && raw.right > 0) || (raw.right > vw - insets.right + 0.5 && raw.left < vw));
+          if (onlyVerticalBand && canClearBottom && canClearTop) inBand = false;
+        }
+      }
       if (inBand) problems.push({ type: 'safe-area', el: desc(el), rect: rectOf(el) });
     }
     const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
@@ -756,10 +766,17 @@ async function drainDialoguesFast(page, timeout = 120000) {
 
 /* 戦闘をタップで駆動する。choose(snap) は押すボタンセレクタを返す */
 async function driveBattle(page, size, choose, timeout = 180000, opts = {}) {
-  /* 演出速度を上げて、ソフトウェア描画でもラウンドが進むようにする */
-  await tap(page, size, '#btn-battle-speed', { wait: 200 }).catch(() => {});
-  await tap(page, size, '#btn-battle-speed', { wait: 200 }).catch(() => {});
+  /* 演出速度を最大(2.0倍)まで上げて、ソフトウェア描画でもラウンドが進むようにする(1.0→1.5→2.0の循環) */
+  for (let i = 0; i < 4; i++) {
+    const cur = await ev(page, () => document.getElementById('btn-battle-speed')?.textContent || '').catch(() => '');
+    if (cur.includes('2.0')) break;
+    await tap(page, size, '#btn-battle-speed', { wait: 200 }).catch(() => {});
+  }
+  /* ソフトウェア描画ではフレーム駆動の演出が実時間で極端に遅くなるため、検証用に時間倍率だけ上げる(ゲーム側の数値・進行は不変) */
+  await ev(page, () => { window.battleTimeScale = 8; }).catch(() => {});
   const t0 = Date.now();
+  let lastProgressAt = Date.now();
+  let stallShotTaken = false;
   while (Date.now() - t0 < timeout) {
     const snap = await ev(page, () => {
       const vis = (id) => { const el = document.getElementById(id); return !!el && getComputedStyle(el).display !== 'none' && el.getBoundingClientRect().height > 0; };
@@ -776,6 +793,7 @@ async function driveBattle(page, size, choose, timeout = 180000, opts = {}) {
         dialogue: typeof dialogueOpen !== 'undefined' && dialogueOpen,
       };
     }).catch(() => ({ active: false }));
+    if (Date.now() - (driveBattle._lastLog || 0) > 30000) { driveBattle._lastLog = Date.now(); console.log('[qa] driveBattle snap:', JSON.stringify(snap)); }
     if (snap.gameOver) return 'gameover';
     if (snap.victory) { if (opts.onVictory) await opts.onVictory().catch(() => {}); await tap(page, size, '#btn-battle-victory-close', { wait: 600 }).catch(() => {}); return 'victory'; }
     /* 勝利後のレベルアップ表示(電波ステータス)・図鑑新規登録・宝箱演出が戦闘終了を止めるため捌く */
@@ -786,8 +804,34 @@ async function driveBattle(page, size, choose, timeout = 180000, opts = {}) {
     if (postBattle.denpa) { await tap(page, size, '#btn-denpa-status-next', { wait: 400 }).catch(() => {}); await sleep(300); continue; }
     if (postBattle.dexNew) { await tap(page, size, '#btn-dex-new-close', { wait: 400 }).catch(() => {}); await sleep(300); continue; }
     if (postBattle.loot) { await tap(page, size, '#btn-loot-reveal-close', { wait: 400 }).catch(() => tap(page, size, '#btn-chest-loot-close', { wait: 400 }).catch(() => {})); await sleep(300); continue; }
-    if (!snap.active) return 'ended';
-    if (snap.dialogue) { const c = await centerOf(page, '#dialogue-box').catch(() => null); if (c) await tapPoint(page, size, c.x, c.y); await sleep(350); continue; }
+    if (!snap.active) {
+      /* 勝利モーダルは戦闘状態が消えた直後に遅れて出ることがあるため、少し待ってから終了判定する */
+      const lateVictory = await ev(page, async () => {
+        const t0 = Date.now();
+        while (Date.now() - t0 < 20000) {
+          const el = document.getElementById('battle-victory-modal');
+          if (el && getComputedStyle(el).display !== 'none' && el.getBoundingClientRect().height > 0) return true;
+          await new Promise(r => setTimeout(r, 300));
+        }
+        return false;
+      }).catch(() => false);
+      if (lateVictory) { if (opts.onVictory) await opts.onVictory().catch(() => {}); await tap(page, size, '#btn-battle-victory-close', { wait: 600 }).catch(() => {}); return 'victory'; }
+      return 'ended';
+    }
+    if (snap.dialogue) { lastProgressAt = Date.now(); const c = await centerOf(page, '#dialogue-box').catch(() => null); if (c) await tapPoint(page, size, c.x, c.y); await sleep(350); continue; }
+    if (snap.cmdReady) lastProgressAt = Date.now();
+    /* 進捗が止まったら、宝箱演出の早送り等のために画面中央をタップし、見えているモーダルのボタンを押す */
+    if (Date.now() - lastProgressAt > 60000) {
+      if (!stallShotTaken) { stallShotTaken = true; await shot(page, size.name, 'battle-stall').catch(() => {}); }
+      await tapPoint(page, size, size.width / 2, size.height / 2).catch(() => {});
+      await ev(page, () => {
+        const btns = [...document.querySelectorAll('.modal-overlay button.btn, #btn-generic-confirm-yes')].filter(b => b.getBoundingClientRect().height > 0 && getComputedStyle(b).display !== 'none');
+        btns[0]?.click();
+      }).catch(() => {});
+      lastProgressAt = Date.now();
+      await sleep(600);
+      continue;
+    }
     if (snap.cmdReady) {
       /* とくぎ/アイテムパネルが開いたままだとコマンドが覆われるため先に閉じる */
       const panelOpen = await ev(page, () => ['skill-panel', 'item-panel'].some(id => { const el = document.getElementById(id); return !!el && getComputedStyle(el).display !== 'none' && el.getBoundingClientRect().height > 0; })).catch(() => false);
@@ -828,10 +872,19 @@ async function startNewGame(page, size, { measureAppearance = null } = {}) {
     if (settingsOpen) { await tap(page, size, '#btn-audio-settings-close', { wait: 500 }).catch(() => {}); continue; }
     const apNow = await ev(page, () => { const el = document.getElementById('appearance-modal'); return !!el && getComputedStyle(el).display !== 'none'; }).catch(() => false);
     if (!apNow) {
+      /* 新タイトルは「タップしてスタート」でメニューを開いてからボタンが押せる */
+      const menuOpen = await ev(page, () => document.getElementById('title-screen')?.classList.contains('title-menu-open')).catch(() => false);
+      if (!menuOpen) {
+        await tap(page, size, '#title-tap-start', { wait: 600 }).catch(() => {});
+        await waitFor(page, 'タイトルメニュー表示', `document.getElementById('title-screen')?.classList.contains('title-menu-open')`, 8000).catch(() => {});
+      }
       const dbg = await centerOf(page, '#btn-title-new').catch(e => ({ err: String(e.message || e) }));
       console.log(`[startNewGame ${size.name}] attempt ${attempt} center=${JSON.stringify(dbg)}`);
       await tap(page, size, '#btn-title-new', { wait: 700 }).catch(e => console.log('[startNewGame] tap error: ' + String(e.message || e)));
-      const opened = await waitFor(page, '見た目選択表示', `(() => { const el = document.getElementById('appearance-modal'); return !!el && getComputedStyle(el).display !== 'none'; })()`, 6000).then(() => true).catch(() => false);
+      /* セーブがあると「けして はじめから?」確認が出る */
+      const confirmShown = await waitFor(page, 'はじめから確認', `(() => { const el = document.getElementById('generic-confirm-panel'); return !!el && getComputedStyle(el).display !== 'none'; })()`, 4000).then(() => true).catch(() => false);
+      if (confirmShown) await tap(page, size, '#btn-generic-confirm-yes', { wait: 700 }).catch(() => {});
+      const opened = await waitFor(page, '見た目選択表示', `(() => { const el = document.getElementById('appearance-modal'); return !!el && getComputedStyle(el).display !== 'none'; })()`, 30000).then(() => true).catch(() => false);
       if (!opened) continue;
     }
     if (measureAppearance) await measureAppearance();
@@ -851,6 +904,8 @@ async function resetToIsland(page, size) {
   await page.reload({ waitUntil: 'domcontentloaded', timeout: 120000 });
   await waitFor(page, 'タイトル表示', `document.getElementById('title-screen') && getComputedStyle(document.getElementById('title-screen')).display !== 'none'`, 60000);
   await waitAnimationsSettled(page, '#title-screen', 20000);
+  await tap(page, size, '#title-tap-start', { wait: 600 }).catch(() => {});
+  await waitFor(page, 'タイトルメニュー表示', `document.getElementById('title-screen')?.classList.contains('title-menu-open')`, 8000).catch(() => {});
   for (let i = 0; i < 3; i++) {
     await tap(page, size, '#btn-title-continue', { wait: 800 }).catch(() => {});
     const ok = await waitFor(page, '島表示', `typeof titleScreenOpen !== 'undefined' && !titleScreenOpen`, 10000).then(() => true).catch(() => false);
@@ -1181,10 +1236,21 @@ async function runScreens(size) {
         });
         await waitFor(page, 'コマンド待ち2', `(() => { const b = document.getElementById('btn-normal-atk'); return b && !b.disabled && b.getBoundingClientRect().height > 0; })()`, 30000);
         await ev(page, () => { (typeof battleState !== 'undefined' && battleState ? battleState.enemies : []).forEach(e => { e.hp = 1; }); const e = currentEnemy(); if (e) e.hp = 1; });
-        const allOutReady = await ev(page, () => { const b = document.getElementById('btn-all-out'); return !!b && !b.disabled && b.getBoundingClientRect().height > 0; });
-        if (allOutReady) {
-          await tap(page, size, '#btn-all-out', { wait: 700 });
+        /* 総攻撃は栄養パネル側のボタン(特殊/ふつう)が現行UI。旧コマンド側ボタンは高さ0のため使わない */
+        const allOutSel = await ev(page, () => {
+          for (const id of ['btn-nutrition-all-out', 'btn-normal-all-out', 'btn-all-out']) {
+            const b = document.getElementById(id);
+            if (b && !b.disabled && !b.classList.contains('is-unavailable') && b.getBoundingClientRect().height > 0) return '#' + id;
+          }
+          return null;
+        });
+        if (allOutSel) {
+          await tap(page, size, allOutSel, { wait: 700 });
           await recordScreen(page, size, insetsApplied, 'battle-allout-action', '#battle-screen', { settle: 200 });
+        } else {
+          await recordScreen(page, size, insetsApplied, 'battle-allout-action', '#battle-screen', { settle: 200 });
+          const rec = report.sizes[size.name].screens.at(-1);
+          rec.problems.push({ type: 'allout-unavailable', el: '#btn-normal-all-out' }); rec.pass = false;
         }
         const winResult = await driveBattle(page, size, () => '#btn-normal-atk', 900000, {
           onVictory: async () => { await recordScreen(page, size, insetsApplied, 'battle-victory', '#battle-victory-modal'); },

@@ -14125,14 +14125,15 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   /* パーティ編成: 低い横画面でもカード全体と「とじる」がスクロールなしで収まるよう詰める */
   #party-box { padding: 10px 14px; }
   #party-box .modal-title { font-size: 20px; margin: 0 0 4px; }
-  #party-box .nutrition-status-panel { padding: 5px 8px; font-size: 11px; margin: 4px 0; }
+  #nutrition-status-panel { padding: 5px 8px; font-size: 11px; margin: 4px 0; }
+  #nutrition-status-panel .nutrition-chip { padding: 1px 6px; font-size: 10px; }
   #party-box .denpa-roster-header { padding: 4px 0; }
   #party-box .denpa-roster-title { font-size: 16px; }
-  #party-box:not(.equipment-mode) .denpa-tab-party .party-portrait-cards-wrapper { min-height: 0; }
-  .party-portrait-cards-wrapper { padding: 4px 2px; }
-  .party-card-portrait { padding: 4px 4px 0; }
-  .party-card-portrait img { max-height: 52px; }
-  .party-card-info { padding: 2px 4px 4px; font-size: 11px; line-height: 1.3; }
+  #party-box:not(.equipment-mode) .denpa-tab-party .party-portrait-cards-wrapper { --pz-zig: 8px; height: 136px; min-height: 0; margin: 4px 0 2px; padding: 4px 8px 6px; }
+  #party-box:not(.equipment-mode) .denpa-tab-party .party-portrait-card { min-height: 0; }
+  #party-box:not(.equipment-mode) .denpa-tab-party .party-card-portrait img { top: 20px; height: calc(100% - 20px); }
+  #party-box:not(.equipment-mode) .denpa-tab-party .party-card-info { padding: 2px 6px 4px; font-size: 11px; line-height: 1.3; }
+  #party-box:not(.equipment-mode) .denpa-tab-party .party-card-name { font-size: 12px; }
   #btn-party-close { min-height: 44px; margin-top: 6px; }
   /* 設定などスクロールするモーダル: 最下段がホームインジケータ帯に残らないよう余白を持つ */
   .modal-box { padding-bottom: max(20px, calc(env(safe-area-inset-bottom) + 12px)); }

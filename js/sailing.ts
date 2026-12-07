@@ -972,6 +972,43 @@ function sailIsStageUnlocked(stageNo: number): boolean {
   return !!st && !!st.unlocked;
 }
 
+/**
+ * この港に上陸できるか (2026/12/07 追加: 解放演出つき順次解放)。
+ * 船移動の導入で、海域さえ開いていれば前のステージ未クリアでも後の
+ * ステージに上陸できてしまう穴があったため、ステージ選択と同じ解放
+ * チェーン (STAGES[].unlocked) を上陸の門にする。
+ * 旧ルールで発見・クリア済みの港は巻き戻さない (セーブ互換)。
+ */
+function sailIsPortLandable(stageNo: number): boolean {
+  return sailIsStageUnlocked(stageNo) || isSailPortVisited(stageNo);
+}
+
+/** ステージ名を引く (解放理由の表示用。無ければ空) */
+function sailStageNameOf(stageNo: number): string {
+  if (typeof STAGES !== 'undefined') {
+    const st = STAGES.find(s => s.no === stageNo);
+    if (st && st.name) return st.name;
+  }
+  const port = sailPortByStage(stageNo);
+  return port ? port.name : '';
+}
+
+/**
+ * 未解放の港に行けない理由文 (2026/12/07 追加)。
+ * 解放の境目 (解放済みだが未クリアの最も先のステージ) を案内する。
+ * その島の名前は、発見済みのときだけ出す (未発見の島名は明かさない)。
+ */
+function sailLockedPortReason(stageNo: number): string {
+  let frontier = stageNo - 1;
+  for (let m = stageNo - 1; m >= 1; m--) {
+    const cleared = typeof isStageCleared === 'function' && isStageCleared(m);
+    if (sailIsStageUnlocked(m) && !cleared) { frontier = m; break; }
+  }
+  const name = sailStageNameOf(frontier);
+  const label = (name && isSailPortVisited(frontier)) ? `「${name}」` : `ステージ${frontier}`;
+  return `${label}をクリアしよう！`;
+}
+
 /** 海域が開いているか (連動ステージの解放に連動。解放条件そのものは変えない) */
 function sailIsAreaOpen(area: SailAreaDef): boolean {
   if (!isSailingFeatureOn()) return false;
@@ -2665,6 +2702,13 @@ function sailResolveSetupFn(port: SailPortDef): any {
 /** 上陸してステージに入る。入場処理は island-stage.ts の共通関数で実行する */
 function sailLandAtPort(port: SailPortDef): void {
   if (!sailingActive || sailTransitioning) return;
+  // 2026/12/07 追加: 上陸の門はここで一元化する (順次解放)。
+  // プロンプト経由でも直接移動経由でも、未解放の港には入れない。
+  // 発見登録より前に止めるので、未解放の島が発見済みになることもない。
+  if (!sailIsPortLandable(port.stageNo)) {
+    if (typeof showToast === 'function') showToast(`まだ行けない。${sailLockedPortReason(port.stageNo)}`);
+    return;
+  }
   const setupFn = sailResolveSetupFn(port);
   if (typeof setupFn !== 'function') {
     if (typeof showToast === 'function') showToast('この先は まだ じゅんびちゅう……');
@@ -2804,6 +2848,18 @@ function sailMaybeShowPrompt(): void {
     });
   } else if (target) {
     const port: SailPortDef = target;
+    if (!sailIsPortLandable(port.stageNo)) {
+      // 2026/12/07 追加: 未解放の港は上陸させず、島名も明かさず理由だけ伝える
+      openConfirmDialog({
+        id: 'sail-land-locked',
+        message: `？？？の島だ。まだ行けないよ。${sailLockedPortReason(port.stageNo)}`,
+        yesLabel: 'わかった',
+        noLabel: 'やめる',
+        onYes: () => { sailDeclinedKey = sailPromptKeyFor(port); sailPromptTarget = null; },
+        onNo: () => { sailDeclinedKey = sailPromptKeyFor(port); sailPromptTarget = null; },
+      });
+      return;
+    }
     const visited = isSailPortVisited(port.stageNo);
     openConfirmDialog({
       id: 'sail-land',
@@ -4457,6 +4513,8 @@ function getSailLayout(): any {
 (window as any).sailReturnToPort = sailReturnToPort;
 (window as any).isSailingUnlocked = isSailingUnlocked;
 (window as any).isSailDiscoveryBlocked = isSailDiscoveryBlocked;
+(window as any).sailIsPortLandable = sailIsPortLandable;
+(window as any).sailLockedPortReason = sailLockedPortReason;
 (window as any).isSailPortVisited = isSailPortVisited;
 (window as any).markSailPortVisited = markSailPortVisited;
 (window as any).refreshSailDepartButton = refreshSailDepartButton;

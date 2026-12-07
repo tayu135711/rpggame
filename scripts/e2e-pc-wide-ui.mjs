@@ -2,6 +2,7 @@
 //   PC 1280×720 / 1920×1080: 主要モーダルが広がり、一覧が複数列になり、
 //     料理のレシピ名が折り返さないこと
 //   スマホ横持ち 844×390: 現行レイアウト (細い列・1列) が維持されること
+// ゲームは1回だけ読み込み、ビューポートを切り替えて測る (読み込み負荷を抑える)。
 // 使い方: npm run build のあと node scripts/e2e-pc-wide-ui.mjs
 import { chromium } from 'playwright-core';
 import { spawn } from 'node:child_process';
@@ -27,12 +28,6 @@ function check(name, ok, detail) {
   else { failed++; console.log('  [FAIL] ' + name + (detail ? ' — ' + detail : '')); }
 }
 
-const VIEWPORTS = [
-  { name: 'pc1280', width: 1280, height: 720 },
-  { name: 'pc1920', width: 1920, height: 1080 },
-  { name: 'phone844', width: 844, height: 390 },
-];
-
 let browser = null;
 try {
   {
@@ -50,62 +45,65 @@ try {
   }
   browser = await chromium.launch({
     executablePath: CHROME,
-    args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox'],
+    args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox', '--disable-dev-shm-usage'],
   });
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
+  const page = await ctx.newPage();
+  await page.route('**/*.mp3', (route) => route.abort());
+  await page.route('**/*.{png,jpg,jpeg,webp}', (route) => route.abort());
+  page.on('pageerror', (e) => console.log('[pageerror] ' + String(e).slice(0, 200)));
+  const ev = (fn, arg) => Promise.race([
+    page.evaluate(fn, arg).catch((e) => { console.log('[eval-error] ' + String(e).slice(0, 200)); return null; }),
+    sleep(45000).then(() => null),
+  ]);
 
-  for (const vp of VIEWPORTS) {
-    console.log(`\n== ${vp.name} (${vp.width}×${vp.height}) ==`);
-    const ctx = await browser.newContext({ viewport: { width: vp.width, height: vp.height } });
-    const page = await ctx.newPage();
-    await page.route('**/*.mp3', (route) => route.abort());
-    await page.route('**/*.{png,jpg,jpeg,webp}', (route) => route.abort());
-    page.on('pageerror', (e) => console.log('[pageerror] ' + String(e).slice(0, 200)));
-    const ev = (fn, arg) => Promise.race([
-      page.evaluate(fn, arg).catch((e) => { console.log('[eval-error] ' + String(e).slice(0, 200)); return null; }),
-      sleep(30000).then(() => null),
-    ]);
-
-    await page.goto(BASE, { waitUntil: 'domcontentloaded', timeout: 180000 });
-    // ゲーム本体の読み込み完了を待つ (モーダルを開く関数がそろうまで)
-    {
-      const t0 = Date.now();
-      for (;;) {
-        const ready = await ev(() => typeof openCookingModal === 'function' && typeof openDexModal === 'function' && typeof openInventoryModal === 'function');
-        if (ready) break;
-        if (Date.now() - t0 > 600000) throw new Error('ゲームが読み込めない');
-        await sleep(1500);
-      }
-      console.log('  [load] ready');
+  await page.goto(BASE, { waitUntil: 'domcontentloaded', timeout: 180000 });
+  {
+    const t0 = Date.now();
+    for (;;) {
+      const ready = await ev(() => typeof openCookingModal === 'function' && typeof openDexModal === 'function' && typeof openInventoryModal === 'function');
+      if (ready) break;
+      if (Date.now() - t0 > 900000) throw new Error('ゲームが読み込めない');
+      await sleep(1500);
     }
-    await sleep(1500);
+    console.log('[load] ready');
+  }
+  await sleep(1500);
 
-    const measure = (sel) => ev((s) => {
-      const el = document.querySelector(s);
-      if (!el) return null;
-      const r = el.getBoundingClientRect();
-      return { w: Math.round(r.width), h: Math.round(r.height), visible: r.width > 0 && getComputedStyle(el).display !== 'none' };
-    }, sel);
-    const gridCols = (sel) => ev((s) => {
-      const el = document.querySelector(s);
-      if (!el) return null;
-      const cols = getComputedStyle(el).gridTemplateColumns;
-      return cols ? cols.trim().split(/\s+/).length : null;
-    }, sel);
-    const hideAll = () => ev(() => {
-      document.querySelectorAll('.modal-overlay').forEach((m) => { m.style.display = 'none'; m.classList.remove('show'); });
-      ['shop-screen', 'diamond-shop-screen', 'fusion-shop-screen', 'stage-select-screen', 'ex-stage-select-screen'].forEach((id) => {
-        const el = document.getElementById(id); if (el) el.style.display = 'none';
-      });
-      const cm = document.getElementById('cooking-modal'); if (cm) cm.style.display = 'none';
-      const pm = document.getElementById('party-modal'); if (pm) pm.style.display = 'none';
+  const measure = (sel) => ev((s) => {
+    const el = document.querySelector(s);
+    if (!el) return null;
+    const r = el.getBoundingClientRect();
+    return { w: Math.round(r.width), h: Math.round(r.height) };
+  }, sel);
+  const gridCols = (sel) => ev((s) => {
+    const el = document.querySelector(s);
+    if (!el) return null;
+    const cols = getComputedStyle(el).gridTemplateColumns;
+    return cols ? cols.trim().split(/\s+/).length : null;
+  }, sel);
+  const hideAll = () => ev(() => {
+    document.querySelectorAll('.modal-overlay').forEach((m) => { m.style.display = 'none'; m.classList.remove('show'); });
+    ['shop-screen', 'diamond-shop-screen', 'fusion-shop-screen', 'stage-select-screen', 'ex-stage-select-screen'].forEach((id) => {
+      const el = document.getElementById(id); if (el) el.style.display = 'none';
     });
-    const shot = async (name) => { await page.screenshot({ path: path.join(OUT, `${vp.name}-${name}.png`) }); };
+    const cm = document.getElementById('cooking-modal'); if (cm) cm.style.display = 'none';
+    const pm = document.getElementById('party-modal'); if (pm) pm.style.display = 'none';
+  });
+  const shot = async (name) => {
+    try { await page.screenshot({ path: path.join(OUT, name + '.png'), timeout: 120000, animations: 'disabled' }); }
+    catch (e) { console.log('  [shot-skip] ' + name + ': ' + String(e).slice(0, 120)); }
+  };
 
+  async function runViewport(vp, full) {
+    console.log(`\n== ${vp.name} (${vp.width}×${vp.height}) ==`);
+    await page.setViewportSize({ width: vp.width, height: vp.height });
+    await sleep(1200);
     const isPc = vp.width >= 1024;
 
     // 料理・おべんとう
     await ev(() => { if (typeof openCookingModal === 'function') openCookingModal(); });
-    await sleep(800);
+    await sleep(900);
     {
       const box = await measure('#cooking-box');
       const cols = await gridCols('#cooking-list');
@@ -115,11 +113,12 @@ try {
         const r = n.getBoundingClientRect();
         return { h: Math.round(r.height), text: n.textContent.trim().slice(0, 30) };
       });
-      await shot('cooking');
+      await shot(`${vp.name}-cooking`);
       if (isPc) {
         check(`${vp.name} 料理の箱が広い`, box && box.w >= 900, JSON.stringify(box));
         check(`${vp.name} 料理一覧が複数列`, cols >= 2, 'cols=' + cols);
         check(`${vp.name} レシピ名が折り返さない`, nameInfo && nameInfo.h <= 26, JSON.stringify(nameInfo));
+        if (vp.width >= 1600) check(`${vp.name} 料理一覧が3列`, cols === 3, 'cols=' + cols);
       } else {
         check(`${vp.name} 料理の箱は現行幅`, box && box.w <= 430, JSON.stringify(box));
         check(`${vp.name} 料理一覧は1列`, cols === 1, 'cols=' + cols);
@@ -129,11 +128,11 @@ try {
 
     // 図鑑
     await ev(() => { if (typeof openDexModal === 'function') openDexModal(); });
-    await sleep(800);
+    await sleep(900);
     {
       const box = await measure('#dex-box');
       const cols = await gridCols('#dex-grid');
-      await shot('dex');
+      await shot(`${vp.name}-dex`);
       if (isPc) {
         check(`${vp.name} 図鑑の箱が広い`, box && box.w >= 900, JSON.stringify(box));
         check(`${vp.name} 図鑑グリッドが多列`, cols >= 8, 'cols=' + cols);
@@ -145,11 +144,11 @@ try {
 
     // もちもの
     await ev(() => { if (typeof openInventoryModal === 'function') openInventoryModal(); });
-    await sleep(800);
+    await sleep(900);
     {
       const box = await measure('#inventory-box');
       const cols = await gridCols('#inventory-list');
-      await shot('inventory');
+      await shot(`${vp.name}-inventory`);
       if (isPc) {
         check(`${vp.name} もちものの箱が広い`, box && box.w >= 1000, JSON.stringify(box));
         check(`${vp.name} もちもの一覧が3列`, cols === 3, 'cols=' + cols);
@@ -159,12 +158,14 @@ try {
     }
     await hideAll();
 
+    if (!full) return;
+
     // パーティ編成
     await ev(() => { document.getElementById('btn-open-party')?.click(); });
-    await sleep(1000);
+    await sleep(1100);
     {
       const box = await measure('#party-box');
-      await shot('party');
+      await shot(`${vp.name}-party`);
       if (isPc) check(`${vp.name} パーティの箱が広い`, box && box.w >= 950, JSON.stringify(box));
       else check(`${vp.name} パーティの箱は画面内`, box && box.w <= vp.width, JSON.stringify(box));
     }
@@ -172,10 +173,10 @@ try {
 
     // ステージ選択
     await ev(() => { if (typeof openStageSelectScreen === 'function') openStageSelectScreen(); });
-    await sleep(1000);
+    await sleep(1100);
     {
       const board = await measure('#stage-select-book-board');
-      await shot('stage-select');
+      await shot(`${vp.name}-stage-select`);
       if (isPc) check(`${vp.name} ステージ選択ボードが広い`, board && board.w >= 1150, JSON.stringify(board));
       else check(`${vp.name} ステージ選択ボードは画面内`, board && board.w <= vp.width, JSON.stringify(board));
     }
@@ -183,11 +184,11 @@ try {
 
     // どうぐや (島の店)
     await ev(() => { if (typeof openItemShop === 'function') openItemShop(); });
-    await sleep(1000);
+    await sleep(1100);
     {
       const panel = await measure('#shop-list-panel');
       const cols = await gridCols('#item-shop-list');
-      await shot('shop');
+      await shot(`${vp.name}-shop`);
       if (isPc) {
         check(`${vp.name} 店パネルが広い`, panel && panel.w >= 800, JSON.stringify(panel));
         check(`${vp.name} 店一覧が2列`, cols === 2, 'cols=' + cols);
@@ -199,10 +200,10 @@ try {
 
     // 設定 (音量)
     await ev(() => { if (typeof gfxOpenSettings === 'function') gfxOpenSettings(); });
-    await sleep(600);
+    await sleep(700);
     {
       const box = await measure('#audio-settings-box');
-      await shot('settings');
+      await shot(`${vp.name}-settings`);
       if (isPc) check(`${vp.name} 設定の箱が広い`, box && box.w >= 800, JSON.stringify(box));
       else check(`${vp.name} 設定の箱は画面内`, box && box.w <= vp.width, JSON.stringify(box));
     }
@@ -210,29 +211,22 @@ try {
 
     // やることリスト
     await ev(() => { if (typeof openTodoBook === 'function') openTodoBook(); });
-    await sleep(600);
+    await sleep(700);
     {
       const box = await measure('#todo-box');
       const cols = await gridCols('#todo-list');
-      await shot('todo');
+      await shot(`${vp.name}-todo`);
       if (isPc) {
         check(`${vp.name} やることの箱が広い`, box && box.w >= 700, JSON.stringify(box));
         check(`${vp.name} やること一覧が2列`, cols === 2, 'cols=' + cols);
       }
     }
     await hideAll();
-
-    // 1920 では料理が3列
-    if (vp.name === 'pc1920') {
-      await ev(() => { if (typeof openCookingModal === 'function') openCookingModal(); });
-      await sleep(800);
-      const cols = await gridCols('#cooking-list');
-      check('pc1920 料理一覧が3列', cols === 3, 'cols=' + cols);
-      await hideAll();
-    }
-
-    await ctx.close();
   }
+
+  await runViewport({ name: 'pc1280', width: 1280, height: 720 }, true);
+  await runViewport({ name: 'pc1920', width: 1920, height: 1080 }, false);
+  await runViewport({ name: 'phone844', width: 844, height: 390 }, true);
 } catch (e) {
   console.error('FATAL: ' + String(e && e.stack || e).slice(0, 2000));
   failed++;

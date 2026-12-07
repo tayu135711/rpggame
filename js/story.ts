@@ -63,6 +63,7 @@ type DialogueLine = string | {
 let dialogueQueue: DialogueLine[] = [];
 let dialogueOnComplete: (() => void) | null = null;
 let dialogueOpen: boolean = false;
+let dialogueStartPendingCount: number = 0; // 2026/12/07 追加: 結果画面待ちで開始を遅らせている会話の数(「会話なし」と誤判定させないため)
 let dialogueChoiceOpen: boolean = false; // 2026/12/05 追加: 選択肢モーダル表示中(選ぶまで会話を送らない)
 let dialogueTypingTimer: number | null = null;
 let dialogueTypingActive: boolean = false;
@@ -302,9 +303,15 @@ function renderDialogueLineText(text: string, speaker: string): void {
  * @param lines - 会話行の配列または単一の会話行
  * @param onComplete - 全て表示し終えたら呼ばれるコールバック
  */
-/** 勝利リザルト(レベルアップのステータス)・進化演出・ステージクリア結果を表示中か */
+/** 結果画面待ちで開始を遅らせている会話があるか(開いてはいないが控えている状態) */
+function isDialogueStartPending(): boolean {
+  return dialogueStartPendingCount > 0;
+}
+if (typeof window !== 'undefined') (window as any).isDialogueStartPending = isDialogueStartPending;
+
+/** 勝利リザルト(レベルアップのステータス)・進化演出・ステージクリア結果・金の宝箱の発表バナーを表示中か */
 function isBattleResultUiOpen(): boolean {
-  return ['battle-victory-modal', 'evolution-modal', 'stage-clear-modal', 'stage-clear-celebration'].some(id => {
+  return ['battle-victory-modal', 'evolution-modal', 'stage-clear-modal', 'stage-clear-celebration', 'golden-chest-fx'].some(id => {
     const el = document.getElementById(id);
     if (!el) return false;
     // どちらも JS が style.display を 'flex' にして表示する(class で開くものは .show)
@@ -348,8 +355,13 @@ function showDialogue(lines: DialogueLine[] | DialogueLine, onComplete?: () => v
   // 会話は結果画面より手前(z-index 90 > 46)に出るため、始まると結果が隠れて、読む前に流れてしまっていた。閉じるまで待つ。
   // 2026/12/07 追加(実機報告): ステージクリアの CLEAR!! 一幕と結果モーダルも同じ扱いにし、
   // 店紹介などの帰還会話が結果ボタンを覆わないよう、結果を閉じてから会話を始める。
+  // 2026/12/07 追加(実機報告): 金の宝箱の発表バナーも同じ扱いにし、「宝箱をあけた！」の
+  // 会話がバナーを覆わないよう、発表が終わってから会話を始める (発表はバナー1つに絞る)。
   if (isBattleResultUiOpen()) {
-    setTimeout(() => showDialogue(lines, onComplete), 300);
+    // 開始待ちの間は「会話が控えている」状態として数える。待つ側(帰還処理や
+    // テストの会話捌き)が「会話なし」と誤判定して先へ進まないようにするため
+    dialogueStartPendingCount++;
+    setTimeout(() => { dialogueStartPendingCount--; showDialogue(lines, onComplete); }, 300);
     return;
   }
   // 2026/11/26 追加: 会話の表示中にもう一度呼ばれたら、上書きせず「いまの会話の続き」として後ろに足す。

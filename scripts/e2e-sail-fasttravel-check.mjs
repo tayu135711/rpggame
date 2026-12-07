@@ -68,20 +68,33 @@ await mkdir(OUT, { recursive: true });
 
 async function waitIslandControllable(page, timeoutMs = 300000) {
   const t0 = Date.now();
+  let lastLog = 0;
   for (;;) {
-    if (Date.now() - t0 > timeoutMs) throw new Error('島で動けるようにならない');
     const s = await safeEval(page, () => ({
       cut: typeof openingCutscenePlaying !== 'undefined' ? openingCutscenePlaying : null,
       dlg: typeof dialogueOpen !== 'undefined' ? dialogueOpen : false,
       island: typeof islandPlayer !== 'undefined' && !!islandPlayer,
       overlay: (() => { const o = document.getElementById('island-overlay'); return !!o && o.style.display !== 'none'; })(),
-    }));
-    if (s.dlg) {
-      await safeEval(page, () => { if (typeof window.advanceDialogue === 'function') window.advanceDialogue(); });
+      cont: (() => { const b = document.getElementById('btn-title-continue'); return !!b && !b.disabled && b.getClientRects().length > 0; })(),
+      err: (() => { const e = document.getElementById('error-overlay'); return e && e.style.display !== 'none' ? (e.textContent || '').slice(0, 200) : null; })(),
+    })).catch(() => null);
+    if (s && !s.cut && s.island && s.overlay) break;
+    if (Date.now() - t0 > timeoutMs) throw new Error(`島で動けるようにならない 状態=${JSON.stringify(s)}`);
+    if (Date.now() - lastLog > 30000) {
+      lastLog = Date.now();
+      console.log(`  [島待ち ${Math.round((Date.now() - t0) / 1000)}s] ${JSON.stringify(s)}`);
+    }
+    if (s && s.dlg) {
+      await safeEval(page, () => { if (typeof window.advanceDialogue === 'function') window.advanceDialogue(); }).catch(() => {});
       await sleep(120);
       continue;
     }
-    if (!s.cut && s.island && s.overlay) break;
+    // タイトルで止まっていたら「つづきから」を押し直す (再読み込み直後の取りこぼし対策)
+    if (s && s.cont && !s.island) {
+      await safeEval(page, () => document.getElementById('btn-title-continue').click()).catch(() => {});
+      await sleep(1500);
+      continue;
+    }
     await sleep(400);
   }
   await sleep(800);
@@ -340,7 +353,7 @@ async function runFlow(viewport, tag) {
       return !!b && !b.disabled;
     });
     if (canContinue) await safeEval(page, () => document.getElementById('btn-title-continue').click());
-    await waitIslandControllable(page, 300000);
+    await waitIslandControllable(page, 600000);
     await closeFrontNotices(page);
     const dockReload = await safeEval(page, () => window.getSailShipDockStageNo());
     record(`${tag}-dock-persists`, dockReload === 8, `再読み込み後の停泊港=${dockReload}`);

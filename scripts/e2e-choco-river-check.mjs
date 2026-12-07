@@ -31,13 +31,29 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 
 let chromium;
 ({ chromium } = await import('playwright-core'));
+const CHROME = process.env.CHROME_PATH || `${process.env.HOME}/.cache/ms-playwright/chromium-1248/chrome-linux64/chrome`;
 const browser = await chromium.launch({
   headless: true,
-  executablePath: process.env.E2E_CHROMIUM_PATH || undefined,
-  args: ['--use-gl=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'],
+  executablePath: CHROME,
+  args: [
+    '--use-gl=swiftshader', '--enable-unsafe-swiftshader',
+    '--disable-dev-shm-usage', '--no-sandbox', '--disable-extensions', '--mute-audio',
+    '--js-flags=--max-old-space-size=768',
+  ],
 });
 await mkdir(OUT, { recursive: true });
 const page = await browser.newPage({ viewport: { width: 844, height: 390 } });
+// 外部フォントの取得待ちで起動が詰まらないよう遮断し、画質設定を軽く先行投入する
+// (e2e-gold-chest-overlap.mjs と同じ高負荷環境対策)
+await page.route('https://fonts.googleapis.com/**', (r) => r.abort());
+await page.route('https://fonts.gstatic.com/**', (r) => r.abort());
+await page.addInitScript(() => {
+  try {
+    localStorage.setItem('capture-rpg-graphics-v1', JSON.stringify({
+      renderScale: '0.75', shadow: 'off', bloom: 'off', look: 'off', fpsLimit: 0,
+    }));
+  } catch (e) { /* noop */ }
+});
 page.on('pageerror', e => console.log('[pageerror]', String(e).slice(0, 200)));
 page.on('crash', () => console.log('[page crash]'));
 page.on('console', m => { if (m.type() === 'error') console.log('[console]', m.text().slice(0, 160)); });
@@ -58,16 +74,23 @@ function check(name, ok, detail = '') {
 
 /* 起動: タイトル→はじめから→見た目→島 (perf-field-stages.mjs と同じ) */
 console.log('goto', BASE);
-await page.goto(BASE + 'index.html', { waitUntil: 'domcontentloaded', timeout: 180000 });
+await page.goto(BASE + 'index.html', { waitUntil: 'domcontentloaded', timeout: 600000 });
 console.log('goto done');
-for (let i = 0; i < 180; i++) {
-  const ready = await ev(() => {
-    const b = document.getElementById('btn-title-new');
-    return !!b && b.offsetParent !== null;
-  }).catch(() => false);
-  if (ready) break;
-  await sleep(1000);
+{
+  const t0 = Date.now();
+  let lastLog = 0;
+  for (;;) {
+    if (Date.now() - t0 > 900000) throw new Error('タイトルが操作可能にならない');
+    const s = await ev(() => {
+      const btn = document.getElementById('btn-title-new');
+      return { btn: !!btn, scripts: typeof showDialogue === 'function' };
+    });
+    if (s && s.btn && s.scripts) break;
+    if (Date.now() - lastLog > 60000) { lastLog = Date.now(); console.log('タイトル待ち', JSON.stringify(s)); }
+    await sleep(2000);
+  }
 }
+await sleep(2000);
 await ev(() => document.getElementById('btn-title-new')?.click());
 for (let i = 0; i < 60; i++) {
   const shown = await ev(() => {
@@ -243,6 +266,13 @@ await driftTest(river1, 0, '1階: 川の中央でも流される');
   const back = await ev(() => ({ x: window.player.position.x, z: window.player.position.z }));
   check('1階: 橋を渡った先から西側へ戻れる', back.x < bridgeX, `back=(${back.x.toFixed(2)},${back.z.toFixed(2)})`);
 }
+
+/* PC横画面でも川の見え方を撮る */
+await page.setViewportSize({ width: 1280, height: 720 });
+await ev(({ river }) => { window.player.position.set(river.x, 0, river.z - 1.3); }, { river: river1 });
+await sleep(2500);
+await page.screenshot({ path: path.join(OUT, 'f1-river-pc.png') });
+await page.setViewportSize({ width: 844, height: 390 });
 
 const ff1 = await floodFill();
 check('1階: 歩けないセルへの漏れがない', ff1.leakedCells.length === 0, JSON.stringify(ff1.leakedCells));

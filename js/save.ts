@@ -214,9 +214,8 @@ interface SaveData {
   // 旧形式(釣り大会時代)の fishingTournament は読み込み時に無視する。おぼえたレシピは unlockedRecipes 側に残る
   // 2026/12/06 追加(船移動): 発見した島(港)の記録だけ。航行中の状態は保存しない。旧セーブでは未設定。
   // 2026/12/06 追加(Phase 4): shipParts は船パーツの所持・装着 (ship-parts.ts)。旧セーブでは未設定=素の船。
-  sailing?: { visitedPorts: number[]; shipParts?: { owned: string[]; equipped: Record<string, string | null>; seenIntro: boolean; flagChar?: string | null } };
+  sailing?: { visitedPorts: number[]; announcedAreas?: number[]; shipParts?: { owned: string[]; equipped: Record<string, string | null>; seenIntro: boolean; flagChar?: string | null } };
   // 旧形式(ボスラッシュ時代): 読み込み時の折り込み(totalWins)専用。書き込みはしない
-
   bossRush?: { bestStreak: number; bestScore: number; totalRuns: number; totalWins: number; titles: string[]; claimedMilestones: string[] };
   // 素材の在庫(やさい/ハーブ/星くずメロン)。旧セーブの crop は読み捨てる。
   field?: FieldSaveState;
@@ -1471,7 +1470,10 @@ function deleteSave(): void {
   coins = 0;
   diamonds = 0;
   if (typeof updateCurrencyUI === 'function') updateCurrencyUI();
-
+  // 2026/12/07 追加: 船移動の発見済み港・海域解放のお知らせ済み海域も持ち越さない
+  if (typeof (window as any).restoreSailingSaveState === 'function') {
+    (window as any).restoreSailingSaveState({});
+  }
   // 2026/12/03 修正(小バグS11): バックアップと保存時刻も一緒に消す。
   // 以前は本体だけ消していたため、削除後にバックアップが残り続けた。
   try { localStorage.removeItem(SAVE_KEY); } catch (err) { /* noop */ }

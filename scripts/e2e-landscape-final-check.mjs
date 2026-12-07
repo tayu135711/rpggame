@@ -1021,6 +1021,20 @@ async function bootContinue(page, size) {
   await clickEv(page, '#btn-title-continue');
   await waitIslandInteractive(page, size, 600000);
 }
+/* セーブキャッシュがない単独実行(mainloopだけ等)では、はじめから→種付け→
+   つづきからで自由な島状態まで進める(core844のfresh手順と同じ) */
+async function bootFreshSeeded(page, size) {
+  await gotoTitle(page);
+  await openTitleMenu(page);
+  await clickEv(page, '#btn-title-new');
+  const confirmShown = await waitFor(page, 'はじめから確認', `(() => { const el = document.getElementById('generic-confirm-panel'); return !!el && getComputedStyle(el).display !== 'none'; })()`, 20000).then(() => true).catch(() => false);
+  if (confirmShown) await clickEv(page, '#btn-generic-confirm-yes');
+  await waitFor(page, '見た目選択表示', `(() => { const el = document.getElementById('appearance-modal'); return !!el && getComputedStyle(el).display !== 'none'; })()`, 180000);
+  await clickEv(page, '#btn-appearance-start');
+  await waitIslandInteractive(page, size, 600000);
+  await seedAndCache(page);
+  await resetToIsland(page, size);
+}
 async function captureSaveCache(page) {
   SAVE_CACHE = await ev(page, () => { const o = {}; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); o[k] = localStorage.getItem(k); } return o; }).catch(() => null);
 }
@@ -1212,7 +1226,8 @@ async function runSafeArea(size) {
   const { context, page, insetsApplied } = await makePage(size, { insets: true });
   const SA = { safeAreaOnly: true };
   try {
-    await bootContinue(page, size);
+    if (SAVE_CACHE) await bootContinue(page, size);
+    else await bootFreshSeeded(page, size);
     await drainDialoguesFast(page, 30000).catch(() => {});
     await record(page, size, insetsApplied, 'island-hud', '#island-overlay', { ...SA, canvasSel: '#island-canvas', occupancy: true });
     await openMenuAndTap(page, size, 'btn-open-party');
@@ -1311,7 +1326,8 @@ async function runMainLoop(size) {
   const log = [];
   const step = (name, ok, note = '') => { log.push({ step: name, ok, note }); console.log(`[mainloop ${size.name}] ${name}: ${ok ? 'OK' : 'NG'} ${note}`); };
   try {
-    await bootContinue(page, size);
+    if (SAVE_CACHE) await bootContinue(page, size);
+    else await bootFreshSeeded(page, size);
     await drainDialoguesFast(page, 30000).catch(() => {});
     await ev(page, () => { try { openedChestIds.delete('stage-cleared:1'); } catch {} });
     step('島に到着', true);

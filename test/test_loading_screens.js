@@ -206,14 +206,37 @@ check('階段シーンの背景色がある(CSS)',
 check('新しいCSSに #hex の直書きが無い',
   !/#scene-transition-screen\[data-scene="(battle|stairs)"\][^{]*\{[^}]*#[0-9a-fA-F]{3,8}/.test(cssSrc));
 check('豆知識はカード状に整えられ、読みやすい幅と行間になっている',
-  cssSrc.includes('.loading-tip-card') && cssSrc.includes('width: min(560px, 88vw)')
+  cssSrc.includes('.loading-tip-card') && cssSrc.includes('width: min(480px, 86vw)')
   && htmlSrc.includes('id="scene-transition-tip-card"') && htmlSrc.includes('id="scene-transition-tip-title"'));
+// 2026/12/07 実機フィードバック: 豆知識は黒いテキストでメインにしない。
+check('豆知識カードは黒系の文字で控えめ(太字900にしない)',
+  cssSrc.includes('.loading-tip-card strong { font-size: clamp(14px, 3.2vw, 16px); font-weight: 700;')
+  && cssSrc.includes('.loading-tip-card span:last-child { font-size: clamp(12.5px, 3vw, 14px); font-weight: 500;')
+  && cssSrc.includes('background: rgba(255,250,238,.92);')
+  && !cssSrc.includes('.loading-tip-card strong { font-size: clamp(15px, 3.6vw, 19px); font-weight: 900;'));
+check('豆知識カードは進捗バーの下に置かれている(主役は景色とバー)',
+  htmlSrc.indexOf('id="boot-loading-bar-outer"') < htmlSrc.indexOf('id="boot-loading-tip-card"')
+  && htmlSrc.indexOf('class="scene-transition-bar-outer"') < htmlSrc.indexOf('id="scene-transition-tip-card"'));
+check('豆知識ラベルに絵文字が無い',
+  htmlSrc.includes('<span class="loading-tip-label">豆知識</span>')
+  && htmlSrc.includes('<span id="scene-transition-tip-label" class="loading-tip-label">豆知識</span>')
+  && !htmlSrc.includes('📖 豆知識'));
 check('ロゴとバーの部品がある(HTML)',
   htmlSrc.includes('class="scene-transition-logo"') && htmlSrc.includes('class="scene-transition-bar-outer"')
   && htmlSrc.includes('class="scene-transition-bar"'));
 check('全シーン共通で島の景色(丘・海・小道)と歩く食べ物キャラが出る',
   cssSrc.includes('.loading-ground') && htmlSrc.includes('class="loading-ground"')
   && htmlSrc.includes('scene-walker-cake') && htmlSrc.includes('scene-walker-berry'));
+// 2026/12/07 実機フィードバック: 絵文字は安っぽく見えるためCSS図形にする。
+const loadingHtml = htmlSrc.slice(htmlSrc.indexOf('id="boot-loading-screen"'), htmlSrc.indexOf('id="btn-fullscreen-toggle"'));
+check('ロード画面(起動+遷移)に食べ物などの絵文字が無い',
+  !['🍙', '🥕', '🐟', '🍓', '🍰', '📖', '🧭'].some((e) => loadingHtml.includes(e))
+  && !modalSrc.includes('🧭'));
+check('食べ物キャラはCSS図形で描かれている(おにぎり・にんじん・さかな・いちご・ケーキ)',
+  cssSrc.includes('.boot-food-rice::after') && cssSrc.includes('.scene-walker-rice::after')
+  && cssSrc.includes('.scene-walker-carrot::after') && cssSrc.includes('.scene-walker-fish::after')
+  && cssSrc.includes('.scene-walker-berry::before') && cssSrc.includes('.scene-walker-cake::before')
+  && cssSrc.includes('clip-path: polygon(50% 4%, 95% 92%, 5% 92%)'));
 check('シーンごとの空の色がある(battle/stairs/fall/cooking)',
   cssSrc.includes('#scene-transition-screen[data-scene="fall"]')
   && cssSrc.includes('#scene-transition-screen[data-scene="cooking"]')
@@ -342,7 +365,7 @@ if (loadingBlock) {
     setInterval: (fn, ms) => { intervalCalls.push(ms); return intervalCalls.length; },
     clearInterval: () => {},
     STAGES: [{ no: 1, name: 'ケーキのしま' }, { no: 11, name: '？？？' }],
-    EVENT_STAGE_NAMES: { 99: '実りのオアシス' },
+    EVENT_STAGE_NAMES: { 101: 'カビた難破船' },
     ENEMY_TYPES: [{ name: 'チョコドロップ' }, { name: 'バースデーケーキ王' }, { name: 'ドーナツリング' }],
     STAGE_MOB_TYPE_IDX: { 1: [0, 2] },
     STAGE_BOSS_TYPE_IDX: { 1: 1 },
@@ -401,7 +424,7 @@ if (loadingBlock) {
   fakeNow = 10000;
   api.showTransitionLoading('stairs', { destination: 'ケーキのしま', tipContext: { kind: 'stairs', species: ['チョコドロップ'] } });
   check('showTransitionLoading(stairs) は「2かいへ のぼる…」と行き先を表示する',
-    titleEl.textContent === '2かいへ のぼる…' && destinationEl.textContent === '🧭 ケーキのしま'
+    titleEl.textContent === '2かいへ のぼる…' && destinationEl.textContent === 'ケーキのしま'
     && destinationEl.style.display === '');
   fakeNow = 14000;
   api.hideTransitionLoading();
@@ -449,9 +472,9 @@ if (loadingBlock) {
   const info11 = api.getStageLoadingInfo(11);
   check('getStageLoadingInfo は未発見ステージの名前を「？？？」にする',
     info11.name === '？？？');
-  const info99 = api.getStageLoadingInfo(99);
+  const info101 = api.getStageLoadingInfo(101);
   check('getStageLoadingInfo はイベントステージ名も返す',
-    info99.name === '実りのオアシス');
+    info101.name === 'カビた難破船');
 
   let rafCalled = false;
   api.afterTwoFrames(() => { rafCalled = true; });

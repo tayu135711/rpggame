@@ -61,25 +61,28 @@
   </div>
   <div id="boot-splash-stage" aria-hidden="true">
     <div id="boot-loading-logo" class="display"><span>く</span><span>う</span><span>た</span><span>び</span></div>
+    <!-- 2026/12/07 変更(ロード画面の見直し): 絵文字は安っぽく見えるため、
+         CSS図形の食べ物シルエットに置き換えた(中身は空で見た目はCSS)。 -->
     <div class="boot-splash-foods">
-      <span class="boot-food boot-food-rice">🍙</span>
-      <span class="boot-food boot-food-carrot">🥕</span>
-      <span class="boot-food boot-food-fish">🐟</span>
-      <span class="boot-food boot-food-berry">🍓</span>
-      <span class="boot-food boot-food-cake">🍰</span>
+      <span class="boot-food boot-food-rice"></span>
+      <span class="boot-food boot-food-carrot"></span>
+      <span class="boot-food boot-food-fish"></span>
+      <span class="boot-food boot-food-berry"></span>
+      <span class="boot-food boot-food-cake"></span>
     </div>
   </div>
   <div id="boot-loading-sub">〜 食べて、集めて、強くなる 〜</div>
+  <div id="boot-loading-status">ゲームに必要なデータを確認しています</div>
+  <div id="boot-loading-bar-outer"><div id="boot-loading-bar"></div></div>
   <!-- 2026/12/07 追加(ロード画面の見直し): 起動画面にも豆知識カードを出す。
        中身は getLoadingTip が使えるようになった時点で src/main.ts が入れる
-       (入るまでは空で隠れている)。 -->
+       (入るまでは空で隠れている)。豆知識は主役ではないため進捗バーの下に
+       控えめに置く。 -->
   <div id="boot-loading-tip-card" class="loading-tip-card" aria-hidden="true">
-    <span class="loading-tip-label">📖 豆知識</span>
+    <span class="loading-tip-label">豆知識</span>
     <strong id="boot-loading-tip-title"></strong>
     <span id="boot-loading-tip-body"></span>
   </div>
-  <div id="boot-loading-status">ゲームに必要なデータを確認しています</div>
-  <div id="boot-loading-bar-outer"><div id="boot-loading-bar"></div></div>
   <div id="boot-splash-skip-hint">タップでスキップ</div>
 </div>
 
@@ -99,11 +102,11 @@
     <div class="loading-sea"></div>
     <div class="loading-path"></div>
     <div class="scene-transition-food">
-      <span class="scene-walker scene-walker-rice">🍙</span>
-      <span class="scene-walker scene-walker-carrot">🥕</span>
-      <span class="scene-walker scene-walker-fish">🐟</span>
-      <span class="scene-walker scene-walker-berry">🍓</span>
-      <span class="scene-walker scene-walker-cake">🍰</span>
+      <span class="scene-walker scene-walker-rice"></span>
+      <span class="scene-walker scene-walker-carrot"></span>
+      <span class="scene-walker scene-walker-fish"></span>
+      <span class="scene-walker scene-walker-berry"></span>
+      <span class="scene-walker scene-walker-cake"></span>
     </div>
   </div>
   <div class="scene-transition-content">
@@ -112,14 +115,15 @@
       <strong id="scene-transition-title">場面を準備中</strong>
     </div>
     <div id="scene-transition-destination" class="scene-transition-destination" style="display:none"></div>
-    <div id="scene-transition-tip-card" class="loading-tip-card">
-      <span id="scene-transition-tip-label" class="loading-tip-label">📖 豆知識</span>
-      <strong id="scene-transition-tip-title"></strong>
-      <span id="scene-transition-caption">たべものたちが てくてく移動中……</span>
-    </div>
     <div id="scene-transition-loading" aria-hidden="true">LOADING<span class="loading-dots"><span>.</span><span>.</span><span>.</span></span></div>
     <div class="scene-transition-bar-outer" aria-hidden="true"><div id="scene-transition-bar" class="scene-transition-bar"></div></div>
     <div id="scene-transition-progress" aria-hidden="true"></div>
+    <!-- 豆知識は主役ではないため、進捗バーの下に控えめに置く -->
+    <div id="scene-transition-tip-card" class="loading-tip-card">
+      <span id="scene-transition-tip-label" class="loading-tip-label">豆知識</span>
+      <strong id="scene-transition-tip-title"></strong>
+      <span id="scene-transition-caption">たべものたちが てくてく移動中……</span>
+    </div>
   </div>
 </div>
 
@@ -436,6 +440,22 @@
       <button class="btn" id="btn-battle-menu-close">とじる</button>
     </div>
   </div>
+</div>
+
+<!-- ========================================================
+     トレーナー戦の開始演出 (2026/12/07 追加)
+     トレーナー戦が始まるときだけ、トレーナーのアイコンと
+     「バトル！」を短く出してから戦闘画面を見せる。タップで短縮できる。
+     表示・消去は battle-ui.ts の showTrainerBattleIntro が担う。
+======================================================== -->
+<div id="trainer-battle-intro" aria-hidden="true">
+  <div id="trainer-battle-intro-band"></div>
+  <div id="trainer-battle-intro-main">
+    <div id="trainer-battle-intro-art"></div>
+    <div id="trainer-battle-intro-name"></div>
+    <div id="trainer-battle-intro-call">バトル！</div>
+  </div>
+  <div id="trainer-battle-intro-hint">タップでスキップ</div>
 </div>
 
 <!-- ========================================================

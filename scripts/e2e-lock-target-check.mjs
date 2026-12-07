@@ -291,7 +291,7 @@ async function startStrawberryBattle(hpA, hpB) {
       if (typeof battleState !== 'undefined' && battleState && battleState.enemies.length === 2) {
         battleState.enemies[0].hp = hpA; battleState.enemies[0].maxHp = Math.max(hpA, 600);
         battleState.enemies[1].hp = hpB; battleState.enemies[1].maxHp = Math.max(hpB, 600);
-        battleState.enemies.forEach((e) => { e.atk = 1; });
+        battleState.enemies.forEach((e) => { e.atk = 1; e.mp = 0; e.maxMp = 0; }); // 回復とくぎでHPが戻らないようMPを封じる
         // 戦闘用に組み直された味方の数値をそろえる(主人公が先に行動し、ダメージは30前後)
         const fs = window.getAllFighters();
         fs.forEach((f) => { f.hp = f.maxHp = 9999; f.atk = 30; });
@@ -324,7 +324,7 @@ async function startStrawberryBattle(hpA, hpB) {
         if (typeof battleState === 'undefined' || !battleState || battleState.enemies.length !== 2) return false;
         battleState.enemies[0].hp = hpA; battleState.enemies[0].maxHp = Math.max(hpA, 600);
         battleState.enemies[1].hp = hpB; battleState.enemies[1].maxHp = Math.max(hpB, 600);
-        battleState.enemies.forEach((e) => { e.atk = 1; });
+        battleState.enemies.forEach((e) => { e.atk = 1; e.mp = 0; e.maxMp = 0; }); // 回復とくぎでHPが戻らないようMPを封じる
         const fs = window.getAllFighters();
         fs.forEach((f) => { f.hp = f.maxHp = 9999; f.atk = 30; });
         const hero = fs.find((f) => f.isTrainer) || fs[0];

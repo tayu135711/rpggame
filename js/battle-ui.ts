@@ -2941,7 +2941,7 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
     }
     await wait(280);
     if (!battleState) return;
-    // 2026/12/03 修正(dw): 水属性ボスの自己回復は 0.20(BOSS_WATER_HEAL_PCT)。
+    // 2026/12/03 修正(dw): 水属性ボスの自己回復は BOSS_WATER_HEAL_PCT(0.15)。
     // 仲間の回復は ELEMENT_SKILLS.water の healPct 0.32 のまま。
     const bossHealPct = (e.isBoss && typeof window.BOSS_WATER_HEAL_PCT === 'number')
       ? window.BOSS_WATER_HEAL_PCT : skill.healPct;

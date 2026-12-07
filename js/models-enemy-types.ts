@@ -332,7 +332,7 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
     // 2026/12/03 修正(dw): 必殺技を selfBuff→guardUp に変更。ultimateConfuseChance 0.5 はそのまま。
     ultimateEffect: 'guardUp', selfDefBuffMult: 0.55, selfBuffTurns: 3,
     ultimateDesc: 'ぐんぐん ふえて、からだを かたくする。ぼうぎょりょくが 大きく 上がる',
-    summonAllyIndices: [56, 57, 58, 69, 70], // カビの仲間+腐った食べ物(くされおにぎり・くさりたまご)
+    summonAllyIndices: [56, 57, 58, 77, 78, 79, 69, 70], // カビの仲間+腐った食べ物(くされおにぎり・くさりたまご)
     summonMoveName: 'カビの仲間を よぶ',
     ultimateConfuseChance: 0.5, ultimateConfuseTurns: 2 },
   { name: 'のこりび菌王',         color: 0x8a2a1c, build: buildKinKingEmber,  baseHp: 600, captureBaseHp: 540, atk: 44, catchMod: 0.3, element: 'fire',
@@ -341,7 +341,7 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
     // のこりびの 熱い息で こがす演出に合わせた。
     ultimateEffect: 'burn', dotTurns: 3, dotPctPerTurn: 0.06, dotLabel: 'やけど',
     ultimateDesc: 'のこりびの 熱い息を ふきかける。てき ぜんいんが やけど状態になり、しばらく ダメージを うけつづける',
-    summonAllyIndices: [56, 57, 58, 69, 70], // カビの仲間+腐った食べ物(くされおにぎり・くさりたまご)
+    summonAllyIndices: [56, 57, 58, 77, 78, 79, 69, 70], // カビの仲間+腐った食べ物(くされおにぎり・くさりたまご)
     summonMoveName: 'カビの仲間を よぶ',
     // 2026/12/04 追加(eb): 最終ボス専用の工夫。胞子で分身をふやす(既存の分身システム)。
     // 菌がふえる性質そのものが技になっている。分身は本体のHP30%・必殺技なし(既存ルール)。
@@ -381,7 +381,7 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
     // (ダメージ式・どくの数値は変更なし)。
     ultimateEffect: 'poison', dotTurns: 3, dotPctPerTurn: 0.06, dotLabel: 'どく',
     ultimateDesc: 'カビを つめた 大砲を ぶっぱなす。全体に ダメージを あたえ、カビの煙で どく状態に なることもある',
-    summonAllyIndices: [56, 57, 58], // カビパン海賊・カビみかん砲手・カビハム見張り(船員)
+    summonAllyIndices: [56, 57, 58, 77, 78, 79], // カビの船員たち
     summonMoveName: '船員を よぶ',
     // 2026/12/04 追加(海賊ステージ作り替え): HP半分で一度だけ、台詞つきの召喚ウェーブ
     // 「船員総動員」を出す(performCaptainSummonWave)。通常の召喚抽選とは別枠。
@@ -474,6 +474,18 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
     summonMoveName: '冷凍食材を よびだす' },
   { name: 'シャーベットの精',     color: 0xbfe3ff, build: buildSherbetSprite,      baseHp: 185, atk: 30, catchMod: 1.0,  element: 'water',
     fleeResistance: 0.3, moveName: 'シャーベットキック' },
+  // --- 海の敵船の船員 追加3種(idx 77〜79) 2026/12/08 ---
+  // 船での敵は全員カビにする決定に合わせ、船員の顔ぶれを増やした。
+  // 役割は属性のとくぎで分ける: 自然=守り(壁役) / 闇=こうげき力ダウン(弱体化役) / 水=回復(調理長)。
+  // カビ系は弁当につめられない。難易度の目安は既存の海賊と同じステージ9前後。
+  { name: 'カビもち甲板員',       color: 0xf6efe0, build: buildMoldyMochiDeckhand,    baseHp: 185, atk: 18, catchMod: 1.1,  element: 'nature', uncatchable: true,
+    fleeResistance: 0.35, bodySlam: true, moveName: 'もちもちタックル' },
+  { name: 'カビきのこ航海士',     color: 0xb5533c, build: buildMoldyMushroomNavigator, baseHp: 125, atk: 20, catchMod: 1.1,  element: 'dark', uncatchable: true,
+    fleeResistance: 0.25, moveName: 'ほうしミスト',
+    // 航海士は読みが速い。見張り(speedBonus 14)よりは控えめに先手を取りやすくする
+    speedBonus: 8 },
+  { name: 'カビケーキ調理長',     color: 0xf7d9e8, build: buildMoldyCakeChef,         baseHp: 145, atk: 19, catchMod: 1.1,  element: 'water', uncatchable: true,
+    fleeResistance: 0.3, moveName: 'カビクリームまき' },
 ];
 
 // 2026/08/28 追加: const宣言がwindowに自動で乗らないバグの一括修正(詳細はconfig.ts参照)

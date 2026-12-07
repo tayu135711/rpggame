@@ -388,7 +388,7 @@ console.log('--- 9) 召喚の拡大 ---');
   check('テーマに合った仲間を呼ぶ(うに大王→海の幸[いくらの大群・カニマン])',
     /'うに大王'[\s\S]{0,500}summonAllyIndices: \[22, 14\]/.test(enemyTypesSrc));
   check('テーマに合った仲間を呼ぶ(ぷくぷく菌王→カビの仲間+腐った食べ物)',
-    /'ぷくぷく菌王'[\s\S]{0,500}summonAllyIndices: \[56, 57, 58, 69, 70\]/.test(enemyTypesSrc));
+    /'ぷくぷく菌王'[\s\S]{0,500}summonAllyIndices: \[56, 57, 58, 77, 78, 79, 69, 70\]/.test(enemyTypesSrc));
   check('召喚の回数を数えている(summonCount)', uiSrc.includes('e.summonCount = (e.summonCount || 0) + 1'));
   check('召喚の抽選で回数上限を見ている', uiSrc.includes('(e.summonCount || 0) < BOSS_SUMMON_MAX'));
   check('第2形態では召喚しない(!e.isPhase2)', uiSrc.includes('!e.isPhase2 && Math.random() < BOSS_SUMMON_CHANCE'));

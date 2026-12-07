@@ -169,7 +169,7 @@ check('ステージ101のフロアに入る', ev(`currentStageNo === 101 && curr
 check('プレイヤーは甲板の入口(南)から', ev(`Math.abs(player.position.z - 29) < 0.01 && Math.abs(player.position.x) < 0.01`), ev(`JSON.stringify(player.position)`));
 const areas = ev(`ship101Tracked.map(t => t.area + ':' + t.ref.type.name).sort()`);
 check('敵は8体、エリアごとに役割が分かれている',
-JSON.stringify(areas) === JSON.stringify(['cabin:カビパン海賊', 'cabin:カビパン海賊', 'cabin:カビハム見張り', 'deck:カビパン海賊', 'deck:カビみかん砲手', 'deck:カビみかん砲手', 'deck:カビハム見張り', 'deck:カビハム見張り'].sort()),
+JSON.stringify(areas) === JSON.stringify(['cabin:カビケーキ調理長', 'cabin:カビハム見張り', 'cabin:カビパン海賊', 'deck:カビきのこ航海士', 'deck:カビみかん砲手', 'deck:カビもち甲板員', 'deck:カビハム見張り', 'deck:カビパン海賊'].sort()),
 JSON.stringify(areas));
 check('大波の安全地帯が3つ登録される(マスト2本+荷物台)', ev(`lateStageDriftZones.length === 3 && lateStageDriftZones.every(z => typeof z.r === 'number')`));
 check('対決の入口(ボスゲート)は船長への挑戦になっている', ev(`!!bossGate && bossGate.label.includes('カビカビ船長')`), ev(`bossGate && bossGate.label`));

@@ -4655,6 +4655,9 @@ function maybeTriggerBossPhase2(e: BattleEnemy): void {
   // バナー・セリフは上の共通処理のまま。見た目だけの追加で、数値は変えていない。
   if ((e.enemyTypeIdx as number) === 54 && mesh) {
     const setBT = (typeof window.setBattleTimeout === 'function') ? window.setBattleTimeout : setTimeout;
+    // 2026/12/08 強化: 最終ボスだけに残した第2形態の演出を二段構えにする。
+    // 変身の頂点で噴火+シェイク、少し置いて二度目の噴火と白い閃光で「完全体」を見せつける。
+    if (typeof window.focusCameraOnSkill === 'function') window.focusCameraOnSkill(e);
     setBT(() => {
       if (!window.battleState || e.alive === false || !e.isPhase2) return;
       const m2 = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(e) : mesh;
@@ -4663,6 +4666,17 @@ function maybeTriggerBossPhase2(e: BattleEnemy): void {
       if (typeof window.triggerCameraShake === 'function') window.triggerCameraShake(0.34);
       if (typeof window.triggerBattleFlash === 'function') window.triggerBattleFlash('#ff6a1a', 0.4);
     }, 430);
+    setBT(() => {
+      if (!window.battleState || e.alive === false || !e.isPhase2) return;
+      const m3 = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(e) : mesh;
+      if (m3) {
+        try { spawnEmberEruptionFX(m3, { awakened: true }); } catch (err) { /* 演出が失敗しても変身は続ける */ }
+      }
+      if (typeof window.triggerBattleFlash === 'function') window.triggerBattleFlash('#fff3d6', 0.5);
+      if (typeof window.triggerCameraShake === 'function') window.triggerCameraShake(0.42);
+      if (typeof window.SFX !== 'undefined' && window.SFX.bossAppear) window.SFX.bossAppear();
+      if (typeof window.log === 'function') window.log('<b>のこりび菌王は 完全な すがたに なった…！</b>');
+    }, 980);
   }
   if (typeof window.updateHpBar === 'function') window.updateHpBar();
 }

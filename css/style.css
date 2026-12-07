@@ -2630,8 +2630,7 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
 
 /* タケオさんへの会話ヒント (2026/07/27 追加) */
 /* ムキムキマンも同じヒントを使う (2026/12/03 追加) */
-/* きなこも同じヒントを使う (2026/12/04 追加・ed) */
-#takeo-talk-hint, #mukimuki-talk-hint, #kinako-talk-hint {
+#takeo-talk-hint, #mukimuki-talk-hint {
   position: absolute;
   bottom: 130px;
   left: 50%;
@@ -4536,7 +4535,6 @@ body.dialogue-active #villager-talk-hint,         /* 2026/11/09 追加: 村人�
 body.dialogue-active #fishing-talk-hint,          /* 2026/11/09 追加: 釣りヒントも同様 */
 body.dialogue-active #takeo-talk-hint,            /* 2026/11/09 追加: タケオヒントも同様 */
 body.dialogue-active #mukimuki-talk-hint,         /* 2026/12/03 追加: ムキムキマンのヒントも同様 */
-body.dialogue-active #kinako-talk-hint,           /* 2026/12/04 追加: きなこのヒントも同様 */
 body.dialogue-active #island-discovery-hint,      /* 2026/11/09 追加: 発見ヒントも同様 */
 body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊ヒントも同様 */
   opacity: 0 !important;
@@ -14259,14 +14257,14 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   body .ally-card-left, body .ally-card-body { display: contents; }
   body .ally-card-icon-wrap { grid-area: icon; width: 22px; height: 22px; }
   body .ally-card-icon { width: 17px; height: 17px; }
-  body .ally-card-name { grid-area: name; font-size: 11px; }
-  body .ally-card-level { grid-area: level; font-size: 10px; }
+  body .ally-card-name { grid-area: name; font-size: 12px; line-height: 1.1; }
+  body .ally-card-level { grid-area: level; font-size: 12px; line-height: 1.1; }
   body .hp-row { grid-area: hp; }
   body .ap-row { grid-area: mp; }
   body .ally-card > .status-badges { grid-area: badges; gap: 2px; }
-  body .hp-num, body .ap-val { min-width: 18px; font-size: 11px; }
+  body .hp-num, body .ap-val { min-width: 20px; font-size: 12px; line-height: 1.1; }
   body .hpbar-outer.small, body .ap-bar-outer { height: 8px; }
-  body .status-badge { font-size: 10px; padding: 0 4px; }
+  body .status-badge { font-size: 12px; line-height: 1.15; padding: 0 3px; }
 }
 
 /* 2026/11/27: 縦画面の細い幅(360px前後)で、行動順の一覧が右の「胃袋の栄養」パネルの左端に少し被っていた。

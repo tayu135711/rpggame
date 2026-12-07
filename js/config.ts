@@ -1343,8 +1343,10 @@ function scaleCoinReward(amount: number): number {
  *   ENEMY_ATK_MULT … 敵の攻撃力倍率。通常攻撃・必殺技・追撃ぜんぶに同じ倍率をかける。
  * コインは COIN_REWARD_MULT=0.6 ですでに6割に減らしてあるので、ここでは変えない。
  */
-const ENEMY_HP_MULT = 1.3;
-const ENEMY_ATK_MULT = 0.85;
+// 2026/12/08 調整: 「敵の攻撃力を下げるかわりにHPを上げてほしい」という要望に合わせ、
+// HP 1.3→1.5 / 攻撃 0.85→0.75 にした。1撃の痛みは減り、戦闘は少し長くなる。
+const ENEMY_HP_MULT = 1.5;
+const ENEMY_ATK_MULT = 0.75;
 /**
  * 2026/12/03 追加(dw): 敵ボスの必殺技の1人あたりのダメージ倍率。
  * performBossUltimateCore のメインの1撃だけに掛ける(doubleStrike の追撃には掛けない)。
@@ -1356,7 +1358,9 @@ const BOSS_ULTIMATE_DMG_MULT = 1.3;
  * 2026/12/03 追加(dw): 水属性ボスの自己回復の割合。
  * ELEMENT_SKILLS.water の healPct 0.32 は仲間の回復のまま。ボスだけ 0.20 に弱める。
  */
-const BOSS_WATER_HEAL_PCT = 0.20;
+// 2026/12/08 調整: ボスHPアップで回復量も比例して増え、水ボス(特にうに大王)が
+// 削り切れない壁になるため 0.20→0.15 に下げた(回復は最大HP比例のため)
+const BOSS_WATER_HEAL_PCT = 0.15;
 /**
  * 2026/12/04 追加(eb): 敵の光属性スキル(せいなるひかり)で たおれたザコが復活する割合。
  * 味方側の復活は ELEMENT_SKILLS.light の revivePct 0.55 のまま。敵側だけ 0.30 にする。
@@ -1536,6 +1540,9 @@ const FRESHNESS_TABLE: Record<string, FreshnessEntry> = {
   'カビみかん砲手':         { deadlineType: 'use',  bestBeforeMs: 30 * MINUTE_MS, useByMs: 70 * MINUTE_MS },
   'カビハム見張り':         { deadlineType: 'use',  bestBeforeMs: 30 * MINUTE_MS, useByMs: 70 * MINUTE_MS },
   'カビカビ船長':           { deadlineType: 'best', bestBeforeMs: 6 * HOUR_MS,  useByMs: 18 * HOUR_MS },
+  'カビもち甲板員':         { deadlineType: 'use',  bestBeforeMs: 30 * MINUTE_MS, useByMs: 70 * MINUTE_MS },
+  'カビきのこ航海士':       { deadlineType: 'use',  bestBeforeMs: 30 * MINUTE_MS, useByMs: 70 * MINUTE_MS },
+  'カビケーキ調理長':       { deadlineType: 'use',  bestBeforeMs: 30 * MINUTE_MS, useByMs: 70 * MINUTE_MS },
   'ブルーチーズの精':       { deadlineType: 'best', bestBeforeMs: 12 * HOUR_MS, useByMs: 36 * HOUR_MS },
   // 第2章「忘れられた倉庫」: 賞味期限(best)と消費期限(use)のちがいを、そのまま鮮度の設定にしている
   //  ・缶づめ・卵・保存食は「賞味期限」(おいしさの目安。日持ちする)  ・お弁当は「消費期限」(安全の期限。短い)
@@ -2225,7 +2232,8 @@ const FIELD_BOSS_TARGET_HEIGHT = 2.4;
  * 7に変更(ピークの28からは約75%減)。合わせて全体攻撃の発動率も引き下げた
  * (performEnemyAction参照)ため、HPと全体攻撃頻度の両面で決着までの負荷を減らす。
  */
-const BOSS_HP_MULT = 7;
+// 2026/12/08 調整: 敵HPアップに合わせ 7→7.7(おにぎりロードの固定HP6000は対象外)
+const BOSS_HP_MULT = 7.7;
 
 /**
  * ステージ1のボスだけの専用HP倍率 (2026/08/12 追加)。
@@ -2244,7 +2252,7 @@ const BOSS_HP_MULT = 7;
  * 2026/09/10 再修正: 「もっと下げてほしい」との要望を受け、4→3にさらに引き下げ
  * (baseHp70×3=210)。
  */
-const BOSS_HP_MULT_STAGE1 = 3;
+const BOSS_HP_MULT_STAGE1 = 3.3;
 
 /**
  * ステージ2・3のボス専用HP倍率 (2026/09/10 追加)。
@@ -2256,8 +2264,8 @@ const BOSS_HP_MULT_STAGE1 = 3;
  * (EXステージ版の羊羹将軍・マスクメロン将軍はステージ10側から挑む扱いになる
  *  ため、この専用倍率の対象外で従来通りBOSS_HP_MULTが使われる)
  */
-const BOSS_HP_MULT_STAGE2 = 4.5;
-const BOSS_HP_MULT_STAGE3 = 5;
+const BOSS_HP_MULT_STAGE2 = 5.0;
+const BOSS_HP_MULT_STAGE3 = 5.5;
 
 /**
  * ステージ1のボスだけの専用ATK倍率 (2026/09/09 追加)。
@@ -2543,109 +2551,14 @@ window.FEATURE_FLAGS = FEATURE_FLAGS;
  * 序盤〜終盤の複数ボスに実装。ボスごとに色・倍率・第2形態の必殺技名を変える。
  */
 const BOSS_PHASE2_CONFIGS: Record<number, BossPhase2Config> = {
-  9: { // 羊羹将軍
-    colorHex: 0x160a18,
-    emissiveHex: 0x8d2d78,
-    colorIntensity: 0.38,
-    scaleMult: 1.1,
-    atkMult: 1.28,
-    displaySuffix: '(黒糖覚醒)',
-    bannerText: '羊羹将軍 黒糖覚醒！',
-    logText: '<b>羊羹将軍の表面が割れ、黒糖の力が全身を駆けめぐる…！</b>',
-    phase2MoveName: '黒糖・十文字斬り',
-    phase2UltimateDesc: '黒糖の刃を十文字に振り抜き、パーティ全員を切り裂く',
-    phase2Dialogue: ['羊羹将軍「この甘さは、まだ序の口だ！」'],
-    phase2Line: 'まだ終わらん…！ 将軍は、この程度では倒れんぞ！',
-  },
-  13: { // マスクメロン将軍
-    colorHex: 0x31551f,
-    emissiveHex: 0xd8ff56,
-    colorIntensity: 0.42,
-    scaleMult: 1.12,
-    atkMult: 1.3,
-    displaySuffix: '(完熟)',
-    bannerText: 'マスクメロン将軍 完熟形態！',
-    logText: '<b>マスクメロン将軍の網目が金色に輝き、完熟の香りが戦場を満たす…！</b>',
-    phase2MoveName: '完熟メロン・クロス',
-    phase2UltimateDesc: '完熟の双刃を交差させ、全員へ強烈な斬撃を放つ',
-    phase2Dialogue: ['マスクメロン将軍「いちばん、おいしいところだ！」'],
-    phase2Line: 'ふふ…終わるものか。ここからが完熟の本領だ！',
-  },
-  23: { // うに大王
-    colorHex: 0x17102f,
-    emissiveHex: 0x7e61ff,
-    colorIntensity: 0.46,
-    scaleMult: 1.14,
-    atkMult: 1.3,
-    displaySuffix: '(開棘)',
-    bannerText: 'うに大王 すべての棘を開いた！',
-    logText: '<b>うに大王の棘が一斉に開き、海の底の怒りがあふれ出す…！</b>',
-    phase2MoveName: '開棘・スパイクレイン',
-    phase2UltimateDesc: '開いた棘を雨のように降らせ、全員を貫く',
-    phase2Dialogue: ['うに大王「近づくな…棘の数は、まだ増える！」'],
-    phase2Line: 'ぐおお…！ 王はまだ、海の底には沈まん！',
-  },
-  39: { // カニロード
-    colorHex: 0x1a0805,
-    emissiveHex: 0xff1a1a,
-    colorIntensity: 0.6,
-    scaleMult: 1.18,
-    atkMult: 1.45,
-    displaySuffix: '(真の姿)',
-    bannerText: 'カニロード 真の姿を あらわした！',
-    logText: '<b>カニロードの こうらが ひび割れ、内側から まっ赤な いかりが あふれ出す…！</b>',
-    phase2MoveName: 'まっ赤な十文字ばさみ',
-    phase2UltimateDesc: '真の姿となったカニロードが、こうらの奥底からありったけの力をこめて繰り出す渾身の交差斬り',
-    phase2Dialogue: ['カニロード「……もう、てかげんは なしだ。」', 'カニロード「これでもくらえ！ 我が 最強技ッ！」'],
-    phase2Line: 'まだだ…！ これで 終わる カニロードでは ない！',
-  },
-  40: { // おにぎりロード
-    colorHex: 0x6b4a00,
-    emissiveHex: 0xffd700,
-    colorIntensity: 0.45,
-    scaleMult: 1.1,
-    atkMult: 1.3,
-    displaySuffix: '(黄金)',
-    bannerText: 'おにぎりロード 黄金形態！',
-    logText: '<b>おにぎりロードの体が金色に輝き、黄金の力が全身を駆けめぐる…！</b>',
-    phase2MoveName: '黄金おにぎりシャイニングバード',
-    phase2UltimateDesc: '黄金に輝くおにぎりロードが放つ、まばゆいばかりのシャイニングバード',
-    phase2Dialogue: ['おにぎりロード「おれの輝きは、まだまだこんなもんじゃないぞ！」'],
-    phase2Line: 'おれは まだまだ つよいんだぞ！',
-  },
-  41: { // マロンライダー
-    colorHex: 0x3d1d0f,
-    emissiveHex: 0xff8a32,
-    colorIntensity: 0.48,
-    scaleMult: 1.16,
-    atkMult: 1.32,
-    displaySuffix: '(焦熱)',
-    bannerText: 'マロンライダー 焦熱形態！',
-    logText: '<b>マロンライダーの殻が赤熱し、焼けるような吐息をまとった…！</b>',
-    phase2MoveName: '焦熱マロンブレス',
-    phase2UltimateDesc: '焦熱の吐息を正面から放ち、パーティ全員を焼き払う',
-    phase2Dialogue: ['マロンライダー「この熱さに、耐えられるかな？」'],
-    phase2Line: 'くっ…！ まだだ、まだ燃え尽きてはいないさ！',
-  },
-  51: { // 龍のひげ飴の精
-    colorHex: 0x3a0a14,
-    emissiveHex: 0xffb52e,
-    colorIntensity: 0.5,
-    scaleMult: 1.12,
-    atkMult: 1.3,
-    displaySuffix: '(龍鬚乱舞)',
-    bannerText: '龍のひげ飴の精 龍鬚乱舞！',
-    logText: '<b>龍のひげ飴の精のひげが赤く燃え上がり、金色の光をまとって乱れ舞う…！</b>',
-    phase2MoveName: '龍鬚・千本乱舞',
-    phase2UltimateDesc: '千本の龍鬚を乱舞させ、パーティ全員を切り裂く',
-    phase2Dialogue: ['龍のひげ飴の精「龍のひげは、まだまだ伸びるのだ！」'],
-    phase2Line: '龍の ひげは まだまだ のびるぞ！',
-  },
+  // 2026/12/08 変更: 道中のボスの第2形態は廃止し、最終ボス(のこりび菌王)だけに残した。
+  // 旧設定(羊羹将軍・マスクメロン将軍・うに大王・カニロード・おにぎりロード・
+  // マロンライダー・龍のひげ飴の精)はここから外したため発動しない。
   54: { // のこりび菌王(最終ボス・菌王ビブリオ大王の第3形態)。2026/12/04 追加(eb): 最終形態の覚醒。
     colorHex: 0x1a0a08,
     emissiveHex: 0xff5a1a,
     colorIntensity: 0.5,
-    scaleMult: 1.15,
+    scaleMult: 1.22,
     atkMult: 1.35,
     displaySuffix: '(完全体)',
     bannerText: 'のこりび菌王 完全体！',
@@ -2697,9 +2610,9 @@ const STAGE_MOB_TYPE_IDX: Record<number, number[]> = {
   15: [46, 47],
   16: [49, 50],
   // 2026/12/04 追加(eb): ステージ17(最終決戦の間)。カビの仲間3種(101の難破船と同じ顔ぶれ)+腐った食べ物2種
-  17: [56, 57, 58, 69, 70],
+  17: [56, 57, 58, 77, 78, 79, 69, 70],
   // 2026/11/21 追加: イベント第1章の難破船(ステージ番号101。STAGES には載せない特別枠)
-  101: [56, 57, 58],
+  101: [56, 57, 58, 77, 78, 79],
   // 第2章「忘れられた倉庫」(ステージ番号102)
   102: [61, 62, 63],
   // 第3章「おかし工房の市場」(2026/12/04 専用化: 専用敵2種+市場の常連パン2種)

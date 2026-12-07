@@ -570,26 +570,42 @@ interface SailSeaEnemyAreaDef {
 }
 
 const SAIL_SEA_ENEMY_AREAS: SailSeaEnemyAreaDef[] = [
-  // ひだまり海 (ステージ1〜2帯): たい焼き・浮き輪ドーナツ・水のタルト姫
-  { areaId: 1, repStageNo: 2, leadPool: [7, 7, 2], crewPool: [7, 2, 3], pirateCrewChance: 0 },
-  // うみかぜ海 (ステージ3〜6帯): カニと魚介の船乗りたち
-  { areaId: 2, repStageNo: 5, leadPool: [14, 18, 19, 21], crewPool: [14, 18, 19, 20, 21, 22], pirateCrewChance: 0 },
-  // あらなみ海 (ステージ7〜11帯): カビ海賊が主役
-  { areaId: 3, repStageNo: 9, leadPool: [56, 57, 58], crewPool: [56, 57, 58, 28, 34], pirateCrewChance: 0.7 },
-  // しんかい・封印海域 (ステージ12〜16帯): カビ海賊＋深海の食べ物たち。
-  // 2026/12/07: オアシス削除に伴い、カビカビ船長(59)も船長格としてまれに現れる
-  { areaId: 4, repStageNo: 15, leadPool: [56, 57, 58, 57, 59], crewPool: [56, 57, 58, 47, 49, 44, 76], pirateCrewChance: 0.6 },
+  // 2026/12/08 変更: 船での敵は全員カビにする決定に合わせ、全海域の編成をカビの船員で組む。
+  // 強さの帯は SAIL_SEA_STAT_MULT で海域ごとに寄せる(序盤の海域は弱めに)。
+  // ひだまり海 (ステージ1〜2帯): 弱めの船員2〜3体
+  { areaId: 1, repStageNo: 2, leadPool: [56, 78], crewPool: [56, 78, 58], pirateCrewChance: 0 },
+  // うみかぜ海 (ステージ3〜6帯)
+  { areaId: 2, repStageNo: 5, leadPool: [56, 57, 58, 78], crewPool: [56, 57, 58, 77, 78], pirateCrewChance: 0 },
+  // あらなみ海 (ステージ7〜11帯): 船員全員が顔ぶれに入る
+  { areaId: 3, repStageNo: 9, leadPool: [56, 57, 58, 77, 78, 79], crewPool: [56, 57, 58, 77, 78, 79], pirateCrewChance: 0 },
+  // しんかい・封印海域 (ステージ12〜16帯): カビカビ船長も船長格としてまれに現れる
+  { areaId: 4, repStageNo: 15, leadPool: [56, 57, 58, 77, 79, 59], crewPool: [56, 57, 58, 77, 78, 79], pirateCrewChance: 0 },
 ];
-const SAIL_PIRATE_TYPE_IDX: number[] = [56, 57, 58];
+const SAIL_PIRATE_TYPE_IDX: number[] = [56, 57, 58, 77, 78, 79];
+/**
+ * 海域ごとの敵ステータス倍率 (2026/12/08 追加)。
+ * 船員の種族はステージ9前後の強さで作られているため、そのまま序盤の海域に出すと
+ * 強すぎる。海域の帯に合わせて HP・攻撃を寄せる(報酬も同じ倍率で寄る)。
+ */
+const SAIL_SEA_STAT_MULT: Record<number, number> = { 1: 0.55, 2: 0.78, 3: 1.0, 4: 1.18 };
+/** 海の敵の型を海域の帯に合わせて複製する (元の種族定義は変えない) */
+function sailScaleSeaType(type: any, areaId: number): any {
+  const mult = SAIL_SEA_STAT_MULT[areaId] ?? 1;
+  if (!type || mult === 1) return type;
+  return Object.assign({}, type, {
+    baseHp: Math.max(1, Math.round((type.baseHp || 1) * mult)),
+    atk: Math.max(1, Math.round((type.atk || 1) * mult)),
+  });
+}
 
 /* ---------------------------------------------------------
    大きな強敵船 (2026/12/07 追加)
-   あらなみ海・しんかい封印海域に各1隻。中心はステージ5のボス
-   「海の精霊」(捕獲不可の種族仕様はそのまま。取り巻きは捕獲できる)。
+   あらなみ海・しんかい封印海域に各1隻。中心はカビカビ船長
+   (2026/12/08: 船の敵は全員カビにする決定で海の精霊から変更。船員を呼ぶこともある)。
    レベル帯は海域の帯の上限側に寄せ、編成は3体固定で一段強くする。
    近づくと海が荒れて主人公が気配に気づく演出つき。
 --------------------------------------------------------- */
-const SAIL_BIG_SHIP_LEAD_IDX = 17; // 海の精霊 (ENEMY_TYPES)
+const SAIL_BIG_SHIP_LEAD_IDX = 59; // カビカビ船長 (ENEMY_TYPES)。2026/12/08: 船の敵は全員カビにする決定で海の精霊から変更
 /** 大きな強敵船の戦闘文脈の代表ステージ (海域の帯: 3=7〜11 / 4=12〜16 の上限側) */
 const SAIL_BIG_SHIP_REP_STAGE: Record<number, number> = { 3: 11, 4: 16 };
 /** 大きな強敵船を沈めたときの追加コイン */
@@ -616,21 +632,19 @@ function sailSeaEnemyRepStage(areaId: number, big: boolean): number {
 /**
  * 敵船1隻分の編成 (ENEMY_TYPES インデックス列) を決める。
  * 先頭が船長格。人数は2〜3体。乱数は引数で受けてテスト可能にする。
- * 大きな強敵船 (big) は海の精霊を中心に3体固定。
+ * 大きな強敵船 (big) はカビカビ船長を中心に3体固定。
  */
 function sailPickSeaParty(areaId: number, rand: () => number, big = false): number[] {
   const def = sailSeaEnemyAreaDef(areaId);
   const pickFrom = (pool: number[]): number => pool[Math.min(pool.length - 1, Math.floor(rand() * pool.length))]!;
   const party: number[] = [big ? SAIL_BIG_SHIP_LEAD_IDX : pickFrom(def.leadPool)];
   const crewCount = big ? 2 : (rand() < 0.6 ? 1 : 2); // 通常: 2体 60% / 3体 40%。大船は3体固定
-  // 大船の取り巻きは捕獲できる海の敵だけにする (カビ海賊は捕獲不可のため
-  // 通常の敵船にだけ混ざる。2026/12/07 オアシス削除との整合)
-  const bigCrewPool = def.crewPool.filter((idx) => !SAIL_PIRATE_TYPE_IDX.includes(idx));
+  // 2026/12/08: 編成は全員カビの船員。大船の取り巻きも船員から選ぶ
   for (let i = 0; i < crewCount; i++) {
     if (!big && def.pirateCrewChance > 0 && rand() < def.pirateCrewChance) {
       party.push(pickFrom(SAIL_PIRATE_TYPE_IDX));
     } else {
-      party.push(pickFrom(big && bigCrewPool.length > 0 ? bigCrewPool : def.crewPool));
+      party.push(pickFrom(def.crewPool));
     }
   }
   return party;
@@ -3702,7 +3716,7 @@ function sailAbortSeaBattle(): void {
 function startSeaBattle(ship: SailEnemyShipState): void {
   if (!sailingActive || seaBattleActive || seaBattlePending || sailTransitioning) return;
   const types = (typeof window !== 'undefined' && (window as any).ENEMY_TYPES) ? (window as any).ENEMY_TYPES : [];
-  const partyTypes = ship.partyIdx.map(i => types[i]).filter((t: any) => !!t);
+  const partyTypes = ship.partyIdx.map(i => types[i]).filter((t: any) => !!t).map((t: any) => sailScaleSeaType(t, ship.def.areaId));
   if (!partyTypes.length) return;
   const repStageNo = sailSeaEnemyRepStage(ship.def.areaId, !!ship.def.big);
   sailHideHeroLine();

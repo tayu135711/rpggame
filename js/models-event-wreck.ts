@@ -212,6 +212,146 @@ function buildMoldyHamLookout(_opts: { ally?: boolean } = {}) {
   return g;
 }
 
+/** カビもち甲板員: 丸い餅の体にモップ。船の掃除と力仕事を担当する壁役。弱点は炭水化物(餅) */
+function buildMoldyMochiDeckhand(_opts: { ally?: boolean } = {}) {
+  const g = new THREE.Group();
+  const mochiMat = new THREE.MeshStandardMaterial({ color: 0xf6efe0, flatShading: true, roughness: 0.85 });
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.52, 12, 9), mochiMat);
+  body.scale.set(1.05, 0.82, 0.95);
+  body.position.y = 0.5;
+  body.castShadow = true;
+  g.add(body);
+  const bump = new THREE.Mesh(new THREE.SphereGeometry(0.2, 9, 7), mochiMat);
+  bump.position.set(0.12, 0.88, -0.05);
+  g.add(bump);
+  // 船員のスカーフ
+  const scarfMat = new THREE.MeshStandardMaterial({ color: 0x2f6fb0, flatShading: true });
+  const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.07, 6, 14), scarfMat);
+  scarf.rotation.x = Math.PI / 2 - 0.25;
+  scarf.position.set(0, 0.78, 0.05);
+  g.add(scarf);
+  addMoldyEyes(g, 0.58, 0.46, 0.19, 0.1);
+  // モップ
+  const stickMat = new THREE.MeshStandardMaterial({ color: 0x8a6a3a, flatShading: true });
+  const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.85, 6), stickMat);
+  stick.position.set(0.58, 0.55, 0.2);
+  stick.rotation.z = 0.35;
+  g.add(stick);
+  const mopMat = new THREE.MeshStandardMaterial({ color: 0xd8d3c3, flatShading: true });
+  [-0.05, 0.05].forEach(off => {
+    const mop = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.3, 7), mopMat);
+    mop.rotation.x = Math.PI;
+    mop.position.set(0.72 + off, 0.18, 0.2);
+    g.add(mop);
+  });
+  // 足
+  [-0.22, 0.22].forEach(lx => {
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.11, 0.2, 6), mochiMat);
+    leg.position.set(lx, 0.1, 0.05);
+    g.add(leg);
+  });
+  addMoldSpots(g, [[-0.35, 0.75, 0.35, 0.13], [0.3, 0.4, 0.44, 0.12], [-0.48, 0.5, 0.15, 0.1], [0.05, 0.95, 0.25, 0.1], [-0.15, 0.3, 0.47, 0.09], [0.4, 0.7, -0.3, 0.11]], 0x5a9e4a);
+  return g;
+}
+
+/** カビきのこ航海士: きのこの傘に方位磁針。胞子で相手を弱らせる。弱点はビタミン(きのこ) */
+function buildMoldyMushroomNavigator(_opts: { ally?: boolean } = {}) {
+  const g = new THREE.Group();
+  const stemMat = new THREE.MeshStandardMaterial({ color: 0xf3e8d2, flatShading: true, roughness: 0.85 });
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.32, 0.55, 9), stemMat);
+  stem.position.y = 0.42;
+  stem.castShadow = true;
+  g.add(stem);
+  const capMat = new THREE.MeshStandardMaterial({ color: 0xb5533c, flatShading: true, roughness: 0.7 });
+  const cap = new THREE.Mesh(new THREE.SphereGeometry(0.52, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), capMat);
+  cap.scale.set(1, 0.75, 1);
+  cap.position.y = 0.68;
+  cap.castShadow = true;
+  g.add(cap);
+  // 傘の白い点
+  const dotMat = new THREE.MeshStandardMaterial({ color: 0xf8f2e2, flatShading: true });
+  [[-0.25, 0.95, 0.2], [0.2, 1.0, 0.12], [0.0, 0.9, 0.38], [-0.1, 1.02, -0.2]].forEach(([x, y, z]) => {
+    const dot = new THREE.Mesh(new THREE.SphereGeometry(0.07, 7, 6), dotMat);
+    dot.scale.set(1, 0.5, 1);
+    dot.position.set(x!, y!, z!);
+    g.add(dot);
+  });
+  addMoldyEyes(g, 0.48, 0.27, 0.13, 0.09);
+  // 方位磁針
+  const brassMat = new THREE.MeshStandardMaterial({ color: 0xc89b3c, flatShading: true, metalness: 0.5, roughness: 0.4 });
+  const compass = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.05, 12), brassMat);
+  compass.rotation.x = Math.PI / 2 - 0.4;
+  compass.position.set(0.3, 0.45, 0.35);
+  g.add(compass);
+  const needle = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.16, 0.02), new THREE.MeshBasicMaterial({ color: 0xc0392b }));
+  needle.rotation.x = -0.4;
+  needle.rotation.z = 0.5;
+  needle.position.set(0.3, 0.48, 0.42);
+  g.add(needle);
+  // 足
+  [-0.15, 0.15].forEach(lx => {
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.08, 0.16, 6), stemMat);
+    leg.position.set(lx, 0.08, 0.03);
+    g.add(leg);
+  });
+  addMoldSpots(g, [[-0.35, 0.8, 0.25, 0.1], [0.3, 0.85, 0.2, 0.09], [-0.15, 0.35, 0.28, 0.08], [0.15, 0.55, -0.35, 0.1], [0.42, 0.7, -0.1, 0.08]]);
+  return g;
+}
+
+/** カビケーキ調理長: 2段ケーキにコック帽。船の台所で仲間を回復させる。弱点は炭水化物(ケーキ) */
+function buildMoldyCakeChef(_opts: { ally?: boolean } = {}) {
+  const g = new THREE.Group();
+  const spongeMat = new THREE.MeshStandardMaterial({ color: 0xf2c94c, flatShading: true, roughness: 0.8 });
+  const creamMat = new THREE.MeshStandardMaterial({ color: 0xfdf3f8, flatShading: true, roughness: 0.6 });
+  const lower = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.5, 0.34, 12), spongeMat);
+  lower.position.y = 0.3;
+  lower.castShadow = true;
+  g.add(lower);
+  const creamBand = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 0.1, 12), creamMat);
+  creamBand.position.y = 0.5;
+  g.add(creamBand);
+  const upper = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.38, 0.26, 12), spongeMat);
+  upper.position.y = 0.68;
+  g.add(upper);
+  const topCream = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.08, 12), creamMat);
+  topCream.position.y = 0.83;
+  g.add(topCream);
+  // さくらんぼ
+  const cherry = new THREE.Mesh(new THREE.SphereGeometry(0.1, 9, 7), new THREE.MeshStandardMaterial({ color: 0xd23b4e, flatShading: true, roughness: 0.4 }));
+  cherry.position.set(0.18, 0.93, 0.12);
+  g.add(cherry);
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.02, 0.14, 5), new THREE.MeshStandardMaterial({ color: 0x4f8a3a, flatShading: true }));
+  stem.position.set(0.2, 1.04, 0.12);
+  stem.rotation.z = -0.3;
+  g.add(stem);
+  // コック帽
+  const hatBase = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.22, 0.14, 10), creamMat);
+  hatBase.position.set(-0.1, 0.92, -0.05);
+  g.add(hatBase);
+  const hatPuff = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), creamMat);
+  hatPuff.scale.set(1, 0.8, 1);
+  hatPuff.position.set(-0.1, 1.08, -0.05);
+  g.add(hatPuff);
+  addMoldyEyes(g, 0.34, 0.47, 0.18, 0.1);
+  // おたま
+  const ladleMat = new THREE.MeshStandardMaterial({ color: 0xcfd8dc, flatShading: true, metalness: 0.5, roughness: 0.4 });
+  const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.5, 6), ladleMat);
+  handle.position.set(0.56, 0.55, 0.15);
+  handle.rotation.z = -0.5;
+  g.add(handle);
+  const cup = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), ladleMat);
+  cup.position.set(0.68, 0.36, 0.15);
+  g.add(cup);
+  // 足
+  [-0.2, 0.2].forEach(lx => {
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.09, 0.18, 6), spongeMat);
+    leg.position.set(lx, 0.09, 0.04);
+    g.add(leg);
+  });
+  addMoldSpots(g, [[-0.3, 0.72, 0.3, 0.1], [0.35, 0.4, 0.35, 0.11], [-0.42, 0.35, 0.2, 0.09], [0.1, 0.85, 0.3, 0.08], [-0.15, 0.55, -0.42, 0.1]]);
+  return g;
+}
+
 /** カビカビ船長: 難破船のボス。大きなカビのかたまりが、三角帽とコートで船長のふりをしている */
 function buildMoldyCaptain(opts: { ally?: boolean } = {}) {
   const g = new THREE.Group();

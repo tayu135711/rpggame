@@ -1053,6 +1053,7 @@ function getNutrientOfMonsterName(name: string | null | undefined): Nutrient | n
     '杏仁豆腐の精': 'carb', '小籠包ボム': 'protein', '龍のひげ飴の精': 'carb', // 飴は砂糖(炭水化物)
     '麹の精': 'carb', // 発酵でデンプンから糖を作る
     'カビパン海賊': 'carb', 'カビみかん砲手': 'vitamin', 'カビハム見張り': 'protein',
+    'カビもち甲板員': 'carb', 'カビきのこ航海士': 'vitamin', 'カビケーキ調理長': 'carb',
     'カビカビ船長': 'carb', 'ブルーチーズの精': 'fat', '梅干しの精': 'vitamin',
     // 倉庫の期限切れ兵: 種類は特定できないが、主な栄養だけは正体から決められる
     // (缶づめ=魚・肉の缶詰が代表でタンパク質、おべんとう=ごはんが中心で炭水化物、卵=タンパク質)。

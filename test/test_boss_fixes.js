@@ -195,37 +195,22 @@ console.log('\n--- 4-6. 第2形態を増やす ---');
 const phase2BlockStart = configSrc.indexOf('BOSS_PHASE2_CONFIGS');
 const phase2Block = configSrc.slice(phase2BlockStart, configSrc.indexOf('\n};', phase2BlockStart));
 const phase2Keys = [...phase2Block.matchAll(/^  (\d+): \{/gm)].map(m => m[1]);
-check(`第2形態は8体(実際: ${phase2Keys.join(',')})`, phase2Keys.length === 8);
+check(`第2形態は最終ボスのみ1体(実際: ${phase2Keys.join(',')})`, phase2Keys.length === 1 && phase2Keys[0] === '54');
 function phase2Entry(idx) {
   const m = phase2Block.match(new RegExp(`^  ${idx}: \\{([^}]*)\\},`, 'ms'));
   return m ? m[1] : null;
 }
-const p40 = phase2Entry(40);
-check('おにぎりロードの第2形態がある', !!p40);
-if (p40) {
-  check('おにぎりロード第2形態: 金色・scaleMult 1.1・atkMult 1.3', p40.includes('colorHex: 0x6b4a00') && p40.includes('scaleMult: 1.1') && p40.includes('atkMult: 1.3'));
-  check("おにぎりロード第2形態: suffix '(黄金)'", p40.includes("displaySuffix: '(黄金)'"));
-  check('おにぎりロード第2形態: バナー「おにぎりロード 黄金形態！」', p40.includes("bannerText: 'おにぎりロード 黄金形態！'"));
-  check('おにぎりロード第2形態: 必殺技名「黄金おにぎりシャイニングバード」', p40.includes("phase2MoveName: '黄金おにぎりシャイニングバード'"));
-  check('おにぎりロード第2形態: セリフ「おれは まだまだ つよいんだぞ！」', p40.includes("phase2Line: 'おれは まだまだ つよいんだぞ！'"));
-}
+// 2026/12/08: 道中のボスの第2形態は廃止した
+check('おにぎりロードの第2形態はない', !phase2Entry(40));
+check('龍のひげ飴の精の第2形態はない', !phase2Entry(51));
 const p54 = phase2Entry(54);
 check('のこりび菌王の第2形態(覚醒)がある', !!p54);
 if (p54) {
-  check('のこりび菌王覚醒: scaleMult 1.15・atkMult 1.35', p54.includes('scaleMult: 1.15') && p54.includes('atkMult: 1.35'));
+  check('のこりび菌王覚醒: scaleMult 1.22・atkMult 1.35', p54.includes('scaleMult: 1.22') && p54.includes('atkMult: 1.35'));
   check("のこりび菌王覚醒: suffix '(完全体)'", p54.includes("displaySuffix: '(完全体)'"));
   check('のこりび菌王覚醒: バナー「のこりび菌王 完全体！」', p54.includes("bannerText: 'のこりび菌王 完全体！'"));
   check('のこりび菌王覚醒: 必殺技名「業火のこりび・大噴火」', p54.includes("phase2MoveName: '業火のこりび・大噴火'"));
   check('のこりび菌王覚醒: セリフ「まだだ……！」', p54.includes('まだだ……！'));
-}
-const p51 = phase2Entry(51);
-check('龍のひげ飴の精の第2形態がある', !!p51);
-if (p51) {
-  check('龍のひげ飴の精第2形態: 深紅＋金・scaleMult 1.12・atkMult 1.3', p51.includes('colorHex: 0x3a0a14') && p51.includes('scaleMult: 1.12') && p51.includes('atkMult: 1.3'));
-  check("龍のひげ飴の精第2形態: suffix '(龍鬚乱舞)'", p51.includes("displaySuffix: '(龍鬚乱舞)'"));
-  check('龍のひげ飴の精第2形態: バナー「龍のひげ飴の精 龍鬚乱舞！」', p51.includes("bannerText: '龍のひげ飴の精 龍鬚乱舞！'"));
-  check('龍のひげ飴の精第2形態: 必殺技名「龍鬚・千本乱舞」', p51.includes("phase2MoveName: '龍鬚・千本乱舞'"));
-  check('龍のひげ飴の精第2形態: セリフ「龍の ひげは まだまだ のびるぞ！」', p51.includes("phase2Line: '龍の ひげは まだまだ のびるぞ！'"));
 }
 
 // --- 4-7. 第2形態のセリフ表示を長くする ---
@@ -237,9 +222,9 @@ check("showSkillBanner は kind が 'bossline' のとき消さない",
 
 // --- 4-8. 水属性ボスの自己回復を減らす ---
 console.log('\n--- 4-8. 水属性ボスの自己回復を減らす ---');
-check('BOSS_WATER_HEAL_PCT = 0.20', /const BOSS_WATER_HEAL_PCT = 0\.20;/.test(configSrc));
+check('BOSS_WATER_HEAL_PCT = 0.15', /const BOSS_WATER_HEAL_PCT = 0\.15;/.test(configSrc));
 check('BOSS_WATER_HEAL_PCT を window に公開', /window.*BOSS_WATER_HEAL_PCT = BOSS_WATER_HEAL_PCT/.test(configSrc));
-check('ボスの水回復は 0.20 を使う', /e\.isBoss && typeof window\.BOSS_WATER_HEAL_PCT === 'number'/.test(uiSrc));
+check('ボスの水回復は BOSS_WATER_HEAL_PCT を使う', /e\.isBoss && typeof window\.BOSS_WATER_HEAL_PCT === 'number'/.test(uiSrc));
 check('仲間の水回復は ELEMENT_SKILLS の 0.32 のまま', /water:\s+\{[^}]*healPct: 0\.32/s.test(configSrc));
 
 // --- 4-10. EXボスでは第2形態を出さない ---

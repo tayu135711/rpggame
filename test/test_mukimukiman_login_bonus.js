@@ -403,8 +403,8 @@ check('新しいCSSに #hex の直書きが無い(ポートレート・バッジ
   && !/#[0-9a-fA-F]{3,8}\b/.test(ruleBlock('.stage-tab-new-badge'))
   && !/#[0-9a-fA-F]{3,8}\b/.test(ruleBlock('#login-bonus-takeo-img'))
   && !/#[0-9a-fA-F]{3,8}\b/.test(ruleBlock('#login-bonus-takeo-line')));
-check('ムキムキマンの会話ヒントがタケオと同じ見た目になる (+2026/12/04 ed: きなこも同じヒントを共有)',
-  css.includes('#takeo-talk-hint, #mukimuki-talk-hint, #kinako-talk-hint {'));
+check('ムキムキマンの会話ヒントがタケオと同じ見た目になる (2026/12/08: きなこ撤去に伴い共有から外した)',
+  css.includes('#takeo-talk-hint, #mukimuki-talk-hint {') && !css.includes('#kinako-talk-hint'));
 check('会話中はムキムキマンのヒントも隠れる',
   css.includes('body.dialogue-active #mukimuki-talk-hint'));
 check('NEWバッジが変数の色を使っている',

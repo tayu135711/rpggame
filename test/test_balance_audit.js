@@ -87,8 +87,8 @@ const { ENEMY_TYPES } = evalDecls(enemySrc, ['ENEMY_TYPES'], buildStubs);
 console.log('=== データ読み込み ===');
 check(Array.isArray(ENEMY_TYPES) && ENEMY_TYPES.length >= 70, `ENEMY_TYPES を実物から読み込み (${ENEMY_TYPES.length} 体)`);
 check(Object.keys(CFG.ALLY_SKILL_PROFILES).length >= 20, `ALLY_SKILL_PROFILES (${Object.keys(CFG.ALLY_SKILL_PROFILES).length} 件)`);
-check(CFG.ENEMY_HP_MULT === 1.3 && CFG.ENEMY_ATK_MULT === 0.85, '全体倍率 ENEMY_HP_MULT=1.3 / ENEMY_ATK_MULT=0.85');
-check(CFG.BOSS_HP_MULT === 7 && CFG.BOSS_HP_MULT_STAGE1 === 3 && CFG.BOSS_HP_MULT_STAGE2 === 4.5 && CFG.BOSS_HP_MULT_STAGE3 === 5, 'ボスHP倍率 3 / 4.5 / 5 / 7');
+check(CFG.ENEMY_HP_MULT === 1.5 && CFG.ENEMY_ATK_MULT === 0.75, '全体倍率 ENEMY_HP_MULT=1.5 / ENEMY_ATK_MULT=0.75');
+check(CFG.BOSS_HP_MULT === 7.7 && CFG.BOSS_HP_MULT_STAGE1 === 3.3 && CFG.BOSS_HP_MULT_STAGE2 === 5.0 && CFG.BOSS_HP_MULT_STAGE3 === 5.5, 'ボスHP倍率 3.3 / 5.0 / 5.5 / 7.7');
 check(CFG.BOSS_ULTIMATE_DMG_MULT === 1.3 && CFG.ELEMENT_ATK_STAB === 1.25, 'BOSS_ULTIMATE_DMG_MULT=1.3 / STAB=1.25');
 
 /* ---------------- 実関数との照合 (再現式の忠実度チェック) ---------------- */
@@ -101,7 +101,7 @@ for (const [cap, boss, hp, atk] of [[32, false, 37, 9], [70, true, 105, 17], [30
 const maxMp = loadActualFunction('js/config.ts', 'calcMaxMp', { SKILL_MP_MAX: CFG.SKILL_MP_MAX, SKILL_MP_PER_LEVEL: CFG.SKILL_MP_PER_LEVEL });
 check(maxMp.invoke(1) === 30 && maxMp.invoke(30) === 73 && maxMp.invoke(51) === 105, 'calcMaxMp: Lv1=30 / Lv30=73 / Lv51=105');
 const scaleHp = loadActualFunction('js/config.ts', 'scaleEnemyHp', { ENEMY_HP_MULT: CFG.ENEMY_HP_MULT });
-check(scaleHp.invoke(56) === 73 && scaleHp.invoke(300) === 390, 'scaleEnemyHp: 56→73 / 300→390 (雑魚HP×1.3)');
+check(scaleHp.invoke(56) === 84 && scaleHp.invoke(300) === 450, 'scaleEnemyHp: 56→84 / 300→450 (雑魚HP×1.5)');
 const capLv = loadActualFunction('js/config.ts', 'calcCaptureLevel', {
   STAGE_LEVEL_ALIAS: CFG.STAGE_LEVEL_ALIAS, CAPTURE_LEVEL_BASE_STAGE1: CFG.CAPTURE_LEVEL_BASE_STAGE1,
   CAPTURE_LEVEL_PER_STAGE: CFG.CAPTURE_LEVEL_PER_STAGE, CAPTURE_LEVEL_BOSS_BONUS: CFG.CAPTURE_LEVEL_BOSS_BONUS,
@@ -321,11 +321,13 @@ for (const stage of [1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16, 17]) {
   } else if (stage === 11) {
     bossT = typeByName.get('おにぎりロード'); // ステージ11は専用スポーン (STAGE_BOSS_TYPE_IDX を介さない)
     bossStats = bossBattleStats(stage, bossT);
-    effHp = bossStats.hp * (bossT.phase2MoveName ? 1.5 : 1);
+    // 2026/12/08: 第2形態は最終ボスだけに残したため、復活ぶんの実効HPは
+    // BOSS_PHASE2_CONFIGS に設定があるボスだけに数える
+    effHp = bossStats.hp * (CFG.BOSS_PHASE2_CONFIGS && CFG.BOSS_PHASE2_CONFIGS[40] ? 1.5 : 1);
   } else {
     bossT = ENEMY_TYPES[CFG.STAGE_BOSS_TYPE_IDX[stage]];
     bossStats = bossBattleStats(stage, bossT);
-    effHp = bossStats.hp * (bossT.phase2MoveName ? 1.5 : 1);
+    effHp = bossStats.hp * (CFG.BOSS_PHASE2_CONFIGS && CFG.BOSS_PHASE2_CONFIGS[CFG.STAGE_BOSS_TYPE_IDX[stage]] ? 1.5 : 1);
   }
   let dps = sustainedDps(party, bossT.element);
   let bdps = burstDps(party, bossT.element);

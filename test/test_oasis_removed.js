@@ -93,7 +93,7 @@ console.log('\n[3] カビ系の移設と捕獲不可');
 
   // 海の敵船: 第3・第4海域に海賊、船長(59)は第4海域の lead のみ
   const areasBlock = sailingSrc.slice(sailingSrc.indexOf('SAIL_SEA_ENEMY_AREAS'), sailingSrc.indexOf('SAIL_PIRATE_TYPE_IDX'));
-  check('第3海域の敵船にカビ海賊がいる', /areaId:\s*3,[^}]*leadPool:\s*\[56, 57, 58\]/.test(areasBlock));
+  check('第3海域の敵船にカビ海賊がいる', /areaId:\s*3,[^}]*leadPool:\s*\[56, 57, 58, 77, 78, 79\]/.test(areasBlock));
   check('第4海域の敵船にカビカビ船長(59)がいる', /areaId:\s*4,[^}]*leadPool:\s*\[[^\]]*59[^\]]*\]/.test(areasBlock));
   check('船長は第3海域には出ない (序盤〜中盤の強さの壁を作らない)',
     !/areaId:\s*3,[^}]*59/.test(areasBlock));

@@ -95,7 +95,7 @@ const LATE_STAGE_THEMES: Record<number, LateStageTheme> = {
   17: {
     no: 17, villageSeed: 1700100, floorSeed: 1700200, bossSeed: 1700300,
     bossName: '寄生虫ビブリオ',
-    mobNames: ['カビパン海賊', 'カビみかん砲手', 'カビハム見張り', 'くされおにぎり', 'くさりたまご'],
+    mobNames: ['カビパン海賊', 'カビみかん砲手', 'カビハム見張り', 'カビもち甲板員', 'カビきのこ航海士', 'カビケーキ調理長', 'くされおにぎり', 'くさりたまご'],
     // 2026/12/05 底上げ: 最終ステージの重さは残しつつ、床の読みやすさのため光だけ
     // 少し引き上げた(hemi 0.7→0.76 / sun 0.38→0.4、合計 1.08→1.16)。松明の明かりが主役の構造は不変。
     fog: 0x14231a, fogNear: 7, fogFar: 26, bg: 0x0a140d, hemi: 0.76, sun: 0.4,
@@ -114,7 +114,7 @@ const LATE_STAGE_THEMES: Record<number, LateStageTheme> = {
   101: {
     no: 101, villageSeed: 0, floorSeed: 1010200, bossSeed: 1010300,
     bossName: 'カビカビ船長',
-    mobNames: ['カビパン海賊', 'カビみかん砲手', 'カビハム見張り'],
+    mobNames: ['カビパン海賊', 'カビみかん砲手', 'カビハム見張り', 'カビもち甲板員', 'カビきのこ航海士', 'カビケーキ調理長'],
     fog: 0x1d3a33, fogNear: 7, fogFar: 26, bg: 0x10241f, hemi: 0.75, sun: 0.4,
     villageWall: 0x5a4a2e, villageFloor: 0x3a2f1e,
     wall: 0x6b5a3a, floor: 0x3d3222, bossWall: 0x4a3a24, bossFloor: 0x2a2418,
@@ -3050,21 +3050,24 @@ function setupStage101Ship(): void {
     const pirate = idxByName('カビパン海賊');
     const gunner = idxByName('カビみかん砲手');
     const lookout = idxByName('カビハム見張り');
+    const deckhand = idxByName('カビもち甲板員');
+    const navigator = idxByName('カビきのこ航海士');
+    const chef = idxByName('カビケーキ調理長');
     const spawnTracked = (idx: number, x: number, z: number, area: 'deck' | 'cabin') => {
       if (idx < 0) return;
       const before = enemies.length;
       spawnEnemy(x, z, [idx]);
       if (enemies.length > before) ship101Tracked.push({ ref: enemies[enemies.length - 1], area, counted: false });
     };
-    // 甲板: 見張り×2・砲手×2・海賊×1
+    // 甲板: 見張り・甲板員・砲手・航海士・海賊 (2026/12/08: 船員3種を追加して顔ぶれを増やした)
     spawnTracked(lookout, 8, 26, 'deck');
-    spawnTracked(lookout, -6, 17.5, 'deck');
+    spawnTracked(deckhand, -6, 17.5, 'deck');
     spawnTracked(gunner, 12, 15.5, 'deck');
-    spawnTracked(gunner, -13, 15, 'deck');
+    spawnTracked(navigator, -13, 15, 'deck');
     spawnTracked(pirate, 2, 21, 'deck');
-    // 船室: 海賊×2・見張り×1
+    // 船室: 海賊・調理長・見張り
     spawnTracked(pirate, -8, 4, 'cabin');
-    spawnTracked(pirate, 8, 8, 'cabin');
+    spawnTracked(chef, 8, 8, 'cabin');
     spawnTracked(lookout, 0, -3, 'cabin');
 
     spawnHealSpot(0, 2);

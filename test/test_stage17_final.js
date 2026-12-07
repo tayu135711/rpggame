@@ -251,8 +251,8 @@ console.log('\n[7. 寄生虫ビブリオと腐った食べ物]');
   for (const n of ['くされおにぎり', 'くさりたまご']) {
     check(`${n} は捕獲不可`, /uncatchable: true/.test(entryBlock(n)));
   }
-  check('腐った食べ物はステージ17のザコ表に入る', /17: \[56, 57, 58, 69, 70\]/.test(config));
-  check('腐った食べ物は菌王の召喚候補に入る', /summonAllyIndices: \[56, 57, 58, 69, 70\]/.test(typesSrc));
+  check('腐った食べ物はステージ17のザコ表に入る', /17: \[56, 57, 58, 77, 78, 79, 69, 70\]/.test(config));
+  check('腐った食べ物は菌王の召喚候補に入る', /summonAllyIndices: \[56, 57, 58, 77, 78, 79, 69, 70\]/.test(typesSrc));
 }
 
 /* ---------- 8. ストーリー補強と配線 ---------- */

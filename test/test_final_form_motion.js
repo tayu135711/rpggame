@@ -267,8 +267,8 @@ console.log('\n[数値不変] ダメージ・HP・形態変化は変えていな
     /baseHp: 600/.test(entry) && /atk: 44/.test(entry) && /ultimateEffect: 'burn'/.test(entry)
       && /ultimateMotion: 'breath'/.test(entry));
   const p54 = between(configSrc, '54: { // のこりび菌王', '\n  },');
-  check('覚醒の設定は不変(大きさ1.15倍・攻撃1.35倍・技名「業火のこりび・大噴火」)',
-    /scaleMult: 1\.15/.test(p54) && /atkMult: 1\.35/.test(p54) && p54.includes('業火のこりび・大噴火'));
+  check('覚醒の設定(大きさ1.22倍・攻撃1.35倍・技名「業火のこりび・大噴火」)',
+    /scaleMult: 1\.22/.test(p54) && /atkMult: 1\.35/.test(p54) && p54.includes('業火のこりび・大噴火'));
   check('形態変化の順序は不変(68→52→53→54)',
     /KIN_KING_FORM_TYPE_IDX: number\[\] = \[68, 52, 53, 54\]/.test(configSrc));
 }

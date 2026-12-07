@@ -59,7 +59,7 @@ const bossMap = Object.fromEntries([...config.match(/const STAGE_BOSS_TYPE_IDX[^
 check('101のボス = カビカビ船長', names[bossMap[101]] === 'カビカビ船長', String(bossMap[101]));
 const mobBlock = config.slice(config.indexOf('const STAGE_MOB_TYPE_IDX'));
 const mob101 = (mobBlock.match(/\n  101: \[([^\]]*)\]/) || [, ''])[1].split(',').map(s => names[Number(s.trim())]);
-check('101の雑魚 = カビパン海賊・カビみかん砲手・カビハム見張り', mob101.join() === 'カビパン海賊,カビみかん砲手,カビハム見張り', mob101.join());
+check('101の雑魚 = カビの船員6種', mob101.join() === 'カビパン海賊,カビみかん砲手,カビハム見張り,カビもち甲板員,カビきのこ航海士,カビケーキ調理長', mob101.join());
 for (const key of ['stage101', 'boss101']) {
   const m = config.match(new RegExp(`\\n  ${key}:\\s+'(audio/[^']+)'`));
   check(`${key} のBGMが設定されていて、ファイルが実在する`, !!m && (!fs.existsSync(path.join(root, 'audio')) || fs.existsSync(path.join(root, m[1]))));

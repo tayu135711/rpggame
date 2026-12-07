@@ -472,6 +472,8 @@ const FOOD_CATEGORY_TABLE: Record<string, FoodCategoryValue> = {
   // 特定できない/食べ物そのものではないため登録しない(弱点は従来どおり属性で決まる)。
   'カビパン海賊': FOOD_CATEGORY.BREAD, 'カビみかん砲手': FOOD_CATEGORY.FRUIT,
   'カビハム見張り': FOOD_CATEGORY.MEAT, 'カビカビ船長': FOOD_CATEGORY.BREAD,
+  'カビもち甲板員': FOOD_CATEGORY.DAIRY, 'カビきのこ航海士': FOOD_CATEGORY.BREAD,
+  'カビケーキ調理長': FOOD_CATEGORY.DAIRY,
   'ブルーチーズの精': FOOD_CATEGORY.DAIRY, '梅干しの精': FOOD_CATEGORY.FRUIT,
   // イベント第3章(市場): お菓子は乳製品枠(弱点タンパク質)。元帥はパン枠(弱点ミネラル)。
   'シュークリームぼうず': FOOD_CATEGORY.DAIRY, 'キャンディツイスト': FOOD_CATEGORY.DAIRY,

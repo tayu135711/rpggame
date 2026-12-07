@@ -122,6 +122,8 @@ const bundle = [
   extractFunction(sailing, 'sailAreaById'),
   extractConst(sailing, 'const SAIL_SEA_ENEMY_AREAS', '];'),
   extractConst(sailing, 'const SAIL_PIRATE_TYPE_IDX', ';'),
+  extractConst(sailing, 'const SAIL_SEA_STAT_MULT', '};'),
+  extractFunction(sailing, 'sailScaleSeaType'),
   extractFunction(sailing, 'sailSeaEnemyAreaDef'),
   extractConst(sailing, 'const SAIL_BIG_SHIP_LEAD_IDX', ';'),
   extractConst(sailing, 'const SAIL_BIG_SHIP_REP_STAGE', '};'),
@@ -146,7 +148,7 @@ const bundle = [
 ].join('\n');
 const ctx = runBundle(bundle, {});
 const exported = vm.runInContext(`({
-  SAIL_SEA_ENEMY_AREAS, SAIL_PIRATE_TYPE_IDX, SAIL_ENEMY_SHIPS,
+  SAIL_SEA_ENEMY_AREAS, SAIL_PIRATE_TYPE_IDX, SAIL_SEA_STAT_MULT, sailScaleSeaType, SAIL_ENEMY_SHIPS,
   SAIL_ENEMY_SHIP_RADIUS, SAIL_ENEMY_SHIP_IMMUNITY_MS, SAIL_ENEMY_SHIP_RESPAWN_SEC,
   SAIL_SEA_LOOKS, sailSeaEnemyAreaDef, sailPickSeaParty, sailEnemyShipSpotOk,
   sailPickEnemyShipRespawn, sailEnemyShipPatrolPos, sailWaveHeight, sailWakeFade,
@@ -156,7 +158,7 @@ const exported = vm.runInContext(`({
   sailSeaEnemyRepStage, sailBigShipPresenceTarget, sailPresenceLook,
 })`, ctx);
 const {
-  SAIL_SEA_ENEMY_AREAS, SAIL_PIRATE_TYPE_IDX, SAIL_ENEMY_SHIPS,
+  SAIL_SEA_ENEMY_AREAS, SAIL_PIRATE_TYPE_IDX, SAIL_SEA_STAT_MULT, sailScaleSeaType, SAIL_ENEMY_SHIPS,
   SAIL_ENEMY_SHIP_RADIUS, SAIL_ENEMY_SHIP_IMMUNITY_MS, SAIL_ENEMY_SHIP_RESPAWN_SEC,
   SAIL_SEA_LOOKS, sailSeaEnemyAreaDef, sailPickSeaParty, sailEnemyShipSpotOk,
   sailPickEnemyShipRespawn, sailEnemyShipPatrolPos, sailWaveHeight, sailWakeFade,
@@ -172,7 +174,7 @@ const BOSS_IDX = new Set([1, 9, 13, 15, 17, 23, 29, 35, 36, 37, 38, 39, 40, 41, 
 // 2026/12/07 オアシス削除: カビ系(56〜59)は海の敵船へ移設し、捕獲不可のまま。
 // 海域3はカビ海賊(56〜58)、海域4は加えてカビカビ船長(59)が船長格でまれに出る。
 // それ以外のボス級・捕獲不可種族は海域に入れない。
-const MOLD_IDX = new Set([56, 57, 58, 59]);
+const MOLD_IDX = new Set([56, 57, 58, 59, 77, 78, 79]); // 2026/12/08: 船員3種(77〜79)を追加し、全海域カビ編成にした
 for (const def of SAIL_SEA_ENEMY_AREAS) {
   const allIdx = [...def.leadPool, ...def.crewPool];
   check(`海域${def.areaId}: 編成の種族がすべて実在する`,
@@ -188,21 +190,23 @@ for (const def of SAIL_SEA_ENEMY_AREAS) {
 check('カビカビ船長(59)は海域4の先頭候補にだけいる',
   SAIL_SEA_ENEMY_AREAS[3].leadPool.includes(59)
   && SAIL_SEA_ENEMY_AREAS.slice(0, 3).every(d => ![...d.leadPool, ...d.crewPool].includes(59)));
-check('カビ系(56〜59)は全員捕獲不可のまま',
-  [56, 57, 58, 59].every(i => ENEMY_TYPES[i].uncatchable === true));
+check('カビ系(56〜59・77〜79)は全員捕獲不可のまま',
+  [56, 57, 58, 59, 77, 78, 79].every(i => ENEMY_TYPES[i].uncatchable === true));
+check('全海域の編成は全員カビの船員 (2026/12/08: 船の敵は全員カビ)',
+  SAIL_SEA_ENEMY_AREAS.every(d => [...d.leadPool, ...d.crewPool].every(i => MOLD_IDX.has(i))));
 // 強さの帯: 海域が深いほど強い種族になる (種族の baseHp で見る)
 const maxHp = (def) => Math.max(...[...def.leadPool, ...def.crewPool].map(i => ENEMY_TYPES[i].baseHp));
 const minHp = (def) => Math.min(...[...def.leadPool, ...def.crewPool].map(i => ENEMY_TYPES[i].baseHp));
-check('海域1は序盤帯 (全種族 baseHp 60以下)', maxHp(SAIL_SEA_ENEMY_AREAS[0]) <= 60, `max=${maxHp(SAIL_SEA_ENEMY_AREAS[0])}`);
-check('海域2は中盤帯 (baseHp 70〜110)', minHp(SAIL_SEA_ENEMY_AREAS[1]) >= 70 && maxHp(SAIL_SEA_ENEMY_AREAS[1]) <= 110,
-  `min=${minHp(SAIL_SEA_ENEMY_AREAS[1])} max=${maxHp(SAIL_SEA_ENEMY_AREAS[1])}`);
-check('海域3・4の先頭はカビ海賊系 (56〜59)',
-  [SAIL_SEA_ENEMY_AREAS[2], SAIL_SEA_ENEMY_AREAS[3]].every(d => d.leadPool.every(i => [56, 57, 58, 59].includes(i))));
-check('海域3・4は海賊が主役 (pirateCrewChance 0.5以上)',
-  SAIL_SEA_ENEMY_AREAS[2].pirateCrewChance >= 0.5 && SAIL_SEA_ENEMY_AREAS[3].pirateCrewChance >= 0.5);
-check('海域1・2に海賊は出ない (序盤には強すぎるため)',
-  [SAIL_SEA_ENEMY_AREAS[0], SAIL_SEA_ENEMY_AREAS[1]].every(d =>
-    [...d.leadPool, ...d.crewPool].every(i => !SAIL_PIRATE_TYPE_IDX.includes(i))));
+// 強さの帯は海域倍率(SAIL_SEA_STAT_MULT)を掛けた実効値で見る (2026/12/08)
+const scaledMaxHp = (def) => Math.max(...[...def.leadPool, ...def.crewPool].map(i => sailScaleSeaType(ENEMY_TYPES[i], def.areaId).baseHp));
+const scaledMinHp = (def) => Math.min(...[...def.leadPool, ...def.crewPool].map(i => sailScaleSeaType(ENEMY_TYPES[i], def.areaId).baseHp));
+check('海域1は序盤帯 (倍率適用後の baseHp 110以下)', scaledMaxHp(SAIL_SEA_ENEMY_AREAS[0]) <= 110, `max=${scaledMaxHp(SAIL_SEA_ENEMY_AREAS[0])}`);
+check('海域2は中盤帯 (倍率適用後の baseHp 90〜150)', scaledMinHp(SAIL_SEA_ENEMY_AREAS[1]) >= 90 && scaledMaxHp(SAIL_SEA_ENEMY_AREAS[1]) <= 150,
+  `min=${scaledMinHp(SAIL_SEA_ENEMY_AREAS[1])} max=${scaledMaxHp(SAIL_SEA_ENEMY_AREAS[1])}`);
+check('海域の倍率は深いほど大きい (0.55/0.78/1.0/1.18)',
+  SAIL_SEA_STAT_MULT[1] === 0.55 && SAIL_SEA_STAT_MULT[2] === 0.78 && SAIL_SEA_STAT_MULT[3] === 1.0 && SAIL_SEA_STAT_MULT[4] === 1.18);
+check('全海域の先頭はカビの船員',
+  SAIL_SEA_ENEMY_AREAS.every(d => d.leadPool.every(i => MOLD_IDX.has(i))));
 // 代表ステージのレベル帯 (既存のレベル式 1+5*(stage-1) で見る)
 const levelBase = (stageNo) => 1 + 5 * (stageNo - 1);
 check('代表ステージのレベル帯が海域の深さに合う (6/21/41/71)',
@@ -227,9 +231,9 @@ for (const def of SAIL_SEA_ENEMY_AREAS) {
 check('未知の海域は海域1の定義に倒れる', sailSeaEnemyAreaDef(99).areaId === 1);
 
 console.log('--- 大きな強敵船 (2026/12/07 追加) ---');
-check('大きな強敵船の中心はステージ5の海の精霊 (idx17)',
-  SAIL_BIG_SHIP_LEAD_IDX === 17 && ENEMY_TYPES[17].name === '海の精霊');
-check('海の精霊は捕獲不可の種族仕様のまま', ENEMY_TYPES[17].uncatchable === true);
+check('大きな強敵船の中心はカビカビ船長 (idx59)',
+  SAIL_BIG_SHIP_LEAD_IDX === 59 && ENEMY_TYPES[59].name === 'カビカビ船長');
+check('カビカビ船長は捕獲不可の種族仕様のまま', ENEMY_TYPES[59].uncatchable === true);
 for (const areaId of [3, 4]) {
   const def = sailSeaEnemyAreaDef(areaId);
   const rand = mulberry(4242 + areaId);
@@ -239,12 +243,12 @@ for (const areaId of [3, 4]) {
     if (party[0] !== SAIL_BIG_SHIP_LEAD_IDX) okLead = false;
     if (party.length !== 3) okSize = false;
     if (!party.slice(1).every(idx => def.crewPool.includes(idx) || SAIL_PIRATE_TYPE_IDX.includes(idx))) okCrew = false;
-    if (!party.slice(1).every(idx => !ENEMY_TYPES[idx].uncatchable)) okCrewCatchable = false;
+    if (!party.slice(1).every(idx => MOLD_IDX.has(idx))) okCrewCatchable = false;
   }
-  check(`海域${areaId}: 大船の先頭は常に海の精霊`, okLead);
+  check(`海域${areaId}: 大船の先頭は常にカビカビ船長`, okLead);
   check(`海域${areaId}: 大船は3体固定`, okSize);
   check(`海域${areaId}: 大船の取り巻きは海域の通常敵船の種族から`, okCrew);
-  check(`海域${areaId}: 大船の取り巻きは捕獲できる (弁当につめるが使える)`, okCrewCatchable);
+  check(`海域${areaId}: 大船の取り巻きも全員カビの船員`, okCrewCatchable);
   check(`海域${areaId}: 大船の代表ステージは通常より高く帯の中 (3:7〜11 / 4:12〜16)`,
     sailSeaEnemyRepStage(areaId, true) > sailSeaEnemyRepStage(areaId, false)
     && sailSeaEnemyRepStage(areaId, true) === SAIL_BIG_SHIP_REP_STAGE[areaId]

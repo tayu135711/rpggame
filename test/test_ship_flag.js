@@ -151,7 +151,9 @@ ctx.setShipFlagChar(null);
 console.log('(f) 配線');
 const partsSrc = read('js/ship-parts.ts');
 check('ship-parts.ts: 候補は図鑑登録済みで絞る', partsSrc.includes('getShipFlagCandidates') && partsSrc.includes('caughtMonsters'));
-check('ship-parts.ts: カスタマイズ画面に旗の項目がある', partsSrc.includes('🚩 旗') && partsSrc.includes('data-action="flag"'));
+check('ship-parts.ts: カスタマイズ画面に旗の項目がある',
+  partsSrc.includes("slot: 'flag', label: '旗', icon: '🚩'") && partsSrc.includes('data-action="flag"')
+  && partsSrc.includes('renderShipPartsSlots'));
 check('ship-parts.ts: 旗の適用が applyShipParts に入る', partsSrc.includes('applyShipFlagVisual(boat)'));
 check('ship-parts.ts: セーブに flagChar を含める', partsSrc.includes('flagChar: shipFlagCharName'));
 const saveSrc = read('js/save.ts');

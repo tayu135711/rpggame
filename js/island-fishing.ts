@@ -271,7 +271,7 @@ const FISHING_ROD_TIERS = [
 const BAIT_REFILL_PRICE  = 10;
 const BAIT_REFILL_AMOUNT = 5;
 
-/** えさを増やす (2026/12/03 追加 ct・海賊C)。オアシスの実り交換から呼ぶ。
+/** えさを増やす (2026/12/03 追加 ct・海賊C)。実り交換から呼ぶ。
  * えさが増えると魚が釣れて、期限切れの魚は肥料に、魚は料理の材料になる */
 function addFishingBait(n: number): void {
   const count = Math.max(0, Math.floor(n));

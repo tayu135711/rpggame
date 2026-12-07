@@ -181,11 +181,12 @@ check('紹介の選び分け: 紹介済み→null(通常会話へ)',
   getMukimukiIntroLines({ seenMukimukiIntro: true }) === null);
 check('通常会話はムキムキマンの1行が返る',
   (() => { const lines = getMukimukiLines(); return Array.isArray(lines) && lines.length === 1 && lines[0].name === 'ムキムキマン'; })());
-check('7日目の紹介会話があり、オアシスとイベントタブを紹介する',
+check('7日目の紹介会話があり、イベントステージを紹介する (オアシス削除後は難破船の話)',
   Array.isArray(STORY.loginBonusDay7Intro) && STORY.loginBonusDay7Intro.length >= 3
   && STORY.loginBonusDay7Intro.every((l) => l.name === 'タケオ')
-  && STORY.loginBonusDay7Intro.some((l) => l.text.includes('オアシス'))
-  && STORY.loginBonusDay7Intro.some((l) => l.text.includes('イベント')));
+  && !STORY.loginBonusDay7Intro.some((l) => l.text.includes('オアシス'))
+  && STORY.loginBonusDay7Intro.some((l) => l.text.includes('イベント'))
+  && STORY.loginBonusDay7Intro.some((l) => l.text.includes('難破船')));
 
 // ---------- 4. 配置 (island-scene.ts / island-stage.ts / island-decoration.ts) ----------
 const posMatch = sceneSrc.match(/const MUKIMUKI_POS = \{ x: ([-\d.]+), z: ([-\d.]+) \}/);

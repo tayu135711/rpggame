@@ -4,7 +4,7 @@ const managedModalIds = new Set<string>();
 let sceneTransitionTimer: number | null = null;
 let sceneTransitionCleanupTimer: number | null = null;
 
-type SceneTransition = 'cooking' | 'battle' | 'stairs' | 'fall' | 'start';
+type SceneTransition = 'cooking' | 'battle' | 'stairs' | 'fall' | 'start' | 'stage';
 
 const SCENE_TRANSITION_COPY: Record<SceneTransition, { title: string; caption: string }> = {
   cooking: { title: '料理のじゅんび中', caption: '食材をもって 厨房へてくてく……' },
@@ -16,75 +16,247 @@ const SCENE_TRANSITION_COPY: Record<SceneTransition, { title: string; caption: s
   // 2026/12/04 追加(後読み分割): タイトルで「つづきから/はじめから」を押した時点で
   // 後読みスクリプト(戦闘など)がまだ揃っていないときの待ち表示。
   start: { title: 'ゲームの準備中…', caption: 'たべものたちが てくてく移動中……' },
+  // 2026/12/07 追加(ロード画面の見直し): ステージ入場・海域移動・帰港。
+  // タイトルは呼び出し側が「○○へ移動中…」のように行き先で上書きする。
+  stage: { title: '移動中…', caption: 'たべものたちが てくてく移動中……' },
 };
 
 // 2026/12/03 追加(dc): ローディング画面(戦闘開始・階段上昇)。
 // 同期的な重い処理の前に表示し、ブラウザに1回描画させてから重い処理へ進む。
 // playScreenTransition と違い、自動では消えない(重い処理が終わった呼び出し側が hideTransitionLoading を呼ぶ)。
 // 画面は #scene-transition-screen を共用する(新しい WebGL コンテキストは作らない)。
+// 2026/12/07 変更(ロード画面の見直し): 処理が早く終わっても豆知識が読み切れる
+// 長さは表示する最低表示時間を入れた(実機フィードバック「短すぎる」)。
+// hideTransitionLoading は最低表示を過ぎるまで実際の非表示を遅らせる。
+// 進捗バーは実進捗(start)または最低表示への近づき具合に追随し、非表示が
+// 始まるときに 100% へ寄せる。表示中は isAnyOverlayVisible 経由で
+// フィールドの時間が止まるので、最低表示中のタップで二重遷移しない。
 const TRANSITION_LOADING_TIP_FALLBACK = 'たべものたちが てくてく移動中……';
+const TRANSITION_LOADING_MIN_MS: Record<SceneTransition, number> = {
+  battle: 2600,
+  stairs: 2600,
+  fall: 2600,
+  start: 2600,
+  cooking: 2600,
+  stage: 2600,
+};
+
+// 2026/12/07 追加(ロード画面の見直し): 状況に合った表示のための追加情報。
+// destination は行き先表示(例: ステージ名)、title は見出しの上書き
+// (例: 「○○へ移動中…」)、tipContext は豆知識の選択文脈。
+interface TransitionLoadingOptions {
+  destination?: string;
+  title?: string;
+  tipContext?: { kind?: string; species?: string[] };
+}
+
+/**
+ * ステージ番号から、ロード画面に出す行き先名と、そのステージの種族名を引く。
+ * 未発見ステージ(船でまだ発見していない)は「？？？」にして島名を明かさない。
+ * ステージ11の名前は STAGES 側でも「？？？」なので二重に守られる。
+ */
+function getStageLoadingInfo(stageNo: number): { name: string; species: string[] } {
+  const w = window as any;
+  let name = '？？？';
+  const stages: any[] = Array.isArray(w.STAGES) ? w.STAGES : [];
+  const found = stages.find((st) => st && st.no === stageNo);
+  if (found && typeof found.name === 'string') name = found.name;
+  else if (w.EVENT_STAGE_NAMES && typeof w.EVENT_STAGE_NAMES[stageNo] === 'string') name = w.EVENT_STAGE_NAMES[stageNo];
+  if (typeof w.isSailDiscoveryBlocked === 'function' && w.isSailDiscoveryBlocked(stageNo)) name = '？？？';
+
+  const species: string[] = [];
+  const enemyTypes: any[] = Array.isArray(w.ENEMY_TYPES) ? w.ENEMY_TYPES : [];
+  const pushSpecies = (idx: any) => {
+    const type = typeof idx === 'number' ? enemyTypes[idx] : null;
+    if (type && typeof type.name === 'string' && !species.includes(type.name)) species.push(type.name);
+  };
+  const mobs = w.STAGE_MOB_TYPE_IDX ? w.STAGE_MOB_TYPE_IDX[stageNo] : null;
+  if (Array.isArray(mobs)) mobs.forEach(pushSpecies);
+  const boss = w.STAGE_BOSS_TYPE_IDX ? w.STAGE_BOSS_TYPE_IDX[stageNo] : null;
+  if (Array.isArray(boss)) boss.forEach(pushSpecies);
+  else pushSpecies(boss);
+  return { name, species };
+}
+const TRANSITION_LOADING_MIN_REDUCED_MS = 600;
 let transitionLoadingVisible = false;
+let transitionLoadingScene: SceneTransition | null = null;
+let transitionLoadingShownAt = 0;
+let transitionHideRequested = false;
+let transitionHideTimer: number | null = null;
+let transitionOnHiddenCallbacks: Array<() => void> = [];
+let transitionProgressValue = 0;
+
+function transitionNowMs(): number {
+  return (typeof performance !== 'undefined' && typeof performance.now === 'function')
+    ? performance.now() : Date.now();
+}
+
+function transitionMinMs(): number {
+  const reduceMotion = typeof window.matchMedia === 'function'
+    && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (reduceMotion) return TRANSITION_LOADING_MIN_REDUCED_MS;
+  return transitionLoadingScene ? TRANSITION_LOADING_MIN_MS[transitionLoadingScene] : 2600;
+}
+
+function getTransitionLoadingTip(tipContext?: { kind?: string; species?: string[] }): { title: string; content: string } | null {
+  try {
+    const w = window as any;
+    // 2026/12/07 追加(ロード画面の見直し): 文脈があれば状況に合う豆知識を優先する。
+    const tip = (tipContext && typeof w.getLoadingTipForContext === 'function')
+      ? w.getLoadingTipForContext(tipContext)
+      : (typeof w.getLoadingTip === 'function' ? w.getLoadingTip() : null);
+    if (tip && tip.title && tip.content) return tip;
+  } catch (e) { /* 豆知識が取れなくてもローディング自体は出す */ }
+  return null;
+}
 
 function getTransitionLoadingTipLine(): string {
-  try {
-    const tip = (typeof (window as any).getLoadingTip === 'function')
-      ? (window as any).getLoadingTip() : null;
-    if (tip && tip.title && tip.content) return `豆知識: ${tip.title}。${tip.content}`;
-  } catch (e) { /* 豆知識が取れなくてもローディング自体は出す */ }
+  const tip = getTransitionLoadingTip();
+  if (tip) return `豆知識: ${tip.title}。${tip.content}`;
   return TRANSITION_LOADING_TIP_FALLBACK;
 }
 
-function showTransitionLoading(scene: 'battle' | 'stairs' | 'fall' | 'start'): void {
+// 豆知識カードの描画。fall は驚きの間を殺さないよう固定文だけにする。
+function renderTransitionTip(scene: SceneTransition, tipContext?: { kind?: string; species?: string[] }): void {
+  const labelEl = document.getElementById('scene-transition-tip-label');
+  const tipTitleEl = document.getElementById('scene-transition-tip-title');
+  const caption = document.getElementById('scene-transition-caption');
+  const cardEl = document.getElementById('scene-transition-tip-card');
+  const tip = scene === 'fall' ? null : getTransitionLoadingTip(tipContext);
+  if (tip) {
+    if (labelEl) labelEl.style.display = '';
+    if (tipTitleEl) { tipTitleEl.textContent = tip.title; tipTitleEl.style.display = ''; }
+    if (caption) caption.textContent = tip.content;
+    if (cardEl) cardEl.classList.add('has-tip');
+  } else {
+    if (labelEl) labelEl.style.display = 'none';
+    if (tipTitleEl) { tipTitleEl.textContent = ''; tipTitleEl.style.display = 'none'; }
+    if (caption) caption.textContent = scene === 'fall'
+      ? SCENE_TRANSITION_COPY.fall.caption : TRANSITION_LOADING_TIP_FALLBACK;
+    if (cardEl) cardEl.classList.remove('has-tip');
+  }
+}
+
+function showTransitionLoading(scene: SceneTransition, opts?: TransitionLoadingOptions): void {
   const screen = document.getElementById('scene-transition-screen');
   if (!screen) return;
   if (sceneTransitionTimer !== null) clearTimeout(sceneTransitionTimer);
   if (sceneTransitionCleanupTimer !== null) clearTimeout(sceneTransitionCleanupTimer);
+  if (transitionHideTimer !== null) { clearTimeout(transitionHideTimer); transitionHideTimer = null; }
+  transitionHideRequested = false;
+  transitionOnHiddenCallbacks = [];
+  transitionLoadingScene = scene;
+  transitionLoadingShownAt = transitionNowMs();
+  transitionProgressValue = 0;
   screen.classList.remove('is-active', 'is-exiting');
   screen.dataset.scene = scene;
   const copy = SCENE_TRANSITION_COPY[scene];
   const title = document.getElementById('scene-transition-title');
-  const caption = document.getElementById('scene-transition-caption');
-  if (title) title.textContent = copy.title;
-  if (caption) caption.textContent = getTransitionLoadingTipLine();
+  if (title) title.textContent = (opts && opts.title) ? opts.title : copy.title;
+  const destinationEl = document.getElementById('scene-transition-destination');
+  if (destinationEl) {
+    if (opts && opts.destination) {
+      destinationEl.textContent = `🧭 ${opts.destination}`;
+      destinationEl.style.display = '';
+    } else {
+      destinationEl.textContent = '';
+      destinationEl.style.display = 'none';
+    }
+  }
+  renderTransitionTip(scene, opts ? opts.tipContext : undefined);
   screen.setAttribute('aria-hidden', 'false');
+  // 出入りのフェードを滑らかにする: まず透明で表示し、次のフレームで
+  // 不透明化する(rAF が無い環境では即時)。
+  screen.classList.add('is-entering');
   void screen.offsetWidth;
-  screen.classList.add('is-active');
+  const activate = () => { screen.classList.remove('is-entering'); screen.classList.add('is-active'); };
+  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(activate);
+  else activate();
   transitionLoadingVisible = true;
-  // 2026/12/06 追加(タイトル作り込み): 起動待ち(start)では読み込みの実進捗を
-  // ％とバーで出す。進捗は src/main.ts が公開する getGameScriptLoadProgress。
-  stopTransitionProgressPoll();
-  if (scene === 'start') startTransitionProgressPoll();
+  startTransitionProgressLoop();
 }
 
 let transitionProgressTimer: number | null = null;
 function updateTransitionProgress(): void {
   const progressEl = document.getElementById('scene-transition-progress');
-  const barEl = document.querySelector('#scene-transition-screen .scene-transition-bar') as HTMLElement | null;
-  const w = window as any;
-  const progress = (typeof w.getGameScriptLoadProgress === 'function') ? w.getGameScriptLoadProgress() : null;
-  if (!progress) return;
-  if (progressEl) progressEl.textContent = `ゲームのデータを読み込んでいます ${progress.percent}%`;
-  if (barEl) barEl.style.width = `${progress.percent}%`;
+  const barEl = document.getElementById('scene-transition-bar');
+  let target: number;
+  if (transitionLoadingScene === 'start') {
+    // 起動待ち(start)は読み込みの実進捗をそのまま出す(進捗は src/main.ts が
+    // 公開する getGameScriptLoadProgress)。非表示が始まったら 100% へ寄せる。
+    const w = window as any;
+    const progress = (typeof w.getGameScriptLoadProgress === 'function') ? w.getGameScriptLoadProgress() : null;
+    const real = progress ? progress.percent : 0;
+    if (transitionHideRequested) {
+      target = 100;
+      transitionProgressValue += (target - transitionProgressValue) * 0.35;
+      if (target - transitionProgressValue < 0.6) transitionProgressValue = target;
+    } else {
+      transitionProgressValue = Math.max(transitionProgressValue, Math.min(99, real));
+    }
+    if (progressEl) progressEl.textContent = `ゲームのデータを読み込んでいます ${Math.round(transitionProgressValue)}%`;
+  } else {
+    const elapsed = transitionNowMs() - transitionLoadingShownAt;
+    target = transitionHideRequested ? 100 : Math.min(90, (elapsed / transitionMinMs()) * 100);
+    transitionProgressValue += (target - transitionProgressValue) * 0.22;
+    if (Math.abs(target - transitionProgressValue) < 0.6) transitionProgressValue = target;
+    if (progressEl) progressEl.textContent = `${Math.round(transitionProgressValue)}%`;
+  }
+  if (barEl) barEl.style.width = `${transitionProgressValue}%`;
 }
-function startTransitionProgressPoll(): void {
+function startTransitionProgressLoop(): void {
+  stopTransitionProgressLoop();
   updateTransitionProgress();
-  transitionProgressTimer = window.setInterval(updateTransitionProgress, 150);
+  if (typeof window.setInterval === 'function') {
+    transitionProgressTimer = window.setInterval(updateTransitionProgress, 100);
+  }
 }
-function stopTransitionProgressPoll(): void {
+function stopTransitionProgressLoop(): void {
   if (transitionProgressTimer !== null) { clearInterval(transitionProgressTimer); transitionProgressTimer = null; }
 }
 
-function hideTransitionLoading(): void {
+function finishHideTransitionLoading(): void {
   const screen = document.getElementById('scene-transition-screen');
-  if (!screen || !transitionLoadingVisible) return;
   transitionLoadingVisible = false;
-  stopTransitionProgressPoll();
-  screen.classList.add('is-exiting');
-  screen.setAttribute('aria-hidden', 'true');
-  sceneTransitionCleanupTimer = window.setTimeout(() => {
-    screen.classList.remove('is-active', 'is-exiting');
-    sceneTransitionCleanupTimer = null;
-  }, 320);
+  transitionHideRequested = false;
+  stopTransitionProgressLoop();
+  const barEl = document.getElementById('scene-transition-bar');
+  if (barEl) barEl.style.width = '100%';
+  const progressEl = document.getElementById('scene-transition-progress');
+  if (progressEl) progressEl.textContent = transitionLoadingScene === 'start'
+    ? 'ゲームのデータを読み込んでいます 100%' : '100%';
+  if (screen) {
+    screen.classList.remove('is-entering');
+    screen.classList.add('is-exiting');
+    screen.setAttribute('aria-hidden', 'true');
+    sceneTransitionCleanupTimer = window.setTimeout(() => {
+      screen.classList.remove('is-active', 'is-exiting');
+      sceneTransitionCleanupTimer = null;
+    }, 320);
+  }
+  const callbacks = transitionOnHiddenCallbacks;
+  transitionOnHiddenCallbacks = [];
+  callbacks.forEach((cb) => cb());
+}
+
+function hideTransitionLoading(onHidden?: () => void): void {
+  const screen = document.getElementById('scene-transition-screen');
+  if (!screen || !transitionLoadingVisible) {
+    if (onHidden) onHidden();
+    return;
+  }
+  if (onHidden) transitionOnHiddenCallbacks.push(onHidden);
+  if (transitionHideRequested) return;
+  transitionHideRequested = true;
+  const remaining = transitionMinMs() - (transitionNowMs() - transitionLoadingShownAt);
+  if (remaining <= 0) {
+    finishHideTransitionLoading();
+    return;
+  }
+  transitionHideTimer = window.setTimeout(() => {
+    transitionHideTimer = null;
+    finishHideTransitionLoading();
+  }, remaining);
 }
 
 function isTransitionLoadingVisible(): boolean {
@@ -104,44 +276,20 @@ function afterTwoFrames(cb: () => void): void {
 (window as any).hideTransitionLoading = hideTransitionLoading;
 (window as any).isTransitionLoadingVisible = isTransitionLoadingVisible;
 (window as any).afterTwoFrames = afterTwoFrames;
+(window as any).getStageLoadingInfo = getStageLoadingInfo;
 
-function playScreenTransition(scene: SceneTransition, enter: () => void): void {
+function playScreenTransition(scene: SceneTransition, enter: () => void, opts?: TransitionLoadingOptions): void {
   const screen = document.getElementById('scene-transition-screen');
   if (!screen) {
     enter();
     return;
   }
-
-  if (sceneTransitionTimer !== null) clearTimeout(sceneTransitionTimer);
-  if (sceneTransitionCleanupTimer !== null) clearTimeout(sceneTransitionCleanupTimer);
-  screen.classList.remove('is-active', 'is-exiting');
-  screen.dataset.scene = scene;
-  const copy = SCENE_TRANSITION_COPY[scene];
-  const title = document.getElementById('scene-transition-title');
-  const caption = document.getElementById('scene-transition-caption');
-  if (title) title.textContent = copy.title;
-  // 2026/12/06 変更(タイトル作り込み): 料理・堆肥の遷移でも豆知識1行を出す
-  // (ローディング画面の格上げ)。fall は一瞬で終わるので従来の固定文のまま。
-  if (caption) caption.textContent = (scene === 'cooking' || scene === 'compost')
-    ? getTransitionLoadingTipLine()
-    : copy.caption;
-  screen.setAttribute('aria-hidden', 'false');
-  void screen.offsetWidth;
-  screen.classList.add('is-active');
+  // 2026/12/07 変更(ロード画面の見直し): 表示・豆知識・最低表示は
+  // showTransitionLoading / hideTransitionLoading に一本化した。
+  // enter() は従来どおり表示直後に実行し、画面の裏で遷移先を用意する。
+  showTransitionLoading(scene, opts);
   enter();
-
-  const reduceMotion = typeof window.matchMedia === 'function'
-    && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const duration = reduceMotion ? 100 : 820;
-  sceneTransitionTimer = window.setTimeout(() => {
-    screen.classList.add('is-exiting');
-    screen.setAttribute('aria-hidden', 'true');
-    sceneTransitionTimer = null;
-    sceneTransitionCleanupTimer = window.setTimeout(() => {
-      screen.classList.remove('is-active', 'is-exiting');
-      sceneTransitionCleanupTimer = null;
-    }, 320);
-  }, duration);
+  hideTransitionLoading();
 }
 
 function openModal(modalId: string, display = 'flex'): boolean {
@@ -219,6 +367,10 @@ function isPortraitOrientationBlocked(): boolean {
 }
 
 function isAnyOverlayVisible(): boolean {
+  // 2026/12/07 追加(ロード画面の見直し): ローディング表示中も「見えている
+  // オーバーレイ」として扱い、isFieldMenuOpen 経由でフィールドの時間を止める。
+  // 最低表示中にタップしても移動・エンカウントが進まず、二重遷移しない。
+  if (transitionLoadingVisible) return true;
   // 縦持ちゲートは .modal-overlay ではないが、表示中はフィールド/島の時間を止める。
   // closeAllVisibleOverlays の走査対象には入れないため、場面遷移で誤って閉じられることはない。
   return isPortraitOrientationBlocked() || getOverlayScanElements().some(isOverlayElementVisible);

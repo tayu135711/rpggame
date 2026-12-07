@@ -49,8 +49,8 @@ check('推奨Lvは相当ステージ番号ではなく実レベル帯で出す',
   && direct.includes('`登場モンスター: Lv.${levelInfo.minLv}〜${levelInfo.maxLv}`')
   && !direct.includes('推奨 Lv.9〜') && !direct.includes('推奨 Lv.11〜')
   && !direct.includes('推奨 Lv.8〜') && !direct.includes('推奨 Lv.12〜'));
-check('オアシスの推奨Lvも実レベル帯で出す',
-  stage.includes('getStageLevelInfo(99)') && !stage.includes('イベント / 推奨 Lv.5〜'));
+check('オアシス(99)の表示は残っていない (2026/12/07 削除)',
+  !stage.includes('getStageLevelInfo(99)') && !stage.includes('stage-item-text">実りのオアシス'));
 check('未解放の敵欄とマップ名は？？？だけになる',
   direct.includes("mapLabelEl.textContent = unlocked ? (names[stageNo] ?? '探索マップ') : '？？？'")
   && direct.includes("'<span class=\"stage-preview-enemy-locked\">？？？</span>'"));

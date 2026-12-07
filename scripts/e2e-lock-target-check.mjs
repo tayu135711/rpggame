@@ -220,6 +220,7 @@ async function startStrawberryBattle(hpA, hpB) {
     startBattle(seed);
     // 2体目(いちごB)のHPは戦闘開始直後にそろえる
     const tune = () => {
+      if (window.__lockTuneStop) return true;
       if (typeof battleState !== 'undefined' && battleState && battleState.enemies.length === 2) {
         battleState.enemies[0].hp = hpA; battleState.enemies[0].maxHp = Math.max(hpA, 600);
         battleState.enemies[1].hp = hpB; battleState.enemies[1].maxHp = Math.max(hpB, 600);
@@ -235,8 +236,10 @@ async function startStrawberryBattle(hpA, hpB) {
       }
       return false;
     };
+    window.__lockTuneStop = false;
     if (!tune()) {
       const iv = setInterval(() => { if (tune()) clearInterval(iv); }, 100);
+      window.__lockTuneIv = iv;
       setTimeout(() => clearInterval(iv), 30000);
     }
   }, { hpA, hpB });
@@ -265,7 +268,11 @@ async function startStrawberryBattle(hpA, hpB) {
       }, { hpA, hpB }).catch(() => false);
       if (tuned && s.atkReady) {
         const s2 = await battleStateOf();
-        if (s2 && s2.enemies[0].hp === hpA && s2.enemies[1].hp === hpB) return s2;
+        if (s2 && s2.enemies[0].hp === hpA && s2.enemies[1].hp === hpB) {
+          // 以後のHP調整を止める(戦闘中のダメージを上書きしないため)
+          await ev(() => { window.__lockTuneStop = true; if (window.__lockTuneIv) clearInterval(window.__lockTuneIv); }).catch(() => {});
+          return s2;
+        }
       }
     }
     if (s && s.dlg) { await ev(() => { if (typeof window.advanceDialogue === 'function') window.advanceDialogue(); }); }

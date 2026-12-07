@@ -43,6 +43,14 @@ check('ログインボーナスが7列になる', has(/#login-bonus-cards\s*\{[^
 check('イベント案内が2列になる', has(/#event-guide-list\s*\{[^}]*grid-template-columns:\s*repeat\(2,/));
 check('海図が1140pxまで広がる', has(/#sea-chart-box\s*\{\s*width:\s*min\(1140px/));
 check('1920級で料理が3列になる', /#cooking-list\s*\{[^}]*grid-template-columns:\s*repeat\(3,/.test(wideBlock));
+check('ミニマップ拡大のキャンバスが540pxまで広がる', has(/#minimap-zoom-canvas\s*\{\s*width:\s*min\(540px/));
+check('対戦の背景えらびが560pxまで広がる', has(/\.pvp-bg-panel\s*\{\s*width:\s*min\(560px/));
+check('対戦の背景一覧が3列になる', has(/\.pvp-bg-list\s*\{[^}]*grid-template-columns:\s*repeat\(3,/));
+check('屋台の箱が780pxまで広がる', has(/#market-stall-box\s*\{[^}]*max-width:\s*min\(780px, 94vw\) !important/));
+check('家具えらびが1120pxまで広がる', has(/\.decoration-picker-panel\s*\{\s*width:\s*min\(97vw, 1120px\)/));
+check('船カスタマイズが1080pxまで広がる', has(/#ship-parts-box\s*\{\s*width:\s*min\(1080px/));
+check('船カスタマイズの性能欄が280pxになる', has(/#ship-parts-main\s*\{[^}]*280px/));
+check('船カスタマイズのプレビューが高くなる', has(/#ship-parts-stage\s*\{\s*max-height:\s*52vh/));
 
 // スマホ横持ちを壊さないための高さ条件
 check('高さ条件でスマホ横持ちを除外する', /min-height: 521px/.test(css.slice(blockStart, blockStart + 80)));

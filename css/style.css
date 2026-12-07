@@ -5550,8 +5550,9 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
   white-space: nowrap;
 }
 
-/* スロット位置は船の部位に対応させる (船首は画面左寄り) */
-.ship-slot-btn.slot-flag { top: 6px; left: 50%; transform: translateX(-50%); }
+/* スロット位置は船の部位に対応させる (船首は画面左寄り)。
+   旗スロットはマスト頂上の旗そのものを隠さないよう左上に置く */
+.ship-slot-btn.slot-flag { top: 6px; left: 6px; }
 .ship-slot-btn.slot-sail { top: 15%; right: 6px; }
 .ship-slot-btn.slot-figurehead { top: 36%; left: 6px; }
 .ship-slot-btn.slot-cannon { top: 52%; right: 6px; }

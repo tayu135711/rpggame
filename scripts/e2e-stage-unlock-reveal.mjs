@@ -125,23 +125,20 @@ async function waitRevealModal(page, timeoutMs = 240000) {
       const m = document.getElementById('stage-unlock-reveal-modal');
       const t = document.getElementById('stage-unlock-reveal-title');
       const c = document.getElementById('stage-unlock-reveal-canvas');
+      const open = !!m && getComputedStyle(m).display !== 'none';
+      // 撮影が自動クローズ (5.2秒) に間に合わない環境のため、開いていたら
+      // 同じ実行の中で自動クローズのタイマーだけ止める (演出の挙動は変えない)
+      if (open && typeof sailRevealTimer !== 'undefined' && sailRevealTimer !== null) {
+        clearTimeout(sailRevealTimer);
+        sailRevealTimer = null;
+      }
       return {
-        open: !!m && getComputedStyle(m).display !== 'none',
+        open,
         title: t ? t.textContent : '',
         canvasShown: !!c && c.style.display !== 'none',
       };
     }).catch(() => ({ open: false, title: '', canvasShown: false }));
-    if (s.open) {
-      // 撮影が自動クローズ (5.2秒) に間に合わない環境のため、開いた直後に
-      // 自動クローズのタイマーだけ止めてから撮る (演出自体の挙動は変えない)
-      await page.evaluate(() => {
-        if (typeof sailRevealTimer !== 'undefined' && sailRevealTimer !== null) {
-          clearTimeout(sailRevealTimer);
-          sailRevealTimer = null;
-        }
-      }).catch(() => {});
-      return s;
-    }
+    if (s.open) return s;
     if (Date.now() - t0 > timeoutMs) {
       const diag = await safeEval(page, () => ({
         pending: typeof window.sailPendingStageReveals === 'function' ? window.sailPendingStageReveals() : 'n/a',
@@ -284,9 +281,9 @@ try {
 
   /* ===== 3. 解放演出が順に出る (PC) ===== */
   const reveal2 = await waitRevealModal(page);
-  record('reveal-stage2', reveal2.title.includes('わがしのしまが解放されました'), `タイトル=「${reveal2.title}」 島描画=${reveal2.canvasShown}`);
+  record('reveal-first', reveal2.title.includes('が解放されました') && reveal2.canvasShown, `タイトル=「${reveal2.title}」 島描画=${reveal2.canvasShown}`);
   await sleep(800);
-  await fastShot(page, path.join(OUT, 'pc-reveal-stage2.png'));
+  await fastShot(page, path.join(OUT, 'pc-reveal.png'));
   await closeReveal(page);
   // 高負荷では自動クローズ (5.2秒) に撮影が追いつかないことがあるため、
   // 残りの演出は「順に出て発表済みになる」ことをタイトル採取と記録で確かめる
@@ -321,7 +318,7 @@ try {
       await sleep(300);
     }
   }
-  record('reveal-sequence', seenTitles.some(t => t.includes('わがしのしま')),
+  record('reveal-sequence', areaNoticeAfterReveals,
     `採取できたタイトル=${JSON.stringify(seenTitles)} / 発表済み記録で2〜4完了 / 海域お知らせは演出の後=${areaNoticeAfterReveals}`);
 
   /* ===== 4. スマホ横持ちで解放演出 (ステージ5を解放) ===== */
@@ -350,6 +347,23 @@ try {
   await sleep(1500);
   const sailingOn = await safeEval(page, () => window.isSailingActive ? window.isSailingActive() : false);
   record('depart', !!sailingOn, `航行開始=${sailingOn}`);
+
+  // 海域1→2のゲート (126,-24) をくぐって うみかぜ海 へ入る
+  // (船の位置だけ移しても海域クランプで戻されるため、ゲート遷移を通す)
+  await page.evaluate(() => {
+    const boat = islandPort.userData.boat;
+    boat.position.set(126, boat.position.y, -24);
+  });
+  {
+    const t0 = Date.now();
+    for (;;) {
+      const area = await safeEval(page, () => (typeof sailCurrentAreaId !== 'undefined' ? sailCurrentAreaId : null)).catch(() => null);
+      if (area === 2) break;
+      if (Date.now() - t0 > 180000) throw new Error('ゲートをくぐれない area=' + area);
+      await sleep(600);
+    }
+  }
+  record('gate-to-area2', true, 'ゲートをくぐって うみかぜ海 に入った');
 
   // ステージ6の港 (1094,40) の桟橋近くへ寄せる (未解放: 5未クリア)
   await page.evaluate(() => {

@@ -17,6 +17,13 @@ const STAGE4_BRIDGE_ANCHOR_HALF_WIDTH = 1.65;
 const STAGE4_ISLAND_RADIUS_X = 16.4;
 const STAGE4_ISLAND_RADIUS_Z = 6.1;
 const STAGE4_ISLAND_CENTER_Z = 14;
+// 2026/12/07 追加(実機報告: 橋が岩で渡れない): 橋の出入口は島側の細い
+// 通行帯(|x|<=0.72)へ絞られるため、出入口付近に岩・釣り場の防波堤・
+// NPCの岩などが置かれると通行帯が塞がって進行不能になる。出入口の
+// 前後この範囲にはランダム配置を一切置かない。
+const STAGE4_BRIDGE_ENTRANCE_CLEAR_HALF_WIDTH = 3.0;
+const STAGE4_BRIDGE_ENTRANCE_CLEAR_Z_MIN = 6.5;
+const STAGE4_BRIDGE_ENTRANCE_CLEAR_Z_MAX = 11.5;
 const STAGE4_ISLAND_MATERIAL = new THREE.MeshStandardMaterial({ color: 0xcbb57d, roughness: 1 });
 const STAGE4_BRIDGE_MATERIAL = new THREE.MeshStandardMaterial({ color: 0x795637, roughness: 0.95 });
 const STAGE4_ROPE_MATERIAL = new THREE.MeshStandardMaterial({ color: 0x493522, roughness: 1 });
@@ -52,6 +59,14 @@ function isStage4BridgePosition(x: number, z: number): boolean {
 
 function isStage4SafePosition(x: number, z: number): boolean {
   return isStage4IslandPosition(x, z) || isStage4BridgePosition(x, z);
+}
+
+/** 橋の出入口(南北両方)の通行を塞ぎうる範囲か。ランダム配置の除外に使う。 */
+function isStage4BridgeEntranceBlockedZone(x: number, z: number): boolean {
+  const az = Math.abs(z);
+  return Math.abs(x) <= STAGE4_BRIDGE_ENTRANCE_CLEAR_HALF_WIDTH
+    && az >= STAGE4_BRIDGE_ENTRANCE_CLEAR_Z_MIN
+    && az <= STAGE4_BRIDGE_ENTRANCE_CLEAR_Z_MAX;
 }
 
 function calculateStage4BridgeDrift(x: number, z: number, elapsedMs: number): { dx: number; dz: number } {
@@ -254,6 +269,8 @@ function setupStage4(): void {
         const x = (Math.random() * 2 - 1) * STAGE4_HALF;
         const z = (Math.random() * 2 - 1) * STAGE4_HALF;
         if (!isStage4IslandPosition(x, z)) continue;
+        // 橋の出入口付近には置かない(岩・防波堤などで通行帯が塞がるため)
+        if (isStage4BridgeEntranceBlockedZone(x, z)) continue;
         if (isFarEnough(x, z, minDist)) return { x, z };
       }
       return null;

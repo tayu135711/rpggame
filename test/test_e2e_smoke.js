@@ -186,6 +186,13 @@ async function drainDialogues(timeoutMs = 30000) {
     // 戦闘後モーダル(図鑑登録・レベルアップ・勝利リザルト等)が残っていたら先に捌く
     // (汎用確認は閉じない: 港の出発確認など、文脈側で答えるべき確認が開いている場合がある)
     if (await pumpBattleModals({ dismissConfirm: false })) { quietSince = null; continue; }
+    // 金の宝箱の発表中は会話が「開始待ち」で控えている(開いてはいない)。
+    // その間に「静か」と判定して抜けると、後から開いた会話が捌かれず帰還が止まる
+    if (ev(`(typeof isDialogueStartPending === 'function' && isDialogueStartPending()) || !!(document.getElementById('golden-chest-fx') && document.getElementById('golden-chest-fx').classList.contains('show'))`)) {
+      quietSince = null;
+      await sleep(120);
+      continue;
+    }
     if (ev(`typeof dialogueOpen !== 'undefined' && dialogueOpen`)) {
       quietSince = null;
       ev(`advanceDialogue();`);
@@ -242,7 +249,7 @@ async function pumpBattleModals(opts = {}) {
   // 2026/12/05 追加: 会話の選択肢(3トーン返事・確認クイズ等)が出ていたら先頭の選択肢を選ぶ。
   // 選択肢表示中は advanceDialogue が進まないため、これが無いと会話が止まったままになる。
   if (ev(`typeof window !== 'undefined' && window.dialogueChoiceOpen === true`)) {
-    const clicked = ev(`(() => { const b = document.querySelector('#shrine-quiz-options button[data-idx="0"]'); if (b) { b.click(); return true; } return false; })()`);
+    const clicked = ev(`(() => { const b = document.querySelector('#dialogue-choice-options button[data-idx="0"]'); if (b) { b.click(); return true; } return false; })()`);
     if (clicked) { await sleep(150); return true; }
   }
   if (ev(`typeof dialogueOpen !== 'undefined' && dialogueOpen`)) {

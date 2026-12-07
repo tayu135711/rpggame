@@ -112,15 +112,20 @@ ctx.setShipFlagChar('いちごタルト姫');
 ctx.applyShipParts(boat, ALL_NULL);
 check('キャラ旗ではマテリアルが差し替わる', flag.material !== baseMaterial);
 check('キャラ旗には布のテクスチャが付く', !!flag.material.map);
-check('キャラ旗は少し大きくなる (×1.9)', near(flag.scale.x, 1.9), String(flag.scale.x));
+check('キャラ旗は大きくなる (×2.85)', near(flag.scale.x, 2.85), String(flag.scale.x));
+check('旗の下端は従来のキャラ旗 (×1.9) とそろう', near(flag.position.y - 0.09 * flag.scale.x, 2.15 - 0.09 * 1.9), String(flag.position.y));
 const charMaterial = flag.material;
 ctx.applyShipParts(boat, ALL_NULL);
 check('付け直しても同じマテリアルを使い回す (増殖しない)', flag.material === charMaterial);
 
 ctx.applyBoatGrowthTier(boat, 3);
 ctx.applyShipParts(boat, ALL_NULL);
-check('成長レベル3では成長倍率×キャラ倍率になる', near(flag.scale.x, 1.5 * 1.9), String(flag.scale.x));
+check('成長レベル3では成長倍率×キャラ倍率になる', near(flag.scale.x, 1.5 * 2.85), String(flag.scale.x));
 check('成長レベル3でもキャラ旗のまま', flag.material === charMaterial);
+const lv3BaseY = 0.35 + 1.7 * 1.35 + 0.14;
+check('成長レベル3でも旗の下端は従来とそろう', near(flag.position.y - 0.09 * flag.scale.x, lv3BaseY - 0.09 * 1.5 * 1.9), String(flag.position.y));
+const trimGroup = boat.userData.growthGroup.children.find(c => c.userData && c.userData.growthPart === 'flagTrim');
+check('旗の縁取り・紋章が旗の中心Yに追従する', !!trimGroup && trimGroup.children.every(c => near(c.position.y, flag.position.y)), trimGroup ? trimGroup.children.map(c => c.position.y).join(',') : 'no trim');
 
 ctx.applyShipParts(boat, { hull: 'hull_gold', cannon: null, sail: null, figurehead: null });
 check('船パーツとキャラ旗は両立する', boat.userData.partsGroup !== null && flag.material === charMaterial);
@@ -129,6 +134,7 @@ ctx.setShipFlagChar(null);
 ctx.applyShipParts(boat, ALL_NULL);
 check('素の旗に戻すとマテリアルが素に戻る', flag.material === baseMaterial);
 check('素の旗に戻すと倍率は成長ぶんだけになる', near(flag.scale.x, 1.5), String(flag.scale.x));
+check('素の旗に戻すと中心Yも成長の基準に戻る', near(flag.position.y, lv3BaseY), String(flag.position.y));
 
 /* ---------- (e) FEATURE_FLAGS.sailing=false で素に戻る ---------- */
 console.log('(e) 機能OFF時の素戻り');
@@ -145,7 +151,9 @@ ctx.setShipFlagChar(null);
 console.log('(f) 配線');
 const partsSrc = read('js/ship-parts.ts');
 check('ship-parts.ts: 候補は図鑑登録済みで絞る', partsSrc.includes('getShipFlagCandidates') && partsSrc.includes('caughtMonsters'));
-check('ship-parts.ts: カスタマイズ画面に旗の項目がある', partsSrc.includes('🚩 旗') && partsSrc.includes('data-action="flag"'));
+check('ship-parts.ts: カスタマイズ画面に旗の項目がある',
+  partsSrc.includes("slot: 'flag', label: '旗', icon: '🚩'") && partsSrc.includes('data-action="flag"')
+  && partsSrc.includes('renderShipPartsSlots'));
 check('ship-parts.ts: 旗の適用が applyShipParts に入る', partsSrc.includes('applyShipFlagVisual(boat)'));
 check('ship-parts.ts: セーブに flagChar を含める', partsSrc.includes('flagChar: shipFlagCharName'));
 const saveSrc = read('js/save.ts');

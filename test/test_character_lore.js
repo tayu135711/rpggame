@@ -228,12 +228,21 @@ console.log('--- データ健全性 ---');
   check('第3弾の2段組が全員そろっている', WAVE3_TWO.every(n => { const l = L(`getMonsterLore(${JSON.stringify(n)})`); return Array.isArray(l) && l.length === 2; }));
   check('第3弾の2段組は全員が本当に捕獲できない種族', WAVE3_TWO.every(n => speciesInfo.find(s => s.name === n)?.uncatchable === true));
   // 全種カバー: 図鑑に載る種族(ENEMY_TYPES 全77種)に未執筆がゼロで、段数は捕獲可否と一致する
+  // 2026/12/07 オアシス削除: カビ系4種は捕獲不可になったが4段のまま残し、撃破で開く
   {
+    const MOLD_FOUR = ['カビパン海賊', 'カビみかん砲手', 'カビハム見張り', 'カビカビ船長'];
     const bad = speciesInfo.filter(s => {
       const l = L(`getMonsterLore(${JSON.stringify(s.name)})`);
-      return !Array.isArray(l) || l.length !== (s.uncatchable ? 2 : 4);
+      const expected = MOLD_FOUR.includes(s.name) ? 4 : (s.uncatchable ? 2 : 4);
+      return !Array.isArray(l) || l.length !== expected;
     }).map(s => s.name);
-    check('ENEMY_TYPES 全種に設定があり、段数が捕獲可否と一致する(捕獲可4段/不可2段)', bad.length === 0, bad.join(','));
+    check('ENEMY_TYPES 全種に設定があり、段数が捕獲可否と一致する(捕獲可4段/不可2段・カビ系は4段)', bad.length === 0, bad.join(','));
+    // カビ系は未捕獲でも撃破+再撃破で全段開く(開けない段が残らない)
+    const moldReachable = MOLD_FOUR.every(n => {
+      const u = L(`computeLoreUnlocks(4, true, { caught: false, maxLevel: 0, eaten: false, defeated: true, bossDefeatedTwice: true })`);
+      return Array.isArray(u) && u.length === 4 && u.every(v => v === true);
+    });
+    check('カビ系の設定は撃破経路で全段開く', moldReachable);
   }
   // 全ステージ・全出現表の網羅(config.ts の出現表から逆引き: 雑魚プール全ステージ+ボス表+固定配置表)
   {

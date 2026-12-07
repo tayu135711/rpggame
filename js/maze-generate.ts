@@ -947,9 +947,11 @@ const PITFALL_TRIGGER_DIST = 1.2;
 const PITFALL_FALL_MS = 600;
 /** チョコの川: 流れる速さ(プレイヤーの歩き4.8より遅いので逆らって歩ける)・幅
  *  2026/12/04 変更: 幅を2.2→3.0に広げ、長さも種の2マスから最大4マスまで
- *  廊下の続く限り広げるようにした(配置の決め方は spawnSurpriseElementsForStage)。 */
+ *  廊下の続く限り広げるようにした(配置の決め方は spawnSurpriseElementsForStage)。
+ *  2026/12/07 変更: 幅を3.0→3.5に広げた。幅3.0では廊下(幅4)の壁際に床の細い帯が
+ *  残り、そこを歩くと川を避けて通る抜け道に見えたため、川の縁を壁際まで届かせる。 */
 const CHOCO_RIVER_SPEED = 2.2;
-const CHOCO_RIVER_WIDTH = 3.0;
+const CHOCO_RIVER_WIDTH = 3.5;
 /** チョコの川の最大の長さ(セル数)。種になる2マスのペアから前後に広げる上限 */
 const CHOCO_RIVER_MAX_CELLS = 4;
 /** 敵の大群: 入ったら湧くまでの距離・湧く数(ステージ11以降は5体) */
@@ -1165,6 +1167,29 @@ function surpriseSwarmPool(stageNo: number): number[] {
 function chocoRiverDriftAt(river: ChocoRiver, px: number, pz: number): { dx: number; dz: number } | null {
   if (px < river.minX || px > river.maxX || pz < river.minZ || pz > river.maxZ) return null;
   return { dx: river.dirX, dz: river.dirZ };
+}
+
+/** チョコの川の流れでプレイヤーを運ぶ。
+ *  2026/12/07 修正: 以前は半径0.5で行き先を一括判定していたため、壁に張り付いた
+ *  細い帯(壁までの距離0.4〜0.5)では流れが止まり、川沿いの抜け道になっていた。
+ *  通常移動と同じ半径0.4・軸別判定にして、壁際でも流れが効くようにする。 */
+function applyChocoRiverDrift(player: any, drift: { dx: number; dz: number }, dt: number): void {
+  let nx = player.position.x;
+  let nz = player.position.z;
+  const tryX = nx + drift.dx * CHOCO_RIVER_SPEED * dt;
+  if (!(typeof collidesWithWalls === 'function' && collidesWithWalls(tryX, nz, 0.4)) &&
+      !(typeof checkCollision === 'function' && checkCollision(tryX, nz, 0.5, nx, nz)) &&
+      !(typeof isFieldPositionAllowed === 'function' && !isFieldPositionAllowed(tryX, nz))) {
+    nx = tryX;
+  }
+  const tryZ = nz + drift.dz * CHOCO_RIVER_SPEED * dt;
+  if (!(typeof collidesWithWalls === 'function' && collidesWithWalls(nx, tryZ, 0.4)) &&
+      !(typeof checkCollision === 'function' && checkCollision(nx, tryZ, 0.5, nx, nz)) &&
+      !(typeof isFieldPositionAllowed === 'function' && !isFieldPositionAllowed(nx, tryZ))) {
+    nz = tryZ;
+  }
+  player.position.x = nx;
+  player.position.z = nz;
 }
 
 /** 壁ミミックの目が開いているか。nowMs は performance.now()。eyePhase はミミックごとの位相。
@@ -1789,7 +1814,13 @@ function updateSurpriseElements(dt: number): void {
       if (player) player.position.y = -Math.min(1, fs.t / PITFALL_FALL_MS) * 2.4;
       if (fs.t >= PITFALL_FALL_MS) {
         fs.phase = 'transitioning';
-        if (typeof (window as any).showTransitionLoading === 'function') (window as any).showTransitionLoading('fall');
+        if (typeof (window as any).showTransitionLoading === 'function') {
+          // 2026/12/07 追加(ロード画面の見直し): 落ちた先のステージ名だけ添える
+          // (豆知識は出さず、驚きの間を保つ)。
+          const fallInfo = (typeof (window as any).getStageLoadingInfo === 'function' && typeof currentStageNo === 'number')
+            ? (window as any).getStageLoadingInfo(currentStageNo) : null;
+          (window as any).showTransitionLoading('fall', fallInfo ? { destination: fallInfo.name } : undefined);
+        }
         if (typeof (window as any).afterTwoFrames === 'function') (window as any).afterTwoFrames(runPitfallTransition);
         else runPitfallTransition();
       }
@@ -1829,12 +1860,7 @@ function updateSurpriseElements(dt: number): void {
         river.hintShown = true;
         if (typeof window.showToast === 'function') window.showToast('チョコの川が ながれている！ 立っていると 運ばれちゃう！');
       }
-      const nx = player.position.x + drift.dx * CHOCO_RIVER_SPEED * dt;
-      const nz = player.position.z + drift.dz * CHOCO_RIVER_SPEED * dt;
-      if (typeof collidesWithWalls === 'function' && collidesWithWalls(nx, nz, 0.5)) continue;
-      if (typeof isFieldPositionAllowed === 'function' && !isFieldPositionAllowed(nx, nz)) continue;
-      player.position.x = nx;
-      player.position.z = nz;
+      applyChocoRiverDrift(player, drift, dt);
     }
   }
 
@@ -2648,30 +2674,40 @@ let goldenChestFxTimer: number = 0;
  * 2026/12/03 追加: 金の宝箱だけの特別演出。中身のアイコンを画面中央に大きくポップさせる。
  * iconHtml があればそれ(SVGアイコン)を優先し、無ければ icon(絵文字)を大きく出す。
  * どちらも無い中身でも、コインのSVGアイコン+名前で「金の宝箱らしい」見せ方に落ちる。
- * 操作は止めない(要素側が pointer-events: none)ので、後ろの会話・クリア画面はそのまま進む。
+ * 操作は止めない(要素側が pointer-events: none)。
+ * 2026/12/07 変更(実機報告「ここも被ってますね。どちらか一つに絞った方がいい」):
+ * 発表はこのバナー1つに絞る。名前の帯(旧 #golden-chest-fx-name)はバナーの大きな文字と
+ * 重複するので廃止し、宝箱の上の名前ラベルはバナーが出るタイミングで消す。
+ * 発表中は body.gold-chest-presenting でパーティパネル等の常時UIを薄くし、
+ * 会話(「宝箱をあけた！」等)は story.ts のガードで発表が終わるまで待たせる。
  */
 let goldenChestFxDismiss: (() => void) | null = null;
 function showGoldenChestFx(icon: string, name: string, iconHtml: string = ''): void {
   const fx = document.getElementById('golden-chest-fx');
   const iconEl = document.getElementById('golden-chest-fx-icon');
-  const nameEl = document.getElementById('golden-chest-fx-name');
   const bannerEl = document.getElementById('golden-chest-fx-banner');
-  if (!fx || !iconEl || !nameEl) return;
+  if (!fx || !iconEl) return;
   if (iconHtml) iconEl.innerHTML = iconHtml;
   else if (icon) iconEl.textContent = icon;
   else iconEl.innerHTML = '<span class="icon-coin"></span>';
-  nameEl.textContent = name || '金の宝箱';
   // 2026/12/06 追加: 電波人間の動画を手本に、下部へ「○○を手に入れた！」を大きく発表する
   if (bannerEl) bannerEl.textContent = `${name || 'おたから'} を手に入れた！`;
   fx.classList.remove('show');
   void fx.offsetWidth; // 連続で開けたときにアニメーションを頭から再生し直す
   fx.classList.add('show');
+  // 発表中は常時UI(パーティパネル等)を薄くしてバナーと重ねない
+  if (document.body) document.body.classList.add('gold-chest-presenting');
+  // 宝箱の上の名前ラベルは、バナーが名前を発表するので同時に読ませず消す
+  if (typeof fadeChestShowcaseLabel === 'function') fadeChestShowcaseLabel();
   if (goldenChestFxTimer) window.clearTimeout(goldenChestFxTimer);
   if (goldenChestFxDismiss) window.removeEventListener('pointerdown', goldenChestFxDismiss);
-  // タップで演出を早送り(スキップ)できるようにする。既定の動作は止めないので、
-  // 同じタップで後ろの会話が進んでも問題ない
-  const dismiss = () => {
+  const endPresentation = () => {
     fx.classList.remove('show');
+    if (document.body) document.body.classList.remove('gold-chest-presenting');
+  };
+  // タップで演出を早送り(スキップ)できるようにする。既定の動作は止めない
+  const dismiss = () => {
+    endPresentation();
     if (goldenChestFxTimer) { window.clearTimeout(goldenChestFxTimer); goldenChestFxTimer = 0; }
     window.removeEventListener('pointerdown', dismiss);
     if (goldenChestFxDismiss === dismiss) goldenChestFxDismiss = null;
@@ -2680,7 +2716,7 @@ function showGoldenChestFx(icon: string, name: string, iconHtml: string = ''): v
   goldenChestFxDismiss = dismiss;
   window.addEventListener('pointerdown', dismiss);
   goldenChestFxTimer = window.setTimeout(() => {
-    fx.classList.remove('show');
+    endPresentation();
     window.removeEventListener('pointerdown', dismiss);
     if (goldenChestFxDismiss === dismiss) goldenChestFxDismiss = null;
   }, 1750);
@@ -2699,7 +2735,7 @@ interface GoldenChestShowcaseState {
   sparkleData: Array<{ angle: number; radius: number; speed: number; yOff: number; phase: number }>;
   lidHinge: any; chestMesh: any; chestGeneration: number;
   start: number; fadeStart: number;
-  labelSprite: any;
+  labelSprite: any; labelFadeStart: number;
 }
 let goldenChestShowcase: GoldenChestShowcaseState | null = null;
 
@@ -2732,6 +2768,18 @@ function dismissGoldenChestShowcase(immediate: boolean = false): void {
   if (!sc.fadeStart) sc.fadeStart = performance.now();
 }
 if (typeof window !== 'undefined') window.dismissGoldenChestShowcase = dismissGoldenChestShowcase;
+
+/**
+ * 2026/12/07 追加(実機報告): 発表バナーが名前を出すので、宝箱の上の名前ラベルは
+ * バナーと同時に読ませず消す。ラベル自体は演出の一部として残し、バナー表示の
+ * タイミング (showGoldenChestFx) で短くフェードアウトさせる。
+ */
+function fadeChestShowcaseLabel(): void {
+  const sc = goldenChestShowcase;
+  if (!sc || !sc.labelSprite || sc.labelFadeStart) return;
+  sc.labelFadeStart = performance.now();
+}
+if (typeof window !== 'undefined') window.fadeChestShowcaseLabel = fadeChestShowcaseLabel;
 
 function playGoldenChestShowcase(chest: any): void {
   if (typeof THREE === 'undefined') return;
@@ -2822,7 +2870,7 @@ function playGoldenChestShowcase(chest: any): void {
     group, gem, light, pillar, ring, sparkles, sparkleData, lidHinge,
     chestMesh: chest.mesh,
     chestGeneration: (typeof mazeSceneGeneration === 'number' ? mazeSceneGeneration : -1),
-    start: performance.now(), fadeStart: 0, labelSprite: null,
+    start: performance.now(), fadeStart: 0, labelSprite: null, labelFadeStart: 0,
   };
   goldenChestShowcase = sc;
   const DURATION = 2400;
@@ -2866,7 +2914,12 @@ function playGoldenChestShowcase(chest: any): void {
     sc.ring.scale.set(ringScale, ringScale, 1);
     sc.light.intensity = 2.0 * k;
     sc.gem.material.opacity = k;
-    if (sc.labelSprite) sc.labelSprite.material.opacity = k;
+    if (sc.labelSprite) {
+      // バナーが出たら名前ラベルは短く消す (名前はバナーの大きな文字で読ませる)
+      const labelFade = sc.labelFadeStart ? Math.max(0, 1 - (now - sc.labelFadeStart) / 200) : 1;
+      sc.labelSprite.material.opacity = k * labelFade;
+      sc.labelSprite.visible = labelFade > 0;
+    }
     sc.gem.traverse((obj: any) => {
       if (obj.isSprite && obj !== sc.labelSprite) obj.material.opacity = 0.9 * k;
     });
@@ -6357,6 +6410,9 @@ function startTrainerBattle(t: MazeTrainer): void {
     isTrainerBattle: true,
     trainerKey: t.key,
     trainerName: t.def.name,
+    // 2026/12/07 追加: 開始演出のアイコン撮影に使う見た目(性別・服の色)
+    trainerGender: t.def.gender,
+    trainerPalette: t.def.palette,
     trainerWinLines: t.def.win,
     atkDebuffMult: 1, atkDebuffTurns: 0, bound: false,
   };
@@ -6476,6 +6532,12 @@ interface SpawnEnemyOptions {
   displayName?: string;
   eventGroupSize?: number;
   eventStoryKey?: string;
+  // 2026/12/07 追加(ステージ2もち兵隊): 衛兵ボス級でも逃走できるイベント敵。
+  // 逃走の可否だけを変え、ボス級の扱い(捕獲補正・演出)はそのままにする。
+  fleeableEvent?: boolean;
+  // 2026/12/07 追加(ステージ2もち兵隊): プレイヤーへ突進するイベント敵。
+  // 突進の開始は配置側が chargeToPlayer を立てて合図する(main.ts の敵AIが動かす)。
+  chargeEvent?: boolean;
 }
 
 /**
@@ -6514,16 +6576,16 @@ function weatherSubstituteEnemyPool(pool: number[]): number[] {
 }
 window.weatherSubstituteEnemyPool = weatherSubstituteEnemyPool;
 
-function spawnEnemy(x: number, z: number, allowedIndices: number[] = [0, 1, 2, 3, 4], opts: SpawnEnemyOptions = {}): void {
+function spawnEnemy(x: number, z: number, allowedIndices: number[] = [0, 1, 2, 3, 4], opts: SpawnEnemyOptions = {}): any {
   // 2026/12/03 追加(dk): 天気・時間帯による置き換え(守りボスは対象外)。
   // typeof ガード付き(テストで spawnEnemy だけ抜き出して動かす場合もあるため)。
   const spawnPool = opts.standGuard ? allowedIndices
     : ((typeof weatherSubstituteEnemyPool === 'function') ? weatherSubstituteEnemyPool(allowedIndices) : allowedIndices);
   const randIdx = spawnPool[Math.floor(Math.random() * spawnPool.length)];
-  if (randIdx === undefined) return;
+  if (randIdx === undefined) return null;
   const enemyTypes = window.ENEMY_TYPES || [];
   const baseType  = enemyTypes[randIdx];
-  if (!baseType) return;
+  if (!baseType) return null;
   const type = opts.displayName ? { ...baseType, name: opts.displayName } : baseType;
   const mesh  = type.build();
   const guardAccent = typeof window.getCharacterAccentColor === 'function' ? window.getCharacterAccentColor(type.element, 0xffbd5b) : 0xffbd5b;
@@ -6569,7 +6631,7 @@ function spawnEnemy(x: number, z: number, allowedIndices: number[] = [0, 1, 2, 3
   // 2026/12/02(タスクC): 雑魚のHPは ENEMY_HP_MULT(1.3倍)でまとめて調整する。ボスは
   // spawnBoss 側で BOSS_HP_MULT をかけた baseHp を持つので、ここは通らない。
   const fieldHp = (typeof window.scaleEnemyHp === 'function') ? window.scaleEnemyHp(type.baseHp) : type.baseHp;
-  enemies.push({
+  const spawnedEnemy: any = {
     mesh, type,
     hp: fieldHp, maxHp: fieldHp,
     alive: true,
@@ -6585,9 +6647,16 @@ function spawnEnemy(x: number, z: number, allowedIndices: number[] = [0, 1, 2, 3
     fleeSpeedMult,
     eventGroupSize: opts.eventGroupSize,
     eventStoryKey: opts.eventStoryKey,
+    // 2026/12/07 追加(ステージ2もち兵隊): 逃走できるイベント敵と突進イベントの印。
+    fleeableEvent: !!opts.fleeableEvent,
+    chargeEvent: !!opts.chargeEvent,
+    chargeToPlayer: false,
+    chargeStartedAt: 0,
     chaseSpeedMult,
     displayLevel: rollDisplayLevelForStage(currentStageNo, standGuard),
-  });
+  };
+  enemies.push(spawnedEnemy);
+  return spawnedEnemy;
 }
 
 function rollDisplayLevelForStage(stageNo: number | null | undefined, isBoss: boolean): number {
@@ -6737,6 +6806,9 @@ function spawnBoss(x: number, z: number, enemyTypeIdx: number = 1, boost?: { hpM
 --------------------------------------------------------- */
 function clearStageObjects(): void {
   if (typeof mazeSceneGeneration === 'number') { mazeSceneGeneration++; window.mazeSceneGeneration = mazeSceneGeneration; }
+  // 2026/12/07 追加(ステージ2もち兵隊): 突進イベントの入力ロックは場面切替で必ず解く
+  // (イベントの途中で場面が変わっても、移動できないまま残らないように)。
+  (window as any).fieldEventLock = false;
   if (typeof (window as any).disposeLateStageEventMechanic === 'function') (window as any).disposeLateStageEventMechanic();
   // 2026/12/03 追加(dh): 動くチョコ壁も片付ける
   if (typeof clearMovingChocolateWalls === 'function') clearMovingChocolateWalls();

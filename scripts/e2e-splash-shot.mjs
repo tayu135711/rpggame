@@ -33,11 +33,11 @@ try {
         <div id="boot-splash-stage" aria-hidden="true">
           <div id="boot-loading-logo" class="display"><span>く</span><span>う</span><span>た</span><span>び</span></div>
           <div class="boot-splash-foods">
-            <span class="boot-food boot-food-rice">🍙</span>
-            <span class="boot-food boot-food-carrot">🥕</span>
-            <span class="boot-food boot-food-fish">🐟</span>
-            <span class="boot-food boot-food-berry">🍓</span>
-            <span class="boot-food boot-food-cake">🍰</span>
+            <span class="boot-food boot-food-rice"></span>
+            <span class="boot-food boot-food-carrot"></span>
+            <span class="boot-food boot-food-fish"></span>
+            <span class="boot-food boot-food-berry"></span>
+            <span class="boot-food boot-food-cake"></span>
           </div>
         </div>
         <div id="boot-loading-sub">〜 食べて、集めて、強くなる 〜</div>

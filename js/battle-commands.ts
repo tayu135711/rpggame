@@ -25,7 +25,9 @@ if (btnNormalAtk) {
       window.advanceBattleTutorialStep('#btn-normal-atk');
     }
     const fighter = activeFighter;
-    queueAction(fighter, () => executeSingleAttack(fighter, null));
+    // 2026/12/07 仕様変更: 対象はコマンドを選んだ時点でロックしていた敵に固定する
+    const lockedTarget = snapshotCommandTarget();
+    queueAction(fighter, () => executeSingleAttack(fighter, null, lockedTarget));
   });
 }
 
@@ -40,7 +42,9 @@ if (btnMagicFork) {
     battleState.forkUsesRemaining = usesLeft - 1;
     const fighter = activeFighter;
     const queuedBattle = battleState; // 返却先はこの戦闘(次の戦闘に返さないため)
-    queueAction(fighter, () => executeMagicForkAttack(fighter), {
+    // 2026/12/07 仕様変更: 対象はコマンドを選んだ時点でロックしていた敵に固定する
+    const lockedTarget = snapshotCommandTarget();
+    queueAction(fighter, () => executeMagicForkAttack(fighter, lockedTarget), {
       refund: () => {
         if (queuedBattle && typeof queuedBattle.forkUsesRemaining === 'number') queuedBattle.forkUsesRemaining++;
       },
@@ -175,13 +179,30 @@ async function executeAllOutAttack(
   (window as any).isAllOutAttackInProgress = true;
   // キュー経由だけでなく、特殊総攻撃のフォールバックからも対象を明示的に受け取る。
   // ここを暗黙の currentEnemy() 任せにすると、途中の targetIdx 更新で別の敵へ移る。
-  const lockedTargetSnapshot = queuedAllOutLockedTarget || forcedTarget;
+  const lockedEnemyAtStart = queuedAllOutLockedTarget || forcedTarget;
   queuedAllOutLockedTarget = null;
   // 2026/12/02 修正: ロックしたかどうかも、ここで1回だけ取り出してすぐ false へ戻す。
   // 以前は queuedAllOutWasLocked が残ったままだったので、次にロックしていない
   // 総攻撃まで「ロック中の総攻撃」扱いになっていた。lockedTarget と同じ扱いにする。
   const wasLockedAtStart = queuedAllOutWasLocked;
   queuedAllOutWasLocked = false;
+  // 2026/12/07 修正: 総攻撃の実行でプレイヤーのロックがずれる不具合。
+  // 演出中は表示追従のため targetIdx を今の的へ寄せるが、終わったら開始時点の
+  // ロック(対象とロック有無)へ戻す。ロック対象が倒れていたら次の生存敵へ移し、ロックは外れる。
+  const lockRestoreEnemy: BattleEnemy | null = battleState.enemies[battleState.targetIdx] || lockedEnemyAtStart || null;
+  const lockRestoreWasLocked = !!battleState.isLockedOn;
+  const restorePlayerLock = (): void => {
+    if (!battleState || !battleState.enemies || battleState.enemies.length === 0) return;
+    if (lockRestoreEnemy && lockRestoreEnemy.hp > 0 && battleState.enemies.indexOf(lockRestoreEnemy) !== -1) {
+      battleState.targetIdx = battleState.enemies.indexOf(lockRestoreEnemy);
+      battleState.isLockedOn = lockRestoreWasLocked;
+    } else {
+      const nextAlive = battleState.enemies.find((en: BattleEnemy) => en.hp > 0);
+      if (nextAlive) battleState.targetIdx = battleState.enemies.indexOf(nextAlive);
+      battleState.isLockedOn = false;
+    }
+    updateHpBar();
+  };
   if (typeof window.SFX !== 'undefined' && typeof window.SFX.allOutStart === 'function') window.SFX.allOutStart();
   updateAllyHpList();
 
@@ -207,7 +228,8 @@ async function executeAllOutAttack(
         log(stillHave ? 'このコンボは まだ じゅんびちゅう！ ふつうの総攻撃に なった' : '栄養が たりなくなったので ふつうの総攻撃に なった');
       } else {
         const balanced = comboPlan ? comboPlan.isBalanced : (typeof window.isBalancedNutrition === 'function' && window.isBalancedNutrition());
-        await executeCoopAttack(fighters, availableNutrient, balanced, comboPlan, lockedTargetSnapshot);
+        await executeCoopAttack(fighters, availableNutrient, balanced, comboPlan, lockedEnemyAtStart);
+        restorePlayerLock();
         (window as any).isAllOutAttackInProgress = false;
         return;
       }
@@ -243,46 +265,37 @@ async function executeAllOutAttack(
   // 変化やtargetIdxのずれに影響されない)。
   // 2026/12/02 修正: 「ロック中の総攻撃」になるのは、押した瞬間に本当にロックオンしていた時だけ。
   // (以前は選択中の敵を必ず渡していたので、ロックしていなくても常にこの扱いになっていた)
-  const lockedEnemyAtStart: BattleEnemy | null = wasLockedAtStart ? lockedTargetSnapshot : null;
+  // 2026/12/07 仕様確定(ユーザー): 総攻撃は全体攻撃ではなく、選んでいる敵1体への単体攻撃。
+  // ロックの有無にかかわらず、総攻撃を押した時点で選ばれていた敵に全員で集中する。
+  // (以前はロックなしのとき味方が敵を順番に分散して狙っていたため、全体に当たって見えていた)
+  // ロックしていたかどうか(wasLockedAtStart)は対象の決め方には使わないが、
+  // キュー側の控えを消費して false へ戻す処理は残す(次の総攻撃へ持ち越さないため)。
+  void wasLockedAtStart;
+  const focusEnemyAtStart: BattleEnemy | null =
+    (lockedEnemyAtStart && lockedEnemyAtStart.hp > 0 && battleState.enemies.includes(lockedEnemyAtStart))
+      ? lockedEnemyAtStart
+      : (((typeof window.currentEnemy === 'function') ? window.currentEnemy() : null) || null);
 
-  let enemyRotation = 0;
-  if (!lockedEnemyAtStart) {
-    // ロックなし: いま選ばれている敵から順番に、全員が別々の敵を狙う
-    const lockedOnEnemy = lockedTargetSnapshot
-      || ((typeof window.currentEnemy === 'function') ? window.currentEnemy() : null);
-    if (lockedOnEnemy) {
-      const initialAlive = battleState.enemies.filter((en: BattleEnemy) => en.hp > 0);
-      const lockedIdx = initialAlive.indexOf(lockedOnEnemy);
-      if (lockedIdx >= 0) enemyRotation = lockedIdx;
-    }
-  }
-
-  // 2026/09/11 修正(バグ): ロックオン中に総攻撃の途中でロック対象が倒れた場合、以前は
+  // 2026/09/11 修正(バグ): 総攻撃の途中で対象が倒れた場合、以前は
   // 「順番に狙う」フォールバックに合流させていたため、2人目以降の仲間がバラバラの敵を
-  // 1体ずつ攻撃してしまい、結局ばらけて見えていた(ロックオンした意味が無い、との指摘)。
-  // ロック中は「今まさに集中攻撃している相手」(focusTarget)を保持し、その相手が倒れた
-  // 瞬間だけ次の的を1回選び直して、以後また全員でその新しい相手に集中するように変更した。
-  let focusTarget: BattleEnemy | null = lockedEnemyAtStart;
+  // 1体ずつ攻撃してしまい、結局ばらけて見えていた(集中攻撃の意味が無い、との指摘)。
+  // 「今まさに集中攻撃している相手」(focusTarget)を保持し、その相手が倒れた
+  // 瞬間だけ次の的を1回選び直して、以後また全員でその新しい相手に集中する。
+  let focusTarget: BattleEnemy | null = focusEnemyAtStart;
 
   for (const f of fighters) {
     const aliveEnemies = battleState.enemies.filter((en: BattleEnemy) => en.hp > 0);
     if (aliveEnemies.length === 0) break; // 敵が全滅していたら残りのキャラは攻撃しない
 
-    let target: BattleEnemy;
-    if (lockedEnemyAtStart) {
-      // ロック中の総攻撃: 対象が倒れたら、次の的を1回だけ選び直し、以後は全員でその敵に集中する。
-      // 2026/12/02 修正: 以前はここで break していて、残りの仲間は(行動は使い切ったのに)攻撃しないまま
-      // 総攻撃が終わっていた。「1人倒すと次の味方のターンがなくなる」不具合の原因。
-      if (!focusTarget || focusTarget.hp <= 0) focusTarget = aliveEnemies[0]!;
-      target = focusTarget;
-    } else {
-      target = aliveEnemies[enemyRotation % aliveEnemies.length]!;
-      enemyRotation++;
-    }
+    // 単体集中: 対象が倒れたら、次の的を1回だけ選び直し、以後は全員でその敵に集中する。
+    // 2026/12/02 修正: 以前はここで break していて、残りの仲間は(行動は使い切ったのに)攻撃しないまま
+    // 総攻撃が終わっていた。「1人倒すと次の味方のターンがなくなる」不具合の原因。
+    if (!focusTarget || focusTarget.hp <= 0) focusTarget = aliveEnemies[0]!;
+    const target: BattleEnemy = focusTarget;
 
     // 2026/09/10 修正: 総攻撃中、実際にダメージが入る相手(target)と、3Dレティクル・
     // HPバーの「狙い先」チップ表示(battleState.targetIdx基準)がずれて見える不具合を修正。
-    // ダメージ計算(lockedEnemyAtStart優先/フォールバックローテーション)自体は変更せず、
+    // ダメージ計算(単体集中の対象解決)自体は変更せず、
     // 表示用のtargetIdxだけ「今まさに攻撃している相手」に毎回追従させる。
     const targetIdxNow = battleState.enemies.indexOf(target);
     if (targetIdxNow !== -1) battleState.targetIdx = targetIdxNow;
@@ -340,6 +353,9 @@ async function executeAllOutAttack(
     }
   }
 
+  // 2026/12/07 修正: 演出中の表示追従で動いた targetIdx を、開始時点のロックへ戻す
+  restorePlayerLock();
+
   if (typeof window.setBattleActionStatus === 'function') {
     window.setBattleActionStatus(`<b>なかまみんなで攻撃！：合計 ${totalDmg} ダメージ</b>`, 'result');
   }
@@ -376,7 +392,9 @@ if (btnCapture) {
       if (typeof window.saveGame === 'function') window.saveGame(false);
       if (typeof window.showToast === 'function') window.showToast(window.STORY.takeoAdviceCaptureToast);
     }
-    queueAction(activeFighter, () => executeCapture());
+    // 2026/12/07 仕様変更: 対象はコマンドを選んだ時点でロックしていた敵に固定する
+    const lockedTarget = snapshotCommandTarget();
+    queueAction(activeFighter, () => executeCapture(false, lockedTarget));
   });
 }
 
@@ -616,7 +634,9 @@ if (btnSkillUse) {
       return;
     }
     skillPanelSkillOverride = null;
-    queueAction(fighter, () => executeSkillAttack(fighter, null, override || undefined));
+    // 2026/12/07 仕様変更: 敵対象のとくぎは、選んだ時点でロックしていた敵に固定する
+    const lockedTarget = snapshotCommandTarget();
+    queueAction(fighter, () => executeSkillAttack(fighter, null, override || undefined, lockedTarget));
   });
 }
 
@@ -670,7 +690,7 @@ function openSkillTargetSelect(fighter: Fighter, skill: SkillDef, skillOverride?
 }
 
 /** 攻撃以外の役割技を実行する。攻撃対象を必要としないため、敵がいない状態でも使える。 */
-async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTarget: Fighter | null = null): Promise<void> {
+async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTarget: Fighter | null = null, lockedTarget: BattleEnemy | null = null): Promise<void> {
   const preImpairment = (typeof window.checkFreshnessImpairment === 'function') ? window.checkFreshnessImpairment(fighter) : null;
   if (preImpairment && (preImpairment.failed || preImpairment.missed)) {
     if (typeof window.showAllyModel === 'function') window.showAllyModel(fighter, true);
@@ -837,7 +857,8 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
     }
     log(`<span style="color:var(--blue);">${escapeHtml(fighter.name)}が てきの こうげきを ひきつけた！</span>`);
   }
-  const enemy = (typeof window.currentEnemy === 'function') ? window.currentEnemy() : null;
+  // 2026/12/07 仕様変更: 単体デバフの対象もコマンド選択時の控えで決める(味方対象の補助は対象外)
+  const enemy = (typeof resolveCommandTarget === 'function' ? resolveCommandTarget(lockedTarget) : ((typeof window.currentEnemy === 'function') ? window.currentEnemy() : null));
   // 2026/12/06 追加(宝箱見直し Phase 3): 専用装備の上乗せ (あんこの手裏剣=こんらん率、
   // もちもちお守り=デバフ命中率) を反映した技のコピー。以後のデバフ判定はこのコピーで回す
   // (元の skill 定義や表示は変えない)。
@@ -941,15 +962,15 @@ window.applySkillStatusEffects = applySkillStatusEffects;
  * 味方のとくぎ(攻撃系)。2026/11/11: 技のカット割り(顔のアップ→横から追う→着弾のアップ)を追加した。
  * 途中でどこから抜けても、最後に必ずカット割りを終えて通常のカメラへ戻す。
  */
-async function executeSkillAttack(fighter: Fighter, selectedTarget: Fighter | null = null, skillOverride?: SkillDef | null): Promise<void> {
+async function executeSkillAttack(fighter: Fighter, selectedTarget: Fighter | null = null, skillOverride?: SkillDef | null, lockedTarget: BattleEnemy | null = null): Promise<void> {
   try {
-    await executeSkillAttackCore(fighter, selectedTarget, skillOverride);
+    await executeSkillAttackCore(fighter, selectedTarget, skillOverride, lockedTarget);
   } finally {
     if (typeof window.cineEnd === 'function') window.cineEnd();
   }
 }
 
-async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter | null = null, skillOverride?: SkillDef | null): Promise<void> {
+async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter | null = null, skillOverride?: SkillDef | null, lockedTarget: BattleEnemy | null = null): Promise<void> {
   const isCapturedBoss = fighter.typeRef && fighter.typeRef.bodySlam;
   // 2026/12/03 追加(da): 第2のとくぎ(属性とくぎ)のときは、必殺技の分岐を飛ばしてその技を使う。
   if (isCapturedBoss && !skillOverride) {
@@ -960,10 +981,11 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
   const skill = skillOverride || getFighterSkillInfo(fighter);
   if (!skill) return;
   if (skill.role && skill.role !== 'attack') {
-    await executeSupportSkill(fighter, skill, selectedTarget);
+    await executeSupportSkill(fighter, skill, selectedTarget, lockedTarget);
     return;
   }
-  const e = (typeof window.currentEnemy === 'function') ? window.currentEnemy() : null;
+  // 2026/12/07 仕様変更: コマンド選択時に控えた対象を攻撃する(倒れていたら次の生存敵へ)
+  const e = (typeof resolveCommandTarget === 'function' ? resolveCommandTarget(lockedTarget) : ((typeof window.currentEnemy === 'function') ? window.currentEnemy() : null));
   if (!e) return;
   const skillElement: ElementKey = skill.effectElement || fighter.element || 'nature';
 
@@ -1611,16 +1633,17 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
  * 通常こうげき。2026/11/15: 着弾の短いアップ(cineCut の basic)を追加した。
  * どこで抜けても、最後に必ずカット割りを終えて通常のカメラへ戻す。
  */
-async function executeSingleAttack(fighter: Fighter, element: string | null): Promise<void> {
+async function executeSingleAttack(fighter: Fighter, element: string | null, lockedTarget: BattleEnemy | null = null): Promise<void> {
   try {
-    await executeSingleAttackCore(fighter, element);
+    await executeSingleAttackCore(fighter, element, lockedTarget);
   } finally {
     if (typeof window.cineEnd === 'function') window.cineEnd();
   }
 }
 
-async function executeSingleAttackCore(fighter: Fighter, element: string | null): Promise<void> {
-  const e = (typeof window.currentEnemy === 'function') ? window.currentEnemy() : null;
+async function executeSingleAttackCore(fighter: Fighter, element: string | null, lockedTarget: BattleEnemy | null = null): Promise<void> {
+  // 2026/12/07 仕様変更: コマンド選択時に控えた対象を攻撃する(倒れていたら次の生存敵へ)
+  const e = (typeof resolveCommandTarget === 'function' ? resolveCommandTarget(lockedTarget) : ((typeof window.currentEnemy === 'function') ? window.currentEnemy() : null));
   if (!e) return;
 
   const preImpairment = (typeof window.checkFreshnessImpairment === 'function') ? window.checkFreshnessImpairment(fighter) : null;
@@ -1797,9 +1820,10 @@ window.executeConfusedAllyAttack = executeConfusedAllyAttack;
  * とどめミニゲーム(showFinisherDrawMinigame)で「なぞりの勢い」を判定し、そのボーナス
  * 倍率を通常こうげきより高い基礎倍率(FORK_BASE_MULT)にさらに掛け合わせる。
  */
-async function executeMagicForkAttack(fighter: Fighter): Promise<void> {
+async function executeMagicForkAttack(fighter: Fighter, lockedTarget: BattleEnemy | null = null): Promise<void> {
   const FORK_BASE_MULT = 1.6; // 通常こうげき(倍率1.0相当)より明確に強くする基礎倍率
-  const e = (typeof window.currentEnemy === 'function') ? window.currentEnemy() : null;
+  // 2026/12/07 仕様変更: コマンド選択時に控えた対象を攻撃する(倒れていたら次の生存敵へ)
+  const e = (typeof resolveCommandTarget === 'function' ? resolveCommandTarget(lockedTarget) : ((typeof window.currentEnemy === 'function') ? window.currentEnemy() : null));
   if (!e) return;
 
   const preImpairment = (typeof window.checkFreshnessImpairment === 'function') ? window.checkFreshnessImpairment(fighter) : null;
@@ -2150,6 +2174,39 @@ function runTrainerVictory(e: any): void {
 window.runTrainerVictory = runTrainerVictory;
 
 /**
+ * 2026/12/07 追加(ステージ2もち兵隊): イベント敵(eventStoryKey付き)に勝ったときの記録。
+ * 以前は接触した時点でフラグを立てていたが、強制戦闘イベントでは
+ * 「勝ったら再発生しない／逃走・全滅では再発生する」にするため、勝利時に立てる。
+ * 同じイベントのフィールド敵(突進してきた仲間)も一緒に取り除く。
+ * 捕獲で全員制した場合も勝利として扱う(呼び出し側の両経路から呼ぶ)。
+ */
+function markEventBattleVictory(e: any): void {
+  const key = e && (e as any).eventStoryKey;
+  if (!key) return;
+  if (typeof window.storyFlags !== 'undefined') {
+    window.storyFlags[key] = true;
+    if (typeof window.saveGame === 'function') window.saveGame(false);
+  }
+  try {
+    if (typeof enemies !== 'undefined' && Array.isArray(enemies)) {
+      enemies.forEach((fe: any) => {
+        if (fe && fe.alive && fe.eventStoryKey === key) {
+          fe.alive = false;
+          fe.chargeToPlayer = false;
+          if (fe.mesh && typeof window.scene !== 'undefined' && window.scene) {
+            window.scene.remove(fe.mesh);
+            // フィールド敵の後片付けは clearStageObjects と同じ disposeStageGeometry にそろえる
+            if (typeof disposeStageGeometry === 'function') disposeStageGeometry(fe.mesh);
+            else if (typeof window.disposeModel === 'function') window.disposeModel(fe.mesh);
+          }
+        }
+      });
+    }
+  } catch (err) { /* フィールド敵の片付けに失敗しても勝利記録は残す */ }
+}
+window.markEventBattleVictory = markEventBattleVictory;
+
+/**
  * ボスを倒した/つかまえた直後の共通シーケンス。
  */
 function runBossVictorySequence(captured: boolean): void {
@@ -2458,6 +2515,8 @@ function handleEnemyDefeated(e: BattleEnemy): void {
   } else {
     // 2026/12/06 追加: 海上戦闘の勝利を控える (敵船は戦闘終了後に沈む)
     if ((e as any).isSeaEncounter && typeof window !== 'undefined' && typeof (window as any).onSeaBattleVictory === 'function') (window as any).onSeaBattleVictory(false);
+    // 2026/12/07 追加(ステージ2もち兵隊): イベント敵の勝利を記録する(再発生しないように)
+    markEventBattleVictory(e);
     battleScopedTimeout(() => showPostBattlePopups(endBattle), 900);
   }
 }
@@ -2466,8 +2525,9 @@ function handleEnemyDefeated(e: BattleEnemy): void {
  *  2026/12/04 変更(判断バッチ): isInsuranceRetry は「もういっかい！」保険での投げなおし。
  *  保険の再挑戦では あまい香り を再消費しない(初回の投げで消費済み。「次の1回の捕獲だけ」
  *  という香りの説明とも一致させるため、再挑戦では香りの倍率も付けない)。 */
-async function executeCapture(isInsuranceRetry: boolean = false): Promise<void> {
-  const e = (typeof window.currentEnemy === 'function') ? window.currentEnemy() : null;
+async function executeCapture(isInsuranceRetry: boolean = false, lockedTarget: BattleEnemy | null = null): Promise<void> {
+  // 2026/12/07 仕様変更: コマンド選択時に控えた対象へ投げる(倒れていたら次の生存敵へ)
+  const e = (typeof resolveCommandTarget === 'function' ? resolveCommandTarget(lockedTarget) : ((typeof window.currentEnemy === 'function') ? window.currentEnemy() : null));
   if (!e) return;
   // ステージ1のボスは最初のクリアでは捕獲不可。UIを経由しない呼び出しからも守る。
   if (e.type && (e.type.uncatchable || (currentStageNo === 1 && e.isBoss))) return;
@@ -2642,6 +2702,8 @@ async function executeCapture(isInsuranceRetry: boolean = false): Promise<void> 
     } else {
       // 2026/12/06 追加: 海上戦闘を捕獲で制した場合は、敵船は沈まずに離脱する
       if ((e as any).isSeaEncounter && typeof window !== 'undefined' && typeof (window as any).onSeaBattleVictory === 'function') (window as any).onSeaBattleVictory(true);
+      // 2026/12/07 追加(ステージ2もち兵隊): 捕獲で制した場合もイベント勝利として記録する
+      markEventBattleVictory(e);
       battleScopedTimeout(() => showPostBattlePopups(endBattle), 900);
     }
   } else {
@@ -2659,7 +2721,7 @@ async function executeCapture(isInsuranceRetry: boolean = false): Promise<void> 
         const curCapUses = typeof captureUsesLeft === 'number' ? captureUsesLeft : 0;
         captureUsesLeft = Math.min(maxCapUses, curCapUses + 1);
         updateCommandUI();
-        await executeCapture(true); // 保険の再挑戦: あまい香りは再消費しない
+        await executeCapture(true, e); // 保険の再挑戦: 同じ相手へ投げ直す。あまい香りは再消費しない
       }
     }
   }
@@ -3027,8 +3089,17 @@ if (btnRun) {
     // isBoss=false の standGuard 配置のため判定から漏れていた。battle-scene.ts の
     // ボス種別判定(isBoss || isGuardBoss || isExBoss)と同じ「ボス級」の考え方にそろえる。
     // EXボスは spawnBoss 経由で isBoss=true になるため、従来どおり対象になる。
-    if (e.isBoss || e.isGuardBoss || (battleState && Array.isArray(battleState.enemies)
-        && battleState.enemies.some((en: any) => en && (en.isBoss || en.isGuardBoss) && en.hp > 0))) {
+    // 2026/12/07 追加(ステージ2もち兵隊): fleeableEvent の衛兵ボスは例外で逃走できる。
+    // 強制戦闘だが、逃げたら2階へ入り直したときに再びイベントが起きる仕様のため。
+    // 生存中のボス級が全員 fleeableEvent のときだけ逃走を許す(本物のボスが混ざれば従来どおり不可)。
+    const fleeBlockers: any[] = [];
+    if (e && (e.isBoss || e.isGuardBoss)) fleeBlockers.push(e);
+    if (battleState && Array.isArray(battleState.enemies)) {
+      battleState.enemies.forEach((en: any) => {
+        if (en && (en.isBoss || en.isGuardBoss) && en.hp > 0 && en !== e) fleeBlockers.push(en);
+      });
+    }
+    if (fleeBlockers.some((en: any) => !en.fleeableEvent)) {
       log('ボスからは にげられない！');
       await wait(1000);
       if (!battleState) return;

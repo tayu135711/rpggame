@@ -74,7 +74,7 @@ console.log('\n[1] 分身はボスの必殺技を使わない (第1周QAで修�
 console.log('\n[2] 魔法のフォークの使用回数は、使わなかったら返る (第1周QAで修正)');
 {
   const forkHandler = sliceBetween(commandsSrc, "if (btnMagicFork) {", "function queueAllOut");
-  check('フォークのキューに refund が付いている', /queueAction\(fighter, \(\) => executeMagicForkAttack\(fighter\), \{\s*refund:/.test(forkHandler));
+  check('フォークのキューに refund が付いている', /queueAction\(fighter, \(\) => executeMagicForkAttack\(fighter, lockedTarget\), \{\s*refund:/.test(forkHandler));
   check('refund は控えた戦闘の forkUsesRemaining を1戻す', /queuedBattle\.forkUsesRemaining\+\+/.test(forkHandler));
   check('refund 先は次の戦闘ではなくキュー時の戦闘(控えた battleState)', /const queuedBattle = battleState;/.test(forkHandler));
   check('アイテムと同じく、もどる/にげる/未実行で refund が呼ばれる仕組みがある',
@@ -287,7 +287,7 @@ console.log('\n[11] とくぎの数値が仕様通り (ドリフト防止・数�
   check('自然・みどりのまもり: 防御0.7・3ターン', /nature:\s*\{[^}]*defBuffMult: 0\.7, buffTurns: 3/.test(skillsBlock));
   check('闇・のろいのことば: 攻撃0.6・2ターン・命中85%', /dark:\s*\{[^}]*atkDebuffMult: 0\.6, debuffTurns: 2, hitRate: 0\.85/.test(skillsBlock));
   check('光・せいなるひかり: 全員復活55%', /light:\s*\{[^}]*revivePct: 0\.55, reviveAll: true/.test(skillsBlock));
-  check('おにぎりロードの攻撃力は58のまま(変更しない)', /const STAGE11_BOSS_ATK = 58;/.test(configSrc) && /const STAGE11_BOSS_HP\s+= 7150;/.test(configSrc));
+  check('おにぎりロードは HP6000・攻撃52 (2026/12/07 弱体化)', /const STAGE11_BOSS_ATK = 52;/.test(configSrc) && /const STAGE11_BOSS_HP\s+= 6000;/.test(configSrc));
   check('とくぎの基礎威力ボーナスは1.3(攻撃技だけ)', /const SKILL_ATTACK_POWER_BONUS = 1\.3;/.test(configSrc) && /\* SKILL_ATTACK_POWER_BONUS/.test(commandsSrc));
   check('全体攻撃の平均は「合計÷人数」で出す', /Math\.round\(totalDmg \/ targetCount\)/.test(sceneSrc));
 }
@@ -310,7 +310,10 @@ console.log('\n[12] 二重実行・連打のガード');
   // 2026/12/04 修正(全面点検): 逃走判定が「ねらっている敵」から「生存中の全敵」に広がった
   // (召喚・分身経由でボス戦から逃げられた穴の修正)。条件の形が変わったため正規表現を追随させる。
   // 2026/12/04 修正(判断バッチ): 衛兵ボス(isGuardBoss)も逃走不可に統一したため、再度追随。
-  check('にげるはボスからはできない', /if \(e\.isBoss \|\| e\.isGuardBoss \|\| \(battleState && Array\.isArray\(battleState\.enemies\)\s*&& battleState\.enemies\.some\(\(en: any\) => en && \(en\.isBoss \|\| en\.isGuardBoss\) && en\.hp > 0\)\)\) \{\s*log\('ボスからは にげられない！'\)/.test(commandsSrc));
+  // 2026/12/07 修正(ステージ2もち兵隊): fleeableEvent の衛兵ボスだけは逃走できるようになった。
+  // 生存中のボス級を fleeBlockers に集め、fleeableEvent でないものが1体でもいれば逃走不可、の形に追随。
+  check('にげるはボスからはできない', /const fleeBlockers: any\[\] = \[\];[\s\S]*?if \(fleeBlockers\.some\(\(en: any\) => !en\.fleeableEvent\)\) \{\s*log\('ボスからは にげられない！'\)/.test(commandsSrc)
+    && /battleState\.enemies\.forEach\(\(en: any\) => \{\s*if \(en && \(en\.isBoss \|\| en\.isGuardBoss\) && en\.hp > 0 && en !== e\) fleeBlockers\.push\(en\);/.test(commandsSrc));
   // 2026/12/04 追加(判断バッチ): fleeResistance=1(タケオ・ミミック等)は逃走完全耐性。
   // 下限クランプ(最低4%)を適用せず成功率0にすること。通常の敵は従来どおりクランプする。
   check('逃走完全耐性(fleeResistance=1)はクランプせず成功率0', /runChance = \(rawFleeResistance >= 1\)\s*\?\s*0\s*:\s*Math\.max\(0\.04, Math\.min\(0\.88, runChance\)\)/.test(commandsSrc));
@@ -319,8 +322,8 @@ console.log('\n[12] 二重実行・連打のガード');
   // 逃走不可の対象に含めない。ボス判定の条件に isTrainerBattle が混ざっていないことを守る。
   check('トレーナー戦は逃走不可の対象に含めない', !/isTrainerBattle/.test(sliceBetween(commandsSrc, 'ボスからは絶対に逃げられない', 'turnQueue')));
   // 2026/12/04 追加(判断バッチ): 「もういっかい！」保険の再挑戦では あまい香り を再消費しない
-  check('捕獲の保険リトライは専用フラグで呼ばれる', /await executeCapture\(true\)/.test(commandsSrc)
-    && /async function executeCapture\(isInsuranceRetry: boolean = false\)/.test(commandsSrc));
+  check('捕獲の保険リトライは専用フラグで呼ばれる', /await executeCapture\(true, e\)/.test(commandsSrc)
+    && /async function executeCapture\(isInsuranceRetry: boolean = false, lockedTarget: BattleEnemy \| null = null\)/.test(commandsSrc));
   check('あまい香りは保険リトライでは消費しない', /if \(!isInsuranceRetry && typeof consumables !== 'undefined' && consumables\.sweetScent > 0\)/.test(commandsSrc));
   check('捕獲は1戦闘の回数制限があり、実行時に減る', /captureUsesLeft = Math\.max\(0, captureUsesLeft - 1\)/.test(commandsSrc));
 }

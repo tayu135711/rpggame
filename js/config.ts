@@ -1967,11 +1967,11 @@ const CAPTURE_LEVEL_BOSS_BONUS   = 11; // 2026/09/13 修正: 「もっと強く�
 /**
  * 番号が大きい特別ステージ(イベント)の「強さの目安」。値は、通常ステージの何番相当のレベルにするか。
  * 敵のレベルは「1 + 5 × (ステージ番号 − 1)」で決まるため、番号をそのまま使うと 101 で Lv500 になってしまう。
- * 99 = 実りのオアシスの島(踏みつけ)、101 = 難破船(本物の戦闘)。(2026/11/21 追加)
+ * 101 = 難破船(本物の戦闘)。(2026/11/21 追加。99=実りのオアシスは2026/12/07に削除)
  */
-const STAGE_LEVEL_ALIAS: Record<number, number> = { 99: 9, 101: 9, 102: 11, 103: 8, 104: 12 };
+const STAGE_LEVEL_ALIAS: Record<number, number> = { 101: 9, 102: 11, 103: 8, 104: 12 };
 /** イベントなどのステージ名(STAGES に載っていない番号の表示用) */
-const EVENT_STAGE_NAMES: Record<number, string> = { 99: '実りのオアシス', 101: 'カビた難破船', 102: '忘れられた倉庫', 103: 'おかし工房の市場', 104: '星くず宇宙ステーション' };
+const EVENT_STAGE_NAMES: Record<number, string> = { 101: 'カビた難破船', 102: '忘れられた倉庫', 103: 'おかし工房の市場', 104: '星くず宇宙ステーション' };
 /** 図鑑などで「出現:◯◯」と出す時の名前。番号が100以上は「イベント」 */
 function formatStageLabel(stageNo: number): string {
   return stageNo >= 100 ? 'イベント' : `ステージ${stageNo}`;
@@ -2107,13 +2107,13 @@ window.validateStageVisualProfiles = validateStageVisualProfiles;
  * 式の基準値は敵レベル・捕獲レベル(calcCaptureLevel)と共有のため変更せず、
  * 表示する推奨Lvだけを「普通に遊んで届く目安」に合わせる。敵の数値・経験値・
  * 解放条件・報酬には使われない表示専用の値。キーはメインのステージ番号で、
- * イベント(99・101〜104)は相当ステージの式のまま(実レベル帯と一致させる)。
+ * イベント(101〜104)は相当ステージの式のまま(実レベル帯と一致させる)。
  * 実測は料理未使用・序盤は連携未使用のドライバーのため、突破Lvから少し割り引いた。
  */
 const STAGE_RECOMMENDED_LV_DISPLAY: Record<number, number> = {
   3: 15,  // 式11: 平均12.3でマスクメロン将軍に4回全滅、平均17で突破
   6: 28,  // 式26: 推奨どおりでもうに大王に4回全滅、平均31+復活薬で突破
-  11: 61, // 式51: おにぎりロード(HP7150)に5回全滅、主人公62前後で撃破
+  11: 58, // 式51: おにぎりロード(旧HP7150)に5回全滅し主人公62前後で撃破。2026/12/07に弱体化(HP6000・攻撃52)したため目安を58へ
   17: 87, // 式81: 栄養連携と回復薬の在庫が前提、料理未使用で主人公90・5回目に勝利
 };
 
@@ -2127,7 +2127,7 @@ const STAGE_RECOMMENDED_LV_DISPLAY: Record<number, number> = {
  * @returns {{recommended:number, minLv:number, maxLv:number}}
  */
 function getStageLevelInfo(stageNo: number): { recommended: number; minLv: number; maxLv: number } {
-  const stage    = (typeof stageNo === 'number' && stageNo >= 1) ? (STAGE_LEVEL_ALIAS[stageNo] ?? stageNo) : 1; // 2026/11/21: イベントの番号(99・101・102)は通常ステージ相当に読み替える
+  const stage    = (typeof stageNo === 'number' && stageNo >= 1) ? (STAGE_LEVEL_ALIAS[stageNo] ?? stageNo) : 1; // 2026/11/21: イベントの番号(101・102)は通常ステージ相当に読み替える
   const base     = CAPTURE_LEVEL_BASE_STAGE1 + CAPTURE_LEVEL_PER_STAGE * (stage - 1);
   const bossBase = base + CAPTURE_LEVEL_BOSS_BONUS;
   const displayRecommended = (typeof stageNo === 'number') ? STAGE_RECOMMENDED_LV_DISPLAY[stageNo] : undefined;
@@ -2155,8 +2155,10 @@ const STAGE11_LIGHT_OFFERINGS      = 6;              // マップに配置する
 // 2026/08/17修正: 全ボスHP-45%調整に合わせて13000→7150に比例縮小。
 // 2026/12/03修正(dw): BOSS_HP_MULT は今は 7(旧コメントの15倍は古い)。マロンライダーも
 // baseHp 540→420 になったため、7150 が最強格の序列はそのまま。
-const STAGE11_BOSS_HP  = 7150;
-const STAGE11_BOSS_ATK = 58;
+// 2026/12/07修正: 実機通しで「勝てない」との声を受け、HP7150→6000・攻撃58→52に弱体化。
+// 歴代最強の序列(カニロード5100超え)は保つ。仲間化時の基準値(captureBaseHp)は不変。
+const STAGE11_BOSS_HP  = 6000;
+const STAGE11_BOSS_ATK = 52;
 
 /**
  * ステージ12(不気味な森) — 迷路自動生成をやめた「手作りダンジョン」の第一弾
@@ -2521,7 +2523,7 @@ const EX_STAGES_NEEDED_FOR_STAGE11 = 7;
  * 遊びの要素が多くなりすぎたので、まず「消す」のではなく「隠す」ことで整理する。
  * データ(セーブ・ステージ定義・コード)は残るので、true に戻せばそのまま復活する。
  *   exStages    : EXステージ(証の祭壇・エクストラのタブ・証の表示)
- *   eventStages : イベント(実りのオアシス島・星くず宇宙ステーション)
+ *   eventStages : イベント(カビた難破船・星くず宇宙ステーションなど101〜104)
  *   sailing     : 船移動(船で海を巡る層。OFFにすると発見ゲートも含めて全て従来フローに戻る)
  * EXを隠している間は、ステージ11(最終決戦)の解放条件を「EXを7つクリア」から
  * 「ステージ9クリア(=ステージ10が開いた時点)」に付け替える(reconcileFeatureFlagUnlocks)。
@@ -2666,7 +2668,11 @@ const STAGE_MOB_TYPE_IDX: Record<number, number[]> = {
   2: [6, 7, 8],
   3: [10, 11, 12],
   4: [14],
-  5: [16],
+  // 2026/12/07 変更(ステージ5の敵刷新): 旧プールは水しぶきの分身1種だけで単調だったため、
+  // 海と精霊の修行の場に合う既存種族を加えた。先頭は目玉の水しぶきの分身(トレーナーの
+  // パーティも先頭順に取る)。プール平均は HP79.2/攻撃14.7 で旧(80/15)とほぼ同じ帯。
+  // フィールド出現の重み付けは maze-stage5.ts の STAGE5_ENEMY_POOL 側で付ける。
+  5: [16, 12, 14, 18, 22, 10],
   6: [18, 19, 20, 21, 22],
   7: [24, 25, 26, 27, 28],
   8: [30, 31, 32, 33, 34],
@@ -2692,7 +2698,7 @@ const STAGE_MOB_TYPE_IDX: Record<number, number[]> = {
   16: [49, 50],
   // 2026/12/04 追加(eb): ステージ17(最終決戦の間)。カビの仲間3種(101の難破船と同じ顔ぶれ)+腐った食べ物2種
   17: [56, 57, 58, 69, 70],
-  // 2026/11/21 追加: イベント「実りのオアシス 第1章」の難破船(ステージ番号101。STAGES には載せない特別枠)
+  // 2026/11/21 追加: イベント第1章の難破船(ステージ番号101。STAGES には載せない特別枠)
   101: [56, 57, 58],
   // 第2章「忘れられた倉庫」(ステージ番号102)
   102: [61, 62, 63],

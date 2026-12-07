@@ -438,7 +438,7 @@ function updateStage7HeatGauge(): void {
       gaugeEl.style.background = 'var(--green)';
     } else if (worstTier === 1) {
       gaugeEl.textContent = '熱で 傷みが はやまってる かも……';
-      gaugeEl.style.background = '#e0a83a';
+      gaugeEl.style.background = '#a06600'; // 2026/12/07: 白文字で4.5:1を満たすよう暗くした (旧#e0a83a は約2.2:1)
     } else {
       gaugeEl.textContent = '早く 島に もどらないと……！';
       gaugeEl.style.background = 'var(--red)';

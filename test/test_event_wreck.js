@@ -80,7 +80,8 @@ for (const key of ['stage101FloorIntro', 'stage101BossIntro', 'stage101BossVicto
 console.log('\n[レベルが暴走しない]');
 {
   const alias = eval('(' + config.match(/const STAGE_LEVEL_ALIAS[^=]*=\s*(\{[^}]*\})/)[1] + ')');
-  check('STAGE_LEVEL_ALIAS で 101 と 99 はステージ9相当', alias[101] === 9 && alias[99] === 9, JSON.stringify(alias));
+  // 2026/12/07 オアシス削除: 99 の読み替えは無い
+  check('STAGE_LEVEL_ALIAS で 101 はステージ9相当・99は無い', alias[101] === 9 && alias[99] === undefined, JSON.stringify(alias));
   const ctx = { STAGE_LEVEL_ALIAS: alias, CAPTURE_LEVEL_BASE_STAGE1: 1, CAPTURE_LEVEL_PER_STAGE: 5, CAPTURE_LEVEL_BOSS_BONUS: 11, MAX_LEVEL: 100, Math, window: {} };
   vm.createContext(ctx);
   vm.runInContext(strip(sliceFn(config, 'calcCaptureLevel')) + '\n' + strip(sliceFn(read('js/maze-generate.ts'), 'rollDisplayLevelForStage')), ctx);
@@ -153,12 +154,16 @@ console.log('\n[ブルーチーズの精と戦闘後の流れ]');
   check('麹の精の仲間入りは今までどおり(別の記録)', ctx.pendingRecruits.length === 2 && ctx.pendingRecruits[1].fighter.name === '麹の精' && ctx.openedChestIds.has('stage16-koji-joined'));
 }
 
-console.log('\n[島の入口・戦闘後のつなぎ込み]');
-check('船長の影を倒すと(初回)難破船が現れる', eventSrc.includes('if (firstClear && (window as any).scene) buildEventWreck((window as any).scene);'));
-check('影を倒したことがあれば、島に入った時から難破船がある', eventSrc.includes('if (eventGardenProgress.bossCleared && eventBuildingUnlocked(101)) buildEventWreck(scene);'));
-check('難破船の近くで Z/Enter を押すと入口の操作になる', eventSrc.includes("target = 'wreck';") && eventSrc.includes('enterEventWreck();'));
-check('乗りこむと、島を出て(島のメニューは開かず)迷路101が始まる',
-  /function enterEventWreck[\s\S]*leaveEventGardenStage\(false\);[\s\S]*setupStage101Floor1/.test(eventSrc) && eventSrc.includes('toIsland && typeof (window as any).openIslandOverlay'));
+console.log('\n[入口・戦闘後のつなぎ込み]');
+// 2026/12/07 オアシス削除: 入口はステージ選択のイベントタブからの直接出発。
+// 旧ハブ(船長の影→難破船出現)は廃止し、bossCleared は101解放保護のためだけに読む。
+const islandStageSrc2 = read('js/island-stage.ts');
+check('オアシスのハブ入口(影・難破船出現・乗りこみ)が残っていない',
+  !eventSrc.includes('buildEventWreck') && !eventSrc.includes('enterEventWreck') && !eventSrc.includes("target = 'wreck'"));
+check('101の解放保護: ステージ9クリア/旧影撃破/難破船クリアのいずれかで開く',
+  islandStageSrc2.includes('return cleared(9) || !!(garden && (garden.bossCleared || (garden.wreckClears || 0) >= 1));'));
+check('イベント出発は解放チェックを通る',
+  islandStageSrc2.includes('isEventStageUnlocked(selectedEventStageNo)') && islandStageSrc2.includes('commitStageEntryDeparture'));
 check('難破船のクリア回数が、保存・読み込みの両方に入る',
   eventSrc.includes('wreckClears: Math.max(0, Math.floor(eventGardenProgress.wreckClears || 0))') && eventSrc.includes('wreckClears: Math.max(0, Math.floor(Number(raw.wreckClears) || 0))'));
 check('旧セーブ(難破船の項目が無い)でも 0 から始まる', eventSrc.includes('Number(raw.wreckClears) || 0') && eventSrc.includes('Array.isArray(raw.claimedWreckMilestones)'));

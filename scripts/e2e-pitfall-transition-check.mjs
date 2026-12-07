@@ -214,6 +214,7 @@ try {
         const drainDialogue = async (budgetMs) => {
           const t0 = Date.now();
           while (Date.now() - t0 < budgetMs) {
+            clearEnemies();
             const notice = document.getElementById('daily-notice-modal');
             if (notice && notice.classList.contains('show')) { document.getElementById('btn-daily-notice-ok')?.click(); await sleep(250); continue; }
             const lb = document.getElementById('btn-login-bonus-close');
@@ -233,13 +234,19 @@ try {
         };
         const t0 = Date.now();
         while (Date.now() - t0 < 480000) {
-          if (G('currentStageNo') === n && window.player) { clearEnemies(); return true; }
+          if (G('currentStageNo') === n && window.player) {
+            clearEnemies();
+            // 残ったオーバーレイがあるとフィールド更新が止まるため掃除する
+            if (typeof window.closeAllVisibleOverlays === 'function') window.closeAllVisibleOverlays();
+            return true;
+          }
           if (G('islandPlayer')) {
             try { closeIslandOverlay(); } catch (e) {}
             try { reloadCurrentStage(n); } catch (e) {}
             await sleep(2500);
             await drainDialogue(60000);
             clearEnemies();
+            if (typeof window.closeAllVisibleOverlays === 'function') window.closeAllVisibleOverlays();
             continue;
           }
           await sleep(500);
@@ -308,6 +315,11 @@ try {
         pl.position.set(p.x, 0, p.z);
         const readState = () => {
           const cs = G('chests');
+          const vis = [];
+          document.querySelectorAll('.modal-overlay, [id$="-screen"], [id$="-modal"]').forEach((el) => {
+            const e = el;
+            if (e.style.display === 'flex' || e.style.display === 'block' || e.classList.contains('show')) vis.push(e.id || e.className);
+          });
           return {
             floor2Calls: window.__pitfallFloor2Calls || 0,
             toasts: window.__pitfallToasts || [],
@@ -315,6 +327,11 @@ try {
             distFromStart: Math.hypot(pl.position.x - startX, pl.position.z - startZ),
             falling: window.surprisePitfallFalling === true,
             dlg: G('dialogueOpen') === true,
+            battle: !!G('battleState'),
+            overlay: typeof window.isAnyOverlayVisible === 'function' ? window.isAnyOverlayVisible() : null,
+            mapMode: G('currentMapMode'),
+            islandDisplay: document.getElementById('island-overlay')?.style.display,
+            visOverlays: vis.slice(0, 8),
             treasure: Array.isArray(cs)
               ? cs.filter((c) => c && c.id && String(c.id).includes('pitfall-treasure')).map((c) => ({ id: c.id, x: c.mesh ? c.mesh.position.x : c.x, z: c.mesh ? c.mesh.position.z : c.z }))
               : [],
@@ -326,7 +343,11 @@ try {
           state = readState();
           if (state.floor2Calls > 0) break;
           if (!state.falling && state.toasts.some((t) => t.includes('ふりだし') || t.includes('おちた'))) break;
-          if (!state.falling && state.dlg) await drainDialogue(30000);
+          if (!state.falling) {
+            const es = G('enemies'); if (Array.isArray(es)) es.length = 0;
+            if (state.overlay && typeof window.closeAllVisibleOverlays === 'function') window.closeAllVisibleOverlays();
+            if (state.dlg) await drainDialogue(30000);
+          }
           await sleep(250);
         }
         await sleep(800);
@@ -388,11 +409,16 @@ try {
       while (Date.now() - t0 < 240000) {
         calls = window.__stairsFloor2Calls || 0;
         if (calls > 0) break;
+        const es = G('enemies'); if (Array.isArray(es)) es.length = 0;
         if (G('confirmDialogOpen') === true) document.getElementById('btn-generic-confirm-yes')?.click();
-        else if (G('dialogueOpen') === true) await drainDialogue(30000);
+        else {
+          if (typeof window.isAnyOverlayVisible === 'function' && window.isAnyOverlayVisible()
+            && typeof window.closeAllVisibleOverlays === 'function') window.closeAllVisibleOverlays();
+          if (G('dialogueOpen') === true) await drainDialogue(30000);
+        }
         await sleep(250);
       }
-      return { gate, calls };
+      return { gate, calls, battle: !!G('battleState'), overlay: typeof window.isAnyOverlayVisible === 'function' ? window.isAnyOverlayVisible() : null };
     }).catch((e) => ({ gate: null, calls: 0, error: String(e).slice(0, 160) }));
     check('ステージ2: 階段ゲートがある', !!stairs.gate && stairs.gate.kind === 'stairs', JSON.stringify(stairs.gate));
     check('ステージ2: 階段で2かいへ上がる', stairs.calls > 0, 'calls=' + stairs.calls + (stairs.error ? ' ' + stairs.error : ''));

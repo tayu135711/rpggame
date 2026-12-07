@@ -265,23 +265,47 @@ async function openStageSelectAndDepart(page) {
 }
 
 async function openChart(page) {
+  await drainDialogue(page);
   await safeEval(page, () => { if (typeof window.openSeaChart === 'function') window.openSeaChart(); });
   await waitVisible(page, '#sea-chart-canvas', 60000);
   await sleep(800);
 }
 
+async function drainDialogue(page, timeoutMs = 30000) {
+  const t0 = Date.now();
+  for (;;) {
+    const dlg = await safeEval(page, () => typeof dialogueOpen !== 'undefined' ? dialogueOpen : false).catch(() => false);
+    if (!dlg) return;
+    if (Date.now() - t0 > timeoutMs) return;
+    await safeEval(page, () => { if (typeof window.advanceDialogue === 'function') window.advanceDialogue(); }).catch(() => {});
+    await sleep(150);
+  }
+}
+
 async function tapChartMarker(page, kind, stageNo) {
-  const pt = await safeEval(page, ([k, no]) => {
-    const canvas = document.getElementById('sea-chart-canvas');
-    const markers = window.getSailChartMarkers ? window.getSailChartMarkers() : [];
-    const m = markers.find(mm => mm.kind === k && (k === 'home' || mm.stageNo === no));
-    if (!canvas || !m) return null;
-    const r = canvas.getBoundingClientRect();
-    return { x: r.left + m.x, y: r.top + m.y, name: m.name, visited: m.visited };
-  }, [kind, stageNo]);
-  if (!pt) throw new Error(`海図マーカーが見つからない: ${kind}/${stageNo}`);
-  await page.mouse.click(pt.x, pt.y);
-  await sleep(600);
+  // 会話ボックスが残っていると海図のタップが吸われることがあるため、
+  // 会話を送り切ってからタップし、行き先が選ばれるまで数回試す
+  let pt = null;
+  for (let attempt = 0; attempt < 4; attempt++) {
+    await drainDialogue(page);
+    pt = await safeEval(page, ([k, no]) => {
+      const canvas = document.getElementById('sea-chart-canvas');
+      const markers = window.getSailChartMarkers ? window.getSailChartMarkers() : [];
+      const m = markers.find(mm => mm.kind === k && (k === 'home' || mm.stageNo === no));
+      if (!canvas || !m) return null;
+      const r = canvas.getBoundingClientRect();
+      return { x: r.left + m.x, y: r.top + m.y, name: m.name, visited: m.visited };
+    }, [kind, stageNo]);
+    if (!pt) throw new Error(`海図マーカーが見つからない: ${kind}/${stageNo}`);
+    await page.mouse.click(pt.x, pt.y);
+    await sleep(600);
+    const target = await safeEval(page, () => window.getSailChartTarget ? window.getSailChartTarget() : null).catch(() => null);
+    const wantStage = kind === 'home' ? 0 : stageNo;
+    const hit = !!target && target.stageNo === wantStage && (kind === 'gate' ? target.kind === 'gate' : target.kind === 'port');
+    if (hit) return pt;
+    console.log(`  [海図タップ再試行 ${attempt + 1}] target=${JSON.stringify(target)} pt=${JSON.stringify(pt)}`);
+    await sleep(800);
+  }
   return pt;
 }
 
@@ -424,9 +448,9 @@ async function runFlow(viewport, tag) {
     if (prompt4) await confirmNo(page);
     await sleep(500);
 
-    // 7) 未発見の港 (ステージ4) は直接移動できない
+    // 7) 未発見の港 (ステージ9: クリア記録が無く発見扱いにならない) は直接移動できない
     await openChart(page);
-    await tapChartMarker(page, 'port', 4);
+    await tapChartMarker(page, 'port', 9);
     const foot4 = await chartFooterState(page);
     record(`${tag}-unvisited-no-fasttravel`, !foot4.fastShown && foot4.label.includes('直接移動できない'),
       `ボタン表示=${foot4.fastShown} ラベル=${foot4.label}`);

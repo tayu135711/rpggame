@@ -2,7 +2,8 @@
  * e2e-loading-screen.mjs — ロード画面の見直し検証 (2026/12/07)
  * 確認すること:
  *  - 起動画面(スプラッシュ)に豆知識カードと景色が出て、表示時間が約2.6秒ある
- *  - 遷移ロード(battle/stairs/start/stage)が最低表示時間ぶん表示される
+ *  - 実際のステージ入場(ステージ選択→出発する→ロード画面)で行き先と最低表示を実測する
+ *  - 遷移ロード(battle/stairs/start/cooking)が最低表示時間ぶん表示される
  *  - 行き先表示と状況別の豆知識が出る(未発見は「？？？」)
  *  - 進捗バーが非表示開始時に 100% になる
  *  - 最低表示中のタップで二重遷移しない(表示状態が保たれる)
@@ -77,42 +78,107 @@ async function runViewport(browser, name, viewport, isMobile) {
   await page.waitForSelector('#title-tap-start', { state: 'visible', timeout: 120000 });
   const bootMs = Date.now() - bootStart;
   check('起動画面は約2.6秒以上表示される(スキップなし)', bootMs >= 2500, `${bootMs}ms`);
+  console.log(`  [実測] 起動スプラッシュ表示時間: ${bootMs}ms`);
 
-  // タイトル→ゲーム開始(つづきから/はじめから)。セーブが無ければ新規で島へ。
+  // タイトルから島へ。見た目選択〜漂着演出は検証対象外のため、島を開くところまで
+  // 直接セットアップする(ステージ入場そのものは実UIを通す)。
   await page.tap('#title-tap-start').catch(() => page.click('#title-tap-start'));
-  await page.waitForTimeout(600);
-  const continueVisible = await page.evaluate(() => {
-    const el = document.getElementById('btn-title-continue');
-    return !!el && getComputedStyle(el).opacity !== '0' && !el.disabled;
-  });
-  await page.click(continueVisible ? '#btn-title-continue' : '#btn-title-new');
-  await page.waitForTimeout(1500);
-  // 見た目選択などが出たら閉じる
+  await page.waitForSelector('#btn-title-new', { state: 'visible', timeout: 60000 });
   await page.evaluate(() => {
-    document.querySelectorAll('.modal-overlay').forEach((el) => {
-      if (el.style.display === 'flex') {
-        const btn = el.querySelector('button');
-        if (btn) btn.click();
-      }
-    });
+    storyFlags.seenTakeoIslandTutorial = true;
+    storyFlags.metTakeo = true;
+    storyFlags.drawnFirstAlly = true;
+    storyFlags.departureCutsceneSeen = true; // 出発演出をスキップ可能にする
+    if (typeof party !== 'undefined' && party.length === 0 && typeof deserializeMonster === 'function') {
+      const t = ENEMY_TYPES.find((x) => x && x.name);
+      const m = deserializeMonster({ typeName: t.name, hp: 60, maxHp: 60, atk: 12, level: 5, exp: 0, rarity: 3, mp: 30, maxMp: 30, evolved: false, freshnessElapsedMs: 0, equips: { '頭': null, '服': null, '足': null } }, () => null);
+      if (m) party.push(m);
+    }
+    saveGame(false);
+    if (typeof closeTitleScreen === 'function') closeTitleScreen();
+    if (typeof openIslandOverlay === 'function') openIslandOverlay();
+    try { islandTutorialWaypoints = null; } catch (e) { /* noop */ }
+    try { islandTutorialAwaitingDialogue = false; } catch (e) { /* noop */ }
   });
+  await page.waitForTimeout(1200);
+  await page.evaluate(() => {
+    document.getElementById('btn-login-bonus-close')?.click();
+    document.querySelector('#daily-notice-box .modal-close-x')?.click();
+  });
+  await page.waitForTimeout(600);
+
+  /* ===== 実際のステージ入場: ステージ選択 → 出発する → ロード画面 ===== */
+  await page.evaluate(() => { openStageSelectScreen(); });
   await page.waitForTimeout(1000);
+  await page.evaluate(() => {
+    const item = [...document.querySelectorAll('#stage-select-screen .stage-list-item')]
+      .find((el) => (el.querySelector('.stage-item-text')?.textContent || '').trim().startsWith('1.'));
+    item?.click();
+  });
+  await page.waitForTimeout(800);
+  // ロード画面の表示開始・終了をページ側で精密に記録する
+  await page.evaluate(() => {
+    const screen = document.getElementById('scene-transition-screen');
+    window.__loadingProbe = { start: 0, end: 0, title: '', tipTitle: '', tipBody: '' };
+    const iv = setInterval(() => {
+      const p = window.__loadingProbe;
+      if (!p.start && screen.classList.contains('is-active')) {
+        p.start = performance.now();
+        p.title = document.getElementById('scene-transition-title')?.textContent ?? '';
+        p.tipTitle = document.getElementById('scene-transition-tip-title')?.textContent ?? '';
+        p.tipBody = document.getElementById('scene-transition-caption')?.textContent ?? '';
+      } else if (p.start && !p.end && !screen.classList.contains('is-active')) {
+        p.end = performance.now();
+        clearInterval(iv);
+      }
+    }, 10);
+  });
+  await page.evaluate(() => document.getElementById('btn-depart')?.click());
+  await page.waitForTimeout(700);
+  // 出発演出は見たことになっているのでタップでスキップし、ロード画面へ進める
+  await page.mouse.click(viewport.width / 2, viewport.height / 2).catch(() => {});
+  let probe = null;
+  for (let i = 0; i < 120; i++) {
+    probe = await page.evaluate(() => window.__loadingProbe).catch(() => null);
+    if (probe && probe.start) break;
+    await page.waitForTimeout(250);
+  }
+  check('ステージ入場でロード画面が出る', !!(probe && probe.start), JSON.stringify(probe));
+  if (probe && probe.start) {
+    await page.waitForTimeout(600);
+    await page.screenshot({ path: path.join(outDir, `${name}-02-stage-entry-loading.png`) });
+    for (let i = 0; i < 120; i++) {
+      probe = await page.evaluate(() => window.__loadingProbe).catch(() => null);
+      if (probe && probe.end) break;
+      await page.waitForTimeout(250);
+    }
+    const entryMs = probe && probe.end ? probe.end - probe.start : 0;
+    check('ステージ入場ロードは最低表示(2600ms)ぶん表示される', entryMs >= 2500, `${Math.round(entryMs)}ms`);
+    check('ステージ入場ロードの行き先はステージ名', (probe?.title || '').includes('ケーキのしま'), probe?.title);
+    check('ステージ入場ロードに豆知識が出る', !!(probe?.tipBody || probe?.tipTitle), `${probe?.tipTitle}/${probe?.tipBody}`);
+    console.log(`  [実測] ステージ入場ロード表示時間: ${Math.round(entryMs)}ms / 行き先「${probe?.title}」/ 豆知識「${probe?.tipTitle}」`);
+  }
+  await page.waitForTimeout(800);
+  const inStage = await page.evaluate(() => typeof currentStageNo === 'number' && currentStageNo === 1 && !!player).catch(() => false);
+  check('ロード画面のあとステージ1に入っている', inStage);
+  await page.screenshot({ path: path.join(outDir, `${name}-03-stage1.png`) });
 
   // battle: 行き先=ステージ名、豆知識=種族/栄養、最低2600ms
   const battle = await measureLoading(page, 'battle',
     { destination: 'ケーキのしま', tipContext: { kind: 'battle', species: ['チョコドロップ'] } }, 2600);
-  await page.screenshot({ path: path.join(outDir, `${name}-02-after-battle-loading.png`) });
+  await page.screenshot({ path: path.join(outDir, `${name}-04-after-battle-loading.png`) });
   check('battle ロードは最低表示(2600ms)ぶん表示される', battle.totalMs >= 2500, `${Math.round(battle.totalMs)}ms`);
   check('battle ロードに行き先が出る', battle.destination.includes('ケーキのしま'), battle.destination);
   check('battle ロードの豆知識は種族のもの', battle.tipBody.includes('チョコ') || battle.tipTitle.includes('チョコ'), `${battle.tipTitle}/${battle.tipBody}`);
   check('battle ロードのバーは最後に 100%', battle.barWidth === '100%', battle.barWidth);
+  console.log(`  [実測] battle ロード表示時間: ${Math.round(battle.totalMs)}ms`);
 
   // 表示中のスクリーンショット(最低表示の途中で撮る)
   await page.evaluate(() => {
     window.showTransitionLoading('battle', { destination: 'ケーキのしま', tipContext: { kind: 'battle', species: ['チョコドロップ'] } });
   });
   await page.waitForTimeout(900);
-  await page.screenshot({ path: path.join(outDir, `${name}-03-battle-loading.png`) });
+  await page.screenshot({ path: path.join(outDir, `${name}-05-battle-loading.png`) });
   const midState = await page.evaluate(() => ({
     visible: window.isTransitionLoadingVisible(),
     overlay: window.isAnyOverlayVisible(),
@@ -135,12 +201,16 @@ async function runViewport(browser, name, viewport, isMobile) {
   check('海の文脈では魚・魚介の豆知識が出る',
     /魚|ビブリオ|菌/.test(stage.tipTitle + stage.tipBody), `${stage.tipTitle}/${stage.tipBody}`);
 
+  console.log(`  [実測] stage(海) ロード表示時間: ${Math.round(stage.totalMs)}ms`);
+
   // stairs / start の最低表示
   const stairs = await measureLoading(page, 'stairs',
     { destination: 'ケーキのしま', tipContext: { kind: 'stairs', species: ['チョコドロップ'] } }, 2600);
   check('stairs ロードは最低表示(2600ms)ぶん表示される', stairs.totalMs >= 2500, `${Math.round(stairs.totalMs)}ms`);
+  console.log(`  [実測] stairs ロード表示時間: ${Math.round(stairs.totalMs)}ms`);
   const start = await measureLoading(page, 'start', undefined, 2600);
   check('start ロードは最低表示(2600ms)ぶん表示される', start.totalMs >= 2500, `${Math.round(start.totalMs)}ms`);
+  console.log(`  [実測] start ロード表示時間: ${Math.round(start.totalMs)}ms`);
 
   // cooking の文脈
   const cooking = await measureLoading(page, 'cooking', { tipContext: { kind: 'cooking' } }, 2600);

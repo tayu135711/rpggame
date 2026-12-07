@@ -8222,7 +8222,7 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   padding: 8px 28px;
   color: var(--white);
   /* 2026/12/07: 技の色が明るくても白文字が4.5:1を超えるよう、地を黒寄りに落とす (明るい黄でも約4.9:1) */
-  background: linear-gradient(100deg, color-mix(in srgb, var(--skill-color) 45%, #000), color-mix(in srgb, var(--skill-color) 50%, #000) 50%, color-mix(in srgb, var(--skill-color) 45%, #000));
+  background: linear-gradient(100deg, color-mix(in srgb, var(--skill-color) 45%, rgb(0,0,0)), color-mix(in srgb, var(--skill-color) 50%, rgb(0,0,0)) 50%, color-mix(in srgb, var(--skill-color) 45%, rgb(0,0,0)));
   border: 3px solid var(--ink);
   box-shadow: 4px 4px 0 rgba(0,0,0,0.35), 0 0 22px var(--skill-color);
   letter-spacing: 1px;
@@ -8457,6 +8457,119 @@ body:has(#battle-overlay[style*="flex"]) #toast {
 }
 #skill-cutin.boss.phase2 #skill-cutin-bar {
   background: linear-gradient(260deg, var(--c-red-900), var(--c-amber-300) 55%, var(--c-red-600) 85%);
+}
+
+/* =========================================================
+   演出: トレーナー戦の開始演出 (2026/12/07 追加)
+   トレーナー戦の開始時に、トレーナーのアイコンと名前、
+   大きな「バトル！」を短く出す全画面演出。必殺技カットインと
+   同じ作法(斜めの帯+丸い顔アイコン+ポップ文字)で揃えた。
+   表示時間とタップ短縮は battle-ui.ts が管理する。
+   大きさは vmin 基準で、スマホ横持ち(844x390)でもPC(1280x720)でも
+   画面内に収まる。
+========================================================= */
+#trainer-battle-intro {
+  --trainer-color: var(--c-amber-200b);
+  position: fixed;
+  inset: 0;
+  z-index: calc(var(--z-hud) + 5); /* 戦闘画面(--z-screen)より前面、モーダル・トーストより背面 */
+  display: none;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(ellipse at center, rgba(20,15,20,0.55) 0%, rgba(20,15,20,0.82) 78%);
+  opacity: 0;
+  transition: opacity .18s ease;
+  overflow: hidden;
+}
+#trainer-battle-intro.show {
+  display: flex;
+  opacity: 1;
+}
+#trainer-battle-intro.leaving {
+  opacity: 0;
+}
+#trainer-battle-intro-band {
+  position: absolute;
+  left: -10%;
+  width: 120%;
+  top: 50%;
+  height: min(52vmin, 300px);
+  transform: translateY(-50%) skewY(-4deg);
+  background: linear-gradient(100deg, rgba(20,15,20,0.92), var(--trainer-color) 88%);
+  border-top: 3px solid var(--ink);
+  border-bottom: 3px solid var(--ink);
+  box-shadow: 0 4px 0 rgba(0,0,0,0.35), 0 0 30px var(--trainer-color);
+}
+#trainer-battle-intro.show #trainer-battle-intro-band {
+  animation: trainer-intro-band-slide .38s cubic-bezier(0.16, 0.9, 0.2, 1) forwards;
+}
+#trainer-battle-intro-main {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: min(1.6vmin, 10px);
+  padding: 12px;
+  text-align: center;
+}
+#trainer-battle-intro-art {
+  width: min(34vmin, 210px);
+  height: min(34vmin, 210px);
+  border-radius: 50%;
+  border: 5px solid var(--white);
+  box-shadow: 4px 4px 0 rgba(0,0,0,0.4), 0 0 22px var(--trainer-color);
+  background-color: var(--c-violet-950);
+  background-size: cover;
+  background-position: center 22%;
+}
+#trainer-battle-intro.show #trainer-battle-intro-art {
+  animation: trainer-intro-pop .34s cubic-bezier(0.2, 1.4, 0.3, 1) forwards;
+}
+#trainer-battle-intro-name {
+  font-family: 'Mochiy Pop One', sans-serif;
+  font-size: min(6vmin, 30px);
+  font-weight: 900;
+  color: var(--white);
+  letter-spacing: 2px;
+  text-shadow: 2px 2px 0 var(--ink), -1px -1px 0 var(--ink), 1px -1px 0 var(--ink), -1px 1px 0 var(--ink),
+               0 0 12px var(--trainer-color);
+}
+#trainer-battle-intro.show #trainer-battle-intro-name {
+  animation: trainer-intro-pop .34s cubic-bezier(0.2, 1.4, 0.3, 1) .06s backwards;
+}
+#trainer-battle-intro-call {
+  font-family: 'Mochiy Pop One', sans-serif;
+  font-size: min(15vmin, 84px);
+  font-weight: 900;
+  line-height: 1.05;
+  color: var(--white);
+  letter-spacing: 4px;
+  text-shadow: 4px 4px 0 var(--ink), -2px -2px 0 var(--ink), 2px -2px 0 var(--ink), -2px 2px 0 var(--ink),
+               0 0 24px var(--trainer-color);
+}
+#trainer-battle-intro.show #trainer-battle-intro-call {
+  animation: trainer-intro-pop .38s cubic-bezier(0.2, 1.5, 0.3, 1) .14s backwards;
+}
+#trainer-battle-intro-hint {
+  position: absolute;
+  bottom: max(10px, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 13px;
+  font-weight: 700;
+  color: rgba(255,255,255,0.85);
+  letter-spacing: 1px;
+  text-shadow: 1px 1px 0 var(--ink);
+  white-space: nowrap;
+}
+@keyframes trainer-intro-band-slide {
+  0%   { transform: translateY(-50%) skewY(-4deg) translateX(-105%); }
+  100% { transform: translateY(-50%) skewY(-4deg) translateX(0%); }
+}
+@keyframes trainer-intro-pop {
+  0%   { transform: scale(0.55); opacity: 0; }
+  60%  { transform: scale(1.08); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
 }
 
 @keyframes skill-cutin-fade {

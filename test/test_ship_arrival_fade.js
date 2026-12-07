@@ -229,14 +229,14 @@ const isClear = (env) => env.fadeEl.classList.contains('hidden');
     isClear(env) && env.globals.sailingActive === true && !env.calls.some((c) => c.startsWith('commit')));
 }
 {
-  // オアシス (99) は event として commit される
+  // 2026/12/07 オアシス削除: 99 は港として存在しないため入場は確定しない
   const env = makeEnv();
   env.ctx.sailLandAtPort({ stageNo: 99, name: '実りのオアシス' });
   env.flushRaf();
   env.runTimers(560);
   env.flushRaf();
-  check('上陸(オアシス): eventで入場し暗転が解除される',
-    env.calls.includes('commit:event:null') && env.calls.includes('setupGarden') && isClear(env),
+  check('上陸(削除済み99): 入場が確定せず暗転も残らない',
+    !env.calls.some((c) => c.startsWith('commit')) && !env.calls.includes('setupGarden') && isClear(env),
     env.calls.join('>'));
 }
 

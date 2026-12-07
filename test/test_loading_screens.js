@@ -365,7 +365,7 @@ if (loadingBlock) {
     setInterval: (fn, ms) => { intervalCalls.push(ms); return intervalCalls.length; },
     clearInterval: () => {},
     STAGES: [{ no: 1, name: 'ケーキのしま' }, { no: 11, name: '？？？' }],
-    EVENT_STAGE_NAMES: { 99: '実りのオアシス' },
+    EVENT_STAGE_NAMES: { 101: 'カビた難破船' },
     ENEMY_TYPES: [{ name: 'チョコドロップ' }, { name: 'バースデーケーキ王' }, { name: 'ドーナツリング' }],
     STAGE_MOB_TYPE_IDX: { 1: [0, 2] },
     STAGE_BOSS_TYPE_IDX: { 1: 1 },
@@ -472,9 +472,9 @@ if (loadingBlock) {
   const info11 = api.getStageLoadingInfo(11);
   check('getStageLoadingInfo は未発見ステージの名前を「？？？」にする',
     info11.name === '？？？');
-  const info99 = api.getStageLoadingInfo(99);
+  const info101 = api.getStageLoadingInfo(101);
   check('getStageLoadingInfo はイベントステージ名も返す',
-    info99.name === '実りのオアシス');
+    info101.name === 'カビた難破船');
 
   let rafCalled = false;
   api.afterTwoFrames(() => { rafCalled = true; });

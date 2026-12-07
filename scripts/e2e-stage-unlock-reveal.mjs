@@ -131,7 +131,17 @@ async function waitRevealModal(page, timeoutMs = 240000) {
         canvasShown: !!c && c.style.display !== 'none',
       };
     }).catch(() => ({ open: false, title: '', canvasShown: false }));
-    if (s.open) return s;
+    if (s.open) {
+      // 撮影が自動クローズ (5.2秒) に間に合わない環境のため、開いた直後に
+      // 自動クローズのタイマーだけ止めてから撮る (演出自体の挙動は変えない)
+      await page.evaluate(() => {
+        if (typeof sailRevealTimer !== 'undefined' && sailRevealTimer !== null) {
+          clearTimeout(sailRevealTimer);
+          sailRevealTimer = null;
+        }
+      }).catch(() => {});
+      return s;
+    }
     if (Date.now() - t0 > timeoutMs) {
       const diag = await safeEval(page, () => ({
         pending: typeof window.sailPendingStageReveals === 'function' ? window.sailPendingStageReveals() : 'n/a',
@@ -277,6 +287,7 @@ try {
   record('reveal-stage2', reveal2.title.includes('わがしのしまが解放されました'), `タイトル=「${reveal2.title}」 島描画=${reveal2.canvasShown}`);
   await sleep(800);
   await fastShot(page, path.join(OUT, 'pc-reveal-stage2.png'));
+  await closeReveal(page);
   // 高負荷では自動クローズ (5.2秒) に撮影が追いつかないことがあるため、
   // 残りの演出は「順に出て発表済みになる」ことをタイトル採取と記録で確かめる
   const seenTitles = [reveal2.title];
@@ -284,6 +295,11 @@ try {
   {
     const t0 = Date.now();
     for (;;) {
+      // 会話が演出を塞ぐため、残っていたら送る
+      await page.evaluate(() => {
+        if (typeof dialogueOpen !== 'undefined' && dialogueOpen && typeof window.advanceDialogue === 'function') window.advanceDialogue();
+      }).catch(() => {});
+      await closeLoginBonusIfOpen(page);
       const st = await page.evaluate(() => {
         const m = document.getElementById('stage-unlock-reveal-modal');
         const open = !!m && getComputedStyle(m).display !== 'none';

@@ -97,11 +97,14 @@ const sailCtx = runBundle([
   extractConst(sailing, 'const SAIL_ROCKS', '];'),
   extractConst(sailing, 'let sailVisitedPorts', ';'),
   extractConst(sailing, 'let sailStage11Revealed', ';'),
+  extractConst(sailing, 'let sailAnnouncedAreas', ';'),
+  extractConst(sailing, 'let sailAreaNoticeTimer', ';'),
   ...['sailAreaById', 'sailPortByStage', 'sailDockPoint', 'sailAngleDiff', 'sailTurnToward', 'sailApproachSpeed',
     'sailPushOutOfCircles', 'sailClampToSea', 'sailClampToArea', 'sailDistanceToSegment',
     'sailCurrentPushAt', 'sailRollDriftReward', 'sailPickDriftRespawn',
     'isSailingFeatureOn', 'isSailingUnlocked', 'sailIsStageUnlocked', 'sailIsAreaOpen',
     'isSailPortVisited', 'isSailDiscoveryBlocked', 'markSailPortVisited', 'sailIsStage11Visible',
+    'sailAreasToAnnounce', 'sailPendingAreaNotices', 'sailEnsureAreaNoticeWatcher',
     'getSailingSaveState', 'restoreSailingSaveState', 'backfillSailVisitedPorts']
     .map((fn) => extractFunction(sailing, fn)),
 ].join('\n'), {
@@ -157,7 +160,7 @@ check('Phase 2: 未発見のステージ3もブロックされる (全海域へ�
 check('海に置かないステージ10・17はブロックされない (従来どおり)', S('isSailDiscoveryBlocked(10)') === false && S('isSailDiscoveryBlocked(17)') === false);
 S('markSailPortVisited(2)');
 check('発見登録後はステージ2が解放される', S('isSailDiscoveryBlocked(2)') === false);
-check('保存状態は visitedPorts だけを持つ', JSON.stringify(Object.keys(S('getSailingSaveState()'))) === '["visitedPorts"]');
+check('保存状態は visitedPorts と announcedAreas を持つ', JSON.stringify(Object.keys(S('getSailingSaveState()'))) === '["visitedPorts","announcedAreas"]');
 check('保存状態に 1 と 2 が入る', JSON.stringify(S('getSailingSaveState().visitedPorts')) === '[1,2]');
 
 // --- 保存/復元の堅牢性 (旧セーブ・壊れた値) ---

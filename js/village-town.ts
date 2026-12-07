@@ -1210,11 +1210,11 @@ function vtRenderShop(msg: string = ''): void {
       + `<div style="flex:1;"><div style="font-weight:700;">${w.name}</div><div style="font-size:12px;opacity:.8;">${w.desc}</div></div>`
       + `<button data-vt="${w.key}" style="${btnStyle}"${can ? '' : ' disabled'}>${sold ? 'うりきれ' : w.locked ? 'ロックちゅう' : `${w.price} コイン`}</button></div>`;
   }).join('');
-  el.innerHTML = `<div style="background:#2a1f33;border:3px solid #ffd447;border-radius:14px;width:min(92vw,460px);max-height:82vh;overflow:auto;padding:14px;color:#fff;">`
+  el.innerHTML = `<div class="vt-shop-box" style="background:#2a1f33;border:3px solid #ffd447;border-radius:14px;max-height:82vh;overflow:auto;color:#fff;">`
     + `<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;"><div style="font-size:18px;font-weight:800;">${title}</div>`
     + `<div style="font-weight:700;">コイン ${coins}</div></div>`
     + `<div style="font-size:13px;min-height:20px;margin-bottom:4px;opacity:.9;">${msg || vtKeeperGreeting()}</div>`
-    + rows
+    + `<div class="vt-shop-rows">${rows}</div>`
     + `<div style="text-align:right;margin-top:10px;"><button data-vt="close" style="border:0;border-radius:8px;padding:10px 16px;min-height:44px;font-weight:700;background:#6b5a7a;color:#fff;cursor:pointer;">とじる</button></div></div>`;
 }
 

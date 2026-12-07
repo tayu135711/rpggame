@@ -269,6 +269,13 @@ async function pumpBattleModals(opts = {}) {
     const btn = document.getElementById('btn-daily-notice-ok');
     if (btn) { btn.click(); await sleep(120); return true; }
   }
+  // 2026/12/07 追加(海域解放の目印): 新しい海域が開いたお知らせも島で出る。
+  // 閉じてから出発するのが実プレイの動き。
+  const seaNotice = document.getElementById('sea-area-notice-modal');
+  if (seaNotice && seaNotice.style.display === 'flex') {
+    const btn = document.getElementById('btn-sea-area-notice-close');
+    if (btn) { btn.click(); await sleep(120); return true; }
+  }
   // ボス報酬の宝箱→戦利品リビール→ステージクリア画面(閉じると帰還タイマーが再予約される)
   const lootReveal = document.getElementById('loot-reveal-modal');
   if (lootReveal && lootReveal.style.display === 'flex') {

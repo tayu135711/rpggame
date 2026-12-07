@@ -520,6 +520,10 @@ console.log('-- チョコの川 --');
     Math.abs((playerPos.x - beforeX2) - river.dirX * 2.2 * 0.5) < 0.05 &&
     Math.abs((playerPos.z - beforeZ2) - river.dirZ * 2.2 * 0.5) < 0.05,
     `moved=(${playerPos.x - beforeX2}, ${playerPos.z - beforeZ2})`);
+  // 幾何の固定: 流れの判定範囲(半幅)は、壁に張り付いたときの中心位置(壁面2.25-半径0.4=1.85)を
+  // 覆っていなければならない。幅を狭めると壁際の帯が流れの外に出て抜け道が再発する
+  const halfW = riverAxis === 'x' ? (river.maxZ - river.minZ) / 2 : (river.maxX - river.minX) / 2;
+  check('川: 流れの半幅が壁際の到達限界(1.85)を覆う', halfW >= 1.85, `halfW=${halfW}`);
   ctx.collidesWithWalls = () => false;
 }
 

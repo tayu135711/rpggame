@@ -674,11 +674,11 @@ async function drainDialogues(page, size, timeout = 12000) {
         dialogue: typeof dialogueOpen !== 'undefined' && dialogueOpen,
         cut: typeof openingCutscenePlaying !== 'undefined' && openingCutscenePlaying,
         confirm: typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen,
-        choices: vis('dialogue-choices'),
+        choices: vis('dialogue-choice-area') || vis('dialogue-choices'),
         loot: vis('loot-reveal-modal') || vis('chest-loot-modal'),
         dexNew: vis('dex-new-registration'),
         dlgCenter: center(document.getElementById('dialogue-box')),
-        choiceCenter: center(document.querySelector('#dialogue-choices button')),
+        choiceCenter: center(document.querySelectorAll('#dialogue-choice-options .dialogue-choice-btn')[1] || document.querySelector('#dialogue-choice-options .dialogue-choice-btn') || document.querySelector('#dialogue-choices button')),
         text: (document.getElementById('dialogue-text')?.textContent || '').slice(0, 60),
       };
     }).catch(() => ({}));
@@ -748,7 +748,7 @@ async function drainDialoguesFast(page, timeout = 120000) {
         clearSince = 0;
         if (confirm) { document.getElementById('btn-generic-confirm-yes')?.click(); }
         else if (dlg) {
-          const choiceBtn = document.querySelector('#dialogue-choices button');
+          const choiceBtn = document.querySelectorAll('#dialogue-choice-options .dialogue-choice-btn')[1] || document.querySelector('#dialogue-choice-options .dialogue-choice-btn') || document.querySelector('#dialogue-choices button');
           const quizBtn = document.querySelector('#shrine-quiz-options button[data-idx]');
           if (typeof dialogueChoiceOpen !== 'undefined' && dialogueChoiceOpen && quizBtn) quizBtn.click();
           else if (choiceBtn && choiceBtn.getBoundingClientRect().height > 0) choiceBtn.click();

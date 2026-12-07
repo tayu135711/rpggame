@@ -521,12 +521,12 @@ async function drainDialogues(page, size, timeout = 12000) {
         dialogue: typeof dialogueOpen !== 'undefined' && dialogueOpen,
         cut: typeof openingCutscenePlaying !== 'undefined' && openingCutscenePlaying,
         confirm: typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen,
-        choices: vis('dialogue-choices'),
+        choices: vis('dialogue-choice-area') || vis('dialogue-choices'),
         loot: vis('loot-reveal-modal') || vis('chest-loot-modal'),
         dexNew: vis('dex-new-registration'),
         seaNotice: vis('sea-area-notice-modal'),
         dlgCenter: center(document.getElementById('dialogue-box')),
-        choiceCenter: center(document.querySelector('#dialogue-choices button')),
+        choiceCenter: center(document.querySelectorAll('#dialogue-choice-options .dialogue-choice-btn')[1] || document.querySelector('#dialogue-choice-options .dialogue-choice-btn') || document.querySelector('#dialogue-choices button')),
         text: (document.getElementById('dialogue-text')?.textContent || '').slice(0, 60),
       };
     }).catch(() => ({}));
@@ -605,7 +605,7 @@ async function drainDialoguesFast(page, timeout = 120000) {
         clearSince = 0;
         if (confirm) { document.getElementById('btn-generic-confirm-yes')?.click(); }
         else if (dlg) {
-          const choiceBtn = document.querySelector('#dialogue-choices button');
+          const choiceBtn = document.querySelectorAll('#dialogue-choice-options .dialogue-choice-btn')[1] || document.querySelector('#dialogue-choice-options .dialogue-choice-btn') || document.querySelector('#dialogue-choices button');
           const quizBtn = document.querySelector('#shrine-quiz-options button[data-idx]');
           if (typeof dialogueChoiceOpen !== 'undefined' && dialogueChoiceOpen && quizBtn) quizBtn.click();
           else if (choiceBtn && choiceBtn.getBoundingClientRect().height > 0) choiceBtn.click();
@@ -1015,6 +1015,7 @@ async function battleFlow(page, size, insetsApplied) {
   await ev(page, () => { if (typeof reloadCurrentStage === 'function') reloadCurrentStage(1); if (typeof closeIslandOverlay === 'function') closeIslandOverlay(); if (typeof closeStageSelectScreen === 'function') closeStageSelectScreen(); });
   await waitFor(page, '敵出現', `typeof enemies !== 'undefined' && enemies.some(x => x.alive && !x.isBoss)`, 300000);
   await drainDialoguesFast(page, 30000).catch(() => {});
+  await drainDialogues(page, size, 30000).catch(() => {});
   await record(page, size, insetsApplied, 'field', '#mobile-controls', { canvasSel: '#canvas-container canvas', occupancy: true });
   const startBattle = async () => {
     for (let attempt = 0; attempt < 12; attempt++) {
@@ -1034,7 +1035,8 @@ async function battleFlow(page, size, insetsApplied) {
   };
   if (!await startBattle()) throw new Error('戦闘開始できない');
   await drainDialoguesFast(page, 15000).catch(() => {});
-  await waitFor(page, 'コマンド待ち', `(() => { const b = document.getElementById('btn-normal-atk'); return b && !b.disabled && b.getBoundingClientRect().height > 0; })()`, 120000);
+  await drainDialogues(page, size, 30000).catch(() => {});
+  await waitFor(page, 'コマンド待ち', `(() => { const b = document.getElementById('btn-normal-atk'); return b && !b.disabled && b.getBoundingClientRect().height > 0 && !(typeof dialogueOpen !== 'undefined' && dialogueOpen); })()`, 120000);
   await waitFor(page, '敵モデル表示', `typeof enemyBattleModels !== 'undefined' && enemyBattleModels.length > 0`, 60000).catch(() => {});
   await record(page, size, insetsApplied, 'battle-command', '#battle-overlay', { canvasSel: '#battle-canvas', canvasSceneOnly: true, occupancy: true });
   await tap(page, size, '#btn-skill', { wait: 800 });

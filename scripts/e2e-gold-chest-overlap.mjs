@@ -76,8 +76,16 @@ try {
     ],
   });
 
+  // evaluate が環境負荷で返ってこない場合に備え、制限時間付きで呼ぶ
+  function evT(page, fn, arg, ms = 90000) {
+    return Promise.race([
+      page.evaluate(fn, arg),
+      sleep(ms).then(() => { throw new Error(`evaluate timeout (${ms}ms)`); }),
+    ]);
+  }
+
   async function bootToStage1(page) {
-    const ev = (fn, arg) => page.evaluate(fn, arg);
+    const ev = (fn, arg) => evT(page, fn, arg);
     await page.route('https://fonts.googleapis.com/**', (r) => r.abort());
     await page.route('https://fonts.gstatic.com/**', (r) => r.abort());
     page.on('pageerror', (e) => log('pageerror: ' + e.message));
@@ -109,8 +117,10 @@ try {
     await ev(() => document.getElementById('btn-appearance-start').click());
     {
       const t0 = Date.now();
+      let lastLog = 0;
       for (;;) {
         if (Date.now() - t0 > 900000) throw new Error('島で動けるようにならない');
+        if (Date.now() - lastLog > 60000) { lastLog = Date.now(); await log(`島到達待ち ${Math.round((Date.now() - t0) / 1000)}秒`); }
         const s = await ev(() => ({
           cut: typeof openingCutscenePlaying !== 'undefined' ? openingCutscenePlaying : null,
           dlg: typeof dialogueOpen !== 'undefined' ? dialogueOpen : false,
@@ -165,7 +175,7 @@ try {
   }
 
   async function drainDialogues(page, timeoutMs) {
-    const ev = (fn, arg) => page.evaluate(fn, arg);
+    const ev = (fn, arg) => evT(page, fn, arg);
     const t0 = Date.now();
     let stable = 0;
     while (Date.now() - t0 < timeoutMs) {
@@ -195,7 +205,7 @@ try {
 
   // 発表中の状態を1回読む
   function readState(page) {
-    return page.evaluate(() => {
+    return evT(page, () => {
       const fx = document.getElementById('golden-chest-fx');
       const bannerEl = document.getElementById('golden-chest-fx-banner');
       const party = document.getElementById('party-panel');
@@ -234,7 +244,7 @@ try {
   }
 
   async function openChest(page, tag, golden) {
-    return page.evaluate(({ tag, golden }) => {
+    return evT(page, ({ tag, golden }) => {
       const px = player.position.x, pz = player.position.z;
       spawnChest(px, pz - 1.6, golden, tag, false);
       const c = chests.find((x) => x.id === tag);

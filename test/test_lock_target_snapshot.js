@@ -122,11 +122,14 @@ check('ゲストNPCの自動攻撃も選択時点の対象を控える',
   uiSrc.includes('return window.executeSingleAttack(f, null, guestTarget);'));
 
 // ---------- PvP: 対象が倒れていたら次の生存者へ ----------
-check('PvPは対象が倒れていたら次の生存者へ流れる',
-  pvpSrc.includes('resolvedTargetIdx = opposingFighters.findIndex((fighter) => fighter.hp > 0);'));
-check('PvPのイベントは実際に攻撃した相手を指す',
-  pvpSrc.includes('targetIdx: resolvedTargetIdx,')
-  && pvpSrc.includes('fighterIdx: resolvedTargetIdx }'));
+check('PvPの通常攻撃は対象が倒れていたら次の生存者へ流れる',
+  pvpSrc.includes('resolvedTargetIdx = opposing.findIndex((fighter) => fighter.hp > 0);')
+  && pvpSrc.includes('tauntRedirect(side, resolvedTargetIdx)'));
+check('PvPの敵単体技は対象が倒れていたら次の生存者へ流れる',
+  pvpSrc.includes('enemyTargetIdx = opp.fighters.findIndex((fighter) => fighter.hp > 0);')
+  && pvpSrc.includes('applyDamage(side, action.fighterIdx, oppSide, enemyTargetIdx, skill)'));
+check('PvPの味方対象技(回復・蘇生)は対象を流さない',
+  /case 'fainted':[\s\S]{0,200}\? \[action\.targetIdx!\]/.test(pvpSrc));
 
 console.log(`ロック対象の固定と総攻撃のずれ修正チェック: ${failed ? failed + ' failed' : 'all passed'}`);
 process.exitCode = failed ? 1 : 0;

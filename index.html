@@ -53,6 +53,12 @@
      早送りできる。読み込み自体は並行して進む。 -->
 <div id="boot-loading-screen" class="effect-overlay" role="status" aria-label="読み込み中">
   <div class="boot-splash-motes" aria-hidden="true"></div>
+  <div class="loading-ground" aria-hidden="true">
+    <div class="loading-hill loading-hill-back"></div>
+    <div class="loading-hill loading-hill-front"></div>
+    <div class="loading-sea"></div>
+    <div class="loading-path"></div>
+  </div>
   <div id="boot-splash-stage" aria-hidden="true">
     <div id="boot-loading-logo" class="display"><span>く</span><span>う</span><span>た</span><span>び</span></div>
     <div class="boot-splash-foods">
@@ -64,37 +70,57 @@
     </div>
   </div>
   <div id="boot-loading-sub">〜 食べて、集めて、強くなる 〜</div>
+  <!-- 2026/12/07 追加(ロード画面の見直し): 起動画面にも豆知識カードを出す。
+       中身は getLoadingTip が使えるようになった時点で src/main.ts が入れる
+       (入るまでは空で隠れている)。 -->
+  <div id="boot-loading-tip-card" class="loading-tip-card" aria-hidden="true">
+    <span class="loading-tip-label">📖 豆知識</span>
+    <strong id="boot-loading-tip-title"></strong>
+    <span id="boot-loading-tip-body"></span>
+  </div>
   <div id="boot-loading-status">ゲームに必要なデータを確認しています</div>
   <div id="boot-loading-bar-outer"><div id="boot-loading-bar"></div></div>
   <div id="boot-splash-skip-hint">タップでスキップ</div>
 </div>
 
-<!-- 2026/12/04 追加: 階移動(stairs / fall)のローディングだけ、タイトル画面の
-     起動ロード(#boot-loading-screen)と同じ見た目(ロゴ+金色バー)にするための部品。
-     普段はCSSで隠しておき、data-scene が stairs / fall のときだけ表示する。
-     表示・非表示の制御は従来どおり modal-manager.ts 側で、ここは見た目専用。 -->
+<!-- 2026/12/07 刷新(ロード画面の見直し): 全シーン共通のロード画面。
+     空のグラデーション+島の景色(丘・海・小道)+歩く食べ物キャラ+豆知識カード+
+     進捗バーで構成する。シーンごとの色味は data-scene で切り替える。
+     表示・最低表示・進捗の制御は modal-manager.ts 側で、ここは見た目専用。 -->
 <div id="scene-transition-screen" role="status" aria-live="polite" aria-hidden="true">
-  <div class="scene-transition-logo" aria-hidden="true">くうたび</div>
-  <div class="scene-transition-world">
+  <div class="scene-transition-sky" aria-hidden="true">
     <div class="scene-transition-sun"></div>
-    <div class="scene-transition-hill scene-transition-hill-back"></div>
-    <div class="scene-transition-hill scene-transition-hill-front"></div>
-    <div class="scene-transition-path"></div>
-    <div class="scene-transition-food" aria-hidden="true">
+    <div class="scene-transition-cloud scene-transition-cloud-a"></div>
+    <div class="scene-transition-cloud scene-transition-cloud-b"></div>
+  </div>
+  <div class="loading-ground" aria-hidden="true">
+    <div class="loading-hill loading-hill-back"></div>
+    <div class="loading-hill loading-hill-front"></div>
+    <div class="loading-sea"></div>
+    <div class="loading-path"></div>
+    <div class="scene-transition-food">
       <span class="scene-walker scene-walker-rice">🍙</span>
       <span class="scene-walker scene-walker-carrot">🥕</span>
       <span class="scene-walker scene-walker-fish">🐟</span>
+      <span class="scene-walker scene-walker-berry">🍓</span>
+      <span class="scene-walker scene-walker-cake">🍰</span>
     </div>
   </div>
-  <div class="scene-transition-copy">
-    <strong id="scene-transition-title">場面を準備中</strong>
-    <span id="scene-transition-caption">たべものたちが てくてく移動中……</span>
+  <div class="scene-transition-content">
+    <div class="scene-transition-logo" aria-hidden="true">くうたび</div>
+    <div class="scene-transition-copy">
+      <strong id="scene-transition-title">場面を準備中</strong>
+    </div>
+    <div id="scene-transition-destination" class="scene-transition-destination" style="display:none"></div>
+    <div id="scene-transition-tip-card" class="loading-tip-card">
+      <span id="scene-transition-tip-label" class="loading-tip-label">📖 豆知識</span>
+      <strong id="scene-transition-tip-title"></strong>
+      <span id="scene-transition-caption">たべものたちが てくてく移動中……</span>
+    </div>
+    <div id="scene-transition-loading" aria-hidden="true">LOADING<span class="loading-dots"><span>.</span><span>.</span><span>.</span></span></div>
+    <div class="scene-transition-bar-outer" aria-hidden="true"><div id="scene-transition-bar" class="scene-transition-bar"></div></div>
+    <div id="scene-transition-progress" aria-hidden="true"></div>
   </div>
-  <!-- 2026/12/06 追加(タイトル作り込み): ローディング画面の格上げ。
-       LOADING表示と、起動待ち(start)では実進捗の％も出す。 -->
-  <div id="scene-transition-loading" aria-hidden="true">LOADING<span class="loading-dots"><span>.</span><span>.</span><span>.</span></span></div>
-  <div id="scene-transition-progress" aria-hidden="true"></div>
-  <div class="scene-transition-bar-outer" aria-hidden="true"><div class="scene-transition-bar"></div></div>
 </div>
 
 <!-- 全画面切替ボタン (2026/07/30 追加: どの画面からでも使えるよう常時表示) -->
@@ -931,7 +957,7 @@
     <div class="help-section"><strong>食中毒</strong><p>消費期限が切れたもの(傷んでいるもの)を食べると、食中毒になることがあります。当たるかどうかは運で、半分近い確率です。すぐには分からず、次のステージへ出発したときに発動して、体力がじわじわ減り、そのステージのコインと経験値が半分になります。傷んだ仲間をパーティに入れて連れていくと、戦闘でも症状(命中率が下がる、動けなくなる、すばやさが下がるなど)が出ます。賞味期限が切れただけなら、食べても食中毒にはなりません。</p></div>
     <div class="help-section"><strong>釣り</strong><p>釣りざおとえさを用意して、釣り場で決定キー。魚がかかったら、表示に合わせて決定キーを押します。釣った魚も傷みます。「もちもの」の「魚の消費期限」を見て、早めに食べるか、「ぜんぶ入れる」で冷蔵庫に入れましょう。</p></div>
     <div class="help-section"><strong>宝箱</strong><p>宝箱にはレア度があります。ブロンズはコイン・どうぐ・装備、銀は回復薬と多めのコイン、金は家具や装備などの景品が入っています。ボスを倒したときの金の宝箱は、初回クリアで「証」、もう一度倒すと装備がもらえます。1つの宝箱から出るのは1品だけです。</p></div>
-    <div class="help-section"><strong>船で出かける</strong><p>ステージ1をクリアすると、港から船で出航できます。スティック（PCはWASD）で操船し、島に近づくと上陸できます。魚影のそばで船を止めると釣りができます。「港にもどる」でいつでも無料で帰れます。まだ見つけていない島は、船で近づいて見つけましょう。海図（メニューと航行中のボタン）で島とゲートの場所が分かります。光の柱のゲートをくぐると次の海へ進めます。閉じたゲートは、ステージを進めると開きます。</p></div>
+    <div class="help-section"><strong>船で出かける</strong><p>ステージ1をクリアすると、港から船で出航できます。スティック（PCはWASD）で操船し、島に近づくと上陸できます。魚影のそばで船を止めると釣りができます。「港にもどる」でいつでも無料で帰れます。まだ見つけていない島は、船で近づいて見つけましょう。海図（メニューと航行中のボタン）で島とゲートの場所が分かります。光の柱のゲートをくぐると次の海へ進めます。閉じたゲートは、ステージを進めると開きます。海のてき船は近づくと追いかけてきますが、全速で離れれば振り切れます。触れると戦闘になります。</p></div>
     <div class="help-section"><strong>デコモード</strong><p id="help-deco-mode-text">島メニューの「島をデコる」を押すと上空から島を見下ろします。「家具をえらぶ」で家具を選び、置く場所をクリックして、緑の輪が出たら「ここに置く」で設置します。向きは↺↻またはA/D・左右キーで変えられます。置いた家具をクリックすると移動・回転・片付けができ、「元に戻す」も使えます。「おわる」で通常視点に戻ります。</p></div>
     <button class="btn capture" id="btn-help-close">とじる</button>
   </div>

@@ -1371,7 +1371,7 @@ window.playArrivalCutscene = playArrivalCutscene;
  * 右下に小さな案内を出す)。演出の中身自体は変えていない。
  * @param {function} setupFn - 暗転後に呼び出す、遷移先ステージのセットアップ関数
  */
-function playDepartureCutscene(setupFn: () => void) {
+function playDepartureCutscene(setupFn: () => void, destStageNo?: number | null) {
   const fadeEl = document.getElementById('opening-fade')!;
   const boat = (islandPort && islandPort.userData) ? islandPort.userData.boat : null;
 
@@ -1415,6 +1415,23 @@ function playDepartureCutscene(setupFn: () => void) {
     setupFn();
     closeIslandOverlay();
     openingCutscenePlaying = false; // 通常の移動入力・カメラ追従を再開
+
+    // 2026/12/07 追加(ロード画面の見直し): セットアップが終わったら、行き先名と
+    // そのステージの種族に合う豆知識つきのロード画面を見せてからステージへ入る。
+    // 暗転(fadeEl)はロード画面を覆っているので、先にロード画面を出してから
+    // 暗転を解くと、黒→ロード画面→ステージの順で滑らかに切り替わる。
+    // ロード画面の表示中はフィールドの時間が止まるため、入力は競合しない。
+    if (typeof (window as any).showTransitionLoading === 'function'
+      && typeof (window as any).hideTransitionLoading === 'function'
+      && typeof destStageNo === 'number') {
+      const destInfo = (typeof (window as any).getStageLoadingInfo === 'function')
+        ? (window as any).getStageLoadingInfo(destStageNo) : null;
+      (window as any).showTransitionLoading('stage', {
+        title: `${destInfo ? destInfo.name : '？？？'}へ移動中…`,
+        tipContext: { kind: 'stage', species: destInfo ? destInfo.species : [] },
+      });
+      (window as any).hideTransitionLoading();
+    }
 
     if (fadeEl) {
       fadeEl.style.transition = 'none';
@@ -3254,7 +3271,9 @@ btnDepart.addEventListener('click', () => {
     : { kind: 'main', stageNo: selectedStage.no });
   // 2026/08/17 追加: 即座に切り替えず、船で港を出るカットシーンを挟んでから
   // ステージのセットアップを呼ぶ(playDepartureCutscene内でclose処理も行う)
-  playDepartureCutscene(setupFn);
+  playDepartureCutscene(setupFn, launchingEvent
+    ? (selectedEventStageNo !== null ? selectedEventStageNo : 99)
+    : selectedStage.no);
 });
 
 /**

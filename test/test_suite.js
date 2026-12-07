@@ -1067,9 +1067,9 @@ test('battle-commands.ts: btn-magic-forkコマンドが1バトルにつきforkUs
   const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'battle-commands.ts'), 'utf8');
   const idx = src.indexOf('btnMagicFork.addEventListener');
   assert.ok(idx !== -1, 'btnMagicForkのクリックハンドラが見つかること');
-  const body = src.slice(idx, idx + 500);
+  const body = src.slice(idx, idx + 700);
   assert.ok(body.includes('battleState.forkUsesRemaining = usesLeft - 1'), '残り回数を消費していること');
-  assert.ok(body.includes('executeMagicForkAttack(fighter)'), 'executeMagicForkAttackを呼んでいること');
+  assert.ok(body.includes('executeMagicForkAttack(fighter, lockedTarget)'), 'executeMagicForkAttackを選択時の対象つきで呼んでいること');
 });
 
 test('executeMagicForkAttack: 通常こうげきより高い基礎倍率(FORK_BASE_MULT)で、とどめミニゲームの結果を反映する', () => {

@@ -669,6 +669,10 @@ if (dialogueBoxEl) {
 // キーボード/スマホの決定操作だけを許可し、移動やメニュー操作は受け付けない。
 window.addEventListener('keydown', (e: KeyboardEvent) => {
   if (!dialogueOpen || !['z', 'enter', ' '].includes(e.key.toLowerCase())) return;
+  // 2026/12/07 追加(ロード画面の見直し): ロード画面の最低表示中は会話を進めない
+  // (見えていない会話がキー入力で進んでしまうのを防ぐ)。
+  if (typeof (window as any).isTransitionLoadingVisible === 'function'
+    && (window as any).isTransitionLoadingVisible()) return;
   e.preventDefault();
   if (dialogueTypingActive) finishDialogueLine();
   else advanceDialogue();
@@ -707,6 +711,10 @@ function showDialogueOnce(flagKey: string, lines: DialogueLine[] | DialogueLine,
 function scopedStoryTimeout(callback: () => void, delay: number, options?: { duringBattle?: boolean }): number {
   const getGen = (): any => (typeof window !== 'undefined' ? window.mazeSceneGeneration : (globalThis as unknown as Window).mazeSceneGeneration);
   const isBattleActive = (): boolean => !!(typeof window !== 'undefined' ? window.battleState : (globalThis as unknown as Window).battleState);
+  const isLoadingVisible = (): boolean => {
+    const w = (typeof window !== 'undefined' ? window : globalThis) as any;
+    return typeof w.isTransitionLoadingVisible === 'function' && w.isTransitionLoadingVisible();
+  };
   const waitsForBattleEnd = !(options && options.duringBattle);
   const scopedGeneration = typeof getGen() === 'number' ? getGen() : null;
   const run = (): void => {
@@ -715,6 +723,12 @@ function scopedStoryTimeout(callback: () => void, delay: number, options?: { dur
       && (typeof nextGen === 'number')
       && nextGen !== scopedGeneration;
     if (changed) return; // 予約後に場面が切り替わっていたので、演出を出さずにキャンセル
+    // 2026/12/07 追加(ロード画面の見直し): ロード画面の裏で会話を出さない。
+    // 最低表示が終わって画面が見えてから出す(タイプ表示も最初から見える)。
+    if (isLoadingVisible()) {
+      setTimeout(run, 200);
+      return;
+    }
     if (waitsForBattleEnd && isBattleActive()) {
       setTimeout(run, 400); // 戦闘中は出さない。戦闘が終わるまで(場面が変わるまで)待つ
       return;

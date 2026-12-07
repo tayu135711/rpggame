@@ -1397,7 +1397,15 @@ function showGateConfirm() {
       const hideStairsLoading = () => {
         if (isStairs && typeof window.hideTransitionLoading === 'function') window.hideTransitionLoading();
       };
-      if (isStairs && typeof window.showTransitionLoading === 'function') window.showTransitionLoading('stairs');
+      if (isStairs && typeof window.showTransitionLoading === 'function') {
+        // 2026/12/07 追加(ロード画面の見直し): 行き先(ステージ名)と、そのステージの
+        // 種族に合う豆知識を出す。
+        const stairInfo = (typeof (window as any).getStageLoadingInfo === 'function' && typeof currentStageNo === 'number')
+          ? (window as any).getStageLoadingInfo(currentStageNo) : null;
+        window.showTransitionLoading('stairs', stairInfo
+          ? { destination: stairInfo.name, tipContext: { kind: 'stairs', species: stairInfo.species } }
+          : undefined);
+      }
       // 2026/08/17 追加(バグ対策・たくあんたく報告): ステージ12ボスの間で、ボスモデルの
       // 生成コード側の不具合(存在しないThree.jsコンストラクタの呼び出し)が原因で
       // action()の途中で例外が発生し、それ以降の処理(ボス配置など)が実行されずに

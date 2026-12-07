@@ -138,7 +138,7 @@ async function advanceAnyDialogue() {
     const box = document.getElementById('dialogue-box');
     if (box) box.click();
     const choice = document.querySelector('#shrine-quiz-modal button, .dialogue-choice-btn, [data-choice]');
-    if (choice && choice.offsetParent !== null) choice.click();
+    if (choice && choice.getClientRects().length > 0) choice.click();
   }).catch(() => {});
   await page.mouse.click(640, 640).catch(() => {});
 }

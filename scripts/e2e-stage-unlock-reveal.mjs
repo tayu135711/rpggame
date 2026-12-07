@@ -346,6 +346,8 @@ try {
       }).catch(() => null);
       if (st) {
         if (st.open && st.title && !seenTitles.includes(st.title)) seenTitles.push(st.title);
+        // Observer が自動クローズを止めているため、採取したら手で閉じて次へ進める
+        if (st.open) await page.evaluate(() => document.getElementById('btn-stage-unlock-reveal-close')?.click()).catch(() => {});
         if (st.areaOpen) {
           // 海域のお知らせが演出より先に出ていたら順序違反として記録する
           if (![2, 3, 4].every(n => st.announced.includes(n))) areaNoticeAfterReveals = false;

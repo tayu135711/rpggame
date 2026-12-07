@@ -189,6 +189,10 @@ class MockVector3 {
   set(x, y, z) { this.x = x; this.y = y; this.z = z; return this; }
 }
 const V = () => new MockVector3();
+// 2026/12/07: カメラ関数が味方の列の収まり計算(battleAllyRowExtent等)を使うようになったため、
+// 補助関数も抜き出して各ランナーのスコープに入れる
+const camHelperCode = ['battleAllyRowExtent', 'battleHorizontalTan', 'battleRequiredAllyPlaneDistance']
+  .map((n) => extractFn(cameraSrc, 'function ' + n + '(').replace(/: number/g, '')).join('\n');
 // 行動カメラ
 const actCode = extractFn(cameraSrc, 'function updateActionCameraForEnemyScale(')
   .replace('function updateActionCameraForEnemyScale(sizePullback: number = 0): void {', 'function updateActionCameraForEnemyScale(sizePullback = 0) {')
@@ -198,6 +202,7 @@ const actRunner = new Function('window', 'Vector3',
    'BATTLE_CAM_ACTION_POS_CLOSE', 'BATTLE_CAM_ACTION_LOOK_CLOSE', 'BATTLE_CAM_ACTION_POS_MED', 'BATTLE_CAM_ACTION_LOOK_MED',
    'BATTLE_CAM_ACTION_POS_BACKWIDE', 'BATTLE_CAM_ACTION_LOOK_BACKWIDE']
     .map((n) => 'const ' + n + ' = new Vector3(0, 0, 0);').join('\n') +
+  '\n' + camHelperCode +
   '\n' + actCode +
   '\nreturn { run: updateActionCameraForEnemyScale, std: [BATTLE_CAM_ACTION_POS, BATTLE_CAM_ACTION_LOOK], wide: [BATTLE_CAM_ACTION_POS_WIDE, BATTLE_CAM_ACTION_LOOK_WIDE], close: [BATTLE_CAM_ACTION_POS_CLOSE, BATTLE_CAM_ACTION_LOOK_CLOSE], med: [BATTLE_CAM_ACTION_POS_MED, BATTLE_CAM_ACTION_LOOK_MED], backWide: [BATTLE_CAM_ACTION_POS_BACKWIDE, BATTLE_CAM_ACTION_LOOK_BACKWIDE] };',
 )({}, MockVector3);
@@ -211,6 +216,7 @@ const idleCode = extractFn(cameraSrc, 'function updateIdleCameraForEnemyCount(')
   .replace('let allyCount: number;', 'let allyCount;');
 const idleRunner = new Function('window', 'Vector3',
   'const BATTLE_CAM_IDLE_POS = new Vector3(0, 0, 0);\nconst BATTLE_CAM_IDLE_LOOK = new Vector3(0, 0, 0);\n' +
+  camHelperCode + '\n' +
   idleCode +
   '\nreturn { run: updateIdleCameraForEnemyCount, pos: BATTLE_CAM_IDLE_POS, look: BATTLE_CAM_IDLE_LOOK };',
 )({ getAllFighters: () => [1, 2, 3, 4] }, MockVector3);

@@ -276,6 +276,13 @@ async function pumpBattleModals(opts = {}) {
     const btn = document.getElementById('btn-sea-area-notice-close');
     if (btn) { btn.click(); await sleep(120); return true; }
   }
+  // 2026/12/07 追加(順次解放): ステージ解放の演出も島で出る。開いている間は
+  // 港の近接プロンプトが止まるため、閉じてから出発するのが実プレイの動き。
+  const unlockReveal = document.getElementById('stage-unlock-reveal-modal');
+  if (unlockReveal && unlockReveal.style.display === 'flex') {
+    const btn = document.getElementById('btn-stage-unlock-reveal-close');
+    if (btn) { btn.click(); await sleep(120); return true; }
+  }
   // ボス報酬の宝箱→戦利品リビール→ステージクリア画面(閉じると帰還タイマーが再予約される)
   const lootReveal = document.getElementById('loot-reveal-modal');
   if (lootReveal && lootReveal.style.display === 'flex') {

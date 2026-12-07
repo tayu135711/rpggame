@@ -175,7 +175,7 @@ check('回帰: 未クリア・未到達のステージ2は従来どおりブロ�
 check('回帰: 保存状態にもクリア済みステージ1が発見済みとして残る',
   JSON.stringify(S('getSailingSaveState().visitedPorts')) === '[1]', JSON.stringify(S('getSailingSaveState()')));
 S('markSailPortVisited(2)');
-check('保存状態は visitedPorts・announcedAreas・shipDock を持つ', JSON.stringify(Object.keys(S('getSailingSaveState()'))) === '["visitedPorts","announcedAreas","shipDock"]');
+check('保存状態は visitedPorts・announcedAreas・announcedReveals・shipDock を持つ', JSON.stringify(Object.keys(S('getSailingSaveState()'))) === '["visitedPorts","announcedAreas","announcedReveals","shipDock"]');
 check('保存状態に 1 と 2 が入る', JSON.stringify(S('getSailingSaveState().visitedPorts')) === '[1,2]');
 check('停泊港の初期値は拠点の島 (0)', S('getSailingSaveState().shipDock') === 0);
 

@@ -658,6 +658,8 @@ interface StageSkyTheme {
   sunColor: string;
   sunIntensity: number;
   groundOpacity?: number; // 省略時は0.9。ステージ11「闇(ほぼ透明)」用に低い値を指定できる
+  fogNear?: number;       // 省略時は6。霧が効き始める距離(ステージ11はボスが霧で沈まないよう遠ざける)
+  fogFar?: number;        // 省略時は14。霧が完全に効く距離
 }
 
 /** ステージ別の空・地面・ライティング配色表。表に無いステージはSTAGE_SKY_THEME_DEFAULTを使う。 */
@@ -680,7 +682,14 @@ const STAGE_SKY_THEMES: Record<number, StageSkyTheme> = {
   // 2026/12/05 底上げ: 指標が 0.04 と全ステージ中最暗で、フィールド側(合計1.38に引き上げ済み)と
   // 落差が大きすぎた。漆黒の空と groundOpacity 0.15(闇の地面)は深淵の個性として残し、
   // 地面色を明るい紫へ・光を合計 0.78→1.04 へ引き上げて指標 0.14 まで戻した(それでも最暗級)。
-  11: { skyTop: '#120a1a', skyHorizon: '#2a1040', groundInner: '#341a4d', groundOuter: '#0d0616', hemiSky: '#2a1848', hemiGround: '#140a24', hemiIntensity: 0.62, sunColor: '#6a4a9a', sunIntensity: 0.42/*旧 0.35/0.25*/, groundOpacity: 0.15 }, // 深淵: 漆黒→深紫、闇(ほぼ透明)の地面
+  // 2026/12/07 修正: それでも実機でボス(おにぎりロード)がほぼシルエットでしか見えなかった。
+  // 原因は強さよりも光の色自体がほぼ黒(hemiSky #2a1848 等)で、実効の光量が他ステージの
+  // 1/10ほどしかなかったこと。空・地面・不透明度は深淵の個性として変えず、光の色と強さだけを
+  // 持ち上げて「暗い中でボスの姿が分かる」明るさにする(ステージ5の紫よりは暗いまま)。
+  // あわせて霧の開始距離も遠ざける: 既定の霧(6〜14)はカメラから約9〜10離れる
+  // 待機/行動カメラでボスを約4割も霧色(ほぼ黒)へ寄せてしまい、光を上げても
+  // シルエットに戻っていた。霧は遠景の演出として残し、ボスまでの距離では効かせない。
+  11: { skyTop: '#120a1a', skyHorizon: '#2a1040', groundInner: '#341a4d', groundOuter: '#0d0616', hemiSky: '#8a6fc0', hemiGround: '#3d2560', hemiIntensity: 0.72, sunColor: '#c4a6e8', sunIntensity: 0.5/*旧 0.62/0.42・色もほぼ黒だった*/, groundOpacity: 0.15, fogNear: 11, fogFar: 30 }, // 深淵: 漆黒→深紫、闇(ほぼ透明)の地面
   // 2026/12/05 底上げ: 指標 0.23 はステージ11に次ぐ暗さで、フィールド側(合計1.38)と落差が
   // 大きかった。苔地面を一段明るい緑へ・光を合計 1.13→1.22 へ寄せて指標 0.33 にした。
   // 不気味さは空の暗さと浮遊光点(spawnBattleBgWisps)で担保する。
@@ -1155,7 +1164,7 @@ function updateBattleBackground(): void {
     const cacheTheme = getStageSkyTheme(currentStage);
     const cacheHorizon = new THREE.Color(cacheTheme.skyHorizon);
     battleScene.background = cacheHorizon;
-    battleScene.fog = new THREE.Fog(cacheHorizon.getHex(), 6, 14);
+    battleScene.fog = new THREE.Fog(cacheHorizon.getHex(), cacheTheme.fogNear ?? 6, cacheTheme.fogFar ?? 14);
     battleFloor.material.map = battleBgCache.floorTex;
     battleFloor.material.color.setHex(0xffffff);
     battleFloor.material.opacity = typeof cacheTheme.groundOpacity === 'number' ? cacheTheme.groundOpacity : 0.9;
@@ -1211,7 +1220,7 @@ function updateBattleBackground(): void {
     const theme = getStageSkyTheme(currentStage);
     const horizon = new THREE.Color(theme.skyHorizon);
     battleScene.background = horizon; // スカイドームの外側が万一見えた場合の保険用フォールバック色
-    battleScene.fog = new THREE.Fog(horizon.getHex(), 6, 14);
+    battleScene.fog = new THREE.Fog(horizon.getHex(), theme.fogNear ?? 6, theme.fogFar ?? 14);
 
     battleFloor.material.map = buildBattleGroundTexture(currentStage);
     battleFloor.material.color.setHex(0xffffff);
@@ -1442,6 +1451,24 @@ function measureModelTopY(model: any): number {
 }
 
 /**
+ * 頭上アイコンの寸法(ワールド単位)。
+ * 2026/12/07 修正: 以前はワールドで0.5あり、味方(高さ1前後)の半分近い大きさで
+ * 頭からも離れて浮いていたため、状態アイコンではなく宙に浮く図形に見えていた。
+ * 小さくして頭のすぐ上に寄せる(大きさ0.26・アイコン下端と頭の隙間は約0.07)。
+ */
+const STATUS_OVERHEAD_ICON_WORLD_SIZE = 0.26;
+const STATUS_OVERHEAD_ICON_CENTER_GAP = 0.20; // 頭の上端からアイコン中心までのワールド距離
+
+/** モデルのスケールと頭のローカルYから、頭上アイコンのローカル寸法・位置を決める */
+function computeStatusOverheadIconLayout(baseScale: number, topY: number): { scale: number; y: number } {
+  const base = (typeof baseScale === 'number' && baseScale > 0) ? baseScale : 1;
+  return {
+    scale: STATUS_OVERHEAD_ICON_WORLD_SIZE / base,
+    y: topY + STATUS_OVERHEAD_ICON_CENTER_GAP / base,
+  };
+}
+
+/**
  * 対象の状態を読み取り、頭上のアイコンを作る・変える・消す。
  * 状態が無くなったとき・たおれたときは消す。同じ状態のままなら何もしない。
  */
@@ -1480,10 +1507,11 @@ function updateStatusOverheadIcon(entity: Fighter | BattleEnemy | null | undefin
     topY = measureModelTopY(model);
     if (model.userData) model.userData.modelTopY = topY;
   }
-  // スプライトはモデルの子なので、位置・大きさはローカル単位。頭の上に 0.5 だけ上げる。
-  // 大きさはモデルのスケールで割って、ワールド上では 0.5 くらいに見えるようにする。
-  sprite.position.set(0, topY + 0.5, 0);
-  sprite.scale.set(0.5 / base, 0.5 / base, 1);
+  // スプライトはモデルの子なので、位置・大きさはローカル単位。
+  // ワールド上ではどのモデルでも同じ小ささ・頭のすぐ上になるよう、スケールで割って決める。
+  const layout = computeStatusOverheadIconLayout(base, topY);
+  sprite.position.set(0, layout.y, 0);
+  sprite.scale.set(layout.scale, layout.scale, 1);
   sprite.userData.statusOverheadIcon = true;
   model.add(sprite);
   if (model.userData) {

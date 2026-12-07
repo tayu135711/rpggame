@@ -174,6 +174,8 @@ async function pumpModals() {
     ['loot-reveal-modal', 'btn-loot-reveal-next'],
     ['stage-clear-modal', 'btn-stage-clear-close'],
     ['sea-area-notice-modal', 'btn-sea-area-notice-close'],
+    // 2026/12/07 追加(順次解放): ステージ解放の演出も島で出るため閉じる
+    ['stage-unlock-reveal-modal', 'btn-stage-unlock-reveal-close'],
   ];
   for (const [modalId, btnId] of pairs) {
     const m = document.getElementById(modalId);

@@ -238,7 +238,7 @@ await sleep(1000);
       title: typeof titleScreenOpen !== 'undefined' ? titleScreenOpen : null,
     }));
     if (s.title) throw new Error('導入中にタイトル画面へ戻ってしまった');
-    if (s.dlg) { await page.evaluate(() => { if (typeof window.advanceDialogue === 'function') window.advanceDialogue(); }); await sleep(120); continue; }
+    if (s.dlg) { await page.evaluate(() => { const c = document.querySelector('#dialogue-choice-options .dialogue-choice-btn'); if (c && c.getClientRects().length > 0) { c.click(); return; } if (typeof window.advanceDialogue === 'function') window.advanceDialogue(); }); await sleep(120); continue; }
     if (!s.cut && s.island && Date.now() - t0 > 5000) break;
     await sleep(400);
   }
@@ -374,6 +374,14 @@ async function dumpState(tag) {
 }
 
 async function departToStage(stageNo) {
+  /* 島チュートリアルツアーが残っていると出発が止まる (実習バトルを
+     リタイアで抜けた場合など)。ソークは長時間プレイの再現が目的なので、
+     ツアー状態を完了扱いにしてから出発する (2026/12/08) */
+  await page.evaluate(() => {
+    try { islandTutorialWaypoints = null; } catch (e) {}
+    try { islandTutorialAwaitingDialogue = false; } catch (e) {}
+    if (typeof refreshIslandTutorialGuide === 'function') refreshIslandTutorialGuide();
+  }).catch(() => {});
   await page.evaluate(() => { if (typeof openStageSelectScreen === 'function') openStageSelectScreen(); });
   await sleep(900);
   const clicked = await page.evaluate((n) => {
@@ -425,9 +433,15 @@ async function departToStage(stageNo) {
       /* 文字送りは1回目の送りで全文表示、2回目で次行へ進むため、
          混雑時でも会話が進むようページ内でまとめて送る (2026/12/07) */
       await page.evaluate(() => {
+        /* 会話の選択肢 (3トーン) が出ていたら最初の選択肢を押す。
+           advanceDialogue だけでは選択待ちで止まる (2026/12/07) */
+        const choice = document.querySelector('#dialogue-choice-options .dialogue-choice-btn');
+        if (choice && choice.getClientRects().length > 0) { choice.click(); return; }
         if (typeof window.advanceDialogue !== 'function') return;
         for (let i = 0; i < 30; i++) {
           if (typeof dialogueOpen !== 'undefined' && !dialogueOpen) break;
+          const c = document.querySelector('#dialogue-choice-options .dialogue-choice-btn');
+          if (c && c.getClientRects().length > 0) { c.click(); break; }
           window.advanceDialogue();
         }
       });
@@ -443,6 +457,11 @@ async function departToStage(stageNo) {
     if (Date.now() - lastDepartClick > 6000) {
       lastDepartClick = Date.now();
       await page.evaluate((n) => {
+        /* ツアー状態が復活していたら再度完了扱いにし、ステージ選択も開き直す */
+        try { islandTutorialWaypoints = null; } catch (e) {}
+        try { islandTutorialAwaitingDialogue = false; } catch (e) {}
+        const ss = document.getElementById('stage-select-screen');
+        if ((!ss || ss.style.display === 'none') && typeof openStageSelectScreen === 'function') openStageSelectScreen();
         const sel = (0, eval)('typeof selectedStage !== "undefined" ? selectedStage : null');
         if (!sel || sel.no !== n) {
           const tiles = Array.from(document.querySelectorAll('#stage-select-grid .stage-list-item'));
@@ -469,6 +488,10 @@ async function enterDungeonViaGate(stageNo) {
       const gate = g('typeof bossGate !== "undefined" ? bossGate : null');
       const player = g('typeof player !== "undefined" ? player : null');
       if (gate && player && gate.x !== null && gate.z !== null) {
+        /* promptAnswered が立つとゲートから離れるまで再提示されないため、
+           毎回リセットしてから寄る (2026/12/08) */
+        gate.promptAnswered = false;
+        gate.promptOpen = false;
         player.position.set(gate.x, 0, gate.z);
       }
       return {
@@ -481,7 +504,7 @@ async function enterDungeonViaGate(stageNo) {
     });
     if (st.enemies > 0 && !st.village) break;
     if (st.confirm) { await clickConfirmYes(['はい', 'すすむ', 'OK']); await sleep(600); continue; }
-    if (st.dlg) { await page.evaluate(() => { if (typeof window.advanceDialogue === 'function') window.advanceDialogue(); }); await sleep(200); continue; }
+    if (st.dlg) { await page.evaluate(() => { const c = document.querySelector('#dialogue-choice-options .dialogue-choice-btn'); if (c && c.getClientRects().length > 0) { c.click(); return; } if (typeof window.advanceDialogue === 'function') window.advanceDialogue(); }); await sleep(200); continue; }
     await sleep(500);
   }
   await sleep(1000);
@@ -617,7 +640,7 @@ async function runBattle() {
       continue;
     }
     if (st.dlg) {
-      await page.evaluate(() => { if (typeof window.advanceDialogue === 'function') window.advanceDialogue(); });
+      await page.evaluate(() => { const c = document.querySelector('#dialogue-choice-options .dialogue-choice-btn'); if (c && c.getClientRects().length > 0) { c.click(); return; } if (typeof window.advanceDialogue === 'function') window.advanceDialogue(); });
       await sleep(200);
       continue;
     }
@@ -705,7 +728,7 @@ async function backToIsland() {
     }));
     /* 島が見えていれば帰島完了。島側で会話が開いていても (ツアー等) 完了として扱う */
     if (st.island) break;
-    if (st.dlg) { await page.evaluate(() => { if (typeof window.advanceDialogue === 'function') window.advanceDialogue(); }); continue; }
+    if (st.dlg) { await page.evaluate(() => { const c = document.querySelector('#dialogue-choice-options .dialogue-choice-btn'); if (c && c.getClientRects().length > 0) { c.click(); return; } if (typeof window.advanceDialogue === 'function') window.advanceDialogue(); }); continue; }
   }
   await sleep(1000);
   await page.evaluate(() => { if (typeof closeAllVisibleOverlays === 'function') closeAllVisibleOverlays(); });

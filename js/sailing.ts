@@ -974,6 +974,43 @@ function sailIsStageUnlocked(stageNo: number): boolean {
   return !!st && !!st.unlocked;
 }
 
+/**
+ * この港に上陸できるか (2026/12/07 追加: 解放演出つき順次解放)。
+ * 船移動の導入で、海域さえ開いていれば前のステージ未クリアでも後の
+ * ステージに上陸できてしまう穴があったため、ステージ選択と同じ解放
+ * チェーン (STAGES[].unlocked) を上陸の門にする。
+ * 旧ルールで発見・クリア済みの港は巻き戻さない (セーブ互換)。
+ */
+function sailIsPortLandable(stageNo: number): boolean {
+  return sailIsStageUnlocked(stageNo) || isSailPortVisited(stageNo);
+}
+
+/** ステージ名を引く (解放理由の表示用。無ければ空) */
+function sailStageNameOf(stageNo: number): string {
+  if (typeof STAGES !== 'undefined') {
+    const st = STAGES.find(s => s.no === stageNo);
+    if (st && st.name) return st.name;
+  }
+  const port = sailPortByStage(stageNo);
+  return port ? port.name : '';
+}
+
+/**
+ * 未解放の港に行けない理由文 (2026/12/07 追加)。
+ * 解放の境目 (解放済みだが未クリアの最も先のステージ) を案内する。
+ * その島の名前は、発見済みのときだけ出す (未発見の島名は明かさない)。
+ */
+function sailLockedPortReason(stageNo: number): string {
+  let frontier = stageNo - 1;
+  for (let m = stageNo - 1; m >= 1; m--) {
+    const cleared = typeof isStageCleared === 'function' && isStageCleared(m);
+    if (sailIsStageUnlocked(m) && !cleared) { frontier = m; break; }
+  }
+  const name = sailStageNameOf(frontier);
+  const label = (name && isSailPortVisited(frontier)) ? `「${name}」` : `ステージ${frontier}`;
+  return `${label}をクリアしよう！`;
+}
+
 /** 海域が開いているか (連動ステージの解放に連動。解放条件そのものは変えない) */
 function sailIsAreaOpen(area: SailAreaDef): boolean {
   if (!isSailingFeatureOn()) return false;
@@ -1274,14 +1311,16 @@ function sailIsShipDockUsable(stageNo: number): boolean {
 /* ---------------------------------------------------------
    セーブ (任意項目 sailing)。「航行中」の状態は保存しない。
 --------------------------------------------------------- */
-function getSailingSaveState(): { visitedPorts: number[]; announcedAreas: number[]; shipDock: number; shipParts?: any } {
+function getSailingSaveState(): { visitedPorts: number[]; announcedAreas: number[]; announcedReveals: number[]; shipDock: number; shipParts?: any } {
   // クリア済みの島は保存にも発見済みとして残す (判定は isSailPortVisited 側でも
   // 進行記録を見るが、記録自体をそろえておくと次回以降の表示が安定する)
   backfillSailVisitedPorts();
-  const state: { visitedPorts: number[]; announcedAreas: number[]; shipDock: number; shipParts?: any } = {
+  const state: { visitedPorts: number[]; announcedAreas: number[]; announcedReveals: number[]; shipDock: number; shipParts?: any } = {
     visitedPorts: Array.from(sailVisitedPorts).sort((a, b) => a - b),
     // 2026/12/07 追加: 海域解放のお知らせを出した海域 (二重に出さないため)
     announcedAreas: Array.from(sailAnnouncedAreas).sort((a, b) => a - b),
+    // 2026/12/07 追加: ステージ解放の演出を出し終えたステージ (二重に出さないため)
+    announcedReveals: Array.from(sailAnnouncedStageReveals).sort((a, b) => a - b),
     // 2026/12/07 追加: 船の停泊港 (0 = 拠点の島)。出航はこの港から始まる
     shipDock: sailShipDockStageNo,
   };
@@ -1314,6 +1353,21 @@ function restoreSailingSaveState(state: any): void {
   } else {
     SAIL_AREAS.forEach(area => {
       if (sailIsAreaOpen(area)) sailAnnouncedAreas.add(area.id);
+    });
+  }
+  // 2026/12/07 追加: ステージ解放の演出を出し終えたステージの復元。
+  // 項目が無い旧セーブは「今解放済みのステージは出し終えた」として埋め、
+  // 昔解放された島の演出が遡って連続で出ないようにする。
+  sailAnnouncedStageReveals = new Set();
+  if (state && Array.isArray(state.announcedReveals)) {
+    state.announcedReveals.forEach((n: any) => {
+      const no = Math.floor(Number(n));
+      if (no >= 2 && no <= 17) sailAnnouncedStageReveals.add(no);
+    });
+  } else {
+    const stages: any[] = (typeof STAGES !== 'undefined' && STAGES) ? STAGES : [];
+    stages.forEach((s: any) => {
+      if (s.no >= 2 && s.unlocked) sailAnnouncedStageReveals.add(s.no);
     });
   }
   sailEnsureAreaNoticeWatcher();
@@ -2874,6 +2928,13 @@ function sailResolveSetupFn(port: SailPortDef): any {
 /** 上陸してステージに入る。入場処理は island-stage.ts の共通関数で実行する */
 function sailLandAtPort(port: SailPortDef): void {
   if (!sailingActive || sailTransitioning) return;
+  // 2026/12/07 追加: 上陸の門はここで一元化する (順次解放)。
+  // プロンプト経由でも直接移動経由でも、未解放の港には入れない。
+  // 発見登録より前に止めるので、未解放の島が発見済みになることもない。
+  if (!sailIsPortLandable(port.stageNo)) {
+    if (typeof showToast === 'function') showToast(`まだ行けない。${sailLockedPortReason(port.stageNo)}`);
+    return;
+  }
   const setupFn = sailResolveSetupFn(port);
   if (typeof setupFn !== 'function') {
     if (typeof showToast === 'function') showToast('この先は まだ じゅんびちゅう……');
@@ -3015,6 +3076,18 @@ function sailMaybeShowPrompt(): void {
     });
   } else if (target) {
     const port: SailPortDef = target;
+    if (!sailIsPortLandable(port.stageNo)) {
+      // 2026/12/07 追加: 未解放の港は上陸させず、島名も明かさず理由だけ伝える
+      openConfirmDialog({
+        id: 'sail-land-locked',
+        message: `？？？の島だ。まだ行けないよ。${sailLockedPortReason(port.stageNo)}`,
+        yesLabel: 'わかった',
+        noLabel: 'やめる',
+        onYes: () => { sailDeclinedKey = sailPromptKeyFor(port); sailPromptTarget = null; },
+        onNo: () => { sailDeclinedKey = sailPromptKeyFor(port); sailPromptTarget = null; },
+      });
+      return;
+    }
     const visited = isSailPortVisited(port.stageNo);
     openConfirmDialog({
       id: 'sail-land',
@@ -4175,9 +4248,10 @@ function sailHudGuidance(
     return { text: `🧭 ${sailAreaById(areaId).name}`, arrived: false };
   }
   const port: SailPortDef = best;
-  const visitedMark = isVisited(port.stageNo) ? '' : '（未発見）';
+  // 未発見の島は名前を出さない (未解放の島名も明かさないため「？？？の島」にする)
+  const shownName = isVisited(port.stageNo) ? port.name : '？？？の島';
   return {
-    text: `🧭 ${port.name}${visitedMark} ${arrowTo(port.x, port.z)} あと${Math.round(islandShoreDist)}m`,
+    text: `🧭 ${shownName} ${arrowTo(port.x, port.z)} あと${Math.round(islandShoreDist)}m`,
     arrived: false,
   };
 }
@@ -4277,6 +4351,26 @@ function sailPendingAreaNotices(): SailAreaDef[] {
   return sailAreasToAnnounce(SAIL_AREAS, sailIsAreaOpen, sailAnnouncedAreas);
 }
 
+/* ---------------------------------------------------------
+   ステージ解放の演出 (2026/12/07 追加: 解放演出つき順次解放)
+   ステージを初めてクリアして次のステージが解放されたら、島で
+   落ち着いたタイミングに次の島の外観を見せて
+   「○○が解放されました！」と発表する。海域のお知らせと同じ
+   見張りで出し、クリア演出・会話・リザルトとは重ならない。
+--------------------------------------------------------- */
+/** 解放演出を出し終えたステージ番号 (セーブに残す) */
+let sailAnnouncedStageReveals: Set<number> = new Set();
+
+/** 解放演出をまだ出していない、解放済みステージの一覧 (小さい順) */
+function sailPendingStageReveals(): number[] {
+  if (!isSailingFeatureOn()) return [];
+  const stages: any[] = (typeof STAGES !== 'undefined' && STAGES) ? STAGES : [];
+  return stages
+    .filter((s: any) => s.no >= 2 && s.unlocked && !sailAnnouncedStageReveals.has(s.no))
+    .map((s: any) => s.no as number)
+    .sort((a: number, b: number) => a - b);
+}
+
 /** お知らせを出してよい場面か (島にいて、演出・会話・他の画面と重ならないとき) */
 function sailCanShowAreaNotice(): boolean {
   if (!isSailingFeatureOn()) return false;
@@ -4301,11 +4395,19 @@ function sailCanShowAreaNotice(): boolean {
 function sailEnsureAreaNoticeWatcher(): void {
   if (sailAreaNoticeTimer !== null) return;
   if (typeof window === 'undefined' || typeof window.setInterval !== 'function') return;
-  if (!sailPendingAreaNotices().length) return;
+  if (!sailPendingAreaNotices().length && !sailPendingStageReveals().length) return;
   sailAreaNoticeTimer = window.setInterval(sailAreaNoticeTick, 500);
 }
 
 function sailAreaNoticeTick(): void {
+  // ステージ解放の演出を先に出し、海域のお知らせはそのあとに続ける
+  const reveals = sailPendingStageReveals();
+  if (reveals.length) {
+    if (!sailCanShowAreaNotice()) return;
+    if (sailAreaNoticeTimer !== null) { window.clearInterval(sailAreaNoticeTimer); sailAreaNoticeTimer = null; }
+    sailShowStageUnlockReveal(reveals[0]!);
+    return;
+  }
   const pending = sailPendingAreaNotices();
   if (!pending.length) {
     if (sailAreaNoticeTimer !== null) { window.clearInterval(sailAreaNoticeTimer); sailAreaNoticeTimer = null; }
@@ -4337,6 +4439,153 @@ function sailShowAreaOpenNotice(area: SailAreaDef): void {
 function sailCloseAreaOpenNotice(): void {
   closeModal('sea-area-notice-modal');
   // 続けて開いた海域があれば、次も知らせる
+  sailEnsureAreaNoticeWatcher();
+}
+
+/* ---------------------------------------------------------
+   ステージ解放の演出: 次の島の外観をゆっくり回して見せる
+   島モデルは航行画面の buildSailIslandBase / decorateSailIslandFor
+   をそのまま再利用する (新規素材なし)。専用レンダラで描き、
+   閉じたらジオメトリを破棄する。約5秒で自動で閉じ、ボタンや
+   キャンバスのタップでも閉じられる (スキップ可能)。
+--------------------------------------------------------- */
+const SAIL_REVEAL_AUTO_CLOSE_MS = 5200;
+let sailRevealRenderer: any = null;
+let sailRevealScene: any = null;
+let sailRevealCamera: any = null;
+let sailRevealGroup: any = null;
+let sailRevealRaf: number | null = null;
+let sailRevealTimer: number | null = null;
+let sailRevealAngle = 0;
+let sailRevealLastTs = 0;
+
+function sailRevealDisposeGroup(group: any): void {
+  if (!group) return;
+  group.traverse((o: any) => {
+    if (o.geometry) o.geometry.dispose();
+    if (o.material) {
+      (Array.isArray(o.material) ? o.material : [o.material]).forEach((m: any) => {
+        if (m.map) m.map.dispose();
+        m.dispose();
+      });
+    }
+  });
+}
+
+function sailRevealStopRender(): void {
+  if (sailRevealRaf !== null) { cancelAnimationFrame(sailRevealRaf); sailRevealRaf = null; }
+  if (sailRevealTimer !== null) { window.clearTimeout(sailRevealTimer); sailRevealTimer = null; }
+  if (sailRevealScene && sailRevealGroup) sailRevealScene.remove(sailRevealGroup);
+  sailRevealDisposeGroup(sailRevealGroup);
+  sailRevealGroup = null;
+}
+
+function sailRevealFrame(ts: number): void {
+  sailRevealRaf = null;
+  if (!sailRevealRenderer || !sailRevealScene || !sailRevealCamera || !sailRevealGroup) return;
+  const dt = sailRevealLastTs ? Math.min(0.05, (ts - sailRevealLastTs) / 1000) : 0.016;
+  sailRevealLastTs = ts;
+  sailRevealAngle += dt * 0.22;
+  const r = (sailRevealGroup.userData.orbitRadius as number) || 24;
+  const h = (sailRevealGroup.userData.orbitHeight as number) || 11;
+  sailRevealCamera.position.set(Math.sin(sailRevealAngle) * r, h, Math.cos(sailRevealAngle) * r);
+  sailRevealCamera.lookAt(0, 1.1, 0);
+  sailRevealRenderer.render(sailRevealScene, sailRevealCamera);
+  sailRevealRaf = requestAnimationFrame(sailRevealFrame);
+}
+
+/** 解放演出の島描画を始める。失敗したら false (文字だけの演出に落とす) */
+function sailRevealStartRender(port: SailPortDef): boolean {
+  const canvas = document.getElementById('stage-unlock-reveal-canvas') as HTMLCanvasElement | null;
+  if (!canvas || typeof THREE === 'undefined') return false;
+  try {
+    if (!sailRevealRenderer) {
+      sailRevealRenderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+      sailRevealScene = new THREE.Scene();
+      sailRevealScene.background = new THREE.Color(0x9fd4e8);
+      sailRevealScene.fog = new THREE.Fog(0x9fd4e8, 55, 150);
+      sailRevealScene.add(new THREE.HemisphereLight(0xffffff, 0x8ec9e8, 1.15));
+      const sun = new THREE.DirectionalLight(0xfff2d8, 0.9);
+      sun.position.set(20, 30, 12);
+      sailRevealScene.add(sun);
+      sailRevealCamera = new THREE.PerspectiveCamera(42, 16 / 9, 0.1, 400);
+    }
+    const cssW = canvas.clientWidth || 480;
+    const cssH = canvas.clientHeight || Math.round(cssW * 9 / 16);
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    sailRevealRenderer.setSize(Math.round(cssW * dpr), Math.round(cssH * dpr), false);
+    sailRevealCamera.aspect = cssW / Math.max(1, cssH);
+    sailRevealCamera.updateProjectionMatrix();
+
+    const group = new THREE.Group();
+    const sea = new THREE.Mesh(
+      new THREE.CircleGeometry(port.landRadius * 3.6, 36),
+      new THREE.MeshBasicMaterial({ color: 0x2f7fb8 })
+    );
+    sea.rotation.x = -Math.PI / 2;
+    sea.position.y = -0.05;
+    group.add(sea);
+    const foam = new THREE.Mesh(
+      new THREE.RingGeometry(port.landRadius + 0.9, port.landRadius + 2.4, 30),
+      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending })
+    );
+    foam.rotation.x = -Math.PI / 2;
+    foam.position.y = 0.0;
+    group.add(foam);
+    let island: any;
+    if (port.kind === 'spire') {
+      island = buildSailSpireIsland(port);
+    } else {
+      island = buildSailIslandBase(port);
+      const deco = new THREE.Group();
+      decorateSailIslandFor(port, deco);
+      island.add(deco);
+    }
+    group.add(island);
+    group.userData.orbitRadius = port.landRadius * 2.3;
+    group.userData.orbitHeight = port.landRadius * 1.05;
+    sailRevealGroup = group;
+    sailRevealScene.add(group);
+    sailRevealAngle = 0.7;
+    sailRevealLastTs = 0;
+    sailRevealRaf = requestAnimationFrame(sailRevealFrame);
+    return true;
+  } catch (e) {
+    sailRevealStopRender();
+    return false;
+  }
+}
+
+function sailShowStageUnlockReveal(stageNo: number): void {
+  // 二重に出さないよう、先に「出し終えた」として記録してから開く
+  sailAnnouncedStageReveals.add(stageNo);
+  if (typeof saveGame === 'function') saveGame(false);
+  const port = sailPortByStage(stageNo);
+  const name = sailStageNameOf(stageNo) || '？？？';
+  const title = document.getElementById('stage-unlock-reveal-title');
+  const body = document.getElementById('stage-unlock-reveal-body');
+  const canvas = document.getElementById('stage-unlock-reveal-canvas') as HTMLCanvasElement | null;
+  if (title) title.textContent = `✨ ${name}が解放されました！`;
+  if (body) {
+    body.textContent = stageNo === 11
+      ? 'あらなみ海のどこかに、霧に包まれた島があるみたい。船で近づいて探してみよう！'
+      : port
+        ? '新しい島へ行けるようになったよ。港から船で出航して探しに行こう！'
+        : stageNo === 10
+          ? '証をささげて、試練ステージに挑めるようになったよ。'
+          : '新しいステージに挑めるようになったよ。準備を整えて挑もう！';
+  }
+  openModal('stage-unlock-reveal-modal');
+  const rendered = port ? sailRevealStartRender(port) : false;
+  if (canvas) canvas.style.display = rendered ? 'block' : 'none';
+  if (typeof SFX !== 'undefined' && typeof SFX.fanfare === 'function') SFX.fanfare();
+  sailRevealTimer = window.setTimeout(() => sailCloseStageUnlockReveal(), SAIL_REVEAL_AUTO_CLOSE_MS);
+}
+
+function sailCloseStageUnlockReveal(): void {
+  sailRevealStopRender();
+  closeModal('stage-unlock-reveal-modal');
+  // 続けて解放されたステージや開いた海域があれば、次も知らせる
   sailEnsureAreaNoticeWatcher();
 }
 
@@ -4692,6 +4941,8 @@ function getSailLayout(): any {
 (window as any).sailReturnToPort = sailReturnToPort;
 (window as any).isSailingUnlocked = isSailingUnlocked;
 (window as any).isSailDiscoveryBlocked = isSailDiscoveryBlocked;
+(window as any).sailIsPortLandable = sailIsPortLandable;
+(window as any).sailLockedPortReason = sailLockedPortReason;
 (window as any).isSailPortVisited = isSailPortVisited;
 (window as any).markSailPortVisited = markSailPortVisited;
 (window as any).refreshSailDepartButton = refreshSailDepartButton;
@@ -4837,6 +5088,26 @@ const seaNoticeModalEl = document.getElementById('sea-area-notice-modal');
 if (seaNoticeModalEl) {
   seaNoticeModalEl.addEventListener('click', e => {
     if (e.target === seaNoticeModalEl) sailCloseAreaOpenNotice();
+  });
+}
+const btnStageRevealCloseEl = document.getElementById('btn-stage-unlock-reveal-close');
+if (btnStageRevealCloseEl) {
+  btnStageRevealCloseEl.addEventListener('click', e => {
+    e.stopPropagation();
+    sailCloseStageUnlockReveal();
+  });
+}
+const stageRevealCanvasEl = document.getElementById('stage-unlock-reveal-canvas');
+if (stageRevealCanvasEl) {
+  stageRevealCanvasEl.addEventListener('click', e => {
+    e.stopPropagation();
+    sailCloseStageUnlockReveal();
+  });
+}
+const stageRevealModalEl = document.getElementById('stage-unlock-reveal-modal');
+if (stageRevealModalEl) {
+  stageRevealModalEl.addEventListener('click', e => {
+    if (e.target === stageRevealModalEl) sailCloseStageUnlockReveal();
   });
 }
 window.addEventListener('resize', () => {

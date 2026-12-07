@@ -576,7 +576,9 @@ function computeLoreUnlocks(fragCount: number, uncatchable: boolean, facts: Lore
   // 2026/12/07: カビ系のように後から捕獲不可になった種族でも、過去に捕獲した
   // 個体がいる場合は従来の捕獲経路の解放を保つ(開いた設定が閉じ直さないように)。
   if (uncatchable && !facts.caught) {
-    const unlocks = [!!facts.defeated, !!facts.bossDefeatedTwice];
+    // 4段ある種族(カビ系)は、2段目以降を「もう一度たおす」でまとめて開く。
+    // 段数ぶんの判定を返さないと3・4段目が永久に開かなくなるため。
+    const unlocks = [!!facts.defeated, !!facts.bossDefeatedTwice, !!facts.bossDefeatedTwice, !!facts.bossDefeatedTwice];
     return unlocks.slice(0, Math.max(0, fragCount));
   }
   const unlocks = [

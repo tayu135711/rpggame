@@ -28,8 +28,8 @@ console.log('\n[タケオのボイス配線チェック]');
 const CANONICAL_IDS = ['takeo_001', 'takeo_002', 'takeo_003', 'takeo_004', 'takeo_005', 'takeo_006', 'takeo_007', 'takeo_008', 'takeo_009', 'takeo_010', 'takeo_011', 'takeo_012', 'takeo_013', 'takeo_014', 'takeo_015', 'takeo_016', 'takeo_017', 'takeo_018', 'takeo_019', 'takeo_020', 'takeo_021', 'takeo_022', 'takeo_023', 'takeo_024', 'takeo_025', 'takeo_026', 'takeo_027', 'takeo_028', 'takeo_029', 'takeo_030', 'takeo_031', 'takeo_032', 'takeo_033', 'takeo_034', 'takeo_035', 'takeo_036', 'takeo_037', 'takeo_038', 'takeo_039', 'takeo_040', 'takeo_041', 'takeo_042', 'takeo_043', 'takeo_044', 'takeo_045', 'takeo_046', 'takeo_047', 'takeo_048', 'takeo_049', 'takeo_050', 'takeo_051', 'takeo_052', 'takeo_053', 'takeo_054', 'takeo_055', 'takeo_056', 'takeo_057', 'takeo_058', 'takeo_059', 'takeo_060', 'takeo_061', 'takeo_062', 'takeo_063', 'takeo_064', 'takeo_065', 'takeo_066', 'takeo_067', 'takeo_068', 'takeo_069', 'takeo_070', 'takeo_071', 'takeo_072', 'takeo_073', 'takeo_074', 'takeo_075', 'takeo_076', 'takeo_077', 'takeo_078', 'takeo_079', 'takeo_080', 'takeo_081', 'takeo_082', 'takeo_083', 'takeo_084', 'takeo_085', 'takeo_086', 'takeo_087', 'takeo_088', 'takeo_089', 'takeo_090', 'takeo_091', 'takeo_092', 'takeo_093', 'takeo_094', 'takeo_095', 'takeo_096', 'takeo_097', 'takeo_098', 'takeo_099', 'takeo_100', 'takeo_101', 'takeo_102', 'takeo_103', 'takeo_104', 'takeo_105', 'takeo_106', 'takeo_107', 'takeo_108', 'takeo_109', 'takeo_110', 'takeo_111', 'takeo_112', 'takeo_113', 'takeo_114', 'takeo_115', 'takeo_116', 'takeo_117', 'takeo_118', 'takeo_119', 'takeo_120', 'takeo_121', 'takeo_122', 'takeo_123', 'takeo_124', 'takeo_125', 'takeo_126', 'takeo_127', 'takeo_128', 'takeo_129', 'takeo_130', 'takeo_131', 'takeo_132', 'takeo_133', 'takeo_134', 'takeo_135', 'takeo_136', 'takeo_137', 'takeo_138', 'takeo_139', 'takeo_140', 'takeo_141', 'takeo_142', 'takeo_143', 'takeo_144', 'takeo_145', 'takeo_146'];
 const EXCLUDED_IDS = ['takeo_075', 'takeo_084', 'takeo_110', 'takeo_126'];
 // 2026/12/06: 「弁当につめる」改名で文言が変わった行。録音は旧文言のため再録音まで無音
-// 2026/12/07: オアシス削除で文言が変わった takeo_065/066 も同じ扱い
-const RENAME_PENDING_IDS = ['takeo_005', 'takeo_006', 'takeo_048', 'takeo_065', 'takeo_066', 'takeo_072'];
+// 2026/12/07: オアシス削除で文面が変わった takeo_065/066 も追加
+const RENAME_PENDING_IDS = ['takeo_005', 'takeo_006', 'takeo_048', 'takeo_072', 'takeo_065', 'takeo_066'];
 const RESERVED_IDS = ['takeo_147', 'takeo_148', 'takeo_149', 'takeo_150'];
 const SPLIT_IDS = ['takeo_019', 'takeo_038', 'takeo_062'];
 
@@ -46,7 +46,7 @@ if (tableMatch) {
 check('表は台本146行すべてを持つ', CANONICAL_IDS.every((id) => id in table) && Object.keys(table).length === 150,
   `表=${Object.keys(table).length}件`);
 check('除外4行は無音(null)', EXCLUDED_IDS.every((id) => table[id] === null));
-check('文言が変わった6行は再録音まで無音の集合に入っている',
+check('文言が変わった行は再録音まで無音の集合に入っている',
   /TAKEO_VOICE_RENAMED_SILENT_IDS/.test(voiceSrc)
   && RENAME_PENDING_IDS.every((id) => new RegExp(`TAKEO_VOICE_RENAMED_SILENT_IDS[^;]*'${id}'`).test(voiceSrc)));
 check('？？？名義の予約4行(takeo_147〜150)は録音待ちで無音(null)', RESERVED_IDS.every((id) => table[id] === null));

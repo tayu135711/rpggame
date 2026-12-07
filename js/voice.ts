@@ -177,7 +177,8 @@ const TAKEO_VOICE_SPLIT_GAP_MS = 300; // 分割行(_a→_b)の間。名前など
 
 // 2026/12/06: 「弁当につめる」改名で文言が変わった行。録音は旧文言(つかまえて/捕獲)のため、
 // 再録音が届くまで再生も先読みもしない(文字表示のみ)。撮り直したらこの集合から外すだけで有効化できる。
-const TAKEO_VOICE_RENAMED_SILENT_IDS = new Set<string>(['takeo_005', 'takeo_006', 'takeo_048', 'takeo_065', 'takeo_066', 'takeo_072']);
+// takeo_065/066 は 2026/12/07 のオアシス削除で文面が変わったため追加 (再録音まで無音)
+const TAKEO_VOICE_RENAMED_SILENT_IDS = new Set<string>(['takeo_005', 'takeo_006', 'takeo_048', 'takeo_072', 'takeo_065', 'takeo_066']);
 
 function readStoredVoiceEnabled(): boolean {
   try {

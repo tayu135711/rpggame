@@ -2654,30 +2654,40 @@ let goldenChestFxTimer: number = 0;
  * 2026/12/03 追加: 金の宝箱だけの特別演出。中身のアイコンを画面中央に大きくポップさせる。
  * iconHtml があればそれ(SVGアイコン)を優先し、無ければ icon(絵文字)を大きく出す。
  * どちらも無い中身でも、コインのSVGアイコン+名前で「金の宝箱らしい」見せ方に落ちる。
- * 操作は止めない(要素側が pointer-events: none)ので、後ろの会話・クリア画面はそのまま進む。
+ * 操作は止めない(要素側が pointer-events: none)。
+ * 2026/12/07 変更(実機報告「ここも被ってますね。どちらか一つに絞った方がいい」):
+ * 発表はこのバナー1つに絞る。名前の帯(旧 #golden-chest-fx-name)はバナーの大きな文字と
+ * 重複するので廃止し、宝箱の上の名前ラベルはバナーが出るタイミングで消す。
+ * 発表中は body.gold-chest-presenting でパーティパネル等の常時UIを薄くし、
+ * 会話(「宝箱をあけた！」等)は story.ts のガードで発表が終わるまで待たせる。
  */
 let goldenChestFxDismiss: (() => void) | null = null;
 function showGoldenChestFx(icon: string, name: string, iconHtml: string = ''): void {
   const fx = document.getElementById('golden-chest-fx');
   const iconEl = document.getElementById('golden-chest-fx-icon');
-  const nameEl = document.getElementById('golden-chest-fx-name');
   const bannerEl = document.getElementById('golden-chest-fx-banner');
-  if (!fx || !iconEl || !nameEl) return;
+  if (!fx || !iconEl) return;
   if (iconHtml) iconEl.innerHTML = iconHtml;
   else if (icon) iconEl.textContent = icon;
   else iconEl.innerHTML = '<span class="icon-coin"></span>';
-  nameEl.textContent = name || '金の宝箱';
   // 2026/12/06 追加: 電波人間の動画を手本に、下部へ「○○を手に入れた！」を大きく発表する
   if (bannerEl) bannerEl.textContent = `${name || 'おたから'} を手に入れた！`;
   fx.classList.remove('show');
   void fx.offsetWidth; // 連続で開けたときにアニメーションを頭から再生し直す
   fx.classList.add('show');
+  // 発表中は常時UI(パーティパネル等)を薄くしてバナーと重ねない
+  if (document.body) document.body.classList.add('gold-chest-presenting');
+  // 宝箱の上の名前ラベルは、バナーが名前を発表するので同時に読ませず消す
+  if (typeof fadeChestShowcaseLabel === 'function') fadeChestShowcaseLabel();
   if (goldenChestFxTimer) window.clearTimeout(goldenChestFxTimer);
   if (goldenChestFxDismiss) window.removeEventListener('pointerdown', goldenChestFxDismiss);
-  // タップで演出を早送り(スキップ)できるようにする。既定の動作は止めないので、
-  // 同じタップで後ろの会話が進んでも問題ない
-  const dismiss = () => {
+  const endPresentation = () => {
     fx.classList.remove('show');
+    if (document.body) document.body.classList.remove('gold-chest-presenting');
+  };
+  // タップで演出を早送り(スキップ)できるようにする。既定の動作は止めない
+  const dismiss = () => {
+    endPresentation();
     if (goldenChestFxTimer) { window.clearTimeout(goldenChestFxTimer); goldenChestFxTimer = 0; }
     window.removeEventListener('pointerdown', dismiss);
     if (goldenChestFxDismiss === dismiss) goldenChestFxDismiss = null;
@@ -2686,7 +2696,7 @@ function showGoldenChestFx(icon: string, name: string, iconHtml: string = ''): v
   goldenChestFxDismiss = dismiss;
   window.addEventListener('pointerdown', dismiss);
   goldenChestFxTimer = window.setTimeout(() => {
-    fx.classList.remove('show');
+    endPresentation();
     window.removeEventListener('pointerdown', dismiss);
     if (goldenChestFxDismiss === dismiss) goldenChestFxDismiss = null;
   }, 1750);
@@ -2705,7 +2715,7 @@ interface GoldenChestShowcaseState {
   sparkleData: Array<{ angle: number; radius: number; speed: number; yOff: number; phase: number }>;
   lidHinge: any; chestMesh: any; chestGeneration: number;
   start: number; fadeStart: number;
-  labelSprite: any;
+  labelSprite: any; labelFadeStart: number;
 }
 let goldenChestShowcase: GoldenChestShowcaseState | null = null;
 
@@ -2738,6 +2748,18 @@ function dismissGoldenChestShowcase(immediate: boolean = false): void {
   if (!sc.fadeStart) sc.fadeStart = performance.now();
 }
 if (typeof window !== 'undefined') window.dismissGoldenChestShowcase = dismissGoldenChestShowcase;
+
+/**
+ * 2026/12/07 追加(実機報告): 発表バナーが名前を出すので、宝箱の上の名前ラベルは
+ * バナーと同時に読ませず消す。ラベル自体は演出の一部として残し、バナー表示の
+ * タイミング (showGoldenChestFx) で短くフェードアウトさせる。
+ */
+function fadeChestShowcaseLabel(): void {
+  const sc = goldenChestShowcase;
+  if (!sc || !sc.labelSprite || sc.labelFadeStart) return;
+  sc.labelFadeStart = performance.now();
+}
+if (typeof window !== 'undefined') window.fadeChestShowcaseLabel = fadeChestShowcaseLabel;
 
 function playGoldenChestShowcase(chest: any): void {
   if (typeof THREE === 'undefined') return;
@@ -2828,7 +2850,7 @@ function playGoldenChestShowcase(chest: any): void {
     group, gem, light, pillar, ring, sparkles, sparkleData, lidHinge,
     chestMesh: chest.mesh,
     chestGeneration: (typeof mazeSceneGeneration === 'number' ? mazeSceneGeneration : -1),
-    start: performance.now(), fadeStart: 0, labelSprite: null,
+    start: performance.now(), fadeStart: 0, labelSprite: null, labelFadeStart: 0,
   };
   goldenChestShowcase = sc;
   const DURATION = 2400;
@@ -2872,7 +2894,12 @@ function playGoldenChestShowcase(chest: any): void {
     sc.ring.scale.set(ringScale, ringScale, 1);
     sc.light.intensity = 2.0 * k;
     sc.gem.material.opacity = k;
-    if (sc.labelSprite) sc.labelSprite.material.opacity = k;
+    if (sc.labelSprite) {
+      // バナーが出たら名前ラベルは短く消す (名前はバナーの大きな文字で読ませる)
+      const labelFade = sc.labelFadeStart ? Math.max(0, 1 - (now - sc.labelFadeStart) / 200) : 1;
+      sc.labelSprite.material.opacity = k * labelFade;
+      sc.labelSprite.visible = labelFade > 0;
+    }
     sc.gem.traverse((obj: any) => {
       if (obj.isSprite && obj !== sc.labelSprite) obj.material.opacity = 0.9 * k;
     });

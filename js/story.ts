@@ -302,9 +302,9 @@ function renderDialogueLineText(text: string, speaker: string): void {
  * @param lines - 会話行の配列または単一の会話行
  * @param onComplete - 全て表示し終えたら呼ばれるコールバック
  */
-/** 勝利リザルト(レベルアップのステータス)・進化演出・ステージクリア結果を表示中か */
+/** 勝利リザルト(レベルアップのステータス)・進化演出・ステージクリア結果・金の宝箱の発表バナーを表示中か */
 function isBattleResultUiOpen(): boolean {
-  return ['battle-victory-modal', 'evolution-modal', 'stage-clear-modal', 'stage-clear-celebration'].some(id => {
+  return ['battle-victory-modal', 'evolution-modal', 'stage-clear-modal', 'stage-clear-celebration', 'golden-chest-fx'].some(id => {
     const el = document.getElementById(id);
     if (!el) return false;
     // どちらも JS が style.display を 'flex' にして表示する(class で開くものは .show)
@@ -348,6 +348,8 @@ function showDialogue(lines: DialogueLine[] | DialogueLine, onComplete?: () => v
   // 会話は結果画面より手前(z-index 90 > 46)に出るため、始まると結果が隠れて、読む前に流れてしまっていた。閉じるまで待つ。
   // 2026/12/07 追加(実機報告): ステージクリアの CLEAR!! 一幕と結果モーダルも同じ扱いにし、
   // 店紹介などの帰還会話が結果ボタンを覆わないよう、結果を閉じてから会話を始める。
+  // 2026/12/07 追加(実機報告): 金の宝箱の発表バナーも同じ扱いにし、「宝箱をあけた！」の
+  // 会話がバナーを覆わないよう、発表が終わってから会話を始める (発表はバナー1つに絞る)。
   if (isBattleResultUiOpen()) {
     setTimeout(() => showDialogue(lines, onComplete), 300);
     return;

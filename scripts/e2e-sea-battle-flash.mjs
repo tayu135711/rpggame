@@ -72,6 +72,14 @@ async function launchBrowser() {
   await page.route('**/*.{png,jpg,jpeg,webp}', (route) => route.abort());
   await page.route('https://fonts.googleapis.com/**', (r) => r.abort());
   await page.route('https://fonts.gstatic.com/**', (r) => r.abort());
+  // SwiftShader+高負荷環境での起動詰まり対策: 軽い画質設定を先行投入する
+  await page.addInitScript(() => {
+    try {
+      localStorage.setItem('capture-rpg-graphics-v1', JSON.stringify({
+        renderScale: '0.75', shadow: 'off', bloom: 'off', look: 'off', fpsLimit: 0,
+      }));
+    } catch (e) { /* noop */ }
+  });
   page.on('pageerror', (e) => console.log('  [pageerror]', String(e).slice(0, 200)));
 }
 async function ev(fn, arg) {
@@ -97,16 +105,25 @@ async function shot(name) {
 }
 async function tapTitleToMenu() {
   const t0 = Date.now();
+  let lastLog = 0;
   for (;;) {
     const st = await ev(() => {
       const tap = document.getElementById('title-tap-start');
+      const splash = document.getElementById('title-splash');
       const menuOpen = document.getElementById('title-screen')?.classList.contains('title-menu-open')
         || document.querySelector('.title-menu-open') !== null;
-      return { tapVisible: !!tap && tap.getClientRects().length > 0 && getComputedStyle(tap).display !== 'none', menuOpen };
+      return {
+        tapVisible: !!tap && tap.getClientRects().length > 0 && getComputedStyle(tap).display !== 'none',
+        splashVisible: !!splash && splash.getClientRects().length > 0,
+        scripts: typeof showDialogue === 'function',
+        menuOpen,
+      };
     }).catch(() => null);
+    if (Date.now() - lastLog > 60000) { lastLog = Date.now(); progress(`title wait: ${JSON.stringify(st)}`); }
     if (st && st.menuOpen) return;
     if (st && st.tapVisible) await ev(() => document.getElementById('title-tap-start').click()).catch(() => {});
-    if (Date.now() - t0 > 120000) return;
+    else if (st && st.splashVisible) await ev(() => document.getElementById('title-splash').click()).catch(() => {});
+    if (Date.now() - t0 > 600000) return;
     await sleep(800);
   }
 }

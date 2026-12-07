@@ -171,7 +171,7 @@ try {
     if (p && window.FORAGE_NPC_POS) p.position.set(window.FORAGE_NPC_POS.x + 2.2, 0, window.FORAGE_NPC_POS.z + 2.2);
   });
   await sleep(1000);
-  await shot(page, path.join(OUT, '01-island-forage-npc.png') });
+  await shot(page, path.join(OUT, '01-island-forage-npc.png'));
 
   /* ===== グローバル: 港・関数・カビ系 ===== */
   const globals = await ev(() => ({
@@ -212,7 +212,7 @@ try {
   check('ステージ選択が開く', selectState.open);
   check('イベントタブに101〜104がある', selectState.has101 && selectState.has102 && selectState.has103 && selectState.has104, JSON.stringify(selectState));
   check('ステージ選択にオアシスの文言が無い', !selectState.hasOasis);
-  await shot(page, path.join(OUT, '02-stage-select-event.png') });
+  await shot(page, path.join(OUT, '02-stage-select-event.png'));
   await ev(() => { if (typeof window.closeStageSelectScreen === 'function') window.closeStageSelectScreen(); });
   await sleep(500);
 
@@ -250,7 +250,7 @@ try {
     const moldNames = ['カビパン海賊', 'カビみかん砲手', 'カビハム見張り', 'カビカビ船長'];
     check('敵船戦にカビ系が出る', battle.enemies.some((n) => moldNames.includes(n)), JSON.stringify(battle.enemies));
     await sleep(1500);
-    await shot(page, path.join(OUT, '03-sea-battle-mold.png') });
+    await shot(page, path.join(OUT, '03-sea-battle-mold.png'));
     // カビ系を対象にしたとき捕獲ボタンが捕獲不可表示になる
     const cap = await ev(() => {
       const btn = document.getElementById('btn-capture') || [...document.querySelectorAll('button')].find((b) => /弁当につめる/.test(b.textContent || ''));
@@ -260,7 +260,7 @@ try {
     });
     check('捕獲ボタンが存在する', cap.hasBtn, JSON.stringify(cap));
     check('カビ系対象で捕獲不可表示になる', cap.uncatchableClass || cap.isUncatchableFn === true, JSON.stringify(cap));
-    await shot(page, path.join(OUT, '04-sea-battle-capture.png') });
+    await shot(page, path.join(OUT, '04-sea-battle-capture.png'));
   }
 } catch (e) {
   check('例外なく完了する', false, String(e && e.stack || e).slice(0, 500));

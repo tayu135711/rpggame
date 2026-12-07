@@ -65,15 +65,9 @@ try {
   await page.route('**/*.{png,jpg,jpeg,webp}', (route) => route.abort());
   page.on('pageerror', (e) => logLine('[pageerror] ' + String(e).slice(0, 300)));
   page.on('crash', () => logLine('[crash] renderer crashed'));
-  // 会話ボックスの検証に3Dは不要。WebGLを止めて描画ループの負荷を消す
-  // (jsdomテストでもWebGL無しで会話は動く。タイトル3Dプレビューは出なくなるだけ)
-  await page.addInitScript(() => {
-    const orig = HTMLCanvasElement.prototype.getContext;
-    HTMLCanvasElement.prototype.getContext = function (type, ...rest) {
-      if (type === 'webgl' || type === 'webgl2' || type === 'experimental-webgl') return null;
-      return orig.call(this, type, ...rest);
-    };
-  });
+  // WebGLは止めない: 止めると初期化が途中で死んで描画ループが止まり、rAFが一切
+  // 発火しなくなる(スクリーンショット・クリックの安定待ちが永遠に終わらない)。
+  // ゲームの描画ループが回っていればフレームが流れ、撮影もクリックも通常どおり動く。
   const ev = (fn, arg) => page.evaluate(fn, arg);
   const evT = (fn, arg, ms = 40000) => Promise.race([
     page.evaluate(fn, arg).catch(() => null),
@@ -125,7 +119,6 @@ try {
     document.body.style.background = '#1d2b3a';
     // rAF は止めない: 止めると会話ボックスのポップインアニメーション(scale .96→1)が
     // 進まずボタン高さが42pxに見え、スクリーンショットの安定待ちも永遠に終わらない。
-    // 3D負荷は WebGL 無効化と画像/音声ブロックで既に落としてある。
   });
   await sleep(500);
   await page.setViewportSize({ width: 1280, height: 720 });

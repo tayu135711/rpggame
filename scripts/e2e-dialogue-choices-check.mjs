@@ -62,6 +62,18 @@ try {
   });
   const ctx = await browser.newContext({ viewport: { width: 640, height: 360 } });
   const page = await ctx.newPage();
+  // 高負荷環境では3D描画ループ(swiftshader)がメインスレッドを占有し、evaluateが
+  // 数分単位で飢餓する。会話UIの確認には高fpsが要らないので、rAFを200ms間隔に
+  // 間引いて描画負荷を落とす(アニメーションは進む。計測前に finish() で完了させる)。
+  await page.addInitScript(() => {
+    const origRaf = window.requestAnimationFrame.bind(window);
+    let last = 0;
+    window.requestAnimationFrame = (cb) => {
+      const now = performance.now();
+      const wait = Math.max(0, 200 - (now - last));
+      return setTimeout(() => { last = performance.now(); origRaf(cb); }, wait);
+    };
+  });
   await page.route('**/*.mp3', (route) => route.abort());
   await page.route('**/*.{png,jpg,jpeg,webp}', (route) => route.abort());
   page.on('pageerror', (e) => logLine('[pageerror] ' + String(e).slice(0, 300)));
@@ -126,52 +138,58 @@ try {
   await sleep(500);
   logLine('会話UIの駆動準備ができた');
 
-  // 会話を開始し、選択肢が出るまで読み進める(往復を減らすためページ内ループで進める)
+  // evaluateが飢餓する高負荷環境向け: 小さなevaluateをリトライしながら1手ずつ進める。
+  // 1回の大きな同期ループevaluateは、メインスレッドの隙間に入れず数分返らないことがある。
+  async function evRetry(fn, arg, tries = 6, ms = 120000) {
+    for (let i = 0; i < tries; i++) {
+      const r = await evT(fn, arg, ms);
+      if (r !== null && r !== undefined) return r;
+      await sleep(500);
+    }
+    return null;
+  }
+  const probeState = () => evRetry(() => ({
+    open: typeof dialogueOpen !== 'undefined' ? dialogueOpen : '(undef)',
+    choice: typeof dialogueChoiceOpen !== 'undefined' ? dialogueChoiceOpen : '(undef)',
+    btns: document.querySelectorAll('#dialogue-choice-options button').length,
+    text: ((document.getElementById('dialogue-text') || {}).textContent || '').slice(0, 40),
+  }));
+  // 会話を開始し、選択肢が出るまで1手ずつ読み進める
   async function openChoice(linesExpr) {
-    const r = await evT((expr) => {
+    const started = await evRetry((expr) => {
       try {
         window.__cbCount = 0;
         showDialogue(eval(expr), () => { window.__cbCount++; });
-        let n = 0;
-        while (n++ < 200) {
-          if (typeof dialogueChoiceOpen !== 'undefined' && dialogueChoiceOpen) return 'choice';
-          if (!(typeof dialogueOpen !== 'undefined' && dialogueOpen)) return 'ended';
-          window.advanceDialogue();
-        }
-        return 'stuck';
+        return 'started';
       } catch (e) { return 'error: ' + String(e && e.message || e).slice(0, 200); }
-    }, linesExpr, 300000);
-    if (r !== 'choice') {
-      // 駆動evaluateの戻りが遅れても、状態プローブで選択肢表示を確認できれば到達とみなす
-      const probe = await evT(() => ({
-        dlg: typeof dialogueOpen !== 'undefined' ? dialogueOpen : '(undef)',
-        choice: typeof dialogueChoiceOpen !== 'undefined' ? dialogueChoiceOpen : '(undef)',
-        boxDisplay: (document.getElementById('dialogue-box') || {}).style?.display,
-        areaDisplay: (document.getElementById('dialogue-choice-area') || {}).style?.display,
-        btns: document.querySelectorAll('#dialogue-choice-options button').length,
-        text: ((document.getElementById('dialogue-text') || {}).textContent || '').slice(0, 40),
-      }), null, 120000);
-      logLine('  [diag] openChoice=' + r + ' state=' + JSON.stringify(probe));
-      if (probe && probe.choice === true && probe.btns >= 2) return true;
+    }, linesExpr);
+    if (started !== 'started') { logLine('  [diag] openChoice start=' + started); return false; }
+    for (let n = 0; n < 60; n++) {
+      const st = await probeState();
+      if (!st) { logLine('  [diag] openChoice probe=null step=' + n); return false; }
+      if (st.choice === true && st.btns >= 2) return true;
+      if (st.open !== true) { logLine('  [diag] openChoice ended state=' + JSON.stringify(st)); return false; }
+      await evRetry(() => { window.advanceDialogue(); return 'advanced'; });
+      await sleep(200);
     }
-    return r === 'choice';
+    logLine('  [diag] openChoice stuck');
+    return false;
   }
   async function drainDialogue() {
-    const r = await evT(() => {
-      let n = 0;
-      while (n++ < 400) {
-        if (!(typeof dialogueOpen !== 'undefined' && dialogueOpen)) return 'done';
-        if (typeof dialogueChoiceOpen !== 'undefined' && dialogueChoiceOpen) {
-          document.querySelector('#dialogue-choice-options button')?.click();
-        } else {
-          window.advanceDialogue();
-        }
+    for (let n = 0; n < 120; n++) {
+      const st = await probeState();
+      if (!st) return false;
+      if (st.open !== true) return true;
+      if (st.choice === true) {
+        await evRetry(() => { document.querySelector('#dialogue-choice-options button')?.click(); return 'clicked'; });
+      } else {
+        await evRetry(() => { window.advanceDialogue(); return 'advanced'; });
       }
-      return 'stuck';
-    }, null, 120000);
-    return r === 'done';
+      await sleep(150);
+    }
+    return false;
   }
-  const measureChoice = () => evT(() => {
+  const measureChoice = () => evRetry(() => {
     const box = document.getElementById('dialogue-box');
     // ポップイン(scale .96→1)の途中を測らないよう、計測前にアニメーションを完了させる
     if (box) box.getAnimations().forEach((a) => { try { a.finish(); } catch (e) { /* noop */ } });
@@ -217,17 +235,17 @@ try {
   // (force: 高負荷時の安定性チェック回避。実ポインターイベントは通常どおり飛ぶ)
   await page.click('#dialogue-text', { force: true, timeout: 180000 });
   await sleep(300);
-  check('①PC: 選択中のボックスクリックで進まない', await evT(() => dialogueChoiceOpen === true));
+  check('①PC: 選択中のボックスクリックで進まない', await evRetry(() => dialogueChoiceOpen === true));
   await page.keyboard.press('z');
   await sleep(300);
-  check('①PC: 選択中のZキーで進まない', await evT(() => dialogueChoiceOpen === true));
+  check('①PC: 選択中のZキーで進まない', await evRetry(() => dialogueChoiceOpen === true));
   // 実クリックで普通トーン(2番目)を選ぶ → 反応行が出て飛ばされない
   await page.click('#dialogue-choice-options button[data-idx="1"]', { force: true, timeout: 180000 });
   await sleep(400);
-  const afterText = await evT(() => (document.getElementById('dialogue-text') || {}).textContent || '');
-  check('①PC: 選んだ反応行が出る(飛ばされない)', afterText.includes('船に乗せる食料を 分けてください'), afterText.slice(0, 60));
-  check('①PC: 選択後に選択肢領域が閉じる', await evT(() => dialogueChoiceOpen === false && document.getElementById('dialogue-choice-area').style.display === 'none'));
-  check('①PC: 最後まで進んで onComplete が1回', await drainDialogue() && (await evT(() => window.__cbCount)) === 1);
+  const afterText = await evRetry(() => (document.getElementById('dialogue-text') || {}).textContent || '');
+  check('①PC: 選んだ反応行が出る(飛ばされない)', !!afterText && afterText.includes('船に乗せる食料を 分けてください'), (afterText || '').slice(0, 60));
+  check('①PC: 選択後に選択肢領域が閉じる', await evRetry(() => dialogueChoiceOpen === false && document.getElementById('dialogue-choice-area').style.display === 'none'));
+  check('①PC: 最後まで進んで onComplete が1回', await drainDialogue() && (await evRetry(() => window.__cbCount)) === 1);
 
   // ② 村の老人 (スマホ横持ち 844x390)
   await page.setViewportSize({ width: 844, height: 390 });
@@ -238,8 +256,8 @@ try {
   await shot(path.join(OUT, '02-village-phone.png'));
   await page.click('#dialogue-choice-options button[data-idx="2"]', { force: true, timeout: 180000 });
   await sleep(400);
-  check('②844x390: 面白トーンの反応が出る', (await evT(() => (document.getElementById('dialogue-text') || {}).textContent || '')).length > 0);
-  check('②844x390: 最後まで進んで onComplete が1回', await drainDialogue() && (await evT(() => window.__cbCount)) === 1);
+  check('②844x390: 面白トーンの反応が出る', ((await evRetry(() => (document.getElementById('dialogue-text') || {}).textContent || '')) || '').length > 0);
+  check('②844x390: 最後まで進んで onComplete が1回', await drainDialogue() && (await evRetry(() => window.__cbCount)) === 1);
 
   // ③ 弱点確認クイズ (スマホ横持ち 740x360): 説明文を見ながら答えられる
   await page.setViewportSize({ width: 740, height: 360 });
@@ -252,8 +270,8 @@ try {
   await shot(path.join(OUT, '03-quiz-phone.png'));
   await page.click('#dialogue-choice-options button[data-idx="0"]', { force: true, timeout: 180000 });
   await sleep(400);
-  check('③740x360: 正解の反応が出る', (await evT(() => (document.getElementById('dialogue-text') || {}).textContent || '')).includes('その通り'));
-  check('③740x360: 最後まで進んで onComplete が1回', await drainDialogue() && (await evT(() => window.__cbCount)) === 1);
+  check('③740x360: 正解の反応が出る', ((await evRetry(() => (document.getElementById('dialogue-text') || {}).textContent || '')) || '').includes('その通り'));
+  check('③740x360: 最後まで進んで onComplete が1回', await drainDialogue() && (await evRetry(() => window.__cbCount)) === 1);
 
   // ④ ケーキ王をスマホ横持ち 844x390 でも確認(実機スクショと同じ場面)
   await page.setViewportSize({ width: 844, height: 390 });
@@ -262,7 +280,7 @@ try {
   m = await measureChoice();
   checkLayout('④844x390', m, 'かぶりつきそうに');
   await shot(path.join(OUT, '04-cake-phone.png'));
-  check('④844x390: 最後まで進んで onComplete が1回', await drainDialogue() && (await evT(() => window.__cbCount)) === 1);
+  check('④844x390: 最後まで進んで onComplete が1回', await drainDialogue() && (await evRetry(() => window.__cbCount)) === 1);
 } catch (e) {
   failed++;
   logLine('  [FAIL] 実行エラー: ' + String(e && e.message || e).slice(0, 500));

@@ -861,8 +861,26 @@ function sailIsAreaOpen(area: SailAreaDef): boolean {
   return sailIsStageUnlocked(area.unlockStageNo);
 }
 
+/**
+ * 進行記録から「行ったことがある」と言える港か (2026/12/07 追加)。
+ * クリア済みの島は、船で辿り着いた記録 (visitedPorts) が無くても発見済みとして扱う。
+ * ステージ1は船移動の解放前にメニューから入ってクリアするため、記録だけを見ると
+ * クリア直後の出航で「？？？」になってしまう (実機報告)。オアシス(99)は
+ * イベント側の進行記録から導く (旧セーブ補完 backfill と同じ条件)。
+ */
+function sailPortVisitedByProgress(stageNo: number): boolean {
+  if (stageNo === 99) {
+    const garden = typeof (window as any).getEventGardenSaveState === 'function'
+      ? (window as any).getEventGardenSaveState() : null;
+    if (garden && (((garden.piratesDefeated || 0) > 0) || garden.bossCleared)) return true;
+    return typeof isEventStageUnlocked === 'function'
+      && [101, 102, 103, 104].some(no => isEventStageUnlocked(no));
+  }
+  return typeof isStageCleared === 'function' && isStageCleared(stageNo);
+}
+
 function isSailPortVisited(stageNo: number): boolean {
-  return sailVisitedPorts.has(stageNo);
+  return sailVisitedPorts.has(stageNo) || sailPortVisitedByProgress(stageNo);
 }
 
 /**
@@ -873,7 +891,7 @@ function isSailPortVisited(stageNo: number): boolean {
 function isSailDiscoveryBlocked(stageNo: number): boolean {
   if (!isSailingUnlocked()) return false;
   if (!SAIL_PORT_NOS.includes(stageNo)) return false;
-  return !sailVisitedPorts.has(stageNo);
+  return !isSailPortVisited(stageNo);
 }
 
 function markSailPortVisited(stageNo: number): void {
@@ -883,7 +901,7 @@ function markSailPortVisited(stageNo: number): void {
 
 /** ステージ11の島影が見える状態か (発見済み、またはこの航行で姿を見つけた) */
 function sailIsStage11Visible(): boolean {
-  return sailVisitedPorts.has(11) || sailStage11Revealed;
+  return isSailPortVisited(11) || sailStage11Revealed;
 }
 
 /* ---------------------------------------------------------
@@ -1085,6 +1103,9 @@ function sailChartTargetFromMarker(marker: SailChartMarker): SailChartTarget | n
    セーブ (任意項目 sailing)。「航行中」の状態は保存しない。
 --------------------------------------------------------- */
 function getSailingSaveState(): { visitedPorts: number[]; announcedAreas: number[]; shipParts?: any } {
+  // クリア済みの島は保存にも発見済みとして残す (判定は isSailPortVisited 側でも
+  // 進行記録を見るが、記録自体をそろえておくと次回以降の表示が安定する)
+  backfillSailVisitedPorts();
   const state: { visitedPorts: number[]; announcedAreas: number[]; shipParts?: any } = {
     visitedPorts: Array.from(sailVisitedPorts).sort((a, b) => a - b),
     // 2026/12/07 追加: 海域解放のお知らせを出した海域 (二重に出さないため)
@@ -1136,19 +1157,10 @@ function restoreSailingSaveState(state: any): void {
  */
 function backfillSailVisitedPorts(): void {
   SAIL_PORTS.forEach(port => {
-    if (port.stageNo === 99) return;
-    if (typeof isStageCleared === 'function' && isStageCleared(port.stageNo)) {
+    if (sailPortVisitedByProgress(port.stageNo)) {
       sailVisitedPorts.add(port.stageNo);
     }
   });
-  const garden = typeof (window as any).getEventGardenSaveState === 'function'
-    ? (window as any).getEventGardenSaveState() : null;
-  if (garden && (((garden.piratesDefeated || 0) > 0) || garden.bossCleared)) {
-    sailVisitedPorts.add(99);
-  } else if (typeof isEventStageUnlocked === 'function'
-    && [101, 102, 103, 104].some(no => isEventStageUnlocked(no))) {
-    sailVisitedPorts.add(99);
-  }
 }
 
 /* ---------------------------------------------------------
@@ -2287,6 +2299,9 @@ function startSailing(): void {
   }
   const boat = sailBoat();
   if (!boat) return;
+  // 出航時点で発見記録を進行記録とそろえる (クリア直後の出航でも
+  // クリア済みの島が「？？？」にならないように)
+  backfillSailVisitedPorts();
   if (typeof closeStageSelectScreen === 'function') closeStageSelectScreen();
   const io = document.getElementById('island-overlay');
   if (io) io.style.display = 'flex';
@@ -3834,6 +3849,8 @@ function sailDrawSeaChart(): void {
   ctx.scale(dpr, dpr);
   const panels = sailChartLayout(cssW, cssH);
   const ship = sailChartShipState();
+  // 海図のマーカーは発見記録の集合から作るので、描く前に進行記録とそろえる
+  backfillSailVisitedPorts();
   sailChartMarkers = sailChartBuildMarkers(
     panels, sailVisitedPorts, sailIsStage11Visible(),
     areaId => sailIsAreaOpen(sailAreaById(areaId)), ship
@@ -4132,6 +4149,8 @@ function getSailLayout(): any {
 (window as any).onSeaBattleWipe = onSeaBattleWipe;
 (window as any).onSeaBattleRetire = onSeaBattleRetire;
 (window as any).onSeaBattleEnd = onSeaBattleEnd;
+/** E2E・デバッグ用: 海図マーカー一覧 (描画とタップ判定の土台) */
+(window as any).getSailChartMarkers = () => sailChartMarkers.map(m => ({ ...m }));
 /** E2E・デバッグ用: 敵船の状態一覧 */
 (window as any).getSailEnemyShips = () => sailEnemyShips.map(s => ({
   areaId: s.def.areaId, mode: s.mode, x: s.x, z: s.z, partyIdx: s.partyIdx.slice(),

@@ -139,7 +139,15 @@ await sleep(600);
 console.log('boot ok');
 
 async function enterStage6(floorFn) {
+  // 新規開始フローはページを再読込するため、タイトルが残っているとフィールド更新が止まる
+  await ev(() => { if (typeof startContinueGame === 'function') startContinueGame(); });
+  for (let i = 0; i < 120; i++) {
+    const closed = await ev(() => typeof titleScreenOpen === 'undefined' || titleScreenOpen === false).catch(() => false);
+    if (closed) break;
+    await sleep(500);
+  }
   await ev((fn) => { window[fn](); }, floorFn);
+  await ev(() => { if (typeof window.closeIslandOverlay === 'function') window.closeIslandOverlay(); });
   await sleep(3000);
   for (let i = 0; i < 40; i++) {
     const dlg = await ev(() => typeof dialogueOpen !== 'undefined' ? dialogueOpen : false);
@@ -149,6 +157,16 @@ async function enterStage6(floorFn) {
   }
   await ev(() => { if (typeof closeAllVisibleOverlays === 'function') closeAllVisibleOverlays(); });
   await sleep(800);
+  const diag = await ev(() => ({
+    title: typeof titleScreenOpen !== 'undefined' ? titleScreenOpen : null,
+    mode: typeof currentMapMode !== 'undefined' ? currentMapMode : null,
+    dlg: typeof dialogueOpen !== 'undefined' ? dialogueOpen : null,
+    fieldMenu: typeof isFieldMenuOpen === 'function' ? isFieldMenuOpen() : null,
+    islandDisplay: document.getElementById('island-overlay')?.style.display ?? null,
+    battle: typeof battleState !== 'undefined' ? !!battleState : null,
+    overlays: [...document.querySelectorAll('.modal-overlay, .modal, [id$="-modal"]')].filter(el => el.getClientRects().length > 0 && getComputedStyle(el).display !== 'none').map(el => el.id).slice(0, 8),
+  })).catch(() => null);
+  console.log(`enterStage6 diag: ${JSON.stringify(diag)}`);
 }
 
 async function evRetry(fn, arg, tries = 8) {
@@ -176,8 +194,13 @@ async function driftTest(river, offset, label) {
     window.player.position.set(x, 0, z);
     return { x, z };
   }, { river, offset });
-  await sleep(3000);
-  const end = await evRetry(() => ({ x: window.player.position.x, z: window.player.position.z }));
+  // 低フレームレート環境では実時間待ちだと数フレームしか進まないため、更新を直接駆動して流され量を測る
+  const end = await evRetry(() => {
+    if (typeof updateSurpriseElements === 'function') {
+      for (let i = 0; i < 40; i++) updateSurpriseElements(0.05);
+    }
+    return { x: window.player.position.x, z: window.player.position.z };
+  });
   const moved = (end.x - start.x) * river.dirX + (end.z - start.z) * river.dirZ;
   check(label, moved > 2.5, `moved=${moved.toFixed(2)} start=(${start.x.toFixed(2)},${start.z.toFixed(2)}) end=(${end.x.toFixed(2)},${end.z.toFixed(2)})`);
   return end;
@@ -207,26 +230,33 @@ async function floodFill() {
     // スタート(0,0)は釣り門、(0,2)は潮の小部屋の扉で囲まれる(どちらも開く仕掛け)。
     // 開いた状態として門の両側と小部屋の中を種にする
     const seeds = [[cx(0), cz(0)], [cx(0), cz(1)], [cx(1), cz(0)], [cx(2) - 1, cz(0)]];
-    const queue = [];
-    for (const [px, pz] of seeds) {
-      const ix = Math.round((px - minX) / step), iz = Math.round((pz - minZ) / step);
-      if (!seen[idx(ix, iz)]) { seen[idx(ix, iz)] = 1; queue.push([ix, iz]); }
-    }
     const reachedCells = new Set();
     const outsidePoints = [];
-    while (queue.length) {
-      const [ix, iz] = queue.pop();
-      const x = minX + ix * step, z = minZ + iz * step;
-      const c = Math.floor((x - (cx(0) - cell / 2)) / cell), r = Math.floor((z - (cz(0) - cell / 2)) / cell);
-      if (r >= 0 && r < rows && c >= 0 && c < cols) reachedCells.add(r + ',' + c);
-      else if (outsidePoints.length < 60) outsidePoints.push({ x: +x.toFixed(2), z: +z.toFixed(2) });
-      for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-        const jx = ix + dx, jz = iz + dz;
-        if (jx < 0 || jz < 0 || jx >= nx || jz >= nz) continue;
-        if (seen[idx(jx, jz)]) continue;
-        if (!passable(jx, jz)) continue;
-        seen[idx(jx, jz)] = 1;
-        queue.push([jx, jz]);
+    // 動くチョコ壁は位相で通路を開閉するため、更新を駆動しながら複数位相で探索し到達セルを合算する
+    for (let phase = 0; phase < 40; phase++) {
+      if (phase > 0 && typeof updateSurpriseElements === 'function') {
+        for (let i = 0; i < 50; i++) updateSurpriseElements(0.05);
+      }
+      seen.fill(0);
+      const queue = [];
+      for (const [px, pz] of seeds) {
+        const ix = Math.round((px - minX) / step), iz = Math.round((pz - minZ) / step);
+        if (!seen[idx(ix, iz)]) { seen[idx(ix, iz)] = 1; queue.push([ix, iz]); }
+      }
+      while (queue.length) {
+        const [ix, iz] = queue.pop();
+        const x = minX + ix * step, z = minZ + iz * step;
+        const c = Math.floor((x - (cx(0) - cell / 2)) / cell), r = Math.floor((z - (cz(0) - cell / 2)) / cell);
+        if (r >= 0 && r < rows && c >= 0 && c < cols) reachedCells.add(r + ',' + c);
+        else if (outsidePoints.length < 60) outsidePoints.push({ x: +x.toFixed(2), z: +z.toFixed(2) });
+        for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const jx = ix + dx, jz = iz + dz;
+          if (jx < 0 || jz < 0 || jx >= nx || jz >= nz) continue;
+          if (seen[idx(jx, jz)]) continue;
+          if (!passable(jx, jz)) continue;
+          seen[idx(jx, jz)] = 1;
+          queue.push([jx, jz]);
+        }
       }
     }
     // (0,2)は潮の小部屋(仕掛けで入る部屋)なので漏れから除く
@@ -262,22 +292,29 @@ await driftTest(river1, 0, '1階: 川の中央でも流される');
     window.player.position.set(x, 0, z);
     return { x, z };
   }, { river: river1 });
+  const bridgeX = await evRetry(() => (0, eval)('cellToWorldX')(6));
+  // 低フレームレート環境では実時間待ちだと数歩しか進まないため、渡り切るまで位置を見ながら押し続ける
   await page.keyboard.down('s');
   await page.keyboard.down('d');
-  await sleep(9000);
+  let end = await evRetry(() => ({ x: window.player.position.x, z: window.player.position.z }));
+  for (let i = 0; i < 90 && end.x <= bridgeX; i++) {
+    await sleep(2000);
+    end = await evRetry(() => ({ x: window.player.position.x, z: window.player.position.z }));
+  }
   await page.keyboard.up('d');
   await page.keyboard.up('s');
-  const end = await evRetry(() => ({ x: window.player.position.x, z: window.player.position.z }));
-  const bridgeX = await evRetry(() => (0, eval)('cellToWorldX')(6));
   check('1階: 川の西側から歩いて橋(列6)を渡れる', end.x > bridgeX, `start.x=${start.x.toFixed(2)} end=(${end.x.toFixed(2)},${end.z.toFixed(2)}) bridgeX=${bridgeX}`);
   await page.screenshot({ path: path.join(OUT, 'f1-after-crossing.png') });
   // 戻る: 西へはW+A
   await page.keyboard.down('w');
   await page.keyboard.down('a');
-  await sleep(9000);
+  let back = await evRetry(() => ({ x: window.player.position.x, z: window.player.position.z }));
+  for (let i = 0; i < 90 && back.x >= bridgeX; i++) {
+    await sleep(2000);
+    back = await evRetry(() => ({ x: window.player.position.x, z: window.player.position.z }));
+  }
   await page.keyboard.up('a');
   await page.keyboard.up('w');
-  const back = await evRetry(() => ({ x: window.player.position.x, z: window.player.position.z }));
   check('1階: 橋を渡った先から西側へ戻れる', back.x < bridgeX, `back=(${back.x.toFixed(2)},${back.z.toFixed(2)})`);
 }
 

@@ -572,14 +572,14 @@ if (btnSkill) {
       if (typeof window.saveGame === 'function') window.saveGame(false);
       if (!inBattlePractice && typeof window.showToast === 'function') window.showToast(window.STORY.takeoAdviceSkillToast);
     }
-    const showing = skillPanel && skillPanel.style.display === 'block';
+    const showing = skillPanel && skillPanel.style.display === 'flex';
     if (showing) {
       if (skillPanel) skillPanel.style.display = 'none';
     } else {
       if (itemPanel) itemPanel.style.display = 'none'; // アイテムパネルが開いていたら閉じておく
       skillPanelSkillOverride = null; // 2026/12/03 追加(da): 「とくぎ！」は必殺技に戻す
       renderSkillPanel();
-      if (skillPanel) skillPanel.style.display = 'block';
+      if (skillPanel) skillPanel.style.display = 'flex';
     }
   });
 }
@@ -628,7 +628,7 @@ function openSkillTargetSelect(fighter: Fighter, skill: SkillDef, skillOverride?
     }
     return;
   }
-  if (itemPanel) itemPanel.style.display = 'block';
+  if (itemPanel) itemPanel.style.display = 'flex';
   const itemPanelTitleEl = document.getElementById('item-panel-title');
   if (itemPanelTitleEl) {
     itemPanelTitleEl.textContent = skill.targetKind === 'fainted'
@@ -656,7 +656,7 @@ function openSkillTargetSelect(fighter: Fighter, skill: SkillDef, skillOverride?
   if (back) back.addEventListener('click', () => {
     if (itemPanel) itemPanel.style.display = 'none';
     renderSkillPanel();
-    if (skillPanel) skillPanel.style.display = 'block';
+    if (skillPanel) skillPanel.style.display = 'flex';
   });
 }
 
@@ -2972,14 +2972,14 @@ if (btnItem) {
     if (typeof window.advanceBattleTutorialStep === 'function') {
       window.advanceBattleTutorialStep('#btn-item');
     }
-    const showing = itemPanel && itemPanel.style.display === 'block';
+    const showing = itemPanel && itemPanel.style.display === 'flex';
     if (showing) {
       if (itemPanel) itemPanel.style.display = 'none';
       if (skillPanel) skillPanel.style.display = 'none';
     } else {
       if (skillPanel) skillPanel.style.display = 'none';
       renderItemPanel();
-      if (itemPanel) itemPanel.style.display = 'block';
+      if (itemPanel) itemPanel.style.display = 'flex';
     }
   });
 }

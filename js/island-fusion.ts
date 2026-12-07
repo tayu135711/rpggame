@@ -342,6 +342,10 @@ function executeFusion() {
 
   // 2026/08/14 修正: 合成で生まれた仲間も、捕獲時(executeCapture)と同じく図鑑に登録する。
   // 今まではここが抜けていたため、合成だけで初めて出会った種族が図鑑に永遠に「？？？」のままになるバグがあった。
+  // 2026/12/07 追加(豆知識の表示場所): 合成で新しく開いた設定断片を発表画面で出すため、
+  // 登録前の解放状態を控えておく(配置後に差分を取る)
+  const loreBeforeFusion = (typeof (window as any).snapshotLoreUnlocks === 'function')
+    ? (window as any).snapshotLoreUnlocks(type.name) : null;
   let isFirstFusionCatch = false;
   if (typeof markMonsterCaught === 'function') {
     isFirstFusionCatch = markMonsterCaught(type.name);
@@ -356,6 +360,9 @@ function executeFusion() {
   } else {
     box.push(fused);
     placedIn = 'box';
+  }
+  if (typeof (window as any).queueNewLoreUnlocks === 'function') {
+    (window as any).queueNewLoreUnlocks(type.name, loreBeforeFusion);
   }
   if (typeof updatePartyPanel === 'function') updatePartyPanel();
   if (typeof updateCurrencyUI === 'function') updateCurrencyUI();
@@ -518,6 +525,15 @@ function finalizeFusionResult(
   // 種族として初めての合成なら、図鑑の「新規登録」演出を出す(捕獲時の演出と揃える)
   if (isFirstFusionCatch && typeof showDexNewRegistration === 'function') {
     setTimeout(() => showDexNewRegistration(type), 300);
+  } else if (typeof (window as any).consumeLoreUnlocks === 'function') {
+    // 2026/12/07 追加(豆知識の表示場所): すでに登録済みの種族でも、合成のレベルで
+    // 設定断片が新しく開いたら、その場で知らせる
+    const opened = (window as any).consumeLoreUnlocks(type.name) as { tier: number }[];
+    const lore = (typeof (window as any).getMonsterLore === 'function') ? (window as any).getMonsterLore(type.name) : null;
+    opened.forEach((u, i) => {
+      const text = lore && lore[u.tier] ? lore[u.tier] : '';
+      if (text) setTimeout(() => showToast(`📖 ${type.name} の設定が開いた：${text}`, { duration: 7000 }), 600 + i * 400);
+    });
   }
 
   if (typeof saveGame === 'function') saveGame(false);

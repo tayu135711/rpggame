@@ -2575,25 +2575,10 @@ async function executeCapture(isInsuranceRetry: boolean = false): Promise<void> 
     if (typeof window.recordLoreMaxLevel === 'function') window.recordLoreMaxLevel(e.type.name, calcLv);
     log(`${e.type.name} を 弁当につめた！ バトルがおわると なかまになるよ`);
 
-    const knowledgeLine = (typeof window.getMonsterKnowledgeLine === 'function')
-      ? window.getMonsterKnowledgeLine(e.type.name, 'capture') : null;
-    if (knowledgeLine) {
-      const nutrient = (typeof window.getNutrientOfFighter === 'function')
-        ? window.getNutrientOfFighter(captured) : null;
-      const nutrientName = (nutrient && typeof window.getNutritionDisplayName === 'function')
-        ? window.getNutritionDisplayName(nutrient) : null;
-      const line = nutrientName
-        ? `${knowledgeLine}\nこの子を食べると「${nutrientName}」がとれるよ。`
-        : knowledgeLine;
-      // 2026/12/04 修正: 同じ種族を1回の戦闘で2匹以上つかまえても、豆知識は1回だけ出す。
-      // 以前は捕獲した匹数ぶん同じ豆知識がリザルトに並んでいた(実機で確認された重複)。
-      // あわせて、リザルトで見せた種族を pendingCaptureKnowledgeNames に控えておき、
-      // 直後の図鑑登録ポップアップで同じ豆知識を繰り返さないようにする。
-      if (!pendingCaptureKnowledgeNames.includes(e.type.name)) {
-        pendingCaptureKnowledgeNames.push(e.type.name);
-        pendingCaptureKnowledge.push(line);
-      }
-    }
+    // 2026/12/07 変更(豆知識の表示場所): 捕獲時の豆知識と栄養の行は、勝利リザルトではなく
+    // 図鑑登録ポップアップ(捕獲の発表画面)で見せる形に戻した。ここでは積まない。
+    // 新しく開いた設定断片は、戦闘開始時の控えとの差分で勝利時に拾い、
+    // 初めて登録される種族の分はポップアップが取り出して出す。
 
     if (typeof window.markMonsterCaught === 'function') {
       const isFirstCatch = window.markMonsterCaught(e.type.name);
@@ -2684,17 +2669,10 @@ async function executeCapture(isInsuranceRetry: boolean = false): Promise<void> 
  */
 let pendingRecruits: { fighter: Fighter; type: BattleEnemyType }[] = [];
 
-// 2026/12/02 追加(豆知識の見直し): 戦闘中につかまえたときの豆知識の保留リスト。
-// 以前はトースト(数秒で消える)で出していたが読めないので、戦闘勝利リザルトにまとめて出す。
-// 1行ごとに「この子を食べるとどの栄養がとれるか」も付ける。
-let pendingCaptureKnowledge: string[] = [];
 // 2026/12/06 追加(宝箱見直し Phase 3): 戦闘ドロップの表示行。撃破のたびに積み、
 // 勝利リザルト (showBattleVictoryResults) で表示して消費する。startBattle で空にする。
 let pendingBattleDrops: string[] = [];
 window.pendingBattleDrops = pendingBattleDrops;
-// 2026/12/04 追加: pendingCaptureKnowledge と並行して、豆知識を積んだ種族名を控えるリスト。
-// 同一種族の重複防止と、図鑑登録ポップアップ側での二重表示防止に使う。
-let pendingCaptureKnowledgeNames: string[] = [];
 
 /** 保留中の捕獲個体を、パーティ(空きがあれば)またはボックスへ加える。 */
 function flushPendingRecruits(): void {

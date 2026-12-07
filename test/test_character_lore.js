@@ -276,16 +276,23 @@ console.log('--- データ健全性 ---');
     const missing = [...stageIdx].map(i => speciesInfo[i]?.name).filter(n => !n || !L(`getMonsterLore(${JSON.stringify(n)})`));
     check('ステージ4〜9の登場種族に未執筆が残っていない', missing.length === 0, missing.join(','));
   }
-  let tooLong = [], tooManySentences = [];
+  let tooLong = [], tooManySentences = [], longSentences = [];
   for (const k of loreKeys) {
     const frags = L(`getMonsterLore(${JSON.stringify(k)})`);
     frags.forEach((f, i) => {
       if ([...f].length > 90) tooLong.push(`${k}#${i + 1}:${[...f].length}字`);
-      if ((f.match(/。/g) || []).length > 3) tooManySentences.push(`${k}#${i + 1}`);
+      // 2026/12/07 書き直し: 1断片は短い文2つまで、1文は40字以内(分かち書きの空白は除く)
+      const sents = f.split('。').filter((s) => s.trim().length > 0);
+      if (sents.length > 2) tooManySentences.push(`${k}#${i + 1}`);
+      sents.forEach((s) => {
+        const n = [...s.replace(/ /g, '')].length;
+        if (n > 40) longSentences.push(`${k}#${i + 1}:${n}字`);
+      });
     });
   }
   check('全断片が90字以内', tooLong.length === 0, tooLong.join(','));
-  check('全断片が3文以内', tooManySentences.length === 0, tooManySentences.join(','));
+  check('全断片が2文以内', tooManySentences.length === 0, tooManySentences.join(','));
+  check('全断片の1文が40字以内(空白除く)', longSentences.length === 0, longSentences.join(','));
   const ikura = L(`getMonsterLore('いくらの大群')`).join('');
   check('いくらの大群に手足の描写が無い(確定設定)', !/手足|腕|脚/.test(ikura));
   const mont = L(`getMonsterLore('ダークモンブラン')`).join('');

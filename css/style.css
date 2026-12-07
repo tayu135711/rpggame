@@ -5184,6 +5184,38 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
   line-height: 1.6;
   margin-bottom: 12px;
 }
+/* 2026/12/07 追加(豆知識の表示場所): 発表画面の豆知識と設定断片は、
+   キャラと名前の見せ方を壊さないよう、長くなったらこの欄の中でスクロールする */
+#dex-new-registration-scroll {
+  max-height: 38vh;
+  overflow-y: auto;
+  margin-bottom: 12px;
+}
+#dex-new-registration-scroll #dex-new-registration-trivia { margin-bottom: 8px; }
+.dex-new-registration-nutrition {
+  margin-top: 6px;
+  font-weight: 700;
+  color: var(--plum);
+}
+#dex-new-registration-lore {
+  text-align: left;
+  background: var(--paper);
+  border: 2px dashed var(--ink);
+  padding: 10px;
+  font-size: var(--fs-xs);
+  line-height: 1.6;
+}
+.dex-new-registration-lore-title { font-weight: 800; margin-bottom: 4px; }
+.dex-new-registration-lore-fragment { margin-bottom: 6px; }
+.dex-new-registration-lore-fragment:last-child { margin-bottom: 0; }
+/* 2026/12/07 追加(豆知識の表示場所): スマホ横持ちのような低い画面でも、
+   発表画面の箱が画面からはみ出て閉じるボタンが見えなくならないようにする */
+#dex-new-registration-box { max-height: calc(100dvh - 16px); overflow-y: auto; }
+@media (max-height: 520px) {
+  #dex-new-registration-box { padding: 12px 16px; }
+  #dex-new-registration-icon { width: 64px; height: 64px; margin: 2px auto; }
+  #dex-new-registration-scroll { max-height: 34vh; }
+}
 
 /* 進化専用モーダル (2026/08/17 追加) */
 #evolution-modal {
@@ -6013,7 +6045,9 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
 }
 .battle-victory-coin { color: var(--gold); }
 .battle-victory-exp  { color: var(--plum); }
-/* 2026/12/02 追加(豆知識の見直し): 勝利リザルトに出す捕獲時の豆知識。紙メモ風にして読みやすくする */
+/* 2026/12/02 追加(豆知識の見直し): 勝利リザルトに出す紙メモ風の行。
+   2026/12/07 変更(豆知識の表示場所): 豆知識は図鑑登録ポップアップへ戻し、
+   ここには「新しく開いた設定断片」の知らせだけを出す。 */
 #battle-victory-knowledge { margin-bottom: 12px; }
 .battle-victory-knowledge-line {
   text-align: left;
@@ -6027,6 +6061,18 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
   margin-bottom: 6px;
 }
 .battle-victory-knowledge-line:last-child { margin-bottom: 0; }
+/* 2026/12/07 追加(豆知識の表示場所): 味方の行の下に出す「設定が開いた」の行 */
+.battle-victory-lore-line {
+  text-align: left;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1.5px dashed var(--ink);
+  border-radius: 8px;
+  padding: 6px 8px;
+  margin-top: 6px;
+}
 /* 2026/12/06 追加(宝箱見直し Phase 3): 勝利リザルトに出す戦闘ドロップ (雑魚専用装備) の行 */
 #battle-victory-drops { margin-bottom: 12px; }
 .battle-victory-drop-line {

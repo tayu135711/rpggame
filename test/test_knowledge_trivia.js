@@ -8,6 +8,13 @@
  *   村の豆知識8件はもともと短く分かりやすかった(29〜44文字・2文以内)ので変更なし。
  * 実行方法: node test/test_knowledge_trivia.js
  * 重い処理なし。知識バンクを抜き出して動かし、あとはソースの静的チェック。
+ *
+ * 2026/12/07 追加の書き直し(ユーザー実機指摘「豆知識とかがやっぱわかりにくい」):
+ *   前回の整理は本文とクイズ文だけが対象で、見出し(title)に「ブルーム現象」
+ *   「デンプンの老化」「素材と組み合わせの落差」等の説明なしの専門用語が残っていた。
+ *   見出しは「豆知識: {title}。{content}」と表示されるため、見出しも平易な言葉にし、
+ *   本文・クイズ文は1文40字以内に詰めた。専門用語は使うならその場で言い換える
+ *   (例: とったあとに甘くなる「追熟」)。事実とクイズの正解は変えていない。
  */
 const fs = require('fs');
 const path = require('path');
@@ -46,6 +53,18 @@ const longQ = KNOWLEDGE_BANK.filter((e) => e.quizQuestion && e.quizQuestion.leng
 check('クイズの問題文が全て100文字以内', longQ.length === 0,
   longQ.map((e) => `${e.id}(${e.quizQuestion.length})`).join(', '));
 
+// ---------- 1文の長さ(2026/12/07 追加: 1文40字以内) ----------
+function longSentences(text) {
+  return text.split(/[。？]/).filter((s) => s.trim().length > 40)
+    .map((s) => `${s.trim().length}字`);
+}
+const longSent = [];
+KNOWLEDGE_BANK.forEach((e) => {
+  longSentences(e.content).forEach((d) => longSent.push(`${e.id} content ${d}`));
+  if (e.quizQuestion) longSentences(e.quizQuestion).forEach((d) => longSent.push(`${e.id} quiz ${d}`));
+});
+check('豆知識の本文・クイズ文の1文が全て40字以内', longSent.length === 0, longSent.join(', '));
+
 // ---------- ローディングのヒントは特に短く ----------
 // (栄養3件は分離の注釈が必要なため80文字まで許す。整理前は最長106文字)
 const loadingTips = KNOWLEDGE_BANK.filter((e) => e.usageIdeas.includes('ロード画面tips'));
@@ -65,6 +84,20 @@ KNOWLEDGE_BANK.forEach((e) => {
   });
 });
 check('専門用語が本文・問題文に残っていない', bannedHits.length === 0, bannedHits.join(', '));
+
+// ---------- 見出し(title)にも説明なしの専門用語を置かない(2026/12/07 追加) ----------
+// 見出しは「豆知識: {title}。{content}」と本文より先に表示されるため、
+// 見出し自体が平易な言葉でないと分かりにくい。学習用語(追熟など)は本文で言い換える。
+const titleBanned = ['ブルーム', 'デンプンの老化', '落差', '肝膵臓', 'キチン質', 'アスタキサンチン',
+  'ミオグロビン', 'グアニル酸', 'アルカリ', '結晶', '衛生', '常在菌', '生鮮', '高湿度', '殺菌',
+  '老化', '酸化', '追熟', 'ヒスタミン', 'カンピロバクター', 'デリケート', '微生物', '酸性'];
+const titleHits = [];
+KNOWLEDGE_BANK.forEach((e) => {
+  titleBanned.forEach((w) => { if (e.title.includes(w)) titleHits.push(`${e.id}: ${w}`); });
+});
+check('見出しに説明なしの専門用語が残っていない', titleHits.length === 0, titleHits.join(', '));
+const dupTitles = KNOWLEDGE_BANK.map((e) => e.title).filter((t, i, a) => a.indexOf(t) !== i);
+check('見出しが重複していない(クイズの除外キーに使う)', dupTitles.length === 0, dupTitles.join(', '));
 
 // ---------- クイズの問題文に答えが漏れていない(出題プール全件) ----------
 const pool = KNOWLEDGE_BANK.filter((e) => e.target && e.content && e.format === 'クイズ');

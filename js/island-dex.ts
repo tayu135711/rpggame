@@ -2187,11 +2187,33 @@ function showDexNewRegistration(type: any, onClose?: (() => void) | null): void 
     ? getMonsterKnowledgeLine(type.name, 'dex')
     : null;
   const gapCatch = DEX_GAP_CATCHPHRASES[type.name ?? ''];
-  // 2026/12/04 追加: 戦闘で捕獲した種族は、直前の勝利リザルトで豆知識(栄養の説明つき)を
-  // すでに見せている。その場合はここで繰り返さず、登録の知らせだけにする
-  // (合成など戦闘を経ない登録では従来どおり豆知識も出す)。
-  const knowledgeAlreadyShown = Array.isArray((window as any).lastBattleKnowledgeShownNames)
-    && (window as any).lastBattleKnowledgeShownNames.includes(type.name);
+  // 2026/12/07 変更(豆知識の表示場所): 豆知識はこの発表画面で見せる形に戻した
+  // (2026/12/04 に勝利リザルトへ移していたが、捕まえた直後にその子のことを
+  // 知れる流れがよいため)。栄養の行「この子を食べると…」もここに付ける。
+  let nutritionLine = '';
+  try {
+    let nutrient: string | null = (typeof (window as any).getNutrientOfMonsterName === 'function')
+      ? (window as any).getNutrientOfMonsterName(type.name) : null;
+    if (!nutrient && typeof (window as any).getNutrientOfFighter === 'function') {
+      nutrient = (window as any).getNutrientOfFighter({ typeRef: type, name: type.name });
+    }
+    const nutrientName = (nutrient && typeof (window as any).getNutritionDisplayName === 'function')
+      ? (window as any).getNutritionDisplayName(nutrient) : null;
+    if (nutrientName) nutritionLine = `この子を食べると「${nutrientName}」がとれるよ。`;
+  } catch { nutritionLine = ''; }
+  // 新しく開いた設定断片(捕獲で開く1つ目、捕獲レベルが高ければ2つ目以降も)。
+  // 戦闘経由では勝利時に差分で控えられている。控えが無い経路でも1つ目は出す。
+  const loreFragments: string[] = [];
+  try {
+    const lore = (typeof (window as any).getMonsterLore === 'function') ? (window as any).getMonsterLore(type.name) : null;
+    if (lore && lore.length) {
+      const tiers = new Set<number>([0]);
+      if (typeof (window as any).consumeLoreUnlocks === 'function') {
+        ((window as any).consumeLoreUnlocks(type.name) as { tier: number }[]).forEach((u) => tiers.add(u.tier));
+      }
+      [...tiers].sort((a, b) => a - b).forEach((t) => { if (lore[t]) loreFragments.push(lore[t]); });
+    }
+  } catch { /* 設定が引けない場合は豆知識だけ出す */ }
 
   (document.getElementById('dex-new-registration-icon') as HTMLImageElement).src = iconUrl;
   document.getElementById('dex-new-registration-name')!.textContent = type.name;
@@ -2201,10 +2223,25 @@ function showDexNewRegistration(type: any, onClose?: (() => void) | null): void 
   const triviaEl = document.getElementById('dex-new-registration-trivia')!;
   triviaEl.innerHTML = `
     ${gapCatch ? `<div class="dex-detail-catch-tip">${gapCatch}</div>` : ''}
-    ${knowledgeAlreadyShown ? '' : (knowledgeLine ? knowledgeLine : 'この子の豆知識は、まだ研究中みたい…')}
+    ${knowledgeLine ? knowledgeLine : 'この子の豆知識は、まだ研究中みたい…'}
+    ${nutritionLine ? `<div class="dex-new-registration-nutrition">${nutritionLine}</div>` : ''}
   `;
   // 豆知識もキャッチコピーも無いときは、空の枠だけが残らないよう枠ごと隠す
   triviaEl.style.display = triviaEl.textContent.trim() ? '' : 'none';
+  // 2026/12/07 追加(豆知識の表示場所): 新しく開いた設定断片を発表画面に添える。
+  // 断片は短い文2つまでなので全文を出す。長くなっても画面が窮屈にならないよう、
+  // 豆知識と設定はスクロールできる欄に入れる(CSS側)。
+  const loreEl = document.getElementById('dex-new-registration-lore');
+  if (loreEl) {
+    if (loreFragments.length) {
+      loreEl.innerHTML = `<div class="dex-new-registration-lore-title">📖 設定</div>`
+        + loreFragments.map((t) => `<div class="dex-new-registration-lore-fragment">${t}</div>`).join('');
+      loreEl.style.display = '';
+    } else {
+      loreEl.innerHTML = '';
+      loreEl.style.display = 'none';
+    }
+  }
   if (typeof SFX !== 'undefined' && typeof SFX.fanfare === 'function') SFX.fanfare();
 
   const el = document.getElementById('dex-new-registration')! as
@@ -2225,9 +2262,6 @@ function showDexRegistrationQueueThen(onDone: () => void) {
 
   const showNext = () => {
     if (!queue.length) {
-      // 2026/12/04 追加: 登録ポップアップを出し終えたら「リザルトで見せた種族」の控えを消す
-      // (後の合成などの登録ポップアップに影響させないため)
-      (window as any).lastBattleKnowledgeShownNames = [];
       onDone();
       return;
     }

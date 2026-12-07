@@ -79,8 +79,30 @@ async function closeLoginBonusIfOpen() {
 }
 
 async function bootToIsland() {
+  // 実績のある起動手順(e2e-sea-chart-check と同じ): SWを止め、描画を軽くし、
+  // 後読みスクリプトがそろってからタイトルを操作する(読み込み中の操作は詰まる)
+  await page.route('**/sw.js', (r) => r.abort()).catch(() => {});
+  await page.addInitScript(() => {
+    try {
+      localStorage.setItem('capture-rpg-graphics-v1', JSON.stringify({
+        renderScale: '0.75', shadow: 'off', bloom: 'off', look: 'off', fpsLimit: 30,
+        showFps: false, shake: 'off', flash: 'off', hitStop: 'off', cinema: 'off',
+        textSpeed: 'instant', textSize: 'normal', cameraDistance: 'normal',
+      }));
+    } catch (e) { /* noop */ }
+  });
   console.log('  [boot] goto title');
   await page.goto(BASE + 'index.html', { waitUntil: 'domcontentloaded', timeout: 180000 });
+  {
+    const t0 = Date.now();
+    for (;;) {
+      const ok = await ev(() => typeof window.isGameFullyLoaded !== 'function' || window.isGameFullyLoaded()).catch(() => false);
+      if (ok) break;
+      if (Date.now() - t0 > 600000) throw new Error('後読みスクリプトがそろわない');
+      await sleep(1000);
+    }
+  }
+  console.log('  [boot] fully loaded');
   // タイトルは「タップしてスタート」のあとにメニューが出る。スマホ横持ちでは
   // ボタンが最初から見えるとは限らないので、タイトル画面をタップして進める。
   {
@@ -105,10 +127,10 @@ async function bootToIsland() {
       const rect = start?.getBoundingClientRect();
       return {
         confirm: window.confirmDialogOpen === true,
+        appearance: document.getElementById('appearance-modal')?.classList.contains('show'),
         startReady: !!start && !!rect && rect.width > 0 && rect.height > 0 && getComputedStyle(start).display !== 'none',
-        loadPct: (typeof window.getGameScriptLoadProgress === 'function') ? window.getGameScriptLoadProgress().percent : null,
       };
-    });
+    }).catch(() => ({ confirm: false, startReady: false }));
     if (i % 20 === 0) console.log('  [boot] appearance-wait ' + JSON.stringify(st));
     if (st.startReady) break;
     if (st.confirm) await ev(() => document.getElementById('btn-generic-confirm-yes')?.click());

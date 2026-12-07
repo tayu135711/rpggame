@@ -695,7 +695,11 @@ function selectDecorationSlotAtPointer(event: PointerEvent): void {
 
 function handleDecorationPointerMove(event: PointerEvent): void {
   if (!decorationModeActive || !decorationPlacementActive || decorationPlacementMode === 'rotate') return;
-  if (event.pointerType !== 'mouse' && decorationPlacementPointerId !== event.pointerId) return;
+  // 2026/12/07 修正: マウスでも「押している間(ドラッグ中)」だけ場所を追従させる。
+  // 以前はマウスだけ押していなくても追従していたため、置ける場所を決めたあと
+  // 確定ボタンへマウスを運ぶ途中でプレビューがずれ、置けない判定に変わって
+  // 確定できなかった(実機報告)。場所の指定はクリック(pointerdown)でもできる。
+  if (decorationPlacementPointerId !== event.pointerId) return;
   const hit = getDecorationGroundPoint(event);
   if (hit) setDecorationPlacementPoint(hit.x, hit.z);
 }

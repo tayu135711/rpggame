@@ -54,7 +54,8 @@ async function shot(name) {
   catch (e) { console.log(`  [shot失敗] ${name}: ${String(e.message || e).slice(0, 120)}`); }
 }
 
-await rm(OUT, { recursive: true, force: true });
+const PHASE2 = process.env.CHASE_E2E_PHASE2 === '1';
+if (!PHASE2) await rm(OUT, { recursive: true, force: true });
 await mkdir(OUT, { recursive: true });
 const USER_DATA_DIR = path.join(OUT, 'profile');
 let browser = null;
@@ -62,14 +63,31 @@ let page = null;
 const t0log = Date.now();
 const progress = (msg) => console.log(`  [${Math.round((Date.now() - t0log) / 1000)}s] ${msg}`);
 async function launchBrowser() {
-  browser = await chromium.launchPersistentContext(USER_DATA_DIR, {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      browser = await chromium.launchPersistentContext(USER_DATA_DIR, {
+        timeout: 600000,
     headless: !process.env.E2E_HEADED,
     executablePath: process.env.E2E_CHROMIUM_PATH || undefined,
-    viewport: { width: 960, height: 600 },
-    args: ['--use-gl=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required', '--disable-dev-shm-usage', '--disable-extensions'],
-  });
+    viewport: { width: 844, height: 390 },
+        args: ['--use-gl=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required', '--disable-dev-shm-usage', '--disable-extensions'],
+      });
+      break;
+    } catch (e) {
+      if (attempt >= 2) throw e;
+      progress(`launch retry ${attempt + 1}: ${String(e.message || e).slice(0, 80)}`);
+      await sleep(10000);
+    }
+  }
   page = browser.pages()[0] || await browser.newPage();
   page.setDefaultTimeout(45000);
+  await page.addInitScript(() => {
+    try {
+      localStorage.setItem('capture-rpg-graphics-v1', JSON.stringify({
+        preset: 'light', renderScale: '0.75', shadow: 'off', bloom: 'off', look: 'off', fpsLimit: 30,
+      }));
+    } catch (e) { /* ignore */ }
+  });
   await page.route('**/*.mp3', (route) => route.abort());
   await page.route('**/*.{png,jpg,jpeg,webp}', (route) => route.abort());
   page.on('pageerror', (e) => console.log('  [pageerror]', String(e).slice(0, 200)));
@@ -78,10 +96,14 @@ await launchBrowser();
 async function ev(fn, arg) {
   let lastErr;
   for (let i = 0; i < 3; i++) {
-    try { return await page.evaluate(fn, arg); }
-    catch (e) {
+    try {
+      return await Promise.race([
+        page.evaluate(fn, arg),
+        sleep(180000).then(() => { throw new Error('evaluate timeout 180s'); }),
+      ]);
+    } catch (e) {
       lastErr = e;
-      if (!/Execution context was destroyed|Target closed|navigation/i.test(String(e && e.message || e))) throw e;
+      if (!/Execution context was destroyed|Target closed|navigation|evaluate timeout/i.test(String(e && e.message || e))) throw e;
       await sleep(800);
     }
   }
@@ -206,6 +228,7 @@ async function waitTitleButton(id, timeoutMs = 300000) {
   for (;;) {
     const ok = await ev((i) => { const b = document.getElementById(i); return !!b && b.getClientRects().length > 0 && getComputedStyle(b).display !== 'none' && !b.disabled; }, id).catch(() => false);
     if (ok) return;
+    if (Math.round((Date.now() - t0) / 1000) % 30 < 2) progress(`waiting ${id}...`);
     if (Date.now() - t0 > timeoutMs) throw new Error(`${id} が出ない`);
     await sleep(1000);
   }
@@ -309,9 +332,26 @@ async function pollSea(pred, timeoutMs, label) {
 }
 
 try {
+  if (PHASE2) {
+    progress('phase2 goto');
+    await Promise.race([
+      page.goto(BASE, { waitUntil: 'commit', timeout: 300000 }),
+      sleep(150000).then(() => progress('phase2 goto race timeout (続行)')),
+    ]).catch((e) => progress(`phase2 goto error (続行): ${String(e.message || e).slice(0, 80)}`));
+    await tapTitleToMenu();
+    await waitTitleButton('btn-title-continue');
+    await ev(() => document.getElementById('btn-title-continue').click());
+    await waitIslandControllable();
+    await closeLoginBonusIfOpen();
+    record('resume', true, 'phase2: 仕込み済みセーブから再開した');
+  }
+  if (!PHASE2) {
   /* ===== 1. 新規開始 → 島 ===== */
   progress('goto');
-  await page.goto(BASE, { waitUntil: 'commit', timeout: 300000 }).catch((e) => progress(`goto timeout (続行): ${String(e.message || e).slice(0, 80)}`));
+  await Promise.race([
+    page.goto(BASE, { waitUntil: 'commit', timeout: 300000 }),
+    sleep(150000).then(() => progress('goto race timeout (続行)')),
+  ]).catch((e) => progress(`goto error (続行): ${String(e.message || e).slice(0, 80)}`));
   await tapTitleToMenu();
   await waitTitleButton('btn-title-new');
   await ev(() => document.getElementById('btn-title-new').click());
@@ -371,15 +411,18 @@ try {
     saveGame(false);
   });
   await sleep(600);
-  await browser.close();
-  await launchBrowser();
-  await page.goto(BASE, { waitUntil: 'commit', timeout: 300000 }).catch((e) => progress(`goto2 timeout (続行): ${String(e.message || e).slice(0, 80)}`));
+  progress('reload after seed');
+  await Promise.race([
+    page.reload({ waitUntil: 'commit', timeout: 300000 }),
+    sleep(150000).then(() => progress('reload race timeout (続行)')),
+  ]).catch((e) => progress(`reload error (続行): ${String(e.message || e).slice(0, 80)}`));
   await tapTitleToMenu();
   await waitTitleButton('btn-title-continue');
   await ev(() => document.getElementById('btn-title-continue').click());
   await waitIslandControllable();
   await closeLoginBonusIfOpen();
   record('resume', true, '仕込み済みセーブから再開した');
+  }
 
   /* ===== 3. 出航 ===== */
   await openStageSelectViaPort();

@@ -194,8 +194,10 @@ if (partyFn && MOB && enemyNames.length) {
   check('トレーナーのモンスターは全員 uncatchable(捕獲できない)',
     party6.every(p => p.uncatchable === true) && party2.every(p => p.uncatchable === true));
   const party5 = runParty(5, 2);
-  check('プールが1種だけのステージは同じ敵を繰り返す(ステージ5は水しぶきの分身×2)',
-    party5.length === 2 && party5.every(p => p.name === '水しぶきの分身'),
+  // 2026/12/07 変更(ステージ5の敵刷新): プールが6種になったため、先頭2体
+  // (水しぶきの分身・ぶどう妖精トリオ)になる。目玉の水しぶきの分身が先頭に残ることも固定する。
+  check('ステージ5のパーティはプールの先頭2体(水しぶきの分身・ぶどう妖精トリオ)',
+    party5.length === 2 && party5[0].name === '水しぶきの分身' && party5[1].name === 'ぶどう妖精トリオ',
     JSON.stringify(party5.map(p => p.name)));
   // 全トレーナーのパーティにボスが混ざっていない
   let bossMixed = [];

@@ -147,7 +147,7 @@ function claimLoginBonus(): void {
   if (typeof saveGame === 'function') saveGame(false);
 
   // 7日目: 受け取りの表示を少し見せてからモーダルを閉じる。
-  // 1周期目の達成時だけ、タケオが実りのオアシス(海賊ステージ)を紹介する
+  // 1周期目の達成時だけ、タケオがイベントステージを紹介する
   // (2026/12/03 追加の紹介フロー。2周期目以降は閉じるだけ)。
   if (isFinale) {
     setTimeout(() => {

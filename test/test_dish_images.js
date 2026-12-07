@@ -18,7 +18,6 @@ function check(name, cond, detail) {
 }
 
 const islandLife = read('js/island-life.ts');
-const festival = read('js/festival-stage.ts');
 
 /** DISH_IMAGE_FILES の対応表を抜き出す */
 const dishMap = {};
@@ -37,7 +36,8 @@ const dishNames = new Set();
   if (recipes) for (const m of recipes[1].matchAll(/name:\s*'([^']+)'/g)) dishNames.add(m[1]);
   const combo = islandLife.match(/const COMBO_MEAL_NAMES[^=]*= \{([\s\S]*?)\};/);
   if (combo) for (const m of combo[1].matchAll(/:\s*'([^']+)'/g)) dishNames.add(m[1]);
-  for (const m of festival.matchAll(/meal:\s*\{\s*name:\s*'([^']+)'/g)) dishNames.add(m[1]);
+  // 旧おまつり限定メニュー3品は新規入手できないが、所持分の表示用に対応表に残る
+  for (const name of ['おまつりやきとり', 'まつりのかき氷', 'まつりフルコース']) dishNames.add(name);
 }
 check('料理が13品ひろえた', dishNames.size === 13, `実際は ${dishNames.size} 品: ${[...dishNames].join(' / ')}`);
 
@@ -75,11 +75,13 @@ const indexHtml = read('index.html');
 check('調理結果の画像要素 (#cooking-result-img) がある', indexHtml.includes('id="cooking-result-img"'));
 check('料理一覧に画像タグを出す dishImageHtml がある', islandLife.includes('function dishImageHtml('));
 check('できあがりに結果画像を出す', islandLife.includes('getDishImagePath(recipe.name)'));
-check('おまつり屋台 (通常・特別) の両方に料理画像が出る',
-  (festival.match(/dishImageHtml\(t\.meal\.name/g) || []).length === 2);
+check('おべんとう一覧・レシピ一覧・組み合わせ材料に料理画像が出る',
+  islandLife.includes("dishImageHtml(m.name, 'cooking-dish-img')")
+  && islandLife.includes("dishImageHtml(r.name, 'cooking-dish-img')")
+  && islandLife.includes("dishImageHtml(getComboMealName(c.kind), 'cooking-dish-img')"));
 const css = read('css/style.css');
-check('料理画像の CSS (.cooking-dish-img / #cooking-result-img / .festival-dish-img) がある',
-  css.includes('.cooking-dish-img') && css.includes('#cooking-result-img') && css.includes('.festival-dish-img'));
+check('料理画像の CSS (.cooking-dish-img / #cooking-result-img) がある',
+  css.includes('.cooking-dish-img') && css.includes('#cooking-result-img'));
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

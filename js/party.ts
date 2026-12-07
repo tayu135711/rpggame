@@ -1565,7 +1565,7 @@ function unequipSignatureItem(fighter: Fighter | null | undefined): boolean {
 }
 
 /**
- * 個体が消えるとき (食べる・合成・おすそわけ) の後始末。
+ * 個体が消えるとき (食べる・合成) の後始末。
  * 付けていた専用装備は所持リストに戻す (アイテム自体は消えない)。
  */
 function detachSignatureEquip(fighter: Fighter | null | undefined): void {

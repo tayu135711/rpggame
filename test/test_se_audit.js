@@ -3,7 +3,7 @@
   ・SFX の定義と呼び出しの全数突き合わせ(未定義の呼び出し・呼ばれない定義が無いこと)
   ・audio.ts を実物実行し、ミュート/効果音量が合成音に効くこと、全SEが例外なく鳴らせること
   ・会話TTSがミュートを見ること、原始関数(beep/sweep/noiseBurst)がミュートと音量を見ること
-  ・SE監査で直した配線(店の売買・島拡張・ログインボーナス・ボスラッシュ・釣り大会・対戦・ゲート)
+  ・SE監査で直した配線(店の売買・島拡張・ログインボーナス・対戦・ゲート)
   ゲーム本体は起動せず、必要な関数だけ抜き出すか、モック環境で audio.ts を丸ごと実行する。
 */
 const fs = require('fs');
@@ -181,13 +181,8 @@ console.log('\n[4. 割り当て漏れ修正の配線]');
   check('ログインボーナス受け取りで coin が鳴る',
     (extractFunction(login, 'function claimLoginBonus(') || '').includes('SFX.coin'));
 
-  const rush = read('js/boss-rush.ts');
-  check('ボスラッシュのマイルストーン報酬で victory が鳴る',
-    (extractFunction(rush, 'function checkBossRushMilestones(') || '').includes('SFX.victory'));
-
-  const fish = read('js/fishing-tournament.ts');
-  check('釣り大会のトロフィー獲得で victory が鳴る',
-    (extractFunction(fish, 'function awardTournamentTrophy(') || '').includes('SFX.victory'));
+  check('釣り大会の撤廃: トロフィー獲得の配線が残っていない',
+    !fs.existsSync(path.join(root, 'js/fishing-tournament.ts')));
 
   const room = read('js/online-room.ts');
   check('対戦のぼうぎょで defend が鳴る',

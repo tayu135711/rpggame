@@ -334,7 +334,7 @@ check('出航直後に帰港確認が出ない (sailHomeArmed で港を離れる
   sailing.includes('sailHomeArmed = false') && sailing.includes('sailHomeArmed = true'));
 check('上陸では食事消費も入場側で確定する', sailing.includes('consumeActiveMeal()'));
 check('Phase 2: 海域遷移 (sailTravelThroughGate) がある', sailing.includes('function sailTravelThroughGate'));
-check('Phase 2: 海上釣りが共通部品 (リング・大会記録) を使う', sailing.includes('openFishingRingUI') && sailing.includes('recordTournamentCatch'));
+check('Phase 2: 海上釣りが共通部品 (リング・レシピ解放) を使う', sailing.includes('openFishingRingUI') && sailing.includes('onFishCaughtForRecipes'));
 check('Phase 2: 海上釣りの抽選は場所分岐 (pickSeaFishCatch)', sailing.includes('pickSeaFishCatch') && fishing.includes('function pickSeaFishCatch') && fishing.includes('SEA_FISH_WEIGHTS'));
 check('Phase 2: 海上釣りは桟橋の抽選 (pickFishCatch) を書き換えていない', fishing.includes('function pickFishCatch(rodTier: number)'));
 check('Phase 2: 漂流物の拾得がある', sailing.includes('function sailPickupDrift') && sailing.includes('sailRollDriftReward'));

@@ -2287,14 +2287,14 @@ function removeBossSummonedMinions(e: BattleEnemy): void {
 }
 
 /** 2026/12/04 追加(eb): 敵の光スキルで復活できる敵かどうか。
- * 対象はザコのみ。ボス・EXボス・分身・召喚した仲間・特殊戦闘(トレーナー/ボスラッシュ/
+ * 対象はザコのみ。ボス・EXボス・分身・召喚した仲間・特殊戦闘(トレーナー/
  * ムキムキマン挑戦)の敵は対象外。すでに1回復活した敵(revivedByLight)も対象外。 */
 function isLightReviveEligible(e: BattleEnemy): boolean {
   if (!e) return false;
   if (e.isBoss || e.isExBoss) return false;
   if ((e as any).isClone || (e as any).isSummoned) return false;
   if ((e as any).revivedByLight) return false;
-  if ((e as any).isTrainerBattle || (e as any).isBossRush || (e as any).isMukimukiChallenge) return false;
+  if ((e as any).isTrainerBattle || (e as any).isMukimukiChallenge) return false;
   return true;
 }
 (window as any).isLightReviveEligible = isLightReviveEligible;
@@ -2328,7 +2328,7 @@ function lateStageTrashExpMult(e: BattleEnemy): number {
 function maybeDropSignatureEquip(e: BattleEnemy): void {
   if (!e || !e.type) return;
   if (e.isBoss || e.isExBoss) return;
-  if ((e as any).isBossRush || (e as any).isTrainerBattle || (e as any).isMukimukiChallenge) return;
+  if ((e as any).isTrainerBattle || (e as any).isMukimukiChallenge) return;
   if ((e as any).isSummoned || (e as any).isClone) return;
   if (typeof getSignatureEquipDefForSpecies !== 'function' || typeof grantSignatureEquip !== 'function') return;
   const def = getSignatureEquipDefForSpecies(e.type.name);
@@ -2343,6 +2343,24 @@ function maybeDropSignatureEquip(e: BattleEnemy): void {
   }
 }
 window.maybeDropSignatureEquip = maybeDropSignatureEquip;
+
+/**
+ * 2026/12/06 追加(ボスラッシュ撤廃・図鑑設定の付け替え): ボスを倒した記録。
+ * 捕獲できない種族の設定2(そのボスを通算2回倒すと開く)の導出に使う。
+ * トレーナー戦では記録しない(PvPは別エンジンでここを通らない)。
+ * 形態変化・覚醒の途中では handleEnemyDefeated の早期returnで弾かれるため、
+ * 最終ボスは倒した時点の形態名(のこりび菌王)で記録される。
+ * EXボスの「怒りの〜」は recordLoreBossDefeat 側で素の種族名に寄せる。
+ */
+function recordLoreBossDefeatForEnemy(e: BattleEnemy): void {
+  if (!e || !e.type) return;
+  if (!e.isBoss && !e.isExBoss) return;
+  if ((e as any).isTrainerBattle) return;
+  if (typeof window !== 'undefined' && typeof window.recordLoreBossDefeat === 'function') {
+    window.recordLoreBossDefeat(e.type.name);
+  }
+}
+(window as any).recordLoreBossDefeatForEnemy = recordLoreBossDefeatForEnemy;
 
 function handleEnemyDefeated(e: BattleEnemy): void {
   // 2026/12/04 追加(eb): ステージ17の最終戦は菌王1体の形態変化。
@@ -2361,6 +2379,8 @@ function handleEnemyDefeated(e: BattleEnemy): void {
   // (ボス撃破の処理が2回走ると、ステージ16の連戦の段階が1つ飛んだり、報酬や宝箱が二重になったりする)
   if ((e as any).defeatHandled) return;
   (e as any).defeatHandled = true;
+  // 2026/12/06 追加(図鑑設定の付け替え): ボス撃破を1回だけ記録する(defeatHandled の後)。
+  if (typeof recordLoreBossDefeatForEnemy === 'function') recordLoreBossDefeatForEnemy(e);
   // 2026/12/02 追加(F): たおれたら頭上の状態アイコンをすぐ消す
   // (removeEnemyFromBattle の後だと battleState.enemies から外れていてモデルが探せないため、ここで消す)
   if (typeof window.updateStatusOverheadIcon === 'function') window.updateStatusOverheadIcon(e);
@@ -2412,19 +2432,6 @@ function handleEnemyDefeated(e: BattleEnemy): void {
   // 2026/12/03 変更(バグ修正の弾・大1): 分身だけでなく、召喚された仲間も同じく消える。
   // 以前は召喚された雑魚が残ると勝利処理が走らず、クリア・宝箱・解放が無かった。
   if (e.isBoss) removeBossSummonedMinions(e);
-  if (e.isBoss && typeof battleState !== 'undefined' && battleState && battleState.enemies) {
-    // 2026/12/03 追加(dn・ボスラッシュ): ラッシュのボスをたおしたら、召喚された雑魚も
-    // 分身と同じく消える(経験値・コインは付かない)。ボスを先に倒したときに雑魚が
-    // 残って勝利処理が走らない不具合(バグ調査の大1と同じ根)を、ラッシュの中だけ先に塞ぐ。
-    // 通常のボス戦は今まで通り(全体の修正はバグ修正の弾でやる)。
-    if ((e as any).isBossRush) {
-      const livingMinions = battleState.enemies.filter((m: BattleEnemy) => m !== e && m.alive);
-      if (livingMinions.length > 0) {
-        log('のこりの敵が 消えた！');
-        livingMinions.forEach((m: BattleEnemy) => { removeEnemyFromBattle(m); });
-      }
-    }
-  }
 
   // 2026/12/04 追加(eb): 菌王を倒したら、腐敗させていた仲間は元に戻る
   // (他のボスでは rotTarget が無いので何も起きない)。
@@ -2444,11 +2451,6 @@ function handleEnemyDefeated(e: BattleEnemy): void {
     window.runMukimukiChallengeVictory(false);
   } else if ((e as any).isTrainerBattle && typeof window.runTrainerVictory === 'function') {
     window.runTrainerVictory(e);
-  } else if ((e as any).isBossRush && typeof window.runBossRushVictory === 'function') {
-    // 2026/12/03 追加(dn・ボスラッシュ): ラッシュの勝利は専用処理へ。
-    // ステージクリアの流れ(金の宝箱・次ステージ解放・島への自動帰還)には進まない。
-    // EXラッシュのボスは isExBoss も立つので、この分岐は isExBoss より先に置く。
-    window.runBossRushVictory(e, false);
   } else if (e.isExBoss && typeof window.runExBossVictorySequence === 'function') {
     window.runExBossVictorySequence(false, e.exIdx ?? 0);
   } else if (e.isBoss) {
@@ -2575,25 +2577,10 @@ async function executeCapture(isInsuranceRetry: boolean = false): Promise<void> 
     if (typeof window.recordLoreMaxLevel === 'function') window.recordLoreMaxLevel(e.type.name, calcLv);
     log(`${e.type.name} を 弁当につめた！ バトルがおわると なかまになるよ`);
 
-    const knowledgeLine = (typeof window.getMonsterKnowledgeLine === 'function')
-      ? window.getMonsterKnowledgeLine(e.type.name, 'capture') : null;
-    if (knowledgeLine) {
-      const nutrient = (typeof window.getNutrientOfFighter === 'function')
-        ? window.getNutrientOfFighter(captured) : null;
-      const nutrientName = (nutrient && typeof window.getNutritionDisplayName === 'function')
-        ? window.getNutritionDisplayName(nutrient) : null;
-      const line = nutrientName
-        ? `${knowledgeLine}\nこの子を食べると「${nutrientName}」がとれるよ。`
-        : knowledgeLine;
-      // 2026/12/04 修正: 同じ種族を1回の戦闘で2匹以上つかまえても、豆知識は1回だけ出す。
-      // 以前は捕獲した匹数ぶん同じ豆知識がリザルトに並んでいた(実機で確認された重複)。
-      // あわせて、リザルトで見せた種族を pendingCaptureKnowledgeNames に控えておき、
-      // 直後の図鑑登録ポップアップで同じ豆知識を繰り返さないようにする。
-      if (!pendingCaptureKnowledgeNames.includes(e.type.name)) {
-        pendingCaptureKnowledgeNames.push(e.type.name);
-        pendingCaptureKnowledge.push(line);
-      }
-    }
+    // 2026/12/07 変更(豆知識の表示場所): 捕獲時の豆知識と栄養の行は、勝利リザルトではなく
+    // 図鑑登録ポップアップ(捕獲の発表画面)で見せる形に戻した。ここでは積まない。
+    // 新しく開いた設定断片は、戦闘開始時の控えとの差分で勝利時に拾い、
+    // 初めて登録される種族の分はポップアップが取り出して出す。
 
     if (typeof window.markMonsterCaught === 'function') {
       const isFirstCatch = window.markMonsterCaught(e.type.name);
@@ -2643,21 +2630,12 @@ async function executeCapture(isInsuranceRetry: boolean = false): Promise<void> 
     // 以前は分身すら消えず、雑魚が残ると勝利処理が走らなかった(たおしたときと同じ)。
     if (e.isBoss) removeBossSummonedMinions(e);
 
-    // 2026/12/03 追加(dn・ボスラッシュ): ラッシュのボスを弁当につめたら、残りの敵も
-    // 分身と同じく消える(たおしたときと同じ。勝利処理が止まらないように)。
-    if ((e as any).isBossRush && typeof battleState !== 'undefined' && battleState && battleState.enemies) {
-      const livingMinions = battleState.enemies.filter((m: BattleEnemy) => m !== e && m.alive);
-      livingMinions.forEach((m: BattleEnemy) => { removeEnemyFromBattle(m); });
-    }
 
     const allDefeated = removeEnemyFromBattle(e);
     if (!allDefeated) { await wait(200); return; }
     if (typeof window.SFX !== 'undefined' && typeof window.SFX.victory === 'function') window.SFX.victory();
 
-    if ((e as any).isBossRush && typeof window.runBossRushVictory === 'function') {
-      // 2026/12/03 追加(dn・ボスラッシュ): 捕獲で勝った場合も専用処理へ(EXより先)。
-      window.runBossRushVictory(e, true);
-    } else if (e.isExBoss && typeof e.exIdx === 'number' && typeof window.runExBossVictorySequence === 'function') {
+    if (e.isExBoss && typeof e.exIdx === 'number' && typeof window.runExBossVictorySequence === 'function') {
       window.runExBossVictorySequence(true, e.exIdx);
     } else if (e.isBoss) {
       runBossVictorySequence(true);
@@ -2693,17 +2671,10 @@ async function executeCapture(isInsuranceRetry: boolean = false): Promise<void> 
  */
 let pendingRecruits: { fighter: Fighter; type: BattleEnemyType }[] = [];
 
-// 2026/12/02 追加(豆知識の見直し): 戦闘中につかまえたときの豆知識の保留リスト。
-// 以前はトースト(数秒で消える)で出していたが読めないので、戦闘勝利リザルトにまとめて出す。
-// 1行ごとに「この子を食べるとどの栄養がとれるか」も付ける。
-let pendingCaptureKnowledge: string[] = [];
 // 2026/12/06 追加(宝箱見直し Phase 3): 戦闘ドロップの表示行。撃破のたびに積み、
 // 勝利リザルト (showBattleVictoryResults) で表示して消費する。startBattle で空にする。
 let pendingBattleDrops: string[] = [];
 window.pendingBattleDrops = pendingBattleDrops;
-// 2026/12/04 追加: pendingCaptureKnowledge と並行して、豆知識を積んだ種族名を控えるリスト。
-// 同一種族の重複防止と、図鑑登録ポップアップ側での二重表示防止に使う。
-let pendingCaptureKnowledgeNames: string[] = [];
 
 /** 保留中の捕獲個体を、パーティ(空きがあれば)またはボックスへ加える。 */
 function flushPendingRecruits(): void {

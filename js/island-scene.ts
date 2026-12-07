@@ -1175,13 +1175,13 @@ islandScene.add(mukimukiNPC);
 
 /* ---------------------------------------------------------
    きなこ (島の隠しNPC。2026/12/04 追加・ed)
-   きなこ餅の小さなNPC。畑(7.0, 1.2)の近くの東側のすみっこにいる。
-   座標の根拠: 畑の丘の当たり判定(半径1.0)から約2.1離し、ヤシの木(5.6, 2.4)とも
+   きなこ餅の小さなNPC。丘(7.0, 1.2)の近くの東側のすみっこにいる。
+   座標の根拠: 丘の当たり判定(半径1.0)から約2.1離し、ヤシの木(5.6, 2.4)とも
    約2.1離す。中心からの距離は約8.25で、フェーズAの可動半径(8.5)の内側に入る
    (最初から見つけられる)。ガイドの道しるべは付けない(隠しNPCのため)。
 --------------------------------------------------------- */
 const KINAKO_POS = { x: 7.6, z: 3.2 };
-const KINAKO_ROT_Y = Math.atan2(0 - KINAKO_POS.x, 2.0 - KINAKO_POS.z); // 畑と広場の間の通路のほうを向く
+const KINAKO_ROT_Y = Math.atan2(0 - KINAKO_POS.x, 2.0 - KINAKO_POS.z); // 丘と広場の間の通路のほうを向く
 const kinakoNPC = buildKinakoNPC();
 if (typeof window.enhanceCharacterModel === 'function') window.enhanceCharacterModel(kinakoNPC, { outlineColor: 0x2d2030 });
 // 小さな餅なので、タケオより小さい倍率にする

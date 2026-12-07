@@ -1099,12 +1099,8 @@ function renderDenpaRosterView(): void {
     }
 
     const eatBtnHtml = canEat ? `<button class="denpa-btn-act eat" onclick="requestEatFromBox(${boxIdx})" title="食べてHPと栄養を受け継ぐ">たべる</button>` : '';
-    // 2026/11/19 変更: イベントを隠している間(FEATURE_FLAGS.eventStages=false)は「屋台におすそわけ」も出さない
-    const shareBtnHtml = window.FEATURE_FLAGS?.eventStages && denpaRosterTab === 'box' && boxIdx >= 0 && (window.isFestivalShareEligible?.(sel) ?? window.isCompostEligible?.(sel))
-      // 2026/12/03 変更(小バグ・整理): 旧 compostBoxMember(+1ルート)は削除済みのため、
-      // フォールバックを消し、おすそわけ(shareBoxMemberToFestival)だけ呼ぶ。
-      ? `<button class="denpa-btn-act share compost" onclick="typeof shareBoxMemberToFestival === 'function' && shareBoxMemberToFestival(${boxIdx})" title="屋台におすそわけしてスタンプと栄養をもらう">屋台におすそわけ</button>`
-      : '';
+    // 2026/12/06 削除(おまつり削除): 屋台へのおすそわけボタンは無くなった。
+    const shareBtnHtml = '';
     const statusBtnHtml = `<button class="denpa-btn-act secondary" onclick="showDenpaStatusModal(denpaSelectedFighter, { isLevelUp: false })">ステータス</button>`;
     // 2026/12/03 追加(cn): 装備の案内を見るまで、「そうび変更」ボタンに初回だけ目印(NEWバッジ+光る枠)を付ける。
     // 条件は「装備を1つ以上持っている」かつ「案内をまだ見ていない」かつ「装備画面をまだ開いていない」。
@@ -1236,7 +1232,7 @@ window.showPartyBoxDiffHelp = function(): void {
     (window as any).showDialogue([
       { name: '案内役', text: '【⚔️ パーティ】と【❄️ ボックス】の違いを説明するよ！' },
       { name: '案内役', text: '【⚔️ パーティ】\nいっしょに冒険に出る仲間だよ（あなた＋最大3体）。\n戦うと経験値がもらえて、レベルが上がるよ。ただし食べ物なので、時間がたつと鮮度は落ちていくよ。' },
-      { name: '案内役', text: '【❄️ ボックス】\n島でおるすばんしている仲間だよ。冷蔵庫なので、傷む速さが10分の1になるよ（止まるわけじゃないよ）。\nそのかわり、冒険には出られないし、経験値ももらえないよ。「たべる」や「たい肥にする」はここからできるよ。' },
+      { name: '案内役', text: '【❄️ ボックス】\n島でおるすばんしている仲間だよ。冷蔵庫なので、傷む速さが10分の1になるよ（止まるわけじゃないよ）。\nそのかわり、冒険には出られないし、経験値ももらえないよ。「たべる」はここからできるよ。' },
       { name: '案内役', text: '【💡 入れかえかた】\n① 仲間のカードをタップして選ぶ\n② 下に出る「⚔️ パーティへ入れる」か「❄️ パーティから外す」を押すだけ！\nパーティがいっぱいのときは、先に1体はずしてね。' },
     ]);
   } else if (typeof (window as any).showToast === 'function') {
@@ -1687,19 +1683,6 @@ const ISLAND_MENU_UNLOCKS = [
   { buttonId: 'btn-open-appearance', sectionId: 'common', unlocked: () => true },
   { buttonId: 'btn-open-cooking', sectionId: 'play', unlocked: () =>
     typeof getIslandGrowthStageCount === 'function' && getIslandGrowthStageCount() >= 2 },
-  // 2026/12/03 追加(cp): 島メニューの「おまつり」(屋台通りへ直接行ける)。もちものと同じタイミングで開く。
-  { buttonId: 'btn-open-festival', sectionId: 'play', unlocked: () =>
-    typeof getIslandGrowthStageCount === 'function' && getIslandGrowthStageCount() >= 1 },
-  // 2026/12/03 追加(cr): 島メニューの「畑」(たい肥で作物を育てる)。おまつりと同じタイミングで開く。
-  { buttonId: 'btn-open-field', sectionId: 'play', unlocked: () =>
-    typeof getIslandGrowthStageCount === 'function' && getIslandGrowthStageCount() >= 1 },
-  // 2026/12/03 追加(釣り大会): 島メニューの「釣り大会」。おまつり・畑と同じタイミングで開く。
-  { buttonId: 'btn-open-fishing-tournament', sectionId: 'play', unlocked: () =>
-    typeof getIslandGrowthStageCount === 'function' && getIslandGrowthStageCount() >= 1 },
-  // 2026/12/03 追加(dn・ボスラッシュ): 島メニューの「ボスラッシュ」。おまつり・畑・釣り大会と同じタイミングで開く。
-  // ボスを1体も倒していない間は、ラッシュの中のモードボタンが無効になって説明が出る。
-  { buttonId: 'btn-open-boss-rush', sectionId: 'play', unlocked: () =>
-    typeof getIslandGrowthStageCount === 'function' && getIslandGrowthStageCount() >= 1 },
   { buttonId: 'btn-decoration-mode', sectionId: 'play', unlocked: () =>
     typeof getIslandGrowthStageCount === 'function' && getIslandGrowthStageCount() >= 1 },
 ] as const;
@@ -1841,10 +1824,9 @@ function openRetireConfirmDialog(): void {
     // 戦闘中メニューからのリタイアでも、島へ移る前に戦闘の状態・カメラ・
     // 一時エフェクトを通常の終了処理で片付ける。フィールド側のリタイアでは
     // battleState が無いので、この呼び出しは何もせず安全に通過する。
-      // 2026/12/03 追加(dn・ボスラッシュ): ラッシュ中のリタイアは、戦闘を終える前に記録を確定する。
-      if (typeof window !== 'undefined' && typeof window.onBossRushRetire === 'function') window.onBossRushRetire();
       // 2026/12/06 追加: 海上戦闘中のリタイアは、島へ戻る前に航行を畳む (対象外では何もしない)
       if (typeof window !== 'undefined' && typeof (window as any).onSeaBattleRetire === 'function') (window as any).onSeaBattleRetire();
+
       if (window.battleState && typeof window.endBattle === 'function') window.endBattle();
       openIslandOverlay();
       showToast('しまに もどったよ');
@@ -2092,7 +2074,7 @@ function buildDexNutritionMemoHtml(type: any): string {
 /**
  * 図鑑の「📖 設定」(2026/12/06 追加)。その種族の背景設定を、関わり具合で段階的に開く。
  * - 捕獲できる種族: 捕獲→設定1 / その種族の最高到達Lv15→設定2 / Lv30→設定3 / 食べた→設定4
- * - 捕獲できない種族: 倒した→設定1 / ボスラッシュで倒した→設定2
+ * - 捕獲できない種族: 倒した→設定1 / もう一度倒した(通算2回)→設定2
  * 未解放の段は本文を「？？？」にし、条件を薄字のヒントで添える(栄養メモの作法と同じ)。
  * 設定データが無い(未執筆の)種族は、欄そのものを出さない。
  * 呼び出し側: 捕獲済みのとき、および捕獲できない種族のときに足す。
@@ -2208,11 +2190,33 @@ function showDexNewRegistration(type: any, onClose?: (() => void) | null): void 
     ? getMonsterKnowledgeLine(type.name, 'dex')
     : null;
   const gapCatch = DEX_GAP_CATCHPHRASES[type.name ?? ''];
-  // 2026/12/04 追加: 戦闘で捕獲した種族は、直前の勝利リザルトで豆知識(栄養の説明つき)を
-  // すでに見せている。その場合はここで繰り返さず、登録の知らせだけにする
-  // (合成など戦闘を経ない登録では従来どおり豆知識も出す)。
-  const knowledgeAlreadyShown = Array.isArray((window as any).lastBattleKnowledgeShownNames)
-    && (window as any).lastBattleKnowledgeShownNames.includes(type.name);
+  // 2026/12/07 変更(豆知識の表示場所): 豆知識はこの発表画面で見せる形に戻した
+  // (2026/12/04 に勝利リザルトへ移していたが、捕まえた直後にその子のことを
+  // 知れる流れがよいため)。栄養の行「この子を食べると…」もここに付ける。
+  let nutritionLine = '';
+  try {
+    let nutrient: string | null = (typeof (window as any).getNutrientOfMonsterName === 'function')
+      ? (window as any).getNutrientOfMonsterName(type.name) : null;
+    if (!nutrient && typeof (window as any).getNutrientOfFighter === 'function') {
+      nutrient = (window as any).getNutrientOfFighter({ typeRef: type, name: type.name });
+    }
+    const nutrientName = (nutrient && typeof (window as any).getNutritionDisplayName === 'function')
+      ? (window as any).getNutritionDisplayName(nutrient) : null;
+    if (nutrientName) nutritionLine = `この子を食べると「${nutrientName}」がとれるよ。`;
+  } catch { nutritionLine = ''; }
+  // 新しく開いた設定断片(捕獲で開く1つ目、捕獲レベルが高ければ2つ目以降も)。
+  // 戦闘経由では勝利時に差分で控えられている。控えが無い経路でも1つ目は出す。
+  const loreFragments: string[] = [];
+  try {
+    const lore = (typeof (window as any).getMonsterLore === 'function') ? (window as any).getMonsterLore(type.name) : null;
+    if (lore && lore.length) {
+      const tiers = new Set<number>([0]);
+      if (typeof (window as any).consumeLoreUnlocks === 'function') {
+        ((window as any).consumeLoreUnlocks(type.name) as { tier: number }[]).forEach((u) => tiers.add(u.tier));
+      }
+      [...tiers].sort((a, b) => a - b).forEach((t) => { if (lore[t]) loreFragments.push(lore[t]); });
+    }
+  } catch { /* 設定が引けない場合は豆知識だけ出す */ }
 
   (document.getElementById('dex-new-registration-icon') as HTMLImageElement).src = iconUrl;
   document.getElementById('dex-new-registration-name')!.textContent = type.name;
@@ -2222,10 +2226,25 @@ function showDexNewRegistration(type: any, onClose?: (() => void) | null): void 
   const triviaEl = document.getElementById('dex-new-registration-trivia')!;
   triviaEl.innerHTML = `
     ${gapCatch ? `<div class="dex-detail-catch-tip">${gapCatch}</div>` : ''}
-    ${knowledgeAlreadyShown ? '' : (knowledgeLine ? knowledgeLine : 'この子の豆知識は、まだ研究中みたい…')}
+    ${knowledgeLine ? knowledgeLine : 'この子の豆知識は、まだ研究中みたい…'}
+    ${nutritionLine ? `<div class="dex-new-registration-nutrition">${nutritionLine}</div>` : ''}
   `;
   // 豆知識もキャッチコピーも無いときは、空の枠だけが残らないよう枠ごと隠す
   triviaEl.style.display = triviaEl.textContent.trim() ? '' : 'none';
+  // 2026/12/07 追加(豆知識の表示場所): 新しく開いた設定断片を発表画面に添える。
+  // 断片は短い文2つまでなので全文を出す。長くなっても画面が窮屈にならないよう、
+  // 豆知識と設定はスクロールできる欄に入れる(CSS側)。
+  const loreEl = document.getElementById('dex-new-registration-lore');
+  if (loreEl) {
+    if (loreFragments.length) {
+      loreEl.innerHTML = `<div class="dex-new-registration-lore-title">📖 設定</div>`
+        + loreFragments.map((t) => `<div class="dex-new-registration-lore-fragment">${t}</div>`).join('');
+      loreEl.style.display = '';
+    } else {
+      loreEl.innerHTML = '';
+      loreEl.style.display = 'none';
+    }
+  }
   if (typeof SFX !== 'undefined' && typeof SFX.fanfare === 'function') SFX.fanfare();
 
   const el = document.getElementById('dex-new-registration')! as
@@ -2246,9 +2265,6 @@ function showDexRegistrationQueueThen(onDone: () => void) {
 
   const showNext = () => {
     if (!queue.length) {
-      // 2026/12/04 追加: 登録ポップアップを出し終えたら「リザルトで見せた種族」の控えを消す
-      // (後の合成などの登録ポップアップに影響させないため)
-      (window as any).lastBattleKnowledgeShownNames = [];
       onDone();
       return;
     }
@@ -2433,7 +2449,7 @@ function openInventoryModal() {
   if (modal) modal.style.display = 'flex';
   if (typeof SFX !== 'undefined' && typeof SFX.menu === 'function') SFX.menu();
 }
-window.openInventoryModal = openInventoryModal; // 2026/12/03 追加(cp): おまつりの「食べる」導線からも開けるようにする
+window.openInventoryModal = openInventoryModal; // 他の画面の「食べる」導線からも開けるようにする
 function closeInventoryModal() {
   const modal = document.getElementById('inventory-modal')!;
   if (modal) modal.style.display = 'none';

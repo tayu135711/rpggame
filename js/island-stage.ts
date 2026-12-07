@@ -161,18 +161,13 @@ function isIslandMenuOpen() {
     document.getElementById('shop-screen')?.style.display === 'block' ||
     document.getElementById('diamond-shop-screen')?.style.display === 'block' ||
     document.getElementById('fusion-shop-screen')?.style.display === 'block' ||
-    // 2026/12/03 追加(dn・ボスラッシュ): ラッシュのモーダルも開いているメニューに入れる。
-    flexOpen('boss-rush-modal') ||
-    // 2026/12/03 追加(QA第1周・C): 島で開くモーダルが3つ漏れていた。どれも .modal-overlay
+    // 2026/12/03 追加(QA第1周・C): 島で開くモーダルが漏れていた。どれも .modal-overlay
     // (flex表示)で画面を覆うのに、ここに入っていないと開いている間もWASD/十字キーで
     // 裏を歩けてしまい、近接確認ダイアログがモーダルの上に割り込んで出ていた。
     // ・login-bonus-modal: 島に着いた直後に開く(ログインボーナス)。
-    // ・field-modal: 島メニューの「畑」から開く(たい肥)。メニュー内のタップで
-    //   ドロップダウン自体は閉じるため、畑を開いた直後から歩けてしまっていた。
     // ・ally-draw-modal: タケオの誘い→会話のあとに開く(お絵かき)。会話が終わると
     //   dialogueOpen が落ちるため、描いている最中も歩けてしまっていた。
     flexOpen('login-bonus-modal') ||
-    flexOpen('field-modal') ||
     flexOpen('ally-draw-modal')
   );
 }
@@ -237,6 +232,16 @@ interface IslandClearCelebrationState {
 let islandClearCelebration: IslandClearCelebrationState | null = null;
 let clearCelebrationWaitTimer: number | null = null;
 
+/** CLEAR!! 一幕かステージクリア結果が画面を占有しているか。帰還直後の案内会話はこれが終わるまで待つ。 */
+function isStageClearPresentationOpen(): boolean {
+  if (typeof document === 'undefined') return !!islandClearCelebration;
+  const resultModal = document.getElementById('stage-clear-modal');
+  const celebration = document.getElementById('stage-clear-celebration');
+  return !!islandClearCelebration ||
+    (!!resultModal && resultModal.style.display === 'flex') ||
+    (!!celebration && celebration.classList.contains('show'));
+}
+
 function measureCelebrationModelHeight(model: any): number {
   try {
     const box = new THREE.Box3().setFromObject(model);
@@ -263,7 +268,7 @@ function playStageClearCelebrationIfPending(): void {
       (window as any).pendingStageClearCelebration = null;
       return;
     }
-    const loginBonus = document.getElementById('login-bonus-modal');
+    const loginBonus = typeof document !== 'undefined' ? document.getElementById('login-bonus-modal') : null;
     const blocked =
       (typeof dialogueOpen !== 'undefined' && dialogueOpen) ||
       (!!loginBonus && loginBonus.style.display === 'flex') ||
@@ -1124,7 +1129,7 @@ window.updateIslandPlayer = updateIslandPlayer;
 window.islandRenderer = islandRenderer;
 window.islandScene = islandScene;
 window.islandCamera = islandCamera;
-// 2026/12/03 追加(cr): たい肥の丘(畑)を島に置く。丘の表示と当たり判定の登録は island-compost.ts 側で行う。
+// 丘の景色を島に置く。丘の表示と当たり判定の登録は island-compost.ts 側で行う。
 if (typeof (window as any).mountCompostHillToIsland === 'function') (window as any).mountCompostHillToIsland();
 
 /* ---------------------------------------------------------
@@ -1842,10 +1847,7 @@ function openIslandOverlay() {
   if (typeof window.checkLoginBonusDay7Intro === 'function') window.checkLoginBonusDay7Intro();
   // 2026/12/03 追加(cw): 解放されたばかりのイベントステージがあれば、島に戻ったときに一度だけ知らせる。
   checkEventStageUnlockNotice();
-  // 2026/12/05 追加(追加コンテンツ監査): 釣り大会の日なら、島に着いたときに1日1回だけ知らせる。
-  if (typeof window.checkFishingTournamentDayNotice === 'function') window.checkFishingTournamentDayNotice();
   // 2026/12/05 追加(曜日イベント Phase 1): 曜日イベントの「きょうは◯◯の日」を1日1回だけ知らせる。
-  // 釣り大会の日は大会側のお知らせに合成されるため、この呼び出しはその後に置く。
   if (typeof window.checkEventWeekdayNotice === 'function') window.checkEventWeekdayNotice();
   // 2026/12/05 追加(FTUE監査): 島チュートリアルのツアー途中でリロードした場合の復帰。
   // ツアー状態はメモリ上にしか無いため、続きから開いた島ではツアーを張り直す
@@ -1896,7 +1898,13 @@ function checkShopRevealEvents() {
   const tick = () => {
     shopRevealWatchId = null;
     if (!islandOverlayOpen) return; // 島を出た。次に島を開いたとき、もう一度ここから判定される
-    if (openingCutscenePlaying || isIslandMenuOpen()) { shopRevealWatchId = setTimeout(tick, 500); return; } // 会話・メニュー中は待つ
+    const loginBonus = typeof document !== 'undefined' ? document.getElementById('login-bonus-modal') : null;
+    if (openingCutscenePlaying || (typeof dialogueOpen !== 'undefined' && dialogueOpen) || isIslandMenuOpen() ||
+        (typeof isStageClearPresentationOpen === 'function' && isStageClearPresentationOpen()) ||
+        (!!loginBonus && loginBonus.style.display === 'flex')) {
+      shopRevealWatchId = setTimeout(tick, 500);
+      return;
+    } // 会話・メニュー・クリア結果の表示中は待つ
     if (typeof window.spawnIslandShopBeam === 'function') window.spawnIslandShopBeam(target.pos.x, target.pos.z, target.color);
     const lines = (typeof getShopRevealLines === 'function') ? getShopRevealLines(target.id) : [];
     showDialogueOnce(target.flag, lines, () => checkShopRevealEvents()); // 次に紹介する店があれば続ける
@@ -2219,6 +2227,7 @@ function checkEventStageUnlockNotice(): void {
     if (typeof islandOverlayOpen !== 'undefined' && !islandOverlayOpen) return;
     if (typeof dialogueOpen !== 'undefined' && dialogueOpen) { eventUnlockNoticeWatchId = setTimeout(tick, 500); return; }
     if (typeof isIslandMenuOpen === 'function' && isIslandMenuOpen()) { eventUnlockNoticeWatchId = setTimeout(tick, 500); return; }
+    if (typeof isStageClearPresentationOpen === 'function' && isStageClearPresentationOpen()) { eventUnlockNoticeWatchId = setTimeout(tick, 500); return; }
     const unlocked = EVENT_STAGE_NUMBERS.filter(no => isEventStageUnlocked(no));
     if (!storyFlags.eventUnlockNoticeReady) {
       unlocked.forEach(no => { storyFlags['seenEventUnlock' + no] = true; });

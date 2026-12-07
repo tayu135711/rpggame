@@ -24,8 +24,8 @@ interface DecorationItemDef {
   price: number;
   /** テーマ(ピッカーでグループ分けして見せる) */
   theme: '自然' | '和風' | '海' | 'お菓子' | 'ふしぎ';
-  /** 主な入手ルート。'shop'=どうぐや、'chest'=ステージの宝箱、'diamond'=ダイヤショップ、'festival'=おまつりスタンプ、'harvest'=実り交換 */
-  source: 'shop' | 'chest' | 'diamond' | 'festival' | 'harvest' | 'rush';
+  /** 主な入手ルート。'shop'=どうぐや、'chest'=ステージの宝箱、'diamond'=ダイヤショップ */
+  source: 'shop' | 'chest' | 'diamond';
   /** フェーズB/C到達報酬で1個ずつもらえる、最初の7種だけ true */
   starter: boolean;
 }
@@ -46,6 +46,7 @@ const DECORATION_ITEM_DEFS: DecorationItemDef[] = [
   // 2026/12/06 変更(宝箱レア度): 家具は金の宝箱から出るようになった (全18種・未所持優先)。
   // おまつり実り交換・ボスラッシュ・ダイヤショップ限定だった4種は宝箱入手に移行。
   // どうぐやの家具販売はそのまま残す (価格不変)。
+
   { key: 'palmtree',    label: 'ヤシの木',       build: () => buildPalmTree(0, 0, 1), icon: '🌴', price: 60, theme: '自然', source: 'shop', starter: false },
   { key: 'rock',        label: '岩',           build: () => buildRockClusterProp(), icon: '🪨', price: 50, theme: '自然', source: 'shop', starter: false },
   { key: 'berrybush',   label: 'ベリーの木',   build: () => buildBerryBushProp(),  icon: '🫐', price: 80, theme: '自然', source: 'shop', starter: false },
@@ -61,6 +62,7 @@ const DECORATION_ITEM_DEFS: DecorationItemDef[] = [
   // 2026/12/03 追加(dn・ボスラッシュ): ラッシュ限定の家具。マイルストーン(5連勝・EX制覇)でもらえる。
   // 「全種類集めた」マイルストーンの対象にも入る(宝箱レア・ダイヤ限定と同じ扱い)。
   // 2026/12/06 変更(宝箱レア度): 入手先は金の宝箱に移行 (ボスラッシュ廃止に伴う付け替え)。
+
   { key: 'trophy',     label: 'トロフィー',     build: () => buildTrophyProp(),    icon: '🏆', price: 0,  theme: 'ふしぎ', source: 'chest', starter: false },
 ];
 
@@ -89,9 +91,6 @@ function getDecorationSourceHint(def: DecorationItemDef): string {
     case 'shop': return 'どうぐやで買えるよ';
     case 'chest': return '金の宝箱から出るよ';
     case 'diamond': return 'ダイヤショップ限定だよ';
-    case 'festival': return 'おまつりのスタンプでもらえるよ';
-    case 'harvest': return '実り交換でもらえるよ';
-    case 'rush': return 'ボスラッシュのマイルストーンでもらえるよ';
     default: return '';
   }
 }
@@ -146,7 +145,7 @@ const DECORATION_OBSTACLE_RADII: Record<string, number> = {
   // 2026/12/03 追加(cz): 新家具10種の半径。干し網(幅2.4)・倒木は横に長いので大きめ。
   palmtree: 0.55, rock: 0.6, berrybush: 0.7, fallenlog: 0.9, signboard: 0.5,
   dryingnet: 1.0, cupcake: 0.55, candycane: 0.45, glowmushroom: 0.6, willowisp: 0.5,
-  // 2026/12/03 追加(dn・ボスラッシュ): トロフィー(台座つきで小さいので0.55)。
+  // トロフィー(台座つきで小さいので0.55)。
   trophy: 0.55,
 };
 function getDecorationObstacleRadius(itemKey: string): number {
@@ -253,7 +252,7 @@ const DECORATION_FIXED_BUILDINGS: Array<{ x: number; z: number; radius: number }
   { x: -6.5, z: -2.6, radius: 1.65 },
   { x: 6.5, z: -2.6, radius: 1.65 },
   { x: 0, z: -6.6, radius: 1.5 },
-  { x: 7.0, z: 1.2, radius: 1.5 }, // たい肥の丘(畑)。island-compost.ts の COMPOST_HILL_POS と同じ座標(変更時は両方直すこと)
+  { x: 7.0, z: 1.2, radius: 1.5 }, // 丘。island-compost.ts の COMPOST_HILL_POS と同じ座標(変更時は両方直すこと)
   { x: TAKEO_POS.x, z: TAKEO_POS.z, radius: 0.9 },
   { x: MUKIMUKI_POS.x, z: MUKIMUKI_POS.z, radius: 0.9 }, // ムキムキマン (2026/12/03 追加)
   { x: KINAKO_POS.x, z: KINAKO_POS.z, radius: 0.9 }, // きなこ (2026/12/04 追加・ed)。island-scene.ts の KINAKO_POS と同じ座標

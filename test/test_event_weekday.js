@@ -3,7 +3,7 @@
 //    (月・木=101 / 火・金=102 / 水・土=103 / 日曜=全部。104 は日曜だけ)
 //  ・曜日ゲートは既存の解放条件の上に重ねる追加条件で、判定は「入口を開く瞬間」
 //    だけ。入場済みのステージからは日付またぎで追い出さない
-//  ・日次お知らせは1日1回だけ。釣り大会の日は大会側が文面を合成して1本で出す
+//  ・日次お知らせは1日1回だけ
 //  ・旧セーブ(weekdayNoticeDay 無し)でも壊れない
 const fs = require('fs');
 const path = require('path');
@@ -22,7 +22,6 @@ function check(name, condition) {
 
 const eventSrc = read('js/event-stage.ts');
 const islandStageSrc = read('js/island-stage.ts');
-const fishingSrc = read('js/fishing-tournament.ts');
 
 /* ---------- 1. 曜日ロジックの実行 ---------- */
 console.log('\n[1] 曜日ゲートのロジック (event-stage.ts から抽出)');
@@ -153,12 +152,10 @@ check('ハブの入口4つすべてに曜日ガードがある',
   }));
 check('お知らせは1日1回 (weekdayNoticeDay で判定)',
   eventSrc.includes('if (eventGardenProgress.weekdayNoticeDay === today) return;'));
-check('釣り大会の日はイベント側が単独で出さず合成に任せる',
-  eventSrc.includes('isFishingTournamentDay') && eventSrc.includes('tState.noticeDay !== today'));
-check('釣り大会側が文面を合成し、イベント側にも記録する',
-  fishingSrc.includes('getEventWeekdayNoticeText') && fishingSrc.includes('markEventWeekdayNoticeShown'));
-check('島到着時に曜日お知らせが呼ばれる (釣り大会の後)',
-  islandStageSrc.indexOf('checkEventWeekdayNotice') > islandStageSrc.indexOf('checkFishingTournamentDayNotice'));
+check('曜日お知らせは釣り大会に依存しない (大会撤廃)',
+  !eventSrc.includes('isFishingTournamentDay') && !eventSrc.includes('getFishingTournamentSaveState'));
+check('島到着時に曜日お知らせが呼ばれる',
+  islandStageSrc.includes('window.checkEventWeekdayNotice()') && !islandStageSrc.includes('checkFishingTournamentDayNotice'));
 check('ステージ選択: きょう開くカードに「今日！」バッジ',
   islandStageSrc.includes('event-stage-today-badge') && islandStageSrc.includes('今日！'));
 check('ステージ選択: 閉まっているカードは未解放と別の見た目',

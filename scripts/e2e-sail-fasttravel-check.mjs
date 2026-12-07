@@ -125,6 +125,11 @@ try {
 async function bootToIsland(page, seedSailing) {
   await page.route('**/sw.js', (r) => r.abort()).catch(() => {});
   await page.addInitScript((entries) => {
+    // 再読み込み (page.reload) のたびに初期セーブで上書きしないよう、仕込みは初回だけにする
+    try {
+      if (sessionStorage.getItem('e2e-sail-seeded') === '1') return;
+      sessionStorage.setItem('e2e-sail-seeded', '1');
+    } catch (e) { /* noop */ }
     for (const [k, v] of entries) { try { localStorage.setItem(k, v); } catch (e) { /* noop */ } }
     try {
       localStorage.setItem('capture-rpg-graphics-v1', JSON.stringify({

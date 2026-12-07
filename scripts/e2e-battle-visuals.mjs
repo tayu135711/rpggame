@@ -50,16 +50,46 @@ const VIEWPORTS = [
   { name: 'phone', width: 844, height: 390, mobile: true },
 ];
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+// 高負荷環境では evaluate が長く詰まることがあるため、時間切れを付けて再試行できるようにする
+function evT(page, fn, arg, ms = 120000) {
+  return Promise.race([
+    page.evaluate(fn, arg),
+    sleep(ms).then(() => { throw new Error(`evaluate timeout (${ms}ms)`); }),
+  ]);
+}
 const metrics = { phase: PHASE, runs: [] };
 
-const browser = await chromium.launch({
-  headless: !process.env.E2E_HEADED,
-  executablePath: process.env.E2E_CHROMIUM_PATH || undefined,
-  args: ['--use-gl=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'],
-});
+// 高負荷環境では Chromium の起動自体が180秒を超えることがあるため、長めの制限で再試行する
+let browser = null;
+for (let attempt = 0; attempt < 4 && !browser; attempt++) {
+  try {
+    browser = await chromium.launch({
+      headless: !process.env.E2E_HEADED,
+      executablePath: process.env.E2E_CHROMIUM_PATH || undefined,
+      timeout: 600000,
+      args: ['--use-gl=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'],
+    });
+  } catch (e) {
+    console.error(`chromium launch failed (attempt ${attempt + 1}): ${String(e.message || e).slice(0, 200)}`);
+    await sleep(10000);
+  }
+}
+if (!browser) { console.error('chromium を起動できませんでした'); process.exit(2); }
 await mkdir(OUT, { recursive: true });
 
 async function bootToIsland(page) {
+  const ev = (fn, arg) => evT(page, fn, arg);
+  // フォント取得の待ちと、タイトル3Dプレビューの重さで起動が詰まるのを避ける
+  // (SwiftShader+高負荷環境対策。e2e-gold-chest-overlap.mjs と同じ手当て)
+  await page.route('https://fonts.googleapis.com/**', (r) => r.abort()).catch(() => {});
+  await page.route('https://fonts.gstatic.com/**', (r) => r.abort()).catch(() => {});
+  await page.addInitScript(() => {
+    try {
+      localStorage.setItem('capture-rpg-graphics-v1', JSON.stringify({
+        renderScale: '0.75', shadow: 'off', bloom: 'off', look: 'off', fpsLimit: 0,
+      }));
+    } catch (e) { /* noop */ }
+  });
   let gotoErr = null;
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
@@ -69,11 +99,11 @@ async function bootToIsland(page) {
     } catch (e) { gotoErr = e; await sleep(3000); }
   }
   if (gotoErr) throw gotoErr;
-  await page.waitForFunction(() => typeof window.renderPartyRoster === 'function' && typeof ENEMY_TYPES !== 'undefined', null, { timeout: 600000 });
+  await page.waitForFunction(() => typeof window.renderPartyRoster === 'function' && typeof ENEMY_TYPES !== 'undefined', null, { timeout: 900000 });
   await sleep(1200);
-  await page.evaluate(() => document.getElementById('btn-title-new')?.click());
+  await ev(() => document.getElementById('btn-title-new')?.click());
   for (let i = 0; i < 1200; i++) {
-    const st = await page.evaluate(() => {
+    const st = await ev(() => {
       const start = document.getElementById('btn-appearance-start');
       const rect = start?.getBoundingClientRect();
       return {
@@ -84,27 +114,46 @@ async function bootToIsland(page) {
     }).catch(() => ({ confirm: false, startReady: false }));
     if (i % 20 === 0) console.log(`  [boot] appearance-wait ${i} ${JSON.stringify(st)}`);
     if (st.startReady) break;
-    if (st.confirm) await page.evaluate(() => document.getElementById('btn-generic-confirm-yes')?.click());
+    if (st.confirm) await ev(() => document.getElementById('btn-generic-confirm-yes')?.click()).catch(() => {});
     await sleep(500);
   }
-  await page.evaluate(() => document.getElementById('btn-appearance-start')?.click());
+  await ev(() => document.getElementById('btn-appearance-start')?.click());
   const t0 = Date.now();
+  let lastLog = 0;
   for (;;) {
-    if (Date.now() - t0 > 600000) throw new Error('島で動けるようにならない');
-    const s = await page.evaluate(() => ({
+    if (Date.now() - t0 > 900000) throw new Error('島で動けるようにならない');
+    const s = await ev(() => ({
       cut: typeof openingCutscenePlaying !== 'undefined' ? openingCutscenePlaying : null,
       dlg: typeof dialogueOpen !== 'undefined' ? dialogueOpen : false,
       island: typeof islandPlayer !== 'undefined' && !!islandPlayer,
       overlay: (() => { const o = document.getElementById('island-overlay'); return !!o && o.style.display !== 'none'; })(),
-    }));
-    if (s.dlg) { await page.evaluate(() => { if (typeof window.advanceDialogue === 'function') window.advanceDialogue(); }); await sleep(120); continue; }
+      nameModal: (() => { const el = document.getElementById('name-input-modal'); return !!el && (el.classList.contains('show') || getComputedStyle(el).display !== 'none'); })(),
+      confirm: window.confirmDialogOpen === true,
+      quiz: (() => { const q = document.getElementById('shrine-quiz-modal'); return !!q && getComputedStyle(q).display !== 'none'; })(),
+    })).catch(() => null);
+    if (Date.now() - lastLog > 60000) { lastLog = Date.now(); console.log(`  [boot] island-wait ${Math.round((Date.now() - t0) / 1000)}s ${JSON.stringify(s)}`); }
+    if (!s) { await sleep(500); continue; }
+    if (s.confirm) { await ev(() => document.getElementById('btn-generic-confirm-yes')?.click()).catch(() => {}); await sleep(400); continue; }
+    if (s.quiz) {
+      await ev(() => {
+        const next = document.getElementById('btn-shrine-quiz-next');
+        if (next && next.style.display !== 'none') { next.click(); return; }
+        document.querySelector('#shrine-quiz-options button')?.click();
+      }).catch(() => {});
+      await sleep(400); continue;
+    }
+    if (s.nameModal) {
+      await ev(() => { const i = document.getElementById('player-name-input'); if (i) i.value = 'てすと'; document.getElementById('name-confirm-btn')?.click(); }).catch(() => {});
+      await sleep(400); continue;
+    }
+    if (s.dlg) { await ev(() => { if (typeof window.advanceDialogue === 'function') window.advanceDialogue(); }).catch(() => {}); await sleep(150); continue; }
     if (!s.cut && s.island && s.overlay) break;
     await sleep(400);
   }
   await sleep(900);
   // ログインボーナスを閉じる
-  await page.evaluate(() => { document.querySelector('#login-bonus-modal .modal-close, #btn-login-bonus-close')?.click(); }).catch(() => {});
-  await page.evaluate(() => {
+  await evT(page, () => { document.querySelector('#login-bonus-modal .modal-close, #btn-login-bonus-close')?.click(); }).catch(() => {});
+  await evT(page, () => {
     storyFlags.seenTakeoIslandTutorial = true;
     storyFlags.metTakeo = true;
     storyFlags.drawnFirstAlly = true;
@@ -119,7 +168,7 @@ async function bootToIsland(page) {
 }
 
 async function setupParty(page) {
-  return page.evaluate(() => {
+  return evT(page, () => {
     const mk = (t, lv) => ({
       name: t.name, isTrainer: false, element: t.element || 'light', typeRef: t,
       skillProfile: t.skillProfile || null, level: lv, exp: 0,
@@ -137,7 +186,13 @@ async function setupParty(page) {
       const t = ENEMY_TYPES[i++];
       if (t && t.name && !party.some(p => p.name === t.name)) party.push(mk(t, 31));
     }
-    if (typeof window.recruitTakeoPermanently === 'function') window.recruitTakeoPermanently();
+    // 実機報告のカニロード戦は味方5人(主人公+4)だったので、タケオを加えて5人にする。
+    // MAX_PARTY=3 のため recruitTakeoPermanently はボックス行きになる。直接パーティへ移す。
+    if (typeof window.recruitTakeoPermanently === 'function') {
+      window.recruitTakeoPermanently();
+      const bi = (typeof box !== 'undefined') ? box.findIndex(b => b && b.name === 'タケオ') : -1;
+      if (bi >= 0) party.push(box.splice(bi, 1)[0]);
+    }
     TRAINER.level = 31; TRAINER.maxHp = 420; TRAINER.hp = 420; TRAINER.atk = 62;
     return { party: party.map(p => p.name), fighters: window.getAllFighters().map(f => f.name) };
   });
@@ -146,7 +201,7 @@ async function setupParty(page) {
 async function waitCommandReady(page, timeoutMs = 300000) {
   const t0 = Date.now();
   for (;;) {
-    const s = await page.evaluate(() => {
+    const s = await evT(page, () => {
       const b = document.getElementById('btn-normal-atk');
       return {
         dlg: typeof dialogueOpen !== 'undefined' ? dialogueOpen : false,
@@ -158,9 +213,9 @@ async function waitCommandReady(page, timeoutMs = 300000) {
     });
     if (s.inBattle && s.ready) return s;
     if (Date.now() - t0 > timeoutMs) throw new Error('コマンド選択にならない: ' + JSON.stringify(s));
-    if (s.dlg) { await page.evaluate(() => { if (typeof window.advanceDialogue === 'function') window.advanceDialogue(); }); await sleep(150); continue; }
+    if (s.dlg) { await evT(page, () => { if (typeof window.advanceDialogue === 'function') window.advanceDialogue(); }); await sleep(150); continue; }
     if (s.practice) {
-      await page.evaluate(() => {
+      await evT(page, () => {
         for (const sel of ['#btn-normal-atk', '#btn-skill', '#btn-item', '#btn-defend']) {
           const b = document.querySelector(sel);
           if (b && !b.disabled && b.offsetParent !== null) { b.click(); return; }
@@ -227,7 +282,7 @@ const MEASURE_JS = () => {
 };
 
 async function luminanceOfRect(page, pngBase64, ndc) {
-  return page.evaluate(async ({ b64, ndc }) => {
+  return evT(page, async ({ b64, ndc }) => {
     const img = new Image();
     await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = 'data:image/png;base64,' + b64; });
     const c = document.createElement('canvas');
@@ -254,14 +309,14 @@ async function luminanceOfRect(page, pngBase64, ndc) {
     ].filter(v => v !== null);
     const bg = ringParts.length ? ringParts.reduce((a, b) => a + b, 0) / ringParts.length : null;
     return { bossLuminance: boss, bgLuminance: bg, contrast: (boss !== null && bg !== null) ? boss - bg : null, rect: { x0, y0, x1, y1, w: c.width, h: c.height } };
-  }, { b64: pngBase64, ndc });
+  }, { b64: pngBase64, ndc }, 240000);
 }
 
 async function runBattleScenario(page, vpName, stageNo, label) {
   const run = { viewport: vpName, stage: stageNo, label, shots: [], measures: {} };
-  await page.evaluate((s) => { reloadCurrentStage(s); }, stageNo);
+  await evT(page, (s) => { reloadCurrentStage(s); }, stageNo);
   await sleep(2500);
-  const bossInfo = await page.evaluate(() => {
+  const bossInfo = await evT(page, () => {
     const boss = enemies.find(e => e.isBoss && e.alive) || enemies.find(e => e.alive);
     if (!boss) return null;
     if (typeof closeIslandOverlay === 'function') closeIslandOverlay();
@@ -270,41 +325,66 @@ async function runBattleScenario(page, vpName, stageNo, label) {
   });
   run.boss = bossInfo;
   await waitCommandReady(page);
+  // ボス登場の会話が後から始まることがあるので、会話が閉じてコマンドに戻るまで送る
+  {
+    const t0 = Date.now();
+    for (;;) {
+      const s = await evT(page, () => ({
+        dlg: typeof dialogueOpen !== 'undefined' ? dialogueOpen : false,
+        ready: (() => { const b = document.getElementById('btn-normal-atk'); return !!b && b.offsetParent !== null && !b.disabled; })(),
+      })).catch(() => ({ dlg: false, ready: false }));
+      if (!s.dlg && s.ready) break;
+      if (Date.now() - t0 > 300000) break;
+      if (s.dlg) await evT(page, () => { if (typeof window.advanceDialogue === 'function') window.advanceDialogue(); }).catch(() => {});
+      await sleep(400);
+    }
+  }
   await sleep(1200);
   // 全員に攻撃力↑・会心↑を付けて頭上アイコンを出す(実機報告の状態)
-  await page.evaluate(() => {
+  await evT(page, () => {
     window.getAllFighters().forEach(f => {
       f.atkBuffTurns = 3; f.atkBuffMult = 1.25; f.critBuffTurns = 3; f.critBuffPct = 0.25;
       if (typeof window.updateStatusOverheadIcon === 'function') window.updateStatusOverheadIcon(f);
     });
   });
+  // アイコンが実際に付くまで待つ(付かない場合はその旨を記録する)
+  {
+    const t0 = Date.now();
+    for (;;) {
+      const n = await evT(page, () => (window.allyModels || []).filter(m => m.userData && m.userData.statusOverheadIcon).length).catch(() => 0);
+      run.iconsPresent = n;
+      if (n > 0) break;
+      if (Date.now() - t0 > 90000) break;
+      await sleep(1000);
+    }
+  }
   await sleep(1500);
 
   const shot = async (name) => {
     const file = `${vpName}-${label}-${name}.png`;
-    const buf = await page.screenshot({ path: path.join(OUT, file), timeout: 120000 });
+    const buf = await page.screenshot({ path: path.join(OUT, file), timeout: 300000 });
     run.shots.push(file);
     return buf.toString('base64');
   };
 
   // コマンドカメラ(現在の行動者ごと)
-  const fighters = await page.evaluate(() => window.getAllFighters().map(f => f.name));
+  const fighters = await evT(page, () => window.getAllFighters().map(f => f.name));
   run.measures.command = [];
   for (let i = 0; i < fighters.length; i++) {
-    await page.evaluate((idx) => {
+    await evT(page, (idx) => {
       const f = window.getAllFighters()[idx];
       if (f && typeof window.setAllyCommandTurn === 'function') window.setAllyCommandTurn(f);
       if (typeof window.setBattleCameraMode === 'function') window.setBattleCameraMode('command');
     }, i);
     await sleep(1100);
-    const m = await page.evaluate(MEASURE_JS);
+    const m = await evT(page, MEASURE_JS, undefined, 240000);
     run.measures.command.push({ actor: fighters[i], ...m });
     if (i === 1) await shot('command');
   }
   // 待機カメラ
-  await page.evaluate(() => { if (typeof window.setBattleCameraMode === 'function') window.setBattleCameraMode('idle'); });
+  await evT(page, () => { if (typeof window.setBattleCameraMode === 'function') window.setBattleCameraMode('idle'); });
   await sleep(1300);
-  run.measures.idle = await page.evaluate(MEASURE_JS);
+  run.measures.idle = await evT(page, MEASURE_JS, undefined, 240000);
   const idleB64 = await shot('idle');
   // ボス領域の輝度(待機カメラの画で測る)
   const bossNdc = run.measures.idle.enemies[0]?.ndc;
@@ -316,7 +396,7 @@ async function runBattleScenario(page, vpName, stageNo, label) {
 async function takeoShots(page, vpName) {
   const run = { viewport: vpName, label: 'takeo', shots: [], icons: {} };
   // 図鑑アイコン描画(正面寄りのモデル描画)で顔を見る
-  const icons = await page.evaluate(() => {
+  const icons = await evT(page, () => {
     const out = {};
     try {
       if (typeof getMonsterTypeIconUrl === 'function' && typeof buildTakeoNPC === 'function') {
@@ -338,7 +418,7 @@ async function takeoShots(page, vpName) {
     } else if (v) run.icons[k] = v;
   }
   // フィールドでタケオの近くに立って撮影(実機報告の角度に寄せる)
-  const placed = await page.evaluate(() => {
+  const placed = await evT(page, () => {
     try {
       const npc = (typeof takeoNPC !== 'undefined') ? takeoNPC : null;
       if (!npc || typeof islandPlayer === 'undefined' || !islandPlayer) return false;
@@ -352,7 +432,7 @@ async function takeoShots(page, vpName) {
   if (placed) {
     await sleep(1200);
     const file = `${vpName}-takeo-field.png`;
-    await page.screenshot({ path: path.join(OUT, file), timeout: 120000 });
+    await page.screenshot({ path: path.join(OUT, file), timeout: 300000 });
     run.shots.push(file);
   }
   metrics.runs.push(run);
@@ -360,20 +440,20 @@ async function takeoShots(page, vpName) {
 
 /** 戦闘を終わらせてフィールドへ戻す(敵を倒して、結果・会話・宝箱の表示を送る) */
 async function endBattle(page) {
-  await page.evaluate(() => {
+  await evT(page, () => {
     if (typeof battleState !== 'undefined' && battleState) {
       battleState.enemies.forEach(e => { e.hp = 0; });
     }
   }).catch(() => {});
   const t0 = Date.now();
   for (;;) {
-    const s = await page.evaluate(() => ({
+    const s = await evT(page, () => ({
       inBattle: typeof battleState !== 'undefined' && !!battleState,
       dlg: typeof dialogueOpen !== 'undefined' ? dialogueOpen : false,
     })).catch(() => ({ inBattle: false, dlg: false }));
     if (!s.inBattle && !s.dlg) break;
     if (Date.now() - t0 > 300000) throw new Error('戦闘を終われない');
-    await page.evaluate(() => {
+    await evT(page, () => {
       if (typeof window.advanceDialogue === 'function') window.advanceDialogue();
       // 結果・宝箱などのモーダルは、見えているボタンを押して送る
       const btns = [...document.querySelectorAll('button')].filter(b => b.offsetParent !== null && !b.disabled);
@@ -398,31 +478,36 @@ async function endBattle(page) {
     console.log('[pc] boot');
     await bootToIsland(page);
     console.log('[pc] takeo');
-    await takeoShots(page, 'pc');
+    // タケオ撮影の失敗でパーティ編成まで止めない
+    await takeoShots(page, 'pc').catch((e) => console.error(`[pc] takeo failed: ${String(e.message || e).slice(0, 200)}`));
     const partyInfo = await setupParty(page);
     console.log(`[pc] party: ${JSON.stringify(partyInfo)}`);
   } catch (e) {
     console.error(`boot failed: ${String(e.message || e).slice(0, 400)}`);
     metrics.runs.push({ viewport: 'pc', label: 'boot', error: String(e.message || e).slice(0, 400) });
   }
+  const flushMetrics = async () => {
+    await writeFile(path.join(OUT, 'metrics.json'), JSON.stringify(metrics, null, 2)).catch(() => {});
+  };
   for (const vp of VIEWPORTS) {
-    try {
-      await page.setViewportSize({ width: vp.width, height: vp.height });
-      await sleep(800);
-      if (vp.name === 'phone') {
-        console.log('[phone] takeo field');
-        await takeoShots(page, 'phone');
+    await page.setViewportSize({ width: vp.width, height: vp.height }).catch(() => {});
+    await sleep(800);
+    if (vp.name === 'phone') {
+      console.log('[phone] takeo field');
+      await takeoShots(page, 'phone').catch((e) => console.error(`[phone] takeo failed: ${String(e.message || e).slice(0, 200)}`));
+      await flushMetrics();
+    }
+    // ステージごとに独立に試す(片方の失敗でもう片方を落とさない)
+    for (const [stageNo, label] of [[9, 'kani'], [11, 'onigiri']]) {
+      try {
+        console.log(`[${vp.name}] stage${stageNo} ${label}`);
+        await runBattleScenario(page, vp.name, stageNo, label);
+      } catch (e) {
+        console.error(`[${vp.name}] stage${stageNo} failed: ${String(e.message || e).slice(0, 400)}`);
+        metrics.runs.push({ viewport: vp.name, stage: stageNo, label, error: String(e.message || e).slice(0, 400) });
       }
-      console.log(`[${vp.name}] stage9 kani lord`);
-      await runBattleScenario(page, vp.name, 9, 'kani');
-      await endBattle(page);
-      console.log(`[${vp.name}] stage11 onigiri lord`);
-      await runBattleScenario(page, vp.name, 11, 'onigiri');
-      await endBattle(page);
-    } catch (e) {
-      console.error(`[${vp.name}] failed: ${String(e.message || e).slice(0, 400)}`);
-      metrics.runs.push({ viewport: vp.name, label: 'scenario', error: String(e.message || e).slice(0, 400) });
       await endBattle(page).catch(() => {});
+      await flushMetrics();
     }
   }
   if (pageErrors.length) metrics.runs.push({ viewport: 'all', label: 'pageErrors', errors: pageErrors.slice(0, 5) });

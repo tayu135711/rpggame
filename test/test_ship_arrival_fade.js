@@ -98,6 +98,9 @@ function makeEnv(opts = {}) {
     sailHeading: 0, sailCamYaw: 0, sailTurnVel: 0,
     sailInputVecX: 0, sailInputVecZ: 0, sailSpeed: 0,
     sailPromptTarget: null, sailDeclinedKey: null, sailGateCooldownUntil: 0,
+    sailChartTarget: null,
+    sailVisitedPorts: new Set(),
+    isSailPortVisited: (no) => globals.sailVisitedPorts.has(no),
     // 依存関数のスタブ (呼び出し順を記録する)
     sailBoat: () => ({ position: { x: 0, y: 0, z: 0, set(x, y, z) { this.x = x; this.y = y; this.z = z; } } }),
     sailApplyAreaVisibility: () => { calls.push('applyAreaVisibility'); if (opts.throwInApplyArea) throw new Error('applyArea boom'); },

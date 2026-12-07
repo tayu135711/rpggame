@@ -1361,7 +1361,7 @@ async function runMainLoop(size) {
       battleStarted = await ev(page, () => typeof battleState !== 'undefined' && !!battleState).catch(() => false);
     }
     if (!battleStarted) {
-      await ev(page, () => { const e = enemies.find(x => x.alive && !x.isBoss); if (e) player.position.set(e.mesh.position.x, 0, e.mesh.position.z); });
+      await ev(page, () => { const e = enemies.find(x => x.alive && !x.isBoss); if (e) { player.position.set(e.mesh.position.x, 0, e.mesh.position.z); if (typeof triggerEncounter === 'function') triggerEncounter(e); } });
       await waitFor(page, '戦闘開始(補助)', `typeof battleState !== 'undefined' && !!battleState`, 120000);
       step('敵接触→戦闘開始', true, '歩行接触が届かず座標補助で開始');
     } else step('敵接触→戦闘開始', true, '歩行で接触');

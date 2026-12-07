@@ -290,8 +290,11 @@ function checkToneChoice(name, lines) {
   check('選択肢領域は会話ボックスの中にある',
     document.getElementById('dialogue-box').contains(document.getElementById('dialogue-choice-area')));
   const cssSrc = fs.readFileSync(path.join(repoRoot, 'css/style.css'), 'utf8');
-  const btnBlock = (cssSrc.match(/\.btn \{[^}]*\}/) || [''])[0];
-  check('選択肢ボタン(.btn)の最小高さは44px以上', /min-height:\s*44px/.test(btnBlock), btnBlock.slice(0, 120));
+  const btnBlocks = cssSrc.match(/\.btn \{[^}]*\}/g) || [];
+  const choiceBtnBlock = (cssSrc.match(/\.dialogue-choice-btn \{[^}]*\}/) || [''])[0];
+  check('選択肢ボタン(.btn)の最小高さは44px以上',
+    btnBlocks.some(b => /min-height:\s*44px/.test(b)) && !/min-height:\s*(?:[0-3]?\d|4[0-3])px/.test(choiceBtnBlock),
+    btnBlocks.join(' ').slice(0, 120));
   const choiceOpenBlock = (cssSrc.match(/#dialogue-box\.choice-open \{[^}]*\}/) || [''])[0];
   check('選択肢表示中はボックスが画面内に収まる(max-height+内部スクロール)',
     /max-height:\s*calc\(100dvh/.test(choiceOpenBlock) && /overflow-y:\s*auto/.test(choiceOpenBlock), choiceOpenBlock);

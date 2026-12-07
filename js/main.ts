@@ -718,6 +718,13 @@ function animate() {
     if (keys['d'] || keys['arrowright']) dx += 1;
 
     let desiredDx = dx, desiredDz = dz;
+    // 2026/12/07 追加(ステージ2もち兵隊): 突進イベント中はプレイヤーの移動だけを止める。
+    // 敵AIとカメラは止めない(突進の動きを見せるため)。解除は戦闘開始時(triggerEncounter)と
+    // 場面切替時(各ステージのセットアップ冒頭)に行う。
+    if ((window as any).fieldEventLock) {
+      desiredDx = 0; desiredDz = 0;
+      smoothFieldMoveX = 0; smoothFieldMoveZ = 0;
+    }
     if (desiredDx !== 0 || desiredDz !== 0) {
       if (typeof applyFoodPoisonMovementJitter === 'function') {
         const jittered = applyFoodPoisonMovementJitter(desiredDx, desiredDz);
@@ -845,8 +852,6 @@ function animate() {
     if (typeof updateWillOWisps === 'function' && typeof stage12Wisps !== 'undefined' && stage12Wisps.length) {
       updateWillOWisps(stage12Wisps, dt);
     }
-    // 2026/11/16 追加: イベントステージ「実りのオアシス」の更新
-    if (typeof (window as any).updateEventStageGarden === 'function') (window as any).updateEventStageGarden(dt);
     updateExploration();
 
     if (currentMapMode === 'stage' && bossGate && bossGate.x !== null && bossGate.z !== null && !bossGate.triggered && !bossGate.promptOpen) {
@@ -866,6 +871,9 @@ function animate() {
         // カプセル集めが終わるまでボスの扉が開かない。理由の会話は各 Blocked 側が出す(102と同じ扱い)。
         else if (typeof (window as any).market103GateBlocked === 'function' && (window as any).market103GateBlocked()) gate.promptAnswered = true;
         else if (typeof (window as any).station104GateBlocked === 'function' && (window as any).station104GateBlocked()) gate.promptAnswered = true;
+        // 2026/12/07 追加(ステージ2もち兵隊): もち兵隊に勝つまでボスの間へ通れない。
+        // 理由の会話は stage2MochiGateBlocked 側が出し、離れるまで再度は出さない(他と同じ扱い)。
+        else if (typeof (window as any).stage2MochiGateBlocked === 'function' && (window as any).stage2MochiGateBlocked()) gate.promptAnswered = true;
         else showGateConfirm();
       } else if (gateDist > 3.2 && gate.promptAnswered) {
         gate.promptAnswered = false; // 十分離れたら再度たずねられるようにする
@@ -929,7 +937,43 @@ function animate() {
         }
       }
 
-      if (isChasing) {
+      if (e.chargeToPlayer) {
+        // === 突進イベント (2026/12/07 追加: ステージ2もち兵隊) ===
+        // 視界判定なしでプレイヤーへ一直線に駆け寄る。接触判定は下の共通処理が担う。
+        // 壁に引っかかって届かない場合の保険として、一定時間で強制的に戦闘へ入る。
+        const CHARGE_SPEED = 6.8;
+        const dirX = player.position.x - e.mesh.position.x;
+        const dirZ = player.position.z - e.mesh.position.z;
+        const dirLen = Math.sqrt(dirX * dirX + dirZ * dirZ);
+        if (dirLen > 0.1) {
+          const ndx = dirX / dirLen;
+          const ndz = dirZ / dirLen;
+          const enx = e.mesh.position.x + ndx * CHARGE_SPEED * dt;
+          const enz = e.mesh.position.z + ndz * CHARGE_SPEED * dt;
+          if (!collidesWithWalls(enx, enz, 0.65) && isFieldPositionAllowed(enx, enz)) {
+            e.mesh.position.x = enx;
+            e.mesh.position.z = enz;
+          } else {
+            const side = Math.random() < 0.5 ? 1 : -1;
+            const ex2 = e.mesh.position.x + (-ndz) * side * CHARGE_SPEED * dt;
+            const ez2 = e.mesh.position.z + ndx * side * CHARGE_SPEED * dt;
+            if (!collidesWithWalls(ex2, ez2, 0.65) && isFieldPositionAllowed(ex2, ez2)) {
+              e.mesh.position.x = ex2;
+              e.mesh.position.z = ez2;
+            }
+          }
+          e.mesh.rotation.y = Math.atan2(ndx, ndz);
+        }
+        if (e.mesh.userData.chaseMarker) {
+          e.mesh.userData.chaseMarker.visible = true;
+          e.mesh.userData.chaseMarker.material.color.setHex(0xff2020);
+        }
+        if (e.chargeStartedAt && performance.now() - e.chargeStartedAt > 4500) {
+          // 届かないまま時間が過ぎたら、その場で戦闘を始める(イベントが止まらないための保険)
+          e.chargeToPlayer = false;
+          triggerEncounter(e);
+        }
+      } else if (isChasing) {
         // === 追跡モード: プレイヤーに向かって突進 ===
         e.wanderTimer = 0; // 彺徨タイマーリセット
         // 2026/08/03 追加: 敵ごとのスピード差(chaseSpeedMult)を反映
@@ -995,8 +1039,10 @@ function animate() {
         }
       }
 
-      // 敷波浮遊 (Y軍バウンス)
-      e.mesh.position.y = Math.sin(performance.now() / 400 + e.mesh.id) * 0.08;
+      // 敷波浮遊 (Y軍バウンス)。突進中は跳ねながら駆け寄る動きにする(2026/12/07)
+      e.mesh.position.y = e.chargeToPlayer
+        ? Math.abs(Math.sin(performance.now() / 95 + e.mesh.id)) * 0.24
+        : Math.sin(performance.now() / 400 + e.mesh.id) * 0.08;
       if (typeof window.updateCharacterPresentation === 'function') window.updateCharacterPresentation(e.mesh, performance.now());
 
       // エンカウント判定 (戦闘終了直後の猶予中は発生しない)
@@ -1174,12 +1220,16 @@ function triggerEncounter(e: any, hooks?: { beforeBattleStart?: () => void; onAb
   const encounterSceneChanged = () => encounterGeneration !== null
     && typeof mazeSceneGeneration === 'number' && mazeSceneGeneration !== encounterGeneration;
 
-  // ステージ固有のイベント敵に接触した時点で、イベント開始済みとして保存する。
-  // 逃走・再入場で同じイベントが何度も初回扱いになるのを防ぐ。
-  if (e?.eventStoryKey && typeof window.storyFlags !== 'undefined') {
-    window.storyFlags[e.eventStoryKey] = true;
-    if (typeof window.saveGame === 'function') window.saveGame(false);
+  // 2026/12/07 変更(ステージ2もち兵隊): イベント敵のフラグは接触時ではなく勝利時に立てる
+  // (battle-commands.ts の markEventBattleVictory)。強制戦闘イベントでは
+  // 逃走・全滅したら再び発生し、勝ったら再発生しない、という扱いにするため。
+  // 突進イベントの敵は、戦闘が始まった時点で突進を終え、入力ロックも解く。
+  if (e?.eventStoryKey) {
+    enemies.forEach((fe: any) => {
+      if (fe && fe.eventStoryKey === e.eventStoryKey) fe.chargeToPlayer = false;
+    });
   }
+  if ((window as any).fieldEventLock) (window as any).fieldEventLock = false;
 
   if (typeof SFX !== 'undefined' && SFX.encounterJingle) SFX.encounterJingle();
 
@@ -1399,7 +1449,15 @@ function showGateConfirm() {
       const hideStairsLoading = () => {
         if (isStairs && typeof window.hideTransitionLoading === 'function') window.hideTransitionLoading();
       };
-      if (isStairs && typeof window.showTransitionLoading === 'function') window.showTransitionLoading('stairs');
+      if (isStairs && typeof window.showTransitionLoading === 'function') {
+        // 2026/12/07 追加(ロード画面の見直し): 行き先(ステージ名)と、そのステージの
+        // 種族に合う豆知識を出す。
+        const stairInfo = (typeof (window as any).getStageLoadingInfo === 'function' && typeof currentStageNo === 'number')
+          ? (window as any).getStageLoadingInfo(currentStageNo) : null;
+        window.showTransitionLoading('stairs', stairInfo
+          ? { destination: stairInfo.name, tipContext: { kind: 'stairs', species: stairInfo.species } }
+          : undefined);
+      }
       // 2026/08/17 追加(バグ対策・たくあんたく報告): ステージ12ボスの間で、ボスモデルの
       // 生成コード側の不具合(存在しないThree.jsコンストラクタの呼び出し)が原因で
       // action()の途中で例外が発生し、それ以降の処理(ボス配置など)が実行されずに

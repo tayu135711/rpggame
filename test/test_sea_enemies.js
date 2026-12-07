@@ -259,9 +259,12 @@ check('波の高さは島の砂 (y0.02) を大きく超えない (最大でも0.
 console.log('--- 配線の静的チェック ---');
 check('敵船接触で startSeaBattle が呼ばれる', /startSeaBattle\(ship\)/.test(sailing));
 check('海上戦闘は triggerEncounter 経由 (通常戦闘の入口を使う)',
-  /triggerEncounter\(enemy\)/.test(sailing) && /isSeaEncounter: true/.test(sailing));
+  /triggerEncounter\(enemy[,)]/.test(sailing) && /isSeaEncounter: true/.test(sailing));
 check('海上戦闘で島オーバーレイを隠す (戦闘描画の分岐へ寄せる)',
   /io\.style\.display = 'none'/.test(sailing));
+check('島オーバーレイは黒フェード完了時 (beforeBattleStart) に隠す (演出中のマップ露出防止)',
+  /beforeBattleStart: hideIslandOverlayForBattle/.test(sailing)
+  && /onAbort: \(\) => sailAbortSeaBattle\(\)/.test(sailing));
 check('戦闘文脈 (代表ステージ) を差し替えて戻す',
   /seaBattlePrevStageNo/.test(sailing) && /sailRestoreSeaBattleContext/.test(sailing));
 check('戦闘が始まらなかった場合の保険 (見張りタイマー) がある',

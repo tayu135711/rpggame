@@ -348,26 +348,29 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
     canClone: true, cloneMoveName: 'ぶんしんの胞子' },
   { name: '麹の精',               color: 0xfaf6e8, build: buildKojiSprite,    baseHp: 170, atk: 28, catchMod: 1.0,  element: 'nature',
     fleeResistance: 0.3, moveName: 'ふわふわはっこう' },
-  // --- イベント「実りのオアシス 第1章」難破船(idx 56〜60) ---
+  // --- イベント第1章「カビた難破船」(idx 56〜60) ---
+  // 2026/12/07: 実りのオアシス削除に伴い、カビ系(56〜59)は海の敵船へ移設し、
+  // 弁当につめられない(uncatchable)ままにした。ブルーチーズの精(60)は
+  // 難破船クリアで仲間になる「いいカビ」で、敵としては出ない。
   // テーマは「食べ残されて忘れられた食べ物」と、カビ。難易度の目安はステージ9前後(STAGE_LEVEL_ALIAS)。
   // 弱点は属性ルール(闇=炭水化物/光=ビタミン/自然=たんぱく質)で、食べ物の栄養と対応させてある。
   // ボスの弱点は stomach.ts の ENEMY_SPECIFIC_WEAKNESS(ミネラル=塩はカビを抑える)。
   // 進化形は用意していない。
-  { name: 'カビパン海賊',         color: 0xd9a05b, build: buildMoldyBreadPirate,     baseHp: 130, atk: 21, catchMod: 1.1,  element: 'dark',
+  { name: 'カビパン海賊',         color: 0xd9a05b, build: buildMoldyBreadPirate,     baseHp: 130, atk: 21, catchMod: 1.1,  element: 'dark', uncatchable: true,
     fleeResistance: 0.25, moveName: 'カビカビカトラス' },
-  { name: 'カビみかん砲手',       color: 0xf08a24, build: buildMoldyMandarinGunner,  baseHp: 135, atk: 22, catchMod: 1.1,  element: 'light',
+  { name: 'カビみかん砲手',       color: 0xf08a24, build: buildMoldyMandarinGunner,  baseHp: 135, atk: 22, catchMod: 1.1,  element: 'light', uncatchable: true,
     fleeResistance: 0.25, moveName: 'みかんほうだん',
     // 2026/12/04 変更(海賊ステージ作り替え): 砲手は「範囲攻撃役」。ザコ必殺技(全体攻撃)の
     // 発動率を専用に引き上げる(mobUltimateChance。通常のザコは0.03)。技名は moveName の
     // 「みかんほうだん」がそのまま全体攻撃の名前になる。数値(ダメージ式)は既存の全体攻撃と同一。
     mobUltimateChance: 0.22 },
-  { name: 'カビハム見張り',       color: 0xe58a9a, build: buildMoldyHamLookout,      baseHp: 140, atk: 22, catchMod: 1.1,  element: 'nature',
+  { name: 'カビハム見張り',       color: 0xe58a9a, build: buildMoldyHamLookout,      baseHp: 140, atk: 22, catchMod: 1.1,  element: 'nature', uncatchable: true,
     fleeResistance: 0.25, moveName: 'ぼうえんきょうごつん',
     // 2026/12/04 変更(海賊ステージ作り替え): 見張りは「素早い先制役」。行動順の計算
     // (buildEnemyActions)にだけ speedBonus を足し、船員の中で真っ先に動くようにする。
     // HP・攻撃などの基礎数値は変えていない。
     speedBonus: 14 },
-  { name: 'カビカビ船長',         color: 0x2f5f55, build: buildMoldyCaptain,         baseHp: 360, captureBaseHp: 324, atk: 34, catchMod: 0.45, element: 'fire',
+  { name: 'カビカビ船長',         color: 0x2f5f55, build: buildMoldyCaptain,         baseHp: 360, captureBaseHp: 324, atk: 34, catchMod: 0.45, element: 'fire', uncatchable: true,
     fleeResistance: 0.95, bodySlam: true, captureRarityTier: 'miniboss', moveName: 'ぬるぬるカビぎり', ultimateMotion: 'cannon',
     // 2026/12/04 変更(海賊ステージ作り替え): 必殺技を「カビの大砲」に改名(全体攻撃+1ターン予告は
     // 既存のボス必殺技の仕組み=ため→確定発動をそのまま使う)。名前は ultimateName を優先表示する

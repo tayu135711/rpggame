@@ -74,6 +74,13 @@ interface MazeEnemy {
   chaseSpeedMult?: number;
   displayLevel?: number;
   enemyTypeIdx?: number;
+  // 2026/12/07 追加(ステージ2もち兵隊): イベント敵の印と突進の状態
+  eventGroupSize?: number;
+  eventStoryKey?: string;
+  fleeableEvent?: boolean;
+  chargeEvent?: boolean;
+  chargeToPlayer?: boolean;
+  chargeStartedAt?: number;
   [key: string]: unknown;
 }
 

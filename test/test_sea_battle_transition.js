@@ -106,6 +106,9 @@ function makeWorld(opts = {}) {
     scaleEnemyHp: (hp) => hp,
     rollDisplayLevelForStage: () => 10,
     sailSeaEnemyAreaDef: () => ({ repStageNo: 2 }),
+    sailSeaEnemyRepStage: (areaId, big) => (big ? 11 : 2),
+    sailHideHeroLine() {},
+    sailBigLineUntil: 0,
     sailCancelSeaFishing() {},
     closeConfirmDialog() {},
     startBattle(e) {

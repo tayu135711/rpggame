@@ -116,8 +116,20 @@ const battleStateOf = () => ev(() => {
     dlgText: (document.getElementById('dialogue-box')?.textContent || '').replace(/\s+/g, ' ').slice(0, 100),
     victoryClose: (() => { const x = document.getElementById('btn-battle-victory-close'); return !!x && x.offsetParent !== null; })(),
     denpaNext: (() => { const x = document.getElementById('btn-denpa-status-next'); return !!x && x.offsetParent !== null; })(),
+    notice: (() => { const x = document.getElementById('daily-notice-modal'); return !!x && x.getAttribute('aria-hidden') !== 'true' && getComputedStyle(x).display !== 'none'; })(),
+    loginBonus: (() => { const x = document.getElementById('login-bonus-modal'); return !!x && getComputedStyle(x).display !== 'none'; })(),
   };
 }).catch(() => ({ error: true }));
+
+/** 島到着時のポップアップ(ログインボーナス→今日のお知らせ)を閉じる */
+async function dismissPopups() {
+  await ev(() => {
+    const lb = document.getElementById('login-bonus-modal');
+    if (lb && getComputedStyle(lb).display !== 'none') document.getElementById('btn-login-bonus-claim')?.click();
+    const dn = document.getElementById('daily-notice-modal');
+    if (dn && dn.getAttribute('aria-hidden') !== 'true' && getComputedStyle(dn).display !== 'none') document.getElementById('btn-daily-notice-ok')?.click();
+  }).catch(() => {});
+}
 
 /** 会話を進める: 送り関数・会話ボックスのクリック・選択肢の先頭クリックを試す */
 async function advanceAnyDialogue() {
@@ -138,9 +150,12 @@ async function drainDialogues(maxMs = 30000) {
       dlg: typeof dialogueOpen !== 'undefined' ? dialogueOpen : false,
       victoryClose: (() => { const x = document.getElementById('btn-battle-victory-close'); return !!x && x.offsetParent !== null; })(),
       denpaNext: (() => { const x = document.getElementById('btn-denpa-status-next'); return !!x && x.offsetParent !== null; })(),
+      notice: (() => { const x = document.getElementById('daily-notice-modal'); return !!x && x.getAttribute('aria-hidden') !== 'true' && getComputedStyle(x).display !== 'none'; })(),
+      loginBonus: (() => { const x = document.getElementById('login-bonus-modal'); return !!x && getComputedStyle(x).display !== 'none'; })(),
     })).catch(() => null);
     if (!s) { await sleep(400); continue; }
     if (s.dlg) { await advanceAnyDialogue(); await sleep(250); continue; }
+    if (s.notice || s.loginBonus) { await dismissPopups(); await sleep(400); continue; }
     if (s.victoryClose) { await ev(() => document.getElementById('btn-battle-victory-close')?.click()); await sleep(400); continue; }
     if (s.denpaNext) { await ev(() => document.getElementById('btn-denpa-status-next')?.click()); await sleep(400); continue; }
     return true;
@@ -163,6 +178,7 @@ async function runRound(actions, maxMs = 900000) {
     if (s && s.error) { await sleep(800); continue; }
     if (!s) { await drainDialogues(20000); return null; }
     if (s.dlg) { await advanceAnyDialogue(); await sleep(250); continue; }
+    if (s.notice || s.loginBonus) { await dismissPopups(); await sleep(400); continue; }
     if (s.victoryClose) { await ev(() => document.getElementById('btn-battle-victory-close')?.click()); await sleep(400); continue; }
     if (s.denpaNext) { await ev(() => document.getElementById('btn-denpa-status-next')?.click()); await sleep(400); continue; }
     if (s.resolving) return waitRoundEnd();
@@ -201,6 +217,7 @@ async function waitRoundEnd(maxMs = 1500000) {
     if (s && s.error) { await sleep(800); continue; }
     if (!s) { await drainDialogues(20000); return null; } // 戦闘終了
     if (s.dlg) { await advanceAnyDialogue(); await sleep(250); continue; }
+    if (s.notice || s.loginBonus) { await dismissPopups(); await sleep(400); continue; }
     if (s.victoryClose) { await ev(() => document.getElementById('btn-battle-victory-close')?.click()); await sleep(400); continue; }
     if (s.denpaNext) { await ev(() => document.getElementById('btn-denpa-status-next')?.click()); await sleep(400); continue; }
     if (s.resolving) sawResolving = true;
@@ -222,6 +239,7 @@ async function clickBattleBtn(id) {
   for (let i = 0; i < 200; i++) {
     const s = await battleStateOf().catch(() => null);
     if (s && s.dlg) { await advanceAnyDialogue(); await sleep(250); continue; }
+    if (s && (s.notice || s.loginBonus)) { await dismissPopups(); await sleep(400); continue; }
     const ok = await ev((bid) => {
       const b = document.getElementById(bid);
       if (!b || b.disabled) return false;

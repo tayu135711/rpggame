@@ -659,12 +659,20 @@
     </div>
   </div>
 
+  <!-- 大きな強敵船の気配の暗転 (2026/12/07 追加)。航行HUDより下、キャンバスより上に重ねる -->
+  <div id="sailing-presence-veil" aria-hidden="true"></div>
+
   <!-- 航行中HUD (2026/12/06 追加・船移動)。航行中だけ出す -->
   <div id="sailing-hud" style="display:none;">
     <div id="sailing-dest-label">🧭 島を探そう</div>
     <button class="btn" id="btn-sail-return" type="button">⚓ 港にもどる</button>
     <button class="btn" id="btn-sail-chart" type="button">🗺 海図</button>
     <div id="sailing-hint">スティックで操船 ・ 島に近づくと上陸 ・ 魚影で止まると釣り</div>
+    <!-- 大きな強敵船の気配に気づいたときの主人公のセリフ (2026/12/07 追加) -->
+    <div id="sailing-hero-line" style="display:none;" aria-live="polite">
+      <span class="sail-hero-name">あなた</span>
+      <span id="sailing-hero-line-text"></span>
+    </div>
   </div>
 
   <!-- 島3Dビュー -->
@@ -957,7 +965,7 @@
     <div class="help-section"><strong>食中毒</strong><p>消費期限が切れたもの(傷んでいるもの)を食べると、食中毒になることがあります。当たるかどうかは運で、半分近い確率です。すぐには分からず、次のステージへ出発したときに発動して、体力がじわじわ減り、そのステージのコインと経験値が半分になります。傷んだ仲間をパーティに入れて連れていくと、戦闘でも症状(命中率が下がる、動けなくなる、すばやさが下がるなど)が出ます。賞味期限が切れただけなら、食べても食中毒にはなりません。</p></div>
     <div class="help-section"><strong>釣り</strong><p>釣りざおとえさを用意して、釣り場で決定キー。魚がかかったら、表示に合わせて決定キーを押します。釣った魚も傷みます。「もちもの」の「魚の消費期限」を見て、早めに食べるか、「ぜんぶ入れる」で冷蔵庫に入れましょう。</p></div>
     <div class="help-section"><strong>宝箱</strong><p>宝箱にはレア度があります。ブロンズはコイン・どうぐ・装備、銀は回復薬と多めのコイン、金は家具や装備などの景品が入っています。ボスを倒したときの金の宝箱は、初回クリアで「証」、もう一度倒すと装備がもらえます。1つの宝箱から出るのは1品だけです。</p></div>
-    <div class="help-section"><strong>船で出かける</strong><p>ステージ1をクリアすると、港から船で出航できます。スティック（PCはWASD）で操船し、島に近づくと上陸できます。魚影のそばで船を止めると釣りができます。「港にもどる」でいつでも無料で帰れます。まだ見つけていない島は、船で近づいて見つけましょう。海図（メニューと航行中のボタン）で島とゲートの場所が分かります。光の柱のゲートをくぐると次の海へ進めます。閉じたゲートは、ステージを進めると開きます。海のてき船は近づくと追いかけてきますが、全速で離れれば振り切れます。触れると戦闘になります。</p></div>
+    <div class="help-section"><strong>船で出かける</strong><p>ステージ1をクリアすると、港から船で出航できます。スティック（PCはWASD）で操船し、島に近づくと上陸できます。魚影のそばで船を止めると釣りができます。「港にもどる」でいつでも無料で帰れます。まだ見つけていない島は、船で近づいて見つけましょう。海図（メニューと航行中のボタン）で島とゲートの場所が分かります。光の柱のゲートをくぐると次の海へ進めます。閉じたゲートは、ステージを進めると開きます。海のてき船は近づくと追いかけてきますが、全速で離れれば振り切れます。触れると戦闘になります。あらなみ海としんかい・封印海域にはでかい敵船がいて、近づくと海が荒れて主人公が気配に気づきます。沈めるとコインが多めにもらえます。</p></div>
     <div class="help-section"><strong>デコモード</strong><p id="help-deco-mode-text">島メニューの「島をデコる」を押すと上空から島を見下ろします。「家具をえらぶ」で家具を選び、置く場所をクリックして、緑の輪が出たら「ここに置く」で設置します。向きは↺↻またはA/D・左右キーで変えられます。置いた家具をクリックすると移動・回転・片付けができ、「元に戻す」も使えます。「おわる」で通常視点に戻ります。</p></div>
     <button class="btn capture" id="btn-help-close">とじる</button>
   </div>
@@ -1128,6 +1136,20 @@
   <div id="ship-parts-box" class="modal-box tag-panel">
     <div class="modal-title display">⛵ 船のカスタマイズ</div>
     <div id="ship-parts-coins"></div>
+    <!-- 2026/12/07 刷新: 船のプレビューを中心に、部位スロットを船の周りに置く
+         (スライムもりもり3の船カスタマイズ画面の形を参考。素材は自前)。
+         スロット・性能・ひとこと・パーツ一覧は js/ship-parts.ts が描く。 -->
+    <div id="ship-parts-main">
+      <div id="ship-parts-stage">
+        <canvas id="ship-parts-preview-canvas" aria-hidden="true"></canvas>
+        <div id="ship-parts-preview-fallback" hidden>⛵</div>
+        <div id="ship-parts-slots"></div>
+      </div>
+      <div id="ship-parts-side">
+        <div id="ship-parts-perf"></div>
+        <div id="ship-parts-comment"></div>
+      </div>
+    </div>
     <div id="ship-parts-list"></div>
     <button class="btn" id="btn-ship-parts-close">とじる</button>
   </div>

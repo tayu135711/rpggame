@@ -580,20 +580,47 @@ const SAIL_SEA_ENEMY_AREAS: SailSeaEnemyAreaDef[] = [
 ];
 const SAIL_PIRATE_TYPE_IDX: number[] = [56, 57, 58];
 
+/* ---------------------------------------------------------
+   大きな強敵船 (2026/12/07 追加)
+   あらなみ海・しんかい封印海域に各1隻。中心はステージ5のボス
+   「海の精霊」(捕獲不可の種族仕様はそのまま。取り巻きは捕獲できる)。
+   レベル帯は海域の帯の上限側に寄せ、編成は3体固定で一段強くする。
+   近づくと海が荒れて主人公が気配に気づく演出つき。
+--------------------------------------------------------- */
+const SAIL_BIG_SHIP_LEAD_IDX = 17; // 海の精霊 (ENEMY_TYPES)
+/** 大きな強敵船の戦闘文脈の代表ステージ (海域の帯: 3=7〜11 / 4=12〜16 の上限側) */
+const SAIL_BIG_SHIP_REP_STAGE: Record<number, number> = { 3: 11, 4: 16 };
+/** 大きな強敵船を沈めたときの追加コイン */
+const SAIL_BIG_SHIP_BONUS_COINS: Record<number, number> = { 3: 300, 4: 500 };
+/** 大きな強敵船に触れたと判定する距離 (船が大きいぶん広め) */
+const SAIL_BIG_SHIP_RADIUS = 5.8;
+/** 気配の演出が始まる距離と、離れたとみなす距離 (ヒステリシス) */
+const SAIL_BIG_PRESENCE_ENTER = 58;
+const SAIL_BIG_PRESENCE_EXIT = 74;
+/** 気配に気づいたときの主人公のセリフ */
+const SAIL_BIG_PRESENCE_LINE = '……大気があれている。でかい船がいる…！';
+
 /** 海域の敵船編成定義を引く */
 function sailSeaEnemyAreaDef(areaId: number): SailSeaEnemyAreaDef {
   return SAIL_SEA_ENEMY_AREAS.find(d => d.areaId === areaId) || SAIL_SEA_ENEMY_AREAS[0]!;
 }
 
+/** 敵船の戦闘文脈の代表ステージ。大きな強敵船は海域の帯の上限側を使う */
+function sailSeaEnemyRepStage(areaId: number, big: boolean): number {
+  if (big && SAIL_BIG_SHIP_REP_STAGE[areaId]) return SAIL_BIG_SHIP_REP_STAGE[areaId]!;
+  return sailSeaEnemyAreaDef(areaId).repStageNo;
+}
+
 /**
  * 敵船1隻分の編成 (ENEMY_TYPES インデックス列) を決める。
  * 先頭が船長格。人数は2〜3体。乱数は引数で受けてテスト可能にする。
+ * 大きな強敵船 (big) は海の精霊を中心に3体固定。
  */
-function sailPickSeaParty(areaId: number, rand: () => number): number[] {
+function sailPickSeaParty(areaId: number, rand: () => number, big = false): number[] {
   const def = sailSeaEnemyAreaDef(areaId);
   const pickFrom = (pool: number[]): number => pool[Math.min(pool.length - 1, Math.floor(rand() * pool.length))]!;
-  const party: number[] = [pickFrom(def.leadPool)];
-  const crewCount = rand() < 0.6 ? 1 : 2; // 2体 60% / 3体 40%
+  const party: number[] = [big ? SAIL_BIG_SHIP_LEAD_IDX : pickFrom(def.leadPool)];
+  const crewCount = big ? 2 : (rand() < 0.6 ? 1 : 2); // 通常: 2体 60% / 3体 40%。大船は3体固定
   for (let i = 0; i < crewCount; i++) {
     if (def.pirateCrewChance > 0 && rand() < def.pirateCrewChance) {
       party.push(pickFrom(SAIL_PIRATE_TYPE_IDX));
@@ -604,8 +631,15 @@ function sailPickSeaParty(areaId: number, rand: () => number): number[] {
   return party;
 }
 
-/** 敵船の初期配置 (海域ごとに3隻)。港・ゲート・魚影・漂流物の近くは避けてある */
-interface SailEnemyShipDef { areaId: number; x: number; z: number; patrolR: number; patrolSpeed: number; phase: number }
+/** 大きな強敵船の気配の範囲内か (入る距離と出る距離を分けて連発を防ぐ) */
+function sailBigShipPresenceTarget(dist: number, present: boolean): boolean {
+  if (dist < SAIL_BIG_PRESENCE_ENTER) return true;
+  if (dist > SAIL_BIG_PRESENCE_EXIT) return false;
+  return present;
+}
+
+/** 敵船の初期配置 (海域ごとに3隻＋後半の海域に大きな強敵船1隻)。港・ゲート・魚影・漂流物の近くは避けてある */
+interface SailEnemyShipDef { areaId: number; x: number; z: number; patrolR: number; patrolSpeed: number; phase: number; big?: boolean }
 const SAIL_ENEMY_SHIPS: SailEnemyShipDef[] = [
   { areaId: 1, x: -52, z: -72, patrolR: 9, patrolSpeed: 0.07, phase: 0.4 },
   { areaId: 1, x: 58, z: -52, patrolR: 11, patrolSpeed: 0.06, phase: 2.1 },
@@ -619,6 +653,9 @@ const SAIL_ENEMY_SHIPS: SailEnemyShipDef[] = [
   { areaId: 4, x: 3005, z: -30, patrolR: 10, patrolSpeed: 0.07, phase: 1.7 },
   { areaId: 4, x: 3020, z: 75, patrolR: 9, patrolSpeed: 0.06, phase: 3.9 },
   { areaId: 4, x: 2905, z: -75, patrolR: 8, patrolSpeed: 0.08, phase: 5.5 },
+  // 大きな強敵船 (2026/12/07 追加): 重い船なので巡回はゆっくり
+  { areaId: 3, x: 2075, z: 20, patrolR: 12, patrolSpeed: 0.05, phase: 0.6, big: true },
+  { areaId: 4, x: 3085, z: -60, patrolR: 12, patrolSpeed: 0.05, phase: 2.4, big: true },
 ];
 /** 敵船に触れたと判定する距離 */
 const SAIL_ENEMY_SHIP_RADIUS = 4.2;
@@ -763,6 +800,20 @@ function sailWakeFade(ageSec: number, speed: number): number {
   return (1 - ageSec / life) * speedFactor;
 }
 
+/**
+ * 大きな強敵船の気配で荒れた海の見た目 (2026/12/07 追加)。
+ * 気配の強さ 0〜1 に応じて波を高く速くする (色は変えない)。
+ */
+function sailPresenceLook(look: SailSeaLookDef, presence: number): SailSeaLookDef {
+  const p = Math.max(0, Math.min(1, presence));
+  if (p <= 0) return look;
+  return {
+    shallow: look.shallow, deep: look.deep,
+    waveAmp: Math.min(0.22, look.waveAmp * (1 + 0.85 * p)),
+    waveSpeed: look.waveSpeed * (1 + 0.35 * p),
+  };
+}
+
 /* ---------------------------------------------------------
    状態
 --------------------------------------------------------- */
@@ -880,6 +931,12 @@ let seaBattleOutcome: 'win' | 'capture' | 'flee' | 'wipe' | 'retire' | null = nu
 let seaBattlePrevStageNo: number | null = null;
 let seaBattlePrevMapMode: string | null = null;
 let sailSeenEnemyShipToast = false;
+/** 大きな強敵船の気配の状態 (2026/12/07 追加。セーブには残さない) */
+let sailBigPresence = 0;       // 気配の強さ 0〜1 (滑らかに追う)
+let sailBigPresent = false;    // 気配の範囲内か (ヒステリシス判定の保持)
+let sailBigLineShown = false;  // この接近で主人公のセリフを出したか
+let sailBigLineUntil = 0;      // セリフ表示の終了時刻 (performance.now)
+let sailVeilOpacityShown = -1; // 暗転ベールの不透明度の前回値 (DOM書き込みの間引き)
 /** ステージ11の島と霧のパッチ (発見連動の表示切り替え用) */
 let sailHiddenIslandGroup: any = null;
 let sailHiddenFogGroup: any = null;
@@ -1720,9 +1777,9 @@ function sailPirateFlagTexture(): any {
  * 敵船のモデル (低ポリの海賊船)。船首は -z ローカル (自船と同じ規約)。
  * 影は落とさない (遠景モデルと同じ扱い)。
  */
-function buildSailEnemyShipMesh(): any {
+function buildSailEnemyShipMesh(big = false): any {
   const g = new THREE.Group();
-  const hullMat = sailMat(0x4a3423);
+  const hullMat = sailMat(big ? 0x3d2a1c : 0x4a3423);
   const deckMat = sailMat(0x6e5136);
   const mastMat = sailMat(0x3a2c1e);
   // 船体と船首
@@ -1751,7 +1808,7 @@ function buildSailEnemyShipMesh(): any {
     sp.setZ(i, 0.28 * (1 - Math.abs(x) / 0.9));
   }
   sailGeo.computeVertexNormals();
-  const sail = new THREE.Mesh(sailGeo, new THREE.MeshStandardMaterial({ color: 0x454b57, flatShading: true, roughness: 0.95, side: THREE.DoubleSide }));
+  const sail = new THREE.Mesh(sailGeo, new THREE.MeshStandardMaterial({ color: big ? 0x333a47 : 0x454b57, flatShading: true, roughness: 0.95, side: THREE.DoubleSide }));
   sail.position.set(0, 2.0, -0.22);
   g.add(sail);
   const yard = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 2.0, 5), mastMat);
@@ -1760,10 +1817,10 @@ function buildSailEnemyShipMesh(): any {
   g.add(yard);
   // 海賊旗
   const flag = new THREE.Mesh(
-    new THREE.PlaneGeometry(0.78, 0.54),
+    new THREE.PlaneGeometry(big ? 1.1 : 0.78, big ? 0.76 : 0.54),
     new THREE.MeshBasicMaterial({ map: sailPirateFlagTexture(), side: THREE.DoubleSide })
   );
-  flag.position.set(0.42, 3.28, -0.3);
+  flag.position.set(big ? 0.58 : 0.42, 3.28, -0.3);
   g.add(flag);
   // 船尾の赤いランタン (敵の目印)
   const lantern = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 6), sailGlowMat(0xff5a3a));
@@ -1776,31 +1833,59 @@ function buildSailEnemyShipMesh(): any {
     cannon.position.set(x, 0.5, -0.7);
     g.add(cannon);
   });
+  if (big) {
+    // 大きな強敵船 (2026/12/07 追加): 後ろのマストと帆、大砲とランタンを増やして
+    // 通常の敵船より大きく・強そうに見せる (全体も 1.55 倍)
+    const mast2 = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.06, 2.2, 6), mastMat);
+    mast2.position.set(0, 1.65, 1.05);
+    g.add(mast2);
+    const sail2 = new THREE.Mesh(new THREE.PlaneGeometry(1.35, 1.4), sail.material);
+    sail2.position.set(0, 1.85, 1.1);
+    g.add(sail2);
+    const yard2 = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.5, 5), mastMat);
+    yard2.rotation.z = Math.PI / 2;
+    yard2.position.set(0, 2.55, 1.05);
+    g.add(yard2);
+    [-0.8, 0.8].forEach(x => {
+      const cannon2 = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 0.5, 6), sailMat(0x2c2c30));
+      cannon2.rotation.z = Math.PI / 2;
+      cannon2.position.set(x, 0.5, 0.15);
+      g.add(cannon2);
+    });
+    [-0.42, 0.42].forEach(x => {
+      const lantern2 = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 6), sailGlowMat(0xff5a3a));
+      lantern2.position.set(x, 1.1, 1.62);
+      g.add(lantern2);
+    });
+    g.scale.setScalar(1.55);
+  }
   g.traverse((o: any) => { o.castShadow = false; o.receiveShadow = false; });
   return g;
 }
 
 /** 敵船の頭上ラベル (先頭の敵の名前と目安レベル)。編成が変わったら作り直す */
 function sailRefreshEnemyShipLabel(state: SailEnemyShipState): void {
-  const def = sailSeaEnemyAreaDef(state.def.areaId);
+  const repStageNo = sailSeaEnemyRepStage(state.def.areaId, !!state.def.big);
   const leadIdx = state.partyIdx[0] ?? 0;
   const types = (typeof window !== 'undefined' && (window as any).ENEMY_TYPES) ? (window as any).ENEMY_TYPES : [];
   const leadName = types[leadIdx] ? types[leadIdx].name : 'てき船';
   const level = (typeof rollDisplayLevelForStage === 'function')
-    ? rollDisplayLevelForStage(def.repStageNo, false)
-    : 1 + 5 * (def.repStageNo - 1);
-  const key = `${leadName}:${level}`;
+    ? rollDisplayLevelForStage(repStageNo, false)
+    : 1 + 5 * (repStageNo - 1);
+  const text = state.def.big ? `でかい船・${leadName} Lv.${level}` : `${leadName} Lv.${level}`;
+  const key = `${text}`;
   if (state.label && state.labelKey === key) return;
   state.labelKey = key;
   const canvas = document.createElement('canvas');
-  canvas.width = 320; canvas.height = 80;
+  canvas.width = state.def.big ? 440 : 320; canvas.height = 80;
+  const W = canvas.width;
   const ctx = canvas.getContext('2d');
   if (ctx) {
     ctx.fillStyle = 'rgba(24,20,28,0.82)';
     const r = 18;
     ctx.beginPath();
-    ctx.moveTo(r, 6); ctx.lineTo(320 - r, 6); ctx.quadraticCurveTo(314, 6, 314, r);
-    ctx.lineTo(314, 74 - r); ctx.quadraticCurveTo(314, 74, 320 - r, 74);
+    ctx.moveTo(r, 6); ctx.lineTo(W - r, 6); ctx.quadraticCurveTo(W - 6, 6, W - 6, r);
+    ctx.lineTo(W - 6, 74 - r); ctx.quadraticCurveTo(W - 6, 74, W - r, 74);
     ctx.lineTo(r, 74); ctx.quadraticCurveTo(6, 74, 6, 74 - r);
     ctx.lineTo(6, 6 + r); ctx.quadraticCurveTo(6, 6, r, 6);
     ctx.fill();
@@ -1810,13 +1895,13 @@ function sailRefreshEnemyShipLabel(state: SailEnemyShipState): void {
     ctx.fillStyle = '#ffffff';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = 'bold 34px sans-serif';
-    ctx.fillText(`${leadName} Lv.${level}`, 160, 42);
+    ctx.font = state.def.big ? 'bold 30px sans-serif' : 'bold 34px sans-serif';
+    ctx.fillText(text, W / 2, 42);
   }
   const tex = new THREE.CanvasTexture(canvas);
   if (!state.label) {
     state.label = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false }));
-    state.label.scale.set(4.4, 1.1, 1);
+    state.label.scale.set(state.def.big ? 6.05 : 4.4, 1.1, 1);
     state.label.position.set(0, 4.6, 0);
     state.mesh.add(state.label);
   } else {
@@ -2114,12 +2199,12 @@ function buildSailAreaGroup(area: SailAreaDef): any {
 
   // 敵船 (2026/12/06 追加): 海上に漂う海賊船。触れると通常戦闘が始まる
   SAIL_ENEMY_SHIPS.filter(s => s.areaId === area.id).forEach(def => {
-    const mesh = buildSailEnemyShipMesh();
+    const mesh = buildSailEnemyShipMesh(!!def.big);
     group.add(mesh);
     const state: SailEnemyShipState = {
       def, mesh, label: null, mode: 'patrol', modeAt: 0, respawnAt: 0,
       immunityUntil: 0, x: def.x, z: def.z, heading: 0, patrolT: 0, chaseSpeedNow: 0, leaveHeading: 0,
-      partyIdx: sailPickSeaParty(area.id, Math.random), labelKey: '',
+      partyIdx: sailPickSeaParty(area.id, Math.random, !!def.big), labelKey: '',
     };
     sailRefreshEnemyShipLabel(state);
     sailEnemyShips.push(state);
@@ -2358,6 +2443,7 @@ function startSailing(): void {
   sailPromptTarget = null;
   sailDeclinedKey = null;
   sailHomeArmed = false; // 港を離れるまでは帰港確認を出さない (出航直後に誤って出ないように)
+  sailResetBigShipPresence(); // 大きな強敵船の気配は出航ごとに初期化する
 
   // フォグとカメラの遠方は航行用に広げ、終わったら控えた値へ戻す
   if (islandScene.fog) {
@@ -2428,6 +2514,7 @@ function endSailingMode(restoreHeroToPort: boolean): void {
   sailPromptTarget = null;
   sailDeclinedKey = null;
   sailHomeArmed = false;
+  sailResetBigShipPresence(); // 気配の暗転とセリフを島に残さない
   sailCancelSeaFishing();
   // 航行用の確認ダイアログが開いたままなら閉じる (島に戻った後に残さない)
   if (typeof (window as any).closeConfirmDialog === 'function') {
@@ -2993,7 +3080,8 @@ function sailUpdateSeaVisuals(dt: number): void {
   const vis = sailSeaVisuals.find(v => v.areaId === sailCurrentAreaId);
   if (!vis) return;
   const area = sailAreaById(sailCurrentAreaId);
-  const look = SAIL_SEA_LOOKS[sailCurrentAreaId] || SAIL_SEA_LOOKS[1]!;
+  // 大きな強敵船の気配で波が荒れる (2026/12/07 追加)
+  const look = sailPresenceLook(SAIL_SEA_LOOKS[sailCurrentAreaId] || SAIL_SEA_LOOKS[1]!, sailBigPresence);
   // 水面: 頂点を波で上下させ、波頭を少し明るくする
   const geo = vis.water.geometry;
   const pos = geo.attributes.position;
@@ -3031,6 +3119,11 @@ function sailUpdateSeaVisuals(dt: number): void {
   vis.clouds.forEach(cloud => {
     cloud.position.x += (cloud.userData.drift || 0.5) * dt;
     if (cloud.position.x > area.cx + area.radius + 60) cloud.position.x -= (area.radius + 60) * 2;
+    // 大きな強敵船の気配で雲も暗くなる (2026/12/07 追加)
+    if (cloud.material && cloud.material.color) {
+      const p = sailBigPresence;
+      cloud.material.color.setRGB(1 - 0.38 * p, 1 - 0.34 * p, 1 - 0.26 * p);
+    }
   });
 }
 
@@ -3076,6 +3169,77 @@ function sailUpdateWake(now: number): void {
 /* ---------------------------------------------------------
    敵船の更新と海上戦闘 (2026/12/06 追加)
 --------------------------------------------------------- */
+
+/** 主人公のセリフ欄 (航行中専用) を出す。会話ボックスとは別物で、操作は止めない */
+function sailShowHeroLine(text: string): void {
+  const el = document.getElementById('sailing-hero-line');
+  const textEl = document.getElementById('sailing-hero-line-text');
+  if (!el || !textEl) return;
+  textEl.textContent = text;
+  el.style.display = 'flex';
+  el.classList.add('sailing-hero-line-visible');
+}
+
+function sailHideHeroLine(): void {
+  const el = document.getElementById('sailing-hero-line');
+  if (!el) return;
+  el.classList.remove('sailing-hero-line-visible');
+  el.style.display = 'none';
+}
+
+/** 気配の暗転ベール (画面の縁が暗くなる) の不透明度を気配の強さに合わせる */
+function sailApplyPresenceVeil(): void {
+  const opacity = Math.round(sailBigPresence * 40) / 100; // 0〜0.40
+  if (Math.abs(opacity - sailVeilOpacityShown) < 0.01) return;
+  sailVeilOpacityShown = opacity;
+  const veil = document.getElementById('sailing-presence-veil');
+  if (veil) veil.style.opacity = String(opacity);
+}
+
+/** 気配の状態を初期化する (出航・帰港・戦闘開始時) */
+function sailResetBigShipPresence(): void {
+  sailBigPresence = 0;
+  sailBigPresent = false;
+  sailBigLineShown = false;
+  sailBigLineUntil = 0;
+  sailHideHeroLine();
+  sailApplyPresenceVeil();
+}
+
+/**
+ * 大きな強敵船の気配の更新 (2026/12/07 追加)。
+ * 近づくと気配の強さが上がって海が荒れ、主人公がセリフで気づく。
+ * セリフは1回の接近で1回だけ。離れると雰囲気は戻る。
+ */
+function sailUpdateBigShipPresence(dt: number, now: number, bx: number, bz: number): void {
+  let nearest = Infinity;
+  for (const s of sailEnemyShips) {
+    // 追跡・帰還中でも気配は伝わる (沈没・離脱・再出現待ちでは伝わらない)
+    if (!s.def.big || s.def.areaId !== sailCurrentAreaId) continue;
+    if (s.mode !== 'patrol' && s.mode !== 'chase' && s.mode !== 'return') continue;
+    nearest = Math.min(nearest, Math.hypot(bx - s.x, bz - s.z));
+  }
+  sailBigPresent = sailBigShipPresenceTarget(nearest, sailBigPresent);
+  if (!sailBigPresent) sailBigLineShown = false;
+  const target = sailBigPresent ? 1 : 0;
+  const step = dt * 0.7;
+  sailBigPresence = target > sailBigPresence
+    ? Math.min(target, sailBigPresence + step)
+    : Math.max(target, sailBigPresence - step);
+  // セリフ: 気配の範囲に入ったら1回だけ。会話・確認・海図と重なる間は待つ
+  if (sailBigPresent && !sailBigLineShown && sailingActive && !seaBattleActive && !seaBattlePending
+    && !sailTransitioning && !sailChartOpen && !sailInputBlocked()) {
+    sailBigLineShown = true;
+    sailBigLineUntil = now + 3800;
+    sailShowHeroLine(SAIL_BIG_PRESENCE_LINE);
+  }
+  if (sailBigLineUntil > 0 && now >= sailBigLineUntil) {
+    sailBigLineUntil = 0;
+    sailHideHeroLine();
+  }
+  sailApplyPresenceVeil();
+}
+
 function sailUpdateEnemyShips(dt: number, now: number, holdPosition: boolean): void {
   const boat = sailBoat();
   if (!boat) return;
@@ -3142,7 +3306,8 @@ function sailUpdateEnemyShips(dt: number, now: number, holdPosition: boolean): v
         sailSeenEnemyShipToast = true;
         if (typeof showToast === 'function') showToast('⚠ てき船だ！ 近づくと 戦闘になるよ');
       }
-      if (canChase && dist <= SAIL_ENEMY_SHIP_RADIUS) {
+      const shipRadius = ship.def.big ? SAIL_BIG_SHIP_RADIUS : SAIL_ENEMY_SHIP_RADIUS;
+      if (canChase && dist <= shipRadius) {
         startSeaBattle(ship);
         return;
       }
@@ -3184,7 +3349,7 @@ function sailUpdateEnemyShips(dt: number, now: number, holdPosition: boolean): v
         ship.def.z = spot.z;
         ship.patrolT = 0;
         ship.chaseSpeedNow = 0;
-        ship.partyIdx = sailPickSeaParty(ship.def.areaId, Math.random);
+        ship.partyIdx = sailPickSeaParty(ship.def.areaId, Math.random, !!ship.def.big);
         sailRefreshEnemyShipLabel(ship);
         ship.mesh.rotation.set(0, 0, 0);
         ship.mesh.visible = true;
@@ -3193,6 +3358,8 @@ function sailUpdateEnemyShips(dt: number, now: number, holdPosition: boolean): v
       }
     }
   }
+  // 大きな強敵船の気配 (2026/12/07 追加)
+  sailUpdateBigShipPresence(dt, now, bx, bz);
 }
 
 /** 海上戦闘の戦闘文脈を戻す (ステージ番号・背景フラグ) */
@@ -3249,7 +3416,9 @@ function startSeaBattle(ship: SailEnemyShipState): void {
   const types = (typeof window !== 'undefined' && (window as any).ENEMY_TYPES) ? (window as any).ENEMY_TYPES : [];
   const partyTypes = ship.partyIdx.map(i => types[i]).filter((t: any) => !!t);
   if (!partyTypes.length) return;
-  const def = sailSeaEnemyAreaDef(ship.def.areaId);
+  const repStageNo = sailSeaEnemyRepStage(ship.def.areaId, !!ship.def.big);
+  sailHideHeroLine();
+  sailBigLineUntil = 0;
   seaBattlePending = true;
   seaBattleActive = true;
   seaBattleShip = ship;
@@ -3268,7 +3437,7 @@ function startSeaBattle(ship: SailEnemyShipState): void {
 
   seaBattlePrevStageNo = (typeof currentStageNo !== 'undefined') ? currentStageNo : null;
   seaBattlePrevMapMode = (typeof currentMapMode !== 'undefined') ? currentMapMode : null;
-  if (typeof currentStageNo !== 'undefined') currentStageNo = def.repStageNo;
+  if (typeof currentStageNo !== 'undefined') currentStageNo = repStageNo;
   (window as any).__seaBattleBg = true;
 
   const lead = partyTypes[0];
@@ -3277,9 +3446,10 @@ function startSeaBattle(ship: SailEnemyShipState): void {
     type: lead, hp, maxHp: hp, alive: true, isBoss: false, mesh: null,
     atkDebuffMult: 1, atkDebuffTurns: 0, bound: false,
     isSeaEncounter: true, seaParty: partyTypes, seaAreaId: ship.def.areaId,
+    isBigSeaShip: !!ship.def.big,
     displayLevel: (typeof rollDisplayLevelForStage === 'function')
-      ? rollDisplayLevelForStage(def.repStageNo, false)
-      : 1 + 5 * (def.repStageNo - 1),
+      ? rollDisplayLevelForStage(repStageNo, false)
+      : 1 + 5 * (repStageNo - 1),
   };
 
   // 2026/12/07 修正(実機報告「敵船との戦闘になる時一瞬だけマップが表示される」):
@@ -3377,7 +3547,17 @@ function onSeaBattleEnd(): void {
   if (outcome === 'win') {
     ship.mode = 'sinking';
     ship.modeAt = now;
-    if (typeof showToast === 'function') showToast('てき船を しずめた！');
+    if (ship.def.big) {
+      // 大きな強敵船は沈めるとコインが多めに見つかる (2026/12/07 追加)
+      const bonus = SAIL_BIG_SHIP_BONUS_COINS[ship.def.areaId] || 0;
+      if (bonus > 0 && typeof window !== 'undefined' && typeof (window as any).coins === 'number') {
+        (window as any).coins += bonus;
+        if (typeof (window as any).updateCurrencyUI === 'function') (window as any).updateCurrencyUI();
+      }
+      if (typeof showToast === 'function') showToast(`でかい船を しずめた！ コイン${bonus}を 見つけた！`);
+    } else if (typeof showToast === 'function') {
+      showToast('てき船を しずめた！');
+    }
   } else if (outcome === 'capture') {
     ship.mode = 'leaving';
     ship.modeAt = now;
@@ -3672,7 +3852,7 @@ function updateSailing(dt: number): void {
   const bobPhase = boat.userData && typeof boat.userData.bobPhase === 'number' ? boat.userData.bobPhase : 0;
   const sway = sailHullSway(sailTime, speedFracNow, sailTurnVel, bobPhase);
   // 上下は水面の波 (海の改善) と緩やかな船体の揺れを重ねる
-  boat.position.y = sailWaveHeight(boat.position.x, boat.position.z, sailTime, SAIL_SEA_LOOKS[sailCurrentAreaId] || SAIL_SEA_LOOKS[1]!) * 0.7
+  boat.position.y = sailWaveHeight(boat.position.x, boat.position.z, sailTime, sailPresenceLook(SAIL_SEA_LOOKS[sailCurrentAreaId] || SAIL_SEA_LOOKS[1]!, sailBigPresence)) * 0.7
     + sway.y;
   boat.rotation.set(
     sway.pitch,
@@ -3706,8 +3886,10 @@ function updateSailing(dt: number): void {
       && (window as any).hasShipNightVision()
       && typeof (window as any).getGameTimeSlot === 'function'
       && (window as any).getGameTimeSlot() === 'evening';
-    islandScene.fog.near = nightVision ? 95 : 70;
-    islandScene.fog.far = nightVision ? 390 : 300;
+    // 大きな強敵船の気配で視界が少し狭まる (2026/12/07 追加)
+    const presenceP = sailBigPresence;
+    islandScene.fog.near = (nightVision ? 95 : 70) * (1 - 0.25 * presenceP);
+    islandScene.fog.far = (nightVision ? 390 : 300) * (1 - 0.3 * presenceP);
   }
 
   // --- 確認とHUD ---
@@ -4294,8 +4476,14 @@ function getSailLayout(): any {
 (window as any).getSailChartMarkers = () => sailChartMarkers.map(m => ({ ...m }));
 /** E2E・デバッグ用: 敵船の状態一覧 */
 (window as any).getSailEnemyShips = () => sailEnemyShips.map(s => ({
-  areaId: s.def.areaId, mode: s.mode, x: s.x, z: s.z, partyIdx: s.partyIdx.slice(),
+  areaId: s.def.areaId, mode: s.mode, x: s.x, z: s.z, partyIdx: s.partyIdx.slice(), big: !!s.def.big,
 }));
+/** E2E・デバッグ用: 大きな強敵船の気配の状態 */
+(window as any).getSailBigPresence = () => ({
+  presence: sailBigPresence, present: sailBigPresent, lineShown: sailBigLineShown,
+  lineVisible: (() => { const el = document.getElementById('sailing-hero-line'); return !!el && el.style.display !== 'none'; })(),
+  veilOpacity: sailVeilOpacityShown,
+});
 /** E2E・デバッグ用: 海上戦闘中かどうか */
 (window as any).isSeaBattleActive = () => seaBattleActive;
 // 2026/12/07 追加: 海図と海域解放のお知らせ

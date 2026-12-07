@@ -1002,7 +1002,8 @@ async function clickEv(page, sel) {
 async function gotoTitle(page) {
   await page.goto(BASE, { waitUntil: 'domcontentloaded', timeout: 300000 });
   await waitFor(page, 'タイトル表示', `document.getElementById('title-screen') && getComputedStyle(document.getElementById('title-screen')).display !== 'none'`, 240000);
-  await waitFor(page, '起動画面終了', `(() => { const b = document.getElementById('boot-loading-screen'); if (!b) return true; const c = getComputedStyle(b); return c.display === 'none' || c.visibility === 'hidden' || Number(c.opacity) === 0 || !b.classList.contains('is-active'); })()`, 180000).catch(() => {});
+  /* 起動画面のフェード中はタップを奪うため、完全に消えるまで待つ(is-active解除だけでは早い) */
+  await waitFor(page, '起動画面終了', `(() => { const b = document.getElementById('boot-loading-screen'); if (!b) return true; const c = getComputedStyle(b); return c.display === 'none' || c.visibility === 'hidden' || (Number(c.opacity) === 0 && c.pointerEvents === 'none'); })()`, 180000).catch(() => {});
 }
 async function openTitleMenu(page) {
   const open = await ev(page, () => document.getElementById('title-screen')?.classList.contains('title-menu-open')).catch(() => false);
@@ -1188,8 +1189,13 @@ async function runCore(size, { fresh = false, full = false } = {}) {
     }
     await record(page, size, insetsApplied, 'island-hud', '#island-overlay', { canvasSel: '#island-canvas', occupancy: true });
     const pos0 = await ev(page, () => (typeof islandPlayer !== 'undefined') ? { x: islandPlayer.position.x, z: islandPlayer.position.z } : null);
-    await joystickDrag(page, size, 0, -1, 900).catch(() => {});
-    const pos1 = await ev(page, () => (typeof islandPlayer !== 'undefined') ? { x: islandPlayer.position.x, z: islandPlayer.position.z } : null);
+    /* 障害物で進めない向きもあるため、動くまで向きを変えて試す */
+    let pos1 = pos0;
+    for (const [dx, dy] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) {
+      await joystickDrag(page, size, dx, dy, 1200).catch(() => {});
+      pos1 = await ev(page, () => (typeof islandPlayer !== 'undefined') ? { x: islandPlayer.position.x, z: islandPlayer.position.z } : null);
+      if (pos0 && pos1 && Math.hypot(pos1.x - pos0.x, pos1.z - pos0.z) > 0.3) break;
+    }
     const rec = report.sizes[size.name].screens.at(-1);
     const moved = pos0 && pos1 && Math.hypot(pos1.x - pos0.x, pos1.z - pos0.z) > 0.3;
     rec.joystick = { before: pos0, after: pos1, moved };
@@ -1360,8 +1366,13 @@ async function runMainLoop(size) {
     step('船で出航', true);
     await shot(page, size.name, 'mainloop-sailing');
     const b0 = await ev(page, () => { const b = sailBoat(); return { x: b.position.x, z: b.position.z }; });
-    await joystickDrag(page, size, 0, -1, 1600);
-    const b1 = await ev(page, () => { const b = sailBoat(); return { x: b.position.x, z: b.position.z }; });
+    /* 岸に当たる向きもあるため、動くまで向きを変えて試す(船は加速に時間がかかる) */
+    let b1 = b0;
+    for (const [dx, dy] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) {
+      await joystickDrag(page, size, dx, dy, 2500);
+      b1 = await ev(page, () => { const b = sailBoat(); return { x: b.position.x, z: b.position.z }; });
+      if (Math.hypot(b1.x - b0.x, b1.z - b0.z) > 0.5) break;
+    }
     step('航行(スティックで移動)', Math.hypot(b1.x - b0.x, b1.z - b0.z) > 0.5, `${JSON.stringify(b0)}->${JSON.stringify(b1)}`);
     await ev(page, () => { const p = sailPortByStage(1); const d = sailDockPoint(p); sailBoat().position.set(d.x, 0, d.z); sailSpeed = 0; });
     await waitFor(page, '上陸確認', `typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen`, 120000);

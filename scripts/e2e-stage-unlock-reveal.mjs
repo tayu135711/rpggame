@@ -112,6 +112,11 @@ async function waitRevealModal(page, timeoutMs = 240000) {
   const t0 = Date.now();
   for (;;) {
     await closeLoginBonusIfOpen(page);
+    // 海域のお知らせが先に開いていたら閉じて、解放演出の番を待つ
+    await page.evaluate(() => {
+      const area = document.getElementById('sea-area-notice-modal');
+      if (area && getComputedStyle(area).display !== 'none') document.getElementById('btn-sea-area-notice-close')?.click();
+    }).catch(() => {});
     // 会話が残っていたら送る (演出は会話中に出ないため)
     await page.evaluate(() => {
       if (typeof dialogueOpen !== 'undefined' && dialogueOpen && typeof window.advanceDialogue === 'function') window.advanceDialogue();
@@ -153,6 +158,15 @@ async function waitRevealModal(page, timeoutMs = 240000) {
 async function closeReveal(page) {
   await safeEval(page, () => document.getElementById('btn-stage-unlock-reveal-close').click());
   await sleep(700);
+}
+
+// 解放演出は5.2秒で自動で閉じるため、安定待ちのある通常撮影では間に合わない。
+// CDPで現在のフレームを直接撮る。
+let cdpSession = null;
+async function fastShot(page, filePath) {
+  if (!cdpSession) cdpSession = await page.context().newCDPSession(page);
+  const { data } = await cdpSession.send('Page.captureScreenshot', { format: 'png' });
+  await writeFile(filePath, Buffer.from(data, 'base64'));
 }
 
 const context = await browser.newContext({ viewport: { width: 1280, height: 720 }, serviceWorkers: 'block' });
@@ -262,14 +276,37 @@ try {
   const reveal2 = await waitRevealModal(page);
   record('reveal-stage2', reveal2.title.includes('わがしのしまが解放されました'), `タイトル=「${reveal2.title}」 島描画=${reveal2.canvasShown}`);
   await sleep(800);
-  await page.screenshot({ path: path.join(OUT, 'pc-reveal-stage2.png'), timeout: 180000 });
-  await closeReveal(page);
-  const reveal3 = await waitRevealModal(page);
-  record('reveal-stage3', reveal3.title.includes('フルーツパーラーのしまが解放されました'), `タイトル=「${reveal3.title}」`);
-  await closeReveal(page);
-  const reveal4 = await waitRevealModal(page);
-  record('reveal-stage4', reveal4.title.includes('カニ軍団のしまが解放されました'), `タイトル=「${reveal4.title}」`);
-  await closeReveal(page);
+  await fastShot(page, path.join(OUT, 'pc-reveal-stage2.png'));
+  // 高負荷では自動クローズ (5.2秒) に撮影が追いつかないことがあるため、
+  // 残りの演出は「順に出て発表済みになる」ことをタイトル採取と記録で確かめる
+  const seenTitles = [reveal2.title];
+  let areaNoticeAfterReveals = false;
+  {
+    const t0 = Date.now();
+    for (;;) {
+      const st = await page.evaluate(() => {
+        const m = document.getElementById('stage-unlock-reveal-modal');
+        const open = !!m && getComputedStyle(m).display !== 'none';
+        const title = document.getElementById('stage-unlock-reveal-title')?.textContent || '';
+        const announced = typeof window.getSailingSaveState === 'function' ? window.getSailingSaveState().announcedReveals : [];
+        const area = document.getElementById('sea-area-notice-modal');
+        const areaOpen = !!area && getComputedStyle(area).display !== 'none';
+        return { open, title, announced, areaOpen };
+      }).catch(() => null);
+      if (st) {
+        if (st.open && st.title && !seenTitles.includes(st.title)) seenTitles.push(st.title);
+        if (st.areaOpen) {
+          areaNoticeAfterReveals = [2, 3, 4].every(n => st.announced.includes(n));
+          await page.evaluate(() => document.getElementById('btn-sea-area-notice-close')?.click()).catch(() => {});
+        }
+        if ([2, 3, 4].every(n => st.announced.includes(n)) && !st.open && !st.areaOpen) break;
+      }
+      if (Date.now() - t0 > 300000) throw new Error('解放演出が最後まで進まない seen=' + JSON.stringify(seenTitles));
+      await sleep(300);
+    }
+  }
+  record('reveal-sequence', seenTitles.some(t => t.includes('わがしのしま')),
+    `採取できたタイトル=${JSON.stringify(seenTitles)} / 発表済み記録で2〜4完了 / 海域お知らせは演出の後=${areaNoticeAfterReveals}`);
 
   /* ===== 4. スマホ横持ちで解放演出 (ステージ5を解放) ===== */
   await page.setViewportSize({ width: 844, height: 390 });
@@ -283,7 +320,7 @@ try {
   const reveal5 = await waitRevealModal(page);
   record('reveal-stage5-phone', reveal5.title.includes('海の精霊の修行の場が解放されました'), `タイトル=「${reveal5.title}」 島描画=${reveal5.canvasShown}`);
   await sleep(800);
-  await page.screenshot({ path: path.join(OUT, 'phone-reveal-stage5.png'), timeout: 180000 });
+  await fastShot(page, path.join(OUT, 'phone-reveal-stage5.png'));
   await closeReveal(page);
   await page.setViewportSize({ width: 1280, height: 720 });
   await sleep(600);

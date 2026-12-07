@@ -144,8 +144,8 @@ const atkCurve = ['ケガ二マン', 'マロンライダー', 'ダークモン�
 check(`出現時の攻撃が単調に上がる(S4→S16: ${atkCurve.join('→')})`,
   atkCurve.every((v, i) => i === 0 || v >= atkCurve[i - 1]) && atkCurve[1] < atkCurve[2]);
 check('S12 マロンライダー(出現時58)が S13(62)より弱い', Math.round(36 * 1.6) < Math.round(39 * 1.6));
-check('おにぎりロードの HP 7150 はそのまま', /STAGE11_BOSS_HP\s*=\s*7150/.test(configSrc));
-check('おにぎりロードの ATK 58 はそのまま', /STAGE11_BOSS_ATK\s*=\s*58/.test(configSrc));
+check('おにぎりロードの HP は 6000 (2026/12/07 弱体化)', /STAGE11_BOSS_HP\s*=\s*6000/.test(configSrc));
+check('おにぎりロードの ATK は 52 (2026/12/07 弱体化)', /STAGE11_BOSS_ATK\s*=\s*52/.test(configSrc));
 check('models-enemy-types.ts に古い「15倍」の記述が無い', !typesSrc.includes('15倍'));
 check('config.ts に古い「カニロード(340×15=5100)」が無い', !configSrc.includes('340×15=5100'));
 check('config.ts の STAGE11 コメントは 340×7=2380', configSrc.includes('340×7=2380'));

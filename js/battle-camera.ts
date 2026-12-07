@@ -126,6 +126,15 @@ function computeSizePullbackFromEnemyBounds(): number {
 function updateActionCameraForEnemyScale(sizePullback: number = 0): void {
   const basePos = window.battleCameraBase || new THREE.Vector3(0, 2.5, 4.6);
   const baseLook = window.battleCameraLookAt || new THREE.Vector3(0, 1.0, -1.2);
+  // 2026/12/07 追加: 味方の列が広い・画面比が狭いときは、行動カメラも列が収まる分だけ引く。
+  // 味方が少ない通常の画では 0 になり、従来どおり。
+  const getFightersFn = window.getAllFighters;
+  const allyCount = (typeof getFightersFn === 'function') ? getFightersFn().length : 1;
+  const camAspect = (window.battleCamera && typeof window.battleCamera.aspect === 'number') ? window.battleCamera.aspect : 1.78;
+  const allyZ = (typeof window.ALLY_BATTLE_Z === 'number') ? window.ALLY_BATTLE_Z : -0.1;
+  const rowZ = allyZ + battleRequiredAllyPlaneDistance(battleAllyRowExtent(allyCount), 0, camAspect);
+  const rowPullback = Math.max(0, rowZ - basePos.z);
+  sizePullback += rowPullback;
   const lift = sizePullback * 0.85;
   const lookLift = sizePullback * 0.15;
   // 2026/12/03 追加: 敵の列が奥へ下がった(z=-2.9〜-3.8)ので、行動カメラの注視点を
@@ -181,6 +190,16 @@ function updateIdleCameraForEnemyCount(enemyCount: number, allyCountArg: number 
     BATTLE_CAM_IDLE_POS.set(0, 1.75 + sizePullback * 0.6, 0.6 + sizePullback);
     BATTLE_CAM_IDLE_LOOK.set(0, 1.05 + sizePullback * 0.15, -1.9 - sizePullback * 0.3);
   }
+
+  // 2026/12/07 追加: 画面比が狭い(横に余裕が無い)ときは、味方の列が横に収まる距離まで引く。
+  // 広い画面では従来の位置のままになる。
+  const camAspect = (window.battleCamera && typeof window.battleCamera.aspect === 'number') ? window.battleCamera.aspect : 1.78;
+  const allyZ = (typeof window.ALLY_BATTLE_Z === 'number') ? window.ALLY_BATTLE_Z : -0.1;
+  const rowZ = allyZ + battleRequiredAllyPlaneDistance(battleAllyRowExtent(allyCount), 0, camAspect);
+  if (rowZ > BATTLE_CAM_IDLE_POS.z) {
+    BATTLE_CAM_IDLE_POS.y += (rowZ - BATTLE_CAM_IDLE_POS.z) * 0.15;
+    BATTLE_CAM_IDLE_POS.z = rowZ;
+  }
 }
 
 let battleCameraMode: string = 'idle'; // 'idle' | 'command' | 'action' | 'room' | 'cinematic'
@@ -209,6 +228,8 @@ function updateCommandShoulderCameraTarget(): void {
     const bounds = new THREE.Box3().setFromObject(targetMesh);
     const size = bounds.isEmpty() ? new THREE.Vector3(1.6, 1.6, 1.6) : bounds.getSize(new THREE.Vector3());
     const center = bounds.isEmpty() ? targetMesh.position : bounds.getCenter(new THREE.Vector3());
+    const allyCount = Array.isArray(window.allyModels) ? window.allyModels.length : 1;
+    const camAspect = (window.battleCamera && typeof window.battleCamera.aspect === 'number') ? window.battleCamera.aspect : 1.78;
     const frame = calculateBattleCommandCameraTargets(
       mx,
       mz,
@@ -216,15 +237,49 @@ function updateCommandShoulderCameraTarget(): void {
       center.y,
       center.z,
       size.y,
-      Math.max(size.x, size.z)
+      Math.max(size.x, size.z),
+      battleAllyRowExtent(allyCount),
+      camAspect
     );
     BATTLE_CAM_COMMAND_POS.set(frame.position.x, frame.position.y, frame.position.z);
     BATTLE_CAM_COMMAND_LOOK.set(frame.look.x, frame.look.y, frame.look.z);
   } else {
-    const side = mx >= 0 ? 1 : -1;
-    BATTLE_CAM_COMMAND_POS.set(mx + side * 0.95, 1.52, mz + 1.85);
-    BATTLE_CAM_COMMAND_LOOK.set(0, 1.02, -2.1);
+    const allyCount = Array.isArray(window.allyModels) ? window.allyModels.length : 1;
+    const camAspect = (window.battleCamera && typeof window.battleCamera.aspect === 'number') ? window.battleCamera.aspect : 1.78;
+    const frame = calculateBattleCommandCameraTargets(
+      mx, mz, 0, 1.02, -2.1, NORMAL_ENEMY_HEIGHT_BASELINE, NORMAL_ENEMY_SPAN_BASELINE,
+      battleAllyRowExtent(allyCount), camAspect
+    );
+    BATTLE_CAM_COMMAND_POS.set(frame.position.x, frame.position.y, frame.position.z);
+    BATTLE_CAM_COMMAND_LOOK.set(frame.look.x, frame.look.y, frame.look.z);
   }
+}
+
+/**
+ * 味方の列が画面の横にどれだけ広がるか(中心0から端のキャラの外側まで、ワールド単位)。
+ * 配置側(battle-scene.ts)の間隔 spacing = min(1.05, 4.6/n) と同じ式で求め、
+ * 端のキャラの半分の幅として 1.0 を足す。体の半幅は約0.5だが、タケオの釣り竿のように
+ * 横へ大きく張り出すパーツがあるため、その分まで収まる余裕を持たせる
+ * (2026/12/07 実測: 5人編成でタケオの竿先が NDC 1.19 まで出ていた)。
+ */
+function battleAllyRowExtent(allyCount: number): number {
+  const n = Math.max(1, Math.floor(allyCount) || 1);
+  const spacing = Math.min(1.05, 4.6 / n);
+  return ((n - 1) / 2) * spacing + 1.0;
+}
+
+/** 横方向の画角の tan(半角)。縦FOV42度を前提に、画面比から求める */
+function battleHorizontalTan(aspect: number): number {
+  const a = (typeof aspect === 'number' && aspect > 0.5) ? aspect : 1.78;
+  return Math.tan((42 / 2) * Math.PI / 180) * a;
+}
+
+/**
+ * 味方の列全体が横に収まるために必要な、味方の列(z=allyZ)からカメラまでの距離。
+ * カメラの傾きぶんの余裕として 0.92 を掛ける。
+ */
+function battleRequiredAllyPlaneDistance(rowExtent: number, centerOffsetX: number, aspect: number): number {
+  return (rowExtent + Math.abs(centerOffsetX)) / (battleHorizontalTan(aspect) * 0.92);
 }
 
 function calculateBattleCommandCameraTargets(
@@ -234,20 +289,59 @@ function calculateBattleCommandCameraTargets(
   enemyY: number,
   enemyZ: number,
   enemyHeight: number,
-  enemySpan: number
+  enemySpan: number,
+  allyRowExtent: number = 1.0,
+  aspect: number = 1.78
 ): { position: { x: number; y: number; z: number }; look: { x: number; y: number; z: number } } {
   const side = allyX >= 0 ? 1 : -1;
   const heightPullback = Math.max(0, enemyHeight - NORMAL_ENEMY_HEIGHT_BASELINE) * 1.2;
   const spanPullback = Math.max(0, enemySpan - NORMAL_ENEMY_SPAN_BASELINE) * 0.65;
   const pullback = Math.min(4.5, Math.max(heightPullback, spanPullback));
+  // 2026/12/07 修正: 味方が多いと、肩越しカメラが端の味方を画面の外へ押し出していた。
+  // 列が広いほどカメラの横位置を列の中心寄りにし、列全体が収まるまで後ろへ引く。
+  // 味方が1〜2人のときは従来の肩越しの画のままになる(blend が 1 に近い)。
+  const blend = Math.min(1, Math.max(0.3, 1.15 - allyRowExtent * 0.32));
+  const camX = allyX * blend + side * (0.35 + 0.6 * blend + pullback * 0.3);
+  const lookX = enemyX * 0.65 + allyX * 0.35 * blend;
+  let camZ = allyZ + 1.85 + pullback * 1.65;
+  for (let i = 0; i < 2; i++) {
+    const t = (camZ - allyZ) / Math.max(0.5, camZ - enemyZ);
+    const centerAtAllyPlane = camX + (lookX - camX) * t;
+    const needed = allyZ + battleRequiredAllyPlaneDistance(allyRowExtent, centerAtAllyPlane, aspect);
+    if (needed <= camZ) break;
+    camZ = needed;
+  }
+  // 斜めから見るぶん、上の近似だけでは端がわずかに出ることがある(実測 NDC 1.19)。
+  // 列の両端を透視投影で直接確かめ、収まるまで少しずつ引く。
+  {
+    const camY = 1.52 + pullback * 0.3;
+    const lookY = Math.min(2.4, Math.max(1.02, enemyY));
+    const tanH = battleHorizontalTan(aspect);
+    const edgeNdcX = (z, px) => {
+      const fx = lookX - camX, fy = lookY - camY, fz = enemyZ - z;
+      const fl = Math.hypot(fx, fy, fz) || 1;
+      // right = normalize(cross(forward, up))。up=(0,1,0) なので right.y = 0
+      let rx = -fz / fl, rz = fx / fl;
+      const rl = Math.hypot(rx, rz) || 1; rx /= rl; rz /= rl;
+      const vx = px - camX, vy = 1.3 - camY, vz = allyZ - z;
+      const dotR = vx * rx + vz * rz;
+      const dotF = (vx * fx + vy * fy + vz * fz) / fl;
+      return dotF > 0 ? dotR / (dotF * tanH) : Infinity;
+    };
+    for (let i = 0; i < 12; i++) {
+      if (Math.abs(edgeNdcX(camZ, -allyRowExtent)) <= 0.98 && Math.abs(edgeNdcX(camZ, allyRowExtent)) <= 0.98) break;
+      camZ += Math.max(0.15, (camZ - allyZ) * 0.06);
+    }
+  }
+  const spreadLift = Math.max(0, camZ - (allyZ + 3.4)) * 0.12;
   return {
     position: {
-      x: allyX + side * (0.95 + pullback * 0.3),
-      y: 1.52 + pullback * 0.3,
-      z: allyZ + 1.85 + pullback * 1.65,
+      x: camX,
+      y: 1.52 + pullback * 0.3 + spreadLift,
+      z: camZ,
     },
     look: {
-      x: enemyX * 0.65 + allyX * 0.35,
+      x: lookX,
       y: Math.min(2.4, Math.max(1.02, enemyY)),
       z: enemyZ,
     },

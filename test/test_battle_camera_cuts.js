@@ -36,11 +36,16 @@ function countOccurrences(text, needle) {
 check('戦闘カメラの視野角は 42°', sceneSrc.includes('new THREE.PerspectiveCamera(42,'));
 
 // calculateBattleCommandCameraTargets を抜き出して動かす(型注釈を剥がす)
+// 2026/12/07: 味方の列の収まり計算(battleRequiredAllyPlaneDistance)を使うようになったため、
+// 補助関数も一緒に抜き出し、新しい引数(allyRowExtent/aspect)の既定値も残す
+const stripTypes = (code) => code.replace(/: number/g, '');
+const helperCode = ['battleHorizontalTan', 'battleRequiredAllyPlaneDistance']
+  .map((n) => stripTypes(extractFunction(cameraSrc, 'function ' + n + '('))).join('\n');
 const calcFn = extractFunction(cameraSrc, 'function calculateBattleCommandCameraTargets(');
 check('calculateBattleCommandCameraTargets がある', !!calcFn);
-const calcCode = calcFn.replace(
+const calcCode = helperCode + '\n' + calcFn.replace(
   /function calculateBattleCommandCameraTargets\([\s\S]*?\)\s*:\s*\{[\s\S]*?\}\s*\{/,
-  'function calculateBattleCommandCameraTargets(allyX, allyZ, enemyX, enemyY, enemyZ, enemyHeight, enemySpan) {',
+  'function calculateBattleCommandCameraTargets(allyX, allyZ, enemyX, enemyY, enemyZ, enemyHeight, enemySpan, allyRowExtent = 0.5, aspect = 1.78) {',
 );
 const calc = new Function(
   'NORMAL_ENEMY_HEIGHT_BASELINE', 'NORMAL_ENEMY_SPAN_BASELINE',
@@ -111,6 +116,9 @@ const updRunner = new Function(
   'const BATTLE_CAM_ACTION_LOOK_MED = new Vector3(0, 0, 0);\n' +
   'const BATTLE_CAM_ACTION_POS_BACKWIDE = new Vector3(0, 0, 0);\n' +
   'const BATTLE_CAM_ACTION_LOOK_BACKWIDE = new Vector3(0, 0, 0);\n' +
+  // 2026/12/07: 味方の列の収まり計算の補助関数も入れる
+  stripTypes(extractFunction(cameraSrc, 'function battleAllyRowExtent(')) + '\n' +
+  helperCode + '\n' +
   updCode +
   '\nreturn { run: updateActionCameraForEnemyScale, pos: BATTLE_CAM_ACTION_POS_BACKWIDE, look: BATTLE_CAM_ACTION_LOOK_BACKWIDE, actionPos: BATTLE_CAM_ACTION_POS };',
 );
@@ -213,6 +221,7 @@ const coreCode = core
   .replace(' as string', '')
   .replace(/ as any/g, '')
   .replace(/ as BattleEnemy/g, '') // 2026/12/04 追随(段階4): 段階3(C-1)で入った victim のキャストも剥がす
+  .replace(/ as number/g, '') // 2026/12/07 追随: mobUltimateChance のキャストも剥がす
   .replace(/\]\!/g, ']');
 const enemyCalls = [];
 const enemyMesh = { position: { x: 0, y: 0, z: -2.4 }, userData: { atkAnim: { start: 1000 } } };

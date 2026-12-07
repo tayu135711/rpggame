@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.join(root, 'e2e-report', 'dialogue-choices');
 fs.mkdirSync(OUT, { recursive: true });
-const PORT = 8987;
+const PORT = 8993;
 const CHROME = process.env.CHROME_PATH || `${process.env.HOME}/.cache/ms-playwright/chromium-1248/chrome-linux64/chrome`;
 const server = spawn('python3', ['-c',
   `import http.server, functools, sys\n` +

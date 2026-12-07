@@ -48,13 +48,7 @@ try {
     args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox', '--disable-dev-shm-usage', '--renderer-process-limit=1', '--js-flags=--max-old-space-size=384', '--disable-extensions', '--mute-audio'],
   });
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
-  // 3D描画ループを低速化し、スクリプト読み込みとDOM計測にCPUを回す (完全停止だと読み込み連鎖が止まる)
-  await ctx.addInitScript(() => {
-    window.requestAnimationFrame = (cb) => setTimeout(() => cb(performance.now()), 120);
-  });
   const page = await ctx.newPage();
-  await page.route('**/*.mp3', (route) => route.abort());
-  await page.route('**/*.{png,jpg,jpeg,webp}', (route) => route.abort());
   page.on('pageerror', (e) => console.log('[pageerror] ' + String(e).slice(0, 200)));
   let browserDead = false;
   const ev = (fn, arg) => Promise.race([
@@ -62,10 +56,10 @@ try {
       if (String(e).includes('has been closed')) browserDead = true;
       console.log('[eval-error] ' + String(e).slice(0, 200)); return null;
     }),
-    sleep(45000).then(() => null),
+    sleep(20000).then(() => null),
   ]);
 
-  await page.goto(BASE, { waitUntil: 'domcontentloaded', timeout: 180000 });
+  await page.goto(BASE, { waitUntil: 'commit', timeout: 300000 }).catch((e) => console.log('[goto] ' + String(e).slice(0, 120)));
   {
     let tries = 0;
     for (;;) {
@@ -73,6 +67,7 @@ try {
       if (ready) break;
       if (browserDead) throw new Error('ブラウザが終了した');
       if (++tries > 160) throw new Error('ゲームが読み込めない');
+      if (tries % 10 === 0) console.log('[load] waiting tries=' + tries);
       await sleep(1500);
     }
     console.log('[load] ready');

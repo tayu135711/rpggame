@@ -323,6 +323,111 @@ function isArenaBattle(): boolean {
 window.isArenaBattle = isArenaBattle;
 
 /**
+ * 2026/12/09 追加(みんなと対戦の体験): コマンド選択の制限時間60秒。
+ * 協力ボスと同じ扱いで、過ぎたら選んでいない味方は「ぼうぎょ」になる。
+ * 通常戦闘・ボス戦・トレーナー戦・PvP・協力では動かない(アリーナ判定で閉じる)。
+ */
+const ARENA_COMMAND_LIMIT_MS = 60000;
+let arenaCommandTimer: number | null = null;
+let arenaCommandDeadline = 0;
+
+function ensureArenaTimerChip(): HTMLElement | null {
+  let chip = document.getElementById('arena-timer-chip');
+  if (chip) return chip;
+  const overlayEl = document.getElementById('battle-overlay');
+  if (!overlayEl) return null;
+  chip = document.createElement('div');
+  chip.id = 'arena-timer-chip';
+  chip.className = 'arena-timer-chip';
+  chip.style.display = 'none';
+  overlayEl.append(chip);
+  return chip;
+}
+
+function stopArenaCommandTimer(): void {
+  if (arenaCommandTimer !== null) { window.clearInterval(arenaCommandTimer); arenaCommandTimer = null; }
+  const chip = document.getElementById('arena-timer-chip');
+  if (chip) chip.style.display = 'none';
+}
+
+function startArenaCommandTimer(): void {
+  stopArenaCommandTimer();
+  if (!isArenaBattle()) return;
+  arenaCommandDeadline = Date.now() + ARENA_COMMAND_LIMIT_MS;
+  const chip = ensureArenaTimerChip();
+  const tick = () => {
+    if (!battleState || !isArenaBattle()) { stopArenaCommandTimer(); return; }
+    const left = Math.max(0, Math.ceil((arenaCommandDeadline - Date.now()) / 1000));
+    if (chip) {
+      chip.style.display = '';
+      chip.textContent = `コマンド残り ${left}秒`;
+      chip.classList.toggle('warning', left <= 10);
+    }
+    if (left <= 0) {
+      stopArenaCommandTimer();
+      arenaTimeoutGuard();
+    }
+  };
+  tick();
+  arenaCommandTimer = window.setInterval(tick, 500);
+}
+
+/** 制限時間切れ: 選んでいない味方をぼうぎょにしてラウンドを実行する */
+function arenaTimeoutGuard(): void {
+  if (!battleState || (window as any).isBattleResolving) return;
+  log('じかんぎれ！ えらんでいない なかまは ぼうぎょする');
+  const getSpd = (typeof window.getSpeed === 'function') ? window.getSpeed : ((f: Fighter) => f.spd || 10);
+  const remaining: Fighter[] = [];
+  if (activeFighter) remaining.push(activeFighter);
+  remaining.push(...turnQueue);
+  turnQueue = [];
+  activeFighter = null;
+  for (const f of remaining) {
+    if (!f || f.hp <= 0) continue;
+    if (f.bound) {
+      log(`${escapeHtml(f.name)} は からみつかれて うごけない！`);
+      f.bound = false;
+      continue;
+    }
+    if ((f as any).rotting) {
+      log(`${escapeHtml(f.name)} は 腐敗して うごけない！`);
+      continue;
+    }
+    if ((f.confuseTurns || 0) > 0 && Math.random() < 0.5) {
+      log(`${escapeHtml(f.name)} は こんらんしている！`);
+      pendingActions.push({ fighter: f, speed: getSpd(f), run: () => {
+        if (typeof window.executeConfusedAllyAttack === 'function') return window.executeConfusedAllyAttack(f);
+      }, isDefend: false });
+      queuedFighters.push(f);
+      continue;
+    }
+    if ((f.angerTurns || 0) > 0 || f.isGuestNPC) {
+      const aliveEnemies = battleState.enemies.filter((e: BattleEnemy) => e.alive && e.hp > 0);
+      const target: BattleEnemy | null = aliveEnemies.length > 0
+        ? aliveEnemies[Math.floor(Math.random() * aliveEnemies.length)]!
+        : ((typeof window.snapshotCommandTarget === 'function') ? window.snapshotCommandTarget() : null);
+      pendingActions.push({ fighter: f, speed: getSpd(f), run: () => {
+        if (typeof window.executeSingleAttack === 'function') return window.executeSingleAttack(f, null, target);
+      }, isDefend: false });
+      queuedFighters.push(f);
+      continue;
+    }
+    pendingActions.push({ fighter: f, speed: getSpd(f), run: () => {
+      if (typeof executeDefend === 'function') return executeDefend(f);
+      f.defending = true;
+    }, isDefend: true });
+    queuedFighters.push(f);
+  }
+  resolveRound();
+}
+
+(window as any).arenaCommandTimerState = () => ({
+  active: arenaCommandTimer !== null,
+  remainingMs: Math.max(0, arenaCommandDeadline - Date.now()),
+});
+(window as any).arenaExpireCommandTimer = () => { arenaCommandDeadline = Date.now(); };
+
+/**
  * 2026/12/08 追加(逃走不可の戦闘): ボス戦・衛兵ボス戦・トレーナー戦・イベント戦
  * (追跡・突撃イベント)・アリーナ戦では逃げられない。
  * fleeableEvent の敵だけの戦闘は例外として逃げられる(現行の配置では使っていない)。
@@ -2024,6 +2129,8 @@ function startRound(): void {
   }
   // ラウンド開始時は queuedFighters をクリアしておく
   queuedFighters = [];
+  // 2026/12/09 追加(みんなと対戦): コマンド選択の制限時間60秒を始める
+  startArenaCommandTimer();
   nextActor();
 }
 
@@ -2783,6 +2890,7 @@ async function resolveRound(): Promise<void> {
   if (itemPanel) itemPanel.style.display = 'none';
   if (skillPanel) skillPanel.style.display = 'none';
   activeFighter = null;
+  stopArenaCommandTimer();
   if (isCoopBattle()) {
     const intents = pendingActions
       .filter((a) => a.coopIntent)
@@ -3099,6 +3207,12 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
     }
   }
   if (useSkill) (e as any).arenaMp = currentMp - mpCost;
+
+  // 2026/12/09 追加(みんなと対戦の体験): 行動前に少し間を入れて、
+  // 相手が考えてから動く感じにする(技の使い分けは上の抽選どおり)。
+  log(`${escapeHtml(e.type.name)}は ようすをうかがっている…`);
+  await wait(500);
+  if (!battleState) return;
 
   const taunting = alive.filter((f: Fighter) => (f.tauntTurns || 0) > 0);
   const pickFighter = (): Fighter => (taunting.length > 0

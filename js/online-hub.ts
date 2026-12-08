@@ -1235,6 +1235,56 @@ rankingSection.append(rankingHost);
 void onlineRenderArenaRanking(rankingHost);
 }
 body.append(rankingSection);
+
+// 2026/12/09 追加(みんなと対戦の体験): 最近の対戦履歴。自分の編成が
+// 留守中に戦った分(防衛側)も見えるようにする。
+const historySection = onlineArenaEl2('section', 'arena-section');
+historySection.append(onlineArenaEl2('h3', 'arena-section-title', 'さいきんの対戦'));
+const historyHost = onlineArenaEl2('div', 'arena-history');
+historySection.append(historyHost);
+body.append(historySection);
+void onlineRenderArenaHistory(historyHost);
+}
+
+function onlineArenaHistoryDateText(reportedAt: unknown): string {
+const t = typeof reportedAt === 'string' || typeof reportedAt === 'number' ? new Date(reportedAt) : null;
+if (!t || Number.isNaN(t.getTime())) return '';
+const mm = String(t.getMonth() + 1).padStart(2, '0');
+const dd = String(t.getDate()).padStart(2, '0');
+const hh = String(t.getHours()).padStart(2, '0');
+const mi = String(t.getMinutes()).padStart(2, '0');
+return `${mm}/${dd} ${hh}:${mi}`;
+}
+
+async function onlineRenderArenaHistory(host: HTMLElement): Promise<void> {
+host.textContent = '読み込み中…';
+try {
+const result = await onlineApi('GET', '/api/v1/arena/history');
+const history = result.body && Array.isArray(result.body.history) ? result.body.history : null;
+host.textContent = '';
+if (result.status !== 200 || !history) {
+host.append(onlineArenaEl2('p', 'arena-p', '対戦履歴を取得できませんでした。'));
+return;
+}
+if (history.length === 0) {
+host.append(onlineArenaEl2('p', 'arena-p', 'まだ対戦の記録がありません。'));
+return;
+}
+const list = onlineArenaEl2('ul', 'arena-history-list');
+history.slice(0, 10).forEach((h: any) => {
+const row = onlineArenaEl2('li', `arena-history-row${h.won ? ' win' : ' lose'}`);
+row.append(onlineArenaEl2('span', 'arena-history-kind', h.defender ? 'あなたの編成が戦いました' : 'あなたが挑戦しました'));
+row.append(onlineArenaEl2('span', 'arena-history-name', String(h.opponentName || 'あいて')));
+row.append(onlineArenaEl2('span', 'arena-history-result', h.won ? '勝ち' : '負け'));
+const dateText = onlineArenaHistoryDateText(h.reportedAt);
+if (dateText) row.append(onlineArenaEl2('span', 'arena-history-date', dateText));
+list.append(row);
+});
+host.append(list);
+} catch (err) {
+host.textContent = '';
+host.append(onlineArenaEl2('p', 'arena-p', '対戦履歴を取得できませんでした。'));
+}
 }
 
 async function onlineRenderArenaRanking(host: HTMLElement): Promise<void> {
@@ -1254,6 +1304,7 @@ return;
 const cs = onlineCloud();
 const myId = cs && typeof cs.playerId === 'function' ? String(cs.playerId() || '') : '';
 const myIndex = myId ? ranking.findIndex((r: any) => String(r.playerId || '') === myId) : -1;
+onlineArenaMyRankCache = myIndex >= 0 ? myIndex + 1 : null;
 // 自分の順位が分かるように、先に一行で示す(取得範囲外ならその旨と戦績を出す)
 const mineLine = onlineArenaEl2('p', 'arena-ranking-mine');
 if (myIndex >= 0) {
@@ -1285,12 +1336,41 @@ async function onlineFindArenaOpponent(): Promise<void> {
 if (!onlineVersusUnlocked()) { showToast(onlineVersusLockedText()); onlineRenderArenaLocked(); return; }
 const body = document.getElementById('arena-body');
 const seq = ++onlineArenaViewSeq;
+// 2026/12/09 追加(みんなと対戦の体験): 検索の間を作る。経過秒を見せ、
+// キャンセルでき、相手がすぐ決まっても少し待ってからVSへ進む。
+const searchStartedAt = Date.now();
+let searchTimer: number | null = null;
+const stopSearchTimer = () => { if (searchTimer !== null) { window.clearInterval(searchTimer); searchTimer = null; } };
 if (body) {
 body.textContent = '';
-body.append(onlineArenaEl2('p', 'arena-p', '対戦相手を探しています…'));
+const searchPanel = onlineArenaEl2('div', 'arena-searching');
+searchPanel.append(onlineArenaEl2('p', 'arena-searching-title', '相手を探しています…'));
+const searchCount = onlineArenaEl2('p', 'arena-searching-count', '0秒');
+searchPanel.append(searchCount);
+searchPanel.append(onlineArenaEl2('p', 'arena-note', 'ほかのプレイヤーの編成の中から対戦相手を選びます。'));
+const cancelBtn = document.createElement('button');
+cancelBtn.type = 'button';
+cancelBtn.className = 'btn arena-search-cancel';
+cancelBtn.textContent = 'キャンセル';
+cancelBtn.addEventListener('click', () => {
+stopSearchTimer();
+onlineArenaViewSeq++;
+void onlineRenderArenaHome();
+});
+searchPanel.append(cancelBtn);
+body.append(searchPanel);
+searchTimer = window.setInterval(() => {
+if (seq !== onlineArenaViewSeq) { stopSearchTimer(); return; }
+const sec = Math.floor((Date.now() - searchStartedAt) / 1000);
+searchCount.textContent = `${sec}秒`;
+}, 500);
 }
 try {
 const result = await onlineApi('GET', '/api/v1/arena/opponent');
+if (seq !== onlineArenaViewSeq) { stopSearchTimer(); return; }
+const searchWaitMs = 2200 - (Date.now() - searchStartedAt);
+if (searchWaitMs > 0) await new Promise((resolve) => window.setTimeout(resolve, searchWaitMs));
+stopSearchTimer();
 if (seq !== onlineArenaViewSeq) return;
 if (result.status === 409) { showToast('先に編成を登録してください'); void onlineRenderArenaHome(); return; }
 if (result.status === 404) { showToast('対戦相手がまだいません。少し待ってから試してください'); void onlineRenderArenaHome(); return; }
@@ -1304,9 +1384,49 @@ members: members.slice(0, 3),
 };
 onlineRenderArenaVs();
 } catch (err) {
+stopSearchTimer();
 showToast('通信に失敗しました');
 void onlineRenderArenaHome();
 }
+}
+
+let onlineArenaMyRankCache: number | null = null;
+let onlineArenaRankBeforeBattle: number | null = null;
+
+let onlineArenaFirstMoveText = '';
+
+function onlineArenaMyFighters(): any[] {
+return (typeof (window as any).getAllFighters === 'function')
+? (window as any).getAllFighters()
+: ((typeof (window as any).party !== 'undefined') ? (window as any).party : []);
+}
+
+function onlineArenaFighterSpeed(f: any): number {
+if (typeof (window as any).getSpeed === 'function') {
+const v = Number((window as any).getSpeed(f));
+if (Number.isFinite(v)) return v;
+}
+return Number(f?.spd) || 10;
+}
+
+function onlineArenaMemberSpeed(raw: any): number {
+const snap = onlineArenaNormalize(raw);
+const direct = (typeof snap.spd === 'number') ? snap.spd : snap.speed;
+if (typeof direct === 'number' && Number.isFinite(direct)) return direct;
+const types = (window as any).ENEMY_TYPES;
+if (Array.isArray(types)) {
+const t = types.find((x: any) => x && x.name === snap.typeName);
+if (t && typeof t.spd === 'number') return t.spd;
+}
+return 10;
+}
+
+/** 先攻は両編成で一番すばやい者の速さで決まる(行動順と同じ基準) */
+function onlineArenaFirstMove(members: any[]): { mine: boolean; text: string } {
+const myMax = Math.max(0, ...onlineArenaMyFighters().filter((f: any) => (f.hp || 0) > 0).map((f: any) => onlineArenaFighterSpeed(f)));
+const oppMax = Math.max(0, ...members.map((m: any) => onlineArenaMemberSpeed(m)));
+const mine = myMax >= oppMax;
+return { mine, text: mine ? '先攻：あなた' : '先攻：相手' };
 }
 
 function onlineRenderArenaVs(): void {
@@ -1315,13 +1435,24 @@ if (!body || !onlineArenaOpponent) return;
 onlineArenaViewSeq++;
 body.textContent = '';
 const vs = onlineArenaEl2('div', 'arena-vs');
+const firstMove = onlineArenaFirstMove(onlineArenaOpponent.members);
+onlineArenaFirstMoveText = firstMove.text;
+const opponentLevelTotal = onlineArenaOpponent.members.reduce((sum: number, m: any) => sum + (onlineArenaNormalize(m).level || 1), 0);
+const myLevelTotal = onlineArenaMyFighters().reduce((sum: number, f: any) => sum + (Number(f.level) || 1), 0);
 const opponentSide = onlineArenaEl2('section', 'arena-vs-side arena-vs-opponent');
 opponentSide.append(onlineArenaEl2('h3', 'arena-vs-name', `${onlineArenaOpponent.opponentName}の編成`));
+opponentSide.append(onlineArenaEl2('p', 'arena-vs-strength', `編成の強さ：Lv合計 ${opponentLevelTotal}`));
+if (!firstMove.mine) opponentSide.append(onlineArenaEl2('span', 'arena-vs-firstmove', '先攻'));
 opponentSide.append(onlineArenaOpponentCards(onlineArenaOpponent.members));
 vs.append(opponentSide);
-vs.append(onlineArenaEl2('div', 'arena-vs-mark', 'VS'));
+const vsCenter = onlineArenaEl2('div', 'arena-vs-center');
+vsCenter.append(onlineArenaEl2('div', 'arena-vs-mark', 'VS'));
+vsCenter.append(onlineArenaEl2('p', 'arena-vs-firstmove-note', `${firstMove.text}（すばやさで決まります）`));
+vs.append(vsCenter);
 const mySide = onlineArenaEl2('section', 'arena-vs-side arena-vs-mine');
 mySide.append(onlineArenaEl2('h3', 'arena-vs-name', '自分の編成'));
+mySide.append(onlineArenaEl2('p', 'arena-vs-strength', `編成の強さ：Lv合計 ${myLevelTotal}`));
+if (firstMove.mine) mySide.append(onlineArenaEl2('span', 'arena-vs-firstmove', '先攻'));
 if (onlineArenaMeCache) mySide.append(onlineArenaEl2('p', 'arena-note', onlineArenaRecordText(onlineArenaMeCache)));
 mySide.append(onlineArenaMyBattleCards());
 vs.append(mySide);
@@ -1331,7 +1462,10 @@ const fightBtn = document.createElement('button');
 fightBtn.type = 'button';
 fightBtn.className = 'btn arena-main-btn arena-fight-btn';
 fightBtn.textContent = '戦う';
-fightBtn.addEventListener('click', () => onlineBeginArenaBattle());
+fightBtn.addEventListener('click', () => {
+onlineArenaRankBeforeBattle = onlineArenaMyRankCache;
+onlineBeginArenaBattle();
+});
 const backBtn = document.createElement('button');
 backBtn.type = 'button';
 backBtn.className = 'btn';
@@ -1381,6 +1515,27 @@ const islandEl = document.getElementById('island-overlay');
 if (islandEl) islandEl.style.display = 'none';
 showToast(`${onlineArenaOpponentName}の編成と対戦します！`);
 if (typeof (window as any).startBattle === 'function') (window as any).startBattle(seed);
+onlineShowArenaEntrance();
+}
+
+/** 対戦らしい入り: 両編成と先攻を短く見せる(タップで消える) */
+function onlineShowArenaEntrance(): void {
+const overlayEl = document.getElementById('battle-overlay');
+if (!overlayEl) return;
+let el = document.getElementById('arena-entrance');
+if (!el) {
+el = document.createElement('div');
+el.id = 'arena-entrance';
+el.className = 'arena-entrance';
+overlayEl.append(el);
+}
+el.textContent = '';
+el.append(onlineArenaEl2('p', 'arena-entrance-vs', `${onlineArenaOpponentName}の編成　VS　あなたの編成`));
+if (onlineArenaFirstMoveText) el.append(onlineArenaEl2('p', 'arena-entrance-firstmove', onlineArenaFirstMoveText));
+el.style.display = '';
+const hide = () => { if (el) el.style.display = 'none'; };
+el.onclick = hide;
+window.setTimeout(hide, 1600);
 }
 
 /** 互換用: 旧入口からも相手探しへ進める */
@@ -1449,6 +1604,29 @@ panel.append(onlineArenaEl2('p', 'arena-result-record', `勝ち ${report.wins} �
 }
 } else {
 panel.append(onlineArenaEl2('p', 'arena-p', '結果の記録に失敗しました。みんなと対戦の画面で戦績を確認してください。'));
+}
+const rankLine = onlineArenaEl2('p', 'arena-result-rank', '');
+if (report.ok) {
+panel.append(rankLine);
+void (async () => {
+try {
+const rankingResult = await onlineApi('GET', '/api/v1/arena/ranking?limit=20');
+const ranking = rankingResult.body && Array.isArray(rankingResult.body.ranking) ? rankingResult.body.ranking : null;
+if (rankingResult.status !== 200 || !ranking) return;
+const cs = onlineCloud();
+const myId = cs && typeof cs.playerId === 'function' ? String(cs.playerId() || '') : '';
+const myIndex = myId ? ranking.findIndex((r: any) => String(r.playerId || '') === myId) : -1;
+const rankAfter = myIndex >= 0 ? myIndex + 1 : null;
+onlineArenaMyRankCache = rankAfter;
+if (rankAfter !== null && onlineArenaRankBeforeBattle !== null && rankAfter !== onlineArenaRankBeforeBattle) {
+rankLine.textContent = `順位：${onlineArenaRankBeforeBattle}位 → ${rankAfter}位`;
+} else if (rankAfter !== null) {
+rankLine.textContent = `順位：${rankAfter}位`;
+} else {
+rankLine.textContent = `順位は上位${ranking.length}位の外です`;
+}
+} catch (err) { /* 順位が取れなくても結果表示はそのまま */ }
+})();
 }
 panel.append(onlineArenaEl2('p', 'arena-note', '味方のHPとMPは戦闘前に戻っています。'));
 body.append(panel);

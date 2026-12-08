@@ -52,8 +52,10 @@ console.log('\n[1] 分身はボスの必殺技を使わない (第1周QAで修�
   const core = sliceBetween(uiSrc, 'async function performEnemyActionCore', 'async function performBossSummonAlly');
   // 2026/12/04 変更(海賊ステージ作り替え): 確率は種族ごとの mobUltimateChance で差し替え可能に
   // (砲手=範囲攻撃役)。既定は従来どおり0.03で、分身の除外も維持されていることを確認する。
+  // 2026/12/08 変更(夜間監査): ザコ抽選の除外は bodySlam ではなくボス級判定
+  // (canUseBossUltimate。分身除外も内包)になった
   check('ザコの必殺技抽選(既定3%・種族ごとに差し替え可)に、分身の除外がある',
-    /!e\.type\.bodySlam && !\(e as any\)\.isClone && Math\.random\(\) < mobUltimateChance/.test(core)
+    /!canUseBossUltimate\(e\) && !\(e as any\)\.isClone && Math\.random\(\) < mobUltimateChance/.test(core)
     && /mobUltimateChance = .*\?\? 0\.03/.test(core));
   check('分身の生成は今も必殺技・召喚・分身を外している', /bodySlam: false, summonAllyIndices: undefined, canClone: undefined/.test(uiSrc));
   // vm: buildBossClone の中身を実行して確かめる
@@ -184,8 +186,9 @@ console.log('\n[8] 過去の修正の再確認 (dr・ds・dt)');
   check('ふっかつのくすりは対象がいなければ消費しない', /consumables.*\[tier\.key\]\+\+/.test(reviveItem));
   // ボス必殺技×1.3 はボスだけ・メインの1撃だけ
   const enemyUlt = sliceBetween(uiSrc, 'async function performBossUltimateCore', 'function finishRoundBookkeeping');
-  check('敵ボスの必殺技に BOSS_ULTIMATE_DMG_MULT(1.3)が掛かるのは bodySlam の敵だけ',
-    /if \(e\.type\.bodySlam\) \{\s*const ultDmgMult/.test(enemyUlt));
+  // 2026/12/08 変更(夜間監査): ×1.3 の対象は bodySlam ではなくボス級判定になった
+  check('敵ボスの必殺技に BOSS_ULTIMATE_DMG_MULT(1.3)が掛かるのはボス級の敵だけ',
+    /if \(canUseBossUltimate\(e\)\) \{\s*const ultDmgMult/.test(enemyUlt));
   check('BOSS_ULTIMATE_DMG_MULT は 1.3', /const BOSS_ULTIMATE_DMG_MULT = 1\.3/.test(configSrc));
   // 第2形態の発動条件
   const phase2Fn = sliceBetween(effectsSrc, 'function maybeTriggerBossPhase2', 'const ONIGIRI_RAIN_GIANT_SCALE');

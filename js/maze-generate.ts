@@ -2430,6 +2430,8 @@ type ChestLootCategory = 'coin' | 'item' | 'equip' | 'special' | 'furniture';
  *  2026/12/06 (宝箱見直し Phase 4): 特技変更装備3品を投入した。
  *  2026/12/06 (船移動 Phase 4): 船パーツ7品も投入した (kind: 'shipPart'、
  *  定義と所持判定は ship-parts.ts 側。解禁ステージは定義の chestMinStage)。
+ *  2026/12/08 変更: 店売りの基本船パーツ4品も投入した (全11品)。店は
+ *  「買えば確実」、宝箱は「運」。未所持のみ出るため重複はない。
  *  2026/12/06 (装備拡充): 特技変更装備3品 (星5) と効果つき装備5品
  *  (kind: 'effectEquip'、定義は config.ts の EFFECT_EQUIP_DEFS) を投入した。
  *  実際に引けるかどうかは getAvailableChestSpecialEntries が
@@ -2446,6 +2448,10 @@ const CHEST_SPECIAL_POOL: Array<{ key: string; kind?: 'equip' | 'shipPart' | 'ef
   { key: 'manpukuHat', kind: 'effectEquip' },
   { key: 'moistNecklace', kind: 'effectEquip' },
   { key: 'stickyApron', kind: 'effectEquip' },
+  { key: 'figurehead_star', kind: 'shipPart' },
+  { key: 'sail_big', kind: 'shipPart' },
+  { key: 'cannon_bronze', kind: 'shipPart' },
+  { key: 'hull_sturdy', kind: 'shipPart' },
   { key: 'sail_stripe', kind: 'shipPart' },
   { key: 'hull_candy', kind: 'shipPart' },
   { key: 'figurehead_whale', kind: 'shipPart' },
@@ -2500,6 +2506,25 @@ function getAvailableChestSpecialEntries(stageNo: number | null | undefined): Ar
   });
 }
 window.getAvailableChestSpecialEntries = getAvailableChestSpecialEntries;
+
+/**
+ * 2026/12/08 追加: 目玉プールから1品引く。
+ * 出せる船パーツと装備系の両方があるときは、50%で船パーツ枠を引く
+ * (船カスタマイズに触れる機会を増やすため。全品均等だと船パーツは
+ * 解禁・所持状況で3割前後まで薄まる)。片方しか無ければそちらから引く。
+ */
+function pickChestSpecialEntry(
+  available: Array<{ key: string; kind?: 'equip' | 'shipPart' | 'effectEquip' }>,
+): { key: string; kind?: 'equip' | 'shipPart' | 'effectEquip' } | null {
+  if (!Array.isArray(available) || available.length === 0) return null;
+  const shipParts = available.filter(e => e.kind === 'shipPart');
+  const others = available.filter(e => e.kind !== 'shipPart');
+  const pool = shipParts.length && others.length
+    ? (Math.random() < 0.5 ? shipParts : others)
+    : (shipParts.length ? shipParts : others);
+  return pool[Math.floor(Math.random() * pool.length)] ?? null;
+}
+window.pickChestSpecialEntry = pickChestSpecialEntry;
 
 /** 宝箱から出る消耗アイテムの候補。minStage は村のどうぐやの解放段階
  *  (battle-commands.ts の POTION_TIERS / REVIVE_TIERS の unlockStage) に合わせる。 */
@@ -3329,6 +3354,7 @@ function openChest(chest: MazeChest): void {
     let gotItem: any = null;
     let gotConsumableDef: { key: string; name: string; icon: string } | null = null;
     let gotFurnitureDef: { key: string; label: string; icon: string } | null = null;
+    let gotShipPartDef: { name: string; effectLabel?: string } | null = null;
 
     const applyCoinReward = () => {
       // コイン額はレア度で段階化 (ブロンズ10〜30 / 銀40〜80 / 金80〜140)
@@ -3427,13 +3453,14 @@ function openChest(chest: MazeChest): void {
       if (partKey && partDef && typeof (window as any).grantShipPart === 'function'
         && (window as any).grantShipPart(partKey)) {
         bossShipPartGranted = true;
+        gotShipPartDef = partDef;
         lootItems.push({ icon: '⛵', iconHtml: '<span>⛵</span>', label: partDef.name });
         popupEntries.push({
           type: 'story',
           icon: '⛵',
           name: partDef.name,
           badgeClass: 'badge-story',
-          subText: '船パーツ'
+          subText: partDef.effectLabel ? `船パーツ：${partDef.effectLabel}` : '船パーツ'
         });
         showcaseIcon = '⛵';
         showcaseName = partDef.name;
@@ -3507,7 +3534,7 @@ function openChest(chest: MazeChest): void {
       // 出せる項目 (未所持・加入後ステージ) から1つ引いて渡す。
       // 2026/12/06 追加(船移動 Phase 4): 目玉には船パーツも混ざる (kind: 'shipPart')。
       const available = getAvailableChestSpecialEntries(currentStageNo);
-      const entry = available.length ? available[Math.floor(Math.random() * available.length)] : null;
+      const entry = pickChestSpecialEntry(available);
       let specialShipPartGranted = false;
       if (entry && entry.kind === 'shipPart') {
         const partDef = typeof (window as any).getShipPartDef === 'function'
@@ -3515,13 +3542,14 @@ function openChest(chest: MazeChest): void {
         if (partDef && typeof (window as any).grantShipPart === 'function'
           && (window as any).grantShipPart(entry.key)) {
           specialShipPartGranted = true;
+          gotShipPartDef = partDef;
           lootItems.push({ icon: '⛵', iconHtml: '<span>⛵</span>', label: partDef.name });
           popupEntries.push({
             type: 'story',
             icon: '⛵',
             name: partDef.name,
             badgeClass: 'badge-story',
-            subText: '船パーツ'
+            subText: partDef.effectLabel ? `船パーツ：${partDef.effectLabel}` : '船パーツ'
           });
           showcaseIcon = '⛵';
           showcaseName = partDef.name;
@@ -3663,6 +3691,12 @@ function openChest(chest: MazeChest): void {
         chestDialogueLines.push({
           name: '宝箱',
           text: `だいじなもの「${gotItem.name}」を手に入れた！`
+        });
+      }
+      if (gotShipPartDef) {
+        chestDialogueLines.push({
+          name: '宝箱',
+          text: `船パーツ「${gotShipPartDef.name}」を手に入れた！${gotShipPartDef.effectLabel ? '\n' + gotShipPartDef.effectLabel : ''}\nムキムキマンのところで付け替えできるよ`
         });
       }
 

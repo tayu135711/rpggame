@@ -89,11 +89,12 @@ check('金の目玉プールには特技変更装備3品が入った (Phase 4)',
   Array.isArray(specialPool)
   && ['bravePendant', 'bigGameHook', 'matchingRibbon'].every(k => specialPool.some(e => e.key === k)),
   JSON.stringify(specialPool));
-check('金の目玉プールには船パーツ7品も入った (船移動 Phase 4)',
+check('金の目玉プールには船パーツ11品も入った (船移動 Phase 4 + 基本4品)',
   // 2026/12/06 変更(装備拡充): 特技変更3品+効果つき5品が加わり全18品になった
-  Array.isArray(specialPool) && specialPool.length === 18
-  && specialPool.filter(e => e.kind === 'shipPart').length === 7
-  && ['sail_stripe', 'hull_candy', 'figurehead_whale', 'cannon_silver', 'figurehead_moon', 'hull_gold', 'cannon_gold']
+  // 2026/12/08 変更: 店売りの基本船パーツ4品が加わり全22品・船パーツ11品になった
+  Array.isArray(specialPool) && specialPool.length === 22
+  && specialPool.filter(e => e.kind === 'shipPart').length === 11
+  && ['figurehead_star', 'sail_big', 'cannon_bronze', 'hull_sturdy', 'sail_stripe', 'hull_candy', 'figurehead_whale', 'cannon_silver', 'figurehead_moon', 'hull_gold', 'cannon_gold']
     .every(k => specialPool.some(e => e.key === k && e.kind === 'shipPart')),
   JSON.stringify(specialPool));
 check('金の目玉プールには効果つき装備5品も入った (装備拡充)',
@@ -175,6 +176,37 @@ const categoryFn = loadActualFunction('js/maze-generate.ts', 'rollChestLootCateg
     currentStageNo: 5,
   }).invoke;
   check('金: 目玉帯+出せる項目なし → equip に合流', categoryNoSpecial('gold') === 'equip');
+}
+
+console.log('\n[loot-chests] 目玉の二段抽選 (船パーツ枠50%)');
+{
+  // 2026/12/08 追加: 船パーツと装備系の両方があるときは50%で船パーツ枠を引く
+  const pickFn = loadActualFunction('js/maze-generate.ts', 'pickChestSpecialEntry', {
+    Math: fakeMath,
+  }).invoke;
+  const mixed = [
+    { key: 'sail_big', kind: 'shipPart' },
+    { key: 'bravePendant' },
+    { key: 'cheerMantle', kind: 'effectEquip' },
+  ];
+  randFn = Math.random;
+  let shipCount = 0;
+  const N = 4000;
+  for (let i = 0; i < N; i++) {
+    const e = pickFn(mixed);
+    if (e && e.kind === 'shipPart') shipCount++;
+  }
+  check('船パーツと装備系が両方あると約50%で船パーツ', Math.abs(shipCount / N - 0.5) < 0.06, String(shipCount));
+  check('船パーツだけなら必ず船パーツ',
+    pickFn([{ key: 'sail_big', kind: 'shipPart' }]).key === 'sail_big');
+  check('装備系だけなら必ず装備系',
+    pickFn([{ key: 'bravePendant' }]).key === 'bravePendant');
+  check('空なら null', pickFn([]) === null && pickFn(null) === null);
+  randFn = () => 0.10;
+  check('乱数が船パーツ帯なら船パーツ', pickFn(mixed).kind === 'shipPart');
+  randFn = () => 0.90;
+  check('乱数が装備帯なら装備系', pickFn(mixed).kind !== 'shipPart');
+  randFn = Math.random;
 }
 
 console.log('\n[loot-chests] 消耗アイテム (銀は回復薬寄り)');

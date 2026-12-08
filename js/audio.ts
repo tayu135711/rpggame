@@ -390,9 +390,8 @@ const SFX: Record<string, (...args: any[]) => void> = {
   // 2026/12/08 変更: ボス・トレーナーの声もタケオのボイスと同じ仕組みに乗せる。
   // ボイス設定(オン/オフ・音量)に連動し、再生中はBGMを下げる(ダッキング)。
   voice(name: string) {
-    const w = window as any;
-    if (typeof w.isTakeoVoiceEnabled === 'function' && !w.isTakeoVoiceEnabled()) return;
-    const vol = typeof w.getVoiceVolume === 'function' ? w.getVoiceVolume() : 0.9;
+    if (typeof window.isTakeoVoiceEnabled === 'function' && !window.isTakeoVoiceEnabled()) return;
+    const vol = typeof window.getVoiceVolume === 'function' ? window.getVoiceVolume() : 0.9;
     const token = ++voiceDuckToken;
     const played = playSample(name, 0.85, 0, 0, {
       absoluteGain: 0.85 * vol,

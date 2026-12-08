@@ -1562,11 +1562,14 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
   } else if (typeRef.ultimateEffect === 'lifesteal') {
     const stealPct = (typeRef.lifestealPct as number) || 0.5;
     const healAmt = Math.max(1, Math.round(totalDmg * stealPct));
+    const hpBeforeHeal = fighter.hp;
     fighter.hp = Math.min(fighter.maxHp, fighter.hp + healAmt);
+    // 2026/12/08 修正(夜間監査): HP上限で削られた分を除き、実際に回復した分を表示する
+    const actualHeal = fighter.hp - hpBeforeHeal;
     // 2026/12/02 追加(技ログ): 吸収による回復を数える。OFFなら何もしない。
-    if (typeof window !== 'undefined' && typeof window.skillLogRecordHeal === 'function') window.skillLogRecordHeal(fighter.name, fighter.name, healAmt, { skill: moveName });
+    if (typeof window !== 'undefined' && typeof window.skillLogRecordHeal === 'function') window.skillLogRecordHeal(fighter.name, fighter.name, actualHeal, { skill: moveName });
     updateAllyHpList();
-    log(`<span style="color:var(--defend);">${escapeHtml(fighter.name)}は 力を吸いとり ${healAmt} かいふくした！</span>`);
+    log(`<span style="color:var(--defend);">${escapeHtml(fighter.name)}は 力を吸いとり ${actualHeal} かいふくした！</span>`);
   } else if (typeRef.ultimateEffect === 'guardUp') {
     // 2026/12/02 追加(技ログ): 自己防御バフの上書き(前の倍率→新しい倍率)を数える。OFFなら何もしない。
     if (typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') window.skillLogBuffApplied(fighter.name, moveName, 'def', fighter.defBuffMult, (typeRef.selfDefBuffMult as number) || 0.6, (typeRef.selfBuffTurns as number) || 3);
@@ -1757,10 +1760,22 @@ async function executeSingleAttackCore(fighter: Fighter, element: string | null,
     if (typeof window.triggerAttackMotion === 'function') window.triggerAttackMotion(model, { x: 0, z: -1 }, 'normal', { element: null, targetMesh: targetMesh });
     await wait(followUpTiming.strikeDelayMs);
     if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
-    e.hp -= dmg;
-    logDamage(e.type.name, dmg);
+    // 2026/12/08 修正(夜間監査): 追撃は1撃目のダメージ(会心込み)を非会心表示で
+    // 再利用していたため、本撃と同じ計算で再抽選する(会心も引き直す)
+    let followDmg = Math.max(1, Math.round(fighter.atk + Math.random() * 5));
+    if ((fighter.atkDebuffTurns || 0) > 0) followDmg = Math.round(followDmg * (fighter.atkDebuffMult ?? 1));
+    if ((fighter.atkBuffTurns || 0) > 0) followDmg = Math.round(followDmg * (fighter.atkBuffMult ?? 1));
+    if ((fighter.angerTurns || 0) > 0) followDmg = Math.round(followDmg * (fighter.angerAtkMult ?? 1.3));
+    if (typeof window.getFreshnessAtkMult === 'function') followDmg = Math.round(followDmg * window.getFreshnessAtkMult(fighter));
+    if (typeof window.getPartyFormationBonusMult === 'function') followDmg = Math.round(followDmg * window.getPartyFormationBonusMult(fighter));
+    followDmg = Math.round(followDmg * affinity);
+    const followCrit = Math.random() < fighterCritChance(fighter);
+    if (followCrit) followDmg = Math.round(followDmg * 1.7);
+    if ((e.defBuffTurns || 0) > 0) followDmg = Math.round(followDmg * (e.defBuffMult ?? 1));
+    e.hp -= followDmg;
+    logDamage(e.type.name, followDmg, followCrit);
     if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(targetMesh, { sourceMesh: model });
-    if (typeof window.showDamagePopup === 'function') window.showDamagePopup(dmg, false, false, 'enemy');
+    if (typeof window.showDamagePopup === 'function') window.showDamagePopup(followDmg, false, false, 'enemy', followCrit);
     updateHpBar();
     // 2026/12/06 追加(装備拡充): 追撃でも攻撃時デバフ装備の判定を行う
     if (typeof window.maybeApplyEquipDebuffOnHit === 'function') window.maybeApplyEquipDebuffOnHit(fighter, e);
@@ -2592,7 +2607,8 @@ async function executeCapture(isInsuranceRetry: boolean = false, lockedTarget: B
     if (typeof saveGame === 'function') saveGame(false);
   }
   const bossCatchPenalty = typeof window.BOSS_CATCH_PENALTY === 'number' ? window.BOSS_CATCH_PENALTY : 0.4;
-  if (e.isBoss) chance = Math.min(0.5, chance * bossCatchPenalty);
+  // 2026/12/08 修正(夜間監査): 衛兵隊長(isGuardBoss)にもボス捕獲補正を掛ける
+  if (e.isBoss || (e as any).isGuardBoss || (e as any).isExBoss) chance = Math.min(0.5, chance * bossCatchPenalty);
   // 2026-12-02 変更(お弁当箱の捕獲演出): 結果は先に決めておき、演出で見せる。
   // 白いフラッシュだけだった投げの瞬間を、お弁当箱が飛んで敵が入る演出にした。
   const caught = Math.random() < chance;

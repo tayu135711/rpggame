@@ -2812,13 +2812,26 @@ const BOSS_CLONE_MAX = 2;
  * 2026/12/03 追加(dw): ボス必殺技の「ため」抽選。ボスのターンの終わりに呼ぶ。
  * 必殺技は即時抽選ではなく、前ターンの終わりにためて次ターン確定で使う。
  * ため確率 = BOSS_ULTIMATE_CHANCE(0.18)。HP50%以下なら 0.25。
- * クールダウン中・すでにため済み・ボス級(bodySlam)でない敵はためない。
+ * クールダウン中・すでにため済み・ボス級でない敵はためない。
  * ためが成功したら e.ultimateCharged を立て、ログと溜めの光で予告する。
  * 通常攻撃・属性とくぎ・のしかかりで終わったターンだけ呼ぶこと
  * (召喚・必殺技・分身・スタン・バインド・にらむ・混乱で終わったターンは呼ばない)。
  */
+// 2026/12/08 追加(夜間監査): 「ボス級」の判定を1か所に寄せる。
+// 従来は bodySlam が必殺技ゲートを兼ねていたため、bodySlam のザコがため必殺技+1.3倍を
+// 使い、必殺技持ちのボス級がため抽選に入らない逆転が起きていた。
+function isBossGradeEnemy(e: BattleEnemy): boolean {
+  return !!(e && (e.isBoss || (e as any).isGuardBoss || (e as any).isExBoss));
+}
+function canUseBossUltimate(e: BattleEnemy): boolean {
+  if (!e || !e.type || (e as any).isClone) return false;
+  return isBossGradeEnemy(e) || !!(e.type.ultimateEffect && (e.type as any).captureRarityTier);
+}
+(window as any).isBossGradeEnemy = isBossGradeEnemy;
+(window as any).canUseBossUltimate = canUseBossUltimate;
+
 function maybeChargeBossUltimate(e: BattleEnemy): void {
-  if (!battleState || !e || e.hp <= 0 || !e.type || !e.type.bodySlam) return;
+  if (!battleState || !e || e.hp <= 0 || !canUseBossUltimate(e)) return;
   if ((e.ultimateCooldown || 0) > 0) return;
   if (e.ultimateCharged) return;
   const hpRatio = (e.maxHp > 0) ? e.hp / e.maxHp : 1;
@@ -2961,7 +2974,7 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
   // 2026/12/04 変更(海賊ステージ作り替え): 確率は種族ごとの mobUltimateChance で上書きできる
   // (カビみかん砲手=範囲攻撃役 0.22)。未設定のザコは従来どおり0.03。ダメージ式は共通。
   const mobUltimateChance = ((e.type as any).mobUltimateChance as number) ?? 0.03;
-  if (!e.type.bodySlam && !(e as any).isClone && Math.random() < mobUltimateChance) {
+  if (!canUseBossUltimate(e) && !(e as any).isClone && Math.random() < mobUltimateChance) {
     await performBossUltimate(e);
     return;
   }
@@ -3002,7 +3015,9 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
   const isAngry = (e.angerTurns || 0) > 0;
   // 2026/12/03 修正(dw): HP50%以下のボスは属性とくぎの確率が 0.20→0.25 に上がる(ザコの 0.3 は変えない)。
   const hpRatio = (e.maxHp > 0) ? e.hp / e.maxHp : 1;
-  const skillChance = (e.isBoss && e.maxHp >= 300)
+  // 2026/12/08 修正(夜間監査): maxHp>=300 の閾値でステージ1ボス(HP231)がザコ率に
+  // なっていたため、ボス級判定に寄せる(衛兵隊長もボス率になる)
+  const skillChance = isBossGradeEnemy(e)
     ? (hpRatio <= 0.5 ? BOSS_SKILL_CHANCE_LOW_HP : BOSS_SKILL_CHANCE) : 0.3;
   let skill = (!isAngry && Math.random() < skillChance && window.ELEMENT_SKILLS && e.type)
     ? window.ELEMENT_SKILLS[enemyElement] : null;
@@ -3731,8 +3746,12 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
     let dmg = Math.max(1, Math.round((e.type.atk || 5) * enemyAtkMult * (0.9 + Math.random() * 0.3)));
     // 2026/12/03 追加(dw): 敵ボスの必殺技は1人あたり 1.3倍(BOSS_ULTIMATE_DMG_MULT)。
     // メインの1撃だけに掛け、doubleStrike の追撃には掛けない。ザコの必殺技(0.03)には掛けない。
-    if (e.type.bodySlam) {
-      const ultDmgMult = (typeof window.BOSS_ULTIMATE_DMG_MULT === 'number') ? window.BOSS_ULTIMATE_DMG_MULT : 1.3;
+    // 2026/12/08 修正(夜間監査): 判定を bodySlam からボス級判定へ寄せ、種族ごとの
+    // ultimateMult(冷凍庫の番人=2.0)が未配線だったため総倍率として使う。
+    if (canUseBossUltimate(e)) {
+      const ultDmgMult = (typeof (e.type as any).ultimateMult === 'number')
+        ? (e.type as any).ultimateMult
+        : ((typeof window.BOSS_ULTIMATE_DMG_MULT === 'number') ? window.BOSS_ULTIMATE_DMG_MULT : 1.3);
       dmg = Math.round(dmg * ultDmgMult);
     }
     if ((e.atkDebuffTurns || 0) > 0) dmg = Math.round(dmg * (e.atkDebuffMult ?? 1));
@@ -3789,7 +3808,8 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
     }
 
     let clothesGuard = false;
-    if (target.equips && target.equips['服'] && target.equips['服'].rarity === 5
+    // 2026/12/08 修正(夜間監査): trueDamage は★5服のガードも貫通する(ぼうぎょ等と統一)
+    if (e.type.ultimateEffect !== 'trueDamage' && target.equips && target.equips['服'] && target.equips['服'].rarity === 5
         && Math.random() < 0.15) {
       const before = dmg;
       dmg = Math.max(1, Math.round(dmg * 0.5));
@@ -3936,9 +3956,12 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
     // 2026/09/08 追加: 与えたダメージの一部を自分のHPに変換して回復
     const stealPct = (e.type.lifestealPct as number) || 0.5;
     const healAmt = Math.max(1, Math.round(totalDmg * stealPct));
+    const hpBeforeHeal = e.hp;
     e.hp = Math.min(e.maxHp, e.hp + healAmt);
+    // 2026/12/08 修正(夜間監査): HP上限で削られた分を除き、実際に回復した分を表示する
+    const actualHeal = e.hp - hpBeforeHeal;
     updateHpBar();
-    log(`<span style="color:var(--defend);">${e.type.name}は 力を吸いとり ${healAmt} かいふくした！</span>`);
+    log(`<span style="color:var(--defend);">${e.type.name}は 力を吸いとり ${actualHeal} かいふくした！</span>`);
   } else if (e.type.ultimateEffect === 'trueDamage') {
     if (survivors.length > 0) log(`<span style="color:var(--dark);">ぼうぎょを ものともせず、力づくで 押しつぶした！</span>`);
   } else if (e.type.ultimateEffect === 'guardUp') {
@@ -4071,10 +4094,13 @@ function finishRoundBookkeeping(): void {
       if ((f as any).rotting) return;
       if ((f.dotTurns || 0) > 0 && f.hp > 0) {
         const dotDmg = Math.max(1, Math.round(f.maxHp * (f.dotPctPerTurn || 0.06)));
+        const hpBeforeDot = f.hp;
         f.hp = Math.max(1, f.hp - dotDmg);
+        // 2026/12/08 修正(夜間監査): HPは1で止まるため、実際に減った分を表示する
+        const actualDotDmg = hpBeforeDot - f.hp;
         // 2026/12/02 追加(技ログ): 味方の継続ダメージを数える。OFFなら何もしない。
-        if (typeof window !== 'undefined' && typeof window.skillLogDotDamage === 'function') window.skillLogDotDamage(f.name, dotDmg, f.dotLabel || 'どく', false);
-        log(`<span style="color:var(${f.dotColorVar || '--defend'});">${escapeHtml(f.name)}は 「${f.dotLabel || 'どく'}」で ${dotDmg} のダメージを うけた！</span>`);
+        if (typeof window !== 'undefined' && typeof window.skillLogDotDamage === 'function') window.skillLogDotDamage(f.name, actualDotDmg, f.dotLabel || 'どく', false);
+        log(`<span style="color:var(${f.dotColorVar || '--defend'});">${escapeHtml(f.name)}は 「${f.dotLabel || 'どく'}」で ${actualDotDmg} のダメージを うけた！</span>`);
         f.dotTurns = (f.dotTurns || 0) - 1;
         if (f.dotTurns <= 0) { f.dotPctPerTurn = 0; f.dotLabel = undefined; }
       }
@@ -4106,10 +4132,12 @@ function finishRoundBookkeeping(): void {
   battleState.enemies.slice().forEach((e: BattleEnemy) => {
     if ((e.dotTurns || 0) > 0 && e.hp > 0) {
       const dotDmg = Math.max(1, Math.round(e.maxHp * (e.dotPctPerTurn || 0.06)));
+      const hpBeforeDot = e.hp;
       e.hp = Math.max(0, e.hp - dotDmg);
+      const actualDotDmg = hpBeforeDot - e.hp;
       // 2026/12/02 追加(技ログ): 敵への継続ダメージを数える。OFFなら何もしない。
-      if (typeof window !== 'undefined' && typeof window.skillLogDotDamage === 'function') window.skillLogDotDamage(e.type.name, dotDmg, e.dotLabel || 'どく', true);
-      log(`<span style="color:var(${e.dotColorVar || '--defend'});">${e.type.name}は 「${e.dotLabel || 'どく'}」で ${dotDmg} のダメージを うけた！</span>`);
+      if (typeof window !== 'undefined' && typeof window.skillLogDotDamage === 'function') window.skillLogDotDamage(e.type.name, actualDotDmg, e.dotLabel || 'どく', true);
+      log(`<span style="color:var(${e.dotColorVar || '--defend'});">${e.type.name}は 「${e.dotLabel || 'どく'}」で ${actualDotDmg} のダメージを うけた！</span>`);
       e.dotTurns = (e.dotTurns || 0) - 1;
       if (e.dotTurns <= 0) { e.dotPctPerTurn = 0; e.dotLabel = undefined; }
       if (e.hp <= 0) {

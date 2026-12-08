@@ -1086,6 +1086,7 @@ function playAllyDrawBirthReveal(fighter: Fighter, onDone: () => void): void {
   const iconEl    = document.getElementById('ally-draw-reveal-icon') as HTMLImageElement | null;
   const nameEl    = document.getElementById('ally-draw-reveal-name');
   const elementEl = document.getElementById('ally-draw-reveal-element');
+  const skillEl = document.getElementById('ally-draw-reveal-skill');
   if (!revealEl || !burstEl || !iconEl) { onDone(); return; }
 
   if (formEl) formEl.style.display = 'none';
@@ -1100,6 +1101,11 @@ function playAllyDrawBirthReveal(fighter: Fighter, onDone: () => void): void {
   if (elementEl) {
     elementEl.textContent = (element && typeof ELEMENT_NAMES !== 'undefined')
       ? `属性：${ELEMENT_NAMES[element]}` : '';
+  }
+  if (skillEl) {
+    const skill = fighter.typeRef && fighter.typeRef.skillProfile;
+    skillEl.textContent = skill && skill.name
+      ? `とくぎ「${skill.name}」${skill.desc ? ' ' + skill.desc : ''}` : '';
   }
   const glowHex = (element && typeof ELEMENT_COLORS !== 'undefined') ? ELEMENT_COLORS[element] : '#ffe066';
   revealEl.style.setProperty('--ally-draw-glow-color', glowHex);
@@ -1118,7 +1124,7 @@ function playAllyDrawBirthReveal(fighter: Fighter, onDone: () => void): void {
     revealEl.classList.remove('show');
     if (formEl) formEl.style.display = ''; // 次にこのイベントを開いた時のために戻す
     onDone();
-  }, 2000);
+  }, 2800);
 }
 
 // 2026/12/08 追加(フェーズ5): お絵かき味方のAI説明。絵を見て名前・技名・性格を考える。

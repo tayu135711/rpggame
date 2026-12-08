@@ -482,8 +482,9 @@ console.log('--- デコレの全種類判定 ---');
     check('自由配置で置いた種類は持っている', run({}, {}, [{ itemKey: 'ヤシの木' }]) === true);
     check('どこにも無い種類は持っていない', run({}, {}, []) === false);
   }
-  check('全種類集めたの判定が hasDecorationKind を使う',
-    decorSrc.includes('DECORATION_ITEM_DEFS.every(def => hasDecorationKind(def.key))'));
+  check('全種類集めたの判定が hasDecorationKind を使う(2026/12/08: 黄金の図鑑台は対象外の collectibleDefs 経由)',
+    decorSrc.includes('collectibleDefs.every(def => hasDecorationKind(def.key))')
+    && decorSrc.includes("DECORATION_ITEM_DEFS.filter(def => def.source !== 'dex')"));
   check('報酬の重複チェックも hasDecorationKind を使う',
     decorSrc.includes('hasDecorationKind') && decorSrc.indexOf('hasDecorationKind', decorSrc.indexOf('grantDecorationRewardIfDue')) >= 0);
 }

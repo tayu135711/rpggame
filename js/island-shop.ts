@@ -761,6 +761,8 @@ function buyDecorationItem(itemKey: string): void {
   if (typeof decorationInventory === 'undefined') return;
   const itemDef = DECORATION_ITEM_DEFS.find((d: any) => d.key === itemKey);
   if (!itemDef) return;
+  // 2026/12/08 追加(全図鑑達成報酬): どうぐやで売るのは source='shop' だけ(黄金の図鑑台などを買えなくする)
+  if (itemDef.source && itemDef.source !== 'shop') return;
   // 2026/12/03 変更(cz): 値段は種類ごと(既存7種は30コインのまま、新家具は50〜100コイン)
   const price = (typeof itemDef.price === 'number' && itemDef.price > 0) ? itemDef.price : DECORATION_ITEM_PRICE;
   if (coins < price) {

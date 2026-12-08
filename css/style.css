@@ -15565,6 +15565,13 @@ body.field-ui-blocked #hud {
 .arena-result-rank { font-size: var(--fs-sm); font-weight: 950; color: var(--plum); margin: 4px 0; }
 .arena-timer-chip { position: absolute; top: 4px; right: 10px; padding: 3px 10px; background: rgba(20,15,20,0.82); border: 2px solid rgba(255,255,255,0.25); border-radius: 999px; color: var(--white); font-size: var(--fs-xs); font-weight: 950; pointer-events: none; z-index: 5; }
 .arena-timer-chip.warning { border-color: var(--gold); color: var(--gold); }
+.arena-vs-center { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; }
+.arena-vs-strength { font-size: var(--fs-xs); font-weight: 950; color: var(--plum); margin: 2px 0 4px; }
+.arena-vs-firstmove { display: inline-block; padding: 1px 8px; border: 1.5px solid var(--ink); border-radius: 999px; background: var(--gold); font-size: var(--fs-xs); font-weight: 950; margin-bottom: 4px; }
+.arena-vs-firstmove-note { font-size: var(--fs-xs); font-weight: 700; margin: 0; text-align: center; }
+.arena-entrance { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; background: rgba(20,15,20,0.55); z-index: 6; cursor: pointer; }
+.arena-entrance-vs { font-size: var(--fs-lg); font-weight: 950; color: var(--white); margin: 0; text-shadow: 2px 2px 0 var(--ink); }
+.arena-entrance-firstmove { font-size: var(--fs-sm); font-weight: 950; color: var(--gold); margin: 0; }
 
 /* 編成カード */
 .arena-fighter-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }

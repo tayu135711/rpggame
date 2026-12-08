@@ -738,13 +738,16 @@ function coopRenderLobby(): void {
     const codeInput = document.createElement('input');
     codeInput.type = 'text';
     codeInput.placeholder = '部屋コード（6文字）';
-    codeInput.maxLength = 8;
+    codeInput.maxLength = 6;
     codeInput.style.cssText = 'font-size:16px;padding:8px;text-transform:uppercase;';
     body.append(coopBtn('部屋を作る', () => coopCreateRoom()));
     body.append(codeInput);
     body.append(coopBtn('参加する', () => {
       const code = codeInput.value.trim().toUpperCase();
-      if (code.length < 4) { showToast('部屋コードを入力してください'); return; }
+      if (!/^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4,6}$/.test(code)) {
+        showToast('部屋コードは英大文字と数字の6文字で入力してください');
+        return;
+      }
       coopJoinRoom(code);
     }));
     body.append(coopBtn('1人で挑戦', () => coopStartSolo()));
@@ -857,10 +860,18 @@ function coopJoinRoom(code: string): void {
   const ws = new WebSocket(coopWsUrl(code));
   session.ws = ws;
   ws.addEventListener('message', (event) => coopOnMessage(event.data));
-  ws.addEventListener('close', () => {
-    if (coopSession === session && !session.started) {
-      showToast('部屋への接続が切れました');
+  ws.addEventListener('close', (event) => {
+    if (coopSession !== session || session.started) return;
+    if (!session.myId) {
+      // 入室前に切れた: 理由を表示して入口へ戻す
+      coopSession = null;
+      showToast(event.code === 1007 ? '部屋コードが正しくありません。'
+        : event.code === 1008 ? 'その部屋は満員です。'
+        : '部屋への接続が切れました');
+      coopRenderLobby();
+      return;
     }
+    showToast('部屋への接続が切れました');
   });
   ws.addEventListener('error', () => showToast('接続に失敗しました'));
   coopRenderLobby();

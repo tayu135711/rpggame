@@ -156,7 +156,7 @@ check('BOSS_ULTIMATE_DMG_MULT = 1.3', /const BOSS_ULTIMATE_DMG_MULT = 1\.3;/.tes
 check('BOSS_ULTIMATE_DMG_MULT を window に公開', /window.*BOSS_ULTIMATE_DMG_MULT = BOSS_ULTIMATE_DMG_MULT/.test(configSrc));
 check('おにぎりロードの ultimateDmgMult は 1.7(合計 1.3×1.7=2.21)', entryNum('おにぎりロード', 'ultimateDmgMult') === 1.7);
 check('必殺技のメインの1撃に ×1.3 を掛ける(ボス級だけ)',
-  /if \(e\.type\.bodySlam\) \{\s*\n\s*const ultDmgMult/.test(uiSrc));
+  /if \(canUseBossUltimate\(e\)\) \{\s*\n\s*const ultDmgMult/.test(uiSrc));
 const doubleStrikeBranch = uiSrc.slice(
   uiSrc.indexOf("} else if (e.type.ultimateEffect === 'doubleStrike') {"),
   uiSrc.indexOf("} else if (e.type.ultimateEffect === 'bind') {"));

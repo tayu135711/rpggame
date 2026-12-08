@@ -948,8 +948,9 @@ function coopOnRelay(from: string, data: any): void {
       }
       break;
     case 'ready':
-      s.readyFighters[from] = Array.isArray(data.fighters) ? data.fighters : [];
-      s.readyAvailable[from] = typeof data.available === 'number' ? data.available : s.readyFighters[from].length;
+      const readyList = Array.isArray(data.fighters) ? data.fighters : [];
+      s.readyFighters[from] = readyList;
+      s.readyAvailable[from] = typeof data.available === 'number' ? data.available : readyList.length;
       if (data.displayName) s.displayNames[from] = String(data.displayName);
       if (!s.started) coopRenderLobby();
       break;

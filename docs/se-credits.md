@@ -51,7 +51,7 @@
 | audio/se/punch_light1.bin / punch_light2.bin | 軽いパンチ1.mp3 / 軽いパンチ2.mp3 | 軽い命中音（2種を回す） |
 | audio/se/punch_heavy2.bin | 重いパンチ2.mp3 | 中くらいの命中音 |
 | audio/se/punch_heavy1.bin / punch_heavy3.bin | 重いパンチ1.mp3 / 重いパンチ3.mp3 | 重い命中音・大きな一撃・会心 |
-| audio/se/punch_robot.bin | ロボットを殴る1.mp3 | 予備（金属質の敵向け、未割り当て） |
+| audio/se/punch_robot.bin | ロボットを殴る1.mp3 | 缶づめ兵など金属っぽい敵への打撃 (hitMetal、2026/12/08 割り当て) |
 | audio/se/shield.bin | 盾で防御.mp3 | ぼうぎょ音 |
 | audio/se/heal_magic.bin | 回復魔法2.mp3 | 回復音 |
 | audio/se/gauge_heal.bin | ゲージ回復1.mp3 | MP回復音 |
@@ -71,13 +71,13 @@
 | audio/se/v_oldman_taunt.bin | 「年寄りだと甘く見たな？」.mp3 | 菌王・最終形態のセリフ（文字も合わせた） |
 | audio/se/v_troublesome.bin | 「こいつは厄介そうじゃな」.mp3 | 菌王がHP半分を切ったとき |
 | audio/se/v_oldman_defeat.bin | 「不覚をとったわい…」.mp3 | 菌王の敗北（文字も合わせた） |
-| audio/se/v_villain.bin | 「ヒッヒッヒ、死ぬがよい！」.mp3 | カビカビ船長の登場・総動員 |
-| audio/se/v_dodge.bin | 「よけてみせい！」.mp3 | ボスの必殺技のため中 |
-| audio/se/v_defeat.bin | 「負けました…」.mp3 | トレーナーの敗北 |
+| audio/se/v_villain.bin | 「ヒッヒッヒ、死ぬがよい！」.mp3 | のこりび菌王の必殺技のため中 (2026/12/08 再割り当て: 魔女っぽい声は最終決戦へ) |
+| audio/se/v_dodge.bin | 「よけてみせい！」.mp3 | 菌王以外のボスの必殺技のため中 |
+| audio/se/v_defeat.bin | 「負けました…」.mp3 | 男性トレーナーの敗北 (女性は下2つと交替) |
 | audio/se/v_trainer_win.bin | 「まだまだ、未熟ということか…」.mp3 | トレーナーに負けたとき |
 | audio/se/v_boss_defeat.bin | 「くっ、こんなはずでは……」.mp3 | ボスの敗北（汎用） |
-| audio/se/v_frustrated.bin | 「きーー！くやしーーー！」.mp3 | バースデーケーキ王の敗北 |
-| audio/se/v_lady_defeat.bin | 「私もまだまだね…」.mp3 | マロンライダーの敗北 |
+| audio/se/v_frustrated.bin | 「きーー！くやしーーー！」.mp3 | 女性トレーナーの敗北 (2026/12/08 再割り当て: 人の声はトレーナーへ) |
+| audio/se/v_lady_defeat.bin | 「私もまだまだね…」.mp3 | 女性トレーナーの敗北 (同上) |
 | audio/se/v_pirate_defeat.bin | 「ちくしょー、覚えてろよぉ！」.mp3 | カビカビ船長の敗北 |
 | audio/se/v_greet_boy.bin / v_greet_boy2.bin | 「よろしく頼むぞ」.mp3 / 「よろしく頼む」.mp3 | トレーナー戦の開始あいさつ（男の子） |
 | audio/se/v_greet_girl.bin / v_greet_girl2.bin | 「よろしくお願いしますわ」.mp3 / 「よろしくお願いね」.mp3 | トレーナー戦の開始あいさつ（女の子） |

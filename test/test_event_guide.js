@@ -58,7 +58,7 @@ console.log('\n[1] きょうのイベント案内カードの内容');
   const run = (expr) => vm.runInContext(expr, sandbox);
   const entries = (date, unlocked) => run(`getEventGuideEntries('${date}', ${JSON.stringify(unlocked)})`);
   const byNo = (list, no) => list.find((e) => e.stageNo === no);
-  const ALL = [101, 102, 103, 104];
+  const ALL = [101, 102, 103, 104, 105];
 
   // 月曜 (2026-12-07): 101だけ開く
   let list = entries('2026-12-07', ALL);
@@ -74,7 +74,7 @@ console.log('\n[1] きょうのイベント案内カードの内容');
 
   // 日曜 (2026-12-06): 全部開く
   list = entries('2026-12-06', ALL);
-  check('日曜: 4件すべて開いている', list.every((e) => e.state === 'open'));
+  check('日曜: 5件すべて開いている', list.every((e) => e.state === 'open'));
   check('日曜: ラベルに日曜の全開放が入る', byNo(list, 104).stateLabel.includes('日曜は全部開く'));
 
   // 未解放: 解放ヒント付きの locked になる
@@ -95,8 +95,8 @@ console.log('\n[1] きょうのイベント案内カードの内容');
 
   // 中身の健全性: 名前・目的・場所がそろい、オアシス・影・船バトルに触れない
   list = entries('2026-12-06', ALL);
-  check('4件とも名前・目的・場所が入っている',
-    list.length === 4 && list.every((e) => e.name.length > 0 && e.objective.length > 0 && e.place.length > 0 && e.icon.length > 0));
+  check('5件とも名前・目的・場所が入っている',
+    list.length === 5 && list.every((e) => e.name.length > 0 && e.objective.length > 0 && e.place.length > 0 && e.icon.length > 0));
   check('101 の目的はカビカビ船長を倒すこと', byNo(list, 101).objective.includes('カビカビ船長'));
   check('場所はイベントタブからの出発を示す', list.every((e) => e.place.includes('イベントタブ')));
   check('案内データにオアシス・船長の影・船バトルへの言及が無い',

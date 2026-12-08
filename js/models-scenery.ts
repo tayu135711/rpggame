@@ -684,15 +684,16 @@ function buildBoatHullMeshes(hullMat: any, keelMat: any): { hull: any; keel: any
  * 船首は -z。上面 y=0.39。
  */
 function buildBoatDeckMesh(deckMat: any): any {
+  // 2026/12/08 修正: 船体(半幅0.44)より甲板が広く、横からはみ出して重なって見えたため少し狭めた
   const s = new THREE.Shape();
   s.moveTo(0, -0.98);
-  s.quadraticCurveTo(0.34, -0.85, 0.44, -0.35);
-  s.lineTo(0.46, 0.35);
-  s.quadraticCurveTo(0.42, 0.85, 0.24, 0.95);
-  s.lineTo(-0.24, 0.95);
-  s.quadraticCurveTo(-0.42, 0.85, -0.46, 0.35);
-  s.lineTo(-0.44, -0.35);
-  s.quadraticCurveTo(-0.34, -0.85, 0, -0.98);
+  s.quadraticCurveTo(0.31, -0.85, 0.40, -0.35);
+  s.lineTo(0.415, 0.35);
+  s.quadraticCurveTo(0.38, 0.85, 0.22, 0.95);
+  s.lineTo(-0.22, 0.95);
+  s.quadraticCurveTo(-0.38, 0.85, -0.415, 0.35);
+  s.lineTo(-0.40, -0.35);
+  s.quadraticCurveTo(-0.31, -0.85, 0, -0.98);
   const geo = new THREE.ExtrudeGeometry(s, { depth: 0.08, bevelEnabled: false });
   const deck = new THREE.Mesh(geo, deckMat);
   deck.rotation.x = Math.PI / 2;

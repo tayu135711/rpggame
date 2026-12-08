@@ -161,6 +161,14 @@ check('ボス級では選択リストが表示される', skillPanelListEl.style
 check('選択リストに必殺技と属性とくぎの2行がある',
   skillPanelListEl.innerHTML.includes('カニロード・スマッシュ') && skillPanelListEl.innerHTML.includes('だいばくはつ')
   && skillPanelListEl.innerHTML.includes('data-skill-choice="primary"') && skillPanelListEl.innerHTML.includes('data-skill-choice="second"'));
+// 2026/12/08 変更: 選択行が一目で分かる (▶・対象ラベル・aria-pressed)
+check('選択行に▶マークと対象ラベルが出る',
+  skillPanelListEl.innerHTML.includes('skill-choice-mark')
+  && skillPanelListEl.innerHTML.includes('skill-choice-target')
+  && skillPanelListEl.innerHTML.includes('aria-pressed="true"'));
+const cssSrc = require('fs').readFileSync(require('path').join(__dirname, '..', 'css', 'style.css'), 'utf8');
+check('選択行は濃い地に白文字で読める配色', cssSrc.includes('.skill-choice-btn.selected') && cssSrc.includes('color: var(--white);'));
+check('非選択行は白地に濃い文字', cssSrc.includes('background: var(--white);\n  color: var(--ink);'));
 check('初期表示は第1のとくぎ(必殺技)', skillPanelNameEl.textContent === 'カニロード・スマッシュ');
 check('初期状態では必殺技の行が選択中', (skillPanelListEl._buttons[0] || {}).className.includes('selected'));
 check('MPが足りれば「つかう」が押せる', btnSkillUse.disabled === false);

@@ -82,6 +82,8 @@ function makeEnv() {
     let sailAnnouncedAreas = new Set([1]);
     let sailAnnouncedStageReveals = new Set();
     let sailShipDockStageNo = 0;
+    const SAIL_HULL_MAX = 100;
+    let sailHullHp = SAIL_HULL_MAX;
     let clearedSet = new Set();
     function isStageCleared(n) { return clearedSet.has(n); }
     function isSailingFeatureOn() { return true; }

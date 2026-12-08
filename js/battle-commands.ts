@@ -546,9 +546,11 @@ function renderSkillChoiceList(): void {
     const cost = c.skill.mpCost || 0;
     const short = (fighter.mp || 0) < cost;
     const selected = c.isSecond ? !!skillPanelSkillOverride : !skillPanelSkillOverride;
-    return `<button type="button" class="btn skill-choice-btn${selected ? ' selected' : ''}${short ? ' mp-short' : ''}" data-skill-choice="${c.isSecond ? 'second' : 'primary'}">`
+    return `<button type="button" class="btn skill-choice-btn${selected ? ' selected' : ''}${short ? ' mp-short' : ''}" data-skill-choice="${c.isSecond ? 'second' : 'primary'}" aria-pressed="${selected ? 'true' : 'false'}">`
+      + `<span class="skill-choice-mark" aria-hidden="true">▶</span>`
       + `<span class="skill-choice-tag">${c.tag}</span>`
       + `<span class="skill-choice-name">${escapeHtml(c.skill.name)}</span>`
+      + `<span class="skill-choice-target">${getSkillTargetLabel(c.skill)}</span>`
       + `<span class="skill-choice-mp">MP ${cost}</span>`
       + `</button>`;
   }).join('');
@@ -2145,8 +2147,13 @@ window.runMukimukiChallengeVictory = runMukimukiChallengeVictory;
  * フラグは storyFlags に残す(defeatedTrainer_<stage>_<floor>)。敗北・逃走では立たない。
  */
 function runTrainerVictory(e: any): void {
-  // 2026/12/08 追加(音): トレーナーの敗北の声「負けました…」(効果音ラボ声素材)
-  if (typeof window.SFX !== 'undefined' && typeof window.SFX.voice === 'function') window.SFX.voice('vDefeat');
+  // 2026/12/08 変更(音): 人らしい声はトレーナーの敗北に使う (ユーザーの指定)。
+  // 女の子トレーナーは「くやしい」「私もまだまだね…」を交互に、男の子は「負けました…」。
+  if (typeof window.SFX !== 'undefined' && typeof window.SFX.voice === 'function') {
+    const girl = !!(e && (e as any).trainerGender === 'girl');
+    const keyLen = (((e as any).trainerKey || '') as string).length;
+    window.SFX.voice(girl ? (keyLen % 2 === 0 ? 'vFrustrated' : 'vLadyDefeat') : 'vDefeat');
+  }
   const key = (e as any).trainerKey || '';
   const stageNo = currentStageNo ?? 1;
   const flags: any = (typeof window.storyFlags !== 'undefined') ? window.storyFlags
@@ -2231,6 +2238,10 @@ function runBossVictorySequence(captured: boolean): void {
     // 2026/12/03 追加(cp): 第3章「おかし工房の市場」(ステージ番号103): 会話 → 報酬 → 通常のクリア処理。
     if (currentStageNo === 103 && currentMapMode === 'bossArena' && typeof window.runEventMarketFinale === 'function') {
       window.runEventMarketFinale(finishClear);
+      return;
+    }
+    if (currentStageNo === 105 && currentMapMode === 'bossArena' && typeof (window as any).runEventFishGrudgeFinale === 'function') {
+      (window as any).runEventFishGrudgeFinale(finishClear);
       return;
     }
     if (currentStageNo === 104 && currentMapMode === 'bossArena' && typeof window.runEventSpaceStationFinale === 'function') {
@@ -2504,8 +2515,7 @@ function handleEnemyDefeated(e: BattleEnemy): void {
   if (e.isBoss && typeof window.SFX !== 'undefined' && typeof window.SFX.voice === 'function') {
     const tIdx = (e as any).enemyTypeIdx;
     if (tIdx === 54) { window.SFX.voice('vOldmanDefeat'); if (typeof window.SFX.collapse === 'function') window.SFX.collapse(); }
-    else if (tIdx === 1) window.SFX.voice('vFrustrated');
-    else if (tIdx === 41) window.SFX.voice('vLadyDefeat');
+    // 2026/12/08 変更: 「くやしい」「私もまだまだね…」はトレーナー敗北へ移したので、ケーキ王・マロンライダーは汎用の敗北声
     else if (tIdx === 59) window.SFX.voice('vPirateDefeat');
     else window.SFX.voice('vBossDefeat');
   }

@@ -1097,8 +1097,7 @@ function playBossEntranceCinematic(mesh: BattleObject3DLike | null, stageNo: num
   const startZ = baseZ + profile.startZ;
   if (caption) caption.textContent = profile.caption;
   if (overlay) overlay.classList.add('active');
-  // 2026/12/08 追加(音): カビカビ船長の登場は悪役の笑い声「ヒッヒッヒ、死ぬがよい！」
-  if (stageNo === 101 && typeof SFX !== 'undefined' && typeof (SFX as any).voice === 'function') (SFX as any).voice('vVillain');
+  // 2026/12/08 変更(音): 「ヒッヒッヒ、死ぬがよい！」は菌王専用に移したので、船長の登場は声なし
   allies.forEach(ally => { ally.visible = false; });
   mesh.visible = true;
   mesh.scale.setScalar(baseScale * profile.startScale);
@@ -3006,7 +3005,12 @@ function triggerHitReaction(mesh: BattleObject3DLike, opts?: { big?: boolean; el
     }
   } catch (err) { /* 声は失敗しても無視 */ }
   if (typeof SFX !== 'undefined') {
-    if (big && typeof SFX.hitBig === 'function') SFX.hitBig();
+    // 2026/12/08 追加(音の点検): 金属っぽい敵(缶づめ兵など)はロボットパンチ音
+    const hitFighter: any = mesh && mesh.userData ? mesh.userData.fighter : null;
+    const hitTypeName = hitFighter && typeof hitFighter.enemyTypeIdx === 'number' && Array.isArray((window as any).ENEMY_TYPES)
+      ? String(((window as any).ENEMY_TYPES[hitFighter.enemyTypeIdx] || {}).name || '') : '';
+    if (!big && /缶|ロボ|メタル|鉄/.test(hitTypeName) && typeof (SFX as any).hitMetal === 'function') (SFX as any).hitMetal();
+    else if (big && typeof SFX.hitBig === 'function') SFX.hitBig();
     else if (!big) {
       if (typeof SFX.hitByDamage === 'function') SFX.hitByDamage(opts?.damage ?? 0, opts?.critical ?? false);
       else if (typeof SFX.hit === 'function') SFX.hit();

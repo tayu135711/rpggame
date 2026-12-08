@@ -128,6 +128,24 @@ const LATE_STAGE_THEMES: Record<number, LateStageTheme> = {
     secretMessage: '船底に かくれていた 箱を みつけた！',
     roomCount: 1,
   },
+  // 2026/12/08 追加: イベント「魚のうらみ」(105)。タケオに魚を10ぴきあげると解放
+  105: {
+    no: 105, villageSeed: 0, floorSeed: 1050200, bossSeed: 1050300,
+    bossName: 'うに大王',
+    mobNames: ['さけにぎり坊や', 'たこやきボンバー', 'まぐろ一太刀', 'えびフライ兵士', 'いくらの大群'],
+    fog: 0x1e4a5e, fogNear: 8, fogFar: 28, bg: 0x12303e, hemi: 0.85, sun: 0.5,
+    villageWall: 0x3f7f9e, villageFloor: 0x1e4a5e,
+    wall: 0x3f7f9e, floor: 0x2a6a86, bossWall: 0x2c637c, bossFloor: 0x1e4a5e,
+    glow: 0x9fd8e8, rock: 0x37686c,
+    introGuide: '魚のうらみ：うに大王を鎮めよう',
+    floorGuide: 'うらみの海溝：魚たちを越えて奥へ',
+    bossGuide: '海溝の最奥：うに大王に立ちむかおう',
+    gateLabel: '海溝の最奥へ すすみますか？',
+    gateDesc: 'うらみを持った魚たちの王、うに大王が いる場所だ',
+    mapLabel: 'イベント (魚のうらみ)',
+    secretMessage: '海藻の かげに かくれていた 箱を みつけた！',
+    roomCount: 1,
+  },
   102: {
     no: 102, villageSeed: 0, floorSeed: 1020200, bossSeed: 1020300,
     bossName: 'たな卸し大佐',
@@ -2687,6 +2705,26 @@ function runEventWreckFinale(next: () => void) {
   }
 }
 
+/**
+ * 「魚のうらみ」(105) の最後: 会話 → 報酬(コイン・実り) → 通常のクリア処理
+ */
+function runEventFishGrudgeFinale(next: () => void) {
+  const done = () => {
+    let messages: string[] = [];
+    if (typeof (window as any).grantEventFishGrudgeClearRewards === 'function') {
+      messages = (window as any).grantEventFishGrudgeClearRewards().messages;
+    }
+    if (typeof window.showToast === 'function') messages.forEach(m => window.showToast(m));
+    next();
+  };
+  if (typeof showDialogueOnce === 'function' && typeof STORY !== 'undefined' && (STORY as any).stage105FinalVictory) {
+    showDialogueOnce('stage105FinalVictory', (STORY as any).stage105FinalVictory, done);
+  } else {
+    done();
+  }
+}
+window.runEventFishGrudgeFinale = runEventFishGrudgeFinale;
+
 function lateStageTheme(no: number): LateStageTheme {
   return LATE_STAGE_THEMES[no] ?? LATE_STAGE_THEMES[14]!;
 }
@@ -3386,7 +3424,7 @@ function setupLateStageFloor1(no: number) {
   // イベントステージ(101〜104)は村のセットアップを通らないため、ここで捕獲回数を回復する。
   // (他ステージは村セットアップ側で回復している。回復しないと前のステージで使い切ったまま
   //  イベント限定の敵が捕獲できなくなっていた)
-  if (no >= 101 && no <= 104) {
+  if (no >= 101) {
     captureUsesLeft = MAX_CAPTURE_USES;
   }
   clearLateStageInteractables();
@@ -3593,3 +3631,4 @@ window.setupStage101Floor1 = () => setupLateStageFloor1(101);
 window.setupStage102Floor1 = () => setupLateStageFloor1(102); // 第2章「忘れられた倉庫」
 window.setupStage103Floor1 = () => setupLateStageFloor1(103); // 第3章「おかし工房の市場」
 window.setupStage104Floor1 = () => setupLateStageFloor1(104); // 第4章「星くず宇宙ステーション」
+window.setupStage105Floor1 = () => setupLateStageFloor1(105); // 「魚のうらみ」(タケオに魚をあげると解放)

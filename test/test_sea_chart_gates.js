@@ -129,7 +129,7 @@ check('近いゲート: 閉じたゲートは closed に入る',
 check('行き先: 別海域の港は次のゲートを案内する',
   S(`(() => {
     const p = sailChartTargetPoint({ kind: 'port', areaId: 2, stageNo: 3, toAreaId: 0, name: 'フルーツパーラーのしま' }, 1, SAIL_PORTS, SAIL_GATES, SAIL_HOME_DOCK);
-    return p && p.name === 'うみかぜ海へのゲート' && p.x === 126;
+    return p && p.name === 'うみかぜ海へのゲート' && p.x === 188;
   })()`) === true);
 check('行き先: 同じ海域の港は港そのもの (岸までの距離で数える)',
   S(`(() => {
@@ -157,6 +157,14 @@ check('海図: ステージ11は姿が見えるまで出さない',
     const hidden = sailChartBuildMarkers(panels, new Set(), false, () => true, { areaId: 1, x: 0, z: 0 });
     const shown = sailChartBuildMarkers(panels, new Set(), true, () => true, { areaId: 1, x: 0, z: 0 });
     return !hidden.some(m => m.stageNo === 11) && shown.some(m => m.stageNo === 11 && m.name === null);
+  })()`) === true);
+check('海図: 未解放ステージの港は出さない・未開海域のゲート名は伏せる',
+  S(`(() => {
+    const panels = sailChartLayout(800, 240);
+    const markers = sailChartBuildMarkers(panels, new Set([1]), false, id => id <= 1, { areaId: 1, x: 0, z: 0 }, no => no <= 2);
+    const hasLocked = markers.some(m => m.kind === 'port' && m.stageNo >= 3);
+    const g12 = markers.find(m => m.kind === 'gate' && m.areaId === 1 && m.toAreaId === 2);
+    return !hasLocked && markers.some(m => m.kind === 'port' && m.stageNo === 2) && g12.name === null;
   })()`) === true);
 check('海図: ゲートの開閉が入る',
   S(`(() => {
@@ -201,15 +209,15 @@ check('HUD: 行き先に着いたら arrived',
   })());
 check('HUD: 近い閉じたゲートは解放条件つきで知らせる',
   (() => {
-    // ゲート 2→3 (1126,16) の手前 20m
-    const g = guidanceBase(`1106, 16, 0, 2, null,
+    // ゲート 2→3 (1188,16) の手前 20m
+    const g = guidanceBase(`1168, 16, 0, 2, null,
       SAIL_PORTS, SAIL_GATES, id => id <= 2, () => true, false, SAIL_HOME_DOCK`);
     return g.text.includes('🔒') && g.text.includes('あらなみ海へのゲート') && g.text.includes('ステージ7で開く');
   })());
 check('HUD: 開いたゲートの方が島より近ければゲート案内',
   (() => {
-    // ゲート 1→2 (126,-24) の近く。最寄りの島 (わがしのしま 86,-72) より近い
-    const g = guidanceBase(`110, -24, 0, 1, null,
+    // ゲート 1→2 (188,-24) の近く。最寄りの島 (わがしのしま 86,-72) より近い
+    const g = guidanceBase(`172, -24, 0, 1, null,
       SAIL_PORTS, SAIL_GATES, id => id <= 2, () => true, false, SAIL_HOME_DOCK`);
     return g.text.includes('🌊') && g.text.includes('うみかぜ海へのゲート');
   })());
@@ -231,7 +239,7 @@ check('HUD: ステージ11は姿が見えるまで案内に出ない',
   (() => {
     // ステージ11 (2096,54) のすぐそばでも、伏せている間は最寄り案内に出ない
     const g = guidanceBase(`2096, 40, 0, 3, null,
-      SAIL_PORTS, SAIL_GATES, () => true, () => false, false, SAIL_HOME_DOCK`);
+      SAIL_PORTS, SAIL_GATES, () => true, no => no !== 11, false, SAIL_HOME_DOCK`);
     return !g.text.includes('？？？') && !g.text.includes('2096');
   })());
 

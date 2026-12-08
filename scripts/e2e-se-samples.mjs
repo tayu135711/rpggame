@@ -181,7 +181,7 @@ try {
 
   /* ===== 実音源SEの確認 ===== */
   let r = { err: 'not-run' };
-  for (let attempt = 0; attempt < 4 && r.err; attempt++) {
+  for (let attempt = 0; attempt < 4 && (r.err || (r.probe && r.probe.probeErr)); attempt++) {
   r = await page.evaluate(async () => {
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const G = (name) => { try { return eval(name); } catch (e) { return undefined; } };
@@ -192,12 +192,17 @@ try {
       try {
         const res = await fetch('audio/se/v_summon.bin');
         const buf = await res.arrayBuffer();
-        const ctx = ensureAudioCtx();
+        const ctx = (typeof ensureAudioCtx === 'function' ? ensureAudioCtx() : null) || new (window.AudioContext || window.webkitAudioContext)();
         let decoded = 'no-ctx';
         if (ctx) { try { const d = await ctx.decodeAudioData(buf.slice(0)); decoded = 'ok:' + d.duration.toFixed(2); } catch (e) { decoded = 'decode-fail:' + String(e).slice(0, 80); } }
         return { status: res.status, bytes: buf.byteLength, decoded };
       } catch (e) { return { probeErr: String(e).slice(0, 120) }; }
     })();
+    const diag = {
+      playSample: typeof playSample, preload: typeof preloadSeSamples,
+      buffers: typeof G('seSampleBuffers'), ensure: typeof G('ensureAudioCtx'),
+      ctxState: (() => { try { const c = G('ensureAudioCtx') && G('ensureAudioCtx')(); return c ? c.state : 'null'; } catch (e) { return 'err:' + String(e).slice(0, 80); } })(),
+    };
     if (typeof preloadSeSamples === 'function') preloadSeSamples();
     const t0 = Date.now();
     let loaded = 0;
@@ -230,11 +235,11 @@ try {
       volOk = playSample('cursor', 0.5) === true;
       eval('sfxVolume = ' + before);
     } catch (e) { volOk = false; }
-    return { loaded, plays, deniedCalls, volOk, probe };
+    return { loaded, plays, deniedCalls, volOk, probe, diag };
   }).catch((e) => ({ err: String(e).slice(0, 300) }));
   if (r.err) { const status = await bootInPage(90000); logLine('  [reboot] ' + status); if (status === 'cutscene') await page.mouse.click(480, 300).catch(() => {}); await sleep(1000); }
   }
-  check('SEサンプルが読み込まれる', (r.loaded ?? 0) >= 60, JSON.stringify(r.probe || r).slice(0, 250));
+  check('SEサンプルが読み込まれる', (r.loaded ?? 0) >= 60, JSON.stringify({ probe: r.probe, diag: r.diag, loaded: r.loaded }).slice(0, 350));
   check('主要SEが実音源で鳴る', r.plays && Object.values(r.plays).every(v => v === true), JSON.stringify(r.plays || {}));
   check('disabledボタンで禁止音が鳴る', r.deniedCalls === 1, 'calls=' + r.deniedCalls);
   check('音量0でも例外なく処理できる', r.volOk === true);

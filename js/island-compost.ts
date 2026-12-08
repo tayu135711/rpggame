@@ -54,12 +54,8 @@ interface FieldSaveState {
 
 /** 丘を島のシーンに置く。二重追加しない */
 function mountCompostHillToIsland(): void {
-  if (typeof islandScene !== 'undefined' && islandScene && !(compostHill as any).parent) {
-    islandScene.add(compostHill);
-  }
-  if (typeof (window as any).registerIslandDynamicObstacle === 'function') {
-    (window as any).registerIslandDynamicObstacle('compost-field', COMPOST_HILL_POS.x, COMPOST_HILL_POS.z, 1.0);
-  }
+  // 2026/12/08 削除: 堆肥の丘は要素ごと消した (実機で不要と言われた)。
+  // 野いちご・木の実の在庫は交換・料理で使うので残す。
 }
 
 /** 野いちごを使う。プレゼント用。足りなければ false */
@@ -174,78 +170,14 @@ function addCompostMesh(geometry: any, color: number, x: number, y: number, z: n
   compostHill.add(mesh);
 }
 
-/** 丘の景色を、保存済みの growth 段階で描く (2026/12/06: 成長の増加は止め、段階は固定) */
+/**
+ * 2026/12/08 削除: 丘の景色は出さない。呼び出し互換のため関数は残し、
+ * 既存の丘メッシュがあれば片付けるだけにする。
+ */
 function updateCompostHillAppearance(): void {
   disposeCompostHillContents();
-  compostHill.visible = isCompostUnlocked();
-  if (!compostHill.visible) return;
-  const stage = getCompostStage();
-  const mound = new THREE.Mesh(
-    new THREE.SphereGeometry(0.9, 14, 8),
-    new THREE.MeshStandardMaterial({ color: stage === 0 ? 0x8a6743 : 0x71533b, roughness: 1 }),
-  );
-  mound.scale.set(1.25, 0.38, 0.9);
-  mound.position.y = 0.12;
-  mound.receiveShadow = true;
-  compostHill.add(mound);
-  // 丘を囲む素朴な木の杭
-  for (let i = 0; i < 5; i++) {
-    const angle = (i / 5) * Math.PI * 1.6 - 0.8;
-    const post = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.04, 0.045, 0.32, 6),
-      new THREE.MeshStandardMaterial({ color: 0x7c5a3c, roughness: 0.9 })
-    );
-    post.position.set(Math.cos(angle) * 1.15, 0.15, Math.sin(angle) * 0.92);
-    post.castShadow = true;
-    compostHill.add(post);
-  }
-
-  if (stage >= 1) {
-    for (let i = 0; i < 7; i++) {
-      const angle = (i / 7) * Math.PI * 2;
-      addCompostMesh(
-        new THREE.ConeGeometry(0.07, 0.28 + (i % 3) * 0.04, 5),
-        0x4c9a49,
-        Math.cos(angle) * 0.62,
-        0.28,
-        Math.sin(angle) * 0.45,
-      );
-    }
-  }
-
-  if (stage >= 2) {
-    for (let i = 0; i < 5; i++) {
-      const angle = (i / 5) * Math.PI * 2;
-      const flower = new THREE.Group();
-      flower.position.set(Math.cos(angle) * 0.52, 0.33, Math.sin(angle) * 0.38);
-      const stem = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.018, 0.022, 0.18, 5),
-        new THREE.MeshStandardMaterial({ color: 0x3f7d3c }),
-      );
-      stem.position.y = 0.08;
-      flower.add(stem);
-      const bloom = new THREE.Mesh(
-        new THREE.SphereGeometry(0.09, 8, 6),
-        new THREE.MeshStandardMaterial({ color: i % 2 ? 0xffc857 : 0xf58fba }),
-      );
-      bloom.position.y = 0.19;
-      flower.add(bloom);
-      compostHill.add(flower);
-    }
-  }
-
-  if (stage >= 3) {
-    addCompostMesh(new THREE.SphereGeometry(0.12, 8, 6), 0xe8756d, -0.38, 0.42, 0.04);
-    addCompostMesh(new THREE.SphereGeometry(0.12, 8, 6), 0xd95159, 0.28, 0.43, -0.2);
-  }
-
-  if (stage >= 4) {
-    addCompostMesh(new THREE.CylinderGeometry(0.11, 0.16, 1.05, 7), 0x80522e, 0, 0.82, -0.03);
-    addCompostMesh(new THREE.SphereGeometry(0.63, 10, 8), 0x4a8f48, 0, 1.48, -0.03);
-    addCompostMesh(new THREE.SphereGeometry(0.1, 8, 6), 0xe9aa38, -0.34, 1.5, 0.35);
-    addCompostMesh(new THREE.SphereGeometry(0.1, 8, 6), 0xe9aa38, 0.31, 1.62, 0.25);
-    addCompostMesh(new THREE.SphereGeometry(0.1, 8, 6), 0xe9aa38, 0.05, 1.27, 0.55);
-  }
+  compostHill.visible = false;
+  if ((compostHill as any).parent) (compostHill as any).parent.remove(compostHill);
 }
 
 function getCompostSaveState(): CompostSaveState {

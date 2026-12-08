@@ -144,5 +144,7 @@ check('css: スロットボタンは44px以上', /\.ship-slot-btn \{[^}]*min-hei
 check('css: パーツボタンは44px以上', /\.ship-part-btn \{[^}]*min-height: 44px/.test(cssSrc));
 check('css: スマホ横持ち向けの詰めがある', cssSrc.includes('#ship-parts-stage { min-height: 190px'));
 
+check('プレビューの⛵フォールバックは hidden で消える (重なり防止)',
+  cssSrc.includes('#ship-parts-preview-fallback[hidden]'));
 console.log(`\n結果: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

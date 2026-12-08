@@ -54,6 +54,11 @@ interface EventGardenSaveState {
   shipBattleBestRank: string;
   /** 船バトルの挑戦回数 (旧・船バトル Phase A1 の記録)。同上、互換のためだけに残す */
   shipBattlePlays: number;
+  /** タケオにあげた魚の累計 (2026/12/08 追加)。10ぴきでイベント「魚のうらみ」が解放 */
+  fishGivenToTakeo: number;
+  /** 「魚のうらみ」のクリア回数 (2026/12/08 追加) */
+  fishGrudgeClears: number;
+  claimedFishGrudgeMilestones: number[];
 }
 let eventGardenProgress: EventGardenSaveState = {
   bossCleared: false,
@@ -72,6 +77,9 @@ let eventGardenProgress: EventGardenSaveState = {
   stationBestCapsuleTime: 0,
   shipBattleBestRank: '',
   shipBattlePlays: 0,
+  fishGivenToTakeo: 0,
+  fishGrudgeClears: 0,
+  claimedFishGrudgeMilestones: [],
 };
 /** 2026/12/02 追加: イベントのコイン報酬にも、全体倍率(config.ts COIN_REWARD_MULT)をかける */
 function scaleCoinForEvent(amount: number): number {
@@ -96,6 +104,9 @@ function getEventGardenSaveState(): EventGardenSaveState {
     stationBestCapsuleTime: Math.max(0, Math.floor(eventGardenProgress.stationBestCapsuleTime || 0)),
     shipBattleBestRank: ['S', 'A', 'B'].includes(eventGardenProgress.shipBattleBestRank) ? eventGardenProgress.shipBattleBestRank : '',
     shipBattlePlays: Math.max(0, Math.floor(eventGardenProgress.shipBattlePlays || 0)),
+    fishGivenToTakeo: Math.max(0, Math.floor(eventGardenProgress.fishGivenToTakeo || 0)),
+    fishGrudgeClears: Math.max(0, Math.floor(eventGardenProgress.fishGrudgeClears || 0)),
+    claimedFishGrudgeMilestones: [...new Set(eventGardenProgress.claimedFishGrudgeMilestones || [])],
   };
 }
 
@@ -125,6 +136,11 @@ function restoreEventGardenSaveState(raw: Partial<EventGardenSaveState> = {}): v
     stationBestCapsuleTime: Math.max(0, Math.floor(Number(raw.stationBestCapsuleTime) || 0)),
     shipBattleBestRank: ['S', 'A', 'B'].includes(String(raw.shipBattleBestRank)) ? String(raw.shipBattleBestRank) : '',
     shipBattlePlays: Math.max(0, Math.floor(Number(raw.shipBattlePlays) || 0)),
+    fishGivenToTakeo: Math.max(0, Math.floor(Number(raw.fishGivenToTakeo) || 0)),
+    fishGrudgeClears: Math.max(0, Math.floor(Number(raw.fishGrudgeClears) || 0)),
+    claimedFishGrudgeMilestones: Array.isArray(raw.claimedFishGrudgeMilestones)
+      ? [...new Set(raw.claimedFishGrudgeMilestones.map(Number).filter(n => [3, 5, 10].includes(n)))]
+      : [],
   };
 }
 
@@ -210,6 +226,7 @@ const EVENT_WEEKDAY_DAY_INFO: Record<number, { dayName: string; icon: string }> 
   102: { dayName: '倉庫デー', icon: '📦' },
   103: { dayName: '市場デー', icon: '🍰' },
   104: { dayName: '星くずステーション', icon: '🌌' },
+  105: { dayName: '魚のうらみ', icon: '🐟' },
 };
 
 /** JST の日付文字列(YYYY-MM-DD)から曜日番号(0=日曜〜6=土曜)を導出する */
@@ -259,7 +276,7 @@ function getEventStageNextOpenWeekdayName(stageNo: number, dateStr?: string): st
 function getEventWeekdayNoticeText(dateStr?: string, unlockedNos?: number[]): string | null {
   const today = dateStr || getEventGardenToday();
   const unlocked = unlockedNos
-    ?? [101, 102, 103, 104].filter(no => typeof isEventStageUnlocked === 'function' && isEventStageUnlocked(no));
+    ?? [101, 102, 103, 104, 105].filter(no => typeof isEventStageUnlocked === 'function' && isEventStageUnlocked(no));
   if (unlocked.length === 0) return null;
   const weekday = getEventWeekdayFromDate(today);
   if (weekday === 0) {
@@ -327,6 +344,10 @@ const EVENT_GUIDE_INFO: Record<number, { objective: string; place: string }> = {
     objective: 'カプセルを集めて管制室を開け、奥の冷凍庫の番人を倒そう',
     place: 'ステージ選択のイベントタブから出発（日曜だけ）',
   },
+  105: {
+    objective: 'うらみを持った魚たちを鎮めて、うに大王を倒そう',
+    place: 'ステージ選択のイベントタブから出発',
+  },
 };
 
 /** 案内カードの1イベント分の表示データ */
@@ -349,7 +370,7 @@ interface EventGuideEntry {
 function getEventGuideEntries(dateStr?: string, unlockedNos?: number[]): EventGuideEntry[] {
   const today = dateStr || getEventGardenToday();
   const weekday = getEventWeekdayFromDate(today);
-  return [101, 102, 103, 104].map((stageNo) => {
+  return [101, 102, 103, 104, 105].map((stageNo) => {
     const info = EVENT_WEEKDAY_DAY_INFO[stageNo];
     const base = EVENT_GUIDE_INFO[stageNo]!;
     const name = (typeof EVENT_STAGE_NAMES !== 'undefined' && EVENT_STAGE_NAMES[stageNo]) || `イベント${stageNo}`;
@@ -726,6 +747,38 @@ function showEventHelpDialogue(onComplete?: () => void): void {
 }
 
 /** タケオへの実り交換・イベント案内の受け付け (2026/12/08: 旅のひろい屋の削除に伴い移管) */
+/**
+ * タケオに持っている魚を全部あげる (2026/12/08 追加)。
+ * 累計10ぴきでイベント「魚のうらみ」が解放される。
+ */
+function giveFishToTakeo(): void {
+  const consume = (window as any).consumeOneFish;
+  let given = 0;
+  if (typeof consume === 'function') {
+    while (consume('gift')) given++;
+  }
+  if (typeof window.showDialogue !== 'function') return;
+  if (given <= 0) {
+    window.showDialogue([{ name: 'タケオ', text: 'さかなは 持ってないみたいだな。釣れたら また来てくれ' }]);
+    return;
+  }
+  const before = eventGardenProgress.fishGivenToTakeo || 0;
+  eventGardenProgress.fishGivenToTakeo = before + given;
+  const total = eventGardenProgress.fishGivenToTakeo;
+  if (typeof window.saveGame === 'function') window.saveGame(false);
+  const lines: any[] = [
+    { name: 'タケオ', text: `ありがとう！ ${given}ぴき もらったぞ（合計 ${total}ぴき）` },
+  ];
+  if (before < FISH_GRUDGE_UNLOCK_FISH && total >= FISH_GRUDGE_UNLOCK_FISH) {
+    lines.push({ name: 'タケオ', text: '……おい、聞いてくれ。あんまり魚をもらいすぎたせいか、海の魚たちが うらみを 持って 集まってるらしい' });
+    lines.push({ name: 'タケオ', text: 'イベント「魚のうらみ」が解放されたぞ。ステージ選択のイベントから行ける。……すまんが、鎮めてきてくれ' });
+  } else if (total < FISH_GRUDGE_UNLOCK_FISH) {
+    lines.push({ name: 'タケオ', text: `あと ${FISH_GRUDGE_UNLOCK_FISH - total}ぴき くれたら、なにか 起こるかもな` });
+  }
+  window.showDialogue(lines);
+}
+(window as any).giveFishToTakeo = giveFishToTakeo;
+
 function talkToTakeoHarvest(): void {
   if (typeof window.showDialogue !== 'function') return;
   // 初めて話した時に丘の木の実ポイント(questOnly)を開く採集依頼も受けられるようにする。
@@ -738,12 +791,11 @@ function talkToTakeoHarvest(): void {
   // 2026/12/08 変更: 別窓の確認ダイアログをやめ、会話ボックス内の選択肢にする
   // (タケオに話しかけるたびに窓が出るのが煩わしいという実機の指摘)
   let pendingAction: (() => void) | null = null;
+  // 2026/12/08 変更: 長い説明はやめて、短い一言だけにする (実機の指摘)
   window.showDialogue([
     {
       name: 'タケオ',
-      text: firstTalk
-        ? 'おう、集めた実りは俺と交換できるぞ。この丘の木の実も、光っていたら拾ってみてくれ。イベントステージの話も聞けるぞ'
-        : '集めた野いちご・木の実は、俺と交換できるぞ。交換した素材は料理の材料になる。イベントステージの話も聞けるぞ',
+      text: 'おう、どうした？',
     },
     {
       choiceTitle: 'タケオへの ようじ',
@@ -758,6 +810,13 @@ function talkToTakeoHarvest(): void {
                 (window as any).openHarvestTradeModal();
               }
             };
+          },
+        },
+        {
+          label: 'さかなを あげる',
+          lines: [{ name: 'タケオ', text: 'おっ、さかなか。ありがたく もらうぞ' }],
+          onChoose: () => {
+            pendingAction = () => giveFishToTakeo();
           },
         },
         {
@@ -779,7 +838,7 @@ function talkToTakeoHarvest(): void {
  *   難破船(第1章 / カビカビ船長) と 倉庫(第2章 / たな卸し大佐) で、金額の表と、数える項目が別。
  * 戦闘後の流れ(maze-stage14-16.ts の runEventWreckFinale / runEventWarehouseFinale)から呼ばれる。表示用のメッセージを返す。
  */
-function grantEventChapterRewards(kind: 'wreck' | 'warehouse' | 'station' | 'market'): { firstClear: boolean; messages: string[] } {
+function grantEventChapterRewards(kind: 'wreck' | 'warehouse' | 'station' | 'market' | 'fishGrudge'): { firstClear: boolean; messages: string[] } {
   // 報酬はコイン・野いちご・木の実 (2026/12/06: まつりの実りはおまつり削除に伴い外した。
   // コイン・野いちご・木の実の数値は変えていない)。
   const tables = {
@@ -809,6 +868,16 @@ function grantEventChapterRewards(kind: 'wreck' | 'warehouse' | 'station' | 'mar
         { count: 3, coins: 1050, berries: 5, nuts: 4 },
         { count: 5, coins: 2100, berries: 9, nuts: 7 },
         { count: 10, coins: 5250, berries: 18, nuts: 14 },
+      ],
+    },
+    // 2026/12/08 追加: 「魚のうらみ」(105)。タケオに魚を10ぴきあげると解放
+    fishGrudge: {
+      label: '魚のうらみ', clearsKey: 'fishGrudgeClears', claimedKey: 'claimedFishGrudgeMilestones',
+      first: { coins: 1500, berries: 7, nuts: 6 }, repeat: { coins: 500, berries: 2, nuts: 2 },
+      milestones: [
+        { count: 3, coins: 750, berries: 4, nuts: 3 },
+        { count: 5, coins: 1500, berries: 7, nuts: 6 },
+        { count: 10, coins: 3750, berries: 14, nuts: 12 },
       ],
     },
     station: {
@@ -855,6 +924,16 @@ function grantEventChapterRewards(kind: 'wreck' | 'warehouse' | 'station' | 'mar
 function grantEventWreckClearRewards(): { firstClear: boolean; messages: string[] } {
   return grantEventChapterRewards('wreck');
 }
+
+/** 「魚のうらみ」(105) のクリア報酬 */
+function grantEventFishGrudgeClearRewards(): { firstClear: boolean; messages: string[] } {
+  return grantEventChapterRewards('fishGrudge');
+}
+(window as any).grantEventFishGrudgeClearRewards = grantEventFishGrudgeClearRewards;
+
+/** 魚のうらみの解放に必要な、タケオへあげる魚の数 */
+const FISH_GRUDGE_UNLOCK_FISH = 10;
+(window as any).FISH_GRUDGE_UNLOCK_FISH = FISH_GRUDGE_UNLOCK_FISH;
 
 /** 倉庫(第2章)のクリア報酬 */
 function grantEventWarehouseClearRewards(): { firstClear: boolean; messages: string[] } {

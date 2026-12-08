@@ -252,7 +252,6 @@ const DECORATION_FIXED_BUILDINGS: Array<{ x: number; z: number; radius: number }
   { x: -6.5, z: -2.6, radius: 1.65 },
   { x: 6.5, z: -2.6, radius: 1.65 },
   { x: 0, z: -6.6, radius: 1.5 },
-  { x: 7.0, z: 1.2, radius: 1.5 }, // 丘。island-compost.ts の COMPOST_HILL_POS と同じ座標(変更時は両方直すこと)
   { x: TAKEO_POS.x, z: TAKEO_POS.z, radius: 0.9 },
   { x: MUKIMUKI_POS.x, z: MUKIMUKI_POS.z, radius: 0.9 }, // ムキムキマン (2026/12/03 追加)
   { x: PORT_POS.x, z: PORT_POS.z, radius: 1.8 },
@@ -720,22 +719,9 @@ function bindDecorationEditorPointer(): void {
 
 /** 空きスポットのマーカー。置ける場所だと分かるよう、輪と中心点を出す。 */
 function buildDecorationSlotMarker(): any {
-  const g = new THREE.Group();
-  const ring = new THREE.Mesh(
-    new THREE.RingGeometry(0.55, 0.78, 36),
-    new THREE.MeshBasicMaterial({ color: 0xffc9e8, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false })
-  );
-  ring.rotation.x = -Math.PI / 2;
-  ring.position.y = 0.035;
-  g.add(ring);
-  const dot = new THREE.Mesh(
-    new THREE.CircleGeometry(0.16, 24),
-    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false })
-  );
-  dot.rotation.x = -Math.PI / 2;
-  dot.position.y = 0.04;
-  g.add(dot);
-  return g;
+  // 2026/12/08 変更: どこにでも置けるようになったので、ピンクの輪の表示はやめた。
+  // 空きスポットのタップ判定はマーカーの有無で見るため、見た目の無い入れ物だけ残す。
+  return new THREE.Group();
 }
 
 function isPhaseReached(minPhase: 'B' | 'C' | 'D' | 'E' | 'F', clearedStages: number): boolean {

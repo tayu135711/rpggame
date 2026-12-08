@@ -318,6 +318,25 @@ check('おまつりへの導線が残っていない',
   !eventSrc.includes('openFestivalModal') && !eventSrc.includes('おまつり屋台通りへ'));
 check('海賊: タケオから実りの交換が開ける', /function talkToTakeoHarvest[\s\S]*?openHarvestTradeModal/.test(eventSrc));
 // 2026/12/08 変更: 確認ダイアログではなく会話ボックス内の選択肢で選ぶ
+check('タケオの用件に「さかなを あげる」があり説明文はない',
+  eventSrc.includes("label: 'さかなを あげる'")
+  && eventSrc.includes('function giveFishToTakeo')
+  && eventSrc.includes('FISH_GRUDGE_UNLOCK_FISH = 10')
+  && !eventSrc.includes('集めた野いちご・木の実は、俺と交換できるぞ'));
+check('魚のうらみ(105)の登録と解放条件がある',
+  (() => {
+    const configSrc = fs.readFileSync('js/config.ts', 'utf-8');
+    const islandSrc = fs.readFileSync('js/island-stage.ts', 'utf-8');
+    const mazeSrc = fs.readFileSync('js/maze-stage14-16.ts', 'utf-8');
+    return configSrc.includes("105: '魚のうらみ'")
+      && configSrc.includes('105: 23')
+      && configSrc.includes('105: [18, 19, 20, 21, 22]')
+      && islandSrc.includes('stageNo === 105')
+      && islandSrc.includes('fishGivenToTakeo')
+      && mazeSrc.includes('setupStage105Floor1')
+      && mazeSrc.includes('runEventFishGrudgeFinale')
+      && eventSrc.includes("grantEventChapterRewards('fishGrudge')");
+  })());
 check('タケオの用件は会話の選択肢で選ぶ', /function talkToTakeoHarvest[\s\S]*?choiceTitle: 'タケオへの ようじ'/.test(eventSrc) && !/function talkToTakeoHarvest[\s\S]*?openConfirmDialog/.test(eventSrc.slice(eventSrc.indexOf('function talkToTakeoHarvest'), eventSrc.indexOf('function talkToTakeoHarvest') + 2000)));
 check('海賊: タケオの案内に畑への導線が無い', !eventSrc.includes('島の「畑」も見てみてね'));
 check('海賊: 103章の報酬とフィナーレが残っている', /function grantEventMarketClearRewards/.test(eventSrc) && /function runEventMarketFinale/.test(eventSrc));

@@ -317,6 +317,24 @@ function updateDashStamina(dt: number, wantsDash: boolean, isMoving: boolean): b
 }
 window.updateDashStamina = updateDashStamina;
 
+// 2026/12/08 追加: マウス左ボタン(タッチは画面押しっぱなし)でもダッシュできるようにする。
+// ボタン・会話・モーダル・スティックの上での押下はダッシュにしない。
+let pointerDashHeld = false;
+function isPointerDashHeld(): boolean { return pointerDashHeld; }
+(window as any).isPointerDashHeld = isPointerDashHeld;
+if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+  document.addEventListener('pointerdown', (e: PointerEvent) => {
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    const t = e.target as HTMLElement | null;
+    if (t && t.closest && t.closest('button, a, input, select, textarea, .modal, #dialogue-box, .dialogue-box, #virtual-stick, .virtual-stick, [data-no-dash]')) return;
+    pointerDashHeld = true;
+  }, { passive: true });
+  const clearPointerDash = () => { pointerDashHeld = false; };
+  document.addEventListener('pointerup', clearPointerDash, { passive: true });
+  document.addEventListener('pointercancel', clearPointerDash, { passive: true });
+  window.addEventListener('blur', clearPointerDash);
+}
+
 // ダッシュゲージを3Dプレイヤーの頭上へ投影する。カメラが無い画面では現在位置を維持する。
 window.updateDashGaugeAnchor = (target: any, camera: any) => {
   const badge = document.getElementById('dash-stamina-badge');
@@ -339,7 +357,7 @@ window.updateDashGaugeAnchor = (target: any, camera: any) => {
 // 2026/10/30 定数集約: 主人公の表示サイズを1か所で統一管理する
 // 2026/11/09 調整: 探索時の視認性向上のため、主人公・NPC・仲間を一括で約30%拡大
 const PLAYER_FIELD_SCALE  = 0.72; // フィールド(迷路)の主人公サイズ (0.55→0.72)
-const PLAYER_ISLAND_SCALE = 0.78; // 島(拠点)・島導入演出の主人公サイズ (0.62→0.78)
+const PLAYER_ISLAND_SCALE = 0.66; // 島(拠点)・島導入演出の主人公サイズ (2026/12/08 実機の指摘で0.78→0.66。タケオ・ムキムキマン・島の仲間も追従して小さくなる)
 const PLAYER_BATTLE_SCALE = 0.45; // 戦闘の主人公サイズ
 window.PLAYER_FIELD_SCALE  = PLAYER_FIELD_SCALE;
 window.PLAYER_ISLAND_SCALE = PLAYER_ISLAND_SCALE;
@@ -351,7 +369,7 @@ window.PLAYER_BATTLE_SCALE = PLAYER_BATTLE_SCALE;
 // 目安の「見た目の高さ」= 素の高さ × 倍率 → 主人公1.05 / タケオ1.26 / 旅のひろい屋1.05。
 // 島の画面で主人公が小さく他人に見えるとの指摘を受け、主人公とNPCを見分けやすい大きさへ調整。
 const ISLAND_TAKEO_SCALE        = PLAYER_ISLAND_SCALE; // タケオ: 主人公と同じ倍率(素の背が約1.2倍なので大人らしく少し大きく見える)
-const ISLAND_RESIDENT_SCALE     = 0.60;                // 島で暮らす仲間モンスター (0.48→0.60)
+const ISLAND_RESIDENT_SCALE     = 0.51;                // 島で暮らす仲間モンスター (2026/12/08 0.60→0.51)
 
 // 2026/11/04 追加: 村人NPC(迷路・村・村の家の中)の見た目の高さ。主人公のフィールドの高さ(素の高さ1.69 × PLAYER_FIELD_SCALE)に対する比で決める。
 // 以前の村人は縮尺なしで高さ1.85 = 主人公(0.93)の約2倍だった。大人は主人公より少し大きく、子どもは小さく。
@@ -1990,9 +2008,9 @@ const CAPTURE_LEVEL_BOSS_BONUS   = 11; // 2026/09/13 修正: 「もっと強く�
  * 敵のレベルは「1 + 5 × (ステージ番号 − 1)」で決まるため、番号をそのまま使うと 101 で Lv500 になってしまう。
  * 101 = 難破船(本物の戦闘)。(2026/11/21 追加。99=実りのオアシスは2026/12/07に削除)
  */
-const STAGE_LEVEL_ALIAS: Record<number, number> = { 101: 9, 102: 11, 103: 8, 104: 12 };
+const STAGE_LEVEL_ALIAS: Record<number, number> = { 101: 9, 102: 11, 103: 8, 104: 12, 105: 9 };
 /** イベントなどのステージ名(STAGES に載っていない番号の表示用) */
-const EVENT_STAGE_NAMES: Record<number, string> = { 101: 'カビた難破船', 102: '忘れられた倉庫', 103: 'おかし工房の市場', 104: '星くず宇宙ステーション' };
+const EVENT_STAGE_NAMES: Record<number, string> = { 101: 'カビた難破船', 102: '忘れられた倉庫', 103: 'おかし工房の市場', 104: '星くず宇宙ステーション', 105: '魚のうらみ' };
 /** 図鑑などで「出現:◯◯」と出す時の名前。番号が100以上は「イベント」 */
 function formatStageLabel(stageNo: number): string {
   return stageNo >= 100 ? 'イベント' : `ステージ${stageNo}`;
@@ -2301,7 +2319,7 @@ const BOSS_ATK_MULT_STAGE1 = 1.0;
  * ステージ番号→ボスのENEMY_TYPESインデックス対応表 (2026/07/28 追加)
  * ステージが増えるたびに三項演算子を継ぎ足すのをやめて、一箇所にまとめた。
  */
-const STAGE_BOSS_TYPE_IDX: Record<number, number> = { 1: 1, 2: 9, 3: 13, 4: 15, 5: 17, 6: 23, 7: 29, 8: 35, 9: 39, 12: 41, 13: 42, 14: 45, 15: 48, 16: 51, 17: 54, 101: 59, 102: 64, 103: 73, 104: 75 };
+const STAGE_BOSS_TYPE_IDX: Record<number, number> = { 1: 1, 2: 9, 3: 13, 4: 15, 5: 17, 6: 23, 7: 29, 8: 35, 9: 39, 12: 41, 13: 42, 14: 45, 15: 48, 16: 51, 17: 54, 101: 59, 102: 64, 103: 73, 104: 75, 105: 23 };
 
 /**
  * EXステージ (2026/08/10 追加、2026/08/11 ステージ1・9ぶんを追加して全9つに)
@@ -2627,6 +2645,8 @@ const STAGE_MOB_TYPE_IDX: Record<number, number[]> = {
   17: [56, 57, 58, 77, 78, 79, 69, 70],
   // 2026/11/21 追加: イベント第1章の難破船(ステージ番号101。STAGES には載せない特別枠)
   101: [56, 57, 58, 77, 78, 79],
+  // 2026/12/08 追加: イベント「魚のうらみ」(105)。タケオに魚をあげると解放。敵は魚介の顔ぶれ
+  105: [18, 19, 20, 21, 22],
   // 第2章「忘れられた倉庫」(ステージ番号102)
   102: [61, 62, 63],
   // 第3章「おかし工房の市場」(2026/12/04 専用化: 専用敵2種+市場の常連パン2種)

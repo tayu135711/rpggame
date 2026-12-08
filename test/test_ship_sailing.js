@@ -101,6 +101,10 @@ const sailCtx = runBundle([
   extractConst(sailing, 'let sailAreaNoticeTimer', ';'),
   // 2026/12/07 追加: 船の停泊港 (出航は最後の港から)
   extractConst(sailing, 'let sailShipDockStageNo', ';'),
+  // 2026/12/08 追加: 船体の傷み
+  extractConst(sailing, 'const SAIL_HULL_MAX', ';'),
+  extractConst(sailing, 'let sailHullHp', ';'),
+  extractConst(sailing, 'let sailHullHitCooldownUntil', ';'),
   ...['sailAreaById', 'sailPortByStage', 'sailDockPoint', 'sailAngleDiff', 'sailTurnToward', 'sailApproachSpeed',
     'sailPushOutOfCircles', 'sailClampToSea', 'sailClampToArea', 'sailDistanceToSegment',
     'sailCurrentPushAt', 'sailRollDriftReward', 'sailPickDriftRespawn',
@@ -108,6 +112,7 @@ const sailCtx = runBundle([
     'sailPortVisitedByProgress', 'isSailPortVisited', 'isSailDiscoveryBlocked', 'markSailPortVisited', 'sailIsStage11Visible',
     'sailAreasToAnnounce', 'sailPendingAreaNotices', 'sailEnsureAreaNoticeWatcher',
     'sailNormalizeShipDock', 'sailIsShipDockUsable',
+    'sailHullSpeedMult', 'sailHullDamageForSpeed',
     'getSailingSaveState', 'restoreSailingSaveState', 'backfillSailVisitedPorts']
     .map((fn) => extractFunction(sailing, fn)),
 ].join('\n'), {
@@ -120,6 +125,28 @@ const sailCtx = runBundle([
   isEventStageUnlocked: () => false,
 });
 const S = (expr) => vm.runInContext(expr, sailCtx);
+
+// --- 2026/12/08: 海域拡大・岩礁・船体ダメージ ---
+check('海域は半径215に広がった', S('SAIL_AREAS.every(a => a.radius === 215)'));
+check('ゲートは海域の中にある', S(`SAIL_GATES.every(g => {
+  const a = SAIL_AREAS.find(x => x.id === g.areaId);
+  return Math.hypot(g.x - a.cx, g.z - a.cz) < a.radius - 10;
+})`));
+check('岩礁は大きくなった (半径3以上)', S('SAIL_ROCKS.every(r => r.r >= 3)'));
+check('岩礁は港とゲートから離れている', S(`SAIL_ROCKS.every(r =>
+  SAIL_PORTS.every(p => p.areaId !== r.areaId || Math.hypot(r.x - p.x, r.z - p.z) > p.landRadius + 14)
+  && SAIL_GATES.every(g => g.areaId !== r.areaId || Math.hypot(r.x - g.x, r.z - g.z) > 24))`));
+check('低速の衝突では傷まない', S('sailHullDamageForSpeed(2)') === 0);
+check('速い衝突ほど大きく傷む', S('sailHullDamageForSpeed(15)') > S('sailHullDamageForSpeed(8)') && S('sailHullDamageForSpeed(8)') > 0);
+check('傷むほど速度が落ちる', S('sailHullSpeedMult(100)') === 1 && S('sailHullSpeedMult(40)') === 0.85 && S('sailHullSpeedMult(10)') === 0.7);
+S('restoreSailingSaveState({ hullHp: 42 })');
+check('船体の傷みがセーブから復元される', S('sailHullHp') === 42);
+check('船体の傷みがセーブに含まれる', S('getSailingSaveState().hullHp') === 42);
+S('restoreSailingSaveState({})');
+check('旧セーブでは船体は無傷', S('sailHullHp') === 100);
+check('船のダッシュ配線がある', sailing.includes('wantsShipDash') && sailing.includes('shipDashMult'));
+check('岩衝突で船体が傷む配線がある', sailing.includes('sailHullDamageForSpeed(Math.abs(sailSpeed))'));
+check('港で修理される配線がある', sailing.includes('港で船を修理した'));
 
 // --- 旋回: 最短方向・上限つき ---
 check('sailTurnToward: 目標へ上限ぶんだけ回る', near(S('sailTurnToward(0, 1.0, 0.3)'), 0.3));
@@ -175,7 +202,7 @@ check('回帰: 未クリア・未到達のステージ2は従来どおりブロ�
 check('回帰: 保存状態にもクリア済みステージ1が発見済みとして残る',
   JSON.stringify(S('getSailingSaveState().visitedPorts')) === '[1]', JSON.stringify(S('getSailingSaveState()')));
 S('markSailPortVisited(2)');
-check('保存状態は visitedPorts・announcedAreas・announcedReveals・shipDock を持つ', JSON.stringify(Object.keys(S('getSailingSaveState()'))) === '["visitedPorts","announcedAreas","announcedReveals","shipDock"]');
+check('保存状態は visitedPorts・announcedAreas・announcedReveals・shipDock・hullHp を持つ', JSON.stringify(Object.keys(S('getSailingSaveState()'))) === '["visitedPorts","announcedAreas","announcedReveals","shipDock","hullHp"]');
 check('保存状態に 1 と 2 が入る', JSON.stringify(S('getSailingSaveState().visitedPorts')) === '[1,2]');
 check('停泊港の初期値は拠点の島 (0)', S('getSailingSaveState().shipDock') === 0);
 
@@ -257,7 +284,7 @@ check('Phase 2: 出現位置は遷移先ゲートの判定範囲外 (即再遷�
 
 // --- 海域クランプ ---
 const clampedA2 = S('sailClampToArea(1000 + 999, 0, sailAreaById(2))');
-check('Phase 2: sailClampToArea は海域中心の円に収める', near(Math.hypot(clampedA2[0] - 1000, clampedA2[1]), 155, 0.001));
+check('Phase 2: sailClampToArea は海域中心の円に収める', near(Math.hypot(clampedA2[0] - 1000, clampedA2[1]), 215, 0.001));
 
 // --- 海流: 帯の中では流れ方向へ、帯の外と他海域では押されない ---
 const pushIn = S('sailCurrentPushAt(-14, -28, 1, SAIL_CURRENTS)'); // 第1海域・ステージ1方面の帯の中心線上
@@ -393,8 +420,8 @@ check('仕上げ: 注視点は船越しの前方で、広いFOVで見通しを�
 
 // --- ステージ選択: 未発見は「？？？」、発見後は従来表示 ---
 const gridSrc = stage.slice(stage.indexOf('function renderStageSelectGrid'), stage.indexOf('function getStageUnlockHint'));
-check('仕上げ: 一覧は未発見の間だけ名前を伏せる (？？？)',
-  gridSrc.includes('isSailDiscoveryBlocked') && gridSrc.includes('？？？') && gridSrc.includes('undiscovered'));
+check('仕上げ: 一覧は未発見ステージを出さない (2026/12/08: 数が漏れるため非表示)',
+  gridSrc.includes('discoveryBlocked') && gridSrc.includes('if (discoveryBlocked) return;'));
 const selectSrc = stage.slice(stage.indexOf('function selectStage('), stage.indexOf('// ポップアップを閉じる'));
 check('仕上げ: 詳細は冒頭で発見ゲートを判定する',
   selectSrc.includes('const sailDiscoveryBlocked = st.unlocked'));

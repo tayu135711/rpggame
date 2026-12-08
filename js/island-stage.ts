@@ -918,7 +918,7 @@ function updateIslandPlayer(dt: number) {
     // 2026/09/24 追加: 図鑑コンプリート報酬の歩行速度アップ(dexSpeedBonusMult)を反映
     const dexSpeedMult = (typeof dexSpeedBonusMult === 'number') ? dexSpeedBonusMult : 1;
     // 2026/10/07 追加: Bダッシュ
-    const wantsDash = !!(keys['shift'] || keys['b'] || (keys as any)['B']);
+    const wantsDash = !!(keys['shift'] || keys['b'] || (keys as any)['B'] || (typeof (window as any).isPointerDashHeld === 'function' && (window as any).isPointerDashHeld()));
     const isDashing = typeof window.updateDashStamina === 'function'
       ? window.updateDashStamina(dt, wantsDash, true)
       : wantsDash;
@@ -2056,6 +2056,11 @@ function isEventStageUnlocked(stageNo: number): boolean {
   if (stageNo === 104) {
     return cleared(12) || !!(garden && (garden.stationClears || 0) >= 1);
   }
+  if (stageNo === 105) {
+    // 2026/12/08 追加: タケオに魚を10ぴきあげると解放 (クリア済み保護つき)
+    const need = (window as any).FISH_GRUDGE_UNLOCK_FISH || 10;
+    return !!(garden && ((garden.fishGivenToTakeo || 0) >= need || (garden.fishGrudgeClears || 0) >= 1));
+  }
   return true;
 }
 
@@ -2067,6 +2072,7 @@ function getEventStageUnlockHint(stageNo: number): string {
     102: 'ステージ11をクリアすると解放されます',
     103: 'ステージ8をクリアすると解放されます',
     104: 'ステージ12をクリアすると解放されます',
+    105: 'タケオに さかなを 10ぴき あげると解放されます',
   };
   return hints[stageNo] ?? '探索を進めると解放されます';
 }
@@ -2090,7 +2096,7 @@ function getEventNextOpenLabel(stageNo: number): string {
     : '日曜日';
 }
 
-const EVENT_STAGE_NUMBERS = [101, 102, 103, 104];
+const EVENT_STAGE_NUMBERS = [101, 102, 103, 104, 105];
 // EVENT_STAGE_NAMES は config.ts:1402 のものを使う(ここで重複宣言すると全スクリプトが止まる)。
 
 let eventUnlockNoticeWatchId: ReturnType<typeof setTimeout> | null = null;
@@ -2150,6 +2156,7 @@ function renderEventStageCard(): void {
     { no: 102, name: '忘れられた倉庫', desc: '期限切れ食材の倉庫をかたづけて、大佐を倒そう', enemies: '期限切れ缶づめ兵・期限切れおべんとう兵' },
     { no: 103, name: 'おかし工房の市場', desc: 'おかし工房の市場で買い物して、元帥を倒そう', enemies: 'シュークリームぼうず・キャンディツイスト' },
     { no: 104, name: '星くず宇宙ステーション', desc: '宇宙ステーションの奥で、冷凍庫の番人を倒そう', enemies: 'いちごかき氷の精・ソフトクリームスライム' },
+    { no: 105, name: '魚のうらみ', desc: 'うらみを持った魚たちを鎮めて、うに大王を倒そう', enemies: 'さけにぎり坊や・まぐろ一太刀' },
   ];
   directEvents.forEach((event) => {
     const unlocked = isEventStageUnlocked(event.no);
@@ -2181,7 +2188,7 @@ function selectDirectEventStage(stageNo: number, tileEl: HTMLElement): void {
   document.querySelectorAll('.stage-list-item').forEach(d => d.classList.remove('selected'));
   tileEl.classList.add('selected');
   document.getElementById('stage-select-extra-details')?.removeAttribute('open');
-  const names: Record<number, string> = { 101: 'カビた難破船', 102: '忘れられた倉庫', 103: 'おかし工房の市場', 104: '星くず宇宙ステーション' };
+  const names: Record<number, string> = { 101: 'カビた難破船', 102: '忘れられた倉庫', 103: 'おかし工房の市場', 104: '星くず宇宙ステーション', 105: '魚のうらみ' };
   // 2026/12/05 変更(説明文の1行化): 常時表示の説明は1行の要約だけ。元の紹介文は
   // 下の discoveryTexts(「くわしく見る」側)に残してある。
   const descriptions: Record<number, string> = {
@@ -2189,6 +2196,7 @@ function selectDirectEventStage(stageNo: number, tileEl: HTMLElement): void {
     102: '期限切れ食材の倉庫をかたづけて、大佐を倒そう',
     103: 'おかし工房の市場で買い物して、元帥を倒そう',
     104: '宇宙ステーションの奥で、冷凍庫の番人を倒そう',
+    105: 'うらみを持った魚たちを鎮めて、うに大王を倒そう',
   };
   const unlocked = isEventStageUnlocked(stageNo);
   // 曜日ゲート (2026/12/05 追加・Phase 1): 入口の状態は「未解放／きょうは閉まっている／
@@ -2222,6 +2230,7 @@ function selectDirectEventStage(stageNo: number, tileEl: HTMLElement): void {
     102: '期限切れ缶づめ兵 / 期限切れおべんとう兵',
     103: 'くるくるクロワッサン / メロンパンぼうや',
     104: 'いちごかき氷の精 / ソフトクリームスライム',
+    105: 'さけにぎり坊や / まぐろ一太刀',
   };
   setText('stage-detail-monsterlv', !unlocked ? '？？？' : levelInfo ? `登場モンスター: Lv.${levelInfo.minLv}〜${levelInfo.maxLv}` : (monsterLabels[stageNo] ?? '出現モンスター'));
   const enemyListEl = document.getElementById('stage-preview-enemy-list');
@@ -2243,9 +2252,10 @@ function selectDirectEventStage(stageNo: number, tileEl: HTMLElement): void {
     102: '期限切れ食材の大佐に挑もう',
     103: 'おかし工房のボスをたおそう',
     104: '宇宙ステーションの奥を目指そう',
+    105: '魚たちのうらみを鎮めよう',
   };
   const readinessLabels: Record<number, string> = {};
-  [101, 102, 103, 104].forEach(no => {
+  [101, 102, 103, 104, 105].forEach(no => {
     const info = typeof getStageLevelInfo === 'function' ? getStageLevelInfo(no) : null;
     readinessLabels[no] = info ? `推奨 Lv.${info.recommended}〜 / ${readinessGoals[no]}` : readinessGoals[no];
   });
@@ -2269,6 +2279,7 @@ function selectDirectEventStage(stageNo: number, tileEl: HTMLElement): void {
     102: { mood: '廃線沿いの古倉庫に眠る期限切れ食材が暴れ出した。大佐を倒して在庫を一掃しよう。', hint: '期限切れ食材の兵士たちをかたづけ、たな卸し大佐を倒して倉庫を制圧しよう。' },
     103: { mood: 'パンとお菓子が生き物になった不思議な工房市場。屋台で買い物もできる。甘い香りの裏に手ごわい敵が潜む。', hint: 'シュークリームぼうずやキャンディツイストに注意。屋台では買い物と値引き交渉ができる！' },
     104: { mood: '冷凍食材が漂う宇宙ステーション回廊。アイスの精たちが中央管制室を守っている。', hint: 'いちごかき氷の精・ソフトクリームスライムを越えて中央管制室へ。重力の渦に乗ると、浮かぶカプセルに手が届く。' },
+    105: { mood: 'タケオに魚をあげすぎて、海の魚たちがうらみを持って集まってきた。', hint: 'さけにぎり坊や・まぐろ一太刀・えびフライ兵士を越えて、うに大王を鎮めよう。' },
   };
   if (discovery) {
     const dt = discoveryTexts[stageNo] ?? { mood: 'イベントステージを探索しよう', hint: 'モンスターを弁当につめて仲間にしよう。' };
@@ -2321,10 +2332,13 @@ function renderStageSelectGrid() {
     // 船で探しに行くのが主役で、発見すると従来表示に戻る。
     const discoveryBlocked = typeof (window as any).isSailDiscoveryBlocked === 'function'
       && (window as any).isSailDiscoveryBlocked(st.no);
-    item.className = `stage-list-item${isCleared ? ' cleared' : ' current'}${discoveryBlocked ? ' undiscovered' : ''}`;
+    // 2026/12/08 変更: まだ行けない (未発見の) ステージは一覧に出さない。
+    // 船で見つけて上陸したら出るようになる (ステージの総数も分からなくなる)。
+    if (discoveryBlocked) return;
+    item.className = `stage-list-item${isCleared ? ' cleared' : ' current'}`;
     item.innerHTML = `
       <div class="stage-item-check${isCleared ? '' : ' current-check'}">${isCleared ? '✓' : st.no}</div>
-      <div class="stage-item-text">${discoveryBlocked ? `${st.no}. ？？？` : `${st.no}. ${st.name}`}</div>
+      <div class="stage-item-text">${st.no}. ${st.name}</div>
     `;
     item.addEventListener('click', () => {
       if (typeof SFX !== 'undefined' && typeof SFX.cursor === 'function') SFX.cursor();
@@ -2429,6 +2443,7 @@ const STAGE_PREVIEW_MONSTERS: Record<number, [number, number]> = {
   102: [61, 62], // 忘れられた倉庫
   103: [71, 72], // おかし工房の市場: シュークリームぼうず, キャンディツイスト(2026/12/04 専用化)
   104: [43, 44], // 星くず宇宙ステーション: いちごかき氷の精, ソフトクリームスライム
+  105: [18, 20], // 魚のうらみ: さけにぎり坊や, まぐろ一太刀
 };
 
 // 2026/11/17 追加: 「そのステージにモンスターが住んでいる」感じを出すための群れ(手前の2体のうしろに並ぶ)。
@@ -2454,6 +2469,7 @@ const STAGE_PREVIEW_CROWD: Record<number, number[]> = {
   102: [61, 62, 63],
   103: [71, 72, 30, 32],
   104: [43, 44, 43, 44],
+  105: [19, 21, 22, 18],
 };
 
 // 2026/11/25: 敵が「ばらばらに置かれた」印象にならないよう、ステージごとに
@@ -2628,6 +2644,7 @@ const STAGE_PREVIEW_CAMERA_CONFIGS: Record<number, StagePreviewCameraConfig> = {
   102: { camPos: [3.0, 1.8, 3.8], lookAt: [0, .58, 0], fov: 34, lightColor: 0xffe7bd, hemiSky: 0xb8c5d1, hemiGround: 0x343b45, m1Pos: [.46, 0, .2], m1RotY: -.2, m2Pos: [-.58, 0, -.18], m2RotY: -.1 },
   103: { camPos: [2.8, 1.45, 3.2], lookAt: [0, .58, 0], fov: 35, lightColor: 0xfff0cf, hemiSky: 0xffd7aa, hemiGround: 0x624334, m1Pos: [.45, 0, .22], m1RotY: -.24, m2Pos: [-.62, 0, -.2], m2RotY: -.15 },
   104: { camPos: [2.9, 1.7, 3.7], lookAt: [0, .62, 0], fov: 34, lightColor: 0xd6f3ff, hemiSky: 0x7da9d1, hemiGround: 0x17243b, m1Pos: [.46, 0, .2], m1RotY: -.2, m2Pos: [-.62, 0, -.16], m2RotY: -.12 },
+  105: { camPos: [2.8, 1.4, 3.3], lookAt: [0, .6, 0], fov: 35, lightColor: 0xcff4ff, hemiSky: 0x8fd4e8, hemiGround: 0x1e3a44, m1Pos: [.46, 0, .22], m1RotY: -.22, m2Pos: [-.6, 0, -.18], m2RotY: -.14 },
 };
 
 function getStagePreviewDioramaUrl(stageNo: number): string | null {
@@ -2652,6 +2669,12 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
 
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
     renderer.setSize(width, height);
+    // 2026/12/08 改善: 影とトーンマッピングで島の立体感を出す
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.12;
+    renderer.outputEncoding = THREE.sRGBEncoding;
     // 2026/12/03 追加(cu): 撮影中だけ台帳に載せる(ロスト時の数表示用)。撮り終わったら外す。
     if (typeof (window as any).gameRuntime?.registerWebglContext === 'function') (window as any).gameRuntime.registerWebglContext('ジオラマ', canvas);
 
@@ -2674,7 +2697,17 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
     scene.add(hemi);
     const dir = new THREE.DirectionalLight(cfg.lightColor, stageNo >= 100 ? 1.55 : 1.2);
     dir.position.set(4, 6, 3);
+    dir.castShadow = true;
+    dir.shadow.mapSize.set(1024, 1024);
+    dir.shadow.camera.left = -5; dir.shadow.camera.right = 5;
+    dir.shadow.camera.top = 5; dir.shadow.camera.bottom = -5;
+    dir.shadow.camera.far = 20;
+    dir.shadow.bias = -0.002;
     scene.add(dir);
+    // 2026/12/08 改善: 奥からのリムライトでモンスターの輪郭を立たせる
+    const rim = new THREE.DirectionalLight(cfg.lightColor, 0.55);
+    rim.position.set(-3, 2.5, -4);
+    scene.add(rim);
 
     // ステージごとのマップ背景(床 + 壁)
     const themeNo = stageNo;
@@ -2686,7 +2719,44 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
     // 背景(空)とかすみ: ステージの明るい色と影色を混ぜて、奥行きが出るようにする
     const skyColor = new THREE.Color(theme?.light || '#ffe1bc').lerp(new THREE.Color(theme?.shade || '#c98270'), 0.45);
     renderer.setClearColor(skyColor, 1);
-    scene.fog = new THREE.Fog(skyColor, 6, 15);
+    scene.fog = new THREE.Fog(skyColor, 7, 17);
+    // 2026/12/08 改善: 空のグラデーションと島の土台・海で「島」らしく見せる
+    try {
+      const skyCanvas = document.createElement('canvas');
+      skyCanvas.width = 4; skyCanvas.height = 128;
+      const sctx = skyCanvas.getContext('2d');
+      if (sctx) {
+        const grad = sctx.createLinearGradient(0, 0, 0, 128);
+        const top = new THREE.Color(theme?.light || '#ffe1bc');
+        const horizon = skyColor.clone().lerp(new THREE.Color('#ffffff'), 0.25);
+        grad.addColorStop(0, '#' + top.getHexString());
+        grad.addColorStop(0.62, '#' + horizon.getHexString());
+        grad.addColorStop(1, '#' + skyColor.getHexString());
+        sctx.fillStyle = grad;
+        sctx.fillRect(0, 0, 4, 128);
+        const skyTex = new THREE.CanvasTexture(skyCanvas);
+        const skyPlane = new THREE.Mesh(
+          new THREE.PlaneGeometry(40, 16),
+          new THREE.MeshBasicMaterial({ map: skyTex, fog: false }),
+        );
+        skyPlane.position.set(0, 4.5, -11);
+        scene.add(skyPlane);
+      }
+    } catch (_) { /* 空は単色でも成立する */ }
+    // 島の土台(逆円錐)と海
+    const islandBase = new THREE.Mesh(
+      new THREE.CylinderGeometry(4.6, 1.1, 1.6, 24),
+      new THREE.MeshStandardMaterial({ color: theme?.shade || '#c98270', roughness: 0.95, flatShading: true }),
+    );
+    islandBase.position.y = -0.82;
+    scene.add(islandBase);
+    const sea = new THREE.Mesh(
+      new THREE.CircleGeometry(16, 32),
+      new THREE.MeshStandardMaterial({ color: 0x3fa8d8, roughness: 0.35, metalness: 0.1, transparent: true, opacity: 0.92 }),
+    );
+    sea.rotation.x = -Math.PI / 2;
+    sea.position.y = -1.55;
+    scene.add(sea);
 
     // 地面(床)
     const floorGeo = new THREE.PlaneGeometry(14, 14);
@@ -2694,6 +2764,7 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
     const floorMesh = new THREE.Mesh(floorGeo, floorMat);
     floorMesh.rotation.x = -Math.PI / 2;
     floorMesh.position.y = -0.01;
+    floorMesh.receiveShadow = true;
     scene.add(floorMesh);
     // ゆかのタイル目地。以前は線が強く、未完成のデバッグ用グリッドのように
     // 見えていたため、ステージの床色を主役にして目地は控えめにする。
@@ -2817,6 +2888,7 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
     if (m1) {
       m1.position.set(...cfg.m1Pos);
       m1.rotation.y = cfg.m1RotY;
+      m1.traverse((o: any) => { if (o && o.isMesh) o.castShadow = true; });
       scene.add(m1);
     }
 
@@ -2825,6 +2897,7 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
     if (m2) {
       m2.position.set(...cfg.m2Pos);
       m2.rotation.y = cfg.m2RotY;
+      m2.traverse((o: any) => { if (o && o.isMesh) o.castShadow = true; });
       scene.add(m2);
     }
 
@@ -2841,7 +2914,7 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
       const box = new THREE.Box3().setFromObject(obj);
       const sx = box.max.x - box.min.x, sz = box.max.z - box.min.z;
       const r = Math.max(0.2, Math.max(sx, sz) * 0.5 * 0.95);
-      const blob = new THREE.Mesh(new THREE.CircleGeometry(r, 20), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.28, depthWrite: false }));
+      const blob = new THREE.Mesh(new THREE.CircleGeometry(r, 20), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.16, depthWrite: false }));
       blob.rotation.x = -Math.PI / 2;
       blob.position.set((box.max.x + box.min.x) / 2, 0.012, (box.max.z + box.min.z) / 2);
       crowd.add(blob);

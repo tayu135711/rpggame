@@ -99,6 +99,10 @@ function makeEnv(opts = {}) {
     sailInputVecX: 0, sailInputVecZ: 0, sailSpeed: 0,
     sailPromptTarget: null, sailDeclinedKey: null, sailGateCooldownUntil: 0,
     sailChartTarget: null,
+    // 2026/12/08 追加: 船体ダメージ (港で修理) のスタブ
+    SAIL_HULL_MAX: 100,
+    sailHullHp: 100,
+    sailApplyHullDamageVisual: () => { calls.push('hullVisual'); },
     sailVisitedPorts: new Set(),
     isSailPortVisited: (no) => globals.sailVisitedPorts.has(no),
     // 2026/12/07 追加: 上陸の門 (順次解放) の判定用スタブ

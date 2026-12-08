@@ -342,8 +342,10 @@ async function waitForGateConfirm(label, timeoutMs = 30000) {
       // 「いいえ」で答えた直後など promptAnswered が残っている場合は、離れて戻る
       nudged = true;
       ev(`player.position.set(bossGate.x - 9, 0, bossGate.z - 9);`);
+      // 負荷時の遷移レースで島オーバーレイが残るとフィールド更新が止まるため隠す
+      ev(`(() => { const io = document.getElementById('island-overlay'); if (io && typeof currentMapMode !== 'undefined' && currentMapMode === 'stage') io.style.display = 'none'; })();`);
       await sleep(700);
-      ev(`player.position.set(bossGate.x, 0, bossGate.z);`);
+      ev(`player.position.set(bossGate.x, 0, bossGate.z - (bossGate.kind === 'stairs' ? 1.0 : 0));`); // 階段は踊り場
     }
     await sleep(150);
   }
@@ -714,13 +716,13 @@ async function retireToIsland(label = '島へ戻る') {
     await waitFor('ステージ17の村に入る', `typeof currentStageNo !== 'undefined' && currentStageNo === 17`, 60000);
     check('ステージ17に入る', true, dumpState());
     await drainDialogues(30000); // stage17Intro
-    ev(`player.position.set(bossGate.x, 0, bossGate.z);`);
+    ev(`player.position.set(bossGate.x, 0, bossGate.z - (bossGate.kind === 'stairs' ? 1.0 : 0));`);
     await waitForGateConfirm('村のゲート確認が出る', 30000);
     click('#btn-generic-confirm-yes');
     await waitFor('決戦ロードに入る', `currentMapMode === 'stage' && enemies.length > 0`, 30000);
     check('決戦ロード(一本道)に入る', true, dumpState());
     await drainDialogues(20000); // stage17FloorIntro
-    ev(`player.position.set(bossGate.x, 0, bossGate.z);`);
+    ev(`player.position.set(bossGate.x, 0, bossGate.z - (bossGate.kind === 'stairs' ? 1.0 : 0));`);
     await waitForGateConfirm('決戦の間の確認が出る', 30000);
     click('#btn-generic-confirm-yes');
     await waitFor('決戦の間に入る', `currentMapMode === 'bossArena' && enemies.some(e => e.isBoss)`, 30000);

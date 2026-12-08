@@ -77,5 +77,20 @@ const dt = 1 / 60;
 check('息切れの再開しきい値(DASH_STAMINA_RESUME)が定義されている', d_ok());
 function d_ok() { const d = make(); return d.resume > 0 && d.resume < 100; }
 
+// 2026/12/08 追加: マウス左ボタンでもダッシュできる・チュートリアルで案内する
+const configSrc = fs.readFileSync(path.join(__dirname, '..', 'js', 'config.ts'), 'utf8');
+const mainSrc = fs.readFileSync(path.join(__dirname, '..', 'js', 'main.ts'), 'utf8');
+const islandStageSrc = fs.readFileSync(path.join(__dirname, '..', 'js', 'island-stage.ts'), 'utf8');
+const storySrc = fs.readFileSync(path.join(__dirname, '..', 'js', 'story.ts'), 'utf8');
+check('マウス左ボタンの押しっぱなしでダッシュ判定になる', configSrc.includes('isPointerDashHeld') && configSrc.includes("document.addEventListener('pointerdown'"));
+check('ボタンや会話の上ではダッシュにならない', configSrc.includes("closest('button, a, input, select, textarea, .modal, #dialogue-box"));
+check('フィールド移動がマウスダッシュを見る', mainSrc.includes('isPointerDashHeld()'));
+check('島の移動がマウスダッシュを見る', islandStageSrc.includes('isPointerDashHeld()'));
+check('チュートリアルでBキーとマウス左ボタンのダッシュを案内する', storySrc.includes('ダッシュは Bキー（ShiftでもOK）か、マウスの左ボタンを押しながら移動だよ'));
+check('タッチ端末向けにダッシュ案内を読み替える', storySrc.includes('画面を押しながらスティックで移動'));
+// 2026/12/08 追加: 島プレビュー(ジオラマ)の立体感
+check('ジオラマに影とトーンマッピングがある', islandStageSrc.includes('renderer.shadowMap.enabled = true') && islandStageSrc.includes('ACESFilmicToneMapping'));
+check('ジオラマに島の土台と海がある', islandStageSrc.includes('islandBase') && islandStageSrc.includes('const sea ='));
+
 console.log(`\nダッシュのスタミナ: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

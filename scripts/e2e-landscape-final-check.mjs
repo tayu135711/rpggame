@@ -1435,7 +1435,7 @@ async function runMainLoop(size) {
     step('通常戦闘に勝利', r1 !== 'gameover', r1);
     await drainDialoguesFast(page, 20000).catch(() => {});
     const gateTo = async (label, expr) => {
-      await ev(page, () => { player.position.set(bossGate.x, 0, bossGate.z); });
+      await ev(page, () => { player.position.set(bossGate.x, 0, bossGate.z - (bossGate.kind === 'stairs' ? 1.0 : 0)); });
       await waitFor(page, label + '確認', `typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen`, 120000);
       await tap(page, size, '#btn-generic-confirm-yes', { wait: 1200 });
       await waitFor(page, label, expr, 180000);

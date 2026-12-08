@@ -51,9 +51,10 @@ check('菌王の召喚・形態変化・敗北の声が配線されている',
 check('菌王のセリフ文字が声に合っている',
   story.includes('どう料理してやろうかのう') && story.includes('年寄りだと甘く見たな？') && story.includes('不覚をとったわい'));
 check('トレーナーの声が配線されている',
-  battleUi.includes('vGreetBoy') && battleCmd.includes("voice('vDefeat')") && battleUi.includes("voice('vTrainerWin')"));
+  battleUi.includes('vGreetBoy') && battleCmd.includes("'vDefeat'") && battleCmd.includes("'vFrustrated'") && battleUi.includes("voice('vTrainerWin')"));
 check('ボスのためと船長の声が配線されている',
-  battleUi.includes("voice('vDodge')") && battleFx.includes("voice('vVillain')"));
+  battleUi.includes("'vDodge'") && battleUi.includes("'vVillain'") &&
+  battleCmd.includes("'vLadyDefeat'") && battleCmd.includes("voice('vPirateDefeat')"));
 
 console.log(`\n結果: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

@@ -137,6 +137,45 @@ function renderTransitionTip(scene: SceneTransition, tipContext?: { kind?: strin
   }
 }
 
+/**
+ * ロード画面の下部を歩くキャラクター (2026/12/08 変更)。
+ * CSSで描いた食べ物イラストではなく、実際にゲームにいるキャラの
+ * アイコン(パーティのポートレート)を使う。パーティがまだ無い起動時は
+ * 代表モンスターのアイコンで代用する。
+ */
+function renderTransitionWalkers(): void {
+  if (typeof document === 'undefined' || typeof document.querySelector !== 'function') return;
+  const wrap = document.querySelector('.scene-transition-food');
+  if (!wrap) return;
+  const w = window as any;
+  const urls: string[] = [];
+  const fighters: any[] = [];
+  if (w.TRAINER) fighters.push(w.TRAINER);
+  if (Array.isArray(w.party)) fighters.push(...w.party);
+  for (const f of fighters.slice(0, 5)) {
+    let url = '';
+    try {
+      if (typeof w.getPartyPortraitUrl === 'function') url = w.getPartyPortraitUrl(f) || '';
+      if (!url && typeof w.getFighterIconUrl === 'function') url = w.getFighterIconUrl(f) || '';
+    } catch (e) { url = ''; }
+    if (url) urls.push(url);
+  }
+  // 仲間が少ないうちは代表モンスターのアイコンで5体まで補う
+  if (urls.length < 5 && Array.isArray(w.ENEMY_TYPES) && typeof w.getMonsterTypeIconUrl === 'function') {
+    [2, 3, 0, 5, 4].forEach(i => {
+      if (urls.length >= 5) return;
+      try {
+        const t = w.ENEMY_TYPES[i];
+        if (t) { const u = w.getMonsterTypeIconUrl(t, false); if (u) urls.push(u); }
+      } catch (e) { /* 1体取れなくても次へ */ }
+    });
+  }
+  if (!urls.length) return; // 取れなければ従来のイラストのまま
+  wrap.innerHTML = urls.map((u, i) =>
+    `<img class="scene-walker-icon" src="${u}" alt="" aria-hidden="true" style="left:${6 + i * 19}%; animation-delay:${(-0.18 * i).toFixed(2)}s">`
+  ).join('');
+}
+
 function showTransitionLoading(scene: SceneTransition, opts?: TransitionLoadingOptions): void {
   const screen = document.getElementById('scene-transition-screen');
   if (!screen) return;
@@ -164,6 +203,7 @@ function showTransitionLoading(scene: SceneTransition, opts?: TransitionLoadingO
     }
   }
   renderTransitionTip(scene, opts ? opts.tipContext : undefined);
+  renderTransitionWalkers();
   screen.setAttribute('aria-hidden', 'false');
   // 出入りのフェードを滑らかにする: まず透明で表示し、次のフレームで
   // 不透明化する(rAF が無い環境では即時)。

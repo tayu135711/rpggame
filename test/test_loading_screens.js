@@ -190,8 +190,14 @@ check('階段とゲートが分かれている(段は同色・踊り場は木・
   && !mazeSrc.includes('new THREE.BoxGeometry(2.2, 0.1, stepDepth), accent'));
 // 2026/12/08 修正: ゲート裏へすり抜けられない・段に沈まない
 check('ゲートの面に当たり判定がある', mazeSrc.includes("mazeWallColliders.push({ minX: x - 1.3, maxX: x + 1.3, minZ: z - 1.8, maxZ: z - 1.45 })"));
+check('階段の確認ダイアログは上段に立ったときだけ出る',
+  mainSrc.includes('stairsAtTop') && mainSrc.includes('gateDist < 2.0 && stairsAtTop'));
 check('階段の段差でプレイヤーの高さが上がる', mazeSrc.includes('function updateStairsStepUp') && mainSrc.includes('updateStairsStepUp(dt)'));
 check('ポータルに内側の明るい面がある', mazeSrc.includes('portalCore'));
+// 2026/12/08 変更: ロード画面の歩行キャラは実キャラのアイコン
+// modalSrc は既存の読み込みを使う
+check('ロード画面は実キャラのアイコンを歩かせる', modalSrc.includes('renderTransitionWalkers') && modalSrc.includes('getPartyPortraitUrl'));
+check('パーティが無いときは代表モンスターのアイコンで代用する', modalSrc.includes('getMonsterTypeIconUrl'));
 check('showGateConfirm は階段のときにローディングを出す',
   mainSrc.includes("if (isStairs && typeof window.showTransitionLoading === 'function')")
   && mainSrc.includes("window.showTransitionLoading('stairs',"));

@@ -10,10 +10,10 @@ const themes = render.slice(render.indexOf('const MAZE_VISUAL_THEMES'), render.i
 const stageEntries = [...themes.matchAll(/^\s*(\d+):\s*\{/gm)].map(match => Number(match[1]));
 const themeShapes = [...themes.matchAll(/^\s*(\d+):\s*\{[^\n]*wallShape: '([^']+)'/gm)]
   .map(match => [Number(match[1]), match[2]]);
-const expectedStages = [...Array.from({ length: 13 }, (_, index) => index + 1), 101, 102, 103, 104];
+const expectedStages = [...Array.from({ length: 13 }, (_, index) => index + 1), 101, 102, 103, 104, 105];
 
 assert.deepStrictEqual(stageEntries, expectedStages,
-  '通常13ステージとイベント101〜104に個別の床・壁テーマがある');
+  '通常13ステージとイベント101〜105に個別の床・壁テーマがある');
 assert(/interface MazeVisualTheme/.test(render) && /pattern: 'brick' \| 'moss'/.test(render)
   && /'wreck' \| 'warehouse' \| 'market' \| 'space'/.test(render),
   '色だけでなくタイル模様もテーマごとに切り替える');
@@ -31,8 +31,8 @@ assert(/function createMazeWallGeometry[\s\S]*?new THREE\.ExtrudeGeometry/.test(
   && /createMazeWallSegmentMesh[\s\S]*?createMazeWallGeometry/.test(maze),
   'ステージ固有の上端形状を壁ジオメトリへ適用する');
 const themedStages = new Set(themeShapes.map(([stage]) => stage));
-assert([101, 102, 103, 104].every(stage => themedStages.has(stage)),
-  '4つのイベント迷路が通常ステージ1のテーマへフォールバックしない');
+assert([101, 102, 103, 104, 105].every(stage => themedStages.has(stage)),
+  '5つのイベント迷路が通常ステージ1のテーマへフォールバックしない');
 
 const threeContext = { console };
 vm.createContext(threeContext);

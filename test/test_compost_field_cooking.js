@@ -104,9 +104,10 @@ check('素材の状態が null でも壊れない',
 check('セーブに素材の項目(field)が任意項目として追加されている',
   saveSource.includes('field?: FieldSaveState') && saveSource.includes('getFieldSaveState()')
   && saveSource.includes('restoreFieldSaveState(data.field'));
-check('丘は島のシーンに置かれる(景色として残る)',
-  compostSource.includes('mountCompostHillToIsland')
-  && compostSource.includes('islandScene.add(compostHill)'));
+check('堆肥の丘は削除された (景色も当たり判定も出さない)',
+  compostSource.includes('堆肥の丘は要素ごと消した')
+  && !compostSource.includes('islandScene.add(compostHill)')
+  && !compostSource.includes("registerIslandDynamicObstacle('compost-field'"));
 check('畑・おまつりの入口がHTMLとメニューに残っていない',
   !html.includes('id="field-modal"') && !html.includes('id="btn-open-field"') && !html.includes('id="btn-open-festival"')
   && !dexSource.includes("buttonId: 'btn-open-field'") && !dexSource.includes("buttonId: 'btn-open-festival'"));

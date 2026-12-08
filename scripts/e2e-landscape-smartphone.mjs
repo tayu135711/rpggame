@@ -1594,7 +1594,7 @@ async function runMainLoop(size) {
 
     /* ボスゲート→2階→ボスの間→ボス戦(ゲート確認はタップ) */
     const gateTo = async (label, expr) => {
-      await ev(page, () => { player.position.set(bossGate.x, 0, bossGate.z); });
+      await ev(page, () => { player.position.set(bossGate.x, 0, bossGate.z - (bossGate.kind === 'stairs' ? 1.0 : 0)); });
       await waitFor(page, label + '確認', `typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen`, 25000);
       await tap(page, size, '#btn-generic-confirm-yes', { wait: 1200 });
       await waitFor(page, label, expr, 30000);

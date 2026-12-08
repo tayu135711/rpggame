@@ -16,7 +16,7 @@ interface MazeVisualTheme {
   light: string;
   accent: string;
   pattern: 'brick' | 'moss' | 'sand' | 'wave' | 'ice' | 'shell' | 'ember' | 'pastry' | 'royal' | 'crystal' | 'shrine' | 'berry' | 'wreck' | 'warehouse' | 'market' | 'space';
-  wallShape: 'frosting' | 'bamboo' | 'dune' | 'coral' | 'ice-spire' | 'shell-ridge' | 'flame' | 'bread' | 'battlement' | 'shrine-roof' | 'crystal' | 'canopy' | 'berry-arch' | 'ship-hull' | 'storage-rack' | 'oven-arch' | 'orbit';
+  wallShape: 'frosting' | 'bamboo' | 'dune' | 'coral' | 'ice-spire' | 'shell-ridge' | 'flame' | 'bread' | 'battlement' | 'shrine-roof' | 'crystal' | 'canopy' | 'berry-arch' | 'ship-hull' | 'storage-rack' | 'oven-arch' | 'orbit' | 'bone-ridge';
 }
 
 const MAZE_VISUAL_THEMES: Record<number, MazeVisualTheme> = {
@@ -37,6 +37,7 @@ const MAZE_VISUAL_THEMES: Record<number, MazeVisualTheme> = {
   102: { name: '忘れられた倉庫', wall: '#a18a62', floor: '#584a36', mortar: '#382f26', shade: '#776243', light: '#cbb27b', accent: '#ec513e', pattern: 'warehouse', wallShape: 'storage-rack' },
   103: { name: 'おかし工房の市場', wall: '#f0a74e', floor: '#8a492e', mortar: '#532d26', shade: '#c56c3a', light: '#ffd47c', accent: '#76bc65', pattern: 'market', wallShape: 'oven-arch' },
   104: { name: '星くず宇宙ステーション', wall: '#42658d', floor: '#111d3b', mortar: '#10152e', shade: '#263d6e', light: '#80b9df', accent: '#f4dc77', pattern: 'space', wallShape: 'orbit' },
+  105: { name: '魚のうらみ', wall: '#3f7f9e', floor: '#1e4a5e', mortar: '#17384a', shade: '#2c637c', light: '#9fd8e8', accent: '#ffb35d', pattern: 'wave', wallShape: 'bone-ridge' },
 };
 
 const wallMat = new THREE.MeshStandardMaterial({ color: 0xffffff, flatShading: true, roughness: 1 });
@@ -346,6 +347,7 @@ function createMazeWallGeometry(width: number, height: number, depth: number): a
       case 'storage-rack': return Math.floor((t * 10) % 2) === 0 ? 0.92 : 0.72;
       case 'oven-arch': return 0.78 + 0.18 * Math.pow(Math.max(0, wave(2, 0.2)), 0.6);
       case 'orbit': return 0.7 + 0.3 * (0.5 + 0.5 * wave(6, 0.08));
+      case 'bone-ridge': return 0.72 + 0.26 * Math.pow(Math.max(0, wave(5, 0.3)), 1.6); // 魚の骨の背びれ
     }
   };
   shape.moveTo(-horizontal / 2, 0);

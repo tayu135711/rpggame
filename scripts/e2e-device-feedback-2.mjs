@@ -268,7 +268,7 @@ try {
   }).catch((e) => ({ err: String(e).slice(0, 200) }));
   check('L/Rボタンがない', sel.lr === 0, JSON.stringify(sel));
   check('きょうのイベント案内の入口がない', sel.guide === 0, JSON.stringify(sel));
-  check('イベントカードは4つある', sel.cards === 4, JSON.stringify(sel));
+  check('イベントカードは5つある', sel.cards === 5, JSON.stringify(sel));
   await page.screenshot({ path: path.join(OUT, 'stage-select.png') }).catch(() => {});
 
   /* ===== タケオの用件が会話の選択肢になる ===== */

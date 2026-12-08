@@ -777,7 +777,7 @@ function animate() {
       // 2026/09/24 追加: 図鑑コンプリート報酬の歩行速度アップ(dexSpeedBonusMult)を反映
       const dexSpeedMult = (typeof dexSpeedBonusMult === 'number') ? dexSpeedBonusMult : 1;
       // 2026/10/07 追加: Bダッシュ(Shift/Bキーで1.45倍速ダッシュ)
-      const wantsDash = !!(keys['shift'] || keys['b'] || (keys as any)['B']);
+      const wantsDash = !!(keys['shift'] || keys['b'] || (keys as any)['B'] || (typeof (window as any).isPointerDashHeld === 'function' && (window as any).isPointerDashHeld()));
       const isDashing = typeof window.updateDashStamina === 'function'
         ? window.updateDashStamina(dt, wantsDash && movingInput, movingInput)
         : wantsDash && movingInput;
@@ -886,7 +886,11 @@ function animate() {
       const gateZ = gate.z;
       if (gateX === null || gateZ === null) return;
       const gateDist = Math.hypot(player.position.x - gateX, player.position.z - gateZ);
-      if (gateDist < 2.0 && !gate.promptAnswered) {
+      // 2026/12/08 変更: 階段ゲートは登りきった踊り場でだけ確認を出す
+      // (以前は階段の下に立っただけで出ていた)。ボスゲートは従来どおり距離で出す。
+      const stairsAtTop = gate.kind !== 'stairs'
+        || ((player.position.z - gateZ) < -0.6 && Math.abs(player.position.x - gateX) < 1.3);
+      if (gateDist < 2.0 && stairsAtTop && !gate.promptAnswered) {
         // 2026/10/01 追加: ステージ1の村のチュートリアル中は、やることを終えるまでゲートが開かない(village-town.ts)。
         // 閉じている間はタケオが理由を話し、離れるまで再度は出さない
         if (typeof window.villageGateBlocked === 'function' && window.villageGateBlocked()) gate.promptAnswered = true;
@@ -901,7 +905,7 @@ function animate() {
         // 理由の会話は stage2MochiGateBlocked 側が出し、離れるまで再度は出さない(他と同じ扱い)。
         else if (typeof (window as any).stage2MochiGateBlocked === 'function' && (window as any).stage2MochiGateBlocked()) gate.promptAnswered = true;
         else showGateConfirm();
-      } else if (gateDist > 3.2 && gate.promptAnswered) {
+      } else if (gate.promptAnswered && (gateDist > 3.2 || (gate.kind === 'stairs' && (player.position.z - gateZ) > 1.6))) {
         gate.promptAnswered = false; // 十分離れたら再度たずねられるようにする
       }
     }

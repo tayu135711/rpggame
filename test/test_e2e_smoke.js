@@ -361,8 +361,10 @@ async function waitForGateConfirm(label, timeoutMs = 30000) {
       // 「いいえ」で答えた直後など promptAnswered が残っている場合は、離れて戻る
       nudged = true;
       ev(`player.position.set(bossGate.x - 9, 0, bossGate.z - 9);`);
+      // 負荷時の遷移レースで島オーバーレイが残るとフィールド更新が止まるため隠す
+      ev(`(() => { const io = document.getElementById('island-overlay'); if (io && typeof currentMapMode !== 'undefined' && currentMapMode === 'stage') io.style.display = 'none'; })();`);
       await sleep(700);
-      ev(`player.position.set(bossGate.x, 0, bossGate.z);`);
+      ev(`player.position.set(bossGate.x, 0, bossGate.z - (bossGate.kind === 'stairs' ? 1.0 : 0));`);
     }
     await sleep(150);
   }
@@ -569,6 +571,9 @@ async function driveBattle(plan, timeoutMs = 300000) {
     /* ===== 港から出発 → ステージ1 ===== */
     console.log('\n[出発 → ステージ1]');
     const departToStage = async (stageNo) => {
+      // 2026/12/08 変更: 未発見の島はステージ選択にも出ないため、先に発見済みにする
+      // (このドライバは「船で発見済みのプレイヤー」として進める前提)
+      ev(`if (window.markSailPortVisited) window.markSailPortVisited(${stageNo});`);
       // いったん港から離れて戻る(近接プロンプトの再表示条件を実プレイ同様に満たす)
       ev(`islandPlayer.position.set(TAKEO_POS.x, 0, TAKEO_POS.z);`);
       await sleep(600);
@@ -584,9 +589,6 @@ async function driveBattle(plan, timeoutMs = 300000) {
       if (!items[idx]) throw new Error(`ステージ${stageNo}の項目が無い (項目数=${items.length})`);
       items[idx].click();
       await sleep(250);
-      // 2026/12/06 追加(船移動 Phase 1): 未発見の島はメニューから出発できない
-      // (発見ゲート)。このドライバは「船で発見済みのプレイヤー」として進める
-      ev(`if (window.markSailPortVisited) window.markSailPortVisited(${stageNo});`);
       click('#btn-depart');
       await waitFor(`ステージ${stageNo}に入る`, `typeof currentStageNo !== 'undefined' && currentStageNo === ${stageNo} && (typeof currentMapMode !== 'undefined' && currentMapMode === 'stage')`, 60000);
     };
@@ -687,7 +689,8 @@ async function driveBattle(plan, timeoutMs = 300000) {
     /* ===== ゲート → 1階 ===== */
     console.log('\n[1階へ]');
     await drainDialogues(15000); // 残っている会話があるとゲート確認が出ないので先に捌く
-    ev(`player.position.set(bossGate.x, 0, bossGate.z);`);
+    // 2026/12/08 変更: 階段ゲートの確認は踊り場(z-1.0)で出るため、踊り場へ立たせる
+    ev(`player.position.set(bossGate.x, 0, bossGate.z - 1.0);`);
     await waitFor('ゲートの確認が出る', `typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen`, 20000);
     click('#btn-generic-confirm-yes');
     await waitFor('1階に入る', `typeof stage1Floor !== 'undefined' && stage1Floor === 1 && enemies.length >= 5`, 30000);
@@ -788,7 +791,7 @@ async function driveBattle(plan, timeoutMs = 300000) {
 
     /* ===== 2階 → ボスの間 → ボス戦 ===== */
     console.log('\n[2階 → ボス戦]');
-    ev(`player.position.set(bossGate.x, 0, bossGate.z);`);
+    ev(`player.position.set(bossGate.x, 0, bossGate.z - 1.0);`); // 階段の踊り場
     await waitForGateConfirm('階段の確認が出る', 30000);
     click('#btn-generic-confirm-yes');
     await waitFor('2階に入る', `typeof stage1Floor !== 'undefined' && stage1Floor === 2`, 30000);

@@ -367,7 +367,7 @@ check('沈んだ敵船は再出現する (respawnAt)', /respawnAt = now \+ SAIL_
 check('敵船の頭上ラベル (名前とLv) がある', /sailRefreshEnemyShipLabel/.test(sailing));
 check('水面は頂点カラーのグラデーション+波で動く',
   /vertexColors: true/.test(sailing) && /sailUpdateSeaVisuals/.test(sailing) && /computeVertexNormals/.test(sailing));
-check('航跡と船首の泡がある', /sailUpdateWake/.test(sailing) && /sailBowFoamL/.test(sailing));
+check('V字の航跡と泡は表示しない', sailing.includes('V字の航跡と泡は実機で不要') && sailing.includes('sailWakeMesh.visible = false'));
 check('岸の泡と雲がある', /shoreFoams/.test(sailing) && /sailCloudTexture/.test(sailing));
 check('敵船が近いとHUDに警告が出る', /てき船が 近い/.test(sailing));
 check('海上戦闘中は帰港・ゲート通過が止まる',

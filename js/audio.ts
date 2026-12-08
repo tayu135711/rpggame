@@ -289,6 +289,8 @@ const SFX: Record<string, (...args: any[]) => void> = {
     }
   },
   hitBig()      { if (!playSample('punchHeavy1', 0.8, 0.04)) sweep(jitterFreq(280, 0.05), jitterFreq(90, 0.1), 0.18, 'square', 0.28); },
+  // 2026/12/08 追加(音の点検): 缶づめ兵など金属っぽい敵への打撃はロボットパンチ音
+  hitMetal()    { if (!playSample('punchRobot', 0.6, 0.05)) beep(jitterFreq(190), 0.09, 'square', 0.2); },
   defend()      { if (!playSample('shield', 0.6, 0.03)) beep(jitterFreq(220, 0.04), 0.1, 'triangle', 0.18); },
 
   // 2026/10/20 追加: 「アクション(攻撃・技)の効果音が出ていない」との指摘で調査。
@@ -329,7 +331,7 @@ const SFX: Record<string, (...args: any[]) => void> = {
     else if (element === 'nature') playSample('paper', 0.3);
     else if (element === 'light') playSample('pluck2', 0.35);
     else if (element === 'dark') playSample('creak', 0.35);
-    else playSample('katanaSwing', 0.25);
+    else playSample('katanaMulti', 0.3); // 炎: パチパチ弾ける質感
     if (element === 'water') {
       sweep(480, 900, 0.22, 'sine', 0.14);
       noiseBurst(0.3, 1600, 500, 'lowpass', 0.14);

@@ -52,10 +52,11 @@ interface SailAreaDef {
 }
 
 const SAIL_AREAS: SailAreaDef[] = [
-  { id: 1, name: 'ひだまり海',       cx: 0,    cz: 0, radius: 150, unlockStageNo: 0 },
-  { id: 2, name: 'うみかぜ海',       cx: 1000, cz: 0, radius: 155, unlockStageNo: 3 },
-  { id: 3, name: 'あらなみ海',       cx: 2000, cz: 0, radius: 155, unlockStageNo: 7 },
-  { id: 4, name: 'しんかい・封印海域', cx: 3000, cz: 0, radius: 155, unlockStageNo: 12 },
+  // 2026/12/08 変更: 海域を広げた (半径150→215)。ゲートも外側へ移し、岩礁を増やした
+  { id: 1, name: 'ひだまり海',       cx: 0,    cz: 0, radius: 215, unlockStageNo: 0 },
+  { id: 2, name: 'うみかぜ海',       cx: 1000, cz: 0, radius: 215, unlockStageNo: 3 },
+  { id: 3, name: 'あらなみ海',       cx: 2000, cz: 0, radius: 215, unlockStageNo: 7 },
+  { id: 4, name: 'しんかい・封印海域', cx: 3000, cz: 0, radius: 215, unlockStageNo: 12 },
 ];
 
 interface SailPortDef {
@@ -118,6 +119,26 @@ const SAIL_HOME_DOCK = { x: -6.7, z: -14.5 };
 const SAIL_HUB_KEEP_OUT = 15.6;
 /** 船の最高速 (徒歩 ISLAND_PLAYER_SPEED=3.8 の約2.7倍。天気倍率が別に掛かる) */
 const SAIL_MAX_SPEED = 10.5;
+/* ---------------------------------------------------------
+   船体の傷み (2026/12/08 追加): 岩礁にぶつかると船体が傷む。
+   傷むほど見た目がぼろぼろになり(色が暗く・少し傾く)、速度も落ちる。
+   港に上陸すると修理されて元に戻る。沈没はしない(詰み防止)。
+--------------------------------------------------------- */
+const SAIL_HULL_MAX = 100;
+let sailHullHp = SAIL_HULL_MAX;
+let sailHullHitCooldownUntil = 0;
+function sailHullSpeedMult(hull: number): number {
+  if (hull >= 50) return 1;
+  if (hull >= 25) return 0.85;
+  return 0.7;
+}
+function sailHullDamageForSpeed(speed: number): number {
+  if (speed <= 3) return 0;
+  return Math.min(30, Math.round((speed - 3) * 2));
+}
+(window as any).sailHullState = () => ({ hull: sailHullHp, mult: sailHullSpeedMult(sailHullHp) });
+
+
 /** 旋回速度の上限 (rad/s、最高速時)。低速では下のボーナス分だけ機敏になる。
  * 2026/12/06 調整: 急に切れる感じを弱め、大きくゆったり曲がるよう 2.6→2.2 */
 const SAIL_TURN_RATE = 2.2;
@@ -195,25 +216,34 @@ const SAIL_PROMPT_RADIUS = 7.5;
 /** 岩礁 (当たり判定つきの障害物)。航路のど真ん中は避けて配置する */
 const SAIL_ROCKS: Array<{ x: number; z: number; r: number; areaId: number }> = [
   // 第1海域 (Phase 1 の配置そのまま)
-  { x: -32, z: -18, r: 2.0, areaId: 1 }, { x: -48, z: -88, r: 2.6, areaId: 1 }, { x: 42, z: -34, r: 2.0, areaId: 1 },
-  { x: 66, z: -108, r: 2.4, areaId: 1 }, { x: -14, z: -58, r: 1.8, areaId: 1 }, { x: 34, z: -126, r: 2.0, areaId: 1 },
-  { x: -62, z: -30, r: 1.8, areaId: 1 }, { x: 104, z: -28, r: 2.2, areaId: 1 }, { x: -104, z: -92, r: 2.6, areaId: 1 },
-  { x: -30, z: -120, r: 2.2, areaId: 1 }, { x: 58, z: -140, r: 2.4, areaId: 1 }, { x: -120, z: -20, r: 2.4, areaId: 1 },
+  { x: -32, z: -18, r: 3.4, areaId: 1 }, { x: -48, z: -88, r: 4.4, areaId: 1 }, { x: 42, z: -34, r: 3.4, areaId: 1 },
+  { x: 66, z: -108, r: 4.1, areaId: 1 }, { x: -14, z: -58, r: 3.1, areaId: 1 }, { x: 34, z: -126, r: 3.4, areaId: 1 },
+  { x: -62, z: -30, r: 3.1, areaId: 1 }, { x: 104, z: -28, r: 3.7, areaId: 1 }, { x: -104, z: -92, r: 4.4, areaId: 1 },
+  { x: -30, z: -120, r: 3.7, areaId: 1 }, { x: 58, z: -140, r: 4.1, areaId: 1 }, { x: -120, z: -20, r: 4.1, areaId: 1 },
   // 第2海域
-  { x: 965, z: -15, r: 2.0, areaId: 2 }, { x: 1030, z: -95, r: 2.4, areaId: 2 }, { x: 905, z: -95, r: 2.2, areaId: 2 },
-  { x: 1120, z: -95, r: 2.0, areaId: 2 }, { x: 880, z: 45, r: 2.4, areaId: 2 }, { x: 1045, z: 85, r: 2.2, areaId: 2 },
-  { x: 955, z: 55, r: 1.8, areaId: 2 }, { x: 1125, z: 85, r: 2.6, areaId: 2 }, { x: 1010, z: 120, r: 2.2, areaId: 2 },
-  { x: 895, z: 110, r: 2.0, areaId: 2 },
+  { x: 965, z: -15, r: 3.4, areaId: 2 }, { x: 1030, z: -95, r: 4.1, areaId: 2 }, { x: 905, z: -95, r: 3.7, areaId: 2 },
+  { x: 1120, z: -95, r: 3.4, areaId: 2 }, { x: 880, z: 45, r: 4.1, areaId: 2 }, { x: 1045, z: 85, r: 3.7, areaId: 2 },
+  { x: 955, z: 55, r: 3.1, areaId: 2 }, { x: 1125, z: 85, r: 4.4, areaId: 2 }, { x: 1010, z: 120, r: 3.7, areaId: 2 },
+  { x: 895, z: 110, r: 3.4, areaId: 2 },
   // 第3海域 (ステージ11の周りの岩礁は「姿を伏せる」ための目隠しも兼ねる)
-  { x: 1960, z: -95, r: 2.2, areaId: 3 }, { x: 2035, z: -20, r: 1.8, areaId: 3 }, { x: 1885, z: -80, r: 2.4, areaId: 3 },
-  { x: 2120, z: -110, r: 2.2, areaId: 3 }, { x: 1880, z: 30, r: 2.0, areaId: 3 }, { x: 2050, z: 100, r: 2.4, areaId: 3 },
-  { x: 1945, z: 80, r: 1.8, areaId: 3 }, { x: 2128, z: 110, r: 2.0, areaId: 3 }, { x: 2020, z: -60, r: 1.8, areaId: 3 },
-  { x: 2214, z: 74, r: 2.2, areaId: 3 }, { x: 2220, z: 120, r: 2.0, areaId: 3 }, { x: 2166, z: 142, r: 2.2, areaId: 3 },
+  { x: 1960, z: -95, r: 3.7, areaId: 3 }, { x: 2035, z: -20, r: 3.1, areaId: 3 }, { x: 1885, z: -80, r: 4.1, areaId: 3 },
+  { x: 2120, z: -110, r: 3.7, areaId: 3 }, { x: 1880, z: 30, r: 3.4, areaId: 3 }, { x: 2050, z: 100, r: 4.1, areaId: 3 },
+  { x: 1945, z: 80, r: 3.1, areaId: 3 }, { x: 2128, z: 110, r: 3.4, areaId: 3 }, { x: 2020, z: -60, r: 3.1, areaId: 3 },
+  { x: 2214, z: 74, r: 3.7, areaId: 3 }, { x: 2220, z: 120, r: 3.4, areaId: 3 }, { x: 2166, z: 142, r: 3.7, areaId: 3 },
   // 第4海域
-  { x: 2970, z: -95, r: 2.2, areaId: 4 }, { x: 3040, z: -30, r: 1.8, areaId: 4 }, { x: 2885, z: -85, r: 2.4, areaId: 4 },
-  { x: 3120, z: -60, r: 2.2, areaId: 4 }, { x: 2880, z: 15, r: 2.0, areaId: 4 }, { x: 3030, z: 95, r: 2.4, areaId: 4 },
-  { x: 2920, z: 95, r: 2.0, areaId: 4 }, { x: 3125, z: 95, r: 2.2, areaId: 4 }, { x: 2985, z: 120, r: 2.0, areaId: 4 },
-  { x: 3070, z: -115, r: 2.0, areaId: 4 },
+  { x: 2970, z: -95, r: 3.7, areaId: 4 }, { x: 3040, z: -30, r: 3.1, areaId: 4 }, { x: 2885, z: -85, r: 4.1, areaId: 4 },
+  { x: 3120, z: -60, r: 3.7, areaId: 4 }, { x: 2880, z: 15, r: 3.4, areaId: 4 }, { x: 3030, z: 95, r: 4.1, areaId: 4 },
+  { x: 2920, z: 95, r: 3.4, areaId: 4 }, { x: 3125, z: 95, r: 3.7, areaId: 4 }, { x: 2985, z: 120, r: 3.4, areaId: 4 },
+  { x: 3070, z: -115, r: 3.4, areaId: 4 },
+  // 2026/12/08 追加: 広がった海域の外側にも岩礁を置く (港・ゲート・航路の中心は避ける)
+  { x: -170, z: -60, r: 4.2, areaId: 1 }, { x: -150, z: 90, r: 3.8, areaId: 1 }, { x: 150, z: 70, r: 4.0, areaId: 1 },
+  { x: 60, z: 170, r: 3.6, areaId: 1 }, { x: -60, z: -185, r: 4.4, areaId: 1 }, { x: 175, z: -120, r: 3.8, areaId: 1 },
+  { x: 830, z: -80, r: 4.0, areaId: 2 }, { x: 850, z: 100, r: 3.8, areaId: 2 }, { x: 1150, z: 120, r: 4.2, areaId: 2 },
+  { x: 1000, z: 185, r: 3.6, areaId: 2 }, { x: 1180, z: -90, r: 4.0, areaId: 2 }, { x: 940, z: -175, r: 4.4, areaId: 2 },
+  { x: 1830, z: -90, r: 4.2, areaId: 3 }, { x: 1850, z: 110, r: 3.8, areaId: 3 }, { x: 2170, z: 130, r: 4.0, areaId: 3 },
+  { x: 2000, z: 190, r: 3.6, areaId: 3 }, { x: 2140, z: -160, r: 4.4, areaId: 3 }, { x: 1900, z: -170, r: 3.8, areaId: 3 },
+  { x: 2830, z: -100, r: 4.0, areaId: 4 }, { x: 2860, z: 120, r: 3.8, areaId: 4 }, { x: 3170, z: 110, r: 4.2, areaId: 4 },
+  { x: 3000, z: 190, r: 3.6, areaId: 4 }, { x: 3150, z: -150, r: 4.4, areaId: 4 }, { x: 2920, z: -180, r: 3.8, areaId: 4 },
 ];
 
 /* ---------------------------------------------------------
@@ -231,12 +261,12 @@ interface SailGateDef {
 }
 
 const SAIL_GATES: SailGateDef[] = [
-  { areaId: 1, toAreaId: 2, x: 126,  z: -24, spawnX: 882,  spawnZ: -24, spawnHeading: Math.PI / 2,  label: 'うみかぜ海' },
-  { areaId: 2, toAreaId: 1, x: 874,  z: -24, spawnX: 118,  spawnZ: -24, spawnHeading: -Math.PI / 2, label: 'ひだまり海' },
-  { areaId: 2, toAreaId: 3, x: 1126, z: 16,  spawnX: 1882, spawnZ: 16,  spawnHeading: Math.PI / 2,  label: 'あらなみ海' },
-  { areaId: 3, toAreaId: 2, x: 1874, z: 16,  spawnX: 1118, spawnZ: 16,  spawnHeading: -Math.PI / 2, label: 'うみかぜ海' },
-  { areaId: 3, toAreaId: 4, x: 2126, z: -36, spawnX: 2882, spawnZ: -36, spawnHeading: Math.PI / 2,  label: 'しんかい・封印海域' },
-  { areaId: 4, toAreaId: 3, x: 2874, z: -36, spawnX: 2118, spawnZ: -36, spawnHeading: -Math.PI / 2, label: 'あらなみ海' },
+  { areaId: 1, toAreaId: 2, x: 188,  z: -24, spawnX: 820,  spawnZ: -24, spawnHeading: Math.PI / 2,  label: 'うみかぜ海' },
+  { areaId: 2, toAreaId: 1, x: 812,  z: -24, spawnX: 180,  spawnZ: -24, spawnHeading: -Math.PI / 2, label: 'ひだまり海' },
+  { areaId: 2, toAreaId: 3, x: 1188, z: 16,  spawnX: 1820, spawnZ: 16,  spawnHeading: Math.PI / 2,  label: 'あらなみ海' },
+  { areaId: 3, toAreaId: 2, x: 1812, z: 16,  spawnX: 1180, spawnZ: 16,  spawnHeading: -Math.PI / 2, label: 'うみかぜ海' },
+  { areaId: 3, toAreaId: 4, x: 2188, z: -36, spawnX: 2820, spawnZ: -36, spawnHeading: Math.PI / 2,  label: 'しんかい・封印海域' },
+  { areaId: 4, toAreaId: 3, x: 2812, z: -36, spawnX: 2180, spawnZ: -36, spawnHeading: -Math.PI / 2, label: 'あらなみ海' },
 ];
 /** ゲートに触れたと判定する距離 */
 const SAIL_GATE_RADIUS = 5.5;
@@ -412,6 +442,23 @@ function sailDesiredHeading(inputX: number, inputZ: number, camYaw: number): num
  * 周期: ヒーブ約6.0秒 (副成分約10.1秒)、ピッチ約7.7秒、ロール約9.8秒。
  * 振幅: ヒーブ最大約0.115、ピッチ約1.8度、ロール約2.6度。
  */
+/** 船体の傷みを見た目に反映する (船体の色を暗くする)。元の色は初回に控える */
+function sailApplyHullDamageVisual(boat: any): void {
+  if (!boat || typeof boat.traverse !== 'function') return;
+  const wear = 1 - sailHullHp / SAIL_HULL_MAX;
+  boat.traverse((o: any) => {
+    if (!o || !o.isMesh || !o.material || !o.material.color) return;
+    if (o.userData.__hullBaseColor === undefined) o.userData.__hullBaseColor = o.material.color.getHex();
+    const base = new THREE.Color(o.userData.__hullBaseColor);
+    // 船体らしい茶系・赤系だけを暗くする (帆や旗はそのまま)
+    const hsl: any = {};
+    base.getHSL(hsl);
+    if (hsl.h > 0.02 && hsl.h < 0.12 && hsl.s > 0.15) {
+      o.material.color.copy(base).multiplyScalar(1 - wear * 0.45);
+    }
+  });
+}
+
 function sailHullSway(time: number, speedFrac: number, turnVel: number, phase: number): {
   y: number; pitch: number; roll: number;
 } {
@@ -660,7 +707,7 @@ function sailBigShipPresenceTarget(dist: number, present: boolean): boolean {
 /** 敵船の初期配置 (海域ごとに3隻＋後半の海域に大きな強敵船1隻)。港・ゲート・魚影・漂流物の近くは避けてある */
 interface SailEnemyShipDef { areaId: number; x: number; z: number; patrolR: number; patrolSpeed: number; phase: number; big?: boolean }
 const SAIL_ENEMY_SHIPS: SailEnemyShipDef[] = [
-  { areaId: 1, x: -40, z: -80, patrolR: 9, patrolSpeed: 0.07, phase: 0.4 },
+  { areaId: 1, x: -22, z: -102, patrolR: 9, patrolSpeed: 0.07, phase: 0.4 },
   { areaId: 1, x: 52, z: -44, patrolR: 11, patrolSpeed: 0.06, phase: 2.1 },
   { areaId: 1, x: -108, z: -30, patrolR: 8, patrolSpeed: 0.08, phase: 4.0 },
   { areaId: 2, x: 1005, z: -38, patrolR: 10, patrolSpeed: 0.07, phase: 1.2 },
@@ -1214,12 +1261,15 @@ function sailChartBuildMarkers(
   visited: Set<number>,
   stage11Visible: boolean,
   isOpen: (areaId: number) => boolean,
-  ship: { areaId: number; x: number; z: number }
+  ship: { areaId: number; x: number; z: number },
+  // 2026/12/08 追加: まだ解放されていないステージの港は海図に出さない (総数が分かってしまうため)
+  stageUnlocked: (stageNo: number) => boolean = () => true
 ): SailChartMarker[] {
   const markers: SailChartMarker[] = [];
   const panelOf = (areaId: number) => panels.find(p => p.areaId === areaId) || panels[0]!;
   SAIL_PORTS.forEach(port => {
     if (port.kind === 'hidden' && !stage11Visible) return;
+    if (!visited.has(port.stageNo) && !stageUnlocked(port.stageNo)) return;
     const area = sailAreaById(port.areaId);
     const [x, y] = sailChartWorldToPanel(area, port.x, port.z, sailChartMapRect(panelOf(port.areaId)));
     const isVisited = visited.has(port.stageNo);
@@ -1239,7 +1289,8 @@ function sailChartBuildMarkers(
     const [x, y] = sailChartWorldToPanel(area, gate.x, gate.z, sailChartMapRect(panelOf(gate.areaId)));
     markers.push({
       kind: 'gate', areaId: gate.areaId, stageNo: 0, toAreaId: gate.toAreaId,
-      name: gate.label, visited: false, open: isOpen(gate.toAreaId), x, y, r: 9,
+      // 2026/12/08 変更: まだ開いていない海域の名前は伏せる
+      name: isOpen(gate.toAreaId) ? gate.label : null, visited: false, open: isOpen(gate.toAreaId), x, y, r: 9,
     });
   });
   {
@@ -1325,11 +1376,11 @@ function sailIsShipDockUsable(stageNo: number): boolean {
 /* ---------------------------------------------------------
    セーブ (任意項目 sailing)。「航行中」の状態は保存しない。
 --------------------------------------------------------- */
-function getSailingSaveState(): { visitedPorts: number[]; announcedAreas: number[]; announcedReveals: number[]; shipDock: number; shipParts?: any } {
+function getSailingSaveState(): { visitedPorts: number[]; announcedAreas: number[]; announcedReveals: number[]; shipDock: number; shipParts?: any; hullHp?: number } {
   // クリア済みの島は保存にも発見済みとして残す (判定は isSailPortVisited 側でも
   // 進行記録を見るが、記録自体をそろえておくと次回以降の表示が安定する)
   backfillSailVisitedPorts();
-  const state: { visitedPorts: number[]; announcedAreas: number[]; announcedReveals: number[]; shipDock: number; shipParts?: any } = {
+  const state: { visitedPorts: number[]; announcedAreas: number[]; announcedReveals: number[]; shipDock: number; shipParts?: any; hullHp?: number } = {
     visitedPorts: Array.from(sailVisitedPorts).sort((a, b) => a - b),
     // 2026/12/07 追加: 海域解放のお知らせを出した海域 (二重に出さないため)
     announcedAreas: Array.from(sailAnnouncedAreas).sort((a, b) => a - b),
@@ -1337,6 +1388,8 @@ function getSailingSaveState(): { visitedPorts: number[]; announcedAreas: number
     announcedReveals: Array.from(sailAnnouncedStageReveals).sort((a, b) => a - b),
     // 2026/12/07 追加: 船の停泊港 (0 = 拠点の島)。出航はこの港から始まる
     shipDock: sailShipDockStageNo,
+    // 2026/12/08 追加: 船体の傷み具合
+    hullHp: sailHullHp,
   };
   // 2026/12/06 追加(Phase 4): 船パーツの所持・装着も sailing の任意項目に含める
   if (typeof (window as any).getShipPartsSaveState === 'function') {
@@ -1388,6 +1441,8 @@ function restoreSailingSaveState(state: any): void {
   // 2026/12/07 追加: 船の停泊港の復元。項目が無い旧セーブは拠点の島 (0)。
   // 発見記録や海域の開閉と食い違う値 (手編集セーブ等) も拠点の島へ戻す。
   sailShipDockStageNo = sailNormalizeShipDock(state ? state.shipDock : undefined, SAIL_PORT_NOS);
+  sailHullHp = (state && typeof state.hullHp === 'number')
+    ? Math.max(1, Math.min(SAIL_HULL_MAX, Math.round(state.hullHp))) : SAIL_HULL_MAX;
   if (!sailIsShipDockUsable(sailShipDockStageNo)) sailShipDockStageNo = 0;
   // 2026/12/06 追加(Phase 4): 船パーツの復元 (項目が無い旧セーブは素の船になる)
   if (typeof (window as any).restoreShipPartsSaveState === 'function') {
@@ -3253,6 +3308,11 @@ function sailLandAtPort(port: SailPortDef): void {
   markSailPortVisited(port.stageNo);
   // 船はこの港に停泊する (次の出航はこの港から始まる)
   sailShipDockStageNo = port.stageNo;
+  // 2026/12/08 追加: 港に上陸したら船を修理する
+  if (sailHullHp < SAIL_HULL_MAX) {
+    sailHullHp = SAIL_HULL_MAX;
+    if (typeof showToast === 'function') showToast('港で船を修理した');
+  }
   // 海図の行き先がこの島だったら、上陸で到着として消す
   if (sailChartTarget && sailChartTarget.kind === 'port' && sailChartTarget.stageNo === port.stageNo) {
     sailChartTarget = null;
@@ -3721,6 +3781,12 @@ function sailUpdateSeaVisuals(dt: number): void {
 
 /** 航跡のリボンと船首・船尾の泡を更新する */
 function sailUpdateWake(now: number): void {
+  // 2026/12/08 変更: V字の航跡と泡は実機で不要と言われたので表示しない
+  if (sailWakeMesh) sailWakeMesh.visible = false;
+  if (sailBowFoamL) sailBowFoamL.visible = false;
+  if (sailBowFoamR) sailBowFoamR.visible = false;
+  if (sailSternFoam) sailSternFoam.visible = false;
+  return;
   const boat = sailBoat();
   if (!boat || !sailWakeMesh) return;
   const speed = Math.abs(sailSpeed);
@@ -4262,7 +4328,14 @@ function updateSailing(dt: number): void {
   // 2026/12/06 追加(Phase 4): 帆パーツの速度倍率 (設計: 帆=航行速度)
   const partsSpeedMult = typeof (window as any).getShipSailSpeedMult === 'function'
     ? (window as any).getShipSailSpeedMult() : 1;
-  const maxSpeedNow = SAIL_MAX_SPEED * weatherMult * partsSpeedMult;
+  // 2026/12/08 追加: B/Shift・マウス左ボタンで船もダッシュできる (陸と同じスタミナ)
+  const wantsShipDash = !!(typeof keys !== 'undefined' && (keys['shift'] || keys['b'] || (keys as any)['B']))
+    || (typeof (window as any).isPointerDashHeld === 'function' && (window as any).isPointerDashHeld());
+  const shipDashing = typeof window.updateDashStamina === 'function'
+    ? window.updateDashStamina(dt, wantsShipDash && hasInput, hasInput)
+    : wantsShipDash && hasInput;
+  const shipDashMult = shipDashing ? 1.5 : 1.0;
+  const maxSpeedNow = SAIL_MAX_SPEED * weatherMult * partsSpeedMult * shipDashMult * sailHullSpeedMult(sailHullHp);
   let targetSpeed = 0;
   let dockBraking = false;
   let alignFactor = 1;
@@ -4328,6 +4401,21 @@ function updateSailing(dt: number): void {
         obstacles.push({ x: s.x, z: s.z, r: 2.4 });
       }
     });
+    // 2026/12/08 追加: 岩礁にぶつかったら船体が傷む (速度が速いほど大きい。連打防止に間隔を空ける)
+    const rockHit = SAIL_ROCKS.some(r => r.areaId === sailCurrentAreaId
+      && Math.hypot(nx - r.x, nz - r.z) < r.r + SAIL_BOAT_RADIUS);
+    if (rockHit && sailTime >= sailHullHitCooldownUntil) {
+      const dmg = sailHullDamageForSpeed(Math.abs(sailSpeed));
+      if (dmg > 0) {
+        sailHullHp = Math.max(1, sailHullHp - dmg);
+        sailHullHitCooldownUntil = sailTime + 1.5;
+        sailSpeed *= 0.35;
+        if (typeof SFX !== 'undefined' && typeof (SFX as any).shipCrash === 'function') (SFX as any).shipCrash();
+        if (typeof showToast === 'function') showToast(`岩にぶつかった！ 船が傷んだ (船体 ${sailHullHp}%)`);
+        sailApplyHullDamageVisual(boat);
+        if (typeof saveGame === 'function') saveGame(false);
+      }
+    }
     [nx, nz] = sailPushOutOfCircles(nx, nz, obstacles, SAIL_BOAT_RADIUS);
     [nx, nz] = sailClampToArea(nx, nz, area);
     boat.position.x = nx;
@@ -4455,7 +4543,8 @@ function updateSailing(dt: number): void {
   boat.rotation.set(
     sway.pitch,
     sailHeading - Math.PI,
-    sway.roll
+    // 2026/12/08 追加: 船体が傷むほど少し傾く
+    sway.roll + (1 - sailHullHp / SAIL_HULL_MAX) * 0.055
   );
   sailApplyOarPose(boat, sailOarPhase, sailOarAmp);
 
@@ -4565,6 +4654,12 @@ function sailHudGuidance(
 
 /** HUDの行き先表示: 海図の行き先／ゲート／一番近い島を、矢印と距離で出す */
 function sailUpdateHudLabel(bx: number, bz: number): void {
+  // 2026/12/08 追加: 船体が傷んでいるときだけHUDに残量を出す
+  const hullLabel = document.getElementById('sailing-hull-label');
+  if (hullLabel) {
+    hullLabel.style.display = sailHullHp < SAIL_HULL_MAX ? '' : 'none';
+    hullLabel.textContent = `船体 ${sailHullHp}%（港で修理できる）`;
+  }
   const label = document.getElementById('sailing-dest-label');
   if (!label) return;
   const guidance = sailHudGuidance(
@@ -4955,7 +5050,8 @@ function sailDrawSeaChart(): void {
   backfillSailVisitedPorts();
   sailChartMarkers = sailChartBuildMarkers(
     panels, sailVisitedPorts, sailIsStage11Visible(),
-    areaId => sailIsAreaOpen(sailAreaById(areaId)), ship
+    areaId => sailIsAreaOpen(sailAreaById(areaId)), ship,
+    stageNo => sailIsStageUnlocked(stageNo)
   );
   const seaTints = ['#cdeefb', '#b5e2f6', '#9fd2ee', '#84bce4'];
   const ink = '#3a2a20';

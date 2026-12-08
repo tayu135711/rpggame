@@ -3368,8 +3368,7 @@ async function performCaptainSummonWave(e: BattleEnemy): Promise<void> {
   if (typeof window.showBossSpeech === 'function') window.showBossSpeech(e, 'skill', 1, 2400);
   if (typeof window.triggerAttackMotion === 'function') window.triggerAttackMotion(mesh, { x: 0, z: 1 }, 'roll', { element: bossElement });
   if (typeof window.SFX !== 'undefined' && typeof window.SFX.bossRoar === 'function') window.SFX.bossRoar();
-  // 2026/12/08 追加(音): 船長の総動員は悪役の笑い声「ヒッヒッヒ、死ぬがよい！」
-  if (typeof window.SFX !== 'undefined' && typeof window.SFX.voice === 'function') window.SFX.voice('vVillain');
+  // 2026/12/08 変更(音): 「ヒッヒッヒ、死ぬがよい！」は菌王専用に移したので、船長の総動員は声なし (咆哮のみ)
   await wait(1100); // 台詞を読ませる間
   if (!battleState) return;
 
@@ -3584,8 +3583,11 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
   // 2026/12/03(第14弾 di): ためを大きく分かりやすくした。大きさ 1.08→1.20 倍、体が細かく震える、
   // 足元に属性色の光の輪が脈打つ。どれも見た目だけのもので、技の数値は変えていない。
   if (typeof window.SFX !== 'undefined' && typeof window.SFX.chargeUp === 'function') window.SFX.chargeUp();
-  // 2026/12/08 追加(音): ボスのため中に声「よけてみせい！」(効果音ラボ声素材)
-  if (typeof window.SFX !== 'undefined' && typeof window.SFX.voice === 'function') window.SFX.voice('vDodge');
+  // 2026/12/08 変更(音): ため中の声。のこりび菌王は魔女みたいな声「ヒッヒッヒ、死ぬがよい！」
+  // (ユーザーの指定)、他のボスは「よけてみせい！」。
+  if (typeof window.SFX !== 'undefined' && typeof window.SFX.voice === 'function') {
+    window.SFX.voice(((e as any).enemyTypeIdx === 54) ? 'vVillain' : 'vDodge');
+  }
   if (typeof window.spawnSkillChargeEffect === 'function') window.spawnSkillChargeEffect(mesh, bossElement2);
   if (typeof window.spawnBossChargeGlow === 'function') window.spawnBossChargeGlow(mesh, bossElement2);
   if (mesh) {

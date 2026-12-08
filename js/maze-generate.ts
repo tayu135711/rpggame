@@ -6448,7 +6448,14 @@ function startTrainerChallenge(t: MazeTrainer): void {
     t.mesh.rotation.y = Math.atan2(player.position.x - t.mesh.position.x, player.position.z - t.mesh.position.z);
   }
   const beaten = isTrainerBeaten(t.stageNo, t.floorNo);
-  const lines = beaten ? t.def.rematch : t.def.challenge;
+  let lines = beaten ? t.def.rematch : t.def.challenge;
+  // 2026/12/08 追加: 先の敵を連れているときは軽く予告して驚きを伝える(任意の演出)
+  if (!beaten && lines && lines.length) {
+    const partyTypes = buildTrainerPartyTypes(t.stageNo, t.def.partySize);
+    if (partyTypes.some((pt: any) => pt && pt.trainerSurprise)) {
+      lines = lines.concat([{ name: t.def.name, text: 'ふふ、見たことないやつも 連れてるんだ。驚くなよ？' }]);
+    }
+  }
   // 2026/12/08 変更: トレーナーは一度勝ったらもう戦えない (敗北・逃走のときだけ再挑戦できる)。
   // 勝った相手に話しかけたら、戦闘なしで会話だけする。
   const begin = beaten

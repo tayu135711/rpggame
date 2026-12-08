@@ -1660,94 +1660,102 @@ const MAX_CAPTURE_USES = 10;
  */
 const BGM_PATHS: Record<string, string> = {
   // --- 現在使用中 ---
-  title:      'audio/title.mp3',         // タイトル画面
-  island:     'audio/island.mp3',        // 島マップ(ハブ)
-  shop:       'audio/shop.mp3',          // どうぐや
-  box:        'audio/box.mp3',           // パーティ(ボックス)/ずかん画面 (2026/12/06 ガチャ削除で改名)
-  stage1:     'audio/stage1.mp3',        // ステージ1 (ケーキのしま) 1F/2F探索中
-  stage2:     'audio/forest_plain.mp3',  // ステージ2 (わがしのしま) 1F/2F探索中
-  stage3:     'audio/peaceful_beach.mp3',// ステージ3 (フルーツパーラーのしま) 1F/2F探索中
-  battle:     'audio/battle.mp3',        // 通常戦闘 (ボス以外)
-  boss1:      'audio/boss1.mp3',         // ステージ1ボス(バースデーケーキ王)
-  boss2:      'audio/boss2_wagashi.mp3', // ステージ2ボス(羊羹将軍)
-  boss3:      'audio/boss_alt2.mp3',     // ステージ3ボス(マスクメロン将軍)
-  boss4:      'audio/boss_alt3.mp3',     // ステージ4ボス(ケガ二マン)
-  boss5:      'audio/mid_boss.mp3',      // ステージ5ボス(海の精霊)
-  stage4:     'audio/sea.mp3',           // ステージ4 (カニ軍団のしま) イカダ探索中
-  stage5:     'audio/peaceful_stage.mp3',// ステージ5 (海の精霊の修行の場) 探索中
-  stage6:     'audio/upbeat_area.mp3',   // ステージ6 (魚介のしま) 探索中 (2026/08/04 追加)
-  boss6:      'audio/strong_enemy.mp3',  // ステージ6ボス(うに大王) (2026/08/04 追加)
-  stage7:     'audio/desert.mp3',        // ステージ7 (焼肉のしま) 探索中 (2026/08/05 追加。灼熱感のある曲を流用)
-  boss7:      'audio/dragon_stage.mp3',  // ステージ7ボス(溶岩ステーキ王) (2026/08/05 追加)
+  title:      'audio/title.bin',         // タイトル画面
+  island:     'audio/island.bin',        // 島マップ(ハブ)
+  // 船移動の海域別BGM (2026/12/08 反映): PeriTune の楽曲。
+  // ひだまり海とうみかぜ海は同じ曲、あらなみ海としんかい・封印海域も同じ曲。
+  // 利用規約(https://peritune.com/about/)に沿い、音源そのものを配布しないよう
+  // .bin 形式(XORエンコード)で同梱し、再生時に復号する(audio.ts の playEncodedBgm)。
+  sailArea1:  'audio/sail_area1.bin',    // ひだまり海 (Emerald Hill / PeriTune)
+  sailArea2:  'audio/sail_area1.bin',    // うみかぜ海 (ひだまり海と同じ曲)
+  sailArea3:  'audio/sail_area3.bin',    // あらなみ海 (Frosylva / PeriTune)
+  sailArea4:  'audio/sail_area3.bin',    // しんかい・封印海域 (あらなみ海と同じ曲)
+  shop:       'audio/shop.bin',          // どうぐや
+  box:        'audio/box.bin',           // パーティ(ボックス)/ずかん画面 (2026/12/06 ガチャ削除で改名)
+  stage1:     'audio/stage1.bin',        // ステージ1 (ケーキのしま) 1F/2F探索中
+  stage2:     'audio/forest_plain.bin',  // ステージ2 (わがしのしま) 1F/2F探索中
+  stage3:     'audio/peaceful_beach.bin',// ステージ3 (フルーツパーラーのしま) 1F/2F探索中
+  battle:     'audio/battle.bin',        // 通常戦闘 (ボス以外)
+  boss1:      'audio/boss1.bin',         // ステージ1ボス(バースデーケーキ王)
+  boss2:      'audio/boss_alt3.bin', // ステージ2ボス(羊羹将軍)
+  boss3:      'audio/boss_alt2.bin',     // ステージ3ボス(マスクメロン将軍)
+  boss4:      'audio/boss_alt3.bin',     // ステージ4ボス(ケガ二マン)
+  boss5:      'audio/boss_alt2.bin',      // ステージ5ボス(海の精霊)
+  stage4:     'audio/sea.bin',           // ステージ4 (カニ軍団のしま) イカダ探索中
+  stage5:     'audio/peaceful_stage.bin',// ステージ5 (海の精霊の修行の場) 探索中
+  stage6:     'audio/upbeat_area.bin',   // ステージ6 (魚介のしま) 探索中 (2026/08/04 追加)
+  boss6:      'audio/battle.bin',  // ステージ6ボス(うに大王) (2026/08/04 追加)
+  stage7:     'audio/desert.bin',        // ステージ7 (焼肉のしま) 探索中 (2026/08/05 追加。灼熱感のある曲を流用)
+  boss7:      'audio/dragon_stage.bin',  // ステージ7ボス(溶岩ステーキ王) (2026/08/05 追加)
   // 2026/09/03 追加: stage8/boss8/stage9/boss9が未登録で、getStageBgm()/getBossBgm()の
   // フォールバックによりステージ1(ケーキのしま)の曲が流用されてしまっていたバグを修正。
-  stage8:     'audio/title.mp3',          // ステージ8 (パン屋さんの島) 探索中(title.mp3と同一音源のため統合)
-  boss8:      'audio/mid_boss.mp3',        // ステージ8ボス(大あくびフランスパン将軍)。2026/12/02 差し替え: 仮のstage_generic1から、将軍らしい重みのあるmid_bossへ(新しいmp3は無いので既存曲で対応)
-  stage9:     'audio/strong_enemy.mp3',  // ステージ9(カニロードの城)の衛兵隊長3連戦+タケオ戦。玉座の間の緊張感に合わせて流用
-  boss9:      'audio/boss_alt3.mp3',     // ステージ9 本当のボス(カニロード)。同じ蟹系ボスのケガ二マン(boss4)と共通の曲にすることで、蟹一族つながりを意図的に持たせている
-  stageClear: 'audio/stage_clear.mp3',   // ステージクリア時(1回だけ再生)
-  shrine:     'audio/boss2_wagashi.mp3', // 学びの回廊: 神社用BGM
+  stage8:     'audio/title.bin',          // ステージ8 (パン屋さんの島) 探索中(title.mp3と同一音源のため統合)
+  boss8:      'audio/boss_alt2.bin',        // ステージ8ボス(大あくびフランスパン将軍)。2026/12/02 差し替え: 仮のstage_generic1から、将軍らしい重みのあるboss_alt2へ(新しいmp3は無いので既存曲で対応)
+  stage9:     'audio/battle.bin',  // ステージ9(カニロードの城)の衛兵隊長3連戦+タケオ戦。玉座の間の緊張感に合わせて流用
+  boss9:      'audio/boss_alt3.bin',     // ステージ9 本当のボス(カニロード)。同じ蟹系ボスのケガ二マン(boss4)と共通の曲にすることで、蟹一族つながりを意図的に持たせている
+  stageClear: 'audio/stage_clear.bin',   // ステージクリア時(1回だけ再生)
+  shrine:     'audio/boss_alt3.bin', // 学びの回廊: 神社用BGM
   // 2026/10/21 追加: stage10が未登録で、戦闘後やパーティ画面を閉じた時にステージ1(ケーキのしま)の曲へフォールバックしていた。
   // 入口(maze-stage10.ts)で流しているshrineと同じ曲にそろえる。
-  stage10:    'audio/boss2_wagashi.mp3', // ステージ10 (証の祭壇) 探索中
-  boss10:     'audio/strong_enemy.mp3',  // EXステージ(証の祭壇)の色違い強敵戦用 (2026/08/10 追加。今まで未使用だった曲を活用)
-  stage11:    'audio/haunted_house.mp3', // ステージ11(？？？)探索中 (2026/08/12 追加。消えゆく灯りの不穏さに合わせ、今まで未使用だった曲を活用)
-  boss11:     'audio/dragon_stage.mp3',   // ステージ11ボス戦 (2026/12/02 差し替え: 仮のstage_generic2から、深淵の最終ボスらしい重厚なdragon_stageへ。新しいmp3は無いので既存曲で対応)
-  stage12:    'audio/forest_plain.mp3',  // ステージ12(不気味な森)探索中 (2026/08/15 追加)
-  boss12:     'audio/mysterious_forest.mp3', // ステージ12ボス戦(マロンライダー)。2026/12/02 差し替え: 仮のstrong_enemyから、不気味な森に合うmysterious_forestへ(新しいmp3は無いので既存曲で対応)
-  stage13:    'audio/autumn_forest.mp3', // ステージ13(スイートポテトの記憶)探索中
-  boss13:     'audio/boss_alt2.mp3',    // ステージ13ボス戦
+  stage10:    'audio/boss_alt3.bin', // ステージ10 (証の祭壇) 探索中
+  boss10:     'audio/battle.bin',  // EXステージ(証の祭壇)の色違い強敵戦用 (2026/08/10 追加。今まで未使用だった曲を活用)
+  stage11:    'audio/haunted_house.bin', // ステージ11(？？？)探索中 (2026/08/12 追加。消えゆく灯りの不穏さに合わせ、今まで未使用だった曲を活用)
+  boss11:     'audio/dragon_stage.bin',   // ステージ11ボス戦 (2026/12/02 差し替え: 仮のstage_generic2から、深淵の最終ボスらしい重厚なdragon_stageへ。新しいmp3は無いので既存曲で対応)
+  stage12:    'audio/forest_plain.bin',  // ステージ12(不気味な森)探索中 (2026/08/15 追加)
+  boss12:     'audio/mysterious_forest.bin', // ステージ12ボス戦(マロンライダー)。2026/12/02 差し替え: 仮のstrong_enemyから、不気味な森に合うmysterious_forestへ(新しいmp3は無いので既存曲で対応)
+  stage13:    'audio/autumn_forest.bin', // ステージ13(スイートポテトの記憶)探索中
+  boss13:     'audio/boss_alt2.bin',    // ステージ13ボス戦
   // 2026/11/20 追加: ステージ14〜16。今まで予備だった曲(雪・砂漠の別バージョン・不思議な森)を活用。
-  stage14:    'audio/snow_stage.mp3',        // ステージ14(ひえひえの雪国)探索中
-  boss14:     'audio/mid_boss.mp3',          // ステージ14ボス(キーンとひめ)
-  stage15:    'audio/desert_line.mp3',       // ステージ15(ほしがきの砂漠)探索中。ステージ7の desert.mp3 とは別バージョン
-  boss15:     'audio/desert.mp3',           // ステージ15ボス(高野豆腐将軍)。2026/12/02 差し替え: 仮のstrong_enemyから、砂漠に合うdesertへ(新しいmp3は無いので既存曲で対応)
-  stage16:    'audio/mysterious_forest.mp3', // ステージ16(龍のひげ飴の谷)探索中
-  boss16:     'audio/dragon_stage.mp3',      // ステージ16ボス(龍のひげ飴の精)
+  stage14:    'audio/snow_stage.bin',        // ステージ14(ひえひえの雪国)探索中
+  boss14:     'audio/boss_alt2.bin',          // ステージ14ボス(キーンとひめ)
+  stage15:    'audio/desert.bin',       // ステージ15(ほしがきの砂漠)探索中。2026/12/08 出どころ不明のdesert_lineから差し替え
+  boss15:     'audio/desert.bin',           // ステージ15ボス(高野豆腐将軍)。2026/12/02 差し替え: 仮のstrong_enemyから、砂漠に合うdesertへ(新しいmp3は無いので既存曲で対応)
+  stage16:    'audio/mysterious_forest.bin', // ステージ16(龍のひげ飴の谷)探索中
+  boss16:     'audio/dragon_stage.bin',      // ステージ16ボス(龍のひげ飴の精)
   // 2026/12/04 追加(eb): ステージ17(最終決戦の間)。既存曲の使い回し(新しいmp3は無い)。
   // のこりび菌王戦だけは BOSS_BGM_BY_TYPE_IDX で finalBattle が優先される。
-  stage17:    'audio/haunted_house.mp3',     // ステージ17(最終決戦の間)探索中
-  boss17:     'audio/dragon_stage.mp3',      // ステージ17ボス(菌王との最終戦。のこりび菌王は専用曲が優先)
-  // 2026/12/04 追加: kaniが作ったラスボス専用曲(歌詞入り)が届いたため新規登録。
+  stage17:    'audio/haunted_house.bin',     // ステージ17(最終決戦の間)探索中
+  boss17:     'audio/dragon_stage.bin',      // ステージ17ボス(菌王との最終戦。のこりび菌王は専用曲が優先)
+  // 2026/12/08 差し替え: ラスボス専用曲を PeriTune「Epic Battle」へ変更(ユーザーの決定)。
+  // 旧曲(自作・歌詞入り)は削除済み。.bin はエンコード済み音源(audio.ts で復号)。
   // のこりび菌王(最終形態・覚醒復活フェーズ含む)で BOSS_BGM_BY_TYPE_IDX 経由で引く。
-  finalBattle: 'audio/final_battle.mp3',     // ステージ17最終形態(のこりび菌王)の専用曲
+  finalBattle: 'audio/final_battle.bin',     // ステージ17最終形態(のこりび菌王)の専用曲
   // 2026/11/21 追加: イベント難破船(ステージ番号101)。音源は余っていないので、雰囲気の合う既存曲を使い回す
-  stage101:   'audio/haunted_house.mp3',     // 難破船の探索中
-  boss101:    'audio/boss_alt3.mp3',         // カビカビ船長
+  stage101:   'audio/haunted_house.bin',     // 難破船の探索中
+  boss101:    'audio/boss_alt3.bin',         // カビカビ船長
   // 第2章「忘れられた倉庫」(ステージ番号102)。こちらも既存曲の使い回し
-  stage102:   'audio/stage_generic1.mp3',    // 倉庫の探索中
-  boss102:    'audio/boss1.mp3',             // たな卸し大佐
+  stage102:   'audio/stage_generic1.bin',    // 倉庫の探索中
+  boss102:    'audio/boss1.bin',             // たな卸し大佐
   // 2026/12/04 追加: stage103/boss103が未登録で、ステージ1の曲へフォールバックしていた(8・9・10と同じ登録漏れ)。
   // 2026/12/04 変更(流用解消): ボスが専用の「ねむたげフランスパン元帥」になり、探索曲も
   // タイトル曲(title.mp3)から、どうぐやのテーマ(shop.mp3)へ差し替えた。
   // 「市場で買い物をする場所」らしさを音でも出すため。新規MP3は作らない。
-  stage103:   'audio/shop.mp3',              // おかし工房の市場の探索中(市場のテーマ)
-  boss103:    'audio/mid_boss.mp3',          // ねむたげフランスパン元帥
-  stage104:   'audio/upbeat_area.mp3',       // 星くず宇宙ステーション
-  boss104:    'audio/strong_enemy.mp3',      // 冷凍庫の番人
+  stage103:   'audio/shop.bin',              // おかし工房の市場の探索中(市場のテーマ)
+  boss103:    'audio/boss_alt2.bin',          // ねむたげフランスパン元帥
+  stage104:   'audio/upbeat_area.bin',       // 星くず宇宙ステーション
+  boss104:    'audio/battle.bin',      // 冷凍庫の番人
   // 2026/08/17 追加: 各ステージの「村(入口の安全エリア)」共通BGM。
   // 以前は村エリアでもダンジョン探索用BGMをそのまま流用していて、
   // 「村なのに探索中と同じ緊張感の曲」で無機質に感じる、との指摘を受けて分離した。
   // 村エリアの共通BGM(island.mp3と同一音源のため、2026/11/30にplaza.mp3から統合)。
-  village:    'audio/island.mp3',       // 各ステージの村エリア(ダンジョン入口の安全地帯)共通BGM(island.mp3と同一音源のため統合)
+  village:    'audio/island.bin',       // 各ステージの村エリア(ダンジョン入口の安全地帯)共通BGM(island.mp3と同一音源のため統合)
 
   // --- 予備・未使用の音源(将来のイベント用に確保) ---
-  // 2026/09/03 整理: chestMimic/strongEnemy/desert/dragonStage/autumnForest/
+  // 2026/09/03 整理: strongEnemy/desert/dragonStage/autumnForest/
   // stageGeneric1/superPeaceful/forestPlainは、その後stage6〜13/boss6〜13側で
   // 実際に使われるようになったため、下の「未使用」からは外した(値そのものは
   // getStageBgm/getBossBgm経由で参照され続けているのでキー自体は残す)。
-  chestMimic:    'audio/chest_mimic.mp3',     // 宝箱ミミック演出用の予備音源
-  strongEnemy:   'audio/strong_enemy.mp3',    // boss6/boss10・stage9探索中で使用中
-  desert:        'audio/desert.mp3',          // stage7探索中・boss15で使用中
-  desertLine:    'audio/desert_line.mp3',     // stage15で使用中
-  snowStage:     'audio/snow_stage.mp3',      // stage14で使用中
-  dragonStage:   'audio/dragon_stage.mp3',    // boss7/boss11/boss16で使用中
-  mysteriousForest: 'audio/mysterious_forest.mp3', // stage16探索中・boss12で使用中
-  autumnForest:  'audio/autumn_forest.mp3',   // stage13で使用中
-  stageGeneric1: 'audio/stage_generic1.mp3',  // stage102(倉庫)の探索曲として使用中。元はのこりび菌王の仮あてだったが、2026/12/04 に専用曲(finalBattle)が届いたため最終ボス用からは外れた
-  superPeaceful: 'audio/title.mp3',           // stage8で使用中(title.mp3へ統合)
-  forestPlain:   'audio/forest_plain.mp3',    // stage12・stage2で使用中
-  plaza:         'audio/island.mp3',          // villageで使用中(island.mp3へ統合)
+  strongEnemy:   'audio/battle.bin',    // 2026/12/08 出どころ不明のstrong_enemyから差し替え(boss6/boss10・stage9探索中で使用中)
+  desert:        'audio/desert.bin',          // stage7探索中・boss15で使用中
+  desertLine:    'audio/desert.bin',     // stage15で使用中(2026/12/08 desert_lineから差し替え)
+  snowStage:     'audio/snow_stage.bin',      // stage14で使用中
+  dragonStage:   'audio/dragon_stage.bin',    // boss7/boss11/boss16で使用中
+  mysteriousForest: 'audio/mysterious_forest.bin', // stage16探索中・boss12で使用中
+  autumnForest:  'audio/autumn_forest.bin',   // stage13で使用中
+  stageGeneric1: 'audio/stage_generic1.bin',  // stage102(倉庫)の探索曲として使用中。元はのこりび菌王の仮あてだったが、2026/12/04 に専用曲(finalBattle)が届いたため最終ボス用からは外れた
+  superPeaceful: 'audio/title.bin',           // stage8で使用中(title.mp3へ統合)
+  forestPlain:   'audio/forest_plain.bin',    // stage12・stage2で使用中
+  plaza:         'audio/island.bin',          // villageで使用中(island.mp3へ統合)
 };
 
 /**
@@ -1770,12 +1778,20 @@ function getBossBgm(stageNo: number): string {
 }
 
 /**
+ * 海域番号から船移動BGMを取得する (2026/12/08 追加)
+ * @param {number} areaId 1〜4
+ * @returns {string}
+ */
+function getSailBgm(areaId: number): string {
+  return BGM_PATHS[`sailArea${areaId}`] ?? BGM_PATHS.island ?? '';
+}
+
+/**
  * ボスの種族番号ごとのBGM (2026/12/03 追加 dw)
  * 最終ボスだけ専用曲にするための表。ここに無い種族は今まで通りステージ番号の曲。
  * のこりび菌王(ENEMY_TYPES idx54)はステージ16の連戦の最後のボス(最終ボス)。
- * 当初は未使用だった stageGeneric1 を仮あてしていたが、2026/12/04 に
- * kaniが作った歌詞入りのラスボス専用曲(final_battle.mp3)が届いたため、
- * 専用キー finalBattle へ差し替えた(この表の引き方は変えていない)。
+ * 当初は未使用だった stageGeneric1 を仮あてし、2026/12/04 に自作の専用曲へ、
+ * 2026/12/08 に PeriTune「Epic Battle」へ差し替えた(この表の引き方は変えていない)。
  */
 const BOSS_BGM_BY_TYPE_IDX: Record<number, string> = {
   54: BGM_PATHS.finalBattle ?? '',

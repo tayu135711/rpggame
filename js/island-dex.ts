@@ -5,63 +5,9 @@ const partyModal = document.getElementById('party-modal')!;
 let explorationPartyLocked = false;
 
 /* =========================================================
-   電波人間風ステータス詳細画面 (画像1の完全再現)
+   ステータス詳細画面
    戦闘勝利時のレベルアップおよびステータス確認画面
 ========================================================= */
-
-interface ResistDisplay { name: string; val: number; text: string; cls: string; }
-function getDenpaElementResists(element?: ElementKey): ResistDisplay[] {
-  // 画像1: 火 水 風 土 氷 雷 光 闇
-  const list: { key: string; name: string }[] = [
-    { key: 'fire', name: '火' },
-    { key: 'water', name: '水' },
-    { key: 'leaf', name: '風' },
-    { key: 'earth', name: '土' },
-    { key: 'ice', name: '氷' },
-    { key: 'electric', name: '雷' },
-    { key: 'light', name: '光' },
-    { key: 'dark', name: '闇' },
-  ];
-  // 図鑑表示では旧属性名(leaf/earth/ice/electric)も相性表に残っているため、
-  // 現行 ElementKey(nature)だけに絞った比較型にしない。
-  const displayElement = element as string;
-  return list.map(item => {
-    let val = 0;
-    if (displayElement === 'fire') {
-      if (item.key === 'fire') val = +4;
-      else if (item.key === 'ice' || item.key === 'water') val = -2;
-    } else if (displayElement === 'water') {
-      if (item.key === 'water') val = +4;
-      else if (item.key === 'electric') val = -2;
-      else if (item.key === 'fire') val = +2;
-    } else if (displayElement === 'leaf') {
-      if (item.key === 'leaf') val = +4;
-      else if (item.key === 'fire') val = -2;
-      else if (item.key === 'water') val = +2;
-    } else if (displayElement === 'earth') {
-      if (item.key === 'earth') val = +4;
-      else if (item.key === 'leaf') val = -2;
-      else if (item.key === 'electric') val = +2;
-    } else if (displayElement === 'ice') {
-      if (item.key === 'ice') val = +4;
-      else if (item.key === 'fire') val = -2;
-      else if (item.key === 'leaf') val = +2;
-    } else if (displayElement === 'electric') {
-      if (item.key === 'electric') val = +4;
-      else if (item.key === 'earth') val = -2;
-      else if (item.key === 'water') val = +2;
-    } else if (displayElement === 'light') {
-      if (item.key === 'light') val = +4;
-      else if (item.key === 'dark') val = -2;
-    } else if (displayElement === 'dark') {
-      if (item.key === 'dark') val = +4;
-      else if (item.key === 'light') val = -2;
-    }
-    const text = val > 0 ? `+${val}` : String(val);
-    const cls = val > 0 ? 'pos' : (val < 0 ? 'neg' : 'zero');
-    return { name: item.name, val, text, cls };
-  });
-}
 
 function calcTotalExp(level: number, currentExp: number): number {
   let total = 0;
@@ -142,7 +88,6 @@ function showDenpaStatusModal(fighter: Fighter, options: {
   const atk = fighter.atk;
   const def = Math.round(maxHp * 0.2 + atk * 0.45);
   const spd = Math.round(20 + level * 1.5 + Math.round((atk || 10) * 0.25));
-  const eva = 6;
 
   // DOM要素
   const elLv = document.getElementById('denpa-val-lv');
@@ -160,8 +105,6 @@ function showDenpaStatusModal(fighter: Fighter, options: {
   const elGainDef = document.getElementById('denpa-gain-def');
   const elSpd = document.getElementById('denpa-val-spd');
   const elGainSpd = document.getElementById('denpa-gain-spd');
-  const elEva = document.getElementById('denpa-val-eva');
-  const elResistGrid = document.getElementById('denpa-resist-grid');
   const elCharArt = document.getElementById('denpa-char-art') as HTMLImageElement | null;
   const elHeadline = document.getElementById('denpa-status-headline');
   const elIndicator = document.getElementById('denpa-status-page-indicator');
@@ -174,8 +117,8 @@ function showDenpaStatusModal(fighter: Fighter, options: {
 
   const evoInfo = typeof getEvolutionInfo === 'function' ? getEvolutionInfo(fighter) : null;
   const genText = fighter.isTrainer
-    ? '1代目 (主人公)'
-    : (evoInfo?.evolved ? '進化形態 (転生完了)' : (evoInfo ? `初代 (${evoInfo.levelReq}Lvで進化可能)` : `${fighter.rarity || 1}代目 (5代まで転生可能)`));
+    ? '主人公'
+    : (evoInfo?.evolved ? 'しんか済み' : (evoInfo ? `しんか前 (Lv${evoInfo.levelReq}で しんか)` : 'なかま'));
   if (elSub) elSub.textContent = genText;
 
   const totalExp = calcTotalExp(level, fighter.exp || 0);
@@ -202,18 +145,6 @@ function showDenpaStatusModal(fighter: Fighter, options: {
   if (elSpd) elSpd.textContent = String(spd);
   const spdGrow = r ? Math.max(1, Math.round(1.5 + r.atkGrow * 0.25)) : 0;
   if (elGainSpd) elGainSpd.textContent = (r && spdGrow > 0) ? `+${spdGrow}` : '';
-
-  if (elEva) elEva.textContent = `${eva}%`;
-
-  if (elResistGrid) {
-    const resists = getDenpaElementResists(fighter.element);
-    elResistGrid.innerHTML = resists.map(res => `
-      <div class="denpa-resist-item">
-        <span class="denpa-resist-name">${res.name}</span>
-        <span class="denpa-resist-val ${res.cls}">${res.text}</span>
-      </div>
-    `).join('');
-  }
 
   if (elCharArt) {
     elCharArt.src = getFighterIconUrl(fighter);
@@ -390,7 +321,7 @@ function showDenpaLevelUpSequence(results: LevelUpResult[], index: number, onDon
 window.showDenpaLevelUpSequence = showDenpaLevelUpSequence;
 
 /* =========================================================
-   電波人間風ボックス＆パーティ画面 (画像2の完全再現)
+   ボックス＆パーティ編成画面
    3行 × 5列 = 15体の角丸アイコン、ハート、チェックマーク、
    左右ページめくりでスクロール不要な快適UI
 ========================================================= */
@@ -1423,7 +1354,7 @@ window.actionSendToBox = function(fighterIdx: number) {
 };
 
 /**
- * ステータス詳細画面 (画像1の電波人間風ステータス画面に刷新)
+ * ステータス詳細画面
  */
 let equipmentSelectedPart: EquipPartKey = '頭';
 let equipmentPreviewItemId: number | null = null;
@@ -1446,7 +1377,7 @@ function equipmentPreviewFighter(fighter: Fighter, part: EquipPartKey, item: Equ
 }
 
 /* =========================================================
-   電波人間風 コンパクト装備変更マネージャー (スクロール不要)
+   コンパクト装備変更マネージャー (スクロール不要)
 ========================================================= */
 window.openEquipManager = function(fighterIdx: number) {
   const autoEquipBtnEl = document.getElementById('btn-auto-equip')!;

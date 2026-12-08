@@ -28,7 +28,11 @@ const ENDING_MAKER_LINES: string[] = ['クレープ'];
  * BGM の出どころ(作曲者・配布元)。ここに書くと「BGM」の見出しでスタッフロールに載る。
  * 例: ['○○ 様 (配布サイト名)']。空のままなら、BGM の欄は出ない。
  */
-const ENDING_BGM_CREDITS: string[] = [];
+const ENDING_BGM_CREDITS: string[] = [
+  'BGM: MusMus（https://musmus.main.jp）',
+  '創作堂さくら紅葉（https://yukizakura.net/）（彼方サーバー・坂田白）',
+  'BGM: PeriTune（https://peritune.com/）',
+];
 
 /** 素材のクレジット。Kenney の素材は CC0(クレジットは必須ではないが、載せておくのが礼儀) */
 const ENDING_ASSET_CREDITS: string[] = [

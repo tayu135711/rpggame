@@ -41,7 +41,7 @@ console.log('\n[表示される内容]');
   check('「たびのおわりに」に食中毒予防のまとめが出る', text.includes('たびのおわりに') && text.includes('加熱して、やっつける。') && text.includes('いい菌とは、なかよく'));
   check('制作者の名前が出る', text.includes('制作') && text.includes('クレープ'));
   check('Kenney の素材クレジットが出る', text.includes('Blocky Characters') && text.includes('Kenney') && text.includes('CC0'));
-  check('BGM の欄は、書く内容が無い時は出ない', !text.includes('BGM'));
+  check('BGM のクレジットが出る(2026/12/08 著作権対応)', text.includes('BGM') && text.includes('MusMus') && text.includes('PeriTune'));
   check('流れる文字の最後が「Thank you for playing!」', ov.querySelector('.ending-scroll').textContent.trim().endsWith('Thank you for playing!'));
   check('タイトル曲(title.mp3)が流れる', calls.bgm.length === 1 && calls.bgm[0] === 'audio/title.mp3', calls.bgm.join());
   check('流れている間は「スキップ」が見えて、「しまへ もどる」は隠れている',

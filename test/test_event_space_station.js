@@ -24,7 +24,7 @@ check('ステージ104の難易度は通常ステージ12相当', /104: 12/.test
 check('イベント名が設定されている', /104: '星くず宇宙ステーション'/.test(config));
 check('ボスは専用の「冷凍庫の番人」', /104: 75/.test(config) && names[75] === '冷凍庫の番人', names[75]);
 check('雑魚は冷凍スイーツ2種', /104: \[43, 44\]/.test(config));
-check('ステージ/BOSSのBGMが設定されている', /stage104:\s+'audio\/upbeat_area\.mp3'/.test(config) && /boss104:\s+'audio\/strong_enemy\.mp3'/.test(config));
+check('ステージ/BOSSのBGMが設定されている', /stage104:\s+'audio\/upbeat_area\.bin'/.test(config) && /boss104:\s+'audio\/battle\.bin'/.test(config));
 check('通常ステージ一覧には混ざらない', !/\{ no:104,/.test(config));
 
 console.log('\n[島からイベント104への導線]');

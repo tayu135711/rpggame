@@ -1,0 +1,13 @@
+このフォルダ配下の3Dモデルは Kenney (www.kenney.nl) のアセットです。
+各キットは CC0 1.0 Universal（パブリックドメイン）で配布されています。
+
+- blocky/   : Blocky Characters（ライセンス文は blocky/License-Kenney-BlockyCharacters.txt）
+- battle/   : Food Kit（cooking-fork / cooking-knife / cooking-spatula）
+- events/102: Building Kit（floor / wall-low）
+- events/103: Food Kit（apple / bread / cake / pie）、Nature Kit（tree_oak / rock_largeA）、
+              Building Kit（floor / wall-low / roof-flat-square）
+- events/104: Space Station Kit（computer-system / door-double-closed / floor / pipe /
+              table-display-planet / wall-window / wall）
+
+CC0 1.0 Universal の要約: 著作権者は権利を放棄しており、商用・非商用を問わず
+自由に使用・改変・配布できます。クレジット表記は必須ではありません。

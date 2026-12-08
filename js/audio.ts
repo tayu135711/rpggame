@@ -465,6 +465,49 @@ function fadeBgmVolume(el: HTMLAudioElement, to: number, duration: number, token
   requestAnimationFrame(step);
 }
 
+/* ==========================================================
+   エンコード済みBGMの復号再生 (2026/12/08 追加)
+   PeriTune の楽曲は利用規約に沿い、音源ファイルそのものを配布しない形で
+   同梱する。audio/*.bin は mp3 を鍵 'kuutabi-sail-bgm' で XOR エンコードした
+   もので、再生時に fetch → 復号 → Blob URL で鳴らす。
+   .bin の作り直し: mp3 の各バイトを鍵の繰り返しで XOR するだけ。
+========================================================== */
+const ENCODED_BGM_KEY = 'kuutabi-sail-bgm';
+const encodedBgmBlobCache = new Map<string, string>();
+let encodedBgmToken = 0;
+
+async function resolveEncodedBgm(path: string): Promise<string> {
+  const cached = encodedBgmBlobCache.get(path);
+  if (cached) return cached;
+  const res = await fetch(path);
+  if (!res.ok) throw new Error('encoded bgm fetch failed: ' + res.status);
+  const buf = new Uint8Array(await res.arrayBuffer());
+  const keyBytes = new TextEncoder().encode(ENCODED_BGM_KEY);
+  for (let i = 0; i < buf.length; i++) {
+    buf[i] = buf[i]! ^ keyBytes[i % keyBytes.length]!;
+  }
+  const url = URL.createObjectURL(new Blob([buf], { type: 'audio/mpeg' }));
+  encodedBgmBlobCache.set(path, url);
+  return url;
+}
+
+/** .bin 形式のBGMを復号して再生する。失敗したら島の曲で代用する。 */
+function playEncodedBgm(path: string, loop: boolean = true, fadeMs: number = 500): void {
+  const token = ++encodedBgmToken;
+  resolveEncodedBgm(path).then((url) => {
+    if (token !== encodedBgmToken) return; // 後から別の曲が指定されていたら捨てる
+    playBgm(url, loop, fadeMs);
+  }).catch(() => {
+    if (token !== encodedBgmToken) return;
+    // 復号に失敗したら島の曲へ逃がす。ただし島の曲自体が失敗した場合は
+    // 同じ失敗を繰り返す無限ループになるため、そこで諦める。
+    if (typeof BGM_PATHS !== 'undefined' && BGM_PATHS.island && path !== BGM_PATHS.island) {
+      playBgm(BGM_PATHS.island, loop, fadeMs);
+    }
+  });
+}
+window.playEncodedBgm = playEncodedBgm;
+
 /**
  * BGMを再生する。
  * @param src   - 音源ファイルのパス (例: 'audio/island.mp3')。省略時は現在の曲を再開するだけ。
@@ -472,6 +515,12 @@ function fadeBgmVolume(el: HTMLAudioElement, to: number, duration: number, token
  * @param fadeMs - クロスフェードの長さ(ミリ秒)。0を渡すと従来通り即時切り替え。
  */
 function playBgm(src?: string, loop: boolean = true, fadeMs: number = 500): void {
+  // .bin(エンコード済み音源)は復号してから鳴らす。呼び出し側は通常のパスと同じ扱いでよい。
+  if (src && src.endsWith('.bin')) {
+    playEncodedBgm(src, loop, fadeMs);
+    return;
+  }
+  encodedBgmToken++; // 通常曲の指定が来たら、復号待ちの指定は破棄する
   const currentEl = getBgmEl();
   if (!currentEl) return;
   const sourceChanged = !!src && currentEl.getAttribute('data-src') !== src;

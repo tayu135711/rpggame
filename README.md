@@ -128,3 +128,13 @@ npm run test:e2e          # E2E スモークテスト (Playwright)
 ## デプロイ
 
 `main` ブランチへ push すると、GitHub Actions（`.github/workflows/deploy-pages.yml`）が自動で `npm test` と `npm run build` を実行し、`dist/` の内容を GitHub Pages へ公開します。
+
+---
+
+## クレジット
+
+- BGM: MusMus（https://musmus.main.jp）
+- 創作堂さくら紅葉（https://yukizakura.net/）（彼方サーバー・坂田白）
+- BGM: PeriTune（https://peritune.com/）
+- 3Dキャラクター素材：Blocky Characters by Kenney (www.kenney.nl)、CC0 1.0 Universal
+- Three.js：MIT ライセンス（`js/vendor/LICENSE-three.txt`）

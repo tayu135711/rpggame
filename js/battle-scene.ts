@@ -932,9 +932,9 @@ function updateBattleBgWisps(): void {
 /* ---------------------------------------------------------
    戦闘背景: 描いた1枚絵の背景画像 (2026/08/16 追加)
 --------------------------------------------------------- */
-const STAGE_BG_IMAGES: Record<number, string> = {
-  9: 'images/backgrounds/BB_entrance001.png', // カニロードの城: 大広間の入口イラスト
-};
+// 2026/12/08: ステージ9の大広間イラストは出どころ不明のため削除した。
+// ステージ9の戦闘背景は通常の3D背景で表示する。
+const STAGE_BG_IMAGES: Record<number, string> = {};
 
 const battleBgTextureCache: Record<string, any> = {}; // url → THREE.Texture (一度読み込んだら使い回す)
 const battleBgTextureLoader = (typeof THREE !== 'undefined') ? new THREE.TextureLoader() : null;

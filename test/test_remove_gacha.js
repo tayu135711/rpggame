@@ -41,7 +41,7 @@ const shopVisible = shop.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '
 check('プレイヤー向け文言にガチャが残っていない(HTML・ダイヤショップ。コメントは除く)',
   !/そうびガチャ|食材ガチャ/.test(html) && !/そうびガチャ|食材ガチャ/.test(shopVisible));
 check('合成屋の看板は「合成」になっている', /buildSignboard\('合成'/.test(read('js/models-scenery.ts')));
-check('BGMキーは box に改名されている', /box:\s+'audio\/box\.mp3'/.test(config) && !/gachaBox/.test(config));
+check('BGMキーは box に改名されている', /box:\s+'audio\/box\.bin'/.test(config) && !/gachaBox/.test(config));
 
 console.log('\n[remove-gacha] 入手物の付け替え');
 check('栄養の余韻つき星4装備はダイヤショップの直接購入(部位選択)',

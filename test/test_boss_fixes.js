@@ -261,7 +261,7 @@ check('getBossBgmForBattle を window に公開', /window\.getBossBgmForBattle =
 check('triggerStoryBattleCutscene は敵の種類を受け取る', /function triggerStoryBattleCutscene\(stageNo: number, phase: string = 'intro', enemyTypeIdx\?: number\)/.test(uiSrc));
 check('startBattle の呼び出しで enemyTypeIdx を渡す(2か所)',
   (uiSrc.match(/triggerStoryBattleCutscene\(stageNo, 'intro', \(enemy as any\)\.enemyTypeIdx\)/g) || []).length === 2);
-check('finalBattle のコメントが最終形態(のこりび菌王)の専用曲になっている', configSrc.includes("finalBattle: 'audio/final_battle.mp3'") && configSrc.includes('最終形態(のこりび菌王)の専用曲'));
+check('finalBattle のコメントが最終形態(のこりび菌王)の専用曲になっている', configSrc.includes("finalBattle: 'audio/final_battle.bin'") && configSrc.includes('最終形態(のこりび菌王)の専用曲'));
 
 // --- 4-11. ステージ9のボス4連戦の回復スポット ---
 console.log('\n--- 4-11. ステージ9のボス4連戦の回復スポット ---');

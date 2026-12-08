@@ -176,7 +176,7 @@ check('中景の色は STAGE_SKY_THEMES から取る', sceneSrc.includes('const 
 // ---------- 8. 味方・敵の列・カメラは変えていない ----------
 check('味方の z 位置は変わっていない', sceneSrc.includes('const ALLY_BATTLE_Z = -0.1;'));
 check('敵の列は新しい位置(単体 z=-2.9)', sceneSrc.includes('if (count <= 1) return [{ x: 0, z: -2.9 }];'));
-check('STAGE_BG_IMAGES はステージ9だけ', sceneSrc.includes("9: 'images/backgrounds/BB_entrance001.png'"));
+check('STAGE_BG_IMAGES は空(2026/12/08 出どころ不明の画像を削除)', sceneSrc.includes('const STAGE_BG_IMAGES: Record<number, string> = {};') && !sceneSrc.includes('BB_entrance001'));
 
 // ---------- 9. 実行チェック: 要素ビルダーをスタブ付きで動かす ----------
 // THREE の最小スタブ

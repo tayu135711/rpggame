@@ -127,6 +127,7 @@ function makeEnv(opts = {}) {
   globals.window.consumeActiveMeal = () => { calls.push('consumeMeal'); };
   globals.window.setupStage1 = () => { calls.push('setupStage1'); if (opts.throwInSetup) throw new Error('setup boom'); };
   globals.window.setupEventStageGarden = () => { calls.push('setupGarden'); if (opts.throwInSetup) throw new Error('setup boom'); };
+  globals.sailPlayAreaBgm = () => { calls.push('areaBgm'); };
 
   const bundle = [
     extractConst(sailing, 'let sailFadeSeq', ';'),

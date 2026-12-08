@@ -2537,6 +2537,13 @@ function sailSnapCameraToFrame(): void {
  * 出航は船の停泊港 (最後に上陸した港) から始まる (2026/12/07)。
  * startStageNo を渡すとその港から始める (海図からの直接移動用)。
  */
+/** 現在の海域の船移動BGMを流す (2026/12/08 追加)。同じ曲なら再開しない(playBgm側で判定)。 */
+function sailPlayAreaBgm(): void {
+  if (typeof playBgm !== 'function' || typeof getSailBgm !== 'function') return;
+  // PeriTune の曲は .bin(エンコード済み)で同梱。復号は playBgm 側で行う。
+  playBgm(getSailBgm(sailCurrentAreaId));
+}
+
 function startSailing(startStageNo?: number): void {
   if (sailingActive || sailTransitioning) return;
   if (!isSailingUnlocked()) {
@@ -2646,6 +2653,7 @@ function startSailing(startStageNo?: number): void {
   }
 
   sailingActive = true;
+  sailPlayAreaBgm();
   sailApplyAreaVisibility();
   sailSnapCameraToFrame(); // 出航の最初の1フレームから船のすぐ後ろの構図にする
   // 出航直後に敵船と接触して即戦闘にならないよう、少しだけ猶予を付ける
@@ -2771,6 +2779,7 @@ function sailTravelThroughGate(gate: SailGateDef): void {
     let loadingShown = false;
     try {
       sailCurrentAreaId = gate.toAreaId;
+      sailPlayAreaBgm();
       const boat = sailBoat();
       if (boat) {
         boat.position.set(gate.spawnX, 0, gate.spawnZ);
@@ -2903,6 +2912,7 @@ function sailDoFastTravel(stageNo: number): void {
         if (port && boat) {
           const arrival = sailPortArrival(port);
           sailCurrentAreaId = port.areaId;
+          sailPlayAreaBgm();
           boat.position.set(arrival.x, 0, arrival.z);
           sailHeading = arrival.heading;
           sailCamYaw = arrival.heading;
@@ -3688,7 +3698,7 @@ function sailRestoreIslandViewAfterBattle(): void {
     if (el) el.style.display = 'none';
   });
   if (typeof resizeIslandCanvas === 'function') resizeIslandCanvas();
-  if (typeof playBgm === 'function' && typeof BGM_PATHS !== 'undefined') playBgm(BGM_PATHS.island);
+  sailPlayAreaBgm();
 }
 
 /** 戦闘が始まらなかったとき航行へ戻す (演出中止・開始失敗・見張りタイムアウト共通) */

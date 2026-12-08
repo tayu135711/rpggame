@@ -1770,6 +1770,9 @@ async function coopPlayEvents(events: CoopEvent[], preState: CoopBattleState, po
     return;
   }
   if (coopIsHost()) {
+    // 再生が終わったので次のターンのコマンド選択を開く
+    // (初回ターンは actuallyStartBattle 側で開始済みのため、ここで立てる)
+    s.needsRoundStart = true;
     coopHostBeginTurn();
     return;
   }

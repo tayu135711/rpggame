@@ -417,5 +417,18 @@ check('仕上げ: 説明文は未発見の間テーマ文を出さず案内だ�
 // (未発見→ブロック / markSailPortVisited 後→解放) が担保する。
 // フラグOFFでは isSailDiscoveryBlocked が常に false なので従来表示に戻る。
 
+
+// --- 島の外観の拡大 (2026/12/08) ---
+check('島の半径は15に拡大されている', S('SAIL_PORTS.filter(p => p.kind !== "spire").every(p => p.landRadius === 15)'));
+check('城(spire)の半径は9に拡大されている', S('SAIL_PORTS.filter(p => p.kind === "spire").every(p => p.landRadius === 9)'));
+{
+  const sailingSrc = require('fs').readFileSync(require('path').join(__dirname, '..', 'js', 'sailing.ts'), 'utf8');
+  check('飾りは1.7倍で載る', (sailingSrc.match(/deco\.scale\.setScalar\(1\.7\)/g) || []).length === 2);
+  check('追加飾りの関数がある', sailingSrc.includes('function decorateSailIslandExtras'));
+  check('追加飾りが全ステージ分ある', [1,2,3,4,5,6,7,8,11,12,13,14,15,16].every(n => new RegExp(`case ${n}: \\{`).test(sailingSrc.slice(sailingSrc.indexOf('function decorateSailIslandExtras')))));
+  check('城に脇塔がある', sailingSrc.includes('脇塔2本と旗'));
+  check('看板が拡大されている', sailingSrc.includes('sign.scale.setScalar(4.4)'));
+}
+
 console.log(`\n結果: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

@@ -134,7 +134,7 @@ check('行き先: 別海域の港は次のゲートを案内する',
 check('行き先: 同じ海域の港は港そのもの (岸までの距離で数える)',
   S(`(() => {
     const p = sailChartTargetPoint({ kind: 'port', areaId: 1, stageNo: 2, toAreaId: 0, name: 'わがしのしま' }, 1, SAIL_PORTS, SAIL_GATES, SAIL_HOME_DOCK);
-    return p && p.name === 'わがしのしま' && p.shoreAdjust === 10.5;
+    return p && p.name === 'わがしのしま' && p.shoreAdjust === 15;
   })()`) === true);
 check('行き先: 拠点の島は港の船着き場',
   S(`(() => {

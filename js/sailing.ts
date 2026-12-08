@@ -71,24 +71,24 @@ interface SailPortDef {
 
 const SAIL_PORTS: SailPortDef[] = [
   // 第1海域「ひだまり海」
-  { stageNo: 1,  name: 'ケーキのしま',       x: -80,  z: -58,  landRadius: 10.5, areaId: 1, kind: 'island', sandColor: 0xe8d8a8, landColor: 0x77b255 },
-  { stageNo: 2,  name: 'わがしのしま',       x: 86,   z: -72,  landRadius: 10.5, areaId: 1, kind: 'island', sandColor: 0xe8d8a8, landColor: 0x77b255 },
+  { stageNo: 1,  name: 'ケーキのしま',       x: -80,  z: -58,  landRadius: 15, areaId: 1, kind: 'island', sandColor: 0xe8d8a8, landColor: 0x77b255 },
+  { stageNo: 2,  name: 'わがしのしま',       x: 86,   z: -72,  landRadius: 15, areaId: 1, kind: 'island', sandColor: 0xe8d8a8, landColor: 0x77b255 },
   // 第2海域「うみかぜ海」
-  { stageNo: 3,  name: 'フルーツパーラーのしま', x: 930,  z: -58,  landRadius: 10.5, areaId: 2, kind: 'island', sandColor: 0xf0dfae, landColor: 0x8fce62 },
-  { stageNo: 4,  name: 'カニ軍団のしま',     x: 1080, z: -50,  landRadius: 10.5, areaId: 2, kind: 'island', sandColor: 0xe6cf9e, landColor: 0x9db98a },
-  { stageNo: 5,  name: '海の精霊の修行の場', x: 984,  z: -116, landRadius: 10.5, areaId: 2, kind: 'island', sandColor: 0xd8ecf2, landColor: 0x7fc4c9 },
-  { stageNo: 6,  name: '魚介のしま',         x: 1094, z: 40,   landRadius: 10.5, areaId: 2, kind: 'island', sandColor: 0xe8d8a8, landColor: 0x6fae5e },
+  { stageNo: 3,  name: 'フルーツパーラーのしま', x: 930,  z: -58,  landRadius: 15, areaId: 2, kind: 'island', sandColor: 0xf0dfae, landColor: 0x8fce62 },
+  { stageNo: 4,  name: 'カニ軍団のしま',     x: 1080, z: -50,  landRadius: 15, areaId: 2, kind: 'island', sandColor: 0xe6cf9e, landColor: 0x9db98a },
+  { stageNo: 5,  name: '海の精霊の修行の場', x: 984,  z: -116, landRadius: 15, areaId: 2, kind: 'island', sandColor: 0xd8ecf2, landColor: 0x7fc4c9 },
+  { stageNo: 6,  name: '魚介のしま',         x: 1094, z: 40,   landRadius: 15, areaId: 2, kind: 'island', sandColor: 0xe8d8a8, landColor: 0x6fae5e },
   // 第3海域「あらなみ海」
-  { stageNo: 7,  name: '焼肉のしま',         x: 1920, z: -46,  landRadius: 10.5, areaId: 3, kind: 'island', sandColor: 0x9a7a5c, landColor: 0x6e5540 },
-  { stageNo: 8,  name: 'パン屋さんの島',     x: 2074, z: -66,  landRadius: 10.5, areaId: 3, kind: 'island', sandColor: 0xf2e3b3, landColor: 0xe8cf87 },
-  { stageNo: 9,  name: 'カニロードの城',     x: 1986, z: -120, landRadius: 6.5,  areaId: 3, kind: 'spire',  sandColor: 0x4a5568, landColor: 0x4a5568 },
-  { stageNo: 11, name: '？？？',             x: 2096, z: 54,   landRadius: 10.5, areaId: 3, kind: 'hidden', sandColor: 0x5a5f6e, landColor: 0x3f4653 },
+  { stageNo: 7,  name: '焼肉のしま',         x: 1920, z: -46,  landRadius: 15, areaId: 3, kind: 'island', sandColor: 0x9a7a5c, landColor: 0x6e5540 },
+  { stageNo: 8,  name: 'パン屋さんの島',     x: 2074, z: -66,  landRadius: 15, areaId: 3, kind: 'island', sandColor: 0xf2e3b3, landColor: 0xe8cf87 },
+  { stageNo: 9,  name: 'カニロードの城',     x: 1986, z: -120, landRadius: 9,  areaId: 3, kind: 'spire',  sandColor: 0x4a5568, landColor: 0x4a5568 },
+  { stageNo: 11, name: '？？？',             x: 2096, z: 54,   landRadius: 15, areaId: 3, kind: 'hidden', sandColor: 0x5a5f6e, landColor: 0x3f4653 },
   // 第4海域「しんかい・封印海域」
-  { stageNo: 12, name: '不気味な森',         x: 2916, z: -40,  landRadius: 10.5, areaId: 4, kind: 'island', sandColor: 0x6a7a5a, landColor: 0x47663c },
-  { stageNo: 13, name: 'スイートポテトの記憶', x: 3056, z: -84, landRadius: 10.5, areaId: 4, kind: 'island', sandColor: 0xf0d7ae, landColor: 0xa87fae },
-  { stageNo: 14, name: 'ひえひえの雪国',     x: 2950, z: 56,   landRadius: 10.5, areaId: 4, kind: 'island', sandColor: 0xffffff, landColor: 0xeef6ff },
-  { stageNo: 15, name: 'ほしがきの砂漠',     x: 3088, z: 26,   landRadius: 10.5, areaId: 4, kind: 'island', sandColor: 0xf0d9a0, landColor: 0xe6c884 },
-  { stageNo: 16, name: '龍のひげ飴の谷',     x: 3000, z: -124, landRadius: 10.5, areaId: 4, kind: 'island', sandColor: 0xf0dfae, landColor: 0xd9a84e },
+  { stageNo: 12, name: '不気味な森',         x: 2916, z: -40,  landRadius: 15, areaId: 4, kind: 'island', sandColor: 0x6a7a5a, landColor: 0x47663c },
+  { stageNo: 13, name: 'スイートポテトの記憶', x: 3056, z: -84, landRadius: 15, areaId: 4, kind: 'island', sandColor: 0xf0d7ae, landColor: 0xa87fae },
+  { stageNo: 14, name: 'ひえひえの雪国',     x: 2950, z: 56,   landRadius: 15, areaId: 4, kind: 'island', sandColor: 0xffffff, landColor: 0xeef6ff },
+  { stageNo: 15, name: 'ほしがきの砂漠',     x: 3088, z: 26,   landRadius: 15, areaId: 4, kind: 'island', sandColor: 0xf0d9a0, landColor: 0xe6c884 },
+  { stageNo: 16, name: '龍のひげ飴の谷',     x: 3000, z: -124, landRadius: 15, areaId: 4, kind: 'island', sandColor: 0xf0dfae, landColor: 0xd9a84e },
 ];
 const SAIL_PORT_NOS: number[] = SAIL_PORTS.map(p => p.stageNo);
 
@@ -660,8 +660,8 @@ function sailBigShipPresenceTarget(dist: number, present: boolean): boolean {
 /** 敵船の初期配置 (海域ごとに3隻＋後半の海域に大きな強敵船1隻)。港・ゲート・魚影・漂流物の近くは避けてある */
 interface SailEnemyShipDef { areaId: number; x: number; z: number; patrolR: number; patrolSpeed: number; phase: number; big?: boolean }
 const SAIL_ENEMY_SHIPS: SailEnemyShipDef[] = [
-  { areaId: 1, x: -52, z: -72, patrolR: 9, patrolSpeed: 0.07, phase: 0.4 },
-  { areaId: 1, x: 58, z: -52, patrolR: 11, patrolSpeed: 0.06, phase: 2.1 },
+  { areaId: 1, x: -40, z: -80, patrolR: 9, patrolSpeed: 0.07, phase: 0.4 },
+  { areaId: 1, x: 52, z: -44, patrolR: 11, patrolSpeed: 0.06, phase: 2.1 },
   { areaId: 1, x: -108, z: -30, patrolR: 8, patrolSpeed: 0.08, phase: 4.0 },
   { areaId: 2, x: 1005, z: -38, patrolR: 10, patrolSpeed: 0.07, phase: 1.2 },
   { areaId: 2, x: 1070, z: 75, patrolR: 9, patrolSpeed: 0.06, phase: 3.3 },
@@ -1446,7 +1446,7 @@ function buildSailIslandBase(port: SailPortDef): any {
   // 島名の看板 (桟橋の付け根に立て、海域の中心のほうを向ける)
   if (typeof buildSignboard === 'function') {
     const sign = buildSignboard(port.name, '#fff8ec');
-    sign.scale.setScalar(3.2);
+    sign.scale.setScalar(4.4);
     sign.position.set(ux * (port.landRadius - 1.5), 1.1, uz * (port.landRadius - 1.5));
     sign.rotation.y = Math.atan2(ux, uz);
     g.add(sign);
@@ -1788,15 +1788,27 @@ function buildSailSpireIsland(port: SailPortDef): any {
   base.rotation.x = -Math.PI / 2;
   base.position.y = 0.03;
   g.add(base);
-  const tower = new THREE.Mesh(new THREE.CylinderGeometry(1.7, 2.7, 9.5, 10), sailMat(0x5c6a7a));
-  tower.position.y = 4.4;
+  const tower = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 3.4, 13.5, 10), sailMat(0x5c6a7a));
+  tower.position.y = 6.2;
   g.add(tower);
-  const towerTop = new THREE.Mesh(new THREE.ConeGeometry(2.1, 2.2, 10), sailMat(0x37424f));
-  towerTop.position.y = 10.2;
+  const towerTop = new THREE.Mesh(new THREE.ConeGeometry(2.7, 2.9, 10), sailMat(0x37424f));
+  towerTop.position.y = 14.4;
   g.add(towerTop);
-  const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.42, 9, 7), sailGlowMat(0xff5a4a));
-  lamp.position.y = 8.6;
+  const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.55, 9, 7), sailGlowMat(0xff5a4a));
+  lamp.position.y = 12.2;
   g.add(lamp);
+  // 脇塔2本と旗 (2026/12/08 追加: 遠くから城と分かるように)
+  [[-4.6, 1.8], [4.6, 1.8]].forEach(([x, z]) => {
+    const side = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.5, 7.5, 8), sailMat(0x66758a));
+    side.position.set(x, 3.4, z);
+    g.add(side);
+    const sideTop = new THREE.Mesh(new THREE.ConeGeometry(1.3, 1.7, 8), sailMat(0x37424f));
+    sideTop.position.set(x, 7.9, z);
+    g.add(sideTop);
+    const banner = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.6, 0.9), sailMat(0xc4452e));
+    banner.position.set(x, 6.4, z + 1.2);
+    g.add(banner);
+  });
   // 門 (海域の中心側に開く2本柱と梁) と小さな桟橋
   const area = sailAreaById(port.areaId);
   const dx = area.cx - port.x, dz = area.cz - port.z;
@@ -1821,7 +1833,7 @@ function buildSailSpireIsland(port: SailPortDef): any {
   g.add(pier);
   if (typeof buildSignboard === 'function') {
     const sign = buildSignboard(port.name, '#fff8ec');
-    sign.scale.setScalar(3.0);
+    sign.scale.setScalar(4.2);
     sign.position.set(ux * (port.landRadius - 0.5), 1.1, uz * (port.landRadius - 0.5));
     sign.rotation.y = Math.atan2(ux, uz);
     g.add(sign);
@@ -1843,6 +1855,270 @@ function buildSailHiddenFog(port: SailPortDef): any {
   return g;
 }
 
+
+/**
+ * 島の追加飾り (2026/12/08 追加): 遠くからでもステージの個性が分かるよう、
+ * 各島のテーマに合った大きめの目印を外周に足す。座標は飾りグループ内
+ * (deco は 1.7 倍で島に載るため、半径 7 前後までが島の内側)。
+ */
+function sailFlagPole(g: any, x: number, z: number, color: number): void {
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 3.4, 6), sailMat(0x6a5138));
+  pole.position.set(x, 1.7, z);
+  g.add(pole);
+  const flag = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.62, 0.06), sailMat(color));
+  flag.position.set(x + 0.6, 3.05, z);
+  g.add(flag);
+}
+
+function decorateSailIslandExtras(port: SailPortDef, g: any): void {
+  switch (port.stageNo) {
+    case 1: {
+      // ケーキのしま: 大きないちごとクリームの山、旗
+      const berry = new THREE.Mesh(new THREE.ConeGeometry(0.9, 1.7, 9), sailMat(0xe33e4e));
+      berry.rotation.x = Math.PI;
+      berry.position.set(4.6, 1.1, -3.4);
+      g.add(berry);
+      const leaf = new THREE.Mesh(new THREE.ConeGeometry(0.55, 0.5, 6), sailMat(0x4e9a3d));
+      leaf.position.set(4.6, 2.1, -3.4);
+      g.add(leaf);
+      [[-4.8, 2.8], [-3.6, 4.4], [5.2, 2.2]].forEach(([x, z]) => {
+        const cream = new THREE.Mesh(new THREE.SphereGeometry(0.62, 8, 6), sailMat(0xfff5f8));
+        cream.scale.set(1, 0.65, 1);
+        cream.position.set(x, 0.35, z);
+        g.add(cream);
+      });
+      sailFlagPole(g, -5.4, -2.6, 0xf7a8b8);
+      sailLamp(g, 5.6, -0.6, 0xffd9a8);
+      break;
+    }
+    case 2: {
+      // わがしのしま: 餅の重ねと提灯
+      [[0.75, 0xfff8ee], [0.6, 0xf7c8d8], [0.45, 0xfff8ee]].forEach(([r, color], i) => {
+        const mochi = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 8), sailMat(color));
+        mochi.scale.set(1, 0.62, 1);
+        mochi.position.set(-4.4, 0.4 + i * 0.55, 3.2);
+        g.add(mochi);
+      });
+      const orange = new THREE.Mesh(new THREE.SphereGeometry(0.28, 8, 6), sailMat(0xff9d2e));
+      orange.position.set(-4.4, 2.05, 3.2);
+      g.add(orange);
+      [[4.8, 3.4], [5.6, -1.8], [-5.2, -3.0]].forEach(([x, z]) => {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 2.2, 6), sailMat(0x4a3826));
+        post.position.set(x, 1.1, z);
+        g.add(post);
+        const lantern = new THREE.Mesh(new THREE.SphereGeometry(0.42, 8, 6), sailGlowMat(0xffb46b));
+        lantern.scale.set(1, 0.85, 1);
+        lantern.position.set(x, 2.1, z);
+        g.add(lantern);
+      });
+      sailTree(g, 3.8, 5.2, 0x5a4632, 0xf2a8c0, 1.3);
+      break;
+    }
+    case 3: {
+      // フルーツパーラーのしま: 大きなメロンとジュースの旗
+      const melon = new THREE.Mesh(new THREE.SphereGeometry(1.25, 10, 8), sailMat(0x9ede55));
+      melon.scale.set(1, 0.85, 1);
+      melon.position.set(-4.2, 0.85, -3.0);
+      g.add(melon);
+      const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.5, 5), sailMat(0x4e7a2e));
+      stem.position.set(-4.2, 2.05, -3.0);
+      stem.rotation.z = 0.4;
+      g.add(stem);
+      sailFlagPole(g, 5.2, 3.4, 0xff9d2e);
+      sailFlagPole(g, -5.4, 2.6, 0xe33e4e);
+      sailTree(g, 5.4, -3.2, 0x8a5a2b, 0x6fbf4a, 1.35);
+      break;
+    }
+    case 4: {
+      // カニ軍団のしま: ハサミのアーチと貝がら
+      [-1.5, 1.5].forEach(x => {
+        const claw = new THREE.Mesh(new THREE.ConeGeometry(0.62, 2.6, 6), sailMat(0xc4452e));
+        claw.position.set(x, 1.1, -5.6);
+        claw.rotation.z = x < 0 ? 0.42 : -0.42;
+        g.add(claw);
+      });
+      [[-5.0, 0.6], [5.0, 0.6], [0, 5.6]].forEach(([x, z]) => {
+        const shell = new THREE.Mesh(new THREE.SphereGeometry(0.55, 8, 5, 0, Math.PI * 2, 0, Math.PI / 2), sailMat(0xf2e3c8));
+        shell.position.set(x, 0.15, z);
+        shell.rotation.y = x + z;
+        g.add(shell);
+      });
+      sailFlagPole(g, 0, -5.6, 0xc4452e);
+      break;
+    }
+    case 5: {
+      // 海の精霊の修行の場: 水の柱と大きな水晶
+      [[-4.6, -3.4], [4.8, 2.6]].forEach(([x, z]) => {
+        const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.7, 3.6, 8),
+          new THREE.MeshStandardMaterial({ color: 0x7fc4ff, flatShading: true, transparent: true, opacity: 0.6 }));
+        pillar.position.set(x, 1.8, z);
+        g.add(pillar);
+        const orb = new THREE.Mesh(new THREE.SphereGeometry(0.4, 8, 6), sailGlowMat(0xbfefff));
+        orb.position.set(x, 3.9, z);
+        g.add(orb);
+      });
+      sailCrystal(g, 0, 5.4, 1.3, 0x9fd8ff);
+      sailCrystal(g, -5.6, 1.4, 0.8, 0xc4ecff);
+      break;
+    }
+    case 6: {
+      // 魚介のしま: 魚のぼりと網干し
+      sailFlagPole(g, -5.2, -2.8, 0x2f7fb8);
+      const fish = new THREE.Mesh(new THREE.ConeGeometry(0.42, 1.5, 6), sailMat(0x9fd8ff));
+      fish.rotation.z = -Math.PI / 2;
+      fish.position.set(-4.2, 2.7, -2.8);
+      g.add(fish);
+      [[-1.6, 5.2], [1.6, 5.2]].forEach(([x, z]) => {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 2.4, 6), sailMat(0x6a5138));
+        post.position.set(x, 1.2, z);
+        g.add(post);
+      });
+      const net = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.3, 0.05),
+        new THREE.MeshStandardMaterial({ color: 0xd8cfb8, flatShading: true, transparent: true, opacity: 0.7 }));
+      net.position.set(0, 1.5, 5.2);
+      g.add(net);
+      sailLamp(g, 5.4, 3.6, 0xffe9a8);
+      break;
+    }
+    case 7: {
+      // 焼肉のしま: 串焼きと炎
+      [[-4.4, 3.0], [4.6, -3.4]].forEach(([x, z]) => {
+        const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.6, 5), sailMat(0xd8b878));
+        stick.position.set(x, 1.3, z);
+        stick.rotation.z = 0.25;
+        g.add(stick);
+        for (let i = 0; i < 3; i++) {
+          const meat = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.5, 0.62), sailMat(0x9a4a2e));
+          meat.position.set(x - 0.32 + i * 0.32, 1.9 - i * 0.55, z);
+          g.add(meat);
+        }
+      });
+      [[-5.4, -3.6], [5.6, 2.4], [0, 5.8]].forEach(([x, z]) => {
+        const flame = new THREE.Mesh(new THREE.ConeGeometry(0.42, 1.3, 6), sailGlowMat(0xff7a2e));
+        flame.position.set(x, 0.65, z);
+        g.add(flame);
+      });
+      break;
+    }
+    case 8: {
+      // パン屋さんの島: パンの家と小麦畑
+      const house = new THREE.Mesh(new THREE.BoxGeometry(1.9, 1.5, 1.7), sailMat(0xe8cf87));
+      house.position.set(4.2, 0.75, -3.2);
+      g.add(house);
+      const roof = new THREE.Mesh(new THREE.ConeGeometry(1.7, 1.1, 4), sailMat(0xb0764a));
+      roof.rotation.y = Math.PI / 4;
+      roof.position.set(4.2, 2.05, -3.2);
+      g.add(roof);
+      for (let i = 0; i < 6; i++) {
+        const wheat = new THREE.Mesh(new THREE.ConeGeometry(0.18, 1.7, 5), sailMat(0xe8c95c));
+        wheat.position.set(-5.4 + (i % 3) * 0.9, 0.85, 2.6 + Math.floor(i / 3) * 0.9);
+        g.add(wheat);
+      }
+      sailFlagPole(g, -4.6, -4.2, 0xd9a860);
+      break;
+    }
+    case 11: {
+      // ？？？: 黒い岩塔と紫の結晶 (霧の向こうでも影が分かる程度に)
+      [[-4.2, -2.4, 3.4], [4.4, 1.6, 2.6], [0.6, 5.0, 2.0]].forEach(([x, z, h]) => {
+        const spire = new THREE.Mesh(new THREE.ConeGeometry(0.8, h, 6), sailMat(0x2e3440));
+        spire.position.set(x, h / 2, z);
+        g.add(spire);
+      });
+      sailCrystal(g, -3.4, 3.8, 0.9, 0x9a6fd0);
+      sailCrystal(g, 5.2, -3.6, 0.7, 0xb48fe0);
+      break;
+    }
+    case 12: {
+      // 不気味な森: 大きなキノコとつる
+      [[-4.6, 2.8], [5.0, -2.8]].forEach(([x, z]) => {
+        const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.45, 1.6, 7), sailMat(0xd8e2d0));
+        stem.position.set(x, 0.8, z);
+        g.add(stem);
+        const cap = new THREE.Mesh(new THREE.SphereGeometry(1.05, 9, 6, 0, Math.PI * 2, 0, Math.PI / 2), sailMat(0x7a3a4a));
+        cap.position.set(x, 1.55, z);
+        g.add(cap);
+      });
+      sailTree(g, 0, 5.6, 0x3a2e22, 0x24403a, 2.1);
+      sailLamp(g, -5.6, -3.4, 0x7fe8d8);
+      break;
+    }
+    case 13: {
+      // スイートポテトの記憶: 焼きいもの山と記憶の灯
+      [[-4.4, -3.0], [4.6, 3.2]].forEach(([x, z]) => {
+        const potato = new THREE.Mesh(new THREE.SphereGeometry(0.95, 9, 7), sailMat(0x9a5a7a));
+        potato.scale.set(1.5, 0.75, 0.9);
+        potato.position.set(x, 0.55, z);
+        potato.rotation.y = x;
+        g.add(potato);
+      });
+      [[-5.4, 2.4], [5.4, -2.2], [0, -5.8]].forEach(([x, z]) => {
+        const orb = new THREE.Mesh(new THREE.SphereGeometry(0.34, 8, 6), sailGlowMat(0xf2c8ff));
+        orb.position.set(x, 2.2, z);
+        g.add(orb);
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.0, 5), sailMat(0x6a5138));
+        post.position.set(x, 1.0, z);
+        g.add(post);
+      });
+      break;
+    }
+    case 14: {
+      // ひえひえの雪国: 雪だるまと氷の結晶
+      const body = new THREE.Mesh(new THREE.SphereGeometry(0.95, 10, 8), sailMat(0xffffff));
+      body.position.set(4.4, 0.8, -3.0);
+      g.add(body);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.62, 9, 7), sailMat(0xffffff));
+      head.position.set(4.4, 2.0, -3.0);
+      g.add(head);
+      const nose = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.5, 5), sailMat(0xff9d2e));
+      nose.rotation.x = Math.PI / 2;
+      nose.position.set(4.4, 2.0, -2.35);
+      g.add(nose);
+      sailCrystal(g, -4.6, 2.6, 1.2, 0xbfe8ff);
+      sailCrystal(g, -3.4, -4.4, 0.8, 0xd8f4ff);
+      sailTree(g, -5.4, -1.2, 0x4a3826, 0xeef6ff, 1.4);
+      break;
+    }
+    case 15: {
+      // ほしがきの砂漠: 干し柿のつるしと砂丘
+      [[-4.4, -3.2], [4.8, 2.8]].forEach(([x, z]) => {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 2.8, 6), sailMat(0x6a5138));
+        post.position.set(x, 1.4, z);
+        g.add(post);
+        for (let i = 0; i < 3; i++) {
+          const kaki = new THREE.Mesh(new THREE.SphereGeometry(0.3, 8, 6), sailMat(0xe8842e));
+          kaki.position.set(x, 2.4 - i * 0.62, z);
+          g.add(kaki);
+        }
+      });
+      const dune = new THREE.Mesh(new THREE.SphereGeometry(2.6, 10, 7), sailMat(0xe6c884));
+      dune.scale.set(1.3, 0.3, 1);
+      dune.position.set(0, 0.1, 5.2);
+      g.add(dune);
+      sailRockAt(g, -5.2, 2.0, 0.9, 0xc9a86a);
+      break;
+    }
+    case 16: {
+      // 龍のひげ飴の谷: 飴の柱と龍のひげアーチ
+      [[-4.6, -2.6], [4.8, 2.4]].forEach(([x, z]) => {
+        const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.5, 3.2, 8), sailMat(0xf2e3b3));
+        pillar.position.set(x, 1.6, z);
+        g.add(pillar);
+        const ball = new THREE.Mesh(new THREE.SphereGeometry(0.55, 9, 7), sailMat(0xd9a84e));
+        ball.position.set(x, 3.5, z);
+        g.add(ball);
+      });
+      [-1.7, 1.7].forEach(x => {
+        const arch = new THREE.Mesh(new THREE.TorusGeometry(1.7, 0.12, 6, 10, Math.PI), sailMat(0xf2e3b3));
+        arch.position.set(0, 0.2, -5.2);
+        arch.rotation.z = x < 0 ? 0.25 : -0.25;
+        g.add(arch);
+      });
+      sailFlagPole(g, 0, 5.6, 0xd9a84e);
+      break;
+    }
+  }
+}
+
 function decorateSailIslandFor(port: SailPortDef, deco: any): void {
   switch (port.stageNo) {
     case 1: decorateSailCakeIsland(deco); break;
@@ -1860,6 +2136,7 @@ function decorateSailIslandFor(port: SailPortDef, deco: any): void {
     case 15: decorateSailDesertIsland(deco); break;
     case 16: decorateSailDragonIsland(deco); break;
   }
+  decorateSailIslandExtras(port, deco);
 }
 
 /* ---------------------------------------------------------
@@ -2161,6 +2438,7 @@ function buildSailAreaGroup(area: SailAreaDef): any {
       island = buildSailIslandBase(port);
       const deco = new THREE.Group();
       decorateSailIslandFor(port, deco);
+      deco.scale.setScalar(1.7);
       island.add(deco);
     }
     island.position.set(port.x, 0, port.z);
@@ -4564,6 +4842,7 @@ function sailRevealStartRender(port: SailPortDef): boolean {
       island = buildSailIslandBase(port);
       const deco = new THREE.Group();
       decorateSailIslandFor(port, deco);
+      deco.scale.setScalar(1.7);
       island.add(deco);
     }
     group.add(island);

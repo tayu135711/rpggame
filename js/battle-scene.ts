@@ -1658,7 +1658,9 @@ function getSpeed(entity: any): number {
 function getEnemyLayout(count: number): { x: number; z: number }[] {
   if (count <= 1) return [{ x: 0, z: -2.9 }];
   if (count === 2) return [{ x: -1.3, z: -3.1 }, { x: 1.3, z: -3.1 }];
-  return [{ x: -1.9, z: -3.0 }, { x: 0, z: -3.8 }, { x: 1.9, z: -3.0 }];
+  if (count === 3) return [{ x: -1.9, z: -3.0 }, { x: 0, z: -3.8 }, { x: 1.9, z: -3.0 }];
+  // 2026/12/08 追加: トレーナー本人が参戦すると最大4体になる(モンスター3体＋トレーナー)
+  return [{ x: -2.4, z: -3.0 }, { x: -0.8, z: -3.8 }, { x: 0.8, z: -3.8 }, { x: 2.4, z: -3.0 }];
 }
 
 /**
@@ -1686,6 +1688,46 @@ function buildEncounterGroup(seedEnemy: BattleEnemy): BattleEnemy[] {
         atkDebuffMult: 1, atkDebuffTurns: 0, bound: false,
       } as BattleEnemy);
     }
+    // 2026/12/08 追加: トレーナー本人もバトルに参加する(ユーザーの指定)。
+    // 支援役として、味方モンスターを回復しながら戦う。強さはその場所の敵の平均に寄せる
+    // (HPは平均の1.6倍で粘り強く、攻撃は平均の0.7倍)。捕獲は不可、経験値・コインは出さない。
+    const localTypes = partyTypes.filter(Boolean);
+    const avgHp = localTypes.reduce((a: number, t: any) => a + (t.baseHp || 0), 0) / Math.max(1, localTypes.length);
+    const avgAtk = localTypes.reduce((a: number, t: any) => a + (t.atk || 0), 0) / Math.max(1, localTypes.length);
+    const trainerGender = (seedEnemy as any).trainerGender === 'girl' ? 'girl' : 'boy';
+    const trainerPaletteKey = (seedEnemy as any).trainerPalette;
+    const trainerType: any = {
+      name: (seedEnemy as any).trainerName || 'トレーナー',
+      color: 0x2f6fd0,
+      build: () => {
+        const palettes = (window as any).TRAINER_PALETTES || {};
+        if (typeof (window as any).buildTrainerModel === 'function') {
+          return (window as any).buildTrainerModel({ gender: trainerGender, palette: palettes[trainerPaletteKey] || undefined });
+        }
+        return new THREE.Group();
+      },
+      baseHp: Math.max(1, Math.round(avgHp * 1.6)),
+      atk: Math.max(1, Math.round(avgAtk * 0.7)),
+      catchMod: 0,
+      element: 'light',
+      fleeResistance: 1,
+      moveName: 'おうえんパンチ',
+      uncatchable: true,
+      isTrainerFighterType: true,
+    };
+    const trainerHp = (typeof window.scaleEnemyHp === 'function') ? window.scaleEnemyHp(trainerType.baseHp) : trainerType.baseHp;
+    trainerGroup.push({ type: trainerType, hp: trainerHp, maxHp: trainerHp,
+      alive: true, isBoss: false, mesh: null,
+      isTrainerBattle: true,
+      isTrainerFighter: true,
+      trainerKey: (seedEnemy as any).trainerKey,
+      trainerName: (seedEnemy as any).trainerName,
+      trainerGender: (seedEnemy as any).trainerGender,
+      trainerPalette: (seedEnemy as any).trainerPalette,
+      trainerWinLines: (seedEnemy as any).trainerWinLines,
+      rewardExpMult: 0, rewardCoinMult: 0,
+      atkDebuffMult: 1, atkDebuffTurns: 0, bound: false,
+    } as BattleEnemy);
     return trainerGroup;
   }
   // 2026/12/08 追加(フェーズ5): アリーナ戦は相手の編成スナップショットで出す。

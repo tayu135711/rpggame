@@ -2886,6 +2886,25 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
     ? window.getAllFighters().filter((f: Fighter) => f.hp > 0 && !(f as any).rotting) : [];
   if (alive.length === 0) return;
 
+  // 2026/12/08 追加: 参戦したトレーナーは支援役。傷ついた味方モンスターがいるときは
+  // おべんとうをあげて回復することがある(それ以外は通常攻撃・とくぎ)。
+  if ((e as any).isTrainerFighter && battleState && Array.isArray(battleState.enemies)) {
+    const hurtAlly = battleState.enemies
+      .filter((x: BattleEnemy) => x !== e && x.alive && x.hp > 0 && x.maxHp > 0 && x.hp <= x.maxHp * 0.55)
+      .sort((a: BattleEnemy, b: BattleEnemy) => (a.hp / a.maxHp) - (b.hp / b.maxHp))[0];
+    if (hurtAlly && Math.random() < 0.45) {
+      const hpBeforeHeal = hurtAlly.hp;
+      hurtAlly.hp = Math.min(hurtAlly.maxHp, hurtAlly.hp + Math.max(1, Math.round(hurtAlly.maxHp * 0.3)));
+      const healedAmt = hurtAlly.hp - hpBeforeHeal;
+      log(`トレーナーの${e.type.name}は ${hurtAlly.type.name}に おべんとうを あげた！ HPが ${healedAmt} かいふくした！`);
+      if (typeof window.SFX !== 'undefined' && typeof window.SFX.heal === 'function') window.SFX.heal();
+      if (typeof window.showDamagePopup === 'function') window.showDamagePopup(healedAmt, false, true, 'enemy');
+      updateHpBar();
+      await wait(650);
+      return;
+    }
+  }
+
   // 2026/12/04 追加(海賊ステージ作り替え): カビカビ船長の見せ場「船員総動員」。
   // HPが半分を切った最初の自分のターンに、通常の召喚抽選より先に必ず出す(1戦闘に1回)。
   // 第2形態では出さない(通常の召喚と同じ決まり)。台詞と間を取る演出は performCaptainSummonWave 側。
@@ -3309,7 +3328,8 @@ async function performBossSummonAlly(e: BattleEnemy): Promise<void> {
     if (typeof window.setSkillCameraStyle === 'function') window.setSkillCameraStyle('wide');
   }
   log(`<span style="color:var(--dark);">${e.type.name}の 「${e.type.summonMoveName || 'てかを よぶ'}」！</span>`);
-  // 2026/12/08 変更(音): 声素材はトレーナーにだけ付ける(ユーザーの指定)。菌王の召喚に声は付けない
+  // 2026/12/08 変更(音): 声素材は菌王とトレーナーにだけ付ける(ユーザーの指定)。菌王の召喚は「出でよ、我がしもべよ！」
+  if ((e as any).enemyTypeIdx === 54 && typeof window.SFX !== 'undefined' && typeof window.SFX.voice === 'function') window.SFX.voice('vSummon');
   if (typeof window.showSkillBanner === 'function') window.showSkillBanner(e.type.summonMoveName || 'てかを よぶ', bossElement);
   if (typeof window.triggerAttackMotion === 'function') window.triggerAttackMotion(mesh, { x: 0, z: 1 }, 'roll', { element: bossElement });
   const summonMotionMs = (typeof window.getAttackMotionDuration === 'function') ? window.getAttackMotionDuration('roll', true) : 1150;
@@ -3582,7 +3602,10 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
   // 2026/12/03(第14弾 di): ためを大きく分かりやすくした。大きさ 1.08→1.20 倍、体が細かく震える、
   // 足元に属性色の光の輪が脈打つ。どれも見た目だけのもので、技の数値は変えていない。
   if (typeof window.SFX !== 'undefined' && typeof window.SFX.chargeUp === 'function') window.SFX.chargeUp();
-  // 2026/12/08 変更(音): 声素材はトレーナーにだけ付ける(ユーザーの指定)。ボスのため中に声は付けない
+  // 2026/12/08 変更(音): ため中の声は菌王だけ「ヒッヒッヒ、死ぬがよい！」(声素材は菌王とトレーナーにだけ付ける)
+  if ((e as any).enemyTypeIdx === 54 && typeof window.SFX !== 'undefined' && typeof window.SFX.voice === 'function') {
+    window.SFX.voice('vVillain');
+  }
   if (typeof window.spawnSkillChargeEffect === 'function') window.spawnSkillChargeEffect(mesh, bossElement2);
   if (typeof window.spawnBossChargeGlow === 'function') window.spawnBossChargeGlow(mesh, bossElement2);
   if (mesh) {

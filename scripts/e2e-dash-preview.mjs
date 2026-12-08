@@ -434,6 +434,65 @@ try {
   check('105に入れてボスゲートがある', ev105.stage === 105 && ev105.gate === true, JSON.stringify(ev105));
   await page.screenshot({ path: path.join(OUT, 'event105.png') }).catch(() => {});
 
+  /* ===== トレーナー本人の参戦 ===== */
+  let tf = { err: 'not-run' };
+  for (let attempt = 0; attempt < 3 && tf.err; attempt++) {
+    tf = await page.evaluate(async () => {
+      const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+      try {
+        if (typeof window.closeTitleScreen === 'function') window.closeTitleScreen();
+        eval('setupStage2()');
+        await sleep(1500);
+        const ov = document.getElementById('island-overlay');
+        if (ov) ov.style.display = 'none';
+        window.spawnTrainerAt(2, 2, 0, 0);
+        const trainers = eval('mazeTrainers');
+        const t = trainers[trainers.length - 1];
+        window.startTrainerBattle(t);
+        const t0 = Date.now();
+        let st = null;
+        while (Date.now() - t0 < 30000) {
+          st = eval('battleState');
+          if (st && Array.isArray(st.enemies) && st.enemies.length > 0) break;
+          await sleep(500);
+        }
+        if (!st || !st.enemies || !st.enemies.length) return { err: 'no-battle' };
+        const enemies = st.enemies;
+        const trainer = enemies.find((e) => e.isTrainerFighter);
+        const models = eval('enemyBattleModels');
+        // 支援回復の確認: 味方モンスターを傷つけてトレーナーの行動を回す
+        let healed = false;
+        if (trainer) {
+          const ally = enemies.find((e) => e !== trainer);
+          if (ally) {
+            ally.hp = Math.max(1, Math.round(ally.maxHp * 0.3));
+            const before = ally.hp;
+            const act = eval('performEnemyAction');
+            for (let i = 0; i < 8 && !healed; i++) {
+              await act(trainer);
+              if (ally.hp > before) healed = true;
+              await sleep(300);
+            }
+          }
+        }
+        return {
+          count: enemies.length,
+          hasTrainer: !!trainer,
+          trainerName: trainer ? trainer.type.name : null,
+          uncatchable: trainer ? !!trainer.type.uncatchable : false,
+          rewardZero: trainer ? (trainer.rewardExpMult === 0 && trainer.rewardCoinMult === 0) : false,
+          models: Array.isArray(models) ? models.filter(Boolean).length : -1,
+          healed,
+        };
+      } catch (e) { return { err: String(e && e.stack || e).slice(0, 300) }; }
+    }).catch((e) => ({ err: String(e).slice(0, 300) }));
+    if (tf.err) { const status = await bootInPage(90000); logLine('  [reboot] ' + status); await sleep(1000); }
+  }
+  check('トレーナー本人が敵として参戦する', tf.hasTrainer === true && tf.count === 3, JSON.stringify(tf));
+  check('参戦トレーナーは捕獲不可で報酬なし', tf.uncatchable === true && tf.rewardZero === true, JSON.stringify(tf));
+  check('トレーナーが味方を回復する', tf.healed === true, JSON.stringify(tf));
+  await page.screenshot({ path: path.join(OUT, 'trainer-battle.png') }).catch(() => {});
+
   fs.writeFileSync(path.join(OUT, 'report.json'), JSON.stringify({ passed, failed }, null, 2));
   logLine(`結果: ${passed} passed, ${failed} failed`);
 } catch (e) {

@@ -46,13 +46,15 @@ const battleUi = read('js/battle-ui.ts');
 const battleFx = read('js/battle-effects.ts');
 const battleCmd = read('js/battle-commands.ts');
 const story = read('js/story.ts');
-check('声素材はトレーナーにだけ付いている (キャラには付けない)',
-  !battleUi.includes("voice('vSummon')") && !battleUi.includes("'vVillain'") && !battleUi.includes("'vDodge'") &&
-  !battleFx.includes("voice('vCookTaunt')") && !battleFx.includes("voice('vOldmanTaunt')") &&
-  !battleFx.includes("voice('vTroublesome')") && !battleFx.includes("voice('vNotYet')") &&
-  !battleCmd.includes("voice('vOldmanDefeat')") && !battleCmd.includes("voice('vPirateDefeat')") &&
+check('声素材は菌王とトレーナーにだけ付いている',
+  battleUi.includes("voice('vSummon')") && battleUi.includes("voice('vVillain')") &&
+  battleFx.includes("voice('vCookTaunt')") && battleFx.includes("voice('vOldmanTaunt')") &&
+  battleFx.includes("voice('vTroublesome')") && battleFx.includes("voice('vNotYet')") &&
+  battleCmd.includes("voice('vOldmanDefeat')") &&
+  !battleUi.includes("'vDodge'") &&
+  !battleCmd.includes("voice('vPirateDefeat')") &&
   !battleCmd.includes("voice('vBossDefeat')"));
-check('菌王のセリフ文字 (声は付けないが文字は残す)',
+check('菌王のセリフ文字が声に合っている',
   story.includes('どう料理してやろうかのう') && story.includes('年寄りだと甘く見たな？') && story.includes('不覚をとったわい'));
 check('トレーナーの声が配線されている',
   battleUi.includes('vGreetBoy') && battleCmd.includes("'vDefeat'") && battleCmd.includes("'vFrustrated'") && battleUi.includes("voice('vTrainerWin')"));

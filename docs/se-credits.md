@@ -66,12 +66,12 @@
 | audio/se/collapse.bin | 建物が少し崩れる1.mp3 | 最終ボス撃破の崩れる音 |
 | audio/se/birds_morning.bin | スズメが鳴く朝.mp3 | 島の朝の環境音 |
 | audio/se/crow_evening.bin | カラスが鳴く夕方.mp3 | 島の夕方〜夜の環境音 |
-| audio/se/v_summon.bin | 「出でよ、我がしもべよ！」.mp3 | 未使用（2026/12/08 変更: 声素材はトレーナーにだけ付ける） |
-| audio/se/v_cook_taunt.bin | 「どう料理してやろうかのう」.mp3 | 未使用（セリフ文字だけ残す） |
-| audio/se/v_oldman_taunt.bin | 「年寄りだと甘く見たな？」.mp3 | 未使用（セリフ文字だけ残す） |
-| audio/se/v_troublesome.bin | 「こいつは厄介そうじゃな」.mp3 | 未使用（セリフ表示だけ残す） |
-| audio/se/v_oldman_defeat.bin | 「不覚をとったわい…」.mp3 | 未使用（セリフ文字だけ残す） |
-| audio/se/v_villain.bin | 「ヒッヒッヒ、死ぬがよい！」.mp3 | 未使用（2026/12/08 変更: 声素材はトレーナーにだけ付ける） |
+| audio/se/v_summon.bin | 「出でよ、我がしもべよ！」.mp3 | のこりび菌王の召喚（声素材は菌王とトレーナーにだけ付ける） |
+| audio/se/v_cook_taunt.bin | 「どう料理してやろうかのう」.mp3 | 菌王・第2形態のセリフ（文字も合わせた） |
+| audio/se/v_oldman_taunt.bin | 「年寄りだと甘く見たな？」.mp3 | 菌王・最終形態のセリフ（文字も合わせた） |
+| audio/se/v_troublesome.bin | 「こいつは厄介そうじゃな」.mp3 | 菌王がHP半分を切ったとき |
+| audio/se/v_oldman_defeat.bin | 「不覚をとったわい…」.mp3 | 菌王の敗北（文字も合わせた） |
+| audio/se/v_villain.bin | 「ヒッヒッヒ、死ぬがよい！」.mp3 | のこりび菌王の必殺技のため中（魔女っぽい声は菌王だけ） |
 | audio/se/v_dodge.bin | 「よけてみせい！」.mp3 | 未使用（同上） |
 | audio/se/v_defeat.bin | 「負けました…」.mp3 | 男性トレーナーの敗北 (女性は下2つと交替) |
 | audio/se/v_trainer_win.bin | 「まだまだ、未熟ということか…」.mp3 | トレーナーに負けたとき |
@@ -81,7 +81,7 @@
 | audio/se/v_pirate_defeat.bin | 「ちくしょー、覚えてろよぉ！」.mp3 | 未使用（同上） |
 | audio/se/v_greet_boy.bin / v_greet_boy2.bin | 「よろしく頼むぞ」.mp3 / 「よろしく頼む」.mp3 | トレーナー戦の開始あいさつ（男の子） |
 | audio/se/v_greet_girl.bin / v_greet_girl2.bin | 「よろしくお願いしますわ」.mp3 / 「よろしくお願いね」.mp3 | トレーナー戦の開始あいさつ（女の子） |
-| audio/se/v_notyet.bin | 「まだまだ！」.mp3 | 未使用（セリフ表示だけ残す） |
+| audio/se/v_notyet.bin | 「まだまだ！」.mp3 | 菌王がHP4分の1を切ったとき |
 
 未使用の素材（元素材は保管済み）: 回復魔法3、ゲージ回復2、お菓子を食べる2、紙を広げる2、大型船の面舵、海に浮かぶ船、電車のクラクション、声素材の残り（「よろしく」系の一部など）。
 

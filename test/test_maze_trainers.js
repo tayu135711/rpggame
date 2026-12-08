@@ -352,6 +352,12 @@ check('ステージ1・4・9〜13にトレーナーは置かない(今後の課�
 check('clearStageObjects でトレーナーも片付ける',
   genSrc.includes('mazeTrainers.forEach(t => { if (t.mesh) { if (scene) scene.remove(t.mesh); disposeStageGeometry(t.mesh); } });')
   && genSrc.includes('mazeTrainers = [];'));
+check('トレーナー本人がバトルに参加する (支援役・捕獲不可・報酬なし)',
+  sceneSrc.includes('isTrainerFighter: true') && sceneSrc.includes('おうえんパンチ') &&
+  sceneSrc.includes('rewardExpMult: 0, rewardCoinMult: 0') &&
+  uiSrc.includes('おべんとうを あげた') && cmdSrc.includes('へとへとに なった'));
+check('敵4体の配置がある (モンスター3体＋トレーナー)',
+  sceneSrc.includes('count === 3') && sceneSrc.includes('-2.4'));
 check('先の敵を連れているときは軽い予告セリフが出る',
   genSrc.includes('見たことないやつも') && genSrc.includes('trainerSurprise'));
 check('npm test のチェーンに test_maze_trainers.js がある',

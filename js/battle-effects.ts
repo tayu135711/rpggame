@@ -2989,16 +2989,18 @@ function triggerHitReaction(mesh: BattleObject3DLike, opts?: { big?: boolean; el
     : (big || crit ? '#ffe36b' : '#ffffff');
   triggerBattleFlash(flashColor, giantStoic ? 0.18 : crit ? 0.8 : big ? 0.7 : 0.45);
   spawnImpactDust(mesh, big ? 1.5 : 1); // 2026/10/16 追加: 足元の土ぼこり
-  // 2026/12/08 変更(音): 声素材はトレーナーにだけ付ける(ユーザーの指定)。菌王のHP半分以下はセリフ表示だけ
+  // 2026/12/08 変更(音): 声素材は菌王とトレーナーにだけ付ける(ユーザーの指定)。菌王がHP半分を切ったら「こいつは厄介そうじゃな」
   try {
     const f: any = mesh && mesh.userData ? mesh.userData.fighter : null;
     if (f && f.enemyTypeIdx === 54 && f.hp > 0 && f.maxHp > 0 && f.hp <= f.maxHp / 2 && !f.kinKingHalfVoiceDone) {
       f.kinKingHalfVoiceDone = true;
+      if (typeof SFX !== 'undefined' && typeof (SFX as any).voice === 'function') (SFX as any).voice('vTroublesome');
       if (typeof (window as any).log === 'function') (window as any).log('<span style="color:var(--dark);">のこりび菌王「こいつは 厄介そうじゃな……！」</span>');
     }
-    // 2026/12/08 変更(音): 菌王がHP4分の1を切ったら一度だけセリフ表示(声は付けない)
+    // 2026/12/08 変更(音): 菌王がHP4分の1を切ったら一度だけ「まだまだ！」
     if (f && f.enemyTypeIdx === 54 && f.hp > 0 && f.maxHp > 0 && f.hp <= f.maxHp / 4 && !f.kinKingNotYetVoiceDone) {
       f.kinKingNotYetVoiceDone = true;
+      if (typeof SFX !== 'undefined' && typeof (SFX as any).voice === 'function') (SFX as any).voice('vNotYet');
       if (typeof (window as any).log === 'function') (window as any).log('<span style="color:var(--dark);">のこりび菌王「まだまだ……おわらんよ……！」</span>');
     }
   } catch (err) { /* 声は失敗しても無視 */ }
@@ -4848,7 +4850,11 @@ function maybeTransformKinKingForm(e: BattleEnemy): boolean {
       : newFormNo === 2 ? '菌王ビブリオ大王 第2形態！'
       : '菌王ビブリオ大王 最終形態！', nextType.element);
   }
-  // 2026/12/08 変更(音): 声素材はトレーナーにだけ付ける(ユーザーの指定)。菌王の形態変化に声は付けない
+  // 2026/12/08 変更(音): 菌王の形態変化の声 (第2形態「どう料理してやろうかのう」/ 最終形態「年寄りだと甘く見たな？」)
+  if (typeof SFX !== 'undefined' && typeof (SFX as any).voice === 'function') {
+    if (newFormNo === 2) (SFX as any).voice('vCookTaunt');
+    else if (newFormNo === 3) (SFX as any).voice('vOldmanTaunt');
+  }
   if (typeof window.SFX !== 'undefined' && window.SFX.bossAppear) window.SFX.bossAppear();
   // 2026/12/04 追加: 最終形態(のこりび菌王)への変化だけは、登場の瞬間に噴火の演出を
   // 重ねて「最後の姿」らしくする(見た目のみ。形態変化の仕組み自体は変えていない)。

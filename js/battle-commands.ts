@@ -2511,12 +2511,15 @@ function handleEnemyDefeated(e: BattleEnemy): void {
   // 2026/12/04 追加(eb): たおれたザコは光復活の対象プールへ控える(取り除く前に記録する)。
   // typeof ガードは、関数を抜き出して使うテスト環境でも壊れないようにするため。
   if (typeof recordFaintedEnemy === 'function') recordFaintedEnemy(e);
+  // 2026/12/08 追加: 参戦したトレーナーが倒れたときの一言
+  if ((e as any).isTrainerFighter) log(`トレーナーの${e.type.name}は へとへとに なった！`);
   const allDefeated = removeEnemyFromBattle(e);
   if (!allDefeated) return;
-  // 2026/12/08 変更(音): 声素材はトレーナーにだけ付ける(ユーザーの指定)。ボス撃破に声は付けない。
-  // 菌王の崩れる音(効果音)は残す
-  if (e.isBoss && (e as any).enemyTypeIdx === 54 && typeof window.SFX !== 'undefined' && typeof window.SFX.collapse === 'function') {
-    window.SFX.collapse();
+  // 2026/12/08 変更(音): 声素材は菌王とトレーナーにだけ付ける(ユーザーの指定)。
+  // 菌王の敗北は「不覚をとったわい…」＋崩れる音。他のボスに声は付けない
+  if (e.isBoss && (e as any).enemyTypeIdx === 54 && typeof window.SFX !== 'undefined') {
+    if (typeof window.SFX.voice === 'function') window.SFX.voice('vOldmanDefeat');
+    if (typeof window.SFX.collapse === 'function') window.SFX.collapse();
   }
   // 2026/12/02 追加(技ログ): 勝敗を控える。ボスならボス撃破ターンも控える。OFFなら何もしない。
   if (typeof window !== 'undefined' && typeof window.skillLogSetOutcome === 'function') window.skillLogSetOutcome('win', e.isBoss);

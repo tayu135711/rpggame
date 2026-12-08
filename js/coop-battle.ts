@@ -1164,6 +1164,10 @@ interface CoopSession {
   submittedOwnersAll: Set<string>;
   // H-4: 受理済みの turn_result のターン(重複・古い結果の再生を防ぐ)
   lastResultTurn: number;
+  // H-7: 接続切断の状態。aborted は戦闘を異常終了として扱う(報酬を付与しない)
+  disconnected: boolean;
+  aborted: boolean;
+  disconnectCode: number;
 }
 
 let coopSession: CoopSession | null = null;
@@ -1430,6 +1434,11 @@ function coopClearMyReady(): void {
 }
 
 function coopRenderLobby(): void {
+  // H-7: 切断済みの部屋は通常ロビーではなく切断表示を出す
+  if (coopSession && coopSession.disconnected && !coopSession.started) {
+    coopRenderDisconnected(coopSession.disconnectCode);
+    return;
+  }
   const overlay = coopEnsureEl();
   overlay.hidden = false;
   const body = document.getElementById('coop-body')!;
@@ -1773,20 +1782,121 @@ function coopJoinRoom(code: string): void {
     battleFighters: null, bossEnemy: null, minionEnemies: [], displayState: null,
     playing: false, needsRoundStart: false, pendingTurnStart: null, rewardsGranted: false, exiting: false,
     submittedOwnersAll: new Set(), lastResultTurn: 0,
+    disconnected: false, aborted: false, disconnectCode: 0,
   };
   coopSession = session;
   const ws = new WebSocket(coopWsUrl(code));
   session.ws = ws;
   ws.addEventListener('message', (event) => coopOnMessage(event.data));
   ws.addEventListener('close', (event) => {
-    if (coopSession === session && !session.started) {
-      // H-2: 1007は部屋コード不正。理由が分かる表示にする
-      if (event && event.code === 1007) showToast('部屋コードが正しくありません');
-      else showToast('部屋への接続が切れました');
-    }
+    // H-7: ロビー・戦闘中とも、無言で固まらないよう切断表示と離脱導線を出す
+    coopHandleDisconnect(session, (event && typeof event.code === 'number') ? event.code : 0);
   });
-  ws.addEventListener('error', () => showToast('接続に失敗しました'));
+  ws.addEventListener('error', () => {
+    if (coopSession === session && !session.disconnected) showToast('接続に失敗しました');
+  });
   coopRenderLobby();
+}
+
+/**
+ * H-7: 接続が切れたときの処理。ロビー待機中は切断表示＋離脱導線、
+ * 戦闘中は異常終了として扱い報酬を付与せずに離脱できるようにする。
+ * 既に勝敗が確定している場合は結果表示の流れを邪魔しない。
+ */
+function coopHandleDisconnect(session: CoopSession, code: number): void {
+  if (coopSession !== session || session.solo || session.exiting || session.disconnected) return;
+  session.disconnected = true;
+  session.disconnectCode = code;
+  if (session.timer !== null) { window.clearInterval(session.timer); session.timer = null; }
+  if (session.started) {
+    if (session.state && session.state.finished) return;
+    session.aborted = true;
+    session.playing = false;
+    coopShowBattleDisconnectPanel(code);
+    return;
+  }
+  coopRenderDisconnected(code);
+}
+
+/** H-7: 戦闘中の切断パネル(報酬は付与しない) */
+function coopShowBattleDisconnectPanel(code: number): void {
+  const root = coopEnsureBattleChrome();
+  if (!root) { showToast('接続が切れました'); return; }
+  root.style.display = '';
+  let panel = document.getElementById('coop-disconnect-panel');
+  if (!panel) {
+    panel = document.createElement('div');
+    panel.id = 'coop-disconnect-panel';
+    panel.className = 'coop-result-panel coop-disconnect-panel';
+    root.append(panel);
+  }
+  panel.textContent = '';
+  const card = document.createElement('div');
+  card.className = 'coop-result-card tag-panel coop-disconnect-card';
+  const h = document.createElement('h2');
+  h.className = 'coop-disconnect-title';
+  h.textContent = code === 1007 ? '部屋コードが正しくありません' : '接続が切れました';
+  card.append(h);
+  card.append(coopP('通信が切れたため、戦闘を続けられません。'));
+  const btnRow = document.createElement('div');
+  btnRow.className = 'coop-result-buttons';
+  const lobbyBtn = document.createElement('button');
+  lobbyBtn.type = 'button';
+  lobbyBtn.className = 'btn';
+  lobbyBtn.textContent = 'ロビーへ戻る';
+  lobbyBtn.addEventListener('click', () => {
+    coopExitBattleScreen();
+    if (typeof (window as any).openIslandOverlay === 'function') (window as any).openIslandOverlay();
+    coopSession = null;
+    coopRenderLobby();
+  });
+  const islandBtn = document.createElement('button');
+  islandBtn.type = 'button';
+  islandBtn.className = 'btn';
+  islandBtn.textContent = '島へ戻る';
+  islandBtn.addEventListener('click', () => {
+    coopExitBattleScreen();
+    if (typeof (window as any).openIslandOverlay === 'function') (window as any).openIslandOverlay();
+    coopClose();
+  });
+  btnRow.append(lobbyBtn, islandBtn);
+  card.append(btnRow);
+  panel.append(card);
+  panel.style.display = 'flex';
+}
+
+/** H-7: ロビー待機中の切断表示 */
+function coopRenderDisconnected(code: number): void {
+  const overlay = coopEnsureEl();
+  overlay.hidden = false;
+  const body = document.getElementById('coop-body')!;
+  body.textContent = '';
+  const header = coopDiv('coop-lobby-header');
+  const h = document.createElement('h2');
+  h.className = 'coop-lobby-title';
+  h.textContent = '協力ボスバトル';
+  header.append(h);
+  header.append(coopBtn('とじる', () => coopClose(), 'btn coop-lobby-close-btn'));
+  body.append(header);
+  const panel = coopDiv('coop-disconnected');
+  const title = document.createElement('p');
+  title.className = 'coop-disconnected-title';
+  title.textContent = code === 1007 ? '部屋コードが正しくありません' : '接続が切れました';
+  panel.append(title);
+  const text = document.createElement('p');
+  text.className = 'coop-lobby-p';
+  text.textContent = code === 1007
+    ? 'コードを確かめて、もう一度入力してください。'
+    : '通信が切れました。もう一度部屋を作るか、参加し直してください。';
+  panel.append(text);
+  const btnRow = coopDiv('coop-result-buttons');
+  btnRow.append(coopBtn('ロビーへ戻る', () => {
+    coopSession = null;
+    coopRenderLobby();
+  }, 'btn'));
+  btnRow.append(coopBtn('島へ戻る', () => coopClose(), 'btn'));
+  panel.append(btnRow);
+  body.append(panel);
 }
 
 function coopStartSolo(bossKey?: string, format?: 'single' | 'party'): void {
@@ -1800,6 +1910,7 @@ function coopStartSolo(bossKey?: string, format?: 'single' | 'party'): void {
     battleFighters: null, bossEnemy: null, minionEnemies: [], displayState: null,
     playing: false, needsRoundStart: false, pendingTurnStart: null, rewardsGranted: false, exiting: false,
     submittedOwnersAll: new Set(), lastResultTurn: 0,
+    disconnected: false, aborted: false, disconnectCode: 0,
   };
   coopSession = session;
   const fighters = coopMyFighters();
@@ -1833,7 +1944,14 @@ function coopOnMessage(raw: string): void {
   if (msg.type === 'member_left') {
     s.members = msg.members || s.members;
     s.hostId = msg.host || s.hostId;
+    // H-7: 自分だけが残った場合は自分がホスト(サーバー通知の欠けへの防御)
+    if (s.members.length === 1 && s.members[0] === s.myId) s.hostId = s.myId;
     delete s.readyFighters[msg.member];
+    if (msg.hostChanged && s.started && !coopIsHost()) {
+      // H-7: ゲスト側にもホスト交代が分かるようにする(戦闘は新しいホストで続く)
+      showToast('ホストが変わりました');
+      coopUpdateInfoBar();
+    }
     if (msg.hostChanged && coopIsHost() && s.started && s.state && !s.state.finished) {
       showToast('ホストを引き継ぎました');
       // 再生中なら再生が終わってから次のターンを始める(再生完了時にホスト判定で進む)
@@ -1958,7 +2076,8 @@ function coopOnRelay(from: string, data: any): void {
       coopUpdateInfoBar();
       break;
     case 'turn_result': {
-      if (!s.started || !s.state || s.state.finished) return;
+      // H-7: 切断で異常終了した戦闘では結果を受け付けない(報酬を付与しない)
+      if (!s.started || !s.state || s.state.finished || s.aborted) return;
       const postState = data.state as CoopBattleState;
       if (!postState || typeof postState !== 'object' || !Array.isArray(postState.fighters)) return;
       // ターン整合: 解決後のターンは現在のターン+1。重複・古い結果も捨てる
@@ -2176,6 +2295,8 @@ function coopShowBattleChrome(): void {
   root.style.display = '';
   const result = document.getElementById('coop-result-panel');
   if (result) result.style.display = 'none';
+  const disconnect = document.getElementById('coop-disconnect-panel');
+  if (disconnect) disconnect.style.display = 'none';
 }
 
 function coopHideBattleChrome(): void {
@@ -2289,7 +2410,8 @@ function coopLog(text: string): void {
 }
 
 function coopAlive(): boolean {
-  return !!coopSession && !coopSession.exiting && !!coopBattleStateNow();
+  // H-7: 切断で異常終了した戦闘では再生を止める(報酬付与の経路へ進ませない)
+  return !!coopSession && !coopSession.exiting && !coopSession.aborted && !!coopBattleStateNow();
 }
 
 async function coopPlayEvents(events: CoopEvent[], preState: CoopBattleState, postState: CoopBattleState): Promise<void> {
@@ -2652,7 +2774,7 @@ async function coopRemoveMinionVisual(enemy: any): Promise<void> {
 
 function coopFinishBattle(): void {
   const s = coopSession;
-  if (!s || !s.state) return;
+  if (!s || !s.state || s.aborted) return;
   if (s.timer !== null) { window.clearInterval(s.timer); s.timer = null; }
   const w = window as any;
   if (typeof w.setActionButtons === 'function') w.setActionButtons(false);
@@ -2689,7 +2811,8 @@ function coopFinishBattle(): void {
 function coopShowResultPanel(): void {
   const s = coopSession;
   const panel = document.getElementById('coop-result-panel');
-  if (!s || !s.state || !panel) return;
+  // H-7: 切断で異常終了した戦闘では結果パネルも報酬も出さない
+  if (!s || !s.state || !panel || s.aborted) return;
   panel.textContent = '';
   const card = document.createElement('div');
   card.className = 'coop-result-card tag-panel';
@@ -2858,6 +2981,7 @@ function coopSetupBattleDisplay(state: CoopBattleState, myId: string, hostId: st
     displayState: coopCloneState(state),
     playing: false, needsRoundStart: false, pendingTurnStart: null,
     rewardsGranted: false, exiting: false, submittedOwnersAll: new Set(), lastResultTurn: 0,
+    disconnected: false, aborted: false, disconnectCode: 0,
   };
   (window as any).coopBattleFighters = coopSession.battleFighters;
   (window as any).coopBattleActive = true;
@@ -2876,6 +3000,9 @@ function coopSetupBattleDisplay(state: CoopBattleState, myId: string, hostId: st
   _validateCode: coopValidateRoomCode,
   _onRelay: coopOnRelay,
   _onMessage: coopOnMessage,
+  _handleDisconnect: coopHandleDisconnect,
+  _showResultPanel: coopShowResultPanel,
+  _submitLocal: coopSubmitLocalCommands,
   _sanitizeReady: coopSanitizeReadyFighters,
   _sanitizeStart: coopSanitizeStartState,
   _maxPerMember: coopMaxFightersPerMember,

@@ -143,11 +143,8 @@ declare global {
   // 呼び出しに備えてここでも宣言しておく。
   var openEquipManager: LegacyFn;
 
-  // monster-lore.ts (図鑑「設定」の段階解放。定義元は monster-lore.ts で、
-  // save.ts / battle-commands.ts / party.ts 等から bare identifier で参照される)
-  var recordLoreMaxLevel: LegacyFn;
-  var recordLoreBossDefeat: LegacyFn;
-  var foldLegacyLoreBossDefeats: LegacyFn;
-  var sanitizeLoreCountRecord: LegacyFn;
+  // monster-lore.ts の関数(recordLoreMaxLevel 等)は monster-lore.ts 自身の
+  // 関数宣言が型を提供する(tsconfig の include に入っているため、ここで
+  // var 宣言を重ねると Duplicate identifier になる)。
 }
 

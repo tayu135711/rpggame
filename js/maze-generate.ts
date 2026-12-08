@@ -3741,8 +3741,8 @@ function spawnChocoBar(x: number, z: number): void {
   const baseType = (typeof ENEMY_TYPES !== 'undefined')
     ? ENEMY_TYPES.find((t: any) => t && t.name === '板チョコ')
     : null;
-  const chocoType = baseType
-    ? Object.assign({}, baseType, { baseHp: mimicStats.hp, atk: mimicStats.atk })
+  const chocoType: MazeEnemyType = baseType
+    ? (Object.assign({}, baseType, { baseHp: mimicStats.hp, atk: mimicStats.atk }) as MazeEnemyType)
     : {
       name: '板チョコ', color: 0x6b3a1f, build: window.buildChocoBar || (() => new THREE.Group()),
       baseHp: mimicStats.hp, atk: mimicStats.atk, catchMod: 1.0, element: 'dark' as ElementKey,

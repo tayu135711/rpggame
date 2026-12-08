@@ -3713,13 +3713,13 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
 
   // 2026/12/02 追加(戦闘の刷新E): ボスの必殺技の前に「ため」を入れる。
   // 属性色の光がボスに集まる(溜めのエフェクト) + ボスが大きくなる(溜めのポーズ)。
-  // 2026/12/02 追加(音): 溜めの音 SFX.chargeUp() もここで鳴らす(約0.8秒、1050msの待ちの間に収まる)。
+  // 2026/12/02 追加(音): 溜めの音 SFX.bossChargeUp() もここで鳴らす(約0.8秒、1050msの待ちの間に収まる)。
   // skillReady は技名バナーの音、forkCharge は捕獲の音で流用すると混乱するため専用に作った。
   // bossRoar は登場の叫びでここには合わない。
   // 待ち時間は 1050ms のまま。その待ちの間に溜めの演出を見せる。
   // 2026/12/03(第14弾 di): ためを大きく分かりやすくした。大きさ 1.08→1.20 倍、体が細かく震える、
   // 足元に属性色の光の輪が脈打つ。どれも見た目だけのもので、技の数値は変えていない。
-  if (typeof window.SFX !== 'undefined' && typeof window.SFX.chargeUp === 'function') window.SFX.chargeUp();
+  if (typeof window.SFX !== 'undefined' && typeof window.SFX.bossChargeUp === 'function') window.SFX.bossChargeUp();
   // 2026/12/08 変更(音): ため中の声は菌王だけ「ヒッヒッヒ、死ぬがよい！」(声素材は菌王とトレーナーにだけ付ける)
   if ((e as any).enemyTypeIdx === 54 && typeof window.SFX !== 'undefined' && typeof window.SFX.voice === 'function') {
     window.SFX.voice('vVillain');

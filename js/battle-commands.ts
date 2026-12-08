@@ -1539,7 +1539,8 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
       if ((fighter.atkBuffTurns || 0) > 0) followDmg = Math.round(followDmg * (fighter.atkBuffMult ?? 1));
       if (typeof window.getFreshnessAtkMult === 'function') followDmg = Math.round(followDmg * window.getFreshnessAtkMult(fighter));
       if (typeof window.getPartyFormationBonusMult === 'function') followDmg = Math.round(followDmg * window.getPartyFormationBonusMult(fighter));
-      if (typeRef.ultimateEffect !== 'trueDamage' && (target.defBuffTurns || 0) > 0) followDmg = Math.round(followDmg * (target.defBuffMult ?? 1));
+      // doubleStrike の必殺技は trueDamage ではないので、防御バフは通常どおり効く
+      if ((target.defBuffTurns || 0) > 0) followDmg = Math.round(followDmg * (target.defBuffMult ?? 1));
       target.hp -= followDmg;
       totalDmg += followDmg;
       // 2026/12/02 追加(技ログ): 追撃は logDamage を通らないので、ここで技ごとに数える。OFFなら何もしない。

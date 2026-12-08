@@ -15285,3 +15285,55 @@ body.field-ui-blocked #hud {
 
 .title-online-row { display: flex; gap: 8px; justify-content: center; margin-top: 10px; flex-wrap: wrap; }
 .title-online-btn { font-size: 13px; padding: 6px 12px; }
+
+/* 協力ボス戦の戦闘画面UI (2026/12/08 追加・協力戦闘統合A)
+   情報バー・スタンプバー・結果パネル。G担当が後で磨く前提の機能クラス。 */
+#coop-battle-chrome { position: absolute; inset: 0; pointer-events: none; z-index: 4; }
+.coop-info-bar {
+  position: absolute; top: 4px; left: 50%; transform: translateX(-50%);
+  display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; justify-content: center;
+  max-width: min(94vw, 880px); padding: 4px 8px;
+  background: rgba(20,15,20,0.82); border: 2px solid rgba(255,255,255,0.18);
+  border-radius: 8px; color: #fff; font-size: var(--fs-xs); line-height: 1.4;
+  pointer-events: none;
+}
+.coop-info-chip { display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px; border: 1px solid rgba(255,255,255,0.25); border-radius: 999px; white-space: nowrap; }
+.coop-info-chip.element-fire { border-color: var(--fire); }
+.coop-info-chip.element-water { border-color: var(--water); }
+.coop-info-chip.element-nature { border-color: var(--nature); }
+.coop-info-chip.element-dark { border-color: var(--purple); }
+.coop-info-chip.element-light { border-color: var(--gold); }
+.coop-weak-chip { font-weight: 700; }
+.coop-charge-chip { color: #ffb3a0; border-color: var(--red); font-weight: 700; }
+.coop-phase2-chip { color: #e6ccff; border-color: var(--purple); font-weight: 700; }
+.coop-shield-gauge { display: inline-block; width: 64px; height: 8px; background: rgba(255,255,255,0.18); border-radius: 4px; overflow: hidden; vertical-align: middle; }
+.coop-shield-fill { display: block; height: 100%; background: var(--blue); transition: width .4s; }
+.coop-info-members { display: inline-flex; flex-wrap: wrap; gap: 2px 8px; }
+.coop-member-status { opacity: 0.85; white-space: nowrap; }
+.coop-member-status.done { color: #9fe8a8; opacity: 1; }
+.coop-info-timer { font-weight: 700; min-width: 64px; text-align: right; }
+.coop-stamp-bar {
+  position: absolute; right: 8px; bottom: 8px;
+  display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end;
+  max-width: min(52vw, 430px); pointer-events: auto;
+}
+.coop-stamp-btn { font-size: var(--fs-xs); padding: 3px 8px; }
+.coop-stamp-bubble {
+  position: absolute; left: 50%; bottom: 54px; transform: translateX(-50%);
+  max-width: 84vw; padding: 6px 14px; border-radius: 999px;
+  background: var(--paper); color: var(--ink); border: 2px solid var(--ink);
+  font-size: var(--fs-sm); font-weight: 700; box-shadow: 0 3px 10px rgba(0,0,0,0.35);
+  pointer-events: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.coop-result-panel {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  background: var(--scrim); pointer-events: auto; z-index: 5;
+}
+.coop-result-card { max-width: min(92vw, 480px); width: 92%; text-align: center; padding: 18px; }
+.coop-result-buttons { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 12px; }
+@media (orientation: landscape) and (max-height: 520px) {
+  .coop-info-bar { top: 2px; font-size: 11px; padding: 2px 6px; max-width: 96vw; }
+  .coop-stamp-bar { max-width: 58vw; bottom: 4px; right: 4px; }
+  .coop-stamp-btn { padding: 2px 6px; }
+  .coop-stamp-bubble { bottom: 40px; font-size: var(--fs-xs); }
+}

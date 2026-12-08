@@ -299,6 +299,15 @@ function setBattlePerforming(on: boolean): void {
 }
 (window as any).setBattlePerforming = setBattlePerforming;
 
+/**
+ * 2026/12/08 追加(協力戦闘統合): 今の戦闘が協力ボス戦か。
+ * 協力分岐は全てこの判定で閉じ、通常戦闘・ボス戦・PvPの挙動は変えない。
+ */
+function isCoopBattle(): boolean {
+  return !!(battleState && battleState.enemies.some((en: any) => en && en.isCoopBattle));
+}
+window.isCoopBattle = isCoopBattle;
+
 function setActionButtons(enabled: boolean): void {
   // 行動中も単体敵のHPバーは表示したままにして削れ方をリアルタイムに見せる
   const enemyHpFloatEl = document.getElementById('enemy-hp-float');
@@ -308,21 +317,24 @@ function setActionButtons(enabled: boolean): void {
       enemyHpFloatEl.style.display = 'block';
     }
   }
+  // 2026/12/08 追加(協力戦闘統合): 協力では総攻撃・栄養コンボ・弁当につめる・
+  // アイテム・にげる・魔法のフォークを使えない(コマンドは こうげき/とくぎ/ぼうぎょ のみ)。
+  const coopBattle = isCoopBattle();
   if (btnNormalAtk) btnNormalAtk.disabled  = !enabled;
-  if (btnAllOut) btnAllOut.disabled = !enabled;
+  if (btnAllOut) btnAllOut.disabled = !enabled || coopBattle;
   if (btnSkill) btnSkill.disabled      = !enabled;
   // つかまえるは全体の有効/無効に加えて、残り回数が尽きているか、幻の敵なら常にグレーアウト(2026/07/28 追加)
   if (btnCapture) {
     const captureUses = (typeof captureUsesLeft === 'number') ? captureUsesLeft : 0;
-    btnCapture.disabled = !enabled || captureUses <= 0 || isCurrentEnemyUncatchable();
+    btnCapture.disabled = !enabled || coopBattle || captureUses <= 0 || isCurrentEnemyUncatchable();
   }
   if (btnDefend) btnDefend.disabled     = !enabled;
   if (btnRun) {
     // アリーナ戦は逃走不可（ボタン自体を選べなくする）
     const arenaBattle = !!(battleState && battleState.enemies.some((en: any) => en && en.isArenaBattle));
-    btnRun.disabled = !enabled || arenaBattle;
+    btnRun.disabled = !enabled || arenaBattle || coopBattle;
   }
-  if (btnItem) btnItem.disabled       = !enabled;
+  if (btnItem) btnItem.disabled       = !enabled || coopBattle;
   // 2026/09/11 追加: 「魔法のフォーク」。ステージ5入手前は非表示のまま。
   // 入手後は、つかまえるコマンドと同じ要領で残り回数が尽きたらグレーアウトする。
   if (btnMagicFork) {
@@ -330,7 +342,7 @@ function setActionButtons(enabled: boolean): void {
     btnMagicFork.style.display = hasFork ? '' : 'none';
     if (hasFork) {
       const usesLeft = (battleState && typeof battleState.forkUsesRemaining === 'number') ? battleState.forkUsesRemaining : 0;
-      btnMagicFork.disabled = !enabled || usesLeft <= 0;
+      btnMagicFork.disabled = !enabled || coopBattle || usesLeft <= 0;
       if (magicForkCountEl) magicForkCountEl.textContent = `(${usesLeft})`;
     }
   }
@@ -506,6 +518,7 @@ function nutritionAllOutPracticeReady(): { weak: string } | null {
 
 /** updateCommandUI の最後で呼ぶ。条件がそろえば誘導を開始する */
 function maybeStartNutritionAllOutPractice(): void {
+  if (isCoopBattle()) return; // 2026/12/08 追加(協力戦闘統合): 協力では栄養の誘導実習は出さない
   if (!nutritionAllOutPracticePending || nutritionAllOutPracticeActive) return;
   if (battleTutorialPracticeActive) return; // 基本実習が終わってから
   const ready = nutritionAllOutPracticeReady();
@@ -578,9 +591,10 @@ function updateCommandUI(): void {
   // (2026/08/01 追加)
   if (btnAllOut) {
     const remainingActors = 1 + turnQueue.length; // activeFighter自身 + まだ行動していない仲間
-    const canAllOut = remainingActors >= 2;
+    // 2026/12/08 追加(協力戦闘統合): 協力では総攻撃・栄養コンボは使えない
+    const canAllOut = remainingActors >= 2 && !isCoopBattle();
     btnAllOut.disabled = !canAllOut;
-    btnAllOut.title = canAllOut ? '' : 'ほかに まだ行動していない仲間がいる時だけ使えるよ';
+    btnAllOut.title = isCoopBattle() ? '協力バトルでは つかえないよ' : canAllOut ? '' : 'ほかに まだ行動していない仲間がいる時だけ使えるよ';
     // 2026/11/19 追加: 胃袋パネルの「特殊必殺技」ボタンも同じ条件で使えるので、見た目を合わせる
     document.querySelectorAll('#btn-nutrition-all-out, #btn-normal-all-out').forEach((el) => el.classList.toggle('is-unavailable', !canAllOut));
   }
@@ -590,7 +604,14 @@ function updateCommandUI(): void {
   const uncatchable = isCurrentEnemyUncatchable();
   const captureUses = (typeof captureUsesLeft === 'number') ? captureUsesLeft : 0;
   if (btnCapture) {
-    if (!isTrainer) {
+    if (isCoopBattle()) {
+      // 2026/12/08 追加(協力戦闘統合): 協力ボス・しもべは弁当につめられない
+      if (captureTextEl) captureTextEl.textContent = '弁当につめられない';
+      btnCapture.title = '協力バトルでは つかえないよ';
+      btnCapture.classList.add('mp-short');
+      btnCapture.classList.add('capture-uncatchable');
+      btnCapture.disabled = true;
+    } else if (!isTrainer) {
       if (captureTextEl) captureTextEl.textContent = '弁当につめる';
       btnCapture.title = 'なかまは 弁当につめられないよ';
       btnCapture.classList.add('mp-short');
@@ -1141,7 +1162,9 @@ function startBattle(enemy: BattleEnemy): void {
   // 2026/12/04 追加(海賊ステージ作り替え): カビカビ船長戦では開幕の大砲斉射を予約する。
   captainBarragePending = currentStageNo === 101 && !!enemy.isBoss && !!(enemy as any).type && (enemy as any).type.name === 'カビカビ船長';
   // ボス戦は開始前に一言、会話を挟む (初回のみ。2026/07/26 追加)
-  if (enemy.isBoss && typeof window.getBossIntroLines === 'function') {
+  // 2026/12/08 追加(協力戦闘統合): 協力ボスはストーリーのボスではないので、
+  // ステージのボス導入会話・登場演出には入れず、そのまま戦闘画面へ進む。
+  if (enemy.isBoss && !(enemy as any).isCoopBattle && typeof window.getBossIntroLines === 'function') {
     const stageNo = currentStageNo ?? 1;
     // 2026/12/03 追加: ステージ10のEXボスは導入セリフが無い(getBossIntroLines(10) は null)ので、
     // EXボス共通の短い一行を使う。EXボスごとに初回のみ表示する(フラグは exIdx ごと)。
@@ -1560,7 +1583,9 @@ function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = fals
   (window as any).beginGameRuntimeScope?.('battle');
   // 2026/12/03 追加(編成ボーナス): この戦闘に適用する編成ボーナスを、今の編成から確定させる。
   // 対戦は別の開始経路(pvp-battle.ts)なので、ここを通らず適用されない。
-  if (typeof window.beginPartyFormationBonus === 'function') window.beginPartyFormationBonus();
+  // 2026/12/08 追加(協力戦闘統合): 協力戦闘はホスト解決の数値が正なので、
+  // 編成ボーナスは確定させない(実パーティ側の状態も汚さない)。
+  if (!(enemy as any).isCoopBattle && typeof window.beginPartyFormationBonus === 'function') window.beginPartyFormationBonus();
   // 前の戦闘から残った説明パネルや遮断レイヤーを状態遷移の起点で確実に閉じる。
   closeBattleMenu();
   if (typeof window.clearBattleTransientEffects === 'function') window.clearBattleTransientEffects();
@@ -1634,8 +1659,9 @@ function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = fals
   }
   const group = (typeof window.buildEncounterGroup === 'function') ? window.buildEncounterGroup(enemy) : [enemy];
   // 2026/08/04 追加: 出会っただけでも図鑑にシルエット登録する(17シート No.2)
+  // 2026/12/08 追加(協力戦闘統合): 協力ボス・しもべは図鑑の種族ではないので登録しない。
   if (typeof window.markMonsterDiscovered === 'function') {
-    group.forEach((e: BattleEnemy) => window.markMonsterDiscovered(e.type.name));
+    group.forEach((e: BattleEnemy) => { if (!(e as any).isCoopBattle) window.markMonsterDiscovered(e.type.name); });
   }
   // 2026/09/11 追加: 「魔法のフォーク」の1バトルあたりの残り使用回数(2回)。
   // 2026/12/04 追加(eb): faintedEnemies = 光復活の対象プール。たおれたザコをここへ控えておく
@@ -1717,7 +1743,9 @@ function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = fals
   log('戦闘開始！');
   // 2026/12/06 追加(装備拡充): 効果つき装備の戦闘開始効果 (栄養素+1・バフ) を
   // リセット直後に適用する。対戦 (PvP) は別系統なのでここは通らない。
-  if (typeof window.applyBattleStartEquipEffects === 'function') window.applyBattleStartEquipEffects();
+  // 2026/12/08 追加(協力戦闘統合): 協力戦闘では実パーティの胃袋・状態を
+  // 汚さないため適用しない(数値はホスト解決が正)。
+  if (!(enemy as any).isCoopBattle && typeof window.applyBattleStartEquipEffects === 'function') window.applyBattleStartEquipEffects();
   if (typeof window.SFX !== 'undefined') {
     if (enemy.isBoss && typeof window.SFX.bossAppear === 'function') {
       window.SFX.bossAppear();
@@ -1733,6 +1761,12 @@ function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = fals
       ? window.getBattleBgm(currentStageNo ?? 1)
       : window.BGM_PATHS.battle;
     window.playBgm(battleBgm);
+  }
+  // 2026/12/08 追加(協力戦闘統合): 協力ボス戦は通常ボス戦と同じくボスBGMを流す
+  // (難易度ごとの既存曲。coop-battle.ts が enemy.coopBgmKey を付ける)。
+  if ((enemy as any).isCoopBattle && typeof window.playBgm === 'function' && window.BGM_PATHS) {
+    const coopBgmKey = (enemy as any).coopBgmKey || 'boss1';
+    window.playBgm(window.BGM_PATHS[coopBgmKey] || window.BGM_PATHS.boss1);
   }
   // 2026/10/07 追加: 先制攻撃チャンス演出
   if (window.isPreemptiveStrike) {
@@ -1804,6 +1838,10 @@ interface PendingBattleAction {
   speed: number;
   run: () => Promise<void> | void;
   isDefend: boolean;
+  /** 2026/12/08 追加(協力戦闘統合): 協力戦闘のコマンド意図。
+   *  run は実行せず、resolveRound の協力分岐がこれを取り出してホストへ送る。
+   *  targetRef は 'boss' | 'minion0' | 'ally0' 形式(ホスト解決の target と同じ)。 */
+  coopIntent?: { action: string; targetRef: string };
   /** 敵の予約行動(buildEnemyActions の戻り値)と1つの配列にまとめて実行する際、
    *  対象の敵を指す。味方の行動では未設定(undefined)。 */
   enemy?: BattleEnemy;
@@ -1817,11 +1855,11 @@ let queuedFighters: Fighter[] = []; // プレイヤーがコマンドを選ん�
  * コマンドを1つキューに積んで、次のなかまのコマンド選択に進む。
  * 全員選び終わったら resolveRound() が呼ばれて一斉に実行される。
  */
-function queueAction(fighter: Fighter, run: () => Promise<void> | void, opts: { isDefend?: boolean; refund?: () => void } = {}): void {
+function queueAction(fighter: Fighter, run: () => Promise<void> | void, opts: { isDefend?: boolean; refund?: () => void; coopIntent?: { action: string; targetRef: string } } = {}): void {
   setActionButtons(false);
   const getSpd = (typeof window.getSpeed === 'function') ? window.getSpeed : ((f: Fighter) => f.spd || 10);
   // pendingActions に行動を保存する際に fighter 参照も保持しておく
-  pendingActions.push({ fighter, speed: getSpd(fighter), run, isDefend: !!opts.isDefend, refund: opts.refund });
+  pendingActions.push({ fighter, speed: getSpd(fighter), run, isDefend: !!opts.isDefend, refund: opts.refund, coopIntent: opts.coopIntent });
   queuedFighters.push(fighter);
   nextActor();
 }
@@ -1893,8 +1931,16 @@ function startRound(): void {
   if (typeof window.getAllFighters === 'function') {
     window.getAllFighters().forEach((f: Fighter) => { f.defending = false; });
     turnQueue = window.getAllFighters().filter((f: Fighter) => f.hp > 0);
+    // 2026/12/08 追加(協力戦闘統合): 協力では自分が操作するFighterだけを
+    // コマンド選択の対象にする(他プレイヤー分は本人が選ぶ)。
+    if (isCoopBattle() && typeof (window as any).coopLocalFighters === 'function') {
+      turnQueue = (window as any).coopLocalFighters(turnQueue);
+    }
   } else {
     turnQueue = [];
+  }
+  if (isCoopBattle() && typeof (window as any).coopOnRoundStart === 'function') {
+    (window as any).coopOnRoundStart();
   }
   // ラウンド開始時は queuedFighters をクリアしておく
   queuedFighters = [];
@@ -2100,6 +2146,13 @@ window.addEventListener('keydown', (event: KeyboardEvent) => {
 }, true);
 
 function endBattle(): void {
+  // 2026/12/08 追加(協力戦闘統合): リタイア等で協力戦闘が外から終わったとき、
+  // 協力セッション(接続・タイマー・表示用パーティ)を片付ける。
+  // 協力側の正規の終了(coopExitBattleScreen)は coopBattleExiting を立ててから呼ぶ。
+  if ((window as any).coopBattleActive && !(window as any).coopBattleExiting
+      && typeof (window as any).coopAbandonBattle === 'function') {
+    (window as any).coopAbandonBattle();
+  }
   (window as any).gameRuntime?.cancel?.('battle');
   closeBattleMenu();
   clearAllBattleTimeouts();
@@ -2637,6 +2690,31 @@ function scheduleBossReturn(delayMs: number = 15000, deferUntilResults: boolean 
  */
 async function resolveRound(): Promise<void> {
   if (!battleState) return;
+  // 2026/12/08 追加(協力戦闘統合): 協力ではローカルで行動を実行しない。
+  // 全員分の意図(coopIntent)を取り出してホストへ渡し、ホストの解決結果
+  // (turn_result)を通常戦闘の演出で再生する。通常の勝利処理・敵行動・
+  // ラウンド終了処理(finishRoundBookkeeping)には一切入らない。
+  if (isCoopBattle()) {
+    (window as any).isBattleResolving = true;
+    setBattlePerforming(true);
+    if (itemPanel) itemPanel.style.display = 'none';
+    if (skillPanel) skillPanel.style.display = 'none';
+    activeFighter = null;
+    const intents = pendingActions
+      .filter((a) => a.coopIntent)
+      .map((a) => ({
+        fighterIndex: (a.fighter as any).coopIndex as number,
+        action: a.coopIntent!.action,
+        targetRef: a.coopIntent!.targetRef,
+      }));
+    pendingActions = [];
+    queuedFighters = [];
+    setActionButtons(false);
+    if (typeof (window as any).coopSubmitLocalCommands === 'function') {
+      (window as any).coopSubmitLocalCommands(intents);
+    }
+    return;
+  }
   // 2026/12/04 追加: ラウンド実行中フラグ。コマンドを全員分選び終わってから行動が
   // 全て終わるまでのあいだ、敵ターゲットの変更(チップ/キャンバスのクリック)を
   // 無効化するための目印。2026/12/07 仕様変更で通常攻撃・攻撃とくぎ・弁当につめるの

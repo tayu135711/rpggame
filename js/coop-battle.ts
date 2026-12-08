@@ -651,8 +651,10 @@ function buildSharedFighterSnapshot(f: any, owner: string): CoopFighterState {
       aspect: (typeof visual.aspect === 'number') ? visual.aspect : 1,
       coverage: (typeof visual.coverage === 'number') ? visual.coverage : 0.5,
       spikeCount: (typeof visual.spikeCount === 'number') ? visual.spikeCount : 2,
-      imageDataUrl: (typeof visual.imageDataUrl === 'string') ? visual.imageDataUrl : undefined,
-      iconUrl: (typeof visual.iconUrl === 'string') ? visual.iconUrl : undefined,
+      // H-3: アリーナ登録の検証(任意文字列20,000文字以内)に収まらない画像は落とす。
+      // 落としても色情報からブロブモデルで再現できる。
+      imageDataUrl: (typeof visual.imageDataUrl === 'string' && visual.imageDataUrl.length <= 20000) ? visual.imageDataUrl : undefined,
+      iconUrl: (typeof visual.iconUrl === 'string' && visual.iconUrl.length <= 20000) ? visual.iconUrl : undefined,
     } : null,
   };
 }
@@ -711,6 +713,320 @@ function coopNormalizeSnapshot(raw: any, owner: string): CoopFighterState {
 (window as any).buildSharedFighterSnapshot = buildSharedFighterSnapshot;
 (window as any).coopNormalizeSnapshot = coopNormalizeSnapshot;
 
+/**
+ * H-3: スナップショット配列の容量ガード。
+ * 全体のJSONが上限(既定30KB)を超えたら、お絵かきの画像(imageDataUrl→iconUrl)から
+ * 順に落として収める。アリーナ登録(partyJson 32KB以内)で使う想定で、
+ * 協力のready送信でも同じガードを通す。
+ */
+function coopApplySnapshotBudget(snaps: CoopFighterState[], maxBytes = 30000): CoopFighterState[] {
+  const sizeOf = (list: CoopFighterState[]): number => {
+    const json = JSON.stringify(list);
+    return (typeof TextEncoder !== 'undefined') ? new TextEncoder().encode(json).length : json.length;
+  };
+  if (sizeOf(snaps) <= maxBytes) return snaps;
+  const out = snaps.map((s) => ({ ...s, drawn: s.drawn ? { ...s.drawn } : s.drawn }));
+  for (const key of ['imageDataUrl', 'iconUrl'] as const) {
+    for (const s of out) {
+      if (sizeOf(out) <= maxBytes) return out;
+      if (s.drawn && s.drawn[key]) s.drawn[key] = undefined;
+    }
+  }
+  return out;
+}
+(window as any).coopApplySnapshotBudget = coopApplySnapshotBudget;
+
+// ---- 通常戦闘画面への統合(2026/12/08) ----
+// 協力戦闘は通常戦闘の3D画面・コマンドUI・演出部品で戦う。
+// 数値の正はホストの coopResolveTurn のまま。ここでは表示用の
+// Fighter/BattleEnemy をスナップショットと権威stateから組み立てるだけ。
+
+function coopCloneState(state: CoopBattleState): CoopBattleState {
+  return JSON.parse(JSON.stringify(state));
+}
+
+function coopFallbackBuild(colorHex: number): () => any {
+  return () => {
+    const g = new THREE.Group();
+    const body = new THREE.Mesh(new THREE.IcosahedronGeometry(0.55, 1), coopMat(colorHex, 0.7));
+    body.position.y = 0.65;
+    body.castShadow = true;
+    g.add(body);
+    coopAddEyes(g, 0.75, 0.18, 0.45, false);
+    return g;
+  };
+}
+
+const COOP_ELEMENT_COLORS: Record<string, number> = {
+  fire: 0xe8541c, water: 0x3a9ad9, nature: 0x5aa843, dark: 0x6a4a8a, light: 0xf2c14e,
+};
+
+/** スナップショットから表示用Fighterを作る(実パーティには触れない) */
+function coopBuildBattleFighter(snap: CoopFighterState, index: number): any {
+  const fighter: any = {
+    name: snap.name,
+    typeName: snap.typeName,
+    element: snap.element,
+    level: snap.level,
+    exp: 0,
+    hp: snap.hp,
+    maxHp: snap.maxHp,
+    atk: snap.atk,
+    mp: snap.mp,
+    maxMp: snap.maxMp,
+    spd: snap.spd ?? snap.speed,
+    evolved: !!snap.evolved,
+    isTrainer: !!snap.isTrainer,
+    appearance: snap.appearance,
+    gender: snap.gender,
+    form: snap.form,
+    formColor: snap.formColor,
+    skin: snap.skin,
+    skillProfile: snap.skill || undefined,
+    equips: { '頭': null, '服': null, '足': null },
+    coopIndex: index,
+    coopOwner: snap.owner,
+    isCoopFighter: true,
+  };
+  if (snap.isTrainer) {
+    // 主人公は buildHeroModel(fighter) が appearance/gender/form/skin で再現する
+    fighter.typeRef = null;
+    return fighter;
+  }
+  if (snap.drawn) {
+    const visual = snap.drawn;
+    if (typeof (window as any).preloadDrawnAllyArt === 'function') {
+      try { (window as any).preloadDrawnAllyArt(visual); } catch (err) { /* 見た目だけなので失敗しても続ける */ }
+    }
+    fighter.isDrawnAlly = true;
+    fighter.color = visual.primaryColor;
+    fighter.typeRef = {
+      name: snap.typeName || snap.name,
+      evolvedName: snap.typeName || snap.name,
+      color: visual.primaryColor,
+      element: visual.primaryElement,
+      drawnVisual: visual,
+      skillProfile: snap.skill || undefined,
+      build: (typeof (window as any).buildDrawnAllyModel === 'function')
+        ? () => (window as any).buildDrawnAllyModel(visual)
+        : coopFallbackBuild(visual.primaryColor),
+    };
+    return fighter;
+  }
+  const types: any[] = (window as any).ENEMY_TYPES || [];
+  const type = types.find((t) => t.name === snap.typeName)
+    || types.find((t) => t.evolvedName === snap.typeName)
+    || COOP_MINI_TYPES[snap.typeName]
+    || null;
+  if (type) {
+    fighter.typeRef = type;
+    fighter.color = type.color;
+  } else {
+    // 本当に不明な種族だけ、名前と属性色の簡易モデルで出す(別モンスターに化けさせない)
+    fighter.typeRef = {
+      name: snap.typeName || snap.name,
+      evolvedName: snap.typeName || snap.name,
+      color: COOP_ELEMENT_COLORS[snap.element] ?? 0xcccccc,
+      element: snap.element,
+      skillProfile: snap.skill || undefined,
+      build: coopFallbackBuild(COOP_ELEMENT_COLORS[snap.element] ?? 0xcccccc),
+    };
+    fighter.color = fighter.typeRef.color;
+  }
+  return fighter;
+}
+
+const COOP_BGM_KEYS: Record<string, string> = {
+  easy: 'boss1', normal: 'boss3', hard: 'boss5', strongest: 'finalBattle',
+};
+
+/** COOP_BOSSES の build を使う通常戦闘用のボス敵を作る */
+function coopBuildBossEnemy(state: CoopBattleState): any {
+  const def = coopBossDef(state.bossKey);
+  const type: any = {
+    name: def.name,
+    baseHp: state.bossMaxHp,
+    atk: state.bossAtk,
+    element: def.element,
+    color: COOP_ELEMENT_COLORS[def.element] ?? 0xcccccc,
+    build: def.build,
+    uncatchable: true,
+    fleeResistance: 1,
+    moveName: '大技',
+    summonMoveName: 'しもべを よぶ',
+    isCoopBossType: true,
+  };
+  const enemy: any = {
+    type,
+    hp: state.bossHp,
+    maxHp: state.bossMaxHp,
+    alive: true,
+    isBoss: true,
+    isCoopBattle: true,
+    isCoopBoss: true,
+    coopBgmKey: COOP_BGM_KEYS[def.key] || 'boss1',
+    rewardExpMult: 0,
+    rewardCoinMult: 0,
+    atkDebuffMult: 1,
+    atkDebuffTurns: 0,
+    bound: false,
+    mesh: null,
+  };
+  enemy.coopParty = [enemy];
+  return enemy;
+}
+
+/** しもべの通常戦闘用敵を作る(ボスの縮小モデル) */
+function coopBuildMinionEnemy(state: CoopBattleState, minion: { hp: number; maxHp: number; atk: number }, index: number): any {
+  const def = coopBossDef(state.bossKey);
+  const type: any = {
+    name: 'しもべ',
+    baseHp: minion.maxHp,
+    atk: minion.atk,
+    element: def.element,
+    color: COOP_ELEMENT_COLORS[def.element] ?? 0xcccccc,
+    build: () => { const g = def.build(); g.scale.set(0.55, 0.55, 0.55); return g; },
+    uncatchable: true,
+    fleeResistance: 1,
+    moveName: 'しもべアタック',
+    isCoopMinionType: true,
+  };
+  return {
+    type,
+    hp: minion.hp,
+    maxHp: minion.maxHp,
+    alive: true,
+    isBoss: false,
+    isCoopBattle: true,
+    isCoopMinion: true,
+    coopMinionIndex: index,
+    rewardExpMult: 0,
+    rewardCoinMult: 0,
+    atkDebuffMult: 1,
+    atkDebuffTurns: 0,
+    bound: false,
+    mesh: null,
+  };
+}
+
+function coopBattleStateNow(): any {
+  return (window as any).battleState || null;
+}
+
+function coopFighterAt(index: number | undefined): any {
+  if (!coopSession || !coopSession.battleFighters || index === undefined) return null;
+  return coopSession.battleFighters[index] || null;
+}
+
+function coopEnemyForRef(ref: string | undefined): any {
+  const s = coopSession;
+  if (!s || !ref) return null;
+  if (ref === 'boss') return s.bossEnemy;
+  if (ref.startsWith('minion')) {
+    const idx = Number(ref.slice('minion'.length));
+    return s.minionEnemies[idx] || null;
+  }
+  return null;
+}
+
+/** 権威stateで表示(HP/MP/状態/しもべ)を同期する。再生の最後とターン開始で呼ぶ */
+function coopSyncFromAuthority(state: CoopBattleState): void {
+  const s = coopSession;
+  if (!s || !s.battleFighters || !s.bossEnemy) return;
+  s.displayState = coopCloneState(state);
+  state.fighters.forEach((sf, i) => {
+    const f = s.battleFighters![i];
+    if (!f) return;
+    f.hp = sf.hp;
+    f.maxHp = sf.maxHp;
+    f.mp = sf.mp;
+    f.maxMp = sf.maxMp;
+    f.atk = sf.atk;
+    f.defending = false;
+    f.bound = !!sf.bound;
+    f.atkBuffMult = sf.atkBuffMult ?? 1;
+    f.atkBuffTurns = sf.atkBuffTurns ?? 0;
+    f.defBuffMult = sf.defBuffMult ?? 1;
+    f.defBuffTurns = sf.defBuffTurns ?? 0;
+    f.tauntTurns = sf.tauntTurns ?? 0;
+  });
+  s.bossEnemy.hp = state.bossHp;
+  s.bossEnemy.maxHp = state.bossMaxHp;
+  s.bossEnemy.type.atk = state.bossAtk;
+  s.minionEnemies = state.minions.map((m, i) => coopBuildMinionEnemy(state, m, i));
+  const bs = coopBattleStateNow();
+  if (bs) {
+    bs.enemies = [s.bossEnemy, ...s.minionEnemies];
+    if (bs.targetIdx >= bs.enemies.length) bs.targetIdx = 0;
+    if (typeof (window as any).placeBattleModels === 'function') (window as any).placeBattleModels();
+  }
+  coopRefreshBattleHud();
+  coopApplyDownVisuals();
+}
+
+function coopRefreshBattleHud(): void {
+  if (typeof (window as any).updateHpBar === 'function') (window as any).updateHpBar();
+  if (typeof (window as any).updateEnemyTargetRow === 'function') (window as any).updateEnemyTargetRow();
+  if (typeof (window as any).updateAllyHpList === 'function') (window as any).updateAllyHpList();
+  coopUpdateInfoBar();
+}
+
+/** 戦闘不能の味方モデルを倒れた見た目にする(placeBattleModels の直後に呼ぶ) */
+function coopApplyDownVisuals(): void {
+  const s = coopSession;
+  if (!s || !s.battleFighters) return;
+  s.battleFighters.forEach((f) => {
+    if (f.hp > 0) return;
+    const model = (typeof (window as any).findModelFor === 'function') ? (window as any).findModelFor(f) : null;
+    if (model && typeof (window as any).triggerFaintEffect === 'function') (window as any).triggerFaintEffect(model);
+  });
+}
+
+/** 協力戦闘画面へ入る(start/turn_start の入口) */
+function coopEnterBattleScreen(): void {
+  const s = coopSession;
+  if (!s || !s.state) return;
+  const state = s.state;
+  s.battleFighters = state.fighters.map((snap, i) => coopBuildBattleFighter(coopNormalizeSnapshot(snap, snap.owner), i));
+  (window as any).coopBattleFighters = s.battleFighters;
+  (window as any).coopBattleActive = true;
+  s.bossEnemy = coopBuildBossEnemy(state);
+  s.minionEnemies = [];
+  s.displayState = coopCloneState(state);
+  s.playing = false;
+  s.needsRoundStart = false;
+  s.pendingTurnStart = null;
+  s.rewardsGranted = false;
+  s.exiting = false;
+  if (coopEl) coopEl.style.display = 'none';
+  const islandEl = document.getElementById('island-overlay');
+  if (islandEl) islandEl.style.display = 'none';
+  coopShowBattleChrome();
+  coopUpdateInfoBar();
+  if (typeof (window as any).startBattle === 'function') (window as any).startBattle(s.bossEnemy);
+}
+
+/** 戦闘画面を閉じて協力の表示用状態を必ず戻す */
+function coopExitBattleScreen(): void {
+  const s = coopSession;
+  if (s) s.exiting = true;
+  (window as any).coopBattleExiting = true;
+  coopHideBattleChrome();
+  if (typeof (window as any).endBattle === 'function' && coopBattleStateNow()) {
+    (window as any).endBattle();
+  }
+  (window as any).coopBattleExiting = false;
+  (window as any).coopBattleFighters = undefined;
+  (window as any).coopBattleActive = false;
+  if (s) {
+    s.battleFighters = null;
+    s.bossEnemy = null;
+    s.minionEnemies = [];
+    s.displayState = null;
+    s.playing = false;
+  }
+}
+
 // ---- 部屋・ロビー・戦闘UI ----
 
 interface CoopSession {
@@ -731,6 +1047,17 @@ interface CoopSession {
   deadline: number;
   solo: boolean;
   started: boolean;
+  // 2026/12/08 追加(協力戦闘統合): 通常戦闘画面の表示用状態
+  battleFighters: any[] | null;
+  bossEnemy: any | null;
+  minionEnemies: any[];
+  displayState: CoopBattleState | null;
+  playing: boolean;
+  needsRoundStart: boolean;
+  pendingTurnStart: CoopBattleState | null;
+  rewardsGranted: boolean;
+  exiting: boolean;
+  submittedOwnersAll: Set<string>;
 }
 
 let coopSession: CoopSession | null = null;
@@ -779,6 +1106,8 @@ function coopEnsureEl(): HTMLElement {
 }
 
 function coopClose(): void {
+  // 戦闘画面が開いている場合は、先に通常の戦闘終了処理で閉じて表示用状態を戻す
+  if ((window as any).coopBattleActive) coopExitBattleScreen();
   if (coopSession && coopSession.ws) {
     try { coopSession.ws.close(); } catch (err) { /* noop */ }
   }
@@ -817,15 +1146,20 @@ function coopRenderLobby(): void {
     body.append(coopP('部屋を作るか、部屋コードで参加してください。1人でも挑戦できます。'));
     const codeInput = document.createElement('input');
     codeInput.type = 'text';
-    codeInput.placeholder = '部屋コード（4文字）';
-    codeInput.maxLength = 8;
+    codeInput.placeholder = '部屋コード（6文字）';
+    codeInput.maxLength = 6;
     codeInput.style.cssText = 'font-size:16px;padding:8px;text-transform:uppercase;';
+    // H-2: 入力時に大文字化し、生成集合に無い文字はその場で落とす
+    codeInput.addEventListener('input', () => {
+      const filtered = codeInput.value.toUpperCase().split('').filter((ch) => COOP_CODE_ALPHABET.includes(ch)).join('');
+      if (filtered !== codeInput.value) codeInput.value = filtered;
+    });
     body.append(coopBtn('部屋を作る', () => coopCreateRoom()));
     body.append(codeInput);
     body.append(coopBtn('参加する', () => {
-      const code = codeInput.value.trim().toUpperCase();
-      if (code.length < 4) { showToast('部屋コードを入力してください'); return; }
-      coopJoinRoom(code);
+      const result = coopValidateRoomCode(codeInput.value);
+      if (!result.ok) { showToast(result.reason); return; }
+      coopJoinRoom(result.code);
     }));
     body.append(coopBtn('1人で挑戦', () => coopStartSolo()));
     body.append(coopBtn('とじる', () => coopClose()));
@@ -891,7 +1225,7 @@ function coopMyFighters(): any[] {
 
 function coopSetReady(fighters: any[]): void {
   if (!coopSession) return;
-  const snapshots = fighters.map((f) => coopFighterSnapshot(f, coopSession!.myId));
+  const snapshots = coopApplySnapshotBudget(fighters.map((f) => coopFighterSnapshot(f, coopSession!.myId)));
   coopSession.readyFighters[coopSession.myId] = snapshots;
   coopSend({ kind: 'ready', fighters: snapshots, displayName: coopMyDisplayName() });
   coopRenderLobby();
@@ -907,11 +1241,35 @@ function coopBroadcastSettings(): void {
   coopSend({ kind: 'settings', format: coopSession.format, difficulty: coopSession.difficulty });
 }
 
-function coopCreateRoom(): void {
-  const alphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+// H-1: 部屋コードは6文字で発行する(文字集合は現行のまま)。参加受付は4〜6文字。
+const COOP_CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const COOP_CODE_LENGTH = 6;
+
+function coopGenerateRoomCode(): string {
   let code = '';
-  for (let i = 0; i < 4; i++) code += alphabet[Math.floor(Math.random() * alphabet.length)];
-  coopJoinRoom(code);
+  for (let i = 0; i < COOP_CODE_LENGTH; i++) code += COOP_CODE_ALPHABET[Math.floor(Math.random() * COOP_CODE_ALPHABET.length)];
+  return code;
+}
+
+function coopCreateRoom(): void {
+  coopJoinRoom(coopGenerateRoomCode());
+}
+
+/**
+ * H-2: 手入力の部屋コード検証。大文字化してから、文字種(生成集合)と
+ * 長さ(4〜6)を見る。不正なら理由を返し、送信前に表示する。
+ */
+function coopValidateRoomCode(raw: string): { ok: boolean; code: string; reason: string } {
+  const code = String(raw || '').trim().toUpperCase();
+  if (code.length < 4 || code.length > 6) {
+    return { ok: false, code, reason: '部屋コードは4〜6文字で入力してください' };
+  }
+  for (const ch of code) {
+    if (!COOP_CODE_ALPHABET.includes(ch)) {
+      return { ok: false, code, reason: `「${ch}」は部屋コードに使えない文字です` };
+    }
+  }
+  return { ok: true, code, reason: '' };
 }
 
 function coopJoinRoom(code: string): void {
@@ -921,14 +1279,19 @@ function coopJoinRoom(code: string): void {
     readyFighters: {}, displayNames: {},
     state: null, myCommands: {}, collectedCommands: {}, submittedOwners: new Set(),
     timer: null, deadline: 0, solo: false, started: false,
+    battleFighters: null, bossEnemy: null, minionEnemies: [], displayState: null,
+    playing: false, needsRoundStart: false, pendingTurnStart: null, rewardsGranted: false, exiting: false,
+    submittedOwnersAll: new Set(),
   };
   coopSession = session;
   const ws = new WebSocket(coopWsUrl(code));
   session.ws = ws;
   ws.addEventListener('message', (event) => coopOnMessage(event.data));
-  ws.addEventListener('close', () => {
+  ws.addEventListener('close', (event) => {
     if (coopSession === session && !session.started) {
-      showToast('部屋への接続が切れました');
+      // H-2: 1007は部屋コード不正。理由が分かる表示にする
+      if (event && event.code === 1007) showToast('部屋コードが正しくありません');
+      else showToast('部屋への接続が切れました');
     }
   });
   ws.addEventListener('error', () => showToast('接続に失敗しました'));
@@ -942,6 +1305,9 @@ function coopStartSolo(): void {
     readyFighters: {}, displayNames: { m1: coopMyDisplayName() },
     state: null, myCommands: {}, collectedCommands: {}, submittedOwners: new Set(),
     timer: null, deadline: 0, solo: true, started: false,
+    battleFighters: null, bossEnemy: null, minionEnemies: [], displayState: null,
+    playing: false, needsRoundStart: false, pendingTurnStart: null, rewardsGranted: false, exiting: false,
+    submittedOwnersAll: new Set(),
   };
   coopSession = session;
   session.readyFighters.m1 = coopMyFighters().map((f) => coopFighterSnapshot(f, 'm1'));
@@ -975,10 +1341,17 @@ function coopOnMessage(raw: string): void {
     delete s.readyFighters[msg.member];
     if (msg.hostChanged && coopIsHost() && s.started && s.state && !s.state.finished) {
       showToast('ホストを引き継ぎました');
-      coopHostBeginTurn();
+      // 再生中なら再生が終わってから次のターンを始める(再生完了時にホスト判定で進む)
+      if (!s.playing) {
+        s.needsRoundStart = true;
+        coopHostBeginTurn();
+      }
     } else if (s.started && coopIsHost()) {
       // 抜けた人のキャラはぼうぎょ扱いで続行する
       s.submittedOwners.add(msg.member);
+      s.submittedOwnersAll.add(msg.member);
+      coopBroadcastSubmitted();
+      coopUpdateInfoBar();
       coopHostMaybeResolve();
     } else if (!s.started) {
       coopRenderLobby();
@@ -1014,27 +1387,49 @@ function coopOnRelay(from: string, data: any): void {
     case 'start':
       s.started = true;
       s.state = data.state;
-      coopRenderBattle();
+      coopEnterBattleScreen();
       break;
-    case 'turn_start':
-      s.state = data.state;
+    case 'turn_start': {
+      const nextState = data.state as CoopBattleState;
       s.myCommands = {};
-      coopRenderBattle();
+      s.submittedOwnersAll = new Set();
+      if (s.playing) {
+        // 再生が終わってから次のターンを始める
+        s.pendingTurnStart = nextState;
+        break;
+      }
+      s.state = nextState;
+      coopSyncFromAuthority(nextState);
       coopStartTimer();
+      if (s.needsRoundStart) {
+        s.needsRoundStart = false;
+        if (typeof (window as any).startRound === 'function') (window as any).startRound();
+      }
+      coopUpdateInfoBar();
       break;
+    }
     case 'commands':
       if (coopIsHost() && s.state && data.turn === s.state.turn) {
         for (const action of data.actions || []) {
           s.collectedCommands[action.fighter] = { action: action.action, target: action.target };
         }
         s.submittedOwners.add(from);
+        s.submittedOwnersAll.add(from);
+        coopBroadcastSubmitted();
+        coopUpdateInfoBar();
         coopHostMaybeResolve();
       }
       break;
-    case 'turn_result':
-      s.state = data.state;
-      coopPlayEvents(data.events || []);
+    case 'submitted':
+      s.submittedOwnersAll = new Set(Array.isArray(data.owners) ? data.owners.map(String) : []);
+      coopUpdateInfoBar();
       break;
+    case 'turn_result': {
+      const postState = data.state as CoopBattleState;
+      const preState = s.state ? coopCloneState(s.state) : postState;
+      void coopPlayEvents(data.events || [], preState, postState);
+      break;
+    }
     case 'stamp':
       coopShowStamp(from, String(data.stamp || ''));
       break;
@@ -1047,13 +1442,13 @@ function coopHostStartBattle(): void {
   const fighters: CoopFighterState[] = [];
   for (const member of s.members) {
     const list = s.readyFighters[member] || [];
-    for (const f of list) fighters.push({ ...f, owner: member });
+    for (const f of list) fighters.push(coopNormalizeSnapshot(f, member));
   }
   if (!fighters.length) { showToast('参加キャラがいません'); return; }
   s.state = coopInitialState(s.difficulty, fighters);
   s.started = true;
   coopSend({ kind: 'start', state: s.state });
-  coopRenderBattle();
+  coopEnterBattleScreen();
   coopHostBeginTurn();
 }
 
@@ -1062,16 +1457,29 @@ function coopHostBeginTurn(): void {
   if (!s || !s.state || s.state.finished) return;
   s.collectedCommands = {};
   s.submittedOwners = new Set();
+  s.submittedOwnersAll = new Set();
   s.myCommands = {};
+  // 部屋を抜けた人のキャラはぼうぎょ扱いで続行する(提出済みとして扱う)
+  s.state.fighters.forEach((f) => {
+    if (!s.members.includes(f.owner)) {
+      s.submittedOwners.add(f.owner);
+      s.submittedOwnersAll.add(f.owner);
+    }
+  });
   coopSend({ kind: 'turn_start', state: s.state });
-  coopRenderBattle();
   coopStartTimer();
+  if (s.needsRoundStart) {
+    s.needsRoundStart = false;
+    coopSyncFromAuthority(s.state);
+    if (typeof (window as any).startRound === 'function') (window as any).startRound();
+  }
+  coopUpdateInfoBar();
   coopHostMaybeResolve();
 }
 
 function coopHostMaybeResolve(): void {
   const s = coopSession;
-  if (!s || !s.state || !coopIsHost()) return;
+  if (!s || !s.state || !coopIsHost() || s.playing) return;
   const aliveOwners = new Set(s.state.fighters.filter((f) => f.hp > 0).map((f) => f.owner));
   const allSubmitted = Array.from(aliveOwners).every((owner) => owner === s.myId
     ? coopMyCommandsComplete()
@@ -1087,12 +1495,13 @@ function coopMyCommandsComplete(): boolean {
 
 function coopHostResolve(): void {
   const s = coopSession;
-  if (!s || !s.state) return;
+  if (!s || !s.state || s.playing) return;
   if (s.timer !== null) { window.clearInterval(s.timer); s.timer = null; }
+  const preState = coopCloneState(s.state);
   const commands: Record<number, { action: string; target?: string }> = { ...s.collectedCommands, ...s.myCommands };
   const events = coopResolveTurn(s.state, commands);
   coopSend({ kind: 'turn_result', events, state: s.state });
-  coopPlayEvents(events);
+  void coopPlayEvents(events, preState, s.state);
 }
 
 function coopStartTimer(): void {
@@ -1100,121 +1509,191 @@ function coopStartTimer(): void {
   if (!s) return;
   if (s.timer !== null) window.clearInterval(s.timer);
   s.deadline = Date.now() + 60000;
-  s.timer = window.setInterval(() => {
-    const el = document.getElementById('coop-timer');
+  const tick = () => {
+    const el = document.getElementById('coop-info-timer');
     const left = Math.max(0, Math.ceil((s.deadline - Date.now()) / 1000));
-    if (el) el.textContent = `コマンド受付中… 残り ${left} 秒`;
+    if (el) el.textContent = `残り ${left} 秒`;
     if (left <= 0) {
       if (s.timer !== null) window.clearInterval(s.timer);
       s.timer = null;
       if (coopIsHost()) coopHostResolve();
     }
-  }, 500);
+  };
+  tick();
+  s.timer = window.setInterval(tick, 500);
 }
 
-// ---- 戦闘UI ----
-
-function coopHpBar(hp: number, maxHp: number): HTMLElement {
-  const wrap = document.createElement('div');
-  wrap.style.cssText = 'background:#333;border-radius:6px;height:12px;overflow:hidden;margin:3px 0;';
-  const fill = document.createElement('div');
-  const pct = maxHp > 0 ? Math.max(0, Math.min(100, (hp / maxHp) * 100)) : 0;
-  fill.style.cssText = `height:100%;width:${pct}%;background:${pct > 50 ? '#4caf50' : pct > 25 ? '#ffb300' : '#e53935'};transition:width .4s;`;
-  wrap.append(fill);
-  return wrap;
-}
-
-function coopRenderBattle(): void {
+/** 自分のコマンドが全員分そろったとき、通常戦闘側(resolveRound)から呼ばれる */
+function coopSubmitLocalCommands(intents: Array<{ fighterIndex: number; action: string; targetRef: string }>): void {
   const s = coopSession;
   if (!s || !s.state) return;
-  const overlay = coopEnsureEl();
-  overlay.style.display = 'flex';
-  const body = document.getElementById('coop-body')!;
-  body.textContent = '';
-  const state = s.state;
-  const def = coopBossDef(state.bossKey);
-
-  const bossBox = document.createElement('div');
-  bossBox.style.cssText = 'text-align:center;';
-  const bossName = document.createElement('h2');
-  bossName.textContent = state.bossName;
-  bossBox.append(bossName);
-  // ボスの3Dモデルを描画する（描画できない環境では名前だけ）
-  const bossCanvas = document.createElement('canvas');
-  bossCanvas.width = 220; bossCanvas.height = 170;
-  bossCanvas.style.cssText = 'display:block;margin:0 auto;';
-  bossBox.append(bossCanvas);
-  coopRenderBossModel(bossCanvas, def);
-  bossBox.append(coopHpBar(state.bossHp, state.bossMaxHp));
-  bossBox.append(coopP(`HP ${state.bossHp} / ${state.bossMaxHp}`));
-  if (state.shield > 0) bossBox.append(coopP(`シールド ${state.shield} / ${state.shieldMax}`));
-  if (state.minions.length) {
-    bossBox.append(coopP(`しもべ：${state.minions.map((m, i) => `${i + 1}体目 HP${m.hp}`).join('、')}`));
+  s.myCommands = {};
+  for (const intent of intents) {
+    s.myCommands[intent.fighterIndex] = { action: intent.action, target: intent.targetRef };
+    const fighter = coopFighterAt(intent.fighterIndex);
+    if (fighter && intent.action === 'guard') fighter.defending = true;
   }
-  const telegraph = coopTelegraph(state);
-  if (telegraph) {
-    const t = coopP(`予告：${telegraph}`);
-    t.style.cssText += 'color:#e65100;font-weight:bold;';
-    bossBox.append(t);
+  s.submittedOwnersAll.add(s.myId);
+  if (typeof (window as any).updateAllyHpList === 'function') (window as any).updateAllyHpList();
+  coopSetWaitingStatus('コマンド送信済み。全員の選択を待っています…');
+  coopUpdateInfoBar();
+  if (!s.solo) {
+    coopSend({
+      kind: 'commands',
+      turn: s.state.turn,
+      actions: intents.map((i) => ({ fighter: i.fighterIndex, action: i.action, target: i.targetRef })),
+    });
   }
-  body.append(bossBox);
+  if (coopIsHost()) {
+    coopBroadcastSubmitted();
+    coopHostMaybeResolve();
+  }
+}
 
-  const timer = document.createElement('div');
-  timer.id = 'coop-timer';
-  timer.style.cssText = 'text-align:center;font-size:13px;color:#666;';
-  body.append(timer);
+function coopBroadcastSubmitted(): void {
+  const s = coopSession;
+  if (!s) return;
+  coopSend({ kind: 'submitted', owners: Array.from(s.submittedOwnersAll) });
+}
 
-  // 味方カード
-  const cards = document.createElement('div');
-  cards.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:10px 0;';
-  state.fighters.forEach((f, i) => {
-    const card = document.createElement('div');
-    card.id = `coop-fighter-${i}`;
-    const mine = f.owner === s.myId;
-    card.style.cssText = `border:2px solid ${mine ? '#2b6cb0' : '#999'};border-radius:10px;padding:8px;width:150px;text-align:center;${f.hp <= 0 ? 'opacity:.45;' : ''}`;
-    const icon = document.createElement('div');
-    icon.style.cssText = 'font-size:13px;font-weight:bold;';
-    icon.textContent = f.name;
-    card.append(icon);
-    card.append(coopP(`${s.displayNames[f.owner] || f.owner}${mine ? '（自分）' : ''} Lv${f.level}`));
-    card.append(coopHpBar(f.hp, f.maxHp));
-    card.append(coopP(`HP ${f.hp}/${f.maxHp} MP ${f.mp}/${f.maxMp}`));
-    const status = document.createElement('div');
-    status.id = `coop-fighter-status-${i}`;
-    status.style.cssText = 'font-size:12px;color:#2b6cb0;min-height:16px;';
-    card.append(status);
-    cards.append(card);
-  });
-  body.append(cards);
+function coopSetWaitingStatus(text: string): void {
+  if (typeof (window as any).setBattleActionStatus === 'function') {
+    (window as any).setBattleActionStatus(text);
+  }
+}
 
-  // コマンド
-  const cmdBox = document.createElement('div');
-  cmdBox.id = 'coop-commands';
-  body.append(cmdBox);
-  coopRenderCommands(cmdBox);
+/** 通常戦闘側(startRound)から呼ばれる: 自分が操作するFighterだけに絞る */
+function coopLocalFighters(fighters: any[]): any[] {
+  if (!coopSession) return fighters;
+  return fighters.filter((f) => f && f.coopOwner === coopSession!.myId);
+}
 
-  // スタンプ
-  const stampRow = document.createElement('div');
-  stampRow.style.cssText = 'margin-top:10px;';
+function coopOnRoundStart(): void {
+  coopUpdateInfoBar();
+}
+
+(window as any).coopSubmitLocalCommands = coopSubmitLocalCommands;
+(window as any).coopLocalFighters = coopLocalFighters;
+(window as any).coopOnRoundStart = coopOnRoundStart;
+
+// ---- 戦闘画面の協力UI(情報バー・スタンプ・結果パネル) ----
+
+let coopChromeEl: HTMLElement | null = null;
+let coopStampBubbleTimer: number | null = null;
+
+function coopEnsureBattleChrome(): HTMLElement | null {
+  if (coopChromeEl) return coopChromeEl;
+  const stageWrap = document.getElementById('battle-stage-wrap');
+  const overlayEl = document.getElementById('battle-overlay');
+  if (!stageWrap || !overlayEl) return null;
+  const root = document.createElement('div');
+  root.id = 'coop-battle-chrome';
+  root.style.display = 'none';
+
+  const infoBar = document.createElement('div');
+  infoBar.id = 'coop-info-bar';
+  infoBar.className = 'coop-info-bar';
+  root.append(infoBar);
+
+  const stampBar = document.createElement('div');
+  stampBar.id = 'coop-stamp-bar';
+  stampBar.className = 'coop-stamp-bar';
   for (const stamp of COOP_STAMPS) {
-    stampRow.append(coopBtn(stamp, () => {
-      coopShowStamp(s.myId, stamp);
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'btn coop-stamp-btn';
+    btn.textContent = stamp;
+    btn.addEventListener('click', () => {
+      if (!coopSession) return;
+      coopShowStamp(coopSession.myId, stamp);
       coopSend({ kind: 'stamp', stamp });
-    }));
+    });
+    stampBar.append(btn);
   }
-  body.append(stampRow);
+  root.append(stampBar);
 
-  const stampLog = document.createElement('div');
-  stampLog.id = 'coop-stamp-log';
-  stampLog.style.cssText = 'min-height:20px;font-size:13px;color:#555;';
-  body.append(stampLog);
+  const bubble = document.createElement('div');
+  bubble.id = 'coop-stamp-bubble';
+  bubble.className = 'coop-stamp-bubble';
+  bubble.style.display = 'none';
+  root.append(bubble);
 
-  const logEl = document.createElement('div');
-  logEl.id = 'coop-log';
-  logEl.style.cssText = 'margin-top:8px;font-size:13px;line-height:1.7;max-height:180px;overflow-y:auto;';
-  body.append(logEl);
+  const result = document.createElement('div');
+  result.id = 'coop-result-panel';
+  result.className = 'coop-result-panel';
+  result.style.display = 'none';
+  root.append(result);
 
-  body.append(coopBtn('戦闘をやめる', () => coopClose()));
+  stageWrap.append(root);
+  coopChromeEl = root;
+  return root;
+}
+
+function coopShowBattleChrome(): void {
+  const root = coopEnsureBattleChrome();
+  if (!root) return;
+  root.style.display = '';
+  const result = document.getElementById('coop-result-panel');
+  if (result) result.style.display = 'none';
+}
+
+function coopHideBattleChrome(): void {
+  if (coopChromeEl) coopChromeEl.style.display = 'none';
+  if (coopStampBubbleTimer !== null) { window.clearTimeout(coopStampBubbleTimer); coopStampBubbleTimer = null; }
+}
+
+function coopMemberStatusText(owner: string): string {
+  const s = coopSession;
+  if (!s || !s.state) return '';
+  const mine = s.state.fighters.filter((f) => f.owner === owner);
+  if (mine.length && mine.every((f) => f.hp <= 0)) return '戦闘不能';
+  if (s.playing) return '行動中';
+  return s.submittedOwnersAll.has(owner) ? '選択済み' : '選択中…';
+}
+
+function coopUpdateInfoBar(): void {
+  const bar = document.getElementById('coop-info-bar');
+  const s = coopSession;
+  if (!bar || !s) return;
+  const state = s.displayState || s.state;
+  if (!state) { bar.textContent = ''; return; }
+  const def = coopBossDef(state.bossKey);
+  const chips: string[] = [];
+  chips.push(`<span class="coop-info-chip">ターン ${state.turn}</span>`);
+  if (def.gimmicks.includes('weakness')) {
+    chips.push(`<span class="coop-info-chip coop-weak-chip element-${state.weakness}">弱点：${COOP_ELEMENT_NAMES[state.weakness] || state.weakness}（あと${state.weaknessTurnsLeft}）</span>`);
+  } else {
+    chips.push(`<span class="coop-info-chip element-${def.element}">属性：${COOP_ELEMENT_NAMES[def.element] || def.element}</span>`);
+  }
+  if (state.shieldMax > 0) {
+    const pct = Math.max(0, Math.min(100, Math.round((state.shield / state.shieldMax) * 100)));
+    chips.push(`<span class="coop-info-chip coop-shield-chip">シールド ${state.shield}<span class="coop-shield-gauge"><span class="coop-shield-fill" style="width:${pct}%"></span></span></span>`);
+  }
+  if (state.chargeTurns === 0) chips.push('<span class="coop-info-chip coop-charge-chip">大技が来る！</span>');
+  else if (state.chargeTurns > 0) chips.push('<span class="coop-info-chip coop-charge-chip">力をためている…</span>');
+  if (state.phase2) chips.push('<span class="coop-info-chip coop-phase2-chip">怒り状態</span>');
+  if (state.focusIdx >= 0 && state.fighters[state.focusIdx]) {
+    chips.push(`<span class="coop-info-chip">${escapeHtml(state.fighters[state.focusIdx]!.name)} を狙っている</span>`);
+  }
+  if (state.minions.length > 0) chips.push(`<span class="coop-info-chip">しもべ ${state.minions.length}体</span>`);
+  const members = s.members.map((m) => {
+    const name = s.displayNames[m] || m;
+    const status = coopMemberStatusText(m);
+    return `<span class="coop-member-status${status === '選択済み' ? ' done' : ''}">${escapeHtml(name)}${m === s.myId ? '（自分）' : ''}：${status}</span>`;
+  }).join('');
+  bar.innerHTML = `${chips.join('')}<span class="coop-info-members">${members}</span><span id="coop-info-timer" class="coop-info-timer"></span>`;
+}
+
+function coopShowStamp(from: string, stamp: string): void {
+  const bubble = document.getElementById('coop-stamp-bubble');
+  if (!bubble || !coopSession) return;
+  bubble.textContent = `${coopSession.displayNames[from] || from}：${stamp}`;
+  bubble.style.display = 'block';
+  if (coopStampBubbleTimer !== null) window.clearTimeout(coopStampBubbleTimer);
+  coopStampBubbleTimer = window.setTimeout(() => { bubble.style.display = 'none'; }, 2600);
+  if (typeof (window as any).SFX !== 'undefined' && typeof (window as any).SFX.menu === 'function') {
+    (window as any).SFX.menu();
+  }
 }
 
 const coopBossImageCache: Record<string, string> = {};
@@ -1249,134 +1728,486 @@ function coopRenderBossModel(canvas: HTMLCanvasElement, def: CoopBossDef): void 
   } catch (err) { /* 描画できない環境では名前表示のみ */ }
 }
 
-function coopRenderCommands(cmdBox: HTMLElement): void {
+// ---- イベント再生(通常戦闘の演出部品で組む) ----
+
+function coopWait(ms: number): Promise<void> {
+  if (typeof (window as any).wait === 'function') return (window as any).wait(ms);
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function coopMotionTiming(motionType: string, isEnemy: boolean): { durationMs: number; strikeDelayMs: number } {
+  const durationMs = (typeof (window as any).getAttackMotionDuration === 'function')
+    ? (window as any).getAttackMotionDuration(motionType, isEnemy) : 1150;
+  const strikeDelayMs = (typeof (window as any).getAttackMotionStrikeDelay === 'function')
+    ? (window as any).getAttackMotionStrikeDelay(motionType, isEnemy) : Math.round(durationMs * 0.55);
+  return { durationMs, strikeDelayMs };
+}
+
+function coopLog(text: string): void {
+  if (typeof (window as any).log === 'function') (window as any).log(text);
+}
+
+function coopAlive(): boolean {
+  return !!coopSession && !coopSession.exiting && !!coopBattleStateNow();
+}
+
+async function coopPlayEvents(events: CoopEvent[], preState: CoopBattleState, postState: CoopBattleState): Promise<void> {
   const s = coopSession;
-  if (!s || !s.state) return;
-  cmdBox.textContent = '';
-  const state = s.state;
-  const myAlive = state.fighters.map((f, i) => ({ f, i })).filter(({ f }) => f.owner === s.myId && f.hp > 0);
-  const next = myAlive.find(({ i }) => !s.myCommands[i]);
-  if (!next) {
-    cmdBox.append(coopP('コマンド送信済み。全員の選択を待っています…'));
-    if (coopIsHost()) coopHostMaybeResolve();
+  if (!s) return;
+  s.playing = true;
+  s.displayState = coopCloneState(preState);
+  coopUpdateInfoBar();
+  for (const ev of events) {
+    if (!coopAlive() || coopSession !== s) return;
+    await coopPlayEvent(ev, postState);
+  }
+  if (!coopAlive() || coopSession !== s) return;
+  s.playing = false;
+  s.state = postState;
+  coopSyncFromAuthority(postState);
+  if (postState.finished) {
+    coopFinishBattle();
     return;
   }
-  const { f, i } = next;
-  cmdBox.append(coopP(`${f.name} のコマンドを選んでください`));
-  const targetSelect = document.createElement('select');
-  targetSelect.style.cssText = 'font-size:14px;padding:6px;margin:4px 0;';
-  const bossOpt = document.createElement('option');
-  bossOpt.value = 'boss';
-  bossOpt.textContent = state.bossName;
-  targetSelect.append(bossOpt);
-  state.minions.forEach((m, mi) => {
-    const opt = document.createElement('option');
-    opt.value = `minion${mi}`;
-    opt.textContent = `しもべ${mi + 1}（HP${m.hp}）`;
-    targetSelect.append(opt);
-  });
-  state.fighters.forEach((ally, ai) => {
-    const opt = document.createElement('option');
-    opt.value = `ally${ai}`;
-    opt.textContent = `${ally.name}（HP${ally.hp}）`;
-    targetSelect.append(opt);
-  });
-  cmdBox.append(coopP('対象：'), targetSelect);
-  const choose = (action: string) => {
-    s.myCommands[i] = { action, target: targetSelect.value };
-    const statusEl = document.getElementById(`coop-fighter-status-${i}`);
-    if (statusEl) statusEl.textContent = '選択済み';
-    if (coopMyCommandsComplete()) {
-      if (!s.solo) {
-        coopSend({ kind: 'commands', turn: state.turn, actions: Object.entries(s.myCommands).map(([fighter, cmd]) => ({ fighter: Number(fighter), action: cmd.action, target: cmd.target })) });
-      }
-      if (coopIsHost()) coopHostMaybeResolve();
-    }
-    coopRenderCommands(cmdBox);
-  };
-  cmdBox.append(coopBtn('こうげき', () => choose('attack')));
-  if (f.skill) {
-    const skillBtn = coopBtn(`${f.skill.name}（MP${f.skill.mpCost}）`, () => choose('skill'));
-    skillBtn.disabled = f.mp < (f.skill.mpCost || 0);
-    cmdBox.append(skillBtn);
+  if (coopIsHost()) {
+    coopHostBeginTurn();
+    return;
   }
-  cmdBox.append(coopBtn('ぼうぎょ', () => choose('guard')));
+  if (s.pendingTurnStart) {
+    const next = s.pendingTurnStart;
+    s.pendingTurnStart = null;
+    s.state = next;
+    coopSyncFromAuthority(next);
+    coopStartTimer();
+    if (typeof (window as any).startRound === 'function') (window as any).startRound();
+    return;
+  }
+  s.needsRoundStart = true;
+  coopSetWaitingStatus('次のターンを待っています…');
+  coopUpdateInfoBar();
 }
 
-function coopShowStamp(from: string, stamp: string): void {
-  const el = document.getElementById('coop-stamp-log');
-  if (!el || !coopSession) return;
-  el.textContent = `${coopSession.displayNames[from] || from}：${stamp}`;
-}
-
-function coopPlayEvents(events: CoopEvent[]): void {
+async function coopPlayEvent(ev: CoopEvent, postState: CoopBattleState): Promise<void> {
   const s = coopSession;
-  if (!s || !s.state) return;
-  const logEl = document.getElementById('coop-log');
-  let delay = 0;
-  for (const ev of events) {
-    window.setTimeout(() => {
-      if (logEl) {
-        const line = document.createElement('div');
-        line.textContent = ev.text;
-        logEl.append(line);
-        logEl.scrollTop = logEl.scrollHeight;
-      }
-      if (typeof (window as any).SFX !== 'undefined') {
-        const sfx = (window as any).SFX;
-        if (ev.kind === 'attack' && typeof sfx.hitBig === 'function') sfx.hitBig();
-        if (ev.kind === 'heal' && typeof sfx.heal === 'function') sfx.heal();
-        if (ev.kind === 'boss' && typeof sfx.hitBig === 'function') sfx.hitBig();
-        if (ev.kind === 'down' && typeof sfx.down === 'function') sfx.down();
-      }
-      if (ev.target) {
-        const idx = s.state!.fighters.findIndex((f) => f.name === ev.target);
-        const card = document.getElementById(`coop-fighter-${idx}`);
-        if (card) {
-          card.style.transform = 'translateX(4px)';
-          window.setTimeout(() => { card.style.transform = ''; }, 180);
-        }
-      }
-    }, delay);
-    delay += 550;
+  if (!s) return;
+  const w = window as any;
+  if (ev.kind === 'skill') {
+    const fighter = coopFighterAt(ev.actorIndex);
+    if (!fighter) { coopLog(ev.text); await coopWait(350); return; }
+    const model = (typeof w.findModelFor === 'function') ? w.findModelFor(fighter) : null;
+    if (typeof w.showAllyModel === 'function') w.showAllyModel(fighter, true);
+    if (typeof w.setBattleCameraMode === 'function') w.setBattleCameraMode('action');
+    if (typeof w.showSkillBanner === 'function') w.showSkillBanner(ev.skillName || '', ev.element || fighter.element || 'fire');
+    if (model && typeof w.spawnSkillChargeEffect === 'function') w.spawnSkillChargeEffect(model, ev.element || fighter.element || 'fire');
+    if (typeof w.logAction === 'function') w.logAction(fighter.name, ev.skillName || 'とくぎ');
+    const mpCost = (fighter.skillProfile && fighter.skillProfile.mpCost) || 0;
+    fighter.mp = Math.max(0, (fighter.mp || 0) - mpCost);
+    if (typeof w.updateAllyHpList === 'function') w.updateAllyHpList();
+    await coopWait(560);
+    return;
   }
-  window.setTimeout(() => {
-    if (!coopSession || !coopSession.state) return;
-    if (coopSession.state.finished) {
-      coopFinishBattle();
-    } else {
-      coopRenderBattle();
-      if (coopIsHost()) coopHostBeginTurn();
+  if (ev.kind === 'attack') {
+    await coopPlayFighterAttack(ev);
+    return;
+  }
+  if (ev.kind === 'guard') {
+    const fighter = coopFighterAt(ev.actorIndex);
+    if (fighter) {
+      const model = (typeof w.findModelFor === 'function') ? w.findModelFor(fighter) : null;
+      if (typeof w.showAllyModel === 'function') w.showAllyModel(fighter, true);
+      if (typeof w.setBattleCameraMode === 'function') w.setBattleCameraMode('action');
+      if (model && typeof w.triggerDefendMotion === 'function') w.triggerDefendMotion(model);
+      fighter.defending = true;
+      if (typeof w.updateAllyHpList === 'function') w.updateAllyHpList();
+      if (typeof w.SFX !== 'undefined' && typeof w.SFX.defend === 'function') w.SFX.defend();
     }
-  }, delay + 300);
+    coopLog(ev.text);
+    await coopWait(340);
+    return;
+  }
+  if (ev.kind === 'heal') {
+    await coopPlayHeal(ev);
+    return;
+  }
+  if (ev.kind === 'revive') {
+    const fighter = coopFighterAt(ev.targetIndex);
+    if (fighter) {
+      const model = (typeof w.findModelFor === 'function') ? w.findModelFor(fighter) : null;
+      fighter.hp = Math.max(1, ev.amount || fighter.hp);
+      if (model && typeof w.spawnReviveEffect === 'function') w.spawnReviveEffect(model);
+      if (model && typeof w.triggerReviveVisual === 'function') w.triggerReviveVisual(model);
+      if (typeof w.showDamagePopup === 'function') w.showDamagePopup(fighter.hp, true, true, 'ally', false, model);
+      if (typeof w.updateAllyHpList === 'function') w.updateAllyHpList();
+    }
+    coopLog(ev.text);
+    await coopWait(560);
+    return;
+  }
+  if (ev.kind === 'buff') {
+    const targets = (ev.targetIndex !== undefined)
+      ? [coopFighterAt(ev.targetIndex)].filter(Boolean)
+      : (s.battleFighters || []).filter((f) => f.hp > 0);
+    for (const t of targets) {
+      const model = (typeof w.findModelFor === 'function') ? w.findModelFor(t) : null;
+      if (!model) continue;
+      if (typeof w.spawnSupportSkillEffect === 'function') w.spawnSupportSkillEffect(model, ev.element || t.element || 'light', 'buff');
+      if (typeof w.triggerSupportTargetReaction === 'function') w.triggerSupportTargetReaction(model, 'buff');
+      const post = postState.fighters[t.coopIndex];
+      if (post) {
+        t.atkBuffMult = post.atkBuffMult ?? t.atkBuffMult;
+        t.atkBuffTurns = post.atkBuffTurns ?? t.atkBuffTurns;
+        t.defBuffMult = post.defBuffMult ?? t.defBuffMult;
+        t.defBuffTurns = post.defBuffTurns ?? t.defBuffTurns;
+        t.tauntTurns = post.tauntTurns ?? t.tauntTurns;
+      }
+    }
+    if (typeof w.updateAllyHpList === 'function') w.updateAllyHpList();
+    coopLog(ev.text);
+    await coopWait(520);
+    return;
+  }
+  if (ev.kind === 'debuff') {
+    const bossMesh = (s.bossEnemy && typeof w.enemyMeshFor === 'function') ? w.enemyMeshFor(s.bossEnemy) : null;
+    if (bossMesh && typeof w.spawnSupportSkillEffect === 'function') w.spawnSupportSkillEffect(bossMesh, ev.element || 'dark', 'debuff');
+    if (bossMesh && typeof w.triggerSupportTargetReaction === 'function') w.triggerSupportTargetReaction(bossMesh, 'debuff');
+    coopLog(ev.text);
+    await coopWait(520);
+    return;
+  }
+  if (ev.kind === 'boss') {
+    if (ev.bigAttack) {
+      if (typeof w.showSkillBanner === 'function') w.showSkillBanner(ev.skillName || '大技', ev.element || 'fire');
+      if (typeof w.triggerBattleFlash === 'function') w.triggerBattleFlash('#e8541c', 0.4);
+      if (typeof w.triggerCameraShake === 'function') w.triggerCameraShake(0.16);
+      coopLog(ev.text);
+      await coopWait(620);
+      return;
+    }
+    await coopPlayEnemyAttack(ev);
+    return;
+  }
+  if (ev.kind === 'down') {
+    const fighter = coopFighterAt(ev.targetIndex);
+    if (fighter) {
+      const model = (typeof w.findModelFor === 'function') ? w.findModelFor(fighter) : null;
+      if (model && typeof w.triggerFaintEffect === 'function') w.triggerFaintEffect(model);
+      if (typeof w.updateAllyHpList === 'function') w.updateAllyHpList();
+    }
+    coopLog(ev.text);
+    await coopWait(520);
+    return;
+  }
+  // info系: 召喚・ため・弱点変更・phase2・うごけない等
+  if (ev.summon && ev.minion) {
+    await coopPlaySummon(ev);
+    return;
+  }
+  if (ev.chargeStart) {
+    const bossMesh = (s.bossEnemy && typeof w.enemyMeshFor === 'function') ? w.enemyMeshFor(s.bossEnemy) : null;
+    if (bossMesh && typeof w.spawnBossChargeGlow === 'function') w.spawnBossChargeGlow(bossMesh, ev.element || 'fire');
+    if (s.displayState) s.displayState.chargeTurns = 1;
+    coopLog(ev.text);
+    coopUpdateInfoBar();
+    await coopWait(560);
+    return;
+  }
+  if (ev.phase2) {
+    const bossMesh = (s.bossEnemy && typeof w.enemyMeshFor === 'function') ? w.enemyMeshFor(s.bossEnemy) : null;
+    if (typeof w.triggerBattleFlash === 'function') w.triggerBattleFlash('#6a4a8a', 0.5);
+    if (bossMesh && typeof w.spawnSkillChargeEffect === 'function') w.spawnSkillChargeEffect(bossMesh, ev.element || coopBossDef(s.state!.bossKey).element);
+    if (typeof w.SFX !== 'undefined' && typeof w.SFX.bossAppear === 'function') w.SFX.bossAppear();
+    if (s.displayState) {
+      s.displayState.phase2 = true;
+      if (ev.shieldAfter !== undefined) {
+        s.displayState.shield = ev.shieldAfter;
+        s.displayState.shieldMax = ev.shieldAfter;
+      }
+    }
+    coopLog(ev.text);
+    coopUpdateInfoBar();
+    await coopWait(720);
+    return;
+  }
+  if (ev.weakness && s.displayState) {
+    s.displayState.weakness = ev.weakness;
+    s.displayState.weaknessTurnsLeft = 3;
+  }
+  coopLog(ev.text);
+  coopUpdateInfoBar();
+  await coopWait(420);
+}
+
+async function coopPlayFighterAttack(ev: CoopEvent): Promise<void> {
+  const s = coopSession;
+  const w = window as any;
+  const fighter = coopFighterAt(ev.actorIndex);
+  const enemy = coopEnemyForRef(ev.targetRef);
+  if (!s || !fighter || !enemy) { coopLog(ev.text); await coopWait(350); return; }
+  const model = (typeof w.findModelFor === 'function') ? w.findModelFor(fighter) : null;
+  const targetMesh = (typeof w.enemyMeshFor === 'function') ? w.enemyMeshFor(enemy) : null;
+  if (typeof w.showAllyModel === 'function') w.showAllyModel(fighter, true);
+  if (typeof w.setBattleCameraMode === 'function') w.setBattleCameraMode('action');
+  if (typeof w.logAction === 'function') w.logAction(fighter.name, ev.skillName || 'こうげき', enemy.type.name);
+  const motionType = ev.motion || 'normal';
+  const timing = coopMotionTiming(motionType, false);
+  if (typeof w.triggerAttackMotion === 'function') {
+    w.triggerAttackMotion(model, { x: 0, z: -1 }, motionType, { element: ev.element || null, targetMesh });
+  }
+  await coopWait(timing.strikeDelayMs);
+  if (!coopAlive()) return;
+  const amount = ev.amount || 0;
+  if (ev.shieldHit) {
+    if (s.displayState && ev.shieldAfter !== undefined) s.displayState.shield = ev.shieldAfter;
+  } else {
+    enemy.hp = Math.max(0, enemy.hp - amount);
+  }
+  if (typeof w.triggerHitReaction === 'function') {
+    w.triggerHitReaction(targetMesh, { big: !!(ev.weak || ev.crit), critical: !!ev.crit, element: ev.element, damage: amount, sourceMesh: model });
+  }
+  if (ev.element && typeof w.spawnElementEffect === 'function') w.spawnElementEffect(targetMesh, ev.element);
+  if (typeof w.showDamagePopup === 'function') {
+    w.showDamagePopup(amount, !!(ev.weak || ev.crit), false, 'enemy', !!ev.crit, targetMesh);
+  }
+  if (ev.shieldHit) {
+    coopLog(`<span style="color:var(--blue);">シールドに ${amount} ダメージ${ev.weak ? '（弱点！）' : ''}${(ev.shieldAfter ?? 1) <= 0 ? ' シールドが割れた！' : ''}</span>`);
+  } else if (typeof w.logDamage === 'function') {
+    w.logDamage(enemy.type.name, amount, !!ev.crit);
+    if (ev.weak) coopLog('<span style="color:var(--red);">弱点をついた！</span>');
+  } else {
+    coopLog(ev.text);
+  }
+  coopRefreshBattleHud();
+  if (ev.targetDown && enemy.isCoopMinion) {
+    await coopRemoveMinionVisual(enemy);
+  }
+  await coopWait(Math.max(240, timing.durationMs - timing.strikeDelayMs));
+  if (typeof w.resetAllAllyPoses === 'function') w.resetAllAllyPoses();
+  if (typeof w.hideAllAllyModels === 'function') w.hideAllAllyModels();
+}
+
+async function coopPlayEnemyAttack(ev: CoopEvent): Promise<void> {
+  const s = coopSession;
+  const w = window as any;
+  const fighter = coopFighterAt(ev.targetIndex);
+  const enemy = coopEnemyForRef(ev.actorRef) || (s ? s.bossEnemy : null);
+  if (!s || !fighter || !enemy) { coopLog(ev.text); await coopWait(350); return; }
+  const mesh = (typeof w.enemyMeshFor === 'function') ? w.enemyMeshFor(enemy) : null;
+  const allyModel = (typeof w.findModelFor === 'function') ? w.findModelFor(fighter) : null;
+  if (typeof w.setBattleCameraMode === 'function') w.setBattleCameraMode('action');
+  if (typeof w.logAction === 'function') w.logAction(enemy.type.name, 'こうげき', fighter.name);
+  const timing = coopMotionTiming('normal', true);
+  if (typeof w.triggerAttackMotion === 'function') {
+    w.triggerAttackMotion(mesh, { x: 0, z: 1 }, 'normal', { element: ev.element || null, targetMesh: allyModel });
+  }
+  await coopWait(timing.strikeDelayMs);
+  if (!coopAlive()) return;
+  const amount = ev.amount || 0;
+  fighter.hp = Math.max(0, fighter.hp - amount);
+  if (typeof w.triggerHitReaction === 'function') {
+    w.triggerHitReaction(allyModel, { element: ev.element, damage: amount, sourceMesh: mesh });
+  }
+  if (ev.element && typeof w.spawnElementEffect === 'function') w.spawnElementEffect(allyModel, ev.element);
+  if (typeof w.showDamagePopup === 'function') {
+    w.showDamagePopup(amount, false, false, 'ally', false, allyModel);
+  }
+  if (typeof w.logDamage === 'function') w.logDamage(fighter.name, amount, false);
+  else coopLog(ev.text);
+  if (typeof w.updateAllyHpList === 'function') w.updateAllyHpList();
+  await coopWait(Math.max(240, timing.durationMs - timing.strikeDelayMs));
+}
+
+async function coopPlayHeal(ev: CoopEvent): Promise<void> {
+  const s = coopSession;
+  const w = window as any;
+  const amount = ev.amount || 0;
+  if (ev.targetRef === 'boss' && s && s.bossEnemy) {
+    const mesh = (typeof w.enemyMeshFor === 'function') ? w.enemyMeshFor(s.bossEnemy) : null;
+    s.bossEnemy.hp = Math.min(s.bossEnemy.maxHp, s.bossEnemy.hp + amount);
+    if (mesh && typeof w.spawnHealEffect === 'function') w.spawnHealEffect(mesh);
+    if (typeof w.showDamagePopup === 'function') w.showDamagePopup(amount, true, true, 'enemy', false, mesh);
+    coopLog(ev.text);
+    coopRefreshBattleHud();
+    await coopWait(520);
+    return;
+  }
+  const fighter = coopFighterAt(ev.targetIndex);
+  if (!fighter) { coopLog(ev.text); await coopWait(350); return; }
+  const model = (typeof w.findModelFor === 'function') ? w.findModelFor(fighter) : null;
+  fighter.hp = Math.min(fighter.maxHp, fighter.hp + amount);
+  if (model && typeof w.spawnHealEffect === 'function') w.spawnHealEffect(model);
+  if (typeof w.showDamagePopup === 'function') w.showDamagePopup(amount, true, true, 'ally', false, model);
+  if (typeof w.logHeal === 'function') w.logHeal(fighter.name, amount);
+  else coopLog(ev.text);
+  if (typeof w.updateAllyHpList === 'function') w.updateAllyHpList();
+  await coopWait(520);
+}
+
+async function coopPlaySummon(ev: CoopEvent): Promise<void> {
+  const s = coopSession;
+  const w = window as any;
+  if (!s || !s.bossEnemy || !ev.minion) { coopLog(ev.text); await coopWait(350); return; }
+  const bossMesh = (typeof w.enemyMeshFor === 'function') ? w.enemyMeshFor(s.bossEnemy) : null;
+  if (typeof w.setBattleCameraMode === 'function') w.setBattleCameraMode('action');
+  if (typeof w.logAction === 'function') w.logAction(s.bossEnemy.type.name, 'しもべを よぶ');
+  if (typeof w.showSkillBanner === 'function') w.showSkillBanner('しもべを よぶ', ev.element || s.bossEnemy.type.element);
+  if (typeof w.triggerAttackMotion === 'function') {
+    w.triggerAttackMotion(bossMesh, { x: 0, z: 1 }, 'roll', { element: ev.element || null });
+  }
+  const timing = coopMotionTiming('roll', true);
+  await coopWait(timing.durationMs);
+  if (!coopAlive()) return;
+  const bs = coopBattleStateNow();
+  const stateForBuild = s.displayState || s.state!;
+  const minionEnemy = coopBuildMinionEnemy(stateForBuild, ev.minion, s.minionEnemies.length);
+  s.minionEnemies.push(minionEnemy);
+  if (s.displayState) s.displayState.minions.push({ ...ev.minion });
+  if (bs) bs.enemies.push(minionEnemy);
+  coopLog(ev.text);
+  if (typeof w.triggerBattleFlash === 'function') w.triggerBattleFlash('#3a2848', 0.35);
+  if (typeof w.SFX !== 'undefined' && typeof w.SFX.bossAppear === 'function') w.SFX.bossAppear();
+  if (typeof w.placeBattleModels === 'function') w.placeBattleModels();
+  coopRefreshBattleHud();
+  coopApplyDownVisuals();
+  await coopWait(520);
+}
+
+/** しもべ撃破の見た目(通常の消滅演出)。報酬・図鑑・捕獲には触れない */
+async function coopRemoveMinionVisual(enemy: any): Promise<void> {
+  const s = coopSession;
+  const w = window as any;
+  const bs = coopBattleStateNow();
+  if (!s || !bs) return;
+  const idx = bs.enemies.indexOf(enemy);
+  if (idx === -1) return;
+  const tracked = bs.enemies[bs.targetIdx];
+  bs.enemies.splice(idx, 1);
+  const models = Array.isArray(w.enemyBattleModels) ? w.enemyBattleModels : null;
+  const model = models ? models[idx] : null;
+  if (models) models.splice(idx, 1);
+  const minionIdx = s.minionEnemies.indexOf(enemy);
+  if (minionIdx !== -1) {
+    s.minionEnemies.splice(minionIdx, 1);
+    s.minionEnemies.forEach((m, i) => { m.coopMinionIndex = i; });
+    if (s.displayState) s.displayState.minions.splice(minionIdx, 1);
+  }
+  const trackedIdx = tracked ? bs.enemies.indexOf(tracked) : -1;
+  bs.targetIdx = trackedIdx !== -1 ? trackedIdx : 0;
+  if (bs.targetIdx === 0) bs.isLockedOn = false;
+  coopLog('しもべを たおした！');
+  if (model && typeof w.triggerEnemyDefeatEffect === 'function') {
+    w.triggerEnemyDefeatEffect(model, () => {
+      try {
+        if (w.battleScene) w.battleScene.remove(model);
+        if (typeof w.disposeModel === 'function') w.disposeModel(model);
+      } catch (err) { /* noop */ }
+    });
+  }
+  coopRefreshBattleHud();
+  await coopWait(520);
 }
 
 function coopFinishBattle(): void {
   const s = coopSession;
   if (!s || !s.state) return;
   if (s.timer !== null) { window.clearInterval(s.timer); s.timer = null; }
-  const body = document.getElementById('coop-body');
-  if (!body) return;
-  body.textContent = '';
+  const w = window as any;
+  if (typeof w.setActionButtons === 'function') w.setActionButtons(false);
+  if (s.state.victory) {
+    const mesh = (s.bossEnemy && typeof w.enemyMeshFor === 'function') ? w.enemyMeshFor(s.bossEnemy) : null;
+    if (typeof w.spawnVictoryParticles === 'function') w.spawnVictoryParticles();
+    if (typeof w.triggerBattleFlash === 'function') w.triggerBattleFlash('#ffd700', 0.4);
+    if (mesh && typeof w.triggerEnemyDefeatEffect === 'function') {
+      w.triggerEnemyDefeatEffect(mesh, () => {
+        try {
+          if (w.battleScene) w.battleScene.remove(mesh);
+          if (typeof w.disposeModel === 'function') w.disposeModel(mesh);
+        } catch (err) { /* noop */ }
+      });
+    }
+    coopLog(`${s.state.bossName} をたおした！`);
+    window.setTimeout(() => {
+      if (!coopAlive()) return;
+      if (typeof w.showVictoryTeamPoseSequence === 'function') {
+        w.showVictoryTeamPoseSequence(() => coopShowResultPanel());
+      } else {
+        coopShowResultPanel();
+      }
+    }, 900);
+    return;
+  }
+  coopLog('みんな たおれてしまった…');
+  window.setTimeout(() => {
+    if (!coopAlive()) return;
+    coopShowResultPanel();
+  }, 1100);
+}
+
+function coopShowResultPanel(): void {
+  const s = coopSession;
+  const panel = document.getElementById('coop-result-panel');
+  if (!s || !s.state || !panel) return;
+  panel.textContent = '';
+  const card = document.createElement('div');
+  card.className = 'coop-result-card tag-panel';
   const h = document.createElement('h2');
   h.textContent = s.state.victory ? '勝利！' : '敗北…';
-  body.append(h);
+  card.append(h);
   if (s.state.victory) {
-    const rewards = coopGrantRewards(s.state.bossKey);
-    rewards.forEach((line) => body.append(coopP(line)));
+    if (!s.rewardsGranted) {
+      s.rewardsGranted = true;
+      const rewards = coopGrantRewards(s.state.bossKey);
+      rewards.forEach((line) => card.append(coopP(line)));
+      if (typeof (window as any).saveGame === 'function') (window as any).saveGame(false);
+    }
   } else {
-    body.append(coopP('ギミックへの対処を相談して、もう一度挑戦しよう。'));
+    card.append(coopP('ギミックへの対処を相談して、もう一度挑戦しよう。'));
   }
-  body.append(coopBtn('ロビーへ戻る', () => {
-    s.started = false;
-    s.state = null;
-    s.readyFighters = {};
-    if (s.solo) coopStartSolo();
+  const btnRow = document.createElement('div');
+  btnRow.className = 'coop-result-buttons';
+  const lobbyBtn = document.createElement('button');
+  lobbyBtn.type = 'button';
+  lobbyBtn.className = 'btn';
+  lobbyBtn.textContent = 'ロビーへ戻る';
+  lobbyBtn.addEventListener('click', () => {
+    coopExitBattleScreen();
+    if (typeof (window as any).openIslandOverlay === 'function') (window as any).openIslandOverlay();
+    if (!coopSession) return;
+    coopSession.started = false;
+    coopSession.state = null;
+    coopSession.readyFighters = {};
+    if (coopSession.solo) coopStartSolo();
     else coopRenderLobby();
-  }));
-  body.append(coopBtn('とじる', () => coopClose()));
-  if (typeof (window as any).saveGame === 'function') (window as any).saveGame(false);
+  });
+  const islandBtn = document.createElement('button');
+  islandBtn.type = 'button';
+  islandBtn.className = 'btn';
+  islandBtn.textContent = '島へ戻る';
+  islandBtn.addEventListener('click', () => {
+    coopExitBattleScreen();
+    if (typeof (window as any).openIslandOverlay === 'function') (window as any).openIslandOverlay();
+    coopClose();
+  });
+  btnRow.append(lobbyBtn, islandBtn);
+  card.append(btnRow);
+  panel.append(card);
+  panel.style.display = 'flex';
 }
+
+/** リタイア等で戦闘が外から終わったときの片付け(endBattle のフックから呼ばれる) */
+function coopAbandonBattle(): void {
+  const s = coopSession;
+  coopHideBattleChrome();
+  (window as any).coopBattleFighters = undefined;
+  (window as any).coopBattleActive = false;
+  if (!s) return;
+  if (s.timer !== null) { window.clearInterval(s.timer); s.timer = null; }
+  if (s.ws) {
+    try { s.ws.close(); } catch (err) { /* noop */ }
+  }
+  coopSession = null;
+  if (coopEl) coopEl.style.display = 'none';
+}
+(window as any).coopAbandonBattle = coopAbandonBattle;
 
 function coopGrantRewards(bossKey: string): string[] {
   const def = coopBossDef(bossKey);
@@ -1465,6 +2296,26 @@ function coopRecruitMini(miniName: string): boolean {
   return false;
 }
 
+/** テスト用: 戦闘画面なしで表示用Fighter/敵とセッション最小構成を作る */
+function coopSetupBattleDisplay(state: CoopBattleState, myId: string, hostId: string): void {
+  const members = Array.from(new Set([myId, hostId, ...state.fighters.map((f) => f.owner)]));
+  coopSession = {
+    ws: null, code: 'TEST00', myId, hostId, members,
+    format: 'party', difficulty: state.bossKey,
+    readyFighters: {}, displayNames: {},
+    state, myCommands: {}, collectedCommands: {}, submittedOwners: new Set(),
+    timer: null, deadline: 0, solo: false, started: true,
+    battleFighters: state.fighters.map((snap, i) => coopBuildBattleFighter(coopNormalizeSnapshot(snap, snap.owner), i)),
+    bossEnemy: coopBuildBossEnemy(state),
+    minionEnemies: [],
+    displayState: coopCloneState(state),
+    playing: false, needsRoundStart: false, pendingTurnStart: null,
+    rewardsGranted: false, exiting: false, submittedOwnersAll: new Set(),
+  };
+  (window as any).coopBattleFighters = coopSession.battleFighters;
+  (window as any).coopBattleActive = true;
+}
+
 (window as any).CoopBattle = {
   openLobby: coopOpenLobby,
   // テスト用
@@ -1473,4 +2324,15 @@ function coopRecruitMini(miniName: string): boolean {
   _telegraph: coopTelegraph,
   _snapshot: coopFighterSnapshot,
   _bosses: COOP_BOSSES,
+  _normalize: coopNormalizeSnapshot,
+  _budget: coopApplySnapshotBudget,
+  _validateCode: coopValidateRoomCode,
+  _generateCode: coopGenerateRoomCode,
+  _buildBattleFighter: coopBuildBattleFighter,
+  _buildBossEnemy: coopBuildBossEnemy,
+  _setupDisplay: coopSetupBattleDisplay,
+  _playEvents: coopPlayEvents,
+  _sync: coopSyncFromAuthority,
+  _cloneState: coopCloneState,
+  _session: () => coopSession,
 };

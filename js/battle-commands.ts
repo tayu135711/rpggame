@@ -18,6 +18,24 @@ function fighterCritChance(fighter: Fighter, skill?: SkillDef | null): number {
   const mealCrit = meal && typeof meal.critBonus === 'number' ? meal.critBonus : 0;
   return Math.min(0.9, buff + own + mealCrit);
 }
+/**
+ * 2026/12/08 追加(協力戦闘統合): 敵対象をホスト解決の targetRef へ変換する。
+ * ボス='boss'、しもべ='minion番号'。対象が無いときは 'boss'。
+ */
+function coopTargetRefForEnemy(enemy: BattleEnemy | null): string {
+  if (!enemy) return 'boss';
+  if ((enemy as any).isCoopMinion) return `minion${(enemy as any).coopMinionIndex ?? 0}`;
+  return 'boss';
+}
+
+/** 協力戦闘中だけ coopIntent を作る(通常戦闘では undefined で従来どおり) */
+function coopIntentFor(action: string, targetRef: string): { action: string; targetRef: string } | undefined {
+  if (typeof window.isCoopBattle === 'function' && window.isCoopBattle()) {
+    return { action, targetRef };
+  }
+  return undefined;
+}
+
 if (btnNormalAtk) {
   btnNormalAtk.addEventListener('click', () => {
     if (!battleState || btnNormalAtk.disabled || !activeFighter) return;
@@ -27,7 +45,9 @@ if (btnNormalAtk) {
     const fighter = activeFighter;
     // 2026/12/07 仕様変更: 対象はコマンドを選んだ時点でロックしていた敵に固定する
     const lockedTarget = snapshotCommandTarget();
-    queueAction(fighter, () => executeSingleAttack(fighter, null, lockedTarget));
+    queueAction(fighter, () => executeSingleAttack(fighter, null, lockedTarget), {
+      coopIntent: coopIntentFor('attack', coopTargetRefForEnemy(lockedTarget)),
+    });
   });
 }
 
@@ -69,6 +89,8 @@ let queuedAllOutWasLocked = false;
 
 function queueAllOut(special: boolean): boolean {
   if (!battleState || !btnAllOut || btnAllOut.disabled || !activeFighter) return false;
+  // 2026/12/08 追加(協力戦闘統合): 協力では総攻撃・栄養コンボは使えない(ボタンの無効化と二重に守る)
+  if (typeof window.isCoopBattle === 'function' && window.isCoopBattle()) return false;
 
   // 特殊必殺技: 押した瞬間のプランを確定させる(実行までのあいだに栄養パネルを触られても変わらない)
   let planSnapshot: any = null;
@@ -405,7 +427,10 @@ if (btnDefend) {
       window.advanceBattleTutorialStep('#btn-defend');
     }
     const fighter = activeFighter;
-    queueAction(fighter, () => executeDefend(fighter), { isDefend: true });
+    queueAction(fighter, () => executeDefend(fighter), {
+      isDefend: true,
+      coopIntent: coopIntentFor('guard', 'boss'),
+    });
   });
 }
 
@@ -489,6 +514,9 @@ window.getFighterSkillInfoForPvp = getFighterSkillInfoForPvp;
  *  既存の属性とくぎを使う小さい案にした。数値は一切新しくない。)
  */
 function getFighterSecondSkillInfo(fighter: Fighter): SkillDef | null {
+  // 2026/12/08 追加(協力戦闘統合): 協力の技はスナップショットの1技だけ。
+  // 第2のとくぎを選べてしまうとホスト解決と食い違うので出さない。
+  if ((fighter as any).isCoopFighter) return null;
   if (!fighter || !fighter.typeRef || !fighter.typeRef.bodySlam) return null;
   if (!fighter.element || !window.ELEMENT_SKILLS) return null;
   return window.ELEMENT_SKILLS[fighter.element] || null;
@@ -638,7 +666,9 @@ if (btnSkillUse) {
     skillPanelSkillOverride = null;
     // 2026/12/07 仕様変更: 敵対象のとくぎは、選んだ時点でロックしていた敵に固定する
     const lockedTarget = snapshotCommandTarget();
-    queueAction(fighter, () => executeSkillAttack(fighter, null, override || undefined, lockedTarget));
+    queueAction(fighter, () => executeSkillAttack(fighter, null, override || undefined, lockedTarget), {
+      coopIntent: coopIntentFor('skill', coopTargetRefForEnemy(lockedTarget)),
+    });
   });
 }
 
@@ -679,7 +709,11 @@ function openSkillTargetSelect(fighter: Fighter, skill: SkillDef, skillOverride?
       btn.addEventListener('click', () => {
         if (itemPanel) itemPanel.style.display = 'none';
         skillPanelSkillOverride = null;
-        queueAction(fighter, () => executeSkillAttack(fighter, candidates[Number((btn as HTMLElement).dataset.skillTarget)], skillOverride || undefined));
+        const chosen = candidates[Number((btn as HTMLElement).dataset.skillTarget)];
+        queueAction(fighter, () => executeSkillAttack(fighter, chosen, skillOverride || undefined), {
+          // 2026/12/08 追加(協力戦闘統合): 味方対象は ally番号 でホストへ渡す
+          coopIntent: coopIntentFor('skill', `ally${(chosen as any)?.coopIndex ?? 0}`),
+        });
       });
     });
   }

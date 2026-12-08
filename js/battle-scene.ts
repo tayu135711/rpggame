@@ -1667,6 +1667,12 @@ function getEnemyLayout(count: number): { x: number; z: number }[] {
  * 遭遇時に一緒に出す敵グループを作る。ボスは単体のまま。
  */
 function buildEncounterGroup(seedEnemy: BattleEnemy): BattleEnemy[] {
+  // 2026/12/08 追加(協力戦闘統合): 協力ボスは coopParty(ボス単体)で出す。
+  // しもべは再生中に召喚手順(enemies.push→placeBattleModels)で足すため、
+  // ここではボスだけを返す。isBoss の単体返しより先に判定する。
+  if (Array.isArray((seedEnemy as any).coopParty) && (seedEnemy as any).coopParty.length > 0) {
+    return (seedEnemy as any).coopParty;
+  }
   if (seedEnemy.isBoss) return [seedEnemy];
   // 2026/12/03 追加(df): 迷宮のトレーナー戦は、指定したパーティ(違う種類の敵)で出す。
   // trainerParty は型の配列(先頭が seedEnemy.type と同じ)。勝利フラグ類は全員に付ける

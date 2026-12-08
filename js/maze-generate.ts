@@ -3343,12 +3343,12 @@ function openChest(chest: MazeChest): void {
       popupEntries.push({
         type: 'coin',
         icon: '🪙',
-        name: `ゴールド +${gotCoins}`,
+        name: `コイン +${gotCoins}`,
         badgeClass: 'badge-coin',
-        subText: `所持コイン: ${window.coins} G`
+        subText: `所持コイン: ${window.coins}`
       });
       showcaseIcon = '🪙';
-      showcaseName = `ゴールド +${gotCoins}`;
+      showcaseName = `コイン +${gotCoins}`;
       showcaseIconHtml = '<span class="icon-coin"></span>';
     };
 
@@ -3632,7 +3632,7 @@ function openChest(chest: MazeChest): void {
       if (gotCoins > 0) {
         chestDialogueLines.push({
           name: '宝箱',
-          text: `ゴールド +${gotCoins} を手に入れた！\n(所持コイン: ${window.coins} G)`
+          text: `コイン +${gotCoins} を手に入れた！\n(所持コイン: ${window.coins})`
         });
       }
       if (gotConsumableDef) {

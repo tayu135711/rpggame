@@ -1,0 +1,53 @@
+name: Dependabot auto-merge
+
+# Dependabot の小さい更新（パッチ・マイナー）で CI が緑のものだけ自動マージする。
+# メジャー更新とグループ更新は対象外（人が見る）。
+on:
+  schedule:
+    - cron: "30 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write
+
+jobs:
+  automerge:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Merge green patch/minor dependabot PRs
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -uo pipefail
+          merged=0
+          prs=$(gh pr list --author "app/dependabot" --state open --json number,title --jq '.[] | "\(.number)\t\(.title)"')
+          if [ -z "$prs" ]; then echo "no dependabot PRs"; exit 0; fi
+          while IFS=$'\t' read -r num title; do
+            echo "PR #$num: $title"
+            # グループ更新は対象外
+            if echo "$title" | grep -qi "group"; then echo "  skip: group update"; continue; fi
+            from=$(echo "$title" | sed -nE 's/.* from v?([0-9]+)\..*/\1/p')
+            to=$(echo "$title" | sed -nE 's/.* to v?([0-9]+)\..*/\1/p')
+            if [ -z "$from" ] || [ -z "$to" ]; then echo "  skip: cannot parse versions"; continue; fi
+            if [ "$from" != "$to" ]; then echo "  skip: major update $from -> $to"; continue; fi
+            if ! gh pr checks "$num" >/dev/null 2>&1; then echo "  skip: checks not all green"; continue; fi
+            if gh pr merge "$num" --merge --delete-branch; then
+              echo "  merged"
+              merged=$((merged+1))
+            else
+              echo "  merge failed"
+            fi
+          done <<< "$prs"
+          echo "merged_count=$merged" >> "$GITHUB_OUTPUT"
+          echo "MERGED=$merged" >> "$GITHUB_ENV"
+      - name: Dispatch deploy after merge
+        if: env.MERGED != '0' && env.MERGED != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          # GITHUB_TOKEN によるマージは push ワークフローを起動しないため、公開を明示的に起動する
+          gh workflow run deploy-pages.yml --ref main || echo "no deploy workflow to dispatch"

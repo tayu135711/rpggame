@@ -15279,7 +15279,7 @@ body.field-ui-blocked #hud {
   display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; justify-content: center;
   max-width: min(94vw, 880px); padding: 4px 8px;
   background: rgba(20,15,20,0.82); border: 2px solid rgba(255,255,255,0.18);
-  border-radius: 8px; color: #fff; font-size: var(--fs-xs); line-height: 1.4;
+  border-radius: 8px; color: var(--white); font-size: var(--fs-xs); line-height: 1.4;
   pointer-events: none;
 }
 .coop-info-chip { display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px; border: 1px solid rgba(255,255,255,0.25); border-radius: 999px; white-space: nowrap; }
@@ -15289,13 +15289,13 @@ body.field-ui-blocked #hud {
 .coop-info-chip.element-dark { border-color: var(--purple); }
 .coop-info-chip.element-light { border-color: var(--gold); }
 .coop-weak-chip { font-weight: 700; }
-.coop-charge-chip { color: #ffb3a0; border-color: var(--red); font-weight: 700; }
-.coop-phase2-chip { color: #e6ccff; border-color: var(--purple); font-weight: 700; }
+.coop-charge-chip { color: color-mix(in srgb, var(--red) 50%, var(--white)); border-color: var(--red); font-weight: 700; }
+.coop-phase2-chip { color: color-mix(in srgb, var(--purple) 45%, var(--white)); border-color: var(--purple); font-weight: 700; }
 .coop-shield-gauge { display: inline-block; width: 64px; height: 8px; background: rgba(255,255,255,0.18); border-radius: 4px; overflow: hidden; vertical-align: middle; }
 .coop-shield-fill { display: block; height: 100%; background: var(--blue); transition: width .4s; }
 .coop-info-members { display: inline-flex; flex-wrap: wrap; gap: 2px 8px; }
 .coop-member-status { opacity: 0.85; white-space: nowrap; }
-.coop-member-status.done { color: #9fe8a8; opacity: 1; }
+.coop-member-status.done { color: color-mix(in srgb, var(--green) 55%, var(--white)); opacity: 1; }
 .coop-info-timer { font-weight: 700; min-width: 64px; text-align: right; }
 .coop-stamp-bar {
   position: absolute; right: 8px; bottom: 8px;
@@ -15323,7 +15323,7 @@ body.field-ui-blocked #hud {
 .coop-disconnected-title { margin: 0 0 6px; font-size: var(--fs-md); font-weight: 950; color: var(--plum); }
 .coop-result-buttons { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 12px; }
 @media (orientation: landscape) and (max-height: 520px) {
-  .coop-info-bar { top: 2px; font-size: 11px; padding: 2px 6px; max-width: 96vw; }
+  .coop-info-bar { top: 2px; font-size: var(--fs-xs); padding: 2px 6px; max-width: 96vw; }
   .coop-stamp-bar { max-width: 58vw; bottom: 4px; right: 4px; }
   .coop-stamp-btn { padding: 2px 6px; }
   .coop-stamp-bubble { bottom: 40px; font-size: var(--fs-xs); }
@@ -15639,7 +15639,7 @@ body.field-ui-blocked #hud {
 .feedback-send-btn { align-self: flex-start; background: var(--plum); box-shadow: 0 0 0 3px var(--gold), 3px 3px 0 var(--ink); }
 .feedback-send-btn:disabled { opacity: .6; }
 .feedback-result { font-size: var(--fs-sm); font-weight: 900; margin: 0; min-height: 1.4em; }
-.feedback-result.success { color: var(--green, #2e7d32); }
+.feedback-result.success { color: var(--green); }
 .feedback-result.error { color: var(--red); }
 
 /* アリーナ/協力のロック表示(ステージ5未解放) */
@@ -15654,8 +15654,8 @@ body.field-ui-blocked #hud {
 .arena-ranking-mine { font-size: var(--fs-sm); font-weight: 950; color: var(--plum); margin: 0 0 8px; }
 .arena-ranking-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: 46dvh; overflow-y: auto; }
 .arena-ranking-row.rank-1 { border-color: var(--gold); box-shadow: 0 0 0 2px var(--gold), 2px 2px 0 var(--ink); }
-.arena-ranking-row.rank-2 { border-color: #9aa5b1; }
-.arena-ranking-row.rank-3 { border-color: #c98a4b; }
+.arena-ranking-row.rank-2 { border-color: color-mix(in srgb, var(--ink) 42%, var(--white)); }
+.arena-ranking-row.rank-3 { border-color: color-mix(in srgb, var(--gold) 62%, var(--ink)); }
 .arena-ranking-you {
   flex: 0 0 auto; font-size: var(--fs-xs); font-weight: 900; color: var(--white);
   background: var(--plum); border: 1.5px solid var(--ink); border-radius: 999px; padding: 1px 8px;
@@ -15704,7 +15704,7 @@ body.field-ui-blocked #hud {
 }
 .title-icon-btn:active { transform: translateX(-1px); }
 .title-icon-mark { font-size: 20px; line-height: 1.1; display: flex; align-items: center; justify-content: center; min-height: 22px; }
-.title-icon-label { font-size: 10.5px; font-weight: 900; letter-spacing: .08em; white-space: nowrap; text-shadow: 0 1px 4px rgba(0,20,30,.7); }
+.title-icon-label { font-size: var(--fs-xs); font-weight: 900; letter-spacing: .08em; white-space: nowrap; text-shadow: 0 1px 4px rgba(0,20,30,.7); }
 .title-icon-badge {
   position: absolute; top: -5px; right: -5px; width: 12px; height: 12px;
   border-radius: 50%; background: var(--red); border: 2px solid var(--ink);
@@ -15728,14 +15728,14 @@ body.field-ui-blocked #hud {
 @media (orientation: landscape) and (max-height: 600px) and (min-width: 701px) {
   #title-menu { bottom: max(46px, calc(env(safe-area-inset-bottom) + 42px)); }
   #title-screen .title-btn.title-btn-primary { min-height: 48px; }
-  #title-screen .title-btn.title-btn-sub { min-height: 36px; }
+  #title-screen .title-btn.title-btn-sub { min-height: 40px; }
 }
 @media (max-width: 900px), (orientation: landscape) and (max-height: 540px) {
   #title-icon-rail { gap: 6px; top: max(10px, env(safe-area-inset-top)); right: max(10px, env(safe-area-inset-right)); }
   .title-icon-btn { min-width: 50px; padding: 4px 4px 3px; border-radius: 10px; }
   .title-icon-mark { font-size: 17px; min-height: 19px; }
   .title-icon-mark svg { width: 18px; height: 18px; }
-  .title-icon-label { font-size: 9.5px; }
+  .title-icon-label { font-size: var(--fs-xs); }
   #btn-mute-toggle { bottom: max(44px, calc(env(safe-area-inset-bottom) + 40px)); right: max(12px, env(safe-area-inset-right)); }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -15765,7 +15765,7 @@ body.field-ui-blocked #hud {
   border: 2px solid rgba(255,255,255,0.18);
   border-radius: 10px;
 }
-.coop-stamp-btn { min-height: 36px; padding: 4px 10px; }
+.coop-stamp-btn { min-height: 40px; padding: 4px 10px; }
 .coop-stamp-btn:focus-visible,
 .coop-boss-card:focus-visible,
 .coop-fighter-card:focus-visible,
@@ -15780,7 +15780,7 @@ body.field-ui-blocked #hud {
 
 /* 島メニューのロック表示: 説明文が長くカードが伸びるため小さく詰める */
 #island-menu-dropdown-panel .menu-btn-locked .menu-btn-desc {
-  font-size: 11px; line-height: 1.35;
+  font-size: var(--fs-xs); line-height: 1.35;
 }
 
 /* アリーナ: PC広画面では編成カードを4列にし、ランキング順位の文字色を読みやすく */
@@ -15798,11 +15798,11 @@ body.field-ui-blocked #hud {
   .arena-vs-mark { padding: 6px 10px; font-size: var(--fs-lg); }
   .coop-entry-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .coop-lobby-grid { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 6px 12px; }
-  .coop-info-bar { font-size: 11px; max-width: 96vw; }
+  .coop-info-bar { font-size: var(--fs-xs); max-width: 96vw; }
   .coop-info-chip { padding: 0 5px; }
   .coop-shield-gauge { width: 44px; }
-  .coop-member-status { font-size: 10px; }
+  .coop-member-status { font-size: var(--fs-xs); }
   /* スタンプバーは1行スクロールにして、左上の行動順リストと重ならない高さに収める */
-  .coop-stamp-bar { flex-wrap: nowrap; overflow-x: auto; max-width: min(56vw, 340px); bottom: 4px; left: 4px; padding: 4px; z-index: 46; }
-  .coop-stamp-btn { min-height: 32px; padding: 2px 8px; flex: 0 0 auto; }
+  .coop-stamp-bar { flex-wrap: nowrap; overflow-x: auto; max-width: min(46vw, 330px); bottom: 4px; left: 162px; padding: 4px; z-index: 46; }
+  .coop-stamp-btn { min-height: 40px; padding: 2px 8px; flex: 0 0 auto; }
 }

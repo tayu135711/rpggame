@@ -20,27 +20,69 @@
 | audio/se/confirm2.mp3 | Interface Sounds 1.0 | confirmation_002.ogg | セーブ完了音 |
 | audio/se/back.mp3 | Interface Sounds 1.0 | back_001.ogg | キャンセル・戻る音 |
 | audio/se/denied.mp3 | Interface Sounds 1.0 | error_003.ogg | 押せないボタン・選べない項目の禁止音 |
-| audio/se/swing1.mp3 | RPG Audio | drawKnife1.ogg | 通常攻撃の振り音 |
-| audio/se/swing2.mp3 | RPG Audio | drawKnife2.ogg | 突き技の振り音 |
-| audio/se/swing3.mp3 | RPG Audio | drawKnife3.ogg | 重い一撃（スマッシュ等）の振り音 |
-| audio/se/slash1.mp3 | RPG Audio | knifeSlice.ogg | 炎属性技の質感 |
-| audio/se/slash2.mp3 | RPG Audio | knifeSlice2.ogg | 会心の一撃の斬撃音 |
-| audio/se/chop.mp3 | RPG Audio | chop.ogg | 重い命中音・大きな一撃 |
-| audio/se/clang1.mp3 | RPG Audio | metalPot1.ogg | 会心の一撃の打撃音 |
-| audio/se/clang2.mp3 | RPG Audio | metalPot2.ogg | 中くらいの命中音 |
-| audio/se/latch.mp3 | RPG Audio | metalLatch.ogg | ぼうぎょ音・宝箱を開ける音 |
+| audio/se/latch.mp3 | RPG Audio | metalLatch.ogg | 宝箱を開ける音 |
 | audio/se/metal_click.mp3 | RPG Audio | metalClick.ogg | 捕獲のお弁当箱がゆれる音 |
-| audio/se/soft_hit.mp3 | RPG Audio | cloth1.ogg | 軽い命中音 |
 | audio/se/coins1.mp3 | RPG Audio | handleCoins.ogg | コイン取得・宝箱の中身 |
 | audio/se/coins2.mp3 | RPG Audio | handleCoins2.ogg | 金の宝箱 |
 | audio/se/pickup.mp3 | RPG Audio | handleSmallLeather.ogg | アイテムを拾う音 |
 | audio/se/drop.mp3 | RPG Audio | dropLeather.ogg | 敵を倒したときの落下音 |
-| audio/se/page.mp3 | RPG Audio | bookFlip1.ogg | 自然属性技の質感 |
 | audio/se/creak.mp3 | RPG Audio | creak1.ogg | 闇属性技の質感 |
 | audio/se/pluck1.mp3 | Interface Sounds 1.0 | pluck_001.ogg | 回復音 |
 | audio/se/pluck2.mp3 | Interface Sounds 1.0 | pluck_002.ogg | 光属性技の質感 |
 | audio/se/glass.mp3 | Interface Sounds 1.0 | glass_003.ogg | 水属性技の質感 |
 | audio/se/step0.mp3〜step9.mp3 | RPG Audio | footstep00.ogg〜footstep09.ogg | 足音（ランダム再生） |
+
+※ 戦闘用の Kenney 音（抜刀・斬撃・打撃・布の命中・ページめくり）は、効果音ラボ分への差し替えに伴い同日削除した。
+
+## 効果音ラボの効果音・声素材
+
+- 著者: 効果音ラボ（https://soundeffect-lab.info/）。著作権は効果音ラボに帰属（声素材は声優から譲渡済み）。
+- 規約（公式FAQで確認済み、2026-12-08）: 商用利用無料、報告・クレジット表記不要。アプリに操作音として組み込むのは再配布に当たらず、音源ファイルむき出しでも可（GitHub公開も可。「できれば隠す措置を」とのお願いあり）。改変（ピッチ変更・カット・音量変更等）は可。改変した音源そのものの配布・販売は禁止。禁止事項: 効果音集アプリ、音源の販売・配布、効果音だけを流す動画、紹介目的の動画。
+- 元素材の保管場所: `~/workspace/se-intake/soundeffect-lab-battle/` と `~/workspace/se-intake/soundeffect-lab-voice/`（リポジトリには入れない）。
+- 加工内容: 無音部分のトリム、長い音は冒頭部分だけを切り出し（汽笛2.6秒、衝突2.2秒、回復魔法2.2秒、食べる1.8秒、居合抜き1.6秒、治療1.6秒、連続素振り1.8秒、鳥の環境音8秒）、音量を約 −16 LUFS に統一、mp3（128kbps）へ変換。そのうえで、BGMと同じ XOR エンコード（鍵 `kuutabi-sail-bgm`）をかけた `.bin` 形式で同梱し、再生時に復号する（「できれば隠す措置を」への対応）。
+
+### 使用した音の一覧
+
+| ゲーム内ファイル | 元ファイル名 | 使いどころ |
+|---|---|---|
+| audio/se/katana_swing.bin | 刀の素振り1.mp3 | 通常攻撃の振り音・炎属性技の質感 |
+| audio/se/iai.bin | 居合抜き1.mp3 | 突き技の振り音・会心の一撃 |
+| audio/se/katana_multi.bin | 刀の連続素振り.mp3 | 重い一撃（スマッシュ等）の振り音 |
+| audio/se/punch_light1.bin / punch_light2.bin | 軽いパンチ1.mp3 / 軽いパンチ2.mp3 | 軽い命中音（2種を回す） |
+| audio/se/punch_heavy2.bin | 重いパンチ2.mp3 | 中くらいの命中音 |
+| audio/se/punch_heavy1.bin / punch_heavy3.bin | 重いパンチ1.mp3 / 重いパンチ3.mp3 | 重い命中音・大きな一撃・会心 |
+| audio/se/punch_robot.bin | ロボットを殴る1.mp3 | 予備（金属質の敵向け、未割り当て） |
+| audio/se/shield.bin | 盾で防御.mp3 | ぼうぎょ音 |
+| audio/se/heal_magic.bin | 回復魔法2.mp3 | 回復音 |
+| audio/se/gauge_heal.bin | ゲージ回復1.mp3 | MP回復音 |
+| audio/se/cure.bin | ステータス治療2.mp3 | ふっかつのくすり・島の全回復 |
+| audio/se/eat.bin | お菓子を食べる1.mp3 | 食べる音 |
+| audio/se/ship_whistle.bin | 大型船の汽笛1.mp3 | 出航の汽笛 |
+| audio/se/ship_crash.bin | 船が岩に衝突.mp3 | 敵船との接触音 |
+| audio/se/warp.bin | ワープ.mp3 | ワープ音 |
+| audio/se/flee.bin | ピューンと逃げる.mp3 | 逃走の試みの音 |
+| audio/se/fall.bin | バタンと倒れる.mp3 | 敵を倒したときの落下音 |
+| audio/se/paper.bin | 紙を広げる1.mp3 | 海図を開く音・自然属性技の質感 |
+| audio/se/collapse.bin | 建物が少し崩れる1.mp3 | 最終ボス撃破の崩れる音 |
+| audio/se/birds_morning.bin | スズメが鳴く朝.mp3 | 島の朝の環境音 |
+| audio/se/crow_evening.bin | カラスが鳴く夕方.mp3 | 島の夕方〜夜の環境音 |
+| audio/se/v_summon.bin | 「出でよ、我がしもべよ！」.mp3 | のこりび菌王の召喚（ユーザー指定） |
+| audio/se/v_cook_taunt.bin | 「どう料理してやろうかのう」.mp3 | 菌王・第2形態のセリフ（文字も合わせた） |
+| audio/se/v_oldman_taunt.bin | 「年寄りだと甘く見たな？」.mp3 | 菌王・最終形態のセリフ（文字も合わせた） |
+| audio/se/v_troublesome.bin | 「こいつは厄介そうじゃな」.mp3 | 菌王がHP半分を切ったとき |
+| audio/se/v_oldman_defeat.bin | 「不覚をとったわい…」.mp3 | 菌王の敗北（文字も合わせた） |
+| audio/se/v_villain.bin | 「ヒッヒッヒ、死ぬがよい！」.mp3 | カビカビ船長の登場・総動員 |
+| audio/se/v_dodge.bin | 「よけてみせい！」.mp3 | ボスの必殺技のため中 |
+| audio/se/v_defeat.bin | 「負けました…」.mp3 | トレーナーの敗北 |
+| audio/se/v_trainer_win.bin | 「まだまだ、未熟ということか…」.mp3 | トレーナーに負けたとき |
+| audio/se/v_boss_defeat.bin | 「くっ、こんなはずでは……」.mp3 | ボスの敗北（汎用） |
+| audio/se/v_frustrated.bin | 「きーー！くやしーーー！」.mp3 | バースデーケーキ王の敗北 |
+| audio/se/v_lady_defeat.bin | 「私もまだまだね…」.mp3 | マロンライダーの敗北 |
+| audio/se/v_pirate_defeat.bin | 「ちくしょー、覚えてろよぉ！」.mp3 | カビカビ船長の敗北 |
+| audio/se/v_greet_boy.bin / v_greet_boy2.bin | 「よろしく頼むぞ」.mp3 / 「よろしく頼む」.mp3 | トレーナー戦の開始あいさつ（男の子） |
+| audio/se/v_greet_girl.bin / v_greet_girl2.bin | 「よろしくお願いしますわ」.mp3 / 「よろしくお願いね」.mp3 | トレーナー戦の開始あいさつ（女の子） |
+
+未使用の素材（元素材は保管済み）: 回復魔法3、ゲージ回復2、お菓子を食べる2、紙を広げる2、大型船の面舵、海に浮かぶ船、電車のクラクション、声素材の残り（「まだまだ！」「よろしく」系の一部など）。
 
 ## 合成音について
 
@@ -49,4 +91,4 @@ Web Audio でその場で合成する自作の音であり、外部素材は使�
 
 ## 今後の追加予定
 
-- 戦闘時の特技・攻撃用の効果音素材（ユーザーから追加で受け取る予定）。届いたらこの台帳に追記して組み込む。
+- 新しい効果音素材が届いたら、この台帳に追記して組み込む。

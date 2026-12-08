@@ -1487,6 +1487,12 @@ function showTrainerBattleIntro(enemy: any): void {
   void el.offsetWidth; // reflow でアニメーションを再スタートさせる
   el.classList.add('show');
   if (typeof window.SFX !== 'undefined' && typeof window.SFX.fanfare === 'function') window.SFX.fanfare();
+  // 2026/12/08 追加(音): トレーナーのあいさつの声 (性別で2種を回す、効果音ラボ声素材)
+  if (typeof window.SFX !== 'undefined' && typeof window.SFX.voice === 'function') {
+    const girl = !!(enemy && enemy.trainerGender === 'girl');
+    const alt = ((enemy && enemy.trainerKey) || '').length % 2 === 1;
+    window.SFX.voice(girl ? (alt ? 'vGreetGirl2' : 'vGreetGirl') : (alt ? 'vGreetBoy2' : 'vGreetBoy'));
+  }
   trainerIntroTimers.push(setTimeout(() => {
     if (gen === trainerIntroGeneration) dismissTrainerBattleIntro();
   }, TRAINER_INTRO_SHOW_MS));
@@ -3303,6 +3309,8 @@ async function performBossSummonAlly(e: BattleEnemy): Promise<void> {
     if (typeof window.setSkillCameraStyle === 'function') window.setSkillCameraStyle('wide');
   }
   log(`<span style="color:var(--dark);">${e.type.name}の 「${e.type.summonMoveName || 'てかを よぶ'}」！</span>`);
+  // 2026/12/08 追加(音): のこりび菌王の召喚は声「出でよ、我がしもべよ！」(ユーザー指定)
+  if ((e as any).enemyTypeIdx === 54 && typeof window.SFX !== 'undefined' && typeof window.SFX.voice === 'function') window.SFX.voice('vSummon');
   if (typeof window.showSkillBanner === 'function') window.showSkillBanner(e.type.summonMoveName || 'てかを よぶ', bossElement);
   if (typeof window.triggerAttackMotion === 'function') window.triggerAttackMotion(mesh, { x: 0, z: 1 }, 'roll', { element: bossElement });
   const summonMotionMs = (typeof window.getAttackMotionDuration === 'function') ? window.getAttackMotionDuration('roll', true) : 1150;
@@ -3360,6 +3368,8 @@ async function performCaptainSummonWave(e: BattleEnemy): Promise<void> {
   if (typeof window.showBossSpeech === 'function') window.showBossSpeech(e, 'skill', 1, 2400);
   if (typeof window.triggerAttackMotion === 'function') window.triggerAttackMotion(mesh, { x: 0, z: 1 }, 'roll', { element: bossElement });
   if (typeof window.SFX !== 'undefined' && typeof window.SFX.bossRoar === 'function') window.SFX.bossRoar();
+  // 2026/12/08 追加(音): 船長の総動員は悪役の笑い声「ヒッヒッヒ、死ぬがよい！」
+  if (typeof window.SFX !== 'undefined' && typeof window.SFX.voice === 'function') window.SFX.voice('vVillain');
   await wait(1100); // 台詞を読ませる間
   if (!battleState) return;
 
@@ -3574,6 +3584,8 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
   // 2026/12/03(第14弾 di): ためを大きく分かりやすくした。大きさ 1.08→1.20 倍、体が細かく震える、
   // 足元に属性色の光の輪が脈打つ。どれも見た目だけのもので、技の数値は変えていない。
   if (typeof window.SFX !== 'undefined' && typeof window.SFX.chargeUp === 'function') window.SFX.chargeUp();
+  // 2026/12/08 追加(音): ボスのため中に声「よけてみせい！」(効果音ラボ声素材)
+  if (typeof window.SFX !== 'undefined' && typeof window.SFX.voice === 'function') window.SFX.voice('vDodge');
   if (typeof window.spawnSkillChargeEffect === 'function') window.spawnSkillChargeEffect(mesh, bossElement2);
   if (typeof window.spawnBossChargeGlow === 'function') window.spawnBossChargeGlow(mesh, bossElement2);
   if (mesh) {
@@ -3955,6 +3967,13 @@ function finishRoundBookkeeping(): void {
     } else if (typeof window.SFX !== 'undefined' && typeof window.SFX.wipe === 'function') {
       window.SFX.wipe();
     }
+    // 2026/12/08 追加(音): トレーナーに負けたときはトレーナーの声「まだまだ、未熟ということか…」
+    try {
+      const foes: any[] = (battleState && Array.isArray((battleState as any).enemies)) ? (battleState as any).enemies : [];
+      if (foes.some((en: any) => en && en.isTrainerBattle) && typeof window.SFX !== 'undefined' && typeof window.SFX.voice === 'function') {
+        window.SFX.voice('vTrainerWin');
+      }
+    } catch (err) { /* 声は失敗しても無視 */ }
     const penaltyRatio = typeof window.WIPE_PENALTY_COIN_RATIO === 'number' ? window.WIPE_PENALTY_COIN_RATIO : 0.2;
     const currentCoins = typeof window.coins === 'number' ? window.coins : 0;
     const lostCoins = Math.min(currentCoins, Math.round(currentCoins * penaltyRatio));

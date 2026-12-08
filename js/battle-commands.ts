@@ -2145,6 +2145,8 @@ window.runMukimukiChallengeVictory = runMukimukiChallengeVictory;
  * フラグは storyFlags に残す(defeatedTrainer_<stage>_<floor>)。敗北・逃走では立たない。
  */
 function runTrainerVictory(e: any): void {
+  // 2026/12/08 追加(音): トレーナーの敗北の声「負けました…」(効果音ラボ声素材)
+  if (typeof window.SFX !== 'undefined' && typeof window.SFX.voice === 'function') window.SFX.voice('vDefeat');
   const key = (e as any).trainerKey || '';
   const stageNo = currentStageNo ?? 1;
   const flags: any = (typeof window.storyFlags !== 'undefined') ? window.storyFlags
@@ -2498,6 +2500,15 @@ function handleEnemyDefeated(e: BattleEnemy): void {
   if (typeof recordFaintedEnemy === 'function') recordFaintedEnemy(e);
   const allDefeated = removeEnemyFromBattle(e);
   if (!allDefeated) return;
+  // 2026/12/08 追加(音): ボス撃破の声 (効果音ラボ声素材)。菌王は崩れる音も重ねる
+  if (e.isBoss && typeof window.SFX !== 'undefined' && typeof window.SFX.voice === 'function') {
+    const tIdx = (e as any).enemyTypeIdx;
+    if (tIdx === 54) { window.SFX.voice('vOldmanDefeat'); if (typeof window.SFX.collapse === 'function') window.SFX.collapse(); }
+    else if (tIdx === 1) window.SFX.voice('vFrustrated');
+    else if (tIdx === 41) window.SFX.voice('vLadyDefeat');
+    else if (tIdx === 59) window.SFX.voice('vPirateDefeat');
+    else window.SFX.voice('vBossDefeat');
+  }
   // 2026/12/02 追加(技ログ): 勝敗を控える。ボスならボス撃破ターンも控える。OFFなら何もしない。
   if (typeof window !== 'undefined' && typeof window.skillLogSetOutcome === 'function') window.skillLogSetOutcome('win', e.isBoss);
   if (typeof window.SFX !== 'undefined' && typeof window.SFX.victory === 'function') window.SFX.victory();
@@ -2997,6 +3008,8 @@ async function performReviveHeal(target: Fighter, tier: ReviveTier = REVIVE_TIER
   updateAllyHpList();
 
   if (typeof window.SFX !== 'undefined' && typeof window.SFX.levelUp === 'function') window.SFX.levelUp();
+  // 2026/12/08 追加(音): ふっかつのくすりはステータス治療の音を重ねる (効果音ラボ)
+  if (typeof window.SFX !== 'undefined' && typeof window.SFX.cure === 'function') window.SFX.cure();
   await wait(600);
   battleActionVariant = 'default';
   battleCameraActionLocked = false;
@@ -3030,7 +3043,9 @@ async function performMpPotionHeal(target: Fighter, actor: Fighter | null = null
   if (typeof window.showBattleResourceCallout === 'function') window.showBattleResourceCallout('MP 全回復！', `${target.name}　MP ${target.mp}/${target.maxMp}`, 'mp');
   updateAllyHpList();
   // 2026/12/02 追加(音): MPのくすりは今まで無音だった。回復音を鳴らす。
-  if (typeof window.SFX !== 'undefined' && typeof window.SFX.heal === 'function') window.SFX.heal();
+  // 2026/12/08 変更(音): MP回復は専用のゲージ回復音 (効果音ラボ) に分ける
+  if (typeof window.SFX !== 'undefined' && typeof window.SFX.mpHeal === 'function') window.SFX.mpHeal();
+  else if (typeof window.SFX !== 'undefined' && typeof window.SFX.heal === 'function') window.SFX.heal();
 
   await wait(500);
   battleActionVariant = 'default';

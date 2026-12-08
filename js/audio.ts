@@ -55,23 +55,54 @@ const SE_SAMPLE_PATHS: Record<string, string> = {
   confirm2: 'audio/se/confirm2.mp3',
   back: 'audio/se/back.mp3',
   denied: 'audio/se/denied.mp3',
-  swing1: 'audio/se/swing1.mp3',
-  swing2: 'audio/se/swing2.mp3',
-  swing3: 'audio/se/swing3.mp3',
-  slash1: 'audio/se/slash1.mp3',
-  slash2: 'audio/se/slash2.mp3',
-  chop: 'audio/se/chop.mp3',
-  clang1: 'audio/se/clang1.mp3',
-  clang2: 'audio/se/clang2.mp3',
   latch: 'audio/se/latch.mp3',
   metalClick: 'audio/se/metal_click.mp3',
-  softHit: 'audio/se/soft_hit.mp3',
   coins1: 'audio/se/coins1.mp3',
   coins2: 'audio/se/coins2.mp3',
   pickup: 'audio/se/pickup.mp3',
   drop: 'audio/se/drop.mp3',
-  page: 'audio/se/page.mp3',
   creak: 'audio/se/creak.mp3',
+  // 効果音ラボ分 (2026/12/08、.binはXORエンコード済みmp3。台帳 docs/se-credits.md)
+  katanaSwing: 'audio/se/katana_swing.bin',
+  iai: 'audio/se/iai.bin',
+  katanaMulti: 'audio/se/katana_multi.bin',
+  punchLight1: 'audio/se/punch_light1.bin',
+  punchLight2: 'audio/se/punch_light2.bin',
+  punchHeavy1: 'audio/se/punch_heavy1.bin',
+  punchHeavy2: 'audio/se/punch_heavy2.bin',
+  punchHeavy3: 'audio/se/punch_heavy3.bin',
+  punchRobot: 'audio/se/punch_robot.bin',
+  shield: 'audio/se/shield.bin',
+  healMagic: 'audio/se/heal_magic.bin',
+  gaugeHeal: 'audio/se/gauge_heal.bin',
+  cure: 'audio/se/cure.bin',
+  eat: 'audio/se/eat.bin',
+  shipWhistle: 'audio/se/ship_whistle.bin',
+  shipCrash: 'audio/se/ship_crash.bin',
+  warpSe: 'audio/se/warp.bin',
+  fleeSe: 'audio/se/flee.bin',
+  fall: 'audio/se/fall.bin',
+  paper: 'audio/se/paper.bin',
+  collapse: 'audio/se/collapse.bin',
+  birdsMorning: 'audio/se/birds_morning.bin',
+  crowEvening: 'audio/se/crow_evening.bin',
+  vSummon: 'audio/se/v_summon.bin',
+  vOldmanTaunt: 'audio/se/v_oldman_taunt.bin',
+  vCookTaunt: 'audio/se/v_cook_taunt.bin',
+  vTroublesome: 'audio/se/v_troublesome.bin',
+  vOldmanDefeat: 'audio/se/v_oldman_defeat.bin',
+  vVillain: 'audio/se/v_villain.bin',
+  vDodge: 'audio/se/v_dodge.bin',
+  vDefeat: 'audio/se/v_defeat.bin',
+  vBossDefeat: 'audio/se/v_boss_defeat.bin',
+  vPirateDefeat: 'audio/se/v_pirate_defeat.bin',
+  vFrustrated: 'audio/se/v_frustrated.bin',
+  vLadyDefeat: 'audio/se/v_lady_defeat.bin',
+  vTrainerWin: 'audio/se/v_trainer_win.bin',
+  vGreetBoy: 'audio/se/v_greet_boy.bin',
+  vGreetBoy2: 'audio/se/v_greet_boy2.bin',
+  vGreetGirl: 'audio/se/v_greet_girl.bin',
+  vGreetGirl2: 'audio/se/v_greet_girl2.bin',
   pluck1: 'audio/se/pluck1.mp3',
   pluck2: 'audio/se/pluck2.mp3',
   glass: 'audio/se/glass.mp3',
@@ -90,7 +121,15 @@ function loadSeSample(name: string): void {
   if (!ctx || typeof fetch !== 'function') return;
   const p = fetch(path)
     .then(r => { if (!r.ok) throw new Error('se fetch ' + r.status); return r.arrayBuffer(); })
-    .then(buf => ctx.decodeAudioData(buf))
+    .then(buf => {
+      // 2026/12/08: 効果音ラボ分はBGMと同じXORエンコード(.bin)で同梱し、ここで復号する
+      if (path.endsWith('.bin')) {
+        const bytes = new Uint8Array(buf);
+        for (let i = 0; i < bytes.length; i++) bytes[i] = (bytes[i] ?? 0) ^ ENCODED_BGM_KEY.charCodeAt(i % ENCODED_BGM_KEY.length);
+        return ctx.decodeAudioData(bytes.buffer as ArrayBuffer);
+      }
+      return ctx.decodeAudioData(buf);
+    })
     .then(decoded => { seSampleBuffers.set(name, decoded); })
     .catch(() => { /* 読めなければ合成音フォールバックのまま */ })
     .finally(() => { seSampleLoading.delete(name); });
@@ -225,31 +264,31 @@ const SFX: Record<string, (...args: any[]) => void> = {
   // 軽い/中くらい/重いを聞き分けられるようにする。会心時は呼び出し側の
   // critHit()を優先し、通常hitを重ねない。
   // 引数なしの既存呼び出しと静的検査との互換性を保つ基本音。
-  hit() { if (!playSample('softHit', 0.5, 0.06)) beep(jitterFreq(150), 0.09, 'square', 0.22); },
+  hit() { if (!playSample(Math.random() < 0.5 ? 'punchLight1' : 'punchLight2', 0.55, 0.06)) beep(jitterFreq(150), 0.09, 'square', 0.22); },
   hitByDamage(damage: number = 0, critical: boolean = false) {
     if (critical) return;
     const tier = damage >= 24 ? 'heavy' : damage >= 11 ? 'medium' : 'light';
-    // 2026/12/08: 実音源へ差し替え (軽い=布の当たる音 / 中=金属の打撃 / 重い=斧の打ち込み)。
+    // 2026/12/08: 効果音ラボのパンチ音へ差し替え (軽い/中/重いの3段階、重いは2種を回す)。
     // 読み込めていない間は従来の合成音で鳴らす。
     if (tier === 'heavy') {
-      if (!playSample('chop', 0.7, 0.05)) {
+      if (!playSample(Math.random() < 0.5 ? 'punchHeavy1' : 'punchHeavy3', 0.7, 0.05)) {
         sweep(jitterFreq(310, 0.06), 105, 0.2, 'square', 0.3);
         noiseBurst(0.13, 1800, 500, 'lowpass', 0.12);
       }
     } else if (tier === 'medium') {
-      if (!playSample('clang2', 0.6, 0.06)) {
+      if (!playSample('punchHeavy2', 0.6, 0.06)) {
         sweep(jitterFreq(225, 0.07), 125, 0.15, 'square', 0.24);
         beep(jitterFreq(520, 0.06), 0.055, 'triangle', 0.1, 0.025);
       }
     } else {
-      if (!playSample('softHit', 0.5, 0.07)) {
+      if (!playSample(Math.random() < 0.5 ? 'punchLight1' : 'punchLight2', 0.5, 0.07)) {
         beep(jitterFreq(175, 0.09), 0.075, 'square', 0.2);
         beep(jitterFreq(350, 0.045), 0.04, 'triangle', 0.08, 0.025);
       }
     }
   },
-  hitBig()      { if (!playSample('chop', 0.75, 0.04)) sweep(jitterFreq(280, 0.05), jitterFreq(90, 0.1), 0.18, 'square', 0.28); },
-  defend()      { if (!playSample('latch', 0.5, 0.03)) beep(jitterFreq(220, 0.04), 0.1, 'triangle', 0.18); },
+  hitBig()      { if (!playSample('punchHeavy1', 0.8, 0.04)) sweep(jitterFreq(280, 0.05), jitterFreq(90, 0.1), 0.18, 'square', 0.28); },
+  defend()      { if (!playSample('shield', 0.6, 0.03)) beep(jitterFreq(220, 0.04), 0.1, 'triangle', 0.18); },
 
   // 2026/10/20 追加: 「アクション(攻撃・技)の効果音が出ていない」との指摘で調査。
   //   attack / critHit / pickup / select / warp は、呼び出す側(戦闘のカメラ・図鑑・迷路)には書いてあったのに、
@@ -257,22 +296,22 @@ const SFX: Record<string, (...args: any[]) => void> = {
   //   本体を足して鳴るようにした。あわせて、技の属性ごとの音(elementCast)と、魔法のフォーク用の音も追加。
   /** 攻撃の振り(風切り音)。type: 'thrust'=鋭い突き / 'smash'・'bodyslam'・'roll'=重い一撃 / それ以外=ふつうの振り */
   attack(type: string = 'normal') {
-    // 2026/12/08: 実音源の振り音へ差し替え (突き=鋭い抜刀音 / 重い一撃=低い抜刀音 / 通常=抜刀音)
+    // 2026/12/08: 効果音ラボの刀音へ差し替え (突き=居合抜き / 重い一撃=連続素振り / 通常=素振り)
     if (type === 'smash' || type === 'bodyslam' || type === 'roll') {
-      if (!playSample('swing3', 0.6, 0.04)) {
+      if (!playSample('katanaMulti', 0.6, 0.04)) {
         noiseBurst(0.2, 520, 150, 'lowpass', 0.2);
         sweep(jitterFreq(150, 0.06), 70, 0.17, 'triangle', 0.2);
       }
     } else if (type === 'thrust') {
-      if (!playSample('swing2', 0.55, 0.05)) noiseBurst(0.11, 3400, 900, 'bandpass', 0.14);
+      if (!playSample('iai', 0.6, 0.04)) noiseBurst(0.11, 3400, 900, 'bandpass', 0.14);
     } else {
-      if (!playSample('swing1', 0.55, 0.05)) noiseBurst(0.14, jitterFreq(2400, 0.08), 700, 'bandpass', 0.15);
+      if (!playSample('katanaSwing', 0.6, 0.05)) noiseBurst(0.14, jitterFreq(2400, 0.08), 700, 'bandpass', 0.15);
     }
   },
   /** 会心の一撃: 鋭い打撃音+高い金属音 */
   critHit() {
-    if (playSample('clang1', 0.65, 0.03)) {
-      playSample('slash2', 0.5, 0.04, 0.03);
+    if (playSample('iai', 0.65, 0.03)) {
+      playSample('punchHeavy1', 0.6, 0.04, 0.03);
       beep(1760, 0.14, 'triangle', 0.12, 0.09);
     } else {
       sweep(900, 180, 0.13, 'square', 0.26);
@@ -286,10 +325,10 @@ const SFX: Record<string, (...args: any[]) => void> = {
     // 2026/12/08: 属性ごとの質感を実音源で重ねる (炎=斬撃の風 / 水=ガラスのしぶき /
     // 自然=葉ずれ代わりのページめくり / 光=弦のはじき / 闇=低いきしみ)
     if (element === 'water') playSample('glass', 0.3);
-    else if (element === 'nature') playSample('page', 0.3);
+    else if (element === 'nature') playSample('paper', 0.3);
     else if (element === 'light') playSample('pluck2', 0.35);
     else if (element === 'dark') playSample('creak', 0.35);
-    else playSample('slash1', 0.25);
+    else playSample('katanaSwing', 0.25);
     if (element === 'water') {
       sweep(480, 900, 0.22, 'sine', 0.14);
       noiseBurst(0.3, 1600, 500, 'lowpass', 0.14);
@@ -325,11 +364,25 @@ const SFX: Record<string, (...args: any[]) => void> = {
   // 迷路・図鑑で呼ばれていたが本体が無かったもの
   pickup() { if (!playSample('pickup', 0.5, 0.04)) { beep(jitterFreq(880, 0.03), 0.06, 'triangle', 0.13); beep(jitterFreq(1175, 0.03), 0.09, 'triangle', 0.12, 0.05); } },
   select() { if (!playSample('select', 0.4)) beep(jitterFreq(520, 0.03), 0.06, 'triangle', 0.12); },
-  warp()   { sweep(300, 1400, 0.35, 'sine', 0.14); sweep(1400, 300, 0.3, 'triangle', 0.1, 0.3); },
+  warp()   { if (!playSample('warpSe', 0.55)) { sweep(300, 1400, 0.35, 'sine', 0.14); sweep(1400, 300, 0.3, 'triangle', 0.1, 0.3); } },
   // 2026/09/16 追加: 「足音が無い」との指摘を受けて追加。移動中に一定間隔で鳴らす、
   // ごく短く控えめな「コッ」という低めの音。毎回わずかにピッチを揺らして単調さを消す。
   footstep()    { if (!playSample('step' + Math.floor(Math.random() * 10), 0.3, 0.05)) beep(jitterFreq(110, 0.12), 0.045, 'square', 0.07); },
-  heal()        { playSample('pluck1', 0.45); [523, 659, 784].forEach((f, i) => beep(f, 0.14, 'sine', 0.12, i * 0.07)); },
+  heal()        { if (!playSample('healMagic', 0.5)) { playSample('pluck1', 0.45); [523, 659, 784].forEach((f, i) => beep(f, 0.14, 'sine', 0.12, i * 0.07)); } },
+  /** MP回復 (2026/12/08 追加、効果音ラボ「ゲージ回復」) */
+  mpHeal()      { if (!playSample('gaugeHeal', 0.5)) { playSample('pluck1', 0.4); beep(784, 0.12, 'sine', 0.1); beep(1047, 0.14, 'sine', 0.1, 0.07); } },
+  /** 状態治療・復活のくすり (2026/12/08 追加、効果音ラボ「ステータス治療」) */
+  cure()        { if (!playSample('cure', 0.5)) { playSample('pluck1', 0.4); [659, 784, 988].forEach((f, i) => beep(f, 0.12, 'sine', 0.1, i * 0.06)); } },
+  /** 船の出航 (2026/12/08 追加、効果音ラボ「大型船の汽笛」) */
+  shipWhistle() { if (!playSample('shipWhistle', 0.45)) { sweep(220, 330, 0.4, 'triangle', 0.12); } },
+  /** 敵船との接触 (2026/12/08 追加、効果音ラボ「船が岩に衝突」) */
+  shipCrash()   { if (!playSample('shipCrash', 0.6)) { noiseBurst(0.25, 900, 200, 'lowpass', 0.2); } },
+  /** 崩れる音 (最終ボス撃破など) */
+  collapse()    { if (!playSample('collapse', 0.5)) { noiseBurst(0.4, 600, 150, 'lowpass', 0.16); } },
+  /** 海図・図鑑を開く紙の音 */
+  page()        { if (!playSample('paper', 0.45, 0.03)) { noiseBurst(0.12, 3000, 1500, 'highpass', 0.08); } },
+  /** 敵・ボス・トレーナーの声 (2026/12/08 追加、効果音ラボ声素材。nameはSE_SAMPLE_PATHSのv〜) */
+  voice(name: string) { playSample(name, 0.85); },
 
   captureThrow(){ sweep(260, 700, 0.25, 'sine', 0.15); },
   // 2026-12-02 追加(お弁当箱の捕獲演出): 箱がゆれるたびの短い「カタッ」という音。
@@ -405,7 +458,7 @@ const SFX: Record<string, (...args: any[]) => void> = {
   },
   victory()     { [523, 659, 784, 1047, 1319].forEach((f, i) => beep(f, 0.16, 'square', 0.18, i * 0.1)); },
   wipe()        { [400, 340, 280, 220].forEach((f, i) => beep(f, 0.22, 'sawtooth', 0.18, i * 0.18)); },
-  flee()        { sweep(440, 900, 0.2, 'sine', 0.14); },
+  flee()        { if (!playSample('fleeSe', 0.5)) sweep(440, 900, 0.2, 'sine', 0.14); },
   fleeSuccess() {
     sweep(360, 980, 0.28, 'triangle', 0.16);
     [784, 1047, 1319].forEach((f, i) => beep(f, 0.12, 'triangle', 0.14, 0.08 + i * 0.08));
@@ -424,7 +477,8 @@ const SFX: Record<string, (...args: any[]) => void> = {
     [392, 494, 659, 784, 1047].forEach((f, i) => beep(f, i === 4 ? 0.32 : 0.11, 'triangle', 0.17, i * 0.065));
   },
   enemyDefeat() {
-    playSample('drop', 0.5, 0.04);
+    playSample('fall', 0.55, 0.04);
+    playSample('drop', 0.4, 0.04, 0.05);
     sweep(260, 90, 0.3, 'sawtooth', 0.16);
     beep(110, 0.2, 'sine', 0.13, 0.05);
   },
@@ -475,7 +529,8 @@ const SFX: Record<string, (...args: any[]) => void> = {
   },
 
   // 胃袋・食中毒システム (2026/08/01 追加)
-  eat()         { [260, 300, 260, 320].forEach((f, i) => beep(f, 0.07, 'triangle', 0.15, i * 0.09)); }, // もぐもぐ
+  // 2026/12/08 変更: 効果音ラボ「お菓子を食べる」へ差し替え (読み込めていない間は従来のもぐもぐ合成音)
+  eat()         { if (!playSample('eat', 0.55, 0.03)) [260, 300, 260, 320].forEach((f, i) => beep(f, 0.07, 'triangle', 0.15, i * 0.09)); },
   // 2026/10/13 追加: 釣りの効果音(島の釣り場)。水の音はノイズ、アタリ・ピチピチは短いビープで合成する。
   fishCast()    { noiseBurst(0.22, 1800, 5000, 'bandpass', 0.12); sweep(260, 700, 0.18, 'sine', 0.07); }, // ヒュッ(竿を振る)
   fishSplash(power: number = 1) { // ぽちゃん・ざぱっ(powerが大きいほど大きな水音)
@@ -617,7 +672,23 @@ window.playEncodedBgm = playEncodedBgm;
  * @param loop - ループ再生するか (既定true。ステージクリア曲など1回だけ鳴らす場合はfalseを渡す)
  * @param fadeMs - クロスフェードの長さ(ミリ秒)。0を渡すと従来通り即時切り替え。
  */
+// 2026/12/08 追加: 島の環境音 (朝=スズメ / 夕方〜夜=カラス)。島の曲に切り替わったとき、
+// 10分に1回まで、控えめな音量で一度だけ鳴らす (効果音ラボ素材)。
+let islandAmbienceAt = 0;
+function maybePlayIslandAmbience(src?: string): void {
+  try {
+    if (!src || typeof BGM_PATHS === 'undefined' || src !== BGM_PATHS.island) return;
+    const now = Date.now();
+    if (now - islandAmbienceAt < 10 * 60 * 1000) return;
+    const slot = (typeof window !== 'undefined' && typeof (window as any).getGameTimeSlot === 'function')
+      ? (window as any).getGameTimeSlot() : '';
+    if (slot === 'morning') { islandAmbienceAt = now; playSample('birdsMorning', 0.22); }
+    else if (slot === 'evening') { islandAmbienceAt = now; playSample('crowEvening', 0.2); }
+  } catch (e) { /* 環境音は失敗しても無視 */ }
+}
+
 function playBgm(src?: string, loop: boolean = true, fadeMs: number = 500): void {
+  maybePlayIslandAmbience(src);
   // .bin(エンコード済み音源)は復号してから鳴らす。呼び出し側は通常のパスと同じ扱いでよい。
   if (src && src.endsWith('.bin')) {
     playEncodedBgm(src, loop, fadeMs);

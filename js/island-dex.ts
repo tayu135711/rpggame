@@ -494,6 +494,8 @@ window.quickHealParty = function(): void {
   if (typeof SFX !== 'undefined') {
     if (typeof SFX.heal === 'function') SFX.heal();
     else if (typeof SFX.skillReady === 'function') SFX.skillReady();
+    // 2026/12/08 追加(音): 全回復はステータス治療の音も重ねる (効果音ラボ)
+    if (typeof (SFX as any).cure === 'function') (SFX as any).cure();
   }
   showToast('❤ なかま全員の HP・MP が かんぜんかいふくした！');
   renderDenpaRosterView();

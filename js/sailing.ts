@@ -2843,6 +2843,8 @@ function startSailing(startStageNo?: number): void {
   const io = document.getElementById('island-overlay');
   if (io) io.style.display = 'flex';
 
+  // 2026/12/08 追加(音): 出航の汽笛 (効果音ラボ「大型船の汽笛」)
+  if (typeof (window as any).SFX !== 'undefined' && typeof (window as any).SFX.shipWhistle === 'function') (window as any).SFX.shipWhistle();
   buildSailSea();
   sailCurrentAreaId = departurePort ? departurePort.areaId : 1;
   sailRefreshGateVisuals();
@@ -4009,6 +4011,8 @@ function startSeaBattle(ship: SailEnemyShipState): void {
   const repStageNo = sailSeaEnemyRepStage(ship.def.areaId, !!ship.def.big);
   sailHideHeroLine();
   sailBigLineUntil = 0;
+  // 2026/12/08 追加(音): 敵船とぶつかる音 (効果音ラボ「船が岩に衝突」)
+  if (typeof (window as any).SFX !== 'undefined' && typeof (window as any).SFX.shipCrash === 'function') (window as any).SFX.shipCrash();
   seaBattlePending = true;
   seaBattleActive = true;
   seaBattleShip = ship;
@@ -5176,6 +5180,8 @@ function openSeaChart(): void {
     return;
   }
   sailChartOpen = true;
+  // 2026/12/08 追加(音): 海図を開く紙の音 (効果音ラボ「紙を広げる」)
+  if (typeof (window as any).SFX !== 'undefined' && typeof (window as any).SFX.page === 'function') (window as any).SFX.page();
   // 開いている上陸確認が海図に重ならないよう閉じる (閉じた後は海図を閉じた時点で再度尋ねる)
   if (typeof (window as any).closeConfirmDialog === 'function') {
     (window as any).closeConfirmDialog('sail-land');

@@ -1097,6 +1097,8 @@ function playBossEntranceCinematic(mesh: BattleObject3DLike | null, stageNo: num
   const startZ = baseZ + profile.startZ;
   if (caption) caption.textContent = profile.caption;
   if (overlay) overlay.classList.add('active');
+  // 2026/12/08 追加(音): カビカビ船長の登場は悪役の笑い声「ヒッヒッヒ、死ぬがよい！」
+  if (stageNo === 101 && typeof SFX !== 'undefined' && typeof (SFX as any).voice === 'function') (SFX as any).voice('vVillain');
   allies.forEach(ally => { ally.visible = false; });
   mesh.visible = true;
   mesh.scale.setScalar(baseScale * profile.startScale);
@@ -2988,6 +2990,15 @@ function triggerHitReaction(mesh: BattleObject3DLike, opts?: { big?: boolean; el
     : (big || crit ? '#ffe36b' : '#ffffff');
   triggerBattleFlash(flashColor, giantStoic ? 0.18 : crit ? 0.8 : big ? 0.7 : 0.45);
   spawnImpactDust(mesh, big ? 1.5 : 1); // 2026/10/16 追加: 足元の土ぼこり
+  // 2026/12/08 追加(音): のこりび菌王がHP半分を切ったら一度だけ「こいつは厄介そうじゃな」
+  try {
+    const f: any = mesh && mesh.userData ? mesh.userData.fighter : null;
+    if (f && f.enemyTypeIdx === 54 && f.hp > 0 && f.maxHp > 0 && f.hp <= f.maxHp / 2 && !f.kinKingHalfVoiceDone) {
+      f.kinKingHalfVoiceDone = true;
+      if (typeof SFX !== 'undefined' && typeof (SFX as any).voice === 'function') (SFX as any).voice('vTroublesome');
+      if (typeof (window as any).log === 'function') (window as any).log('<span style="color:var(--dark);">のこりび菌王「こいつは 厄介そうじゃな……！」</span>');
+    }
+  } catch (err) { /* 声は失敗しても無視 */ }
   if (typeof SFX !== 'undefined') {
     if (big && typeof SFX.hitBig === 'function') SFX.hitBig();
     else if (!big) {
@@ -4828,6 +4839,11 @@ function maybeTransformKinKingForm(e: BattleEnemy): boolean {
     window.showSkillBanner(newFormNo === 1 ? '菌王ビブリオ大王、本性をあらわす！'
       : newFormNo === 2 ? '菌王ビブリオ大王 第2形態！'
       : '菌王ビブリオ大王 最終形態！', nextType.element);
+  }
+  // 2026/12/08 追加(音): 菌王の形態変化の声 (第2形態「どう料理してやろうかのう」/ 最終形態「年寄りだと甘く見たな？」)
+  if (typeof SFX !== 'undefined' && typeof (SFX as any).voice === 'function') {
+    if (newFormNo === 2) (SFX as any).voice('vCookTaunt');
+    else if (newFormNo === 3) (SFX as any).voice('vOldmanTaunt');
   }
   if (typeof window.SFX !== 'undefined' && window.SFX.bossAppear) window.SFX.bossAppear();
   // 2026/12/04 追加: 最終形態(のこりび菌王)への変化だけは、登場の瞬間に噴火の演出を

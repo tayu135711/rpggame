@@ -190,7 +190,7 @@ try {
     document.dispatchEvent(new Event('click', { bubbles: true }));
     const probe = await (async () => {
       try {
-        const res = await fetch('audio/se/cursor.mp3');
+        const res = await fetch('audio/se/v_summon.bin');
         const buf = await res.arrayBuffer();
         const ctx = ensureAudioCtx();
         let decoded = 'no-ctx';
@@ -203,11 +203,11 @@ try {
     let loaded = 0;
     while (Date.now() - t0 < 90000) {
       loaded = G('seSampleBuffers')?.size ?? 0;
-      if (loaded >= 30) break;
+      if (loaded >= 60) break;
       await sleep(500);
     }
     const plays = {};
-    ['cursor', 'confirm', 'back', 'denied', 'swing1', 'swing2', 'swing3', 'chop', 'clang2', 'softHit', 'pluck1'].forEach(n => {
+    ['cursor', 'confirm', 'back', 'denied', 'katanaSwing', 'iai', 'punchHeavy1', 'punchLight1', 'shield', 'healMagic', 'vSummon', 'vDefeat', 'shipWhistle', 'eat'].forEach(n => {
       plays[n] = typeof playSample === 'function' ? playSample(n, 0.5) : false;
     });
     // 禁止音: disabledボタンのpointerdownでSFX.deniedが呼ばれるか
@@ -234,7 +234,7 @@ try {
   }).catch((e) => ({ err: String(e).slice(0, 300) }));
   if (r.err) { const status = await bootInPage(90000); logLine('  [reboot] ' + status); if (status === 'cutscene') await page.mouse.click(480, 300).catch(() => {}); await sleep(1000); }
   }
-  check('SEサンプルが読み込まれる', (r.loaded ?? 0) >= 30, JSON.stringify(r.probe || r).slice(0, 250));
+  check('SEサンプルが読み込まれる', (r.loaded ?? 0) >= 60, JSON.stringify(r.probe || r).slice(0, 250));
   check('主要SEが実音源で鳴る', r.plays && Object.values(r.plays).every(v => v === true), JSON.stringify(r.plays || {}));
   check('disabledボタンで禁止音が鳴る', r.deniedCalls === 1, 'calls=' + r.deniedCalls);
   check('音量0でも例外なく処理できる', r.volOk === true);

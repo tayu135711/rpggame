@@ -1039,8 +1039,8 @@ test('audio.ts: jitterFreqヘルパーが定義され、高頻度SFX(hit/hitBig/
   const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'audio.ts'), 'utf8');
   assert.ok(src.includes('function jitterFreq'), 'jitterFreqヘルパーが定義されていること');
   // 2026/12/08: 実音源化に伴い、ゆらぎは再生速度(rateJitter)で付ける。合成音フォールバック側の jitterFreq も残る
-  assert.ok(/hit\(\)\s*{\s*if \(!playSample\('softHit', 0\.5, 0\.06\)\) beep\(jitterFreq\(150\)/.test(src), 'hit()にピッチのゆらぎが使われていること');
-  assert.ok(/hitBig\(\)\s*{\s*if \(!playSample\('chop', 0\.75, 0\.04\)\) sweep\(jitterFreq/.test(src), 'hitBig()にピッチのゆらぎが使われていること');
+  assert.ok(/hit\(\)\s*{\s*if \(!playSample\(Math\.random\(\) < 0\.5 \? 'punchLight1' : 'punchLight2', 0\.55, 0\.06\)\) beep\(jitterFreq\(150\)/.test(src), 'hit()にピッチのゆらぎが使われていること');
+  assert.ok(/hitBig\(\)\s*{\s*if \(!playSample\('punchHeavy1', 0\.8, 0\.04\)\) sweep\(jitterFreq/.test(src), 'hitBig()にピッチのゆらぎが使われていること');
 });
 
 // ---------------------------------------------------------

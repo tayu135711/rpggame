@@ -289,13 +289,88 @@ async function waitFor(label, fn, timeoutMs = 15000) {
   ];
   check('スナップショットに技が入る', !!fighters[0].skill && fighters[0].skill.name.length > 0);
   const state = cb._initialState('normal', fighters);
-  check('ボスHPが人数で調整される', state.bossMaxHp === 2400, String(state.bossMaxHp));
+  check('ボスHPは人数で変わらない(固定値)', state.bossMaxHp === 5400, String(state.bossMaxHp));
   const hpBefore = state.bossHp;
   const events = cb._resolveTurn(state, { 0: { action: 'attack', target: 'boss' }, 1: { action: 'guard' } });
   check('攻撃でボスHPが減る', state.bossHp < hpBefore);
   check('イベントが生成される', events.length > 0 && events.some(e => e.text.includes('A')));
   check('ターンが進む', state.turn === 2);
   check('予告に弱点が出る', cb._telegraph(state).includes('弱点'));
+
+  // 協力: 強さの釣り合い(正面から殴るだけでは勝てず、ギミック対処で勝てる)
+  {
+    const mulberry32 = (a) => function () { a |= 0; a = a + 0x6D2B79F5 | 0; let x = Math.imul(a ^ a >>> 15, 1 | a); x = x + Math.imul(x ^ x >>> 7, 61 | x) ^ x; return ((x ^ x >>> 14) >>> 0) / 4294967296; };
+    const mkFighters = (n, tier) => {
+      const S = tier === 'strong' ? { hp: 550, atk: 105, mp: 90, healHp: 520, healAtk: 80 } : { hp: 450, atk: 80, mp: 60, healHp: 420, healAtk: 60 };
+      const defs = [
+        { name: 'F1', element: 'fire', maxHp: S.hp, atk: S.atk, skill: { name: '炎撃', role: 'attack', dmgMult: 1.2, mpCost: 6, effectElement: 'fire' } },
+        { name: 'F2', element: 'water', maxHp: S.hp, atk: S.atk, skill: { name: '水撃', role: 'attack', dmgMult: 1.2, mpCost: 6, effectElement: 'water' } },
+        { name: 'F3', element: 'nature', maxHp: S.hp, atk: S.atk, skill: { name: '森撃', role: 'attack', dmgMult: 1.2, mpCost: 6, effectElement: 'nature' } },
+        { name: 'H1', element: 'light', maxHp: S.healHp, atk: S.healAtk, skill: tier === 'strong' ? { name: '全体癒し', role: 'heal', healPct: 0.22, target: 'all', mpCost: 10, effectElement: 'light' } : { name: '癒し', role: 'heal', healPct: 0.35, target: 'single', mpCost: 8, effectElement: 'light' } },
+      ];
+      const pick = n === 4 ? [0, 1, 2, 3] : n === 3 ? [0, 1, 3] : [0, 3];
+      return pick.map((di, i) => { const d = defs[di]; return { owner: 'm' + (i + 1), name: d.name, typeName: d.name, element: d.element, level: 40, hp: d.maxHp, maxHp: d.maxHp, atk: d.atk, mp: S.mp, maxMp: S.mp, speed: 22 + i * 2, skill: d.skill }; });
+    };
+    const cmdAware = (st) => {
+      const cmds = {};
+      const alive = st.fighters.map((f, i) => ({ f, i })).filter(x => x.f.hp > 0);
+      const lowest = alive.reduce((a, b) => b.f.hp / a.f.maxHp < b.f.hp / b.f.maxHp ? b : a, alive[0]);
+      st.fighters.forEach((f, i) => {
+        if (f.hp <= 0) return;
+        const isHealer = f.skill && f.skill.role === 'heal';
+        if (st.chargeTurns === 0) {
+          if (isHealer && lowest && lowest.f.hp < lowest.f.maxHp * 0.55 && f.mp >= (f.skill.mpCost || 0)) { cmds[i] = { action: 'skill', target: 'ally' + lowest.i }; return; }
+          if (f.hp <= st.bossAtk * 3.8 * 1.6 || f.hp < f.maxHp * 0.45) { cmds[i] = { action: 'guard' }; return; }
+        }
+        if (isHealer && lowest && lowest.f.hp < lowest.f.maxHp * 0.65 && f.mp >= (f.skill.mpCost || 0)) { cmds[i] = { action: 'skill', target: 'ally' + lowest.i }; return; }
+        if (st.focusIdx === i && f.hp < f.maxHp * 0.65) { cmds[i] = { action: 'guard' }; return; }
+        const mi = st.minions.findIndex(m => m.hp > 0);
+        if (mi >= 0) {
+          if (f.skill && f.skill.role === 'attack' && f.mp >= (f.skill.mpCost || 0)) cmds[i] = { action: 'skill', target: 'minion' + mi };
+          else cmds[i] = { action: 'attack', target: 'minion' + mi };
+          return;
+        }
+        if (f.skill && f.skill.role === 'attack' && f.mp >= (f.skill.mpCost || 0)) cmds[i] = { action: 'skill', target: 'boss' };
+        else cmds[i] = { action: 'attack', target: 'boss' };
+      });
+      return cmds;
+    };
+    const cmdHeadOn = (st) => {
+      const cmds = {};
+      st.fighters.forEach((f, i) => {
+        if (f.hp <= 0) return;
+        if (f.skill && f.skill.role === 'attack' && f.mp >= (f.skill.mpCost || 0)) cmds[i] = { action: 'skill', target: 'boss' };
+        else cmds[i] = { action: 'attack', target: 'boss' };
+      });
+      return cmds;
+    };
+    const origRandom = window.Math.random;
+    const simWins = (bossKey, n, strategy, tier) => {
+      let wins = 0;
+      for (const seed of [11, 22, 33, 44, 55]) {
+        window.Math.random = mulberry32(seed);
+        const st = cb._initialState(bossKey, mkFighters(n, tier));
+        let turns = 0;
+        while (!st.finished && turns < 80) { cb._resolveTurn(st, strategy(st)); turns++; }
+        if (st.victory) wins++;
+      }
+      return wins;
+    };
+    try {
+      check('かんたん: ギミック対処で勝てる', simWins('easy', 4, cmdAware) >= 4);
+      check('かんたん: 正面から殴るだけでは勝てない', simWins('easy', 4, cmdHeadOn) <= 1);
+      check('ふつう: ギミック対処で勝てる', simWins('normal', 4, cmdAware) >= 4);
+      check('ふつう: 正面から殴るだけでは勝てない', simWins('normal', 4, cmdHeadOn) <= 1);
+      check('ふつう: 強い編成でも正面だけでは勝てない', simWins('normal', 4, cmdHeadOn, 'strong') <= 1);
+      check('むずかしい: 強い編成のギミック対処で勝てる', simWins('hard', 4, cmdAware, 'strong') >= 4);
+      check('むずかしい: 正面から殴るだけでは勝てない', simWins('hard', 4, cmdHeadOn, 'strong') <= 1);
+      check('最強: 強い編成のギミック対処で勝てる', simWins('strongest', 4, cmdAware, 'strong') >= 4);
+      check('最強: 正面から殴るだけでは勝てない', simWins('strongest', 4, cmdHeadOn, 'strong') <= 1);
+      check('ふつう: 2人では勝てない(4人前提)', simWins('normal', 2, cmdAware) === 0);
+    } finally {
+      window.Math.random = origRandom;
+    }
+  }
 
   // 協力: シールド
   const hardState = cb._initialState('hard', fighters);

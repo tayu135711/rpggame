@@ -149,7 +149,7 @@ body.append(arena.section);
 
 // 協力ボス
 const coop = onlineSection('協力ボスバトル', 'coop');
-coop.body.append(onlineText('2〜4人で協力してボスに挑みます。1人でも挑戦できます。'));
+coop.body.append(onlineText('4人で協力して挑むボスです。ギミックを対処しながら戦いましょう。人数が少ないとかなり苦戦します。'));
 coop.body.append(onlineButton('協力ボスへ', () => {
 const cb = (window as any).CoopBattle;
 if (cb) { if (onlineHubEl) onlineHubEl.style.display = 'none'; cb.openLobby();}

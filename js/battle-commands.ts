@@ -1984,6 +1984,11 @@ function unlockNextStageAndSave(): void {
     // する「前」の半径を控えておき、あとで変化したかどうか比較する必要がある。
     const islandRadiusBeforeUnlock = (typeof window.getCurrentIslandRadius === 'function') ? window.getCurrentIslandRadius() : null;
     nextStage.unlocked = true;
+    // 2026/12/08 追加: ステージ5が開いたら対戦系(部屋コード対戦・アリーナ・協力ボス)も
+    // 解放される。通知は一度だけ(記録はセーブ前に付けて、この後の saveGame で保存する)。
+    const versusJustUnlocked = nextStage.no === 5
+      && typeof window.markVersusUnlockNotified === 'function'
+      && window.markVersusUnlockNotified();
     // 2026/11/19 追加: EXを隠している間は、ステージ10(証の祭壇)が開いた時にステージ11も一緒に開く
     if (typeof window.reconcileFeatureFlagUnlocks === 'function') window.reconcileFeatureFlagUnlocks();
     // 2026/12/07 追加: 新しい海域が開いたら、島で落ち着いたタイミングに知らせる
@@ -2004,6 +2009,11 @@ function unlockNextStageAndSave(): void {
       // 取り残されていたため、実際にステージ2をクリアしてもどうぐやが解放された合図
       // (トースト・見た目のくすみ解除)が一切出ないままになっていた(ダイヤショップ・
       // 食材合成屋は定数ベースで正しく判定できていたのに、どうぐやだけ取り残されていた)。
+      // 2026/12/08 追加: 対戦系の解放通知。ステージ解放演出のあとに軽く知らせる。
+      if (versusJustUnlocked) {
+        if (typeof window.showToast === 'function') window.showToast('部屋コード対戦・アリーナ・協力ボスが解放されました！島のメニューから遊べるよ');
+        if (typeof (window as any).refreshVersusMenuButtons === 'function') (window as any).refreshVersusMenuButtons();
+      }
       if (nextStage.no === 3 && typeof window.isItemShopUnlocked === 'function' && window.isItemShopUnlocked()) {
         if (typeof window.showToast === 'function') window.showToast('どうぐやが 解放されました！');
         if (typeof window.refreshItemShopLockVisual === 'function') window.refreshItemShopLockVisual();

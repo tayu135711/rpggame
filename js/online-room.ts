@@ -1786,6 +1786,11 @@ function pvpHandleMessage(data: string): void {
 }
 
 function pvpConnect(code: string): void {
+  if (!pvpRequireVersus()) {
+    const msg = (window as any).VERSUS_LOCKED_MESSAGE;
+    pvpSetStatus(typeof msg === 'string' && msg ? msg : 'ステージ5が開くと遊べるよ（ステージ4をクリアしよう）');
+    return;
+  }
   // 2026/12/03 修正(R3-2): 接続中に「部屋を作る/入る」をもう一度押すと、以前は
   // 何も言わずに return していた(入れたのか押せていないのか分からない)。状態を出す。
   if (pvpSocket) { pvpSetStatus('すでに部屋に入っています。'); return; }
@@ -1873,8 +1878,15 @@ function pvpJoinFromInput(): void {
   pvpConnect(validation.code);
 }
 
+/** ステージ5ゲート(部屋コード対戦)。未解放なら条件を伝えて false。 */
+function pvpRequireVersus(): boolean {
+  if (typeof (window as any).requireVersusUnlocked === 'function') return (window as any).requireVersusUnlocked();
+  return true;
+}
+
 function pvpOpen(): void {
   if (!pvpOverlay) return;
+  if (!pvpRequireVersus()) return;
   pvpReset();
   pvpSetStatus('部屋を作るか、友だちのコードを入力してください。');
   pvpOverlay.hidden = false;

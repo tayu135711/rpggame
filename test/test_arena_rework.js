@@ -144,6 +144,8 @@ const ev = (code) => window.eval(code);
     codePromptedFirstSave: true, codePromptedProgress: true, setupDismissedAt: Date.now(),
   }));
   ev('cloudState = cloudLoadState();');
+  // ステージ5ゲート(F): アリーナはステージ5解放後が前提
+  window.STAGES.find(s => s.no === 5).unlocked = true;
   window.coins = 100;
 
   check('スクリプト読み込みエラーなし', loadErrors.length === 0, loadErrors.join(' / '));

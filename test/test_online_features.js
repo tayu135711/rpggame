@@ -137,6 +137,8 @@ async function waitFor(label, fn, timeoutMs = 15000) {
     codePromptedFirstSave: true, codePromptedProgress: true, setupDismissedAt: Date.now(),
   }));
   window.eval('cloudState = cloudLoadState();');
+  // ステージ5ゲート(F): 対戦系はステージ5解放後が前提
+  window.STAGES.find(s => s.no === 5).unlocked = true;
   window.coins = 100;
   window.party = [{
     name: 'テスト仲間', typeRef: { name: 'チョコドロップ', element: 'dark' }, typeName: 'チョコドロップ',

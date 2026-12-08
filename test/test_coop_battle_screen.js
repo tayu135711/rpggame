@@ -114,6 +114,8 @@ const ev = (code) => window.eval(code);
 
 (async () => {
   check('スクリプト読み込みエラーなし', loadErrors.length === 0, loadErrors.join(' / '));
+  // ステージ5ゲート(F): 協力ボスはステージ5解放後が前提
+  window.STAGES.find(s => s.no === 5).unlocked = true;
   const cb = window.CoopBattle;
   check('CoopBattleが公開されている', !!cb);
 

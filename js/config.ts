@@ -535,6 +535,49 @@ function getIslandGrowthStageCount(): number {
 }
 window.getIslandGrowthStageCount = getIslandGrowthStageCount;
 
+/* ---------------------------------------------------------
+   対戦系の解放ゲート (2026/12/08 ユーザー決定)
+   部屋コード対戦・アリーナ・協力ボスは、ステージ5が解放されたら遊べる。
+   判定はここ1か所に置き、島メニュー・各専用画面・各開始処理で共通に使う。
+   お知らせ・プレゼントボックス・ご意見箱・クラウドセーブは対象外。
+--------------------------------------------------------- */
+const VERSUS_UNLOCK_STAGE_NO = 5;
+const VERSUS_LOCKED_MESSAGE = 'ステージ5が開くと遊べるよ（ステージ4をクリアしよう）';
+
+/** 対戦系(部屋コード対戦・アリーナ・協力ボス)が解放されているか。 */
+function isVersusUnlocked(): boolean {
+  const stages: any[] = (typeof STAGES !== 'undefined' && STAGES) ? STAGES : (window.STAGES || []);
+  if (!stages.length) return true; // ステージ定義が無い環境では判定できないため止めない
+  const stage5 = stages.find((s: any) => s.no === VERSUS_UNLOCK_STAGE_NO);
+  return !!stage5 && !!stage5.unlocked;
+}
+window.isVersusUnlocked = isVersusUnlocked;
+
+/** 解放されていれば true。未解放なら条件を伝えて false(開始処理の入口で使う)。 */
+function requireVersusUnlocked(): boolean {
+  if (isVersusUnlocked()) return true;
+  if (typeof window.showToast === 'function') window.showToast(VERSUS_LOCKED_MESSAGE);
+  return false;
+}
+window.requireVersusUnlocked = requireVersusUnlocked;
+window.VERSUS_LOCKED_MESSAGE = VERSUS_LOCKED_MESSAGE;
+
+/**
+ * 対戦系の解放通知を一度だけ出すための記録。
+ * 初めて記録したときだけ true を返し、呼び出し側が通知を出す。
+ * (ステージ5解放の瞬間に unlockNextStageAndSave から呼ばれる)
+ */
+function markVersusUnlockNotified(): boolean {
+  const flags: Record<string, boolean> | null =
+    (typeof storyFlags !== 'undefined' && storyFlags) ? storyFlags
+    : ((window as any).storyFlags && typeof (window as any).storyFlags === 'object' ? (window as any).storyFlags : null);
+  if (!flags) return false;
+  if (flags.versusUnlockNotified) return false;
+  flags.versusUnlockNotified = true;
+  return true;
+}
+window.markVersusUnlockNotified = markVersusUnlockNotified;
+
 /**
  * 現在の島の可動範囲(半径)を、クリア済みステージ数から動的に算出する。
  * ISLAND_RADIUSという固定値の代わりに、島の境界に関わる箇所(island-stage.ts の

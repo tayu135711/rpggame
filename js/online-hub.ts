@@ -480,6 +480,7 @@ return '登録できませんでした';
 }
 
 async function onlineRegisterArenaParty(): Promise<void> {
+if (!onlineVersusUnlocked()) { showToast(onlineVersusLockedText()); return; }
 const partyNow: any[] = (typeof (window as any).party!== 'undefined')? (window as any).party: [];
 if (!partyNow.length) { showToast('仲間がまだいません。仲間を増やしてから登録してください'); return;}
 const seqAtStart = onlineArenaViewSeq;
@@ -861,7 +862,36 @@ function onlineCloseArena(): void {
 if (onlineArenaEl) onlineArenaEl.hidden = true;
 }
 
+/** 対戦系が未解放のときの案内文(判定は config.ts の isVersusUnlocked が正)。 */
+function onlineVersusLockedText(): string {
+const msg = (window as any).VERSUS_LOCKED_MESSAGE;
+return typeof msg === 'string' && msg ? msg : 'ステージ5が開くと遊べるよ（ステージ4をクリアしよう）';
+}
+
+function onlineVersusUnlocked(): boolean {
+return typeof (window as any).isVersusUnlocked !== 'function' || (window as any).isVersusUnlocked();
+}
+
+/** アリーナのロック表示(ステージ5未解放)。条件だけを伝える軽い画面。 */
+function onlineRenderArenaLocked(): void {
+onlineArenaViewSeq++;
+const body = document.getElementById('arena-body');
+if (!body) return;
+body.textContent = '';
+const panel = onlineArenaEl2('div', 'arena-locked');
+panel.append(onlineArenaEl2('h3', 'arena-locked-title', 'まだ遊べません'));
+panel.append(onlineArenaEl2('p', 'arena-p', onlineVersusLockedText()));
+panel.append(onlineArenaEl2('p', 'arena-note', 'お知らせ・プレゼントボックス・ご意見箱は今から使えます。'));
+body.append(panel);
+}
+
 function onlineOpenArena(): void {
+if (!onlineVersusUnlocked()) {
+const overlay = onlineEnsureArenaModal();
+overlay.hidden = false;
+onlineRenderArenaLocked();
+return;
+}
 if (!onlineRequireCloud()) return;
 const overlay = onlineEnsureArenaModal();
 overlay.hidden = false;
@@ -975,6 +1005,7 @@ host.append(onlineArenaEl2('p', 'arena-p', 'ランキングを取得できませ
 }
 
 async function onlineFindArenaOpponent(): Promise<void> {
+if (!onlineVersusUnlocked()) { showToast(onlineVersusLockedText()); onlineRenderArenaLocked(); return; }
 const body = document.getElementById('arena-body');
 const seq = ++onlineArenaViewSeq;
 if (body) {
@@ -1057,6 +1088,7 @@ try { if (typeof (window as any).updatePartyPanel === 'function') (window as any
 }
 
 function onlineBeginArenaBattle(): void {
+if (!onlineVersusUnlocked()) { showToast(onlineVersusLockedText()); onlineRenderArenaLocked(); return; }
 if (!onlineArenaOpponent) return;
 onlineArenaMatchId = onlineArenaOpponent.matchId;
 onlineArenaOpponentName = onlineArenaOpponent.opponentName;

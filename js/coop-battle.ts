@@ -1089,9 +1089,35 @@ function coopIsHost(): boolean {
 }
 
 function coopOpenLobby(): void {
+  // 2026/12/08 追加(ステージ5ゲート): 未解放のときは条件だけを伝えるロック表示を出す。
+  if (typeof (window as any).isVersusUnlocked === 'function' && !(window as any).isVersusUnlocked()) {
+    coopRenderVersusLocked();
+    return;
+  }
   const cs = (window as any).CloudSave;
   if (!cs || !cs.isReady()) { showToast('クラウドセーブを始めると協力ボスが使えます'); return; }
   coopRenderLobby();
+}
+
+/** 協力ボスのロック表示(ステージ5未解放)。ロビーと同じ器で条件だけを伝える。 */
+function coopRenderVersusLocked(): void {
+  const overlay = coopEnsureEl();
+  overlay.hidden = false;
+  const body = document.getElementById('coop-body')!;
+  body.textContent = '';
+  const header = coopDiv('coop-lobby-header');
+  const h = document.createElement('h2');
+  h.className = 'coop-lobby-title';
+  h.textContent = '協力ボスバトル';
+  header.append(h);
+  header.append(coopBtn('とじる', () => coopClose(), 'btn coop-lobby-close-btn'));
+  body.append(header);
+  const panel = coopDiv('coop-locked');
+  panel.append(coopDiv('coop-locked-title', 'まだ遊べません'));
+  const msg = (window as any).VERSUS_LOCKED_MESSAGE;
+  panel.append(coopP(typeof msg === 'string' && msg ? msg : 'ステージ5が開くと遊べるよ（ステージ4をクリアしよう）'));
+  panel.append(coopP('お知らせ・プレゼントボックス・ご意見箱は今から使えます。', 'coop-lobby-note'));
+  body.append(panel);
 }
 
 function coopEnsureEl(): HTMLElement {
@@ -1604,7 +1630,14 @@ function coopGenerateRoomCode(): string {
   return code;
 }
 
+/** ステージ5ゲート(開始処理用)。未解放なら条件を伝えて false。 */
+function coopRequireVersus(): boolean {
+  if (typeof (window as any).requireVersusUnlocked === 'function') return (window as any).requireVersusUnlocked();
+  return true;
+}
+
 function coopCreateRoom(): void {
+  if (!coopRequireVersus()) return;
   coopJoinRoom(coopGenerateRoomCode());
   if (coopSession) {
     coopSession.difficulty = coopLobbyEntryBoss;
@@ -1630,6 +1663,7 @@ function coopValidateRoomCode(raw: string): { ok: boolean; code: string; reason:
 }
 
 function coopJoinRoom(code: string): void {
+  if (!coopRequireVersus()) return;
   const session: CoopSession = {
     ws: null, code, myId: '', hostId: '', members: [],
     format: 'party', difficulty: 'easy',
@@ -1656,6 +1690,7 @@ function coopJoinRoom(code: string): void {
 }
 
 function coopStartSolo(bossKey?: string, format?: 'single' | 'party'): void {
+  if (!coopRequireVersus()) return;
   const session: CoopSession = {
     ws: null, code: 'SOLO', myId: 'm1', hostId: 'm1', members: ['m1'],
     format: format || 'party', difficulty: bossKey || 'easy',

@@ -144,6 +144,9 @@ const click = (el) => { if (el) el.dispatchEvent(new window.MouseEvent('click', 
   window.getPlayerFighters = () => fakeFighters;
   window.TRAINER = fakeFighters[0];
 
+  // ステージ5ゲート(F): 協力ボスはステージ5解放後が前提
+  window.STAGES.find(s => s.no === 5).unlocked = true;
+
   // ---- 入口画面 ----
   cb.openLobby();
   check('ロビーモーダルが開く', !!q('#coop-modal') && q('#coop-modal').hidden === false);

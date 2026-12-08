@@ -186,6 +186,7 @@ const label = onlineText(String(item.title || 'プレゼント'));
 row.append(label);
 if (item.claimed) {
 row.append(onlineText('（受け取り済み）'));
+row.append(onlineButton('受け取り直す', () => { void onlineClaimPresent(item);}));
 } else {
 row.append(onlineButton('受け取る', () => { void onlineClaimPresent(item);}));
 }
@@ -276,6 +277,10 @@ return grantedAny;
 
 const ONLINE_PRESENT_PENDING_KEY = 'kuutabi_present_pending_v1';
 
+function onlinePresentGrantedIds(): string[] {
+return [...onlineLoadJsonSet(ONLINE_PRESENT_GRANTED_KEY)];
+}
+
 function onlineProcessPendingPresentGrants(): void {
 try {
 const raw = localStorage.getItem(ONLINE_PRESENT_PENDING_KEY);
@@ -284,6 +289,10 @@ const pending = JSON.parse(raw) as Record<string, any>;
 let changed = false;
 for (const [id, payload] of Object.entries(pending)) {
 if (onlineGrantPresentIfNeeded({ id, payload })) {
+delete pending[id];
+changed = true;
+} else if (onlinePresentGrantedIds().includes(id)) {
+// 付与済みの控えは残さない
 delete pending[id];
 changed = true;
 }
@@ -305,8 +314,9 @@ const pending = raw ? JSON.parse(raw) : {};
 pending[String(item.id)] = payload;
 localStorage.setItem(ONLINE_PRESENT_PENDING_KEY, JSON.stringify(pending));
 } catch (err) { /* noop */ }
+const grantedBefore = onlinePresentGrantedIds().includes(String(item.id));
 onlineProcessPendingPresentGrants();
-showToast('プレゼントを受け取りました！');
+showToast(grantedBefore ? '受け取り済みでした' : 'プレゼントを受け取りました！');
 void onlineRefreshHub();
 } else if (result.status === 409) {
 showToast('受け取り済みでした');

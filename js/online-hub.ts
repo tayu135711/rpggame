@@ -8,6 +8,30 @@ online-hub.ts — 機能別画面（フェーズ5 / 2026/12/08 D で画面分離
 const ONLINE_READ_KEY = 'kuutabi_announce_read_v1';
 const ONLINE_PRESENT_GRANTED_KEY = 'kuutabi_present_granted_v1';
 
+/**
+ * H-5: プレゼントの付与済み記録はセーブデータ内の任意項目 claimedPresentIds が正。
+ * クラウド同期の対象になるため、端末をまたいでも二重付与を防げる。
+ * 旧 localStorage 記録(ONLINE_PRESENT_GRANTED_KEY)はセーブ読み込み時に
+ * save.ts 側で取り込んで移行する(旧セーブは項目なし=空として読む)。
+ */
+let claimedPresentIds: Set<string> = new Set();
+
+function onlinePresentGrantedSet(): Set<string> {
+  const w = (window as any).claimedPresentIds;
+  if (w && typeof w.has === 'function' && typeof w.add === 'function') {
+    claimedPresentIds = w;
+    return w;
+  }
+  (window as any).claimedPresentIds = claimedPresentIds;
+  return claimedPresentIds;
+}
+
+/** H-5: 旧 localStorage の付与済み記録をセーブ側の集合へ取り込む(移行・冪等) */
+function onlineMigratePresentGranted(): void {
+  const granted = onlinePresentGrantedSet();
+  for (const id of onlineLoadJsonSet(ONLINE_PRESENT_GRANTED_KEY)) granted.add(id);
+}
+
 function onlineCloud(): any {
 return (window as any).CloudSave || null;
 }
@@ -335,7 +359,10 @@ onlineOpenAnnouncements();
 // ---- プレゼント付与 ----
 
 function onlineGrantPresentIfNeeded(item: any): boolean {
-const granted = onlineLoadJsonSet(ONLINE_PRESENT_GRANTED_KEY);
+// H-5: 付与済み判定はセーブ側の記録(claimedPresentIds)で行う。
+// 旧 localStorage 記録が残っていれば先に取り込んでから判定する。
+onlineMigratePresentGranted();
+const granted = onlinePresentGrantedSet();
 const id = String(item.id);
 if (granted.has(id)) return false;
 const payload = item.payload || {};
@@ -349,15 +376,19 @@ for (const entry of payload.items) {
 const itemId = String(entry.id || '');
 const qty = Math.max(0, Math.floor(Number(entry.qty) || 0));
 if (qty <= 0) continue;
-const consumables = (window as any).consumables;
-if (consumables && typeof consumables[itemId] === 'number') {
-consumables[itemId] += qty;
+// H-5: 付与先は現在の実体(レキシカルな consumables)を優先する。
+// window.consumables はセーブ読み込みで実体が差し替わると古い参照になりうる。
+const bag = (typeof consumables !== 'undefined' && consumables) ? consumables : (window as any).consumables;
+if (bag && typeof bag[itemId] === 'number') {
+bag[itemId] += qty;
 grantedAny = true;
 }
 }
 }
 if (grantedAny) {
 granted.add(id);
+// H-5: 正はセーブ側の記録(saveGame で保存・クラウド同期される)。
+// 旧 localStorage へも併記し、旧クライアントへ戻っても二重付与しないようにする。
 onlineSaveJsonSet(ONLINE_PRESENT_GRANTED_KEY, granted);
 if (typeof (window as any).updateCurrencyUI === 'function') (window as any).updateCurrencyUI();
 if (typeof (window as any).saveGame === 'function') (window as any).saveGame(false);
@@ -374,13 +405,34 @@ if (!raw) return;
 const pending = JSON.parse(raw) as Record<string, any>;
 let changed = false;
 for (const [id, payload] of Object.entries(pending)) {
-if (onlineGrantPresentIfNeeded({ id, payload })) {
+// H-5: セーブ側の記録に既にあるものは付与済みとして控えを片付ける
+if (onlineGrantPresentIfNeeded({ id, payload }) || onlinePresentGrantedSet().has(id)) {
 delete pending[id];
 changed = true;
 }
 }
 if (changed) localStorage.setItem(ONLINE_PRESENT_PENDING_KEY, JSON.stringify(pending));
 } catch (err) { /* noop */ }
+}
+
+/** H-5: alreadyClaimed 応答からの救済用に、付与内容(payload)を探す */
+function onlinePresentPayloadForRescue(item: any, resultBody: any): any | null {
+  const fromJson = (raw: any): any | null => {
+    if (!raw) return null;
+    if (typeof raw === 'object') return raw;
+    try { const parsed = JSON.parse(String(raw)); return (parsed && typeof parsed === 'object') ? parsed : null; } catch (err) { return null; }
+  };
+  const fromBody = fromJson(resultBody && resultBody.payloadJson) || fromJson(resultBody && resultBody.payload);
+  if (fromBody) return fromBody;
+  // 200応答を受け取った直後に閉じた場合の控え(pending)が残っていればそれを使う
+  try {
+    const raw = localStorage.getItem(ONLINE_PRESENT_PENDING_KEY);
+    if (raw) {
+      const pending = JSON.parse(raw) as Record<string, any>;
+      if (pending && pending[String(item.id)]) return pending[String(item.id)];
+    }
+  } catch (err) { /* noop */ }
+  return fromJson(item && item.payloadJson) || fromJson(item && item.payload);
 }
 
 async function onlineClaimPresent(item: any): Promise<void> {
@@ -399,8 +451,25 @@ localStorage.setItem(ONLINE_PRESENT_PENDING_KEY, JSON.stringify(pending));
 onlineProcessPendingPresentGrants();
 showToast('プレゼントを受け取りました！');
 onlineRerenderPresentsIfOpen();
-} else if (result.status === 409) {
-showToast('受け取り済みでした');
+} else if (result.status === 409 || (result.body && (result.body.errorCode === 'already_claimed' || result.body.errorCode === 'alreadyClaimed'))) {
+// H-5: 応答喪失からの救済。サーバーは受け取り済みでも、セーブに記録が無ければ
+// 付与内容が分かる範囲で一度だけ付与して記録する(記録があれば付与しない)。
+const payload = onlinePresentPayloadForRescue(item, result.body);
+let rescued = false;
+if (payload) {
+rescued = onlineGrantPresentIfNeeded({ id: item.id, payload });
+if (rescued) {
+try {
+const raw = localStorage.getItem(ONLINE_PRESENT_PENDING_KEY);
+if (raw) {
+const pending = JSON.parse(raw);
+delete pending[String(item.id)];
+localStorage.setItem(ONLINE_PRESENT_PENDING_KEY, JSON.stringify(pending));
+}
+} catch (err) { /* noop */ }
+}
+}
+showToast(rescued ? 'プレゼントを受け取りました！' : '受け取り済みでした');
 onlineRerenderPresentsIfOpen();
 } else if (result.status === 410) {
 showToast('このプレゼントは期限切れです');
@@ -1428,6 +1497,10 @@ refreshVersusMenuButtons: onlineRefreshVersusMenuButtons,
 wireMenuButton: onlineWireMenuButton,
 fighterSnapshot: onlineFighterSnapshot,
 grantPresentIfNeeded: onlineGrantPresentIfNeeded,
+claimPresent: onlineClaimPresent,
+processPendingPresentGrants: onlineProcessPendingPresentGrants,
+presentGrantedSet: onlinePresentGrantedSet,
+migratePresentGranted: onlineMigratePresentGranted,
 // テスト・後続担当向けの公開(アリーナ作り直しC)
 registerArenaParty: onlineRegisterArenaParty,
 findArenaOpponent: onlineFindArenaOpponent,

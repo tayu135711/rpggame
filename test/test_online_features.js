@@ -199,6 +199,11 @@ async function waitFor(label, fn, timeoutMs = 15000) {
   await waitFor('島へ戻る', async () => islandReopened === true);
   check('勝利後に島へ戻る', islandReopened === true);
 
+  // プレイ計測: テレメトリAPIが呼ばれる
+  window.CloudSave.telemetry(3, 'attempt');
+  await waitFor('テレメトリ送信', async () => calls.some(c => c.includes('/telemetry/stage')));
+  check('プレイ計測イベントが送られる', calls.some(c => c.includes('/telemetry/stage')));
+
   // 対戦: サーバーの入室拒否メッセージで即時に理由が出る
   window.eval('pvpHandleMessage(\'{"type":"rejected","code":1008}\')');
   check('対戦の満員拒否が即時表示される',

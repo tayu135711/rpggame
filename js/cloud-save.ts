@@ -603,6 +603,18 @@ async function cloudInit(): Promise<void> {
   }
 }
 
+// プレイ計測の集計イベント（個人は特定しない。失敗してもゲームに影響させない）
+const cloudTelemetryLastSent: Record<string, number> = {};
+function cloudTelemetry(stage: number, event: string): void {
+  if (!cloudState.deviceId || cloudState.transferred) return;
+  const key = stage + ':' + event;
+  const now = Date.now();
+  if (cloudTelemetryLastSent[key] && now - cloudTelemetryLastSent[key] < 2000) return;
+  cloudTelemetryLastSent[key] = now;
+  cloudApi('POST', '/api/v1/telemetry/stage', { stage, event }, cloudState.deviceId)
+    .catch(() => { /* 計測の失敗は無視する */ });
+}
+
 async function cloudHeartbeat(): Promise<void> {
   if (!cloudState.deviceId || cloudState.transferred) return;
   if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
@@ -999,6 +1011,7 @@ window.CloudSave = {
   wireSettings: cloudWireSettingsButtons,
   showMaintenance: cloudShowMaintenance,
   heartbeat: cloudHeartbeat,
+  telemetry: cloudTelemetry,
   renderSettings: cloudRenderSettings,
   // 2026/12/08 追加(フェーズ5): オンライン機能(アリーナ・協力・お知らせ等)から使う
   api: cloudApi,

@@ -178,14 +178,19 @@ async function waitFor(label, fn, timeoutMs = 15000) {
   check('相手の編成が敵になる', capturedSeed.arenaParty.length === 1 && capturedSeed.arenaParty[0].maxHp === 120);
   check('アリーナ敵は捕獲不可・逃走不可', capturedSeed.type.uncatchable === true && capturedSeed.type.fleeResistance === 1);
   check('通常報酬は出ない', capturedSeed.rewardExpMult === 0 && capturedSeed.rewardCoinMult === 0);
+  check('戦闘前に島画面が隠れる', document.getElementById('island-overlay').style.display === 'none');
 
   // 勝利報告
   window.showPostBattlePopups = (cb) => cb();
   window.endBattle = () => {};
+  let islandReopened = false;
+  window.openIslandOverlay = () => { islandReopened = true; };
   window.onArenaBattleVictory(capturedSeed);
   await waitFor('勝利報酬', async () => window.coins === 227);
   check('勝利で報酬コインが付与される', window.coins === 227, String(window.coins));
   check('結果記録APIが呼ばれる', calls.some(c => c.includes('/arena/results')));
+  await waitFor('島へ戻る', async () => islandReopened === true);
+  check('勝利後に島へ戻る', islandReopened === true);
 
   // 協力: ターン解決
   const cb = window.CoopBattle;

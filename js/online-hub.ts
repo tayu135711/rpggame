@@ -407,7 +407,11 @@ atkDebuffTurns: 0,
 bound: false,
 };
 if (onlineHubEl) onlineHubEl.style.display = 'none';
-showToast(`${onlineArenaOpponentName} の編成と対戦します！`);
+// 島画面から戦闘を始めると、島オーバーレイが表示中のまま戦闘描画が止まってしまう
+// (main.ts の animate が島分岐を優先するため)。戦闘前に島を隠し、終了時に戻す。
+const islandEl = document.getElementById('island-overlay');
+if (islandEl) islandEl.style.display = 'none';
+showToast(`${onlineArenaOpponentName}の編成と対戦します！`);
 if (typeof (window as any).startBattle === 'function') (window as any).startBattle(seed);
 } catch (err) {
 showToast('通信に失敗しました');
@@ -439,7 +443,10 @@ showToast('結果の記録に失敗しました（次回アリーナ画面で確
 (window as any).onArenaBattleVictory = (e: any) => {
 void onlineReportArenaResult('win');
 if (typeof (window as any).showPostBattlePopups === 'function' && typeof (window as any).endBattle === 'function') {
-setTimeout(() => (window as any).showPostBattlePopups(() => (window as any).endBattle()), 900);
+setTimeout(() => (window as any).showPostBattlePopups(() => {
+(window as any).endBattle();
+if (typeof (window as any).openIslandOverlay === 'function') (window as any).openIslandOverlay();
+}), 900);
 }
 };
 

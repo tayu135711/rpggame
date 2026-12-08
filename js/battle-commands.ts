@@ -3128,6 +3128,16 @@ if (btnRun) {
         if (en && (en.isBoss || en.isGuardBoss) && en.hp > 0 && en !== e) fleeBlockers.push(en);
       });
     }
+    // 2026/12/08 追加: アリーナ戦も逃走不可（ボタン無効化の保険）
+    const isArenaFleeBlocked = !!(battleState && Array.isArray(battleState.enemies)
+      && battleState.enemies.some((en: any) => en && en.isArenaBattle && en.hp > 0));
+    if (isArenaFleeBlocked) {
+      log('アリーナ戦からは にげられない！');
+      await wait(1000);
+      if (!battleState) return;
+      nextActor();
+      return;
+    }
     if (fleeBlockers.some((en: any) => !en.fleeableEvent)) {
       log('ボスからは にげられない！');
       await wait(1000);

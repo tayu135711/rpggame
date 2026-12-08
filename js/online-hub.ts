@@ -43,9 +43,13 @@ try { localStorage.setItem(key, JSON.stringify(Array.from(set)));} catch (err) {
 
 let onlineHubEl: HTMLElement | null = null;
 
-function onlineOpenHub(): void {
+function onlineOpenHub(sectionId?: string): void {
+const cs = onlineCloud();
+const cloudReady = !!(cs && cs.isReady());
+if (!cloudReady && sectionId !== 'announce') {
 if (!onlineRequireCloud()) return;
-if (onlineHubEl) { onlineHubEl.style.display = 'flex'; onlineRefreshHub(); return;}
+}
+if (onlineHubEl) { onlineHubEl.style.display = 'flex'; void onlineRefreshHub().then(() => onlineScrollToSection(sectionId)); return;}
 const overlay = document.createElement('div');
 overlay.className = 'modal-overlay';
 overlay.id = 'online-hub-modal';
@@ -67,11 +71,18 @@ box.append(heading, body, closeBtn);
 overlay.append(box);
 document.body.append(overlay);
 onlineHubEl = overlay;
-onlineRefreshHub();
+void onlineRefreshHub().then(() => onlineScrollToSection(sectionId));
 }
 
-function onlineSection(title: string): { section: HTMLElement; body: HTMLElement} {
+function onlineScrollToSection(sectionId?: string): void {
+if (!sectionId) return;
+const el = document.getElementById('online-section-' + sectionId);
+if (el && typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'start' });
+}
+
+function onlineSection(title: string, id?: string): { section: HTMLElement; body: HTMLElement} {
 const section = document.createElement('section');
+if (id) section.id = 'online-section-' + id;
 section.style.cssText = 'margin:14px 0;padding-top:10px;border-top:1px solid rgba(128,128,128,.35);';
 const h = document.createElement('h3');
 h.textContent = title;
@@ -113,7 +124,7 @@ onlineApi('GET', '/api/v1/presents'),
 body.textContent = '';
 
 // アリーナ
-const arena = onlineSection('非同期アリーナ');
+const arena = onlineSection('非同期アリーナ', 'arena');
 if (arenaMe.status === 200) {
 const eligible = arenaMe.body.eligible!== false;
 arena.body.append(onlineText(
@@ -125,12 +136,14 @@ arena.body.append(onlineButton('編成を登録する', () => { void onlineRegis
 arena.body.append(onlineButton('対戦する', () => { void onlineStartArenaBattle();}));
 arena.body.append(onlineButton('ランキング', () => { void onlineShowArenaRanking(arena.body);}));
 } else {
-arena.body.append(onlineText('アリーナの情報を取得できませんでした。'));
+arena.body.append(onlineText(arenaMe.status === 401
+? 'クラウドセーブを始めると使えます（設定から）。'
+: 'アリーナの情報を取得できませんでした。'));
 }
 body.append(arena.section);
 
 // 協力ボス
-const coop = onlineSection('協力ボスバトル');
+const coop = onlineSection('協力ボスバトル', 'coop');
 coop.body.append(onlineText('2〜4人で協力してボスに挑みます。1人でも挑戦できます。'));
 coop.body.append(onlineButton('協力ボスへ', () => {
 const cb = (window as any).CoopBattle;
@@ -139,7 +152,7 @@ if (cb) { if (onlineHubEl) onlineHubEl.style.display = 'none'; cb.openLobby();}
 body.append(coop.section);
 
 // お知らせ
-const news = onlineSection('お知らせ');
+const news = onlineSection('お知らせ', 'announce');
 const announcementItems = announcements.body && Array.isArray(announcements.body.announcements) ? announcements.body.announcements : null;
 if (announcements.status === 200 && announcementItems) {
 const read = onlineLoadJsonSet(ONLINE_READ_KEY);
@@ -154,13 +167,14 @@ news.body.append(title, text);
 read.add(id);
 }
 onlineSaveJsonSet(ONLINE_READ_KEY, read);
+onlineUpdateBadges(false);
 } else {
 news.body.append(onlineText('お知らせを取得できませんでした。'));
 }
 body.append(news.section);
 
 // プレゼント
-const present = onlineSection('プレゼントボックス');
+const present = onlineSection('プレゼントボックス', 'presents');
 onlineProcessPendingPresentGrants();
 const presentItems = presents.body && Array.isArray(presents.body.presents) ? presents.body.presents : null;
 if (presents.status === 200 && presentItems) {
@@ -178,12 +192,14 @@ row.append(onlineButton('受け取る', () => { void onlineClaimPresent(item);})
 present.body.append(row);
 }
 } else {
-present.body.append(onlineText('プレゼントを取得できませんでした。'));
+present.body.append(onlineText(presents.status === 401
+? 'クラウドセーブを始めると使えます（設定から）。'
+: 'プレゼントを取得できませんでした。'));
 }
 body.append(present.section);
 
 // ご意見箱
-const feedback = onlineSection('ご意見箱');
+const feedback = onlineSection('ご意見箱', 'feedback');
 const select = document.createElement('select');
 select.style.cssText = 'font-size:14px;padding:6px;margin-right:8px;';
 for (const [value, label] of [['bug', 'バグ報告'], ['opinion', 'ご意見'], ['other', 'その他']] as const) {
@@ -199,6 +215,10 @@ textarea.placeholder = '内容を入力してください';
 textarea.style.cssText = 'width:100%;font-size:14px;padding:8px;box-sizing:border-box;margin-top:6px;';
 const sendBtn = onlineButton('送信する', () => { void onlineSendFeedback(select.value, textarea.value, sendBtn);});
 feedback.body.append(select, textarea, sendBtn);
+const csNow = onlineCloud();
+if (!csNow || !csNow.isReady()) {
+feedback.body.append(onlineText('送信にはクラウドセーブの開始が必要です（設定から）。'));
+}
 body.append(feedback.section);
 }
 
@@ -450,9 +470,16 @@ showToast('通信に失敗しました');
 }
 
 /** 未読お知らせがあるか（メニューのバッジ用）。 */
+function onlineUpdateBadges(has: boolean): void {
+for (const id of ['online-unread-badge', 'title-announce-badge']) {
+const badge = document.getElementById(id);
+if (badge) badge.style.display = has ? '' : 'none';
+}
+}
+
 async function onlineHasUnreadAnnouncements(): Promise<boolean> {
 const cs = onlineCloud();
-if (!cs ||!cs.isReady()) return false;
+if (!cs) return false;
 try {
 const result = await onlineApi('GET', '/api/v1/announcements');
 const items = result.body && Array.isArray(result.body.announcements) ? result.body.announcements : null;
@@ -467,14 +494,24 @@ return false;
 function onlineWireMenuButton(): void {
 const btn = document.getElementById('btn-open-online');
 if (btn) btn.addEventListener('click', () => onlineOpenHub());
-void onlineHasUnreadAnnouncements().then((has) => {
-const badge = document.getElementById('online-unread-badge');
-if (badge) badge.style.display = has? '': 'none';
-});
+const titleButtons: [string, string][] = [
+['btn-title-announce', 'announce'],
+['btn-title-presents', 'presents'],
+['btn-title-feedback', 'feedback'],
+];
+for (const [id, section] of titleButtons) {
+const el = document.getElementById(id);
+if (el && !(el as any).dataset.onlineWired) {
+(el as any).dataset.onlineWired = '1';
+el.addEventListener('click', () => onlineOpenHub(section));
+}
+}
+void onlineHasUnreadAnnouncements().then((has) => onlineUpdateBadges(has));
 }
 
 (window as any).OnlineHub = {
 open: onlineOpenHub,
+openSection: onlineOpenHub,
 wireMenuButton: onlineWireMenuButton,
 fighterSnapshot: onlineFighterSnapshot,
 grantPresentIfNeeded: onlineGrantPresentIfNeeded,

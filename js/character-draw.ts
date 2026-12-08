@@ -1145,6 +1145,138 @@ async function fetchDrawnAllyAiDescription(imageDataUrl: string): Promise<any | 
   }
 }
 
+async function fetchDrawnAllyAiDesign(): Promise<any | null> {
+  try {
+    const cs = (window as any).CloudSave;
+    if (!cs || !cs.isReady()) return null;
+    const request = cs.api('POST', '/api/v1/drawn-ally/design', undefined, cs.deviceId());
+    const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), 8000));
+    const result: any = await Promise.race([request, timeout]);
+    if (!result || result.status !== 200) return null;
+    return result.body;
+  } catch (err) {
+    return null;
+  }
+}
+
+/**
+ * AIデザイン生成：AIが考えた設計図（色・形・名前・技）から仲間を作る。
+ * 強さはお絵かきと同じルール計算。AIが使えないときはランダムな設計図で作る。
+ */
+async function finishAiDesignAlly(): Promise<void> {
+  const modal = document.getElementById('ally-draw-modal');
+  const nameInput = document.getElementById('ally-draw-name-input') as HTMLInputElement | null;
+  const aiBtn = document.getElementById('btn-ally-draw-ai') as HTMLButtonElement | null;
+  if (aiBtn) {
+    if (aiBtn.dataset.finishing === '1') return;
+    aiBtn.dataset.finishing = '1';
+    aiBtn.disabled = true;
+  }
+  try {
+    if (typeof showToast === 'function') showToast('AIがデザインを考え中…');
+    const design = await fetchDrawnAllyAiDesign();
+    const elements: ElementKey[] = ['fire', 'water', 'nature', 'dark', 'light'];
+    const primary: ElementKey = (design && elements.includes(design.element)) ? design.element : elements[Math.floor(Math.random() * elements.length)];
+    const secondary: ElementKey | null = (design && elements.includes(design.secondaryElement) && design.secondaryElement !== primary) ? design.secondaryElement : null;
+    const clampNum = (v: any, min: number, max: number, fallback: number) =>
+      (typeof v === 'number' && Number.isFinite(v)) ? Math.max(min, Math.min(max, v)) : fallback;
+    const coverage = clampNum(design?.coverage, 0.15, 1, 0.7);
+    const aspect = clampNum(design?.aspect, 0.55, 1.8, 1);
+    const spikeCount = Math.round(clampNum(design?.spikeCount, 0, 6, 2));
+    const colorNum = (v: any, fallback: number) =>
+      (typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v)) ? hexStrToNum(v) : fallback;
+    const primaryColorHex = colorNum(design?.primaryColor,
+      (typeof ELEMENT_COLORS !== 'undefined') ? hexStrToNum(ELEMENT_COLORS[primary]) : 0xcccccc);
+    const secondaryColorHex = colorNum(design?.secondaryColor, shadeColorHex(primaryColorHex, -0.22));
+
+    const clearedStageNo = (typeof getHighestClearedStageNo === 'function') ? getHighestClearedStageNo() : 0;
+    const stageMidBaseHp = (typeof interpolateAllyDrawBaseHp === 'function') ? interpolateAllyDrawBaseHp(clearedStageNo) : 40;
+    const effectiveBaseHp = Math.round(stageMidBaseHp * (0.7 + 0.45 * coverage));
+    const baseStats = (typeof calcRecruitStats === 'function')
+      ? calcRecruitStats(effectiveBaseHp, false)
+      : { maxHp: effectiveBaseHp, hp: effectiveBaseHp, atk: 6 };
+    let atk = baseStats.atk;
+    let maxHp = baseStats.maxHp;
+    if (!secondary) atk = Math.round(atk * 1.08);
+    else maxHp = Math.round(maxHp * 1.06);
+
+    const visual: DrawnAllyVisual = {
+      primaryElement: primary,
+      secondaryElement: secondary,
+      primaryColor: primaryColorHex,
+      secondaryColor: secondaryColorHex,
+      aspect,
+      coverage,
+      spikeCount,
+    };
+    const drawnLevel = (typeof calcCaptureLevel === 'function') ? calcCaptureLevel(null, false, clearedStageNo + 1) : 1;
+    const mpMax = (typeof calcMaxMp === 'function') ? calcMaxMp(drawnLevel) : ((typeof SKILL_MP_MAX !== 'undefined') ? SKILL_MP_MAX : 30);
+    const drawnSkill = buildDrawnAllySkill(primary, secondary, secondary ? 0.55 : 0.8, coverage, aspect, spikeCount + 1);
+    if (design && typeof design.skillName === 'string' && design.skillName.trim()) drawnSkill.name = design.skillName.trim().slice(0, 24);
+    if (design && typeof design.skillDesc === 'string' && design.skillDesc.trim()) drawnSkill.desc = design.skillDesc.trim().slice(0, 80);
+
+    const rawName = sanitizeAllyName(nameInput ? nameInput.value.trim() : '');
+    let finalName = rawName ? rawName.slice(0, 10) : (ALLY_DRAW_DEFAULT_NAMES[primary] || 'じぶんの相棒');
+    if (!rawName && design && typeof design.name === 'string' && design.name.trim()) {
+      finalName = sanitizeAllyName(design.name.trim()).slice(0, 10) || finalName;
+    }
+    const aiPersonality = (design && typeof design.personality === 'string') ? design.personality.trim().slice(0, 60) : '';
+    const aiMotif = (design && typeof design.motif === 'string') ? design.motif.trim().slice(0, 40) : '';
+
+    const fighter: Fighter = {
+      name: finalName,
+      isTrainer: false,
+      isDrawnAlly: true,
+      color: primaryColorHex,
+      element: primary,
+      typeRef: {
+        name: finalName,
+        color: primaryColorHex,
+        element: primary,
+        build: () => buildDrawnAllyModel(visual),
+        drawnVisual: visual,
+        skillProfile: drawnSkill,
+      },
+      level: drawnLevel,
+      exp: 0,
+      hp: maxHp,
+      maxHp,
+      atk,
+      rarity: 2,
+      equips: { 頭: null, 服: null, 足: null },
+      mp: mpMax,
+      maxMp: mpMax,
+    };
+
+    const onRecruit = allyDrawOnRecruit;
+    allyDrawOnRecruit = null;
+    if (onRecruit) onRecruit();
+    if (typeof recruitDrawnAllyPermanently === 'function') recruitDrawnAllyPermanently(fighter);
+
+    const complete = allyDrawOnComplete;
+    allyDrawOnComplete = null;
+    playAllyDrawBirthReveal(fighter, () => {
+      if (modal) modal.classList.remove('show');
+      const outroLines = [
+        { name: 'タケオ', voice: 'takeo_019', text: `おお、「${finalName}」か。AIが考えた一体だな。` },
+        ...(aiMotif ? [{ name: 'タケオ', text: `モチーフは${aiMotif}ってところか。` }] : []),
+        ...(aiPersonality ? [{ name: 'タケオ', text: `性格は「${aiPersonality}」って感じだな。` }] : []),
+        { name: 'タケオ', voice: 'takeo_020', text: 'これでもう一人ぼっちじゃないぞ。しっかり連れて、冒険してこいよ。' },
+      ];
+      if (typeof showDialogue === 'function') {
+        showDialogue(outroLines, () => { if (complete) complete(); });
+      } else if (complete) {
+        complete();
+      }
+    });
+  } finally {
+    if (aiBtn) {
+      delete aiBtn.dataset.finishing;
+      aiBtn.disabled = false;
+    }
+  }
+}
+
 async function finishCharacterDraw(): Promise<void> {
   const modal = document.getElementById('ally-draw-modal');
   const canvas = document.getElementById('ally-draw-canvas') as HTMLCanvasElement | null;
@@ -1302,6 +1434,8 @@ async function finishCharacterDraw(): Promise<void> {
   const canvas   = document.getElementById('ally-draw-canvas') as HTMLCanvasElement | null;
   const clearBtn = document.getElementById('btn-ally-draw-clear');
   const doneBtn  = document.getElementById('btn-ally-draw-done');
+  const aiBtn    = document.getElementById('btn-ally-draw-ai');
+  if (aiBtn) aiBtn.addEventListener('click', () => { void finishAiDesignAlly(); });
   const modal    = document.getElementById('ally-draw-modal');
   if (!canvas || !clearBtn || !doneBtn || !modal) return;
 

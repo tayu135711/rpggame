@@ -14070,6 +14070,41 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
 }
 
 /* =========================================================
+   ボスラッシュ20連戦 (2026/12/09 追加)
+   「○戦目 / 20」は画面上部中央。行動順(左上)・速度ボタン(右上)と重ならない。
+   スマホ横持ちでは小さくして上部に寄せる。
+========================================================= */
+#boss-rush-indicator {
+  position: absolute;
+  top: calc(max(12px, env(safe-area-inset-top)) + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 46;
+  pointer-events: none;
+  padding: 6px 16px;
+  border-radius: 999px;
+  background: rgba(26, 20, 38, 0.82);
+  border: 1.5px solid #d9a441;
+  color: #ffe9a8;
+  font-size: var(--fs-md, 15px);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+}
+@media (max-width: 900px), (orientation: landscape) and (max-height: 540px) {
+  #boss-rush-indicator {
+    top: calc(max(6px, env(safe-area-inset-top)) + 2px);
+    padding: 3px 10px;
+    font-size: var(--fs-xs, 12px);
+  }
+}
+.dex-boss-rush-record {
+  color: #b8860b;
+  font-weight: 700;
+}
+
+/* =========================================================
    2026/12/06 追加: ラウンド演出中は「胃袋の栄養」パネルと行動順リストを
    フェードアウトして、3Dの戦闘シーンを見えるようにする。
    実機の縦持ちでは両者が画面上部の大半を覆い、「何が起きているか

@@ -1892,6 +1892,9 @@ function renderDexGrid() {
         bannerEl.innerHTML = `<span class="dex-next-reward">あと ${remain}種で ずかんコンプリート！ 記念の黄金の図鑑台がもらえるよ</span>`;
       }
     }
+    // 2026/12/09 追加(ボスラッシュ20連戦): 20連戦の記録を図鑑に残す
+    const rushLine = (typeof (window as any).bossRushDexRecordLine === 'function') ? (window as any).bossRushDexRecordLine() : '';
+    if (rushLine) bannerEl.innerHTML += `<br><span class="dex-boss-rush-record">${rushLine}</span>`;
   }
 
   if (dexFilterBarEl) {
@@ -2524,6 +2527,18 @@ function updateInventoryUI() {
           </div>
         `).join('');
     }
+  }
+
+  // 2026/12/09 追加(ボスラッシュ20連戦): だいじなもの「ありがとうの手紙」(読み返せる)
+  const rushRecord = (typeof (window as any).getBossRushRecord === 'function') ? (window as any).getBossRushRecord() : null;
+  if (rushRecord && rushRecord.letterOwned) {
+    html += `<div class="inventory-section-title">だいじなもの</div>`;
+    html += `
+      <div class="inventory-row">
+        <div class="inventory-row-label"><span class="icon-kanji-badge">手</span><span>ありがとうの手紙</span></div>
+        <div class="inventory-row-value"><button class="btn" style="font-size:var(--fs-xs); padding:3px 7px; background:var(--green);" onclick="readBossRushLetter()">よむ</button></div>
+      </div>
+    `;
   }
 
   list.innerHTML = html;

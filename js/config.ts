@@ -633,6 +633,8 @@ const SPECIAL_EQUIP_EFFECT_LABELS: Record<string, string> = {
   startAtkBuff: '戦闘開始時、こうげき力が2ターン15%上がる',
   startSpdBuff: '戦闘開始時、すばやさが3ターン20%上がる',
   regen: 'ラウンド終了時、最大HPの3%回復する',
+  // 2026/12/09 追加(ボスラッシュ20連戦): 制覇報酬マントの継続回復(5%)
+  gateRegen: 'ラウンド終了時、最大HPの5%回復する',
   atkDownOnHit: 'こうげき時50%で、敵のこうげき力を3ターン25%下げる',
 };
 function getEquipSpecialEffectLabel(effectId: string | undefined | null): string {
@@ -789,7 +791,7 @@ interface EffectEquipDef {
   /** ステータス補正を引く星 (効果の価値ぶんを差し引いた値) */
   statRarity: Rarity;
   /** 効果の識別子 (SPECIAL_EQUIP_EFFECT_LABELS のキーと対応) */
-  effectId: 'nutrientBoost' | 'startAtkBuff' | 'startSpdBuff' | 'regen' | 'atkDownOnHit';
+  effectId: 'nutrientBoost' | 'startAtkBuff' | 'startSpdBuff' | 'regen' | 'atkDownOnHit' | 'gateRegen';
   /** 金の宝箱の目玉プールに入る最低ステージ */
   minStage: number;
   /** バフ系: 倍率と持続ターン */
@@ -822,6 +824,13 @@ const EFFECT_EQUIP_DEFS: EffectEquipDef[] = [
   {
     key: 'stickyApron', name: 'ねばねばエプロン', part: '服', rarity: 5, statRarity: 4,
     effectId: 'atkDownOnHit', minStage: 12, debuffChance: 0.5, debuffMult: 0.75, debuffTurns: 3,
+  },
+  {
+    // 2026/12/09 追加(ボスラッシュ20連戦): 制覇限定。★5の数値そのまま(statRarity5)+継続回復5%。
+    // 既存の効果つき装備は全て statRarity4 以下なので、数値・効果とも最上位。
+    // CHEST_SPECIAL_POOL には入れない(店・宝箱・試練では手に入らない)。
+    key: 'gateMantle', name: 'おうごんのゲートマント', part: '服', rarity: 5, statRarity: 5,
+    effectId: 'gateRegen', minStage: 17, regenPct: 0.05,
   },
 ];
 function getEffectEquipDef(key: string | null | undefined): EffectEquipDef | null {

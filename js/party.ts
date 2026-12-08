@@ -1505,7 +1505,7 @@ function applyEquipRegenTick(): void {
     if (!fighter || fighter.hp <= 0 || fighter.hp >= fighter.maxHp) return;
     if ((fighter as any).rotting) return; // 腐敗(仮死状態)の間は回復もしない
     getEquippedEffectEquips(fighter).forEach(({ item, def }) => {
-      if (def.effectId !== 'regen' || !def.regenPct) return;
+      if ((def.effectId !== 'regen' && def.effectId !== 'gateRegen') || !def.regenPct) return;
       if (fighter.hp >= fighter.maxHp) return;
       const amount = Math.max(1, Math.round(fighter.maxHp * def.regenPct));
       const before = fighter.hp;

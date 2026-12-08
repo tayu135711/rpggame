@@ -1738,6 +1738,13 @@ function openIslandOverlay() {
   // 突然エンディングが出てしまう(上の保険タイマーの件と同じ種類の持ち越し)。閉じたあとに、もう一度この関数が呼ばれる。
   if (typeof window.playEndingIfPending === 'function' && window.playEndingIfPending(() => openIslandOverlay())) return;
 
+  // 2026/12/09 追加(ボスラッシュ20連戦): 挑戦中に島へ戻る経路(リタイア等)では挑戦を終えて記録を残す。
+  // 制覇・全滅の正規経路では既に挑戦が閉じているので何もしない。
+  if (typeof (window as any).onBossRushRunInterrupted === 'function') (window as any).onBossRushRunInterrupted();
+  // 制覇後の感謝シーンと、ゲート出現のタケオ連絡は島を開く前に流す(エンディングと同じ作法)。
+  if (typeof (window as any).maybeBossRushIslandScene === 'function'
+    && (window as any).maybeBossRushIslandScene(() => openIslandOverlay())) return;
+
   // 島へ戻るとき、操作中の釣り確認だけは残らないよう閉じる。
   const fishingStartConfirm = document.getElementById('fishing-start-confirm-panel');
   if (fishingStartConfirm) fishingStartConfirm.style.display = 'none';

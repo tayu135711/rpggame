@@ -396,6 +396,7 @@ function onBossRushRunInterrupted(): void {
 // ---------------------------------------------------------
 let bossRushGateNearToastAt = 0;
 let bossRushGateConfirmCooldownUntil = 0;
+let bossRushGateInside = false;
 
 /**
  * 航行更新から毎フレーム呼ばれる。近づくと案内、触れると確認ダイアログ。
@@ -407,7 +408,11 @@ function bossRushGateUpdate(boatX: number, boatZ: number, areaId: number, blocke
   if (bossRushRun.active) return;
   const dist = Math.hypot(boatX - BOSS_RUSH_GATE.x, boatZ - BOSS_RUSH_GATE.z);
   const now = performance.now();
+  // 触れた瞬間だけ聞く。輪の中に留まっている間は聞き直さない(離れたら再び聞く)
+  if (dist > BOSS_RUSH_GATE_TOUCH_RADIUS + 3) bossRushGateInside = false;
   if (dist <= BOSS_RUSH_GATE_TOUCH_RADIUS) {
+    if (bossRushGateInside) return;
+    bossRushGateInside = true;
     if (now < bossRushGateConfirmCooldownUntil) return;
     if (typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen) return;
     if (typeof dialogueOpen !== 'undefined' && dialogueOpen) return;
@@ -476,6 +481,8 @@ function maybeBossRushIslandScene(reopen: () => void): boolean {
 /** だいじなもの「ありがとうの手紙」を読む(もちもの画面から呼ばれる) */
 function readBossRushLetter(): void {
   if (!bossRushRecord.letterOwned) return;
+  const invModal = document.getElementById('inventory-modal');
+  if (invModal) invModal.style.display = 'none';
   showDialogue([
     { name: 'ありがとうの手紙', text: '20連戦を勝ち抜いたあなたへ。' },
     { name: 'ありがとうの手紙', text: 'ここまで遊んでくれて、本当にありがとう。' },

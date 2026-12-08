@@ -26,8 +26,9 @@ check('SFX.goldChest が定義されている', /goldChest\(\)\s*\{/.test(audio)
 check('goldChest は跳ね上がる主音(sweep 1568→3136)', audio.includes('sweep(1568, 3136, 0.16'));
 check('goldChest は駆け上がるきらめき(2093/2637/3136)', audio.includes('[2093, 2637, 3136]'));
 check('goldChest は高い余韻(beep 4186)', audio.includes('beep(4186, 0.3,'));
-check('既存の chest() は変わっていない',
-  audio.includes("chest()       { [440, 587, 698].forEach((f, i) => beep(f, 0.1, 'sine', 0.075, i * 0.07)); },"));
+// 2026/12/08: chest() は実音源(留め金+コイン)へ差し替え。合成音フォールバックは従来の控えめな3音のまま残る
+check('chest() は実音源で、フォールバックは従来の控えめな3音',
+  audio.includes("if (playSample('latch', 0.5))") && audio.includes("[440, 587, 698].forEach((f, i) => beep(f, 0.1, 'sine', 0.075, i * 0.07))"));
 check('goldChest は beep/sweep 経由(ミュート・音量が効く仕組みのまま)',
   /function beep\([\s\S]{0,200}if \(audioMuted\) return;/.test(audio));
 
@@ -208,7 +209,8 @@ const fakeCtx = {
     return { type: '', frequency: { setValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect(x) { return x; } };
   },
 };
-const prelude = 'let audioMuted = false;\nlet sfxVolume = 0.5;\nfunction ensureAudioCtx() { return fakeCtx; }\n';
+// 2026/12/08: 実音源SE追加に伴い、抜き出したSFXが呼ぶ playSample のスタブを足す (未読込=合成音フォールバック相当)
+const prelude = 'let audioMuted = false;\nlet sfxVolume = 0.5;\nfunction ensureAudioCtx() { return fakeCtx; }\nfunction playSample() { return false; }\n';
 let sfxMod = null;
 try {
   sfxMod = new Function('fakeCtx', 'oscCalls', prelude + sfxCode)(fakeCtx, oscCalls);

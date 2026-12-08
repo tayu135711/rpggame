@@ -1038,8 +1038,9 @@ console.log('\n--- 20. SFX Pitch Jitter Tests ---');
 test('audio.ts: jitterFreqヘルパーが定義され、高頻度SFX(hit/hitBig/coin等)に使われている', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'audio.ts'), 'utf8');
   assert.ok(src.includes('function jitterFreq'), 'jitterFreqヘルパーが定義されていること');
-  assert.ok(/hit\(\)\s*{\s*beep\(jitterFreq\(150\)/.test(src), 'hit()にピッチのゆらぎが使われていること');
-  assert.ok(/hitBig\(\)\s*{\s*sweep\(jitterFreq/.test(src), 'hitBig()にピッチのゆらぎが使われていること');
+  // 2026/12/08: 実音源化に伴い、ゆらぎは再生速度(rateJitter)で付ける。合成音フォールバック側の jitterFreq も残る
+  assert.ok(/hit\(\)\s*{\s*if \(!playSample\('softHit', 0\.5, 0\.06\)\) beep\(jitterFreq\(150\)/.test(src), 'hit()にピッチのゆらぎが使われていること');
+  assert.ok(/hitBig\(\)\s*{\s*if \(!playSample\('chop', 0\.75, 0\.04\)\) sweep\(jitterFreq/.test(src), 'hitBig()にピッチのゆらぎが使われていること');
 });
 
 // ---------------------------------------------------------
@@ -1813,7 +1814,9 @@ test('宝箱の報酬表示はキラキラ・ガチャ音を使わず、控え�
   const popup = maze.slice(maze.indexOf('function showChestLootPopup'), maze.indexOf('function openChest'));
   assert.match(popup, /window\.SFX\.coin\(\)/, '結果表示音は短いコイン音');
   assert.ok(!popup.includes('window.SFX.fanfare()'), 'ファンファーレの派手な音は鳴らさない');
-  assert.match(readSrc('js/audio.ts'), /chest\(\)\s*\{\s*\[440, 587, 698\][^\n]*0\.075/);
+  // 2026/12/08: 宝箱音は実音源(留め金の音+控えめなコイン音)へ。合成音フォールバックは従来の控えめな3音のまま
+  assert.match(readSrc('js/audio.ts'), /chest\(\)\s*\{\s*if \(playSample\('latch', 0\.5\)\)/);
+  assert.match(readSrc('js/audio.ts'), /\[440, 587, 698\][^\n]*0\.075/);
   assert.match(readSrc('css/style.css'), /#chest-loot-box\s*\{[^}]*animation: chestBoxPop 0\.22s ease-out;/);
 });
 

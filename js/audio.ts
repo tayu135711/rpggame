@@ -39,8 +39,84 @@ function ensureAudioCtx(): AudioContext | null {
 
 // 初回のユーザー操作でAudioContextを起動する (iOS Safariなどはユーザー操作なしで音を鳴らせないため)
 (['click', 'touchstart', 'keydown'] as const).forEach(evt => {
-  window.addEventListener(evt, () => { ensureAudioCtx(); }, { once: true, passive: true });
+  window.addEventListener(evt, () => { ensureAudioCtx(); preloadSeSamples(); }, { once: true, passive: true });
 });
+
+/* ---------------------------------------------------------
+   実音源SE (2026/12/08 追加): KenneyのCC0効果音パックから選んだ音を
+   audio/se/*.mp3 として同梱し、Web Audioで再生する。出どころは
+   docs/se-credits.md の台帳に記録する。読み込みが終わるまでは
+   従来の合成音にフォールバックするので、無音にはならない。
+--------------------------------------------------------- */
+const SE_SAMPLE_PATHS: Record<string, string> = {
+  cursor: 'audio/se/cursor.mp3',
+  select: 'audio/se/select.mp3',
+  confirm: 'audio/se/confirm.mp3',
+  confirm2: 'audio/se/confirm2.mp3',
+  back: 'audio/se/back.mp3',
+  denied: 'audio/se/denied.mp3',
+  swing1: 'audio/se/swing1.mp3',
+  swing2: 'audio/se/swing2.mp3',
+  swing3: 'audio/se/swing3.mp3',
+  slash1: 'audio/se/slash1.mp3',
+  slash2: 'audio/se/slash2.mp3',
+  chop: 'audio/se/chop.mp3',
+  clang1: 'audio/se/clang1.mp3',
+  clang2: 'audio/se/clang2.mp3',
+  latch: 'audio/se/latch.mp3',
+  metalClick: 'audio/se/metal_click.mp3',
+  softHit: 'audio/se/soft_hit.mp3',
+  coins1: 'audio/se/coins1.mp3',
+  coins2: 'audio/se/coins2.mp3',
+  pickup: 'audio/se/pickup.mp3',
+  drop: 'audio/se/drop.mp3',
+  page: 'audio/se/page.mp3',
+  creak: 'audio/se/creak.mp3',
+  pluck1: 'audio/se/pluck1.mp3',
+  pluck2: 'audio/se/pluck2.mp3',
+  glass: 'audio/se/glass.mp3',
+  step0: 'audio/se/step0.mp3', step1: 'audio/se/step1.mp3', step2: 'audio/se/step2.mp3',
+  step3: 'audio/se/step3.mp3', step4: 'audio/se/step4.mp3', step5: 'audio/se/step5.mp3',
+  step6: 'audio/se/step6.mp3', step7: 'audio/se/step7.mp3', step8: 'audio/se/step8.mp3',
+  step9: 'audio/se/step9.mp3',
+};
+const seSampleBuffers = new Map<string, AudioBuffer>();
+const seSampleLoading = new Map<string, Promise<void>>();
+
+function loadSeSample(name: string): void {
+  const path = SE_SAMPLE_PATHS[name];
+  if (!path || seSampleBuffers.has(name) || seSampleLoading.has(name)) return;
+  const ctx = ensureAudioCtx();
+  if (!ctx || typeof fetch !== 'function') return;
+  const p = fetch(path)
+    .then(r => { if (!r.ok) throw new Error('se fetch ' + r.status); return r.arrayBuffer(); })
+    .then(buf => ctx.decodeAudioData(buf))
+    .then(decoded => { seSampleBuffers.set(name, decoded); })
+    .catch(() => { /* 読めなければ合成音フォールバックのまま */ })
+    .finally(() => { seSampleLoading.delete(name); });
+  seSampleLoading.set(name, p);
+}
+
+function preloadSeSamples(): void {
+  Object.keys(SE_SAMPLE_PATHS).forEach(loadSeSample);
+}
+
+/** 実音源を鳴らす。鳴らせたら true、まだ読み込めていなければ false (呼び出し側が合成音へフォールバック) */
+function playSample(name: string, gainScale: number = 0.6, rateJitter: number = 0, delay: number = 0): boolean {
+  if (audioMuted) return true; // ミュート時は合成音も鳴らさない
+  const ctx = ensureAudioCtx();
+  if (!ctx) return false;
+  const buffer = seSampleBuffers.get(name);
+  if (!buffer) { loadSeSample(name); return false; }
+  const src = ctx.createBufferSource();
+  src.buffer = buffer;
+  if (rateJitter > 0) src.playbackRate.value = 1 + (Math.random() * 2 - 1) * rateJitter;
+  const gain = ctx.createGain();
+  gain.gain.value = Math.max(0.0001, gainScale * sfxVolume);
+  src.connect(gain).connect(ctx.destination);
+  src.start(ctx.currentTime + delay);
+  return true;
+}
 
 /**
  * 単発の音を鳴らす
@@ -126,7 +202,7 @@ function jitterFreq(freq: number, pct: number = 0.07): number {
 
 /** 効果音まとめ。SFX.hit() のように呼ぶ */
 const SFX: Record<string, (...args: any[]) => void> = {
-  cursor()      { beep(jitterFreq(440, 0.03), 0.035, 'square', 0.09); },
+  cursor()      { if (!playSample('cursor', 0.35)) beep(jitterFreq(440, 0.03), 0.035, 'square', 0.09); },
   /** 主人公以外の会話用。意味のある音声ではなく、短い「ほにゃ」系の声チップ。 */
   dialogueBlip(pitch: number = 0) {
     const base = 245 + Math.max(-55, Math.min(80, pitch));
@@ -140,30 +216,40 @@ const SFX: Record<string, (...args: any[]) => void> = {
   // 確認ダイアログの文言はTTS(speakDialogueLine)を通していないため無関係だった。
   // 本命はこちらの単発square波beepと判断し、triangle波の2音チャイムに差し替えて
   // 電子ブザーっぽさを削った(実機未検証、変わらなければ引き続き要調査)。
-  menu()        { beep(660, 0.05, 'triangle', 0.13); beep(880, 0.06, 'triangle', 0.1, 0.045); },
-  cancel()      { beep(320, 0.06,  'square', 0.12); },
+  menu()        { if (!playSample('confirm', 0.45)) { beep(660, 0.05, 'triangle', 0.13); beep(880, 0.06, 'triangle', 0.1, 0.045); } },
+  cancel()      { if (!playSample('back', 0.45)) beep(320, 0.06,  'square', 0.12); },
+  /** 押せないボタン・選べない項目の「禁止」音 (2026/12/08 追加) */
+  denied()      { if (!playSample('denied', 0.5)) { beep(185, 0.09, 'square', 0.14); beep(185, 0.09, 'square', 0.12, 0.1); } },
 
   // 2026/10/22 更新: 命中音は戦闘中もっとも頻繁に鳴るため、ダメージ量で
   // 軽い/中くらい/重いを聞き分けられるようにする。会心時は呼び出し側の
   // critHit()を優先し、通常hitを重ねない。
   // 引数なしの既存呼び出しと静的検査との互換性を保つ基本音。
-  hit() { beep(jitterFreq(150), 0.09, 'square', 0.22); },
+  hit() { if (!playSample('softHit', 0.5, 0.06)) beep(jitterFreq(150), 0.09, 'square', 0.22); },
   hitByDamage(damage: number = 0, critical: boolean = false) {
     if (critical) return;
     const tier = damage >= 24 ? 'heavy' : damage >= 11 ? 'medium' : 'light';
+    // 2026/12/08: 実音源へ差し替え (軽い=布の当たる音 / 中=金属の打撃 / 重い=斧の打ち込み)。
+    // 読み込めていない間は従来の合成音で鳴らす。
     if (tier === 'heavy') {
-      sweep(jitterFreq(310, 0.06), 105, 0.2, 'square', 0.3);
-      noiseBurst(0.13, 1800, 500, 'lowpass', 0.12);
+      if (!playSample('chop', 0.7, 0.05)) {
+        sweep(jitterFreq(310, 0.06), 105, 0.2, 'square', 0.3);
+        noiseBurst(0.13, 1800, 500, 'lowpass', 0.12);
+      }
     } else if (tier === 'medium') {
-      sweep(jitterFreq(225, 0.07), 125, 0.15, 'square', 0.24);
-      beep(jitterFreq(520, 0.06), 0.055, 'triangle', 0.1, 0.025);
+      if (!playSample('clang2', 0.6, 0.06)) {
+        sweep(jitterFreq(225, 0.07), 125, 0.15, 'square', 0.24);
+        beep(jitterFreq(520, 0.06), 0.055, 'triangle', 0.1, 0.025);
+      }
     } else {
-      beep(jitterFreq(175, 0.09), 0.075, 'square', 0.2);
-      beep(jitterFreq(350, 0.045), 0.04, 'triangle', 0.08, 0.025);
+      if (!playSample('softHit', 0.5, 0.07)) {
+        beep(jitterFreq(175, 0.09), 0.075, 'square', 0.2);
+        beep(jitterFreq(350, 0.045), 0.04, 'triangle', 0.08, 0.025);
+      }
     }
   },
-  hitBig()      { sweep(jitterFreq(280, 0.05), jitterFreq(90, 0.1), 0.18, 'square', 0.28); },
-  defend()      { beep(jitterFreq(220, 0.04), 0.1, 'triangle', 0.18); },
+  hitBig()      { if (!playSample('chop', 0.75, 0.04)) sweep(jitterFreq(280, 0.05), jitterFreq(90, 0.1), 0.18, 'square', 0.28); },
+  defend()      { if (!playSample('latch', 0.5, 0.03)) beep(jitterFreq(220, 0.04), 0.1, 'triangle', 0.18); },
 
   // 2026/10/20 追加: 「アクション(攻撃・技)の効果音が出ていない」との指摘で調査。
   //   attack / critHit / pickup / select / warp は、呼び出す側(戦闘のカメラ・図鑑・迷路)には書いてあったのに、
@@ -171,24 +257,39 @@ const SFX: Record<string, (...args: any[]) => void> = {
   //   本体を足して鳴るようにした。あわせて、技の属性ごとの音(elementCast)と、魔法のフォーク用の音も追加。
   /** 攻撃の振り(風切り音)。type: 'thrust'=鋭い突き / 'smash'・'bodyslam'・'roll'=重い一撃 / それ以外=ふつうの振り */
   attack(type: string = 'normal') {
+    // 2026/12/08: 実音源の振り音へ差し替え (突き=鋭い抜刀音 / 重い一撃=低い抜刀音 / 通常=抜刀音)
     if (type === 'smash' || type === 'bodyslam' || type === 'roll') {
-      noiseBurst(0.2, 520, 150, 'lowpass', 0.2);
-      sweep(jitterFreq(150, 0.06), 70, 0.17, 'triangle', 0.2);
+      if (!playSample('swing3', 0.6, 0.04)) {
+        noiseBurst(0.2, 520, 150, 'lowpass', 0.2);
+        sweep(jitterFreq(150, 0.06), 70, 0.17, 'triangle', 0.2);
+      }
     } else if (type === 'thrust') {
-      noiseBurst(0.11, 3400, 900, 'bandpass', 0.14);
+      if (!playSample('swing2', 0.55, 0.05)) noiseBurst(0.11, 3400, 900, 'bandpass', 0.14);
     } else {
-      noiseBurst(0.14, jitterFreq(2400, 0.08), 700, 'bandpass', 0.15);
+      if (!playSample('swing1', 0.55, 0.05)) noiseBurst(0.14, jitterFreq(2400, 0.08), 700, 'bandpass', 0.15);
     }
   },
   /** 会心の一撃: 鋭い打撃音+高い金属音 */
   critHit() {
-    sweep(900, 180, 0.13, 'square', 0.26);
-    noiseBurst(0.1, 4200, 1500, 'highpass', 0.15);
-    beep(1320, 0.1, 'triangle', 0.18, 0.03);
-    beep(1760, 0.14, 'triangle', 0.14, 0.09);
+    if (playSample('clang1', 0.65, 0.03)) {
+      playSample('slash2', 0.5, 0.04, 0.03);
+      beep(1760, 0.14, 'triangle', 0.12, 0.09);
+    } else {
+      sweep(900, 180, 0.13, 'square', 0.26);
+      noiseBurst(0.1, 4200, 1500, 'highpass', 0.15);
+      beep(1320, 0.1, 'triangle', 0.18, 0.03);
+      beep(1760, 0.14, 'triangle', 0.14, 0.09);
+    }
   },
   /** 技を放つ音。属性ごとに違う: 炎=燃え上がる / 水=しぶき / 自然=葉ずれ / 光=きらめき / 闇=低い唸り */
   elementCast(element: string = 'fire') {
+    // 2026/12/08: 属性ごとの質感を実音源で重ねる (炎=斬撃の風 / 水=ガラスのしぶき /
+    // 自然=葉ずれ代わりのページめくり / 光=弦のはじき / 闇=低いきしみ)
+    if (element === 'water') playSample('glass', 0.3);
+    else if (element === 'nature') playSample('page', 0.3);
+    else if (element === 'light') playSample('pluck2', 0.35);
+    else if (element === 'dark') playSample('creak', 0.35);
+    else playSample('slash1', 0.25);
     if (element === 'water') {
       sweep(480, 900, 0.22, 'sine', 0.14);
       noiseBurst(0.3, 1600, 500, 'lowpass', 0.14);
@@ -222,17 +323,17 @@ const SFX: Record<string, (...args: any[]) => void> = {
     [1319, 1760].forEach((f, i) => beep(f, 0.18, 'triangle', 0.14, 0.05 + i * 0.07));
   },
   // 迷路・図鑑で呼ばれていたが本体が無かったもの
-  pickup() { beep(jitterFreq(880, 0.03), 0.06, 'triangle', 0.13); beep(jitterFreq(1175, 0.03), 0.09, 'triangle', 0.12, 0.05); },
-  select() { beep(jitterFreq(520, 0.03), 0.06, 'triangle', 0.12); },
+  pickup() { if (!playSample('pickup', 0.5, 0.04)) { beep(jitterFreq(880, 0.03), 0.06, 'triangle', 0.13); beep(jitterFreq(1175, 0.03), 0.09, 'triangle', 0.12, 0.05); } },
+  select() { if (!playSample('select', 0.4)) beep(jitterFreq(520, 0.03), 0.06, 'triangle', 0.12); },
   warp()   { sweep(300, 1400, 0.35, 'sine', 0.14); sweep(1400, 300, 0.3, 'triangle', 0.1, 0.3); },
   // 2026/09/16 追加: 「足音が無い」との指摘を受けて追加。移動中に一定間隔で鳴らす、
   // ごく短く控えめな「コッ」という低めの音。毎回わずかにピッチを揺らして単調さを消す。
-  footstep()    { beep(jitterFreq(110, 0.12), 0.045, 'square', 0.07); },
-  heal()        { [523, 659, 784].forEach((f, i) => beep(f, 0.14, 'sine', 0.16, i * 0.07)); },
+  footstep()    { if (!playSample('step' + Math.floor(Math.random() * 10), 0.3, 0.05)) beep(jitterFreq(110, 0.12), 0.045, 'square', 0.07); },
+  heal()        { playSample('pluck1', 0.45); [523, 659, 784].forEach((f, i) => beep(f, 0.14, 'sine', 0.12, i * 0.07)); },
 
   captureThrow(){ sweep(260, 700, 0.25, 'sine', 0.15); },
   // 2026-12-02 追加(お弁当箱の捕獲演出): 箱がゆれるたびの短い「カタッ」という音。
-  captureTick() { beep(1250, 0.05, 'square', 0.12); },
+  captureTick() { if (!playSample('metalClick', 0.45)) beep(1250, 0.05, 'square', 0.12); },
   captureSuccess() { [392, 494, 659, 784].forEach((f, i) => beep(f, 0.12, 'triangle', 0.2, i * 0.09)); },
   captureFail() { sweep(320, 120, 0.28, 'sawtooth', 0.2); },
 
@@ -248,13 +349,14 @@ const SFX: Record<string, (...args: any[]) => void> = {
   },
   evolve()      { [330, 415, 523, 659, 880].forEach((f, i) => beep(f, 0.15, 'triangle', 0.2, i * 0.09)); },
 
-  coin()        { beep(jitterFreq(988, 0.03), 0.06, 'square', 0.16); beep(jitterFreq(1318, 0.03), 0.08, 'square', 0.14, 0.05); },
-  chest()       { [440, 587, 698].forEach((f, i) => beep(f, 0.1, 'sine', 0.075, i * 0.07)); },
+  coin()        { if (!playSample('coins1', 0.5, 0.03)) { beep(jitterFreq(988, 0.03), 0.06, 'square', 0.16); beep(jitterFreq(1318, 0.03), 0.08, 'square', 0.14, 0.05); } },
+  chest()       { if (playSample('latch', 0.5)) { playSample('coins1', 0.35, 0, 0.12); } else { [440, 587, 698].forEach((f, i) => beep(f, 0.1, 'sine', 0.075, i * 0.07)); } },
   // 2026/12/03 追加: 金の宝箱専用の「ピコーン」。ふつうの宝箱(chest: 440〜698Hzの控えめな3音)とは
   // はっきり差をつけるため、高い音が一気に跳ね上がる主音(1568→3136Hzのsineスイープ)に、
   // 駆け上がるきらめき(2093/2637/3136Hz)と最後に残る高い余韻(4186Hz)を重ねた。
   // 全体で約0.6秒。beep/sweep 経由なので、ミュート・音量設定は他の効果音と同じに効く。
   goldChest() {
+    playSample('coins2', 0.5);
     sweep(1568, 3136, 0.16, 'sine', 0.13);
     [2093, 2637, 3136].forEach((f, i) => beep(f, 0.14, 'sine', 0.11, 0.07 + i * 0.055));
     beep(4186, 0.3, 'sine', 0.05, 0.26);
@@ -291,7 +393,7 @@ const SFX: Record<string, (...args: any[]) => void> = {
       beep(f, 0.09, 'sine', 0.09, i * (0.32 / steps));
     }
   },
-  save()        { beep(700, 0.05, 'sine', 0.14); beep(900, 0.08, 'sine', 0.14, 0.06); },
+  save()        { if (!playSample('confirm2', 0.45)) { beep(700, 0.05, 'sine', 0.14); beep(900, 0.08, 'sine', 0.14, 0.06); } },
 
   bossAppear()  { [110, 110, 146, 110].forEach((f, i) => beep(f, 0.22, 'sawtooth', 0.24, i * 0.24)); },
   // 2026/12/02 追加(ボス戦の会話演出): ボス登場の短い叫び。低い唸り声のような音。
@@ -322,8 +424,9 @@ const SFX: Record<string, (...args: any[]) => void> = {
     [392, 494, 659, 784, 1047].forEach((f, i) => beep(f, i === 4 ? 0.32 : 0.11, 'triangle', 0.17, i * 0.065));
   },
   enemyDefeat() {
-    sweep(260, 90, 0.3, 'sawtooth', 0.2);
-    beep(110, 0.2, 'sine', 0.16, 0.05);
+    playSample('drop', 0.5, 0.04);
+    sweep(260, 90, 0.3, 'sawtooth', 0.16);
+    beep(110, 0.2, 'sine', 0.13, 0.05);
   },
   allyFaint() {
     sweep(420, 150, 0.32, 'sine', 0.16);
@@ -673,5 +776,17 @@ document.addEventListener('click', (ev) => {
   if (!btn) return;
   if (performance.now() - lastUiSfxAt < 100) return;
   if (typeof SFX.cursor === 'function') SFX.cursor();
+});
+// 2026/12/08 追加: 押せないボタン(disabled等)はclickが発火しないため、
+// pointerdownで拾って「禁止」音を鳴らす。押せるボタンには影響しない。
+document.addEventListener('pointerdown', (ev) => {
+  const target = ev.target as HTMLElement | null;
+  const btn = target?.closest?.('button, [role="button"], .btn, input[type="button"], input[type="submit"]') as (HTMLElement & { disabled?: boolean }) | null;
+  if (!btn) return;
+  const disabled = btn.disabled === true || btn.getAttribute('aria-disabled') === 'true' || btn.classList.contains('disabled');
+  if (!disabled) return;
+  if (performance.now() - lastUiSfxAt < 100) return;
+  lastUiSfxAt = performance.now();
+  if (typeof SFX.denied === 'function') SFX.denied();
 });
 // [ui-click-sfx:end]

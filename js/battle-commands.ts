@@ -2035,7 +2035,7 @@ function unlockNextStageAndSave(): void {
       // 食材合成屋は定数ベースで正しく判定できていたのに、どうぐやだけ取り残されていた)。
       // 2026/12/08 追加: 対戦系の解放通知。ステージ解放演出のあとに軽く知らせる。
       if (versusJustUnlocked) {
-        if (typeof window.showToast === 'function') window.showToast('部屋コード対戦・アリーナ・協力ボスが解放されました！島のメニューから遊べるよ');
+        if (typeof window.showToast === 'function') window.showToast('部屋コード対戦・みんなと対戦・協力ボスが解放されました！島のメニューから遊べるよ');
         if (typeof (window as any).refreshVersusMenuButtons === 'function') (window as any).refreshVersusMenuButtons();
       }
       if (nextStage.no === 3 && typeof window.isItemShopUnlocked === 'function' && window.isItemShopUnlocked()) {
@@ -3225,7 +3225,7 @@ if (btnRun) {
     if (fleeBlocked) {
       const isArena = !!(battleState && Array.isArray(battleState.enemies)
         && battleState.enemies.some((en: any) => en && en.isArenaBattle && en.hp > 0));
-      log(isArena ? 'アリーナ戦からは にげられない！' : 'この戦闘からは にげられない！');
+      log(isArena ? 'みんなと対戦からは にげられない！' : 'この戦闘からは にげられない！');
 
       await wait(1000);
       if (!battleState) return;

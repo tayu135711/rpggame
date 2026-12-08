@@ -1100,7 +1100,7 @@ overlay.hidden = true;
 const box = document.createElement('div');
 box.className = 'modal-box tag-panel arena-box';
 const header = onlineArenaEl2('div', 'arena-header');
-header.append(onlineArenaEl2('h2', 'arena-title', 'アリーナ'));
+header.append(onlineArenaEl2('h2', 'arena-title', 'みんなと対戦'));
 const closeBtn = document.createElement('button');
 closeBtn.type = 'button';
 closeBtn.className = 'btn arena-close-btn';
@@ -1178,18 +1178,18 @@ body.textContent = '';
 if (meResult.status !== 200) {
 body.append(onlineArenaEl2('p', 'arena-p', meResult.status === 401
 ? 'クラウドセーブを始めると使えます（設定から）。'
-: 'アリーナの情報を取得できませんでした。'));
+: 'みんなと対戦の情報を取得できませんでした。'));
 return;
 }
 const me = meResult.body || {};
 onlineArenaMeCache = me;
 const eligible = me.eligible !== false;
 const registered = !!(me.registered || me.partyRegistered);
-body.append(onlineArenaEl2('p', 'arena-lead', 'ほかのプレイヤーの編成と戦う対戦場です。戦ってもHPやMPは減りません。'));
+body.append(onlineArenaEl2('p', 'arena-lead', 'ほかのプレイヤーの編成と戦います。相手はその場にいません。戦ってもHPやMPは減りません。'));
 const record = onlineArenaEl2('div', 'arena-record');
 record.append(onlineArenaEl2('span', 'arena-record-text', eligible
 ? `${onlineArenaRecordText(me)}${registered ? '（編成登録済み）' : '（編成未登録）'}`
-: '今のセーブは検証を通っていないため、アリーナに参加できません。'));
+: '今のセーブは検証を通っていないため、みんなと対戦に参加できません。'));
 body.append(record);
 
 const partySection = onlineArenaEl2('section', 'arena-section');
@@ -1448,7 +1448,7 @@ if (report.wins !== null && report.losses !== null) {
 panel.append(onlineArenaEl2('p', 'arena-result-record', `勝ち ${report.wins} ／ 負け ${report.losses}`));
 }
 } else {
-panel.append(onlineArenaEl2('p', 'arena-p', '結果の記録に失敗しました。アリーナ画面で戦績を確認してください。'));
+panel.append(onlineArenaEl2('p', 'arena-p', '結果の記録に失敗しました。みんなと対戦の画面で戦績を確認してください。'));
 }
 panel.append(onlineArenaEl2('p', 'arena-note', '味方のHPとMPは戦闘前に戻っています。'));
 body.append(panel);
@@ -1461,7 +1461,7 @@ againBtn.addEventListener('click', () => { void onlineFindArenaOpponent(); });
 const homeBtn = document.createElement('button');
 homeBtn.type = 'button';
 homeBtn.className = 'btn';
-homeBtn.textContent = 'アリーナへ戻る';
+homeBtn.textContent = 'みんなと対戦へ戻る';
 homeBtn.addEventListener('click', () => { void onlineRenderArenaHome(); });
 const islandBtn = document.createElement('button');
 islandBtn.type = 'button';

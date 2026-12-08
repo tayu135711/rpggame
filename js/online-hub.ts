@@ -133,15 +133,23 @@ onlineFeatureEls[kind] = overlay;
 return { overlay, body };
 }
 
+// 2026/12/08 追加(重なり不具合): 会話中は機能別画面・アリーナを開かない。
+// 会話ボックス(--z-confirm)はモーダル(--z-modal)より手前に残るため。
+function onlineDialogueBusy(): boolean {
+return typeof (window as any).isDialogueOpenNow === 'function' && (window as any).isDialogueOpenNow();
+}
+
 function onlineShowFeature(kind: OnlineFeatureKind): HTMLElement {
 const { overlay, body } = onlineEnsureFeatureModal(kind);
 overlay.hidden = false;
+overlay.style.display = '';
 return body;
 }
 
 // ---- お知らせ ----
 
 function onlineOpenAnnouncements(): void {
+if (onlineDialogueBusy()) return;
 onlineEnsureCloudStarted();
 const body = onlineShowFeature('announcements');
 void onlineRenderAnnouncements(body);
@@ -187,6 +195,7 @@ onlineUpdateBadges(false);
 // ---- プレゼントボックス ----
 
 function onlineOpenPresents(): void {
+if (onlineDialogueBusy()) return;
 onlineEnsureCloudStarted();
 if (!onlineRequireCloud()) return;
 const body = onlineShowFeature('presents');
@@ -249,6 +258,7 @@ void onlineRefreshBadges();
 // ---- ご意見箱 ----
 
 function onlineOpenFeedback(): void {
+if (onlineDialogueBusy()) return;
 onlineEnsureCloudStarted();
 if (!onlineRequireCloud()) return;
 const body = onlineShowFeature('feedback');
@@ -1044,15 +1054,18 @@ body.append(panel);
 }
 
 function onlineOpenArena(): void {
+if (onlineDialogueBusy()) return;
 if (!onlineVersusUnlocked()) {
 const overlay = onlineEnsureArenaModal();
 overlay.hidden = false;
+overlay.style.display = '';
 onlineRenderArenaLocked();
 return;
 }
 if (!onlineRequireCloud()) return;
 const overlay = onlineEnsureArenaModal();
 overlay.hidden = false;
+overlay.style.display = '';
 void onlineRenderArenaHome();
 }
 (window as any).onlineOpenArena = onlineOpenArena;
@@ -1317,6 +1330,7 @@ function onlineShowArenaResult(result: 'win' | 'lose', report: { ok: boolean; re
 onlineArenaViewSeq++;
 const overlay = onlineEnsureArenaModal();
 overlay.hidden = false;
+overlay.style.display = '';
 const body = document.getElementById('arena-body');
 if (!body) return;
 body.textContent = '';
@@ -1465,14 +1479,23 @@ el.addEventListener('click', open);
 }
 };
 // 島メニュー(機能別)
-wire('btn-open-arena', () => onlineOpenArena());
-wire('btn-open-coop', () => {
+// 2026/12/08 追加(重なり不具合): 会話中は機能別画面を開かない。
+// 会話ボックス(--z-confirm)はモーダル(--z-modal)より手前に残るため、
+// 開いた画面の下部ボタンが会話に隠れて押せなくなる。
+const islandWire = (id: string, open: () => void): void => {
+wire(id, () => {
+if (typeof (window as any).isDialogueOpenNow === 'function' && (window as any).isDialogueOpenNow()) return;
+open();
+});
+};
+islandWire('btn-open-arena', () => onlineOpenArena());
+islandWire('btn-open-coop', () => {
 const cb = (window as any).CoopBattle;
 if (cb) cb.openLobby();
 });
-wire('btn-open-announcements', () => onlineOpenAnnouncements());
-wire('btn-open-presents', () => onlineOpenPresents());
-wire('btn-open-feedback', () => onlineOpenFeedback());
+islandWire('btn-open-announcements', () => onlineOpenAnnouncements());
+islandWire('btn-open-presents', () => onlineOpenPresents());
+islandWire('btn-open-feedback', () => onlineOpenFeedback());
 // タイトル画面の右上入口
 wire('btn-title-announce', () => onlineOpenAnnouncements());
 wire('btn-title-presents', () => onlineOpenPresents());

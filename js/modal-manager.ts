@@ -368,7 +368,13 @@ function isOverlayElementVisible(el: Element): boolean {
   const e = el as HTMLElement;
   if (e.classList.contains('pvp-overlay')) return !e.hidden;
   if (e.hidden) return false;
-  return e.style.display === 'flex' || e.style.display === 'block' || e.classList.contains('show');
+  if (e.style.display === 'flex' || e.style.display === 'block' || e.classList.contains('show')) return true;
+  if (e.style.display === 'none') return false;
+  // 2026/12/08 追加(重なり不具合): hidden属性の付け外しで開閉するモーダル
+  // (協力・アリーナ・機能別画面)は inline display が空のため、上の判定では
+  // 「見えていない」ことになり掃除(closeAllVisibleOverlays)から漏れていた。
+  // inline で決まらない要素だけ計算済みスタイルで判定する。
+  try { return getComputedStyle(e).display !== 'none'; } catch (err) { return false; }
 }
 
 /* ---------------------------------------------------------
@@ -468,3 +474,16 @@ function closeAllVisibleOverlays(): number {
 (window as any).isPortraitOrientationBlocked = isPortraitOrientationBlocked;
 (window as any).isAnyOverlayVisible = isAnyOverlayVisible;
 (window as any).closeAllVisibleOverlays = closeAllVisibleOverlays;
+
+/**
+ * 会話ウィンドウが開いているか。会話は他の入力をブロックする設計
+ * (--z-confirm=70 でモーダルより手前) のため、島メニューや機能別画面の
+ * 入口は会話中には開かないようにする (2026/12/08 重なり不具合の修正)。
+ * 判定は story.ts が同期する dialogueOpen フラグを正とする。
+ */
+function isDialogueOpenNow(): boolean {
+  if (typeof dialogueOpen !== 'undefined' && dialogueOpen) return true;
+  if ((window as any).dialogueOpen) return true;
+  return false;
+}
+(window as any).isDialogueOpenNow = isDialogueOpenNow;

@@ -1893,6 +1893,8 @@ function pvpRequireVersus(): boolean {
 
 function pvpOpen(): void {
   if (!pvpOverlay) return;
+  // 2026/12/08 追加(重なり不具合): 会話中は部屋コード対戦を開かない
+  if (typeof (window as any).isDialogueOpenNow === 'function' && (window as any).isDialogueOpenNow()) return;
   if (!pvpRequireVersus()) return;
   pvpReset();
   pvpSetStatus('部屋を作るか、友だちのコードを入力してください。');

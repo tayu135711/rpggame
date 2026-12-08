@@ -1192,6 +1192,10 @@ function coopIsHost(): boolean {
 }
 
 function coopOpenLobby(): void {
+  // 2026/12/08 追加(重なり不具合): 会話中は協力ロビーを開かない。
+  // 会話ボックス(--z-confirm)はモーダル(--z-modal)より手前に残るため、
+  // 入口の下部ボタン(1人で挑戦など)が会話に隠れて押せなくなる。
+  if (typeof (window as any).isDialogueOpenNow === 'function' && (window as any).isDialogueOpenNow()) return;
   // 2026/12/08 追加(ステージ5ゲート): 未解放のときは条件だけを伝えるロック表示を出す。
   if (typeof (window as any).isVersusUnlocked === 'function' && !(window as any).isVersusUnlocked()) {
     coopRenderVersusLocked();
@@ -1206,6 +1210,7 @@ function coopOpenLobby(): void {
 function coopRenderVersusLocked(): void {
   const overlay = coopEnsureEl();
   overlay.hidden = false;
+  overlay.style.display = '';
   const body = document.getElementById('coop-body')!;
   body.textContent = '';
   const header = coopDiv('coop-lobby-header');
@@ -1441,6 +1446,7 @@ function coopRenderLobby(): void {
   }
   const overlay = coopEnsureEl();
   overlay.hidden = false;
+  overlay.style.display = '';
   const body = document.getElementById('coop-body')!;
   body.textContent = '';
 
@@ -1876,6 +1882,7 @@ function coopShowBattleDisconnectPanel(code: number): void {
 function coopRenderDisconnected(code: number): void {
   const overlay = coopEnsureEl();
   overlay.hidden = false;
+  overlay.style.display = '';
   const body = document.getElementById('coop-body')!;
   body.textContent = '';
   const header = coopDiv('coop-lobby-header');
@@ -2336,7 +2343,7 @@ function coopUpdateInfoBar(): void {
   }
   if (state.shieldMax > 0) {
     const pct = Math.max(0, Math.min(100, Math.round((state.shield / state.shieldMax) * 100)));
-    chips.push(`<span class="coop-info-chip coop-shield-chip">シールド ${state.shield}<span class="coop-shield-gauge"><span class="coop-shield-fill" style="width:${pct}%"></span></span></span>`);
+    chips.push(`<span class="coop-info-chip coop-shield-chip">シールド ${state.shield}<span class="coop-shield-gauge"><span class="coop-shield-fill" style="--shield-pct:${pct}%"></span></span></span>`);
   }
   if (state.chargeTurns === 0) chips.push('<span class="coop-info-chip coop-charge-chip">大技が来る！</span>');
   else if (state.chargeTurns > 0) chips.push('<span class="coop-info-chip coop-charge-chip">力をためている…</span>');
@@ -2642,10 +2649,10 @@ async function coopPlayFighterAttack(ev: CoopEvent): Promise<void> {
     w.showDamagePopup(amount, !!(ev.weak || ev.crit), false, 'enemy', !!ev.crit, targetMesh);
   }
   if (ev.shieldHit) {
-    coopLog(`<span style="color:var(--blue);">シールドに ${amount} ダメージ${ev.weak ? '（弱点！）' : ''}${(ev.shieldAfter ?? 1) <= 0 ? ' シールドが割れた！' : ''}</span>`);
+    coopLog(`<span class="coop-log-shield">シールドに ${amount} ダメージ${ev.weak ? '（弱点！）' : ''}${(ev.shieldAfter ?? 1) <= 0 ? ' シールドが割れた！' : ''}</span>`);
   } else if (typeof w.logDamage === 'function') {
     w.logDamage(enemy.type.name, amount, !!ev.crit);
-    if (ev.weak) coopLog('<span style="color:var(--red);">弱点をついた！</span>');
+    if (ev.weak) coopLog('<span class="coop-log-weak">弱点をついた！</span>');
   } else {
     coopLog(ev.text);
   }
@@ -2822,8 +2829,9 @@ function coopShowResultPanel(): void {
   if (!s || !s.state || !panel || s.aborted) return;
   panel.textContent = '';
   const card = document.createElement('div');
-  card.className = 'coop-result-card tag-panel';
+  card.className = `coop-result-card tag-panel ${s.state.victory ? 'win' : 'lose'}`;
   const h = document.createElement('h2');
+  h.className = 'coop-result-title';
   h.textContent = s.state.victory ? '勝利！' : '敗北…';
   card.append(h);
   if (s.state.victory) {
@@ -2996,6 +3004,9 @@ function coopSetupBattleDisplay(state: CoopBattleState, myId: string, hostId: st
 
 (window as any).CoopBattle = {
   openLobby: coopOpenLobby,
+  // 2026/12/08 追加(重なり不具合の堅牢化): 協力以外の戦闘が始まるときに
+  // 協力戦闘画面(情報バー等)を確実に閉じるため公開する
+  exitBattleScreen: coopExitBattleScreen,
   // テスト用
   _initialState: coopInitialState,
   _resolveTurn: coopResolveTurn,

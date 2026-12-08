@@ -1178,6 +1178,16 @@ async function playCaptainOpeningBarrage(done: () => void): Promise<void> {
 }
 
 function startBattle(enemy: BattleEnemy): void {
+  // 2026/12/08 追加(重なり不具合の堅牢化): 戦闘開始時に開いているモーダル類を
+  // 閉じ、戦闘画面の手前に残らないようにする(協力・アリーナ・通常の全経路が
+  // ここを通る)。会話ボックスは対象外(ボス導入会話はこの後に始まる)。
+  if (typeof (window as any).closeAllVisibleOverlays === 'function') (window as any).closeAllVisibleOverlays();
+  // 協力戦闘の画面(情報バー・スタンプ)が残ったまま別の戦闘が始まらないよう、
+  // 協力以外の戦闘では協力戦闘画面を閉じてから始める
+  if (!(enemy as any).isCoopBattle && (window as any).coopBattleActive) {
+    const cb = (window as any).CoopBattle;
+    if (cb && typeof cb.exitBattleScreen === 'function') cb.exitBattleScreen();
+  }
   // ボス導入会話は実際の戦闘画面を開く前に始まる場合があるため、
   // ここでも前の敗北演出を消しておく。actualStartBattle()だけだと、
   // 会話中に古い「ゲームオーバー」が一瞬見える余地が残る。

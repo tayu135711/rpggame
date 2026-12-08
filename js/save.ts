@@ -645,6 +645,9 @@ let saveLoadFailed = false;
 function isValidSaveData(data: any): boolean {
   if (!data || typeof data !== 'object' || Array.isArray(data)) return false;
   if (typeof data.version !== 'undefined' && (typeof data.version !== 'number' || !Number.isFinite(data.version) || data.version < 1)) return false;
+  // 2026/12/08 追加(監視監査): このクライアントより新しいバージョンのセーブは受け付けない。
+  // 受け付けると次回セーブで現行バージョンへ黙って書き直され、新しい項目が消えてしまう。
+  if (typeof data.version === 'number' && typeof SAVE_VERSION !== 'undefined' && data.version > SAVE_VERSION) return false;
   if (typeof data.coins !== 'undefined' && typeof data.coins !== 'number') return false;
   if (typeof data.diamonds !== 'undefined' && typeof data.diamonds !== 'number') return false;
   if (typeof data.party !== 'undefined' && !Array.isArray(data.party)) return false;

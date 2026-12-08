@@ -495,6 +495,8 @@ async function cloudInit(): Promise<void> {
   window.setInterval(() => {
     if (cloudState.dirty && cloudState.deviceId && !cloudState.transferred) void cloudSyncNow();
   }, 30000);
+  // プレゼンス（管理画面のオンライン人数用）。60秒ごとの小さな合図だけ送る。
+  window.setInterval(() => { void cloudHeartbeat(); }, 60000);
 
   try {
     const version = await cloudApi('GET', '/api/v1/version');
@@ -528,6 +530,7 @@ async function cloudInit(): Promise<void> {
       cloudSetStatus('transferred');
       return;
     }
+    void cloudHeartbeat();
     await cloudCheckRemoteAtStartup();
     return;
   }
@@ -541,6 +544,14 @@ async function cloudInit(): Promise<void> {
   } else {
     cloudSetStatus('local');
   }
+}
+
+async function cloudHeartbeat(): Promise<void> {
+  if (!cloudState.deviceId || cloudState.transferred) return;
+  if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+  try {
+    await cloudApi('POST', '/api/v1/presence', {}, cloudState.deviceId);
+  } catch (err) { /* 合図の失敗は無視する */ }
 }
 
 async function cloudCheckRemoteAtStartup(): Promise<void> {
@@ -881,6 +892,7 @@ window.CloudSave = {
   status: () => cloudStatus,
   wireSettings: cloudWireSettingsButtons,
   showMaintenance: cloudShowMaintenance,
+  heartbeat: cloudHeartbeat,
   renderSettings: cloudRenderSettings,
   // 2026/12/08 追加(フェーズ5): オンライン機能(アリーナ・協力・お知らせ等)から使う
   api: cloudApi,

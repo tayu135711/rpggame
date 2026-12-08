@@ -257,3 +257,90 @@
 - アリーナ敵の技抽選確率（回復80%・復活90%・他50%）とダメージ
   （ENEMY_ATK_MULT なし）は実機の感触で調整する前提。数値を変える場合は
   test_arena_rework.js の期待値（通常攻撃ダメージ等）も合わせて直すこと。
+
+## D+E+F+I担当（機能別画面化・タイトル整理・ステージ5ゲート・常時全画面）
+
+### 終わったこと
+- F（コミット 17bae06）: 判定ヘルパーを js/config.ts に一本化
+  （isVersusUnlocked / requireVersusUnlocked / VERSUS_LOCKED_MESSAGE /
+  markVersusUnlockNotified）。アリーナ（open/find/begin/register）、
+  協力（openLobby のロック表示＋create/join/solo）、部屋コード対戦
+  （pvpOpen/pvpConnect）で共通に使う。ステージ5解放の瞬間に
+  unlockNextStageAndSave が storyFlags.versusUnlockNotified で一度だけ記録し、
+  解放演出のあと（1400ms）にトースト通知＋島メニュー説明文の更新。
+- D（コミット 8644632）: 「オンライン」ハブを解体。お知らせ
+  （onlineOpenAnnouncements: 未読ドット＋日付＋本文、開いたら既読化）、
+  プレゼントボックス（onlineOpenPresents: カード＋受け取る＋受け取り済み、
+  pending grant処理は維持）、ご意見箱（onlineOpenFeedback: カテゴリ＋本文＋
+  文字数＋送信結果表示）の専用画面を新設。旧 onlineOpenHub は
+  onlineOpenFeature（セクション名→機能別画面の振り分け）として互換維持。
+  ランキングは順位リスト化（上位20件取得、自分の順位行＋「あなたはN位」/
+  範囲外表示、上位3位の色分け）。島メニュー: btn-open-online 廃止、
+  「あそぶ・つくる」にアリーナ/協力ボス、新セクション「おたより」
+  （お知らせ/プレゼント、横並び小ボタン＋未読・未受取ドット）、
+  「システム」にご意見箱。対戦系ボタンは最初から見せ、未解放中は
+  説明文「ステージ5が開くと遊べるよ」＋ロック見た目（押すと条件を伝える）。
+  CSSは機能クラス化（PC広画面2列／スマホ横持ち1列）。
+- E（コミット 91f7d8a）: タイトル右上に小さな入口が縦連なり
+  （⚙設定/📢お知らせ/ポスターSVG=ご意見箱/プレゼント箱SVG、文字ラベル＋
+  未読・未受取バッジ）。「タップしてスタート」前から押せる（配線は起動時、
+  開くときにクラウド初期化も始める）。左下は「つづきから」「はじめから」だけ。
+  セーブなし=「はじめから」だけ表示（つづきからは hidden）、セーブあり=
+  つづきから主（大きく）・はじめから副（title-btn-sub）。矢印キーは
+  非表示ボタンに止まらない。はじめから確認は消える進行（到達ステージ・
+  仲間数、セーブから安全に読める範囲）とクラウド上書き注意を明記し、
+  「やめる」に初期フォーカス。ConfirmDialog に keyboardFollowsFocus を追加し、
+  この確認では決定キーもフォーカス側に従う（他ダイアログの共有ルールは不変）。
+  ミュートボタンは右下（バージョン表示の上）へ移し、右上入口・下部バーと
+  重ならない配置にした。
+  クラウド混入の確認結果: 従来は「はじめから」でローカルセーブを消した直後に
+  起動時チェック（cloudCheckRemoteAtStartup）が走ると、ローカル無しを理由に
+  クラウドの旧セーブを自動取り込みして復活する経路があった。対策として
+  deleteSave→CloudSave.onLocalSaveDeleted で旧セーブの控え・保留同期を捨て、
+  新しい冒険の最初のセーブが書かれるまで自動取り込みを止める
+  （cloudSuppressAdoptAfterDelete）。最初のセーブ同期でクラウドは上書きされる。
+  他端末が先に更新していた場合は従来どおり競合ダイアログで選ぶ。
+- I（コミット ad6d4f2）: #btn-fullscreen-toggle と切替ハンドラを削除。
+  「タップしてスタート」（openTitleMenu）と右上入口の最初のタップで
+  requestFullscreen。解除されたら次のタップ/キーで再び全画面化
+  （入力欄フォーカス中は再要求しない。解除時の案内トーストは一度だけ）。
+  requestFullscreen 非対応環境はガードして何もしない。
+  fullscreenchange では既存の resize 経路を発火してキャンバスを再計算する
+  （縦持ちゲートはCSS判定のため影響なし）。manifest display を fullscreen に。
+
+### テスト結果（D+E+F+I完了時点）
+- test/test_title_gate_fullscreen.js（新規49件）: 全合格
+  （ゲート開閉・ロック表示・解放通知一度だけ・タイトル出し分け・
+  確認ダイアログのキャンセル/決定・クラウド復活防止・全画面の再入と入力ガード）
+  package.json の test 連鎖末尾に追加済み。
+- test_online_features.js: 67 passed, 0 failed（機能別画面の流れに更新）
+- test_title_screen.js: 全件合格（右上入口・出し分け・確認の静的チェック追加）
+- test_island_menu_groups.js: 合格（4グループに更新）
+- test_coop_battle_screen.js 34件 / test_coop_lobby.js 60件 /
+  test_arena_rework.js 60件 / test_pvp_battle.js / test_stage_unlock_reveal.js 32件 /
+  test_cloud_save.js 12件 / test_battle_arena.js 95件 / test_coop_attack.js 124件 /
+  test_coop_lockon.js / test_loading_screens.js: 全合格
+- test_battle_layout.js: 77合格/1不合格（resolveRound のフェード数チェック。
+  着手前の 71ade01 でも同じ1件が落ちる既存失敗で、本作業とは無関係）
+- npm run typecheck: 101件（着手前と同数。新規エラーなし）
+- npm run build: 成功。vite preview で200と dist/manifest.json の
+  display:fullscreen を確認。
+
+### 未確認（実機・実ブラウザ）
+- 実ブラウザ・実機での見え方（タイトル右上入口と左下メニューの重なり、
+  機能別画面の2列/1列レイアウト、島メニューの長さ）は未確認。
+  jsdom テストと preview 配信確認まで。後段のまとめてブラウザ確認で見ること。
+- 実機での常時全画面の感触（Esc解除→タップ復帰、iPhone Safariで何も起きないこと）は未確認。
+- 本番バックエンドとの実通信（お知らせ/プレゼント/ご意見の実応答）は未確認（モックで検証）。
+
+### 詰まっていること
+- なし
+
+### 後段への引き継ぎ
+- 全画面の再入はタップ/クリックに加えてキー入力でも行う（キーボード操作の
+  プレイヤーが解除後に戻れるようにするため。入力欄フォーカス中は行わない）。
+- 右上入口のポスター/プレゼント箱はインラインSVG（新規画像なし）。
+  ⚙と📢はユーザー指定の文字マーク。
+- 島メニューの対戦系ボタンは進行の最初から表示する（未解放中は条件表示）。
+  料理・デコ・おえかき小屋の段階解放は従来どおり。
+- 旧入口 OnlineHub.open/openSection は機能別画面への振り分けとして残してある。

@@ -9182,6 +9182,14 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   font-weight: 800;
   color: var(--ink);
 }
+#ally-draw-reveal-skill {
+  position: relative;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink);
+  margin-top: 4px;
+  max-width: 320px;
+}
 #ally-draw-reveal-element {
   position: relative;
   font-size: 12px;

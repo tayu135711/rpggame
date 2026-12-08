@@ -212,7 +212,12 @@ check('実行: 目標が更新される', focusTest.wasUpdated());
 // 2026/12/08 更新(夜間監査でCIチェーンへ取り込み): 型注釈の手剥がしは
 // 新しい注釈のたびに壊れるため、rolldown の transformSync で一括して剥がす
 const { transformSync } = require('rolldown/experimental');
-const coreStripped = transformSync('eval.ts', core);
+// performEnemyActionCore はボス級判定ヘルパーを呼ぶため、本体と一緒に取り出して評価する
+const bossGradeFn = extractFunction(uiSrc, 'function isBossGradeEnemy(');
+const bossUltimateFn = extractFunction(uiSrc, 'function canUseBossUltimate(');
+const chargeFn = extractFunction(uiSrc, 'function maybeChargeBossUltimate(');
+check('ボス級判定ヘルパーを取り出せる', !!bossGradeFn && !!bossUltimateFn && !!chargeFn);
+const coreStripped = transformSync('eval.ts', [bossGradeFn, bossUltimateFn, chargeFn, core].join('\n'));
 if (coreStripped.errors.length > 0) throw new Error('型除去に失敗: ' + coreStripped.errors.map((e) => e.message).join('\n'));
 const coreCode = coreStripped.code;
 const enemyCalls = [];
@@ -251,7 +256,7 @@ const coreWindow = {
 };
 const coreRunner = new Function(
   'window', 'findModelFor', 'wait', 'battleNow', 'log', 'logAction', 'logDamage', 'updateAllyHpList', 'updateHpBar',
-  'let battleState = null;\nlet battleCameraActionLocked = false;\nlet battleActionVariant = "default";\n' + coreCode +
+  'let battleState = null;\nlet battleCameraActionLocked = false;\nlet battleActionVariant = "default";\nconst BOSS_ULTIMATE_CHANCE = 0.18;\nconst BOSS_ULTIMATE_CHANCE_LOW_HP = 0.25;\n' + coreCode +
   '\nreturn { fn: performEnemyActionCore, setBattleState: (s) => { battleState = s; }, getLock: () => battleCameraActionLocked, getVariant: () => battleActionVariant };',
 );
 const coreTest = coreRunner(

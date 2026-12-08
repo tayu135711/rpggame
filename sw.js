@@ -163,7 +163,6 @@ const PRECACHE_URLS = [
   './icons/icon-192-maskable.png',
   './icons/icon-512-maskable.png',
   './icons/apple-touch-icon.png',
-  './images/backgrounds/BB_entrance001.png',
 ];
 
 self.addEventListener('install', (event) => {

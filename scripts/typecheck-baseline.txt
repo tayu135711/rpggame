@@ -1,0 +1,140 @@
+js/audio.ts|TS2300|Duplicate identifier 'chargeUp'.
+js/audio.ts|TS2300|Duplicate identifier 'chargeUp'.
+js/battle-camera.ts|TS7006|Parameter 'px' implicitly has an 'any' type.
+js/battle-camera.ts|TS7006|Parameter 'z' implicitly has an 'any' type.
+js/battle-commands.ts|TS2322|Type 'EnemyTypeLike' is not assignable to type 'BattleEnemyType'.
+js/battle-commands.ts|TS2345|Argument of type 'number | undefined' is not assignable to parameter of type 'number'.
+js/battle-commands.ts|TS2345|Argument of type 'number | undefined' is not assignable to parameter of type 'number'.
+js/battle-commands.ts|TS2345|Argument of type 'number | undefined' is not assignable to parameter of type 'number'.
+js/battle-commands.ts|TS2345|Argument of type 'number | undefined' is not assignable to parameter of type 'number'.
+js/battle-commands.ts|TS2345|Argument of type 'number | undefined' is not assignable to parameter of type 'number'.
+js/battle-commands.ts|TS2345|Argument of type 'number | undefined' is not assignable to parameter of type 'number'.
+js/battle-commands.ts|TS2345|Argument of type 'number | undefined' is not assignable to parameter of type 'number'.
+js/battle-commands.ts|TS2345|Argument of type 'number | undefined' is not assignable to parameter of type 'number'.
+js/battle-commands.ts|TS2345|Argument of type 'number | undefined' is not assignable to parameter of type 'number'.
+js/battle-commands.ts|TS2345|Argument of type 'number | undefined' is not assignable to parameter of type 'number'.
+js/battle-commands.ts|TS2345|Argument of type 'number | undefined' is not assignable to parameter of type 'number'.
+js/battle-commands.ts|TS2345|Argument of type 'number | undefined' is not assignable to parameter of type 'number'.
+js/battle-commands.ts|TS2345|Argument of type 'number | undefined' is not assignable to parameter of type 'number'.
+js/battle-commands.ts|TS2345|Argument of type 'number | undefined' is not assignable to parameter of type 'number'.
+js/battle-commands.ts|TS2345|Argument of type 'number | undefined' is not assignable to parameter of type 'number'.
+js/battle-commands.ts|TS2367|This comparison appears to be unintentional because the types '"doubleStrike"' and '"trueDamage"' have no overlap.
+js/battle-coop.ts|TS18047|'target' is possibly 'null'.
+js/battle-coop.ts|TS18047|'target' is possibly 'null'.
+js/battle-coop.ts|TS18047|'target' is possibly 'null'.
+js/battle-coop.ts|TS2345|Argument of type 'number | undefined' is not assignable to parameter of type 'number'.
+js/battle-coop.ts|TS2345|Argument of type 'number | undefined' is not assignable to parameter of type 'number'.
+js/battle-effects.ts|TS2352|Conversion of type 'number' to type 'Timeout' may be a mistake because neither type sufficiently overlaps with the other. If this was intentional, convert the expression to 'unknown' first.
+js/battle-effects.ts|TS2532|Object is possibly 'undefined'.
+js/battle-effects.ts|TS2532|Object is possibly 'undefined'.
+js/battle-effects.ts|TS2532|Object is possibly 'undefined'.
+js/battle-effects.ts|TS2532|Object is possibly 'undefined'.
+js/battle-effects.ts|TS2532|Object is possibly 'undefined'.
+js/battle-effects.ts|TS2532|Object is possibly 'undefined'.
+js/battle-effects.ts|TS2532|Object is possibly 'undefined'.
+js/battle-effects.ts|TS2532|Object is possibly 'undefined'.
+js/battle-effects.ts|TS2532|Object is possibly 'undefined'.
+js/battle-effects.ts|TS2532|Object is possibly 'undefined'.
+js/battle-effects.ts|TS2532|Object is possibly 'undefined'.
+js/battle-effects.ts|TS2532|Object is possibly 'undefined'.
+js/battle-effects.ts|TS2532|Object is possibly 'undefined'.
+js/battle-effects.ts|TS2532|Object is possibly 'undefined'.
+js/battle-effects.ts|TS2532|Object is possibly 'undefined'.
+js/battle-effects.ts|TS2532|Object is possibly 'undefined'.
+js/battle-effects.ts|TS2532|Object is possibly 'undefined'.
+js/battle-effects.ts|TS2532|Object is possibly 'undefined'.
+js/battle-effects.ts|TS2532|Object is possibly 'undefined'.
+js/battle-effects.ts|TS2532|Object is possibly 'undefined'.
+js/battle-effects.ts|TS2532|Object is possibly 'undefined'.
+js/battle-effects.ts|TS2532|Object is possibly 'undefined'.
+js/battle-effects.ts|TS2532|Object is possibly 'undefined'.
+js/battle-effects.ts|TS2532|Object is possibly 'undefined'.
+js/battle-scene.ts|TS18048|'job' is possibly 'undefined'.
+js/battle-scene.ts|TS18048|'job' is possibly 'undefined'.
+js/battle-scene.ts|TS18048|'job' is possibly 'undefined'.
+js/battle-ui.ts|TS18047|'battleState' is possibly 'null'.
+js/battle-ui.ts|TS2345|Argument of type 'Timeout' is not assignable to parameter of type 'number'.
+js/battle-ui.ts|TS2345|Argument of type 'Timeout' is not assignable to parameter of type 'number'.
+js/battle-ui.ts|TS2345|Argument of type 'Timeout' is not assignable to parameter of type 'number'.
+js/battle-ui.ts|TS2532|Object is possibly 'undefined'.
+js/event-stage.ts|TS18048|'info' is possibly 'undefined'.
+js/event-stage.ts|TS18048|'info' is possibly 'undefined'.
+js/island-life.ts|TS2532|Object is possibly 'undefined'.
+js/island-shop.ts|TS2345|Argument of type '{ id: number; name: string; part: EquipPartKey; rarity: Rarity; hpBonus: number; atkBonus: number; specialEffect: string | undefined; skillChangeKey: string | undefined; equippedTo: null; } | { ...; }' is not assignable to parameter of type '{ skillChangeKey?: string | undefined; } | null | undefined'.
+js/island-shop.ts|TS2532|Object is possibly 'undefined'.
+js/island-stage.ts|TS2322|Type 'string | undefined' is not assignable to type 'string'.
+js/login-bonus.ts|TS2322|Type 'string | undefined' is not assignable to type 'string'.
+js/maze-generate.ts|TS18046|'chocoType.build' is of type 'unknown'.
+js/maze-generate.ts|TS18047|'stageNo' is possibly 'null'.
+js/maze-generate.ts|TS18047|'stageNo' is possibly 'null'.
+js/maze-generate.ts|TS18048|'e' is possibly 'undefined'.
+js/maze-generate.ts|TS18048|'e' is possibly 'undefined'.
+js/maze-generate.ts|TS18048|'k' is possibly 'undefined'.
+js/maze-generate.ts|TS18048|'k' is possibly 'undefined'.
+js/maze-generate.ts|TS18048|'k' is possibly 'undefined'.
+js/maze-generate.ts|TS18048|'k' is possibly 'undefined'.
+js/maze-generate.ts|TS18048|'k' is possibly 'undefined'.
+js/maze-generate.ts|TS18048|'k' is possibly 'undefined'.
+js/maze-generate.ts|TS18048|'k' is possibly 'undefined'.
+js/maze-generate.ts|TS18048|'k' is possibly 'undefined'.
+js/maze-generate.ts|TS18048|'k' is possibly 'undefined'.
+js/maze-generate.ts|TS18048|'k' is possibly 'undefined'.
+js/maze-generate.ts|TS18048|'k' is possibly 'undefined'.
+js/maze-generate.ts|TS18048|'k' is possibly 'undefined'.
+js/maze-generate.ts|TS18048|'k' is possibly 'undefined'.
+js/maze-generate.ts|TS18048|'k' is possibly 'undefined'.
+js/maze-generate.ts|TS18048|'k' is possibly 'undefined'.
+js/maze-generate.ts|TS18048|'k' is possibly 'undefined'.
+js/maze-generate.ts|TS18048|'k' is possibly 'undefined'.
+js/maze-generate.ts|TS18048|'k' is possibly 'undefined'.
+js/maze-generate.ts|TS18048|'k' is possibly 'undefined'.
+js/maze-generate.ts|TS18048|'marker' is possibly 'undefined'.
+js/maze-generate.ts|TS18048|'marker' is possibly 'undefined'.
+js/maze-generate.ts|TS2538|Type 'undefined' cannot be used as an index type.
+js/maze-generate.ts|TS2741|Property 'build' is missing in type 'EnemyTypeLike & { baseHp: number; atk: number; }' but required in type 'MazeEnemyType'.
+js/maze-generate.ts|TS7005|Variable 'newly' implicitly has an 'any[]' type.
+js/maze-generate.ts|TS7005|Variable 'newly' implicitly has an 'any[]' type.
+js/maze-generate.ts|TS7005|Variable 'newly' implicitly has an 'any[]' type.
+js/maze-generate.ts|TS7006|Parameter 'n' implicitly has an 'any' type.
+js/maze-generate.ts|TS7006|Parameter 'newly' implicitly has an 'any' type.
+js/maze-generate.ts|TS7006|Parameter 'ox' implicitly has an 'any' type.
+js/maze-generate.ts|TS7006|Parameter 'oz' implicitly has an 'any' type.
+js/maze-generate.ts|TS7006|Parameter 'reach' implicitly has an 'any' type.
+js/maze-generate.ts|TS7006|Parameter 'startK' implicitly has an 'any' type.
+js/maze-generate.ts|TS7006|Parameter 'x' implicitly has an 'any' type.
+js/maze-generate.ts|TS7006|Parameter 'z' implicitly has an 'any' type.
+js/maze-generate.ts|TS7034|Variable 'newly' implicitly has type 'any[]' in some locations where its type cannot be determined.
+js/maze-stage14-16.ts|TS2532|Object is possibly 'undefined'.
+js/maze-stage14-16.ts|TS2532|Object is possibly 'undefined'.
+js/maze-stage14-16.ts|TS2532|Object is possibly 'undefined'.
+js/maze-stage14-16.ts|TS2532|Object is possibly 'undefined'.
+js/maze-stage14-16.ts|TS2538|Type 'undefined' cannot be used as an index type.
+js/models-scenery.ts|TS2532|Object is possibly 'undefined'.
+js/models-scenery.ts|TS2532|Object is possibly 'undefined'.
+js/models-stage9-16-sculpt.ts|TS2322|Type 'number | undefined' is not assignable to type 'number'.
+js/models-stage9-16-sculpt.ts|TS2322|Type 'number | undefined' is not assignable to type 'number'.
+js/models-stage9-16-sculpt.ts|TS2322|Type 'number | undefined' is not assignable to type 'number'.
+js/monster-lore.ts|TS2300|Duplicate identifier 'foldLegacyLoreBossDefeats'.
+js/monster-lore.ts|TS2300|Duplicate identifier 'recordLoreBossDefeat'.
+js/monster-lore.ts|TS2300|Duplicate identifier 'recordLoreMaxLevel'.
+js/monster-lore.ts|TS2300|Duplicate identifier 'sanitizeLoreCountRecord'.
+js/online-hub.ts|TS2532|Object is possibly 'undefined'.
+js/online-hub.ts|TS2532|Object is possibly 'undefined'.
+js/online-hub.ts|TS2532|Object is possibly 'undefined'.
+js/sailing.ts|TS18048|'h' is possibly 'undefined'.
+js/sailing.ts|TS18048|'p' is possibly 'undefined'.
+js/sailing.ts|TS18048|'p' is possibly 'undefined'.
+js/sailing.ts|TS18048|'p' is possibly 'undefined'.
+js/sailing.ts|TS18048|'p' is possibly 'undefined'.
+js/sailing.ts|TS18048|'p' is possibly 'undefined'.
+js/sailing.ts|TS18048|'p' is possibly 'undefined'.
+js/sailing.ts|TS18048|'p' is possibly 'undefined'.
+js/sailing.ts|TS18048|'p' is possibly 'undefined'.
+js/sailing.ts|TS18048|'x' is possibly 'undefined'.
+js/sailing.ts|TS18048|'x' is possibly 'undefined'.
+js/sailing.ts|TS18048|'z' is possibly 'undefined'.
+js/sailing.ts|TS18048|'z' is possibly 'undefined'.
+js/sailing.ts|TS2345|Argument of type 'number | undefined' is not assignable to parameter of type 'number'.
+js/sailing.ts|TS2345|Argument of type 'number | undefined' is not assignable to parameter of type 'number'.
+js/story.ts|TS18048|'EQUIP_GUIDE_TEXT.equip' is possibly 'undefined'.
+js/story.ts|TS18048|'EQUIP_GUIDE_TEXT.equip' is possibly 'undefined'.

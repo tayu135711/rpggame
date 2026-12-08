@@ -2517,7 +2517,8 @@ function handleEnemyDefeated(e: BattleEnemy): void {
   if (!allDefeated) return;
   if (!(e as any).isArenaBattle && typeof (window as any).reportStageTelemetry === 'function') {
     (window as any).reportStageTelemetry('win');
-    if (e.isBoss) (window as any).reportStageTelemetry('boss_clear');
+    // 試練のボスはステージのボス撃破に数えない
+    if (e.isBoss && !e.isExBoss) (window as any).reportStageTelemetry('boss_clear');
   }
   // 2026/12/08 変更(音): 声素材は菌王とトレーナーにだけ付ける(ユーザーの指定)。
   // 菌王の敗北は「不覚をとったわい…」＋崩れる音。他のボスに声は付けない

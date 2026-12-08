@@ -286,6 +286,9 @@ check('再戦の装備は再戦表→固定ドロップ(未所持)→ランダ�
 }
 check('開封記録は付与と同一コールバック内(中断で中身が消えない)',
   maze.includes('開封記録は付与と同一のコールバック内で行い'));
+check('開封記録は中身の付与が終わってから付ける(付与の例外で中身が消えない)',
+  maze.indexOf('if (chest.id) openedChestIds.add(chest.id);') > maze.indexOf('updateCurrencyUI') &&
+  maze.indexOf('if (chest.id) openedChestIds.add(chest.id);') < maze.indexOf('if (typeof window.saveGame', maze.indexOf('updateCurrencyUI')));
 check('試練(EX)の箱は従来の優先 (特技変更装備・船パーツ) を維持',
   maze.includes('isExBossChest') && maze.includes('getBossShipPartDrop(chest)') && maze.includes('getBossFixedDropSpec(chest)'));
 check('ボス撃破の案内は出現前提になった',

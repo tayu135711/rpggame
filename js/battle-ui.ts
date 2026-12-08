@@ -3961,7 +3961,8 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
     // 2026/12/08 修正(夜間監査): HP上限で削られた分を除き、実際に回復した分を表示する
     const actualHeal = e.hp - hpBeforeHeal;
     updateHpBar();
-    log(`<span style="color:var(--defend);">${e.type.name}は 力を吸いとり ${actualHeal} かいふくした！</span>`);
+    if (actualHeal > 0) log(`<span style="color:var(--defend);">${e.type.name}は 力を吸いとり ${actualHeal} かいふくした！</span>`);
+    else log(`<span style="color:var(--defend);">${e.type.name}は 力を吸いとったが、HPは まんたんだ！</span>`);
   } else if (e.type.ultimateEffect === 'trueDamage') {
     if (survivors.length > 0) log(`<span style="color:var(--dark);">ぼうぎょを ものともせず、力づくで 押しつぶした！</span>`);
   } else if (e.type.ultimateEffect === 'guardUp') {
@@ -4100,7 +4101,9 @@ function finishRoundBookkeeping(): void {
         const actualDotDmg = hpBeforeDot - f.hp;
         // 2026/12/02 追加(技ログ): 味方の継続ダメージを数える。OFFなら何もしない。
         if (typeof window !== 'undefined' && typeof window.skillLogDotDamage === 'function') window.skillLogDotDamage(f.name, actualDotDmg, f.dotLabel || 'どく', false);
-        log(`<span style="color:var(${f.dotColorVar || '--defend'});">${escapeHtml(f.name)}は 「${f.dotLabel || 'どく'}」で ${actualDotDmg} のダメージを うけた！</span>`);
+        // HP1で止まって減らなかったときは「0のダメージ」と出さず、耐えている文にする
+        if (actualDotDmg > 0) log(`<span style="color:var(${f.dotColorVar || '--defend'});">${escapeHtml(f.name)}は 「${f.dotLabel || 'どく'}」で ${actualDotDmg} のダメージを うけた！</span>`);
+        else log(`<span style="color:var(${f.dotColorVar || '--defend'});">${escapeHtml(f.name)}は 「${f.dotLabel || 'どく'}」に たえている！</span>`);
         f.dotTurns = (f.dotTurns || 0) - 1;
         if (f.dotTurns <= 0) { f.dotPctPerTurn = 0; f.dotLabel = undefined; }
       }

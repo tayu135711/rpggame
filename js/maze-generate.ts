@@ -3301,10 +3301,6 @@ function openChest(chest: MazeChest): void {
   // 演出待ち(550/720ms)の間にタブを閉じると「開封済み・中身なし」になっていた。
   // 開封記録は付与と同一のコールバック内で行い、中断時は未開封のまま残す。
   setTimeout(() => {
-    if (chest.id) {
-      openedChestIds.add(chest.id);
-      if (typeof window.saveGame === 'function') window.saveGame(false);
-    }
     const sameScene = mazeSceneGeneration === chestGeneration;
     // 金の宝箱・ボス報酬箱は、お宝が浮かぶ間も開いた宝箱を見せるため
     // ショーケースの片付け (cleanupGoldenChestShowcase) で宝箱を消す
@@ -3611,6 +3607,9 @@ function openChest(chest: MazeChest): void {
       if (typeof window.showGoldenChestFx === 'function') window.showGoldenChestFx(showcaseIcon, showcaseName, showcaseIconHtml);
     }
     if (typeof window.updateCurrencyUI === 'function') window.updateCurrencyUI();
+    // 2026/12/08 修正(夜間監査・検証の残留リスク対応): 開封記録は中身の付与が
+    // 終わってから付ける。付与の途中で例外が出ても「開封済み・中身なし」にならない。
+    if (chest.id) openedChestIds.add(chest.id);
     if (typeof window.saveGame === 'function') window.saveGame(false);
 
     const exBossReturnPending = (window as any).exBossReturnPending === true;

@@ -344,3 +344,131 @@
 - 島メニューの対戦系ボタンは進行の最初から表示する（未解放中は条件表示）。
   料理・デコ・おえかき小屋の段階解放は従来どおり。
 - 旧入口 OnlineHub.open/openSection は機能別画面への振り分けとして残してある。
+
+## G（UI・見え方の磨き）＋全体検証＋H-4〜H-7（2026-12-08 夜）
+
+### H-4 協力の権限チェック（コミット da523de）
+- settings/start/turn_start/turn_result/submitted は from===hostId のみ受理
+  （hostId 未確定時は無視）。commands は fighter.owner===from のみ格納。
+- ready/start の fighters に人数上限（1体戦1・パーティ戦4）と数値上限
+  （Lv300・最大HP100万・攻撃/MP10万・速度200・技数値も切り捨て）を適用。
+- turn_result は現在ターン+1の未受理分だけ再生。turn_start は現在か次のターンのみ。
+- テスト: test/test_coop_authority.js（新規31件）全合格。
+
+### H-5 プレゼント二重付与防止（コミット 226e692）
+- 付与済みIDをセーブ任意項目 claimedPresentIds へ移しクラウド同期対象に。
+  旧セーブは項目なし＝空として読み、旧 localStorage 記録は読み込み時に移行。
+- alreadyClaimed/409 の救済はセーブ記録を参照（内容不明の409では付与も記録もしない）。
+- loadGame 後の window.consumables 実体ずれも修正（付与先が古い実体へ書かれる問題）。
+- テスト: test/test_present_save_record.js（新規28件）全合格。
+
+### H-7 切断表示と離脱導線（コミット 1a34472）
+- 切断時にロビー/戦闘中とも「接続が切れました」＋「ロビーへ戻る」「島へ戻る」。
+- 戦闘中の切断は aborted として結果・報酬経路を止める（切断後の turn_result も破棄）。
+  勝敗確定後の切断は異常終了扱いにしない。ホスト引き継ぎはゲストへ通知。
+  1007 は「部屋コードが正しくありません」と表示。
+- テスト: test/test_coop_disconnect.js（新規23件）全合格。
+
+### H-6 参加コード文字集合検証（コミット 249420a）
+- 協力・PvPとも接続関数内部でも文字集合・長さ検証を通す二重化。
+  協力入力フィルタにも6文字切り捨て。生成集合の差（協力Lなし/PvP Lあり）も固定。
+- テスト: test/test_room_code_inputs.js（新規38件）全合格。
+
+### 会話とモーダルの重なり修正（コミット 420f185）
+- 会話中は島メニューのトグル・協力・アリーナ・お知らせ/プレゼント/ご意見箱・
+  部屋コード対戦を開かない（isDialogueOpenNow を modal-manager に追加）。
+- 戦闘開始時（startBattle）に開いているモーダルを掃除し、協力以外の戦闘では
+  協力戦闘画面も閉じる（CoopBattle.exitBattleScreen を公開）。
+- isOverlayElementVisible が hidden属性で開閉するモーダル（協力・アリーナ・
+  機能別画面）を検出できず掃除から漏れていた問題も修正（計算済みスタイルで判定）。
+  掃除で inline display:none が残っても開き直せるよう、表示時に inline を消す。
+- テスト: test/test_dialogue_modal_guard.js（新規24件）全合格。
+
+### G磨き（コミット b3db4fc ほか）
+- スタンプバーを右下から左下へ移し半透明パネルを敷いた（コマンドドックとの
+  重なり 280x92px を解消。ブラウザ計測で重なりなしを確認）。
+- 協力情報バーのシールドゲージを CSS変数化、協力ログの色インラインをクラス化。
+- 協力結果パネルに見出しクラスと勝敗アクセントを追加しアリーナ結果と統一。
+- 島メニューのロック説明文を小さく詰めた（ボタン高 97→92px）。
+- スマホ横持ち: アリーナVSは3列を保ち、協力ロビーの入口3列・部屋2列を保つ。
+  PC広画面: アリーナ編成カード4列。ランキング順位色を読みやすく。
+- フォーカス表示（:focus-visible の金枠）をスタンプ・ボスカード等へ追加。
+
+### ブラウザ確認（shots/）
+- scripts/e2e-online-polish-shots.mjs で PC 1600x900 とスマホ横持ち 844x390 を撮影。
+  バックエンドAPIはモック、クラウド状態は localStorage シード。
+- 確認済み: タイトル（セーブなし/あり・右上入口と左下メニューとミュート/
+  バージョンの重なりなし）、全画面化と解除後の再タップ復帰、お知らせ/
+  プレゼント/ご意見箱、島メニュー（ロック/解放後）、協力ロビー入口と
+  1人挑戦の部屋、協力戦闘のコマンド選択とスタンプ、協力結果、アリーナ
+  ホーム・VS・戦闘・結果。
+
+### H-8 WSテキストping（コミット e85623c）
+- PvP/協力とも接続中25秒ごとに {"type":"ping"} を送り、切断・離脱・終了で止める。
+  二重起動防止つき。
+- 協力 start/turn_result がWS受信上限64KBを超えないよう、fighters 全体に
+  45KB予算ガードを適用（お絵かき画像から落とす）。
+- テスト: test/test_ws_ping_unknown.js（新規24件）全合格。
+  最大構成16体＋19KB画像でも start 27KB / turn_result 36KB / ready 12KB を実測。
+- クライアントは start/left/rejected を送信しない（サーバー通知として受けるだけ）
+  ことをコード確認済み。サーバー側の破棄挙動自体はバック側の確認対象。
+
+### H-9 未知メッセージの無視（コミット bb4813c）
+- PvP: 未知の t・JSON解析失敗・サーバー通知は例外にせず無視。rejected は
+  入室拒否として明示処理。既知種類（hello/party/cmd/bg）の中身不正は従来どおり中断。
+- 協力: 未知 type/kind の無視を明示（switch に default 追加）。
+- テスト: test_ws_ping_unknown.js で固定（未知無視・既知不正は中断）。
+
+### G磨き追加（コミット 08fa58b / e5ebfbd）
+- スマホ横持ちでスタンプバーを1行スクロールにし行動順リストとの重なりを解消。
+- UI土台テスト適合（12px未満フォント・hex直書き・40px未満ボタン高さを解消）。
+  test_ui_foundation 全合格。
+
+## 最終検証（2026-12-09、e5ebfbd 時点＋本追記）
+
+### 対象テスト（全合格）
+- test_coop_authority 31 / test_present_save_record 28 / test_coop_disconnect 23 /
+  test_room_code_inputs 38 / test_dialogue_modal_guard 24 / test_ws_ping_unknown 24 /
+  test_coop_battle_screen 34 / test_coop_lobby 60 / test_arena_rework 60 /
+  test_online_features 67 / test_title_screen / test_title_gate_fullscreen 49 /
+  test_island_menu_groups / test_pvp_battle / test_coop_attack 124 /
+  test_coop_lockon / test_battle_arena 95 / test_stage_unlock_reveal 32 /
+  test_cloud_save 12 / test_ui_foundation — すべて exit 0。
+- typecheck: 本worktreeの node_modules が空のため、rpggame 側 tsc で代替実行し
+  vite/client 型定義不足（環境要因）のみ。各担当の実行では既存101件・新規なし。
+- build: 各担当で成功確認済み。
+
+### 全体テスト（npm test 連鎖203件を個別実行）
+- 193件合格。失敗10件の内訳:
+  - 再実行で合格（環境フレーク/Bus error）: test_lategame_pacing /
+    test_shadow_throttle / test_input_latch
+  - 本ブランチ起因の退行（origin/main 3da60e8 では全合格を実測。親の最終検証で要修正）:
+    - test_battle_layout: resolveRound フェード数チェック（true=2 false=4）
+    - test_20261023_fixes: ボスふきだし関連1件
+    - test_feature_flags: ステージ解放の付け替え1件（47 passed, 1 failed）
+    - test_battle_timers: endBattle 冒頭の hideBossSpeech 位置チェック1件
+    - test_lock_target_snapshot: 通常攻撃/とくぎの選択時控え2件
+    - test_e2e_smoke: タケオ会話開始タイムアウト（既知フレークの階段ではなく
+      会話開始で停止。会話ガードとの関係は要確認）
+    - test_e2e_lategame: 港の出発確認タイムアウト
+  - いずれもソース文字列・位置を数える静的チェック系が中心で、本ブランチの
+    追加コード（協力分岐・会話ガード等）で前提がずれた可能性が高い。
+    機能テスト（上記対象テスト）は全合格。
+
+### ブラウザ確認（shots/、未コミット）
+- scripts/e2e-online-polish-shots.mjs（未コミット）で PC 1600x900 と
+  スマホ横持ち 844x390 を撮影33枚＋report.json（計測値付き）。
+- 確認済み: タイトル（セーブなし/あり、右上入口列・左下主副・ミュート/
+  バージョン重なりなし）、全画面化と解除後の再タップ復帰、お知らせ/
+  プレゼント/ご意見箱、島メニュー（ロック/解放後）、協力ロビー入口と
+  1人挑戦の部屋、協力戦闘のコマンド選択・スタンプ・結果、アリーナ
+  ホーム・VS・戦闘・結果、会話中のメニューガード。
+- 未確認: 実機（Pixel/iPhone Safari）、2台実機の協力往復、本番バックエンド
+  実通信、長時間プレイの白画面。
+
+### 作業ファイルの扱い
+- shots/（スクリーンショット33枚＋report.json）: 未コミットで worktree に残置。
+- scripts/e2e-online-polish-shots.mjs / scripts/verify-battles-parent.mjs:
+  未コミットで残置（再撮影・検証用）。
+- main へのマージはしていない。親が main 追従・マージ競合解決・最終検証・
+  公開を行う。

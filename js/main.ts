@@ -413,22 +413,67 @@ window.addEventListener('resize', () => {
 });
 
 /* ---------------------------------------------------------
-   全画面切替 (2026/07/30 追加)
+   常時全画面 (2026/12/08 ユーザー指示: 切替ボタンは廃止)
+   「タップしてスタート」で全画面化し、全画面が解除されたら
+   次のタップ/キーで再び全画面化する。入力欄にフォーカスが
+   ある間は再要求しない(ご意見箱などの入力を邪魔しないため)。
+   requestFullscreen 非対応環境(iPhone Safari等)では何も起きない。
 --------------------------------------------------------- */
-const btnFullscreenToggle = document.getElementById('btn-fullscreen-toggle');
-if (btnFullscreenToggle) {
-  btnFullscreenToggle.addEventListener('click', () => {
-    if (!document.fullscreenElement) {
-      document.documentElement.requestFullscreen?.().catch(() => {});
-    } else {
-      document.exitFullscreen?.().catch(() => {});
-    }
-  });
-  document.addEventListener('fullscreenchange', () => {
-    btnFullscreenToggle.textContent = document.fullscreenElement ? '⛶' : '⛶';
-    btnFullscreenToggle.title = document.fullscreenElement ? '全画面をやめる' : '全画面表示';
-  });
+let gameFullscreenWanted = false;
+let gameFullscreenHintShown = false;
+
+function requestGameFullscreen(): void {
+  try {
+    const el = document.documentElement as any;
+    if (!el || typeof el.requestFullscreen !== 'function') return;
+    if (document.fullscreenElement) return;
+    const p = el.requestFullscreen();
+    if (p && typeof p.catch === 'function') p.catch(() => {});
+  } catch (err) { /* 全画面化できなくてもゲームは続ける */ }
 }
+
+/** タイトルの最初の操作で全画面化を始める(openTitleMenu から呼ぶ)。 */
+function armGameFullscreen(): void {
+  gameFullscreenWanted = true;
+  requestGameFullscreen();
+}
+
+function isTextInputFocused(): boolean {
+  const a = document.activeElement as HTMLElement | null;
+  if (!a) return false;
+  const tag = a.tagName;
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || a.isContentEditable === true;
+}
+
+function reenterGameFullscreenIfNeeded(): void {
+  if (!gameFullscreenWanted) return;
+  if (document.fullscreenElement) return;
+  if (isTextInputFocused()) return;
+  requestGameFullscreen();
+}
+document.addEventListener('pointerdown', (e: PointerEvent) => {
+  // タイトル右上入口を最初に押した場合も、全画面化の開始として扱う
+  if (!gameFullscreenWanted) {
+    const target = e.target as HTMLElement | null;
+    if (target && target.closest && target.closest('#title-icon-rail')) {
+      armGameFullscreen();
+      return;
+    }
+    return;
+  }
+  reenterGameFullscreenIfNeeded();
+}, true);
+document.addEventListener('keydown', reenterGameFullscreenIfNeeded, true);
+
+document.addEventListener('fullscreenchange', () => {
+  // キャンバスの再計算は既存の resize 経路に任せる(フィールド/島/戦闘すべて)。
+  // 縦持ちゲート(orientation-hint)はCSSの向き判定なので影響を受けない。
+  try { window.dispatchEvent(new Event('resize')); } catch (err) { /* noop */ }
+  if (!document.fullscreenElement && gameFullscreenWanted && !gameFullscreenHintShown) {
+    gameFullscreenHintShown = true;
+    if (typeof showToast === 'function') showToast('タップで全画面に戻ります');
+  }
+});
 
 /* ---------------------------------------------------------
    カメラ追従 (フィールド見下ろし)
@@ -1774,6 +1819,8 @@ try {
 function openTitleMenu() {
   if (!titleScreenOpen || titleMenuOpen) return;
   titleMenuOpen = true;
+  // 「タップしてスタート」の操作で常時全画面を始める(2026/12/08 ユーザー指示)
+  armGameFullscreen();
   // 2026/12/08 追加(フェーズ3): タイトルメニューを開いた時点でクラウドセーブを初期化する
   try {
     const cs = (window as any).CloudSave;

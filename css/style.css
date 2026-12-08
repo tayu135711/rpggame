@@ -567,22 +567,8 @@ html, body {
      セーフエリア回避は各HUD要素側で env() を使って行うため、ここには入れない。 */
 }
 
-/* 全画面切替ボタン (2026/07/30 追加) */
-#btn-fullscreen-toggle {
-  position: fixed;
-  top: max(14px, env(safe-area-inset-top));
-  right: max(14px, env(safe-area-inset-right));
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  border: 2.5px solid var(--ink);
-  background: var(--paper);
-  font-size: 17px;
-  cursor: pointer;
-  box-shadow: 2px 2px 0 var(--ink);
-  z-index: var(--z-hud);
-}
-#btn-fullscreen-toggle:active { transform: translate(1px, 1px); box-shadow: 1px 1px 0 var(--ink); }
+/* 全画面切替ボタンは廃止(2026/12/08 常時全画面)。右上の余白は各HUD側の
+   セーフエリア回避としてそのまま残す(重なりを増やさないため)。 */
 
 .display {
   font-family: 'Mochiy Pop One', 'Hiragino Maru Gothic ProN', sans-serif;

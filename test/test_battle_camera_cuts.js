@@ -209,20 +209,12 @@ check('実行: 敵も skillFocus になる', focusTest.getVariant() === 'skillFo
 check('実行: 目標が更新される', focusTest.wasUpdated());
 
 // --- 動かして確認: 敵の通常攻撃・とくぎでカメラが敵に寄る ---
-const coreCode = core
-  .replace('async function performEnemyActionCore(e: BattleEnemy): Promise<void> {', 'async function performEnemyActionCore(e) {')
-  .replace(/\(f: Fighter\)/g, '(f)')
-  .replace(/\(en: BattleEnemy\)/g, '(en)')
-  .replace(/\(x: BattleEnemy\)/g, '(x)')
-  .replace(/\(window as any\)/g, '(window)')
-  .replace(': ElementKey', '')
-  .replace('let motionUsed: string;', 'let motionUsed;')
-  .replace('const faintedPool: BattleEnemy[] =', 'const faintedPool =') // 2026/12/04(eb): 光復活の控えプールの型注釈も剥がす
-  .replace(' as string', '')
-  .replace(/ as any/g, '')
-  .replace(/ as BattleEnemy/g, '') // 2026/12/04 追随(段階4): 段階3(C-1)で入った victim のキャストも剥がす
-  .replace(/ as number/g, '') // 2026/12/07 追随: mobUltimateChance のキャストも剥がす
-  .replace(/\]\!/g, ']');
+// 2026/12/08 更新(夜間監査でCIチェーンへ取り込み): 型注釈の手剥がしは
+// 新しい注釈のたびに壊れるため、rolldown の transformSync で一括して剥がす
+const { transformSync } = require('rolldown/experimental');
+const coreStripped = transformSync('eval.ts', core);
+if (coreStripped.errors.length > 0) throw new Error('型除去に失敗: ' + coreStripped.errors.map((e) => e.message).join('\n'));
+const coreCode = coreStripped.code;
 const enemyCalls = [];
 const enemyMesh = { position: { x: 0, y: 0, z: -2.4 }, userData: { atkAnim: { start: 1000 } } };
 const allyModel = { id: 'ally-model' };

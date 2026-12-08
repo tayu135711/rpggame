@@ -2309,6 +2309,23 @@ function isBattlePrewarmedForStage(stageNo: number | null): boolean {
 }
 (window as any).isBattlePrewarmedForStage = isBattlePrewarmedForStage;
 
+/** 2026/12/09 追加: キャラごとのモーション・演出のため、モデルに「誰か」を覚えさせる。
+ * battle-effects.ts のプロファイル解決がこの印を見て、敵でも味方でも同じ動きにする。
+ * battle-effects はこのファイルより後に読み込まれるが、戦闘開始時には読み込み済み。 */
+function tagCharacterMotionIdentity(mesh: any, identityInput: any): void {
+  if (!mesh || !mesh.userData) return;
+  try {
+    if (typeof (window as any).resolveCharacterMotionIdentity === 'function') {
+      const id = (window as any).resolveCharacterMotionIdentity(identityInput);
+      if (id && id.name) mesh.userData.motionCharacterName = id.name;
+      if (id && typeof id.typeIndex === 'number' && id.typeIndex >= 0) mesh.userData.enemyTypeIdx = id.typeIndex;
+    }
+    if (typeof (window as any).getCharacterMotionProfile === 'function') {
+      mesh.userData.characterMotionProfile = (window as any).getCharacterMotionProfile(identityInput);
+    }
+  } catch (e) { /* 印付けに失敗しても戦闘は続ける(演出側が名前から解決する) */ }
+}
+
 function placeBattleModels(): void {
   clearBattleModels();
   // 2026/12/03 追加: この戦闘に巨大ボス(おにぎりロード)がいる場合、その実寸(ワールド高さ)を
@@ -2385,6 +2402,7 @@ function placeBattleModels(): void {
     m.userData.baseX     = px;
     m.userData.baseZ     = pz;
     m.userData.baseRotationY = m.rotation.y;
+    tagCharacterMotionIdentity(m, f);
     m.userData.battleIdleLife = 'ally'; // 2026/11/11: 待機の呼吸・上下ゆれを大きめにする目印(models-common.ts)
     m.visible            = true;
     // 2026/12/02 追加(常時武器): 必殺技の武器を常時持たせる。必殺技が無いキャラは
@@ -2452,10 +2470,12 @@ function placeBattleModels(): void {
       }
       m.userData.baseX     = pos.x;
       m.userData.baseZ     = pos.z;
+      m.userData.baseRotationY = 0;
       m.userData.battleIdleLife = 'enemy'; // 2026/11/11: 待機の呼吸・上下ゆれを大きめにする目印
       // 2026/12/02 追加: ボスだけの待機モーション用。名前で個性を決める(battle-effects.ts)。
       m.userData.isBoss = isBossType;
       m.userData.bossName = e.type?.name || '';
+      tagCharacterMotionIdentity(m, e);
       // 2026/12/02 追加(常時武器): 必殺技の武器を常時持たせる。必殺技が無い敵は
       // 今まで通り名前で判定する(海賊・ガードなどは剣)。
       const isWeaponEnemy = /騎士|剣|ナイト|海賊|ガード/.test(String(e.type?.name || ''));
@@ -2553,6 +2573,11 @@ function buildRoomBattleFighterModel(fighter: PvpFighter, side: 'ally' | 'enemy'
   model.scale.set(scale, scale, scale);
 
   model.userData.fighter = fighter;
+  // 2026/12/09 追加: 対戦でも通常戦闘と同じキャラの動きになるよう、同一性を付ける。
+  // モンスターは種族名(進化後は進化後の名前)、主人公は すがた で決まる。
+  tagCharacterMotionIdentity(model, isTrainer
+    ? { isTrainer: true, form: descriptor?.form || 'human', name: fighter.name }
+    : { typeName: descriptor?.typeName || fighter.name, name: fighter.name, evolved: !!descriptor?.evolved, typeRef: (window.ENEMY_TYPES || []).find((entry: any) => entry.name === (descriptor?.typeName || fighter.name)) || null, element: fighter.element });
   model.userData.baseScale = scale;
   // 2026/12/02 追加(F): 頭上アイコン用にモデルの頭のローカルYを覚えておく
   model.userData.modelTopY = (Number.isFinite(bounds.max.y) ? bounds.max.y : 1);

@@ -1001,7 +1001,7 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient, balanc
     coopElementSfx('skillReady', element);
   } });
   [0, 280, 560].forEach((at) => events.push({ at, run: () => {
-    meshes.forEach((m) => { if (m && typeof window.spawnElementEffect === 'function') window.spawnElementEffect(m, element, { skill: true, offsetY: 0.3 }); });
+    meshes.forEach((m) => { if (m && typeof window.spawnElementEffect === 'function') window.spawnElementEffect(m, element, { skill: true, offsetY: 0.3, sourceMesh: m }); });
   } }));
   // 跳躍の合図
   events.push({ at: COOP_PHASE.chargeEnd, run: () => {
@@ -1024,7 +1024,7 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient, balanc
       // 2026/12/02 追加(技ログ): 連携攻撃は logDamage を通らないので、ここで技ごとに数える。OFFなら何もしない。
       if (typeof window !== 'undefined' && typeof window.skillLogRecordHit === 'function') window.skillLogRecordHit(row.fighter.name, target.type.name, row.dmg, { crit: row.crit, skill: (comboPlan && comboPlan.name) || '連携攻撃' });
       if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(tMesh, { big: false, damage: row.dmg, critical: row.crit });
-      if (typeof window.spawnElementEffect === 'function') window.spawnElementEffect(tMesh, element, { skill: true });
+      if (typeof window.spawnElementEffect === 'function') window.spawnElementEffect(tMesh, element, { skill: true, sourceMesh: meshes[i] || null });
       if (typeof window.showDamagePopup === 'function') window.showDamagePopup(row.dmg, plan.affinity > 1.0, false, 'enemy', row.crit);
       shake(0.14);
       flashOrange(0.28);
@@ -1041,7 +1041,7 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient, balanc
     coopElementSfx('skillReady', element);
   } });
   [0, 300, 600].forEach((d) => events.push({ at: COOP_PHASE.gatherFrom + d, run: () => {
-    if (typeof window.spawnElementEffect === 'function') window.spawnElementEffect(tMesh, element, { skill: true, offsetY: 0.2 });
+    if (typeof window.spawnElementEffect === 'function') window.spawnElementEffect(tMesh, element, { skill: true, offsetY: 0.2, sourceMesh: meshes[0] || null });
   } }));
 
   // 叩きつけ: フィニッシュ
@@ -1056,7 +1056,7 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient, balanc
     }
     if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(tMesh, { big: true });
     for (let k = 0; k < 3; k++) {
-      if (typeof window.spawnElementEffect === 'function') window.spawnElementEffect(tMesh, element, { skill: true, offsetY: 0.15 + k * 0.25 });
+      if (typeof window.spawnElementEffect === 'function') window.spawnElementEffect(tMesh, element, { skill: true, offsetY: 0.15 + k * 0.25, sourceMesh: meshes[0] || null });
     }
     if (typeof window.triggerShockwave === 'function') window.triggerShockwave();
     shake(0.45);

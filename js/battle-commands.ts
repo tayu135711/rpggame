@@ -1170,12 +1170,12 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
       target.hp -= partDmg;
       if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(tMesh, { big: isFinalHit && !skill.aoe, sourceMesh: model });
       if (typeof (window as any).spawnSlashArcFX === 'function') {
-        (window as any).spawnSlashArcFX(tMesh, skillElement, { angle: (hIdx - 1) * 0.85, scale: isFinalHit ? 1.25 : 0.9 });
+        (window as any).spawnSlashArcFX(tMesh, skillElement, { angle: (hIdx - 1) * 0.85, scale: isFinalHit ? 1.25 : 0.9, sourceMesh: model });
       }
       if (isFinalHit && typeof (window as any).spawnFinishPillarFX === 'function') {
-        (window as any).spawnFinishPillarFX(tMesh, skillElement);
+        (window as any).spawnFinishPillarFX(tMesh, skillElement, { sourceMesh: model });
       }
-      if (hIdx === 0 && typeof window.spawnElementEffect === 'function') window.spawnElementEffect(tMesh, skillElement, { skill: true });
+      if (hIdx === 0 && typeof window.spawnElementEffect === 'function') window.spawnElementEffect(tMesh, skillElement, { skill: true, sourceMesh: model });
       // 2026/12/06 変更(宝箱見直し Phase 4): 多段ヒット技はヒットごとの会心で表示する
       const hitCrit = crits ? !!crits[hIdx] : skillCrit;
       if (typeof window.showDamagePopup === 'function') window.showDamagePopup(partDmg, isFinalHit, false, 'enemy', isFinalHit && hitCrit);
@@ -1515,7 +1515,7 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
     if (isCrit) log(`<span style="color:var(--red);">✦ 会心の一撃！ ${target.type.name}に 大ダメージ！</span>`);
     const tMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(target) : target.mesh;
     if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(tMesh, { big: true, sourceMesh: model });
-    if (typeof window.spawnElementEffect === 'function') window.spawnElementEffect(tMesh, ultElement, { skill: true });
+    if (typeof window.spawnElementEffect === 'function') window.spawnElementEffect(tMesh, ultElement, { skill: true, sourceMesh: model });
     if (typeof window.showDamagePopup === 'function') window.showDamagePopup(dmg, true, false, 'enemy', isCrit);
     // 2026/12/02 追加(ブレス・武器の薙ぎ払い): ブレスと武器の必殺技は1人ずつ間をあけて当てる
     // (薙ぎ払いの先端と合わせる)。それ以外は今まで通り 70ms。
@@ -1723,7 +1723,11 @@ async function executeSingleAttackCore(fighter: Fighter, element: string | null,
   }
   await wait(180);
   if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
-  const motionType = element ? (SKILL_MOTION_MAP[element] || 'normal') : 'normal';
+  // 2026/12/09 変更: 無属性の通常攻撃は、そのキャラの得意な動き(signatureMotion)を使う。
+  // 敵のときと同じ動きになる。属性つきの攻撃は属性の動きを土台にし、キャラごとの
+  // 味付けと演出は battle-effects 側のプロファイルで付く。
+  const motionType = element ? (SKILL_MOTION_MAP[element] || 'normal')
+    : (typeof (window as any).resolveCharacterNormalMotion === 'function' ? (window as any).resolveCharacterNormalMotion(fighter) : 'normal');
   const motionTiming = getAllyAttackMotionTiming(motionType);
   let motionEndAt = battleNow() + motionTiming.durationMs;
   if (typeof window.triggerAttackMotion === 'function') {
@@ -1768,12 +1772,12 @@ async function executeSingleAttackCore(fighter: Fighter, element: string | null,
   logDamage(e.type.name, dmg, normalCrit || elementCrit);
   if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(targetMesh, { big: affinity > 1.0, sourceMesh: model });
   if (typeof (window as any).spawnSlashArcFX === 'function') {
-    (window as any).spawnSlashArcFX(targetMesh, element || fighter.element || 'light', { scale: (normalCrit || elementCrit) ? 1.15 : 0.88 });
+    (window as any).spawnSlashArcFX(targetMesh, element || fighter.element || 'light', { scale: (normalCrit || elementCrit) ? 1.15 : 0.88, sourceMesh: model });
   }
   if ((normalCrit || elementCrit) && typeof (window as any).triggerCameraFovPunch === 'function') {
     (window as any).triggerCameraFovPunch(0.85);
   }
-  if (element && typeof window.spawnElementEffect === 'function') window.spawnElementEffect(targetMesh, element);
+  if (element && typeof window.spawnElementEffect === 'function') window.spawnElementEffect(targetMesh, element, { sourceMesh: model });
   if (typeof window.showDamagePopup === 'function') window.showDamagePopup(dmg, affinity > 1.0, false, 'enemy', normalCrit || elementCrit);
   updateHpBar();
   // 2026/12/06 追加(装備拡充): 攻撃時デバフ装備 (ねばねばエプロン) の判定
@@ -1793,10 +1797,11 @@ async function executeSingleAttackCore(fighter: Fighter, element: string | null,
     await wait(180);
     if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
     log(`<span style="color:var(--gold);">✦ ${escapeHtml(fighter.name)}の 王冠が輝いた！ もう1回こうげき！</span>`);
-    const followUpTiming = getAllyAttackMotionTiming('normal');
+    const followUpMotion = typeof (window as any).resolveCharacterNormalMotion === 'function' ? (window as any).resolveCharacterNormalMotion(fighter) : 'normal';
+    const followUpTiming = getAllyAttackMotionTiming(followUpMotion);
     const followUpStartAt = battleNow();
     motionEndAt = Math.max(motionEndAt, followUpStartAt + followUpTiming.durationMs);
-    if (typeof window.triggerAttackMotion === 'function') window.triggerAttackMotion(model, { x: 0, z: -1 }, 'normal', { element: null, targetMesh: targetMesh });
+    if (typeof window.triggerAttackMotion === 'function') window.triggerAttackMotion(model, { x: 0, z: -1 }, followUpMotion, { element: null, targetMesh: targetMesh });
     await wait(followUpTiming.strikeDelayMs);
     if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
     // 2026/12/08 修正(夜間監査): 追撃は1撃目のダメージ(会心込み)を非会心表示で

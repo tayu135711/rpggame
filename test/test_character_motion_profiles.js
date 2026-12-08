@@ -1,0 +1,340 @@
+/*
+  キャラごとのモーション・演出プロファイルのテスト (2026/12/09 追加)
+   ・全80種がプロファイルを持ち、組み合わせ(得意な動き・味付け・待機・被弾・演出)が互いに被らない
+   ・敵のときも味方のときも同じプロファイルになる(進化後は進化後の姿として別になる)
+   ・主人公のすがた・タケオ・スイートポテト・お絵かき味方も区別される
+   ・攻撃の味付けは途中の姿勢だけを変え、終わりには元の姿勢にぴったり戻る(当たる瞬間は変えない)
+   ・待機・被弾もキャラごとに違い、被弾は攻撃者から離れる向きを保って元に戻る
+   ・演出の粒は、攻撃したキャラによって形・色・飛び方が変わる
+*/
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+const { transformSync } = require('rolldown/experimental');
+
+const root = path.join(__dirname, '..');
+const read = (p) => fs.readFileSync(path.join(root, p), 'utf8').replace(/\r\n/g, '\n');
+let passed = 0, failed = 0;
+function check(name, cond, detail) {
+  if (cond) { passed++; console.log(`  [PASS] ${name}`); }
+  else { failed++; console.log(`  [FAIL] ${name}${detail ? '\n         ' + detail : ''}`); }
+}
+const strip = (file, src) => transformSync(file, src).code;
+const THREE = require(path.join(root, 'js/vendor/three.min.js'));
+const fxSrc = read('js/battle-effects.ts');
+const between = (startMarker, endMarker) => {
+  const a = fxSrc.indexOf(startMarker);
+  const b = fxSrc.indexOf(endMarker, a);
+  if (a < 0 || b < 0) throw new Error('marker not found: ' + startMarker);
+  return fxSrc.slice(a, b);
+};
+
+/* ---------------------------------------------------------
+   1. プロファイルの解決
+--------------------------------------------------------- */
+console.log('\n[プロファイル] 全キャラの割り当て');
+const typesSrc = read('js/models-enemy-types.ts');
+const enemies = [...typesSrc.matchAll(/\{ name: '([^']+)',\s+color: (0x[0-9a-fA-F]+), build: \w+,\s+baseHp: \d+(?:, captureBaseHp: \d+)?, atk: \d+,[^\n]*?element: '(\w+)'/g)]
+  .map(m => ({ name: m[1], color: parseInt(m[2], 16), element: m[3] }));
+const evolvedNames = {};
+for (const m of typesSrc.matchAll(/\{ name: '([^']+)',[\s\S]*?evolvedName: '([^']+)'/g)) evolvedNames[m[1]] = m[2];
+enemies.forEach(e => { if (evolvedNames[e.name]) e.evolvedName = evolvedNames[e.name]; });
+check('敵の定義を80種読み取れている', enemies.length === 80, String(enemies.length));
+
+const profileSrc = between('/* ---------------------------------------------------------\n   キャラごとのモーション・演出プロファイル', 'function triggerAttackMotion');
+const poolSrc = between('type EnemyMotionPool', 'window.ENEMY_MOTION_RULES = ENEMY_MOTION_RULES;') + 'window.ENEMY_MOTION_RULES = ENEMY_MOTION_RULES;';
+const timingSrc = between('const BOLT_MOTION = ', '/** 狙った相手の方向へ斜めに踏み込む動き');
+const pctx = {
+  window: { ENEMY_TYPES: enemies }, Math, Array, console, THREE,
+  ELEMENT_EFFECT_COLORS: { fire: 0xff5522, water: 0x3fa8ff, nature: 0x4fae4f, dark: 0x8a3fe0, light: 0xffe066 },
+};
+vm.createContext(pctx);
+vm.runInContext(strip('profile.ts', timingSrc + '\n' + profileSrc + '\n' + poolSrc)
+  + '\nthis.api = { getCharacterMotionProfile, resolveCharacterNormalMotion, resolveCharacterMotionIdentity, characterMotionProfileForMesh, pickEnemyNormalMotion, getAttackMotionDuration, getAttackMotionStrikeDelay };', pctx);
+const api = pctx.api;
+
+const profiles = enemies.map(e => api.getCharacterMotionProfile(e));
+check('全80種がプロファイルを持つ', profiles.every(p => p && p.key && p.signatureMotion && p.flavor && p.fxShape && p.fxPattern));
+const tupleOf = (p) => [p.signatureMotion, p.flavor, p.flavorAmp, p.flavorFreq, p.spinDir, p.armStyle, p.idleStyle, p.idleSpeed, p.idleAmp, p.idlePhase, p.hitStyle, p.hitAmp, p.defendStyle, p.supportStyle, p.fxShape, p.fxPattern, p.fxColor, p.fxCountMult, p.fxSpeed, p.fxSpin, p.boltShape, p.boltArc, p.slashAngle].join('|');
+check('全80種の組み合わせが互いに被らない(使い回しになっていない)',
+  new Set(profiles.map(tupleOf)).size === 80,
+  'unique=' + new Set(profiles.map(tupleOf)).size);
+const SIGNATURES = ['spin', 'jump', 'wobble', 'roll', 'normal', 'bolt', 'slap', 'claw', 'headbutt', 'doubleSlap', 'bodyslam'];
+const SHAPES = ['sphere', 'cone', 'box', 'octa', 'tetra', 'torus', 'cylinder'];
+const PATTERNS = ['rise', 'spiral', 'scatter', 'fountain', 'orbit', 'rain', 'wave', 'converge'];
+check('得意な動き・粒の形・飛び方が、すべて実在するものになっている',
+  profiles.every(p => SIGNATURES.includes(p.signatureMotion) && SHAPES.includes(p.fxShape) && PATTERNS.includes(p.fxPattern)));
+check('得意な動きの長さと当たる瞬間が決まっている(ダメージのタイミングが崩れない)',
+  profiles.every(p => { const d = api.getAttackMotionDuration(p.signatureMotion, false); const s = api.getAttackMotionStrikeDelay(p.signatureMotion, false); return d > 0 && s > 0 && s < d; }));
+check('味付けの種類が広く分かれている(10種類以上)', new Set(profiles.map(p => p.flavor)).size >= 10, [...new Set(profiles.map(p => p.flavor))].join());
+check('待機の種類が広く分かれている(8種類以上)', new Set(profiles.map(p => p.idleStyle)).size >= 8, [...new Set(profiles.map(p => p.idleStyle))].join());
+
+console.log('\n[プロファイル] 敵と味方で同じ・進化と形態の区別');
+check('敵の定義から作ったプロファイルと、味方(fighter)から作ったプロファイルが一致する',
+  enemies.every(e => {
+    const asEnemy = api.getCharacterMotionProfile(e);
+    const asAlly = api.getCharacterMotionProfile({ typeRef: e, name: e.name });
+    return asEnemy === asAlly;
+  }));
+const slimeType = enemies.find(e => e.name === 'いちごスライム');
+const slimeBase = api.getCharacterMotionProfile({ typeRef: slimeType, name: slimeType.name });
+const slimeEvolved = api.getCharacterMotionProfile({ typeRef: slimeType, name: slimeType.evolvedName, evolved: true });
+check('進化後は、進化後の姿として別のプロファイルになる',
+  slimeEvolved.key === '完熟いちごスライム' && tupleOf(slimeEvolved) !== tupleOf(slimeBase));
+const heroHuman = api.getCharacterMotionProfile({ isTrainer: true, form: 'human', name: 'あなた' });
+const heroSlime = api.getCharacterMotionProfile({ isTrainer: true, form: 'slime', name: 'あなた' });
+const heroGolem = api.getCharacterMotionProfile({ isTrainer: true, form: 'golem', name: 'あなた' });
+const heroGhost = api.getCharacterMotionProfile({ isTrainer: true, form: 'ghost', name: 'あなた' });
+check('主人公の4つのすがたが互いに違う動きになる',
+  new Set([heroHuman, heroSlime, heroGolem, heroGhost].map(tupleOf)).size === 4);
+check('いちごスライムのすがたは、いちごスライム本人の動きになる(キャラそのものになる仕様)',
+  heroSlime === slimeBase);
+const takeo = api.getCharacterMotionProfile({ typeRef: { name: 'タケオ', element: 'light', color: 0xffd36b }, name: 'タケオ' });
+const sweetPotato = api.getCharacterMotionProfile({ typeRef: { name: 'スイートポテト', element: 'light', color: 0xff9fca }, name: 'スイートポテト' });
+check('タケオとスイートポテトも互いに違う動きになる', tupleOf(takeo) !== tupleOf(sweetPotato) && takeo.key === 'タケオ' && sweetPotato.key === 'スイートポテト');
+const drawnA = api.getCharacterMotionProfile({ typeRef: { name: 'あかまる', element: 'fire', drawnVisual: { primaryColor: 0xff0000, primaryElement: 'fire' } }, name: 'あかまる' });
+const drawnB = api.getCharacterMotionProfile({ typeRef: { name: 'あおしかく', element: 'water', drawnVisual: { primaryColor: 0x0000ff, primaryElement: 'water' } }, name: 'あおしかく' });
+check('お絵かき味方も、名前と色で違う動き・演出になる', tupleOf(drawnA) !== tupleOf(drawnB) && drawnA.fxColor !== drawnB.fxColor);
+check('カニ衛兵隊長の壱・弐・参は、動きも味付けも互いに違う',
+  (() => {
+    const guards = ['カニ衛兵隊長・壱', 'カニ衛兵隊長・弐', 'カニ衛兵隊長・参'].map(n => api.getCharacterMotionProfile(enemies.find(e => e.name === n)));
+    return new Set(guards.map(p => p.signatureMotion + '/' + p.flavor)).size === 3;
+  })());
+check('菌王の3形態も互いに違う動きになる',
+  (() => {
+    const kings = ['ベタベタ菌王', 'ぷくぷく菌王', 'のこりび菌王'].map(n => api.getCharacterMotionProfile(enemies.find(e => e.name === n)));
+    return new Set(kings.map(tupleOf)).size === 3;
+  })());
+check('mesh から解決しても同じプロファイルになる(戦闘モデルの印付け経由)',
+  (() => {
+    const mesh = new THREE.Group();
+    mesh.userData.motionCharacterName = 'たい焼き忍者';
+    const fromMesh = api.characterMotionProfileForMesh(mesh);
+    const direct = api.getCharacterMotionProfile(enemies.find(e => e.name === 'たい焼き忍者'));
+    return fromMesh === direct && mesh.userData.characterMotionProfile === direct;
+  })());
+
+/* ---------------------------------------------------------
+   2. 攻撃の味付け・待機・被弾 (updateAttackMotions)
+--------------------------------------------------------- */
+console.log('\n[updateAttackMotions] キャラごとの味付け・待機・被弾');
+const animStart = fxSrc.indexOf('function updateAttackMotions() {');
+const animEnd = fxSrc.indexOf('\n}\n', animStart) + 3;
+const animSrc = fxSrc.slice(animStart, animEnd);
+const clock = { t: 100000 };
+const elementFxCalls = [];
+const actx = {
+  THREE, console, Math, window: { ENEMY_TYPES: enemies }, performance: { now: () => clock.t },
+  ELEMENT_EFFECT_COLORS: { fire: 0xff5522, water: 0x3fa8ff, nature: 0x4fae4f, dark: 0x8a3fe0, light: 0xffe066 },
+  allyModels: [], enemyBattleModels: [], defeatingModels: [],
+  battleNow: () => clock.t,
+  BOLT_MOTION: { duration: 1700, launch: 0.46, strike: 0.74 },
+  getAttackMotionSoundRatio: () => 0.4,
+  triggerCameraShake: () => {},
+  triggerSettleBounce: () => {},
+  spawnElementEffect: (mesh, element, opts) => elementFxCalls.push({ mesh, element, opts }),
+  spawnImpactDust: () => {},
+  applyVictoryPose: () => {},
+  applyBossIdleMotion: () => {},
+  BOSS_IDLE_STYLES: {},
+  updateCameraShake: () => {},
+  battleCameraActionLocked: false,
+  SFX: { attack: () => {} },
+};
+vm.createContext(actx);
+vm.runInContext(strip('anim.ts', profileSrc + '\n' + animSrc) + '\nthis.update = updateAttackMotions;', actx);
+
+function makeAllyMesh(profile) {
+  const g = new THREE.Group();
+  g.add(new THREE.Mesh(new THREE.BoxGeometry(0.8, 1.2, 0.8), new THREE.MeshBasicMaterial()));
+  g.position.set(0, 0, 0.12);
+  g.rotation.y = Math.PI;
+  g.userData.baseX = 0; g.userData.baseZ = 0.12; g.userData.baseScale = 1; g.userData.baseRotationY = Math.PI;
+  g.userData.armL = new THREE.Object3D(); g.userData.armR = new THREE.Object3D();
+  g.userData.characterMotionProfile = profile;
+  return g;
+}
+const profA = api.getCharacterMotionProfile(enemies.find(e => e.name === 'たい焼き忍者')); // zigzag
+const profB = api.getCharacterMotionProfile(enemies.find(e => e.name === 'いちごスライム')); // squash
+const meshA = makeAllyMesh(profA);
+const meshB = makeAllyMesh(profB);
+actx.allyModels.push(meshA, meshB);
+const DUR = 1150;
+for (const m of [meshA, meshB]) {
+  m.userData.atkAnim = { start: clock.t, duration: DUR, dir: { x: 0, z: -1 }, type: 'normal', baseX: 0, baseZ: 0.12, baseY: 0, meta: { element: 'fire' }, isEnemy: false, characterProfile: m.userData.characterMotionProfile };
+}
+clock.t += DUR * 0.5;
+actx.update();
+const poseA = { x: meshA.position.x, y: meshA.position.y, z: meshA.position.z, ry: meshA.rotation.y, rz: meshA.rotation.z, sx: meshA.scale.x, sy: meshA.scale.y };
+const poseB = { x: meshB.position.x, y: meshB.position.y, z: meshB.position.z, ry: meshB.rotation.y, rz: meshB.rotation.z, sx: meshB.scale.x, sy: meshB.scale.y };
+check('同じ通常攻撃でも、キャラごとに途中の姿勢が違う',
+  JSON.stringify(poseA) !== JSON.stringify(poseB), JSON.stringify({ poseA, poseB }));
+check('攻撃中の演出は、攻撃したキャラのプロファイルで出る',
+  elementFxCalls.length >= 2 && elementFxCalls.every(c => c.opts && c.opts.fxProfile === c.mesh.userData.characterMotionProfile));
+clock.t += DUR * 0.5;
+actx.update();
+check('攻撃が終わると、どちらのキャラも元の位置・大きさ・向きにぴったり戻る',
+  [meshA, meshB].every(m => m.position.x === 0 && m.position.y === 0 && m.position.z === 0.12 && m.scale.x === 1 && m.scale.y === 1 && !m.userData.atkAnim));
+
+// 待機: 同じ時刻でも姿勢が違う
+clock.t += 1000;
+actx.update();
+const idleA = [meshA.position.x, meshA.position.y, meshA.rotation.z, meshA.scale.y].join(',');
+const idleB = [meshB.position.x, meshB.position.y, meshB.rotation.z, meshB.scale.y].join(',');
+check('待機の姿勢がキャラごとに違う', idleA !== idleB, idleA + ' vs ' + idleB);
+check('待機中も味方の向き(カメラと反対向き)は保たれる',
+  Math.abs(meshA.rotation.y - Math.PI) < 0.85 && Math.abs(meshB.rotation.y - Math.PI) < 0.85);
+
+// 被弾: スタイルの違う2体で途中の反応が違い、向きは攻撃者から離れ、終われば戻る
+const hitFnStart = fxSrc.indexOf('function triggerHitReaction');
+const hitFnEnd = fxSrc.indexOf('\nfunction triggerDefendMotion', hitFnStart);
+const hitFnSrc = fxSrc.slice(hitFnStart, hitFnEnd);
+const hitCtx = {
+  window: { HAPTICS: { hit: () => {}, bigHit: () => {} }, setCharacterEmotion: () => {} },
+  battleNow: () => clock.t,
+  triggerHitEmissiveFlash: () => {}, triggerHitStop: () => {}, setBattleSlowMotion: () => {},
+  triggerCameraShake: () => {}, triggerBattleFlash: () => {}, spawnImpactDust: () => {},
+  SFX: { hitByDamage: () => {} },
+  characterMotionProfileForMesh: (m) => m.userData.characterMotionProfile,
+};
+vm.createContext(hitCtx);
+vm.runInContext(strip('hit.ts', hitFnSrc) + '\nthis.trigger = triggerHitReaction;', hitCtx);
+const attacker = new THREE.Group(); attacker.position.set(0, 0, -2);
+clock.t += 5000;
+hitCtx.trigger(meshA, { sourceMesh: attacker });
+hitCtx.trigger(meshB, { sourceMesh: attacker });
+check('被弾の反応の種類がキャラごとに記録される',
+  meshA.userData.hitAnim.hitStyle === profA.hitStyle && meshB.userData.hitAnim.hitStyle === profB.hitStyle);
+clock.t += 100;
+actx.update();
+const hitPoseA = [meshA.position.x, meshA.position.y, meshA.position.z, meshA.rotation.y, meshA.rotation.z, meshA.scale.y].join(',');
+const hitPoseB = [meshB.position.x, meshB.position.y, meshB.position.z, meshB.rotation.y, meshB.rotation.z, meshB.scale.y].join(',');
+check('被弾中の姿勢がキャラごとに違う', hitPoseA !== hitPoseB, hitPoseA + ' vs ' + hitPoseB);
+check('被弾は攻撃者から離れる向きへ下がる', meshA.position.z > 0.12 && meshB.position.z > 0.12);
+clock.t += 400;
+actx.update();
+check('被弾が終わると元の位置・向き・大きさに戻る',
+  [meshA, meshB].every(m => m.position.x === 0 && m.position.z === 0.12 && m.scale.x === 1 && Math.abs(m.rotation.y - Math.PI) < 1e-9 && !m.userData.hitAnim));
+
+/* ---------------------------------------------------------
+   3. 演出の粒 (spawnElementEffect)
+--------------------------------------------------------- */
+console.log('\n[spawnElementEffect] キャラごとの粒');
+const fxHelpers = [
+  between('function getElementParticleGeometry', 'function disposeElementParticleGroup'),
+  between('function disposeElementParticleGroup', '/** 戦闘途中終了'),
+  between('function markBattleTransient', '/** 3D斬撃・打撃アーク軌跡 */'),
+  between('function spawnElementEffect', 'function spawnHealEffect'),
+].join('\n');
+const scene = new THREE.Scene();
+const raf = [];
+const fctx = {
+  THREE, console, Math, window: { battleScene: scene },
+  ELEMENT_EFFECT_COLORS: { fire: 0xff5522, water: 0x3fa8ff, nature: 0x4fae4f, dark: 0x8a3fe0, light: 0xffe066 },
+  battleNow: () => clock.t,
+  SFX: { elementCast: () => {} },
+  requestAnimationFrame: (fn) => { raf.push(fn); },
+};
+vm.createContext(fctx);
+vm.runInContext(strip('fx.ts', fxHelpers) + '\nthis.spawn = spawnElementEffect;', fctx);
+const target = new THREE.Group(); target.position.set(0, 0, -1);
+const profOrbit = profiles.find(p => p.fxPattern === 'orbit');
+const profRain = profiles.find(p => p.fxPattern === 'rain');
+check('周回(orbit)と雨(rain)の演出を持つキャラがいる(確認が空振りしていない)', !!profOrbit && !!profRain);
+const srcOrbit = new THREE.Group(); srcOrbit.userData.characterMotionProfile = profOrbit;
+const srcRain = new THREE.Group(); srcRain.userData.characterMotionProfile = profRain;
+const particleGroupOf = (before) => scene.children.slice(before).find(c => c.children.length >= 4 && c.children[0].userData && (c.children[0].userData.vel || c.children[0].userData.orbit));
+let beforeCount = scene.children.length;
+fctx.spawn(target, 'light', { skill: true, sourceMesh: srcOrbit });
+const groupOrbit = particleGroupOf(beforeCount);
+beforeCount = scene.children.length;
+fctx.spawn(target, 'light', { skill: true, sourceMesh: srcRain });
+const groupRain = particleGroupOf(beforeCount);
+check('粒の数がキャラごとの量の倍率どおりになっている',
+  groupOrbit.children.length === Math.max(4, Math.round(18 * profOrbit.fxCountMult))
+  && groupRain.children.length === Math.max(4, Math.round(18 * profRain.fxCountMult)),
+  `${groupOrbit.children.length} vs ${groupRain.children.length}`);
+check('周回のキャラの粒は、中心の周りを回る動きになる', groupOrbit.children.every(p => !!p.userData.orbit));
+check('雨のキャラの粒は、上から下向きに落ちる', groupRain.children.every(p => p.userData.vel.y < 0 && p.position.y > 1));
+const geoType = (g) => g.children[0].geometry.type;
+const colorHex = (g) => g.children[0].material.color.getHex();
+check('粒の形か色がキャラごとに違う', geoType(groupOrbit) !== geoType(groupRain) || colorHex(groupOrbit) !== colorHex(groupRain),
+  `${geoType(groupOrbit)}/${colorHex(groupOrbit).toString(16)} vs ${geoType(groupRain)}/${colorHex(groupRain).toString(16)}`);
+check('演出の色は属性の色そのままではなく、キャラの色が混ざっている',
+  colorHex(groupOrbit) !== 0xffe066 || colorHex(groupRain) !== 0xffe066);
+// 片付け: 時間を進めると両方消える
+clock.t += 1000;
+for (let i = 0; i < 4; i++) raf.splice(0).forEach(f => f());
+check('演出は時間が経つと片付く(残らない)', scene.children.length === 0, String(scene.children.length));
+
+/* ---------------------------------------------------------
+   4. 迫力(溜め→打撃・着弾の輪・ヒットストップ)
+--------------------------------------------------------- */
+console.log('\n[迫力] 溜め→打撃のメリハリと着弾演出');
+// 打撃の瞬間に潰れて伸びるか(通常攻撃 t=0.55 付近)
+const meshP = makeAllyMesh(profA);
+actx.allyModels.push(meshP);
+clock.t += 10000;
+meshP.userData.atkAnim = { start: clock.t, duration: DUR, dir: { x: 0, z: -1 }, type: 'normal', baseX: 0, baseZ: 0.12, baseY: 0, meta: { element: null }, isEnemy: false, characterProfile: profA };
+clock.t += DUR * 0.40;
+actx.update();
+const preStrikeScaleY = meshP.scale.y;
+clock.t += DUR * 0.15;
+actx.update();
+check('当たる直前は縮んで溜め、当たる瞬間に潰れて伸びる(メリハリ)',
+  meshP.scale.y < preStrikeScaleY && meshP.scale.x > 1, `preY=${preStrikeScaleY} strikeY=${meshP.scale.y} strikeX=${meshP.scale.x}`);
+clock.t += DUR * 0.45;
+actx.update();
+check('打撃の味付けが終わっても元の姿勢に戻る', meshP.scale.x === 1 && meshP.scale.y === 1 && !meshP.userData.atkAnim);
+actx.allyModels.pop();
+
+// 着弾の輪と光条
+const burstSrc = between('function spawnImpactBurstFX', 'window.spawnImpactBurstFX');
+const burstScene = new THREE.Scene();
+const burstRaf = [];
+const bctx = {
+  THREE, console, Math, window: { battleScene: burstScene },
+  ELEMENT_EFFECT_COLORS: { fire: 0xff5522, water: 0x3fa8ff, nature: 0x4fae4f, dark: 0x8a3fe0, light: 0xffe066 },
+  battleNow: () => clock.t,
+  markBattleTransient: (n) => { n.userData = n.userData || {}; n.userData.battleTransient = true; return n; },
+  requestAnimationFrame: (fn) => { burstRaf.push(fn); },
+};
+vm.createContext(bctx);
+vm.runInContext(strip('burst.ts', fxHelpers + '\n' + burstSrc) + '\nthis.spawn = spawnImpactBurstFX;', bctx);
+const burstTarget = new THREE.Group(); burstTarget.position.set(0, 0, -1);
+const burstSource = new THREE.Group(); burstSource.userData.characterMotionProfile = profA;
+bctx.spawn(burstTarget, { element: 'fire', sourceMesh: burstSource });
+const burstGroup = burstScene.children[0];
+check('着弾で輪と光条が出る', !!burstGroup && burstGroup.children.length >= 6, burstGroup ? String(burstGroup.children.length) : 'none');
+const ring0 = burstGroup.children[0];
+const ringScale0 = ring0.scale.x;
+clock.t += 150;
+burstRaf.splice(0).forEach(f => f());
+check('輪は広がりながら薄くなる', ring0.scale.x > ringScale0 && ring0.material.opacity < 0.9);
+clock.t += 400;
+for (let i = 0; i < 3; i++) burstRaf.splice(0).forEach(f => f());
+check('着弾演出は片付く(残らない)', burstScene.children.length === 0, String(burstScene.children.length));
+
+// ヒットストップの長さ(会心>強い>通常)
+const hitStops = [];
+const hitCtx2 = {
+  window: { HAPTICS: { hit: () => {}, bigHit: () => {} }, setCharacterEmotion: () => {} },
+  battleNow: () => clock.t,
+  setBattleSlowMotion: () => {},
+  triggerHitStop: (ms) => hitStops.push(ms),
+  triggerHitEmissiveFlash: () => {}, triggerHitStop2: () => {}, setBattleSlowMotion2: () => {},
+  triggerCameraShake: () => {}, triggerBattleFlash: () => {}, spawnImpactDust: () => {},
+  spawnImpactBurstFX: () => {},
+  SFX: { hitByDamage: () => {} },
+  characterMotionProfileForMesh: (m) => m.userData.characterMotionProfile,
+};
+vm.createContext(hitCtx2);
+vm.runInContext(strip('hit2.ts', hitFnSrc) + '\nthis.trigger = triggerHitReaction;', hitCtx2);
+const hitTarget2 = makeAllyMesh(profB);
+hitCtx2.trigger(hitTarget2, { sourceMesh: attacker });
+hitCtx2.trigger(hitTarget2, { sourceMesh: attacker, big: true });
+hitCtx2.trigger(hitTarget2, { sourceMesh: attacker, critical: true });
+check('ヒットストップは通常55ms・強い90ms・会心150ms', hitStops.join() === '55,90,150', hitStops.join());
+
+console.log(`\ncharacter motion profiles test: ${passed} passed, ${failed} failed`);
+process.exit(failed ? 1 : 0);

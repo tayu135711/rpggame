@@ -8303,11 +8303,15 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   50% { margin-left: 6px; }
 }
 
+/* 2026/12/09 変更(迫力): 数字が大きく弾けてから少し縮み、跳ねて落ち着く。
+   位置は対象の頭上を中心にする(translate(-50%,-50%) を含める) */
 @keyframes damage-float {
-  0%   { opacity: 1; transform: translateY(0) scale(1.3); }
-  20%  { opacity: 1; transform: translateY(-18px) scale(1); }
-  80%  { opacity: 0.8; transform: translateY(-48px) scale(0.9); }
-  100% { opacity: 0; transform: translateY(-70px) scale(0.7); }
+  0%   { opacity: 1; transform: translate(-50%, -50%) scale(1.65); }
+  12%  { opacity: 1; transform: translate(-50%, calc(-50% - 8px)) scale(0.94); }
+  24%  { opacity: 1; transform: translate(-50%, calc(-50% - 16px)) scale(1.08); }
+  38%  { opacity: 1; transform: translate(-50%, calc(-50% - 24px)) scale(1); }
+  80%  { opacity: 0.85; transform: translate(-50%, calc(-50% - 48px)) scale(0.92); }
+  100% { opacity: 0; transform: translate(-50%, calc(-50% - 70px)) scale(0.75); }
 }
 
 /* =========================================================

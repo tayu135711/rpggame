@@ -2758,7 +2758,8 @@ async function coopPlayFighterAttack(ev: CoopEvent): Promise<void> {
   if (typeof w.showAllyModel === 'function') w.showAllyModel(fighter, true);
   if (typeof w.setBattleCameraMode === 'function') w.setBattleCameraMode('action');
   if (typeof w.logAction === 'function') w.logAction(fighter.name, ev.skillName || 'こうげき', enemy.type.name);
-  const motionType = ev.motion || 'normal';
+  // 2026/12/09 変更: 通常攻撃はそのキャラの得意な動きを使う(通常戦闘と同じ)
+  const motionType = ev.motion || (typeof w.resolveCharacterNormalMotion === 'function' ? w.resolveCharacterNormalMotion(fighter) : 'normal');
   const timing = coopMotionTiming(motionType, false);
   if (typeof w.triggerAttackMotion === 'function') {
     w.triggerAttackMotion(model, { x: 0, z: -1 }, motionType, { element: ev.element || null, targetMesh });
@@ -2774,7 +2775,7 @@ async function coopPlayFighterAttack(ev: CoopEvent): Promise<void> {
   if (typeof w.triggerHitReaction === 'function') {
     w.triggerHitReaction(targetMesh, { big: !!(ev.weak || ev.crit), critical: !!ev.crit, element: ev.element, damage: amount, sourceMesh: model });
   }
-  if (ev.element && typeof w.spawnElementEffect === 'function') w.spawnElementEffect(targetMesh, ev.element);
+  if (ev.element && typeof w.spawnElementEffect === 'function') w.spawnElementEffect(targetMesh, ev.element, { sourceMesh: model });
   if (typeof w.showDamagePopup === 'function') {
     w.showDamagePopup(amount, !!(ev.weak || ev.crit), false, 'enemy', !!ev.crit, targetMesh);
   }
@@ -2805,9 +2806,11 @@ async function coopPlayEnemyAttack(ev: CoopEvent): Promise<void> {
   const allyModel = (typeof w.findModelFor === 'function') ? w.findModelFor(fighter) : null;
   if (typeof w.setBattleCameraMode === 'function') w.setBattleCameraMode('action');
   if (typeof w.logAction === 'function') w.logAction(enemy.type.name, 'こうげき', fighter.name);
-  const timing = coopMotionTiming('normal', true);
+  // 2026/12/09 変更: ボス・しもべの通常攻撃も、そのキャラの得意な動きを使う
+  const enemyMotion = typeof w.resolveCharacterNormalMotion === 'function' ? w.resolveCharacterNormalMotion(enemy) : 'normal';
+  const timing = coopMotionTiming(enemyMotion, true);
   if (typeof w.triggerAttackMotion === 'function') {
-    w.triggerAttackMotion(mesh, { x: 0, z: 1 }, 'normal', { element: ev.element || null, targetMesh: allyModel });
+    w.triggerAttackMotion(mesh, { x: 0, z: 1 }, enemyMotion, { element: ev.element || null, targetMesh: allyModel });
   }
   await coopWait(timing.strikeDelayMs);
   if (!coopAlive()) return;
@@ -2816,7 +2819,7 @@ async function coopPlayEnemyAttack(ev: CoopEvent): Promise<void> {
   if (typeof w.triggerHitReaction === 'function') {
     w.triggerHitReaction(allyModel, { element: ev.element, damage: amount, sourceMesh: mesh });
   }
-  if (ev.element && typeof w.spawnElementEffect === 'function') w.spawnElementEffect(allyModel, ev.element);
+  if (ev.element && typeof w.spawnElementEffect === 'function') w.spawnElementEffect(allyModel, ev.element, { sourceMesh: mesh });
   if (typeof w.showDamagePopup === 'function') {
     w.showDamagePopup(amount, false, false, 'ally', false, allyModel);
   }

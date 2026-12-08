@@ -1185,7 +1185,7 @@ async function playCaptainOpeningBarrage(done: () => void): Promise<void> {
       if (typeof window.triggerBattleFlash === 'function') window.triggerBattleFlash('#8a5a3a', 0.2);
       const victim = fighters.length ? fighters[i % fighters.length] : null;
       const model = victim ? findModelFor(victim) : null;
-      if (model && typeof window.spawnElementEffect === 'function') window.spawnElementEffect(model, 'fire', { skill: true });
+      if (model && typeof window.spawnElementEffect === 'function') window.spawnElementEffect(model, 'fire', { skill: true, sourceMesh: model });
       await wait(340);
     }
     if (battleState) {
@@ -3160,7 +3160,7 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
       window.triggerHitReaction(targetModel, { big: crit, element: element as ElementKey, damage: dmg, sourceMesh: mesh });
     }
     if (typeof (window as any).spawnSlashArcFX === 'function' && targetModel) {
-      (window as any).spawnSlashArcFX(targetModel, element, { scale: crit ? 1.15 : 0.88 });
+      (window as any).spawnSlashArcFX(targetModel, element, { scale: crit ? 1.15 : 0.88, sourceMesh: mesh });
     }
     if (typeof window.showDamagePopup === 'function') window.showDamagePopup(dmg, crit, false, 'ally', crit);
     updateAllyHpList();
@@ -3636,7 +3636,7 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
       // 2026/12/03(第14弾 di): 回復を受ける側も跳ねる
       if (typeof window.triggerSupportTargetReaction === 'function') window.triggerSupportTargetReaction(mesh, 'heal');
     }
-    if (typeof window.spawnElementEffect === 'function') window.spawnElementEffect(mesh, enemyElement, { skill: true });
+    if (typeof window.spawnElementEffect === 'function') window.spawnElementEffect(mesh, enemyElement, { skill: true, sourceMesh: mesh });
     // 2026/12/03 修正(第1周QA): 回復ポップアップは、実際に増えた量だけ出す。
     // 前は満タンでも healAmt ぶんの「+回復」が出ていた。
     if (e.hp > hpBefore && typeof window.showDamagePopup === 'function') window.showDamagePopup(e.hp - hpBefore, false, true, 'enemy');
@@ -3659,7 +3659,7 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
       en.defBuffTurns = skill.buffTurns || 3;
     });
     updateHpBar(); // 2026/10/08 追加: かけた直後に敵のバッジ(DEF↑)へ反映(以前は次の更新まで出なかった)
-    if (typeof window.spawnElementEffect === 'function') window.spawnElementEffect(mesh, enemyElement, { skill: true });
+    if (typeof window.spawnElementEffect === 'function') window.spawnElementEffect(mesh, enemyElement, { skill: true, sourceMesh: mesh });
     log(`<span style="color:var(--blue);">${e.type.name} は なかまを まもる たいせいを とった！</span>`);
     await wait(500);
     // 2026/12/03 追加(dw): 属性とくぎで終わったターンもため抽選をする。
@@ -3876,13 +3876,13 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
       window.triggerHitReaction(targetModel, { big: useBodySlam, element: enemyElement, damage: hitDamage, sourceMesh: mesh });
     }
     if (typeof (window as any).spawnSlashArcFX === 'function' && targetModel) {
-      (window as any).spawnSlashArcFX(targetModel, enemyElement, { scale: useBodySlam ? 1.2 : 0.85 });
+      (window as any).spawnSlashArcFX(targetModel, enemyElement, { scale: useBodySlam ? 1.2 : 0.85, sourceMesh: mesh });
     }
     if (hitIndex === hitDamages.length - 1 && (useBodySlam || skill) && typeof (window as any).triggerCameraFovPunch === 'function') {
       (window as any).triggerCameraFovPunch(useBodySlam ? 1.0 : 0.7);
     }
     if (hitIndex === 0 && skill && typeof window.spawnElementEffect === 'function') {
-      window.spawnElementEffect(targetModel, enemyElement, { skill: true });
+      window.spawnElementEffect(targetModel, enemyElement, { skill: true, sourceMesh: mesh });
     }
     if (typeof window.showDamagePopup === 'function') window.showDamagePopup(hitDamage, useBodySlam, false, 'ally');
     updateAllyHpList();
@@ -4127,7 +4127,7 @@ async function performKinKingRot(e: BattleEnemy): Promise<void> {
   if (!battleState) return;
   const targetModel = findModelFor(target);
   if (targetModel && typeof window.spawnElementEffect === 'function') {
-    window.spawnElementEffect(targetModel, 'dark', { skill: true });
+    window.spawnElementEffect(targetModel, 'dark', { skill: true, sourceMesh: mesh });
   }
   log(`<span style="color:var(--red); font-weight:bold;">${escapeHtml(target.name)} は 腐敗してしまった！ 仮死状態になった…</span>`);
   log(`<span style="color:var(--dark);">${e.type.name} は ${escapeHtml(target.name)} の力を 奪った！</span>`);
@@ -4206,7 +4206,7 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
   // カットインまで出るのに、戦闘中の敵ボス本体の必殺技には無く格差があったため揃えた。
   if (typeof window.triggerSkillCutIn === 'function') window.triggerSkillCutIn(e, moveName, bossElement2, true);
   if (typeof window.triggerSkillBurst === 'function') window.triggerSkillBurst(bossElement2);
-  if (typeof window.spawnElementEffect === 'function') window.spawnElementEffect(mesh, bossElement2, { skill: true, offsetY: 0.3 });
+  if (typeof window.spawnElementEffect === 'function') window.spawnElementEffect(mesh, bossElement2, { skill: true, offsetY: 0.3, sourceMesh: mesh });
 
   // 2026/12/02 追加(戦闘の刷新E): ボスの必殺技の前に「ため」を入れる。
   // 属性色の光がボスに集まる(溜めのエフェクト) + ボスが大きくなる(溜めのポーズ)。

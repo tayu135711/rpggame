@@ -1,5 +1,3 @@
-js/audio.ts|TS2300|Duplicate identifier 'chargeUp'.
-js/audio.ts|TS2300|Duplicate identifier 'chargeUp'.
 js/battle-camera.ts|TS7006|Parameter 'px' implicitly has an 'any' type.
 js/battle-camera.ts|TS7006|Parameter 'z' implicitly has an 'any' type.
 js/battle-commands.ts|TS2322|Type 'EnemyTypeLike' is not assignable to type 'BattleEnemyType'.
@@ -18,7 +16,6 @@ js/battle-commands.ts|TS2345|Argument of type 'number | undefined' is not assign
 js/battle-commands.ts|TS2345|Argument of type 'number | undefined' is not assignable to parameter of type 'number'.
 js/battle-commands.ts|TS2345|Argument of type 'number | undefined' is not assignable to parameter of type 'number'.
 js/battle-commands.ts|TS2345|Argument of type 'number | undefined' is not assignable to parameter of type 'number'.
-js/battle-commands.ts|TS2367|This comparison appears to be unintentional because the types '"doubleStrike"' and '"trueDamage"' have no overlap.
 js/battle-coop.ts|TS18047|'target' is possibly 'null'.
 js/battle-coop.ts|TS18047|'target' is possibly 'null'.
 js/battle-coop.ts|TS18047|'target' is possibly 'null'.
@@ -64,7 +61,6 @@ js/island-shop.ts|TS2345|Argument of type '{ id: number; name: string; part: Equ
 js/island-shop.ts|TS2532|Object is possibly 'undefined'.
 js/island-stage.ts|TS2322|Type 'string | undefined' is not assignable to type 'string'.
 js/login-bonus.ts|TS2322|Type 'string | undefined' is not assignable to type 'string'.
-js/maze-generate.ts|TS18046|'chocoType.build' is of type 'unknown'.
 js/maze-generate.ts|TS18047|'stageNo' is possibly 'null'.
 js/maze-generate.ts|TS18047|'stageNo' is possibly 'null'.
 js/maze-generate.ts|TS18048|'e' is possibly 'undefined'.
@@ -91,7 +87,6 @@ js/maze-generate.ts|TS18048|'k' is possibly 'undefined'.
 js/maze-generate.ts|TS18048|'marker' is possibly 'undefined'.
 js/maze-generate.ts|TS18048|'marker' is possibly 'undefined'.
 js/maze-generate.ts|TS2538|Type 'undefined' cannot be used as an index type.
-js/maze-generate.ts|TS2741|Property 'build' is missing in type 'EnemyTypeLike & { baseHp: number; atk: number; }' but required in type 'MazeEnemyType'.
 js/maze-generate.ts|TS7005|Variable 'newly' implicitly has an 'any[]' type.
 js/maze-generate.ts|TS7005|Variable 'newly' implicitly has an 'any[]' type.
 js/maze-generate.ts|TS7005|Variable 'newly' implicitly has an 'any[]' type.
@@ -114,10 +109,6 @@ js/models-scenery.ts|TS2532|Object is possibly 'undefined'.
 js/models-stage9-16-sculpt.ts|TS2322|Type 'number | undefined' is not assignable to type 'number'.
 js/models-stage9-16-sculpt.ts|TS2322|Type 'number | undefined' is not assignable to type 'number'.
 js/models-stage9-16-sculpt.ts|TS2322|Type 'number | undefined' is not assignable to type 'number'.
-js/monster-lore.ts|TS2300|Duplicate identifier 'foldLegacyLoreBossDefeats'.
-js/monster-lore.ts|TS2300|Duplicate identifier 'recordLoreBossDefeat'.
-js/monster-lore.ts|TS2300|Duplicate identifier 'recordLoreMaxLevel'.
-js/monster-lore.ts|TS2300|Duplicate identifier 'sanitizeLoreCountRecord'.
 js/sailing.ts|TS18048|'h' is possibly 'undefined'.
 js/sailing.ts|TS18048|'p' is possibly 'undefined'.
 js/sailing.ts|TS18048|'p' is possibly 'undefined'.

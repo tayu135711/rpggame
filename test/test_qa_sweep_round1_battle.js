@@ -113,7 +113,7 @@ console.log('\n[4] doubleStrike 追撃の倍率は本撃と揃っている (第1
   check('味方の追撃に自己攻撃バフが入る', /fighter\.atkBuffTurns[\s\S]{0,200}followDmg = Math\.round\(followDmg \* \(fighter\.atkBuffMult/.test(aFollow));
   check('味方の追撃に鮮度倍率が入る', /getFreshnessAtkMult\(fighter\)/.test(aFollow));
   check('味方の追撃に編成ボーナスが入る', /getPartyFormationBonusMult\(fighter\)/.test(aFollow));
-  check('味方の追撃に相手の防御バフが入る(trueDamageは除く)', /typeRef\.ultimateEffect !== 'trueDamage' && \(target\.defBuffTurns/.test(aFollow));
+  check('味方の追撃に相手の防御バフが入る(doubleStrikeはtrueDamageではない)', /\(target\.defBuffTurns \|\| 0\) > 0\) followDmg = Math\.round\(followDmg \* \(target\.defBuffMult/.test(aFollow));
 }
 
 console.log('\n[5] 敵の水回復・光復活の表示 (第1周QAで修正)');

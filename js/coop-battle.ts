@@ -1438,6 +1438,7 @@ function coopRecruitMini(miniName: string): boolean {
   _bosses: COOP_BOSSES,
   _grantRewards: coopGrantRewards,
   _hardCleared: coopHardCleared,
+  _stamps: COOP_STAMPS,
   _onMessage: coopOnMessage,
   _hasSession: () => !!coopSession,
   _sessionForTest: () => {

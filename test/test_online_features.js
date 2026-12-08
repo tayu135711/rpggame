@@ -419,6 +419,12 @@ async function waitFor(label, fn, timeoutMs = 15000) {
     check('ロビーで1体戦とパーティ戦を選べる', lobbyText.includes('1体戦') && lobbyText.includes('パーティ戦'));
     check('ボスHPは4体基準で調整される', cb._initialState('normal', [...fighters, ...fighters]).bossMaxHp === 5400);
     check('ボスHPは8体で2倍になる', cb._initialState('normal', [...fighters, ...fighters, ...fighters, ...fighters]).bossMaxHp === 10800);
+
+    // コマンド制限時間切れは「ぼうぎょ」扱い、スタンプは8種
+    const timeoutState = cb._initialState('easy', fighters);
+    const timeoutEvents = cb._resolveTurn(timeoutState, {});
+    check('コマンド未入力はぼうぎょ扱いになる', timeoutEvents.some(e => e.kind === 'guard' && e.text.includes('ぼうぎょしている')));
+    check('スタンプは決まった8種', JSON.stringify(cb._stamps) === JSON.stringify(['回復たのむ', '弱点ついて', 'ぼうぎょして', 'しもべ優先', '任せて', 'ありがとう', 'ごめん', 'がんばろう']));
   }
 
   // 協力: シールド

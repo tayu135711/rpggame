@@ -51,21 +51,24 @@ window.PVP_WS_BASE_URL = 'wss://kuutabi-backend.onrender.com';
 // モックバックエンド
 const calls = [];
 let presentClaimed = false;
+let arenaEligible = true;
+let arenaResult409 = false;
+let arenaParty400 = false;
 window.fetch = async (url, opts = {}) => {
   const method = opts.method || 'GET';
   const u = String(url);
   calls.push(`${method} ${u}`);
   const json = (status, body) => ({ status, ok: status < 300, json: async () => body, text: async () => JSON.stringify(body) });
-  if (u.endsWith('/api/v1/arena/me')) return json(200, { eligible: true, partyRegistered: false, wins: 2, losses: 1 });
+  if (u.endsWith('/api/v1/arena/me')) return json(200, { eligible: arenaEligible, partyRegistered: false, wins: 2, losses: 1 });
   if (u.endsWith('/api/v1/announcements')) return json(200, { announcements: [{ id: 1, title: 'テストお知らせ', body: '本文です', publishedAt: '2026-12-08T00:00:00Z', expiresAt: null }] });
   if (u.endsWith('/api/v1/presents')) return json(200, { presents: [{ id: 'p1', title: 'テストプレゼント', expiresAt: '2027-01-01T00:00:00Z', claimed: presentClaimed }] });
   if (u.includes('/api/v1/presents/p1/claim')) { const again = presentClaimed; presentClaimed = true; return json(200, { title: 'テストプレゼント', payloadJson: JSON.stringify({ coins: 77, items: [] }), alreadyClaimed: again }); }
-  if (u.endsWith('/api/v1/arena/party')) return json(200, { registered: true });
+  if (u.endsWith('/api/v1/arena/party')) return arenaParty400 ? json(400, { errorCode: 'invalid_party' }) : json(200, { registered: true });
   if (u.endsWith('/api/v1/arena/opponent')) return json(200, {
     matchId: 'm-1', opponentId: 'o-1', opponentName: 'ライバル',
     partyJson: JSON.stringify([{ typeName: 'チョコドロップ', name: 'チョコ', level: 10, maxHp: 120, hp: 120, atk: 25, maxMp: 30, mp: 30, exp: 0 }]),
   });
-  if (u.endsWith('/api/v1/arena/results')) return json(200, { wins: 3, losses: 1, rewardCoins: 50 });
+  if (u.endsWith('/api/v1/arena/results')) return arenaResult409 ? json(409, { errorCode: 'already_reported' }) : json(200, { wins: 3, losses: 1, rewardCoins: 50 });
   if (u.includes('/api/v1/arena/ranking')) return json(200, { ranking: [{ playerId: 'x', displayName: 'ライバル', wins: 3, losses: 1 }] });
   if (u.endsWith('/api/v1/feedback')) return json(202, { accepted: true });
   if (u.endsWith('/api/v1/presence')) return json(200, { ok: true });
@@ -226,6 +229,37 @@ async function waitFor(label, fn, timeoutMs = 15000) {
   check('結果記録APIが呼ばれる', calls.some(c => c.includes('/arena/results')));
   await waitFor('島へ戻る', async () => islandReopened === true);
   check('勝利後に島へ戻る', islandReopened === true);
+
+  // アリーナ仕様: ランキング20件 / 409は記録済みとして戦績を取り直す / 参加不可ではボタン無効
+  window.OnlineHub.open();
+  await waitFor('アリーナ再表示', async () => [...document.querySelectorAll('button')].some(b => b.textContent === 'ランキング'));
+  [...document.querySelectorAll('button')].find(b => b.textContent === 'ランキング').click();
+  await waitFor('ランキング取得', async () => calls.some(c => c.includes('/arena/ranking?limit=20')));
+  check('ランキングは20件で取得する', calls.some(c => c.includes('/arena/ranking?limit=20')));
+
+  arenaResult409 = true;
+  const meCallsBefore = calls.filter(c => c.includes('/arena/me')).length;
+  const coinsBefore409 = window.coins;
+  window.eval('onlineArenaMatchId = "m-2";');
+  window.onArenaBattleVictory({});
+  await waitFor('409で戦績を取り直す', async () => calls.filter(c => c.includes('/arena/me')).length > meCallsBefore);
+  check('409では報酬を二重付与しない', window.coins === coinsBefore409, String(window.coins));
+  arenaResult409 = false;
+
+  arenaParty400 = true;
+  [...document.querySelectorAll('button')].find(b => b.textContent === '編成を登録する').click();
+  await waitFor('編成不正の案内', async () => document.body.textContent.includes('編成の内容が不正なため登録できませんでした'));
+  check('編成不正(400)の理由が表示される', document.body.textContent.includes('編成の内容が不正なため登録できませんでした'));
+  arenaParty400 = false;
+
+  arenaEligible = false;
+  window.OnlineHub.open();
+  await waitFor('参加不可表示', async () => document.body.textContent.includes('セーブの内容を確認できないため参加できません'));
+  check('参加不可の理由が表示される', document.body.textContent.includes('セーブの内容を確認できないため参加できません'));
+  const regBtn2 = [...document.querySelectorAll('button')].find(b => b.textContent === '編成を登録する');
+  const battleBtn2 = [...document.querySelectorAll('button')].find(b => b.textContent === '対戦する');
+  check('参加不可では登録・対戦ボタンが押せない', !!regBtn2 && regBtn2.disabled === true && !!battleBtn2 && battleBtn2.disabled === true);
+  arenaEligible = true;
 
   // プレイ計測: テレメトリAPIが呼ばれる
   window.CloudSave.telemetry(3, 'attempt');

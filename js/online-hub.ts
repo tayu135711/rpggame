@@ -130,10 +130,15 @@ const eligible = arenaMe.body.eligible!== false;
 arena.body.append(onlineText(
 eligible
 ? `勝ち ${arenaMe.body.wins?? 0} ／ 負け ${arenaMe.body.losses?? 0}${arenaMe.body.registered? '（編成登録済み）': '（編成未登録）'}`
-: '今のセーブは検証を通っていないため、アリーナに参加できません。',
+: 'セーブの内容を確認できないため参加できません',
 ));
-arena.body.append(onlineButton('編成を登録する', () => { void onlineRegisterArenaParty();}));
-arena.body.append(onlineButton('対戦する', () => { void onlineStartArenaBattle();}));
+// 2026/12/09 追加(アリーナAPI仕様): 参加できないときは登録・対戦ボタンを押せなくする
+const registerBtn = onlineButton('編成を登録する', () => { void onlineRegisterArenaParty();});
+registerBtn.disabled = !eligible;
+arena.body.append(registerBtn);
+const battleBtn = onlineButton('対戦する', () => { void onlineStartArenaBattle();});
+battleBtn.disabled = !eligible;
+arena.body.append(battleBtn);
 arena.body.append(onlineButton('ランキング', () => { void onlineShowArenaRanking(arena.body);}));
 } else {
 arena.body.append(onlineText(arenaMe.status === 401
@@ -433,7 +438,9 @@ if (result.status === 200) {
 showToast('編成を登録しました！');
 void onlineRefreshHub();
 } else if (result.status === 403) {
-showToast('今のセーブは検証を通っていないため登録できません');
+showToast('セーブの内容を確認できないため登録できません');
+} else if (result.status === 400) {
+showToast('編成の内容が不正なため登録できませんでした');
 } else {
 showToast('登録できませんでした');
 }
@@ -517,7 +524,9 @@ if (typeof (window as any).updateCurrencyUI === 'function') (window as any).upda
 showToast(result === 'win'? `アリーナ勝利！ ${reward}コイン獲得`: `アリーナ敗北… ${reward}コイン獲得`);
 if (typeof (window as any).saveGame === 'function') (window as any).saveGame(false);
 } else if (res.status === 409) {
+// 記録済み(応答が失われた場合の再送でも起きる)。戦績を取り直して表示を合わせる
 showToast('結果は記録済みでした');
+void onlineRefreshHub();
 }
 } catch (err) {
 showToast('結果の記録に失敗しました（次回アリーナ画面で確認してください）');
@@ -546,7 +555,7 @@ showToast('アリーナで負けてしまった…');
 
 async function onlineShowArenaRanking(host: HTMLElement): Promise<void> {
 try {
-const result = await onlineApi('GET', '/api/v1/arena/ranking?limit=10');
+const result = await onlineApi('GET', '/api/v1/arena/ranking?limit=20');
 const ranking = result.body && Array.isArray(result.body.ranking) ? result.body.ranking : null;
 if (result.status !== 200 || !ranking) { showToast('ランキングを取得できませんでした'); return; }
 const list = document.createElement('div');

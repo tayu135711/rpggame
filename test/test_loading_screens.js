@@ -188,6 +188,10 @@ check('階段とゲートが分かれている(段は同色・踊り場は木・
   && mazeSrc.includes('landingMat')
   && mazeSrc.includes('new THREE.PlaneGeometry(1.8, 2.2)')
   && !mazeSrc.includes('new THREE.BoxGeometry(2.2, 0.1, stepDepth), accent'));
+// 2026/12/08 修正: ゲート裏へすり抜けられない・段に沈まない
+check('ゲートの面に当たり判定がある', mazeSrc.includes("mazeWallColliders.push({ minX: x - 1.3, maxX: x + 1.3, minZ: z - 1.8, maxZ: z - 1.45 })"));
+check('階段の段差でプレイヤーの高さが上がる', mazeSrc.includes('function updateStairsStepUp') && mainSrc.includes('updateStairsStepUp(dt)'));
+check('ポータルに内側の明るい面がある', mazeSrc.includes('portalCore'));
 check('showGateConfirm は階段のときにローディングを出す',
   mainSrc.includes("if (isStairs && typeof window.showTransitionLoading === 'function')")
   && mainSrc.includes("window.showTransitionLoading('stairs',"));

@@ -139,9 +139,9 @@ console.log('\n[2] セーブ互換');
 /* ---------- 3. 配線 ---------- */
 console.log('\n[3] 配線');
 {
-  check('イベントタブに案内カードの入口がある',
-    islandStageSrc.includes('きょうのイベント案内') && islandStageSrc.includes('openEventGuideCard'));
-  check('イベントタブ表示時に自動表示チェックが走る', islandStageSrc.includes('checkEventGuideCard'));
+  // 2026/12/08 削除: 案内カードの入口と自動表示はなくなった (実機の指摘)
+  check('イベントタブに案内カードの入口がない', !islandStageSrc.includes('event-guide-item'));
+  check('イベントタブ表示時に自動表示チェックが走らない', !islandStageSrc.includes('checkEventGuideCard'));
   check('自動表示は guideShownDay で1日1回に制限される',
     eventSrc.includes('if (eventGardenProgress.guideShownDay === today) return;'));
   check('自動表示は会話が閉じるまで待つ',

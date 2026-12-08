@@ -4002,10 +4002,17 @@ function buildStairsGate(): any {
   gate.add(lintel);
   const portal = new THREE.Mesh(
     new THREE.PlaneGeometry(1.8, 2.2),
-    new THREE.MeshBasicMaterial({ color: 0x6fd0ff, transparent: true, opacity: 0.35, side: THREE.DoubleSide }),
+    new THREE.MeshBasicMaterial({ color: 0x6fd0ff, transparent: true, opacity: 0.3, side: THREE.DoubleSide, depthWrite: false }),
   );
   portal.position.set(0, gateBaseY + 1.1, gateZ);
   gate.add(portal);
+  // 2026/12/08 追加: 内側の明るい面を重ねて「窓」ではなく光る入口に見せる
+  const portalCore = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.15, 1.7),
+    new THREE.MeshBasicMaterial({ color: 0xcfefff, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false }),
+  );
+  portalCore.position.set(0, gateBaseY + 1.05, gateZ + 0.02);
+  gate.add(portalCore);
   // 手すり: 両側に斜めの板(手前が低く奥が高い)。角度は段の鼻先の線と同じ
   // (1段目上面0.5→5段目上面2.5、奥行き2.0で上がり幅2.0なので45°)。
   const railRise = stepHeight * (stepCount - 1); // 2.0
@@ -4079,6 +4086,15 @@ function spawnBossGate(x: number, z: number, opts: BossGateOptions = {}): void {
   mesh.position.set(x, 0, z);
   if (window.scene) window.scene.add(mesh);
   stageDecorations.push(mesh);
+  // 2026/12/08 修正: ゲートの面に当たり判定を置き、確認を断ったあとに
+  // すり抜けて裏側へ行けないようにする (階段の裏に挟まる実機報告)
+  if (typeof mazeWallColliders !== 'undefined') {
+    if (kind === 'stairs') {
+      mazeWallColliders.push({ minX: x - 1.3, maxX: x + 1.3, minZ: z - 1.8, maxZ: z - 1.45 });
+    } else {
+      mazeWallColliders.push({ minX: x - 1.1, maxX: x + 1.1, minZ: z - 0.05, maxZ: z + 0.3 });
+    }
+  }
   bossGate = {
     mesh, x, z, triggered: false, promptOpen: false, promptAnswered: false,
     kind,
@@ -6433,7 +6449,11 @@ function startTrainerChallenge(t: MazeTrainer): void {
   }
   const beaten = isTrainerBeaten(t.stageNo, t.floorNo);
   const lines = beaten ? t.def.rematch : t.def.challenge;
-  const begin = () => startTrainerBattle(t);
+  // 2026/12/08 変更: トレーナーは一度勝ったらもう戦えない (敗北・逃走のときだけ再挑戦できる)。
+  // 勝った相手に話しかけたら、戦闘なしで会話だけする。
+  const begin = beaten
+    ? () => { t.inBattle = false; }
+    : () => startTrainerBattle(t);
   if (typeof window.showDialogue === 'function' && lines && lines.length) {
     window.showDialogue(lines, begin);
   } else {
@@ -6442,12 +6462,14 @@ function startTrainerChallenge(t: MazeTrainer): void {
 }
 window.startTrainerChallenge = startTrainerChallenge;
 
-/** トレーナーが出す敵の型を決める。そのステージの敵プールから先頭順に partySize 体 */
+/** トレーナーが出す敵の型を決める。そのステージの敵プールから先頭順に partySize 体。
+ * 2026/12/08 変更: 2体以上の編成では最後の1体を「少し先のステージの敵」にして驚かせる。
+ * 強さはその場所の敵の平均に寄せて「驚くけど勝てる」範囲に収める。捕獲は従来どおり不可。 */
 function buildTrainerPartyTypes(stageNo: number, partySize: number): any[] {
   const types: any[] = (typeof ENEMY_TYPES !== 'undefined') ? ENEMY_TYPES : (window.ENEMY_TYPES || []);
-  const pool = (typeof STAGE_MOB_TYPE_IDX !== 'undefined' && STAGE_MOB_TYPE_IDX[stageNo])
-    ? STAGE_MOB_TYPE_IDX[stageNo]
-    : [0, 2, 3, 4, 5];
+  const poolOf = (n) => (typeof STAGE_MOB_TYPE_IDX !== 'undefined' && STAGE_MOB_TYPE_IDX[n])
+    ? STAGE_MOB_TYPE_IDX[n] : [];
+  const pool = poolOf(stageNo).length ? poolOf(stageNo) : [0, 2, 3, 4, 5];
   const picked: any[] = [];
   for (let i = 0; i < partySize; i++) {
     const idx = pool[i % pool.length];
@@ -6455,6 +6477,25 @@ function buildTrainerPartyTypes(stageNo: number, partySize: number): any[] {
     if (!base) continue;
     // トレーナーのモンスターは捕獲できない(ポケモンと同じ決まり)。型をコピーして付ける。
     picked.push(Object.assign({}, base, { uncatchable: true }));
+  }
+  // 驚かせ役: 2ステージ先(なければ1つ先→3つ先)のプールから、その場所にいない敵を1体
+  if (partySize >= 2 && picked.length >= 2) {
+    const aheadPool = [stageNo + 2, stageNo + 1, stageNo + 3]
+      .map(poolOf)
+      .find(p => p.some(idx => !pool.includes(idx) && types[idx] && !types[idx].isBoss)) || [];
+    const surpriseIdx = aheadPool.find(idx => !pool.includes(idx) && types[idx] && !types[idx].isBoss);
+    if (surpriseIdx !== undefined && types[surpriseIdx]) {
+      const localTypes = pool.map(idx => types[idx]).filter(Boolean);
+      const avgHp = localTypes.reduce((a, t) => a + (t.baseHp || 0), 0) / Math.max(1, localTypes.length);
+      const avgAtk = localTypes.reduce((a, t) => a + (t.atk || 0), 0) / Math.max(1, localTypes.length);
+      const surprise = Object.assign({}, types[surpriseIdx], {
+        uncatchable: true,
+        trainerSurprise: true,
+        baseHp: Math.max(1, Math.round(avgHp * 1.1)),
+        atk: Math.max(1, Math.round(avgAtk * 1.05)),
+      });
+      picked[picked.length - 1] = surprise;
+    }
   }
   return picked;
 }
@@ -6490,6 +6531,32 @@ function startTrainerBattle(t: MazeTrainer): void {
   else begin();
 }
 window.startTrainerBattle = startTrainerBattle;
+
+/**
+ * 階段ゲートの段差 (2026/12/08 追加): 階段の上にいる間、プレイヤーの高さを
+ * 段に合わせて上げる。段に沈み込んだまま歩く見た目を直す。
+ */
+function updateStairsStepUp(dt: number): void {
+  const player = (window as any).player;
+  if (!player) return;
+  if (typeof pitfallFallState !== 'undefined' && pitfallFallState) return; // 落下中は落下アニメ優先
+  let targetY = 0;
+  if (bossGate && bossGate.kind === 'stairs' && bossGate.x !== null && bossGate.z !== null) {
+    const lx = player.position.x - bossGate.x;
+    const lz = player.position.z - bossGate.z;
+    if (Math.abs(lx) < 1.15 && lz < 1.05 && lz > -1.45) {
+      if (lz <= -1.0) targetY = 2.5;
+      else {
+        const stepIdx = Math.min(4, Math.max(0, Math.floor((1.0 - lz) / 0.4)));
+        targetY = 0.5 * (stepIdx + 1);
+      }
+    }
+  }
+  const k = Math.min(1, (dt || 0.016) * 10);
+  player.position.y += (targetY - player.position.y) * k;
+  if (Math.abs(player.position.y - targetY) < 0.01) player.position.y = targetY;
+}
+(window as any).updateStairsStepUp = updateStairsStepUp;
 
 function buildEnemyAlertMarker(isBoss: boolean = false, glyph: string = '!', colorHex?: number): any {
   const canvas = document.createElement('canvas');

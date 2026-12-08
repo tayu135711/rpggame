@@ -715,7 +715,7 @@ function showEventHelpDialogue(onComplete?: () => void): void {
   if (typeof window.showDialogue !== 'function') return;
   const p = eventGardenProgress;
   window.showDialogue([
-    { name: 'タケオ', text: '【イベントステージ】\nステージ選択の「イベント」タブから出発できる、特別なステージだよ。曜日ごとに開くものが変わるから、「きょうのイベント案内」も見てみてね。' },
+    { name: 'タケオ', text: '【イベントステージ】\nステージ選択の「イベント」タブから出発できる、特別なステージだよ。曜日ごとに開くものが変わるから、カードの「お休み」表示を見てみてね。' },
     { name: 'タケオ', text: '①【カビた難破船】\n食べ残されて忘れられた食べ物の海賊船。奥にはカビカビ船長が待っているよ。倒すとブルーチーズの精が仲間になる！ クリア3・5・10回で追加報酬だよ。' },
     { name: 'タケオ', text: '②【忘れられた倉庫】\n期限切れの食べ物でいっぱいの倉庫。棚卸しラッシュで仕分けして、倉庫の主を倒そう。保存食の達人の仲間もできる！ クリア3・5・10回で追加報酬だよ。' },
     { name: 'タケオ', text: '③【おかし工房の市場】\n甘い香りの迷路。屋台ラッシュで注文に応えて、奥のねむたげフランスパン元帥を倒そう。クリア3・5・10回で追加報酬だよ。' },
@@ -735,25 +735,43 @@ function talkToTakeoHarvest(): void {
     if (typeof window.saveGame === 'function') window.saveGame(false);
   }
 
-  if (typeof window.openConfirmDialog === 'function') {
-    window.openConfirmDialog({
-      message: firstTalk
-        ? 'タケオ「おう、集めた実りは俺と交換できるぞ。\nこの丘の木の実も、光っていたら拾ってみてくれ。\nイベントステージの話も聞けるぞ」'
-        : 'タケオ「集めた野いちご・木の実は、俺と交換できるぞ。\n交換した素材は料理の材料になる。イベントステージの話も聞けるぞ」',
-      yesLabel: '実りを交換する',
-      noLabel: 'イベントの話を聞く',
-      onYes: () => {
-        if (typeof (window as any).openHarvestTradeModal === 'function') {
-          (window as any).openHarvestTradeModal();
-        }
-      },
-      onNo: () => {
-        showEventHelpDialogue();
-      }
-    });
-  } else {
-    showEventHelpDialogue();
-  }
+  // 2026/12/08 変更: 別窓の確認ダイアログをやめ、会話ボックス内の選択肢にする
+  // (タケオに話しかけるたびに窓が出るのが煩わしいという実機の指摘)
+  let pendingAction: (() => void) | null = null;
+  window.showDialogue([
+    {
+      name: 'タケオ',
+      text: firstTalk
+        ? 'おう、集めた実りは俺と交換できるぞ。この丘の木の実も、光っていたら拾ってみてくれ。イベントステージの話も聞けるぞ'
+        : '集めた野いちご・木の実は、俺と交換できるぞ。交換した素材は料理の材料になる。イベントステージの話も聞けるぞ',
+    },
+    {
+      choiceTitle: 'タケオへの ようじ',
+      choicePrompt: 'どうする？',
+      choice: [
+        {
+          label: '実りを交換する',
+          lines: [{ name: 'タケオ', text: 'よし、見せてみろ。実りと素材を交換するぞ' }],
+          onChoose: () => {
+            pendingAction = () => {
+              if (typeof (window as any).openHarvestTradeModal === 'function') {
+                (window as any).openHarvestTradeModal();
+              }
+            };
+          },
+        },
+        {
+          label: 'イベントの話を聞く',
+          lines: [{ name: 'タケオ', text: 'イベントステージの話だな。よく聞けよ' }],
+          onChoose: () => { pendingAction = () => showEventHelpDialogue(); },
+        },
+        {
+          label: 'やめる',
+          lines: [{ name: 'タケオ', text: 'おう、また声をかけてくれ' }],
+        },
+      ],
+    },
+  ], () => { if (pendingAction) pendingAction(); });
 }
 
 /**

@@ -317,6 +317,8 @@ console.log('--- 既存の仕組みが残っている ---');
 check('おまつりへの導線が残っていない',
   !eventSrc.includes('openFestivalModal') && !eventSrc.includes('おまつり屋台通りへ'));
 check('海賊: タケオから実りの交換が開ける', /function talkToTakeoHarvest[\s\S]*?openHarvestTradeModal/.test(eventSrc));
+// 2026/12/08 変更: 確認ダイアログではなく会話ボックス内の選択肢で選ぶ
+check('タケオの用件は会話の選択肢で選ぶ', /function talkToTakeoHarvest[\s\S]*?choiceTitle: 'タケオへの ようじ'/.test(eventSrc) && !/function talkToTakeoHarvest[\s\S]*?openConfirmDialog/.test(eventSrc.slice(eventSrc.indexOf('function talkToTakeoHarvest'), eventSrc.indexOf('function talkToTakeoHarvest') + 2000)));
 check('海賊: タケオの案内に畑への導線が無い', !eventSrc.includes('島の「畑」も見てみてね'));
 check('海賊: 103章の報酬とフィナーレが残っている', /function grantEventMarketClearRewards/.test(eventSrc) && /function runEventMarketFinale/.test(eventSrc));
 check('海賊: 3種類の海賊は海の敵船に移設されている', sailingSrcForPirates.includes('SAIL_PIRATE_TYPE_IDX'));

@@ -912,10 +912,15 @@ function updateNutritionBattleUI(): void {
  * 従来どおり胃袋パネルの中に置く。画面サイズが変わったら置き直す。
  */
 function placeNutritionAllOutWrap(): void {
-  const wrap = document.querySelector('.nutrition-allout-wrap') as HTMLElement | null;
   const panel = document.getElementById('battle-nutrition-feedback');
   const actions = document.getElementById('battle-actions');
-  if (!wrap || !panel || !actions) return;
+  if (!panel || !actions) return;
+  // 2026/12/08 修正: パネルは更新のたびに作り直されるため、コマンド列へ移した
+  // 古い総攻撃ボタンが残り続けて何段も積み上がっていた。最新の1つだけ残す。
+  const wraps = Array.from(document.querySelectorAll('.nutrition-allout-wrap')) as HTMLElement[];
+  if (!wraps.length) return;
+  const wrap = wraps.find(w => w.parentElement === panel) || wraps[wraps.length - 1]!;
+  wraps.forEach(w => { if (w !== wrap) w.remove(); });
   const pcWide = window.matchMedia('(orientation: landscape) and (min-height: 521px)').matches;
   if (pcWide) {
     if (wrap.parentElement !== actions) actions.appendChild(wrap);

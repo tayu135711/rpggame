@@ -2998,6 +2998,12 @@ function triggerHitReaction(mesh: BattleObject3DLike, opts?: { big?: boolean; el
       if (typeof SFX !== 'undefined' && typeof (SFX as any).voice === 'function') (SFX as any).voice('vTroublesome');
       if (typeof (window as any).log === 'function') (window as any).log('<span style="color:var(--dark);">のこりび菌王「こいつは 厄介そうじゃな……！」</span>');
     }
+    // 2026/12/08 追加(音): 菌王がHP4分の1を切ったら一度だけ「まだまだ！」(まだ終わらん、の意)
+    if (f && f.enemyTypeIdx === 54 && f.hp > 0 && f.maxHp > 0 && f.hp <= f.maxHp / 4 && !f.kinKingNotYetVoiceDone) {
+      f.kinKingNotYetVoiceDone = true;
+      if (typeof SFX !== 'undefined' && typeof (SFX as any).voice === 'function') (SFX as any).voice('vNotYet');
+      if (typeof (window as any).log === 'function') (window as any).log('<span style="color:var(--dark);">のこりび菌王「まだまだ……おわらんよ……！」</span>');
+    }
   } catch (err) { /* 声は失敗しても無視 */ }
   if (typeof SFX !== 'undefined') {
     if (big && typeof SFX.hitBig === 'function') SFX.hitBig();

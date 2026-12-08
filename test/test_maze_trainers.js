@@ -187,17 +187,23 @@ if (partyFn && MOB && enemyNames.length) {
   check('ステージ2のパーティは大福おばけ1体', party2.length === 1 && party2[0].name === '大福おばけ',
     JSON.stringify(party2.map(p => p.name)));
   const party6 = runParty(6, 3);
-  check('ステージ6のパーティはプールの先頭3体(さけにぎり坊や・たこやきボンバー・まぐろ一太刀)',
+  // 2026/12/08 変更: 最後の1体は少し先のステージの敵(驚かせ役)になる
+  check('ステージ6のパーティは先頭2体+先のステージの驚かせ役1体',
     party6.length === 3
-    && party6[0].name === 'さけにぎり坊や' && party6[1].name === 'たこやきボンバー' && party6[2].name === 'まぐろ一太刀',
+    && party6[0].name === 'さけにぎり坊や' && party6[1].name === 'たこやきボンバー'
+    && party6[2].trainerSurprise === true && !MOB[6].includes(enemyNames.indexOf(party6[2].name)),
     JSON.stringify(party6.map(p => p.name)));
+  check('驚かせ役の強さはその場所の平均付近に寄せられている',
+    party6[2].baseHp <= Math.round((50 + Math.max(...MOB[6])) * 1.2) && party6[2].atk <= 12,
+    `hp=${party6[2].baseHp} atk=${party6[2].atk}`);
   check('トレーナーのモンスターは全員 uncatchable(捕獲できない)',
     party6.every(p => p.uncatchable === true) && party2.every(p => p.uncatchable === true));
   const party5 = runParty(5, 2);
   // 2026/12/07 変更(ステージ5の敵刷新): プールが6種になったため、先頭2体
   // (水しぶきの分身・ぶどう妖精トリオ)になる。目玉の水しぶきの分身が先頭に残ることも固定する。
-  check('ステージ5のパーティはプールの先頭2体(水しぶきの分身・ぶどう妖精トリオ)',
-    party5.length === 2 && party5[0].name === '水しぶきの分身' && party5[1].name === 'ぶどう妖精トリオ',
+  // 2026/12/08 変更: 2体目が先のステージの驚かせ役になる(先頭の目玉はそのまま)
+  check('ステージ5のパーティは水しぶきの分身+先のステージの驚かせ役',
+    party5.length === 2 && party5[0].name === '水しぶきの分身' && party5[1].trainerSurprise === true,
     JSON.stringify(party5.map(p => p.name)));
   // 全トレーナーのパーティにボスが混ざっていない
   let bossMixed = [];
@@ -233,7 +239,8 @@ if (flagFnIdx >= 0) {
   try {
     const fn = vm.runInNewContext(`(${fnText})`, {});
     check('勝利フラグは defeatedTrainer_<stage>_<floor>', fn(3, 2) === 'defeatedTrainer_3_2', fn(3, 2));
-    check('勝利フラグはステージ・階ごとに別れる', fn(3, 1) !== fn(3, 2) && fn(3, 1) !== fn(5, 1));
+    check('勝ったトレーナーは再戦しない(会話だけ)', genSrc.includes('const begin = beaten') && genSrc.includes('t.inBattle = false;'));
+check('勝利フラグはステージ・階ごとに別れる', fn(3, 1) !== fn(3, 2) && fn(3, 1) !== fn(5, 1));
   } catch (e) {
     check('getTrainerFlagKey を評価できる', false, String(e));
   }

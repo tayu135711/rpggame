@@ -879,6 +879,7 @@ function animate() {
     }
     updateExploration();
 
+    if (typeof (window as any).updateStairsStepUp === 'function') (window as any).updateStairsStepUp(dt);
     if (currentMapMode === 'stage' && bossGate && bossGate.x !== null && bossGate.z !== null && !bossGate.triggered && !bossGate.promptOpen) {
       const gate = bossGate;
       const gateX = gate.x;

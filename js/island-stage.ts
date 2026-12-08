@@ -2139,21 +2139,9 @@ function checkEventStageUnlockNotice(): void {
 
 function renderEventStageCard(): void {
   // 2026/12/07: 実りのオアシス(99)の削除に伴い、イベントタブは101〜104の
-  // 直接出発カードだけにした。先頭に「きょうのイベント案内」の入口を置き、
-  // 1日1回だけ案内カードを自動で開く。
-  const guideItem = document.createElement('div');
-  guideItem.className = 'stage-list-item event-stage-item event-guide-item';
-  guideItem.innerHTML = `
-    <div class="stage-item-check">🗺</div>
-    <div class="stage-item-text">きょうのイベント案内</div>
-    <span class="event-stage-progress-label">今日開いているイベントと目的</span>
-  `;
-  guideItem.addEventListener('click', () => {
-    if (typeof SFX !== 'undefined' && typeof SFX.cursor === 'function') SFX.cursor();
-    if (typeof (window as any).openEventGuideCard === 'function') (window as any).openEventGuideCard();
-  });
-  stageSelectGridEl.appendChild(guideItem);
-  if (typeof (window as any).checkEventGuideCard === 'function') (window as any).checkEventGuideCard();
+  // 直接出発カードだけにした。
+  // 2026/12/08 削除: 「きょうのイベント案内」の入口と自動表示をなくした (実機の指摘)。
+  // 曜日で開くかどうかは各カードの「お休み」表示で分かる。
 
   // 2026/12/05 変更(説明文の1行化): カードと詳細の説明は1行の要約だけにする。
   // 元の紹介文は selectDirectEventStage の「くわしく見る」(discovery)側に残してある。

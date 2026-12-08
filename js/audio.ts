@@ -103,6 +103,7 @@ const SE_SAMPLE_PATHS: Record<string, string> = {
   vGreetBoy2: 'audio/se/v_greet_boy2.bin',
   vGreetGirl: 'audio/se/v_greet_girl.bin',
   vGreetGirl2: 'audio/se/v_greet_girl2.bin',
+  vNotYet: 'audio/se/v_notyet.bin',
   pluck1: 'audio/se/pluck1.mp3',
   pluck2: 'audio/se/pluck2.mp3',
   glass: 'audio/se/glass.mp3',
@@ -464,15 +465,18 @@ const SFX: Record<string, (...args: any[]) => void> = {
     [784, 1047, 1319].forEach((f, i) => beep(f, 0.12, 'triangle', 0.14, 0.08 + i * 0.08));
   },
   allOutStart() {
+    playSample('katanaMulti', 0.55, 0.03);
     noiseBurst(0.22, 900, 180, 'lowpass', 0.16);
     [196, 294, 392].forEach((f, i) => beep(f, 0.22, 'sawtooth', 0.16, i * 0.055));
   },
   allOutStrike(index: number = 0) {
+    playSample(index % 2 === 0 ? 'punchHeavy1' : 'punchHeavy3', 0.55, 0.05);
     const notes = [330, 392, 494, 587, 659, 784];
     const f = notes[Math.abs(index) % notes.length] ?? 330;
     sweep(f, f * 1.8, 0.12, 'triangle', 0.11);
   },
   allOutFinish() {
+    playSample('punchHeavy1', 0.75, 0.03);
     noiseBurst(0.28, 1500, 260, 'lowpass', 0.18);
     [392, 494, 659, 784, 1047].forEach((f, i) => beep(f, i === 4 ? 0.32 : 0.11, 'triangle', 0.17, i * 0.065));
   },

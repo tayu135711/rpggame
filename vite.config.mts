@@ -49,6 +49,7 @@ function contentHashOfGameFiles(): string {
   };
   walk(path.join(root, 'js'), 'js');
   walk(path.join(root, 'css'), 'css');
+  walk(path.join(root, 'src'), 'src');
   hash.update(fs.readFileSync(path.join(root, 'index.html'), 'utf8').replace(/\r\n/g, '\n'));
   return hash.digest('hex').slice(0, 8);
 }
@@ -60,6 +61,24 @@ function injectCacheVersionHash(swSource: string, hash: string): string {
     throw new Error("[copy-legacy-assets] sw.js に `const CACHE_VERSION = '...'` の行が見つかりません(キャッシュ版の自動更新ができません)");
   }
   return swSource.replace(pattern, `$1$2-${hash}$3`);
+}
+
+/**
+ * 2026/12/08 追加: Viteの入口アセット(assets/main-*.js / *.css)を
+ * sw.js の PRECACHE_URLS へビルド時に注入する。
+ * 入口アセットはハッシュ付きファイル名のため手書きの一覧に入れられず、
+ * 初回訪問直後にオフラインになると入口JS/CSSが無くて起動できなかった。
+ */
+function injectEntryAssets(swSource: string, entryAssets: string[]): string {
+  if (entryAssets.length === 0) {
+    throw new Error('[copy-legacy-assets] 入口アセット(assets/main-*.js/css)が見つかりません(SWのプリキャッシュ注入ができません)');
+  }
+  const marker = 'const PRECACHE_URLS = [';
+  if (!swSource.includes(marker)) {
+    throw new Error('[copy-legacy-assets] sw.js に PRECACHE_URLS の開始行が見つかりません');
+  }
+  const entries = entryAssets.map((a) => `  './${a}', // ビルド時に注入: Vite入口アセット`).join('\n');
+  return swSource.replace(marker, `${marker}\n${entries}`);
 }
 
 function copyLegacyAssets(): Plugin {
@@ -77,8 +96,11 @@ function copyLegacyAssets(): Plugin {
   return {
     name: 'copy-legacy-assets',
     apply: 'build',
-    async generateBundle() {
+    async generateBundle(_options, bundle) {
       const gameHash = contentHashOfGameFiles();
+      const entryAssets = Object.keys(bundle)
+        .filter((name) => /^assets\/main-[^/]+\.(js|css)$/.test(name))
+        .sort();
       const emit = async (absolutePath: string, relativePath: string): Promise<void> => {
         const stat = fs.statSync(absolutePath);
         if (stat.isDirectory()) {
@@ -92,7 +114,8 @@ function copyLegacyAssets(): Plugin {
         const outputPath = normalizedPath.replace(/\.ts$/, '.js');
         let source = await stripTypesIfTs(absolutePath, outputPath);
         if (outputPath === 'sw.js') {
-          source = injectCacheVersionHash(Buffer.isBuffer(source) ? source.toString('utf8') : source, gameHash);
+          const swText = Buffer.isBuffer(source) ? source.toString('utf8') : source;
+          source = injectEntryAssets(injectCacheVersionHash(swText, gameHash), entryAssets);
         }
         this.emitFile({
           type: 'asset',

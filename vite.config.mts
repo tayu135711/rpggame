@@ -91,7 +91,7 @@ function copyLegacyAssets(): Plugin {
   // manifest.jsonがassets/配下へハッシュ付きで移動され、中身のicons/icon-192.png等の
   // 相対パスの基準地点がズレて404になるバグがあった(public/配下ならVite側が
   // パス変換をせず素通しするため、この問題が起きない)。
-  const files = ['css/style.css', 'sw.js'];
+  const files = ['sw.js']; // css/style.css は Vite が assets/main-*.css へまとめるため dist へは出さない(2026/12/08 監査修正)
 
   return {
     name: 'copy-legacy-assets',
@@ -139,7 +139,7 @@ export default defineConfig({
   base: './',
   plugins: [copyLegacyAssets()],
   build: {
-    cssMinify: false,
+    cssMinify: true,
     rollupOptions: {
       // 2026/12/02 追加: 手足チェック用の確認ページ。ゲーム本体とは別ページで、
       // ビルド後も dist/character-check.html として出るように入力へ加える。

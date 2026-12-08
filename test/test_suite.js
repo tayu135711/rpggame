@@ -1836,7 +1836,7 @@ test('ステージ1以降のボスは戦闘画面上の登場カット後に会�
   assert.match(start, /const finishIntro = \(\) => \{\s*\(window as any\)\.onDialogueLineShown = undefined;\s*if \(typeof window\.endBattleCameraCinematic[\s\S]*?startRound\(\);/);
   const effects = readSrc('js/battle-effects.ts');
   assert.match(effects, /9:\s*\{ caption: '深海の玉座から、カニロードが立ち上がる',[^\n]*motion: 'deep'/);
-  assert.match(effects, /4:\s*\{ caption: '荒波を割り、ケガニマンが現れる',[^\n]*motion: 'sweep'/);
+  assert.match(effects, /4:\s*\{ caption: '荒波を割り、ケガ二マンが現れる',[^\n]*motion: 'sweep'/);
   assert.match(effects, /7:\s*\{ caption: '灼熱の海に、溶岩ステーキ王が現れる',[^\n]*motion: 'burst'/);
   assert.match(effects, /12:\s*\{ caption: '森の奥から、マロンライダーが現れる',[^\n]*motion: 'forest'/);
   [[4, 'sweep'], [5, 'float'], [6, 'surge'], [7, 'burst'], [8, 'wake'], [9, 'deep'], [11, 'shadow'], [12, 'forest'], [13, 'memory']].forEach(([stageNo, motion]) => {

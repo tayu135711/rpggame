@@ -204,8 +204,8 @@ const consumableFn = loadActualFunction('js/maze-generate.ts', 'rollChestConsuma
   check('存在しないキーには付与しない', grantFn('no-such-item') === false && !('no-such-item' in fakeConsumables));
 }
 
-console.log('\n[loot-chests] 家具 (金の宝箱・図鑑台を除く18種・未所持優先)');
-check('家具は19種すべて定義されている(うち黄金の図鑑台は宝箱対象外)', decoDefs.length === 19 && decoDefs.find(d => d.key === 'dexstand')?.source === 'dex', `len=${decoDefs.length}`);
+console.log('\n[loot-chests] 家具 (金の宝箱・全18種・未所持優先)');
+check('家具は18種すべて定義されている', decoDefs.length === 18, `len=${decoDefs.length}`);
 check('おまつり・ボスラッシュ・ダイヤ限定だった4種は宝箱入手に移行',
   ['cupcake', 'glowmushroom', 'willowisp', 'trophy'].every(k => decoDefs.find(d => d.key === k).source === 'chest'));
 check('どうぐやの家具販売は残る (価格不変)',
@@ -225,7 +225,7 @@ check('ダイヤショップにウィルオウィスプの掲載が無い',
   randFn = Math.random;
   const seen = new Set();
   for (let i = 0; i < 600; i++) seen.add(rollFurniture());
-  check('未所持の間は宝箱対象の18種が出うる(図鑑台は出ない)', seen.size === 18 && !seen.has('dexstand'), [...seen].join(','));
+  check('未所持の間は全18種が出うる', seen.size === 18, [...seen].join(','));
   // 17種所持済みにすると、残り1種だけが出る (未所持優先)
   decoDefs.forEach(d => { if (d.key !== 'trophy') inv[d.key] = 1; });
   let onlyTrophy = true;
@@ -286,6 +286,9 @@ check('再戦の装備は再戦表→固定ドロップ(未所持)→ランダ�
 }
 check('開封記録は付与と同一コールバック内(中断で中身が消えない)',
   maze.includes('開封記録は付与と同一のコールバック内で行い'));
+check('開封記録は中身の付与が終わってから付ける(付与の例外で中身が消えない)',
+  maze.indexOf('if (chest.id) openedChestIds.add(chest.id);') > maze.indexOf('updateCurrencyUI') &&
+  maze.indexOf('if (chest.id) openedChestIds.add(chest.id);') < maze.indexOf('if (typeof window.saveGame', maze.indexOf('updateCurrencyUI')));
 check('試練(EX)の箱は従来の優先 (特技変更装備・船パーツ) を維持',
   maze.includes('isExBossChest') && maze.includes('getBossShipPartDrop(chest)') && maze.includes('getBossFixedDropSpec(chest)'));
 check('ボス撃破の案内は出現前提になった',

@@ -1569,7 +1569,8 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
     // 2026/12/02 追加(技ログ): 吸収による回復を数える。OFFなら何もしない。
     if (typeof window !== 'undefined' && typeof window.skillLogRecordHeal === 'function') window.skillLogRecordHeal(fighter.name, fighter.name, actualHeal, { skill: moveName });
     updateAllyHpList();
-    log(`<span style="color:var(--defend);">${escapeHtml(fighter.name)}は 力を吸いとり ${actualHeal} かいふくした！</span>`);
+    if (actualHeal > 0) log(`<span style="color:var(--defend);">${escapeHtml(fighter.name)}は 力を吸いとり ${actualHeal} かいふくした！</span>`);
+    else log(`<span style="color:var(--defend);">${escapeHtml(fighter.name)}は 力を吸いとったが、HPは まんたんだ！</span>`);
   } else if (typeRef.ultimateEffect === 'guardUp') {
     // 2026/12/02 追加(技ログ): 自己防御バフの上書き(前の倍率→新しい倍率)を数える。OFFなら何もしない。
     if (typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') window.skillLogBuffApplied(fighter.name, moveName, 'def', fighter.defBuffMult, (typeRef.selfDefBuffMult as number) || 0.6, (typeRef.selfBuffTurns as number) || 3);

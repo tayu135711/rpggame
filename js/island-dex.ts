@@ -1200,7 +1200,7 @@ window.switchDenpaTab = function(tab: 'all' | 'party' | 'box') {
 interface CompanionBanterExchange { aName: string; aText: string; bName: string; bText: string; }
 const COMPANION_BANTER_GENERIC: Array<{ a: string; b: string }> = [
   { a: 'ねえ{B}、今日の冒険、どうだった？', b: 'うん、いい運動になったよ。おなかも すいたけどね。' },
-  { a: '{B}の特技、かっこよかったなぁ。', b: 'えへへ。{A}こそ、いつも頼りになるよ。' },
+  { a: '{B}のとくぎ、かっこよかったなぁ。', b: 'えへへ。{A}こそ、いつも頼りになるよ。' },
   { a: 'おなかすいた……。何か食べたいな。', b: '帰ったら、みんなで おべんとうだね。' },
   { a: 'ねむい……でも、もうちょっとだけ がんばる。', b: '無理しないでね。休むのも大事だよ、{A}。' },
   { a: '{B}、あとで遊ぼうよ！', b: 'いいよ！ 何して遊ぶ？' },

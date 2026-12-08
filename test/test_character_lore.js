@@ -258,10 +258,11 @@ console.log('--- データ健全性 ---');
     for (const m of extraBlock.matchAll(/(\d+): (\d+)/g)) allIdx.add(Number(m[1]));
     const missing = [...allIdx].map(i => speciesInfo[i]?.name).filter(n => !n || !L(`getMonsterLore(${JSON.stringify(n)})`));
     check('全出現表(雑魚/ボス/固定配置)に載る種族に未執筆が残っていない', missing.length === 0, missing.join(','));
-    // 出現表の外にいるのは島の挑戦相手ムキムキマンだけ(挑戦は island-scene.ts の専用経路)
+    // 2026/12/09 変更: ムキムキマンは図鑑の推奨Lv表示のため MONSTER_HOME_STAGE_EXTRA
+    // にも載せた(出現表の外に残る種族はいない)。彼にも設定があること。
     const outside = speciesInfo.map((s, i) => ({ s, i })).filter(({ i }) => !allIdx.has(i)).map(({ s }) => s.name);
-    check('出現表に載らない種族はムキムキマンだけで、彼にも設定がある',
-      eq(outside, ['ムキムキマン']) && !!L(`getMonsterLore('ムキムキマン')`), outside.join(','));
+    check('出現表に載らない種族はおらず、ムキムキマンにも設定がある',
+      outside.length === 0 && !!L(`getMonsterLore('ムキムキマン')`), outside.join(','));
   }
   // ステージ4〜9の登場種族は全種に設定があること(第2弾で入れた逆引きチェックを維持)
   {

@@ -15337,3 +15337,163 @@ body.field-ui-blocked #hud {
   .coop-stamp-btn { padding: 2px 6px; }
   .coop-stamp-bubble { bottom: 40px; font-size: var(--fs-xs); }
 }
+
+/* 協力ボスロビー (2026/12/08 ロビー作り直しB)
+   カード型UI。PC広画面は2列、スマホ横持ちは1列スクロール。
+   色は既存トークン(--plum/--ink/--paper/--cream/属性色)と tag-panel の見た目言語に合わせる。 */
+.coop-lobby-box { max-width: 980px; width: 96%; max-height: 92dvh; overflow-y: auto; padding: 14px 16px 18px; }
+.coop-lobby { color: var(--ink); }
+.coop-lobby-header { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
+.coop-lobby-title { margin: 0; font-size: var(--fs-lg); color: var(--plum); }
+.coop-lobby-close-btn { flex: 0 0 auto; }
+.coop-lobby-p { font-size: var(--fs-sm); margin: 4px 0; line-height: 1.55; }
+.coop-lobby-lead { font-size: var(--fs-sm); font-weight: 700; margin: 2px 0 10px; }
+.coop-lobby-section { margin-top: 12px; }
+.coop-lobby-section-title { font-size: var(--fs-md); font-weight: 950; color: var(--plum); margin-bottom: 6px; }
+.coop-lobby-grid { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 6px 18px; align-items: start; }
+.coop-lobby-col { min-width: 0; }
+
+/* ボス選択カード */
+.coop-boss-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.coop-boss-card {
+  position: relative; display: flex; flex-direction: column; align-items: stretch; gap: 3px;
+  padding: 8px; text-align: left; font-family: inherit; color: var(--ink);
+  background: var(--cream); border: 2px solid var(--ink); border-radius: 10px;
+  box-shadow: 3px 3px 0 var(--ink); cursor: pointer;
+  transition: transform .08s, box-shadow .08s, background .08s;
+}
+.coop-boss-card:hover { transform: translate(-1px, -1px); box-shadow: 4px 4px 0 var(--ink); }
+.coop-boss-card.selected { background: var(--c-amber-100, var(--cream)); border-color: var(--plum); box-shadow: 3px 3px 0 var(--plum); outline: 2px solid var(--plum); outline-offset: 1px; }
+.coop-boss-card.locked { cursor: default; }
+.coop-boss-card.locked .coop-boss-canvas { filter: grayscale(1); opacity: .55; }
+.coop-boss-card.locked .coop-boss-name,
+.coop-boss-card.locked .coop-boss-meta,
+.coop-boss-card.locked .coop-boss-mini,
+.coop-boss-card.locked .coop-boss-gimmicks { opacity: .55; }
+.coop-boss-canvas { width: 100%; height: auto; aspect-ratio: 220 / 170; background: var(--paper); border: 1.5px solid var(--ink); border-radius: 8px; }
+.coop-boss-name-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.coop-boss-name { font-size: var(--fs-md); font-weight: 950; }
+.coop-element-chip { font-size: var(--fs-xs); font-weight: 900; color: var(--white); padding: 1px 8px; border-radius: 999px; border: 1.5px solid var(--ink); }
+.coop-element-chip.element-fire { background: var(--fire); }
+.coop-element-chip.element-water { background: var(--water); }
+.coop-element-chip.element-nature { background: var(--nature); }
+.coop-element-chip.element-dark { background: var(--dark); }
+.coop-element-chip.element-light { background: var(--light); }
+.coop-boss-meta { display: flex; align-items: center; gap: 10px; font-size: var(--fs-xs); font-weight: 800; }
+.coop-boss-stars { color: var(--gold); letter-spacing: 1px; }
+.coop-boss-reward { color: var(--plum); }
+.coop-boss-mini { font-size: var(--fs-xs); font-weight: 700; opacity: .8; }
+.coop-boss-gimmicks { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
+.coop-gimmick-chip {
+  display: inline-flex; align-items: center; gap: 4px;
+  font-size: var(--fs-xs); font-weight: 800; line-height: 1.3;
+  background: var(--paper); border: 1.5px solid var(--plum); color: var(--plum);
+  border-radius: 999px; padding: 1px 8px 1px 5px;
+}
+.coop-gimmick-icon { width: 14px; height: 14px; flex: 0 0 auto; }
+.coop-boss-cleared {
+  position: absolute; top: 12px; right: 12px;
+  font-size: var(--fs-xs); font-weight: 950; color: var(--white);
+  background: var(--green); border: 1.5px solid var(--ink); border-radius: 999px; padding: 1px 8px;
+}
+.coop-boss-lock {
+  position: absolute; left: 50%; top: 38%; transform: translate(-50%, -50%);
+  font-size: var(--fs-sm); font-weight: 950; color: var(--white); white-space: nowrap;
+  background: var(--scrim-strong); border: 2px solid var(--ink); border-radius: 8px; padding: 4px 12px;
+}
+
+/* 入口カード(部屋を作る/コードで参加/1人で挑戦) */
+.coop-entry-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 14px; }
+.coop-entry-card {
+  display: flex; flex-direction: column; gap: 4px; padding: 12px;
+  background: var(--paper); border: 2px solid var(--ink); border-radius: 10px; box-shadow: 3px 3px 0 var(--ink);
+}
+.coop-entry-solo { border-color: var(--plum); box-shadow: 3px 3px 0 var(--plum); }
+.coop-entry-title { font-size: var(--fs-md); font-weight: 950; color: var(--plum); }
+.coop-entry-btn { margin-top: auto; }
+.coop-solo-btn { background: var(--plum); }
+.coop-code-row { display: flex; gap: 6px; flex-wrap: wrap; }
+.coop-code-input {
+  flex: 1 1 120px; min-width: 0; font-size: var(--fs-md); font-weight: 800; letter-spacing: 2px;
+  text-transform: uppercase; padding: 8px; border: 2px solid var(--ink); border-radius: 8px; background: var(--white);
+}
+.coop-code-error { color: var(--red); font-weight: 800; }
+
+/* 部屋コード */
+.coop-room-panel {
+  display: flex; flex-direction: column; gap: 4px; padding: 10px 12px;
+  background: var(--paper); border: 2px solid var(--ink); border-radius: 10px; box-shadow: 3px 3px 0 var(--ink);
+}
+.coop-room-label { font-size: var(--fs-sm); font-weight: 950; color: var(--plum); }
+.coop-room-code-row { display: flex; gap: 8px; align-items: stretch; flex-wrap: wrap; }
+.coop-room-code {
+  flex: 1 1 180px; min-width: 0; font-size: var(--fs-xl); font-weight: 950; letter-spacing: 6px;
+  text-align: center; padding: 4px 8px; color: var(--ink);
+  border: 2px dashed var(--plum); border-radius: 8px; background: var(--cream);
+}
+.coop-copy-btn { flex: 0 0 auto; }
+.coop-room-note { font-size: var(--fs-xs); font-weight: 700; opacity: .85; }
+
+/* 形式セグメント */
+.coop-segment { display: flex; border: 2px solid var(--ink); border-radius: 10px; overflow: hidden; box-shadow: 3px 3px 0 var(--ink); }
+.coop-segment-btn { flex: 1 1 0; border-radius: 0; box-shadow: none; background: var(--paper); color: var(--ink); }
+.coop-segment-btn.active { background: var(--plum); color: var(--white); }
+.coop-segment-btn:disabled { opacity: 1; cursor: default; }
+.coop-segment-btn:disabled:not(.active) { opacity: .55; }
+.coop-format-note { font-size: var(--fs-xs); font-weight: 700; opacity: .85; }
+
+/* メンバー一覧 */
+.coop-member-list { display: flex; flex-direction: column; gap: 6px; }
+.coop-member-row {
+  display: flex; align-items: center; gap: 8px; padding: 6px 8px;
+  background: var(--paper); border: 2px solid var(--ink); border-radius: 10px;
+}
+.coop-member-row.ready { border-color: var(--green); box-shadow: 2px 2px 0 var(--green); }
+.coop-member-icon { width: 44px; height: 44px; flex: 0 0 auto; border-radius: 8px; border: 1.5px solid var(--ink); background: var(--cream); object-fit: contain; }
+.coop-member-icon-empty { display: flex; align-items: center; justify-content: center; font-size: var(--fs-md); font-weight: 950; color: var(--plum); }
+.coop-member-info { flex: 1 1 auto; min-width: 0; }
+.coop-member-name { display: flex; align-items: center; gap: 6px; font-weight: 900; font-size: var(--fs-sm); }
+.coop-host-badge { font-size: var(--fs-xs); font-weight: 950; color: var(--white); background: var(--gold); border: 1.5px solid var(--ink); border-radius: 999px; padding: 0 7px; }
+.coop-member-fighters { font-size: var(--fs-xs); font-weight: 700; opacity: .8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.coop-ready-badge { flex: 0 0 auto; font-size: var(--fs-xs); font-weight: 950; padding: 2px 9px; border-radius: 999px; border: 1.5px solid var(--ink); background: var(--paper); opacity: .75; }
+.coop-ready-badge.ready { background: var(--green); color: var(--white); opacity: 1; }
+
+/* 参加キャラ選択カード */
+.coop-fighter-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.coop-fighter-card {
+  display: flex; align-items: center; gap: 8px; padding: 7px; text-align: left;
+  font-family: inherit; color: var(--ink); background: var(--paper);
+  border: 2px solid var(--ink); border-radius: 10px; cursor: pointer;
+  transition: transform .08s, box-shadow .08s, background .08s;
+}
+.coop-fighter-card:hover:not(:disabled) { transform: translate(-1px, -1px); box-shadow: 3px 3px 0 var(--ink); }
+.coop-fighter-card.selected { border-color: var(--plum); background: var(--c-amber-100, var(--cream)); box-shadow: 3px 3px 0 var(--plum); outline: 2px solid var(--plum); outline-offset: 1px; }
+.coop-fighter-card:disabled { opacity: 1; cursor: default; }
+.coop-fighter-icon { width: 52px; height: 52px; flex: 0 0 auto; border-radius: 8px; border: 1.5px solid var(--ink); background: var(--cream); object-fit: contain; }
+.coop-fighter-info { min-width: 0; }
+.coop-fighter-name { font-size: var(--fs-sm); font-weight: 950; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.coop-fighter-stats { font-size: var(--fs-xs); font-weight: 800; color: var(--plum); }
+.coop-fighter-skill { font-size: var(--fs-xs); font-weight: 700; opacity: .85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.coop-ready-btn { margin-top: 8px; width: 100%; background: var(--green); }
+.coop-ready-note { font-size: var(--fs-xs); font-weight: 800; color: var(--green); }
+
+/* 開始ボタン */
+.coop-start-section { margin-top: 16px; }
+.coop-start-btn { width: 100%; font-size: var(--fs-md); padding: 12px; }
+.coop-start-btn.ready { background: var(--plum); box-shadow: 0 0 0 3px var(--gold), 4px 4px 0 var(--ink); animation: coop-start-pulse 1.1s ease-in-out infinite; }
+.coop-start-btn:disabled { opacity: .6; }
+@keyframes coop-start-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.02); } }
+.coop-start-note { font-size: var(--fs-xs); font-weight: 800; text-align: center; }
+
+/* スマホ横持ち: 1列スクロール */
+@media (max-width: 900px), (orientation: landscape) and (max-height: 540px) {
+  .coop-lobby-box { width: 98%; max-height: 96dvh; padding: 10px 12px 14px; }
+  .coop-lobby-grid { grid-template-columns: minmax(0, 1fr); }
+  .coop-entry-grid { grid-template-columns: minmax(0, 1fr); }
+  .coop-boss-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .coop-room-code { font-size: var(--fs-lg); letter-spacing: 4px; }
+}
+@media (max-width: 560px) {
+  .coop-boss-grid { grid-template-columns: minmax(0, 1fr); }
+  .coop-fighter-grid { grid-template-columns: minmax(0, 1fr); }
+}

@@ -998,7 +998,7 @@ function coopEnterBattleScreen(): void {
   s.pendingTurnStart = null;
   s.rewardsGranted = false;
   s.exiting = false;
-  if (coopEl) coopEl.style.display = 'none';
+  if (coopEl) coopEl.hidden = true;
   const islandEl = document.getElementById('island-overlay');
   if (islandEl) islandEl.style.display = 'none';
   coopShowBattleChrome();
@@ -1092,12 +1092,12 @@ function coopEnsureEl(): HTMLElement {
   const overlay = document.createElement('div');
   overlay.className = 'modal-overlay';
   overlay.id = 'coop-modal';
-  overlay.style.display = 'flex';
+  overlay.hidden = true;
   const box = document.createElement('div');
-  box.className = 'modal-box tag-panel';
-  box.style.cssText = 'max-width:820px;width:94%;max-height:90vh;overflow-y:auto;';
+  box.className = 'modal-box tag-panel coop-lobby-box';
   const body = document.createElement('div');
   body.id = 'coop-body';
+  body.className = 'coop-lobby';
   box.append(body);
   overlay.append(box);
   document.body.append(overlay);
@@ -1113,104 +1113,450 @@ function coopClose(): void {
   }
   if (coopSession && coopSession.timer !== null) window.clearInterval(coopSession.timer);
   coopSession = null;
-  if (coopEl) coopEl.style.display = 'none';
+  coopLobbySelectedFighter = null;
+  if (coopEl) coopEl.hidden = true;
 }
 
-function coopBtn(label: string, onClick: () => void): HTMLButtonElement {
+function coopBtn(label: string, onClick: () => void, className = 'btn coop-lobby-btn'): HTMLButtonElement {
   const btn = document.createElement('button');
   btn.type = 'button';
-  btn.className = 'btn';
+  btn.className = className;
   btn.textContent = label;
-  btn.style.cssText = 'margin:4px 6px 4px 0;';
   btn.addEventListener('click', onClick);
   return btn;
 }
 
-function coopP(text: string): HTMLElement {
+function coopP(text: string, className = 'coop-lobby-p'): HTMLElement {
   const p = document.createElement('p');
   p.textContent = text;
-  p.style.cssText = 'font-size:13px;margin:4px 0;line-height:1.6;';
+  p.className = className;
   return p;
+}
+
+function coopDiv(className: string, text = ''): HTMLElement {
+  const el = document.createElement('div');
+  el.className = className;
+  if (text) el.textContent = text;
+  return el;
+}
+
+// ---- ロビー表示用の小道具(2026/12/08 ロビー作り直しB) ----
+
+/** 入口画面で選んでいるボス(1人挑戦と部屋作成の初期難易度に使う) */
+let coopLobbyEntryBoss = 'easy';
+/** 1体戦で自分が選んだ参加キャラ(選択ハイライト用) */
+let coopLobbySelectedFighter: any = null;
+/** メンバーアイコンのキャッシュ(メンバー+種族ごとに1回だけ作る) */
+const coopMemberIconCache: Record<string, string> = {};
+
+const COOP_GIMMICK_INFO: Record<string, { label: string; icon: string }> = {
+  charge: { label: 'ためて全体大技', icon: '<path d="M8 1 L3 8.5 H6.4 L5.2 13 L11.5 5.2 H8.2 Z" fill="currentColor" stroke="none"/>' },
+  summon: { label: 'しもべを呼ぶ', icon: '<circle cx="5" cy="4.8" r="2.1"/><circle cx="10.2" cy="5.8" r="1.6"/><path d="M1.4 12.6c.4-2.2 1.8-3.3 3.6-3.3s3.2 1.1 3.6 3.3M8.9 12.6c.3-1.7 1.3-2.5 2.6-2.5 1.1 0 2 .7 2.3 2"/>' },
+  weakness: { label: '弱点属性が変わる', icon: '<circle cx="7" cy="7" r="5.4"/><circle cx="7" cy="7" r="2.9"/><circle cx="7" cy="7" r="1" fill="currentColor" stroke="none"/>' },
+  shield: { label: '弱点で割れるシールド', icon: '<path d="M7 1.4 L12 3.4 V7 C12 10.2 10 12.3 7 13.6 C4 12.3 2 10.2 2 7 V3.4 Z"/>' },
+  focus: { label: '1人を狙い続ける', icon: '<circle cx="7" cy="7" r="4.2"/><path d="M7 1v3M7 10v3M1 7h3M10 7h3"/>' },
+  phase2: { label: 'HP半分で本気になる', icon: '<path d="M7 1 L8.4 5.6 L13 5 L9.6 8 L11.5 12.6 L7 10 L2.5 12.6 L4.4 8 L1 5 L5.6 5.6 Z"/>' },
+};
+
+function coopGimmickChip(gimmick: string): HTMLElement {
+  const info = COOP_GIMMICK_INFO[gimmick] || { label: gimmick, icon: '' };
+  const chip = document.createElement('span');
+  chip.className = 'coop-gimmick-chip';
+  chip.innerHTML = `<svg class="coop-gimmick-icon" viewBox="0 0 14 14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${info.icon}</svg>`;
+  const label = document.createElement('span');
+  label.textContent = info.label;
+  chip.append(label);
+  return chip;
+}
+
+function coopBossCleared(key: string): boolean {
+  const flags: any = (window as any).storyFlags || {};
+  return !!flags[`coopClear_${key}`];
+}
+
+function coopBossLocked(def: CoopBossDef): boolean {
+  return def.key === 'strongest' && !coopHardCleared();
+}
+
+function coopBossCard(def: CoopBossDef, opts: { selected: boolean; onSelect: (() => void) | null }): HTMLButtonElement {
+  const locked = coopBossLocked(def);
+  const card = document.createElement('button');
+  card.type = 'button';
+  card.className = `coop-boss-card${opts.selected ? ' selected' : ''}${locked ? ' locked' : ''}`;
+  card.dataset.bossKey = def.key;
+  card.setAttribute('aria-pressed', opts.selected ? 'true' : 'false');
+  if (locked) card.setAttribute('aria-disabled', 'true');
+
+  const canvas = document.createElement('canvas');
+  canvas.className = 'coop-boss-canvas';
+  canvas.width = 220;
+  canvas.height = 170;
+  card.append(canvas);
+  coopRenderBossModel(canvas, def);
+
+  const nameRow = coopDiv('coop-boss-name-row');
+  const name = document.createElement('span');
+  name.className = 'coop-boss-name';
+  name.textContent = def.name;
+  const element = document.createElement('span');
+  element.className = `coop-element-chip element-${def.element}`;
+  element.textContent = `${COOP_ELEMENT_NAMES[def.element] || def.element}属性`;
+  nameRow.append(name, element);
+  card.append(nameRow);
+
+  const stars = COOP_BOSSES.findIndex((b) => b.key === def.key) + 1;
+  const meta = coopDiv('coop-boss-meta');
+  const starEl = document.createElement('span');
+  starEl.className = 'coop-boss-stars';
+  starEl.setAttribute('aria-label', `難易度 ${stars}`);
+  starEl.textContent = '★'.repeat(stars) + '☆'.repeat(Math.max(0, 4 - stars));
+  const reward = document.createElement('span');
+  reward.className = 'coop-boss-reward';
+  reward.textContent = `報酬 コイン${def.coins}`;
+  meta.append(starEl, reward);
+  card.append(meta);
+  card.append(coopDiv('coop-boss-mini', `初回クリアで「${def.miniName}」が仲間に`));
+
+  const gimmicks = coopDiv('coop-boss-gimmicks');
+  def.gimmicks.forEach((g) => gimmicks.append(coopGimmickChip(g)));
+  card.append(gimmicks);
+
+  if (coopBossCleared(def.key)) card.append(coopDiv('coop-boss-cleared', 'クリア済み'));
+  if (locked) card.append(coopDiv('coop-boss-lock', 'むずかしいクリアで解放'));
+
+  card.addEventListener('click', () => {
+    if (locked) { showToast('むずかしいをクリアすると解放されます'); return; }
+    if (opts.onSelect) opts.onSelect();
+  });
+  return card;
+}
+
+function coopFighterSkillName(f: any): string {
+  const skill = coopResolveSkill(f);
+  return (skill && skill.name) ? String(skill.name) : 'なし';
+}
+
+function coopFighterIcon(f: any): string {
+  try {
+    if (typeof (window as any).getFighterIconUrl === 'function') {
+      return (window as any).getFighterIconUrl(f) || '';
+    }
+  } catch (err) { /* アイコンが作れない環境では文字表示に落とす */ }
+  return '';
+}
+
+function coopMemberIconUrl(memberId: string): string {
+  const s = coopSession;
+  if (!s) return '';
+  if (memberId === s.myId) {
+    const mine = coopMyFighters()[0];
+    return mine ? coopFighterIcon(mine) : '';
+  }
+  const snap = (s.readyFighters[memberId] || [])[0];
+  if (!snap) return '';
+  if (snap.drawn && snap.drawn.iconUrl) return snap.drawn.iconUrl;
+  const cacheKey = `${memberId}:${snap.typeName}:${snap.name}:${snap.evolved ? 'e' : 'n'}`;
+  if (coopMemberIconCache[cacheKey]) return coopMemberIconCache[cacheKey]!;
+  let url = '';
+  try {
+    url = coopFighterIcon(coopBuildBattleFighter(coopNormalizeSnapshot(snap, memberId), 0));
+  } catch (err) { url = ''; }
+  if (url) coopMemberIconCache[cacheKey] = url;
+  return url;
+}
+
+function coopAllReady(s: CoopSession): boolean {
+  return s.members.length > 0 && s.members.every((m) => (s.readyFighters[m] || []).length > 0);
+}
+
+function coopCopyRoomCode(input: HTMLInputElement): void {
+  const done = () => showToast('部屋コードをコピーしました');
+  const fallback = () => {
+    input.focus();
+    input.select();
+    let copied = false;
+    try { copied = document.execCommand('copy'); } catch (err) { copied = false; }
+    if (copied) done();
+    else showToast('コードを選択しました。長押しでコピーしてください');
+  };
+  const nav: any = navigator;
+  if (nav.clipboard && typeof nav.clipboard.writeText === 'function') {
+    nav.clipboard.writeText(input.value).then(done, fallback);
+  } else {
+    fallback();
+  }
+}
+
+/** 形式を変えたら自分の準備を取り消す(前の形式の編成で始まらないように) */
+function coopClearMyReady(): void {
+  const s = coopSession;
+  if (!s || !s.myId) return;
+  if (!s.readyFighters[s.myId]) return;
+  delete s.readyFighters[s.myId];
+  coopLobbySelectedFighter = null;
+  coopSend({ kind: 'ready', fighters: [], displayName: coopMyDisplayName() });
 }
 
 function coopRenderLobby(): void {
   const overlay = coopEnsureEl();
-  overlay.style.display = 'flex';
+  overlay.hidden = false;
   const body = document.getElementById('coop-body')!;
   body.textContent = '';
+
+  const header = coopDiv('coop-lobby-header');
   const h = document.createElement('h2');
+  h.className = 'coop-lobby-title';
   h.textContent = '協力ボスバトル';
-  body.append(h);
+  header.append(h);
+  header.append(coopBtn(coopSession ? '部屋を出る' : 'とじる', () => coopClose(), 'btn coop-lobby-close-btn'));
+  body.append(header);
 
   if (!coopSession) {
-    body.append(coopP('部屋を作るか、部屋コードで参加してください。1人でも挑戦できます。'));
-    const codeInput = document.createElement('input');
-    codeInput.type = 'text';
-    codeInput.placeholder = '部屋コード（6文字）';
-    codeInput.maxLength = 6;
-    codeInput.style.cssText = 'font-size:16px;padding:8px;text-transform:uppercase;';
-    // H-2: 入力時に大文字化し、生成集合に無い文字はその場で落とす
-    codeInput.addEventListener('input', () => {
-      const filtered = codeInput.value.toUpperCase().split('').filter((ch) => COOP_CODE_ALPHABET.includes(ch)).join('');
-      if (filtered !== codeInput.value) codeInput.value = filtered;
-    });
-    body.append(coopBtn('部屋を作る', () => coopCreateRoom()));
-    body.append(codeInput);
-    body.append(coopBtn('参加する', () => {
-      const result = coopValidateRoomCode(codeInput.value);
-      if (!result.ok) { showToast(result.reason); return; }
-      coopJoinRoom(result.code);
-    }));
-    body.append(coopBtn('1人で挑戦', () => coopStartSolo()));
-    body.append(coopBtn('とじる', () => coopClose()));
+    coopRenderLobbyEntry(body);
     return;
   }
+  coopRenderLobbyRoom(body, coopSession);
+}
 
-  const s = coopSession;
-  body.append(coopP(`部屋コード：${s.code}（${s.members.length}/4人） あなたは ${s.myId}${coopIsHost() ? '（ホスト）' : ''}`));
-  body.append(coopP(`メンバー：${s.members.map((m) => `${s.displayNames[m] || m}${s.readyFighters[m] ? ' ✓' : ''}`).join('、')}`));
+/** 部屋に入る前の入口画面: ボス選び+部屋を作る/コードで参加/1人で挑戦 */
+function coopRenderLobbyEntry(body: HTMLElement): void {
+  body.append(coopP('みんなで力を合わせてボスを倒そう。1人でも挑戦できるよ。', 'coop-lobby-lead'));
 
-  if (coopIsHost()) {
-    const formatRow = document.createElement('div');
-    formatRow.append(coopP('形式（ホストが選択）'));
-    formatRow.append(coopBtn(s.format === 'single' ? '● 1体戦' : '1体戦', () => { s.format = 'single'; coopBroadcastSettings(); coopRenderLobby(); }));
-    formatRow.append(coopBtn(s.format === 'party' ? '● パーティ戦' : 'パーティ戦', () => { s.format = 'party'; coopBroadcastSettings(); coopRenderLobby(); }));
-    body.append(formatRow);
-    const diffRow = document.createElement('div');
-    diffRow.append(coopP('難易度（ホストが選択）'));
-    for (const def of COOP_BOSSES) {
-      const locked = def.key === 'strongest' && !coopHardCleared();
-      diffRow.append(coopBtn(`${s.difficulty === def.key ? '● ' : ''}${def.name}${locked ? '（むずかしいクリアで解放）' : ''}`, () => {
-        if (locked) { showToast('むずかしいをクリアすると解放されます'); return; }
+  const bossSection = coopDiv('coop-lobby-section');
+  bossSection.append(coopDiv('coop-lobby-section-title', '挑むボス'));
+  const bossGrid = coopDiv('coop-boss-grid');
+  for (const def of COOP_BOSSES) {
+    bossGrid.append(coopBossCard(def, {
+      selected: coopLobbyEntryBoss === def.key,
+      onSelect: () => { coopLobbyEntryBoss = def.key; coopRenderLobby(); },
+    }));
+  }
+  bossSection.append(bossGrid);
+  body.append(bossSection);
+
+  const entryGrid = coopDiv('coop-entry-grid');
+
+  const createCard = coopDiv('coop-entry-card');
+  createCard.append(coopDiv('coop-entry-title', '部屋を作る'));
+  createCard.append(coopP('部屋コードを発行して、友達を呼ぼう。'));
+  createCard.append(coopBtn('部屋を作る', () => coopCreateRoom(), 'btn coop-entry-btn'));
+  entryGrid.append(createCard);
+
+  const joinCard = coopDiv('coop-entry-card');
+  joinCard.append(coopDiv('coop-entry-title', 'コードで参加'));
+  joinCard.append(coopP('友達の部屋コードを入れて参加しよう。'));
+  const codeRow = coopDiv('coop-code-row');
+  const codeInput = document.createElement('input');
+  codeInput.type = 'text';
+  codeInput.className = 'coop-code-input';
+  codeInput.placeholder = '部屋コード（6文字）';
+  codeInput.maxLength = 6;
+  codeInput.autocomplete = 'off';
+  codeInput.setAttribute('aria-label', '部屋コード');
+  const codeError = coopP('', 'coop-code-error');
+  codeError.hidden = true;
+  // H-2: 入力時に大文字化し、生成集合に無い文字はその場で落とす
+  codeInput.addEventListener('input', () => {
+    const filtered = codeInput.value.toUpperCase().split('').filter((ch) => COOP_CODE_ALPHABET.includes(ch)).join('');
+    if (filtered !== codeInput.value) codeInput.value = filtered;
+    codeError.hidden = true;
+  });
+  const join = () => {
+    const result = coopValidateRoomCode(codeInput.value);
+    if (!result.ok) {
+      codeError.textContent = result.reason;
+      codeError.hidden = false;
+      showToast(result.reason);
+      return;
+    }
+    coopJoinRoom(result.code);
+  };
+  codeInput.addEventListener('keydown', (event) => { if (event.key === 'Enter') join(); });
+  codeRow.append(codeInput, coopBtn('参加する', join, 'btn coop-entry-btn'));
+  joinCard.append(codeRow, codeError);
+  entryGrid.append(joinCard);
+
+  const soloCard = coopDiv('coop-entry-card coop-entry-solo');
+  soloCard.append(coopDiv('coop-entry-title', '1人で挑戦'));
+  soloCard.append(coopP('部屋なしで、そのままボスに挑めるよ。'));
+  soloCard.append(coopBtn('1人で挑戦', () => coopStartSolo(coopLobbyEntryBoss), 'btn coop-entry-btn coop-solo-btn'));
+  entryGrid.append(soloCard);
+
+  body.append(entryGrid);
+}
+
+/** 部屋の中のロビー: 部屋コード・形式・ボス・メンバー・参加キャラ・開始 */
+function coopRenderLobbyRoom(body: HTMLElement, s: CoopSession): void {
+  const isHost = coopIsHost();
+
+  // 部屋コード(1人挑戦では代わりに挑戦中表示)
+  const roomPanel = coopDiv('coop-room-panel');
+  if (s.solo) {
+    roomPanel.append(coopDiv('coop-room-label', '1人で挑戦'));
+    roomPanel.append(coopP('準備ができたら戦闘開始！'));
+  } else {
+    roomPanel.append(coopDiv('coop-room-label', '部屋コード'));
+    const codeRow = coopDiv('coop-room-code-row');
+    const codeInput = document.createElement('input');
+    codeInput.type = 'text';
+    codeInput.className = 'coop-room-code';
+    codeInput.value = s.code;
+    codeInput.readOnly = true;
+    codeInput.setAttribute('aria-label', '部屋コード');
+    codeInput.addEventListener('focus', () => codeInput.select());
+    codeRow.append(codeInput, coopBtn('コピー', () => coopCopyRoomCode(codeInput), 'btn coop-copy-btn'));
+    roomPanel.append(codeRow);
+    roomPanel.append(coopP(`${s.members.length}/4人${isHost ? '・あなたはホスト' : ''}。コードを友達に教えて呼ぼう。`, 'coop-room-note'));
+  }
+  body.append(roomPanel);
+
+  const grid = coopDiv('coop-lobby-grid');
+  const left = coopDiv('coop-lobby-col');
+  const right = coopDiv('coop-lobby-col');
+
+  // 形式(セグメント切替。変更はホストのみ)
+  const formatSection = coopDiv('coop-lobby-section');
+  formatSection.append(coopDiv('coop-lobby-section-title', isHost ? '形式（ホストが選択）' : '形式'));
+  const segment = coopDiv('coop-segment');
+  segment.setAttribute('role', 'group');
+  segment.setAttribute('aria-label', '形式');
+  const formats: Array<{ key: 'single' | 'party'; label: string }> = [
+    { key: 'single', label: '1体戦' },
+    { key: 'party', label: 'パーティ戦' },
+  ];
+  for (const fmt of formats) {
+    const btn = coopBtn(fmt.label, () => {
+      if (!isHost || s.format === fmt.key) return;
+      s.format = fmt.key;
+      coopClearMyReady();
+      coopBroadcastSettings();
+      coopRenderLobby();
+    }, `btn coop-segment-btn${s.format === fmt.key ? ' active' : ''}`);
+    btn.setAttribute('aria-pressed', s.format === fmt.key ? 'true' : 'false');
+    if (!isHost) btn.disabled = true;
+    segment.append(btn);
+  }
+  formatSection.append(segment);
+  formatSection.append(coopP(s.format === 'single' ? '1人につき1体だけ参加するよ。' : 'パーティ全員で参加するよ。', 'coop-format-note'));
+  left.append(formatSection);
+
+  // ボス選択カード(変更はホストのみ。ゲストは選択中のボスが見える)
+  const bossSection = coopDiv('coop-lobby-section');
+  bossSection.append(coopDiv('coop-lobby-section-title', isHost ? 'ボス（ホストが選択）' : 'ボス'));
+  const bossGrid = coopDiv('coop-boss-grid');
+  for (const def of COOP_BOSSES) {
+    bossGrid.append(coopBossCard(def, {
+      selected: s.difficulty === def.key,
+      onSelect: isHost ? () => {
         s.difficulty = def.key;
         coopBroadcastSettings();
         coopRenderLobby();
-      }));
+      } : null,
+    }));
+  }
+  bossSection.append(bossGrid);
+  left.append(bossSection);
+
+  // メンバー一覧
+  const memberSection = coopDiv('coop-lobby-section');
+  memberSection.append(coopDiv('coop-lobby-section-title', `メンバー（${s.members.length}/4）`));
+  const memberList = coopDiv('coop-member-list');
+  for (const memberId of s.members) {
+    const ready = (s.readyFighters[memberId] || []).length > 0;
+    const row = coopDiv(`coop-member-row${ready ? ' ready' : ''}`);
+    const iconUrl = coopMemberIconUrl(memberId);
+    if (iconUrl) {
+      const img = document.createElement('img');
+      img.className = 'coop-member-icon';
+      img.src = iconUrl;
+      img.alt = '';
+      row.append(img);
+    } else {
+      row.append(coopDiv('coop-member-icon coop-member-icon-empty', (s.displayNames[memberId] || '?').slice(0, 1)));
     }
-    body.append(diffRow);
-  } else {
-    body.append(coopP(`形式：${s.format === 'single' ? '1体戦' : 'パーティ戦'} ／ ボス：${coopBossDef(s.difficulty).name}`));
+    const info = coopDiv('coop-member-info');
+    const nameLine = coopDiv('coop-member-name');
+    const nameText = document.createElement('span');
+    nameText.textContent = `${s.displayNames[memberId] || memberId}${memberId === s.myId ? '（自分）' : ''}`;
+    nameLine.append(nameText);
+    if (memberId === s.hostId && !s.solo) nameLine.append(coopDiv('coop-host-badge', 'ホスト'));
+    info.append(nameLine);
+    const fighters = s.readyFighters[memberId] || [];
+    info.append(coopDiv('coop-member-fighters', ready ? fighters.map((f) => f.name).join('・') : '参加キャラを選んでね'));
+    row.append(info);
+    row.append(coopDiv(`coop-ready-badge${ready ? ' ready' : ''}`, ready ? '準備OK' : '準備中'));
+    memberList.append(row);
   }
+  memberSection.append(memberList);
+  right.append(memberSection);
 
-  // 参加キャラの選択
-  const pickRow = document.createElement('div');
-  pickRow.append(coopP(s.format === 'single' ? '参加するキャラを1体選んでください' : 'パーティ全員で参加します'));
-  if (s.format === 'single') {
-    coopMyFighters().forEach((f) => {
-      pickRow.append(coopBtn(`${f.name}（Lv${f.level}）`, () => coopSetReady([f])));
-    });
+  // 自分の参加キャラ選択
+  const pickSection = coopDiv('coop-lobby-section');
+  pickSection.append(coopDiv('coop-lobby-section-title', s.format === 'single' ? '参加キャラ（1体選ぶ）' : '参加キャラ（パーティ全員）'));
+  const myFighters = coopMyFighters();
+  const myReady = (s.readyFighters[s.myId] || []).length > 0;
+  if (!myFighters.length) {
+    pickSection.append(coopP('参加できるキャラがいません。'));
   } else {
-    pickRow.append(coopBtn('準備OK', () => coopSetReady(coopMyFighters())));
+    const pickGrid = coopDiv('coop-fighter-grid');
+    for (const f of myFighters) {
+      const selected = s.format === 'party'
+        ? myReady
+        : coopLobbySelectedFighter === f && myReady;
+      const card = coopBtn('', () => {
+        if (s.format === 'single') {
+          coopLobbySelectedFighter = f;
+          coopSetReady([f]);
+        }
+      }, `coop-fighter-card${selected ? ' selected' : ''}`);
+      card.textContent = '';
+      const iconUrl = coopFighterIcon(f);
+      if (iconUrl) {
+        const img = document.createElement('img');
+        img.className = 'coop-fighter-icon';
+        img.src = iconUrl;
+        img.alt = '';
+        card.append(img);
+      } else {
+        card.append(coopDiv('coop-fighter-icon coop-member-icon-empty', String(f.name || '?').slice(0, 1)));
+      }
+      const info = coopDiv('coop-fighter-info');
+      info.append(coopDiv('coop-fighter-name', `${f.name}　Lv${f.level}`));
+      info.append(coopDiv('coop-fighter-stats', `HP ${Math.round(f.hp ?? f.maxHp)}/${Math.round(f.maxHp)}　MP ${Math.round(f.mp ?? f.maxMp ?? 0)}/${Math.round(f.maxMp ?? 0)}`));
+      info.append(coopDiv('coop-fighter-skill', `とくぎ：${coopFighterSkillName(f)}`));
+      card.append(info);
+      if (s.format === 'party') card.disabled = true;
+      pickGrid.append(card);
+    }
+    pickSection.append(pickGrid);
+    if (s.format === 'party') {
+      pickSection.append(coopBtn(myReady ? '準備OK済み' : '準備OK', () => coopSetReady(coopMyFighters()), 'btn coop-ready-btn'));
+    } else if (myReady) {
+      pickSection.append(coopP('準備OK！　別のキャラを押すと選び直せるよ。', 'coop-ready-note'));
+    }
   }
-  body.append(pickRow);
+  right.append(pickSection);
 
-  if (coopIsHost()) {
-    const allReady = s.members.every((m) => s.readyFighters[m]);
-    const startBtn = coopBtn(allReady ? '戦闘開始！' : '全員の準備待ち…', () => { if (allReady) coopHostStartBattle(); });
+  // 開始
+  const startSection = coopDiv('coop-lobby-section coop-start-section');
+  if (isHost) {
+    const allReady = coopAllReady(s);
+    const readyCount = s.members.filter((m) => (s.readyFighters[m] || []).length > 0).length;
+    const startBtn = coopBtn(
+      allReady ? '戦闘開始！' : `全員の準備待ち（${readyCount}/${s.members.length}）`,
+      () => { if (coopAllReady(s)) coopHostStartBattle(); },
+      `btn coop-start-btn${allReady ? ' ready' : ''}`,
+    );
     startBtn.disabled = !allReady;
-    body.append(startBtn);
+    startSection.append(startBtn);
+    startSection.append(coopP(allReady ? 'みんな準備OK。いざ出発！' : '全員が準備OKになると開始できるよ。', 'coop-start-note'));
+  } else {
+    startSection.append(coopP(myReady ? 'ホストの開始を待っています…' : '参加キャラを選ぶと準備OKになるよ。', 'coop-start-note'));
   }
-  body.append(coopBtn('部屋を出る', () => coopClose()));
+  right.append(startSection);
+
+  grid.append(left, right);
+  body.append(grid);
 }
 
 function coopHardCleared(): boolean {
@@ -1253,6 +1599,10 @@ function coopGenerateRoomCode(): string {
 
 function coopCreateRoom(): void {
   coopJoinRoom(coopGenerateRoomCode());
+  if (coopSession) {
+    coopSession.difficulty = coopLobbyEntryBoss;
+    coopRenderLobby();
+  }
 }
 
 /**
@@ -1298,10 +1648,10 @@ function coopJoinRoom(code: string): void {
   coopRenderLobby();
 }
 
-function coopStartSolo(): void {
+function coopStartSolo(bossKey?: string, format?: 'single' | 'party'): void {
   const session: CoopSession = {
     ws: null, code: 'SOLO', myId: 'm1', hostId: 'm1', members: ['m1'],
-    format: 'party', difficulty: 'easy',
+    format: format || 'party', difficulty: bossKey || 'easy',
     readyFighters: {}, displayNames: { m1: coopMyDisplayName() },
     state: null, myCommands: {}, collectedCommands: {}, submittedOwners: new Set(),
     timer: null, deadline: 0, solo: true, started: false,
@@ -1310,7 +1660,10 @@ function coopStartSolo(): void {
     submittedOwnersAll: new Set(),
   };
   coopSession = session;
-  session.readyFighters.m1 = coopMyFighters().map((f) => coopFighterSnapshot(f, 'm1'));
+  const fighters = coopMyFighters();
+  coopLobbySelectedFighter = fighters[0] || null;
+  const picked = session.format === 'single' ? fighters.slice(0, 1) : fighters;
+  session.readyFighters.m1 = picked.map((f) => coopFighterSnapshot(f, 'm1'));
   coopRenderLobby();
 }
 
@@ -1374,8 +1727,11 @@ function coopOnRelay(from: string, data: any): void {
       break;
     case 'settings':
       if (!coopIsHost()) {
-        s.format = data.format === 'single' ? 'single' : 'party';
+        const nextFormat = data.format === 'single' ? 'single' : 'party';
+        const formatChanged = s.format !== nextFormat;
+        s.format = nextFormat;
         s.difficulty = String(data.difficulty || 'easy');
+        if (formatChanged && !s.started) coopClearMyReady();
         if (!s.started) coopRenderLobby();
       }
       break;
@@ -2177,8 +2533,11 @@ function coopShowResultPanel(): void {
     if (!coopSession) return;
     coopSession.started = false;
     coopSession.state = null;
+    const prevDifficulty = coopSession.difficulty;
+    const prevFormat = coopSession.format;
     coopSession.readyFighters = {};
-    if (coopSession.solo) coopStartSolo();
+    coopLobbySelectedFighter = null;
+    if (coopSession.solo) coopStartSolo(prevDifficulty, prevFormat);
     else coopRenderLobby();
   });
   const islandBtn = document.createElement('button');
@@ -2208,7 +2567,7 @@ function coopAbandonBattle(): void {
     try { s.ws.close(); } catch (err) { /* noop */ }
   }
   coopSession = null;
-  if (coopEl) coopEl.style.display = 'none';
+  if (coopEl) coopEl.hidden = true;
 }
 (window as any).coopAbandonBattle = coopAbandonBattle;
 
@@ -2338,4 +2697,11 @@ function coopSetupBattleDisplay(state: CoopBattleState, myId: string, hostId: st
   _sync: coopSyncFromAuthority,
   _cloneState: coopCloneState,
   _session: () => coopSession,
+  _renderLobby: coopRenderLobby,
+  _startSolo: coopStartSolo,
+  _close: coopClose,
+  _allReady: coopAllReady,
+  _copyCode: coopCopyRoomCode,
+  _setReady: coopSetReady,
+  _bossLocked: coopBossLocked,
 };

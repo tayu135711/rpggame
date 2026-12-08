@@ -288,8 +288,10 @@ const formationCmd = fsx('js/battle-commands.ts').split('getPartyFormationBonusM
 const freshnessCmd = fsx('js/battle-commands.ts').split('getFreshnessAtkMult(').length - 1;
 const formationCoop = fsx('js/battle-coop.ts').split('getPartyFormationBonusMult(').length - 1;
 const freshnessCoop = fsx('js/battle-coop.ts').split('getFreshnessAtkMult(').length - 1;
-check('(d) battle-commands.ts: 編成ボーナス7箇所 = 鮮度7箇所(同じ場所)',
-  formationCmd === 7 && formationCmd === freshnessCmd, `formation=${formationCmd} freshness=${freshnessCmd}`);
+// 2026/12/08 変更(夜間監査): ★5王冠の追撃が再抽選方式になり、追撃の
+// ダメージ式にも鮮度・編成ボーナスが対で入って 7→8 箇所になった
+check('(d) battle-commands.ts: 編成ボーナス8箇所 = 鮮度8箇所(同じ場所)',
+  formationCmd === 8 && formationCmd === freshnessCmd, `formation=${formationCmd} freshness=${freshnessCmd}`);
 check('(d) battle-coop.ts: 編成ボーナス1箇所 = 鮮度1箇所',
   formationCoop === 1 && formationCoop === freshnessCoop, `formation=${formationCoop} freshness=${freshnessCoop}`);
 

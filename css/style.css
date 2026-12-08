@@ -15741,3 +15741,67 @@ body.field-ui-blocked #hud {
 @media (prefers-reduced-motion: reduce) {
   .title-icon-btn { transition: none; }
 }
+
+/* UI磨き (2026/12/08 G)
+   協力情報バー・スタンプバー・結果パネル、ロビー、アリーナ、島メニュー
+   ロック表示の統一。色は既存トークン(--plum/--ink/--paper/--gold等)と
+   tag-panel / btn の見た目言語に合わせる。 */
+
+/* 協力情報バー: 敵HPバー(top:112px)と戦闘タイトル(top:60px)に重ならない
+   上端中央の1〜2行に収める。シールド残量はCSS変数で受ける */
+.coop-info-bar { max-width: min(94vw, 780px); }
+.coop-shield-fill { width: var(--shield-pct, 0%); }
+.coop-log-shield { color: var(--blue); }
+.coop-log-weak { color: var(--red); font-weight: 700; }
+
+/* スタンプバー: コマンドドック(右下)と重なっていたため左下へ移し、
+   3Dの上でも読めるよう半透明パネルを敷く。タップ領域は36px以上 */
+.coop-stamp-bar {
+  left: 8px; right: auto; bottom: 8px;
+  justify-content: flex-start;
+  max-width: min(46vw, 360px);
+  padding: 6px;
+  background: rgba(20,15,20,0.72);
+  border: 2px solid rgba(255,255,255,0.18);
+  border-radius: 10px;
+}
+.coop-stamp-btn { min-height: 36px; padding: 4px 10px; }
+.coop-stamp-btn:focus-visible,
+.coop-boss-card:focus-visible,
+.coop-fighter-card:focus-visible,
+.arena-fighter-card:focus-visible {
+  outline: 3px solid var(--gold); outline-offset: 2px;
+}
+
+/* 協力結果パネル: アリーナ結果(.arena-result)と見出し・勝敗の見た目をそろえる */
+.coop-result-title { margin: 0 0 6px; font-size: var(--fs-xl); font-weight: 950; color: var(--plum); }
+.coop-result-card.win { border-color: var(--gold); box-shadow: 0 0 0 3px var(--gold), 3px 3px 0 var(--ink); }
+.coop-result-card.lose .coop-result-title { color: var(--ink); opacity: .75; }
+
+/* 島メニューのロック表示: 説明文が長くカードが伸びるため小さく詰める */
+#island-menu-dropdown-panel .menu-btn-locked .menu-btn-desc {
+  font-size: 11px; line-height: 1.35;
+}
+
+/* アリーナ: PC広画面では編成カードを4列にし、ランキング順位の文字色を読みやすく */
+@media (min-width: 901px) {
+  .arena-fighter-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+.arena-ranking-rank { color: var(--plum); }
+.arena-ranking-row.rank-1 .arena-ranking-rank { color: var(--gold); }
+
+/* スマホ横持ち(844x390級): VSは3列を保ち、ロビーの入口・部屋も横並びを保つ */
+@media (orientation: landscape) and (max-height: 540px) and (min-width: 700px) {
+  .arena-vs { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 6px; }
+  .arena-vs-side { padding: 6px; }
+  .arena-vs .arena-fighter-icon { width: 36px; height: 36px; }
+  .arena-vs-mark { padding: 6px 10px; font-size: var(--fs-lg); }
+  .coop-entry-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .coop-lobby-grid { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 6px 12px; }
+  .coop-info-bar { font-size: 11px; max-width: 96vw; }
+  .coop-info-chip { padding: 0 5px; }
+  .coop-shield-gauge { width: 44px; }
+  .coop-member-status { font-size: 10px; }
+  .coop-stamp-bar { max-width: min(52vw, 320px); bottom: 4px; left: 4px; padding: 4px; }
+  .coop-stamp-btn { min-height: 32px; padding: 2px 8px; }
+}

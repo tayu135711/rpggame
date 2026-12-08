@@ -674,45 +674,92 @@ function coopFighterSnapshot(f: any, owner: string): CoopFighterState {
  * 受信したスナップショットを正規化する(2026/12/08 追加)。
  * 旧クライアントの形式(見た目情報なし)でも落ちず、既定値で再現できる形にする。
  */
+/** H-4: 数値を有限の範囲へ切り捨てる(受信スナップショットの上限検証用) */
+function coopClampNum(value: any, min: number, max: number, fallback: number): number {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(max, Math.max(min, n));
+}
+
+/** H-4: 技スナップショットの数値を妥当な上限へ切り捨てる(倍率・確率・回数) */
+function coopSanitizeSkill(skill: any): any {
+  if (!skill || typeof skill !== 'object') return null;
+  const s = coopSkillSnapshot(skill);
+  if (!s) return null;
+  const clampOpt = (key: string, min: number, max: number): void => {
+    if (typeof s[key] === 'number') s[key] = coopClampNum(s[key], min, max, min);
+    else if (s[key] !== undefined && s[key] !== null && typeof s[key] !== 'string' && typeof s[key] !== 'boolean') s[key] = undefined;
+  };
+  clampOpt('dmgMult', 0, 5);
+  clampOpt('healPct', 0, 1);
+  clampOpt('revivePct', 0, 1);
+  clampOpt('critChance', 0, 1);
+  clampOpt('critBuffPct', 0, 1);
+  clampOpt('hitRate', 0, 1);
+  clampOpt('confuseChance', 0, 1);
+  clampOpt('angerChance', 0, 1);
+  clampOpt('glareChance', 0, 1);
+  clampOpt('poisonChance', 0, 1);
+  clampOpt('poisonPct', 0, 1);
+  clampOpt('spdBuffMult', 0, 3);
+  clampOpt('atkBuffMult', 0, 3);
+  clampOpt('defBuffMult', 0, 3);
+  clampOpt('selfDefBuffMult', 0, 3);
+  clampOpt('atkDebuffMult', 0, 2);
+  clampOpt('mpCost', 0, 999);
+  clampOpt('buffTurns', 0, 10);
+  clampOpt('debuffTurns', 0, 10);
+  clampOpt('tauntTurns', 0, 10);
+  clampOpt('confuseTurns', 0, 10);
+  clampOpt('angerTurns', 0, 10);
+  clampOpt('glareTurns', 0, 10);
+  clampOpt('poisonTurns', 0, 10);
+  clampOpt('hits', 1, 10);
+  if (typeof s.name === 'string') s.name = s.name.slice(0, 64);
+  if (typeof s.desc === 'string') s.desc = s.desc.slice(0, 500);
+  return s;
+}
+
 function coopNormalizeSnapshot(raw: any, owner: string): CoopFighterState {
   const r = (raw && typeof raw === 'object') ? raw : {};
-  const level = Math.max(1, Math.floor(Number(r.level) || 1));
-  const maxHp = Math.max(1, Math.round(Number(r.maxHp) || Number(r.hp) || 1));
-  const maxMp = Math.max(0, Math.round(Number(r.maxMp) || 0));
-  const speed = (typeof r.speed === 'number' && Number.isFinite(r.speed))
-    ? r.speed : 20 + Math.min(15, Math.floor(level / 6));
+  // H-4: レベル・HP・攻撃・MPはアリーナ登録の検証(validateParty)に準じた上限で切り捨てる
+  const level = Math.floor(coopClampNum(r.level, 1, 300, 1));
+  const maxHp = Math.round(coopClampNum(Number(r.maxHp) || Number(r.hp), 1, 1000000, 1));
+  const maxMp = Math.round(coopClampNum(r.maxMp, 0, 100000, 0));
+  const speed = coopClampNum(r.speed, 1, 200, 20 + Math.min(15, Math.floor(level / 6)));
   const drawnRaw = (r.drawn && typeof r.drawn === 'object') ? r.drawn : null;
   return {
     owner: String(r.owner || owner || ''),
-    name: String(r.name || r.typeName || 'なかま'),
-    typeName: String(r.typeName || r.name || ''),
-    element: String(r.element || 'fire'),
+    name: String(r.name || r.typeName || 'なかま').slice(0, 64),
+    typeName: String(r.typeName || r.name || '').slice(0, 64),
+    element: String(r.element || 'fire').slice(0, 32),
     level,
     hp: maxHp,
     maxHp,
-    atk: Math.max(1, Math.round(Number(r.atk) || 5)),
+    atk: Math.round(coopClampNum(r.atk, 1, 100000, 5)),
     mp: maxMp,
     maxMp,
     speed,
-    spd: (typeof r.spd === 'number' && Number.isFinite(r.spd)) ? r.spd : speed,
-    skill: r.skill ? coopSkillSnapshot(r.skill) : null,
+    spd: coopClampNum(r.spd, 1, 200, speed),
+    skill: r.skill ? coopSanitizeSkill(r.skill) : null,
     isTrainer: !!r.isTrainer,
     appearance: (typeof r.appearance === 'string') ? r.appearance : undefined,
     gender: (typeof r.gender === 'string') ? r.gender : undefined,
     form: (typeof r.form === 'string') ? r.form : undefined,
-    formColor: (typeof r.formColor === 'number') ? r.formColor : undefined,
+    formColor: (typeof r.formColor === 'number' && Number.isFinite(r.formColor)) ? Math.floor(coopClampNum(r.formColor, 0, 0xffffff, 0)) : undefined,
     skin: (typeof r.skin === 'string') ? r.skin : undefined,
     evolved: !!r.evolved,
     drawn: drawnRaw ? {
-      primaryElement: String(drawnRaw.primaryElement || r.element || 'fire'),
-      secondaryElement: (typeof drawnRaw.secondaryElement === 'string') ? drawnRaw.secondaryElement : null,
-      primaryColor: (typeof drawnRaw.primaryColor === 'number') ? drawnRaw.primaryColor : 0xcccccc,
-      secondaryColor: (typeof drawnRaw.secondaryColor === 'number') ? drawnRaw.secondaryColor : 0x888888,
-      aspect: (typeof drawnRaw.aspect === 'number') ? drawnRaw.aspect : 1,
-      coverage: (typeof drawnRaw.coverage === 'number') ? drawnRaw.coverage : 0.5,
-      spikeCount: (typeof drawnRaw.spikeCount === 'number') ? drawnRaw.spikeCount : 2,
-      imageDataUrl: (typeof drawnRaw.imageDataUrl === 'string') ? drawnRaw.imageDataUrl : undefined,
-      iconUrl: (typeof drawnRaw.iconUrl === 'string') ? drawnRaw.iconUrl : undefined,
+      primaryElement: String(drawnRaw.primaryElement || r.element || 'fire').slice(0, 32),
+      secondaryElement: (typeof drawnRaw.secondaryElement === 'string') ? drawnRaw.secondaryElement.slice(0, 32) : null,
+      primaryColor: Math.floor(coopClampNum(drawnRaw.primaryColor, 0, 0xffffff, 0xcccccc)),
+      secondaryColor: Math.floor(coopClampNum(drawnRaw.secondaryColor, 0, 0xffffff, 0x888888)),
+      aspect: coopClampNum(drawnRaw.aspect, 0.2, 5, 1),
+      coverage: coopClampNum(drawnRaw.coverage, 0, 1, 0.5),
+      spikeCount: Math.floor(coopClampNum(drawnRaw.spikeCount, 0, 64, 2)),
+      // H-4: 検証上限(任意文字列20,000文字)を超える画像は受け取らない
+      imageDataUrl: (typeof drawnRaw.imageDataUrl === 'string' && drawnRaw.imageDataUrl.length <= 20000) ? drawnRaw.imageDataUrl : undefined,
+      iconUrl: (typeof drawnRaw.iconUrl === 'string' && drawnRaw.iconUrl.length <= 20000) ? drawnRaw.iconUrl : undefined,
     } : null,
   };
 }
@@ -742,6 +789,56 @@ function coopApplySnapshotBudget(snaps: CoopFighterState[], maxBytes = 30000): C
   return out;
 }
 (window as any).coopApplySnapshotBudget = coopApplySnapshotBudget;
+
+/**
+ * H-4: 1人が連れてこられる人数の上限。1体戦は1体、パーティ戦は
+ * 主人公＋仲間(MAX_PARTY)ぶんまで。
+ */
+function coopMaxFightersPerMember(format: string): number {
+  if (format === 'single') return 1;
+  const maxParty = (typeof (window as any).MAX_PARTY === 'number') ? (window as any).MAX_PARTY : 3;
+  return Math.max(1, maxParty + 1);
+}
+
+/**
+ * H-4: 受信した ready の fighters を検証する。人数上限で切り捨て、
+ * 各スナップショットを正規化(数値上限込み)し、所有者は送信者(from)に固定する。
+ */
+function coopSanitizeReadyFighters(rawList: any, owner: string, format: string): CoopFighterState[] {
+  if (!Array.isArray(rawList)) return [];
+  const cap = coopMaxFightersPerMember(format);
+  return rawList.slice(0, cap).map((f) => {
+    const snap = coopNormalizeSnapshot(f, owner);
+    snap.owner = owner;
+    return snap;
+  });
+}
+
+/**
+ * H-4: ホストから届いた start の state を検証する。形が壊れていれば null。
+ * fighters は部屋のメンバー所有のものだけを人数上限で切り捨てて正規化する。
+ */
+function coopSanitizeStartState(rawState: any, members: string[], format: string): CoopBattleState | null {
+  if (!rawState || typeof rawState !== 'object' || !Array.isArray(rawState.fighters)) return null;
+  if (typeof rawState.turn !== 'number' || !Number.isFinite(rawState.turn)) return null;
+  if (typeof rawState.bossKey !== 'string' || !rawState.bossKey) return null;
+  const perMember = new Map<string, number>();
+  const fighters: CoopFighterState[] = [];
+  for (const f of rawState.fighters) {
+    const owner = String((f && f.owner) || '');
+    if (!members.includes(owner)) continue;
+    const count = perMember.get(owner) || 0;
+    if (count >= coopMaxFightersPerMember(format)) continue;
+    perMember.set(owner, count + 1);
+    const snap = coopNormalizeSnapshot(f, owner);
+    snap.owner = owner;
+    fighters.push(snap);
+  }
+  if (!fighters.length) return null;
+  const state = coopCloneState(rawState as CoopBattleState);
+  state.fighters = fighters;
+  return state;
+}
 
 // ---- 通常戦闘画面への統合(2026/12/08) ----
 // 協力戦闘は通常戦闘の3D画面・コマンドUI・演出部品で戦う。
@@ -1065,6 +1162,8 @@ interface CoopSession {
   rewardsGranted: boolean;
   exiting: boolean;
   submittedOwnersAll: Set<string>;
+  // H-4: 受理済みの turn_result のターン(重複・古い結果の再生を防ぐ)
+  lastResultTurn: number;
 }
 
 let coopSession: CoopSession | null = null;
@@ -1604,7 +1703,8 @@ function coopMyFighters(): any[] {
 
 function coopSetReady(fighters: any[]): void {
   if (!coopSession) return;
-  const snapshots = coopApplySnapshotBudget(fighters.map((f) => coopFighterSnapshot(f, coopSession!.myId)));
+  const capped = fighters.slice(0, coopMaxFightersPerMember(coopSession.format));
+  const snapshots = coopApplySnapshotBudget(capped.map((f) => coopFighterSnapshot(f, coopSession!.myId)));
   coopSession.readyFighters[coopSession.myId] = snapshots;
   coopSend({ kind: 'ready', fighters: snapshots, displayName: coopMyDisplayName() });
   coopRenderLobby();
@@ -1672,7 +1772,7 @@ function coopJoinRoom(code: string): void {
     timer: null, deadline: 0, solo: false, started: false,
     battleFighters: null, bossEnemy: null, minionEnemies: [], displayState: null,
     playing: false, needsRoundStart: false, pendingTurnStart: null, rewardsGranted: false, exiting: false,
-    submittedOwnersAll: new Set(),
+    submittedOwnersAll: new Set(), lastResultTurn: 0,
   };
   coopSession = session;
   const ws = new WebSocket(coopWsUrl(code));
@@ -1699,7 +1799,7 @@ function coopStartSolo(bossKey?: string, format?: 'single' | 'party'): void {
     timer: null, deadline: 0, solo: true, started: false,
     battleFighters: null, bossEnemy: null, minionEnemies: [], displayState: null,
     playing: false, needsRoundStart: false, pendingTurnStart: null, rewardsGranted: false, exiting: false,
-    submittedOwnersAll: new Set(),
+    submittedOwnersAll: new Set(), lastResultTurn: 0,
   };
   coopSession = session;
   const fighters = coopMyFighters();
@@ -1758,12 +1858,24 @@ function coopOnMessage(raw: string): void {
   }
 }
 
+/**
+ * H-4: ホスト権限・所有権チェック。from はサーバーが接続ごとに刻むため信頼できる。
+ * - settings / start / turn_start / turn_result / submitted はホスト発だけ受理する
+ *   (hostId 未確定の間は無視する)。ゲストの turn_result 偽装で報酬を付与させない。
+ * - commands は送信者自身の fighter への行動だけ格納する。
+ * - ready は人数・数値の上限で切り捨て、所有者は送信者に固定する。
+ * - turn_result は現在のターンと整合するものだけ再生する。
+ */
+const COOP_HOST_ONLY_KINDS = new Set(['settings', 'start', 'turn_start', 'turn_result', 'submitted']);
+
 function coopOnRelay(from: string, data: any): void {
   if (!coopSession || !data || typeof data !== 'object') return;
   const s = coopSession;
+  if (typeof from !== 'string' || !from) return;
+  if (COOP_HOST_ONLY_KINDS.has(data.kind) && (!s.hostId || from !== s.hostId)) return;
   switch (data.kind) {
     case 'hello':
-      s.displayNames[from] = String(data.displayName || from);
+      s.displayNames[from] = String(data.displayName || from).slice(0, 64);
       if (coopIsHost()) coopBroadcastSettings();
       if (!s.started) coopRenderLobby();
       break;
@@ -1772,23 +1884,35 @@ function coopOnRelay(from: string, data: any): void {
         const nextFormat = data.format === 'single' ? 'single' : 'party';
         const formatChanged = s.format !== nextFormat;
         s.format = nextFormat;
-        s.difficulty = String(data.difficulty || 'easy');
+        s.difficulty = String(data.difficulty || 'easy').slice(0, 32);
         if (formatChanged && !s.started) coopClearMyReady();
         if (!s.started) coopRenderLobby();
       }
       break;
-    case 'ready':
-      s.readyFighters[from] = Array.isArray(data.fighters) ? data.fighters : [];
-      if (data.displayName) s.displayNames[from] = String(data.displayName);
+    case 'ready': {
+      if (s.members.length && !s.members.includes(from)) return;
+      s.readyFighters[from] = coopSanitizeReadyFighters(data.fighters, from, s.format);
+      if (data.displayName) s.displayNames[from] = String(data.displayName).slice(0, 64);
       if (!s.started) coopRenderLobby();
       break;
-    case 'start':
+    }
+    case 'start': {
+      if (s.started) return;
+      const state = coopSanitizeStartState(data.state, s.members, s.format);
+      if (!state) return;
       s.started = true;
-      s.state = data.state;
+      s.state = state;
+      s.lastResultTurn = 0;
       coopEnterBattleScreen();
       break;
+    }
     case 'turn_start': {
+      if (!s.started || !s.state) return;
       const nextState = data.state as CoopBattleState;
+      if (!nextState || typeof nextState !== 'object' || !Array.isArray(nextState.fighters)) return;
+      // ターン整合: 現在と同じか、次のターンだけ受け付ける(古い・飛びすぎた状態は捨てる)
+      if (typeof nextState.turn !== 'number' || (nextState.turn !== s.state.turn && nextState.turn !== s.state.turn + 1)) return;
+      if (nextState.fighters.length !== s.state.fighters.length) return;
       s.myCommands = {};
       s.submittedOwnersAll = new Set();
       if (s.playing) {
@@ -1808,8 +1932,16 @@ function coopOnRelay(from: string, data: any): void {
     }
     case 'commands':
       if (coopIsHost() && s.state && data.turn === s.state.turn) {
-        for (const action of data.actions || []) {
-          s.collectedCommands[action.fighter] = { action: action.action, target: action.target };
+        if (s.members.length && !s.members.includes(from)) return;
+        for (const action of Array.isArray(data.actions) ? data.actions : []) {
+          if (!action || typeof action !== 'object') continue;
+          const idx = action.fighter;
+          if (typeof idx !== 'number' || !Number.isInteger(idx)) continue;
+          const fighter = s.state.fighters[idx];
+          // H-4: 他人の fighter への行動は捨てる
+          if (!fighter || fighter.owner !== from) continue;
+          const act = (action.action === 'skill' || action.action === 'guard') ? action.action : 'attack';
+          s.collectedCommands[idx] = { action: act, target: (typeof action.target === 'string') ? action.target.slice(0, 32) : undefined };
         }
         s.submittedOwners.add(from);
         s.submittedOwnersAll.add(from);
@@ -1819,17 +1951,27 @@ function coopOnRelay(from: string, data: any): void {
       }
       break;
     case 'submitted':
-      s.submittedOwnersAll = new Set(Array.isArray(data.owners) ? data.owners.map(String) : []);
+      s.submittedOwnersAll = new Set(
+        (Array.isArray(data.owners) ? data.owners.map(String) : [])
+          .filter((owner: string) => !s.members.length || s.members.includes(owner)),
+      );
       coopUpdateInfoBar();
       break;
     case 'turn_result': {
+      if (!s.started || !s.state || s.state.finished) return;
       const postState = data.state as CoopBattleState;
-      const preState = s.state ? coopCloneState(s.state) : postState;
-      void coopPlayEvents(data.events || [], preState, postState);
+      if (!postState || typeof postState !== 'object' || !Array.isArray(postState.fighters)) return;
+      // ターン整合: 解決後のターンは現在のターン+1。重複・古い結果も捨てる
+      if (postState.turn !== s.state.turn + 1 || postState.turn <= s.lastResultTurn) return;
+      if (postState.bossKey !== s.state.bossKey) return;
+      if (postState.fighters.length !== s.state.fighters.length) return;
+      s.lastResultTurn = postState.turn;
+      const preState = coopCloneState(s.state);
+      void coopPlayEvents(Array.isArray(data.events) ? data.events : [], preState, postState);
       break;
     }
     case 'stamp':
-      coopShowStamp(from, String(data.stamp || ''));
+      coopShowStamp(from, String(data.stamp || '').slice(0, 32));
       break;
   }
 }
@@ -1837,10 +1979,10 @@ function coopOnRelay(from: string, data: any): void {
 function coopHostStartBattle(): void {
   const s = coopSession;
   if (!s) return;
+  // H-4: 開始時も形式×人数の上限で切り捨てる(ready 受信時の検証と二重に効かせる)
   const fighters: CoopFighterState[] = [];
   for (const member of s.members) {
-    const list = s.readyFighters[member] || [];
-    for (const f of list) fighters.push(coopNormalizeSnapshot(f, member));
+    fighters.push(...coopSanitizeReadyFighters(s.readyFighters[member] || [], member, s.format));
   }
   if (!fighters.length) { showToast('参加キャラがいません'); return; }
   s.state = coopInitialState(s.difficulty, fighters);
@@ -1898,6 +2040,7 @@ function coopHostResolve(): void {
   const preState = coopCloneState(s.state);
   const commands: Record<number, { action: string; target?: string }> = { ...s.collectedCommands, ...s.myCommands };
   const events = coopResolveTurn(s.state, commands);
+  s.lastResultTurn = s.state.turn;
   coopSend({ kind: 'turn_result', events, state: s.state });
   void coopPlayEvents(events, preState, s.state);
 }
@@ -2714,7 +2857,7 @@ function coopSetupBattleDisplay(state: CoopBattleState, myId: string, hostId: st
     minionEnemies: [],
     displayState: coopCloneState(state),
     playing: false, needsRoundStart: false, pendingTurnStart: null,
-    rewardsGranted: false, exiting: false, submittedOwnersAll: new Set(),
+    rewardsGranted: false, exiting: false, submittedOwnersAll: new Set(), lastResultTurn: 0,
   };
   (window as any).coopBattleFighters = coopSession.battleFighters;
   (window as any).coopBattleActive = true;
@@ -2731,6 +2874,11 @@ function coopSetupBattleDisplay(state: CoopBattleState, myId: string, hostId: st
   _normalize: coopNormalizeSnapshot,
   _budget: coopApplySnapshotBudget,
   _validateCode: coopValidateRoomCode,
+  _onRelay: coopOnRelay,
+  _onMessage: coopOnMessage,
+  _sanitizeReady: coopSanitizeReadyFighters,
+  _sanitizeStart: coopSanitizeStartState,
+  _maxPerMember: coopMaxFightersPerMember,
   _generateCode: coopGenerateRoomCode,
   _buildBattleFighter: coopBuildBattleFighter,
   _buildBossEnemy: coopBuildBossEnemy,

@@ -2221,7 +2221,7 @@ test('捕獲した個体は戦闘中は保留にし、パーティ/ボックス�
   const cap = cmd.slice(cmd.indexOf('async function executeCapture'), cmd.indexOf('let pendingRecruits'));
   assert.ok(cap.includes('pendingRecruits.push('), '捕獲時に保留へ入れていない');
   assert.ok(!/partyList\.push\(captured\)|boxList\.push\(captured\)/.test(cap), '捕獲した瞬間にパーティ/ボックスへ入れている');
-  const end = ui.slice(ui.indexOf('function endBattle'), ui.indexOf('function endBattle') + 2200);
+  const end = ui.slice(ui.indexOf('function endBattle'), ui.indexOf('function endBattle') + 4000);
   assert.ok(end.includes('flushPendingRecruits()'), 'endBattleで加えていない');
   assert.strictEqual((ui.match(/flushPendingRecruits\(\);/g) || []).length, 2, 'endBattleと戦闘開始の2か所で呼ぶ');
 });

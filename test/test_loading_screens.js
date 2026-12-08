@@ -183,9 +183,11 @@ check('階段に手すり(両側の斜めの板)がある',
   mazeSrc.includes('[-1.15, 1.15].forEach') && mazeSrc.includes('rail.rotation.x = railAngle'));
 check('階段の上に上向きの矢印(青い円錐)がある',
   mazeSrc.includes('ConeGeometry(0.3, 0.6, 4)') && mazeSrc.includes('0x6fd0ff'));
-check('階段の段は全部同じ色で、一番上に青いアクセントの薄い板(踊り場)がある',
+check('階段とゲートが分かれている(段は同色・踊り場は木・ゲートは柱と光る面)',
   mazeSrc.includes('new THREE.BoxGeometry(2.2, h, stepDepth), stepMat')
-  && mazeSrc.includes('new THREE.BoxGeometry(2.2, 0.1, stepDepth), accent'));
+  && mazeSrc.includes('landingMat')
+  && mazeSrc.includes('new THREE.PlaneGeometry(1.8, 2.2)')
+  && !mazeSrc.includes('new THREE.BoxGeometry(2.2, 0.1, stepDepth), accent'));
 check('showGateConfirm は階段のときにローディングを出す',
   mainSrc.includes("if (isStairs && typeof window.showTransitionLoading === 'function')")
   && mainSrc.includes("window.showTransitionLoading('stairs',"));

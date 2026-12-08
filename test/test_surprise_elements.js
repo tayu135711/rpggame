@@ -95,6 +95,7 @@ const THREE = {
   BoxGeometry: function (w, h, d) { return { type: 'BoxGeometry', parameters: { width: w, height: h, depth: d } }; },
   SphereGeometry: function (r) { return { type: 'SphereGeometry', parameters: { radius: r } }; },
   ConeGeometry: function (r, h) { return { type: 'ConeGeometry', parameters: { radius: r, height: h } }; },
+  PlaneGeometry: function (w, h) { return { type: 'PlaneGeometry', parameters: { width: w, height: h } }; },
   MeshStandardMaterial: StubMaterial,
   MeshBasicMaterial: StubMaterial,
 };

@@ -759,6 +759,22 @@ html, body {
     rgba(0,0,0,0.78) 75%
   );
 }
+/* 追跡イベント中、画面の端が赤く脈打つ(2026/12/08 追加) */
+#chase-vignette {
+  position: fixed;
+  inset: 0;
+  display: none;
+  pointer-events: none;
+  background: radial-gradient(circle at center,
+    rgba(120,0,20,0) 55%,
+    rgba(150,0,25,0.35) 100%
+  );
+  animation: chase-vignette-pulse 1.1s ease-in-out infinite;
+}
+@keyframes chase-vignette-pulse {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 1; }
+}
 #stage11-danger-vignette {
   position: fixed;
   inset: 0;
@@ -7978,6 +7994,21 @@ body:has(#battle-overlay[style*="flex"]) #toast {
     radial-gradient(ellipse at 78% 12%, rgba(255,240,190,.45), transparent 34%),
     linear-gradient(180deg, var(--c-blue-300) 0%, var(--c-blue-500) 40%, var(--c-blue-700) 74%, var(--c-blue-900) 100%);
 }
+/* 2026/12/08 追加: 階段ロード画面の景色。階段(木の段)とゲート(柱+梁+光る面)を分けて描く */
+.scene-transition-stairs, .scene-transition-gate { display: none; }
+#scene-transition-screen[data-scene="stairs"] .scene-transition-stairs {
+  display: block; position: absolute; right: 9%; bottom: 15%; width: 132px; height: 72px;
+  background: linear-gradient(180deg, rgb(138,98,66), rgb(93,63,42));
+  clip-path: polygon(0 100%, 0 78%, 22% 78%, 22% 56%, 44% 56%, 44% 34%, 66% 34%, 66% 12%, 88% 12%, 88% 0, 100% 0, 100% 100%);
+}
+#scene-transition-screen[data-scene="stairs"] .scene-transition-gate {
+  display: block; position: absolute; right: calc(9% - 4px); bottom: calc(15% + 72px); width: 62px; height: 78px;
+  border: 7px solid rgb(74,48,40); border-bottom: none; box-sizing: border-box;
+  background: linear-gradient(180deg, rgba(111,208,255,.6), rgba(63,160,200,.28));
+}
+#scene-transition-screen[data-scene="stairs"] .scene-transition-gate::before {
+  content: ''; position: absolute; left: -11px; right: -11px; top: -13px; height: 10px; background: rgb(74,48,40);
+}
 #scene-transition-screen[data-scene="fall"] {
   background:
     radial-gradient(ellipse at 50% 8%, rgba(255,240,190,.3), transparent 40%),
@@ -9543,9 +9574,9 @@ body:has(#battle-overlay[style*="flex"]) #toast {
 #dialogue-name { font-size: calc(13px * var(--gfx-text-scale, 1)); }
 
 /* =========================================================
-   電波人間風ステータス画面モーダル (#denpa-status-modal)
+   ステータス詳細モーダル (#denpa-status-modal)
    (レベルアップ時およびステータス確認画面の刷新)
-   画像1を忠実に再現: 深みのあるブルー、光のオーラ、耐性グリッド、
+   深みのあるブルーのパネルと光のオーラでキャラを見せる、
    プレイヤーが「つぎへ」を押すまで確実に確認できる設計
 ========================================================= */
 #denpa-status-modal {
@@ -9584,7 +9615,7 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   overflow: hidden;
 }
 
-/* 左側ステータスパネル (画像1のクラシック青ウィンドウ) */
+/* 左側ステータスパネル (青いウィンドウ) */
 .denpa-status-left {
   display: flex;
   flex-direction: column;
@@ -9681,48 +9712,6 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   border-bottom: 1px dashed rgba(80, 130, 230, 0.25);
 }
 
-/* 属性耐性グリッド (画像1の下部 火 水 闇 ...) */
-.denpa-resist-box {
-  background: rgba(3, 10, 36, 0.7);
-  border: 1px solid rgba(100, 160, 255, 0.35);
-  border-radius: 8px;
-  padding: 6px 8px;
-  margin-top: 4px;
-}
-.denpa-resist-title {
-  font-size: var(--fs-xs);
-  color: var(--c-blue-300);
-  font-weight: 800;
-  margin-bottom: 4px;
-  text-align: center;
-  letter-spacing: 0.08em;
-}
-.denpa-resist-grid {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 3px;
-  font-size: var(--fs-xs);
-  text-align: center;
-}
-.denpa-resist-item {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 2px 0;
-  background: rgba(255, 255, 255, 0.05);
-  border-radius: 4px;
-}
-.denpa-resist-name {
-  font-weight: 800;
-  font-size: var(--fs-xs);
-}
-.denpa-resist-val {
-  font-weight: 900;
-  font-size: var(--fs-xs);
-}
-.denpa-resist-val.pos { color: var(--c-green-200); }
-.denpa-resist-val.neg { color: var(--c-red-500); }
-.denpa-resist-val.zero { color: var(--c-blue-500); }
 
 /* 鮮度ステータスカード */
 .denpa-status-freshness-box {
@@ -9899,8 +9888,8 @@ body:has(#battle-overlay[style*="flex"]) #toast {
 }
 
 /* =========================================================
-   電波人間風ボックス＆パーティ選択画面 (3×5グリッド・スクロール不要)
-   画像2を忠実に再現:
+   ボックス＆パーティ選択画面 (3×5グリッド・スクロール不要)
+   角丸タイルのグリッドで一覧できる形:
    - 3行 × 5列 = 15体の角丸グリーン枠アイコングリッド
    - 右下にパーティ編成中チェックマーク（✔）
    - 右上にハートマーク（♥）
@@ -9984,7 +9973,7 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   color: var(--white);
 }
 
-/* 3×5 グリッドコンテナ (画像2の完全再現) */
+/* 3×5 グリッドコンテナ */
 .denpa-grid-wrapper {
   position: relative;
   display: flex;
@@ -10047,7 +10036,7 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   box-sizing: border-box;
 }
 
-/* 個別アイコンスロット (画像2の各角丸緑アイコン) */
+/* 個別アイコンスロット (角丸の緑タイル) */
 .denpa-slot {
   position: relative;
   width: 100%;
@@ -10080,7 +10069,7 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   transform: none;
 }
 
-/* 選択中フォーカス枠 (画像2の太いネオンオレンジ/黄色枠) */
+/* 選択中フォーカス枠 (太いオレンジ枠) */
 .denpa-slot.selected {
   border-color: var(--c-orange-400);
   box-shadow: 0 0 14px var(--c-amber-400), inset 0 0 8px var(--c-lime-100), 0 0 0 2px var(--white);
@@ -10164,7 +10153,7 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   pointer-events: none;
 }
 
-/* 右上ハートマーク (画像2の紫/ピンクハート) */
+/* 右上ハートマーク (紫のハート) */
 .denpa-slot-heart {
   position: absolute;
   top: 2px;
@@ -10176,7 +10165,7 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   pointer-events: none;
 }
 
-/* 右下チェックマーク (画像2のパーティ編成中赤/ピンクチェック✔) */
+/* 右下チェックマーク (パーティ編成中の赤チェック) */
 .denpa-slot-check {
   position: absolute;
   bottom: 2px;
@@ -10966,7 +10955,7 @@ body:has(#battle-overlay[style*="flex"]) #toast {
 }
 
 /* =========================================================
-   電波人間風 コンパクト装備変更画面
+   コンパクト装備変更画面
 ========================================================= */
 .denpa-equip-view {
   display: flex;
@@ -13865,9 +13854,11 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
 #battle-nutrition-feedback .plan-extra { color: var(--white); font-size: var(--fs-xs); }
 
 /* ボタン: 特殊必殺技は大きな赤、ふつう総攻撃は小さな灰黒。どちらも平行四辺形 */
-#battle-nutrition-feedback .nutrition-allout-wrap { gap: 3px; margin: 8px 0 0; }
-#battle-nutrition-feedback .nutrition-all-out-trigger,
-#battle-nutrition-feedback .normal-all-out-trigger {
+.nutrition-allout-wrap { gap: 3px; margin: 8px 0 0; }
+/* 2026/12/08: PC(横画面・高さ521px以上)では総攻撃ボタンをコマンド列の下へ移す(JS側で移動) */
+#battle-actions .nutrition-allout-wrap { grid-column: 1 / -1; margin-top: 2px; }
+.nutrition-allout-wrap .nutrition-all-out-trigger,
+.nutrition-allout-wrap .normal-all-out-trigger {
   position: relative;
   display: flex;
   flex-direction: column;
@@ -13883,16 +13874,16 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   letter-spacing: 0;
   clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
 }
-#battle-nutrition-feedback .nutrition-all-out-trigger:not(.is-unavailable),
-#battle-nutrition-feedback .nutrition-all-out-trigger.is-combo:not(.is-unavailable) { background: var(--red); box-shadow: none; }
-#battle-nutrition-feedback .nutrition-all-out-trigger.is-weak-hit:not(.is-unavailable) { box-shadow: inset 0 -4px 0 var(--c-amber-200); }
+.nutrition-allout-wrap .nutrition-all-out-trigger:not(.is-unavailable),
+.nutrition-allout-wrap .nutrition-all-out-trigger.is-combo:not(.is-unavailable) { background: var(--red); box-shadow: none; }
+.nutrition-allout-wrap .nutrition-all-out-trigger.is-weak-hit:not(.is-unavailable) { box-shadow: inset 0 -4px 0 var(--c-amber-200); }
 /* 2026/12/07: ホバー時の赤 (--c-red-500) は白文字で約3.3:1だったため、少しだけ明るい赤に留める */
-#battle-nutrition-feedback .nutrition-all-out-trigger:not(.is-unavailable):hover { background: rgb(208, 58, 46); }
-#battle-nutrition-feedback .nutrition-all-out-trigger:not(.is-unavailable):active { transform: translateY(2px); }
+.nutrition-allout-wrap .nutrition-all-out-trigger:not(.is-unavailable):hover { background: rgb(208, 58, 46); }
+.nutrition-allout-wrap .nutrition-all-out-trigger:not(.is-unavailable):active { transform: translateY(2px); }
 /* 2026/12/07: 白文字が地の明るさに左右されないよう、半透明の白から濃い灰黒の単色へ */
-#battle-nutrition-feedback .normal-all-out-trigger:not(.is-unavailable) { background: rgb(84, 72, 64); }
-#battle-nutrition-feedback .normal-all-out-trigger:not(.is-unavailable):hover { background: rgb(102, 88, 78); }
-#battle-nutrition-feedback .btn-cap {
+.nutrition-allout-wrap .normal-all-out-trigger:not(.is-unavailable) { background: rgb(84, 72, 64); }
+.nutrition-allout-wrap .normal-all-out-trigger:not(.is-unavailable):hover { background: rgb(102, 88, 78); }
+.nutrition-allout-wrap .btn-cap {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -13901,18 +13892,18 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   line-height: 1.3;
 }
 /* 絵文字のかわりに、CSSで描いた小さな星 */
-#battle-nutrition-feedback .nutrition-all-out-trigger .btn-cap::before {
+.nutrition-allout-wrap .nutrition-all-out-trigger .btn-cap::before {
   content: '';
   width: 12px;
   aspect-ratio: 1;
   background: var(--white);
   clip-path: polygon(50% 0, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%);
 }
-#battle-nutrition-feedback .btn-main { font-size: var(--fs-lg); line-height: 1.15; text-align: center; overflow-wrap: anywhere; }
-#battle-nutrition-feedback .normal-all-out-trigger .btn-main { font-size: var(--fs-md); }
-#battle-nutrition-feedback .btn-main.is-long { font-size: var(--fs-sm); }
-#battle-nutrition-feedback .btn-main.is-xlong { font-size: var(--fs-xs); letter-spacing: 0; }
-#battle-nutrition-feedback .btn-weak {
+.nutrition-allout-wrap .btn-main { font-size: var(--fs-lg); line-height: 1.15; text-align: center; overflow-wrap: anywhere; }
+.nutrition-allout-wrap .normal-all-out-trigger .btn-main { font-size: var(--fs-md); }
+.nutrition-allout-wrap .btn-main.is-long { font-size: var(--fs-sm); }
+.nutrition-allout-wrap .btn-main.is-xlong { font-size: var(--fs-xs); letter-spacing: 0; }
+.nutrition-allout-wrap .btn-weak {
   order: -1;
   margin-bottom: 1px;
   padding: 0 8px;
@@ -13936,9 +13927,9 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
    #battle-nutrition-feedback 本体は操作を邪魔しないよう pointer-events:none だが、この値は子に継承される。
    押せるようにしてあったのは栄養スロットだけで、「特殊必殺技」「ふつう総攻撃」ボタンはクリックが素通りし、
    下の戦闘画面タップ(=通常こうげき)が発動していた。ボタンにも pointer-events:auto を明示する。 */
-#battle-nutrition-feedback .nutrition-allout-wrap,
-#battle-nutrition-feedback .nutrition-all-out-trigger,
-#battle-nutrition-feedback .normal-all-out-trigger {
+.nutrition-allout-wrap,
+.nutrition-allout-wrap .nutrition-all-out-trigger,
+.nutrition-allout-wrap .normal-all-out-trigger {
   pointer-events: auto;
 }
 
@@ -14233,7 +14224,7 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   /* 2026/12/08 修正(実機指摘): 5人編成だと114px固定×5が収まらず2行に折り返し、
      下部バーが伸びて行動順や敵HPバーに被っていた。カードは残り幅を分け合う形にして
      常に1行に収める(上限140pxでPCの見た目は従来どおり) */
-  body #ally-hp-list { flex-wrap: nowrap; }
+  body #ally-hp-list { flex-wrap: nowrap; align-items: stretch; }
   body .ally-card { flex: 1 1 0; min-width: 0; width: auto; max-width: 140px; }
   /* 2026/12/04 修正(バグ): 108px のままだと本文列が約46pxしかなく、HP行の固定分
      (ラベル+余白+数値の最小幅 約64px)だけで溢れて HP/MPバーが 0px に潰れ、
@@ -14271,6 +14262,11 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   body .hp-num, body .ap-val { min-width: 20px; font-size: 12px; line-height: 1.1; }
   body .hpbar-outer.small, body .ap-bar-outer { height: 8px; }
   body .status-badge { font-size: 12px; line-height: 1.15; padding: 0 3px; }
+  /* 2026/12/08 追加: バッジは2列に並べてカードの高さを抑える(ラベルはJS側で2文字に短縮) */
+  body .ally-card > .status-badges { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 2px; }
+  body .ally-card > .status-badges .status-badge { justify-content: center; white-space: nowrap; padding: 0 1px; min-width: 0; overflow: hidden; gap: 2px; }
+  body .ally-card > .status-badges .status-badge-icon { flex: none; }
+  body .ally-card > .status-badges .status-badge-turns { margin-left: 0; }
 }
 
 /* 2026/11/27: 縦画面の細い幅(360px前後)で、行動順の一覧が右の「胃袋の栄養」パネルの左端に少し被っていた。

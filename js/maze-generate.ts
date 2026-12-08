@@ -86,6 +86,53 @@ interface MazeGenerateOptions {
 /* ---------------------------------------------------------
    迷路生成 (ルーム＆コリドー + 再帰バックトラッカー)
 --------------------------------------------------------- */
+/**
+ * 迷路の壁を考慮した最短経路(BFS)。開始マスから目標マスまでの
+ * マス列(開始マスを含まない)を返す。届かない場合は空配列。
+ * 追跡イベント(2026/12/08 追加)の敵が迷路を抜けて追ってくるために使う。
+ */
+function mazeFindPath(grid: MazeCell[][] | null, sr: number, sc: number, tr: number, tc: number): Array<{ r: number; c: number }> {
+  if (!grid || !grid[sr] || !grid[sr][sc] || !grid[tr] || !grid[tr][tc]) return [];
+  if (sr === tr && sc === tc) return [];
+  const rows = grid.length;
+  const cols = grid[0] ? grid[0].length : 0;
+  const prev = new Map<string, string>();
+  const seen = new Set<string>([`${sr},${sc}`]);
+  const queue: Array<{ r: number; c: number }> = [{ r: sr, c: sc }];
+  const dirs: MazeDirection[] = [
+    { name: 'N', dr: -1, dc: 0, opp: 'S' },
+    { name: 'S', dr: 1, dc: 0, opp: 'N' },
+    { name: 'E', dr: 0, dc: 1, opp: 'W' },
+    { name: 'W', dr: 0, dc: -1, opp: 'E' },
+  ];
+  while (queue.length) {
+    const cur = queue.shift()!;
+    if (cur.r === tr && cur.c === tc) break;
+    const cell = grid[cur.r]![cur.c]!;
+    for (const d of dirs) {
+      if (cell.walls[d.name]) continue;
+      const nr = cur.r + d.dr;
+      const nc = cur.c + d.dc;
+      if (nr < 0 || nr >= rows || nc < 0 || nc >= cols) continue;
+      const key = `${nr},${nc}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      prev.set(key, `${cur.r},${cur.c}`);
+      queue.push({ r: nr, c: nc });
+    }
+  }
+  if (!seen.has(`${tr},${tc}`)) return [];
+  const path: Array<{ r: number; c: number }> = [];
+  let key = `${tr},${tc}`;
+  while (key !== `${sr},${sc}`) {
+    const [r, c] = key.split(',').map(Number);
+    path.unshift({ r: r!, c: c! });
+    key = prev.get(key)!;
+  }
+  return path;
+}
+window.mazeFindPath = mazeFindPath;
+
 function generateMaze(cols: number, rows: number, opts: MazeGenerateOptions = {}): MazeCell[][] {
   const grid: MazeCell[][] = [];
   for (let r = 0; r < rows; r++) {
@@ -3922,7 +3969,6 @@ function buildStairsGate(): any {
   const gate = new THREE.Group();
   const stone = new THREE.MeshStandardMaterial({ color: 0x4a3028, flatShading: true });
   const stepMat = new THREE.MeshStandardMaterial({ color: 0x6b4a35, flatShading: true });
-  const accent = new THREE.MeshStandardMaterial({ color: 0x3fa0c8, emissive: 0x102a3a, emissiveIntensity: 0.2, flatShading: true });
   // 段: 5段、手前が低く奥が高い。1段の高さ0.5・奥行き0.4。
   const stepCount = 5;
   const stepDepth = 0.4;
@@ -3934,12 +3980,32 @@ function buildStairsGate(): any {
     step.castShadow = true;
     gate.add(step);
   }
-  // 踊り場の目印: 最上段の天面に乗せる薄い青い板。段そのものは青くしない
-  // (段を丸ごと青くすると、青い面が階段に重なって見えるため)。
-  const landing = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.1, stepDepth), accent);
-  landing.position.set(0, stepHeight * stepCount + 0.05, 0.8 - (stepCount - 1) * stepDepth);
+  // 踊り場(2026/12/08 変更): 階段とゲートを分ける。最上段の奥に木の踊り場を
+  // 延ばし、その先に独立したゲート(柱+梁+光る面)を置く。青はゲート側だけ。
+  const landingMat = new THREE.MeshStandardMaterial({ color: 0x7a563c, flatShading: true });
+  const landing = new THREE.Mesh(new THREE.BoxGeometry(2.2, stepHeight * stepCount, 0.5), landingMat);
+  landing.position.set(0, (stepHeight * stepCount) / 2, -1.25);
   landing.castShadow = true;
   gate.add(landing);
+  // ゲート: 踊り場の奥に立つ門。柱2本+梁+光る面で、階段とは別の物として見せる
+  const gateZ = -1.6;
+  const gateBaseY = stepHeight * stepCount; // 2.5
+  [-1.0, 1.0].forEach(x => {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.22, 2.2, 0.22), stone);
+    post.position.set(x, gateBaseY + 1.1, gateZ);
+    post.castShadow = true;
+    gate.add(post);
+  });
+  const lintel = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.28, 0.26), stone);
+  lintel.position.set(0, gateBaseY + 2.35, gateZ);
+  lintel.castShadow = true;
+  gate.add(lintel);
+  const portal = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.8, 2.2),
+    new THREE.MeshBasicMaterial({ color: 0x6fd0ff, transparent: true, opacity: 0.35, side: THREE.DoubleSide }),
+  );
+  portal.position.set(0, gateBaseY + 1.1, gateZ);
+  gate.add(portal);
   // 手すり: 両側に斜めの板(手前が低く奥が高い)。角度は段の鼻先の線と同じ
   // (1段目上面0.5→5段目上面2.5、奥行き2.0で上がり幅2.0なので45°)。
   const railRise = stepHeight * (stepCount - 1); // 2.0
@@ -3963,12 +4029,12 @@ function buildStairsGate(): any {
     postBack.castShadow = true;
     gate.add(postBack);
   });
-  // 上向きの矢印(青く光る円錐): 階段の上に浮かぶ目印。門の丸い看板の代わり。
+  // 上向きの矢印(青く光る円錐): ゲートの上に浮かぶ目印。門の丸い看板の代わり。
   const arrow = new THREE.Mesh(
     new THREE.ConeGeometry(0.3, 0.6, 4),
     new THREE.MeshBasicMaterial({ color: 0x6fd0ff }),
   );
-  arrow.position.set(0, 3.2, -0.8);
+  arrow.position.set(0, gateBaseY + 3.0, gateZ);
   arrow.rotation.y = Math.PI / 4;
   gate.add(arrow);
   return gate;

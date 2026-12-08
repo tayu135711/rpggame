@@ -903,7 +903,34 @@ function updateNutritionBattleUI(): void {
   // 2026/12/04 追加(段階1・案2): パネルを作り直したので、総攻撃の誘導実習中なら
   // ボタンの状態(ふつうの総攻撃を押せなくする等)を付け直す。
   if (typeof window.applyAllOutPracticeGuide === 'function') window.applyAllOutPracticeGuide();
+  placeNutritionAllOutWrap();
 }
+
+/**
+ * 総攻撃ボタンの置き場所(2026/12/08 追加)。
+ * PC(横画面・高さ521px以上)ではコマンド列の下に置く。スマホ横持ちでは
+ * 従来どおり胃袋パネルの中に置く。画面サイズが変わったら置き直す。
+ */
+function placeNutritionAllOutWrap(): void {
+  const wrap = document.querySelector('.nutrition-allout-wrap') as HTMLElement | null;
+  const panel = document.getElementById('battle-nutrition-feedback');
+  const actions = document.getElementById('battle-actions');
+  if (!wrap || !panel || !actions) return;
+  const pcWide = window.matchMedia('(orientation: landscape) and (min-height: 521px)').matches;
+  if (pcWide) {
+    if (wrap.parentElement !== actions) actions.appendChild(wrap);
+  } else if (wrap.parentElement !== panel) {
+    const note = panel.querySelector('.battle-nutrition-next');
+    if (note) panel.insertBefore(wrap, note);
+    else panel.appendChild(wrap);
+  }
+}
+window.placeNutritionAllOutWrap = placeNutritionAllOutWrap;
+let nutritionAllOutResizeTimer: number | null = null;
+window.addEventListener('resize', () => {
+  if (nutritionAllOutResizeTimer !== null) window.clearTimeout(nutritionAllOutResizeTimer);
+  nutritionAllOutResizeTimer = window.setTimeout(placeNutritionAllOutWrap, 150);
+});
 
 function escapeNutritionNoteText(value: string): string {
   return value.replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch] || ch));

@@ -15,7 +15,7 @@ const checks = [
   ['通常総攻撃のキューが専用実行関数を呼ぶ', /special\s*\?\s*executeAllOutAttack\(fightersToAct, true, planSnapshot\)\s*:\s*executeNormalAllOutAttack\(fightersToAct\)/.test(commands)],
   ['胃袋パネルも通常総攻撃の専用キューを呼ぶ', /window\.queueNormalAllOut\(\)/.test(stomach)],
   ['Kenney調理器具3種を通常総攻撃へ登録している', assets.every((name) => effects.includes(name))],
-  ['胃袋パネルの総攻撃ボタンはクリックを受け取れる(pointer-events:auto)', /#battle-nutrition-feedback \.nutrition-all-out-trigger,[\s\S]*?#battle-nutrition-feedback \.normal-all-out-trigger\s*\{[^}]*pointer-events:\s*auto/.test(css)],
+  ['胃袋パネルの総攻撃ボタンはクリックを受け取れる(pointer-events:auto)', /\.nutrition-allout-wrap \.nutrition-all-out-trigger,[\s\S]*?\.nutrition-allout-wrap \.normal-all-out-trigger\s*\{[^}]*pointer-events:\s*auto/.test(css)],
   ['戦闘画面タップの通常こうげきは胃袋パネル上では発動しない', /target\.closest\('[^']*#battle-nutrition-feedback'\)/.test(battleUi)],
   ['胃袋パネル本体はタップを受け止める(pointer-events:auto)', /#battle-nutrition-feedback\s*\{[^}]*pointer-events:\s*auto/.test(css)],
   ['Kenney素材が実際に配置されている', assets.every((name) => fs.existsSync(path.join(root, 'images', 'models', 'battle', name)))],

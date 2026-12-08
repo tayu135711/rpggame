@@ -373,6 +373,39 @@ function startBattleTutorialPractice(): void {
   showBattleTutorialStep();
 }
 
+let battleTutorialCursorTimer: number | null = null;
+
+/**
+ * 実習カーソルの置き直し(2026/12/08 追加)。
+ * 「とくぎ」「アイテム」を押すとパネルが開き、次のステップの対象ボタンが
+ * パネルの下に隠れる。隠れている間は枠と指を消し、パネルが閉じたら出し直す。
+ * パネルの開閉経路が多いため、実習中だけ短い間隔で見直す形にした。
+ */
+function refreshBattleTutorialCursor(): void {
+  if (!battleTutorialPracticeActive) return;
+  const step = BATTLE_TUTORIAL_STEPS[battleTutorialStepIndex];
+  if (!step) return;
+  const target = document.querySelector(step.selector) as HTMLElement | null;
+  const cursor = document.getElementById('takeo-tutorial-cursor');
+  const ring = document.getElementById('takeo-tutorial-ring');
+  if (!target) return;
+  // とくぎ/アイテムのパネルが開いている間は枠を隠す。
+  // 画面サイズによってはパネルが次のボタンを覆い、覆わない場合でも
+  // 「まずパネルを閉じる」のが正しい次の一手になるため、開いている間は出さない。
+  const covered = [skillPanel, itemPanel].some((panel) => !!panel && panel.style.display === 'flex');
+  if (covered) {
+    if (cursor) cursor.classList.remove('active');
+    if (ring) ring.classList.remove('active');
+    return;
+  }
+  if (typeof window.updateTakeoTutorialCursor === 'function') {
+    window.updateTakeoTutorialCursor({
+      tutorialTarget: step.selector, tutorialCursorLabel: step.label,
+      tutorialMode: 'press', tutorialProgress: `${battleTutorialStepIndex + 1}/${BATTLE_TUTORIAL_STEPS.length}`,
+    });
+  }
+}
+
 /** 現在のステップに応じてヒント表示・カーソル・ボタン有効/無効を更新する。 */
 function showBattleTutorialStep(): void {
   const step = BATTLE_TUTORIAL_STEPS[battleTutorialStepIndex];
@@ -386,11 +419,9 @@ function showBattleTutorialStep(): void {
   setActionButtons(false);
   const targetBtn = document.querySelector(step.selector) as HTMLButtonElement | null;
   if (targetBtn) targetBtn.disabled = false;
-  if (typeof window.updateTakeoTutorialCursor === 'function') {
-    window.updateTakeoTutorialCursor({
-      tutorialTarget: step.selector, tutorialCursorLabel: step.label,
-      tutorialMode: 'press', tutorialProgress: `${battleTutorialStepIndex + 1}/${BATTLE_TUTORIAL_STEPS.length}`,
-    });
+  refreshBattleTutorialCursor();
+  if (battleTutorialCursorTimer === null) {
+    battleTutorialCursorTimer = window.setInterval(refreshBattleTutorialCursor, 300);
   }
 }
 
@@ -419,6 +450,10 @@ function advanceBattleTutorialStep(selector: string): boolean {
 function finishBattleTutorialPractice(): void {
   if (!battleTutorialPracticeActive) return;
   battleTutorialPracticeActive = false;
+  if (battleTutorialCursorTimer !== null) {
+    window.clearInterval(battleTutorialCursorTimer);
+    battleTutorialCursorTimer = null;
+  }
   const hint = document.getElementById('battle-tutorial-hint');
   if (hint) hint.style.display = 'none';
   if (typeof window.hideTakeoTutorialCursor === 'function') window.hideTakeoTutorialCursor();
@@ -629,7 +664,14 @@ function updateCommandUI(): void {
  * Fighter(味方)・BattleEnemy(敵)のどちらも同名フィールドで持っているため同じ関数で扱える。
  * @param compact trueだと敵ターゲット行など横幅が狭い場所向けに、ラベルのみ(ターン数は title属性のみ)にする
  */
-function getStatusBadgesHtml(entity: Fighter | BattleEnemy | null | undefined, compact?: boolean): string {
+// 2026/12/08 追加(実機指摘): スマホ横持ちの味方カードは幅が狭く、バッジが1つずつ
+// 縦に積まれて下部バーが高くなっていた。狭い画面では2文字の短いラベルにして2列に並べる
+const STATUS_BADGE_SHORT_LABELS: Record<string, string> = {
+  '攻撃力↑': '攻↑', '攻撃力↓': '攻↓', '防御力↑': '防↑', '防御力↓': '防↓',
+  '会心↑': '会↑', 'ぼうぎょ中': '防御', 'うごけない': '停止', '挑発中': '挑発',
+  'こんらん': '混乱', 'おこり': '怒り', 'にらまれ': '睨み', 'きぜつ': '気絶',
+};
+function getStatusBadgesHtml(entity: Fighter | BattleEnemy | null | undefined, compact?: boolean, shortLabels?: boolean): string {
   if (!entity) return '';
   const e: any = entity;
   const badges: { label: string; description: string; turns: number | null; colorVar: string; icon: string }[] = [];
@@ -691,7 +733,7 @@ function getStatusBadgesHtml(entity: Fighter | BattleEnemy | null | undefined, c
   return `<div class="status-badges${compact ? ' compact' : ''}">` +
     badges.map(b =>
       `<span class="status-badge" tabindex="0" style="--badge-color:var(${b.colorVar});" title="${escapeHtml(b.description)}${b.turns != null ? `・のこり${b.turns}ターン` : ''}" aria-label="${escapeHtml(b.description)}${b.turns != null ? `・のこり${b.turns}ターン` : ''}" data-status-detail="${escapeHtml(b.description)}${b.turns != null ? `・のこり${b.turns}ターン` : ''}">` +
-        `<span class="status-badge-icon" aria-hidden="true">${b.icon}</span>${escapeHtml(b.label)}${(!compact && b.turns != null) ? `<span class="status-badge-turns">${b.turns}</span>` : ''}` +
+        `<span class="status-badge-icon" aria-hidden="true">${b.icon}</span>${escapeHtml(shortLabels ? (STATUS_BADGE_SHORT_LABELS[b.label] || b.label) : b.label)}${(!compact && b.turns != null) ? `<span class="status-badge-turns">${b.turns}</span>` : ''}` +
       `</span>`
     ).join('') +
     `</div>`;
@@ -883,7 +925,8 @@ function updateAllyHpList(): void {
     // 2026/12/04 修正(バグ): 状態バッジは本文列(.ally-card-body)の中ではなく、カード全幅の
     // 下段行として出す。本文列は横向き時で約46pxしかなく、バッジ(約93px)が収まらず
     // overflow:hidden で右と下が切れていた。置き場所はテンプレート側(カード直下)で指定。
-    const statusBadges = getStatusBadgesHtml(f);
+    const shortBadgeLabels = typeof window !== 'undefined' && window.innerWidth > window.innerHeight && window.innerHeight <= 520;
+    const statusBadges = getStatusBadgesHtml(f, false, shortBadgeLabels);
     // 2026/09/13 追加: 「ボスのカードの見た目だけ豪華にしたい(味方の時も)」との要望で、
     // 仲間になったボス(typeRef.bodySlamを持つ種族)のカードにも金縁+光彩フレームを付ける
     const bossAllyCls = (f.typeRef && ((f.typeRef as any).bodySlam || (f.typeRef as any).captureRarityTier)) ? ' tier-boss-frame' : '';
@@ -2072,6 +2115,10 @@ function endBattle(): void {
   // 2026/09 追加: ボス撃破スローモーション等が万一残っていた場合の保険。
   if (typeof window.resetBattleTimeScale === 'function') window.resetBattleTimeScale();
   battleTutorialPracticeActive = false;
+  if (battleTutorialCursorTimer !== null) {
+    window.clearInterval(battleTutorialCursorTimer);
+    battleTutorialCursorTimer = null;
+  }
   closeConfirmDialog('retire');
   const battleTutorialHint = document.getElementById('battle-tutorial-hint');
   if (battleTutorialHint) battleTutorialHint.style.display = 'none';

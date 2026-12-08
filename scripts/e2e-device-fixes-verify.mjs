@@ -520,7 +520,8 @@ async function measureCards(page, vpName) {
   check(`${vpName}: 味方カードが5枚ある`, m.cards.length === 5, `count=${m.cards.length}`);
   if (m.cards.length) {
     const tops = m.cards.map((c) => Math.round(c.rect.y));
-    check(`${vpName}: カードが1行に並ぶ(折り返しなし)`, Math.max(...tops) - Math.min(...tops) <= 2, `tops=${tops.join(',')}`);
+    // 行動中のカードは translateY(-4px) で少し浮く仕様なので、その分は許容する
+    check(`${vpName}: カードが1行に並ぶ(折り返しなし)`, Math.max(...tops) - Math.min(...tops) <= 8, `tops=${tops.join(',')}`);
     const badgeOut = [];
     m.cards.forEach((c, i) => c.badges.forEach((b) => {
       if (b.rect.x < c.rect.x - 1 || b.rect.right > c.rect.right + 1 || b.rect.y < c.rect.y - 1 || b.rect.bottom > c.rect.bottom + 1) badgeOut.push(`${i}:${b.text}`);
@@ -616,6 +617,161 @@ async function startBossBattle(page, stageNo) {
     await endBattle(page).catch(() => {});
   }
 
+  // チュートリアルの枠: UI変更後も対象ボタンに枠が合っているか(スマホ横持ち)
+  await page.setViewportSize({ width: 844, height: 390 }).catch(() => {});
+  try {
+    await startBossBattle(page, 9);
+    await evT(page, () => { if (typeof window.startBattleTutorialPractice === 'function') window.startBattleTutorialPractice(); });
+    await sleep(900);
+    const ringCheck = async (selector) => evT(page, (sel) => {
+      const ring = document.getElementById('takeo-tutorial-ring');
+      const target = document.querySelector(sel);
+      if (!ring || !target) return { sel, ok: false, why: 'missing' };
+      const rr = ring.getBoundingClientRect(); const tr = target.getBoundingClientRect();
+      const contains = rr.left <= tr.left + 1 && rr.top <= tr.top + 1 && rr.right >= tr.right - 1 && rr.bottom >= tr.bottom - 1;
+      const tight = (tr.left - rr.left) <= 8 && (tr.top - rr.top) <= 8;
+      return { sel, ok: contains && tight && ring.classList.contains('active'), ring: { x: Math.round(rr.x), y: Math.round(rr.y), w: Math.round(rr.width), h: Math.round(rr.height) }, target: { x: Math.round(tr.x), y: Math.round(tr.y), w: Math.round(tr.width), h: Math.round(tr.height) } };
+    }, selector);
+    const step1 = await ringCheck('#btn-normal-atk');
+    check('チュートリアル: 実習の枠が「こうげき」に合う', step1.ok === true, JSON.stringify(step1));
+    await page.screenshot({ path: path.join(OUT, 'tutorial-ring.png') }).catch(() => {});
+    // 実クリックで進める: こうげき → とくぎ(パネルが開く間は枠が消える) → とじる → アイテム → ぼうぎょ
+    const ringActive = () => evT(page, () => {
+      const ring = document.getElementById('takeo-tutorial-ring');
+      return !!(ring && ring.classList.contains('active'));
+    });
+    const waitRingOn = async (sel, timeoutMs = 60000) => {
+      const t0 = Date.now();
+      for (;;) {
+        const r = await ringCheck(sel).catch(() => ({ ok: false }));
+        if (r.ok) return r;
+        if (Date.now() - t0 > timeoutMs) return r;
+        await sleep(500);
+      }
+    };
+    await page.click('#btn-normal-atk').catch(() => {});
+    await sleep(800);
+    await page.click('.enemy-target-chip').catch(() => {}); // 対象選択が出たら敵を選んで進める
+    const step2 = await waitRingOn('#btn-skill');
+    check('チュートリアル: 枠が「とくぎ」に移る', step2.ok === true, JSON.stringify(step2));
+    await page.click('#btn-skill').catch(() => {});
+    await sleep(1200);
+    const panelOpen = await evT(page, () => {
+      const p = document.getElementById('skill-panel');
+      return !!(p && p.style.display === 'flex');
+    });
+    check('チュートリアル: とくぎパネルが開く', panelOpen === true, '');
+    check('チュートリアル: パネルが開いている間は枠が消える', (await ringActive()) === false, '');
+    await page.screenshot({ path: path.join(OUT, 'tutorial-skill-panel.png') }).catch(() => {});
+    await page.click('#btn-skill-close').catch(() => {});
+    const step3 = await waitRingOn('#btn-item');
+    check('チュートリアル: とじたら枠が「アイテム」に出る', step3.ok === true, JSON.stringify(step3));
+    await page.click('#btn-item').catch(() => {});
+    await sleep(1200);
+    check('チュートリアル: アイテムパネル中も枠が消える', (await ringActive()) === false, '');
+    await page.click('#btn-item-close').catch(() => {});
+    const step4 = await waitRingOn('#btn-defend');
+    check('チュートリアル: 枠が「ぼうぎょ」に出る', step4.ok === true, JSON.stringify(step4));
+    await page.click('#btn-defend').catch(() => {});
+    await sleep(1500);
+    const finished = await evT(page, () => {
+      const hint = document.getElementById('battle-tutorial-hint');
+      return !!(hint && hint.style.display === 'none');
+    });
+    check('チュートリアル: 実習が完了する', finished === true, '');
+  } catch (e) {
+    check('チュートリアル: 枠の確認', false, String(e.message || e).slice(0, 300));
+  }
+  await endBattle(page).catch(() => {});
+
+  // 総攻撃ボタンの置き場所: PCはコマンドの下、スマホは胃袋パネルの中
+  try {
+    await page.setViewportSize({ width: 1280, height: 720 }).catch(() => {});
+    await startBossBattle(page, 9);
+    await evT(page, () => { if (typeof window.updateNutritionBattleUI === 'function') window.updateNutritionBattleUI(); });
+    await sleep(1200);
+    const pcPlace = await evT(page, () => {
+      const wrap = document.querySelector('.nutrition-allout-wrap');
+      const actions = document.getElementById('battle-actions');
+      const run = document.getElementById('btn-run');
+      const panel = document.getElementById('battle-nutrition-feedback');
+      if (!wrap || !actions) return { ok: false, why: 'missing' };
+      const wr = wrap.getBoundingClientRect(); const rr = run ? run.getBoundingClientRect() : null;
+      const pr = panel ? panel.getBoundingClientRect() : null;
+      const overlapPanel = pr ? (wr.left < pr.right && wr.right > pr.left && wr.top < pr.bottom && wr.bottom > pr.top) : false;
+      return {
+        ok: wrap.parentElement === actions && wr.bottom <= window.innerHeight && !overlapPanel,
+        parent: wrap.parentElement ? wrap.parentElement.id : '',
+        wrap: { x: Math.round(wr.x), y: Math.round(wr.y), w: Math.round(wr.width), h: Math.round(wr.height) },
+        runBottom: rr ? Math.round(rr.bottom) : null, overlapPanel,
+      };
+    });
+    check('総攻撃: PCではコマンド列の下にある', pcPlace.ok === true, JSON.stringify(pcPlace));
+    await page.screenshot({ path: path.join(OUT, 'allout-pc.png') }).catch(() => {});
+    await page.setViewportSize({ width: 844, height: 390 }).catch(() => {});
+    await sleep(800);
+    const phonePlace = await evT(page, () => {
+      const wrap = document.querySelector('.nutrition-allout-wrap');
+      return wrap && wrap.parentElement ? wrap.parentElement.id : '';
+    });
+    check('総攻撃: スマホでは胃袋パネルの中にある', phonePlace === 'battle-nutrition-feedback', String(phonePlace));
+  } catch (e) {
+    check('総攻撃: 置き場所の確認', false, String(e.message || e).slice(0, 300));
+  }
+  await endBattle(page).catch(() => {});
+
+  // 階段とゲートの分離: 3Dモデルとロード画面
+  try {
+    await page.setViewportSize({ width: 1280, height: 720 }).catch(() => {});
+    const gateInfo = await evT(page, () => {
+      if (typeof window.buildStairsGate !== 'function') return { ok: false, why: 'no builder' };
+      const g = window.buildStairsGate();
+      const parts = [];
+      g.traverse((c) => {
+        if (!c.geometry) return;
+        const p = c.geometry.parameters || {};
+        const hex = c.material && c.material.color ? c.material.color.getHex() : -1;
+        parts.push({ type: c.geometry.type, w: p.width, h: p.height, d: p.depth, x: c.position.x, y: c.position.y, z: c.position.z, hex });
+      });
+      const portal = parts.find((p) => p.type === 'PlaneGeometry');
+      const landing = parts.find((p) => p.type === 'BoxGeometry' && Math.abs(p.z + 1.25) < 0.01 && p.h === 2.5);
+      const gatePosts = parts.filter((p) => p.type === 'BoxGeometry' && Math.abs(p.z + 1.6) < 0.01 && p.h === 2.2);
+      const bluePlate = parts.some((p) => p.hex === 0x3fa0c8);
+      const steps = parts.filter((p) => p.type === 'BoxGeometry' && p.w === 2.2 && p.d === 0.4);
+      return { ok: !!portal && !!landing && gatePosts.length === 2 && !bluePlate && steps.length === 5, portal: !!portal, landing: !!landing, gatePosts: gatePosts.length, bluePlate, steps: steps.length };
+    });
+    check('階段: 段・踊り場・ゲートが分かれている', gateInfo.ok === true, JSON.stringify(gateInfo));
+    await evT(page, () => { reloadCurrentStage(1); });
+    await sleep(2500);
+    await evT(page, () => {
+      const g = window.buildStairsGate();
+      const p = window.player;
+      g.position.set(p.position.x, 0, p.position.z - 7);
+      window.scene.add(g);
+      window.__stairsProbe = g;
+    });
+    await sleep(1500);
+    await page.screenshot({ path: path.join(OUT, 'stairs-gate.png') }).catch(() => {});
+    await evT(page, () => { if (window.__stairsProbe) { window.scene.remove(window.__stairsProbe); window.__stairsProbe = null; } });
+    await evT(page, () => { if (typeof window.showTransitionLoading === 'function') window.showTransitionLoading('stairs'); });
+    await sleep(1200);
+    const loadArt = await evT(page, () => {
+      const st = document.querySelector('.scene-transition-stairs');
+      const gt = document.querySelector('.scene-transition-gate');
+      if (!st || !gt) return { ok: false, why: 'missing' };
+      const sr = st.getBoundingClientRect(); const gr = gt.getBoundingClientRect();
+      const visible = getComputedStyle(st).display !== 'none' && getComputedStyle(gt).display !== 'none';
+      const gateAbove = gr.bottom <= sr.top + 4;
+      return { ok: visible && gateAbove, visible, gateAbove, stairs: { y: Math.round(sr.y), h: Math.round(sr.height) }, gate: { y: Math.round(gr.y), h: Math.round(gr.height) } };
+    });
+    check('ロード画面: 階段とゲートが分かれて描かれる', loadArt.ok === true, JSON.stringify(loadArt));
+    await page.screenshot({ path: path.join(OUT, 'loading-stairs.png') }).catch(() => {});
+    await evT(page, () => { if (typeof window.hideTransitionLoading === 'function') window.hideTransitionLoading(); });
+    await sleep(800);
+  } catch (e) {
+    check('階段とゲートの分離', false, String(e.message || e).slice(0, 300));
+  }
+
   // 海の戦闘: カビ船員3種(新種)で戦闘が組めるか
   await page.setViewportSize({ width: 1280, height: 720 }).catch(() => {});
   try {
@@ -657,7 +813,7 @@ async function startBossBattle(page, stageNo) {
     await evT(page, () => {
       const type = ENEMY_TYPES[54];
       const hp = Math.max(100, type.baseHp || 100);
-      const boss = { type, hp, maxHp: hp, alive: true, isBoss: true, mesh: null, atkDebuffMult: 1, atkDebuffTurns: 0, bound: false };
+      const boss = { type, hp, maxHp: hp, alive: true, isBoss: true, mesh: null, atkDebuffMult: 1, atkDebuffTurns: 0, bound: false, enemyTypeIdx: 54 };
       if (typeof closeIslandOverlay === 'function') closeIslandOverlay();
       startBattle(boss);
     });
@@ -674,16 +830,19 @@ async function startBossBattle(page, stageNo) {
       await sleep(400);
     }
     await evT(page, () => {
+      window.__p2Status = [];
+      window.__battleStatusSink = (msg) => { window.__p2Status.push(String(msg)); };
       const e = battleState.enemies[0];
+      if (typeof e.enemyTypeIdx !== 'number') e.enemyTypeIdx = 54;
       e.hp = 0; e.alive = true;
       window.maybeTriggerBossPhase2(e);
     });
-    await sleep(2500);
+    await sleep(3500);
     const p2 = await evT(page, () => {
       const e = battleState.enemies[0];
-      const log = document.getElementById('battle-log')?.textContent || '';
+      const status = (window.__p2Status || []).join(' / ');
       const banner = document.getElementById('battle-result-display')?.textContent || '';
-      return { isPhase2: !!e.isPhase2, hp: e.hp, maxHp: e.maxHp, logHas: log.includes('完全な すがた'), banner: banner.slice(0, 60), name: e.type.name };
+      return { isPhase2: !!e.isPhase2, hp: e.hp, maxHp: e.maxHp, logHas: status.includes('完全な すがた'), banner: banner.slice(0, 60), name: e.type.name };
     });
     check('最終ボス: 第二形態が発動する', p2.isPhase2 === true, JSON.stringify(p2));
     check('最終ボス: 完全体のログが出る', p2.logHas === true, `banner=${p2.banner}`);

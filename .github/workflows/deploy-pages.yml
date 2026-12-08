@@ -1,25 +1,22 @@
-name: Deploy to GitHub Pages
+name: Build and publish to kuutabi repo
 
 # main ブランチに push されるたびに実行される。
-# GitHub Desktop でいつも通り commit → push するだけで、
-# npm run build の結果(dist/)が自動で Pages に公開される。
+# テストとビルドを通したら、dist/ だけを公開リポジトリ tayu135711/kuutabi へ
+# 送り、そちらの GitHub Pages で公開する(ソース側は Private 運用)。
 on:
   push:
     branches: [main]
-  # Settings > Pages > Actions タブから手動実行したい場合用
   workflow_dispatch:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
-  group: pages
+  group: publish-kuutabi
   cancel-in-progress: true
 
 jobs:
-  build:
+  build-and-publish:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -39,18 +36,14 @@ jobs:
       - name: Build
         run: npm run build
 
-      - name: Upload dist as Pages artifact
-        uses: actions/upload-pages-artifact@v3
+      - name: Publish dist to kuutabi repo
+        uses: peaceiris/actions-gh-pages@v4
         with:
-          path: dist
-
-  deploy:
-    needs: build
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
+          deploy_key: ${{ secrets.DEPLOY_KEY }}
+          external_repository: tayu135711/kuutabi
+          publish_branch: main
+          publish_dir: ./dist
+          force_orphan: true
+          user_name: kinako
+          user_email: kinako@muse.local
+          commit_message: "publish: ${{ github.sha }}"

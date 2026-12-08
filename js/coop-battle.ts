@@ -179,6 +179,27 @@ interface CoopFighterState {
   defBuffTurns?: number;
   tauntTurns?: number;
   bound?: boolean;
+  // 2026/12/08 追加(協力戦闘統合): 他クライアントで3Dモデルを再現するための見た目情報。
+  // 旧スナップショットには無いので全て任意項目(無ければ既定値で再現する)。
+  isTrainer?: boolean;
+  appearance?: string;
+  gender?: string;
+  form?: string;
+  formColor?: number;
+  skin?: string;
+  evolved?: boolean;
+  spd?: number;
+  drawn?: {
+    primaryElement: string;
+    secondaryElement?: string | null;
+    primaryColor: number;
+    secondaryColor: number;
+    aspect: number;
+    coverage: number;
+    spikeCount: number;
+    imageDataUrl?: string;
+    iconUrl?: string;
+  } | null;
 }
 
 interface CoopBattleState {
@@ -530,23 +551,47 @@ function coopBossAction(state: CoopBattleState, events: CoopEvent[], rand: (lo: 
 // ---- スナップショット ----
 
 function coopResolveSkill(f: any): any {
-  const typeName = (f.typeRef && f.typeRef.name) || f.typeName || f.name;
-  const profiles = (window as any).ALLY_SKILL_PROFILES || {};
-  const elementSkills = (window as any).ELEMENT_SKILLS || {};
-  const skill = (f.typeRef && f.typeRef.skillProfile) || profiles[typeName] || elementSkills[f.element] || elementSkills.fire;
+  // 2026/12/08 変更(協力戦闘統合): 通常戦闘のとくぎパネルと同じ解決
+  // (getFighterSkillInfo)を最優先にする。協力戦闘画面でも同じ技が見え、
+  // ホスト解決と表示が食い違わないため。無い環境では従来の解決に落とす。
+  let skill: any = null;
+  if (typeof (window as any).getFighterSkillInfo === 'function') {
+    try { skill = (window as any).getFighterSkillInfo(f); } catch (err) { skill = null; }
+  }
+  if (!skill) {
+    const typeName = (f.typeRef && f.typeRef.name) || f.typeName || f.name;
+    const profiles = (window as any).ALLY_SKILL_PROFILES || {};
+    const elementSkills = (window as any).ELEMENT_SKILLS || {};
+    skill = (f.typeRef && f.typeRef.skillProfile) || profiles[typeName] || elementSkills[f.element] || elementSkills.fire;
+  }
+  if (!skill) return null;
+  return coopSkillSnapshot(skill);
+}
+
+/** 技の完全情報スナップショット(協力・アリーナ共通)。解決と再生の両方で使う項目を全部持つ */
+function coopSkillSnapshot(skill: any): any {
   if (!skill) return null;
   return {
     name: skill.name, role: skill.role, dmgMult: skill.dmgMult, healPct: skill.healPct,
-    mpCost: skill.mpCost || 0, aoe: !!skill.aoe, target: skill.target, effectElement: skill.effectElement,
+    mpCost: skill.mpCost || 0, aoe: !!skill.aoe, target: skill.target, targetKind: skill.targetKind,
+    effectElement: skill.effectElement,
     atkBuffMult: skill.atkBuffMult, defBuffMult: skill.defBuffMult, selfDefBuffMult: skill.selfDefBuffMult,
     buffTurns: skill.buffTurns, revivePct: skill.revivePct, reviveAll: !!skill.reviveAll,
-    bindTarget: !!skill.bindTarget, atkDebuffMult: skill.atkDebuffMult, critChance: skill.critChance,
-    tauntTurns: skill.tauntTurns,
+    bindTarget: !!skill.bindTarget, atkDebuffMult: skill.atkDebuffMult, debuffTurns: skill.debuffTurns,
+    critChance: skill.critChance, critBuffPct: skill.critBuffPct,
+    tauntTurns: skill.tauntTurns, hitRate: skill.hitRate, motion: skill.motion, desc: skill.desc,
   };
 }
 
-function coopFighterSnapshot(f: any, owner: string): CoopFighterState {
+/**
+ * 協力・アリーナ共通のFighterスナップショット(2026/12/08 追加)。
+ * 数値だけでなく、他クライアントで3Dモデル・技を再現できる見た目情報まで持つ。
+ * 旧形式の読み取りは coopNormalizeSnapshot が吸収する。
+ */
+function buildSharedFighterSnapshot(f: any, owner: string): CoopFighterState {
   const typeName = (f.typeRef && f.typeRef.name) || f.typeName || f.name;
+  const speed = 20 + Math.min(15, Math.floor((f.level || 1) / 6));
+  const visual = (f.isDrawnAlly && f.typeRef && f.typeRef.drawnVisual) ? f.typeRef.drawnVisual : null;
   return {
     owner,
     name: f.name,
@@ -558,10 +603,83 @@ function coopFighterSnapshot(f: any, owner: string): CoopFighterState {
     atk: Math.max(1, Math.round(f.atk || 5)),
     mp: Math.max(0, Math.round(f.maxMp || 0)),
     maxMp: Math.max(0, Math.round(f.maxMp || 0)),
-    speed: 20 + Math.min(15, Math.floor((f.level || 1) / 6)),
+    speed,
+    spd: speed,
     skill: coopResolveSkill(f),
+    isTrainer: !!f.isTrainer,
+    appearance: f.appearance,
+    gender: f.gender,
+    form: f.form,
+    formColor: (typeof f.formColor === 'number') ? f.formColor : undefined,
+    skin: f.skin,
+    evolved: !!f.evolved,
+    drawn: visual ? {
+      primaryElement: visual.primaryElement || f.element || 'fire',
+      secondaryElement: visual.secondaryElement ?? null,
+      primaryColor: (typeof visual.primaryColor === 'number') ? visual.primaryColor : 0xcccccc,
+      secondaryColor: (typeof visual.secondaryColor === 'number') ? visual.secondaryColor : 0x888888,
+      aspect: (typeof visual.aspect === 'number') ? visual.aspect : 1,
+      coverage: (typeof visual.coverage === 'number') ? visual.coverage : 0.5,
+      spikeCount: (typeof visual.spikeCount === 'number') ? visual.spikeCount : 2,
+      imageDataUrl: (typeof visual.imageDataUrl === 'string') ? visual.imageDataUrl : undefined,
+      iconUrl: (typeof visual.iconUrl === 'string') ? visual.iconUrl : undefined,
+    } : null,
   };
 }
+
+function coopFighterSnapshot(f: any, owner: string): CoopFighterState {
+  return buildSharedFighterSnapshot(f, owner);
+}
+
+/**
+ * 受信したスナップショットを正規化する(2026/12/08 追加)。
+ * 旧クライアントの形式(見た目情報なし)でも落ちず、既定値で再現できる形にする。
+ */
+function coopNormalizeSnapshot(raw: any, owner: string): CoopFighterState {
+  const r = (raw && typeof raw === 'object') ? raw : {};
+  const level = Math.max(1, Math.floor(Number(r.level) || 1));
+  const maxHp = Math.max(1, Math.round(Number(r.maxHp) || Number(r.hp) || 1));
+  const maxMp = Math.max(0, Math.round(Number(r.maxMp) || 0));
+  const speed = (typeof r.speed === 'number' && Number.isFinite(r.speed))
+    ? r.speed : 20 + Math.min(15, Math.floor(level / 6));
+  const drawnRaw = (r.drawn && typeof r.drawn === 'object') ? r.drawn : null;
+  return {
+    owner: String(r.owner || owner || ''),
+    name: String(r.name || r.typeName || 'なかま'),
+    typeName: String(r.typeName || r.name || ''),
+    element: String(r.element || 'fire'),
+    level,
+    hp: maxHp,
+    maxHp,
+    atk: Math.max(1, Math.round(Number(r.atk) || 5)),
+    mp: maxMp,
+    maxMp,
+    speed,
+    spd: (typeof r.spd === 'number' && Number.isFinite(r.spd)) ? r.spd : speed,
+    skill: r.skill ? coopSkillSnapshot(r.skill) : null,
+    isTrainer: !!r.isTrainer,
+    appearance: (typeof r.appearance === 'string') ? r.appearance : undefined,
+    gender: (typeof r.gender === 'string') ? r.gender : undefined,
+    form: (typeof r.form === 'string') ? r.form : undefined,
+    formColor: (typeof r.formColor === 'number') ? r.formColor : undefined,
+    skin: (typeof r.skin === 'string') ? r.skin : undefined,
+    evolved: !!r.evolved,
+    drawn: drawnRaw ? {
+      primaryElement: String(drawnRaw.primaryElement || r.element || 'fire'),
+      secondaryElement: (typeof drawnRaw.secondaryElement === 'string') ? drawnRaw.secondaryElement : null,
+      primaryColor: (typeof drawnRaw.primaryColor === 'number') ? drawnRaw.primaryColor : 0xcccccc,
+      secondaryColor: (typeof drawnRaw.secondaryColor === 'number') ? drawnRaw.secondaryColor : 0x888888,
+      aspect: (typeof drawnRaw.aspect === 'number') ? drawnRaw.aspect : 1,
+      coverage: (typeof drawnRaw.coverage === 'number') ? drawnRaw.coverage : 0.5,
+      spikeCount: (typeof drawnRaw.spikeCount === 'number') ? drawnRaw.spikeCount : 2,
+      imageDataUrl: (typeof drawnRaw.imageDataUrl === 'string') ? drawnRaw.imageDataUrl : undefined,
+      iconUrl: (typeof drawnRaw.iconUrl === 'string') ? drawnRaw.iconUrl : undefined,
+    } : null,
+  };
+}
+
+(window as any).buildSharedFighterSnapshot = buildSharedFighterSnapshot;
+(window as any).coopNormalizeSnapshot = coopNormalizeSnapshot;
 
 // ---- 部屋・ロビー・戦闘UI ----
 

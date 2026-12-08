@@ -325,6 +325,14 @@ showToast('通信に失敗しました');
 // ---- アリーナ ----
 
 function onlineFighterSnapshot(f: any): any {
+// 2026/12/08 変更(協力戦闘統合): 協力と共通のスナップショット形に寄せた。
+// 属性・技・速さ・進化・お絵かき見た目まで持つので、相手の再現が正確になる。
+// partyJson は不透明文字列なので後方互換はクライアント側で吸収する
+// (旧形式の相手編成は coopNormalizeSnapshot 相当の既定値で読む)。
+if (typeof (window as any).buildSharedFighterSnapshot === 'function') {
+const snap = (window as any).buildSharedFighterSnapshot(f, '');
+return { ...snap, exp: 0 };
+}
 const typeName = (f.typeRef && f.typeRef.name) || f.typeName || f.name;
 return {
 typeName,

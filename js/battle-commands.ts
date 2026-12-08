@@ -2603,7 +2603,7 @@ function handleEnemyDefeated(e: BattleEnemy): void {
   if (!(e as any).isArenaBattle && typeof (window as any).reportStageTelemetry === 'function') {
     (window as any).reportStageTelemetry('win');
     // 試練のボスはステージのボス撃破に数えない
-    if (e.isBoss && !e.isExBoss) (window as any).reportStageTelemetry('boss_clear');
+    if (e.isBoss && !e.isExBoss && !(e as any).isBossRush) (window as any).reportStageTelemetry('boss_clear');
   }
   // 2026/12/08 変更(音): 声素材は菌王とトレーナーにだけ付ける(ユーザーの指定)。
   // 菌王の敗北は「不覚をとったわい…」＋崩れる音。他のボスに声は付けない
@@ -2625,6 +2625,9 @@ function handleEnemyDefeated(e: BattleEnemy): void {
     window.runTrainerVictory(e);
   } else if (e.isExBoss && typeof window.runExBossVictorySequence === 'function') {
     window.runExBossVictorySequence(false, e.exIdx ?? 0);
+  } else if ((e as any).isBossRush && typeof (window as any).onBossRushVictory === 'function') {
+    // 2026/12/09 追加(ボスラッシュ20連戦): ステージクリア・宝箱・解放はせず、次の戦いへ進む
+    (window as any).onBossRushVictory(e);
   } else if (e.isBoss) {
     runBossVictorySequence(false);
   } else {
@@ -2646,6 +2649,8 @@ async function executeCapture(isInsuranceRetry: boolean = false, lockedTarget: B
   if (!e) return;
   // 2026/12/08 追加(アリーナ作り直しC): アリーナの相手は捕獲できない(UIを経由しない呼び出しからも守る)
   if ((e as any).isArenaBattle) return;
+  // 2026/12/09 追加(ボスラッシュ20連戦): 20連戦のボスは捕獲できない(UI無効化の保険)
+  if ((e as any).isBossRush) return;
   // ステージ1のボスは最初のクリアでは捕獲不可。UIを経由しない呼び出しからも守る。
   if (e.type && (e.type.uncatchable || (currentStageNo === 1 && e.isBoss))) return;
   // 2026/12/04 追加(eb): 光で復活した敵はつかまえられない(分身・召喚と同じ扱い)。

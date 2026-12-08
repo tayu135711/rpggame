@@ -220,7 +220,7 @@ check('関所が閉じている間は「はじめから」を押しても未ロ�
   gateErrors.length === 0, gateErrors.join(' / '));
 const transitionEl = window.document.getElementById('scene-transition-screen');
 check('関所で待つ間は遷移ローディングが出る',
-  !!transitionEl && transitionEl.classList.contains('is-active'),
+  !!transitionEl && (transitionEl.classList.contains('is-active') || transitionEl.classList.contains('is-entering')),
   transitionEl ? `class=${transitionEl.className}` : 'no element');
 
 let lazyLoadError = null;
@@ -241,11 +241,17 @@ window.openAppearanceChooser = () => { chooserCalled = true; };
 gateOpen = true;
 resolveGate();
 
-setTimeout(() => {
-  check('関所が開くと「はじめから」の処理が続行される(見た目選択が呼ばれる)', chooserCalled);
-  check('続行後は遷移ローディングが消える',
-    !!transitionEl && !transitionEl.classList.contains('is-active'),
-    transitionEl ? `class=${transitionEl.className}` : 'no element');
-  console.log(`\n結果: ${passed} passed / ${failed} failed`);
-  process.exit(failed > 0 ? 1 : 0);
-}, 600);
+// ローディングには最低表示時間(2600ms)と消去の後片付け(320ms)があるため、
+// 消えるまでポーリングして待つ(固定600msでは消え終わらない)
+const hideDeadline = Date.now() + 8000;
+const hidePoll = setInterval(() => {
+  const hidden = !!transitionEl && !transitionEl.classList.contains('is-active') && !transitionEl.classList.contains('is-entering');
+  if ((chooserCalled && hidden) || Date.now() > hideDeadline) {
+    clearInterval(hidePoll);
+    check('関所が開くと「はじめから」の処理が続行される(見た目選択が呼ばれる)', chooserCalled);
+    check('続行後は遷移ローディングが消える', hidden,
+      transitionEl ? `class=${transitionEl.className}` : 'no element');
+    console.log(`\n結果: ${passed} passed / ${failed} failed`);
+    process.exit(failed > 0 ? 1 : 0);
+  }
+}, 100);

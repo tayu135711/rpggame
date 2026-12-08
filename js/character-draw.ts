@@ -1258,10 +1258,10 @@ async function finishAiDesignAlly(): Promise<void> {
     playAllyDrawBirthReveal(fighter, () => {
       if (modal) modal.classList.remove('show');
       const outroLines = [
-        { name: 'タケオ', voice: 'takeo_019', text: `おお、「${finalName}」か。AIが考えた一体だな。` },
+        { name: 'タケオ', text: `おお、「${finalName}」か。AIが考えた一体だな。` },
         ...(aiMotif ? [{ name: 'タケオ', text: `モチーフは${aiMotif}ってところか。` }] : []),
         ...(aiPersonality ? [{ name: 'タケオ', text: `性格は「${aiPersonality}」って感じだな。` }] : []),
-        { name: 'タケオ', voice: 'takeo_020', text: 'これでもう一人ぼっちじゃないぞ。しっかり連れて、冒険してこいよ。' },
+        { name: 'タケオ', text: 'これでもう一人ぼっちじゃないぞ。しっかり連れて、冒険してこいよ。' },
       ];
       if (typeof showDialogue === 'function') {
         showDialogue(outroLines, () => { if (complete) complete(); });

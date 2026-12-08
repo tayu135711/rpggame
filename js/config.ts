@@ -2819,12 +2819,15 @@ interface DexMilestone {
   expBonusMult?: number;   // 戦闘で得られる経験値への倍率(複数達成時は積算)
   coinBonusMult?: number;  // 戦闘で得られるコインへの倍率(複数達成時は積算)
 }
+// 2026/12/09 並び替え(案A): 倍率系(けいけんち・コイン)は早いほど残りのプレイ全体に
+// 効くため前倒しし、体感しやすい歩行速度を最初の報酬にした。数値自体は変えていない。
+// 既存セーブは reconcileDexBonuses() が読み込み時に新しい並びへ換算する。
 const DEX_MILESTONES: DexMilestone[] = [
-  { count: 10, label: 'なかま全員の 最大HP +50！',        hpBonus: 50 },
-  { count: 20, label: 'あるく速さが 上がった！',           speedBonusMult: 1.15 },
-  { count: 30, label: 'なかま全員の こうげき力 +8！',       atkBonus: 8 },
-  { count: 40, label: '手に入る けいけんちが 1.2倍に！',    expBonusMult: 1.2 },
-  { count: 50, label: '手に入る コインが 1.3倍に！',        coinBonusMult: 1.3 },
+  { count: 10, label: 'あるく速さが 上がった！',           speedBonusMult: 1.15 },
+  { count: 20, label: '手に入る けいけんちが 1.2倍に！',    expBonusMult: 1.2 },
+  { count: 30, label: 'なかま全員の 最大HP +50！',        hpBonus: 50 },
+  { count: 40, label: '手に入る コインが 1.3倍に！',        coinBonusMult: 1.3 },
+  { count: 50, label: 'なかま全員の こうげき力 +8！',       atkBonus: 8 },
   { count: 60, label: 'なかま全員の 最大HP +80・こうげき +10！', hpBonus: 80, atkBonus: 10 },
 ];
 window.DEX_MILESTONES = DEX_MILESTONES;
@@ -2921,6 +2924,43 @@ function checkDexCompletion(): void {
   if (typeof SFX !== 'undefined' && typeof SFX.victory === 'function') SFX.victory();
   if (typeof window.saveGame === 'function') window.saveGame(false);
 }
+/**
+ * 2026/12/09 追加(マイルストーン並び替えの換算): ボーナス総量を「達成済みの
+ * マイルストーン」から現行テーブルで再計算し、差分だけ仲間のステータスへ反映する。
+ * 並び替え前のセーブでも、もらい損ね・二重取りが起きないようにするための換算で、
+ * テーブルが変わっていなければ差分0で何も起きない。ロード時に一度呼ぶ。
+ */
+function reconcileDexBonuses(): void {
+  let hp = 0, atk = 0, speed = 1, exp = 1, coin = 1;
+  for (const m of DEX_MILESTONES) {
+    if (!dexClaimedMilestones.has(m.count)) continue;
+    if (typeof m.hpBonus === 'number') hp += m.hpBonus;
+    if (typeof m.atkBonus === 'number') atk += m.atkBonus;
+    if (typeof m.speedBonusMult === 'number') speed *= m.speedBonusMult;
+    if (typeof m.expBonusMult === 'number') exp *= m.expBonusMult;
+    if (typeof m.coinBonusMult === 'number') coin *= m.coinBonusMult;
+  }
+  const dHp = hp - dexHpBonus;
+  const dAtk = atk - dexAtkBonus;
+  if (dHp !== 0 || dAtk !== 0) {
+    const allFighters: Fighter[] = [];
+    if (typeof window.getAllFighters === 'function') allFighters.push(...window.getAllFighters());
+    if (Array.isArray(window.box)) allFighters.push(...window.box);
+    allFighters.forEach(f => {
+      if (dHp !== 0) {
+        f.maxHp = Math.max(1, f.maxHp + dHp);
+        if (f.hp > 0) f.hp = Math.min(f.maxHp, Math.max(1, f.hp + dHp));
+      }
+      if (dAtk !== 0) f.atk = Math.max(1, f.atk + dAtk);
+    });
+  }
+  dexHpBonus = hp;
+  dexAtkBonus = atk;
+  dexSpeedBonusMult = speed;
+  dexExpBonusMult = exp;
+  dexCoinBonusMult = coin;
+}
+window.reconcileDexBonuses = reconcileDexBonuses;
 window.checkDexCompletion = checkDexCompletion;
 window.checkDexMilestones = checkDexMilestones;
 

@@ -112,6 +112,9 @@ async function cloudApi(method: string, path: string, body?: any, token?: string
     });
     let parsed: any = null;
     try { parsed = await res.json(); } catch (err) { parsed = null; }
+    if (res.status === 503 && parsed && parsed.errorCode === 'maintenance') {
+      cloudShowMaintenance(String(parsed.message || ''));
+    }
     return { status: res.status, body: parsed };
   } finally {
     if (timer !== null) window.clearTimeout(timer);
@@ -201,6 +204,11 @@ async function cloudSyncNow(force = false): Promise<void> {
       cloudSaveState(cloudState);
       cloudSetStatus('transferred');
       cloudShowTransferredDialog();
+      return;
+    }
+    if (result.status === 503 && code === 'maintenance') {
+      cloudRetryAt = Date.now() + 60_000;
+      cloudSetStatus('stopped');
       return;
     }
     if (result.status === 503 && code === 'cloud_disabled') {
@@ -496,6 +504,11 @@ async function cloudInit(): Promise<void> {
         cloudShowForceUpdate(String(version.body.updateMessage || ''));
         return;
       }
+      if (version.body.maintenanceEnabled === true) {
+        cloudSetStatus('stopped');
+        cloudShowMaintenance(String(version.body.maintenanceMessage || ''));
+        return;
+      }
       if (version.body.cloudSaveEnabled === false) {
         cloudSetStatus('stopped');
         return;
@@ -592,6 +605,34 @@ function cloudShowSetupDialog(isNewPlayer: boolean): void {
     onYes: () => { void cloudBootstrap(); },
     onNo: () => cloudOpenRedeemDialog(),
   });
+}
+
+// メンテナンス画面。サーバーがメンテナンス中の間、ゲームに入れないようにする。
+// 実際の停止はサーバー側（503）でも効くため、この画面は案内と操作ブロックを担う。
+function cloudShowMaintenance(message: string): void {
+  if (document.getElementById('cloud-maintenance-overlay')) return;
+  const overlay = document.createElement('div');
+  overlay.id = 'cloud-maintenance-overlay';
+  overlay.style.cssText = 'position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:rgba(20,16,12,0.92);padding:20px;box-sizing:border-box;';
+  const card = document.createElement('div');
+  card.style.cssText = 'background:#fffdf7;color:#33261a;border-radius:14px;padding:26px 22px;max-width:420px;width:100%;text-align:center;box-shadow:0 10px 30px rgba(0,0,0,0.35);';
+  const title = document.createElement('div');
+  title.textContent = 'メンテナンス中';
+  title.style.cssText = 'font-size:22px;font-weight:bold;margin-bottom:12px;';
+  const text = document.createElement('p');
+  text.textContent = message || 'ただいまメンテナンス中です。しばらくお待ちください。';
+  text.style.cssText = 'font-size:15px;line-height:1.7;margin:0 0 18px;';
+  const note = document.createElement('p');
+  note.textContent = 'セーブデータはそのまま残ります。メンテナンスが終わったら、再読み込みして遊んでください。';
+  note.style.cssText = 'font-size:13px;line-height:1.6;margin:0 0 18px;opacity:0.75;';
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.textContent = '再読み込み';
+  btn.style.cssText = 'font-size:16px;padding:12px 28px;border:none;border-radius:10px;background:#e08a2e;color:#fff;cursor:pointer;min-height:48px;';
+  btn.addEventListener('click', () => window.location.reload());
+  card.append(title, text, note, btn);
+  overlay.append(card);
+  document.body.append(overlay);
 }
 
 function cloudShowForceUpdate(updateMessage: string): void {
@@ -839,6 +880,7 @@ window.CloudSave = {
   syncNow: () => cloudSyncNow(true),
   status: () => cloudStatus,
   wireSettings: cloudWireSettingsButtons,
+  showMaintenance: cloudShowMaintenance,
   renderSettings: cloudRenderSettings,
   // 2026/12/08 追加(フェーズ5): オンライン機能(アリーナ・協力・お知らせ等)から使う
   api: cloudApi,

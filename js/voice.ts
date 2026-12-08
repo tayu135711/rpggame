@@ -341,4 +341,6 @@ window.playTakeoVoice = playTakeoVoice;
 window.stopTakeoVoice = stopTakeoVoice;
 window.preloadTakeoVoices = preloadTakeoVoices;
 window.isTakeoVoiceEnabled = isTakeoVoiceEnabled;
+// 2026/12/08 追加: ボス・トレーナーの声(SFX.voice)もボイス音量設定に連動させる
+window.getVoiceVolume = () => voiceVolume;
 window.setVoiceSettings = setVoiceSettings;

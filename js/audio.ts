@@ -142,7 +142,8 @@ function preloadSeSamples(): void {
 }
 
 /** 実音源を鳴らす。鳴らせたら true、まだ読み込めていなければ false (呼び出し側が合成音へフォールバック) */
-function playSample(name: string, gainScale: number = 0.6, rateJitter: number = 0, delay: number = 0): boolean {
+function playSample(name: string, gainScale: number = 0.6, rateJitter: number = 0, delay: number = 0,
+  opts?: { absoluteGain?: number; onEnded?: () => void }): boolean {
   if (audioMuted) return true; // ミュート時は合成音も鳴らさない
   const ctx = ensureAudioCtx();
   if (!ctx) return false;
@@ -152,8 +153,9 @@ function playSample(name: string, gainScale: number = 0.6, rateJitter: number = 
   src.buffer = buffer;
   if (rateJitter > 0) src.playbackRate.value = 1 + (Math.random() * 2 - 1) * rateJitter;
   const gain = ctx.createGain();
-  gain.gain.value = Math.max(0.0001, gainScale * sfxVolume);
+  gain.gain.value = Math.max(0.0001, opts && typeof opts.absoluteGain === 'number' ? opts.absoluteGain : gainScale * sfxVolume);
   src.connect(gain).connect(ctx.destination);
+  if (opts && opts.onEnded) src.onended = opts.onEnded;
   src.start(ctx.currentTime + delay);
   return true;
 }
@@ -385,7 +387,19 @@ const SFX: Record<string, (...args: any[]) => void> = {
   /** 海図・図鑑を開く紙の音 */
   page()        { if (!playSample('paper', 0.45, 0.03)) { noiseBurst(0.12, 3000, 1500, 'highpass', 0.08); } },
   /** 敵・ボス・トレーナーの声 (2026/12/08 追加、効果音ラボ声素材。nameはSE_SAMPLE_PATHSのv〜) */
-  voice(name: string) { playSample(name, 0.85); },
+  // 2026/12/08 変更: ボス・トレーナーの声もタケオのボイスと同じ仕組みに乗せる。
+  // ボイス設定(オン/オフ・音量)に連動し、再生中はBGMを下げる(ダッキング)。
+  voice(name: string) {
+    const w = window as any;
+    if (typeof w.isTakeoVoiceEnabled === 'function' && !w.isTakeoVoiceEnabled()) return;
+    const vol = typeof w.getVoiceVolume === 'function' ? w.getVoiceVolume() : 0.9;
+    const token = ++voiceDuckToken;
+    const played = playSample(name, 0.85, 0, 0, {
+      absoluteGain: 0.85 * vol,
+      onEnded: () => { if (token === voiceDuckToken) setBgmDucking(false); },
+    });
+    if (played) setBgmDucking(true);
+  },
 
   captureThrow(){ sweep(260, 700, 0.25, 'sine', 0.15); },
   // 2026-12-02 追加(お弁当箱の捕獲演出): 箱がゆれるたびの短い「カタッ」という音。
@@ -592,6 +606,7 @@ function getBgmEl(slot: 1 | 2 = bgmActiveSlot): HTMLAudioElement | null {
 // 実効音量は常にこの係数を掛けた値にし、曲切り替え・音量変更・ミュートの
 // どの経路でもダッキングが外れないようにする。
 let bgmDuckFactor = 1;
+let voiceDuckToken = 0; // ボイスのダッキング世代 (重なった声の後始末用)
 function effectiveBgmVolume(): number {
   return clampAudioVolume(audioMuted ? 0 : bgmVolume * bgmDuckFactor);
 }

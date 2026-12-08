@@ -41,7 +41,7 @@ check('属性技の質感が属性で分かれる', ['glass', 'paper', 'pluck2',
 check('UI決定・取消・禁止の音がある', audio.includes("playSample('confirm'") && audio.includes("playSample('back'") && audio.includes("playSample('denied'"));
 check('禁止音は disabled ボタンの pointerdown で鳴る', audio.includes("addEventListener('pointerdown'") && audio.includes('SFX.denied'));
 check('足音が実音源でランダム再生される', audio.includes("'step' + Math.floor(Math.random() * 10)"));
-check('声素材の再生口がある', audio.includes("voice(name: string) { playSample(name, 0.85); }"));
+check('声素材の再生口がある', audio.includes('voice(name: string) {') && audio.includes('playSample(name, 0.85'));
 const battleUi = read('js/battle-ui.ts');
 const battleFx = read('js/battle-effects.ts');
 const battleCmd = read('js/battle-commands.ts');
@@ -55,6 +55,12 @@ check('トレーナーの声が配線されている',
 check('ボスのためと船長の声が配線されている',
   battleUi.includes("'vDodge'") && battleUi.includes("'vVillain'") &&
   battleCmd.includes("'vLadyDefeat'") && battleCmd.includes("voice('vPirateDefeat')"));
+
+check('ボス・トレーナーの声がボイス設定とダッキングに連動する',
+  audio.includes('isTakeoVoiceEnabled') && audio.includes('getVoiceVolume') &&
+  audio.includes('setBgmDucking(true)') && audio.includes('absoluteGain'));
+check('ボイス音量の取得口がvoice.tsにある',
+  read('js/voice.ts').includes('window.getVoiceVolume'));
 
 console.log(`\n結果: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

@@ -215,6 +215,18 @@ try {
     ['cursor', 'confirm', 'back', 'denied', 'katanaSwing', 'iai', 'punchHeavy1', 'punchLight1', 'shield', 'healMagic', 'vSummon', 'vDefeat', 'shipWhistle', 'eat'].forEach(n => {
       plays[n] = typeof playSample === 'function' ? playSample(n, 0.5) : false;
     });
+    // ボイスのダッキングと設定連動
+    let duckOk = false; let duckDiag = null;
+    try {
+      const buf = G('seSampleBuffers') && G('seSampleBuffers').get('vSummon');
+      window.SFX.voice('vSummon');
+      await sleep(250);
+      const ducked = G('bgmDuckFactor');
+      await sleep(6000);
+      const restored = G('bgmDuckFactor');
+      duckDiag = { ducked, restored, dur: buf ? buf.duration : null, voiceOn: typeof window.isTakeoVoiceEnabled === 'function' ? window.isTakeoVoiceEnabled() : 'n/a' };
+      duckOk = ducked === 0.35 && restored === 1;
+    } catch (e) { duckOk = false; duckDiag = { err: String(e).slice(0, 120) }; }
     // 禁止音: disabledボタンのpointerdownでSFX.deniedが呼ばれるか
     let deniedCalls = 0;
     const origDenied = window.SFX.denied;
@@ -235,7 +247,7 @@ try {
       volOk = playSample('cursor', 0.5) === true;
       eval('sfxVolume = ' + before);
     } catch (e) { volOk = false; }
-    return { loaded, plays, deniedCalls, volOk, probe, diag };
+    return { loaded, plays, deniedCalls, volOk, probe, diag, duckOk, duckDiag };
   }).catch((e) => ({ err: String(e).slice(0, 300) }));
   if (r.err) { const status = await bootInPage(90000); logLine('  [reboot] ' + status); if (status === 'cutscene') await page.mouse.click(480, 300).catch(() => {}); await sleep(1000); }
   }
@@ -243,6 +255,7 @@ try {
   check('主要SEが実音源で鳴る', r.plays && Object.values(r.plays).every(v => v === true), JSON.stringify(r.plays || {}));
   check('disabledボタンで禁止音が鳴る', r.deniedCalls === 1, 'calls=' + r.deniedCalls);
   check('音量0でも例外なく処理できる', r.volOk === true);
+  check('ボイス再生でBGMが下がり、終わると戻る', r.duckOk === true, JSON.stringify(r.duckDiag));
 
 
   fs.writeFileSync(path.join(OUT, 'report.json'), JSON.stringify({ passed, failed }, null, 2));

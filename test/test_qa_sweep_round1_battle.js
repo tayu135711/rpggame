@@ -329,7 +329,7 @@ console.log('\n[12] 二重実行・連打のガード');
   check('逃走率は生の fleeResistance を見てから上限0.95に丸める', /const rawFleeResistance = \(e\.type && typeof e\.type\.fleeResistance === 'number'\) \? e\.type\.fleeResistance : 0\.35;/.test(commandsSrc));
   // 2026/12/08 変更(ユーザー決定): トレーナー戦も逃走不可にする(道中イベント戦・ボス戦と統一)。
   // 2026/12/04 の「任意の再戦コンテンツなので逃走可」は上書きされた。
-  check('トレーナー戦は逃走不可の対象に含める', /isTrainerBattle/.test(sliceBetween(commandsSrc, 'ボスからは絶対に逃げられない', 'turnQueue')));
+  check('トレーナー戦は逃走不可の対象に含める', /isTrainerBattle/.test(sliceBetween(uiSrc, 'function battleFleeBlocked', 'function setActionButtons')));
   // 2026/12/04 追加(判断バッチ): 「もういっかい！」保険の再挑戦では あまい香り を再消費しない
   check('捕獲の保険リトライは専用フラグで呼ばれる', /await executeCapture\(true, e\)/.test(commandsSrc)
     && /async function executeCapture\(isInsuranceRetry: boolean = false, lockedTarget: BattleEnemy \| null = null\)/.test(commandsSrc));

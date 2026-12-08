@@ -121,7 +121,7 @@ console.log('\n[5] 敵の水回復・光復活の表示 (第1周QAで修正)');
     /showDamagePopup\(e\.hp - hpBefore, false, true, 'enemy'\)/.test(core)
     && !/showDamagePopup\(healAmt, false, true, 'enemy'\)/.test(core));
   check('復活対象がいないときは skill を消して、ふつうのこうげきとして扱う',
-    /skill = null;/.test(core) && /let skill = \(\!isAngry/.test(core));
+    /skill = null;/.test(core) && /let skill = \(followUpMult === null && \!isAngry/.test(core));
 }
 
 console.log('\n[6] 戦闘開始時の敵リセット漏れ (第1周QAで修正)');
@@ -206,7 +206,10 @@ console.log('\n[8] 過去の修正の再確認 (dr・ds・dt)');
     && /e\.glareTurns = \(e\.glareTurns \|\| 0\) - 1/.test(bookkeeping));
   check('ためた必殺技は状態異常のチェックより先に使う', (() => {
     const core = sliceBetween(uiSrc, 'async function performEnemyActionCore', 'async function performBossSummonAlly');
-    return core.indexOf('e.ultimateCharged') < core.indexOf('e.stunTurns') && core.indexOf('e.ultimateCharged') < core.indexOf('e.glareTurns');
+    // 2026/12/08 追随: 追撃モードの早期リターンが e.stunTurns を先に参照するため、
+    // 「1回目の行動で、ため必殺技がスタン反動の分岐より先に来る」ことを見る形に変えた。
+    return core.indexOf('if (followUpMult === null && e.ultimateCharged)') < core.indexOf('ひっさつわざの はんどう')
+      && core.indexOf('if (followUpMult === null && e.ultimateCharged)') < core.indexOf('にらまれて うごけない');
   })());
   check('必殺技のクールダウンはターンの開始時に減る', /if \(\(e\.ultimateCooldown \|\| 0\) > 0\) e\.ultimateCooldown = \(e\.ultimateCooldown \|\| 0\) - 1;/.test(uiSrc));
   check('必殺技を使ったらクールダウンが2になる', /e\.ultimateCooldown = 2;/.test(uiSrc));
@@ -312,8 +315,11 @@ console.log('\n[12] 二重実行・連打のガード');
   // 2026/12/04 修正(判断バッチ): 衛兵ボス(isGuardBoss)も逃走不可に統一したため、再度追随。
   // 2026/12/07 修正(ステージ2もち兵隊): fleeableEvent の衛兵ボスだけは逃走できるようになった。
   // 生存中のボス級を fleeBlockers に集め、fleeableEvent でないものが1体でもいれば逃走不可、の形に追随。
-  check('にげるはボスからはできない', /const fleeBlockers: any\[\] = \[\];[\s\S]*?if \(fleeBlockers\.some\(\(en: any\) => !en\.fleeableEvent\)\) \{\s*log\('ボスからは にげられない！'\)/.test(commandsSrc)
-    && /battleState\.enemies\.forEach\(\(en: any\) => \{\s*if \(en && \(en\.isBoss \|\| en\.isGuardBoss\) && en\.hp > 0 && en !== e\) fleeBlockers\.push\(en\);/.test(commandsSrc));
+  // 2026/12/08 変更(逃走不可の戦闘): 判定は battleFleeBlocked(battle-ui.ts)に集約。
+  // ボス・衛兵ボス・トレーナー・イベント戦・アリーナ戦で「にげる」ボタン自体を無効化する。
+  check('にげるはボスからはできない', /\(window as any\)\.battleFleeBlocked\(\)/.test(commandsSrc)
+    && /function battleFleeBlocked\(\): boolean \{[\s\S]*?en\.isBoss \|\| en\.isGuardBoss \|\| en\.isTrainerFighter/.test(uiSrc)
+    && /btnRun\.disabled = !enabled \|\| battleFleeBlocked\(\);/.test(uiSrc));
   // 2026/12/04 追加(判断バッチ): fleeResistance=1(タケオ・ミミック等)は逃走完全耐性。
   // 下限クランプ(最低4%)を適用せず成功率0にすること。通常の敵は従来どおりクランプする。
   check('逃走完全耐性(fleeResistance=1)はクランプせず成功率0', /runChance = \(rawFleeResistance >= 1\)\s*\?\s*0\s*:\s*Math\.max\(0\.04, Math\.min\(0\.88, runChance\)\)/.test(commandsSrc));

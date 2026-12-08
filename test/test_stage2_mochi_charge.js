@@ -67,7 +67,7 @@ check('3体を入口の茶室に配置する', stage2.includes('const guardCells
 check('編成は従来どおり idx6・3体・もち兵隊',
   stage2.includes("spawnEnemy(gx, gz, [6], {") && stage2.includes("displayName: 'もち兵隊'") && stage2.includes('eventGroupSize: 3'));
 check('eventStoryKey は勝利フラグ名', stage2.includes("eventStoryKey: 'defeatedStage2MochiGuard'"));
-check('逃走できるイベント敵として配置', stage2.includes('fleeableEvent: true'));
+check('逃走不可のイベント敵として配置 (2026/12/08 ユーザー決定)', stage2.includes('fleeableEvent: false'));
 check('突進イベントとして配置', stage2.includes('chargeEvent: true'));
 check('旧フラグ名 seenStage2MochiGuardBattle は使わない', !stage2.includes('seenStage2MochiGuardBattle'));
 check('2階入場で突進イベントを予約する', stage2.includes('window.scopedStoryTimeout(() => startStage2MochiChargeEvent(), 400)'));
@@ -120,8 +120,8 @@ check('突進の初期状態は停止', mazeGenerate.includes('chargeToPlayer: f
 
 console.log('--- 逃走と勝利記録 (battle-commands.ts / battle-scene.ts) ---');
 check('編成の全員に fleeableEvent を付ける', battleScene.includes('fleeableEvent: !!(seedEnemy as any).fleeableEvent,'));
-check('逃走判定は fleeableEvent のボス級を許す',
-  battleCommands.includes('const fleeBlockers: any[] = [];') && battleCommands.includes('if (fleeBlockers.some((en: any) => !en.fleeableEvent)) {'));
+check('逃走判定は battleFleeBlocked に集約 (2026/12/08 逃走不可の戦闘)',
+  battleCommands.includes("(window as any).battleFleeBlocked()"));
 check('勝利記録の関数がある', battleCommands.includes('function markEventBattleVictory(e: any): void {'));
 check('撃破勝利で勝利記録を呼ぶ', (battleCommands.match(/markEventBattleVictory\(e\);/g) || []).length >= 2);
 {

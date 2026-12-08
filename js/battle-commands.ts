@@ -3121,25 +3121,14 @@ if (btnRun) {
     // 2026/12/07 追加(ステージ2もち兵隊): fleeableEvent の衛兵ボスは例外で逃走できる。
     // 強制戦闘だが、逃げたら2階へ入り直したときに再びイベントが起きる仕様のため。
     // 生存中のボス級が全員 fleeableEvent のときだけ逃走を許す(本物のボスが混ざれば従来どおり不可)。
-    const fleeBlockers: any[] = [];
-    if (e && (e.isBoss || e.isGuardBoss)) fleeBlockers.push(e);
-    if (battleState && Array.isArray(battleState.enemies)) {
-      battleState.enemies.forEach((en: any) => {
-        if (en && (en.isBoss || en.isGuardBoss) && en.hp > 0 && en !== e) fleeBlockers.push(en);
-      });
-    }
-    // 2026/12/08 追加: アリーナ戦も逃走不可（ボタン無効化の保険）
-    const isArenaFleeBlocked = !!(battleState && Array.isArray(battleState.enemies)
-      && battleState.enemies.some((en: any) => en && en.isArenaBattle && en.hp > 0));
-    if (isArenaFleeBlocked) {
-      log('アリーナ戦からは にげられない！');
-      await wait(1000);
-      if (!battleState) return;
-      nextActor();
-      return;
-    }
-    if (fleeBlockers.some((en: any) => !en.fleeableEvent)) {
-      log('ボスからは にげられない！');
+    // 2026/12/08 変更(逃走不可の戦闘): 判定は battleFleeBlocked に集約した
+    // (ボス・衛兵ボス・トレーナー・イベント戦・アリーナ戦。ボタン自体も無効化済みで、ここは保険)。
+    const fleeBlocked = (typeof (window as any).battleFleeBlocked === 'function')
+      ? (window as any).battleFleeBlocked() : false;
+    if (fleeBlocked) {
+      const isArena = !!(battleState && Array.isArray(battleState.enemies)
+        && battleState.enemies.some((en: any) => en && en.isArenaBattle && en.hp > 0));
+      log(isArena ? 'アリーナ戦からは にげられない！' : 'この戦闘からは にげられない！');
       await wait(1000);
       if (!battleState) return;
       nextActor();

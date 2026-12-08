@@ -669,7 +669,7 @@ function coopRenderLobby(): void {
     body.append(coopP('部屋を作るか、部屋コードで参加してください。1人でも挑戦できます。'));
     const codeInput = document.createElement('input');
     codeInput.type = 'text';
-    codeInput.placeholder = '部屋コード（4文字）';
+    codeInput.placeholder = '部屋コード（6文字）';
     codeInput.maxLength = 8;
     codeInput.style.cssText = 'font-size:16px;padding:8px;text-transform:uppercase;';
     body.append(coopBtn('部屋を作る', () => coopCreateRoom()));
@@ -762,7 +762,7 @@ function coopBroadcastSettings(): void {
 function coopCreateRoom(): void {
   const alphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
   let code = '';
-  for (let i = 0; i < 4; i++) code += alphabet[Math.floor(Math.random() * alphabet.length)];
+  for (let i = 0; i < 6; i++) code += alphabet[Math.floor(Math.random() * alphabet.length)];
   coopJoinRoom(code);
 }
 

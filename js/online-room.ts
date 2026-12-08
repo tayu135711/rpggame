@@ -312,7 +312,7 @@ function pvpRandomNonce(): number {
 }
 
 function pvpGenerateRoomCode(): string {
-  const random = new Uint8Array(4);
+  const random = new Uint8Array(6);
   crypto.getRandomValues(random);
   return Array.from(random, (value) => PVP_CODE_ALPHABET[value % PVP_CODE_ALPHABET.length]).join('');
 }
@@ -1818,10 +1818,10 @@ function pvpConnect(code: string): void {
   });
 }
 
-/** 部屋コードをクリップボードへコピーする (入力欄にある4文字が対象) */
+/** 部屋コードをクリップボードへコピーする (入力欄にあるコードが対象) */
 async function pvpCopyRoomCode(): Promise<void> {
   const code = pvpCodeInput?.value.trim().toUpperCase() || '';
-  if (!/^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4}$/.test(code)) {
+  if (!/^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4,6}$/.test(code)) {
     pvpSetStatus('コピーできる部屋コードがありません。部屋を作るか、コードを入力してください。');
     return;
   }
@@ -1842,8 +1842,8 @@ async function pvpCopyRoomCode(): Promise<void> {
 
 function pvpJoinFromInput(): void {
   const code = pvpCodeInput?.value.trim().toUpperCase() || '';
-  if (!/^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4}$/.test(code)) {
-    pvpSetStatus('部屋コードは英大文字と数字の4文字で入力してください。');
+  if (!/^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4,6}$/.test(code)) {
+    pvpSetStatus('部屋コードは英大文字と数字の6文字で入力してください。');
     return;
   }
   if (pvpCodeInput) pvpCodeInput.value = code;
@@ -1901,7 +1901,7 @@ function initOnlineRoom(): void {
   pvpSkillCloseButton?.addEventListener('click', () => { if (pvpSkillPanelFighter !== null) pvpCloseSkillPanel(); });
   document.getElementById('pvp-close')?.addEventListener('click', pvpClose);
   pvpCodeInput?.addEventListener('input', () => {
-    pvpCodeInput.value = pvpCodeInput.value.toUpperCase().replace(/[^ABCDEFGHJKLMNPQRSTUVWXYZ23456789]/g, '').slice(0, 4);
+    pvpCodeInput.value = pvpCodeInput.value.toUpperCase().replace(/[^ABCDEFGHJKLMNPQRSTUVWXYZ23456789]/g, '').slice(0, 6);
   });
   pvpBgButton?.addEventListener('click', () => {
     if (!pvpBgPanel) return;

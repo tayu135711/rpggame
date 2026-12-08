@@ -1689,6 +1689,21 @@ function pvpAbort(message: string): void {
 }
 
 function pvpHandleMessage(data: string): void {
+  // サーバーからの入室拒否（切断コードが届かない経路があるため先にメッセージで来る）
+  if (data.startsWith('{"type":"rejected"')) {
+    let code = 0;
+    try { code = Number(JSON.parse(data).code) || 0; } catch { /* コード不明でも拒否として扱う */ }
+    pvpClearTimeout();
+    if (pvpSocket) {
+      const socket = pvpSocket;
+      pvpSocket = null;
+      try { socket.close(); } catch { /* noop */ }
+    }
+    pvpSetStatus(code === 1008 ? 'その部屋は満員です。'
+      : code === 1007 ? '部屋コードが正しくありません。'
+      : '部屋に入れませんでした。');
+    return;
+  }
   if (data === 'start') {
     pvpSendHello();
     pvpArmTimeout('相手の情報を待っています…', () => pvpAbort('相手の応答がありません。対戦を中止しました。'));

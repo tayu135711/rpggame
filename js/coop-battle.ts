@@ -805,6 +805,15 @@ function coopOnMessage(raw: string): void {
   let msg: any;
   try { msg = JSON.parse(raw); } catch (err) { return; }
   const s = coopSession;
+  if (msg.type === 'rejected') {
+    // サーバーからの入室拒否（切断コードが届かない経路があるため先にメッセージで来る）
+    const text = msg.code === 1008 ? 'その部屋は満員です。'
+      : msg.code === 1007 ? '部屋コードが正しくありません。'
+      : '部屋に入れませんでした。';
+    coopClose();
+    showToast(text);
+    return;
+  }
   if (msg.type === 'joined') {
     s.myId = msg.you;
     s.hostId = msg.host;
@@ -1325,4 +1334,15 @@ function coopRecruitMini(miniName: string): boolean {
   _telegraph: coopTelegraph,
   _snapshot: coopFighterSnapshot,
   _bosses: COOP_BOSSES,
+  _onMessage: coopOnMessage,
+  _hasSession: () => !!coopSession,
+  _sessionForTest: () => {
+    coopSession = {
+      ws: null, code: 'TEST99', myId: '', hostId: '', members: [],
+      format: 'party', difficulty: 'easy',
+      readyFighters: {}, displayNames: {},
+      state: null, myCommands: {}, collectedCommands: {}, submittedOwners: new Set(),
+      timer: null, deadline: 0, solo: false, started: false,
+    };
+  },
 };

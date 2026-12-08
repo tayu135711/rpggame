@@ -50,6 +50,7 @@ window.PVP_WS_BASE_URL = 'wss://kuutabi-backend.onrender.com';
 
 // モックバックエンド
 const calls = [];
+const claimedPresents = new Set();
 window.fetch = async (url, opts = {}) => {
   const method = opts.method || 'GET';
   const u = String(url);
@@ -57,8 +58,8 @@ window.fetch = async (url, opts = {}) => {
   const json = (status, body) => ({ status, ok: status < 300, json: async () => body, text: async () => JSON.stringify(body) });
   if (u.endsWith('/api/v1/arena/me')) return json(200, { eligible: true, partyRegistered: false, wins: 2, losses: 1 });
   if (u.endsWith('/api/v1/announcements')) return json(200, { announcements: [{ id: 1, title: 'テストお知らせ', body: '本文です', publishedAt: '2026-12-08T00:00:00Z', expiresAt: null }] });
-  if (u.endsWith('/api/v1/presents')) return json(200, { presents: [{ id: 'p1', title: 'テストプレゼント', expiresAt: '2027-01-01T00:00:00Z', claimed: false }] });
-  if (u.includes('/api/v1/presents/p1/claim')) return json(200, { title: 'テストプレゼント', payloadJson: JSON.stringify({ coins: 77, items: [] }) });
+  if (u.endsWith('/api/v1/presents')) return json(200, { presents: [{ id: 'p1', title: 'テストプレゼント', expiresAt: '2027-01-01T00:00:00Z', claimed: claimedPresents.has('p1') }] });
+  if (u.includes('/api/v1/presents/p1/claim')) { claimedPresents.add('p1'); return json(200, { title: 'テストプレゼント', payloadJson: JSON.stringify({ coins: 77, items: [] }) }); }
   if (u.endsWith('/api/v1/arena/party')) return json(200, { registered: true });
   if (u.endsWith('/api/v1/arena/opponent')) return json(200, {
     matchId: 'm-1', opponentId: 'o-1', opponentName: 'ライバル',
@@ -148,30 +149,74 @@ async function waitFor(label, fn, timeoutMs = 15000) {
   check('OnlineHubが公開されている', !!window.OnlineHub);
   check('CoopBattleが公開されている', !!window.CoopBattle);
 
-  // ハブを開く
-  window.OnlineHub.open();
-  window.OnlineHub.open();
+  // 機能別画面: 「オンライン」まとめ画面は作らない
+  check('オンラインハブ画面が無い', !document.getElementById('online-hub-modal'));
+  check('機能別openが公開されている',
+    typeof window.OnlineHub.openAnnouncements === 'function'
+    && typeof window.OnlineHub.openPresents === 'function'
+    && typeof window.OnlineHub.openFeedback === 'function');
+
+  // お知らせ専用画面を開く
+  window.OnlineHub.openAnnouncements();
   await waitFor('お知らせ表示', async () => document.body.textContent.includes('テストお知らせ'));
+  check('お知らせ専用画面が開く', document.getElementById('announcements-modal').hidden === false);
   check('お知らせが表示される', document.body.textContent.includes('本文です'));
+  check('お知らせに日付が出る', document.body.textContent.includes('2026/12/8'));
+  check('未読ドットが出る', !!document.querySelector('#announcements-modal .announce-card.unread .announce-unread-dot'));
+  check('お知らせの見出しにオンラインを使わない',
+    !document.querySelector('#announcements-modal .online-feature-title').textContent.includes('オンライン'));
   const read = JSON.parse(window.localStorage.getItem('kuutabi_announce_read_v1') || '[]');
   check('お知らせが既読になる', read.includes('1'));
-  check('アリーナ戦績が表示される', document.body.textContent.includes('勝ち 2'));
+  document.querySelector('#announcements-modal .online-feature-close-btn').click();
+  check('お知らせ画面を閉じられる', document.getElementById('announcements-modal').hidden === true);
 
-  // プレゼント受け取り
-  const claimBtn = [...document.querySelectorAll('button')].find(b => b.textContent === '受け取る');
+  // プレゼントボックス専用画面を開いて受け取る
+  window.OnlineHub.openPresents();
+  await waitFor('プレゼント表示', async () => document.body.textContent.includes('テストプレゼント'));
+  check('プレゼント専用画面が開く', document.getElementById('presents-modal').hidden === false);
+  const claimBtn = [...document.querySelectorAll('#presents-modal button')].find(b => b.textContent === '受け取る');
   check('プレゼント受け取りボタンがある', !!claimBtn);
   claimBtn.click();
   await waitFor('コイン付与', async () => window.coins === 177);
   check('プレゼントのコインが付与される', window.coins === 177, String(window.coins));
 
-  // アリーナ専用画面を開く(ハブの「アリーナへ」から)
-  const arenaBtn = [...document.querySelectorAll('button')].find(b => b.textContent === 'アリーナへ');
-  check('アリーナ専用画面への入口がある', !!arenaBtn);
+  check('受け取り後は受け取り済み表示になる', document.body.textContent.includes('受け取り済み'));
+  document.querySelector('#presents-modal .online-feature-close-btn').click();
+
+  // ご意見箱専用画面から送信する
+  window.OnlineHub.openFeedback();
+  check('ご意見箱専用画面が開く', document.getElementById('feedback-modal').hidden === false);
+  const feedbackArea = document.querySelector('#feedback-modal .feedback-textarea');
+  feedbackArea.value = 'テストの感想です';
+  feedbackArea.dispatchEvent(new window.Event('input'));
+  [...document.querySelectorAll('#feedback-modal button')].find(b => b.textContent === '送信する').click();
+  await waitFor('ご意見送信', async () => calls.some(c => c.includes('/api/v1/feedback')));
+  check('ご意見が送信される', calls.some(c => c.includes('/api/v1/feedback')));
+  await waitFor('送信結果表示', async () => document.querySelector('#feedback-modal .feedback-result').textContent.includes('送信しました'));
+  check('送信結果が画面に出る', document.querySelector('#feedback-modal .feedback-result').classList.contains('success'));
+  check('送信後に本文が空になる', feedbackArea.value === '');
+  document.querySelector('#feedback-modal .online-feature-close-btn').click();
+
+  // アリーナ専用画面を開く(島メニューのアリーナボタンから)
+  window.OnlineHub.wireMenuButton();
+  const arenaBtn = document.getElementById('btn-open-arena');
+  check('島メニューにアリーナボタンがある', !!arenaBtn);
+  check('島メニューに協力ボス・おたより・ご意見箱ボタンがある',
+    !!document.getElementById('btn-open-coop') && !!document.getElementById('btn-open-announcements')
+    && !!document.getElementById('btn-open-presents') && !!document.getElementById('btn-open-feedback'));
+  check('「オンライン」まとめボタンは無い', !document.getElementById('btn-open-online'));
   arenaBtn.click();
   await waitFor('アリーナ画面', async () => !!document.getElementById('arena-modal') && document.body.textContent.includes('登録編成'));
   check('アリーナ専用画面が開く', document.getElementById('arena-modal').hidden === false);
   check('アリーナ画面の見出しにオンラインを使わない',
     !document.querySelector('#arena-modal .arena-title').textContent.includes('オンライン'));
+  check('アリーナ戦績が表示される', document.body.textContent.includes('勝ち 2'));
+
+  // ランキング: 順位リストと自分の順位表示
+  [...document.querySelectorAll('#arena-modal button')].find(b => b.textContent === 'ランキングを見る').click();
+  await waitFor('ランキング表示', async () => document.body.textContent.includes('ライバル') && document.body.textContent.includes('1位'));
+  check('ランキングが順位リストになる', !!document.querySelector('#arena-modal .arena-ranking-list .arena-ranking-row'));
+  check('自分の順位が分かる(範囲外)', document.body.textContent.includes('あなたの順位は上位1位の外です'));
 
   // アリーナ登録
   const regBtn = [...document.querySelectorAll('#arena-modal button')].find(b => b.textContent === '編成を登録する');
@@ -276,10 +321,10 @@ async function waitFor(label, fn, timeoutMs = 15000) {
     !!document.getElementById('btn-title-presents') && !!document.getElementById('btn-title-feedback'));
   titleAnnounceBtn.click();
   await waitFor('タイトルからお知らせが開く', async () =>
-    !!document.getElementById('online-section-announce'));
-  check('お知らせセクションへ開く', document.getElementById('online-hub-modal').style.display === 'flex');
+    !!document.getElementById('announcements-modal') && document.getElementById('announcements-modal').hidden === false);
+  check('タイトルからお知らせ専用画面が開く', document.getElementById('announcements-modal').hidden === false);
   check('未読バッジが消える', document.getElementById('title-announce-badge').style.display === 'none');
-  document.getElementById('online-hub-modal').style.display = 'none';
+  document.querySelector('#announcements-modal .online-feature-close-btn').click();
 
   // AIデザイン生成
   const aiBtn = document.getElementById('btn-ally-draw-ai');

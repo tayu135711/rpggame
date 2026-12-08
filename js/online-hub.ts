@@ -1,6 +1,7 @@
 /* =========================================================
-online-hub.ts — オンライン機能の入口（フェーズ5）
-アリーナ / 協力ボス / お知らせ / プレゼント / ご意見箱
+online-hub.ts — 機能別画面（フェーズ5 / 2026/12/08 D で画面分離）
+アリーナ専用画面 / お知らせ / プレゼントボックス / ご意見箱。
+「オンライン」まとめ画面は作らない。協力ボスは coop-battle.ts。
 通信は cloud-save.ts の CloudSave.api を使う。
 ========================================================= */
 
@@ -39,206 +40,295 @@ function onlineSaveJsonSet(key: string, set: Set<string>): void {
 try { localStorage.setItem(key, JSON.stringify(Array.from(set)));} catch (err) { /* noop */}
 }
 
-// ---- ハブ画面 ----
+// ---- 機能別画面 (2026/12/08 D: 「オンライン」まとめ画面は作らない) ----
+// お知らせ・プレゼントボックス・ご意見箱は、それぞれ自分の名前と画面を持つ。
+// アリーナは下の専用画面、協力ボスは coop-battle.ts のロビーが担当する。
+// 見出しに「オンライン」は使わない。
 
-let onlineHubEl: HTMLElement | null = null;
+type OnlineFeatureKind = 'announcements' | 'presents' | 'feedback';
 
-function onlineOpenHub(sectionId?: string): void {
+const ONLINE_FEATURE_TITLES: Record<OnlineFeatureKind, string> = {
+announcements: 'お知らせ',
+presents: 'プレゼントボックス',
+feedback: 'ご意見箱',
+};
+
+const onlineFeatureEls: Partial<Record<OnlineFeatureKind, HTMLElement>> = {};
+
+/** クラウドセーブの初期化を始める(タイトルの入口はメニュー表示前でも押せるため)。 */
+function onlineEnsureCloudStarted(): void {
+try {
 const cs = onlineCloud();
-const cloudReady = !!(cs && cs.isReady());
-if (!cloudReady && sectionId !== 'announce') {
-if (!onlineRequireCloud()) return;
+if (cs) {
+if (typeof cs.wireSettings === 'function') cs.wireSettings();
+if (typeof cs.init === 'function') void cs.init();
 }
-if (onlineHubEl) { onlineHubEl.style.display = 'flex'; void onlineRefreshHub().then(() => onlineScrollToSection(sectionId)); return;}
+} catch (err) { /* 初期化の失敗で入口自体は止めない */ }
+}
+
+function onlineFeatureEl2(tag: string, className: string, text?: string): HTMLElement {
+const el = document.createElement(tag);
+el.className = className;
+if (typeof text === 'string') el.textContent = text;
+return el;
+}
+
+function onlineFormatDate(value: any): string {
+if (!value) return '';
+const d = new Date(String(value));
+if (Number.isNaN(d.getTime())) return '';
+return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`;
+}
+
+function onlineEnsureFeatureModal(kind: OnlineFeatureKind): { overlay: HTMLElement; body: HTMLElement } {
+const existing = onlineFeatureEls[kind];
+if (existing) {
+return { overlay: existing, body: document.getElementById(`${kind}-body`) as HTMLElement };
+}
 const overlay = document.createElement('div');
-overlay.className = 'modal-overlay';
-overlay.id = 'online-hub-modal';
-overlay.style.display = 'flex';
+overlay.className = 'modal-overlay online-feature-overlay';
+overlay.id = `${kind}-modal`;
+overlay.hidden = true;
 const box = document.createElement('div');
-box.className = 'modal-box tag-panel';
-box.style.cssText = 'max-width:720px;width:92%;max-height:88vh;overflow-y:auto;';
-const heading = document.createElement('h2');
-heading.textContent = 'オンライン';
-const body = document.createElement('div');
-body.id = 'online-hub-body';
+box.className = 'modal-box tag-panel online-feature-box';
+const header = onlineFeatureEl2('div', 'online-feature-header');
+header.append(onlineFeatureEl2('h2', 'online-feature-title', ONLINE_FEATURE_TITLES[kind]));
 const closeBtn = document.createElement('button');
 closeBtn.type = 'button';
-closeBtn.className = 'btn';
+closeBtn.className = 'btn online-feature-close-btn';
 closeBtn.textContent = 'とじる';
-closeBtn.style.cssText = 'display:block;width:100%;margin-top:12px;';
-closeBtn.addEventListener('click', () => { overlay.style.display = 'none';});
-box.append(heading, body, closeBtn);
+closeBtn.addEventListener('click', () => { overlay.hidden = true; });
+header.append(closeBtn);
+const body = document.createElement('div');
+body.id = `${kind}-body`;
+body.className = 'online-feature-body';
+box.append(header, body);
 overlay.append(box);
 document.body.append(overlay);
-onlineHubEl = overlay;
-void onlineRefreshHub().then(() => onlineScrollToSection(sectionId));
+onlineFeatureEls[kind] = overlay;
+return { overlay, body };
 }
 
-function onlineScrollToSection(sectionId?: string): void {
-if (!sectionId) return;
-const el = document.getElementById('online-section-' + sectionId);
-if (el && typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'start' });
+function onlineShowFeature(kind: OnlineFeatureKind): HTMLElement {
+const { overlay, body } = onlineEnsureFeatureModal(kind);
+overlay.hidden = false;
+return body;
 }
 
-function onlineSection(title: string, id?: string): { section: HTMLElement; body: HTMLElement} {
-const section = document.createElement('section');
-if (id) section.id = 'online-section-' + id;
-section.style.cssText = 'margin:14px 0;padding-top:10px;border-top:1px solid rgba(128,128,128,.35);';
-const h = document.createElement('h3');
-h.textContent = title;
-h.style.cssText = 'margin:0 0 8px;';
-const body = document.createElement('div');
-section.append(h, body);
-return { section, body};
+// ---- お知らせ ----
+
+function onlineOpenAnnouncements(): void {
+onlineEnsureCloudStarted();
+const body = onlineShowFeature('announcements');
+void onlineRenderAnnouncements(body);
 }
 
-function onlineButton(label: string, onClick: () => void): HTMLButtonElement {
-const btn = document.createElement('button');
-btn.type = 'button';
-btn.className = 'btn';
-btn.textContent = label;
-btn.style.cssText = 'margin:4px 6px 4px 0;';
-btn.addEventListener('click', onClick);
-return btn;
-}
-
-function onlineText(text: string): HTMLElement {
-const p = document.createElement('p');
-p.textContent = text;
-p.style.cssText = 'font-size:13px;margin:4px 0;line-height:1.6;';
-return p;
-}
-
-async function onlineRefreshHub(): Promise<void> {
-const body = document.getElementById('online-hub-body');
-if (!body) return;
+async function onlineRenderAnnouncements(body: HTMLElement): Promise<void> {
 body.textContent = '';
-body.append(onlineText('読み込み中…'));
-
-const [arenaMe, announcements, presents] = await Promise.all([
-onlineApi('GET', '/api/v1/arena/me'),
-onlineApi('GET', '/api/v1/announcements'),
-onlineApi('GET', '/api/v1/presents'),
-]);
-
-body.textContent = '';
-
-// アリーナ(専用画面へ。登録・対戦・ランキングはアリーナ画面が持つ)
-const arena = onlineSection('アリーナ', 'arena');
-if (arenaMe.status === 200) {
-const eligible = arenaMe.body.eligible!== false;
-arena.body.append(onlineText(
-eligible
-? `勝ち ${arenaMe.body.wins?? 0} ／ 負け ${arenaMe.body.losses?? 0}${(arenaMe.body.registered || arenaMe.body.partyRegistered)? '（編成登録済み）': '（編成未登録）'}`
-: '今のセーブは検証を通っていないため、アリーナに参加できません。',
-));
-arena.body.append(onlineButton('アリーナへ', () => {
-if (onlineHubEl) onlineHubEl.style.display = 'none';
-onlineOpenArena();
-}));
-} else {
-arena.body.append(onlineText(arenaMe.status === 401
-? 'クラウドセーブを始めると使えます（設定から）。'
-: 'アリーナの情報を取得できませんでした。'));
+body.append(onlineFeatureEl2('p', 'online-feature-lead', '運営からのお知らせです。'));
+const list = onlineFeatureEl2('div', 'announce-list');
+list.append(onlineFeatureEl2('p', 'online-feature-p', '読み込み中…'));
+body.append(list);
+const result = await onlineApi('GET', '/api/v1/announcements');
+const items = result.body && Array.isArray(result.body.announcements) ? result.body.announcements : null;
+list.textContent = '';
+if (result.status !== 200 || !items) {
+list.append(onlineFeatureEl2('p', 'online-feature-p', 'お知らせを取得できませんでした。'));
+return;
 }
-body.append(arena.section);
-
-// 協力ボス
-const coop = onlineSection('協力ボスバトル', 'coop');
-coop.body.append(onlineText('2〜4人で協力してボスに挑みます。1人でも挑戦できます。'));
-coop.body.append(onlineButton('協力ボスへ', () => {
-const cb = (window as any).CoopBattle;
-if (cb) { if (onlineHubEl) onlineHubEl.style.display = 'none'; cb.openLobby();}
-}));
-body.append(coop.section);
-
-// お知らせ
-const news = onlineSection('お知らせ', 'announce');
-const announcementItems = announcements.body && Array.isArray(announcements.body.announcements) ? announcements.body.announcements : null;
-if (announcements.status === 200 && announcementItems) {
+if (items.length === 0) list.append(onlineFeatureEl2('p', 'online-feature-p', 'お知らせはありません。'));
 const read = onlineLoadJsonSet(ONLINE_READ_KEY);
-if (announcementItems.length === 0) news.body.append(onlineText('お知らせはありません。'));
-for (const item of announcementItems) {
+for (const item of items) {
 const id = String(item.id);
-const title = document.createElement('p');
-title.style.cssText = 'font-weight:bold;margin:8px 0 2px;';
-title.textContent = `${read.has(id)? '': ''}${item.title || ''}`;
-const text = onlineText(String(item.body || ''));
-news.body.append(title, text);
+const unread = !read.has(id);
+const card = onlineFeatureEl2('article', `announce-card${unread ? ' unread' : ''}`);
+const head = onlineFeatureEl2('div', 'announce-head');
+if (unread) {
+const dot = onlineFeatureEl2('span', 'announce-unread-dot');
+dot.setAttribute('aria-label', '未読');
+head.append(dot);
+}
+head.append(onlineFeatureEl2('span', 'announce-title', String(item.title || '')));
+const dateText = onlineFormatDate(item.publishedAt);
+if (dateText) head.append(onlineFeatureEl2('span', 'announce-date', dateText));
+card.append(head);
+card.append(onlineFeatureEl2('p', 'announce-body', String(item.body || '')));
+list.append(card);
 read.add(id);
 }
 onlineSaveJsonSet(ONLINE_READ_KEY, read);
 onlineUpdateBadges(false);
-} else {
-news.body.append(onlineText('お知らせを取得できませんでした。'));
 }
-body.append(news.section);
 
-// プレゼント
-const present = onlineSection('プレゼントボックス', 'presents');
+// ---- プレゼントボックス ----
+
+function onlineOpenPresents(): void {
+onlineEnsureCloudStarted();
+if (!onlineRequireCloud()) return;
+const body = onlineShowFeature('presents');
+void onlineRenderPresents(body);
+}
+
+async function onlineRenderPresents(body: HTMLElement): Promise<void> {
+body.textContent = '';
+body.append(onlineFeatureEl2('p', 'online-feature-lead', '受け取れるプレゼントの一覧です。'));
+const list = onlineFeatureEl2('div', 'present-list');
+list.append(onlineFeatureEl2('p', 'online-feature-p', '読み込み中…'));
+body.append(list);
 onlineProcessPendingPresentGrants();
-const presentItems = presents.body && Array.isArray(presents.body.presents) ? presents.body.presents : null;
-if (presents.status === 200 && presentItems) {
-if (presentItems.length === 0) present.body.append(onlineText('プレゼントはありません。'));
-for (const item of presentItems) {
-const row = document.createElement('div');
-row.style.cssText = 'display:flex;align-items:center;gap:8px;margin:6px 0;';
-const label = onlineText(String(item.title || 'プレゼント'));
-row.append(label);
-if (item.claimed) {
-row.append(onlineText('（受け取り済み）'));
-} else {
-row.append(onlineButton('受け取る', () => { void onlineClaimPresent(item);}));
-}
-present.body.append(row);
-}
-} else {
-present.body.append(onlineText(presents.status === 401
+const result = await onlineApi('GET', '/api/v1/presents');
+const items = result.body && Array.isArray(result.body.presents) ? result.body.presents : null;
+list.textContent = '';
+if (result.status !== 200 || !items) {
+list.append(onlineFeatureEl2('p', 'online-feature-p', result.status === 401
 ? 'クラウドセーブを始めると使えます（設定から）。'
 : 'プレゼントを取得できませんでした。'));
+return;
 }
-body.append(present.section);
+if (items.length === 0) list.append(onlineFeatureEl2('p', 'online-feature-p', 'プレゼントはありません。'));
+for (const item of items) {
+const card = onlineFeatureEl2('div', `present-card${item.claimed ? ' claimed' : ''}`);
+const info = onlineFeatureEl2('div', 'present-info');
+info.append(onlineFeatureEl2('span', 'present-title', String(item.title || 'プレゼント')));
+const expiry = onlineFormatDate(item.expiresAt);
+if (expiry) info.append(onlineFeatureEl2('span', 'present-expiry', `期限: ${expiry}`));
+card.append(info);
+if (item.claimed) {
+card.append(onlineFeatureEl2('span', 'present-claimed-chip', '受け取り済み'));
+} else {
+const claimBtn = document.createElement('button');
+claimBtn.type = 'button';
+claimBtn.className = 'btn present-claim-btn';
+claimBtn.textContent = '受け取る';
+claimBtn.addEventListener('click', () => { void onlineClaimPresent(item); });
+card.append(claimBtn);
+}
+list.append(card);
+}
+onlineUpdateBadges(
+await onlineHasUnreadAnnouncements(),
+items.some((item: any) => !item.claimed),
+);
+}
 
-// ご意見箱
-const feedback = onlineSection('ご意見箱', 'feedback');
+/** プレゼント画面が開いていれば描き直す(受け取り後の反映)。 */
+function onlineRerenderPresentsIfOpen(): void {
+const overlay = onlineFeatureEls.presents;
+if (overlay && !overlay.hidden) {
+const body = document.getElementById('presents-body');
+if (body) void onlineRenderPresents(body);
+} else {
+void onlineRefreshBadges();
+}
+}
+
+// ---- ご意見箱 ----
+
+function onlineOpenFeedback(): void {
+onlineEnsureCloudStarted();
+if (!onlineRequireCloud()) return;
+const body = onlineShowFeature('feedback');
+onlineRenderFeedback(body);
+}
+
+function onlineRenderFeedback(body: HTMLElement): void {
+body.textContent = '';
+body.append(onlineFeatureEl2('p', 'online-feature-lead', 'バグの報告や、遊んだ感想を送れます。'));
+const form = onlineFeatureEl2('div', 'feedback-form');
+const catLabel = onlineFeatureEl2('label', 'feedback-label', 'カテゴリ');
 const select = document.createElement('select');
-select.style.cssText = 'font-size:14px;padding:6px;margin-right:8px;';
+select.className = 'feedback-select';
 for (const [value, label] of [['bug', 'バグ報告'], ['opinion', 'ご意見'], ['other', 'その他']] as const) {
 const opt = document.createElement('option');
 opt.value = value;
 opt.textContent = label;
 select.append(opt);
 }
+catLabel.append(select);
+form.append(catLabel);
+const textLabel = onlineFeatureEl2('label', 'feedback-label', '内容');
 const textarea = document.createElement('textarea');
+textarea.className = 'feedback-textarea';
 textarea.maxLength = 1000;
-textarea.rows = 3;
+textarea.rows = 5;
 textarea.placeholder = '内容を入力してください';
-textarea.style.cssText = 'width:100%;font-size:14px;padding:8px;box-sizing:border-box;margin-top:6px;';
-const sendBtn = onlineButton('送信する', () => { void onlineSendFeedback(select.value, textarea.value, sendBtn);});
-feedback.body.append(select, textarea, sendBtn);
-const csNow = onlineCloud();
-if (!csNow || !csNow.isReady()) {
-feedback.body.append(onlineText('送信にはクラウドセーブの開始が必要です（設定から）。'));
-}
-body.append(feedback.section);
+textLabel.append(textarea);
+form.append(textLabel);
+const meta = onlineFeatureEl2('div', 'feedback-meta');
+const count = onlineFeatureEl2('span', 'feedback-count', '0 / 1000');
+textarea.addEventListener('input', () => { count.textContent = `${textarea.value.length} / 1000`; });
+meta.append(count);
+form.append(meta);
+const sendBtn = document.createElement('button');
+sendBtn.type = 'button';
+sendBtn.className = 'btn feedback-send-btn';
+sendBtn.textContent = '送信する';
+const resultEl = onlineFeatureEl2('p', 'feedback-result');
+resultEl.setAttribute('role', 'status');
+resultEl.setAttribute('aria-live', 'polite');
+sendBtn.addEventListener('click', () => { void onlineSendFeedback(select.value, textarea.value, sendBtn, resultEl, textarea); });
+form.append(sendBtn, resultEl);
+body.append(form);
 }
 
-async function onlineSendFeedback(category: string, message: string, btn: HTMLButtonElement): Promise<void> {
+function onlineSetFeedbackResult(resultEl: HTMLElement | undefined, text: string, ok: boolean): void {
+if (!resultEl) return;
+resultEl.textContent = text;
+resultEl.classList.toggle('success', ok);
+resultEl.classList.toggle('error', !ok);
+}
+
+async function onlineSendFeedback(
+category: string,
+message: string,
+btn: HTMLButtonElement,
+resultEl?: HTMLElement,
+textarea?: HTMLTextAreaElement,
+): Promise<void> {
 const text = message.trim();
-if (!text) { showToast('内容を入力してください'); return;}
+if (!text) {
+showToast('内容を入力してください');
+onlineSetFeedbackResult(resultEl, '内容を入力してください。', false);
+return;
+}
 btn.disabled = true;
 try {
-const result = await onlineApi('POST', '/api/v1/feedback', { category, message: text, clientVersion: '1.0.0'});
+const result = await onlineApi('POST', '/api/v1/feedback', { category, message: text, clientVersion: '1.0.0' });
 if (result.status === 202) {
 showToast('送信しました。ありがとうございます！');
-void onlineRefreshHub();
+onlineSetFeedbackResult(resultEl, '送信しました。ありがとうございます！', true);
+if (textarea) {
+textarea.value = '';
+textarea.dispatchEvent(new Event('input'));
+}
+btn.disabled = false;
 } else {
 showToast('送信できませんでした');
+onlineSetFeedbackResult(resultEl, '送信できませんでした。少し待ってから、もう一度試してください。', false);
 btn.disabled = false;
 }
 } catch (err) {
 showToast('通信に失敗しました');
+onlineSetFeedbackResult(resultEl, '通信に失敗しました。', false);
 btn.disabled = false;
+}
+}
+
+/** 旧入口の互換: セクション名から機能別画面へ振り分ける。 */
+function onlineOpenFeature(sectionId?: string): void {
+switch (sectionId) {
+case 'presents': onlineOpenPresents(); return;
+case 'feedback': onlineOpenFeedback(); return;
+case 'arena': onlineOpenArena(); return;
+case 'coop': {
+const cb = (window as any).CoopBattle;
+if (cb) cb.openLobby();
+return;
+}
+case 'announce':
+case 'announcements':
+default:
+onlineOpenAnnouncements();
 }
 }
 
@@ -308,13 +398,13 @@ localStorage.setItem(ONLINE_PRESENT_PENDING_KEY, JSON.stringify(pending));
 } catch (err) { /* noop */ }
 onlineProcessPendingPresentGrants();
 showToast('プレゼントを受け取りました！');
-void onlineRefreshHub();
+onlineRerenderPresentsIfOpen();
 } else if (result.status === 409) {
 showToast('受け取り済みでした');
-void onlineRefreshHub();
+onlineRerenderPresentsIfOpen();
 } else if (result.status === 410) {
 showToast('このプレゼントは期限切れです');
-void onlineRefreshHub();
+onlineRerenderPresentsIfOpen();
 } else {
 showToast('受け取れませんでした');
 }
@@ -510,7 +600,6 @@ showToast('編成を登録しました！');
 onlineArenaMeCache = { ...(onlineArenaMeCache || {}), registered: true };
 // 登録中に別の画面(VS等)へ進んでいたら、登録完了の再描画で上書きしない
 if (seqAtStart === onlineArenaViewSeq && !onlineArenaOpponent) void onlineRenderArenaHome();
-void onlineRefreshHub();
 } else {
 showToast(onlineArenaRegisterErrorMessage(result.status, result.body));
 }
@@ -978,7 +1067,7 @@ body.append(rankingSection);
 async function onlineRenderArenaRanking(host: HTMLElement): Promise<void> {
 host.textContent = '読み込み中…';
 try {
-const result = await onlineApi('GET', '/api/v1/arena/ranking?limit=10');
+const result = await onlineApi('GET', '/api/v1/arena/ranking?limit=20');
 const ranking = result.body && Array.isArray(result.body.ranking) ? result.body.ranking : null;
 host.textContent = '';
 if (result.status !== 200 || !ranking) {
@@ -991,13 +1080,28 @@ return;
 }
 const cs = onlineCloud();
 const myId = cs && typeof cs.playerId === 'function' ? String(cs.playerId() || '') : '';
+const myIndex = myId ? ranking.findIndex((r: any) => String(r.playerId || '') === myId) : -1;
+// 自分の順位が分かるように、先に一行で示す(取得範囲外ならその旨と戦績を出す)
+const mineLine = onlineArenaEl2('p', 'arena-ranking-mine');
+if (myIndex >= 0) {
+mineLine.textContent = `あなたは ${myIndex + 1}位です`;
+} else if (onlineArenaMeCache && (onlineArenaMeCache.wins || onlineArenaMeCache.losses)) {
+mineLine.textContent = `あなたの順位は上位${ranking.length}位の外です（${onlineArenaRecordText(onlineArenaMeCache)}）`;
+} else {
+mineLine.textContent = '対戦すると、ここに順位が載ります';
+}
+host.append(mineLine);
+const list = onlineArenaEl2('ol', 'arena-ranking-list');
 ranking.forEach((r: any, i: number) => {
-const row = onlineArenaEl2('div', `arena-ranking-row${myId && String(r.playerId || '') === myId ? ' mine' : ''}`);
+const isMine = i === myIndex;
+const row = onlineArenaEl2('li', `arena-ranking-row${isMine ? ' mine' : ''}${i < 3 ? ` rank-${i + 1}` : ''}`);
 row.append(onlineArenaEl2('span', 'arena-ranking-rank', `${i + 1}位`));
 row.append(onlineArenaEl2('span', 'arena-ranking-name', String(r.displayName || '名無し')));
+if (isMine) row.append(onlineArenaEl2('span', 'arena-ranking-you', 'あなた'));
 row.append(onlineArenaEl2('span', 'arena-ranking-record', `勝ち${r.wins ?? 0}／負け${r.losses ?? 0}`));
-host.append(row);
+list.append(row);
 });
+host.append(list);
 } catch (err) {
 host.textContent = '';
 host.append(onlineArenaEl2('p', 'arena-p', 'ランキングを取得できませんでした。'));
@@ -1098,7 +1202,6 @@ const seed = arenaParty[0];
 seed.arenaParty = arenaParty;
 onlineCaptureArenaPreBattle();
 onlineCloseArena();
-if (onlineHubEl) onlineHubEl.style.display = 'none';
 // 島画面から戦闘を始めると、島オーバーレイが表示中のまま戦闘描画が止まってしまう
 // (main.ts の animate が島分岐を優先するため)。戦闘前に島を隠し、終了時に戻す。
 const islandEl = document.getElementById('island-overlay');
@@ -1107,7 +1210,7 @@ showToast(`${onlineArenaOpponentName}の編成と対戦します！`);
 if (typeof (window as any).startBattle === 'function') (window as any).startBattle(seed);
 }
 
-/** 互換用: 旧入口(ハブの「対戦する」)からも相手探しへ進める */
+/** 互換用: 旧入口からも相手探しへ進める */
 async function onlineStartArenaBattle(): Promise<void> {
 onlineOpenArena();
 await onlineFindArenaOpponent();
@@ -1215,11 +1318,18 @@ async function onlineShowArenaRanking(host: HTMLElement): Promise<void> {
 await onlineRenderArenaRanking(host);
 }
 
-/** 未読お知らせがあるか（メニューのバッジ用）。 */
-function onlineUpdateBadges(has: boolean): void {
-for (const id of ['online-unread-badge', 'title-announce-badge']) {
+/** バッジ(未読・未受取)の表示を切り替える。 */
+function onlineSetBadge(id: string, show: boolean): void {
 const badge = document.getElementById(id);
-if (badge) badge.style.display = has ? '' : 'none';
+if (badge) badge.style.display = show ? '' : 'none';
+}
+
+function onlineUpdateBadges(hasUnreadAnnouncements: boolean, hasUnclaimedPresents?: boolean): void {
+onlineSetBadge('title-announce-badge', hasUnreadAnnouncements);
+onlineSetBadge('island-announce-badge', hasUnreadAnnouncements);
+if (typeof hasUnclaimedPresents === 'boolean') {
+onlineSetBadge('title-present-badge', hasUnclaimedPresents);
+onlineSetBadge('island-present-badge', hasUnclaimedPresents);
 }
 }
 
@@ -1237,28 +1347,84 @@ return false;
 }
 }
 
-function onlineWireMenuButton(): void {
-const btn = document.getElementById('btn-open-online');
-if (btn) btn.addEventListener('click', () => onlineOpenHub());
-const titleButtons: [string, string][] = [
-['btn-title-announce', 'announce'],
-['btn-title-presents', 'presents'],
-['btn-title-feedback', 'feedback'],
+async function onlineHasUnclaimedPresents(): Promise<boolean> {
+const cs = onlineCloud();
+if (!cs || !cs.isReady()) return false;
+try {
+const result = await onlineApi('GET', '/api/v1/presents');
+const items = result.body && Array.isArray(result.body.presents) ? result.body.presents : null;
+if (result.status !== 200 || !items) return false;
+return items.some((item: any) => !item.claimed);
+} catch (err) {
+return false;
+}
+}
+
+async function onlineRefreshBadges(): Promise<void> {
+const [announce, presents] = await Promise.all([
+onlineHasUnreadAnnouncements(),
+onlineHasUnclaimedPresents(),
+]);
+onlineUpdateBadges(announce, presents);
+}
+
+/** 島メニューの対戦系ボタンに、解放状態(説明文とロック見た目)を反映する。 */
+const ONLINE_VERSUS_MENU_BUTTONS: Array<{ id: string; desc: string }> = [
+{ id: 'btn-open-pvp', desc: '友だちと対戦する' },
+{ id: 'btn-open-arena', desc: 'ほかのプレイヤーの編成と戦う' },
+{ id: 'btn-open-coop', desc: 'みんなでボスに挑む' },
 ];
-for (const [id, section] of titleButtons) {
+
+function onlineRefreshVersusMenuButtons(): void {
+const unlocked = onlineVersusUnlocked();
+for (const { id, desc } of ONLINE_VERSUS_MENU_BUTTONS) {
+const btn = document.getElementById(id);
+if (!btn) continue;
+btn.classList.toggle('menu-btn-locked', !unlocked);
+const descEl = btn.querySelector('.menu-btn-desc');
+if (descEl) descEl.textContent = unlocked ? desc : onlineVersusLockedText();
+}
+}
+(window as any).refreshVersusMenuButtons = onlineRefreshVersusMenuButtons;
+
+function onlineWireMenuButton(): void {
+const wire = (id: string, open: () => void): void => {
 const el = document.getElementById(id);
 if (el && !(el as any).dataset.onlineWired) {
 (el as any).dataset.onlineWired = '1';
-el.addEventListener('click', () => onlineOpenHub(section));
+el.addEventListener('click', open);
 }
-}
-void onlineHasUnreadAnnouncements().then((has) => onlineUpdateBadges(has));
+};
+// 島メニュー(機能別)
+wire('btn-open-arena', () => onlineOpenArena());
+wire('btn-open-coop', () => {
+const cb = (window as any).CoopBattle;
+if (cb) cb.openLobby();
+});
+wire('btn-open-announcements', () => onlineOpenAnnouncements());
+wire('btn-open-presents', () => onlineOpenPresents());
+wire('btn-open-feedback', () => onlineOpenFeedback());
+// タイトル画面の右上入口
+wire('btn-title-announce', () => onlineOpenAnnouncements());
+wire('btn-title-presents', () => onlineOpenPresents());
+wire('btn-title-feedback', () => onlineOpenFeedback());
+onlineRefreshVersusMenuButtons();
+void onlineRefreshBadges();
 }
 
+(window as any).onlineOpenAnnouncements = onlineOpenAnnouncements;
+(window as any).onlineOpenPresents = onlineOpenPresents;
+(window as any).onlineOpenFeedback = onlineOpenFeedback;
+
 (window as any).OnlineHub = {
-open: onlineOpenHub,
-openSection: onlineOpenHub,
+open: onlineOpenFeature,
+openSection: onlineOpenFeature,
 openArena: onlineOpenArena,
+openAnnouncements: onlineOpenAnnouncements,
+openPresents: onlineOpenPresents,
+openFeedback: onlineOpenFeedback,
+refreshBadges: onlineRefreshBadges,
+refreshVersusMenuButtons: onlineRefreshVersusMenuButtons,
 wireMenuButton: onlineWireMenuButton,
 fighterSnapshot: onlineFighterSnapshot,
 grantPresentIfNeeded: onlineGrantPresentIfNeeded,

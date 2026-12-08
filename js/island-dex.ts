@@ -1618,6 +1618,15 @@ const ISLAND_MENU_UNLOCKS = [
     typeof getIslandGrowthStageCount === 'function' && getIslandGrowthStageCount() >= 2 },
   { buttonId: 'btn-decoration-mode', sectionId: 'play', unlocked: () =>
     typeof getIslandGrowthStageCount === 'function' && getIslandGrowthStageCount() >= 1 },
+  // 2026/12/08 追加(D/F): 対戦系は最初から見せ、未解放の間は説明文で
+  // 「ステージ5が開くと遊べるよ」と伝える(押すと条件を伝える。黙って消さない)。
+  // 解放判定そのものは config.ts の isVersusUnlocked が正。
+  { buttonId: 'btn-open-pvp', sectionId: 'play', unlocked: () => true },
+  { buttonId: 'btn-open-arena', sectionId: 'play', unlocked: () => true },
+  { buttonId: 'btn-open-coop', sectionId: 'play', unlocked: () => true },
+  // おたより(お知らせ・プレゼント)は最初から使える
+  { buttonId: 'btn-open-announcements', sectionId: 'otayori', unlocked: () => true },
+  { buttonId: 'btn-open-presents', sectionId: 'otayori', unlocked: () => true },
 ] as const;
 
 function getIslandCurrentGuideText(): string {
@@ -1647,6 +1656,8 @@ function updateIslandMenuUnlocks(): void {
   });
   const guide = document.getElementById('island-menu-now-text');
   if (guide) guide.textContent = getIslandCurrentGuideText();
+  // 2026/12/08 追加(F): 対戦系ボタンの解放状態(説明文・ロック見た目)を開くたびに合わせる
+  if (typeof (window as any).refreshVersusMenuButtons === 'function') (window as any).refreshVersusMenuButtons();
   // 2026/12/05 追加: 形態(スライム型など)の解放に気づいたら知らせる(1回だけ)
   if (typeof (window as any).checkHeroFormUnlocks === 'function') (window as any).checkHeroFormUnlocks();
 }

@@ -48,7 +48,7 @@ const htmlList = [...html.matchAll(/<script[^>]*\ssrc="([^"]+)"/g)].map((x) => x
   .filter((s) => !s.replace(/^\.\//, '').endsWith('src/main.ts'))
   .map(normalize);
 
-check('3か所とも95ファイルある(2026/12/06 おまつり撤廃で97→96、12/07 釣り大会撤廃で96→95)', legacy.length === 95 && swList.length === 95 && htmlList.length === 95,
+check('3か所とも96ファイルある(2026/12/06 おまつり撤廃で97→96、12/07 釣り大会撤廃で96→95、12/08 クラウドセーブ追加で95→96)', legacy.length === 96 && swList.length === 96 && htmlList.length === 96,
   `legacy=${legacy.length} sw=${swList.length} html=${htmlList.length}`);
 
 function firstDiff(a, b) {

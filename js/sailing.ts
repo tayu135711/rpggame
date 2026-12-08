@@ -5659,7 +5659,9 @@ function sailDrawSeaChart(): void {
     ctx.font = 'bold 13px "M PLUS Rounded 1c", sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(open ? area.name : `🔒 ${area.name}`, panel.x + panel.w / 2, panel.y + panel.headerH / 2 + 1);
+    // 2026/12/08 修正(監視監査): 未解放の海域は名前を伏せる(海図で海域名が分かる問題)。
+    // 霧の見た目は上の斜線ハッチで出すため、暗い重ね塗りはしない
+    ctx.fillText(open ? area.name : '🔒 ？？？', panel.x + panel.w / 2, panel.y + panel.headerH / 2 + 1);
   });
   // ゲート同士を結ぶ破線 (隣の海域へのつながり)
   ctx.strokeStyle = 'rgba(31,127,193,0.55)';

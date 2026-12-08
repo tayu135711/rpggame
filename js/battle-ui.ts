@@ -2869,7 +2869,7 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
     const victim = others.length > 0
       ? (others[Math.floor(Math.random() * others.length)] as BattleEnemy)
       : e;
-    const enemyAtkMult = (typeof window.ENEMY_ATK_MULT === 'number') ? window.ENEMY_ATK_MULT : 0.85;
+    const enemyAtkMult = (typeof window.ENEMY_ATK_MULT === 'number') ? window.ENEMY_ATK_MULT : 0.75;
     let confusedDmg = Math.max(1, Math.round((e.type.atk || 5) * enemyAtkMult * (0.8 + Math.random() * 0.4)));
     // 2026/12/03 修正(小バグ・dsの残り): こんらん中の攻撃にも、おこりの攻撃力アップ(既定1.3倍)を入れる。
     if ((e.angerTurns || 0) > 0) confusedDmg = Math.round(confusedDmg * (e.angerAtkMult ?? 1.3));
@@ -3125,8 +3125,8 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
   }
   if (!battleState) return;
 
-  // 2026/12/02(タスクC): 敵の攻撃力は ENEMY_ATK_MULT(0.85倍)でまとめて調整する。
-  const enemyAtkMult = (typeof window.ENEMY_ATK_MULT === 'number') ? window.ENEMY_ATK_MULT : 0.85;
+  // 2026/12/02(タスクC): 敵の攻撃力は ENEMY_ATK_MULT(0.75倍)でまとめて調整する。
+  const enemyAtkMult = (typeof window.ENEMY_ATK_MULT === 'number') ? window.ENEMY_ATK_MULT : 0.75;
   let dmg = Math.max(1, Math.round((e.type.atk || 5) * enemyAtkMult * (0.8 + Math.random() * 0.4)));
   if ((e.atkDebuffTurns || 0) > 0) dmg = Math.round(dmg * (e.atkDebuffMult ?? 1));
   // 2026/09/08 追加: ボス自身の自己こうげき上昇(selfBuff)状態を反映
@@ -3704,8 +3704,8 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
     if (target.hp <= 0) continue;
     const targetModel = findModelFor(target);
 
-    // 2026/12/02(タスクC): 敵の攻撃力は ENEMY_ATK_MULT(0.85倍)でまとめて調整する(必殺技も同じ)。
-    const enemyAtkMult = (typeof window.ENEMY_ATK_MULT === 'number') ? window.ENEMY_ATK_MULT : 0.85;
+    // 2026/12/02(タスクC): 敵の攻撃力は ENEMY_ATK_MULT(0.75倍)でまとめて調整する(必殺技も同じ)。
+    const enemyAtkMult = (typeof window.ENEMY_ATK_MULT === 'number') ? window.ENEMY_ATK_MULT : 0.75;
     let dmg = Math.max(1, Math.round((e.type.atk || 5) * enemyAtkMult * (0.9 + Math.random() * 0.3)));
     // 2026/12/03 追加(dw): 敵ボスの必殺技は1人あたり 1.3倍(BOSS_ULTIMATE_DMG_MULT)。
     // メインの1撃だけに掛け、doubleStrike の追撃には掛けない。ザコの必殺技(0.03)には掛けない。
@@ -3838,8 +3838,8 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
       for (const target of survivors) {
         if (target.hp <= 0) continue;
         const targetModel = findModelFor(target);
-        // 2026/12/02(タスクC): 追撃も ENEMY_ATK_MULT(0.85倍)でまとめて調整する。
-        const enemyAtkMult = (typeof window.ENEMY_ATK_MULT === 'number') ? window.ENEMY_ATK_MULT : 0.85;
+        // 2026/12/02(タスクC): 追撃も ENEMY_ATK_MULT(0.75倍)でまとめて調整する。
+        const enemyAtkMult = (typeof window.ENEMY_ATK_MULT === 'number') ? window.ENEMY_ATK_MULT : 0.75;
         let followDmg = Math.max(1, Math.round((e.type.atk || 5) * enemyAtkMult * 0.45 * (0.9 + Math.random() * 0.3)));
         // 2026/12/03 追加(バグ修正の弾・B4): おこりの敵はこうげき力が上がる(既定1.3倍)。追撃も同じ。
         if ((e.angerTurns || 0) > 0) followDmg = Math.round(followDmg * (e.angerAtkMult ?? 1.3));

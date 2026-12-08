@@ -66,6 +66,10 @@ let cloudStarted = false;
 let cloudCommStopped = false;
 let cloudConflictPending = false;
 let cloudLastSyncedSaveData: string | null = null;
+// 2026/12/08 追加: 「はじめから」でローカルセーブを意図的に消した直後は、
+// クラウドの旧セーブを自動で取り込まない(新しい冒険に旧記録が混ざるため)。
+// 新しい冒険の最初のセーブが書かれた時点で解除され、そのセーブで上書き同期する。
+let cloudSuppressAdoptAfterDelete = false;
 // 2026/12/08 追加(監視監査): 恒久的な失敗(400/403/413等)で送れなかったセーブ内容。
 // 同じ内容の再送を止め、内容が変わったときだけ再試行する。
 let cloudPermanentFailSaveData: string | null = null;
@@ -155,11 +159,31 @@ function cloudSaveSchemaVersion(saveData: string | null): number {
 
 /** ローカルセーブが書かれた直後に save.ts から呼ばれる。 */
 function cloudOnLocalSave(saveData: string): void {
+  // 新しい冒険のセーブが書かれたら、旧セーブ取り込みの抑制は解除する
+  // (このセーブが通常の同期でクラウドを上書きする)
+  cloudSuppressAdoptAfterDelete = false;
   cloudLatestSaveData = saveData;
   if (!cloudState.deviceId || cloudState.transferred) return;
   cloudState.dirty = true;
   cloudSaveState(cloudState);
   cloudScheduleSync(1500);
+}
+
+/**
+ * ローカルセーブが意図的に削除された直後に save.ts から呼ばれる(はじめから)。
+ * 旧セーブの控えを捨てて保留中の同期を止め、起動時の自動取り込みも止める。
+ * クラウド側の旧セーブ自体は、新しい冒険の最初のセーブ同期で上書きされる。
+ */
+function cloudOnLocalSaveDeleted(): void {
+  cloudSuppressAdoptAfterDelete = true;
+  cloudLatestSaveData = null;
+  cloudLastSyncedSaveData = null;
+  cloudConflictPending = false;
+  if (cloudSyncTimer !== null) { window.clearTimeout(cloudSyncTimer); cloudSyncTimer = null; }
+  if (cloudState.dirty) {
+    cloudState.dirty = false;
+    cloudSaveState(cloudState);
+  }
 }
 
 function cloudScheduleSync(delayMs: number): void {
@@ -673,6 +697,8 @@ async function cloudCheckRemoteAtStartup(): Promise<void> {
     const remoteRevision = Number(result.body.revision) || 0;
     const localSave = cloudLocalSaveData();
     if (!localSave) {
+      // 「はじめから」で消した直後は旧セーブを取り込まない(新しい冒険を守る)
+      if (cloudSuppressAdoptAfterDelete) return;
       await cloudAdoptCloudSave();
       return;
     }
@@ -1048,6 +1074,7 @@ function cloudInstallErrorReporting(): void {
 window.CloudSave = {
   init: cloudInit,
   onLocalSave: cloudOnLocalSave,
+  onLocalSaveDeleted: cloudOnLocalSaveDeleted,
   syncNow: () => cloudSyncNow(true),
   status: () => cloudStatus,
   wireSettings: cloudWireSettingsButtons,

@@ -100,7 +100,8 @@ check('R5-4 ボス戦の逃走判定は生存中の全敵を見る(召喚・分�
   // 生存中の全敵を走査し、例外でないボス級が1体でも生きていれば逃走不可。
   battleUiSrc.includes('function battleFleeBlocked(): boolean {')
   && battleUiSrc.includes('return battleState.enemies.some((en: any) => en && en.hp > 0 && !en.fleeableEvent')
-  && battleUiSrc.includes('(en.isBoss || en.isGuardBoss')
+  // 2026/12/09 追随(オンライン戦闘統合): 協力ボス(en.isCoopBattle)も逃走不可に加わった。
+  && battleUiSrc.includes('(en.isBoss || en.isCoopBattle || en.isGuardBoss')
   && battleCommandsSrc.includes('(window as any).battleFleeBlocked()'));
 check('R5-5 敵の継続ダメージ処理は配列の複製を回す(除去で次の敵が飛ばない)',
   battleUiSrc.includes('battleState.enemies.slice().forEach((e: BattleEnemy) => {'));

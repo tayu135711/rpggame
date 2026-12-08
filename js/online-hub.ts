@@ -1,11 +1,36 @@
 /* =========================================================
-online-hub.ts — オンライン機能の入口（フェーズ5）
-アリーナ / 協力ボス / お知らせ / プレゼント / ご意見箱
+online-hub.ts — 機能別画面（フェーズ5 / 2026/12/08 D で画面分離）
+アリーナ専用画面 / お知らせ / プレゼントボックス / ご意見箱。
+「オンライン」まとめ画面は作らない。協力ボスは coop-battle.ts。
 通信は cloud-save.ts の CloudSave.api を使う。
 ========================================================= */
 
 const ONLINE_READ_KEY = 'kuutabi_announce_read_v1';
 const ONLINE_PRESENT_GRANTED_KEY = 'kuutabi_present_granted_v1';
+
+/**
+ * H-5: プレゼントの付与済み記録はセーブデータ内の任意項目 claimedPresentIds が正。
+ * クラウド同期の対象になるため、端末をまたいでも二重付与を防げる。
+ * 旧 localStorage 記録(ONLINE_PRESENT_GRANTED_KEY)はセーブ読み込み時に
+ * save.ts 側で取り込んで移行する(旧セーブは項目なし=空として読む)。
+ */
+let claimedPresentIds: Set<string> = new Set();
+
+function onlinePresentGrantedSet(): Set<string> {
+  const w = (window as any).claimedPresentIds;
+  if (w && typeof w.has === 'function' && typeof w.add === 'function') {
+    claimedPresentIds = w;
+    return w;
+  }
+  (window as any).claimedPresentIds = claimedPresentIds;
+  return claimedPresentIds;
+}
+
+/** H-5: 旧 localStorage の付与済み記録をセーブ側の集合へ取り込む(移行・冪等) */
+function onlineMigratePresentGranted(): void {
+  const granted = onlinePresentGrantedSet();
+  for (const id of onlineLoadJsonSet(ONLINE_PRESENT_GRANTED_KEY)) granted.add(id);
+}
 
 function onlineCloud(): any {
 return (window as any).CloudSave || null;
@@ -39,211 +64,311 @@ function onlineSaveJsonSet(key: string, set: Set<string>): void {
 try { localStorage.setItem(key, JSON.stringify(Array.from(set)));} catch (err) { /* noop */}
 }
 
-// ---- ハブ画面 ----
+// ---- 機能別画面 (2026/12/08 D: 「オンライン」まとめ画面は作らない) ----
+// お知らせ・プレゼントボックス・ご意見箱は、それぞれ自分の名前と画面を持つ。
+// アリーナは下の専用画面、協力ボスは coop-battle.ts のロビーが担当する。
+// 見出しに「オンライン」は使わない。
 
-let onlineHubEl: HTMLElement | null = null;
+type OnlineFeatureKind = 'announcements' | 'presents' | 'feedback';
 
-function onlineOpenHub(sectionId?: string): void {
+const ONLINE_FEATURE_TITLES: Record<OnlineFeatureKind, string> = {
+announcements: 'お知らせ',
+presents: 'プレゼントボックス',
+feedback: 'ご意見箱',
+};
+
+const onlineFeatureEls: Partial<Record<OnlineFeatureKind, HTMLElement>> = {};
+
+/** クラウドセーブの初期化を始める(タイトルの入口はメニュー表示前でも押せるため)。 */
+function onlineEnsureCloudStarted(): void {
+try {
 const cs = onlineCloud();
-const cloudReady = !!(cs && cs.isReady());
-if (!cloudReady && sectionId !== 'announce') {
-if (!onlineRequireCloud()) return;
+if (cs) {
+if (typeof cs.wireSettings === 'function') cs.wireSettings();
+if (typeof cs.init === 'function') void cs.init();
 }
-if (onlineHubEl) { onlineHubEl.style.display = 'flex'; void onlineRefreshHub().then(() => onlineScrollToSection(sectionId)); return;}
+} catch (err) { /* 初期化の失敗で入口自体は止めない */ }
+}
+
+function onlineFeatureEl2(tag: string, className: string, text?: string): HTMLElement {
+const el = document.createElement(tag);
+el.className = className;
+if (typeof text === 'string') el.textContent = text;
+return el;
+}
+
+function onlineFormatDate(value: any): string {
+if (!value) return '';
+const d = new Date(String(value));
+if (Number.isNaN(d.getTime())) return '';
+return `${d.getFullYear()}/${d.getMonth() + 1}/${d.getDate()}`;
+}
+
+function onlineEnsureFeatureModal(kind: OnlineFeatureKind): { overlay: HTMLElement; body: HTMLElement } {
+const existing = onlineFeatureEls[kind];
+if (existing) {
+return { overlay: existing, body: document.getElementById(`${kind}-body`) as HTMLElement };
+}
 const overlay = document.createElement('div');
-overlay.className = 'modal-overlay';
-overlay.id = 'online-hub-modal';
-overlay.style.display = 'flex';
+overlay.className = 'modal-overlay online-feature-overlay';
+overlay.id = `${kind}-modal`;
+overlay.hidden = true;
 const box = document.createElement('div');
-box.className = 'modal-box tag-panel';
-box.style.cssText = 'max-width:720px;width:92%;max-height:88vh;overflow-y:auto;';
-const heading = document.createElement('h2');
-heading.textContent = 'オンライン';
-const body = document.createElement('div');
-body.id = 'online-hub-body';
+box.className = 'modal-box tag-panel online-feature-box';
+const header = onlineFeatureEl2('div', 'online-feature-header');
+header.append(onlineFeatureEl2('h2', 'online-feature-title', ONLINE_FEATURE_TITLES[kind]));
 const closeBtn = document.createElement('button');
 closeBtn.type = 'button';
-closeBtn.className = 'btn';
+closeBtn.className = 'btn online-feature-close-btn';
 closeBtn.textContent = 'とじる';
-closeBtn.style.cssText = 'display:block;width:100%;margin-top:12px;';
-closeBtn.addEventListener('click', () => { overlay.style.display = 'none';});
-box.append(heading, body, closeBtn);
+closeBtn.addEventListener('click', () => { overlay.hidden = true; });
+header.append(closeBtn);
+const body = document.createElement('div');
+body.id = `${kind}-body`;
+body.className = 'online-feature-body';
+box.append(header, body);
 overlay.append(box);
 document.body.append(overlay);
-onlineHubEl = overlay;
-void onlineRefreshHub().then(() => onlineScrollToSection(sectionId));
+onlineFeatureEls[kind] = overlay;
+return { overlay, body };
 }
 
-function onlineScrollToSection(sectionId?: string): void {
-if (!sectionId) return;
-const el = document.getElementById('online-section-' + sectionId);
-if (el && typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'start' });
+// 2026/12/08 追加(重なり不具合): 会話中は機能別画面・アリーナを開かない。
+// 会話ボックス(--z-confirm)はモーダル(--z-modal)より手前に残るため。
+function onlineDialogueBusy(): boolean {
+return typeof (window as any).isDialogueOpenNow === 'function' && (window as any).isDialogueOpenNow();
 }
 
-function onlineSection(title: string, id?: string): { section: HTMLElement; body: HTMLElement} {
-const section = document.createElement('section');
-if (id) section.id = 'online-section-' + id;
-section.style.cssText = 'margin:14px 0;padding-top:10px;border-top:1px solid rgba(128,128,128,.35);';
-const h = document.createElement('h3');
-h.textContent = title;
-h.style.cssText = 'margin:0 0 8px;';
-const body = document.createElement('div');
-section.append(h, body);
-return { section, body};
+function onlineShowFeature(kind: OnlineFeatureKind): HTMLElement {
+const { overlay, body } = onlineEnsureFeatureModal(kind);
+overlay.hidden = false;
+overlay.style.display = '';
+return body;
 }
 
-function onlineButton(label: string, onClick: () => void): HTMLButtonElement {
-const btn = document.createElement('button');
-btn.type = 'button';
-btn.className = 'btn';
-btn.textContent = label;
-btn.style.cssText = 'margin:4px 6px 4px 0;';
-btn.addEventListener('click', onClick);
-return btn;
+// ---- お知らせ ----
+
+function onlineOpenAnnouncements(): void {
+if (onlineDialogueBusy()) return;
+onlineEnsureCloudStarted();
+const body = onlineShowFeature('announcements');
+void onlineRenderAnnouncements(body);
 }
 
-function onlineText(text: string): HTMLElement {
-const p = document.createElement('p');
-p.textContent = text;
-p.style.cssText = 'font-size:13px;margin:4px 0;line-height:1.6;';
-return p;
-}
-
-async function onlineRefreshHub(): Promise<void> {
-const body = document.getElementById('online-hub-body');
-if (!body) return;
+async function onlineRenderAnnouncements(body: HTMLElement): Promise<void> {
 body.textContent = '';
-body.append(onlineText('読み込み中…'));
-
-const [arenaMe, announcements, presents] = await Promise.all([
-onlineApi('GET', '/api/v1/arena/me'),
-onlineApi('GET', '/api/v1/announcements'),
-onlineApi('GET', '/api/v1/presents'),
-]);
-
-body.textContent = '';
-
-// アリーナ
-const arena = onlineSection('非同期アリーナ', 'arena');
-if (arenaMe.status === 200) {
-const eligible = arenaMe.body.eligible!== false;
-arena.body.append(onlineText(
-eligible
-? `勝ち ${arenaMe.body.wins?? 0} ／ 負け ${arenaMe.body.losses?? 0}${arenaMe.body.registered? '（編成登録済み）': '（編成未登録）'}`
-: 'セーブの内容を確認できないため参加できません',
-));
-// 2026/12/09 追加(アリーナAPI仕様): 参加できないときは登録・対戦ボタンを押せなくする
-const registerBtn = onlineButton('編成を登録する', () => { void onlineRegisterArenaParty();});
-registerBtn.disabled = !eligible;
-arena.body.append(registerBtn);
-const battleBtn = onlineButton('対戦する', () => { void onlineStartArenaBattle();});
-battleBtn.disabled = !eligible;
-arena.body.append(battleBtn);
-arena.body.append(onlineButton('ランキング', () => { void onlineShowArenaRanking(arena.body);}));
-} else {
-arena.body.append(onlineText(arenaMe.status === 401
-? 'クラウドセーブを始めると使えます（設定から）。'
-: 'アリーナの情報を取得できませんでした。'));
+body.append(onlineFeatureEl2('p', 'online-feature-lead', '運営からのお知らせです。'));
+const list = onlineFeatureEl2('div', 'announce-list');
+list.append(onlineFeatureEl2('p', 'online-feature-p', '読み込み中…'));
+body.append(list);
+const result = await onlineApi('GET', '/api/v1/announcements');
+const items = result.body && Array.isArray(result.body.announcements) ? result.body.announcements : null;
+list.textContent = '';
+if (result.status !== 200 || !items) {
+list.append(onlineFeatureEl2('p', 'online-feature-p', 'お知らせを取得できませんでした。'));
+return;
 }
-body.append(arena.section);
-
-// 協力ボス
-const coop = onlineSection('協力ボスバトル', 'coop');
-coop.body.append(onlineText('協力して挑むボスです。部屋ごとに1体戦とパーティ戦を選べます。1人でもパーティ戦で4体を操作して挑めます。ギミックを対処しながら戦いましょう。'));
-coop.body.append(onlineButton('協力ボスへ', () => {
-const cb = (window as any).CoopBattle;
-if (cb) { if (onlineHubEl) onlineHubEl.style.display = 'none'; cb.openLobby();}
-}));
-body.append(coop.section);
-
-// お知らせ
-const news = onlineSection('お知らせ', 'announce');
-const announcementItems = announcements.body && Array.isArray(announcements.body.announcements) ? announcements.body.announcements : null;
-if (announcements.status === 200 && announcementItems) {
+if (items.length === 0) list.append(onlineFeatureEl2('p', 'online-feature-p', 'お知らせはありません。'));
 const read = onlineLoadJsonSet(ONLINE_READ_KEY);
-if (announcementItems.length === 0) news.body.append(onlineText('お知らせはありません。'));
-for (const item of announcementItems) {
+for (const item of items) {
 const id = String(item.id);
-const title = document.createElement('p');
-title.style.cssText = 'font-weight:bold;margin:8px 0 2px;';
-title.textContent = `${read.has(id)? '': ''}${item.title || ''}`;
-const text = onlineText(String(item.body || ''));
-news.body.append(title, text);
+const unread = !read.has(id);
+const card = onlineFeatureEl2('article', `announce-card${unread ? ' unread' : ''}`);
+const head = onlineFeatureEl2('div', 'announce-head');
+if (unread) {
+const dot = onlineFeatureEl2('span', 'announce-unread-dot');
+dot.setAttribute('aria-label', '未読');
+head.append(dot);
+}
+head.append(onlineFeatureEl2('span', 'announce-title', String(item.title || '')));
+const dateText = onlineFormatDate(item.publishedAt);
+if (dateText) head.append(onlineFeatureEl2('span', 'announce-date', dateText));
+card.append(head);
+card.append(onlineFeatureEl2('p', 'announce-body', String(item.body || '')));
+list.append(card);
 read.add(id);
 }
 onlineSaveJsonSet(ONLINE_READ_KEY, read);
 onlineUpdateBadges(false);
-} else {
-news.body.append(onlineText('お知らせを取得できませんでした。'));
 }
-body.append(news.section);
 
-// プレゼント
-const present = onlineSection('プレゼントボックス', 'presents');
+// ---- プレゼントボックス ----
+
+function onlineOpenPresents(): void {
+if (onlineDialogueBusy()) return;
+onlineEnsureCloudStarted();
+if (!onlineRequireCloud()) return;
+const body = onlineShowFeature('presents');
+void onlineRenderPresents(body);
+}
+
+async function onlineRenderPresents(body: HTMLElement): Promise<void> {
+body.textContent = '';
+body.append(onlineFeatureEl2('p', 'online-feature-lead', '受け取れるプレゼントの一覧です。'));
+const list = onlineFeatureEl2('div', 'present-list');
+list.append(onlineFeatureEl2('p', 'online-feature-p', '読み込み中…'));
+body.append(list);
 onlineProcessPendingPresentGrants();
-const presentItems = presents.body && Array.isArray(presents.body.presents) ? presents.body.presents : null;
-if (presents.status === 200 && presentItems) {
-if (presentItems.length === 0) present.body.append(onlineText('プレゼントはありません。'));
-for (const item of presentItems) {
-const row = document.createElement('div');
-row.style.cssText = 'display:flex;align-items:center;gap:8px;margin:6px 0;';
-const label = onlineText(String(item.title || 'プレゼント'));
-row.append(label);
-if (item.claimed) {
-row.append(onlineText('（受け取り済み）'));
-row.append(onlineButton('受け取り直す', () => { void onlineClaimPresent(item);}));
-} else {
-row.append(onlineButton('受け取る', () => { void onlineClaimPresent(item);}));
-}
-present.body.append(row);
-}
-} else {
-present.body.append(onlineText(presents.status === 401
+const result = await onlineApi('GET', '/api/v1/presents');
+const items = result.body && Array.isArray(result.body.presents) ? result.body.presents : null;
+list.textContent = '';
+if (result.status !== 200 || !items) {
+list.append(onlineFeatureEl2('p', 'online-feature-p', result.status === 401
 ? 'クラウドセーブを始めると使えます（設定から）。'
 : 'プレゼントを取得できませんでした。'));
+return;
 }
-body.append(present.section);
+if (items.length === 0) list.append(onlineFeatureEl2('p', 'online-feature-p', 'プレゼントはありません。'));
+for (const item of items) {
+const card = onlineFeatureEl2('div', `present-card${item.claimed ? ' claimed' : ''}`);
+const info = onlineFeatureEl2('div', 'present-info');
+info.append(onlineFeatureEl2('span', 'present-title', String(item.title || 'プレゼント')));
+const expiry = onlineFormatDate(item.expiresAt);
+if (expiry) info.append(onlineFeatureEl2('span', 'present-expiry', `期限: ${expiry}`));
+card.append(info);
+if (item.claimed) {
+card.append(onlineFeatureEl2('span', 'present-claimed-chip', '受け取り済み'));
+const reclaimBtn = document.createElement('button');
+reclaimBtn.type = 'button';
+reclaimBtn.className = 'btn present-claim-btn present-reclaim-btn';
+reclaimBtn.textContent = '受け取り直す';
+reclaimBtn.addEventListener('click', () => { void onlineClaimPresent(item); });
+card.append(reclaimBtn);
+} else {
+const claimBtn = document.createElement('button');
+claimBtn.type = 'button';
+claimBtn.className = 'btn present-claim-btn';
+claimBtn.textContent = '受け取る';
+claimBtn.addEventListener('click', () => { void onlineClaimPresent(item); });
+card.append(claimBtn);
+}
+list.append(card);
+}
+onlineUpdateBadges(
+await onlineHasUnreadAnnouncements(),
+items.some((item: any) => !item.claimed),
+);
+}
 
-// ご意見箱
-const feedback = onlineSection('ご意見箱', 'feedback');
+/** プレゼント画面が開いていれば描き直す(受け取り後の反映)。 */
+function onlineRerenderPresentsIfOpen(): void {
+const overlay = onlineFeatureEls.presents;
+if (overlay && !overlay.hidden) {
+const body = document.getElementById('presents-body');
+if (body) void onlineRenderPresents(body);
+} else {
+void onlineRefreshBadges();
+}
+}
+
+// ---- ご意見箱 ----
+
+function onlineOpenFeedback(): void {
+if (onlineDialogueBusy()) return;
+onlineEnsureCloudStarted();
+if (!onlineRequireCloud()) return;
+const body = onlineShowFeature('feedback');
+onlineRenderFeedback(body);
+}
+
+function onlineRenderFeedback(body: HTMLElement): void {
+body.textContent = '';
+body.append(onlineFeatureEl2('p', 'online-feature-lead', 'バグの報告や、遊んだ感想を送れます。'));
+const form = onlineFeatureEl2('div', 'feedback-form');
+const catLabel = onlineFeatureEl2('label', 'feedback-label', 'カテゴリ');
 const select = document.createElement('select');
-select.style.cssText = 'font-size:14px;padding:6px;margin-right:8px;';
+select.className = 'feedback-select';
 for (const [value, label] of [['bug', 'バグ報告'], ['opinion', 'ご意見'], ['other', 'その他']] as const) {
 const opt = document.createElement('option');
 opt.value = value;
 opt.textContent = label;
 select.append(opt);
 }
+catLabel.append(select);
+form.append(catLabel);
+const textLabel = onlineFeatureEl2('label', 'feedback-label', '内容');
 const textarea = document.createElement('textarea');
+textarea.className = 'feedback-textarea';
 textarea.maxLength = 1000;
-textarea.rows = 3;
+textarea.rows = 5;
 textarea.placeholder = '内容を入力してください';
-textarea.style.cssText = 'width:100%;font-size:14px;padding:8px;box-sizing:border-box;margin-top:6px;';
-const sendBtn = onlineButton('送信する', () => { void onlineSendFeedback(select.value, textarea.value, sendBtn);});
-feedback.body.append(select, textarea, sendBtn);
-const csNow = onlineCloud();
-if (!csNow || !csNow.isReady()) {
-feedback.body.append(onlineText('送信にはクラウドセーブの開始が必要です（設定から）。'));
-}
-body.append(feedback.section);
+textLabel.append(textarea);
+form.append(textLabel);
+const meta = onlineFeatureEl2('div', 'feedback-meta');
+const count = onlineFeatureEl2('span', 'feedback-count', '0 / 1000');
+textarea.addEventListener('input', () => { count.textContent = `${textarea.value.length} / 1000`; });
+meta.append(count);
+form.append(meta);
+const sendBtn = document.createElement('button');
+sendBtn.type = 'button';
+sendBtn.className = 'btn feedback-send-btn';
+sendBtn.textContent = '送信する';
+const resultEl = onlineFeatureEl2('p', 'feedback-result');
+resultEl.setAttribute('role', 'status');
+resultEl.setAttribute('aria-live', 'polite');
+sendBtn.addEventListener('click', () => { void onlineSendFeedback(select.value, textarea.value, sendBtn, resultEl, textarea); });
+form.append(sendBtn, resultEl);
+body.append(form);
 }
 
-async function onlineSendFeedback(category: string, message: string, btn: HTMLButtonElement): Promise<void> {
+function onlineSetFeedbackResult(resultEl: HTMLElement | undefined, text: string, ok: boolean): void {
+if (!resultEl) return;
+resultEl.textContent = text;
+resultEl.classList.toggle('success', ok);
+resultEl.classList.toggle('error', !ok);
+}
+
+async function onlineSendFeedback(
+category: string,
+message: string,
+btn: HTMLButtonElement,
+resultEl?: HTMLElement,
+textarea?: HTMLTextAreaElement,
+): Promise<void> {
 const text = message.trim();
-if (!text) { showToast('内容を入力してください'); return;}
+if (!text) {
+showToast('内容を入力してください');
+onlineSetFeedbackResult(resultEl, '内容を入力してください。', false);
+return;
+}
 btn.disabled = true;
 try {
-const result = await onlineApi('POST', '/api/v1/feedback', { category, message: text, clientVersion: '1.0.0'});
+const result = await onlineApi('POST', '/api/v1/feedback', { category, message: text, clientVersion: '1.0.0' });
 if (result.status === 202) {
 showToast('送信しました。ありがとうございます！');
-void onlineRefreshHub();
+onlineSetFeedbackResult(resultEl, '送信しました。ありがとうございます！', true);
+if (textarea) {
+textarea.value = '';
+textarea.dispatchEvent(new Event('input'));
+}
+btn.disabled = false;
 } else {
 showToast('送信できませんでした');
+onlineSetFeedbackResult(resultEl, '送信できませんでした。少し待ってから、もう一度試してください。', false);
 btn.disabled = false;
 }
 } catch (err) {
 showToast('通信に失敗しました');
+onlineSetFeedbackResult(resultEl, '通信に失敗しました。', false);
 btn.disabled = false;
+}
+}
+
+/** 旧入口の互換: セクション名から機能別画面へ振り分ける。 */
+function onlineOpenFeature(sectionId?: string): void {
+switch (sectionId) {
+case 'presents': onlineOpenPresents(); return;
+case 'feedback': onlineOpenFeedback(); return;
+case 'arena': onlineOpenArena(); return;
+case 'coop': {
+const cb = (window as any).CoopBattle;
+if (cb) cb.openLobby();
+return;
+}
+case 'announce':
+case 'announcements':
+default:
+onlineOpenAnnouncements();
 }
 }
 
@@ -272,7 +397,7 @@ if (!raw) return false; // セーブがまだ無い。ゲーム開始時に付�
 let data: any = null;
 try { data = JSON.parse(raw); } catch (err) { return false; }
 if (!data || typeof data !== 'object') return false;
-if (Array.isArray(data.presentGrantedIds) && data.presentGrantedIds.map(String).includes(id)) {
+if ((Array.isArray(data.presentGrantedIds) && data.presentGrantedIds.map(String).includes(id)) || (Array.isArray(data.claimedPresentIds) && data.claimedPresentIds.map(String).includes(id))) {
 const granted = onlineLoadJsonSet(ONLINE_PRESENT_GRANTED_KEY);
 granted.add(id);
 onlineSaveJsonSet(ONLINE_PRESENT_GRANTED_KEY, granted);
@@ -295,6 +420,8 @@ grantedAny = true;
 }
 if (!grantedAny) return false;
 data.presentGrantedIds = [...(Array.isArray(data.presentGrantedIds) ? data.presentGrantedIds.map(String) : []), id];
+// H-5: セーブ側の付与済み記録(claimedPresentIds)にも残し、読み込み後の判定と一致させる
+data.claimedPresentIds = [...(Array.isArray(data.claimedPresentIds) ? data.claimedPresentIds.map(String) : []), id];
 data.savedAt = Date.now();
 data.updatedAt = Date.now();
 const next = JSON.stringify(data);
@@ -312,7 +439,10 @@ return true;
 }
 
 function onlineGrantPresentIfNeeded(item: any): boolean {
-const granted = onlineLoadJsonSet(ONLINE_PRESENT_GRANTED_KEY);
+// H-5: 付与済み判定はセーブ側の記録(claimedPresentIds)で行う。
+// 旧 localStorage 記録が残っていれば先に取り込んでから判定する。
+onlineMigratePresentGranted();
+const granted = onlinePresentGrantedSet();
 const id = String(item.id);
 if (granted.has(id)) return false;
 const payload = item.payload || {};
@@ -330,9 +460,11 @@ for (const entry of payload.items) {
 const itemId = String(entry.id || '');
 const qty = Math.max(0, Math.floor(Number(entry.qty) || 0));
 if (qty <= 0) continue;
-const consumables = (window as any).consumables;
-if (consumables && typeof consumables[itemId] === 'number') {
-consumables[itemId] += qty;
+// H-5: 付与先は現在の実体(レキシカルな consumables)を優先する。
+// window.consumables はセーブ読み込みで実体が差し替わると古い参照になりうる。
+const bag = (typeof consumables !== 'undefined' && consumables) ? consumables : (window as any).consumables;
+if (bag && typeof bag[itemId] === 'number') {
+bag[itemId] += qty;
 itemsAdded.push([itemId, qty]);
 }
 }
@@ -343,10 +475,12 @@ try { saved = (typeof (window as any).saveGame === 'function') ? (window as any)
 if (!saved) {
 // セーブできなかったら付与を取り消して、次回に回す
 if (coinsAdded > 0) (window as any).coins -= coinsAdded;
-for (const [itemId, qty] of itemsAdded) (window as any).consumables[itemId] -= qty;
+for (const [itemId, qty] of itemsAdded) { const bagNow = (typeof consumables !== 'undefined' && consumables) ? consumables : (window as any).consumables; if (bagNow && typeof bagNow[itemId] === 'number') bagNow[itemId] -= qty; }
 return false;
 }
 granted.add(id);
+// H-5: 正はセーブ側の記録(saveGame で保存・クラウド同期される)。
+// 旧 localStorage へも併記し、旧クライアントへ戻っても二重付与しないようにする。
 onlineSaveJsonSet(ONLINE_PRESENT_GRANTED_KEY, granted);
 if (typeof (window as any).updateCurrencyUI === 'function') (window as any).updateCurrencyUI();
 return true;
@@ -365,7 +499,8 @@ if (!raw) return;
 const pending = JSON.parse(raw) as Record<string, any>;
 let changed = false;
 for (const [id, payload] of Object.entries(pending)) {
-if (onlineGrantPresentIfNeeded({ id, payload })) {
+// H-5: セーブ側の記録に既にあるものは付与済みとして控えを片付ける
+if (onlineGrantPresentIfNeeded({ id, payload }) || onlinePresentGrantedSet().has(id)) {
 delete pending[id];
 changed = true;
 } else if (onlinePresentGrantedIds().includes(id)) {
@@ -376,6 +511,26 @@ changed = true;
 }
 if (changed) localStorage.setItem(ONLINE_PRESENT_PENDING_KEY, JSON.stringify(pending));
 } catch (err) { /* noop */ }
+}
+
+/** H-5: alreadyClaimed 応答からの救済用に、付与内容(payload)を探す */
+function onlinePresentPayloadForRescue(item: any, resultBody: any): any | null {
+  const fromJson = (raw: any): any | null => {
+    if (!raw) return null;
+    if (typeof raw === 'object') return raw;
+    try { const parsed = JSON.parse(String(raw)); return (parsed && typeof parsed === 'object') ? parsed : null; } catch (err) { return null; }
+  };
+  const fromBody = fromJson(resultBody && resultBody.payloadJson) || fromJson(resultBody && resultBody.payload);
+  if (fromBody) return fromBody;
+  // 200応答を受け取った直後に閉じた場合の控え(pending)が残っていればそれを使う
+  try {
+    const raw = localStorage.getItem(ONLINE_PRESENT_PENDING_KEY);
+    if (raw) {
+      const pending = JSON.parse(raw) as Record<string, any>;
+      if (pending && pending[String(item.id)]) return pending[String(item.id)];
+    }
+  } catch (err) { /* noop */ }
+  return fromJson(item && item.payloadJson) || fromJson(item && item.payload);
 }
 
 async function onlineClaimPresent(item: any): Promise<void> {
@@ -394,15 +549,32 @@ localStorage.setItem(ONLINE_PRESENT_PENDING_KEY, JSON.stringify(pending));
 const grantedBefore = onlinePresentGrantedIds().includes(String(item.id));
 onlineProcessPendingPresentGrants();
 showToast(grantedBefore ? '受け取り済みでした' : 'プレゼントを受け取りました！');
-void onlineRefreshHub();
-} else if (result.status === 409) {
+onlineRerenderPresentsIfOpen();
+} else if (result.status === 409 || (result.body && (result.body.errorCode === 'already_claimed' || result.body.errorCode === 'alreadyClaimed'))) {
 // サーバー側は受け取り済み。控えが残っていればここで付与する
 onlineProcessPendingPresentGrants();
-showToast('受け取り済みでした');
-void onlineRefreshHub();
+// H-5: 応答喪失からの救済。サーバーは受け取り済みでも、セーブに記録が無ければ
+// 付与内容が分かる範囲で一度だけ付与して記録する(記録があれば付与しない)。
+const payload = onlinePresentPayloadForRescue(item, result.body);
+let rescued = false;
+if (payload) {
+rescued = onlineGrantPresentIfNeeded({ id: item.id, payload });
+if (rescued) {
+try {
+const raw = localStorage.getItem(ONLINE_PRESENT_PENDING_KEY);
+if (raw) {
+const pending = JSON.parse(raw);
+delete pending[String(item.id)];
+localStorage.setItem(ONLINE_PRESENT_PENDING_KEY, JSON.stringify(pending));
+}
+} catch (err) { /* noop */ }
+}
+}
+showToast(rescued ? 'プレゼントを受け取りました！' : '受け取り済みでした');
+onlineRerenderPresentsIfOpen();
 } else if (result.status === 410) {
 showToast('このプレゼントは期限切れです');
-void onlineRefreshHub();
+onlineRerenderPresentsIfOpen();
 } else {
 showToast('受け取れませんでした');
 }
@@ -414,6 +586,14 @@ showToast('通信に失敗しました');
 // ---- アリーナ ----
 
 function onlineFighterSnapshot(f: any): any {
+// 2026/12/08 変更(協力戦闘統合): 協力と共通のスナップショット形に寄せた。
+// 属性・技・速さ・進化・お絵かき見た目まで持つので、相手の再現が正確になる。
+// partyJson は不透明文字列なので後方互換はクライアント側で吸収する
+// (旧形式の相手編成は coopNormalizeSnapshot 相当の既定値で読む)。
+if (typeof (window as any).buildSharedFighterSnapshot === 'function') {
+const snap = (window as any).buildSharedFighterSnapshot(f, '');
+return { ...snap, exp: 0 };
+}
 const typeName = (f.typeRef && f.typeRef.name) || f.typeName || f.name;
 return {
 typeName,
@@ -428,89 +608,789 @@ exp: 0,
 };
 }
 
+/**
+ * H-3: アリーナ登録スナップショットをサーバー検証(validateParty)に適合させる。
+ * 制約: 配列1〜3体、typeName 64字以内、level 1〜300、maxHp 1〜100万、
+ * hp は maxHp の2倍以内、atk/maxMp/mp 0〜10万、exp 0〜1億、
+ * 任意の文字列20,000字以内、partyJson全体32KB以内。
+ * 範囲外の数値は丸め、長い文字列は切り詰める(画像系は切り詰めると壊れるので落とす)。
+ */
+function onlineClampInt(value: any, min: number, max: number, fallback: number): number {
+const n = Math.round(Number(value));
+if (!Number.isFinite(n)) return fallback;
+return Math.max(min, Math.min(max, n));
+}
+
+function onlineSanitizeArenaValue(value: any, key: string): any {
+if (typeof value === 'string') {
+if (value.length <= 20000) return value;
+// 画像のdataURLは途中で切ると壊れるため、収まらない場合は落とす(色情報で再現する)
+if (key === 'imageDataUrl' || key === 'iconUrl') return undefined;
+return value.slice(0, 20000);
+}
+if (typeof value === 'number') return Number.isFinite(value) ? value : undefined;
+if (Array.isArray(value)) return value.map((v) => onlineSanitizeArenaValue(v, key));
+if (value && typeof value === 'object') {
+const out: any = {};
+for (const [k, v] of Object.entries(value)) {
+const sanitized = onlineSanitizeArenaValue(v, k);
+if (sanitized !== undefined) out[k] = sanitized;
+}
+return out;
+}
+return value;
+}
+
+function onlineSanitizeArenaSnapshot(raw: any): any {
+const snap = onlineSanitizeArenaValue(raw && typeof raw === 'object' ? { ...raw } : {}, '');
+const maxHp = onlineClampInt(snap.maxHp ?? snap.hp, 1, 1000000, 1);
+snap.typeName = String(snap.typeName || snap.name || 'なかま').slice(0, 64);
+snap.name = String(snap.name || snap.typeName).slice(0, 20000);
+snap.level = onlineClampInt(snap.level, 1, 300, 1);
+snap.maxHp = maxHp;
+snap.hp = onlineClampInt(snap.hp ?? maxHp, 1, maxHp * 2, maxHp);
+snap.atk = onlineClampInt(snap.atk, 0, 100000, 0);
+snap.maxMp = onlineClampInt(snap.maxMp, 0, 100000, 0);
+snap.mp = onlineClampInt(snap.mp ?? snap.maxMp, 0, 100000, snap.maxMp);
+snap.exp = onlineClampInt(snap.exp, 0, 100000000, 0);
+if (typeof snap.spd === 'number') snap.spd = onlineClampInt(snap.spd, 0, 100000, 0);
+if (typeof snap.speed === 'number') snap.speed = onlineClampInt(snap.speed, 0, 100000, 0);
+if (snap.skill && typeof snap.skill === 'object') {
+snap.skill.mpCost = onlineClampInt(snap.skill.mpCost, 0, 100000, 0);
+}
+return snap;
+}
+
+function onlineArenaPartyJsonBytes(snaps: any[]): number {
+const json = JSON.stringify(snaps);
+return (typeof TextEncoder !== 'undefined') ? new TextEncoder().encode(json).length : json.length;
+}
+
+/**
+ * H-3: 登録用スナップショット配列を整える(検証適合＋予算ガード)。
+ * 全体30KBを超えたら画像から順に落とす(coopApplySnapshotBudget と二重で効かせる)。
+ */
+function onlinePrepareArenaParty(snaps: any[]): any[] {
+let prepared = (Array.isArray(snaps) ? snaps.slice(0, 3) : []).map(onlineSanitizeArenaSnapshot);
+if (typeof (window as any).coopApplySnapshotBudget === 'function') {
+prepared = (window as any).coopApplySnapshotBudget(prepared, 30000);
+}
+// 予算ガードの保険: 画像を落としても30KBを超える場合は、説明文・お絵かき詳細の順に落とす
+const dropKeys: Array<(s: any) => void> = [
+(s) => { if (s.drawn) { s.drawn.imageDataUrl = undefined; s.drawn.iconUrl = undefined; } },
+(s) => { if (s.skill) s.skill.desc = ''; },
+(s) => { s.drawn = null; },
+];
+for (const drop of dropKeys) {
+if (onlineArenaPartyJsonBytes(prepared) <= 30000) break;
+prepared.forEach(drop);
+}
+return prepared.map(onlineSanitizeArenaSnapshot);
+}
+
+/**
+ * H-3: お絵かき画像を20,000文字以内に縮小する。縮小できない場合は空文字を返し、
+ * 呼び出し側で画像を落として色情報(ブロブモデル)で再現する。
+ */
+function onlineShrinkImageDataUrl(dataUrl: string, maxLength = 18000): Promise<string> {
+return new Promise((resolve) => {
+if (typeof dataUrl !== 'string' || !dataUrl) { resolve(''); return; }
+if (dataUrl.length <= maxLength) { resolve(dataUrl); return; }
+let settled = false;
+const done = (v: string) => { if (!settled) { settled = true; resolve(v); } };
+const timer = setTimeout(() => done(''), 1500);
+try {
+const img = new Image();
+img.onload = () => {
+try {
+const sizes = [160, 120, 96, 64];
+for (const size of sizes) {
+const scale = Math.min(1, size / Math.max(1, img.naturalWidth || img.width || size), size / Math.max(1, img.naturalHeight || img.height || size));
+const canvas = document.createElement('canvas');
+canvas.width = Math.max(1, Math.round((img.naturalWidth || size) * scale));
+canvas.height = Math.max(1, Math.round((img.naturalHeight || size) * scale));
+const ctx = canvas.getContext('2d');
+if (!ctx) break;
+ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+const out = canvas.toDataURL('image/jpeg', 0.72);
+if (out && out.length <= maxLength) { clearTimeout(timer); done(out); return; }
+}
+clearTimeout(timer);
+done('');
+} catch (err) { clearTimeout(timer); done(''); }
+};
+img.onerror = () => { clearTimeout(timer); done(''); };
+img.src = dataUrl;
+} catch (err) { clearTimeout(timer); done(''); }
+});
+}
+
+/** H-3: PUT /api/v1/arena/party のエラー表示文(ステータスとerrorCodeで分岐) */
+function onlineArenaRegisterErrorMessage(status: number, body: any): string {
+const code = body && typeof body.errorCode === 'string' ? body.errorCode : '';
+if (status === 403 || code === 'save_not_eligible') {
+return '今のセーブは検証を通っていないため登録できません';
+}
+if (status === 400 && code === 'invalid_party') {
+return '編成データが登録条件に合いませんでした。仲間の編成を変えて、もう一度試してください';
+}
+if (status === 400) return '登録できませんでした。編成データを確認してください';
+if (status === 401) return 'クラウドセーブを始めると使えます（設定から）';
+return '登録できませんでした';
+}
+
 async function onlineRegisterArenaParty(): Promise<void> {
+if (!onlineVersusUnlocked()) { showToast(onlineVersusLockedText()); return; }
 const partyNow: any[] = (typeof (window as any).party!== 'undefined')? (window as any).party: [];
 if (!partyNow.length) { showToast('仲間がまだいません。仲間を増やしてから登録してください'); return;}
-const snapshot = partyNow.slice(0, 3).map(onlineFighterSnapshot);
+const seqAtStart = onlineArenaViewSeq;
+const fighters = partyNow.slice(0, 3);
+const snapshots = fighters.map(onlineFighterSnapshot);
+// H-3: 生成側で落とされた大きなお絵かき画像は、縮小して収めることを試みる
+for (let i = 0; i < fighters.length; i++) {
+const f = fighters[i];
+const snap = snapshots[i];
+const visual = f && f.isDrawnAlly && f.typeRef ? f.typeRef.drawnVisual : null;
+if (snap && snap.drawn && visual && typeof visual.imageDataUrl === 'string' && visual.imageDataUrl) {
+if (!snap.drawn.imageDataUrl) {
+const shrunk = await onlineShrinkImageDataUrl(visual.imageDataUrl);
+if (shrunk) snap.drawn.imageDataUrl = shrunk;
+}
+if (!snap.drawn.iconUrl && typeof visual.iconUrl === 'string' && visual.iconUrl) {
+const shrunkIcon = await onlineShrinkImageDataUrl(visual.iconUrl);
+if (shrunkIcon) snap.drawn.iconUrl = shrunkIcon;
+}
+}
+}
+const prepared = onlinePrepareArenaParty(snapshots);
 try {
-const result = await onlineApi('PUT', '/api/v1/arena/party', { partyJson: JSON.stringify(snapshot)});
+const result = await onlineApi('PUT', '/api/v1/arena/party', { partyJson: JSON.stringify(prepared)});
 if (result.status === 200) {
 showToast('編成を登録しました！');
-void onlineRefreshHub();
-} else if (result.status === 403) {
-showToast('セーブの内容を確認できないため登録できません');
-} else if (result.status === 400) {
-showToast('編成の内容が不正なため登録できませんでした');
+onlineArenaMeCache = { ...(onlineArenaMeCache || {}), registered: true };
+// 登録中に別の画面(VS等)へ進んでいたら、登録完了の再描画で上書きしない
+if (seqAtStart === onlineArenaViewSeq && !onlineArenaOpponent) void onlineRenderArenaHome();
 } else {
-showToast('登録できませんでした');
+showToast(onlineArenaRegisterErrorMessage(result.status, result.body));
 }
 } catch (err) {
 showToast('通信に失敗しました');
 }
 }
 
-function onlineFindEnemyType(typeName: string): any {
-const types: any[] = (window as any).ENEMY_TYPES || [];
-return types.find((t) => t.name === typeName)
-|| types.find((t) => t.evolvedName === typeName)
-|| types[0];
-}
+// ---- アリーナ専用画面と相手構築(2026/12/08 アリーナ作り直しC) ----
+// アリーナは「オンライン」まとめ画面ではなく、自分の名前と画面を持つ専用画面。
+// 入口の配線(島メニュー等)はD担当が onlineOpenArena を呼ぶ形にする。
 
 let onlineArenaMatchId: string | null = null;
 let onlineArenaOpponentName = '';
+let onlineArenaEl: HTMLElement | null = null;
+let onlineArenaMeCache: any = null;
+let onlineArenaOpponent: { matchId: string; opponentName: string; members: any[] } | null = null;
+let onlineArenaPreBattle: Array<{ fighter: any; hp: number; mp: number }> | null = null;
+let onlineArenaRankingOpen = false;
+let onlineArenaViewSeq = 0; // 画面描画の世代。古い非同期描画が新しい画面を上書きしないための印
 
-async function onlineStartArenaBattle(): Promise<void> {
-try {
-const result = await onlineApi('GET', '/api/v1/arena/opponent');
-if (result.status === 409) { showToast('先に編成を登録してください'); return;}
-if (result.status === 404) { showToast('対戦相手がまだいません。少し待ってから試してください'); return;}
-if (result.status!== 200) { showToast('対戦相手を取得できませんでした'); return;}
-const members = JSON.parse(result.body.partyJson || '[]');
-if (!Array.isArray(members) || members.length === 0) { showToast('対戦相手の編成が不正でした'); return;}
-onlineArenaMatchId = String(result.body.matchId);
-onlineArenaOpponentName = String(result.body.opponentName || 'あいて');
-const arenaParty = members.map((m: any) => {
-const baseType = onlineFindEnemyType(String(m.typeName || ''));
-const type = {
-...baseType,
-name: String(m.name || m.typeName || baseType.name),
-atk: Math.max(1, Math.round(Number(m.atk) || baseType.atk || 5)),
-baseHp: Math.max(1, Math.round(Number(m.maxHp) || baseType.baseHp || 30)),
-fleeResistance: 1,
-uncatchable: true,
+const ONLINE_ARENA_ELEMENT_LABELS: Record<string, string> = {
+fire: '火', water: '水', nature: '自然', dark: '闇', light: '光',
 };
-return { type, hp: type.baseHp, maxHp: type.baseHp};
-});
-const seed = {
-type: arenaParty[0].type,
-hp: arenaParty[0].hp,
-maxHp: arenaParty[0].maxHp,
+const ONLINE_ARENA_ELEMENT_COLORS: Record<string, number> = {
+fire: 0xe8541c, water: 0x3a9ad9, nature: 0x5aa843, dark: 0x6a4a8a, light: 0xf2c14e,
+};
+
+function onlineArenaNormalize(raw: any): any {
+if (typeof (window as any).coopNormalizeSnapshot === 'function') {
+return (window as any).coopNormalizeSnapshot(raw, '');
+}
+const r = raw && typeof raw === 'object' ? raw : {};
+const maxHp = Math.max(1, Math.round(Number(r.maxHp) || Number(r.hp) || 1));
+const maxMp = Math.max(0, Math.round(Number(r.maxMp) || 0));
+const level = Math.max(1, Math.floor(Number(r.level) || 1));
+return {
+name: String(r.name || r.typeName || 'なかま'), typeName: String(r.typeName || r.name || ''),
+element: String(r.element || 'fire'), level, hp: maxHp, maxHp,
+atk: Math.max(1, Math.round(Number(r.atk) || 5)), mp: maxMp, maxMp,
+speed: 20 + Math.min(15, Math.floor(level / 6)), spd: 20 + Math.min(15, Math.floor(level / 6)),
+skill: r.skill || null, isTrainer: !!r.isTrainer, evolved: !!r.evolved, drawn: r.drawn || null,
+appearance: r.appearance, gender: r.gender, form: r.form, formColor: r.formColor, skin: r.skin,
+};
+}
+
+/** 相手の技を戦闘で使える形に整える(旧形式で技が無い場合は属性とくぎで補う) */
+function onlineArenaNormalizeSkill(snap: any, baseType: any): any {
+let skill = snap && snap.skill ? snap.skill : null;
+if (!skill && baseType && baseType.skillProfile) skill = baseType.skillProfile;
+if (!skill) {
+const profiles = (window as any).ALLY_SKILL_PROFILES || {};
+skill = profiles[String((snap && snap.typeName) || '')] || null;
+}
+if (!skill) {
+const elementSkills = (window as any).ELEMENT_SKILLS || {};
+skill = elementSkills[String((snap && snap.element) || 'fire')] || elementSkills.fire || null;
+}
+if (!skill) return null;
+return {
+...skill,
+name: String(skill.name || 'とくぎ'),
+role: String(skill.role || 'attack'),
+mpCost: Math.max(0, Math.round(Number(skill.mpCost) || 0)),
+effectElement: skill.effectElement || (snap && snap.element) || 'fire',
+};
+}
+
+/** 不明な種族用の簡易モデル(別モンスターに化けさせず、名前と属性色で出す) */
+function onlineArenaBlobBuild(colorHex: number): () => any {
+return () => {
+const THREE = (window as any).THREE;
+if (!THREE) return null;
+const g = new THREE.Group();
+const body = new THREE.Mesh(new THREE.IcosahedronGeometry(0.55, 1),
+new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.7 }));
+body.position.y = 0.65;
+body.castShadow = true;
+g.add(body);
+const eyeMat = new THREE.MeshStandardMaterial({ color: 0x29233a, roughness: 0.6 });
+for (const x of [-0.16, 0.16]) {
+const eye = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), eyeMat);
+eye.position.set(x, 0.78, 0.45);
+g.add(eye);
+}
+return g;
+};
+}
+
+/**
+ * C-2: 相手スナップショットからアリーナ敵を構築する。
+ * typeName→ENEMY_TYPES(進化は evolvedBuild)、お絵かきは drawnVisual から
+ * buildDrawnAllyModel で構築し、属性・技・速さ・HP・攻撃力を再現する。
+ * 種族が本当に不明なときだけ簡易モデルにし、その場合も名前は相手の名前を出す。
+ */
+function onlineBuildArenaEnemy(rawMember: any, index: number): any {
+const snap = onlineArenaNormalize(rawMember);
+const types: any[] = (window as any).ENEMY_TYPES || [];
+let baseType = types.find((t) => t.name === snap.typeName) || null;
+let evolved = !!snap.evolved;
+if (!baseType) {
+const byEvolvedName = types.find((t) => t.evolvedName === snap.typeName) || null;
+if (byEvolvedName) { baseType = byEvolvedName; evolved = true; }
+}
+const skill = onlineArenaNormalizeSkill(snap, baseType);
+let type: any;
+if (snap.isTrainer) {
+const fighterLike = {
+name: snap.name, isTrainer: true, appearance: snap.appearance, gender: snap.gender,
+form: snap.form, formColor: snap.formColor, skin: snap.skin, element: snap.element,
+};
+type = {
+name: snap.name, element: snap.element, color: ONLINE_ARENA_ELEMENT_COLORS[snap.element] ?? 0xcccccc,
+build: () => {
+if (typeof (window as any).buildHeroModel === 'function') {
+const model = (window as any).buildHeroModel(fighterLike);
+if (model) return model;
+}
+if (typeof (window as any).buildTrainerModel === 'function') {
+return (window as any).buildTrainerModel({ appearance: snap.appearance, gender: snap.gender });
+}
+return onlineArenaBlobBuild(ONLINE_ARENA_ELEMENT_COLORS[snap.element] ?? 0xcccccc)();
+},
+};
+} else if (snap.drawn) {
+const visual = snap.drawn;
+if (typeof (window as any).preloadDrawnAllyArt === 'function') {
+try { (window as any).preloadDrawnAllyArt(visual); } catch (err) { /* 見た目だけなので続ける */ }
+}
+type = {
+name: snap.name,
+element: snap.element,
+color: (typeof visual.primaryColor === 'number') ? visual.primaryColor : (ONLINE_ARENA_ELEMENT_COLORS[snap.element] ?? 0xcccccc),
+drawnVisual: visual,
+build: (typeof (window as any).buildDrawnAllyModel === 'function')
+? () => (window as any).buildDrawnAllyModel(visual)
+: onlineArenaBlobBuild((typeof visual.primaryColor === 'number') ? visual.primaryColor : 0xcccccc),
+};
+} else if (baseType) {
+type = { ...baseType };
+if (evolved && typeof baseType.evolvedBuild === 'function') {
+type.build = () => baseType.evolvedBuild({ ally: false });
+}
+type.name = snap.name;
+type.element = snap.element;
+} else {
+type = {
+name: snap.name,
+element: snap.element,
+color: ONLINE_ARENA_ELEMENT_COLORS[snap.element] ?? 0xcccccc,
+build: onlineArenaBlobBuild(ONLINE_ARENA_ELEMENT_COLORS[snap.element] ?? 0xcccccc),
+};
+}
+// アリーナ敵は相手本人の技だけを使う(種族のボス級ギミックは持ち込まない)
+type.atk = snap.atk;
+type.baseHp = snap.maxHp;
+type.skillProfile = skill || undefined;
+type.uncatchable = true;
+type.fleeResistance = 1;
+type.mobUltimateChance = 0;
+delete type.summonAllyIndices;
+delete type.canClone;
+delete type.bodySlam;
+delete type.summonWaveAtHalf;
+return {
+type,
+hp: snap.maxHp,
+maxHp: snap.maxHp,
 alive: true,
 isBoss: false,
+mesh: null,
 isArenaBattle: true,
 arenaMatchId: onlineArenaMatchId,
 arenaOpponentName: onlineArenaOpponentName,
-arenaParty,
+arenaIndex: index,
+arenaLevel: snap.level,
+arenaTypeName: snap.typeName,
+arenaElement: snap.element,
+arenaEvolved: evolved,
+arenaDrawn: !!snap.drawn,
+arenaSkill: skill,
+arenaMp: snap.maxMp,
+arenaMaxMp: snap.maxMp,
+arenaSpeed: (typeof snap.spd === 'number') ? snap.spd : snap.speed,
 rewardExpMult: 0,
 rewardCoinMult: 0,
 atkDebuffMult: 1,
 atkDebuffTurns: 0,
 bound: false,
 };
-if (onlineHubEl) onlineHubEl.style.display = 'none';
+}
+
+function onlineArenaFighterIcon(fighter: any): string {
+try {
+if (fighter && fighter.isDrawnAlly && fighter.typeRef && fighter.typeRef.drawnVisual && fighter.typeRef.drawnVisual.iconUrl) {
+return String(fighter.typeRef.drawnVisual.iconUrl);
+}
+if (typeof (window as any).getFighterIconUrl === 'function') {
+return String((window as any).getFighterIconUrl(fighter) || '');
+}
+} catch (err) { /* アイコンが無くてもカードは出す */ }
+return '';
+}
+
+function onlineArenaSnapshotIcon(rawMember: any): string {
+const snap = onlineArenaNormalize(rawMember);
+if (snap.drawn && snap.drawn.iconUrl) return String(snap.drawn.iconUrl);
+try {
+const cb = (window as any).CoopBattle;
+if (cb && typeof cb._buildBattleFighter === 'function') {
+return onlineArenaFighterIcon(cb._buildBattleFighter(snap, 0));
+}
+const enemy = onlineBuildArenaEnemy(rawMember, 0);
+return onlineArenaFighterIcon({
+name: snap.name, element: snap.element, level: snap.level, evolved: snap.evolved,
+isDrawnAlly: !!snap.drawn, typeRef: enemy.type, equips: { '頭': null, '服': null, '足': null },
+});
+} catch (err) {
+return '';
+}
+}
+
+function onlineArenaEl2(tag: string, className: string, text?: string): HTMLElement {
+const el = document.createElement(tag);
+el.className = className;
+if (typeof text === 'string') el.textContent = text;
+return el;
+}
+
+function onlineArenaFighterCard(opts: {
+iconUrl: string; name: string; level: number; element?: string;
+hpText?: string; skillName?: string; drawn?: boolean;
+}): HTMLElement {
+const card = onlineArenaEl2('div', 'arena-fighter-card');
+if (opts.iconUrl) {
+const img = document.createElement('img');
+img.className = 'arena-fighter-icon';
+img.src = opts.iconUrl;
+img.alt = '';
+card.append(img);
+} else {
+const tile = onlineArenaEl2('div', 'arena-fighter-icon arena-fighter-icon-empty', String(opts.name || '?').slice(0, 1));
+if (opts.element) tile.classList.add(`element-${opts.element}`);
+card.append(tile);
+}
+const info = onlineArenaEl2('div', 'arena-fighter-info');
+const nameRow = onlineArenaEl2('div', 'arena-fighter-name-row');
+nameRow.append(onlineArenaEl2('span', 'arena-fighter-name', opts.name));
+if (opts.element && ONLINE_ARENA_ELEMENT_LABELS[opts.element]) {
+nameRow.append(onlineArenaEl2('span', `arena-element-chip element-${opts.element}`, ONLINE_ARENA_ELEMENT_LABELS[opts.element]));
+}
+if (opts.drawn) nameRow.append(onlineArenaEl2('span', 'arena-drawn-chip', 'お絵かき'));
+info.append(nameRow);
+info.append(onlineArenaEl2('div', 'arena-fighter-stats', `Lv.${opts.level}${opts.hpText ? `　${opts.hpText}` : ''}`));
+if (opts.skillName) info.append(onlineArenaEl2('div', 'arena-fighter-skill', `とくぎ: ${opts.skillName}`));
+card.append(info);
+return card;
+}
+
+function onlineArenaMyPartyCards(): HTMLElement {
+const wrap = onlineArenaEl2('div', 'arena-fighter-grid');
+const partyNow: any[] = (typeof (window as any).party !== 'undefined') ? (window as any).party : [];
+if (!partyNow.length) {
+wrap.append(onlineArenaEl2('p', 'arena-p', '仲間がまだいません。仲間を増やすと登録できます。'));
+return wrap;
+}
+for (const f of partyNow.slice(0, 3)) {
+const skill = (typeof (window as any).getFighterSkillInfo === 'function')
+? (window as any).getFighterSkillInfo(f) : null;
+wrap.append(onlineArenaFighterCard({
+iconUrl: onlineArenaFighterIcon(f),
+name: String(f.name || 'なかま'),
+level: f.level || 1,
+element: f.element,
+hpText: `HP ${Math.round(f.maxHp || f.hp || 0)} / MP ${Math.round(f.maxMp || 0)}`,
+skillName: skill ? String(skill.name || '') : '',
+drawn: !!f.isDrawnAlly,
+}));
+}
+return wrap;
+}
+
+function onlineArenaMyBattleCards(): HTMLElement {
+const wrap = onlineArenaEl2('div', 'arena-fighter-grid');
+const fighters: any[] = (typeof (window as any).getAllFighters === 'function')
+? (window as any).getAllFighters()
+: ((typeof (window as any).party !== 'undefined') ? (window as any).party : []);
+for (const f of fighters) {
+const skill = (typeof (window as any).getFighterSkillInfo === 'function')
+? (window as any).getFighterSkillInfo(f) : null;
+wrap.append(onlineArenaFighterCard({
+iconUrl: onlineArenaFighterIcon(f),
+name: String(f.name || 'なかま'),
+level: f.level || 1,
+element: f.element,
+hpText: `HP ${Math.round(f.hp || 0)}/${Math.round(f.maxHp || 0)}`,
+skillName: skill ? String(skill.name || '') : '',
+drawn: !!f.isDrawnAlly,
+}));
+}
+return wrap;
+}
+
+function onlineArenaOpponentCards(members: any[]): HTMLElement {
+const wrap = onlineArenaEl2('div', 'arena-fighter-grid');
+for (const raw of members) {
+const snap = onlineArenaNormalize(raw);
+const skill = onlineArenaNormalizeSkill(snap, null);
+wrap.append(onlineArenaFighterCard({
+iconUrl: onlineArenaSnapshotIcon(raw),
+name: snap.name,
+level: snap.level,
+element: snap.element,
+hpText: `HP ${snap.maxHp}`,
+skillName: skill ? String(skill.name || '') : '',
+drawn: !!snap.drawn,
+}));
+}
+return wrap;
+}
+
+function onlineEnsureArenaModal(): HTMLElement {
+if (onlineArenaEl) return onlineArenaEl;
+const overlay = document.createElement('div');
+overlay.className = 'modal-overlay arena-overlay';
+overlay.id = 'arena-modal';
+overlay.hidden = true;
+const box = document.createElement('div');
+box.className = 'modal-box tag-panel arena-box';
+const header = onlineArenaEl2('div', 'arena-header');
+header.append(onlineArenaEl2('h2', 'arena-title', 'アリーナ'));
+const closeBtn = document.createElement('button');
+closeBtn.type = 'button';
+closeBtn.className = 'btn arena-close-btn';
+closeBtn.textContent = 'とじる';
+closeBtn.addEventListener('click', () => onlineCloseArena());
+header.append(closeBtn);
+const body = document.createElement('div');
+body.id = 'arena-body';
+body.className = 'arena-body';
+box.append(header, body);
+overlay.append(box);
+document.body.append(overlay);
+onlineArenaEl = overlay;
+return overlay;
+}
+
+function onlineCloseArena(): void {
+if (onlineArenaEl) onlineArenaEl.hidden = true;
+}
+
+/** 対戦系が未解放のときの案内文(判定は config.ts の isVersusUnlocked が正)。 */
+function onlineVersusLockedText(): string {
+const msg = (window as any).VERSUS_LOCKED_MESSAGE;
+return typeof msg === 'string' && msg ? msg : 'ステージ5が開くと遊べるよ（ステージ4をクリアしよう）';
+}
+
+function onlineVersusUnlocked(): boolean {
+return typeof (window as any).isVersusUnlocked !== 'function' || (window as any).isVersusUnlocked();
+}
+
+/** アリーナのロック表示(ステージ5未解放)。条件だけを伝える軽い画面。 */
+function onlineRenderArenaLocked(): void {
+onlineArenaViewSeq++;
+const body = document.getElementById('arena-body');
+if (!body) return;
+body.textContent = '';
+const panel = onlineArenaEl2('div', 'arena-locked');
+panel.append(onlineArenaEl2('h3', 'arena-locked-title', 'まだ遊べません'));
+panel.append(onlineArenaEl2('p', 'arena-p', onlineVersusLockedText()));
+panel.append(onlineArenaEl2('p', 'arena-note', 'お知らせ・プレゼントボックス・ご意見箱は今から使えます。'));
+body.append(panel);
+}
+
+function onlineOpenArena(): void {
+if (onlineDialogueBusy()) return;
+if (!onlineVersusUnlocked()) {
+const overlay = onlineEnsureArenaModal();
+overlay.hidden = false;
+overlay.style.display = '';
+onlineRenderArenaLocked();
+return;
+}
+if (!onlineRequireCloud()) return;
+const overlay = onlineEnsureArenaModal();
+overlay.hidden = false;
+overlay.style.display = '';
+void onlineRenderArenaHome();
+}
+(window as any).onlineOpenArena = onlineOpenArena;
+
+function onlineArenaRecordText(me: any): string {
+if (!me) return '';
+return `勝ち ${me.wins ?? 0} ／ 負け ${me.losses ?? 0}`;
+}
+
+async function onlineRenderArenaHome(): Promise<void> {
+const body = document.getElementById('arena-body');
+if (!body) return;
+const seq = ++onlineArenaViewSeq;
+body.textContent = '';
+body.append(onlineArenaEl2('p', 'arena-p', '読み込み中…'));
+const meResult = await onlineApi('GET', '/api/v1/arena/me');
+if (seq !== onlineArenaViewSeq) return;
+body.textContent = '';
+if (meResult.status !== 200) {
+body.append(onlineArenaEl2('p', 'arena-p', meResult.status === 401
+? 'クラウドセーブを始めると使えます（設定から）。'
+: 'アリーナの情報を取得できませんでした。'));
+return;
+}
+const me = meResult.body || {};
+onlineArenaMeCache = me;
+const eligible = me.eligible !== false;
+const registered = !!(me.registered || me.partyRegistered);
+body.append(onlineArenaEl2('p', 'arena-lead', 'ほかのプレイヤーの編成と戦う対戦場です。戦ってもHPやMPは減りません。'));
+const record = onlineArenaEl2('div', 'arena-record');
+record.append(onlineArenaEl2('span', 'arena-record-text', eligible
+? `${onlineArenaRecordText(me)}${registered ? '（編成登録済み）' : '（編成未登録）'}`
+: '今のセーブは検証を通っていないため、アリーナに参加できません。'));
+body.append(record);
+
+const partySection = onlineArenaEl2('section', 'arena-section');
+partySection.append(onlineArenaEl2('h3', 'arena-section-title', '登録編成'));
+partySection.append(onlineArenaEl2('p', 'arena-p', 'いまの仲間編成が登録されます。編成を変えたら登録し直してください。'));
+partySection.append(onlineArenaMyPartyCards());
+const registerBtn = document.createElement('button');
+registerBtn.type = 'button';
+registerBtn.className = 'btn arena-main-btn';
+registerBtn.textContent = '編成を登録する';
+registerBtn.disabled = !eligible;
+registerBtn.addEventListener('click', () => { void onlineRegisterArenaParty(); });
+partySection.append(registerBtn);
+body.append(partySection);
+
+const battleSection = onlineArenaEl2('section', 'arena-section');
+battleSection.append(onlineArenaEl2('h3', 'arena-section-title', '対戦'));
+battleSection.append(onlineArenaEl2('p', 'arena-p', '相手の編成は、相手の技や見た目そのままで登場します。アイテム・捕獲・にげる・栄養コンボは使えません（総攻撃は使えます）。'));
+const findBtn = document.createElement('button');
+findBtn.type = 'button';
+findBtn.className = 'btn arena-main-btn arena-find-btn';
+findBtn.textContent = '対戦相手を探す';
+findBtn.disabled = !eligible;
+findBtn.addEventListener('click', () => { void onlineFindArenaOpponent(); });
+battleSection.append(findBtn);
+if (!registered) battleSection.append(onlineArenaEl2('p', 'arena-note', '先に編成を登録すると対戦できます。'));
+body.append(battleSection);
+
+const rankingSection = onlineArenaEl2('section', 'arena-section');
+rankingSection.append(onlineArenaEl2('h3', 'arena-section-title', 'ランキング'));
+const rankingBtn = document.createElement('button');
+rankingBtn.type = 'button';
+rankingBtn.className = 'btn';
+rankingBtn.textContent = onlineArenaRankingOpen ? 'ランキングを閉じる' : 'ランキングを見る';
+rankingBtn.addEventListener('click', () => {
+onlineArenaRankingOpen = !onlineArenaRankingOpen;
+void onlineRenderArenaHome();
+});
+rankingSection.append(rankingBtn);
+if (onlineArenaRankingOpen) {
+const rankingHost = onlineArenaEl2('div', 'arena-ranking');
+rankingSection.append(rankingHost);
+void onlineRenderArenaRanking(rankingHost);
+}
+body.append(rankingSection);
+}
+
+async function onlineRenderArenaRanking(host: HTMLElement): Promise<void> {
+host.textContent = '読み込み中…';
+try {
+const result = await onlineApi('GET', '/api/v1/arena/ranking?limit=20');
+const ranking = result.body && Array.isArray(result.body.ranking) ? result.body.ranking : null;
+host.textContent = '';
+if (result.status !== 200 || !ranking) {
+host.append(onlineArenaEl2('p', 'arena-p', 'ランキングを取得できませんでした。'));
+return;
+}
+if (ranking.length === 0) {
+host.append(onlineArenaEl2('p', 'arena-p', 'まだ記録がありません。'));
+return;
+}
+const cs = onlineCloud();
+const myId = cs && typeof cs.playerId === 'function' ? String(cs.playerId() || '') : '';
+const myIndex = myId ? ranking.findIndex((r: any) => String(r.playerId || '') === myId) : -1;
+// 自分の順位が分かるように、先に一行で示す(取得範囲外ならその旨と戦績を出す)
+const mineLine = onlineArenaEl2('p', 'arena-ranking-mine');
+if (myIndex >= 0) {
+mineLine.textContent = `あなたは ${myIndex + 1}位です`;
+} else if (onlineArenaMeCache && (onlineArenaMeCache.wins || onlineArenaMeCache.losses)) {
+mineLine.textContent = `あなたの順位は上位${ranking.length}位の外です（${onlineArenaRecordText(onlineArenaMeCache)}）`;
+} else {
+mineLine.textContent = '対戦すると、ここに順位が載ります';
+}
+host.append(mineLine);
+const list = onlineArenaEl2('ol', 'arena-ranking-list');
+ranking.forEach((r: any, i: number) => {
+const isMine = i === myIndex;
+const row = onlineArenaEl2('li', `arena-ranking-row${isMine ? ' mine' : ''}${i < 3 ? ` rank-${i + 1}` : ''}`);
+row.append(onlineArenaEl2('span', 'arena-ranking-rank', `${i + 1}位`));
+row.append(onlineArenaEl2('span', 'arena-ranking-name', String(r.displayName || '名無し')));
+if (isMine) row.append(onlineArenaEl2('span', 'arena-ranking-you', 'あなた'));
+row.append(onlineArenaEl2('span', 'arena-ranking-record', `勝ち${r.wins ?? 0}／負け${r.losses ?? 0}`));
+list.append(row);
+});
+host.append(list);
+} catch (err) {
+host.textContent = '';
+host.append(onlineArenaEl2('p', 'arena-p', 'ランキングを取得できませんでした。'));
+}
+}
+
+async function onlineFindArenaOpponent(): Promise<void> {
+if (!onlineVersusUnlocked()) { showToast(onlineVersusLockedText()); onlineRenderArenaLocked(); return; }
+const body = document.getElementById('arena-body');
+const seq = ++onlineArenaViewSeq;
+if (body) {
+body.textContent = '';
+body.append(onlineArenaEl2('p', 'arena-p', '対戦相手を探しています…'));
+}
+try {
+const result = await onlineApi('GET', '/api/v1/arena/opponent');
+if (seq !== onlineArenaViewSeq) return;
+if (result.status === 409) { showToast('先に編成を登録してください'); void onlineRenderArenaHome(); return; }
+if (result.status === 404) { showToast('対戦相手がまだいません。少し待ってから試してください'); void onlineRenderArenaHome(); return; }
+if (result.status !== 200) { showToast('対戦相手を取得できませんでした'); void onlineRenderArenaHome(); return; }
+const members = JSON.parse(result.body.partyJson || '[]');
+if (!Array.isArray(members) || members.length === 0) { showToast('対戦相手の編成が不正でした'); void onlineRenderArenaHome(); return; }
+onlineArenaOpponent = {
+matchId: String(result.body.matchId),
+opponentName: String(result.body.opponentName || 'あいて'),
+members: members.slice(0, 3),
+};
+onlineRenderArenaVs();
+} catch (err) {
+showToast('通信に失敗しました');
+void onlineRenderArenaHome();
+}
+}
+
+function onlineRenderArenaVs(): void {
+const body = document.getElementById('arena-body');
+if (!body || !onlineArenaOpponent) return;
+onlineArenaViewSeq++;
+body.textContent = '';
+const vs = onlineArenaEl2('div', 'arena-vs');
+const opponentSide = onlineArenaEl2('section', 'arena-vs-side arena-vs-opponent');
+opponentSide.append(onlineArenaEl2('h3', 'arena-vs-name', `${onlineArenaOpponent.opponentName}の編成`));
+opponentSide.append(onlineArenaOpponentCards(onlineArenaOpponent.members));
+vs.append(opponentSide);
+vs.append(onlineArenaEl2('div', 'arena-vs-mark', 'VS'));
+const mySide = onlineArenaEl2('section', 'arena-vs-side arena-vs-mine');
+mySide.append(onlineArenaEl2('h3', 'arena-vs-name', '自分の編成'));
+if (onlineArenaMeCache) mySide.append(onlineArenaEl2('p', 'arena-note', onlineArenaRecordText(onlineArenaMeCache)));
+mySide.append(onlineArenaMyBattleCards());
+vs.append(mySide);
+body.append(vs);
+const actions = onlineArenaEl2('div', 'arena-actions');
+const fightBtn = document.createElement('button');
+fightBtn.type = 'button';
+fightBtn.className = 'btn arena-main-btn arena-fight-btn';
+fightBtn.textContent = '戦う';
+fightBtn.addEventListener('click', () => onlineBeginArenaBattle());
+const backBtn = document.createElement('button');
+backBtn.type = 'button';
+backBtn.className = 'btn';
+backBtn.textContent = 'やめる';
+backBtn.addEventListener('click', () => { onlineArenaOpponent = null; void onlineRenderArenaHome(); });
+actions.append(fightBtn, backBtn);
+body.append(actions);
+}
+
+/** 戦闘前の味方HP/MPを控える(アリーナは消耗しない) */
+function onlineCaptureArenaPreBattle(): void {
+const fighters: any[] = (typeof (window as any).getAllFighters === 'function')
+? (window as any).getAllFighters()
+: ((typeof (window as any).party !== 'undefined') ? (window as any).party : []);
+onlineArenaPreBattle = fighters.map((f) => ({ fighter: f, hp: f.hp || 0, mp: f.mp || 0 }));
+}
+
+/** 戦闘後に味方HP/MPを戦闘前へ戻す */
+function onlineRestoreArenaPreBattle(): void {
+if (!onlineArenaPreBattle) return;
+for (const saved of onlineArenaPreBattle) {
+const f = saved.fighter;
+if (!f) continue;
+f.hp = Math.max(0, Math.min(Math.round(f.maxHp || saved.hp), saved.hp));
+f.mp = Math.max(0, Math.min(Math.round(f.maxMp || saved.mp), saved.mp));
+}
+onlineArenaPreBattle = null;
+// 表示更新の失敗で結果表示まで止めない(数値の復元自体は上で済んでいる)
+try { if (typeof (window as any).updateAllyHpList === 'function') (window as any).updateAllyHpList(); } catch (err) { /* noop */ }
+try { if (typeof (window as any).updatePartyPanel === 'function') (window as any).updatePartyPanel(); } catch (err) { /* noop */ }
+}
+
+function onlineBeginArenaBattle(): void {
+if (!onlineVersusUnlocked()) { showToast(onlineVersusLockedText()); onlineRenderArenaLocked(); return; }
+if (!onlineArenaOpponent) return;
+onlineArenaMatchId = onlineArenaOpponent.matchId;
+onlineArenaOpponentName = onlineArenaOpponent.opponentName;
+const arenaParty = onlineArenaOpponent.members.map((m: any, i: number) => onlineBuildArenaEnemy(m, i));
+if (!arenaParty.length) { showToast('対戦相手の編成が不正でした'); return; }
+const seed = arenaParty[0];
+seed.arenaParty = arenaParty;
+onlineCaptureArenaPreBattle();
+onlineCloseArena();
 // 島画面から戦闘を始めると、島オーバーレイが表示中のまま戦闘描画が止まってしまう
 // (main.ts の animate が島分岐を優先するため)。戦闘前に島を隠し、終了時に戻す。
 const islandEl = document.getElementById('island-overlay');
 if (islandEl) islandEl.style.display = 'none';
 showToast(`${onlineArenaOpponentName}の編成と対戦します！`);
 if (typeof (window as any).startBattle === 'function') (window as any).startBattle(seed);
-} catch (err) {
-showToast('通信に失敗しました');
-}
 }
 
-async function onlineReportArenaResult(result: 'win' | 'lose'): Promise<void> {
-if (!onlineArenaMatchId) return;
+/** 互換用: 旧入口からも相手探しへ進める */
+async function onlineStartArenaBattle(): Promise<void> {
+onlineOpenArena();
+await onlineFindArenaOpponent();
+}
+
+async function onlineReportArenaResult(result: 'win' | 'lose'): Promise<{ ok: boolean; rewardCoins: number; wins: number | null; losses: number | null }> {
+if (!onlineArenaMatchId) return { ok: false, rewardCoins: 0, wins: null, losses: null };
 const matchId = onlineArenaMatchId;
 onlineArenaMatchId = null;
 try {
@@ -519,61 +1399,125 @@ if (res.status === 200) {
 const reward = Number(res.body.rewardCoins) || 0;
 if (reward > 0 && typeof (window as any).coins === 'number') {
 (window as any).coins += reward;
-if (typeof (window as any).updateCurrencyUI === 'function') (window as any).updateCurrencyUI();
+try { if (typeof (window as any).updateCurrencyUI === 'function') (window as any).updateCurrencyUI(); } catch (err) { /* noop */ }
 }
-showToast(result === 'win'? `アリーナ勝利！ ${reward}コイン獲得`: `アリーナ敗北… ${reward}コイン獲得`);
-if (typeof (window as any).saveGame === 'function') (window as any).saveGame(false);
-} else if (res.status === 409) {
+// 結果記録自体の成否はAPI応答で決める(保存の失敗で「記録失敗」にしない)
+try { if (typeof (window as any).saveGame === 'function') (window as any).saveGame(false); } catch (err) { /* noop */ }
+const wins = (typeof res.body.wins === 'number') ? res.body.wins : null;
+const losses = (typeof res.body.losses === 'number') ? res.body.losses : null;
+if (wins !== null && losses !== null) {
+onlineArenaMeCache = { ...(onlineArenaMeCache || {}), wins, losses, registered: true };
+}
+return { ok: true, rewardCoins: reward, wins, losses };
+}
+if (res.status === 409) {
 // 記録済み(応答が失われた場合の再送でも起きる)。戦績を取り直して表示を合わせる
 showToast('結果は記録済みでした');
-void onlineRefreshHub();
+let wins409: number | null = null;
+let losses409: number | null = null;
+try {
+const me = await onlineApi('GET', '/api/v1/arena/me');
+if (me.status === 200 && me.body) {
+wins409 = (typeof me.body.wins === 'number') ? me.body.wins : null;
+losses409 = (typeof me.body.losses === 'number') ? me.body.losses : null;
+onlineArenaMeCache = { ...(onlineArenaMeCache || {}), ...me.body, registered: true };
 }
+} catch (err) { /* noop */ }
+return { ok: true, rewardCoins: 0, wins: wins409, losses: losses409 };
+}
+return { ok: false, rewardCoins: 0, wins: null, losses: null };
 } catch (err) {
-showToast('結果の記録に失敗しました（次回アリーナ画面で確認してください）');
+return { ok: false, rewardCoins: 0, wins: null, losses: null };
 }
+}
+
+function onlineShowArenaResult(result: 'win' | 'lose', report: { ok: boolean; rewardCoins: number; wins: number | null; losses: number | null }): void {
+onlineArenaViewSeq++;
+const overlay = onlineEnsureArenaModal();
+overlay.hidden = false;
+overlay.style.display = '';
+const body = document.getElementById('arena-body');
+if (!body) return;
+body.textContent = '';
+const panel = onlineArenaEl2('div', `arena-result ${result === 'win' ? 'win' : 'lose'}`);
+panel.append(onlineArenaEl2('h3', 'arena-result-title', result === 'win' ? '勝利！' : '敗北…'));
+panel.append(onlineArenaEl2('p', 'arena-p', `${onlineArenaOpponentName}の編成との対戦`));
+if (report.ok) {
+panel.append(onlineArenaEl2('p', 'arena-result-reward', `${report.rewardCoins}コイン獲得`));
+if (report.wins !== null && report.losses !== null) {
+panel.append(onlineArenaEl2('p', 'arena-result-record', `勝ち ${report.wins} ／ 負け ${report.losses}`));
+}
+} else {
+panel.append(onlineArenaEl2('p', 'arena-p', '結果の記録に失敗しました。アリーナ画面で戦績を確認してください。'));
+}
+panel.append(onlineArenaEl2('p', 'arena-note', '味方のHPとMPは戦闘前に戻っています。'));
+body.append(panel);
+const actions = onlineArenaEl2('div', 'arena-actions');
+const againBtn = document.createElement('button');
+againBtn.type = 'button';
+againBtn.className = 'btn arena-main-btn';
+againBtn.textContent = 'もう一度対戦';
+againBtn.addEventListener('click', () => { void onlineFindArenaOpponent(); });
+const homeBtn = document.createElement('button');
+homeBtn.type = 'button';
+homeBtn.className = 'btn';
+homeBtn.textContent = 'アリーナへ戻る';
+homeBtn.addEventListener('click', () => { void onlineRenderArenaHome(); });
+const islandBtn = document.createElement('button');
+islandBtn.type = 'button';
+islandBtn.className = 'btn';
+islandBtn.textContent = '島へ戻る';
+islandBtn.addEventListener('click', () => onlineCloseArena());
+actions.append(againBtn, homeBtn, islandBtn);
+body.append(actions);
 }
 
 (window as any).onArenaBattleVictory = (e: any) => {
-void onlineReportArenaResult('win');
-if (typeof (window as any).showPostBattlePopups === 'function' && typeof (window as any).endBattle === 'function') {
-setTimeout(() => (window as any).showPostBattlePopups(() => {
-(window as any).endBattle();
+onlineRestoreArenaPreBattle();
+void (async () => {
+const report = await onlineReportArenaResult('win');
+const finish = () => {
+if (typeof (window as any).endBattle === 'function') (window as any).endBattle();
 if (typeof (window as any).openIslandOverlay === 'function') (window as any).openIslandOverlay();
-}), 900);
+onlineShowArenaResult('win', report);
+};
+if (typeof (window as any).showPostBattlePopups === 'function') {
+setTimeout(() => (window as any).showPostBattlePopups(finish), 900);
+} else {
+setTimeout(finish, 900);
 }
+})();
 };
 
 (window as any).onArenaBattleDefeat = () => {
-void onlineReportArenaResult('lose');
+onlineRestoreArenaPreBattle();
 if (typeof (window as any).setActionButtons === 'function') (window as any).setActionButtons(false);
+void (async () => {
+const report = await onlineReportArenaResult('lose');
 setTimeout(() => {
 if (typeof (window as any).endBattle === 'function') (window as any).endBattle();
 if (typeof (window as any).openIslandOverlay === 'function') (window as any).openIslandOverlay();
-showToast('アリーナで負けてしまった…');
+onlineShowArenaResult('lose', report);
 }, 1200);
+})();
 };
 
 async function onlineShowArenaRanking(host: HTMLElement): Promise<void> {
-try {
-const result = await onlineApi('GET', '/api/v1/arena/ranking?limit=20');
-const ranking = result.body && Array.isArray(result.body.ranking) ? result.body.ranking : null;
-if (result.status !== 200 || !ranking) { showToast('ランキングを取得できませんでした'); return; }
-const list = document.createElement('div');
-ranking.forEach((r: any, i: number) => {
-list.append(onlineText(`${i + 1}位 ${r.displayName || '名無し'} — 勝ち${r.wins}／負け${r.losses}`));
-});
-if (ranking.length === 0) list.append(onlineText('まだ記録がありません。'));
-host.append(list);
-} catch (err) {
-showToast('通信に失敗しました');
-}
+await onlineRenderArenaRanking(host);
 }
 
-/** 未読お知らせがあるか（メニューのバッジ用）。 */
-function onlineUpdateBadges(has: boolean): void {
-for (const id of ['online-unread-badge', 'title-announce-badge']) {
+/** バッジ(未読・未受取)の表示を切り替える。 */
+function onlineSetBadge(id: string, show: boolean): void {
 const badge = document.getElementById(id);
-if (badge) badge.style.display = has ? '' : 'none';
+if (badge) badge.style.display = show ? '' : 'none';
+}
+
+function onlineUpdateBadges(hasUnreadAnnouncements: boolean, hasUnclaimedPresents?: boolean): void {
+onlineSetBadge('title-announce-badge', hasUnreadAnnouncements);
+onlineSetBadge('island-announce-badge', hasUnreadAnnouncements);
+if (typeof hasUnclaimedPresents === 'boolean') {
+onlineSetBadge('title-present-badge', hasUnclaimedPresents);
+onlineSetBadge('island-present-badge', hasUnclaimedPresents);
 }
 }
 
@@ -591,32 +1535,116 @@ return false;
 }
 }
 
-function onlineWireMenuButton(): void {
-const btn = document.getElementById('btn-open-online');
-if (btn) btn.addEventListener('click', () => onlineOpenHub());
-const titleButtons: [string, string][] = [
-['btn-title-announce', 'announce'],
-['btn-title-presents', 'presents'],
-['btn-title-feedback', 'feedback'],
+async function onlineHasUnclaimedPresents(): Promise<boolean> {
+const cs = onlineCloud();
+if (!cs || !cs.isReady()) return false;
+try {
+const result = await onlineApi('GET', '/api/v1/presents');
+const items = result.body && Array.isArray(result.body.presents) ? result.body.presents : null;
+if (result.status !== 200 || !items) return false;
+return items.some((item: any) => !item.claimed);
+} catch (err) {
+return false;
+}
+}
+
+async function onlineRefreshBadges(): Promise<void> {
+const [announce, presents] = await Promise.all([
+onlineHasUnreadAnnouncements(),
+onlineHasUnclaimedPresents(),
+]);
+onlineUpdateBadges(announce, presents);
+}
+
+/** 島メニューの対戦系ボタンに、解放状態(説明文とロック見た目)を反映する。 */
+const ONLINE_VERSUS_MENU_BUTTONS: Array<{ id: string; desc: string }> = [
+{ id: 'btn-open-pvp', desc: '友だちと対戦する' },
+{ id: 'btn-open-arena', desc: 'ほかのプレイヤーの編成と戦う' },
+{ id: 'btn-open-coop', desc: 'みんなでボスに挑む' },
 ];
-for (const [id, section] of titleButtons) {
+
+function onlineRefreshVersusMenuButtons(): void {
+const unlocked = onlineVersusUnlocked();
+for (const { id, desc } of ONLINE_VERSUS_MENU_BUTTONS) {
+const btn = document.getElementById(id);
+if (!btn) continue;
+btn.classList.toggle('menu-btn-locked', !unlocked);
+const descEl = btn.querySelector('.menu-btn-desc');
+if (descEl) descEl.textContent = unlocked ? desc : onlineVersusLockedText();
+}
+}
+(window as any).refreshVersusMenuButtons = onlineRefreshVersusMenuButtons;
+
+function onlineWireMenuButton(): void {
+const wire = (id: string, open: () => void): void => {
 const el = document.getElementById(id);
 if (el && !(el as any).dataset.onlineWired) {
 (el as any).dataset.onlineWired = '1';
-el.addEventListener('click', () => onlineOpenHub(section));
+el.addEventListener('click', open);
 }
-}
-void onlineHasUnreadAnnouncements().then((has) => onlineUpdateBadges(has));
+};
+// 島メニュー(機能別)
+// 2026/12/08 追加(重なり不具合): 会話中は機能別画面を開かない。
+// 会話ボックス(--z-confirm)はモーダル(--z-modal)より手前に残るため、
+// 開いた画面の下部ボタンが会話に隠れて押せなくなる。
+const islandWire = (id: string, open: () => void): void => {
+wire(id, () => {
+if (typeof (window as any).isDialogueOpenNow === 'function' && (window as any).isDialogueOpenNow()) return;
+open();
+});
+};
+islandWire('btn-open-arena', () => onlineOpenArena());
+islandWire('btn-open-coop', () => {
+const cb = (window as any).CoopBattle;
+if (cb) cb.openLobby();
+});
+islandWire('btn-open-announcements', () => onlineOpenAnnouncements());
+islandWire('btn-open-presents', () => onlineOpenPresents());
+islandWire('btn-open-feedback', () => onlineOpenFeedback());
+// タイトル画面の右上入口
+wire('btn-title-announce', () => onlineOpenAnnouncements());
+wire('btn-title-presents', () => onlineOpenPresents());
+wire('btn-title-feedback', () => onlineOpenFeedback());
+onlineRefreshVersusMenuButtons();
+void onlineRefreshBadges();
 // 2026/12/09 追加: 受け取り済みプレゼントの未付与分を、タイトル表示時点で付与する
 // (タイトルでは保存済みセーブへ直接付与するので、セーブを壊さない)。
 onlineProcessPendingPresentGrants();
 }
 
+(window as any).onlineOpenAnnouncements = onlineOpenAnnouncements;
+(window as any).onlineOpenPresents = onlineOpenPresents;
+(window as any).onlineOpenFeedback = onlineOpenFeedback;
+
 (window as any).OnlineHub = {
-open: onlineOpenHub,
-openSection: onlineOpenHub,
+open: onlineOpenFeature,
+openSection: onlineOpenFeature,
+openArena: onlineOpenArena,
+openAnnouncements: onlineOpenAnnouncements,
+openPresents: onlineOpenPresents,
+openFeedback: onlineOpenFeedback,
+refreshBadges: onlineRefreshBadges,
+refreshVersusMenuButtons: onlineRefreshVersusMenuButtons,
 wireMenuButton: onlineWireMenuButton,
 fighterSnapshot: onlineFighterSnapshot,
 grantPresentIfNeeded: onlineGrantPresentIfNeeded,
+claimPresent: onlineClaimPresent,
+processPendingPresentGrants: onlineProcessPendingPresentGrants,
+presentGrantedSet: onlinePresentGrantedSet,
+migratePresentGranted: onlineMigratePresentGranted,
+// テスト・後続担当向けの公開(アリーナ作り直しC)
+registerArenaParty: onlineRegisterArenaParty,
+findArenaOpponent: onlineFindArenaOpponent,
+beginArenaBattle: onlineBeginArenaBattle,
+buildArenaEnemy: onlineBuildArenaEnemy,
+normalizeArenaSnapshot: onlineArenaNormalize,
+prepareArenaParty: onlinePrepareArenaParty,
+sanitizeArenaSnapshot: onlineSanitizeArenaSnapshot,
+arenaPartyJsonBytes: onlineArenaPartyJsonBytes,
+arenaRegisterErrorMessage: onlineArenaRegisterErrorMessage,
+shrinkImageDataUrl: onlineShrinkImageDataUrl,
+captureArenaPreBattle: onlineCaptureArenaPreBattle,
+restoreArenaPreBattle: onlineRestoreArenaPreBattle,
+showArenaResult: onlineShowArenaResult,
 processPendingGrants: onlineProcessPendingPresentGrants,
 };

@@ -17,6 +17,9 @@ const islandStageSrc = fs.readFileSync(path.join(root, 'js', 'island-stage.ts'),
 const modalSrc = fs.readFileSync(path.join(root, 'js', 'modal-manager.ts'), 'utf8');
 const bonusSrc = fs.readFileSync(path.join(root, 'js', 'login-bonus.ts'), 'utf8');
 const weatherSrc = fs.readFileSync(path.join(root, 'js', 'weather-time.ts'), 'utf8');
+const confirmSrc = fs.readFileSync(path.join(root, 'js', 'confirm-dialog.ts'), 'utf8');
+const cloudSrc = fs.readFileSync(path.join(root, 'js', 'cloud-save.ts'), 'utf8');
+const saveSrc = fs.readFileSync(path.join(root, 'js', 'save.ts'), 'utf8');
 
 let failed = 0;
 function check(label, ok, detail) {
@@ -53,6 +56,36 @@ check('メニューが開く前はボタンが操作できない',
 check('キーボードでもメニューを開ける', mainSrc.includes("e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowUp'"));
 check('既存の入口(つづきから/はじめから/設定)が残っている',
   html.includes('id="btn-title-continue"') && html.includes('id="btn-title-new"') && html.includes('id="btn-title-settings"'));
+// 2026/12/08 E: 右上入口(⚙設定/📢お知らせ/ポスター/プレゼント)と左下メニューの整理
+check('右上入口が縦に連なる',
+  html.includes('id="title-icon-rail"')
+  && html.indexOf('id="btn-title-settings"') < html.indexOf('id="btn-title-announce"')
+  && html.indexOf('id="btn-title-announce"') < html.indexOf('id="btn-title-feedback"')
+  && html.indexOf('id="btn-title-feedback"') < html.indexOf('id="btn-title-presents"'));
+check('右上入口に小さい文字ラベルとバッジがある',
+  html.includes('title-icon-label') && html.includes('id="title-announce-badge"') && html.includes('id="title-present-badge"'));
+check('ご意見箱入口はポスター(SVG)、プレゼント入口は箱(SVG)',
+  html.includes('<svg viewBox="0 0 24 24"') && (html.match(/<svg viewBox="0 0 24 24"/g) || []).length >= 2);
+check('左下メニューは「つづきから」と「はじめから」だけ',
+  !html.includes('title-online-row')
+  && html.indexOf('id="btn-title-settings"') < html.indexOf('id="title-menu"'));
+check('右上入口はメニュー表示前から押せる層にある',
+  css.includes('#title-icon-rail') && !css.includes('#title-screen:not(.title-menu-open) #title-icon-rail'));
+check('セーブなしは「つづきから」を非表示にする出し分けがある',
+  mainSrc.includes('function refreshTitleSaveButtons()') && mainSrc.includes('btnTitleContinue.hidden = !hasSave')
+  && css.includes('#title-screen .title-btn[hidden] { display: none; }'));
+check('セーブありは「はじめから」を副(小さく)にする',
+  mainSrc.includes("classList.toggle('title-btn-sub', hasSave)") && css.includes('.title-btn.title-btn-sub'));
+check('矢印キー操作が非表示ボタンに止まらない',
+  mainSrc.includes('!b.disabled && !b.hidden'));
+check('はじめから確認に消える進行と「やめる」初期フォーカスがある',
+  mainSrc.includes('describeCurrentSaveProgress') && mainSrc.includes("initialFocus: 'no'")
+  && mainSrc.includes('keyboardFollowsFocus: true'));
+check('確認ダイアログの決定キーがフォーカス側に従う方式がある',
+  confirmSrc.includes('keyboardFollowsFocus') && confirmSrc.includes('confirmDialogKeyboardFollowsFocus'));
+check('はじめから後にクラウド旧セーブが復活しない守りがある',
+  cloudSrc.includes('cloudSuppressAdoptAfterDelete') && cloudSrc.includes('onLocalSaveDeleted')
+  && saveSrc.includes('onLocalSaveDeleted'));
 check('読み込みステータスの表示先と更新がある',
   html.includes('id="title-load-status"') && mainSrc.includes('function updateTitleLoadStatus()')
   && mainSrc.includes('ゲームのデータを読み込んでいます ${progress.percent}%'));

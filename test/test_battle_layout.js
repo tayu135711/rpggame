@@ -234,8 +234,9 @@ const css = fs.readFileSync(path.join(repoRoot, 'css/style.css'), 'utf8');
     console.log('\n--- 右上のボタン ---');
     const html = fs.readFileSync(path.join(repoRoot, 'index.html'), 'utf8');
     const ctl = html.match(/<div id="battle-speed-controls"[^>]*>/)[0];
-    check('オート/倍速は、全画面ボタン(右14px+幅40px)より左に置かれている(right が 54px 以上)', /right:\s*calc\(max\(14px,[^)]*\)\)\s*\+\s*(\d+)px/.test(ctl) && Number(ctl.match(/\+\s*(\d+)px/)[1]) >= 40, ctl);
-    check('全画面ボタンは従来どおり右上14px・幅40px(オート/倍速の避ける基準が変わっていない)', /#btn-fullscreen-toggle\s*\{[^}]*right:\s*max\(14px[^}]*width:\s*40px/.test(css));
+    check('オート/倍速は、右上の余白(右14px+幅40px相当)より左に置かれている(right が 54px 以上)', /right:\s*calc\(max\(14px,[^)]*\)\)\s*\+\s*(\d+)px/.test(ctl) && Number(ctl.match(/\+\s*(\d+)px/)[1]) >= 40, ctl);
+    // 2026/12/08 常時全画面: 全画面切替ボタンは廃止。右上の余白はセーフエリア回避として残す
+    check('全画面切替ボタンは廃止されている', !html.includes('id="btn-fullscreen-toggle"') && !/#btn-fullscreen-toggle\s*\{/.test(css));
 
     console.log('\n--- ボーナス表示(+0%) ---');
     check('index.htmlに、中身の無い「+0%」の固定表示が残っていない', !/battle-bonus-chip">[^<]*\+0%/.test(html));

@@ -405,6 +405,14 @@ const fieldPartyModels: any[] = [];
 
 /** トレーナー + パーティ全員をまとめて返す */
 function getAllFighters(): Fighter[] {
+  // 2026/12/08 追加(協力戦闘統合): 協力ボス戦のあいだだけ、協力戦闘用の
+  // Fighter配列(実パーティのクローン＋他プレイヤーの再現)を返す。
+  // 実パーティのHP/MP/アイテムには一切触れない。戦闘終了で必ず外れる
+  // (coop-battle.ts が window.coopBattleFighters を設定・解除する)。
+  const coopFighters = (typeof window !== 'undefined') ? (window as any).coopBattleFighters : null;
+  if (Array.isArray(coopFighters) && coopFighters.length > 0) {
+    return coopFighters.slice();
+  }
   const fighters: Fighter[] = [TRAINER, ...party];
   if (typeof takeoGuestActive !== 'undefined' && takeoGuestActive && takeoFighter) {
     fighters.push(takeoFighter);

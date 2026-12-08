@@ -175,7 +175,9 @@ self.addEventListener('install', (event) => {
           })
         )
       ))
-      .then(() => self.skipWaiting())
+      // 2026/12/09 変更: 無条件の skipWaiting はしない。新しいSWは待機状態になり、
+      // ページ側の「更新する」ボタン(SKIP_WAITING)で切り替える(プレイ中の
+      // 突然のリロードを防ぐ)。
   );
 });
 
@@ -192,6 +194,16 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('message', (event) => {
   if (event.data?.type === 'SKIP_WAITING') self.skipWaiting();
 });
+
+// 実行時キャッシュの上限(件数)。超えたら古いものから消す(BGM .bin 等の肥大防止)
+const RUNTIME_CACHE_MAX_ENTRIES = 300;
+function trimRuntimeCache(cache) {
+  return cache.keys().then((keys) => {
+    const excess = keys.length - RUNTIME_CACHE_MAX_ENTRIES;
+    if (excess <= 0) return undefined;
+    return Promise.all(keys.slice(0, excess).map((key) => cache.delete(key)));
+  }).catch(() => {});
+}
 
 self.addEventListener('fetch', (event) => {
   const req = event.request;
@@ -233,7 +245,7 @@ self.addEventListener('fetch', (event) => {
         const networkFetch = fetch(req).then((res) => {
           if (isCacheablePut(res)) {
             const clone = res.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(req, clone));
+            caches.open(CACHE_NAME).then((cache) => cache.put(req, clone).then(() => trimRuntimeCache(cache)));
           }
           return res;
         }).catch(() => cached);

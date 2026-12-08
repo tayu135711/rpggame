@@ -219,6 +219,7 @@ const EVENT_WEEKDAY_OPEN_DAYS: Record<number, number[]> = {
   102: [2, 5], // 火・金
   103: [3, 6], // 水・土
   104: [],     // 日曜だけ
+  105: [1, 2, 3, 4, 5, 6], // 魚のうらみ: 解放条件が「タケオに魚10ぴき」のため毎日開く(日曜は共通で開く)
 };
 /** 曜日の催しの名前とアイコン(お知らせ・入口表示用) */
 const EVENT_WEEKDAY_DAY_INFO: Record<number, { dayName: string; icon: string }> = {

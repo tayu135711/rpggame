@@ -2,6 +2,8 @@
 const PVP_VERSION = 2;
 const PVP_TIMEOUT_MS = 60_000;
 const PVP_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+// H-1: 部屋コードは6文字で発行する(文字集合は現行のまま)。参加受付は4〜6文字。
+const PVP_CODE_LENGTH = 6;
 
 /**
  * 受信した相手チーム情報の上限 (2026/12/05 追加: 対戦監査の不正対策)。
@@ -312,9 +314,28 @@ function pvpRandomNonce(): number {
 }
 
 function pvpGenerateRoomCode(): string {
-  const random = new Uint8Array(4);
+  const random = new Uint8Array(PVP_CODE_LENGTH);
   crypto.getRandomValues(random);
   return Array.from(random, (value) => PVP_CODE_ALPHABET[value % PVP_CODE_ALPHABET.length]).join('');
+}
+
+/**
+ * H-2: 手入力の部屋コード検証。大文字化してから、文字種(生成集合)と
+ * 長さ(4〜6)を見る。不正なら理由を返し、送信前に表示する。
+ * 協力側の coopValidateRoomCode と同じ作法・同じ理由文に揃える
+ * (文字集合だけPvP現行の32文字を使う)。
+ */
+function pvpValidateRoomCode(raw: string): { ok: boolean; code: string; reason: string } {
+  const code = String(raw || '').trim().toUpperCase();
+  if (code.length < 4 || code.length > 6) {
+    return { ok: false, code, reason: '部屋コードは4〜6文字で入力してください' };
+  }
+  for (const ch of code) {
+    if (!PVP_CODE_ALPHABET.includes(ch)) {
+      return { ok: false, code, reason: `「${ch}」は部屋コードに使えない文字です` };
+    }
+  }
+  return { ok: true, code, reason: '' };
 }
 
 function pvpWebSocketUrl(code: string): string {
@@ -1818,10 +1839,11 @@ function pvpConnect(code: string): void {
   });
 }
 
-/** 部屋コードをクリップボードへコピーする (入力欄にある4文字が対象) */
+/** 部屋コードをクリップボードへコピーする (入力欄にある4〜6文字が対象) */
 async function pvpCopyRoomCode(): Promise<void> {
-  const code = pvpCodeInput?.value.trim().toUpperCase() || '';
-  if (!/^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4}$/.test(code)) {
+  const validation = pvpValidateRoomCode(pvpCodeInput?.value || '');
+  const code = validation.code;
+  if (!validation.ok) {
     pvpSetStatus('コピーできる部屋コードがありません。部屋を作るか、コードを入力してください。');
     return;
   }
@@ -1841,13 +1863,14 @@ async function pvpCopyRoomCode(): Promise<void> {
 }
 
 function pvpJoinFromInput(): void {
-  const code = pvpCodeInput?.value.trim().toUpperCase() || '';
-  if (!/^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4}$/.test(code)) {
-    pvpSetStatus('部屋コードは英大文字と数字の4文字で入力してください。');
+  // H-2: 送信前に大文字化・文字種・長さ(4〜6)を検証し、不正なら理由を表示する
+  const validation = pvpValidateRoomCode(pvpCodeInput?.value || '');
+  if (!validation.ok) {
+    pvpSetStatus(validation.reason);
     return;
   }
-  if (pvpCodeInput) pvpCodeInput.value = code;
-  pvpConnect(code);
+  if (pvpCodeInput) pvpCodeInput.value = validation.code;
+  pvpConnect(validation.code);
 }
 
 function pvpOpen(): void {
@@ -1901,7 +1924,8 @@ function initOnlineRoom(): void {
   pvpSkillCloseButton?.addEventListener('click', () => { if (pvpSkillPanelFighter !== null) pvpCloseSkillPanel(); });
   document.getElementById('pvp-close')?.addEventListener('click', pvpClose);
   pvpCodeInput?.addEventListener('input', () => {
-    pvpCodeInput.value = pvpCodeInput.value.toUpperCase().replace(/[^ABCDEFGHJKLMNPQRSTUVWXYZ23456789]/g, '').slice(0, 4);
+    // H-2: 入力時に大文字化＋生成集合の文字だけ残す(長さは最大6文字)
+    pvpCodeInput.value = pvpCodeInput.value.toUpperCase().split('').filter((ch) => PVP_CODE_ALPHABET.includes(ch)).join('').slice(0, PVP_CODE_LENGTH);
   });
   pvpBgButton?.addEventListener('click', () => {
     if (!pvpBgPanel) return;
@@ -1914,5 +1938,13 @@ function initOnlineRoom(): void {
   });
   pvpReturnButton?.addEventListener('click', pvpClose);
 }
+
+// テスト・後続担当向けの公開(H-1/H-2 部屋コード)
+(window as any).PvpRoomCode = {
+  alphabet: PVP_CODE_ALPHABET,
+  length: PVP_CODE_LENGTH,
+  generate: pvpGenerateRoomCode,
+  validate: pvpValidateRoomCode,
+};
 
 initOnlineRoom();

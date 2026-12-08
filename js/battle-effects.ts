@@ -2717,8 +2717,12 @@ function playBentoCaptureCinematic(enemy: BattleEnemy, caught: boolean): Promise
       const c1 = 1.70158, c3 = c1 + 1;
       return 1 + c3 * Math.pow(u - 1, 3) + c1 * Math.pow(u - 1, 2);
     };
-    const elementHex = (typeof window.ELEMENT_COLORS !== 'undefined' && enemy.type && (enemy.type as any).element && window.ELEMENT_COLORS[(enemy.type as any).element])
-      ? parseInt(String(window.ELEMENT_COLORS[(enemy.type as any).element]).replace('#', ''), 16)
+    // 2026/12/08 修正(夜間監査): window.ELEMENT_COLORS は未割当で常時黄色になっていたため、
+    // 実体の const ELEMENT_COLORS を typeof ガードで読む形に寄せる
+    const elementColorHex = (typeof ELEMENT_COLORS !== 'undefined' && enemy.type && (enemy.type as any).element)
+      ? (ELEMENT_COLORS as Record<string, string>)[(enemy.type as any).element as string] : undefined;
+    const elementHex = elementColorHex
+      ? parseInt(String(elementColorHex).replace('#', ''), 16)
       : 0xffe066;
 
     const start = battleNow();

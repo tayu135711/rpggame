@@ -253,7 +253,11 @@ function isCurrentEnemyUncatchable(): boolean {
   const e = (typeof window.currentEnemy === 'function') ? window.currentEnemy() : null;
   const stage1Boss = currentStageNo === 1 && !!e?.isBoss;
   // 2026/12/04 追加(eb): 光で復活した敵は、分身・召喚と同じくつかまえられない。
-  return !!(e && e.type && (e.type.uncatchable || stage1Boss || (e as any).revivedByLight));
+  // 2026/12/08 修正(夜間監査): トレーナー戦・アリーナ戦の敵も捕獲不可にする。
+  // トレーナーの「少し先のステージの敵」を捕まえて進行を崩せてしまううえ、
+  // 最後の1体を捕獲で制すると勝利フラグ・賞金・アリーナ結果が付かなかった。
+  return !!(e && e.type && (e.type.uncatchable || stage1Boss || (e as any).revivedByLight
+    || (e as any).isTrainerBattle || (e as any).isArenaBattle));
 }
 
 function clearTurnOrderTimeline(): void {
@@ -318,9 +322,10 @@ function setActionButtons(enabled: boolean): void {
   }
   if (btnDefend) btnDefend.disabled     = !enabled;
   if (btnRun) {
-    // アリーナ戦は逃走不可（ボタン自体を選べなくする）
-    const arenaBattle = !!(battleState && battleState.enemies.some((en: any) => en && en.isArenaBattle));
-    btnRun.disabled = !enabled || arenaBattle;
+    // アリーナ戦・トレーナー戦は逃走不可（ボタン自体を選べなくする）
+    // 2026/12/08 修正(夜間監査): トレーナー戦が漏れていたため追加
+    const fleeBlockedBattle = !!(battleState && battleState.enemies.some((en: any) => en && (en.isArenaBattle || en.isTrainerBattle)));
+    btnRun.disabled = !enabled || fleeBlockedBattle;
   }
   if (btnItem) btnItem.disabled       = !enabled;
   // 2026/09/11 追加: 「魔法のフォーク」。ステージ5入手前は非表示のまま。
@@ -517,7 +522,9 @@ function maybeStartNutritionAllOutPractice(): void {
   setActionButtons(false);
   if (btnAllOut) btnAllOut.disabled = false; // 特殊必殺技ボタンの可否判定がこのボタンの disabled を見るため
   applyAllOutPracticeGuide();
-  const weakName = ((window as any).NUTRIENT_NAMES && (window as any).NUTRIENT_NAMES[ready.weak]) || '弱点の栄養';
+  // 2026/12/08 修正(夜間監査): window.NUTRIENT_NAMES は未割当で常に汎用文になっていたため、
+  // 既存アクセサ getNutritionDisplayName 経由で実名を出す
+  const weakName = (typeof window.getNutritionDisplayName === 'function' && window.getNutritionDisplayName(ready.weak)) || '弱点の栄養';
   const hint = document.getElementById('battle-tutorial-hint');
   if (hint) {
     hint.textContent = `実習：胃袋の${weakName}が この敵の弱点だ！ 右上の「特殊必殺技」を押してみよう`;
@@ -2262,10 +2269,13 @@ function showPostBattlePopups(onDone: () => void): void {
     }
     // 2026/08/06 追加: ステージ9のような「小さな決戦アリーナ」で、通常戦(isBoss:false)の
     // 勝利後に次のゲートを出す等の処理をしたい場合の汎用フック。普段はnullなので何も起きない。
+    // 2026/12/08 修正(夜間監査): ステージ9アリーナで全滅・リタイアするとフックが残り、
+    // 別ステージで雑魚に勝ったときにステージ9の次ゲートが誤出現していた。
+    // 発火は「ステージ9のフィールドにいる」ときだけに限定し、それ以外では破棄する。
     if (typeof window.onArenaEnemyCleared === 'function') {
       const cb = window.onArenaEnemyCleared;
       window.onArenaEnemyCleared = null;
-      cb();
+      if (currentStageNo === 9 && currentMapMode === 'stage') cb();
     }
   };
 

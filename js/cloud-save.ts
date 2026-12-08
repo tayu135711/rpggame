@@ -67,18 +67,18 @@ function cloudSetStatus(status: string): void {
   cloudStatus = status;
   cloudRenderSettings();
   const el = document.getElementById('cloud-title-status');
-  if (el) el.textContent = cloudStatusText();
+  if (el) el.textContent = 'クラウドセーブ：' + cloudStatusText();
 }
 
 function cloudStatusText(): string {
   switch (cloudStatus) {
-    case 'syncing': return 'クラウドセーブ：同期中…';
-    case 'synced': return 'クラウドセーブ：同期済み';
-    case 'offline': return 'クラウドセーブ：未同期（あとで送ります）';
-    case 'stopped': return 'クラウドセーブ：停止中（この端末に保存中）';
-    case 'transferred': return 'クラウドセーブ：別の端末へ引き継ぎ済み';
-    case 'conflict': return 'クラウドセーブ：確認が必要です';
-    default: return cloudState.deviceId ? 'クラウドセーブ：未同期' : 'クラウドセーブ：未設定';
+    case 'syncing': return '同期中…';
+    case 'synced': return '同期済み';
+    case 'offline': return '未同期（あとで送ります）';
+    case 'stopped': return '停止中（この端末に保存中）';
+    case 'transferred': return '別の端末へ引き継ぎ済み';
+    case 'conflict': return '確認が必要です';
+    default: return cloudState.deviceId ? '未同期' : '未設定';
   }
 }
 
@@ -782,7 +782,7 @@ function cloudEnsureTitleStatus(): void {
   el.id = 'cloud-title-status';
   el.setAttribute('role', 'status');
   el.style.cssText = 'position:absolute;left:50%;transform:translateX(-50%);bottom:44px;font-size:12px;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.5);';
-  el.textContent = cloudStatusText();
+  el.textContent = 'クラウドセーブ：' + cloudStatusText();
   title.append(el);
 }
 
@@ -790,7 +790,7 @@ function cloudRenderSettings(): void {
   const host = document.getElementById('cloud-settings-section');
   if (!host) return;
   const statusEl = document.getElementById('cloud-settings-status');
-  if (statusEl) statusEl.textContent = cloudStatusText();
+  if (statusEl) statusEl.textContent = '状態：' + cloudStatusText();
   const nameEl = document.getElementById('cloud-display-name');
   if (nameEl && cloudState.deviceId) {
     void cloudApi('GET', '/api/v1/players/me', undefined, cloudState.deviceId).then((result) => {

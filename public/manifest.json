@@ -4,7 +4,7 @@
   "description": "食べて、集めて、栄養で仲間と強くなる食べもの冒険RPG。",
   "start_url": "./index.html",
   "scope": "./",
-  "display": "standalone",
+  "display": "fullscreen",
   "orientation": "landscape",
   "background_color": "#8fd0e8",
   "theme_color": "#fbecc8",

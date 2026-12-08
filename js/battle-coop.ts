@@ -643,7 +643,9 @@ function coopPlanDamage(fighters: Fighter[], target: BattleEnemy, element: strin
   const affinityMap = window.ELEMENT_AFFINITY ? window.ELEMENT_AFFINITY[element] : null;
   const affinity = (affinityMap && typeof affinityMap[enemyElement] === 'number') ? affinityMap[enemyElement] : 1.0;
   const stab = COOP_ELEMENT_STAB;
-  const cappedComboMult = Math.min(2.50, Math.max(1.0, comboMult));
+  // 2026/12/08 修正(夜間監査): 下限1.0が単発栄養の弱体設計(fat単発0.78等)を
+  // 切り上げて消していたため、下限は安全弁の0.1だけにする
+  const cappedComboMult = Math.min(2.50, Math.max(0.1, comboMult));
 
   const rows: CoopHitRow[] = fighters.map((f) => {
     const impairment = (typeof window.checkFreshnessImpairment === 'function') ? window.checkFreshnessImpairment(f) : null;

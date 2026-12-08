@@ -18,6 +18,24 @@ function fighterCritChance(fighter: Fighter, skill?: SkillDef | null): number {
   const mealCrit = meal && typeof meal.critBonus === 'number' ? meal.critBonus : 0;
   return Math.min(0.9, buff + own + mealCrit);
 }
+/**
+ * 2026/12/08 追加(協力戦闘統合): 敵対象をホスト解決の targetRef へ変換する。
+ * ボス='boss'、しもべ='minion番号'。対象が無いときは 'boss'。
+ */
+function coopTargetRefForEnemy(enemy: BattleEnemy | null): string {
+  if (!enemy) return 'boss';
+  if ((enemy as any).isCoopMinion) return `minion${(enemy as any).coopMinionIndex ?? 0}`;
+  return 'boss';
+}
+
+/** 協力戦闘中だけ coopIntent を作る(通常戦闘では undefined で従来どおり) */
+function coopIntentFor(action: string, targetRef: string): { action: string; targetRef: string } | undefined {
+  if (typeof window.isCoopBattle === 'function' && window.isCoopBattle()) {
+    return { action, targetRef };
+  }
+  return undefined;
+}
+
 if (btnNormalAtk) {
   btnNormalAtk.addEventListener('click', () => {
     if (!battleState || btnNormalAtk.disabled || !activeFighter) return;
@@ -27,7 +45,9 @@ if (btnNormalAtk) {
     const fighter = activeFighter;
     // 2026/12/07 仕様変更: 対象はコマンドを選んだ時点でロックしていた敵に固定する
     const lockedTarget = snapshotCommandTarget();
-    queueAction(fighter, () => executeSingleAttack(fighter, null, lockedTarget));
+    queueAction(fighter, () => executeSingleAttack(fighter, null, lockedTarget), {
+      coopIntent: coopIntentFor('attack', coopTargetRefForEnemy(lockedTarget)),
+    });
   });
 }
 
@@ -69,6 +89,11 @@ let queuedAllOutWasLocked = false;
 
 function queueAllOut(special: boolean): boolean {
   if (!battleState || !btnAllOut || btnAllOut.disabled || !activeFighter) return false;
+  // 2026/12/08 追加(協力戦闘統合): 協力では総攻撃・栄養コンボは使えない(ボタンの無効化と二重に守る)
+  if (typeof window.isCoopBattle === 'function' && window.isCoopBattle()) return false;
+  // 2026/12/08 追加(アリーナ作り直しC): アリーナでは栄養コンボ(特殊必殺技)だけ使えない。
+  // 通常の総攻撃(special=false)は使える。
+  if (special && typeof (window as any).isArenaBattle === 'function' && (window as any).isArenaBattle()) return false;
 
   // 特殊必殺技: 押した瞬間のプランを確定させる(実行までのあいだに栄養パネルを触られても変わらない)
   let planSnapshot: any = null;
@@ -405,7 +430,10 @@ if (btnDefend) {
       window.advanceBattleTutorialStep('#btn-defend');
     }
     const fighter = activeFighter;
-    queueAction(fighter, () => executeDefend(fighter), { isDefend: true });
+    queueAction(fighter, () => executeDefend(fighter), {
+      isDefend: true,
+      coopIntent: coopIntentFor('guard', 'boss'),
+    });
   });
 }
 
@@ -489,6 +517,9 @@ window.getFighterSkillInfoForPvp = getFighterSkillInfoForPvp;
  *  既存の属性とくぎを使う小さい案にした。数値は一切新しくない。)
  */
 function getFighterSecondSkillInfo(fighter: Fighter): SkillDef | null {
+  // 2026/12/08 追加(協力戦闘統合): 協力の技はスナップショットの1技だけ。
+  // 第2のとくぎを選べてしまうとホスト解決と食い違うので出さない。
+  if ((fighter as any).isCoopFighter) return null;
   if (!fighter || !fighter.typeRef || !fighter.typeRef.bodySlam) return null;
   if (!fighter.element || !window.ELEMENT_SKILLS) return null;
   return window.ELEMENT_SKILLS[fighter.element] || null;
@@ -638,7 +669,9 @@ if (btnSkillUse) {
     skillPanelSkillOverride = null;
     // 2026/12/07 仕様変更: 敵対象のとくぎは、選んだ時点でロックしていた敵に固定する
     const lockedTarget = snapshotCommandTarget();
-    queueAction(fighter, () => executeSkillAttack(fighter, null, override || undefined, lockedTarget));
+    queueAction(fighter, () => executeSkillAttack(fighter, null, override || undefined, lockedTarget), {
+      coopIntent: coopIntentFor('skill', coopTargetRefForEnemy(lockedTarget)),
+    });
   });
 }
 
@@ -679,7 +712,11 @@ function openSkillTargetSelect(fighter: Fighter, skill: SkillDef, skillOverride?
       btn.addEventListener('click', () => {
         if (itemPanel) itemPanel.style.display = 'none';
         skillPanelSkillOverride = null;
-        queueAction(fighter, () => executeSkillAttack(fighter, candidates[Number((btn as HTMLElement).dataset.skillTarget)], skillOverride || undefined));
+        const chosen = candidates[Number((btn as HTMLElement).dataset.skillTarget)];
+        queueAction(fighter, () => executeSkillAttack(fighter, chosen, skillOverride || undefined), {
+          // 2026/12/08 追加(協力戦闘統合): 味方対象は ally番号 でホストへ渡す
+          coopIntent: coopIntentFor('skill', `ally${(chosen as any)?.coopIndex ?? 0}`),
+        });
       });
     });
   }
@@ -1539,7 +1576,8 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
       if ((fighter.atkBuffTurns || 0) > 0) followDmg = Math.round(followDmg * (fighter.atkBuffMult ?? 1));
       if (typeof window.getFreshnessAtkMult === 'function') followDmg = Math.round(followDmg * window.getFreshnessAtkMult(fighter));
       if (typeof window.getPartyFormationBonusMult === 'function') followDmg = Math.round(followDmg * window.getPartyFormationBonusMult(fighter));
-      if (typeRef.ultimateEffect !== 'trueDamage' && (target.defBuffTurns || 0) > 0) followDmg = Math.round(followDmg * (target.defBuffMult ?? 1));
+      // doubleStrike の必殺技は trueDamage ではないので、防御バフは通常どおり効く
+      if ((target.defBuffTurns || 0) > 0) followDmg = Math.round(followDmg * (target.defBuffMult ?? 1));
       target.hp -= followDmg;
       totalDmg += followDmg;
       // 2026/12/02 追加(技ログ): 追撃は logDamage を通らないので、ここで技ごとに数える。OFFなら何もしない。
@@ -1562,11 +1600,15 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
   } else if (typeRef.ultimateEffect === 'lifesteal') {
     const stealPct = (typeRef.lifestealPct as number) || 0.5;
     const healAmt = Math.max(1, Math.round(totalDmg * stealPct));
+    const hpBeforeHeal = fighter.hp;
     fighter.hp = Math.min(fighter.maxHp, fighter.hp + healAmt);
+    // 2026/12/08 修正(夜間監査): HP上限で削られた分を除き、実際に回復した分を表示する
+    const actualHeal = fighter.hp - hpBeforeHeal;
     // 2026/12/02 追加(技ログ): 吸収による回復を数える。OFFなら何もしない。
-    if (typeof window !== 'undefined' && typeof window.skillLogRecordHeal === 'function') window.skillLogRecordHeal(fighter.name, fighter.name, healAmt, { skill: moveName });
+    if (typeof window !== 'undefined' && typeof window.skillLogRecordHeal === 'function') window.skillLogRecordHeal(fighter.name, fighter.name, actualHeal, { skill: moveName });
     updateAllyHpList();
-    log(`<span style="color:var(--defend);">${escapeHtml(fighter.name)}は 力を吸いとり ${healAmt} かいふくした！</span>`);
+    if (actualHeal > 0) log(`<span style="color:var(--defend);">${escapeHtml(fighter.name)}は 力を吸いとり ${actualHeal} かいふくした！</span>`);
+    else log(`<span style="color:var(--defend);">${escapeHtml(fighter.name)}は 力を吸いとったが、HPは まんたんだ！</span>`);
   } else if (typeRef.ultimateEffect === 'guardUp') {
     // 2026/12/02 追加(技ログ): 自己防御バフの上書き(前の倍率→新しい倍率)を数える。OFFなら何もしない。
     if (typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') window.skillLogBuffApplied(fighter.name, moveName, 'def', fighter.defBuffMult, (typeRef.selfDefBuffMult as number) || 0.6, (typeRef.selfBuffTurns as number) || 3);
@@ -1757,10 +1799,22 @@ async function executeSingleAttackCore(fighter: Fighter, element: string | null,
     if (typeof window.triggerAttackMotion === 'function') window.triggerAttackMotion(model, { x: 0, z: -1 }, 'normal', { element: null, targetMesh: targetMesh });
     await wait(followUpTiming.strikeDelayMs);
     if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
-    e.hp -= dmg;
-    logDamage(e.type.name, dmg);
+    // 2026/12/08 修正(夜間監査): 追撃は1撃目のダメージ(会心込み)を非会心表示で
+    // 再利用していたため、本撃と同じ計算で再抽選する(会心も引き直す)
+    let followDmg = Math.max(1, Math.round(fighter.atk + Math.random() * 5));
+    if ((fighter.atkDebuffTurns || 0) > 0) followDmg = Math.round(followDmg * (fighter.atkDebuffMult ?? 1));
+    if ((fighter.atkBuffTurns || 0) > 0) followDmg = Math.round(followDmg * (fighter.atkBuffMult ?? 1));
+    if ((fighter.angerTurns || 0) > 0) followDmg = Math.round(followDmg * (fighter.angerAtkMult ?? 1.3));
+    if (typeof window.getFreshnessAtkMult === 'function') followDmg = Math.round(followDmg * window.getFreshnessAtkMult(fighter));
+    if (typeof window.getPartyFormationBonusMult === 'function') followDmg = Math.round(followDmg * window.getPartyFormationBonusMult(fighter));
+    followDmg = Math.round(followDmg * affinity);
+    const followCrit = Math.random() < fighterCritChance(fighter);
+    if (followCrit) followDmg = Math.round(followDmg * 1.7);
+    if ((e.defBuffTurns || 0) > 0) followDmg = Math.round(followDmg * (e.defBuffMult ?? 1));
+    e.hp -= followDmg;
+    logDamage(e.type.name, followDmg, followCrit);
     if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(targetMesh, { sourceMesh: model });
-    if (typeof window.showDamagePopup === 'function') window.showDamagePopup(dmg, false, false, 'enemy');
+    if (typeof window.showDamagePopup === 'function') window.showDamagePopup(followDmg, false, false, 'enemy', followCrit);
     updateHpBar();
     // 2026/12/06 追加(装備拡充): 追撃でも攻撃時デバフ装備の判定を行う
     if (typeof window.maybeApplyEquipDebuffOnHit === 'function') window.maybeApplyEquipDebuffOnHit(fighter, e);
@@ -1937,7 +1991,23 @@ function unlockNextStageAndSave(): void {
   showStageClearBanner();
   // 2026/10/01 追加: 「このステージのボスを倒したことがあるか」の記録(村が変わる条件。village-town.tsのvtIsCleared)。
   // 開封済み宝箱IDと同じセーブ項目に乗るので、リロードしても残る。次のステージが無いステージ13でも判定できる。
+  // 2026/12/08 修正(夜間監査): 初回クリア報酬(ダイヤ+1・証+1)は「次ステージの新規解放時」
+  // ではなく「クリア記録が新規追加されたとき」に付与する。EX導入前のセーブで
+  // 「解放済み・証なし」の場合でも、再クリア1回で証を取り戻せるようにするため。
+  const isFirstClearRecord = typeof openedChestIds !== 'undefined' && currentStageNo != null
+    && !openedChestIds.has(`stage-cleared:${currentStageNo}`);
   if (typeof openedChestIds !== 'undefined' && currentStageNo != null) openedChestIds.add(`stage-cleared:${currentStageNo}`);
+  if (isFirstClearRecord && currentStageNo != null && currentStageNo >= 1 && currentStageNo <= 17) {
+    if (typeof window.diamonds !== 'undefined') {
+      window.diamonds += 1;
+      if (typeof window.updateCurrencyUI === 'function') window.updateCurrencyUI();
+      if (typeof window.showToast === 'function') window.showToast('はじめてクリア！ ダイヤ+1');
+    }
+    if (typeof window.stageProofs !== 'undefined') {
+      window.stageProofs += 1;
+      if (typeof window.updateInventoryUI === 'function') window.updateInventoryUI();
+    }
+  }
   if (typeof window.playBgm === 'function' && window.BGM_PATHS) window.playBgm(window.BGM_PATHS.stageClear, false);
   const stages: StageDef[] = window.STAGES || [];
   const currentNo = currentStageNo ?? 1;
@@ -1949,17 +2019,13 @@ function unlockNextStageAndSave(): void {
     nextStage.unlocked = true;
     // 2026/11/19 追加: EXを隠している間は、ステージ10(証の祭壇)が開いた時にステージ11も一緒に開く
     if (typeof window.reconcileFeatureFlagUnlocks === 'function') window.reconcileFeatureFlagUnlocks();
+    // 2026/12/08 追加: ステージ5が開いたら対戦系(部屋コード対戦・アリーナ・協力ボス)も
+    // 解放される。通知は一度だけ(記録はセーブ前に付けて、この後の saveGame で保存する)。
+    const versusJustUnlocked = nextStage.no === 5
+      && typeof window.markVersusUnlockNotified === 'function'
+      && window.markVersusUnlockNotified();
     // 2026/12/07 追加: 新しい海域が開いたら、島で落ち着いたタイミングに知らせる
     if (typeof (window as any).sailOnStageUnlocked === 'function') (window as any).sailOnStageUnlocked();
-    if (typeof window.diamonds !== 'undefined') {
-      window.diamonds += 1;
-      if (typeof window.updateCurrencyUI === 'function') window.updateCurrencyUI();
-      if (typeof window.showToast === 'function') window.showToast('はじめてクリア！ ダイヤ+1');
-    }
-    if (typeof window.stageProofs !== 'undefined') {
-      window.stageProofs += 1;
-      if (typeof window.updateInventoryUI === 'function') window.updateInventoryUI();
-    }
     setTimeout(() => {
       // 2026/09/11 修正(バグ): どうぐやの実際の解放判定(isItemShopUnlocked)は2026/09/01の修正で
       // 「ステージ3が解放されたか(=ステージ2クリア済みか)」を見る方式に変わったが、この通知・
@@ -1967,6 +2033,11 @@ function unlockNextStageAndSave(): void {
       // 取り残されていたため、実際にステージ2をクリアしてもどうぐやが解放された合図
       // (トースト・見た目のくすみ解除)が一切出ないままになっていた(ダイヤショップ・
       // 食材合成屋は定数ベースで正しく判定できていたのに、どうぐやだけ取り残されていた)。
+      // 2026/12/08 追加: 対戦系の解放通知。ステージ解放演出のあとに軽く知らせる。
+      if (versusJustUnlocked) {
+        if (typeof window.showToast === 'function') window.showToast('部屋コード対戦・アリーナ・協力ボスが解放されました！島のメニューから遊べるよ');
+        if (typeof (window as any).refreshVersusMenuButtons === 'function') (window as any).refreshVersusMenuButtons();
+      }
       if (nextStage.no === 3 && typeof window.isItemShopUnlocked === 'function' && window.isItemShopUnlocked()) {
         if (typeof window.showToast === 'function') window.showToast('どうぐやが 解放されました！');
         if (typeof window.refreshItemShopLockVisual === 'function') window.refreshItemShopLockVisual();
@@ -2120,6 +2191,8 @@ function runMukimukiChallengeVictory(captured: boolean): void {
       if (typeof window.markMonsterCaught === 'function') {
         const isFirstCatch = window.markMonsterCaught('ムキムキマン');
         if (isFirstCatch && typeof pendingDexNewRegistrations !== 'undefined') pendingDexNewRegistrations.push(type);
+        // 2026/12/08 追加(全図鑑達成報酬): 加入でも図鑑の判定をその場で走らせる
+        if (isFirstCatch && typeof window.checkDexMilestones === 'function') window.checkDexMilestones();
       }
       if (typeof window.saveGame === 'function') window.saveGame(false);
       log('ムキムキマン が なかまになった！');
@@ -2308,7 +2381,7 @@ function runBossVictorySequence(captured: boolean): void {
       const stageList: any[] = (window as any).STAGES || [];
       const stageDef = stageList.find((s: any) => s.no === currentStageNo);
       const eventStageNames: Record<number, string> = {
-        101: 'カビた難破船', 102: '忘れられた倉庫', 103: 'おかし工房の市場', 104: '星くず宇宙ステーション',
+        101: 'カビた難破船', 102: '忘れられた倉庫', 103: 'おかし工房の市場', 104: '星くず宇宙ステーション', 105: '魚のうらみ',
       };
       (window as any).pendingStageClearCelebration = {
         stageNo: currentStageNo,
@@ -2374,6 +2447,13 @@ function isLightReviveEligible(e: BattleEnemy): boolean {
  * 捕獲された敵はここを通らない(handleEnemyDefeated は撃破専用)ので、復活対象にならない。 */
 function recordFaintedEnemy(e: BattleEnemy): void {
   if (typeof battleState === 'undefined' || !battleState) return;
+  // 2026/12/08 追加(アリーナ作り直しC): アリーナ敵は相手の復活技の対象になるため、
+  // 光復活の対象プールとは別に控える(1体につき復活は1回まで。arenaRevivedで判定)。
+  if ((e as any).isArenaBattle) {
+    if (!Array.isArray((battleState as any).arenaFaintedEnemies)) (battleState as any).arenaFaintedEnemies = [];
+    if (!(battleState as any).arenaFaintedEnemies.includes(e)) (battleState as any).arenaFaintedEnemies.push(e);
+    return;
+  }
   if (!isLightReviveEligible(e)) return;
   if (!Array.isArray(battleState.faintedEnemies)) battleState.faintedEnemies = [];
   if (!battleState.faintedEnemies.includes(e)) battleState.faintedEnemies.push(e);
@@ -2460,6 +2540,9 @@ function handleEnemyDefeated(e: BattleEnemy): void {
 
   if (typeof window.spawnVictoryParticles === 'function') window.spawnVictoryParticles();
 
+  // 2026/12/08 変更(アリーナ作り直しC): アリーナでは経験値・コインの通常報酬を出さない
+  // (報酬はアリーナ結果記録の応答で付与する。「0 のけいけんち」の表示も出さない)。
+  if (!(e as any).isArenaBattle) {
   const rareExpMult = (typeof window.getDiscountStickerExpMult === 'function')
     ? window.getDiscountStickerExpMult(e)
     : (e.isDiscountSticker
@@ -2495,6 +2578,8 @@ function handleEnemyDefeated(e: BattleEnemy): void {
     });
   }
 
+  }
+
   // 2026/12/06 追加(宝箱見直し Phase 3): 雑魚専用装備の戦闘ドロップ。
   // EXP・コインと同じく「倒した時点」で確定させる (全滅で巻き戻らない既存の流れに合わせる)。
   // typeof ガードは、関数を抜き出して使うテスト環境でも壊れないようにするため (recordFaintedEnemy と同じ)。
@@ -2515,6 +2600,11 @@ function handleEnemyDefeated(e: BattleEnemy): void {
   if ((e as any).isTrainerFighter) log(`トレーナーの${e.type.name}は へとへとに なった！`);
   const allDefeated = removeEnemyFromBattle(e);
   if (!allDefeated) return;
+  if (!(e as any).isArenaBattle && typeof (window as any).reportStageTelemetry === 'function') {
+    (window as any).reportStageTelemetry('win');
+    // 試練のボスはステージのボス撃破に数えない
+    if (e.isBoss && !e.isExBoss) (window as any).reportStageTelemetry('boss_clear');
+  }
   // 2026/12/08 変更(音): 声素材は菌王とトレーナーにだけ付ける(ユーザーの指定)。
   // 菌王の敗北は「不覚をとったわい…」＋崩れる音。他のボスに声は付けない
   if (e.isBoss && (e as any).enemyTypeIdx === 54 && typeof window.SFX !== 'undefined') {
@@ -2554,10 +2644,14 @@ async function executeCapture(isInsuranceRetry: boolean = false, lockedTarget: B
   // 2026/12/07 仕様変更: コマンド選択時に控えた対象へ投げる(倒れていたら次の生存敵へ)
   const e = (typeof resolveCommandTarget === 'function' ? resolveCommandTarget(lockedTarget) : ((typeof window.currentEnemy === 'function') ? window.currentEnemy() : null));
   if (!e) return;
+  // 2026/12/08 追加(アリーナ作り直しC): アリーナの相手は捕獲できない(UIを経由しない呼び出しからも守る)
+  if ((e as any).isArenaBattle) return;
   // ステージ1のボスは最初のクリアでは捕獲不可。UIを経由しない呼び出しからも守る。
   if (e.type && (e.type.uncatchable || (currentStageNo === 1 && e.isBoss))) return;
   // 2026/12/04 追加(eb): 光で復活した敵はつかまえられない(分身・召喚と同じ扱い)。
   if ((e as any).revivedByLight) return;
+  // 2026/12/08 修正(夜間監査): トレーナー戦・アリーナ戦は捕獲不可(UI無効化の保険)
+  if ((e as any).isTrainerBattle || (e as any).isArenaBattle) return;
 
   if (typeof captureUsesLeft === 'number') {
     captureUsesLeft = Math.max(0, captureUsesLeft - 1);
@@ -2578,7 +2672,8 @@ async function executeCapture(isInsuranceRetry: boolean = false, lockedTarget: B
     if (typeof saveGame === 'function') saveGame(false);
   }
   const bossCatchPenalty = typeof window.BOSS_CATCH_PENALTY === 'number' ? window.BOSS_CATCH_PENALTY : 0.4;
-  if (e.isBoss) chance = Math.min(0.5, chance * bossCatchPenalty);
+  // 2026/12/08 修正(夜間監査): 衛兵隊長(isGuardBoss)にもボス捕獲補正を掛ける
+  if (e.isBoss || (e as any).isGuardBoss || (e as any).isExBoss) chance = Math.min(0.5, chance * bossCatchPenalty);
   // 2026-12-02 変更(お弁当箱の捕獲演出): 結果は先に決めておき、演出で見せる。
   // 白いフラッシュだけだった投げの瞬間を、お弁当箱が飛んで敵が入る演出にした。
   const caught = Math.random() < chance;
@@ -3069,6 +3164,8 @@ async function performMpPotionHeal(target: Fighter, actor: Fighter | null = null
 if (btnItem) {
   btnItem.addEventListener('click', () => {
     if (!battleState || btnItem.disabled || !activeFighter) return;
+    // 2026/12/08 追加(アリーナ作り直しC): アリーナではアイテムを使えない(ボタンの無効化と二重に守る)
+    if (typeof (window as any).isArenaBattle === 'function' && (window as any).isArenaBattle()) return;
     if (typeof window.advanceBattleTutorialStep === 'function') {
       window.advanceBattleTutorialStep('#btn-item');
     }
@@ -3121,25 +3218,15 @@ if (btnRun) {
     // 2026/12/07 追加(ステージ2もち兵隊): fleeableEvent の衛兵ボスは例外で逃走できる。
     // 強制戦闘だが、逃げたら2階へ入り直したときに再びイベントが起きる仕様のため。
     // 生存中のボス級が全員 fleeableEvent のときだけ逃走を許す(本物のボスが混ざれば従来どおり不可)。
-    const fleeBlockers: any[] = [];
-    if (e && (e.isBoss || e.isGuardBoss)) fleeBlockers.push(e);
-    if (battleState && Array.isArray(battleState.enemies)) {
-      battleState.enemies.forEach((en: any) => {
-        if (en && (en.isBoss || en.isGuardBoss) && en.hp > 0 && en !== e) fleeBlockers.push(en);
-      });
-    }
-    // 2026/12/08 追加: アリーナ戦も逃走不可（ボタン無効化の保険）
-    const isArenaFleeBlocked = !!(battleState && Array.isArray(battleState.enemies)
-      && battleState.enemies.some((en: any) => en && en.isArenaBattle && en.hp > 0));
-    if (isArenaFleeBlocked) {
-      log('アリーナ戦からは にげられない！');
-      await wait(1000);
-      if (!battleState) return;
-      nextActor();
-      return;
-    }
-    if (fleeBlockers.some((en: any) => !en.fleeableEvent)) {
-      log('ボスからは にげられない！');
+    // 2026/12/08 変更(逃走不可の戦闘): 判定は battleFleeBlocked に集約した
+    // (ボス・衛兵ボス・トレーナー・イベント戦・アリーナ戦。ボタン自体も無効化済みで、ここは保険)。
+    const fleeBlocked = (typeof (window as any).battleFleeBlocked === 'function')
+      ? (window as any).battleFleeBlocked() : false;
+    if (fleeBlocked) {
+      const isArena = !!(battleState && Array.isArray(battleState.enemies)
+        && battleState.enemies.some((en: any) => en && en.isArenaBattle && en.hp > 0));
+      log(isArena ? 'アリーナ戦からは にげられない！' : 'この戦闘からは にげられない！');
+
       await wait(1000);
       if (!battleState) return;
       nextActor();

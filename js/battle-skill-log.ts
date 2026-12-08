@@ -205,7 +205,9 @@ function skillLogBattleStart(enemy: any): void {
       battle.isBoss = !!enemy.isBoss;
     }
     if (typeof window !== 'undefined') {
-      battle.stageNo = (typeof (window as any).currentStageNo === 'number') ? (window as any).currentStageNo : null;
+      // 2026/12/08 修正(夜間監査): window.currentStageNo は未割当で常時 null だったため、
+      // 実体の currentStageNo を typeof ガードで読む
+      battle.stageNo = (typeof currentStageNo === 'number') ? currentStageNo : null;
       if (typeof (window as any).getAllFighters === 'function') {
         battle.partyNames = ((window as any).getAllFighters() as any[]).map((f: any) => f.name);
       }

@@ -95,7 +95,7 @@ if (pw) {
   check('戦闘配置と同じ enhanceCharacterModel を通す', pw.includes('enhanceCharacterModel(model, { outlineColor: job.outline, accentColor: job.accent })'));
   check('味方は getAllFighters から集める', pw.includes('getAllFighters'));
   check('進化した味方は evolvedBuild で先読みする', pw.includes('tr.evolvedBuild({ ally: true })'));
-  check('主人公は buildTrainerModel で先読みする', pw.includes('buildTrainerModel'));
+  check('主人公は buildHeroModel(形態の生成入口)で先読みする', pw.includes('buildHeroModel'));
   check('背景画像ステージはテクスチャを先読みする', pw.includes('loadBattleBgTexture(bgUrl)'));
   check('先読み全体が try/catch で守られている', pw.trimStart().startsWith('function prewarmBattleForStage(stageNo: number): void {\n  try {'));
 }
@@ -159,7 +159,8 @@ check('actuallyStartBattle がある', asbIdx >= 0);
 if (asbIdx >= 0) {
   // actuallyStartBattle は第1周QA(A・敵リセット追加)などで膨らみ、背景→モデル配置の
   // 呼び出しが関数先頭から 9000文字を超えた。切り出し幅を広げて順番の検査を保つ。
-  const asb = uiSrc.slice(asbIdx, asbIdx + 13000);
+  // 2026/12/09: 協力・アリーナ統合とモーダル掃除でさらに膨らんだため 20000 へ広げた。
+  const asb = uiSrc.slice(asbIdx, asbIdx + 20000);
   const bgIdx = asb.indexOf('updateBattleBackground()');
   const modelIdx = asb.indexOf('placeBattleModels()');
   check('戦闘開始で背景→モデル配置の順番のまま', bgIdx >= 0 && modelIdx > bgIdx);

@@ -295,11 +295,20 @@ function bossBattleStats(stage, t) {
   const atkMult = stage === 1 ? CFG.BOSS_ATK_MULT_STAGE1 : 1.6;
   return { hp: Math.round(t.baseHp * hpMult), atk: Math.round(t.atk * atkMult) };
 }
+// 2026/12/08 追加(ボス複数回攻撃・案B): 回数と威力倍率 (js/battle-ui.ts の bossMultiAttackPlan と同じ)
+function bossMultiPlan(stage, t) {
+  if (t && t.name === 'のこりび菌王') return { count: 4, mult: 0.5 };
+  if (stage >= 1 && stage <= 6) return { count: 2, mult: 0.75 };
+  if (stage >= 13 && stage <= 17) return { count: 3, mult: 0.6 };
+  return { count: 3, mult: 0.55 };
+}
 // ボスの1ターン期待被ダメ (味方1人あたり): 単体攻撃は4人に分散 + 必殺技は全員
-function bossThreatPerAlly(t, battleAtk, avgAllyHp) {
+function bossThreatPerAlly(t, battleAtk, avgAllyHp, stage) {
   const bsFactor = t.bodySlam ? 1 + 0.45 * 0.4 : 1; // のしかかり期待値 ×1.18
   const skillShare = t.element === 'fire' ? 0.2 * 1.15 * bsFactor : 0;
-  const single = battleAtk * CFG.ENEMY_ATK_MULT * (0.8 * bsFactor + skillShare);
+  // 複数回攻撃: 1回目は従来抽選ぶん、追撃は通常攻撃のみ。全てに威力倍率が掛かる
+  const plan = bossMultiPlan(stage || 8, t);
+  const single = battleAtk * CFG.ENEMY_ATK_MULT * plan.mult * (0.8 * bsFactor + skillShare + (plan.count - 1) * 1.0);
   let ultE = battleAtk * CFG.ENEMY_ATK_MULT * 1.05 * (t.bodySlam ? CFG.BOSS_ULTIMATE_DMG_MULT : 1);
   if (t.ultimateEffect === 'crit') ultE *= critFactor(t.critChance ?? 0.4);
   if (t.ultimateEffect === 'onigiriRain') ultE *= (t.ultimateDmgMult ?? 1.7);
@@ -336,7 +345,7 @@ for (const stage of [1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16, 17]) {
   if (bossT.element === 'nature') { dps *= 0.82; bdps *= 0.82; healNote = ' (防御バフ被覆率ぶん ×0.82)'; }
   const ttk = effHp / dps;
   const ttkBurst = effHp / bdps;
-  const threat = bossThreatPerAlly(bossT, bossStats.atk, avgAllyHp);
+  const threat = bossThreatPerAlly(bossT, bossStats.atk, avgAllyHp, stage);
   const survival = avgAllyHp / threat.perTurn;
   stageRows.push({ stage, ttk, survival });
   console.log(`  S${stage} Lv${L} ${bossT.name}: 実効HP${effHp} DPS${dps.toFixed(1)}${healNote} → 撃破${ttk.toFixed(1)}ターン (全員とくぎ連打なら${ttkBurst.toFixed(1)}) / 被ダメ${threat.perTurn.toFixed(1)}/T (必殺E${threat.ultE.toFixed(0)}) → 味方1人が落ちるまで約${survival.toFixed(1)}ターン`);

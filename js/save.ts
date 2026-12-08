@@ -141,6 +141,9 @@ interface SaveData {
   stage12SolvedRooms?: string[];
   storyItems: string[];
   storyFlags: Record<string, boolean>;
+  // 2026/12/08 追加(H-5): プレゼントの付与済みID。クラウド同期で端末またぎの
+  // 二重付与を防ぐ。旧セーブには無いので任意項目(無ければ空として読む)。
+  claimedPresentIds?: string[];
   stamina: number;
   lastStaminaTick: number;
   pendingFoodPoisons: SerializedPendingPoison[];
@@ -209,6 +212,8 @@ interface SaveData {
   dexSpeedBonusMult: number;
   dexExpBonusMult: number;
   dexCoinBonusMult?: number;
+  // 2026/12/08 追加(全図鑑達成報酬): つかまえられる種を全部集めた日。旧セーブには無いので任意項目
+  dexCompletedAt?: string | null;
   cooking?: { cookedMeals: any[]; activeMealName: string | null; activeMealFishName?: string | null; unlockedRecipes?: string[] };
   compost?: CompostSaveState;
   // 旧形式(釣り大会時代)の fishingTournament は読み込み時に無視する。おぼえたレシピは unlockedRecipes 側に残る
@@ -524,6 +529,8 @@ function buildSaveData(): SaveData {
     storyItems: (typeof storyItems !== 'undefined') ? Array.from(storyItems) : [],
     // 2026/07/26 追加: 見た会話(ストーリー)の記録
     storyFlags: (typeof storyFlags !== 'undefined') ? storyFlags : {},
+    // 2026/12/08 追加(H-5): プレゼント付与済みID(任意項目。旧クライアントは無視する)
+    claimedPresentIds: (typeof claimedPresentIds !== 'undefined') ? Array.from(claimedPresentIds) : [],
     // 2026/07/26 追加: スタミナ
     stamina: (typeof stamina !== 'undefined') ? stamina : MAX_STAMINA,
     lastStaminaTick: (typeof lastStaminaTick !== 'undefined') ? lastStaminaTick : Date.now(),
@@ -610,6 +617,7 @@ function buildSaveData(): SaveData {
     dexSpeedBonusMult: (typeof dexSpeedBonusMult === 'number') ? dexSpeedBonusMult : 1,
     dexExpBonusMult:   (typeof dexExpBonusMult === 'number') ? dexExpBonusMult : 1,
     dexCoinBonusMult:  (typeof dexCoinBonusMult === 'number') ? dexCoinBonusMult : 1,
+    dexCompletedAt:    (typeof dexCompletedAt === 'string') ? dexCompletedAt : null,
     cooking: (typeof window.getCookingSaveState === 'function') ? window.getCookingSaveState() : { cookedMeals: [], activeMealName: null },
     compost: (typeof window.getCompostSaveState === 'function') ? window.getCompostSaveState() : { growth: 0, berries: 0, nuts: 0 },
     field: (typeof window.getFieldSaveState === 'function') ? window.getFieldSaveState() : { vegetable: 0, herb: 0, melon: 0 },
@@ -645,6 +653,9 @@ let saveLoadFailed = false;
 function isValidSaveData(data: any): boolean {
   if (!data || typeof data !== 'object' || Array.isArray(data)) return false;
   if (typeof data.version !== 'undefined' && (typeof data.version !== 'number' || !Number.isFinite(data.version) || data.version < 1)) return false;
+  // 2026/12/08 追加(監視監査): このクライアントより新しいバージョンのセーブは受け付けない。
+  // 受け付けると次回セーブで現行バージョンへ黙って書き直され、新しい項目が消えてしまう。
+  if (typeof data.version === 'number' && typeof SAVE_VERSION !== 'undefined' && data.version > SAVE_VERSION) return false;
   if (typeof data.coins !== 'undefined' && typeof data.coins !== 'number') return false;
   if (typeof data.diamonds !== 'undefined' && typeof data.diamonds !== 'number') return false;
   if (typeof data.party !== 'undefined' && !Array.isArray(data.party)) return false;
@@ -847,6 +858,9 @@ function loadGame(showMsg: boolean = true): boolean {
   coins = 0; diamonds = 0; stageProofs = 0;
   if (typeof consumables !== 'undefined') {
     consumables = { potion: 4, revive: 2, catchInsurance: 0, mpPotion: 2, potionM: 0, potionL: 0, potionMax: 0, reviveM: 0, reviveMax: 0, expBoostBattles: 0, sweetScent: 0 };
+    // 2026/12/08 修正(H-5で発見): 実体を差し替えたら window 側の参照も合わせる。
+    // 合わせないと window.consumables を読む付与処理(プレゼント等)が古い実体へ書き込む。
+    window.consumables = consumables;
   }
   if (typeof decorationInventory !== 'undefined') {
     Object.keys(decorationInventory).forEach(k => { decorationInventory[k] = 0; });
@@ -1066,6 +1080,27 @@ function loadGame(showMsg: boolean = true): boolean {
   // --- ものがたりアイテム (2026/07/27 追加) ---
   if (typeof storyItems !== 'undefined') {
     storyItems = new Set(Array.isArray(data.storyItems) ? data.storyItems.filter((x: unknown) => typeof x === 'string') : []);
+  }
+
+  // --- プレゼント付与済みID (2026/12/08 追加 H-5) ---
+  // 旧セーブは項目なし=空。旧 localStorage の記録があれば取り込んで移行する
+  // (次のセーブでセーブ側へ永続化され、クラウド同期の対象になる)。
+  if (typeof claimedPresentIds !== 'undefined') {
+    claimedPresentIds = new Set(
+      Array.isArray((data as any).claimedPresentIds)
+        ? (data as any).claimedPresentIds.filter((x: unknown) => typeof x === 'string')
+        : [],
+    );
+    try {
+      const legacyRaw = localStorage.getItem('kuutabi_present_granted_v1');
+      if (legacyRaw) {
+        const legacy = JSON.parse(legacyRaw);
+        if (Array.isArray(legacy)) {
+          for (const id of legacy) if (typeof id === 'string') claimedPresentIds.add(id);
+        }
+      }
+    } catch (err) { /* 移行できなくても読み込み自体は続ける */ }
+    window.claimedPresentIds = claimedPresentIds;
   }
 
   // --- 見た会話の記録 (2026/07/26 追加) ---
@@ -1309,6 +1344,8 @@ function loadGame(showMsg: boolean = true): boolean {
   if (typeof dexSpeedBonusMult !== 'undefined') dexSpeedBonusMult = (typeof data.dexSpeedBonusMult === 'number' && Number.isFinite(data.dexSpeedBonusMult) && data.dexSpeedBonusMult > 0) ? data.dexSpeedBonusMult : 1;
   if (typeof dexExpBonusMult !== 'undefined') dexExpBonusMult = (typeof data.dexExpBonusMult === 'number' && Number.isFinite(data.dexExpBonusMult) && data.dexExpBonusMult > 0) ? data.dexExpBonusMult : 1;
   if (typeof dexCoinBonusMult !== 'undefined') dexCoinBonusMult = (typeof data.dexCoinBonusMult === 'number' && Number.isFinite(data.dexCoinBonusMult) && data.dexCoinBonusMult > 0) ? data.dexCoinBonusMult : 1;
+  // 2026/12/08 追加(全図鑑達成報酬): 達成日は YYYY-MM-DD 形式の文字列だけ受け入れる
+  if (typeof dexCompletedAt !== 'undefined') dexCompletedAt = (typeof data.dexCompletedAt === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(data.dexCompletedAt)) ? data.dexCompletedAt : null;
 
   // --- EXステージ(証の祭壇)の解放/クリア状況 (2026/08/10 追加) ---
   // 旧セーブデータ(このデータが無い)や、EX_STAGESの数が増減した場合にも安全なように、
@@ -1456,6 +1493,10 @@ function loadGame(showMsg: boolean = true): boolean {
     }
   }
 
+  // 2026/12/08 追加(全図鑑達成報酬): 旧セーブで既に集め切っていた場合に追いつくため、
+  // ロード後に図鑑マイルストーン・コンプリート判定を一度走らせる(未達成なら何も起きない)。
+  if (typeof window.checkDexMilestones === 'function') window.checkDexMilestones();
+
   // 2026/12/06 追加(おまつり削除): まつりの実りの換金があったら伝える(換金自体は migrateSaveData)。
   if (festivalFruitConversionCoins > 0 && typeof window.showToast === 'function') {
     showToast(`まつりの実りは ${festivalFruitConversionCoins}コインに換金したよ`);
@@ -1477,6 +1518,14 @@ function deleteSave(): void {
   // 既存セーブの所持量には影響しない(ロード時はセーブの値で上書きされる)。
   coins = 0;
   diamonds = 0;
+  // 2026/12/08 追加(全図鑑達成報酬): 同じページではじめからを選んでも図鑑の達成状態を持ち越さない
+  if (typeof dexClaimedMilestones !== 'undefined') dexClaimedMilestones = new Set();
+  if (typeof dexHpBonus !== 'undefined') dexHpBonus = 0;
+  if (typeof dexAtkBonus !== 'undefined') dexAtkBonus = 0;
+  if (typeof dexSpeedBonusMult !== 'undefined') dexSpeedBonusMult = 1;
+  if (typeof dexExpBonusMult !== 'undefined') dexExpBonusMult = 1;
+  if (typeof dexCoinBonusMult !== 'undefined') dexCoinBonusMult = 1;
+  if (typeof dexCompletedAt !== 'undefined') dexCompletedAt = null;
   if (typeof updateCurrencyUI === 'function') updateCurrencyUI();
   // 2026/12/07 追加: 船移動の発見済み港・海域解放のお知らせ済み海域も持ち越さない
   if (typeof (window as any).restoreSailingSaveState === 'function') {
@@ -1487,6 +1536,12 @@ function deleteSave(): void {
   try { localStorage.removeItem(SAVE_KEY); } catch (err) { /* noop */ }
   try { localStorage.removeItem(`${SAVE_KEY}_backup`); } catch (err) { /* noop */ }
   try { localStorage.removeItem(`${SAVE_KEY}_savedAt`); } catch (err) { /* noop */ }
+  // 2026/12/08 追加: クラウド側に旧セーブの控えが残ると、起動時の自動取り込みで
+  // 新しい冒険に旧記録が復活しかねないため、削除をクラウドセーブへ伝える
+  try {
+    const cs = (window as any).CloudSave;
+    if (cs && typeof cs.onLocalSaveDeleted === 'function') cs.onLocalSaveDeleted();
+  } catch (err) { /* noop */ }
 }
 
 /* ---------------------------------------------------------

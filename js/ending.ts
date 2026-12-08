@@ -41,6 +41,12 @@ const ENDING_ASSET_CREDITS: string[] = [
   'CC0 1.0 Universal',
 ];
 
+/** 効果音の出どころ。台帳(docs/se-credits.md)と食い違わせない */
+const ENDING_SE_CREDITS: string[] = [
+  '効果音・声素材: 効果音ラボ（https://soundeffect-lab.info/）',
+  '効果音: Kenney（https://www.kenney.nl/）',
+];
+
 let endingPending = false;
 let endingOpen = false;
 
@@ -51,6 +57,7 @@ function buildEndingSections(): { heading: string; lines: string[] }[] {
     { heading: '3Dキャラクター素材', lines: ENDING_ASSET_CREDITS },
   ];
   if (ENDING_BGM_CREDITS.length > 0) sections.push({ heading: 'BGM', lines: ENDING_BGM_CREDITS });
+  if (ENDING_SE_CREDITS.length > 0) sections.push({ heading: '効果音', lines: ENDING_SE_CREDITS });
   sections.push({ heading: 'あそんでくれた あなたへ', lines: ['Thank you for playing!'] });
   return sections;
 }

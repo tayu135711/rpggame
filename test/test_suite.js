@@ -754,7 +754,7 @@ test('ボックス詳細: 「たべる」ボタンがタケオ/スイートポ�
   assert.ok(fnMatch, 'renderDenpaRosterView関数が見つかること');
   assert.ok(fnMatch[0].includes('isTakeoAlly'), 'ボックス詳細がisTakeoAllyを除外していること');
   assert.ok(fnMatch[0].includes('isSweetPotatoAlly'), 'ボックス詳細がisSweetPotatoAllyを除外していること');
-  assert.ok(fnMatch[0].includes('isDrawnAlly'), 'ボックス詳細がお絵かき仲間を除外していること');
+  assert.ok(fnMatch[0].includes('const canEat = !isParty'), 'ボックス詳細に食べられる仲間の判定があること(お絵かき仲間は対象。2026/12/08 ユーザー決定)');
 });
 
 // ---------------------------------------------------------
@@ -1361,14 +1361,14 @@ test('save.ts: isDrawnAllyの判定がtypeName一致によるisTakeo/isSweetPota
     'isDrawnAllyがisSweetPotatoより先に判定されること(仲間の名前を「スイートポテト」にした場合の誤復元を防ぐ)');
 });
 
-test('お絵かきの仲間(isDrawnAlly)が「たべる」「進化」の対象から除外されている(2026/09/25 バグ修正の回帰防止)', () => {
+test('お絵かきの仲間(isDrawnAlly)はボックスで食べられるが進化の対象外(2026/12/08 ユーザー決定)', () => {
   const dexSrc = fs.readFileSync(path.join(__dirname, '..', 'js', 'island-dex.ts'), 'utf8');
   const stomachSrc = fs.readFileSync(path.join(__dirname, '..', 'js', 'stomach.ts'), 'utf8');
   const partySrc = fs.readFileSync(path.join(__dirname, '..', 'js', 'party.ts'), 'utf8');
-  assert.ok(dexSrc.includes('|| sel.isDrawnAlly)'),
-    'island-dex.tsのボックス「たべる」ボタン表示条件にisDrawnAlly除外が残っていること');
-  assert.ok(stomachSrc.includes('|| fighter.isDrawnAlly) {'),
-    'stomach.tsのrequestEatFromBox実行時ガードにisDrawnAlly除外が残っていること');
+  assert.ok(!dexSrc.includes('|| sel.isDrawnAlly)'),
+    'island-dex.tsのボックス「たべる」ボタン表示条件にisDrawnAlly除外が無いこと');
+  assert.ok(!stomachSrc.includes('|| fighter.isDrawnAlly) {'),
+    'stomach.tsのrequestEatFromBox実行時ガードにisDrawnAlly除外が無いこと');
   assert.ok(partySrc.includes('fighter.isTakeoAlly || fighter.isSweetPotatoAlly || fighter.isDrawnAlly) return null;'),
     'party.tsのgetEvolutionInfoにisDrawnAlly除外が残っていること');
 });
@@ -1405,10 +1405,10 @@ test('お絵かきの仲間: 使用済みフラグは加入(saveGame)より前�
   // 完了コールバック(第1引数)ではなく、加入前フック(第2引数)側でフラグを立てていること
   assert.ok(/\}, \(\) => \{\n\s*\/\/ 加入と同じセーブに「使用済み」を乗せる[^\n]*\n\s*if \(typeof storyFlags !== 'undefined'\) storyFlags\[charge\.usedFlag\] = true;/.test(drawSrc),
     'おえかき小屋の使用済みフラグは加入前フック側で立てること');
-  assert.ok(/if \(f\.isSweetPotatoAlly \|\| f\.isTakeoAlly \|\| f\.isDrawnAlly\) return false;/.test(stomachSrc),
-    'hasEdibleMonsterInBox が isDrawnAlly を除外していること(非常食が出ずに詰むのを防ぐ)');
+  assert.ok(/if \(f\.isSweetPotatoAlly \|\| f\.isTakeoAlly\) return false;/.test(stomachSrc),
+    'hasEdibleMonsterInBox はスイートポテトとタケオだけを除外すること(お絵かき味方は食べられる)');
   const performEat = stomachSrc.slice(stomachSrc.indexOf('function performEat('), stomachSrc.indexOf('function performEat(') + 900);
-  assert.ok(performEat.includes('fighter.isDrawnAlly'), 'performEat の二重ガードにも isDrawnAlly があること');
+  assert.ok(!performEat.includes('fighter.isDrawnAlly'), 'performEat の二重ガードに isDrawnAlly 除外が無いこと');
 });
 
 test('main.ts / battle-scene.ts: フィールドと戦闘もトーンマッピングなし・リニア出力で、ブルーム最終描画のtoneMappedも切っている(2026/09/30 修正。「白っぽくて見づらい」の回帰防止)', () => {
@@ -1836,7 +1836,7 @@ test('ステージ1以降のボスは戦闘画面上の登場カット後に会�
   assert.match(start, /const finishIntro = \(\) => \{\s*\(window as any\)\.onDialogueLineShown = undefined;\s*if \(typeof window\.endBattleCameraCinematic[\s\S]*?startRound\(\);/);
   const effects = readSrc('js/battle-effects.ts');
   assert.match(effects, /9:\s*\{ caption: '深海の玉座から、カニロードが立ち上がる',[^\n]*motion: 'deep'/);
-  assert.match(effects, /4:\s*\{ caption: '荒波を割り、ケガニマンが現れる',[^\n]*motion: 'sweep'/);
+  assert.match(effects, /4:\s*\{ caption: '荒波を割り、ケガ二マンが現れる',[^\n]*motion: 'sweep'/);
   assert.match(effects, /7:\s*\{ caption: '灼熱の海に、溶岩ステーキ王が現れる',[^\n]*motion: 'burst'/);
   assert.match(effects, /12:\s*\{ caption: '森の奥から、マロンライダーが現れる',[^\n]*motion: 'forest'/);
   [[4, 'sweep'], [5, 'float'], [6, 'surge'], [7, 'burst'], [8, 'wake'], [9, 'deep'], [11, 'shadow'], [12, 'forest'], [13, 'memory']].forEach(([stageNo, motion]) => {

@@ -94,6 +94,116 @@ const SAIL_PORTS: SailPortDef[] = [
 const SAIL_PORT_NOS: number[] = SAIL_PORTS.map(p => p.stageNo);
 
 /** 海域の定義を引く */
+/* ---------------------------------------------------------
+   海の巨大生物 (2026/12/08 追加): 海域ごとに1種。戦闘にはならず、
+   全部任意の寄り道。近づくと並走・発光・上陸・追いかけっこが起きる。
+   海図には「巨大生物の気配」として出る。
+--------------------------------------------------------- */
+interface SailGiantDef {
+  id: string;
+  areaId: number;
+  name: string;
+  kind: 'whale' | 'jelly' | 'turtle' | 'shadow';
+  homeX: number;
+  homeZ: number;
+}
+const SAIL_GIANTS: SailGiantDef[] = [
+  { id: 'whale', areaId: 1, name: 'でかクジラ', kind: 'whale', homeX: 30, homeZ: 62 },
+  { id: 'jelly', areaId: 2, name: 'クラゲの群れ', kind: 'jelly', homeX: 1000, homeZ: 34 },
+  { id: 'turtle', areaId: 3, name: '巨大海亀', kind: 'turtle', homeX: 2002, homeZ: 44 },
+  { id: 'shadow', areaId: 4, name: '巨大な影', kind: 'shadow', homeX: 3000, homeZ: -18 },
+];
+interface SailGiantState {
+  def: SailGiantDef;
+  mesh: any;
+  x: number; z: number;
+  heading: number;
+  mode: string;
+  modeAt: number;
+  phase: number;
+  spoutAt: number;
+  chaseAt: number;
+  escapeHold: number;
+  cooldownUntil: number;
+}
+let sailGiants: SailGiantState[] = [];
+const SAIL_SHADOW_CHASE_SPEED = 12.5; // 通常航行(10.5)より速く、ダッシュ(15.75)より遅い
+
+/* ---------------------------------------------------------
+   海のお宝 (2026/12/08 追加): 海域ごとに2か所。海図に「！」で出て、
+   近づくと引き上げられる。一度取ると消える。
+--------------------------------------------------------- */
+interface SailTreasureDef {
+  id: string;
+  areaId: number;
+  x: number; z: number;
+  coins: number;
+  berries: number;
+  nuts: number;
+}
+const SAIL_TREASURES: SailTreasureDef[] = [
+  { id: 't1a', areaId: 1, x: -30, z: 95, coins: 800, berries: 3, nuts: 0 },
+  { id: 't1b', areaId: 1, x: 122, z: 32, coins: 800, berries: 0, nuts: 3 },
+  { id: 't2a', areaId: 2, x: 940, z: 72, coins: 1500, berries: 4, nuts: 0 },
+  { id: 't2b', areaId: 2, x: 1092, z: -112, coins: 1500, berries: 0, nuts: 4 },
+  { id: 't3a', areaId: 3, x: 1905, z: 86, coins: 2500, berries: 5, nuts: 3 },
+  { id: 't3b', areaId: 3, x: 2106, z: -96, coins: 2500, berries: 3, nuts: 5 },
+  { id: 't4a', areaId: 4, x: 2905, z: 106, coins: 4000, berries: 6, nuts: 4 },
+  { id: 't4b', areaId: 4, x: 3096, z: -62, coins: 4000, berries: 4, nuts: 6 },
+];
+interface SailTreasureState { def: SailTreasureDef; mesh: any; }
+let sailTreasures: SailTreasureState[] = [];
+
+function sailTreasureCollected(id: string): boolean {
+  const flags: any = (typeof window.storyFlags !== 'undefined') ? window.storyFlags
+    : ((typeof storyFlags !== 'undefined') ? storyFlags : {});
+  return !!flags['treasure_' + id];
+}
+
+/** 海のお宝を引き上げる */
+function sailCollectTreasure(id: string): void {
+  const def = SAIL_TREASURES.find(t => t.id === id);
+  if (!def || sailTreasureCollected(id)) return;
+  const flags: any = (typeof window.storyFlags !== 'undefined') ? window.storyFlags
+    : ((typeof storyFlags !== 'undefined') ? storyFlags : {});
+  flags['treasure_' + id] = true;
+  const coins = (typeof (window as any).scaleCoinReward === 'function')
+    ? (window as any).scaleCoinReward(def.coins) : def.coins;
+  if (typeof window.coins === 'number') window.coins += coins;
+  if (def.berries > 0 && typeof window.addCompostBerries === 'function') window.addCompostBerries(def.berries);
+  if (def.nuts > 0 && typeof window.addCompostNuts === 'function') window.addCompostNuts(def.nuts);
+  if (typeof window.updateCurrencyUI === 'function') window.updateCurrencyUI();
+  const st = sailTreasures.find(t => t.def.id === id);
+  if (st && st.mesh) st.mesh.visible = false;
+  if (typeof (window as any).SFX !== 'undefined' && typeof (window as any).SFX.fanfare === 'function') (window as any).SFX.fanfare();
+  if (typeof showToast === 'function') {
+    const extras = [
+      def.berries > 0 ? `野いちご${def.berries}こ` : '',
+      def.nuts > 0 ? `木の実${def.nuts}こ` : '',
+    ].filter(Boolean).join('と');
+    showToast(`お宝を 引き上げた！ ${coins}G${extras ? 'と' + extras : ''}を 手に入れた`);
+  }
+  if (typeof saveGame === 'function') saveGame(false);
+}
+(window as any).sailCollectTreasure = sailCollectTreasure;
+
+/** 巨大生物の初回遭遇を記録する (初回だけ true) */
+function sailGiantMarkSeen(id: string): boolean {
+  const flags: any = (typeof window.storyFlags !== 'undefined') ? window.storyFlags
+    : ((typeof storyFlags !== 'undefined') ? storyFlags : {});
+  const key = 'giantSeen_' + id;
+  if (flags[key]) return false;
+  flags[key] = true;
+  if (typeof saveGame === 'function') saveGame(false);
+  return true;
+}
+
+function sailGiantSeen(id: string): boolean {
+  const flags: any = (typeof window.storyFlags !== 'undefined') ? window.storyFlags
+    : ((typeof storyFlags !== 'undefined') ? storyFlags : {});
+  return !!flags['giantSeen_' + id];
+}
+
 function sailAreaById(areaId: number): SailAreaDef {
   return SAIL_AREAS.find(a => a.id === areaId) || SAIL_AREAS[0]!;
 }
@@ -935,7 +1045,7 @@ let sailChartTarget: SailChartTarget | null = null;
 let sailChartOpen = false;
 /** 海図のマーカー (描画とタップ判定で共用する。座標はキャンバスのCSSピクセル) */
 interface SailChartMarker {
-  kind: 'port' | 'gate' | 'home' | 'ship';
+  kind: 'port' | 'gate' | 'home' | 'ship' | 'giant' | 'treasure';
   areaId: number;
   stageNo: number;
   toAreaId: number;
@@ -1263,7 +1373,9 @@ function sailChartBuildMarkers(
   isOpen: (areaId: number) => boolean,
   ship: { areaId: number; x: number; z: number },
   // 2026/12/08 追加: まだ解放されていないステージの港は海図に出さない (総数が分かってしまうため)
-  stageUnlocked: (stageNo: number) => boolean = () => true
+  stageUnlocked: (stageNo: number) => boolean = () => true,
+  // 2026/12/08 追加: 取っていないお宝だけ「！」で出す
+  treasureCollected: (id: string) => boolean = () => false
 ): SailChartMarker[] {
   const markers: SailChartMarker[] = [];
   const panelOf = (areaId: number) => panels.find(p => p.areaId === areaId) || panels[0]!;
@@ -1284,6 +1396,25 @@ function sailChartBuildMarkers(
     const [x, y] = sailChartWorldToPanel(area, SAIL_HOME_DOCK.x, SAIL_HOME_DOCK.z, sailChartMapRect(panelOf(1)));
     markers.push({ kind: 'home', areaId: 1, stageNo: 0, toAreaId: 0, name: '拠点の島', visited: true, open: false, x, y, r: 9 });
   }
+  // 2026/12/08 追加: 巨大生物の気配 (開いている海域だけ)
+  SAIL_GIANTS.forEach(giant => {
+    if (!isOpen(giant.areaId)) return;
+    const area = sailAreaById(giant.areaId);
+    const [x, y] = sailChartWorldToPanel(area, giant.homeX, giant.homeZ, sailChartMapRect(panelOf(giant.areaId)));
+    markers.push({
+      kind: 'giant', areaId: giant.areaId, stageNo: 0, toAreaId: 0,
+      name: '巨大生物の気配', visited: false, open: false, x, y, r: 7,
+    });
+  });
+  SAIL_TREASURES.forEach(treasure => {
+    if (!isOpen(treasure.areaId) || treasureCollected(treasure.id)) return;
+    const area = sailAreaById(treasure.areaId);
+    const [x, y] = sailChartWorldToPanel(area, treasure.x, treasure.z, sailChartMapRect(panelOf(treasure.areaId)));
+    markers.push({
+      kind: 'treasure', areaId: treasure.areaId, stageNo: 0, toAreaId: 0,
+      name: 'お宝の気配', visited: false, open: false, x, y, r: 8,
+    });
+  });
   SAIL_GATES.forEach(gate => {
     const area = sailAreaById(gate.areaId);
     const [x, y] = sailChartWorldToPanel(area, gate.x, gate.z, sailChartMapRect(panelOf(gate.areaId)));
@@ -1304,6 +1435,8 @@ function sailChartBuildMarkers(
 /** 海図マーカーから行き先 (SailChartTarget) を作る。船マーカーは対象外 */
 function sailChartTargetFromMarker(marker: SailChartMarker): SailChartTarget | null {
   if (marker.kind === 'ship') return null;
+  if (marker.kind === 'giant') return null; // 気配は目印だけ (行き先にはしない)
+  if (marker.kind === 'treasure') return null; // お宝も目印だけ
   if (marker.kind === 'gate') {
     return { kind: 'gate', areaId: marker.areaId, stageNo: 0, toAreaId: marker.toAreaId, name: `${marker.name || ''}へのゲート` };
   }
@@ -2682,9 +2815,167 @@ function buildSailAreaGroup(area: SailAreaDef): any {
     sailEnemyShips.push(state);
   });
 
+  // 海の巨大生物 (2026/12/08 追加)
+  SAIL_GIANTS.filter(g => g.areaId === area.id).forEach(def => {
+    const mesh = buildSailGiantMesh(def);
+    mesh.position.set(def.homeX, 0, def.homeZ);
+    group.add(mesh);
+    sailGiants.push({
+      def, mesh, x: def.homeX, z: def.homeZ, heading: Math.random() * Math.PI * 2,
+      mode: 'wander', modeAt: 0, phase: Math.random() * Math.PI * 2,
+      spoutAt: 0, chaseAt: 0, escapeHold: 0, cooldownUntil: 0,
+    });
+  });
+
+  // 海のお宝 (2026/12/08 追加): 金色に光る目印
+  SAIL_TREASURES.filter(t => t.areaId === area.id).forEach(def => {
+    const g = new THREE.Group();
+    const orb = new THREE.Mesh(new THREE.SphereGeometry(0.85, 12, 10),
+      new THREE.MeshStandardMaterial({ color: 0xffd35a, emissive: 0xcc8800, emissiveIntensity: 0.7, roughness: 0.3 }));
+    orb.position.y = 0.7;
+    g.add(orb);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(1.6, 0.14, 8, 20),
+      new THREE.MeshBasicMaterial({ color: 0xffe9a8, transparent: true, opacity: 0.8 }));
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = 0.15;
+    g.add(ring);
+    g.position.set(def.x, 0, def.z);
+    g.visible = !sailTreasureCollected(def.id);
+    group.add(g);
+    sailTreasures.push({ def, mesh: g });
+  });
+
   group.visible = false;
   islandScene.add(group);
   return group;
+}
+
+/** 巨大生物のモデルを作る (全部プリミティブの組み合わせ) */
+function buildSailGiantMesh(def: SailGiantDef): any {
+  const g = new THREE.Group();
+  if (def.kind === 'whale') {
+    const bodyMat = sailMat(0x5a7fa8);
+    const bellyMat = sailMat(0xd8e8f2);
+    const body = new THREE.Mesh(new THREE.SphereGeometry(3.2, 18, 12), bodyMat);
+    body.scale.set(1, 0.62, 2.1);
+    body.position.y = -0.5;
+    g.add(body);
+    const belly = new THREE.Mesh(new THREE.SphereGeometry(2.9, 16, 10), bellyMat);
+    belly.scale.set(0.92, 0.5, 1.9);
+    belly.position.y = -0.95;
+    g.add(belly);
+    const tail = new THREE.Mesh(new THREE.ConeGeometry(1.7, 2.6, 4), bodyMat);
+    tail.scale.set(1.6, 0.25, 1);
+    tail.rotation.x = Math.PI / 2;
+    tail.position.set(0, 0.1, 7.2);
+    g.add(tail);
+    [-1, 1].forEach(side => {
+      const fin = new THREE.Mesh(new THREE.ConeGeometry(0.7, 2.2, 4), bodyMat);
+      fin.scale.set(1, 0.2, 1);
+      fin.rotation.z = side * 1.2;
+      fin.position.set(side * 3.1, -0.6, -1.2);
+      g.add(fin);
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 8), sailMat(0x1a2430));
+      eye.position.set(side * 2.2, 0.15, -4.6);
+      g.add(eye);
+    });
+    // 潮吹き (普段は隠す。userData.spout で出し入れする)
+    const spout = new THREE.Group();
+    for (let i = 0; i < 7; i++) {
+      const drop = new THREE.Mesh(new THREE.SphereGeometry(0.32 - i * 0.03, 8, 8),
+        new THREE.MeshBasicMaterial({ color: 0xeaf7ff, transparent: true, opacity: 0.85 }));
+      drop.position.set((Math.random() - 0.5) * 0.7, i * 0.55, (Math.random() - 0.5) * 0.7);
+      spout.add(drop);
+    }
+    spout.position.set(0, 1.2, -3.4);
+    spout.visible = false;
+    g.add(spout);
+    g.userData.spout = spout;
+    g.userData.tail = tail;
+  } else if (def.kind === 'jelly') {
+    const domeMat = new THREE.MeshStandardMaterial({
+      color: 0xbfe8ff, transparent: true, opacity: 0.55, roughness: 0.3,
+      emissive: 0x66ccff, emissiveIntensity: 0.15,
+    });
+    const tentMat = new THREE.MeshBasicMaterial({ color: 0xd8f4ff, transparent: true, opacity: 0.5 });
+    const jellies: any[] = [];
+    for (let i = 0; i < 9; i++) {
+      const j = new THREE.Group();
+      const r = 1.1 + (i % 3) * 0.45;
+      const dome = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), domeMat);
+      j.add(dome);
+      for (let t = 0; t < 5; t++) {
+        const tent = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.02, r * 1.6, 5), tentMat);
+        const ang = (t / 5) * Math.PI * 2;
+        tent.position.set(Math.cos(ang) * r * 0.55, -r * 0.8, Math.sin(ang) * r * 0.55);
+        j.add(tent);
+      }
+      const ang = (i / 9) * Math.PI * 2;
+      const dist = i === 0 ? 0 : 4.5 + (i % 3) * 2.2;
+      j.position.set(Math.cos(ang) * dist, -0.4, Math.sin(ang) * dist);
+      j.userData.baseY = -0.4;
+      j.userData.phase = i * 0.9;
+      g.add(j);
+      jellies.push(j);
+    }
+    g.userData.jellies = jellies;
+    g.userData.domeMat = domeMat;
+  } else if (def.kind === 'turtle') {
+    const shellMat = sailMat(0x5a7a4a);
+    const shell = new THREE.Mesh(new THREE.SphereGeometry(6.5, 18, 12, 0, Math.PI * 2, 0, Math.PI / 2), shellMat);
+    shell.scale.set(1, 0.55, 1.15);
+    shell.position.y = -0.6;
+    g.add(shell);
+    // 甲羅の上の小さな島
+    const sand = new THREE.Mesh(new THREE.CylinderGeometry(4.4, 5.0, 0.7, 14), sailMat(0xe8d8a8));
+    sand.position.y = 2.6;
+    g.add(sand);
+    const grass = new THREE.Mesh(new THREE.CylinderGeometry(3.6, 4.2, 0.5, 14), sailMat(0x77b255));
+    grass.position.y = 3.1;
+    g.add(grass);
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.3, 2.2, 7), sailMat(0x8a6a3a));
+    trunk.position.set(0.8, 4.3, 0.4);
+    trunk.rotation.z = 0.25;
+    g.add(trunk);
+    for (let i = 0; i < 5; i++) {
+      const leaf = new THREE.Mesh(new THREE.ConeGeometry(0.5, 2.4, 4), sailMat(0x4a9a4a));
+      const ang = (i / 5) * Math.PI * 2;
+      leaf.position.set(0.8 + Math.cos(ang) * 1.0, 5.6, 0.4 + Math.sin(ang) * 1.0);
+      leaf.rotation.set(Math.sin(ang) * 1.1, 0, -Math.cos(ang) * 1.1);
+      g.add(leaf);
+    }
+    const head = new THREE.Mesh(new THREE.SphereGeometry(1.15, 12, 10), sailMat(0x8aa86a));
+    head.position.set(0, 0.2, -8.2);
+    g.add(head);
+    [-1, 1].forEach(side => {
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), sailMat(0x1a2430));
+      eye.position.set(side * 0.75, 0.55, -8.9);
+      g.add(eye);
+      [-3.4, 3.6].forEach(fz => {
+        const flip = new THREE.Mesh(new THREE.ConeGeometry(1.1, 2.8, 4), sailMat(0x6a8a55));
+        flip.scale.set(1, 0.18, 1);
+        flip.rotation.z = side * 1.35;
+        flip.position.set(side * 6.4, -0.7, fz);
+        g.add(flip);
+      });
+    });
+  } else {
+    // 巨大な影: 水面下の大きな影と背びれだけが見える
+    const shadow = new THREE.Mesh(new THREE.CircleGeometry(7.5, 20),
+      new THREE.MeshBasicMaterial({ color: 0x0a1420, transparent: true, opacity: 0.55, depthWrite: false }));
+    shadow.rotation.x = -Math.PI / 2;
+    shadow.scale.set(0.8, 1.6, 1);
+    shadow.position.y = -0.25;
+    g.add(shadow);
+    const fin = new THREE.Mesh(new THREE.ConeGeometry(1.1, 2.6, 4), sailMat(0x24344a));
+    fin.scale.set(0.25, 1, 1);
+    fin.rotation.x = -0.35;
+    fin.position.set(0, 0.9, -2.5);
+    g.add(fin);
+    g.userData.fin = fin;
+    g.userData.shadowMesh = shadow;
+  }
+  return g;
 }
 
 function buildSailSea(): void {
@@ -3406,9 +3697,23 @@ function sailMaybeShowPrompt(): void {
   const nearFish = !nearHome && fishSpot !== null && fishDist <= SAIL_FISH_SPOT_RADIUS * fishRadiusMult && fishDist <= targetDist;
 
   const nearPort = !nearHome && !nearFish && target !== null && targetDist <= SAIL_PROMPT_RADIUS;
+  // 2026/12/08 追加: 巨大海亀の甲羅の島への上陸
+  const turtleState = sailGiants.find(g => g.def.kind === 'turtle' && g.def.areaId === sailCurrentAreaId) || null;
+  const turtleDist = turtleState ? Math.hypot(bx - turtleState.x, bz - turtleState.z) : Infinity;
+  const nearTurtle = !nearHome && !nearPort && turtleState !== null && turtleDist <= 20;
+  // 2026/12/08 追加: 海のお宝
+  let treasureDef: SailTreasureDef | null = null;
+  let treasureDist = Infinity;
+  SAIL_TREASURES.filter(t => t.areaId === sailCurrentAreaId && !sailTreasureCollected(t.id)).forEach(t => {
+    const d = Math.hypot(bx - t.x, bz - t.z);
+    if (d < treasureDist) { treasureDist = d; treasureDef = t; }
+  });
+  const nearTreasure = !nearHome && !nearPort && !nearTurtle && treasureDef !== null && treasureDist <= 13;
   const key = nearHome ? 'home'
-    : (nearFish ? `fish:${fishSpot!.areaId}:${fishSpot!.x}:${fishSpot!.z}`
-      : (nearPort ? sailPromptKeyFor(target) : null));
+    : (nearTreasure ? `treasure:${treasureDef!.id}`
+      : (nearTurtle ? 'turtle'
+      : (nearFish ? `fish:${fishSpot!.areaId}:${fishSpot!.x}:${fishSpot!.z}`
+        : (nearPort ? sailPromptKeyFor(target) : null))));
 
   if (key === null) {
     // どの対象からも離れたら「やめる」の記録を解除し、次はまた尋ねる
@@ -3428,6 +3733,25 @@ function sailMaybeShowPrompt(): void {
       noLabel: 'まだ出る',
       onYes: () => { sailPromptTarget = null; sailReturnToPort(); },
       onNo: () => { sailDeclinedKey = 'home'; sailPromptTarget = null; },
+    });
+  } else if (nearTreasure && treasureDef) {
+    const tDef: SailTreasureDef = treasureDef;
+    openConfirmDialog({
+      id: 'sail-treasure',
+      message: '海底にお宝の気配！ 引き上げますか？',
+      yesLabel: '引き上げる',
+      noLabel: 'やめる',
+      onYes: () => { sailPromptTarget = null; sailDeclinedKey = `treasure:${tDef.id}`; sailCollectTreasure(tDef.id); },
+      onNo: () => { sailDeclinedKey = `treasure:${tDef.id}`; sailPromptTarget = null; },
+    });
+  } else if (nearTurtle) {
+    openConfirmDialog({
+      id: 'sail-turtle',
+      message: '甲羅の上に 島がある 巨大海亀だ。甲羅の島に 上陸しますか？',
+      yesLabel: '上陸する',
+      noLabel: 'やめる',
+      onYes: () => { sailPromptTarget = null; sailDeclinedKey = 'turtle'; sailLandOnTurtle(); },
+      onNo: () => { sailDeclinedKey = 'turtle'; sailPromptTarget = null; },
     });
   } else if (nearFish && fishSpot) {
     const spot: SailFishSpotDef = fishSpot;
@@ -3897,6 +4221,182 @@ function sailUpdateBigShipPresence(dt: number, now: number, bx: number, bz: numb
   }
   sailApplyPresenceVeil();
 }
+
+/* ---------------------------------------------------------
+   巨大生物の更新 (2026/12/08 追加)
+   クジラ: 近づくと船の横で並走し、ときどき潮を吹く
+   クラゲ: ゆっくり漂い、夕方・夜に光る
+   海亀: ゆっくり泳ぐ。近づくと甲羅の島に上陸できる
+   影: 近づくと追いかけてくる。ダッシュでまける。捕まると水しぶきで押し出されるだけ
+--------------------------------------------------------- */
+function sailGiantToastFirst(state: SailGiantState, text: string): void {
+  if (sailGiantMarkSeen(state.def.id) && typeof showToast === 'function') showToast(text);
+}
+
+function sailUpdateGiants(dt: number, now: number, holdPosition: boolean): void {
+  const boat = sailBoat();
+  if (!boat) return;
+  const bx = boat.position.x, bz = boat.position.z;
+  const slot = (typeof window.getGameTimeSlot === 'function') ? window.getGameTimeSlot() : 'day';
+  for (const st of sailGiants) {
+    if (st.def.areaId !== sailCurrentAreaId) continue;
+    const dist = Math.hypot(bx - st.x, bz - st.z);
+    if (st.def.kind === 'whale') {
+      if (dist < 48 && !holdPosition) {
+        if (st.mode !== 'escort') {
+          st.mode = 'escort';
+          sailGiantToastFirst(st, 'でかクジラが 近づいてきた！ 並走してくれている');
+        }
+        // 船の横 (進行方向の右側) に付く
+        const sideX = Math.cos(sailHeading), sideZ = -Math.sin(sailHeading);
+        const tx = bx + sideX * 11, tz = bz + sideZ * 11;
+        const dx = tx - st.x, dz = tz - st.z;
+        const d = Math.hypot(dx, dz);
+        if (d > 0.5) {
+          const sp = Math.min(14, 4 + d * 0.5);
+          st.x += (dx / d) * sp * dt;
+          st.z += (dz / d) * sp * dt;
+          st.heading = Math.atan2(dx, dz);
+        }
+        if (now >= st.spoutAt) {
+          st.spoutAt = now + 5000 + Math.random() * 4000;
+          const spout = st.mesh.userData.spout;
+          if (spout) spout.visible = true;
+          setTimeout(() => { if (spout) spout.visible = false; }, 900);
+        }
+      } else {
+        st.mode = 'wander';
+        st.heading += Math.sin(sailTime * 0.3 + st.phase) * dt * 0.25;
+        st.x += Math.sin(st.heading) * 3.2 * dt;
+        st.z += Math.cos(st.heading) * 3.2 * dt;
+        const hd = Math.hypot(st.x - st.def.homeX, st.z - st.def.homeZ);
+        if (hd > 70) st.heading = Math.atan2(st.def.homeX - st.x, st.def.homeZ - st.z);
+      }
+      st.mesh.position.set(st.x, Math.sin(sailTime * 0.9 + st.phase) * 0.35 - 0.2, st.z);
+      st.mesh.rotation.y = st.heading + Math.PI;
+      const tail = st.mesh.userData.tail;
+      if (tail) tail.rotation.y = Math.sin(sailTime * 2.2 + st.phase) * 0.35;
+    } else if (st.def.kind === 'jelly') {
+      st.phase += dt * 0.12;
+      st.x = st.def.homeX + Math.cos(st.phase) * 16;
+      st.z = st.def.homeZ + Math.sin(st.phase) * 16;
+      st.mesh.position.set(st.x, 0, st.z);
+      const glow = slot === 'evening' ? 1.6 : 0.15;
+      const domeMat = st.mesh.userData.domeMat;
+      if (domeMat) domeMat.emissiveIntensity += (glow - domeMat.emissiveIntensity) * Math.min(1, dt * 2);
+      const jellies = st.mesh.userData.jellies || [];
+      jellies.forEach((j: any) => {
+        j.position.y = j.userData.baseY + Math.sin(sailTime * 1.4 + j.userData.phase) * 0.3;
+        const s = 1 + Math.sin(sailTime * 1.4 + j.userData.phase) * 0.07;
+        j.scale.set(s, 2 - s, s);
+      });
+      if (dist < 30) {
+        sailGiantToastFirst(st, slot === 'evening'
+          ? 'クラゲの群れが 光っている……！'
+          : 'クラゲの群れが 漂っている。夕方になると 光るらしい');
+      }
+    } else if (st.def.kind === 'turtle') {
+      st.phase += dt * 0.05;
+      const nx = st.def.homeX + Math.cos(st.phase) * 26;
+      const nz = st.def.homeZ + Math.sin(st.phase) * 26;
+      st.heading = Math.atan2(nx - st.x, nz - st.z);
+      st.x = nx; st.z = nz;
+      st.mesh.position.set(st.x, Math.sin(sailTime * 0.7 + st.phase) * 0.2, st.z);
+      st.mesh.rotation.y = st.heading + Math.PI;
+      if (dist < 34) sailGiantToastFirst(st, '甲羅の上に 島がある 巨大海亀だ！ 近づくと 上陸できそう');
+    } else {
+      // 巨大な影
+      if (st.mode === 'chase') {
+        const dx = bx - st.x, dz = bz - st.z;
+        const d = Math.hypot(dx, dz) || 1;
+        st.x += (dx / d) * SAIL_SHADOW_CHASE_SPEED * dt;
+        st.z += (dz / d) * SAIL_SHADOW_CHASE_SPEED * dt;
+        st.heading = Math.atan2(dx, dz);
+        if (d < 7) {
+          // 捕まった: 水しぶきで船が押し出されるだけ (罰なし)
+          st.mode = 'cooldown';
+          st.cooldownUntil = now + 25000;
+          sailSpeed = Math.min(SAIL_MAX_SPEED * 1.6, sailSpeed + 6);
+          if (typeof (window as any).SFX !== 'undefined' && typeof (window as any).SFX.shipCrash === 'function') (window as any).SFX.shipCrash();
+          if (typeof showToast === 'function') showToast('巨大な影が 船の下を くぐった！ 水しぶきで 押し出された');
+        } else if (d > 52) {
+          st.escapeHold += dt;
+          if (st.escapeHold > 4) {
+            st.mode = 'cooldown';
+            st.cooldownUntil = now + 30000;
+            if (sailGiantMarkSeen(st.def.id)) {
+              const reward = (typeof (window as any).scaleCoinReward === 'function')
+                ? (window as any).scaleCoinReward(1000) : 1000;
+              if (typeof window.coins === 'number') window.coins += reward;
+              if (typeof window.updateCurrencyUI === 'function') window.updateCurrencyUI();
+              if (typeof showToast === 'function') showToast(`影を まいた！ ごほうびに ${reward}G もらった`);
+            } else if (typeof showToast === 'function') {
+              showToast('影を まいた！');
+            }
+          }
+        } else {
+          st.escapeHold = 0;
+        }
+        if (now - st.chaseAt > 35000) {
+          st.mode = 'cooldown';
+          st.cooldownUntil = now + 20000;
+          if (typeof showToast === 'function') showToast('影は あきらめて 深みに 消えた');
+        }
+      } else {
+        st.mode = now < st.cooldownUntil ? 'cooldown' : 'wander';
+        st.heading += Math.sin(sailTime * 0.4 + st.phase) * dt * 0.3;
+        st.x += Math.sin(st.heading) * 4.5 * dt;
+        st.z += Math.cos(st.heading) * 4.5 * dt;
+        const hd = Math.hypot(st.x - st.def.homeX, st.z - st.def.homeZ);
+        if (hd > 80) st.heading = Math.atan2(st.def.homeX - st.x, st.def.homeZ - st.z);
+        if (st.mode === 'wander' && dist < 55 && !holdPosition) {
+          st.mode = 'chase';
+          st.chaseAt = now;
+          st.escapeHold = 0;
+          if (typeof showToast === 'function') showToast('巨大な影が 近づいてくる！ ダッシュで まこう');
+        }
+      }
+      st.mesh.position.set(st.x, Math.sin(sailTime * 1.1 + st.phase) * 0.15, st.z);
+      st.mesh.rotation.y = st.heading + Math.PI;
+      const fin = st.mesh.userData.fin;
+      if (fin) fin.rotation.z = Math.sin(sailTime * 2.6 + st.phase) * 0.12;
+    }
+  }
+}
+
+/** 甲羅の島への上陸 (2026/12/08 追加)。初回は宝物、以降は休憩で全回復 */
+function sailLandOnTurtle(): void {
+  const flags: any = (typeof window.storyFlags !== 'undefined') ? window.storyFlags
+    : ((typeof storyFlags !== 'undefined') ? storyFlags : {});
+  const first = !flags.giantTurtleLanded;
+  flags.giantTurtleLanded = true;
+  sailGiantMarkSeen('turtle');
+  if (typeof healPartyFully === 'function') healPartyFully();
+  if (first) {
+    const reward = (typeof (window as any).scaleCoinReward === 'function')
+      ? (window as any).scaleCoinReward(1500) : 1500;
+    if (typeof window.coins === 'number') window.coins += reward;
+    if (typeof window.addCompostBerries === 'function') window.addCompostBerries(5);
+    if (typeof window.addCompostNuts === 'function') window.addCompostNuts(5);
+    if (typeof window.updateCurrencyUI === 'function') window.updateCurrencyUI();
+    if (typeof showToast === 'function') showToast(`甲羅の島に 上陸した！ 宝物 ${reward}G と 野いちご・木の実を 見つけた`);
+  } else {
+    if (typeof showToast === 'function') showToast('甲羅の島で ひとやすみした。なかま全員 かんぜんかいふく！');
+  }
+  if (typeof (window as any).SFX !== 'undefined' && typeof (window as any).SFX.cure === 'function') (window as any).SFX.cure();
+  if (typeof saveGame === 'function') saveGame(false);
+}
+(window as any).sailLandOnTurtle = sailLandOnTurtle;
+function sailUpdateTreasures(): void {
+  for (const st of sailTreasures) {
+    if (st.def.areaId !== sailCurrentAreaId || !st.mesh.visible) continue;
+    st.mesh.position.y = Math.sin(sailTime * 1.8 + st.def.x) * 0.25;
+    st.mesh.rotation.y = sailTime * 0.8;
+  }
+}
+(window as any).sailGiantState = () => sailGiants.map(g => ({
+  id: g.def.id, mode: g.mode, x: g.x, z: g.z, seen: sailGiantSeen(g.def.id),
+}));
 
 function sailUpdateEnemyShips(dt: number, now: number, holdPosition: boolean): void {
   const boat = sailBoat();
@@ -4465,6 +4965,8 @@ function updateSailing(dt: number): void {
   sailUpdateSeaVisuals(dt);
   sailUpdateWake(now);
   sailUpdateEnemyShips(dt, now, blocked || fishingLock);
+  sailUpdateGiants(dt, now, blocked || fishingLock);
+  sailUpdateTreasures();
 
   // --- 漂流物 (触れたら拾う) ---
   sailUpdateDrifts(now);
@@ -5051,32 +5553,115 @@ function sailDrawSeaChart(): void {
   sailChartMarkers = sailChartBuildMarkers(
     panels, sailVisitedPorts, sailIsStage11Visible(),
     areaId => sailIsAreaOpen(sailAreaById(areaId)), ship,
-    stageNo => sailIsStageUnlocked(stageNo)
+    stageNo => sailIsStageUnlocked(stageNo),
+    id => sailTreasureCollected(id)
   );
   const seaTints = ['#cdeefb', '#b5e2f6', '#9fd2ee', '#84bce4'];
   const ink = '#3a2a20';
+  // 海図らしい見た目 (2026/12/08 変更): 羊皮紙の枠・経緯線・波の模様・島の形・羅針盤
+  const sailChartSeeded = (seed: number) => {
+    let v = seed * 2654435761 % 4294967296;
+    return () => { v = (v * 1664525 + 1013904223) % 4294967296; return v / 4294967296; };
+  };
+  const drawIslandBlob = (cx: number, cy: number, r: number, seed: number, sand: string, land: string) => {
+    const rand = sailChartSeeded(seed);
+    const pts: Array<[number, number]> = [];
+    const n = 9;
+    for (let i = 0; i < n; i++) {
+      const ang = (i / n) * Math.PI * 2;
+      const rr = r * (0.78 + rand() * 0.4);
+      pts.push([cx + Math.cos(ang) * rr, cy + Math.sin(ang) * rr * 0.85]);
+    }
+    const blobPath = (scale: number) => {
+      ctx.beginPath();
+      pts.forEach(([px, py], i) => {
+        const sx = cx + (px - cx) * scale, sy = cy + (py - cy) * scale;
+        if (i === 0) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy);
+      });
+      ctx.closePath();
+    };
+    blobPath(1.3);
+    ctx.fillStyle = sand;
+    ctx.fill();
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    blobPath(1);
+    ctx.fillStyle = land;
+    ctx.fill();
+    ctx.stroke();
+    // 木の点
+    ctx.fillStyle = 'rgba(30,90,40,0.75)';
+    for (let i = 0; i < 3; i++) {
+      ctx.beginPath();
+      ctx.arc(cx + (rand() - 0.5) * r, cy + (rand() - 0.5) * r * 0.7, 1.6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  };
   // パネル (海域の範囲)
   panels.forEach(panel => {
     const area = sailAreaById(panel.areaId);
     const open = sailIsAreaOpen(area);
     const isCurrent = panel.areaId === ship.areaId;
+    const rect = sailChartMapRect(panel);
     sailChartRoundRect(ctx, panel.x, panel.y, panel.w, panel.h, 8);
-    ctx.fillStyle = seaTints[panel.areaId - 1] || '#b5e2f6';
+    ctx.fillStyle = '#f3e5c3';
     ctx.fill();
     ctx.strokeStyle = isCurrent ? '#e8a020' : ink;
     ctx.lineWidth = isCurrent ? 3 : 1.5;
     ctx.stroke();
+    // 海の面
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(rect.x, rect.y, rect.w, rect.h);
+    ctx.clip();
+    ctx.fillStyle = seaTints[panel.areaId - 1] || '#b5e2f6';
+    ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
+    // 経緯線
+    ctx.strokeStyle = 'rgba(58,42,32,0.14)';
+    ctx.lineWidth = 1;
+    for (let gx = rect.x + 22; gx < rect.x + rect.w; gx += 26) {
+      ctx.beginPath(); ctx.moveTo(gx, rect.y); ctx.lineTo(gx, rect.y + rect.h); ctx.stroke();
+    }
+    for (let gy = rect.y + 22; gy < rect.y + rect.h; gy += 26) {
+      ctx.beginPath(); ctx.moveTo(rect.x, gy); ctx.lineTo(rect.x + rect.w, gy); ctx.stroke();
+    }
+    // 波の模様
+    ctx.strokeStyle = 'rgba(31,127,193,0.35)';
+    ctx.lineWidth = 1.4;
+    const wrand = sailChartSeeded(panel.areaId * 77);
+    for (let i = 0; i < 14; i++) {
+      const wx = rect.x + 10 + wrand() * (rect.w - 24);
+      const wy = rect.y + 10 + wrand() * (rect.h - 20);
+      ctx.beginPath();
+      ctx.arc(wx, wy, 4, Math.PI * 0.15, Math.PI * 0.85);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(wx + 7, wy, 4, Math.PI * 0.15, Math.PI * 0.85);
+      ctx.stroke();
+    }
+    if (!open) {
+      // 未開の海は斜線の霧
+      ctx.fillStyle = 'rgba(90,100,120,0.45)';
+      ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
+      ctx.strokeStyle = 'rgba(58,42,32,0.25)';
+      ctx.lineWidth = 1;
+      for (let hx = rect.x - rect.h; hx < rect.x + rect.w; hx += 12) {
+        ctx.beginPath(); ctx.moveTo(hx, rect.y + rect.h); ctx.lineTo(hx + rect.h, rect.y); ctx.stroke();
+      }
+    }
+    ctx.restore();
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(rect.x, rect.y, rect.w, rect.h);
     // 海域名 (未解放は鍵つき)
     ctx.fillStyle = ink;
     ctx.font = 'bold 13px "M PLUS Rounded 1c", sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(open ? area.name : `🔒 ${area.name}`, panel.x + panel.w / 2, panel.y + panel.headerH / 2 + 1);
-    if (!open) {
-      const rect = sailChartMapRect(panel);
-      ctx.fillStyle = 'rgba(23,28,46,0.42)';
-      ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
-    }
+    // 2026/12/08 修正(監視監査): 未解放の海域は名前を伏せる(海図で海域名が分かる問題)。
+    // 霧の見た目は上の斜線ハッチで出すため、暗い重ね塗りはしない
+    ctx.fillText(open ? area.name : '🔒 ？？？', panel.x + panel.w / 2, panel.y + panel.headerH / 2 + 1);
   });
   // ゲート同士を結ぶ破線 (隣の海域へのつながり)
   ctx.strokeStyle = 'rgba(31,127,193,0.55)';
@@ -5094,35 +5679,39 @@ function sailDrawSeaChart(): void {
   });
   ctx.setLineDash([]);
   const portByNo = (no: number) => SAIL_PORTS.find(p => p.stageNo === no);
-  // 港
+  // 航路 (拠点の島から発見済みの港への破線)
+  ctx.strokeStyle = 'rgba(58,42,32,0.35)';
+  ctx.lineWidth = 1.4;
+  ctx.setLineDash([3, 4]);
+  {
+    const home = sailChartMarkers.find(m => m.kind === 'home');
+    if (home) {
+      sailChartMarkers.filter(m => m.kind === 'port' && m.visited && m.areaId === 1).forEach(m => {
+        ctx.beginPath();
+        ctx.moveTo(home.x, home.y);
+        ctx.lineTo(m.x, m.y);
+        ctx.stroke();
+      });
+    }
+  }
+  ctx.setLineDash([]);
+  // 港 (島の形で描く)
   sailChartMarkers.filter(m => m.kind === 'port').forEach(m => {
     const port = portByNo(m.stageNo);
-    ctx.beginPath();
-    ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
     if (m.visited && port) {
-      ctx.fillStyle = sailChartCssColor(port.landColor);
-      ctx.fill();
-      ctx.strokeStyle = sailChartCssColor(port.sandColor);
-      ctx.lineWidth = 3;
-      ctx.stroke();
-      ctx.strokeStyle = ink;
-      ctx.lineWidth = 1;
-      ctx.stroke();
+      drawIslandBlob(m.x, m.y, m.r + 2, m.stageNo * 31 + 7,
+        sailChartCssColor(port.sandColor), sailChartCssColor(port.landColor));
       ctx.font = 'bold 11px "M PLUS Rounded 1c", sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.strokeStyle = 'rgba(255,255,255,0.9)';
       ctx.lineWidth = 3;
-      const ly = m.y - m.r - 8 < 30 ? m.y + m.r + 9 : m.y - m.r - 8;
+      const ly = m.y - m.r - 10 < 30 ? m.y + m.r + 11 : m.y - m.r - 10;
       ctx.strokeText(m.name || '', m.x, ly);
       ctx.fillStyle = ink;
       ctx.fillText(m.name || '', m.x, ly);
     } else {
-      ctx.fillStyle = '#9aa0a8';
-      ctx.fill();
-      ctx.strokeStyle = ink;
-      ctx.lineWidth = 1;
-      ctx.stroke();
+      drawIslandBlob(m.x, m.y, m.r + 2, m.stageNo * 31 + 7, '#b9bec6', '#9aa0a8');
       ctx.fillStyle = '#ffffff';
       ctx.font = 'bold 12px sans-serif';
       ctx.textAlign = 'center';
@@ -5130,6 +5719,53 @@ function sailDrawSeaChart(): void {
       ctx.fillText('？', m.x, m.y + 1);
     }
   });
+  // お宝の気配 (！マーク)
+  sailChartMarkers.filter(m => m.kind === 'treasure').forEach(m => {
+    ctx.beginPath();
+    ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
+    ctx.fillStyle = '#f39c2c';
+    ctx.fill();
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 12px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('！', m.x, m.y + 1);
+    ctx.font = 'bold 10px "M PLUS Rounded 1c", sans-serif';
+    ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+    ctx.lineWidth = 3;
+    ctx.strokeText('お宝の気配', m.x, m.y + m.r + 9);
+    ctx.fillStyle = ink;
+    ctx.fillText('お宝の気配', m.x, m.y + m.r + 9);
+  });
+  // 羅針盤 (右下)
+  {
+    const cx = cssW - 30, cy = cssH - 30, rr = 17;
+    ctx.beginPath();
+    ctx.arc(cx, cy, rr, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(243,229,195,0.92)';
+    ctx.fill();
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    for (let i = 0; i < 8; i++) {
+      const ang = (i / 8) * Math.PI * 2 - Math.PI / 2;
+      const len = i % 2 === 0 ? rr - 2 : rr - 7;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(cx + Math.cos(ang) * len, cy + Math.sin(ang) * len);
+      ctx.strokeStyle = i === 0 ? '#c0392b' : ink;
+      ctx.lineWidth = i % 2 === 0 ? 1.6 : 1;
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#c0392b';
+    ctx.font = 'bold 10px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('北', cx, cy - rr - 7);
+  }
   // 拠点の島
   sailChartMarkers.filter(m => m.kind === 'home').forEach(m => {
     ctx.font = '15px sans-serif';
@@ -5142,6 +5778,24 @@ function sailDrawSeaChart(): void {
     ctx.strokeText('拠点の島', m.x, m.y + m.r + 8);
     ctx.fillStyle = ink;
     ctx.fillText('拠点の島', m.x, m.y + m.r + 8);
+  });
+  // 巨大生物の気配
+  sailChartMarkers.filter(m => m.kind === 'giant').forEach(m => {
+    ctx.beginPath();
+    ctx.arc(m.x, m.y, m.r + 2.5, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(31,127,193,0.55)';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    ctx.font = '13px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('🐋', m.x, m.y + 1);
+    ctx.font = 'bold 10px "M PLUS Rounded 1c", sans-serif';
+    ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+    ctx.lineWidth = 3;
+    ctx.strokeText('巨大生物の気配', m.x, m.y + m.r + 9);
+    ctx.fillStyle = ink;
+    ctx.fillText('巨大生物の気配', m.x, m.y + m.r + 9);
   });
   // ゲート
   sailChartMarkers.filter(m => m.kind === 'gate').forEach(m => {

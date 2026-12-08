@@ -137,4 +137,6 @@ npm run test:e2e          # E2E スモークテスト (Playwright)
 - 創作堂さくら紅葉（https://yukizakura.net/）（彼方サーバー・坂田白）
 - BGM: PeriTune（https://peritune.com/）
 - 3Dキャラクター素材：Blocky Characters by Kenney (www.kenney.nl)、CC0 1.0 Universal
+- 効果音・声素材: 効果音ラボ（https://soundeffect-lab.info/）
+- 効果音: Kenney（https://www.kenney.nl/）
 - Three.js：MIT ライセンス（`js/vendor/LICENSE-three.txt`）

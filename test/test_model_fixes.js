@@ -717,7 +717,8 @@ console.log('--- 24) いちごスライム ---');
 {
   const g = ctx.buildStrawberrySlime();
   const ms = meshes(g);
-  check('いちごスライムの口が体の表面の外にある', near(ms, 0, 0.34, 0.5).length === 1);
+  // 種つぶはランダム配置のため、口（トーラス）だけを数える
+  check('いちごスライムの口が体の表面の外にある', near(ms.filter((o) => o.geometry.type === 'TorusGeometry'), 0, 0.34, 0.5).length === 1);
 }
 
 // =========================================================

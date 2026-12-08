@@ -112,7 +112,10 @@ function showDialogueWithEntrance(
       }
     },
   };
+  // 2026/12/08 修正(夜間監査): 上書き前の resolver(島タケオ用)を退場時に復元できるよう控える
+  const previousSpeakerResolver = (window as any).getDialogueSpeakerModel;
   (window as any).getDialogueSpeakerModel = (name: string) => name === speaker ? mesh : null;
+  (dialogueEntranceActive as any).previousSpeakerResolver = previousSpeakerResolver;
 }
 
 /** 毎フレーム呼び出す。歩み寄り/退場のアニメーションを進める(main.jsのanimateループから呼ぶ) */
@@ -147,8 +150,11 @@ function updateDialogueEntrance(dt: number): void {
     if (t >= 1) {
       if (typeof window.scene !== 'undefined') window.scene.remove(state.mesh);
       const cb = state.onLeaveComplete;
+      const previousResolver = (state as any).previousSpeakerResolver;
       dialogueEntranceActive = null;
-      (window as any).getDialogueSpeakerModel = null;
+      // 2026/12/08 修正(夜間監査): null に戻すと島タケオの会話トークアニメーションが
+      // 効かなくなるため、上書き前の resolver を復元する
+      (window as any).getDialogueSpeakerModel = (typeof previousResolver === 'function') ? previousResolver : null;
       if (cb) cb();
     }
   }

@@ -52,8 +52,10 @@ console.log('\n[1] 分身はボスの必殺技を使わない (第1周QAで修�
   const core = sliceBetween(uiSrc, 'async function performEnemyActionCore', 'async function performBossSummonAlly');
   // 2026/12/04 変更(海賊ステージ作り替え): 確率は種族ごとの mobUltimateChance で差し替え可能に
   // (砲手=範囲攻撃役)。既定は従来どおり0.03で、分身の除外も維持されていることを確認する。
+  // 2026/12/08 変更(夜間監査): ザコ抽選の除外は bodySlam ではなくボス級判定
+  // (canUseBossUltimate。分身除外も内包)になった
   check('ザコの必殺技抽選(既定3%・種族ごとに差し替え可)に、分身の除外がある',
-    /!e\.type\.bodySlam && !\(e as any\)\.isClone && Math\.random\(\) < mobUltimateChance/.test(core)
+    /!canUseBossUltimate\(e\) && !\(e as any\)\.isClone && Math\.random\(\) < mobUltimateChance/.test(core)
     && /mobUltimateChance = .*\?\? 0\.03/.test(core));
   check('分身の生成は今も必殺技・召喚・分身を外している', /bodySlam: false, summonAllyIndices: undefined, canClone: undefined/.test(uiSrc));
   // vm: buildBossClone の中身を実行して確かめる
@@ -111,7 +113,7 @@ console.log('\n[4] doubleStrike 追撃の倍率は本撃と揃っている (第1
   check('味方の追撃に自己攻撃バフが入る', /fighter\.atkBuffTurns[\s\S]{0,200}followDmg = Math\.round\(followDmg \* \(fighter\.atkBuffMult/.test(aFollow));
   check('味方の追撃に鮮度倍率が入る', /getFreshnessAtkMult\(fighter\)/.test(aFollow));
   check('味方の追撃に編成ボーナスが入る', /getPartyFormationBonusMult\(fighter\)/.test(aFollow));
-  check('味方の追撃に相手の防御バフが入る(trueDamageは除く)', /typeRef\.ultimateEffect !== 'trueDamage' && \(target\.defBuffTurns/.test(aFollow));
+  check('味方の追撃に相手の防御バフが入る(doubleStrikeはtrueDamageではない)', /\(target\.defBuffTurns \|\| 0\) > 0\) followDmg = Math\.round\(followDmg \* \(target\.defBuffMult/.test(aFollow));
 }
 
 console.log('\n[5] 敵の水回復・光復活の表示 (第1周QAで修正)');
@@ -121,7 +123,7 @@ console.log('\n[5] 敵の水回復・光復活の表示 (第1周QAで修正)');
     /showDamagePopup\(e\.hp - hpBefore, false, true, 'enemy'\)/.test(core)
     && !/showDamagePopup\(healAmt, false, true, 'enemy'\)/.test(core));
   check('復活対象がいないときは skill を消して、ふつうのこうげきとして扱う',
-    /skill = null;/.test(core) && /let skill = \(\!isAngry/.test(core));
+    /skill = null;/.test(core) && /let skill = \(followUpMult === null && \!isAngry/.test(core));
 }
 
 console.log('\n[6] 戦闘開始時の敵リセット漏れ (第1周QAで修正)');
@@ -184,8 +186,9 @@ console.log('\n[8] 過去の修正の再確認 (dr・ds・dt)');
   check('ふっかつのくすりは対象がいなければ消費しない', /consumables.*\[tier\.key\]\+\+/.test(reviveItem));
   // ボス必殺技×1.3 はボスだけ・メインの1撃だけ
   const enemyUlt = sliceBetween(uiSrc, 'async function performBossUltimateCore', 'function finishRoundBookkeeping');
-  check('敵ボスの必殺技に BOSS_ULTIMATE_DMG_MULT(1.3)が掛かるのは bodySlam の敵だけ',
-    /if \(e\.type\.bodySlam\) \{\s*const ultDmgMult/.test(enemyUlt));
+  // 2026/12/08 変更(夜間監査): ×1.3 の対象は bodySlam ではなくボス級判定になった
+  check('敵ボスの必殺技に BOSS_ULTIMATE_DMG_MULT(1.3)が掛かるのはボス級の敵だけ',
+    /if \(canUseBossUltimate\(e\)\) \{\s*const ultDmgMult/.test(enemyUlt));
   check('BOSS_ULTIMATE_DMG_MULT は 1.3', /const BOSS_ULTIMATE_DMG_MULT = 1\.3/.test(configSrc));
   // 第2形態の発動条件
   const phase2Fn = sliceBetween(effectsSrc, 'function maybeTriggerBossPhase2', 'const ONIGIRI_RAIN_GIANT_SCALE');
@@ -206,7 +209,10 @@ console.log('\n[8] 過去の修正の再確認 (dr・ds・dt)');
     && /e\.glareTurns = \(e\.glareTurns \|\| 0\) - 1/.test(bookkeeping));
   check('ためた必殺技は状態異常のチェックより先に使う', (() => {
     const core = sliceBetween(uiSrc, 'async function performEnemyActionCore', 'async function performBossSummonAlly');
-    return core.indexOf('e.ultimateCharged') < core.indexOf('e.stunTurns') && core.indexOf('e.ultimateCharged') < core.indexOf('e.glareTurns');
+    // 2026/12/08 追随: 追撃モードの早期リターンが e.stunTurns を先に参照するため、
+    // 「1回目の行動で、ため必殺技がスタン反動の分岐より先に来る」ことを見る形に変えた。
+    return core.indexOf('if (followUpMult === null && e.ultimateCharged)') < core.indexOf('ひっさつわざの はんどう')
+      && core.indexOf('if (followUpMult === null && e.ultimateCharged)') < core.indexOf('にらまれて うごけない');
   })());
   check('必殺技のクールダウンはターンの開始時に減る', /if \(\(e\.ultimateCooldown \|\| 0\) > 0\) e\.ultimateCooldown = \(e\.ultimateCooldown \|\| 0\) - 1;/.test(uiSrc));
   check('必殺技を使ったらクールダウンが2になる', /e\.ultimateCooldown = 2;/.test(uiSrc));
@@ -312,15 +318,19 @@ console.log('\n[12] 二重実行・連打のガード');
   // 2026/12/04 修正(判断バッチ): 衛兵ボス(isGuardBoss)も逃走不可に統一したため、再度追随。
   // 2026/12/07 修正(ステージ2もち兵隊): fleeableEvent の衛兵ボスだけは逃走できるようになった。
   // 生存中のボス級を fleeBlockers に集め、fleeableEvent でないものが1体でもいれば逃走不可、の形に追随。
-  check('にげるはボスからはできない', /const fleeBlockers: any\[\] = \[\];[\s\S]*?if \(fleeBlockers\.some\(\(en: any\) => !en\.fleeableEvent\)\) \{\s*log\('ボスからは にげられない！'\)/.test(commandsSrc)
-    && /battleState\.enemies\.forEach\(\(en: any\) => \{\s*if \(en && \(en\.isBoss \|\| en\.isGuardBoss\) && en\.hp > 0 && en !== e\) fleeBlockers\.push\(en\);/.test(commandsSrc));
+  // 2026/12/08 変更(逃走不可の戦闘): 判定は battleFleeBlocked(battle-ui.ts)に集約。
+  // ボス・衛兵ボス・トレーナー・イベント戦・アリーナ戦で「にげる」ボタン自体を無効化する。
+  // 2026/12/09 変更(オンライン戦闘統合): 協力ボス(en.isCoopBattle)も逃走不可に加わった。
+  check('にげるはボスからはできない', /\(window as any\)\.battleFleeBlocked\(\)/.test(commandsSrc)
+    && /function battleFleeBlocked\(\): boolean \{[\s\S]*?en\.isBoss \|\| en\.isCoopBattle \|\| en\.isGuardBoss \|\| en\.isTrainerFighter/.test(uiSrc)
+    && /btnRun\.disabled = !enabled \|\| battleFleeBlocked\(\);/.test(uiSrc));
   // 2026/12/04 追加(判断バッチ): fleeResistance=1(タケオ・ミミック等)は逃走完全耐性。
   // 下限クランプ(最低4%)を適用せず成功率0にすること。通常の敵は従来どおりクランプする。
   check('逃走完全耐性(fleeResistance=1)はクランプせず成功率0', /runChance = \(rawFleeResistance >= 1\)\s*\?\s*0\s*:\s*Math\.max\(0\.04, Math\.min\(0\.88, runChance\)\)/.test(commandsSrc));
   check('逃走率は生の fleeResistance を見てから上限0.95に丸める', /const rawFleeResistance = \(e\.type && typeof e\.type\.fleeResistance === 'number'\) \? e\.type\.fleeResistance : 0\.35;/.test(commandsSrc));
-  // 2026/12/04 追加(判断バッチ): トレーナー戦は任意の再戦コンテンツ(勝利で進行は開かない)なので、
-  // 逃走不可の対象に含めない。ボス判定の条件に isTrainerBattle が混ざっていないことを守る。
-  check('トレーナー戦は逃走不可の対象に含めない', !/isTrainerBattle/.test(sliceBetween(commandsSrc, 'ボスからは絶対に逃げられない', 'turnQueue')));
+  // 2026/12/08 変更(ユーザー決定): トレーナー戦も逃走不可にする(道中イベント戦・ボス戦と統一)。
+  // 2026/12/04 の「任意の再戦コンテンツなので逃走可」は上書きされた。
+  check('トレーナー戦は逃走不可の対象に含める', /isTrainerBattle/.test(sliceBetween(uiSrc, 'function battleFleeBlocked', 'function setActionButtons')));
   // 2026/12/04 追加(判断バッチ): 「もういっかい！」保険の再挑戦では あまい香り を再消費しない
   check('捕獲の保険リトライは専用フラグで呼ばれる', /await executeCapture\(true, e\)/.test(commandsSrc)
     && /async function executeCapture\(isInsuranceRetry: boolean = false, lockedTarget: BattleEnemy \| null = null\)/.test(commandsSrc));

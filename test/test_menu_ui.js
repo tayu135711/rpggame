@@ -17,13 +17,16 @@ function check(name, fn) {
 
 // ---- 島メニュー: 全ボタンにラベルと短い説明がある ----
 const islandButtons = [...document.querySelectorAll('#island-menu-dropdown-panel .island-menu-section > button')];
-check('島メニューのボタンは15個(おまつり・畑撤廃後。どれも配線済み)', () => {
+// 2026/12/09 変更: 「オンライン」まとめ入口を廃止し、アリーナ・協力ボス・お知らせ・
+// プレゼント・ご意見箱を機能ごとの入口に分けた(20個)。
+check('島メニューのボタンは20個(機能別入口へ分離後。どれも配線済み)', () => {
   assert.deepEqual(islandButtons.map(b => b.id), [
-    'btn-open-party', 'btn-open-inventory', 'btn-open-dex', 'btn-open-todo',
+    'btn-open-party', 'btn-open-inventory', 'btn-open-dex', 'btn-open-sea-chart', 'btn-open-todo',
     'btn-open-login-bonus', 'btn-open-appearance',
     'btn-open-cooking',
-    'btn-open-pvp', 'btn-decoration-mode', 'btn-open-ally-draw-hut',
-    'btn-open-help', 'btn-open-settings', 'btn-save-game', 'btn-restore-save',
+    'btn-open-pvp', 'btn-open-arena', 'btn-open-coop', 'btn-decoration-mode', 'btn-open-ally-draw-hut',
+    'btn-open-announcements', 'btn-open-presents',
+    'btn-open-help', 'btn-open-feedback', 'btn-open-settings', 'btn-save-game', 'btn-restore-save',
   ]);
 });
 check('島メニューの全ボタンにラベル(.menu-btn-label)がある', () => {
@@ -35,6 +38,8 @@ check('島メニューの全ボタンにラベル(.menu-btn-label)がある', ()
 });
 check('島メニューの全ボタンに短い説明(.menu-btn-desc)がある', () => {
   for (const b of islandButtons) {
+    // おたよりの小型ボタン(お知らせ・プレゼント)はラベルと印だけのコンパクト表示
+    if (b.classList.contains('island-menu-compact-btn')) continue;
     const desc = b.querySelector('.menu-btn-desc');
     assert.ok(desc, `${b.id} に説明がない`);
     assert.ok(desc.textContent.trim().length >= 4, `${b.id} の説明が短すぎる`);

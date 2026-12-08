@@ -1487,6 +1487,12 @@ function deleteSave(): void {
   try { localStorage.removeItem(SAVE_KEY); } catch (err) { /* noop */ }
   try { localStorage.removeItem(`${SAVE_KEY}_backup`); } catch (err) { /* noop */ }
   try { localStorage.removeItem(`${SAVE_KEY}_savedAt`); } catch (err) { /* noop */ }
+  // 2026/12/08 追加: クラウド側に旧セーブの控えが残ると、起動時の自動取り込みで
+  // 新しい冒険に旧記録が復活しかねないため、削除をクラウドセーブへ伝える
+  try {
+    const cs = (window as any).CloudSave;
+    if (cs && typeof cs.onLocalSaveDeleted === 'function') cs.onLocalSaveDeleted();
+  } catch (err) { /* noop */ }
 }
 
 /* ---------------------------------------------------------

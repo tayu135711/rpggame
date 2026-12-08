@@ -15283,8 +15283,7 @@ body.field-ui-blocked #hud {
 /* 村の店の箱: 幅と余白はクラス側で持ち、PCでは上のブロックで広げる */
 .vt-shop-box { width: min(92vw, 460px); padding: 14px; }
 
-.title-online-row { display: flex; gap: 8px; justify-content: center; margin-top: 10px; flex-wrap: wrap; }
-.title-online-btn { font-size: 13px; padding: 6px 12px; }
+/* タイトル右上の小さな入口と左下メニューの出し分けは、末尾のEブロックにまとめた */
 
 /* 協力ボス戦の戦闘画面UI (2026/12/08 追加・協力戦闘統合A)
    情報バー・スタンプバー・結果パネル。G担当が後で磨く前提の機能クラス。 */
@@ -15687,4 +15686,66 @@ body.field-ui-blocked #hud {
   .online-feature-box { width: 98%; max-height: 96dvh; padding: 10px 12px 14px; }
   .announce-list, .present-list { grid-template-columns: minmax(0, 1fr); }
   .feedback-form { max-width: none; }
+}
+
+/* タイトル画面の整理 (2026/12/08 E・ユーザー指定)
+   右上: ⚙設定 / 📢お知らせ / ポスター(ご意見箱) / プレゼントボックス が縦に連なる。
+   左下: 「つづきから」(主)と「はじめから」。中央はロゴと「タップしてスタート」だけ。
+   右上入口は「タップしてスタート」の前から押せる(メニューの層に塞がれない)。 */
+#title-icon-rail {
+  position: absolute; z-index: 4;
+  top: max(14px, env(safe-area-inset-top));
+  right: max(14px, env(safe-area-inset-right));
+  display: flex; flex-direction: column; gap: 8px; align-items: stretch;
+}
+.title-icon-btn {
+  position: relative; display: flex; flex-direction: column; align-items: center; gap: 1px;
+  min-width: 58px; padding: 6px 6px 5px;
+  border: 2px solid rgba(255,248,221,.55); border-radius: 12px;
+  background: rgba(8,30,44,.55); color: var(--c-amber-50);
+  box-shadow: 2px 3px 0 rgba(12,45,58,.34); cursor: pointer;
+  font: inherit; backdrop-filter: blur(3px);
+  transition: background .18s, transform .18s, border-color .18s;
+}
+.title-icon-btn:hover, .title-icon-btn:focus-visible {
+  background: rgba(255,205,90,.30); border-color: var(--c-amber-200f); outline: none; transform: translateX(-3px);
+}
+.title-icon-btn:active { transform: translateX(-1px); }
+.title-icon-mark { font-size: 20px; line-height: 1.1; display: flex; align-items: center; justify-content: center; min-height: 22px; }
+.title-icon-label { font-size: 10.5px; font-weight: 900; letter-spacing: .08em; white-space: nowrap; text-shadow: 0 1px 4px rgba(0,20,30,.7); }
+.title-icon-badge {
+  position: absolute; top: -5px; right: -5px; width: 12px; height: 12px;
+  border-radius: 50%; background: var(--red); border: 2px solid var(--ink);
+}
+
+/* 左下メニュー: 主ボタンは大きく、副ボタン(セーブあり時の「はじめから」)は小さく控えめ */
+#title-screen .title-btn[hidden] { display: none; }
+#title-screen .title-btn.title-btn-primary { font-size: clamp(22px, 2.4vw, 30px); min-height: 58px; }
+#title-screen .title-btn.title-btn-sub {
+  font-size: clamp(13px, 1.3vw, 16px); min-height: 40px; opacity: .82; letter-spacing: .1em;
+}
+#title-screen .title-btn.title-btn-sub:hover, #title-screen .title-btn.title-btn-sub:focus-visible { opacity: 1; }
+
+/* ミュートボタンは右上入口と重ならないよう右下(バージョン表示の上)へ */
+#btn-mute-toggle {
+  top: auto; right: max(18px, env(safe-area-inset-right));
+  bottom: max(48px, calc(env(safe-area-inset-bottom) + 44px));
+}
+
+/* スマホ横持ち(高さの低い横画面): 右上入口を小さくし、左下メニューが下部バーと重ならないようにする */
+@media (orientation: landscape) and (max-height: 600px) and (min-width: 701px) {
+  #title-menu { bottom: max(46px, calc(env(safe-area-inset-bottom) + 42px)); }
+  #title-screen .title-btn.title-btn-primary { min-height: 48px; }
+  #title-screen .title-btn.title-btn-sub { min-height: 36px; }
+}
+@media (max-width: 900px), (orientation: landscape) and (max-height: 540px) {
+  #title-icon-rail { gap: 6px; top: max(10px, env(safe-area-inset-top)); right: max(10px, env(safe-area-inset-right)); }
+  .title-icon-btn { min-width: 50px; padding: 4px 4px 3px; border-radius: 10px; }
+  .title-icon-mark { font-size: 17px; min-height: 19px; }
+  .title-icon-mark svg { width: 18px; height: 18px; }
+  .title-icon-label { font-size: 9.5px; }
+  #btn-mute-toggle { bottom: max(44px, calc(env(safe-area-inset-bottom) + 40px)); right: max(12px, env(safe-area-inset-right)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .title-icon-btn { transition: none; }
 }

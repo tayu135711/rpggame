@@ -1744,6 +1744,33 @@ document.getElementById('btn-audio-settings-close')?.addEventListener('click', (
 let titleMenuOpen = false;
 // メニューを開く前はボタンへキーボードフォーカスが入らないようにする
 document.querySelectorAll<HTMLButtonElement>('#title-menu .title-btn').forEach(b => { b.tabIndex = -1; });
+
+/**
+ * セーブの有無でタイトルメニューを出し分ける (2026/12/08 ユーザー指定)。
+ * セーブが無い初回は「はじめから」だけ(「つづきから」は非表示)。
+ * セーブがある場合は「つづきから」を主(大きく)、「はじめから」を副(小さく控えめ)にする。
+ */
+function refreshTitleSaveButtons(): boolean {
+  const hasSave = typeof hasSaveData === 'function' && hasSaveData();
+  if (btnTitleContinue) {
+    btnTitleContinue.hidden = !hasSave;
+    btnTitleContinue.disabled = !hasSave;
+    btnTitleContinue.tabIndex = hasSave && titleMenuOpen ? 0 : -1;
+    btnTitleContinue.classList.toggle('title-btn-primary', hasSave);
+    btnTitleContinue.classList.toggle('title-btn-secondary', !hasSave);
+  }
+  if (btnTitleNew) {
+    btnTitleNew.classList.toggle('title-btn-primary', !hasSave);
+    btnTitleNew.classList.toggle('title-btn-secondary', hasSave);
+    btnTitleNew.classList.toggle('title-btn-sub', hasSave);
+  }
+  return hasSave;
+}
+refreshTitleSaveButtons();
+// 右上入口(お知らせ等)は「タップしてスタート」の前から押せるよう、配線とバッジ取得を先に始める
+try {
+  if ((window as any).OnlineHub) (window as any).OnlineHub.wireMenuButton();
+} catch (err) { /* noop */ }
 function openTitleMenu() {
   if (!titleScreenOpen || titleMenuOpen) return;
   titleMenuOpen = true;
@@ -1754,10 +1781,14 @@ function openTitleMenu() {
     if ((window as any).OnlineHub) (window as any).OnlineHub.wireMenuButton();
   } catch (err) { /* noop */ }
   titleScreenEl?.classList.add('title-menu-open');
-  document.querySelectorAll<HTMLButtonElement>('#title-menu .title-btn').forEach(b => { b.tabIndex = 0; });
+  // セーブの出し分けを最新化し、表示中のボタンだけフォーカス可能にする
+  const hasSave = refreshTitleSaveButtons();
+  document.querySelectorAll<HTMLButtonElement>('#title-menu .title-btn').forEach(b => {
+    b.tabIndex = (!b.hidden && !b.disabled) ? 0 : -1;
+  });
   if (typeof SFX !== 'undefined' && typeof SFX.menu === 'function') SFX.menu();
-  // キーボード派のために、開いたら「つづきから」(無効なら「はじめから」)へフォーカスを移す
-  const first = (btnTitleContinue && !btnTitleContinue.disabled) ? btnTitleContinue : btnTitleNew;
+  // キーボード派のために、開いたら主ボタン(セーブあり=つづきから / なし=はじめから)へフォーカスを移す
+  const first = hasSave ? btnTitleContinue : btnTitleNew;
   first?.focus();
 }
 const titleTapStartEl = document.getElementById('title-tap-start');
@@ -1817,7 +1848,8 @@ document.addEventListener('keydown', (e: KeyboardEvent) => {
   if (!titleMenuOpen) return;
   if (window.confirmDialogOpen) return;
   if (document.querySelector('.modal-overlay.show, .modal-overlay[aria-hidden="false"]')) return;
-  const items = Array.from(document.querySelectorAll<HTMLButtonElement>('#title-menu .title-btn')).filter(b => !b.disabled);
+  // 非表示(セーブなし時の「つづきから」)には止まらない
+  const items = Array.from(document.querySelectorAll<HTMLButtonElement>('#title-menu .title-btn')).filter(b => !b.disabled && !b.hidden);
   if (!items.length) return;
   const cur = items.indexOf(document.activeElement as HTMLButtonElement);
   const next = cur < 0 ? (e.key === 'ArrowDown' ? 0 : items.length - 1)
@@ -1853,9 +1885,7 @@ const retryTitleBgmOnFirstGesture = () => {
 window.addEventListener('pointerdown', retryTitleBgmOnFirstGesture);
 window.addEventListener('keydown', retryTitleBgmOnFirstGesture);
 
-if (btnTitleContinue) {
-  btnTitleContinue.disabled = !(typeof hasSaveData === 'function' && hasSaveData());
-}
+refreshTitleSaveButtons();
 
 // 2026/10/19 修正: セーブデータが無い初回起動でも、タイトル画面(メニュー・設定・豆知識)を必ず表示する。
 // 以前は起動0.7秒後に見た目選択が自動で開き、タイトルを飛ばしていた。
@@ -1926,10 +1956,42 @@ function startNewGameConfirmed(): void {
   });
 }
 
+/**
+ * 今のセーブの進行を、消えるものが分かる形で短く表す(安全に読める範囲だけ)。
+ * 読めない場合は空文字を返し、呼び出し側は汎用の警告文にする。
+ */
+function describeCurrentSaveProgress(): string {
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (!raw) return '';
+    const data = JSON.parse(raw);
+    if (!data || typeof data !== 'object') return '';
+    const parts: string[] = [];
+    const stages = Array.isArray(data.stages) ? data.stages : [];
+    let highestUnlocked = 0;
+    for (const s of stages) {
+      if (s && s.unlocked && typeof s.no === 'number' && s.no > highestUnlocked) highestUnlocked = s.no;
+    }
+    if (highestUnlocked > 1) {
+      const defs: any[] = (window as any).STAGES || [];
+      const def = defs.find((s: any) => s.no === highestUnlocked);
+      parts.push(def && def.name ? `ステージ${highestUnlocked}「${def.name}」まで進んだ記録` : `ステージ${highestUnlocked}まで進んだ記録`);
+    } else if (highestUnlocked === 1) {
+      parts.push('はじめたばかりの記録');
+    }
+    const partyCount = Array.isArray(data.party) ? data.party.length : 0;
+    const boxCount = Array.isArray(data.box) ? data.box.length : 0;
+    if (partyCount + boxCount > 0) parts.push(`仲間${partyCount + boxCount}人`);
+    return parts.join('・');
+  } catch (err) {
+    return '';
+  }
+}
+
 if (btnTitleNew) {
   btnTitleNew.addEventListener('click', () => {
     if (typeof SFX !== 'undefined' && typeof SFX.menu === 'function') SFX.menu();
-    const needsConfirm = !!btnTitleContinue && !btnTitleContinue.disabled;
+    const needsConfirm = typeof hasSaveData === 'function' && hasSaveData();
     // 2026/09/10 修正: セーブデータ削除という取り返しのつかない操作の確認だけが
     // ブラウザ標準のconfirm()のままで、ゲーム内の統一ConfirmDialogと見た目が
     // 食い違って唐突に見えていたバグ対応。汎用ConfirmDialogに乗せ替えた。
@@ -1937,11 +1999,27 @@ if (btnTitleNew) {
       startNewGameConfirmed();
       return;
     }
+    // 2026/12/08 追加(誤タップ防止): 消える進行を明記し、安全側の「やめる」に
+    // 初期フォーカスを置く。キーボード決定もフォーカス側に従わせる。
+    const progress = describeCurrentSaveProgress();
+    const cloudNote = (() => {
+      try {
+        const cs = (window as any).CloudSave;
+        return cs && typeof cs.isReady === 'function' && cs.isReady()
+          ? '\nクラウドの記録も、新しい冒険で上書きされます。'
+          : '';
+      } catch (err) { return ''; }
+    })();
     openConfirmDialog({
-      message: 'セーブデータを けして、はじめから あそびますか？',
+      message: progress
+        ? `今の記録（${progress}）が消えて、はじめからになります。${cloudNote}\n本当にはじめから遊びますか？`
+        : `セーブデータを けして、はじめから あそびますか？${cloudNote}`,
       yesLabel: 'はじめから',
       noLabel:  'やめる',
+      initialFocus: 'no',
+      keyboardFollowsFocus: true,
       onYes: () => startNewGameConfirmed(),
+      onNo: () => { btnTitleNew.focus(); },
     });
   });
 }

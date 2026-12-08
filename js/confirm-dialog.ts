@@ -42,6 +42,11 @@ interface ConfirmDialogOptions {
   // キーボード決定は「いいえ」にならない。誤って「はい」を押すのを防ぐ目的なら、
   // initialFocus ではなく別の確認手段が必要。共有ルールはここでは触らない。
   initialFocus?: 'yes' | 'no';
+  // 2026/12/08 追加: true のとき、キーボード決定(Enter/Z/Space)はフォーカス中の
+  // ボタンを実行し、矢印キーでフォーカスを移せる。取り返しのつかない確認
+  // (はじめから等)で、初期フォーカスの「やめる」が決定キーでも効くようにするため。
+  // 既定は従来どおり「決定=はい」の共有ルール。
+  keyboardFollowsFocus?: boolean;
   onYes: () => void;
   onNo?: () => void;
 }
@@ -50,6 +55,7 @@ let confirmDialogOpen = false;
 let confirmDialogCurrentId: string | null = null;
 let confirmDialogYesCallback: (() => void) | null = null;
 let confirmDialogNoCallback: (() => void) | null = null;
+let confirmDialogKeyboardFollowsFocus = false;
 
 const confirmDialogPanel     = document.getElementById('generic-confirm-panel');
 const confirmDialogMessageEl = document.getElementById('generic-confirm-message');
@@ -68,6 +74,7 @@ function openConfirmDialog(opts: ConfirmDialogOptions): boolean {
   confirmDialogCurrentId   = opts.id || null;
   confirmDialogYesCallback = opts.onYes;
   confirmDialogNoCallback  = opts.onNo || null;
+  confirmDialogKeyboardFollowsFocus = !!opts.keyboardFollowsFocus;
   if (confirmDialogMessageEl) confirmDialogMessageEl.textContent = opts.message;
   if (btnConfirmDialogYes) btnConfirmDialogYes.textContent = opts.yesLabel || 'はい';
   if (btnConfirmDialogNo)  btnConfirmDialogNo.textContent  = opts.noLabel  || 'いいえ';
@@ -93,6 +100,7 @@ function closeConfirmDialog(id?: string): void {
   confirmDialogCurrentId   = null;
   confirmDialogYesCallback = null;
   confirmDialogNoCallback  = null;
+  confirmDialogKeyboardFollowsFocus = false;
   if (confirmDialogPanel) confirmDialogPanel.style.display = 'none';
 }
 window.closeConfirmDialog = closeConfirmDialog;
@@ -117,6 +125,31 @@ if (btnConfirmDialogNo) {
 window.addEventListener('keydown', (event: KeyboardEvent) => {
   if (!confirmDialogOpen) return;
   const key = event.key.toLowerCase();
+  // keyboardFollowsFocus の確認では、矢印キーで選択を移し、決定はフォーカス側を実行する
+  if (confirmDialogKeyboardFollowsFocus) {
+    if (key === 'arrowleft' || key === 'arrowright' || key === 'arrowup' || key === 'arrowdown') {
+      event.preventDefault();
+      event.stopPropagation();
+      const focusedNo = document.activeElement === btnConfirmDialogNo;
+      (focusedNo ? btnConfirmDialogYes : btnConfirmDialogNo)?.focus();
+      return;
+    }
+    if (key === 'enter' || key === 'z' || key === ' ') {
+      event.preventDefault();
+      event.stopPropagation();
+      const cb = document.activeElement === btnConfirmDialogNo ? confirmDialogNoCallback : confirmDialogYesCallback;
+      closeConfirmDialog();
+      if (cb) cb();
+      return;
+    }
+    if (key !== 'escape' && key !== 'x') return;
+    event.preventDefault();
+    event.stopPropagation();
+    const cb = confirmDialogNoCallback;
+    closeConfirmDialog();
+    if (cb) cb();
+    return;
+  }
   const isYes = key === 'enter' || key === 'z' || key === ' ';
   const isNo = key === 'escape' || key === 'x';
   if (!isYes && !isNo) return;

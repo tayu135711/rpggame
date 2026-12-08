@@ -488,15 +488,18 @@
     <div id="title-sub">食べて、集めて、強くなる</div>
   </div>
   <div id="title-tap-start" role="button" tabindex="0" aria-label="タップしてスタート">タップしてスタート</div>
+  <!-- 右上の小さな入口(2026/12/08 ユーザー指定): ⚙設定 / 📢お知らせ / ポスター(ご意見箱) / プレゼントボックス。
+       「タップしてスタート」の前から押せるよう、メニューとは別の層に置く。 -->
+  <div id="title-icon-rail" aria-label="タイトル画面の入口">
+    <button class="title-icon-btn" id="btn-title-settings" type="button"><span class="title-icon-mark" aria-hidden="true">⚙</span><span class="title-icon-label">設定</span></button>
+    <button class="title-icon-btn" id="btn-title-announce" type="button"><span class="title-icon-mark" aria-hidden="true">📢</span><span class="title-icon-label">お知らせ</span><span id="title-announce-badge" class="title-icon-badge" style="display:none;" aria-label="未読あり"></span></button>
+    <button class="title-icon-btn" id="btn-title-feedback" type="button"><span class="title-icon-mark" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="1.5"/><circle cx="12" cy="6.4" r="1.1" fill="currentColor" stroke="none"/><path d="M8.5 10.8h7M8.5 14.2h7M8.5 17.6h4.5"/></svg></span><span class="title-icon-label">ご意見箱</span></button>
+    <button class="title-icon-btn" id="btn-title-presents" type="button"><span class="title-icon-mark" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="10.5" width="16" height="9.5" rx="1"/><path d="M12 10.5V20M4 14.5h16"/><path d="M12 10.5C9.2 10.5 7.5 9.4 7.5 7.9 7.5 6.4 9 5.6 10.1 6.2c1.2.7 1.9 2.3 1.9 4.3zm0 0c2.8 0 4.5-1.1 4.5-2.6 0-1.5-1.5-2.3-2.6-1.7-1.2.7-1.9 2.3-1.9 4.3z"/></svg></span><span class="title-icon-label">プレゼント</span><span id="title-present-badge" class="title-icon-badge" style="display:none;" aria-label="未受取あり"></span></button>
+  </div>
+  <!-- 左下: つづきから(主)と はじめから。セーブが無い初回は「はじめから」だけ(JSで出し分け) -->
   <div id="title-menu" role="menu">
     <button class="btn title-btn title-btn-primary" id="btn-title-continue" role="menuitem"><span>つづきから</span></button>
     <button class="btn title-btn title-btn-secondary" id="btn-title-new" role="menuitem"><span>はじめから</span></button>
-    <button class="btn title-btn title-btn-quiet" id="btn-title-settings" role="menuitem"><span>設定</span></button>
-    <div class="title-online-row">
-      <button class="btn title-btn title-btn-quiet title-online-btn" id="btn-title-announce" role="menuitem"><span>お知らせ</span><span id="title-announce-badge" style="display:none;color:#e5484d;">●</span></button>
-      <button class="btn title-btn title-btn-quiet title-online-btn" id="btn-title-presents" role="menuitem"><span>プレゼント</span></button>
-      <button class="btn title-btn title-btn-quiet title-online-btn" id="btn-title-feedback" role="menuitem"><span>ご意見箱</span></button>
-    </div>
   </div>
   <div id="title-load-status" role="status" aria-live="polite"></div>
   <div class="title-bottom-bar">

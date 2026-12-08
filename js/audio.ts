@@ -465,18 +465,22 @@ const SFX: Record<string, (...args: any[]) => void> = {
     [784, 1047, 1319].forEach((f, i) => beep(f, 0.12, 'triangle', 0.14, 0.08 + i * 0.08));
   },
   allOutStart() {
-    playSample('katanaMulti', 0.55, 0.03);
+    // 2026/12/08 変更: 全員で一斉にかかる感じに。開始は連続素振り、打撃は素振り+命中、締めは居合+崩れる音
+    playSample('katanaMulti', 0.6, 0.02);
     noiseBurst(0.22, 900, 180, 'lowpass', 0.16);
     [196, 294, 392].forEach((f, i) => beep(f, 0.22, 'sawtooth', 0.16, i * 0.055));
   },
   allOutStrike(index: number = 0) {
-    playSample(index % 2 === 0 ? 'punchHeavy1' : 'punchHeavy3', 0.55, 0.05);
+    playSample('katanaSwing', 0.5, 0.08);
+    playSample(index % 2 === 0 ? 'punchLight1' : 'punchLight2', 0.45, 0.06, 0.04);
     const notes = [330, 392, 494, 587, 659, 784];
     const f = notes[Math.abs(index) % notes.length] ?? 330;
     sweep(f, f * 1.8, 0.12, 'triangle', 0.11);
   },
   allOutFinish() {
-    playSample('punchHeavy1', 0.75, 0.03);
+    playSample('iai', 0.6, 0.02);
+    playSample('punchHeavy1', 0.65, 0.03, 0.08);
+    playSample('collapse', 0.3, 0.02, 0.1);
     noiseBurst(0.28, 1500, 260, 'lowpass', 0.18);
     [392, 494, 659, 784, 1047].forEach((f, i) => beep(f, i === 4 ? 0.32 : 0.11, 'triangle', 0.17, i * 0.065));
   },

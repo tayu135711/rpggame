@@ -121,6 +121,9 @@ const ev = (code) => window.eval(code);
   const PENDING_KEY = 'kuutabi_present_pending_v1';
 
   ev('coins = 100');
+  // 2026/12/09 変更: タイトル画面での付与は保存済みセーブJSONへ直接入る形になったため、
+  // このテストの前提(ゲーム開始後の変数付与)に合わせてタイトル画面を閉じた状態にする
+  ev("document.getElementById('title-screen').style.display = 'none'");
   window.localStorage.removeItem(LEGACY_KEY);
   window.localStorage.removeItem(PENDING_KEY);
   ev('claimedPresentIds = new Set(); window.claimedPresentIds = claimedPresentIds;');

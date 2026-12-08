@@ -374,7 +374,17 @@ function isOverlayElementVisible(el: Element): boolean {
   // (協力・アリーナ・機能別画面)は inline display が空のため、上の判定では
   // 「見えていない」ことになり掃除(closeAllVisibleOverlays)から漏れていた。
   // inline で決まらない要素だけ計算済みスタイルで判定する。
-  try { return getComputedStyle(e).display !== 'none'; } catch (err) { return false; }
+  // 対象は hidden属性で開閉するモーダル(協力・アリーナ・機能別画面・PvP)に限る。
+  // それ以外の .modal-overlay は CSS の #id 指定や opacity で隠すものがあり、
+  // 計算済みスタイルだけで「見えている」と誤判定すると島の時間が止まり、
+  // 話しかけ等の近接判定が動かなくなる(2026/12/09 e2eで確認)。
+  const hiddenManaged = e.id === 'coop-modal' || e.id === 'arena-modal'
+    || e.classList.contains('online-feature-overlay') || e.classList.contains('pvp-overlay');
+  if (!hiddenManaged) return false;
+  try {
+    const cs = getComputedStyle(e);
+    return cs.display !== 'none' && cs.visibility !== 'hidden' && cs.opacity !== '0';
+  } catch (err) { return false; }
 }
 
 /* ---------------------------------------------------------

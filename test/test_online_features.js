@@ -289,7 +289,7 @@ async function waitFor(label, fn, timeoutMs = 15000) {
   ];
   check('スナップショットに技が入る', !!fighters[0].skill && fighters[0].skill.name.length > 0);
   const state = cb._initialState('normal', fighters);
-  check('ボスHPは人数で変わらない(固定値)', state.bossMaxHp === 5400, String(state.bossMaxHp));
+  check('ボスHPは味方の総数で調整される(2体)', state.bossMaxHp === 2295, String(state.bossMaxHp));
   const hpBefore = state.bossHp;
   const events = cb._resolveTurn(state, { 0: { action: 'attack', target: 'boss' }, 1: { action: 'guard' } });
   check('攻撃でボスHPが減る', state.bossHp < hpBefore);
@@ -309,7 +309,16 @@ async function waitFor(label, fn, timeoutMs = 15000) {
         { name: 'H1', element: 'light', maxHp: S.healHp, atk: S.healAtk, skill: tier === 'strong' ? { name: '全体癒し', role: 'heal', healPct: 0.22, target: 'all', mpCost: 10, effectElement: 'light' } : { name: '癒し', role: 'heal', healPct: 0.35, target: 'single', mpCost: 8, effectElement: 'light' } },
       ];
       const pick = n === 4 ? [0, 1, 2, 3] : n === 3 ? [0, 1, 3] : [0, 3];
-      return pick.map((di, i) => { const d = defs[di]; return { owner: 'm' + (i + 1), name: d.name, typeName: d.name, element: d.element, level: 40, hp: d.maxHp, maxHp: d.maxHp, atk: d.atk, mp: S.mp, maxMp: S.mp, speed: 22 + i * 2, skill: d.skill }; });
+      const one = pick.map((di, i) => { const d = defs[di]; return { owner: 'm' + (i + 1), name: d.name, typeName: d.name, element: d.element, level: 40, hp: d.maxHp, maxHp: d.maxHp, atk: d.atk, mp: S.mp, maxMp: S.mp, speed: 22 + i * 2, skill: d.skill }; });
+      if (n === 8 || n === 16) {
+        const parties = n / 4;
+        const all = [];
+        for (let p = 0; p < parties; p++) {
+          defs.forEach((d, i) => all.push({ owner: 'm' + (p + 1), name: d.name + p, typeName: d.name, element: d.element, level: 40, hp: d.maxHp, maxHp: d.maxHp, atk: d.atk, mp: S.mp, maxMp: S.mp, speed: 22 + i * 2, skill: d.skill }));
+        }
+        return all;
+      }
+      return one;
     };
     const cmdAware = (st) => {
       const cmds = {};
@@ -366,7 +375,11 @@ async function waitFor(label, fn, timeoutMs = 15000) {
       check('むずかしい: 正面から殴るだけでは勝てない', simWins('hard', 4, cmdHeadOn, 'strong') <= 1);
       check('最強: 強い編成のギミック対処で勝てる', simWins('strongest', 4, cmdAware, 'strong') >= 4);
       check('最強: 正面から殴るだけでは勝てない', simWins('strongest', 4, cmdHeadOn, 'strong') <= 1);
-      check('ふつう: 2人では勝てない(4人前提)', simWins('normal', 2, cmdAware) === 0);
+      check('ふつう: 2体でも強い編成のギミック対処で勝てる', simWins('normal', 2, cmdAware, 'strong') >= 4);
+      check('ふつう: 2体では正面から殴るだけでは勝てない', simWins('normal', 2, cmdHeadOn) <= 1);
+      check('ふつう: 8体のギミック対処で勝てる', simWins('normal', 8, cmdAware) >= 4);
+      check('ふつう: 16体でも正面から殴るだけでは勝てない', simWins('normal', 16, cmdHeadOn) <= 1);
+      check('ふつう: 16体のギミック対処で勝てる', simWins('normal', 16, cmdAware) >= 4);
     } finally {
       window.Math.random = origRandom;
     }
@@ -399,14 +412,13 @@ async function waitFor(label, fn, timeoutMs = 15000) {
     const strongestRewards = cb._grantRewards('strongest');
     check('最強初回で専用の証がもらえる', strongestRewards.some(l => l.includes('専用の証')), strongestRewards.join('/'));
 
-    // 味方は常に合計4体(人数で担当数を分ける)
-    check('1人では4体を担当する', JSON.stringify(cb._shares(1)) === '[4]');
-    check('2人では2体ずつ担当する', JSON.stringify(cb._shares(2)) === '[2,2]');
-    check('3人では2+1+1で担当する', JSON.stringify(cb._shares(3)) === '[2,1,1]');
-    check('4人では1体ずつ担当する', JSON.stringify(cb._shares(4)) === '[1,1,1,1]');
+    // 形式は部屋ごとに選べる(1体戦/パーティ戦)
     cb._sessionForTest();
     cb._onMessage('{"type":"joined","you":"m1","host":"m1","members":["m1","m2"]}');
-    check('2人部屋のロビーで担当2体と表示される', (document.getElementById('coop-body')?.textContent || '').includes('担当は2体'));
+    const lobbyText = document.getElementById('coop-body')?.textContent || '';
+    check('ロビーで1体戦とパーティ戦を選べる', lobbyText.includes('1体戦') && lobbyText.includes('パーティ戦'));
+    check('ボスHPは4体基準で調整される', cb._initialState('normal', [...fighters, ...fighters]).bossMaxHp === 5400);
+    check('ボスHPは8体で2倍になる', cb._initialState('normal', [...fighters, ...fighters, ...fighters, ...fighters]).bossMaxHp === 10800);
   }
 
   // 協力: シールド

@@ -221,14 +221,21 @@ function coopBossDef(key: string): CoopBossDef {
 
 function coopInitialState(bossKey: string, fighters: CoopFighterState[]): CoopBattleState {
   const def = coopBossDef(bossKey);
-  const maxHp = def.hp;
+  // ボスの体力は味方の総数に合わせて調整する(4体が基準)。
+  // 4体未満では攻撃が集中して厳しくなるため、体力と攻撃力を少し緩める。
+  const fighterCount = Math.max(1, fighters.length);
+  // 大技だけのボス(でかプリン)は人数が少なくても緩めない(ぼうぎょで対処できるため)
+  const lowCountSoft = def.gimmicks.some((g) => g !== 'charge' && g !== 'weakness');
+  const hpFactor = fighterCount >= 4 ? fighterCount / 4 : (fighterCount / 4) * (lowCountSoft ? 0.85 : 1);
+  const maxHp = Math.round(def.hp * hpFactor);
+  const atkFactor = fighterCount >= 4 || !lowCountSoft ? 1 : 0.75 + 0.0625 * fighterCount;
   const hasShield = def.gimmicks.includes('shield');
   return {
     bossKey,
     bossName: def.name,
     bossHp: maxHp,
     bossMaxHp: maxHp,
-    bossAtk: def.atk,
+    bossAtk: Math.round(def.atk * atkFactor),
     bossSpeed: def.speed,
     shield: hasShield ? Math.round(maxHp * 0.15) : 0,
     shieldMax: hasShield ? Math.round(maxHp * 0.15) : 0,
@@ -359,7 +366,8 @@ function coopResolveTurn(state: CoopBattleState, commands: Record<number, { acti
   state.minions = state.minions.filter((m) => m.hp > 0);
   if (state.bossHp > 0) {
     if (def.gimmicks.includes('summon') && state.minions.length > 0) {
-      const heal = Math.round(state.bossMaxHp * 0.012);
+      // しもべが多いほど回復が増える(しもべを放置する正面戦法への対策)。人数が少ないときは少し緩める
+      const heal = Math.round(state.bossMaxHp * 0.012 * Math.min(3, Math.max(1, state.minions.length / 2)) * Math.min(1, 0.4 + 0.15 * state.fighters.length));
       state.bossHp = Math.min(state.bossMaxHp, state.bossHp + heal);
       events.push({ kind: 'heal', actor: state.bossName, amount: heal, text: `${def.minionName || 'しもべ'}の力で ${state.bossName} が ${heal} 回復した` });
     }
@@ -416,10 +424,11 @@ function coopResolveTurn(state: CoopBattleState, commands: Record<number, { acti
     if (f.tauntTurns && f.tauntTurns > 0) f.tauntTurns -= 1;
   });
   // 長期戦対策: 30ターンを超えるとボスが荒ぶって攻撃力が上がり続ける(無限の立て直しを防ぐ)
-  if (state.turn === 30 && state.bossHp > 0) {
+  const enrageTurn = 30 + Math.max(0, 4 - state.fighters.length) * 8 + Math.max(0, state.fighters.length - 4) * 2;
+  if (state.turn === enrageTurn && state.bossHp > 0) {
     events.push({ kind: 'info', actor: state.bossName, text: `${state.bossName} が荒ぶっている！ 攻撃力が上がり続ける！` });
   }
-  if (state.turn >= 30 && state.bossHp > 0) state.bossAtk = Math.round(state.bossAtk * 1.05);
+  if (state.turn >= enrageTurn && state.bossHp > 0) state.bossAtk = Math.round(state.bossAtk * 1.05);
   state.turn += 1;
   if (state.bossHp <= 0) {
     state.finished = true;
@@ -549,10 +558,15 @@ function coopBossAction(state: CoopBattleState, events: CoopEvent[], rand: (lo: 
     }
     if (state.chargeTurns > 0) state.chargeTurns -= 1;
   }
-  // しもべ召喚
-  if (def.gimmicks.includes('summon') && state.minions.length < 2 && state.turn % 5 === 1 && state.turn > 1) {
-    const minionHp = Math.round(state.bossMaxHp * 0.05);
-    state.minions.push({ hp: minionHp, maxHp: minionHp, atk: Math.round(state.bossAtk * (def.key === 'strongest' ? 0.7 : 0.9)) });
+  // しもべ召喚(味方の総数が多いほど、しもべの上限も増える)
+  const aliveMinions = state.minions.filter((m) => m.hp > 0).length;
+  const minionCap = Math.max(2, Math.ceil(state.fighters.length / 4) * 3);
+  if (def.gimmicks.includes('summon') && aliveMinions < minionCap && state.turn % 5 === 1 && state.turn > 1) {
+    const minionHp = Math.round(def.hp * 0.05 * (0.35 + state.fighters.length / 8));
+    const addCount = Math.min(minionCap - aliveMinions, Math.max(1, Math.ceil(state.fighters.length / 4)));
+    for (let i = 0; i < addCount; i++) {
+      state.minions.push({ hp: minionHp, maxHp: minionHp, atk: Math.round(state.bossAtk * (def.key === 'strongest' ? 0.7 : 0.9) * Math.min(1, 0.6 + 0.1 * state.fighters.length)) });
+    }
     events.push({ kind: 'info', actor: state.bossName, text: `${state.bossName} が${def.minionName || 'しもべ'}を呼んだ！` });
     return;
   }
@@ -697,31 +711,17 @@ function coopP(text: string): HTMLElement {
   return p;
 }
 
-// 味方は常に合計4体。人数で担当数を分ける(1人=4体、2人=2+2、3人=2+1+1、4人=1+1+1+1)
-function coopFighterShares(memberCount: number): number[] {
-  const n = Math.max(1, Math.min(4, memberCount));
-  const base = Math.floor(4 / n);
-  const rem = 4 % n;
-  return Array.from({ length: n }, (_, i) => base + (i < rem ? 1 : 0));
-}
-
-function coopShareFor(memberId: string): number {
-  const s = coopSession;
-  if (!s) return 4;
-  const idx = s.members.indexOf(memberId);
-  const shares = coopFighterShares(s.members.length);
-  return idx >= 0 ? (shares[idx] || 1) : 1;
-}
-
+// 形式は部屋ごとに選ぶ。1体戦は各プレイヤーが好きなキャラ1体、
+// パーティ戦は各プレイヤーが自分のパーティ(最大4体)で参加する。
+// 個人挑戦はパーティ戦で、4キャラを操作する。
 function coopReadyValid(memberId: string): boolean {
   const s = coopSession;
   if (!s) return false;
   const list = s.readyFighters[memberId];
   if (!list || list.length === 0) return false;
-  const share = coopShareFor(memberId);
-  if (list.length > share) return false;
-  const available = memberId === s.myId ? coopMyFighters().length : (s.readyAvailable[memberId] || share);
-  return list.length === Math.min(share, available);
+  if (s.format === 'single') return list.length === 1;
+  const available = memberId === s.myId ? coopMyFighters().length : (s.readyAvailable[memberId] || list.length);
+  return list.length === Math.min(4, Math.max(1, available));
 }
 
 function coopRenderLobby(): void {
@@ -757,6 +757,15 @@ function coopRenderLobby(): void {
   body.append(coopP(`メンバー：${s.members.map((m) => `${s.displayNames[m] || m}${coopReadyValid(m) ? ' ✓' : ''}`).join('、')}`));
 
   if (coopIsHost()) {
+    const formatRow = document.createElement('div');
+    if (s.solo) {
+      formatRow.append(coopP('形式：パーティ戦（1人で4体を操作します）'));
+    } else {
+      formatRow.append(coopP('形式（ホストが選択）'));
+      formatRow.append(coopBtn(s.format === 'single' ? '● 1体戦' : '1体戦', () => { s.format = 'single'; coopBroadcastSettings(); coopRenderLobby(); }));
+      formatRow.append(coopBtn(s.format === 'party' ? '● パーティ戦' : 'パーティ戦', () => { s.format = 'party'; coopBroadcastSettings(); coopRenderLobby(); }));
+    }
+    body.append(formatRow);
     const diffRow = document.createElement('div');
     diffRow.append(coopP('難易度（ホストが選択）'));
     for (const def of COOP_BOSSES) {
@@ -770,33 +779,25 @@ function coopRenderLobby(): void {
     }
     body.append(diffRow);
   } else {
-    body.append(coopP(`ボス：${coopBossDef(s.difficulty).name}`));
+    body.append(coopP(`形式：${s.format === 'single' ? '1体戦' : 'パーティ戦'} ／ ボス：${coopBossDef(s.difficulty).name}`));
   }
 
-  // 参加キャラの選択(味方は合計4体。人数で担当数が決まる)
+  // 参加キャラの選択
   const pickRow = document.createElement('div');
   const myFighters = coopMyFighters();
-  const share = coopShareFor(s.myId);
-  const need = Math.min(share, myFighters.length);
-  if (!s.selectedFighterIdx || s.selectedFighterIdx.length === 0) {
-    s.selectedFighterIdx = myFighters.slice(0, need).map((_, i) => i);
+  if (s.format === 'single') {
+    pickRow.append(coopP('参加するキャラを1体選んでください'));
+    myFighters.forEach((f) => {
+      pickRow.append(coopBtn(`${f.name}（Lv${f.level}）`, () => coopSetReady([f])));
+    });
+  } else {
+    pickRow.append(coopP(s.solo ? 'あなたのパーティ4体で参加します' : 'あなたのパーティで参加します'));
+    const readyBtn = coopBtn(coopReadyValid(s.myId) ? '準備OK ✓' : '準備OK', () => {
+      coopSetReady(myFighters.slice(0, 4));
+    });
+    readyBtn.disabled = myFighters.length === 0;
+    pickRow.append(readyBtn);
   }
-  s.selectedFighterIdx = s.selectedFighterIdx.filter((i) => i < myFighters.length).slice(0, need);
-  pickRow.append(coopP(`味方は合計4体です。あなたの担当は${share}体（${s.selectedFighterIdx.length}/${need}体選択中）`));
-  myFighters.forEach((f, i) => {
-    const selected = s.selectedFighterIdx.includes(i);
-    pickRow.append(coopBtn(`${selected ? '● ' : ''}${f.name}（Lv${f.level}）`, () => {
-      if (selected) s.selectedFighterIdx = s.selectedFighterIdx.filter((x) => x !== i);
-      else if (s.selectedFighterIdx.length < need) s.selectedFighterIdx = [...s.selectedFighterIdx, i];
-      else { showToast(`担当は${need}体までです`); return; }
-      coopRenderLobby();
-    }));
-  });
-  const readyBtn = coopBtn(coopReadyValid(s.myId) ? '準備OK ✓' : '準備OK', () => {
-    coopSetReady(s.selectedFighterIdx.map((i) => myFighters[i]).filter(Boolean));
-  });
-  readyBtn.disabled = s.selectedFighterIdx.length !== need || need === 0;
-  pickRow.append(readyBtn);
   body.append(pickRow);
 
   if (coopIsHost()) {
@@ -834,7 +835,7 @@ function coopMyDisplayName(): string {
 
 function coopBroadcastSettings(): void {
   if (!coopSession) return;
-  coopSend({ kind: 'settings', difficulty: coopSession.difficulty });
+  coopSend({ kind: 'settings', format: coopSession.format, difficulty: coopSession.difficulty });
 }
 
 function coopCreateRoom(): void {
@@ -943,6 +944,7 @@ function coopOnRelay(from: string, data: any): void {
       break;
     case 'settings':
       if (!coopIsHost()) {
+        s.format = data.format === 'single' ? 'single' : 'party';
         s.difficulty = String(data.difficulty || 'easy');
         if (!s.started) coopRenderLobby();
       }
@@ -989,10 +991,10 @@ function coopHostStartBattle(): void {
   if (!s) return;
   const fighters: CoopFighterState[] = [];
   for (const member of s.members) {
-    const list = (s.readyFighters[member] || []).slice(0, coopShareFor(member));
+    const list = s.readyFighters[member] || [];
     for (const f of list) fighters.push({ ...f, owner: member });
   }
-  fighters.splice(4);
+  fighters.splice(16);
   if (!fighters.length) { showToast('参加キャラがいません'); return; }
   s.state = coopInitialState(s.difficulty, fighters);
   s.started = true;
@@ -1436,7 +1438,6 @@ function coopRecruitMini(miniName: string): boolean {
   _bosses: COOP_BOSSES,
   _grantRewards: coopGrantRewards,
   _hardCleared: coopHardCleared,
-  _shares: coopFighterShares,
   _onMessage: coopOnMessage,
   _hasSession: () => !!coopSession,
   _sessionForTest: () => {

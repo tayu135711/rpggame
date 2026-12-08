@@ -86,13 +86,14 @@ function makeMockBackend() {
     if (device.status === 'revoked') return { error: err(401, 'device_revoked') };
     return { device, token };
   };
-  return async function mockFetch(url, opts = {}) {
+  let versionOverride = null;
+  const mockFetch = async function mockFetch(url, opts = {}) {
     const u = new URL(url);
     const method = opts.method || 'GET';
     const headers = opts.headers || {};
     const body = opts.body ? JSON.parse(opts.body) : {};
     const p = u.pathname;
-    if (p === '/api/v1/version') return json(200, { apiVersion: 1, minClientVersion: '1.0.0', latestClientVersion: '1.0.0', forceUpdateBelow: '1.0.0', updateMessage: '', cloudSaveEnabled: true });
+    if (p === '/api/v1/version') return json(200, versionOverride || { apiVersion: 1, minClientVersion: '1.0.0', latestClientVersion: '1.0.0', forceUpdateBelow: '1.0.0', updateMessage: '', cloudSaveEnabled: true });
     if (p === '/api/v1/health') return json(200, { status: 'ok', cloudSaveEnabled: true });
     if (p === '/api/v1/error-reports') return json(202, { accepted: true });
     if (p === '/api/v1/saves/bootstrap') {
@@ -175,6 +176,8 @@ function makeMockBackend() {
     }
     return err(404, 'not_found');
   };
+  mockFetch.setVersionOverride = (v) => { versionOverride = v; };
+  return mockFetch;
 }
 
 const useReal = process.env.CLOUD_TEST_REAL === '1';
@@ -273,6 +276,10 @@ function makeSave(coins) {
     htmlContent.indexOf('id="cloud-display-name"') > 0 &&
     htmlContent.indexOf('id="cloud-display-name"') < htmlContent.indexOf('id="cloud-settings-status"') &&
     htmlContent.indexOf('id="cloud-settings-section"') < htmlContent.indexOf('ファイルのバックアップ'));
+  check('設定画面: クラウドセーブについての注記がある',
+    htmlContent.includes('クラウドセーブについて') &&
+    htmlContent.includes('90日で自動的に消えます') &&
+    htmlContent.includes('端末内のセーブは消えません'));
 
   // ローカルセーブあり・クラウド未設定の状態を作る
   window.localStorage.setItem('capture_rpg_save_v1', makeSave(100));
@@ -352,6 +359,32 @@ function makeSave(coins) {
   // 削除
   await ev(`cloudDeleteAccount()`);
   check('削除でクラウド状態が初期化される', !cloudState().deviceId);
+
+  // バージョン条件: minClientVersion 未満は通信停止＋更新案内
+  if (!useReal && window.fetch.setVersionOverride) {
+    let putCount = 0;
+    const origFetch = window.fetch;
+    window.fetch = async (u, o = {}) => {
+      if ((o.method || 'GET') === 'PUT' && String(u).includes('/saves/me')) putCount++;
+      return origFetch(u, o);
+    };
+    origFetch.setVersionOverride({ apiVersion: 1, minClientVersion: '9.9.9', latestClientVersion: '9.9.9', forceUpdateBelow: '1.0.0', updateMessage: 'テスト更新案内です', cloudSaveEnabled: true });
+    ev(`cloudStarted = false; cloudCommStopped = false;`);
+    const init3 = ev(`window.CloudSave.init()`);
+    await waitFor('更新案内ダイアログ', confirmOpen);
+    check('minClientVersion未満で更新案内が出る',
+      confirmMessage().includes('テスト更新案内です') && confirmMessage().includes('クラウドセーブは停止中'),
+      confirmMessage());
+    await clickConfirm(false);
+    await init3.catch(() => {});
+    check('minClientVersion未満で状態が停止中になる', ev(`window.CloudSave.status()`) === 'stopped');
+    const putsBefore = putCount;
+    await ev(`window.CloudSave.syncNow()`);
+    await sleep(300);
+    check('通信停止中はセーブ同期を送らない', putCount === putsBefore, `puts=${putCount}`);
+    origFetch.setVersionOverride(null);
+    window.fetch = origFetch;
+  }
 
   console.log(`\n結果: ${passed} passed, ${failed} failed`);
   process.exit(failed > 0 ? 1 : 0);

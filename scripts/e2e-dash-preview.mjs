@@ -698,6 +698,53 @@ try {
   check('探索中の回復: ボックスの子を食べると全員回復(倒れた味方はそのまま)', !!nf.eatHealed && nf.eatHealed.healed === true && nf.eatHealed.fallenStayed === true && nf.eatHealed.eatenGone === true, JSON.stringify(nf));
   await page.screenshot({ path: path.join(OUT, 'field-heal.png') }).catch(() => {});
 
+  /* ===== クラウド注記とプレゼント付与 (2026/12/09) ===== */
+  {
+    const pv = await page.evaluate(async () => {
+      try {
+        const summary = document.querySelector('#cloud-settings-section details summary');
+        const details = document.querySelector('#cloud-settings-section details');
+        const privacyOk = !!summary && summary.textContent.includes('クラウドセーブについて')
+          && !!details && details.textContent.includes('90日で自動的に消えます')
+          && details.textContent.includes('端末内のセーブは消えません');
+        // タイトル画面でのプレゼント付与: 保存済みセーブへ直接入り、変数のコインは触らない
+        const titleEl = document.getElementById('title-screen');
+        const prevDisplay = titleEl ? titleEl.style.display : '';
+        const prevSave = localStorage.getItem('capture_rpg_save_v1');
+        const prevPending = localStorage.getItem('kuutabi_present_pending_v1');
+        const prevGranted = localStorage.getItem('kuutabi_present_granted_v1');
+        const coinsBefore = window.coins;
+        if (titleEl) titleEl.style.display = '';
+        localStorage.setItem('capture_rpg_save_v1', JSON.stringify({
+          version: 4, coins: 50, diamonds: 0, stageProofs: 0,
+          consumables: { potion: 1, revive: 0, catchInsurance: 0, mpPotion: 0 },
+          trainer: { name: 'E2E' }, party: [], box: [],
+        }));
+        localStorage.setItem('kuutabi_present_pending_v1', JSON.stringify({ e2eP: { coins: 33, items: [{ id: 'potion', qty: 2 }] } }));
+        localStorage.setItem('kuutabi_present_granted_v1', JSON.stringify([]));
+        window.OnlineHub.processPendingGrants();
+        const saved = JSON.parse(localStorage.getItem('capture_rpg_save_v1'));
+        const pendingAfter = JSON.parse(localStorage.getItem('kuutabi_present_pending_v1') || '{}');
+        const result = {
+          privacyOk,
+          saveCoins: saved.coins,
+          savePotion: saved.consumables && saved.consumables.potion,
+          marker: Array.isArray(saved.presentGrantedIds) && saved.presentGrantedIds.includes('e2eP'),
+          coinsUntouched: window.coins === coinsBefore,
+          pendingCleared: !pendingAfter.e2eP,
+        };
+        // 元に戻す(後続の検証に影響させない)
+        if (titleEl) titleEl.style.display = prevDisplay;
+        if (prevSave) localStorage.setItem('capture_rpg_save_v1', prevSave); else localStorage.removeItem('capture_rpg_save_v1');
+        if (prevPending) localStorage.setItem('kuutabi_present_pending_v1', prevPending); else localStorage.removeItem('kuutabi_present_pending_v1');
+        if (prevGranted) localStorage.setItem('kuutabi_present_granted_v1', prevGranted); else localStorage.removeItem('kuutabi_present_granted_v1');
+        return result;
+      } catch (e) { return { err: String(e && e.stack || e).slice(0, 300) }; }
+    }).catch((e) => ({ err: String(e).slice(0, 300) }));
+    check('設定にクラウドセーブについての注記がある', pv.privacyOk === true, JSON.stringify(pv));
+    check('タイトルではプレゼントがセーブへ直接付与される', pv.saveCoins === 83 && pv.savePotion === 3 && pv.marker === true && pv.coinsUntouched === true && pv.pendingCleared === true, JSON.stringify(pv));
+  }
+
   /* ===== 海の巨大生物 ===== */
   // 前の検証の会話・戦闘状態を持ち込まないよう、ページを読み直してから始める
   await bootInPage(90000);

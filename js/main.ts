@@ -1866,6 +1866,9 @@ if (btnTitleContinue) {
 
 function closeTitleScreen() {
   titleScreenOpen = false;
+  // 2026/12/09 追加(フェーズ5追加APIの点検): ゲーム開始時点で、受け取り済み
+  // プレゼントの未付与分(セーブが無くてタイトルで付与できなかった分)を付与する。
+  try { if ((window as any).OnlineHub) (window as any).OnlineHub.processPendingGrants(); } catch (err) { /* noop */ }
   // 2026/12/06 追加(タイトル作り込み): 読み込みステータスのポーリングを止める
   if (titleLoadStatusTimer !== null) { clearInterval(titleLoadStatusTimer); titleLoadStatusTimer = null; }
   if (titleScreenEl) titleScreenEl.style.display = 'none';

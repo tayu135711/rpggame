@@ -60,6 +60,10 @@ let cloudSyncTimer: number | null = null;
 let cloudLatestSaveData: string | null = null;
 let cloudRetryAt = 0;
 let cloudStarted = false;
+// 2026/12/09 追加(フェーズ5追加API): バージョン条件(forceUpdateBelow/minClientVersion/
+// cloudSaveEnabled=false)でクラウド通信を止めた状態。true の間は version 確認と
+// エラー報告以外の通信を出さない(ローカル保存で遊び続けられる)。
+let cloudCommStopped = false;
 let cloudConflictPending = false;
 let cloudLastSyncedSaveData: string | null = null;
 // 2026/12/08 追加(監視監査): 恒久的な失敗(400/403/413等)で送れなかったセーブ内容。
@@ -103,6 +107,11 @@ interface CloudApiResult {
 }
 
 async function cloudApi(method: string, path: string, body?: any, token?: string | null): Promise<CloudApiResult> {
+  // 2026/12/09 追加(フェーズ5追加API): バージョン条件で通信停止中は、version 確認
+  // (メンテナンス復帰の監視)とエラー報告(旧版の診断用)以外を出さない。
+  if (cloudCommStopped && path !== '/api/v1/version' && path !== '/api/v1/error-reports') {
+    return { status: 0, body: null };
+  }
   const headers: Record<string, string> = {};
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (token) headers['Authorization'] = `Bearer ${token}`;
@@ -162,6 +171,7 @@ function cloudScheduleSync(delayMs: number): void {
 }
 
 async function cloudSyncNow(force = false): Promise<void> {
+  if (cloudCommStopped) return;
   if (cloudSyncInFlight) return;
   if (!cloudState.deviceId || cloudState.transferred) return;
   if (cloudConflictPending) return;
@@ -349,6 +359,7 @@ function cloudShowTransferredDialog(): void {
  * オンライン復帰と30秒間隔の処理から確定を再開する。
  */
 function cloudResumePending(): void {
+  if (cloudCommStopped) return;
   if (!cloudState.pending || cloudConfirmInFlight) return;
   void cloudConfirmPending();
 }
@@ -449,6 +460,7 @@ async function cloudRefreshRevisionAfterConfirm(): Promise<void> {
 }
 
 async function cloudBootstrap(): Promise<boolean> {
+  if (cloudCommStopped) { cloudSetStatus('stopped'); return false; }
   try {
     const idempotencyKey = cloudUuid();
     const result = await cloudApi('POST', '/api/v1/saves/bootstrap', { idempotencyKey });
@@ -560,7 +572,18 @@ async function cloudInit(): Promise<void> {
     if (version.status === 200) {
       const forceBelow = String(version.body.forceUpdateBelow || '');
       if (forceBelow && cloudCompareVersion(CLOUD_CLIENT_VERSION, forceBelow) < 0) {
+        cloudCommStopped = true;
+        cloudSetStatus('stopped');
         cloudShowForceUpdate(String(version.body.updateMessage || ''));
+        return;
+      }
+      // 2026/12/09 追加(フェーズ5追加API): minClientVersion 未満は通信を止めて更新案内を出す
+      // (強制更新ほど強くは止めないが、クラウド通信は出さない。ローカル保存で遊び続けられる)。
+      const minClient = String(version.body.minClientVersion || '');
+      if (minClient && cloudCompareVersion(CLOUD_CLIENT_VERSION, minClient) < 0) {
+        cloudCommStopped = true;
+        cloudSetStatus('stopped');
+        cloudShowUpdateGuidance(String(version.body.updateMessage || ''));
         return;
       }
       if (version.body.maintenanceEnabled === true) {
@@ -569,6 +592,7 @@ async function cloudInit(): Promise<void> {
         return;
       }
       if (version.body.cloudSaveEnabled === false) {
+        cloudCommStopped = true;
         cloudSetStatus('stopped');
         return;
       }
@@ -616,6 +640,7 @@ function cloudTelemetry(stage: number, event: string): void {
 }
 
 async function cloudHeartbeat(): Promise<void> {
+  if (cloudCommStopped) return;
   if (!cloudState.deviceId || cloudState.transferred) return;
   if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
   try {
@@ -769,6 +794,23 @@ function cloudShowForceUpdate(updateMessage: string): void {
   openConfirmDialog({
     id: 'cloud-save-force-update',
     message: `新しいバージョンが あります。\n${updateMessage || 'ページを再読み込みして、最新版で遊んでください。'}`,
+    yesLabel: '再読み込み',
+    noLabel: 'あとで',
+    onYes: () => window.location.reload(),
+    onNo: () => { cloudSetStatus('stopped'); },
+  });
+}
+
+// 2026/12/09 追加(フェーズ5追加API): minClientVersion 未満の更新案内。
+// 強制更新と違い、案内を閉じてもローカル保存で遊び続けられる(クラウド通信だけ止まる)。
+function cloudShowUpdateGuidance(updateMessage: string): void {
+  if (typeof openConfirmDialog !== 'function') return;
+  const guidance = updateMessage
+    ? `${updateMessage}\n`
+    : '新しいバージョンが あります。ページを再読み込みして、最新版で遊んでください。\n';
+  openConfirmDialog({
+    id: 'cloud-save-update-guidance',
+    message: `${guidance}クラウドセーブは停止中です（この端末に保存されます）。`,
     yesLabel: '再読み込み',
     noLabel: 'あとで',
     onYes: () => window.location.reload(),

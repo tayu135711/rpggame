@@ -157,17 +157,45 @@ async function waitFor(label, fn, timeoutMs = 15000) {
   check('アリーナ戦績が表示される', document.body.textContent.includes('勝ち 2'));
 
   // プレゼント受け取り
+  // 2026/12/09 修正: タイトル画面(ゲーム開始前)では、付与は保存済みセーブJSONへ
+  // 直接入る(変数へ足して saveGame すると初期状態でセーブを上書きしてしまうため)。
+  window.localStorage.setItem('capture_rpg_save_v1', JSON.stringify({
+    version: 4, coins: 50, diamonds: 0, stageProofs: 0,
+    consumables: { potion: 1, revive: 0, catchInsurance: 0, mpPotion: 0 },
+    trainer: { name: 'テスト主人公' }, party: [], box: [],
+  }));
+  const savedCoins = () => JSON.parse(window.localStorage.getItem('capture_rpg_save_v1')).coins;
   const claimBtn = [...document.querySelectorAll('button')].find(b => b.textContent === '受け取る');
   check('プレゼント受け取りボタンがある', !!claimBtn);
   claimBtn.click();
-  await waitFor('コイン付与', async () => window.coins === 177);
-  check('プレゼントのコインが付与される', window.coins === 177, String(window.coins));
+  await waitFor('セーブへのコイン付与', async () => savedCoins() === 127);
+  check('タイトルではセーブJSONへコインが付与される', savedCoins() === 127, String(savedCoins()));
+  check('タイトルでは変数のコインを触らない', window.coins === 100, String(window.coins));
+  const savedAfterClaim = JSON.parse(window.localStorage.getItem('capture_rpg_save_v1'));
+  check('セーブに付与済みの控えが残る', Array.isArray(savedAfterClaim.presentGrantedIds) && savedAfterClaim.presentGrantedIds.includes('p1'));
   // 受け取り直し（応答消失の救済）: ボタンが出て、二重付与されない
   await waitFor('受け取り直しボタン', async () => [...document.querySelectorAll('button')].some(b => b.textContent === '受け取り直す'));
   check('受け取り済みに受け取り直すボタンがある', true);
   [...document.querySelectorAll('button')].find(b => b.textContent === '受け取り直す').click();
   await new Promise(r => setTimeout(r, 300));
-  check('受け取り直しで二重付与されない', window.coins === 177, String(window.coins));
+  check('受け取り直しで二重付与されない', savedCoins() === 127, String(savedCoins()));
+
+  // セーブが無い状態の控えは、ゲーム開始時に付与される
+  window.localStorage.removeItem('capture_rpg_save_v1');
+  window.localStorage.setItem('kuutabi_present_pending_v1', JSON.stringify({ p2: { coins: 33, items: [{ id: 'potion', qty: 2 }] } }));
+  window.OnlineHub.processPendingGrants();
+  const pendingLeft = JSON.parse(window.localStorage.getItem('kuutabi_present_pending_v1') || '{}');
+  check('セーブが無い間は控えが残る', !!pendingLeft.p2);
+  check('セーブが無い間は付与されない', window.coins === 100, String(window.coins));
+  // ゲーム開始(loadGameでセーブのコイン127が変数へ入った状態)を再現する
+  document.getElementById('title-screen').style.display = 'none';
+  try { window.eval('titleScreenOpen = false;'); } catch (e) { /* テスト環境では未初期化の場合がある */ }
+  window.coins = 127;
+  // テスト環境では実セーブ処理が動かないため、保存成功として扱う(付与ロジックの検証が目的)
+  window.saveGame = () => true;
+  window.OnlineHub.processPendingGrants();
+  check('ゲーム開始時に控えが付与される', window.coins === 160, String(window.coins));
+  check('ゲーム開始時の付与でアイテムも入る', window.consumables && window.consumables.potion >= 2, JSON.stringify(window.consumables));
 
   // アリーナ登録
   const regBtn = [...document.querySelectorAll('button')].find(b => b.textContent === '編成を登録する');
@@ -193,8 +221,8 @@ async function waitFor(label, fn, timeoutMs = 15000) {
   let islandReopened = false;
   window.openIslandOverlay = () => { islandReopened = true; };
   window.onArenaBattleVictory(capturedSeed);
-  await waitFor('勝利報酬', async () => window.coins === 227);
-  check('勝利で報酬コインが付与される', window.coins === 227, String(window.coins));
+  await waitFor('勝利報酬', async () => window.coins === 210);
+  check('勝利で報酬コインが付与される', window.coins === 210, String(window.coins));
   check('結果記録APIが呼ばれる', calls.some(c => c.includes('/arena/results')));
   await waitFor('島へ戻る', async () => islandReopened === true);
   check('勝利後に島へ戻る', islandReopened === true);

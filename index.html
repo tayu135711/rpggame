@@ -619,7 +619,27 @@
         <button class="btn" id="btn-cloud-issue-code" type="button" style="flex:1;min-width:140px;background:#2f855a;">🔑 引き継ぎコード発行</button>
         <button class="btn" id="btn-cloud-redeem" type="button" style="flex:1;min-width:140px;background:#b7791f;">📥 コードで復旧</button>
       </div>
-      <p style="font-size:12px;color:#888;margin:10px 0 0;line-height:1.6;">セーブデータと表示名、接続の記録をサーバーに保存します。メールアドレスは不要です。引き継ぎコードは、なくすと復旧できないので大切に保管してください。</p>
+      <details style="margin-top:10px;">
+        <summary style="font-size:12px;color:#aaa;cursor:pointer;">クラウドセーブについて（保存するもの・引き継ぎコード・削除）</summary>
+        <div style="font-size:12px;color:#888;line-height:1.7;margin-top:6px;">
+          <p style="margin:0 0 6px;">クラウドセーブを使うと、セーブデータをサーバーに保存して、別の端末でも続きから遊べます。</p>
+          <p style="margin:0 0 2px;color:#aaa;">保存するもの</p>
+          <ul style="margin:0 0 6px;padding-left:18px;">
+            <li>セーブデータ（ゲームの進行状況）</li>
+            <li>端末を識別するための情報（ランダムなIDのハッシュ値。元のIDはサーバーに保存しません）</li>
+            <li>不正利用を防ぐための記録（操作の種類と、IPアドレスを変換した値。90日で自動的に消えます）</li>
+          </ul>
+          <p style="margin:0 0 6px;">メールアドレスや名前などの個人情報は集めません。表示名を設定した場合のみ、その表示名を保存します。</p>
+          <p style="margin:0 0 2px;color:#aaa;">引き継ぎコードについて</p>
+          <ul style="margin:0 0 6px;padding-left:18px;">
+            <li>端末を変えたときにセーブを取り戻すための合言葉です</li>
+            <li>発行したときに1回だけ表示されます。あとから見ることはできません</li>
+            <li>なくすとセーブを取り戻す方法はありません。大切に控えてください</li>
+            <li>他の人に見せないでください。知っている人はセーブを引き継げてしまいます</li>
+          </ul>
+          <p style="margin:0;">データの削除：この画面から、クラウド上のセーブデータをいつでも削除できます。削除すると元に戻せません。端末内のセーブは消えません。</p>
+        </div>
+      </details>
       <button class="btn" id="btn-cloud-delete" type="button" style="margin-top:10px;background:#9b2c2c;">クラウドのデータを削除</button>
     </section>
     <section class="settings-section" aria-label="セーブデータ">

@@ -17,13 +17,16 @@ function check(name, fn) {
 
 // ---- 島メニュー: 全ボタンにラベルと短い説明がある ----
 const islandButtons = [...document.querySelectorAll('#island-menu-dropdown-panel .island-menu-section > button')];
-check('島メニューのボタンは16個(海図・オンライン追加後。どれも配線済み)', () => {
+// 2026/12/09 変更: 「オンライン」まとめ入口を廃止し、アリーナ・協力ボス・お知らせ・
+// プレゼント・ご意見箱を機能ごとの入口に分けた(20個)。
+check('島メニューのボタンは20個(機能別入口へ分離後。どれも配線済み)', () => {
   assert.deepEqual(islandButtons.map(b => b.id), [
     'btn-open-party', 'btn-open-inventory', 'btn-open-dex', 'btn-open-sea-chart', 'btn-open-todo',
     'btn-open-login-bonus', 'btn-open-appearance',
     'btn-open-cooking',
-    'btn-open-pvp', 'btn-open-online', 'btn-decoration-mode', 'btn-open-ally-draw-hut',
-    'btn-open-help', 'btn-open-settings', 'btn-save-game', 'btn-restore-save',
+    'btn-open-pvp', 'btn-open-arena', 'btn-open-coop', 'btn-decoration-mode', 'btn-open-ally-draw-hut',
+    'btn-open-announcements', 'btn-open-presents',
+    'btn-open-help', 'btn-open-feedback', 'btn-open-settings', 'btn-save-game', 'btn-restore-save',
   ]);
 });
 check('島メニューの全ボタンにラベル(.menu-btn-label)がある', () => {

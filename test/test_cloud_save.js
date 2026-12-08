@@ -269,6 +269,10 @@ function makeSave(coins) {
 (async () => {
   console.log(`[cloud-save] 読み込みエラー: ${loadErrors.length}件 ${loadErrors.slice(0, 3).join(' / ')}`);
   check('CloudSaveが公開されている', ev(`typeof window.CloudSave === 'object'`));
+  check('設定画面: 表示名がクラウドセーブの最初にある',
+    htmlContent.indexOf('id="cloud-display-name"') > 0 &&
+    htmlContent.indexOf('id="cloud-display-name"') < htmlContent.indexOf('id="cloud-settings-status"') &&
+    htmlContent.indexOf('id="cloud-settings-section"') < htmlContent.indexOf('ファイルのバックアップ'));
 
   // ローカルセーブあり・クラウド未設定の状態を作る
   window.localStorage.setItem('capture_rpg_save_v1', makeSave(100));

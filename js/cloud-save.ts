@@ -67,7 +67,7 @@ function cloudSetStatus(status: string): void {
   cloudStatus = status;
   cloudRenderSettings();
   const el = document.getElementById('cloud-title-status');
-  if (el) el.textContent = 'クラウドセーブ：' + cloudStatusText();
+  if (el) el.textContent = '状態：' + cloudStatusText();
 }
 
 function cloudStatusText(): string {
@@ -831,7 +831,7 @@ function cloudEnsureTitleStatus(): void {
   el.id = 'cloud-title-status';
   el.setAttribute('role', 'status');
   el.style.cssText = 'position:absolute;left:50%;transform:translateX(-50%);bottom:44px;font-size:12px;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.5);';
-  el.textContent = 'クラウドセーブ：' + cloudStatusText();
+  el.textContent = '状態：' + cloudStatusText();
   title.append(el);
 }
 

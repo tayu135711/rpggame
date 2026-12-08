@@ -286,11 +286,19 @@ try {
     await sleep(2500);
     const hull1 = window.sailHullState().hull;
     // ダッシュ: W+Bで通常上限(10.5)を超えるか (最大値をサンプリング)
-    boat.position.set(0, 0, 60);
+    // 桟橋への接近減速と船体ダメージの減速に引っかからないよう、沖へ向けて修理済みで測る
+    boat.position.set(0, 0, 100);
+    eval('sailHeading = 0'); // +z方向 (沖へ)
     eval('sailSpeed = 0');
+    eval('sailHullHp = 100');
     eval("keys['w'] = true; keys['b'] = true");
+    // ソフトウェア描画では実フレームが少ないため、航行更新を直接回して加速させる
     let dashSpeed = 0;
-    for (let i = 0; i < 20; i++) { await sleep(500); dashSpeed = Math.max(dashSpeed, G('sailSpeed') || 0); }
+    for (let i = 0; i < 30; i++) {
+      try { eval('updateSailing(0.05)'); } catch (e) {}
+      dashSpeed = Math.max(dashSpeed, G('sailSpeed') || 0);
+      await sleep(120);
+    }
     eval("keys['w'] = false; keys['b'] = false");
     return { hull0, hull1, dashSpeed };
   }).catch((e) => ({ err: String(e).slice(0, 300) }));
@@ -492,6 +500,266 @@ try {
   check('参戦トレーナーは捕獲不可で報酬なし', tf.uncatchable === true && tf.rewardZero === true, JSON.stringify(tf));
   check('トレーナーが味方を回復する', tf.healed === true, JSON.stringify(tf));
   await page.screenshot({ path: path.join(OUT, 'trainer-battle.png') }).catch(() => {});
+
+  /* ===== 海の巨大生物 ===== */
+  // 前の検証の会話・戦闘状態を持ち込まないよう、ページを読み直してから始める
+  await bootInPage(90000);
+  let gi = { err: 'not-run' };
+  for (let attempt = 0; attempt < 3 && gi.err; attempt++) {
+    gi = await page.evaluate(async () => {
+      const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+      const G = (name) => { try { return eval(name); } catch (e) { return undefined; } };
+      try {
+        const stages = G('STAGES');
+        if (Array.isArray(stages)) stages.forEach((st) => { st.unlocked = true; });
+        const oc = G('openedChestIds');
+        if (oc && typeof oc.add === 'function') oc.add('stage-cleared:1');
+        // 新規セーブの島チュートリアル会話が航行確認を塞がないよう済ませておく
+        if (window.storyFlags) {
+          window.storyFlags.seenTakeoIslandTutorial = true;
+          window.storyFlags.seenTakeoBattlePractice = true;
+        }
+        try { eval('dialogueChoiceOpen = false; dialogueQueue.length = 0; advanceDialogue();'); } catch (e) {}
+        if (typeof window.closeTitleScreen === 'function') window.closeTitleScreen();
+        // 戦闘中なら抜ける
+        if (G('battleState')) { try { eval('endBattle()'); } catch (e) {} await sleep(800); }
+        eval('startSailing(1)');
+        const t0 = Date.now();
+        while (Date.now() - t0 < 60000) { if (G('sailingActive')) break; await sleep(400); }
+        if (!G('sailingActive')) return { err: 'no-sailing' };
+        const boat = eval('sailBoat()');
+        const giants = () => window.sailGiantState();
+        // クジラ: 近づくと並走モードになる
+        boat.position.set(30, 0, 40);
+        let whale = null;
+        const tw = Date.now();
+        while (Date.now() - tw < 30000) {
+          whale = giants().find((g) => g.id === 'whale');
+          if (whale && whale.mode === 'escort') break;
+          await sleep(500);
+        }
+        const whaleEscort = !!(whale && whale.mode === 'escort' && whale.seen);
+        // 前の検証で残った会話状態を片付ける (上陸確認を塞がないように)
+        try { eval('dialogueChoiceOpen = false; dialogueQueue.length = 0; advanceDialogue();'); } catch (e) {}
+        // 開いている会話があれば送って閉じる (上陸確認を塞がないように)
+        let dialogueText = '';
+        for (let i = 0; i < 30 && G('dialogueOpen'); i++) {
+          const db = document.getElementById('dialogue-box');
+          if (db) dialogueText = (db.textContent || '').trim().slice(0, 80);
+          const choiceBtn = document.querySelector('#dialogue-box .dialogue-choice-btn, #dialogue-box button');
+          if (choiceBtn) choiceBtn.click();
+          else {
+            try { eval('advanceDialogue()'); } catch (e) { if (db) db.click(); }
+          }
+          await sleep(300);
+        }
+        // 海亀: 海域3へ移って近づき、上陸確認で「上陸する」
+        eval('sailCurrentAreaId = 3');
+        eval('sailApplyAreaVisibility()');
+        const areaAfterSet = G('sailCurrentAreaId');
+        await sleep(1200);
+        const boatAfterSet = { x: Math.round(boat.position.x), z: Math.round(boat.position.z) };
+        const coinsBefore = window.coins || 0;
+        let turtleLanded = false;
+        let turtleDiag = {};
+        let promptInner = {};
+        const tt = Date.now();
+        while (Date.now() - tt < 40000) {
+          // 航行中に開いた会話・戦闘が確認を塞がないよう、その都度片付ける
+          if (G('dialogueOpen')) {
+            const dt2 = document.getElementById('dialogue-text');
+            if (dt2) dialogueText = (dt2.textContent || '').trim().slice(0, 80);
+            const cb = document.querySelector('#dialogue-box .dialogue-choice-btn');
+            if (cb) cb.click();
+            else { try { eval('advanceDialogue()'); } catch (e) {} }
+            await sleep(300);
+            continue;
+          }
+          if (G('battleState')) { try { eval('endBattle()'); } catch (e) {} await sleep(600); continue; }
+          const turtle = giants().find((g) => g.id === 'turtle');
+          if (turtle) boat.position.set(turtle.x + 8, 0, turtle.z + 8);
+          // ソフトウェア描画ではフレームが極端に少ないため、判定を直接呼ぶ
+          try { eval('sailMaybeShowPrompt()'); } catch (e) {}
+          turtleDiag = {
+            sailTime: Math.round(G('sailTime') || 0),
+            area: G('sailCurrentAreaId'),
+            boat: { x: Math.round(boat.position.x), z: Math.round(boat.position.z) },
+            turtle: turtle ? { x: Math.round(turtle.x), z: Math.round(turtle.z) } : null,
+            promptTarget: G('sailPromptTarget'),
+            declined: G('sailDeclinedKey'),
+            dialogueOpen: !!G('dialogueOpen'),
+            confirmOpen: !!G('confirmDialogOpen'),
+            inputBlocked: (() => { try { return eval('sailInputBlocked()'); } catch (e) { return 'err'; } })(),
+            fishState: G('seaFishState'),
+            transitioning: !!G('sailTransitioning'),
+          };
+          const panel = document.getElementById('generic-confirm-panel');
+          const msg = document.getElementById('generic-confirm-message');
+          if (panel && panel.style.display !== 'none' && msg && msg.textContent.includes('甲羅')) {
+            document.getElementById('btn-generic-confirm-yes').click();
+            await sleep(800);
+            turtleLanded = !!(window.storyFlags && window.storyFlags.giantTurtleLanded);
+            break;
+          }
+          await sleep(500);
+        }
+        const coinsAfterTurtle = window.coins || 0;
+        try {
+          promptInner = eval(`(() => {
+            const boat = sailBoat();
+            const bx = boat.position.x, bz = boat.position.z;
+            const ts = sailGiants.find(g => g.def.kind === 'turtle' && g.def.areaId === sailCurrentAreaId) || null;
+            return {
+              bx: Math.round(bx), bz: Math.round(bz),
+              turtleFound: !!ts,
+              turtleDist: ts ? Math.round(Math.hypot(bx - ts.x, bz - ts.z)) : null,
+              dialogueOpen: !!dialogueOpen,
+              promptTarget: sailPromptTarget,
+              declined: sailDeclinedKey,
+            };
+          })()`);
+        } catch (e) { promptInner = { err: String(e).slice(0, 150) }; }
+        // 影: 海域4で近づくと追跡が始まり、離れるとまける
+        eval('sailCurrentAreaId = 4');
+        eval('sailApplyAreaVisibility()');
+        boat.position.set(3000, 0, 10);
+        let chase = false;
+        const ts = Date.now();
+        while (Date.now() - ts < 30000) {
+          if (G('dialogueOpen')) {
+            const cb = document.querySelector('#dialogue-box .dialogue-choice-btn');
+            if (cb) cb.click();
+            else { try { eval('advanceDialogue()'); } catch (e) {} }
+            await sleep(300);
+            continue;
+          }
+          if (G('battleState')) { try { eval('endBattle()'); } catch (e) {} await sleep(600); continue; }
+          try { eval('sailUpdateGiants(0.05, performance.now(), false)'); } catch (e) {}
+          const shadow = giants().find((g) => g.id === 'shadow');
+          if (shadow && shadow.mode === 'chase') { chase = true; break; }
+          await sleep(500);
+        }
+        let escaped = false;
+        if (chase) {
+          const te = Date.now();
+          while (Date.now() - te < 30000) {
+            // ダッシュで振り切る動きを再現する: 影から十分離れた位置へ置き直しつつ更新を回す
+            const sh0 = giants().find((g) => g.id === 'shadow');
+            if (sh0) boat.position.set(sh0.x, 0, Math.min(200, sh0.z + 130));
+            for (let i = 0; i < 5; i++) {
+              try { eval('sailUpdateGiants(0.25, performance.now(), false)'); } catch (e) {}
+            }
+            const shadow = giants().find((g) => g.id === 'shadow');
+            if (shadow && shadow.seen) { escaped = true; break; }
+            await sleep(300);
+          }
+        }
+        // 手動でプロンプト判定を呼んでみる (フレーム側の問題か切り分ける)
+        let manualPrompt = '';
+        try {
+          eval('sailMaybeShowPrompt()');
+          await sleep(600);
+          const p2 = document.getElementById('generic-confirm-panel');
+          const m2 = document.getElementById('generic-confirm-message');
+          manualPrompt = (p2 ? p2.style.display : '?') + '|' + (m2 ? m2.textContent.slice(0, 30) : '');
+          if (p2 && p2.style.display !== 'none' && m2 && m2.textContent.includes('甲羅')) {
+            document.getElementById('btn-generic-confirm-yes').click();
+            await sleep(800);
+            turtleLanded = !!(window.storyFlags && window.storyFlags.giantTurtleLanded);
+          }
+        } catch (e) { manualPrompt = 'err:' + String(e).slice(0, 120); }
+        const panelNow = document.getElementById('generic-confirm-panel');
+        const msgNow = document.getElementById('generic-confirm-message');
+        return {
+          areaAfterSet, boatAfterSet,
+          promptInner, manualPrompt,
+          dialogueText, dialogueStillOpen: !!G('dialogueOpen'),
+          turtleDiag,
+          panelDisplay: panelNow ? panelNow.style.display : 'none-el',
+          panelMsg: msgNow ? msgNow.textContent.slice(0, 40) : '',
+          whaleEscort, turtleLanded,
+          turtleReward: coinsAfterTurtle > coinsBefore,
+          chase, escaped,
+          giants: giants().map((g) => g.id + ':' + g.mode),
+        };
+      } catch (e) { return { err: String(e && e.stack || e).slice(0, 300) }; }
+    }).catch((e) => ({ err: String(e).slice(0, 300) }));
+    if (gi.err) { const status = await bootInPage(90000); logLine('  [reboot] ' + status); await sleep(1000); }
+  }
+  check('でかクジラが並走する', gi.whaleEscort === true, JSON.stringify(gi));
+  check('甲羅の島に上陸して宝物をもらえる', gi.turtleLanded === true && gi.turtleReward === true, JSON.stringify(gi));
+  check('巨大な影が追いかけてきてまける', gi.chase === true && gi.escaped === true, JSON.stringify(gi));
+  await page.screenshot({ path: path.join(OUT, 'giant-shadow.png') }).catch(() => {});
+
+  /* ===== 海のお宝と海図 ===== */
+  const chart = await page.evaluate(async () => {
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const G = (name) => { try { return eval(name); } catch (e) { return undefined; } };
+    try {
+      if (!G('sailingActive')) return { err: 'not sailing' };
+      const boat = sailBoat();
+      // お宝 t1a (-30,95) のそばへ行き、引き上げる
+      eval('sailCurrentAreaId = 1');
+      eval('sailApplyAreaVisibility()');
+      const coinsBefore = window.coins || 0;
+      let collected = false;
+      const t0 = Date.now();
+      while (Date.now() - t0 < 30000) {
+        if (G('dialogueOpen')) {
+          const cb = document.querySelector('#dialogue-box .dialogue-choice-btn');
+          if (cb) cb.click();
+          else { try { eval('advanceDialogue()'); } catch (e) {} }
+          await sleep(300);
+          continue;
+        }
+        boat.position.set(-30, 0, 95);
+        try { eval('sailMaybeShowPrompt()'); } catch (e) {}
+        const panel = document.getElementById('generic-confirm-panel');
+        const msg = document.getElementById('generic-confirm-message');
+        if (panel && panel.style.display !== 'none' && msg && msg.textContent.includes('お宝')) {
+          document.getElementById('btn-generic-confirm-yes').click();
+          await sleep(800);
+          collected = !!(window.storyFlags && window.storyFlags.treasure_t1a);
+          break;
+        }
+        await sleep(400);
+      }
+      const coinsAfter = window.coins || 0;
+      // 海図を開く
+      if (typeof window.openSeaChart === 'function') window.openSeaChart();
+      await sleep(1200);
+      const modal = document.getElementById('sea-chart-modal');
+      const chartOpen = !!(modal && modal.style.display !== 'none');
+      const markers = G('sailChartMarkers') || [];
+      return {
+        collected,
+        reward: coinsAfter > coinsBefore,
+        chartOpen,
+        treasureMarkers: markers.filter((m) => m.kind === 'treasure').length,
+        giantMarkers: markers.filter((m) => m.kind === 'giant').length,
+      };
+    } catch (e) { return { err: String(e && e.stack || e).slice(0, 300) }; }
+  }).catch((e) => ({ err: String(e).slice(0, 300) }));
+  check('海のお宝を引き上げられる', chart.collected === true && chart.reward === true, JSON.stringify(chart));
+  check('海図が開いて！と巨大生物の気配が出る', chart.chartOpen === true && chart.treasureMarkers >= 1 && chart.giantMarkers >= 1, JSON.stringify(chart));
+  await page.screenshot({ path: path.join(OUT, 'sea-chart.png') }).catch(() => {});
+
+  /* ===== 店の売り子が見えるか ===== */
+  await bootInPage(90000);
+  const shop = await page.evaluate(async () => {
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const G = (name) => { try { return eval(name); } catch (e) { return undefined; } };
+    try {
+      if (typeof window.closeTitleScreen === 'function') window.closeTitleScreen();
+      await sleep(800);
+      try { eval('openItemShop()'); } catch (e) {}
+      await sleep(2000);
+      const screen = document.getElementById('shop-screen');
+      return { opened: !!screen && screen.style.display === 'block' };
+    } catch (e) { return { err: String(e && e.stack || e).slice(0, 300) }; }
+  }).catch((e) => ({ err: String(e).slice(0, 300) }));
+  logLine('  [shop] ' + JSON.stringify(shop));
+  await page.screenshot({ path: path.join(OUT, 'shop-npc.png') }).catch(() => {});
 
   fs.writeFileSync(path.join(OUT, 'report.json'), JSON.stringify({ passed, failed }, null, 2));
   logLine(`結果: ${passed} passed, ${failed} failed`);

@@ -596,7 +596,7 @@
     <label class="audio-setting-row"><span>ボイス</span><input id="voice-volume-range" type="range" min="0" max="100" step="1" value="90"><output id="voice-volume-value">90%</output></label>
     <section class="settings-section" aria-label="セーブデータ">
       <h3 class="settings-heading">セーブデータの管理</h3>
-      <p style="font-size:12px;color:#aaa;margin:0 0 10px;">現在のセーブデータをファイルとして書き出したり、別の端末へ引き継ぐことができます。</p>
+      <p style="font-size:12px;color:#aaa;margin:0 0 10px;">セーブデータをファイルに書き出して、バックアップできます。</p>
       <div style="display:flex;gap:10px;flex-wrap:wrap;">
         <button class="btn" id="btn-export-save" type="button" style="flex:1;min-width:140px;background:#2b6cb0;">📥 ファイルに保存</button>
         <button class="btn" id="btn-import-save-trigger" type="button" style="flex:1;min-width:140px;background:#b7791f;">📤 ファイルから復元</button>
@@ -611,9 +611,10 @@
         <button class="btn" id="btn-cloud-sync-now" type="button" style="flex:1;min-width:140px;background:#2b6cb0;">☁️ 今すぐ同期</button>
         <button class="btn" id="btn-cloud-issue-code" type="button" style="flex:1;min-width:140px;background:#2f855a;">🔑 引き継ぎコード発行</button>
         <button class="btn" id="btn-cloud-redeem" type="button" style="flex:1;min-width:140px;background:#b7791f;">📥 コードで復旧</button>
-        <button class="btn" id="btn-cloud-display-name" type="button" style="flex:1;min-width:140px;background:#4a5568;">✏️ 表示名</button>
+        <button class="btn" id="btn-cloud-display-name" type="button" style="flex:1;min-width:140px;background:#4a5568;">✏️ 表示名を変える</button>
       </div>
-      <p style="font-size:12px;color:#888;margin:10px 0 0;line-height:1.6;">クラウドセーブでは、セーブデータと表示名、操作の記録（時刻と、IPアドレスを変換した値）をサーバーに保存します。メールアドレスは使いません。引き継ぎコードをなくすと復旧できません。エラーが起きたときは、エラーの内容だけが自動で送られます（セーブの中身は送られません）。</p>
+      <p style="font-size:12px;color:#888;margin:10px 0 0;line-height:1.6;">セーブデータと表示名、接続の記録をサーバーに保存します。メールアドレスは不要です。</p>
+      <p style="font-size:12px;color:#888;margin:4px 0 0;line-height:1.6;">引き継ぎコードは、なくすと復旧できないので大切に保管してください。エラーが起きたときは、エラーの内容だけが自動で送られます。</p>
       <button class="btn" id="btn-cloud-delete" type="button" style="margin-top:10px;background:#9b2c2c;">クラウドのデータを削除</button>
     </section>
     <button class="btn audio-settings-close" id="btn-audio-settings-close" type="button">とじる</button>

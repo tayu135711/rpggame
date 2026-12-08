@@ -1,0 +1,30 @@
+# くうたび
+
+**食べて、集めて、強くなる冒険RPG**
+
+PC・スマートフォンのブラウザで遊べる3D冒険RPGです。食べ物の仲間を集め、迷路を探索し、栄養バランスを考えながら戦います。
+
+## 遊ぶ
+
+**https://tayu135711.github.io/kuutabi/**
+
+- 横画面推奨です（PC・スマホ横持ち）
+- セーブはブラウザに保存されます。クラウドセーブにも対応しています
+- 部屋コード対戦（2人対戦）や、オンラインのアリーナ・協力ボスもあります
+
+## ソースコード
+
+このリポジトリは公開用ビルドの置き場です。ソースコードはこちらです。
+
+https://github.com/tayu135711/rpggame
+
+## クレジット
+
+- BGM: MusMus（https://musmus.main.jp）
+- BGM: 創作堂さくら紅葉（https://yukizakura.net/）（彼方サーバー・坂田白）
+- BGM: PeriTune（https://peritune.com/）
+- 3Dモデル・効果音: Kenney（https://www.kenney.nl/）
+- 効果音・声素材: 効果音ラボ（https://soundeffect-lab.info/）
+- タケオの声: 制作者本人
+
+曲ごとの出どころはソースリポジトリの `docs/music-credits.md`、効果音は `docs/se-credits.md` にまとめています。

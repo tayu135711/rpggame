@@ -94,6 +94,15 @@ if (fs.existsSync(imgDir)) {
   check('画像・3Dモデルの合計が 10MB 以下', imgBytes / 1e6 <= 10, (imgBytes / 1e6).toFixed(2) + 'MB');
 }
 check('viewport に user-scalable=no が無い・スマホ向け設定(viewport-fit)がある', /<meta name="viewport"[^>]*width=device-width/.test(read('index.html')));
+{
+  // 2026/12/08 追加: 公開用リポジトリのREADME(public/README.md がdist直下へコピーされる)
+  const pubReadme = fs.existsSync(path.join(root, 'public', 'README.md')) ? read('public/README.md') : '';
+  check('公開用READMEがあり、遊ぶURLとクレジットが台帳と食い違わない',
+    pubReadme.includes('https://tayu135711.github.io/kuutabi/') &&
+    pubReadme.includes('https://github.com/tayu135711/rpggame') &&
+    pubReadme.includes('MusMus') && pubReadme.includes('創作堂さくら紅葉') && pubReadme.includes('PeriTune') &&
+    pubReadme.includes('Kenney') && pubReadme.includes('効果音ラボ'));
+}
 
 console.log(`\n結果: ${passed} 合格 / ${failed} 失敗`);
 process.exit(failed ? 1 : 0);

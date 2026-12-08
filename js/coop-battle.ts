@@ -1498,7 +1498,7 @@ function coopRenderLobbyEntry(body: HTMLElement): void {
   codeError.hidden = true;
   // H-2: 入力時に大文字化し、生成集合に無い文字はその場で落とす
   codeInput.addEventListener('input', () => {
-    const filtered = codeInput.value.toUpperCase().split('').filter((ch) => COOP_CODE_ALPHABET.includes(ch)).join('');
+    const filtered = codeInput.value.toUpperCase().split('').filter((ch) => COOP_CODE_ALPHABET.includes(ch)).join('').slice(0, COOP_CODE_LENGTH);
     if (filtered !== codeInput.value) codeInput.value = filtered;
     codeError.hidden = true;
   });
@@ -1771,8 +1771,15 @@ function coopValidateRoomCode(raw: string): { ok: boolean; code: string; reason:
   return { ok: true, code, reason: '' };
 }
 
-function coopJoinRoom(code: string): void {
+function coopJoinRoom(rawCode: string): void {
   if (!coopRequireVersus()) return;
+  // H-6: どの経路から呼ばれても文字集合・長さの検証を通す(入力欄側の検証と二重に効かせる)
+  const validation = coopValidateRoomCode(rawCode);
+  if (!validation.ok) {
+    showToast(validation.reason);
+    return;
+  }
+  const code = validation.code;
   const session: CoopSession = {
     ws: null, code, myId: '', hostId: '', members: [],
     format: 'party', difficulty: 'easy',
@@ -3001,6 +3008,7 @@ function coopSetupBattleDisplay(state: CoopBattleState, myId: string, hostId: st
   _onRelay: coopOnRelay,
   _onMessage: coopOnMessage,
   _handleDisconnect: coopHandleDisconnect,
+  _joinRoom: coopJoinRoom,
   _showResultPanel: coopShowResultPanel,
   _submitLocal: coopSubmitLocalCommands,
   _sanitizeReady: coopSanitizeReadyFighters,

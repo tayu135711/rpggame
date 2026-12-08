@@ -1785,7 +1785,14 @@ function pvpHandleMessage(data: string): void {
   throw new Error('相手から未対応のメッセージが届きました。');
 }
 
-function pvpConnect(code: string): void {
+function pvpConnect(rawCode: string): void {
+  // H-6: どの経路から呼ばれても文字集合・長さの検証を通す(入力欄側の検証と二重に効かせる)
+  const validation = pvpValidateRoomCode(rawCode);
+  if (!validation.ok) {
+    pvpSetStatus(validation.reason);
+    return;
+  }
+  const code = validation.code;
   if (!pvpRequireVersus()) {
     const msg = (window as any).VERSUS_LOCKED_MESSAGE;
     pvpSetStatus(typeof msg === 'string' && msg ? msg : 'ステージ5が開くと遊べるよ（ステージ4をクリアしよう）');
@@ -1957,6 +1964,7 @@ function initOnlineRoom(): void {
   length: PVP_CODE_LENGTH,
   generate: pvpGenerateRoomCode,
   validate: pvpValidateRoomCode,
+  connect: pvpConnect,
 };
 
 initOnlineRoom();

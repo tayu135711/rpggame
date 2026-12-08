@@ -181,7 +181,7 @@ try {
 
   /* ===== 実音源SEの確認 ===== */
   let r = { err: 'not-run' };
-  for (let attempt = 0; attempt < 4 && (r.err || (r.probe && r.probe.probeErr)); attempt++) {
+  for (let attempt = 0; attempt < 4 && (r.err || (r.probe && r.probe.probeErr) || (r.diag && r.diag.playSample === 'undefined')); attempt++) {
   r = await page.evaluate(async () => {
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const G = (name) => { try { return eval(name); } catch (e) { return undefined; } };
@@ -218,8 +218,8 @@ try {
     // ボイスのダッキングと設定連動
     let duckOk = false; let duckDiag = null;
     try {
-      const buf = G('seSampleBuffers') && G('seSampleBuffers').get('vSummon');
-      window.SFX.voice('vSummon');
+      const buf = G('seSampleBuffers') && G('seSampleBuffers').get('vDefeat');
+      window.SFX.voice('vDefeat');
       await sleep(250);
       const ducked = G('bgmDuckFactor');
       await sleep(6000);
@@ -249,7 +249,7 @@ try {
     } catch (e) { volOk = false; }
     return { loaded, plays, deniedCalls, volOk, probe, diag, duckOk, duckDiag };
   }).catch((e) => ({ err: String(e).slice(0, 300) }));
-  if (r.err) { const status = await bootInPage(90000); logLine('  [reboot] ' + status); if (status === 'cutscene') await page.mouse.click(480, 300).catch(() => {}); await sleep(1000); }
+  if (r.err || (r.diag && r.diag.playSample === 'undefined')) { const status = await bootInPage(90000); logLine('  [reboot] ' + status); if (status === 'cutscene') await page.mouse.click(480, 300).catch(() => {}); await sleep(1000); }
   }
   check('SEサンプルが読み込まれる', (r.loaded ?? 0) >= 60, JSON.stringify({ probe: r.probe, diag: r.diag, loaded: r.loaded }).slice(0, 350));
   check('主要SEが実音源で鳴る', r.plays && Object.values(r.plays).every(v => v === true), JSON.stringify(r.plays || {}));

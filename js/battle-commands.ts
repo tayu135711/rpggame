@@ -2511,13 +2511,10 @@ function handleEnemyDefeated(e: BattleEnemy): void {
   if (typeof recordFaintedEnemy === 'function') recordFaintedEnemy(e);
   const allDefeated = removeEnemyFromBattle(e);
   if (!allDefeated) return;
-  // 2026/12/08 追加(音): ボス撃破の声 (効果音ラボ声素材)。菌王は崩れる音も重ねる
-  if (e.isBoss && typeof window.SFX !== 'undefined' && typeof window.SFX.voice === 'function') {
-    const tIdx = (e as any).enemyTypeIdx;
-    if (tIdx === 54) { window.SFX.voice('vOldmanDefeat'); if (typeof window.SFX.collapse === 'function') window.SFX.collapse(); }
-    // 2026/12/08 変更: 「くやしい」「私もまだまだね…」はトレーナー敗北へ移したので、ケーキ王・マロンライダーは汎用の敗北声
-    else if (tIdx === 59) window.SFX.voice('vPirateDefeat');
-    else window.SFX.voice('vBossDefeat');
+  // 2026/12/08 変更(音): 声素材はトレーナーにだけ付ける(ユーザーの指定)。ボス撃破に声は付けない。
+  // 菌王の崩れる音(効果音)は残す
+  if (e.isBoss && (e as any).enemyTypeIdx === 54 && typeof window.SFX !== 'undefined' && typeof window.SFX.collapse === 'function') {
+    window.SFX.collapse();
   }
   // 2026/12/02 追加(技ログ): 勝敗を控える。ボスならボス撃破ターンも控える。OFFなら何もしない。
   if (typeof window !== 'undefined' && typeof window.skillLogSetOutcome === 'function') window.skillLogSetOutcome('win', e.isBoss);

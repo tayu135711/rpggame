@@ -3309,8 +3309,7 @@ async function performBossSummonAlly(e: BattleEnemy): Promise<void> {
     if (typeof window.setSkillCameraStyle === 'function') window.setSkillCameraStyle('wide');
   }
   log(`<span style="color:var(--dark);">${e.type.name}の 「${e.type.summonMoveName || 'てかを よぶ'}」！</span>`);
-  // 2026/12/08 追加(音): のこりび菌王の召喚は声「出でよ、我がしもべよ！」(ユーザー指定)
-  if ((e as any).enemyTypeIdx === 54 && typeof window.SFX !== 'undefined' && typeof window.SFX.voice === 'function') window.SFX.voice('vSummon');
+  // 2026/12/08 変更(音): 声素材はトレーナーにだけ付ける(ユーザーの指定)。菌王の召喚に声は付けない
   if (typeof window.showSkillBanner === 'function') window.showSkillBanner(e.type.summonMoveName || 'てかを よぶ', bossElement);
   if (typeof window.triggerAttackMotion === 'function') window.triggerAttackMotion(mesh, { x: 0, z: 1 }, 'roll', { element: bossElement });
   const summonMotionMs = (typeof window.getAttackMotionDuration === 'function') ? window.getAttackMotionDuration('roll', true) : 1150;
@@ -3583,11 +3582,7 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
   // 2026/12/03(第14弾 di): ためを大きく分かりやすくした。大きさ 1.08→1.20 倍、体が細かく震える、
   // 足元に属性色の光の輪が脈打つ。どれも見た目だけのもので、技の数値は変えていない。
   if (typeof window.SFX !== 'undefined' && typeof window.SFX.chargeUp === 'function') window.SFX.chargeUp();
-  // 2026/12/08 変更(音): ため中の声。のこりび菌王は魔女みたいな声「ヒッヒッヒ、死ぬがよい！」
-  // (ユーザーの指定)、他のボスは「よけてみせい！」。
-  if (typeof window.SFX !== 'undefined' && typeof window.SFX.voice === 'function') {
-    window.SFX.voice(((e as any).enemyTypeIdx === 54) ? 'vVillain' : 'vDodge');
-  }
+  // 2026/12/08 変更(音): 声素材はトレーナーにだけ付ける(ユーザーの指定)。ボスのため中に声は付けない
   if (typeof window.spawnSkillChargeEffect === 'function') window.spawnSkillChargeEffect(mesh, bossElement2);
   if (typeof window.spawnBossChargeGlow === 'function') window.spawnBossChargeGlow(mesh, bossElement2);
   if (mesh) {

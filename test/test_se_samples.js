@@ -46,15 +46,18 @@ const battleUi = read('js/battle-ui.ts');
 const battleFx = read('js/battle-effects.ts');
 const battleCmd = read('js/battle-commands.ts');
 const story = read('js/story.ts');
-check('菌王の召喚・形態変化・敗北の声が配線されている',
-  battleUi.includes("voice('vSummon')") && battleFx.includes("voice('vCookTaunt')") && battleFx.includes("voice('vOldmanTaunt')") && battleCmd.includes("voice('vOldmanDefeat')"));
-check('菌王のセリフ文字が声に合っている',
+check('声素材はトレーナーにだけ付いている (キャラには付けない)',
+  !battleUi.includes("voice('vSummon')") && !battleUi.includes("'vVillain'") && !battleUi.includes("'vDodge'") &&
+  !battleFx.includes("voice('vCookTaunt')") && !battleFx.includes("voice('vOldmanTaunt')") &&
+  !battleFx.includes("voice('vTroublesome')") && !battleFx.includes("voice('vNotYet')") &&
+  !battleCmd.includes("voice('vOldmanDefeat')") && !battleCmd.includes("voice('vPirateDefeat')") &&
+  !battleCmd.includes("voice('vBossDefeat')"));
+check('菌王のセリフ文字 (声は付けないが文字は残す)',
   story.includes('どう料理してやろうかのう') && story.includes('年寄りだと甘く見たな？') && story.includes('不覚をとったわい'));
 check('トレーナーの声が配線されている',
   battleUi.includes('vGreetBoy') && battleCmd.includes("'vDefeat'") && battleCmd.includes("'vFrustrated'") && battleUi.includes("voice('vTrainerWin')"));
-check('ボスのためと船長の声が配線されている',
-  battleUi.includes("'vDodge'") && battleUi.includes("'vVillain'") &&
-  battleCmd.includes("'vLadyDefeat'") && battleCmd.includes("voice('vPirateDefeat')"));
+check('トレーナーの敗北の声が配線されている',
+  battleCmd.includes("'vLadyDefeat'") && battleCmd.includes("'vFrustrated'") && battleCmd.includes("'vDefeat'"));
 
 check('ボス・トレーナーの声がボイス設定とダッキングに連動する',
   audio.includes('isTakeoVoiceEnabled') && audio.includes('getVoiceVolume') &&

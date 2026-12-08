@@ -242,6 +242,7 @@ function pvpExitBattleStage(): void {
 function pvpReset(): void {
   pvpExitBattleStage();
   pvpFinished = false;
+  pvpStopPing();
   pvpClearTimeout();
   pvpStopTimerHud();
   pvpRemoteNonce = null;
@@ -656,6 +657,24 @@ function pvpReadRemoteTeam(value: unknown): PvpTeam {
     throw new Error('相手のパーティにHPが残っているキャラクターがいません。');
   }
   return { name: value.name, fighters };
+}
+
+// H-8: WSテキストping。サーバーのpingフレームはCloudflare経由で届かず
+// ロビー待機で無通信切断されるため、接続中は25秒ごとに {"type":"ping"} を
+// 送る(サーバーは中継せず消費し、無受信180秒でゾンビとして閉じる)。
+const PVP_PING_INTERVAL_MS = 25000;
+let pvpPingTimer: number | null = null;
+
+function pvpStartPing(socket: WebSocket): void {
+  pvpStopPing();
+  pvpPingTimer = window.setInterval(() => {
+    if (pvpSocket !== socket || socket.readyState !== WebSocket.OPEN) { pvpStopPing(); return; }
+    try { socket.send(JSON.stringify({ type: 'ping' })); } catch (err) { pvpStopPing(); }
+  }, PVP_PING_INTERVAL_MS);
+}
+
+function pvpStopPing(): void {
+  if (pvpPingTimer !== null) { window.clearInterval(pvpPingTimer); pvpPingTimer = null; }
 }
 
 function pvpSend(message: object): void {
@@ -1702,6 +1721,7 @@ function pvpFinish(message: string, outcome?: PvpOutcome): void {
       pvpResult.hidden = false;
     }
   }
+  pvpStopPing();
   if (pvpSocket && pvpSocket.readyState < WebSocket.CLOSING) pvpSocket.close();
 }
 
@@ -1830,6 +1850,7 @@ function pvpConnect(rawCode: string): void {
   pvpArmTimeout('サーバーに接続しています…', () => pvpAbort('接続がタイムアウトしました。'));
 
   socket.addEventListener('open', () => {
+    pvpStartPing(socket);
     pvpArmTimeout('相手が入室するのを待っています…', () => pvpAbort('相手が見つかりませんでした。'));
   });
   socket.addEventListener('message', (event) => {
@@ -1843,6 +1864,7 @@ function pvpConnect(rawCode: string): void {
     pvpSetStatus('接続エラーです。接続先とネットワークを確認してください。');
   });
   socket.addEventListener('close', (event) => {
+    pvpStopPing();
     pvpClearTimeout();
     if (pvpSocket === socket) pvpSocket = null;
     else return;
@@ -1930,6 +1952,7 @@ function pvpWarmBackend(): void {
 
 function pvpClose(): void {
   pvpExitBattleStage();
+  pvpStopPing();
   if (pvpSocket && pvpSocket.readyState < WebSocket.CLOSING) pvpSocket.close();
   pvpClearTimeout();
   pvpStopTimerHud();

@@ -836,7 +836,8 @@ function coopSanitizeStartState(rawState: any, members: string[], format: string
   }
   if (!fighters.length) return null;
   const state = coopCloneState(rawState as CoopBattleState);
-  state.fighters = fighters;
+  // WS受信上限64KB対策: お絵かき画像で膨らんだ fighters は予算内に収める
+  state.fighters = coopApplySnapshotBudget(fighters, 45000);
   return state;
 }
 
@@ -1148,6 +1149,8 @@ interface CoopSession {
   collectedCommands: Record<number, { action: string; target?: string }>;
   submittedOwners: Set<string>;
   timer: number | null;
+  // H-8: WSテキストpingのタイマー(接続中25秒ごと)
+  pingTimer: number | null;
   deadline: number;
   solo: boolean;
   started: boolean;
@@ -1179,6 +1182,24 @@ function coopWsUrl(code: string): string {
   const cs = (window as any).CloudSave;
   const base = cs ? cs.apiBase() : 'https://kuutabi-backend.onrender.com';
   return `${base.replace(/^https:/, 'wss:').replace(/^http:/, 'ws:')}/ws/room?code=${encodeURIComponent(code)}&mode=coop`;
+}
+
+// H-8: WSテキストping。サーバーのpingフレームはCloudflare経由で届かず
+// ロビー待機で無通信切断されるため、接続中は25秒ごとに {"type":"ping"} を
+// 送る(サーバーは中継せず消費し、無受信180秒でゾンビとして閉じる)。
+const COOP_PING_INTERVAL_MS = 25000;
+
+function coopStartPing(session: CoopSession): void {
+  coopStopPing(session);
+  session.pingTimer = window.setInterval(() => {
+    const ws = session.ws;
+    if (!ws || ws.readyState !== WebSocket.OPEN) { coopStopPing(session); return; }
+    try { ws.send(JSON.stringify({ type: 'ping' })); } catch (err) { coopStopPing(session); }
+  }, COOP_PING_INTERVAL_MS);
+}
+
+function coopStopPing(session: CoopSession): void {
+  if (session.pingTimer !== null) { window.clearInterval(session.pingTimer); session.pingTimer = null; }
 }
 
 function coopSend(data: any): void {
@@ -1247,6 +1268,7 @@ function coopEnsureEl(): HTMLElement {
 }
 
 function coopClose(): void {
+  if (coopSession) coopStopPing(coopSession);
   // 戦闘画面が開いている場合は、先に通常の戦闘終了処理で閉じて表示用状態を戻す
   if ((window as any).coopBattleActive) coopExitBattleScreen();
   if (coopSession && coopSession.ws) {
@@ -1791,7 +1813,7 @@ function coopJoinRoom(rawCode: string): void {
     format: 'party', difficulty: 'easy',
     readyFighters: {}, displayNames: {},
     state: null, myCommands: {}, collectedCommands: {}, submittedOwners: new Set(),
-    timer: null, deadline: 0, solo: false, started: false,
+    timer: null, pingTimer: null, deadline: 0, solo: false, started: false,
     battleFighters: null, bossEnemy: null, minionEnemies: [], displayState: null,
     playing: false, needsRoundStart: false, pendingTurnStart: null, rewardsGranted: false, exiting: false,
     submittedOwnersAll: new Set(), lastResultTurn: 0,
@@ -1800,6 +1822,7 @@ function coopJoinRoom(rawCode: string): void {
   coopSession = session;
   const ws = new WebSocket(coopWsUrl(code));
   session.ws = ws;
+  ws.addEventListener('open', () => coopStartPing(session));
   ws.addEventListener('message', (event) => coopOnMessage(event.data));
   ws.addEventListener('close', (event) => {
     // H-7: ロビー・戦闘中とも、無言で固まらないよう切断表示と離脱導線を出す
@@ -1817,6 +1840,7 @@ function coopJoinRoom(rawCode: string): void {
  * 既に勝敗が確定している場合は結果表示の流れを邪魔しない。
  */
 function coopHandleDisconnect(session: CoopSession, code: number): void {
+  coopStopPing(session);
   if (coopSession !== session || session.solo || session.exiting || session.disconnected) return;
   session.disconnected = true;
   session.disconnectCode = code;
@@ -1920,7 +1944,7 @@ function coopStartSolo(bossKey?: string, format?: 'single' | 'party'): void {
     format: format || 'party', difficulty: bossKey || 'easy',
     readyFighters: {}, displayNames: { m1: coopMyDisplayName() },
     state: null, myCommands: {}, collectedCommands: {}, submittedOwners: new Set(),
-    timer: null, deadline: 0, solo: true, started: false,
+    timer: null, pingTimer: null, deadline: 0, solo: true, started: false,
     battleFighters: null, bossEnemy: null, minionEnemies: [], displayState: null,
     playing: false, needsRoundStart: false, pendingTurnStart: null, rewardsGranted: false, exiting: false,
     submittedOwnersAll: new Set(), lastResultTurn: 0,
@@ -2122,7 +2146,9 @@ function coopHostStartBattle(): void {
     fighters.push(...coopSanitizeReadyFighters(s.readyFighters[member] || [], member, s.format));
   }
   if (!fighters.length) { showToast('参加キャラがいません'); return; }
-  s.state = coopInitialState(s.difficulty, fighters);
+  // WS受信上限64KB対策: start/turn_result が上限を超えて切断されないよう、
+  // 全員の fighters を予算内(お絵かき画像から落とす)に収めてから開始する
+  s.state = coopInitialState(s.difficulty, coopApplySnapshotBudget(fighters, 45000));
   s.started = true;
   coopSend({ kind: 'start', state: s.state });
   coopEnterBattleScreen();
@@ -2993,7 +3019,7 @@ function coopSetupBattleDisplay(state: CoopBattleState, myId: string, hostId: st
     format: 'party', difficulty: state.bossKey,
     readyFighters: {}, displayNames: {},
     state, myCommands: {}, collectedCommands: {}, submittedOwners: new Set(),
-    timer: null, deadline: 0, solo: false, started: true,
+    timer: null, pingTimer: null, deadline: 0, solo: false, started: true,
     battleFighters: state.fighters.map((snap, i) => coopBuildBattleFighter(coopNormalizeSnapshot(snap, snap.owner), i)),
     bossEnemy: coopBuildBossEnemy(state),
     minionEnemies: [],

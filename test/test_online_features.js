@@ -68,6 +68,12 @@ window.fetch = async (url, opts = {}) => {
   if (u.includes('/api/v1/arena/ranking')) return json(200, { ranking: [{ playerId: 'x', displayName: 'ライバル', wins: 3, losses: 1 }] });
   if (u.endsWith('/api/v1/feedback')) return json(202, { accepted: true });
   if (u.endsWith('/api/v1/presence')) return json(200, { ok: true });
+  if (u.endsWith('/api/v1/drawn-ally/design')) return json(200, {
+    name: 'プリンまる', element: 'light', secondaryElement: 'fire',
+    primaryColor: '#f2c14e', secondaryColor: '#e08a2e', aspect: 1.1, coverage: 0.8,
+    spikeCount: 3, skillName: 'ぷるぷるダンス', skillDesc: 'ゆれて味方を元気にする',
+    personality: 'のんびり屋', motif: 'プリン', source: 'gemini',
+  });
   if (u.endsWith('/api/v1/maintenance-probe')) return json(503, { errorCode: 'maintenance', message: 'テストメンテナンス中です', retryable: true });
   if (u.endsWith('/api/v1/version')) return json(200, { apiVersion: 1, minClientVersion: '1.0.0', latestClientVersion: '1.0.0', forceUpdateBelow: '1.0.0', updateMessage: '', cloudSaveEnabled: true });
   return json(404, { errorCode: 'not_found', message: 'x' });
@@ -172,14 +178,19 @@ async function waitFor(label, fn, timeoutMs = 15000) {
   check('相手の編成が敵になる', capturedSeed.arenaParty.length === 1 && capturedSeed.arenaParty[0].maxHp === 120);
   check('アリーナ敵は捕獲不可・逃走不可', capturedSeed.type.uncatchable === true && capturedSeed.type.fleeResistance === 1);
   check('通常報酬は出ない', capturedSeed.rewardExpMult === 0 && capturedSeed.rewardCoinMult === 0);
+  check('戦闘前に島画面が隠れる', document.getElementById('island-overlay').style.display === 'none');
 
   // 勝利報告
   window.showPostBattlePopups = (cb) => cb();
   window.endBattle = () => {};
+  let islandReopened = false;
+  window.openIslandOverlay = () => { islandReopened = true; };
   window.onArenaBattleVictory(capturedSeed);
   await waitFor('勝利報酬', async () => window.coins === 227);
   check('勝利で報酬コインが付与される', window.coins === 227, String(window.coins));
   check('結果記録APIが呼ばれる', calls.some(c => c.includes('/arena/results')));
+  await waitFor('島へ戻る', async () => islandReopened === true);
+  check('勝利後に島へ戻る', islandReopened === true);
 
   // 協力: ターン解決
   const cb = window.CoopBattle;
@@ -233,6 +244,39 @@ async function waitFor(label, fn, timeoutMs = 15000) {
   const beforeBeats = calls.filter(c => c.includes('/presence')).length;
   await window.CloudSave.heartbeat();
   check('ハートビートが送られる', calls.filter(c => c.includes('/presence')).length === beforeBeats + 1);
+
+  // タイトル画面のオンライン入口
+  window.OnlineHub.wireMenuButton();
+  const titleAnnounceBtn = document.getElementById('btn-title-announce');
+  check('タイトルにお知らせボタンがある', !!titleAnnounceBtn);
+  check('タイトルにプレゼント・ご意見箱ボタンがある',
+    !!document.getElementById('btn-title-presents') && !!document.getElementById('btn-title-feedback'));
+  titleAnnounceBtn.click();
+  await waitFor('タイトルからお知らせが開く', async () =>
+    !!document.getElementById('online-section-announce'));
+  check('お知らせセクションへ開く', document.getElementById('online-hub-modal').style.display === 'flex');
+  check('未読バッジが消える', document.getElementById('title-announce-badge').style.display === 'none');
+  document.getElementById('online-hub-modal').style.display = 'none';
+
+  // AIデザイン生成
+  const aiBtn = document.getElementById('btn-ally-draw-ai');
+  check('AIにおまかせボタンがある', !!aiBtn);
+  // テスト環境には3D描画が無いため、見た目生成だけ止める（加入・技の検証が目的）
+  window.addFieldFollower = () => {};
+  window.getFighterIconUrl = () => '';
+  window.saveGame = () => true;
+  const rosterCount = () => window.eval('party.length + (typeof box !== "undefined" ? box.length : 0)');
+  const partyBefore = rosterCount();
+  aiBtn.click();
+  await waitFor('AIデザインの仲間加入', async () => rosterCount() === partyBefore + 1);
+  const aiFighter = window.eval('[...party, ...(typeof box !== "undefined" ? box : [])].find(f => f && f.name === "プリンまる")');
+  check('AIデザインの仲間が加入する', !!aiFighter);
+  check('AIの技名が付く', !!aiFighter && aiFighter.typeRef && aiFighter.typeRef.skillProfile
+    && aiFighter.typeRef.skillProfile.name === 'ぷるぷるダンス');
+  check('デザインAPIが呼ばれた', calls.some(c => c.includes('/drawn-ally/design')));
+  const revealSkill = document.getElementById('ally-draw-reveal-skill');
+  check('誕生リビールに技名が出る', !!revealSkill && revealSkill.textContent.includes('ぷるぷるダンス'),
+    revealSkill ? revealSkill.textContent : 'no element');
 
   console.log(`\n結果: ${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);

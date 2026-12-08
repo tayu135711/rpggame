@@ -15282,3 +15282,6 @@ body.field-ui-blocked #hud {
 
 /* 村の店の箱: 幅と余白はクラス側で持ち、PCでは上のブロックで広げる */
 .vt-shop-box { width: min(92vw, 460px); padding: 14px; }
+
+.title-online-row { display: flex; gap: 8px; justify-content: center; margin-top: 10px; flex-wrap: wrap; }
+.title-online-btn { font-size: 13px; padding: 6px 12px; }

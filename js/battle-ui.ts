@@ -317,7 +317,11 @@ function setActionButtons(enabled: boolean): void {
     btnCapture.disabled = !enabled || captureUses <= 0 || isCurrentEnemyUncatchable();
   }
   if (btnDefend) btnDefend.disabled     = !enabled;
-  if (btnRun) btnRun.disabled        = !enabled;
+  if (btnRun) {
+    // アリーナ戦は逃走不可（ボタン自体を選べなくする）
+    const arenaBattle = !!(battleState && battleState.enemies.some((en: any) => en && en.isArenaBattle));
+    btnRun.disabled = !enabled || arenaBattle;
+  }
   if (btnItem) btnItem.disabled       = !enabled;
   // 2026/09/11 追加: 「魔法のフォーク」。ステージ5入手前は非表示のまま。
   // 入手後は、つかまえるコマンドと同じ要領で残り回数が尽きたらグレーアウトする。
@@ -1695,6 +1699,8 @@ function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = fals
       ? ((enemy as any).isBigSeaShip
         ? `でかい船が あらわれた！ ${enemy.type.name} たち`
         : `てき船が あらわれた！ ${enemy.type.name} たち`)
+      : (enemy as any).isArenaBattle
+      ? `${(enemy as any).arenaOpponentName || 'あいて'}の ${enemy.type.name} があらわれた！`
       : (enemy as any).isTrainerBattle
       ? `トレーナーの${(enemy as any).trainerName || ''}が 勝負を しかけてきた！`
       : enemy.isBoss

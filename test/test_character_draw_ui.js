@@ -10,6 +10,9 @@ const checks = [
   ['スタンプとスプレーの描画処理がある', draw.includes("brush === 'stamp'") && draw.includes("brush === 'spray'")],
   ['1手もどすがキャンバス履歴を復元する', draw.includes('allyDrawUndoStack') && draw.includes('putImageData')],
   ['お絵描きUIがモバイル幅に対応する', css.includes('#ally-draw-brushes') && css.includes('#ally-draw-panel {\n  width: min(360px, 100%);')],
+  ['AIにおまかせボタンがある', html.includes('id="btn-ally-draw-ai"')],
+  ['AIデザイン生成の配線がある', draw.includes('finishAiDesignAlly') && draw.includes('/api/v1/drawn-ally/design')],
+  ['AIデザインは強さをルール計算のままにする', draw.includes('calcRecruitStats(effectiveBaseHp, false)') && draw.includes('buildDrawnAllySkill(primary, secondary')],
 ];
 let failed = 0;
 for (const [label, ok] of checks) {

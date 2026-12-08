@@ -65,7 +65,20 @@ slots.forEach(slot => {
 check('キーは重複しない', new Set(defs.map(d => d.key)).size === 12);
 check('全品に名前と説明がある', defs.every(d => d.name && d.desc));
 check('店売り品は4品で値段がある', defs.filter(d => d.price).length === 4 && defs.filter(d => d.price).every(d => d.price > 0));
-check('宝箱品は7品で解禁ステージがある', defs.filter(d => d.chestMinStage).length === 7 && defs.filter(d => d.chestMinStage).every(d => d.chestMinStage >= 1));
+// 2026/12/08 変更: 店売りの基本4品も金の宝箱で出るようになり、宝箱品は11品
+check('宝箱品は11品で解禁ステージがある', defs.filter(d => d.chestMinStage).length === 11 && defs.filter(d => d.chestMinStage).every(d => d.chestMinStage >= 1));
+check('基本4品は店売りと宝箱の両方で手に入る',
+  ['hull_sturdy', 'cannon_bronze', 'sail_big', 'figurehead_star']
+    .every(k => { const d = ctx.getShipPartDef(k); return d.price > 0 && d.chestMinStage >= 1; }));
+check('基本4品の宝箱解禁ステージは 2/2/3/4',
+  ctx.getShipPartDef('figurehead_star').chestMinStage === 2
+  && ctx.getShipPartDef('sail_big').chestMinStage === 2
+  && ctx.getShipPartDef('cannon_bronze').chestMinStage === 3
+  && ctx.getShipPartDef('hull_sturdy').chestMinStage === 4);
+check('基本品の入手先表示は店と宝箱の両方',
+  ctx.shipPartSourceLabel(ctx.getShipPartDef('sail_big')) === 'ムキムキマンの店 / 金の宝箱'
+  && ctx.shipPartSourceLabel(ctx.getShipPartDef('sail_stripe')) === '金の宝箱の目玉'
+  && ctx.shipPartSourceLabel(ctx.getShipPartDef('sail_spirit')) === '試練のごほうび');
 check('EX品は sail_spirit だけ', defs.filter(d => d.exBaseStage).map(d => d.key).join(',') === 'sail_spirit');
 check('帆の速度倍率は 1.10/1.15/1.20', ['sail_big', 'sail_stripe', 'sail_spirit'].map(k => ctx.getShipPartDef(k).speedMult).join(',') === '1.1,1.15,1.2');
 

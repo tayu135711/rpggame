@@ -166,6 +166,7 @@ function setupStage1Floor1(): void {
       return { r: Number(parts[0]), c: Number(parts[1]) };
     });
     resetExploration(grid, 'ステージ1 (1かい)');
+    const ledger = beginMazePlacement(grid, cols, rows, stairCell, cakeBlocked);
 
     setupMazeFloor();
     setDungeonAtmosphere();
@@ -174,23 +175,11 @@ function setupStage1Floor1(): void {
     mazeFloorMat.color.setHex(0xc9955a);
 
 
-    for (let r = 0; r < rows; r++) {
-      for (let c = 0; c < cols; c++) {
-        const cell = grid[r]![c]!;
-        const cx   = cellToWorldX(c);
-        const cz   = cellToWorldZ(r);
-        if (cell.walls.N) addWallSegment(cx, cz - cellConst / 2, cellConst, wallThick);
-        if (cell.walls.S) addWallSegment(cx, cz + cellConst / 2, cellConst, wallThick);
-        if (cell.walls.E) addWallSegment(cx + cellConst / 2, cz, wallThick, cellConst);
-        if (cell.walls.W) addWallSegment(cx - cellConst / 2, cz, wallThick, cellConst);
-      }
-    }
+    buildMazeWallsFromGrid(grid, cols, rows);
 
-    scatterMazeDecorations(grid, cols, rows,
-      () => Math.random() < 0.55
-        ? ((typeof window.buildCupcakeProp === 'function') ? window.buildCupcakeProp() : new THREE.Group())
-        : ((typeof window.buildCandyCaneProp === 'function') ? window.buildCandyCaneProp() : new THREE.Group()),
-      { density: 0.3, excludeCells: [{ r: 0, c: 0 }, ...cakeBlockedCells] });
+    // 2026/12/03 追加(dm): 隠し部屋（ひび割れた壁の後ろの小さな部屋）
+    if (typeof spawnHiddenRoomForGridStage === 'function') spawnHiddenRoomForGridStage(1, 0);
+
 
     const startX = cellToWorldX(0), startZ = cellToWorldZ(0);
     const player = window.player;
@@ -210,14 +199,16 @@ function setupStage1Floor1(): void {
       for (let r = 0; r < rows && !firstEnemyCell; r++) {
         for (let c = 0; c < cols && !firstEnemyCell; c++) {
           if (r === stairCell.r && c === stairCell.c) continue;
-          if (startDist[r]![c] === targetDist) firstEnemyCell = { r, c };
+          if (startDist[r]![c] === targetDist && !ledger.isClaimed(r, c)) firstEnemyCell = { r, c };
         }
       }
       if (firstEnemyCell) break;
     }
     const usedCells = new Set<string>([...cakeBlocked, `0,0`, `${stairCell.r},${stairCell.c}`]);
+    const chestUsed = new Set<string>([...cakeBlocked, `0,0`, `${stairCell.r},${stairCell.c}`]);
     if (firstEnemyCell) {
       usedCells.add(`${firstEnemyCell.r},${firstEnemyCell.c}`);
+      ledger.claimFixed(firstEnemyCell.r, firstEnemyCell.c, 'enemy-tutorial');
       spawnEnemy(cellToWorldX(firstEnemyCell.c), cellToWorldZ(firstEnemyCell.r), [0]);
       const tutorialEnemy = enemies[enemies.length - 1];
       if (tutorialEnemy) {
@@ -227,18 +218,6 @@ function setupStage1Floor1(): void {
       }
     }
 
-    let spawned = 0, guard = 0;
-    const remainingEnemyCount = firstEnemyCell ? 5 : 6;
-    while (spawned < remainingEnemyCount && guard < 500) {
-      guard++;
-      const r = Math.floor(Math.random() * rows);
-      const c = Math.floor(Math.random() * cols);
-      const key = `${r},${c}`;
-      if (usedCells.has(key)) continue;
-      usedCells.add(key);
-      spawnEnemy(cellToWorldX(c), cellToWorldZ(r), [0, 2]);
-      spawned++;
-    }
 
     spawnBossGate(cellToWorldX(stairCell.c), cellToWorldZ(stairCell.r), {
       kind: 'stairs',
@@ -247,15 +226,14 @@ function setupStage1Floor1(): void {
       nextAction: () => setupStage1Floor2(),
     });
 
-    const chestUsed = new Set<string>([...cakeBlocked, `0,0`, `${stairCell.r},${stairCell.c}`]);
     let chestSpawned = 0, chestGuard = 0;
     while (chestSpawned < 2 && chestGuard < 500) {
       chestGuard++;
-      const r = Math.floor(Math.random() * rows);
-      const c = Math.floor(Math.random() * cols);
-      const key = `${r},${c}`;
-      if (chestUsed.has(key)) continue;
-      chestUsed.add(key);
+      const spot = ledger.pick('chest', { bandMin: 0.25, minOffPath: 1, minSeparation: 2, minDistFromStart: 3 });
+      if (!spot) break;
+      const r = spot.r, c = spot.c;
+      chestUsed.add(`${r},${c}`);
+      usedCells.add(`${r},${c}`);
       spawnChest(cellToWorldX(c), cellToWorldZ(r), false, `stage1-f1-chest-${r}-${c}`);
       chestSpawned++;
     }
@@ -264,11 +242,11 @@ function setupStage1Floor1(): void {
       let secretGuard = 0;
       while (secretGuard < 500) {
         secretGuard++;
-        const r = Math.floor(Math.random() * rows);
-        const c = Math.floor(Math.random() * cols);
-        const key = `${r},${c}`;
-        if (chestUsed.has(key)) continue;
-        chestUsed.add(key);
+        const spot = ledger.pick('secret', { hidden: true, preferDeadEnd: true, bandMin: 0.2, minSeparation: 2 });
+        if (!spot) break;
+        const r = spot.r, c = spot.c;
+        chestUsed.add(`${r},${c}`);
+        usedCells.add(`${r},${c}`);
         placeHiddenStageSecret(cellToWorldX(c), cellToWorldZ(r), { kind: 'enemy', allowedIndices: [0, 2] });
         break;
       }
@@ -278,15 +256,39 @@ function setupStage1Floor1(): void {
       let corridorGuard = 0;
       while (corridorGuard < 500) {
         corridorGuard++;
-        const r = Math.floor(Math.random() * rows);
-        const c = Math.floor(Math.random() * cols);
-        const key = `${r},${c}`;
-        if (chestUsed.has(key)) continue;
-        chestUsed.add(key);
+        const spot = ledger.pick('corridor', { bandMin: 0.2, bandMax: 0.85, minSeparation: 2 });
+        if (!spot) break;
+        const r = spot.r, c = spot.c;
+        chestUsed.add(`${r},${c}`);
+        usedCells.add(`${r},${c}`);
         spawnCorridorEntrance(cellToWorldX(c), cellToWorldZ(r), 1);
         break;
       }
+
+    // 2026/11/09 追加: 迷宮内モンスター会話イベント
+    if (typeof spawnStageMonsterDialogues === 'function') {
+      spawnStageMonsterDialogues(1, grid, cols, rows, usedCells);
     }
+
+    let spawned = 0, guard = 0;
+    const remainingEnemyCount = firstEnemyCell ? 5 : 6;
+    while (spawned < remainingEnemyCount && guard < 500) {
+      guard++;
+      const spot = ledger.pick('enemy', { minSeparation: 2, minDistFromStart: 1 });
+      if (!spot) break;
+      const r = spot.r, c = spot.c;
+      usedCells.add(`${r},${c}`);
+      spawnEnemy(cellToWorldX(c), cellToWorldZ(r), [0, 2]);
+      spawned++;
+    }
+    }
+
+
+    scatterMazeDecorations(grid, cols, rows,
+      () => Math.random() < 0.55
+        ? ((typeof window.buildCupcakeProp === 'function') ? window.buildCupcakeProp() : new THREE.Group())
+        : ((typeof window.buildCandyCaneProp === 'function') ? window.buildCandyCaneProp() : new THREE.Group()),
+      { density: 0.3, excludeCells: [{ r: 0, c: 0 }, ...cakeBlockedCells] });
 
     const scene = window.scene;
     {
@@ -296,6 +298,7 @@ function setupStage1Floor1(): void {
         const r = Math.floor(Math.random() * rows);
         const c = Math.floor(Math.random() * cols);
         if (cakeBlocked.has(`${r},${c}`)) continue;
+        if (!ledger.walkable(r, c) || ledger.isClaimed(r, c)) continue;
         if (typeof window.makeRock === 'function') {
           const rock = window.makeRock(
             cellToWorldX(c) + (Math.random() - 0.5) * 1.5,
@@ -305,6 +308,7 @@ function setupStage1Floor1(): void {
           if (scene) scene.add(rock);
           stageDecorations.push(rock);
         }
+        ledger.claim(r, c, 'decor');
         rockPlaced++;
       }
     }
@@ -316,21 +320,17 @@ function setupStage1Floor1(): void {
         const r = Math.floor(Math.random() * rows);
         const c = Math.floor(Math.random() * cols);
         if (cakeBlocked.has(`${r},${c}`)) continue;
+        if (!ledger.walkable(r, c) || ledger.isClaimed(r, c)) continue;
         spawnTorch(
           cellToWorldX(c) + (Math.random() - 0.5) * 1.6,
           cellToWorldZ(r) + (Math.random() - 0.5) * 1.6
         );
+        ledger.claim(r, c, 'decor');
         torchPlaced++;
       }
     }
 
-    // 2026/11/09 追加: 迷宮内モンスター会話イベント
-    if (typeof spawnStageMonsterDialogues === 'function') {
-      spawnStageMonsterDialogues(1, grid, cols, rows, usedCells);
-    }
 
-    // 2026/12/03 追加(dm): 隠し部屋（ひび割れた壁の後ろの小さな部屋）
-    if (typeof spawnHiddenRoomForGridStage === 'function') spawnHiddenRoomForGridStage(1, 0);
   });
 
   if (typeof window.showDialogueOnce === 'function' && typeof window.STORY !== 'undefined' && window.STORY.stage1FloorOneSmell) {
@@ -403,6 +403,8 @@ function setupStage1Floor2(): void {
       return { r: Number(parts[0]), c: Number(parts[1]) };
     });
     resetExploration(grid, 'ステージ1 (2かい)');
+    const ledger = beginMazePlacement(grid, cols, rows, bossCell, cakeBlocked);
+    ledger.claimFixed(deepCell.r, deepCell.c, 'chest-fixed');
 
     setupMazeFloor();
     setDungeonAtmosphere();
@@ -411,23 +413,8 @@ function setupStage1Floor2(): void {
     mazeFloorMat.color.setHex(0x5a3a24);
 
 
-    for (let r = 0; r < rows; r++) {
-      for (let c = 0; c < cols; c++) {
-        const cell = grid[r]![c]!;
-        const cx   = cellToWorldX(c);
-        const cz   = cellToWorldZ(r);
-        if (cell.walls.N) addWallSegment(cx, cz - cellConst / 2, cellConst, wallThick);
-        if (cell.walls.S) addWallSegment(cx, cz + cellConst / 2, cellConst, wallThick);
-        if (cell.walls.E) addWallSegment(cx + cellConst / 2, cz, wallThick, cellConst);
-        if (cell.walls.W) addWallSegment(cx - cellConst / 2, cz, wallThick, cellConst);
-      }
-    }
+    buildMazeWallsFromGrid(grid, cols, rows);
 
-    scatterMazeDecorations(grid, cols, rows,
-      () => Math.random() < 0.55
-        ? ((typeof window.buildCupcakeProp === 'function') ? window.buildCupcakeProp() : new THREE.Group())
-        : ((typeof window.buildCandyCaneProp === 'function') ? window.buildCandyCaneProp() : new THREE.Group()),
-      { density: 0.3, excludeCells: [{ r: 0, c: 0 }, ...cakeBlockedCells] });
 
     const startX = cellToWorldX(0), startZ = cellToWorldZ(0);
     const player = window.player;
@@ -442,35 +429,42 @@ function setupStage1Floor2(): void {
     });
 
     const usedCells = new Set<string>([...cakeBlocked, `0,0`, `${bossCell.r},${bossCell.c}`, `${deepCell.r},${deepCell.c}`]);
-    let spawned = 0, guard = 0;
-    while (spawned < 8 && guard < 500) {
-      guard++;
-      const r = Math.floor(Math.random() * rows);
-      const c = Math.floor(Math.random() * cols);
-      const key = `${r},${c}`;
-      if (usedCells.has(key)) continue;
-      usedCells.add(key);
-      spawnEnemy(cellToWorldX(c), cellToWorldZ(r), [0, 2, 4]);
-      spawned++;
-    }
+    const chestUsed = new Set<string>([...cakeBlocked, `0,0`, `${bossCell.r},${bossCell.c}`, `${deepCell.r},${deepCell.c}`]);
 
     spawnBossGate(cellToWorldX(bossCell.c), cellToWorldZ(bossCell.r));
     spawnChest(cellToWorldX(deepCell.c), cellToWorldZ(deepCell.r), false, 'stage1-f2-fixed-chest');
 
-    const chestUsed = new Set<string>([...cakeBlocked, `0,0`, `${bossCell.r},${bossCell.c}`, `${deepCell.r},${deepCell.c}`]);
     {
       let chestGuard = 0;
       while (chestGuard < 500) {
         chestGuard++;
-        const r = Math.floor(Math.random() * rows);
-        const c = Math.floor(Math.random() * cols);
-        const key = `${r},${c}`;
-        if (chestUsed.has(key)) continue;
-        chestUsed.add(key);
+        const spot = ledger.pick('chest', { bandMin: 0.25, minOffPath: 1, minSeparation: 2, minDistFromStart: 3 });
+        if (!spot) break;
+        const r = spot.r, c = spot.c;
+        chestUsed.add(`${r},${c}`);
+        usedCells.add(`${r},${c}`);
         spawnChest(cellToWorldX(c), cellToWorldZ(r), false, `stage1-f2-chest-${r}-${c}`);
         break;
       }
+
+    let spawned = 0, guard = 0;
+    while (spawned < 8 && guard < 500) {
+      guard++;
+      const spot = ledger.pick('enemy', { minSeparation: 2, minDistFromStart: 1 });
+      if (!spot) break;
+      const r = spot.r, c = spot.c;
+      usedCells.add(`${r},${c}`);
+      spawnEnemy(cellToWorldX(c), cellToWorldZ(r), [0, 2, 4]);
+      spawned++;
     }
+    }
+
+
+    scatterMazeDecorations(grid, cols, rows,
+      () => Math.random() < 0.55
+        ? ((typeof window.buildCupcakeProp === 'function') ? window.buildCupcakeProp() : new THREE.Group())
+        : ((typeof window.buildCandyCaneProp === 'function') ? window.buildCandyCaneProp() : new THREE.Group()),
+      { density: 0.3, excludeCells: [{ r: 0, c: 0 }, ...cakeBlockedCells] });
 
     const scene = window.scene;
     {
@@ -480,6 +474,7 @@ function setupStage1Floor2(): void {
         const r = Math.floor(Math.random() * rows);
         const c = Math.floor(Math.random() * cols);
         if (cakeBlocked.has(`${r},${c}`)) continue;
+        if (!ledger.walkable(r, c) || ledger.isClaimed(r, c)) continue;
         if (typeof window.makeRock === 'function') {
           const rock = window.makeRock(
             cellToWorldX(c) + (Math.random() - 0.5) * 1.5,
@@ -489,6 +484,7 @@ function setupStage1Floor2(): void {
           if (scene) scene.add(rock);
           stageDecorations.push(rock);
         }
+        ledger.claim(r, c, 'decor');
         rockPlaced++;
       }
     }
@@ -500,10 +496,12 @@ function setupStage1Floor2(): void {
         const r = Math.floor(Math.random() * rows);
         const c = Math.floor(Math.random() * cols);
         if (cakeBlocked.has(`${r},${c}`)) continue;
+        if (!ledger.walkable(r, c) || ledger.isClaimed(r, c)) continue;
         spawnTorch(
           cellToWorldX(c) + (Math.random() - 0.5) * 1.6,
           cellToWorldZ(r) + (Math.random() - 0.5) * 1.6
         );
+        ledger.claim(r, c, 'decor');
         torchPlaced++;
       }
     }

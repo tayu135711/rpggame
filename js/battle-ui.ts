@@ -634,7 +634,7 @@ function updateCommandUI(): void {
     document.querySelectorAll('#btn-normal-all-out').forEach((el) => el.classList.toggle('is-unavailable', !canAllOut));
     document.querySelectorAll('#btn-nutrition-all-out').forEach((el) => {
       el.classList.toggle('is-unavailable', !canNutritionAllOut);
-      (el as HTMLElement).title = isArenaBattle() ? 'アリーナでは つかえないよ' : '';
+      (el as HTMLElement).title = isArenaBattle() ? 'みんなと対戦では つかえないよ' : '';
     });
   }
 
@@ -646,7 +646,7 @@ function updateCommandUI(): void {
     if (isArenaBattle()) {
       // 2026/12/08 追加(アリーナ作り直しC): アリーナの相手は弁当につめられない
       if (captureTextEl) captureTextEl.textContent = '弁当につめられない';
-      btnCapture.title = 'アリーナでは つかえないよ';
+      btnCapture.title = 'みんなと対戦では つかえないよ';
       btnCapture.classList.add('mp-short');
       btnCapture.classList.add('capture-uncatchable');
       btnCapture.disabled = true;

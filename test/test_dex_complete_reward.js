@@ -49,11 +49,11 @@ const enemyTypesStub = [];
 for (let i = 1; i <= 61; i++) enemyTypesStub.push({ name: 'つかまえられる' + i });
 for (let i = 1; i <= 5; i++) enemyTypesStub.push({ name: 'つかまえられない' + i, uncatchable: true });
 
-function makeHarness() {
+function makeHarness(fighters = [], box = []) {
   const storyFlags = {};
   const windowStub = {
-    getAllFighters: () => [],
-    box: [],
+    getAllFighters: () => fighters,
+    box,
     showToast: (msg) => { windowStub.toasts.push(msg); },
     updatePartyPanel: () => {},
     updateAllyHpList: () => {},
@@ -62,10 +62,17 @@ function makeHarness() {
     toasts: [], saveCalls: 0, furnitureGrants: 0,
   };
   const api = new Function('window', 'ENEMY_TYPES', 'storyFlags', `${js}\nreturn {
-    checkDexMilestones, isDexComplete, getDexCapturableTotal, getDexCaughtCapturableCount,
+    checkDexMilestones, isDexComplete, getDexCapturableTotal, getDexCaughtCapturableCount, reconcileDexBonuses,
     addCaught: (n) => caughtMonsters.add(n),
     getCompletedAt: () => dexCompletedAt,
     getClaimed: () => [...dexClaimedMilestones].sort((a, b) => a - b),
+    getMilestones: () => DEX_MILESTONES.map(m => ({ count: m.count, hp: m.hpBonus || 0, atk: m.atkBonus || 0, speed: m.speedBonusMult || 1, exp: m.expBonusMult || 1, coin: m.coinBonusMult || 1 })),
+    getTotals: () => ({ hp: dexHpBonus, atk: dexAtkBonus, speed: dexSpeedBonusMult, exp: dexExpBonusMult, coin: dexCoinBonusMult }),
+    setOldSave: (claimed, totals) => {
+      dexClaimedMilestones = new Set(claimed);
+      dexHpBonus = totals.hp; dexAtkBonus = totals.atk;
+      dexSpeedBonusMult = totals.speed; dexExpBonusMult = totals.exp; dexCoinBonusMult = totals.coin;
+    },
   };`)(windowStub, enemyTypesStub, storyFlags);
   return { api, windowStub, storyFlags };
 }
@@ -139,6 +146,69 @@ console.log('\n--- C. お祝いシーン ---');
     'tones=' + JSON.stringify(tones));
   check('図鑑台と称号の受け渡しを会話で見せる', scene.includes('黄金の図鑑台') && scene.includes('図鑑マスター'));
 }
+
+
+// =========================================================
+// D. マイルストーン並び替え(案A)と既存セーブの換算
+// =========================================================
+console.log('\n--- D. 並び替えと換算 ---');
+{
+  const { api } = makeHarness();
+  const ms = api.getMilestones();
+  check('並びは 10:速度 20:経験値 30:HP+50 40:コイン 50:攻撃+8 60:HP+80/攻撃+10',
+    ms.length === 6
+    && ms[0].count === 10 && ms[0].speed === 1.15
+    && ms[1].count === 20 && ms[1].exp === 1.2
+    && ms[2].count === 30 && ms[2].hp === 50
+    && ms[3].count === 40 && ms[3].coin === 1.3
+    && ms[4].count === 50 && ms[4].atk === 8
+    && ms[5].count === 60 && ms[5].hp === 80 && ms[5].atk === 10,
+    JSON.stringify(ms));
+  check('総量は並び替え前と同じ(HP130/攻撃18/速度1.15/経験値1.2/コイン1.3)',
+    ms.reduce((a, m) => a + m.hp, 0) === 130 && ms.reduce((a, m) => a + m.atk, 0) === 18);
+}
+{
+  // 旧セーブ: 30種達成済み(旧並び: HP+50/速度/攻撃+8)。新並びでは HP+50/速度/経験値1.2
+  const f = { name: '仲間', hp: 100, maxHp: 150, atk: 28 };
+  const fainted = { name: '戦闘不能', hp: 0, maxHp: 130, atk: 23 };
+  const { api } = makeHarness([f], [fainted]);
+  api.setOldSave([10, 20, 30], { hp: 50, atk: 8, speed: 1.15, exp: 1, coin: 1 });
+  api.reconcileDexBonuses();
+  const t = api.getTotals();
+  check('換算: 攻撃ボーナスは新並びの総量0になる', t.atk === 0 && t.hp === 50 && t.exp === 1.2 && t.speed === 1.15, JSON.stringify(t));
+  check('換算: 仲間の攻撃だけ -8 され HP は変わらない', f.atk === 20 && f.hp === 100 && f.maxHp === 150, JSON.stringify(f));
+  check('換算: 戦闘不能は蘇生せず攻撃だけ下がる', fainted.hp === 0 && fainted.atk === 15 && fainted.maxHp === 130, JSON.stringify(fainted));
+  api.reconcileDexBonuses();
+  check('換算: 2回目は何も変わらない', f.atk === 20 && f.hp === 100 && api.getTotals().atk === 0);
+}
+{
+  // 旧セーブ: 10種だけ達成(旧並び HP+50)。新並びの10種は速度のみ
+  const f = { name: '仲間', hp: 150, maxHp: 150, atk: 20 };
+  const { api } = makeHarness([f], []);
+  api.setOldSave([10], { hp: 50, atk: 0, speed: 1, exp: 1, coin: 1 });
+  api.reconcileDexBonuses();
+  check('換算: HP+50 が外れて最大HP・現在HPとも 100 になる', f.maxHp === 100 && f.hp === 100, JSON.stringify(f));
+  check('換算: 速度1.15 が総量に入る', api.getTotals().speed === 1.15 && api.getTotals().hp === 0);
+}
+{
+  // 全達成済みセーブは総量が同じなので何も変わらない
+  const f = { name: '仲間', hp: 200, maxHp: 230, atk: 38 };
+  const { api } = makeHarness([f], []);
+  api.setOldSave([10, 20, 30, 40, 50, 60], { hp: 130, atk: 18, speed: 1.15, exp: 1.2, coin: 1.3 });
+  api.reconcileDexBonuses();
+  check('換算: 全達成済みはステータス不変', f.hp === 200 && f.maxHp === 230 && f.atk === 38, JSON.stringify(f));
+}
+{
+  // 換算で現在HPが0以下にならない(生きている仲間は最低1)
+  const f = { name: '仲間', hp: 30, maxHp: 60, atk: 5 };
+  const { api } = makeHarness([f], []);
+  api.setOldSave([10], { hp: 50, atk: 0, speed: 1, exp: 1, coin: 1 });
+  api.reconcileDexBonuses();
+  check('換算: 最大HPは最低1・現在HPも最低1で止まる', f.maxHp === 10 && f.hp === 1, JSON.stringify(f));
+}
+check('save: ロード時に換算→新規判定の順で走る',
+  saveSrc.indexOf('window.reconcileDexBonuses') >= 0
+  && saveSrc.indexOf('window.reconcileDexBonuses') < saveSrc.indexOf('window.checkDexMilestones'));
 
 console.log(`\n結果: ${passed} passed / ${failed} failed`);
 process.exit(failed ? 1 : 0);

@@ -4,8 +4,10 @@
    設計: ~/workspace/ship-sailing-proposal.md 第6章。
    - 窓口は拠点の港の整備士ムキムキマン (island-scene.ts の会話の締めに案内が出る)。
    - スロットは 船体 / 大砲 / 帆 / 船首像 の4つ。
-   - 入手: ムキムキマンの店売り (基本パーツ) / 金の宝箱の目玉プール
-     (maze-generate.ts の CHEST_SPECIAL_POOL) / 試練の報酬箱 (海の精霊)。
+   - 入手: ムキムキマンの店売り (基本パーツ4種) / 金の宝箱の目玉プール
+     (maze-generate.ts の CHEST_SPECIAL_POOL。基本4種も 2026/12/08 から
+     宝箱でも出る。店は「買えば確実」、宝箱は「運」。未所持のみ出るため
+     重複はない) / 試練の報酬箱 (海の精霊)。
    - 効果は航行まわりだけ: 帆=航行速度、船首像=魚影・海流・夜の視界。
      船体と大砲は見た目専用 (船バトルは 2026/12/06 のユーザー決定で撤廃済みのため、
      戦闘系の効果は付けない)。
@@ -48,28 +50,28 @@ const SHIP_PART_SLOTS: Array<{ slot: ShipPartSlot; label: string; icon: string }
 
 const SHIP_PART_DEFS: ShipPartDef[] = [
   // --- 船体 (見た目) ---
-  { key: 'hull_sturdy', slot: 'hull', name: 'かっちり船体', icon: '🛡️', price: 800,
+  { key: 'hull_sturdy', slot: 'hull', name: 'かっちり船体', icon: '🛡️', price: 800, chestMinStage: 4,
     desc: '鉄の帯で固めた、たのもしい船体。', effectLabel: '見た目が たくましくなる', hullColor: 0x9c4526 },
   { key: 'hull_candy', slot: 'hull', name: 'キャンディ船体', icon: '🍬', chestMinStage: 5,
     desc: 'ピンク色の、甘い見た目の船体。', effectLabel: '見た目が かわいくなる', hullColor: 0xf28bb4 },
   { key: 'hull_gold', slot: 'hull', name: '黄金づくりの船体', icon: '👑', chestMinStage: 11,
     desc: '金の縁取りが輝く、いちばん豪華な船体。', effectLabel: '見た目が いちばん豪華になる', hullColor: 0xa03d2a },
   // --- 大砲 (見た目) ---
-  { key: 'cannon_bronze', slot: 'cannon', name: 'ブロンズの大砲', icon: '💣', price: 700,
+  { key: 'cannon_bronze', slot: 'cannon', name: 'ブロンズの大砲', icon: '💣', price: 700, chestMinStage: 3,
     desc: '両舷に据えた青銅の大砲。', effectLabel: '見た目が 勇ましくなる' },
   { key: 'cannon_silver', slot: 'cannon', name: '銀の大砲', icon: '💣', chestMinStage: 7,
     desc: '銀色に光る大砲。', effectLabel: '見た目が 勇ましくなる' },
   { key: 'cannon_gold', slot: 'cannon', name: '黄金の大砲', icon: '💣', chestMinStage: 12,
     desc: '両舷に2門ずつ並ぶ黄金の大砲。', effectLabel: '見た目が とても勇ましくなる' },
   // --- 帆 (航行速度) ---
-  { key: 'sail_big', slot: 'sail', name: 'おおきな帆', icon: '⛵', price: 600,
+  { key: 'sail_big', slot: 'sail', name: 'おおきな帆', icon: '⛵', price: 600, chestMinStage: 2,
     desc: '風をいっぱいに受ける大きな帆。', effectLabel: '航行速度 +10%', speedMult: 1.10 },
   { key: 'sail_stripe', slot: 'sail', name: 'しましま帆', icon: '⛵', chestMinStage: 3,
     desc: '赤い縞模様の帆。遠くからでも目立つ。', effectLabel: '航行速度 +15%', speedMult: 1.15 },
   { key: 'sail_spirit', slot: 'sail', name: '精霊の帆', icon: '🌀', exBaseStage: 5,
     desc: '海の精霊の加護を受けた、水色に透ける帆。', effectLabel: '航行速度 +20%', speedMult: 1.20 },
   // --- 船首像 (航行の助け) ---
-  { key: 'figurehead_star', slot: 'figurehead', name: 'ほしの船首像', icon: '⭐', price: 500,
+  { key: 'figurehead_star', slot: 'figurehead', name: 'ほしの船首像', icon: '⭐', price: 500, chestMinStage: 2,
     desc: '星の形の船首像。魚たちが興味を示すらしい。', effectLabel: '魚影に 近づきやすい', fishRadiusMult: 1.6 },
   { key: 'figurehead_whale', slot: 'figurehead', name: 'くじらの船首像', icon: '🐳', chestMinStage: 6,
     desc: 'くじらの形の船首像。海の流れに逆らう力がある。', effectLabel: '海流に 流されにくい', currentResistMult: 0.45 },
@@ -613,6 +615,8 @@ function refreshShipParts(): void {
    カスタマイズ画面 (ムキムキマンの窓口)
 --------------------------------------------------------- */
 function shipPartSourceLabel(def: ShipPartDef): string {
+  // 2026/12/08 変更: 基本パーツは店と金の宝箱の両方で手に入る
+  if (def.price && def.chestMinStage) return 'ムキムキマンの店 / 金の宝箱';
   if (def.price) return 'ムキムキマンの店';
   if (def.exBaseStage) return '試練のごほうび';
   return '金の宝箱の目玉';

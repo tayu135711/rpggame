@@ -294,8 +294,9 @@ console.log('\n[loot-skillgear] 入手経路: 金の宝箱の目玉プール');
 const specialPool = evalLiteral(maze, 'CHEST_SPECIAL_POOL');
 check('CHEST_SPECIAL_POOL に特技変更装備6品のキーが入っている',
   // 2026/12/06 変更(船移動 Phase 4): 船パーツ7品 (kind: 'shipPart') が加わり全10品になった
+  // 2026/12/08 変更: 店売りの基本船パーツ4品が加わり全22品になった
   // 2026/12/06 変更(装備拡充): 特技変更3品+効果つき5品が加わり全18品になった
-  specialPool.length === 18 && ['bravePendant', 'bigGameHook', 'matchingRibbon', 'windBandana', 'danceHappi', 'hokuhokuHat'].every(k => specialPool.some(e => e.key === k)));
+  specialPool.length === 22 && ['bravePendant', 'bigGameHook', 'matchingRibbon', 'windBandana', 'danceHappi', 'hokuhokuHat'].every(k => specialPool.some(e => e.key === k)));
 {
   const mazeFns2 = loadFunctions('js/maze-generate.ts', ['getAvailableChestSpecialEntries'], {
     CHEST_SPECIAL_POOL: specialPool,

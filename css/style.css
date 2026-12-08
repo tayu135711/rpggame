@@ -15802,6 +15802,7 @@ body.field-ui-blocked #hud {
   .coop-info-chip { padding: 0 5px; }
   .coop-shield-gauge { width: 44px; }
   .coop-member-status { font-size: 10px; }
-  .coop-stamp-bar { max-width: min(52vw, 320px); bottom: 4px; left: 4px; padding: 4px; }
-  .coop-stamp-btn { min-height: 32px; padding: 2px 8px; }
+  /* スタンプバーは1行スクロールにして、左上の行動順リストと重ならない高さに収める */
+  .coop-stamp-bar { flex-wrap: nowrap; overflow-x: auto; max-width: min(56vw, 340px); bottom: 4px; left: 4px; padding: 4px; z-index: 46; }
+  .coop-stamp-btn { min-height: 32px; padding: 2px 8px; flex: 0 0 auto; }
 }

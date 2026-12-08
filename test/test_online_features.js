@@ -398,6 +398,15 @@ async function waitFor(label, fn, timeoutMs = 15000) {
     check('かんたん初回で家具がもらえる', easyRewards.some(l => l.includes('家具「')), easyRewards.join('/'));
     const strongestRewards = cb._grantRewards('strongest');
     check('最強初回で専用の証がもらえる', strongestRewards.some(l => l.includes('専用の証')), strongestRewards.join('/'));
+
+    // 味方は常に合計4体(人数で担当数を分ける)
+    check('1人では4体を担当する', JSON.stringify(cb._shares(1)) === '[4]');
+    check('2人では2体ずつ担当する', JSON.stringify(cb._shares(2)) === '[2,2]');
+    check('3人では2+1+1で担当する', JSON.stringify(cb._shares(3)) === '[2,1,1]');
+    check('4人では1体ずつ担当する', JSON.stringify(cb._shares(4)) === '[1,1,1,1]');
+    cb._sessionForTest();
+    cb._onMessage('{"type":"joined","you":"m1","host":"m1","members":["m1","m2"]}');
+    check('2人部屋のロビーで担当2体と表示される', (document.getElementById('coop-body')?.textContent || '').includes('担当は2体'));
   }
 
   // 協力: シールド

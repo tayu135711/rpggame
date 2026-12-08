@@ -613,6 +613,8 @@ interface CoopSession {
   format: 'single' | 'party';
   difficulty: string;
   readyFighters: Record<string, CoopFighterState[]>;
+  readyAvailable: Record<string, number>; // 各メンバーが持っているキャラ数(担当より少ない場合の判定用)
+  selectedFighterIdx: number[]; // 自分が選んだ参加キャラ(coopMyFighters の添字)
   displayNames: Record<string, string>;
   state: CoopBattleState | null;
   myCommands: Record<number, { action: string; target?: string }>;
@@ -695,6 +697,33 @@ function coopP(text: string): HTMLElement {
   return p;
 }
 
+// 味方は常に合計4体。人数で担当数を分ける(1人=4体、2人=2+2、3人=2+1+1、4人=1+1+1+1)
+function coopFighterShares(memberCount: number): number[] {
+  const n = Math.max(1, Math.min(4, memberCount));
+  const base = Math.floor(4 / n);
+  const rem = 4 % n;
+  return Array.from({ length: n }, (_, i) => base + (i < rem ? 1 : 0));
+}
+
+function coopShareFor(memberId: string): number {
+  const s = coopSession;
+  if (!s) return 4;
+  const idx = s.members.indexOf(memberId);
+  const shares = coopFighterShares(s.members.length);
+  return idx >= 0 ? (shares[idx] || 1) : 1;
+}
+
+function coopReadyValid(memberId: string): boolean {
+  const s = coopSession;
+  if (!s) return false;
+  const list = s.readyFighters[memberId];
+  if (!list || list.length === 0) return false;
+  const share = coopShareFor(memberId);
+  if (list.length > share) return false;
+  const available = memberId === s.myId ? coopMyFighters().length : (s.readyAvailable[memberId] || share);
+  return list.length === Math.min(share, available);
+}
+
 function coopRenderLobby(): void {
   const overlay = coopEnsureEl();
   overlay.style.display = 'flex';
@@ -725,14 +754,9 @@ function coopRenderLobby(): void {
 
   const s = coopSession;
   body.append(coopP(`部屋コード：${s.code}（${s.members.length}/4人） あなたは ${s.myId}${coopIsHost() ? '（ホスト）' : ''}`));
-  body.append(coopP(`メンバー：${s.members.map((m) => `${s.displayNames[m] || m}${s.readyFighters[m] ? ' ✓' : ''}`).join('、')}`));
+  body.append(coopP(`メンバー：${s.members.map((m) => `${s.displayNames[m] || m}${coopReadyValid(m) ? ' ✓' : ''}`).join('、')}`));
 
   if (coopIsHost()) {
-    const formatRow = document.createElement('div');
-    formatRow.append(coopP('形式（ホストが選択）'));
-    formatRow.append(coopBtn(s.format === 'single' ? '● 1体戦' : '1体戦', () => { s.format = 'single'; coopBroadcastSettings(); coopRenderLobby(); }));
-    formatRow.append(coopBtn(s.format === 'party' ? '● パーティ戦' : 'パーティ戦', () => { s.format = 'party'; coopBroadcastSettings(); coopRenderLobby(); }));
-    body.append(formatRow);
     const diffRow = document.createElement('div');
     diffRow.append(coopP('難易度（ホストが選択）'));
     for (const def of COOP_BOSSES) {
@@ -746,23 +770,37 @@ function coopRenderLobby(): void {
     }
     body.append(diffRow);
   } else {
-    body.append(coopP(`形式：${s.format === 'single' ? '1体戦' : 'パーティ戦'} ／ ボス：${coopBossDef(s.difficulty).name}`));
+    body.append(coopP(`ボス：${coopBossDef(s.difficulty).name}`));
   }
 
-  // 参加キャラの選択
+  // 参加キャラの選択(味方は合計4体。人数で担当数が決まる)
   const pickRow = document.createElement('div');
-  pickRow.append(coopP(s.format === 'single' ? '参加するキャラを1体選んでください' : 'パーティ全員で参加します'));
-  if (s.format === 'single') {
-    coopMyFighters().forEach((f) => {
-      pickRow.append(coopBtn(`${f.name}（Lv${f.level}）`, () => coopSetReady([f])));
-    });
-  } else {
-    pickRow.append(coopBtn('準備OK', () => coopSetReady(coopMyFighters())));
+  const myFighters = coopMyFighters();
+  const share = coopShareFor(s.myId);
+  const need = Math.min(share, myFighters.length);
+  if (!s.selectedFighterIdx || s.selectedFighterIdx.length === 0) {
+    s.selectedFighterIdx = myFighters.slice(0, need).map((_, i) => i);
   }
+  s.selectedFighterIdx = s.selectedFighterIdx.filter((i) => i < myFighters.length).slice(0, need);
+  pickRow.append(coopP(`味方は合計4体です。あなたの担当は${share}体（${s.selectedFighterIdx.length}/${need}体選択中）`));
+  myFighters.forEach((f, i) => {
+    const selected = s.selectedFighterIdx.includes(i);
+    pickRow.append(coopBtn(`${selected ? '● ' : ''}${f.name}（Lv${f.level}）`, () => {
+      if (selected) s.selectedFighterIdx = s.selectedFighterIdx.filter((x) => x !== i);
+      else if (s.selectedFighterIdx.length < need) s.selectedFighterIdx = [...s.selectedFighterIdx, i];
+      else { showToast(`担当は${need}体までです`); return; }
+      coopRenderLobby();
+    }));
+  });
+  const readyBtn = coopBtn(coopReadyValid(s.myId) ? '準備OK ✓' : '準備OK', () => {
+    coopSetReady(s.selectedFighterIdx.map((i) => myFighters[i]).filter(Boolean));
+  });
+  readyBtn.disabled = s.selectedFighterIdx.length !== need || need === 0;
+  pickRow.append(readyBtn);
   body.append(pickRow);
 
   if (coopIsHost()) {
-    const allReady = s.members.every((m) => s.readyFighters[m]);
+    const allReady = s.members.every((m) => coopReadyValid(m));
     const startBtn = coopBtn(allReady ? '戦闘開始！' : '全員の準備待ち…', () => { if (allReady) coopHostStartBattle(); });
     startBtn.disabled = !allReady;
     body.append(startBtn);
@@ -784,7 +822,8 @@ function coopSetReady(fighters: any[]): void {
   if (!coopSession) return;
   const snapshots = fighters.map((f) => coopFighterSnapshot(f, coopSession!.myId));
   coopSession.readyFighters[coopSession.myId] = snapshots;
-  coopSend({ kind: 'ready', fighters: snapshots, displayName: coopMyDisplayName() });
+  coopSession.readyAvailable[coopSession.myId] = coopMyFighters().length;
+  coopSend({ kind: 'ready', fighters: snapshots, available: coopMyFighters().length, displayName: coopMyDisplayName() });
   coopRenderLobby();
 }
 
@@ -795,7 +834,7 @@ function coopMyDisplayName(): string {
 
 function coopBroadcastSettings(): void {
   if (!coopSession) return;
-  coopSend({ kind: 'settings', format: coopSession.format, difficulty: coopSession.difficulty });
+  coopSend({ kind: 'settings', difficulty: coopSession.difficulty });
 }
 
 function coopCreateRoom(): void {
@@ -809,7 +848,7 @@ function coopJoinRoom(code: string): void {
   const session: CoopSession = {
     ws: null, code, myId: '', hostId: '', members: [],
     format: 'party', difficulty: 'easy',
-    readyFighters: {}, displayNames: {},
+    readyFighters: {}, readyAvailable: {}, selectedFighterIdx: [], displayNames: {},
     state: null, myCommands: {}, collectedCommands: {}, submittedOwners: new Set(),
     timer: null, deadline: 0, solo: false, started: false,
   };
@@ -830,12 +869,14 @@ function coopStartSolo(): void {
   const session: CoopSession = {
     ws: null, code: 'SOLO', myId: 'm1', hostId: 'm1', members: ['m1'],
     format: 'party', difficulty: 'easy',
-    readyFighters: {}, displayNames: { m1: coopMyDisplayName() },
+    readyFighters: {}, readyAvailable: {}, selectedFighterIdx: [], displayNames: { m1: coopMyDisplayName() },
     state: null, myCommands: {}, collectedCommands: {}, submittedOwners: new Set(),
     timer: null, deadline: 0, solo: true, started: false,
   };
   coopSession = session;
-  session.readyFighters.m1 = coopMyFighters().map((f) => coopFighterSnapshot(f, 'm1'));
+  session.selectedFighterIdx = coopMyFighters().slice(0, 4).map((_, i) => i);
+  session.readyFighters.m1 = session.selectedFighterIdx.map((i) => coopFighterSnapshot(coopMyFighters()[i], 'm1'));
+  session.readyAvailable.m1 = coopMyFighters().length;
   coopRenderLobby();
 }
 
@@ -873,6 +914,7 @@ function coopOnMessage(raw: string): void {
     s.members = msg.members || s.members;
     s.hostId = msg.host || s.hostId;
     delete s.readyFighters[msg.member];
+    delete s.readyAvailable[msg.member];
     if (msg.hostChanged && coopIsHost() && s.started && s.state && !s.state.finished) {
       showToast('ホストを引き継ぎました');
       coopHostBeginTurn();
@@ -901,13 +943,13 @@ function coopOnRelay(from: string, data: any): void {
       break;
     case 'settings':
       if (!coopIsHost()) {
-        s.format = data.format === 'single' ? 'single' : 'party';
         s.difficulty = String(data.difficulty || 'easy');
         if (!s.started) coopRenderLobby();
       }
       break;
     case 'ready':
       s.readyFighters[from] = Array.isArray(data.fighters) ? data.fighters : [];
+      s.readyAvailable[from] = typeof data.available === 'number' ? data.available : s.readyFighters[from].length;
       if (data.displayName) s.displayNames[from] = String(data.displayName);
       if (!s.started) coopRenderLobby();
       break;
@@ -946,9 +988,10 @@ function coopHostStartBattle(): void {
   if (!s) return;
   const fighters: CoopFighterState[] = [];
   for (const member of s.members) {
-    const list = s.readyFighters[member] || [];
+    const list = (s.readyFighters[member] || []).slice(0, coopShareFor(member));
     for (const f of list) fighters.push({ ...f, owner: member });
   }
+  fighters.splice(4);
   if (!fighters.length) { showToast('参加キャラがいません'); return; }
   s.state = coopInitialState(s.difficulty, fighters);
   s.started = true;
@@ -1392,13 +1435,14 @@ function coopRecruitMini(miniName: string): boolean {
   _bosses: COOP_BOSSES,
   _grantRewards: coopGrantRewards,
   _hardCleared: coopHardCleared,
+  _shares: coopFighterShares,
   _onMessage: coopOnMessage,
   _hasSession: () => !!coopSession,
   _sessionForTest: () => {
     coopSession = {
       ws: null, code: 'TEST99', myId: '', hostId: '', members: [],
       format: 'party', difficulty: 'easy',
-      readyFighters: {}, displayNames: {},
+      readyFighters: {}, readyAvailable: {}, selectedFighterIdx: [], displayNames: {},
       state: null, myCommands: {}, collectedCommands: {}, submittedOwners: new Set(),
       timer: null, deadline: 0, solo: false, started: false,
     };

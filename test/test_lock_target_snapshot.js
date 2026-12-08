@@ -88,11 +88,11 @@ check('控えが無いときは現在の対象を返す', sandbox.resolveCommand
 
 // ---------- 配線の静的チェック ----------
 check('通常攻撃は選択時に控えて渡す',
-  /const lockedTarget = snapshotCommandTarget\(\);\s*\n\s*queueAction\(fighter, \(\) => executeSingleAttack\(fighter, null, lockedTarget\)\)/.test(cmdSrc));
+  /const lockedTarget = snapshotCommandTarget\(\);\s*\n\s*queueAction\(fighter, \(\) => executeSingleAttack\(fighter, null, lockedTarget\)/.test(cmdSrc));
 check('弁当につめるは選択時に控えて渡す',
   /queueAction\(activeFighter, \(\) => executeCapture\(false, lockedTarget\)\)/.test(cmdSrc));
 check('とくぎは選択時に控えて渡す',
-  /queueAction\(fighter, \(\) => executeSkillAttack\(fighter, null, override \|\| undefined, lockedTarget\)\)/.test(cmdSrc));
+  /queueAction\(fighter, \(\) => executeSkillAttack\(fighter, null, override \|\| undefined, lockedTarget\)/.test(cmdSrc));
 check('魔法のフォークは選択時に控えて渡す',
   /queueAction\(fighter, \(\) => executeMagicForkAttack\(fighter, lockedTarget\)/.test(cmdSrc));
 check('保険の再挑戦は同じ相手へ投げ直す', cmdSrc.includes('await executeCapture(true, e);'));

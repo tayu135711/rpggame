@@ -535,6 +535,49 @@ function getIslandGrowthStageCount(): number {
 }
 window.getIslandGrowthStageCount = getIslandGrowthStageCount;
 
+/* ---------------------------------------------------------
+   対戦系の解放ゲート (2026/12/08 ユーザー決定)
+   部屋コード対戦・アリーナ・協力ボスは、ステージ5が解放されたら遊べる。
+   判定はここ1か所に置き、島メニュー・各専用画面・各開始処理で共通に使う。
+   お知らせ・プレゼントボックス・ご意見箱・クラウドセーブは対象外。
+--------------------------------------------------------- */
+const VERSUS_UNLOCK_STAGE_NO = 5;
+const VERSUS_LOCKED_MESSAGE = 'ステージ5が開くと遊べるよ（ステージ4をクリアしよう）';
+
+/** 対戦系(部屋コード対戦・アリーナ・協力ボス)が解放されているか。 */
+function isVersusUnlocked(): boolean {
+  const stages: any[] = (typeof STAGES !== 'undefined' && STAGES) ? STAGES : (window.STAGES || []);
+  if (!stages.length) return true; // ステージ定義が無い環境では判定できないため止めない
+  const stage5 = stages.find((s: any) => s.no === VERSUS_UNLOCK_STAGE_NO);
+  return !!stage5 && !!stage5.unlocked;
+}
+window.isVersusUnlocked = isVersusUnlocked;
+
+/** 解放されていれば true。未解放なら条件を伝えて false(開始処理の入口で使う)。 */
+function requireVersusUnlocked(): boolean {
+  if (isVersusUnlocked()) return true;
+  if (typeof window.showToast === 'function') window.showToast(VERSUS_LOCKED_MESSAGE);
+  return false;
+}
+window.requireVersusUnlocked = requireVersusUnlocked;
+window.VERSUS_LOCKED_MESSAGE = VERSUS_LOCKED_MESSAGE;
+
+/**
+ * 対戦系の解放通知を一度だけ出すための記録。
+ * 初めて記録したときだけ true を返し、呼び出し側が通知を出す。
+ * (ステージ5解放の瞬間に unlockNextStageAndSave から呼ばれる)
+ */
+function markVersusUnlockNotified(): boolean {
+  const flags: Record<string, boolean> | null =
+    (typeof storyFlags !== 'undefined' && storyFlags) ? storyFlags
+    : ((window as any).storyFlags && typeof (window as any).storyFlags === 'object' ? (window as any).storyFlags : null);
+  if (!flags) return false;
+  if (flags.versusUnlockNotified) return false;
+  flags.versusUnlockNotified = true;
+  return true;
+}
+window.markVersusUnlockNotified = markVersusUnlockNotified;
+
 /**
  * 現在の島の可動範囲(半径)を、クリア済みステージ数から動的に算出する。
  * ISLAND_RADIUSという固定値の代わりに、島の境界に関わる箇所(island-stage.ts の
@@ -2174,8 +2217,19 @@ function getStageLevelInfo(stageNo: number): { recommended: number; minLv: numbe
   const base     = CAPTURE_LEVEL_BASE_STAGE1 + CAPTURE_LEVEL_PER_STAGE * (stage - 1);
   const bossBase = base + CAPTURE_LEVEL_BOSS_BONUS;
   const displayRecommended = (typeof stageNo === 'number') ? STAGE_RECOMMENDED_LV_DISPLAY[stageNo] : undefined;
+  // 2026/12/09 修正: 推奨Lvが前のメインステージより下がらないようにする
+  // (ステージ11の表示58に対しステージ12の式が56になり逆転していた)。
+  // ステージ10(証の祭壇)は進行順に入らないので除く。
+  let recommended = Math.max(1, displayRecommended ?? base);
+  if (typeof stageNo === 'number' && stageNo >= 1 && stageNo <= 17 && stageNo !== 10) {
+    for (let prev = 1; prev < stageNo; prev++) {
+      if (prev === 10) continue;
+      const prevBase = CAPTURE_LEVEL_BASE_STAGE1 + CAPTURE_LEVEL_PER_STAGE * (prev - 1);
+      recommended = Math.max(recommended, STAGE_RECOMMENDED_LV_DISPLAY[prev] ?? prevBase);
+    }
+  }
   return {
-    recommended: Math.max(1, displayRecommended ?? base),
+    recommended,
     minLv:       Math.max(1, Math.round(base * 0.85)),
     maxLv:       Math.max(1, Math.round(bossBase * 1.15)),
   };
@@ -2673,7 +2727,7 @@ const STAGE_MOB_TYPE_IDX: Record<number, number[]> = {
      ・おにぎりロード(idx40): ステージ11のボスはSTAGE_BOSS_TYPE_IDXを介さず
        spawnStage11Boss()内で直接ボス化しているため、こちらにも載っていない
 ========================================================= */
-const MONSTER_HOME_STAGE_EXTRA: Record<number, number> = { 36: 9, 37: 9, 38: 9, 40: 11, 52: 17, 53: 17, 54: 17, 55: 17, 60: 101, 65: 102, 67: 2, 68: 17, 69: 17, 70: 17, 74: 103, 76: 104 };
+const MONSTER_HOME_STAGE_EXTRA: Record<number, number> = { 36: 9, 37: 9, 38: 9, 40: 11, 52: 17, 53: 17, 54: 17, 55: 17, 60: 101, 65: 102, 66: 3, 67: 2, 68: 17, 69: 17, 70: 17, 74: 103, 76: 104 }; // 66=ムキムキマン(島の挑戦。強さはステージ3相当)
 function getMonsterHomeStage(enemyTypeIdx: number): number | null {
   if (MONSTER_HOME_STAGE_EXTRA[enemyTypeIdx] != null) return MONSTER_HOME_STAGE_EXTRA[enemyTypeIdx];
   for (const stageNo of Object.keys(STAGE_MOB_TYPE_IDX)) {
@@ -2705,9 +2759,21 @@ const STORY_ITEMS: Record<number, { id: string; name: string; desc: string }> = 
   5: { id: 'spirit-droplet',    name: '精霊の加護のしずく', desc: '修行を終えたあなたに、海の精霊がそっと分けてくれたひとしずく。' },
   6: { id: 'uni-crown-spike',   name: 'うに大王の王冠のとげ', desc: '「よくぞ このとげを くぐり抜けたな…」と唸った、うに大王の金色のとげ。' },
   7: { id: 'lava-steak-fat',    name: '溶岩ステーキ王の脂身のかけら', desc: '「この暑さの中、よく最後まで もつな……」と唸った、まだほんのり熱いままの脂身。' },
+  8: { id: 'baguette-general-medal', name: '大あくびフランスパン将軍の勲章', desc: 'あくびの合間に見せた、焼きたての香りの勲章。' },
+  9: { id: 'crab-lord-shell',   name: 'カニロードの甲羅のかけら', desc: '深海の王の甲羅から落ちた、深紅のかけら。' },
+  11: { id: 'onigiri-lord-seaweed', name: 'おにぎりロードの海苔の切れ端', desc: '塩むすびの王が巻いていた、真っ黒な海苔の切れ端。' },
+  12: { id: 'marron-rider-burr', name: 'マロンライダーのいがのかけら', desc: '栗の騎士が落としていった、とげとげのいがのかけら。' },
+  13: { id: 'dark-montblanc-cream', name: 'ダークモンブランのクリームのしずく', desc: 'ピンクの目をした闇の山の、甘くてほろ苦いクリームのしずく。' },
+  14: { id: 'keento-hime-ice',   name: 'キーンとひめの氷の結晶', desc: '冷たい姫君のドレスからこぼれた、キーンと冷える氷の結晶。' },
+  15: { id: 'koya-tofu-badge',   name: '高野豆腐将軍の紋章', desc: '出汁を吸い尽くした将軍の、ふかふかの紋章。' },
+  16: { id: 'dragon-beard-candy', name: '龍のひげ飴の精の飴の糸', desc: '龍のひげのように細く伸びる、黄金の飴の糸。' },
+  17: { id: 'kinou-ember',       name: 'のこりび菌王の残り火', desc: '最後まで燃え続けた菌王の、小さな残り火。冒険の終わりの証。' },
   // 2026/11/21 追加: イベント難破船(ステージ番号101)のボス報酬
   102: { id: 'colonel-expired-stamp', name: 'たな卸し大佐の期限切れスタンプ', desc: '「期限を見ずに、しまいこんだだけだった……」。倉庫の主が最後に手放した、赤い「期限切れ」のスタンプ。押す前に、まず期限を見よう。' },
   101: { id: 'moldy-captain-hat', name: 'カビカビ船長の三角帽', desc: '「ワシらも、食べてほしかっただけなのに……」。食べ残されて忘れられた食べ物たちの船長が、最後に残していった帽子。' },
+  103: { id: 'baguette-marshal-star', name: 'ねむたげフランスパン元帥の星', desc: '眠たい元帥の帽子についていた、焼き色の星。' },
+  104: { id: 'freezer-keeper-key', name: '冷凍庫の番人の鍵', desc: '冷凍庫の扉を守っていた番人の、霜のついた鍵。' },
+  105: { id: 'uni-king-spike-grudge', name: 'うに大王の王冠のとげ（魚のうらみ）', desc: '魚たちのうらみを背負ったうに大王の、もう一本の金色のとげ。' },
 };
 
 /* ---------------------------------------------------------
@@ -2991,7 +3057,7 @@ window.validateStageDefinitions = validateStageDefinitions;
 /** ステージ追加・調整時に、推奨Lvが前の通常ステージより下がっていないか検出する。 */
 function validateStageDifficultyCurve(): string[] {
   const issues: string[] = [];
-  const normalStages = STAGES.filter(stage => stage.no !== 10 && stage.no !== 11).sort((a, b) => a.no - b.no);
+  const normalStages = STAGES.filter(stage => stage.no !== 10).sort((a, b) => a.no - b.no);
   let previousRecommended = 0;
   for (const stage of normalStages) {
     const info = getStageLevelInfo(stage.no);

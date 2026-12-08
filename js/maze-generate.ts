@@ -4746,7 +4746,7 @@ function updateMysteryElderTrigger(): void {
               if (typeof window.updateCurrencyUI === 'function') window.updateCurrencyUI();
               if (typeof window.SFX !== 'undefined' && typeof window.SFX.chest === 'function') window.SFX.chest();
               if (typeof window.showToast === 'function') {
-                window.showToast(`🎉 大当たり！ 謎の老人から コイン +${reward} G をもらった！`);
+                window.showToast(`🎉 大当たり！ 謎の老人から コイン +${reward} をもらった！`);
               }
               if (typeof window.saveGame === 'function') window.saveGame(false);
             } else {
@@ -5209,7 +5209,7 @@ function applyPairReward(reward: any): void {
     const max = Math.max(min, reward.max || 100);
     const n = min + Math.floor(Math.random() * (max - min + 1));
     if (typeof window.coins === 'number') window.coins += n;
-    toast(`${n}G をもらった！`);
+    toast(`コイン +${n} をもらった！`);
   } else if (reward.kind === 'bait') {
     const n = reward.n || 2;
     if (typeof window.addFishingBait === 'function') window.addFishingBait(n);

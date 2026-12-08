@@ -109,9 +109,6 @@ js/models-scenery.ts|TS2532|Object is possibly 'undefined'.
 js/models-stage9-16-sculpt.ts|TS2322|Type 'number | undefined' is not assignable to type 'number'.
 js/models-stage9-16-sculpt.ts|TS2322|Type 'number | undefined' is not assignable to type 'number'.
 js/models-stage9-16-sculpt.ts|TS2322|Type 'number | undefined' is not assignable to type 'number'.
-js/online-hub.ts|TS2532|Object is possibly 'undefined'.
-js/online-hub.ts|TS2532|Object is possibly 'undefined'.
-js/online-hub.ts|TS2532|Object is possibly 'undefined'.
 js/sailing.ts|TS18048|'h' is possibly 'undefined'.
 js/sailing.ts|TS18048|'p' is possibly 'undefined'.
 js/sailing.ts|TS18048|'p' is possibly 'undefined'.

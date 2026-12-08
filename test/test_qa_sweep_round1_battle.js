@@ -320,8 +320,9 @@ console.log('\n[12] 二重実行・連打のガード');
   // 生存中のボス級を fleeBlockers に集め、fleeableEvent でないものが1体でもいれば逃走不可、の形に追随。
   // 2026/12/08 変更(逃走不可の戦闘): 判定は battleFleeBlocked(battle-ui.ts)に集約。
   // ボス・衛兵ボス・トレーナー・イベント戦・アリーナ戦で「にげる」ボタン自体を無効化する。
+  // 2026/12/09 変更(オンライン戦闘統合): 協力ボス(en.isCoopBattle)も逃走不可に加わった。
   check('にげるはボスからはできない', /\(window as any\)\.battleFleeBlocked\(\)/.test(commandsSrc)
-    && /function battleFleeBlocked\(\): boolean \{[\s\S]*?en\.isBoss \|\| en\.isGuardBoss \|\| en\.isTrainerFighter/.test(uiSrc)
+    && /function battleFleeBlocked\(\): boolean \{[\s\S]*?en\.isBoss \|\| en\.isCoopBattle \|\| en\.isGuardBoss \|\| en\.isTrainerFighter/.test(uiSrc)
     && /btnRun\.disabled = !enabled \|\| battleFleeBlocked\(\);/.test(uiSrc));
   // 2026/12/04 追加(判断バッチ): fleeResistance=1(タケオ・ミミック等)は逃走完全耐性。
   // 下限クランプ(最低4%)を適用せず成功率0にすること。通常の敵は従来どおりクランプする。

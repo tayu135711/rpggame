@@ -1200,7 +1200,7 @@ window.switchDenpaTab = function(tab: 'all' | 'party' | 'box') {
 interface CompanionBanterExchange { aName: string; aText: string; bName: string; bText: string; }
 const COMPANION_BANTER_GENERIC: Array<{ a: string; b: string }> = [
   { a: 'ねえ{B}、今日の冒険、どうだった？', b: 'うん、いい運動になったよ。おなかも すいたけどね。' },
-  { a: '{B}の特技、かっこよかったなぁ。', b: 'えへへ。{A}こそ、いつも頼りになるよ。' },
+  { a: '{B}のとくぎ、かっこよかったなぁ。', b: 'えへへ。{A}こそ、いつも頼りになるよ。' },
   { a: 'おなかすいた……。何か食べたいな。', b: '帰ったら、みんなで おべんとうだね。' },
   { a: 'ねむい……でも、もうちょっとだけ がんばる。', b: '無理しないでね。休むのも大事だよ、{A}。' },
   { a: '{B}、あとで遊ぼうよ！', b: 'いいよ！ 何して遊ぶ？' },
@@ -1618,6 +1618,15 @@ const ISLAND_MENU_UNLOCKS = [
     typeof getIslandGrowthStageCount === 'function' && getIslandGrowthStageCount() >= 2 },
   { buttonId: 'btn-decoration-mode', sectionId: 'play', unlocked: () =>
     typeof getIslandGrowthStageCount === 'function' && getIslandGrowthStageCount() >= 1 },
+  // 2026/12/08 追加(D/F): 対戦系は最初から見せ、未解放の間は説明文で
+  // 「ステージ5が開くと遊べるよ」と伝える(押すと条件を伝える。黙って消さない)。
+  // 解放判定そのものは config.ts の isVersusUnlocked が正。
+  { buttonId: 'btn-open-pvp', sectionId: 'play', unlocked: () => true },
+  { buttonId: 'btn-open-arena', sectionId: 'play', unlocked: () => true },
+  { buttonId: 'btn-open-coop', sectionId: 'play', unlocked: () => true },
+  // おたより(お知らせ・プレゼント)は最初から使える
+  { buttonId: 'btn-open-announcements', sectionId: 'otayori', unlocked: () => true },
+  { buttonId: 'btn-open-presents', sectionId: 'otayori', unlocked: () => true },
 ] as const;
 
 function getIslandCurrentGuideText(): string {
@@ -1647,6 +1656,8 @@ function updateIslandMenuUnlocks(): void {
   });
   const guide = document.getElementById('island-menu-now-text');
   if (guide) guide.textContent = getIslandCurrentGuideText();
+  // 2026/12/08 追加(F): 対戦系ボタンの解放状態(説明文・ロック見た目)を開くたびに合わせる
+  if (typeof (window as any).refreshVersusMenuButtons === 'function') (window as any).refreshVersusMenuButtons();
   // 2026/12/05 追加: 形態(スライム型など)の解放に気づいたら知らせる(1回だけ)
   if (typeof (window as any).checkHeroFormUnlocks === 'function') (window as any).checkHeroFormUnlocks();
 }

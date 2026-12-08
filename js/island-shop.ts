@@ -130,6 +130,10 @@ window.createSkillChangeEquipItem = createSkillChangeEquipItem;
   }
   function toggleMenu() {
     const willOpen = !panel.classList.contains('open');
+    // 2026/12/08 追加(重なり不具合): 会話中は島メニューを開けない。
+    // 会話ボックスはモーダルより手前(--z-confirm)にあるため、開いた先の
+    // 入口ボタンが会話に隠れて押せなくなる。閉じる操作は常に許可する。
+    if (willOpen && typeof (window as any).isDialogueOpenNow === 'function' && (window as any).isDialogueOpenNow()) return;
     panel.classList.toggle('open', willOpen);
     toggleBtn.classList.toggle('open', willOpen);
   }

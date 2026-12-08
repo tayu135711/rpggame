@@ -393,8 +393,31 @@ if ('serviceWorker' in navigator) {
       });
       navigator.serviceWorker.addEventListener('controllerchange', () => {
         if (sessionStorage.getItem('app-update-reloaded') === '1') return;
-        sessionStorage.setItem('app-update-reloaded', '1');
-        window.location.reload();
+        // 2026/12/09 変更: プレイ中(タイトル画面でないとき)は即時リロードせず、
+        // タイトルに戻った時点で更新する。更新案内のボタンからは即時リロードできる。
+        const reloadNow = () => {
+          sessionStorage.setItem('app-update-reloaded', '1');
+          window.location.reload();
+        };
+        if (document.body.classList.contains('title-screen-active')) {
+          reloadNow();
+          return;
+        }
+        const hint = document.getElementById('app-update-hint');
+        const button = document.getElementById('btn-apply-app-update');
+        if (hint && button) {
+          hint.classList.add('show');
+          button.onclick = () => {
+            button.setAttribute('disabled', 'true');
+            reloadNow();
+          };
+        }
+        const watcher = window.setInterval(() => {
+          if (document.body.classList.contains('title-screen-active')) {
+            window.clearInterval(watcher);
+            reloadNow();
+          }
+        }, 5000);
       });
     }).catch(() => {
       // file:// で直接開いた場合などは登録できないが、ゲーム自体は起動する。

@@ -18,6 +18,24 @@ function fighterCritChance(fighter: Fighter, skill?: SkillDef | null): number {
   const mealCrit = meal && typeof meal.critBonus === 'number' ? meal.critBonus : 0;
   return Math.min(0.9, buff + own + mealCrit);
 }
+/**
+ * 2026/12/08 追加(協力戦闘統合): 敵対象をホスト解決の targetRef へ変換する。
+ * ボス='boss'、しもべ='minion番号'。対象が無いときは 'boss'。
+ */
+function coopTargetRefForEnemy(enemy: BattleEnemy | null): string {
+  if (!enemy) return 'boss';
+  if ((enemy as any).isCoopMinion) return `minion${(enemy as any).coopMinionIndex ?? 0}`;
+  return 'boss';
+}
+
+/** 協力戦闘中だけ coopIntent を作る(通常戦闘では undefined で従来どおり) */
+function coopIntentFor(action: string, targetRef: string): { action: string; targetRef: string } | undefined {
+  if (typeof window.isCoopBattle === 'function' && window.isCoopBattle()) {
+    return { action, targetRef };
+  }
+  return undefined;
+}
+
 if (btnNormalAtk) {
   btnNormalAtk.addEventListener('click', () => {
     if (!battleState || btnNormalAtk.disabled || !activeFighter) return;
@@ -27,7 +45,9 @@ if (btnNormalAtk) {
     const fighter = activeFighter;
     // 2026/12/07 仕様変更: 対象はコマンドを選んだ時点でロックしていた敵に固定する
     const lockedTarget = snapshotCommandTarget();
-    queueAction(fighter, () => executeSingleAttack(fighter, null, lockedTarget));
+    queueAction(fighter, () => executeSingleAttack(fighter, null, lockedTarget), {
+      coopIntent: coopIntentFor('attack', coopTargetRefForEnemy(lockedTarget)),
+    });
   });
 }
 
@@ -69,6 +89,11 @@ let queuedAllOutWasLocked = false;
 
 function queueAllOut(special: boolean): boolean {
   if (!battleState || !btnAllOut || btnAllOut.disabled || !activeFighter) return false;
+  // 2026/12/08 追加(協力戦闘統合): 協力では総攻撃・栄養コンボは使えない(ボタンの無効化と二重に守る)
+  if (typeof window.isCoopBattle === 'function' && window.isCoopBattle()) return false;
+  // 2026/12/08 追加(アリーナ作り直しC): アリーナでは栄養コンボ(特殊必殺技)だけ使えない。
+  // 通常の総攻撃(special=false)は使える。
+  if (special && typeof (window as any).isArenaBattle === 'function' && (window as any).isArenaBattle()) return false;
 
   // 特殊必殺技: 押した瞬間のプランを確定させる(実行までのあいだに栄養パネルを触られても変わらない)
   let planSnapshot: any = null;
@@ -405,7 +430,10 @@ if (btnDefend) {
       window.advanceBattleTutorialStep('#btn-defend');
     }
     const fighter = activeFighter;
-    queueAction(fighter, () => executeDefend(fighter), { isDefend: true });
+    queueAction(fighter, () => executeDefend(fighter), {
+      isDefend: true,
+      coopIntent: coopIntentFor('guard', 'boss'),
+    });
   });
 }
 
@@ -489,6 +517,9 @@ window.getFighterSkillInfoForPvp = getFighterSkillInfoForPvp;
  *  既存の属性とくぎを使う小さい案にした。数値は一切新しくない。)
  */
 function getFighterSecondSkillInfo(fighter: Fighter): SkillDef | null {
+  // 2026/12/08 追加(協力戦闘統合): 協力の技はスナップショットの1技だけ。
+  // 第2のとくぎを選べてしまうとホスト解決と食い違うので出さない。
+  if ((fighter as any).isCoopFighter) return null;
   if (!fighter || !fighter.typeRef || !fighter.typeRef.bodySlam) return null;
   if (!fighter.element || !window.ELEMENT_SKILLS) return null;
   return window.ELEMENT_SKILLS[fighter.element] || null;
@@ -638,7 +669,9 @@ if (btnSkillUse) {
     skillPanelSkillOverride = null;
     // 2026/12/07 仕様変更: 敵対象のとくぎは、選んだ時点でロックしていた敵に固定する
     const lockedTarget = snapshotCommandTarget();
-    queueAction(fighter, () => executeSkillAttack(fighter, null, override || undefined, lockedTarget));
+    queueAction(fighter, () => executeSkillAttack(fighter, null, override || undefined, lockedTarget), {
+      coopIntent: coopIntentFor('skill', coopTargetRefForEnemy(lockedTarget)),
+    });
   });
 }
 
@@ -679,7 +712,11 @@ function openSkillTargetSelect(fighter: Fighter, skill: SkillDef, skillOverride?
       btn.addEventListener('click', () => {
         if (itemPanel) itemPanel.style.display = 'none';
         skillPanelSkillOverride = null;
-        queueAction(fighter, () => executeSkillAttack(fighter, candidates[Number((btn as HTMLElement).dataset.skillTarget)], skillOverride || undefined));
+        const chosen = candidates[Number((btn as HTMLElement).dataset.skillTarget)];
+        queueAction(fighter, () => executeSkillAttack(fighter, chosen, skillOverride || undefined), {
+          // 2026/12/08 追加(協力戦闘統合): 味方対象は ally番号 でホストへ渡す
+          coopIntent: coopIntentFor('skill', `ally${(chosen as any)?.coopIndex ?? 0}`),
+        });
       });
     });
   }
@@ -1982,6 +2019,11 @@ function unlockNextStageAndSave(): void {
     nextStage.unlocked = true;
     // 2026/11/19 追加: EXを隠している間は、ステージ10(証の祭壇)が開いた時にステージ11も一緒に開く
     if (typeof window.reconcileFeatureFlagUnlocks === 'function') window.reconcileFeatureFlagUnlocks();
+    // 2026/12/08 追加: ステージ5が開いたら対戦系(部屋コード対戦・アリーナ・協力ボス)も
+    // 解放される。通知は一度だけ(記録はセーブ前に付けて、この後の saveGame で保存する)。
+    const versusJustUnlocked = nextStage.no === 5
+      && typeof window.markVersusUnlockNotified === 'function'
+      && window.markVersusUnlockNotified();
     // 2026/12/07 追加: 新しい海域が開いたら、島で落ち着いたタイミングに知らせる
     if (typeof (window as any).sailOnStageUnlocked === 'function') (window as any).sailOnStageUnlocked();
     setTimeout(() => {
@@ -1991,6 +2033,11 @@ function unlockNextStageAndSave(): void {
       // 取り残されていたため、実際にステージ2をクリアしてもどうぐやが解放された合図
       // (トースト・見た目のくすみ解除)が一切出ないままになっていた(ダイヤショップ・
       // 食材合成屋は定数ベースで正しく判定できていたのに、どうぐやだけ取り残されていた)。
+      // 2026/12/08 追加: 対戦系の解放通知。ステージ解放演出のあとに軽く知らせる。
+      if (versusJustUnlocked) {
+        if (typeof window.showToast === 'function') window.showToast('部屋コード対戦・みんなと対戦・協力ボスが解放されました！島のメニューから遊べるよ');
+        if (typeof (window as any).refreshVersusMenuButtons === 'function') (window as any).refreshVersusMenuButtons();
+      }
       if (nextStage.no === 3 && typeof window.isItemShopUnlocked === 'function' && window.isItemShopUnlocked()) {
         if (typeof window.showToast === 'function') window.showToast('どうぐやが 解放されました！');
         if (typeof window.refreshItemShopLockVisual === 'function') window.refreshItemShopLockVisual();
@@ -2400,6 +2447,13 @@ function isLightReviveEligible(e: BattleEnemy): boolean {
  * 捕獲された敵はここを通らない(handleEnemyDefeated は撃破専用)ので、復活対象にならない。 */
 function recordFaintedEnemy(e: BattleEnemy): void {
   if (typeof battleState === 'undefined' || !battleState) return;
+  // 2026/12/08 追加(アリーナ作り直しC): アリーナ敵は相手の復活技の対象になるため、
+  // 光復活の対象プールとは別に控える(1体につき復活は1回まで。arenaRevivedで判定)。
+  if ((e as any).isArenaBattle) {
+    if (!Array.isArray((battleState as any).arenaFaintedEnemies)) (battleState as any).arenaFaintedEnemies = [];
+    if (!(battleState as any).arenaFaintedEnemies.includes(e)) (battleState as any).arenaFaintedEnemies.push(e);
+    return;
+  }
   if (!isLightReviveEligible(e)) return;
   if (!Array.isArray(battleState.faintedEnemies)) battleState.faintedEnemies = [];
   if (!battleState.faintedEnemies.includes(e)) battleState.faintedEnemies.push(e);
@@ -2486,6 +2540,9 @@ function handleEnemyDefeated(e: BattleEnemy): void {
 
   if (typeof window.spawnVictoryParticles === 'function') window.spawnVictoryParticles();
 
+  // 2026/12/08 変更(アリーナ作り直しC): アリーナでは経験値・コインの通常報酬を出さない
+  // (報酬はアリーナ結果記録の応答で付与する。「0 のけいけんち」の表示も出さない)。
+  if (!(e as any).isArenaBattle) {
   const rareExpMult = (typeof window.getDiscountStickerExpMult === 'function')
     ? window.getDiscountStickerExpMult(e)
     : (e.isDiscountSticker
@@ -2519,6 +2576,8 @@ function handleEnemyDefeated(e: BattleEnemy): void {
     window.getAllFighters().forEach((f: Fighter) => {
       if (f.hp > 0 && typeof window.gainExp === 'function') window.gainExp(f, gainedExp);
     });
+  }
+
   }
 
   // 2026/12/06 追加(宝箱見直し Phase 3): 雑魚専用装備の戦闘ドロップ。
@@ -2585,6 +2644,8 @@ async function executeCapture(isInsuranceRetry: boolean = false, lockedTarget: B
   // 2026/12/07 仕様変更: コマンド選択時に控えた対象へ投げる(倒れていたら次の生存敵へ)
   const e = (typeof resolveCommandTarget === 'function' ? resolveCommandTarget(lockedTarget) : ((typeof window.currentEnemy === 'function') ? window.currentEnemy() : null));
   if (!e) return;
+  // 2026/12/08 追加(アリーナ作り直しC): アリーナの相手は捕獲できない(UIを経由しない呼び出しからも守る)
+  if ((e as any).isArenaBattle) return;
   // ステージ1のボスは最初のクリアでは捕獲不可。UIを経由しない呼び出しからも守る。
   if (e.type && (e.type.uncatchable || (currentStageNo === 1 && e.isBoss))) return;
   // 2026/12/04 追加(eb): 光で復活した敵はつかまえられない(分身・召喚と同じ扱い)。
@@ -3103,6 +3164,8 @@ async function performMpPotionHeal(target: Fighter, actor: Fighter | null = null
 if (btnItem) {
   btnItem.addEventListener('click', () => {
     if (!battleState || btnItem.disabled || !activeFighter) return;
+    // 2026/12/08 追加(アリーナ作り直しC): アリーナではアイテムを使えない(ボタンの無効化と二重に守る)
+    if (typeof (window as any).isArenaBattle === 'function' && (window as any).isArenaBattle()) return;
     if (typeof window.advanceBattleTutorialStep === 'function') {
       window.advanceBattleTutorialStep('#btn-item');
     }
@@ -3162,7 +3225,7 @@ if (btnRun) {
     if (fleeBlocked) {
       const isArena = !!(battleState && Array.isArray(battleState.enemies)
         && battleState.enemies.some((en: any) => en && en.isArenaBattle && en.hp > 0));
-      log(isArena ? 'アリーナ戦からは にげられない！' : 'この戦闘からは にげられない！');
+      log(isArena ? 'みんなと対戦からは にげられない！' : 'この戦闘からは にげられない！');
 
       await wait(1000);
       if (!battleState) return;

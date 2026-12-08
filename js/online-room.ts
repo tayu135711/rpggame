@@ -2,6 +2,8 @@
 const PVP_VERSION = 2;
 const PVP_TIMEOUT_MS = 60_000;
 const PVP_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+// H-1: 部屋コードは6文字で発行する(文字集合は現行のまま)。参加受付は4〜6文字。
+const PVP_CODE_LENGTH = 6;
 
 /**
  * 受信した相手チーム情報の上限 (2026/12/05 追加: 対戦監査の不正対策)。
@@ -240,6 +242,7 @@ function pvpExitBattleStage(): void {
 function pvpReset(): void {
   pvpExitBattleStage();
   pvpFinished = false;
+  pvpStopPing();
   pvpClearTimeout();
   pvpStopTimerHud();
   pvpRemoteNonce = null;
@@ -312,9 +315,28 @@ function pvpRandomNonce(): number {
 }
 
 function pvpGenerateRoomCode(): string {
-  const random = new Uint8Array(6);
+  const random = new Uint8Array(PVP_CODE_LENGTH);
   crypto.getRandomValues(random);
   return Array.from(random, (value) => PVP_CODE_ALPHABET[value % PVP_CODE_ALPHABET.length]).join('');
+}
+
+/**
+ * H-2: 手入力の部屋コード検証。大文字化してから、文字種(生成集合)と
+ * 長さ(4〜6)を見る。不正なら理由を返し、送信前に表示する。
+ * 協力側の coopValidateRoomCode と同じ作法・同じ理由文に揃える
+ * (文字集合だけPvP現行の32文字を使う)。
+ */
+function pvpValidateRoomCode(raw: string): { ok: boolean; code: string; reason: string } {
+  const code = String(raw || '').trim().toUpperCase();
+  if (code.length < 4 || code.length > 6) {
+    return { ok: false, code, reason: '部屋コードは4〜6文字で入力してください' };
+  }
+  for (const ch of code) {
+    if (!PVP_CODE_ALPHABET.includes(ch)) {
+      return { ok: false, code, reason: `「${ch}」は部屋コードに使えない文字です` };
+    }
+  }
+  return { ok: true, code, reason: '' };
 }
 
 function pvpWebSocketUrl(code: string): string {
@@ -635,6 +657,24 @@ function pvpReadRemoteTeam(value: unknown): PvpTeam {
     throw new Error('相手のパーティにHPが残っているキャラクターがいません。');
   }
   return { name: value.name, fighters };
+}
+
+// H-8: WSテキストping。サーバーのpingフレームはCloudflare経由で届かず
+// ロビー待機で無通信切断されるため、接続中は25秒ごとに {"type":"ping"} を
+// 送る(サーバーは中継せず消費し、無受信180秒でゾンビとして閉じる)。
+const PVP_PING_INTERVAL_MS = 25000;
+let pvpPingTimer: number | null = null;
+
+function pvpStartPing(socket: WebSocket): void {
+  pvpStopPing();
+  pvpPingTimer = window.setInterval(() => {
+    if (pvpSocket !== socket || socket.readyState !== WebSocket.OPEN) { pvpStopPing(); return; }
+    try { socket.send(JSON.stringify({ type: 'ping' })); } catch (err) { pvpStopPing(); }
+  }, PVP_PING_INTERVAL_MS);
+}
+
+function pvpStopPing(): void {
+  if (pvpPingTimer !== null) { window.clearInterval(pvpPingTimer); pvpPingTimer = null; }
 }
 
 function pvpSend(message: object): void {
@@ -1681,6 +1721,7 @@ function pvpFinish(message: string, outcome?: PvpOutcome): void {
       pvpResult.hidden = false;
     }
   }
+  pvpStopPing();
   if (pvpSocket && pvpSocket.readyState < WebSocket.CLOSING) pvpSocket.close();
 }
 
@@ -1714,15 +1755,24 @@ function pvpHandleMessage(data: string): void {
     else pvpAbort('相手が退出しました。部屋に入り直してください。');
     return;
   }
+  if (data === 'rejected') {
+    // サーバーの入室拒否。理由の区別(コード不正/満員)は close コード側で出す
+    pvpSetStatus('部屋に入れませんでした。コードを確認してください。');
+    return;
+  }
 
   let message: unknown;
   try {
     message = JSON.parse(data);
   } catch {
-    throw new Error('相手から読み取れないメッセージが届きました。');
+    // H-9: start/left/rejected 以外の非JSONテキストは無視する
+    // (将来のサーバー通知で対戦を落とさない)
+    return;
   }
   if (!pvpIsRecord(message) || typeof message.t !== 'string') {
-    throw new Error('相手のメッセージ形式が正しくありません。');
+    // H-9: type フィールドのサーバー通知やレコードでないものは無視する。
+    // 既知の種類(hello/party/cmd/bg)の中身不正は従来どおり中断する。
+    return;
   }
 
   if (message.t === 'hello') {
@@ -1776,10 +1826,22 @@ function pvpHandleMessage(data: string): void {
     pvpReceiveBackground(message.stage);
     return;
   }
-  throw new Error('相手から未対応のメッセージが届きました。');
+  // H-9: 未知の種類は無視する(将来の拡張で対戦を落とさない)
 }
 
-function pvpConnect(code: string): void {
+function pvpConnect(rawCode: string): void {
+  // H-6: どの経路から呼ばれても文字集合・長さの検証を通す(入力欄側の検証と二重に効かせる)
+  const validation = pvpValidateRoomCode(rawCode);
+  if (!validation.ok) {
+    pvpSetStatus(validation.reason);
+    return;
+  }
+  const code = validation.code;
+  if (!pvpRequireVersus()) {
+    const msg = (window as any).VERSUS_LOCKED_MESSAGE;
+    pvpSetStatus(typeof msg === 'string' && msg ? msg : 'ステージ5が開くと遊べるよ（ステージ4をクリアしよう）');
+    return;
+  }
   // 2026/12/03 修正(R3-2): 接続中に「部屋を作る/入る」をもう一度押すと、以前は
   // 何も言わずに return していた(入れたのか押せていないのか分からない)。状態を出す。
   if (pvpSocket) { pvpSetStatus('すでに部屋に入っています。'); return; }
@@ -1803,6 +1865,7 @@ function pvpConnect(code: string): void {
   pvpArmTimeout('サーバーに接続しています…', () => pvpAbort('接続がタイムアウトしました。'));
 
   socket.addEventListener('open', () => {
+    pvpStartPing(socket);
     pvpArmTimeout('相手が入室するのを待っています…', () => pvpAbort('相手が見つかりませんでした。'));
   });
   socket.addEventListener('message', (event) => {
@@ -1816,6 +1879,7 @@ function pvpConnect(code: string): void {
     pvpSetStatus('接続エラーです。接続先とネットワークを確認してください。');
   });
   socket.addEventListener('close', (event) => {
+    pvpStopPing();
     pvpClearTimeout();
     if (pvpSocket === socket) pvpSocket = null;
     else return;
@@ -1833,10 +1897,11 @@ function pvpConnect(code: string): void {
   });
 }
 
-/** 部屋コードをクリップボードへコピーする (入力欄にあるコードが対象) */
+/** 部屋コードをクリップボードへコピーする (入力欄にある4〜6文字が対象) */
 async function pvpCopyRoomCode(): Promise<void> {
-  const code = pvpCodeInput?.value.trim().toUpperCase() || '';
-  if (!/^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4,6}$/.test(code)) {
+  const validation = pvpValidateRoomCode(pvpCodeInput?.value || '');
+  const code = validation.code;
+  if (!validation.ok) {
     pvpSetStatus('コピーできる部屋コードがありません。部屋を作るか、コードを入力してください。');
     return;
   }
@@ -1856,17 +1921,27 @@ async function pvpCopyRoomCode(): Promise<void> {
 }
 
 function pvpJoinFromInput(): void {
-  const code = pvpCodeInput?.value.trim().toUpperCase() || '';
-  if (!/^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4,6}$/.test(code)) {
-    pvpSetStatus('部屋コードは英大文字と数字の6文字で入力してください。');
+  // H-2: 送信前に大文字化・文字種・長さ(4〜6)を検証し、不正なら理由を表示する
+  const validation = pvpValidateRoomCode(pvpCodeInput?.value || '');
+  if (!validation.ok) {
+    pvpSetStatus(validation.reason);
     return;
   }
-  if (pvpCodeInput) pvpCodeInput.value = code;
-  pvpConnect(code);
+  if (pvpCodeInput) pvpCodeInput.value = validation.code;
+  pvpConnect(validation.code);
+}
+
+/** ステージ5ゲート(部屋コード対戦)。未解放なら条件を伝えて false。 */
+function pvpRequireVersus(): boolean {
+  if (typeof (window as any).requireVersusUnlocked === 'function') return (window as any).requireVersusUnlocked();
+  return true;
 }
 
 function pvpOpen(): void {
   if (!pvpOverlay) return;
+  // 2026/12/08 追加(重なり不具合): 会話中は部屋コード対戦を開かない
+  if (typeof (window as any).isDialogueOpenNow === 'function' && (window as any).isDialogueOpenNow()) return;
+  if (!pvpRequireVersus()) return;
   pvpReset();
   pvpSetStatus('部屋を作るか、友だちのコードを入力してください。');
   pvpOverlay.hidden = false;
@@ -1892,6 +1967,7 @@ function pvpWarmBackend(): void {
 
 function pvpClose(): void {
   pvpExitBattleStage();
+  pvpStopPing();
   if (pvpSocket && pvpSocket.readyState < WebSocket.CLOSING) pvpSocket.close();
   pvpClearTimeout();
   pvpStopTimerHud();
@@ -1916,7 +1992,8 @@ function initOnlineRoom(): void {
   pvpSkillCloseButton?.addEventListener('click', () => { if (pvpSkillPanelFighter !== null) pvpCloseSkillPanel(); });
   document.getElementById('pvp-close')?.addEventListener('click', pvpClose);
   pvpCodeInput?.addEventListener('input', () => {
-    pvpCodeInput.value = pvpCodeInput.value.toUpperCase().replace(/[^ABCDEFGHJKLMNPQRSTUVWXYZ23456789]/g, '').slice(0, 6);
+    // H-2: 入力時に大文字化＋生成集合の文字だけ残す(長さは最大6文字)
+    pvpCodeInput.value = pvpCodeInput.value.toUpperCase().split('').filter((ch) => PVP_CODE_ALPHABET.includes(ch)).join('').slice(0, PVP_CODE_LENGTH);
   });
   pvpBgButton?.addEventListener('click', () => {
     if (!pvpBgPanel) return;
@@ -1929,5 +2006,14 @@ function initOnlineRoom(): void {
   });
   pvpReturnButton?.addEventListener('click', pvpClose);
 }
+
+// テスト・後続担当向けの公開(H-1/H-2 部屋コード)
+(window as any).PvpRoomCode = {
+  alphabet: PVP_CODE_ALPHABET,
+  length: PVP_CODE_LENGTH,
+  generate: pvpGenerateRoomCode,
+  validate: pvpValidateRoomCode,
+  connect: pvpConnect,
+};
 
 initOnlineRoom();

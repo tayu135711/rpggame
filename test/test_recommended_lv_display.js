@@ -41,17 +41,20 @@ check('ステージ17は87', overrides[17] === 87);
 
 console.log('--- getStageLevelInfo の組み込み ---');
 check('表示上書きを stageNo で引く', config.includes('STAGE_RECOMMENDED_LV_DISPLAY[stageNo]'));
-check('recommended は上書き優先', config.includes('recommended: Math.max(1, displayRecommended ?? base)'));
+check('recommended は上書き優先', config.includes('let recommended = Math.max(1, displayRecommended ?? base)'));
 check('minLv は式のまま', config.includes('minLv:       Math.max(1, Math.round(base * 0.85))'));
 check('maxLv は式のまま', config.includes('maxLv:       Math.max(1, Math.round(bossBase * 1.15))'));
 check('上書き表は表示関数と window 公開以外で使われていない',
-  (config.match(/STAGE_RECOMMENDED_LV_DISPLAY/g) ?? []).length === 5); // 定義・コメント内言及・参照・window公開(2回)
+  (config.match(/STAGE_RECOMMENDED_LV_DISPLAY/g) ?? []).length === 6); // 定義・コメント内言及・参照(表示+単調フロア)・window公開(2回)
+check('推奨Lvは前のメインステージを下回らない(単調フロア)', config.includes('recommended = Math.max(recommended, STAGE_RECOMMENDED_LV_DISPLAY[prev] ?? prevBase)'));
 
 console.log('--- メイン17ステージの表示値 ---');
-const expectedMain = { 1: 1, 2: 6, 3: 15, 4: 16, 5: 21, 6: 28, 7: 31, 8: 36, 9: 41, 10: 46, 11: 58, 12: 56, 13: 61, 14: 66, 15: 71, 16: 76, 17: 87 };
+const expectedMain = { 1: 1, 2: 6, 3: 15, 4: 16, 5: 21, 6: 28, 7: 31, 8: 36, 9: 41, 10: 46, 11: 58, 12: 58, 13: 61, 14: 66, 15: 71, 16: 76, 17: 87 }; // 12は単調フロアで58(11の表示58を下回らない)
 let mainOk = true;
+let floorSoFar = 0;
 for (let no = 1; no <= 17; no++) {
-  const got = overrides[no] ?? formula(no);
+  let got = overrides[no] ?? formula(no);
+  if (no !== 10) { got = Math.max(got, floorSoFar); floorSoFar = got; }
   if (got !== expectedMain[no]) { mainOk = false; console.log(`    stage${no}: got ${got}, want ${expectedMain[no]}`); }
 }
 check('メインの推奨Lvが実測合わせの値になる', mainOk);

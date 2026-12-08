@@ -240,7 +240,7 @@ check('全シーン共通で島の景色(丘・海・小道)と歩く食べ物�
   cssSrc.includes('.loading-ground') && htmlSrc.includes('class="loading-ground"')
   && htmlSrc.includes('scene-walker-cake') && htmlSrc.includes('scene-walker-berry'));
 // 2026/12/07 実機フィードバック: 絵文字は安っぽく見えるためCSS図形にする。
-const loadingHtml = htmlSrc.slice(htmlSrc.indexOf('id="boot-loading-screen"'), htmlSrc.indexOf('id="btn-fullscreen-toggle"'));
+const loadingHtml = htmlSrc.slice(htmlSrc.indexOf('id="boot-loading-screen"'), htmlSrc.indexOf('id="canvas-container"'));
 check('ロード画面(起動+遷移)に食べ物などの絵文字が無い',
   !['🍙', '🥕', '🐟', '🍓', '🍰', '📖', '🧭'].some((e) => loadingHtml.includes(e))
   && !modalSrc.includes('🧭'));

@@ -141,6 +141,9 @@ interface SaveData {
   stage12SolvedRooms?: string[];
   storyItems: string[];
   storyFlags: Record<string, boolean>;
+  // 2026/12/08 追加(H-5): プレゼントの付与済みID。クラウド同期で端末またぎの
+  // 二重付与を防ぐ。旧セーブには無いので任意項目(無ければ空として読む)。
+  claimedPresentIds?: string[];
   stamina: number;
   lastStaminaTick: number;
   pendingFoodPoisons: SerializedPendingPoison[];
@@ -526,6 +529,8 @@ function buildSaveData(): SaveData {
     storyItems: (typeof storyItems !== 'undefined') ? Array.from(storyItems) : [],
     // 2026/07/26 追加: 見た会話(ストーリー)の記録
     storyFlags: (typeof storyFlags !== 'undefined') ? storyFlags : {},
+    // 2026/12/08 追加(H-5): プレゼント付与済みID(任意項目。旧クライアントは無視する)
+    claimedPresentIds: (typeof claimedPresentIds !== 'undefined') ? Array.from(claimedPresentIds) : [],
     // 2026/07/26 追加: スタミナ
     stamina: (typeof stamina !== 'undefined') ? stamina : MAX_STAMINA,
     lastStaminaTick: (typeof lastStaminaTick !== 'undefined') ? lastStaminaTick : Date.now(),
@@ -853,6 +858,9 @@ function loadGame(showMsg: boolean = true): boolean {
   coins = 0; diamonds = 0; stageProofs = 0;
   if (typeof consumables !== 'undefined') {
     consumables = { potion: 4, revive: 2, catchInsurance: 0, mpPotion: 2, potionM: 0, potionL: 0, potionMax: 0, reviveM: 0, reviveMax: 0, expBoostBattles: 0, sweetScent: 0 };
+    // 2026/12/08 修正(H-5で発見): 実体を差し替えたら window 側の参照も合わせる。
+    // 合わせないと window.consumables を読む付与処理(プレゼント等)が古い実体へ書き込む。
+    window.consumables = consumables;
   }
   if (typeof decorationInventory !== 'undefined') {
     Object.keys(decorationInventory).forEach(k => { decorationInventory[k] = 0; });
@@ -1072,6 +1080,27 @@ function loadGame(showMsg: boolean = true): boolean {
   // --- ものがたりアイテム (2026/07/27 追加) ---
   if (typeof storyItems !== 'undefined') {
     storyItems = new Set(Array.isArray(data.storyItems) ? data.storyItems.filter((x: unknown) => typeof x === 'string') : []);
+  }
+
+  // --- プレゼント付与済みID (2026/12/08 追加 H-5) ---
+  // 旧セーブは項目なし=空。旧 localStorage の記録があれば取り込んで移行する
+  // (次のセーブでセーブ側へ永続化され、クラウド同期の対象になる)。
+  if (typeof claimedPresentIds !== 'undefined') {
+    claimedPresentIds = new Set(
+      Array.isArray((data as any).claimedPresentIds)
+        ? (data as any).claimedPresentIds.filter((x: unknown) => typeof x === 'string')
+        : [],
+    );
+    try {
+      const legacyRaw = localStorage.getItem('kuutabi_present_granted_v1');
+      if (legacyRaw) {
+        const legacy = JSON.parse(legacyRaw);
+        if (Array.isArray(legacy)) {
+          for (const id of legacy) if (typeof id === 'string') claimedPresentIds.add(id);
+        }
+      }
+    } catch (err) { /* 移行できなくても読み込み自体は続ける */ }
+    window.claimedPresentIds = claimedPresentIds;
   }
 
   // --- 見た会話の記録 (2026/07/26 追加) ---
@@ -1511,6 +1540,12 @@ function deleteSave(): void {
   try { localStorage.removeItem(SAVE_KEY); } catch (err) { /* noop */ }
   try { localStorage.removeItem(`${SAVE_KEY}_backup`); } catch (err) { /* noop */ }
   try { localStorage.removeItem(`${SAVE_KEY}_savedAt`); } catch (err) { /* noop */ }
+  // 2026/12/08 追加: クラウド側に旧セーブの控えが残ると、起動時の自動取り込みで
+  // 新しい冒険に旧記録が復活しかねないため、削除をクラウドセーブへ伝える
+  try {
+    const cs = (window as any).CloudSave;
+    if (cs && typeof cs.onLocalSaveDeleted === 'function') cs.onLocalSaveDeleted();
+  } catch (err) { /* noop */ }
 }
 
 /* ---------------------------------------------------------

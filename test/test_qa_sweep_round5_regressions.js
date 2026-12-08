@@ -95,9 +95,13 @@ check('R5-4 ボス戦の逃走判定は生存中の全敵を見る(召喚・分�
   // 2026/12/08 追随(夜間監査): fleeableEvent の衛兵ボスだけ例外で逃走できる
   // 仕様が入ったため、判定は fleeBlockers へ生存中のボス級を集めてから
   // 「例外でないボス級が1体でもいれば不可」と見る形になった。
-  battleCommandsSrc.includes('battleState.enemies.forEach((en: any) => {')
-  && battleCommandsSrc.includes('if (en && (en.isBoss || en.isGuardBoss) && en.hp > 0 && en !== e) fleeBlockers.push(en);')
-  && battleCommandsSrc.includes('fleeBlockers.some((en: any) => !en.fleeableEvent)'));
+  // 2026/12/09 追随(逃走不可の戦闘): 判定は battle-ui.ts の battleFleeBlocked に
+  // 集約された(ボタン無効化と実行時保険が同じ判定を使う)。意図は不変:
+  // 生存中の全敵を走査し、例外でないボス級が1体でも生きていれば逃走不可。
+  battleUiSrc.includes('function battleFleeBlocked(): boolean {')
+  && battleUiSrc.includes('return battleState.enemies.some((en: any) => en && en.hp > 0 && !en.fleeableEvent')
+  && battleUiSrc.includes('(en.isBoss || en.isGuardBoss')
+  && battleCommandsSrc.includes('(window as any).battleFleeBlocked()'));
 check('R5-5 敵の継続ダメージ処理は配列の複製を回す(除去で次の敵が飛ばない)',
   battleUiSrc.includes('battleState.enemies.slice().forEach((e: BattleEnemy) => {'));
 check('R5-6 戦闘実習の開始条件は完了フラグ(seenTakeoBattlePractice)で判定される',

@@ -222,6 +222,9 @@ async function waitFor(label, fn, timeoutMs = 15000) {
   check('メンテナンス画面が出る', !!overlay && overlay.textContent.includes('テストメンテナンス中です'));
   window.CloudSave.showMaintenance('二重表示テスト');
   check('メンテナンス画面は二重に出ない', document.querySelectorAll('#cloud-maintenance-overlay').length === 1);
+  check('自動確認の案内が出る', !!overlay && overlay.textContent.includes('自動で確認'));
+  window.CloudSave.showMaintenance('更新されたお知らせです');
+  check('運営メッセージが更新される', document.getElementById('cloud-maintenance-message').textContent === '更新されたお知らせです');
   overlay.remove();
   const maintResult = await window.CloudSave.api('GET', '/api/v1/maintenance-probe', undefined, window.CloudSave.deviceId());
   check('503 maintenanceで画面が出る', maintResult.status === 503 && !!document.getElementById('cloud-maintenance-overlay'));

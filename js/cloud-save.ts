@@ -620,30 +620,79 @@ function cloudShowSetupDialog(isNewPlayer: boolean): void {
 
 // メンテナンス画面。サーバーがメンテナンス中の間、ゲームに入れないようにする。
 // 実際の停止はサーバー側（503）でも効くため、この画面は案内と操作ブロックを担う。
+let cloudMaintenanceTimer: number | null = null;
+
 function cloudShowMaintenance(message: string): void {
-  if (document.getElementById('cloud-maintenance-overlay')) return;
+  const existing = document.getElementById('cloud-maintenance-message');
+  if (existing) {
+    // 既に表示中なら、運営メッセージの更新だけ反映する
+    if (message) existing.textContent = message;
+    return;
+  }
   const overlay = document.createElement('div');
   overlay.id = 'cloud-maintenance-overlay';
-  overlay.style.cssText = 'position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:rgba(20,16,12,0.92);padding:20px;box-sizing:border-box;';
+  overlay.style.cssText = 'position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:rgba(16,20,32,0.94);padding:20px;box-sizing:border-box;';
   const card = document.createElement('div');
-  card.style.cssText = 'background:#fffdf7;color:#33261a;border-radius:14px;padding:26px 22px;max-width:420px;width:100%;text-align:center;box-shadow:0 10px 30px rgba(0,0,0,0.35);';
+  card.style.cssText = 'background:#232838;color:#f2ead8;border:2px solid #c9a86a;border-radius:16px;padding:28px 24px;max-width:440px;width:100%;text-align:center;box-shadow:0 12px 36px rgba(0,0,0,0.45);';
+  const icon = document.createElement('div');
+  icon.textContent = '🔧';
+  icon.style.cssText = 'font-size:44px;line-height:1;margin-bottom:10px;';
   const title = document.createElement('div');
   title.textContent = 'メンテナンス中';
-  title.style.cssText = 'font-size:22px;font-weight:bold;margin-bottom:12px;';
+  title.style.cssText = 'font-size:24px;font-weight:bold;margin-bottom:6px;';
+  const sub = document.createElement('div');
+  sub.textContent = 'くうたびは、ただいまお休みしています';
+  sub.style.cssText = 'font-size:14px;opacity:0.8;margin-bottom:16px;';
+  const msgBox = document.createElement('div');
+  msgBox.style.cssText = 'background:#2d3348;border-radius:10px;padding:12px 14px;margin-bottom:16px;';
+  const msgLabel = document.createElement('div');
+  msgLabel.textContent = '運営からのお知らせ';
+  msgLabel.style.cssText = 'font-size:12px;color:#c9a86a;margin-bottom:4px;';
   const text = document.createElement('p');
+  text.id = 'cloud-maintenance-message';
   text.textContent = message || 'ただいまメンテナンス中です。しばらくお待ちください。';
-  text.style.cssText = 'font-size:15px;line-height:1.7;margin:0 0 18px;';
-  const note = document.createElement('p');
-  note.textContent = 'セーブデータはそのまま残ります。メンテナンスが終わったら、再読み込みして遊んでください。';
-  note.style.cssText = 'font-size:13px;line-height:1.6;margin:0 0 18px;opacity:0.75;';
+  text.style.cssText = 'font-size:15px;line-height:1.7;margin:0;';
+  msgBox.append(msgLabel, text);
+  const reassure = document.createElement('p');
+  reassure.textContent = 'セーブデータは消えません。メンテナンスが終わると、この画面が自動でゲームに戻ります。';
+  reassure.style.cssText = 'font-size:14px;line-height:1.7;margin:0 0 14px;';
+  const status = document.createElement('p');
+  status.id = 'cloud-maintenance-status';
+  status.textContent = '終了を自動で確認しています…';
+  status.style.cssText = 'font-size:13px;opacity:0.75;margin:0 0 16px;';
   const btn = document.createElement('button');
   btn.type = 'button';
-  btn.textContent = '再読み込み';
-  btn.style.cssText = 'font-size:16px;padding:12px 28px;border:none;border-radius:10px;background:#e08a2e;color:#fff;cursor:pointer;min-height:48px;';
+  btn.textContent = '今すぐ再読み込み';
+  btn.style.cssText = 'font-size:15px;padding:12px 26px;border:none;border-radius:10px;background:#e08a2e;color:#fff;cursor:pointer;min-height:48px;';
   btn.addEventListener('click', () => window.location.reload());
-  card.append(title, text, note, btn);
+  card.append(icon, title, sub, msgBox, reassure, status, btn);
   overlay.append(card);
   document.body.append(overlay);
+  cloudStartMaintenanceWatch();
+}
+
+/** メンテナンス終了を定期確認し、終わったら自動で再読み込みする。 */
+function cloudStartMaintenanceWatch(): void {
+  if (cloudMaintenanceTimer !== null) return;
+  const check = async (): Promise<void> => {
+    try {
+      const res = await cloudApi('GET', '/api/v1/version');
+      const statusEl = document.getElementById('cloud-maintenance-status');
+      if (res.status === 200 && res.body && res.body.maintenanceEnabled === false) {
+        if (statusEl) statusEl.textContent = 'メンテナンスが終わりました。再読み込みします…';
+        try { window.location.reload(); } catch (err) { /* テスト環境など */ }
+        return;
+      }
+      if (statusEl) {
+        const now = new Date();
+        const hh = String(now.getHours()).padStart(2, '0');
+        const mm = String(now.getMinutes()).padStart(2, '0');
+        const ss = String(now.getSeconds()).padStart(2, '0');
+        statusEl.textContent = '終了を自動で確認しています…（最終確認 ' + hh + ':' + mm + ':' + ss + '）';
+      }
+    } catch (err) { /* 通信失敗時は次の確認で再試行 */ }
+  };
+  cloudMaintenanceTimer = window.setInterval(() => { void check(); }, 20000);
 }
 
 function cloudShowForceUpdate(updateMessage: string): void {

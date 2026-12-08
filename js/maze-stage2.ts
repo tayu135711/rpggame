@@ -574,7 +574,7 @@ function setupStage2Floor2(): void {
           displayName: 'もち兵隊',
           eventGroupSize: 3,
           eventStoryKey: 'defeatedStage2MochiGuard',
-          fleeableEvent: true,
+          fleeableEvent: false, // 2026/12/08 変更: イベント戦も逃走不可
           chargeEvent: true,
         });
         if (guard) {

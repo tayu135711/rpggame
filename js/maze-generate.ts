@@ -2591,7 +2591,8 @@ window.ownsEquipNamed = ownsEquipNamed;
 /**
  * 2026/12/06 追加(宝箱レア度): 再戦ボス宝箱の装備1品の解決。
  * 優先順位: 再戦表 (BOSS_REMATCH_DROP_TABLE・装備拡充タスクが定義する受け口)
- * → ボス固定ドロップ (未所持なら) → null (ランダム抽選にフォールバック)。
+ * → ボス固定ドロップ (未所持なら) → 星5再戦表 (未所持なら)
+ * → null (ランダム抽選にフォールバック)。
  * 試練 (EX) の特技変更装備・船パーツの優先は従来どおり getBossFixedDropSpec /
  * getBossShipPartDrop 側で扱うため、ここは通常ボスの再戦だけを見る。
  */
@@ -2606,6 +2607,11 @@ function resolveBossRematchEquipSpec(chest: MazeChest): BossFixedDropSpec | null
   }
   const fixed = BOSS_FIXED_DROP_TABLE[bossName];
   if (fixed && !ownsEquipNamed(fixed.name)) return fixed;
+  // 2026/12/08 修正(夜間監査): 星5再戦表(BOSS_STAR5_DROP_TABLE)が未配線で、
+  // 名前付き星5装備に入手経路がなかった。優先順位は「固定品(未所持)→星5→ランダム」
+  // (固定品を集め切ってから星5が出る追いかけ構造にする)。
+  const star5 = getBossStar5DropSpec(chest);
+  if (star5 && !ownsEquipNamed(star5.name)) return star5;
   return null;
 }
 window.resolveBossRematchEquipSpec = resolveBossRematchEquipSpec;
@@ -3120,7 +3126,10 @@ function getBossFixedDropSpec(chest: MazeChest): BossFixedDropSpec | null {
       }
     }
   }
-  return BOSS_FIXED_DROP_TABLE[bossName] || null;
+  // 2026/12/08 修正(夜間監査): 固定ドロップを所持判定なしに返していたため、
+  // EX再戦のたびに同じ固定品が出続けていた。所持済みならランダムへ落とす。
+  const fixed = BOSS_FIXED_DROP_TABLE[bossName];
+  return (fixed && !ownsEquipNamed(fixed.name)) ? fixed : null;
 }
 window.getBossFixedDropSpec = getBossFixedDropSpec;
 window.resolveBossNameForRewardChest = resolveBossNameForRewardChest;
@@ -3288,18 +3297,9 @@ function openChest(chest: MazeChest): void {
   // 2026/12/06 追加: 金の宝箱・ボス報酬箱では、宝箱の上でお宝が光とともにせり上がる3D演出も重ねる
   if (chest.isGolden || chest.isBossReward) playGoldenChestShowcase(chest);
   if (typeof window.triggerChestOpenAnimation === 'function') window.triggerChestOpenAnimation(chest);
-  if (chest.id) {
-    const wasOpened = openedChestIds.has(chest.id);
-    openedChestIds.add(chest.id);
-    if (!wasOpened) {
-      // 2026/12/06 変更(解放条件の付け直し): 隠し宝箱はイベントステージの解放
-      // キーではなくなった(解放は相当ステージのクリア＋クリア済み保護に統一)。
-      // 以前出ていた「隠し宝箱の報酬でイベントステージが解放された」トーストは
-      // 実物と食い違うため出さない。宝箱の中身(報酬)自体は従来どおり。
-    }
-    if (typeof window.saveGame === 'function') window.saveGame(false);
-  }
-
+  // 2026/12/08 修正(夜間監査): 開封記録とセーブを中身の付与より先に行っていたため、
+  // 演出待ち(550/720ms)の間にタブを閉じると「開封済み・中身なし」になっていた。
+  // 開封記録は付与と同一のコールバック内で行い、中断時は未開封のまま残す。
   setTimeout(() => {
     const sameScene = mazeSceneGeneration === chestGeneration;
     // 金の宝箱・ボス報酬箱は、お宝が浮かぶ間も開いた宝箱を見せるため
@@ -3343,12 +3343,12 @@ function openChest(chest: MazeChest): void {
       popupEntries.push({
         type: 'coin',
         icon: '🪙',
-        name: `ゴールド +${gotCoins}`,
+        name: `コイン +${gotCoins}`,
         badgeClass: 'badge-coin',
-        subText: `所持コイン: ${window.coins} G`
+        subText: `所持コイン: ${window.coins}`
       });
       showcaseIcon = '🪙';
-      showcaseName = `ゴールド +${gotCoins}`;
+      showcaseName = `コイン +${gotCoins}`;
       showcaseIconHtml = '<span class="icon-coin"></span>';
     };
 
@@ -3607,6 +3607,9 @@ function openChest(chest: MazeChest): void {
       if (typeof window.showGoldenChestFx === 'function') window.showGoldenChestFx(showcaseIcon, showcaseName, showcaseIconHtml);
     }
     if (typeof window.updateCurrencyUI === 'function') window.updateCurrencyUI();
+    // 2026/12/08 修正(夜間監査・検証の残留リスク対応): 開封記録は中身の付与が
+    // 終わってから付ける。付与の途中で例外が出ても「開封済み・中身なし」にならない。
+    if (chest.id) openedChestIds.add(chest.id);
     if (typeof window.saveGame === 'function') window.saveGame(false);
 
     const exBossReturnPending = (window as any).exBossReturnPending === true;
@@ -3632,7 +3635,7 @@ function openChest(chest: MazeChest): void {
       if (gotCoins > 0) {
         chestDialogueLines.push({
           name: '宝箱',
-          text: `ゴールド +${gotCoins} を手に入れた！\n(所持コイン: ${window.coins} G)`
+          text: `コイン +${gotCoins} を手に入れた！\n(所持コイン: ${window.coins})`
         });
       }
       if (gotConsumableDef) {

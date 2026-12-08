@@ -129,14 +129,15 @@ const ev = (code) => window.eval(code);
     close() {}
   };
 
-  // ---- 協力: 検証器(生成集合 ABCDEFGHJKMNPQRSTUVWXYZ23456789) ----
+  // ---- 協力: 検証器(発行集合 ABCDEFGHJKMNPQRSTUVWXYZ23456789、受付は L も可) ----
   check('H-6協力: 小文字は大文字化して通る', cb._validateCode('abc234').ok === true && cb._validateCode('abc234').code === 'ABC234');
   check('H-6協力: 前後の空白は取り除かれる', cb._validateCode('  ABC234 ').ok === true);
   check('H-6協力: 4文字の旧コードも通る', cb._validateCode('AB23').ok === true);
-  for (const ch of ['I', 'L', 'O', '0', '1']) {
+  for (const ch of ['I', 'O', '0', '1']) {
     const r = cb._validateCode(`AB${ch}234`);
-    check(`H-6協力: 生成集合に無い「${ch}」は理由付きで拒否`, r.ok === false && r.reason.includes(`「${ch}」`), r.reason);
+    check(`H-6協力: 受付集合に無い「${ch}」は理由付きで拒否`, r.ok === false && r.reason.includes(`「${ch}」`), r.reason);
   }
+  check('H-6協力: 受付では L も通る(発行はしない)', cb._validateCode('ABL234').ok === true);
   check('H-6協力: 記号は拒否', cb._validateCode('AB-234').ok === false);
   check('H-6協力: 3文字は拒否', cb._validateCode('AB2').ok === false && cb._validateCode('AB2').reason.includes('4〜6文字'));
   check('H-6協力: 7文字は拒否', cb._validateCode('ABC2345').ok === false && cb._validateCode('ABC2345').reason.includes('4〜6文字'));
@@ -160,7 +161,7 @@ const ev = (code) => window.eval(code);
   check('H-6協力: ロビー入力欄がある', !!codeInput);
   codeInput.value = 'l0o1i2';
   codeInput.dispatchEvent(new window.Event('input', { bubbles: true }));
-  check('H-6協力: 入力時に大文字化＋文字種フィルタ', codeInput.value === '2', codeInput.value);
+  check('H-6協力: 入力時に大文字化＋文字種フィルタ(Lは受付可)', codeInput.value === 'L2', codeInput.value);
   // 入力イベントを経由せず不正値を入れて参加を押しても送信前に止まる
   codeInput.value = 'ABIO23';
   [...document.querySelectorAll('.coop-entry-btn')].find((b) => b.textContent === '参加する').click();
@@ -182,7 +183,7 @@ const ev = (code) => window.eval(code);
     check(`H-6 PvP: 生成集合に無い「${ch}」は理由付きで拒否`, r.ok === false && r.reason.includes(`「${ch}」`), r.reason);
   }
   check('H-6 PvP: 7文字は拒否', PRC.validate('ABC2345').ok === false);
-  check('H-6: 協力とPvPで文字集合が違う(Lの扱い)', cb._validateCode('ABL234').ok === false && PRC.validate('ABL234').ok === true);
+  check('H-6: 受付は協力・PvPともL可(発行集合だけ協力がLなし)', cb._validateCode('ABL234').ok === true && PRC.validate('ABL234').ok === true);
 
   // ---- PvP: 接続関数の内部検証 ----
   const pvpStatus = () => document.getElementById('pvp-room-status').textContent;

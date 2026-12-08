@@ -125,18 +125,15 @@ function requestEatFromBox(index: number): void {
   const fighter: Fighter = box[index]!;
   if (!fighter) return;
 
-  // スイートポテト/タケオ/お絵かきの「はじめての仲間」は食料ではなく、物語上の
-  // 仲間キャラクター。ボックスに入っていても「食べる」操作そのものを出さない/
-  // 直接呼ばれても拒否する。
+  // スイートポテト/タケオは食料ではなく、物語上の仲間キャラクター。
+  // ボックスに入っていても「食べる」操作そのものを出さない/直接呼ばれても拒否する。
   // (2026/09/10 修正: タケオの除外が漏れており、パーティ満員時にボックスへ避難した
   //  タケオが「たべる」ボタンから実際に食べられてしまうバグがあった)
-  // (2026/09/25 修正: 同じ理由で、お絵かきで作った「はじめての仲間」も除外漏れして
-  //  いた。プレイヤー自身が描いた一点物のキャラクターなので、食料として消費されて
-  //  はいけない)
+  // 2026/12/08 変更: お絵かき味方・AIデザイン味方はボックスにいれば食べられる
+  // (確認ダイアログに名前が出るので誤食は防げる)。
   if (fighter.isSweetPotatoAlly || fighter.typeRef?.name === 'スイートポテト'
-      || fighter.isTakeoAlly || fighter.typeRef?.name === 'タケオ'
-      || fighter.isDrawnAlly) {
-    showToast('スイートポテトや タケオ、じぶんで描いた仲間は 食べられない なかまだよ');
+      || fighter.isTakeoAlly || fighter.typeRef?.name === 'タケオ') {
+    showToast('スイートポテトや タケオは 食べられない なかまだよ');
     return;
   }
 
@@ -533,12 +530,9 @@ function performEat(index: number): void {
   // 2026/09/10 修正: requestEatFromBox側のガードと同じ理由(タケオの除外漏れ)。
   // performEatは直接呼ばれる経路(isEatConfirmSkippedToday時など)もあるため、
   // ここでも二重チェックしておく。
-  // 2026/09/28 修正: requestEatFromBox側にだけ入っていたお絵かきの仲間(isDrawnAlly)の除外が
-  // こちらに無かったので揃えた(直接呼ばれる経路の二重チェックの意味がなかった)。
   if (fighter.isSweetPotatoAlly || fighter.typeRef?.name === 'スイートポテト'
-      || fighter.isTakeoAlly || fighter.typeRef?.name === 'タケオ'
-      || fighter.isDrawnAlly) {
-    showToast('スイートポテトや タケオ、じぶんで描いた仲間は 食べられない なかまだよ');
+      || fighter.isTakeoAlly || fighter.typeRef?.name === 'タケオ') {
+    showToast('スイートポテトや タケオは 食べられない なかまだよ');
     return;
   }
 
@@ -2007,7 +2001,9 @@ function getEmergencyFoodLastAt(): number {
 function isEmergencyFoodAvailableToday(): boolean {
   const lastAt = getEmergencyFoodLastAt();
   const cooldown = (typeof EMERGENCY_FOOD_COOLDOWN_MS === 'number') ? EMERGENCY_FOOD_COOLDOWN_MS : HOUR_MS;
-  return (Date.now() - lastAt) >= cooldown;
+  // 2026/12/08 修正(監視監査): 時計を戻すと待ち時間が名目上限を超えて延びるため、
+  // 未来のlastAtは現在時刻として扱い、待ち時間をクールダウン以内に収める。
+  return (Date.now() - Math.min(lastAt, Date.now())) >= cooldown;
 }
 
 /**
@@ -2018,9 +2014,7 @@ function hasEdibleMonsterInBox(): boolean {
   if (typeof box === 'undefined' || !Array.isArray(box) || box.length === 0) return false;
   return box.some((f: Fighter) => {
     if (!f) return false;
-    // 2026/09/28 修正: お絵かきの仲間(isDrawnAlly)だけがボックスにいる時に「食べられる子がいる」と
-    // 誤判定され、非常食が出ない/「ボックスから食べよう」と案内されて詰む不具合を防ぐ。
-    if (f.isSweetPotatoAlly || f.isTakeoAlly || f.isDrawnAlly) return false;
+    if (f.isSweetPotatoAlly || f.isTakeoAlly) return false;
     const name = f.typeName || f.name || (f.typeRef && f.typeRef.name);
     return name !== 'スイートポテト' && name !== 'タケオ';
   });
@@ -2064,7 +2058,7 @@ function getStomachDepletedHelpMessage(): string {
   // 5. 非常食のクールダウン待ち時間
   const lastAt = getEmergencyFoodLastAt();
   const cooldown = (typeof EMERGENCY_FOOD_COOLDOWN_MS === 'number') ? EMERGENCY_FOOD_COOLDOWN_MS : HOUR_MS;
-  const remainMs = Math.max(0, cooldown - (Date.now() - lastAt));
+  const remainMs = Math.min(cooldown, Math.max(0, cooldown - (Date.now() - Math.min(lastAt, Date.now()))));
   const remainMin = Math.max(1, Math.ceil(remainMs / 60000));
 
   return `胃袋が空っぽ…スイートポテトの非常食まであと約${remainMin}分待つか、クイズでコインを集めよう！`;

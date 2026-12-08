@@ -76,7 +76,9 @@ check('宝箱が無い通常ボス戦だけ、リザルトを閉じてから島�
 check('EXボスの宝箱は汎用の島帰還タイマーを使わず、祭壇帰還だけに任せる', /exBossReturnPending/.test(read('js/maze-generate.ts')) && /\!exBossReturnPending/.test(read('js/maze-generate.ts')) && /exBossReturnPending = true/.test(read('js/maze-stage10.ts')));
 check('戦闘の終了(endBattle)で、戻りの保留を解除する', /bossReturnAfterResults = false;\n\s+\/\/ 2026\/09 追加: ボス撃破スローモーション/.test(ui));
 const story = read('js/story.ts');
-check('勝利リザルト・進化演出の表示中は、会話を始めずに待つ', /function isBattleResultUiOpen\(\)/.test(story) && /if \(isBattleResultUiOpen\(\)\) \{\n\s+setTimeout\(\(\) => showDialogue\(lines, onComplete\), 300\);/.test(story));
+// 2026/12/08 更新(夜間監査でCIチェーンへ取り込み): 待機中は dialogueStartPendingCount で
+// 「会話が控えている」状態を数える形になったため、現行の実装に合わせて確認する
+check('勝利リザルト・進化演出の表示中は、会話を始めずに待つ', /function isBattleResultUiOpen\(\)/.test(story) && /if \(isBattleResultUiOpen\(\)\) \{[\s\S]*?dialogueStartPendingCount\+\+;[\s\S]*?setTimeout\(\(\) => \{ dialogueStartPendingCount--; showDialogue\(lines, onComplete\); \}, 300\);/.test(story));
 
 /* ---- タケオ ---- */
 console.log('\n[takeo] ストーリー上いない時は参戦しない');

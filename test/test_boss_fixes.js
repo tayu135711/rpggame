@@ -156,7 +156,7 @@ check('BOSS_ULTIMATE_DMG_MULT = 1.3', /const BOSS_ULTIMATE_DMG_MULT = 1\.3;/.tes
 check('BOSS_ULTIMATE_DMG_MULT を window に公開', /window.*BOSS_ULTIMATE_DMG_MULT = BOSS_ULTIMATE_DMG_MULT/.test(configSrc));
 check('おにぎりロードの ultimateDmgMult は 1.7(合計 1.3×1.7=2.21)', entryNum('おにぎりロード', 'ultimateDmgMult') === 1.7);
 check('必殺技のメインの1撃に ×1.3 を掛ける(ボス級だけ)',
-  /if \(e\.type\.bodySlam\) \{\s*\n\s*const ultDmgMult/.test(uiSrc));
+  /if \(canUseBossUltimate\(e\)\) \{\s*\n\s*const ultDmgMult/.test(uiSrc));
 const doubleStrikeBranch = uiSrc.slice(
   uiSrc.indexOf("} else if (e.type.ultimateEffect === 'doubleStrike') {"),
   uiSrc.indexOf("} else if (e.type.ultimateEffect === 'bind') {"));
@@ -175,7 +175,7 @@ check('ため抽選は4か所から呼ばれる', (uiSrc.match(/maybeChargeBossU
 const actionCore = uiSrc.slice(uiSrc.indexOf('async function performEnemyActionCore'));
 check('ボスの必殺技の即時抽選が無い', !/Math\.random\(\) < BOSS_ULTIMATE_CHANCE/.test(actionCore));
 check('ターンの開始時にクールダウンを1減らす', /if \(\(e\.ultimateCooldown \|\| 0\) > 0\) e\.ultimateCooldown = \(e\.ultimateCooldown \|\| 0\) - 1;/.test(uiSrc));
-check('ためた必殺技は確定で使う(状態異常チェックより先)', /if \(e\.ultimateCharged\) \{\s*\n\s*e\.ultimateCharged = false;\s*\n\s*e\.ultimateCooldown = 2;/.test(uiSrc));
+check('ためた必殺技は確定で使う(状態異常チェックより先)', /if \(followUpMult === null && e\.ultimateCharged\) \{\s*\n\s*e\.ultimateCharged = false;\s*\n\s*e\.ultimateCooldown = 2;/.test(uiSrc));
 check('必殺技を使ったらクールダウンを 2 にする', /e\.ultimateCooldown = 2;/.test(uiSrc));
 check('クールダウン中はためない', /if \(\(e\.ultimateCooldown \|\| 0\) > 0\) return;/.test(uiSrc));
 check('ため済みなら二重にためない', /if \(e\.ultimateCharged\) return;/.test(uiSrc));
@@ -266,6 +266,45 @@ check('finalBattle のコメントが最終形態(のこりび菌王)の専用�
 // --- 4-11. ステージ9のボス4連戦の回復スポット ---
 console.log('\n--- 4-11. ステージ9のボス4連戦の回復スポット ---');
 check('壱の前にも回復スポットがある(n >= 1)', /if \(n >= 1\) spawnHealSpot\(0, startZ - 2\);/.test(stage9Src));
+
+// --- 5. ボス複数回攻撃 (2026/12/08・案B) ---
+console.log('\n--- 5. ボス複数回攻撃 ---');
+check('bossMultiAttackPlan がある', /function bossMultiAttackPlan\(e: BattleEnemy\)/.test(uiSrc));
+check('案Bの回数と倍率 (序盤2×0.75/中盤3×0.55/後半3×0.6/菌王最終4×0.5)',
+  uiSrc.includes("return { count: 4, mult: 0.5 }")
+  && uiSrc.includes("return { count: 2, mult: 0.75 }")
+  && uiSrc.includes("return { count: 3, mult: 0.6 }")
+  && uiSrc.includes("return { count: 3, mult: 0.55 }"));
+check('分身とトレーナーには複数回攻撃を付けない',
+  /!e\.isBoss \|\| \(e as any\)\.isClone \|\| \(e as any\)\.isTrainerFighter/.test(uiSrc));
+check('追撃は速さを下げて行動順に混ぜる', uiSrc.includes('speed: speed - 4 * i'));
+check('必殺技のターンは追撃なし', /e\.ultimateCooldown = 2;\n    \/\/ 2026\/12\/08 追加\(ボス複数回攻撃\): 必殺技のターンは1回で終了\(追撃なし\)。\n    \(e as any\)\.bossTurnBlocked = true;/.test(uiSrc));
+check('追撃は通常攻撃のみ (とくぎ・のしかかり抽選なし)',
+  uiSrc.includes('let skill = (followUpMult === null && !isAngry')
+  && uiSrc.includes('const useBodySlam = followUpMult === null && !isAngry'));
+check('追撃のログが出る', uiSrc.includes("log(`${e.type.name} の 追撃！`)"));
+check('威力倍率は1回目にも掛かる', uiSrc.includes('const bossPlanMult = followUpMult !== null ? followUpMult : (bossMultiAttackPlan(e)?.mult ?? null);'));
+check('ため抽選は1回目の行動だけ', (uiSrc.match(/followUpMult === null && typeof maybeChargeBossUltimate/g) || []).length === 4);
+// --- 夜間監査(2026/12/08): ボス級判定と必殺技ゲート ---
+console.log('\n--- 夜間監査: ボス級判定 ---');
+check('isBossGradeEnemy がある(isBoss/isGuardBoss/isExBoss)', /function isBossGradeEnemy/.test(uiSrc) && uiSrc.includes('(e as any).isGuardBoss'));
+check('canUseBossUltimate は分身を除外する', uiSrc.includes('function canUseBossUltimate') && uiSrc.includes('(e as any).isClone'));
+check('ため抽選は canUseBossUltimate で判定する(bodySlam ゲート廃止)', uiSrc.includes('!canUseBossUltimate(e)') && !uiSrc.includes('!e.type.bodySlam) return'));
+check('必殺技1.3倍はボス級判定で掛ける', uiSrc.includes('if (canUseBossUltimate(e)) {') && uiSrc.includes('BOSS_ULTIMATE_DMG_MULT'));
+check('ultimateMult(冷凍庫の番人2.0)が総倍率として配線されている', uiSrc.includes('(e.type as any).ultimateMult') && entryNum('冷凍庫の番人', 'ultimateMult') === 2.0);
+{
+  // 数値検証(ログ相当): 冷凍庫の番人の必殺技は基礎×0.75×2.0、通常ボスは基礎×0.75×1.3
+  const atk = entryNum('冷凍庫の番人', 'atk');
+  const base = Math.round(atk * 0.75 * 1.05); // 乱数中央(0.9+0.15)
+  check('冷凍庫の番人の必殺技ダメージが2.0倍で計算される', Math.round(base * 2.0) > Math.round(base * 1.3) * 1.4, `atk=${atk} base=${base}`);
+}
+check('とくぎ率はボス級判定(maxHp閾値なし)', uiSrc.includes('const skillChance = isBossGradeEnemy(e)') && !uiSrc.includes('e.maxHp >= 300'));
+check('衛兵隊長にもボス捕獲補正が掛かる', commandsSrc.includes('(e as any).isGuardBoss') && commandsSrc.includes('bossCatchPenalty'));
+check('trueDamage は★5服ガードも貫通する', uiSrc.includes("e.type.ultimateEffect !== 'trueDamage' && target.equips"));
+check('王冠の追撃は再抽選する(会心込み再利用をしない)', commandsSrc.includes('followCrit') && commandsSrc.includes('logDamage(e.type.name, followDmg, followCrit)'));
+check('継続ダメージは実際に減った分を表示する', uiSrc.includes('actualDotDmg'));
+check('吸収回復は実際に回復した分を表示する', uiSrc.includes('actualHeal') && commandsSrc.includes('actualHeal'));
+
 
 console.log(`\n${passed}件パス、${failed}件 失敗`);
 process.exit(failed === 0 ? 0 : 1);

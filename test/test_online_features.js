@@ -51,21 +51,24 @@ window.PVP_WS_BASE_URL = 'wss://kuutabi-backend.onrender.com';
 // モックバックエンド
 const calls = [];
 const claimedPresents = new Set();
+let arenaEligible = true;
+let arenaResult409 = false;
+let arenaParty400 = false;
 window.fetch = async (url, opts = {}) => {
   const method = opts.method || 'GET';
   const u = String(url);
   calls.push(`${method} ${u}`);
   const json = (status, body) => ({ status, ok: status < 300, json: async () => body, text: async () => JSON.stringify(body) });
-  if (u.endsWith('/api/v1/arena/me')) return json(200, { eligible: true, partyRegistered: false, wins: 2, losses: 1 });
+  if (u.endsWith('/api/v1/arena/me')) return json(200, { eligible: arenaEligible, partyRegistered: false, wins: 2, losses: 1 });
   if (u.endsWith('/api/v1/announcements')) return json(200, { announcements: [{ id: 1, title: 'テストお知らせ', body: '本文です', publishedAt: '2026-12-08T00:00:00Z', expiresAt: null }] });
   if (u.endsWith('/api/v1/presents')) return json(200, { presents: [{ id: 'p1', title: 'テストプレゼント', expiresAt: '2027-01-01T00:00:00Z', claimed: claimedPresents.has('p1') }] });
-  if (u.includes('/api/v1/presents/p1/claim')) { claimedPresents.add('p1'); return json(200, { title: 'テストプレゼント', payloadJson: JSON.stringify({ coins: 77, items: [] }) }); }
-  if (u.endsWith('/api/v1/arena/party')) return json(200, { registered: true });
+  if (u.includes('/api/v1/presents/p1/claim')) { const again = claimedPresents.has('p1'); claimedPresents.add('p1'); return json(200, { title: 'テストプレゼント', payloadJson: JSON.stringify({ coins: 77, items: [] }), alreadyClaimed: again }); }
+  if (u.endsWith('/api/v1/arena/party')) return arenaParty400 ? json(400, { errorCode: 'invalid_party' }) : json(200, { registered: true });
   if (u.endsWith('/api/v1/arena/opponent')) return json(200, {
     matchId: 'm-1', opponentId: 'o-1', opponentName: 'ライバル',
     partyJson: JSON.stringify([{ typeName: 'チョコドロップ', name: 'チョコ', level: 10, maxHp: 120, hp: 120, atk: 25, maxMp: 30, mp: 30, exp: 0 }]),
   });
-  if (u.endsWith('/api/v1/arena/results')) return json(200, { wins: 3, losses: 1, rewardCoins: 50 });
+  if (u.endsWith('/api/v1/arena/results')) return arenaResult409 ? json(409, { errorCode: 'already_reported' }) : json(200, { wins: 3, losses: 1, rewardCoins: 50 });
   if (u.includes('/api/v1/arena/ranking')) return json(200, { ranking: [{ playerId: 'x', displayName: 'ライバル', wins: 3, losses: 1 }] });
   if (u.endsWith('/api/v1/feedback')) return json(202, { accepted: true });
   if (u.endsWith('/api/v1/presence')) return json(200, { ok: true });
@@ -171,14 +174,48 @@ async function waitFor(label, fn, timeoutMs = 15000) {
   check('お知らせ画面を閉じられる', document.getElementById('announcements-modal').hidden === true);
 
   // プレゼントボックス専用画面を開いて受け取る
+  // 2026/12/09 修正: タイトル画面(ゲーム開始前)では、付与は保存済みセーブJSONへ
+  // 直接入る(変数へ足して saveGame すると初期状態でセーブを上書きしてしまうため)。
   window.OnlineHub.openPresents();
   await waitFor('プレゼント表示', async () => document.body.textContent.includes('テストプレゼント'));
   check('プレゼント専用画面が開く', document.getElementById('presents-modal').hidden === false);
+  window.localStorage.setItem('capture_rpg_save_v1', JSON.stringify({
+    version: 4, coins: 50, diamonds: 0, stageProofs: 0,
+    consumables: { potion: 1, revive: 0, catchInsurance: 0, mpPotion: 0 },
+    trainer: { name: 'テスト主人公' }, party: [], box: [],
+  }));
+  const savedCoins = () => JSON.parse(window.localStorage.getItem('capture_rpg_save_v1')).coins;
   const claimBtn = [...document.querySelectorAll('#presents-modal button')].find(b => b.textContent === '受け取る');
   check('プレゼント受け取りボタンがある', !!claimBtn);
   claimBtn.click();
-  await waitFor('コイン付与', async () => window.coins === 177);
-  check('プレゼントのコインが付与される', window.coins === 177, String(window.coins));
+  await waitFor('セーブへのコイン付与', async () => savedCoins() === 127);
+  check('タイトルではセーブJSONへコインが付与される', savedCoins() === 127, String(savedCoins()));
+  check('タイトルでは変数のコインを触らない', window.coins === 100, String(window.coins));
+  const savedAfterClaim = JSON.parse(window.localStorage.getItem('capture_rpg_save_v1'));
+  check('セーブに付与済みの控えが残る', Array.isArray(savedAfterClaim.presentGrantedIds) && savedAfterClaim.presentGrantedIds.includes('p1'));
+  // 受け取り直し（応答消失の救済）: ボタンが出て、二重付与されない
+  await waitFor('受け取り直しボタン', async () => [...document.querySelectorAll('button')].some(b => b.textContent === '受け取り直す'));
+  check('受け取り済みに受け取り直すボタンがある', true);
+  [...document.querySelectorAll('button')].find(b => b.textContent === '受け取り直す').click();
+  await new Promise(r => setTimeout(r, 300));
+  check('受け取り直しで二重付与されない', savedCoins() === 127, String(savedCoins()));
+
+  // セーブが無い状態の控えは、ゲーム開始時に付与される
+  window.localStorage.removeItem('capture_rpg_save_v1');
+  window.localStorage.setItem('kuutabi_present_pending_v1', JSON.stringify({ p2: { coins: 33, items: [{ id: 'potion', qty: 2 }] } }));
+  window.OnlineHub.processPendingGrants();
+  const pendingLeft = JSON.parse(window.localStorage.getItem('kuutabi_present_pending_v1') || '{}');
+  check('セーブが無い間は控えが残る', !!pendingLeft.p2);
+  check('セーブが無い間は付与されない', window.coins === 100, String(window.coins));
+  // ゲーム開始(loadGameでセーブのコイン127が変数へ入った状態)を再現する
+  document.getElementById('title-screen').style.display = 'none';
+  try { window.eval('titleScreenOpen = false;'); } catch (e) { /* テスト環境では未初期化の場合がある */ }
+  window.coins = 127;
+  // テスト環境では実セーブ処理が動かないため、保存成功として扱う(付与ロジックの検証が目的)
+  window.saveGame = () => true;
+  window.OnlineHub.processPendingGrants();
+  check('ゲーム開始時に控えが付与される', window.coins === 160, String(window.coins));
+  check('ゲーム開始時の付与でアイテムも入る', window.consumables && window.consumables.potion >= 2, JSON.stringify(window.consumables));
 
   check('受け取り後は受け取り済み表示になる', document.body.textContent.includes('受け取り済み'));
   document.querySelector('#presents-modal .online-feature-close-btn').click();
@@ -246,8 +283,8 @@ async function waitFor(label, fn, timeoutMs = 15000) {
   let islandReopened = false;
   window.openIslandOverlay = () => { islandReopened = true; };
   window.onArenaBattleVictory(capturedSeed);
-  await waitFor('勝利報酬', async () => window.coins === 227);
-  check('勝利で報酬コインが付与される', window.coins === 227, String(window.coins));
+  await waitFor('勝利報酬', async () => window.coins === 210);
+  check('勝利で報酬コインが付与される', window.coins === 210, String(window.coins));
   check('結果記録APIが呼ばれる', calls.some(c => c.includes('/arena/results')));
   await waitFor('結果パネル', async () => document.body.textContent.includes('勝利！') && document.body.textContent.includes('50コイン獲得'));
   check('結果パネルに勝敗と獲得コインが出る', document.body.textContent.includes('勝利！') && document.body.textContent.includes('50コイン獲得'));
@@ -260,6 +297,60 @@ async function waitFor(label, fn, timeoutMs = 15000) {
   [...document.querySelectorAll('#arena-modal button')].find(b => b.textContent === '島へ戻る').click();
   check('島へ戻るでアリーナ画面が閉じる', document.getElementById('arena-modal').hidden === true);
 
+  // アリーナ仕様: ランキング20件 / 409は記録済みとして戦績を取り直す / 参加不可ではボタン無効
+  // (アリーナは専用画面。入口は OnlineHub.openArena、ランキングは「ランキングを見る」)
+  window.OnlineHub.openArena();
+  await waitFor('アリーナ再表示', async () => document.getElementById('arena-modal').hidden === false
+    && [...document.querySelectorAll('#arena-modal button')].some(b => b.textContent.startsWith('ランキング')));
+  const rankBtn2 = [...document.querySelectorAll('#arena-modal button')].find(b => b.textContent === 'ランキングを見る');
+  if (rankBtn2) rankBtn2.click();
+  await waitFor('ランキング取得', async () => calls.some(c => c.includes('/arena/ranking?limit=20')));
+  check('ランキングは20件で取得する', calls.some(c => c.includes('/arena/ranking?limit=20')));
+
+  arenaResult409 = true;
+  const meCallsBefore = calls.filter(c => c.includes('/arena/me')).length;
+  const coinsBefore409 = window.coins;
+  window.eval('onlineArenaMatchId = "m-2";');
+  window.onArenaBattleVictory({});
+  await waitFor('409で戦績を取り直す', async () => calls.filter(c => c.includes('/arena/me')).length > meCallsBefore);
+  check('409では報酬を二重付与しない', window.coins === coinsBefore409, String(window.coins));
+  arenaResult409 = false;
+
+  arenaParty400 = true;
+  [...document.querySelectorAll('#arena-modal button')].find(b => b.textContent === '編成を登録する').click();
+  await waitFor('編成不正の案内', async () => document.body.textContent.includes('編成データが登録条件に合いませんでした'));
+  check('編成不正(400)の理由が表示される', document.body.textContent.includes('編成データが登録条件に合いませんでした'));
+  arenaParty400 = false;
+
+  arenaEligible = false;
+  window.OnlineHub.openArena();
+  await waitFor('参加不可表示', async () => document.body.textContent.includes('アリーナに参加できません'));
+  check('参加不可の理由が表示される', document.body.textContent.includes('アリーナに参加できません'));
+  const regBtn2 = [...document.querySelectorAll('#arena-modal button')].find(b => b.textContent === '編成を登録する');
+  const battleBtn2 = [...document.querySelectorAll('#arena-modal button')].find(b => b.textContent === '対戦相手を探す');
+  check('参加不可では登録・対戦ボタンが押せない', !!regBtn2 && regBtn2.disabled === true && !!battleBtn2 && battleBtn2.disabled === true);
+  arenaEligible = true;
+
+  // プレイ計測: テレメトリAPIが呼ばれる
+  window.CloudSave.telemetry(3, 'attempt');
+  await waitFor('テレメトリ送信', async () => calls.some(c => c.includes('/telemetry/stage')));
+  check('プレイ計測イベントが送られる', calls.some(c => c.includes('/telemetry/stage')));
+
+  // 対戦: サーバーの入室拒否メッセージで即時に理由が出る
+  window.eval('pvpHandleMessage(\'{"type":"rejected","code":1008}\')');
+  check('対戦の満員拒否が即時表示される',
+    (document.getElementById('pvp-room-status')?.textContent || '').includes('満員'));
+  window.eval('pvpHandleMessage(\'{"type":"rejected","code":1007}\')');
+  check('対戦のコード不正拒否が即時表示される',
+    (document.getElementById('pvp-room-status')?.textContent || '').includes('部屋コードが正しくありません'));
+
+  // 協力: サーバーの入室拒否でセッションが閉じて理由が出る
+  const cb0 = window.CoopBattle;
+  cb0._sessionForTest();
+  cb0._onMessage('{"type":"rejected","code":1008}');
+  check('協力の満員拒否でセッションが閉じる', cb0._hasSession() === false);
+  check('協力の満員拒否の理由が出る', document.body.textContent.includes('その部屋は満員です'));
+
   // 協力: ターン解決
   const cb = window.CoopBattle;
   const fighters = [
@@ -268,13 +359,162 @@ async function waitFor(label, fn, timeoutMs = 15000) {
   ];
   check('スナップショットに技が入る', !!fighters[0].skill && fighters[0].skill.name.length > 0);
   const state = cb._initialState('normal', fighters);
-  check('ボスHPが人数で調整される', state.bossMaxHp === 2400, String(state.bossMaxHp));
+  check('ボスHPは味方の総数で調整される(2体)', state.bossMaxHp === 2295, String(state.bossMaxHp));
   const hpBefore = state.bossHp;
   const events = cb._resolveTurn(state, { 0: { action: 'attack', target: 'boss' }, 1: { action: 'guard' } });
   check('攻撃でボスHPが減る', state.bossHp < hpBefore);
   check('イベントが生成される', events.length > 0 && events.some(e => e.text.includes('A')));
   check('ターンが進む', state.turn === 2);
   check('予告に弱点が出る', cb._telegraph(state).includes('弱点'));
+
+  // 協力: 強さの釣り合い(正面から殴るだけでは勝てず、ギミック対処で勝てる)
+  {
+    const mulberry32 = (a) => function () { a |= 0; a = a + 0x6D2B79F5 | 0; let x = Math.imul(a ^ a >>> 15, 1 | a); x = x + Math.imul(x ^ x >>> 7, 61 | x) ^ x; return ((x ^ x >>> 14) >>> 0) / 4294967296; };
+    const mkFighters = (n, tier) => {
+      const S = tier === 'strong' ? { hp: 550, atk: 105, mp: 90, healHp: 520, healAtk: 80 } : { hp: 450, atk: 80, mp: 60, healHp: 420, healAtk: 60 };
+      const defs = [
+        { name: 'F1', element: 'fire', maxHp: S.hp, atk: S.atk, skill: { name: '炎撃', role: 'attack', dmgMult: 1.2, mpCost: 6, effectElement: 'fire' } },
+        { name: 'F2', element: 'water', maxHp: S.hp, atk: S.atk, skill: { name: '水撃', role: 'attack', dmgMult: 1.2, mpCost: 6, effectElement: 'water' } },
+        { name: 'F3', element: 'nature', maxHp: S.hp, atk: S.atk, skill: { name: '森撃', role: 'attack', dmgMult: 1.2, mpCost: 6, effectElement: 'nature' } },
+        { name: 'H1', element: 'light', maxHp: S.healHp, atk: S.healAtk, skill: tier === 'strong' ? { name: '全体癒し', role: 'heal', healPct: 0.22, target: 'all', mpCost: 10, effectElement: 'light' } : { name: '癒し', role: 'heal', healPct: 0.35, target: 'single', mpCost: 8, effectElement: 'light' } },
+      ];
+      const pick = n === 4 ? [0, 1, 2, 3] : n === 3 ? [0, 1, 3] : [0, 3];
+      const one = pick.map((di, i) => { const d = defs[di]; return { owner: 'm' + (i + 1), name: d.name, typeName: d.name, element: d.element, level: 40, hp: d.maxHp, maxHp: d.maxHp, atk: d.atk, mp: S.mp, maxMp: S.mp, speed: 22 + i * 2, skill: d.skill }; });
+      if (n === 8 || n === 16) {
+        const parties = n / 4;
+        const all = [];
+        for (let p = 0; p < parties; p++) {
+          defs.forEach((d, i) => all.push({ owner: 'm' + (p + 1), name: d.name + p, typeName: d.name, element: d.element, level: 40, hp: d.maxHp, maxHp: d.maxHp, atk: d.atk, mp: S.mp, maxMp: S.mp, speed: 22 + i * 2, skill: d.skill }));
+        }
+        return all;
+      }
+      return one;
+    };
+    const cmdAware = (st) => {
+      const cmds = {};
+      const alive = st.fighters.map((f, i) => ({ f, i })).filter(x => x.f.hp > 0);
+      const lowest = alive.reduce((a, b) => b.f.hp / a.f.maxHp < b.f.hp / b.f.maxHp ? b : a, alive[0]);
+      st.fighters.forEach((f, i) => {
+        if (f.hp <= 0) return;
+        const isHealer = f.skill && f.skill.role === 'heal';
+        if (st.chargeTurns === 0) {
+          if (isHealer && lowest && lowest.f.hp < lowest.f.maxHp * 0.55 && f.mp >= (f.skill.mpCost || 0)) { cmds[i] = { action: 'skill', target: 'ally' + lowest.i }; return; }
+          if (f.hp <= st.bossAtk * 3.8 * 1.6 || f.hp < f.maxHp * 0.45) { cmds[i] = { action: 'guard' }; return; }
+        }
+        if (isHealer && lowest && lowest.f.hp < lowest.f.maxHp * 0.65 && f.mp >= (f.skill.mpCost || 0)) { cmds[i] = { action: 'skill', target: 'ally' + lowest.i }; return; }
+        if (st.focusIdx === i && f.hp < f.maxHp * 0.65) { cmds[i] = { action: 'guard' }; return; }
+        const mi = st.minions.findIndex(m => m.hp > 0);
+        if (mi >= 0) {
+          if (f.skill && f.skill.role === 'attack' && f.mp >= (f.skill.mpCost || 0)) cmds[i] = { action: 'skill', target: 'minion' + mi };
+          else cmds[i] = { action: 'attack', target: 'minion' + mi };
+          return;
+        }
+        if (f.skill && f.skill.role === 'attack' && f.mp >= (f.skill.mpCost || 0)) cmds[i] = { action: 'skill', target: 'boss' };
+        else cmds[i] = { action: 'attack', target: 'boss' };
+      });
+      return cmds;
+    };
+    const cmdHeadOn = (st) => {
+      const cmds = {};
+      st.fighters.forEach((f, i) => {
+        if (f.hp <= 0) return;
+        if (f.skill && f.skill.role === 'attack' && f.mp >= (f.skill.mpCost || 0)) cmds[i] = { action: 'skill', target: 'boss' };
+        else cmds[i] = { action: 'attack', target: 'boss' };
+      });
+      return cmds;
+    };
+    const origRandom = window.Math.random;
+    const simWins = (bossKey, n, strategy, tier) => {
+      let wins = 0;
+      for (const seed of [11, 22, 33, 44, 55]) {
+        window.Math.random = mulberry32(seed);
+        const st = cb._initialState(bossKey, mkFighters(n, tier));
+        let turns = 0;
+        while (!st.finished && turns < 80) { cb._resolveTurn(st, strategy(st)); turns++; }
+        if (st.victory) wins++;
+      }
+      return wins;
+    };
+    try {
+      check('かんたん: ギミック対処で勝てる', simWins('easy', 4, cmdAware) >= 4);
+      check('かんたん: 正面から殴るだけでは勝てない', simWins('easy', 4, cmdHeadOn) <= 1);
+      check('ふつう: ギミック対処で勝てる', simWins('normal', 4, cmdAware) >= 4);
+      check('ふつう: 正面から殴るだけでは勝てない', simWins('normal', 4, cmdHeadOn) <= 1);
+      check('ふつう: 強い編成でも正面だけでは勝てない', simWins('normal', 4, cmdHeadOn, 'strong') <= 1);
+      check('むずかしい: 強い編成のギミック対処で勝てる', simWins('hard', 4, cmdAware, 'strong') >= 4);
+      check('むずかしい: 正面から殴るだけでは勝てない', simWins('hard', 4, cmdHeadOn, 'strong') <= 1);
+      check('最強: 強い編成のギミック対処で勝てる', simWins('strongest', 4, cmdAware, 'strong') >= 4);
+      check('最強: 正面から殴るだけでは勝てない', simWins('strongest', 4, cmdHeadOn, 'strong') <= 1);
+      check('ふつう: 2体でも強い編成のギミック対処で勝てる', simWins('normal', 2, cmdAware, 'strong') >= 4);
+      check('ふつう: 2体では正面から殴るだけでは勝てない', simWins('normal', 2, cmdHeadOn) <= 1);
+      check('ふつう: 8体のギミック対処で勝てる', simWins('normal', 8, cmdAware) >= 4);
+      check('ふつう: 16体でも正面から殴るだけでは勝てない', simWins('normal', 16, cmdHeadOn) <= 1);
+      check('ふつう: 16体のギミック対処で勝てる', simWins('normal', 16, cmdAware) >= 4);
+    } finally {
+      window.Math.random = origRandom;
+    }
+  }
+
+  // 協力: ボスの個性(大技名・しもべ名・扉シールド・解放・報酬)
+  {
+    const easyState = cb._initialState('easy', fighters);
+    easyState.chargeTurns = 0;
+    check('でかプリンの大技予告はプルプル落下', cb._telegraph(easyState).includes('プルプル落下'));
+    const hardState = cb._initialState('hard', fighters);
+    check('れいぞうこの魔神の予告に扉シールドが出る', cb._telegraph(hardState).includes('扉シールド'));
+    hardState.bossHp = hardState.bossMaxHp - 500;
+    const hardEvents = cb._resolveTurn(hardState, { 0: { action: 'guard' }, 1: { action: 'guard' } });
+    check('扉シールド中は腐った食べ物で回復する', hardEvents.some(e => e.text.includes('腐った食べ物')));
+    const normalState = cb._initialState('normal', fighters);
+    normalState.turn = 6;
+    const normalEvents = cb._resolveTurn(normalState, { 0: { action: 'guard' }, 1: { action: 'guard' } });
+    check('カビ寿司職人は寿司しもべを呼ぶ', normalEvents.some(e => e.text.includes('寿司しもべを呼んだ')));
+
+    window.storyFlags = {};
+    check('むずかしい未クリアでは最強は解放されない', cb._hardCleared() === false);
+    window.storyFlags.coopClear_hard = true;
+    check('むずかしいクリアで最強が解放される', cb._hardCleared() === true);
+    window.storyFlags = {};
+    // 限定キャラの加入処理(3D生成)はテスト環境外なので、所持済みにして加入を避ける
+    window.box = [{ name: 'ちびプリン' }, { name: 'カビの王子' }];
+    const easyRewards = cb._grantRewards('easy');
+    check('かんたん初回で家具がもらえる', easyRewards.some(l => l.includes('家具「')), easyRewards.join('/'));
+    const strongestRewards = cb._grantRewards('strongest');
+    check('最強初回で専用の証がもらえる', strongestRewards.some(l => l.includes('専用の証')), strongestRewards.join('/'));
+
+    // 形式は部屋ごとに選べる(1体戦/パーティ戦)
+    cb._sessionForTest();
+    cb._onMessage('{"type":"joined","you":"m1","host":"m1","members":["m1","m2"]}');
+    const lobbyText = document.getElementById('coop-body')?.textContent || '';
+    check('ロビーで1体戦とパーティ戦を選べる', lobbyText.includes('1体戦') && lobbyText.includes('パーティ戦'));
+    check('ボスHPは4体基準で調整される', cb._initialState('normal', [...fighters, ...fighters]).bossMaxHp === 5400);
+    check('ボスHPは8体で2倍になる', cb._initialState('normal', [...fighters, ...fighters, ...fighters, ...fighters]).bossMaxHp === 10800);
+
+    // コマンド制限時間切れは「ぼうぎょ」扱い、スタンプは8種
+    const timeoutState = cb._initialState('easy', fighters);
+    const timeoutEvents = cb._resolveTurn(timeoutState, {});
+    check('コマンド未入力はぼうぎょ扱いになる', timeoutEvents.some(e => e.kind === 'guard' && e.text.includes('ぼうぎょしている')));
+    check('スタンプは決まった8種', JSON.stringify(cb._stamps) === JSON.stringify(['回復たのむ', '弱点ついて', 'ぼうぎょして', 'しもべ優先', '任せて', 'ありがとう', 'ごめん', 'がんばろう']));
+
+    // お絵かきAI説明の属性対応(合わない属性はルール判定へ)
+    check('AI属性grassは自然に対応する', window.mapDrawnAllyAiElement('grass') === 'nature');
+    check('AI属性fireは火に対応する', window.mapDrawnAllyAiElement('fire') === 'fire');
+    check('AI属性earthは対応なし(null)', window.mapDrawnAllyAiElement('earth') === null);
+    check('AI属性nullは対応なし', window.mapDrawnAllyAiElement(null) === null);
+
+    // 部屋コードの入力検証と切断理由の表示(監視監査の指摘対応)
+    const coopSrc = fs.readFileSync(path.join(__dirname, '..', 'js', 'coop-battle.ts'), 'utf8');
+    check('協力の部屋コード入力は4〜6文字の英数字だけ受ける', coopSrc.includes('/^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4,6}$/'));
+    check('協力の切断コード1007で理由を表示する', coopSrc.includes("event.code === 1007 ? '部屋コードが正しくありません。'"));
+    check('協力の部屋コード入力欄は6文字まで', coopSrc.includes('codeInput.maxLength = 6'));
+    // SEクレジットが全表示面に載っている
+    const endingSrc = fs.readFileSync(path.join(__dirname, '..', 'js', 'ending.ts'), 'utf8');
+    const indexSrc = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+    const readmeSrc = fs.readFileSync(path.join(__dirname, '..', 'README.md'), 'utf8');
+    check('スタッフロールに効果音ラボの表記がある', endingSrc.includes('効果音・声素材: 効果音ラボ'));
+    check('あそびかたに効果音ラボの表記がある', indexSrc.includes('効果音・声素材：効果音ラボ'));
+    check('READMEに効果音ラボの表記がある', readmeSrc.includes('効果音・声素材: 効果音ラボ'));
+  }
 
   // 協力: シールド
   const hardState = cb._initialState('hard', fighters);

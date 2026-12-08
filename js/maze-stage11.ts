@@ -322,7 +322,7 @@ function spawnStage11Chaser(): void {
     chasePath: [] as Array<{ r: number; c: number }>,
     chasePathTimer: 0,
     eventGroupSize: 1,
-    fleeableEvent: true,
+    fleeableEvent: false, // 2026/12/08 変更: イベント戦も逃走不可(捕まると戦闘で決着)
     displayLevel: rollDisplayLevelForStage(11, true),
   };
   enemies.push(stage11ChaseEnemy);

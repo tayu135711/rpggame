@@ -5,6 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>くうたび｜食べて、集めて、強くなる冒険RPG</title>
 <meta name="description" content="くうたび。食べて、集めて、栄養で仲間と強くなる食べもの冒険RPG。">
+<meta property="og:title" content="くうたび｜食べて、集めて、強くなる冒険RPG">
+<meta property="og:description" content="くうたび。食べて、集めて、栄養で仲間と強くなる食べもの冒険RPG。">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://tayu135711.github.io/kuutabi/">
+<meta property="og:image" content="https://tayu135711.github.io/kuutabi/icons/icon-512.png">
+<meta name="twitter:card" content="summary">
 
 <!-- ========================================================
      PWA (スマホでホーム画面に追加してアプリのように起動できるようにする)
@@ -35,7 +41,7 @@
     <div class="orientation-hint-phone" aria-hidden="true"><span></span></div>
     <div class="orientation-hint-logo" aria-hidden="true">くうたび</div>
     <strong id="orientation-hint-title">横画面で遊んでね</strong>
-    <span id="orientation-hint-desc">スマホを横向きに回してください。<br>横にすると、続きからそのまま遊べます。</span>
+    <span id="orientation-hint-desc" style="text-wrap:balance">スマホを横向きに回してください。<br>横にすると、続きからそのまま遊べます。</span>
   </div>
 </div>
 <div id="app-update-hint" role="status" aria-live="polite">
@@ -602,28 +608,51 @@
     <div class="gfx-row"><span class="gfx-label">タケオのボイス<small>会話の音声</small></span>
       <div class="gfx-seg" id="voice-enabled-seg"><button type="button" data-value="false">オフ</button><button type="button" data-value="true">オン</button></div></div>
     <label class="audio-setting-row"><span>ボイス</span><input id="voice-volume-range" type="range" min="0" max="100" step="1" value="90"><output id="voice-volume-value">90%</output></label>
+    <section class="settings-section" id="cloud-settings-section" aria-label="クラウドセーブ">
+      <h3 class="settings-heading">クラウドセーブ</h3>
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+        <p id="cloud-display-name" style="font-size:14px;color:#eee;margin:0;flex:1;min-width:140px;"></p>
+        <button class="btn" id="btn-cloud-display-name" type="button" style="background:#4a5568;">✏️ 表示名を変える</button>
+      </div>
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px;">
+        <p id="cloud-settings-status" style="font-size:12px;color:#aaa;margin:0;flex:1;min-width:140px;">状態：未設定</p>
+        <button class="btn" id="btn-cloud-sync-now" type="button" style="background:#2b6cb0;">☁️ 今すぐ同期</button>
+      </div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px;">
+        <button class="btn" id="btn-cloud-issue-code" type="button" style="flex:1;min-width:140px;background:#2f855a;">🔑 引き継ぎコード発行</button>
+        <button class="btn" id="btn-cloud-redeem" type="button" style="flex:1;min-width:140px;background:#b7791f;">📥 コードで復旧</button>
+      </div>
+      <details style="margin-top:10px;">
+        <summary style="font-size:12px;color:#aaa;cursor:pointer;">クラウドセーブについて（保存するもの・引き継ぎコード・削除）</summary>
+        <div style="font-size:12px;color:#888;line-height:1.7;margin-top:6px;">
+          <p style="margin:0 0 6px;">クラウドセーブを使うと、セーブデータをサーバーに保存して、別の端末でも続きから遊べます。</p>
+          <p style="margin:0 0 2px;color:#aaa;">保存するもの</p>
+          <ul style="margin:0 0 6px;padding-left:18px;">
+            <li>セーブデータ（ゲームの進行状況）</li>
+            <li>端末を識別するための情報（ランダムなIDのハッシュ値。元のIDはサーバーに保存しません）</li>
+            <li>不正利用を防ぐための記録（操作の種類と、IPアドレスを変換した値。90日で自動的に消えます）</li>
+          </ul>
+          <p style="margin:0 0 6px;">メールアドレスや名前などの個人情報は集めません。表示名を設定した場合のみ、その表示名を保存します。</p>
+          <p style="margin:0 0 2px;color:#aaa;">引き継ぎコードについて</p>
+          <ul style="margin:0 0 6px;padding-left:18px;">
+            <li>端末を変えたときにセーブを取り戻すための合言葉です</li>
+            <li>発行したときに1回だけ表示されます。あとから見ることはできません</li>
+            <li>なくすとセーブを取り戻す方法はありません。大切に控えてください</li>
+            <li>他の人に見せないでください。知っている人はセーブを引き継げてしまいます</li>
+          </ul>
+          <p style="margin:0;">データの削除：この画面から、クラウド上のセーブデータをいつでも削除できます。削除すると元に戻せません。端末内のセーブは消えません。</p>
+        </div>
+      </details>
+      <button class="btn" id="btn-cloud-delete" type="button" style="margin-top:10px;background:#9b2c2c;">クラウドのデータを削除</button>
+    </section>
     <section class="settings-section" aria-label="セーブデータ">
-      <h3 class="settings-heading">セーブデータの管理</h3>
+      <h3 class="settings-heading">ファイルのバックアップ</h3>
       <p style="font-size:12px;color:#aaa;margin:0 0 10px;">セーブデータをファイルに書き出して、バックアップできます。</p>
       <div style="display:flex;gap:10px;flex-wrap:wrap;">
         <button class="btn" id="btn-export-save" type="button" style="flex:1;min-width:140px;background:#2b6cb0;">📥 ファイルに保存</button>
         <button class="btn" id="btn-import-save-trigger" type="button" style="flex:1;min-width:140px;background:#b7791f;">📤 ファイルから復元</button>
         <input type="file" id="input-import-save" accept=".json,application/json" style="display:none;">
       </div>
-    </section>
-    <section class="settings-section" id="cloud-settings-section" aria-label="クラウドセーブ">
-      <h3 class="settings-heading">クラウドセーブ</h3>
-      <p id="cloud-settings-status" style="font-size:12px;color:#aaa;margin:0 0 6px;">クラウドセーブ：未設定</p>
-      <p id="cloud-display-name" style="font-size:12px;color:#aaa;margin:0 0 10px;"></p>
-      <div style="display:flex;gap:10px;flex-wrap:wrap;">
-        <button class="btn" id="btn-cloud-sync-now" type="button" style="flex:1;min-width:140px;background:#2b6cb0;">☁️ 今すぐ同期</button>
-        <button class="btn" id="btn-cloud-issue-code" type="button" style="flex:1;min-width:140px;background:#2f855a;">🔑 引き継ぎコード発行</button>
-        <button class="btn" id="btn-cloud-redeem" type="button" style="flex:1;min-width:140px;background:#b7791f;">📥 コードで復旧</button>
-        <button class="btn" id="btn-cloud-display-name" type="button" style="flex:1;min-width:140px;background:#4a5568;">✏️ 表示名を変える</button>
-      </div>
-      <p style="font-size:12px;color:#888;margin:10px 0 0;line-height:1.6;">セーブデータと表示名、接続の記録をサーバーに保存します。メールアドレスは不要です。</p>
-      <p style="font-size:12px;color:#888;margin:4px 0 0;line-height:1.6;">引き継ぎコードは、なくすと復旧できないので大切に保管してください。エラーが起きたときは、エラーの内容だけが自動で送られます。</p>
-      <button class="btn" id="btn-cloud-delete" type="button" style="margin-top:10px;background:#9b2c2c;">クラウドのデータを削除</button>
     </section>
     <button class="btn audio-settings-close" id="btn-audio-settings-close" type="button">とじる</button>
   </div>
@@ -653,6 +682,7 @@
   <div id="stage7-heat-gauge" style="display:none;"></div>
   <div id="stage6-tide-badge" style="display:none;"></div>
   <div id="decoration-talk-hint" style="display:none;">Z / Enter / Space で かざる</div>
+  <div id="dexstand-talk-hint" style="display:none;">Z / Enter / Space で しらべる</div>
 
   <!-- 通貨表示 -->
   <div id="island-currency">
@@ -1023,7 +1053,7 @@
     <div class="help-section"><strong>宝箱</strong><p>宝箱にはレア度があります。ブロンズはコイン・どうぐ・装備、銀は回復薬と多めのコイン、金は家具や装備などの景品が入っています。ボスを倒したときの金の宝箱は、初回クリアで「証」、もう一度倒すと装備がもらえます。1つの宝箱から出るのは1品だけです。</p></div>
     <div class="help-section"><strong>船で出かける</strong><p>ステージ1をクリアすると、港から船で出航できます。スティック（PCはWASD）で操船し、島に近づくと上陸できます。魚影のそばで船を止めると釣りができます。「港にもどる」でいつでも無料で帰れます。まだ見つけていない島は、船で近づいて見つけましょう。海図（メニューと航行中のボタン）で島とゲートの場所が分かります。光の柱のゲートをくぐると次の海へ進めます。閉じたゲートは、ステージを進めると開きます。船は最後に上陸した港から出航します。海図で見つけた島を選ぶと、その港へ直接移動できます。海のてき船は近づくと追いかけてきますが、全速で離れれば振り切れます。触れると戦闘になります。あらなみ海としんかい・封印海域にはでかい敵船がいて、近づくと海が荒れて主人公が気配に気づきます。沈めるとコインが多めにもらえます。島はステージを順番にクリアすると解放されます。クリアすると次の島が解放されたお知らせが出るので、船で探しに行きましょう。まだ解放されていない島には上陸できません。</p></div>
     <div class="help-section"><strong>デコモード</strong><p id="help-deco-mode-text">島メニューの「島をデコる」を押すと上空から島を見下ろします。「家具をえらぶ」で家具を選び、置く場所をクリックして、緑の輪が出たら「ここに置く」で設置します。向きは↺↻またはA/D・左右キーで変えられます。置いた家具をクリックすると移動・回転・片付けができ、「元に戻す」も使えます。「おわる」で通常視点に戻ります。</p></div>
-    <div class="help-section"><strong>クレジット</strong><p>BGM: MusMus（https://musmus.main.jp）／創作堂さくら紅葉（https://yukizakura.net/）（彼方サーバー・坂田白）／BGM: PeriTune（https://peritune.com/）。3Dキャラクター素材：Blocky Characters by Kenney (www.kenney.nl)、CC0 1.0 Universal。Three.js は MIT ライセンスです。</p></div>
+    <div class="help-section"><strong>クレジット</strong><p>BGM: MusMus（https://musmus.main.jp）／創作堂さくら紅葉（https://yukizakura.net/）（彼方サーバー・坂田白）／BGM: PeriTune（https://peritune.com/）。3Dキャラクター素材：Blocky Characters by Kenney (www.kenney.nl)、CC0 1.0 Universal。効果音・声素材：効果音ラボ（https://soundeffect-lab.info/）。効果音：Kenney（https://www.kenney.nl/）。Three.js は MIT ライセンスです。</p></div>
     <button class="btn capture" id="btn-help-close">とじる</button>
   </div>
 </div>
@@ -1065,6 +1095,7 @@
       <span>モンスターずかん</span>
       <span id="dex-progress-count">0/0 はっけん</span>
     </div>
+    <div id="dex-reward-banner"></div>
     <div id="dex-filter-bar"></div>
     <div id="dex-grid"></div>
     <button class="btn" id="btn-dex-close">とじる</button>
@@ -1072,6 +1103,23 @@
   <div id="dex-detail-box" class="modal-box tag-panel" style="display:none;">
     <div id="dex-detail-content"></div>
     <button class="btn" id="btn-dex-detail-back">← いちらんに もどる</button>
+  </div>
+</div>
+
+<!-- ========================================================
+     黄金の図鑑台 (2026/12/08 追加・全図鑑達成報酬)
+     島に飾った図鑑台を調べると開く。達成日とBGMジュークボックス。
+======================================================== -->
+<div id="dexstand-modal" class="modal-overlay">
+  <div id="dexstand-box" class="modal-box tag-panel">
+    <div class="modal-title display">📖 黄金の図鑑台</div>
+    <div id="dexstand-complete-info"></div>
+    <div class="dexstand-section-title">♪ BGMジュークボックス</div>
+    <div id="dexstand-track-list"></div>
+    <div class="dexstand-actions">
+      <button class="btn" id="btn-dexstand-stop" type="button">島の曲に戻す</button>
+      <button class="btn" id="btn-dexstand-close" type="button">とじる</button>
+    </div>
   </div>
 </div>
 

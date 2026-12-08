@@ -1127,14 +1127,44 @@ function playAllyDrawBirthReveal(fighter: Fighter, onDone: () => void): void {
   }, 2800);
 }
 
+// AI説明の属性(英語)をゲームの属性へ対応づける。合わないものは null(ルール判定を使う)
+function mapDrawnAllyAiElement(aiElement: unknown): ElementKey | null {
+  switch (aiElement) {
+    case 'fire': return 'fire';
+    case 'water': return 'water';
+    case 'grass': return 'nature';
+    case 'light': return 'light';
+    case 'dark': return 'dark';
+    default: return null;
+  }
+}
+
 // 2026/12/08 追加(フェーズ5): お絵かき味方のAI説明。絵を見て名前・技名・性格を考える。
 // 強さは従来どおりルール計算。失敗・未設定・上限時はルール方式のまま進む。
+// AI説明用に絵を小さくする(送信サイズを抑える。見た目用の絵はそのまま)
+function buildDrawnAllyAiImageDataUrl(cropped: HTMLCanvasElement): string | null {
+  try {
+    const maxSide = 256;
+    const scale = Math.min(1, maxSide / Math.max(cropped.width, cropped.height));
+    if (scale >= 1) return cropped.toDataURL('image/png');
+    const small = document.createElement('canvas');
+    small.width = Math.max(1, Math.round(cropped.width * scale));
+    small.height = Math.max(1, Math.round(cropped.height * scale));
+    const sctx = small.getContext('2d');
+    if (!sctx) return null;
+    sctx.drawImage(cropped, 0, 0, small.width, small.height);
+    return small.toDataURL('image/png');
+  } catch (err) {
+    return null;
+  }
+}
+
 async function fetchDrawnAllyAiDescription(imageDataUrl: string): Promise<any | null> {
   try {
     const cs = (window as any).CloudSave;
     if (!cs || !cs.isReady()) return null;
     const base64 = imageDataUrl.split(',')[1] || '';
-    if (!base64 || base64.length > 300000) return null;
+    if (!base64 || base64.length > 400000) return null;
     const request = cs.api('POST', '/api/v1/drawn-ally/describe', { imageBase64: base64 }, cs.deviceId());
     const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), 6000));
     const result: any = await Promise.race([request, timeout]);
@@ -1296,7 +1326,6 @@ async function finishCharacterDraw(): Promise<void> {
   const spikeCount = Math.max(0, Math.min(6, allyDrawState.strokeCount - 1));
 
   const rawName = sanitizeAllyName(nameInput ? nameInput.value.trim() : '');
-  const name = rawName ? rawName.slice(0, 10) : (ALLY_DRAW_DEFAULT_NAMES[dom.primary] || 'じぶんの相棒');
 
   // 2026/09/25 修正: 固定(ステージ1相当)だったのを、これまでにクリアしたステージ数に
   // 応じて連続的に強くなるよう変更(おえかき小屋で追加の仲間を描けるようになったため、
@@ -1316,11 +1345,6 @@ async function finishCharacterDraw(): Promise<void> {
     maxHp = Math.round(maxHp * 1.06); // 色を混ぜて描いた → 手広いバランス(HP)型
   }
 
-  const primaryColorHex = (typeof ELEMENT_COLORS !== 'undefined')
-    ? hexStrToNum(ELEMENT_COLORS[dom.primary]) : 0xcccccc;
-  const secondaryColorHex = dom.secondary
-    ? ((typeof ELEMENT_COLORS !== 'undefined') ? hexStrToNum(ELEMENT_COLORS[dom.secondary]) : 0x888888)
-    : shadeColorHex(primaryColorHex, -0.22);
 
   // 2026/09/28 追加: 描いた範囲を切り抜いて、そのまま3Dの見た目にする素材を作る。
   // ここでキャンバス(生の描画データ)から直接作れるので、dataURL化→<img>再デコードという
@@ -1341,9 +1365,30 @@ async function finishCharacterDraw(): Promise<void> {
     }
   }
 
+  // AI説明（絵の確定時に1回だけ呼ぶ。失敗・上限時はルール方式のまま進む）
+  // 名前が空欄ならAIの名前、属性はAIの判定がゲームの属性に合えばそれを使い、
+  // 合わない・返らないときは従来の色判定を使う。強さはルール計算のまま。
+  let aiPersonality = '';
+  let ai: any = null;
+  const aiImageDataUrl = cropped ? buildDrawnAllyAiImageDataUrl(cropped) : null;
+  if (aiImageDataUrl) {
+    if (typeof showToast === 'function') showToast('絵を見て考え中…');
+    ai = await fetchDrawnAllyAiDescription(aiImageDataUrl);
+  }
+  const aiPrimary = ai ? mapDrawnAllyAiElement(ai.element) : null;
+  const primary: ElementKey = aiPrimary || dom.primary;
+  const secondary: ElementKey | null = (dom.secondary && dom.secondary !== primary)
+    ? dom.secondary
+    : (dom.primary !== primary ? dom.primary : null);
+  const primaryColorHex = (typeof ELEMENT_COLORS !== 'undefined')
+    ? hexStrToNum(ELEMENT_COLORS[primary]) : 0xcccccc;
+  const secondaryColorHex = secondary
+    ? ((typeof ELEMENT_COLORS !== 'undefined') ? hexStrToNum(ELEMENT_COLORS[secondary]) : 0x888888)
+    : shadeColorHex(primaryColorHex, -0.22);
+
   const visual: DrawnAllyVisual = {
-    primaryElement: dom.primary,
-    secondaryElement: dom.secondary,
+    primaryElement: primary,
+    secondaryElement: secondary,
     primaryColor: primaryColorHex,
     secondaryColor: secondaryColorHex,
     aspect,
@@ -1356,22 +1401,16 @@ async function finishCharacterDraw(): Promise<void> {
   // 2026/10/08 変更: 最大MPはレベルで伸びる設計。レベルは下のcalcCaptureLevelと同じ値を使う
   const drawnLevel = (typeof calcCaptureLevel === 'function') ? calcCaptureLevel(null, false, clearedStageNo + 1) : 1;
   const mpMax = (typeof calcMaxMp === 'function') ? calcMaxMp(drawnLevel) : ((typeof SKILL_MP_MAX !== 'undefined') ? SKILL_MP_MAX : 30);
-  const drawnSkill = buildDrawnAllySkill(dom.primary, dom.secondary, dom.primaryShare, coverage, aspect, allyDrawState.strokeCount);
+  const drawnSkill = buildDrawnAllySkill(primary, secondary, dom.primaryShare, coverage, aspect, allyDrawState.strokeCount);
 
-  // AI説明（名前が空欄ならAIの名前、技名・説明・性格はAIのものを優先）
-  let aiPersonality = '';
-  let finalName = name;
-  if (drawnImageDataUrl) {
-    if (typeof showToast === 'function') showToast('絵を見て考え中…');
-    const ai = await fetchDrawnAllyAiDescription(drawnImageDataUrl);
-    if (ai) {
-      if (!rawName && typeof ai.name === 'string' && ai.name.trim()) {
-        finalName = sanitizeAllyName(ai.name.trim()).slice(0, 10) || finalName;
-      }
-      if (typeof ai.skillName === 'string' && ai.skillName.trim()) drawnSkill.name = ai.skillName.trim().slice(0, 24);
-      if (typeof ai.skillDesc === 'string' && ai.skillDesc.trim()) drawnSkill.desc = ai.skillDesc.trim().slice(0, 80);
-      if (typeof ai.personality === 'string') aiPersonality = ai.personality.trim().slice(0, 60);
+  let finalName = rawName ? rawName.slice(0, 10) : (ALLY_DRAW_DEFAULT_NAMES[primary] || 'じぶんの相棒');
+  if (ai) {
+    if (!rawName && typeof ai.name === 'string' && ai.name.trim()) {
+      finalName = sanitizeAllyName(ai.name.trim()).slice(0, 10) || finalName;
     }
+    if (typeof ai.skillName === 'string' && ai.skillName.trim()) drawnSkill.name = ai.skillName.trim().slice(0, 24);
+    if (typeof ai.skillDesc === 'string' && ai.skillDesc.trim()) drawnSkill.desc = ai.skillDesc.trim().slice(0, 80);
+    if (typeof ai.personality === 'string') aiPersonality = ai.personality.trim().slice(0, 60);
   }
 
   const fighter: Fighter = {
@@ -1379,11 +1418,11 @@ async function finishCharacterDraw(): Promise<void> {
     isTrainer: false,
     isDrawnAlly: true,
     color: primaryColorHex,
-    element: dom.primary,
+    element: primary,
     typeRef: {
       name: finalName,
       color: primaryColorHex,
-      element: dom.primary,
+      element: primary,
       build: () => buildDrawnAllyModel(visual),
       drawnVisual: visual,
       skillProfile: drawnSkill,

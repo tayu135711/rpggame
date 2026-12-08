@@ -1,0 +1,18 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    ignore:
+      # jsdom 31 は EventTarget のブランドチェックが厳しくなり、
+      # vm.createContext(window) を使う既存テスト群が落ちる。
+      # テスト基盤を window.eval 方式へ移すまではメジャー更新を止める。
+      - dependency-name: jsdom
+        update-types: ["version-update:semver-major"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 3

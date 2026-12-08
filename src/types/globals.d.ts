@@ -54,8 +54,7 @@ declare global {
   // NOTE (2026/08/25): enemies は maze-render.ts で実型定義済みのため削除。
 
   // H-5: プレゼント付与済みIDの集合。実体は online-hub.ts の let 宣言で、
-  // save.ts は保存・読み込みで参照する(online-hub.ts は tsconfig 未収録のためここで宣言)。
-  var claimedPresentIds: Set<string>;
+  // save.ts は保存・読み込みで参照する(online-hub.ts は tsconfig 収録済みのため実型定義を正とする)。
 
   // Save, story, freshness, and stomach APIs.
   // NOTE (2026/08/24): saveGame / loadGame / migrateSaveData は save.ts で実型定義済み。

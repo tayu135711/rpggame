@@ -359,6 +359,8 @@ console.log('\n[loot-skillgear] 入手経路: 試練 (EX) のボス報酬箱');
     STAGE_BOSS_TYPE_IDX: { 1: 1, 2: 9, 5: 17 },
     ENEMY_TYPES: enemyTypes,
     getSkillChangeEquipDef: getDefStub,
+    // 2026/12/08 追加(夜間監査): 固定品の重複付与防止で ownsEquipNamed を引く
+    ownsEquipNamed: (name) => inv.some(e => e && e.name === name),
     playerEquipInventory: inv,
     currentStageNo: stageNo,
   });

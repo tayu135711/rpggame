@@ -281,7 +281,7 @@ const ev = (code) => window.eval(code);
 
   // しもべ召喚→撃破の再生(sync一致)
   const summonState = cb._initialState('normal', fighters);
-  summonState.turn = 5; // turn%4===1 で召喚が起きるターン
+  summonState.turn = 6; // 2026/12/09 変更: 召喚は5ターン周期(turn%5===1)で、初回は6ターン目
   cb._setupDisplay(summonState, 'm2', 'm1');
   ev('battleState = { enemies: [window.__coopBoss2], targetIdx: 0, isLockedOn: false, forkUsesRemaining: 2, faintedEnemies: [] };');
   window.__coopBoss2 = cb._session().bossEnemy;

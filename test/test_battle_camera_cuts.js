@@ -209,20 +209,19 @@ check('実行: 敵も skillFocus になる', focusTest.getVariant() === 'skillFo
 check('実行: 目標が更新される', focusTest.wasUpdated());
 
 // --- 動かして確認: 敵の通常攻撃・とくぎでカメラが敵に寄る ---
-const coreCode = core
-  .replace('async function performEnemyActionCore(e: BattleEnemy): Promise<void> {', 'async function performEnemyActionCore(e) {')
-  .replace(/\(f: Fighter\)/g, '(f)')
-  .replace(/\(en: BattleEnemy\)/g, '(en)')
-  .replace(/\(x: BattleEnemy\)/g, '(x)')
-  .replace(/\(window as any\)/g, '(window)')
-  .replace(': ElementKey', '')
-  .replace('let motionUsed: string;', 'let motionUsed;')
-  .replace('const faintedPool: BattleEnemy[] =', 'const faintedPool =') // 2026/12/04(eb): 光復活の控えプールの型注釈も剥がす
-  .replace(' as string', '')
-  .replace(/ as any/g, '')
-  .replace(/ as BattleEnemy/g, '') // 2026/12/04 追随(段階4): 段階3(C-1)で入った victim のキャストも剥がす
-  .replace(/ as number/g, '') // 2026/12/07 追随: mobUltimateChance のキャストも剥がす
-  .replace(/\]\!/g, ']');
+// 2026/12/08 更新(夜間監査でCIチェーンへ取り込み): 型注釈の手剥がしは
+// 新しい注釈のたびに壊れるため、rolldown の transformSync で一括して剥がす
+const { transformSync } = require('rolldown/experimental');
+// performEnemyActionCore はボス級判定ヘルパーを呼ぶため、本体と一緒に取り出して評価する
+const bossGradeFn = extractFunction(uiSrc, 'function isBossGradeEnemy(');
+const bossUltimateFn = extractFunction(uiSrc, 'function canUseBossUltimate(');
+const chargeFn = extractFunction(uiSrc, 'function maybeChargeBossUltimate(');
+// 2026/12/09 追加(ボス複数回攻撃): performEnemyActionCore が bossMultiAttackPlan を呼ぶため一緒に取り出す
+const bossPlanFn = extractFunction(uiSrc, 'function bossMultiAttackPlan(');
+check('ボス級判定ヘルパーを取り出せる', !!bossGradeFn && !!bossUltimateFn && !!chargeFn && !!bossPlanFn);
+const coreStripped = transformSync('eval.ts', [bossGradeFn, bossUltimateFn, chargeFn, bossPlanFn, core].join('\n'));
+if (coreStripped.errors.length > 0) throw new Error('型除去に失敗: ' + coreStripped.errors.map((e) => e.message).join('\n'));
+const coreCode = coreStripped.code;
 const enemyCalls = [];
 const enemyMesh = { position: { x: 0, y: 0, z: -2.4 }, userData: { atkAnim: { start: 1000 } } };
 const allyModel = { id: 'ally-model' };
@@ -259,7 +258,7 @@ const coreWindow = {
 };
 const coreRunner = new Function(
   'window', 'findModelFor', 'wait', 'battleNow', 'log', 'logAction', 'logDamage', 'updateAllyHpList', 'updateHpBar',
-  'let battleState = null;\nlet battleCameraActionLocked = false;\nlet battleActionVariant = "default";\n' + coreCode +
+  'let battleState = null;\nlet battleCameraActionLocked = false;\nlet battleActionVariant = "default";\nconst BOSS_ULTIMATE_CHANCE = 0.18;\nconst BOSS_ULTIMATE_CHANCE_LOW_HP = 0.25;\n' + coreCode +
   '\nreturn { fn: performEnemyActionCore, setBattleState: (s) => { battleState = s; }, getLock: () => battleCameraActionLocked, getVariant: () => battleActionVariant };',
 );
 const coreTest = coreRunner(

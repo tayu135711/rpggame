@@ -262,6 +262,9 @@ ev('loadGame(false)');
 check('さらに古いセーブ: fishFoodCount 4 → アジ4匹', ev('fishStock.length') === 4 && ev('fishInventory["アジ"]') === 4);
 
 // ---- 5. 食べる: 新鮮 / もうすぐ期限(安全) / 消費期限切れ(確認+食中毒の抽選) ----
+// 2026/12/05以降、結果トーストは食事演出が閉じてから出る。ここで見るのは
+// 鮮度ごとの表示文面なので、演出は即時完了させてトーストを同期的に確認する
+ev('window.playFighterEatAnimation = (name, nutrient, opts) => { if (opts && opts.onFinish) opts.onFinish(); };');
 ev(`
   fishStock.length = 0;
   fishStock.push({ name: 'アジ', ageMs: 0, cold: false });

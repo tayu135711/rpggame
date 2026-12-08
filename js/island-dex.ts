@@ -472,7 +472,7 @@ function renderDenpaPartyTray(): string {
           ${slotsHtml}
         </div>
         ${explorationPartyLocked
-          ? '<span class="denpa-heal-locked" title="探索中は回復できません">探索中は回復不可</span>'
+          ? '<span class="denpa-heal-locked" title="出発前の全回復は島でだけ使えます。探索中は道具や食事で回復できます">全回復は島で</span>'
           : '<button class="denpa-btn-heal" onclick="quickHealParty()" title="出発前にパーティ全員のHP・MPを満タンに回復します">❤ 出発前に全回復</button>'}
       </div>
       ${bonusHtml}
@@ -482,7 +482,7 @@ function renderDenpaPartyTray(): string {
 
 window.quickHealParty = function(): void {
   if (explorationPartyLocked) {
-    showToast('探索中は回復できないよ。何かを食べるか、ボス戦前まで待とう');
+    showToast('出発前の全回復は島でだけだよ。探索中は もちものの道具や食事で回復してね');
     renderDenpaRosterView();
     return;
   }
@@ -1006,7 +1006,7 @@ function renderDenpaRosterView(): void {
 
     // 食べられる仲間判定 (テスト用 isTakeoAlly, isSweetPotatoAlly を含む)
     const canEat = !isParty && !(sel.isSweetPotatoAlly || sel.typeRef?.name === 'スイートポテト'
-      || sel.isTakeoAlly || sel.typeRef?.name === 'タケオ' || sel.isDrawnAlly);
+      || sel.isTakeoAlly || sel.typeRef?.name === 'タケオ');
 
     const equipmentAllowed = typeof canUseEquipment === 'function' ? canUseEquipment(sel) : isTrainer;
 
@@ -1697,6 +1697,31 @@ function checkIslandMenuUnlockTutorials(): void {
 }
 window.checkIslandMenuUnlockTutorials = checkIslandMenuUnlockTutorials;
 
+/**
+ * 2026/12/08 追加(全図鑑達成報酬): 全図鑑達成のお祝いシーンを、島へ戻って落ち着いたタイミングで1回だけ流す。
+ * 待機の作法は checkIslandMenuUnlockTutorials と同じ(会話・メニュー・導入演出と重ねない)。
+ */
+let dexCompleteCelebrationTimer: ReturnType<typeof setTimeout> | null = null;
+function checkDexCompleteCelebration(): void {
+  if (typeof storyFlags === 'undefined' || !storyFlags.dexCompleteCelebrationPending) return;
+  if (typeof showDialogueOnce !== 'function' || typeof STORY === 'undefined' || !(STORY as any).dexCompleteCelebration) return;
+  if (dexCompleteCelebrationTimer !== null) clearTimeout(dexCompleteCelebrationTimer);
+  const waitForQuiet = () => {
+    dexCompleteCelebrationTimer = null;
+    if (!islandOverlayOpen || window.dialogueOpen || (typeof openingCutscenePlaying !== 'undefined' && openingCutscenePlaying) ||
+        (typeof isIslandMenuOpen === 'function' && isIslandMenuOpen())) {
+      dexCompleteCelebrationTimer = setTimeout(waitForQuiet, 700);
+      return;
+    }
+    showDialogueOnce('seenDexCompleteCelebration', (STORY as any).dexCompleteCelebration, () => {
+      storyFlags.dexCompleteCelebrationPending = false;
+      if (typeof saveGame === 'function') saveGame(false);
+    });
+  };
+  dexCompleteCelebrationTimer = setTimeout(waitForQuiet, 900);
+}
+window.checkDexCompleteCelebration = checkDexCompleteCelebration;
+
 // 2026/12/07 修正(実機報告「初めて装備をするとBGMが変わる」): パーティ画面を開く前の
 // BGMを記録し、閉じるときにその曲へ戻す。従来は閉じるたびに場面判定で決め直していたため、
 // 村エリア(island.mp3)やボス戦など汎用BGMでない場所で開くと、閉じた瞬間に汎用BGMへ
@@ -1840,7 +1865,34 @@ function renderDexGrid() {
   // 戦闘で遭遇しないため discoveredMonsters に永遠に入らず、発見だけ満タンに届かなかった。
   // タケオは開始時からの仲間でセルも常時表示され、捕獲側でも +1 済みなので、発見側も同じく数える。
   const discoveredCount = discovered.size + (takeoProfile ? 1 : 0);
-  dexProgressEl.textContent = `発見 ${discoveredCount}/${totalDexCount} ・弁当につめた ${caughtCount}/${totalDexCount}`;
+  // 2026/12/08 修正(全図鑑達成報酬): 「弁当につめた」の分母は全種ではなく、つかまえられる種+味方2人。
+  // 菌王3形態などつかまえられない種まで分母に入れると、集め切っても満タンに見えなかった。
+  const capturableTotal = (typeof getDexCapturableTotal === 'function') ? getDexCapturableTotal() : ENEMY_TYPES.length;
+  const caughtTotal = capturableTotal + extraAllyCount;
+  dexProgressEl.textContent = `発見 ${discoveredCount}/${totalDexCount} ・弁当につめた ${caughtCount}/${caughtTotal}`;
+
+  // 2026/12/08 追加(全図鑑達成報酬): 次のごほうび案内と、達成時の金枠・称号・達成日
+  const bannerEl = document.getElementById('dex-reward-banner');
+  if (bannerEl) {
+    const caughtCapturable = (typeof getDexCaughtCapturableCount === 'function') ? getDexCaughtCapturableCount() : 0;
+    const complete = capturableTotal > 0 && caughtCapturable >= capturableTotal;
+    dexBoxEl.classList.toggle('dex-complete-frame', complete);
+    if (complete) {
+      const dateText = (typeof dexCompletedAt === 'string' && dexCompletedAt) ? ` 達成日 ${dexCompletedAt}` : '';
+      bannerEl.innerHTML = `<span class="dex-complete-banner">★ ずかんコンプリート！ 称号「図鑑マスター」 ★${dateText}<br>黄金の図鑑台を島に飾って調べると、BGMが聴けるよ</span>`;
+    } else {
+      const nextMilestone = (typeof DEX_MILESTONES !== 'undefined')
+        ? DEX_MILESTONES.find((m: any) => !(typeof dexClaimedMilestones !== 'undefined' && dexClaimedMilestones.has(m.count)))
+        : null;
+      if (nextMilestone) {
+        const remain = Math.max(0, nextMilestone.count - caught.size);
+        bannerEl.innerHTML = `<span class="dex-next-reward">つぎのごほうび：あと ${remain}種で「${nextMilestone.label}」</span>`;
+      } else {
+        const remain = Math.max(0, capturableTotal - caughtCapturable);
+        bannerEl.innerHTML = `<span class="dex-next-reward">あと ${remain}種で ずかんコンプリート！ 記念の黄金の図鑑台がもらえるよ</span>`;
+      }
+    }
+  }
 
   if (dexFilterBarEl) {
     const stageOptions = Array.from(new Set(ENEMY_TYPES.map((_: any, idx: number) => typeof getMonsterHomeStage === 'function' ? getMonsterHomeStage(idx) : null).filter(Boolean)))
@@ -2242,6 +2294,82 @@ if (openDexBtn) openDexBtn.addEventListener('click', openDexModal);
  * マップ探索中に表示している間は他のモーダルと同様、main.js側の一時停止判定の対象にする。
  */
 const FISHING_ROD_NAMES = ['なし', 'いっぽん目', 'にほん目', 'さんぼん目'];
+
+/**
+ * 2026/12/08 追加(探索中の回復): もちもの画面から回復アイテムを使えるようにする。
+ * 戦闘中は従来どおり戦闘のアイテムコマンドを使う(こちらは戦闘外専用)。
+ */
+function fieldItemTargets(kind: string): Fighter[] {
+  const fighters: Fighter[] = (typeof getAllFighters === 'function') ? getAllFighters() : [];
+  const isRevive = (typeof REVIVE_TIERS !== 'undefined') && REVIVE_TIERS.some(t => t.key === kind);
+  if (isRevive) return fighters.filter(f => f.hp <= 0);
+  if (kind === 'mpPotion') return fighters.filter(f => f.hp > 0 && (f.mp || 0) < (f.maxMp || 0));
+  return fighters.filter(f => f.hp > 0 && f.hp < f.maxHp);
+}
+function fieldItemUseBtn(kind: string): string {
+  if (typeof consumables === 'undefined' || typeof consumableCount !== 'function') return '';
+  if (consumableCount(kind) <= 0) return '';
+  if (typeof battleState !== 'undefined' && battleState) return '';
+  const usable = fieldItemTargets(kind).length > 0;
+  return ` <button class="btn" style="font-size:var(--fs-xs); padding:3px 7px; margin-left:5px; background:var(--green);" ${usable ? '' : 'disabled'} onclick="openFieldItemTarget('${kind}')">つかう</button>`;
+}
+function openFieldItemTarget(kind: string): void {
+  const list = document.getElementById('inventory-list');
+  if (!list) return;
+  const targets = fieldItemTargets(kind);
+  if (targets.length === 0) return;
+  const isRevive = (typeof REVIVE_TIERS !== 'undefined') && REVIVE_TIERS.some(t => t.key === kind);
+  list.innerHTML = `
+    <div class="inventory-section-title">${isRevive ? 'だれを ふっかつさせる？' : 'だれに つかう？'}</div>
+    ${targets.map((f) => {
+      const idx = (typeof getAllFighters === 'function') ? getAllFighters().indexOf(f) : -1;
+      const statLine = kind === 'mpPotion'
+        ? `MP ${Math.floor(f.mp || 0)}/${f.maxMp || 0}`
+        : `HP ${Math.max(0, Math.ceil(f.hp))}/${f.maxHp}`;
+      const iconUrl = (typeof window.getFighterIconUrl === 'function') ? window.getFighterIconUrl(f) : '';
+      return `<div class="inventory-row">
+        <div class="inventory-row-label"><img class="item-target-icon" src="${iconUrl}" alt="${escapeHtml(f.name)}"><span>${escapeHtml(f.name)}<br><span class="item-target-hp">${statLine}</span></span></div>
+        <div class="inventory-row-value"><button class="btn" style="font-size:var(--fs-xs); padding:3px 7px; background:var(--green);" onclick="applyFieldItem('${kind}', ${idx})">えらぶ</button></div>
+      </div>`;
+    }).join('')}
+    <button class="btn" onclick="updateInventoryUI()">もどる</button>`;
+}
+function applyFieldItem(kind: string, fighterIdx: number): void {
+  const fighters: Fighter[] = (typeof getAllFighters === 'function') ? getAllFighters() : [];
+  const target = fighters[fighterIdx];
+  if (!target || typeof consumables === 'undefined' || typeof consumableCount !== 'function') return;
+  if (consumableCount(kind) <= 0) return;
+  const potionTier = (typeof POTION_TIERS !== 'undefined') ? POTION_TIERS.find(t => t.key === kind) : undefined;
+  const reviveTier = (typeof REVIVE_TIERS !== 'undefined') ? REVIVE_TIERS.find(t => t.key === kind) : undefined;
+  if (potionTier) {
+    if (target.hp <= 0 || target.hp >= target.maxHp) return;
+    const amount = (typeof calcPotionHeal === 'function') ? calcPotionHeal(potionTier, target) : potionTier.heal;
+    consumables[potionTier.key]--;
+    const before = target.hp;
+    target.hp = Math.min(target.maxHp, target.hp + amount);
+    showToast(`${target.name} のHPが ${Math.ceil(target.hp - before)} 回復した！`);
+  } else if (reviveTier) {
+    if (target.hp > 0) return;
+    consumables[reviveTier.key]--;
+    target.hp = Math.max(1, Math.round(target.maxHp * reviveTier.pct));
+    showToast(`${target.name} が ふっかつした！`);
+  } else if (kind === 'mpPotion') {
+    if (target.hp <= 0 || (target.mp || 0) >= (target.maxMp || 0)) return;
+    consumables.mpPotion--;
+    target.mp = target.maxMp;
+    showToast(`${target.name} のMPが まんたんになった！`);
+  } else {
+    return;
+  }
+  if (typeof SFX !== 'undefined' && typeof SFX.heal === 'function') SFX.heal();
+  if (typeof updatePartyPanel === 'function') updatePartyPanel();
+  if (typeof window.saveGame === 'function') window.saveGame(false);
+  updateInventoryUI();
+}
+(window as any).openFieldItemTarget = openFieldItemTarget;
+(window as any).applyFieldItem = applyFieldItem;
+(window as any).fieldItemTargets = fieldItemTargets;
+
 function updateInventoryUI() {
   const list = document.getElementById('inventory-list')!;
   if (!list) return;
@@ -2339,15 +2467,15 @@ function updateInventoryUI() {
     {
       title: 'どうぐ',
       rows: [
-        { icon: '<span class="icon-kanji-badge">傷</span>', label: 'きずぐすり', value: String((typeof consumables !== 'undefined') ? consumables.potion : 0), empty: !(typeof consumables !== 'undefined' && consumables.potion > 0) },
+        { icon: '<span class="icon-kanji-badge">傷</span>', label: 'きずぐすり', value: `${(typeof consumables !== 'undefined') ? consumables.potion : 0}${fieldItemUseBtn('potion')}`, empty: !(typeof consumables !== 'undefined' && consumables.potion > 0) },
         ...((typeof POTION_TIERS !== 'undefined' && typeof consumableCount === 'function')
-          ? POTION_TIERS.slice(1).filter(t => consumableCount(t.key) > 0).map(t => ({ icon: '<span class="icon-kanji-badge">傷</span>', label: t.name, value: String(consumableCount(t.key)), empty: false }))
+          ? POTION_TIERS.slice(1).filter(t => consumableCount(t.key) > 0).map(t => ({ icon: '<span class="icon-kanji-badge">傷</span>', label: t.name, value: `${consumableCount(t.key)}${fieldItemUseBtn(t.key)}`, empty: false }))
           : []),
         ...((typeof REVIVE_TIERS !== 'undefined' && typeof consumableCount === 'function')
-          ? REVIVE_TIERS.slice(1).filter(t => consumableCount(t.key) > 0).map(t => ({ icon: '<span class="icon-kanji-badge">復</span>', label: t.name, value: String(consumableCount(t.key)), empty: false }))
+          ? REVIVE_TIERS.slice(1).filter(t => consumableCount(t.key) > 0).map(t => ({ icon: '<span class="icon-kanji-badge">復</span>', label: t.name, value: `${consumableCount(t.key)}${fieldItemUseBtn(t.key)}`, empty: false }))
           : []),
-        { icon: '<span class="icon-kanji-badge">MP</span>', label: 'MPのくすり', value: String((typeof consumables !== 'undefined') ? consumables.mpPotion : 0), empty: !(typeof consumables !== 'undefined' && consumables.mpPotion > 0) },
-        { icon: '<span class="icon-kanji-badge">復</span>', label: 'ふっかつのくすり', value: String((typeof consumables !== 'undefined') ? consumables.revive : 0), empty: !(typeof consumables !== 'undefined' && consumables.revive > 0) },
+        { icon: '<span class="icon-kanji-badge">MP</span>', label: 'MPのくすり', value: `${(typeof consumables !== 'undefined') ? consumables.mpPotion : 0}${fieldItemUseBtn('mpPotion')}`, empty: !(typeof consumables !== 'undefined' && consumables.mpPotion > 0) },
+        { icon: '<span class="icon-kanji-badge">復</span>', label: 'ふっかつのくすり', value: `${(typeof consumables !== 'undefined') ? consumables.revive : 0}${fieldItemUseBtn('revive')}`, empty: !(typeof consumables !== 'undefined' && consumables.revive > 0) },
         { icon: '<span class="icon-kanji-badge">再</span>', label: 'もういっかい！', value: String((typeof consumables !== 'undefined') ? consumables.catchInsurance : 0), empty: !(typeof consumables !== 'undefined' && consumables.catchInsurance > 0) },
       ],
     },

@@ -136,7 +136,13 @@ const ev = (code) => window.eval(code);
 let passed = 0, failed = 0;
 function check(name, cond, detail) {
   if (cond) { passed++; console.log(`  [PASS] ${name}`); }
-  else { failed++; console.log(`  [FAIL] ${name}${detail !== undefined ? ' => ' + detail : ''}`); }
+  else {
+    failed++;
+    // 2026/12/08 修正(夜間監査): detail が関数の場合は評価して出す(関数ソースの表示を防ぐ)
+    let d = '';
+    try { d = (typeof detail === 'function') ? detail() : detail; } catch (e) { d = '(detail取得失敗)'; }
+    console.log(`  [FAIL] ${name}${d !== undefined && d !== '' ? ' => ' + d : ''}`);
+  }
 }
 function dumpState() {
   try {
@@ -150,7 +156,13 @@ function dumpState() {
         dialogue: (typeof dialogueOpen !== 'undefined') ? dialogueOpen : null,
         island: (document.getElementById('island-overlay') || {}).style ? document.getElementById('island-overlay').style.display : null,
         coins: (typeof coins !== 'undefined') ? coins : null,
+        diamonds: (typeof diamonds !== 'undefined') ? diamonds : null,
+        proofs: (typeof stageProofs !== 'undefined') ? stageProofs : null,
         party: (typeof party !== 'undefined') ? party.length : null,
+        allyHps: (typeof window.getPlayerFighters === 'function') ? window.getPlayerFighters().map(f => f.name + ':' + Math.max(0, Math.ceil(f.hp)) + '/' + f.maxHp) : null,
+        enemyHp: (typeof window.currentEnemy === 'function' && window.currentEnemy()) ? (window.currentEnemy().hp + '/' + window.currentEnemy().maxHp) : null,
+        potions: (typeof consumables !== 'undefined') ? { potion: consumables.potion || 0, revive: consumables.revive || 0 } : null,
+        islandOpenStack: (typeof window.__e2eIslandOpenStack === 'string') ? window.__e2eIslandOpenStack.slice(0, 400) : null,
       });
     } catch (e) { return 'dump失敗: ' + e.message; } })()`);
   } catch (e) { return '(状態取得不可)'; }
@@ -329,7 +341,7 @@ async function waitForBattleStart(label, timeoutMs = 30000) {
 /** ゲートの確認が出るまで待つ。途中でエンカウントしたら戦闘を片付けて待ち直す */
 async function waitForGateConfirm(label, timeoutMs = 30000) {
   const t0 = Date.now();
-  let nudged = false;
+  let lastNudge = 0;
   while (Date.now() - t0 < timeoutMs) {
     if (ev(`typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen`)) return;
     if (ev(`typeof battleState !== 'undefined' && !!battleState`)) {
@@ -338,11 +350,18 @@ async function waitForGateConfirm(label, timeoutMs = 30000) {
       continue;
     }
     await pumpBattleModals({ dismissConfirm: false });
-    if (!nudged && Date.now() - t0 > 5000) {
-      // 「いいえ」で答えた直後など promptAnswered が残っている場合は、離れて戻る
-      nudged = true;
+    // 2026/12/08 修正(夜間監査): 一回限りの nudge を状態ベースの自己回復ループに変更。
+    // 島オーバーレイ残留・promptAnswered 残り・踊り場外れのどれでも、数秒ごとに
+    // 正規APIで閉じ直し→離れて→ゲート前へ置き直すを繰り返して回復する。
+    if (Date.now() - lastNudge > 4000) {
+      lastNudge = Date.now();
+      ev(`(() => {
+        const io = document.getElementById('island-overlay');
+        if (io && io.style.display && io.style.display !== 'none' && typeof currentMapMode !== 'undefined' && currentMapMode === 'stage') {
+          if (typeof closeIslandOverlay === 'function') closeIslandOverlay(); else io.style.display = 'none';
+        }
+      })();`);
       ev(`player.position.set(bossGate.x - 9, 0, bossGate.z - 9);`);
-      // 負荷時の遷移レースで島オーバーレイが残るとフィールド更新が止まるため隠す
       ev(`(() => { const io = document.getElementById('island-overlay'); if (io && typeof currentMapMode !== 'undefined' && currentMapMode === 'stage') io.style.display = 'none'; })();`);
       await sleep(700);
       ev(`player.position.set(bossGate.x, 0, bossGate.z - (bossGate.kind === 'stairs' ? 1.0 : 0));`); // 階段は踊り場
@@ -567,6 +586,12 @@ async function retireToIsland(label = '島へ戻る') {
     ev(`(() => { let s = 20261205 >>> 0; Math.random = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; })()`);
     ev(`window.battleTimeScale = 4;`);
     ev(`for (const k in SFX) { if (typeof SFX[k] === 'function') SFX[k] = () => {}; }`);
+    // 2026/12/08 修正(夜間監査): ログインボーナスの受け取り競合を避けるため今日分を受け取り済みにする
+    ev(`(() => { try { const t = getLoginBonusDate(); loginBonusLastDate = t; loginBonusDismissedDate = t; } catch (e) {} })();`);
+    ev(`(() => { try {
+      const orig = window.openIslandOverlay;
+      if (typeof orig === 'function') window.openIslandOverlay = function () { window.__e2eIslandOpenStack = new Error().stack || ''; return orig.apply(this, arguments); };
+    } catch (e) {} })();`);
 
     /* ===== タイトル → 新規開始 → 島(序盤編と同じ入口) ===== */
     console.log('\n[タイトル → 新規開始 → 島]');

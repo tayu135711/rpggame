@@ -1048,7 +1048,7 @@ const BOSS_ENTRANCE_PROFILES: Record<number, BossEntranceProfile> = {
   1:  { caption: 'ろうそくの炎が燃え上がり、バースデーケーキ王が目覚める', element: 'fire', duration: 2000, cameraDistance: 5.0, cameraHeight: 1.2, startScale: 0.1, startX: 0, startY: 0.2, startZ: 0.5, turn: 0.2, motion: 'jump', flash: '#e8a34c', flashPeak: 0.25, shake: 0.08 },
   2:  { caption: '几帳面に積まれた羊羹の山から、羊羹将軍が姿を現す', element: 'dark', duration: 1900, cameraDistance: 4.9, cameraHeight: 1.2, startScale: 0.12, startX: 0, startY: -0.2, startZ: 0.6, turn: 0.3, motion: 'wake', flash: '#5a4632', flashPeak: 0.22, shake: 0.06 },
   3:  { caption: 'フルーツの山の頂で、マスクメロン将軍が姿を現す', element: 'nature', duration: 1900, cameraDistance: 4.9, cameraHeight: 1.2, startScale: 0.1, startX: 0, startY: -0.3, startZ: 0.5, turn: -0.3, motion: 'wake', flash: '#3f7a3a', flashPeak: 0.24, shake: 0.06 },
-  4:  { caption: '荒波を割り、ケガニマンが現れる', element: 'water', duration: 1750, cameraDistance: 4.8, cameraHeight: 1.1, startScale: 0.16, startX: -0.8, startY: -0.25, startZ: 0.85, turn: 0.3, motion: 'sweep', flash: '#1d6d86', flashPeak: 0.22, shake: 0.07 },
+  4:  { caption: '荒波を割り、ケガ二マンが現れる', element: 'water', duration: 1750, cameraDistance: 4.8, cameraHeight: 1.1, startScale: 0.16, startX: -0.8, startY: -0.25, startZ: 0.85, turn: 0.3, motion: 'sweep', flash: '#1d6d86', flashPeak: 0.22, shake: 0.07 },
   5:  { caption: '幻の水面から、海の精霊が姿を現す', element: 'light', duration: 2050, cameraDistance: 5.1, cameraHeight: 1.2, startScale: 0.06, startX: 0, startY: 1.15, startZ: 0.2, turn: -0.18, motion: 'float', flash: '#3c8da8', flashPeak: 0.24, shake: 0.045 },
   6:  { caption: '深い潮の底から、うに大王が迫る', element: 'water', duration: 1700, cameraDistance: 4.8, cameraHeight: 1.1, startScale: 0.12, startX: 0, startY: -0.2, startZ: 1.05, turn: 0.25, motion: 'surge', flash: '#267d99', flashPeak: 0.24, shake: 0.08 },
   7:  { caption: '灼熱の海に、溶岩ステーキ王が現れる', element: 'fire', duration: 1650, cameraDistance: 4.7, cameraHeight: 1.1, startScale: 0.04, startX: 0, startY: -1.0, startZ: 0.15, turn: -0.08, motion: 'burst', flash: '#b33b1f', flashPeak: 0.42, shake: 0.16 },
@@ -2717,8 +2717,12 @@ function playBentoCaptureCinematic(enemy: BattleEnemy, caught: boolean): Promise
       const c1 = 1.70158, c3 = c1 + 1;
       return 1 + c3 * Math.pow(u - 1, 3) + c1 * Math.pow(u - 1, 2);
     };
-    const elementHex = (typeof window.ELEMENT_COLORS !== 'undefined' && enemy.type && (enemy.type as any).element && window.ELEMENT_COLORS[(enemy.type as any).element])
-      ? parseInt(String(window.ELEMENT_COLORS[(enemy.type as any).element]).replace('#', ''), 16)
+    // 2026/12/08 修正(夜間監査): window.ELEMENT_COLORS は未割当で常時黄色になっていたため、
+    // 実体の const ELEMENT_COLORS を typeof ガードで読む形に寄せる
+    const elementColorHex = (typeof ELEMENT_COLORS !== 'undefined' && enemy.type && (enemy.type as any).element)
+      ? (ELEMENT_COLORS as Record<string, string>)[(enemy.type as any).element as string] : undefined;
+    const elementHex = elementColorHex
+      ? parseInt(String(elementColorHex).replace('#', ''), 16)
       : 0xffe066;
 
     const start = battleNow();

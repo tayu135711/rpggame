@@ -228,6 +228,12 @@ if (expiry) info.append(onlineFeatureEl2('span', 'present-expiry', `期限: ${ex
 card.append(info);
 if (item.claimed) {
 card.append(onlineFeatureEl2('span', 'present-claimed-chip', '受け取り済み'));
+const reclaimBtn = document.createElement('button');
+reclaimBtn.type = 'button';
+reclaimBtn.className = 'btn present-claim-btn present-reclaim-btn';
+reclaimBtn.textContent = '受け取り直す';
+reclaimBtn.addEventListener('click', () => { void onlineClaimPresent(item); });
+card.append(reclaimBtn);
 } else {
 const claimBtn = document.createElement('button');
 claimBtn.type = 'button';
@@ -368,6 +374,70 @@ onlineOpenAnnouncements();
 
 // ---- プレゼント付与 ----
 
+// 2026/12/09 修正(フェーズ5追加APIの点検): タイトル画面(ゲーム開始前)はセーブが
+// まだ読み込まれていないため、付与を変数(coins等)へ足して saveGame すると、
+// 初期状態のセーブで本物のセーブを上書きしてしまう。タイトルでは保存済み
+// セーブJSONへ直接付与し、ゲーム開始後は変数へ付与してセーブする。
+function onlineGameStarted(): boolean {
+// タイトル画面が閉じている(表示が消えている)かどうかで判定する
+const el = document.getElementById('title-screen');
+if (el) return el.style.display === 'none';
+try { return typeof titleScreenOpen === 'undefined' ? true : !titleScreenOpen; } catch (err) { return true; }
+}
+
+const ONLINE_PRESENT_ITEM_KEYS = ['potion', 'revive', 'catchInsurance', 'mpPotion', 'potionM', 'potionL', 'potionMax', 'reviveM', 'reviveMax', 'expBoostBattles', 'sweetScent'];
+
+// タイトル画面での付与: 保存済みセーブJSONへ直接足す。付与済みの控え
+// (presentGrantedIds)も同じ書き込みに入れるので、付与直後に閉じても二重付与にならない。
+function onlineGrantPresentToSaveData(id: string, payload: any): boolean {
+const key = (typeof SAVE_KEY !== 'undefined') ? SAVE_KEY : 'capture_rpg_save_v1';
+let raw: string | null = null;
+try { raw = localStorage.getItem(key); } catch (err) { return false; }
+if (!raw) return false; // セーブがまだ無い。ゲーム開始時に付与する(控えは残す)
+let data: any = null;
+try { data = JSON.parse(raw); } catch (err) { return false; }
+if (!data || typeof data !== 'object') return false;
+if ((Array.isArray(data.presentGrantedIds) && data.presentGrantedIds.map(String).includes(id)) || (Array.isArray(data.claimedPresentIds) && data.claimedPresentIds.map(String).includes(id))) {
+const granted = onlineLoadJsonSet(ONLINE_PRESENT_GRANTED_KEY);
+granted.add(id);
+onlineSaveJsonSet(ONLINE_PRESENT_GRANTED_KEY, granted);
+return false;
+}
+let grantedAny = false;
+if (typeof payload.coins === 'number' && payload.coins > 0) {
+data.coins = (typeof data.coins === 'number' ? data.coins : 0) + payload.coins;
+grantedAny = true;
+}
+if (Array.isArray(payload.items)) {
+if (!data.consumables || typeof data.consumables !== 'object') data.consumables = {};
+for (const entry of payload.items) {
+const itemId = String(entry.id || '');
+const qty = Math.max(0, Math.floor(Number(entry.qty) || 0));
+if (qty <= 0 || !ONLINE_PRESENT_ITEM_KEYS.includes(itemId)) continue;
+data.consumables[itemId] = (typeof data.consumables[itemId] === 'number' ? data.consumables[itemId] : 0) + qty;
+grantedAny = true;
+}
+}
+if (!grantedAny) return false;
+data.presentGrantedIds = [...(Array.isArray(data.presentGrantedIds) ? data.presentGrantedIds.map(String) : []), id];
+// H-5: セーブ側の付与済み記録(claimedPresentIds)にも残し、読み込み後の判定と一致させる
+data.claimedPresentIds = [...(Array.isArray(data.claimedPresentIds) ? data.claimedPresentIds.map(String) : []), id];
+data.savedAt = Date.now();
+data.updatedAt = Date.now();
+const next = JSON.stringify(data);
+try {
+localStorage.setItem(`${key}_backup`, raw);
+localStorage.setItem(key, next);
+localStorage.setItem(`${key}_savedAt`, String(Date.now()));
+} catch (err) { return false; }
+const granted = onlineLoadJsonSet(ONLINE_PRESENT_GRANTED_KEY);
+granted.add(id);
+onlineSaveJsonSet(ONLINE_PRESENT_GRANTED_KEY, granted);
+const cs = onlineCloud();
+if (cs && typeof cs.onLocalSave === 'function') cs.onLocalSave(next);
+return true;
+}
+
 function onlineGrantPresentIfNeeded(item: any): boolean {
 // H-5: 付与済み判定はセーブ側の記録(claimedPresentIds)で行う。
 // 旧 localStorage 記録が残っていれば先に取り込んでから判定する。
@@ -376,10 +446,14 @@ const granted = onlinePresentGrantedSet();
 const id = String(item.id);
 if (granted.has(id)) return false;
 const payload = item.payload || {};
-let grantedAny = false;
+if (!onlineGameStarted()) return onlineGrantPresentToSaveData(id, payload);
+// ゲーム開始後: 変数へ付与 → セーブ → 付与済み記録の順にする
+// (セーブ前に落ちても付与済みにならず、控えから再付与できる)。
+let coinsAdded = 0;
+const itemsAdded: [string, number][] = [];
 if (typeof payload.coins === 'number' && payload.coins > 0 && typeof (window as any).coins === 'number') {
 (window as any).coins += payload.coins;
-grantedAny = true;
+coinsAdded = payload.coins;
 }
 if (Array.isArray(payload.items)) {
 for (const entry of payload.items) {
@@ -391,22 +465,32 @@ if (qty <= 0) continue;
 const bag = (typeof consumables !== 'undefined' && consumables) ? consumables : (window as any).consumables;
 if (bag && typeof bag[itemId] === 'number') {
 bag[itemId] += qty;
-grantedAny = true;
+itemsAdded.push([itemId, qty]);
 }
 }
 }
-if (grantedAny) {
+if (coinsAdded <= 0 && itemsAdded.length === 0) return false;
+let saved = true;
+try { saved = (typeof (window as any).saveGame === 'function') ? (window as any).saveGame(false) : true; } catch (err) { saved = false; }
+if (!saved) {
+// セーブできなかったら付与を取り消して、次回に回す
+if (coinsAdded > 0) (window as any).coins -= coinsAdded;
+for (const [itemId, qty] of itemsAdded) { const bagNow = (typeof consumables !== 'undefined' && consumables) ? consumables : (window as any).consumables; if (bagNow && typeof bagNow[itemId] === 'number') bagNow[itemId] -= qty; }
+return false;
+}
 granted.add(id);
 // H-5: 正はセーブ側の記録(saveGame で保存・クラウド同期される)。
 // 旧 localStorage へも併記し、旧クライアントへ戻っても二重付与しないようにする。
 onlineSaveJsonSet(ONLINE_PRESENT_GRANTED_KEY, granted);
 if (typeof (window as any).updateCurrencyUI === 'function') (window as any).updateCurrencyUI();
-if (typeof (window as any).saveGame === 'function') (window as any).saveGame(false);
-}
-return grantedAny;
+return true;
 }
 
 const ONLINE_PRESENT_PENDING_KEY = 'kuutabi_present_pending_v1';
+
+function onlinePresentGrantedIds(): string[] {
+return [...onlineLoadJsonSet(ONLINE_PRESENT_GRANTED_KEY)];
+}
 
 function onlineProcessPendingPresentGrants(): void {
 try {
@@ -417,6 +501,10 @@ let changed = false;
 for (const [id, payload] of Object.entries(pending)) {
 // H-5: セーブ側の記録に既にあるものは付与済みとして控えを片付ける
 if (onlineGrantPresentIfNeeded({ id, payload }) || onlinePresentGrantedSet().has(id)) {
+delete pending[id];
+changed = true;
+} else if (onlinePresentGrantedIds().includes(id)) {
+// 付与済みの控えは残さない
 delete pending[id];
 changed = true;
 }
@@ -458,10 +546,13 @@ const pending = raw ? JSON.parse(raw) : {};
 pending[String(item.id)] = payload;
 localStorage.setItem(ONLINE_PRESENT_PENDING_KEY, JSON.stringify(pending));
 } catch (err) { /* noop */ }
+const grantedBefore = onlinePresentGrantedIds().includes(String(item.id));
 onlineProcessPendingPresentGrants();
-showToast('プレゼントを受け取りました！');
+showToast(grantedBefore ? '受け取り済みでした' : 'プレゼントを受け取りました！');
 onlineRerenderPresentsIfOpen();
 } else if (result.status === 409 || (result.body && (result.body.errorCode === 'already_claimed' || result.body.errorCode === 'alreadyClaimed'))) {
+// サーバー側は受け取り済み。控えが残っていればここで付与する
+onlineProcessPendingPresentGrants();
 // H-5: 応答喪失からの救済。サーバーは受け取り済みでも、セーブに記録が無ければ
 // 付与内容が分かる範囲で一度だけ付与して記録する(記録があれば付与しない)。
 const payload = onlinePresentPayloadForRescue(item, result.body);
@@ -1319,7 +1410,21 @@ onlineArenaMeCache = { ...(onlineArenaMeCache || {}), wins, losses, registered: 
 }
 return { ok: true, rewardCoins: reward, wins, losses };
 }
-if (res.status === 409) return { ok: true, rewardCoins: 0, wins: null, losses: null };
+if (res.status === 409) {
+// 記録済み(応答が失われた場合の再送でも起きる)。戦績を取り直して表示を合わせる
+showToast('結果は記録済みでした');
+let wins409: number | null = null;
+let losses409: number | null = null;
+try {
+const me = await onlineApi('GET', '/api/v1/arena/me');
+if (me.status === 200 && me.body) {
+wins409 = (typeof me.body.wins === 'number') ? me.body.wins : null;
+losses409 = (typeof me.body.losses === 'number') ? me.body.losses : null;
+onlineArenaMeCache = { ...(onlineArenaMeCache || {}), ...me.body, registered: true };
+}
+} catch (err) { /* noop */ }
+return { ok: true, rewardCoins: 0, wins: wins409, losses: losses409 };
+}
 return { ok: false, rewardCoins: 0, wins: null, losses: null };
 } catch (err) {
 return { ok: false, rewardCoins: 0, wins: null, losses: null };
@@ -1502,6 +1607,9 @@ wire('btn-title-presents', () => onlineOpenPresents());
 wire('btn-title-feedback', () => onlineOpenFeedback());
 onlineRefreshVersusMenuButtons();
 void onlineRefreshBadges();
+// 2026/12/09 追加: 受け取り済みプレゼントの未付与分を、タイトル表示時点で付与する
+// (タイトルでは保存済みセーブへ直接付与するので、セーブを壊さない)。
+onlineProcessPendingPresentGrants();
 }
 
 (window as any).onlineOpenAnnouncements = onlineOpenAnnouncements;
@@ -1538,4 +1646,5 @@ shrinkImageDataUrl: onlineShrinkImageDataUrl,
 captureArenaPreBattle: onlineCaptureArenaPreBattle,
 restoreArenaPreBattle: onlineRestoreArenaPreBattle,
 showArenaResult: onlineShowArenaResult,
+processPendingGrants: onlineProcessPendingPresentGrants,
 };

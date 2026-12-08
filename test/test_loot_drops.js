@@ -401,6 +401,9 @@ console.log('\n[loot-drops] ボス固定ドロップ表');
     STAGE_BOSS_TYPE_IDX: stageBossIdx,
     ENEMY_TYPES: fakeTypes,
     BOSS_FIXED_DROP_TABLE: fixedTable,
+    // 2026/12/08 追加(夜間監査): getBossFixedDropSpec が所持済み固定品を
+    // 重複付与しないよう ownsEquipNamed を引くようになった
+    ownsEquipNamed: () => false,
   });
   const resolve = resolveCtx.api.resolveBossNameForRewardChest;
   const spec = resolveCtx.api.getBossFixedDropSpec;

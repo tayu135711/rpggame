@@ -42,7 +42,7 @@ const body = core || '';
 // 1. 技の抽選がカメラより前にあること
 // 2026/12/03 修正(第1周QA): 復活の空振りで skill を消せるよう宣言が const→let になったため、
 // どちらでも見つかるようにする(順番のチェック自体は変えない)。
-const skillIdx = body.search(/(const|let) skill = \(!isAngry && Math\.random\(\) < skillChance/);
+const skillIdx = body.search(/(const|let) skill = \(followUpMult === null && !isAngry && Math\.random\(\) < skillChance/);
 const focusIdx = body.indexOf('focusCameraOnSkill');
 check('技の抽選が focusCameraOnSkill より前にある', skillIdx !== -1 && focusIdx !== -1 && skillIdx < focusIdx,
   `skill=${skillIdx} focus=${focusIdx}`);
@@ -80,7 +80,7 @@ check('performEnemyAction の finally でカメラを戻す',
 // 2026/12/03 変更(dw): HP50%以下のボスは属性とくぎ率が 0.20→0.25 に上がる(仕様変更。ザコは0.3のまま)。
 // 怒り状態ではとくぎ・のしかかりを引かない(!isAngry のガード)。
 check('とくぎの抽選確率が変わっていない(ボスは BOSS_SKILL_CHANCE=0.20、HP50%以下は0.25、ザコは0.3)', body.includes('BOSS_SKILL_CHANCE_LOW_HP : BOSS_SKILL_CHANCE) : 0.3;') && body.includes('hpRatio <= 0.5 ? BOSS_SKILL_CHANCE_LOW_HP') && uiSrc.includes('const BOSS_SKILL_CHANCE = 0.20;') && uiSrc.includes('const BOSS_SKILL_CHANCE_LOW_HP = 0.25;'));
-check('のしかかりの確率 0.45 が変わっていない(怒りでは引かない)', body.includes('const useBodySlam = !isAngry && e.type.bodySlam && Math.random() < 0.45;'));
+check('のしかかりの確率 0.45 が変わっていない(怒りでは引かない)', body.includes('const useBodySlam = followUpMult === null && !isAngry && e.type.bodySlam && Math.random() < 0.45;'));
 check('ダメージの軽減・倍率はこの関数で触っていない', body.includes('dmg = Math.round(dmg * 1.4); // のしかかりは強力')
   || body.includes('dmg = Math.round(dmg * 1.4);'));
 

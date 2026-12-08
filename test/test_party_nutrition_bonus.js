@@ -285,8 +285,10 @@ check('戦闘: 終了でボーナスが手放され、ヘッダーのチップ�
 // 第1周QAが追加した正当な配線。7箇所目はこんらん中の味方の攻撃で、party.ts の仕様
 // 「鮮度倍率と同じ並びで、味方のダメージ式に掛ける」に沿って R2-2 で追加した。
 // (鮮度はもとから7箇所。テストは「鮮度と同じ数」も同時に assert する)
-check('戦闘: ダメージ式への配線は battle-commands.ts に7箇所、battle-coop.ts に1箇所(鮮度と同じ場所・同じ数)',
-  fsx('js/battle-commands.ts').split('getPartyFormationBonusMult(').length - 1 === 7
+// 2026/12/08 修正(夜間監査): 7→8。8箇所目は★5王冠の追撃で、本撃と同じ式で
+// 引き直すようになったため鮮度と対で増えた正当な配線。
+check('戦闘: ダメージ式への配線は battle-commands.ts に8箇所、battle-coop.ts に1箇所(鮮度と同じ場所・同じ数)',
+  fsx('js/battle-commands.ts').split('getPartyFormationBonusMult(').length - 1 === 8
   && fsx('js/battle-commands.ts').split('getPartyFormationBonusMult(').length - 1 === fsx('js/battle-commands.ts').split('getFreshnessAtkMult(').length - 1
   && fsx('js/battle-coop.ts').split('getPartyFormationBonusMult(').length - 1 === 1
   && fsx('js/battle-coop.ts').split('getPartyFormationBonusMult(').length - 1 === fsx('js/battle-coop.ts').split('getFreshnessAtkMult(').length - 1);

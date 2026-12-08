@@ -108,6 +108,8 @@ function makeWorld(opts = {}) {
     sailSeaEnemyAreaDef: () => ({ repStageNo: 2 }),
     sailSeaEnemyRepStage: (areaId, big) => (big ? 11 : 2),
     sailHideHeroLine() {},
+    sailScaleSeaType: (t) => t,
+    sailPlayAreaBgm() {},
     sailBigLineUntil: 0,
     sailCancelSeaFishing() {},
     closeConfirmDialog() {},

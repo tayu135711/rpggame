@@ -6,7 +6,6 @@
 */
 const fs = require('fs');
 const path = require('path');
-const vm = require('vm');
 const { JSDOM } = require('jsdom');
 const { transformSync } = require('rolldown/experimental');
 const root = path.join(__dirname, '..');
@@ -21,7 +20,7 @@ const src = read('js/mold-chase.ts');
 const js = transformSync('mold-chase.ts', src).code;
 
 function makeWorld() {
-  const dom = new JSDOM('<!doctype html><body></body>', { pretendToBeVisual: true });
+  const dom = new JSDOM('<!doctype html><body></body>', { pretendToBeVisual: true, runScripts: 'outside-only' });
   const w = dom.window;
   const ctx = new Proxy({}, { get: (t, k) => (k in t ? t[k] : (k === 'createLinearGradient' || k === 'createRadialGradient') ? () => ({ addColorStop() {} }) : () => {}), set: (t, k, v) => { t[k] = v; return true; } });
   w.HTMLCanvasElement.prototype.getContext = () => ctx;
@@ -33,8 +32,9 @@ function makeWorld() {
   w.sweep = (...a) => sounds.push(a);
   const timers = [];
   w.setTimeout = (fn) => { timers.push(fn); return timers.length; };
-  vm.createContext(w);
-  vm.runInContext(js + '\nthis.__api = { runMoldChase, moldChaseBossBoost, moldChaseHealRatio, MOLD_CHASE_SECONDS, MOLD_CHASE_MAX_HITS };', w);
+  // jsdom 31 対応: vm.createContext(window) は EventTarget のブランドチェックで
+  // 落ちるため、window.eval で読み込む。
+  w.eval(js + '\nthis.__api = { runMoldChase, moldChaseBossBoost, moldChaseHealRatio, MOLD_CHASE_SECONDS, MOLD_CHASE_MAX_HITS };');
   return { w, api: w.__api, rafQueue, timers, sounds };
 }
 function run(world, seconds, dtMs = 16) {

@@ -610,6 +610,13 @@ function coopSkillSnapshot(skill: any): any {
     bindTarget: !!skill.bindTarget, atkDebuffMult: skill.atkDebuffMult, debuffTurns: skill.debuffTurns,
     critChance: skill.critChance, critBuffPct: skill.critBuffPct,
     tauntTurns: skill.tauntTurns, hitRate: skill.hitRate, motion: skill.motion, desc: skill.desc,
+    // 2026/12/08 追加(アリーナ作り直しC): 相手の技をそのまま再現するため、
+    // 多段ヒット・すばやさバフ・状態異常付与も持つ(協力側は未使用項目を無視する)。
+    hits: skill.hits, spdBuffMult: skill.spdBuffMult, cleanseSelf: !!skill.cleanseSelf,
+    confuseChance: skill.confuseChance, confuseTurns: skill.confuseTurns,
+    angerChance: skill.angerChance, angerTurns: skill.angerTurns,
+    glareChance: skill.glareChance, glareTurns: skill.glareTurns,
+    poisonChance: skill.poisonChance, poisonTurns: skill.poisonTurns, poisonPct: skill.poisonPct,
   };
 }
 

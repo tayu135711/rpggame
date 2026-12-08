@@ -123,18 +123,19 @@ onlineApi('GET', '/api/v1/presents'),
 
 body.textContent = '';
 
-// アリーナ
-const arena = onlineSection('非同期アリーナ', 'arena');
+// アリーナ(専用画面へ。登録・対戦・ランキングはアリーナ画面が持つ)
+const arena = onlineSection('アリーナ', 'arena');
 if (arenaMe.status === 200) {
 const eligible = arenaMe.body.eligible!== false;
 arena.body.append(onlineText(
 eligible
-? `勝ち ${arenaMe.body.wins?? 0} ／ 負け ${arenaMe.body.losses?? 0}${arenaMe.body.registered? '（編成登録済み）': '（編成未登録）'}`
+? `勝ち ${arenaMe.body.wins?? 0} ／ 負け ${arenaMe.body.losses?? 0}${(arenaMe.body.registered || arenaMe.body.partyRegistered)? '（編成登録済み）': '（編成未登録）'}`
 : '今のセーブは検証を通っていないため、アリーナに参加できません。',
 ));
-arena.body.append(onlineButton('編成を登録する', () => { void onlineRegisterArenaParty();}));
-arena.body.append(onlineButton('対戦する', () => { void onlineStartArenaBattle();}));
-arena.body.append(onlineButton('ランキング', () => { void onlineShowArenaRanking(arena.body);}));
+arena.body.append(onlineButton('アリーナへ', () => {
+if (onlineHubEl) onlineHubEl.style.display = 'none';
+onlineOpenArena();
+}));
 } else {
 arena.body.append(onlineText(arenaMe.status === 401
 ? 'クラウドセーブを始めると使えます（設定から）。'
@@ -347,73 +348,715 @@ exp: 0,
 };
 }
 
+/**
+ * H-3: アリーナ登録スナップショットをサーバー検証(validateParty)に適合させる。
+ * 制約: 配列1〜3体、typeName 64字以内、level 1〜300、maxHp 1〜100万、
+ * hp は maxHp の2倍以内、atk/maxMp/mp 0〜10万、exp 0〜1億、
+ * 任意の文字列20,000字以内、partyJson全体32KB以内。
+ * 範囲外の数値は丸め、長い文字列は切り詰める(画像系は切り詰めると壊れるので落とす)。
+ */
+function onlineClampInt(value: any, min: number, max: number, fallback: number): number {
+const n = Math.round(Number(value));
+if (!Number.isFinite(n)) return fallback;
+return Math.max(min, Math.min(max, n));
+}
+
+function onlineSanitizeArenaValue(value: any, key: string): any {
+if (typeof value === 'string') {
+if (value.length <= 20000) return value;
+// 画像のdataURLは途中で切ると壊れるため、収まらない場合は落とす(色情報で再現する)
+if (key === 'imageDataUrl' || key === 'iconUrl') return undefined;
+return value.slice(0, 20000);
+}
+if (typeof value === 'number') return Number.isFinite(value) ? value : undefined;
+if (Array.isArray(value)) return value.map((v) => onlineSanitizeArenaValue(v, key));
+if (value && typeof value === 'object') {
+const out: any = {};
+for (const [k, v] of Object.entries(value)) {
+const sanitized = onlineSanitizeArenaValue(v, k);
+if (sanitized !== undefined) out[k] = sanitized;
+}
+return out;
+}
+return value;
+}
+
+function onlineSanitizeArenaSnapshot(raw: any): any {
+const snap = onlineSanitizeArenaValue(raw && typeof raw === 'object' ? { ...raw } : {}, '');
+const maxHp = onlineClampInt(snap.maxHp ?? snap.hp, 1, 1000000, 1);
+snap.typeName = String(snap.typeName || snap.name || 'なかま').slice(0, 64);
+snap.name = String(snap.name || snap.typeName).slice(0, 20000);
+snap.level = onlineClampInt(snap.level, 1, 300, 1);
+snap.maxHp = maxHp;
+snap.hp = onlineClampInt(snap.hp ?? maxHp, 1, maxHp * 2, maxHp);
+snap.atk = onlineClampInt(snap.atk, 0, 100000, 0);
+snap.maxMp = onlineClampInt(snap.maxMp, 0, 100000, 0);
+snap.mp = onlineClampInt(snap.mp ?? snap.maxMp, 0, 100000, snap.maxMp);
+snap.exp = onlineClampInt(snap.exp, 0, 100000000, 0);
+if (typeof snap.spd === 'number') snap.spd = onlineClampInt(snap.spd, 0, 100000, 0);
+if (typeof snap.speed === 'number') snap.speed = onlineClampInt(snap.speed, 0, 100000, 0);
+if (snap.skill && typeof snap.skill === 'object') {
+snap.skill.mpCost = onlineClampInt(snap.skill.mpCost, 0, 100000, 0);
+}
+return snap;
+}
+
+function onlineArenaPartyJsonBytes(snaps: any[]): number {
+const json = JSON.stringify(snaps);
+return (typeof TextEncoder !== 'undefined') ? new TextEncoder().encode(json).length : json.length;
+}
+
+/**
+ * H-3: 登録用スナップショット配列を整える(検証適合＋予算ガード)。
+ * 全体30KBを超えたら画像から順に落とす(coopApplySnapshotBudget と二重で効かせる)。
+ */
+function onlinePrepareArenaParty(snaps: any[]): any[] {
+let prepared = (Array.isArray(snaps) ? snaps.slice(0, 3) : []).map(onlineSanitizeArenaSnapshot);
+if (typeof (window as any).coopApplySnapshotBudget === 'function') {
+prepared = (window as any).coopApplySnapshotBudget(prepared, 30000);
+}
+// 予算ガードの保険: 画像を落としても30KBを超える場合は、説明文・お絵かき詳細の順に落とす
+const dropKeys: Array<(s: any) => void> = [
+(s) => { if (s.drawn) { s.drawn.imageDataUrl = undefined; s.drawn.iconUrl = undefined; } },
+(s) => { if (s.skill) s.skill.desc = ''; },
+(s) => { s.drawn = null; },
+];
+for (const drop of dropKeys) {
+if (onlineArenaPartyJsonBytes(prepared) <= 30000) break;
+prepared.forEach(drop);
+}
+return prepared.map(onlineSanitizeArenaSnapshot);
+}
+
+/**
+ * H-3: お絵かき画像を20,000文字以内に縮小する。縮小できない場合は空文字を返し、
+ * 呼び出し側で画像を落として色情報(ブロブモデル)で再現する。
+ */
+function onlineShrinkImageDataUrl(dataUrl: string, maxLength = 18000): Promise<string> {
+return new Promise((resolve) => {
+if (typeof dataUrl !== 'string' || !dataUrl) { resolve(''); return; }
+if (dataUrl.length <= maxLength) { resolve(dataUrl); return; }
+let settled = false;
+const done = (v: string) => { if (!settled) { settled = true; resolve(v); } };
+const timer = setTimeout(() => done(''), 1500);
+try {
+const img = new Image();
+img.onload = () => {
+try {
+const sizes = [160, 120, 96, 64];
+for (const size of sizes) {
+const scale = Math.min(1, size / Math.max(1, img.naturalWidth || img.width || size), size / Math.max(1, img.naturalHeight || img.height || size));
+const canvas = document.createElement('canvas');
+canvas.width = Math.max(1, Math.round((img.naturalWidth || size) * scale));
+canvas.height = Math.max(1, Math.round((img.naturalHeight || size) * scale));
+const ctx = canvas.getContext('2d');
+if (!ctx) break;
+ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+const out = canvas.toDataURL('image/jpeg', 0.72);
+if (out && out.length <= maxLength) { clearTimeout(timer); done(out); return; }
+}
+clearTimeout(timer);
+done('');
+} catch (err) { clearTimeout(timer); done(''); }
+};
+img.onerror = () => { clearTimeout(timer); done(''); };
+img.src = dataUrl;
+} catch (err) { clearTimeout(timer); done(''); }
+});
+}
+
+/** H-3: PUT /api/v1/arena/party のエラー表示文(ステータスとerrorCodeで分岐) */
+function onlineArenaRegisterErrorMessage(status: number, body: any): string {
+const code = body && typeof body.errorCode === 'string' ? body.errorCode : '';
+if (status === 403 || code === 'save_not_eligible') {
+return '今のセーブは検証を通っていないため登録できません';
+}
+if (status === 400 && code === 'invalid_party') {
+return '編成データが登録条件に合いませんでした。仲間の編成を変えて、もう一度試してください';
+}
+if (status === 400) return '登録できませんでした。編成データを確認してください';
+if (status === 401) return 'クラウドセーブを始めると使えます（設定から）';
+return '登録できませんでした';
+}
+
 async function onlineRegisterArenaParty(): Promise<void> {
 const partyNow: any[] = (typeof (window as any).party!== 'undefined')? (window as any).party: [];
 if (!partyNow.length) { showToast('仲間がまだいません。仲間を増やしてから登録してください'); return;}
-const snapshot = partyNow.slice(0, 3).map(onlineFighterSnapshot);
+const fighters = partyNow.slice(0, 3);
+const snapshots = fighters.map(onlineFighterSnapshot);
+// H-3: 生成側で落とされた大きなお絵かき画像は、縮小して収めることを試みる
+for (let i = 0; i < fighters.length; i++) {
+const f = fighters[i];
+const snap = snapshots[i];
+const visual = f && f.isDrawnAlly && f.typeRef ? f.typeRef.drawnVisual : null;
+if (snap && snap.drawn && visual && typeof visual.imageDataUrl === 'string' && visual.imageDataUrl) {
+if (!snap.drawn.imageDataUrl) {
+const shrunk = await onlineShrinkImageDataUrl(visual.imageDataUrl);
+if (shrunk) snap.drawn.imageDataUrl = shrunk;
+}
+if (!snap.drawn.iconUrl && typeof visual.iconUrl === 'string' && visual.iconUrl) {
+const shrunkIcon = await onlineShrinkImageDataUrl(visual.iconUrl);
+if (shrunkIcon) snap.drawn.iconUrl = shrunkIcon;
+}
+}
+}
+const prepared = onlinePrepareArenaParty(snapshots);
 try {
-const result = await onlineApi('PUT', '/api/v1/arena/party', { partyJson: JSON.stringify(snapshot)});
+const result = await onlineApi('PUT', '/api/v1/arena/party', { partyJson: JSON.stringify(prepared)});
 if (result.status === 200) {
 showToast('編成を登録しました！');
+onlineArenaMeCache = { ...(onlineArenaMeCache || {}), registered: true };
+void onlineRenderArenaHome();
 void onlineRefreshHub();
-} else if (result.status === 403) {
-showToast('今のセーブは検証を通っていないため登録できません');
 } else {
-showToast('登録できませんでした');
+showToast(onlineArenaRegisterErrorMessage(result.status, result.body));
 }
 } catch (err) {
 showToast('通信に失敗しました');
 }
 }
 
-function onlineFindEnemyType(typeName: string): any {
-const types: any[] = (window as any).ENEMY_TYPES || [];
-return types.find((t) => t.name === typeName)
-|| types.find((t) => t.evolvedName === typeName)
-|| types[0];
-}
+// ---- アリーナ専用画面と相手構築(2026/12/08 アリーナ作り直しC) ----
+// アリーナは「オンライン」まとめ画面ではなく、自分の名前と画面を持つ専用画面。
+// 入口の配線(島メニュー等)はD担当が onlineOpenArena を呼ぶ形にする。
 
 let onlineArenaMatchId: string | null = null;
 let onlineArenaOpponentName = '';
+let onlineArenaEl: HTMLElement | null = null;
+let onlineArenaMeCache: any = null;
+let onlineArenaOpponent: { matchId: string; opponentName: string; members: any[] } | null = null;
+let onlineArenaPreBattle: Array<{ fighter: any; hp: number; mp: number }> | null = null;
+let onlineArenaRankingOpen = false;
 
-async function onlineStartArenaBattle(): Promise<void> {
-try {
-const result = await onlineApi('GET', '/api/v1/arena/opponent');
-if (result.status === 409) { showToast('先に編成を登録してください'); return;}
-if (result.status === 404) { showToast('対戦相手がまだいません。少し待ってから試してください'); return;}
-if (result.status!== 200) { showToast('対戦相手を取得できませんでした'); return;}
-const members = JSON.parse(result.body.partyJson || '[]');
-if (!Array.isArray(members) || members.length === 0) { showToast('対戦相手の編成が不正でした'); return;}
-onlineArenaMatchId = String(result.body.matchId);
-onlineArenaOpponentName = String(result.body.opponentName || 'あいて');
-const arenaParty = members.map((m: any) => {
-const baseType = onlineFindEnemyType(String(m.typeName || ''));
-const type = {
-...baseType,
-name: String(m.name || m.typeName || baseType.name),
-atk: Math.max(1, Math.round(Number(m.atk) || baseType.atk || 5)),
-baseHp: Math.max(1, Math.round(Number(m.maxHp) || baseType.baseHp || 30)),
-fleeResistance: 1,
-uncatchable: true,
+const ONLINE_ARENA_ELEMENT_LABELS: Record<string, string> = {
+fire: '火', water: '水', nature: '自然', dark: '闇', light: '光',
 };
-return { type, hp: type.baseHp, maxHp: type.baseHp};
-});
-const seed = {
-type: arenaParty[0].type,
-hp: arenaParty[0].hp,
-maxHp: arenaParty[0].maxHp,
+const ONLINE_ARENA_ELEMENT_COLORS: Record<string, number> = {
+fire: 0xe8541c, water: 0x3a9ad9, nature: 0x5aa843, dark: 0x6a4a8a, light: 0xf2c14e,
+};
+
+function onlineArenaNormalize(raw: any): any {
+if (typeof (window as any).coopNormalizeSnapshot === 'function') {
+return (window as any).coopNormalizeSnapshot(raw, '');
+}
+const r = raw && typeof raw === 'object' ? raw : {};
+const maxHp = Math.max(1, Math.round(Number(r.maxHp) || Number(r.hp) || 1));
+const maxMp = Math.max(0, Math.round(Number(r.maxMp) || 0));
+const level = Math.max(1, Math.floor(Number(r.level) || 1));
+return {
+name: String(r.name || r.typeName || 'なかま'), typeName: String(r.typeName || r.name || ''),
+element: String(r.element || 'fire'), level, hp: maxHp, maxHp,
+atk: Math.max(1, Math.round(Number(r.atk) || 5)), mp: maxMp, maxMp,
+speed: 20 + Math.min(15, Math.floor(level / 6)), spd: 20 + Math.min(15, Math.floor(level / 6)),
+skill: r.skill || null, isTrainer: !!r.isTrainer, evolved: !!r.evolved, drawn: r.drawn || null,
+appearance: r.appearance, gender: r.gender, form: r.form, formColor: r.formColor, skin: r.skin,
+};
+}
+
+/** 相手の技を戦闘で使える形に整える(旧形式で技が無い場合は属性とくぎで補う) */
+function onlineArenaNormalizeSkill(snap: any, baseType: any): any {
+let skill = snap && snap.skill ? snap.skill : null;
+if (!skill && baseType && baseType.skillProfile) skill = baseType.skillProfile;
+if (!skill) {
+const profiles = (window as any).ALLY_SKILL_PROFILES || {};
+skill = profiles[String((snap && snap.typeName) || '')] || null;
+}
+if (!skill) {
+const elementSkills = (window as any).ELEMENT_SKILLS || {};
+skill = elementSkills[String((snap && snap.element) || 'fire')] || elementSkills.fire || null;
+}
+if (!skill) return null;
+return {
+...skill,
+name: String(skill.name || 'とくぎ'),
+role: String(skill.role || 'attack'),
+mpCost: Math.max(0, Math.round(Number(skill.mpCost) || 0)),
+effectElement: skill.effectElement || (snap && snap.element) || 'fire',
+};
+}
+
+/** 不明な種族用の簡易モデル(別モンスターに化けさせず、名前と属性色で出す) */
+function onlineArenaBlobBuild(colorHex: number): () => any {
+return () => {
+const THREE = (window as any).THREE;
+if (!THREE) return null;
+const g = new THREE.Group();
+const body = new THREE.Mesh(new THREE.IcosahedronGeometry(0.55, 1),
+new THREE.MeshStandardMaterial({ color: colorHex, roughness: 0.7 }));
+body.position.y = 0.65;
+body.castShadow = true;
+g.add(body);
+const eyeMat = new THREE.MeshStandardMaterial({ color: 0x29233a, roughness: 0.6 });
+for (const x of [-0.16, 0.16]) {
+const eye = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), eyeMat);
+eye.position.set(x, 0.78, 0.45);
+g.add(eye);
+}
+return g;
+};
+}
+
+/**
+ * C-2: 相手スナップショットからアリーナ敵を構築する。
+ * typeName→ENEMY_TYPES(進化は evolvedBuild)、お絵かきは drawnVisual から
+ * buildDrawnAllyModel で構築し、属性・技・速さ・HP・攻撃力を再現する。
+ * 種族が本当に不明なときだけ簡易モデルにし、その場合も名前は相手の名前を出す。
+ */
+function onlineBuildArenaEnemy(rawMember: any, index: number): any {
+const snap = onlineArenaNormalize(rawMember);
+const types: any[] = (window as any).ENEMY_TYPES || [];
+let baseType = types.find((t) => t.name === snap.typeName) || null;
+let evolved = !!snap.evolved;
+if (!baseType) {
+const byEvolvedName = types.find((t) => t.evolvedName === snap.typeName) || null;
+if (byEvolvedName) { baseType = byEvolvedName; evolved = true; }
+}
+const skill = onlineArenaNormalizeSkill(snap, baseType);
+let type: any;
+if (snap.isTrainer) {
+const fighterLike = {
+name: snap.name, isTrainer: true, appearance: snap.appearance, gender: snap.gender,
+form: snap.form, formColor: snap.formColor, skin: snap.skin, element: snap.element,
+};
+type = {
+name: snap.name, element: snap.element, color: ONLINE_ARENA_ELEMENT_COLORS[snap.element] ?? 0xcccccc,
+build: () => {
+if (typeof (window as any).buildHeroModel === 'function') {
+const model = (window as any).buildHeroModel(fighterLike);
+if (model) return model;
+}
+if (typeof (window as any).buildTrainerModel === 'function') {
+return (window as any).buildTrainerModel({ appearance: snap.appearance, gender: snap.gender });
+}
+return onlineArenaBlobBuild(ONLINE_ARENA_ELEMENT_COLORS[snap.element] ?? 0xcccccc)();
+},
+};
+} else if (snap.drawn) {
+const visual = snap.drawn;
+if (typeof (window as any).preloadDrawnAllyArt === 'function') {
+try { (window as any).preloadDrawnAllyArt(visual); } catch (err) { /* 見た目だけなので続ける */ }
+}
+type = {
+name: snap.name,
+element: snap.element,
+color: (typeof visual.primaryColor === 'number') ? visual.primaryColor : (ONLINE_ARENA_ELEMENT_COLORS[snap.element] ?? 0xcccccc),
+drawnVisual: visual,
+build: (typeof (window as any).buildDrawnAllyModel === 'function')
+? () => (window as any).buildDrawnAllyModel(visual)
+: onlineArenaBlobBuild((typeof visual.primaryColor === 'number') ? visual.primaryColor : 0xcccccc),
+};
+} else if (baseType) {
+type = { ...baseType };
+if (evolved && typeof baseType.evolvedBuild === 'function') {
+type.build = () => baseType.evolvedBuild({ ally: false });
+}
+type.name = snap.name;
+type.element = snap.element;
+} else {
+type = {
+name: snap.name,
+element: snap.element,
+color: ONLINE_ARENA_ELEMENT_COLORS[snap.element] ?? 0xcccccc,
+build: onlineArenaBlobBuild(ONLINE_ARENA_ELEMENT_COLORS[snap.element] ?? 0xcccccc),
+};
+}
+// アリーナ敵は相手本人の技だけを使う(種族のボス級ギミックは持ち込まない)
+type.atk = snap.atk;
+type.baseHp = snap.maxHp;
+type.skillProfile = skill || undefined;
+type.uncatchable = true;
+type.fleeResistance = 1;
+type.mobUltimateChance = 0;
+delete type.summonAllyIndices;
+delete type.canClone;
+delete type.bodySlam;
+delete type.summonWaveAtHalf;
+return {
+type,
+hp: snap.maxHp,
+maxHp: snap.maxHp,
 alive: true,
 isBoss: false,
+mesh: null,
 isArenaBattle: true,
 arenaMatchId: onlineArenaMatchId,
 arenaOpponentName: onlineArenaOpponentName,
-arenaParty,
+arenaIndex: index,
+arenaLevel: snap.level,
+arenaTypeName: snap.typeName,
+arenaElement: snap.element,
+arenaEvolved: evolved,
+arenaDrawn: !!snap.drawn,
+arenaSkill: skill,
+arenaMp: snap.maxMp,
+arenaMaxMp: snap.maxMp,
+arenaSpeed: (typeof snap.spd === 'number') ? snap.spd : snap.speed,
 rewardExpMult: 0,
 rewardCoinMult: 0,
 atkDebuffMult: 1,
 atkDebuffTurns: 0,
 bound: false,
 };
+}
+
+function onlineArenaFighterIcon(fighter: any): string {
+try {
+if (fighter && fighter.isDrawnAlly && fighter.typeRef && fighter.typeRef.drawnVisual && fighter.typeRef.drawnVisual.iconUrl) {
+return String(fighter.typeRef.drawnVisual.iconUrl);
+}
+if (typeof (window as any).getFighterIconUrl === 'function') {
+return String((window as any).getFighterIconUrl(fighter) || '');
+}
+} catch (err) { /* アイコンが無くてもカードは出す */ }
+return '';
+}
+
+function onlineArenaSnapshotIcon(rawMember: any): string {
+const snap = onlineArenaNormalize(rawMember);
+if (snap.drawn && snap.drawn.iconUrl) return String(snap.drawn.iconUrl);
+try {
+const cb = (window as any).CoopBattle;
+if (cb && typeof cb._buildBattleFighter === 'function') {
+return onlineArenaFighterIcon(cb._buildBattleFighter(snap, 0));
+}
+const enemy = onlineBuildArenaEnemy(rawMember, 0);
+return onlineArenaFighterIcon({
+name: snap.name, element: snap.element, level: snap.level, evolved: snap.evolved,
+isDrawnAlly: !!snap.drawn, typeRef: enemy.type, equips: { '頭': null, '服': null, '足': null },
+});
+} catch (err) {
+return '';
+}
+}
+
+function onlineArenaEl2(tag: string, className: string, text?: string): HTMLElement {
+const el = document.createElement(tag);
+el.className = className;
+if (typeof text === 'string') el.textContent = text;
+return el;
+}
+
+function onlineArenaFighterCard(opts: {
+iconUrl: string; name: string; level: number; element?: string;
+hpText?: string; skillName?: string; drawn?: boolean;
+}): HTMLElement {
+const card = onlineArenaEl2('div', 'arena-fighter-card');
+if (opts.iconUrl) {
+const img = document.createElement('img');
+img.className = 'arena-fighter-icon';
+img.src = opts.iconUrl;
+img.alt = '';
+card.append(img);
+} else {
+const tile = onlineArenaEl2('div', 'arena-fighter-icon arena-fighter-icon-empty', String(opts.name || '?').slice(0, 1));
+if (opts.element) tile.classList.add(`element-${opts.element}`);
+card.append(tile);
+}
+const info = onlineArenaEl2('div', 'arena-fighter-info');
+const nameRow = onlineArenaEl2('div', 'arena-fighter-name-row');
+nameRow.append(onlineArenaEl2('span', 'arena-fighter-name', opts.name));
+if (opts.element && ONLINE_ARENA_ELEMENT_LABELS[opts.element]) {
+nameRow.append(onlineArenaEl2('span', `arena-element-chip element-${opts.element}`, ONLINE_ARENA_ELEMENT_LABELS[opts.element]));
+}
+if (opts.drawn) nameRow.append(onlineArenaEl2('span', 'arena-drawn-chip', 'お絵かき'));
+info.append(nameRow);
+info.append(onlineArenaEl2('div', 'arena-fighter-stats', `Lv.${opts.level}${opts.hpText ? `　${opts.hpText}` : ''}`));
+if (opts.skillName) info.append(onlineArenaEl2('div', 'arena-fighter-skill', `とくぎ: ${opts.skillName}`));
+card.append(info);
+return card;
+}
+
+function onlineArenaMyPartyCards(): HTMLElement {
+const wrap = onlineArenaEl2('div', 'arena-fighter-grid');
+const partyNow: any[] = (typeof (window as any).party !== 'undefined') ? (window as any).party : [];
+if (!partyNow.length) {
+wrap.append(onlineArenaEl2('p', 'arena-p', '仲間がまだいません。仲間を増やすと登録できます。'));
+return wrap;
+}
+for (const f of partyNow.slice(0, 3)) {
+const skill = (typeof (window as any).getFighterSkillInfo === 'function')
+? (window as any).getFighterSkillInfo(f) : null;
+wrap.append(onlineArenaFighterCard({
+iconUrl: onlineArenaFighterIcon(f),
+name: String(f.name || 'なかま'),
+level: f.level || 1,
+element: f.element,
+hpText: `HP ${Math.round(f.maxHp || f.hp || 0)} / MP ${Math.round(f.maxMp || 0)}`,
+skillName: skill ? String(skill.name || '') : '',
+drawn: !!f.isDrawnAlly,
+}));
+}
+return wrap;
+}
+
+function onlineArenaMyBattleCards(): HTMLElement {
+const wrap = onlineArenaEl2('div', 'arena-fighter-grid');
+const fighters: any[] = (typeof (window as any).getAllFighters === 'function')
+? (window as any).getAllFighters()
+: ((typeof (window as any).party !== 'undefined') ? (window as any).party : []);
+for (const f of fighters) {
+const skill = (typeof (window as any).getFighterSkillInfo === 'function')
+? (window as any).getFighterSkillInfo(f) : null;
+wrap.append(onlineArenaFighterCard({
+iconUrl: onlineArenaFighterIcon(f),
+name: String(f.name || 'なかま'),
+level: f.level || 1,
+element: f.element,
+hpText: `HP ${Math.round(f.hp || 0)}/${Math.round(f.maxHp || 0)}`,
+skillName: skill ? String(skill.name || '') : '',
+drawn: !!f.isDrawnAlly,
+}));
+}
+return wrap;
+}
+
+function onlineArenaOpponentCards(members: any[]): HTMLElement {
+const wrap = onlineArenaEl2('div', 'arena-fighter-grid');
+for (const raw of members) {
+const snap = onlineArenaNormalize(raw);
+const skill = onlineArenaNormalizeSkill(snap, null);
+wrap.append(onlineArenaFighterCard({
+iconUrl: onlineArenaSnapshotIcon(raw),
+name: snap.name,
+level: snap.level,
+element: snap.element,
+hpText: `HP ${snap.maxHp}`,
+skillName: skill ? String(skill.name || '') : '',
+drawn: !!snap.drawn,
+}));
+}
+return wrap;
+}
+
+function onlineEnsureArenaModal(): HTMLElement {
+if (onlineArenaEl) return onlineArenaEl;
+const overlay = document.createElement('div');
+overlay.className = 'modal-overlay arena-overlay';
+overlay.id = 'arena-modal';
+overlay.hidden = true;
+const box = document.createElement('div');
+box.className = 'modal-box tag-panel arena-box';
+const header = onlineArenaEl2('div', 'arena-header');
+header.append(onlineArenaEl2('h2', 'arena-title', 'アリーナ'));
+const closeBtn = document.createElement('button');
+closeBtn.type = 'button';
+closeBtn.className = 'btn arena-close-btn';
+closeBtn.textContent = 'とじる';
+closeBtn.addEventListener('click', () => onlineCloseArena());
+header.append(closeBtn);
+const body = document.createElement('div');
+body.id = 'arena-body';
+body.className = 'arena-body';
+box.append(header, body);
+overlay.append(box);
+document.body.append(overlay);
+onlineArenaEl = overlay;
+return overlay;
+}
+
+function onlineCloseArena(): void {
+if (onlineArenaEl) onlineArenaEl.hidden = true;
+}
+
+function onlineOpenArena(): void {
+if (!onlineRequireCloud()) return;
+const overlay = onlineEnsureArenaModal();
+overlay.hidden = false;
+void onlineRenderArenaHome();
+}
+(window as any).onlineOpenArena = onlineOpenArena;
+
+function onlineArenaRecordText(me: any): string {
+if (!me) return '';
+return `勝ち ${me.wins ?? 0} ／ 負け ${me.losses ?? 0}`;
+}
+
+async function onlineRenderArenaHome(): Promise<void> {
+const body = document.getElementById('arena-body');
+if (!body) return;
+body.textContent = '';
+body.append(onlineArenaEl2('p', 'arena-p', '読み込み中…'));
+const meResult = await onlineApi('GET', '/api/v1/arena/me');
+body.textContent = '';
+if (meResult.status !== 200) {
+body.append(onlineArenaEl2('p', 'arena-p', meResult.status === 401
+? 'クラウドセーブを始めると使えます（設定から）。'
+: 'アリーナの情報を取得できませんでした。'));
+return;
+}
+const me = meResult.body || {};
+onlineArenaMeCache = me;
+const eligible = me.eligible !== false;
+const registered = !!(me.registered || me.partyRegistered);
+body.append(onlineArenaEl2('p', 'arena-lead', 'ほかのプレイヤーの編成と戦う対戦場です。戦ってもHPやMPは減りません。'));
+const record = onlineArenaEl2('div', 'arena-record');
+record.append(onlineArenaEl2('span', 'arena-record-text', eligible
+? `${onlineArenaRecordText(me)}${registered ? '（編成登録済み）' : '（編成未登録）'}`
+: '今のセーブは検証を通っていないため、アリーナに参加できません。'));
+body.append(record);
+
+const partySection = onlineArenaEl2('section', 'arena-section');
+partySection.append(onlineArenaEl2('h3', 'arena-section-title', '登録編成'));
+partySection.append(onlineArenaEl2('p', 'arena-p', 'いまの仲間編成が登録されます。編成を変えたら登録し直してください。'));
+partySection.append(onlineArenaMyPartyCards());
+const registerBtn = document.createElement('button');
+registerBtn.type = 'button';
+registerBtn.className = 'btn arena-main-btn';
+registerBtn.textContent = '編成を登録する';
+registerBtn.disabled = !eligible;
+registerBtn.addEventListener('click', () => { void onlineRegisterArenaParty(); });
+partySection.append(registerBtn);
+body.append(partySection);
+
+const battleSection = onlineArenaEl2('section', 'arena-section');
+battleSection.append(onlineArenaEl2('h3', 'arena-section-title', '対戦'));
+battleSection.append(onlineArenaEl2('p', 'arena-p', '相手の編成は、相手の技や見た目そのままで登場します。アイテム・捕獲・にげる・栄養コンボは使えません（総攻撃は使えます）。'));
+const findBtn = document.createElement('button');
+findBtn.type = 'button';
+findBtn.className = 'btn arena-main-btn arena-find-btn';
+findBtn.textContent = '対戦相手を探す';
+findBtn.disabled = !eligible;
+findBtn.addEventListener('click', () => { void onlineFindArenaOpponent(); });
+battleSection.append(findBtn);
+if (!registered) battleSection.append(onlineArenaEl2('p', 'arena-note', '先に編成を登録すると対戦できます。'));
+body.append(battleSection);
+
+const rankingSection = onlineArenaEl2('section', 'arena-section');
+rankingSection.append(onlineArenaEl2('h3', 'arena-section-title', 'ランキング'));
+const rankingBtn = document.createElement('button');
+rankingBtn.type = 'button';
+rankingBtn.className = 'btn';
+rankingBtn.textContent = onlineArenaRankingOpen ? 'ランキングを閉じる' : 'ランキングを見る';
+rankingBtn.addEventListener('click', () => {
+onlineArenaRankingOpen = !onlineArenaRankingOpen;
+void onlineRenderArenaHome();
+});
+rankingSection.append(rankingBtn);
+if (onlineArenaRankingOpen) {
+const rankingHost = onlineArenaEl2('div', 'arena-ranking');
+rankingSection.append(rankingHost);
+void onlineRenderArenaRanking(rankingHost);
+}
+body.append(rankingSection);
+}
+
+async function onlineRenderArenaRanking(host: HTMLElement): Promise<void> {
+host.textContent = '読み込み中…';
+try {
+const result = await onlineApi('GET', '/api/v1/arena/ranking?limit=10');
+const ranking = result.body && Array.isArray(result.body.ranking) ? result.body.ranking : null;
+host.textContent = '';
+if (result.status !== 200 || !ranking) {
+host.append(onlineArenaEl2('p', 'arena-p', 'ランキングを取得できませんでした。'));
+return;
+}
+if (ranking.length === 0) {
+host.append(onlineArenaEl2('p', 'arena-p', 'まだ記録がありません。'));
+return;
+}
+const cs = onlineCloud();
+const myId = cs && typeof cs.playerId === 'function' ? String(cs.playerId() || '') : '';
+ranking.forEach((r: any, i: number) => {
+const row = onlineArenaEl2('div', `arena-ranking-row${myId && String(r.playerId || '') === myId ? ' mine' : ''}`);
+row.append(onlineArenaEl2('span', 'arena-ranking-rank', `${i + 1}位`));
+row.append(onlineArenaEl2('span', 'arena-ranking-name', String(r.displayName || '名無し')));
+row.append(onlineArenaEl2('span', 'arena-ranking-record', `勝ち${r.wins ?? 0}／負け${r.losses ?? 0}`));
+host.append(row);
+});
+} catch (err) {
+host.textContent = '';
+host.append(onlineArenaEl2('p', 'arena-p', 'ランキングを取得できませんでした。'));
+}
+}
+
+async function onlineFindArenaOpponent(): Promise<void> {
+const body = document.getElementById('arena-body');
+if (body) {
+body.textContent = '';
+body.append(onlineArenaEl2('p', 'arena-p', '対戦相手を探しています…'));
+}
+try {
+const result = await onlineApi('GET', '/api/v1/arena/opponent');
+if (result.status === 409) { showToast('先に編成を登録してください'); void onlineRenderArenaHome(); return; }
+if (result.status === 404) { showToast('対戦相手がまだいません。少し待ってから試してください'); void onlineRenderArenaHome(); return; }
+if (result.status !== 200) { showToast('対戦相手を取得できませんでした'); void onlineRenderArenaHome(); return; }
+const members = JSON.parse(result.body.partyJson || '[]');
+if (!Array.isArray(members) || members.length === 0) { showToast('対戦相手の編成が不正でした'); void onlineRenderArenaHome(); return; }
+onlineArenaOpponent = {
+matchId: String(result.body.matchId),
+opponentName: String(result.body.opponentName || 'あいて'),
+members: members.slice(0, 3),
+};
+onlineRenderArenaVs();
+} catch (err) {
+showToast('通信に失敗しました');
+void onlineRenderArenaHome();
+}
+}
+
+function onlineRenderArenaVs(): void {
+const body = document.getElementById('arena-body');
+if (!body || !onlineArenaOpponent) return;
+body.textContent = '';
+const vs = onlineArenaEl2('div', 'arena-vs');
+const opponentSide = onlineArenaEl2('section', 'arena-vs-side arena-vs-opponent');
+opponentSide.append(onlineArenaEl2('h3', 'arena-vs-name', `${onlineArenaOpponent.opponentName}の編成`));
+opponentSide.append(onlineArenaOpponentCards(onlineArenaOpponent.members));
+vs.append(opponentSide);
+vs.append(onlineArenaEl2('div', 'arena-vs-mark', 'VS'));
+const mySide = onlineArenaEl2('section', 'arena-vs-side arena-vs-mine');
+mySide.append(onlineArenaEl2('h3', 'arena-vs-name', '自分の編成'));
+if (onlineArenaMeCache) mySide.append(onlineArenaEl2('p', 'arena-note', onlineArenaRecordText(onlineArenaMeCache)));
+mySide.append(onlineArenaMyBattleCards());
+vs.append(mySide);
+body.append(vs);
+const actions = onlineArenaEl2('div', 'arena-actions');
+const fightBtn = document.createElement('button');
+fightBtn.type = 'button';
+fightBtn.className = 'btn arena-main-btn arena-fight-btn';
+fightBtn.textContent = '戦う';
+fightBtn.addEventListener('click', () => onlineBeginArenaBattle());
+const backBtn = document.createElement('button');
+backBtn.type = 'button';
+backBtn.className = 'btn';
+backBtn.textContent = 'やめる';
+backBtn.addEventListener('click', () => { onlineArenaOpponent = null; void onlineRenderArenaHome(); });
+actions.append(fightBtn, backBtn);
+body.append(actions);
+}
+
+/** 戦闘前の味方HP/MPを控える(アリーナは消耗しない) */
+function onlineCaptureArenaPreBattle(): void {
+const fighters: any[] = (typeof (window as any).getAllFighters === 'function')
+? (window as any).getAllFighters()
+: ((typeof (window as any).party !== 'undefined') ? (window as any).party : []);
+onlineArenaPreBattle = fighters.map((f) => ({ fighter: f, hp: f.hp || 0, mp: f.mp || 0 }));
+}
+
+/** 戦闘後に味方HP/MPを戦闘前へ戻す */
+function onlineRestoreArenaPreBattle(): void {
+if (!onlineArenaPreBattle) return;
+for (const saved of onlineArenaPreBattle) {
+const f = saved.fighter;
+if (!f) continue;
+f.hp = Math.max(0, Math.min(Math.round(f.maxHp || saved.hp), saved.hp));
+f.mp = Math.max(0, Math.min(Math.round(f.maxMp || saved.mp), saved.mp));
+}
+onlineArenaPreBattle = null;
+if (typeof (window as any).updateAllyHpList === 'function') (window as any).updateAllyHpList();
+if (typeof (window as any).updatePartyPanel === 'function') (window as any).updatePartyPanel();
+}
+
+function onlineBeginArenaBattle(): void {
+if (!onlineArenaOpponent) return;
+onlineArenaMatchId = onlineArenaOpponent.matchId;
+onlineArenaOpponentName = onlineArenaOpponent.opponentName;
+const arenaParty = onlineArenaOpponent.members.map((m: any, i: number) => onlineBuildArenaEnemy(m, i));
+if (!arenaParty.length) { showToast('対戦相手の編成が不正でした'); return; }
+const seed = arenaParty[0];
+seed.arenaParty = arenaParty;
+onlineCaptureArenaPreBattle();
+onlineCloseArena();
 if (onlineHubEl) onlineHubEl.style.display = 'none';
 // 島画面から戦闘を始めると、島オーバーレイが表示中のまま戦闘描画が止まってしまう
 // (main.ts の animate が島分岐を優先するため)。戦闘前に島を隠し、終了時に戻す。
@@ -421,13 +1064,16 @@ const islandEl = document.getElementById('island-overlay');
 if (islandEl) islandEl.style.display = 'none';
 showToast(`${onlineArenaOpponentName}の編成と対戦します！`);
 if (typeof (window as any).startBattle === 'function') (window as any).startBattle(seed);
-} catch (err) {
-showToast('通信に失敗しました');
-}
 }
 
-async function onlineReportArenaResult(result: 'win' | 'lose'): Promise<void> {
-if (!onlineArenaMatchId) return;
+/** 互換用: 旧入口(ハブの「対戦する」)からも相手探しへ進める */
+async function onlineStartArenaBattle(): Promise<void> {
+onlineOpenArena();
+await onlineFindArenaOpponent();
+}
+
+async function onlineReportArenaResult(result: 'win' | 'lose'): Promise<{ ok: boolean; rewardCoins: number; wins: number | null; losses: number | null }> {
+if (!onlineArenaMatchId) return { ok: false, rewardCoins: 0, wins: null, losses: null };
 const matchId = onlineArenaMatchId;
 onlineArenaMatchId = null;
 try {
@@ -438,50 +1084,92 @@ if (reward > 0 && typeof (window as any).coins === 'number') {
 (window as any).coins += reward;
 if (typeof (window as any).updateCurrencyUI === 'function') (window as any).updateCurrencyUI();
 }
-showToast(result === 'win'? `アリーナ勝利！ ${reward}コイン獲得`: `アリーナ敗北… ${reward}コイン獲得`);
 if (typeof (window as any).saveGame === 'function') (window as any).saveGame(false);
-} else if (res.status === 409) {
-showToast('結果は記録済みでした');
+const wins = (typeof res.body.wins === 'number') ? res.body.wins : null;
+const losses = (typeof res.body.losses === 'number') ? res.body.losses : null;
+if (wins !== null && losses !== null) {
+onlineArenaMeCache = { ...(onlineArenaMeCache || {}), wins, losses, registered: true };
 }
+return { ok: true, rewardCoins: reward, wins, losses };
+}
+if (res.status === 409) return { ok: true, rewardCoins: 0, wins: null, losses: null };
+return { ok: false, rewardCoins: 0, wins: null, losses: null };
 } catch (err) {
-showToast('結果の記録に失敗しました（次回アリーナ画面で確認してください）');
+return { ok: false, rewardCoins: 0, wins: null, losses: null };
 }
+}
+
+function onlineShowArenaResult(result: 'win' | 'lose', report: { ok: boolean; rewardCoins: number; wins: number | null; losses: number | null }): void {
+const overlay = onlineEnsureArenaModal();
+overlay.hidden = false;
+const body = document.getElementById('arena-body');
+if (!body) return;
+body.textContent = '';
+const panel = onlineArenaEl2('div', `arena-result ${result === 'win' ? 'win' : 'lose'}`);
+panel.append(onlineArenaEl2('h3', 'arena-result-title', result === 'win' ? '勝利！' : '敗北…'));
+panel.append(onlineArenaEl2('p', 'arena-p', `${onlineArenaOpponentName}の編成との対戦`));
+if (report.ok) {
+panel.append(onlineArenaEl2('p', 'arena-result-reward', `${report.rewardCoins}コイン獲得`));
+if (report.wins !== null && report.losses !== null) {
+panel.append(onlineArenaEl2('p', 'arena-result-record', `勝ち ${report.wins} ／ 負け ${report.losses}`));
+}
+} else {
+panel.append(onlineArenaEl2('p', 'arena-p', '結果の記録に失敗しました。アリーナ画面で戦績を確認してください。'));
+}
+panel.append(onlineArenaEl2('p', 'arena-note', '味方のHPとMPは戦闘前に戻っています。'));
+body.append(panel);
+const actions = onlineArenaEl2('div', 'arena-actions');
+const againBtn = document.createElement('button');
+againBtn.type = 'button';
+againBtn.className = 'btn arena-main-btn';
+againBtn.textContent = 'もう一度対戦';
+againBtn.addEventListener('click', () => { void onlineFindArenaOpponent(); });
+const homeBtn = document.createElement('button');
+homeBtn.type = 'button';
+homeBtn.className = 'btn';
+homeBtn.textContent = 'アリーナへ戻る';
+homeBtn.addEventListener('click', () => { void onlineRenderArenaHome(); });
+const islandBtn = document.createElement('button');
+islandBtn.type = 'button';
+islandBtn.className = 'btn';
+islandBtn.textContent = '島へ戻る';
+islandBtn.addEventListener('click', () => onlineCloseArena());
+actions.append(againBtn, homeBtn, islandBtn);
+body.append(actions);
 }
 
 (window as any).onArenaBattleVictory = (e: any) => {
-void onlineReportArenaResult('win');
-if (typeof (window as any).showPostBattlePopups === 'function' && typeof (window as any).endBattle === 'function') {
-setTimeout(() => (window as any).showPostBattlePopups(() => {
-(window as any).endBattle();
+onlineRestoreArenaPreBattle();
+void (async () => {
+const report = await onlineReportArenaResult('win');
+const finish = () => {
+if (typeof (window as any).endBattle === 'function') (window as any).endBattle();
 if (typeof (window as any).openIslandOverlay === 'function') (window as any).openIslandOverlay();
-}), 900);
+onlineShowArenaResult('win', report);
+};
+if (typeof (window as any).showPostBattlePopups === 'function') {
+setTimeout(() => (window as any).showPostBattlePopups(finish), 900);
+} else {
+setTimeout(finish, 900);
 }
+})();
 };
 
 (window as any).onArenaBattleDefeat = () => {
-void onlineReportArenaResult('lose');
+onlineRestoreArenaPreBattle();
 if (typeof (window as any).setActionButtons === 'function') (window as any).setActionButtons(false);
+void (async () => {
+const report = await onlineReportArenaResult('lose');
 setTimeout(() => {
 if (typeof (window as any).endBattle === 'function') (window as any).endBattle();
 if (typeof (window as any).openIslandOverlay === 'function') (window as any).openIslandOverlay();
-showToast('アリーナで負けてしまった…');
+onlineShowArenaResult('lose', report);
 }, 1200);
+})();
 };
 
 async function onlineShowArenaRanking(host: HTMLElement): Promise<void> {
-try {
-const result = await onlineApi('GET', '/api/v1/arena/ranking?limit=10');
-const ranking = result.body && Array.isArray(result.body.ranking) ? result.body.ranking : null;
-if (result.status !== 200 || !ranking) { showToast('ランキングを取得できませんでした'); return; }
-const list = document.createElement('div');
-ranking.forEach((r: any, i: number) => {
-list.append(onlineText(`${i + 1}位 ${r.displayName || '名無し'} — 勝ち${r.wins}／負け${r.losses}`));
-});
-if (ranking.length === 0) list.append(onlineText('まだ記録がありません。'));
-host.append(list);
-} catch (err) {
-showToast('通信に失敗しました');
-}
+await onlineRenderArenaRanking(host);
 }
 
 /** 未読お知らせがあるか（メニューのバッジ用）。 */
@@ -527,7 +1215,22 @@ void onlineHasUnreadAnnouncements().then((has) => onlineUpdateBadges(has));
 (window as any).OnlineHub = {
 open: onlineOpenHub,
 openSection: onlineOpenHub,
+openArena: onlineOpenArena,
 wireMenuButton: onlineWireMenuButton,
 fighterSnapshot: onlineFighterSnapshot,
 grantPresentIfNeeded: onlineGrantPresentIfNeeded,
+// テスト・後続担当向けの公開(アリーナ作り直しC)
+registerArenaParty: onlineRegisterArenaParty,
+findArenaOpponent: onlineFindArenaOpponent,
+beginArenaBattle: onlineBeginArenaBattle,
+buildArenaEnemy: onlineBuildArenaEnemy,
+normalizeArenaSnapshot: onlineArenaNormalize,
+prepareArenaParty: onlinePrepareArenaParty,
+sanitizeArenaSnapshot: onlineSanitizeArenaSnapshot,
+arenaPartyJsonBytes: onlineArenaPartyJsonBytes,
+arenaRegisterErrorMessage: onlineArenaRegisterErrorMessage,
+shrinkImageDataUrl: onlineShrinkImageDataUrl,
+captureArenaPreBattle: onlineCaptureArenaPreBattle,
+restoreArenaPreBattle: onlineRestoreArenaPreBattle,
+showArenaResult: onlineShowArenaResult,
 };

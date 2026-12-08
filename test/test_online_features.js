@@ -291,7 +291,7 @@ async function waitFor(label, fn, timeoutMs = 15000) {
   check('結果パネルに更新後の勝敗が出る', document.body.textContent.includes('勝ち 3'));
   check('結果パネルに次の導線がある',
     [...document.querySelectorAll('#arena-modal button')].some(b => b.textContent === 'もう一度対戦')
-    && [...document.querySelectorAll('#arena-modal button')].some(b => b.textContent === 'アリーナへ戻る')
+    && [...document.querySelectorAll('#arena-modal button')].some(b => b.textContent === 'みんなと対戦へ戻る')
     && [...document.querySelectorAll('#arena-modal button')].some(b => b.textContent === '島へ戻る'));
   check('勝利後に島画面が戻る', islandReopened === true);
   [...document.querySelectorAll('#arena-modal button')].find(b => b.textContent === '島へ戻る').click();
@@ -324,8 +324,8 @@ async function waitFor(label, fn, timeoutMs = 15000) {
 
   arenaEligible = false;
   window.OnlineHub.openArena();
-  await waitFor('参加不可表示', async () => document.body.textContent.includes('アリーナに参加できません'));
-  check('参加不可の理由が表示される', document.body.textContent.includes('アリーナに参加できません'));
+  await waitFor('参加不可表示', async () => document.body.textContent.includes('みんなと対戦に参加できません'));
+  check('参加不可の理由が表示される', document.body.textContent.includes('みんなと対戦に参加できません'));
   const regBtn2 = [...document.querySelectorAll('#arena-modal button')].find(b => b.textContent === '編成を登録する');
   const battleBtn2 = [...document.querySelectorAll('#arena-modal button')].find(b => b.textContent === '対戦相手を探す');
   check('参加不可では登録・対戦ボタンが押せない', !!regBtn2 && regBtn2.disabled === true && !!battleBtn2 && battleBtn2.disabled === true);

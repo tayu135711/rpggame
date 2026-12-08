@@ -217,7 +217,7 @@ const ev = (code) => window.eval(code);
   check('解放通知の記録が一度だけ付く', ev('storyFlags.versusUnlockNotified') === true
     && ev('markVersusUnlockNotified()') === false);
   await sleep(1700);
-  check('解放通知トーストが出る', toasts.some(t => t.includes('部屋コード対戦・アリーナ・協力ボスが解放されました')), toasts.join('/'));
+  check('解放通知トーストが出る', toasts.some(t => t.includes('部屋コード対戦・みんなと対戦・協力ボスが解放されました')), toasts.join('/'));
   check('島メニューの説明文が通常に戻る',
     document.getElementById('btn-open-arena').querySelector('.menu-btn-desc').textContent === 'ほかのプレイヤーの編成と戦う'
     && !document.getElementById('btn-open-arena').classList.contains('menu-btn-locked'));

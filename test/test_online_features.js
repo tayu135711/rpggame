@@ -67,6 +67,7 @@ window.fetch = async (url, opts = {}) => {
   if (u.endsWith('/api/v1/arena/results')) return json(200, { wins: 3, losses: 1, rewardCoins: 50 });
   if (u.includes('/api/v1/arena/ranking')) return json(200, { ranking: [{ playerId: 'x', displayName: 'ライバル', wins: 3, losses: 1 }] });
   if (u.endsWith('/api/v1/feedback')) return json(202, { accepted: true });
+  if (u.endsWith('/api/v1/maintenance-probe')) return json(503, { errorCode: 'maintenance', message: 'テストメンテナンス中です', retryable: true });
   if (u.endsWith('/api/v1/version')) return json(200, { apiVersion: 1, minClientVersion: '1.0.0', latestClientVersion: '1.0.0', forceUpdateBelow: '1.0.0', updateMessage: '', cloudSaveEnabled: true });
   return json(404, { errorCode: 'not_found', message: 'x' });
 };
@@ -213,6 +214,16 @@ async function waitFor(label, fn, timeoutMs = 15000) {
   chargeState.turn = 2;
   cb._resolveTurn(chargeState, { 0: { action: 'guard' }, 1: { action: 'guard' } });
   check('ためターンで予告が出る', chargeState.chargeTurns >= 0 || cb._telegraph(chargeState).includes('大技') || chargeState.turn === 3, `charge=${chargeState.chargeTurns}`);
+
+  // メンテナンス画面
+  window.CloudSave.showMaintenance('テストメンテナンス中です');
+  const overlay = document.getElementById('cloud-maintenance-overlay');
+  check('メンテナンス画面が出る', !!overlay && overlay.textContent.includes('テストメンテナンス中です'));
+  window.CloudSave.showMaintenance('二重表示テスト');
+  check('メンテナンス画面は二重に出ない', document.querySelectorAll('#cloud-maintenance-overlay').length === 1);
+  overlay.remove();
+  const maintResult = await window.CloudSave.api('GET', '/api/v1/maintenance-probe', undefined, window.CloudSave.deviceId());
+  check('503 maintenanceで画面が出る', maintResult.status === 503 && !!document.getElementById('cloud-maintenance-overlay'));
 
   console.log(`\n結果: ${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);

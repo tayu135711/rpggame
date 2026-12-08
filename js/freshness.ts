@@ -97,7 +97,9 @@ function tickFreshness(fighter: Fighter): void {
   if (typeof fighter.freshnessElapsedMs !== 'number') initFreshness(fighter);
   const now = Date.now();
   const last = fighter.lastFreshnessTick || now;
-  const elapsed = Math.max(0, now - last);
+  // 2026/12/08 修正(監視監査): 端末の時計が大きく進んだ場合に、1回のtickで
+  // 数日ぶんの劣化が入らないよう上限を付ける(オフライン劣化の30分上限とそろえる)。
+  const elapsed = Math.min(Math.max(0, now - last), 30 * 60 * 1000);
 
   const inBox = (typeof box !== 'undefined') && box.indexOf(fighter) !== -1;
   const mult  = getFreshnessDecayMult(fighter);

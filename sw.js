@@ -202,6 +202,11 @@ self.addEventListener('fetch', (event) => {
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return;
   const isSameOrigin = url.origin === self.location.origin;
 
+  // 2026/12/08 追加(監視監査): バックエンドAPIの応答はキャッシュしない。
+  // 認証付きGET(/api/v1/saves/me等)の応答をURLキーで保存すると、オフライン時に
+  // 古いセーブ応答が返って「同期済み」と誤認したり、セーブデータが端末に残留する。
+  if (url.pathname.includes('/api/v1/')) return;
+
   // HTML/ナビゲーションリクエストは Network-First (オンラインなら常に最新のHTMLを取得し、古いハッシュの404を防ぐ)
   const isHtmlRequest = req.mode === 'navigate' ||
     req.destination === 'document' ||

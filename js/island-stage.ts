@@ -70,8 +70,6 @@ function collidesWithIslandObstacles(x: number, z: number, margin = 0.42) {
     // 残り続けて、いない場所にぶつかり続けていた。見た目(visible)と連動させ、
     // タケオが不在の間はこの障害物を無効にする。
     if (o.x === TAKEO_POS.x && o.z === TAKEO_POS.z && !takeoNPC.visible) return false;
-    // 2026/11/09 追加: 旅のひろい屋も未登場・非表示のときは当たり判定を無効にする
-    if (typeof forageNpc !== 'undefined' && !forageNpc.visible && typeof FORAGE_NPC_POS !== 'undefined' && o.x === FORAGE_NPC_POS.x && o.z === FORAGE_NPC_POS.z) return false;
     return Math.hypot(x - o.x, z - o.z) < o.r + margin;
   });
   if (hitsStatic) return true;

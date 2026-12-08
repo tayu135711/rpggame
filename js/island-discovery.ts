@@ -120,56 +120,8 @@ function addIslandDiscoveryVisual(def: IslandDiscoveryDef): void {
 
 ISLAND_DISCOVERIES.forEach(addIslandDiscoveryVisual);
 
-// 採集依頼をくれる小さな旅人。既存のNPCモデルに依存せず、読み込み順にも強い簡易モデルにする。
-const forageNpc = new THREE.Group();
-// 2026/11/09 移動: 南側動線(4.3, 6.0)から外れ、丘(6.4, 2.8)の隣・東のエリア(7.2, 2.0)へ配置。
-// 2026/12/08 移動: ユーザーの実機指摘「島の右側のきなこや人の要素なくしていい」で
-// 東側を空けるため、港への通り道の脇・広場南西の角(-4.6, -4.6)へ移した。
-// 港レーン(約203°)からは約2.4離れ、食材合成屋(-6.5, -2.6)からも約2.8離れる。
-const FORAGE_NPC_POS = { x: -4.6, z: -4.6 };
-forageNpc.position.set(FORAGE_NPC_POS.x, 0, FORAGE_NPC_POS.z);
-const forageBody = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.34, 0.75, 10), new THREE.MeshStandardMaterial({ color: 0x5b82ae, roughness: 0.8 }));
-forageBody.position.y = 0.42;
-const forageHead = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 10), new THREE.MeshStandardMaterial({ color: 0xffc89f, roughness: 0.8 }));
-forageHead.position.y = 0.98;
-const forageHat = new THREE.Mesh(new THREE.ConeGeometry(0.38, 0.22, 8), new THREE.MeshStandardMaterial({ color: 0xd86c4e, roughness: 0.7 }));
-forageHat.position.y = 1.28;
-// 2026/11/09 追加: のっぺらぼうだった顔に目・口を追加して愛嬌のあるキャラクターにする。
-// 目(左右): 小さな黒い球。頭球の前面(z+)にオフセット。
-const forageEyeMat = new THREE.MeshStandardMaterial({ color: 0x222222, roughness: 0.5 });
-const forageEyeL = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 6), forageEyeMat);
-forageEyeL.position.set(-0.1, 0.98, 0.24);
-const forageEyeR = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 6), forageEyeMat);
-forageEyeR.position.set(0.1, 0.98, 0.24);
-// 目の白目(ハイライト): 小さな白球を目の前に重ねる
-const forageEyeHighMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.3, emissive: 0xffffff, emissiveIntensity: 0.3 });
-const forageEyeHL = new THREE.Mesh(new THREE.SphereGeometry(0.025, 6, 5), forageEyeHighMat);
-forageEyeHL.position.set(-0.08, 1.01, 0.265);
-const forageEyeHR = new THREE.Mesh(new THREE.SphereGeometry(0.025, 6, 5), forageEyeHighMat);
-forageEyeHR.position.set(0.12, 1.01, 0.265);
-// 口: 小さなトーラス(ニッコリ笑顔)
-const forageSmile = new THREE.Mesh(
-  new THREE.TorusGeometry(0.075, 0.018, 6, 10, Math.PI),
-  new THREE.MeshStandardMaterial({ color: 0xb05030, roughness: 0.6 })
-);
-forageSmile.position.set(0, 0.87, 0.26);
-forageSmile.rotation.z = Math.PI; // 下向きの半円 → 笑顔
-// 2026/11/04 調整: 体・頭・帽子・顔を縮める(以前は縮尺なしで主人公の約3倍の背だった)。足元の光る輪(forageMarker)は縮めず、そのまま。
-const forageNpcScale = typeof ISLAND_FORAGE_NPC_SCALE !== 'undefined' ? ISLAND_FORAGE_NPC_SCALE : (window.ISLAND_FORAGE_NPC_SCALE ?? 0.45);
-const forageVisual = new THREE.Group();
-forageVisual.add(forageBody, forageHead, forageHat, forageEyeL, forageEyeR, forageEyeHL, forageEyeHR, forageSmile);
-forageVisual.scale.set(forageNpcScale, forageNpcScale, forageNpcScale);
-forageNpc.add(forageVisual);
-const forageMarker = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.055, 8, 16), new THREE.MeshBasicMaterial({ color: 0xffd45a, transparent: true, opacity: 0.95 }));
-forageMarker.rotation.x = -Math.PI / 2;
-forageMarker.position.y = 0.04;
-forageNpc.add(forageMarker);
-// 2026/12/07: 実りのオアシス削除に伴い、旅のひろい屋は本拠地の島へ戻した。
-// 実りの物々交換とイベント案内はここで受ける(話しかけは updateIslandDiscoveries)。
-islandDiscoveryGroup.add(forageNpc);
-forageNpc.visible = true;
-(window as any).forageNpc = forageNpc;
-(window as any).FORAGE_NPC_POS = FORAGE_NPC_POS;
+// 2026/12/08: 旅のひろい屋は削除した (ユーザーの実機評価「手抜きすぎる」)。
+// 実りの交換・イベント案内・採集依頼はタケオへの話しかけに移した (event-stage.ts)。
 
 function addDiscoveryFish(name: string): void {
   if (typeof fishStock === 'undefined') return;
@@ -316,7 +268,6 @@ function updateLookoutBeams(dt: number): void {
 function updateIslandDiscoveries(dt: number): void {
   if (typeof islandPlayer === 'undefined') return;
   updateLookoutBeams(dt);
-  forageNpc.visible = true;
   const keyDown = !!(typeof keys !== 'undefined' && (keys['z'] || keys['enter'] || keys[' ']));
 
   let nearDiscovery: IslandDiscoveryDef | null = null;
@@ -341,13 +292,6 @@ function updateIslandDiscoveries(dt: number): void {
     nearDiscovery = null; // 拾った直後は案内を出さない
     handledPress = true;
   }
-  // 旅のひろい屋(採集ポイントが近い時はそちらを優先)
-  const nearForageNpc = !nearDiscovery && !handledPress
-    && Math.hypot(islandPlayer.position.x - FORAGE_NPC_POS.x, islandPlayer.position.z - FORAGE_NPC_POS.z) <= 1.8;
-  if (nearForageNpc && keyDown && !islandDiscoveryKeyWasDown && !islandDiscoveryDialogueBusy()) {
-    if (typeof (window as any).talkToForageNpc === 'function') (window as any).talkToForageNpc();
-    handledPress = true;
-  }
   // 見晴らし台の階段の下(採集ポイントが近い時はそちらを優先)
   const nearLookout = !nearDiscovery && !handledPress && isLookoutBuilt()
     && Math.hypot(islandPlayer.position.x - LOOKOUT_STAIR_POS.x, islandPlayer.position.z - LOOKOUT_STAIR_POS.z) <= LOOKOUT_TRIGGER_RADIUS;
@@ -361,8 +305,6 @@ function updateIslandDiscoveries(dt: number): void {
     setIslandDiscoveryHint(null);
   } else if (nearDiscovery) {
     setIslandDiscoveryHint(`${interactKeyLabel()} で ${nearDiscovery.name}をひろう`);
-  } else if (nearForageNpc) {
-    setIslandDiscoveryHint(`${interactKeyLabel()} で 旅のひろい屋と話す`);
   } else if (nearLookout) {
     setIslandDiscoveryHint(`${interactKeyLabel()} で 島を見わたす`);
   } else {

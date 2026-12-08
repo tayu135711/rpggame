@@ -1562,7 +1562,11 @@ function updateTakeoProximity() {
   }
 
   if (typeof getTakeoLines === 'function' && typeof showDialogue === 'function') {
-    showDialogue(getTakeoLines());
+    // 2026/12/08: 旅のひろい屋の削除に伴い、実りの交換とイベント案内は
+    // タケオの通常会話の後に続けて受け付ける。
+    showDialogue(getTakeoLines(), () => {
+      if (typeof (window as any).talkToTakeoHarvest === 'function') (window as any).talkToTakeoHarvest();
+    });
   }
 }
 

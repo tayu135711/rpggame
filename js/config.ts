@@ -351,7 +351,6 @@ window.PLAYER_BATTLE_SCALE = PLAYER_BATTLE_SCALE;
 // 目安の「見た目の高さ」= 素の高さ × 倍率 → 主人公1.05 / タケオ1.26 / 旅のひろい屋1.05。
 // 島の画面で主人公が小さく他人に見えるとの指摘を受け、主人公とNPCを見分けやすい大きさへ調整。
 const ISLAND_TAKEO_SCALE        = PLAYER_ISLAND_SCALE; // タケオ: 主人公と同じ倍率(素の背が約1.2倍なので大人らしく少し大きく見える)
-const ISLAND_FORAGE_NPC_SCALE   = 0.92;                // 旅のひろい屋 (0.70→0.92)
 const ISLAND_RESIDENT_SCALE     = 0.60;                // 島で暮らす仲間モンスター (0.48→0.60)
 
 // 2026/11/04 追加: 村人NPC(迷路・村・村の家の中)の見た目の高さ。主人公のフィールドの高さ(素の高さ1.69 × PLAYER_FIELD_SCALE)に対する比で決める。
@@ -388,7 +387,6 @@ function companionScaleFor(model: any, where: 'field' | 'island'): number {
 }
 window.companionScaleFor = companionScaleFor;
 window.ISLAND_TAKEO_SCALE      = ISLAND_TAKEO_SCALE;
-window.ISLAND_FORAGE_NPC_SCALE = ISLAND_FORAGE_NPC_SCALE;
 window.ISLAND_RESIDENT_SCALE   = ISLAND_RESIDENT_SCALE;
 
 /**

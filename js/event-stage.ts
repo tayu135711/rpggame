@@ -3,7 +3,7 @@
  *
  * 2026/12/07: 実りのオアシス(ステージ99)はユーザーの決定で完全削除した。
  * イベント101〜104への入口はステージ選択の「イベント」タブからの直接出発に一本化し、
- * 旅のひろい屋(実りの物々交換)は本拠地の島へ戻した。オアシスの海賊(カビ系)は
+ * 実りの物々交換はタケオが受け付ける (2026/12/08 旅のひろい屋を削除)。オアシスの海賊(カビ系)は
  * 海の敵船の編成へ移し、カビ系は弁当につめられないままにする。
  * セーブの eventGarden 項目はイベント進行の保存先として名前を保つ(旧セーブ互換)。
  */
@@ -460,7 +460,7 @@ function checkEventGuideCard(): void {
   eventGuideWatchId = setTimeout(tick, 300);
 }
 
-/** 旅のひろい屋の実り物々交換メニュー (2026/12/03 変更 ct: 一覧モーダルにした。
+/** タケオの実り物々交換メニュー (2026/12/03 変更 ct: 一覧モーダルにした。
  * 従来は「おすすめ1品だけ」の確認ダイアログだったが、循環の品目が増えて選べなくなったため、
  * 全部並べて選べるようにした。既存の5品はそのまま残す) */
 const HARVEST_TRADES: HarvestTradeItem[] = [
@@ -506,7 +506,7 @@ const HARVEST_TRADES: HarvestTradeItem[] = [
   {
     id: 'charm',
     name: '旅人の守り (限定装備)',
-    desc: 'ひろい屋お手製の特別な装飾品 (HP+30, 攻撃力+8) ※1回きり',
+    desc: 'タケオお手製の特別な装飾品 (HP+30, 攻撃力+8) ※1回きり',
     costBerries: 2,
     costNuts: 2,
     onTrade: () => {
@@ -686,7 +686,7 @@ function closeHarvestTradeModal(): void {
 }
 window.closeHarvestTradeModal = closeHarvestTradeModal;
 
-/** 旅のひろい屋の実り物々交換メニュー (2026/12/03 変更 ct: 一覧モーダルにした。何も買えないときは従来と同じ案内の会話を出す) */
+/** タケオの実り物々交換メニュー (2026/12/03 変更 ct: 一覧モーダルにした。何も買えないときは従来と同じ案内の会話を出す) */
 function openHarvestTradeModal(): void {
   const compostState = (typeof window.getCompostSaveState === 'function')
     ? window.getCompostSaveState()
@@ -696,8 +696,8 @@ function openHarvestTradeModal(): void {
   if (!affordable) {
     if (typeof window.showDialogue === 'function') {
       window.showDialogue([
-        { name: '旅のひろい屋', text: '実りを交換するには、「野いちご」や「木の実」を集めてきてね！' },
-        { name: '旅のひろい屋', text: 'イベントステージのクリア報酬や、ステージの収穫ポイントで手に入るよ。' },
+        { name: 'タケオ', text: '実りを交換するには、「野いちご」や「木の実」を集めてきてくれ！' },
+        { name: 'タケオ', text: 'イベントステージのクリア報酬や、ステージの収穫ポイントで手に入るぞ。' },
       ]);
     } else if (typeof window.showToast === 'function') {
       window.showToast('野いちごや木の実が足りないよ。イベントや収穫で集めよう！');
@@ -715,21 +715,20 @@ function showEventHelpDialogue(onComplete?: () => void): void {
   if (typeof window.showDialogue !== 'function') return;
   const p = eventGardenProgress;
   window.showDialogue([
-    { name: '旅のひろい屋', text: '【イベントステージ】\nステージ選択の「イベント」タブから出発できる、特別なステージだよ。曜日ごとに開くものが変わるから、「きょうのイベント案内」も見てみてね。' },
-    { name: '旅のひろい屋', text: '①【カビた難破船】\n食べ残されて忘れられた食べ物の海賊船。奥にはカビカビ船長が待っているよ。倒すとブルーチーズの精が仲間になる！ クリア3・5・10回で追加報酬だよ。' },
-    { name: '旅のひろい屋', text: '②【忘れられた倉庫】\n期限切れの食べ物でいっぱいの倉庫。棚卸しラッシュで仕分けして、倉庫の主を倒そう。保存食の達人の仲間もできる！ クリア3・5・10回で追加報酬だよ。' },
-    { name: '旅のひろい屋', text: '③【おかし工房の市場】\n甘い香りの迷路。屋台ラッシュで注文に応えて、奥のねむたげフランスパン元帥を倒そう。クリア3・5・10回で追加報酬だよ。' },
-    { name: '旅のひろい屋', text: '④【星くず宇宙ステーション】\n日曜だけ開く宇宙ステーション。カプセルを集めて管制室を開け、冷凍庫の番人を倒そう。クリア3・5・10回で追加報酬だよ。' },
-    { name: '旅のひろい屋', text: `⑤【クリア状況】\n難破船 ${p.wreckClears}回 / 倉庫 ${p.warehouseClears}回 / 市場 ${p.marketClears}回 / ステーション ${p.stationClears}回。クリア報酬の野いちご・木の実は、ぼくと交換できるよ。` },
-    { name: '旅のひろい屋', text: '⑥【海のカビ海賊】\n船で移動していると、カビ海賊の敵船に会うことがあるよ。カビ系は弁当につめられないから、倒して報酬をもらおう。' }
+    { name: 'タケオ', text: '【イベントステージ】\nステージ選択の「イベント」タブから出発できる、特別なステージだよ。曜日ごとに開くものが変わるから、「きょうのイベント案内」も見てみてね。' },
+    { name: 'タケオ', text: '①【カビた難破船】\n食べ残されて忘れられた食べ物の海賊船。奥にはカビカビ船長が待っているよ。倒すとブルーチーズの精が仲間になる！ クリア3・5・10回で追加報酬だよ。' },
+    { name: 'タケオ', text: '②【忘れられた倉庫】\n期限切れの食べ物でいっぱいの倉庫。棚卸しラッシュで仕分けして、倉庫の主を倒そう。保存食の達人の仲間もできる！ クリア3・5・10回で追加報酬だよ。' },
+    { name: 'タケオ', text: '③【おかし工房の市場】\n甘い香りの迷路。屋台ラッシュで注文に応えて、奥のねむたげフランスパン元帥を倒そう。クリア3・5・10回で追加報酬だよ。' },
+    { name: 'タケオ', text: '④【星くず宇宙ステーション】\n日曜だけ開く宇宙ステーション。カプセルを集めて管制室を開け、冷凍庫の番人を倒そう。クリア3・5・10回で追加報酬だよ。' },
+    { name: 'タケオ', text: `⑤【クリア状況】\n難破船 ${p.wreckClears}回 / 倉庫 ${p.warehouseClears}回 / 市場 ${p.marketClears}回 / ステーション ${p.stationClears}回。クリア報酬の野いちご・木の実は、俺と交換できるぞ。` },
+    { name: 'タケオ', text: '⑥【海のカビ海賊】\n船で移動していると、カビ海賊の敵船に会うことがあるよ。カビ系は弁当につめられないから、倒して報酬をもらおう。' }
   ], onComplete);
 }
 
-/** 旅のひろい屋への話しかけ処理(本拠地の島。island-discovery.ts から呼ばれる) */
-function talkToForageNpc(): void {
+/** タケオへの実り交換・イベント案内の受け付け (2026/12/08: 旅のひろい屋の削除に伴い移管) */
+function talkToTakeoHarvest(): void {
   if (typeof window.showDialogue !== 'function') return;
-  // 2026/12/07: ひろい屋が本拠地の島へ戻ったので、初めて話した時に丘の
-  // 木の実ポイント(questOnly)を開く採集依頼も受けられるようにする。
+  // 初めて話した時に丘の木の実ポイント(questOnly)を開く採集依頼も受けられるようにする。
   const firstTalk = !(typeof storyFlags !== 'undefined' && storyFlags.islandForageQuestAccepted);
   if (firstTalk && typeof storyFlags !== 'undefined') {
     storyFlags.islandForageQuestAccepted = true;
@@ -739,8 +738,8 @@ function talkToForageNpc(): void {
   if (typeof window.openConfirmDialog === 'function') {
     window.openConfirmDialog({
       message: firstTalk
-        ? '旅のひろい屋「やあ、旅の人！\nぼくは集めた実りを交換する、旅のひろい屋さ。\nこの丘の木の実も、光っていたら拾ってみて。\nイベントステージの話も聞けるよ」'
-        : '旅のひろい屋「やあ、旅の人！\n集めた野いちご・木の実は、ぼくと交換できるよ。\n交換した素材は料理の材料になるよ。イベントステージの話も聞けるよ」',
+        ? 'タケオ「おう、集めた実りは俺と交換できるぞ。\nこの丘の木の実も、光っていたら拾ってみてくれ。\nイベントステージの話も聞けるぞ」'
+        : 'タケオ「集めた野いちご・木の実は、俺と交換できるぞ。\n交換した素材は料理の材料になる。イベントステージの話も聞けるぞ」',
       yesLabel: '実りを交換する',
       noLabel: 'イベントの話を聞く',
       onYes: () => {
@@ -890,7 +889,7 @@ window.runEventMarketFinale = runEventMarketFinale;
 
 // グローバル公開
 (window as any).openHarvestTradeModal = openHarvestTradeModal;
-(window as any).talkToForageNpc = talkToForageNpc;
+(window as any).talkToTakeoHarvest = talkToTakeoHarvest;
 (window as any).grantEventWreckClearRewards = grantEventWreckClearRewards;
 (window as any).grantEventWarehouseClearRewards = grantEventWarehouseClearRewards;
 // 曜日イベント Phase 1: 曜日ゲート・日次お知らせ (island-stage.ts から使う)

@@ -49,8 +49,8 @@ check('ボックスに「屋台におすそわけ」ボタンが無い', !dexSrc
 check('イベント側におまつりへの導線が無い', !eventSrc.includes('openFestivalModal') && !eventSrc.includes('おまつり屋台通りへ'));
 
 console.log('--- 海賊A: 矛盾と死んだ機能の整理 ---');
-check('ひろい屋から実りの交換モーダルが直接開ける', /function talkToForageNpc[\s\S]*?openHarvestTradeModal/.test(eventSrc));
-check('ひろい屋の「おまつりに統合された」という文言が無い', !eventSrc.includes('おまつり屋台通りに統合された'));
+check('タケオから実りの交換モーダルが直接開ける', /function talkToTakeoHarvest[\s\S]*?openHarvestTradeModal/.test(eventSrc));
+check('タケオの「おまつりに統合された」という文言が無い', !eventSrc.includes('おまつり屋台通りに統合された'));
 check('「上から踏んで」の文言が無い', !eventSrc.includes('上から踏んで'));
 check('踏む判定(isJumpStomp)が残っていない', !eventSrc.includes('isJumpStomp'));
 check('再戦カウンターはセーブ項目から外れている (オアシス削除)', !eventSrc.includes('killsSinceBoss: Math.max'));

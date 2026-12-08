@@ -1528,6 +1528,17 @@ window.dismissTrainerBattleIntro = dismissTrainerBattleIntro;
 window.hideTrainerBattleIntro = hideTrainerBattleIntro;
 window.isTrainerBattleIntroVisible = isTrainerBattleIntroVisible;
 
+// プレイ計測（メインステージの挑戦・勝利・全滅の集計。個人は特定しない）
+function reportStageTelemetry(event: string): void {
+  try {
+    const stage = (typeof currentStageNo === 'number') ? currentStageNo : null;
+    if (!stage || stage < 1 || stage > 17) return;
+    const cs = (window as any).CloudSave;
+    if (cs && typeof cs.telemetry === 'function') cs.telemetry(stage, event);
+  } catch (err) { /* 計測の失敗は無視する */ }
+}
+(window as any).reportStageTelemetry = reportStageTelemetry;
+
 function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = false): void {
   // 2026/12/04 追加(全面点検): フィールドの近接確認ダイアログ(ボスゲート/いやしのいずみ/
   // 学びの回廊/偽の出口など)を開いた直後に敵と接触すると、確認が開いたまま戦闘が始まる
@@ -1556,6 +1567,7 @@ function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = fals
     gameOverReturnTimeout = null;
   }
   hideGameOverOverlay();
+  if (!(enemy as any).isArenaBattle && !(enemy as any).arenaParty) reportStageTelemetry('attempt');
   // 前の戦闘に属するタイマー・演出を切り替え、古いコールバックの残留を防ぐ。
   (window as any).beginGameRuntimeScope?.('battle');
   // 2026/12/03 追加(編成ボーナス): この戦闘に適用する編成ボーナスを、今の編成から確定させる。
@@ -3991,6 +4003,7 @@ function finishRoundBookkeeping(): void {
         return;
       }
     } catch (err) { /* アリーナ処理の失敗で通常の全滅処理を止めない */ }
+    reportStageTelemetry('wipe');
     // 2026/10/07 修正: GAME OVER シネマティック演出
     const gameOverEl = document.getElementById('game-over-overlay');
     if (gameOverEl) {

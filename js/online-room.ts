@@ -1720,15 +1720,24 @@ function pvpHandleMessage(data: string): void {
     else pvpAbort('相手が退出しました。部屋に入り直してください。');
     return;
   }
+  if (data === 'rejected') {
+    // サーバーの入室拒否。理由の区別(コード不正/満員)は close コード側で出す
+    pvpSetStatus('部屋に入れませんでした。コードを確認してください。');
+    return;
+  }
 
   let message: unknown;
   try {
     message = JSON.parse(data);
   } catch {
-    throw new Error('相手から読み取れないメッセージが届きました。');
+    // H-9: start/left/rejected 以外の非JSONテキストは無視する
+    // (将来のサーバー通知で対戦を落とさない)
+    return;
   }
   if (!pvpIsRecord(message) || typeof message.t !== 'string') {
-    throw new Error('相手のメッセージ形式が正しくありません。');
+    // H-9: type フィールドのサーバー通知やレコードでないものは無視する。
+    // 既知の種類(hello/party/cmd/bg)の中身不正は従来どおり中断する。
+    return;
   }
 
   if (message.t === 'hello') {
@@ -1782,7 +1791,7 @@ function pvpHandleMessage(data: string): void {
     pvpReceiveBackground(message.stage);
     return;
   }
-  throw new Error('相手から未対応のメッセージが届きました。');
+  // H-9: 未知の種類は無視する(将来の拡張で対戦を落とさない)
 }
 
 function pvpConnect(rawCode: string): void {

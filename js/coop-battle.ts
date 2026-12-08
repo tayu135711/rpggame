@@ -1988,6 +1988,7 @@ function coopOnMessage(raw: string): void {
   if (msg.type === 'relay') {
     coopOnRelay(msg.from, msg.data);
   }
+  // H-9: 未知のtype(将来のサーバー通知等)は無視する
 }
 
 /**
@@ -2105,6 +2106,9 @@ function coopOnRelay(from: string, data: any): void {
     }
     case 'stamp':
       coopShowStamp(from, String(data.stamp || '').slice(0, 32));
+      break;
+    default:
+      // H-9: 未知のkindは無視する
       break;
   }
 }

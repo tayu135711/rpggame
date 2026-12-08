@@ -1006,7 +1006,7 @@ function renderDenpaRosterView(): void {
 
     // 食べられる仲間判定 (テスト用 isTakeoAlly, isSweetPotatoAlly を含む)
     const canEat = !isParty && !(sel.isSweetPotatoAlly || sel.typeRef?.name === 'スイートポテト'
-      || sel.isTakeoAlly || sel.typeRef?.name === 'タケオ' || sel.isDrawnAlly);
+      || sel.isTakeoAlly || sel.typeRef?.name === 'タケオ');
 
     const equipmentAllowed = typeof canUseEquipment === 'function' ? canUseEquipment(sel) : isTrainer;
 

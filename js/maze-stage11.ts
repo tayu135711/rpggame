@@ -211,6 +211,9 @@ function setupStage11() {
         { name: '', text: '「あかりの捧げもの」を見つけたら、忘れずに拾っておこう。' },
       ]);
     }
+
+    // 追跡イベント「おにぎりの亡霊」を仕掛ける(完了済みなら出ない)
+    armStage11Chase();
   });
 }
 
@@ -248,6 +251,140 @@ function updateStage11LightOfferings(dt: number) {
   }
 }
 
+/* ==========================================================
+   追跡イベント「おにぎりの亡霊」(2026/12/08 追加)
+   暗い迷路で、怖い敵が迷路を抜けて追いかけてくる。ボスの間のゲートまで
+   逃げ切れば成功。捕まると戦闘になり、逃げれば追跡が再開する。
+   戦闘で倒すか、逃げ切ればイベント完了(報酬は初回のみ)。
+   追跡中は制限時間を止める(圧力は追跡そのものが担う)。
+========================================================== */
+const STAGE11_CHASE_REWARD_COINS = 500;
+let stage11ChaseArmed = false;
+let stage11ChaseActive = false;
+let stage11ChaseEnemy: any = null;
+let stage11ChaseElapsed = 0;
+
+function stage11ChaseCleared(): boolean {
+  return typeof storyFlags !== 'undefined' && !!storyFlags.chaseEscape11Cleared;
+}
+
+function armStage11Chase(): void {
+  stage11ChaseArmed = !stage11ChaseCleared();
+  stage11ChaseActive = false;
+  stage11ChaseEnemy = null;
+  stage11ChaseElapsed = 0;
+  stage11ChaseSetVignette(false);
+}
+
+function stage11ChaseSetVignette(on: boolean): void {
+  const el = document.getElementById('chase-vignette');
+  if (el) el.style.display = on ? 'block' : 'none';
+}
+
+function spawnStage11Chaser(): void {
+  const baseType = (window.ENEMY_TYPES || [])[69];
+  if (!baseType || typeof baseType.build !== 'function') return;
+  const type = Object.assign({}, baseType, {
+    name: 'おにぎりの亡霊',
+    baseHp: 380,
+    atk: 38,
+    fleeResistance: 0.25,
+    battleScale: 1.9,
+    moveName: 'くされバースト',
+  });
+  const mesh = baseType.build();
+  if (typeof window.enhanceCharacterModel === 'function') {
+    window.enhanceCharacterModel(mesh, { outlineColor: 0x14081f, accentColor: 0x8a5cff, accentIntensity: 0.55 });
+  }
+  if (typeof applyFieldLimbPolicy === 'function') applyFieldLimbPolicy(mesh, type.name);
+  mesh.scale.set(2.0, 2.0, 2.0);
+  mesh.position.set(stage11EntranceX, 0, stage11EntranceZ);
+  if (window.scene) window.scene.add(mesh);
+  const marker = buildEnemyAlertMarker(true);
+  mesh.add(marker);
+  mesh.userData.chaseMarker = marker;
+  marker.visible = true;
+  marker.material.color.setHex(0xff2020);
+  const fieldHp = (typeof window.scaleEnemyHp === 'function') ? window.scaleEnemyHp(type.baseHp) : type.baseHp;
+  stage11ChaseEnemy = {
+    mesh, type,
+    hp: fieldHp, maxHp: fieldHp,
+    alive: true,
+    isGuardBoss: false,
+    wasChasing: true,
+    visionRange: 999,
+    visionAngle: -1,
+    wanderTarget: new THREE.Vector3(stage11EntranceX, 0, stage11EntranceZ),
+    wanderTimer: 0,
+    isDiscountSticker: false,
+    fleeWhenSpotted: false,
+    chaseEvent: true,
+    chasePath: [] as Array<{ r: number; c: number }>,
+    chasePathTimer: 0,
+    eventGroupSize: 1,
+    fleeableEvent: true,
+    displayLevel: rollDisplayLevelForStage(11, true),
+  };
+  enemies.push(stage11ChaseEnemy);
+  stage11ChaseActive = true;
+  stage11ChaseSetVignette(true);
+  if (typeof SFX !== 'undefined' && SFX.bossAppear) SFX.bossAppear();
+  showToast('……うしろから、なにかが くる！ ボスの間のゲートまで にげて！', { duration: 4200 });
+}
+
+function finishStage11Chase(clearedBy: 'escape' | 'defeat'): void {
+  stage11ChaseActive = false;
+  stage11ChaseArmed = false;
+  stage11ChaseSetVignette(false);
+  if (stage11ChaseEnemy) {
+    if (clearedBy === 'escape') {
+      stage11ChaseEnemy.alive = false;
+      if (window.scene && stage11ChaseEnemy.mesh) window.scene.remove(stage11ChaseEnemy.mesh);
+    }
+    stage11ChaseEnemy = null;
+  }
+  if (!stage11ChaseCleared()) {
+    storyFlags.chaseEscape11Cleared = true;
+    if (typeof window.coins === 'number') window.coins += STAGE11_CHASE_REWARD_COINS;
+    if (typeof saveGame === 'function') saveGame(false);
+    showToast(clearedBy === 'escape'
+      ? `ふりきった！ 亡霊は 暗闇へ きえた。ごほうび ${STAGE11_CHASE_REWARD_COINS}コイン！`
+      : `亡霊を たおした！ ごほうび ${STAGE11_CHASE_REWARD_COINS}コイン！`, { duration: 4600 });
+  }
+}
+
+/** 追跡イベントの進行(毎フレーム)。出現条件・ゴール到達・撃破を判定する。 */
+function updateStage11Chase(dt: number): void {
+  if (currentStageNo !== 11 || currentMapMode !== 'stage') return;
+  if (typeof dialogueOpen !== 'undefined' && dialogueOpen) return;
+  if (battleState) return;
+  if (!stage11ChaseActive) {
+    if (!stage11ChaseArmed) return;
+    stage11ChaseElapsed += dt;
+    const distFromEntrance = Math.hypot(player.position.x - stage11EntranceX, player.position.z - stage11EntranceZ);
+    if (distFromEntrance > 10 || stage11ChaseElapsed > 25) spawnStage11Chaser();
+    return;
+  }
+  // 戦闘で倒した
+  if (!stage11ChaseEnemy || !stage11ChaseEnemy.alive) {
+    finishStage11Chase('defeat');
+    return;
+  }
+  // ゴール(ボスの間のゲート)に届いた
+  if (bossGate && bossGate.x !== null && bossGate.z !== null) {
+    const gateDist = Math.hypot(player.position.x - bossGate.x, player.position.z - bossGate.z);
+    if (gateDist < 3.4) finishStage11Chase('escape');
+  }
+}
+window.updateStage11Chase = updateStage11Chase;
+window.stage11ChaseSpawnNow = () => { if (!stage11ChaseActive) spawnStage11Chaser(); };
+window.stage11ChaseState = () => ({
+  armed: stage11ChaseArmed, active: stage11ChaseActive,
+  cleared: stage11ChaseCleared(),
+  enemyAlive: !!(stage11ChaseEnemy && stage11ChaseEnemy.alive),
+  enemyPos: stage11ChaseEnemy ? { x: stage11ChaseEnemy.mesh.position.x, z: stage11ChaseEnemy.mesh.position.z } : null,
+});
+
 /**
  * ステージ11「消えゆく灯り」ギミックの時間経過処理(毎フレーム呼び出す)。
  * 探索中(currentMapMode==='stage')の間だけ減り、ボス戦中や会話中は進行しない。
@@ -257,6 +394,8 @@ function updateStage11Darkness(dt: number) {
   if (currentStageNo !== 11 || currentMapMode !== 'stage') return;
   if (typeof dialogueOpen !== 'undefined' && dialogueOpen) return;
   if (battleState) return;
+  // 追跡イベント中は制限時間を止める(圧力は追跡が担う)
+  if (stage11ChaseActive) return;
 
   stage11TimeLeftMs = Math.max(0, stage11TimeLeftMs - dt * 1000);
   updateStage11TimerBadge();

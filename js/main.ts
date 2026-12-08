@@ -865,6 +865,7 @@ function animate() {
     // ステージ11「消えゆく灯り」ギミック (2026/08/12 追加)
     if (typeof updateStage11Darkness === 'function') updateStage11Darkness(dt);
     if (typeof updateStage11LightOfferings === 'function') updateStage11LightOfferings(dt);
+    if (typeof (window as any).updateStage11Chase === 'function') (window as any).updateStage11Chase(dt);
     // ステージ12「不気味な森」ギミック (2026/08/15 追加。手作りダンジョンの部屋固有処理)
     if (typeof updateStage12TorchPuzzle === 'function') updateStage12TorchPuzzle();
     if (typeof updateStage12Pitfall === 'function') updateStage12Pitfall();
@@ -996,6 +997,55 @@ function animate() {
           // 届かないまま時間が過ぎたら、その場で戦闘を始める(イベントが止まらないための保険)
           e.chargeToPlayer = false;
           triggerEncounter(e);
+        }
+      } else if (e.chaseEvent) {
+        // === 追跡イベント (2026/12/08 追加: ステージ11「おにぎりの亡霊」) ===
+        // 迷路の壁を考慮した最短経路(BFS)でプレイヤーを追う。戦闘直後の猶予中は止まる。
+        const CHASE_EVENT_SPEED = 4.35; // プレイヤー速度4.8より少し遅い。迷路の遠回りで差がつく
+        if (e.mesh.userData.chaseMarker) {
+          e.mesh.userData.chaseMarker.visible = true;
+          e.mesh.userData.chaseMarker.material.color.setHex(0xff2020);
+        }
+        if (performance.now() > encounterGraceUntil) {
+          e.chasePathTimer = ((e.chasePathTimer as number) || 0) - dt;
+          const grid = (typeof currentMazeGrid !== 'undefined') ? currentMazeGrid : null;
+          if (((e.chasePathTimer as number) || 0) <= 0 && grid && typeof mazeFindPath === 'function') {
+            e.chasePathTimer = 0.4;
+            const from = worldToCell(e.mesh.position.x, e.mesh.position.z);
+            const to = worldToCell(player.position.x, player.position.z);
+            e.chasePath = mazeFindPath(grid, from.r, from.c, to.r, to.c);
+          }
+          let targetX = player.position.x;
+          let targetZ = player.position.z;
+          if (Array.isArray(e.chasePath) && e.chasePath.length > 0) {
+            const next = e.chasePath[0];
+            targetX = cellToWorldX(next.c);
+            targetZ = cellToWorldZ(next.r);
+            if (Math.hypot(targetX - e.mesh.position.x, targetZ - e.mesh.position.z) < 0.5) {
+              e.chasePath.shift();
+              if (e.chasePath.length > 0) {
+                targetX = cellToWorldX(e.chasePath[0].c);
+                targetZ = cellToWorldZ(e.chasePath[0].r);
+              }
+            }
+          }
+          const dirX = targetX - e.mesh.position.x;
+          const dirZ = targetZ - e.mesh.position.z;
+          const dirLen = Math.sqrt(dirX * dirX + dirZ * dirZ);
+          if (dirLen > 0.05) {
+            const ndx = dirX / dirLen;
+            const ndz = dirZ / dirLen;
+            const enx = e.mesh.position.x + ndx * CHASE_EVENT_SPEED * dt;
+            const enz = e.mesh.position.z + ndz * CHASE_EVENT_SPEED * dt;
+            if (!collidesWithWalls(enx, enz, 0.65) && isFieldPositionAllowed(enx, enz)) {
+              e.mesh.position.x = enx;
+              e.mesh.position.z = enz;
+            } else if (Array.isArray(e.chasePath)) {
+              e.chasePath = []; // 経路が塞がれたら次回計算し直す
+              e.chasePathTimer = 0;
+            }
+            e.mesh.rotation.y = Math.atan2(ndx, ndz);
+          }
         }
       } else if (isChasing) {
         // === 追跡モード: プレイヤーに向かって突進 ===

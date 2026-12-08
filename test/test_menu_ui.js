@@ -38,6 +38,8 @@ check('島メニューの全ボタンにラベル(.menu-btn-label)がある', ()
 });
 check('島メニューの全ボタンに短い説明(.menu-btn-desc)がある', () => {
   for (const b of islandButtons) {
+    // おたよりの小型ボタン(お知らせ・プレゼント)はラベルと印だけのコンパクト表示
+    if (b.classList.contains('island-menu-compact-btn')) continue;
     const desc = b.querySelector('.menu-btn-desc');
     assert.ok(desc, `${b.id} に説明がない`);
     assert.ok(desc.textContent.trim().length >= 4, `${b.id} の説明が短すぎる`);

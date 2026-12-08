@@ -24,8 +24,8 @@ interface DecorationItemDef {
   price: number;
   /** テーマ(ピッカーでグループ分けして見せる) */
   theme: '自然' | '和風' | '海' | 'お菓子' | 'ふしぎ';
-  /** 主な入手ルート。'shop'=どうぐや、'chest'=ステージの宝箱、'diamond'=ダイヤショップ */
-  source: 'shop' | 'chest' | 'diamond';
+  /** 主な入手ルート。'shop'=どうぐや、'chest'=ステージの宝箱、'diamond'=ダイヤショップ、'dex'=全図鑑達成の記念報酬 */
+  source: 'shop' | 'chest' | 'diamond' | 'dex';
   /** フェーズB/C到達報酬で1個ずつもらえる、最初の7種だけ true */
   starter: boolean;
 }
@@ -64,6 +64,9 @@ const DECORATION_ITEM_DEFS: DecorationItemDef[] = [
   // 2026/12/06 変更(宝箱レア度): 入手先は金の宝箱に移行 (ボスラッシュ廃止に伴う付け替え)。
 
   { key: 'trophy',     label: 'トロフィー',     build: () => buildTrophyProp(),    icon: '🏆', price: 0,  theme: 'ふしぎ', source: 'chest', starter: false },
+  // 2026/12/08 追加(全図鑑達成報酬): つかまえられる種を全部集めたときだけもらえる記念家具。
+  // 飾って調べると達成日とBGMジュークボックスが開く。宝箱抽選・家具コンプリート判定には入れない。
+  { key: 'dexstand',   label: '黄金の図鑑台',   build: () => buildDexStand(),      icon: '📖', price: 0,  theme: 'ふしぎ', source: 'dex', starter: false },
 ];
 
 /** ピッカーでテーマ別に並べる順番 */
@@ -85,12 +88,23 @@ function grantDecorationItem(itemKey: string, count: number = 1): boolean {
 }
 window.grantDecorationItem = grantDecorationItem;
 
+/**
+ * 2026/12/08 追加(全図鑑達成報酬): 黄金の図鑑台を1個だけ渡す(config.ts の checkDexCompletion から呼ぶ)。
+ * 既に持っている・飾ってある場合は二重に渡さない。
+ */
+function grantDexCompleteFurniture(): void {
+  if (hasDecorationKind('dexstand')) return;
+  grantDecorationItem('dexstand', 1);
+}
+window.grantDexCompleteFurniture = grantDexCompleteFurniture;
+
 /** ピッカーで所持数0の種類に付ける、入手方法のヒント */
 function getDecorationSourceHint(def: DecorationItemDef): string {
   switch (def.source) {
     case 'shop': return 'どうぐやで買えるよ';
     case 'chest': return '金の宝箱から出るよ';
     case 'diamond': return 'ダイヤショップ限定だよ';
+    case 'dex': return 'ずかんを コンプリートすると もらえるよ';
     default: return '';
   }
 }
@@ -115,8 +129,10 @@ window.getDecorationOwnedCount = getDecorationOwnedCount;
  */
 function rollChestFurnitureKey(): string | null {
   if (!Array.isArray(DECORATION_ITEM_DEFS) || DECORATION_ITEM_DEFS.length === 0) return null;
-  const unowned = DECORATION_ITEM_DEFS.filter(d => getDecorationOwnedCount(d.key) === 0);
-  const pool = unowned.length ? unowned : DECORATION_ITEM_DEFS;
+  // 2026/12/08 追加(全図鑑達成報酬): 黄金の図鑑台(source='dex')は宝箱からは出さない
+  const chestDefs = DECORATION_ITEM_DEFS.filter(d => d.source !== 'dex');
+  const unowned = chestDefs.filter(d => getDecorationOwnedCount(d.key) === 0);
+  const pool = unowned.length ? unowned : chestDefs;
   // 宝箱でしか手に入らない4種 (おまつり・ボスラッシュ・ダイヤ限定だった家具) は
   // 金の宝箱28個×55%の範囲で集め切れるよう、未所持プールで3倍出やすくする
   // (均等だと4種そろう確率が約55%、3倍で約91%。2026/12/06 宝箱レア度)
@@ -147,6 +163,8 @@ const DECORATION_OBSTACLE_RADII: Record<string, number> = {
   dryingnet: 1.0, cupcake: 0.55, candycane: 0.45, glowmushroom: 0.6, willowisp: 0.5,
   // トロフィー(台座つきで小さいので0.55)。
   trophy: 0.55,
+  // 黄金の図鑑台(台座+本で幅0.86。近づいて調べられるよう少し小さめ)。
+  dexstand: 0.55,
 };
 function getDecorationObstacleRadius(itemKey: string): number {
   return DECORATION_OBSTACLE_RADII[itemKey] || 0.72;
@@ -190,7 +208,7 @@ const DECORATION_SLOTS: DecorationSlot[] = [
 ];
 
 // 所持数・設置状況(varなのでconst宣言と違いwindowへ自動で乗る。セーブ/ロード対象)
-var decorationInventory: Record<string, number> = { bench: 0, flowerbed: 0, lantern: 0, cottage: 0, lamppost: 0, parasol: 0, cratebuoy: 0, palmtree: 0, rock: 0, berrybush: 0, fallenlog: 0, signboard: 0, dryingnet: 0, cupcake: 0, candycane: 0, glowmushroom: 0, willowisp: 0, trophy: 0 };
+var decorationInventory: Record<string, number> = { bench: 0, flowerbed: 0, lantern: 0, cottage: 0, lamppost: 0, parasol: 0, cratebuoy: 0, palmtree: 0, rock: 0, berrybush: 0, fallenlog: 0, signboard: 0, dryingnet: 0, cupcake: 0, candycane: 0, glowmushroom: 0, willowisp: 0, trophy: 0, dexstand: 0 };
 var placedDecorations: Record<string, string> = {}; // slotId -> itemKey
 
 // 2026/12/03 追加: じゆう配置(固定スポット以外に置いた飾り)と、スポット設置時の向き。
@@ -933,10 +951,12 @@ function checkDecorationCollectionMilestones(): void {
   if (typeof storyFlags === 'undefined') return;
 
   if (!storyFlags.seenDecorationAllCollected) {
-    const allCollected = DECORATION_ITEM_DEFS.every(def => hasDecorationKind(def.key));
+    // 2026/12/08 追加(全図鑑達成報酬): 黄金の図鑑台は家具集めの対象に入れない(図鑑側の達成で別に祝う)
+    const collectibleDefs = DECORATION_ITEM_DEFS.filter(def => def.source !== 'dex');
+    const allCollected = collectibleDefs.every(def => hasDecorationKind(def.key));
     if (allCollected) {
       storyFlags.seenDecorationAllCollected = true;
-      if (typeof showToast === 'function') showToast(`かざりもの ${DECORATION_ITEM_DEFS.length}しゅるい ぜんぶ あつめた！ すきな場所にかざろう`);
+      if (typeof showToast === 'function') showToast(`かざりもの ${collectibleDefs.length}しゅるい ぜんぶ あつめた！ すきな場所にかざろう`);
       if (typeof saveGame === 'function') saveGame(false);
     }
   }
@@ -2198,6 +2218,133 @@ function updateDecorationProximity(dt?: number): void {
   return;
 }
 window.updateDecorationProximity = updateDecorationProximity;
+
+/* ---------------------------------------------------------
+   黄金の図鑑台 (2026/12/08 追加・全図鑑達成報酬)
+   飾った図鑑台に近づいて調べると、達成日の表示とBGMジュークボックスが開く。
+   判定はタケオ(updateTakeoProximity)と同じ「距離+決定キーのエッジ検出」。
+--------------------------------------------------------- */
+const dexstandTalkHintEl = document.getElementById('dexstand-talk-hint');
+if (dexstandTalkHintEl && typeof interactKeyLabel === 'function') dexstandTalkHintEl.textContent = `${interactKeyLabel()} で しらべる`;
+let dexstandInteractKeyWasDown = false;
+let dexstandModalOpen = false;
+let dexstandBgmBeforeOpen: string | null = null;
+let dexstandPlayingPath: string | null = null;
+
+/** 飾ってある黄金の図鑑台の位置一覧(固定スポット+じゆう配置) */
+function getPlacedDexStandPositions(): { x: number; z: number }[] {
+  const positions: { x: number; z: number }[] = [];
+  DECORATION_SLOTS.forEach(slot => {
+    if (placedDecorations[slot.id] === 'dexstand') positions.push({ x: slot.x, z: slot.z });
+  });
+  freeDecorations.forEach(rec => {
+    if (rec.itemKey === 'dexstand') positions.push({ x: rec.x, z: rec.z });
+  });
+  return positions;
+}
+
+function updateDexStandProximity(): void {
+  const keyDown = !!(typeof keys !== 'undefined' && (keys['z'] || keys['enter'] || keys[' ']));
+  const justPressed = keyDown && !dexstandInteractKeyWasDown;
+  dexstandInteractKeyWasDown = keyDown;
+  if (dexstandModalOpen || decorationModeActive) {
+    if (dexstandTalkHintEl) dexstandTalkHintEl.style.display = 'none';
+    return;
+  }
+  if (typeof dialogueOpen !== 'undefined' && dialogueOpen) {
+    if (dexstandTalkHintEl) dexstandTalkHintEl.style.display = 'none';
+    return;
+  }
+  const positions = getPlacedDexStandPositions();
+  if (!positions.length || typeof islandPlayer === 'undefined' || !islandPlayer) {
+    if (dexstandTalkHintEl) dexstandTalkHintEl.style.display = 'none';
+    return;
+  }
+  const near = positions.some(p => Math.hypot(islandPlayer.position.x - p.x, islandPlayer.position.z - p.z) <= 1.9);
+  if (dexstandTalkHintEl) dexstandTalkHintEl.style.display = near ? 'block' : 'none';
+  if (!near || !justPressed) return;
+  if (typeof isAnyIslandConfirmOpen === 'function' && isAnyIslandConfirmOpen()) return;
+  openDexStandModal();
+}
+window.updateDexStandProximity = updateDexStandProximity;
+
+/** ジュークボックスの曲一覧。同じ音源はラベルをまとめる */
+function buildDexStandTrackList(): { label: string; path: string; loop: boolean }[] {
+  if (typeof BGM_PATHS === 'undefined') return [];
+  const byPath = new Map<string, { labels: string[]; path: string; loop: boolean }>();
+  const add = (label: string, path: string | undefined, loop: boolean = true) => {
+    if (!path) return;
+    const existing = byPath.get(path);
+    if (existing) { existing.labels.push(label); return; }
+    byPath.set(path, { labels: [label], path, loop });
+  };
+  add('タイトル', BGM_PATHS.title);
+  add('島', BGM_PATHS.island);
+  add('船の旅・ひだまり海', BGM_PATHS.sailArea1);
+  add('船の旅・あらなみ海', BGM_PATHS.sailArea3);
+  add('どうぐや', BGM_PATHS.shop);
+  add('ずかん・パーティ', BGM_PATHS.box);
+  if (typeof STAGES !== 'undefined' && typeof getStageBgm === 'function') {
+    STAGES.filter((s: any) => s.no >= 1 && s.no <= 17).forEach((s: any) => add(`ステージ${s.no}`, getStageBgm(s.no)));
+  }
+  add('通常戦闘', BGM_PATHS.battle);
+  add('ボス戦・その1', BGM_PATHS.boss1);
+  add('ボス戦・その2', BGM_PATHS.boss3);
+  add('ボス戦・その3', BGM_PATHS.boss2);
+  add('最終決戦', BGM_PATHS.finalBattle);
+  add('クリアのファンファーレ', BGM_PATHS.stageClear, false);
+  return Array.from(byPath.values()).map(t => ({ label: t.labels.join('・'), path: t.path, loop: t.loop }));
+}
+
+function renderDexStandTracks(): void {
+  const listEl = document.getElementById('dexstand-track-list');
+  if (!listEl) return;
+  listEl.innerHTML = buildDexStandTrackList().map((track, idx) =>
+    `<button class="dexstand-track-btn${dexstandPlayingPath === track.path ? ' is-playing' : ''}" type="button" data-dexstand-track="${idx}">${dexstandPlayingPath === track.path ? '♪ ' : ''}${track.label}</button>`
+  ).join('');
+  listEl.querySelectorAll<HTMLElement>('[data-dexstand-track]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const track = buildDexStandTrackList()[Number(btn.dataset.dexstandTrack)];
+      if (!track) return;
+      dexstandPlayingPath = track.path;
+      if (typeof playBgm === 'function') playBgm(track.path, track.loop);
+      renderDexStandTracks();
+    });
+  });
+}
+
+function openDexStandModal(): void {
+  const modal = document.getElementById('dexstand-modal');
+  if (!modal) return;
+  dexstandModalOpen = true;
+  dexstandBgmBeforeOpen = (typeof getCurrentBgmSrc === 'function') ? getCurrentBgmSrc() : null;
+  const infoEl = document.getElementById('dexstand-complete-info');
+  if (infoEl) {
+    const total = (typeof getDexCapturableTotal === 'function') ? getDexCapturableTotal() : 0;
+    const dateText = (typeof dexCompletedAt === 'string' && dexCompletedAt) ? `達成日 ${dexCompletedAt}` : '';
+    infoEl.textContent = `★ ずかんコンプリート！ 図鑑マスター ★ つかまえられる ${total}種を ぜんぶ集めた！ ${dateText}`;
+  }
+  renderDexStandTracks();
+  modal.style.display = 'flex';
+}
+window.openDexStandModal = openDexStandModal;
+
+function closeDexStandModal(): void {
+  const modal = document.getElementById('dexstand-modal');
+  if (modal) modal.style.display = 'none';
+  dexstandModalOpen = false;
+  dexstandPlayingPath = null;
+  // 開く前の曲(ふつうは島の曲)へ戻す
+  if (typeof playBgm === 'function') {
+    playBgm(dexstandBgmBeforeOpen || (typeof BGM_PATHS !== 'undefined' ? BGM_PATHS.island : undefined));
+  }
+}
+document.getElementById('btn-dexstand-close')?.addEventListener('click', closeDexStandModal);
+document.getElementById('btn-dexstand-stop')?.addEventListener('click', () => {
+  dexstandPlayingPath = null;
+  if (typeof playBgm === 'function' && typeof BGM_PATHS !== 'undefined') playBgm(BGM_PATHS.island);
+  renderDexStandTracks();
+});
 
 /* ---------------------------------------------------------
    もちものメニュー(inventory-modal)向けの一覧データ (2026/09/01 追加)

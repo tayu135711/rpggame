@@ -2654,6 +2654,8 @@ function grantRecruitByName(typeName: string, joinedMarker: string, rarity: numb
   if (typeof window.markMonsterCaught === 'function') {
     const first = window.markMonsterCaught(type.name);
     if (first && typeof pendingDexNewRegistrations !== 'undefined') pendingDexNewRegistrations.push(type);
+    // 2026/12/08 追加(全図鑑達成報酬): ストーリー加入でも図鑑の判定をその場で走らせる
+    if (first && typeof window.checkDexMilestones === 'function') window.checkDexMilestones();
   }
   if (typeof window.showToast === 'function') window.showToast(`${type.name}が なかまに なった！`);
 }

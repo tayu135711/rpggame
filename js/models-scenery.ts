@@ -309,6 +309,56 @@ function buildTrophyProp() {
 }
 
 /**
+ * 黄金の図鑑台 (2026/12/08 追加・全図鑑達成報酬)。
+ * 金の台座の上に開いた図鑑(赤い表紙・白いページ)を載せ、星の飾りを添えた記念家具。
+ * 島に飾って調べると、BGMジュークボックスと達成日の表示が開く(island-decoration.ts)。
+ */
+function buildDexStand() {
+  const g = new THREE.Group();
+  const goldMat  = new THREE.MeshStandardMaterial({ color: 0xf2c14e, flatShading: true, metalness: 0.6, roughness: 0.3 });
+  const woodMat  = new THREE.MeshStandardMaterial({ color: 0x6b4226, flatShading: true, roughness: 0.9 });
+  const coverMat = new THREE.MeshStandardMaterial({ color: 0xb03a48, flatShading: true, roughness: 0.6 });
+  const pageMat  = new THREE.MeshStandardMaterial({ color: 0xfff6e0, flatShading: true, roughness: 0.8 });
+
+  const base = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.14, 0.72), woodMat);
+  base.position.y = 0.07;
+  base.castShadow = true;
+  g.add(base);
+
+  const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.2, 0.62, 10), goldMat);
+  pillar.position.y = 0.45;
+  pillar.castShadow = true;
+  g.add(pillar);
+
+  const tray = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.07, 0.62), goldMat);
+  tray.position.y = 0.79;
+  tray.castShadow = true;
+  g.add(tray);
+
+  // 開いた本: 表紙を少し傾け、左右のページを山形に開く
+  const book = new THREE.Group();
+  book.position.y = 0.84;
+  book.rotation.x = -0.18;
+  const cover = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.045, 0.56), coverMat);
+  cover.castShadow = true;
+  book.add(cover);
+  [-1, 1].forEach(side => {
+    const page = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.03, 0.5), pageMat);
+    page.position.set(side * 0.185, 0.035, 0);
+    page.rotation.z = side * -0.1;
+    page.castShadow = true;
+    book.add(page);
+  });
+  g.add(book);
+
+  const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.11), goldMat);
+  star.position.y = 1.22;
+  star.castShadow = true;
+  g.add(star);
+  return g;
+}
+
+/**
  * キャンディケイン(縞模様の杖形あめ)。2026/08/31 追加。
  * ステージ1「ケーキのしま」向け。buildRockClusterPropの差し替え用プロップ。
  */

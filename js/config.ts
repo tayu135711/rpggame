@@ -2761,6 +2761,34 @@ let dexAtkBonus: number = 0;
 let dexSpeedBonusMult: number = 1;
 let dexExpBonusMult: number = 1;
 let dexCoinBonusMult: number = 1;
+// 2026/12/08 追加(全図鑑達成報酬): つかまえられる種を全部集めた日(YYYY-MM-DD)。未達成は null。
+// 最終報酬は強さではなく記念(黄金の図鑑台・お祝いシーン・称号)にする方針のため、
+// ボーナス値ではなく達成日だけを永続化する。
+let dexCompletedAt: string | null = null;
+
+/** つかまえられる種の総数(uncatchable の菌王3形態・精霊の幻などを除く) */
+function getDexCapturableTotal(): number {
+  if (typeof ENEMY_TYPES === 'undefined') return 0;
+  return ENEMY_TYPES.filter((t: any) => t && !t.uncatchable).length;
+}
+window.getDexCapturableTotal = getDexCapturableTotal;
+
+/** つかまえた種のうち、つかまえられる種だけの数 */
+function getDexCaughtCapturableCount(): number {
+  if (typeof caughtMonsters === 'undefined' || typeof ENEMY_TYPES === 'undefined') return 0;
+  const capturableNames = new Set(ENEMY_TYPES.filter((t: any) => t && !t.uncatchable).map((t: any) => t.name));
+  let n = 0;
+  caughtMonsters.forEach(name => { if (capturableNames.has(name)) n++; });
+  return n;
+}
+window.getDexCaughtCapturableCount = getDexCaughtCapturableCount;
+
+/** 全図鑑達成(つかまえられる種を全部集めた)かどうか */
+function isDexComplete(): boolean {
+  const total = getDexCapturableTotal();
+  return total > 0 && getDexCaughtCapturableCount() >= total;
+}
+window.isDexComplete = isDexComplete;
 
 /**
  * 捕獲種族数を確認し、未達成のマイルストーンがあれば報酬を付与する。
@@ -2796,7 +2824,30 @@ function checkDexMilestones(): void {
     if (typeof window.updateAllyHpList === 'function') window.updateAllyHpList();
     if (typeof window.saveGame === 'function') window.saveGame(false);
   }
+  checkDexCompletion();
 }
+
+/**
+ * 2026/12/08 追加(全図鑑達成報酬): つかまえられる種を全部集めたら1回だけ記念報酬を渡す。
+ * 報酬は強さではなく、黄金の図鑑台(島に飾れる家具・BGMジュークボックス付き)と
+ * 島へ戻ったときのお祝いシーン、図鑑の金枠・称号「図鑑マスター」。
+ * 旧セーブで既に集め切っていた場合も、次に判定が走った時点で追いついて渡す。
+ */
+function checkDexCompletion(): void {
+  if (dexCompletedAt) return;
+  if (!isDexComplete()) return;
+  const now = new Date();
+  const pad = (v: number) => String(v).padStart(2, '0');
+  dexCompletedAt = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+  if (typeof storyFlags !== 'undefined') storyFlags.dexCompleteCelebrationPending = true;
+  if (typeof (window as any).grantDexCompleteFurniture === 'function') (window as any).grantDexCompleteFurniture();
+  if (typeof window.showToast === 'function') {
+    window.showToast('📖✨ ずかんコンプリート！ 黄金の図鑑台を手に入れた！ 島に飾ってみよう', { duration: 5000 });
+  }
+  if (typeof SFX !== 'undefined' && typeof SFX.victory === 'function') SFX.victory();
+  if (typeof window.saveGame === 'function') window.saveGame(false);
+}
+window.checkDexCompletion = checkDexCompletion;
 window.checkDexMilestones = checkDexMilestones;
 
 /* ---------------------------------------------------------

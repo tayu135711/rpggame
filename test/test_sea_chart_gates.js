@@ -78,6 +78,8 @@ const ctx = runBundle([
   extractConst(sailing, 'const SAIL_PROMPT_RADIUS', ';'),
   extractConst(sailing, 'const SAIL_GATE_RADIUS', ';'),
   extractConst(sailing, 'const SAIL_GATE_NOTICE_RADIUS', ';'),
+  extractConst(sailing, 'const SAIL_GIANTS', '];'),
+  extractConst(sailing, 'const SAIL_TREASURES', '];'),
   ...['sailAreaById', 'sailAngleDiff',
     'sailAreasToAnnounce', 'sailBearingArrow', 'sailBearingTo', 'sailCompassWord',
     'sailNextGateToward', 'sailNearestGates', 'sailChartTargetPoint',
@@ -165,6 +167,22 @@ check('海図: 未解放ステージの港は出さない・未開海域のゲ�
     const hasLocked = markers.some(m => m.kind === 'port' && m.stageNo >= 3);
     const g12 = markers.find(m => m.kind === 'gate' && m.areaId === 1 && m.toAreaId === 2);
     return !hasLocked && markers.some(m => m.kind === 'port' && m.stageNo === 2) && g12.name === null;
+  })()`) === true);
+check('海図: 巨大生物の気配は開いている海域だけ出る',
+  S(`(() => {
+    const panels = sailChartLayout(800, 240);
+    const markers = sailChartBuildMarkers(panels, new Set(), false, id => id <= 2, { areaId: 1, x: 0, z: 0 });
+    const giants = markers.filter(m => m.kind === 'giant');
+    return giants.length === 2 && giants.every(m => m.name === '巨大生物の気配')
+      && sailChartTargetFromMarker(giants[0]) === null;
+  })()`) === true);
+check('海図: お宝の！は開いている海域の未取得分だけ出る',
+  S(`(() => {
+    const panels = sailChartLayout(800, 240);
+    const markers = sailChartBuildMarkers(panels, new Set(), false, id => id <= 2, { areaId: 1, x: 0, z: 0 }, () => true, id => id === 't1a');
+    const treasures = markers.filter(m => m.kind === 'treasure');
+    return treasures.length === 3 && treasures.every(m => m.name === 'お宝の気配' && m.areaId <= 2)
+      && sailChartTargetFromMarker(treasures[0]) === null;
   })()`) === true);
 check('海図: ゲートの開閉が入る',
   S(`(() => {

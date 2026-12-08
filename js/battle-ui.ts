@@ -253,7 +253,11 @@ function isCurrentEnemyUncatchable(): boolean {
   const e = (typeof window.currentEnemy === 'function') ? window.currentEnemy() : null;
   const stage1Boss = currentStageNo === 1 && !!e?.isBoss;
   // 2026/12/04 追加(eb): 光で復活した敵は、分身・召喚と同じくつかまえられない。
-  return !!(e && e.type && (e.type.uncatchable || stage1Boss || (e as any).revivedByLight));
+  // 2026/12/08 修正(夜間監査): トレーナー戦・アリーナ戦の敵も捕獲不可にする。
+  // トレーナーの「少し先のステージの敵」を捕まえて進行を崩せてしまううえ、
+  // 最後の1体を捕獲で制すると勝利フラグ・賞金・アリーナ結果が付かなかった。
+  return !!(e && e.type && (e.type.uncatchable || stage1Boss || (e as any).revivedByLight
+    || (e as any).isTrainerBattle || (e as any).isArenaBattle));
 }
 
 function clearTurnOrderTimeline(): void {
@@ -318,9 +322,10 @@ function setActionButtons(enabled: boolean): void {
   }
   if (btnDefend) btnDefend.disabled     = !enabled;
   if (btnRun) {
-    // アリーナ戦は逃走不可（ボタン自体を選べなくする）
-    const arenaBattle = !!(battleState && battleState.enemies.some((en: any) => en && en.isArenaBattle));
-    btnRun.disabled = !enabled || arenaBattle;
+    // アリーナ戦・トレーナー戦は逃走不可（ボタン自体を選べなくする）
+    // 2026/12/08 修正(夜間監査): トレーナー戦が漏れていたため追加
+    const fleeBlockedBattle = !!(battleState && battleState.enemies.some((en: any) => en && (en.isArenaBattle || en.isTrainerBattle)));
+    btnRun.disabled = !enabled || fleeBlockedBattle;
   }
   if (btnItem) btnItem.disabled       = !enabled;
   // 2026/09/11 追加: 「魔法のフォーク」。ステージ5入手前は非表示のまま。
@@ -517,7 +522,9 @@ function maybeStartNutritionAllOutPractice(): void {
   setActionButtons(false);
   if (btnAllOut) btnAllOut.disabled = false; // 特殊必殺技ボタンの可否判定がこのボタンの disabled を見るため
   applyAllOutPracticeGuide();
-  const weakName = ((window as any).NUTRIENT_NAMES && (window as any).NUTRIENT_NAMES[ready.weak]) || '弱点の栄養';
+  // 2026/12/08 修正(夜間監査): window.NUTRIENT_NAMES は未割当で常に汎用文になっていたため、
+  // 既存アクセサ getNutritionDisplayName 経由で実名を出す
+  const weakName = (typeof window.getNutritionDisplayName === 'function' && window.getNutritionDisplayName(ready.weak)) || '弱点の栄養';
   const hint = document.getElementById('battle-tutorial-hint');
   if (hint) {
     hint.textContent = `実習：胃袋の${weakName}が この敵の弱点だ！ 右上の「特殊必殺技」を押してみよう`;
@@ -1528,6 +1535,17 @@ window.dismissTrainerBattleIntro = dismissTrainerBattleIntro;
 window.hideTrainerBattleIntro = hideTrainerBattleIntro;
 window.isTrainerBattleIntroVisible = isTrainerBattleIntroVisible;
 
+// プレイ計測（メインステージの挑戦・勝利・全滅の集計。個人は特定しない）
+function reportStageTelemetry(event: string): void {
+  try {
+    const stage = (typeof currentStageNo === 'number') ? currentStageNo : null;
+    if (!stage || stage < 1 || stage > 17) return;
+    const cs = (window as any).CloudSave;
+    if (cs && typeof cs.telemetry === 'function') cs.telemetry(stage, event);
+  } catch (err) { /* 計測の失敗は無視する */ }
+}
+(window as any).reportStageTelemetry = reportStageTelemetry;
+
 function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = false): void {
   // 2026/12/04 追加(全面点検): フィールドの近接確認ダイアログ(ボスゲート/いやしのいずみ/
   // 学びの回廊/偽の出口など)を開いた直後に敵と接触すると、確認が開いたまま戦闘が始まる
@@ -1556,6 +1574,7 @@ function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = fals
     gameOverReturnTimeout = null;
   }
   hideGameOverOverlay();
+  if (!(enemy as any).isArenaBattle && !(enemy as any).arenaParty) reportStageTelemetry('attempt');
   // 前の戦闘に属するタイマー・演出を切り替え、古いコールバックの残留を防ぐ。
   (window as any).beginGameRuntimeScope?.('battle');
   // 2026/12/03 追加(編成ボーナス): この戦闘に適用する編成ボーナスを、今の編成から確定させる。
@@ -2262,10 +2281,13 @@ function showPostBattlePopups(onDone: () => void): void {
     }
     // 2026/08/06 追加: ステージ9のような「小さな決戦アリーナ」で、通常戦(isBoss:false)の
     // 勝利後に次のゲートを出す等の処理をしたい場合の汎用フック。普段はnullなので何も起きない。
+    // 2026/12/08 修正(夜間監査): ステージ9アリーナで全滅・リタイアするとフックが残り、
+    // 別ステージで雑魚に勝ったときにステージ9の次ゲートが誤出現していた。
+    // 発火は「ステージ9のフィールドにいる」ときだけに限定し、それ以外では破棄する。
     if (typeof window.onArenaEnemyCleared === 'function') {
       const cb = window.onArenaEnemyCleared;
       window.onArenaEnemyCleared = null;
-      cb();
+      if (currentStageNo === 9 && currentMapMode === 'stage') cb();
     }
   };
 
@@ -2869,7 +2891,7 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
     const victim = others.length > 0
       ? (others[Math.floor(Math.random() * others.length)] as BattleEnemy)
       : e;
-    const enemyAtkMult = (typeof window.ENEMY_ATK_MULT === 'number') ? window.ENEMY_ATK_MULT : 0.85;
+    const enemyAtkMult = (typeof window.ENEMY_ATK_MULT === 'number') ? window.ENEMY_ATK_MULT : 0.75;
     let confusedDmg = Math.max(1, Math.round((e.type.atk || 5) * enemyAtkMult * (0.8 + Math.random() * 0.4)));
     // 2026/12/03 修正(小バグ・dsの残り): こんらん中の攻撃にも、おこりの攻撃力アップ(既定1.3倍)を入れる。
     if ((e.angerTurns || 0) > 0) confusedDmg = Math.round(confusedDmg * (e.angerAtkMult ?? 1.3));
@@ -2894,15 +2916,15 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
 
   // 2026/12/08 追加: 参戦したトレーナーは支援役。傷ついた味方モンスターがいるときは
   // おべんとうをあげて回復することがある(それ以外は通常攻撃・とくぎ)。
+  // 2026/12/08 変更(実機指摘): トレーナー本人も回復対象にする(HPを配る)。回復のログは出さない。
   if ((e as any).isTrainerFighter && battleState && Array.isArray(battleState.enemies)) {
     const hurtAlly = battleState.enemies
-      .filter((x: BattleEnemy) => x !== e && x.alive && x.hp > 0 && x.maxHp > 0 && x.hp <= x.maxHp * 0.55)
+      .filter((x: BattleEnemy) => x.alive && x.hp > 0 && x.maxHp > 0 && x.hp <= x.maxHp * 0.55)
       .sort((a: BattleEnemy, b: BattleEnemy) => (a.hp / a.maxHp) - (b.hp / b.maxHp))[0];
     if (hurtAlly && Math.random() < 0.45) {
       const hpBeforeHeal = hurtAlly.hp;
       hurtAlly.hp = Math.min(hurtAlly.maxHp, hurtAlly.hp + Math.max(1, Math.round(hurtAlly.maxHp * 0.3)));
       const healedAmt = hurtAlly.hp - hpBeforeHeal;
-      log(`トレーナーの${e.type.name}は ${hurtAlly.type.name}に おべんとうを あげた！ HPが ${healedAmt} かいふくした！`);
       if (typeof window.SFX !== 'undefined' && typeof window.SFX.heal === 'function') window.SFX.heal();
       if (typeof window.showDamagePopup === 'function') window.showDamagePopup(healedAmt, false, true, 'enemy');
       updateHpBar();
@@ -3125,8 +3147,8 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
   }
   if (!battleState) return;
 
-  // 2026/12/02(タスクC): 敵の攻撃力は ENEMY_ATK_MULT(0.85倍)でまとめて調整する。
-  const enemyAtkMult = (typeof window.ENEMY_ATK_MULT === 'number') ? window.ENEMY_ATK_MULT : 0.85;
+  // 2026/12/02(タスクC): 敵の攻撃力は ENEMY_ATK_MULT(0.75倍)でまとめて調整する。
+  const enemyAtkMult = (typeof window.ENEMY_ATK_MULT === 'number') ? window.ENEMY_ATK_MULT : 0.75;
   let dmg = Math.max(1, Math.round((e.type.atk || 5) * enemyAtkMult * (0.8 + Math.random() * 0.4)));
   if ((e.atkDebuffTurns || 0) > 0) dmg = Math.round(dmg * (e.atkDebuffMult ?? 1));
   // 2026/09/08 追加: ボス自身の自己こうげき上昇(selfBuff)状態を反映
@@ -3704,8 +3726,8 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
     if (target.hp <= 0) continue;
     const targetModel = findModelFor(target);
 
-    // 2026/12/02(タスクC): 敵の攻撃力は ENEMY_ATK_MULT(0.85倍)でまとめて調整する(必殺技も同じ)。
-    const enemyAtkMult = (typeof window.ENEMY_ATK_MULT === 'number') ? window.ENEMY_ATK_MULT : 0.85;
+    // 2026/12/02(タスクC): 敵の攻撃力は ENEMY_ATK_MULT(0.75倍)でまとめて調整する(必殺技も同じ)。
+    const enemyAtkMult = (typeof window.ENEMY_ATK_MULT === 'number') ? window.ENEMY_ATK_MULT : 0.75;
     let dmg = Math.max(1, Math.round((e.type.atk || 5) * enemyAtkMult * (0.9 + Math.random() * 0.3)));
     // 2026/12/03 追加(dw): 敵ボスの必殺技は1人あたり 1.3倍(BOSS_ULTIMATE_DMG_MULT)。
     // メインの1撃だけに掛け、doubleStrike の追撃には掛けない。ザコの必殺技(0.03)には掛けない。
@@ -3838,8 +3860,8 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
       for (const target of survivors) {
         if (target.hp <= 0) continue;
         const targetModel = findModelFor(target);
-        // 2026/12/02(タスクC): 追撃も ENEMY_ATK_MULT(0.85倍)でまとめて調整する。
-        const enemyAtkMult = (typeof window.ENEMY_ATK_MULT === 'number') ? window.ENEMY_ATK_MULT : 0.85;
+        // 2026/12/02(タスクC): 追撃も ENEMY_ATK_MULT(0.75倍)でまとめて調整する。
+        const enemyAtkMult = (typeof window.ENEMY_ATK_MULT === 'number') ? window.ENEMY_ATK_MULT : 0.75;
         let followDmg = Math.max(1, Math.round((e.type.atk || 5) * enemyAtkMult * 0.45 * (0.9 + Math.random() * 0.3)));
         // 2026/12/03 追加(バグ修正の弾・B4): おこりの敵はこうげき力が上がる(既定1.3倍)。追撃も同じ。
         if ((e.angerTurns || 0) > 0) followDmg = Math.round(followDmg * (e.angerAtkMult ?? 1.3));
@@ -3991,6 +4013,7 @@ function finishRoundBookkeeping(): void {
         return;
       }
     } catch (err) { /* アリーナ処理の失敗で通常の全滅処理を止めない */ }
+    reportStageTelemetry('wipe');
     // 2026/10/07 修正: GAME OVER シネマティック演出
     const gameOverEl = document.getElementById('game-over-overlay');
     if (gameOverEl) {

@@ -606,8 +606,44 @@ function getBgmEl(slot: 1 | 2 = bgmActiveSlot): HTMLAudioElement | null {
 // どの経路でもダッキングが外れないようにする。
 let bgmDuckFactor = 1;
 let voiceDuckToken = 0; // ボイスのダッキング世代 (重なった声の後始末用)
+// 2026/12/08 追加(監視監査): BGMのラウドネスが曲ごとに最大10.45dBばらついていたため、
+// 実測LUFSから -16 LUFS 基準の曲別ゲインを掛ける(音源ファイル自体は変更しない)。
+// HTMLAudioElementのvolumeは1.0が上限のため、基準より小さい曲はそのまま(下げ方向のみ補正)。
+const BGM_TRACK_GAIN: Record<string, number> = {
+  'autumn_forest.bin': 0.508, // -10.12 LUFS
+  'battle.bin': 0.372, // -7.42 LUFS
+  'boss1.bin': 0.601, // -11.58 LUFS
+  'boss_alt2.bin': 0.761, // -13.63 LUFS
+  'boss_alt3.bin': 0.496, // -9.91 LUFS
+  'box.bin': 0.598, // -11.53 LUFS
+  'desert.bin': 0.580, // -11.27 LUFS
+  'dragon_stage.bin': 0.820, // -14.28 LUFS
+  'final_battle.bin': 1.000, // -16.25 LUFS
+  'forest_plain.bin': 0.543, // -10.69 LUFS
+  'haunted_house.bin': 1.000, // -17.87 LUFS
+  'island.bin': 1.000, // -16.29 LUFS
+  'mysterious_forest.bin': 0.571, // -11.13 LUFS
+  'peaceful_beach.bin': 0.649, // -12.24 LUFS
+  'peaceful_stage.bin': 0.914, // -15.22 LUFS
+  'sail_area1.bin': 1.000, // -16.25 LUFS
+  'sail_area3.bin': 1.000, // -16.63 LUFS
+  'sea.bin': 0.462, // -9.29 LUFS
+  'shop.bin': 0.606, // -11.65 LUFS
+  'snow_stage.bin': 0.732, // -13.29 LUFS
+  'stage1.bin': 0.405, // -8.14 LUFS
+  'stage_clear.bin': 0.535, // -10.57 LUFS
+  'stage_generic1.bin': 0.609, // -11.69 LUFS
+  'title.bin': 0.648, // -12.23 LUFS
+  'upbeat_area.bin': 0.481, // -9.64 LUFS
+};
+let bgmTrackGainFactor = 1;
+function setBgmTrackGainForSrc(src?: string): void {
+  if (!src || src.startsWith('blob:')) return;
+  const file = src.split('/').pop() || '';
+  bgmTrackGainFactor = BGM_TRACK_GAIN[file] ?? 1;
+}
 function effectiveBgmVolume(): number {
-  return clampAudioVolume(audioMuted ? 0 : bgmVolume * bgmDuckFactor);
+  return clampAudioVolume(audioMuted ? 0 : bgmVolume * bgmDuckFactor * bgmTrackGainFactor);
 }
 function setBgmDucking(on: boolean): void {
   const next = on ? 0.35 : 1;
@@ -675,6 +711,7 @@ async function resolveEncodedBgm(path: string): Promise<string> {
 
 /** .bin 形式のBGMを復号して再生する。失敗したら島の曲で代用する。 */
 function playEncodedBgm(path: string, loop: boolean = true, fadeMs: number = 500): void {
+  setBgmTrackGainForSrc(path);
   const token = ++encodedBgmToken;
   resolveEncodedBgm(path).then((url) => {
     if (token !== encodedBgmToken) return; // 後から別の曲が指定されていたら捨てる
@@ -712,6 +749,7 @@ function maybePlayIslandAmbience(src?: string): void {
 }
 
 function playBgm(src?: string, loop: boolean = true, fadeMs: number = 500): void {
+  setBgmTrackGainForSrc(src);
   maybePlayIslandAmbience(src);
   // .bin(エンコード済み音源)は復号してから鳴らす。呼び出し側は通常のパスと同じ扱いでよい。
   if (src && src.endsWith('.bin')) {

@@ -62,12 +62,16 @@ let cloudRetryAt = 0;
 let cloudStarted = false;
 let cloudConflictPending = false;
 let cloudLastSyncedSaveData: string | null = null;
+// 2026/12/08 追加(監視監査): 恒久的な失敗(400/403/413等)で送れなかったセーブ内容。
+// 同じ内容の再送を止め、内容が変わったときだけ再試行する。
+let cloudPermanentFailSaveData: string | null = null;
+let cloudConfirmInFlight = false;
 
 function cloudSetStatus(status: string): void {
   cloudStatus = status;
   cloudRenderSettings();
   const el = document.getElementById('cloud-title-status');
-  if (el) el.textContent = 'クラウドセーブ：' + cloudStatusText();
+  if (el) el.textContent = '状態：' + cloudStatusText();
 }
 
 function cloudStatusText(): string {
@@ -78,6 +82,7 @@ function cloudStatusText(): string {
     case 'stopped': return '停止中（この端末に保存中）';
     case 'transferred': return '別の端末へ引き継ぎ済み';
     case 'conflict': return '確認が必要です';
+    case 'error': return '同期できません（この端末に保存中）';
     default: return cloudState.deviceId ? '未同期' : '未設定';
   }
 }
@@ -163,6 +168,7 @@ async function cloudSyncNow(force = false): Promise<void> {
   if (!force && Date.now() < cloudRetryAt) return;
   const saveData = cloudLatestSaveData || cloudLocalSaveData();
   if (!saveData) return;
+  if (saveData === cloudPermanentFailSaveData) { cloudSetStatus('error'); return; }
   if (saveData === cloudLastSyncedSaveData) {
     if (cloudState.dirty) { cloudState.dirty = false; cloudSaveState(cloudState); }
     cloudSetStatus('synced');
@@ -193,6 +199,22 @@ async function cloudSyncNow(force = false): Promise<void> {
     }
     const code = cloudErrorCode(result);
     if (result.status === 409 && code === 'revision_conflict') {
+      // 2026/12/08 追加(監視監査): 前回のPUTがサーバーに届いていたのに応答だけ
+      // 失われた場合、自分のセーブ同士の競合になる。クラウド側の内容が今回の
+      // 送信内容と同一なら、競合ではなく同期済みとして扱う。
+      try {
+        const current = await cloudApi('GET', '/api/v1/saves/me', undefined, cloudState.deviceId);
+        if (current.status === 200 && current.body.saveData === saveData) {
+          cloudLastSyncedSaveData = saveData;
+          cloudState.lastRevision = Number(current.body.revision) || cloudState.lastRevision;
+          cloudState.lastSyncAt = Date.now();
+          cloudState.dirty = cloudLatestSaveData !== saveData;
+          cloudSaveState(cloudState);
+          cloudSetStatus('synced');
+          if (cloudState.dirty) cloudScheduleSync(500);
+          return;
+        }
+      } catch (err) { /* 確認できなければ従来どおり競合として扱う */ }
       cloudConflictPending = true;
       if (cloudSyncTimer !== null) { window.clearTimeout(cloudSyncTimer); cloudSyncTimer = null; }
       cloudSetStatus('conflict');
@@ -214,6 +236,14 @@ async function cloudSyncNow(force = false): Promise<void> {
     if (result.status === 503 && code === 'cloud_disabled') {
       cloudRetryAt = Date.now() + 60_000;
       cloudSetStatus('stopped');
+      return;
+    }
+    // 2026/12/08 追加(監視監査): 恒久的な失敗(400/403/413/422/その他の401)は
+    // 再送しても直らないため、同じセーブ内容の再送を止めて理由が分かる状態にする。
+    // セーブ内容が変われば再試行する(cloudSyncNow冒頭の判定)。
+    if (result.status === 400 || result.status === 401 || result.status === 403 || result.status === 413 || result.status === 422) {
+      cloudPermanentFailSaveData = saveData;
+      cloudSetStatus('error');
       return;
     }
     // 429 / その他 / 通信系は後で再送する
@@ -270,8 +300,16 @@ function cloudShowConflictDialog(): void {
     noLabel: 'この端末で上書き',
     onYes: () => {
       void cloudAdoptCloudSave().then((ok) => {
-        if (ok) showToast('クラウドのセーブを 読み込みました。再読み込みします…');
-        window.setTimeout(() => window.location.reload(), 800);
+        // 2026/12/08 修正(夜間監査): 取り込み失敗時もリロードして成功したように見えていた。
+        // 失敗時はリロードせず、競合状態を保持して再試行できるようにする。
+        if (ok) {
+          showToast('クラウドのセーブを 読み込みました。再読み込みします…');
+          window.setTimeout(() => window.location.reload(), 800);
+        } else {
+          cloudConflictPending = true;
+          cloudSetStatus('conflict');
+          showToast('クラウドのセーブを 読み込めませんでした。通信を確認して、もう一度お試しください');
+        }
       });
     },
     onNo: () => {
@@ -305,9 +343,20 @@ function cloudShowTransferredDialog(): void {
   });
 }
 
+/**
+ * 2026/12/08 追加(監視監査): pending(端末確定待ち)があるのにオフラインで起動すると
+ * cloudInitが途中で終わり、そのセッションでは確定が再開されなかった。
+ * オンライン復帰と30秒間隔の処理から確定を再開する。
+ */
+function cloudResumePending(): void {
+  if (!cloudState.pending || cloudConfirmInFlight) return;
+  void cloudConfirmPending();
+}
+
 async function cloudConfirmPending(): Promise<boolean> {
   const pending = cloudState.pending;
-  if (!pending) return false;
+  if (!pending || cloudConfirmInFlight) return false;
+  cloudConfirmInFlight = true;
   const localSave = pending.operation === 'redeem' ? null : cloudLocalSaveData();
   try {
     const result = await cloudApi('POST', '/api/v1/devices/confirm', {
@@ -322,9 +371,14 @@ async function cloudConfirmPending(): Promise<boolean> {
       cloudState.transferred = false;
       cloudSaveState(cloudState);
       if (pending.operation === 'redeem') {
-        await cloudAdoptCloudSave();
-        showToast('引き継ぎが 完了しました！');
-        cloudPromptIssueCode('引き継ぎが終わりました。新しい引き継ぎコードを発行しますか？');
+        // 2026/12/08 修正(夜間監査): 取り込み失敗時も「完了」と表示していたため成否で分ける
+        const adopted = await cloudAdoptCloudSave();
+        if (adopted) {
+          showToast('引き継ぎが 完了しました！');
+          cloudPromptIssueCode('引き継ぎが終わりました。新しい引き継ぎコードを発行しますか？');
+        } else {
+          showToast('引き継ぎは完了しましたが、セーブの読み込みに失敗しました。通信を確認して、もう一度お試しください');
+        }
       } else {
         // confirmで送ったローカルセーブがそのまま現在のセーブになっている。
         // サーバー側のrevisionを読み直してから同期状態を合わせる
@@ -352,6 +406,8 @@ async function cloudConfirmPending(): Promise<boolean> {
   } catch (err) {
     cloudSetStatus('offline');
     return false;
+  } finally {
+    cloudConfirmInFlight = false;
   }
 }
 
@@ -491,8 +547,9 @@ async function cloudInit(): Promise<void> {
   cloudInstallErrorReporting();
   cloudEnsureTitleStatus();
   cloudRenderSettings();
-  window.addEventListener('online', () => { cloudRetryAt = 0; void cloudSyncNow(); });
+  window.addEventListener('online', () => { cloudRetryAt = 0; cloudResumePending(); void cloudSyncNow(); });
   window.setInterval(() => {
+    cloudResumePending();
     if (cloudState.dirty && cloudState.deviceId && !cloudState.transferred) void cloudSyncNow();
   }, 30000);
   // プレゼンス（管理画面のオンライン人数用）。60秒ごとの小さな合図だけ送る。
@@ -544,6 +601,18 @@ async function cloudInit(): Promise<void> {
   } else {
     cloudSetStatus('local');
   }
+}
+
+// プレイ計測の集計イベント（個人は特定しない。失敗してもゲームに影響させない）
+const cloudTelemetryLastSent: Record<string, number> = {};
+function cloudTelemetry(stage: number, event: string): void {
+  if (!cloudState.deviceId || cloudState.transferred) return;
+  const key = stage + ':' + event;
+  const now = Date.now();
+  if (cloudTelemetryLastSent[key] && now - cloudTelemetryLastSent[key] < 2000) return;
+  cloudTelemetryLastSent[key] = now;
+  cloudApi('POST', '/api/v1/telemetry/stage', { stage, event }, cloudState.deviceId)
+    .catch(() => { /* 計測の失敗は無視する */ });
 }
 
 async function cloudHeartbeat(): Promise<void> {
@@ -831,7 +900,7 @@ function cloudEnsureTitleStatus(): void {
   el.id = 'cloud-title-status';
   el.setAttribute('role', 'status');
   el.style.cssText = 'position:absolute;left:50%;transform:translateX(-50%);bottom:44px;font-size:12px;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.5);';
-  el.textContent = 'クラウドセーブ：' + cloudStatusText();
+  el.textContent = '状態：' + cloudStatusText();
   title.append(el);
 }
 
@@ -942,6 +1011,7 @@ window.CloudSave = {
   wireSettings: cloudWireSettingsButtons,
   showMaintenance: cloudShowMaintenance,
   heartbeat: cloudHeartbeat,
+  telemetry: cloudTelemetry,
   renderSettings: cloudRenderSettings,
   // 2026/12/08 追加(フェーズ5): オンライン機能(アリーナ・協力・お知らせ等)から使う
   api: cloudApi,

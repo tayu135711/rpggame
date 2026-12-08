@@ -2007,7 +2007,9 @@ function getEmergencyFoodLastAt(): number {
 function isEmergencyFoodAvailableToday(): boolean {
   const lastAt = getEmergencyFoodLastAt();
   const cooldown = (typeof EMERGENCY_FOOD_COOLDOWN_MS === 'number') ? EMERGENCY_FOOD_COOLDOWN_MS : HOUR_MS;
-  return (Date.now() - lastAt) >= cooldown;
+  // 2026/12/08 修正(監視監査): 時計を戻すと待ち時間が名目上限を超えて延びるため、
+  // 未来のlastAtは現在時刻として扱い、待ち時間をクールダウン以内に収める。
+  return (Date.now() - Math.min(lastAt, Date.now())) >= cooldown;
 }
 
 /**
@@ -2064,7 +2066,7 @@ function getStomachDepletedHelpMessage(): string {
   // 5. 非常食のクールダウン待ち時間
   const lastAt = getEmergencyFoodLastAt();
   const cooldown = (typeof EMERGENCY_FOOD_COOLDOWN_MS === 'number') ? EMERGENCY_FOOD_COOLDOWN_MS : HOUR_MS;
-  const remainMs = Math.max(0, cooldown - (Date.now() - lastAt));
+  const remainMs = Math.min(cooldown, Math.max(0, cooldown - (Date.now() - Math.min(lastAt, Date.now()))));
   const remainMin = Math.max(1, Math.ceil(remainMs / 60000));
 
   return `胃袋が空っぽ…スイートポテトの非常食まであと約${remainMin}分待つか、クイズでコインを集めよう！`;

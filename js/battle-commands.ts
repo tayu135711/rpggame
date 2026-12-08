@@ -1937,7 +1937,23 @@ function unlockNextStageAndSave(): void {
   showStageClearBanner();
   // 2026/10/01 追加: 「このステージのボスを倒したことがあるか」の記録(村が変わる条件。village-town.tsのvtIsCleared)。
   // 開封済み宝箱IDと同じセーブ項目に乗るので、リロードしても残る。次のステージが無いステージ13でも判定できる。
+  // 2026/12/08 修正(夜間監査): 初回クリア報酬(ダイヤ+1・証+1)は「次ステージの新規解放時」
+  // ではなく「クリア記録が新規追加されたとき」に付与する。EX導入前のセーブで
+  // 「解放済み・証なし」の場合でも、再クリア1回で証を取り戻せるようにするため。
+  const isFirstClearRecord = typeof openedChestIds !== 'undefined' && currentStageNo != null
+    && !openedChestIds.has(`stage-cleared:${currentStageNo}`);
   if (typeof openedChestIds !== 'undefined' && currentStageNo != null) openedChestIds.add(`stage-cleared:${currentStageNo}`);
+  if (isFirstClearRecord && currentStageNo != null && currentStageNo >= 1 && currentStageNo <= 17) {
+    if (typeof window.diamonds !== 'undefined') {
+      window.diamonds += 1;
+      if (typeof window.updateCurrencyUI === 'function') window.updateCurrencyUI();
+      if (typeof window.showToast === 'function') window.showToast('はじめてクリア！ ダイヤ+1');
+    }
+    if (typeof window.stageProofs !== 'undefined') {
+      window.stageProofs += 1;
+      if (typeof window.updateInventoryUI === 'function') window.updateInventoryUI();
+    }
+  }
   if (typeof window.playBgm === 'function' && window.BGM_PATHS) window.playBgm(window.BGM_PATHS.stageClear, false);
   const stages: StageDef[] = window.STAGES || [];
   const currentNo = currentStageNo ?? 1;
@@ -1951,15 +1967,6 @@ function unlockNextStageAndSave(): void {
     if (typeof window.reconcileFeatureFlagUnlocks === 'function') window.reconcileFeatureFlagUnlocks();
     // 2026/12/07 追加: 新しい海域が開いたら、島で落ち着いたタイミングに知らせる
     if (typeof (window as any).sailOnStageUnlocked === 'function') (window as any).sailOnStageUnlocked();
-    if (typeof window.diamonds !== 'undefined') {
-      window.diamonds += 1;
-      if (typeof window.updateCurrencyUI === 'function') window.updateCurrencyUI();
-      if (typeof window.showToast === 'function') window.showToast('はじめてクリア！ ダイヤ+1');
-    }
-    if (typeof window.stageProofs !== 'undefined') {
-      window.stageProofs += 1;
-      if (typeof window.updateInventoryUI === 'function') window.updateInventoryUI();
-    }
     setTimeout(() => {
       // 2026/09/11 修正(バグ): どうぐやの実際の解放判定(isItemShopUnlocked)は2026/09/01の修正で
       // 「ステージ3が解放されたか(=ステージ2クリア済みか)」を見る方式に変わったが、この通知・
@@ -2310,7 +2317,7 @@ function runBossVictorySequence(captured: boolean): void {
       const stageList: any[] = (window as any).STAGES || [];
       const stageDef = stageList.find((s: any) => s.no === currentStageNo);
       const eventStageNames: Record<number, string> = {
-        101: 'カビた難破船', 102: '忘れられた倉庫', 103: 'おかし工房の市場', 104: '星くず宇宙ステーション',
+        101: 'カビた難破船', 102: '忘れられた倉庫', 103: 'おかし工房の市場', 104: '星くず宇宙ステーション', 105: '魚のうらみ',
       };
       (window as any).pendingStageClearCelebration = {
         stageNo: currentStageNo,
@@ -2517,6 +2524,11 @@ function handleEnemyDefeated(e: BattleEnemy): void {
   if ((e as any).isTrainerFighter) log(`トレーナーの${e.type.name}は へとへとに なった！`);
   const allDefeated = removeEnemyFromBattle(e);
   if (!allDefeated) return;
+  if (!(e as any).isArenaBattle && typeof (window as any).reportStageTelemetry === 'function') {
+    (window as any).reportStageTelemetry('win');
+    // 試練のボスはステージのボス撃破に数えない
+    if (e.isBoss && !e.isExBoss) (window as any).reportStageTelemetry('boss_clear');
+  }
   // 2026/12/08 変更(音): 声素材は菌王とトレーナーにだけ付ける(ユーザーの指定)。
   // 菌王の敗北は「不覚をとったわい…」＋崩れる音。他のボスに声は付けない
   if (e.isBoss && (e as any).enemyTypeIdx === 54 && typeof window.SFX !== 'undefined') {
@@ -2560,6 +2572,8 @@ async function executeCapture(isInsuranceRetry: boolean = false, lockedTarget: B
   if (e.type && (e.type.uncatchable || (currentStageNo === 1 && e.isBoss))) return;
   // 2026/12/04 追加(eb): 光で復活した敵はつかまえられない(分身・召喚と同じ扱い)。
   if ((e as any).revivedByLight) return;
+  // 2026/12/08 修正(夜間監査): トレーナー戦・アリーナ戦は捕獲不可(UI無効化の保険)
+  if ((e as any).isTrainerBattle || (e as any).isArenaBattle) return;
 
   if (typeof captureUsesLeft === 'number') {
     captureUsesLeft = Math.max(0, captureUsesLeft - 1);
@@ -3131,10 +3145,11 @@ if (btnRun) {
       });
     }
     // 2026/12/08 追加: アリーナ戦も逃走不可（ボタン無効化の保険）
+    // 2026/12/08 修正(夜間監査): トレーナー戦も逃走不可に統一する
     const isArenaFleeBlocked = !!(battleState && Array.isArray(battleState.enemies)
-      && battleState.enemies.some((en: any) => en && en.isArenaBattle && en.hp > 0));
+      && battleState.enemies.some((en: any) => en && (en.isArenaBattle || en.isTrainerBattle) && en.hp > 0));
     if (isArenaFleeBlocked) {
-      log('アリーナ戦からは にげられない！');
+      log('この戦いからは にげられない！');
       await wait(1000);
       if (!battleState) return;
       nextActor();

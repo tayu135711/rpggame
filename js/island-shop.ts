@@ -283,15 +283,25 @@ const shopCrateGroups: Record<'item' | 'diamond' | 'fusion', any> = {
 Object.values(shopCrateGroups).forEach((group) => shopScene.add(group));
 
 // 売り子NPC3体(カウンターの奥に立つ)。作るのは1回だけにして、開く店の1体だけシーンに置く。
+// 2026/12/08 変更(実機指摘): 売り子がメニューパネルに隠れて見えないため、
+// カウンター奥の踏み台に乗せて上半身が見える高さにする。
+// 待機モーションが position.y を上書きするので、基準の高さはこの定数で足す
+const SHOP_NPC_BASE_Y = 0.55;
 const sweetPotatoNPC = buildSweetPotatoNPC();
 sweetPotatoNPC.scale.set(0.85, 0.85, 0.85);
-sweetPotatoNPC.position.set(0, 0, -1.75);
+sweetPotatoNPC.position.set(0, SHOP_NPC_BASE_Y, -1.75);
 const squidMerchantNPC = buildSquidMerchantNPC();
 squidMerchantNPC.scale.set(0.85, 0.85, 0.85);
-squidMerchantNPC.position.set(0, 0, -1.75);
+squidMerchantNPC.position.set(0, SHOP_NPC_BASE_Y, -1.75);
 const fusionMerchantNPC = buildFusionMerchantNPC();
 fusionMerchantNPC.scale.set(0.85, 0.85, 0.85);
-fusionMerchantNPC.position.set(0, 0, -1.75);
+fusionMerchantNPC.position.set(0, SHOP_NPC_BASE_Y, -1.75);
+const shopStep = new THREE.Mesh(
+  new THREE.BoxGeometry(1.5, SHOP_NPC_BASE_Y, 0.9),
+  new THREE.MeshStandardMaterial({ color: 0x9a6a3a, roughness: 0.9 })
+);
+shopStep.position.set(0, SHOP_NPC_BASE_Y / 2, -1.75);
+shopScene.add(shopStep);
 
 type ShopThemeKind = 'item' | 'diamond' | 'fusion';
 interface ShopTheme {
@@ -304,10 +314,10 @@ interface ShopTheme {
 const SHOP_THEMES: Record<ShopThemeKind, ShopTheme> = {
   // カメラは2026/08/16の修正値(「lookAtは頭球の中心ではなく実際の顔パーツの中心を狙う」+
   // 「カメラを少し引いてモデル自体を一回り小さく映す」)を店ごとにそのまま移した。
-  item: { wrapId: 'shop-canvas-wrap', hemiSky: 0xfff3d8, hemiGround: 0x8a5a3a, hemiIntensity: 0.9, sunColor: 0xfff0c8, sunIntensity: 0.55, floor: 0xd8b478, wall: 0xf0dcae, counter: 0xb98452, cameraPos: [0, 1.4, 3.6], cameraLookAt: [0, 0.8, -1.55] },
+  item: { wrapId: 'shop-canvas-wrap', hemiSky: 0xfff3d8, hemiGround: 0x8a5a3a, hemiIntensity: 0.9, sunColor: 0xfff0c8, sunIntensity: 0.55, floor: 0xd8b478, wall: 0xf0dcae, counter: 0xb98452, cameraPos: [0, 1.55, 3.6], cameraLookAt: [0, 1.05, -1.55] },
   // 2026/11/18 修正: イカ商人がメニューパネルに覆いかぶさっていたため、カメラをさらに引いて高くした値をそのまま使う。
-  diamond: { wrapId: 'diamond-shop-canvas-wrap', hemiSky: 0xd8e8ff, hemiGround: 0x3a2a6a, hemiIntensity: 0.9, sunColor: 0xd8c8ff, sunIntensity: 0.55, floor: 0x6b53b8, wall: 0xa99be0, counter: 0x4a3a8a, cameraPos: [0, 1.65, 3.8], cameraLookAt: [0, 0.9, -1.55] },
-  fusion: { wrapId: 'fusion-shop-canvas-wrap', hemiSky: 0xffe8c8, hemiGround: 0x5a2a18, hemiIntensity: 0.9, sunColor: 0xffd8a8, sunIntensity: 0.6, floor: 0xb87a48, wall: 0xd9a56c, counter: 0x8a5a34, cameraPos: [0, 1.35, 2.9], cameraLookAt: [0, 0.95, -1.55] },
+  diamond: { wrapId: 'diamond-shop-canvas-wrap', hemiSky: 0xd8e8ff, hemiGround: 0x3a2a6a, hemiIntensity: 0.9, sunColor: 0xd8c8ff, sunIntensity: 0.55, floor: 0x6b53b8, wall: 0xa99be0, counter: 0x4a3a8a, cameraPos: [0, 1.8, 3.8], cameraLookAt: [0, 1.15, -1.55] },
+  fusion: { wrapId: 'fusion-shop-canvas-wrap', hemiSky: 0xffe8c8, hemiGround: 0x5a2a18, hemiIntensity: 0.9, sunColor: 0xffd8a8, sunIntensity: 0.6, floor: 0xb87a48, wall: 0xd9a56c, counter: 0x8a5a34, cameraPos: [0, 1.5, 2.9], cameraLookAt: [0, 1.2, -1.55] },
 };
 const SHOP_THEME_NPCS: Record<ShopThemeKind, any> = {
   item: sweetPotatoNPC,
@@ -420,7 +430,7 @@ function updateSweetPotatoIdle(dt: number) {
       // 喜んでピョンと跳ねる (2回バウンス + 両手バンザイパタパタ + にっこり笑顔)
       const phase = (0.8 - sweetPotatoReactionTimer) / 0.8;
       const hop = Math.abs(Math.sin(phase * Math.PI * 4)) * 0.12;
-      sweetPotatoNPC.position.y = hop;
+      sweetPotatoNPC.position.y = SHOP_NPC_BASE_Y + hop;
       if (typeof ud.setBlink === 'function') ud.setBlink(true); // にっこり目
       if (ud.armL) ud.armL.rotation.z = 0.9 + Math.sin(phase * Math.PI * 6) * 0.2;
       if (ud.armR) ud.armR.rotation.z = -0.9 - Math.sin(phase * Math.PI * 6) * 0.2;
@@ -429,7 +439,7 @@ function updateSweetPotatoIdle(dt: number) {
     } else if (sweetPotatoReactionType === 'sad') {
       // しょんぼりうつむく (首を下げて少し傾げる)
       const phase = (0.7 - sweetPotatoReactionTimer) / 0.7;
-      sweetPotatoNPC.position.y = 0;
+      sweetPotatoNPC.position.y = SHOP_NPC_BASE_Y;
       if (ud.headGroup) {
         ud.headGroup.rotation.x = 0.18 * Math.sin(phase * Math.PI);
         ud.headGroup.rotation.z = 0.15 * Math.sin(phase * Math.PI);
@@ -440,7 +450,7 @@ function updateSweetPotatoIdle(dt: number) {
     } else if (sweetPotatoReactionType === 'talk') {
       // ぴょこっと小さくお辞儀 + 手を振る
       const phase = (0.5 - sweetPotatoReactionTimer) / 0.5;
-      sweetPotatoNPC.position.y = Math.sin(phase * Math.PI) * 0.05;
+      sweetPotatoNPC.position.y = SHOP_NPC_BASE_Y + Math.sin(phase * Math.PI) * 0.05;
       if (ud.headGroup) ud.headGroup.rotation.x = Math.sin(phase * Math.PI) * 0.12;
       if (ud.armR) ud.armR.rotation.x = Math.sin(phase * Math.PI * 2) * 0.4;
       return;
@@ -449,7 +459,7 @@ function updateSweetPotatoIdle(dt: number) {
 
   // 3. 通常待機モーション
   // 上下の優しい呼吸バウンス
-  sweetPotatoNPC.position.y = Math.sin(sweetPotatoIdleTime * 2.0) * 0.02;
+  sweetPotatoNPC.position.y = SHOP_NPC_BASE_Y + Math.sin(sweetPotatoIdleTime * 2.0) * 0.02;
 
   // 首かしげ (headGroup)
   if (ud.headGroup) {
@@ -1258,7 +1268,7 @@ function updateSquidMerchantIdle(dt: number) {
   squidMerchantIdleTime += dt;
   const squidMerchantNPC = diamondShopScene.children.find((child: any) => child.userData && child.userData.isSquidMerchant);
   if (!squidMerchantNPC) return;
-  squidMerchantNPC.position.y = Math.max(0, Math.sin(squidMerchantIdleTime * 1.2)) * 0.06;
+  squidMerchantNPC.position.y = SHOP_NPC_BASE_Y + Math.max(0, Math.sin(squidMerchantIdleTime * 1.2)) * 0.06;
   if (squidMerchantNPC.userData.legL) squidMerchantNPC.userData.legL.rotation.z = Math.sin(squidMerchantIdleTime * 1.6) * 0.15;
   if (squidMerchantNPC.userData.legR) squidMerchantNPC.userData.legR.rotation.z = -Math.sin(squidMerchantIdleTime * 1.6) * 0.15;
 }

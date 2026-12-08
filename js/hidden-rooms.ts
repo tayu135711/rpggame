@@ -475,6 +475,10 @@ function pickHiddenRoomEntrance(grid: any[][] | null, cols: number, rows: number
       if (Math.max(Math.abs(r - boss.r), Math.abs(c - boss.c)) < 2) continue;
       const hasOpening = !cell.walls.N || !cell.walls.S || !cell.walls.E || !cell.walls.W;
       if (!hasOpening) continue;
+      // 2026/12/09 追加(Phase 0): 配置台帳で確保済みのセル(宝箱・敵など)は入口にしない
+      const ledger = (typeof window !== 'undefined' && typeof (window as any).getPlacementLedger === 'function')
+        ? (window as any).getPlacementLedger() : null;
+      if (ledger && ledger.isClaimed(r, c)) continue;
       candidates.push({ r, c, dir });
     }
   }
@@ -495,6 +499,10 @@ function spawnHiddenRoomForGridStage(stageNo: number, floorIdx: number): HiddenR
   const cell = (typeof window !== 'undefined' && typeof (window as any).CELL === 'number') ? (window as any).CELL : 4;
   const pick = pickHiddenRoomEntrance(grid, cols, rows, stageNo, floorIdx);
   if (!pick) return null;
+  // 2026/12/09 追加(Phase 0): 入口セルを配置台帳に記録し、後の配置と重ならないようにする
+  const ledger = (typeof window !== 'undefined' && typeof (window as any).getPlacementLedger === 'function')
+    ? (window as any).getPlacementLedger() : null;
+  if (ledger) ledger.claim(pick.r, pick.c, 'hidden-room');
   const cx = (typeof cellToWorldX === 'function') ? cellToWorldX(pick.c) : (pick.c - (cols - 1) / 2) * cell;
   const cz = (typeof cellToWorldZ === 'function') ? cellToWorldZ(pick.r) : (pick.r - (rows - 1) / 2) * cell;
   const dv = hiddenRoomDirVector(pick.dir);

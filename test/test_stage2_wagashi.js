@@ -33,8 +33,8 @@ check('庭園には braidMaze を使わない(フォールバックの generateM
   !/braidMaze\(grid, cols, rows\)/.test(stageSrc)
   && (stageSrc.match(/generateMaze\(cols, rows\)/g) || []).length === 1);
 check('1階のスイッチの門は残っている(入口の茶室の西の壁)',
-  /if \(r === 0 && c === 0\) \{/.test(stageSrc)
-  && /stage2SwitchGateHandle = addRemovableWallSegment/.test(stageSrc)
+  /buildMazeWallsFromGrid\(grid, cols, rows, new Set\(\['V:0:0'\]\)\)/.test(stageSrc)
+  && /stage2SwitchGateHandle = stage2WallHandles\.get\('V:0:0'\)/.test(stageSrc)
   && /registerSwitchGate\(stage2SwitchGateHandle, 'stage2-f1-switches', 3\)/.test(stageSrc));
 check('1階の宝箱の部屋は残っている(入口の西の1セル)',
   /spawnChest\(roomCx, roomCz, true, 'stage2-f1-switch-treasure'\)/.test(stageSrc));

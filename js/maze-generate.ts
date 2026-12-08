@@ -35,6 +35,8 @@ function scatterMazeDecorations(grid: MazeCell[][], cols: number, rows: number, 
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
       if (exclude.has(`${r},${c}`)) continue;
+      // 2026/12/09 追加(Phase 0): 配置台帳で確保済みのセルには飾りを置かない
+      if (typeof currentPlacementLedger !== 'undefined' && currentPlacementLedger && currentPlacementLedger.isClaimed(r, c)) continue;
       const cell = grid[r]![c]!;
       const closedDirs: { dx: number; dz: number }[] = [];
       if (cell.walls.N) closedDirs.push({ dx: 0, dz: -edgeOffset });
@@ -54,6 +56,8 @@ function scatterMazeDecorations(grid: MazeCell[][], cols: number, rows: number, 
       obj.position.set(cellToWorldX(c) + pick.dx, 0, cellToWorldZ(r) + pick.dz);
       if (window.scene) window.scene.add(obj);
       stageDecorations.push(obj);
+      // 2026/12/09 追加(Phase 0): 飾りを置いたセルを台帳に記録し、岩・松明と重ならないようにする
+      if (typeof currentPlacementLedger !== 'undefined' && currentPlacementLedger) currentPlacementLedger.claim(r, c, 'decor');
     }
   }
 }
@@ -437,6 +441,392 @@ function braidMaze(grid: MazeCell[][], cols: number, rows: number, loopChance: n
 }
 
 /* ---------------------------------------------------------
+   配置台帳 (Placement Ledger) (2026/12/09 追加: 迷宮再設計 Phase 0)
+   迷路内の全配置(敵・宝箱・ギミック・トレーナー・隠し・NPC・飾り)を
+   1つの台帳で管理し、同じセルへの重なりと壁際へのめり込みをなくす。
+   台帳はセルごとに「使用者」「入口からのBFS距離」「本線(入口→ゴール
+   の最短路)からの外れ具合」を持ち、距離帯(入口→ゴールを0〜100%)と
+   最小分離を指定してセルを確保できる。
+   優先順位: 階段/ボス門 > ギミック必須物 > トレーナー/衛兵 > 宝箱 >
+             隠し > NPC会話・回廊入口 > 敵 > 飾り・松明・岩
+   createPlacementLedger は外部ヘルパーに依存しない自己完結関数
+   (test/test_maze_placement.js が実コードを抽出して検証するため)。
+--------------------------------------------------------- */
+interface PlacementPickCriteria {
+  bandMin?: number;        // 入口→ゴールの距離帯の下限(0〜1)
+  bandMax?: number;        // 入口→ゴールの距離帯の上限(0〜1)
+  minOffPath?: number;     // 本線から最低これだけ外れる
+  maxOffPath?: number;     // 本線からこれ以上外れない
+  minSeparation?: number;  // 重要物の確保セルとの最小チェビシェフ距離
+  deadEndOnly?: boolean;   // 行き止まりだけ
+  preferDeadEnd?: boolean; // 行き止まりを優先(無ければ通常セル)
+  hidden?: boolean;        // 本線セルから直接見えない場所だけ
+  minDistFromStart?: number;
+  maxDistFromStart?: number;
+}
+
+interface PlacementClaim {
+  r: number;
+  c: number;
+  owner: string;
+  priority: number;
+}
+
+interface PlacementLedger {
+  cols: number;
+  rows: number;
+  goalR: number;
+  goalC: number;
+  goalDist: number;
+  dist: number[][];
+  offPath: number[][];
+  mainPath: Set<string>;
+  claims: Map<string, PlacementClaim>;
+  conflicts: string[];
+  walkable: (r: number, c: number) => boolean;
+  isDeadEnd: (r: number, c: number) => boolean;
+  ratio: (r: number, c: number) => number;
+  visibleFromMainPath: (r: number, c: number) => boolean;
+  isClaimed: (r: number, c: number) => boolean;
+  ownerAt: (r: number, c: number) => string | null;
+  claim: (r: number, c: number, owner: string) => boolean;
+  claimFixed: (r: number, c: number, owner: string) => boolean;
+  blockCell: (r: number, c: number, owner: string) => boolean;
+  pick: (owner: string, criteria?: PlacementPickCriteria) => { r: number; c: number } | null;
+  pickNear: (owner: string, centerR: number, centerC: number) => { r: number; c: number } | null;
+  claimsList: () => PlacementClaim[];
+  validate: () => string[];
+}
+
+function createPlacementLedger(
+  grid: MazeCell[][],
+  cols: number,
+  rows: number,
+  goalR: number,
+  goalC: number,
+  opts: { startR?: number; startC?: number; blockedKeys?: Set<string> | string[]; rng?: () => number } = {}
+): PlacementLedger {
+  const startR = typeof opts.startR === 'number' ? opts.startR : 0;
+  const startC = typeof opts.startC === 'number' ? opts.startC : 0;
+  const rng = typeof opts.rng === 'function' ? opts.rng : Math.random;
+  const blocked = new Set<string>(opts.blockedKeys ? [...opts.blockedKeys] : []);
+  const keyOf = (r: number, c: number): string => `${r},${c}`;
+  const inBounds = (r: number, c: number): boolean => r >= 0 && r < rows && c >= 0 && c < cols;
+  const cellAt = (r: number, c: number): MazeCell | null => {
+    if (!inBounds(r, c)) return null;
+    const row = grid[r];
+    return row && row[c] ? row[c]! : null;
+  };
+  const hasOpening = (r: number, c: number): boolean => {
+    const cell = cellAt(r, c);
+    if (!cell || !cell.walls) return false;
+    return !cell.walls.N || !cell.walls.S || !cell.walls.E || !cell.walls.W;
+  };
+  const openNeighbors = (r: number, c: number): Array<{ r: number; c: number }> => {
+    const cell = cellAt(r, c);
+    const out: Array<{ r: number; c: number }> = [];
+    if (!cell || !cell.walls) return out;
+    if (!cell.walls.N && inBounds(r - 1, c)) out.push({ r: r - 1, c });
+    if (!cell.walls.S && inBounds(r + 1, c)) out.push({ r: r + 1, c });
+    if (!cell.walls.E && inBounds(r, c + 1)) out.push({ r, c: c + 1 });
+    if (!cell.walls.W && inBounds(r, c - 1)) out.push({ r, c: c - 1 });
+    return out;
+  };
+
+  // 入口からのBFS距離と親(本線の復元用)
+  const dist: number[][] = Array.from({ length: rows }, () => new Array(cols).fill(-1));
+  const parent = new Map<string, string>();
+  const queue: Array<{ r: number; c: number }> = [];
+  if (inBounds(startR, startC)) {
+    dist[startR]![startC] = 0;
+    queue.push({ r: startR, c: startC });
+  }
+  while (queue.length) {
+    const cur = queue.shift()!;
+    for (const nb of openNeighbors(cur.r, cur.c)) {
+      if (dist[nb.r]![nb.c] === -1) {
+        dist[nb.r]![nb.c] = dist[cur.r]![cur.c]! + 1;
+        parent.set(keyOf(nb.r, nb.c), keyOf(cur.r, cur.c));
+        queue.push(nb);
+      }
+    }
+  }
+  const goalDist = inBounds(goalR, goalC) && dist[goalR]![goalC]! >= 0 ? dist[goalR]![goalC]! : 0;
+
+  // 本線(入口→ゴールの最短路1本)
+  const mainPath = new Set<string>();
+  if (goalDist > 0 || (goalR === startR && goalC === startC)) {
+    let curKey: string | undefined = keyOf(goalR, goalC);
+    while (curKey) {
+      mainPath.add(curKey);
+      if (curKey === keyOf(startR, startC)) break;
+      curKey = parent.get(curKey);
+    }
+  }
+
+  // 本線からの外れ具合(本線セルを起点にしたBFS距離)
+  const offPath: number[][] = Array.from({ length: rows }, () => new Array(cols).fill(-1));
+  const offQueue: Array<{ r: number; c: number }> = [];
+  for (const k of mainPath) {
+    const [r, c] = k.split(',').map(Number);
+    offPath[r!]![c!] = 0;
+    offQueue.push({ r: r!, c: c! });
+  }
+  while (offQueue.length) {
+    const cur = offQueue.shift()!;
+    for (const nb of openNeighbors(cur.r, cur.c)) {
+      if (offPath[nb.r]![nb.c] === -1) {
+        offPath[nb.r]![nb.c] = offPath[cur.r]![cur.c]! + 1;
+        offQueue.push(nb);
+      }
+    }
+  }
+
+  const walkable = (r: number, c: number): boolean =>
+    inBounds(r, c) && hasOpening(r, c) && dist[r]![c]! >= 0 && !blocked.has(keyOf(r, c));
+  const isDeadEnd = (r: number, c: number): boolean => {
+    const cell = cellAt(r, c);
+    if (!cell || !cell.walls) return false;
+    return (['N', 'S', 'E', 'W'] as const).filter(d => cell.walls[d]).length >= 3;
+  };
+  const ratio = (r: number, c: number): number => {
+    if (!inBounds(r, c) || goalDist <= 0) return 0;
+    const d = dist[r]![c]!;
+    return d < 0 ? 0 : d / goalDist;
+  };
+  // 本線セルから直接見えるか(本線の上、または開いた壁で本線セルと隣り合う)。
+  // offPath が 0/1 のセルがこれに当たる。
+  const visibleFromMainPath = (r: number, c: number): boolean =>
+    inBounds(r, c) && offPath[r]![c]! >= 0 && offPath[r]![c]! <= 1;
+
+  const PRIORITY: Record<string, number> = {
+    start: 100, goal: 100, gimmick: 90, trainer: 80, guard: 80, 'guard-event': 80,
+    chest: 70, 'chest-fixed': 70, 'chest-night': 70, secret: 60,
+    'hidden-room': 60, surprise: 55, dialogue: 50, 'dialogue-pair': 50,
+    corridor: 50, elder: 50, landmark: 50, warp: 50, enemy: 40,
+    'enemy-tutorial': 85, reserved: 95, decor: 10,
+  };
+  const priorityOf = (owner: string): number => PRIORITY[owner] ?? 50;
+
+  const claims = new Map<string, PlacementClaim>();
+  const conflicts: string[] = [];
+
+  const claim = (r: number, c: number, owner: string): boolean => {
+    if (!walkable(r, c)) return false;
+    const key = keyOf(r, c);
+    const existing = claims.get(key);
+    if (existing) {
+      // 飾りなど低優先の確保は高優先で上書きできる(飾りは最後に置く運用だが保険)
+      if (priorityOf(owner) > existing.priority && existing.owner === 'decor') {
+        claims.set(key, { r, c, owner, priority: priorityOf(owner) });
+        return true;
+      }
+      return false;
+    }
+    claims.set(key, { r, c, owner, priority: priorityOf(owner) });
+    return true;
+  };
+  // 固定配置(ゴール・固定宝箱・ギミックの部屋など)。競合したら記録して上書きする。
+  const claimFixed = (r: number, c: number, owner: string): boolean => {
+    if (!inBounds(r, c)) return false;
+    const key = keyOf(r, c);
+    const existing = claims.get(key);
+    if (existing && existing.owner !== owner) {
+      conflicts.push(`固定配置 ${owner} が ${existing.owner} と競合 (${key})`);
+    }
+    if (!hasOpening(r, c) || dist[r]![c]! < 0) {
+      conflicts.push(`固定配置 ${owner} が歩けないセルにある (${key})`);
+    }
+    claims.set(key, { r, c, owner, priority: priorityOf(owner) });
+    return true;
+  };
+  const blockCell = (r: number, c: number, owner: string): boolean => claimFixed(r, c, owner);
+
+  const separationOk = (r: number, c: number, minSeparation: number): boolean => {
+    if (minSeparation <= 1) return true;
+    for (const cl of claims.values()) {
+      if (cl.priority < 40) continue; // 飾りとの分離は求めない
+      if (Math.max(Math.abs(cl.r - r), Math.abs(cl.c - c)) < minSeparation) return false;
+    }
+    return true;
+  };
+
+  const pick = (owner: string, criteria: PlacementPickCriteria = {}): { r: number; c: number } | null => {
+    const base: Required<PlacementPickCriteria> = {
+      bandMin: criteria.bandMin ?? 0,
+      bandMax: criteria.bandMax ?? 1,
+      minOffPath: criteria.minOffPath ?? 0,
+      maxOffPath: criteria.maxOffPath ?? Number.MAX_SAFE_INTEGER,
+      minSeparation: criteria.minSeparation ?? 1,
+      deadEndOnly: criteria.deadEndOnly ?? false,
+      preferDeadEnd: criteria.preferDeadEnd ?? false,
+      hidden: criteria.hidden ?? false,
+      minDistFromStart: criteria.minDistFromStart ?? 1,
+      maxDistFromStart: criteria.maxDistFromStart ?? Number.MAX_SAFE_INTEGER,
+    };
+    // 条件を段階的に緩める(詰まないための保険。緩めたことは validate で検出できる)
+    const tiers: Array<Required<PlacementPickCriteria>> = [
+      base,
+      { ...base, deadEndOnly: false },
+      { ...base, deadEndOnly: false, minOffPath: 0 },
+      { ...base, deadEndOnly: false, minOffPath: 0, bandMin: Math.max(0, base.bandMin - 0.2), bandMax: Math.min(1, base.bandMax + 0.2), minDistFromStart: Math.min(base.minDistFromStart, 1) },
+      { ...base, deadEndOnly: false, minOffPath: 0, bandMin: 0, bandMax: 1, minDistFromStart: 1, minSeparation: 1, hidden: false },
+      { ...base, deadEndOnly: false, minOffPath: 0, bandMin: 0, bandMax: 1, minDistFromStart: 0, minSeparation: 1, hidden: false },
+    ];
+    for (const crit of tiers) {
+      const candidates: Array<{ r: number; c: number }> = [];
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          if (!walkable(r, c)) continue;
+          if (claims.has(keyOf(r, c))) continue;
+          const d = dist[r]![c]!;
+          if (d < crit.minDistFromStart || d > crit.maxDistFromStart) continue;
+          const rt = ratio(r, c);
+          if (rt < crit.bandMin || rt > crit.bandMax) continue;
+          const off = offPath[r]![c]!;
+          if (off < crit.minOffPath || off > crit.maxOffPath) continue;
+          if (crit.hidden && visibleFromMainPath(r, c)) continue;
+          if ((crit.deadEndOnly || crit.preferDeadEnd) && tiers.indexOf(crit) === 0 && !isDeadEnd(r, c)) continue;
+          if (!separationOk(r, c, crit.minSeparation)) continue;
+          candidates.push({ r, c });
+        }
+      }
+      if (candidates.length) {
+        const chosen = candidates[Math.floor(rng() * candidates.length)]!;
+        if (claim(chosen.r, chosen.c, owner)) return chosen;
+      }
+    }
+    return null;
+  };
+
+  const pickNear = (owner: string, centerR: number, centerC: number): { r: number; c: number } | null => {
+    if (claim(centerR, centerC, owner)) return { r: centerR, c: centerC };
+    for (let radius = 1; radius <= Math.max(rows, cols); radius++) {
+      const candidates: Array<{ r: number; c: number }> = [];
+      for (let dr = -radius; dr <= radius; dr++) {
+        for (let dc = -radius; dc <= radius; dc++) {
+          if (Math.max(Math.abs(dr), Math.abs(dc)) !== radius) continue;
+          const r = centerR + dr, c = centerC + dc;
+          if (walkable(r, c) && !claims.has(keyOf(r, c))) candidates.push({ r, c });
+        }
+      }
+      if (candidates.length) {
+        const chosen = candidates[Math.floor(rng() * candidates.length)]!;
+        if (claim(chosen.r, chosen.c, owner)) return chosen;
+      }
+    }
+    return null;
+  };
+
+  const validate = (): string[] => {
+    const issues: string[] = [...conflicts];
+    for (const cl of claims.values()) {
+      if (dist[cl.r]![cl.c]! < 0) issues.push(`到達できない配置 ${cl.owner} (${cl.r},${cl.c})`);
+      if ((cl.owner === 'trainer' || cl.owner === 'guard')) {
+        const rt = ratio(cl.r, cl.c);
+        if (rt < 0.4 || rt > 0.6) issues.push(`トレーナー/衛兵が距離帯40〜60%の外 ${cl.owner} (${cl.r},${cl.c}) ratio=${rt.toFixed(2)}`);
+      }
+      if (cl.owner === 'secret' && visibleFromMainPath(cl.r, cl.c)) {
+        issues.push(`隠しが本線から見える (${cl.r},${cl.c})`);
+      }
+    }
+    return issues;
+  };
+
+  return {
+    cols, rows, goalR, goalC, goalDist, dist, offPath, mainPath, claims, conflicts,
+    walkable, isDeadEnd, ratio, visibleFromMainPath,
+    isClaimed: (r: number, c: number) => claims.has(keyOf(r, c)),
+    ownerAt: (r: number, c: number) => claims.get(keyOf(r, c))?.owner ?? null,
+    claim, claimFixed, blockCell, pick, pickNear,
+    claimsList: () => [...claims.values()],
+    validate,
+  };
+}
+if (typeof window !== 'undefined') (window as any).createPlacementLedger = createPlacementLedger;
+
+/** 今のフロアの配置台帳(フロア開始時に beginMazePlacement で作る) */
+let currentPlacementLedger: PlacementLedger | null = null;
+
+function getPlacementLedger(): PlacementLedger | null {
+  return currentPlacementLedger;
+}
+if (typeof window !== 'undefined') (window as any).getPlacementLedger = getPlacementLedger;
+
+/** ワールド座標からセルへ変換する(台帳への取り込み用) */
+function placementCellFromWorld(x: number, z: number, cols: number, rows: number): { r: number; c: number } {
+  const cellConst = typeof window.CELL === 'number' ? window.CELL : 4;
+  return {
+    c: Math.round(x / cellConst + (cols - 1) / 2),
+    r: Math.round(z / cellConst + (rows - 1) / 2),
+  };
+}
+
+/**
+ * フロアの配置台帳を開始する。グリッド生成と resetExploration() の後に呼ぶこと
+ * (驚き要素が壁を開ける場合があるため、その後のグリッドで距離を計算する)。
+ * 既に置かれているランドマーク・謎の老人・驚き要素・夜の宝箱は台帳へ取り込む。
+ */
+function beginMazePlacement(
+  grid: MazeCell[][],
+  cols: number,
+  rows: number,
+  goalCell: { r: number; c: number },
+  blockedKeys?: Set<string>
+): PlacementLedger {
+  const ledger = createPlacementLedger(grid, cols, rows, goalCell.r, goalCell.c, { blockedKeys });
+  currentPlacementLedger = ledger;
+  ledger.claimFixed(0, 0, 'start');
+  ledger.claimFixed(goalCell.r, goalCell.c, 'goal');
+  // 既に置かれている物の取り込み
+  if (typeof stageDecorations !== 'undefined') {
+    for (const d of stageDecorations) {
+      if (d && d.userData && d.userData.isStageLandmark && d.position) {
+        const cell = placementCellFromWorld(d.position.x, d.position.z, cols, rows);
+        if (!ledger.claim(cell.r, cell.c, 'landmark')) {
+          // 台帳開始前に置かれたランドマークが歩けない/確保済みセルにあれば、近くの空きセルへ移す
+          const picked = ledger.pickNear('landmark', cell.r, cell.c);
+          if (picked && typeof d.position.set === 'function') d.position.set(cellToWorldX(picked.c), 0, cellToWorldZ(picked.r));
+        }
+      }
+    }
+  }
+  if (typeof mysteryElders !== 'undefined') {
+    for (const e of mysteryElders) {
+      if (e && e.mesh && e.mesh.position) {
+        const cell = placementCellFromWorld(e.mesh.position.x, e.mesh.position.z, cols, rows);
+        if (!ledger.claim(cell.r, cell.c, 'elder')) {
+          const picked = ledger.pickNear('elder', cell.r, cell.c);
+          if (picked && typeof e.mesh.position.set === 'function') e.mesh.position.set(cellToWorldX(picked.c), 0, cellToWorldZ(picked.r));
+        }
+      }
+    }
+  }
+  if (typeof pitfalls !== 'undefined') for (const p of pitfalls) ledger.claim(p.r, p.c, 'surprise');
+  if (typeof swarmZones !== 'undefined') for (const s of swarmZones) ledger.claim(s.r, s.c, 'surprise');
+  if (typeof fakeExits !== 'undefined') for (const f of fakeExits) ledger.claim(f.r, f.c, 'surprise');
+  if (typeof chocoRivers !== 'undefined') {
+    for (const river of chocoRivers) {
+      const a = placementCellFromWorld(river.minX, river.minZ, cols, rows);
+      const b = placementCellFromWorld(river.maxX, river.maxZ, cols, rows);
+      for (let r = Math.min(a.r, b.r); r <= Math.max(a.r, b.r); r++) {
+        for (let c = Math.min(a.c, b.c); c <= Math.max(a.c, b.c); c++) ledger.claim(r, c, 'surprise');
+      }
+    }
+  }
+  if (typeof chests !== 'undefined') {
+    for (const ch of chests) {
+      if (ch.mesh && ch.mesh.position) {
+        const cell = placementCellFromWorld(ch.mesh.position.x, ch.mesh.position.z, cols, rows);
+        ledger.claim(cell.r, cell.c, 'chest-night');
+      }
+    }
+  }
+  return ledger;
+}
+if (typeof window !== 'undefined') (window as any).beginMazePlacement = beginMazePlacement;
+
+/* ---------------------------------------------------------
    壁セグメントの生成・当たり判定
 --------------------------------------------------------- */
 interface MazeWallCollider {
@@ -519,6 +909,72 @@ function removeRemovableWallSegment(handle: MazeRemovableWallHandle): void {
   mazeWallMeshes    = mazeWallMeshes.filter(m => m !== handle.mesh);
   mazeWallColliders = mazeWallColliders.filter(c => c !== handle.collider);
 }
+
+/**
+ * 迷路グリッドの壁の辺を列挙する (2026/12/09 追加: 迷宮再設計 Phase 0)。
+ * 辺キー: H:{r}:{c} = セル(r,c)の北辺(r=rows は南外周), V:{r}:{c} = セル(r,c)の西辺(c=cols は東外周)。
+ * 隣り合う2セルの共有壁は1つの辺として1回だけ現れる。
+ * 外部ヘルパーに依存しない自己完結関数(test/test_maze_placement.js が検証する)。
+ */
+function collectMazeWallEdges(grid: MazeCell[][], cols: number, rows: number): string[] {
+  const edges: string[] = [];
+  const seen = new Set<string>();
+  const add = (key: string): void => {
+    if (!seen.has(key)) { seen.add(key); edges.push(key); }
+  };
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const cell = grid[r]?.[c] ?? null;
+      if (!cell || !cell.walls) continue;
+      if (cell.walls.N) add(`H:${r}:${c}`);
+      if (cell.walls.E) add(`V:${r}:${c + 1}`);
+      if (r === rows - 1 && cell.walls.S) add(`H:${rows}:${c}`);
+      if (c === 0 && cell.walls.W) add(`V:${r}:0`);
+    }
+  }
+  return edges;
+}
+if (typeof window !== 'undefined') (window as any).collectMazeWallEdges = collectMazeWallEdges;
+
+/**
+ * 辺ベースで迷路の壁を生成する (2026/12/09 追加: 迷宮再設計 Phase 0)。
+ * 従来の「全セル×4方向」ループは共有壁を2回生成していたため、辺ごとに1回だけ作る。
+ * removableEdgeKeys に指定した辺は取り外し可能な壁として作り、ハンドルを返す
+ * (ステージ2の西のゲート・ステージ3/5の北のゲート用)。
+ */
+function buildMazeWallsFromGrid(
+  grid: MazeCell[][],
+  cols: number,
+  rows: number,
+  removableEdgeKeys?: Set<string>
+): Map<string, MazeRemovableWallHandle> {
+  const handles = new Map<string, MazeRemovableWallHandle>();
+  const cellConst = typeof window.CELL === 'number' ? window.CELL : 4;
+  const wallThick = typeof window.WALL_THICKNESS === 'number' ? window.WALL_THICKNESS : 0.5;
+  for (const key of collectMazeWallEdges(grid, cols, rows)) {
+    const parts = key.split(':');
+    const kind = parts[0]!;
+    const r = Number(parts[1]);
+    const c = Number(parts[2]);
+    let cx: number, cz: number, w: number, d: number;
+    if (kind === 'H') {
+      cx = cellToWorldX(c);
+      cz = r < rows ? cellToWorldZ(r) - cellConst / 2 : cellToWorldZ(rows - 1) + cellConst / 2;
+      w = cellConst; d = wallThick;
+    } else {
+      cx = c < cols ? cellToWorldX(c) - cellConst / 2 : cellToWorldX(cols - 1) + cellConst / 2;
+      cz = cellToWorldZ(r);
+      w = wallThick; d = cellConst;
+    }
+    if (removableEdgeKeys && removableEdgeKeys.has(key)) {
+      handles.set(key, addRemovableWallSegment(cx, cz, w, d));
+    } else {
+      addWallSegment(cx, cz, w, d);
+    }
+  }
+  return handles;
+}
+if (typeof window !== 'undefined') (window as any).buildMazeWallsFromGrid = buildMazeWallsFromGrid;
 
 /* =========================================================
    動くチョコ壁 (2026/12/03 追加 dh: 第13弾)
@@ -992,7 +1448,10 @@ const WALL_MIMIC_EYE_OPEN_MS = 550;
 /** 落とし穴: 踏むと落ちる距離(タイルの中心から)・落下アニメの時間 */
 const PITFALL_TRIGGER_DIST = 1.2;
 const PITFALL_FALL_MS = 600;
-/** チョコの川: 流れる速さ(プレイヤーの歩き4.8より遅いので逆らって歩ける)・幅
+/** チョコの川: 流れる速さ・幅
+ *  2026/12/09 変更: 川の中では移動ベクトルの上流成分を打ち消すため、流速が
+ *  歩き(4.8)・ダッシュ(約7.0)より遅くても上流へは進めない。横方向と
+ *  下流方向の移動はできる。下流への運搬はこの速さで従来どおり行う。
  *  2026/12/04 変更: 幅を2.2→3.0に広げ、長さも種の2マスから最大4マスまで
  *  廊下の続く限り広げるようにした(配置の決め方は spawnSurpriseElementsForStage)。
  *  2026/12/07 変更: 幅を3.0→3.5に広げた。幅3.0では廊下(幅4)の壁際に床の細い帯が
@@ -1054,6 +1513,8 @@ interface ChocoRiver {
   maxX: number;
   minZ: number;
   maxZ: number;
+  /** 川が占めるセル(上流→下流の順。配置検証とデバッグ用) */
+  cells: Array<{ r: number; c: number }>;
   hintShown: boolean;
 }
 interface SwarmZone {
@@ -1193,6 +1654,56 @@ function findSurpriseRiverCorridors(grid: MazeCell[][], cols: number, rows: numb
   return pairs;
 }
 
+/** チョコの川の予備候補: 軸方向に連続して開いている2〜4セルの区間。
+ *  まっすぐな廊下セルだけでは戻りループのある候補が無いフロア向けに、
+ *  横方向の開口があるセル(T字路・十字路)も含める。横の開口は川への
+ *  出入り口になるだけで、流れに逆らえない性質は変わらない。
+ *  区間の両端は軸方向の外側へも開いていること(入口と出口があること)。
+ *  置けるかどうかは validateChocoRiverPlacement で別途確かめる。 */
+function findSurpriseRiverSegments(grid: MazeCell[][], cols: number, rows: number, startR: number, startC: number, farR: number, farC: number, usedCells?: Set<string>): Array<{ axis: 'x' | 'z'; cells: Array<{ r: number; c: number }> }> {
+  const segments: Array<{ axis: 'x' | 'z'; cells: Array<{ r: number; c: number }> }> = [];
+  if (!grid) return segments;
+  const cellAt = (r: number, c: number): MazeCell | null => (r >= 0 && r < rows && c >= 0 && c < cols && grid[r] && grid[r][c]) ? grid[r][c]! : null;
+  const isOpen = (r1: number, c1: number, r2: number, c2: number): boolean => {
+    const a = cellAt(r1, c1), b = cellAt(r2, c2);
+    if (!a || !b || !a.walls || !b.walls) return false;
+    if (r2 === r1 - 1 && c2 === c1) return a.walls.N === false && b.walls.S === false;
+    if (r2 === r1 + 1 && c2 === c1) return a.walls.S === false && b.walls.N === false;
+    if (r2 === r1 && c2 === c1 - 1) return a.walls.W === false && b.walls.E === false;
+    if (r2 === r1 && c2 === c1 + 1) return a.walls.E === false && b.walls.W === false;
+    return false;
+  };
+  for (const axis of ['x', 'z'] as const) {
+    const stepR = axis === 'z' ? 1 : 0;
+    const stepC = axis === 'x' ? 1 : 0;
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        for (let len = 2; len <= CHOCO_RIVER_MAX_CELLS; len++) {
+          const cells: Array<{ r: number; c: number }> = [];
+          let ok = true;
+          for (let i = 0; i < len; i++) {
+            const rr = r + stepR * i, cc = c + stepC * i;
+            if (!cellAt(rr, cc)) { ok = false; break; }
+            if (surpriseIsNearHotspot(rr, cc, startR, startC, farR, farC)) { ok = false; break; }
+            if (usedCells && usedCells.has(`${rr},${cc}`)) { ok = false; break; }
+            cells.push({ r: rr, c: cc });
+          }
+          if (!ok) continue;
+          for (let i = 0; i + 1 < len; i++) {
+            if (!isOpen(cells[i]!.r, cells[i]!.c, cells[i + 1]!.r, cells[i + 1]!.c)) { ok = false; break; }
+          }
+          if (!ok) continue;
+          const head = cells[0]!, tail = cells[len - 1]!;
+          if (!isOpen(head.r, head.c, head.r - stepR, head.c - stepC)) continue;
+          if (!isOpen(tail.r, tail.c, tail.r + stepR, tail.c + stepC)) continue;
+          segments.push({ axis, cells });
+        }
+      }
+    }
+  }
+  return segments;
+}
+
 /** ステージに2かいがあるか(setupStageNFloor2 が定義されているか) */
 function surpriseHasFloor2(stageNo: number): boolean {
   return typeof (window as any)['setupStage' + stageNo + 'Floor2'] === 'function';
@@ -1214,6 +1725,167 @@ function surpriseSwarmPool(stageNo: number): number[] {
 function chocoRiverDriftAt(river: ChocoRiver, px: number, pz: number): { dx: number; dz: number } | null {
   if (px < river.minX || px > river.maxX || pz < river.minZ || pz > river.maxZ) return null;
   return { dx: river.dirX, dz: river.dirZ };
+}
+
+/** 今のフロアのチョコの川のうち、座標を含む川の流れ方向を返す(無ければ null)。 */
+function getChocoRiverDriftAt(px: number, pz: number): { dx: number; dz: number } | null {
+  for (const river of chocoRivers) {
+    const drift = chocoRiverDriftAt(river, px, pz);
+    if (drift) return drift;
+  }
+  return null;
+}
+
+/** 移動ベクトルから上流成分を取り除く(純粋関数)。
+ *  drift は流れ方向の単位ベクトル。流れに逆らう成分だけを消し、
+ *  横方向と下流方向の成分はそのまま残す。ダッシュでも上流へ進めない。 */
+function chocoRiverRemoveUpstreamComponent(moveX: number, moveZ: number, drift: { dx: number; dz: number } | null): { x: number; z: number } {
+  if (!drift) return { x: moveX, z: moveZ };
+  const along = moveX * drift.dx + moveZ * drift.dz;
+  if (along >= 0) return { x: moveX, z: moveZ };
+  return { x: moveX - along * drift.dx, z: moveZ - along * drift.dz };
+}
+
+/** チョコの川の配置検証結果。ok のときだけ川を置いてよい。 */
+interface ChocoRiverPlacementCheck {
+  ok: boolean;
+  dirSign: 1 | -1;
+  upstream: { r: number; c: number };
+  downstream: { r: number; c: number };
+  startToGoal: boolean;
+  startToUpstream: boolean;
+  downstreamToStart: boolean;
+  downstreamToGoal: boolean;
+  reason: string;
+}
+
+/** チョコの川を置いてよいか検証する(純粋関数)。
+ *  cells は川のセルを軸の+方向順に並べたもの。流れの向きは入口からの
+ *  BFS距離が増える向きにそろえる。川の区間を一方通行として扱った
+ *  有向グラフで「入口→ゴール」「入口→川の上流端」「川の下流端→入口」
+ *  がすべて成立するときだけ ok にする(詰み・取り逃し防止)。
+ *  blockedEdgeKeys は壁ミミックの辺など「開いているが通れない」辺
+ *  (形式 `${r},${c},E|S`)で、検証では通れないものとして扱う。 */
+function validateChocoRiverPlacement(
+  grid: MazeCell[][],
+  cols: number,
+  rows: number,
+  startR: number,
+  startC: number,
+  goalR: number,
+  goalC: number,
+  cells: Array<{ r: number; c: number }>,
+  axis: 'x' | 'z',
+  blockedEdgeKeys?: Set<string>
+): ChocoRiverPlacementCheck {
+  const first = cells[0] ?? { r: startR, c: startC };
+  const last = cells[cells.length - 1] ?? first;
+  const fail = (reason: string, partial?: Partial<ChocoRiverPlacementCheck>): ChocoRiverPlacementCheck => ({
+    ok: false, dirSign: 1, upstream: first, downstream: last,
+    startToGoal: false, startToUpstream: false, downstreamToStart: false, downstreamToGoal: false,
+    reason, ...(partial ?? {}),
+  });
+  if (!grid || cells.length < 2) return fail('cells-too-short');
+  const inBounds = (r: number, c: number): boolean => r >= 0 && r < rows && c >= 0 && c < cols;
+  const cellAt = (r: number, c: number): MazeCell | null => (inBounds(r, c) && grid[r] && grid[r][c]) ? grid[r][c]! : null;
+  const edgeKey = (r1: number, c1: number, r2: number, c2: number): string => {
+    if (r2 === r1 && c2 === c1 + 1) return `${r1},${c1},E`;
+    if (r2 === r1 && c2 === c1 - 1) return `${r2},${c2},E`;
+    if (c2 === c1 && r2 === r1 + 1) return `${r1},${c1},S`;
+    if (c2 === c1 && r2 === r1 - 1) return `${r2},${c2},S`;
+    return '';
+  };
+  const isOpenEdge = (r1: number, c1: number, r2: number, c2: number): boolean => {
+    const a = cellAt(r1, c1), b = cellAt(r2, c2);
+    if (!a || !b || !a.walls || !b.walls) return false;
+    if (blockedEdgeKeys && blockedEdgeKeys.has(edgeKey(r1, c1, r2, c2))) return false;
+    if (r2 === r1 - 1 && c2 === c1) return a.walls.N === false && b.walls.S === false;
+    if (r2 === r1 + 1 && c2 === c1) return a.walls.S === false && b.walls.N === false;
+    if (r2 === r1 && c2 === c1 - 1) return a.walls.W === false && b.walls.E === false;
+    if (r2 === r1 && c2 === c1 + 1) return a.walls.E === false && b.walls.W === false;
+    return false;
+  };
+  const dirs = [{ dr: -1, dc: 0 }, { dr: 1, dc: 0 }, { dr: 0, dc: -1 }, { dr: 0, dc: 1 }];
+  // 川のセル列の形(直線・隣接・開口)を確かめる
+  for (let i = 0; i < cells.length; i++) {
+    const cell = cells[i]!;
+    if (!cellAt(cell.r, cell.c)) return fail('cell-out-of-bounds');
+    if (i > 0) {
+      const prev = cells[i - 1]!;
+      const stepOk = axis === 'x'
+        ? (cell.r === prev.r && cell.c === prev.c + 1)
+        : (cell.c === prev.c && cell.r === prev.r + 1);
+      if (!stepOk) return fail('cells-not-straight');
+      if (!isOpenEdge(prev.r, prev.c, cell.r, cell.c)) return fail('cells-not-connected');
+    }
+  }
+  // 入口からのBFS距離(無向)で流れの向きを決める
+  const dist: number[][] = [];
+  for (let r = 0; r < rows; r++) dist.push(new Array(cols).fill(-1));
+  if (!cellAt(startR, startC) || !cellAt(goalR, goalC)) return fail('start-or-goal-missing');
+  dist[startR]![startC] = 0;
+  const queue: Array<{ r: number; c: number }> = [{ r: startR, c: startC }];
+  while (queue.length) {
+    const cur = queue.shift()!;
+    for (const d of dirs) {
+      const nr = cur.r + d.dr, nc = cur.c + d.dc;
+      if (!inBounds(nr, nc) || dist[nr]![nc] !== -1) continue;
+      if (!isOpenEdge(cur.r, cur.c, nr, nc)) continue;
+      dist[nr]![nc] = dist[cur.r]![cur.c]! + 1;
+      queue.push({ r: nr, c: nc });
+    }
+  }
+  if (dist[goalR]![goalC] === -1) return fail('goal-unreachable-undirected');
+  const dists = cells.map(cell => dist[cell.r]![cell.c]!);
+  if (dists.some(d => d === -1)) return fail('river-cell-unreachable');
+  let increasing = true, decreasing = true;
+  for (let i = 1; i < dists.length; i++) {
+    if (!(dists[i]! > dists[i - 1]!)) increasing = false;
+    if (!(dists[i]! < dists[i - 1]!)) decreasing = false;
+  }
+  if (!increasing && !decreasing) return fail('flow-not-toward-goal');
+  const dirSign: 1 | -1 = increasing ? 1 : -1;
+  const upstream = dirSign === 1 ? first : last;
+  const downstream = dirSign === 1 ? last : first;
+  // 川を一方通行として扱った有向グラフの到達判定
+  const riverSet = new Set(cells.map(cell => `${cell.r},${cell.c}`));
+  const directedReachable = (fromR: number, fromC: number, toR: number, toC: number): boolean => {
+    if (fromR === toR && fromC === toC) return true;
+    const seen = new Set<string>([`${fromR},${fromC}`]);
+    const q: Array<{ r: number; c: number }> = [{ r: fromR, c: fromC }];
+    while (q.length) {
+      const cur = q.shift()!;
+      for (const d of dirs) {
+        const nr = cur.r + d.dr, nc = cur.c + d.dc;
+        if (!inBounds(nr, nc)) continue;
+        const key = `${nr},${nc}`;
+        if (seen.has(key)) continue;
+        if (!isOpenEdge(cur.r, cur.c, nr, nc)) continue;
+        const touchesRiver = riverSet.has(`${cur.r},${cur.c}`) || riverSet.has(key);
+        if (touchesRiver) {
+          const alongAxis = axis === 'x' ? (d.dr === 0 && d.dc !== 0) : (d.dc === 0 && d.dr !== 0);
+          if (alongAxis) {
+            const stepSign = axis === 'x' ? d.dc : d.dr;
+            if (stepSign !== dirSign) continue; // 上流へは進めない
+          }
+        }
+        if (nr === toR && nc === toC) return true;
+        seen.add(key);
+        q.push({ r: nr, c: nc });
+      }
+    }
+    return false;
+  };
+  const startToGoal = directedReachable(startR, startC, goalR, goalC);
+  const startToUpstream = directedReachable(startR, startC, upstream.r, upstream.c);
+  const downstreamToStart = directedReachable(downstream.r, downstream.c, startR, startC);
+  const downstreamToGoal = directedReachable(downstream.r, downstream.c, goalR, goalC);
+  const ok = startToGoal && startToUpstream && downstreamToStart && downstreamToGoal;
+  return {
+    ok, dirSign, upstream, downstream,
+    startToGoal, startToUpstream, downstreamToStart, downstreamToGoal,
+    reason: ok ? 'ok' : (!startToGoal ? 'no-start-to-goal' : !startToUpstream ? 'no-start-to-upstream' : !downstreamToStart ? 'no-return-loop' : 'no-downstream-to-goal'),
+  };
 }
 
 /** チョコの川の流れでプレイヤーを運ぶ。
@@ -1452,7 +2124,7 @@ function spawnPitfallTreasure(): void {
  *  絞りチョコの渦・泡・カカオのかけら)。装飾の配置はすべて添字からの
  *  決定的な計算で、乱数は使わない(配置のシードをずらさないため)。
  *  流される範囲(矩形)は川面の広がりそのままで、歩行判定には関与しない。 */
-function spawnChocoRiver(cx: number, cz: number, axis: 'x' | 'z', dirSign: 1 | -1, cellCount: number = 2): ChocoRiver | null {
+function spawnChocoRiver(cx: number, cz: number, axis: 'x' | 'z', dirSign: 1 | -1, cellCount: number = 2, cells: Array<{ r: number; c: number }> = []): ChocoRiver | null {
   const scene = (typeof window !== 'undefined') ? window.scene : null;
   if (!scene) return null;
   const cell = typeof window.CELL === 'number' ? window.CELL : 4;
@@ -1545,6 +2217,7 @@ function spawnChocoRiver(cx: number, cz: number, axis: 'x' | 'z', dirSign: 1 | -
     maxX: axis === 'x' ? cx + halfLen : cx + halfW,
     minZ: axis === 'z' ? cz - halfLen : cz - halfW,
     maxZ: axis === 'z' ? cz + halfLen : cz + halfW,
+    cells: cells.slice(),
     hintShown: false,
   };
   chocoRivers.push(rec);
@@ -1666,6 +2339,8 @@ function spawnSurpriseElementsForStage(grid: MazeCell[][], startR: number = 0, s
   const farR = far ? far.r : rows - 1;
   const farC = far ? far.c : cols - 1;
   const usedCells = new Set<string>();
+  // 壁ミミックの辺は倒すまで通れないため、川の配置検証では塞がれた辺として扱う
+  const mimicBlockedEdges = new Set<string>();
 
   // 1 壁ミミック(壁の辺を1つ選び、グリッドの壁を外して抜け道にする)
   const walledEdges = findSurpriseWalledEdges(grid, cols, rows, startR, startC, farR, farC);
@@ -1679,6 +2354,7 @@ function spawnSurpriseElementsForStage(grid: MazeCell[][], startR: number = 0, s
       a.walls.S = false;
       grid[wallPick.r + 1]![wallPick.c]!.walls.N = false;
     }
+    mimicBlockedEdges.add(`${wallPick.r},${wallPick.c},${wallPick.dir}`);
     const pos = movingChocoWallEdgePosition(wallPick.r, wallPick.c, wallPick.dir);
     spawnWallMimicDisguise(pos.x, pos.z, pos.axis, wallPick, stageNo, floorIdx);
   }
@@ -1696,39 +2372,83 @@ function spawnSurpriseElementsForStage(grid: MazeCell[][], startR: number = 0, s
 
   // 3 チョコの川(直線廊下。種の2マスから、同じ向きの廊下が続く限り
   //    最大 CHOCO_RIVER_MAX_CELLS マスまで広げる。2026/12/04 変更)
+  // 2026/12/09 変更: 流れに逆らえなくなったため、配置前に
+  // validateChocoRiverPlacement で「流れが入口→ゴール向き」かつ
+  // 「下流端から入口へ戻るループがある」ことを確かめる。成立しない
+  // 候補は別の候補を選び、どれも成立しなければ川を置かない。
   const riverCorridors = findSurpriseRiverCorridors(grid, cols, rows, startR, startC, farR, farC)
     .filter(rc => !usedCells.has(`${rc.r},${rc.c}`) && !usedCells.has(`${rc.r2},${rc.c2}`));
-  const riverPick = surprisePick(riverCorridors, stageNo, floorIdx, 23);
-  if (riverPick) {
+  {
     // 広げられる先は「まっすぐな廊下のセル(同じ向き)」だけ。廊下セルは
     // スタート・最奥の近くを既に除いてあるので、進行の要所には広がらない。
     // 落とし穴など先に置いた要素のセル(usedCells)にも広げない。
     const corridorOrient = new Map<string, string>(
       findSurpriseCorridorCells(grid, cols, rows, startR, startC, farR, farC)
         .map(cd => [`${cd.r},${cd.c}`, cd.orient] as [string, string]));
-    const wantOrient = riverPick.axis === 'x' ? 'ew' : 'ns';
-    const stepR = riverPick.axis === 'z' ? 1 : 0;
-    const stepC = riverPick.axis === 'x' ? 1 : 0;
-    let headR = riverPick.r, headC = riverPick.c;   // 種の手前側の端
-    let tailR = riverPick.r2, tailC = riverPick.c2; // 種の奥側の端
-    let cellCount = 2;
-    while (cellCount < CHOCO_RIVER_MAX_CELLS) {
-      const nr = headR - stepR, nc = headC - stepC;
-      if (corridorOrient.get(`${nr},${nc}`) !== wantOrient || usedCells.has(`${nr},${nc}`)) break;
-      headR = nr; headC = nc; cellCount++;
+    const expandRiverCells = (seed: { r: number; c: number; r2: number; c2: number; axis: 'x' | 'z' }): Array<{ r: number; c: number }> => {
+      const wantOrient = seed.axis === 'x' ? 'ew' : 'ns';
+      const stepR = seed.axis === 'z' ? 1 : 0;
+      const stepC = seed.axis === 'x' ? 1 : 0;
+      let headR = seed.r, headC = seed.c;
+      let tailR = seed.r2, tailC = seed.c2;
+      let cellCount = 2;
+      while (cellCount < CHOCO_RIVER_MAX_CELLS) {
+        const nr = headR - stepR, nc = headC - stepC;
+        if (corridorOrient.get(`${nr},${nc}`) !== wantOrient || usedCells.has(`${nr},${nc}`)) break;
+        headR = nr; headC = nc; cellCount++;
+      }
+      while (cellCount < CHOCO_RIVER_MAX_CELLS) {
+        const nr = tailR + stepR, nc = tailC + stepC;
+        if (corridorOrient.get(`${nr},${nc}`) !== wantOrient || usedCells.has(`${nr},${nc}`)) break;
+        tailR = nr; tailC = nc; cellCount++;
+      }
+      const cells: Array<{ r: number; c: number }> = [];
+      for (let i = 0; i < cellCount; i++) cells.push({ r: headR + stepR * i, c: headC + stepC * i });
+      return cells;
+    };
+    // 決定的な候補順(従来の surprisePick の位置から回す)。3マス以上に
+    // 広がる成立候補を優先し、無ければ2マスの成立候補を使う。
+    const startIdx = riverCorridors.length > 0 ? (stageNo * 31 + floorIdx * 17 + 23) % riverCorridors.length : 0;
+    let chosen: { axis: 'x' | 'z'; cells: Array<{ r: number; c: number }>; check: ChocoRiverPlacementCheck } | null = null;
+    let fallback: { axis: 'x' | 'z'; cells: Array<{ r: number; c: number }>; check: ChocoRiverPlacementCheck } | null = null;
+    for (let i = 0; i < riverCorridors.length && !chosen; i++) {
+      const seed = riverCorridors[(startIdx + i) % riverCorridors.length]!;
+      const expanded = expandRiverCells(seed);
+      const variants = expanded.length > 2
+        ? [expanded, [{ r: seed.r, c: seed.c }, { r: seed.r2, c: seed.c2 }]]
+        : [expanded];
+      for (const cells of variants) {
+        const check = validateChocoRiverPlacement(grid, cols, rows, startR, startC, farR, farC, cells, seed.axis, mimicBlockedEdges);
+        if (!check.ok) continue;
+        if (cells.length >= 3) { chosen = { axis: seed.axis, cells, check }; break; }
+        if (!fallback) fallback = { axis: seed.axis, cells, check };
+      }
     }
-    while (cellCount < CHOCO_RIVER_MAX_CELLS) {
-      const nr = tailR + stepR, nc = tailC + stepC;
-      if (corridorOrient.get(`${nr},${nc}`) !== wantOrient || usedCells.has(`${nr},${nc}`)) break;
-      tailR = nr; tailC = nc; cellCount++;
+    // まっすぐな廊下の候補がどれも成立しないフロアでは、横の開口がある
+    // セルを含む区間も候補にする(戻りループのある区間を拾うため)。
+    if (!chosen && !fallback) {
+      const segments = findSurpriseRiverSegments(grid, cols, rows, startR, startC, farR, farC, usedCells);
+      if (segments.length > 0) {
+        const segStartIdx = (stageNo * 31 + floorIdx * 17 + 23) % segments.length;
+        for (let i = 0; i < segments.length && !chosen; i++) {
+          const seg = segments[(segStartIdx + i) % segments.length]!;
+          const check = validateChocoRiverPlacement(grid, cols, rows, startR, startC, farR, farC, seg.cells, seg.axis, mimicBlockedEdges);
+          if (!check.ok) continue;
+          if (seg.cells.length >= 3) chosen = { axis: seg.axis, cells: seg.cells, check };
+          else if (!fallback) fallback = { axis: seg.axis, cells: seg.cells, check };
+        }
+      }
     }
-    for (let i = 0; i < cellCount; i++) {
-      usedCells.add(`${headR + stepR * i},${headC + stepC * i}`);
+    const riverChoice = chosen ?? fallback;
+    if (riverChoice) {
+      const cells = riverChoice.cells;
+      for (const cell of cells) usedCells.add(`${cell.r},${cell.c}`);
+      const head = cells[0]!, tail = cells[cells.length - 1]!;
+      const cx = (cellToWorldX(head.c) + cellToWorldX(tail.c)) / 2;
+      const cz = (cellToWorldZ(head.r) + cellToWorldZ(tail.r)) / 2;
+      const orderedCells = riverChoice.check.dirSign === 1 ? cells : cells.slice().reverse();
+      spawnChocoRiver(cx, cz, riverChoice.axis, riverChoice.check.dirSign, cells.length, orderedCells);
     }
-    const cx = (cellToWorldX(headC) + cellToWorldX(tailC)) / 2;
-    const cz = (cellToWorldZ(headR) + cellToWorldZ(tailR)) / 2;
-    const dirSign = ((stageNo + floorIdx) % 2 === 0) ? 1 : -1;
-    spawnChocoRiver(cx, cz, riverPick.axis, dirSign as 1 | -1, cellCount);
   }
 
   // 4 敵の大群(行き止まり)
@@ -1905,7 +2625,7 @@ function updateSurpriseElements(dt: number): void {
     if (drift) {
       if (!river.hintShown) {
         river.hintShown = true;
-        if (typeof window.showToast === 'function') window.showToast('チョコの川が ながれている！ 立っていると 運ばれちゃう！');
+        if (typeof window.showToast === 'function') window.showToast('チョコの川が ながれている！ 流れが強くて 逆らえない！');
       }
       applyChocoRiverDrift(player, drift, dt);
     }
@@ -1952,15 +2672,19 @@ if (typeof window !== 'undefined') {
   (window as any).findSurpriseDeadEnds = findSurpriseDeadEnds;
   (window as any).findSurpriseCorridorCells = findSurpriseCorridorCells;
   (window as any).findSurpriseRiverCorridors = findSurpriseRiverCorridors;
+  (window as any).findSurpriseRiverSegments = findSurpriseRiverSegments;
   (window as any).surpriseHasFloor2 = surpriseHasFloor2;
   (window as any).surpriseSwarmCount = surpriseSwarmCount;
   (window as any).chocoRiverDriftAt = chocoRiverDriftAt;
+  (window as any).getChocoRiverDriftAt = getChocoRiverDriftAt;
+  (window as any).chocoRiverRemoveUpstreamComponent = chocoRiverRemoveUpstreamComponent;
+  (window as any).validateChocoRiverPlacement = validateChocoRiverPlacement;
   (window as any).wallMimicEyesOpen = wallMimicEyesOpen;
   // テスト・デバッグ用: 今のフロアに置かれた驚き要素の位置と状態を返す。
   (window as any).getSurpriseElementsDebug = () => ({
     wallMimics: wallMimics.map(m => ({ x: m.x, z: m.z, popped: m.popped, defeated: m.defeated })),
     pitfalls: pitfalls.map(p => ({ x: p.x, z: p.z, used: p.used })),
-    chocoRivers: chocoRivers.map(r => ({ x: r.x, z: r.z, minX: r.minX, maxX: r.maxX, minZ: r.minZ, maxZ: r.maxZ, dirX: r.dirX, dirZ: r.dirZ })),
+    chocoRivers: chocoRivers.map(r => ({ x: r.x, z: r.z, minX: r.minX, maxX: r.maxX, minZ: r.minZ, maxZ: r.maxZ, dirX: r.dirX, dirZ: r.dirZ, axis: r.axis, cells: (r.cells ?? []).map(cell => ({ r: cell.r, c: cell.c })) })),
     swarmZones: swarmZones.map(s => ({ x: s.x, z: s.z, used: s.used })),
     fakeExits: fakeExits.map(f => ({ x: f.x, z: f.z, kind: f.kind, used: f.used })),
   });
@@ -4285,9 +5009,17 @@ function spawnStageThemeLandmark(cols: number, rows: number): void {
   if (stageNo === 10) return; // 祭壇は専用の建築物を持つ
 
   const cell = typeof window.CELL === 'number' ? window.CELL : 4;
-  const x = cellToWorldX(Math.max(1, cols - 2));
-  const z = cellToWorldZ(Math.max(1, Math.floor(rows * 0.2)));
+  // 2026/12/09 変更(Phase 0): 固定座標が配置台帳で確保済み・歩行不可なら、近くの空きセルへずらす
+  let landmarkR = Math.max(1, Math.floor(rows * 0.2));
+  let landmarkC = Math.max(1, cols - 2);
+  if (typeof currentPlacementLedger !== 'undefined' && currentPlacementLedger) {
+    const picked = currentPlacementLedger.pickNear('landmark', landmarkR, landmarkC);
+    if (picked) { landmarkR = picked.r; landmarkC = picked.c; }
+  }
+  const x = cellToWorldX(landmarkC);
+  const z = cellToWorldZ(landmarkR);
   const group = new THREE.Group();
+  group.userData.isStageLandmark = true;
   group.position.set(x, 0, z);
 
   const baseColors: Record<number, number> = {
@@ -4624,6 +5356,8 @@ function findNearbyFreeCell(centerR: number, centerC: number, usedSet: Set<strin
         const key = `${r},${c}`;
         if (usedSet.has(key)) continue;
         if (!mazeGridCellHasOpening(grid, r, c)) continue;
+        // 2026/12/09 追加(Phase 0): 配置台帳で確保済みのセルは空き扱いにしない
+        if (typeof currentPlacementLedger !== 'undefined' && currentPlacementLedger && currentPlacementLedger.isClaimed(r, c)) continue;
         candidates.push({ r, c });
       }
     }
@@ -4709,6 +5443,8 @@ function maybeSpawnMysteryElder(cols: number, rows: number): void {
   const candC = Math.max(1, Math.min(cols - 2, Math.floor(cols * (0.3 + Math.random() * 0.4))));
   const cell = findNearbyFreeCell(candR, candC, used);
   if (!cell) return;
+  // 2026/12/09 追加(Phase 0): 老人のセルを配置台帳に記録する
+  if (typeof currentPlacementLedger !== 'undefined' && currentPlacementLedger) currentPlacementLedger.claim(cell.r, cell.c, 'elder');
   spawnMysteryElder(cellToWorldX(cell.c), cellToWorldZ(cell.r));
 }
 
@@ -5080,7 +5816,42 @@ function spawnMonsterConvoNPCs(
 
   if (pairB) {
     const meshB = makeMesh(pairB.buildFn, pairB.name);
-    meshB.position.set(x + 1.6, 0, z);
+    // 2026/12/09 修正(Phase 0): 相方は壁の中に入らないよう、開いている隣セル側へ置く。
+    // 隣セルが歩行可能で台帳でも空いていればそのセルを確保し、壁際を避けて寄せる。
+    let bx = x + 1.1, bz = z;
+    const grid = (typeof currentMazeGrid !== 'undefined') ? currentMazeGrid : null;
+    const cols = typeof window.MAZE_COLS === 'number' ? window.MAZE_COLS : 15;
+    const rows = typeof window.MAZE_ROWS === 'number' ? window.MAZE_ROWS : 15;
+    const cellConst = typeof window.CELL === 'number' ? window.CELL : 4;
+    if (grid) {
+      const cell = placementCellFromWorld(x, z, cols, rows);
+      const here = grid[cell.r]?.[cell.c] ?? null;
+      if (here && here.walls) {
+        const dirs = [
+          { open: !here.walls.E, dr: 0, dc: 1 }, { open: !here.walls.W, dr: 0, dc: -1 },
+          { open: !here.walls.S, dr: 1, dc: 0 }, { open: !here.walls.N, dr: -1, dc: 0 },
+        ];
+        for (const d of dirs) {
+          if (!d.open) continue;
+          const nr = cell.r + d.dr, nc = cell.c + d.dc;
+          const neighbor = grid[nr]?.[nc] ?? null;
+          if (!neighbor || !neighbor.walls) continue;
+          const neighborOpen = !neighbor.walls.N || !neighbor.walls.S || !neighbor.walls.E || !neighbor.walls.W;
+          if (!neighborOpen) continue;
+          const ledger = (typeof currentPlacementLedger !== 'undefined') ? currentPlacementLedger : null;
+          if (ledger && !ledger.claim(nr, nc, 'dialogue-pair')) {
+            // 隣セルが確保済みなら、同じセルの中で開いた方向へ寄せる(壁の内側に収まる距離)
+            bx = x + d.dc * 1.1; bz = z + d.dr * 1.1;
+          } else {
+            // 隣セルの中心から pairA 側へ寄せて、壁を挟まず並んで見える位置にする
+            bx = cellToWorldX(nc) - d.dc * (cellConst / 2 - 0.9);
+            bz = cellToWorldZ(nr) - d.dr * (cellConst / 2 - 0.9);
+          }
+          break;
+        }
+      }
+    }
+    meshB.position.set(bx, 0, bz);
     // pairBはセリフなし(姿だけ配置)、pairAに話しかけると両者の掛け合いが始まる
     if (window.scene) window.scene.add(meshB);
     stageDecorations.push(meshB); // クリアアップ時に回収
@@ -5979,8 +6750,22 @@ function spawnStageMonsterDialogues(
   const defs = MONSTER_DIALOGUES[stageNo];
   if (!defs || !defs.length) return;
   if (!grid) return;
-  const used = usedCells ? new Set(usedCells) : new Set<string>();
   const cellConst = typeof window.CELL === 'number' ? window.CELL : 4;
+  // 2026/12/09 変更(Phase 0): 配置台帳があるフロアでは台帳からセルを確保する
+  if (typeof currentPlacementLedger !== 'undefined' && currentPlacementLedger) {
+    defs.forEach((def, i) => {
+      const spot = currentPlacementLedger!.pick('dialogue', {
+        preferDeadEnd: true, bandMin: 0.1, minSeparation: 2, minDistFromStart: 2,
+      });
+      if (!spot) return;
+      if (usedCells) usedCells.add(`${spot.r},${spot.c}`);
+      const wx = (spot.c - (cols - 1) / 2) * cellConst;
+      const wz = (spot.r - (rows - 1) / 2) * cellConst;
+      spawnFriendlyPairAt(stageNo, i, wx, wz);
+    });
+    return;
+  }
+  const used = usedCells ? new Set(usedCells) : new Set<string>();
   // 2026/12/04 修正(全面点検): 宝箱・隠し要素・回廊入口のセルも除外する
   for (const key of placedObjectCells(cols, rows, cellConst)) used.add(key);
 
@@ -6333,8 +7118,20 @@ function spawnStageTrainers(stageNo: number, floorNo: number, grid: MazeCell[][]
   if (!grid) return;
   const def = getMazeTrainerDef(stageNo, floorNo);
   if (!def) return;
-  const used = usedCells ? new Set(usedCells) : new Set<string>();
   const cellConst = typeof window.CELL === 'number' ? window.CELL : 4;
+  // 2026/12/09 変更(Phase 0): 配置台帳があるフロアでは、本線の関所として距離帯40〜60%から選ぶ
+  if (typeof currentPlacementLedger !== 'undefined' && currentPlacementLedger) {
+    const spot = currentPlacementLedger.pick('trainer', {
+      bandMin: 0.4, bandMax: 0.6, preferDeadEnd: true, minSeparation: 2, minDistFromStart: 3,
+    });
+    if (!spot) return;
+    if (usedCells) usedCells.add(`${spot.r},${spot.c}`);
+    const wx = (spot.c - (cols - 1) / 2) * cellConst;
+    const wz = (spot.r - (rows - 1) / 2) * cellConst;
+    spawnTrainerAt(stageNo, floorNo, wx, wz);
+    return;
+  }
+  const used = usedCells ? new Set(usedCells) : new Set<string>();
   // 2026/12/04 修正(全面点検): 宝箱・隠し要素・回廊入口のセルも除外する(会話NPC配置と同じ)
   for (const key of placedObjectCells(cols, rows, cellConst)) used.add(key);
   // 行き止まり(3方向が壁)を優先
@@ -6948,6 +7745,8 @@ function spawnBoss(x: number, z: number, enemyTypeIdx: number = 1, boost?: { hpM
    ステージオブジェクトの一括削除
 --------------------------------------------------------- */
 function clearStageObjects(): void {
+  // 2026/12/09 追加(Phase 0): 前フロアの配置台帳を持ち越さない
+  currentPlacementLedger = null;
   if (typeof mazeSceneGeneration === 'number') { mazeSceneGeneration++; window.mazeSceneGeneration = mazeSceneGeneration; }
   // 2026/12/07 追加(ステージ2もち兵隊): 突進イベントの入力ロックは場面切替で必ず解く
   // (イベントの途中で場面が変わっても、移動できないまま残らないように)。
@@ -7811,9 +8610,12 @@ function trySpawnMazeWarpPortal(): void {
   // 2026/11/11 変更: スタート地点の部屋・ゲート/回廊入口の近くの部屋は避ける。候補が無ければ渦は出さない
   // (以前は候補が無いと currentMazeRooms[0] に無条件で置いていた)。
   const pool = currentMazeRooms.filter(rm => rm !== nearestStartRoom
-    && !isNearWarpKeepout(cellToWorldX(rm.centerC), cellToWorldZ(rm.centerR)));
+    && !isNearWarpKeepout(cellToWorldX(rm.centerC), cellToWorldZ(rm.centerR))
+    // 2026/12/09 追加(Phase 0): 宝箱・敵などが確保済みの部屋中心には渦を置かない
+    && !(typeof currentPlacementLedger !== 'undefined' && currentPlacementLedger && currentPlacementLedger.isClaimed(rm.centerR, rm.centerC)));
   if (!pool.length) return;
   const room = pool[Math.floor(Math.random() * pool.length)]!;
+  if (typeof currentPlacementLedger !== 'undefined' && currentPlacementLedger) currentPlacementLedger.claim(room.centerR, room.centerC, 'warp');
   const wx = cellToWorldX(room.centerC);
   const wz = cellToWorldZ(room.centerR);
 

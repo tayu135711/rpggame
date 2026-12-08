@@ -1,10 +1,13 @@
 #!/usr/bin/env node
-/* ステージ6チョコの川の抜け道チェック (2026/12/07)
+/* チョコの川の抜け道・逆流チェック (2026/12/07、2026/12/09 更新)
    不具合: 川沿いの壁際の細い帯を歩くと流れが効かず、川を避けて通れた。
+   2026/12/09 変更: 川の中では上流成分を打ち消して逆らえなくし、流れは
+   入口→ゴール向きで、下流端から入口へ戻るループがある場所にだけ置く。
+   ステージ6(渓谷の一本道)は戻りループが無いため川を置かない。
    確認すること:
-   - 1階・2階とも、川の両側の壁際の帯に立っても流れで運ばれる(抜け道封鎖)
-   - 川の中央でも従来どおり流される
-   - 川の西側から歩いて橋を渡り、東側へ行ける/戻れる(正規ルート)
+   - ステージ6: 川が置かれていないこと、橋を渡って東側へ行ける/戻れること
+   - ステージ3: 川の両側の壁際の帯でも流れで運ばれる(抜け道封鎖)
+   - ステージ3: ダッシュで上流へ進もうとしても上流へ進めない
    - 壁判定の格子探索で、歩けないセルへの漏れがない・橋とボスと宝箱へ届く */
 import { mkdir, writeFile } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
@@ -138,7 +141,7 @@ await ev(() => { if (typeof closeAllVisibleOverlays === 'function') closeAllVisi
 await sleep(600);
 console.log('boot ok');
 
-async function enterStage6(floorFn) {
+async function enterStageFloor(floorFn) {
   // 新規開始フローはページを再読込するため、タイトルが残っているとフィールド更新が止まる
   await ev(() => { if (typeof startContinueGame === 'function') startContinueGame(); });
   for (let i = 0; i < 120; i++) {
@@ -166,7 +169,7 @@ async function enterStage6(floorFn) {
     battle: typeof battleState !== 'undefined' ? !!battleState : null,
     overlays: [...document.querySelectorAll('.modal-overlay, .modal, [id$="-modal"]')].filter(el => el.getClientRects().length > 0 && getComputedStyle(el).display !== 'none').map(el => el.id).slice(0, 8),
   })).catch(() => null);
-  console.log(`enterStage6 diag: ${JSON.stringify(diag)}`);
+  console.log(`enterStageFloor diag: ${JSON.stringify(diag)}`);
 }
 
 async function evRetry(fn, arg, tries = 8) {
@@ -204,6 +207,29 @@ async function driftTest(river, offset, label) {
   const moved = (end.x - start.x) * river.dirX + (end.z - start.z) * river.dirZ;
   check(label, moved > 2.5, `moved=${moved.toFixed(2)} start=(${start.x.toFixed(2)},${start.z.toFixed(2)}) end=(${end.x.toFixed(2)},${end.z.toFixed(2)})`);
   return end;
+}
+
+async function upstreamDashTest(river, label) {
+  // 川の中心に立ち、ダッシュしながら上流方向へ進もうとする。
+  // 上流成分が打ち消されるため、上流へは進めず下流へ運ばれるはず。
+  const start = await evRetry(({ river }) => {
+    window.player.position.set(river.x, 0, river.z);
+    return { x: river.x, z: river.z };
+  }, { river });
+  const upstreamKeys = river.dirX === 1 ? ['a'] : river.dirX === -1 ? ['d'] : river.dirZ === 1 ? ['w'] : ['s'];
+  await page.keyboard.down('Shift');
+  for (const k of upstreamKeys) await page.keyboard.down(k);
+  let end = await evRetry(() => ({ x: window.player.position.x, z: window.player.position.z }));
+  for (let i = 0; i < 30; i++) {
+    await sleep(500);
+    end = await evRetry(() => ({ x: window.player.position.x, z: window.player.position.z }));
+    const along = (end.x - start.x) * river.dirX + (end.z - start.z) * river.dirZ;
+    if (along > 1.5) break;
+  }
+  for (const k of upstreamKeys) await page.keyboard.up(k);
+  await page.keyboard.up('Shift');
+  const along = (end.x - start.x) * river.dirX + (end.z - start.z) * river.dirZ;
+  check(label, along >= -0.3, `along=${along.toFixed(2)} start=(${start.x.toFixed(2)},${start.z.toFixed(2)}) end=(${end.x.toFixed(2)},${end.z.toFixed(2)})`);
 }
 
 async function floodFill() {
@@ -276,22 +302,24 @@ async function floodFill() {
   });
 }
 
-/* ---- 1階 ---- */
-await enterStage6('setupStage6Floor1');
+/* ---- ステージ6・1階(戻りループが無いため川は置かれない) ---- */
+await enterStageFloor('setupStage6Floor1');
 const river1 = await getRiver();
-check('1階: チョコの川がある', !!river1, JSON.stringify(river1));
-await driftTest(river1, -1.3, '1階: 川の北側の壁際の帯でも流される');
-await page.screenshot({ path: path.join(OUT, 'f1-river-north-strip.png') });
-await driftTest(river1, 1.3, '1階: 川の南側の壁際の帯でも流される');
-await driftTest(river1, 0, '1階: 川の中央でも流される');
+check('ステージ6・1階: 戻りループが無いためチョコの川を置かない', river1 === null, JSON.stringify(river1));
+if (river1) {
+  await driftTest(river1, -1.3, 'ステージ6・1階: 川の北側の壁際の帯でも流される');
+  await driftTest(river1, 1.3, 'ステージ6・1階: 川の南側の壁際の帯でも流される');
+  await driftTest(river1, 0, 'ステージ6・1階: 川の中央でも流される');
+}
 
 /* 正規ルート: 川の西側から歩いて橋を渡る(キーボード。東へはS+D) */
 {
-  const start = await evRetry(({ river }) => {
-    const x = river.minX - 1, z = river.z;
+  const start = await evRetry(() => {
+    const cx = (0, eval)('cellToWorldX'), cz = (0, eval)('cellToWorldZ');
+    const x = cx(5), z = cz(2);
     window.player.position.set(x, 0, z);
     return { x, z };
-  }, { river: river1 });
+  });
   const bridgeX = await evRetry(() => (0, eval)('cellToWorldX')(6));
   // 低フレームレート環境では実時間待ちだと数歩しか進まないため、渡り切るまで位置を見ながら押し続ける
   await page.keyboard.down('s');
@@ -320,7 +348,7 @@ await driftTest(river1, 0, '1階: 川の中央でも流される');
 
 /* PC横画面でも川の見え方を撮る */
 await page.setViewportSize({ width: 1280, height: 720 });
-await ev(({ river }) => { window.player.position.set(river.x, 0, river.z - 1.3); }, { river: river1 });
+await ev(() => { const cx = (0, eval)('cellToWorldX'), cz = (0, eval)('cellToWorldZ'); window.player.position.set(cx(6), 0, cz(2)); });
 await sleep(2500);
 await page.screenshot({ path: path.join(OUT, 'f1-river-pc.png') });
 await page.setViewportSize({ width: 740, height: 360 });
@@ -332,13 +360,15 @@ check('1階: 川の東側とボスセルに届く', ff1.eastSide.every(b => b.re
 check('1階: 宝箱のセルに届く', ff1.chestsReached === ff1.chestCells.length, `${ff1.chestsReached}/${ff1.chestCells.length} ${JSON.stringify(ff1.chestCells)}`);
 console.log('F1 outside points (hidden room area expected):', JSON.stringify(ff1.outsidePoints.slice(0, 8)));
 
-/* ---- 2階 ---- */
-await enterStage6('setupStage6Floor2');
+/* ---- ステージ6・2階 ---- */
+await enterStageFloor('setupStage6Floor2');
 const river2 = await getRiver();
-check('2階: チョコの川がある', !!river2, JSON.stringify(river2));
-await driftTest(river2, -1.3, '2階: 川の北側の壁際の帯でも流される');
-await page.screenshot({ path: path.join(OUT, 'f2-river-north-strip.png') });
-await driftTest(river2, 1.3, '2階: 川の南側の壁際の帯でも流される');
+check('ステージ6・2階: 戻りループが無いためチョコの川を置かない', river2 === null, JSON.stringify(river2));
+if (river2) {
+  await driftTest(river2, -1.3, 'ステージ6・2階: 川の北側の壁際の帯でも流される');
+  await page.screenshot({ path: path.join(OUT, 'f2-river-north-strip.png') });
+  await driftTest(river2, 1.3, 'ステージ6・2階: 川の南側の壁際の帯でも流される');
+}
 
 const ff2 = await floodFill();
 check('2階: 歩けないセルへの漏れがない', ff2.leakedCells.length === 0, JSON.stringify(ff2.leakedCells));
@@ -346,7 +376,19 @@ check('2階: 橋3か所に届く', ff2.bridges.every(b => b.reached), JSON.strin
 check('2階: 川の東側とボスセルに届く', ff2.eastSide.every(b => b.reached), JSON.stringify(ff2.eastSide));
 check('2階: 宝箱のセルに届く', ff2.chestsReached === ff2.chestCells.length, `${ff2.chestsReached}/${ff2.chestCells.length} ${JSON.stringify(ff2.chestCells)}`);
 
-await writeFile(path.join(OUT, 'report.json'), JSON.stringify({ results, ff1, ff2, river1, river2 }, null, 2));
+/* ---- ステージ3・1階(川があるフロアで壁際と逆流を確認) ---- */
+await enterStageFloor('setupStage3Floor1');
+const river3 = await getRiver();
+check('ステージ3・1階: チョコの川がある', !!river3, JSON.stringify(river3));
+if (river3) {
+  await driftTest(river3, -1.3, 'ステージ3: 川の片側の壁際の帯でも流される');
+  await page.screenshot({ path: path.join(OUT, 's3-river-strip.png') });
+  await driftTest(river3, 1.3, 'ステージ3: 川の反対側の壁際の帯でも流される');
+  await driftTest(river3, 0, 'ステージ3: 川の中央でも流される');
+  await upstreamDashTest(river3, 'ステージ3: ダッシュでも上流へ進めない');
+}
+
+await writeFile(path.join(OUT, 'report.json'), JSON.stringify({ results, ff1, ff2, river1, river2, river3 }, null, 2));
 const failed = results.filter(r => !r.ok);
 console.log(`\n合計 ${results.length}件中 失敗 ${failed.length}件`);
 await browser.close();

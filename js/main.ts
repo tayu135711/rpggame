@@ -788,8 +788,22 @@ function animate() {
       // 2026/12/03 追加(dk): 天気による移動速度(晴れ=1.05倍、くもり=0.95倍、雨=0.9倍)。
       const weatherMoveMult = (typeof window.getWeatherMoveSpeedMult === 'function') ? window.getWeatherMoveSpeedMult() : 1;
       const moveSpeed = PLAYER_SPEED * stage12SpeedMult * dexSpeedMult * dashMult * weatherMoveMult;
-      const moveX = (dx * moveSpeed + driftX) * dt;
-      const moveZ = (dz * moveSpeed + driftZ) * dt;
+      let velX = dx * moveSpeed + driftX;
+      let velZ = dz * moveSpeed + driftZ;
+      // 2026/12/09 追加(チョコの川): 川の中では移動ベクトルの上流成分を
+      // 打ち消し、ダッシュでも上流へ進めないようにする。川へ入る直前の
+      // 移動でも効くよう、現在位置と移動先の両方で川を判定する。
+      // 下流への運搬は updateSurpriseElements 側のドリフトが従来どおり行う。
+      if (typeof (window as any).getChocoRiverDriftAt === 'function' && typeof (window as any).chocoRiverRemoveUpstreamComponent === 'function') {
+        const riverDrift = (window as any).getChocoRiverDriftAt(player.position.x, player.position.z)
+          ?? (window as any).getChocoRiverDriftAt(player.position.x + velX * dt, player.position.z + velZ * dt);
+        if (riverDrift) {
+          const adjusted = (window as any).chocoRiverRemoveUpstreamComponent(velX, velZ, riverDrift);
+          velX = adjusted.x; velZ = adjusted.z;
+        }
+      }
+      const moveX = velX * dt;
+      const moveZ = velZ * dt;
       // 2026/08/12 修正: 島マップと同じ問題で、X/Zをまとめて1回だけ判定していたため、
       // 岩やコンテナ・壁の角に斜めに接触すると移動が完全にキャンセルされ、
       // すべるように避けられず操作性が悪かった。X軸・Z軸を別々に判定し、

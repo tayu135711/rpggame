@@ -372,6 +372,34 @@ async function waitFor(label, fn, timeoutMs = 15000) {
     }
   }
 
+  // 協力: ボスの個性(大技名・しもべ名・扉シールド・解放・報酬)
+  {
+    const easyState = cb._initialState('easy', fighters);
+    easyState.chargeTurns = 0;
+    check('でかプリンの大技予告はプルプル落下', cb._telegraph(easyState).includes('プルプル落下'));
+    const hardState = cb._initialState('hard', fighters);
+    check('れいぞうこの魔神の予告に扉シールドが出る', cb._telegraph(hardState).includes('扉シールド'));
+    hardState.bossHp = hardState.bossMaxHp - 500;
+    const hardEvents = cb._resolveTurn(hardState, { 0: { action: 'guard' }, 1: { action: 'guard' } });
+    check('扉シールド中は腐った食べ物で回復する', hardEvents.some(e => e.text.includes('腐った食べ物')));
+    const normalState = cb._initialState('normal', fighters);
+    normalState.turn = 6;
+    const normalEvents = cb._resolveTurn(normalState, { 0: { action: 'guard' }, 1: { action: 'guard' } });
+    check('カビ寿司職人は寿司しもべを呼ぶ', normalEvents.some(e => e.text.includes('寿司しもべを呼んだ')));
+
+    window.storyFlags = {};
+    check('むずかしい未クリアでは最強は解放されない', cb._hardCleared() === false);
+    window.storyFlags.coopClear_hard = true;
+    check('むずかしいクリアで最強が解放される', cb._hardCleared() === true);
+    window.storyFlags = {};
+    // 限定キャラの加入処理(3D生成)はテスト環境外なので、所持済みにして加入を避ける
+    window.box = [{ name: 'ちびプリン' }, { name: 'カビの王子' }];
+    const easyRewards = cb._grantRewards('easy');
+    check('かんたん初回で家具がもらえる', easyRewards.some(l => l.includes('家具「')), easyRewards.join('/'));
+    const strongestRewards = cb._grantRewards('strongest');
+    check('最強初回で専用の証がもらえる', strongestRewards.some(l => l.includes('専用の証')), strongestRewards.join('/'));
+  }
+
   // 協力: シールド
   const hardState = cb._initialState('hard', fighters);
   check('むずかしいはシールドを持つ', hardState.shield > 0);

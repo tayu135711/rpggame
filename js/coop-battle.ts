@@ -14,6 +14,11 @@ interface CoopBossDef {
   atk: number;
   speed: number;
   gimmicks: string[]; // charge | summon | weakness | shield | focus | phase2
+  bigAttackName?: string; // 大技の名前(予告と発動で使う)
+  chargeStartText?: string; // ため始めたときの文
+  minionName?: string; // しもべの名前
+  shieldName?: string; // シールドの名前
+  shieldHealText?: string; // シールド中の回復の文(主語のあと)
   coins: number;
   miniName: string;
   build: () => any;
@@ -136,10 +141,10 @@ function buildCoopMoldEmperor(): any {
 // 2026/12/09 強さ調整(ユーザー決定): 正面から殴り合うだけでは勝てない水準にし、
 // ギミックを理解して対処すれば勝てる釣り合いにする。体力は人数で調整しない。
 const COOP_BOSSES: CoopBossDef[] = [
-  { key: 'easy', name: 'でかプリン', element: 'light', hp: 3300, atk: 48, speed: 16, gimmicks: ['charge'], coins: 300, miniName: 'ちびプリン', build: buildCoopPudding },
-  { key: 'normal', name: 'カビ寿司職人', element: 'dark', hp: 5400, atk: 74, speed: 18, gimmicks: ['summon', 'weakness'], coins: 600, miniName: 'カビ寿司', build: buildCoopSushiChef },
-  { key: 'hard', name: 'れいぞうこの魔神', element: 'water', hp: 5500, atk: 34, speed: 17, gimmicks: ['shield', 'weakness', 'charge'], coins: 1000, miniName: 'れいぞうこミニ', build: buildCoopFridgeGod },
-  { key: 'strongest', name: 'カビの皇帝', element: 'dark', hp: 4200, atk: 50, speed: 19, gimmicks: ['charge', 'summon', 'weakness', 'focus', 'phase2'], coins: 2000, miniName: 'カビの王子', build: buildCoopMoldEmperor },
+  { key: 'easy', name: 'でかプリン', element: 'light', hp: 3300, atk: 48, speed: 16, gimmicks: ['charge'], coins: 300, miniName: 'ちびプリン', build: buildCoopPudding, bigAttackName: 'プルプル落下', chargeStartText: 'プルプルふるえている…' },
+  { key: 'normal', name: 'カビ寿司職人', element: 'dark', hp: 5400, atk: 74, speed: 18, gimmicks: ['summon', 'weakness'], coins: 600, miniName: 'カビ寿司', build: buildCoopSushiChef, minionName: '寿司しもべ' },
+  { key: 'hard', name: 'れいぞうこの魔神', element: 'water', hp: 5500, atk: 34, speed: 17, gimmicks: ['shield', 'weakness', 'charge'], coins: 1000, miniName: 'れいぞうこミニ', build: buildCoopFridgeGod, bigAttackName: '冷気の吹き出し', chargeStartText: '扉の向こうで冷気をためている…', shieldName: '扉シールド', shieldHealText: '腐った食べ物を食べて' },
+  { key: 'strongest', name: 'カビの皇帝', element: 'dark', hp: 4200, atk: 50, speed: 19, gimmicks: ['charge', 'summon', 'weakness', 'focus', 'phase2'], coins: 2000, miniName: 'カビの王子', build: buildCoopMoldEmperor, bigAttackName: 'カビの大波', chargeStartText: '力をためている…' },
 ];
 
 const COOP_MINI_TYPES: Record<string, any> = {
@@ -246,11 +251,11 @@ function coopInitialState(bossKey: string, fighters: CoopFighterState[]): CoopBa
 function coopTelegraph(state: CoopBattleState): string {
   const def = coopBossDef(state.bossKey);
   const parts: string[] = [];
-  if (state.chargeTurns === 0) parts.push('大技が来る！ ぼうぎょで受け止めよう');
-  else if (state.chargeTurns > 0) parts.push('力をためている…');
+  if (state.chargeTurns === 0) parts.push(`${def.bigAttackName || '大技'}が来る！ ぼうぎょで受け止めよう`);
+  else if (state.chargeTurns > 0) parts.push(def.chargeStartText || '力をためている…');
   if (def.gimmicks.includes('weakness')) parts.push(`弱点：${COOP_ELEMENT_NAMES[state.weakness] || state.weakness}（あと${state.weaknessTurnsLeft}ターン）`);
-  if (state.shield > 0) parts.push(`シールド ${state.shield}（弱点属性 ${COOP_ELEMENT_NAMES[state.weakness] || state.weakness} で割ろう）`);
-  if (state.minions.length > 0) parts.push('しもべがいる間、ボスは回復してダメージも通りにくい。しもべを先に倒そう');
+  if (state.shield > 0) parts.push(`${def.shieldName || 'シールド'} ${state.shield}（弱点属性 ${COOP_ELEMENT_NAMES[state.weakness] || state.weakness} で割ろう）`);
+  if (state.minions.length > 0) parts.push(`${def.minionName || 'しもべ'}がいる間、ボスは回復してダメージも通りにくい。${def.minionName || 'しもべ'}を先に倒そう`);
   if (state.focusIdx >= 0 && state.fighters[state.focusIdx]) parts.push(`${state.fighters[state.focusIdx]!.name} を狙っている`);
   if (state.phase2) parts.push('怒りで攻撃力が上がっている');
   return parts.join(' ／ ');
@@ -275,7 +280,7 @@ function coopDamageToBoss(state: CoopBattleState, rawDamage: number, element: st
     const shieldDmg = isWeak ? dmg : Math.max(1, Math.round(dmg * (isSkill ? 0.65 : 0.35)));
     state.shield = Math.max(0, state.shield - shieldDmg);
     if (state.shield <= 0 && def.key === 'hard') state.shieldRegenTurns = 10;
-    events.push({ kind: 'attack', actor: actorName, target: state.bossName, amount: shieldDmg, text: `${actorName} の攻撃！ シールドに ${shieldDmg} ダメージ${isWeak ? '（弱点！）' : ''}${state.shield <= 0 ? ' シールドが割れた！' : ''}` });
+    events.push({ kind: 'attack', actor: actorName, target: state.bossName, amount: shieldDmg, text: `${actorName} の攻撃！ ${def.shieldName || 'シールド'}に ${shieldDmg} ダメージ${isWeak ? '（弱点！）' : ''}${state.shield <= 0 ? ` ${def.shieldName || 'シールド'}が割れた！` : ''}` });
     return;
   }
   state.bossHp = Math.max(0, state.bossHp - dmg);
@@ -332,7 +337,7 @@ function coopResolveTurn(state: CoopBattleState, commands: Record<number, { acti
         const dmg = Math.max(1, Math.round(f.atk * atkMult * rand(0.9, 1.2)));
         if (targetMinion >= 0 && state.minions[targetMinion] && state.minions[targetMinion]!.hp > 0) {
           state.minions[targetMinion]!.hp = Math.max(0, state.minions[targetMinion]!.hp - dmg);
-          events.push({ kind: 'attack', actor: f.name, target: 'しもべ', amount: dmg, text: `${f.name} の攻撃！ しもべに ${dmg} ダメージ${state.minions[targetMinion]!.hp <= 0 ? ' しもべを倒した！' : ''}` });
+          events.push({ kind: 'attack', actor: f.name, target: def.minionName || 'しもべ', amount: dmg, text: `${f.name} の攻撃！ ${def.minionName || 'しもべ'}に ${dmg} ダメージ${state.minions[targetMinion]!.hp <= 0 ? ` ${def.minionName || 'しもべ'}を倒した！` : ''}` });
         } else {
           coopDamageToBoss(state, dmg, f.element, events, f.name);
         }
@@ -346,7 +351,7 @@ function coopResolveTurn(state: CoopBattleState, commands: Record<number, { acti
       if (!alive.length) continue;
       const taunt = alive.find(({ f }) => (f.tauntTurns || 0) > 0);
       const target = taunt || alive[Math.floor(Math.random() * alive.length)]!;
-      coopDamageToFighter(state, target.i, Math.round(m.atk * rand(0.85, 1.15)), events, 'しもべ');
+      coopDamageToFighter(state, target.i, Math.round(m.atk * rand(0.85, 1.15)), events, def.minionName || 'しもべ');
     }
   }
 
@@ -356,12 +361,12 @@ function coopResolveTurn(state: CoopBattleState, commands: Record<number, { acti
     if (def.gimmicks.includes('summon') && state.minions.length > 0) {
       const heal = Math.round(state.bossMaxHp * 0.012);
       state.bossHp = Math.min(state.bossMaxHp, state.bossHp + heal);
-      events.push({ kind: 'heal', actor: state.bossName, amount: heal, text: `しもべの力で ${state.bossName} が ${heal} 回復した` });
+      events.push({ kind: 'heal', actor: state.bossName, amount: heal, text: `${def.minionName || 'しもべ'}の力で ${state.bossName} が ${heal} 回復した` });
     }
     if (state.shield > 0 && def.key === 'hard') {
       const heal = Math.round(state.bossMaxHp * 0.02);
       state.bossHp = Math.min(state.bossMaxHp, state.bossHp + heal);
-      events.push({ kind: 'heal', actor: state.bossName, amount: heal, text: `冷気で ${state.bossName} が ${heal} 回復した` });
+      events.push({ kind: 'heal', actor: state.bossName, amount: heal, text: `${state.bossName} が${def.shieldHealText || '冷気で'} ${heal} 回復した` });
     }
     if (def.key === 'hard' && state.shield <= 0 && state.shieldRegenTurns > 0) {
       state.shieldRegenTurns -= 1;
@@ -370,7 +375,7 @@ function coopResolveTurn(state: CoopBattleState, commands: Record<number, { acti
         state.shield = Math.round(state.bossMaxHp * Math.min(0.14, 0.08 + state.shieldRegenCount * 0.03));
         state.shieldMax = state.shield;
         state.shieldRegenTurns = -1;
-        events.push({ kind: 'info', actor: state.bossName, text: `${state.bossName} のシールドが再生した！` });
+        events.push({ kind: 'info', actor: state.bossName, text: `${state.bossName} の${def.shieldName || 'シールド'}が再生した！` });
       }
     }
     if (def.gimmicks.includes('weakness')) {
@@ -387,7 +392,7 @@ function coopResolveTurn(state: CoopBattleState, commands: Record<number, { acti
       state.bossAtk = Math.round(state.bossAtk * 1.3);
       state.shield = Math.round(state.bossMaxHp * 0.2);
       state.shieldMax = state.shield;
-      events.push({ kind: 'info', actor: state.bossName, text: `${state.bossName} が怒りで力を増した！ シールドが現れた！` });
+      events.push({ kind: 'info', actor: state.bossName, text: `${state.bossName} が怒りで力を増した！ ${def.shieldName || 'シールド'}が現れた！` });
     }
     if (def.gimmicks.includes('focus')) {
       const alive = state.fighters.map((f, i) => ({ f, i })).filter(({ f }) => f.hp > 0);
@@ -427,6 +432,7 @@ function coopResolveTurn(state: CoopBattleState, commands: Record<number, { acti
 }
 
 function coopApplySkill(state: CoopBattleState, fighterIdx: number, target: string | undefined, events: CoopEvent[], rand: (lo: number, hi: number) => number): void {
+  const def = coopBossDef(state.bossKey);
   const f = state.fighters[fighterIdx]!;
   const skill = f.skill;
   const atkMult = (f.atkBuffTurns && f.atkBuffTurns > 0 && f.atkBuffMult) ? f.atkBuffMult : 1;
@@ -442,14 +448,14 @@ function coopApplySkill(state: CoopBattleState, fighterIdx: number, target: stri
         state.minions.forEach((m) => {
           if (m.hp > 0) {
             m.hp = Math.max(0, m.hp - dmg);
-            events.push({ kind: 'attack', actor: f.name, target: 'しもべ', amount: dmg, text: `しもべにも ${dmg} ダメージ` });
+            events.push({ kind: 'attack', actor: f.name, target: def.minionName || 'しもべ', amount: dmg, text: `${def.minionName || 'しもべ'}にも ${dmg} ダメージ` });
           }
         });
       } else if (target && target.startsWith('minion')) {
         const mi = Number(target.slice('minion'.length));
         if (state.minions[mi] && state.minions[mi]!.hp > 0) {
           state.minions[mi]!.hp = Math.max(0, state.minions[mi]!.hp - dmg);
-          events.push({ kind: 'attack', actor: f.name, target: 'しもべ', amount: dmg, text: `しもべに ${dmg} ダメージ${crit ? ' 会心！' : ''}` });
+          events.push({ kind: 'attack', actor: f.name, target: def.minionName || 'しもべ', amount: dmg, text: `${def.minionName || 'しもべ'}に ${dmg} ダメージ${crit ? ' 会心！' : ''}` });
         } else {
           coopDamageToBoss(state, dmg, element, events, f.name, true);
         }
@@ -532,13 +538,13 @@ function coopBossAction(state: CoopBattleState, events: CoopEvent[], rand: (lo: 
   if (def.gimmicks.includes('charge')) {
     if (state.chargeTurns === 0) {
       state.chargeTurns = -1;
-      events.push({ kind: 'boss', actor: state.bossName, text: `${state.bossName} の大技！` });
+      events.push({ kind: 'boss', actor: state.bossName, text: `${state.bossName} の${def.bigAttackName || '大技'}！` });
       alive.forEach(({ i }) => coopDamageToFighter(state, i, Math.round(state.bossAtk * 3.8 * rand(0.85, 1.15)), events, state.bossName));
       return;
     }
     if (state.chargeTurns < 0 && state.turn % 3 === 1) {
       state.chargeTurns = 1;
-      events.push({ kind: 'info', actor: state.bossName, text: `${state.bossName} が力をためている…` });
+      events.push({ kind: 'info', actor: state.bossName, text: `${state.bossName} が${def.chargeStartText || '力をためている…'}` });
       return;
     }
     if (state.chargeTurns > 0) state.chargeTurns -= 1;
@@ -547,7 +553,7 @@ function coopBossAction(state: CoopBattleState, events: CoopEvent[], rand: (lo: 
   if (def.gimmicks.includes('summon') && state.minions.length < 2 && state.turn % 5 === 1 && state.turn > 1) {
     const minionHp = Math.round(state.bossMaxHp * 0.05);
     state.minions.push({ hp: minionHp, maxHp: minionHp, atk: Math.round(state.bossAtk * (def.key === 'strongest' ? 0.7 : 0.9)) });
-    events.push({ kind: 'info', actor: state.bossName, text: `${state.bossName} がしもべを呼んだ！` });
+    events.push({ kind: 'info', actor: state.bossName, text: `${state.bossName} が${def.minionName || 'しもべ'}を呼んだ！` });
     return;
   }
   // 通常攻撃（指名 or ランダム or 挑発）
@@ -1043,7 +1049,7 @@ function coopRenderBattle(): void {
   bossBox.append(coopP(`HP ${state.bossHp} / ${state.bossMaxHp}`));
   if (state.shield > 0) bossBox.append(coopP(`シールド ${state.shield} / ${state.shieldMax}`));
   if (state.minions.length) {
-    bossBox.append(coopP(`しもべ：${state.minions.map((m, i) => `${i + 1}体目 HP${m.hp}`).join('、')}`));
+    bossBox.append(coopP(`${def.minionName || 'しもべ'}：${state.minions.map((m, i) => `${i + 1}体目 HP${m.hp}`).join('、')}`));
   }
   const telegraph = coopTelegraph(state);
   if (telegraph) {
@@ -1292,8 +1298,25 @@ function coopGrantRewards(bossKey: string): string[] {
     if (equipName) lines.push(`★5装備「${equipName}」を手に入れた！`);
   }
   if (firstClear && bossKey === 'easy') {
-    lines.push('家具の素材として野いちごを3こ手に入れた！');
-    if (typeof (window as any).addCompostBerries === 'function') (window as any).addCompostBerries(3);
+    // かんたん初回は家具がもらえる(金の宝箱と同じ抽選で未所持優先)
+    const g: any = window as any;
+    let furnitureName: string | null = null;
+    try {
+      if (typeof g.rollChestFurnitureKey === 'function' && typeof g.grantDecorationItem === 'function') {
+        const key = g.rollChestFurnitureKey();
+        if (key && g.grantDecorationItem(key, 1)) {
+          const found = (typeof g.getDecorationItemDef === 'function') ? g.getDecorationItemDef(key) : null;
+          furnitureName = found ? (found.label || found.name || key) : key;
+        }
+      }
+    } catch (err) {
+      furnitureName = null;
+    }
+    if (furnitureName) lines.push(`家具「${furnitureName}」を手に入れた！`);
+    else {
+      lines.push('家具の素材として野いちごを3こ手に入れた！');
+      if (typeof g.addCompostBerries === 'function') g.addCompostBerries(3);
+    }
   }
   if (firstClear) {
     if (coopRecruitMini(def.miniName)) {
@@ -1367,6 +1390,8 @@ function coopRecruitMini(miniName: string): boolean {
   _telegraph: coopTelegraph,
   _snapshot: coopFighterSnapshot,
   _bosses: COOP_BOSSES,
+  _grantRewards: coopGrantRewards,
+  _hardCleared: coopHardCleared,
   _onMessage: coopOnMessage,
   _hasSession: () => !!coopSession,
   _sessionForTest: () => {

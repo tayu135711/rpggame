@@ -286,6 +286,7 @@ function setupStage6Floor1(): void {
       return { r: Number(parts[0]), c: Number(parts[1]) };
     });
     resetExploration(grid, 'ステージ6 (1かい)');
+    const ledger = beginMazePlacement(grid, cols, rows, stairCell, valleyBlocked);
 
     setupMazeFloor();
     setHarborAtmosphere();
@@ -293,24 +294,14 @@ function setupStage6Floor1(): void {
     wallMat.color.setHex(0x5a4a36);
     mazeFloorMat.color.setHex(0x2d251b);
 
-    for (let r = 0; r < rows; r++) {
-      for (let c = 0; c < cols; c++) {
-        const cell = grid[r]![c]!;
-        const cx   = cellToWorldX(c);
-        const cz   = cellToWorldZ(r);
-        if (cell.walls.N) addWallSegment(cx, cz - cellConst / 2, cellConst, wallThick);
-        if (cell.walls.S) addWallSegment(cx, cz + cellConst / 2, cellConst, wallThick);
-        if (cell.walls.E) addWallSegment(cx + cellConst / 2, cz, wallThick, cellConst);
-        if (cell.walls.W) addWallSegment(cx - cellConst / 2, cz, wallThick, cellConst);
-      }
-    }
+    buildMazeWallsFromGrid(grid, cols, rows);
+
+    // 2026/12/03 追加(dm): 隠し部屋（ひび割れた壁の後ろの小さな部屋）
+    if (typeof spawnHiddenRoomForGridStage === 'function') spawnHiddenRoomForGridStage(6, 0);
 
     // 2026/12/03 追加: 川と橋の下に水面を出す(見た目だけ)
     spawnSeafoodRiverWater(grid, cols, rows);
 
-    scatterMazeDecorations(grid, cols, rows,
-      () => (typeof window.buildRockClusterProp === 'function') ? window.buildRockClusterProp(0x7a7266) : new THREE.Group(),
-      { density: 0.3, excludeCells: [{ r: 0, c: 0 }, ...valleyBlockedCells] });
 
     const startX = cellToWorldX(0), startZ = cellToWorldZ(0);
     const player = window.player;
@@ -375,16 +366,11 @@ function setupStage6Floor1(): void {
     }
 
     const usedCells = new Set([...valleyBlocked, `0,0`, `${stairCell.r},${stairCell.c}`]);
-    let spawned = 0, guard = 0;
-    while (spawned < 8 && guard < 500) {
-      guard++;
-      const r = Math.floor(Math.random() * rows);
-      const c = Math.floor(Math.random() * cols);
-      const key = `${r},${c}`;
-      if (usedCells.has(key)) continue;
-      usedCells.add(key);
-      spawnEnemy(cellToWorldX(c), cellToWorldZ(r), [18, 19, 20, 21, 22]);
-      spawned++;
+    const chestUsed = new Set([...valleyBlocked, `0,0`, `${stairCell.r},${stairCell.c}`]);
+
+    // 2026/12/03 追加(df): 迷宮のトレーナーNPC(1階に1人)
+    if (typeof spawnStageTrainers === 'function') {
+      spawnStageTrainers(6, 1, grid, cols, rows, usedCells);
     }
 
     spawnBossGate(cellToWorldX(stairCell.c), cellToWorldZ(stairCell.r), {
@@ -394,15 +380,14 @@ function setupStage6Floor1(): void {
       nextAction: () => setupStage6Floor2(),
     });
 
-    const chestUsed = new Set([...valleyBlocked, `0,0`, `${stairCell.r},${stairCell.c}`]);
     let chestSpawned = 0, chestGuard = 0;
     while (chestSpawned < 2 && chestGuard < 500) {
       chestGuard++;
-      const r = Math.floor(Math.random() * rows);
-      const c = Math.floor(Math.random() * cols);
-      const key = `${r},${c}`;
-      if (chestUsed.has(key)) continue;
-      chestUsed.add(key);
+      const spot = ledger.pick('chest', { bandMin: 0.25, minOffPath: 1, minSeparation: 2, minDistFromStart: 3 });
+      if (!spot) break;
+      const r = spot.r, c = spot.c;
+      chestUsed.add(`${r},${c}`);
+      usedCells.add(`${r},${c}`);
       spawnChest(cellToWorldX(c), cellToWorldZ(r), false, `stage6-f1-chest-${r}-${c}`);
       chestSpawned++;
     }
@@ -411,11 +396,11 @@ function setupStage6Floor1(): void {
       let secretGuard = 0;
       while (secretGuard < 500) {
         secretGuard++;
-        const r = Math.floor(Math.random() * rows);
-        const c = Math.floor(Math.random() * cols);
-        const key = `${r},${c}`;
-        if (chestUsed.has(key)) continue;
-        chestUsed.add(key);
+        const spot = ledger.pick('secret', { hidden: true, preferDeadEnd: true, bandMin: 0.2, minSeparation: 2 });
+        if (!spot) break;
+        const r = spot.r, c = spot.c;
+        chestUsed.add(`${r},${c}`);
+        usedCells.add(`${r},${c}`);
         placeHiddenStageSecret(cellToWorldX(c), cellToWorldZ(r), { kind: 'chest', id: `stage6-f1-secret-${r}-${c}` });
         break;
       }
@@ -425,21 +410,44 @@ function setupStage6Floor1(): void {
       let corridorGuard = 0;
       while (corridorGuard < 500) {
         corridorGuard++;
-        const r = Math.floor(Math.random() * rows);
-        const c = Math.floor(Math.random() * cols);
-        const key = `${r},${c}`;
-        if (chestUsed.has(key)) continue;
-        chestUsed.add(key);
+        const spot = ledger.pick('corridor', { bandMin: 0.2, bandMax: 0.85, minSeparation: 2 });
+        if (!spot) break;
+        const r = spot.r, c = spot.c;
+        chestUsed.add(`${r},${c}`);
+        usedCells.add(`${r},${c}`);
         spawnCorridorEntrance(cellToWorldX(c), cellToWorldZ(r), 6);
         break;
       }
+
+    // 2026/11/09 追加: 迷宮内モンスター会話イベント
+    if (typeof spawnStageMonsterDialogues === 'function') {
+      spawnStageMonsterDialogues(6, grid, cols, rows, usedCells);
     }
 
+    let spawned = 0, guard = 0;
+    while (spawned < 8 && guard < 500) {
+      guard++;
+      const spot = ledger.pick('enemy', { minSeparation: 2, minDistFromStart: 1 });
+      if (!spot) break;
+      const r = spot.r, c = spot.c;
+      usedCells.add(`${r},${c}`);
+      spawnEnemy(cellToWorldX(c), cellToWorldZ(r), [18, 19, 20, 21, 22]);
+      spawned++;
+    }
+    }
+
+
+    scatterMazeDecorations(grid, cols, rows,
+      () => (typeof window.buildRockClusterProp === 'function') ? window.buildRockClusterProp(0x7a7266) : new THREE.Group(),
+      { density: 0.3, excludeCells: [{ r: 0, c: 0 }, ...valleyBlockedCells] });
+
     const scene = window.scene;
-    for (let i = 0; i < 12; i++) {
-      const r = Math.floor(Math.random() * rows);
-      const c = Math.floor(Math.random() * cols);
-      if (valleyBlocked.has(`${r},${c}`)) continue;
+    let decorPlaced1 = 0, decorGuard1 = 0;
+    while (decorPlaced1 < 12 && decorGuard1 < 300) {
+      decorGuard1++;
+      const spot = ledger.pick('decor', { minSeparation: 1 });
+      if (!spot) break;
+      const r = spot.r, c = spot.c;
       if (typeof window.makeReefRock === 'function') {
         const reef = window.makeReefRock(
           cellToWorldX(c) + (Math.random() - 0.5) * 1.5,
@@ -448,30 +456,24 @@ function setupStage6Floor1(): void {
         if (scene) scene.add(reef);
         stageDecorations.push(reef);
       }
+          decorPlaced1++;
     }
 
-    for (let i = 0; i < 9; i++) {
-      const r = Math.floor(Math.random() * rows);
-      const c = Math.floor(Math.random() * cols);
-      if (valleyBlocked.has(`${r},${c}`)) continue;
+    let decorPlaced2 = 0, decorGuard2 = 0;
+    while (decorPlaced2 < 9 && decorGuard2 < 300) {
+      decorGuard2++;
+      const spot = ledger.pick('decor', { minSeparation: 1 });
+      if (!spot) break;
+      const r = spot.r, c = spot.c;
       spawnTorch(
         cellToWorldX(c) + (Math.random() - 0.5) * 1.6,
         cellToWorldZ(r) + (Math.random() - 0.5) * 1.6
       );
+          decorPlaced2++;
     }
 
-    // 2026/11/09 追加: 迷宮内モンスター会話イベント
-    if (typeof spawnStageMonsterDialogues === 'function') {
-      spawnStageMonsterDialogues(6, grid, cols, rows, usedCells);
-    }
 
-    // 2026/12/03 追加(df): 迷宮のトレーナーNPC(1階に1人)
-    if (typeof spawnStageTrainers === 'function') {
-      spawnStageTrainers(6, 1, grid, cols, rows, usedCells);
-    }
 
-    // 2026/12/03 追加(dm): 隠し部屋（ひび割れた壁の後ろの小さな部屋）
-    if (typeof spawnHiddenRoomForGridStage === 'function') spawnHiddenRoomForGridStage(6, 0);
   });
 
   if (typeof window.showDialogueOnce === 'function' && typeof window.STORY !== 'undefined' && window.STORY.stage6FloorOneMood) {
@@ -512,6 +514,8 @@ function setupStage6Floor2(): void {
       return { r: Number(parts[0]), c: Number(parts[1]) };
     });
     resetExploration(grid, 'ステージ6 (2かい)');
+    const ledger = beginMazePlacement(grid, cols, rows, bossCell, valleyBlocked);
+    ledger.claimFixed(deepCell.r, deepCell.c, 'chest-fixed');
 
     setupMazeFloor();
     setHarborAtmosphere();
@@ -519,24 +523,11 @@ function setupStage6Floor2(): void {
     wallMat.color.setHex(0x362a1e);
     mazeFloorMat.color.setHex(0x1b150f);
 
-    for (let r = 0; r < rows; r++) {
-      for (let c = 0; c < cols; c++) {
-        const cell = grid[r]![c]!;
-        const cx   = cellToWorldX(c);
-        const cz   = cellToWorldZ(r);
-        if (cell.walls.N) addWallSegment(cx, cz - cellConst / 2, cellConst, wallThick);
-        if (cell.walls.S) addWallSegment(cx, cz + cellConst / 2, cellConst, wallThick);
-        if (cell.walls.E) addWallSegment(cx + cellConst / 2, cz, wallThick, cellConst);
-        if (cell.walls.W) addWallSegment(cx - cellConst / 2, cz, wallThick, cellConst);
-      }
-    }
+    buildMazeWallsFromGrid(grid, cols, rows);
 
     // 2026/12/03 追加: 川と橋の下に水面を出す(見た目だけ)
     spawnSeafoodRiverWater(grid, cols, rows);
 
-    scatterMazeDecorations(grid, cols, rows,
-      () => (typeof window.buildRockClusterProp === 'function') ? window.buildRockClusterProp(0x7a7266) : new THREE.Group(),
-      { density: 0.3, excludeCells: [{ r: 0, c: 0 }, ...valleyBlockedCells] });
 
     const startX = cellToWorldX(0), startZ = cellToWorldZ(0);
     const player = window.player;
@@ -551,16 +542,11 @@ function setupStage6Floor2(): void {
     });
 
     const usedCells = new Set([...valleyBlocked, `0,0`, `${bossCell.r},${bossCell.c}`, `${deepCell.r},${deepCell.c}`]);
-    let spawned = 0, guard = 0;
-    while (spawned < 10 && guard < 500) {
-      guard++;
-      const r = Math.floor(Math.random() * rows);
-      const c = Math.floor(Math.random() * cols);
-      const key = `${r},${c}`;
-      if (usedCells.has(key)) continue;
-      usedCells.add(key);
-      spawnEnemy(cellToWorldX(c), cellToWorldZ(r), [18, 19, 20, 21, 22]);
-      spawned++;
+    const chestUsed = new Set([...valleyBlocked, `0,0`, `${bossCell.r},${bossCell.c}`, `${deepCell.r},${deepCell.c}`]);
+
+    // 2026/12/03 追加(df): 迷宮のトレーナーNPC(2階に1人)
+    if (typeof spawnStageTrainers === 'function') {
+      spawnStageTrainers(6, 2, grid, cols, rows, usedCells);
     }
 
     spawnBossGate(cellToWorldX(bossCell.c), cellToWorldZ(bossCell.r), {
@@ -570,26 +556,48 @@ function setupStage6Floor2(): void {
 
     spawnChest(cellToWorldX(deepCell.c), cellToWorldZ(deepCell.r), false, 'stage6-f2-fixed-chest');
 
-    const chestUsed = new Set([...valleyBlocked, `0,0`, `${bossCell.r},${bossCell.c}`, `${deepCell.r},${deepCell.c}`]);
     {
       let chestGuard = 0;
       while (chestGuard < 500) {
         chestGuard++;
-        const r = Math.floor(Math.random() * rows);
-        const c = Math.floor(Math.random() * cols);
-        const key = `${r},${c}`;
-        if (chestUsed.has(key)) continue;
-        chestUsed.add(key);
+        const spot = ledger.pick('chest', { bandMin: 0.25, minOffPath: 1, minSeparation: 2, minDistFromStart: 3 });
+        if (!spot) break;
+        const r = spot.r, c = spot.c;
+        chestUsed.add(`${r},${c}`);
+        usedCells.add(`${r},${c}`);
         spawnChest(cellToWorldX(c), cellToWorldZ(r), false, `stage6-f2-chest-${r}-${c}`);
         break;
       }
+
+    // 2026/11/09 追加: 迷宮内モンスター会話イベント
+    if (typeof spawnStageMonsterDialogues === 'function') {
+      spawnStageMonsterDialogues(6, grid, cols, rows, usedCells);
     }
 
+    let spawned = 0, guard = 0;
+    while (spawned < 10 && guard < 500) {
+      guard++;
+      const spot = ledger.pick('enemy', { minSeparation: 2, minDistFromStart: 1 });
+      if (!spot) break;
+      const r = spot.r, c = spot.c;
+      usedCells.add(`${r},${c}`);
+      spawnEnemy(cellToWorldX(c), cellToWorldZ(r), [18, 19, 20, 21, 22]);
+      spawned++;
+    }
+    }
+
+
+    scatterMazeDecorations(grid, cols, rows,
+      () => (typeof window.buildRockClusterProp === 'function') ? window.buildRockClusterProp(0x7a7266) : new THREE.Group(),
+      { density: 0.3, excludeCells: [{ r: 0, c: 0 }, ...valleyBlockedCells] });
+
     const scene = window.scene;
-    for (let i = 0; i < 12; i++) {
-      const r = Math.floor(Math.random() * rows);
-      const c = Math.floor(Math.random() * cols);
-      if (valleyBlocked.has(`${r},${c}`)) continue;
+    let decorPlaced1 = 0, decorGuard1 = 0;
+    while (decorPlaced1 < 12 && decorGuard1 < 300) {
+      decorGuard1++;
+      const spot = ledger.pick('decor', { minSeparation: 1 });
+      if (!spot) break;
+      const r = spot.r, c = spot.c;
       if (typeof window.makeReefRock === 'function') {
         const reef = window.makeReefRock(
           cellToWorldX(c) + (Math.random() - 0.5) * 1.5,
@@ -598,27 +606,23 @@ function setupStage6Floor2(): void {
         if (scene) scene.add(reef);
         stageDecorations.push(reef);
       }
+          decorPlaced1++;
     }
 
-    for (let i = 0; i < 9; i++) {
-      const r = Math.floor(Math.random() * rows);
-      const c = Math.floor(Math.random() * cols);
-      if (valleyBlocked.has(`${r},${c}`)) continue;
+    let decorPlaced2 = 0, decorGuard2 = 0;
+    while (decorPlaced2 < 9 && decorGuard2 < 300) {
+      decorGuard2++;
+      const spot = ledger.pick('decor', { minSeparation: 1 });
+      if (!spot) break;
+      const r = spot.r, c = spot.c;
       spawnTorch(
         cellToWorldX(c) + (Math.random() - 0.5) * 1.6,
         cellToWorldZ(r) + (Math.random() - 0.5) * 1.6
       );
+          decorPlaced2++;
     }
 
-    // 2026/11/09 追加: 迷宮内モンスター会話イベント
-    if (typeof spawnStageMonsterDialogues === 'function') {
-      spawnStageMonsterDialogues(6, grid, cols, rows, usedCells);
-    }
 
-    // 2026/12/03 追加(df): 迷宮のトレーナーNPC(2階に1人)
-    if (typeof spawnStageTrainers === 'function') {
-      spawnStageTrainers(6, 2, grid, cols, rows, usedCells);
-    }
   });
 
   if (typeof window.showDialogueOnce === 'function' && typeof window.STORY !== 'undefined' && window.STORY.stage6FloorTwoMood) {

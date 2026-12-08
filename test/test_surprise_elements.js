@@ -5,7 +5,9 @@
  *    倒すと壁だった場所の当たり判定が外れて抜け道が開く(グリッドの壁を外してあるため)。
  * 2) 落とし穴: ひび割れた床(1階だけ)。踏むと落ちてふりだし(スタート地点)に戻される。
  *    1階の下には階が無いので2かいへ上がることはない。落ちた先(スタート地点の近く)には宝箱が1つある。
- * 3) 動く床(チョコの川): 流れるチョコの床。立っていると勝手に運ばれる(速さ2.2、歩き4.8より遅い)。
+ * 3) 動く床(チョコの川): 流れるチョコの床。立っていると勝手に運ばれ、上流成分を
+ *    打ち消すためダッシュでも逆らえない。流れは入口→ゴール向きで、
+ *    下流端から入口へ戻るループがある場所にだけ置く(詰み防止)。
  * 4) 敵の大群: 行き止まりに入ると、弱い敵が4〜5体いっきに湧いて囲んでくる(ステージ11以降は5体)。
  *    敵は通常の速さで、戦闘からも逃げられる(理不尽な詰みにしない)。
  * 5) 偽の出口: 本物のゲートそっくり。入るとスタート地点に戻される(一度きり)。
@@ -166,7 +168,7 @@ const ctx = vm.createContext({
   battleState: false,
   dialogueOpen: false,
   confirmDialogOpen: false,
-  farCell: { r: 8, c: 8, d: 99 },
+  farCell: { r: 8, c: 8, d: 16 },
   disposeStageGeometry: (m) => { disposeCalls.push(m); },
   // 依存する既存関数はスタブにする
   createMazeWallSegmentMesh: () => new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({})),
@@ -213,7 +215,10 @@ const api = runJsIn(ctx,
      getSurpriseElementsDebug: window.getSurpriseElementsDebug, surpriseFloorIdxFromLabel, surprisePick,
      findSurpriseWalledEdges, findSurpriseDeadEnds, findSurpriseCorridorCells,
      findSurpriseRiverCorridors, surpriseHasFloor2, surpriseSwarmCount,
-     chocoRiverDriftAt, wallMimicEyesOpen, cellToWorldX, cellToWorldZ }`);
+     chocoRiverDriftAt, getChocoRiverDriftAt: window.getChocoRiverDriftAt,
+     chocoRiverRemoveUpstreamComponent: window.chocoRiverRemoveUpstreamComponent,
+     validateChocoRiverPlacement: window.validateChocoRiverPlacement,
+     wallMimicEyesOpen, cellToWorldX, cellToWorldZ }`);
 
 const spawn = api.spawnSurpriseElementsForStage;
 const update = api.updateSurpriseElements;
@@ -228,12 +233,16 @@ const findRivers = api.findSurpriseRiverCorridors;
 const hasFloor2 = api.surpriseHasFloor2;
 const swarmCount = api.surpriseSwarmCount;
 const driftAt = api.chocoRiverDriftAt;
+const removeUpstream = api.chocoRiverRemoveUpstreamComponent;
+const validateRiver = api.validateChocoRiverPlacement;
 const eyesOpen = api.wallMimicEyesOpen;
 const cellX = (c) => api.cellToWorldX(c);
 const cellZ = (r) => api.cellToWorldZ(r);
 
 // ---------- 9x9 のテスト用グリッド ----------
-// 全セルが壁で囲まれ、行4に東西の廊下・列4に南北の廊下を掘る。交点(4,4)は十字路。
+// 入口(0,0)→長方形のループ(行1・列5・行5・列1)→ゴール(8,8)への枝道。
+// ループ上の直線区間は川の候補になり、枝道(列5の南・行8)は戻りループが
+// 無いため川の候補として却下される(2026/12/09 の詰み防止の検証用)。
 function makeGrid() {
   const grid = [];
   for (let r = 0; r < 9; r++) {
@@ -241,8 +250,16 @@ function makeGrid() {
     for (let c = 0; c < 9; c++) row.push({ walls: { N: true, S: true, E: true, W: true }, visited: false });
     grid.push(row);
   }
-  for (let c = 1; c <= 7; c++) { grid[4][c].walls.E = false; grid[4][c].walls.W = false; }
-  for (let r = 1; r <= 7; r++) { grid[r][4].walls.N = false; grid[r][4].walls.S = false; }
+  const openBetween = (r1, c1, r2, c2) => {
+    if (r2 === r1 + 1 && c2 === c1) { grid[r1][c1].walls.S = false; grid[r2][c2].walls.N = false; }
+    else if (r2 === r1 - 1 && c2 === c1) { grid[r1][c1].walls.N = false; grid[r2][c2].walls.S = false; }
+    else if (c2 === c1 + 1 && r2 === r1) { grid[r1][c1].walls.E = false; grid[r2][c2].walls.W = false; }
+    else if (c2 === c1 - 1 && r2 === r1) { grid[r1][c1].walls.W = false; grid[r2][c2].walls.E = false; }
+  };
+  const openPath = (cells) => { for (let i = 0; i + 1 < cells.length; i++) openBetween(cells[i][0], cells[i][1], cells[i + 1][0], cells[i + 1][1]); };
+  openPath([[0, 0], [0, 1], [1, 1]]); // 入口→ループ
+  openPath([[1, 1], [1, 2], [1, 3], [1, 4], [1, 5], [2, 5], [3, 5], [4, 5], [5, 5], [5, 4], [5, 3], [5, 2], [5, 1], [4, 1], [3, 1], [2, 1], [1, 1]]); // ループ
+  openPath([[5, 5], [6, 5], [7, 5], [8, 5], [8, 6], [8, 7], [8, 8]]); // ゴールへの枝道
   return grid;
 }
 function wallsSnapshot(grid) {
@@ -298,6 +315,16 @@ const testRiver = { minX: 0, maxX: 10, minZ: 0, maxZ: 4, dirX: 1, dirZ: 0 };
 check('川: 川の上では流れる方向を返す', JSON.stringify(driftAt(testRiver, 5, 2)) === JSON.stringify({ dx: 1, dz: 0 }));
 check('川: 川の外(横)は null', driftAt(testRiver, 11, 2) === null);
 check('川: 川の外(縦)は null', driftAt(testRiver, 5, 5) === null);
+check('川: ダッシュ(約7.0)で上流へ進もうとしても上流成分が消える', JSON.stringify(removeUpstream(-6.96, 0, { dx: 1, dz: 0 })) === JSON.stringify({ x: 0, z: 0 }));
+check('川: 斜め上流は横成分だけ残る', JSON.stringify(removeUpstream(-6.96, 3, { dx: 1, dz: 0 })) === JSON.stringify({ x: 0, z: 3 }));
+check('川: 下流方向の移動はそのまま', JSON.stringify(removeUpstream(6.96, 0, { dx: 1, dz: 0 })) === JSON.stringify({ x: 6.96, z: 0 }));
+check('川: 横方向の移動はそのまま', JSON.stringify(removeUpstream(0, 5, { dx: 1, dz: 0 })) === JSON.stringify({ x: 0, z: 5 }));
+check('川: 南へ流れる川でも上流成分だけ消える', JSON.stringify(removeUpstream(2, -6.96, { dx: 0, dz: 1 })) === JSON.stringify({ x: 2, z: 0 }));
+check('川: 上流成分を消した後にドリフトを足すと下流へ運ばれる', (() => {
+  const v = removeUpstream(-6.96, 0, { dx: 1, dz: 0 });
+  return v.x + 2.2 > 0 && v.z === 0;
+})());
+check('川: main.ts の移動処理が上流成分を打ち消す', mainSrc.includes('getChocoRiverDriftAt') && mainSrc.includes('chocoRiverRemoveUpstreamComponent'));
 
 console.log('-- 候補の探し方 --');
 {
@@ -319,17 +346,34 @@ console.log('-- 候補の探し方 --');
     const w = grid[d.r][d.c].walls;
     return ['N', 'S', 'E', 'W'].filter((k) => w[k]).length >= 3;
   }));
-  check('行き止まり: 廊下のセルは含まない', !dead.some((d) => (d.r === 4 && d.c >= 1 && d.c <= 7) || (d.c === 4 && d.r >= 1 && d.r <= 7)));
+  check('行き止まり: 廊下のセルは含まない', !dead.some((d) => (d.r === 1 && d.c >= 2 && d.c <= 4) || (d.r === 5 && d.c >= 2 && d.c <= 4) || (d.c === 1 && d.r >= 2 && d.r <= 4) || (d.c === 5 && d.r >= 2 && d.r <= 4)));
   check('行き止まり: スタート・最奥は含まない', !dead.some((d) => (d.r === 0 && d.c === 0) || (d.r === 8 && d.c === 8)));
   const corr = findCorridors(grid, 9, 9, 0, 0, 8, 8);
-  check('廊下: 東西の廊下が見つかる', corr.some((cd) => cd.r === 4 && cd.c === 2 && cd.orient === 'ew'));
-  check('廊下: 南北の廊下が見つかる', corr.some((cd) => cd.r === 2 && cd.c === 4 && cd.orient === 'ns'));
-  check('廊下: 十字路(4,4)は含まない', !corr.some((cd) => cd.r === 4 && cd.c === 4));
-  check('廊下: 東西6＋南北6の計12マス', corr.length === 12);
+  check('廊下: 東西の廊下が見つかる', corr.some((cd) => cd.r === 1 && cd.c === 3 && cd.orient === 'ew'));
+  check('廊下: 南北の廊下が見つかる', corr.some((cd) => cd.r === 3 && cd.c === 5 && cd.orient === 'ns'));
+  check('廊下: ループの角(1,1)は含まない', !corr.some((cd) => cd.r === 1 && cd.c === 1));
+  check('廊下: ループの直線12＋枝道3の計15マス', corr.length === 15, `corr=${corr.length}`);
   const rivers = findRivers(grid, 9, 9, 0, 0, 8, 8);
-  check('川の候補: 東西に流れる候補がある', rivers.some((rc) => rc.axis === 'x' && rc.r === 4));
-  check('川の候補: 南北に流れる候補がある', rivers.some((rc) => rc.axis === 'z' && rc.c === 4));
+  check('川の候補: 東西に流れる候補がある', rivers.some((rc) => rc.axis === 'x' && rc.r === 1));
+  check('川の候補: 南北に流れる候補がある', rivers.some((rc) => rc.axis === 'z' && rc.c === 5));
   check('川の候補: 2マス分のペアになっている', rivers.every((rc) => (rc.axis === 'x' && rc.r2 === rc.r && Math.abs(rc.c2 - rc.c) === 1) || (rc.axis === 'z' && rc.c2 === rc.c && Math.abs(rc.r2 - rc.r) === 1)));
+}
+
+console.log('-- チョコの川の配置検証(詰み防止) --');
+{
+  const grid = makeGrid();
+  const top = validateRiver(grid, 9, 9, 0, 0, 8, 8, [{ r: 1, c: 2 }, { r: 1, c: 3 }, { r: 1, c: 4 }], 'x');
+  check('配置検証: ループ上の区間は置ける', top.ok === true, JSON.stringify(top));
+  check('配置検証: 流れは入口→ゴール向き(東)', top.dirSign === 1 && top.upstream.c === 2 && top.downstream.c === 4);
+  check('配置検証: 下流端から入口へ戻れる', top.downstreamToStart === true && top.startToGoal === true);
+  const reversed = validateRiver(grid, 9, 9, 5, 5, 1, 1, [{ r: 5, c: 2 }, { r: 5, c: 3 }, { r: 5, c: 4 }], 'x');
+  check('配置検証: BFS距離が減る向きの区間は流れが逆向きになる', reversed.ok === true && reversed.dirSign === -1 && reversed.downstream.c === 2, JSON.stringify(reversed));
+  const spur = validateRiver(grid, 9, 9, 0, 0, 8, 8, [{ r: 6, c: 5 }, { r: 7, c: 5 }], 'z');
+  check('配置検証: 戻りループが無い枝道には置けない', spur.ok === false && spur.downstreamToStart === false, JSON.stringify(spur));
+  const nonMono = validateRiver(grid, 9, 9, 1, 3, 8, 8, [{ r: 5, c: 2 }, { r: 5, c: 3 }, { r: 5, c: 4 }], 'x');
+  check('配置検証: BFS距離が単調でない区間には置けない', nonMono.ok === false && nonMono.reason === 'flow-not-toward-goal', JSON.stringify(nonMono));
+  const blocked = validateRiver(grid, 9, 9, 0, 0, 8, 8, [{ r: 1, c: 2 }, { r: 1, c: 3 }, { r: 1, c: 4 }], 'x', new Set(['5,1,S', '5,2,E', '5,3,E', '5,4,E']));
+  check('配置検証: 戻りループが塞がれると置けない', blocked.ok === false && blocked.downstreamToStart === false, JSON.stringify(blocked));
 }
 
 // ---------- B. 配置の統合テスト ----------
@@ -348,6 +392,15 @@ console.log('-- 配置(ステージ2・1かい) --');
     st.chocoRivers.length === 1
       && Math.max(st.chocoRivers[0].maxX - st.chocoRivers[0].minX, st.chocoRivers[0].maxZ - st.chocoRivers[0].minZ) >= 3 * 5 - 0.01,
     st.chocoRivers.length ? `spanX=${st.chocoRivers[0].maxX - st.chocoRivers[0].minX} spanZ=${st.chocoRivers[0].maxZ - st.chocoRivers[0].minZ}` : '川なし');
+  check('配置: 川の流れは入口→ゴール向きで下流端から入口へ戻れる', (() => {
+    if (st.chocoRivers.length !== 1) return false;
+    const river = st.chocoRivers[0];
+    if (!river.cells || river.cells.length < 2) return false;
+    const ordered = river.cells.slice().sort((a, b) => river.axis === 'x' ? a.c - b.c : a.r - b.r);
+    const v = validateRiver(grid, 9, 9, 0, 0, 8, 8, ordered, river.axis);
+    return v.ok && v.startToGoal && v.downstreamToStart
+      && river.cells[0].r === v.upstream.r && river.cells[0].c === v.upstream.c;
+  })(), JSON.stringify(st.chocoRivers[0] || null));
   check('配置: 大群のゾーンが1つ', st.swarmZones.length === 1);
   check('配置: 偽の出口が1つ', st.fakeExits.length === 1);
   check('配置: 壁ミミックでグリッドの壁が2か所だけ外れる(抜け道)', countWallDiffs(before, wallsSnapshot(grid)) === 2);
@@ -477,8 +530,8 @@ console.log('-- チョコの川 --');
   const movedX = playerPos.x - beforeX;
   const movedZ = playerPos.z - beforeZ;
   check('川: 立っていると流れる方向へ運ばれる', Math.abs(movedX - river.dirX * 2.2 * 0.5) < 0.05 && Math.abs(movedZ - river.dirZ * 2.2 * 0.5) < 0.05);
-  check('川: 流れる速さは2.2(歩き4.8より遅いので逆らって歩ける)', Math.hypot(movedX, movedZ) < 4.8 * 0.5);
-  check('川: 初めて乗るとヒントのトーストが出る', toasts.some((t) => t.includes('チョコの川')));
+  check('川: 流れる速さは2.2〜3.2の範囲', Math.hypot(movedX, movedZ) >= 2.2 * 0.5 - 0.05 && Math.hypot(movedX, movedZ) <= 3.2 * 0.5 + 0.05);
+  check('川: 初めて乗ると「逆らえない」ヒントのトーストが出る', toasts.some((t) => t.includes('チョコの川') && t.includes('逆らえない')));
 }
 {
   // 2026/12/07 追加: 壁際の細い帯でも流れが効くこと(川沿いの抜け道の回帰テスト)。

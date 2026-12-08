@@ -236,6 +236,7 @@ function setupStage2Floor1(): void {
     const stairCell = findFarthestCell(grid, cols, rows);
     const wagashiBlocked = wagashiUnwalkableKeys(grid, cols, rows);
     resetExploration(grid, 'ステージ2 (1かい)');
+    const ledger = beginMazePlacement(grid, cols, rows, stairCell, wagashiBlocked);
 
     setupMazeFloor();
     setForestAtmosphere();
@@ -244,36 +245,15 @@ function setupStage2Floor1(): void {
     mazeFloorMat.color.setHex(0x1d2514);
 
 
-    let stage2SwitchGateHandle: any = null;
-    for (let r = 0; r < rows; r++) {
-      for (let c = 0; c < cols; c++) {
-        const cell = grid[r]![c]!;
-        const cx   = cellToWorldX(c);
-        const cz   = cellToWorldZ(r);
-        if (cell.walls.N) addWallSegment(cx, cz - cellConst / 2, cellConst, wallThick);
-        if (cell.walls.S) addWallSegment(cx, cz + cellConst / 2, cellConst, wallThick);
-        if (cell.walls.E) addWallSegment(cx + cellConst / 2, cz, wallThick, cellConst);
-        if (cell.walls.W) {
-          if (r === 0 && c === 0) {
-            stage2SwitchGateHandle = addRemovableWallSegment(cx - cellConst / 2, cz, wallThick, cellConst);
-          } else {
-            addWallSegment(cx - cellConst / 2, cz, wallThick, cellConst);
-          }
-        }
-      }
-    }
+    const stage2WallHandles = buildMazeWallsFromGrid(grid, cols, rows, new Set(['V:0:0']));
+
+    // 2026/12/03 追加(dm): 隠し部屋（ひび割れた壁の後ろの小さな部屋）
+    if (typeof spawnHiddenRoomForGridStage === 'function') spawnHiddenRoomForGridStage(2, 0);
+    const stage2SwitchGateHandle = stage2WallHandles.get('V:0:0') ?? null;
 
     // 2026/12/03 追加: 池と橋の下に水面を出す(見た目だけ)
     spawnWagashiPondWater(cols, rows);
 
-    scatterMazeDecorations(grid, cols, rows,
-      () => Math.random() < 0.5
-        ? ((typeof window.buildPineTreeProp === 'function') ? window.buildPineTreeProp(0x3a6a2e, 0x4a3624) : new THREE.Group())
-        : ((typeof window.buildLeafyTreeProp === 'function') ? window.buildLeafyTreeProp(0x4a8a3a, 0x5a4028) : new THREE.Group()),
-      // 2026/12/04 修正(全面点検): 歩けない密閉セルにも置かれて無駄になっていたため、
-      // ステージ1(cakeBlocked)と同じく歩行不可セルを除外する。
-      { density: 0.34, excludeCells: [{ r: 0, c: 0 }, ...wagashiPondCells(cols, rows),
-        ...[...wagashiBlocked].map(k => { const [r, c] = k.split(',').map(Number); return { r: r!, c: c! }; })] });
 
     {
       const roomCx = cellToWorldX(0) - cellConst;
@@ -310,16 +290,25 @@ function setupStage2Floor1(): void {
     });
 
     const usedCells = new Set<string>([...wagashiBlocked, `0,0`, `${stairCell.r},${stairCell.c}`]);
-    let spawned = 0, guard = 0;
-    while (spawned < 8 && guard < 500) {
-      guard++;
-      const r = Math.floor(Math.random() * rows);
-      const c = Math.floor(Math.random() * cols);
-      const key = `${r},${c}`;
-      if (usedCells.has(key)) continue;
-      usedCells.add(key);
-      spawnEnemy(cellToWorldX(c), cellToWorldZ(r), [6, 7, 8]);
-      spawned++;
+    const chestUsed = new Set<string>([...wagashiBlocked, `0,0`, `${stairCell.r},${stairCell.c}`]);
+
+    {
+      let buttonSpawned = 0, buttonGuard = 0;
+      while (buttonSpawned < 3 && buttonGuard < 500) {
+        buttonGuard++;
+        const spot = ledger.pick('gimmick', { bandMin: 0.1, bandMax: 0.9, minSeparation: 2, minDistFromStart: 2 });
+        if (!spot) break;
+        const r = spot.r, c = spot.c;
+        chestUsed.add(`${r},${c}`);
+        usedCells.add(`${r},${c}`);
+        spawnSwitchButton(cellToWorldX(c), cellToWorldZ(r), 'stage2-f1-switches', `stage2-f1-switch-${r}-${c}`);
+        buttonSpawned++;
+      }
+    }
+
+    // 2026/12/03 追加(df): 迷宮のトレーナーNPC(1階に1人)
+    if (typeof spawnStageTrainers === 'function') {
+      spawnStageTrainers(2, 1, grid, cols, rows, usedCells);
     }
 
     spawnBossGate(cellToWorldX(stairCell.c), cellToWorldZ(stairCell.r), {
@@ -329,15 +318,14 @@ function setupStage2Floor1(): void {
       nextAction: () => setupStage2Floor2(),
     });
 
-    const chestUsed = new Set<string>([...wagashiBlocked, `0,0`, `${stairCell.r},${stairCell.c}`]);
     let chestSpawned = 0, chestGuard = 0;
     while (chestSpawned < 2 && chestGuard < 500) {
       chestGuard++;
-      const r = Math.floor(Math.random() * rows);
-      const c = Math.floor(Math.random() * cols);
-      const key = `${r},${c}`;
-      if (chestUsed.has(key)) continue;
-      chestUsed.add(key);
+      const spot = ledger.pick('chest', { bandMin: 0.25, minOffPath: 1, minSeparation: 2, minDistFromStart: 3 });
+      if (!spot) break;
+      const r = spot.r, c = spot.c;
+      chestUsed.add(`${r},${c}`);
+      usedCells.add(`${r},${c}`);
       spawnChest(cellToWorldX(c), cellToWorldZ(r), false, `stage2-f1-chest-${r}-${c}`);
       chestSpawned++;
     }
@@ -346,43 +334,56 @@ function setupStage2Floor1(): void {
       let secretGuard = 0;
       while (secretGuard < 500) {
         secretGuard++;
-        const r = Math.floor(Math.random() * rows);
-        const c = Math.floor(Math.random() * cols);
-        const key = `${r},${c}`;
-        if (chestUsed.has(key)) continue;
-        chestUsed.add(key);
+        const spot = ledger.pick('secret', { hidden: true, preferDeadEnd: true, bandMin: 0.2, minSeparation: 2 });
+        if (!spot) break;
+        const r = spot.r, c = spot.c;
+        chestUsed.add(`${r},${c}`);
+        usedCells.add(`${r},${c}`);
         placeHiddenStageSecret(cellToWorldX(c), cellToWorldZ(r), { kind: 'chest', id: `stage2-f1-secret-${r}-${c}` });
         break;
       }
     }
 
-    {
-      let buttonSpawned = 0, buttonGuard = 0;
-      while (buttonSpawned < 3 && buttonGuard < 500) {
-        buttonGuard++;
-        const r = Math.floor(Math.random() * rows);
-        const c = Math.floor(Math.random() * cols);
-        const key = `${r},${c}`;
-        if (chestUsed.has(key)) continue;
-        chestUsed.add(key);
-        spawnSwitchButton(cellToWorldX(c), cellToWorldZ(r), 'stage2-f1-switches', `stage2-f1-switch-${r}-${c}`);
-        buttonSpawned++;
-      }
-    }
 
     {
       let corridorGuard = 0;
       while (corridorGuard < 500) {
         corridorGuard++;
-        const r = Math.floor(Math.random() * rows);
-        const c = Math.floor(Math.random() * cols);
-        const key = `${r},${c}`;
-        if (chestUsed.has(key)) continue;
-        chestUsed.add(key);
+        const spot = ledger.pick('corridor', { bandMin: 0.2, bandMax: 0.85, minSeparation: 2 });
+        if (!spot) break;
+        const r = spot.r, c = spot.c;
+        chestUsed.add(`${r},${c}`);
+        usedCells.add(`${r},${c}`);
         spawnCorridorEntrance(cellToWorldX(c), cellToWorldZ(r), 2);
         break;
       }
+
+    // 2026/11/09 追加: 迷宮内モンスター会話イベント
+    if (typeof spawnStageMonsterDialogues === 'function') {
+      spawnStageMonsterDialogues(2, grid, cols, rows, usedCells);
     }
+
+    let spawned = 0, guard = 0;
+    while (spawned < 8 && guard < 500) {
+      guard++;
+      const spot = ledger.pick('enemy', { minSeparation: 2, minDistFromStart: 1 });
+      if (!spot) break;
+      const r = spot.r, c = spot.c;
+      usedCells.add(`${r},${c}`);
+      spawnEnemy(cellToWorldX(c), cellToWorldZ(r), [6, 7, 8]);
+      spawned++;
+    }
+    }
+
+
+    scatterMazeDecorations(grid, cols, rows,
+      () => Math.random() < 0.5
+        ? ((typeof window.buildPineTreeProp === 'function') ? window.buildPineTreeProp(0x3a6a2e, 0x4a3624) : new THREE.Group())
+        : ((typeof window.buildLeafyTreeProp === 'function') ? window.buildLeafyTreeProp(0x4a8a3a, 0x5a4028) : new THREE.Group()),
+      // 2026/12/04 修正(全面点検): 歩けない密閉セルにも置かれて無駄になっていたため、
+      // ステージ1(cakeBlocked)と同じく歩行不可セルを除外する。
+      { density: 0.34, excludeCells: [{ r: 0, c: 0 }, ...wagashiPondCells(cols, rows),
+        ...[...wagashiBlocked].map(k => { const [r, c] = k.split(',').map(Number); return { r: r!, c: c! }; })] });
 
     const scene = window.scene;
     {
@@ -394,6 +395,7 @@ function setupStage2Floor1(): void {
         if (wagashiIsPondCell(r, c, cols, rows)) continue;
         // 2026/12/04 修正(全面点検): 歩けない密閉セルにも置かれて無駄になっていた(ステージ1の松明は cakeBlocked を除外済み)
         if (wagashiBlocked.has(`${r},${c}`)) continue;
+        if (!ledger.walkable(r, c) || ledger.isClaimed(r, c)) continue;
         if (typeof window.makeTree === 'function') {
           const tree = window.makeTree(
             cellToWorldX(c) + (Math.random() - 0.5) * 1.5,
@@ -402,6 +404,7 @@ function setupStage2Floor1(): void {
           if (scene) scene.add(tree);
           stageDecorations.push(tree);
         }
+        ledger.claim(r, c, 'decor');
         treePlaced++;
       }
     }
@@ -415,26 +418,18 @@ function setupStage2Floor1(): void {
         if (wagashiIsPondCell(r, c, cols, rows)) continue;
         // 2026/12/04 修正(全面点検): 歩けない密閉セルにも置かれて無駄になっていた(ステージ1の松明は cakeBlocked を除外済み)
         if (wagashiBlocked.has(`${r},${c}`)) continue;
+        if (!ledger.walkable(r, c) || ledger.isClaimed(r, c)) continue;
         spawnTorch(
           cellToWorldX(c) + (Math.random() - 0.5) * 1.6,
           cellToWorldZ(r) + (Math.random() - 0.5) * 1.6
         );
+        ledger.claim(r, c, 'decor');
         torchPlaced++;
       }
     }
 
-    // 2026/11/09 追加: 迷宮内モンスター会話イベント
-    if (typeof spawnStageMonsterDialogues === 'function') {
-      spawnStageMonsterDialogues(2, grid, cols, rows, usedCells);
-    }
 
-    // 2026/12/03 追加(df): 迷宮のトレーナーNPC(1階に1人)
-    if (typeof spawnStageTrainers === 'function') {
-      spawnStageTrainers(2, 1, grid, cols, rows, usedCells);
-    }
 
-    // 2026/12/03 追加(dm): 隠し部屋（ひび割れた壁の後ろの小さな部屋）
-    if (typeof spawnHiddenRoomForGridStage === 'function') spawnHiddenRoomForGridStage(2, 0);
 
     if (typeof window.showDialogueOnce === 'function') {
       window.showDialogueOnce('stage2-f1-switch-hint', [
@@ -511,6 +506,8 @@ function setupStage2Floor2(): void {
     const wagashiBlocked = wagashiUnwalkableKeys(grid, cols, rows);
     const deepCell = pickStage2FixedChestCell(grid, cols, rows, bossCell, wagashiBlocked);
     resetExploration(grid, 'ステージ2 (2かい)');
+    const ledger = beginMazePlacement(grid, cols, rows, bossCell, wagashiBlocked);
+    ledger.claimFixed(deepCell.r, deepCell.c, 'chest-fixed');
 
     setupMazeFloor();
     setForestAtmosphere();
@@ -519,26 +516,11 @@ function setupStage2Floor2(): void {
     mazeFloorMat.color.setHex(0x121a0d);
 
 
-    for (let r = 0; r < rows; r++) {
-      for (let c = 0; c < cols; c++) {
-        const cell = grid[r]![c]!;
-        const cx   = cellToWorldX(c);
-        const cz   = cellToWorldZ(r);
-        if (cell.walls.N) addWallSegment(cx, cz - cellConst / 2, cellConst, wallThick);
-        if (cell.walls.S) addWallSegment(cx, cz + cellConst / 2, cellConst, wallThick);
-        if (cell.walls.E) addWallSegment(cx + cellConst / 2, cz, wallThick, cellConst);
-        if (cell.walls.W) addWallSegment(cx - cellConst / 2, cz, wallThick, cellConst);
-      }
-    }
+    buildMazeWallsFromGrid(grid, cols, rows);
 
     // 2026/12/03 追加: 池と橋の下に水面を出す(見た目だけ)
     spawnWagashiPondWater(cols, rows);
 
-    scatterMazeDecorations(grid, cols, rows,
-      () => Math.random() < 0.7
-        ? ((typeof window.buildPineTreeProp === 'function') ? window.buildPineTreeProp(0x28481f, 0x3a2a1c) : new THREE.Group())
-        : ((typeof window.buildLeafyTreeProp === 'function') ? window.buildLeafyTreeProp(0x38621f, 0x4a3624) : new THREE.Group()),
-      { density: 0.4, excludeCells: [{ r: 0, c: 0 }, { r: bossCell.r, c: bossCell.c }, ...wagashiPondCells(cols, rows)] });
 
     const startX = cellToWorldX(0), startZ = cellToWorldZ(0);
     const player = window.player;
@@ -553,6 +535,7 @@ function setupStage2Floor2(): void {
     });
 
     const usedCells = new Set<string>([...wagashiBlocked, `0,0`, `${bossCell.r},${bossCell.c}`, `${deepCell.r},${deepCell.c}`]);
+    const chestUsed = new Set<string>([...wagashiBlocked, `0,0`, `${bossCell.r},${bossCell.c}`, `${deepCell.r},${deepCell.c}`]);
 
     // 2026/11/25 追加: 2階の「もち兵隊」は説明文だけで終わっていたため、
     // 入口から少し進んだ通路に実際のイベント敵として配置する。
@@ -568,6 +551,7 @@ function setupStage2Floor2(): void {
         const key = `${cell.r},${cell.c}`;
         if (usedCells.has(key)) return;
         usedCells.add(key);
+        ledger.claimFixed(cell.r, cell.c, 'guard-event');
         const gx = cellToWorldX(cell.c), gz = cellToWorldZ(cell.r);
         const guard = spawnEnemy(gx, gz, [6], {
           standGuard: true,
@@ -584,43 +568,50 @@ function setupStage2Floor2(): void {
         }
       });
       // 突進イベントの最中に通常敵が入口の茶室へ湧いて競合しないよう、茶室全体を配置除外にする
-      ['0,1', '0,2', '1,0', '1,1', '2,0'].forEach((key) => usedCells.add(key));
+      ['0,1', '0,2', '1,0', '1,1', '2,0'].forEach((key) => { usedCells.add(key); const [rr, cc] = key.split(',').map(Number); ledger.blockCell(rr!, cc!, 'reserved'); });
     }
 
-    let spawned = 0, guard = 0;
-    while (spawned < 10 && guard < 500) {
-      guard++;
-      const r = Math.floor(Math.random() * rows);
-      const c = Math.floor(Math.random() * cols);
-      const key = `${r},${c}`;
-      if (usedCells.has(key)) continue;
-      usedCells.add(key);
-      spawnEnemy(cellToWorldX(c), cellToWorldZ(r), [6, 7, 8]);
-      spawned++;
-    }
-
-    spawnBossGate(cellToWorldX(bossCell.c), cellToWorldZ(bossCell.r));
-    spawnChest(cellToWorldX(deepCell.c), cellToWorldZ(deepCell.r), false, 'stage2-f2-fixed-chest');
 
     // 2026/12/03 追加(df): 迷宮のトレーナーNPC(2階に1人)
     if (typeof spawnStageTrainers === 'function') {
       spawnStageTrainers(2, 2, grid, cols, rows, usedCells);
     }
 
-    const chestUsed = new Set<string>([...wagashiBlocked, `0,0`, `${bossCell.r},${bossCell.c}`, `${deepCell.r},${deepCell.c}`]);
+    spawnBossGate(cellToWorldX(bossCell.c), cellToWorldZ(bossCell.r));
+    spawnChest(cellToWorldX(deepCell.c), cellToWorldZ(deepCell.r), false, 'stage2-f2-fixed-chest');
+
+
     {
       let chestGuard = 0;
       while (chestGuard < 500) {
         chestGuard++;
-        const r = Math.floor(Math.random() * rows);
-        const c = Math.floor(Math.random() * cols);
-        const key = `${r},${c}`;
-        if (chestUsed.has(key)) continue;
-        chestUsed.add(key);
+        const spot = ledger.pick('chest', { bandMin: 0.25, minOffPath: 1, minSeparation: 2, minDistFromStart: 3 });
+        if (!spot) break;
+        const r = spot.r, c = spot.c;
+        chestUsed.add(`${r},${c}`);
+        usedCells.add(`${r},${c}`);
         spawnChest(cellToWorldX(c), cellToWorldZ(r), false, `stage2-f2-chest-${r}-${c}`);
         break;
       }
+
+    let spawned = 0, guard = 0;
+    while (spawned < 10 && guard < 500) {
+      guard++;
+      const spot = ledger.pick('enemy', { minSeparation: 2, minDistFromStart: 1 });
+      if (!spot) break;
+      const r = spot.r, c = spot.c;
+      usedCells.add(`${r},${c}`);
+      spawnEnemy(cellToWorldX(c), cellToWorldZ(r), [6, 7, 8]);
+      spawned++;
     }
+    }
+
+
+    scatterMazeDecorations(grid, cols, rows,
+      () => Math.random() < 0.7
+        ? ((typeof window.buildPineTreeProp === 'function') ? window.buildPineTreeProp(0x28481f, 0x3a2a1c) : new THREE.Group())
+        : ((typeof window.buildLeafyTreeProp === 'function') ? window.buildLeafyTreeProp(0x38621f, 0x4a3624) : new THREE.Group()),
+      { density: 0.4, excludeCells: [{ r: 0, c: 0 }, { r: bossCell.r, c: bossCell.c }, ...wagashiPondCells(cols, rows)] });
 
     const scene = window.scene;
     {
@@ -632,6 +623,7 @@ function setupStage2Floor2(): void {
         if (wagashiIsPondCell(r, c, cols, rows)) continue;
         // 2026/12/04 修正(全面点検): 歩けない密閉セルにも置かれて無駄になっていた(ステージ1の松明は cakeBlocked を除外済み)
         if (wagashiBlocked.has(`${r},${c}`)) continue;
+        if (!ledger.walkable(r, c) || ledger.isClaimed(r, c)) continue;
         if (typeof window.makeTree === 'function') {
           const tree = window.makeTree(
             cellToWorldX(c) + (Math.random() - 0.5) * 1.5,
@@ -640,6 +632,7 @@ function setupStage2Floor2(): void {
           if (scene) scene.add(tree);
           stageDecorations.push(tree);
         }
+        ledger.claim(r, c, 'decor');
         treePlaced++;
       }
     }
@@ -653,10 +646,12 @@ function setupStage2Floor2(): void {
         if (wagashiIsPondCell(r, c, cols, rows)) continue;
         // 2026/12/04 修正(全面点検): 歩けない密閉セルにも置かれて無駄になっていた(ステージ1の松明は cakeBlocked を除外済み)
         if (wagashiBlocked.has(`${r},${c}`)) continue;
+        if (!ledger.walkable(r, c) || ledger.isClaimed(r, c)) continue;
         spawnTorch(
           cellToWorldX(c) + (Math.random() - 0.5) * 1.6,
           cellToWorldZ(r) + (Math.random() - 0.5) * 1.6
         );
+        ledger.claim(r, c, 'decor');
         torchPlaced++;
       }
     }

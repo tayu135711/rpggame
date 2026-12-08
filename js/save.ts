@@ -412,7 +412,9 @@ function deserializeMonster(
           build: (typeof buildDrawnAllyModel === 'function')
             ? () => buildDrawnAllyModel(drawnVisual)
             : buildTrainerModel } satisfies FighterTypeRef
-    : ENEMY_TYPES.find(t => t.name === resolvedTypeName);
+    : ((typeof window !== 'undefined' && typeof (window as any).getCoopMiniType === 'function' && (window as any).getCoopMiniType(data.typeName))
+      ? (window as any).getCoopMiniType(data.typeName)
+      : ENEMY_TYPES.find(t => t.name === resolvedTypeName));
   if (!type) return null; // 未知の種族データは読み飛ばす(将来のバージョン差異対策)
 
   // 2026/12/03 修正(小バグS4): 数値項目が型チェックなしで復元されていた。

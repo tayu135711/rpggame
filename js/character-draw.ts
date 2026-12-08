@@ -1121,7 +1121,25 @@ function playAllyDrawBirthReveal(fighter: Fighter, onDone: () => void): void {
   }, 2000);
 }
 
-function finishCharacterDraw(): void {
+// 2026/12/08 追加(フェーズ5): お絵かき味方のAI説明。絵を見て名前・技名・性格を考える。
+// 強さは従来どおりルール計算。失敗・未設定・上限時はルール方式のまま進む。
+async function fetchDrawnAllyAiDescription(imageDataUrl: string): Promise<any | null> {
+  try {
+    const cs = (window as any).CloudSave;
+    if (!cs || !cs.isReady()) return null;
+    const base64 = imageDataUrl.split(',')[1] || '';
+    if (!base64 || base64.length > 300000) return null;
+    const request = cs.api('POST', '/api/v1/drawn-ally/describe', { imageBase64: base64 }, cs.deviceId());
+    const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), 6000));
+    const result: any = await Promise.race([request, timeout]);
+    if (!result || result.status !== 200) return null;
+    return result.body;
+  } catch (err) {
+    return null;
+  }
+}
+
+async function finishCharacterDraw(): Promise<void> {
   const modal = document.getElementById('ally-draw-modal');
   const canvas = document.getElementById('ally-draw-canvas') as HTMLCanvasElement | null;
   const nameInput = document.getElementById('ally-draw-name-input') as HTMLInputElement | null;
@@ -1202,14 +1220,30 @@ function finishCharacterDraw(): void {
   const mpMax = (typeof calcMaxMp === 'function') ? calcMaxMp(drawnLevel) : ((typeof SKILL_MP_MAX !== 'undefined') ? SKILL_MP_MAX : 30);
   const drawnSkill = buildDrawnAllySkill(dom.primary, dom.secondary, dom.primaryShare, coverage, aspect, allyDrawState.strokeCount);
 
+  // AI説明（名前が空欄ならAIの名前、技名・説明・性格はAIのものを優先）
+  let aiPersonality = '';
+  let finalName = name;
+  if (drawnImageDataUrl) {
+    if (typeof showToast === 'function') showToast('絵を見て考え中…');
+    const ai = await fetchDrawnAllyAiDescription(drawnImageDataUrl);
+    if (ai) {
+      if (!rawName && typeof ai.name === 'string' && ai.name.trim()) {
+        finalName = sanitizeAllyName(ai.name.trim()).slice(0, 10) || finalName;
+      }
+      if (typeof ai.skillName === 'string' && ai.skillName.trim()) drawnSkill.name = ai.skillName.trim().slice(0, 24);
+      if (typeof ai.skillDesc === 'string' && ai.skillDesc.trim()) drawnSkill.desc = ai.skillDesc.trim().slice(0, 80);
+      if (typeof ai.personality === 'string') aiPersonality = ai.personality.trim().slice(0, 60);
+    }
+  }
+
   const fighter: Fighter = {
-    name,
+    name: finalName,
     isTrainer: false,
     isDrawnAlly: true,
     color: primaryColorHex,
     element: dom.primary,
     typeRef: {
-      name,
+      name: finalName,
       color: primaryColorHex,
       element: dom.primary,
       build: () => buildDrawnAllyModel(visual),
@@ -1241,7 +1275,8 @@ function finishCharacterDraw(): void {
   playAllyDrawBirthReveal(fighter, () => {
     if (modal) modal.classList.remove('show');
     const outroLines = [
-      { name: 'タケオ', voice: 'takeo_019', text: `おお、「${name}」か。いいじゃねぇか、お前らしい一体だ。` },
+      { name: 'タケオ', voice: 'takeo_019', text: `おお、「${finalName}」か。いいじゃねぇか、お前らしい一体だ。` },
+      ...(aiPersonality ? [{ name: 'タケオ', text: `性格は「${aiPersonality}」って感じだな。` }] : []),
       { name: 'タケオ', voice: 'takeo_020', text: 'これでもう一人ぼっちじゃないぞ。しっかり連れて、冒険してこいよ。' },
     ];
     if (typeof showDialogue === 'function') {
@@ -1348,7 +1383,9 @@ function finishCharacterDraw(): void {
       if (typeof showToast === 'function') showToast('その名前は タケオたちと かぶっちゃうから、べつの名前にしてね');
       return;
     }
-    finishCharacterDraw();
+    if ((doneBtn as any).dataset.finishing === '1') return;
+    (doneBtn as any).dataset.finishing = '1';
+    void finishCharacterDraw().finally(() => { (doneBtn as any).dataset.finishing = ''; });
   });
 })();
 

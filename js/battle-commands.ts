@@ -2365,6 +2365,7 @@ function isLightReviveEligible(e: BattleEnemy): boolean {
   if ((e as any).isClone || (e as any).isSummoned) return false;
   if ((e as any).revivedByLight) return false;
   if ((e as any).isTrainerBattle || (e as any).isMukimukiChallenge) return false;
+  if ((e as any).isArenaBattle) return false;
   return true;
 }
 (window as any).isLightReviveEligible = isLightReviveEligible;
@@ -2399,6 +2400,7 @@ function maybeDropSignatureEquip(e: BattleEnemy): void {
   if (!e || !e.type) return;
   if (e.isBoss || e.isExBoss) return;
   if ((e as any).isTrainerBattle || (e as any).isMukimukiChallenge) return;
+  if ((e as any).isArenaBattle) return;
   if ((e as any).isSummoned || (e as any).isClone) return;
   if (typeof getSignatureEquipDefForSpecies !== 'function' || typeof grantSignatureEquip !== 'function') return;
   const def = getSignatureEquipDefForSpecies(e.type.name);
@@ -2524,6 +2526,8 @@ function handleEnemyDefeated(e: BattleEnemy): void {
   // 次ステージ解放をしない専用の勝利処理(仲間になるだけ)へ。
   if ((e as any).isMukimukiChallenge && typeof window.runMukimukiChallengeVictory === 'function') {
     window.runMukimukiChallengeVictory(false);
+  } else if ((e as any).isArenaBattle && typeof (window as any).onArenaBattleVictory === 'function') {
+    (window as any).onArenaBattleVictory(e);
   } else if ((e as any).isTrainerBattle && typeof window.runTrainerVictory === 'function') {
     window.runTrainerVictory(e);
   } else if (e.isExBoss && typeof window.runExBossVictorySequence === 'function') {

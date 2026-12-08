@@ -1028,6 +1028,8 @@ function updateIslandPlayer(dt: number) {
   updatePortProximity();
   // 2026/09/01 追加: デコレーションスポットへの接近判定(空きなら設置、設置済みなら片付け)
   if (typeof updateDecorationProximity === 'function') updateDecorationProximity(dt);
+  // 2026/12/08 追加(全図鑑達成報酬): 黄金の図鑑台を調べる判定
+  if (typeof (window as any).updateDexStandProximity === 'function') (window as any).updateDexStandProximity();
 
   followIslandCamera();
 }
@@ -1843,6 +1845,8 @@ function openIslandOverlay() {
   // 宝箱・店・合成・イベントのどの入手経路でも出るし、装備を持っている既存セーブでも出る。
   if (typeof window.maybeShowEquipGuide === 'function') window.maybeShowEquipGuide();
   if (typeof window.checkIslandMenuUnlockTutorials === 'function') window.checkIslandMenuUnlockTutorials();
+  // 2026/12/08 追加(全図鑑達成報酬): 全図鑑達成のお祝いシーン(達成後に島へ戻ったとき1回だけ)
+  if (typeof window.checkDexCompleteCelebration === 'function') window.checkDexCompleteCelebration();
   // 島に着いたタイミングでだけ、今日のログインボーナスを表示する。
   if (typeof window.checkLoginBonus === 'function') window.checkLoginBonus();
   // 2026/12/03 追加: 7日目のログインボーナスをすでに受け取り済みのセーブには、

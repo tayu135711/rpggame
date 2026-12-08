@@ -2142,6 +2142,8 @@ function runMukimukiChallengeVictory(captured: boolean): void {
       if (typeof window.markMonsterCaught === 'function') {
         const isFirstCatch = window.markMonsterCaught('ムキムキマン');
         if (isFirstCatch && typeof pendingDexNewRegistrations !== 'undefined') pendingDexNewRegistrations.push(type);
+        // 2026/12/08 追加(全図鑑達成報酬): 加入でも図鑑の判定をその場で走らせる
+        if (isFirstCatch && typeof window.checkDexMilestones === 'function') window.checkDexMilestones();
       }
       if (typeof window.saveGame === 'function') window.saveGame(false);
       log('ムキムキマン が なかまになった！');

@@ -426,10 +426,14 @@ async function warm() { for (let i = 0; i < 16; i++) { ev('updateVillageTown();'
     // ---- 会話中はキーを奪わない / 住人の顔アイコン / 表記 ----
     ev('openedChestIds.clear(); setupStage1();');
     ev('dialogueOpen = false; window.dialogueOpen = false;');
+    // ゲート前のチュートリアル会話(タケオの制止)がメインループ経由で数えられると、
+    // かんばん自体の反応と混ざるため、この確認ではチュートリアル完了状態にしておく
+    ev("openedChestIds.add('tutorial:village1:done'); window.keys['z'] = false;");
     ev('window.__sd = 0; showDialogue = function () { window.__sd++; };');
     const board = ev("vtTargets.find(t => t.label === 'かんばんを よむ')");
     stand(board.x, board.z);
     await warm();
+    ev('window.__sd = 0;'); // 抑制時間の経過待ち中に起きた無関係な会話呼び出しは数えない
     ev('dialogueOpen = true; window.dialogueOpen = true;');
     await press();
     check('会話が開いている間は、Zを押してもかんばんが反応しない', ev('window.__sd') === 0, ev('window.__sd'));

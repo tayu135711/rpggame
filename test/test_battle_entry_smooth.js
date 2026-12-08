@@ -95,7 +95,7 @@ if (pw) {
   check('戦闘配置と同じ enhanceCharacterModel を通す', pw.includes('enhanceCharacterModel(model, { outlineColor: job.outline, accentColor: job.accent })'));
   check('味方は getAllFighters から集める', pw.includes('getAllFighters'));
   check('進化した味方は evolvedBuild で先読みする', pw.includes('tr.evolvedBuild({ ally: true })'));
-  check('主人公は buildTrainerModel で先読みする', pw.includes('buildTrainerModel'));
+  check('主人公は buildHeroModel(形態の生成入口)で先読みする', pw.includes('buildHeroModel'));
   check('背景画像ステージはテクスチャを先読みする', pw.includes('loadBattleBgTexture(bgUrl)'));
   check('先読み全体が try/catch で守られている', pw.trimStart().startsWith('function prewarmBattleForStage(stageNo: number): void {\n  try {'));
 }

@@ -1686,6 +1686,31 @@ function checkIslandMenuUnlockTutorials(): void {
 }
 window.checkIslandMenuUnlockTutorials = checkIslandMenuUnlockTutorials;
 
+/**
+ * 2026/12/08 追加(全図鑑達成報酬): 全図鑑達成のお祝いシーンを、島へ戻って落ち着いたタイミングで1回だけ流す。
+ * 待機の作法は checkIslandMenuUnlockTutorials と同じ(会話・メニュー・導入演出と重ねない)。
+ */
+let dexCompleteCelebrationTimer: ReturnType<typeof setTimeout> | null = null;
+function checkDexCompleteCelebration(): void {
+  if (typeof storyFlags === 'undefined' || !storyFlags.dexCompleteCelebrationPending) return;
+  if (typeof showDialogueOnce !== 'function' || typeof STORY === 'undefined' || !(STORY as any).dexCompleteCelebration) return;
+  if (dexCompleteCelebrationTimer !== null) clearTimeout(dexCompleteCelebrationTimer);
+  const waitForQuiet = () => {
+    dexCompleteCelebrationTimer = null;
+    if (!islandOverlayOpen || window.dialogueOpen || (typeof openingCutscenePlaying !== 'undefined' && openingCutscenePlaying) ||
+        (typeof isIslandMenuOpen === 'function' && isIslandMenuOpen())) {
+      dexCompleteCelebrationTimer = setTimeout(waitForQuiet, 700);
+      return;
+    }
+    showDialogueOnce('seenDexCompleteCelebration', (STORY as any).dexCompleteCelebration, () => {
+      storyFlags.dexCompleteCelebrationPending = false;
+      if (typeof saveGame === 'function') saveGame(false);
+    });
+  };
+  dexCompleteCelebrationTimer = setTimeout(waitForQuiet, 900);
+}
+window.checkDexCompleteCelebration = checkDexCompleteCelebration;
+
 // 2026/12/07 修正(実機報告「初めて装備をするとBGMが変わる」): パーティ画面を開く前の
 // BGMを記録し、閉じるときにその曲へ戻す。従来は閉じるたびに場面判定で決め直していたため、
 // 村エリア(island.mp3)やボス戦など汎用BGMでない場所で開くと、閉じた瞬間に汎用BGMへ
@@ -1829,7 +1854,34 @@ function renderDexGrid() {
   // 戦闘で遭遇しないため discoveredMonsters に永遠に入らず、発見だけ満タンに届かなかった。
   // タケオは開始時からの仲間でセルも常時表示され、捕獲側でも +1 済みなので、発見側も同じく数える。
   const discoveredCount = discovered.size + (takeoProfile ? 1 : 0);
-  dexProgressEl.textContent = `発見 ${discoveredCount}/${totalDexCount} ・弁当につめた ${caughtCount}/${totalDexCount}`;
+  // 2026/12/08 修正(全図鑑達成報酬): 「弁当につめた」の分母は全種ではなく、つかまえられる種+味方2人。
+  // 菌王3形態などつかまえられない種まで分母に入れると、集め切っても満タンに見えなかった。
+  const capturableTotal = (typeof getDexCapturableTotal === 'function') ? getDexCapturableTotal() : ENEMY_TYPES.length;
+  const caughtTotal = capturableTotal + extraAllyCount;
+  dexProgressEl.textContent = `発見 ${discoveredCount}/${totalDexCount} ・弁当につめた ${caughtCount}/${caughtTotal}`;
+
+  // 2026/12/08 追加(全図鑑達成報酬): 次のごほうび案内と、達成時の金枠・称号・達成日
+  const bannerEl = document.getElementById('dex-reward-banner');
+  if (bannerEl) {
+    const caughtCapturable = (typeof getDexCaughtCapturableCount === 'function') ? getDexCaughtCapturableCount() : 0;
+    const complete = capturableTotal > 0 && caughtCapturable >= capturableTotal;
+    dexBoxEl.classList.toggle('dex-complete-frame', complete);
+    if (complete) {
+      const dateText = (typeof dexCompletedAt === 'string' && dexCompletedAt) ? ` 達成日 ${dexCompletedAt}` : '';
+      bannerEl.innerHTML = `<span class="dex-complete-banner">★ ずかんコンプリート！ 称号「図鑑マスター」 ★${dateText}<br>黄金の図鑑台を島に飾って調べると、BGMが聴けるよ</span>`;
+    } else {
+      const nextMilestone = (typeof DEX_MILESTONES !== 'undefined')
+        ? DEX_MILESTONES.find((m: any) => !(typeof dexClaimedMilestones !== 'undefined' && dexClaimedMilestones.has(m.count)))
+        : null;
+      if (nextMilestone) {
+        const remain = Math.max(0, nextMilestone.count - caught.size);
+        bannerEl.innerHTML = `<span class="dex-next-reward">つぎのごほうび：あと ${remain}種で「${nextMilestone.label}」</span>`;
+      } else {
+        const remain = Math.max(0, capturableTotal - caughtCapturable);
+        bannerEl.innerHTML = `<span class="dex-next-reward">あと ${remain}種で ずかんコンプリート！ 記念の黄金の図鑑台がもらえるよ</span>`;
+      }
+    }
+  }
 
   if (dexFilterBarEl) {
     const stageOptions = Array.from(new Set(ENEMY_TYPES.map((_: any, idx: number) => typeof getMonsterHomeStage === 'function' ? getMonsterHomeStage(idx) : null).filter(Boolean)))

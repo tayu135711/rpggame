@@ -36,6 +36,9 @@ window.scene = scene;
 /** フィールドカメラの基準FOV(横画面ではこの値のまま。縦画面の補正は gfxPortraitFov) */
 const FIELD_CAMERA_BASE_FOV = 45;
 const camera = new THREE.PerspectiveCamera(FIELD_CAMERA_BASE_FOV, window.innerWidth / window.innerHeight, 0.1, 200);
+// 2026/12/08 修正(夜間監査): フィールドの雨(weather-time.ts の getRainCamera)が
+// window.camera を読むため、scene と同じく明示的に公開する(未公開だと雨が追従しない)
+(window as any).camera = camera;
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 // 2026/12/03 追加: WebGLコンテキストロスト対策。スマホで失われると描画が止まって白い画面に

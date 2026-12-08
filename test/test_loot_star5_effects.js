@@ -360,6 +360,7 @@ console.log('\n[star5-effects] 入手経路 (全ての星5・効果品が入手�
     ENEMY_TYPES: fakeTypes,
     currentStageNo: 10,
     playerEquipInventory: [],
+    ownsEquipNamed: () => false,
     getSkillChangeEquipDef: getSkillChangeEquipDefStub,
     getEffectEquipDef: getEffectEquipDefStub,
   });
@@ -376,6 +377,7 @@ console.log('\n[star5-effects] 入手経路 (全ての星5・効果品が入手�
     ENEMY_TYPES: fakeTypes,
     currentStageNo: 10,
     playerEquipInventory: [{ effectEquipKey: 'cheerMantle' }],
+    ownsEquipNamed: (name) => name === 'はげましのマント',
     getSkillChangeEquipDef: getSkillChangeEquipDefStub,
     getEffectEquipDef: getEffectEquipDefStub,
   });

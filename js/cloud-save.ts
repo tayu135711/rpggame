@@ -300,8 +300,16 @@ function cloudShowConflictDialog(): void {
     noLabel: 'この端末で上書き',
     onYes: () => {
       void cloudAdoptCloudSave().then((ok) => {
-        if (ok) showToast('クラウドのセーブを 読み込みました。再読み込みします…');
-        window.setTimeout(() => window.location.reload(), 800);
+        // 2026/12/08 修正(夜間監査): 取り込み失敗時もリロードして成功したように見えていた。
+        // 失敗時はリロードせず、競合状態を保持して再試行できるようにする。
+        if (ok) {
+          showToast('クラウドのセーブを 読み込みました。再読み込みします…');
+          window.setTimeout(() => window.location.reload(), 800);
+        } else {
+          cloudConflictPending = true;
+          cloudSetStatus('conflict');
+          showToast('クラウドのセーブを 読み込めませんでした。通信を確認して、もう一度お試しください');
+        }
       });
     },
     onNo: () => {
@@ -363,9 +371,14 @@ async function cloudConfirmPending(): Promise<boolean> {
       cloudState.transferred = false;
       cloudSaveState(cloudState);
       if (pending.operation === 'redeem') {
-        await cloudAdoptCloudSave();
-        showToast('引き継ぎが 完了しました！');
-        cloudPromptIssueCode('引き継ぎが終わりました。新しい引き継ぎコードを発行しますか？');
+        // 2026/12/08 修正(夜間監査): 取り込み失敗時も「完了」と表示していたため成否で分ける
+        const adopted = await cloudAdoptCloudSave();
+        if (adopted) {
+          showToast('引き継ぎが 完了しました！');
+          cloudPromptIssueCode('引き継ぎが終わりました。新しい引き継ぎコードを発行しますか？');
+        } else {
+          showToast('引き継ぎは完了しましたが、セーブの読み込みに失敗しました。通信を確認して、もう一度お試しください');
+        }
       } else {
         // confirmで送ったローカルセーブがそのまま現在のセーブになっている。
         // サーバー側のrevisionを読み直してから同期状態を合わせる
@@ -588,6 +601,18 @@ async function cloudInit(): Promise<void> {
   } else {
     cloudSetStatus('local');
   }
+}
+
+// プレイ計測の集計イベント（個人は特定しない。失敗してもゲームに影響させない）
+const cloudTelemetryLastSent: Record<string, number> = {};
+function cloudTelemetry(stage: number, event: string): void {
+  if (!cloudState.deviceId || cloudState.transferred) return;
+  const key = stage + ':' + event;
+  const now = Date.now();
+  if (cloudTelemetryLastSent[key] && now - cloudTelemetryLastSent[key] < 2000) return;
+  cloudTelemetryLastSent[key] = now;
+  cloudApi('POST', '/api/v1/telemetry/stage', { stage, event }, cloudState.deviceId)
+    .catch(() => { /* 計測の失敗は無視する */ });
 }
 
 async function cloudHeartbeat(): Promise<void> {
@@ -986,6 +1011,7 @@ window.CloudSave = {
   wireSettings: cloudWireSettingsButtons,
   showMaintenance: cloudShowMaintenance,
   heartbeat: cloudHeartbeat,
+  telemetry: cloudTelemetry,
   renderSettings: cloudRenderSettings,
   // 2026/12/08 追加(フェーズ5): オンライン機能(アリーナ・協力・お知らせ等)から使う
   api: cloudApi,

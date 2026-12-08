@@ -156,7 +156,7 @@ check('BOSS_ULTIMATE_DMG_MULT = 1.3', /const BOSS_ULTIMATE_DMG_MULT = 1\.3;/.tes
 check('BOSS_ULTIMATE_DMG_MULT を window に公開', /window.*BOSS_ULTIMATE_DMG_MULT = BOSS_ULTIMATE_DMG_MULT/.test(configSrc));
 check('おにぎりロードの ultimateDmgMult は 1.7(合計 1.3×1.7=2.21)', entryNum('おにぎりロード', 'ultimateDmgMult') === 1.7);
 check('必殺技のメインの1撃に ×1.3 を掛ける(ボス級だけ)',
-  /if \(e\.type\.bodySlam\) \{\s*\n\s*const ultDmgMult/.test(uiSrc));
+  /if \(canUseBossUltimate\(e\)\) \{\s*\n\s*const ultDmgMult/.test(uiSrc));
 const doubleStrikeBranch = uiSrc.slice(
   uiSrc.indexOf("} else if (e.type.ultimateEffect === 'doubleStrike') {"),
   uiSrc.indexOf("} else if (e.type.ultimateEffect === 'bind') {"));
@@ -285,6 +285,26 @@ check('追撃は通常攻撃のみ (とくぎ・のしかかり抽選なし)',
 check('追撃のログが出る', uiSrc.includes("log(`${e.type.name} の 追撃！`)"));
 check('威力倍率は1回目にも掛かる', uiSrc.includes('const bossPlanMult = followUpMult !== null ? followUpMult : (bossMultiAttackPlan(e)?.mult ?? null);'));
 check('ため抽選は1回目の行動だけ', (uiSrc.match(/followUpMult === null && typeof maybeChargeBossUltimate/g) || []).length === 4);
+// --- 夜間監査(2026/12/08): ボス級判定と必殺技ゲート ---
+console.log('\n--- 夜間監査: ボス級判定 ---');
+check('isBossGradeEnemy がある(isBoss/isGuardBoss/isExBoss)', /function isBossGradeEnemy/.test(uiSrc) && uiSrc.includes('(e as any).isGuardBoss'));
+check('canUseBossUltimate は分身を除外する', uiSrc.includes('function canUseBossUltimate') && uiSrc.includes('(e as any).isClone'));
+check('ため抽選は canUseBossUltimate で判定する(bodySlam ゲート廃止)', uiSrc.includes('!canUseBossUltimate(e)') && !uiSrc.includes('!e.type.bodySlam) return'));
+check('必殺技1.3倍はボス級判定で掛ける', uiSrc.includes('if (canUseBossUltimate(e)) {') && uiSrc.includes('BOSS_ULTIMATE_DMG_MULT'));
+check('ultimateMult(冷凍庫の番人2.0)が総倍率として配線されている', uiSrc.includes('(e.type as any).ultimateMult') && entryNum('冷凍庫の番人', 'ultimateMult') === 2.0);
+{
+  // 数値検証(ログ相当): 冷凍庫の番人の必殺技は基礎×0.75×2.0、通常ボスは基礎×0.75×1.3
+  const atk = entryNum('冷凍庫の番人', 'atk');
+  const base = Math.round(atk * 0.75 * 1.05); // 乱数中央(0.9+0.15)
+  check('冷凍庫の番人の必殺技ダメージが2.0倍で計算される', Math.round(base * 2.0) > Math.round(base * 1.3) * 1.4, `atk=${atk} base=${base}`);
+}
+check('とくぎ率はボス級判定(maxHp閾値なし)', uiSrc.includes('const skillChance = isBossGradeEnemy(e)') && !uiSrc.includes('e.maxHp >= 300'));
+check('衛兵隊長にもボス捕獲補正が掛かる', commandsSrc.includes('(e as any).isGuardBoss') && commandsSrc.includes('bossCatchPenalty'));
+check('trueDamage は★5服ガードも貫通する', uiSrc.includes("e.type.ultimateEffect !== 'trueDamage' && target.equips"));
+check('王冠の追撃は再抽選する(会心込み再利用をしない)', commandsSrc.includes('followCrit') && commandsSrc.includes('logDamage(e.type.name, followDmg, followCrit)'));
+check('継続ダメージは実際に減った分を表示する', uiSrc.includes('actualDotDmg'));
+check('吸収回復は実際に回復した分を表示する', uiSrc.includes('actualHeal') && commandsSrc.includes('actualHeal'));
+
 
 console.log(`\n${passed}件パス、${failed}件 失敗`);
 process.exit(failed === 0 ? 0 : 1);

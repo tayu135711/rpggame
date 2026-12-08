@@ -41,7 +41,7 @@
     <div class="orientation-hint-phone" aria-hidden="true"><span></span></div>
     <div class="orientation-hint-logo" aria-hidden="true">くうたび</div>
     <strong id="orientation-hint-title">横画面で遊んでね</strong>
-    <span id="orientation-hint-desc">スマホを横向きに回してください。<br>横にすると、続きからそのまま遊べます。</span>
+    <span id="orientation-hint-desc" style="text-wrap:balance">スマホを横向きに回してください。<br>横にすると、続きからそのまま遊べます。</span>
   </div>
 </div>
 <div id="app-update-hint" role="status" aria-live="polite">
@@ -659,6 +659,7 @@
   <div id="stage7-heat-gauge" style="display:none;"></div>
   <div id="stage6-tide-badge" style="display:none;"></div>
   <div id="decoration-talk-hint" style="display:none;">Z / Enter / Space で かざる</div>
+  <div id="dexstand-talk-hint" style="display:none;">Z / Enter / Space で しらべる</div>
 
   <!-- 通貨表示 -->
   <div id="island-currency">
@@ -1064,6 +1065,7 @@
       <span>モンスターずかん</span>
       <span id="dex-progress-count">0/0 はっけん</span>
     </div>
+    <div id="dex-reward-banner"></div>
     <div id="dex-filter-bar"></div>
     <div id="dex-grid"></div>
     <button class="btn" id="btn-dex-close">とじる</button>
@@ -1071,6 +1073,23 @@
   <div id="dex-detail-box" class="modal-box tag-panel" style="display:none;">
     <div id="dex-detail-content"></div>
     <button class="btn" id="btn-dex-detail-back">← いちらんに もどる</button>
+  </div>
+</div>
+
+<!-- ========================================================
+     黄金の図鑑台 (2026/12/08 追加・全図鑑達成報酬)
+     島に飾った図鑑台を調べると開く。達成日とBGMジュークボックス。
+======================================================== -->
+<div id="dexstand-modal" class="modal-overlay">
+  <div id="dexstand-box" class="modal-box tag-panel">
+    <div class="modal-title display">📖 黄金の図鑑台</div>
+    <div id="dexstand-complete-info"></div>
+    <div class="dexstand-section-title">♪ BGMジュークボックス</div>
+    <div id="dexstand-track-list"></div>
+    <div class="dexstand-actions">
+      <button class="btn" id="btn-dexstand-stop" type="button">島の曲に戻す</button>
+      <button class="btn" id="btn-dexstand-close" type="button">とじる</button>
+    </div>
   </div>
 </div>
 

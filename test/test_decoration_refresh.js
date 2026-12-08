@@ -79,12 +79,13 @@ const tiers = evalArray(config, 'GOLDEN_CHEST_RARITY_TIERS');
 const harvestTrades = evalArray(eventStage, 'HARVEST_TRADES');
 
 console.log('\n[decoration-refresh] 家具の種類');
-check('家具が18種類ある(7種→17種→18種。トロフィー含む)', defs.length === 18, `defs.length=${defs.length}`);
+check('家具が19種類ある(7種→17種→18種→19種。トロフィー・黄金の図鑑台含む)', defs.length === 19, `defs.length=${defs.length}`);
+check('黄金の図鑑台の入手先は全図鑑達成(dex)だけ(2026/12/08 全図鑑達成報酬)', defs.find(d => d.key === 'dexstand')?.source === 'dex');
 check('トロフィーの入手先は宝箱(chest)(2026/12/06 ボスラッシュ撤廃で付け替え)', defs.find(d => d.key === 'trophy')?.source === 'chest');
 check('全ての家具にアイコン・価格・テーマ・入手ルート・starterがある',
   defs.every(d => typeof d.key === 'string' && typeof d.label === 'string' && typeof d.icon === 'string'
     && typeof d.price === 'number' && typeof d.theme === 'string'
-    && ['shop', 'chest', 'diamond'].includes(d.source)
+    && ['shop', 'chest', 'diamond', 'dex'].includes(d.source)
     && typeof d.starter === 'boolean' && typeof d.build === 'function'));
 const starterKeys = defs.filter(d => d.starter).map(d => d.key).sort();
 check('最初の7種だけがフェーズ報酬(starter)対象', JSON.stringify(starterKeys) === JSON.stringify(['bench', 'cottage', 'cratebuoy', 'flowerbed', 'lamppost', 'lantern', 'parasol']), `starter=${starterKeys.join(',')}`);
@@ -107,7 +108,7 @@ check('全ての家具に障害物半径がある',
     const radiiMatch = deco.match(/const DECORATION_OBSTACLE_RADII[^;]*;/s);
     return radiiMatch && defs.every(d => new RegExp(`${d.key}: [\\d.]+`).test(radiiMatch[0]));
   })());
-check('decorationInventory の初期値に18種ぜんぶのキーがある',
+check('decorationInventory の初期値に19種ぜんぶのキーがある',
   defs.every(d => new RegExp(`${d.key}: 0`).test(deco)));
 
 // build() がスタブ環境で呼べる(ビルダー名の間違い・引数の間違いが無い)
@@ -118,7 +119,7 @@ console.log('\n[decoration-refresh] 新家具のモデル生成');
   ['buildBench', 'buildFlowerBed', 'buildStoneLantern', 'buildDecoCottage', 'buildLamppost',
     'buildParasolTable', 'buildCrateBuoyStack', 'buildPalmTree', 'buildRockClusterProp',
     'buildBerryBushProp', 'buildFallenLogProp', 'buildSignboard', 'buildDryingNet',
-    'buildCupcakeProp', 'buildCandyCaneProp', 'buildGlowMushroomClusterProp', 'buildWillOWispProp', 'buildTrophyProp']
+    'buildCupcakeProp', 'buildCandyCaneProp', 'buildGlowMushroomClusterProp', 'buildWillOWispProp', 'buildTrophyProp', 'buildDexStand']
     .forEach(name => { builders[name] = (...args) => fakeMesh(); });
   class FakeGroup {
     constructor() { this.children = []; this.position = { set() {}, x: 0, y: 0, z: 0 }; this.rotation = {}; }
@@ -135,7 +136,7 @@ console.log('\n[decoration-refresh] 新家具のモデル生成');
       builtOk = false; builtDetail = `${d.key}: ${e.message}`;
     }
   });
-  check('18種ぜんぶの build() がエラーなくモデルを返す', builtOk, builtDetail);
+  check('19種ぜんぶの build() がエラーなくモデルを返す', builtOk, builtDetail);
 }
 
 console.log('\n[decoration-refresh] じゆう配置の上限');
@@ -180,7 +181,7 @@ check('ピッカーのフッターに「どうぐやで買う」(お店への導
   && deco.includes("typeof openItemShop === 'function') openItemShop()"));
 
 console.log('\n[decoration-refresh] 家具は金の宝箱から出る(2026/12/06 宝箱レア度)');
-check('金の宝箱の家具抽選がある(grantChestFurniture 経由・全18種から未所持優先)',
+check('金の宝箱の家具抽選がある(grantChestFurniture 経由・図鑑台を除く18種から未所持優先)',
   maze.includes('grantChestFurniture()') && deco.includes('function rollChestFurnitureKey()')
   && deco.includes('getDecorationOwnedCount(d.key) === 0')
   && config.includes('furniture: 55'));
@@ -244,7 +245,7 @@ check('実り交換に家具が2品ある(干し網・看板)',
 check('フェーズB/C到達報酬は最初の7種だけ(新家具まで配らない)',
   deco.includes('const starterDefs = DECORATION_ITEM_DEFS.filter(def => def.starter)'));
 check('全種類コンプリートのトーストが種類数を動的に出す(7固定でない)',
-  deco.includes('かざりもの ${DECORATION_ITEM_DEFS.length}しゅるい ぜんぶ あつめた'));
+  deco.includes('かざりもの ${collectibleDefs.length}しゅるい ぜんぶ あつめた'));
 
 console.log('\n[decoration-refresh] 可動物の位置セーブ');
 check('セーブの型に islandMovableDecorations(任意項目)がある',

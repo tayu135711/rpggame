@@ -603,6 +603,19 @@
         <input type="file" id="input-import-save" accept=".json,application/json" style="display:none;">
       </div>
     </section>
+    <section class="settings-section" id="cloud-settings-section" aria-label="クラウドセーブ">
+      <h3 class="settings-heading">クラウドセーブ</h3>
+      <p id="cloud-settings-status" style="font-size:12px;color:#aaa;margin:0 0 6px;">クラウドセーブ：未設定</p>
+      <p id="cloud-display-name" style="font-size:12px;color:#aaa;margin:0 0 10px;"></p>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;">
+        <button class="btn" id="btn-cloud-sync-now" type="button" style="flex:1;min-width:140px;background:#2b6cb0;">☁️ 今すぐ同期</button>
+        <button class="btn" id="btn-cloud-issue-code" type="button" style="flex:1;min-width:140px;background:#2f855a;">🔑 引き継ぎコード発行</button>
+        <button class="btn" id="btn-cloud-redeem" type="button" style="flex:1;min-width:140px;background:#b7791f;">📥 コードで復旧</button>
+        <button class="btn" id="btn-cloud-display-name" type="button" style="flex:1;min-width:140px;background:#4a5568;">✏️ 表示名</button>
+      </div>
+      <p style="font-size:12px;color:#888;margin:10px 0 0;line-height:1.6;">クラウドセーブでは、セーブデータと表示名、操作の記録（時刻と、IPアドレスを変換した値）をサーバーに保存します。メールアドレスは使いません。引き継ぎコードをなくすと復旧できません。エラーが起きたときは、エラーの内容だけが自動で送られます（セーブの中身は送られません）。</p>
+      <button class="btn" id="btn-cloud-delete" type="button" style="margin-top:10px;background:#9b2c2c;">クラウドのデータを削除</button>
+    </section>
     <button class="btn audio-settings-close" id="btn-audio-settings-close" type="button">とじる</button>
   </div>
 </div>
@@ -1806,6 +1819,7 @@
 <script src="js/island-todo.ts"></script>
 <script src="js/island-help.ts"></script>
 <script src="js/save.ts"></script>
+<script src="js/cloud-save.ts"></script>
 <script src="js/login-bonus.ts"></script>
 <script src="js/main.ts"></script>
 <script src="js/models-stage1.ts"></script>

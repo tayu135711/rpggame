@@ -1747,6 +1747,11 @@ document.querySelectorAll<HTMLButtonElement>('#title-menu .title-btn').forEach(b
 function openTitleMenu() {
   if (!titleScreenOpen || titleMenuOpen) return;
   titleMenuOpen = true;
+  // 2026/12/08 追加(フェーズ3): タイトルメニューを開いた時点でクラウドセーブを初期化する
+  try {
+    const cs = (window as any).CloudSave;
+    if (cs) { cs.wireSettings(); void cs.init(); }
+  } catch (err) { /* noop */ }
   titleScreenEl?.classList.add('title-menu-open');
   document.querySelectorAll<HTMLButtonElement>('#title-menu .title-btn').forEach(b => { b.tabIndex = 0; });
   if (typeof SFX !== 'undefined' && typeof SFX.menu === 'function') SFX.menu();

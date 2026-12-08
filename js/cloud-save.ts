@@ -1,0 +1,843 @@
+/* =========================================================
+   cloud-save.ts — クラウドセーブ（フェーズ3）
+   ローカルセーブ(localStorage)が正。クラウドは同期先。
+   通信に失敗してもゲームは止めない（ローカルで遊び続けられる）。
+========================================================= */
+
+interface CloudPending {
+  deviceId: string;
+  operation: string; // bootstrap | redeem | rotate
+  idempotencyKey: string | null;
+}
+
+interface CloudState {
+  deviceId: string | null;
+  playerId: string | null;
+  lastRevision: number;
+  lastSyncAt: number;
+  dirty: boolean;
+  pending: CloudPending | null;
+  transferred: boolean;
+  codePromptedFirstSave: boolean;
+  codePromptedProgress: boolean;
+  setupDismissedAt: number;
+}
+
+const CLOUD_STATE_KEY = 'kuutabi_cloud_v1';
+const CLOUD_CLIENT_VERSION = '1.0.0';
+
+function cloudApiBase(): string {
+  const configured = (window as any).PVP_WS_BASE_URL;
+  if (typeof configured === 'string' && configured.trim()) {
+    return configured.trim().replace(/\/+$/, '').replace(/^wss:/, 'https:').replace(/^ws:/, 'http:');
+  }
+  return 'https://kuutabi-backend.onrender.com';
+}
+
+function cloudLoadState(): CloudState {
+  const fallback: CloudState = {
+    deviceId: null, playerId: null, lastRevision: 0, lastSyncAt: 0,
+    dirty: false, pending: null, transferred: false,
+    codePromptedFirstSave: false, codePromptedProgress: false, setupDismissedAt: 0,
+  };
+  try {
+    const raw = localStorage.getItem(CLOUD_STATE_KEY);
+    if (!raw) return fallback;
+    return { ...fallback, ...JSON.parse(raw) };
+  } catch (err) {
+    return fallback;
+  }
+}
+
+function cloudSaveState(state: CloudState): void {
+  try { localStorage.setItem(CLOUD_STATE_KEY, JSON.stringify(state)); } catch (err) { /* noop */ }
+}
+
+let cloudState: CloudState = cloudLoadState();
+let cloudStatus: string = 'local'; // local | syncing | synced | offline | stopped | transferred | conflict
+let cloudSyncInFlight = false;
+let cloudSyncTimer: number | null = null;
+let cloudLatestSaveData: string | null = null;
+let cloudRetryAt = 0;
+let cloudStarted = false;
+let cloudConflictPending = false;
+let cloudLastSyncedSaveData: string | null = null;
+
+function cloudSetStatus(status: string): void {
+  cloudStatus = status;
+  cloudRenderSettings();
+  const el = document.getElementById('cloud-title-status');
+  if (el) el.textContent = cloudStatusText();
+}
+
+function cloudStatusText(): string {
+  switch (cloudStatus) {
+    case 'syncing': return 'クラウドセーブ：同期中…';
+    case 'synced': return 'クラウドセーブ：同期済み';
+    case 'offline': return 'クラウドセーブ：未同期（あとで送ります）';
+    case 'stopped': return 'クラウドセーブ：停止中（この端末に保存中）';
+    case 'transferred': return 'クラウドセーブ：別の端末へ引き継ぎ済み';
+    case 'conflict': return 'クラウドセーブ：確認が必要です';
+    default: return cloudState.deviceId ? 'クラウドセーブ：未同期' : 'クラウドセーブ：未設定';
+  }
+}
+
+function cloudUuid(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  bytes[6] = (bytes[6]! & 0x0f) | 0x40;
+  bytes[8] = (bytes[8]! & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+interface CloudApiResult {
+  status: number;
+  body: any;
+}
+
+async function cloudApi(method: string, path: string, body?: any, token?: string | null): Promise<CloudApiResult> {
+  const headers: Record<string, string> = {};
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  if (token) headers['Authorization'] = `Bearer ${token}`;
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = controller ? window.setTimeout(() => controller.abort(), 30000) : null;
+  try {
+    const res = await fetch(`${cloudApiBase()}${path}`, {
+      method,
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: controller ? controller.signal : undefined,
+    });
+    let parsed: any = null;
+    try { parsed = await res.json(); } catch (err) { parsed = null; }
+    return { status: res.status, body: parsed };
+  } finally {
+    if (timer !== null) window.clearTimeout(timer);
+  }
+}
+
+function cloudErrorCode(result: CloudApiResult): string {
+  return result.body && typeof result.body.errorCode === 'string' ? result.body.errorCode : '';
+}
+
+function cloudLocalSaveData(): string | null {
+  try { return localStorage.getItem(SAVE_KEY); } catch (err) { return null; }
+}
+
+function cloudSaveSchemaVersion(saveData: string | null): number {
+  if (!saveData) return 3;
+  try {
+    const parsed = JSON.parse(saveData);
+    return typeof parsed.version === 'number' ? parsed.version : 3;
+  } catch (err) {
+    return 3;
+  }
+}
+
+/** ローカルセーブが書かれた直後に save.ts から呼ばれる。 */
+function cloudOnLocalSave(saveData: string): void {
+  cloudLatestSaveData = saveData;
+  if (!cloudState.deviceId || cloudState.transferred) return;
+  cloudState.dirty = true;
+  cloudSaveState(cloudState);
+  cloudScheduleSync(1500);
+}
+
+function cloudScheduleSync(delayMs: number): void {
+  if (cloudSyncTimer !== null) window.clearTimeout(cloudSyncTimer);
+  cloudSyncTimer = window.setTimeout(() => {
+    cloudSyncTimer = null;
+    void cloudSyncNow();
+  }, delayMs);
+}
+
+async function cloudSyncNow(force = false): Promise<void> {
+  if (cloudSyncInFlight) return;
+  if (!cloudState.deviceId || cloudState.transferred) return;
+  if (cloudConflictPending) return;
+  if (!force && Date.now() < cloudRetryAt) return;
+  const saveData = cloudLatestSaveData || cloudLocalSaveData();
+  if (!saveData) return;
+  if (saveData === cloudLastSyncedSaveData) {
+    if (cloudState.dirty) { cloudState.dirty = false; cloudSaveState(cloudState); }
+    cloudSetStatus('synced');
+    return;
+  }
+  cloudSyncInFlight = true;
+  cloudSetStatus('syncing');
+  const idempotencyKey = cloudUuid();
+  try {
+    const result = await cloudApi('PUT', '/api/v1/saves/me', {
+      saveData,
+      baseRevision: cloudState.lastRevision,
+      saveSchemaVersion: cloudSaveSchemaVersion(saveData),
+      clientVersion: CLOUD_CLIENT_VERSION,
+      idempotencyKey,
+    }, cloudState.deviceId);
+    if (result.status === 200) {
+      cloudLastSyncedSaveData = saveData;
+      cloudState.lastRevision = Number(result.body.revision) || cloudState.lastRevision;
+      cloudState.lastSyncAt = Date.now();
+      cloudState.dirty = cloudLatestSaveData !== saveData;
+      cloudSaveState(cloudState);
+      cloudSetStatus('synced');
+      cloudMaybePromptCodeAfterFirstSave();
+      cloudMaybePromptCodeAfterProgress(saveData);
+      if (cloudState.dirty) cloudScheduleSync(500);
+      return;
+    }
+    const code = cloudErrorCode(result);
+    if (result.status === 409 && code === 'revision_conflict') {
+      cloudConflictPending = true;
+      if (cloudSyncTimer !== null) { window.clearTimeout(cloudSyncTimer); cloudSyncTimer = null; }
+      cloudSetStatus('conflict');
+      cloudShowConflictDialog();
+      return;
+    }
+    if (result.status === 401 && (code === 'device_transferred' || code === 'device_revoked')) {
+      cloudState.transferred = true;
+      cloudSaveState(cloudState);
+      cloudSetStatus('transferred');
+      cloudShowTransferredDialog();
+      return;
+    }
+    if (result.status === 503 && code === 'cloud_disabled') {
+      cloudRetryAt = Date.now() + 60_000;
+      cloudSetStatus('stopped');
+      return;
+    }
+    // 429 / その他 / 通信系は後で再送する
+    cloudRetryAt = Date.now() + 30_000;
+    cloudSetStatus('offline');
+  } catch (err) {
+    cloudRetryAt = Date.now() + 30_000;
+    cloudSetStatus('offline');
+  } finally {
+    cloudSyncInFlight = false;
+  }
+}
+
+/** クラウドのセーブをローカルへ取り込む。 */
+async function cloudAdoptCloudSave(): Promise<boolean> {
+  if (!cloudState.deviceId) return false;
+  try {
+    const result = await cloudApi('GET', '/api/v1/saves/me', undefined, cloudState.deviceId);
+    if (result.status === 404) {
+      cloudState.lastRevision = 0;
+      cloudSaveState(cloudState);
+      await cloudSyncNow(true);
+      return true;
+    }
+    if (result.status !== 200) return false;
+    const saveData = result.body.saveData as string;
+    if (typeof saveData !== 'string' || !isValidSaveData(JSON.parse(saveData))) return false;
+    const previous = cloudLocalSaveData();
+    if (previous) {
+      try { localStorage.setItem(`${SAVE_KEY}_backup`, previous); } catch (err) { /* noop */ }
+    }
+    localStorage.setItem(SAVE_KEY, saveData);
+    localStorage.setItem(`${SAVE_KEY}_savedAt`, String(Date.now()));
+    cloudState.lastRevision = Number(result.body.revision) || 0;
+    cloudState.lastSyncAt = Date.now();
+    cloudState.dirty = false;
+    cloudConflictPending = false;
+    cloudLastSyncedSaveData = saveData;
+    cloudLatestSaveData = saveData;
+    cloudSaveState(cloudState);
+    cloudSetStatus('synced');
+    return true;
+  } catch (err) {
+    return false;
+  }
+}
+
+function cloudShowConflictDialog(): void {
+  if (typeof openConfirmDialog !== 'function') return;
+  openConfirmDialog({
+    id: 'cloud-save-conflict',
+    message: 'クラウドのセーブが 別の端末で 更新されています。\nクラウドのセーブを この端末に 読み込みますか？\n（いいえを選ぶと、この端末のセーブで 上書きします）',
+    yesLabel: 'クラウドを読む',
+    noLabel: 'この端末で上書き',
+    onYes: () => {
+      void cloudAdoptCloudSave().then((ok) => {
+        if (ok) showToast('クラウドのセーブを 読み込みました。再読み込みします…');
+        window.setTimeout(() => window.location.reload(), 800);
+      });
+    },
+    onNo: () => {
+      void cloudForceOverwrite();
+    },
+  });
+}
+
+async function cloudForceOverwrite(): Promise<void> {
+  if (!cloudState.deviceId) return;
+  cloudConflictPending = false;
+  try {
+    const current = await cloudApi('GET', '/api/v1/saves/me', undefined, cloudState.deviceId);
+    cloudState.lastRevision = current.status === 200 ? Number(current.body.revision) || 0 : 0;
+    cloudSaveState(cloudState);
+    await cloudSyncNow(true);
+  } catch (err) {
+    cloudSetStatus('offline');
+  }
+}
+
+function cloudShowTransferredDialog(): void {
+  if (typeof openConfirmDialog !== 'function') return;
+  openConfirmDialog({
+    id: 'cloud-save-transferred',
+    message: 'この端末のクラウドセーブは 別の端末へ 引き継がれました。\nこの端末のセーブは そのまま遊べます。\n引き継ぎコードで この端末に 戻しますか？',
+    yesLabel: 'コードで戻す',
+    noLabel: 'このまま遊ぶ',
+    onYes: () => cloudOpenRedeemDialog(),
+    onNo: () => { /* ローカルのまま */ },
+  });
+}
+
+async function cloudConfirmPending(): Promise<boolean> {
+  const pending = cloudState.pending;
+  if (!pending) return false;
+  const localSave = pending.operation === 'redeem' ? null : cloudLocalSaveData();
+  try {
+    const result = await cloudApi('POST', '/api/v1/devices/confirm', {
+      localSaveData: localSave,
+      saveSchemaVersion: cloudSaveSchemaVersion(localSave),
+      clientVersion: CLOUD_CLIENT_VERSION,
+    }, pending.deviceId);
+    if (result.status === 200) {
+      cloudState.deviceId = pending.deviceId;
+      cloudState.playerId = result.body.playerId || cloudState.playerId;
+      cloudState.pending = null;
+      cloudState.transferred = false;
+      cloudSaveState(cloudState);
+      if (pending.operation === 'redeem') {
+        await cloudAdoptCloudSave();
+        showToast('引き継ぎが 完了しました！');
+        cloudPromptIssueCode('引き継ぎが終わりました。新しい引き継ぎコードを発行しますか？');
+      } else {
+        // confirmで送ったローカルセーブがそのまま現在のセーブになっている。
+        // サーバー側のrevisionを読み直してから同期状態を合わせる
+        // (読み直さないと baseRevision=0 のPUTが競合扱いになる)。
+        await cloudRefreshRevisionAfterConfirm();
+      }
+      return true;
+    }
+    const code = cloudErrorCode(result);
+    if (result.status === 410 || code === 'pending_expired' || result.status === 401) {
+      const operation = pending.operation;
+      cloudState.pending = null;
+      cloudSaveState(cloudState);
+      if (operation === 'bootstrap') {
+        await cloudBootstrap();
+      } else if (operation === 'redeem') {
+        showToast('引き継ぎコードの 有効期限が 切れました。もう一度 入力してください');
+        cloudOpenRedeemDialog();
+      }
+      return false;
+    }
+    // 通信不明・一時エラーでは pending を捨てない
+    cloudSetStatus('offline');
+    return false;
+  } catch (err) {
+    cloudSetStatus('offline');
+    return false;
+  }
+}
+
+/** confirm直後にサーバーのrevisionを読み直し、同期状態を合わせる。 */
+async function cloudRefreshRevisionAfterConfirm(): Promise<void> {
+  if (!cloudState.deviceId) return;
+  try {
+    const result = await cloudApi('GET', '/api/v1/saves/me', undefined, cloudState.deviceId);
+    if (result.status === 404) {
+      cloudState.lastRevision = 0;
+      cloudSaveState(cloudState);
+      await cloudSyncNow(true);
+      return;
+    }
+    if (result.status !== 200) {
+      cloudSetStatus('offline');
+      return;
+    }
+    const remoteRevision = Number(result.body.revision) || 0;
+    const localSave = cloudLocalSaveData();
+    if (localSave && result.body.saveData === localSave) {
+      cloudLastSyncedSaveData = localSave;
+      cloudState.lastRevision = remoteRevision;
+      cloudState.lastSyncAt = Date.now();
+      cloudState.dirty = false;
+      cloudLatestSaveData = localSave;
+      cloudSaveState(cloudState);
+      cloudSetStatus('synced');
+      cloudMaybePromptCodeAfterFirstSave();
+      return;
+    }
+    // confirm中にローカルが進んでいた場合は、サーバー基準で上書き同期する
+    cloudState.lastRevision = remoteRevision;
+    cloudSaveState(cloudState);
+    await cloudSyncNow(true);
+  } catch (err) {
+    cloudSetStatus('offline');
+  }
+}
+
+async function cloudBootstrap(): Promise<boolean> {
+  try {
+    const idempotencyKey = cloudUuid();
+    const result = await cloudApi('POST', '/api/v1/saves/bootstrap', { idempotencyKey });
+    if (result.status !== 200) {
+      cloudSetStatus(result.status === 503 ? 'stopped' : 'offline');
+      return false;
+    }
+    cloudState.pending = {
+      deviceId: result.body.deviceId,
+      operation: 'bootstrap',
+      idempotencyKey,
+    };
+    cloudState.playerId = result.body.playerId || null;
+    cloudSaveState(cloudState);
+    return cloudConfirmPending();
+  } catch (err) {
+    cloudSetStatus('offline');
+    return false;
+  }
+}
+
+async function cloudRedeem(code: string): Promise<boolean> {
+  try {
+    const idempotencyKey = cloudUuid();
+    const result = await cloudApi('POST', '/api/v1/transfer-codes/redeem', { code, idempotencyKey });
+    if (result.status !== 200) {
+      showToast(result.status === 429
+        ? '試行回数が 多すぎます。少し待ってから 試してください'
+        : '引き継ぎコードが 正しくありません');
+      return false;
+    }
+    cloudState.pending = {
+      deviceId: result.body.deviceId,
+      operation: 'redeem',
+      idempotencyKey,
+    };
+    cloudState.playerId = result.body.playerId || null;
+    cloudSaveState(cloudState);
+    return cloudConfirmPending();
+  } catch (err) {
+    showToast('通信に 失敗しました。もう一度 試してください');
+    return false;
+  }
+}
+
+async function cloudIssueCode(): Promise<void> {
+  if (!cloudState.deviceId) return;
+  try {
+    const result = await cloudApi('POST', '/api/v1/transfer-codes', {}, cloudState.deviceId);
+    if (result.status !== 200) {
+      showToast('コードを 発行できませんでした');
+      return;
+    }
+    const code = String(result.body.code || '');
+    cloudShowCodeDialog(code);
+  } catch (err) {
+    showToast('通信に 失敗しました');
+  }
+}
+
+function cloudPromptIssueCode(message: string): void {
+  if (typeof openConfirmDialog !== 'function') return;
+  openConfirmDialog({
+    id: 'cloud-save-issue-code-prompt',
+    message: `${message}\nコードは一度だけ表示されます。メモして、人に見せないでください。`,
+    yesLabel: '発行する',
+    noLabel: 'あとで',
+    onYes: () => { void cloudIssueCode(); },
+    onNo: () => { /* あとで */ },
+  });
+}
+
+function cloudMaybePromptCodeAfterFirstSave(): void {
+  if (cloudState.codePromptedFirstSave) return;
+  cloudState.codePromptedFirstSave = true;
+  cloudSaveState(cloudState);
+  cloudPromptIssueCode('クラウドに セーブしました！端末を変えるときのために、引き継ぎコードを発行しますか？');
+}
+
+function cloudMaybePromptCodeAfterProgress(saveData: string): void {
+  if (cloudState.codePromptedProgress) return;
+  try {
+    const parsed = JSON.parse(saveData);
+    const proofs = typeof parsed.stageProofs === 'number' ? parsed.stageProofs : 0;
+    if (proofs < 1) return;
+    cloudState.codePromptedProgress = true;
+    cloudSaveState(cloudState);
+    cloudPromptIssueCode('ステージをクリアしましたね！引き継ぎコードを発行しておくと、端末が壊れても復旧できます。発行しますか？');
+  } catch (err) { /* noop */ }
+}
+
+/** 起動時の初期化。タイトル表示後に呼ぶ。 */
+async function cloudInit(): Promise<void> {
+  if (cloudStarted) return;
+  cloudStarted = true;
+  cloudInstallErrorReporting();
+  cloudEnsureTitleStatus();
+  cloudRenderSettings();
+  window.addEventListener('online', () => { cloudRetryAt = 0; void cloudSyncNow(); });
+  window.setInterval(() => {
+    if (cloudState.dirty && cloudState.deviceId && !cloudState.transferred) void cloudSyncNow();
+  }, 30000);
+
+  try {
+    const version = await cloudApi('GET', '/api/v1/version');
+    if (version.status === 200) {
+      const forceBelow = String(version.body.forceUpdateBelow || '');
+      if (forceBelow && cloudCompareVersion(CLOUD_CLIENT_VERSION, forceBelow) < 0) {
+        cloudShowForceUpdate(String(version.body.updateMessage || ''));
+        return;
+      }
+      if (version.body.cloudSaveEnabled === false) {
+        cloudSetStatus('stopped');
+        return;
+      }
+    }
+  } catch (err) {
+    cloudSetStatus('offline');
+    return;
+  }
+
+  if (cloudState.pending) {
+    await cloudConfirmPending();
+    return;
+  }
+  if (cloudState.deviceId) {
+    if (cloudState.transferred) {
+      cloudSetStatus('transferred');
+      return;
+    }
+    await cloudCheckRemoteAtStartup();
+    return;
+  }
+  // deviceId なし
+  const hasLocal = !!cloudLocalSaveData();
+  const dismissedRecently = Date.now() - cloudState.setupDismissedAt < 7 * 24 * 3600 * 1000;
+  if (!hasLocal) {
+    cloudShowSetupDialog(true);
+  } else if (!dismissedRecently) {
+    cloudShowSetupDialog(false);
+  } else {
+    cloudSetStatus('local');
+  }
+}
+
+async function cloudCheckRemoteAtStartup(): Promise<void> {
+  if (!cloudState.deviceId) return;
+  try {
+    const result = await cloudApi('GET', '/api/v1/saves/me', undefined, cloudState.deviceId);
+    if (result.status === 404) {
+      await cloudSyncNow(true);
+      return;
+    }
+    if (result.status === 401) {
+      const code = cloudErrorCode(result);
+      if (code === 'device_transferred' || code === 'device_revoked') {
+        cloudState.transferred = true;
+        cloudSaveState(cloudState);
+        cloudSetStatus('transferred');
+        cloudShowTransferredDialog();
+      }
+      return;
+    }
+    if (result.status !== 200) {
+      cloudSetStatus('offline');
+      return;
+    }
+    const remoteRevision = Number(result.body.revision) || 0;
+    const localSave = cloudLocalSaveData();
+    if (!localSave) {
+      await cloudAdoptCloudSave();
+      return;
+    }
+    if (remoteRevision > cloudState.lastRevision) {
+      const localSavedAt = Number(localStorage.getItem(`${SAVE_KEY}_savedAt`) || 0);
+      const localChangedSinceSync = cloudState.dirty || localSavedAt > cloudState.lastSyncAt;
+      if (localChangedSinceSync) {
+        cloudConflictPending = true;
+        cloudSetStatus('conflict');
+        cloudShowConflictDialog();
+      } else {
+        await cloudAdoptCloudSave();
+      }
+      return;
+    }
+    if (cloudState.dirty) {
+      await cloudSyncNow(true);
+    } else {
+      cloudSetStatus('synced');
+    }
+  } catch (err) {
+    cloudSetStatus('offline');
+  }
+}
+
+function cloudShowSetupDialog(isNewPlayer: boolean): void {
+  if (typeof openConfirmDialog !== 'function') return;
+  openConfirmDialog({
+    id: 'cloud-save-setup',
+    message: isNewPlayer
+      ? 'クラウドセーブを 使いますか？\nセーブがサーバーにも保存され、端末を変えても引き継げます。\n別の端末で遊んでいた人は、引き継ぎコードで復旧できます。'
+      : 'クラウドセーブを 始めますか？\nこの端末のセーブがサーバーにも保存されます。\n別の端末のセーブを引き継ぐ場合は、コードで復旧してください。',
+    yesLabel: 'クラウドを始める',
+    noLabel: 'コードで復旧',
+    onYes: () => { void cloudBootstrap(); },
+    onNo: () => cloudOpenRedeemDialog(),
+  });
+}
+
+function cloudShowForceUpdate(updateMessage: string): void {
+  if (typeof openConfirmDialog !== 'function') return;
+  openConfirmDialog({
+    id: 'cloud-save-force-update',
+    message: `新しいバージョンが あります。\n${updateMessage || 'ページを再読み込みして、最新版で遊んでください。'}`,
+    yesLabel: '再読み込み',
+    noLabel: 'あとで',
+    onYes: () => window.location.reload(),
+    onNo: () => { cloudSetStatus('stopped'); },
+  });
+}
+
+function cloudCompareVersion(a: string, b: string): number {
+  const pa = a.split('.').map((n) => parseInt(n, 10) || 0);
+  const pb = b.split('.').map((n) => parseInt(n, 10) || 0);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const diff = (pa[i] || 0) - (pb[i] || 0);
+    if (diff !== 0) return diff;
+  }
+  return 0;
+}
+
+// ---- ダイアログ（コード表示・入力・表示名） ----
+
+function cloudShowCodeDialog(code: string): void {
+  const modal = cloudBuildModal('引き継ぎコード');
+  const note = document.createElement('p');
+  note.textContent = 'このコードは一度だけ表示されます。メモして、人に見せないでください。新しいコードを発行すると、このコードは使えなくなります。';
+  const codeEl = document.createElement('div');
+  codeEl.textContent = code;
+  codeEl.style.cssText = 'font-size:28px;letter-spacing:2px;text-align:center;margin:14px 0;font-weight:bold;';
+  const copyBtn = cloudModalButton('コピーする', () => {
+    if (navigator.clipboard) void navigator.clipboard.writeText(code);
+    showToast('コピーしました');
+  });
+  const closeBtn = cloudModalButton('閉じる', () => modal.remove());
+  modal.body.append(note, codeEl, copyBtn, closeBtn);
+}
+
+function cloudOpenRedeemDialog(): void {
+  const modal = cloudBuildModal('引き継ぎコードで復旧');
+  const note = document.createElement('p');
+  note.textContent = '別の端末で発行した引き継ぎコード（16文字）を入力してください。復旧すると、この端末のセーブはクラウドのセーブに置き換わります（今のセーブはバックアップに残ります）。';
+  const input = document.createElement('input');
+  input.type = 'text';
+  input.placeholder = 'XXXX-XXXX-XXXX-XXXX';
+  input.autocomplete = 'off';
+  input.style.cssText = 'width:100%;font-size:20px;padding:10px;text-align:center;box-sizing:border-box;';
+  const okBtn = cloudModalButton('復旧する', () => {
+    const code = input.value.trim();
+    if (!code) return;
+    modal.remove();
+    void cloudRedeem(code).then((ok) => {
+      if (ok) {
+        showToast('復旧しました。再読み込みします…');
+        window.setTimeout(() => window.location.reload(), 800);
+      }
+    });
+  });
+  const cancelBtn = cloudModalButton('やめる', () => {
+    cloudState.setupDismissedAt = Date.now();
+    cloudSaveState(cloudState);
+    modal.remove();
+  });
+  modal.body.append(note, input, okBtn, cancelBtn);
+  input.focus();
+}
+
+function cloudOpenDisplayNameDialog(current: string): void {
+  const modal = cloudBuildModal('表示名');
+  const note = document.createElement('p');
+  note.textContent = 'オンラインで表示される名前です（1〜12文字、文字と数字のみ）。';
+  const input = document.createElement('input');
+  input.type = 'text';
+  input.value = current || '';
+  input.maxLength = 12;
+  input.style.cssText = 'width:100%;font-size:18px;padding:10px;box-sizing:border-box;';
+  const okBtn = cloudModalButton('保存する', () => {
+    void cloudSaveDisplayName(input.value.trim()).then((ok) => { if (ok) modal.remove(); });
+  });
+  const cancelBtn = cloudModalButton('やめる', () => modal.remove());
+  modal.body.append(note, input, okBtn, cancelBtn);
+  input.focus();
+}
+
+async function cloudSaveDisplayName(name: string): Promise<boolean> {
+  if (!cloudState.deviceId) return false;
+  try {
+    const result = await cloudApi('PUT', '/api/v1/players/me/display-name', { displayName: name }, cloudState.deviceId);
+    if (result.status === 200) {
+      showToast('表示名を 保存しました');
+      cloudRenderSettings();
+      return true;
+    }
+    showToast('その名前は 使えません（1〜12文字、文字と数字のみ）');
+    return false;
+  } catch (err) {
+    showToast('通信に 失敗しました');
+    return false;
+  }
+}
+
+function cloudBuildModal(title: string): { body: HTMLElement; remove: () => void } {
+  const overlay = document.createElement('div');
+  overlay.className = 'modal-overlay';
+  overlay.style.display = 'flex';
+  const box = document.createElement('div');
+  box.className = 'modal-box tag-panel';
+  const heading = document.createElement('h2');
+  heading.textContent = title;
+  const body = document.createElement('div');
+  box.append(heading, body);
+  overlay.append(box);
+  document.body.append(overlay);
+  return { body, remove: () => overlay.remove() };
+}
+
+function cloudModalButton(label: string, onClick: () => void): HTMLButtonElement {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'btn';
+  btn.textContent = label;
+  btn.style.cssText = 'display:block;width:100%;margin-top:10px;';
+  btn.addEventListener('click', onClick);
+  return btn;
+}
+
+// ---- 設定画面とタイトル表示 ----
+
+function cloudEnsureTitleStatus(): void {
+  const title = document.getElementById('title-screen');
+  if (!title || document.getElementById('cloud-title-status')) return;
+  const el = document.createElement('div');
+  el.id = 'cloud-title-status';
+  el.setAttribute('role', 'status');
+  el.style.cssText = 'position:absolute;left:50%;transform:translateX(-50%);bottom:44px;font-size:12px;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.5);';
+  el.textContent = cloudStatusText();
+  title.append(el);
+}
+
+function cloudRenderSettings(): void {
+  const host = document.getElementById('cloud-settings-section');
+  if (!host) return;
+  const statusEl = document.getElementById('cloud-settings-status');
+  if (statusEl) statusEl.textContent = cloudStatusText();
+  const nameEl = document.getElementById('cloud-display-name');
+  if (nameEl && cloudState.deviceId) {
+    void cloudApi('GET', '/api/v1/players/me', undefined, cloudState.deviceId).then((result) => {
+      if (result.status === 200) {
+        nameEl.textContent = result.body.displayName ? `表示名：${result.body.displayName}` : '表示名：未設定';
+      }
+    }).catch(() => { /* noop */ });
+  }
+}
+
+function cloudWireSettingsButtons(): void {
+  const syncBtn = document.getElementById('btn-cloud-sync-now');
+  if (syncBtn) syncBtn.addEventListener('click', () => {
+    if (!cloudState.deviceId) { void cloudBootstrap(); return; }
+    cloudRetryAt = 0;
+    void cloudSyncNow(true);
+  });
+  const issueBtn = document.getElementById('btn-cloud-issue-code');
+  if (issueBtn) issueBtn.addEventListener('click', () => {
+    if (!cloudState.deviceId) { showToast('先にクラウドセーブを始めてください'); return; }
+    cloudPromptIssueCode('引き継ぎコードを発行しますか？');
+  });
+  const redeemBtn = document.getElementById('btn-cloud-redeem');
+  if (redeemBtn) redeemBtn.addEventListener('click', () => cloudOpenRedeemDialog());
+  const nameBtn = document.getElementById('btn-cloud-display-name');
+  if (nameBtn) nameBtn.addEventListener('click', () => {
+    if (!cloudState.deviceId) { showToast('先にクラウドセーブを始めてください'); return; }
+    void cloudApi('GET', '/api/v1/players/me', undefined, cloudState.deviceId).then((result) => {
+      cloudOpenDisplayNameDialog(result.status === 200 ? (result.body.displayName || '') : '');
+    }).catch(() => cloudOpenDisplayNameDialog(''));
+  });
+  const deleteBtn = document.getElementById('btn-cloud-delete');
+  if (deleteBtn) deleteBtn.addEventListener('click', () => {
+    if (!cloudState.deviceId) { showToast('クラウドセーブは未設定です'); return; }
+    if (typeof openConfirmDialog !== 'function') return;
+    openConfirmDialog({
+      id: 'cloud-save-delete',
+      message: 'クラウド上のセーブとアカウント情報を すべて削除します。\nこの端末のセーブは残りますが、クラウドからは復旧できなくなります。\n本当に削除しますか？',
+      yesLabel: '削除する',
+      noLabel: 'やめる',
+      onYes: () => { void cloudDeleteAccount(); },
+      onNo: () => { /* やめる */ },
+    });
+  });
+}
+
+async function cloudDeleteAccount(): Promise<void> {
+  if (!cloudState.deviceId) return;
+  try {
+    const result = await cloudApi('DELETE', '/api/v1/players/me', { confirm: true }, cloudState.deviceId);
+    if (result.status === 200) {
+      cloudState = {
+        deviceId: null, playerId: null, lastRevision: 0, lastSyncAt: 0,
+        dirty: false, pending: null, transferred: false,
+        codePromptedFirstSave: false, codePromptedProgress: false, setupDismissedAt: Date.now(),
+      };
+      cloudSaveState(cloudState);
+      cloudSetStatus('local');
+      showToast('クラウドのデータを 削除しました');
+    } else {
+      showToast('削除できませんでした');
+    }
+  } catch (err) {
+    showToast('通信に 失敗しました');
+  }
+}
+
+// ---- エラー自動収集 ----
+
+let cloudErrorReportCount = 0;
+let cloudLastErrorReportAt = 0;
+
+function cloudInstallErrorReporting(): void {
+  const report = (message: string, stack: string) => {
+    const now = Date.now();
+    if (cloudErrorReportCount >= 5 || now - cloudLastErrorReportAt < 60_000) return;
+    cloudErrorReportCount++;
+    cloudLastErrorReportAt = now;
+    void cloudApi('POST', '/api/v1/error-reports', {
+      message: String(message || '').slice(0, 500),
+      stack: String(stack || '').slice(0, 4000),
+      clientVersion: CLOUD_CLIENT_VERSION,
+      page: location.pathname,
+    }).catch(() => { /* noop */ });
+  };
+  window.addEventListener('error', (event) => {
+    report(event.message || 'error', (event.error && event.error.stack) || '');
+  });
+  window.addEventListener('unhandledrejection', (event) => {
+    const reason: any = event.reason;
+    report(reason && reason.message ? reason.message : String(reason), reason && reason.stack ? reason.stack : '');
+  });
+}
+
+window.CloudSave = {
+  init: cloudInit,
+  onLocalSave: cloudOnLocalSave,
+  syncNow: () => cloudSyncNow(true),
+  status: () => cloudStatus,
+  wireSettings: cloudWireSettingsButtons,
+  renderSettings: cloudRenderSettings,
+};

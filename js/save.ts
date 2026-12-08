@@ -702,6 +702,8 @@ function saveGame(showMsg: boolean = true): boolean {
     localStorage.setItem(`${SAVE_KEY}_savedAt`, String(Date.now()));
     saveQuotaWarned = false;
     updateSaveMeta();
+    // 2026/12/08 追加(フェーズ3): クラウドセーブへ同期を依頼する(失敗してもローカル保存は成功扱い)
+    try { if ((window as any).CloudSave) (window as any).CloudSave.onLocalSave(nextData); } catch (err) { /* noop */ }
     if (showMsg) { showToast('セーブしました！'); if (typeof SFX !== 'undefined') SFX.save?.(); }
     return true;
   } catch (err) {

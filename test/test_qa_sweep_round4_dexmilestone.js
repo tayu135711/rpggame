@@ -15,7 +15,7 @@
  *
  * テスト方法: js/config.ts から DEX_MILESTONES〜checkDexMilestones の塊だけを
  * 抜き出して TS 除去し、new Function で動かす。window はスタブ(getAllFighters /
- * box / showToast / saveGame など)。実機での確認は別途(図鑑10種・60種の達成時)。
+ * box / showToast / saveGame など)。実機での確認は別途(図鑑30種・60種の達成時)。2026/12/09の並び替えでHP+50は30種へ移動。
  */
 const fs = require('fs');
 const path = require('path');
@@ -84,16 +84,16 @@ check('ボーナス総量 dexHpBonus += m.hpBonus はそのまま',
   /dexHpBonus \+= m\.hpBonus;/.test(configSrc));
 
 // =========================================================
-// B. 10種マイルストーン(+50): 戦闘不能は蘇生しない
+// B. 30種マイルストーン(+50): 戦闘不能は蘇生しない
 // =========================================================
-console.log('\n--- B. 10種マイルストーン(+50) ---');
+console.log('\n--- B. 30種マイルストーン(+50) ---');
 {
   const alive = fighter('生きている仲間', 30, 100, 20);
   const fainted = fighter('戦闘不能の仲間', 0, 80, 15);
   const boxFainted = fighter('ボックスの戦闘不能', 0, 60, 10);
   const boxAlive = fighter('ボックスの生存者', 50, 70, 12);
   const { api, windowStub } = makeHarness([alive, fainted], [boxFainted, boxAlive]);
-  catchN(api, 10);
+  catchN(api, 30);
   api.checkDexMilestones();
   check('生存者の現在HPが +50 される(30 → 80)', alive.hp === 80, `hp=${alive.hp}`);
   check('生存者の最大HPが +50 される(100 → 150)', alive.maxHp === 150, `maxHp=${alive.maxHp}`);
@@ -104,9 +104,9 @@ console.log('\n--- B. 10種マイルストーン(+50) ---');
   check('ボックスの生存者の現在HPが +50 される(50 → 100)', boxAlive.hp === 100, `hp=${boxAlive.hp}`);
   check('ボックスの生存者の最大HPが +50 される(70 → 120)', boxAlive.maxHp === 120, `maxHp=${boxAlive.maxHp}`);
   check('ボーナス総量 dexHpBonus が 50', api.getDexHpBonus() === 50, `dexHpBonus=${api.getDexHpBonus()}`);
-  check('10種マイルストーンが claimed になる', JSON.stringify(api.getClaimed()) === '[10]');
-  check('達成トーストが1回出る', windowStub.toasts.length === 1 && /10種/.test(windowStub.toasts[0]), windowStub.toasts.join(' / '));
-  check('セーブが呼ばれる(達成時の保存はそのまま)', windowStub.saveCalls === 1, `saveCalls=${windowStub.saveCalls}`);
+  check('10・20・30種マイルストーンが claimed になる', JSON.stringify(api.getClaimed()) === '[10,20,30]');
+  check('達成トーストが3回出て最後が30種', windowStub.toasts.length === 3 && /30種/.test(windowStub.toasts[2]), windowStub.toasts.join(' / '));
+  check('セーブが呼ばれる(達成時の保存はそのまま)', windowStub.saveCalls === 3, `saveCalls=${windowStub.saveCalls}`);
 }
 
 // =========================================================
@@ -137,7 +137,7 @@ console.log('\n--- D. 再配布されない ---');
   const alive = fighter('生きている仲間', 30, 100, 20);
   const fainted = fighter('戦闘不能の仲間', 0, 80, 15);
   const { api, windowStub } = makeHarness([alive, fainted], []);
-  catchN(api, 10);
+  catchN(api, 30);
   api.checkDexMilestones();
   const afterFirst = { hp: alive.hp, maxHp: alive.maxHp, fHp: fainted.hp, fMaxHp: fainted.maxHp, bonus: api.getDexHpBonus(), toasts: windowStub.toasts.length, saves: windowStub.saveCalls };
   api.checkDexMilestones();
@@ -148,14 +148,14 @@ console.log('\n--- D. 再配布されない ---');
   check('2回目で dexHpBonus が変わらない', api.getDexHpBonus() === afterFirst.bonus, `dexHpBonus=${api.getDexHpBonus()}`);
   check('2回目でトースト・セーブが増えない', windowStub.toasts.length === afterFirst.toasts && windowStub.saveCalls === afterFirst.saves,
     `toasts=${windowStub.toasts.length} saves=${windowStub.saveCalls}`);
-  // さらに捕獲を進めて 30種に到達したときは、そのぶんだけ新たに付与される
-  catchN(api, 30);
+  // さらに捕獲を進めて 50種に到達したときは、そのぶんだけ新たに付与される
+  catchN(api, 50);
   api.checkDexMilestones();
-  check('30種到達で生存者の HP は変わらない(30種は atk ボーナスのみ、hpBonus 無し)', alive.hp === 80, `hp=${alive.hp}`);
-  check('30種到達で生存者の atk が +8 される(20 → 28)', alive.atk === 28, `atk=${alive.atk}`);
-  check('30種到達でも戦闘不能は 0 のまま', fainted.hp === 0, `hp=${fainted.hp}`);
-  check('30種到達で dexHpBonus は 50 のまま(30種は atk ボーナスのみ)', api.getDexHpBonus() === 50, `dexHpBonus=${api.getDexHpBonus()}`);
-  check('30種到達で dexAtkBonus が 8 になる', api.getDexAtkBonus() === 8, `dexAtkBonus=${api.getDexAtkBonus()}`);
+  check('50種到達で生存者の HP は変わらない(50種は atk ボーナスのみ、hpBonus 無し)', alive.hp === 80, `hp=${alive.hp}`);
+  check('50種到達で生存者の atk が +8 される(20 → 28)', alive.atk === 28, `atk=${alive.atk}`);
+  check('50種到達でも戦闘不能は 0 のまま', fainted.hp === 0, `hp=${fainted.hp}`);
+  check('50種到達で dexHpBonus は 50 のまま(50種は atk ボーナスのみ)', api.getDexHpBonus() === 50, `dexHpBonus=${api.getDexHpBonus()}`);
+  check('50種到達で dexAtkBonus が 8 になる', api.getDexAtkBonus() === 8, `dexAtkBonus=${api.getDexAtkBonus()}`);
 }
 
 // =========================================================
@@ -175,7 +175,7 @@ console.log('\n--- E. 境界条件 ---');
   // HP が負の仲間(通常は 0 で止まるはずだが、万一負でも加算しない)
   const neg = fighter('HPが負の仲間', -5, 80, 15);
   const h2 = makeHarness([neg], []);
-  catchN(h2.api, 10);
+  catchN(h2.api, 30);
   h2.api.checkDexMilestones();
   check('HP が負の仲間も加算されない(-5 のまま)', neg.hp === -5, `hp=${neg.hp}`);
   check('HP が負の仲間の最大HPだけは +50 される', neg.maxHp === 130, `maxHp=${neg.maxHp}`);
@@ -184,14 +184,14 @@ console.log('\n--- E. 境界条件 ---');
   // 満タンの生存者は満タンのまま(+50 で HP も最大HPも +50)
   const full = fighter('満タンの仲間', 100, 100, 20);
   const h3 = makeHarness([full], []);
-  catchN(h3.api, 10);
+  catchN(h3.api, 30);
   h3.api.checkDexMilestones();
   check('満タンの生存者は 150/150 になる', full.hp === 150 && full.maxHp === 150, `hp=${full.hp} maxHp=${full.maxHp}`);
 }
 {
   // パーティ・ボックスが空でも落ちない
   const h4 = makeHarness([], []);
-  catchN(h4.api, 10);
+  catchN(h4.api, 30);
   let threw = false;
   try { h4.api.checkDexMilestones(); } catch (e) { threw = true; }
   check('仲間が0体でも落ちず、ボーナス総量だけ進む', !threw && h4.api.getDexHpBonus() === 50, `bonus=${h4.api.getDexHpBonus()}`);
@@ -200,7 +200,7 @@ console.log('\n--- E. 境界条件 ---');
   // getAllFighters / box が無い環境でも落ちない(ガードはそのまま)
   const windowStub = { showToast: () => {}, saveGame: () => {} };
   const api = new Function('window', `${js}\nreturn { checkDexMilestones, addCaught: (n) => caughtMonsters.add(n), getDexHpBonus: () => dexHpBonus };`)(windowStub);
-  for (let i = 1; i <= 10; i++) api.addCaught('モンスター' + i);
+  for (let i = 1; i <= 30; i++) api.addCaught('モンスター' + i);
   let threw = false;
   try { api.checkDexMilestones(); } catch (e) { threw = true; }
   check('getAllFighters・box が無くても落ちない', !threw && api.getDexHpBonus() === 50, `bonus=${api.getDexHpBonus()}`);

@@ -1688,6 +1688,25 @@ function buildEncounterGroup(seedEnemy: BattleEnemy): BattleEnemy[] {
     }
     return trainerGroup;
   }
+  // 2026/12/08 追加(フェーズ5): アリーナ戦は相手の編成スナップショットで出す。
+  // 各敵は arenaStats(HP・攻撃力)を持ち、経験値・コインの通常報酬は出さない
+  // (報酬はアリーナ結果記録の応答で別途付与する)。
+  if (Array.isArray((seedEnemy as any).arenaParty) && (seedEnemy as any).arenaParty.length > 0) {
+    const arenaGroup = [seedEnemy];
+    const members = (seedEnemy as any).arenaParty;
+    for (let i = 1; i < members.length; i++) {
+      const member = members[i];
+      arenaGroup.push({ type: member.type, hp: member.hp, maxHp: member.maxHp,
+        alive: true, isBoss: false, mesh: null,
+        isArenaBattle: true,
+        arenaMatchId: (seedEnemy as any).arenaMatchId,
+        arenaOpponentName: (seedEnemy as any).arenaOpponentName,
+        rewardExpMult: 0, rewardCoinMult: 0,
+        atkDebuffMult: 1, atkDebuffTurns: 0, bound: false,
+      } as BattleEnemy);
+    }
+    return arenaGroup;
+  }
   // 2026/12/06 追加: 海上の敵船との戦闘は、海域ごとに決めた編成 (seaParty) で出す。
   // trainerParty と同じ作法で、全員に isSeaEncounter を付けて勝利処理が働くようにする。
   if (Array.isArray((seedEnemy as any).seaParty) && (seedEnemy as any).seaParty.length > 0) {

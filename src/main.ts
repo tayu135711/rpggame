@@ -25,7 +25,7 @@ const legacyScripts = [
   // 本番では機能ごと未ロードになる。island-scene.ts/save.tsより前(依存: party.ts/story.ts/config.ts)。
   'js/character-draw.ts',
   'js/weather-time.ts',
-  'js/island-scene.ts', 'js/island-life.ts', 'js/island-compost.ts', 'js/island-decoration.ts', 'js/island-fishing.ts', 'js/island-stage.ts', 'js/sailing.ts', 'js/ship-parts.ts', 'js/island-discovery.ts', 'js/island-shop.ts', 'js/island-fusion.ts', 'js/island-dex.ts', 'js/island-corridor.ts', 'js/event-stage.ts', 'js/island-todo.ts', 'js/island-help.ts', 'js/save.ts', 'js/cloud-save.ts', 'js/login-bonus.ts',
+  'js/island-scene.ts', 'js/island-life.ts', 'js/island-compost.ts', 'js/island-decoration.ts', 'js/island-fishing.ts', 'js/island-stage.ts', 'js/sailing.ts', 'js/ship-parts.ts', 'js/island-discovery.ts', 'js/island-shop.ts', 'js/island-fusion.ts', 'js/island-dex.ts', 'js/island-corridor.ts', 'js/event-stage.ts', 'js/island-todo.ts', 'js/island-help.ts', 'js/save.ts', 'js/cloud-save.ts', 'js/online-hub.ts', 'js/coop-battle.ts', 'js/login-bonus.ts',
   // 2026/12/04 追加(後読み分割・第2段): ここまで+直後の js/main.ts が「コア集合」。
   // タイトル画面の表示・操作(つづきから/はじめから/設定/ミュート/島の背景プレビュー)
   // に必要な分で、js/main.ts(タイトルの配線とメインループ)まで読み終えた時点で

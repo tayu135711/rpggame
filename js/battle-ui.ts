@@ -3954,6 +3954,14 @@ function finishRoundBookkeeping(): void {
   const stillAlive = (typeof window.getPlayerFighters === 'function')
     ? window.getPlayerFighters().some((f: Fighter) => f.hp > 0) : true;
   if (!stillAlive) {
+    // 2026/12/08 追加(フェーズ5): アリーナの敗北はコインを落とさず、結果記録へ回す
+    try {
+      const foesNow: any[] = (battleState && Array.isArray((battleState as any).enemies)) ? (battleState as any).enemies : [];
+      if (foesNow.some((en: any) => en && en.isArenaBattle) && typeof (window as any).onArenaBattleDefeat === 'function') {
+        (window as any).onArenaBattleDefeat();
+        return;
+      }
+    } catch (err) { /* アリーナ処理の失敗で通常の全滅処理を止めない */ }
     // 2026/10/07 修正: GAME OVER シネマティック演出
     const gameOverEl = document.getElementById('game-over-overlay');
     if (gameOverEl) {

@@ -199,6 +199,21 @@ async function waitFor(label, fn, timeoutMs = 15000) {
   await waitFor('島へ戻る', async () => islandReopened === true);
   check('勝利後に島へ戻る', islandReopened === true);
 
+  // 対戦: サーバーの入室拒否メッセージで即時に理由が出る
+  window.eval('pvpHandleMessage(\'{"type":"rejected","code":1008}\')');
+  check('対戦の満員拒否が即時表示される',
+    (document.getElementById('pvp-room-status')?.textContent || '').includes('満員'));
+  window.eval('pvpHandleMessage(\'{"type":"rejected","code":1007}\')');
+  check('対戦のコード不正拒否が即時表示される',
+    (document.getElementById('pvp-room-status')?.textContent || '').includes('部屋コードが正しくありません'));
+
+  // 協力: サーバーの入室拒否でセッションが閉じて理由が出る
+  const cb0 = window.CoopBattle;
+  cb0._sessionForTest();
+  cb0._onMessage('{"type":"rejected","code":1008}');
+  check('協力の満員拒否でセッションが閉じる', cb0._hasSession() === false);
+  check('協力の満員拒否の理由が出る', document.body.textContent.includes('その部屋は満員です'));
+
   // 協力: ターン解決
   const cb = window.CoopBattle;
   const fighters = [

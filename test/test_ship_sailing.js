@@ -395,6 +395,13 @@ check('Phase 2: 海上釣りは桟橋の抽選 (pickFishCatch) を書き換え�
 check('Phase 2: 漂流物の拾得がある', sailing.includes('function sailPickupDrift') && sailing.includes('sailRollDriftReward'));
 check('Phase 2: ステージ11は発見連動で表示を切り替える', sailing.includes('sailRefreshHiddenIsland') && sailing.includes('sailStage11Revealed'));
 check('Phase 2: 海域ごとにグループを分けて表示を絞る', sailing.includes('sailApplyAreaVisibility') && sailing.includes('buildSailAreaGroup'));
+check('巨大生物: 海域ごとに1種いて戦闘にならない寄り道になっている',
+  sailing.includes("id: 'whale'") && sailing.includes("id: 'jelly'") &&
+  sailing.includes("id: 'turtle'") && sailing.includes("id: 'shadow'") &&
+  sailing.includes('sailUpdateGiants(dt, now, blocked || fishingLock)') &&
+  sailing.includes('甲羅の島に 上陸しますか') && sailing.includes('影を まいた'));
+check('巨大生物: 影の追跡速度は通常航行より速くダッシュより遅い',
+  sailing.includes('SAIL_SHADOW_CHASE_SPEED = 12.5'));
 check('main.ts の読み込み順に sailing がある', main.includes("'js/island-stage.ts', 'js/sailing.ts'"));
 check('index.html に出航ボタンと航行HUDがある',
   indexHtml.includes('id="btn-sail-depart"') && indexHtml.includes('id="sailing-hud"') && indexHtml.includes('id="btn-sail-return"'));

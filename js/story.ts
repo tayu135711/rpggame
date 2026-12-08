@@ -414,7 +414,15 @@ function localizeDialogueKeyText(text: string): string {
 /** 次の行へ進む。もう無ければ会話を終了してコールバックを呼ぶ */
 function advanceDialogue(): void {
   // 2026/12/05 追加: 選択肢の表示中は、クリックや決定キーで会話を送らない(選ぶまで止める)
-  if (dialogueChoiceOpen) return;
+  if (dialogueChoiceOpen) {
+    // 2026/12/08 追加: 選択肢ボタンが消えているのに開いたままの状態では会話が永久に止まる。
+    // ボタンが無いときは閉じたことにして進める (進行を止めない)
+    const optsEl = document.getElementById('dialogue-choice-options');
+    if (optsEl && optsEl.querySelector('.dialogue-choice-btn')) return;
+    closeDialogueChoiceArea();
+    dialogueChoiceOpen = false;
+    (window as any).dialogueChoiceOpen = false;
+  }
   if (dialogueQueue.length === 0) {
     stopDialogueTyping();
     // 2026/12/07 追加: 会話終了時に選択肢領域が残らないよう念のため閉じる

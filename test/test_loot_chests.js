@@ -260,6 +260,32 @@ check('証＋装備の二重付与は廃止された',
   !maze.includes("chest.isBossReward && typeof collectStoryItem === 'function'"));
 check('再戦の装備は再戦表→固定ドロップ(未所持)→ランダムの順',
   maze.includes('resolveBossRematchEquipSpec') && maze.includes('BOSS_REMATCH_DROP_TABLE'));
+// 2026/12/08 追加(夜間監査): 星5再戦表の配線と優先順位(固定品→星5→ランダム)
+{
+  const owned = new Set();
+  const resolveRematch = loadActualFunction('js/maze-generate.ts', 'resolveBossRematchEquipSpec', {
+    resolveBossNameForRewardChest: () => 'テストボス',
+    BOSS_FIXED_DROP_TABLE: { 'テストボス': { name: '固定の帽子', part: '頭', rarity: 4 } },
+    getBossStar5DropSpec: () => ({ name: '星5の帽子', part: '頭', rarity: 5 }),
+    ownsEquipNamed: (name) => owned.has(name),
+  }).invoke;
+  check('星5配線: 固定品が未所持なら固定品が先', resolveRematch({})?.name === '固定の帽子');
+  owned.add('固定の帽子');
+  check('星5配線: 固定品を集め切ったら星5が出る', resolveRematch({})?.name === '星5の帽子');
+  owned.add('星5の帽子');
+  check('星5配線: 星5も所持済みならランダムへ(null)', resolveRematch({}) === null);
+  const resolveEx = loadActualFunction('js/maze-generate.ts', 'getBossFixedDropSpec', {
+    resolveBossNameForRewardChest: () => 'テストボス',
+    BOSS_FIXED_DROP_TABLE: { 'テストボス': { name: '固定の帽子', part: '頭', rarity: 4 } },
+    ownsEquipNamed: (name) => owned.has(name),
+    EX_STAGES: {},
+  }).invoke;
+  check('EX固定ドロップ: 所持済みなら重複付与しない(null)', resolveEx({ id: 'stage10-ex1-boss-reward-chest' }) === null);
+  owned.delete('固定の帽子');
+  check('EX固定ドロップ: 未所持なら固定品が出る', resolveEx({ id: 'stage10-ex1-boss-reward-chest' })?.name === '固定の帽子');
+}
+check('開封記録は付与と同一コールバック内(中断で中身が消えない)',
+  maze.includes('開封記録は付与と同一のコールバック内で行い'));
 check('試練(EX)の箱は従来の優先 (特技変更装備・船パーツ) を維持',
   maze.includes('isExBossChest') && maze.includes('getBossShipPartDrop(chest)') && maze.includes('getBossFixedDropSpec(chest)'));
 check('ボス撃破の案内は出現前提になった',

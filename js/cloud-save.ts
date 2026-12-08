@@ -71,7 +71,7 @@ function cloudSetStatus(status: string): void {
   cloudStatus = status;
   cloudRenderSettings();
   const el = document.getElementById('cloud-title-status');
-  if (el) el.textContent = 'クラウドセーブ：' + cloudStatusText();
+  if (el) el.textContent = '状態：' + cloudStatusText();
 }
 
 function cloudStatusText(): string {
@@ -300,8 +300,16 @@ function cloudShowConflictDialog(): void {
     noLabel: 'この端末で上書き',
     onYes: () => {
       void cloudAdoptCloudSave().then((ok) => {
-        if (ok) showToast('クラウドのセーブを 読み込みました。再読み込みします…');
-        window.setTimeout(() => window.location.reload(), 800);
+        // 2026/12/08 修正(夜間監査): 取り込み失敗時もリロードして成功したように見えていた。
+        // 失敗時はリロードせず、競合状態を保持して再試行できるようにする。
+        if (ok) {
+          showToast('クラウドのセーブを 読み込みました。再読み込みします…');
+          window.setTimeout(() => window.location.reload(), 800);
+        } else {
+          cloudConflictPending = true;
+          cloudSetStatus('conflict');
+          showToast('クラウドのセーブを 読み込めませんでした。通信を確認して、もう一度お試しください');
+        }
       });
     },
     onNo: () => {
@@ -363,9 +371,14 @@ async function cloudConfirmPending(): Promise<boolean> {
       cloudState.transferred = false;
       cloudSaveState(cloudState);
       if (pending.operation === 'redeem') {
-        await cloudAdoptCloudSave();
-        showToast('引き継ぎが 完了しました！');
-        cloudPromptIssueCode('引き継ぎが終わりました。新しい引き継ぎコードを発行しますか？');
+        // 2026/12/08 修正(夜間監査): 取り込み失敗時も「完了」と表示していたため成否で分ける
+        const adopted = await cloudAdoptCloudSave();
+        if (adopted) {
+          showToast('引き継ぎが 完了しました！');
+          cloudPromptIssueCode('引き継ぎが終わりました。新しい引き継ぎコードを発行しますか？');
+        } else {
+          showToast('引き継ぎは完了しましたが、セーブの読み込みに失敗しました。通信を確認して、もう一度お試しください');
+        }
       } else {
         // confirmで送ったローカルセーブがそのまま現在のセーブになっている。
         // サーバー側のrevisionを読み直してから同期状態を合わせる
@@ -875,7 +888,7 @@ function cloudEnsureTitleStatus(): void {
   el.id = 'cloud-title-status';
   el.setAttribute('role', 'status');
   el.style.cssText = 'position:absolute;left:50%;transform:translateX(-50%);bottom:44px;font-size:12px;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.5);';
-  el.textContent = 'クラウドセーブ：' + cloudStatusText();
+  el.textContent = '状態：' + cloudStatusText();
   title.append(el);
 }
 

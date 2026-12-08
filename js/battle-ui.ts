@@ -2917,15 +2917,15 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
 
   // 2026/12/08 追加: 参戦したトレーナーは支援役。傷ついた味方モンスターがいるときは
   // おべんとうをあげて回復することがある(それ以外は通常攻撃・とくぎ)。
+  // 2026/12/08 変更(実機指摘): トレーナー本人も回復対象にする(HPを配る)。回復のログは出さない。
   if ((e as any).isTrainerFighter && battleState && Array.isArray(battleState.enemies)) {
     const hurtAlly = battleState.enemies
-      .filter((x: BattleEnemy) => x !== e && x.alive && x.hp > 0 && x.maxHp > 0 && x.hp <= x.maxHp * 0.55)
+      .filter((x: BattleEnemy) => x.alive && x.hp > 0 && x.maxHp > 0 && x.hp <= x.maxHp * 0.55)
       .sort((a: BattleEnemy, b: BattleEnemy) => (a.hp / a.maxHp) - (b.hp / b.maxHp))[0];
     if (hurtAlly && Math.random() < 0.45) {
       const hpBeforeHeal = hurtAlly.hp;
       hurtAlly.hp = Math.min(hurtAlly.maxHp, hurtAlly.hp + Math.max(1, Math.round(hurtAlly.maxHp * 0.3)));
       const healedAmt = hurtAlly.hp - hpBeforeHeal;
-      log(`トレーナーの${e.type.name}は ${hurtAlly.type.name}に おべんとうを あげた！ HPが ${healedAmt} かいふくした！`);
       if (typeof window.SFX !== 'undefined' && typeof window.SFX.heal === 'function') window.SFX.heal();
       if (typeof window.showDamagePopup === 'function') window.showDamagePopup(healedAmt, false, true, 'enemy');
       updateHpBar();

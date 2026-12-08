@@ -136,9 +136,9 @@ check('3つの店の床・壁・カウンターの色がテーマ表に残って
   && /floor: 0x6b53b8, wall: 0xa99be0, counter: 0x4a3a8a/.test(islandShopSrc)
   && /floor: 0xb87a48, wall: 0xd9a56c, counter: 0x8a5a34/.test(islandShopSrc));
 check('3つの店のカメラ位置がテーマ表に残っている',
-  /cameraPos: \[0, 1\.4, 3\.6\], cameraLookAt: \[0, 0\.8, -1\.55\]/.test(islandShopSrc)
-  && /cameraPos: \[0, 1\.65, 3\.8\], cameraLookAt: \[0, 0\.9, -1\.55\]/.test(islandShopSrc)
-  && /cameraPos: \[0, 1\.35, 2\.9\], cameraLookAt: \[0, 0\.95, -1\.55\]/.test(islandShopSrc));
+  /cameraPos: \[0, 1\.55, 3\.6\], cameraLookAt: \[0, 1\.05, -1\.55\]/.test(islandShopSrc)
+  && /cameraPos: \[0, 1\.8, 3\.8\], cameraLookAt: \[0, 1\.15, -1\.55\]/.test(islandShopSrc)
+  && /cameraPos: \[0, 1\.5, 2\.9\], cameraLookAt: \[0, 1\.2, -1\.55\]/.test(islandShopSrc));
 check('3体の売り子NPCが作られ、テーマごとに1体だけシーンに置く',
   /const sweetPotatoNPC = buildSweetPotatoNPC\(\)/.test(islandShopSrc)
   && /const squidMerchantNPC = buildSquidMerchantNPC\(\)/.test(islandShopSrc)

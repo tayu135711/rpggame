@@ -425,6 +425,12 @@ async function waitFor(label, fn, timeoutMs = 15000) {
     const timeoutEvents = cb._resolveTurn(timeoutState, {});
     check('コマンド未入力はぼうぎょ扱いになる', timeoutEvents.some(e => e.kind === 'guard' && e.text.includes('ぼうぎょしている')));
     check('スタンプは決まった8種', JSON.stringify(cb._stamps) === JSON.stringify(['回復たのむ', '弱点ついて', 'ぼうぎょして', 'しもべ優先', '任せて', 'ありがとう', 'ごめん', 'がんばろう']));
+
+    // お絵かきAI説明の属性対応(合わない属性はルール判定へ)
+    check('AI属性grassは自然に対応する', window.mapDrawnAllyAiElement('grass') === 'nature');
+    check('AI属性fireは火に対応する', window.mapDrawnAllyAiElement('fire') === 'fire');
+    check('AI属性earthは対応なし(null)', window.mapDrawnAllyAiElement('earth') === null);
+    check('AI属性nullは対応なし', window.mapDrawnAllyAiElement(null) === null);
   }
 
   // 協力: シールド

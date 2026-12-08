@@ -13,6 +13,9 @@ const checks = [
   ['AIにおまかせボタンがある', html.includes('id="btn-ally-draw-ai"')],
   ['AIデザイン生成の配線がある', draw.includes('finishAiDesignAlly') && draw.includes('/api/v1/drawn-ally/design')],
   ['AIデザインは強さをルール計算のままにする', draw.includes('calcRecruitStats(effectiveBaseHp, false)') && draw.includes('buildDrawnAllySkill(primary, secondary')],
+  ['AI説明APIの配線がある', draw.includes('/api/v1/drawn-ally/describe') && draw.includes('fetchDrawnAllyAiDescription')],
+  ['AI説明の属性をゲーム属性へ対応づける', draw.includes('mapDrawnAllyAiElement') && draw.includes("case 'grass': return 'nature'")],
+  ['AI説明が使えないときはルール判定へ戻る', draw.includes('const primary: ElementKey = aiPrimary || dom.primary')],
 ];
 let failed = 0;
 for (const [label, ok] of checks) {

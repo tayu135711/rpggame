@@ -50,6 +50,7 @@ window.PVP_WS_BASE_URL = 'wss://kuutabi-backend.onrender.com';
 
 // モックバックエンド
 const calls = [];
+let presentClaimed = false;
 window.fetch = async (url, opts = {}) => {
   const method = opts.method || 'GET';
   const u = String(url);
@@ -57,8 +58,8 @@ window.fetch = async (url, opts = {}) => {
   const json = (status, body) => ({ status, ok: status < 300, json: async () => body, text: async () => JSON.stringify(body) });
   if (u.endsWith('/api/v1/arena/me')) return json(200, { eligible: true, partyRegistered: false, wins: 2, losses: 1 });
   if (u.endsWith('/api/v1/announcements')) return json(200, { announcements: [{ id: 1, title: 'テストお知らせ', body: '本文です', publishedAt: '2026-12-08T00:00:00Z', expiresAt: null }] });
-  if (u.endsWith('/api/v1/presents')) return json(200, { presents: [{ id: 'p1', title: 'テストプレゼント', expiresAt: '2027-01-01T00:00:00Z', claimed: false }] });
-  if (u.includes('/api/v1/presents/p1/claim')) return json(200, { title: 'テストプレゼント', payloadJson: JSON.stringify({ coins: 77, items: [] }) });
+  if (u.endsWith('/api/v1/presents')) return json(200, { presents: [{ id: 'p1', title: 'テストプレゼント', expiresAt: '2027-01-01T00:00:00Z', claimed: presentClaimed }] });
+  if (u.includes('/api/v1/presents/p1/claim')) { const again = presentClaimed; presentClaimed = true; return json(200, { title: 'テストプレゼント', payloadJson: JSON.stringify({ coins: 77, items: [] }), alreadyClaimed: again }); }
   if (u.endsWith('/api/v1/arena/party')) return json(200, { registered: true });
   if (u.endsWith('/api/v1/arena/opponent')) return json(200, {
     matchId: 'm-1', opponentId: 'o-1', opponentName: 'ライバル',
@@ -161,6 +162,12 @@ async function waitFor(label, fn, timeoutMs = 15000) {
   claimBtn.click();
   await waitFor('コイン付与', async () => window.coins === 177);
   check('プレゼントのコインが付与される', window.coins === 177, String(window.coins));
+  // 受け取り直し（応答消失の救済）: ボタンが出て、二重付与されない
+  await waitFor('受け取り直しボタン', async () => [...document.querySelectorAll('button')].some(b => b.textContent === '受け取り直す'));
+  check('受け取り済みに受け取り直すボタンがある', true);
+  [...document.querySelectorAll('button')].find(b => b.textContent === '受け取り直す').click();
+  await new Promise(r => setTimeout(r, 300));
+  check('受け取り直しで二重付与されない', window.coins === 177, String(window.coins));
 
   // アリーナ登録
   const regBtn = [...document.querySelectorAll('button')].find(b => b.textContent === '編成を登録する');

@@ -112,7 +112,7 @@ const PRECACHE_URLS = [
   './js/event-stage.js',
   './js/island-todo.js',
   './js/island-help.js',
-  './js/save.js', './js/cloud-save.js',
+  './js/save.js', './js/cloud-save.js', './js/online-hub.js', './js/coop-battle.js',
   './js/login-bonus.js',
   './js/main.js', // 2026/12/04 変更(後読み分割): コア集合の末尾として login-bonus の直後へ移動(3か所の一覧で順序を一致させる)
   './js/models-stage1.js',

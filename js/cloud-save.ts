@@ -840,4 +840,10 @@ window.CloudSave = {
   status: () => cloudStatus,
   wireSettings: cloudWireSettingsButtons,
   renderSettings: cloudRenderSettings,
+  // 2026/12/08 追加(フェーズ5): オンライン機能(アリーナ・協力・お知らせ等)から使う
+  api: cloudApi,
+  apiBase: cloudApiBase,
+  deviceId: () => cloudState.deviceId,
+  playerId: () => cloudState.playerId,
+  isReady: () => !!cloudState.deviceId && !cloudState.transferred,
 };

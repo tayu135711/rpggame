@@ -1751,6 +1751,7 @@ function openTitleMenu() {
   try {
     const cs = (window as any).CloudSave;
     if (cs) { cs.wireSettings(); void cs.init(); }
+    if ((window as any).OnlineHub) (window as any).OnlineHub.wireMenuButton();
   } catch (err) { /* noop */ }
   titleScreenEl?.classList.add('title-menu-open');
   document.querySelectorAll<HTMLButtonElement>('#title-menu .title-btn').forEach(b => { b.tabIndex = 0; });

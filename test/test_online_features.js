@@ -162,17 +162,30 @@ async function waitFor(label, fn, timeoutMs = 15000) {
   await waitFor('コイン付与', async () => window.coins === 177);
   check('プレゼントのコインが付与される', window.coins === 177, String(window.coins));
 
+  // アリーナ専用画面を開く(ハブの「アリーナへ」から)
+  const arenaBtn = [...document.querySelectorAll('button')].find(b => b.textContent === 'アリーナへ');
+  check('アリーナ専用画面への入口がある', !!arenaBtn);
+  arenaBtn.click();
+  await waitFor('アリーナ画面', async () => !!document.getElementById('arena-modal') && document.body.textContent.includes('登録編成'));
+  check('アリーナ専用画面が開く', document.getElementById('arena-modal').hidden === false);
+  check('アリーナ画面の見出しにオンラインを使わない',
+    !document.querySelector('#arena-modal .arena-title').textContent.includes('オンライン'));
+
   // アリーナ登録
-  const regBtn = [...document.querySelectorAll('button')].find(b => b.textContent === '編成を登録する');
+  const regBtn = [...document.querySelectorAll('#arena-modal button')].find(b => b.textContent === '編成を登録する');
   regBtn.click();
   await waitFor('登録API', async () => calls.some(c => c.includes('PUT') && c.includes('/arena/party')));
   check('編成登録APIが呼ばれる', true);
 
-  // アリーナ対戦開始（startBattleを捕捉）
+  // 対戦相手を探す → VS画面 → 戦う(startBattleを捕捉)
   let capturedSeed = null;
   window.startBattle = (seed) => { capturedSeed = seed; };
-  await waitFor('対戦ボタン', async () => [...document.querySelectorAll('button')].some(b => b.textContent === '対戦する'));
-  [...document.querySelectorAll('button')].find(b => b.textContent === '対戦する').click();
+  await waitFor('対戦相手を探すボタン', async () => [...document.querySelectorAll('#arena-modal button')].some(b => b.textContent === '対戦相手を探す'));
+  [...document.querySelectorAll('#arena-modal button')].find(b => b.textContent === '対戦相手を探す').click();
+  await waitFor('VS画面', async () => document.body.textContent.includes('ライバルの編成'));
+  check('VS画面に相手名が出る', document.body.textContent.includes('ライバルの編成'));
+  check('VS画面に自分の編成と勝敗が出る', document.body.textContent.includes('自分の編成') && document.body.textContent.includes('勝ち 2'));
+  [...document.querySelectorAll('#arena-modal button')].find(b => b.textContent === '戦う').click();
   await waitFor('戦闘開始', async () => !!capturedSeed);
   check('アリーナ戦闘が始まる', capturedSeed.isArenaBattle === true);
   check('相手の編成が敵になる', capturedSeed.arenaParty.length === 1 && capturedSeed.arenaParty[0].maxHp === 120);
@@ -180,7 +193,7 @@ async function waitFor(label, fn, timeoutMs = 15000) {
   check('通常報酬は出ない', capturedSeed.rewardExpMult === 0 && capturedSeed.rewardCoinMult === 0);
   check('戦闘前に島画面が隠れる', document.getElementById('island-overlay').style.display === 'none');
 
-  // 勝利報告
+  // 勝利報告 → 結果パネル → 島へ戻る
   window.showPostBattlePopups = (cb) => cb();
   window.endBattle = () => {};
   let islandReopened = false;
@@ -189,8 +202,16 @@ async function waitFor(label, fn, timeoutMs = 15000) {
   await waitFor('勝利報酬', async () => window.coins === 227);
   check('勝利で報酬コインが付与される', window.coins === 227, String(window.coins));
   check('結果記録APIが呼ばれる', calls.some(c => c.includes('/arena/results')));
-  await waitFor('島へ戻る', async () => islandReopened === true);
-  check('勝利後に島へ戻る', islandReopened === true);
+  await waitFor('結果パネル', async () => document.body.textContent.includes('勝利！') && document.body.textContent.includes('50コイン獲得'));
+  check('結果パネルに勝敗と獲得コインが出る', document.body.textContent.includes('勝利！') && document.body.textContent.includes('50コイン獲得'));
+  check('結果パネルに更新後の勝敗が出る', document.body.textContent.includes('勝ち 3'));
+  check('結果パネルに次の導線がある',
+    [...document.querySelectorAll('#arena-modal button')].some(b => b.textContent === 'もう一度対戦')
+    && [...document.querySelectorAll('#arena-modal button')].some(b => b.textContent === 'アリーナへ戻る')
+    && [...document.querySelectorAll('#arena-modal button')].some(b => b.textContent === '島へ戻る'));
+  check('勝利後に島画面が戻る', islandReopened === true);
+  [...document.querySelectorAll('#arena-modal button')].find(b => b.textContent === '島へ戻る').click();
+  check('島へ戻るでアリーナ画面が閉じる', document.getElementById('arena-modal').hidden === true);
 
   // 協力: ターン解決
   const cb = window.CoopBattle;

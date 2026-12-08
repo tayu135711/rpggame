@@ -482,6 +482,7 @@ return '登録できませんでした';
 async function onlineRegisterArenaParty(): Promise<void> {
 const partyNow: any[] = (typeof (window as any).party!== 'undefined')? (window as any).party: [];
 if (!partyNow.length) { showToast('仲間がまだいません。仲間を増やしてから登録してください'); return;}
+const seqAtStart = onlineArenaViewSeq;
 const fighters = partyNow.slice(0, 3);
 const snapshots = fighters.map(onlineFighterSnapshot);
 // H-3: 生成側で落とされた大きなお絵かき画像は、縮小して収めることを試みる
@@ -506,7 +507,8 @@ const result = await onlineApi('PUT', '/api/v1/arena/party', { partyJson: JSON.s
 if (result.status === 200) {
 showToast('編成を登録しました！');
 onlineArenaMeCache = { ...(onlineArenaMeCache || {}), registered: true };
-void onlineRenderArenaHome();
+// 登録中に別の画面(VS等)へ進んでいたら、登録完了の再描画で上書きしない
+if (seqAtStart === onlineArenaViewSeq && !onlineArenaOpponent) void onlineRenderArenaHome();
 void onlineRefreshHub();
 } else {
 showToast(onlineArenaRegisterErrorMessage(result.status, result.body));
@@ -527,6 +529,7 @@ let onlineArenaMeCache: any = null;
 let onlineArenaOpponent: { matchId: string; opponentName: string; members: any[] } | null = null;
 let onlineArenaPreBattle: Array<{ fighter: any; hp: number; mp: number }> | null = null;
 let onlineArenaRankingOpen = false;
+let onlineArenaViewSeq = 0; // 画面描画の世代。古い非同期描画が新しい画面を上書きしないための印
 
 const ONLINE_ARENA_ELEMENT_LABELS: Record<string, string> = {
 fire: '火', water: '水', nature: '自然', dark: '闇', light: '光',
@@ -874,9 +877,11 @@ return `勝ち ${me.wins ?? 0} ／ 負け ${me.losses ?? 0}`;
 async function onlineRenderArenaHome(): Promise<void> {
 const body = document.getElementById('arena-body');
 if (!body) return;
+const seq = ++onlineArenaViewSeq;
 body.textContent = '';
 body.append(onlineArenaEl2('p', 'arena-p', '読み込み中…'));
 const meResult = await onlineApi('GET', '/api/v1/arena/me');
+if (seq !== onlineArenaViewSeq) return;
 body.textContent = '';
 if (meResult.status !== 200) {
 body.append(onlineArenaEl2('p', 'arena-p', meResult.status === 401
@@ -971,12 +976,14 @@ host.append(onlineArenaEl2('p', 'arena-p', 'ランキングを取得できませ
 
 async function onlineFindArenaOpponent(): Promise<void> {
 const body = document.getElementById('arena-body');
+const seq = ++onlineArenaViewSeq;
 if (body) {
 body.textContent = '';
 body.append(onlineArenaEl2('p', 'arena-p', '対戦相手を探しています…'));
 }
 try {
 const result = await onlineApi('GET', '/api/v1/arena/opponent');
+if (seq !== onlineArenaViewSeq) return;
 if (result.status === 409) { showToast('先に編成を登録してください'); void onlineRenderArenaHome(); return; }
 if (result.status === 404) { showToast('対戦相手がまだいません。少し待ってから試してください'); void onlineRenderArenaHome(); return; }
 if (result.status !== 200) { showToast('対戦相手を取得できませんでした'); void onlineRenderArenaHome(); return; }
@@ -997,6 +1004,7 @@ void onlineRenderArenaHome();
 function onlineRenderArenaVs(): void {
 const body = document.getElementById('arena-body');
 if (!body || !onlineArenaOpponent) return;
+onlineArenaViewSeq++;
 body.textContent = '';
 const vs = onlineArenaEl2('div', 'arena-vs');
 const opponentSide = onlineArenaEl2('section', 'arena-vs-side arena-vs-opponent');
@@ -1043,8 +1051,9 @@ f.hp = Math.max(0, Math.min(Math.round(f.maxHp || saved.hp), saved.hp));
 f.mp = Math.max(0, Math.min(Math.round(f.maxMp || saved.mp), saved.mp));
 }
 onlineArenaPreBattle = null;
-if (typeof (window as any).updateAllyHpList === 'function') (window as any).updateAllyHpList();
-if (typeof (window as any).updatePartyPanel === 'function') (window as any).updatePartyPanel();
+// 表示更新の失敗で結果表示まで止めない(数値の復元自体は上で済んでいる)
+try { if (typeof (window as any).updateAllyHpList === 'function') (window as any).updateAllyHpList(); } catch (err) { /* noop */ }
+try { if (typeof (window as any).updatePartyPanel === 'function') (window as any).updatePartyPanel(); } catch (err) { /* noop */ }
 }
 
 function onlineBeginArenaBattle(): void {
@@ -1082,9 +1091,10 @@ if (res.status === 200) {
 const reward = Number(res.body.rewardCoins) || 0;
 if (reward > 0 && typeof (window as any).coins === 'number') {
 (window as any).coins += reward;
-if (typeof (window as any).updateCurrencyUI === 'function') (window as any).updateCurrencyUI();
+try { if (typeof (window as any).updateCurrencyUI === 'function') (window as any).updateCurrencyUI(); } catch (err) { /* noop */ }
 }
-if (typeof (window as any).saveGame === 'function') (window as any).saveGame(false);
+// 結果記録自体の成否はAPI応答で決める(保存の失敗で「記録失敗」にしない)
+try { if (typeof (window as any).saveGame === 'function') (window as any).saveGame(false); } catch (err) { /* noop */ }
 const wins = (typeof res.body.wins === 'number') ? res.body.wins : null;
 const losses = (typeof res.body.losses === 'number') ? res.body.losses : null;
 if (wins !== null && losses !== null) {
@@ -1100,6 +1110,7 @@ return { ok: false, rewardCoins: 0, wins: null, losses: null };
 }
 
 function onlineShowArenaResult(result: 'win' | 'lose', report: { ok: boolean; rewardCoins: number; wins: number | null; losses: number | null }): void {
+onlineArenaViewSeq++;
 const overlay = onlineEnsureArenaModal();
 overlay.hidden = false;
 const body = document.getElementById('arena-body');

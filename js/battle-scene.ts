@@ -351,6 +351,19 @@ interface BattleEnemy {
   // 2026/12/03 追加(小バグB9): 敵の会心バフ(表示・ターン経過で参照)。今まで型に無かった。
   critBuffPct?: number;
   critBuffTurns?: number;
+  // 2026/12/08 追加(アリーナ作り直しC): アリーナ敵が相手本人の技・MP・速さを使うための項目。
+  // arenaSkill: 相手の技(skillProfile相当)。arenaMp/arenaMaxMp: 敵MP。
+  // arenaSpeed: 行動順に使う速さ。arenaLevel/arenaTypeName/arenaEvolved/arenaDrawn: 再現情報。
+  // arenaRevived: アリーナの復活技で1回復活した印(再復活しない)。
+  arenaSkill?: SkillDef | null;
+  arenaMp?: number;
+  arenaMaxMp?: number;
+  arenaSpeed?: number;
+  arenaLevel?: number;
+  arenaTypeName?: string;
+  arenaEvolved?: boolean;
+  arenaDrawn?: boolean;
+  arenaRevived?: boolean;
   [key: string]: unknown;
 }
 
@@ -1739,16 +1752,22 @@ function buildEncounterGroup(seedEnemy: BattleEnemy): BattleEnemy[] {
   // 2026/12/08 追加(フェーズ5): アリーナ戦は相手の編成スナップショットで出す。
   // 各敵は arenaStats(HP・攻撃力)を持ち、経験値・コインの通常報酬は出さない
   // (報酬はアリーナ結果記録の応答で別途付与する)。
+  // 2026/12/08 変更(アリーナ作り直しC): 相手本人の技・MP・速さ・進化・お絵かき再現を
+  // 持つ敵オブジェクト(onlineBuildArenaEnemy)をそのまま使う。旧形式の
+  // {type,hp,maxHp} だけの編成でも壊れないよう、欠けた項目は既定値で補う。
   if (Array.isArray((seedEnemy as any).arenaParty) && (seedEnemy as any).arenaParty.length > 0) {
     const arenaGroup = [seedEnemy];
     const members = (seedEnemy as any).arenaParty;
     for (let i = 1; i < members.length; i++) {
       const member = members[i];
-      arenaGroup.push({ type: member.type, hp: member.hp, maxHp: member.maxHp,
+      arenaGroup.push({ ...member,
         alive: true, isBoss: false, mesh: null,
         isArenaBattle: true,
         arenaMatchId: (seedEnemy as any).arenaMatchId,
         arenaOpponentName: (seedEnemy as any).arenaOpponentName,
+        arenaSkill: member.arenaSkill ?? null,
+        arenaMp: (typeof member.arenaMp === 'number') ? member.arenaMp : ((typeof member.arenaMaxMp === 'number') ? member.arenaMaxMp : 0),
+        arenaMaxMp: (typeof member.arenaMaxMp === 'number') ? member.arenaMaxMp : 0,
         rewardExpMult: 0, rewardCoinMult: 0,
         atkDebuffMult: 1, atkDebuffTurns: 0, bound: false,
       } as BattleEnemy);

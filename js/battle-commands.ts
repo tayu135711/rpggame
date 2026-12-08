@@ -91,6 +91,9 @@ function queueAllOut(special: boolean): boolean {
   if (!battleState || !btnAllOut || btnAllOut.disabled || !activeFighter) return false;
   // 2026/12/08 追加(協力戦闘統合): 協力では総攻撃・栄養コンボは使えない(ボタンの無効化と二重に守る)
   if (typeof window.isCoopBattle === 'function' && window.isCoopBattle()) return false;
+  // 2026/12/08 追加(アリーナ作り直しC): アリーナでは栄養コンボ(特殊必殺技)だけ使えない。
+  // 通常の総攻撃(special=false)は使える。
+  if (special && typeof (window as any).isArenaBattle === 'function' && (window as any).isArenaBattle()) return false;
 
   // 特殊必殺技: 押した瞬間のプランを確定させる(実行までのあいだに栄養パネルを触られても変わらない)
   let planSnapshot: any = null;
@@ -2408,6 +2411,13 @@ function isLightReviveEligible(e: BattleEnemy): boolean {
  * 捕獲された敵はここを通らない(handleEnemyDefeated は撃破専用)ので、復活対象にならない。 */
 function recordFaintedEnemy(e: BattleEnemy): void {
   if (typeof battleState === 'undefined' || !battleState) return;
+  // 2026/12/08 追加(アリーナ作り直しC): アリーナ敵は相手の復活技の対象になるため、
+  // 光復活の対象プールとは別に控える(1体につき復活は1回まで。arenaRevivedで判定)。
+  if ((e as any).isArenaBattle) {
+    if (!Array.isArray((battleState as any).arenaFaintedEnemies)) (battleState as any).arenaFaintedEnemies = [];
+    if (!(battleState as any).arenaFaintedEnemies.includes(e)) (battleState as any).arenaFaintedEnemies.push(e);
+    return;
+  }
   if (!isLightReviveEligible(e)) return;
   if (!Array.isArray(battleState.faintedEnemies)) battleState.faintedEnemies = [];
   if (!battleState.faintedEnemies.includes(e)) battleState.faintedEnemies.push(e);
@@ -2494,6 +2504,9 @@ function handleEnemyDefeated(e: BattleEnemy): void {
 
   if (typeof window.spawnVictoryParticles === 'function') window.spawnVictoryParticles();
 
+  // 2026/12/08 変更(アリーナ作り直しC): アリーナでは経験値・コインの通常報酬を出さない
+  // (報酬はアリーナ結果記録の応答で付与する。「0 のけいけんち」の表示も出さない)。
+  if (!(e as any).isArenaBattle) {
   const rareExpMult = (typeof window.getDiscountStickerExpMult === 'function')
     ? window.getDiscountStickerExpMult(e)
     : (e.isDiscountSticker
@@ -2527,6 +2540,8 @@ function handleEnemyDefeated(e: BattleEnemy): void {
     window.getAllFighters().forEach((f: Fighter) => {
       if (f.hp > 0 && typeof window.gainExp === 'function') window.gainExp(f, gainedExp);
     });
+  }
+
   }
 
   // 2026/12/06 追加(宝箱見直し Phase 3): 雑魚専用装備の戦闘ドロップ。
@@ -2588,6 +2603,8 @@ async function executeCapture(isInsuranceRetry: boolean = false, lockedTarget: B
   // 2026/12/07 仕様変更: コマンド選択時に控えた対象へ投げる(倒れていたら次の生存敵へ)
   const e = (typeof resolveCommandTarget === 'function' ? resolveCommandTarget(lockedTarget) : ((typeof window.currentEnemy === 'function') ? window.currentEnemy() : null));
   if (!e) return;
+  // 2026/12/08 追加(アリーナ作り直しC): アリーナの相手は捕獲できない(UIを経由しない呼び出しからも守る)
+  if ((e as any).isArenaBattle) return;
   // ステージ1のボスは最初のクリアでは捕獲不可。UIを経由しない呼び出しからも守る。
   if (e.type && (e.type.uncatchable || (currentStageNo === 1 && e.isBoss))) return;
   // 2026/12/04 追加(eb): 光で復活した敵はつかまえられない(分身・召喚と同じ扱い)。
@@ -3103,6 +3120,8 @@ async function performMpPotionHeal(target: Fighter, actor: Fighter | null = null
 if (btnItem) {
   btnItem.addEventListener('click', () => {
     if (!battleState || btnItem.disabled || !activeFighter) return;
+    // 2026/12/08 追加(アリーナ作り直しC): アリーナではアイテムを使えない(ボタンの無効化と二重に守る)
+    if (typeof (window as any).isArenaBattle === 'function' && (window as any).isArenaBattle()) return;
     if (typeof window.advanceBattleTutorialStep === 'function') {
       window.advanceBattleTutorialStep('#btn-item');
     }

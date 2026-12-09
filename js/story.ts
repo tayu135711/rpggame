@@ -1984,8 +1984,8 @@ const STORY: Record<string, any> = {
       choiceTitle: '龍のひげ飴の精への へんじ',
       choicePrompt: 'なんて返事する？',
       choice: [
-        { label: '封印は、ぼくたちが引き継ぎます！', tone: 'serious', lines: [
-          { name: 'あなた', text: '封印は、ぼくたちが引き継ぎます！' },
+        { label: '封印は、引き継ぎます！', tone: 'serious', lines: [
+          { name: 'あなた', text: '封印は、引き継ぎます！' },
           { name: '龍のひげ飴の精', text: '……その言葉、待っていたよ。なら、試させてもらう！' },
         ]},
         { label: '力を貸してください', tone: 'normal', lines: [

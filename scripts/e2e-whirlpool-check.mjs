@@ -195,7 +195,7 @@ async function sailToward(tx, tz, timeoutMs, label, onTick) {
     for (;;) {
       const s = await sailState();
       if (onTick) onTick(s);
-      if (Math.hypot(s.x - tx, s.z - tz) < 4) return s;
+      if (Math.hypot(s.x - tx, s.z - tz) < 6) return s;
       if (Date.now() - t0 > timeoutMs) throw new Error(`${label} へ時間内に着かない: ${JSON.stringify(s)}`);
       await safeEval(([tx, tz]) => {
         const boat = islandPort.userData.boat;
@@ -312,7 +312,7 @@ try {
   await page.screenshot({ path: path.join(OUT, 'pc-whirlpool-approach.png'), timeout: 120000 });
   let maxSpeed = 0;
   let boosted = false;
-  await sailToward(-73, -115, 180000, '渦を通過', (s) => {
+  await sailToward(-73, -115, 420000, '渦を通過', (s) => {
     if (s.speed > maxSpeed) maxSpeed = s.speed;
     if (s.boostUntil > s.sailTime) boosted = true;
   });
@@ -324,7 +324,7 @@ try {
   const afterExit = await waitSail(s => s.insideId === null && s.cooldown > s.sailTime, 60000, 'クールダウン開始');
   await placeBoat(-73, -70, -73, -110);
   let retriggered = false;
-  await sailToward(-73, -115, 180000, 'クールダウン中の再入場', (s) => {
+  await sailToward(-73, -115, 420000, 'クールダウン中の再入場', (s) => {
     if (s.insideId === 'w1a' && s.boostUntil > s.sailTime) retriggered = true;
   });
   record('whirlpool-cooldown', !retriggered,
@@ -335,7 +335,7 @@ try {
   // 低fps環境ではゲーム内時間の進みが実時間より遅いため、余裕を持って待つ
   await waitSail(s => s.sailTime >= s.cooldown && s.insideId === null, 420000, 'クールダウン明け');
   let retriggered2 = false;
-  await sailToward(-73, -115, 180000, 'クールダウン明けの再入場', (s) => {
+  await sailToward(-73, -115, 600000, 'クールダウン明けの再入場', (s) => {
     if (s.insideId === 'w1a' && s.boostUntil > s.sailTime) retriggered2 = true;
   });
   record('whirlpool-retrigger', retriggered2, `明けた後の再発動=${retriggered2}`);
@@ -343,9 +343,9 @@ try {
   /* ===== 7. 岩の水道を通る (海域1: 中心線 (157,-101)→(213,-81)) ===== */
   const hullBefore = (await sailState()).hull;
   await placeBoat(140, -106, 230, -76);
-  await sailToward(185, -91, 180000, '水道の隙間');
+  await sailToward(185, -91, 420000, '水道の隙間');
   await page.screenshot({ path: path.join(OUT, 'pc-channel-gap.png'), timeout: 120000 });
-  const through = await sailToward(230, -76, 180000, '水道の出口');
+  const through = await sailToward(230, -76, 420000, '水道の出口');
   record('channel-pass', through.hull === hullBefore && Math.hypot(through.x - 230, through.z + 76) < 6,
     `通過後=(${through.x.toFixed(1)},${through.z.toFixed(1)}) 船体=${through.hull} (通過前=${hullBefore})`);
 

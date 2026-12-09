@@ -3,20 +3,10 @@
  *
  * 2026/12/07: 実りのオアシス(ステージ99)はユーザーの決定で完全削除した。
  * イベント101〜104への入口はステージ選択の「イベント」タブからの直接出発に一本化し、
- * 実りの物々交換はタケオが受け付ける (2026/12/08 旅のひろい屋を削除)。オアシスの海賊(カビ系)は
+ * オアシスの海賊(カビ系)は
  * 海の敵船の編成へ移し、カビ系は弁当につめられないままにする。
  * セーブの eventGarden 項目はイベント進行の保存先として名前を保つ(旧セーブ互換)。
  */
-
-interface HarvestTradeItem {
-  id: string;
-  name: string;
-  desc: string;
-  costBerries: number;
-  costNuts: number;
-  onTrade: () => void;
-}
-
 
 /** イベントステージ(101〜104)の長期進行。旧セーブデータでは初期値を使う。
  * セーブ項目名 eventGarden は旧セーブ互換のため保つ。
@@ -482,127 +472,8 @@ function checkEventGuideCard(): void {
   eventGuideWatchId = setTimeout(tick, 300);
 }
 
-/** タケオの実り物々交換メニュー (2026/12/03 変更 ct: 一覧モーダルにした。
- * 従来は「おすすめ1品だけ」の確認ダイアログだったが、循環の品目が増えて選べなくなったため、
- * 全部並べて選べるようにした。既存の5品はそのまま残す) */
-const HARVEST_TRADES: HarvestTradeItem[] = [
-  {
-    id: 'potion',
-    name: 'HPポーション',
-    desc: '味方1人のHPを50回復する',
-    costBerries: 1,
-    costNuts: 0,
-    // 2026/12/03 修正(バグ修正の弾・大2): 薬は consumables に入れる。playerInventory はどこにも定義されていない。
-    onTrade: () => { if (typeof consumables !== 'undefined' && consumables) consumables.potion = (consumables.potion || 0) + 1; }
-  },
-  {
-    id: 'mpPotion',
-    name: 'MPポーション',
-    desc: '味方1人のMPを全回復する',
-    costBerries: 2,
-    costNuts: 0,
-    onTrade: () => { if (typeof consumables !== 'undefined' && consumables) consumables.mpPotion = (consumables.mpPotion || 0) + 1; }
-  },
-  {
-    id: 'revive',
-    name: 'げんきのかけら',
-    desc: 'たおれた仲間1人をHP半分で復活させる',
-    costBerries: 0,
-    costNuts: 1,
-    onTrade: () => { if (typeof consumables !== 'undefined' && consumables) consumables.revive = (consumables.revive || 0) + 1; }
-  },
-  {
-    id: 'coins',
-    name: 'ゴールド袋 (150 G)',
-    desc: '海賊たちから取り返したコイン袋',
-    costBerries: 0,
-    costNuts: 2,
-    onTrade: () => {
-      if (typeof window.coins === 'number') {
-        // 2026/12/03 修正(小バグ): コイン報酬は scaleCoinForEvent を通す(全体倍率が掛かる)。
-        window.coins += scaleCoinForEvent(150);
-        if (typeof window.updateCurrencyUI === 'function') window.updateCurrencyUI();
-      }
-    }
-  },
-  {
-    id: 'charm',
-    name: '旅人の守り (限定装備)',
-    desc: 'タケオお手製の特別な装飾品 (HP+30, 攻撃力+8) ※1回きり',
-    costBerries: 2,
-    costNuts: 2,
-    onTrade: () => {
-      if (Array.isArray(window.playerEquipInventory)) {
-        window.playerEquipInventory.push({
-          id: 'equip-traveler-charm-' + Date.now(),
-          name: '旅人の守り',
-          part: '服',
-          rarity: 4,
-          hpBonus: 30,
-          atkBonus: 8,
-        });
-      }
-    }
-  },
-  // 循環を回すための品目。実り→料理の素材・釣りのえさ。
-  // 交換で組み合わせ料理の材料が手に入り、えさが増えると魚が釣れて料理の材料になる。
-  {
-    id: 'vegetable',
-    name: 'やさい ×1',
-    desc: '組み合わせ料理の材料になるよ',
-    costBerries: 3,
-    costNuts: 0,
-    onTrade: () => {
-      if (typeof (window as any).grantFieldHarvest === 'function') (window as any).grantFieldHarvest('vegetable', 1);
-    }
-  },
-  {
-    id: 'herb',
-    name: 'ハーブ ×1',
-    desc: '組み合わせ料理の材料になるよ',
-    costBerries: 0,
-    costNuts: 3,
-    onTrade: () => {
-      if (typeof (window as any).grantFieldHarvest === 'function') (window as any).grantFieldHarvest('herb', 1);
-    }
-  },
-  {
-    id: 'bait',
-    name: '魚のえさ ×5',
-    desc: '釣りのえさ。魚を釣ると料理の材料になるよ',
-    costBerries: 2,
-    costNuts: 0,
-    onTrade: () => {
-      if (typeof (window as any).addFishingBait === 'function') (window as any).addFishingBait(5);
-    }
-  },
-  // 2026/12/03 追加(cz・デコレ刷新): 実り交換に家具を追加。どうぐやでも買える2種を、
-  // 実りでも手に入れられるようにする(宝箱・ダイヤ限定の3+1種はここでは出さない)。
-  {
-    id: 'deco-dryingnet',
-    name: 'かざりもの「干し網」',
-    desc: '島に かざれる家具。海の雰囲気になるよ',
-    costBerries: 2,
-    costNuts: 2,
-    onTrade: () => {
-      if (typeof (window as any).grantDecorationItem === 'function') (window as any).grantDecorationItem('dryingnet', 1);
-    }
-  },
-  {
-    id: 'deco-signboard',
-    name: 'かざりもの「看板」',
-    desc: '島に かざれる家具。「くうたび」の看板だよ',
-    costBerries: 3,
-    costNuts: 1,
-    onTrade: () => {
-      if (typeof (window as any).grantDecorationItem === 'function') (window as any).grantDecorationItem('signboard', 1);
-    }
-  },
-];
-
-/** 実り交換を1件実行する (2026/12/03 追加 ct)。実りが足りなければ false。モーダルとテストの両方から呼ぶ */
 /** 「旅人の守り」をすでに持っているか(装備中も含む)。限定装備は1回きりなので、
- * 実り交換での重複を防ぐ (2026/12/03 追加・小バグ)。 */
+ * 難破船3回クリア報酬での重複付与を防ぐ (2026/12/09: 実り交換の削除に伴い入手先を移した)。 */
 function ownsTravelerCharm(): boolean {
   if (Array.isArray((window as any).playerEquipInventory)
     && (window as any).playerEquipInventory.some((it: any) => it && it.name === '旅人の守り')) return true;
@@ -614,140 +485,6 @@ function ownsTravelerCharm(): boolean {
 }
 (window as any).ownsTravelerCharm = ownsTravelerCharm;
 
-function tradeHarvestItem(id: string): boolean {
-  const trade = HARVEST_TRADES.find(t => t.id === id);
-  if (!trade) return false;
-  // 2026/12/03 修正(小バグ): 「旅人の守り」は限定装備で1回きり。すでに持っている
-  // (装備中も含む)ときは、実りを消費せず断る。スタンプ10の報酬と同じ品。
-  if (id === 'charm' && typeof ownsTravelerCharm === 'function' && ownsTravelerCharm()) {
-    if (typeof window.showToast === 'function') window.showToast('「旅人の守り」は もう持っているよ');
-    return false;
-  }
-  const compostState = (typeof window.getCompostSaveState === 'function')
-    ? window.getCompostSaveState()
-    : { berries: 0, nuts: 0, growth: 0 };
-  if (compostState.berries < trade.costBerries || compostState.nuts < trade.costNuts) {
-    if (typeof window.showToast === 'function') window.showToast('実りが たりないよ');
-    return false;
-  }
-  compostState.berries -= trade.costBerries;
-  compostState.nuts -= trade.costNuts;
-  if (typeof window.restoreCompostSaveState === 'function') {
-    window.restoreCompostSaveState(compostState);
-  }
-  trade.onTrade();
-  if (typeof window.saveGame === 'function') window.saveGame(false);
-  if (typeof window.showToast === 'function') {
-    window.showToast(`「${trade.name}」を手に入れた！`);
-  }
-  if (typeof window.SFX !== 'undefined' && typeof window.SFX.coin === 'function') {
-    window.SFX.coin();
-  }
-  renderHarvestTradeModal();
-  return true;
-}
-window.tradeHarvestItem = tradeHarvestItem;
-
-function ensureHarvestTradeModal(): HTMLElement {
-  let modal = document.getElementById('harvest-trade-modal');
-  if (modal) return modal;
-  modal = document.createElement('div');
-  modal.id = 'harvest-trade-modal';
-  modal.setAttribute('role', 'dialog');
-  modal.setAttribute('aria-modal', 'true');
-  modal.setAttribute('aria-label', '実りの物々交換');
-  modal.innerHTML = '<div id="harvest-trade-box"></div>';
-  modal.addEventListener('click', (e) => { if (e.target === modal) closeHarvestTradeModal(); });
-  document.body.appendChild(modal);
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && modal && modal.style.display === 'flex') closeHarvestTradeModal();
-  });
-  return modal;
-}
-
-function renderHarvestTradeModal(): void {
-  const boxEl = document.getElementById('harvest-trade-box');
-  if (!boxEl) return;
-  const compostState = (typeof window.getCompostSaveState === 'function')
-    ? window.getCompostSaveState()
-    : { berries: 0, nuts: 0, growth: 0 };
-  const field = (typeof (window as any).getFieldHarvestCounts === 'function')
-    ? (window as any).getFieldHarvestCounts()
-    : { vegetable: 0, herb: 0, berries: 0, nuts: 0 };
-  const baitCount = (typeof (window as any).baitCount === 'number') ? (window as any).baitCount : 0;
-  const costText = (t: HarvestTradeItem): string => {
-    const parts: string[] = [];
-    if (t.costBerries > 0) parts.push(`野いちご ${t.costBerries}こ`);
-    if (t.costNuts > 0) parts.push(`木の実 ${t.costNuts}こ`);
-    return parts.join('・');
-  };
-  boxEl.innerHTML =
-    '<h2 class="harvest-trade-title">実りの物々交換</h2>' +
-    `<p class="harvest-trade-stock">いまの実り: 野いちご ${compostState.berries}こ / 木の実 ${compostState.nuts}こ</p>` +
-    `<p class="harvest-trade-stock">料理の素材: やさい ${field.vegetable}こ・ハーブ ${field.herb}こ　えさ ${baitCount}こ</p>` +
-    '<p class="harvest-trade-lead">交換したやさい・ハーブは、島の料理で組み合わせ料理の材料になるよ。</p>' +
-    '<div class="harvest-trade-list">' +
-    HARVEST_TRADES.map(t => {
-      const ok = compostState.berries >= t.costBerries && compostState.nuts >= t.costNuts;
-      // 2026/12/03 修正(小バグ): 「旅人の守り」を持っているときは、交換ボタンを出さない。
-      const ownedCharm = t.id === 'charm' && typeof ownsTravelerCharm === 'function' && ownsTravelerCharm();
-      return `<div class="harvest-trade-item">` +
-        `<div class="harvest-trade-name">${t.name}</div>` +
-        `<div class="harvest-trade-desc">${t.desc}</div>` +
-        `<div class="harvest-trade-cost">${costText(t)}</div>` +
-        `<button type="button" class="harvest-trade-btn" ${(ok && !ownedCharm) ? '' : 'disabled'} onclick="tradeHarvestItem('${t.id}')">${ownedCharm ? 'もう持っているよ' : ok ? '交換する' : '実りが たりないよ'}</button>` +
-        `</div>`;
-    }).join('') +
-    '</div>' +
-    '<button type="button" class="harvest-trade-close" onclick="closeHarvestTradeModal()">とじる</button>';
-}
-
-function closeHarvestTradeModal(): void {
-  const modal = document.getElementById('harvest-trade-modal');
-  if (modal) modal.style.display = 'none';
-}
-window.closeHarvestTradeModal = closeHarvestTradeModal;
-
-/** タケオの実り物々交換メニュー (2026/12/03 変更 ct: 一覧モーダルにした。何も買えないときは従来と同じ案内の会話を出す) */
-function openHarvestTradeModal(): void {
-  const compostState = (typeof window.getCompostSaveState === 'function')
-    ? window.getCompostSaveState()
-    : { berries: 0, nuts: 0, growth: 0 };
-
-  const affordable = HARVEST_TRADES.some(t => compostState.berries >= t.costBerries && compostState.nuts >= t.costNuts);
-  if (!affordable) {
-    if (typeof window.showDialogue === 'function') {
-      window.showDialogue([
-        { name: 'タケオ', text: '実りを交換するには、「野いちご」や「木の実」を集めてきてくれ！' },
-        { name: 'タケオ', text: 'イベントステージのクリア報酬や、ステージの収穫ポイントで手に入るぞ。' },
-      ]);
-    } else if (typeof window.showToast === 'function') {
-      window.showToast('野いちごや木の実が足りないよ。イベントや収穫で集めよう！');
-    }
-    return;
-  }
-
-  const modal = ensureHarvestTradeModal();
-  renderHarvestTradeModal();
-  modal.style.display = 'flex';
-}
-
-/** イベントステージの詳しいあそびかた説明ダイアログ (2026/12/07 オアシス削除に伴い書き替え) */
-function showEventHelpDialogue(onComplete?: () => void): void {
-  if (typeof window.showDialogue !== 'function') return;
-  const p = eventGardenProgress;
-  window.showDialogue([
-    { name: 'タケオ', text: '【イベントステージ】\nステージ選択の「イベント」タブから出発できる、特別なステージだよ。曜日ごとに開くものが変わるから、カードの「お休み」表示を見てみてね。' },
-    { name: 'タケオ', text: '①【カビた難破船】\n食べ残されて忘れられた食べ物の海賊船。奥にはカビカビ船長が待っているよ。倒すとブルーチーズの精が仲間になる！ クリア3・5・10回で追加報酬だよ。' },
-    { name: 'タケオ', text: '②【忘れられた倉庫】\n期限切れの食べ物でいっぱいの倉庫。棚卸しラッシュで仕分けして、倉庫の主を倒そう。保存食の達人の仲間もできる！ クリア3・5・10回で追加報酬だよ。' },
-    { name: 'タケオ', text: '③【おかし工房の市場】\n甘い香りの迷路。屋台ラッシュで注文に応えて、奥のねむたげフランスパン元帥を倒そう。クリア3・5・10回で追加報酬だよ。' },
-    { name: 'タケオ', text: '④【星くず宇宙ステーション】\n日曜だけ開く宇宙ステーション。カプセルを集めて管制室を開け、冷凍庫の番人を倒そう。クリア3・5・10回で追加報酬だよ。' },
-    { name: 'タケオ', text: `⑤【クリア状況】\n難破船 ${p.wreckClears}回 / 倉庫 ${p.warehouseClears}回 / 市場 ${p.marketClears}回 / ステーション ${p.stationClears}回。クリア報酬の野いちご・木の実は、俺と交換できるぞ。` },
-    { name: 'タケオ', text: '⑥【海のカビ海賊】\n船で移動していると、カビ海賊の敵船に会うことがあるよ。カビ系は弁当につめられないから、倒して報酬をもらおう。' }
-  ], onComplete);
-}
-
-/** タケオへの実り交換・イベント案内の受け付け (2026/12/08: 旅のひろい屋の削除に伴い移管) */
 /**
  * タケオに持っている魚を全部あげる (2026/12/08 追加)。
  * 累計10ぴきでイベント「魚のうらみ」が解放される。
@@ -780,7 +517,8 @@ function giveFishToTakeo(): void {
 }
 (window as any).giveFishToTakeo = giveFishToTakeo;
 
-function talkToTakeoHarvest(): void {
+/** タケオへのようじ受け付け (2026/12/09: 実りの交換とイベントの説明は削除し、さかなをあげるだけにした) */
+function talkToTakeoErrand(): void {
   if (typeof window.showDialogue !== 'function') return;
   // 初めて話した時に丘の木の実ポイント(questOnly)を開く採集依頼も受けられるようにする。
   const firstTalk = !(typeof storyFlags !== 'undefined' && storyFlags.islandForageQuestAccepted);
@@ -803,27 +541,11 @@ function talkToTakeoHarvest(): void {
       choicePrompt: 'どうする？',
       choice: [
         {
-          label: '実りを交換する',
-          lines: [{ name: 'タケオ', text: 'よし、見せてみろ。実りと素材を交換するぞ' }],
-          onChoose: () => {
-            pendingAction = () => {
-              if (typeof (window as any).openHarvestTradeModal === 'function') {
-                (window as any).openHarvestTradeModal();
-              }
-            };
-          },
-        },
-        {
           label: 'さかなを あげる',
           lines: [{ name: 'タケオ', text: 'おっ、さかなか。ありがたく もらうぞ' }],
           onChoose: () => {
             pendingAction = () => giveFishToTakeo();
           },
-        },
-        {
-          label: 'イベントの話を聞く',
-          lines: [{ name: 'タケオ', text: 'イベントステージの話だな。よく聞けよ' }],
-          onChoose: () => { pendingAction = () => showEventHelpDialogue(); },
         },
         {
           label: 'やめる',
@@ -912,6 +634,20 @@ function grantEventChapterRewards(kind: 'wreck' | 'warehouse' | 'station' | 'mar
       compostState.berries += m.berries;
       compostState.nuts += m.nuts;
       messages.push(`★ ${t.label}${m.count}回クリア！ +${milestoneCoins}G / 野いちご+${m.berries} / 木の実+${m.nuts}`);
+      // 2026/12/09 追加: 「旅人の守り」(限定装備)は実り交換の削除に伴い入手先を
+      // 難破船3回クリアの追加報酬へ移した。1回きりなので所持済みなら渡さない。
+      if (kind === 'wreck' && m.count === 3 && !ownsTravelerCharm()
+        && Array.isArray((window as any).playerEquipInventory)) {
+        (window as any).playerEquipInventory.push({
+          id: 'equip-traveler-charm-' + Date.now(),
+          name: '旅人の守り',
+          part: '服',
+          rarity: 4,
+          hpBonus: 30,
+          atkBonus: 8,
+        });
+        messages.push('★ 限定装備「旅人の守り」を手に入れた！');
+      }
     }
   }
   if (typeof window.restoreCompostSaveState === 'function') window.restoreCompostSaveState(compostState);
@@ -986,8 +722,7 @@ function runEventMarketFinale(next: () => void): void {
 window.runEventMarketFinale = runEventMarketFinale;
 
 // グローバル公開
-(window as any).openHarvestTradeModal = openHarvestTradeModal;
-(window as any).talkToTakeoHarvest = talkToTakeoHarvest;
+(window as any).talkToTakeoErrand = talkToTakeoErrand;
 (window as any).grantEventWreckClearRewards = grantEventWreckClearRewards;
 (window as any).grantEventWarehouseClearRewards = grantEventWarehouseClearRewards;
 // 曜日イベント Phase 1: 曜日ゲート・日次お知らせ (island-stage.ts から使う)

@@ -1499,9 +1499,11 @@ const FRIDGE_DECAY_MULT = 0.1;
 // OFFLINE_DECAY_CAP_MS: アプリを閉じていた間の劣化の上限。30分にしてあるのは、ほとんどの仲間の
 //   消費期限(useByMs)が35分以上なので、「閉じていただけで消費期限切れ(傷んだ状態)になる」事故を防げる長さだから。
 //   (賞味期限切れまでは進むことがある。こちらは食べても安全)。長くしたいときはここだけ変える。
-// EMERGENCY_FOOD_COOLDOWN_MS: 非常食のクールダウン。従来のフォールバック値(HOUR_MS=ゲーム内1日)と同じ。
+// EMERGENCY_FOOD_PRICE: 非常食の値段(コイン)。2026/12/09 変更: クールダウン制を廃止し、
+// 300コイン払えばいつでももらえる形にした。コインが足りないときは払える分だけ払い、
+// 0コインでも救済自体は必ず行う(詰み防止を最優先する)。
 const OFFLINE_DECAY_CAP_MS = 30 * MINUTE_MS;
-const EMERGENCY_FOOD_COOLDOWN_MS = HOUR_MS;
+const EMERGENCY_FOOD_PRICE = 300;
 // ※ この倍率は「10分の1」という文言でも書いてある場所がある(index.htmlのあそびかたヘルプ、js/island-dex.tsの
 //   ボックスのガイドの一言)。倍率を変えるときは、それらの文言も一緒に直すこと。
 const DAY_MS  = 24 * HOUR_MS;
@@ -1666,7 +1668,7 @@ const STOMACH_EAT_RESTORE      = 1; // ボックスの子を1体食べるごと�
  */
 // タケオの正式加入はステージ12クリア時に一本化。魚渡しは好感度・会話イベント専用。
 const TAKEO_RECRUIT_FISH_THRESHOLD = 5; // 旧セーブ/既存参照との互換用(加入判定には使用しない)
-const EMERGENCY_FOOD_RESTORE   = 1; // スイートポテトの非常食1個で胃袋+1 (最低限だけ回復、という仕様書の方針に合わせる)
+const EMERGENCY_FOOD_RESTORE   = 1; // スイートポテトの非常食1個で胃袋+1 (最低限だけ回復、という仕様書の方針に合わせる)。値段は EMERGENCY_FOOD_PRICE(300コイン)
 
 /**
  * 食中毒システム (2026/08/01 追加, 仕様書「12_食中毒システム(理不尽版)」より)

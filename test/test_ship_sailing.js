@@ -328,7 +328,7 @@ const entryCtx = runBundle([
   stamina: 3,
   showToast: () => { calls.toast++; },
   SFX: { error() {}, success() {} },
-  tryGrantEmergencyFood: () => emergencyResult,
+  startStomachEmptyGuidance: () => emergencyResult,
   getStomachDepletedHelpMessage: () => 'help',
   tickAllFreshness: () => { calls.tick++; },
   consumeStamina: (n) => { calls.consume.push(n); },
@@ -351,10 +351,10 @@ check('commit(イベント): 回廊はリセットされない', E('corridorUsed
 check('commit(イベント): スタミナ消費と食中毒は走る', calls.consume.length === 2 && calls.poison === 2);
 
 entryCtx.stamina = 0; emergencyResult = true; calls.consume = [];
-check('prepare: スタミナ0+非常食が配られたら入場不可', E('prepareStageEntryDeparture()') === false);
+check('prepare: スタミナ0+胃袋案内が始まったら入場不可', E('prepareStageEntryDeparture()') === false);
 check('prepare: 入場不可のとき commit 相当の消費は起きていない', calls.consume.length === 0);
 emergencyResult = false; calls.toast = 0;
-check('prepare: スタミナ0+非常食なしでも入場不可+案内', E('prepareStageEntryDeparture()') === false && calls.toast === 1);
+check('prepare: スタミナ0+案内なしでも入場不可+案内', E('prepareStageEntryDeparture()') === false && calls.toast === 1);
 
 /* ================= 配線の静的チェック ================= */
 const handlerStart = stage.indexOf("btnDepart.addEventListener('click'");

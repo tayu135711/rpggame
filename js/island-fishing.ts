@@ -156,7 +156,7 @@ function getNearestFishDeadline(): { name: string; remainingMs: number; cold: bo
 }
 window.getNearestFishDeadline = getNearestFishDeadline;
 
-/** 食べても安全な魚(傷んでいない魚)の数。「魚を食べて胃袋を回復しよう」の案内に使う */
+/** 食べても安全な魚(傷んでいない魚)の数。HP回復・栄養補給として食べられる魚の判定に使う */
 function getEdibleFishCount(): number {
   const s = getFishFreshnessSummary();
   return s.fresh + s.expired;
@@ -336,7 +336,8 @@ window.getFishingRingParams = getFishingRingParams;
  * 釣り上げる魚の魚種テーブル (2026/09 追加: 釣り成果カットイン用)。
  * weightが大きいほど出やすい。sizeCmは種ごとの体長レンジで、つりざおの段階が
  * 上がるほど大きめのサイズが出やすくなるよう startFishing() 側で軽くゲタを履かせる。
- * 2026/10/13 追加: eatRestore=食べた時の胃袋回復量、affinityBonus=タケオへ渡した時の好感度増加量。
+ * 2026/10/13 追加: eatRestore=魚の大きさ(料理の「2食分」判定に使う。2026/12/09に魚の胃袋回復を
+ *   廃止したため、胃袋回復量としての意味はなくなった)、affinityBonus=タケオへ渡した時の好感度増加量。
  * レア魚(weight<=6)ほど値が大きく、「レアを釣った価値」が実感できるバランスにしている。
  * 2026/10/13 追加: bestBeforeMs=「もうすぐ期限」の警告が出るまでの時間(まだ安全)、useByMs=傷む(消費期限切れ)までの時間。
  * 仲間モンスターの鮮度表(config.ts FRESHNESS_TABLE)と同じ「現実の1日=ゲーム内1時間」の圧縮で、

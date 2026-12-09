@@ -279,8 +279,13 @@ console.log('--- S10: 緊急食のクールダウン ---');
     check('移行したら旧キーが消える', removed.includes('emergencyFoodLastAt'));
     check('2回目は移行し直さない(セーブの値のまま)', fn() === 12345);
   }
-  check('緊急食の可否・文言・付与が getEmergencyFoodLastAt を使う',
-    (stomachSrc.match(/getEmergencyFoodLastAt\(\)/g) || []).length >= 3);
+  // 2026/12/09 変更: 非常食はクールダウン制から300コイン制になった。
+  // getEmergencyFoodLastAt は旧セーブ互換の移行用に残るだけなので、付与・案内は
+  // getEmergencyFoodPrice を使うことと、クールダウン判定が無いことを確認する。
+  check('緊急食の付与・文言が getEmergencyFoodPrice を使う',
+    (stomachSrc.match(/getEmergencyFoodPrice\(\)/g) || []).length >= 2);
+  check('緊急食のクールダウン判定が残っていない',
+    !stomachSrc.includes('isEmergencyFoodAvailableToday'));
 }
 
 // ---------- S11: deleteSave() が _backup / _savedAt も消す ----------

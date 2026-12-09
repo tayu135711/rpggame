@@ -278,10 +278,11 @@ ev(`
 // 食中毒の抽選を確定させて検証する(Math.randomを0に固定 = 抽選があれば必ず「当たり」)
 ev('window.__r = Math.random; Math.random = () => 0;');
 ev('requestEatFish("FRESH")');
-check('新鮮な魚: 確認なしで食べる→胃袋回復・食中毒なし', ev('stamina') >= 1 && ev('pendingFoodPoisons.length') === 0 && ev('fishFoodCount') === 2 && ev('confirmDialogOpen') === false);
+// 2026/12/09 変更: 魚は胃袋(出発回数)を回復しない。栄養(タンパク質)とHP回復だけが入る
+check('新鮮な魚: 確認なしで食べる→胃袋は回復せず栄養が入る・食中毒なし', ev('stamina') === 0 && ev('nutrientBuffer.includes("protein")') && ev('pendingFoodPoisons.length') === 0 && ev('fishFoodCount') === 2 && ev('confirmDialogOpen') === false);
 ev('stamina = 0; requestEatFish("EXPIRED")');
 check('もうすぐ期限の魚: 確認なしで食べられ、必ず当たる設定でも食中毒にならない(まだ安全)',
-  ev('confirmDialogOpen') === false && ev('fishFoodCount') === 1 && ev('stamina') >= 1 && ev('pendingFoodPoisons.length') === 0,
+  ev('confirmDialogOpen') === false && ev('fishFoodCount') === 1 && ev('stamina') === 0 && ev('pendingFoodPoisons.length') === 0,
   'stamina=' + ev('stamina') + ' poisons=' + ev('pendingFoodPoisons.length'));
 check('もうすぐ期限の魚を食べた時の表示は「早めに食べて正解」で、においの不穏な前兆は出さない',
   /早めに食べて/.test(ev('document.getElementById("toast").innerHTML')) && !/へんな においが/.test(ev('document.getElementById("toast").innerHTML')));

@@ -26,10 +26,25 @@ function onlinePresentGrantedSet(): Set<string> {
   return claimedPresentIds;
 }
 
-/** H-5: 旧 localStorage の付与済み記録をセーブ側の集合へ取り込む(移行・冪等) */
+/** H-5: 旧 localStorage の付与済み記録をセーブ側の集合へ取り込む(移行・冪等)。
+ * 取り込むのはセーブに記録項目が無い旧セーブだけ。項目のあるセーブ
+ * (初期化・復旧後のセーブを含む)へ取り込むと、中身が入っていないのに
+ * 付与済み扱いになり受け取り直せなくなるため、項目があれば旧記録は捨てる。 */
 function onlineMigratePresentGranted(): void {
   const granted = onlinePresentGrantedSet();
-  for (const id of onlineLoadJsonSet(ONLINE_PRESENT_GRANTED_KEY)) granted.add(id);
+  let saveHasField = false;
+  try {
+    const key = (typeof SAVE_KEY !== 'undefined') ? SAVE_KEY : 'capture_rpg_save_v1';
+    const raw = localStorage.getItem(key);
+    if (raw) {
+      const data = JSON.parse(raw);
+      saveHasField = !!(data && Array.isArray(data.claimedPresentIds));
+    }
+  } catch (err) { /* 読めない場合は移行しない */ }
+  if (!saveHasField) {
+    for (const id of onlineLoadJsonSet(ONLINE_PRESENT_GRANTED_KEY)) granted.add(id);
+  }
+  try { localStorage.removeItem(ONLINE_PRESENT_GRANTED_KEY); } catch (err) { /* noop */ }
 }
 
 function onlineCloud(): any {
@@ -262,12 +277,16 @@ if (expiry) info.append(onlineFeatureEl2('span', 'present-expiry', `期限: ${ex
 card.append(info);
 if (item.claimed) {
 card.append(onlineFeatureEl2('span', 'present-claimed-chip', '受け取り済み'));
+// このセーブへ適用済みなら受け取り直すボタンは出さない。
+// セーブに記録が無い(初期化・復旧で中身が入っていない)場合だけ受け取り直せる。
+if (!onlinePresentGrantedSet().has(String(item.id))) {
 const reclaimBtn = document.createElement('button');
 reclaimBtn.type = 'button';
 reclaimBtn.className = 'btn present-claim-btn present-reclaim-btn';
 reclaimBtn.textContent = '受け取り直す';
 reclaimBtn.addEventListener('click', () => { void onlineClaimPresent(item); });
 card.append(reclaimBtn);
+}
 } else {
 const claimBtn = document.createElement('button');
 claimBtn.type = 'button';
@@ -485,7 +504,7 @@ const ONLINE_PRESENT_ITEM_KEYS = ['potion', 'revive', 'catchInsurance', 'mpPotio
 
 // タイトル画面での付与: 保存済みセーブJSONへ直接足す。付与済みの控え
 // (presentGrantedIds)も同じ書き込みに入れるので、付与直後に閉じても二重付与にならない。
-function onlineGrantPresentToSaveData(id: string, payload: any): boolean {
+function onlineGrantPresentToSaveData(id: string, payload: any, force: boolean = false): boolean {
 const key = (typeof SAVE_KEY !== 'undefined') ? SAVE_KEY : 'capture_rpg_save_v1';
 let raw: string | null = null;
 try { raw = localStorage.getItem(key); } catch (err) { return false; }
@@ -493,7 +512,7 @@ if (!raw) return false; // セーブがまだ無い。ゲーム開始時に付�
 let data: any = null;
 try { data = JSON.parse(raw); } catch (err) { return false; }
 if (!data || typeof data !== 'object') return false;
-if ((Array.isArray(data.presentGrantedIds) && data.presentGrantedIds.map(String).includes(id)) || (Array.isArray(data.claimedPresentIds) && data.claimedPresentIds.map(String).includes(id))) {
+if (!force && ((Array.isArray(data.presentGrantedIds) && data.presentGrantedIds.map(String).includes(id)) || (Array.isArray(data.claimedPresentIds) && data.claimedPresentIds.map(String).includes(id)))) {
 const granted = onlineLoadJsonSet(ONLINE_PRESENT_GRANTED_KEY);
 granted.add(id);
 onlineSaveJsonSet(ONLINE_PRESENT_GRANTED_KEY, granted);
@@ -529,20 +548,24 @@ localStorage.setItem(`${key}_savedAt`, String(Date.now()));
 const granted = onlineLoadJsonSet(ONLINE_PRESENT_GRANTED_KEY);
 granted.add(id);
 onlineSaveJsonSet(ONLINE_PRESENT_GRANTED_KEY, granted);
+// セーブJSONへ付与した分はメモリ側の記録にも反映する(受け取り直しボタンの出し分け用)
+onlinePresentGrantedSet().add(id);
 const cs = onlineCloud();
 if (cs && typeof cs.onLocalSave === 'function') cs.onLocalSave(next);
 return true;
 }
 
-function onlineGrantPresentIfNeeded(item: any): boolean {
+function onlineGrantPresentIfNeeded(item: any, force: boolean = false): boolean {
 // H-5: 付与済み判定はセーブ側の記録(claimedPresentIds)で行う。
 // 旧 localStorage 記録が残っていれば先に取り込んでから判定する。
+// force はサーバーが新規受け取りを記録した直後(200応答)だけに使う:
+// サーバー側の受け取り記録が正であり、セーブ側の記録が残っていても付与する。
 onlineMigratePresentGranted();
 const granted = onlinePresentGrantedSet();
 const id = String(item.id);
-if (granted.has(id)) return false;
+if (!force && granted.has(id)) return false;
 const payload = item.payload || {};
-if (!onlineGameStarted()) return onlineGrantPresentToSaveData(id, payload);
+if (!onlineGameStarted()) return onlineGrantPresentToSaveData(id, payload, force);
 // ゲーム開始後: 変数へ付与 → セーブ → 付与済み記録の順にする
 // (セーブ前に落ちても付与済みにならず、控えから再付与できる)。
 let coinsAdded = 0;
@@ -585,7 +608,8 @@ return true;
 const ONLINE_PRESENT_PENDING_KEY = 'kuutabi_present_pending_v1';
 
 function onlinePresentGrantedIds(): string[] {
-return [...onlineLoadJsonSet(ONLINE_PRESENT_GRANTED_KEY)];
+// 付与済み判定の正はセーブ側の記録。旧 localStorage 記録は移行元としてのみ使う
+return [...onlinePresentGrantedSet()];
 }
 
 function onlineProcessPendingPresentGrants(): void {
@@ -643,8 +667,23 @@ pending[String(item.id)] = payload;
 localStorage.setItem(ONLINE_PRESENT_PENDING_KEY, JSON.stringify(pending));
 } catch (err) { /* noop */ }
 const grantedBefore = onlinePresentGrantedIds().includes(String(item.id));
+// サーバーが新規受け取りを記録した直後(alreadyClaimed でない200)だけ、
+// セーブ側の記録が残っていても付与する。受け取り済み応答では救済判定に任せる。
+const isFreshClaim = !(result.body && result.body.alreadyClaimed);
+const grantedNow = onlineGrantPresentIfNeeded({ id: item.id, payload }, isFreshClaim);
+if (grantedNow) {
+try {
+const raw = localStorage.getItem(ONLINE_PRESENT_PENDING_KEY);
+if (raw) {
+const pending = JSON.parse(raw);
+delete pending[String(item.id)];
+localStorage.setItem(ONLINE_PRESENT_PENDING_KEY, JSON.stringify(pending));
+}
+} catch (err) { /* noop */ }
+} else {
 onlineProcessPendingPresentGrants();
-showToast(grantedBefore ? '受け取り済みでした' : onlinePresentReceivedToast(payload));
+}
+showToast(grantedNow ? onlinePresentReceivedToast(payload) : (grantedBefore ? '受け取り済みでした' : onlinePresentReceivedToast(payload)));
 onlineRerenderPresentsIfOpen();
 } else if (result.status === 409 || (result.body && (result.body.errorCode === 'already_claimed' || result.body.errorCode === 'alreadyClaimed'))) {
 // サーバー側は受け取り済み。控えが残っていればここで付与する
@@ -769,7 +808,8 @@ return (typeof TextEncoder !== 'undefined') ? new TextEncoder().encode(json).len
  * 全体30KBを超えたら画像から順に落とす(coopApplySnapshotBudget と二重で効かせる)。
  */
 function onlinePrepareArenaParty(snaps: any[]): any[] {
-let prepared = (Array.isArray(snaps) ? snaps.slice(0, 3) : []).map(onlineSanitizeArenaSnapshot);
+// 主人公+仲間3体の最大4体(2026/12/09 4対4化)
+let prepared = (Array.isArray(snaps) ? snaps.slice(0, 4) : []).map(onlineSanitizeArenaSnapshot);
 if (typeof (window as any).coopApplySnapshotBudget === 'function') {
 prepared = (window as any).coopApplySnapshotBudget(prepared, 30000);
 }
@@ -842,7 +882,9 @@ if (!onlineVersusUnlocked()) { showToast(onlineVersusLockedText()); return; }
 const partyNow: any[] = (typeof (window as any).party!== 'undefined')? (window as any).party: [];
 if (!partyNow.length) { showToast('仲間がまだいません。仲間を増やしてから登録してください'); return;}
 const seqAtStart = onlineArenaViewSeq;
-const fighters = partyNow.slice(0, 3);
+// 主人公も編成に含める(相手側も主人公入りの4対4。2026/12/09 ユーザー決定)
+const trainerNow = (window as any).TRAINER;
+const fighters = trainerNow ? [trainerNow, ...partyNow.slice(0, 3)] : partyNow.slice(0, 3);
 const snapshots = fighters.map(onlineFighterSnapshot);
 // H-3: 生成側で落とされた大きなお絵かき画像は、縮小して収めることを試みる
 for (let i = 0; i < fighters.length; i++) {
@@ -865,6 +907,7 @@ try {
 const result = await onlineApi('PUT', '/api/v1/arena/party', { partyJson: JSON.stringify(prepared)});
 if (result.status === 200) {
 showToast('編成を登録しました！');
+try { localStorage.setItem('kuutabi_arena_party_has_trainer', '1'); } catch (err) { /* 記録できなくても登録は有効 */ }
 onlineArenaMeCache = { ...(onlineArenaMeCache || {}), registered: true };
 // 登録中に別の画面(VS等)へ進んでいたら、登録完了の再描画で上書きしない
 if (seqAtStart === onlineArenaViewSeq && !onlineArenaOpponent) void onlineRenderArenaHome();
@@ -980,7 +1023,8 @@ name: snap.name, isTrainer: true, appearance: snap.appearance, gender: snap.gend
 form: snap.form, formColor: snap.formColor, skin: snap.skin, element: snap.element,
 };
 type = {
-name: snap.name, element: snap.element, color: ONLINE_ARENA_ELEMENT_COLORS[snap.element] ?? 0xcccccc,
+// 相手の主人公は相手の名前で出す
+name: onlineArenaOpponentName || snap.name, element: snap.element, color: ONLINE_ARENA_ELEMENT_COLORS[snap.element] ?? 0xcccccc,
 build: () => {
 if (typeof (window as any).buildHeroModel === 'function') {
 const model = (window as any).buildHeroModel(fighterLike);
@@ -1152,9 +1196,10 @@ return wrap;
 
 function onlineArenaMyBattleCards(): HTMLElement {
 const wrap = onlineArenaEl2('div', 'arena-fighter-grid');
-const fighters: any[] = (typeof (window as any).getAllFighters === 'function')
-? (window as any).getAllFighters()
-: ((typeof (window as any).party !== 'undefined') ? (window as any).party : []);
+// VS画面でも実際に戦う編成を見せる(相手に主人公がいない旧登録なら仲間だけ)
+const fighters: any[] = onlineArenaOpponentHasTrainer()
+? onlineArenaMyFighters()
+: onlineArenaMyFighters().filter((f: any) => !f.isTrainer);
 for (const f of fighters) {
 const skill = (typeof (window as any).getFighterSkillInfo === 'function')
 ? (window as any).getFighterSkillInfo(f) : null;
@@ -1178,7 +1223,8 @@ const snap = onlineArenaNormalize(raw);
 const skill = onlineArenaNormalizeSkill(snap, null);
 wrap.append(onlineArenaFighterCard({
 iconUrl: onlineArenaSnapshotIcon(raw),
-name: snap.name,
+// 相手の主人公は相手の名前で出す(スナップショットの名前は「あなた」になっている)
+name: snap.isTrainer ? `${onlineArenaOpponentName || snap.name}` : snap.name,
 level: snap.level,
 element: snap.element,
 hpText: `HP ${snap.maxHp}`,
@@ -1315,6 +1361,10 @@ findBtn.disabled = !eligible;
 findBtn.addEventListener('click', () => { void onlineFindArenaOpponent(); });
 battleSection.append(findBtn);
 if (!registered) battleSection.append(onlineArenaEl2('p', 'arena-note', '先に編成を登録すると対戦できます。'));
+// 主人公入りの編成に更新していない登録には、登録し直しの案内を出す(4対4化)
+let partyHasTrainer = false;
+try { partyHasTrainer = localStorage.getItem('kuutabi_arena_party_has_trainer') === '1'; } catch (err) { partyHasTrainer = false; }
+if (registered && !partyHasTrainer) battleSection.append(onlineArenaEl2('p', 'arena-note', '編成を登録し直すと、主人公も一緒に戦えます（4対4）。'));
 body.append(battleSection);
 
 const rankingSection = onlineArenaEl2('section', 'arena-section');
@@ -1479,7 +1529,7 @@ if (!Array.isArray(members) || members.length === 0) { showToast('対戦相手�
 onlineArenaOpponent = {
 matchId: String(result.body.matchId),
 opponentName: String(result.body.opponentName || 'あいて'),
-members: members.slice(0, 3),
+members: members.slice(0, 4),
 };
 onlineRenderArenaVs();
 } catch (err) {
@@ -1495,9 +1545,17 @@ let onlineArenaRankBeforeBattle: number | null = null;
 let onlineArenaFirstMoveText = '';
 
 function onlineArenaMyFighters(): any[] {
-return (typeof (window as any).getAllFighters === 'function')
-? (window as any).getAllFighters()
-: ((typeof (window as any).party !== 'undefined') ? (window as any).party : []);
+// 2026/12/09 修正(4対4化): 相手の編成にも主人公が入るため、自分側も
+// 主人公+仲間3体を返す(ゲストNPCは含めない)。
+const partyNow: any[] = (typeof (window as any).party !== 'undefined') ? (window as any).party : [];
+const trainerNow = (window as any).TRAINER;
+return trainerNow ? [trainerNow, ...partyNow.slice(0, 3)] : partyNow.slice(0, 3);
+}
+
+/** 相手の登録編成に主人公が含まれるか(旧登録は仲間のみ) */
+function onlineArenaOpponentHasTrainer(): boolean {
+if (!onlineArenaOpponent) return false;
+return onlineArenaOpponent.members.some((m: any) => !!onlineArenaNormalize(m).isTrainer);
 }
 
 function onlineArenaFighterSpeed(f: any): number {
@@ -1537,7 +1595,11 @@ const vs = onlineArenaEl2('div', 'arena-vs');
 const firstMove = onlineArenaFirstMove(onlineArenaOpponent.members);
 onlineArenaFirstMoveText = firstMove.text;
 const opponentLevelTotal = onlineArenaOpponent.members.reduce((sum: number, m: any) => sum + (onlineArenaNormalize(m).level || 1), 0);
-const myLevelTotal = onlineArenaMyFighters().reduce((sum: number, f: any) => sum + (Number(f.level) || 1), 0);
+// 実際に戦う編成(相手に主人公がいない旧登録なら自分も仲間だけ)で合計する
+const myBattleFighters = onlineArenaOpponentHasTrainer()
+? onlineArenaMyFighters()
+: onlineArenaMyFighters().filter((f: any) => !f.isTrainer);
+const myLevelTotal = myBattleFighters.reduce((sum: number, f: any) => sum + (Number(f.level) || 1), 0);
 const opponentSide = onlineArenaEl2('section', 'arena-vs-side arena-vs-opponent');
 opponentSide.append(onlineArenaEl2('h3', 'arena-vs-name', `${onlineArenaOpponent.opponentName}の編成`));
 opponentSide.append(onlineArenaEl2('p', 'arena-vs-strength', `編成の強さ：Lv合計 ${opponentLevelTotal}`));
@@ -1584,6 +1646,8 @@ onlineArenaPreBattle = fighters.map((f) => ({ fighter: f, hp: f.hp || 0, mp: f.m
 
 /** 戦闘後に味方HP/MPを戦闘前へ戻す */
 function onlineRestoreArenaPreBattle(): void {
+// 対称化の味方差し替えは戦闘終了で必ず外す(復元が二重に呼ばれても安全)
+(window as any).arenaBattleFighters = null;
 if (!onlineArenaPreBattle) return;
 for (const saved of onlineArenaPreBattle) {
 const f = saved.fighter;
@@ -1606,6 +1670,11 @@ const arenaParty = onlineArenaOpponent.members.map((m: any, i: number) => online
 if (!arenaParty.length) { showToast('対戦相手の編成が不正でした'); return; }
 const seed = arenaParty[0];
 seed.arenaParty = arenaParty;
+// 4対4化: 相手の編成に主人公がいれば自分も主人公入り、いない旧登録の相手とは
+// 仲間だけの3対3で公平に戦う。終了時の復元で外す。
+(window as any).arenaBattleFighters = onlineArenaOpponentHasTrainer()
+? onlineArenaMyFighters()
+: onlineArenaMyFighters().filter((f: any) => !f.isTrainer);
 onlineCaptureArenaPreBattle();
 onlineCloseArena();
 // 島画面から戦闘を始めると、島オーバーレイが表示中のまま戦闘描画が止まってしまう

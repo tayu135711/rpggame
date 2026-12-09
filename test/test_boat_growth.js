@@ -241,7 +241,15 @@ const ctx2 = {
 const flags2 = { joined: false, protein: false };
 const calls2 = { dialogue: [], confirm: [], challenge: 0 };
 ctx2.window = ctx2;
-ctx2.showDialogue = (lines, onComplete) => { calls2.dialogue.push(lines); if (typeof onComplete === 'function') onComplete(); };
+ctx2.showDialogue = (lines, onComplete) => { calls2.dialogue.push(lines); (calls2.dialogueDone = calls2.dialogueDone || []).push(onComplete || null); const arr = Array.isArray(lines) ? lines : [lines]; if (!arr.some((l) => l && l.choice) && typeof onComplete === 'function') onComplete(); };
+function chooseErrand2(label) {
+  for (let i = calls2.dialogue.length - 1; i >= 0; i--) {
+    const arr = Array.isArray(calls2.dialogue[i]) ? calls2.dialogue[i] : [calls2.dialogue[i]];
+    const ch = arr.find((l) => l && l.choice);
+    if (ch) { const entry = ch.choice.find((c) => c.label === label); if (entry && entry.onChoose) entry.onChoose(); const done = (calls2.dialogueDone || [])[i]; if (done) done(); return true; }
+  }
+  return false;
+}
 ctx2.showDialogueOnce = (flag, lines) => { calls2.dialogue.push(lines); };
 ctx2.openConfirmDialog = (opts) => { calls2.confirm.push(opts); };
 ctx2.showToast = () => {};
@@ -271,13 +279,13 @@ run2('var islandExpansionLevel = 0;');
   'isIslandExpansionEAvailable', 'isIslandExpansionEPurchased',
   'isIslandExpansionFAvailable', 'isIslandExpansionFPurchased',
 ].forEach((fn) => run2(extractFunction(config, fn)));
-['talkToMukimukiMan', 'showMukimukiExpansionOffer',
+['talkToMukimukiMan', 'showMukimukiErrandMenu', 'offerExpansionIfAvailable', 'hasPurchasableIslandExpansion', 'showMukimukiExpansionOffer',
   'showMukimukiExpansionOfferE', 'showMukimukiExpansionOfferF',
 ].forEach((fn) => run2(extractFunction(scene, fn)));
 
 function setCleared2(n) { ctx2.STAGES = Array.from({ length: 16 }, (_, i) => ({ unlocked: i < n + 1 })); }
 function resetFlow2() {
-  calls2.dialogue = []; calls2.confirm = []; calls2.challenge = 0;
+  calls2.dialogue = []; calls2.dialogueDone = []; calls2.confirm = []; calls2.challenge = 0;
   ctx2.coins = 0;
   ctx2.openedChestIds = new Set();
   flags2.joined = false; flags2.protein = false;
@@ -293,7 +301,12 @@ vm.runInContext('talkToMukimukiMan();', ctx2);
 check('加入後: まず加入セリフが出る',
   calls2.dialogue.length >= 1 && calls2.dialogue[0][0].text === '加入セリフ',
   `dialogue回数: ${calls2.dialogue.length}`);
-check('加入後: 続けて拡張Dの案内に到達できる(今回の修正点)',
+check('加入後: 用件メニューに「島を広げる」がある',
+  calls2.dialogue.length === 1
+  && calls2.dialogue[0].some((l) => l.choice && l.choice.some((c) => c.label === '島を広げる')),
+  `dialogue回数: ${calls2.dialogue.length}`);
+chooseErrand2('島を広げる');
+check('加入後: 「島を広げる」を選ぶと拡張Dの案内に到達できる',
   calls2.dialogue.length === 2 && calls2.dialogue[1] === ctx2.STORY.mukimukiExpansionOffer,
   `dialogue回数: ${calls2.dialogue.length}`);
 check('加入後: 拡張Dの確認ダイアログが開く(価格2000G)',
@@ -306,6 +319,7 @@ setCleared2(15);
 ctx2.openedChestIds = new Set(['stage-cleared:16']);
 ctx2.coins = 20000;
 vm.runInContext('setIslandExpansionLevel(2); talkToMukimukiMan();', ctx2);
+chooseErrand2('島を広げる');
 check('加入後: レベル2なら拡張Fの案内に到達できる',
   calls2.dialogue.length === 2
   && calls2.dialogue[1].some((l) => l.text && l.text.includes('最後の工事'))
@@ -326,7 +340,13 @@ flags2.protein = true;
 setCleared2(3);
 ctx2.coins = 2500;
 vm.runInContext('talkToMukimukiMan();', ctx2);
-check('未加入: 従来通り、挑戦の案内が拡張より先に出る(順番は不変)',
+check('未加入: 用件メニューに挑戦と島を広げるが並ぶ',
+  calls2.dialogue.length === 1
+  && calls2.dialogue[0].some((l) => l.choice
+    && l.choice.some((c) => c.label === 'ムキムキマンに挑戦する')
+    && l.choice.some((c) => c.label === '島を広げる')));
+chooseErrand2('ムキムキマンに挑戦する');
+check('未加入: 挑戦を選ぶと挑戦の案内が出て、拡張の提案は出ない',
   calls2.challenge === 1 && !calls2.dialogue.includes(ctx2.STORY.mukimukiExpansionOffer));
 
 /* ---------- 購入会話への船の整備の1行 ---------- */

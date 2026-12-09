@@ -52,11 +52,11 @@ interface SailAreaDef {
 }
 
 const SAIL_AREAS: SailAreaDef[] = [
-  // 2026/12/08 変更: 海域を広げた (半径150→215)。ゲートも外側へ移し、岩礁を増やした
-  { id: 1, name: 'ひだまり海',       cx: 0,    cz: 0, radius: 215, unlockStageNo: 0 },
-  { id: 2, name: 'うみかぜ海',       cx: 1000, cz: 0, radius: 215, unlockStageNo: 3 },
-  { id: 3, name: 'あらなみ海',       cx: 2000, cz: 0, radius: 215, unlockStageNo: 7 },
-  { id: 4, name: 'しんかい・封印海域', cx: 3000, cz: 0, radius: 215, unlockStageNo: 12 },
+  // 2026/12/09 変更: 島同士の間隔を広げた (半径215→365、配置は中心から1.7倍)。船の移動時間を1.5〜2倍にするため
+  { id: 1, name: 'ひだまり海',       cx: 0,    cz: 0, radius: 365, unlockStageNo: 0 },
+  { id: 2, name: 'うみかぜ海',       cx: 1000, cz: 0, radius: 365, unlockStageNo: 3 },
+  { id: 3, name: 'あらなみ海',       cx: 2000, cz: 0, radius: 365, unlockStageNo: 7 },
+  { id: 4, name: 'しんかい・封印海域', cx: 3000, cz: 0, radius: 365, unlockStageNo: 12 },
 ];
 
 interface SailPortDef {
@@ -72,24 +72,24 @@ interface SailPortDef {
 
 const SAIL_PORTS: SailPortDef[] = [
   // 第1海域「ひだまり海」
-  { stageNo: 1,  name: 'ケーキのしま',       x: -80,  z: -58,  landRadius: 15, areaId: 1, kind: 'island', sandColor: 0xe8d8a8, landColor: 0x77b255 },
-  { stageNo: 2,  name: 'わがしのしま',       x: 86,   z: -72,  landRadius: 15, areaId: 1, kind: 'island', sandColor: 0xe8d8a8, landColor: 0x77b255 },
+  { stageNo: 1,  name: 'ケーキのしま',       x: -136, z: -99,  landRadius: 15, areaId: 1, kind: 'island', sandColor: 0xe8d8a8, landColor: 0x77b255 },
+  { stageNo: 2,  name: 'わがしのしま',       x: 146, z: -122,  landRadius: 15, areaId: 1, kind: 'island', sandColor: 0xe8d8a8, landColor: 0x77b255 },
   // 第2海域「うみかぜ海」
-  { stageNo: 3,  name: 'フルーツパーラーのしま', x: 930,  z: -58,  landRadius: 15, areaId: 2, kind: 'island', sandColor: 0xf0dfae, landColor: 0x8fce62 },
-  { stageNo: 4,  name: 'カニ軍団のしま',     x: 1080, z: -50,  landRadius: 15, areaId: 2, kind: 'island', sandColor: 0xe6cf9e, landColor: 0x9db98a },
-  { stageNo: 5,  name: '海の精霊の修行の場', x: 984,  z: -116, landRadius: 15, areaId: 2, kind: 'island', sandColor: 0xd8ecf2, landColor: 0x7fc4c9 },
-  { stageNo: 6,  name: '魚介のしま',         x: 1094, z: 40,   landRadius: 15, areaId: 2, kind: 'island', sandColor: 0xe8d8a8, landColor: 0x6fae5e },
+  { stageNo: 3,  name: 'フルーツパーラーのしま', x: 881, z: -99,  landRadius: 15, areaId: 2, kind: 'island', sandColor: 0xf0dfae, landColor: 0x8fce62 },
+  { stageNo: 4,  name: 'カニ軍団のしま',     x: 1136, z: -85,  landRadius: 15, areaId: 2, kind: 'island', sandColor: 0xe6cf9e, landColor: 0x9db98a },
+  { stageNo: 5,  name: '海の精霊の修行の場', x: 973, z: -197, landRadius: 15, areaId: 2, kind: 'island', sandColor: 0xd8ecf2, landColor: 0x7fc4c9 },
+  { stageNo: 6,  name: '魚介のしま',         x: 1160, z: 68,   landRadius: 15, areaId: 2, kind: 'island', sandColor: 0xe8d8a8, landColor: 0x6fae5e },
   // 第3海域「あらなみ海」
-  { stageNo: 7,  name: '焼肉のしま',         x: 1920, z: -46,  landRadius: 15, areaId: 3, kind: 'island', sandColor: 0x9a7a5c, landColor: 0x6e5540 },
-  { stageNo: 8,  name: 'パン屋さんの島',     x: 2074, z: -66,  landRadius: 15, areaId: 3, kind: 'island', sandColor: 0xf2e3b3, landColor: 0xe8cf87 },
-  { stageNo: 9,  name: 'カニロードの城',     x: 1986, z: -120, landRadius: 9,  areaId: 3, kind: 'spire',  sandColor: 0x4a5568, landColor: 0x4a5568 },
-  { stageNo: 11, name: '？？？',             x: 2096, z: 54,   landRadius: 15, areaId: 3, kind: 'hidden', sandColor: 0x5a5f6e, landColor: 0x3f4653 },
+  { stageNo: 7,  name: '焼肉のしま',         x: 1864, z: -78,  landRadius: 15, areaId: 3, kind: 'island', sandColor: 0x9a7a5c, landColor: 0x6e5540 },
+  { stageNo: 8,  name: 'パン屋さんの島',     x: 2126, z: -112,  landRadius: 15, areaId: 3, kind: 'island', sandColor: 0xf2e3b3, landColor: 0xe8cf87 },
+  { stageNo: 9,  name: 'カニロードの城',     x: 1976, z: -204, landRadius: 9,  areaId: 3, kind: 'spire',  sandColor: 0x4a5568, landColor: 0x4a5568 },
+  { stageNo: 11, name: '？？？',             x: 2163, z: 92,   landRadius: 15, areaId: 3, kind: 'hidden', sandColor: 0x5a5f6e, landColor: 0x3f4653 },
   // 第4海域「しんかい・封印海域」
-  { stageNo: 12, name: '不気味な森',         x: 2916, z: -40,  landRadius: 15, areaId: 4, kind: 'island', sandColor: 0x6a7a5a, landColor: 0x47663c },
-  { stageNo: 13, name: 'スイートポテトの記憶', x: 3056, z: -84, landRadius: 15, areaId: 4, kind: 'island', sandColor: 0xf0d7ae, landColor: 0xa87fae },
-  { stageNo: 14, name: 'ひえひえの雪国',     x: 2950, z: 56,   landRadius: 15, areaId: 4, kind: 'island', sandColor: 0xffffff, landColor: 0xeef6ff },
-  { stageNo: 15, name: 'ほしがきの砂漠',     x: 3088, z: 26,   landRadius: 15, areaId: 4, kind: 'island', sandColor: 0xf0d9a0, landColor: 0xe6c884 },
-  { stageNo: 16, name: '龍のひげ飴の谷',     x: 3000, z: -124, landRadius: 15, areaId: 4, kind: 'island', sandColor: 0xf0dfae, landColor: 0xd9a84e },
+  { stageNo: 12, name: '不気味な森',         x: 2857, z: -68,  landRadius: 15, areaId: 4, kind: 'island', sandColor: 0x6a7a5a, landColor: 0x47663c },
+  { stageNo: 13, name: 'スイートポテトの記憶', x: 3095, z: -143, landRadius: 15, areaId: 4, kind: 'island', sandColor: 0xf0d7ae, landColor: 0xa87fae },
+  { stageNo: 14, name: 'ひえひえの雪国',     x: 2915, z: 95,   landRadius: 15, areaId: 4, kind: 'island', sandColor: 0xffffff, landColor: 0xeef6ff },
+  { stageNo: 15, name: 'ほしがきの砂漠',     x: 3150, z: 44,   landRadius: 15, areaId: 4, kind: 'island', sandColor: 0xf0d9a0, landColor: 0xe6c884 },
+  { stageNo: 16, name: '龍のひげ飴の谷',     x: 3000, z: -211, landRadius: 15, areaId: 4, kind: 'island', sandColor: 0xf0dfae, landColor: 0xd9a84e },
 ];
 const SAIL_PORT_NOS: number[] = SAIL_PORTS.map(p => p.stageNo);
 
@@ -108,10 +108,10 @@ interface SailGiantDef {
   homeZ: number;
 }
 const SAIL_GIANTS: SailGiantDef[] = [
-  { id: 'whale', areaId: 1, name: 'でかクジラ', kind: 'whale', homeX: 30, homeZ: 62 },
-  { id: 'jelly', areaId: 2, name: 'クラゲの群れ', kind: 'jelly', homeX: 1000, homeZ: 34 },
-  { id: 'turtle', areaId: 3, name: '巨大海亀', kind: 'turtle', homeX: 2002, homeZ: 44 },
-  { id: 'shadow', areaId: 4, name: '巨大な影', kind: 'shadow', homeX: 3000, homeZ: -18 },
+  { id: 'whale', areaId: 1, name: 'でかクジラ', kind: 'whale', homeX: 51, homeZ: 105 },
+  { id: 'jelly', areaId: 2, name: 'クラゲの群れ', kind: 'jelly', homeX: 1000, homeZ: 58 },
+  { id: 'turtle', areaId: 3, name: '巨大海亀', kind: 'turtle', homeX: 2003, homeZ: 75 },
+  { id: 'shadow', areaId: 4, name: '巨大な影', kind: 'shadow', homeX: 3000, homeZ: -31 },
 ];
 interface SailGiantState {
   def: SailGiantDef;
@@ -142,14 +142,14 @@ interface SailTreasureDef {
   nuts: number;
 }
 const SAIL_TREASURES: SailTreasureDef[] = [
-  { id: 't1a', areaId: 1, x: -30, z: 95, coins: 800, berries: 3, nuts: 0 },
-  { id: 't1b', areaId: 1, x: 122, z: 32, coins: 800, berries: 0, nuts: 3 },
-  { id: 't2a', areaId: 2, x: 940, z: 72, coins: 1500, berries: 4, nuts: 0 },
-  { id: 't2b', areaId: 2, x: 1092, z: -112, coins: 1500, berries: 0, nuts: 4 },
-  { id: 't3a', areaId: 3, x: 1905, z: 86, coins: 2500, berries: 5, nuts: 3 },
-  { id: 't3b', areaId: 3, x: 2106, z: -96, coins: 2500, berries: 3, nuts: 5 },
-  { id: 't4a', areaId: 4, x: 2905, z: 106, coins: 4000, berries: 6, nuts: 4 },
-  { id: 't4b', areaId: 4, x: 3096, z: -62, coins: 4000, berries: 4, nuts: 6 },
+  { id: 't1a', areaId: 1, x: -51, z: 162, coins: 800, berries: 3, nuts: 0 },
+  { id: 't1b', areaId: 1, x: 207, z: 54, coins: 800, berries: 0, nuts: 3 },
+  { id: 't2a', areaId: 2, x: 898, z: 122, coins: 1500, berries: 4, nuts: 0 },
+  { id: 't2b', areaId: 2, x: 1156, z: -190, coins: 1500, berries: 0, nuts: 4 },
+  { id: 't3a', areaId: 3, x: 1838, z: 146, coins: 2500, berries: 5, nuts: 3 },
+  { id: 't3b', areaId: 3, x: 2180, z: -163, coins: 2500, berries: 3, nuts: 5 },
+  { id: 't4a', areaId: 4, x: 2838, z: 180, coins: 4000, berries: 6, nuts: 4 },
+  { id: 't4b', areaId: 4, x: 3163, z: -105, coins: 4000, berries: 4, nuts: 6 },
 ];
 interface SailTreasureState { def: SailTreasureDef; mesh: any; }
 let sailTreasures: SailTreasureState[] = [];
@@ -349,34 +349,44 @@ const SAIL_PROMPT_RADIUS = 7.5;
 /** 岩礁 (当たり判定つきの障害物)。航路のど真ん中は避けて配置する */
 const SAIL_ROCKS: Array<{ x: number; z: number; r: number; areaId: number }> = [
   // 第1海域 (Phase 1 の配置そのまま)
-  { x: -32, z: -18, r: 3.4, areaId: 1 }, { x: -48, z: -88, r: 4.4, areaId: 1 }, { x: 42, z: -34, r: 3.4, areaId: 1 },
-  { x: 66, z: -108, r: 4.1, areaId: 1 }, { x: -14, z: -58, r: 3.1, areaId: 1 }, { x: 34, z: -126, r: 3.4, areaId: 1 },
-  { x: -62, z: -30, r: 3.1, areaId: 1 }, { x: 104, z: -28, r: 3.7, areaId: 1 }, { x: -104, z: -92, r: 4.4, areaId: 1 },
-  { x: -30, z: -120, r: 3.7, areaId: 1 }, { x: 58, z: -140, r: 4.1, areaId: 1 }, { x: -120, z: -20, r: 4.1, areaId: 1 },
+  { x: -54, z: -31, r: 3.4, areaId: 1 }, { x: -82, z: -150, r: 4.4, areaId: 1 }, { x: 71, z: -58, r: 3.4, areaId: 1 },
+  { x: 112, z: -184, r: 4.1, areaId: 1 }, { x: -24, z: -99, r: 3.1, areaId: 1 }, { x: 58, z: -214, r: 3.4, areaId: 1 },
+  { x: -105, z: -51, r: 3.1, areaId: 1 }, { x: 177, z: -48, r: 3.7, areaId: 1 }, { x: -177, z: -156, r: 4.4, areaId: 1 },
+  { x: -51, z: -204, r: 3.7, areaId: 1 }, { x: 99, z: -238, r: 4.1, areaId: 1 }, { x: -204, z: -34, r: 4.1, areaId: 1 },
   // 第2海域
-  { x: 965, z: -15, r: 3.4, areaId: 2 }, { x: 1030, z: -95, r: 4.1, areaId: 2 }, { x: 905, z: -95, r: 3.7, areaId: 2 },
-  { x: 1120, z: -95, r: 3.4, areaId: 2 }, { x: 880, z: 45, r: 4.1, areaId: 2 }, { x: 1045, z: 85, r: 3.7, areaId: 2 },
-  { x: 955, z: 55, r: 3.1, areaId: 2 }, { x: 1125, z: 85, r: 4.4, areaId: 2 }, { x: 1010, z: 120, r: 3.7, areaId: 2 },
-  { x: 895, z: 110, r: 3.4, areaId: 2 },
+  { x: 940, z: -26, r: 3.4, areaId: 2 }, { x: 1051, z: -162, r: 4.1, areaId: 2 }, { x: 838, z: -162, r: 3.7, areaId: 2 },
+  { x: 1204, z: -162, r: 3.4, areaId: 2 }, { x: 796, z: 76, r: 4.1, areaId: 2 }, { x: 1076, z: 144, r: 3.7, areaId: 2 },
+  { x: 924, z: 94, r: 3.1, areaId: 2 }, { x: 1212, z: 144, r: 4.4, areaId: 2 }, { x: 1017, z: 204, r: 3.7, areaId: 2 },
+  { x: 822, z: 187, r: 3.4, areaId: 2 },
   // 第3海域 (ステージ11の周りの岩礁は「姿を伏せる」ための目隠しも兼ねる)
-  { x: 1960, z: -95, r: 3.7, areaId: 3 }, { x: 2035, z: -20, r: 3.1, areaId: 3 }, { x: 1885, z: -80, r: 4.1, areaId: 3 },
-  { x: 2120, z: -110, r: 3.7, areaId: 3 }, { x: 1880, z: 30, r: 3.4, areaId: 3 }, { x: 2050, z: 100, r: 4.1, areaId: 3 },
-  { x: 1945, z: 80, r: 3.1, areaId: 3 }, { x: 2128, z: 110, r: 3.4, areaId: 3 }, { x: 2020, z: -60, r: 3.1, areaId: 3 },
-  { x: 2214, z: 74, r: 3.7, areaId: 3 }, { x: 2220, z: 120, r: 3.4, areaId: 3 }, { x: 2166, z: 142, r: 3.7, areaId: 3 },
+  { x: 1932, z: -162, r: 3.7, areaId: 3 }, { x: 2060, z: -34, r: 3.1, areaId: 3 }, { x: 1804, z: -136, r: 4.1, areaId: 3 },
+  { x: 2204, z: -187, r: 3.7, areaId: 3 }, { x: 1796, z: 51, r: 3.4, areaId: 3 }, { x: 2085, z: 170, r: 4.1, areaId: 3 },
+  { x: 1906, z: 136, r: 3.1, areaId: 3 }, { x: 2218, z: 187, r: 3.4, areaId: 3 }, { x: 2034, z: -102, r: 3.1, areaId: 3 },
+  // ステージ11の目隠しの岩礁は島との相対位置を保つ (中心から広げると海域の外へ出るため)
+  { x: 2281, z: 112, r: 3.7, areaId: 3 }, { x: 2287, z: 158, r: 3.4, areaId: 3 }, { x: 2233, z: 180, r: 3.7, areaId: 3 },
   // 第4海域
-  { x: 2970, z: -95, r: 3.7, areaId: 4 }, { x: 3040, z: -30, r: 3.1, areaId: 4 }, { x: 2885, z: -85, r: 4.1, areaId: 4 },
-  { x: 3120, z: -60, r: 3.7, areaId: 4 }, { x: 2880, z: 15, r: 3.4, areaId: 4 }, { x: 3030, z: 95, r: 4.1, areaId: 4 },
-  { x: 2920, z: 95, r: 3.4, areaId: 4 }, { x: 3125, z: 95, r: 3.7, areaId: 4 }, { x: 2985, z: 120, r: 3.4, areaId: 4 },
-  { x: 3070, z: -115, r: 3.4, areaId: 4 },
+  { x: 2949, z: -162, r: 3.7, areaId: 4 }, { x: 3068, z: -51, r: 3.1, areaId: 4 }, { x: 2804, z: -144, r: 4.1, areaId: 4 },
+  { x: 3204, z: -102, r: 3.7, areaId: 4 }, { x: 2796, z: 26, r: 3.4, areaId: 4 }, { x: 3051, z: 162, r: 4.1, areaId: 4 },
+  { x: 2864, z: 162, r: 3.4, areaId: 4 }, { x: 3212, z: 162, r: 3.7, areaId: 4 }, { x: 2974, z: 204, r: 3.4, areaId: 4 },
+  { x: 3119, z: -196, r: 3.4, areaId: 4 },
   // 2026/12/08 追加: 広がった海域の外側にも岩礁を置く (港・ゲート・航路の中心は避ける)
-  { x: -170, z: -60, r: 4.2, areaId: 1 }, { x: -150, z: 90, r: 3.8, areaId: 1 }, { x: 150, z: 70, r: 4.0, areaId: 1 },
-  { x: 60, z: 170, r: 3.6, areaId: 1 }, { x: -60, z: -185, r: 4.4, areaId: 1 }, { x: 175, z: -120, r: 3.8, areaId: 1 },
-  { x: 830, z: -80, r: 4.0, areaId: 2 }, { x: 850, z: 100, r: 3.8, areaId: 2 }, { x: 1150, z: 120, r: 4.2, areaId: 2 },
-  { x: 1000, z: 185, r: 3.6, areaId: 2 }, { x: 1180, z: -90, r: 4.0, areaId: 2 }, { x: 940, z: -175, r: 4.4, areaId: 2 },
-  { x: 1830, z: -90, r: 4.2, areaId: 3 }, { x: 1850, z: 110, r: 3.8, areaId: 3 }, { x: 2170, z: 130, r: 4.0, areaId: 3 },
-  { x: 2000, z: 190, r: 3.6, areaId: 3 }, { x: 2140, z: -160, r: 4.4, areaId: 3 }, { x: 1900, z: -170, r: 3.8, areaId: 3 },
-  { x: 2830, z: -100, r: 4.0, areaId: 4 }, { x: 2860, z: 120, r: 3.8, areaId: 4 }, { x: 3170, z: 110, r: 4.2, areaId: 4 },
-  { x: 3000, z: 190, r: 3.6, areaId: 4 }, { x: 3150, z: -150, r: 4.4, areaId: 4 }, { x: 2920, z: -180, r: 3.8, areaId: 4 },
+  { x: -289, z: -102, r: 4.2, areaId: 1 }, { x: -255, z: 153, r: 3.8, areaId: 1 }, { x: 255, z: 119, r: 4.0, areaId: 1 },
+  { x: 102, z: 289, r: 3.6, areaId: 1 }, { x: -102, z: -314, r: 4.4, areaId: 1 }, { x: 298, z: -204, r: 3.8, areaId: 1 },
+  { x: 711, z: -136, r: 4.0, areaId: 2 }, { x: 745, z: 170, r: 3.8, areaId: 2 }, { x: 1255, z: 204, r: 4.2, areaId: 2 },
+  { x: 1000, z: 314, r: 3.6, areaId: 2 }, { x: 1306, z: -153, r: 4.0, areaId: 2 }, { x: 898, z: -298, r: 4.4, areaId: 2 },
+  { x: 1711, z: -153, r: 4.2, areaId: 3 }, { x: 1745, z: 187, r: 3.8, areaId: 3 }, { x: 2195, z: 148, r: 4.0, areaId: 3 },
+  { x: 2000, z: 323, r: 3.6, areaId: 3 }, { x: 2238, z: -272, r: 4.4, areaId: 3 }, { x: 1830, z: -289, r: 3.8, areaId: 3 },
+  { x: 2711, z: -170, r: 4.0, areaId: 4 }, { x: 2762, z: 204, r: 3.8, areaId: 4 }, { x: 3289, z: 187, r: 4.2, areaId: 4 },
+  { x: 3000, z: 323, r: 3.6, areaId: 4 }, { x: 3255, z: -255, r: 4.4, areaId: 4 }, { x: 2864, z: -306, r: 3.8, areaId: 4 },
+  // 2026/12/09 追加: 間隔を広げた分、中ほどの海にも岩礁を足す (港・ゲート・航路の中心は避ける)
+  { x: -210, z: 40, r: 4.0, areaId: 1 }, { x: 210, z: 120, r: 3.8, areaId: 1 }, { x: -40, z: 220, r: 3.6, areaId: 1 },
+  { x: 120, z: -230, r: 4.2, areaId: 1 },
+  { x: 770, z: -140, r: 4.0, areaId: 2 }, { x: 1240, z: 60, r: 3.8, areaId: 2 }, { x: 940, z: 230, r: 3.6, areaId: 2 },
+  { x: 1060, z: -240, r: 4.2, areaId: 2 },
+  { x: 1770, z: 60, r: 4.0, areaId: 3 }, { x: 2230, z: -60, r: 3.8, areaId: 3 }, { x: 1910, z: -250, r: 3.6, areaId: 3 },
+  { x: 2040, z: 240, r: 4.2, areaId: 3 },
+  { x: 2770, z: -60, r: 4.0, areaId: 4 }, { x: 3230, z: 140, r: 3.8, areaId: 4 }, { x: 2940, z: 250, r: 3.6, areaId: 4 },
+  { x: 3090, z: -250, r: 4.2, areaId: 4 },
 ];
 
 /* ---------------------------------------------------------
@@ -394,12 +404,12 @@ interface SailGateDef {
 }
 
 const SAIL_GATES: SailGateDef[] = [
-  { areaId: 1, toAreaId: 2, x: 188,  z: -24, spawnX: 820,  spawnZ: -24, spawnHeading: Math.PI / 2,  label: 'うみかぜ海' },
-  { areaId: 2, toAreaId: 1, x: 812,  z: -24, spawnX: 180,  spawnZ: -24, spawnHeading: -Math.PI / 2, label: 'ひだまり海' },
-  { areaId: 2, toAreaId: 3, x: 1188, z: 16,  spawnX: 1820, spawnZ: 16,  spawnHeading: Math.PI / 2,  label: 'あらなみ海' },
-  { areaId: 3, toAreaId: 2, x: 1812, z: 16,  spawnX: 1180, spawnZ: 16,  spawnHeading: -Math.PI / 2, label: 'うみかぜ海' },
-  { areaId: 3, toAreaId: 4, x: 2188, z: -36, spawnX: 2820, spawnZ: -36, spawnHeading: Math.PI / 2,  label: 'しんかい・封印海域' },
-  { areaId: 4, toAreaId: 3, x: 2812, z: -36, spawnX: 2180, spawnZ: -36, spawnHeading: -Math.PI / 2, label: 'あらなみ海' },
+  { areaId: 1, toAreaId: 2, x: 320,  z: -41, spawnX: 694,  spawnZ: -41, spawnHeading: Math.PI / 2,  label: 'うみかぜ海' },
+  { areaId: 2, toAreaId: 1, x: 680,  z: -41, spawnX: 306,  spawnZ: -41, spawnHeading: -Math.PI / 2, label: 'ひだまり海' },
+  { areaId: 2, toAreaId: 3, x: 1320, z: 27,  spawnX: 1694, spawnZ: 27,  spawnHeading: Math.PI / 2,  label: 'あらなみ海' },
+  { areaId: 3, toAreaId: 2, x: 1680, z: 27,  spawnX: 1306, spawnZ: 27,  spawnHeading: -Math.PI / 2, label: 'うみかぜ海' },
+  { areaId: 3, toAreaId: 4, x: 2320,  z: -61, spawnX: 2694,  spawnZ: -61, spawnHeading: Math.PI / 2,  label: 'しんかい・封印海域' },
+  { areaId: 4, toAreaId: 3, x: 2680,  z: -61, spawnX: 2306,  spawnZ: -61, spawnHeading: -Math.PI / 2, label: 'あらなみ海' },
 ];
 /** ゲートに触れたと判定する距離 */
 const SAIL_GATE_RADIUS = 5.5;
@@ -420,17 +430,17 @@ interface SailCurrentDef {
 
 const SAIL_CURRENTS: SailCurrentDef[] = [
   // 第1海域: 拠点→ステージ1方面、拠点→南方面
-  { areaId: 1, x1: 24, z1: -16, x2: -52, z2: -40, halfWidth: 7, strength: 3.2 },
-  { areaId: 1, x1: 10, z1: -84, x2: 4, z2: -108, halfWidth: 6, strength: 3.0 },
+  { areaId: 1, x1: 41, z1: -27, x2: -88, z2: -68, halfWidth: 7, strength: 3.2 },
+  { areaId: 1, x1: 17, z1: -143, x2: 7, z2: -184, halfWidth: 6, strength: 3.0 },
   // 第2海域: 入口→ステージ3方面、ステージ4→東ゲート方面
-  { areaId: 2, x1: 896, z1: -24, x2: 952, z2: -44, halfWidth: 7, strength: 3.2 },
-  { areaId: 2, x1: 1052, z1: -30, x2: 1110, z2: 8, halfWidth: 7, strength: 3.2 },
+  { areaId: 2, x1: 823, z1: -41, x2: 918, z2: -75, halfWidth: 7, strength: 3.2 },
+  { areaId: 2, x1: 1088, z1: -51, x2: 1187, z2: 14, halfWidth: 7, strength: 3.2 },
   // 第3海域: 入口→ステージ7方面、尖塔 (ステージ9) 方面
-  { areaId: 3, x1: 1896, z1: 16, x2: 1948, z2: -24, halfWidth: 7, strength: 3.2 },
-  { areaId: 3, x1: 1996, z1: -84, x2: 1990, z2: -104, halfWidth: 6, strength: 3.0 },
+  { areaId: 3, x1: 1823, z1: 27, x2: 1912, z2: -41, halfWidth: 7, strength: 3.2 },
+  { areaId: 3, x1: 1993, z1: -143, x2: 1983, z2: -177, halfWidth: 6, strength: 3.0 },
   // 第4海域: 入口→ステージ12方面、ステージ16方面
-  { areaId: 4, x1: 2896, z1: -36, x2: 2948, z2: -40, halfWidth: 7, strength: 3.2 },
-  { areaId: 4, x1: 3006, z1: -84, x2: 3002, z2: -106, halfWidth: 6, strength: 3.0 },
+  { areaId: 4, x1: 2823, z1: -61, x2: 2912, z2: -68, halfWidth: 7, strength: 3.2 },
+  { areaId: 4, x1: 3010, z1: -143, x2: 3003, z2: -180, halfWidth: 6, strength: 3.0 },
 ];
 
 /* ---------------------------------------------------------
@@ -439,10 +449,10 @@ const SAIL_CURRENTS: SailCurrentDef[] = [
 interface SailFishSpotDef { areaId: number; x: number; z: number; }
 
 const SAIL_FISH_SPOTS: SailFishSpotDef[] = [
-  { areaId: 1, x: -40, z: -95 }, { areaId: 1, x: 55, z: -30 }, { areaId: 1, x: -105, z: -15 },
-  { areaId: 2, x: 945, z: -95 }, { areaId: 2, x: 1030, z: 80 }, { areaId: 2, x: 1095, z: -70 },
-  { areaId: 3, x: 1935, z: -95 }, { areaId: 3, x: 2060, z: 60 }, { areaId: 3, x: 1960, z: 85 },
-  { areaId: 4, x: 2940, z: -95 }, { areaId: 4, x: 3090, z: -30 }, { areaId: 4, x: 2950, z: 85 },
+  { areaId: 1, x: -68, z: -162 }, { areaId: 1, x: 94, z: -51 }, { areaId: 1, x: -178, z: -26 },
+  { areaId: 2, x: 906, z: -162 }, { areaId: 2, x: 1051, z: 136 }, { areaId: 2, x: 1162, z: -119 },
+  { areaId: 3, x: 1890, z: -162 }, { areaId: 3, x: 2102, z: 102 }, { areaId: 3, x: 1932, z: 144 },
+  { areaId: 4, x: 2898, z: -162 }, { areaId: 4, x: 3153, z: -51 }, { areaId: 4, x: 2915, z: 144 },
 ];
 /** 魚影スポットに「近づいた」と判定する距離 */
 const SAIL_FISH_SPOT_RADIUS = 4.2;
@@ -450,10 +460,10 @@ const SAIL_FISH_SPOT_RADIUS = 4.2;
 interface SailDriftSpotDef { areaId: number; x: number; z: number; }
 
 const SAIL_DRIFT_SPOTS: SailDriftSpotDef[] = [
-  { areaId: 1, x: -25, z: -70 }, { areaId: 1, x: 70, z: -100 }, { areaId: 1, x: -60, z: -110 },
-  { areaId: 2, x: 960, z: -20 }, { areaId: 2, x: 1040, z: -95 }, { areaId: 2, x: 920, z: 60 },
-  { areaId: 3, x: 1980, z: -60 }, { areaId: 3, x: 2050, z: -100 }, { areaId: 3, x: 1900, z: -60 },
-  { areaId: 4, x: 2980, z: -70 }, { areaId: 4, x: 3060, z: 70 }, { areaId: 4, x: 2900, z: 40 },
+  { areaId: 1, x: -42, z: -119 }, { areaId: 1, x: 119, z: -170 }, { areaId: 1, x: -102, z: -187 },
+  { areaId: 2, x: 932, z: -34 }, { areaId: 2, x: 1068, z: -162 }, { areaId: 2, x: 864, z: 102 },
+  { areaId: 3, x: 1966, z: -102 }, { areaId: 3, x: 2085, z: -170 }, { areaId: 3, x: 1830, z: -102 },
+  { areaId: 4, x: 2966, z: -119 }, { areaId: 4, x: 3102, z: 119 }, { areaId: 4, x: 2830, z: 68 },
 ];
 /** 漂流物に触れたと判定する距離 */
 const SAIL_DRIFT_RADIUS = 2.4;
@@ -840,21 +850,21 @@ function sailBigShipPresenceTarget(dist: number, present: boolean): boolean {
 /** 敵船の初期配置 (海域ごとに3隻＋後半の海域に大きな強敵船1隻)。港・ゲート・魚影・漂流物の近くは避けてある */
 interface SailEnemyShipDef { areaId: number; x: number; z: number; patrolR: number; patrolSpeed: number; phase: number; big?: boolean }
 const SAIL_ENEMY_SHIPS: SailEnemyShipDef[] = [
-  { areaId: 1, x: -22, z: -102, patrolR: 9, patrolSpeed: 0.07, phase: 0.4 },
-  { areaId: 1, x: 52, z: -44, patrolR: 11, patrolSpeed: 0.06, phase: 2.1 },
-  { areaId: 1, x: -108, z: -30, patrolR: 8, patrolSpeed: 0.08, phase: 4.0 },
-  { areaId: 2, x: 1005, z: -38, patrolR: 10, patrolSpeed: 0.07, phase: 1.2 },
-  { areaId: 2, x: 1070, z: 75, patrolR: 9, patrolSpeed: 0.06, phase: 3.3 },
-  { areaId: 2, x: 915, z: 5, patrolR: 8, patrolSpeed: 0.08, phase: 5.1 },
-  { areaId: 3, x: 2010, z: -38, patrolR: 10, patrolSpeed: 0.07, phase: 0.9 },
-  { areaId: 3, x: 1945, z: 30, patrolR: 9, patrolSpeed: 0.06, phase: 2.8 },
-  { areaId: 3, x: 2100, z: -95, patrolR: 8, patrolSpeed: 0.08, phase: 4.6 },
-  { areaId: 4, x: 3005, z: -30, patrolR: 10, patrolSpeed: 0.07, phase: 1.7 },
-  { areaId: 4, x: 3020, z: 75, patrolR: 9, patrolSpeed: 0.06, phase: 3.9 },
-  { areaId: 4, x: 2905, z: -75, patrolR: 8, patrolSpeed: 0.08, phase: 5.5 },
+  { areaId: 1, x: -37, z: -173, patrolR: 13, patrolSpeed: 0.07, phase: 0.4 },
+  { areaId: 1, x: 88, z: -75, patrolR: 15, patrolSpeed: 0.06, phase: 2.1 },
+  { areaId: 1, x: -184, z: -51, patrolR: 11, patrolSpeed: 0.08, phase: 4.0 },
+  { areaId: 2, x: 1008, z: -65, patrolR: 14, patrolSpeed: 0.07, phase: 1.2 },
+  { areaId: 2, x: 1119, z: 128, patrolR: 13, patrolSpeed: 0.06, phase: 3.3 },
+  { areaId: 2, x: 856, z: 8, patrolR: 11, patrolSpeed: 0.08, phase: 5.1 },
+  { areaId: 3, x: 2017, z: -65, patrolR: 14, patrolSpeed: 0.07, phase: 0.9 },
+  { areaId: 3, x: 1906, z: 51, patrolR: 13, patrolSpeed: 0.06, phase: 2.8 },
+  { areaId: 3, x: 2170, z: -162, patrolR: 11, patrolSpeed: 0.08, phase: 4.6 },
+  { areaId: 4, x: 3008, z: -51, patrolR: 14, patrolSpeed: 0.07, phase: 1.7 },
+  { areaId: 4, x: 3034, z: 128, patrolR: 13, patrolSpeed: 0.06, phase: 3.9 },
+  { areaId: 4, x: 2838, z: -128, patrolR: 11, patrolSpeed: 0.08, phase: 5.5 },
   // 大きな強敵船 (2026/12/07 追加): 重い船なので巡回はゆっくり
-  { areaId: 3, x: 2075, z: 20, patrolR: 12, patrolSpeed: 0.05, phase: 0.6, big: true },
-  { areaId: 4, x: 3085, z: -60, patrolR: 12, patrolSpeed: 0.05, phase: 2.4, big: true },
+  { areaId: 3, x: 2128, z: 34, patrolR: 17, patrolSpeed: 0.05, phase: 0.6, big: true },
+  { areaId: 4, x: 3144, z: -102, patrolR: 17, patrolSpeed: 0.05, phase: 2.4, big: true },
 ];
 /** 敵船に触れたと判定する距離 */
 const SAIL_ENEMY_SHIP_RADIUS = 4.2;
@@ -1652,10 +1662,14 @@ function buildSailIslandBase(port: SailPortDef): any {
   const sand = new THREE.Mesh(new THREE.CircleGeometry(port.landRadius + 1.6, 24), sailMat(port.sandColor));
   sand.rotation.x = -Math.PI / 2;
   sand.position.y = 0.02;
+  sand.userData.sailBasePart = 'sand';
+  sand.userData.sailOrigColor = port.sandColor;
   g.add(sand);
   const grass = new THREE.Mesh(new THREE.CircleGeometry(port.landRadius, 24), sailMat(port.landColor));
   grass.rotation.x = -Math.PI / 2;
   grass.position.y = 0.07;
+  grass.userData.sailBasePart = 'grass';
+  grass.userData.sailOrigColor = port.landColor;
   g.add(grass);
   // 桟橋 (島から海域の中心のほうへ伸ばす板)。座標はすべて島ローカル:
   // 島→海域中心の単位ベクトル u の向きが「中心のほう」。
@@ -1671,6 +1685,7 @@ function buildSailIslandBase(port: SailPortDef): any {
   // 島名の看板 (桟橋の付け根に立て、海域の中心のほうを向ける)
   if (typeof buildSignboard === 'function') {
     const sign = buildSignboard(port.name, '#fff8ec');
+    sign.userData.sailSignStageNo = port.stageNo;
     sign.scale.setScalar(4.4);
     sign.position.set(ux * (port.landRadius - 1.5), 1.1, uz * (port.landRadius - 1.5));
     sign.rotation.y = Math.atan2(ux, uz);
@@ -2058,6 +2073,7 @@ function buildSailSpireIsland(port: SailPortDef): any {
   g.add(pier);
   if (typeof buildSignboard === 'function') {
     const sign = buildSignboard(port.name, '#fff8ec');
+    sign.userData.sailSignStageNo = port.stageNo;
     sign.scale.setScalar(4.2);
     sign.position.set(ux * (port.landRadius - 0.5), 1.1, uz * (port.landRadius - 0.5));
     sign.rotation.y = Math.atan2(ux, uz);
@@ -2067,6 +2083,113 @@ function buildSailSpireIsland(port: SailPortDef): any {
 }
 
 /** ステージ11の場所に漂う濃い霧 (島影が見えない間の目隠し) */
+/* ---------------------------------------------------------
+   未解放の島の目隠し (2026/12/09 追加、実機指摘):
+   未解放港は「？？？」表示が仕様なのに、看板に島名が出て島の
+   外観 (テーマ飾り) もそのまま見えていた。航行画面の島モデルへ
+   上陸可否 (sailIsPortLandable) に連動した目隠しを掛ける:
+   看板は「？？？」へ差し替え、テーマ飾りは隠し、土台の色を
+   霧色へ落として霧を漂わせる (島の形だけ分かる程度)。
+   解放演出の島モデル (sailRevealStartRender) は解放後の発表
+   なので対象外 (登録しない)。
+--------------------------------------------------------- */
+const sailIslandVisuals: any[] = [];
+
+function sailBuildConcealFog(port: SailPortDef): any {
+  const g = new THREE.Group();
+  const fogMat = new THREE.MeshStandardMaterial({ color: 0xc3ced6, flatShading: true, transparent: true, opacity: 0.55 });
+  const r = port.landRadius;
+  [[0, 0, r * 0.62], [-r * 0.5, r * 0.3, r * 0.42], [r * 0.5, -r * 0.25, r * 0.46], [r * 0.15, r * 0.55, r * 0.38], [-r * 0.2, -r * 0.5, r * 0.4]].forEach(([x, z, s]) => {
+    const puff = new THREE.Mesh(new THREE.SphereGeometry(s, 8, 6), fogMat);
+    puff.scale.y = 0.3;
+    puff.position.set(x, 1.0, z);
+    g.add(puff);
+  });
+  const dome = new THREE.Mesh(
+    new THREE.SphereGeometry(r * 1.05, 14, 9),
+    new THREE.MeshBasicMaterial({ color: 0xd7e2ea, transparent: true, opacity: 0.28, depthWrite: false })
+  );
+  dome.scale.y = 0.42;
+  dome.position.y = 0.6;
+  g.add(dome);
+  g.userData.sailConcealFog = true;
+  return g;
+}
+
+function sailFindIslandSign(group: any, stageNo: number): any {
+  let found: any = null;
+  group.traverse((o: any) => {
+    if (!found && o.userData && o.userData.sailSignStageNo === stageNo) found = o;
+  });
+  return found;
+}
+
+function sailApplyIslandConcealment(entry: any): void {
+  const concealed = !sailIsPortLandable(entry.stageNo);
+  if (entry.concealed === concealed) return;
+  entry.concealed = concealed;
+  // 看板: 未解放は「？？？」、解放後は島名へ差し替える
+  if (entry.sign && typeof buildSignboard === 'function' && entry.sign.parent) {
+    const parent = entry.sign.parent;
+    const next = buildSignboard(concealed ? '？？？' : entry.port.name, '#fff8ec');
+    next.userData.sailSignStageNo = entry.stageNo;
+    next.scale.copy(entry.sign.scale);
+    next.position.copy(entry.sign.position);
+    next.rotation.copy(entry.sign.rotation);
+    parent.remove(entry.sign);
+    if (entry.sign.geometry) entry.sign.geometry.dispose();
+    if (entry.sign.material) {
+      if (entry.sign.material.map) entry.sign.material.map.dispose();
+      entry.sign.material.dispose();
+    }
+    parent.add(next);
+    entry.sign = next;
+  }
+  // テーマ飾りは未解放の間だけ隠す (島の形は土台と桟橋で分かる)
+  if (entry.deco) entry.deco.visible = !concealed;
+  // 土台 (砂・草) と塔型の島は霧色へ落とし、解放後は元の色へ戻す
+  entry.group.traverse((o: any) => {
+    if (!o.isMesh || !o.material || !o.material.color) return;
+    if (o.userData && o.userData.sailSignStageNo) return;
+    if (o.userData && o.userData.sailConcealFog) return;
+    if (entry.port.kind === 'spire') {
+      if (o.userData.sailOrigColor === undefined) o.userData.sailOrigColor = o.material.color.getHex();
+      o.material.color.setHex(concealed ? 0x9fb0bc : o.userData.sailOrigColor);
+    } else if (o.userData && o.userData.sailBasePart) {
+      o.material.color.setHex(concealed
+        ? (o.userData.sailBasePart === 'sand' ? 0xb9c4c9 : 0x8fa3a8)
+        : o.userData.sailOrigColor);
+    }
+  });
+  // 霧 (ステージ11は専用の濃霧があるので二重にしない)
+  if (entry.port.kind !== 'hidden') {
+    if (concealed && !entry.fog) {
+      entry.fog = sailBuildConcealFog(entry.port);
+      entry.group.add(entry.fog);
+    }
+    if (entry.fog) entry.fog.visible = concealed;
+  }
+}
+
+function sailRegisterIslandVisual(port: SailPortDef, island: any, deco: any): void {
+  const entry = {
+    stageNo: port.stageNo,
+    port,
+    group: island,
+    deco: deco || null,
+    sign: sailFindIslandSign(island, port.stageNo),
+    fog: null as any,
+    concealed: null as boolean | null,
+  };
+  sailIslandVisuals.push(entry);
+  sailApplyIslandConcealment(entry);
+}
+
+/** 解放状態の変化を航行画面の島モデルへ反映する (出航時・解放時) */
+function sailRefreshIslandConcealment(): void {
+  sailIslandVisuals.forEach(sailApplyIslandConcealment);
+}
+
 function buildSailHiddenFog(port: SailPortDef): any {
   const g = new THREE.Group();
   const fogMat = new THREE.MeshStandardMaterial({ color: 0xb8c2cc, flatShading: true, transparent: true, opacity: 0.5 });
@@ -2657,15 +2780,17 @@ function buildSailAreaGroup(area: SailAreaDef): any {
   // 目的地の島々
   SAIL_PORTS.filter(p => p.areaId === area.id).forEach(port => {
     let island: any;
+    let deco: any = null;
     if (port.kind === 'spire') {
       island = buildSailSpireIsland(port);
     } else {
       island = buildSailIslandBase(port);
-      const deco = new THREE.Group();
+      deco = new THREE.Group();
       decorateSailIslandFor(port, deco);
       deco.scale.setScalar(1.7);
       island.add(deco);
     }
+    sailRegisterIslandVisual(port, island, deco);
     island.position.set(port.x, 0, port.z);
     group.add(island);
     // 岸の泡 (2026/12/06 追加): 波が寄せては返す白い輪。伏せた島 (ステージ11) は
@@ -3324,6 +3449,7 @@ function startSailing(startStageNo?: number): void {
   sailingActive = true;
   sailPlayAreaBgm();
   sailApplyAreaVisibility();
+  sailRefreshIslandConcealment();
   sailSnapCameraToFrame(); // 出航の最初の1フレームから船のすぐ後ろの構図にする
   // 出航直後に敵船と接触して即戦闘にならないよう、少しだけ猶予を付ける
   sailEnemyShips.forEach(s => { s.immunityUntil = Math.max(s.immunityUntil, performance.now() + 3000); });
@@ -3768,12 +3894,19 @@ function sailMaybeShowPrompt(): void {
   const homeDist = sailCurrentAreaId === 1
     ? Math.hypot(bx - SAIL_HOME_DOCK.x, bz - SAIL_HOME_DOCK.z) : Infinity;
   if (homeDist > SAIL_PROMPT_RADIUS + 2) sailHomeArmed = true; // 一度港を離れたら帰港確認が有効になる
-  const nearHome = sailHomeArmed && homeDist <= SAIL_PROMPT_RADIUS && homeDist <= targetDist;
+  // 2026/12/09 変更(実機報告: 上陸ダイアログが近づいただけで出て航行を遮る):
+  // 上陸・帰港・海亀・お宝の確認は、船がほぼ止まったときだけ出す(魚影の誘いと同じ条件)。
+  // 速いまま港の前を通り過ぎるだけでは出さない。
+  const boatSlow = Math.abs(sailSpeed) < 0.8;
+  // 「対象の近くにいるか」は速度と無関係に判定する。「やめる」の記録は、対象から
+  // 離れたときだけ解除する(速くなっただけでは解除しない)。
+  const atHome = sailHomeArmed && homeDist <= SAIL_PROMPT_RADIUS && homeDist <= targetDist;
+  const nearHome = boatSlow && atHome;
 
   // 魚影スポット: 船がほぼ止まっている時だけ、釣りの誘いを出す
   let fishSpot: SailFishSpotDef | null = null;
   let fishDist = Infinity;
-  if (Math.abs(sailSpeed) < 0.8 && performance.now() >= seaFishCooldownUntil) {
+  if (performance.now() >= seaFishCooldownUntil) {
     SAIL_FISH_SPOTS.filter(s => s.areaId === sailCurrentAreaId).forEach(spot => {
       const d = Math.hypot(bx - spot.x, bz - spot.z);
       if (d < fishDist) { fishDist = d; fishSpot = spot; }
@@ -3782,13 +3915,16 @@ function sailMaybeShowPrompt(): void {
   // 2026/12/06 追加(Phase 4): ほしの船首像は魚影の判定半径を広げる
   const fishRadiusMult = typeof (window as any).getShipFishRadiusMult === 'function'
     ? (window as any).getShipFishRadiusMult() : 1;
-  const nearFish = !nearHome && fishSpot !== null && fishDist <= SAIL_FISH_SPOT_RADIUS * fishRadiusMult && fishDist <= targetDist;
+  const atFish = !atHome && fishSpot !== null && fishDist <= SAIL_FISH_SPOT_RADIUS * fishRadiusMult && fishDist <= targetDist;
+  const nearFish = boatSlow && atFish;
 
-  const nearPort = !nearHome && !nearFish && target !== null && targetDist <= SAIL_PROMPT_RADIUS;
+  const atPort = !atHome && !atFish && target !== null && targetDist <= SAIL_PROMPT_RADIUS;
+  const nearPort = boatSlow && atPort;
   // 2026/12/08 追加: 巨大海亀の甲羅の島への上陸
   const turtleState = sailGiants.find(g => g.def.kind === 'turtle' && g.def.areaId === sailCurrentAreaId) || null;
   const turtleDist = turtleState ? Math.hypot(bx - turtleState.x, bz - turtleState.z) : Infinity;
-  const nearTurtle = !nearHome && !nearPort && turtleState !== null && turtleDist <= 20;
+  const atTurtle = !atHome && !atPort && turtleState !== null && turtleDist <= 20;
+  const nearTurtle = boatSlow && atTurtle;
   // 2026/12/08 追加: 海のお宝
   let treasureDef: SailTreasureDef | null = null;
   let treasureDist = Infinity;
@@ -3796,21 +3932,30 @@ function sailMaybeShowPrompt(): void {
     const d = Math.hypot(bx - t.x, bz - t.z);
     if (d < treasureDist) { treasureDist = d; treasureDef = t; }
   });
-  const nearTreasure = !nearHome && !nearPort && !nearTurtle && treasureDef !== null && treasureDist <= 13;
-  const key = nearHome ? 'home'
-    : (nearTreasure ? `treasure:${treasureDef!.id}`
-      : (nearTurtle ? 'turtle'
-      : (nearFish ? `fish:${fishSpot!.areaId}:${fishSpot!.x}:${fishSpot!.z}`
-        : (nearPort ? sailPromptKeyFor(target) : null))));
+  const atTreasure = !atHome && !atPort && !atTurtle && treasureDef !== null && treasureDist <= 13;
+  const nearTreasure = boatSlow && atTreasure;
+  const presenceKey = atHome ? 'home'
+    : (atTreasure ? `treasure:${treasureDef!.id}`
+      : (atTurtle ? 'turtle'
+      : (atFish ? `fish:${fishSpot!.areaId}:${fishSpot!.x}:${fishSpot!.z}`
+        : (atPort ? sailPromptKeyFor(target) : null))));
 
-  if (key === null) {
+  if (presenceKey === null) {
     // どの対象からも離れたら「やめる」の記録を解除し、次はまた尋ねる
     sailDeclinedKey = null;
     sailPromptTarget = null;
     return;
   }
+  if (!boatSlow) {
+    // 近くにいるが動いている間は出さない。「やめる」の記録は離れるまで保つ。
+    sailPromptTarget = null;
+    return;
+  }
+  const key = presenceKey;
   if (sailDeclinedKey === key) return;
-  if (sailPromptTarget === key) return;
+  // 2026/12/09 修正(ゲート確認と同じ系統): ダイアログ表示中は冒頭で return しているため、
+  // ここで sailPromptTarget が残っていれば、戦闘割り込み等で外から閉じられた古い待ち状態。
+  // そのまま開き直す(以前は return してしまい、離れるまで二度と聞かれなかった)。
   sailPromptTarget = key;
 
   if (nearHome) {
@@ -5690,6 +5835,7 @@ function sailCloseStageUnlockReveal(): void {
 /** ステージ解放の瞬間に battle-commands.ts から呼ばれる (お知らせの見張りを始める) */
 function sailOnStageUnlocked(): void {
   sailEnsureAreaNoticeWatcher();
+  sailRefreshIslandConcealment();
 }
 
 /* ---------------------------------------------------------

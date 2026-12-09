@@ -218,7 +218,7 @@ const saveSrc = read('js/save.ts');
 check('save.ts: sailing の型に shipParts がある', saveSrc.includes('shipParts?:'));
 const sceneSrc = read('js/island-scene.ts');
 check('island-scene.ts: 成長のあとにパーツを付け直す', sceneSrc.includes('refreshShipParts'));
-check('island-scene.ts: ムキムキマンの会話にパーツ案内が入る', sceneSrc.includes('offerShipPartsAfterTalk'));
+check('island-scene.ts: ムキムキマンの用件メニューに船カスタマイズが入る', sceneSrc.includes('openShipPartsFromMenu') && sceneSrc.includes('船をカスタマイズする'));
 const mazeSrc = read('js/maze-generate.ts');
 check('maze-generate.ts: 目玉プールに船パーツがある', mazeSrc.includes("kind: 'shipPart'"));
 check('maze-generate.ts: 試練のボスドロップ枠がある',

@@ -297,7 +297,20 @@ function spawnStage11Chaser(): void {
     window.enhanceCharacterModel(mesh, { outlineColor: 0x14081f, accentColor: 0x8a5cff, accentIntensity: 0.55 });
   }
   if (typeof applyFieldLimbPolicy === 'function') applyFieldLimbPolicy(mesh, type.name);
-  mesh.scale.set(2.0, 2.0, 2.0);
+  // 2026/12/09 変更: 追跡するボス級の敵なので、守りボスと同じ大きさへ正規化する
+  // (従来は2.0倍指定だったが、表示の基準倍率に戻されて実効していなかった)。
+  let chaseLabelHeight: number | undefined;
+  let chaseMarkerPlace: { topY: number; scale: number } | null = null;
+  if (typeof normalizeFieldBossMesh === 'function') {
+    const normalized = normalizeFieldBossMesh(mesh,
+      typeof window.FIELD_GUARD_TARGET_HEIGHT === 'number' ? window.FIELD_GUARD_TARGET_HEIGHT : 3.1,
+      typeof window.FIELD_GUARD_MAX_SPAN === 'number' ? window.FIELD_GUARD_MAX_SPAN : 3.5);
+    chaseLabelHeight = normalized.height + 0.5;
+    chaseMarkerPlace = { topY: normalized.topY, scale: normalized.scale };
+  } else {
+    mesh.scale.set(2.0, 2.0, 2.0);
+    mesh.userData.baseScale = 2.0;
+  }
   mesh.position.set(stage11EntranceX, 0, stage11EntranceZ);
   if (window.scene) window.scene.add(mesh);
   const marker = buildEnemyAlertMarker(true);
@@ -305,6 +318,9 @@ function spawnStage11Chaser(): void {
   mesh.userData.chaseMarker = marker;
   marker.visible = true;
   marker.material.color.setHex(0xff2020);
+  if (chaseMarkerPlace && typeof placeFieldBossMarker === 'function') {
+    placeFieldBossMarker(marker, chaseMarkerPlace.topY, chaseMarkerPlace.scale, 2.0);
+  }
   const fieldHp = (typeof window.scaleEnemyHp === 'function') ? window.scaleEnemyHp(type.baseHp) : type.baseHp;
   stage11ChaseEnemy = {
     mesh, type,
@@ -323,7 +339,9 @@ function spawnStage11Chaser(): void {
     chasePathTimer: 0,
     eventGroupSize: 1,
     fleeableEvent: false, // 2026/12/08 変更: イベント戦も逃走不可(捕まると戦闘で決着)
+    alertMarkerOn: true,
     displayLevel: rollDisplayLevelForStage(11, true),
+    labelHeight: chaseLabelHeight,
   };
   enemies.push(stage11ChaseEnemy);
   stage11ChaseActive = true;

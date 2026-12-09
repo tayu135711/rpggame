@@ -42,6 +42,12 @@ check('アイテムパネル: 横スクロールを出さない', /overflow-x: h
 check('アイテムパネル: 縦スクロールは使える', /overflow-y: auto/.test(itemList));
 const choiceBtn = ruleBody('.skill-choice-btn');
 check('とくぎ選択ボタンは枠込みの幅', /box-sizing: border-box/.test(choiceBtn));
+// 2026/12/09 夜間点検: タブ・絞り込みで内容が切り替わる一覧にも同じ対策を横展開
+for (const [name, sel] of [['店リスト', '.shop-list-panel'], ['もちもの一覧', '#inventory-list'], ['図鑑グリッド', '#dex-grid'], ['ステージ一覧', '#stage-list-pane']]) {
+  const body = ruleBody(sel);
+  check(`${name}: スクロールバーの場所を常に確保`, /scrollbar-gutter: stable/.test(body));
+  check(`${name}: 横スクロールを出さない`, /overflow-x: hidden/.test(body));
+}
 check('このテストが npm test に入っている',
   (pkg.scripts.test || '').includes('test/test_scrollbar_flicker.js'));
 

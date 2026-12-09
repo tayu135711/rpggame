@@ -161,6 +161,9 @@ check('長押し(ポインタ)とスペースの両方で巻ける',
   /pointerdown/.test(sailing) && /e\.key === ' '/.test(sailing));
 check('やめるで閉じられ、お宝は残る(回収しない)',
   /sailSalvageClose\(false\)/.test(sailing));
+check('失敗回数はお宝ごとに覚え、開き直してもリセットされない',
+  /sailSalvageFailsByTreasure\[sailSalvageState\.def\.id\] = sailSalvageState\.fails/.test(sailing)
+  && /sailSalvageNewState\(def, sailSalvageFailsByTreasure\[def\.id\] \|\| 0/.test(sailing));
 check('完璧ボーナスは回収処理の文言に出る',
   /完璧な引き上げボーナス/.test(sailing));
 check('取得フラグと報酬の本体は従来どおり',

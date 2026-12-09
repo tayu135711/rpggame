@@ -23,6 +23,490 @@ let stage8GuardGateX: number | null = null;
 let stage8GuardGateZ: number | null = null;
 let stage8GuardHintTier: number = 0; // 0:圏外 1:注意 2:危険
 
+/* ---------------------------------------------------------
+   迷宮再設計 Phase 3 (2026/12/09 追加): 発酵・食べられる壁・焼き色
+   1階「パンの棚」: 窯の熱で壁が膨らみ、20秒ごとに近道のパターンA/Bが
+   入れ替わる (本線はどちらのパターンでも必ず通れる)。パンの壁は
+   調べると食べられて近道が開く (1回の入場で3回まで。入り直すと回復)。
+   小麦粉の足跡の先に隠しの棚、窯の裏の壁を食べると家具「窯の置物」。
+   2階「窯の中」9x11: 膨らむ壁の応用＋焼き色の順番 (うすい→きつね色→
+   こんがり。順番は1階の棚の焼き色で分かる。間違えてもリセットのみ)。
+   改変3つ (扉ずらし・一方通行近道・ボス前は発酵室=静かな間+回復。
+   発酵室では壁は止まっている)。
+--------------------------------------------------------- */
+
+/** 発酵でパターンが入れ替わる周期 (秒) */
+const STAGE8_FERMENT_PERIOD_SEC = 20;
+/** 1回の入場でパンの壁を食べられる回数 */
+const STAGE8_EAT_MAX_PER_ENTRY = 3;
+
+interface Stage8Edge { r: number; c: number; dir: 'E' | 'S' }
+interface Stage8FermentEdgeState extends Stage8Edge {
+  cx: number; cz: number; w: number; d: number;
+  handle: MazeRemovableWallHandle | null;
+  pendingClose: boolean;
+  swellT: number; // 閉じる壁の膨らみアニメーション (0..1、1で完了)
+}
+interface Stage8EdibleWall {
+  id: string;
+  kind: 'shortcut' | 'kiln';
+  cx: number; cz: number;
+  handle: MazeRemovableWallHandle;
+  eaten: boolean;
+}
+
+let stage8Ferment: {
+  pattern: 'A' | 'B';
+  timer: number;
+  edges: Stage8FermentEdgeState[];
+  roomX: number | null; // 発酵室 (2階のボス前。壁が止まる範囲の中心)
+  roomZ: number | null;
+  roomHintShown: boolean;
+} | null = null;
+let stage8EdibleWalls: Stage8EdibleWall[] = [];
+let stage8EatState: { eatsLeft: number; eatenIds: string[] } = { eatsLeft: STAGE8_EAT_MAX_PER_ENTRY, eatenIds: [] };
+let stage8BakeShelfPos: { x: number; z: number } | null = null;
+let stage8KilnRoom: { x: number; z: number; granted: boolean } | null = null;
+let stage8FlourHintPos: { x: number; z: number } | null = null;
+let stage8FlourHintShown = false;
+let stage8FieldHintUntil = 0;
+let stage8FieldInteractUntil = 0;
+let stage8BreadWallMat: any = null;
+
+/** 辺のキー (buildMazeWallsFromGrid の removableEdgeKeys と同じ形) (純粋関数) */
+function stage8EdgeKey(edge: Stage8Edge): string {
+  return edge.dir === 'E' ? `V:${edge.r}:${edge.c + 1}` : `H:${edge.r + 1}:${edge.c}`;
+}
+if (typeof window !== 'undefined') (window as any).stage8EdgeKey = stage8EdgeKey;
+
+/** 発酵のパターンでその辺が開いているか (A=辺0が開く / B=辺1が開く) (純粋関数) */
+function stage8FermentEdgeOpen(pattern: 'A' | 'B', edgeIndex: number): boolean {
+  return pattern === 'A' ? edgeIndex === 0 : edgeIndex === 1;
+}
+if (typeof window !== 'undefined') (window as any).stage8FermentEdgeOpen = stage8FermentEdgeOpen;
+
+/** パンの壁を食べる回数の状態を作る (入場ごとに作り直す=回復) (純粋関数) */
+function stage8CreateEatState(): { eatsLeft: number; eatenIds: string[] } {
+  return { eatsLeft: STAGE8_EAT_MAX_PER_ENTRY, eatenIds: [] };
+}
+if (typeof window !== 'undefined') (window as any).stage8CreateEatState = stage8CreateEatState;
+
+/**
+ * パンの壁を1枚食べる判定 (純粋関数)。
+ * 'eaten'=食べられた / 'already'=もう食べた壁 / 'full'=おなかいっぱい (入り直すと回復)。
+ */
+function stage8EatBreadWall(state: { eatsLeft: number; eatenIds: string[] }, wallId: string): 'eaten' | 'already' | 'full' {
+  if (state.eatenIds.includes(wallId)) return 'already';
+  if (state.eatsLeft <= 0) return 'full';
+  state.eatsLeft--;
+  state.eatenIds.push(wallId);
+  return 'eaten';
+}
+if (typeof window !== 'undefined') (window as any).stage8EatBreadWall = stage8EatBreadWall;
+
+/**
+ * 近道になる閉じた辺を探す (発酵・食べられる壁・焼き色ゲートの候補選び)。
+ * 開けると入口→ゴールの距離が minSaving 以上縮む辺を、互いに離れた順に返す。
+ * 入口・ゴールのセルに接する辺は除く (本線の形を変えないため)。
+ * 候補が足りない場合は条件を段階的に緩める (詰まないための保険)。
+ */
+function stage8FindShortcutEdges(
+  grid: MazeCell[][], cols: number, rows: number,
+  goal: { r: number; c: number }, excludeKeys: Set<string>,
+  count: number, minSaving: number,
+): Stage8Edge[] {
+  const baseDist = bfsDistances(grid, cols, rows, 0, 0);
+  const baseGoal = baseDist[goal.r]![goal.c]!;
+  if (baseGoal <= 0) return [];
+  const candidates: Array<Stage8Edge & { saving: number }> = [];
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      if (baseDist[r]![c]! < 0) continue;
+      for (const dir of ['E', 'S'] as const) {
+        const nr = dir === 'S' ? r + 1 : r;
+        const nc = dir === 'E' ? c + 1 : c;
+        if (nr >= rows || nc >= cols) continue;
+        if (baseDist[nr]![nc]! < 0) continue;
+        if ((r === 0 && c === 0) || (nr === 0 && nc === 0)) continue;
+        if ((r === goal.r && c === goal.c) || (nr === goal.r && nc === goal.c)) continue;
+        const edge: Stage8Edge = { r, c, dir };
+        if (excludeKeys.has(stage8EdgeKey(edge))) continue;
+        const open = dir === 'E' ? !grid[r]![c]!.walls.E : !grid[r]![c]!.walls.S;
+        if (open) continue;
+        setMazeEdge(grid, r, c, dir, true);
+        const nd = bfsDistances(grid, cols, rows, 0, 0)[goal.r]![goal.c]!;
+        setMazeEdge(grid, r, c, dir, false);
+        if (nd < 0) continue;
+        candidates.push({ ...edge, saving: baseGoal - nd });
+      }
+    }
+  }
+  candidates.sort((a, b) => b.saving - a.saving);
+  const chosen: Stage8Edge[] = [];
+  const chosenKeys = new Set<string>();
+  // 条件を段階的に緩める: 縮みが足りる辺 → 少しでも縮む辺 → どの閉じた辺でも
+  for (const need of [minSaving, 2, 1, 0]) {
+    for (const cand of candidates) {
+      if (chosen.length >= count) break;
+      if (cand.saving < need) continue;
+      const key = stage8EdgeKey(cand);
+      if (chosenKeys.has(key)) continue;
+      const separated = chosen.every(e => Math.abs(e.r - cand.r) + Math.abs(e.c - cand.c) >= 3);
+      if (!separated && need > 0) continue;
+      chosen.push({ r: cand.r, c: cand.c, dir: cand.dir });
+      chosenKeys.add(key);
+    }
+    if (chosen.length >= count) break;
+  }
+  return chosen;
+}
+if (typeof window !== 'undefined') (window as any).stage8FindShortcutEdges = stage8FindShortcutEdges;
+
+/** 窯を置く北側の列を選ぶ (開口のある北端セル。入口・ゴールから離す) (純粋関数) */
+function stage8PickKilnCol(grid: MazeCell[][], cols: number, rows: number, goal: { r: number; c: number }): number | null {
+  const dist = bfsDistances(grid, cols, rows, 0, 0);
+  let best: number | null = null;
+  let bestDist = -1;
+  for (let c = 2; c <= cols - 3; c++) {
+    const cell = grid[0]![c]!;
+    if (!cell || !cell.walls) continue;
+    if (cell.walls.S && cell.walls.E && cell.walls.W) continue; // 開口が無いセルは除く
+    if (Math.abs(c - goal.c) < 2 && goal.r < 2) continue;
+    const d = dist[0]![c]!;
+    if (d > bestDist) { bestDist = d; best = c; }
+  }
+  return best;
+}
+if (typeof window !== 'undefined') (window as any).stage8PickKilnCol = stage8PickKilnCol;
+
+/**
+ * 小麦粉の足跡を置くセル列 (純粋関数)。
+ * 隠しの棚のセルから入口への最短路のうち、棚に近い最大6セルを
+ * 入口側→棚の順で返す (本線で気づく→足跡を追う→棚を見つける)。
+ */
+function stage8FlourPathCells(grid: MazeCell[][], cols: number, rows: number, secret: { r: number; c: number }): { r: number; c: number }[] {
+  const prev = new Map<string, string>();
+  const seen = new Set<string>([`${secret.r},${secret.c}`]);
+  const queue: Array<{ r: number; c: number }> = [{ r: secret.r, c: secret.c }];
+  const dirs = [
+    { name: 'N', dr: -1, dc: 0 }, { name: 'S', dr: 1, dc: 0 },
+    { name: 'E', dr: 0, dc: 1 }, { name: 'W', dr: 0, dc: -1 },
+  ] as const;
+  while (queue.length) {
+    const cur = queue.shift()!;
+    if (cur.r === 0 && cur.c === 0) break;
+    const cell = grid[cur.r]![cur.c]!;
+    for (const d of dirs) {
+      if (cell.walls[d.name]) continue;
+      const nr = cur.r + d.dr, nc = cur.c + d.dc;
+      if (nr < 0 || nr >= rows || nc < 0 || nc >= cols) continue;
+      const key = `${nr},${nc}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      prev.set(key, `${cur.r},${cur.c}`);
+      queue.push({ r: nr, c: nc });
+    }
+  }
+  if (!seen.has('0,0')) return [{ r: secret.r, c: secret.c }];
+  const path: { r: number; c: number }[] = [];
+  let key = '0,0';
+  while (key !== `${secret.r},${secret.c}`) {
+    const [r, c] = key.split(',').map(Number);
+    path.push({ r: r!, c: c! });
+    key = prev.get(key)!;
+  }
+  path.push({ r: secret.r, c: secret.c });
+  return path.slice(Math.max(0, path.length - 6));
+}
+if (typeof window !== 'undefined') (window as any).stage8FlourPathCells = stage8FlourPathCells;
+
+/** 辺の壁セグメントの位置と大きさ */
+function stage8EdgeSegment(edge: Stage8Edge): { cx: number; cz: number; w: number; d: number } {
+  const cellConst = typeof window.CELL === 'number' ? window.CELL : 4;
+  const wallThick = typeof window.WALL_THICKNESS === 'number' ? window.WALL_THICKNESS : 0.5;
+  if (edge.dir === 'E') return { cx: cellToWorldX(edge.c) + cellConst / 2, cz: cellToWorldZ(edge.r), w: wallThick, d: cellConst };
+  return { cx: cellToWorldX(edge.c), cz: cellToWorldZ(edge.r) + cellConst / 2, w: cellConst, d: wallThick };
+}
+
+/** 食べられるパンの壁の見た目 (焼きたての金色に変える) */
+function stage8ApplyBreadWallVisual(handle: MazeRemovableWallHandle): void {
+  if (!stage8BreadWallMat) {
+    stage8BreadWallMat = new THREE.MeshStandardMaterial({
+      color: 0xe8b96a, emissive: 0x6a3d10, emissiveIntensity: 0.3, flatShading: true, roughness: 0.65,
+    });
+  }
+  if (handle && handle.mesh) handle.mesh.material = stage8BreadWallMat;
+}
+
+/** 発酵の初期化 (パターンAから開始。辺はグリッド上は開けてある前提) */
+function stage8InitFermentation(edges: Stage8Edge[], room: { x: number; z: number } | null): void {
+  stage8Ferment = {
+    pattern: 'A',
+    timer: 0,
+    roomX: room ? room.x : null,
+    roomZ: room ? room.z : null,
+    roomHintShown: false,
+    edges: edges.map(e => ({
+      ...e, ...stage8EdgeSegment(e),
+      handle: null, pendingClose: false, swellT: 1,
+    })),
+  };
+  stage8Ferment.edges.forEach((fe, i) => {
+    if (!stage8FermentEdgeOpen('A', i)) {
+      fe.handle = addRemovableWallSegment(fe.cx, fe.cz, fe.w, fe.d);
+    }
+  });
+}
+
+/** 発酵のパターンを入れ替える (閉じる壁はプレイヤーが離れるまで待つ) */
+function stage8ToggleFermentation(): void {
+  const f = stage8Ferment;
+  if (!f || !f.edges.length) return;
+  f.pattern = f.pattern === 'A' ? 'B' : 'A';
+  f.timer = 0;
+  f.edges.forEach((fe, i) => {
+    if (stage8FermentEdgeOpen(f.pattern, i)) {
+      if (fe.handle) { removeRemovableWallSegment(fe.handle); fe.handle = null; }
+      fe.pendingClose = false;
+    } else if (!fe.handle) {
+      fe.pendingClose = true;
+    }
+  });
+  if (typeof window.SFX !== 'undefined' && typeof window.SFX.chocoRumble === 'function') window.SFX.chocoRumble();
+  if (typeof window.showToast === 'function') window.showToast('壁が ふくらんで 通路が変わった！');
+}
+
+/** 窯の見た目 (1階の深い隠しの目印) */
+function buildStage8KilnProp(): any {
+  const g = new THREE.Group();
+  const brickMat = new THREE.MeshStandardMaterial({ color: 0x9a5a34, flatShading: true, roughness: 0.9 });
+  const darkMat = new THREE.MeshStandardMaterial({ color: 0x2a1808, flatShading: true, roughness: 0.95 });
+  const base = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.5, 1.1), brickMat);
+  base.position.y = 0.25;
+  base.castShadow = true;
+  g.add(base);
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(0.85, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), brickMat);
+  dome.position.y = 0.5;
+  dome.scale.set(1, 0.8, 0.7);
+  dome.castShadow = true;
+  g.add(dome);
+  const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.45, 0.08), darkMat);
+  mouth.position.set(0, 0.42, 0.56);
+  g.add(mouth);
+  const fire = new THREE.Mesh(
+    new THREE.SphereGeometry(0.16, 8, 8),
+    new THREE.MeshStandardMaterial({ color: 0xffa040, emissive: 0xff7a20, emissiveIntensity: 1.2, flatShading: true })
+  );
+  fire.position.set(0, 0.35, 0.58);
+  g.add(fire);
+  const chimney = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.16, 0.7, 6), brickMat);
+  chimney.position.set(0.45, 1.05, -0.2);
+  chimney.castShadow = true;
+  g.add(chimney);
+  const light = new THREE.PointLight(0xffa040, 0.9, 4.5, 2);
+  light.position.set(0, 0.6, 0.7);
+  g.add(light);
+  return g;
+}
+
+/** 焼き色の棚 (2階の焼き色の順番の手がかり。うすい→きつね色→こんがり) */
+function stage8SpawnBakeShelf(r: number, c: number): void {
+  const x = cellToWorldX(c), z = cellToWorldZ(r);
+  const g = new THREE.Group();
+  const woodMat = new THREE.MeshStandardMaterial({ color: 0x8a5a2e, flatShading: true, roughness: 0.85 });
+  for (const dx of [-0.8, 0.8]) {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.2, 0.45), woodMat);
+    leg.position.set(dx, 0.6, 0);
+    leg.castShadow = true;
+    g.add(leg);
+  }
+  const board = new THREE.Mesh(new THREE.BoxGeometry(1.8, 0.08, 0.5), woodMat);
+  board.position.y = 0.75;
+  board.castShadow = true;
+  g.add(board);
+  const bakeColors = [0xf2d492, 0xc98a3a, 0x7a4a20];
+  bakeColors.forEach((color, i) => {
+    const bread = new THREE.Mesh(
+      new THREE.SphereGeometry(0.2, 8, 8),
+      new THREE.MeshStandardMaterial({ color, flatShading: true, roughness: 0.6 })
+    );
+    bread.position.set(-0.55 + i * 0.55, 0.95, 0);
+    bread.scale.set(1.25, 0.75, 0.95);
+    bread.castShadow = true;
+    g.add(bread);
+  });
+  g.position.set(x, 0, z);
+  if (window.scene) window.scene.add(g);
+  stageDecorations.push(g);
+  stage8BakeShelfPos = { x, z };
+}
+
+/** 小麦粉の足跡を置く (浅い隠しの3段階手がかりの「追う」) */
+function stage8SpawnFlourFootprints(cells: { r: number; c: number }[]): void {
+  const mat = new THREE.MeshStandardMaterial({ color: 0xf5ead0, flatShading: true, roughness: 1 });
+  cells.forEach((cell, i) => {
+    for (let k = 0; k < 2; k++) {
+      const print = new THREE.Mesh(new THREE.CircleGeometry(0.16, 10), mat);
+      print.rotation.x = -Math.PI / 2;
+      print.scale.set(1, 1.4, 1);
+      const side = (i + k) % 2 === 0 ? -0.3 : 0.3;
+      print.position.set(cellToWorldX(cell.c) + side, 0.03, cellToWorldZ(cell.r) + (k === 0 ? -0.5 : 0.5));
+      print.receiveShadow = true;
+      if (window.scene) window.scene.add(print);
+      stageDecorations.push(print);
+    }
+  });
+  if (cells.length) {
+    stage8FlourHintPos = { x: cellToWorldX(cells[0]!.c), z: cellToWorldZ(cells[0]!.r) };
+    stage8FlourHintShown = false;
+  }
+}
+
+/**
+ * ステージ8のフィールド判定 (毎フレーム呼び出す。main.ts から呼ばれる)。
+ * 発酵の周期と壁の開閉、パンの壁を食べる判定、焼き色の棚と
+ * 窯の置物の受け取り、発酵室では壁が止まる判定をまとめて行う。
+ */
+function updateStage8Field(dt: number = 0.016): void {
+  if (typeof currentStageNo === 'undefined' || currentStageNo !== 8 || currentMapMode !== 'stage') return;
+  if (typeof isCurrentVillage !== 'undefined' && isCurrentVillage) return;
+  const player = window.player;
+  if (!player) return;
+  const busy = (typeof window.dialogueOpen !== 'undefined' && window.dialogueOpen)
+    || (typeof window.confirmDialogOpen !== 'undefined' && window.confirmDialogOpen)
+    || !!window.battleState;
+  const px = player.position.x, pz = player.position.z;
+
+  // 発酵: 20秒ごとに近道のパターンA/Bが入れ替わる (発酵室では止まる)
+  const f = stage8Ferment;
+  if (f && f.edges.length) {
+    const inRoom = f.roomX !== null && f.roomZ !== null
+      && Math.hypot(px - f.roomX, pz - f.roomZ) < 3.2;
+    if (inRoom && !f.roomHintShown) {
+      f.roomHintShown = true;
+      if (typeof window.showToast === 'function') window.showToast('発酵室だ。壁の膨らみが止まっている。ゆっくり休めそうだ');
+    }
+    if (!busy && !inRoom) {
+      f.timer += dt;
+      if (f.timer >= STAGE8_FERMENT_PERIOD_SEC) stage8ToggleFermentation();
+    }
+    for (const fe of f.edges) {
+      if (fe.pendingClose && !fe.handle) {
+        // プレイヤーが壁の場所にいる間は閉じない (めり込み防止)
+        if (Math.hypot(px - fe.cx, pz - fe.cz) > 1.5) {
+          fe.handle = addRemovableWallSegment(fe.cx, fe.cz, fe.w, fe.d);
+          fe.pendingClose = false;
+          fe.swellT = 0;
+          if (fe.handle.mesh) fe.handle.mesh.scale.y = 0.3;
+        }
+      }
+      if (fe.handle && fe.swellT < 1) {
+        fe.swellT = Math.min(1, fe.swellT + dt / 0.8);
+        if (fe.handle.mesh) fe.handle.mesh.scale.y = 0.3 + 0.7 * fe.swellT;
+      }
+    }
+  }
+
+  if (busy) return;
+  const keys = window.keys || {};
+  const now = performance.now();
+
+  // パンの壁を食べる (調べると1枚消える。1回の入場で3回まで)
+  for (const wall of stage8EdibleWalls) {
+    if (wall.eaten) continue;
+    const dist = Math.hypot(px - wall.cx, pz - wall.cz);
+    if (dist > 2.1) continue;
+    if ((keys['z'] || keys['enter']) && now > stage8FieldInteractUntil) {
+      stage8FieldInteractUntil = now + 900;
+      const verdict = stage8EatBreadWall(stage8EatState, wall.id);
+      if (verdict === 'eaten') {
+        wall.eaten = true;
+        removeRemovableWallSegment(wall.handle);
+        if (typeof window.SFX !== 'undefined' && typeof window.SFX.pickup === 'function') window.SFX.pickup();
+        if (typeof window.showToast === 'function') {
+          window.showToast(wall.kind === 'kiln'
+            ? '窯の裏の壁を食べた！ 奥に部屋がある！'
+            : `パンの壁を食べた！ 近道が開いた (あと ${stage8EatState.eatsLeft}回)`);
+        }
+      } else if (verdict === 'full') {
+        if (typeof window.showToast === 'function') window.showToast('おなか いっぱい……入り直すと また食べられそうだ');
+      }
+      return;
+    }
+    if (now > stage8FieldHintUntil) {
+      stage8FieldHintUntil = now + 2400;
+      if (typeof window.showToast === 'function') {
+        window.showToast(stage8EatState.eatsLeft > 0
+          ? `${interactPressLabel()} パンの壁を食べる (あと ${stage8EatState.eatsLeft}回)`
+          : 'パンの壁だ。でも おなか いっぱい……');
+      }
+    }
+    break;
+  }
+
+  // 小麦粉の足跡に気づく (浅い隠しの3段階手がかりの1段階目)
+  if (stage8FlourHintPos && !stage8FlourHintShown) {
+    if (Math.hypot(px - stage8FlourHintPos.x, pz - stage8FlourHintPos.z) < 3.0) {
+      stage8FlourHintShown = true;
+      if (typeof window.showToast === 'function') window.showToast('小麦粉の足跡だ。たどってみよう');
+    }
+  }
+
+  // 焼き色の棚 (2階の焼き色の順番の手がかり)
+  if (stage8BakeShelfPos && typeof window.showDialogueOnce === 'function') {
+    if (Math.hypot(px - stage8BakeShelfPos.x, pz - stage8BakeShelfPos.z) < 2.2) {
+      window.showDialogueOnce('stage8-f1-bake-shelf', [
+        { name: '', text: '棚にパンが3つ並んでいる。うすい色、きつね色、こんがり色。' },
+        { name: '', text: '焼き色の順に濃くなっているみたいだ。窯を開ける順番のヒントかも。' },
+        {
+          choiceTitle: '焼き色の棚',
+          choice: [
+            { label: '順番を覚えておこう', tone: 'serious', lines: [{ name: '', text: 'うすい→きつね色→こんがり。忘れないようにしよう。' }] },
+            { label: 'いい匂いだな', tone: 'normal', lines: [{ name: '', text: '焼きたての匂いで おなかが鳴りそうだ。' }] },
+            { label: '全部食べちゃおう', tone: 'funny', lines: [{ name: '', text: '……棚のパンは見本みたいだ。がまん、がまん。' }] },
+          ],
+        },
+      ]);
+    }
+  }
+
+  // 窯の裏の部屋: 窯の置物を受け取る (深い隠し)
+  if (stage8KilnRoom && !stage8KilnRoom.granted) {
+    if (Math.hypot(px - stage8KilnRoom.x, pz - stage8KilnRoom.z) < 1.8) {
+      stage8KilnRoom.granted = true;
+      const flags = (window as any).storyFlags || ((window as any).storyFlags = {});
+      flags.stage8F1KilnOrnament = true;
+      if (typeof window.grantDecorationItem === 'function') window.grantDecorationItem('kilnornament', 1);
+      if (typeof window.showDialogueOnce === 'function') {
+        window.showDialogueOnce('stage8-f1-kiln-ornament', [
+          { name: '', text: '窯の置物を見つけた！ 島に飾れる家具だ。' },
+          { name: '', text: '栄養メモ: パンは炭水化物。体を動かすエネルギーのもとになるよ。' },
+          {
+            choiceTitle: '窯の置物のメモ',
+            choice: [
+              { label: '大切に持ち帰ろう', tone: 'serious', lines: [{ name: '', text: '窯の置物を 大切にしまった。' }] },
+              { label: '島に飾ろう', tone: 'normal', lines: [{ name: '', text: '島にパン屋さんの雰囲気が出そうだ。' }] },
+              { label: '置物でパンを焼こう', tone: 'funny', lines: [{ name: '', text: '……置物では焼けない。たぶん。' }] },
+            ],
+          },
+        ]);
+      }
+    }
+  }
+}
+window.updateStage8Field = updateStage8Field;
+
+/** ステージ8のフィールド状態を片付ける (フロア入場時に作り直す) */
+function resetStage8FieldState(): void {
+  stage8Ferment = null;
+  stage8EdibleWalls = [];
+  stage8EatState = stage8CreateEatState();
+  stage8BakeShelfPos = null;
+  stage8KilnRoom = null;
+  stage8FlourHintPos = null;
+  stage8FlourHintShown = false;
+}
+
 /** 焼きたてパンのあたたかい香りがただよう、きつね色主体のやわらかい雰囲気に切り替える */
 function setBakeryAtmosphere(): void {
   const scene = window.scene;
@@ -101,8 +585,10 @@ function setupStage8Floor1(): void {
   }
   withSeededRandom(STAGE8_F1_SEED, () => {
     clearStageObjects();
+    applyStageMazeSize(8, 1);
     setupMazeFloor();
     setBakeryAtmosphere();
+    resetStage8FieldState();
 
     wallMat.color.setHex(0xa87840);
     mazeFloorMat.color.setHex(0x543c20);
@@ -115,13 +601,74 @@ function setupStage8Floor1(): void {
     const grid      = generateMaze(cols, rows);
     const stairCell = findFarthestCell(grid, cols, rows);
     braidMaze(grid, cols, rows);
+    // 2026/12/09 変更(迷宮再設計 Phase 3): 発酵と食べられる壁。
+    // 発酵の辺はグリッド上は開けておき、閉じている側だけ取り外し壁で塞ぐ。
+    // 台帳は発酵の辺を閉じたグリッドで距離を計算する (本線だけで配置が成立する)。
+    const fermentEdges = stage8FindShortcutEdges(grid, cols, rows, stairCell, new Set(), 2, 3);
+    const fermentKeys = new Set(fermentEdges.map(stage8EdgeKey));
+    const edibleEdges = stage8FindShortcutEdges(grid, cols, rows, stairCell, fermentKeys, 5, 2);
+    const kilnCol = stage8PickKilnCol(grid, cols, rows, stairCell);
+    const ledgerGrid = cloneMazeGrid(grid);
+    for (const e of fermentEdges) setMazeEdge(grid, e.r, e.c, e.dir, true);
     resetExploration(grid, 'ステージ8 (1かい)');
-    const ledger = beginMazePlacement(grid, cols, rows, stairCell);
+    const ledger = beginMazePlacement(ledgerGrid, cols, rows, stairCell);
+    if (kilnCol !== null) ledger.claimFixed(0, kilnCol, 'gimmick');
 
-    buildMazeWallsFromGrid(grid, cols, rows);
+    const removableKeys = new Set<string>(edibleEdges.map(stage8EdgeKey));
+    if (kilnCol !== null) removableKeys.add(`H:0:${kilnCol}`);
+    const wallHandles = buildMazeWallsFromGrid(grid, cols, rows, removableKeys);
 
     // 2026/12/03 追加(dm): 隠し部屋（ひび割れた壁の後ろの小さな部屋）
     if (typeof spawnHiddenRoomForGridStage === 'function') spawnHiddenRoomForGridStage(8, 0);
+
+    // 発酵の初期化 (パターンAから開始)
+    stage8InitFermentation(fermentEdges, null);
+
+    // 食べられるパンの壁 (近道と窯の裏。1回の入場で3回まで)
+    for (const e of edibleEdges) {
+      const handle = wallHandles.get(stage8EdgeKey(e));
+      if (!handle) continue;
+      stage8ApplyBreadWallVisual(handle);
+      const seg = stage8EdgeSegment(e);
+      stage8EdibleWalls.push({
+        id: `stage8-edible-${e.r}-${e.c}-${e.dir}`, kind: 'shortcut',
+        cx: seg.cx, cz: seg.cz, handle, eaten: false,
+      });
+    }
+
+    // 深い隠し: 窯の裏の壁を食べると小部屋があり、窯の置物が置いてある
+    if (kilnCol !== null) {
+      const kilnHandle = wallHandles.get(`H:0:${kilnCol}`);
+      if (kilnHandle) {
+        stage8ApplyBreadWallVisual(kilnHandle);
+        stage8EdibleWalls.push({
+          id: 'stage8-edible-kiln', kind: 'kiln',
+          cx: cellToWorldX(kilnCol), cz: cellToWorldZ(0) - cellConst / 2,
+          handle: kilnHandle, eaten: false,
+        });
+      }
+      const roomX = cellToWorldX(kilnCol);
+      const roomZ = cellToWorldZ(-1);
+      buildMazeOutsideRoom(roomX, roomZ, 'S');
+      const kiln = buildStage8KilnProp();
+      const kilnZ = cellToWorldZ(0) - cellConst / 2 + 0.55;
+      kiln.position.set(roomX, 0, kilnZ);
+      if (window.scene) window.scene.add(kiln);
+      stageDecorations.push(kiln);
+      obstacles.push({ x: roomX, z: kilnZ, r: 0.5 });
+      const ornament = buildKilnOrnamentProp();
+      ornament.position.set(roomX, 0, roomZ);
+      if (window.scene) window.scene.add(ornament);
+      stageDecorations.push(ornament);
+      const flags = (window as any).storyFlags || {};
+      stage8KilnRoom = { x: roomX, z: roomZ, granted: !!flags.stage8F1KilnOrnament };
+    }
+
+    // 焼き色の棚 (2階の焼き色の順番の手がかり)
+    {
+      const spot = ledger.pick('landmark', { bandMin: 0.05, bandMax: 0.35, minSeparation: 2, minDistFromStart: 2 });
+      if (spot) stage8SpawnBakeShelf(spot.r, spot.c);
+    }
 
 
     const startX = cellToWorldX(0), startZ = cellToWorldZ(0);
@@ -163,17 +710,25 @@ function setupStage8Floor1(): void {
       chestSpawned++;
     }
 
+    // 隠し(浅): 小麦粉の足跡を追うと隠しの棚があり、調べると宝箱が出る (消耗品)
     {
-      let secretGuard = 0;
-      while (secretGuard < 500) {
-        secretGuard++;
-        const spot = ledger.pick('secret', { hidden: true, preferDeadEnd: true, bandMin: 0.2, minSeparation: 2 });
-        if (!spot) break;
+      const spot = ledger.pick('secret', { hidden: true, preferDeadEnd: true, bandMin: 0.2, minSeparation: 2 });
+      if (spot) {
         const r = spot.r, c = spot.c;
         chestUsed.add(`${r},${c}`);
         usedCells.add(`${r},${c}`);
-        placeHiddenStageSecret(cellToWorldX(c), cellToWorldZ(r), { kind: 'chest', id: `stage8-f1-secret-${r}-${c}` });
-        break;
+        const sx = cellToWorldX(c), sz = cellToWorldZ(r);
+        stage8SpawnFlourFootprints(stage8FlourPathCells(ledgerGrid, cols, rows, spot));
+        spawnCrackedSecret(sx, sz, {
+          id: 'stage8-f1-flour-shelf',
+          kind: 'shelf',
+          soundText: '……小麦粉の足跡が 棚のほうへ続いている',
+          nearText: '隠しの棚を調べる',
+          onOpen: () => {
+            spawnChest(sx, sz, false, 'stage8-f1-secret-flour');
+            if (typeof window.showToast === 'function') window.showToast('棚の奥から 宝箱が出てきた！');
+          },
+        });
       }
     }
 
@@ -251,6 +806,13 @@ function setupStage8Floor1(): void {
       window.scopedStoryTimeout(() => window.showDialogueOnce('seenStage8FloorOneMood', window.STORY.stage8FloorOneMood), 400);
     }
   }
+  // 発酵と食べられる壁の案内 (短く)
+  if (typeof window.showDialogueOnce === 'function') {
+    window.showDialogueOnce('stage8-f1-ferment-hint', [
+      { name: '', text: '窯の熱で 壁がふくらんでいる。時間がたつと 近道の通路が入れ替わるみたいだ。' },
+      { name: '', text: '金色のパンの壁は 食べられるみたい。1回で3枚まで、入り直すと また食べられるよ。' },
+    ]);
+  }
 }
 window.setupStage8Floor1 = setupStage8Floor1;
 
@@ -265,8 +827,10 @@ function setupStage8Floor2(): void {
   }
   withSeededRandom(STAGE8_F2_SEED, () => {
     clearStageObjects();
+    applyStageMazeSize(8, 2);
     setupMazeFloor();
     setBakeryAtmosphere();
+    resetStage8FieldState();
 
     wallMat.color.setHex(0x7a5228);
     mazeFloorMat.color.setHex(0x3d2914);
@@ -280,11 +844,71 @@ function setupStage8Floor2(): void {
     const bossCell = findFarthestCell(grid, cols, rows);
     const deepCell = findSecondFarthestCell(grid, cols, rows, bossCell.r, bossCell.c);
     braidMaze(grid, cols, rows);
+    // 2026/12/09 変更(迷宮再設計 Phase 3・2階「窯の中」9x11):
+    // 改変1「扉のずれ」(2回目以降の入場で通路の開閉が1組入れ替わる) と、
+    // 改変2「一方通行近道」(ゴール側スイッチで開く)、膨らむ壁の応用 (発酵)、
+    // 焼き色の順番で開く窯の近道。台帳は近道・発酵・窯の辺を閉じた
+    // グリッドで距離を計算する (本線だけで配置が成立する)。
+    const doorShifted = applyMazeDoorShift(grid, cols, rows, bossCell, 8);
+    const shortcutEdge = findMazeShortcutEdge(grid, cols, rows, bossCell);
+    if (shortcutEdge) setMazeEdge(grid, shortcutEdge.r, shortcutEdge.c, shortcutEdge.dir, true);
+    const usedEdgeKeys = new Set<string>();
+    if (shortcutEdge) usedEdgeKeys.add(stage8EdgeKey(shortcutEdge));
+    const fermentEdges = stage8FindShortcutEdges(grid, cols, rows, bossCell, usedEdgeKeys, 2, 3);
+    for (const e of fermentEdges) { setMazeEdge(grid, e.r, e.c, e.dir, true); usedEdgeKeys.add(stage8EdgeKey(e)); }
+    const bakeEdges = stage8FindShortcutEdges(grid, cols, rows, bossCell, usedEdgeKeys, 1, 4);
+    const bakeEdge = bakeEdges.length ? bakeEdges[0]! : null;
+    if (bakeEdge) setMazeEdge(grid, bakeEdge.r, bakeEdge.c, bakeEdge.dir, true);
+    const ledgerGrid = cloneMazeGrid(grid);
+    if (shortcutEdge) setMazeEdge(ledgerGrid, shortcutEdge.r, shortcutEdge.c, shortcutEdge.dir, false);
+    for (const e of fermentEdges) setMazeEdge(ledgerGrid, e.r, e.c, e.dir, false);
+    if (bakeEdge) setMazeEdge(ledgerGrid, bakeEdge.r, bakeEdge.c, bakeEdge.dir, false);
     resetExploration(grid, 'ステージ8 (2かい)');
-    const ledger = beginMazePlacement(grid, cols, rows, bossCell);
+    const ledger = beginMazePlacement(ledgerGrid, cols, rows, bossCell);
     ledger.claimFixed(deepCell.r, deepCell.c, 'chest-fixed');
 
     buildMazeWallsFromGrid(grid, cols, rows);
+
+    if (shortcutEdge) {
+      setupMazeShortcutGate(grid, cols, rows, shortcutEdge, ledger, 'stage8-f2-shortcut', 'stage8-f2-shortcut-switch');
+    }
+
+    // 焼き色の順番: 窯を うすい→きつね色→こんがり の順に開けると近道が開く
+    // (順番は1階の棚の焼き色で分かる。間違えてもリセットのみ)
+    if (bakeEdge) {
+      const seg = stage8EdgeSegment(bakeEdge);
+      const bakeHandle = addRemovableWallSegment(seg.cx, seg.cz, seg.w, seg.d);
+      registerSwitchGate(bakeHandle, 'stage8-f2-bake-order', 3);
+      const bakeColors = [0xf2d492, 0xc98a3a, 0x7a4a20];
+      let bakeSpawned = 0, bakeGuard = 0;
+      while (bakeSpawned < 3 && bakeGuard < 500) {
+        bakeGuard++;
+        const spot = ledger.pick('gimmick', { bandMin: 0.15, bandMax: 0.75, minSeparation: 2, minDistFromStart: 2 });
+        if (!spot) break;
+        spawnSwitchButton(cellToWorldX(spot.c), cellToWorldZ(spot.r), 'stage8-f2-bake-order',
+          `stage8-f2-bake-color-${bakeSpawned}-${spot.r}-${spot.c}`, bakeColors[bakeSpawned]);
+        bakeSpawned++;
+      }
+    }
+
+    // 改変3: ボス前の発酵室 (静かな間+回復スポット。発酵室では壁は止まっている)
+    let fermentRoom: { x: number; z: number } | null = null;
+    {
+      const spot = ledger.pick('heal', { bandMin: 0.8, bandMax: 0.95, minSeparation: 1 });
+      if (spot) {
+        spawnHealSpot(cellToWorldX(spot.c), cellToWorldZ(spot.r));
+        fermentRoom = { x: cellToWorldX(spot.c), z: cellToWorldZ(spot.r) };
+      }
+    }
+
+    // 膨らむ壁の応用 (発酵室の範囲では止まる)
+    stage8InitFermentation(fermentEdges, fermentRoom);
+
+    if (doorShifted && typeof window.showDialogueOnce === 'function') {
+      window.showDialogueOnce('stage8-f2-door-shifted', [
+        { name: '', text: '……あれ？ 通路が 前と少しちがう気がする。' },
+      ]);
+    }
 
 
     const startX = cellToWorldX(0), startZ = cellToWorldZ(0);
@@ -389,6 +1013,13 @@ function setupStage8Floor2(): void {
     if (typeof window.scopedStoryTimeout === 'function') {
       window.scopedStoryTimeout(() => window.showDialogueOnce('seenStage8FloorTwoMood', window.STORY.stage8FloorTwoMood), 400);
     }
+  }
+  // 焼き色の順番の案内 (短く)
+  if (typeof window.showDialogueOnce === 'function') {
+    window.showDialogueOnce('stage8-f2-bake-hint', [
+      { name: '', text: '窯のスイッチが3つある。焼き色の順に開けると 近道が開きそうだ。' },
+      { name: '', text: '順番は1階の棚のパンで分かるはず。間違えても やり直せるよ。' },
+    ]);
   }
 }
 window.setupStage8Floor2 = setupStage8Floor2;

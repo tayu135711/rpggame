@@ -70,8 +70,10 @@ const noEffectKeys = ev(`DECORATION_ITEM_DEFS.filter(d => !d.effect).map(d => d.
 check('効果が無いのは黄金の図鑑台だけ', JSON.stringify(noEffectKeys) === JSON.stringify(['dexstand']),
   `実際=${JSON.stringify(noEffectKeys)}`);
 const totals = ev(`window.computeDecorationBonuses(${JSON.stringify(allKeys)})`);
-check('全30種を置いた合計は HP+59/攻撃+9/MP+19',
-  totals.hp === 59 && totals.atk === 9 && totals.mp === 19, `実際=${JSON.stringify(totals)}`);
+// 2026/12/09 変更(迷宮再設計 Phase 3): 隠し家具4種(精霊のランプMP+3・船の舵輪攻撃+1・
+// 鉄板テーブルHP+5・窯の置物HP+3)を追加し34種。合計上限はHP70/攻撃12/MP25へ引き上げた。
+check('全34種を置いた合計は HP+67/攻撃+10/MP+22',
+  totals.hp === 67 && totals.atk === 10 && totals.mp === 22, `実際=${JSON.stringify(totals)}`);
 check('合計は図鑑ボーナス合計(HP+130/攻撃+18)より小さい', totals.hp < 130 && totals.atk < 18);
 const starterTotals = ev(`window.computeDecorationBonuses(DECORATION_ITEM_DEFS.filter(d => d.starter).map(d => d.key))`);
 check('最初の7種を全部置いた合計は HP+16/攻撃+1/MP+5',
@@ -86,8 +88,8 @@ const capTotals = ev(`(() => {
   DECORATION_ITEM_DEFS.pop();
   return t;
 })()`);
-check('合計上限(HP60/攻撃10/MP20)で止まる',
-  capTotals.hp === 60 && capTotals.atk === 10 && capTotals.mp === 20, `実際=${JSON.stringify(capTotals)}`);
+check('合計上限(HP70/攻撃12/MP25)で止まる',
+  capTotals.hp === 70 && capTotals.atk === 12 && capTotals.mp === 25, `実際=${JSON.stringify(capTotals)}`);
 check('効果の表示文(ベンチ)', ev(`window.getDecorationEffectText(window.getDecorationItemDef('bench'))`) === '最大HP+5');
 check('効果の表示文(黄金の図鑑台は記念品)',
   ev(`window.getDecorationEffectText(window.getDecorationItemDef('dexstand'))`).includes('記念品'));

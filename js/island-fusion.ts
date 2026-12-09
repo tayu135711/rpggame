@@ -195,7 +195,7 @@ function renderFusionShopList() {
     <div class="shop-item-row fusion-exec-row">
       <div>
         <div class="shop-item-name">食材合成</div>
-        <div class="shop-item-desc">2体を かけあわせて、あたらしい なかまを 1体 うみだすよ（かけあわせた2体は いなくなるよ）</div>
+        <div class="shop-item-desc">2体を かけあわせて、あたらしい なかまを 1体 うみだすよ（かけあわせた2体は いなくなるよ。プレゼントで 育てた分は 引き継がれないよ）</div>
       </div>
       ${buyBtnHtml}
     </div>

@@ -199,6 +199,14 @@ head.append(onlineFeatureEl2('span', 'announce-title', String(item.title || ''))
 const dateText = onlineFormatDate(item.publishedAt);
 if (dateText) head.append(onlineFeatureEl2('span', 'announce-date', dateText));
 card.append(head);
+const imageUrl = typeof item.imageDataUrl === 'string' ? item.imageDataUrl : '';
+if (/^data:image\/(png|jpeg|webp);base64,/.test(imageUrl)) {
+const img = document.createElement('img');
+img.className = 'announce-image';
+img.src = imageUrl;
+img.alt = '';
+card.append(img);
+}
 card.append(onlineFeatureEl2('p', 'announce-body', String(item.body || '')));
 list.append(card);
 read.add(id);
@@ -279,7 +287,7 @@ if (item.claimed) {
 card.append(onlineFeatureEl2('span', 'present-claimed-chip', '受け取り済み'));
 // このセーブへ適用済みなら受け取り直すボタンは出さない。
 // セーブに記録が無い(初期化・復旧で中身が入っていない)場合だけ受け取り直せる。
-if (!onlinePresentGrantedSet().has(String(item.id))) {
+if (!onlinePresentAlreadyGranted(String(item.id))) {
 const reclaimBtn = document.createElement('button');
 reclaimBtn.type = 'button';
 reclaimBtn.className = 'btn present-claim-btn present-reclaim-btn';
@@ -516,6 +524,9 @@ if (!force && ((Array.isArray(data.presentGrantedIds) && data.presentGrantedIds.
 const granted = onlineLoadJsonSet(ONLINE_PRESENT_GRANTED_KEY);
 granted.add(id);
 onlineSaveJsonSet(ONLINE_PRESENT_GRANTED_KEY, granted);
+// 2026/12/09 夜間点検で修正: メモリ側の集合にも反映する。反映しないと
+// 付与済みの控え(pending)が片付かず、トースト判定も食い違う。
+onlinePresentGrantedSet().add(id);
 return false;
 }
 let grantedAny = false;
@@ -612,6 +623,25 @@ function onlinePresentGrantedIds(): string[] {
 return [...onlinePresentGrantedSet()];
 }
 
+/**
+ * 2026/12/09 夜間点検で追加: このプレゼントがこのセーブへ付与済みかどうかを、
+ * セーブ側の記録まで見て判定する。タイトル画面ではセーブ読み込み前で
+ * メモリ側の集合が空のため、集合だけ見ると「付与済みなのに未付与」と誤判定し、
+ * 付与されていないのに受け取りトーストが出ていた。
+ */
+function onlinePresentAlreadyGranted(id: string): boolean {
+onlineMigratePresentGranted();
+if (onlinePresentGrantedSet().has(id)) return true;
+try {
+const key = (typeof SAVE_KEY !== 'undefined') ? SAVE_KEY : 'capture_rpg_save_v1';
+const raw = localStorage.getItem(key);
+if (!raw) return false;
+const data = JSON.parse(raw);
+return !!data && ((Array.isArray(data.claimedPresentIds) && data.claimedPresentIds.map(String).includes(id))
+|| (Array.isArray(data.presentGrantedIds) && data.presentGrantedIds.map(String).includes(id)));
+} catch (err) { return false; }
+}
+
 function onlineProcessPendingPresentGrants(): void {
 try {
 const raw = localStorage.getItem(ONLINE_PRESENT_PENDING_KEY);
@@ -666,7 +696,9 @@ const pending = raw ? JSON.parse(raw) : {};
 pending[String(item.id)] = payload;
 localStorage.setItem(ONLINE_PRESENT_PENDING_KEY, JSON.stringify(pending));
 } catch (err) { /* noop */ }
-const grantedBefore = onlinePresentGrantedIds().includes(String(item.id));
+// 2026/12/09 夜間点検で修正: 付与済み判定はセーブ側の記録まで見る
+// (メモリ側の集合だけだと、タイトル画面で付与済みを未付与と誤判定する)
+const grantedBefore = onlinePresentAlreadyGranted(String(item.id));
 // サーバーが新規受け取りを記録した直後(alreadyClaimed でない200)だけ、
 // セーブ側の記録が残っていても付与する。受け取り済み応答では救済判定に任せる。
 const isFreshClaim = !(result.body && result.body.alreadyClaimed);
@@ -683,7 +715,11 @@ localStorage.setItem(ONLINE_PRESENT_PENDING_KEY, JSON.stringify(pending));
 } else {
 onlineProcessPendingPresentGrants();
 }
-showToast(grantedNow ? onlinePresentReceivedToast(payload) : (grantedBefore ? '受け取り済みでした' : onlinePresentReceivedToast(payload)));
+// トーストは「今回実際に付与したか」で出す。付与されず、セーブ側に記録が
+// ある場合は「受け取り済みでした」。どちらでもない場合は付与保留(pending)で
+// ゲーム開始時に付与されるため、受け取りトーストを出す。
+const alreadyGranted = grantedBefore || onlinePresentAlreadyGranted(String(item.id));
+showToast(grantedNow ? onlinePresentReceivedToast(payload) : (alreadyGranted ? '受け取り済みでした' : onlinePresentReceivedToast(payload)));
 onlineRerenderPresentsIfOpen();
 } else if (result.status === 409 || (result.body && (result.body.errorCode === 'already_claimed' || result.body.errorCode === 'alreadyClaimed'))) {
 // サーバー側は受け取り済み。控えが残っていればここで付与する
@@ -939,6 +975,17 @@ const ONLINE_ARENA_ELEMENT_COLORS: Record<string, number> = {
 fire: 0xe8541c, water: 0x3a9ad9, nature: 0x5aa843, dark: 0x6a4a8a, light: 0xf2c14e,
 };
 
+/** プレイヤーの表示名。空のときは名前が無いことが分かる表示にする */
+function onlineArenaPlayerDisplayName(name: unknown): string {
+const n = String(name || '').trim();
+return n || 'なまえのないプレイヤー';
+}
+
+/** 相手編成の見出し（名前が空なら「なまえのないプレイヤーの編成」） */
+function onlineArenaOpponentPartyLabel(name: unknown): string {
+return `${onlineArenaPlayerDisplayName(name)}の編成`;
+}
+
 function onlineArenaNormalize(raw: any): any {
 if (typeof (window as any).coopNormalizeSnapshot === 'function') {
 return (window as any).coopNormalizeSnapshot(raw, '');
@@ -1186,7 +1233,7 @@ iconUrl: onlineArenaFighterIcon(f),
 name: String(f.name || 'なかま'),
 level: f.level || 1,
 element: f.element,
-hpText: `HP ${Math.round(f.maxHp || f.hp || 0)} / MP ${Math.round(f.maxMp || 0)}`,
+hpText: `HP ${Math.round(f.hp ?? f.maxHp ?? 0)}/${Math.round(f.maxHp || f.hp || 0)} / MP ${Math.round(f.mp ?? f.maxMp ?? 0)}/${Math.round(f.maxMp || 0)}`,
 skillName: skill ? String(skill.name || '') : '',
 drawn: !!f.isDrawnAlly,
 }));
@@ -1227,7 +1274,7 @@ iconUrl: onlineArenaSnapshotIcon(raw),
 name: snap.isTrainer ? `${onlineArenaOpponentName || snap.name}` : snap.name,
 level: snap.level,
 element: snap.element,
-hpText: `HP ${snap.maxHp}`,
+hpText: `HP ${snap.hp}/${snap.maxHp}`,
 skillName: skill ? String(skill.name || '') : '',
 drawn: !!snap.drawn,
 }));
@@ -1423,7 +1470,7 @@ const list = onlineArenaEl2('ul', 'arena-history-list');
 history.slice(0, 10).forEach((h: any) => {
 const row = onlineArenaEl2('li', `arena-history-row${h.won ? ' win' : ' lose'}`);
 row.append(onlineArenaEl2('span', 'arena-history-kind', h.defender ? 'あなたの編成が戦いました' : 'あなたが挑戦しました'));
-row.append(onlineArenaEl2('span', 'arena-history-name', String(h.opponentName || 'あいて')));
+row.append(onlineArenaEl2('span', 'arena-history-name', onlineArenaPlayerDisplayName(h.opponentName)));
 row.append(onlineArenaEl2('span', 'arena-history-result', h.won ? '勝ち' : '負け'));
 const dateText = onlineArenaHistoryDateText(h.reportedAt);
 if (dateText) row.append(onlineArenaEl2('span', 'arena-history-date', dateText));
@@ -1469,7 +1516,7 @@ ranking.forEach((r: any, i: number) => {
 const isMine = i === myIndex;
 const row = onlineArenaEl2('li', `arena-ranking-row${isMine ? ' mine' : ''}${i < 3 ? ` rank-${i + 1}` : ''}`);
 row.append(onlineArenaEl2('span', 'arena-ranking-rank', `${i + 1}位`));
-row.append(onlineArenaEl2('span', 'arena-ranking-name', String(r.displayName || '名無し')));
+row.append(onlineArenaEl2('span', 'arena-ranking-name', onlineArenaPlayerDisplayName(r.displayName)));
 if (isMine) row.append(onlineArenaEl2('span', 'arena-ranking-you', 'あなた'));
 row.append(onlineArenaEl2('span', 'arena-ranking-record', `勝ち${r.wins ?? 0}／負け${r.losses ?? 0}`));
 list.append(row);
@@ -1528,7 +1575,7 @@ const members = JSON.parse(result.body.partyJson || '[]');
 if (!Array.isArray(members) || members.length === 0) { showToast('対戦相手の編成が不正でした'); void onlineRenderArenaHome(); return; }
 onlineArenaOpponent = {
 matchId: String(result.body.matchId),
-opponentName: String(result.body.opponentName || 'あいて'),
+opponentName: String(result.body.opponentName || '').trim(),
 members: members.slice(0, 4),
 };
 onlineRenderArenaVs();
@@ -1601,7 +1648,7 @@ const myBattleFighters = onlineArenaOpponentHasTrainer()
 : onlineArenaMyFighters().filter((f: any) => !f.isTrainer);
 const myLevelTotal = myBattleFighters.reduce((sum: number, f: any) => sum + (Number(f.level) || 1), 0);
 const opponentSide = onlineArenaEl2('section', 'arena-vs-side arena-vs-opponent');
-opponentSide.append(onlineArenaEl2('h3', 'arena-vs-name', `${onlineArenaOpponent.opponentName}の編成`));
+opponentSide.append(onlineArenaEl2('h3', 'arena-vs-name', onlineArenaOpponentPartyLabel(onlineArenaOpponent.opponentName)));
 opponentSide.append(onlineArenaEl2('p', 'arena-vs-strength', `編成の強さ：Lv合計 ${opponentLevelTotal}`));
 if (!firstMove.mine) opponentSide.append(onlineArenaEl2('span', 'arena-vs-firstmove', '先攻'));
 opponentSide.append(onlineArenaOpponentCards(onlineArenaOpponent.members));
@@ -1681,7 +1728,7 @@ onlineCloseArena();
 // (main.ts の animate が島分岐を優先するため)。戦闘前に島を隠し、終了時に戻す。
 const islandEl = document.getElementById('island-overlay');
 if (islandEl) islandEl.style.display = 'none';
-showToast(`${onlineArenaOpponentName}の編成と対戦します！`);
+showToast(`${onlineArenaOpponentPartyLabel(onlineArenaOpponentName)}と対戦します！`);
 if (typeof (window as any).startBattle === 'function') (window as any).startBattle(seed);
 onlineShowArenaEntrance();
 }
@@ -1698,7 +1745,7 @@ el.className = 'arena-entrance';
 overlayEl.append(el);
 }
 el.textContent = '';
-el.append(onlineArenaEl2('p', 'arena-entrance-vs', `${onlineArenaOpponentName}の編成　VS　あなたの編成`));
+el.append(onlineArenaEl2('p', 'arena-entrance-vs', `${onlineArenaOpponentPartyLabel(onlineArenaOpponentName)}　VS　あなたの編成`));
 if (onlineArenaFirstMoveText) el.append(onlineArenaEl2('p', 'arena-entrance-firstmove', onlineArenaFirstMoveText));
 el.style.display = '';
 const hide = () => { if (el) el.style.display = 'none'; };
@@ -1764,7 +1811,7 @@ if (!body) return;
 body.textContent = '';
 const panel = onlineArenaEl2('div', `arena-result ${result === 'win' ? 'win' : 'lose'}`);
 panel.append(onlineArenaEl2('h3', 'arena-result-title', result === 'win' ? '勝利！' : '敗北…'));
-panel.append(onlineArenaEl2('p', 'arena-p', `${onlineArenaOpponentName}の編成との対戦`));
+panel.append(onlineArenaEl2('p', 'arena-p', `${onlineArenaOpponentPartyLabel(onlineArenaOpponentName)}との対戦`));
 if (report.ok) {
 panel.append(onlineArenaEl2('p', 'arena-result-reward', `${report.rewardCoins}コイン獲得`));
 if (report.wins !== null && report.losses !== null) {

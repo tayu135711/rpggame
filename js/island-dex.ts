@@ -183,7 +183,9 @@ function showDenpaStatusModal(fighter: Fighter, options: {
   setBeforeAfter('denpa-before-spd', elGainSpd, spdBefore, spd);
 
   if (elCharArt) {
-    elCharArt.src = getFighterIconUrl(fighter);
+    // 2026/12/09 変更(レベルアップカード統一): 大きなプレビュー専用の画像を使い、
+    // 全キャラ同じ見かけの大きさで中央に表示する(アイコンの拡大表示は粗く大きさもばらついた)
+    elCharArt.src = (typeof window.getStatusPreviewUrl === 'function' ? window.getStatusPreviewUrl(fighter) : '') || getFighterIconUrl(fighter);
   }
 
   if (elHeadline) {
@@ -256,19 +258,28 @@ function showDenpaStatusModal(fighter: Fighter, options: {
       b.disabled = n <= 0;
     });
     // 2026/12/09 追加: 育成の効果と、この仲間の育成の進み具合(上限まであと何回か)を出す
+    // 2026/12/09 変更(レベルアップカード統一): 1文に詰め込まず、ボタンと対応する
+    // アイテムごとの行(アイコン＋名前／効果／あと何回)で出す
     const growthLine = document.getElementById('denpa-present-growth-line');
     if (growthLine) {
       const defs = (typeof window.PRESENT_DEFS !== 'undefined' && Array.isArray(window.PRESENT_DEFS)) ? window.PRESENT_DEFS : [];
       const bonus = (typeof window.getPresentBonus === 'function') ? window.getPresentBonus(fighter) : { hp: 0, atk: 0, mp: 0 };
-      const parts = defs.map(d => {
+      const icons: Record<string, string> = { berry: '🍓', nuts: '🌰', fish: '🐟' };
+      const rows = defs.map(d => {
         const cur = (bonus as Record<string, number>)[d.stat] || 0;
-        const rest = cur >= d.cap ? '上限' : `あと${Math.ceil((d.cap - cur) / d.amount)}回`;
-        return `${d.name}: ${d.statLabel}+${d.amount}・期限+${d.minutes}分（${rest}）`;
-      });
+        const rest = cur >= d.cap
+          ? '<span class="denpa-present-growth-rest is-cap">上限</span>'
+          : `<span class="denpa-present-growth-rest">あと${Math.ceil((d.cap - cur) / d.amount)}回</span>`;
+        return `<div class="denpa-present-growth-row">`
+          + `<span class="denpa-present-growth-name">${icons[d.kind] || ''} ${escapeHtml(d.name)}</span>`
+          + `<span class="denpa-present-growth-effect">${escapeHtml(d.statLabel)}+${d.amount}・期限+${d.minutes}分</span>`
+          + rest
+          + `</div>`;
+      }).join('');
       const total = (bonus.hp > 0 || bonus.atk > 0 || bonus.mp > 0)
-        ? `育成の合計 HP+${bonus.hp} こうげき+${bonus.atk} MP+${bonus.mp}。`
+        ? `<div class="denpa-present-growth-total">育成の合計　HP+${bonus.hp}　こうげき+${bonus.atk}　MP+${bonus.mp}</div>`
         : '';
-      growthLine.textContent = total + parts.join('／');
+      growthLine.innerHTML = total + rows;
     }
   };
   const freshInfo = getDenpaFreshnessInfo(fighter);
@@ -1099,7 +1110,7 @@ function renderDenpaRosterView(): void {
     const eatBtnHtml = canEat ? `<button class="denpa-btn-act eat" onclick="requestEatFromBox(${boxIdx})" title="食べてHPと栄養を受け継ぐ">たべる</button>` : '';
     // 2026/12/06 削除(おまつり削除): 屋台へのおすそわけボタンは無くなった。
     const shareBtnHtml = '';
-    const statusBtnHtml = `<button class="denpa-btn-act secondary" onclick="showDenpaStatusModal(denpaSelectedFighter, { isLevelUp: false })">ステータス</button>`;
+    const statusBtnHtml = `<button class="denpa-btn-act secondary" onclick="openDenpaStatusFromRoster()">ステータス</button>`;
     // 2026/12/03 追加(cn): 装備の案内を見るまで、「そうび変更」ボタンに初回だけ目印(NEWバッジ+光る枠)を付ける。
     // 条件は「装備を1つ以上持っている」かつ「案内をまだ見ていない」かつ「装備画面をまだ開いていない」。
     // 装備できない仲間にはボタン自体が出ないので、目印も出ない。
@@ -1224,6 +1235,17 @@ function renderDenpaRosterView(): void {
   else disposeBoxFridgeScene();
 }
 window.renderDenpaRosterView = renderDenpaRosterView;
+
+// 2026/12/10 追加(表示追随バグ修正): 編成画面からステータスを開いたときは、閉じた後に
+// 一覧を描き直す。プレゼント育成や専用装備の付け替えで数値が変わっても、詳細バーの
+// HP/MP/こうげき表示やカードのHPバーが古いまま残らないようにするため。
+window.openDenpaStatusFromRoster = function(): void {
+  if (!denpaSelectedFighter) return;
+  showDenpaStatusModal(denpaSelectedFighter, {
+    isLevelUp: false,
+    onDone: () => renderDenpaRosterView(),
+  });
+};
 
 window.showPartyBoxDiffHelp = function(): void {
   if (typeof (window as any).showDialogue === 'function') {
@@ -1545,7 +1567,7 @@ window.openEquipManager = function(fighterIdx: number) {
           <div class="equip-sub">
             ${isSel ? '' : `<span class="equip-vs">いまより HP ${equipDiffHtml(item.hpBonus - currentHp)} 攻 ${equipDiffHtml(item.atkBonus - currentAtk)}</span>`}
             ${(typeof window.getHeroFormEquipLookLabel === 'function' && window.getHeroFormEquipLookLabel(item.part, item.rarity, fighter)) ? `<span class="equip-look">みため: ${escapeHtml(window.getHeroFormEquipLookLabel(item.part, item.rarity, fighter))}</span>` : (typeof window.getBlockyEquipLookLabel === 'function' && window.getBlockyEquipLookLabel(item.part, item.rarity)) ? `<span class="equip-look">みため: ${escapeHtml(window.getBlockyEquipLookLabel(item.part, item.rarity))}</span>` : ''}
-            ${item.specialEffect && typeof getEquipSpecialEffectLabel === 'function' ? `<span style="color:#9a6200; font-weight:900;">${escapeHtml(getEquipSpecialEffectLabel(item.specialEffect))}</span>` : ''}
+            ${typeof getEquipEffectLabels === 'function' && getEquipEffectLabels(item).length > 0 ? `<span style="color:#9a6200; font-weight:900;">${escapeHtml(getEquipEffectLabels(item).join(' / '))}</span>` : (item.specialEffect && typeof getEquipSpecialEffectLabel === 'function' ? `<span style="color:#9a6200; font-weight:900;">${escapeHtml(getEquipSpecialEffectLabel(item.specialEffect))}</span>` : '')}
             ${typeof getEquipSkillChangeLabel === 'function' && getEquipSkillChangeLabel(item) ? `<span style="color:#9a6200; font-weight:900;">${escapeHtml(getEquipSkillChangeLabel(item))}</span>` : ''}
           </div>
         </div>
@@ -1993,6 +2015,9 @@ function renderDexGrid() {
         bannerEl.innerHTML = `<span class="dex-next-reward">あと ${remain}種で ずかんコンプリート！ 記念の黄金の図鑑台がもらえるよ</span>`;
       }
     }
+    // 2026/12/09 追加(ボスラッシュ20連戦): 20連戦の記録を図鑑に残す
+    const rushLine = (typeof window !== 'undefined' && typeof (window as any).bossRushDexRecordLine === 'function') ? (window as any).bossRushDexRecordLine() : '';
+    if (rushLine) bannerEl.innerHTML += `<br><span class="dex-boss-rush-record">${rushLine}</span>`;
   }
 
   if (dexFilterBarEl) {
@@ -2394,7 +2419,8 @@ if (openDexBtn) openDexBtn.addEventListener('click', openDexModal);
  * コイン・ダイヤ・証・釣り関連(つりざお段階・えさ)をまとめて一覧表示する。
  * マップ探索中に表示している間は他のモーダルと同様、main.js側の一時停止判定の対象にする。
  */
-const FISHING_ROD_NAMES = ['なし', 'いっぽん目', 'にほん目', 'さんぼん目'];
+// 2026/12/09 修正(実機動画): 「さんぼん目」では何の3本目か分からないため、竿の段階名で表示する
+const FISHING_ROD_NAMES = ['つりざお なし', 'つりざお（はじめての）', 'つりざお（じょうきゅうの）', 'つりざお（でんせつの）'];
 
 /**
  * 2026/12/08 追加(探索中の回復): もちもの画面から回復アイテムを使えるようにする。
@@ -2629,6 +2655,18 @@ function updateInventoryUI() {
           </div>
         `).join('');
     }
+  }
+
+  // 2026/12/09 追加(ボスラッシュ20連戦): だいじなもの「ありがとうの手紙」(読み返せる)
+  const rushRecord = (typeof window !== 'undefined' && typeof (window as any).getBossRushRecord === 'function') ? (window as any).getBossRushRecord() : null;
+  if (rushRecord && rushRecord.letterOwned) {
+    html += `<div class="inventory-section-title">だいじなもの</div>`;
+    html += `
+      <div class="inventory-row">
+        <div class="inventory-row-label"><span class="icon-kanji-badge">手</span><span>ありがとうの手紙</span></div>
+        <div class="inventory-row-value"><button class="btn" style="font-size:var(--fs-xs); padding:3px 7px; background:var(--green);" onclick="readBossRushLetter()">よむ</button></div>
+      </div>
+    `;
   }
 
   list.innerHTML = html;

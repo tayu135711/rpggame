@@ -94,7 +94,10 @@ check('島メニューに釣り大会の解放登録が無い', !islandDexSrc.in
 check('キラキラおにぎりは60cm以上の大物を釣るとおぼえる',
   islandLifeSrc.includes("unlockRecipe('キラキラおにぎり'") && islandLifeSrc.includes('sizeCm >= 60') && islandLifeSrc.includes('60cm以上の大物を釣ると おぼえるよ'));
 check('レシピ解放フックに魚のサイズが渡る(島・迷路)',
-  islandFishingSrc.includes('onFishCaughtForRecipes(caught.name, caught.sizeCm)') && mazeSrc.includes('onFishCaughtForRecipes(caught.name, caught.sizeCm)'));
+  // 2026/12/09 変更: 通知は待ち行列→結果ダイアログを閉じた後に flush する形になった
+  islandFishingSrc.includes('queueFishRecipeNotice(catchInfo.name, catchInfo.sizeCm)') &&
+  islandFishingSrc.includes('window.onFishCaughtForRecipes(n.name, n.sizeCm)') &&
+  mazeSrc.includes('addCaughtFishToStock(caught)'));
 
 // ================= B. レア魚の難易度(実走) =================
 console.log('== B. レア魚の難易度 ==');
@@ -157,7 +160,7 @@ r2.zoneSizeDeg < r1.zoneSizeDeg && r3.zoneSizeDeg < r2.zoneSizeDeg
 // ================= C. 釣りのバグ修正(静的) =================
 console.log('== C. 釣りのバグ修正 ==');
 check('迷路の魚が在庫に入る(landMazeFish が addCaughtFishToStock を呼ぶ)', mazeSrc.includes('addCaughtFishToStock(caught)'));
-check('迷路の魚でカットインが出る(landMazeFish が showFishCatchCutin を呼ぶ)', mazeSrc.includes('showFishCatchCutin(caught)'));
+check('迷路の魚でカットインが出る(landMazeFish が showFishCatchCutin を呼ぶ)', mazeSrc.includes('showFishCatchCutin(caught, gateOpenedNotice)'));
 check('迷路の魚でも道が開く(役割が残っている)', mazeSrc.includes('道が ひらけた'));
 check('迷路のえさ消費がセーブ・表示に反映される(startMazeFishing が spendFishingBait を使う)',
 mazeSrc.includes('spendFishingBait(1)') || mazeSrc.includes('spendFishingBait('));

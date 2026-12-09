@@ -222,6 +222,7 @@ function pvpExitCommandBar(): void {
     enemyRow.style.display = '';
     enemyRow.removeEventListener('click', pvpOnEnemyRowClick);
   }
+  document.getElementById('battle-stage-wrap')?.removeEventListener('click', pvpOnStageClick);
 }
 
 function pvpExitBattleStage(): void {
@@ -447,6 +448,7 @@ function pvpBuildLocalTeam(): PvpTeam {
         poisonTurns: num(candidate.poisonTurns),
         poisonPct: num(candidate.poisonPct),
         cleanseSelf: candidate.cleanseSelf ? true : undefined,
+        motion: typeof candidate.motion === 'string' ? candidate.motion : undefined,
       });
       meta.set(candidate.name, { desc: candidate.desc || '', aoe: Boolean(candidate.aoe) });
     };
@@ -637,6 +639,9 @@ function pvpReadRemoteTeam(value: unknown): PvpTeam {
         poisonTurns: optTurns(rawSkill.poisonTurns),
         poisonPct: optNum(rawSkill.poisonPct, 0, PVP_CAP_SKILL_POISON_PCT),
         cleanseSelf: optFlag(rawSkill.cleanseSelf),
+        motion: (typeof rawSkill.motion === 'string'
+          && ['spin', 'heal', 'buff', 'jump', 'slash', 'debuff', 'smash', 'revive', 'guard'].includes(rawSkill.motion))
+          ? rawSkill.motion : undefined,
       };
     });
     return {
@@ -741,6 +746,7 @@ function pvpStartBattle(): void {
     if (pvpSetup) pvpSetup.hidden = true;
     if (pvpBattle) pvpBattle.hidden = false;
     document.getElementById('enemy-target-row')?.addEventListener('click', pvpOnEnemyRowClick);
+    document.getElementById('battle-stage-wrap')?.addEventListener('click', pvpOnStageClick);
     pvpSetStatus(`${pvpRemoteName} と対戦中`);
     // 2026/12/04 追加(BGM監査): 対戦中も通常戦闘と同じ戦闘BGMへ切り替える。
     // 以前は対戦だけBGMの切り替えが無く、島の曲が対戦中も流れ続けていた。
@@ -1325,10 +1331,12 @@ function pvpOnBarClick(event: Event): void {
     pvpPickAllyTarget(Number(card.dataset.idx));
     return;
   }
-  // 通常戦闘と同じく、行動中のキャラのカードをタップすると とくぎ(使えなければ こうげき)
+  // 2026/12/09 修正(ユーザー実機指摘): 行動中のキャラのカードをタップしても
+  // 攻撃は実行しない。とくぎパネルの入口だけにし、攻撃は「こうげき」
+  // ボタン(とくぎはパネルの「つかう」)でのみ実行する(通常戦闘と同じ扱い)。
   if (card?.classList.contains('active')) {
     const skillButton = document.getElementById('btn-skill') as HTMLButtonElement | null;
-    pvpChooseAction(skillButton && !skillButton.disabled ? 'skill' : 'attack');
+    if (skillButton && !skillButton.disabled) pvpChooseAction('skill');
   }
 }
 
@@ -1339,6 +1347,41 @@ function pvpOnEnemyRowClick(event: Event): void {
   if ((pvpBattleState[pvpOtherSide()].fighters[idx]?.hp ?? 0) <= 0) return;
   pvpTargetIdx = idx;
   pvpUpdateCommandUI();
+}
+
+/**
+ * 2026/12/09 追加(ユーザー実機指摘): 対戦中の敵モデル・背景クリックは
+ * 対象の選択だけに留め、攻撃は実行しない。敵モデルの近くを押したら
+ * その敵を選ぶ(チップと同じ扱い)。攻撃は「こうげき」ボタンでのみ実行する。
+ */
+function pvpOnStageClick(event: MouseEvent): void {
+  if (!pvpBattleState || pvpIsLocked()) return;
+  const target = event.target as HTMLElement | null;
+  if (target && target.closest && target.closest('button, .btn, .enemy-target-chip, .ally-card, #item-panel, #skill-panel, #battle-nutrition-feedback')) return;
+  const canvas = document.getElementById('battle-canvas');
+  const models = (window as any).enemyBattleModels;
+  if (!canvas || !Array.isArray(models) || typeof (window as any).battleCamera === 'undefined') return;
+  const rect = canvas.getBoundingClientRect();
+  const px = event.clientX - rect.left;
+  const py = event.clientY - rect.top;
+  const fighters = pvpBattleState[pvpOtherSide()].fighters;
+  let best: number | null = null;
+  let bestDist = Infinity;
+  models.forEach((m: any, i: number) => {
+    if (!m || !fighters[i] || fighters[i].hp <= 0) return;
+    const v = m.position.clone();
+    v.project((window as any).battleCamera);
+    const x = (v.x * 0.5 + 0.5) * rect.width;
+    const y = (-v.y * 0.5 + 0.5) * rect.height;
+    const d = Math.hypot(x - px, y - py);
+    if (d < bestDist) { bestDist = d; best = i; }
+  });
+  const minSide = Math.min(rect.width, rect.height);
+  if (best !== null && bestDist < Math.max(24, minSide * 0.06)) {
+    pvpTargetIdx = best;
+    pvpUpdateCommandUI();
+    if (typeof window.SFX !== 'undefined') window.SFX.menu();
+  }
 }
 
 /* ---------- ターンの再生(3D演出) ---------- */
@@ -1415,7 +1458,21 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<b
       const targetModel = pvpModelForSide(targetSide, event.targetIdx!);
       const isEnemyAttacker = !pvpIsLocalSide(event.side);
       // 2026/12/09 変更: 通常攻撃はそのキャラの得意な動きを使う(通常戦闘と同じ)
-      const motion = event.actionType === 'skill' ? 'bolt'
+      // 2026/12/09 修正(夜間監査): 攻撃とくぎも一律 bolt にせず、技のモーションを使う。
+      // 必殺技(そのキャラの moveName)は武器FXと専用の体の動きも出す。
+      const pvpSkill = event.actionType === 'skill'
+        ? fighter.skills.find((entry) => entry.name === event.moveName) : undefined;
+      const pvpType = (window.ENEMY_TYPES || []).find((entry: any) => entry && entry.name === fighter.name);
+      const pvpUltimateMotion = (pvpSkill && pvpType && pvpType.moveName === pvpSkill.name)
+        ? String(pvpType.ultimateMotion || '') : '';
+      const PVP_SKILL_MOTION_MAP: Record<string, string> = { fire: 'spin', water: 'jump', nature: 'jump', dark: 'spin', light: 'spin' };
+      const pvpSkillMotion = pvpUltimateMotion
+        ? (pvpUltimateMotion === 'breath' ? 'breath'
+          : (window.ULTIMATE_WEAPON_CONFIGS?.[pvpUltimateMotion]?.style || 'bodyslam'))
+        : (pvpSkill?.motion && ['spin', 'jump', 'slash', 'smash'].includes(pvpSkill.motion)
+          ? pvpSkill.motion
+          : (PVP_SKILL_MOTION_MAP[String(pvpSkill?.element || fighter.element)] || 'bolt'));
+      const motion = event.actionType === 'skill' ? pvpSkillMotion
         : (typeof (window as any).resolveCharacterNormalMotion === 'function' ? (window as any).resolveCharacterNormalMotion(fighter) : 'normal');
       const direction = { x: 0, z: isEnemyAttacker ? 1 : -1 };
       const strikeDelay = window.getAttackMotionStrikeDelay(motion, isEnemyAttacker);
@@ -1424,7 +1481,13 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<b
       window.triggerAttackMotion(attackerModel, direction, motion, {
         element: fighter.element,
         targetMesh: targetModel,
+        bossUltimate: Boolean(pvpUltimateMotion),
+        bossMotion: pvpUltimateMotion || undefined,
       });
+      if (pvpUltimateMotion && pvpUltimateMotion !== 'breath'
+        && typeof window.spawnUltimateWeaponFX === 'function') {
+        window.spawnUltimateWeaponFX(attackerModel, pvpUltimateMotion as any, direction);
+      }
       if (!await pvpWaitForBattleTime(strikeDelay, epoch)) return false;
       window.triggerHitReaction(targetModel, {
         big: Number(event.damage) >= 20 || Boolean(event.critical),

@@ -127,12 +127,21 @@ async function waitFor(desc, cond, timeoutMs = 60000) {
     await sleep(150);
   }
 }
+function clickDialogueChoice() {
+  return ev(`(() => {
+    const b = document.querySelector('#dialogue-choice-options button[data-idx="0"]')
+      || document.querySelector('.dialogue-choice-btn')
+      || document.querySelector('#shrine-quiz-options button[data-idx="0"]');
+    if (b) { b.click(); return true; }
+    return false;
+  })()`);
+}
 async function drainDialogues(timeoutMs = 30000) {
   const t0 = Date.now();
   let quietSince = null;
   while (Date.now() - t0 < timeoutMs) {
     if (ev(`typeof window !== 'undefined' && window.dialogueChoiceOpen === true`)) {
-      ev(`(() => { const b = document.querySelector('#shrine-quiz-options button[data-idx="0"]'); if (b) b.click(); })()`);
+      clickDialogueChoice();
       quietSince = null;
       await sleep(150);
       continue;
@@ -159,7 +168,7 @@ const isShownEl = (el) => !!el && el.style.display !== 'none' && el.style.displa
 /** 戦闘後・島のモーダル類を1つ進める。進めたら true (test_e2e_smoke と同じ流儀) */
 async function pumpModals() {
   if (ev(`typeof window !== 'undefined' && window.dialogueChoiceOpen === true`)) {
-    const clicked = ev(`(() => { const b = document.querySelector('#shrine-quiz-options button[data-idx="0"]'); if (b) { b.click(); return true; } return false; })()`);
+    const clicked = clickDialogueChoice();
     if (clicked) { await sleep(150); return true; }
   }
   if (ev(`typeof dialogueOpen !== 'undefined' && dialogueOpen`)) {
@@ -301,6 +310,9 @@ function sampleNow() {
         sailing: window.isSailingActive ? window.isSailingActive() : false,
       }))()`);
       if (st.sea || st.battle) { contacted = true; break; }
+      if (Date.now() - t0 > 120000) break;
+      // 2026/12/09 修正(夜間点検): 島の出迎えなどの3択が開いたまま進まなくなるため、選択肢を選ぶ
+      if (ev(`typeof window !== 'undefined' && window.dialogueChoiceOpen === true`)) { clickDialogueChoice(); await sleep(150); continue; }
       if (st.dlg) { ev(`advanceDialogue();`); await sleep(100); continue; }
       if (st.confirm) { click('#btn-generic-confirm-yes'); await sleep(100); continue; }
       if (!st.sailing) { ev(`startSailing()`); await sleep(300); continue; }

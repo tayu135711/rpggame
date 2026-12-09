@@ -95,6 +95,22 @@ interface MazeGenerateOptions {
  * マス列(開始マスを含まない)を返す。届かない場合は空配列。
  * 追跡イベント(2026/12/08 追加)の敵が迷路を抜けて追ってくるために使う。
  */
+/**
+ * 壁辺でも、その辺に壁コライダーが無ければ通れる扱いにする(2026/12/09 追加)。
+ * 扉(スイッチ扉・栄養の扉・橋ゲート等)は開くとコライダーが外れるため、
+ * 開いた扉を通る経路が引けるようになる。グリッドの壁フラグだけを見ると
+ * 開いた扉の向こうへ入った敵が帰巣経路を引けず、壁へ押し続け続けてしまう。
+ * コライダーが取得できない環境(テスト等)では従来どおり壁として扱う。
+ */
+function mazeDoorEdgePassable(r: number, c: number, d: MazeDirection): boolean {
+  if (typeof collidesWithWalls !== 'function') return false;
+  if (typeof cellToWorldX !== 'function' || typeof cellToWorldZ !== 'function') return false;
+  const cellSize = typeof CELL === 'number' ? CELL : 4;
+  const mx = cellToWorldX(c) + d.dc * cellSize / 2;
+  const mz = cellToWorldZ(r) + d.dr * cellSize / 2;
+  return !collidesWithWalls(mx, mz, 0.2);
+}
+
 function mazeFindPath(grid: MazeCell[][] | null, sr: number, sc: number, tr: number, tc: number): Array<{ r: number; c: number }> {
   if (!grid || !grid[sr] || !grid[sr][sc] || !grid[tr] || !grid[tr][tc]) return [];
   if (sr === tr && sc === tc) return [];
@@ -114,7 +130,7 @@ function mazeFindPath(grid: MazeCell[][] | null, sr: number, sc: number, tr: num
     if (cur.r === tr && cur.c === tc) break;
     const cell = grid[cur.r]![cur.c]!;
     for (const d of dirs) {
-      if (cell.walls[d.name]) continue;
+      if (cell.walls[d.name] && !(typeof mazeDoorEdgePassable === 'function' && mazeDoorEdgePassable(cur.r, cur.c, d))) continue;
       const nr = cur.r + d.dr;
       const nc = cur.c + d.dc;
       if (nr < 0 || nr >= rows || nc < 0 || nc >= cols) continue;
@@ -3358,6 +3374,20 @@ function fruitColorOrderVerdict(pressedIndexes: number[], nextIndex: number): 'c
 }
 if (typeof window !== 'undefined') (window as any).fruitColorOrderVerdict = fruitColorOrderVerdict;
 
+/** パンの焼き色の順番パズル (2026/12/09 追加・迷宮再設計 Phase 3 ステージ8):
+ *  次に開けるべき焼き色の番号 (0=うすい 1=きつね色 2=こんがり)。順番は1階の棚の焼き色で分かる。 */
+const BAKE_COLOR_ORDER_NAMES = ['うすい', 'きつね色', 'こんがり'];
+
+/**
+ * 2026/12/09 追加(迷宮再設計 Phase 3): 焼き色の順番パズルの判定 (純粋関数)。
+ * 色の順番パズルと同じ形で、間違えてもリセットのみ (罰は無い)。
+ */
+function bakeColorOrderVerdict(pressedIndexes: number[], nextIndex: number): 'correct' | 'wrong' | 'complete' {
+  if (nextIndex !== pressedIndexes.length) return 'wrong';
+  return pressedIndexes.length + 1 >= BAKE_COLOR_ORDER_NAMES.length ? 'complete' : 'correct';
+}
+if (typeof window !== 'undefined') (window as any).bakeColorOrderVerdict = bakeColorOrderVerdict;
+
 /** ボタンの見た目を「押されていない状態」に戻す (順番パズルのリセット用) */
 function resetSwitchButtonVisual(btn: MazeSwitchButton): void {
   btn.mesh.userData.pad.position.y = 0.29;
@@ -3370,6 +3400,12 @@ function resetSwitchButtonVisual(btn: MazeSwitchButton): void {
 /** ボタンのID (stage3-f1-fruit-color-{番号}-{r}-{c}) から色の番号を取り出す */
 function fruitColorIndexOfButton(btn: MazeSwitchButton): number {
   const m = /fruit-color-(\d+)-/.exec(String(btn.id || ''));
+  return m ? Number(m[1]) : -1;
+}
+
+/** ボタンのID (stage8-f2-bake-color-{番号}-{r}-{c}) から焼き色の番号を取り出す */
+function bakeColorIndexOfButton(btn: MazeSwitchButton): number {
+  const m = /bake-color-(\d+)-/.exec(String(btn.id || ''));
   return m ? Number(m[1]) : -1;
 }
 
@@ -3392,6 +3428,27 @@ function pressSwitchButton(btn: MazeSwitchButton): void {
       }
       if (typeof window.SFX !== 'undefined' && typeof window.SFX.pickup === 'function') window.SFX.pickup();
       if (typeof window.showToast === 'function') window.showToast('順番がちがうみたい……色が消えた。歌の順を思い出そう');
+      return;
+    }
+  }
+  // 2026/12/09 追加(迷宮再設計 Phase 3): ステージ8の窯スイッチは
+  // 「焼き色の順 (うすい→きつね色→こんがり)」に開ける順番パズル。
+  // 間違えると押した色が全部リセットされるだけで、罰は無い。
+  if (String(btn.groupId) === 'stage8-f2-bake-order') {
+    const pressedIndexes = switchButtons
+      .filter(b => b.groupId === btn.groupId && b.pressed)
+      .map(b => bakeColorIndexOfButton(b))
+      .sort((a, b) => a - b);
+    const verdict = bakeColorOrderVerdict(pressedIndexes, bakeColorIndexOfButton(btn));
+    if (verdict === 'wrong') {
+      for (const b of switchButtons) {
+        if (b.groupId !== btn.groupId || !b.pressed) continue;
+        b.pressed = false;
+        if (b.id) pressedSwitchIds.delete(b.id);
+        resetSwitchButtonVisual(b);
+      }
+      if (typeof window.SFX !== 'undefined' && typeof window.SFX.pickup === 'function') window.SFX.pickup();
+      if (typeof window.showToast === 'function') window.showToast('焼き色の順番がちがうみたい……窯が閉じた。1階の棚を思い出そう');
       return;
     }
   }
@@ -3422,7 +3479,9 @@ function pressSwitchButton(btn: MazeSwitchButton): void {
           ? 'ろうそくが 全部消えた！ どこかで チョコの壁が 溶けた音がした！'
           : String(btn.groupId) === 'stage1-f2-shortcut'
             ? '近道の 扉が開いた！'
-            : 'ゴゴゴゴ……どこかで扉が開いた音がした！';
+            : String(btn.groupId) === 'stage8-f2-bake-order'
+              ? '窯が いい焼き色で開いた！ 奥への近道だ！'
+              : 'ゴゴゴゴ……どこかで扉が開いた音がした！';
       window.showToast(openedMessage);
     }
   } else {
@@ -3430,6 +3489,8 @@ function pressSwitchButton(btn: MazeSwitchButton): void {
     if (need > 0 && typeof window.showToast === 'function') {
       const message = String(btn.groupId) === 'stage3-f1-fruit-colors'
         ? `${FRUIT_COLOR_ORDER_NAMES[fruitColorIndexOfButton(btn)] || ''}の色が ともった！ つぎは ${FRUIT_COLOR_ORDER_NAMES[pressedCount] || ''} (あと ${need}色)`
+        : String(btn.groupId) === 'stage8-f2-bake-order'
+          ? `${BAKE_COLOR_ORDER_NAMES[bakeColorIndexOfButton(btn)] || ''}の窯が開いた！ つぎは ${BAKE_COLOR_ORDER_NAMES[pressedCount] || ''} (あと ${need}つ)`
         : String(btn.groupId) === 'stage5-f1-spirit-light'
           ? `精霊の光が ともった！ (あと ${need}つ)`
           : String(btn.groupId) === 'stage1-f1-candles'
@@ -3609,7 +3670,7 @@ if (typeof window !== 'undefined') (window as any).updateNutritionDoors = update
 
 interface CrackedSecret {
   id: string;
-  kind: 'stone' | 'shelf' | 'tree' | 'bamboo';
+  kind: 'stone' | 'shelf' | 'tree' | 'bamboo' | 'coal' | 'shell';
   x: number; z: number;
   mesh: any;
   crackMesh: any;
@@ -3690,6 +3751,39 @@ function buildCrackedSecretMesh(kind: CrackedSecret['kind']): any {
       melon.position.set(Math.cos(i * 2.1) * 0.6, 1.45, Math.sin(i * 2.1) * 0.6);
       g.add(melon);
     }
+  } else if (kind === 'coal') {
+    // coal: 炭の山 (黒い塊の集まりに、赤く光る炭を少し混ぜる。ステージ7の炭掘り用)
+    const coalMat = new THREE.MeshStandardMaterial({ color: 0x1c1a1a, flatShading: true, roughness: 0.95 });
+    const emberMat = new THREE.MeshStandardMaterial({ color: 0xff5a1e, emissive: 0xff3c00, emissiveIntensity: 0.8, flatShading: true });
+    const chunks: Array<[number, number, number, number]> = [
+      [0, 0.3, 0, 0.42], [0.42, 0.2, 0.18, 0.3], [-0.4, 0.2, -0.12, 0.28],
+      [0.15, 0.18, -0.4, 0.26], [-0.18, 0.2, 0.38, 0.24],
+    ];
+    for (const [cx, cy, cz, cr] of chunks) {
+      const chunk = new THREE.Mesh(new THREE.DodecahedronGeometry(cr, 0), coalMat);
+      chunk.position.set(cx, cy, cz);
+      chunk.castShadow = true;
+      g.add(chunk);
+    }
+    const ember = new THREE.Mesh(new THREE.DodecahedronGeometry(0.16, 0), emberMat);
+    ember.position.set(0.1, 0.55, 0.05);
+    g.add(ember);
+  } else if (kind === 'shell') {
+    // shell: 水面の貝殻の模様 (扇形に並んだ貝殻。ステージ6の浅い隠し)
+    const shellMat = new THREE.MeshStandardMaterial({ color: 0xf6e3c8, flatShading: true, roughness: 0.45, emissive: 0x8a6a3a, emissiveIntensity: 0.25 });
+    const shellMat2 = new THREE.MeshStandardMaterial({ color: 0xffc8d8, flatShading: true, roughness: 0.45, emissive: 0x8a4a5a, emissiveIntensity: 0.25 });
+    for (let i = 0; i < 7; i++) {
+      const a = (i / 6 - 0.5) * 1.9;
+      const shell = new THREE.Mesh(new THREE.SphereGeometry(0.17, 7, 5), i % 2 === 0 ? shellMat : shellMat2);
+      shell.scale.set(1, 0.35, 1.3);
+      shell.position.set(Math.sin(a) * 0.75, 0.16, Math.cos(a) * 0.55);
+      shell.rotation.y = a;
+      g.add(shell);
+    }
+    const center = new THREE.Mesh(new THREE.SphereGeometry(0.2, 7, 5), shellMat2);
+    center.scale.set(1, 0.35, 1.3);
+    center.position.y = 0.16;
+    g.add(center);
   } else {
     // bamboo: 竹の影 (細い竹を数本立て、影の模様を手がかりにする)
     const bambooMat = new THREE.MeshStandardMaterial({ color: 0x3a6a2e, flatShading: true, roughness: 0.8 });
@@ -3742,9 +3836,10 @@ if (typeof window !== 'undefined') (window as any).spawnCrackedSecret = spawnCra
 /** 開いたあとの見た目 (石は沈む・棚はずれる・木は実が落ちる・竹は倒れる) */
 function applyCrackedSecretOpenedVisual(secret: CrackedSecret): void {
   secret.crackMesh.visible = false;
-  if (secret.kind === 'stone') secret.mesh.position.y = -0.35;
+  if (secret.kind === 'stone' || secret.kind === 'coal') secret.mesh.position.y = -0.35;
   else if (secret.kind === 'shelf') secret.mesh.position.x += 1.1;
   else if (secret.kind === 'bamboo') secret.mesh.rotation.z = 0.5;
+  else if (secret.kind === 'shell') secret.mesh.position.y = -0.08;
 }
 
 function openCrackedSecret(secret: CrackedSecret): void {
@@ -5252,16 +5347,19 @@ if (typeof window !== 'undefined') window.attachChestShowcaseLabel = attachChest
    表に無いボス (将来追加分) はランダム抽選にフォールバックする。
 --------------------------------------------------------- */
 interface BossFixedDropSpec { name: string; part: EquipPartKey; rarity: Rarity; specialEffect?: string; skillChangeKey?: string; effectEquipKey?: string; fromStar5Lottery?: boolean }
+// 2026/12/09 変更(装備レア度の段階分け): 固定品のレア度もステージ帯に合わせた
+// (ステージ1-2=☆2 / 3-9=☆3 / 10以降=☆4 / 固定☆5の4品は不変)。
+// 所持済みの固定品は入手時のレア度のまま (取り上げない)。
 const BOSS_FIXED_DROP_TABLE: Record<string, BossFixedDropSpec> = {
-  'バースデーケーキ王':       { name: '王のろうそく冠',       part: '頭', rarity: 3 },
-  '羊羹将軍':                 { name: '将軍の陣羽織',         part: '服', rarity: 3 },
+  'バースデーケーキ王':       { name: '王のろうそく冠',       part: '頭', rarity: 2 },
+  '羊羹将軍':                 { name: '将軍の陣羽織',         part: '服', rarity: 2 },
   'マスクメロン将軍':         { name: '完熟メロンの兜',       part: '頭', rarity: 3 },
   'ケガ二マン':               { name: '再生のほうたい',       part: '服', rarity: 3 },
-  '海の精霊':                 { name: '潮騒の首飾り',         part: '頭', rarity: 4 },
-  'うに大王':                 { name: 'ウニの王冠',           part: '頭', rarity: 4 },
-  '溶岩ステーキ王':           { name: '溶岩の鉄板ブーツ',     part: '足', rarity: 4 },
-  '大あくびフランスパン将軍': { name: '大あくびの軍帽',       part: '頭', rarity: 4 },
-  'カニロード':               { name: 'ロードのハサミ飾り',   part: '頭', rarity: 4 },
+  '海の精霊':                 { name: '潮騒の首飾り',         part: '頭', rarity: 3 },
+  'うに大王':                 { name: 'ウニの王冠',           part: '頭', rarity: 3 },
+  '溶岩ステーキ王':           { name: '溶岩の鉄板ブーツ',     part: '足', rarity: 3 },
+  '大あくびフランスパン将軍': { name: '大あくびの軍帽',       part: '頭', rarity: 3 },
+  'カニロード':               { name: 'ロードのハサミ飾り',   part: '頭', rarity: 3 },
   'おにぎりロード':           { name: '海苔のマント',         part: '服', rarity: 5 },
   'マロンライダー':           { name: 'ライダーベルト',       part: '服', rarity: 4 },
   'ダークモンブラン':         { name: '黒フリルのドレス',     part: '服', rarity: 5 },
@@ -5544,7 +5642,8 @@ function openChest(chest: MazeChest): void {
     // 2026/12/09 追加(迷宮再設計 Phase 1): ステージ1の隠し宝箱は中身を固定する
     // (深い隠し=クリームのソファ、浅い隠し=きずぐすり。どちらも1品だけ)
     const fixedFurnitureKey = chest.id === 'stage1-f1-cream-sofa' ? 'creamsofa' : null;
-    const fixedConsumableKey = chest.id === 'stage1-f1-riverbank-secret' ? 'potion' : null;
+    const fixedConsumableKey = chest.id === 'stage1-f1-riverbank-secret' ? 'potion'
+      : chest.id === 'stage6-f1-shell-secret' ? 'potion' : null;
     // 2026/12/09 追加(迷宮再設計 Phase 2): イベント解放の金箱と隠し部屋の金箱は
     // 装備★4上限。目玉 (★5の特技変更装備等) も出さない (星5はボス再戦・本線金箱・試練のみ)。
     const starCappedChest = isStarCappedChestId(chest.id);
@@ -5701,9 +5800,13 @@ function openChest(chest: MazeChest): void {
       if (!newEquip) {
         // 装備のレア度は宝箱レア度で段階化する: ブロンズ★2まで / 銀★3まで /
         // 金・ボスの金はステージ進行ティア (★5は後半ステージで出る)。
+        // 2026/12/09 変更(装備レア度の段階分け): 銀も序盤 (ステージ1〜4) は★2までにし、
+        // ステージ5以降で★3まで開く (イベントステージは後半扱い)。
+        const silverCap = (typeof currentStageNo === 'number' && (currentStageNo >= 100 || currentStageNo >= 5)) ? 3 : 2;
         const rolledRarityRaw = (chestRarity === 'gold' || chestRarity === 'bossGold')
           ? ((typeof window.rollGoldenChestRarity === 'function') ? window.rollGoldenChestRarity(currentStageNo) : ((typeof window.rollRarity === 'function') ? window.rollRarity() : 3))
-          : ((typeof window.rollRarityCapped === 'function') ? window.rollRarityCapped(chestRarity === 'silver' ? 3 : 2) : 2);
+          : ((typeof window.rollRarityCapped === 'function') ? window.rollRarityCapped(chestRarity === 'silver' ? silverCap : 2) : 2);
+        // 隠し宝箱など星上限つきの宝箱は★4まで (capChestEquipRarity)
         const rolledRarity = capChestEquipRarity(chest.id, rolledRarityRaw);
         newEquip = (typeof window.createEquipItem === 'function') ? window.createEquipItem(rolledRarity) : null;
       }
@@ -5721,9 +5824,9 @@ function openChest(chest: MazeChest): void {
         ].filter(Boolean).join(' ');
         // 2026/12/06 追加(宝箱見直し Phase 3): 特殊効果つき (固定ドロップ等) は効果名も出す
         // 2026/12/06 追加(Phase 4): 特技変更装備 (試練の固定ドロップ) は変更先の技名も出す
+        // 2026/12/09 変更(装備レア度の段階分け): 星4・星5固有効果も含めて出す
         const effectLabel = [
-          (newEquip.specialEffect && typeof getEquipSpecialEffectLabel === 'function')
-            ? getEquipSpecialEffectLabel(newEquip.specialEffect) : '',
+          ...((typeof getEquipEffectLabels === 'function') ? getEquipEffectLabels(newEquip) : []),
           (typeof getEquipSkillChangeLabel === 'function') ? getEquipSkillChangeLabel(newEquip) : '',
         ].filter(Boolean).join(' / ');
 
@@ -5797,7 +5900,9 @@ function openChest(chest: MazeChest): void {
           effectEquip.atkBonus ? `攻撃力+${effectEquip.atkBonus}` : '',
           effectEquip.hpBonus ? `HP+${effectEquip.hpBonus}` : '',
         ].filter(Boolean).join(' ');
-        const effectLabel = (typeof getEquipSpecialEffectLabel === 'function') ? getEquipSpecialEffectLabel(effectEquip.specialEffect) : '';
+        const effectLabel = (typeof getEquipEffectLabels === 'function')
+          ? getEquipEffectLabels(effectEquip).join(' / ')
+          : ((typeof getEquipSpecialEffectLabel === 'function') ? getEquipSpecialEffectLabel(effectEquip.specialEffect) : '');
         lootItems.push({ icon: effectEquip.part || '装', iconHtml: `<span>${effectPartIcon}</span>`, label: effectEquip.name });
         popupEntries.push({
           type: 'equip',
@@ -10373,7 +10478,7 @@ function updateMazeFishingGate(): void {
   if (near && mazeFishingState === 'idle' && performance.now() > mazeFishingHintUntil) {
     mazeFishingHintUntil = performance.now() + 2200;
     if (typeof window.fishingRodTier === 'undefined' || window.fishingRodTier <= 0) {
-      if (typeof window.showToast === 'function') window.showToast('つりざおが無い…どうぐや(スイートポテト)で買ってこよう');
+      if (typeof window.showToast === 'function') window.showToast('つりざおが無い…島のタケオに 相談してみよう');
     } else if (!(typeof window.hasAnyFishingBait === 'function' ? window.hasAnyFishingBait() : (typeof window.baitCount === 'number' && window.baitCount > 0))) {
       if (typeof window.showToast === 'function') window.showToast('えさが無い…どうぐやで買ってこよう');
     } else {
@@ -10401,7 +10506,7 @@ function updateMazeFishingGate(): void {
 function requestStartMazeFishing(): void {
   if (mazeFishingState !== 'idle') return;
   if (typeof window.fishingRodTier === 'undefined' || window.fishingRodTier <= 0) {
-    if (typeof window.showToast === 'function') window.showToast('つりざおを 持っていないよ。どうぐやの スイートポテトに 相談してみよう！');
+    if (typeof window.showToast === 'function') window.showToast('つりざおを 持っていないよ。島の タケオに 相談してみよう！');
     return;
   }
   if (!(typeof window.hasAnyFishingBait === 'function' ? window.hasAnyFishingBait() : (typeof window.baitCount === 'number' && window.baitCount > 0))) {
@@ -10415,7 +10520,7 @@ function requestStartMazeFishing(): void {
 function startMazeFishing(): void {
   if (mazeFishingState !== 'idle') return;
   if (typeof window.fishingRodTier === 'undefined' || window.fishingRodTier <= 0) {
-    if (typeof window.showToast === 'function') window.showToast('つりざおを 持っていないよ。どうぐやの スイートポテトに 相談してみよう！');
+    if (typeof window.showToast === 'function') window.showToast('つりざおを 持っていないよ。島の タケオに 相談してみよう！');
     return;
   }
   if (!(typeof window.hasAnyFishingBait === 'function' ? window.hasAnyFishingBait() : (typeof window.baitCount === 'number' && window.baitCount > 0))) {
@@ -10518,13 +10623,17 @@ function landMazeFish(success: boolean, catchInfo?: { name: string; sizeCm: numb
   // window.fishCount は let fishCount のコピー(数値)なので、増やしても直後の
   // saveGame(let を読む)に反映されず消えていた。addCaughtFishToStock 経由が本筋。
   if (typeof window.saveGame === 'function') window.saveGame(false);
-  // レシピ解放のフックと、カットイン(島と同じ)。
-  if (caught) {
-    if (typeof window.onFishCaughtForRecipes === 'function') window.onFishCaughtForRecipes(caught.name, caught.sizeCm);
-    if (typeof window.showFishCatchCutin === 'function') window.showFishCatchCutin(caught);
+  // 2026/12/09 修正(実機動画の順序バグ): レシピ通知は addCaughtFishToStock が待ち行列に入れ、
+  // 結果ダイアログを閉じた後に出る。道が開く通知もダイアログの後に出す。
+  const gateOpenedNotice = () => {
+    if (typeof window.showToast === 'function') window.showToast('魚が つれた！ 道が ひらけた！');
+    if (typeof window.SFX !== 'undefined' && typeof window.SFX.levelUp === 'function') window.SFX.levelUp();
+  };
+  if (caught && typeof window.showFishCatchCutin === 'function') {
+    window.showFishCatchCutin(caught, gateOpenedNotice);
+  } else {
+    gateOpenedNotice();
   }
-  if (typeof window.showToast === 'function') window.showToast('魚が つれた！ 道が ひらけた！');
-  if (typeof window.SFX !== 'undefined' && typeof window.SFX.levelUp === 'function') window.SFX.levelUp();
 }
 
 /** 森の中の雰囲気に切り替える (2026/07/25 追加: ステージ2「わがしのしま」用) */

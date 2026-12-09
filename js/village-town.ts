@@ -1172,11 +1172,13 @@ function updateVillageTown(): void {
   vtTutorialTick();
   vtFishPracticeTick();
   const now = performance.now();
-  // 会話やメニューで探索ループが止まっていた直後は、閉じた時のキー入力で誤爆しないよう少し待つ
-  if (now - vtLastUpdateAt > 120) vtSuppressUntil = Math.max(vtSuppressUntil, now + 350);
-  vtLastUpdateAt = now;
   const keys = window.keys || {};
   const down = !!(keys['z'] || keys['enter'] || keys[' ']);
+  // 会話やメニューで探索ループが止まっていた直後は、閉じた時のキー入力で誤爆しないよう少し待つ。
+  // 2026/12/09 夜間点検: キーを押していないのに間隔が空いただけ(処理落ち)では抑制を張り直さない。
+  // 張り直すと、低フレームレートが続く間ずっとZが効かなくなる
+  if (now - vtLastUpdateAt > 120 && down) vtSuppressUntil = Math.max(vtSuppressUntil, now + 350);
+  vtLastUpdateAt = now;
   const pressed = down && !vtZWasDown;
   vtZWasDown = down;
   // 会話や確認ダイアログが開いている間は反応しない。探索の更新は会話中も毎フレーム回るため、
@@ -1234,8 +1236,11 @@ function vtWares(kind: 'item' | 'arms', th: VillageTheme): VillageWare[] {
   // 2026/12/06 変更(宝箱レア度・装備拡充): 星5装備は店に置かない
   // (入手はボス再戦宝箱・金の宝箱・試練報酬箱)。村のぶきやは星4までにする
   // (テーマが星5の村も星4に丸める)。
-  const r = Math.min(4, Math.max(1, th.rarity)) as Rarity;
-  const rUp = Math.min(4, r + 1) as Rarity;
+  // 2026/12/09 変更(装備レア度の段階分け): 村のテーマだけでなくステージ帯でも
+  // 上限を決める (ステージ1〜4=★2まで / 5〜9=★3まで / 10以降=★4まで)。
+  const stageCap = (vtStageNo >= 10 ? 4 : vtStageNo >= 5 ? 3 : 2) as Rarity;
+  const r = Math.min(stageCap, Math.max(1, th.rarity)) as Rarity;
+  const rUp = Math.min(stageCap, r + 1) as Rarity;
   const defs: { key: string; rarity: Rarity; part: EquipPartKey; pi: number; tag: string }[] = [
     { key: 'head', rarity: r, part: '頭', pi: 0, tag: '' },
     { key: 'body', rarity: r, part: '服', pi: 1, tag: '' },

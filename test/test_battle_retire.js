@@ -308,6 +308,17 @@ const ev = (code) => window.eval(code);
     document.getElementById('generic-confirm-message').textContent.includes('あなたの負けとして 決着します'));
   ev('closeConfirmDialog()');
 
+  // ---- ボスラッシュ中のリタイア(島帰還で挑戦が中断として締まる) ----
+  const islandStageSrc = fs.readFileSync(path.join(root, 'js/island-stage.ts'), 'utf8');
+  const bossRushSrc = fs.readFileSync(path.join(root, 'js/boss-rush.ts'), 'utf8');
+  const battleUiSrc = fs.readFileSync(path.join(root, 'js/battle-ui.ts'), 'utf8');
+  check('ボスラッシュ: 島へ戻る経路で挑戦の中断が締まる',
+    islandStageSrc.includes('onBossRushRunInterrupted') && bossRushSrc.includes("finishBossRushRun('interrupt')"));
+  check('ボスラッシュ: リタイアは通常経路で島へ戻る(中断の締めが効く)',
+    battleUiSrc.includes("log('リタイアした… 島へ戻る')") && battleUiSrc.includes('openIslandOverlay'));
+  check('ボスラッシュ: 逃走不可だがリタイアは別扱い',
+    battleUiSrc.includes('en.isBossRush') && battleUiSrc.includes('btnBattleRetireCmd.disabled = battleRetireInProgress'));
+
   console.log(`\n結果: ${passed} passed / ${failed} failed`);
   process.exit(failed ? 1 : 0);
 })().catch((err) => { console.error(err); process.exit(1); });

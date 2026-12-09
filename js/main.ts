@@ -930,6 +930,17 @@ function animate() {
           velX = adjusted.x; velZ = adjusted.z;
         }
       }
+      // 2026/12/09 追加(迷宮再設計 Phase 3・ステージ6): 回転寿司のベルトの
+      // 帯の中では逆向きに歩けない(チョコの川と同じ上流成分の打ち消し)。
+      // 運搬は updateStage6Belt 側のドリフトが行う。
+      if (typeof (window as any).getStage6BeltDriftAt === 'function' && typeof (window as any).chocoRiverRemoveUpstreamComponent === 'function') {
+        const beltDrift = (window as any).getStage6BeltDriftAt(player.position.x, player.position.z)
+          ?? (window as any).getStage6BeltDriftAt(player.position.x + velX * dt, player.position.z + velZ * dt);
+        if (beltDrift) {
+          const adjusted = (window as any).chocoRiverRemoveUpstreamComponent(velX, velZ, beltDrift);
+          velX = adjusted.x; velZ = adjusted.z;
+        }
+      }
       // 2026/12/09 追加(迷宮再設計 Phase 2): ゼリーの床の上では滑り方向の
       // 速度に置き換わり、入力では止まれない (終了判定は updateJellyFloors 側)。
       if (typeof (window as any).getJellySlideVelocity === 'function') {
@@ -1006,9 +1017,17 @@ function animate() {
     if (typeof updateMazeTrainers === 'function') updateMazeTrainers(dt);
     if (typeof updateVillageTown === 'function') updateVillageTown(); // 2026/10/01 追加: 村の刷新(建物の出入り・お店)
     if (typeof updateStage8GuardHint === 'function') updateStage8GuardHint();
+    // 2026/12/09 追加(迷宮再設計 Phase 3): ステージ8の発酵・食べられる壁・窯の判定
+    if (typeof updateStage8Field === 'function') updateStage8Field(dt);
     if (typeof updateStage7HeatGauge === 'function') updateStage7HeatGauge();
+    // 2026/12/09 追加(迷宮再設計 Phase 3): ステージ7の網・ポップコーン・火柱の更新
+    if (typeof updateStage7Gimmicks === 'function') updateStage7Gimmicks(dt);
     if (typeof updateStage6Tide === 'function') updateStage6Tide();
+    // 2026/12/09 追加(迷宮再設計 Phase 3): ステージ6のベルト・金の皿の門・滝・漂流瓶
+    if (typeof updateStage6Belt === 'function') updateStage6Belt(dt);
     if (typeof updateStage3Dejavu === 'function') updateStage3Dejavu();
+    // 2026/12/09 追加(迷宮再設計 Phase 3): ステージ5の光運びの毎フレーム判定
+    if (typeof (window as any).updateStage5SpiritLight === 'function') (window as any).updateStage5SpiritLight(dt);
     // 会話キャラクターの歩み寄り/退場演出 (2026/08/14 追加)
     if (typeof updateDialogueEntrance === 'function') updateDialogueEntrance(dt);
     // 2026/07/27 修正(重要バグ): 隠し要素(Zキーで調べる宝箱・モンスター)の
@@ -1027,6 +1046,7 @@ function animate() {
     if (typeof (window as any).updateMazeTraps === 'function') (window as any).updateMazeTraps(dt);
     if (typeof (window as any).updateStage2Watergate === 'function') (window as any).updateStage2Watergate();
     if (typeof (window as any).updateStage3FakeRoom === 'function') (window as any).updateStage3FakeRoom();
+    if (typeof (window as any).updateStage3RipeFloors === 'function') (window as any).updateStage3RipeFloors(dt);
     // ステージ11「消えゆく灯り」ギミック (2026/08/12 追加)
     if (typeof updateStage11Darkness === 'function') updateStage11Darkness(dt);
     if (typeof updateStage11LightOfferings === 'function') updateStage11LightOfferings(dt);
@@ -1106,7 +1126,9 @@ function animate() {
         (Math.sin(e.mesh.rotation.y) * toPx + Math.cos(e.mesh.rotation.y) * toPz) / dirLen >= (e.visionAngle || Math.cos(Math.PI * 0.34));
       // 2026/12/03 追加(dk): 天気による敵の視界(くもり=0.8倍、雨=0.9倍)。見つかりにくくなる。
       const weatherVisionMult = (typeof window.getWeatherVisionMult === 'function') ? window.getWeatherVisionMult() : 1;
-      const canSeePlayer = !e.isGuardBoss && dirLen <= (e.visionRange || 8.5) * weatherVisionMult && inVisionCone && isLineOfSightClear(
+      // 2026/12/09 追加(迷宮再設計 Phase 3): ステージ5で精霊の光を持つと敵の感知範囲が少し広がる
+      const spiritVisionMult = (typeof (window as any).getStage5SpiritVisionMult === 'function') ? (window as any).getStage5SpiritVisionMult() : 1;
+      const canSeePlayer = !e.isGuardBoss && dirLen <= (e.visionRange || 8.5) * weatherVisionMult * spiritVisionMult && inVisionCone && isLineOfSightClear(
         e.mesh.position.x, e.mesh.position.z, player.position.x, player.position.z
       );
       // 一度見つけた敵は、視界から少し外れても近距離だけ追跡を維持する。
@@ -1284,6 +1306,11 @@ function animate() {
           if (homeDistNow < 0.6) {
             e.returningHome = false;
             e.wanderTimer = 0; // 帰宅完了 → 次フレームでホーム近くの徘徊先を選ぶ
+          } else if (updateEnemyHomeProgress(e, homeDistNow, dt)) {
+            // 詰みで帰巣を打ち切った。このフレームはその場に留まり、
+            // 次フレームで新しいホーム近くの徘徊先を選ぶ
+            targetX = e.mesh.position.x;
+            targetZ = e.mesh.position.z;
           } else {
             const grid = (typeof currentMazeGrid !== 'undefined') ? currentMazeGrid : null;
             if (grid && typeof mazeFindPath === 'function' && typeof worldToCell === 'function') {
@@ -1584,6 +1611,7 @@ let encounterLocked = false; // エンカウント連発防止フラグ
  * ホームから離れすぎていたら帰宅モード(returningHome)にして、配置位置へ戻す。
  */
 const ENEMY_HOME_RADIUS = 3.4; // ホームからこの距離までを徘徊範囲とする(1セル=4)
+const ENEMY_HOME_STUCK_SECONDS = 4; // 帰巣でこの秒数ホーム距離が縮まらなければ詰みとみなす
 function pickEnemyWanderTarget(e: any): void {
   if (typeof e.homeX !== 'number' || typeof e.homeZ !== 'number') {
     e.homeX = e.mesh.position.x;
@@ -1594,12 +1622,40 @@ function pickEnemyWanderTarget(e: any): void {
     e.wanderTarget.set(e.homeX, 0, e.homeZ);
     e.returningHome = true;
     e.homePathTimer = 0;
+    // 帰巣を選び直すたびに進捗監視をリセットする
+    e.homeBestDist = dist;
+    e.homeStuckTimer = 0;
     return;
   }
   e.returningHome = false;
   const ang = Math.random() * Math.PI * 2;
   const rad = Math.random() * ENEMY_HOME_RADIUS * 0.85;
   e.wanderTarget.set(e.homeX + Math.cos(ang) * rad, 0, e.homeZ + Math.sin(ang) * rad);
+}
+
+/**
+ * 帰巣の進捗監視 (2026/12/09 夜間点検で追加)。
+ * BFS経路が無い場面では直進+横逃げだけになるため、経路が塞がれると
+ * 壁へ無期限に押し続けていた。ホーム距離が ENEMY_HOME_STUCK_SECONDS 秒
+ * 縮まらなければ詰みとみなし、ホームを現在位置へ再設定して通常徘徊へ戻す。
+ * @returns 詰みで帰巣を打ち切ったなら true
+ */
+function updateEnemyHomeProgress(e: any, homeDistNow: number, dt: number): boolean {
+  if (typeof e.homeBestDist !== 'number' || homeDistNow < e.homeBestDist - 0.05) {
+    e.homeBestDist = homeDistNow;
+    e.homeStuckTimer = 0;
+    return false;
+  }
+  e.homeStuckTimer = ((e.homeStuckTimer as number) || 0) + dt;
+  if (e.homeStuckTimer < ENEMY_HOME_STUCK_SECONDS) return false;
+  e.homeX = e.mesh.position.x;
+  e.homeZ = e.mesh.position.z;
+  e.returningHome = false;
+  e.homePath = [];
+  e.homeBestDist = undefined;
+  e.homeStuckTimer = 0;
+  e.wanderTimer = 0; // 次フレームで新しいホーム近くの徘徊先を選ぶ
+  return true;
 }
 
 // 2026/12/07 追加(敵船戦闘の遷移修正): hooks は演出の前後で呼び出し側の

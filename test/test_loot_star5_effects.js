@@ -5,8 +5,8 @@
     試練の報酬箱。全ての星5装備が入手可能であることを固定する
   ・効果つき装備5品 (栄養素+1 / 戦闘開始バフ2種 / 継続回復 / 攻撃時デバフ) と
     特技変更装備の星5第2弾3品: 定義・生成・入手経路・発動・ログ表示を固定する
-  ・数値検証: 効果品の合計期待値は同格のステータス装備の ±15% 以内
-    (実ダメージ式のモンテカルロ)。新技の期待値は元の技の ±15% 以内。
+  ・数値検証: 星4効果品は同格ステータス装備を上回り、星5効果品・新技は
+    最強格として元の技/同格装備を一段上回る (実ダメージ式のモンテカルロ)。
     既存の特技・敵の数値は変えていない
   ・PvP 除外: 効果は本編の戦闘経路だけに付き、対戦エンジンには入らない
   ・セーブ互換: 追加は任意項目 (effectEquipKey) のみ
@@ -182,9 +182,10 @@ console.log('\n[star5-effects] 星5は店に置かない');
   check('村のぶきや (星4テーマ) のとっておきも星4止まり',
     wares6.every(w => !w.desc.includes('★★★★★')),
     JSON.stringify(wares6.map(w => w.name + ' / ' + w.desc)));
-  check('vtWares の星は4で頭打ち (ソース)',
-    village.includes('const r = Math.min(4, Math.max(1, th.rarity))')
-    && village.includes('const rUp = Math.min(4, r + 1)'));
+  check('vtWares の星はステージ帯で頭打ち (ソース)',
+    village.includes('const stageCap = (vtStageNo >= 10 ? 4 : vtStageNo >= 5 ? 3 : 2)')
+    && village.includes('const r = Math.min(stageCap, Math.max(1, th.rarity))')
+    && village.includes('const rUp = Math.min(stageCap, r + 1)'));
   // ガチャ削除(2026/12/06): 栄養の余韻つき装備はダイヤショップの直接購入(星4・確定)
   check('ガチャが無く、栄養装備は星4の直接購入になっている',
     !config.includes('PREMIUM_GACHA_RARITY') && !fusion.includes('executeEquipGachaPull')
@@ -287,15 +288,17 @@ console.log('\n[star5-effects] ボス再戦の星5表 (BOSS_STAR5_DROP_TABLE)');
 /* ================= 効果つき装備の定義と生成 ================= */
 console.log('\n[star5-effects] 効果つき装備の定義と生成');
 {
-  check('効果つき装備は5品 (栄養/攻撃バフ/すばやさバフ/継続回復/攻撃時デバフ)',
-    effectDefs.length === 5
-    && ['nutrientBoost', 'startAtkBuff', 'startSpdBuff', 'regen', 'atkDownOnHit']
+  // 2026/12/09 追加(ボスラッシュ20連戦): gateMantle は制覇限定の6品目で、目玉プール・
+  // 星−1スケール・複数入手経路の規則の対象外 (入手は20連戦制覇のみ)。
+  check('効果つき装備は6品 (栄養/攻撃バフ/すばやさバフ/継続回復/攻撃時デバフ/制覇マント)',
+    effectDefs.length === 6
+    && ['nutrientBoost', 'startAtkBuff', 'startSpdBuff', 'regen', 'atkDownOnHit', 'gateRegen']
       .every(id => effectDefs.some(d => d.effectId === id)),
     JSON.stringify(effectDefs.map(d => d.key)));
   check('効果文が SPECIAL_EQUIP_EFFECT_LABELS に登録されている (説明文に出る)',
     effectDefs.every(d => typeof effectLabels[d.effectId] === 'string' && effectLabels[d.effectId].length > 0));
-  check('ステータス補正は星−1のスケール (効果の価値ぶんを差し引く)',
-    effectDefs.every(d => d.statRarity === d.rarity - 1));
+  check('ステータス補正は星と同じスケール (2026/12/09: 効果の差し引きを廃止)',
+    effectDefs.every(d => d.statRarity === d.rarity));
   check('効果品の名前が旧部位名で終わらない',
     effectDefs.every(d => !['ヘッドギア', 'ブルージャケット', 'ブーツ', 'ウェア'].some(suf => d.name.endsWith(suf))));
   const shopFns = loadFunctions('js/island-shop.ts', ['createEffectEquipItem', 'createFixedEquipItem'], {
@@ -304,8 +307,8 @@ console.log('\n[star5-effects] 効果つき装備の定義と生成');
     performance: { now: () => 1000 },
   });
   const hat = shopFns.createEffectEquipItem('manpukuHat');
-  const hatStat = getEquipStat('頭', 4);
-  check('createEffectEquipItem: 星5表示・星4スケールの補正・効果IDとキーを載せる',
+  const hatStat = getEquipStat('頭', 5);
+  check('createEffectEquipItem: 星5表示・星5スケールの補正・効果IDとキーを載せる',
     hat && hat.name === 'まんぷくの帽子' && hat.rarity === 5
     && hat.hpBonus === hatStat.hp && hat.atkBonus === hatStat.atk
     && hat.specialEffect === 'nutrientBoost' && hat.effectEquipKey === 'manpukuHat',
@@ -323,8 +326,9 @@ console.log('\n[star5-effects] 効果つき装備の定義と生成');
 /* ================= 入手経路 ================= */
 console.log('\n[star5-effects] 入手経路 (全ての星5・効果品が入手可能)');
 {
-  check('目玉プールに効果品5品と特技変更の星5第2弾3品が入っている',
-    effectDefs.every(d => specialPool.some(e => e.key === d.key && e.kind === 'effectEquip'))
+  check('目玉プールに効果品5品と特技変更の星5第2弾3品が入っている (制覇マントは入っていない)',
+    effectDefs.filter(d => d.key !== 'gateMantle').every(d => specialPool.some(e => e.key === d.key && e.kind === 'effectEquip'))
+    && !specialPool.some(e => e.key === 'gateMantle')
     && ['windBandana', 'danceHappi', 'hokuhokuHat'].every(k => specialPool.some(e => e.key === k && !e.kind)));
   const mazeFns = loadFunctions('js/maze-generate.ts', ['getAvailableChestSpecialEntries'], {
     CHEST_SPECIAL_POOL: specialPool,
@@ -333,8 +337,10 @@ console.log('\n[star5-effects] 入手経路 (全ての星5・効果品が入手�
     playerEquipInventory: [],
   });
   const keysAt = (stage) => mazeFns.getAvailableChestSpecialEntries(stage).map(e => e.key);
-  check('ステージ5で はげましのマントが出る (解禁ステージ)',
-    keysAt(5).includes('cheerMantle') && !keysAt(4).includes('cheerMantle'));
+  check('ステージ8で はげましのマントが出る (段階分けで解禁を後ろ倒し)',
+    keysAt(8).includes('cheerMantle') && !keysAt(7).includes('cheerMantle'));
+  check('ステージ9で はやてのくつしたが出る (段階分けで解禁を後ろ倒し)',
+    keysAt(9).includes('windSocks') && !keysAt(8).includes('windSocks'));
   check('ステージ9で まんぷくの帽子が出る', keysAt(9).includes('manpukuHat'));
   check('ステージ12で ねばねばエプロンと おどるはっぴが出る',
     keysAt(12).includes('stickyApron') && keysAt(12).includes('danceHappi'));
@@ -391,8 +397,9 @@ console.log('\n[star5-effects] 入手経路 (全ての星5・効果品が入手�
   // 全品に2経路以上あること (目玉プール + 試練 or ボス再戦)
   const star5EffectKeys = new Set(Object.values(star5Table).map(s => s.effectEquipKey).filter(Boolean));
   const exEffectKeys = new Set(Object.values(exEffectDrops));
-  check('効果品5品すべてに目玉プール以外の入手経路もある (試練 or ボス再戦)',
-    effectDefs.every(d => star5EffectKeys.has(d.key) || exEffectKeys.has(d.key)));
+  check('効果品5品すべてに目玉プール以外の入手経路もある (試練 or ボス再戦)。制覇マントは20連戦制覇のみ',
+    effectDefs.filter(d => d.key !== 'gateMantle').every(d => star5EffectKeys.has(d.key) || exEffectKeys.has(d.key))
+    && !star5EffectKeys.has('gateMantle') && !exEffectKeys.has('gateMantle'));
   check('金の宝箱の星5抽選はステージ5以降で残っている (低確率の汎用経路)',
     goldenTiers.some(t => t.minStage >= 5 && t.weights[4] > 0)
     && goldenTiers.filter(t => t.minStage >= 5).every(t => t.weights[4] > 0));
@@ -412,7 +419,7 @@ console.log('\n[star5-effects] 効果の発動 (実関数)');
   const logs = [];
   const nutrients = [];
   const partyFns = loadFunctions('js/party.ts',
-    ['getEquippedEffectEquips', 'hasEquipEffect', 'equipEffectLog', 'applyBattleStartEquipEffects', 'applyEquipRegenTick', 'maybeApplyEquipDebuffOnHit'],
+    ['getEquippedEffectEquips', 'hasEquipEffect', 'getFighterEquipEffects', 'equipEffectLog', 'applyBattleStartEquipEffects', 'applyEquipRegenTick', 'maybeApplyEquipDebuffOnHit'],
     {
       getEffectEquipDef: getEffectEquipDefStub,
       getAllFighters: () => partyFns._fighters,
@@ -442,8 +449,8 @@ console.log('\n[star5-effects] 効果の発動 (実関数)');
     hero.atkBuffMult === 1.15 && hero.atkBuffTurns === 2, JSON.stringify({ m: hero.atkBuffMult, t: hero.atkBuffTurns }));
   check('戦闘開始: すばやさが20%・3ターンのバフが付く',
     hero.spdBuffMult === 1.2 && hero.spdBuffTurns === 3);
-  check('戦闘開始: 栄養素が1つだけ増える (2人付けていても1回)',
-    nutrients.length === 1 && ['protein', 'carb', 'fat', 'vitamin', 'mineral'].includes(nutrients[0]),
+  check('戦闘開始: 栄養素が2つ増える (星5最強格。2人付けていても1回分)',
+    nutrients.length === 2 && nutrients.every(n => ['protein', 'carb', 'fat', 'vitamin', 'mineral'].includes(n)),
     JSON.stringify(nutrients));
   check('戦闘開始: 発動が戦闘ログに出る (装備名と効果)',
     logs.some(l => l.includes('まんぷくの帽子') && l.includes('増えた'))
@@ -463,18 +470,20 @@ console.log('\n[star5-effects] 効果の発動 (実関数)');
     partyFns._fighters[0].atkBuffMult === 1.3 && partyFns._fighters[0].atkBuffTurns === 2);
   // 継続回復
   partyFns._fighters = [
-    mkFighter('主人公', { '頭': itemOf('moistNecklace'), '服': null, '足': null }, { hp: 100 }),
+    mkFighter('主人公', { '頭': itemOf('moistNecklace'), '服': null, '足': null }, { hp: 100, mp: 10, maxMp: 30 }),
     mkFighter('タケオ', { '頭': itemOf('moistNecklace'), '服': null, '足': null }, { hp: 200 }),
     mkFighter('スイートポテト', { '頭': itemOf('moistNecklace'), '服': null, '足': null }, { hp: 0 }),
   ];
   logs.length = 0;
   partyFns.applyEquipRegenTick();
-  check('ラウンド終了: 最大HPの3% (6) 回復する',
-    partyFns._fighters[0].hp === 106, String(partyFns._fighters[0].hp));
+  check('ラウンド終了: 最大HPの8% (16) とMP4を回復する (星5最強格)',
+    partyFns._fighters[0].hp === 116 && partyFns._fighters[0].mp === 14,
+    JSON.stringify({ hp: partyFns._fighters[0].hp, mp: partyFns._fighters[0].mp }));
   check('ラウンド終了: 満タン・戦闘不能には回復しない',
     partyFns._fighters[1].hp === 200 && partyFns._fighters[2].hp === 0);
   check('ラウンド終了: 回復が戦闘ログに出る',
-    logs.some(l => l.includes('うるおいの首飾り') && l.includes('回復した')), JSON.stringify(logs));
+    logs.some(l => l.includes('うるおいの首飾り') && l.includes('HPが 16 回復した'))
+    && logs.some(l => l.includes('MPが 4 回復した')), JSON.stringify(logs));
   partyFns._fighters = [mkFighter('主人公', { '頭': itemOf('moistNecklace'), '服': null, '足': null }, { hp: 198 })];
   partyFns.applyEquipRegenTick();
   check('ラウンド終了: 回復は最大HPで頭打ち', partyFns._fighters[0].hp === 200);
@@ -482,7 +491,7 @@ console.log('\n[star5-effects] 効果の発動 (実関数)');
   const wearer = mkFighter('主人公', { '頭': null, '服': itemOf('stickyApron'), '足': null });
   const mkEnemy = (hp) => ({ hp, type: { name: 'テスト敵' }, atkDebuffMult: 1, atkDebuffTurns: 0 });
   const debuffFns = loadFunctions('js/party.ts',
-    ['getEquippedEffectEquips', 'equipEffectLog', 'maybeApplyEquipDebuffOnHit'],
+    ['getEquippedEffectEquips', 'getFighterEquipEffects', 'equipEffectLog', 'maybeApplyEquipDebuffOnHit'],
     {
       getEffectEquipDef: getEffectEquipDefStub,
       log: (m) => logs.push(m),
@@ -493,12 +502,12 @@ console.log('\n[star5-effects] 効果の発動 (実関数)');
   logs.length = 0;
   const enemy1 = mkEnemy(50);
   debuffFns.maybeApplyEquipDebuffOnHit(wearer, enemy1);
-  check('攻撃時: 抽選に当たれば敵のこうげき力が25%・3ターン下がる',
-    enemy1.atkDebuffMult === 0.75 && enemy1.atkDebuffTurns === 3, JSON.stringify(enemy1));
+  check('攻撃時: 抽選に当たれば敵のこうげき力が35%・3ターン下がる (星5最強格)',
+    enemy1.atkDebuffMult === 0.65 && enemy1.atkDebuffTurns === 3, JSON.stringify(enemy1));
   check('攻撃時: デバフが戦闘ログに出る',
     logs.some(l => l.includes('ねばねばエプロン') && l.includes('さがった')), JSON.stringify(logs));
   const missFns = loadFunctions('js/party.ts',
-    ['getEquippedEffectEquips', 'equipEffectLog', 'maybeApplyEquipDebuffOnHit'],
+    ['getEquippedEffectEquips', 'getFighterEquipEffects', 'equipEffectLog', 'maybeApplyEquipDebuffOnHit'],
     {
       getEffectEquipDef: getEffectEquipDefStub,
       log: () => {},
@@ -512,9 +521,9 @@ console.log('\n[star5-effects] 効果の発動 (実関数)');
   const enemy3 = mkEnemy(0);
   debuffFns.maybeApplyEquipDebuffOnHit(wearer, enemy3);
   check('攻撃時: 倒れた敵には付かない', enemy3.atkDebuffMult === 1);
-  const enemy4 = { ...mkEnemy(50), atkDebuffMult: 0.7, atkDebuffTurns: 1 };
+  const enemy4 = { ...mkEnemy(50), atkDebuffMult: 0.6, atkDebuffTurns: 1 };
   debuffFns.maybeApplyEquipDebuffOnHit(wearer, enemy4);
-  check('攻撃時: 既存の強いデバフは上書きしない', enemy4.atkDebuffMult === 0.7 && enemy4.atkDebuffTurns === 1);
+  check('攻撃時: 既存の強いデバフは上書きしない', enemy4.atkDebuffMult === 0.6 && enemy4.atkDebuffTurns === 1);
   // 戦闘経路への配線
   check('戦闘開始・ラウンド終了・攻撃時の各経路から効果が呼ばれる (ソース)',
     battleUi.includes('window.applyBattleStartEquipEffects()')
@@ -531,14 +540,14 @@ console.log('\n[star5-effects] 特技変更装備 第2弾 (星5)');
   const hero = { isTrainer: true, equips: { '頭': { skillChangeKey: 'windBandana' }, '服': null, '足': null } };
   const heroSkill = partyFns.getEquippedSkillChangeSkill(hero);
   check('かぜのバンダナ: 主人公のとくぎが かぜきり に差し替わる',
-    heroSkill && heroSkill.name === 'かぜきり' && heroSkill.atkDebuffMult === 0.85 && heroSkill.hitRate === 0.5);
+    heroSkill && heroSkill.name === 'かぜきり' && heroSkill.dmgMult === 1.55 && heroSkill.atkDebuffMult === 0.70 && heroSkill.hitRate === 0.75 && heroSkill.mpCost === 11);
   const takeoWrong = { isTakeoAlly: true, equips: { '頭': { skillChangeKey: 'windBandana' }, '服': null, '足': null } };
   check('かぜのバンダナ: タケオが付けても発動しない',
     partyFns.getEquippedSkillChangeSkill(takeoWrong) === null);
   const potato = { isSweetPotatoAlly: true, equips: { '頭': { skillChangeKey: 'hokuhokuHat' }, '服': null, '足': null } };
   const potatoSkill = partyFns.getEquippedSkillChangeSkill(potato);
   check('ほくほくの帽子: 回復+攻撃アップの複合技になる',
-    potatoSkill && potatoSkill.name === 'ほくほくガード' && potatoSkill.healPct === 0.18 && potatoSkill.atkBuffMult === 1.15);
+    potatoSkill && potatoSkill.name === 'ほくほくガード' && potatoSkill.healPct === 0.35 && potatoSkill.atkBuffMult === 1.35 && potatoSkill.critBuffPct === 0.20 && potatoSkill.mpCost === 13);
   check('補助技の実行部は回復とバフを両方適用する (ソース)',
     battleCommands.includes('if (skill.healPct)') && battleCommands.includes('if (skill.atkBuffMult)'));
 }
@@ -550,8 +559,8 @@ console.log('\n[star5-effects] 数値検証: 効果品 vs 同格ステータス�
   // (ダメージ = 攻撃力 + rand*5、会心5%で1.7倍)、敵から毎ラウンド15ダメージ。
   // 価値 = 与ダメージの増加 + 被ダメージの軽減・吸収の増加 (HP補正は1:1で数える)。
   // すばやさバフの価値は「バフ中ラウンドに20%で敵の行動を先回りして15ダメージを
-  // 防ぐ」前提、栄養素+1の価値は「3つそろえば総攻撃の上乗せ25、そろわなければ
-  // 次の戦闘への持ち越しとして半分 (12.5)」前提で測る。
+  // 防ぐ」前提、栄養素の価値は「3つそろえば総攻撃の上乗せ25、そろわなければ
+  // 次の戦闘への持ち越しとして半分 (12.5)」前提で測る。MP回復は1MP=1.5の価値で数える。
   const ROUNDS = 4, ENEMY_DMG = 15, BASE_ATK = 40, BASE_HP = 200;
   const simDamage = (atk, rounds, multForRound) => {
     let total = 0;
@@ -580,7 +589,7 @@ console.log('\n[star5-effects] 数値検証: 効果品 vs 同格ステータス�
           - simDamage(BASE_ATK + s.atk, ROUNDS);
       } else if (def.effectId === 'startSpdBuff') {
         for (let r = 0; r < def.buffTurns; r++) if (Math.random() < 0.2) value += ENEMY_DMG;
-      } else if (def.effectId === 'regen') {
+      } else if (def.effectId === 'regen' || def.effectId === 'gateRegen') {
         let hp = BASE_HP + s.hp;
         let healed = 0;
         for (let r = 0; r < ROUNDS; r++) {
@@ -588,7 +597,7 @@ console.log('\n[star5-effects] 数値検証: 効果品 vs 同格ステータス�
           const heal = Math.min(BASE_HP + s.hp - hp, Math.round((BASE_HP + s.hp) * def.regenPct));
           hp += heal; healed += heal;
         }
-        value += healed;
+        value += healed + (def.mpRegen || 0) * ROUNDS * 1.5;
       } else if (def.effectId === 'atkDownOnHit') {
         let debuffLeft = 0, prevented = 0;
         for (let r = 0; r < ROUNDS; r++) {
@@ -598,7 +607,7 @@ console.log('\n[star5-effects] 数値検証: 効果品 vs 同格ステータス�
         value += prevented;
       } else if (def.effectId === 'nutrientBoost') {
         const bufferSize = Math.floor(Math.random() * 3); // 0〜2
-        value += (bufferSize + 1 >= 3) ? 25 : 12.5;
+        value += (bufferSize + (def.nutrientCount || 1) >= 3) ? 25 : 12.5;
       }
       total += value;
     }
@@ -609,8 +618,12 @@ console.log('\n[star5-effects] 数値検証: 効果品 vs 同格ステータス�
     const mine = effectValue(def);
     const ratio = mine / base;
     console.log(`  ${def.name}: 効果品 ${mine.toFixed(1)} vs 星${def.rarity}${def.part}ステータス装備 ${base.toFixed(1)} → 比 ${ratio.toFixed(3)}`);
-    check(`${def.name} の合計期待値は同格ステータス装備の±15%以内`,
-      ratio >= 0.85 && ratio <= 1.15, `比 ${ratio.toFixed(3)}`);
+    // 2026/12/09: 星4は効果ぶん上回り、星5は最強格として一段上回る。
+    // 上限は「ボス戦が即終了する水準」にならないための歯止め。
+    const lo = def.rarity === 5 ? 1.15 : 1.10;
+    const hi = def.rarity === 5 ? 2.05 : 1.60;
+    check(`${def.name} の合計期待値は同格ステータス装備を上回る (星${def.rarity}帯)`,
+      ratio >= lo && ratio <= hi, `比 ${ratio.toFixed(3)} (期待 ${lo}〜${hi})`);
   });
 }
 console.log('\n[star5-effects] 数値検証: 新技 vs 元の技 (モンテカルロ)');
@@ -633,7 +646,7 @@ console.log('\n[star5-effects] 数値検証: 新技 vs 元の技 (モンテカ�
     }
     const ratio = newTotal / baseTotal;
     console.log(`  かぜきり: ${(newTotal / N).toFixed(1)} vs ゆうきの一撃 ${(baseTotal / N).toFixed(1)} → 比 ${ratio.toFixed(3)} (MP 8→${newSkill.mpCost})`);
-    check('かぜきりの期待値は ゆうきの一撃 の±15%以内', ratio >= 0.85 && ratio <= 1.15, `比 ${ratio.toFixed(3)}`);
+    check('かぜきりの期待値は ゆうきの一撃 を一段上回る (最強格)', ratio >= 1.20 && ratio <= 1.40, `比 ${ratio.toFixed(3)}`);
   }
   // さかなダンス vs 一本釣りスラッシュ (ダメージ + こんらんの期待値:
   // こんらん中は50%で敵が味方側を攻撃する = 被ダメ15回避 + 敵へ15ダメージ)
@@ -650,7 +663,7 @@ console.log('\n[star5-effects] 数値検証: 新技 vs 元の技 (モンテカ�
     }
     const ratio = newTotal / baseTotal;
     console.log(`  さかなダンス: ${(newTotal / N).toFixed(1)} vs 一本釣りスラッシュ ${(baseTotal / N).toFixed(1)} → 比 ${ratio.toFixed(3)} (MP 9→${newSkill.mpCost})`);
-    check('さかなダンスの期待値は 一本釣りスラッシュ の±15%以内', ratio >= 0.85 && ratio <= 1.15, `比 ${ratio.toFixed(3)}`);
+    check('さかなダンスの期待値は 一本釣りスラッシュ を一段上回る (最強格)', ratio >= 1.20 && ratio <= 1.40, `比 ${ratio.toFixed(3)}`);
   }
   // ほくほくガード vs みんな応援！ (3人パーティ・5ラウンド。味方はHP60%から開始し、
   // 1ラウンド目に技を使う。スコア = 与ダメージ + 回復量)
@@ -683,7 +696,7 @@ console.log('\n[star5-effects] 数値検証: 新技 vs 元の技 (モンテカ�
     for (let i = 0; i < N; i++) { newTotal += simParty(newSkill); baseTotal += simParty(baseSkill); }
     const ratio = newTotal / baseTotal;
     console.log(`  ほくほくガード: ${(newTotal / N).toFixed(1)} vs みんな応援！ ${(baseTotal / N).toFixed(1)} → 比 ${ratio.toFixed(3)} (MP 10→${newSkill.mpCost})`);
-    check('ほくほくガードの期待値は みんな応援！ の±15%以内', ratio >= 0.85 && ratio <= 1.15, `比 ${ratio.toFixed(3)}`);
+    check('ほくほくガードの期待値は みんな応援！ を一段上回る (最強格)', ratio >= 1.20 && ratio <= 1.40, `比 ${ratio.toFixed(3)}`);
   }
 }
 
@@ -697,8 +710,8 @@ console.log('\n[star5-effects] PvP 除外・セーブ互換');
     save.includes('effectEquipKey?: string') && save.includes('effectEquipKey: it.effectEquipKey'));
   check('既存の特技・敵の数値を変えていない (元の技の定義が残っている)',
     party.includes("name: 'ゆうきの一撃'") || party.includes('ゆうきの一撃'));
-  check('効果の説明文が装備画面に出る経路がある (SPECIAL_EQUIP_EFFECT_LABELS)',
-    read('js/island-dex.ts').includes('getEquipSpecialEffectLabel'));
+  check('効果の説明文が装備画面に出る経路がある (getEquipEffectLabels)',
+    read('js/island-dex.ts').includes('getEquipEffectLabels(item)'));
 }
 
 console.log(`\n装備拡充テスト: ${passed} passed, ${failed} failed`);

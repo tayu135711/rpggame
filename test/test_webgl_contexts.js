@@ -92,12 +92,21 @@ check('party.ts の WebGLRenderer は1つだけ(_captureRenderer、遅延生成)
   count(partySrc, /new THREE\.WebGLRenderer/g) === 1
   && /let _captureRenderer: any = null;\s*\nfunction ensureCaptureRenderer\(\): any/.test(partySrc)
   && /function ensureCaptureRenderer\(\): any \{\s*\n  if \(_captureRenderer\) return _captureRenderer;\s*\n  _captureRenderer = new THREE\.WebGLRenderer/.test(partySrc));
-check('撮影の全か所(5つ)で ensureCaptureRenderer() を呼んでから使う',
-  count(partySrc, /ensureCaptureRenderer\(\);/g) >= 5);
+// 2026/12/09 変更(レベルアップカード統一): アイコン系の撮影は renderFramedCapture に
+// 集約したため、ensureCaptureRenderer() の呼び出しは「共通撮影・ポートレート・集合写真」の3か所。
+// 撮影が共通レンダラー経由であることは、renderFramedCapture 内の呼び出しで固定する
+check('撮影の全か所で ensureCaptureRenderer() を呼んでから使う',
+  count(partySrc, /ensureCaptureRenderer\(\);/g) >= 3
+  && /function renderFramedCapture[\s\S]*?ensureCaptureRenderer\(\);/.test(partySrc));
 check('アイコン・ポートレートの古いレンダラー/ canvas は残っていない',
   !/_iconRenderer|_portraitRenderer|_iconCanvas|_portraitCanvas/.test(partySrc));
-check('描くときに setSize() で大きさを切り替える(128x128 と 192x320)',
-  /_captureRenderer\.setSize\(128, 128, false\)/.test(partySrc) && /_captureRenderer\.setSize\(192, 320, false\)/.test(partySrc));
+// 2026/12/09 変更(レベルアップカード統一): 正方形の撮影は renderFramedCapture(model, px) が
+// setSize(px, px) で切り替える(アイコン128・ステータスプレビュー384)。ポートレートは 192x320 のまま
+check('描くときに setSize() で大きさを切り替える(正方形はpx指定・ポートレートは192x320)',
+  /_captureRenderer\.setSize\(px, px, false\)/.test(partySrc)
+  && /renderFramedCapture\(model, 128\)/.test(partySrc)
+  && /renderFramedCapture\(model, 384\)/.test(partySrc)
+  && /_captureRenderer\.setSize\(192, 320, false\)/.test(partySrc));
 check('アイコン用とポートレート用のシーン・ライト・カメラは別々に残っている',
   /_iconScene/.test(partySrc) && /_portraitScene/.test(partySrc) && /_iconCamera/.test(partySrc) && /_portraitCamera/.test(partySrc));
 check('撮影の光の強さ・カメラは2つで違うまま(アイコン hemi 1.15・ポートレート hemi 1.3)',

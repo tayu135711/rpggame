@@ -237,10 +237,10 @@ const consumableFn = loadActualFunction('js/maze-generate.ts', 'rollChestConsuma
 }
 
 console.log('\n[loot-chests] 家具 (金の宝箱・図鑑台と隠し家具を除く・未所持優先)');
-check('家具は30種すべて定義されている(うち黄金の図鑑台と隠し家具3種は宝箱対象外)',
-  decoDefs.length === 30
+check('家具は34種すべて定義されている(うち黄金の図鑑台と隠し家具7種は宝箱対象外)',
+  decoDefs.length === 34
   && decoDefs.find(d => d.key === 'dexstand')?.source === 'dex'
-  && decoDefs.filter(d => d.source === 'hidden').length === 3, `len=${decoDefs.length}`);
+  && decoDefs.filter(d => d.source === 'hidden').length === 7, `len=${decoDefs.length}`);
 check('おまつり・ボスラッシュ・ダイヤ限定だった4種は宝箱入手に移行',
   ['cupcake', 'glowmushroom', 'willowisp', 'trophy'].every(k => decoDefs.find(d => d.key === k).source === 'chest'));
 check('どうぐやの家具販売は残る (価格不変)',
@@ -333,8 +333,10 @@ check('ボス撃破の案内は出現前提になった',
   !battleCmd.includes('金の宝箱は もう取っているよ') && battleCmd.includes('金の宝箱が出現した！'));
 check('試練の案内も再挑戦で宝箱をねらえる表示',
   islandStage.includes('もう一度いどんで、金の宝箱（装備）をねらおう'));
-check('装備レア度はレア度で段階化 (ブロンズ★2・銀★3・金/ボス=進行ティア)',
-  maze.includes("rollRarityCapped(chestRarity === 'silver' ? 3 : 2)") && maze.includes('rollGoldenChestRarity(currentStageNo)'));
+check('装備レア度は段階化 (ブロンズ★2・銀は序盤★2/ステージ5以降★3・金/ボス=進行ティア)',
+  maze.includes('const silverCap')
+  && maze.includes("rollRarityCapped(chestRarity === 'silver' ? silverCap : 2)")
+  && maze.includes('rollGoldenChestRarity(currentStageNo)'));
 check('コイン額はレア度で段階化 (ブロンズ10〜30 / 銀40〜80 / 金80〜140)',
   maze.includes("chestRarity === 'silver' ? 40 + Math.floor(Math.random() * 41)")
   && maze.includes("chestRarity === 'gold' || chestRarity === 'bossGold' ? 80 + Math.floor(Math.random() * 61)"));
@@ -357,8 +359,9 @@ check('金の演出(showGoldenChestFx)は金とボスの金だけ',
   maze.includes('if (sameScene && (chest.isGolden || chest.isBossReward))'));
 
 console.log('\n[loot-chests] 店の星5制限と案内文');
-check('村のぶきやは星4まで (星5は宝箱入手)',
-  village.includes('Math.min(4, Math.max(1, th.rarity))') && village.includes('Math.min(4, r + 1)'));
+check('村のぶきやはステージ帯の上限まで (星5は宝箱入手)',
+  village.includes('const stageCap = (vtStageNo >= 10 ? 4 : vtStageNo >= 5 ? 3 : 2)')
+  && village.includes('Math.min(stageCap, Math.max(1, th.rarity))') && village.includes('Math.min(stageCap, r + 1)'));
 check('あそびかたに宝箱レア度の説明がある',
   html.includes('宝箱にはレア度があります') && html.includes('1つの宝箱から出るのは1品だけです'));
 check('家具ピッカーの入手ヒントが金の宝箱になっている',

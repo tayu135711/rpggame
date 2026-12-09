@@ -225,6 +225,10 @@ function pickEnemyAtCanvas(px: number, py: number): number | null {
   return null;
 }
 
+// 2026/12/09 追加: 戦闘画面の背景クリックでロックだけを行う battle-ui.ts 側からも
+// 同じ敵判定を使えるよう公開する(攻撃の実行はしない)。
+window.pickEnemyAtCanvas = pickEnemyAtCanvas;
+
 if (battleCanvas) {
   battleCanvas.addEventListener('click', (ev: MouseEvent) => {
     // 2026/12/03 追加(cn): 総攻撃の進行中はターゲット変更を無効化する。
@@ -234,6 +238,8 @@ if (battleCanvas) {
     // ターゲット変更を無効化する。(2026/12/07 仕様変更で攻撃対象は選択時に固定されるが、
     // 実行中の切り替えは表示と次のラウンドの初期ロックを紛らわしくするため無効のまま)
     if ((window as any).isBattleResolving) return;
+    // 部屋コード対戦の表示中は通常戦闘の対象選択を動かさない(対戦側が受け持つ)
+    if ((window as any).isRoomBattlePresentationActive) return;
     const rect = battleCanvas.getBoundingClientRect();
     const x = ev.clientX - rect.left;
     const y = ev.clientY - rect.top;
@@ -2001,7 +2007,7 @@ function weaponKindForName(name: string): string | null {
     const byMotion = weaponKindForUltimateMotion(entry.ultimateMotion);
     if (byMotion) return byMotion;
   }
-  if (/騎士|剣|ナイト|ヒーロー|侍|ニンジャ|忍者|海賊|ガード/.test(name || '')) return 'sword';
+  if (/騎士|剣|ナイト|ヒーロー|侍|ニンジャ|忍者|海賊|ガード|太刀|鎧武者|武者/.test(name || '')) return 'sword';
   return null;
 }
 
@@ -2107,7 +2113,9 @@ function ensureModelArmNodes(m: BattleObject3DLike, opts: { name?: string; withW
       if (side > 0) {
         // 2026/12/02 追加(常時武器): 必殺技の武器を右手に常時持たせる。
         // weaponKind が無ければ武器なし(withWeapon=true のときは剣)。
-        const weaponKind = opts.weaponKind || (opts.withWeapon ? 'sword' : null);
+        // 2026/12/09 修正(夜間監査): モデル内蔵の武器(刀・葉の剣・槍など)がある場合は
+        // そちらを武器として使い、後付けの武器を重ねない。
+        const weaponKind = m.userData.weaponMesh ? null : (opts.weaponKind || (opts.withWeapon ? 'sword' : null));
         const weapon = weaponKind ? buildMiniWeaponMesh(weaponKind) : null;
         if (weapon) {
           const weaponScale = Math.max(0.65, Math.min(1.4, rawH * 0.85));
@@ -2423,9 +2431,9 @@ function placeBattleModels(): void {
     m.visible            = !f.coopRetired;
     // 2026/12/02 追加(常時武器): 必殺技の武器を常時持たせる。必殺技が無いキャラは
     // 今まで通り名前で判定する(騎士・忍者などは剣)。
-    const isKnightOrWeaponAlly = /騎士|剣|ナイト|ヒーロー|侍|ニンジャ|忍者/.test(String(f.name || ''));
+    // 2026/12/09 修正(夜間監査): 敵側と判定を統一し、敵でも味方でも同じ武器を持つようにする。
     const allyWeaponKind = weaponKindForUltimateMotion(f.typeRef?.ultimateMotion)
-      || (isKnightOrWeaponAlly ? 'sword' : null);
+      || weaponKindForName(String(f.name || ''));
     ensureModelArmNodes(m, { name: f.name, weaponKind: allyWeaponKind });
     battleScene.add(m);
     allyModels.push(m);
@@ -2494,9 +2502,9 @@ function placeBattleModels(): void {
       tagCharacterMotionIdentity(m, e);
       // 2026/12/02 追加(常時武器): 必殺技の武器を常時持たせる。必殺技が無い敵は
       // 今まで通り名前で判定する(海賊・ガードなどは剣)。
-      const isWeaponEnemy = /騎士|剣|ナイト|海賊|ガード/.test(String(e.type?.name || ''));
+      // 2026/12/09 修正(夜間監査): 味方側と判定を統一する(忍者などが敵でも剣を持つ)。
       const enemyWeaponKind = weaponKindForUltimateMotion(e.type?.ultimateMotion)
-        || (isWeaponEnemy ? 'sword' : null);
+        || weaponKindForName(String(e.type?.name || ''));
       ensureModelArmNodes(m, { name: e.type?.name, weaponKind: enemyWeaponKind });
       if (e.colorVariant && typeof window.applyColorVariantToMesh === 'function') {
         window.applyColorVariantToMesh(m, e.colorVariant.colorHex, e.colorVariant.emissiveHex, e.colorVariant.intensity);

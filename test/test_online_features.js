@@ -60,7 +60,7 @@ window.fetch = async (url, opts = {}) => {
   calls.push(`${method} ${u}`);
   const json = (status, body) => ({ status, ok: status < 300, json: async () => body, text: async () => JSON.stringify(body) });
   if (u.endsWith('/api/v1/arena/me')) return json(200, { eligible: arenaEligible, partyRegistered: false, wins: 2, losses: 1 });
-  if (u.endsWith('/api/v1/announcements')) return json(200, { announcements: [{ id: 1, title: 'テストお知らせ', body: '本文です', publishedAt: '2026-12-08T00:00:00Z', expiresAt: null }] });
+  if (u.endsWith('/api/v1/announcements')) return json(200, { announcements: [{ id: 1, title: 'テストお知らせ', body: '本文です', publishedAt: '2026-12-08T00:00:00Z', expiresAt: null, imageDataUrl: 'data:image/png;base64,iVBORw0KGgo=' }, { id: 2, title: '画像なしお知らせ', body: '本文2', publishedAt: '2026-12-08T00:00:00Z', expiresAt: null, imageDataUrl: 'data:text/html;base64,PGI+' }] });
   if (u.endsWith('/api/v1/presents')) return json(200, { presents: [
     { id: 'p1', title: 'テストプレゼント', expiresAt: '2027-01-01T00:00:00Z', claimed: claimedPresents.has('p1'), contents: { coins: 77, items: [{ id: 'potion', qty: 2 }, { id: 'mysteryItem', qty: 5 }] } },
     // 旧サーバー応答(contents無し)でも壊れないことの確認用
@@ -174,6 +174,9 @@ async function waitFor(label, fn, timeoutMs = 15000) {
   check('未読ドットが出る', !!document.querySelector('#announcements-modal .announce-card.unread .announce-unread-dot'));
   check('お知らせの見出しにオンラインを使わない',
     !document.querySelector('#announcements-modal .online-feature-title').textContent.includes('オンライン'));
+  const announceImages = document.querySelectorAll('#announcements-modal .announce-image');
+  check('お知らせの画像が表示される', announceImages.length === 1 && announceImages[0].src.startsWith('data:image/png;base64,'));
+  check('画像でないデータは画像として出さない', document.body.textContent.includes('画像なしお知らせ'));
   const read = JSON.parse(window.localStorage.getItem('kuutabi_announce_read_v1') || '[]');
   check('お知らせが既読になる', read.includes('1'));
   document.querySelector('#announcements-modal .online-feature-close-btn').click();
@@ -302,6 +305,28 @@ async function waitFor(label, fn, timeoutMs = 15000) {
   check('アリーナ画面の見出しにオンラインを使わない',
     !document.querySelector('#arena-modal .arena-title').textContent.includes('オンライン'));
   check('アリーナ戦績が表示される', document.body.textContent.includes('勝ち 2'));
+
+  // 協力ボス初回案内: 案内会話の返事を選ぶとロビーが開く(2026/12/10 追加: 会話拡大の入口確認)
+  const coopBtn = document.getElementById('btn-open-coop');
+  coopBtn.click();
+  let coopGuideChoiceSeen = false;
+  for (let i = 0; i < 40; i++) {
+    const cm = document.getElementById('coop-modal');
+    if (cm && cm.hidden === false) break;
+    if (window.dialogueChoiceOpen) {
+      coopGuideChoiceSeen = true;
+      const opt = document.querySelector('#dialogue-choice-options button[data-idx="0"]');
+      if (opt) opt.click();
+    } else if (typeof window.advanceDialogue === 'function') {
+      window.advanceDialogue();
+    }
+    await sleep(80);
+  }
+  check('協力初回案内: 案内会話の返事(選択肢)が出る', coopGuideChoiceSeen);
+  check('協力初回案内: 返事を選ぶと協力ロビーが開く',
+    !!document.getElementById('coop-modal') && document.getElementById('coop-modal').hidden === false);
+  check('協力初回案内: 既読フラグが立って次回は案内を流さない',
+    !!(window.storyFlags && window.storyFlags.coopFirstGuideChoice));
 
   // ランキング: 順位リストと自分の順位表示
   [...document.querySelectorAll('#arena-modal button')].find(b => b.textContent === 'ランキングを見る').click();

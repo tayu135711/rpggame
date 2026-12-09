@@ -264,12 +264,16 @@ function wait(ms: number): Promise<void> {
 /** 現在ターゲット中の敵が「つかまえられない」相手(精霊の幻など)かどうか (2026/07/28 追加) */
 function isCurrentEnemyUncatchable(): boolean {
   const e = (typeof window.currentEnemy === 'function') ? window.currentEnemy() : null;
-  const stage1Boss = currentStageNo === 1 && !!e?.isBoss;
+  // 2026/12/09 修正: ステージ1のボスは初回クリア前だけ捕獲不可(初回は倒して物語を進める)。
+  // クリア後の再戦では弁当につめられる。図鑑の分母に入っている種のため、
+  // 常時不可のままだと全図鑑達成ができなかった。
+  const stage1BossFirstClear = currentStageNo === 1 && !!e?.isBoss
+    && !(typeof isStageCleared === 'function' && isStageCleared(1));
   // 2026/12/04 追加(eb): 光で復活した敵は、分身・召喚と同じくつかまえられない。
   // 2026/12/08 修正(夜間監査): トレーナー戦・アリーナ戦の敵も捕獲不可にする。
   // トレーナーの「少し先のステージの敵」を捕まえて進行を崩せてしまううえ、
   // 最後の1体を捕獲で制すると勝利フラグ・賞金・アリーナ結果が付かなかった。
-  return !!(e && e.type && (e.type.uncatchable || stage1Boss || (e as any).revivedByLight
+  return !!(e && e.type && (e.type.uncatchable || stage1BossFirstClear || (e as any).revivedByLight
     || (e as any).isTrainerBattle || (e as any).isArenaBattle));
 }
 
@@ -517,7 +521,7 @@ function arenaTimeoutGuard(): void {
 function battleFleeBlocked(): boolean {
   if (!battleState || !Array.isArray(battleState.enemies)) return false;
   return battleState.enemies.some((en: any) => en && en.hp > 0 && !en.fleeableEvent
-    && (en.isBoss || en.isCoopBattle || en.isGuardBoss || en.isTrainerFighter || en.isTrainerBattle || en.isArenaBattle || en.chaseEvent || en.chargeEvent));
+    && (en.isBoss || en.isCoopBattle || en.isGuardBoss || en.isTrainerFighter || en.isTrainerBattle || en.isArenaBattle || en.chaseEvent || en.chargeEvent || en.isBossRush));
 }
 (window as any).battleFleeBlocked = battleFleeBlocked;
 
@@ -536,13 +540,16 @@ function setActionButtons(enabled: boolean): void {
   // 2026/12/08 追加(アリーナ作り直しC): アリーナではアイテム・捕獲・にげる・
   // 栄養コンボ(特殊必殺技)を使えない。通常の総攻撃は使える。
   const arenaBattle = isArenaBattle();
+  // 2026/12/09 追加(ボスラッシュ20連戦): 20連戦では捕獲できない(にげるは battleFleeBlocked 側)
+  const bossRushBattle = !!(battleState && Array.isArray(battleState.enemies)
+    && battleState.enemies.some((en: any) => en && en.isBossRush));
   if (btnNormalAtk) btnNormalAtk.disabled  = !enabled;
   if (btnAllOut) btnAllOut.disabled = !enabled || coopBattle;
   if (btnSkill) btnSkill.disabled      = !enabled;
   // つかまえるは全体の有効/無効に加えて、残り回数が尽きているか、幻の敵なら常にグレーアウト(2026/07/28 追加)
   if (btnCapture) {
     const captureUses = (typeof captureUsesLeft === 'number') ? captureUsesLeft : 0;
-    btnCapture.disabled = !enabled || coopBattle || arenaBattle || captureUses <= 0 || isCurrentEnemyUncatchable();
+    btnCapture.disabled = !enabled || coopBattle || arenaBattle || bossRushBattle || captureUses <= 0 || isCurrentEnemyUncatchable();
   }
   if (btnDefend) btnDefend.disabled     = !enabled;
   if (btnRun) {
@@ -860,7 +867,7 @@ function updateCommandUI(): void {
       // 精霊の分身などは幻なので、そもそも「つかまえる」を選べないことを明示する(2026/07/28 追加)
       if (captureTextEl) captureTextEl.textContent = '弁当につめられない';
       btnCapture.title = (currentStageNo === 1 && (typeof window.currentEnemy === 'function') && window.currentEnemy()?.isBoss)
-        ? 'ステージ1のボスは いまは 弁当につめられない'
+        ? 'ステージ1のボスは クリア後の再戦で 弁当につめられるよ'
         : 'まぼろしの相手は 弁当につめられない';
       btnCapture.classList.add('mp-short');
       // 2026/12/06 追加: 「弁当につめられない」は長いので、狭い画面では折り返して全部見せる
@@ -1224,17 +1231,16 @@ function updateAllyHpList(): void {
       </div>`;
   }).join('');
 
-  // 2026/10/07 追加: 行動中キャラカードのタップで「とくぎ / こうげき」を直感発動
+  // 2026/12/09 修正(ユーザー実機指摘): 行動中キャラカードのタップは
+  // とくぎパネルを開く入口だけにし、攻撃は実行しない。
+  // 従来はとくぎが使えないときに「こうげき」を自動実行していた。
+  // 攻撃は「こうげき」ボタン(とくぎはパネルの「つかう」)でのみ実行する。
   el.querySelectorAll('.ally-card').forEach((cardEl, i) => {
     cardEl.addEventListener('click', () => {
       const f = fighters[i];
       if (!f || f.hp <= 0) return;
-      if (activeFighter === f) {
-        if (btnSkill && !btnSkill.disabled) {
-          btnSkill.click();
-        } else if (btnNormalAtk && !btnNormalAtk.disabled) {
-          btnNormalAtk.click();
-        }
+      if (activeFighter === f && btnSkill && !btnSkill.disabled) {
+        btnSkill.click();
       }
     });
   });
@@ -1859,7 +1865,7 @@ function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = fals
     gameOverReturnTimeout = null;
   }
   hideGameOverOverlay();
-  if (!(enemy as any).isArenaBattle && !(enemy as any).arenaParty) reportStageTelemetry('attempt');
+  if (!(enemy as any).isArenaBattle && !(enemy as any).arenaParty && !(enemy as any).isBossRush) reportStageTelemetry('attempt');
   // 前の戦闘に属するタイマー・演出を切り替え、古いコールバックの残留を防ぐ。
   (window as any).beginGameRuntimeScope?.('battle');
   // 2026/12/03 追加(編成ボーナス): この戦闘に適用する編成ボーナスを、今の編成から確定させる。
@@ -1951,6 +1957,8 @@ function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = fals
   // 2026/12/04 追加(eb): faintedEnemies = 光復活の対象プール。たおれたザコをここへ控えておく
   // (battleState.enemies からは従来どおり即座に外れる。戦闘が終われば battleState ごと破棄される)。
   battleState = { enemies: group, targetIdx: 0, isLockedOn: false, forkUsesRemaining: 2, faintedEnemies: [] }; // 2026/08/06: 初期状態はロックオンなし
+  // 2026/12/09 追加(ボスラッシュ20連戦): 「○戦目 / 20」表示を戦闘開始で出す
+  if (typeof (window as any).updateBossRushIndicator === 'function') (window as any).updateBossRushIndicator();
   window.battleState = battleState; // 2026/09/01 追加: window.battleStateが読み込み時のnullで
   // 2026/12/04 追加(海賊ステージ作り替え): 難破船101の周回ランク用に、戦闘開始時の
   // パーティHPを控える(対象外の戦闘では何もしない。maze-stage14-16.ts 側で判定)。
@@ -2489,6 +2497,8 @@ function endBattle(): void {
   if (typeof window.clearBattleModels === 'function') window.clearBattleModels();
   battleState = null;
   window.battleState = null; // 2026/09/01 追加
+  // 2026/12/09 追加(ボスラッシュ20連戦): 「○戦目 / 20」表示を戦闘終了で隠す
+  if (typeof (window as any).updateBossRushIndicator === 'function') (window as any).updateBossRushIndicator();
   // 2026/12/03 追加(da): 挑戦で退避していたパーティを、振り分けの前に戻す。
   if (typeof endMukimukiChallengeParty === 'function') endMukimukiChallengeParty();
   // 栄養総攻撃の属性は戦闘終了では消さない。食べた効果はステージ中続く。
@@ -3067,11 +3077,11 @@ async function resolveRound(): Promise<void> {
   const nonDefendActions = pendingActions.filter(a => !a.isDefend);
   defendActions.forEach(a => { if (a.fighter) a.fighter.defending = true; });
 
-  // ★5足装備の特殊能力: 行動順決定時に15%の確率で先制(そのターン最速)
+  // ★5足装備の特殊能力: 行動順決定時に25%の確率で先制 (2026/12/09 星5は最強格で15%→25%)(そのターン最速)
   // speed を 9999 に上書きするだけで sort 後に自動的に先頭に来る
   nonDefendActions.forEach(a => {
     if (a.fighter && a.fighter.equips && a.fighter.equips['足']
-        && a.fighter.equips['足'].rarity === 5 && Math.random() < 0.15) {
+        && a.fighter.equips['足'].rarity === 5 && Math.random() < 0.25) {
       a.speed = 9999;
       log(`<span style="color:var(--gold);">✦ ${escapeHtml(a.fighter.name)}の 足装備が光った！ 先制こうどう！</span>`);
     }
@@ -3183,7 +3193,7 @@ function buildEnemyActions(): { speed: number; run: () => Promise<void>; fighter
 
 /** 2026/12/08 追加(ボス複数回攻撃): 追撃(通常攻撃のみ・威力倍率つき)。 */
 async function performBossFollowUp(e: BattleEnemy, mult: number): Promise<void> {
-  if (!battleState || e.hp <= 0 || e.alive === false) return;
+  if (!battleState || e.hp <= 0 || (e as { alive?: boolean }).alive === false) return;
   if ((e as any).bossTurnBlocked) return;
   (e as any).bossFollowUpMult = mult;
   try {
@@ -3281,9 +3291,19 @@ function maybeChargeBossUltimate(e: BattleEnemy): void {
  */
 function applyArenaSkillStatusToFighter(skill: any, target: Fighter, hitRoll: boolean): void {
   if (!skill || !target || target.hp <= 0 || !hitRoll) return;
+  // 2026/12/09 追加(星5は最強格): 状態異常無効の星5装備は こんらん・にらみ・どくを
+  // はね返す (おこりは攻撃力が上がる側なので対象外)
+  const statusGuarded = typeof window.getEquipStatusGuardItem === 'function' && !!window.getEquipStatusGuardItem(target);
+  let guardLogged = false;
+  const noteGuard = () => {
+    if (!guardLogged && typeof window.equipStatusGuardLog === 'function') { window.equipStatusGuardLog(target); guardLogged = true; }
+  };
   if ((skill.confuseChance || 0) > 0 && Math.random() < skill.confuseChance) {
-    target.confuseTurns = skill.confuseTurns || 2;
-    log(`<span style="color:var(--purple);">${escapeHtml(target.name)}は こんらんした！</span>`);
+    if (statusGuarded) noteGuard();
+    else {
+      target.confuseTurns = skill.confuseTurns || 2;
+      log(`<span style="color:var(--purple);">${escapeHtml(target.name)}は こんらんした！</span>`);
+    }
   }
   if ((skill.angerChance || 0) > 0 && Math.random() < skill.angerChance) {
     target.angerTurns = skill.angerTurns || 2;
@@ -3291,10 +3311,14 @@ function applyArenaSkillStatusToFighter(skill: any, target: Fighter, hitRoll: bo
     log(`<span style="color:var(--red);">${escapeHtml(target.name)}は おこった！ こうげき力が 上がった！</span>`);
   }
   if ((skill.glareChance || 0) > 0 && Math.random() < skill.glareChance) {
-    target.bound = true;
-    log(`<span style="color:var(--dark);">${escapeHtml(target.name)}は にらまれて うごけなくなった！</span>`);
+    if (statusGuarded) noteGuard();
+    else {
+      target.bound = true;
+      log(`<span style="color:var(--dark);">${escapeHtml(target.name)}は にらまれて うごけなくなった！</span>`);
+    }
   }
   if ((skill.poisonChance || 0) > 0 && Math.random() < skill.poisonChance) {
+    if (statusGuarded) { noteGuard(); return; }
     target.dotTurns = skill.poisonTurns || 3;
     target.dotPctPerTurn = skill.poisonPct || 0.06;
     target.dotLabel = 'どく';
@@ -3311,7 +3335,7 @@ function applyArenaSkillStatusToFighter(skill: any, target: Fighter, hitRoll: bo
  * アリーナ敵だけがここへ分岐する(状態異常で動けない判定は分岐前に済んでいる)。
  */
 async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promise<void> {
-  if (!battleState || e.hp <= 0 || e.alive === false) return;
+  if (!battleState || e.hp <= 0 || (e as { alive?: boolean }).alive === false) return;
   const skill: any = (e as any).arenaSkill || null;
   const enemyElement: ElementKey = (e.type && e.type.element) || 'nature';
   const skillElement: string = (skill && skill.effectElement) || enemyElement;
@@ -3400,7 +3424,7 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
       const medalMult = getSignatureTauntDamageMult(target);
       if (medalMult < 1) dmg = Math.max(1, Math.round(dmg * medalMult));
     }
-    if (target.equips && target.equips['服'] && target.equips['服'].rarity === 5 && Math.random() < 0.15) {
+    if (target.equips && target.equips['服'] && target.equips['服'].rarity === 5 && Math.random() < 0.25) {
       dmg = Math.max(1, Math.round(dmg * 0.5));
       clothesGuard = true;
     }
@@ -3423,6 +3447,9 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
     if (target.hp <= 0) {
       log(`${escapeHtml(target.name)} は たおれた！`);
       if (typeof window.triggerFaintEffect === 'function') window.triggerFaintEffect(targetModel);
+    } else if (typeof window.maybeEquipCounterAttack === 'function') {
+      // 2026/12/09 追加(星5は最強格): 反撃
+      window.maybeEquipCounterAttack(target, e);
     }
   };
   const strikeMotion = async (motionUsed: string, targetModel: any, element: string): Promise<void> => {
@@ -3608,8 +3635,11 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
         if (mitigated.defended) log(`<span style="color:var(--defend);">${escapeHtml(target.name)} は ぼうぎょして ダメージを おさえた！</span>`);
         if (mitigated.clothesGuard) log(`<span style="color:var(--gold);">✦ ${escapeHtml(target.name)}の 服が光った！ ダメージを おさえた！</span>`);
         applyDamageToFighter(target, mitigated.dmg, crit, skillElement);
+        // 2026/12/09 追加(星5は最強格): 反撃で倒れた相手の技はここで止める
+        if (e.hp <= 0) break;
       }
     }
+    if (e.hp <= 0) break;
     if (target.hp > 0) {
       const needsHitRoll = !!(skill.bindTarget || skill.atkDebuffMult || skill.confuseChance || skill.angerChance || skill.glareChance || skill.poisonChance);
       const hitRoll = needsHitRoll
@@ -3618,14 +3648,25 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
       if (!hitRoll) {
         log(`${escapeHtml(target.name)} には きかなかった！`);
       } else {
+        // 2026/12/09 追加(星5は最強格): 状態異常無効の星5装備は足止め・攻撃力ダウンもはね返す
+        const statusGuarded = typeof window.getEquipStatusGuardItem === 'function' && !!window.getEquipStatusGuardItem(target);
+        let guardLogged = false;
         if (skill.bindTarget) {
-          target.bound = true;
-          log(`${escapeHtml(target.name)} は からみつかれて うごけなくなった！`);
+          if (statusGuarded) {
+            if (typeof window.equipStatusGuardLog === 'function') { window.equipStatusGuardLog(target); guardLogged = true; }
+          } else {
+            target.bound = true;
+            log(`${escapeHtml(target.name)} は からみつかれて うごけなくなった！`);
+          }
         }
         if (skill.atkDebuffMult) {
-          target.atkDebuffMult = skill.atkDebuffMult;
-          target.atkDebuffTurns = skill.debuffTurns || 2;
-          log(`${escapeHtml(target.name)} の こうげきりょくが さがった！`);
+          if (statusGuarded) {
+            if (!guardLogged && typeof window.equipStatusGuardLog === 'function') window.equipStatusGuardLog(target);
+          } else {
+            target.atkDebuffMult = skill.atkDebuffMult;
+            target.atkDebuffTurns = skill.debuffTurns || 2;
+            log(`${escapeHtml(target.name)} の こうげきりょくが さがった！`);
+          }
         }
         applyArenaSkillStatusToFighter(skill, target, hitRoll);
         const targetModel = findModelFor(target);
@@ -3636,7 +3677,7 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
   }
   if (anyEffective) log('<span style="color:var(--red);">こうかは ばつぐんだ！</span>');
   else if (anyWeak) log('<span style="color:var(--gold);">こうかは いまひとつ のようだ…</span>');
-  if (skill.cleanseSelf) {
+  if (e.hp > 0 && skill.cleanseSelf) {
     e.atkDebuffTurns = 0; e.atkDebuffMult = 1; e.bound = false;
     log(`${escapeHtml(e.type.name)} は ちからを とりもどした！`);
   }
@@ -3646,7 +3687,7 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
 window.performArenaEnemyAction = performArenaEnemyAction;
 
 async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
-  if (!battleState || e.hp <= 0 || e.alive === false) return;
+  if (!battleState || e.hp <= 0 || (e as { alive?: boolean }).alive === false) return;
 
   // 2026/12/08 追加(ボス複数回攻撃): 追撃モードでは通常攻撃だけを行い、
   // クールダウン減算・ため抽選は1回目の行動だけで行う。
@@ -4088,7 +4129,7 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
 
   let clothesGuard = false;
   if (target.equips && target.equips['服'] && target.equips['服'].rarity === 5
-      && Math.random() < 0.15) {
+      && Math.random() < 0.25) {
     const before = dmg;
     dmg = Math.max(1, Math.round(dmg * 0.5));
     clothesGuard = true;
@@ -4151,12 +4192,19 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
     }
   }
 
+  // 2026/12/09 追加(星5は最強格): 状態異常無効+反撃の星5装備 (反撃はデバフ判定の前)
+  if (typeof window.maybeEquipCounterAttack === 'function') window.maybeEquipCounterAttack(target, e);
+  // 反撃で倒れた敵のデバフ・自己回復・ため抽選は行わない
+  if (!battleState || e.hp <= 0 || (e as { alive?: boolean }).alive === false) return;
+  const statusGuarded = typeof window.getEquipStatusGuardItem === 'function' && !!window.getEquipStatusGuardItem(target);
   // 2026/12/02 追加(タスクC): 敵のデバフ技も命中率(hitRate)で外れることがある。足止めと攻撃力ダウンは同じ1回の判定。
   const enemyDebuffHit = (skill && (skill.bindTarget || skill.atkDebuffMult))
     ? ((typeof window.rollDebuffHit === 'function') ? window.rollDebuffHit(skill) : true)
     : true;
   if (skill && skill.bindTarget && target.hp > 0) {
-    if (enemyDebuffHit) {
+    if (enemyDebuffHit && statusGuarded) {
+      if (typeof window.equipStatusGuardLog === 'function') window.equipStatusGuardLog(target);
+    } else if (enemyDebuffHit) {
       target.bound = true;
       log(`${escapeHtml(target.name)} は からみつかれて うごけなくなった！`);
     } else {
@@ -4164,7 +4212,9 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
     }
   }
   if (skill && skill.atkDebuffMult && target.hp > 0) {
-    if (enemyDebuffHit) {
+    if (enemyDebuffHit && statusGuarded) {
+      if (!skill.bindTarget && typeof window.equipStatusGuardLog === 'function') window.equipStatusGuardLog(target);
+    } else if (enemyDebuffHit) {
       target.atkDebuffMult = skill.atkDebuffMult;
       target.atkDebuffTurns = skill.debuffTurns;
       log(`${escapeHtml(target.name)} の こうげきりょくが さがった！`);
@@ -4567,6 +4617,8 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
     window.spawnWeaponSweepFX(bossElement2, sweepTargets, weaponSweepMs, weaponStyle);
   }
   for (const target of targets) {
+    // 2026/12/09 追加(星5は最強格): 反撃で倒れたボスの必殺技は残りの味方へ当たらない
+    if (!battleState || e.hp <= 0 || (e as { alive?: boolean }).alive === false) break;
     if (target.hp <= 0) continue;
     const targetModel = findModelFor(target);
 
@@ -4639,7 +4691,7 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
     let clothesGuard = false;
     // 2026/12/08 修正(夜間監査): trueDamage は★5服のガードも貫通する(ぼうぎょ等と統一)
     if (e.type.ultimateEffect !== 'trueDamage' && target.equips && target.equips['服'] && target.equips['服'].rarity === 5
-        && Math.random() < 0.15) {
+        && Math.random() < 0.25) {
       const before = dmg;
       dmg = Math.max(1, Math.round(dmg * 0.5));
       clothesGuard = true;
@@ -4666,10 +4718,20 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
     if (target.hp <= 0) {
       log(`${escapeHtml(target.name)} は たおれた！`);
       if (typeof window.triggerFaintEffect === 'function') window.triggerFaintEffect(targetModel);
+    } else if (typeof window.maybeEquipCounterAttack === 'function') {
+      // 2026/12/09 追加(星5は最強格): 反撃
+      window.maybeEquipCounterAttack(target, e);
     }
     // 2026/12/02 追加(ブレス・武器の薙ぎ払い): ブレスと武器の必殺技は1人ずつ間をあけて当てる
     // (薙ぎ払いの先端と合わせる)。それ以外は今まで通り 70ms。
     await wait(isBreathUlt ? breathSweepMs : isWeaponUlt ? weaponSweepMs : 70);
+  }
+
+  // 2026/12/09 追加(星5は最強格): 反撃で倒れたボスの追加効果・自己回復は行わない
+  if (!battleState || e.hp <= 0 || (e as { alive?: boolean }).alive === false) {
+    battleActionVariant = 'default';
+    battleCameraActionLocked = false;
+    return;
   }
 
   const survivors = targets.filter(t => t.hp > 0);
@@ -4742,7 +4804,7 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
         let followClothesGuard = false;
         let followMitigatedByClothes = 0;
         if (target.equips && target.equips['服'] && target.equips['服'].rarity === 5
-            && Math.random() < 0.15) {
+            && Math.random() < 0.25) {
           const before = followDmg;
           followDmg = Math.max(1, Math.round(followDmg * 0.5));
           followClothesGuard = true;
@@ -4829,7 +4891,14 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
   // 別枠で、対応するボスだけが確率で付与する。生存している味方が対象。
   const confuseChance = (e.type.ultimateConfuseChance as number) || 0;
   if (confuseChance > 0 && survivors.length > 0) {
-    const confused = survivors.filter(() => Math.random() < confuseChance);
+    // 2026/12/09 追加(星5は最強格): 状態異常無効の星5装備は必殺技のこんらんもはね返す
+    const confused = survivors.filter(t => {
+      if (typeof window.getEquipStatusGuardItem === 'function' && window.getEquipStatusGuardItem(t)) {
+        if (typeof window.equipStatusGuardLog === 'function') window.equipStatusGuardLog(t);
+        return false;
+      }
+      return Math.random() < confuseChance;
+    });
     confused.forEach(t => { t.confuseTurns = (e.type.ultimateConfuseTurns as number) || 2; });
     if (confused.length > 0) log(`<span style="color:var(--purple);">${confused.map(t => t.name).join('、')}は こんらんした！</span>`);
   }
@@ -4856,6 +4925,8 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
 /** ラウンド終了後の共通後処理 (勝敗判定・デバフのターン経過・次ラウンドへ) */
 function finishRoundBookkeeping(): void {
   if (!battleState) return;
+  // 2026/12/09 追加(星5は最強格): 復活効果 (再生のマント) は全滅判定の前に適用する
+  if (typeof window.applyEquipReviveOnce === 'function') window.applyEquipReviveOnce();
   const stillAlive = (typeof window.getPlayerFighters === 'function')
     ? window.getPlayerFighters().some((f: Fighter) => f.hp > 0) : true;
   if (!stillAlive) {
@@ -4867,7 +4938,11 @@ function finishRoundBookkeeping(): void {
         return;
       }
     } catch (err) { /* アリーナ処理の失敗で通常の全滅処理を止めない */ }
-    reportStageTelemetry('wipe');
+    // 2026/12/09 追加(ボスラッシュ20連戦): 連戦の全滅は出身ステージの計測に混ぜない
+    {
+      const foesWipe: any[] = (battleState && Array.isArray((battleState as any).enemies)) ? (battleState as any).enemies : [];
+      if (!foesWipe.some((en: any) => en && en.isBossRush)) reportStageTelemetry('wipe');
+    }
     // 2026/10/07 修正: GAME OVER シネマティック演出
     const gameOverEl = document.getElementById('game-over-overlay');
     if (gameOverEl) {
@@ -4899,6 +4974,8 @@ function finishRoundBookkeeping(): void {
       if (typeof window !== 'undefined' && typeof window.skillLogSetOutcome === 'function') window.skillLogSetOutcome('lose');
       // 2026/12/06 追加: 海上戦闘中の全滅は、島へ戻る前に航行を畳む (対象外では何もしない)
       if (typeof window !== 'undefined' && typeof (window as any).onSeaBattleWipe === 'function') (window as any).onSeaBattleWipe();
+      // 2026/12/09 追加(ボスラッシュ20連戦): 全滅したら挑戦を終えて記録を残す (対象外では何もしない)
+      if (typeof window !== 'undefined' && typeof (window as any).onBossRushWipe === 'function') (window as any).onBossRushWipe();
 
       endBattle();
       hideGameOverOverlay(false); // 島へ戻る演出なので、ゆっくりフェードアウトさせる
@@ -5347,15 +5424,34 @@ if (btnBattleSpeed) {
   });
 }
 
-// 2026/10/07 追加: 戦闘画面(3Dキャンバス)タップで手動の「こうげき」を直感発動
+// 2026/12/09 修正(ユーザー実機指摘): 戦闘画面の背景・敵モデルのクリックは
+// 対象の選択(ロック)だけに留め、攻撃は実行しない。従来はここで「こうげき」
+// ボタンを自動クリックしていたため、背景を押しただけで通常攻撃が出ていた。
+// 攻撃は「こうげき」ボタン(とくぎはパネルの「つかう」)でのみ実行する。
+// キャンバス自体へのクリックは battle-scene.ts のキャンバス側ハンドラが
+// ロックするので、ここではキャンバス以外の演出レイヤー等に当たった
+// クリックでも敵モデル付近ならロックできるよう、同じ判定で拾う。
 const battleStageWrapEl = document.getElementById('battle-stage-wrap');
 if (battleStageWrapEl) {
   battleStageWrapEl.addEventListener('click', (e) => {
-    // ボタンやモーダル類のクリックでなければ通常攻撃を発動
     const target = e.target as HTMLElement;
     if (target && target.closest && target.closest('button, .btn, .enemy-target-chip, .ally-card, #item-panel, #skill-panel, #battle-nutrition-feedback')) return;
-    if (btnNormalAtk && !btnNormalAtk.disabled && activeFighter) {
-      btnNormalAtk.click();
+    // キャンバスへのクリックはキャンバス側のハンドラでロック済み(二重処理を避ける)
+    if (target && target.id === 'battle-canvas') return;
+    // 部屋コード対戦の表示中は対戦側(online-room.ts)が対象選択を受け持つ
+    if ((window as any).isRoomBattlePresentationActive) return;
+    // 総攻撃の進行中・ラウンド実行中はターゲット変更を無効化する(キャンバス側と同じ扱い)
+    if ((window as any).isAllOutAttackInProgress) return;
+    if ((window as any).isBattleResolving) return;
+    const canvas = document.getElementById('battle-canvas');
+    if (!canvas || typeof (window as any).pickEnemyAtCanvas !== 'function') return;
+    const rect = canvas.getBoundingClientRect();
+    const idx = (window as any).pickEnemyAtCanvas(e.clientX - rect.left, e.clientY - rect.top);
+    if (idx !== null && battleState && battleState.enemies[idx] && battleState.enemies[idx].hp > 0) {
+      battleState.targetIdx = idx;
+      battleState.isLockedOn = true;
+      updateHpBar();
+      if (typeof window.SFX !== 'undefined') window.SFX.menu();
     }
   });
 }

@@ -575,8 +575,30 @@ async function waitFor(label, fn, timeoutMs = 15000) {
   window.saveGame = () => true;
   const rosterCount = () => window.eval('party.length + (typeof box !== "undefined" ? box.length : 0)');
   const partyBefore = rosterCount();
-  // 全面を炎の色で塗った絵として解析させる(色判定は炎・塗り量は最大になる)
   const origGetContext = window.HTMLCanvasElement.prototype.getContext;
+  // 白紙のまま完成させようとしても仲間は生まれず、AIも呼ばれず、描画画面に留まる
+  window.HTMLCanvasElement.prototype.getContext = function () {
+    const base = origGetContext.call(this);
+    return Object.assign(base, {
+      getImageData: (x, y, w, h) => ({ data: new Uint8ClampedArray(w * h * 4), width: w, height: h }),
+    });
+  };
+  const describeCallsBefore = calls.filter(c => c.includes('/drawn-ally/describe')).length;
+  window.startCharacterDrawEvent(() => {});
+  const blankCanvas = document.getElementById('ally-draw-canvas');
+  blankCanvas.width = 300;
+  blankCanvas.height = 200;
+  window.eval('allyDrawState.drawnLength = 0; allyDrawState.strokeCount = 0;');
+  document.getElementById('btn-ally-draw-done').click();
+  // 白紙ガードは同期的に効くため、他のトーストに上書きされる前に確認する
+  const blankToastText = document.getElementById('toast').textContent;
+  await new Promise(r => setTimeout(r, 300));
+  check('白紙では「なにか書こう！」が出る', blankToastText.includes('なにか書こう'), blankToastText);
+  check('白紙では仲間が生まれない', rosterCount() === partyBefore);
+  check('白紙ではAI(describe)が呼ばれない',
+    calls.filter(c => c.includes('/drawn-ally/describe')).length === describeCallsBefore);
+  check('白紙では描画画面に留まる', document.getElementById('ally-draw-modal').classList.contains('show'));
+  // 全面を炎の色で塗った絵として解析させる(色判定は炎・塗り量は最大になる)
   window.HTMLCanvasElement.prototype.getContext = function () {
     const base = origGetContext.call(this);
     return Object.assign(base, {
@@ -604,11 +626,11 @@ async function waitFor(label, fn, timeoutMs = 15000) {
   check('技の説明は型の説明(AI説明は不採用)', !!aiFighter
     && !aiFighter.typeRef.skillProfile.desc.includes('採用されない'));
   check('性格が保存される', !!aiFighter && aiFighter.drawnPersonality === 'げんきもの');
-  // 全面塗り(coverage=1)で予算を出し、attack寄せ(攻撃×1.12・HP×0.94)後の期待値と比べる
+  // 全面塗り(coverage=1)で予算を出し、attack寄せ(攻撃×1.12・HP÷1.12)後の期待値と比べる
   const expected = JSON.parse(window.eval('JSON.stringify((() => {'
     + ' const mid = interpolateAllyDrawBaseHp(getHighestClearedStageNo());'
     + ' const eff = Math.round(mid * 1.15); const b = calcRecruitStats(eff, false);'
-    + ' return { atk: Math.round(b.atk * 1.12), maxHp: Math.round(b.maxHp * 0.94) }; })())'));
+    + ' return { atk: Math.round(b.atk * 1.12), maxHp: Math.round(b.maxHp / 1.12) }; })())'));
   check('attack寄せで能力が配分される', !!aiFighter && aiFighter.atk === expected.atk && aiFighter.maxHp === expected.maxHp,
     aiFighter ? `atk=${aiFighter.atk}/${expected.atk} maxHp=${aiFighter.maxHp}/${expected.maxHp}` : 'no fighter');
   check('説明APIが呼ばれデザインAPIは呼ばれない',

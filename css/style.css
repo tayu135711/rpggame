@@ -19,6 +19,7 @@
   --gold-soft: #c9a86a;
   --green: rgb(74,124,63);
   --plum: rgb(107,58,92);
+  --rod-legendary-gold: #f2c230;
   --notch: 14px;
   /* 2026/09/10 追加: バトルログ/状態バッジで「ぼうぎょ上昇」「すばやさ上昇」の色分けに
      使われていたが定義自体が無く、フォールバック無しの var(--blue)/var(--purple) が
@@ -7234,6 +7235,23 @@ body.gold-chest-presenting #mobile-action {
 #fish-catch-box.fish-rare {
   border-color: var(--c-amber-300b);
   box-shadow: 0 0 0 3px var(--c-amber-300b), 0 0 18px 4px rgba(242, 194, 48, 0.7);
+}
+/* 2026/12/09 追加: でんせつのつりざおのカットインは虹色の光で縁取る */
+#fish-catch-box.fish-legendary-rod {
+  border-color: transparent;
+  box-shadow:
+    0 0 0 3px var(--rod-legendary-gold),
+    0 0 22px 6px rgba(242, 194, 48, 0.75),
+    0 0 42px 14px rgba(120, 200, 255, 0.45),
+    0 0 62px 22px rgba(255, 130, 200, 0.35);
+  animation: fish-legendary-glow 1.1s ease-in-out infinite alternate;
+}
+@keyframes fish-legendary-glow {
+  from { filter: brightness(1); }
+  to   { filter: brightness(1.12); }
+}
+@media (prefers-reduced-motion: reduce) {
+  #fish-catch-box.fish-legendary-rod { animation: none; }
 }
 #fish-catch-name {
   font-size: 20px;

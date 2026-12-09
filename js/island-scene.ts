@@ -1241,6 +1241,7 @@ function buildIslandTutorialWaypoints() {
   // 二重になるため、実習ツアーからは外す。今すぐ使える場所だけを案内する。
   return [
     {
+      id: 'fishing', // 2026/12/09 追加: ステップ完了時にタケオがつりざおをプレゼントする
       pos: (typeof FISHING_POS !== 'undefined') ? FISHING_POS : { x: -11, z: 10 },
       radius: 2.3,
       hint: '実習：つり場へ 行ってみよう',
@@ -1314,6 +1315,29 @@ function updateIslandTutorialPractice() {
       islandTutorialStepIndex = -1;
       portPromptAnswered = false;
       if (islandGuideHintEl) islandGuideHintEl.textContent = `船の前で ${interactKeyLabel()} を押してみよう`;
+    } else if (wp.id === 'fishing'
+        && typeof storyFlags !== 'undefined' && !storyFlags.takeoRodGifted
+        && typeof window.grantTakeoRodGift === 'function') {
+      // 2026/12/09 追加(ユーザー決定): つり場の説明が終わったら、タケオが最初の
+      // つりざおをプレゼントする。すでに竿を持っている場合は会話なしで受け取り済みにする。
+      const advanceAfterGift = () => {
+        islandTutorialAwaitingDialogue = false;
+        islandTutorialStepIndex += 1;
+        refreshIslandTutorialGuide();
+      };
+      const rodTierNow = (typeof fishingRodTier === 'number') ? fishingRodTier : 0;
+      const giftLines = (typeof window.getTakeoRodGiftLines === 'function') ? window.getTakeoRodGiftLines() : null;
+      if (rodTierNow <= 0 && typeof showDialogue === 'function' && giftLines && giftLines.length > 0) {
+        islandTutorialAwaitingDialogue = true; // プレゼント会話の間、到着判定を止める
+        showDialogue(giftLines, () => {
+          window.grantTakeoRodGift();
+          advanceAfterGift();
+        });
+      } else {
+        window.grantTakeoRodGift();
+        advanceAfterGift();
+      }
+      return;
     } else {
       islandTutorialStepIndex += 1;
     }

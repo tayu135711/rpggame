@@ -96,7 +96,8 @@ check('とくぎは選択時に控えて渡す',
 check('魔法のフォークは選択時に控えて渡す',
   /queueAction\(fighter, \(\) => executeMagicForkAttack\(fighter, lockedTarget\)/.test(cmdSrc));
 check('保険の再挑戦は同じ相手へ投げ直す', cmdSrc.includes('await executeCapture(true, e);'));
-check('単体デバフの対象も控えで決める', cmdSrc.includes('const enemy = (typeof resolveCommandTarget'));
+check('単体デバフの対象も控えで決める',
+  cmdSrc.includes('const debuffEnemy = (typeof resolveCommandTarget') && cmdSrc.includes('const enemy = debuffEnemy;'));
 
 // ---------- 総攻撃のロック復元 ----------
 const allOut = extractFunction(cmdSrc, 'async function executeAllOutAttack(') || '';
@@ -105,8 +106,8 @@ check('総攻撃は開始時点のロックを控える',
 check('総攻撃は終了時にロックを戻す(restorePlayerLock)', allOut.includes('const restorePlayerLock'));
 const restoreCalls = (allOut.match(/restorePlayerLock\(\);/g) || []).length;
 check('ロック復元は連携攻撃の後と通常総攻撃の後の両方で呼ばれる', restoreCalls >= 2, `呼び出し=${restoreCalls}回`);
-check('ロック対象が倒れていたら次の生存敵へ移してロックを外す',
-  /const nextAlive = battleState\.enemies\.find\(\(en: BattleEnemy\) => en\.hp > 0\);\s*\n\s*if \(nextAlive\) battleState\.targetIdx = battleState\.enemies\.indexOf\(nextAlive\);\s*\n\s*battleState\.isLockedOn = false;/.test(allOut));
+check('ロック対象が倒れていたら次の生存敵へ移してロック状態を保つ(2026/12/10 表示と固定の一致)',
+  /const nextAlive = battleState\.enemies\.find\(\(en: BattleEnemy\) => en\.hp > 0\);\s*\n\s*if \(nextAlive\) \{\s*\n\s*battleState\.targetIdx = battleState\.enemies\.indexOf\(nextAlive\);[\s\S]{0,200}?battleState\.isLockedOn = true;/.test(allOut));
 
 // ---------- 連携攻撃のロック復元 ----------
 const coop = extractFunction(coopSrc, 'async function executeCoopAttack(') || '';

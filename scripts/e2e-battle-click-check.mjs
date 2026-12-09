@@ -137,20 +137,26 @@ async function dismissPopups() {
   }).catch(() => {});
 }
 async function advanceAnyDialogue() {
-  // DOM操作だけで進める(実マウスクリックは負荷時にCDP入力が詰まるため使わない)
+  // DOM操作だけで進める(実マウスクリックは負荷時にCDP入力が詰まるため使わない)。
+  // 負荷時は evaluate 1往復に時間がかかるため、1回の evaluate で会話が閉じるまで送る。
   await ev(() => {
-    // 選択肢が出ている間は advanceDialogue が素通りするので、先に選択肢を選ぶ。
-    // 戦闘開始で会話ボックスが隠れていても DOM クリックは効くため、表示判定はしない。
-    // (querySelector のカンマ列挙は文書順で拾うため、優先順に個別に探す)
-    const choice = document.querySelector('#dialogue-choice-options .dialogue-choice-btn')
-      || document.querySelector('.dialogue-choice-btn')
-      || document.querySelector('#shrine-quiz-modal button')
-      || document.querySelector('[data-choice]');
-    if (choice) { choice.click(); return 'choice'; }
-    if (typeof window.advanceDialogue === 'function') window.advanceDialogue();
-    const box = document.getElementById('dialogue-box');
-    if (box) box.click();
-    return 'advance';
+    for (let i = 0; i < 40; i++) {
+      if (typeof dialogueOpen === 'undefined' || !dialogueOpen) return 'closed';
+      // 選択肢が出ている間は advanceDialogue が素通りするので、先に選択肢を選ぶ。
+      // 戦闘開始で会話ボックスが隠れていても DOM クリックは効くため、表示判定はしない。
+      // (querySelector のカンマ列挙は文書順で拾うため、優先順に個別に探す)
+      const choice = document.querySelector('#dialogue-choice-options .dialogue-choice-btn')
+        || document.querySelector('.dialogue-choice-btn')
+        || document.querySelector('#shrine-quiz-modal button')
+        || document.querySelector('[data-choice]');
+      if (choice) { choice.click(); continue; }
+      if (typeof window.advanceDialogue === 'function') window.advanceDialogue();
+      else {
+        const box = document.getElementById('dialogue-box');
+        if (box) box.click();
+      }
+    }
+    return 'burst-done';
   }).catch(() => null);
 }
 

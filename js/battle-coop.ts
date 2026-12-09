@@ -1098,7 +1098,6 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient, balanc
           if (typeof (window as any).spawnSupportSkillEffect === 'function') (window as any).spawnSupportSkillEffect(m, 'light', 'buff');
         });
         if (typeof window.triggerBattleFlash === 'function') window.triggerBattleFlash('#ffd36b', 0.35);
-        if (typeof (window as any).triggerCameraFovPunch === 'function') (window as any).triggerCameraFovPunch(0.35);
       } catch (e) { /* 演出失敗時も処理は継続 */ }
     }
     if (bonusDmg > 0) {

@@ -276,7 +276,7 @@ function makeSave(coins) {
   check('設定画面: 表示名がクラウドセーブの最初にある',
     htmlContent.indexOf('id="cloud-display-name"') > 0 &&
     htmlContent.indexOf('id="cloud-display-name"') < htmlContent.indexOf('id="cloud-settings-status"') &&
-    htmlContent.indexOf('id="cloud-settings-section"') < htmlContent.indexOf('ファイルのバックアップ'));
+    htmlContent.indexOf('id="cloud-settings-section"') < htmlContent.indexOf('くわしい人向けのバックアップ'));
   check('設定画面: クラウドセーブについての注記がある',
     htmlContent.includes('セーブの引き継ぎについて') &&
     htmlContent.includes('90日で自動的に消えます') &&

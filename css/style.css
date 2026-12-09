@@ -8548,28 +8548,6 @@ body:has(#battle-overlay[style*="flex"]) #toast {
    skewさせ、顔アイコン・技名テキストは水平のまま乗せることで、
    斜めの勢いは出しつつ絵と文字は歪ませない構成にしている。
 ========================================================= */
-/* 2026/12/09 追加(迫力): 必殺技・ボス大技の黒帯。上下から帯が入って映画っぽくする */
-#battle-letterbox {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  z-index: 40;
-  overflow: hidden;
-}
-#battle-letterbox .letterbox-top,
-#battle-letterbox .letterbox-bottom {
-  position: absolute;
-  left: 0;
-  width: 100%;
-  height: 7%;
-  background: var(--black);
-  transition: transform 0.35s cubic-bezier(0.16, 0.9, 0.2, 1);
-}
-#battle-letterbox .letterbox-top { top: 0; transform: translateY(-101%); }
-#battle-letterbox .letterbox-bottom { bottom: 0; transform: translateY(101%); }
-#battle-letterbox.show .letterbox-top,
-#battle-letterbox.show .letterbox-bottom { transform: translateY(0); }
-
 #skill-cutin {
   --skill-color: var(--c-amber-200b);
   position: absolute;
@@ -9730,7 +9708,11 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   position: relative;
   width: 100%;
   max-width: 680px;
-  height: min(520px, 92vh);
+  /* 2026/12/09 修正(レベルアップカード改善): 固定高さだと左カードの内容が
+     上下に引き伸ばされて浮いて見えたため、内容に合わせた高さにする */
+  height: auto;
+  min-height: min(340px, 92vh);
+  max-height: 92vh;
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 16px;
@@ -9749,14 +9731,17 @@ body:has(#battle-overlay[style*="flex"]) #toast {
 .denpa-status-left {
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
+  /* 2026/12/09 修正: space-between だと中身が上下に散って空白が目立つため上詰めにする */
+  justify-content: flex-start;
+  gap: 8px;
   background: rgba(6, 16, 56, 0.85);
   border: 2px solid var(--c-violet-500);
   border-radius: 12px;
-  padding: 12px 14px;
+  padding: 14px 16px;
   box-shadow: inset 0 0 10px rgba(0, 30, 120, 0.8), 0 4px 10px rgba(0,0,0,0.5);
   overflow-y: auto;
   scrollbar-width: thin;
+  min-height: 0;
 }
 
 .denpa-status-header {
@@ -9775,6 +9760,13 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   font-weight: 900;
   color: var(--c-amber-200b);
   text-shadow: 0 0 6px rgba(255, 220, 60, 0.7);
+}
+/* 2026/12/09 追加: レベルアップ時の「Lv.4 → 5」の変化前表示 */
+.denpa-lv-before {
+  color: var(--c-blue-300);
+  font-size: 14px;
+  font-weight: 800;
+  text-shadow: none;
 }
 .denpa-char-name {
   font-size: 16px;
@@ -9796,13 +9788,39 @@ body:has(#battle-overlay[style*="flex"]) #toast {
 .denpa-exp-block {
   font-size: 12px;
   line-height: 1.5;
-  margin-bottom: 6px;
+  border-top: 1.5px solid rgba(100, 160, 255, 0.4);
+  padding-top: 8px;
 }
 .denpa-stat-line {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
   font-size: 12px;
+}
+/* 2026/12/09 追加: 次のレベルまでの進捗バー */
+.denpa-exp-bar-track {
+  width: 100%;
+  height: 8px;
+  margin-top: 6px;
+  background: rgba(0, 0, 0, 0.4);
+  border: 1px solid rgba(100, 160, 255, 0.35);
+  border-radius: 999px;
+  overflow: hidden;
+}
+.denpa-exp-bar-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, var(--c-amber-300), var(--c-orange-400));
+  border-radius: 999px;
+  transition: width 0.6s ease;
+}
+.denpa-exp-bar-label {
+  margin-top: 3px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--c-blue-300);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 .denpa-lbl {
   color: var(--c-blue-300);
@@ -9830,16 +9848,31 @@ body:has(#battle-overlay[style*="flex"]) #toast {
 .denpa-stats-list {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  font-size: 13px;
-  margin-bottom: 6px;
+  gap: 2px;
+  font-size: 14px;
 }
 .denpa-stat-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 1px 0;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: baseline;
+  padding: 4px 4px;
   border-bottom: 1px dashed rgba(80, 130, 230, 0.25);
+  border-radius: 4px;
+}
+.denpa-stat-row .denpa-val {
+  font-size: 15px;
+  text-align: right;
+}
+/* 2026/12/09 追加: 「65 → 68」の変化前表示(控えめな色で変化後を引き立てる) */
+.denpa-before {
+  color: rgba(180, 205, 255, 0.8);
+  font-size: 12px;
+  font-weight: 700;
+  margin-right: 2px;
+}
+/* レベルアップ時は行にほんのり金色の下地を付けて上昇を目立たせる */
+.denpa-status-box.is-levelup .denpa-stat-row {
+  background: rgba(255, 214, 90, 0.06);
 }
 
 
@@ -10014,6 +10047,25 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   .denpa-char-art {
     width: 120px;
     height: 120px;
+  }
+}
+
+/* 2026/12/09 追加: スマホ横持ちなど縦が短い画面では右側演出を小さくして収める */
+@media (max-height: 480px) {
+  .denpa-status-box {
+    min-height: 0;
+    padding: 12px 16px 52px 16px;
+  }
+  .denpa-char-art {
+    width: 110px;
+    height: 110px;
+  }
+  .denpa-levelup-headline {
+    font-size: 16px;
+    margin-top: 8px;
+  }
+  .denpa-stat-row {
+    padding: 2px 4px;
   }
 }
 
@@ -14523,13 +14575,16 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
    ・「メニュー」ボタンを全画面ボタンの左隣(同じ高さ)へ移して、重ならないようにした
    ・パネルは2列のボタンにして、スクロールしなくても全部見えやすくした
    ・横向きの低い画面(スマホ横持ち)では、3つのまとまりを横に並べる
+   2026/12/09 変更: 全画面切替ボタンは廃止済みのため、その分の余白(50px)を
+   やめてメニューを画面右端へ寄せた(左上の通貨表示と対称の14px)。
+   パネルもボタンの右端にそろえる(right:0)ので、右端の位置は従来と同じ。
 ========================================================= */
 #island-menu-buttons {
   top: calc(max(14px, env(safe-area-inset-top)) - 2px);
-  right: calc(max(14px, env(safe-area-inset-right)) + 40px + 10px);
+  right: max(14px, env(safe-area-inset-right));
 }
 #island-menu-dropdown-panel {
-  right: -50px; /* 全画面ボタンの右端にそろえる(画面の外へはみ出さない) */
+  right: 0; /* ボタンの右端にそろえる(画面の外へはみ出さない) */
   width: min(344px, calc(100vw - 20px));
   min-width: 0;
   max-height: calc(100dvh - 76px);
@@ -14664,7 +14719,8 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
    4個目(リタイア)が画面の下に切れていた。ミニマップもはなすボタンに重なっていた。
    メニューは上の右側に横1列にし、ミニマップは少し小さくし、ジョイスティックも少し小さくする。 */
 @media (orientation: landscape) and (max-height: 520px) and (min-width: 701px) {
-  #explore-menu-buttons { top: 8px; right: 64px; left: auto; margin-top: 0; flex-direction: row; gap: 6px; }
+  /* 2026/12/09: 全画面ボタン廃止に合わせ右端へ寄せた(ミニマップは下の top:62px なので重ならない) */
+  #explore-menu-buttons { top: 8px; right: 8px; left: auto; margin-top: 0; flex-direction: row; gap: 6px; }
   #explore-menu-buttons .btn { min-height: 44px; padding: 6px 12px; font-size: var(--fs-xs); }
   #minimap-wrap { top: 62px; right: 8px; transform: scale(.72); transform-origin: top right; }
   #joystick-base { width: 100px; height: 100px; }
@@ -14672,9 +14728,12 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
 
 /* 横向き(高さ540px以下・幅701px以上): 島のメニューパネル。
    横並びパネル(幅660px)がはなすボタン・ジョイスティックに重なっていたため、
-   少し細くして右を空け、3つのまとまりが1行に入るよう区切りの最小幅も縮める。 */
+   少し細くし、3つのまとまりが1行に入るよう区切りの最小幅も縮める。
+   2026/12/09: 全画面ボタン廃止に合わせ right はボタンの右端(0)にそろえた。
+   パネルの右端は画面右から14pxで従来(24px)とほぼ同じ位置のため、
+   はなすボタン・ジョイスティックとの重なりは増えない。 */
 @media (orientation: landscape) and (max-height: 540px) and (min-width: 701px) {
-  #island-menu-dropdown-panel { width: min(520px, calc(100vw - 20px)); right: 40px; }
+  #island-menu-dropdown-panel { width: min(520px, calc(100vw - 20px)); right: 0; }
   #island-menu-dropdown-panel .island-menu-section { min-width: 150px; }
 }
 
@@ -15134,8 +15193,8 @@ body.field-ui-blocked #hud {
     padding: 8px;
   }
 
-  /* ステータス詳細: 2カラムのまま横に広げる */
-  .denpa-status-box { max-width: 920px; height: min(580px, 92vh); gap: 20px; }
+  /* ステータス詳細: 2カラムのまま横に広げる(高さは内容に合わせる) */
+  .denpa-status-box { max-width: 920px; gap: 20px; }
 
   /* 島の店 (どうぐや/ダイヤ/合成): パネルを広く高くし、どうぐやは2列 */
   .shop-dialogue,

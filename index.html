@@ -1055,7 +1055,7 @@
     <div class="help-section"><strong>あるく・話す</strong><p>WASD / 矢印キー（スマホは左のスティック）で歩きます。人や施設に近づいて、Z・Enter・Space（スマホは「はなす」ボタン）で話す／調べる／入ります。</p></div>
     <div class="help-section"><strong>たたかう</strong><p>味方の行動を選ぶと、すばやさ順に行動します。全員の行動が終わると、てきの番です。「こうげき」はMPを使わない基本攻撃、「とくぎ」はMPを使う強力な技です（回復・補助・属性攻撃など、仲間ごとに効果が違います）。技を選ぶと、対象と効果を確認できます。「アイテム」はHP・MPの回復や復活、「ぼうぎょ」はそのターンの被ダメージを減らします。「弁当につめる」は弱ったてきを弁当箱に入れて仲間にするチャンスです。「にげる」は戦闘を離脱しますが、失敗することがあります。ボス戦・トレーナー戦・イベント戦では「にげる」は選べません。「リタイア」は戦闘をあきらめて島に戻る選択肢で、にげるが選べない戦闘でも使えます。リタイアすると経験値・コインなどの報酬はもらえませんが、全滅したときのコイン没収もありません。トレーナー戦のリタイアは敗北扱いで、もう一度挑戦できます。みんなと対戦のリタイアは負けとして記録されます。協力ボス戦では、リタイアした人だけが離脱して、残りのメンバーは戦闘を続けられます（離脱した人に勝利報酬は渡りません）。探索を終えて帰る「島にもどる」は探索中のメニューからで、戦闘中のリタイアとは別です。</p></div>
     <div class="help-section"><strong>属性と食べ物</strong><p>炎・水・自然は三すくみ、闇と光はおたがいに弱点です。食べ物を食べると胃袋に栄養がたまります。戦闘中は右の「胃袋の栄養」から使いたい栄養をタップで選んで、その下の「特殊必殺技」ボタンを押すと、選んだ栄養が1つ消費されて、その属性の連携攻撃になります（例: 脂質→闇）。敵の弱点の栄養（敵のHPバーの横に表示）を使うと「弱点ヒット！」で追加ダメージ+25%に、ザコは足止め・ボスは攻撃力ダウンのおまけがつきます。栄養を使いたくないときや空のときは、「ふつうの総攻撃」ボタンを押してね。</p></div>
-    <div class="help-section"><strong>胃袋と探索</strong><p>胃袋は探索できる回数です。出発すると減り、仲間を食べると回復します。魚はみんなのHP回復と栄養の補給です（胃袋は回復しません）。満タンの時でも、みんなのHPが減っていれば、回復のために食べられます。胃袋が空で出発できないときは、冷蔵庫の仲間を食べるか、スイートポテトの非常食（300コイン）でも回復できます。</p></div>
+    <div class="help-section"><strong>胃袋と探索</strong><p>胃袋は探索できる回数です。出発すると減り、仲間を食べると回復します。魚はみんなのHP回復と栄養の補給です（胃袋は回復しません）。満タンの時でも、みんなのHPが減っていれば、回復のために食べられます。胃袋が空で出発できないときは、冷蔵庫の仲間を食べるか、スイートポテトの非常食（300コイン）でも回復できます。コインが足りないときはツケになって、次に稼いだコインから返していきます。</p></div>
     <div class="help-section"><strong>栄養とバランス</strong><p>食べた仲間や魚の栄養は、胃袋に3つまでたまります。3枠すべて違う栄養になると、「特殊必殺技」ボタンから「バランス総攻撃！」が使えます。おべんとうを食べても栄養が入ります。同じ栄養が重なっても失敗ではないので、栄養カルテの「つぎはおすすめ」を見ながら、いろいろな食べ物を食べてみよう。栄養メモでは、実際の栄養について学べますが、ゲーム内の表示は病気の診断ではありません。</p></div>
     <div class="help-section"><strong>鮮度と期限</strong><p>仲間と魚は、時間がたつと傷みます。期限は食べ物ごとに種類が違います。弁当や魚のように傷みやすいものは「消費期限」(安全に食べられる期限)で、過ぎると危険です。羊羹やチョコのように傷みにくいものは「賞味期限」(おいしく食べられる期限)で、過ぎても安全ですが、味が落ちて少し元気がなくなります。カードの「あと◯◯」が期限までの残り時間です。</p></div>
     <div class="help-section"><strong>新鮮のごほうび・食べ頃</strong><p>新鮮なうちは、戦闘のこうげきが少し上がります(+5%)。食べたときの強さ(主人公が強くなる量・全員のHP回復)も、新鮮なら満額です。「もうすぐ期限」になるとボーナスは消えて、賞味期限が切れると味が落ちて弱くなります。メロンのように「追熟」する食べ物は、弁当につめた直後はまだ固く、しばらくすると「食べ頃」になります。食べ頃のときが最強(戦闘+15%・食べると力が1.5倍)ですが、待ちすぎると熟しすぎて傷みはじめます。パイナップルやいちごは追熟しないので、新鮮なうちが一番です。</p></div>
@@ -1753,11 +1753,26 @@
       <div id="ally-draw-controls">
         <div class="ally-draw-section-title">色をえらぶ</div>
         <div id="ally-draw-palette" aria-label="描画色">
-        <button class="ally-draw-swatch selected" data-element="fire"   style="background:#c8361a;" title="炎"></button>
-        <button class="ally-draw-swatch"          data-element="water"  style="background:#1460b0;" title="水"></button>
-        <button class="ally-draw-swatch"          data-element="nature" style="background:#246e2e;" title="自然"></button>
-        <button class="ally-draw-swatch"          data-element="dark"   style="background:#5a24a0;" title="闇"></button>
-        <button class="ally-draw-swatch"          data-element="light"  style="background:#b07800;" title="光"></button>
+        <button type="button" class="ally-draw-swatch" data-color="fire-light"   style="background:#ff6e52;" title="炎（うすい）" aria-label="炎（うすい）"></button>
+        <button type="button" class="ally-draw-swatch" data-color="water-light"  style="background:#4c98e8;" title="水（うすい）" aria-label="水（うすい）"></button>
+        <button type="button" class="ally-draw-swatch" data-color="nature-light" style="background:#5ca666;" title="自然（うすい）" aria-label="自然（うすい）"></button>
+        <button type="button" class="ally-draw-swatch" data-color="dark-light"   style="background:#925cd8;" title="闇（うすい）" aria-label="闇（うすい）"></button>
+        <button type="button" class="ally-draw-swatch" data-color="light-light"  style="background:#e8b038;" title="光（うすい）" aria-label="光（うすい）"></button>
+        <button type="button" class="ally-draw-swatch selected" data-color="fire-normal"   style="background:#c8361a;" title="炎（ふつう）" aria-label="炎（ふつう）"></button>
+        <button type="button" class="ally-draw-swatch" data-color="water-normal"  style="background:#1460b0;" title="水（ふつう）" aria-label="水（ふつう）"></button>
+        <button type="button" class="ally-draw-swatch" data-color="nature-normal" style="background:#246e2e;" title="自然（ふつう）" aria-label="自然（ふつう）"></button>
+        <button type="button" class="ally-draw-swatch" data-color="dark-normal"   style="background:#5a24a0;" title="闇（ふつう）" aria-label="闇（ふつう）"></button>
+        <button type="button" class="ally-draw-swatch" data-color="light-normal"  style="background:#b07800;" title="光（ふつう）" aria-label="光（ふつう）"></button>
+        <button type="button" class="ally-draw-swatch" data-color="fire-dark"   style="background:#900000;" title="炎（こい）" aria-label="炎（こい）"></button>
+        <button type="button" class="ally-draw-swatch" data-color="water-dark"  style="background:#002878;" title="水（こい）" aria-label="水（こい）"></button>
+        <button type="button" class="ally-draw-swatch" data-color="nature-dark" style="background:#003600;" title="自然（こい）" aria-label="自然（こい）"></button>
+        <button type="button" class="ally-draw-swatch" data-color="dark-dark"   style="background:#220068;" title="闇（こい）" aria-label="闇（こい）"></button>
+        <button type="button" class="ally-draw-swatch" data-color="light-dark"  style="background:#784000;" title="光（こい）" aria-label="光（こい）"></button>
+        <button type="button" class="ally-draw-swatch" data-color="neutral-black" style="background:#2b2540;" title="くろ" aria-label="くろ"></button>
+        <button type="button" class="ally-draw-swatch" data-color="neutral-white" style="background:#ffffff;" title="しろ" aria-label="しろ"></button>
+        <button type="button" class="ally-draw-swatch" data-color="neutral-brown" style="background:#8a5a2b;" title="ちゃいろ" aria-label="ちゃいろ"></button>
+        <button type="button" class="ally-draw-swatch" data-color="neutral-pink"  style="background:#f28bb4;" title="ピンク" aria-label="ピンク"></button>
+        <button type="button" class="ally-draw-swatch" data-color="neutral-gray"  style="background:#8d8d99;" title="はいいろ" aria-label="はいいろ"></button>
         </div>
         <div id="ally-draw-section-title-brush" class="ally-draw-section-title">筆をえらぶ</div>
         <div id="ally-draw-brushes" aria-label="筆の種類">
@@ -1766,8 +1781,16 @@
         <button type="button" class="ally-draw-brush" data-brush="crayon"><span>▰</span><small>クレヨン</small></button>
         <button type="button" class="ally-draw-brush" data-brush="spray"><span>⁙</span><small>スプレー</small></button>
         <button type="button" class="ally-draw-brush" data-brush="stamp"><span>✦</span><small>スタンプ</small></button>
+        <button type="button" class="ally-draw-brush" data-brush="eraser"><span>⌫</span><small>けしゴム</small></button>
+        <button type="button" class="ally-draw-brush" data-brush="bucket"><span>▽</span><small>バケツ</small></button>
         </div>
-        <div id="ally-draw-element-label">色：炎　筆：マーカー</div>
+        <div class="ally-draw-section-title">太さをえらぶ</div>
+        <div id="ally-draw-sizes" aria-label="筆の太さ">
+        <button type="button" class="ally-draw-size" data-size="thin"><span class="ally-draw-size-dot ally-draw-size-dot-thin"></span><small>ほそい</small></button>
+        <button type="button" class="ally-draw-size selected" data-size="normal"><span class="ally-draw-size-dot ally-draw-size-dot-normal"></span><small>ふつう</small></button>
+        <button type="button" class="ally-draw-size" data-size="thick"><span class="ally-draw-size-dot ally-draw-size-dot-thick"></span><small>ふとい</small></button>
+        </div>
+        <div id="ally-draw-element-label">色：炎（ふつう）　筆：マーカー　太さ：ふつう</div>
         <div id="ally-draw-name-row">
         <label for="ally-draw-name-input">なまえ（空欄でもOK）</label>
         <input id="ally-draw-name-input" type="text" maxlength="10" placeholder="じぶんの相棒">
@@ -1775,6 +1798,7 @@
         <div id="ally-draw-hint">色と筆をえらんで、キャンバスに描いてみよう</div>
         <div id="ally-draw-buttons">
         <button class="btn btn-subtle" id="btn-ally-draw-undo" type="button" disabled>1手もどす</button>
+        <button class="btn btn-subtle" id="btn-ally-draw-redo" type="button" disabled>1手すすむ</button>
         <button class="btn btn-danger" id="btn-ally-draw-clear">やりなおす</button>
         <button class="btn btn-ok" id="btn-ally-draw-done">できた！</button>
         </div>

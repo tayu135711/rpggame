@@ -1683,8 +1683,11 @@ html, body {
   overflow: hidden;
   border-left: 3px solid var(--c-cyan-400b);
   border-radius: 5px;
-  background: rgba(10, 18, 28, 0.84);
+  /* 2026/12/09 変更(実機動画の指摘対応): 総攻撃などでキャラが後ろを動くと文字が
+     一瞬読みにくかったため、地を濃くして文字に影を付ける */
+  background: rgba(10, 18, 28, 0.94);
   color: var(--paper);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
   font-size: 12px;
   font-weight: 800;
   line-height: 20px;
@@ -1694,7 +1697,7 @@ html, body {
   pointer-events: none;
 }
 #battle-action-status:empty { visibility: hidden; }
-#battle-action-status[data-tone="result"] { border-left-color: var(--c-amber-200); }
+#battle-action-status[data-tone="result"] { border-left-color: var(--c-amber-200); background: rgba(28, 20, 8, 0.94); }
 #battle-action-status[data-tone="support"] { border-left-color: var(--c-green-300); }
 .battle-log-damage { color: var(--c-red-400); font-size: 1.12em; }
 .battle-log-heal { color: var(--c-green-200); font-size: 1.12em; }
@@ -2072,13 +2075,15 @@ body #battle-actions {
 .status-badge-turns {
   /* 2026/12/07: バッジ色のままでは暗い色 (闇・赤・紫) で数字が読めなかったため、
      地を暗く混ぜて白文字にする (色の区別は外側のバッジ枠が担う) */
+  /* 2026/12/09 変更(実機動画の指摘対応): 「あと1」の文字が入るので丸から横長の札にする */
   background: color-mix(in srgb, var(--badge-color) 55%, var(--c-gray-950));
   color: var(--white);
-  border-radius: 50%;
-  min-width: 18px;
+  border-radius: 999px;
+  padding: 0 5px;
   height: 18px;
   font-size: var(--fs-xs);
   display:inline-flex; align-items:center; justify-content:center;
+  white-space: nowrap;
 }
 .status-badges.compact { margin-top: 3px; justify-content: center; }
 .status-badges.compact .status-badge { font-size: var(--fs-xs); padding: 0 4px; }
@@ -8329,6 +8334,22 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   z-index: 2;
   animation: area-target-float 1.1s ease-out forwards;
 }
+
+/* 2026/12/09 追加(実機動画の指摘対応): 全体攻撃の数字に付ける「受けたキャラの名前」。
+   数字が並ぶだけでは誰が何ダメージ受けたか追いにくかったため、名前を小さく上に付ける */
+.damage-popup-label {
+  display: block;
+  font-size: 14px;
+  font-weight: 900;
+  line-height: 1.1;
+  text-align: center;
+  color: var(--white);
+  text-shadow: 1px 1px 0 var(--ink), -1px -1px 0 var(--ink), 1px -1px 0 var(--ink), -1px 1px 0 var(--ink);
+}
+.damage-popup-value {
+  display: block;
+  text-align: center;
+}
 @keyframes area-target-float {
   0%   { opacity: 1; transform: translate(-50%, -50%) scale(1.2); }
   20%  { opacity: 1; transform: translate(-50%, calc(-50% - 12px)) scale(1); }
@@ -9159,10 +9180,10 @@ body:has(#battle-overlay[style*="flex"]) #toast {
 }
 
 #ally-draw-palette {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(5, 40px);
   gap: 8px;
   justify-content: center;
-  flex-wrap: wrap;
 }
 .ally-draw-swatch {
   width: 40px;
@@ -9617,6 +9638,11 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   color: var(--ink);
   line-height: 1.5;
   margin-bottom: 4px;
+}
+
+/* 2026/12/09 追加(実機動画の指摘対応): とくぎ説明の「【対象：〇〇】」は途中で折り返さない */
+.skill-target-tag {
+  white-space: nowrap;
 }
 
 #skill-panel-mp {
@@ -11485,6 +11511,24 @@ body:has(#battle-overlay[style*="flex"]) #toast {
 @media (max-width: 700px) {
   #boss-speech { padding: 8px 14px 10px; }
   .boss-speech-text { font-size: 16px; }
+}
+
+/* 2026/12/09 追加(実機動画の指摘対応): 大きいカットインの間はボスのHPゲージを隠し、
+   ふきだしを上へ寄せて、帯・ふきだし・ゲージが画面上部で重ならないようにする */
+#battle-overlay.cutin-showing #enemy-hp-float {
+  opacity: 0;
+  pointer-events: none;
+}
+#battle-overlay.cutin-showing #boss-speech {
+  top: 8%;
+}
+@media (max-height: 480px) {
+  #battle-overlay.cutin-showing #boss-speech {
+    top: 4%;
+    max-width: 76vw;
+    padding: 6px 12px 8px;
+  }
+  #battle-overlay.cutin-showing .boss-speech-text { font-size: 15px; }
 }
 
 
@@ -13903,10 +13947,23 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   width: 100%; margin-top: 2px; color: var(--plum); font-size: var(--fs-xs);
   font-weight: 900; text-align: left; letter-spacing: .08em;
 }
-#ally-draw-palette { gap: 12px; }
+#ally-draw-palette { gap: 8px; }
 .ally-draw-swatch { width: 40px; height: 40px; border-width: 3px; box-shadow: 3px 3px 0 var(--ink); }
 .ally-draw-swatch::after { content: ''; display: block; width: 8px; height: 8px; margin: 14px auto 0; border-radius: 50%; background: rgba(255,255,255,.65); }
-#ally-draw-brushes { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 7px; width: 100%; }
+#ally-draw-brushes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; width: 100%; }
+#ally-draw-sizes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; width: 100%; }
+.ally-draw-size {
+  min-height: 40px; padding: 4px 3px; display: flex; align-items: center; justify-content: center;
+  gap: 6px; border: 2px solid rgba(43,37,64,.42); border-radius: 10px; background: rgba(255,255,255,.72);
+  color: var(--ink); cursor: pointer; font-family: inherit; transition: transform .12s, background .12s, border-color .12s;
+}
+.ally-draw-size small { font-size: 12px; font-weight: 800; }
+.ally-draw-size:hover { transform: translateY(-2px); }
+.ally-draw-size.selected { border-color: var(--plum); background: var(--c-amber-100); box-shadow: 0 0 0 3px rgba(255,255,255,.8), 0 0 0 5px var(--plum); }
+.ally-draw-size-dot { display: inline-block; border-radius: 50%; background: var(--ink); }
+.ally-draw-size-dot-thin { width: 5px; height: 5px; }
+.ally-draw-size-dot-normal { width: 9px; height: 9px; }
+.ally-draw-size-dot-thick { width: 15px; height: 15px; }
 .ally-draw-brush {
   min-height: 58px; padding: 6px 3px; display: flex; flex-direction: column; align-items: center; justify-content: center;
   gap: 3px; border: 2px solid rgba(43,37,64,.42); border-radius: 10px; background: rgba(255,255,255,.72);
@@ -13919,8 +13976,8 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
 #ally-draw-element-label { padding: 5px 12px; border-radius: 999px; background: rgba(43,37,64,.09); font-size: var(--fs-xs); font-weight: 800; opacity: 1; }
 #ally-draw-buttons { width: 100%; justify-content: stretch; }
 #ally-draw-buttons .btn { flex: 1; min-height: 44px; }
-#btn-ally-draw-undo { background: var(--paper); color: var(--ink); border: 2px solid var(--ink); }
-#btn-ally-draw-undo:disabled { opacity: .4; cursor: not-allowed; }
+#btn-ally-draw-undo, #btn-ally-draw-redo { background: var(--paper); color: var(--ink); border: 2px solid var(--ink); }
+#btn-ally-draw-undo:disabled, #btn-ally-draw-redo:disabled { opacity: .4; cursor: not-allowed; }
 @media (max-width: 640px) {
   #ally-draw-modal { padding: 8px; }
   #ally-draw-panel { width: calc(100% - 12px); max-height: calc(100dvh - 16px); padding: 12px 12px 14px; border-radius: 16px; gap: 8px; }
@@ -13929,6 +13986,7 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   #ally-draw-controls { gap: 5px; }
   #ally-draw-title { font-size: 16px; line-height: 1.3; }
   #ally-draw-brushes { gap: 4px; }
+  #ally-draw-sizes { gap: 4px; }
   .ally-draw-brush { min-height: 50px; }
   .ally-draw-brush small { font-size: 12px; }
 }
@@ -13955,12 +14013,15 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
     height: auto;
     aspect-ratio: 1;
   }
-  #ally-draw-controls { gap: 5px; }
-  .ally-draw-section-title { margin-top: 0; }
-  #ally-draw-palette { gap: 8px; justify-content: flex-start; }
-  #ally-draw-brushes { gap: 5px; }
-  .ally-draw-brush { min-height: 46px; padding: 3px 2px; gap: 2px; }
-  .ally-draw-brush span { font-size: 16px; }
+  #ally-draw-controls { gap: 3px; }
+  .ally-draw-section-title { display: none; }
+  #ally-draw-palette { gap: 6px; justify-content: flex-start; }
+  #ally-draw-brushes { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+  .ally-draw-brush { min-height: 40px; padding: 2px 1px; gap: 1px; }
+  .ally-draw-brush span { font-size: 14px; }
+  .ally-draw-brush small { font-size: var(--fs-xs); line-height: 1.1; white-space: nowrap; transform: scale(.82); }
+  #ally-draw-sizes { gap: 4px; }
+  .ally-draw-size { min-height: 32px; padding: 2px; gap: 4px; }
   #ally-draw-element-label { padding: 3px 10px; }
   #ally-draw-name-row { flex-direction: row; align-items: center; gap: 8px; }
   #ally-draw-name-row label { white-space: nowrap; flex: 0 0 auto; }
@@ -13985,17 +14046,19 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   #ally-draw-panel { padding: 6px 12px 8px; gap: 4px; border-radius: 12px; max-height: calc(100dvh - 8px); }
   #ally-draw-title { font-size: 13px; line-height: 1.2; }
   #ally-draw-canvas { width: min(46vw, calc(100dvh - 56px), 260px); border-width: 2px; box-shadow: 3px 3px 0 var(--ink); }
-  #ally-draw-controls { gap: 3px; }
-  .ally-draw-section-title { font-size: var(--fs-xs); line-height: 1.1; }
+  #ally-draw-controls { gap: 2px; }
+  .ally-draw-section-title { display: none; }
   .ally-draw-swatch { width: 40px; height: 40px; border-width: 2px; box-shadow: 2px 2px 0 var(--ink); }
   .ally-draw-swatch::after { width: 6px; height: 6px; margin: 17px auto 0; }
-  #ally-draw-palette { gap: 8px; }
-  .ally-draw-brush { min-height: 44px; padding: 2px; gap: 0; }
-  .ally-draw-brush span { font-size: 13px; }
-  .ally-draw-brush small { font-size: var(--fs-xs); }
+  #ally-draw-palette { gap: 4px; }
+  .ally-draw-brush { min-height: 40px; padding: 2px; gap: 0; }
+  .ally-draw-brush span { font-size: 12px; }
+  .ally-draw-brush small { font-size: var(--fs-xs); line-height: 1.1; }
+  .ally-draw-size { min-height: 30px; }
+  .ally-draw-size small { font-size: var(--fs-xs); }
   #ally-draw-element-label { display: none; }
   #ally-draw-name-row label { display: none; }
-  #ally-draw-name-input { padding: 4px 8px; font-size: 13px; }
+  #ally-draw-name-input { padding: 3px 8px; font-size: 13px; }
   #ally-draw-buttons .btn { min-height: 44px; padding: 4px 6px; }
 }
 #ending-overlay .ending-close {

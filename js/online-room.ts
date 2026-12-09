@@ -1178,7 +1178,8 @@ function pvpRenderSkillPanel(): void {
     // ターン数のある補助技は通常戦闘のパネルと同じ注記を付ける (足止めは数え方が違うので除く)
     const countsCastTurn = !skill.bindTarget && !!(skill.buffTurns || skill.debuffTurns || skill.tauntTurns);
     const turnNote = countsCastTurn ? ' ※つかったターンも 数えるよ' : '';
-    pvpSkillPanelDesc.textContent = `${meta?.desc || ''}${aoeNote}${turnNote}【対象：${pvpTargetModeLabel(skill.targetMode)}】`;
+    // 2026/12/09 修正(実機動画の指摘対応): 通常戦闘と同じく「【対象：〇〇】」の途中で折り返さない
+    pvpSkillPanelDesc.innerHTML = `${escapeHtml(meta?.desc || '')}${escapeHtml(aoeNote)}${escapeHtml(turnNote)}<span class="skill-target-tag">【対象：${escapeHtml(pvpTargetModeLabel(skill.targetMode))}】</span>`;
   }
   if (pvpSkillPanelMp) pvpSkillPanelMp.textContent = `ひつようMP: ${skill.mpCost} (のこりMP: ${Math.floor(fighter.mp)})`;
   if (pvpSkillUseButton) {

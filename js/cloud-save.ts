@@ -356,7 +356,9 @@ type CloudAdoptResult = 'adopted' | 'no-save' | 'failed' | 'cancelled';
  * アップロードして続ける(従来どおり)。引き継ぎ時は呼び出し側が
  * 「サーバーにセーブが無かった」ことを正直に表示するために分ける。
  */
-async function cloudAdoptCloudSaveDetailed(): Promise<CloudAdoptResult> {
+// 2026/12/09 統合: セーブ選択モーダルで両方を見比べて選んだ場合は、
+// 進行度確認を重ねない(モーダル自体が明示確認の役割を果たす)。
+async function cloudAdoptCloudSaveDetailed(options?: { alreadyCompared?: boolean }): Promise<CloudAdoptResult> {
   if (!cloudState.deviceId) return 'failed';
   try {
     const result = await cloudApi('GET', '/api/v1/saves/me', undefined, cloudState.deviceId);
@@ -380,7 +382,7 @@ async function cloudAdoptCloudSaveDetailed(): Promise<CloudAdoptResult> {
     if (previous && previous !== saveData) {
       const serverSummary = cloudSummarizeSave(saveData);
       const localSummary = cloudSummarizeSave(previous, Number(localStorage.getItem(`${SAVE_KEY}_savedAt`) || 0));
-      if (serverSummary && localSummary && cloudProgressScore(serverSummary) < cloudProgressScore(localSummary)) {
+      if (!options?.alreadyCompared && serverSummary && localSummary && cloudProgressScore(serverSummary) < cloudProgressScore(localSummary)) {
         const confirmed = await cloudConfirmAdoptBehindSave(serverSummary, localSummary);
         if (!confirmed) return 'cancelled';
       }
@@ -517,7 +519,7 @@ function cloudConfirmAdoptBehindSave(serverSummary: CloudSaveSummary, localSumma
     if (typeof openConfirmDialog !== 'function') { resolve(false); return; }
     const opened = openConfirmDialog({
       id: 'cloud-save-adopt-behind-confirm',
-      message: `サーバーのセーブは、この端末のセーブより進んでいないようです。\nサーバー: ${cloudProgressLine(serverSummary)}\nこの端末: ${cloudProgressLine(localSummary)}\n「サーバーのセーブを読み込む」を押すと、この端末のセーブは置き換わります（今のセーブはバックアップに残ります）。`,
+      message: `サーバーのセーブは、この端末のセーブより進んでいないようです。\nサーバー: ${cloudProgressLine(serverSummary)}\nこの端末: ${cloudProgressLine(localSummary)}\n「サーバーのセーブを読み込む」を押すと、この端末の続きは遊べなくなります。`,
       yesLabel: 'サーバーのセーブを読み込む',
       noLabel: 'やめる',
       onYes: () => resolve(true),
@@ -616,7 +618,7 @@ async function cloudShowConflictDialog(): Promise<void> {
       cloudConflictDialogOpen = false;
       // 取り込みの間「読み込み中…」を表示し、成功時は再読み込みまで続ける
       if (typeof (window as any).showLoadingOverlay === 'function') (window as any).showLoadingOverlay('読み込み中…');
-      void cloudAdoptCloudSaveDetailed().then((adoptResult) => {
+      void cloudAdoptCloudSaveDetailed({ alreadyCompared: true }).then((adoptResult) => {
         // 2026/12/08 修正(夜間監査): 取り込み失敗時もリロードして成功したように見えていた。
         // 失敗時はリロードせず、競合状態を保持して再試行できるようにする。
         if (adoptResult === 'adopted' || adoptResult === 'no-save') {

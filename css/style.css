@@ -1683,8 +1683,11 @@ html, body {
   overflow: hidden;
   border-left: 3px solid var(--c-cyan-400b);
   border-radius: 5px;
-  background: rgba(10, 18, 28, 0.84);
+  /* 2026/12/09 変更(実機動画の指摘対応): 総攻撃などでキャラが後ろを動くと文字が
+     一瞬読みにくかったため、地を濃くして文字に影を付ける */
+  background: rgba(10, 18, 28, 0.94);
   color: var(--paper);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
   font-size: 12px;
   font-weight: 800;
   line-height: 20px;
@@ -1694,7 +1697,7 @@ html, body {
   pointer-events: none;
 }
 #battle-action-status:empty { visibility: hidden; }
-#battle-action-status[data-tone="result"] { border-left-color: var(--c-amber-200); }
+#battle-action-status[data-tone="result"] { border-left-color: var(--c-amber-200); background: rgba(28, 20, 8, 0.94); }
 #battle-action-status[data-tone="support"] { border-left-color: var(--c-green-300); }
 .battle-log-damage { color: var(--c-red-400); font-size: 1.12em; }
 .battle-log-heal { color: var(--c-green-200); font-size: 1.12em; }
@@ -2067,13 +2070,15 @@ body #battle-actions {
 .status-badge-turns {
   /* 2026/12/07: バッジ色のままでは暗い色 (闇・赤・紫) で数字が読めなかったため、
      地を暗く混ぜて白文字にする (色の区別は外側のバッジ枠が担う) */
+  /* 2026/12/09 変更(実機動画の指摘対応): 「あと1」の文字が入るので丸から横長の札にする */
   background: color-mix(in srgb, var(--badge-color) 55%, var(--c-gray-950));
   color: var(--white);
-  border-radius: 50%;
-  min-width: 18px;
+  border-radius: 999px;
+  padding: 0 5px;
   height: 18px;
   font-size: var(--fs-xs);
   display:inline-flex; align-items:center; justify-content:center;
+  white-space: nowrap;
 }
 .status-badges.compact { margin-top: 3px; justify-content: center; }
 .status-badges.compact .status-badge { font-size: var(--fs-xs); padding: 0 4px; }
@@ -8312,6 +8317,22 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   z-index: 2;
   animation: area-target-float 1.1s ease-out forwards;
 }
+
+/* 2026/12/09 追加(実機動画の指摘対応): 全体攻撃の数字に付ける「受けたキャラの名前」。
+   数字が並ぶだけでは誰が何ダメージ受けたか追いにくかったため、名前を小さく上に付ける */
+.damage-popup-label {
+  display: block;
+  font-size: 14px;
+  font-weight: 900;
+  line-height: 1.1;
+  text-align: center;
+  color: var(--white);
+  text-shadow: 1px 1px 0 var(--ink), -1px -1px 0 var(--ink), 1px -1px 0 var(--ink), -1px 1px 0 var(--ink);
+}
+.damage-popup-value {
+  display: block;
+  text-align: center;
+}
 @keyframes area-target-float {
   0%   { opacity: 1; transform: translate(-50%, -50%) scale(1.2); }
   20%  { opacity: 1; transform: translate(-50%, calc(-50% - 12px)) scale(1); }
@@ -9600,6 +9621,11 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   color: var(--ink);
   line-height: 1.5;
   margin-bottom: 4px;
+}
+
+/* 2026/12/09 追加(実機動画の指摘対応): とくぎ説明の「【対象：〇〇】」は途中で折り返さない */
+.skill-target-tag {
+  white-space: nowrap;
 }
 
 #skill-panel-mp {
@@ -11468,6 +11494,24 @@ body:has(#battle-overlay[style*="flex"]) #toast {
 @media (max-width: 700px) {
   #boss-speech { padding: 8px 14px 10px; }
   .boss-speech-text { font-size: 16px; }
+}
+
+/* 2026/12/09 追加(実機動画の指摘対応): 大きいカットインの間はボスのHPゲージを隠し、
+   ふきだしを上へ寄せて、帯・ふきだし・ゲージが画面上部で重ならないようにする */
+#battle-overlay.cutin-showing #enemy-hp-float {
+  opacity: 0;
+  pointer-events: none;
+}
+#battle-overlay.cutin-showing #boss-speech {
+  top: 8%;
+}
+@media (max-height: 480px) {
+  #battle-overlay.cutin-showing #boss-speech {
+    top: 4%;
+    max-width: 76vw;
+    padding: 6px 12px 8px;
+  }
+  #battle-overlay.cutin-showing .boss-speech-text { font-size: 15px; }
 }
 
 

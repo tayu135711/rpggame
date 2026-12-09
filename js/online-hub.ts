@@ -1163,9 +1163,8 @@ return wrap;
 
 function onlineArenaMyBattleCards(): HTMLElement {
 const wrap = onlineArenaEl2('div', 'arena-fighter-grid');
-const fighters: any[] = (typeof (window as any).getAllFighters === 'function')
-? (window as any).getAllFighters()
-: ((typeof (window as any).party !== 'undefined') ? (window as any).party : []);
+// VS画面でも戦闘と同じ仲間だけを見せる(対称化)
+const fighters: any[] = onlineArenaMyFighters();
 for (const f of fighters) {
 const skill = (typeof (window as any).getFighterSkillInfo === 'function')
 ? (window as any).getFighterSkillInfo(f) : null;
@@ -1506,9 +1505,10 @@ let onlineArenaRankBeforeBattle: number | null = null;
 let onlineArenaFirstMoveText = '';
 
 function onlineArenaMyFighters(): any[] {
-return (typeof (window as any).getAllFighters === 'function')
-? (window as any).getAllFighters()
-: ((typeof (window as any).party !== 'undefined') ? (window as any).party : []);
+// 2026/12/09 修正(対称化): アリーナは仲間同士の対戦。主人公を含めると
+// 自分だけ4体・Lv合計も水増しになるため、仲間だけを返す。
+const partyNow: any[] = (typeof (window as any).party !== 'undefined') ? (window as any).party : [];
+return partyNow.slice(0, 3);
 }
 
 function onlineArenaFighterSpeed(f: any): number {
@@ -1595,6 +1595,8 @@ onlineArenaPreBattle = fighters.map((f) => ({ fighter: f, hp: f.hp || 0, mp: f.m
 
 /** 戦闘後に味方HP/MPを戦闘前へ戻す */
 function onlineRestoreArenaPreBattle(): void {
+// 対称化の味方差し替えは戦闘終了で必ず外す(復元が二重に呼ばれても安全)
+(window as any).arenaBattleFighters = null;
 if (!onlineArenaPreBattle) return;
 for (const saved of onlineArenaPreBattle) {
 const f = saved.fighter;
@@ -1617,6 +1619,8 @@ const arenaParty = onlineArenaOpponent.members.map((m: any, i: number) => online
 if (!arenaParty.length) { showToast('対戦相手の編成が不正でした'); return; }
 const seed = arenaParty[0];
 seed.arenaParty = arenaParty;
+// 対称化: 戦闘中は仲間だけを味方にする(主人公は出ない)。終了時の復元で外す。
+(window as any).arenaBattleFighters = onlineArenaMyFighters();
 onlineCaptureArenaPreBattle();
 onlineCloseArena();
 // 島画面から戦闘を始めると、島オーバーレイが表示中のまま戦闘描画が止まってしまう

@@ -2,7 +2,7 @@
   船移動 Phase 4 (船パーツのカスタマイズ) の回帰テスト (2026/12/06)
   - パーツ定義の健全性 (12品・4部位×3・入手経路のフィールド)
   - 入手 (grant) / 付け替え (equip) / 空き部位への自動装着
-  - 効果倍率 (帆=速度 / くじら=海流耐性 / ほし=魚影半径 / つき=夜の視界)
+  - 効果倍率 (帆=速度 / くじら=岩の傷み半分 / ほし=魚影半径 / つき=夜の視界)
   - セーブの保存と復元・旧セーブ互換・壊れたデータの除菌
   - FEATURE_FLAGS.sailing=false で効果が素に戻ること
   - 見た目への反映 (本物の THREE で船を組み立て、パーツグループと色を確認)
@@ -85,7 +85,7 @@ check('帆の速度倍率は 1.10/1.15/1.20', ['sail_big', 'sail_stripe', 'sail_
 /* ---------- (b) 入手・付け替え・効果 ---------- */
 console.log('(b) 入手・付け替え・効果');
 check('初期状態は素 (倍率すべて1・夜視なし)',
-  near(ctx.getShipSailSpeedMult(), 1) && near(ctx.getShipCurrentResistMult(), 1)
+  near(ctx.getShipSailSpeedMult(), 1) && near(ctx.getShipHullDamageMult(), 1)
   && near(ctx.getShipFishRadiusMult(), 1) && ctx.hasShipNightVision() === false);
 check('未所持は ownsShipPart=false', ctx.ownsShipPart('sail_big') === false);
 check('sail_big を入手できる', ctx.grantShipPart('sail_big') === true);
@@ -106,7 +106,7 @@ ctx.grantShipPart('figurehead_star');
 check('ほしの船首像: 魚影の半径 ×1.6', near(ctx.getShipFishRadiusMult(), 1.6));
 ctx.grantShipPart('figurehead_whale');
 ctx.equipShipPart('figurehead', 'figurehead_whale');
-check('くじらの船首像: 海流の押し ×0.45', near(ctx.getShipCurrentResistMult(), 0.45));
+check('くじらの船首像: 岩の傷み ×0.5', near(ctx.getShipHullDamageMult(), 0.5));
 ctx.grantShipPart('figurehead_moon');
 ctx.equipShipPart('figurehead', 'figurehead_moon');
 check('つきの船首像: 夜の視界あり', ctx.hasShipNightVision() === true);
@@ -211,7 +211,7 @@ const sailingSrc = read('js/sailing.ts');
 check('sailing.ts: セーブに shipParts を含める', sailingSrc.includes('getShipPartsSaveState'));
 check('sailing.ts: 復元で shipParts を読む', sailingSrc.includes('restoreShipPartsSaveState'));
 check('sailing.ts: 帆の速度倍率が航行に効く', sailingSrc.includes('getShipSailSpeedMult'));
-check('sailing.ts: 海流耐性が効く', sailingSrc.includes('getShipCurrentResistMult'));
+check('sailing.ts: 岩の傷み軽減が効く', sailingSrc.includes('getShipHullDamageMult'));
 check('sailing.ts: 魚影の半径倍率が効く', sailingSrc.includes('getShipFishRadiusMult'));
 check('sailing.ts: 夜の視界がフォグに効く', sailingSrc.includes('hasShipNightVision'));
 const saveSrc = read('js/save.ts');

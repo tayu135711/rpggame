@@ -80,6 +80,7 @@ const ctx = runBundle([
   extractConst(sailing, 'const SAIL_GATE_NOTICE_RADIUS', ';'),
   extractConst(sailing, 'const SAIL_GIANTS', '];'),
   extractConst(sailing, 'const SAIL_TREASURES', '];'),
+  extractConst(sailing, 'const SAIL_WHIRLPOOLS', '];'),
   ...['sailAreaById', 'sailAngleDiff',
     'sailAreasToAnnounce', 'sailBearingArrow', 'sailBearingTo', 'sailCompassWord',
     'sailNextGateToward', 'sailNearestGates', 'sailChartTargetPoint',
@@ -175,6 +176,14 @@ check('海図: 巨大生物の気配は開いている海域だけ出る',
     const giants = markers.filter(m => m.kind === 'giant');
     return giants.length === 2 && giants.every(m => m.name === '巨大生物の気配')
       && sailChartTargetFromMarker(giants[0]) === null;
+  })()`) === true);
+check('海図: 渦潮は開いている海域だけ出て行き先にはならない (2026/12/10)',
+  S(`(() => {
+    const panels = sailChartLayout(800, 240);
+    const markers = sailChartBuildMarkers(panels, new Set(), false, id => id <= 2, { areaId: 1, x: 0, z: 0 });
+    const whirls = markers.filter(m => m.kind === 'whirlpool');
+    return whirls.length === 6 && whirls.every(m => m.name === '渦潮' && m.areaId <= 2)
+      && sailChartTargetFromMarker(whirls[0]) === null;
   })()`) === true);
 check('海図: お宝の！は開いている海域の未取得分だけ出る',
   S(`(() => {

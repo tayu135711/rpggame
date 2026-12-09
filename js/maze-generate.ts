@@ -2653,6 +2653,8 @@ function updateSurpriseElements(dt: number): void {
 
   // 5 偽の出口(近づいたら確認ダイアログ。本物と同じ文面が罠)
   for (const f of fakeExits) {
+    // 2026/12/09 追加: ダイアログが開いていないのに promptOpen が残っていたら古い待ち状態として戻す
+    if (f.promptOpen && !(window as any).confirmDialogOpen) f.promptOpen = false;
     if (f.used || f.promptOpen) continue;
     const dist = Math.hypot(player.position.x - f.x, player.position.z - f.z);
     if (dist < FAKE_EXIT_TRIGGER_DIST && !f.promptAnswered) {
@@ -5830,7 +5832,10 @@ function updateHealSpotTrigger(): void {
   const resetDist = typeof window.HEAL_SPOT_RESET_DIST === 'number' ? window.HEAL_SPOT_RESET_DIST : 2.5;
 
   for (const spot of healSpots) {
-    if (spot.promptOpen || !spot.mesh) continue;
+    // 2026/12/09 追加: このループはダイアログ表示中は先に return しているため、
+    // promptOpen が残っていれば古い待ち状態(戦闘割り込み等)として戻す
+    if (spot.promptOpen) spot.promptOpen = false;
+    if (!spot.mesh) continue;
     const dist = Math.hypot(
       player.position.x - spot.mesh.position.x,
       player.position.z - spot.mesh.position.z
@@ -5894,7 +5899,9 @@ function updateMysteryElderTrigger(): void {
   if (!player) return;
 
   for (const elder of mysteryElders) {
-    if (elder.completed || elder.promptOpen || !elder.mesh) continue;
+    // 2026/12/09 追加: ダイアログ表示中は先に return しているため、残った promptOpen は古い待ち状態として戻す
+    if (elder.promptOpen) elder.promptOpen = false;
+    if (elder.completed || !elder.mesh) continue;
     const dist = Math.hypot(player.position.x - elder.mesh.position.x, player.position.z - elder.mesh.position.z);
     if (dist < 1.9 && !elder.promptAnswered) {
       // 2026/12/03 修正(バグ修正の弾・M3): 開けたときだけ promptOpen を立てる。

@@ -15886,3 +15886,17 @@ body.field-ui-blocked #hud {
   .coop-stamp-bar { flex-wrap: nowrap; overflow-x: auto; max-width: min(46vw, 330px); bottom: 4px; left: 162px; padding: 4px; z-index: 46; }
   .coop-stamp-btn { min-height: 40px; padding: 2px 8px; flex: 0 0 auto; }
 }
+
+/* 2026/12/09 追加(店の品揃えパワーアップ): 節目で新しく並んだ商品への印 */
+.shop-new-badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #e85a5a;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 800;
+  vertical-align: middle;
+  white-space: nowrap;
+}

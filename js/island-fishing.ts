@@ -45,11 +45,11 @@ function updateFishUI(): void {
   // (getEdibleFishCount があるのに fishFoodCount(=全部の魚)を使っていた)。
   const edible = (typeof getEdibleFishCount === 'function') ? getEdibleFishCount() : food;
   const ringStatusEl = document.getElementById('fishing-ring-status')!;
-  if (ringStatusEl) ringStatusEl.textContent = `食べられる魚: ${edible}　えさ: ${Math.max(0, Number(baitCount || 0))}こ`;
+  if (ringStatusEl) ringStatusEl.textContent = `食べられる魚: ${edible}　えさ: ${Math.max(0, Number(baitCount || 0))}こ${(typeof consumables !== 'undefined' && consumables.premiumBait > 0) ? `　とくせいえさ: ${consumables.premiumBait}こ` : ''}`;
   const totalEl = document.getElementById('fish-catch-total')!;
   if (totalEl) totalEl.textContent = String(total);
   const baitEl = document.getElementById('fishing-bait-status')!;
-  if (baitEl) baitEl.textContent = `えさ ${Math.max(0, Number(baitCount || 0))}こ`;
+  if (baitEl) baitEl.textContent = `えさ ${Math.max(0, Number(baitCount || 0))}こ${(typeof consumables !== 'undefined' && consumables.premiumBait > 0) ? `・とくせい ${consumables.premiumBait}こ` : ''}`;
   const rodEl = document.getElementById('fishing-rod-status')!;
   if (rodEl) rodEl.textContent = (typeof FISHING_ROD_NAMES !== 'undefined' && FISHING_ROD_NAMES[fishingRodTier || 0]) || 'つりざお なし';
 }
@@ -291,14 +291,41 @@ window.addFishingBait = addFishingBait;
 function spendFishingBait(n = 1): boolean {
   const count = Math.max(0, Math.floor(n));
   if (count <= 0) return true;
-  if (baitCount < count) return false;
-  baitCount -= count;
-  window.baitCount = baitCount;
+  // 2026/12/09 追加(店の品揃えパワーアップ): とくせいえさを持っていれば先にそちらを使う。
+  // 使った回はレア魚の重みが PREMIUM_BAIT_RARE_MULT 倍になる(pickFishCatch 側で消費する印)。
+  const premium = (typeof consumables !== 'undefined') ? Math.max(0, Math.floor(consumables.premiumBait || 0)) : 0;
+  if (baitCount + premium < count) return false;
+  let rest = count;
+  const usePremium = Math.min(premium, rest);
+  if (usePremium > 0) {
+    consumables.premiumBait = premium - usePremium;
+    rest -= usePremium;
+    lastCastPremiumBait = true;
+  }
+  if (rest > 0) {
+    baitCount -= rest;
+    window.baitCount = baitCount;
+  }
   if (typeof updateFishUI === 'function') updateFishUI();
   if (typeof saveGame === 'function') saveGame(false);
   return true;
 }
 window.spendFishingBait = spendFishingBait;
+
+// 2026/12/09 追加(店の品揃えパワーアップ): 直前の投げでとくせいえさを使ったか。
+// 魚種の抽選(pickFishCatch / pickSeaFishCatch)で読んで、読んだら消す。
+let lastCastPremiumBait = false;
+function consumePremiumBaitRareMult(): number {
+  if (!lastCastPremiumBait) return 1;
+  lastCastPremiumBait = false;
+  return (typeof PREMIUM_BAIT_RARE_MULT === 'number') ? PREMIUM_BAIT_RARE_MULT : 1.8;
+}
+/** えさ(通常+とくせい)が1こ以上あるか。投げられるかの判定はこれで見る */
+function hasAnyFishingBait(): boolean {
+  const premium = (typeof consumables !== 'undefined') ? Math.max(0, Math.floor(consumables.premiumBait || 0)) : 0;
+  return baitCount + premium > 0;
+}
+window.hasAnyFishingBait = hasAnyFishingBait;
 
 /**
  * 魚種ごとの「あわせ」リングのパラメータ (2026/12/03 追加・釣り大会)。
@@ -359,7 +386,8 @@ const FISH_SPECIES = [
 function pickFishCatch(rodTier: number): { name: string; sizeCm: number } {
   // 2026/12/03 追加(dk): 雨の日と夜は、レアな魚(ブリ・マグロ)が出やすくなる
   // (雨×2・夜×2。夜の釣り場=島の桟橋の先の月明かりの魚影)。
-  const rareMult = (typeof window !== 'undefined' && typeof window.getFishingRareWeightMult === 'function') ? window.getFishingRareWeightMult() : 1;
+  // 2026/12/09 追加(店の品揃えパワーアップ): とくせいえさを使った回はレア倍率に上乗せする
+  const rareMult = ((typeof window !== 'undefined' && typeof window.getFishingRareWeightMult === 'function') ? window.getFishingRareWeightMult() : 1) * consumePremiumBaitRareMult();
   const weights = FISH_SPECIES.map(f => (f.name === 'ブリ' || f.name === 'マグロ') ? f.weight * rareMult : f.weight);
   const totalWeight = weights.reduce((sum, w) => sum + w, 0);
   let r = Math.random() * totalWeight;
@@ -389,7 +417,8 @@ const SEA_FISH_WEIGHTS: Record<string, number> = {
 
 /** 海上釣りの魚種・サイズを抽選する (pickFishCatch と同じ作法・重みだけ場所別) */
 function pickSeaFishCatch(rodTier: number): { name: string; sizeCm: number } {
-  const rareMult = (typeof window !== 'undefined' && typeof window.getFishingRareWeightMult === 'function') ? window.getFishingRareWeightMult() : 1;
+  // 2026/12/09 追加(店の品揃えパワーアップ): とくせいえさを使った回はレア倍率に上乗せする
+  const rareMult = ((typeof window !== 'undefined' && typeof window.getFishingRareWeightMult === 'function') ? window.getFishingRareWeightMult() : 1) * consumePremiumBaitRareMult();
   const weights = FISH_SPECIES.map(f => {
     const base = SEA_FISH_WEIGHTS[f.name] ?? f.weight;
     return (f.name === 'ブリ' || f.name === 'マグロ') ? base * rareMult : base;
@@ -1443,7 +1472,7 @@ function requestStartFishing() {
     showToast('つりざおを 持っていないよ。どうぐやの スイートポテトに 相談してみよう！');
     return;
   }
-  if (baitCount <= 0) {
+  if (!hasAnyFishingBait()) {
     // 2026/08/17 強化: どうぐやが未解放の場合は「ステージを進めれば開く」と案内する
     // 2026/09/11 修正(バグ): ここだけ「stage2.unlocked(=ステージ1クリアで即true)」という
     // 古い基準を使っていたため、実際の解放判定(isItemShopUnlocked、ステージ2クリアが必要)より
@@ -1468,7 +1497,7 @@ function startFishing() {
     showToast('つりざおを 持っていないよ。どうぐやの スイートポテトに 相談してみよう！');
     return;
   }
-  if (baitCount <= 0) {
+  if (!hasAnyFishingBait()) {
     showToast('えさが ない！どうぐやで えさを 買ってこよう！');
     return;
   }
@@ -1686,7 +1715,7 @@ function updateFishingProximity() {
     fishingTalkHintEl.style.display = (near && fishingState === 'idle') ? 'block' : 'none';
     if (fishingRodTier <= 0) {
       fishingTalkHintEl.textContent = 'つりざおが 無い(どうぐやで 買えるよ)';
-    } else if (baitCount <= 0) {
+    } else if (!hasAnyFishingBait()) {
       fishingTalkHintEl.textContent = 'えさが 無い(どうぐやで 買えるよ)';
     } else {
       // 2026/12/03 修正: ヒントの「食べられる魚」も傷んだ魚を含まない数にする

@@ -609,6 +609,36 @@ function renderItemShopList() {
   if (shopPanel) shopPanel.scrollTop = prevScrollTop;
 }
 
+// 2026/12/09 追加(店の品揃えパワーアップ): ステージの節目(5・9・13・16)で品揃えが増える。
+// seenShopAssortmentTier は「新入荷を見た節目」でセーブに残す(save.ts)。
+// shopNewArrivalFloor は入店時に控えた既読の節目で、その入店中だけ新入荷の印を出すために使う。
+let seenShopAssortmentTier = 0;
+let shopNewArrivalFloor = 0;
+
+/** 今着いている節目(0/5/9/13/16)。到達判定は上位の薬と同じ isStageReachedNo を使う */
+function currentShopAssortmentTier(): number {
+  const tiers = (typeof SHOP_ASSORTMENT_TIERS !== 'undefined' && Array.isArray(SHOP_ASSORTMENT_TIERS)) ? SHOP_ASSORTMENT_TIERS : [5, 9, 13, 16];
+  let current = 0;
+  tiers.forEach((t: number) => { if (typeof isStageReachedNo === 'function' && isStageReachedNo(t)) current = Math.max(current, t); });
+  return current;
+}
+
+/** 新しく並んだ商品への「新入荷」の印(入店時に控えた既読より後の節目の商品だけ) */
+function shopNewBadge(unlockStage?: number): string {
+  if (!unlockStage || unlockStage <= shopNewArrivalFloor) return '';
+  return ' <span class="shop-new-badge">新入荷</span>';
+}
+
+/** 入店時に新入荷を判定する。新しい節目に着いていれば true を返し、既読を進めて保存する */
+function markShopAssortmentSeen(): boolean {
+  shopNewArrivalFloor = seenShopAssortmentTier;
+  const current = currentShopAssortmentTier();
+  if (current <= seenShopAssortmentTier) return false;
+  seenShopAssortmentTier = current;
+  if (typeof saveGame === 'function') saveGame(false);
+  return true;
+}
+
 /**
  * 上位の薬の行(2026/10/02 追加)。きずぐすり・ふっかつのくすりの強い版を、そのステージに着いたら並べる。
  * 並べる条件・回復量・値段は battle-commands.ts の POTION_TIERS / REVIVE_TIERS が持つ(村のどうぐやと共通)。
@@ -745,13 +775,15 @@ function renderDecorationShopRows(): string {
   if (radius < ISLAND_RADIUS_PHASE_B) return '';
   // 2026/12/03 変更(cz): どうぐやで売るのは source='shop' の種類だけ。
   // 宝箱・ダイヤショップ限定の家具はここには出さない。値段は種類ごとに違う。
-  const rows = DECORATION_ITEM_DEFS.filter((def: any) => def.source === 'shop' || typeof def.source === 'undefined').map((def: any) => {
+  // 2026/12/09 追加(店の品揃えパワーアップ): 節目の家具(unlockStage付き)はその節目に着いてから並べる
+  const rows = DECORATION_ITEM_DEFS.filter((def: any) => (def.source === 'shop' || typeof def.source === 'undefined')
+    && (!def.unlockStage || (typeof isStageReachedNo === 'function' && isStageReachedNo(def.unlockStage)))).map((def: any) => {
     const owned = (typeof decorationInventory !== 'undefined') ? (decorationInventory[def.key] || 0) : 0;
     const price = (typeof def.price === 'number' && def.price > 0) ? def.price : DECORATION_ITEM_PRICE;
     return `
     <div class="shop-item-row shop-decoration-row">
       <div>
-        <div class="shop-item-name">${def.icon ? def.icon + ' ' : ''}${def.label}</div>
+        <div class="shop-item-name">${def.icon ? def.icon + ' ' : ''}${def.label}${shopNewBadge(def.unlockStage)}</div>
         <div class="shop-item-desc">島に かざれる家具 (のこり ${owned}こ)</div>
       </div>
       ${renderPurchaseButton(`btn-buy-decoration-${def.key}`, price, `${price}コインで買う`, 'coins', 'btn-buy-decoration')}
@@ -1068,6 +1100,19 @@ function renderFishingGearShopRows() {
         </div>
         ${renderPurchaseButton('btn-buy-bait', BAIT_REFILL_PRICE, `${BAIT_REFILL_PRICE}コインで買う`)}
       </div>`;
+    // 2026/12/09 追加(店の品揃えパワーアップ): ステージ9に着いたら「とくせいえさ」も並べる。
+    // つりざおの段階表示(戦闘UI担当)には触れない。
+    if (typeof isStageReachedNo === 'function' && isStageReachedNo(9)) {
+      const premiumCount = (typeof consumables !== 'undefined') ? (consumables.premiumBait || 0) : 0;
+      rows += `
+      <div class="shop-item-row shop-fishing-row">
+        <div>
+          <div class="shop-item-name">とくせいえさ (${PREMIUM_BAIT_REFILL_AMOUNT}こ入り)${shopNewBadge(9)}</div>
+          <div class="shop-item-desc">レアな魚(ブリ・マグロ)が出やすくなる えさ。持っていると先に使うよ (のこり ${premiumCount}こ)</div>
+        </div>
+        ${renderPurchaseButton('btn-buy-premium-bait', PREMIUM_BAIT_REFILL_PRICE, `${PREMIUM_BAIT_REFILL_PRICE}コインで買う`)}
+      </div>`;
+    }
   }
   return rows;
 }
@@ -1077,6 +1122,8 @@ function bindFishingGearShopButtons() {
   if (rodBtn) rodBtn.addEventListener('click', buyFishingRod);
   const baitBtn = document.getElementById('btn-buy-bait')!;
   if (baitBtn) baitBtn.addEventListener('click', buyBait);
+  const premiumBaitBtn = document.getElementById('btn-buy-premium-bait')!;
+  if (premiumBaitBtn) premiumBaitBtn.addEventListener('click', buyPremiumBait);
 }
 
 function buyFishingRod() {
@@ -1117,6 +1164,26 @@ function buyBait() {
   updateCurrencyUI();
   showToast(`えさを ${BAIT_REFILL_AMOUNT}こ 手に入れた！`);
   if (shopDialogueEl) shopDialogueEl.textContent = '新鮮なえさだよ、釣れるといいね！';
+  triggerSweetPotatoReaction('happy');
+  if (typeof saveGame === 'function') saveGame(false);
+  renderItemShopList();
+}
+
+// 2026/12/09 追加(店の品揃えパワーアップ): とくせいえさを買う(ステージ9〜)
+function buyPremiumBait() {
+  if (typeof isStageReachedNo === 'function' && !isStageReachedNo(9)) return;
+  if (coins < PREMIUM_BAIT_REFILL_PRICE) {
+    showToast('コインが たりないよ！');
+    if (shopDialogueEl) shopDialogueEl.textContent = 'あちゃー、コインが たりないみたいだね…';
+    triggerSweetPotatoReaction('sad');
+    return;
+  }
+  coins -= PREMIUM_BAIT_REFILL_PRICE;
+  if (typeof SFX !== 'undefined' && typeof SFX.coin === 'function') SFX.coin();
+  if (typeof consumables !== 'undefined') consumables.premiumBait = (consumables.premiumBait || 0) + PREMIUM_BAIT_REFILL_AMOUNT;
+  updateCurrencyUI();
+  showToast(`とくせいえさを ${PREMIUM_BAIT_REFILL_AMOUNT}こ 手に入れた！`);
+  if (shopDialogueEl) shopDialogueEl.textContent = 'レアな魚が よってくる えさだよ。いい釣果を期待してるね！';
   triggerSweetPotatoReaction('happy');
   if (typeof saveGame === 'function') saveGame(false);
   renderItemShopList();
@@ -1184,8 +1251,12 @@ function openItemShop() {
   applyShopTheme('item');
   resizeShopCanvas();
   itemShopTab = 'buy'; // 2026/08/13 追加: 入店するたびに購入タブから開始
+  // 2026/12/09 追加(店の品揃えパワーアップ): 節目に着いた直後の入店では新入荷を一言添える
+  const hasNewArrivals = markShopAssortmentSeen();
   renderItemShopList();
-  shopDialogueEl.textContent = SWEET_POTATO_LINES[Math.floor(Math.random() * SWEET_POTATO_LINES.length)] ?? '';
+  shopDialogueEl.textContent = hasNewArrivals
+    ? '新しい品が入ったよ！「新入荷」の印がついてるから見てみて！'
+    : (SWEET_POTATO_LINES[Math.floor(Math.random() * SWEET_POTATO_LINES.length)] ?? '');
   triggerSweetPotatoReaction('talk');
   if (typeof playBgm === 'function') playBgm(BGM_PATHS.shop);
   // 2026/08/11 追加: dpad/はなすボタンがショップ画面の上にも浮いて出てしまうため隠す
@@ -1409,7 +1480,14 @@ function renderDiamondShopList() {
         <div class="shop-item-desc">次の3戦だけ、けいけんちが2倍になる (のこり ${expBoostCount}戦ぶん)</div>
       </div>
       ${renderPurchaseButton('btn-buy-exp-boost', DIAMOND_EXP_BOOST_PRICE, `ダイヤ${DIAMOND_EXP_BOOST_PRICE}こで買う`, 'diamonds')}
-    </div>
+    </div>${(typeof isStageReachedNo === 'function' && isStageReachedNo(13)) ? `
+    <div class="shop-item-row">
+      <div>
+        <div class="shop-item-name">けいけんブースト・ゴールド${shopNewBadge(13)}</div>
+        <div class="shop-item-desc">次の5戦だけ、けいけんちが3倍になる (のこり ${(typeof consumables !== 'undefined') ? (consumables.expBoostGoldBattles || 0) : 0}戦ぶん)</div>
+      </div>
+      ${renderPurchaseButton('btn-buy-exp-boost-gold', DIAMOND_EXP_BOOST_GOLD_PRICE, `ダイヤ${DIAMOND_EXP_BOOST_GOLD_PRICE}こで買う`, 'diamonds')}
+    </div>` : ''}
     <div class="shop-item-row shop-section-title">弁当につめるサポート</div>
     <div class="shop-item-row">
       <div>
@@ -1417,7 +1495,14 @@ function renderDiamondShopList() {
         <div class="shop-item-desc">弁当につめるのに しっぱいしたとき、その場でもう一度 なげなおせる (のこり ${insuranceCount}こ)</div>
       </div>
       ${renderPurchaseButton('btn-buy-catch-insurance', DIAMOND_CATCH_INSURANCE_PRICE, `ダイヤ${DIAMOND_CATCH_INSURANCE_PRICE}こで買う`, 'diamonds')}
-    </div>
+    </div>${(typeof isStageReachedNo === 'function' && isStageReachedNo(13)) ? `
+    <div class="shop-item-row">
+      <div>
+        <div class="shop-item-name">もういっかい！ゴールド${shopNewBadge(13)}</div>
+        <div class="shop-item-desc">弁当につめるのに しっぱいしたとき、成功率が15ポイント上がって なげなおせる (のこり ${(typeof consumables !== 'undefined') ? (consumables.catchInsuranceGold || 0) : 0}こ)</div>
+      </div>
+      ${renderPurchaseButton('btn-buy-catch-insurance-gold', DIAMOND_CATCH_INSURANCE_GOLD_PRICE, `ダイヤ${DIAMOND_CATCH_INSURANCE_GOLD_PRICE}こで買う`, 'diamonds')}
+    </div>` : ''}
     <div class="shop-item-row">
       <div>
         <div class="shop-item-name">あまい香り</div>
@@ -1454,6 +1539,13 @@ function renderDiamondShopList() {
     if (btn) btn.addEventListener('click', () =>
       confirmDiamondPurchase(`「${name}」を ダイヤ${DIAMOND_NUTRITION_EQUIP_PRICE}こで 買いますか？`, '買う', () => buyNutritionEquip(part, name)));
   });
+  // 2026/12/09 追加(店の品揃えパワーアップ): ゴールド系のボタン(ステージ13〜でだけ出る)
+  const expBoostGoldBtn = document.getElementById('btn-buy-exp-boost-gold')!;
+  if (expBoostGoldBtn) expBoostGoldBtn.addEventListener('click', () =>
+    confirmDiamondPurchase(`「けいけんブースト・ゴールド」を ダイヤ${DIAMOND_EXP_BOOST_GOLD_PRICE}こで 買いますか？`, '買う', buyExpBoostGold));
+  const insuranceGoldBtn = document.getElementById('btn-buy-catch-insurance-gold')!;
+  if (insuranceGoldBtn) insuranceGoldBtn.addEventListener('click', () =>
+    confirmDiamondPurchase(`「もういっかい！ゴールド」を ダイヤ${DIAMOND_CATCH_INSURANCE_GOLD_PRICE}こで 買いますか？`, '買う', buyCatchInsuranceGold));
   const sweetScentBtn = document.getElementById('btn-buy-sweet-scent')!;
   if (sweetScentBtn) sweetScentBtn.addEventListener('click', () =>
     confirmDiamondPurchase(`「あまい香り」を ダイヤ${DIAMOND_SWEET_SCENT_PRICE}こで 買いますか？`, '買う', buySweetScent));
@@ -1462,6 +1554,47 @@ function renderDiamondShopList() {
   const quizBtn = document.getElementById('btn-shop-quiz-start')!;
   if (quizBtn) quizBtn.addEventListener('click', openShopQuiz);
   if (diamondPanel) diamondPanel.scrollTop = prevScrollTop;
+}
+
+// 2026/12/09 追加(店の品揃えパワーアップ): けいけんブースト・ゴールド(ステージ13〜)
+function buyExpBoostGold() {
+  if (!diamondShopUiReady) return;
+  if (typeof isStageReachedNo === 'function' && !isStageReachedNo(13)) return;
+  const price = (typeof DIAMOND_EXP_BOOST_GOLD_PRICE === 'number') ? DIAMOND_EXP_BOOST_GOLD_PRICE : 8;
+  const battles = (typeof EXP_BOOST_GOLD_BATTLES === 'number') ? EXP_BOOST_GOLD_BATTLES : 5;
+  if (diamonds < price) {
+    showToast('ダイヤが たりないよ！');
+    if (diamondShopDialogueEl) diamondShopDialogueEl.textContent = 'おっと、ダイヤが たりないみたいだね…';
+    return;
+  }
+  diamonds -= price;
+  if (typeof SFX !== 'undefined' && typeof SFX.coin === 'function') SFX.coin();
+  if (typeof consumables !== 'undefined') consumables.expBoostGoldBattles = (consumables.expBoostGoldBattles || 0) + battles;
+  updateCurrencyUI();
+  showToast(`けいけんブースト・ゴールドを 買った！ 次の${battles}戦だけ けいけんち3倍！`);
+  if (diamondShopDialogueEl) diamondShopDialogueEl.textContent = 'つぎの戦いから、けいけんちが3倍だよ！';
+  if (typeof saveGame === 'function') saveGame(false);
+  renderDiamondShopList();
+}
+
+// 2026/12/09 追加(店の品揃えパワーアップ): もういっかい！ゴールド(ステージ13〜)
+function buyCatchInsuranceGold() {
+  if (!diamondShopUiReady) return;
+  if (typeof isStageReachedNo === 'function' && !isStageReachedNo(13)) return;
+  const price = (typeof DIAMOND_CATCH_INSURANCE_GOLD_PRICE === 'number') ? DIAMOND_CATCH_INSURANCE_GOLD_PRICE : 5;
+  if (diamonds < price) {
+    showToast('ダイヤが たりないよ！');
+    if (diamondShopDialogueEl) diamondShopDialogueEl.textContent = 'おっと、ダイヤが たりないみたいだね…';
+    return;
+  }
+  diamonds -= price;
+  if (typeof SFX !== 'undefined' && typeof SFX.coin === 'function') SFX.coin();
+  if (typeof consumables !== 'undefined') consumables.catchInsuranceGold = (consumables.catchInsuranceGold || 0) + 1;
+  updateCurrencyUI();
+  showToast('「もういっかい！ゴールド」を 買った！');
+  if (diamondShopDialogueEl) diamondShopDialogueEl.textContent = '成功率が上がって投げなおせる、上位の保険だよ！';
+  if (typeof saveGame === 'function') saveGame(false);
+  renderDiamondShopList();
 }
 
 function buyCatchInsurance() {
@@ -1559,8 +1692,12 @@ function openDiamondShop() {
   applyShopTheme('diamond');
   resizeDiamondShopCanvas();
   diamondShopTab = 'buy'; // 入るたびに「買う」タブから(どうぐやと同じ)
+  // 2026/12/09 追加(店の品揃えパワーアップ): 新入荷の印はどうぐやと共通の既読で出す
+  const hasNewArrivalsDiamond = markShopAssortmentSeen();
   renderDiamondShopList();
-  diamondShopDialogueEl.textContent = SQUID_MERCHANT_LINES[Math.floor(Math.random() * SQUID_MERCHANT_LINES.length)] ?? '';
+  diamondShopDialogueEl.textContent = hasNewArrivalsDiamond
+    ? 'おっ、新しい品が入ったよ！「新入荷」の印を見てみな！'
+    : (SQUID_MERCHANT_LINES[Math.floor(Math.random() * SQUID_MERCHANT_LINES.length)] ?? '');
   if (typeof playBgm === 'function') playBgm(BGM_PATHS.shop);
   // 2026/08/11 追加: dpad/はなすボタンがダイヤショップ画面の上にも浮いて出てしまうため隠す
   const mc = document.getElementById('mobile-controls')!; if (mc) mc.style.display = 'none';

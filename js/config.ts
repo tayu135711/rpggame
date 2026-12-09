@@ -635,6 +635,23 @@ const DIAMOND_SWEET_SCENT_PRICE    = 5;   // あまい香り(次の1回の捕獲
 const EXP_BOOST_MULT = 2;     // けいけんブーストの倍率
 const EXP_BOOST_BATTLES = 3;  // けいけんブースト1個ぶんの戦数
 const SWEET_SCENT_CATCH_MULT = 1.5; // あまい香りの捕獲率アップ倍率
+// 2026/12/09 追加(店の品揃えパワーアップ): ステージの節目でどうぐや・ダイヤショップの
+// 品揃えを段階的に増やす。節目はステージ5・9・13・16(ユーザー承認済み)。
+// 星5装備は店に置かない既存方針はそのまま。
+const SHOP_ASSORTMENT_TIERS = [5, 9, 13, 16];
+// ステージ9〜: とくせいえさ(レア魚が出やすくなる上位のえさ)。通常のえさは5こ10コイン(1こ2コイン)。
+// とくせいは1こ6コイン相当(5こ30コイン)で、レア魚の重みが1.8倍になる。
+const PREMIUM_BAIT_REFILL_PRICE = 30;
+const PREMIUM_BAIT_REFILL_AMOUNT = 5;
+const PREMIUM_BAIT_RARE_MULT = 1.8;
+// ステージ13〜: けいけんブースト・ゴールド(次の5戦けいけんち3倍)。
+// 通常版(5ダイヤで3戦2倍=1戦あたり約1.67ダイヤ)に対し、ゴールドは8ダイヤで5戦3倍(1戦あたり1.6ダイヤ)。
+const DIAMOND_EXP_BOOST_GOLD_PRICE = 8;
+const EXP_BOOST_GOLD_MULT = 3;
+const EXP_BOOST_GOLD_BATTLES = 5;
+// ステージ13〜: もういっかい！ゴールド(投げなおしの成功率が15ポイント上がる)。通常版は3ダイヤ。
+const DIAMOND_CATCH_INSURANCE_GOLD_PRICE = 5;
+const CATCH_INSURANCE_GOLD_BONUS = 0.15;
 const SPECIAL_EQUIP_EFFECT_LABELS: Record<string, string> = {
   nutritionEcho: '栄養の余韻：最初の栄養連携を1回だけ保存',
   // 2026/12/06 追加(装備拡充): 効果つき装備 (EFFECT_EQUIP_DEFS) の効果文。

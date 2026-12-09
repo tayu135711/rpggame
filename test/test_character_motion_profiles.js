@@ -373,5 +373,13 @@ check('黒帯は必殺技・ボス大技(big)のときだけ出て、戦闘開�
   sceneSrc.includes("document.getElementById('battle-letterbox')") && sceneSrc.includes('if (big) {') &&
   read('js/battle-ui.ts').includes("document.getElementById('battle-letterbox')?.classList.remove('show')"));
 
+// ドーナツリングの転がり(ユーザー指摘: めちゃくちゃに見える)
+const donutProfile = profiles[2];
+check('ドーナツリングは転がって進み、左右の揺れで車輪らしくなる',
+  donutProfile.signatureMotion === 'roll' && donutProfile.flavor === 'sideSway' && donutProfile.fxShape === 'torus');
+check('転がる・回る本体に回転の味付けを重ねるときは弱める',
+  fxSrc.includes("const rotScale = (a.type === 'roll' || a.type === 'spin') ? 0.3 : 1") &&
+  fxSrc.includes('Math.PI * 1.6 * amp * rotScale'));
+
 console.log(`\ncharacter motion profiles test: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

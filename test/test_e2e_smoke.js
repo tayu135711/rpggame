@@ -760,6 +760,32 @@ async function driveBattle(plan, timeoutMs = 300000) {
     await waitFor('1階に入る', `typeof stage1Floor !== 'undefined' && stage1Floor === 1 && enemies.length >= 5`, 30000);
     check('1階に入り、敵が配置される', true, dumpState());
     await drainDialogues(30000); // 匂いの会話→弱点の説明
+    // 2026/12/09 追加(迷宮再設計 Phase 1): スポンジの回廊の川・橋スイッチと空っぽ宝箱
+    check('1階にチョコの川と橋スイッチがある',
+      ev(`chocoRivers.length === 2 && switchButtons.some(b => b.groupId === 'stage1-f1-bridge')`), dumpState());
+    // プリンの床: 南へ跳ねると壁の向こうの水たまり(6,4)へ着地する
+    check('1階にプリンの床がある', ev(`puddingFloors.length >= 1`), dumpState());
+    ev(`(() => { const pf = puddingFloors[0]; player.position.set(pf.x, 0, pf.z); })()`);
+    ev(`window.triggerPuddingBounce(0, 1)`);
+    // 跳んでいる最中に会話が開くと跳ねが止まるので、会話を捌きながら着地を待つ
+    for (let i = 0; i < 200; i++) {
+      if (ev(`(() => { const pf = puddingFloors[0]; return Math.abs(player.position.x - pf.x) < 1.5 && Math.abs(player.position.z - (pf.z + 2.8)) < 1.5 && player.position.y === 0; })()`)) break;
+      await pumpBattleModals({ dismissConfirm: false });
+      await sleep(150);
+    }
+    check('プリンの床で南の水たまりへ跳ねる',
+      ev(`(() => { const pf = puddingFloors[0]; return Math.abs(player.position.x - pf.x) < 1.5 && Math.abs(player.position.z - (pf.z + 2.8)) < 1.5 && player.position.y === 0; })()`),
+      () => ev(`JSON.stringify({ px: player.position.x, pz: player.position.z, py: player.position.y })`));
+    await drainDialogues(10000);
+    ev(`player.position.set(cellToWorldX(0), 0, cellToWorldZ(0))`);
+    for (let attempt = 0; attempt < 3; attempt++) {
+      if (ev(`enemies.some(e => e.isTutorialEnemy)`)) break;
+      ev(`(() => { const s = stageSecrets.find(s => s.kind === 'emptyChest' && !s.resolved); if (s) player.position.set(s.x, 0, s.z + 1.0); })()`);
+      await pressZ();
+      await drainDialogues(20000); // 空っぽ宝箱の会話(3トーン選択肢)
+    }
+    check('空っぽ宝箱からチュートリアル敵が出る', ev(`enemies.some(e => e.isTutorialEnemy)`),
+      () => ev(`JSON.stringify({ secrets: stageSecrets.map(s => s.kind + ':' + s.resolved), seen: !!(window.storyFlags && window.storyFlags.seenStage1EmptyChest), px: player.position.x, pz: player.position.z })`));
 
     /* ===== 戦闘1: チュートリアル戦 ===== */
     console.log('\n[戦闘1: チュートリアル戦]');
@@ -873,6 +899,9 @@ async function driveBattle(plan, timeoutMs = 300000) {
     click('#btn-generic-confirm-yes');
     await waitFor('2階に入る', `typeof stage1Floor !== 'undefined' && stage1Floor === 2`, 30000);
     await drainDialogues(20000);
+    // 2026/12/09 追加(迷宮再設計 Phase 1): 2階の回復スポットと近道スイッチ
+    check('2階に回復スポットと近道スイッチがある',
+      ev(`healSpots.length >= 1 && switchButtons.some(b => b.groupId === 'stage1-f2-shortcut')`), dumpState());
     ev(`player.position.set(bossGate.x, 0, bossGate.z);`);
     await waitForGateConfirm('ボスゲートの確認が出る', 30000);
     click('#btn-generic-confirm-yes');

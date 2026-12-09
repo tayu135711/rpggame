@@ -24,8 +24,8 @@ interface DecorationItemDef {
   price: number;
   /** テーマ(ピッカーでグループ分けして見せる) */
   theme: '自然' | '和風' | '海' | 'お菓子' | 'ふしぎ';
-  /** 主な入手ルート。'shop'=どうぐや、'chest'=ステージの宝箱、'diamond'=ダイヤショップ、'dex'=全図鑑達成の記念報酬 */
-  source: 'shop' | 'chest' | 'diamond' | 'dex';
+  /** 主な入手ルート。'shop'=どうぐや、'chest'=ステージの宝箱、'diamond'=ダイヤショップ、'dex'=全図鑑達成の記念報酬、'hidden'=迷宮の隠し */
+  source: 'shop' | 'chest' | 'diamond' | 'dex' | 'hidden';
   /** フェーズB/C到達報酬で1個ずつもらえる、最初の7種だけ true */
   starter: boolean;
 }
@@ -67,6 +67,9 @@ const DECORATION_ITEM_DEFS: DecorationItemDef[] = [
   // 2026/12/08 追加(全図鑑達成報酬): つかまえられる種を全部集めたときだけもらえる記念家具。
   // 飾って調べると達成日とBGMジュークボックスが開く。宝箱抽選・家具コンプリート判定には入れない。
   { key: 'dexstand',   label: '黄金の図鑑台',   build: () => buildDexStand(),      icon: '📖', price: 0,  theme: 'ふしぎ', source: 'dex', starter: false },
+  // 2026/12/09 追加(迷宮再設計 Phase 1): ステージ1の深い隠し(ろうそく3本)の家具。
+  // 宝箱抽選には入れず、隠しの固定宝箱からだけ出る。家具コンプリート判定には入れる。
+  { key: 'creamsofa',  label: 'クリームのソファ', build: () => buildCreamSofa(),  icon: '🛋️', price: 0,  theme: 'お菓子', source: 'hidden', starter: false },
 ];
 
 /** ピッカーでテーマ別に並べる順番 */
@@ -105,6 +108,7 @@ function getDecorationSourceHint(def: DecorationItemDef): string {
     case 'chest': return '金の宝箱から出るよ';
     case 'diamond': return 'ダイヤショップ限定だよ';
     case 'dex': return 'ずかんを コンプリートすると もらえるよ';
+    case 'hidden': return '迷宮の かくし場所で見つかるよ';
     default: return '';
   }
 }
@@ -131,8 +135,11 @@ function rollChestFurnitureKey(): string | null {
   if (!Array.isArray(DECORATION_ITEM_DEFS) || DECORATION_ITEM_DEFS.length === 0) return null;
   // 2026/12/08 追加(全図鑑達成報酬): 黄金の図鑑台(source='dex')は宝箱からは出さない
   const chestDefs = DECORATION_ITEM_DEFS.filter(d => d.source !== 'dex');
-  const unowned = chestDefs.filter(d => getDecorationOwnedCount(d.key) === 0);
-  const pool = unowned.length ? unowned : chestDefs;
+  // 2026/12/09 追加(迷宮再設計 Phase 1): 隠しの家具(source='hidden')は宝箱抽選に入れず、
+  // 迷宮の隠し場所でのみ入手できるようにする
+  const chestPoolDefs = chestDefs.filter(d => d.source !== 'hidden');
+  const unowned = chestPoolDefs.filter(d => getDecorationOwnedCount(d.key) === 0);
+  const pool = unowned.length ? unowned : chestPoolDefs;
   // 宝箱でしか手に入らない4種 (おまつり・ボスラッシュ・ダイヤ限定だった家具) は
   // 金の宝箱28個×55%の範囲で集め切れるよう、未所持プールで3倍出やすくする
   // (均等だと4種そろう確率が約55%、3倍で約91%。2026/12/06 宝箱レア度)
@@ -165,6 +172,8 @@ const DECORATION_OBSTACLE_RADII: Record<string, number> = {
   trophy: 0.55,
   // 黄金の図鑑台(台座+本で幅0.86。近づいて調べられるよう少し小さめ)。
   dexstand: 0.55,
+  // クリームのソファ(幅1.56の横長ソファ)。
+  creamsofa: 0.95,
 };
 function getDecorationObstacleRadius(itemKey: string): number {
   return DECORATION_OBSTACLE_RADII[itemKey] || 0.72;
@@ -208,7 +217,7 @@ const DECORATION_SLOTS: DecorationSlot[] = [
 ];
 
 // 所持数・設置状況(varなのでconst宣言と違いwindowへ自動で乗る。セーブ/ロード対象)
-var decorationInventory: Record<string, number> = { bench: 0, flowerbed: 0, lantern: 0, cottage: 0, lamppost: 0, parasol: 0, cratebuoy: 0, palmtree: 0, rock: 0, berrybush: 0, fallenlog: 0, signboard: 0, dryingnet: 0, cupcake: 0, candycane: 0, glowmushroom: 0, willowisp: 0, trophy: 0, dexstand: 0 };
+var decorationInventory: Record<string, number> = { bench: 0, flowerbed: 0, lantern: 0, cottage: 0, lamppost: 0, parasol: 0, cratebuoy: 0, palmtree: 0, rock: 0, berrybush: 0, fallenlog: 0, signboard: 0, dryingnet: 0, cupcake: 0, candycane: 0, glowmushroom: 0, willowisp: 0, trophy: 0, dexstand: 0, creamsofa: 0 };
 var placedDecorations: Record<string, string> = {}; // slotId -> itemKey
 
 // 2026/12/03 追加: じゆう配置(固定スポット以外に置いた飾り)と、スポット設置時の向き。

@@ -256,9 +256,18 @@ const STAGE_MAZE_SIZES: Record<number, StageMazeSize> = {
   // 主役になったため、迷路は 9x11 → 9x9 に短縮した(セーブには地形を残さないので互換に影響なし)。
   104: { cols: 9, rows: 9 }, // 星くず宇宙ステーション: 足場3つ＋橋(4列×3行の足場×3)
 };
+// 2026/12/09 追加(迷宮再設計 Phase 1): 階ごとに迷路サイズを変えるステージの上書き表。
+// 階を指定して applyStageMazeSize を呼んだときだけ効く(指定なしの既存呼び出しは不変)。
+const STAGE_MAZE_FLOOR_SIZES: Record<number, Record<number, StageMazeSize>> = {
+  1: { 1: { cols: 11, rows: 7 } }, // ケーキのしま1階「スポンジの回廊」: 横型11x7(2階は同心円9x9のまま)
+};
+
 /** 指定ステージの迷路サイズをwindow.MAZE_COLS/MAZE_ROWSへ反映し、設定値を返す */
-function applyStageMazeSize(stageNo: number): StageMazeSize {
-  const size = STAGE_MAZE_SIZES[stageNo] || { cols: MAZE_COLS, rows: MAZE_ROWS };
+function applyStageMazeSize(stageNo: number, floor?: number): StageMazeSize {
+  const floorOverride = (typeof floor === 'number' && STAGE_MAZE_FLOOR_SIZES[stageNo])
+    ? STAGE_MAZE_FLOOR_SIZES[stageNo]![floor]
+    : undefined;
+  const size = floorOverride || STAGE_MAZE_SIZES[stageNo] || { cols: MAZE_COLS, rows: MAZE_ROWS };
   window.MAZE_COLS = size.cols;
   window.MAZE_ROWS = size.rows;
   return size;

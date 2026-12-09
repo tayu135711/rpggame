@@ -901,6 +901,9 @@ function animate() {
     if (typeof updateMovingChocolateWalls === 'function') updateMovingChocolateWalls(dt);
     // 2026/12/03 追加(dj): 驚き要素5つの更新(会話・メニュー表示中はこの分岐に入らないので自然に止まる)
     if (typeof updateSurpriseElements === 'function') updateSurpriseElements(dt);
+    // 2026/12/09 追加(迷宮再設計 Phase 1): ステージ1の橋・ろうそく・ヒント会話の更新
+    if (typeof updateStage1FieldObjects === 'function') updateStage1FieldObjects();
+    if (typeof updatePuddingFloors === 'function') updatePuddingFloors(dt);
     if (typeof window.updateMysteryElderTrigger === 'function') window.updateMysteryElderTrigger();
     // 学びの回廊の入口(2026/08/04 追加)
     if (typeof updateCorridorEntrances === 'function') updateCorridorEntrances();

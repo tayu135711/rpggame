@@ -572,8 +572,8 @@ function coopApplySkill(state: CoopBattleState, fighterIdx: number, target: stri
         : state.fighters.filter((x) => coopFighterActive(x));
       targets.forEach((t) => {
         if (t.retired) return;
-        if (skill.atkBuffMult) { t.atkBuffMult = skill.atkBuffMult; t.atkBuffTurns = skill.buffTurns || 3; }
-        if (skill.defBuffMult) { t.defBuffMult = skill.defBuffMult; t.defBuffTurns = skill.buffTurns || 3; }
+        if (skill.atkBuffMult) { const m = (typeof mergeBuffMultState === 'function') ? mergeBuffMultState(t.atkBuffMult, t.atkBuffTurns, skill.atkBuffMult, skill.buffTurns || 3, 'higher') : { mult: skill.atkBuffMult, turns: skill.buffTurns || 3 }; t.atkBuffMult = m.mult; t.atkBuffTurns = m.turns; }
+        if (skill.defBuffMult) { const m = (typeof mergeSharedBuffMultState === 'function') ? mergeSharedBuffMultState(t.defBuffMult, t.defBuffTurns, skill.defBuffMult, skill.buffTurns || 3) : { mult: skill.defBuffMult, turns: skill.buffTurns || 3 }; t.defBuffMult = m.mult; t.defBuffTurns = m.turns; }
       });
       const singleIdx = skill.target === 'single' ? state.fighters.indexOf(targets[0]!) : undefined;
       events.push({ kind: 'buff', actor: f.name, ...actorBase, targetIndex: singleIdx, targetRef: singleIdx !== undefined ? `ally${singleIdx}` : undefined, text: `味方の力が上がった！` });
@@ -592,7 +592,7 @@ function coopApplySkill(state: CoopBattleState, fighterIdx: number, target: stri
     }
     case 'taunt': {
       f.tauntTurns = skill.tauntTurns || 3;
-      if (skill.selfDefBuffMult) { f.defBuffMult = skill.selfDefBuffMult; f.defBuffTurns = skill.tauntTurns || 3; }
+      if (skill.selfDefBuffMult) { const m = (typeof mergeSharedBuffMultState === 'function') ? mergeSharedBuffMultState(f.defBuffMult, f.defBuffTurns, skill.selfDefBuffMult, skill.tauntTurns || 3) : { mult: skill.selfDefBuffMult, turns: skill.tauntTurns || 3 }; f.defBuffMult = m.mult; f.defBuffTurns = m.turns; }
       events.push({ kind: 'buff', actor: f.name, ...actorBase, targetRef: `ally${fighterIdx}`, targetIndex: fighterIdx, text: `${f.name} が敵の攻撃を引き受ける！` });
       break;
     }

@@ -8303,11 +8303,15 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   50% { margin-left: 6px; }
 }
 
+/* 2026/12/09 変更(迫力): 数字が大きく弾けてから少し縮み、跳ねて落ち着く。
+   位置は対象の頭上を中心にする(translate(-50%,-50%) を含める) */
 @keyframes damage-float {
-  0%   { opacity: 1; transform: translateY(0) scale(1.3); }
-  20%  { opacity: 1; transform: translateY(-18px) scale(1); }
-  80%  { opacity: 0.8; transform: translateY(-48px) scale(0.9); }
-  100% { opacity: 0; transform: translateY(-70px) scale(0.7); }
+  0%   { opacity: 1; transform: translate(-50%, -50%) scale(1.65); }
+  12%  { opacity: 1; transform: translate(-50%, calc(-50% - 8px)) scale(0.94); }
+  24%  { opacity: 1; transform: translate(-50%, calc(-50% - 16px)) scale(1.08); }
+  38%  { opacity: 1; transform: translate(-50%, calc(-50% - 24px)) scale(1); }
+  80%  { opacity: 0.85; transform: translate(-50%, calc(-50% - 48px)) scale(0.92); }
+  100% { opacity: 0; transform: translate(-50%, calc(-50% - 70px)) scale(0.75); }
 }
 
 /* =========================================================
@@ -14051,109 +14055,14 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   display: inline;
 }
 
-/* =========================================================
-   行動順タイムライン (#battle-turn-order)
-   ========================================================= */
-#battle-turn-order {
-  position: absolute;
-  /* 2026/11/27: 以前は画面左上(top:12px)に置いていたため、同じ場所にある「メニュー」ボタンとステージ名/ボーナス表示を覆っていた。
-     メニュー行(約56px)+ステージ名/けいけんち(最大2段・約70px)の下から始める */
-  top: calc(max(12px, env(safe-area-inset-top)) + 134px);
-  left: max(12px, env(safe-area-inset-left));
-  z-index: 45;
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  pointer-events: none;
-  /* 2026/12/06 追加: ラウンド演出中のフェードアウトを滑らかにする */
-  transition: opacity .25s ease;
-}
-
-/* =========================================================
-   2026/12/06 追加: ラウンド演出中は「胃袋の栄養」パネルと行動順リストを
-   フェードアウトして、3Dの戦闘シーンを見えるようにする。
-   実機の縦持ちでは両者が画面上部の大半を覆い、「何が起きているか
-   分からない」という指摘があった。付け外しは battle-ui.ts の
-   setBattlePerforming(resolveRound の実行中だけ付く)。
-   display は変えず opacity だけにするので、オーバーレイ判定や
-   パネル内のボタン状態には影響しない。敵HPバーと中央の演出テキスト
-   (技名・結果)は演出中も残す。
-   ========================================================= */
-#battle-overlay.battle-performing #battle-nutrition-feedback,
-#battle-overlay.battle-performing #battle-turn-order {
+/* 2026/12/09: 行動順タイムラインは常時非表示として廃止(ユーザー決定)。
+   演出中の栄養パネルのフェードアウトは下の battle-performing ルールが担う。 */
+#battle-overlay.battle-performing #battle-nutrition-feedback {
   opacity: 0;
   pointer-events: none;
 }
 @media (prefers-reduced-motion: reduce) {
-  #battle-nutrition-feedback,
-  #battle-turn-order { transition: none; }
-}
-
-.turn-order-item {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 3px 8px 3px 4px;
-  background: rgba(16, 18, 28, 0.84);
-  border: 1.5px solid rgba(255, 255, 255, 0.25);
-  border-left: 4px solid var(--c-sky-400);
-  border-radius: 4px;
-  color: var(--white);
-  font-size: var(--fs-xs);
-  font-weight: 700;
-  box-shadow: 2px 2px 0 rgba(0, 0, 0, 0.45);
-  transform: skewX(-8deg);
-  transition: transform 0.18s ease, opacity 0.18s ease;
-}
-
-.turn-order-item.is-enemy {
-  border-left-color: var(--c-red-450);
-}
-
-.turn-order-item.is-current {
-  transform: skewX(-8deg) scale(1.08) translateX(4px);
-  border-color: var(--c-amber-200);
-  background: rgba(28, 32, 48, 0.96);
-  box-shadow: 0 0 10px rgba(255, 213, 107, 0.35), 2px 2px 0 rgba(0, 0, 0, 0.55);
-}
-
-.turn-order-item > * {
-  transform: skewX(8deg);
-}
-
-.turn-order-tag {
-  font-size: var(--fs-xs);
-  padding: 1px 4px;
-  border-radius: 3px;
-  background: rgba(255, 255, 255, 0.16);
-  letter-spacing: 0.04em;
-}
-
-.turn-order-item.is-current .turn-order-tag {
-  background: var(--c-amber-200);
-  color: var(--c-navy-950);
-}
-
-.turn-order-name {
-  max-width: 96px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-@media (max-width: 700px) {
-  #battle-turn-order {
-    /* スマホ幅: メニュー行(top 12〜54)+ボーナス(top 58から、横並びで折り返して最大2行・約52px)の下 */
-    top: 118px;
-    left: 8px;
-    gap: 3px;
-  }
-  .turn-order-item {
-    padding: 2px 6px 2px 3px;
-  }
-  .turn-order-name {
-    max-width: 72px;
-  }
+  #battle-nutrition-feedback { transition: none; }
 }
 
 /* =========================================================
@@ -14252,21 +14161,12 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
      (330px以下のルールを400px以下へ広げる)。「もどる」が押せる場面では今までどおり表示される */
   body #battle-actions { gap: 2px; bottom: max(6px, calc(env(safe-area-inset-bottom) + 4px)); }
   body #battle-actions #btn-cmd-back:disabled { display: none; }
-  /* ボーナス表示: 縦に2段並ぶと行動順とぶつかるので、横1行に並べる(細い縦画面と同じ形) */
+  /* ボーナス表示: 横1行に並べる(細い縦画面と同じ形) */
   body #battle-top-bonus { top: 58px; left: 8px; max-width: 48vw; flex-direction: row; flex-wrap: wrap; gap: 3px; }
-  /* 行動順: 上のボーナスの下から始め、3人(今の人+次の2人)までにして下部バーに届かないようにする */
-  body #battle-turn-order { top: calc(max(8px, env(safe-area-inset-top)) + 76px); gap: 3px; }
-  body #battle-turn-order .turn-order-item { padding: 2px 6px 2px 3px; }
-  body #battle-turn-order .turn-order-item:nth-child(n+4) { display: none; }
   /* 下部バー: ステータス表示を25pxにして、上下の余白を詰める */
   body #battle-action-status { height: 25px; margin: 0 auto 3px; padding: 3px 7px; font-size: var(--fs-xs); line-height: 19px; }
   body #battle-bottom-bar { padding: 3px 8px 6px; }
   body .ally-card { padding: 3px 6px; }
-}
-
-/* 極端に低い横画面(高さ320px以下): 行動順を2人までにして、下部バーに届かないようにする */
-@media (orientation: landscape) and (max-height: 320px) {
-  body #battle-turn-order .turn-order-item:nth-child(n+3) { display: none; }
 }
 
 /* 2026/12/02: 短い横画面(高さ520px以下)のパーティ/ボックスのモーダル。
@@ -14352,17 +14252,8 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   body .ally-card > .status-badges .status-badge-turns { margin-left: 0; }
 }
 
-/* 2026/11/27: 縦画面の細い幅(360px前後)で、行動順の一覧が右の「胃袋の栄養」パネルの左端に少し被っていた。
-   一覧の幅を「画面幅 − パネルの幅 − 余白」までにして、長い名前は「…」で省略する */
-@media (max-width: 420px) and (orientation: portrait) {
-  /* 2026/12/06 変更: 栄養パネルの幅が min(188px, 48vw) に縮んだ分、差し引く幅も合わせる */
-  body #battle-turn-order { max-width: calc(100vw - 197px); }
-  body #battle-turn-order .turn-order-item { max-width: 100%; box-sizing: border-box; }
-  body #battle-turn-order .turn-order-name { max-width: 54px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-}
-
 /* =========================================================
-   2026/11/27: 狭いスマホ横画面で、画面中央の「敵のHPバー」「敵の選択チップ」が、左の行動順・右の栄養パネル・右下のコマンドボタンに被っていた。
+   2026/11/27: 狭いスマホ横画面で、画面中央の「敵のHPバー」「敵の選択チップ」が、右の栄養パネル・右下のコマンドボタンに被っていた。
    どちらも画面の真ん中(left:50%)に固定で、幅が330〜380px前後あるため、横幅が約960px以下だと左右の部品とぶつかる。
    直し方: 左の行動順と、右の栄養パネル+ボタンの「あいだ」の空きに中心を移し、幅もその空きに収める(縦の位置は今までどおり)。
      ・左の行動順の右端: 横幅701px以上は約180px、700px以下は約150px
@@ -14409,10 +14300,9 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   }
 }
 
-/* 縦画面の細い幅: 行動順が5人だと、下の敵の選択チップに被る(行動順の位置を下げた副作用)。上から3人(今の人+次の2人)だけにする。
+/* 縦画面の細い幅:
    ステージ名などのボーナス表示は、右の栄養パネルに被らない幅までにして、長い名前は「…」で省略する */
 @media (max-width: 420px) and (orientation: portrait) {
-  body #battle-turn-order .turn-order-item:nth-child(n+4) { display: none; }
   body #battle-top-bonus { max-width: calc(100vw - 76px - min(188px, 48vw)); }
   body #battle-top-bonus > * { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; box-sizing: border-box; }
   /* 縦画面: 栄養パネルの補足文を隠して高さを縮め、その下へHPバーと選択チップを移す */
@@ -14539,14 +14429,11 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   .hpbar-outer.small, .ap-bar-outer { height: 8px; }
   .status-badge { padding: 0 4px; }
 
-  /* 敵HPバー/ボスゲージと選択チップ: 行動順・栄養パネルの下に置く */
+  /* 敵HPバー/ボスゲージと選択チップ: 栄養パネルの下に置く */
   body #enemy-hp-float, body #enemy-hp-float.tier-boss-frame { top: 235px; }
   body #enemy-hp-float.boss-gauge { top: 235px; width: min(430px, 92vw); }
   body #enemy-target-stack { top: 332px; }
   body #enemy-target-row { flex-wrap: wrap; justify-content: center; }
-
-  /* 行動順: 4人までにして敵HPバー(235px)に届かないようにする */
-  body #battle-turn-order .turn-order-item:nth-child(n+5) { display: none; }
 
   /* チュートリアルのヒント吹き出し: 画面幅に収め、長い文は折り返す */
   body #battle-tutorial-hint {
@@ -14576,16 +14463,14 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
 }
 #battle-overlay.battle-ui-entering #battle-bottom,
 #battle-overlay.battle-ui-entering #enemy-hp-float,
-#battle-overlay.battle-ui-entering #battle-nutrition-feedback,
-#battle-overlay.battle-ui-entering #battle-turn-order {
+#battle-overlay.battle-ui-entering #battle-nutrition-feedback {
   animation: battle-hud-enter 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 @media (prefers-reduced-motion: reduce) {
   .modal-box,
   #battle-overlay.battle-ui-entering #battle-bottom,
   #battle-overlay.battle-ui-entering #enemy-hp-float,
-  #battle-overlay.battle-ui-entering #battle-nutrition-feedback,
-  #battle-overlay.battle-ui-entering #battle-turn-order {
+  #battle-overlay.battle-ui-entering #battle-nutrition-feedback {
     animation: none;
   }
 }
@@ -14776,9 +14661,6 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   /* 戦闘: 敵HPバーは細く・上へ寄せて中央を空ける */
   #enemy-hp-float { top: 92px; width: min(360px, 48vw); padding: 3px 8px; }
   #enemy-hp-float .hpbar-label { margin-bottom: 2px; }
-  /* 戦闘: 行動順は表示専用なので細くする */
-  #battle-turn-order { top: calc(max(12px, env(safe-area-inset-top)) + 112px); gap: 3px; }
-  .turn-order-item { padding: 2px 6px 2px 3px; font-size: 12px; }
   /* 戦闘: 栄養パネルは少し小さく(必殺技ボタンは40px以上を維持) */
   #battle-nutrition-feedback { top: 56px; width: min(215px, 33vw); padding: 5px 7px; }
   /* フィールド: ミニマップは小さく(拡大ボタンで大きく見られる)。
@@ -15565,6 +15447,13 @@ body.field-ui-blocked #hud {
 .arena-result-rank { font-size: var(--fs-sm); font-weight: 950; color: var(--plum); margin: 4px 0; }
 .arena-timer-chip { position: absolute; top: 4px; right: 10px; padding: 3px 10px; background: rgba(20,15,20,0.82); border: 2px solid rgba(255,255,255,0.25); border-radius: 999px; color: var(--white); font-size: var(--fs-xs); font-weight: 950; pointer-events: none; z-index: 5; }
 .arena-timer-chip.warning { border-color: var(--gold); color: var(--gold); }
+.arena-vs-center { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; }
+.arena-vs-strength { font-size: var(--fs-xs); font-weight: 950; color: var(--plum); margin: 2px 0 4px; }
+.arena-vs-firstmove { display: inline-block; padding: 1px 8px; border: 1.5px solid var(--ink); border-radius: 999px; background: var(--gold); font-size: var(--fs-xs); font-weight: 950; margin-bottom: 4px; }
+.arena-vs-firstmove-note { font-size: var(--fs-xs); font-weight: 700; margin: 0; text-align: center; }
+.arena-entrance { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; background: rgba(20,15,20,0.55); z-index: 6; cursor: pointer; }
+.arena-entrance-vs { font-size: var(--fs-lg); font-weight: 950; color: var(--white); margin: 0; text-shadow: 2px 2px 0 var(--ink); }
+.arena-entrance-firstmove { font-size: var(--fs-sm); font-weight: 950; color: var(--gold); margin: 0; }
 
 /* 編成カード */
 .arena-fighter-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }

@@ -139,7 +139,7 @@ check('戦闘カメラは、演出が画角を握っている間は基準FOVを�
   /battleBaseFovApplied/.test(bscene) && /Math\.abs\(battleCamera\.fov - battleBaseFovApplied\)/.test(bscene));
 check('会話の文字の大きさ(--gfx-text-scale)がCSSに反映される', /#dialogue-text \{ font-size: calc\(14px \* var\(--gfx-text-scale, 1\)\)/.test(read('css/style.css')));
 check('ヒットストップは triggerHitStop を通す(通常/強い=55/90ms、会心150ms、撃破110ms)',
-  /triggerHitStop\(big \? 90 : 55\)/.test(fx) && /triggerHitStop\(150\)/.test(cam) && /triggerHitStop\(110\)/.test(fx) && !/setBattleSlowMotion\(0\.04/.test(fx));
+  /crit \? 150 : big \? 90 : 55/.test(fx) && /triggerHitStop\(hitStopMs\)/.test(fx) && /triggerHitStop\(150\)/.test(cam) && /triggerHitStop\(110\)/.test(fx) && !/setBattleSlowMotion\(0\.04/.test(fx));
 check('triggerHitStop は、より長いスローモーション(ボス撃破など)を短く上書きしない', /if \(battleSlowMoUntilReal > now \+ ms\) return;/.test(bscene));
 check('雰囲気の後処理は、必要になるまで後処理の列に加えない(「なし」なら今までと同じ列)', /!t\.composer\.__gfxLookPass && look\.vignette > 0/.test(gfxSrc));
 check('ブルームも雰囲気もなしの時だけ、後処理を使わない直接描画に切り替える', /gfxSettings\.bloom === 'off' && gfxSettings\.look === 'off'/.test(gfxSrc));

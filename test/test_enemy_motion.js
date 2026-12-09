@@ -33,15 +33,19 @@ const between = (startMarker, endMarker) => {
    1. 得意な動きの表
 --------------------------------------------------------- */
 console.log('\n[ENEMY_MOTION_RULES] 敵ごとの得意な動き');
-const poolSrc = between('type EnemyMotionPool', 'window.ENEMY_MOTION_RULES = ENEMY_MOTION_RULES;') + 'window.ENEMY_MOTION_RULES = ENEMY_MOTION_RULES;';
-const pctx = { window: {}, Math, Array, console };
-vm.createContext(pctx);
-vm.runInContext(strip('pool.ts', poolSrc) + '\nthis.api = { getEnemyMotionPool, pickEnemyNormalMotion, ENEMY_MOTION_RULES, ENEMY_MOTION_BY_ELEMENT, ENEMY_MOTION_DEFAULT };', pctx);
-const api = pctx.api;
-
-// 実際の敵の一覧(名前・属性)を、定義ファイルから読む
+// 2026/12/09 変更: 通常攻撃の動きはキャラごとのプロファイル(signatureMotion)で決まる。
+// プールの表は系統の傾向として残るので、プロファイルのコードも一緒に読み込む。
 const typesSrc = read('js/models-enemy-types.ts');
-const enemies = [...typesSrc.matchAll(/\{ name: '([^']+)',\s+color: 0x[0-9a-fA-F]+, build: \w+,\s+baseHp: \d+(?:, captureBaseHp: \d+)?, atk: \d+,[^\n]*?element: '(\w+)'/g)].map(m => ({ name: m[1], element: m[2] }));
+const enemies = [...typesSrc.matchAll(/\{ name: '([^']+)',\s+color: (0x[0-9a-fA-F]+), build: \w+,\s+baseHp: \d+(?:, captureBaseHp: \d+)?, atk: \d+,[^\n]*?element: '(\w+)'/g)].map(m => ({ name: m[1], color: parseInt(m[2], 16), element: m[3] }));
+const profileSrc = between('/* ---------------------------------------------------------\n   キャラごとのモーション・演出プロファイル', 'function triggerAttackMotion');
+const poolSrc = between('type EnemyMotionPool', 'window.ENEMY_MOTION_RULES = ENEMY_MOTION_RULES;') + 'window.ENEMY_MOTION_RULES = ENEMY_MOTION_RULES;';
+const pctx = {
+  window: { ENEMY_TYPES: enemies }, Math, Array, console, THREE,
+  ELEMENT_EFFECT_COLORS: { fire: 0xff5522, water: 0x3fa8ff, nature: 0x4fae4f, dark: 0x8a3fe0, light: 0xffe066 },
+};
+vm.createContext(pctx);
+vm.runInContext(strip('pool.ts', profileSrc + '\n' + poolSrc) + '\nthis.api = { getEnemyMotionPool, pickEnemyNormalMotion, pickEnemyAttackVariant, getCharacterMotionProfile, resolveCharacterNormalMotion, ENEMY_MOTION_RULES, ENEMY_MOTION_BY_ELEMENT, ENEMY_MOTION_DEFAULT };', pctx);
+const api = pctx.api;
 check('敵の定義を80種読み取れている(確認が空振りしていない)', enemies.length === 80, String(enemies.length));
 
 const VALID_MOTIONS = ['spin', 'jump', 'wobble', 'roll', 'normal', 'bolt'];
@@ -66,16 +70,26 @@ check('敵が未指定(null)でも落ちない', api.getEnemyMotionPool(null) ==
 const kinds = new Set(allPools.map(({ pool }) => top(pool)));
 check('敵ごとの傾向がちゃんと分かれている(得意な動きが4種類以上に分散)', kinds.size >= 4, [...kinds].join());
 
-console.log('\n[pickEnemyNormalMotion] 選び方');
-const casterPool = poolOf('チョコドロップ', 'dark');
-check('rand=0 は表の先頭、rand=1に近い値は末尾', api.pickEnemyNormalMotion({ name: 'チョコドロップ' }, 0) === casterPool[0][0] && api.pickEnemyNormalMotion({ name: 'チョコドロップ' }, 0.999999) === casterPool[casterPool.length - 1][0]);
-check('範囲外のrandでも落ちない(負・1以上)', VALID_MOTIONS.includes(api.pickEnemyNormalMotion({ name: 'チョコドロップ' }, -3)) && VALID_MOTIONS.includes(api.pickEnemyNormalMotion({ name: 'チョコドロップ' }, 7)));
-const counts = {};
-const N = 9000;
-for (let i = 0; i < N; i++) { const m = api.pickEnemyNormalMotion({ name: 'チョコドロップ' }, (i + 0.5) / N); counts[m] = (counts[m] || 0) + 1; }
-const total = casterPool.reduce((s, p) => s + p[1], 0);
-check('出る割合が、表の数字どおり(おばけ: bolt 5/9, wobble 2/9, jump 1/9, normal 1/9)',
-  casterPool.every(([m, w]) => Math.abs((counts[m] || 0) / N - w / total) < 0.01), JSON.stringify(counts));
+console.log('\n[pickEnemyNormalMotion] 選び方(キャラごとの得意な動きに固定)');
+const SIGNATURE_MOTIONS = ['spin', 'jump', 'wobble', 'roll', 'normal', 'bolt', 'slap', 'claw', 'headbutt', 'doubleSlap', 'bodyslam'];
+check('同じキャラはいつも同じ動きになる(randに左右されない)',
+  api.pickEnemyNormalMotion({ name: 'チョコドロップ', element: 'dark' }, 0) === api.pickEnemyNormalMotion({ name: 'チョコドロップ', element: 'dark' }, 0.999999));
+check('チョコドロップ(魔法使い系)の得意な動きは光の弾(bolt)', api.pickEnemyNormalMotion({ name: 'チョコドロップ', element: 'dark' }, 0.5) === 'bolt');
+check('範囲外のrandでも落ちない(負・1以上)', SIGNATURE_MOTIONS.includes(api.pickEnemyNormalMotion({ name: 'チョコドロップ' }, -3)) && SIGNATURE_MOTIONS.includes(api.pickEnemyNormalMotion({ name: 'チョコドロップ' }, 7)));
+check('全80種の得意な動きが、実在する動きのどれかである',
+  enemies.every(e => SIGNATURE_MOTIONS.includes(api.pickEnemyNormalMotion(e, 0.5))));
+check('得意な動きは敵ごとに分かれている(8種類以上に分散)',
+  new Set(enemies.map(e => api.pickEnemyNormalMotion(e, 0.5))).size >= 8,
+  [...new Set(enemies.map(e => api.pickEnemyNormalMotion(e, 0.5)))].join());
+check('カニ衛兵隊長の壱・弐・参は、得意な動きが互いに違う',
+  new Set(['カニ衛兵隊長・壱', 'カニ衛兵隊長・弐', 'カニ衛兵隊長・参'].map(n => api.pickEnemyNormalMotion({ name: n, element: 'water' }, 0.5))).size === 3);
+check('忍者の得意な動きは跳ぶ/回る(弾は撃たない)',
+  ['たい焼き忍者', 'ぎょうざ忍者'].every(n => ['jump', 'spin'].includes(api.pickEnemyNormalMotion({ name: n, element: 'fire' }, 0.5))));
+check('敵の通常攻撃の動きは、味方になったときの動きと一致する(プロファイル共通)',
+  enemies.every(e => api.pickEnemyNormalMotion(e, 0.5) === api.resolveCharacterNormalMotion({ typeRef: e, name: e.name })));
+check('normal のときの打ち分け(爪・平手打ち等)もキャラごとに固定される',
+  api.pickEnemyAttackVariant({ name: 'カニマン' }, 'normal', 0) === api.pickEnemyAttackVariant({ name: 'カニマン' }, 'normal', 0.99)
+  && api.pickEnemyAttackVariant({ name: 'カニマン' }, 'spin', 0.5) === 'spin');
 
 /* ---------------------------------------------------------
    2. タイミング
@@ -221,6 +235,8 @@ vm.runInContext(strip('fx.ts', fxFnSrc) + '\nthis.spawn = spawnBoltProjectileFX;
 const stepFx = () => { const fns = raf.splice(0); fns.forEach(f => f()); };
 
 const attacker = makeEnemyMesh();
+// 2026/12/09 追加: 弾の発射口の向きは陣営で決まるので、敵として登録しておく
+fctx.window.enemyBattleModels = [attacker];
 const victim = new THREE.Group(); victim.position.set(-1.4, 0, 1.8);
 clock.t = 500000;
 const t0 = clock.t;
@@ -376,11 +392,13 @@ let boltSpawns = 0;
 const enemyMeshes = [];
 const tctx2 = {
   THREE, console, Math, performance: { now: () => 0 },
-  window: { enemyBattleModels: enemyMeshes },
+  window: { enemyBattleModels: enemyMeshes, ENEMY_TYPES: enemies },
+  ELEMENT_EFFECT_COLORS: { fire: 0xff5522, water: 0x3fa8ff, nature: 0x4fae4f, dark: 0x8a3fe0, light: 0xffe066 },
   battleNow: () => 0, battleActionVariant: 'default',
   BOLT_MOTION: tm.BOLT_MOTION,
   getAttackMotionDuration: tm.getAttackMotionDuration,
   spawnBoltProjectileFX: () => { boltSpawns++; },
+  spawnDashTrailFX: () => {},
 };
 vm.createContext(tctx2);
 vm.runInContext(strip('trig.ts', trigSrc) + '\nthis.trigger = triggerAttackMotion; this.AIMABLE = ENEMY_AIMABLE_MOTIONS;', tctx2);

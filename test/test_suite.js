@@ -1027,7 +1027,7 @@ test('triggerHitReaction: ヒットストップ(triggerHitStop)が全ての被�
   const fnStart = src.indexOf('function triggerHitReaction');
   const fnEnd = src.indexOf('\n}\n', fnStart);
   const body = src.slice(fnStart, fnEnd);
-  assert.ok(body.includes('triggerHitStop(big ? 90 : 55)'), 'big/通常でヒットストップの長さが変わること');
+  assert.ok(body.includes('crit ? 150 : big ? 90 : 55') && body.includes('triggerHitStop(hitStopMs)'), '会心・big・通常でヒットストップの長さが変わること');
 });
 
 // ---------------------------------------------------------

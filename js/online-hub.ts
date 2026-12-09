@@ -1368,7 +1368,7 @@ searchCount.textContent = `${sec}秒`;
 try {
 const result = await onlineApi('GET', '/api/v1/arena/opponent');
 if (seq !== onlineArenaViewSeq) { stopSearchTimer(); return; }
-const searchWaitMs = 1800 - (Date.now() - searchStartedAt);
+const searchWaitMs = 2200 - (Date.now() - searchStartedAt);
 if (searchWaitMs > 0) await new Promise((resolve) => window.setTimeout(resolve, searchWaitMs));
 stopSearchTimer();
 if (seq !== onlineArenaViewSeq) return;
@@ -1393,19 +1393,66 @@ void onlineRenderArenaHome();
 let onlineArenaMyRankCache: number | null = null;
 let onlineArenaRankBeforeBattle: number | null = null;
 
+let onlineArenaFirstMoveText = '';
+
+function onlineArenaMyFighters(): any[] {
+return (typeof (window as any).getAllFighters === 'function')
+? (window as any).getAllFighters()
+: ((typeof (window as any).party !== 'undefined') ? (window as any).party : []);
+}
+
+function onlineArenaFighterSpeed(f: any): number {
+if (typeof (window as any).getSpeed === 'function') {
+const v = Number((window as any).getSpeed(f));
+if (Number.isFinite(v)) return v;
+}
+return Number(f?.spd) || 10;
+}
+
+function onlineArenaMemberSpeed(raw: any): number {
+const snap = onlineArenaNormalize(raw);
+const direct = (typeof snap.spd === 'number') ? snap.spd : snap.speed;
+if (typeof direct === 'number' && Number.isFinite(direct)) return direct;
+const types = (window as any).ENEMY_TYPES;
+if (Array.isArray(types)) {
+const t = types.find((x: any) => x && x.name === snap.typeName);
+if (t && typeof t.spd === 'number') return t.spd;
+}
+return 10;
+}
+
+/** 先攻は両編成で一番すばやい者の速さで決まる(行動順と同じ基準) */
+function onlineArenaFirstMove(members: any[]): { mine: boolean; text: string } {
+const myMax = Math.max(0, ...onlineArenaMyFighters().filter((f: any) => (f.hp || 0) > 0).map((f: any) => onlineArenaFighterSpeed(f)));
+const oppMax = Math.max(0, ...members.map((m: any) => onlineArenaMemberSpeed(m)));
+const mine = myMax >= oppMax;
+return { mine, text: mine ? '先攻：あなた' : '先攻：相手' };
+}
+
 function onlineRenderArenaVs(): void {
 const body = document.getElementById('arena-body');
 if (!body || !onlineArenaOpponent) return;
 onlineArenaViewSeq++;
 body.textContent = '';
 const vs = onlineArenaEl2('div', 'arena-vs');
+const firstMove = onlineArenaFirstMove(onlineArenaOpponent.members);
+onlineArenaFirstMoveText = firstMove.text;
+const opponentLevelTotal = onlineArenaOpponent.members.reduce((sum: number, m: any) => sum + (onlineArenaNormalize(m).level || 1), 0);
+const myLevelTotal = onlineArenaMyFighters().reduce((sum: number, f: any) => sum + (Number(f.level) || 1), 0);
 const opponentSide = onlineArenaEl2('section', 'arena-vs-side arena-vs-opponent');
 opponentSide.append(onlineArenaEl2('h3', 'arena-vs-name', `${onlineArenaOpponent.opponentName}の編成`));
+opponentSide.append(onlineArenaEl2('p', 'arena-vs-strength', `編成の強さ：Lv合計 ${opponentLevelTotal}`));
+if (!firstMove.mine) opponentSide.append(onlineArenaEl2('span', 'arena-vs-firstmove', '先攻'));
 opponentSide.append(onlineArenaOpponentCards(onlineArenaOpponent.members));
 vs.append(opponentSide);
-vs.append(onlineArenaEl2('div', 'arena-vs-mark', 'VS'));
+const vsCenter = onlineArenaEl2('div', 'arena-vs-center');
+vsCenter.append(onlineArenaEl2('div', 'arena-vs-mark', 'VS'));
+vsCenter.append(onlineArenaEl2('p', 'arena-vs-firstmove-note', `${firstMove.text}（すばやさで決まります）`));
+vs.append(vsCenter);
 const mySide = onlineArenaEl2('section', 'arena-vs-side arena-vs-mine');
 mySide.append(onlineArenaEl2('h3', 'arena-vs-name', '自分の編成'));
+mySide.append(onlineArenaEl2('p', 'arena-vs-strength', `編成の強さ：Lv合計 ${myLevelTotal}`));
+if (firstMove.mine) mySide.append(onlineArenaEl2('span', 'arena-vs-firstmove', '先攻'));
 if (onlineArenaMeCache) mySide.append(onlineArenaEl2('p', 'arena-note', onlineArenaRecordText(onlineArenaMeCache)));
 mySide.append(onlineArenaMyBattleCards());
 vs.append(mySide);
@@ -1468,6 +1515,27 @@ const islandEl = document.getElementById('island-overlay');
 if (islandEl) islandEl.style.display = 'none';
 showToast(`${onlineArenaOpponentName}の編成と対戦します！`);
 if (typeof (window as any).startBattle === 'function') (window as any).startBattle(seed);
+onlineShowArenaEntrance();
+}
+
+/** 対戦らしい入り: 両編成と先攻を短く見せる(タップで消える) */
+function onlineShowArenaEntrance(): void {
+const overlayEl = document.getElementById('battle-overlay');
+if (!overlayEl) return;
+let el = document.getElementById('arena-entrance');
+if (!el) {
+el = document.createElement('div');
+el.id = 'arena-entrance';
+el.className = 'arena-entrance';
+overlayEl.append(el);
+}
+el.textContent = '';
+el.append(onlineArenaEl2('p', 'arena-entrance-vs', `${onlineArenaOpponentName}の編成　VS　あなたの編成`));
+if (onlineArenaFirstMoveText) el.append(onlineArenaEl2('p', 'arena-entrance-firstmove', onlineArenaFirstMoveText));
+el.style.display = '';
+const hide = () => { if (el) el.style.display = 'none'; };
+el.onclick = hide;
+window.setTimeout(hide, 1600);
 }
 
 /** 互換用: 旧入口からも相手探しへ進める */

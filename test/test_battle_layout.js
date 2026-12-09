@@ -267,12 +267,12 @@ const css = fs.readFileSync(path.join(repoRoot, 'css/style.css'), 'utf8');
     check('敵の遠距離攻撃の狙い位置も、定数を使っている(味方へ向かうとき)', /aimingAtAllies \? \(window\.ALLY_BATTLE_Z \?\? 0\.2\)/.test(fxSrc));
 
     // 2026/11/27 追加: 左上の重なり・ダッシュゲージ・戦闘テンポ
-    console.log('\n--- 左上の行動順 / ダッシュゲージ / 戦闘テンポ ---');
+    console.log('\n--- ダッシュゲージ / 戦闘テンポ ---');
     const cssSrc = fs.readFileSync(path.join(repoRoot, 'css/style.css'), 'utf8').replace(/\r\n/g, '\n');
-    const turnRule = cssSrc.match(/#battle-turn-order \{\n  position: absolute;\n  \/\*[\s\S]*?\*\/\n  top: calc\(max\(12px, env\(safe-area-inset-top\)\) \+ (\d+)px\);/);
-    check('行動順は、メニューボタンとステージ名/ボーナス表示(最大2段)より下から始まる(PC幅)', !!turnRule && Number(turnRule[1]) >= 124, turnRule && turnRule[1]);
-    const turnMobile = cssSrc.match(/@media \(max-width: 700px\) \{\n  #battle-turn-order \{\n(?:    \/\*.*\*\/\n)?    top: (\d+)px;/);
-    check('行動順は、スマホ幅でもボーナス表示(top 58px から最大2行)より下から始まる', !!turnMobile && Number(turnMobile[1]) >= 112, turnMobile && turnMobile[1]);
+    // 2026/12/09: 行動順表示は常時非表示として廃止(ユーザー決定)
+    check('行動順の表示要素とCSSが残っていない', !cssSrc.includes('#battle-turn-order') && !cssSrc.includes('.turn-order-item'));
+    const uiTurnSrc = fs.readFileSync(path.join(repoRoot, 'js/battle-ui.ts'), 'utf8');
+    check('行動順タイムラインの更新コードが残っていない', !uiTurnSrc.includes('updateTurnOrderTimeline') && !uiTurnSrc.includes('clearTurnOrderTimeline'));
     check('ダッシュゲージの目盛りは、自分の中心で回す(輪が「B」の丸とずれず、半径が広がりすぎない)', /#dash-stamina-ring span \{[^}]*transform-origin: 50% 50%;/.test(cssSrc));
     const dashScale = cssSrc.match(/#dash-stamina-badge \{[\s\S]*?transform: translate\(-50%, -50%\) scale\(([\d.]+)\);/);
     check('ダッシュゲージは縮小されている(scale 0.9以下)', !!dashScale && Number(dashScale[1]) <= 0.9, dashScale && dashScale[1]);
@@ -285,10 +285,10 @@ const css = fs.readFileSync(path.join(repoRoot, 'css/style.css'), 'utf8');
     check('待ち時間の倍率は、モーションの遅れと同じ比率で伸ばしてある(ズレ防止)', paceExpr.length === 3 && Math.abs(Number(paceExpr[2]) - base) < 1e-9, paceExpr.slice(1).join(' / '));
     check('速度ボタンは 1.0 → 1.5 → 2.0 → 1.0 の順に切り替わる', /cur < 1\.25 \? 1\.5 : \(cur < 1\.75 \? 2\.0 : 1\.0\)/.test(uiSrc2));
 
-    // 2026/12/06 追加: ラウンド演出中は栄養パネルと行動順をフェードアウトして3Dシーンを見せる
-    console.log('\n--- 演出中フェードアウト(栄養パネル・行動順) ---');
-    check('演出中は栄養パネルと行動順が opacity:0 になるCSSがある', /#battle-overlay\.battle-performing #battle-nutrition-feedback,\s*\n#battle-overlay\.battle-performing #battle-turn-order \{\s*\n  opacity: 0;/.test(cssSrc));
-    check('フェードアウト中はパネルがタップを受けない(pointer-events: none)', /#battle-overlay\.battle-performing #battle-nutrition-feedback,\s*\n#battle-overlay\.battle-performing #battle-turn-order \{\s*\n  opacity: 0;\s*\n  pointer-events: none;/.test(cssSrc));
+    // 2026/12/06 追加: ラウンド演出中は栄養パネルをフェードアウトして3Dシーンを見せる
+    console.log('\n--- 演出中フェードアウト(栄養パネル) ---');
+    check('演出中は栄養パネルが opacity:0 になるCSSがある', /#battle-overlay\.battle-performing #battle-nutrition-feedback \{\s*\n  opacity: 0;/.test(cssSrc));
+    check('フェードアウト中はパネルがタップを受けない(pointer-events: none)', /#battle-overlay\.battle-performing #battle-nutrition-feedback \{\s*\n  opacity: 0;\s*\n  pointer-events: none;/.test(cssSrc));
     check('resolveRound は isBattleResolving と同じ場所でフェードアウトを付け、外し忘れがない', (uiSrc2.match(/setBattlePerforming\(true\)/g) || []).length === 1 && (uiSrc2.match(/setBattlePerforming\(false\)/g) || []).length >= 4, `true=${(uiSrc2.match(/setBattlePerforming\(true\)/g) || []).length} false=${(uiSrc2.match(/setBattlePerforming\(false\)/g) || []).length}`);
     check('setBattlePerforming が window に公開されている', ev('typeof window.setBattlePerforming') === 'function');
     ev('window.setBattlePerforming(true);');
@@ -309,9 +309,6 @@ const css = fs.readFileSync(path.join(repoRoot, 'css/style.css'), 'utf8');
     check('さらに低い横画面(370px以下)では、見出しも隠してパネルを小さくする', /\.battle-nutrition-title \{ display: none; \}/.test(tinyBlock));
     const microBlock = (cssSrc.match(/@media \(orientation: landscape\) and \(max-height: 330px\) \{[\s\S]*?\n\}\n/) || [''])[0];
     check('極小の横画面(330px以下)では、使われていない「もどる」の行を隠して、ボタン群の高さを減らす', /#btn-cmd-back:disabled \{ display: none; \}/.test(microBlock));
-    const narrowPortrait = (cssSrc.match(/@media \(max-width: 420px\) and \(orientation: portrait\) \{[\s\S]*?\n\}\n/) || [''])[0];
-    check('縦画面の細い幅では、行動順の幅を「画面幅−パネル幅」までに抑える', /body #battle-turn-order \{ max-width: calc\(100vw - \d+px\); \}/.test(narrowPortrait));
-
     // 2026/11/27 追加: 狭いスマホ横画面で、敵のHPバー・選択チップを、行動順と栄養パネル/ボタンの「あいだ」の空きに置く
     console.log('\n--- 敵のHPバー・選択チップの位置(狭い横画面) ---');
     const centerBlock = (cssSrc.match(/@media \(orientation: landscape\) and \(max-height: 520px\) and \(max-width: 960px\) \{[\s\S]*?\n\}\n/) || [''])[0];
@@ -321,8 +318,7 @@ const css = fs.readFileSync(path.join(repoRoot, 'css/style.css'), 'utf8');
     check('選択チップは、入りきらないときは折り返す', /body #enemy-target-row \{[^}]*flex-wrap: wrap;/.test(centerBlock));
     const centerBlock700 = (cssSrc.match(/@media \(orientation: landscape\) and \(max-height: 520px\) and \(max-width: 700px\) \{[\s\S]*?\n\}\n/) || [''])[0];
     check('幅700px以下では、行動順が細いので、空きの左端を150pxまで広げる', /left: calc\(138px \+ \(100vw - 432px\) \/ 2\);/.test(centerBlock700) && /width: min\(330px, max\(200px, calc\(100vw - 432px\)\)\);/.test(centerBlock700));
-    const portraitBlock = (cssSrc.match(/@media \(max-width: 420px\) and \(orientation: portrait\) \{\n  body #battle-turn-order \.turn-order-item:nth-child\(n\+4\)[\s\S]*?\n\}\n/) || [''])[0];
-    check('縦画面の細い幅では、行動順は上から3人までにして、下の選択チップに被らないようにする', /turn-order-item:nth-child\(n\+4\) \{ display: none; \}/.test(portraitBlock));
+    const portraitBlock = (cssSrc.match(/@media \(max-width: 420px\) and \(orientation: portrait\) \{\n  body #battle-top-bonus[\s\S]*?\n\}\n/) || [''])[0];
     check('縦画面の細い幅では、ステージ名の表示を栄養パネルに被らない幅に収め、長い名前は「…」にする', /#battle-top-bonus \{ max-width: calc\(100vw - 76px - min\(188px, 48vw\)\); \}/.test(portraitBlock) && /text-overflow: ellipsis/.test(portraitBlock));
     check('縦画面: 栄養パネルの補足文を隠して高さを縮め、HPバーと選択チップを栄養パネルの下へ移している',
       /\.battle-nutrition-plan,[\s\S]*?display: none;/.test(portraitBlock) &&
@@ -339,7 +335,6 @@ const css = fs.readFileSync(path.join(repoRoot, 'css/style.css'), 'utf8');
     check('ボスゲージは行動順・栄養パネルの下(235px)に置き、幅も画面に収める', /body #enemy-hp-float\.boss-gauge \{ top: 235px; width: min\(430px, 92vw\); \}/.test(portraitNarrow));
     check('ボスゲージ以外の敵HPバーも、縦画面では235pxに置く(tier-boss-frameの86px指定より優先)', /body #enemy-hp-float, body #enemy-hp-float\.tier-boss-frame \{ top: 235px; \}/.test(portraitNarrow));
     check('選択チップはボスゲージの下(332px)に置き、入りきらなければ折り返す', /body #enemy-target-stack \{ top: 332px; \}/.test(portraitNarrow) && /body #enemy-target-row \{ flex-wrap: wrap;/.test(portraitNarrow));
-    check('行動順は4人までにして敵HPバー(235px)に届かないようにする', /body #battle-turn-order \.turn-order-item:nth-child\(n\+5\) \{ display: none; \}/.test(portraitNarrow));
     check('チュートリアルのヒント吹き出しは画面幅に収める', /body #battle-tutorial-hint \{\s*max-width: calc\(100vw - 24px\);/.test(portraitNarrow));
     check('横画面の見た目は変えない(コマンド群の絶対配置は基本ルールに残っている)', /#battle-actions \{\s*position: absolute;\s*right: 14px;\s*bottom: 84px;/.test(cssSrc));
 

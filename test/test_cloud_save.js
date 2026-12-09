@@ -177,6 +177,7 @@ function makeMockBackend() {
     return err(404, 'not_found');
   };
   mockFetch.setVersionOverride = (v) => { versionOverride = v; };
+  mockFetch.wipeDevices = () => { devices.clear(); };
   return mockFetch;
 }
 
@@ -359,6 +360,31 @@ function makeSave(coins) {
   // 削除
   await ev(`cloudDeleteAccount()`);
   check('削除でクラウド状態が初期化される', !cloudState().deviceId);
+
+  // invalid_device復旧: サーバー側の端末登録が消えたら再登録して同期できる
+  if (!useReal && window.fetch.wipeDevices) {
+    ev(`cloudStarted = false; cloudInvalidDeviceRecoveryTried = false; cloudState.setupDismissedAt = 0; cloudSaveState(cloudState);`);
+    window.localStorage.setItem('capture_rpg_save_v1', makeSave(500));
+    const init4 = ev(`window.CloudSave.init()`);
+    await clickConfirm(true); // クラウドを始める
+    await init4.catch(() => {});
+    await waitFor('再登録前の同期', async () => cloudState().lastRevision >= 1, 60000).catch(() => {});
+    await dismissCodePromptIfAny();
+    const oldDeviceId = cloudState().deviceId;
+    check('復旧テスト用に同期できている', !!oldDeviceId && cloudState().lastRevision >= 1, JSON.stringify(cloudState()));
+    window.fetch.wipeDevices(); // サーバーの登録が消えた状態
+    window.localStorage.setItem('capture_rpg_save_v1', makeSave(600));
+    ev(`window.CloudSave.onLocalSave(localStorage.getItem('capture_rpg_save_v1'))`);
+    await ev(`window.CloudSave.syncNow()`);
+    await waitFor('再登録ダイアログ', confirmOpen, 60000);
+    check('invalid_deviceで再登録の案内が出る', confirmMessage().includes('再開しました'), confirmMessage());
+    await clickConfirm(false); // あとで
+    await waitFor('再登録後の同期', async () => cloudState().deviceId && cloudState().deviceId !== oldDeviceId && cloudState().lastRevision >= 1, 60000);
+    check('新しい端末登録で同期が復旧する',
+      cloudState().deviceId !== oldDeviceId && ev(`window.CloudSave.status()`) === 'synced',
+      JSON.stringify(cloudState()));
+    check('再登録後もローカルセーブが保たれる', JSON.parse(localSave()).coins === 600);
+  }
 
   // バージョン条件: minClientVersion 未満は通信停止＋更新案内
   if (!useReal && window.fetch.setVersionOverride) {

@@ -333,8 +333,29 @@ vm.runInContext(strip('hit2.ts', hitFnSrc) + '\nthis.trigger = triggerHitReactio
 const hitTarget2 = makeAllyMesh(profB);
 hitCtx2.trigger(hitTarget2, { sourceMesh: attacker });
 hitCtx2.trigger(hitTarget2, { sourceMesh: attacker, big: true });
+hitCtx2.trigger(hitTarget2, { sourceMesh: attacker, weakness: true });
 hitCtx2.trigger(hitTarget2, { sourceMesh: attacker, critical: true });
-check('ヒットストップは通常55ms・強い90ms・会心150ms', hitStops.join() === '55,90,150', hitStops.join());
+check('ヒットストップは通常55ms・強い90ms・弱点110ms・会心150ms', hitStops.join() === '55,90,110,150', hitStops.join());
+
+// 弱点の区別・げんきブースト・カットイン・粒の上限(配線の確認)
+const coopSrc = read('js/battle-coop.ts');
+const commandsSrc = read('js/battle-commands.ts');
+const sceneSrc = read('js/battle-scene.ts');
+const cssSrc = read('css/style.css');
+check('通常攻撃は弱点の印を被弾反応とダメージ数字へ渡す',
+  commandsSrc.includes("weakness: affinity > 1.0") && commandsSrc.includes("affinity > 1.0 ? 'weak' : ''"));
+check('連携攻撃も弱点の印を渡す',
+  coopSrc.includes('weakness: plan.affinity > 1.0') && coopSrc.includes("plan.affinity > 1.0 ? 'weak' : ''"));
+check('弱点のダメージ数字は大きく橙色で光る(会心優先の上書きもある)',
+  cssSrc.includes('.damage-popup.big.weak') && cssSrc.includes('.damage-popup.crit.weak'));
+check('げんきブースト発動で味方全員に輪と光が出る',
+  coopSrc.includes('comboPlan.atkBuff') && coopSrc.includes('spawnImpactBurstFX') && coopSrc.includes('spawnSupportSkillEffect'));
+check('必殺技カットインでカメラが一押し寄る',
+  sceneSrc.includes('triggerCameraFovPunch(isPhase2 ? 1.0 : big ? 0.8 : 0.45)'));
+check('カットインの顔と技名は行き過ぎてから収まる(表示時間は不変)',
+  cssSrc.includes('scale(1.10)') && cssSrc.includes('scale(1.12)') && cssSrc.includes('animation-duration: 2s'));
+check('属性演出の粒には上限32個がある(スマホ横持ち対策)',
+  fxSrc.includes('Math.min(32, Math.max(4, Math.round(baseCount * fxDensity'));
 
 console.log(`\ncharacter motion profiles test: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

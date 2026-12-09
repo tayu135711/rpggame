@@ -2850,6 +2850,10 @@ function triggerSkillCutIn(fighter: any, name: string, element: string, big: boo
   // 第2形態は少し強くする。どれも typeof ガード付き。
   if (typeof window.triggerBattleFlash === 'function') window.triggerBattleFlash(color, isPhase2 ? 0.6 : 0.45);
   if (typeof window.triggerCameraShake === 'function') window.triggerCameraShake(isPhase2 ? 0.2 : 0.12);
+  // 2026/12/09 追加(迫力): カットインの瞬間にカメラを一押し寄せて、必殺技の入りを強くする
+  if (typeof (window as any).triggerCameraFovPunch === 'function') {
+    try { (window as any).triggerCameraFovPunch(isPhase2 ? 1.0 : big ? 0.8 : 0.45); } catch (e) { /* カメラ演出失敗時も処理は継続 */ }
+  }
   if (typeof window.SFX !== 'undefined' && typeof window.SFX.hitBig === 'function') window.SFX.hitBig();
 }
 

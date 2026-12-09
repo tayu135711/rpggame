@@ -449,6 +449,11 @@ function buildSpiritLampProp() {
   g.add(ring);
   const light = new THREE.PointLight(0x8de8ff, 0.8, 3.5, 2);
   light.position.y = 0.85;
+  g.add(light);
+  return g;
+}
+
+/**
  * 窯の置物 (2026/12/09 追加・迷宮再設計 Phase 3)。
  * ステージ8の深い隠し(窯の裏の壁を食べる)の報酬家具。小さな窯と焼きたてパン。
  */
@@ -481,6 +486,10 @@ function buildKilnOrnamentProp() {
   const light = new THREE.PointLight(0xffa040, 0.6, 2.6, 2);
   light.position.set(0, 0.3, 0.3);
   g.add(light);
+  return g;
+}
+
+/**
  * 船の舵輪 (2026/12/09 追加・迷宮再設計 Phase 3)。
  * ステージ6の深い隠し(滝の裏)の報酬家具。木の輪とスポーク、台座つき。
  */

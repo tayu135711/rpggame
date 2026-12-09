@@ -1172,11 +1172,13 @@ function updateVillageTown(): void {
   vtTutorialTick();
   vtFishPracticeTick();
   const now = performance.now();
-  // 会話やメニューで探索ループが止まっていた直後は、閉じた時のキー入力で誤爆しないよう少し待つ
-  if (now - vtLastUpdateAt > 120) vtSuppressUntil = Math.max(vtSuppressUntil, now + 350);
-  vtLastUpdateAt = now;
   const keys = window.keys || {};
   const down = !!(keys['z'] || keys['enter'] || keys[' ']);
+  // 会話やメニューで探索ループが止まっていた直後は、閉じた時のキー入力で誤爆しないよう少し待つ。
+  // 2026/12/09 夜間点検: キーを押していないのに間隔が空いただけ(処理落ち)では抑制を張り直さない。
+  // 張り直すと、低フレームレートが続く間ずっとZが効かなくなる
+  if (now - vtLastUpdateAt > 120 && down) vtSuppressUntil = Math.max(vtSuppressUntil, now + 350);
+  vtLastUpdateAt = now;
   const pressed = down && !vtZWasDown;
   vtZWasDown = down;
   // 会話や確認ダイアログが開いている間は反応しない。探索の更新は会話中も毎フレーム回るため、

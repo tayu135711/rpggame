@@ -4706,7 +4706,11 @@ function finishRoundBookkeeping(): void {
         return;
       }
     } catch (err) { /* アリーナ処理の失敗で通常の全滅処理を止めない */ }
-    reportStageTelemetry('wipe');
+    // 2026/12/09 追加(ボスラッシュ20連戦): 連戦の全滅は出身ステージの計測に混ぜない
+    {
+      const foesWipe: any[] = (battleState && Array.isArray((battleState as any).enemies)) ? (battleState as any).enemies : [];
+      if (!foesWipe.some((en: any) => en && en.isBossRush)) reportStageTelemetry('wipe');
+    }
     // 2026/10/07 修正: GAME OVER シネマティック演出
     const gameOverEl = document.getElementById('game-over-overlay');
     if (gameOverEl) {

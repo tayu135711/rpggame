@@ -2614,7 +2614,9 @@ function handleEnemyDefeated(e: BattleEnemy): void {
   const allDefeated = removeEnemyFromBattle(e);
   if (!allDefeated) return;
   if (!(e as any).isArenaBattle && typeof (window as any).reportStageTelemetry === 'function') {
-    (window as any).reportStageTelemetry('win');
+    // 2026/12/09 追加(ボスラッシュ20連戦): 連戦の勝敗は出身ステージの計測に混ぜない
+    // (currentStageNo が出身ステージになっているため、win も除外する)
+    if (!(e as any).isBossRush) (window as any).reportStageTelemetry('win');
     // 試練のボスはステージのボス撃破に数えない
     if (e.isBoss && !e.isExBoss && !(e as any).isBossRush) (window as any).reportStageTelemetry('boss_clear');
   }

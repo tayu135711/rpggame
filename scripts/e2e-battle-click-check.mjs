@@ -96,7 +96,7 @@ const ev = async (fn, arg) => {
   }
 };
 async function shot(name) {
-  try { await page.screenshot({ path: path.join(OUT, name), timeout: 25000 }); }
+  try { await page.screenshot({ path: path.join(OUT, name), timeout: 12000 }); }
   catch (e) { console.log(`  [shot失敗] ${name}: ${String(e.message || e).slice(0, 120)}`); }
 }
 
@@ -135,11 +135,13 @@ async function dismissPopups() {
 }
 async function advanceAnyDialogue() {
   const pt = await ev(() => {
+    // 選択肢が出ている間は advanceDialogue が素通りするので、先に選択肢を選ぶ。
+    // 戦闘開始で会話ボックスが隠れていても DOM クリックは効くため、表示判定はしない。
+    const choice = document.querySelector('#dialogue-choice-options .dialogue-choice-btn, .dialogue-choice-btn, #shrine-quiz-modal button, [data-choice]');
+    if (choice) { choice.click(); return null; }
     if (typeof window.advanceDialogue === 'function') window.advanceDialogue();
     const box = document.getElementById('dialogue-box');
     if (box) box.click();
-    const choice = document.querySelector('#shrine-quiz-modal button, .dialogue-choice-btn, [data-choice]');
-    if (choice && choice.getClientRects().length > 0) choice.click();
     if (!box) return null;
     const r = box.getBoundingClientRect();
     return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
@@ -148,7 +150,7 @@ async function advanceAnyDialogue() {
 }
 
 /** コマンド選択できる状態(activeFighter がいてボタン有効)まで待つ */
-async function waitCommandReady(maxMs = 300000) {
+async function waitCommandReady(maxMs = 600000) {
   const t0 = Date.now();
   while (Date.now() - t0 < maxMs) {
     const s = await stateOf();

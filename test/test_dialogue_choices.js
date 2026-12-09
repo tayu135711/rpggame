@@ -360,7 +360,8 @@ function checkSourceToneChoice(name, relPath, title) {
   checkSourceToneChoice('巨大な影をまいた', 'js/sailing.ts', '巨大な影への へんじ');
   checkSourceToneChoice('海のお宝', 'js/sailing.ts', '海のお宝への へんじ');
   checkSourceToneChoice('新しい海域', 'js/sailing.ts', "area.name + 'への へんじ'");
-  checkSourceToneChoice('新しい仲間の捕獲', 'js/battle-commands.ts', '新しい仲間への へんじ');
+  // 2026/12/10 削除(ユーザーの実機指摘): 捕獲直後のスイートポテトの反応会話+3択は廃止。図鑑登録カードは残る。
+  check('捕獲直後の反応会話が無い', !fs.readFileSync(path.join(repoRoot, 'js/battle-commands.ts'), 'utf8').includes('新しい仲間だね'));
   checkSourceToneChoice('料理の成功', 'js/island-life.ts', '料理の成功への へんじ');
   checkSourceToneChoice('料理の失敗', 'js/island-life.ts', '料理の失敗への へんじ');
   checkSourceToneChoice('図鑑台を調べる', 'js/island-decoration.ts', '図鑑台への へんじ');

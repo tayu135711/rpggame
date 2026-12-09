@@ -679,7 +679,19 @@ async function driveBattle(plan, timeoutMs = 300000) {
       items[idx].click();
       await sleep(250);
       click('#btn-depart');
-      await waitFor(`ステージ${stageNo}に入る`, `typeof currentStageNo !== 'undefined' && currentStageNo === ${stageNo} && (typeof currentMapMode !== 'undefined' && currentMapMode === 'stage')`, 60000);
+      // 2026/12/09 追加(会話選択肢の拡大): 初回出発時は見送り会話が先に流れるので、
+      // 会話を送りながらステージに入るまで待つ
+      {
+        const t0 = Date.now();
+        let entered = false;
+        while (Date.now() - t0 < 60000) {
+          if (ev(`typeof currentStageNo !== 'undefined' && currentStageNo === ${stageNo} && (typeof currentMapMode !== 'undefined' && currentMapMode === 'stage')`)) { entered = true; break; }
+          if (await pumpBattleModals({ dismissConfirm: false })) continue;
+          if (ev(`typeof dialogueOpen !== 'undefined' && dialogueOpen`)) { ev(`advanceDialogue();`); await sleep(120); continue; }
+          await sleep(200);
+        }
+        if (!entered) throw new Error(`タイムアウト(ステージ${stageNo}に入る) 状態=${JSON.stringify(dumpState())}`);
+      }
     };
     await departToStage(1);
     check('ステージ1の村に入る', ev(`vtActive === true`), dumpState());

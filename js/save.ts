@@ -223,6 +223,11 @@ interface SaveData {
   // 旧セーブには無いので任意項目(無い場合は空で始まる)
   freeDecorations?: Array<{ id: string; itemKey: string; x: number; z: number; rotation: number }>;
   placedDecorationRotations?: Record<string, number>;
+  // 2026/12/09 追加(家具の効果): なかまのステータスへ反映済みの家具ボーナス合計。
+  // 旧セーブには無いので任意項目(無い場合は0として、配置状態から一度だけ反映する)
+  decoHpBonusApplied?: number;
+  decoAtkBonusApplied?: number;
+  decoMpBonusApplied?: number;
   // 2026/12/03 追加(島の拡張D): 有料の島拡張レベル(0〜3)。旧セーブには無いので任意項目
   islandExpansionLevel?: number;
   // 2026/09/24 追加: 図鑑コンプリート報酬(達成済みマイルストーン・累積ボーナス)
@@ -651,6 +656,10 @@ function buildSaveData(): SaveData {
       ? freeDecorations.map(rec => ({ id: rec.id, itemKey: rec.itemKey, x: rec.x, z: rec.z, rotation: rec.rotation }))
       : [],
     placedDecorationRotations: (typeof placedDecorationRotations !== 'undefined') ? placedDecorationRotations : {},
+    // 2026/12/09 追加(家具の効果): 反映済みの家具ボーナス合計(読み込み時の二重反映防止)
+    decoHpBonusApplied: (typeof (window as any).getDecorationBonusApplied === 'function') ? (window as any).getDecorationBonusApplied().hp : 0,
+    decoAtkBonusApplied: (typeof (window as any).getDecorationBonusApplied === 'function') ? (window as any).getDecorationBonusApplied().atk : 0,
+    decoMpBonusApplied: (typeof (window as any).getDecorationBonusApplied === 'function') ? (window as any).getDecorationBonusApplied().mp : 0,
     islandExpansionLevel: (typeof islandExpansionLevel === 'number') ? islandExpansionLevel : 0,
     // 2026/12/03 追加(バグ修正の弾・大2の救済): バグで届かなかった薬の報酬の補償を済ませたかどうか
     potionCompensationGranted: potionCompensationGranted,
@@ -1400,6 +1409,16 @@ function loadGame(showMsg: boolean = true): boolean {
   if (typeof dexCoinBonusMult !== 'undefined') dexCoinBonusMult = (typeof data.dexCoinBonusMult === 'number' && Number.isFinite(data.dexCoinBonusMult) && data.dexCoinBonusMult > 0) ? data.dexCoinBonusMult : 1;
   // 2026/12/08 追加(全図鑑達成報酬): 達成日は YYYY-MM-DD 形式の文字列だけ受け入れる
   if (typeof dexCompletedAt !== 'undefined') dexCompletedAt = (typeof data.dexCompletedAt === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(data.dexCompletedAt)) ? data.dexCompletedAt : null;
+  // 2026/12/09 追加(家具の効果): 反映済みの家具ボーナス合計を先に戻す。
+  // このあとの飾りの作り直し(rebuildIslandDecorationsFromState)で配置状態と合わせ直すため、
+  // ここで戻しておかないと、セーブ済みステータスへ二重に足してしまう。旧セーブは0。
+  if (typeof (window as any).setDecorationBonusApplied === 'function') {
+    (window as any).setDecorationBonusApplied(
+      Math.max(0, numOr(data.decoHpBonusApplied, 0)),
+      Math.max(0, numOr(data.decoAtkBonusApplied, 0)),
+      Math.max(0, numOr(data.decoMpBonusApplied, 0)),
+    );
+  }
 
   // --- EXステージ(証の祭壇)の解放/クリア状況 (2026/08/10 追加) ---
   // 旧セーブデータ(このデータが無い)や、EX_STAGESの数が増減した場合にも安全なように、
@@ -1592,6 +1611,8 @@ function deleteSave(): void {
   if (typeof dexExpBonusMult !== 'undefined') dexExpBonusMult = 1;
   if (typeof dexCoinBonusMult !== 'undefined') dexCoinBonusMult = 1;
   if (typeof dexCompletedAt !== 'undefined') dexCompletedAt = null;
+  // 2026/12/09 追加(家具の効果): 新規開始で家具ボーナスの反映済み合計も持ち越さない
+  if (typeof (window as any).resetDecorationBonusApplied === 'function') (window as any).resetDecorationBonusApplied();
   if (typeof updateCurrencyUI === 'function') updateCurrencyUI();
   // 2026/12/07 追加: 船移動の発見済み港・海域解放のお知らせ済み海域も持ち越さない
   if (typeof (window as any).restoreSailingSaveState === 'function') {

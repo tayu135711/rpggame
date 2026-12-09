@@ -59,7 +59,7 @@ const tupleOf = (p) => [p.signatureMotion, p.flavor, p.flavorAmp, p.flavorFreq, 
 check('全81種の組み合わせが互いに被らない(使い回しになっていない)',
   new Set(profiles.map(tupleOf)).size === 81,
   'unique=' + new Set(profiles.map(tupleOf)).size);
-const SIGNATURES = ['spin', 'jump', 'wobble', 'roll', 'normal', 'bolt', 'slap', 'claw', 'headbutt', 'doubleSlap', 'bodyslam'];
+const SIGNATURES = ['spin', 'jump', 'wobble', 'roll', 'normal', 'bolt', 'slap', 'claw', 'headbutt', 'doubleSlap', 'bodyslam', 'slash', 'thrust', 'clamp', 'smash'];
 const SHAPES = ['sphere', 'cone', 'box', 'octa', 'tetra', 'torus', 'cylinder'];
 const PATTERNS = ['rise', 'spiral', 'scatter', 'fountain', 'orbit', 'rain', 'wave', 'converge'];
 check('得意な動き・粒の形・飛び方が、すべて実在するものになっている',
@@ -444,6 +444,49 @@ const coopSrc2 = read('js/battle-coop.ts');
 check('協力の連携攻撃の被弾は攻撃者基準の方向になる', coopSrc2.includes('weakness: plan.affinity > 1.0, sourceMesh: meshes[i] || null'));
 check('協力のフィニッシュの被弾も攻撃者基準の方向になる', coopSrc2.includes('{ big: true, sourceMesh: meshes[0] || null }'));
 check('弱点でもカメラの揺れは強めない(ヒットストップは残る)', fxSrc.includes('crit ? 0.36 : big ? 0.28 : 0.16') && !fxSrc.includes('weak ? 0.30') && fxSrc.includes('weak ? 110'));
+// 武器を持つキャラは通常攻撃で武器を振る(2026/12/09 実機指摘)
+const weaponSigs = {
+  'マスクメロン将軍': 'slash', '羊羹将軍': 'slash', '溶岩ステーキ王': 'slash', 'プレッツェルの騎士': 'slash',
+  '高野豆腐将軍': 'slash', 'カビパン海賊': 'slash', 'まぐろ一太刀': 'slash',
+  'カニ衛兵隊長・弐': 'thrust', 'カニ衛兵隊長・参': 'slash',
+  '大あくびフランスパン将軍': 'smash', 'おにぎりロード': 'smash', 'ムキムキマン': 'smash', 'キーンとひめ': 'smash',
+  'ケガ二マン': 'clamp', 'カニロード': 'clamp',
+};
+check('武器を持つキャラの通常攻撃が武器の動きになっている',
+  Object.entries(weaponSigs).every(([n, sig]) => {
+    const e = enemies.find(x => x.name === n);
+    return e && api.getCharacterMotionProfile(e).signatureMotion === sig;
+  }),
+  Object.entries(weaponSigs).map(([n, sig]) => n + '=' + (api.getCharacterMotionProfile(enemies.find(x => x.name === n) || {}).signatureMotion || '?')).join(','));
+check('武器を持たないキャラの動きは変わっていない(代表確認)',
+  api.getCharacterMotionProfile(enemies.find(x => x.name === 'いちごスライム')).signatureMotion === 'wobble'
+  && api.getCharacterMotionProfile(enemies.find(x => x.name === 'ドーナツリング')).signatureMotion === 'roll'
+  && api.getCharacterMotionProfile(enemies.find(x => x.name === 'バースデーケーキ王')).signatureMotion === 'bodyslam');
+// 武器パーツが3拍子で振れる(腕と武器が登録のあとに付く場合も拾う)
+const wpnModel = new THREE.Group();
+const wpnBody = new THREE.Mesh(new THREE.SphereGeometry(0.6, 12, 10), new THREE.MeshBasicMaterial());
+wpnBody.position.y = 0.8; wpnModel.add(wpnBody);
+wpnModel.userData = {};
+api.registerMotionParts(wpnModel);
+const wpnArm = new THREE.Group(); wpnArm.name = 'armR'; wpnArm.position.set(0.6, 0.8, 0);
+const wpnSword = new THREE.Group();
+const wpnBlade = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.4, 0.02), new THREE.MeshBasicMaterial());
+wpnBlade.position.y = 0.25; wpnSword.add(wpnBlade);
+wpnSword.position.set(0.1, -0.15, 0.1);
+wpnArm.add(wpnSword); wpnModel.add(wpnArm);
+wpnModel.userData.armR = wpnArm;
+wpnModel.userData.weaponMesh = wpnSword;
+wpnModel.userData.weaponKind = 'sword';
+const melonProfile = api.getCharacterMotionProfile(enemies.find(x => x.name === 'マスクメロン将軍'));
+api.applyMotionParts(wpnModel, 0.34, 0.5, 'slash', melonProfile);
+const wpnWindup = wpnSword.rotation.x;
+api.applyMotionParts(wpnModel, 0.6, 0.5, 'slash', melonProfile);
+const wpnStrike = wpnSword.rotation.x;
+api.applyMotionParts(wpnModel, 1, 0.5, 'slash', melonProfile);
+check('武器が構えで後ろへ引いて発動で振り抜ける', wpnWindup < -0.5 && wpnStrike > 0.5, 'windup=' + wpnWindup.toFixed(2) + ' strike=' + wpnStrike.toFixed(2));
+check('武器の振りは終わりに元の向きへ戻る', Math.abs(wpnSword.rotation.x) < 1e-9 && Math.abs(wpnSword.rotation.z) < 1e-9);
+api.resetMotionParts(wpnModel);
+check('武器の振り幅が腕より大きい(剣が主役になる)', fxSrc.includes("swing * 1.25 * amp") && fxSrc.includes("hasWeapon && p.role === 'armR' ? 1.05"));
 api.resetMotionParts(partModel);
 
 console.log(`\ncharacter motion profiles test: ${passed} passed, ${failed} failed`);

@@ -1369,6 +1369,35 @@ window.playArrivalCutscene = playArrivalCutscene;
  * @param {function} setupFn - 暗転後に呼び出す、遷移先ステージのセットアップ関数
  */
 function playDepartureCutscene(setupFn: () => void, destStageNo?: number | null) {
+  // 2026/12/09 追加(会話選択肢の拡大): 各ステージへの初回出発時は、スイートポテトの
+  // 見送りと3トーンの返事を先に流す(演出本体はそのあと)
+  if (destStageNo && typeof storyFlags !== 'undefined' && typeof showDialogue === 'function'
+    && !storyFlags[`sendoff_stage${destStageNo}`]) {
+    storyFlags[`sendoff_stage${destStageNo}`] = true;
+    if (typeof saveGame === 'function') saveGame(false);
+    showDialogue([
+      { name: 'スイートポテト', text: '行ってらっしゃい！ 気をつけてね。' },
+      {
+        choiceTitle: 'スイートポテトへの へんじ',
+        choicePrompt: 'なんて返事する？',
+        choice: [
+          { label: '行ってきます！', tone: 'serious', lines: [
+            { name: 'あなた', text: '行ってきます！' },
+            { name: 'スイートポテト', text: 'うん！ 無事に帰ってきてね。ごはんを用意して待ってるわ。' },
+          ]},
+          { label: 'うん、行ってくる', tone: 'normal', lines: [
+            { name: 'あなた', text: 'うん、行ってくる。' },
+            { name: 'スイートポテト', text: '気をつけてね。お弁当、忘れてない？' },
+          ]},
+          { label: 'お土産、期待してて', tone: 'funny', lines: [
+            { name: 'あなた', text: 'お土産、期待してて。' },
+            { name: 'スイートポテト', text: 'ふふっ、楽しみにしてるわ。でも、無事が一番よ。' },
+          ]},
+        ],
+      },
+    ], () => playDepartureCutscene(setupFn, destStageNo));
+    return;
+  }
   const fadeEl = document.getElementById('opening-fade')!;
   const boat = (islandPort && islandPort.userData) ? islandPort.userData.boat : null;
 
@@ -1732,6 +1761,41 @@ function openIslandOverlay() {
     bossReturnTimeoutId = null;
   }
   if (typeof bossReturnScheduled !== 'undefined') bossReturnScheduled = false;
+
+  // 2026/12/09 追加(会話選択肢の拡大): 新しいステージをクリアして島へ戻ったときは、
+  // スイートポテトの出迎えと3トーンの返事を出す(ステージごとに1回。タイトル表示中は出さない)
+  setTimeout(() => {
+    try {
+      if (document.body.classList.contains('title-screen-active')) return;
+      if (typeof showDialogue !== 'function' || typeof storyFlags === 'undefined') return;
+      if (typeof dialogueOpen !== 'undefined' && dialogueOpen) return;
+      const highest = (typeof getHighestClearedStageNo === 'function') ? getHighestClearedStageNo() : 0;
+      if (highest < 1 || storyFlags[`welcomed_stage${highest}`]) return;
+      storyFlags[`welcomed_stage${highest}`] = true;
+      if (typeof saveGame === 'function') saveGame(false);
+      showDialogue([
+        { name: 'スイートポテト', text: 'おかえりなさい！ 無事でよかった。' },
+        {
+          choiceTitle: 'スイートポテトへの へんじ',
+          choicePrompt: 'なんて返事する？',
+          choice: [
+            { label: 'ただいま！ 次も頑張る', tone: 'serious', lines: [
+              { name: 'あなた', text: 'ただいま！ 次も頑張る。' },
+              { name: 'スイートポテト', text: 'ふふっ、頼もしいわ。まずは温かいごはんにしましょう。' },
+            ]},
+            { label: 'ただいま', tone: 'normal', lines: [
+              { name: 'あなた', text: 'ただいま。' },
+              { name: 'スイートポテト', text: 'おかえり。ゆっくり休んでね。' },
+            ]},
+            { label: 'お腹すいた……', tone: 'funny', lines: [
+              { name: 'あなた', text: 'お腹すいた……。' },
+              { name: 'スイートポテト', text: 'あらあら。はい、とっておきのごはんよ。' },
+            ]},
+          ],
+        },
+      ]);
+    } catch (e) { /* 出迎えは任意演出。失敗しても島の表示は続ける */ }
+  }, 900);
 
   // 2026/11/21 追加(バグ対策): ステージ16を初めてクリアしたあとの「エンディング」の予約が残っていれば、島を開く前に流す。
   // エンディングは本来「ボス撃破後に島へ戻る処理(returnToIslandAfterBoss)」から流れるが、宝箱を待たずに

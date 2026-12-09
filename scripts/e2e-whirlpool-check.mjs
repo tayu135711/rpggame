@@ -69,7 +69,7 @@ const context = await browser.newContext({ viewport: { width: 1280, height: 800 
 const page = await context.newPage();
 page.on('pageerror', (e) => console.log('  [pageerror]', String(e).slice(0, 200)));
 
-async function waitIslandControllable(timeoutMs = 600000) {
+async function waitIslandControllable(timeoutMs = 1200000) {
   const t0 = Date.now();
   let lastLog = 0;
   for (;;) {

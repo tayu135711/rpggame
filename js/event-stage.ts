@@ -533,15 +533,15 @@ function giveFishToTakeo(): void {
       choice: [
         { label: 'また釣ってきます！', tone: 'serious', lines: [
           { name: 'あなた', text: 'また釣ってきます！' },
-          { name: 'タケオ', text: 'おう！ 頼もしいな。無理はすんなよ。' },
+          { name: 'タケオ', voice: 'takeo_152', text: 'おう！ 頼もしいな。無理はすんなよ。' },
         ]},
         { label: 'どういたしまして', tone: 'normal', lines: [
           { name: 'あなた', text: 'どういたしまして。' },
-          { name: 'タケオ', text: 'へへっ、ありがとよ。' },
+          { name: 'タケオ', voice: 'takeo_153', text: 'へへっ、ありがとよ。' },
         ]},
         { label: '魚、美味しかった？', tone: 'funny', lines: [
           { name: 'あなた', text: '魚、美味しかった？' },
-          { name: 'タケオ', text: 'はっはっは！ まだ食ってねえよ。今夜の楽しみだ。' },
+          { name: 'タケオ', voice: 'takeo_154', text: 'はっはっは！ まだ食ってねえよ。今夜の楽しみだ。' },
         ]},
       ],
     },
@@ -570,23 +570,23 @@ function talkToTakeoErrand(): void {
   // 返事を3トーンで選んでから用事メニューへ進む。タケオの新規行は無音配線。
   if (firstTalk) {
     window.showDialogue([
-      { name: 'タケオ', text: 'おう、ちょうどよかった。ひとつ頼みがあるんだ。' },
-      { name: 'タケオ', text: '丘の木の実や野いちごを、たまに集めてきてくれねえか。島の蓄えになるんだ。' },
+      { name: 'タケオ', voice: 'takeo_155', text: 'おう、ちょうどよかった。ひとつ頼みがあるんだ。' },
+      { name: 'タケオ', voice: 'takeo_156', text: '丘の木の実や野いちごを、たまに集めてきてくれねえか。島の蓄えになるんだ。' },
       {
         choiceTitle: 'タケオの たのみへの へんじ',
         choicePrompt: 'なんて返事する？',
         choice: [
           { label: 'まかせて！ 集めてくるよ', tone: 'serious', lines: [
             { name: 'あなた', text: 'まかせて！ 集めてくるよ。' },
-            { name: 'タケオ', text: 'おう！ 頼もしいな。丘の木のところで採れるからな。' },
+            { name: 'タケオ', voice: 'takeo_157', text: 'おう！ 頼もしいな。丘の木のところで採れるからな。' },
           ]},
           { label: '分かった', tone: 'normal', lines: [
             { name: 'あなた', text: '分かった。' },
-            { name: 'タケオ', text: 'ありがとよ。無理のない範囲でな。' },
+            { name: 'タケオ', voice: 'takeo_158', text: 'ありがとよ。無理のない範囲でな。' },
           ]},
           { label: 'つまみ食いしてもいい？', tone: 'funny', lines: [
             { name: 'あなた', text: 'つまみ食いしてもいい？' },
-            { name: 'タケオ', text: 'はっはっは！ 少しならな。全部食うなよ！' },
+            { name: 'タケオ', voice: 'takeo_159', text: 'はっはっは！ 少しならな。全部食うなよ！' },
           ]},
         ],
       },

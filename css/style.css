@@ -4892,6 +4892,9 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
 #cooking-flow[data-phase="3"] span[data-flow="1"], #cooking-flow[data-phase="3"] span[data-flow="2"] { opacity: .65; }
 #cooking-list { display: grid; gap: 8px; margin: 10px 0 14px; }
 .cooking-recipe { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; border: 2px solid var(--c-amber-400b); border-radius: 12px; background: var(--c-amber-50); color: var(--ink); cursor: pointer; text-align: left; }
+/* 2026/12/09 追加: 押したことが分かる反応 (実機指摘「押しても反応しない」の再発防止) */
+.cooking-recipe:active { transform: scale(0.985); background: var(--c-amber-100); border-color: var(--c-amber-600); }
+.cooking-recipe:focus-visible { outline: 3px solid var(--c-amber-600); outline-offset: 2px; }
 .cooking-recipe:hover { transform: translateY(-1px); box-shadow: 2px 3px 0 rgba(80,50,30,.16); }
 .cooking-recipe:disabled { cursor: not-allowed; opacity: .52; filter: saturate(.6); box-shadow: none; }
 .cooking-recipe:disabled::after { content: '材料が たりません'; align-self: flex-start; margin-top: 2px; color: var(--c-red-600b); font-size: var(--fs-xs); font-weight: 900; }

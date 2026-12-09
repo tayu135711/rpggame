@@ -209,6 +209,10 @@ function renderCookingModal() {
   status.textContent = `材料: ${getCookingFishBreakdownText()}（1品につき1匹）　${getFieldHarvestText()}`;
   // 2026/12/03 変更(料理B・レシピ集め): まだおぼえていないレシピは「？？？」で出し、
   // おぼえ方(ヒント)を出す。押すとヒントをトーストで伝える(作れない)。
+  // 2026/12/09 修正(実機指摘「押しても反応しない」): 以前はレシピカードへ
+  // クリック処理を付けた後で innerHTML へ追記して組み合わせボタンを足して
+  // いたため、innerHTML の再解析でカード側の処理が全部消えていた。
+  // 組み合わせボタンまで含めて1回の innerHTML で組み立ててから処理を付ける。
   list.innerHTML = MEAL_RECIPES.map((r, i) => {
     const unlocked = isRecipeUnlocked(r.name);
     if (!unlocked) {
@@ -217,16 +221,20 @@ function renderCookingModal() {
     }
     const img = dishImageHtml(r.name, 'cooking-dish-img');
     return `<button class="cooking-recipe${img ? ' has-dish-img' : ''}" data-recipe="${i}">${img}<span class="cooking-recipe-body"><span class="cooking-recipe-name"><span class="cooking-recipe-mark" aria-hidden="true"></span>${r.name}</span><span class="cooking-recipe-desc">${r.description}</span>${r.nutrient ? `<span class="cooking-recipe-nutrient nutrition-${r.nutrient}">${escapeMealText(getMealNutrientText(r))}</span>` : ''}</span></button>`;
-  }).join('');
+  }).join('')
+  // 基本レシピとは別の「組み合わせでつくる」入口。魚1匹＋素材1つで作る
+  + `<button class="cooking-recipe cooking-combo-btn" data-combo="1"><span class="cooking-recipe-name"><span class="cooking-recipe-mark" aria-hidden="true"></span>組み合わせでつくる</span><span class="cooking-recipe-desc">魚1匹＋素材1つで、栄養と効果が決まるよ</span></button>`;
   list.querySelectorAll<HTMLButtonElement>('.cooking-recipe[data-recipe]').forEach(b => b.addEventListener('click', () => chooseCookingFish(Number(b.dataset.recipe))));
   list.querySelectorAll<HTMLButtonElement>('.cooking-recipe-locked').forEach(b => b.addEventListener('click', () => {
     const recipe = MEAL_RECIPES[Number(b.dataset.recipeLocked)];
     if (!recipe) return;
+    if (typeof SFX !== 'undefined' && typeof SFX.cursor === 'function') SFX.cursor();
     showToast(`「${recipe.name}」は まだ おぼえていないよ。${getRecipeUnlockHint(recipe.name)}`, { duration: 4200 });
   }));
-  // 基本レシピとは別の「組み合わせでつくる」入口。魚1匹＋素材1つで作る
-  list.innerHTML += `<button class="cooking-recipe cooking-combo-btn" data-combo="1"><span class="cooking-recipe-name"><span class="cooking-recipe-mark" aria-hidden="true"></span>組み合わせでつくる</span><span class="cooking-recipe-desc">魚1匹＋素材1つで、栄養と効果が決まるよ</span></button>`;
-  list.querySelectorAll<HTMLButtonElement>('.cooking-combo-btn').forEach(b => b.addEventListener('click', () => renderCookingComboFishPicker()));
+  list.querySelectorAll<HTMLButtonElement>('.cooking-combo-btn').forEach(b => b.addEventListener('click', () => {
+    if (typeof SFX !== 'undefined' && typeof SFX.cursor === 'function') SFX.cursor();
+    renderCookingComboFishPicker();
+  }));
 }
 function openCookingModal() {
   cookingTab = 'make';
@@ -456,6 +464,7 @@ function renderCookingFishPicker(recipeIndex: number): void {
 }
 
 function chooseCookingFish(index: number): void {
+  if (typeof SFX !== 'undefined' && typeof SFX.cursor === 'function') SFX.cursor();
   if (getCookingMaterialCount() <= 0) { showToast('魚の材料が たりません…'); return; }
   const recipe = MEAL_RECIPES[index]; if (!recipe) return;
   renderCookingFishPicker(index);

@@ -308,14 +308,26 @@ let sailSalvageState: SailSalvageState | null = null;
 let sailSalvageHolding = false;
 let sailSalvageRaf = 0;
 let sailSalvageLastTs = 0;
-let sailSalvageEls: { [key: string]: HTMLElement } | null = null;
+interface SailSalvageEls {
+  overlay: HTMLElement;
+  chest: HTMLElement;
+  depthFill: HTMLElement;
+  depthText: HTMLElement;
+  tensionFill: HTMLElement;
+  wave: HTMLElement;
+  assist: HTMLElement;
+  status: HTMLElement;
+  hold: HTMLElement;
+  retry: HTMLElement;
+}
+let sailSalvageEls: SailSalvageEls | null = null;
 
 function sailSalvageSfx(name: string): void {
   const sfx: any = (window as any).SFX;
   if (sfx && typeof sfx[name] === 'function') sfx[name]();
 }
 
-function sailSalvageBuildDom(): { [key: string]: HTMLElement } {
+function sailSalvageBuildDom(): SailSalvageEls {
   let overlay = document.getElementById('sail-salvage-overlay');
   if (!overlay) {
     overlay = document.createElement('div');

@@ -2497,7 +2497,7 @@ function updateDexStandProximity(): void {
     return;
   }
   const near = positions.some(p => Math.hypot(islandPlayer.position.x - p.x, islandPlayer.position.z - p.z) <= 1.9);
-  if (dexstandTalkHintEl) dexstandTalkHintEl.style.display = near ? 'block' : 'none';
+  if (dexstandTalkHintEl) dexstandTalkHintEl.style.display = (near && !shouldHideIslandTalkHints()) ? 'block' : 'none';
   if (!near || !justPressed) return;
   if (typeof isAnyIslandConfirmOpen === 'function' && isAnyIslandConfirmOpen()) return;
   // 2026/12/09 追加(会話選択肢の拡大): 図鑑台を初めて調べたときは、感想の返事を3トーンで選んでから開く

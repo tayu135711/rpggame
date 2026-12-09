@@ -186,7 +186,10 @@ function renderPurchaseButton(id: string, price: number, label: string, currency
   const balance = currency === 'diamonds' ? diamonds : coins;
   const affordable = balance >= price;
   const unit = currency === 'diamonds' ? 'ダイヤ' : 'コイン';
-  return `<button class="btn shop-buy-btn ${extraClass}${affordable ? '' : ' shop-buy-btn-unaffordable'}" id="${id}"${affordable ? '' : ' disabled'}>${label}${affordable ? '' : `（${unit}不足）`}</button>`;
+  // 2026/12/09 変更(実機指摘): ダイヤは「あと何こ足りないか」まで出す。買えるかどうかが
+  // 所持ダイヤの大きな表示と合わせて一目で分かるようにする。
+  const shortfallNote = affordable ? '' : (currency === 'diamonds' ? `（あと${price - balance}こ不足）` : `（${unit}不足）`);
+  return `<button class="btn shop-buy-btn ${extraClass}${affordable ? ' shop-buy-btn-affordable' : ' shop-buy-btn-unaffordable'}" id="${id}"${affordable ? '' : ' disabled'}>${label}${shortfallNote}</button>`;
 }
 
 /* --- 3つの店で共用する3Dシーン (2026/12/03 共用化 cu) ---
@@ -1493,8 +1496,8 @@ function renderDiamondShopList() {
       <button class="shop-tab-btn ${diamondShopTab === 'buy'  ? 'active' : ''}" id="btn-diamond-shop-tab-buy">ダイヤで買う</button>
       <button class="shop-tab-btn ${diamondShopTab === 'quiz' ? 'active' : ''}" id="btn-diamond-shop-tab-quiz">豆知識クイズ</button>
     </div>`;
+  // 2026/12/09 変更(実機指摘): 所持ダイヤはタブの上に大きく常時表示する (walletHtml)。
   const buyHtml = `
-    <div class="shop-wallet-note">所持ダイヤ：<strong>${typeof diamonds === 'number' ? diamonds : 0}</strong> こ</div>
     <div class="shop-item-row shop-section-title">特別装備</div>
     <div class="shop-item-row">
       <div>
@@ -1559,7 +1562,14 @@ function renderDiamondShopList() {
     <div class="shop-wallet-note">きょうの のこり：<strong>${remaining}</strong> かい</div>
     <div class="shop-item-row shop-section-title">おまけの豆知識</div>
     ${renderShopQuizRow()}`;
-  diamondShopListEl.innerHTML = tabsHtml + (diamondShopTab === 'quiz' ? quizHtml : buyHtml);
+  const walletHtml = `
+    <div class="diamond-wallet-bar">
+      <span class="diamond-wallet-icon" aria-hidden="true">💎</span>
+      <span class="diamond-wallet-label">所持ダイヤ</span>
+      <strong class="diamond-wallet-count">${typeof diamonds === 'number' ? diamonds : 0}</strong>
+      <span class="diamond-wallet-unit">こ</span>
+    </div>`;
+  diamondShopListEl.innerHTML = walletHtml + tabsHtml + (diamondShopTab === 'quiz' ? quizHtml : buyHtml);
 
   const tabBuyBtn  = document.getElementById('btn-diamond-shop-tab-buy')!;
   const tabQuizBtn = document.getElementById('btn-diamond-shop-tab-quiz')!;

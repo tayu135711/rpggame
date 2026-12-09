@@ -602,7 +602,7 @@ function createPlacementLedger(
   const PRIORITY: Record<string, number> = {
     start: 100, goal: 100, gimmick: 90, trainer: 80, guard: 80, 'guard-event': 80,
     chest: 70, 'chest-fixed': 70, 'chest-night': 70, secret: 60,
-    'hidden-room': 60, surprise: 55, dialogue: 50, 'dialogue-pair': 50,
+    'hidden-room': 60, surprise: 55, trap: 55, dialogue: 50, 'dialogue-pair': 50,
     corridor: 50, elder: 50, landmark: 50, warp: 50, enemy: 40,
     'enemy-tutorial': 85, reserved: 95, decor: 10,
     // 2026/12/09 追加(迷宮再設計 Phase 1): 川・橋・回復・深い隠し・空っぽ宝箱の確保用
@@ -826,6 +826,8 @@ function beginMazePlacement(
       }
     }
   }
+  // 2026/12/09 追加: わな4種は台帳が確定した後に置く(先行配置を全部避けるため)
+  if (typeof spawnTrapsWithLedger === 'function') spawnTrapsWithLedger(ledger, grid, cols, rows, goalCell);
   return ledger;
 }
 if (typeof window !== 'undefined') (window as any).beginMazePlacement = beginMazePlacement;
@@ -2703,6 +2705,530 @@ if (typeof window !== 'undefined') {
     swarmZones: swarmZones.map(s => ({ x: s.x, z: s.z, used: s.used })),
     fakeExits: fakeExits.map(f => ({ x: f.x, z: f.z, kind: f.kind, used: f.used })),
   });
+}
+
+/* ---------------------------------------------------------
+   わな4種 (2026/12/09 追加: ユーザーが4つ全部採用)
+   とげ床 / 杵プレス / はちみつ粘着床 / 炭酸ふきだし。
+   共通の決まり:
+   - わなは見て分かる形にする(隠し要素の落とし穴とは別)。
+   - 本線に置くときは、安全に通れる道かタイミングで抜けられる間を残す。
+     とげ床は本線に置かず近道側だけに置き、とげを避けても
+     入口→ゴールへ到達できることを validateTrapPlacement で保証する。
+   - ダメージは最大HPの5%で、HP1未満にはならない(わなだけで倒れない)。
+   - 配置は配置台帳の指標(本線・距離帯・外れ具合)で選び、
+     beginMazePlacement が 'trap' として台帳に確保する。
+   - ステージ1には置かない(チュートリアルのため)。
+--------------------------------------------------------- */
+/** わなを置くステージ(驚き要素と同じグリッド迷路のメインステージ) */
+const TRAP_STAGES: number[] = [2, 3, 5, 6, 7, 8, 11, 13, 14, 15, 16];
+/** わなのダメージ割合(最大HPに対する割合) */
+const TRAP_DAMAGE_RATIO = 0.05;
+/** とげ床: 踏んだ判定の半径(セル中心から)・硬直秒・再発動までの秒 */
+const TRAP_THORN_RADIUS = 1.7;
+const TRAP_THORN_STUN_SEC = 0.45;
+const TRAP_THORN_COOLDOWN_SEC = 1.4;
+/** 杵プレス: 周期秒・落ちる瞬間の判定半径・押し戻し距離 */
+const TRAP_PRESS_PERIOD_SEC = 2.8;
+const TRAP_PRESS_RADIUS = 1.8;
+const TRAP_PRESS_PUSHBACK = 2.0;
+/** はちみつ粘着床: 移動速度の倍率(ダッシュも無効) */
+const TRAP_HONEY_SPEED_MULT = 0.5;
+/** 炭酸ふきだし: 周期秒・吹き出し中の押し戻し速度 */
+const TRAP_SODA_PERIOD_SEC = 3.2;
+const TRAP_SODA_PUSH_SPEED = 6.0;
+/** わなのダメージを受けた直後の無敵秒(連続被弾で溶けないため) */
+const TRAP_DAMAGE_INVULN_SEC = 1.0;
+
+type MazeTrapKind = 'thorn' | 'press' | 'honey' | 'soda';
+interface MazeTrapSpec { kind: MazeTrapKind; r: number; c: number }
+
+/** わなのダメージ量(最大HPの5%、最低1)。純粋関数。 */
+function trapDamageForMaxHp(maxHp: number): number {
+  return Math.max(1, Math.ceil((typeof maxHp === 'number' && maxHp > 0 ? maxHp : 1) * TRAP_DAMAGE_RATIO));
+}
+/** わなのダメージ適用後のHP(1未満にはならない)。純粋関数。 */
+function applyTrapDamageToHp(hp: number, maxHp: number): number {
+  return Math.max(1, hp - trapDamageForMaxHp(maxHp));
+}
+
+/**
+ * わな配置の検証 (2026/12/09 追加)。純粋関数。
+ * - 同じセルに2つ以上ない
+ * - 入口・ゴール・入口の隣にない
+ * - とげ床を全部避けても入口→ゴールへ到達できる(安全な道が残る)
+ * - 全てのわなセルへ入口から到達できる
+ */
+function validateTrapPlacement(
+  grid: Array<Array<{ walls: { N: boolean; S: boolean; E: boolean; W: boolean } } | null>>,
+  cols: number,
+  rows: number,
+  startR: number,
+  startC: number,
+  goalR: number,
+  goalC: number,
+  traps: MazeTrapSpec[]
+): string[] {
+  const issues: string[] = [];
+  if (!grid) return ['グリッドがない'];
+  const keyOf = (r: number, c: number): string => `${r},${c}`;
+  const seen = new Set<string>();
+  for (const t of traps) {
+    const k = keyOf(t.r, t.c);
+    if (seen.has(k)) issues.push(`わなが同じセルに重なっている (${k})`);
+    seen.add(k);
+    if (t.r === startR && t.c === startC) issues.push(`わなが入口にある (${k})`);
+    if (t.r === goalR && t.c === goalC) issues.push(`わながゴールにある (${k})`);
+    if (Math.max(Math.abs(t.r - startR), Math.abs(t.c - startC)) <= 1) issues.push(`わなが入口の隣にある (${k})`);
+  }
+  const cellAt = (r: number, c: number) => {
+    if (r < 0 || r >= rows || c < 0 || c >= cols) return null;
+    const row = grid[r];
+    return row && row[c] ? row[c]! : null;
+  };
+  const bfs = (blocked: Set<string>): Set<string> => {
+    const reached = new Set<string>();
+    const queue: Array<{ r: number; c: number }> = [{ r: startR, c: startC }];
+    reached.add(keyOf(startR, startC));
+    while (queue.length) {
+      const cur = queue.shift()!;
+      const cell = cellAt(cur.r, cur.c);
+      if (!cell || !cell.walls) continue;
+      const nexts: Array<{ r: number; c: number; open: boolean }> = [
+        { r: cur.r - 1, c: cur.c, open: !cell.walls.N },
+        { r: cur.r + 1, c: cur.c, open: !cell.walls.S },
+        { r: cur.r, c: cur.c + 1, open: !cell.walls.E },
+        { r: cur.r, c: cur.c - 1, open: !cell.walls.W },
+      ];
+      for (const n of nexts) {
+        if (!n.open) continue;
+        const nk = keyOf(n.r, n.c);
+        if (reached.has(nk) || blocked.has(nk)) continue;
+        if (!cellAt(n.r, n.c)) continue;
+        reached.add(nk);
+        queue.push({ r: n.r, c: n.c });
+      }
+    }
+    return reached;
+  };
+  const thornKeys = new Set<string>(traps.filter(t => t.kind === 'thorn').map(t => keyOf(t.r, t.c)));
+  const safeReached = bfs(thornKeys);
+  if (!safeReached.has(keyOf(goalR, goalC))) {
+    issues.push('とげ床を避けるとゴールへ到達できない(安全な道がない)');
+  }
+  const allReached = bfs(new Set<string>());
+  for (const t of traps) {
+    if (!allReached.has(keyOf(t.r, t.c))) issues.push(`わなへ到達できない ${t.kind} (${t.r},${t.c})`);
+  }
+  return issues;
+}
+if (typeof window !== 'undefined') (window as any).validateTrapPlacement = validateTrapPlacement;
+
+/**
+ * わなの配置セルを選ぶ (2026/12/09 追加)。
+ * 配置台帳の指標で候補を絞り、決定的な回転で選ぶ
+ * (再訪しても同じ場所になる。驚き要素と同じ決め方)。
+ * 台帳は beginMazePlacement が作った実物を受け取り、選んだセルは
+ * 'trap' としてその台帳に確保する(後の敵・宝箱の配置が避ける)。
+ */
+function selectTrapCells(
+  ledger: PlacementLedger,
+  grid: MazeCell[][],
+  cols: number,
+  rows: number,
+  startR: number,
+  startC: number,
+  goalR: number,
+  goalC: number,
+  stageNo: number,
+  floorIdx: number
+): MazeTrapSpec[] {
+  if (!grid || !ledger || TRAP_STAGES.indexOf(stageNo) < 0) return [];
+  const selected: MazeTrapSpec[] = [];
+  const cheb = (a: { r: number; c: number }, b: { r: number; c: number }): number =>
+    Math.max(Math.abs(a.r - b.r), Math.abs(a.c - b.c));
+  const candidates = (pred: (r: number, c: number) => boolean): Array<{ r: number; c: number }> => {
+    const out: Array<{ r: number; c: number }> = [];
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        if (!ledger.walkable(r, c)) continue;
+        if (ledger.isClaimed(r, c)) continue;
+        if (ledger.dist[r]![c]! < 3) continue; // 入口の近くには置かない
+        if (cheb({ r, c }, { r: goalR, c: goalC }) < 2) continue; // ゴールの近くには置かない
+        if (selected.some(s => cheb(s, { r, c }) < 2)) continue; // わな同士を離す(隣り合わない)
+        if (!pred(r, c)) continue;
+        out.push({ r, c });
+      }
+    }
+    return out;
+  };
+  const pickFrom = (list: Array<{ r: number; c: number }>, salt: number): { r: number; c: number } | null => {
+    if (!list.length) return null;
+    return list[(stageNo * 31 + floorIdx * 17 + salt) % list.length] ?? null;
+  };
+  const addTrap = (kind: MazeTrapKind, list: Array<{ r: number; c: number }>, salt: number): void => {
+    const pick = pickFrom(list, salt);
+    if (!pick) return;
+    if (!ledger.claim(pick.r, pick.c, 'trap')) return;
+    selected.push({ kind, r: pick.r, c: pick.c });
+  };
+
+  // 2階の主役(杵プレス・炭酸)は本線沿いの候補が限られるので先に置く
+  if (floorIdx === 1) {
+    // 杵プレス: 本線かその隣。タイミングで抜けられるので本線可。ステージ8は2つ
+    const pressPred = (r: number, c: number): boolean => {
+      const rt = ledger.ratio(r, c);
+      return rt >= 0.3 && rt <= 0.9 && ledger.offPath[r]![c]! <= 1;
+    };
+    addTrap('press', candidates(pressPred), 109);
+    if (stageNo === 8) addTrap('press', candidates(pressPred), 113);
+    // 炭酸ふきだし: 本線かその隣。吹き出しの合間に進める
+    addTrap('soda', candidates((r, c) => {
+      const rt = ledger.ratio(r, c);
+      return rt >= 0.3 && rt <= 0.85 && ledger.offPath[r]![c]! <= 1;
+    }), 127);
+  }
+
+  // とげ床: 本線に置かず、近道側(本線から1〜4マス外れた枝)に置く
+  const thornPred = (r: number, c: number): boolean => {
+    const off = ledger.offPath[r]![c]!;
+    const rt = ledger.ratio(r, c);
+    return off >= 1 && off <= 4 && rt >= 0.25 && rt <= 0.95;
+  };
+  addTrap('thorn', candidates(thornPred), 101);
+  addTrap('thorn', candidates(thornPred), 103);
+  // とげを避けてもゴールへ行けることを保証する(行けなければ後から置いた分を外す)
+  while (selected.some(s => s.kind === 'thorn')) {
+    const issues = validateTrapPlacement(grid, cols, rows, startR, startC, goalR, goalC, selected);
+    if (!issues.some(i => i.indexOf('安全な道がない') >= 0)) break;
+    const lastThornIdx = selected.map(s => s.kind).lastIndexOf('thorn');
+    if (lastThornIdx < 0) break;
+    selected.splice(lastThornIdx, 1);
+  }
+
+  // はちみつ粘着床: 1階は中盤〜後半、2階も1つ
+  addTrap('honey', candidates((r, c) => {
+    const rt = ledger.ratio(r, c);
+    return rt >= 0.4 && rt <= 0.85 && ledger.offPath[r]![c]! <= 2;
+  }), 107);
+
+  return selected;
+}
+if (typeof window !== 'undefined') (window as any).selectTrapCells = selectTrapCells;
+
+interface MazeTrap {
+  kind: MazeTrapKind;
+  r: number;
+  c: number;
+  x: number;
+  z: number;
+  group: any;
+  phaseOffset: number;   // 周期物の位相(決定的)
+  cooldownUntil: number; // とげの再発動まで(performance.now() 基準)
+  pressHitDone: boolean; // 今周期の落下で判定済みか
+  pestle: any;           // 杵プレス: 杵メッシュ
+  shadow: any;           // 杵プレス: 予告の影
+  bubbles: any;          // 炭酸: 泡グループ
+}
+let mazeTraps: MazeTrap[] = [];
+let trapStunUntil = 0;      // とげ・杵で動けない間(performance.now() 基準)
+let trapInvulnUntil = 0;    // わなダメージの無敵期間
+let trapHintShown = false;  // このフロアでわなの説明を出したか
+
+/** わなの見た目を作る。どれも「見て分かる」形にする。 */
+function buildTrapMesh(kind: MazeTrapKind): { group: any; pestle: any; shadow: any; bubbles: any } {
+  const group = new THREE.Group();
+  let pestle: any = null;
+  let shadow: any = null;
+  let bubbles: any = null;
+  if (kind === 'thorn') {
+    // くりのいが: 丸い殻にとげを生やす
+    const shell = new THREE.Mesh(
+      new THREE.SphereGeometry(0.85, 10, 8),
+      new THREE.MeshStandardMaterial({ color: 0x6b4a2f, flatShading: true, roughness: 0.95 }));
+    shell.scale.y = 0.45;
+    shell.position.y = 0.12;
+    group.add(shell);
+    const spikeMat = new THREE.MeshStandardMaterial({ color: 0x8a6a3a, flatShading: true, roughness: 0.8 });
+    for (let i = 0; i < 9; i++) {
+      const spike = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.55, 5), spikeMat);
+      const ang = (i / 9) * Math.PI * 2;
+      spike.position.set(Math.cos(ang) * 0.55, 0.42, Math.sin(ang) * 0.55);
+      spike.rotation.set(Math.sin(ang) * 0.5, 0, -Math.cos(ang) * 0.5);
+      group.add(spike);
+    }
+    const center = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.7, 5), spikeMat);
+    center.position.y = 0.5;
+    group.add(center);
+  } else if (kind === 'press') {
+    // もちつきの杵: 臼の輪＋落ちる杵＋予告の影
+    const mortar = new THREE.Mesh(
+      new THREE.TorusGeometry(1.15, 0.16, 8, 20),
+      new THREE.MeshStandardMaterial({ color: 0x7a5a3a, flatShading: true, roughness: 0.9 }));
+    mortar.rotation.x = -Math.PI / 2;
+    mortar.position.y = 0.08;
+    group.add(mortar);
+    shadow = new THREE.Mesh(
+      new THREE.CircleGeometry(1.15, 20),
+      new THREE.MeshBasicMaterial({ color: 0x1a1208, transparent: true, opacity: 0.12, depthWrite: false }));
+    shadow.rotation.x = -Math.PI / 2;
+    shadow.position.y = 0.03;
+    group.add(shadow);
+    pestle = new THREE.Group();
+    const head = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.85, 0.95, 0.7, 12),
+      new THREE.MeshStandardMaterial({ color: 0xa87a4a, flatShading: true, roughness: 0.85 }));
+    head.position.y = 0.35;
+    pestle.add(head);
+    const handle = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.14, 0.14, 2.6, 8),
+      new THREE.MeshStandardMaterial({ color: 0x8a6238, flatShading: true, roughness: 0.85 }));
+    handle.position.y = 1.9;
+    pestle.add(handle);
+    pestle.position.y = 5.2;
+    group.add(pestle);
+  } else if (kind === 'honey') {
+    // はちみつの水たまり: 琥珀色の円盤＋滴
+    const pool = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.7, 1.85, 0.07, 18),
+      new THREE.MeshStandardMaterial({ color: 0xf2a81c, flatShading: true, roughness: 0.25, transparent: true, opacity: 0.88 }));
+    pool.position.y = 0.04;
+    group.add(pool);
+    const dripMat = new THREE.MeshStandardMaterial({ color: 0xffc94d, flatShading: true, roughness: 0.2 });
+    for (let i = 0; i < 4; i++) {
+      const drip = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 6), dripMat);
+      const ang = i * 1.7 + 0.6;
+      drip.scale.y = 0.5;
+      drip.position.set(Math.cos(ang) * 1.1, 0.1, Math.sin(ang) * 1.1);
+      group.add(drip);
+    }
+  } else {
+    // 炭酸の吹き出し口: 噴出口＋泡
+    const vent = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.7, 0.95, 0.35, 12),
+      new THREE.MeshStandardMaterial({ color: 0x9adbe8, flatShading: true, roughness: 0.4 }));
+    vent.position.y = 0.17;
+    group.add(vent);
+    bubbles = new THREE.Group();
+    const bubbleMat = new THREE.MeshStandardMaterial({ color: 0xe8fbff, flatShading: true, roughness: 0.15, transparent: true, opacity: 0.85 });
+    for (let i = 0; i < 7; i++) {
+      const b = new THREE.Mesh(new THREE.SphereGeometry(0.13 + (i % 3) * 0.05, 8, 6), bubbleMat);
+      const ang = (i / 7) * Math.PI * 2;
+      b.position.set(Math.cos(ang) * 0.35, 0.5 + (i % 3) * 0.3, Math.sin(ang) * 0.35);
+      bubbles.add(b);
+    }
+    bubbles.visible = false;
+    group.add(bubbles);
+  }
+  return { group, pestle, shadow, bubbles };
+}
+
+/** 今のフロアのわなを片付ける */
+function clearMazeTraps(): void {
+  const scene = (typeof window !== 'undefined') ? window.scene : null;
+  for (const t of mazeTraps) {
+    if (scene && t.group) scene.remove(t.group);
+    if (typeof disposeStageGeometry === 'function' && t.group) disposeStageGeometry(t.group);
+    if (typeof stageDecorations !== 'undefined') stageDecorations = stageDecorations.filter(d => d !== t.group);
+  }
+  mazeTraps = [];
+  trapStunUntil = 0;
+  trapInvulnUntil = 0;
+  trapHintShown = false;
+}
+if (typeof window !== 'undefined') (window as any).clearMazeTraps = clearMazeTraps;
+
+/**
+ * わなを置く (2026/12/09 追加)。beginMazePlacement() の最後に呼ぶ。
+ * 台帳が確定した後なので、先行配置(驚き要素・夜宝箱・池などの
+ * 歩行不可セル)をすべて避けて置ける。階数は resetExploration が
+ * 記録した currentMazeFloorIdx を使う。
+ */
+function spawnTrapsWithLedger(ledger: PlacementLedger, grid: MazeCell[][], cols: number, rows: number, goalCell: { r: number; c: number }): void {
+  clearMazeTraps();
+  const stageNo = typeof currentStageNo === 'number' ? currentStageNo : 1;
+  if (TRAP_STAGES.indexOf(stageNo) < 0) return;
+  if (!grid || !ledger) return;
+  if (typeof isCurrentVillage !== 'undefined' && isCurrentVillage) return;
+  const floorIdx = (typeof currentMazeFloorIdx !== 'undefined' && typeof currentMazeFloorIdx === 'number') ? currentMazeFloorIdx : 0;
+  const specs = selectTrapCells(ledger, grid, cols, rows, 0, 0, goalCell.r, goalCell.c, stageNo, floorIdx);
+  const scene = (typeof window !== 'undefined') ? window.scene : null;
+  for (const spec of specs) {
+    const x = cellToWorldX(spec.c);
+    const z = cellToWorldZ(spec.r);
+    const built = buildTrapMesh(spec.kind);
+    built.group.position.set(x, 0, z);
+    if (scene) scene.add(built.group);
+    if (typeof stageDecorations !== 'undefined') stageDecorations.push(built.group);
+    mazeTraps.push({
+      kind: spec.kind, r: spec.r, c: spec.c, x, z,
+      group: built.group,
+      phaseOffset: ((spec.r * 7 + spec.c * 13) % 10) / 10,
+      cooldownUntil: 0, pressHitDone: false,
+      pestle: built.pestle, shadow: built.shadow, bubbles: built.bubbles,
+    });
+  }
+}
+if (typeof window !== 'undefined') (window as any).spawnTrapsWithLedger = spawnTrapsWithLedger;
+
+/** わなのダメージをパーティ全体へ与える(HP1未満にはならない) */
+function applyTrapDamage(kind: MazeTrapKind): boolean {
+  const now = performance.now();
+  if (now < trapInvulnUntil) return false;
+  trapInvulnUntil = now + TRAP_DAMAGE_INVULN_SEC * 1000;
+  if (typeof party !== 'undefined' && Array.isArray(party)) {
+    for (const f of party) {
+      if (f && typeof f.hp === 'number' && f.hp > 0 && typeof f.maxHp === 'number') {
+        f.hp = applyTrapDamageToHp(f.hp, f.maxHp);
+      }
+    }
+  }
+  if (typeof window.updatePartyPanel === 'function') window.updatePartyPanel();
+  if (typeof SFX !== 'undefined') {
+    const sfx: any = SFX;
+    if (typeof sfx.damage === 'function') sfx.damage();
+    else if (typeof sfx.hit === 'function') sfx.hit();
+  }
+  if (typeof window.showToast === 'function') {
+    window.showToast(kind === 'press'
+      ? '杵が おちてきた！ パーティが 少し ダメージを うけた'
+      : 'とげが ささった！ パーティが 少し ダメージを うけた');
+  }
+  if (!trapHintShown) {
+    trapHintShown = true;
+    if (typeof window.showToast === 'function') {
+      window.showToast('わなは 見た目で わかるよ。とげは 避けて通れるし、杵は 影が濃くなったら 離れよう', { duration: 5200 });
+    }
+  }
+  if (typeof window.saveGame === 'function') window.saveGame(false);
+  return true;
+}
+
+/** はちみつ粘着床の上か(移動速度とダッシュ判定用) */
+function isOnHoneyTrap(x: number, z: number): boolean {
+  for (const t of mazeTraps) {
+    if (t.kind !== 'honey') continue;
+    if (Math.abs(x - t.x) <= 1.9 && Math.abs(z - t.z) <= 1.9) return true;
+  }
+  return false;
+}
+if (typeof window !== 'undefined') (window as any).isOnHoneyTrap = isOnHoneyTrap;
+
+/** わなによる移動速度倍率(はちみつの上では半分) */
+function getTrapMoveSpeedMult(x: number, z: number): number {
+  return isOnHoneyTrap(x, z) ? TRAP_HONEY_SPEED_MULT : 1;
+}
+if (typeof window !== 'undefined') (window as any).getTrapMoveSpeedMult = getTrapMoveSpeedMult;
+
+/** とげ・杵で動けない間か */
+function isPlayerTrapStunned(): boolean {
+  return performance.now() < trapStunUntil;
+}
+if (typeof window !== 'undefined') (window as any).isPlayerTrapStunned = isPlayerTrapStunned;
+
+/** 炭酸ふきだしの押し戻し速度(吹き出し中だけ、吹き出し口から外向き) */
+function getSodaPushVelocity(x: number, z: number): { x: number; z: number } {
+  const nowSec = performance.now() / 1000;
+  for (const t of mazeTraps) {
+    if (t.kind !== 'soda') continue;
+    const phase = ((nowSec + t.phaseOffset * TRAP_SODA_PERIOD_SEC) % TRAP_SODA_PERIOD_SEC);
+    if (phase < 1.6 || phase >= 2.8) continue;
+    const dx = x - t.x;
+    const dz = z - t.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist > 2.0) continue;
+    const ramp = Math.min(1, (phase - 1.6) / 0.25);
+    if (dist < 0.05) return { x: 0, z: TRAP_SODA_PUSH_SPEED * ramp };
+    return { x: (dx / dist) * TRAP_SODA_PUSH_SPEED * ramp, z: (dz / dist) * TRAP_SODA_PUSH_SPEED * ramp };
+  }
+  return { x: 0, z: 0 };
+}
+if (typeof window !== 'undefined') (window as any).getSodaPushVelocity = getSodaPushVelocity;
+
+/** 杵プレスの周期位置(0〜1)から杵の高さと影の濃さを求める */
+function trapPressPose(phase01: number): { y: number; shadowOpacity: number; falling: boolean } {
+  const t = phase01 * TRAP_PRESS_PERIOD_SEC;
+  if (t < 1.2) return { y: 5.2, shadowOpacity: 0.12, falling: false };
+  if (t < 1.9) {
+    const k = (t - 1.2) / 0.7;
+    return { y: 5.2 + k * 0.5, shadowOpacity: 0.12 + k * 0.45, falling: false };
+  }
+  if (t < 2.02) {
+    const k = (t - 1.9) / 0.12;
+    return { y: 5.7 - k * 5.15, shadowOpacity: 0.57, falling: true };
+  }
+  if (t < 2.5) return { y: 0.55, shadowOpacity: 0.57, falling: false };
+  const k = (t - 2.5) / 0.3;
+  return { y: 0.55 + k * 4.65, shadowOpacity: 0.57 - k * 0.45, falling: false };
+}
+
+/** わなの毎フレーム更新。main.ts のフィールド探索分岐から呼ぶ。 */
+function updateMazeTraps(dt: number): void {
+  if (mazeTraps.length === 0) return;
+  if (typeof currentMapMode !== 'undefined' && currentMapMode !== 'stage') return;
+  if (typeof isCurrentVillage !== 'undefined' && isCurrentVillage) return;
+  if (typeof battleState !== 'undefined' && battleState) return;
+  if (typeof dialogueOpen !== 'undefined' && dialogueOpen) return;
+  if (typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen) return;
+  const player = (typeof window !== 'undefined') ? window.player : null;
+  if (!player) return;
+  const now = performance.now();
+  const nowSec = now / 1000;
+  const px = player.position.x;
+  const pz = player.position.z;
+  for (const t of mazeTraps) {
+    const dist = Math.hypot(px - t.x, pz - t.z);
+    if (t.kind === 'thorn') {
+      if (dist < TRAP_THORN_RADIUS && now >= t.cooldownUntil && now >= trapInvulnUntil) {
+        t.cooldownUntil = now + TRAP_THORN_COOLDOWN_SEC * 1000;
+        if (applyTrapDamage('thorn')) {
+          trapStunUntil = now + TRAP_THORN_STUN_SEC * 1000;
+        }
+      }
+    } else if (t.kind === 'press') {
+      const phase01 = (((nowSec + t.phaseOffset * TRAP_PRESS_PERIOD_SEC) % TRAP_PRESS_PERIOD_SEC) / TRAP_PRESS_PERIOD_SEC);
+      const pose = trapPressPose(phase01);
+      if (t.pestle) t.pestle.position.y = pose.y;
+      if (t.shadow) t.shadow.material.opacity = pose.shadowOpacity;
+      if (pose.falling) {
+        if (!t.pressHitDone) {
+          t.pressHitDone = true;
+          if (dist < TRAP_PRESS_RADIUS && applyTrapDamage('press')) {
+            trapStunUntil = now + 0.3 * 1000;
+            // 押し戻し(壁にめり込まない範囲で中心から外へ)
+            const dx = px - t.x;
+            const dz = pz - t.z;
+            const len = Math.hypot(dx, dz) || 1;
+            const nx = px + (dx / len) * TRAP_PRESS_PUSHBACK;
+            const nz = pz + (dz / len) * TRAP_PRESS_PUSHBACK;
+            if (typeof collidesWithWalls === 'function') {
+              if (!collidesWithWalls(nx, pz, 0.4)) player.position.x = nx;
+              if (!collidesWithWalls(player.position.x, nz, 0.4)) player.position.z = nz;
+            } else {
+              player.position.x = nx;
+              player.position.z = nz;
+            }
+          }
+        }
+      } else if (phase01 * TRAP_PRESS_PERIOD_SEC < 1.2) {
+        t.pressHitDone = false;
+      }
+    } else if (t.kind === 'soda') {
+      const phase = ((nowSec + t.phaseOffset * TRAP_SODA_PERIOD_SEC) % TRAP_SODA_PERIOD_SEC);
+      const blowing = phase >= 1.6 && phase < 2.8;
+      if (t.bubbles) {
+        t.bubbles.visible = blowing;
+        if (blowing) {
+          const bob = Math.sin(nowSec * 9 + t.phaseOffset * 20) * 0.08;
+          t.bubbles.position.y = bob;
+        }
+      }
+    }
+  }
+}
+if (typeof window !== 'undefined') {
+  (window as any).updateMazeTraps = updateMazeTraps;
+  (window as any).getMazeTrapsDebug = () => mazeTraps.map(t => ({ kind: t.kind, r: t.r, c: t.c, x: t.x, z: t.z }));
 }
 
 /* ---------------------------------------------------------
@@ -5456,6 +5982,8 @@ function spawnMimic(x: number, z: number): void {
     isGuardBoss: true, isMimic: true, wasChasing: false, visionRange: 8.5,
     visionAngle: Math.cos(Math.PI * 0.34), wanderTarget: new THREE.Vector3(x, 0, z),
     wanderTimer: 0, isDiscountSticker: false, chaseSpeedMult: 0.85,
+    // 宝箱を開けた瞬間に現れるので、正体は判明済みとして扱う
+    mimicRevealed: true, alertMarkerOn: true,
     displayLevel: rollDisplayLevelForStage(currentStageNo, false),
     labelHeight: mimicNormalized.height + 0.5
   });
@@ -5501,6 +6029,7 @@ function spawnChocoBar(x: number, z: number): void {
     isGuardBoss: true, isChocoBar: true, wasChasing: false, visionRange: 8.5,
     visionAngle: Math.cos(Math.PI * 0.34), wanderTarget: new THREE.Vector3(x, 0, z),
     wanderTimer: 0, isDiscountSticker: false, chaseSpeedMult: 0.85,
+    alertMarkerOn: true,
     displayLevel: rollDisplayLevelForStage(currentStageNo, false),
     labelHeight: chocoNormalized.height + 0.5
   });
@@ -5542,6 +6071,7 @@ function spawnSillyMimic(x: number, z: number): void {
     visionAngle: Math.cos(Math.PI * 0.34), wanderTarget: new THREE.Vector3(x, 0, z),
     wanderTimer: 0, isDiscountSticker: false, chaseSpeedMult: 0.85,
     fleeWhenSpotted: true, fleeSpeedMult: 1.15, rewardCoinMult: coinMult,
+    mimicRevealed: true, alertMarkerOn: true,
     displayLevel: rollDisplayLevelForStage(currentStageNo, false)
   };
   enemies.push(sillyEnemy);
@@ -7030,6 +7560,9 @@ function updateVillagerProximity(): void {
 function updateVillagerHint(visible: boolean): void {
   const el = document.getElementById('villager-talk-hint');
   if (!el) return;
+  // 2026/12/09 追加(実機指摘): 会話・モーダル中は「話す」ヒントを出さない
+  if (visible && ((typeof dialogueOpen !== 'undefined' && dialogueOpen)
+    || (typeof isAnyModalOpen === 'function' && isAnyModalOpen()))) visible = false;
   // 2026/12/05 追加(FTUE監査): 静的文面のキー表記を端末に合わせる(島NPCのヒントと同対応)
   if (visible && typeof interactKeyLabel === 'function') {
     const label = `${interactKeyLabel()} で 話す`;
@@ -9296,6 +9829,8 @@ function spawnEnemy(x: number, z: number, allowedIndices: number[] = [0, 1, 2, 3
     chargeToPlayer: false,
     chargeStartedAt: 0,
     chaseSpeedMult,
+    // 2026/12/09 追加: 「！」マーカーの表示希望(最終表示は視線判定で決める)
+    alertMarkerOn: standGuard,
     displayLevel: rollDisplayLevelForStage(currentStageNo, standGuard),
     // 2026/12/09 追加: Lv表示を頭の上に出すための高さ(守りボスだけ。main.ts が読む)
     labelHeight: guardLabelHeight,

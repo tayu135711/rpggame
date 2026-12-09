@@ -2088,7 +2088,7 @@ function updateFishingProximity() {
   // 2026/08/04 追加: つりざお未所持・えさ切れの時もひと目で分かるようにする
   if (fishingTalkHintEl) {
     // 2026/12/09 修正: 釣果演出(飛翔→結果ダイアログ)の最中は待機プロンプトを出さない
-    fishingTalkHintEl.style.display = (near && fishingState === 'idle' && !fishCatchPresentationOpen) ? 'block' : 'none';
+    fishingTalkHintEl.style.display = (near && fishingState === 'idle' && !fishCatchPresentationOpen && !shouldHideIslandTalkHints()) ? 'block' : 'none';
     if (fishingRodTier <= 0) {
       fishingTalkHintEl.textContent = 'つりざおが 無い(タケオにもらえるよ)';
     } else if (!hasAnyFishingBait()) {

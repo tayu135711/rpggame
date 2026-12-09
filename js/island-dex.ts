@@ -2469,7 +2469,7 @@ function updateInventoryUI() {
   // 消費アイテムのどれがどれだか一覧性が低かったため、種類ごとに見出しで区切り、各行に
   // 種類のわかるアイコンバッジを付けた。個数0のどうぐは行全体を薄くして「持っていない」が
   // 一目でわかるようにする(食事・つりざお・食べられる魚・累計は0でも通常表示のままにする)。
-  type InvRow = { icon: string; label: string; value: string; empty?: boolean };
+  type InvRow = { icon: string; label: string; value: string; empty?: boolean; className?: string };
 
   // 2026/10/13 追加: 魚も傷むようになったので、鮮度ごと(新鮮/もうすぐ期限/消費期限切れ)に行を分け、
   // 食べるボタンも鮮度ごとに用意する。「どの魚を食べるか」をプレイヤー自身が選べるようにして、
@@ -2497,7 +2497,10 @@ function updateInventoryUI() {
     fishRows.push({
       icon: '<span class="icon-kanji-badge">冷</span>',
       label: '魚の冷蔵庫',
-      value: `${fishSum.cold}ひき入り ${fishSum.warm > 0 ? `(外に ${fishSum.warm}ひき) ${fishBtn('ぜんぶ入れる', 'putFishInFridgeAndRefresh()', '#4a9ac0')}` : ''}`,
+      // 2026/12/09 修正(実機指摘): 数とボタンを横並びのまま詰め込むと、カードから
+      // はみ出して見えた。数とボタンを縦に積み、カード内に収まる形にする
+      className: 'inventory-row-fridge',
+      value: `<span>${fishSum.cold}ひき入り${fishSum.warm > 0 ? `（外に ${fishSum.warm}ひき）` : ''}</span>${fishSum.warm > 0 ? fishBtn('ぜんぶ入れる', 'putFishInFridgeAndRefresh()', '#4a9ac0') : ''}`,
     });
 
     const nutrientLabels: Record<string, string> = {
@@ -2575,7 +2578,7 @@ function updateInventoryUI() {
   let html = groups.map(g => `
     <div class="inventory-section-title">${g.title}</div>
     ${g.rows.map(r => `
-      <div class="inventory-row${r.empty ? ' empty' : ''}">
+      <div class="inventory-row${r.empty ? ' empty' : ''}${r.className ? ' ' + r.className : ''}">
         <div class="inventory-row-label">${r.icon}<span>${r.label}</span></div>
         <div class="inventory-row-value">${r.value}</div>
       </div>

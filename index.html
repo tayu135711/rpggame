@@ -1456,31 +1456,36 @@
           <div id="stage-preview-enemy-list"></div>
         </div>
 
-        <!-- 本文：説明・食材ヒント・チェック -->
+        <!-- 本文：説明(3行程度)と食材ヒント。余った縦の余白は上のプレビューが吸収する -->
         <div id="stage-preview-body">
           <div id="stage-detail-desc" class="stage-desc-text"></div>
           <details id="stage-select-extra-details">
-            <summary>食材のヒント・探索情報・出発前チェック</summary>
+            <summary>食材のヒント・探索情報</summary>
             <div id="stage-detail-monsterlv" class="stage-extra-level"></div>
             <div id="stage-detail-discovery"></div>
             <div id="stage-detail-caution"></div>
+          </details>
+        </div>
+
+        <!-- 下部アクションバー：左に出発前チェックとパーティ、右に出発操作。
+             2026/12/09 変更(実機指摘): 以前はチェックとパーティが折りたたみの中にあり、
+             右下が大きな空白になっていた。下部へ寄せて常時見えるようにした -->
+        <div id="stage-preview-footer">
+          <div id="stage-preview-depart-info">
             <div id="stage-detail-readiness"></div>
             <div id="stage-detail-party-wrap">
               <div class="party-label">出発パーティ</div>
               <div id="stage-detail-party"></div>
             </div>
-          </details>
-        </div>
-
-        <!-- 下部アクションバー：迷わず出発できるよう操作をひとつに絞る -->
-        <div id="stage-preview-footer">
-          <!-- 2026/12/07 修正: 以前は画面下部に浮かせていたため、ステージ説明文に
-               重なって文字を隠していた。アクションバー内へ移し、重ならない配置にした -->
-          <button class="btn" id="btn-open-ex-stage-select" style="display:none;">試練ステージに いどむ</button>
-          <button class="btn btn-depart-hero" id="btn-depart">出発する</button>
-          <!-- 2026/12/06 追加 (船移動 Phase 1): ステージ1クリア後に解放。船で海へ出る -->
-          <button class="btn" id="btn-sail-depart" style="display:none;">⛵ 船で出航する</button>
-          <button class="btn" id="btn-open-ex-stage-select" style="display:none;">試練ステージに いどむ</button>
+          </div>
+          <div id="stage-preview-actions">
+            <!-- 2026/12/07 修正: 以前は画面下部に浮かせていたため、ステージ説明文に
+                 重なって文字を隠していた。アクションバー内へ移し、重ならない配置にした -->
+            <button class="btn" id="btn-open-ex-stage-select" style="display:none;">試練ステージに いどむ</button>
+            <button class="btn btn-depart-hero" id="btn-depart">出発する</button>
+            <!-- 2026/12/06 追加 (船移動 Phase 1): ステージ1クリア後に解放。船で海へ出る -->
+            <button class="btn" id="btn-sail-depart" style="display:none;">⛵ 船で出航する</button>
+          </div>
         </div>
       </div>
     </div>

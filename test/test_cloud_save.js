@@ -278,7 +278,7 @@ function makeSave(coins) {
     htmlContent.indexOf('id="cloud-display-name"') < htmlContent.indexOf('id="cloud-settings-status"') &&
     htmlContent.indexOf('id="cloud-settings-section"') < htmlContent.indexOf('ファイルのバックアップ'));
   check('設定画面: クラウドセーブについての注記がある',
-    htmlContent.includes('クラウドセーブについて') &&
+    htmlContent.includes('セーブの引き継ぎについて') &&
     htmlContent.includes('90日で自動的に消えます') &&
     htmlContent.includes('端末内のセーブは消えません'));
 
@@ -399,7 +399,7 @@ function makeSave(coins) {
     const init3 = ev(`window.CloudSave.init()`);
     await waitFor('更新案内ダイアログ', confirmOpen);
     check('minClientVersion未満で更新案内が出る',
-      confirmMessage().includes('テスト更新案内です') && confirmMessage().includes('クラウドセーブは停止中'),
+      confirmMessage().includes('テスト更新案内です') && confirmMessage().includes('セーブの自動保存は停止中'),
       confirmMessage());
     await clickConfirm(false);
     await init3.catch(() => {});

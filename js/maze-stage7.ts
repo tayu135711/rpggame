@@ -123,6 +123,31 @@ function setupStage7Floor1(): void {
     // 2026/12/03 追加(dm): 隠し部屋（ひび割れた壁の後ろの小さな部屋）
     if (typeof spawnHiddenRoomForGridStage === 'function') spawnHiddenRoomForGridStage(7, 0);
 
+    // 2026/12/09 追加(迷宮再設計 Phase 3): 火加減の網・ポップコーン・炭掘り
+    resetStage7Gimmicks();
+    {
+      // 網のセル: 本線に4つ (立ち止まらなければ通り抜けられる) + 枝に2つ
+      for (let i = 0; i < 4; i++) {
+        const spot = ledger.pick('gimmick', { maxOffPath: 0, bandMin: 0.15, bandMax: 0.9, minSeparation: 3, minDistFromStart: 2 });
+        if (!spot) break;
+        spawnStage7GrillCell(cellToWorldX(spot.c), cellToWorldZ(spot.r), spot.r, spot.c);
+      }
+      for (let i = 0; i < 2; i++) {
+        const spot = ledger.pick('gimmick', { minOffPath: 1, bandMin: 0.2, bandMax: 0.9, minSeparation: 3 });
+        if (!spot) break;
+        spawnStage7GrillCell(cellToWorldX(spot.c), cellToWorldZ(spot.r), spot.r, spot.c);
+      }
+      // ポップコーン: 壁を越える近道 (往復ペア)。本線の必須経路にはしない
+      placeStage7PopcornPair(ledger, grid, cols, rows, 0);
+      placeStage7PopcornPair(ledger, grid, cols, rows, 1.7);
+      // 炭掘り (隠し・浅): 食材か宝箱、たまに煙で敵が現れる
+      for (let i = 0; i < 3; i++) {
+        const spot = ledger.pick('secret', { hidden: true, preferDeadEnd: true, bandMin: 0.15, minSeparation: 3 });
+        if (!spot) break;
+        spawnStage7CoalDig(cellToWorldX(spot.c), cellToWorldZ(spot.r), i + 1);
+      }
+    }
+
 
     const startX = cellToWorldX(0), startZ = cellToWorldZ(0);
     const player = window.player;
@@ -295,11 +320,97 @@ function setupStage7Floor2(): void {
     const bossCell = findFarthestCell(grid, cols, rows);
     const deepCell = findSecondFarthestCell(grid, cols, rows, bossCell.r, bossCell.c);
     braidMaze(grid, cols, rows);
+    // 2026/12/09 追加(迷宮再設計 Phase 3・2階改変): 扉のずれと、ゴール側
+    // スイッチで開く一方通行ショートカット (ステージ3と同じ作り方)。
+    const doorShifted = applyMazeDoorShift(grid, cols, rows, bossCell, 7);
+    const shortcutEdge = findMazeShortcutEdge(grid, cols, rows, bossCell);
+    if (shortcutEdge) setMazeEdge(grid, shortcutEdge.r, shortcutEdge.c, shortcutEdge.dir, true);
+    const ledgerGrid = cloneMazeGrid(grid);
+    if (shortcutEdge) setMazeEdge(ledgerGrid, shortcutEdge.r, shortcutEdge.c, shortcutEdge.dir, false);
     resetExploration(grid, 'ステージ7 (2かい)');
-    const ledger = beginMazePlacement(grid, cols, rows, bossCell);
+    const ledger = beginMazePlacement(ledgerGrid, cols, rows, bossCell);
     ledger.claimFixed(deepCell.r, deepCell.c, 'chest-fixed');
 
     buildMazeWallsFromGrid(grid, cols, rows);
+
+    if (shortcutEdge) {
+      setupMazeShortcutGate(grid, cols, rows, shortcutEdge, ledger, 'stage7-f2-shortcut', 'stage7-f2-shortcut-switch');
+    }
+
+    if (doorShifted && typeof window.showDialogueOnce === 'function') {
+      window.showDialogueOnce('stage7-f2-door-shifted', [
+        { name: '', text: '……あれ？ 通路が 前と少しちがう気がする。' },
+      ]);
+    }
+
+    // 2026/12/09 追加(迷宮再設計 Phase 3): 冷蔵室・火柱・隠し(深)
+    resetStage7Gimmicks();
+    {
+      // 改変3: ボス前の冷蔵室 (静かな間 + 回復スポット)。火柱の周期はここでは止まる
+      const spot = ledger.pick('heal', { bandMin: 0.8, bandMax: 0.95, minSeparation: 1 });
+      if (spot) {
+        const cx = cellToWorldX(spot.c), cz = cellToWorldZ(spot.r);
+        stage7ColdRoom = { x: cx, z: cz, r: spot.r, c: spot.c };
+        spawnHealSpot(cx, cz);
+        const patch = new THREE.Mesh(
+          new THREE.PlaneGeometry(cellConst, cellConst),
+          new THREE.MeshStandardMaterial({ color: 0xdfeef5, roughness: 0.4 })
+        );
+        patch.rotation.x = -Math.PI / 2;
+        patch.position.set(cx, 0.02, cz);
+        patch.receiveShadow = true;
+        if (window.scene) window.scene.add(patch);
+        stageDecorations.push(patch);
+        if (typeof buildFridgeProp === 'function') {
+          const fridge = buildFridgeProp();
+          fridge.position.set(cx + 1.25, 0, cz - 1.25);
+          if (window.scene) window.scene.add(fridge);
+          stageDecorations.push(fridge);
+          obstacles.push({ x: cx + 1.25, z: cz - 1.25, r: 0.7 });
+        }
+      }
+    }
+    {
+      // 火柱: 本線に3つ、周期をずらして置く (噴いている間は通れない。ダメージなし)
+      for (let i = 0; i < 3; i++) {
+        const spot = ledger.pick('gimmick', { maxOffPath: 0, bandMin: 0.3, bandMax: 0.85, minSeparation: 3, minDistFromStart: 2 });
+        if (!spot) break;
+        spawnStage7FlamePillar(cellToWorldX(spot.c), cellToWorldZ(spot.r), spot.r, spot.c, i * 1.3);
+      }
+    }
+    {
+      // 隠し(深): 凍った岩の下の落とし穴 → 冷蔵室の奥の小部屋 → 鉄板テーブル
+      const deepSpot = ledger.pick('secret', { hidden: true, preferDeadEnd: true, bandMin: 0.5, minSeparation: 2 });
+      if (deepSpot) {
+        const bx = cellToWorldX(deepSpot.c);
+        const bz = cellToWorldZ(deepSpot.r);
+        const landingZ = cellToWorldZ(rows);
+        const innerZ = cellToWorldZ(rows + 1);
+        buildMazeOutsideRoom(bx, landingZ, 'S');
+        buildMazeOutsideRoom(bx, innerZ, 'N');
+        spawnReturnLadder(bx - 1.2, landingZ, bx, bz);
+        stage7IronTableRoom = { x: bx, z: innerZ };
+        if (typeof buildIronTableProp === 'function') {
+          const tableProp = buildIronTableProp();
+          tableProp.position.set(bx, 0, innerZ);
+          if (window.scene) window.scene.add(tableProp);
+          stageDecorations.push(tableProp);
+        }
+        spawnHiddenPitfall(bx, bz, bx, landingZ, 'stage7-f2-cold-pitfall', { armed: false });
+        spawnCrackedSecret(bx, bz, {
+          id: 'stage7-f2-cold-rock',
+          kind: 'stone',
+          soundText: '……冷たい岩が きしむ音がした',
+          nearText: '凍った岩を調べる',
+          onOpen: () => {
+            armHiddenPitfall('stage7-f2-cold-pitfall');
+            if (typeof window.showToast === 'function') window.showToast('岩の下の地面が 弱くなっている……乗ると落ちそうだ');
+          },
+        });
+        const flags = (window as any).storyFlags || {};
+        if (flags['stage7-f2-cold-rock']) armHiddenPitfall('stage7-f2-cold-pitfall');
+      }
+    }
 
 
     const startX = cellToWorldX(0), startZ = cellToWorldZ(0);
@@ -455,3 +566,426 @@ function updateStage7HeatGauge(): void {
   }
 }
 window.updateStage7HeatGauge = updateStage7HeatGauge;
+
+/* ---------------------------------------------------------
+   迷宮再設計 Phase 3 (2026/12/09 追加): ステージ7のギミック
+   1階: 火加減 (網のセルに3秒以上立つと一番近い敵が寄ってくる。
+        HPは減らない。移動の圧だけ) / ポップコーン (鉄板で弾けて
+        壁を越える近道。往復ペアで着地点から必ず戻れる) /
+        炭掘り (隠し・浅。食材か宝箱、たまに煙で敵が1体だけ現れる)
+   2階: 火柱 (4秒周期。噴いている間は通れない。ダメージなし) /
+        冷蔵室 (静かな間 + 回復スポット。火柱の周期が止まる) /
+        隠し(深) 冷蔵室の奥 → 家具「鉄板テーブル」
+--------------------------------------------------------- */
+const STAGE7_GRILL_ATTRACT_SECONDS: number = 3;
+const STAGE7_GRILL_RELEASE_SECONDS: number = 2.5;
+const STAGE7_POPCORN_PERIOD: number = 4;
+const STAGE7_POPCORN_POP_AT: number = 3.2;
+const STAGE7_FLAME_PERIOD: number = 4;
+const STAGE7_FLAME_ERUPT_SECONDS: number = 1.6;
+const STAGE7_FLAME_WARN_SECONDS: number = 0.5;
+const STAGE7_FLAME_BLOCK_RADIUS: number = 1.5;
+
+/** 火柱の状態 (純粋関数)。周期4秒: 噴出1.6秒 → 静止 → 噴出0.5秒前に予告 */
+function stage7FlameStateAt(t: number, offset: number): 'idle' | 'warn' | 'erupt' {
+  const ph = ((t + offset) % STAGE7_FLAME_PERIOD + STAGE7_FLAME_PERIOD) % STAGE7_FLAME_PERIOD;
+  if (ph < STAGE7_FLAME_ERUPT_SECONDS) return 'erupt';
+  if (ph >= STAGE7_FLAME_PERIOD - STAGE7_FLAME_WARN_SECONDS) return 'warn';
+  return 'idle';
+}
+
+/** 火柱が通れる時間 (1周期あたり)。セル1つ分 (4) を歩く速度4.8で渡る
+ *  約0.85秒より十分長く、必ず通れるタイミングがある */
+function stage7FlamePassableSeconds(): number {
+  return STAGE7_FLAME_PERIOD - STAGE7_FLAME_ERUPT_SECONDS;
+}
+
+/** ポップコーンの状態 (純粋関数)。周期4秒: 加熱3.2秒 → 弾ける0.8秒 */
+function stage7PopcornPhaseAt(t: number, offset: number): 'heat' | 'pop' {
+  const ph = ((t + offset) % STAGE7_POPCORN_PERIOD + STAGE7_POPCORN_PERIOD) % STAGE7_POPCORN_PERIOD;
+  return ph >= STAGE7_POPCORN_POP_AT ? 'pop' : 'heat';
+}
+
+/** 炭掘りの結果 (純粋関数)。食材50% / 宝箱30% / 煙で敵20% */
+function stage7CoalOutcome(roll: number): 'ingredient' | 'chest' | 'enemy' {
+  if (roll < 0.5) return 'ingredient';
+  if (roll < 0.8) return 'chest';
+  return 'enemy';
+}
+
+/** 網の上の滞在タイマーの進み方 (純粋関数)。3秒たつと敵を寄せてタイマーを戻す */
+function stage7GrillNextTimer(onGrill: boolean, timer: number, dt: number): { timer: number; attract: boolean } {
+  if (!onGrill) return { timer: 0, attract: false };
+  const next = timer + dt;
+  if (next >= STAGE7_GRILL_ATTRACT_SECONDS) return { timer: 0, attract: true };
+  return { timer: next, attract: false };
+}
+
+interface Stage7GrillCell { x: number; z: number; r: number; c: number; mesh: any; }
+interface Stage7Popcorn {
+  x: number; z: number; r: number; c: number;
+  landX: number; landZ: number; landR: number; landC: number;
+  mesh: any; offset: number; prevPhase: 'heat' | 'pop'; hintShown: boolean;
+}
+interface Stage7FlamePillar { x: number; z: number; r: number; c: number; mesh: any; offset: number; hintShown: boolean; }
+let stage7GrillCells: Stage7GrillCell[] = [];
+let stage7GrillTimer: number = 0;
+let stage7GrillOffTimer: number = 0;
+let stage7GrillHintShown: boolean = false;
+let stage7LuredEnemies: any[] = [];
+let stage7Popcorns: Stage7Popcorn[] = [];
+let stage7PopcornClock: number = 0;
+let stage7PopcornFlight: { t: number; dur: number; fromX: number; fromZ: number; toX: number; toZ: number; peak: number } | null = null;
+let stage7PopcornCooldown: number = 0; // 着地直後に戻り用で即跳ね返らないための猶予
+let stage7FlamePillars: Stage7FlamePillar[] = [];
+let stage7FlameClock: number = 0;
+let stage7ColdRoom: { x: number; z: number; r: number; c: number } | null = null;
+let stage7ColdHintShown: boolean = false;
+let stage7IronTableRoom: { x: number; z: number } | null = null;
+let stage7SmokePuffs: Array<{ mesh: any; t: number }> = [];
+
+/** フロア開始時にギミックの状態を初期化する (見た目は clearStageObjects が片付ける) */
+function resetStage7Gimmicks(): void {
+  stage7GrillCells = [];
+  stage7GrillTimer = 0;
+  stage7GrillOffTimer = 0;
+  stage7GrillHintShown = false;
+  stage7LuredEnemies = [];
+  stage7Popcorns = [];
+  stage7PopcornClock = 0;
+  stage7PopcornFlight = null;
+  stage7PopcornCooldown = 0;
+  stage7FlamePillars = [];
+  stage7FlameClock = 0;
+  stage7ColdRoom = null;
+  stage7ColdHintShown = false;
+  stage7IronTableRoom = null;
+  stage7SmokePuffs = [];
+}
+
+function spawnStage7GrillCell(x: number, z: number, r: number, c: number): void {
+  const mesh = (typeof buildGrillCellProp === 'function') ? buildGrillCellProp() : new THREE.Group();
+  mesh.position.set(x, 0, z);
+  if (window.scene) window.scene.add(mesh);
+  stageDecorations.push(mesh);
+  stage7GrillCells.push({ x, z, r, c, mesh });
+}
+
+function spawnStage7Popcorn(x: number, z: number, r: number, c: number, landR: number, landC: number, offset: number): void {
+  const mesh = (typeof buildPopcornLauncherProp === 'function') ? buildPopcornLauncherProp() : new THREE.Group();
+  mesh.position.set(x, 0, z);
+  if (window.scene) window.scene.add(mesh);
+  stageDecorations.push(mesh);
+  stage7Popcorns.push({
+    x, z, r, c,
+    landX: cellToWorldX(landC), landZ: cellToWorldZ(landR), landR, landC,
+    mesh, offset, prevPhase: 'heat', hintShown: false,
+  });
+}
+
+/** ポップコーンの着地点を探す。壁のある向きを優先し、着地点から歩いて
+ *  戻れる (BFSで到達できる) 場所だけを選ぶ (詰み防止) */
+function findStage7PopcornLanding(ledger: any, grid: MazeCell[][], cols: number, rows: number, r: number, c: number): { r: number; c: number } | null {
+  const cell = grid[r]?.[c];
+  if (!cell) return null;
+  const dirs = [
+    { dr: -1, dc: 0, wall: 'N' as const }, { dr: 1, dc: 0, wall: 'S' as const },
+    { dr: 0, dc: 1, wall: 'E' as const }, { dr: 0, dc: -1, wall: 'W' as const },
+  ];
+  const ordered = [...dirs].sort((a, b) => Number(cell.walls[b.wall]) - Number(cell.walls[a.wall]));
+  for (const d of ordered) {
+    const lr = r + d.dr * 2, lc = c + d.dc * 2;
+    if (lr < 0 || lr >= rows || lc < 0 || lc >= cols) continue;
+    if (!ledger.walkable(lr, lc) || ledger.isClaimed(lr, lc)) continue;
+    const back = (typeof mazeFindPath === 'function') ? mazeFindPath(grid, lr, lc, r, c) : [];
+    if (!back || back.length === 0) continue;
+    return { r: lr, c: lc };
+  }
+  return null;
+}
+
+/** ポップコーンを往復ペアで置く (着地点にも戻り用の鉄板がある) */
+function placeStage7PopcornPair(ledger: any, grid: MazeCell[][], cols: number, rows: number, offset: number): boolean {
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const spot = ledger.pick('gimmick', { bandMin: 0.2, bandMax: 0.85, minSeparation: 2, minDistFromStart: 2 });
+    if (!spot) return false;
+    const landing = findStage7PopcornLanding(ledger, grid, cols, rows, spot.r, spot.c);
+    if (!landing) continue;
+    if (!ledger.claim(landing.r, landing.c, 'gimmick')) continue;
+    spawnStage7Popcorn(cellToWorldX(spot.c), cellToWorldZ(spot.r), spot.r, spot.c, landing.r, landing.c, offset);
+    spawnStage7Popcorn(cellToWorldX(landing.c), cellToWorldZ(landing.r), landing.r, landing.c, spot.r, spot.c, offset + 2);
+    return true;
+  }
+  return false;
+}
+
+function spawnStage7FlamePillar(x: number, z: number, r: number, c: number, offset: number): void {
+  const mesh = (typeof buildFlamePillarProp === 'function') ? buildFlamePillarProp() : new THREE.Group();
+  mesh.position.set(x, 0, z);
+  if (window.scene) window.scene.add(mesh);
+  stageDecorations.push(mesh);
+  stage7FlamePillars.push({ x, z, r, c, mesh, offset, hintShown: false });
+}
+
+/** 炭掘り (隠し・浅) を置く。掘ると食材か宝箱、たまに煙で敵が1体だけ現れる */
+function spawnStage7CoalDig(x: number, z: number, index: number): void {
+  spawnCrackedSecret(x, z, {
+    id: `stage7-f1-coal-${index}`,
+    kind: 'coal',
+    soundText: '……炭が パチパチと鳴っている',
+    nearText: '炭の下を掘る',
+    onOpen: () => {
+      const outcome = stage7CoalOutcome(Math.random());
+      if (outcome === 'ingredient') {
+        if (typeof consumables !== 'undefined') consumables.potion += 1;
+        if (typeof window.showToast === 'function') window.showToast('炭の下から きずぐすりが 出てきた！');
+      } else if (outcome === 'chest') {
+        spawnChest(x, z, false, `stage7-f1-coal-chest-${index}`);
+        if (typeof window.showToast === 'function') window.showToast('炭の下から 宝箱が 出てきた！');
+      } else {
+        spawnStage7SmokePuffs(x, z);
+        if (typeof window.SFX !== 'undefined' && typeof window.SFX.surprisePop === 'function') window.SFX.surprisePop();
+        if (typeof window.showToast === 'function') window.showToast('煙が 上がって 敵が あらわれた！');
+        // 敵は1体だけ。すぐ戦闘にはせず、その場に現れるだけなので逃げられる
+        const angles = [0, Math.PI / 2, Math.PI, Math.PI * 1.5];
+        for (const ang of angles) {
+          const ex = x + Math.cos(ang) * 2.8;
+          const ez = z + Math.sin(ang) * 2.8;
+          if (typeof collidesWithWalls === 'function' && collidesWithWalls(ex, ez, 0.65)) continue;
+          if (typeof isFieldPositionAllowed === 'function' && !isFieldPositionAllowed(ex, ez)) continue;
+          spawnEnemy(ex, ez, [24, 25, 26, 27, 28]);
+          break;
+        }
+      }
+    },
+  });
+}
+
+/** 炭を掘ったときの煙 (灰色の球が上がって消える) */
+function spawnStage7SmokePuffs(x: number, z: number): void {
+  const smokeMat = new THREE.MeshStandardMaterial({ color: 0x9a9a9a, flatShading: true, transparent: true, opacity: 0.55 });
+  for (let i = 0; i < 3; i++) {
+    const puff = new THREE.Mesh(new THREE.SphereGeometry(0.32 + i * 0.1, 8, 6), smokeMat.clone());
+    puff.position.set(x + (i - 1) * 0.3, 0.5, z + (i % 2) * 0.2);
+    if (window.scene) window.scene.add(puff);
+    stageDecorations.push(puff);
+    stage7SmokePuffs.push({ mesh: puff, t: -i * 0.18 });
+  }
+}
+
+/** 網の上に立ち止まったとき、一番近い敵を寄せる (経路追跡で近づいてくる) */
+function attractStage7NearestEnemy(): void {
+  const player = window.player;
+  if (!player || typeof enemies === 'undefined') return;
+  let nearest: any = null;
+  let nearestD = Infinity;
+  for (const e of enemies) {
+    if (!e || !e.mesh || e.isGuardBoss) continue;
+    if (stage7LuredEnemies.includes(e)) continue;
+    const d = Math.hypot(e.mesh.position.x - player.position.x, e.mesh.position.z - player.position.z);
+    if (d < nearestD) { nearestD = d; nearest = e; }
+  }
+  if (!nearest) return;
+  nearest.chaseEvent = true;
+  nearest.chasePathTimer = 0;
+  stage7LuredEnemies.push(nearest);
+  if (typeof window.showToast === 'function') window.showToast('焼けた においに 敵が 寄ってきた！');
+}
+
+/** 寄せた敵を通常の徘徊に戻す */
+function releaseStage7LuredEnemies(): void {
+  for (const e of stage7LuredEnemies) {
+    if (e) e.chaseEvent = false;
+  }
+  stage7LuredEnemies = [];
+}
+
+function startStage7PopcornFlight(pop: Stage7Popcorn): void {
+  const player = window.player;
+  if (!player || stage7PopcornFlight) return;
+  if (typeof window.SFX !== 'undefined' && typeof window.SFX.surprisePop === 'function') window.SFX.surprisePop();
+  stage7PopcornFlight = {
+    t: 0, dur: 0.75,
+    fromX: player.position.x, fromZ: player.position.z,
+    toX: pop.landX, toZ: pop.landZ,
+    peak: 3.4,
+  };
+}
+
+/** ステージ7ギミックの毎フレーム更新。main.ts のフィールド探索分岐から呼ぶ */
+function updateStage7Gimmicks(dt: number): void {
+  if (typeof currentStageNo === 'undefined' || currentStageNo !== 7) return;
+  if (currentMapMode !== 'stage') return;
+  const player = window.player;
+  if (!player) return;
+
+  // 飛んでいる最中に戦闘が始まったら、着地を確定させてから戦闘へ渡す
+  if (stage7PopcornFlight) {
+    const f = stage7PopcornFlight;
+    f.t += window.battleState ? 1 : dt / f.dur;
+    const t = Math.min(1, f.t);
+    player.position.x = f.fromX + (f.toX - f.fromX) * t;
+    player.position.z = f.fromZ + (f.toZ - f.fromZ) * t;
+    player.position.y = Math.sin(Math.PI * t) * f.peak;
+    if (t >= 1) {
+      player.position.y = 0;
+      stage7PopcornFlight = null;
+      stage7PopcornCooldown = 1.2;
+    }
+    return;
+  }
+  if (window.battleState) {
+    if (stage7LuredEnemies.length) releaseStage7LuredEnemies();
+    return;
+  }
+  if (typeof window.dialogueOpen !== 'undefined' && window.dialogueOpen) return;
+  if (typeof window.confirmDialogOpen !== 'undefined' && window.confirmDialogOpen) return;
+
+  const now = performance.now();
+  const cellConst = typeof window.CELL === 'number' ? window.CELL : 4;
+
+  // --- 火加減: 網のセルの滞在 ---
+  if (stage7GrillCells.length) {
+    let onGrill = false;
+    for (let i = 0; i < stage7GrillCells.length; i++) {
+      const g = stage7GrillCells[i]!;
+      const dx = Math.abs(player.position.x - g.x);
+      const dz = Math.abs(player.position.z - g.z);
+      if (dx <= cellConst / 2 && dz <= cellConst / 2) onGrill = true;
+      const embers = g.mesh?.userData?.embers;
+      if (embers?.material) embers.material.emissiveIntensity = 0.8 + Math.sin(now * 0.008 + i * 1.7) * 0.25;
+      if (!stage7GrillHintShown && Math.hypot(dx, dz) < 4.5) {
+        stage7GrillHintShown = true;
+        if (typeof window.showToast === 'function') window.showToast('網の上は 熱い！ 立ち止まると 敵が 寄ってくるよ');
+      }
+    }
+    const next = stage7GrillNextTimer(onGrill, stage7GrillTimer, dt);
+    stage7GrillTimer = next.timer;
+    if (next.attract) attractStage7NearestEnemy();
+    if (onGrill) {
+      stage7GrillOffTimer = 0;
+    } else if (stage7LuredEnemies.length) {
+      stage7GrillOffTimer += dt;
+      if (stage7GrillOffTimer >= STAGE7_GRILL_RELEASE_SECONDS) {
+        releaseStage7LuredEnemies();
+        stage7GrillOffTimer = 0;
+      }
+    }
+  }
+
+  // --- ポップコーン: 周期と飛翔 ---
+  if (stage7Popcorns.length) {
+    stage7PopcornClock += dt;
+    if (stage7PopcornCooldown > 0) stage7PopcornCooldown = Math.max(0, stage7PopcornCooldown - dt);
+    for (const pop of stage7Popcorns) {
+      const phase = stage7PopcornPhaseAt(stage7PopcornClock, pop.offset);
+      const kernel = pop.mesh?.userData?.kernel;
+      const puff = pop.mesh?.userData?.puff;
+      const dist = Math.hypot(player.position.x - pop.x, player.position.z - pop.z);
+      if (!pop.hintShown && dist < 4) {
+        pop.hintShown = true;
+        if (typeof window.showToast === 'function') window.showToast('鉄板の上で コーンが 弾けそうだ！ 弾ける瞬間に 乗ってみよう');
+      }
+      if (phase === 'heat') {
+        const ph = ((stage7PopcornClock + pop.offset) % STAGE7_POPCORN_PERIOD + STAGE7_POPCORN_PERIOD) % STAGE7_POPCORN_PERIOD;
+        const heatT = Math.min(1, ph / STAGE7_POPCORN_POP_AT);
+        if (kernel) {
+          kernel.visible = true;
+          kernel.scale.set(1 + heatT * 0.35, 1.25 + heatT * 0.4, 1 + heatT * 0.35);
+          kernel.position.x = heatT > 0.8 ? Math.sin(now * 0.05) * 0.05 : 0;
+        }
+        if (puff) puff.visible = false;
+      } else {
+        if (kernel) kernel.visible = false;
+        if (puff) puff.visible = true;
+        // 弾ける瞬間 (弾けている間) に乗っていれば飛ぶ。乗り損ねても次の周期が来る
+        if (dist < 1.3 && stage7PopcornCooldown <= 0) {
+          startStage7PopcornFlight(pop);
+          pop.prevPhase = phase;
+          break;
+        }
+      }
+      pop.prevPhase = phase;
+    }
+    if (stage7PopcornFlight) return;
+  }
+
+  // --- 火柱: 周期と通行ブロック (冷蔵室では周期が止まる) ---
+  if (stage7FlamePillars.length) {
+    const inColdRoom = !!stage7ColdRoom &&
+      Math.hypot(player.position.x - stage7ColdRoom.x, player.position.z - stage7ColdRoom.z) < 3.2;
+    if (!inColdRoom) stage7FlameClock += dt;
+    if (inColdRoom && !stage7ColdHintShown) {
+      stage7ColdHintShown = true;
+      if (typeof window.showToast === 'function') window.showToast('冷蔵室だ。ひんやりして 静かだ。火柱の音が 止んでいる');
+    }
+    for (const pillar of stage7FlamePillars) {
+      const state = stage7FlameStateAt(stage7FlameClock, pillar.offset);
+      const flame = pillar.mesh?.userData?.flame;
+      const targetY = state === 'erupt' ? 0.95 + Math.sin(now * 0.02 + pillar.offset) * 0.07
+        : state === 'warn' ? 0.3 + Math.sin(now * 0.03) * 0.06
+        : 0.04;
+      if (flame) flame.scale.y += (targetY - flame.scale.y) * Math.min(1, dt * 10);
+      const dist = Math.hypot(player.position.x - pillar.x, player.position.z - pillar.z);
+      if (!pillar.hintShown && dist < 5) {
+        pillar.hintShown = true;
+        if (typeof window.showToast === 'function') window.showToast('火柱だ！ 止まっている間に 通ろう');
+      }
+      // 噴いている間は通れない (ダメージなし。柱の外へ押し出すだけ)
+      if (state === 'erupt' && dist < STAGE7_FLAME_BLOCK_RADIUS) {
+        if (dist > 0.001) {
+          const push = STAGE7_FLAME_BLOCK_RADIUS / dist;
+          player.position.x = pillar.x + (player.position.x - pillar.x) * push;
+          player.position.z = pillar.z + (player.position.z - pillar.z) * push;
+        } else {
+          player.position.z = pillar.z - STAGE7_FLAME_BLOCK_RADIUS;
+        }
+      }
+    }
+  }
+
+  // --- 炭の煙 ---
+  if (stage7SmokePuffs.length) {
+    for (let i = stage7SmokePuffs.length - 1; i >= 0; i--) {
+      const s = stage7SmokePuffs[i]!;
+      s.t += dt;
+      if (s.t < 0) { s.mesh.visible = false; continue; }
+      s.mesh.visible = true;
+      s.mesh.position.y += dt * 1.1;
+      s.mesh.scale.setScalar(1 + s.t * 0.8);
+      if (s.mesh.material) s.mesh.material.opacity = Math.max(0, 0.55 - s.t * 0.45);
+      if (s.t > 1.3) {
+        if (window.scene) window.scene.remove(s.mesh);
+        stage7SmokePuffs.splice(i, 1);
+      }
+    }
+  }
+
+  // --- 隠し(深): 鉄板テーブルの受け取り ---
+  if (stage7IronTableRoom) {
+    const flags = (window as any).storyFlags || {};
+    if (!flags.stage7F2IronTable) {
+      const dist = Math.hypot(player.position.x - stage7IronTableRoom.x, player.position.z - stage7IronTableRoom.z);
+      if (dist < 2.2) {
+        flags.stage7F2IronTable = true;
+        (window as any).storyFlags = flags;
+        if (typeof window.grantDecorationItem === 'function') window.grantDecorationItem('irontable', 1);
+        if (typeof window.showDialogueOnce === 'function') {
+          window.showDialogueOnce('stage7-f2-iron-table-memo', [
+            { name: '', text: '鉄板テーブルを見つけた！ 島に飾れる家具だ。' },
+            { name: '', text: '栄養メモ: 鉄板で焼くと 肉のうまみが閉じ込められる。焼きすぎには注意。' },
+            {
+              choiceTitle: '冷蔵室の奥のメモ',
+              choice: [
+                { label: '大切に持ち帰ろう', tone: 'serious', lines: [{ name: '', text: '鉄板テーブルを 大切にしまった。' }] },
+                { label: '島で焼肉をしよう', tone: 'normal', lines: [{ name: '', text: '島で焼肉をするのが楽しみだ。' }] },
+                { label: '目玉焼きで驚かそう', tone: 'funny', lines: [{ name: '', text: 'タケオを驚かせる計画が ひそかに始まった。' }] },
+              ],
+            },
+          ]);
+        }
+      }
+    }
+  }
+}
+window.updateStage7Gimmicks = updateStage7Gimmicks;

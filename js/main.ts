@@ -1007,6 +1007,8 @@ function animate() {
     if (typeof updateVillageTown === 'function') updateVillageTown(); // 2026/10/01 追加: 村の刷新(建物の出入り・お店)
     if (typeof updateStage8GuardHint === 'function') updateStage8GuardHint();
     if (typeof updateStage7HeatGauge === 'function') updateStage7HeatGauge();
+    // 2026/12/09 追加(迷宮再設計 Phase 3): ステージ7の網・ポップコーン・火柱の更新
+    if (typeof updateStage7Gimmicks === 'function') updateStage7Gimmicks(dt);
     if (typeof updateStage6Tide === 'function') updateStage6Tide();
     if (typeof updateStage3Dejavu === 'function') updateStage3Dejavu();
     // 2026/12/09 追加(迷宮再設計 Phase 3): ステージ5の光運びの毎フレーム判定

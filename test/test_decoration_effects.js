@@ -70,8 +70,10 @@ const noEffectKeys = ev(`DECORATION_ITEM_DEFS.filter(d => !d.effect).map(d => d.
 check('効果が無いのは黄金の図鑑台だけ', JSON.stringify(noEffectKeys) === JSON.stringify(['dexstand']),
   `実際=${JSON.stringify(noEffectKeys)}`);
 const totals = ev(`window.computeDecorationBonuses(${JSON.stringify(allKeys)})`);
-check('全30種を置いた合計は HP+59/攻撃+9/MP+19',
-  totals.hp === 59 && totals.atk === 9 && totals.mp === 19, `実際=${JSON.stringify(totals)}`);
+// 2026/12/09 変更(迷宮再設計 Phase 3 ステージ7): 鉄板テーブル (HP+5) を追加し31種。
+// 生の合計は HP+64 だが、合計上限HP60で止まる (上限の引き上げは Phase 3 統合時に行う)。
+check('全31種を置いた合計は HP+60(生64を上限で止めた値)/攻撃+9/MP+19',
+  totals.hp === 60 && totals.atk === 9 && totals.mp === 19, `実際=${JSON.stringify(totals)}`);
 check('合計は図鑑ボーナス合計(HP+130/攻撃+18)より小さい', totals.hp < 130 && totals.atk < 18);
 const starterTotals = ev(`window.computeDecorationBonuses(DECORATION_ITEM_DEFS.filter(d => d.starter).map(d => d.key))`);
 check('最初の7種を全部置いた合計は HP+16/攻撃+1/MP+5',

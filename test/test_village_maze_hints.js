@@ -412,6 +412,30 @@ async function drainDialogues() {
     hc.secret === true && hc.hiddenRoom === true && hc.night === true && hc.deep === true
     && hc.normal === false && hc.switchTreasure === false && hc.bossReward === false && hc.eventChest === false, hiddenClass);
 
+  /* ---- ミニマップ: プレイヤー矢印の向き (2026/12/09 実機報告: 南北反転) ---- */
+  const arrowDirs = ev(`(() => {
+    // playerAngle = atan2(dx, dz): 北(-z)=π / 南(+z)=0 / 東(+x)=π/2 / 西(-x)=-π/2
+    // 上向き矢印の先端 (0,-1) を canvas 回転した向き (sinθ, -cosθ) で判定する
+    const tip = (playerAngleRad) => {
+      const th = minimapArrowRotation(playerAngleRad);
+      return [Math.round(Math.sin(th) * 100) / 100, Math.round(-Math.cos(th) * 100) / 100];
+    };
+    return JSON.stringify({
+      north: tip(Math.PI), south: tip(0), east: tip(Math.PI / 2), west: tip(-Math.PI / 2),
+      northEast: tip(Math.PI * 0.75),
+    });
+  })()`);
+  const ad = JSON.parse(arrowDirs);
+  check('矢印の向き: 北=上・南=下・東=右・西=左',
+    ad.north[0] === 0 && ad.north[1] === -1
+    && ad.south[0] === 0 && ad.south[1] === 1
+    && ad.east[0] === 1 && ad.east[1] === 0
+    && ad.west[0] === -1 && ad.west[1] === 0, arrowDirs);
+  check('矢印の向き: 北東は右上',
+    ad.northEast[0] > 0.7 && ad.northEast[1] < -0.7, arrowDirs);
+  check('ミニマップ描画が矢印回転ヘルパーを使う(拡大マップも同じ描画経路)',
+    ev(`drawMinimapOn.toString().includes('minimapArrowRotation')`) === true);
+
   console.log(`\n結果: ${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);
 })().catch(e => { console.error('テスト失敗:', e); process.exit(1); });

@@ -1002,7 +1002,10 @@ function drawMinimapOn(ctx: CanvasRenderingContext2D | null, size: number): void
     const angle = typeof playerAngle === 'number' ? playerAngle : 0;
     ctx.save();
     ctx.translate(px, py);
-    ctx.rotate(angle);
+    // 2026/12/09 修正(実機報告): playerAngle は atan2(dx, dz) で 0=南(+z)・π=北(-z)。
+    // 上向きに描いた矢印へそのまま rotate すると南北が反転する(北向きで下を向く)ため、
+    // π - angle で回す。東(+x)は従来どおり右を向く。
+    ctx.rotate(minimapArrowRotation(angle));
     ctx.fillStyle = '#4a90d9';
     ctx.strokeStyle = '#fff';
     ctx.lineWidth = 1;
@@ -1015,6 +1018,12 @@ function drawMinimapOn(ctx: CanvasRenderingContext2D | null, size: number): void
     ctx.restore();
   }
 }
+
+/** プレイヤー矢印の回転量。上向きに描いた矢印を、playerAngle(atan2(dx,dz), 0=南)へ合わせる */
+function minimapArrowRotation(playerAngleRad: number): number {
+  return Math.PI - playerAngleRad;
+}
+window.minimapArrowRotation = minimapArrowRotation;
 
 /** ミニマップ(小)と、開いていれば拡大表示も更新する */
 function renderMinimap(): void {

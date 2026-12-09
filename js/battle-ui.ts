@@ -3234,7 +3234,7 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
     target.hp = Math.max(0, target.hp - dmg);
     logDamage(target.name, dmg, crit);
     if (typeof window.triggerHitReaction === 'function') {
-      window.triggerHitReaction(targetModel, { big: crit, element: element as ElementKey, damage: dmg, sourceMesh: mesh });
+      window.triggerHitReaction(targetModel, { big: crit, element: element as ElementKey, damage: dmg, critical: crit, sourceMesh: mesh });
     }
     if (typeof (window as any).spawnSlashArcFX === 'function' && targetModel) {
       (window as any).spawnSlashArcFX(targetModel, element, { scale: crit ? 1.15 : 0.88, sourceMesh: mesh });

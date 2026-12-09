@@ -130,6 +130,16 @@ assert(context.battleCamera.position.z < allyA.position.z - 1.5, '味方の列�
 assert(Math.abs(context.battleCamera.position.x) < 0.2, '列の中央から映す');
 context.cineEnd();
 
+// 4a2. 4人並んだ列でも全体が収まる距離から映す(近すぎて端が切れない)
+const row4 = [makeModel(-2.4, 0.3), makeModel(-0.8, 0.3), makeModel(0.8, 0.3), makeModel(2.4, 0.3)];
+context.cineCut('row', { name: 'チョコドロップ', motion: 'bodyslam', targets: row4, power: 1.5 });
+settle();
+assert(context.battleCamera.position.z < row4[0].position.z - 4.5, '4人の列は全体が収まる距離から映す');
+context.cineEnd();
+assert(cameraSrc.includes('const dist = 2.4 + w * 0.78'), '列カットの距離は列の幅に合わせて広がる');
+assert(cameraSrc.includes('defendFrontShield'), '構図の基準にぼうぎょの盾を含めない');
+assert(cameraSrc.includes('Math.sin(rp * Math.PI) * 1.5'), 'カットから戻るときは高く弧を描いて味方の中を通らない');
+
 // 4b. 回復・補助(soft): 味方の列は映すが、衝撃(ヒットストップ)は入れない
 const hsBefore = context.hitStops;
 context.cineCut('row', { name: 'くるくるクロワッサン', motion: 'normal', targets: [allyA, allyB], soft: true });

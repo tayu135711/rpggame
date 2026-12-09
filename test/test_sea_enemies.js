@@ -289,7 +289,7 @@ for (const ship of SAIL_ENEMY_SHIPS) {
   check(`初期配置 (海域${ship.areaId} ${ship.x},${ship.z}) が配置条件を満たす`,
     sailEnemyShipSpotOk(ship.areaId, ship.x, ship.z));
 }
-check('港のすぐそばは配置不可', !sailEnemyShipSpotOk(1, -80, -58));
+check('港のすぐそばは配置不可', !sailEnemyShipSpotOk(1, -136, -99));
 check('海域の外は配置不可', !sailEnemyShipSpotOk(1, 400, 0));
 for (const def of SAIL_SEA_ENEMY_AREAS) {
   const area = sailAreaById(def.areaId);

@@ -131,7 +131,7 @@ check('近いゲート: 閉じたゲートは closed に入る',
 check('行き先: 別海域の港は次のゲートを案内する',
   S(`(() => {
     const p = sailChartTargetPoint({ kind: 'port', areaId: 2, stageNo: 3, toAreaId: 0, name: 'フルーツパーラーのしま' }, 1, SAIL_PORTS, SAIL_GATES, SAIL_HOME_DOCK);
-    return p && p.name === 'うみかぜ海へのゲート' && p.x === 188;
+    return p && p.name === 'うみかぜ海へのゲート' && p.x === 320;
   })()`) === true);
 check('行き先: 同じ海域の港は港そのもの (岸までの距離で数える)',
   S(`(() => {
@@ -220,29 +220,29 @@ check('HUD: 海図の行き先が最優先で、矢印と距離が出る',
   })());
 check('HUD: 行き先に着いたら arrived',
   (() => {
-    const g = guidanceBase(`86, -60, 0, 1,
+    const g = guidanceBase(`146, -110, 0, 1,
       { kind: 'port', areaId: 1, stageNo: 2, toAreaId: 0, name: 'わがしのしま' },
       SAIL_PORTS, SAIL_GATES, id => id <= 2, () => true, false, SAIL_HOME_DOCK`);
     return g.arrived === true;
   })());
 check('HUD: 近い閉じたゲートは解放条件つきで知らせる',
   (() => {
-    // ゲート 2→3 (1188,16) の手前 20m
-    const g = guidanceBase(`1168, 16, 0, 2, null,
+    // ゲート 2→3 (1320,27) の手前 20m
+    const g = guidanceBase(`1300, 27, 0, 2, null,
       SAIL_PORTS, SAIL_GATES, id => id <= 2, () => true, false, SAIL_HOME_DOCK`);
     return g.text.includes('🔒') && g.text.includes('あらなみ海へのゲート') && g.text.includes('ステージ7で開く');
   })());
 check('HUD: 開いたゲートの方が島より近ければゲート案内',
   (() => {
-    // ゲート 1→2 (188,-24) の近く。最寄りの島 (わがしのしま 86,-72) より近い
-    const g = guidanceBase(`172, -24, 0, 1, null,
+    // ゲート 1→2 (320,-41) の近く。最寄りの島 (わがしのしま 146,-122) より近い
+    const g = guidanceBase(`304, -41, 0, 1, null,
       SAIL_PORTS, SAIL_GATES, id => id <= 2, () => true, false, SAIL_HOME_DOCK`);
     return g.text.includes('🌊') && g.text.includes('うみかぜ海へのゲート');
   })());
 check('HUD: 島の方が近ければ島案内 (発見済みの島は名前つき)',
   (() => {
-    // ケーキのしま (-80,-58) の近く、発見済み
-    const g = guidanceBase(`-70, -58, 0, 1, null,
+    // ケーキのしま (-136,-99) の近く、発見済み
+    const g = guidanceBase(`-126, -99, 0, 1, null,
       SAIL_PORTS, SAIL_GATES, id => id <= 2, no => no === 1, false, SAIL_HOME_DOCK`);
     return g.text.includes('ケーキのしま') && !g.text.includes('ゲート');
   })());

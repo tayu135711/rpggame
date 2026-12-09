@@ -298,11 +298,34 @@ check('バックアップがあるときは確認ダイアログで復元を聞�
       + 'saveLoadFailed = true;\n'
       + 'const blocked = saveGame(false);\n'
       + 'const writesAfter = writes.length;\n';
-    const ctx = { console, window: {} };
+    // 2026/12/10 追加: 「ふつうのとき」はセーブ読み込み済みの状態を指す
+    // (タイトル画面の未読み込み状態では既存セーブを上書きしないガードが入った)
+    const ctx = { console, window: { __kuutabiSaveStateLoaded: true } };
     vm.createContext(ctx);
     const res = runJsIn(ctx, 'js/save.ts', code, '{ okBefore, writesBefore, blocked, writesAfter }');
     check('ふつうのときはセーブできる', res.okBefore === true && res.writesBefore > 0);
     check('読み込み失敗中はセーブせず false を返す', res.blocked === false && res.writesAfter === res.writesBefore);
+    // 未読み込み(タイトル)で既存セーブがある間は書かない。セーブが無ければ書ける
+    const codeUnloaded = 'const SAVE_KEY = \'capture_rpg_save_v1\';\n'
+      + 'let saveLoadFailed = false;\n'
+      + 'const writes = [];\n'
+      + 'let stored = \'OLD\';\n'
+      + 'const localStorage = { getItem: function(){ return stored; }, setItem: function(k,v){ writes.push(k); } };\n'
+      + 'function buildSaveData(){ return { version: 3 }; }\n'
+      + 'function updateSaveMeta(){}\n'
+      + 'function showToast(){}\n'
+      + 'const SFX = { save: function(){} };\n'
+      + saveGameSrc + '\n'
+      + 'const blockedUnloaded = saveGame(false);\n'
+      + 'const writesUnloaded = writes.length;\n'
+      + 'stored = null;\n'
+      + 'const okNoSave = saveGame(false);\n'
+      + 'const writesNoSave = writes.length;\n';
+    const ctxUnloaded = { console, window: {} };
+    vm.createContext(ctxUnloaded);
+    const resUnloaded = runJsIn(ctxUnloaded, 'js/save.ts', codeUnloaded, '{ blockedUnloaded, writesUnloaded, okNoSave, writesNoSave }');
+    check('未読み込みで既存セーブがある間はセーブせず false を返す', resUnloaded.blockedUnloaded === false && resUnloaded.writesUnloaded === 0);
+    check('未読み込みでもセーブが無ければセーブできる', resUnloaded.okNoSave === true && resUnloaded.writesNoSave > 0);
   }
 }
 

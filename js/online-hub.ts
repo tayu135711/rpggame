@@ -577,8 +577,8 @@ const id = String(item.id);
 if (!force && granted.has(id)) return false;
 const payload = item.payload || {};
 if (!onlineGameStarted()) return onlineGrantPresentToSaveData(id, payload, force);
-// ゲーム開始後: 変数へ付与 → セーブ → 付与済み記録の順にする
-// (セーブ前に落ちても付与済みにならず、控えから再付与できる)。
+// ゲーム開始後: 変数へ付与 → 付与済み記録を入れてセーブ、の順にする
+// (付与と記録を同じ書き込みで確定させ、セーブ失敗時は両方戻す)。
 let coinsAdded = 0;
 const itemsAdded: [string, number][] = [];
 if (typeof payload.coins === 'number' && payload.coins > 0 && typeof (window as any).coins === 'number') {
@@ -600,15 +600,21 @@ itemsAdded.push([itemId, qty]);
 }
 }
 if (coinsAdded <= 0 && itemsAdded.length === 0) return false;
+// 2026/12/10 修正(セーブ上書き経路の横展開点検): 付与済み記録をセーブ前に
+// 集合へ入れ、付与と記録を同じセーブ書き込みで確定させる。セーブ後に
+// 記録すると、そのセーブには記録が入らず、次回セーブ前に閉じると
+// 再読み込み後に未付与と判定されて二重付与になる。セーブに失敗したら
+// 記録も一緒に戻す(控え(pending)から再付与できる)。
+granted.add(id);
 let saved = true;
 try { saved = (typeof (window as any).saveGame === 'function') ? (window as any).saveGame(false) : true; } catch (err) { saved = false; }
 if (!saved) {
 // セーブできなかったら付与を取り消して、次回に回す
+granted.delete(id);
 if (coinsAdded > 0) (window as any).coins -= coinsAdded;
 for (const [itemId, qty] of itemsAdded) { const bagNow = (typeof consumables !== 'undefined' && consumables) ? consumables : (window as any).consumables; if (bagNow && typeof bagNow[itemId] === 'number') bagNow[itemId] -= qty; }
 return false;
 }
-granted.add(id);
 // H-5: 正はセーブ側の記録(saveGame で保存・クラウド同期される)。
 // 旧 localStorage へも併記し、旧クライアントへ戻っても二重付与しないようにする。
 onlineSaveJsonSet(ONLINE_PRESENT_GRANTED_KEY, granted);

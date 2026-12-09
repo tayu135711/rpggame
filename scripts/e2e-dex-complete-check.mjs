@@ -211,40 +211,50 @@ try {
   check('dexstand-modal-close', closed === true);
 
   // お祝いシーン
+  // 2026/12/09: JSから advanceDialogue() を呼ぶ方式では会話が進まない事象があったため、
+  // 実プレイと同じ実入力(会話ボックスのクリック/決定キー)で送る方式に変更した。
+  // 公開版での実入力確認では13回の送りで選択肢→終了まで進むことを確認済み。
   await page.evaluate(() => { if (typeof window.checkDexCompleteCelebration === 'function') window.checkDexCompleteCelebration(); });
   await sleep(2000);
   let sawChoice = false;
+  const sceneLog = [];
   const t1 = Date.now();
-  for (;;) {
+  for (let iter = 0;; iter++) {
     if (Date.now() - t1 > 120000) break;
     const s = await page.evaluate(() => {
       const choiceBtns = [...document.querySelectorAll('.dialogue-choice-btn')];
+      const box = document.getElementById('dialogue-box');
+      const r = box ? box.getBoundingClientRect() : null;
       return {
         dlg: typeof dialogueOpen !== 'undefined' ? dialogueOpen : (window.dialogueOpen || false),
         choiceLabels: choiceBtns.map(b => b.textContent),
+        name: document.getElementById('dialogue-name')?.textContent || '',
+        text: (document.getElementById('dialogue-text')?.textContent || '').slice(0, 40),
+        boxCenter: r ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null,
       };
     });
+    if (iter % 10 === 0 || s.choiceLabels.length) sceneLog.push({ iter, ...s });
     if (!s.dlg) break;
     if (s.choiceLabels.length) {
       sawChoice = true;
       await shot('celebration-choice');
-      await page.evaluate(() => {
-        const btns = [...document.querySelectorAll('.dialogue-choice-btn')];
-        (btns.find(b => b.textContent.includes('まだまだ')) || btns[0])?.click();
-      });
+      const target = page.locator('.dialogue-choice-btn', { hasText: 'まだまだ' }).first();
+      if (await target.count()) await target.click();
+      else await page.locator('.dialogue-choice-btn').first().click();
       await sleep(400);
       continue;
     }
-    await page.evaluate(() => { if (typeof window.advanceDialogue === 'function') window.advanceDialogue(); });
-    await sleep(150);
+    if (s.boxCenter) await page.mouse.click(s.boxCenter.x, s.boxCenter.y);
+    else await page.keyboard.press('z');
+    await sleep(250);
   }
   const afterScene = await page.evaluate(() => ({
     dlg: typeof dialogueOpen !== 'undefined' ? dialogueOpen : (window.dialogueOpen || false),
     pending: !!storyFlags.dexCompleteCelebrationPending,
     seen: !!storyFlags.seenDexCompleteCelebration,
   }));
-  check('celebration-choice-shown', sawChoice === true);
-  check('celebration-finished', afterScene.dlg === false && afterScene.pending === false && afterScene.seen === true, JSON.stringify(afterScene));
+  check('celebration-choice-shown', sawChoice === true, JSON.stringify(sceneLog.slice(-6)));
+  check('celebration-finished', afterScene.dlg === false && afterScene.pending === false && afterScene.seen === true, JSON.stringify({ ...afterScene, sceneLog: sceneLog.slice(-6) }));
   await shot('island-after-celebration');
 } catch (e) {
   check('exception', false, String(e && e.message || e).slice(0, 300));

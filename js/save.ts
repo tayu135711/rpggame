@@ -1507,6 +1507,10 @@ function loadGame(showMsg: boolean = true): boolean {
     }
   }
 
+  // 2026/12/09 追加(マイルストーン並び替え): 達成済み分を現行の並びへ換算してから
+  // 新規達成の判定を走らせる(換算は差分だけ反映するので通常は何も起きない)。
+  if (typeof window.reconcileDexBonuses === 'function') window.reconcileDexBonuses();
+
   // 2026/12/08 追加(全図鑑達成報酬): 旧セーブで既に集め切っていた場合に追いつくため、
   // ロード後に図鑑マイルストーン・コンプリート判定を一度走らせる(未達成なら何も起きない)。
   if (typeof window.checkDexMilestones === 'function') window.checkDexMilestones();

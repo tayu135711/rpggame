@@ -1404,7 +1404,9 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<b
       const attackerModel = pvpModelForSide(event.side, event.fighterIdx);
       const targetModel = pvpModelForSide(targetSide, event.targetIdx!);
       const isEnemyAttacker = !pvpIsLocalSide(event.side);
-      const motion = event.actionType === 'skill' ? 'bolt' : 'normal';
+      // 2026/12/09 変更: 通常攻撃はそのキャラの得意な動きを使う(通常戦闘と同じ)
+      const motion = event.actionType === 'skill' ? 'bolt'
+        : (typeof (window as any).resolveCharacterNormalMotion === 'function' ? (window as any).resolveCharacterNormalMotion(fighter) : 'normal');
       const direction = { x: 0, z: isEnemyAttacker ? 1 : -1 };
       const strikeDelay = window.getAttackMotionStrikeDelay(motion, isEnemyAttacker);
       const duration = window.getAttackMotionDuration(motion, isEnemyAttacker);

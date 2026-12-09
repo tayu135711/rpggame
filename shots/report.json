@@ -1,0 +1,5 @@
+{
+  "steps": {},
+  "errors": [],
+  "fatal": "Error: browserType.launch: Target page, context or browser has been closed\nBrowser logs:\n\n<launching> /opt/meta-chromium/chrome --disable-field-trial-config --disable-background-networking --disable-background-timer-throttling --disable-backgrounding-occluded-windows --disable-back-forward-cache --disable-breakpad --disable-component-extensions-with-background-pages --disable-component-update --no"
+}

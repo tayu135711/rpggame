@@ -76,9 +76,19 @@ window.fetch = async (url, init = {}) => {
   const ok = (obj) => ({ ok: true, status: 200, json: async () => obj, text: async () => JSON.stringify(obj) });
   if (url.includes('/api/v1/arena/me')) return ok({ wins: 3, losses: 1, rating: 1010, hasParty: false });
   if (url.includes('/api/v1/arena/party')) return ok({});
-  if (url.includes('/api/v1/arena/opponent')) return ok({ displayName: 'あいて', wins: 5, losses: 2, party: [] });
+  if (url.includes('/api/v1/arena/opponent')) return ok({ matchId: 'm-1', opponentName: 'ライバル', partyJson: JSON.stringify([
+    { typeName: 'チョコドロップ', name: 'チョコ', element: 'dark', level: 20, maxHp: 300, hp: 300, atk: 40, maxMp: 40, mp: 40, spd: 5 },
+    { typeName: 'チョコドロップ', name: 'チョコ2', element: 'dark', level: 22, maxHp: 320, hp: 320, atk: 42, maxMp: 40, mp: 40, spd: 6 },
+  ]) });
   if (url.includes('/api/v1/arena/results')) return ok({ wins: 4, losses: 1, coins: 120 });
-  if (url.includes('/api/v1/arena/ranking')) return ok([]);
+  if (url.includes('/api/v1/arena/history')) return ok({ history: [
+    { defender: true, opponentName: 'ライバル', won: true, reportedAt: '2026-12-09T00:00:00Z' },
+    { defender: false, opponentName: 'あいて', won: false, reportedAt: '2026-12-08T00:00:00Z' },
+  ] });
+  if (url.includes('/api/v1/arena/ranking')) return ok({ ranking: [
+    { playerId: 'other-1', displayName: 'ライバル', wins: 9, losses: 1 },
+    { playerId: 'p-1', displayName: 'あなた', wins: 3, losses: 1 },
+  ] });
   if (url.includes('/api/v1/presence')) return ok({});
   return ok({});
 };
@@ -397,6 +407,74 @@ const ev = (code) => window.eval(code);
   check('PvP: 使えない文字は理由付きで拒否', PRC.validate('AB-23').ok === false && PRC.validate('AB-23').reason.includes('「-」'));
   check('PvP: 協力側と理由文が同じ作法',
     window.CoopBattle._validateCode('AB1').reason === PRC.validate('AB2').reason);
+
+  // ---------- 8. みんなと対戦の体験(検索の間・履歴・制限時間・順位変化) ----------
+  // ホームを開くと対戦履歴(防衛側を含む)が出る
+  OH.openArena();
+  await waitFor('対戦履歴', () => document.body.textContent.includes('あなたの編成が戦いました'));
+  check('履歴: 自分の編成が戦った分が見える',
+    document.body.textContent.includes('あなたの編成が戦いました') && document.body.textContent.includes('ライバル'));
+  check('履歴: 自分が挑戦した分も見える',
+    document.body.textContent.includes('あなたが挑戦しました'));
+
+  // 相手検索: 経過秒とキャンセルが出て、キャンセルでホームへ戻る
+  const findBtn2 = [...document.querySelectorAll('#arena-modal button')].find(b => b.textContent === '対戦相手を探す');
+  check('検索: 対戦相手を探すボタンがある', !!findBtn2);
+  findBtn2.click();
+  await waitFor('検索中表示', () => document.body.textContent.includes('相手を探しています'));
+  check('検索: 経過秒が表示される',
+    !!document.querySelector('.arena-searching-count') && document.querySelector('.arena-searching-count').textContent.includes('秒'));
+  const cancelBtn = [...document.querySelectorAll('#arena-modal button')].find(b => b.textContent === 'キャンセル');
+  check('検索: キャンセルボタンがある', !!cancelBtn);
+  cancelBtn.click();
+  await waitFor('キャンセルでホームへ', () => document.body.textContent.includes('登録編成'));
+  check('検索: キャンセルでホームへ戻る', document.body.textContent.includes('登録編成'));
+
+  // コマンド制限時間60秒: ラウンド開始でタイマーが動き、切れるとぼうぎょで実行される
+  const timerEnemy = mkEnemy({ role: 'attack', name: 'テスト技', dmgMult: 1.2, mpCost: 10, effectElement: 'dark', motion: 'spin' });
+  setupBattle([timerEnemy]);
+  ev('startRound()');
+  await waitFor('制限時間表示', () => {
+    const chip = document.getElementById('arena-timer-chip');
+    return chip && chip.style.display !== 'none' && chip.textContent.includes('残り');
+  });
+  check('制限時間: コマンド残り秒数が表示される', true);
+  check('制限時間: タイマーが動いている', ev('arenaCommandTimerState().active') === true);
+  ev('arenaExpireCommandTimer()');
+  await waitFor('時間切れぼうぎょ', () => ev('TRAINER.defending') === true);
+  check('制限時間: 切れると選んでいない味方がぼうぎょする', ev('TRAINER.defending') === true);
+  await waitFor('次ラウンドの制限時間開始', () => ev('arenaCommandTimerState().active') === true);
+
+  // VS画面: 編成の強さと先攻が出て、戦闘開始で登場演出が出る
+  ev('TRAINER.spd = 30; party[0].spd = 25;');
+  const findBtn3 = [...document.querySelectorAll('#arena-modal button')].find(b => b.textContent === '対戦相手を探す');
+  findBtn3.click();
+  await waitFor('VS画面', () => document.body.textContent.includes('編成の強さ'));
+  check('VS: 両編成の強さ(Lv合計)が出る',
+    document.body.textContent.includes('Lv合計 42') && document.body.textContent.includes('Lv合計'));
+  check('VS: 先攻が分かる', document.body.textContent.includes('先攻：あなた'));
+  ev('window.__realStartBattle = window.startBattle; window.startBattle = (seed) => { window.__arenaSeed = seed; };');
+  const fightBtn = [...document.querySelectorAll('#arena-modal button')].find(b => b.textContent === '戦う');
+  fightBtn.click();
+  await waitFor('登場演出', () => {
+    const el = document.getElementById('arena-entrance');
+    return el && el.style.display !== 'none' && el.textContent.includes('VS');
+  });
+  check('登場演出: 両編成と先攻が出る',
+    document.getElementById('arena-entrance').textContent.includes('ライバルの編成')
+    && document.getElementById('arena-entrance').textContent.includes('先攻：あなた'));
+  ev('window.startBattle = window.__realStartBattle;');
+
+  // 結果表示: 順位の変化が出る
+  ev('onlineArenaRankBeforeBattle = 5;');
+  OH.showArenaResult('win', { ok: true, rewardCoins: 50, wins: 4, losses: 1 });
+  await waitFor('順位変化表示', () => {
+    const el = document.querySelector('.arena-result-rank');
+    return el && el.textContent.includes('順位');
+  });
+  check('結果: 順位の変化が表示される',
+    document.querySelector('.arena-result-rank').textContent.includes('5位 → 2位'),
+    document.querySelector('.arena-result-rank').textContent);
 
   const codeInput = document.getElementById('pvp-room-code');
   check('PvP: 入力欄の上限は6文字', codeInput.maxLength === 6);

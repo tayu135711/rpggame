@@ -260,38 +260,10 @@ function isCurrentEnemyUncatchable(): boolean {
     || (e as any).isTrainerBattle || (e as any).isArenaBattle));
 }
 
-function clearTurnOrderTimeline(): void {
-  const el = document.getElementById('battle-turn-order');
-  if (!el) return;
-  el.innerHTML = '';
-  el.style.display = 'none';
-}
-
-function updateTurnOrderTimeline(
-  entries: { name: string; isEnemy: boolean }[],
-  currentIndex: number = 0
-): void {
-  const el = document.getElementById('battle-turn-order');
-  if (!el || !battleState) return;
-  const visible = entries.slice(currentIndex, currentIndex + 5);
-  if (visible.length === 0) {
-    clearTurnOrderTimeline();
-    return;
-  }
-  el.style.display = 'flex';
-  el.innerHTML = visible.map((item, idx) => {
-    const isCurrent = idx === 0;
-    const tag = isCurrent ? 'NOW' : 'NEXT';
-    return `<div class="turn-order-item${item.isEnemy ? ' is-enemy' : ''}${isCurrent ? ' is-current' : ''}">
-      <span class="turn-order-tag">${tag}</span>
-      <span class="turn-order-name">${escapeHtml(item.name)}</span>
-    </div>`;
-  }).join('');
-}
-
 /**
  * 2026/12/06 追加: ラウンド演出中(行動の実行・アニメーション再生中)は、
- * 3Dシーンを塞ぐ「胃袋の栄養」パネルと行動順リストをフェードアウトさせる状態クラス。
+ * 3Dシーンを塞ぐ「胃袋の栄養」パネルをフェードアウトさせる状態クラス。
+ * (行動順リストは 2026/12/09 に常時非表示として廃止)
  * 実機の縦持ちでは両パネルで画面上部の大半が覆われ、「何が起きているか分からない」
  * という指摘があったための対応。出す/隠すのは CSS の opacity だけで、
  * display は変えないので、オーバーレイ判定(isAnyOverlayVisible 等)には影響しない。
@@ -321,6 +293,111 @@ function isArenaBattle(): boolean {
   return !!(battleState && battleState.enemies.some((en: any) => en && en.isArenaBattle));
 }
 window.isArenaBattle = isArenaBattle;
+
+/**
+ * 2026/12/09 追加(みんなと対戦の体験): コマンド選択の制限時間60秒。
+ * 協力ボスと同じ扱いで、過ぎたら選んでいない味方は「ぼうぎょ」になる。
+ * 通常戦闘・ボス戦・トレーナー戦・PvP・協力では動かない(アリーナ判定で閉じる)。
+ */
+const ARENA_COMMAND_LIMIT_MS = 60000;
+let arenaCommandTimer: number | null = null;
+let arenaCommandDeadline = 0;
+
+function ensureArenaTimerChip(): HTMLElement | null {
+  let chip = document.getElementById('arena-timer-chip');
+  if (chip) return chip;
+  const overlayEl = document.getElementById('battle-overlay');
+  if (!overlayEl) return null;
+  chip = document.createElement('div');
+  chip.id = 'arena-timer-chip';
+  chip.className = 'arena-timer-chip';
+  chip.style.display = 'none';
+  overlayEl.append(chip);
+  return chip;
+}
+
+function stopArenaCommandTimer(): void {
+  if (arenaCommandTimer !== null) { window.clearInterval(arenaCommandTimer); arenaCommandTimer = null; }
+  const chip = document.getElementById('arena-timer-chip');
+  if (chip) chip.style.display = 'none';
+}
+
+function startArenaCommandTimer(): void {
+  stopArenaCommandTimer();
+  if (!isArenaBattle()) return;
+  arenaCommandDeadline = Date.now() + ARENA_COMMAND_LIMIT_MS;
+  const chip = ensureArenaTimerChip();
+  const tick = () => {
+    if (!battleState || !isArenaBattle()) { stopArenaCommandTimer(); return; }
+    const left = Math.max(0, Math.ceil((arenaCommandDeadline - Date.now()) / 1000));
+    if (chip) {
+      chip.style.display = '';
+      chip.textContent = `コマンド残り ${left}秒`;
+      chip.classList.toggle('warning', left <= 10);
+    }
+    if (left <= 0) {
+      stopArenaCommandTimer();
+      arenaTimeoutGuard();
+    }
+  };
+  tick();
+  arenaCommandTimer = window.setInterval(tick, 500);
+}
+
+/** 制限時間切れ: 選んでいない味方をぼうぎょにしてラウンドを実行する */
+function arenaTimeoutGuard(): void {
+  if (!battleState || (window as any).isBattleResolving) return;
+  log('じかんぎれ！ えらんでいない なかまは ぼうぎょする');
+  const getSpd = (typeof window.getSpeed === 'function') ? window.getSpeed : ((f: Fighter) => f.spd || 10);
+  const remaining: Fighter[] = [];
+  if (activeFighter) remaining.push(activeFighter);
+  remaining.push(...turnQueue);
+  turnQueue = [];
+  activeFighter = null;
+  for (const f of remaining) {
+    if (!f || f.hp <= 0) continue;
+    if (f.bound) {
+      log(`${escapeHtml(f.name)} は からみつかれて うごけない！`);
+      f.bound = false;
+      continue;
+    }
+    if ((f as any).rotting) {
+      log(`${escapeHtml(f.name)} は 腐敗して うごけない！`);
+      continue;
+    }
+    if ((f.confuseTurns || 0) > 0 && Math.random() < 0.5) {
+      log(`${escapeHtml(f.name)} は こんらんしている！`);
+      pendingActions.push({ fighter: f, speed: getSpd(f), run: () => {
+        if (typeof window.executeConfusedAllyAttack === 'function') return window.executeConfusedAllyAttack(f);
+      }, isDefend: false });
+      queuedFighters.push(f);
+      continue;
+    }
+    if ((f.angerTurns || 0) > 0 || f.isGuestNPC) {
+      const aliveEnemies = battleState.enemies.filter((e: BattleEnemy) => e.alive && e.hp > 0);
+      const target: BattleEnemy | null = aliveEnemies.length > 0
+        ? aliveEnemies[Math.floor(Math.random() * aliveEnemies.length)]!
+        : ((typeof window.snapshotCommandTarget === 'function') ? window.snapshotCommandTarget() : null);
+      pendingActions.push({ fighter: f, speed: getSpd(f), run: () => {
+        if (typeof window.executeSingleAttack === 'function') return window.executeSingleAttack(f, null, target);
+      }, isDefend: false });
+      queuedFighters.push(f);
+      continue;
+    }
+    pendingActions.push({ fighter: f, speed: getSpd(f), run: () => {
+      if (typeof executeDefend === 'function') return executeDefend(f);
+      f.defending = true;
+    }, isDefend: true });
+    queuedFighters.push(f);
+  }
+  resolveRound();
+}
+
+(window as any).arenaCommandTimerState = () => ({
+  active: arenaCommandTimer !== null,
+  remainingMs: Math.max(0, arenaCommandDeadline - Date.now()),
+});
+(window as any).arenaExpireCommandTimer = () => { arenaCommandDeadline = Date.now(); };
 
 /**
  * 2026/12/08 追加(逃走不可の戦闘): ボス戦・衛兵ボス戦・トレーナー戦・イベント戦
@@ -1188,7 +1265,7 @@ async function playCaptainOpeningBarrage(done: () => void): Promise<void> {
       if (typeof window.triggerBattleFlash === 'function') window.triggerBattleFlash('#8a5a3a', 0.2);
       const victim = fighters.length ? fighters[i % fighters.length] : null;
       const model = victim ? findModelFor(victim) : null;
-      if (model && typeof window.spawnElementEffect === 'function') window.spawnElementEffect(model, 'fire', { skill: true });
+      if (model && typeof window.spawnElementEffect === 'function') window.spawnElementEffect(model, 'fire', { skill: true, sourceMesh: model });
       await wait(340);
     }
     if (battleState) {
@@ -2029,6 +2106,8 @@ function startRound(): void {
   }
   // ラウンド開始時は queuedFighters をクリアしておく
   queuedFighters = [];
+  // 2026/12/09 追加(みんなと対戦): コマンド選択の制限時間60秒を始める
+  startArenaCommandTimer();
   nextActor();
 }
 
@@ -2109,13 +2188,6 @@ function nextActor(): void {
   }
 
   if (typeof window.setAllyCommandTurn === 'function') window.setAllyCommandTurn(f); // 2026/11/11: 操作中の味方が顔をカメラへ向ける
-  // コマンド選択中の行動順プレビュー（味方＋敵）を左上に表示
-  const previewEntries: { name: string; isEnemy: boolean }[] = [
-    { name: f.name, isEnemy: false },
-    ...turnQueue.filter((q: Fighter) => q && q.hp > 0).map((q: Fighter) => ({ name: q.name, isEnemy: false })),
-    ...(battleState.enemies || []).filter((e: BattleEnemy) => e.hp > 0).map((e: BattleEnemy) => ({ name: e.type.name, isEnemy: true })),
-  ];
-  updateTurnOrderTimeline(previewEntries, 0);
   // コマンド選択時は操作キャラの斜め後ろ（肩越し）カメラへ滑らかに寄せる
   if (battleJustStarted) {
     if (typeof window.setBattleCameraMode === 'function') window.setBattleCameraMode('command');
@@ -2278,7 +2350,6 @@ function endBattle(): void {
   if (itemPanel) itemPanel.style.display = 'none';
   if (skillPanel) skillPanel.style.display = 'none';
   if (typeof window.clearBattleModels === 'function') window.clearBattleModels();
-  clearTurnOrderTimeline();
   battleState = null;
   window.battleState = null; // 2026/09/01 追加
   // 2026/12/09 追加(ボスラッシュ20連戦): 「○戦目 / 20」表示を戦闘終了で隠す
@@ -2790,6 +2861,7 @@ async function resolveRound(): Promise<void> {
   if (itemPanel) itemPanel.style.display = 'none';
   if (skillPanel) skillPanel.style.display = 'none';
   activeFighter = null;
+  stopArenaCommandTimer();
   if (isCoopBattle()) {
     const intents = pendingActions
       .filter((a) => a.coopIntent)
@@ -2848,11 +2920,6 @@ async function resolveRound(): Promise<void> {
     if (!battleState) { (window as any).isBattleResolving = false; setBattlePerforming(false); return; }
   }
 
-  const timelineEntries = allActions.map(a => ({
-    name: a.fighter ? a.fighter.name : (a.enemy ? a.enemy.type.name : ''),
-    isEnemy: !a.fighter,
-  }));
-
   // 2026/10/13 追加: 敵が先に全滅した等で実行されなかったアイテム行動は、個数を返す
   const executedActions = new Set<unknown>();
   try {
@@ -2874,7 +2941,6 @@ async function resolveRound(): Promise<void> {
       }
       // 捕獲・撃破で戦闘から外れた敵の予約行動も実行しない。
       if (action.enemy && (action.enemy.hp <= 0 || action.enemy.alive === false)) continue;
-      updateTurnOrderTimeline(timelineEntries, actionIdx);
       executedActions.add(action);
       if (typeof action.run === 'function') await action.run();
       // 行動が終わったら定位置へ戻しつつ、次の行動へ素早く繋ぐ
@@ -3107,6 +3173,12 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
   }
   if (useSkill) (e as any).arenaMp = currentMp - mpCost;
 
+  // 2026/12/09 追加(みんなと対戦の体験): 行動前に少し間を入れて、
+  // 相手が考えてから動く感じにする(技の使い分けは上の抽選どおり)。
+  log(`${escapeHtml(e.type.name)}は ようすをうかがっている…`);
+  await wait(500);
+  if (!battleState) return;
+
   const taunting = alive.filter((f: Fighter) => (f.tauntTurns || 0) > 0);
   const pickFighter = (): Fighter => (taunting.length > 0
     ? taunting[Math.floor(Math.random() * taunting.length)]!
@@ -3167,7 +3239,7 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
       window.triggerHitReaction(targetModel, { big: crit, element: element as ElementKey, damage: dmg, sourceMesh: mesh });
     }
     if (typeof (window as any).spawnSlashArcFX === 'function' && targetModel) {
-      (window as any).spawnSlashArcFX(targetModel, element, { scale: crit ? 1.15 : 0.88 });
+      (window as any).spawnSlashArcFX(targetModel, element, { scale: crit ? 1.15 : 0.88, sourceMesh: mesh });
     }
     if (typeof window.showDamagePopup === 'function') window.showDamagePopup(dmg, crit, false, 'ally', crit);
     updateAllyHpList();
@@ -3643,7 +3715,7 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
       // 2026/12/03(第14弾 di): 回復を受ける側も跳ねる
       if (typeof window.triggerSupportTargetReaction === 'function') window.triggerSupportTargetReaction(mesh, 'heal');
     }
-    if (typeof window.spawnElementEffect === 'function') window.spawnElementEffect(mesh, enemyElement, { skill: true });
+    if (typeof window.spawnElementEffect === 'function') window.spawnElementEffect(mesh, enemyElement, { skill: true, sourceMesh: mesh });
     // 2026/12/03 修正(第1周QA): 回復ポップアップは、実際に増えた量だけ出す。
     // 前は満タンでも healAmt ぶんの「+回復」が出ていた。
     if (e.hp > hpBefore && typeof window.showDamagePopup === 'function') window.showDamagePopup(e.hp - hpBefore, false, true, 'enemy');
@@ -3666,7 +3738,7 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
       en.defBuffTurns = skill.buffTurns || 3;
     });
     updateHpBar(); // 2026/10/08 追加: かけた直後に敵のバッジ(DEF↑)へ反映(以前は次の更新まで出なかった)
-    if (typeof window.spawnElementEffect === 'function') window.spawnElementEffect(mesh, enemyElement, { skill: true });
+    if (typeof window.spawnElementEffect === 'function') window.spawnElementEffect(mesh, enemyElement, { skill: true, sourceMesh: mesh });
     log(`<span style="color:var(--blue);">${e.type.name} は なかまを まもる たいせいを とった！</span>`);
     await wait(500);
     // 2026/12/03 追加(dw): 属性とくぎで終わったターンもため抽選をする。
@@ -3883,13 +3955,13 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
       window.triggerHitReaction(targetModel, { big: useBodySlam, element: enemyElement, damage: hitDamage, sourceMesh: mesh });
     }
     if (typeof (window as any).spawnSlashArcFX === 'function' && targetModel) {
-      (window as any).spawnSlashArcFX(targetModel, enemyElement, { scale: useBodySlam ? 1.2 : 0.85 });
+      (window as any).spawnSlashArcFX(targetModel, enemyElement, { scale: useBodySlam ? 1.2 : 0.85, sourceMesh: mesh });
     }
     if (hitIndex === hitDamages.length - 1 && (useBodySlam || skill) && typeof (window as any).triggerCameraFovPunch === 'function') {
       (window as any).triggerCameraFovPunch(useBodySlam ? 1.0 : 0.7);
     }
     if (hitIndex === 0 && skill && typeof window.spawnElementEffect === 'function') {
-      window.spawnElementEffect(targetModel, enemyElement, { skill: true });
+      window.spawnElementEffect(targetModel, enemyElement, { skill: true, sourceMesh: mesh });
     }
     if (typeof window.showDamagePopup === 'function') window.showDamagePopup(hitDamage, useBodySlam, false, 'ally');
     updateAllyHpList();
@@ -4134,7 +4206,7 @@ async function performKinKingRot(e: BattleEnemy): Promise<void> {
   if (!battleState) return;
   const targetModel = findModelFor(target);
   if (targetModel && typeof window.spawnElementEffect === 'function') {
-    window.spawnElementEffect(targetModel, 'dark', { skill: true });
+    window.spawnElementEffect(targetModel, 'dark', { skill: true, sourceMesh: mesh });
   }
   log(`<span style="color:var(--red); font-weight:bold;">${escapeHtml(target.name)} は 腐敗してしまった！ 仮死状態になった…</span>`);
   log(`<span style="color:var(--dark);">${e.type.name} は ${escapeHtml(target.name)} の力を 奪った！</span>`);
@@ -4213,7 +4285,7 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
   // カットインまで出るのに、戦闘中の敵ボス本体の必殺技には無く格差があったため揃えた。
   if (typeof window.triggerSkillCutIn === 'function') window.triggerSkillCutIn(e, moveName, bossElement2, true);
   if (typeof window.triggerSkillBurst === 'function') window.triggerSkillBurst(bossElement2);
-  if (typeof window.spawnElementEffect === 'function') window.spawnElementEffect(mesh, bossElement2, { skill: true, offsetY: 0.3 });
+  if (typeof window.spawnElementEffect === 'function') window.spawnElementEffect(mesh, bossElement2, { skill: true, offsetY: 0.3, sourceMesh: mesh });
 
   // 2026/12/02 追加(戦闘の刷新E): ボスの必殺技の前に「ため」を入れる。
   // 属性色の光がボスに集まる(溜めのエフェクト) + ボスが大きくなる(溜めのポーズ)。

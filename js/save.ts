@@ -746,6 +746,11 @@ window.tryRestoreSaveBackup = tryRestoreSaveBackup;
 let saveQuotaWarned = false;
 
 function saveGame(showMsg: boolean = true): boolean {
+  // 2026/12/09 追加(実機事故対策): サーバーのセーブを取り込んで再読み込みする
+  // 直前は、メモリ上の古い状態を書き戻さない。取り込みで localStorage は
+  // サーバーのセーブに置き換わっており、ここで書くと古い状態が復活して
+  // サーバーへ同期され、上書き事故になる(cloud-save.ts がフラグを立てる)。
+  if ((window as any).__kuutabiSuppressSaveForAdoptReload) return false;
   // 2026/12/03 追加(バグ修正の弾・S1): 読み込みに失敗したセーブは、セーブで上書きしない。
   // (壊れた内容をバックアップにまで広げてしまうため。解除は読み込み成功・削除のとき)
   if (saveLoadFailed) return false;

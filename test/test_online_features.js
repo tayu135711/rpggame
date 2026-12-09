@@ -577,13 +577,17 @@ async function waitFor(label, fn, timeoutMs = 15000) {
   const partyBefore = rosterCount();
   // 全面を炎の色で塗った絵として解析させる(色判定は炎・塗り量は最大になる)
   const origGetContext = window.HTMLCanvasElement.prototype.getContext;
+  let mockInk = [200, 54, 26, 255]; // 炎の色。完成ゲートの確認では透明に差し替える
   window.HTMLCanvasElement.prototype.getContext = function () {
     const base = origGetContext.call(this);
     return Object.assign(base, {
       getImageData: (x, y, w, h) => {
-        const data = new Uint8ClampedArray(w * h * 4);
-        for (let i = 0; i < data.length; i += 4) { data[i] = 200; data[i + 1] = 54; data[i + 2] = 26; data[i + 3] = 255; }
-        return { data, width: w, height: h };
+        const img = base.createImageData ? base.createImageData(w, h)
+          : { data: new Uint8ClampedArray(w * h * 4), width: w, height: h };
+        for (let i = 0; i < img.data.length; i += 4) {
+          img.data[i] = mockInk[0]; img.data[i + 1] = mockInk[1]; img.data[i + 2] = mockInk[2]; img.data[i + 3] = mockInk[3];
+        }
+        return img;
       },
     });
   };
@@ -592,6 +596,47 @@ async function waitFor(label, fn, timeoutMs = 15000) {
   drawCanvas.width = 300;
   drawCanvas.height = 200;
   window.eval('allyDrawState.drawnLength = 200; allyDrawState.strokeCount = 3;');
+
+  // 描画ツールの実操作(2026/12/09: 濃淡・けしゴム・太さ・バケツ・undo/redo)
+  const drawState = () => JSON.parse(window.eval('JSON.stringify({'
+    + ' color: allyDrawState.selectedColor, brush: allyDrawState.selectedBrush, size: allyDrawState.selectedSize,'
+    + ' strokes: allyDrawState.strokeCount, length: allyDrawState.drawnLength })'));
+  const firePointer = (type, x, y, target = drawCanvas) => {
+    const ev = new window.Event(type);
+    ev.clientX = x; ev.clientY = y;
+    target.dispatchEvent(ev);
+  };
+  document.querySelector('[data-color="water-light"]').click();
+  check('濃淡色を選べる', drawState().color === 'water-light', drawState().color);
+  check('選択ラベルに濃淡が出る', document.getElementById('ally-draw-element-label').textContent.includes('水（うすい）'),
+    document.getElementById('ally-draw-element-label').textContent);
+  document.querySelector('[data-size="thick"]').click();
+  check('太さを選べる', drawState().size === 'thick'
+    && document.getElementById('ally-draw-element-label').textContent.includes('ふとい'));
+  document.querySelector('[data-brush="eraser"]').click();
+  firePointer('pointerdown', 10, 10);
+  firePointer('pointermove', 60, 10);
+  firePointer('pointerup', 60, 10, window);
+  check('けしゴムはストローク数と描いた長さを増やさない', drawState().strokes === 3 && drawState().length === 200,
+    JSON.stringify(drawState()));
+  document.querySelector('[data-brush="bucket"]').click();
+  document.querySelector('[data-color="neutral-pink"]').click();
+  firePointer('pointerdown', 10, 10);
+  check('バケツで塗るとストローク数が1増える', drawState().strokes === 4, JSON.stringify(drawState()));
+  document.getElementById('btn-ally-draw-undo').click();
+  check('undoでバケツ前に戻る', drawState().strokes === 3, JSON.stringify(drawState()));
+  document.getElementById('btn-ally-draw-redo').click();
+  check('redoでバケツ後に進む', drawState().strokes === 4, JSON.stringify(drawState()));
+  document.getElementById('btn-ally-draw-undo').click(); // 完成時の予算確認のためバケツ所有を外しておく
+  check('undoで再度戻れる', drawState().strokes === 3, JSON.stringify(drawState()));
+
+  // 完成ゲート: インクが無い絵は「なにか書こう！」で止まる
+  mockInk = [0, 0, 0, 0];
+  document.getElementById('btn-ally-draw-done').click();
+  check('インクが無い絵は完成させない', rosterCount() === partyBefore
+    && document.getElementById('toast').textContent.includes('なにか書こう'),
+    document.getElementById('toast').textContent);
+  mockInk = [200, 54, 26, 255];
   document.getElementById('btn-ally-draw-done').click();
   await waitFor('お絵かき味方の加入', async () => rosterCount() === partyBefore + 1);
   const aiFighter = window.eval('[...party, ...(typeof box !== "undefined" ? box : [])].find(f => f && f.name === "あかまる")');

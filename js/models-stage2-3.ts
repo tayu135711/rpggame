@@ -92,21 +92,7 @@ function buildDaifukuGhost() {
   fold.userData.polishPart = 'daifuku-fold';
   g.add(fold);
 
-  // ゆらゆら揺れる腕
-  const builtInArms: any[] = [];
-  [-1, 1].forEach(side => {
-    const arm = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 8), bodyMat);
-    arm.scale.set(1, 1.2, 0.75);
-    arm.position.set(side * 0.55, 0.42, 0.05);
-    arm.rotation.z = side * -0.5;
-    arm.castShadow = true;
-    g.add(arm);
-    builtInArms.push(arm);
-  });
-  // 2026/12/03 追加(dg): この腕はモデル内蔵のもの。ensureModelArmNodes が同じ場所に
-  // もう1組の腕を付けないよう、userData に登録する(トレーナーモデルと同じ決まり)。
-  g.userData.armL = builtInArms[0];
-  g.userData.armR = builtInArms[1];
+  // 2026/12/09 変更: 丸い球状のキャラは手足なし(ユーザー指示)。内蔵の腕を外した。
 
   return g;
 }

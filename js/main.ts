@@ -963,6 +963,9 @@ function animate() {
     updateExploration();
 
     if (typeof (window as any).updateStairsStepUp === 'function') (window as any).updateStairsStepUp(dt);
+    // 2026/12/09 追加(実機報告の再発防止): ダイアログが開いていないのに promptOpen だけ
+    // 残っている場合は古い待ち状態として戻す(戦闘割り込み等で外から閉じられた場合の保険)。
+    if (bossGate && bossGate.promptOpen && !(window as any).confirmDialogOpen) bossGate.promptOpen = false;
     if (currentMapMode === 'stage' && bossGate && bossGate.x !== null && bossGate.z !== null && !bossGate.triggered && !bossGate.promptOpen) {
       const gate = bossGate;
       const gateX = gate.x;
@@ -1708,6 +1711,13 @@ function showGateConfirm() {
       // 再発した場合にも「静かに詰む」のではなく、必ずプレイヤーに気づける形で
       // 安全に島へ戻せるよう、ここでも保険としてtry/catchを掛けておく。
       const runGateAction = () => {
+        // 2026/12/09 追加: 遷移の直前に戦闘が始まっていたら遷移せず、ゲートを再挑戦可能に戻す
+        if (battleState) {
+          gate.triggered = false;
+          gate.promptAnswered = false;
+          hideStairsLoading();
+          return;
+        }
         if (typeof action !== 'function') { hideStairsLoading(); return; }
         try {
           action();

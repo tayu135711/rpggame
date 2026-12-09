@@ -237,7 +237,7 @@ const consumableFn = loadActualFunction('js/maze-generate.ts', 'rollChestConsuma
 }
 
 console.log('\n[loot-chests] 家具 (金の宝箱・図鑑台を除く18種・未所持優先)');
-check('家具は19種すべて定義されている(うち黄金の図鑑台は宝箱対象外)', decoDefs.length === 19 && decoDefs.find(d => d.key === 'dexstand')?.source === 'dex', `len=${decoDefs.length}`);
+check('家具は20種すべて定義されている(うち黄金の図鑑台とクリームのソファは宝箱対象外)', decoDefs.length === 20 && decoDefs.find(d => d.key === 'dexstand')?.source === 'dex' && decoDefs.find(d => d.key === 'creamsofa')?.source === 'hidden', `len=${decoDefs.length}`);
 check('おまつり・ボスラッシュ・ダイヤ限定だった4種は宝箱入手に移行',
   ['cupcake', 'glowmushroom', 'willowisp', 'trophy'].every(k => decoDefs.find(d => d.key === k).source === 'chest'));
 check('どうぐやの家具販売は残る (価格不変)',
@@ -334,7 +334,10 @@ check('コイン額はレア度で段階化 (ブロンズ10〜30 / 銀40〜80 / 
   && maze.includes("chestRarity === 'gold' || chestRarity === 'bossGold' ? 80 + Math.floor(Math.random() * 61)"));
 
 console.log('\n[loot-chests] 一宝箱には一景品・開封記録の不変');
-check('openChest はカテゴリを1つだけ引く', maze.includes("chest.isBossReward ? 'equip' : rollChestLootCategory(chestRarity)"));
+check('openChest はカテゴリを1つだけ引く', maze.includes("chest.isBossReward ? 'equip'")
+  && maze.includes("fixedFurnitureKey ? 'furniture'")
+  && maze.includes("fixedConsumableKey ? 'item'")
+  && (maze.match(/rollChestLootCategory\(chestRarity\)/g) || []).length === 1);
 check('獲得行は最大1行 (証・家具・どうぐ・装備・コインのどれか1つ)',
   maze.includes('if (gotCoins > 0)') && maze.includes('if (gotFurnitureDef)') && maze.includes('if (gotItem)'));
 check('通常宝箱の開封済み抑制は不変 (開けた宝箱は復活しない)',

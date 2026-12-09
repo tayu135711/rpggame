@@ -79,7 +79,9 @@ check('入口が gameFullyLoaded / isGameFullyLoaded を公開している',
 const legacyMainSrc = read('js/main.ts');
 check('js/main.ts に関所 waitForFullGameScripts がある', legacyMainSrc.includes('function waitForFullGameScripts'));
 check('はじめから が関所を通る', legacyMainSrc.includes('waitForFullGameScripts(startNewGameConfirmed)'));
-check('つづきから が関所を通る', legacyMainSrc.includes('waitForFullGameScripts(startContinueGame)'));
+// 2026/12/09 更新: つづきからは読み込み中オーバーレイ付きの runContinue 経由になったため、
+// 関所の呼び出し形に合わせて検査する(関所を通ること自体は不変)
+check('つづきから が関所を通る', legacyMainSrc.includes('waitForFullGameScripts(runContinue)') && /const runContinue = \(\) => \{[\s\S]*?startContinueGame\(\)/.test(legacyMainSrc));
 check('エラー復帰(島に戻る)が関所を通る', legacyMainSrc.includes('waitForFullGameScripts(goIsland)'));
 check('リサイズの resizeBattleCanvas は存在確認してから呼ぶ',
   legacyMainSrc.includes("typeof window.resizeBattleCanvas === 'function'"));

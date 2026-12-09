@@ -726,8 +726,17 @@ function updateHiddenRooms(dt: number = 0.016): void {
       }
     }
 
-    // 壁の近くでのヒントとZ破壊
+    // 2026/12/09 追加(迷宮再設計 Phase 2): 手がかりを3段階にする。
+    // 遠くでは壁の向こうの音だけが聞こえ、近づくとひびが見え、Zで壊す。
     const dist = Math.hypot(player.position.x - room.wallX, player.position.z - room.wallZ);
+    if (room.crackGroup) room.crackGroup.visible = dist < 5;
+    if (dist < 8 && dist > HIDDEN_ROOM_BREAK_RANGE && now > (room as any).soundHintUntil) {
+      (room as any).soundHintUntil = now + 8000;
+      if (typeof window !== 'undefined' && typeof window.showToast === 'function') {
+        window.showToast('……壁の向こうで 何か音がする');
+      }
+    }
+    // 壁の近くでのヒントとZ破壊
     if (dist > HIDDEN_ROOM_BREAK_RANGE) continue;
     if ((keys['z'] || keys['enter']) && now > hiddenRoomInteractUntil) {
       if (isHiddenRoomBreakable(room)) {

@@ -91,27 +91,27 @@ function wagashiPondRect(cols: number, rows: number): { r0: number; c0: number; 
   return { r0, c0, h, w };
 }
 
-/** 池を渡る橋の行(池の中央の行) */
-function wagashiBridgeR(cols: number, rows: number): number {
+/** 池を渡る橋の行(池の中央の行)。shift=1 で1行南へずれる (2階改変1「扉のずれ」) */
+function wagashiBridgeR(cols: number, rows: number, shift: number = 0): number {
   const pond = wagashiPondRect(cols, rows);
-  return pond.r0 + Math.floor(pond.h / 2);
+  return Math.min(pond.r0 + pond.h - 1, pond.r0 + Math.floor(pond.h / 2) + shift);
 }
 
 /** 池のセルか(歩けない水)。橋の行のセルは橋なので池ではない。 */
-function wagashiIsPondCell(r: number, c: number, cols: number, rows: number): boolean {
+function wagashiIsPondCell(r: number, c: number, cols: number, rows: number, shift: number = 0): boolean {
   const pond = wagashiPondRect(cols, rows);
   if (r < pond.r0 || r >= pond.r0 + pond.h) return false;
   if (c < pond.c0 || c >= pond.c0 + pond.w) return false;
-  return r !== wagashiBridgeR(cols, rows);
+  return r !== wagashiBridgeR(cols, rows, shift);
 }
 
 /** 池のセルの一覧(飾りの除外リスト用) */
-function wagashiPondCells(cols: number, rows: number): { r: number; c: number }[] {
+function wagashiPondCells(cols: number, rows: number, shift: number = 0): { r: number; c: number }[] {
   const cells: { r: number; c: number }[] = [];
   const pond = wagashiPondRect(cols, rows);
   for (let r = pond.r0; r < pond.r0 + pond.h; r++) {
     for (let c = pond.c0; c < pond.c0 + pond.w; c++) {
-      if (r !== wagashiBridgeR(cols, rows)) cells.push({ r, c });
+      if (r !== wagashiBridgeR(cols, rows, shift)) cells.push({ r, c });
     }
   }
   return cells;
@@ -123,11 +123,12 @@ function wagashiPondCells(cols: number, rows: number): { r: number; c: number }[
  * 歩ける・歩けないの判定はグリッドの壁のままで、水面は一切関与しない。
  * 乱数は使わない(シード付き乱数の流れを変えて配置がずれるのを防ぐため)。
  */
-function spawnWagashiPondWater(cols: number, rows: number): void {
+function spawnWagashiPondWater(cols: number, rows: number, shift: number = 0): void {
   if (typeof window.spawnMazeWaterSurface !== 'function') return;
   const cellConst = typeof window.CELL === 'number' ? window.CELL : 4;
   const pond = wagashiPondRect(cols, rows);
-  const bridgeR = wagashiBridgeR(cols, rows);
+  const bridgeR = wagashiBridgeR(cols, rows, shift);
+  const before = (typeof stageDecorations !== 'undefined') ? stageDecorations.length : 0;
   for (let r = pond.r0; r < pond.r0 + pond.h; r++) {
     for (let c = pond.c0; c < pond.c0 + pond.w; c++) {
       window.spawnMazeWaterSurface(
@@ -136,7 +137,131 @@ function spawnWagashiPondWater(cols: number, rows: number): void {
       );
     }
   }
+  // 2026/12/09 追加(迷宮再設計 Phase 2): 水位の切り替えで表示を消せるよう控える
+  stage2PondWaterMeshes = (typeof stageDecorations !== 'undefined') ? stageDecorations.slice(before) : [];
 }
+
+/* ---------------------------------------------------------
+   ステージ2 水位ギミック (2026/12/09 追加・迷宮再設計 Phase 2)
+   水門スイッチで池の水を抜く/戻す。水を抜くと池底を歩けて
+   金の宝箱と近道が開き、水を戻すと橋が使える。
+   どちらの状態でも水門へ戻れる (詰み防止)。
+--------------------------------------------------------- */
+let stage2PondWaterMeshes: any[] = [];
+let stage2WaterDrained = false;
+let stage2PondPerimeterHandles: MazeRemovableWallHandle[] = [];
+let stage2BridgeGateHandles: MazeRemovableWallHandle[] = [];
+let stage2PondGoldChest: any = null;
+let stage2PondGuardSpawned = false;
+let stage2WatergatePos: { x: number; z: number } | null = null;
+let stage2WatergateLever: any = null;
+let stage2WatergateHintUntil = 0;
+let stage2WatergateInteractionUntil = 0;
+
+/** 辺の位置に取り外し壁を置く (池の周囲・橋の出入口用) */
+function addStage2EdgeSegment(edge: { r: number; c: number; dir: 'E' | 'S' }): MazeRemovableWallHandle {
+  const cellConst = typeof window.CELL === 'number' ? window.CELL : 4;
+  const wallThick = typeof window.WALL_THICKNESS === 'number' ? window.WALL_THICKNESS : 0.5;
+  if (edge.dir === 'E') return addRemovableWallSegment(cellToWorldX(edge.c) + cellConst / 2, cellToWorldZ(edge.r), wallThick, cellConst);
+  return addRemovableWallSegment(cellToWorldX(edge.c), cellToWorldZ(edge.r) + cellConst / 2, cellConst, wallThick);
+}
+
+/**
+ * 水位を切り替える。drained=true で池底が歩けるようになり橋は使えなくなる。
+ * false で水が戻り、橋が使えるようになる。
+ */
+function setStage2WaterLevel(drained: boolean, cols: number, rows: number): void {
+  stage2WaterDrained = drained;
+  for (const h of stage2PondPerimeterHandles) removeRemovableWallSegment(h);
+  stage2PondPerimeterHandles = [];
+  for (const h of stage2BridgeGateHandles) removeRemovableWallSegment(h);
+  stage2BridgeGateHandles = [];
+  if (drained) {
+    for (const edge of wagashiBridgeGateEdges(cols, rows)) stage2BridgeGateHandles.push(addStage2EdgeSegment(edge));
+  } else {
+    for (const edge of wagashiPondPerimeterEdges(cols, rows)) stage2PondPerimeterHandles.push(addStage2EdgeSegment(edge));
+  }
+  for (const m of stage2PondWaterMeshes) if (m) m.visible = !drained;
+  if (stage2PondGoldChest && stage2PondGoldChest.mesh) stage2PondGoldChest.mesh.visible = drained;
+  if (stage2WatergateLever) stage2WatergateLever.rotation.z = drained ? 0.7 : -0.7;
+  if (drained && !stage2PondGuardSpawned) {
+    stage2PondGuardSpawned = true;
+    const pond = wagashiPondRect(cols, rows);
+    const guard = spawnEnemy(cellToWorldX(pond.c0 + 1), cellToWorldZ(pond.r0), [6], {
+      standGuard: true,
+      displayName: 'もち兵隊',
+    });
+    if (guard && typeof window.showToast === 'function') {
+      window.showToast('池底から もち兵隊が起き上がった！');
+    }
+  }
+}
+
+/** 水門スイッチの見た目 (レバー) を置く */
+function spawnStage2Watergate(x: number, z: number): void {
+  const g = new THREE.Group();
+  const base = new THREE.Mesh(
+    new THREE.BoxGeometry(0.7, 0.5, 0.7),
+    new THREE.MeshStandardMaterial({ color: 0x5a4a3a, flatShading: true, roughness: 0.85 })
+  );
+  base.position.y = 0.25;
+  base.castShadow = true;
+  g.add(base);
+  const lever = new THREE.Group();
+  const stick = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.05, 0.05, 0.8, 6),
+    new THREE.MeshStandardMaterial({ color: 0x8a5a2e, flatShading: true, roughness: 0.8 })
+  );
+  stick.position.y = 0.4;
+  lever.add(stick);
+  const knob = new THREE.Mesh(
+    new THREE.SphereGeometry(0.13, 8, 8),
+    new THREE.MeshStandardMaterial({ color: 0x4a9ac9, emissive: 0x1a3a5a, emissiveIntensity: 0.4, flatShading: true })
+  );
+  knob.position.y = 0.82;
+  lever.add(knob);
+  lever.position.y = 0.5;
+  lever.rotation.z = -0.7;
+  g.add(lever);
+  g.position.set(x, 0, z);
+  if (window.scene) window.scene.add(g);
+  if (typeof stageDecorations !== 'undefined') stageDecorations.push(g);
+  stage2WatergatePos = { x, z };
+  stage2WatergateLever = lever;
+}
+
+/** 水門スイッチの判定 (毎フレーム呼び出す。main.ts から呼ばれる) */
+function updateStage2Watergate(): void {
+  if (typeof currentStageNo === 'undefined' || currentStageNo !== 2 || currentMapMode !== 'stage') return;
+  if (typeof stage2Floor === 'undefined' || stage2Floor !== 1) return;
+  if (!stage2WatergatePos) return;
+  if (typeof window.dialogueOpen !== 'undefined' && window.dialogueOpen) return;
+  if (typeof window.confirmDialogOpen !== 'undefined' && window.confirmDialogOpen) return;
+  if (window.battleState) return;
+  const player = window.player;
+  const keys = window.keys || {};
+  if (!player) return;
+  const dist = Math.hypot(player.position.x - stage2WatergatePos.x, player.position.z - stage2WatergatePos.z);
+  if (dist > 1.9) return;
+  const cols = typeof window.MAZE_COLS === 'number' ? window.MAZE_COLS : 15;
+  const rows = typeof window.MAZE_ROWS === 'number' ? window.MAZE_ROWS : 15;
+  if ((keys['z'] || keys['enter']) && performance.now() > stage2WatergateInteractionUntil) {
+    stage2WatergateInteractionUntil = performance.now() + 900;
+    setStage2WaterLevel(!stage2WaterDrained, cols, rows);
+    if (typeof window.SFX !== 'undefined' && typeof window.SFX.chocoRumble === 'function') window.SFX.chocoRumble();
+    if (typeof window.showToast === 'function') {
+      window.showToast(stage2WaterDrained ? '水門を開いた！ 池の水が抜けていく……' : '水門を閉めた！ 池に水が戻ってきた');
+    }
+    return;
+  }
+  if (performance.now() > stage2WatergateHintUntil) {
+    stage2WatergateHintUntil = performance.now() + 2400;
+    if (typeof window.showToast === 'function') {
+      window.showToast(stage2WaterDrained ? `${interactPressLabel()} 水門を閉める` : `${interactPressLabel()} 水門を開いて水を抜く`);
+    }
+  }
+}
+window.updateStage2Watergate = updateStage2Watergate;
 
 /** 歩けないセルのキー一覧(池・庭の壁など、開口が1つも無いセル)。配置の除外用。 */
 function wagashiUnwalkableKeys(grid: MazeCell[][], cols: number, rows: number): Set<string> {
@@ -151,7 +276,37 @@ function wagashiUnwalkableKeys(grid: MazeCell[][], cols: number, rows: number): 
   return keys;
 }
 
-function generateWagashiMaze(cols: number, rows: number): MazeCell[][] {
+/**
+ * 池の周囲の辺の一覧 (2026/12/09 追加・迷宮再設計 Phase 2)。
+ * 池のセルと池でないセルの境界の辺。橋の行のセルと池のセルの境界も含む
+ * (橋から池へ降りる辺)。水位が高い間はここを取り外し壁で塞ぐ。
+ */
+function wagashiPondPerimeterEdges(cols: number, rows: number, shift: number = 0): Array<{ r: number; c: number; dir: 'E' | 'S' }> {
+  const pond = wagashiPondRect(cols, rows);
+  const bridgeR = wagashiBridgeR(cols, rows, shift);
+  const isPond = (r: number, c: number): boolean =>
+    r >= pond.r0 && r < pond.r0 + pond.h && c >= pond.c0 && c < pond.c0 + pond.w && r !== bridgeR;
+  const edges: Array<{ r: number; c: number; dir: 'E' | 'S' }> = [];
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      if (c + 1 < cols && isPond(r, c) !== isPond(r, c + 1)) edges.push({ r, c, dir: 'E' });
+      if (r + 1 < rows && isPond(r, c) !== isPond(r + 1, c)) edges.push({ r, c, dir: 'S' });
+    }
+  }
+  return edges;
+}
+
+/** 橋の出入口の辺 (水を抜くと橋が使えなくなる代わりに池底を歩ける) */
+function wagashiBridgeGateEdges(cols: number, rows: number, shift: number = 0): Array<{ r: number; c: number; dir: 'E' | 'S' }> {
+  const pond = wagashiPondRect(cols, rows);
+  const bridgeR = wagashiBridgeR(cols, rows, shift);
+  return [
+    { r: bridgeR, c: pond.c0 - 1, dir: 'E' as const },
+    { r: bridgeR, c: pond.c0 + pond.w - 1, dir: 'E' as const },
+  ];
+}
+
+function generateWagashiMaze(cols: number, rows: number, opts: { bridgeShift?: number; openPond?: boolean } = {}): MazeCell[][] {
   // 狭いグリッドでは庭園の形が作れないので、今まで通りの迷路にする
   if (cols < 7 || rows < 7) return generateMaze(cols, rows);
   const grid: MazeCell[][] = [];
@@ -189,12 +344,27 @@ function generateWagashiMaze(cols: number, rows: number): MazeCell[][] {
   openRoom(rows - 3, 0, 3, 3); // 西の庭(左下)
   // 廊下: 上の行・下の行・左の列・右の列・橋の行(池を渡る)
   const topR = 1, botR = rows - 2, leftC = 2, rightC = cols - 3;
-  const bridgeR = wagashiBridgeR(cols, rows);
+  const bridgeR = wagashiBridgeR(cols, rows, opts.bridgeShift || 0);
   for (let c = leftC; c < rightC; c++) openBetween(topR, c, topR, c + 1);
   for (let c = leftC; c < rightC; c++) openBetween(botR, c, botR, c + 1);
   for (let r = 2; r < rows - 2; r++) openBetween(r, leftC, r + 1, leftC);
   for (let r = 2; r < rows - 2; r++) openBetween(r, rightC, r + 1, rightC);
   for (let c = leftC; c < rightC; c++) openBetween(bridgeR, c, bridgeR, c + 1);
+
+  // 2026/12/09 追加(迷宮再設計 Phase 2): 水位ギミック用に池のセルを開ける。
+  // 池の内部と周囲の辺を開け、水位が高い間は取り外し壁で塞ぐ
+  // (塞ぐ側は setupStage2Floor1 の setStage2WaterLevel)。
+  if (opts.openPond) {
+    const pond = wagashiPondRect(cols, rows);
+    for (let r = pond.r0; r < pond.r0 + pond.h; r++) {
+      for (let c = pond.c0; c < pond.c0 + pond.w; c++) {
+        openBetween(r, c, r + 1, c);
+        openBetween(r, c, r - 1, c);
+        openBetween(r, c, r, c + 1);
+        openBetween(r, c, r, c - 1);
+      }
+    }
+  }
 
   // 茶室を currentMazeRooms に登録する(ワープの渦の行き先に使うため)。
   // 池は部屋ではないので登録しない。
@@ -232,11 +402,24 @@ function setupStage2Floor1(): void {
     // 判定していたので、池や庭の壁の上に家や老人が置かれることがあった。
     // generateWagashiMaze・findFarthestCell・wagashiUnwalkableKeys・
     // resetExploration は Math.random を使わないので、シード付き乱数の流れは変わらない。
-    const grid      = generateWagashiMaze(cols, rows);
+    // 2026/12/09 変更(迷宮再設計 Phase 2): 主役ギミックを「池の水位」に置換。
+    // 池のセルはグリッド上は開けておき、水位が高い間は取り外し壁で塞ぐ。
+    // 配置台帳では池のセルを配置除外にする (池底の金箱と兵隊だけ固定配置)。
+    const grid      = generateWagashiMaze(cols, rows, { openPond: true });
     const stairCell = findFarthestCell(grid, cols, rows);
     const wagashiBlocked = wagashiUnwalkableKeys(grid, cols, rows);
+    const pond = wagashiPondRect(cols, rows);
+    const bridgeR = wagashiBridgeR(cols, rows);
+    // 金の宝箱は池底の南のセル (橋の行ではない。水が満ちている間は届かない)
+    const pondCenter = { r: pond.r0 + pond.h - 1, c: pond.c0 + Math.floor(pond.w / 2) };
+    const pondStoneCell = { r: pond.r0, c: pond.c0 };
+    const watergateCell = { r: bridgeR, c: Math.max(0, pond.c0 - 1) };
+    const ledgerBlocked = new Set<string>(wagashiBlocked);
+    for (const pc of wagashiPondCells(cols, rows)) ledgerBlocked.add(`${pc.r},${pc.c}`);
     resetExploration(grid, 'ステージ2 (1かい)');
-    const ledger = beginMazePlacement(grid, cols, rows, stairCell, wagashiBlocked);
+    const ledger = beginMazePlacement(grid, cols, rows, stairCell, ledgerBlocked);
+    // 池のセルは ledgerBlocked で配置除外済み (金箱と石は固定で置く)
+    ledger.claimFixed(watergateCell.r, watergateCell.c, 'gimmick');
 
     setupMazeFloor();
     setForestAtmosphere();
@@ -249,10 +432,32 @@ function setupStage2Floor1(): void {
 
     // 2026/12/03 追加(dm): 隠し部屋（ひび割れた壁の後ろの小さな部屋）
     if (typeof spawnHiddenRoomForGridStage === 'function') spawnHiddenRoomForGridStage(2, 0);
-    const stage2SwitchGateHandle = stage2WallHandles.get('V:0:0') ?? null;
+    const stage2WestDoorHandle = stage2WallHandles.get('V:0:0') ?? null;
 
-    // 2026/12/03 追加: 池と橋の下に水面を出す(見た目だけ)
+    // 2026/12/03 追加: 池と橋の下に水面を出す
     spawnWagashiPondWater(cols, rows);
+
+    // 水位ギミック: 初期は水が満ちた状態。金箱は池底に置く (ID維持・★4上限)
+    stage2PondGuardSpawned = false;
+    stage2PondPerimeterHandles = [];
+    stage2BridgeGateHandles = [];
+    spawnChest(cellToWorldX(pondCenter.c), cellToWorldZ(pondCenter.r), true, 'stage2-f1-switch-treasure');
+    stage2PondGoldChest = (typeof chests !== 'undefined') ? (chests.find((ch: any) => ch.id === 'stage2-f1-switch-treasure') || null) : null;
+    setStage2WaterLevel(false, cols, rows);
+    spawnStage2Watergate(cellToWorldX(watergateCell.c), cellToWorldZ(watergateCell.r));
+
+    // 隠し(浅): 池底のひび割れ石。水を抜いたときだけ見える
+    spawnCrackedSecret(cellToWorldX(pondStoneCell.c), cellToWorldZ(pondStoneCell.r), {
+      id: 'stage2-f1-pond-stone',
+      kind: 'stone',
+      visibleWhen: () => stage2WaterDrained,
+      soundText: '……池底で コツンと音がした',
+      nearText: 'ひび割れた石を調べる',
+      onOpen: () => {
+        spawnChest(cellToWorldX(pondStoneCell.c), cellToWorldZ(pondStoneCell.r), false, 'stage2-f1-secret-pond');
+        if (typeof window.showToast === 'function') window.showToast('石の下から 宝箱が出てきた！');
+      },
+    });
 
 
     {
@@ -272,9 +477,23 @@ function setupStage2Floor1(): void {
         window.scene.add(patch);
         stageDecorations.push(patch);
       }
-      spawnChest(roomCx, roomCz, true, 'stage2-f1-switch-treasure');
+      // 2026/12/09 変更(迷宮再設計 Phase 2): 西の部屋の入口は炭水化物の栄養の扉。
+      // 中には銀の宝箱と栄養メモ (隠し部屋の入口専用で、必須路ではない)
+      spawnChest(roomCx, roomCz, false, 'stage2-f1-secret-nutrition');
       spawnTorch(roomCx, roomCz - 1.6);
-      registerSwitchGate(stage2SwitchGateHandle, 'stage2-f1-switches', 3);
+      if (stage2WestDoorHandle) {
+        spawnNutritionDoor(cellToWorldX(0) - cellConst / 2, cellToWorldZ(0), wallThick, cellConst, 'carb', 'stage2-f1-nutrition-door', {
+          handle: stage2WestDoorHandle,
+          onOpen: () => {
+            if (typeof window.showDialogueOnce === 'function') {
+              window.showDialogueOnce('stage2-f1-nutrition-memo', [
+                { name: '', text: '栄養メモ: 炭水化物は 体を動かすエネルギーのもと。' },
+                { name: '', text: '和菓子の仲間は 炭水化物が多いみたいだ。' },
+              ]);
+            }
+          },
+        });
+      }
     }
 
     const startX = cellToWorldX(0), startZ = cellToWorldZ(0);
@@ -291,20 +510,6 @@ function setupStage2Floor1(): void {
 
     const usedCells = new Set<string>([...wagashiBlocked, `0,0`, `${stairCell.r},${stairCell.c}`]);
     const chestUsed = new Set<string>([...wagashiBlocked, `0,0`, `${stairCell.r},${stairCell.c}`]);
-
-    {
-      let buttonSpawned = 0, buttonGuard = 0;
-      while (buttonSpawned < 3 && buttonGuard < 500) {
-        buttonGuard++;
-        const spot = ledger.pick('gimmick', { bandMin: 0.1, bandMax: 0.9, minSeparation: 2, minDistFromStart: 2 });
-        if (!spot) break;
-        const r = spot.r, c = spot.c;
-        chestUsed.add(`${r},${c}`);
-        usedCells.add(`${r},${c}`);
-        spawnSwitchButton(cellToWorldX(c), cellToWorldZ(r), 'stage2-f1-switches', `stage2-f1-switch-${r}-${c}`);
-        buttonSpawned++;
-      }
-    }
 
     // 2026/12/03 追加(df): 迷宮のトレーナーNPC(1階に1人)
     if (typeof spawnStageTrainers === 'function') {
@@ -329,21 +534,6 @@ function setupStage2Floor1(): void {
       spawnChest(cellToWorldX(c), cellToWorldZ(r), false, `stage2-f1-chest-${r}-${c}`);
       chestSpawned++;
     }
-
-    {
-      let secretGuard = 0;
-      while (secretGuard < 500) {
-        secretGuard++;
-        const spot = ledger.pick('secret', { hidden: true, preferDeadEnd: true, bandMin: 0.2, minSeparation: 2 });
-        if (!spot) break;
-        const r = spot.r, c = spot.c;
-        chestUsed.add(`${r},${c}`);
-        usedCells.add(`${r},${c}`);
-        placeHiddenStageSecret(cellToWorldX(c), cellToWorldZ(r), { kind: 'chest', id: `stage2-f1-secret-${r}-${c}` });
-        break;
-      }
-    }
-
 
     {
       let corridorGuard = 0;
@@ -432,9 +622,9 @@ function setupStage2Floor1(): void {
 
 
     if (typeof window.showDialogueOnce === 'function') {
-      window.showDialogueOnce('stage2-f1-switch-hint', [
-        { name: '', text: '森のどこかに、光るボタンが3つ かくれているようだ。' },
-        { name: '', text: '全部おすと、なにかが起こるかも……？' },
+      window.showDialogueOnce('stage2-f1-watergate-hint', [
+        { name: '', text: '池のほとりに 水門のレバーがある。水を抜くと 池底を歩けるようだ。' },
+        { name: '', text: '水を戻せば 橋が使える。どちらでも 水門へは戻れるよ。' },
       ]);
     }
   });
@@ -501,13 +691,30 @@ function setupStage2Floor2(): void {
 
     // 2026/12/02 変更: 1かいと同じく、グリッド生成と resetExploration() を
     // setupMazeFloor() の前に回した(理由は1かいと同じ)。
-    const grid     = generateWagashiMaze(cols, rows);
+    // 2026/12/09 変更(迷宮再設計 Phase 2・2階改変): 橋の行が2回目以降の
+    // 入場で1行ずれる (改変1)。池底の近道はボス側のスイッチで開く (改変2)。
+    const stage2Flags = (window as any).storyFlags || ((window as any).storyFlags = {});
+    const bridgeShifted = !!stage2Flags.stage2F2DoorShifted;
+    const bridgeShift = bridgeShifted ? 1 : 0;
+    const grid     = generateWagashiMaze(cols, rows, { bridgeShift, openPond: true });
     const bossCell = findFarthestCell(grid, cols, rows);
     const wagashiBlocked = wagashiUnwalkableKeys(grid, cols, rows);
-    const deepCell = pickStage2FixedChestCell(grid, cols, rows, bossCell, wagashiBlocked);
+    const pond = wagashiPondRect(cols, rows);
+    const bridgeR = wagashiBridgeR(cols, rows, bridgeShift);
+    const healCell = { r: rows - 2, c: 1 };
+    // 台帳用グリッドは池の周囲を閉じた状態にする (近道が開く前の距離で配置する)
+    const ledgerGrid = cloneMazeGrid(grid);
+    for (const edge of wagashiPondPerimeterEdges(cols, rows, bridgeShift)) {
+      setMazeEdge(ledgerGrid, edge.r, edge.c, edge.dir, false);
+    }
+    const deepCell = pickStage2FixedChestCell(ledgerGrid, cols, rows, bossCell, wagashiBlocked);
+    const ledgerBlocked = new Set<string>(wagashiBlocked);
+    for (const pc of wagashiPondCells(cols, rows, bridgeShift)) ledgerBlocked.add(`${pc.r},${pc.c}`);
     resetExploration(grid, 'ステージ2 (2かい)');
-    const ledger = beginMazePlacement(grid, cols, rows, bossCell, wagashiBlocked);
+    const ledger = beginMazePlacement(ledgerGrid, cols, rows, bossCell, ledgerBlocked);
     ledger.claimFixed(deepCell.r, deepCell.c, 'chest-fixed');
+    ledger.claimFixed(healCell.r, healCell.c, 'heal');
+    if (!bridgeShifted) stage2Flags.stage2F2DoorShifted = true;
 
     setupMazeFloor();
     setForestAtmosphere();
@@ -518,8 +725,89 @@ function setupStage2Floor2(): void {
 
     buildMazeWallsFromGrid(grid, cols, rows);
 
-    // 2026/12/03 追加: 池と橋の下に水面を出す(見た目だけ)
-    spawnWagashiPondWater(cols, rows);
+    // 改変2: 池底の近道。池の周囲を取り外し壁で塞ぎ、ボス側のスイッチで開く
+    for (const edge of wagashiPondPerimeterEdges(cols, rows, bridgeShift)) {
+      const handle = addStage2EdgeSegment(edge);
+      registerSwitchGate(handle, 'stage2-f2-shortcut', 1);
+    }
+    {
+      const spot = ledger.pick('gimmick', { bandMin: 0.7, minSeparation: 1 });
+      if (spot) spawnSwitchButton(cellToWorldX(spot.c), cellToWorldZ(spot.r), 'stage2-f2-shortcut', 'stage2-f2-shortcut-switch', 0x4a9ac9);
+    }
+
+    // 改変3: ボス前の静かな間 (西の庭の回復スポット)
+    spawnHealSpot(cellToWorldX(healCell.c), cellToWorldZ(healCell.r));
+
+    // 2026/12/03 追加: 池と橋の下に水面を出す
+    spawnWagashiPondWater(cols, rows, bridgeShift);
+
+    // 濡れた床: 橋の行は滑る (水位の応用。ダメージなし)
+    addJellyRect(
+      (cellToWorldX(pond.c0) + cellToWorldX(pond.c0 + pond.w - 1)) / 2,
+      cellToWorldZ(bridgeR),
+      pond.w * cellConst, cellConst, 'wet',
+    );
+
+    if (bridgeShifted && typeof window.showDialogueOnce === 'function') {
+      window.showDialogueOnce('stage2-f2-bridge-shifted', [
+        { name: '', text: '……あれ？ 橋の場所が 前と少しちがう気がする。' },
+      ]);
+    }
+
+    // 隠し(深): 竹の影が示す場所の落とし穴 → 小部屋 → 炭水化物の栄養の扉 → 竹の行灯
+    {
+      const bambooSpot = ledger.pick('secret', { hidden: true, preferDeadEnd: true, bandMin: 0.3, minSeparation: 2 });
+      if (bambooSpot) {
+        const bx = cellToWorldX(bambooSpot.c);
+        const bz = cellToWorldZ(bambooSpot.r);
+        const landingX = bx;
+        const landingZ = cellToWorldZ(rows);
+        const innerZ = cellToWorldZ(rows + 1);
+        buildMazeOutsideRoom(landingX, landingZ, 'S');
+        buildMazeOutsideRoom(landingX, innerZ, 'N');
+        spawnReturnLadder(landingX - 1.2, landingZ, bx, bz);
+        spawnNutritionDoor(landingX, landingZ + cellConst / 2, cellConst, wallThick, 'carb', 'stage2-f2-nutrition-door', {
+          onOpen: () => {
+            const flags = (window as any).storyFlags || {};
+            if (!flags.stage2F2BambooLantern) {
+              flags.stage2F2BambooLantern = true;
+              if (typeof window.grantDecorationItem === 'function') window.grantDecorationItem('bamboolantern', 1);
+              if (typeof window.showDialogueOnce === 'function') {
+                window.showDialogueOnce('stage2-f2-bamboo-memo', [
+                  { name: '', text: '竹の行灯を見つけた！ 島に飾れる家具だ。' },
+                  { name: '', text: '栄養メモ: 竹は食物繊維が豊富。おなかの調子を整えてくれる。' },
+                  {
+                    choiceTitle: '竹の影のメモ',
+                    choice: [
+                      { label: '大切に持ち帰ろう', tone: 'serious', lines: [{ name: '', text: '竹の行灯を 大切にしまった。' }] },
+                      { label: '島に飾ろう', tone: 'normal', lines: [{ name: '', text: '島に飾るのが楽しみだ。' }] },
+                      { label: '夜に光らせて驚かそう', tone: 'funny', lines: [{ name: '', text: 'タケオを驚かせる計画が ひそかに始まった。' }] },
+                    ],
+                  },
+                ]);
+              }
+            }
+          },
+        });
+        const lanternProp = buildBambooLanternProp();
+        lanternProp.position.set(landingX, 0, innerZ);
+        if (window.scene) window.scene.add(lanternProp);
+        stageDecorations.push(lanternProp);
+        spawnHiddenPitfall(bx, bz, landingX, landingZ, 'stage2-f2-bamboo-pitfall', { armed: false });
+        spawnCrackedSecret(bx, bz, {
+          id: 'stage2-f2-bamboo-shadow',
+          kind: 'bamboo',
+          soundText: '……竹が サワサワと鳴っている',
+          nearText: '竹の影を調べる',
+          onOpen: () => {
+            armHiddenPitfall('stage2-f2-bamboo-pitfall');
+            if (typeof window.showToast === 'function') window.showToast('竹の影の下の地面が 弱くなっている……乗ると落ちそうだ');
+          },
+        });
+        // 既に調べ済みの再訪では、最初から落ちられる状態にする
+        if (stage2Flags['stage2-f2-bamboo-shadow']) armHiddenPitfall('stage2-f2-bamboo-pitfall');
+      }
+    }
 
 
     const startX = cellToWorldX(0), startZ = cellToWorldZ(0);
@@ -611,7 +899,7 @@ function setupStage2Floor2(): void {
       () => Math.random() < 0.7
         ? ((typeof window.buildPineTreeProp === 'function') ? window.buildPineTreeProp(0x28481f, 0x3a2a1c) : new THREE.Group())
         : ((typeof window.buildLeafyTreeProp === 'function') ? window.buildLeafyTreeProp(0x38621f, 0x4a3624) : new THREE.Group()),
-      { density: 0.4, excludeCells: [{ r: 0, c: 0 }, { r: bossCell.r, c: bossCell.c }, ...wagashiPondCells(cols, rows)] });
+      { density: 0.4, excludeCells: [{ r: 0, c: 0 }, { r: bossCell.r, c: bossCell.c }, ...wagashiPondCells(cols, rows, bridgeShift)] });
 
     const scene = window.scene;
     {
@@ -620,7 +908,7 @@ function setupStage2Floor2(): void {
         treeGuard++;
         const r = Math.floor(Math.random() * rows);
         const c = Math.floor(Math.random() * cols);
-        if (wagashiIsPondCell(r, c, cols, rows)) continue;
+        if (wagashiIsPondCell(r, c, cols, rows, bridgeShift)) continue;
         // 2026/12/04 修正(全面点検): 歩けない密閉セルにも置かれて無駄になっていた(ステージ1の松明は cakeBlocked を除外済み)
         if (wagashiBlocked.has(`${r},${c}`)) continue;
         if (!ledger.walkable(r, c) || ledger.isClaimed(r, c)) continue;
@@ -643,7 +931,7 @@ function setupStage2Floor2(): void {
         torchGuard++;
         const r = Math.floor(Math.random() * rows);
         const c = Math.floor(Math.random() * cols);
-        if (wagashiIsPondCell(r, c, cols, rows)) continue;
+        if (wagashiIsPondCell(r, c, cols, rows, bridgeShift)) continue;
         // 2026/12/04 修正(全面点検): 歩けない密閉セルにも置かれて無駄になっていた(ステージ1の松明は cakeBlocked を除外済み)
         if (wagashiBlocked.has(`${r},${c}`)) continue;
         if (!ledger.walkable(r, c) || ledger.isClaimed(r, c)) continue;

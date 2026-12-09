@@ -336,11 +336,12 @@ if (typeof document !== 'undefined' && typeof document.addEventListener === 'fun
 }
 
 // ダッシュゲージを3Dプレイヤーの頭上へ投影する。カメラが無い画面では現在位置を維持する。
-window.updateDashGaugeAnchor = (target: any, camera: any) => {
+// yOffset は対象の基準点からどれだけ上を指すか (船は帆柱がある分だけ高くする)。
+window.updateDashGaugeAnchor = (target: any, camera: any, yOffset: number = 1.25) => {
   const badge = document.getElementById('dash-stamina-badge');
   if (!badge || !target || !camera || typeof target.getWorldPosition !== 'function') return;
   const point = target.getWorldPosition(new THREE.Vector3());
-  point.y += 1.25;
+  point.y += yOffset;
   point.project(camera);
   const visible = point.z > -1 && point.z < 1 && Math.abs(point.x) < 1.15 && Math.abs(point.y) < 1.15;
   if (badge.dataset.dashing !== 'true' || !visible) {

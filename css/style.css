@@ -2530,6 +2530,15 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   white-space: nowrap;
 }
 
+/* 初回出航の案内 (2026/12/09 追加): 指差しに合わせてボタン自体も脈打たせる */
+#btn-sail-depart.sail-depart-guide {
+  animation: sail-depart-guide-pulse 1.1s ease-in-out infinite;
+}
+@keyframes sail-depart-guide-pulse {
+  0%, 100% { box-shadow: 0 3px 10px rgba(31, 127, 193, 0.45), 0 0 0 0 rgba(255, 201, 60, 0.85); }
+  50% { box-shadow: 0 3px 14px rgba(31, 127, 193, 0.6), 0 0 0 7px rgba(255, 201, 60, 0); }
+}
+
 /* 船で出航するボタン (2026/12/06 追加・船移動) */
 #btn-sail-depart {
   /* 2026/12/07: 白文字で4.5:1を満たすよう開始色を濃くした (旧 --c-blue-300 は約1.7:1) */

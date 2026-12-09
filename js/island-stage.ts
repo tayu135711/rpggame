@@ -3417,6 +3417,9 @@ function openStageSelectScreen() {
   if (io) io.style.display = 'none';
   if (stageSelectScreenEl) stageSelectScreenEl.style.display = 'block';
   stageSelectOpen = true;
+  // 2026/12/09 追加: 初回出航の案内(指差し)は画面表示後でないと対象を測れないため、
+  // 表示直後にもう一度だけ案内判定を走らせる (sailing.ts)。
+  if (typeof (window as any).sailUpdateFirstDepartGuide === 'function') (window as any).sailUpdateFirstDepartGuide();
   (btnStageSelectExit as HTMLButtonElement | null)?.focus();
 
   // タブのメインをアクティブにする
@@ -3454,6 +3457,8 @@ function refreshEventTabLoginBadge(): void {
 }
 
 function closeStageSelectScreen() {
+  // 2026/12/09 追加: 初回出航の案内(指差し)が残らないよう閉じる側でも消す
+  if (typeof (window as any).sailHideFirstDepartGuide === 'function') (window as any).sailHideFirstDepartGuide();
   // 2026/12/05 追加(状態の組み合わせ対策): 島へ戻る/ステージへ出発する前に、
   // ステージ選択の上に開いたままのオーバーレイがあれば閉じる (開く側と対)。
   if (typeof closeAllVisibleOverlays === 'function') closeAllVisibleOverlays();

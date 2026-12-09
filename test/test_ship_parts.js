@@ -56,13 +56,13 @@ const ALL_NULL = { hull: null, cannon: null, sail: null, figurehead: null };
 /* ---------- (a) パーツ定義 ---------- */
 console.log('(a) パーツ定義');
 const defs = ctx.SHIP_PART_DEFS;
-check('パーツは12品ある', Array.isArray(defs) && defs.length === 12, String(defs && defs.length));
+check('パーツは13品ある (2026/12/09 20連戦制覇の船首像を追加)', Array.isArray(defs) && defs.length === 13, String(defs && defs.length));
 const slots = ['hull', 'cannon', 'sail', 'figurehead'];
 slots.forEach(slot => {
   const inSlot = defs.filter(d => d.slot === slot);
-  check(`${slot} は3品ある`, inSlot.length === 3, String(inSlot.length));
+  check(`${slot} は${slot === 'figurehead' ? 4 : 3}品ある`, inSlot.length === (slot === 'figurehead' ? 4 : 3), String(inSlot.length));
 });
-check('キーは重複しない', new Set(defs.map(d => d.key)).size === 12);
+check('キーは重複しない', new Set(defs.map(d => d.key)).size === defs.length);
 check('全品に名前と説明がある', defs.every(d => d.name && d.desc));
 check('店売り品は4品で値段がある', defs.filter(d => d.price).length === 4 && defs.filter(d => d.price).every(d => d.price > 0));
 // 2026/12/08 変更: 店売りの基本4品も金の宝箱で出るようになり、宝箱品は11品

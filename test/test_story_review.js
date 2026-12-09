@@ -162,7 +162,8 @@ console.log('--- 4) 句読点・口調 ---');
 // =========================================================
 console.log('--- 5) 新しい要素の会話の整合性 ---');
 {
-  check('ボスラッシュの実装ファイルは撤廃されている', !fs.existsSync(path.join(root, 'js/boss-rush.ts')));
+  // 2026/12/09 変更(ボスラッシュ20連戦): 旧ボスラッシュは撤廃のまま20連戦として復活
+  check('ボスラッシュ20連戦の実装ファイルがある', fs.existsSync(path.join(root, 'js/boss-rush.ts')));
   check('隠し部屋の実装ファイルがある', fs.existsSync(path.join(root, 'js/hidden-rooms.ts')));
   check('天気・時間帯の実装ファイルがある', fs.existsSync(path.join(root, 'js/weather-time.ts')));
   const story = read('js/story.ts');

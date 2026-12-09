@@ -14084,8 +14084,8 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   padding: 6px 16px;
   border-radius: 999px;
   background: rgba(26, 20, 38, 0.82);
-  border: 1.5px solid #d9a441;
-  color: #ffe9a8;
+  border: 1.5px solid var(--gold-frame);
+  color: var(--gold-pale);
   font-size: var(--fs-md, 15px);
   font-weight: 700;
   letter-spacing: 0.04em;
@@ -14100,7 +14100,7 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   }
 }
 .dex-boss-rush-record {
-  color: #b8860b;
+  color: var(--gold-deep);
   font-weight: 700;
 }
 

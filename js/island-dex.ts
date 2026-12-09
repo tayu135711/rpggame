@@ -200,6 +200,14 @@ function showDenpaStatusModal(fighter: Fighter, options: {
     }
   }
 
+  // 2026/12/09 追加: お絵かき味方の性格(AI評価で付き、セーブにも残る)
+  const personalityEl = document.getElementById('denpa-status-personality');
+  if (personalityEl) {
+    const personality = (fighter.isDrawnAlly && fighter.drawnPersonality) ? fighter.drawnPersonality : '';
+    personalityEl.textContent = personality ? `性格：${personality}` : '';
+    personalityEl.style.display = personality ? 'block' : 'none';
+  }
+
   // 鮮度情報表示
   const freshBox = document.getElementById('denpa-status-freshness-box');
   const freshPill = document.getElementById('denpa-status-freshness-pill');

@@ -1660,7 +1660,11 @@ function getSpeed(entity: any): number {
   const atk = typeof entity.atk === 'number'
     ? entity.atk
     : ((entity.type && entity.type.atk) || (entity.typeRef && entity.typeRef.atk) || 5);
-  return (6 + atk * 0.9 + Math.random() * 2) * spdMult * freshnessSpdMult;
+  // 2026/12/09 追加: お絵かき味方のAI評価「すばやさ寄せ」(spd=14)を、標準10への
+  // 上乗せとして効かせる。通常の味方は spd を持たないため従来どおり攻撃力から算出する。
+  const drawnSpdBonus = (entity.isDrawnAlly && typeof entity.spd === 'number')
+    ? Math.max(0, entity.spd - 10) : 0;
+  return (6 + atk * 0.9 + drawnSpdBonus + Math.random() * 2) * spdMult * freshnessSpdMult;
 }
 
 /** 敵の人数に応じた配置 */

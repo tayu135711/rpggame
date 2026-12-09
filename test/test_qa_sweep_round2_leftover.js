@@ -338,6 +338,12 @@ ev('endPartyFormationBonus();');
 check('(e) ガチャモーダルが存在しない', ev('document.getElementById("gacha-modal")') === null);
 const equipBefore = ev('playerEquipInventory.length');
 ev('diamonds = 50;');
+// 2026/12/09 段階分け: 星4栄養装備はステージ10以降。まず未解禁では買えないことを確認する
+ev('renderDiamondShopList();');
+check('(e) 栄養装備: ステージ10前は購入ボタンが無く「ステージ10で買えるよ」表示',
+  ev('document.getElementById("btn-buy-nutrition-equip-head")') === null
+  && ev('document.getElementById("diamond-shop-list") ? document.getElementById("diamond-shop-list").textContent.includes("ステージ10で買えるよ") : document.body.textContent.includes("ステージ10で買えるよ")') === true);
+ev('openedChestIds.add("stage-cleared:9");');
 ev('renderDiamondShopList();');
 ev('document.getElementById("btn-buy-nutrition-equip-head").click()');
 check('(e) 栄養装備: 確認ダイアログが出る', ev('confirmDialogOpen') === true);

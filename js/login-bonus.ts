@@ -191,12 +191,22 @@ let loginBonusDay7IntroWatchId: ReturnType<typeof setTimeout> | null = null;
  * 同じく、会話・メニュー中は待って、島が静かになってから流す。
  */
 function checkLoginBonusDay7Intro(): void {
-  if (loginBonusClaimedDays < LOGIN_BONUS_REWARDS.length) return;
-  if (typeof storyFlags !== 'undefined' && storyFlags.seenLoginBonusDay7Intro) return;
+  // 2026/12/09 夜間点検で修正: 条件を満たさない場合は古い待ちタイマーを止める。
+  // 止めないと、セーブ切替(復元→新規開始など)の後に別セーブで誤発火し、
+  // 7日目未到達のセーブで紹介が出て既読フラグが汚染される。
+  const eligible = loginBonusClaimedDays >= LOGIN_BONUS_REWARDS.length
+    && !(typeof storyFlags !== 'undefined' && storyFlags.seenLoginBonusDay7Intro);
+  if (!eligible) {
+    if (loginBonusDay7IntroWatchId !== null) { clearTimeout(loginBonusDay7IntroWatchId); loginBonusDay7IntroWatchId = null; }
+    return;
+  }
   if (loginBonusDay7IntroWatchId !== null) return;
   const tick = () => {
     loginBonusDay7IntroWatchId = null;
     if (typeof islandOverlayOpen !== 'undefined' && !islandOverlayOpen) return; // 島を出た。次に島を開いたとき、もう一度ここから判定される
+    // 表示直前に条件を再確認する(待機中のセーブ切替対策)
+    if (loginBonusClaimedDays < LOGIN_BONUS_REWARDS.length
+      || (typeof storyFlags !== 'undefined' && storyFlags.seenLoginBonusDay7Intro)) return;
     if (typeof dialogueOpen !== 'undefined' && dialogueOpen) { loginBonusDay7IntroWatchId = setTimeout(tick, 500); return; } // 会話中は待つ
     if (typeof isIslandMenuOpen === 'function' && isIslandMenuOpen()) { loginBonusDay7IntroWatchId = setTimeout(tick, 500); return; } // メニュー中は待つ
     showLoginBonusDay7Intro();

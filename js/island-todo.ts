@@ -325,7 +325,7 @@ function todoEntries(): TodoEntry[] {
       ? `${rod3Name}を 手に入れた！`
       : rodTier > 0
         ? `つりざお ${rodTier}段階目・${rodTier + 1}段階目を めざそう`
-        : 'つりざお: なし・手に入れて 釣りを始めよう',
+        : 'つりざおはタケオにもらえるよ。島のつり場へ行ってみよう',
     state: 'active',
     tiers: [
       { id: 'r2', label: 'つりざお2段階目', achieved: rodTier >= 2, reward: todoReward(todoBait(10)) },

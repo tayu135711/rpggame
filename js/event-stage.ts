@@ -51,6 +51,9 @@ interface EventGardenSaveState {
   /** 「魚のうらみ」のクリア回数 (2026/12/08 追加) */
   fishGrudgeClears: number;
   claimedFishGrudgeMilestones: number[];
+  /** 限定装備「旅人の守り」を渡した記録 (2026/12/09 夜間点検で追加)。
+   *  売却後の再付与を防ぐ。旧セーブでは false が既定で、クリア数≧3 なら次回クリアで渡す */
+  travelerCharmGranted: boolean;
 }
 let eventGardenProgress: EventGardenSaveState = {
   bossCleared: false,
@@ -73,6 +76,7 @@ let eventGardenProgress: EventGardenSaveState = {
   fishGrudgeUnlocked: false,
   fishGrudgeClears: 0,
   claimedFishGrudgeMilestones: [],
+  travelerCharmGranted: false,
 };
 /** 2026/12/02 追加: イベントのコイン報酬にも、全体倍率(config.ts COIN_REWARD_MULT)をかける */
 function scaleCoinForEvent(amount: number): number {
@@ -101,6 +105,7 @@ function getEventGardenSaveState(): EventGardenSaveState {
     fishGrudgeUnlocked: !!eventGardenProgress.fishGrudgeUnlocked,
     fishGrudgeClears: Math.max(0, Math.floor(eventGardenProgress.fishGrudgeClears || 0)),
     claimedFishGrudgeMilestones: [...new Set(eventGardenProgress.claimedFishGrudgeMilestones || [])],
+    travelerCharmGranted: !!eventGardenProgress.travelerCharmGranted,
   };
 }
 
@@ -140,6 +145,7 @@ function restoreEventGardenSaveState(raw: Partial<EventGardenSaveState> = {}): v
     claimedFishGrudgeMilestones: Array.isArray(raw.claimedFishGrudgeMilestones)
       ? [...new Set(raw.claimedFishGrudgeMilestones.map(Number).filter(n => [3, 5, 10].includes(n)))]
       : [],
+    travelerCharmGranted: !!raw.travelerCharmGranted,
   };
 }
 
@@ -700,20 +706,28 @@ function grantEventChapterRewards(kind: 'wreck' | 'warehouse' | 'station' | 'mar
       compostState.berries += m.berries;
       compostState.nuts += m.nuts;
       messages.push(`★ ${t.label}${m.count}回クリア！ +${milestoneCoins}G / 野いちご+${m.berries} / 木の実+${m.nuts}`);
-      // 2026/12/09 追加: 「旅人の守り」(限定装備)は実り交換の削除に伴い入手先を
-      // 難破船3回クリアの追加報酬へ移した。1回きりなので所持済みなら渡さない。
-      if (kind === 'wreck' && m.count === 3 && !ownsTravelerCharm()
-        && Array.isArray((window as any).playerEquipInventory)) {
-        (window as any).playerEquipInventory.push({
-          id: 'equip-traveler-charm-' + Date.now(),
-          name: '旅人の守り',
-          part: '服',
-          rarity: 4,
-          hpBonus: 30,
-          atkBonus: 8,
-        });
-        messages.push('★ 限定装備「旅人の守り」を手に入れた！');
-      }
+    }
+  }
+  // 2026/12/09 追加: 「旅人の守り」(限定装備)は実り交換の削除に伴い入手先を
+  // 難破船3回クリアの追加報酬へ移した。1回きりなので所持済みなら渡さない。
+  // 2026/12/09 夜間点検で修正: 付与判定をマイルストーン分岐の外に出した。
+  // 分岐内だけだと、移行前に3回クリア済みの旧セーブ(3回分を受取済み)が
+  // 二度と分岐に入らず永久に入手不能になる。付与記録(travelerCharmGranted)で
+  // 売却後の再付与を防ぐ。記録が無いのに所持している場合は記録だけ付ける。
+  if (kind === 'wreck' && progress.wreckClears >= 3 && !progress.travelerCharmGranted) {
+    if (ownsTravelerCharm()) {
+      progress.travelerCharmGranted = true;
+    } else if (Array.isArray((window as any).playerEquipInventory)) {
+      (window as any).playerEquipInventory.push({
+        id: 'equip-traveler-charm-' + Date.now(),
+        name: '旅人の守り',
+        part: '服',
+        rarity: 4,
+        hpBonus: 30,
+        atkBonus: 8,
+      });
+      progress.travelerCharmGranted = true;
+      messages.push('★ 限定装備「旅人の守り」を手に入れた！');
     }
   }
   if (typeof window.restoreCompostSaveState === 'function') window.restoreCompostSaveState(compostState);

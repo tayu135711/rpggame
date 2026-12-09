@@ -1241,6 +1241,7 @@ function buildIslandTutorialWaypoints() {
   // 二重になるため、実習ツアーからは外す。今すぐ使える場所だけを案内する。
   return [
     {
+      id: 'fishing', // 2026/12/09 追加: ステップ完了時にタケオがつりざおをプレゼントする
       pos: (typeof FISHING_POS !== 'undefined') ? FISHING_POS : { x: -11, z: 10 },
       radius: 2.3,
       hint: '実習：つり場へ 行ってみよう',
@@ -1314,6 +1315,29 @@ function updateIslandTutorialPractice() {
       islandTutorialStepIndex = -1;
       portPromptAnswered = false;
       if (islandGuideHintEl) islandGuideHintEl.textContent = `船の前で ${interactKeyLabel()} を押してみよう`;
+    } else if (wp.id === 'fishing'
+        && typeof storyFlags !== 'undefined' && !storyFlags.takeoRodGifted
+        && typeof window.grantTakeoRodGift === 'function') {
+      // 2026/12/09 追加(ユーザー決定): つり場の説明が終わったら、タケオが最初の
+      // つりざおをプレゼントする。すでに竿を持っている場合は会話なしで受け取り済みにする。
+      const advanceAfterGift = () => {
+        islandTutorialAwaitingDialogue = false;
+        islandTutorialStepIndex += 1;
+        refreshIslandTutorialGuide();
+      };
+      const rodTierNow = (typeof fishingRodTier === 'number') ? fishingRodTier : 0;
+      const giftLines = (typeof window.getTakeoRodGiftLines === 'function') ? window.getTakeoRodGiftLines() : null;
+      if (rodTierNow <= 0 && typeof showDialogue === 'function' && giftLines && giftLines.length > 0) {
+        islandTutorialAwaitingDialogue = true; // プレゼント会話の間、到着判定を止める
+        showDialogue(giftLines, () => {
+          window.grantTakeoRodGift();
+          advanceAfterGift();
+        });
+      } else {
+        window.grantTakeoRodGift();
+        advanceAfterGift();
+      }
+      return;
     } else {
       islandTutorialStepIndex += 1;
     }
@@ -1472,7 +1496,7 @@ function updateTakeoProximity() {
     return;
   }
 
-  if (takeoTalkHintEl) takeoTalkHintEl.style.display = near ? 'block' : 'none';
+  if (takeoTalkHintEl) takeoTalkHintEl.style.display = (near && !shouldHideIslandTalkHints()) ? 'block' : 'none';
 
   const justPressed = keyDown && !takeoInteractKeyWasDown;
   takeoInteractKeyWasDown = keyDown;
@@ -1651,7 +1675,7 @@ function updateMukimukiProximity() {
     return;
   }
 
-  if (mukimukiTalkHintEl) mukimukiTalkHintEl.style.display = near ? 'block' : 'none';
+  if (mukimukiTalkHintEl) mukimukiTalkHintEl.style.display = (near && !shouldHideIslandTalkHints()) ? 'block' : 'none';
 
   const justPressed = keyDown && !mukimukiInteractKeyWasDown;
   mukimukiInteractKeyWasDown = keyDown;
@@ -1668,14 +1692,6 @@ function updateMukimukiProximity() {
 
 /** ムキムキマンに話しかけたときの会話。初回はタケオの紹介(一度だけ)が流れる */
 function talkToMukimukiMan(): void {
-  // 2026/12/06 追加(船移動 Phase 4): 会話の締めに船パーツのカスタマイズを案内する。
-  // 案内が使えない環境 (船移動が未解放・機能OFF・ship-parts.ts 未読込) では
-  // fallback をそのまま実行するので、従来の会話フローは壊れない。
-  // (この関数だけを抜き出して検証するテストがあるため、案内は関数内のローカルに閉じる)
-  const offerPartsOr = (fallback: () => void): void => {
-    if (typeof offerShipPartsAfterTalk === 'function') { offerShipPartsAfterTalk(fallback); return; }
-    fallback();
-  };
   if (typeof showDialogue !== 'function' || typeof storyFlags === 'undefined' || typeof STORY === 'undefined') return;
   if (!storyFlags.seenMukimukiIntro) {
     const intro = (typeof getMukimukiIntroLines === 'function') ? getMukimukiIntroLines(storyFlags) : null;
@@ -1692,73 +1708,113 @@ function talkToMukimukiMan(): void {
       return;
     }
   }
-  // 2026/12/03 追加(da): 仲間化ルート。すでに仲間なら専用のセリフ、
-  // 10体そろっていたら挑戦の案内、そろっていなければヒント(初回のみ)。
-  // 2026/12/03 変更(バグ修正の弾・I2): 拡張Dの案内より仲間化ルートを先に出す。
-  // 以前は拡張D未購入だと拡張の案内が先に出て、挑戦にたどり着けなかった。
-  if (typeof hasMukimukimanCompanion === 'function' && hasMukimukimanCompanion()) {
-    // 2026/12/04 変更(段階5): 加入セリフで終わらせず、会話が閉じたあとに、
-    // 買える拡張があればその案内へ進むようにした。以前はここで return して
-    // いたため、加入後は拡張の案内に到達できず、一切買えなくなっていた。
-    const joinedLines = (typeof getMukimukiJoinedLines === 'function') ? getMukimukiJoinedLines()
-      : (typeof getMukimukiLines === 'function') ? getMukimukiLines() : null;
-    if (joinedLines) {
-      // 2026/12/06 変更(Phase 4): 加入セリフのあとは、まず船パーツの案内を挟み、
-      // 断られたら従来どおり拡張の案内へ進む。
-      showDialogue(joinedLines, () => { offerPartsOr(() => { offerExpansionIfAvailable(); }); });
-    } else {
-      offerPartsOr(() => { offerExpansionIfAvailable(); });
-    }
-    return;
-  }
-  if (typeof hasAllProteinCompanions === 'function' && hasAllProteinCompanions()) {
-    showMukimukiChallengeOffer();
-    return;
-  }
+  // 2026/12/09 変更(実機指摘): 話しかけたらまず用件を選ぶ選択式にする
+  // (タケオのようじメニューと同じ形)。島の拡張の提案は「島を広げる」を
+  // 選んだときだけ出し、船のカスタマイズは選んだらすぐ開く。
+  // 仲間化の挑戦も用件の1つとして出す (到達できなくならないように)。
   if (typeof getMissingProteinCompanions === 'function' && typeof showDialogueOnce === 'function'
-    && !storyFlags.seenMukimukiProteinHint) {
+    && !storyFlags.seenMukimukiProteinHint
+    && !(typeof hasMukimukimanCompanion === 'function' && hasMukimukimanCompanion())
+    && !(typeof hasAllProteinCompanions === 'function' && hasAllProteinCompanions())) {
     const missing = getMissingProteinCompanions();
     const lines = ((STORY && STORY.mukimukiProteinHint) || []).map((l: any) => ({
       name: l.name, text: String(l.text).replace('%MISSING%', missing.join('・') || 'タンパク質の仲間'),
     }));
-    if (lines.length) showDialogueOnce('seenMukimukiProteinHint', lines);
+    if (lines.length) { showDialogueOnce('seenMukimukiProteinHint', lines); return; }
+  }
+  showMukimukiErrandMenu();
+}
+
+/**
+ * 2026/12/04 追加(段階5): 買える島の拡張があれば、その案内を出して true を返す。
+ * 案内は D→E→F の順にしか出ない。2026/12/09 に用件メニューから呼ぶ形へ移した。
+ */
+function offerExpansionIfAvailable(): boolean {
+  // 2026/12/03 追加(島の拡張D): ステージ3クリア後・未購入なら拡張の案内を出す。
+  if (typeof isIslandExpansionDAvailable === 'function' && typeof isIslandExpansionDPurchased === 'function'
+    && isIslandExpansionDAvailable() && !isIslandExpansionDPurchased()) {
+    showMukimukiExpansionOffer();
+    return true;
+  }
+  // 2026/12/03 追加(島の拡張E・F): Dの次はE、Eの次はF。順番にしか買えない
+  // (Eは拡張レベル2、Fは拡張レベル3なので、D未購入ではEの案内は出ない)。
+  if (typeof isIslandExpansionEAvailable === 'function' && typeof isIslandExpansionEPurchased === 'function'
+    && isIslandExpansionEAvailable() && !isIslandExpansionEPurchased()) {
+    showMukimukiExpansionOfferE();
+    return true;
+  }
+  if (typeof isIslandExpansionFAvailable === 'function' && typeof isIslandExpansionFPurchased === 'function'
+    && isIslandExpansionFAvailable() && !isIslandExpansionFPurchased()) {
+    showMukimukiExpansionOfferF();
+    return true;
+  }
+  return false;
+}
+
+/** 買える島の拡張があるか (用件メニューの出し分け用) */
+function hasPurchasableIslandExpansion(): boolean {
+  const d = typeof isIslandExpansionDAvailable === 'function' && typeof isIslandExpansionDPurchased === 'function'
+    && isIslandExpansionDAvailable() && !isIslandExpansionDPurchased();
+  const e = typeof isIslandExpansionEAvailable === 'function' && typeof isIslandExpansionEPurchased === 'function'
+    && isIslandExpansionEAvailable() && !isIslandExpansionEPurchased();
+  const f = typeof isIslandExpansionFAvailable === 'function' && typeof isIslandExpansionFPurchased === 'function'
+    && isIslandExpansionFAvailable() && !isIslandExpansionFPurchased();
+  return !!(d || e || f);
+}
+
+/**
+ * 2026/12/09 追加(実機指摘): ムキムキマンへのようじメニュー。
+ * タケオのようじメニューと同じ、会話ボックス内の選択肢で用件を選ぶ。
+ * 使える用件だけを並べ、選んだ用件の画面・提案をそのまま開く。
+ * 用件が何も無いとき (序盤) は、いつもの日常セリフだけを出す。
+ */
+function showMukimukiErrandMenu(): void {
+  if (typeof showDialogue !== 'function') return;
+  const joined = typeof hasMukimukimanCompanion === 'function' && hasMukimukimanCompanion();
+  const greetingRaw = joined
+    ? ((typeof getMukimukiJoinedLines === 'function') ? getMukimukiJoinedLines() : null)
+    : ((typeof getMukimukiLines === 'function') ? getMukimukiLines() : null);
+  const greeting = Array.isArray(greetingRaw) ? greetingRaw : (greetingRaw ? [greetingRaw] : [{ name: 'ムキムキマン', text: 'おう！ どうした？' }]);
+
+  let pendingAction: (() => void) | null = null;
+  const choices: any[] = [];
+  if (typeof (window as any).canOpenShipParts === 'function' && (window as any).canOpenShipParts()) {
+    choices.push({
+      label: '船をカスタマイズする',
+      lines: [{ name: 'ムキムキマン', text: 'おう！ 船の整備なら任せろ' }],
+      onChoose: () => { pendingAction = () => { (window as any).openShipPartsFromMenu(); }; },
+    });
+  }
+  if (hasPurchasableIslandExpansion()) {
+    choices.push({
+      label: '島を広げる',
+      lines: [{ name: 'ムキムキマン', text: '島を広げる話だな！' }],
+      onChoose: () => { pendingAction = () => { offerExpansionIfAvailable(); }; },
+    });
+  }
+  if (!joined && typeof hasAllProteinCompanions === 'function' && hasAllProteinCompanions()) {
+    choices.push({
+      label: 'ムキムキマンに挑戦する',
+      lines: [{ name: 'ムキムキマン', text: 'ほう、挑戦か！ いいぜ！' }],
+      onChoose: () => { pendingAction = () => { showMukimukiChallengeOffer(); }; },
+    });
+  }
+  if (!choices.length) {
+    showDialogue(greeting);
     return;
   }
-  // 2026/12/04 追加(段階5): 買える島の拡張があれば、その案内を出して true を返す。
-  // talkToMukimukiMan の中に関数として置く(関数宣言は巻き上げられるので、
-  // 加入後の会話の分岐からも呼べる)。案内は D→E→F の順にしか出ない。
-  function offerExpansionIfAvailable(): boolean {
-    // 2026/12/03 追加(島の拡張D): ステージ3クリア後・未購入なら拡張の案内を出す。
-    // 仲間化ルートのあとに出す(挑戦を塞がない)。
-    if (typeof isIslandExpansionDAvailable === 'function' && typeof isIslandExpansionDPurchased === 'function'
-      && isIslandExpansionDAvailable() && !isIslandExpansionDPurchased()) {
-      showMukimukiExpansionOffer();
-      return true;
-    }
-    // 2026/12/03 追加(島の拡張E・F): Dの次はE、Eの次はF。順番にしか買えない
-    // (Eは拡張レベル2、Fは拡張レベル3なので、D未購入ではEの案内は出ない)。
-    if (typeof isIslandExpansionEAvailable === 'function' && typeof isIslandExpansionEPurchased === 'function'
-      && isIslandExpansionEAvailable() && !isIslandExpansionEPurchased()) {
-      showMukimukiExpansionOfferE();
-      return true;
-    }
-    if (typeof isIslandExpansionFAvailable === 'function' && typeof isIslandExpansionFPurchased === 'function'
-      && isIslandExpansionFAvailable() && !isIslandExpansionFPurchased()) {
-      showMukimukiExpansionOfferF();
-      return true;
-    }
-    return false;
-  }
-  if (offerExpansionIfAvailable()) return;
-  if (typeof getMukimukiLines === 'function') {
-    const dailyLines = getMukimukiLines();
-    if (Array.isArray(dailyLines) && dailyLines.length) {
-      // 2026/12/06 変更(Phase 4): 日常セリフの締めに船パーツの案内を出す。
-      showDialogue(dailyLines, () => { offerPartsOr(() => {}); });
-    } else {
-      showDialogue(dailyLines);
-    }
-  }
+  choices.push({
+    label: 'やめる',
+    lines: [{ name: 'ムキムキマン', text: 'おう、また声をかけてくれ' }],
+  });
+  showDialogue([
+    ...greeting,
+    {
+      choiceTitle: 'ムキムキマンへの ようじ',
+      choicePrompt: 'どうする？',
+      choice: choices,
+    },
+  ], () => { if (pendingAction) pendingAction(); });
 }
 
 /**

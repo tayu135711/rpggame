@@ -656,13 +656,16 @@ const SPECIAL_EQUIP_EFFECT_LABELS: Record<string, string> = {
   nutritionEcho: '栄養の余韻：最初の栄養連携を1回だけ保存',
   // 2026/12/06 追加(装備拡充): 効果つき装備 (EFFECT_EQUIP_DEFS) の効果文。
   // 装備画面・宝箱の表示はこの表を引くので、効果の説明はここに書く。
-  nutrientBoost: '戦闘開始時、ランダムで栄養素が1つ増える',
+  // 2026/12/09 変更(星5は最強格): 星5効果品の数値に合わせて文言を更新。
+  nutrientBoost: '戦闘開始時、ランダムで栄養素が2つ増える',
   startAtkBuff: '戦闘開始時、こうげき力が2ターン15%上がる',
   startSpdBuff: '戦闘開始時、すばやさが3ターン20%上がる',
-  regen: 'ラウンド終了時、最大HPの3%回復する',
-  // 2026/12/09 追加(ボスラッシュ20連戦): 制覇報酬マントの継続回復(5%)
-  gateRegen: 'ラウンド終了時、最大HPの5%回復する',
-  atkDownOnHit: 'こうげき時50%で、敵のこうげき力を3ターン25%下げる',
+  regen: 'ラウンド終了時、最大HPの8%とMP4を回復する',
+  // 2026/12/09 追加(ボスラッシュ20連戦): 制覇報酬マントの継続回復
+  // (2026/12/10 調整: 星5服の固有回復8%+MP3より一段上のHP10%+MP3にした。
+  //  名前つき星5「のこりびのマント」(10%+MP5)よりは下。合算上限HP15%/MP8の内側)
+  gateRegen: 'ラウンド終了時、最大HPの10%とMP3を回復する',
+  atkDownOnHit: 'こうげき時65%で、敵のこうげき力を3ターン35%下げる',
 };
 function getEquipSpecialEffectLabel(effectId: string | undefined | null): string {
   return effectId ? (SPECIAL_EQUIP_EFFECT_LABELS[effectId] || '特別な効果') : '';
@@ -702,7 +705,8 @@ interface SkillChangeEquipDef {
 const SKILL_CHANGE_EQUIP_DEFS: SkillChangeEquipDef[] = [
   {
     key: 'bravePendant', name: 'ゆうきのペンダント', part: '頭', rarity: 4,
-    forChara: 'trainer', charaName: '主人公', minStage: 3,
+    // 2026/12/09 変更(装備レア度の段階分け): 目玉プールの解禁を 3→5 にした
+    forChara: 'trainer', charaName: '主人公', minStage: 5,
     // ゆうきの一撃 (1.3倍/MP8) → 2段攻撃。合計倍率は同じ1.3で、会心率+10%ぶんだけ
     // 期待値が +7% (1.3×1.3×1.07)。MP9 で割に合わせる。検証: test_loot_skillgear.js
     skill: {
@@ -713,7 +717,8 @@ const SKILL_CHANGE_EQUIP_DEFS: SkillChangeEquipDef[] = [
   },
   {
     key: 'bigGameHook', name: '大物の釣り針', part: '服', rarity: 4,
-    forChara: 'takeo', charaName: 'タケオ', minStage: 5,
+    // 2026/12/09 変更(装備レア度の段階分け): 目玉プールの解禁を 5→7 にした
+    forChara: 'takeo', charaName: 'タケオ', minStage: 7,
     // 一本釣りスラッシュ (1.35倍/MP9) → 単体高威力+低確率の足止め。
     // ダメージ期待値は 1.5/1.35 = +11.1% (制約の±15%以内)。足止め 25% は
     // hitRate で判定し、外れてもダメージは当たる。MP12 が追加効果の対価。
@@ -737,44 +742,43 @@ const SKILL_CHANGE_EQUIP_DEFS: SkillChangeEquipDef[] = [
     },
   },
   // 2026/12/06 追加(装備拡充): 各キャラ2品目。いずれも星5で、入手は金の宝箱の
-  // 目玉プールのみ (minStage 以降)。技の期待値は元の技の ±15% 以内
-  // (検証: test_loot_star5_effects.js)。
+  // 目玉プールのみ (minStage 以降)。
+  // 2026/12/09 変更(星5は最強格): 元の技と同等 (±15%) の設計から、星5らしく
+  // 一段強い技へ引き上げた。期待値は元の技の約1.25〜1.35倍
+  // (検証: test_loot_star5_effects.js / test_equip_rarity_bands.js)。
   {
     key: 'windBandana', name: 'かぜのバンダナ', part: '頭', rarity: 5,
     forChara: 'trainer', charaName: '主人公', minStage: 10,
-    // ゆうきの一撃 (1.3倍/MP8) → 威力を少し落として攻撃力ダウンを付けた技。
-    // ダメージ期待値は 1.2/1.3 = 0.92倍。デバフ (50%で2ターン15%ダウン) の
-    // 期待値ぶんを足すと元の技とほぼ同等になる。MP9 が追加効果の対価。
+    // ゆうきの一撃 (1.3倍/MP8) → 威力もデバフも上回る最強格の技。
+    // ダメージ1.55倍 + 75%で2ターン攻撃力30%ダウン。MP11 が対価。
     skill: {
-      role: 'attack', name: 'かぜきり', dmgMult: 1.2, mpCost: 9,
-      atkDebuffMult: 0.85, debuffTurns: 2, hitRate: 0.5,
+      role: 'attack', name: 'かぜきり', dmgMult: 1.55, mpCost: 11,
+      atkDebuffMult: 0.70, debuffTurns: 2, hitRate: 0.75,
       effectElement: 'nature', motion: 'slash',
-      desc: '敵1体に かぜの こうげき。50%の確率で 敵のこうげき力を下げる',
+      desc: '敵1体に かぜの こうげき。75%の確率で 敵のこうげき力を 大きく下げる',
     },
   },
   {
     key: 'danceHappi', name: 'おどるはっぴ', part: '服', rarity: 5,
     forChara: 'takeo', charaName: 'タケオ', minStage: 12,
-    // 一本釣りスラッシュ (1.35倍/MP9) → 威力を落としてこんらんを付けた技。
-    // ダメージ期待値は 1.2/1.35 = 0.89倍。こんらん (20%・2ターン) は敵の行動を
-    // 50%で味方側へそらすため、その期待値ぶんで元の技に並ぶ。MP11 が対価。
+    // 一本釣りスラッシュ (1.35倍/MP9) → 威力もこんらん率も上回る最強格の技。
+    // ダメージ1.5倍 + こんらん40%・2ターン。MP12 が対価。
     skill: {
-      role: 'attack', name: 'さかなダンス', dmgMult: 1.2, mpCost: 11,
-      confuseChance: 0.2, confuseTurns: 2,
+      role: 'attack', name: 'さかなダンス', dmgMult: 1.5, mpCost: 12,
+      confuseChance: 0.40, confuseTurns: 2,
       effectElement: 'water', motion: 'spin',
-      desc: '敵1体に おどりの こうげき。20%の確率で こんらんさせる',
+      desc: '敵1体に おどりの こうげき。40%の確率で こんらんさせる',
     },
   },
   {
     key: 'hokuhokuHat', name: 'ほくほくの帽子', part: '頭', rarity: 5,
     forChara: 'sweetPotato', charaName: 'スイートポテト', minStage: 15,
-    // みんな応援！ (こうげき+25%・会心+25%/3ターン/MP10) → 回復+攻撃アップの複合。
-    // 回復18%とこうげき+15% (3ターン) の合計期待値は、元の技とほぼ同等
-    // (検証: test_loot_star5_effects.js の戦闘シミュレーション)。MP11 が対価。
+    // みんな応援！ (こうげき+25%・会心+25%/3ターン/MP10) → 回復35%+
+    // 攻撃+35%+会心+20%の最強格の複合技。MP13 が対価。
     skill: {
-      role: 'buff', name: 'ほくほくガード', healPct: 0.18, atkBuffMult: 1.15, buffTurns: 3, mpCost: 11,
+      role: 'buff', name: 'ほくほくガード', healPct: 0.35, atkBuffMult: 1.35, critBuffPct: 0.20, buffTurns: 3, mpCost: 13,
       effectElement: 'fire', motion: 'buff',
-      desc: 'みかた全員の HPを 回復し、こうげき力を 少し上げる',
+      desc: 'みかた全員の HPを 大きく回復し、こうげき力と会心率を 上げる',
     },
   },
 ];
@@ -826,38 +830,48 @@ interface EffectEquipDef {
   buffTurns?: number;
   /** 継続回復: ラウンド終了時に回復する最大HPの割合 */
   regenPct?: number;
+  /** 継続回復と一緒に回復するMP (ラウンド終了時) */
+  mpRegen?: number;
+  /** 栄養素ブースト: 戦闘開始時に増やす栄養素の個数 (既定1) */
+  nutrientCount?: number;
   /** 攻撃時デバフ: 発動率・敵の攻撃力倍率・持続ターン */
   debuffChance?: number;
   debuffMult?: number;
   debuffTurns?: number;
 }
+// 2026/12/09 変更(装備レア度の段階分け・星5は最強格): 星4以上の装備は
+// ステータスを差し引かず (statRarity=rarity)、効果はその上に乗せる。
+// 星5の効果は最強格へ引き上げた (回復8%+MP、攻撃低下65%・35%減、栄養素2個)。
+// 星4の効果品は目玉プールの解禁ステージを段階分けに合わせた (5→8 / 6→9)。
 const EFFECT_EQUIP_DEFS: EffectEquipDef[] = [
   {
-    key: 'manpukuHat', name: 'まんぷくの帽子', part: '頭', rarity: 5, statRarity: 4,
-    effectId: 'nutrientBoost', minStage: 9,
+    key: 'manpukuHat', name: 'まんぷくの帽子', part: '頭', rarity: 5, statRarity: 5,
+    effectId: 'nutrientBoost', minStage: 9, nutrientCount: 2,
   },
   {
-    key: 'cheerMantle', name: 'はげましのマント', part: '服', rarity: 4, statRarity: 3,
-    effectId: 'startAtkBuff', minStage: 5, buffMult: 1.15, buffTurns: 2,
+    key: 'cheerMantle', name: 'はげましのマント', part: '服', rarity: 4, statRarity: 4,
+    effectId: 'startAtkBuff', minStage: 8, buffMult: 1.15, buffTurns: 2,
   },
   {
-    key: 'windSocks', name: 'はやてのくつした', part: '足', rarity: 4, statRarity: 3,
-    effectId: 'startSpdBuff', minStage: 6, buffMult: 1.2, buffTurns: 3,
+    key: 'windSocks', name: 'はやてのくつした', part: '足', rarity: 4, statRarity: 4,
+    effectId: 'startSpdBuff', minStage: 9, buffMult: 1.2, buffTurns: 3,
   },
   {
-    key: 'moistNecklace', name: 'うるおいの首飾り', part: '頭', rarity: 5, statRarity: 4,
-    effectId: 'regen', minStage: 11, regenPct: 0.03,
+    key: 'moistNecklace', name: 'うるおいの首飾り', part: '頭', rarity: 5, statRarity: 5,
+    effectId: 'regen', minStage: 11, regenPct: 0.08, mpRegen: 4,
   },
   {
-    key: 'stickyApron', name: 'ねばねばエプロン', part: '服', rarity: 5, statRarity: 4,
-    effectId: 'atkDownOnHit', minStage: 12, debuffChance: 0.5, debuffMult: 0.75, debuffTurns: 3,
+    key: 'stickyApron', name: 'ねばねばエプロン', part: '服', rarity: 5, statRarity: 5,
+    effectId: 'atkDownOnHit', minStage: 12, debuffChance: 0.65, debuffMult: 0.65, debuffTurns: 3,
   },
   {
-    // 2026/12/09 追加(ボスラッシュ20連戦): 制覇限定。★5の数値そのまま(statRarity5)+継続回復5%。
-    // 既存の効果つき装備は全て statRarity4 以下なので、数値・効果とも最上位。
+    // 2026/12/09 追加(ボスラッシュ20連戦): 制覇限定。★5の数値そのまま(statRarity5)+継続回復。
+    // 2026/12/10 調整: 星5服の固有回復(8%+MP3)が入ったため、制覇限定として
+    // 一段上の HP10%+MP3 にした(名前つき星5「のこりびのマント」10%+MP5 よりは下。
+    // 合算上限 HP15%/MP8 の内側。期待値検証 test_loot_star5_effects の星5帯 1.15〜2.05 内)。
     // CHEST_SPECIAL_POOL には入れない(店・宝箱・試練では手に入らない)。
     key: 'gateMantle', name: 'おうごんのゲートマント', part: '服', rarity: 5, statRarity: 5,
-    effectId: 'gateRegen', minStage: 17, regenPct: 0.05,
+    effectId: 'gateRegen', minStage: 17, regenPct: 0.10, mpRegen: 3,
   },
 ];
 function getEffectEquipDef(key: string | null | undefined): EffectEquipDef | null {
@@ -866,6 +880,118 @@ function getEffectEquipDef(key: string | null | undefined): EffectEquipDef | nul
 }
 window.getEffectEquipDef = getEffectEquipDef;
 window.EFFECT_EQUIP_DEFS = EFFECT_EQUIP_DEFS;
+
+/* ---------------------------------------------------------
+   星4以上の通常装備の固有効果 (2026/12/09 追加・装備レア度の段階分け)
+   効果つき装備 (EFFECT_EQUIP_DEFS) と特技変更装備以外の星4・星5装備にも
+   部位ごとの固有効果を持たせる。効果はアイテムに保存せず、レア度・部位・
+   名前から毎回引く (所持済みの装備にもそのまま付く)。
+   星4: 頭=弱点ダメージ+15% / 服=毎ターンHP5%回復 / 足=毎ターンMP+4回復。
+   星5: 最強格。頭=弱点ダメージ+35% / 服=HP8%+MP3回復 (星5の服の
+   「15%でダメージ半減」は battle-ui.ts 側で25%へ強化) / 足=状態異常無効+反撃。
+   名前つきの星5 (ボス再戦の星5表など) は品目ごとに固有の効果を持つ。
+   適用は party.ts の EquipEffect 系ヘルパー (本編の戦闘経路のみ)。
+--------------------------------------------------------- */
+interface PlainEquipEffect {
+  effectId: 'weaknessUp' | 'weaknessUpStrong' | 'regenPlain' | 'regenStrong' | 'mpRegen'
+    | 'reviveOnce' | 'statusGuardCounter' | 'partyStartBuff';
+  /** 弱点ダメージ倍率 (弱点に当たったときだけ掛ける) */
+  weaknessMult?: number;
+  /** ラウンド終了時のHP回復割合 (最大HP比) */
+  regenPct?: number;
+  /** ラウンド終了時のMP回復量 */
+  mpRegen?: number;
+  /** 復活時のHP割合 (最大HP比) */
+  revivePct?: number;
+  /** 反撃率と反撃ダメージ倍率 (自分のこうげき力比) */
+  counterChance?: number;
+  counterMult?: number;
+  /** 戦闘開始時の全体バフ */
+  buffMult?: number;
+  buffTurns?: number;
+}
+const STAR4_PLAIN_EFFECTS: Record<EquipPartKey, PlainEquipEffect> = {
+  '頭': { effectId: 'weaknessUp', weaknessMult: 1.15 },
+  '服': { effectId: 'regenPlain', regenPct: 0.05 },
+  '足': { effectId: 'mpRegen', mpRegen: 4 },
+};
+const STAR5_PLAIN_EFFECTS_BY_PART: Record<EquipPartKey, PlainEquipEffect> = {
+  '頭': { effectId: 'weaknessUpStrong', weaknessMult: 1.35 },
+  '服': { effectId: 'regenStrong', regenPct: 0.08, mpRegen: 3 },
+  '足': { effectId: 'statusGuardCounter', counterChance: 0.3, counterMult: 0.5 },
+};
+/** 名前つき星5の固有効果 (BOSS_STAR5_DROP_TABLE の品目と振り替え先) */
+const STAR5_NAMED_EFFECTS: Record<string, PlainEquipEffect[]> = {
+  '再生のマント': [{ effectId: 'reviveOnce', revivePct: 0.3 }],
+  'のこりびのマント': [{ effectId: 'regenStrong', regenPct: 0.10, mpRegen: 5 }],
+  '船長の黄金帽': [{ effectId: 'partyStartBuff', buffMult: 1.2, buffTurns: 3 }],
+  '元帥の黄金肩章': [{ effectId: 'partyStartBuff', buffMult: 1.2, buffTurns: 3 }],
+  '氷結のティアラ': [
+    { effectId: 'statusGuardCounter', counterChance: 0.3, counterMult: 0.5 },
+    { effectId: 'weaknessUpStrong', weaknessMult: 1.35 },
+  ],
+  '黒フリルのケープ': [{ effectId: 'statusGuardCounter', counterChance: 0.3, counterMult: 0.5 }],
+  '番人の氷結マント': [{ effectId: 'statusGuardCounter', counterChance: 0.3, counterMult: 0.5 }],
+  'カニの甲羅マント': [{ effectId: 'statusGuardCounter', counterChance: 0.3, counterMult: 0.5 }],
+};
+/**
+ * 通常装備 (効果つき装備・特技変更装備以外) の星4・星5固有効果を引く。
+ * 栄養の余韻 (specialEffect) つきの装備も対象 (余韻と併せて付く)。
+ */
+function getPlainEquipEffects(item: { rarity?: number; part?: string; name?: string; effectEquipKey?: string; skillChangeKey?: string } | null | undefined): PlainEquipEffect[] {
+  if (!item || item.effectEquipKey || item.skillChangeKey) return [];
+  const part = item.part as EquipPartKey;
+  if (item.rarity === 4) {
+    const eff = STAR4_PLAIN_EFFECTS[part];
+    return eff ? [eff] : [];
+  }
+  if (item.rarity === 5) {
+    const named = item.name ? STAR5_NAMED_EFFECTS[item.name] : undefined;
+    if (named) return named;
+    const eff = STAR5_PLAIN_EFFECTS_BY_PART[part];
+    return eff ? [eff] : [];
+  }
+  return [];
+}
+window.getPlainEquipEffects = getPlainEquipEffects;
+
+/** 固有効果1つ分の表示文 (数値入り)。装備画面・宝箱表示が使う */
+function plainEquipEffectLabel(eff: PlainEquipEffect): string {
+  switch (eff.effectId) {
+    case 'weaknessUp': return '弱点ダメージが15%上がる';
+    case 'weaknessUpStrong': return '弱点ダメージが35%上がる';
+    case 'regenPlain': return 'ラウンド終了時、最大HPの5%回復する';
+    case 'regenStrong': return `ラウンド終了時、最大HPの${Math.round((eff.regenPct || 0) * 100)}%とMP${eff.mpRegen || 0}を回復する`;
+    case 'mpRegen': return `ラウンド終了時、MPが${eff.mpRegen || 0}回復する`;
+    case 'reviveOnce': return '戦闘中1回だけ、倒れたときに最大HPの30%で復活する';
+    case 'statusGuardCounter': return '状態異常を受けず、攻撃されたとき30%で反撃する';
+    case 'partyStartBuff': return '戦闘開始時、みかた全員のこうげき力が3ターン20%上がる';
+    default: return '特別な効果';
+  }
+}
+window.plainEquipEffectLabel = plainEquipEffectLabel;
+
+/**
+ * 装備1品の効果表示文の一覧 (栄養の余韻・効果つき装備・星4/星5固有効果)。
+ * 特技変更装備の「とくぎ変更：…」は getEquipSkillChangeLabel 側で出す。
+ */
+function getEquipEffectLabels(item: { rarity?: number; part?: string; name?: string; specialEffect?: string; effectEquipKey?: string; skillChangeKey?: string } | null | undefined): string[] {
+  if (!item) return [];
+  const labels: string[] = [];
+  if (item.effectEquipKey) {
+    const def = getEffectEquipDef(item.effectEquipKey);
+    if (def) labels.push(getEquipSpecialEffectLabel(def.effectId));
+  } else if (item.specialEffect) {
+    labels.push(getEquipSpecialEffectLabel(item.specialEffect));
+  }
+  getPlainEquipEffects(item).forEach(eff => labels.push(plainEquipEffectLabel(eff)));
+  // 2026/12/09 追加(星5は最強格): 星5の部位ごとの既存効果 (各25%) も表示する
+  if (item.rarity === 5 && item.part === '頭') labels.push('通常攻撃時25%でもう1回こうげきする');
+  if (item.rarity === 5 && item.part === '服') labels.push('攻撃されたとき25%でダメージが半分になる');
+  if (item.rarity === 5 && item.part === '足') labels.push('25%で先制こうどうになる');
+  return labels;
+}
+window.getEquipEffectLabels = getEquipEffectLabels;
 
 /* ---------------------------------------------------------
    雑魚専用装備 (2026/12/06 追加・宝箱と装備の見直し Phase 3)
@@ -1035,11 +1161,14 @@ function rollRarityCapped(maxRarity: Rarity): Rarity {
 // 2026/12/09 変更(星5を本当にレアに): ☆5の重みを S5-8:2→1 / S9-12:5→2 /
 // S13-16:10→4 に絞った。金の宝箱で装備が出る確率は25%なので、宝箱1個あたりの
 // ☆5率は S5-8:0.25% / S9-12:0.5% / S13-16:1.0% になる。
+// 2026/12/09 変更(装備レア度の段階分け): 「序盤は☆1〜2がメイン、中盤で☆3、
+// ステージ10ぐらいから☆4」に合わせ、☆3・☆4の重みを段階化した。
+// ☆5の重み (0/1/2/4) は「星5を本当にレアに」の方針どおり変えていない。
 const GOLDEN_CHEST_RARITY_TIERS: Array<{ minStage: number; weights: number[] }> = [
-  { minStage: 1, weights: [55, 30, 12, 3, 0] },    // ステージ1〜4: ☆1がメイン
-  { minStage: 5, weights: [40, 32, 18, 9, 1] },    // ステージ5〜8: ☆2が増える
-  { minStage: 9, weights: [28, 30, 24, 16, 2] },   // ステージ9〜12: ☆3が増える
-  { minStage: 13, weights: [18, 26, 26, 26, 4] },  // ステージ13〜16: ☆4が増え、☆5はまれ
+  { minStage: 1, weights: [62, 32, 6, 0, 0] },     // ステージ1〜4: ☆1〜2がメイン、☆3はまれ、☆4は出ない
+  { minStage: 5, weights: [34, 34, 31, 0, 1] },    // ステージ5〜8: ☆3がメイン級に、☆4はまだ出ない
+  { minStage: 9, weights: [24, 28, 32, 14, 2] },   // ステージ9〜12: ☆3がメイン、☆4が出始める
+  { minStage: 13, weights: [14, 22, 28, 32, 4] },  // ステージ13〜16: ☆4がメイン級、☆5はまれ
 ];
 // 2026/12/09 追加(星5を本当にレアに): ボス再戦宝箱の装備1品が星5へ格上げされる確率。
 // 従来は2回目の再戦で星5が確定していたため、21ボス×2回で星5が集まってしまっていた。
@@ -1990,12 +2119,16 @@ const SAVE_VERSION = 4;
  * レア度別 装備ステータスボーナス (1個あたり)
  * 未決定事項: 具体的な数値は暫定値 — 実装後にバランス調整予定
  */
+// 2026/12/09 変更(装備レア度の段階分け・星5は破格): 星5は希少さに見合う
+// 破格の性能にするため、星4 (hp12/atk5) の約2.6倍 (hp32/atk13) へ引き上げた。
+// 星4以下は不変。所持済みの星4以上は読み込み時に再計算して追随する
+// (party.ts の refreshHighRarityEquipStats)。
 const EQUIP_STAT_BY_RARITY: Record<Rarity, { hp: number; atk: number }> = {
   1: { hp:  2, atk: 1 },
   2: { hp:  4, atk: 2 },
   3: { hp:  7, atk: 3 },
   4: { hp: 12, atk: 5 },
-  5: { hp: 20, atk: 8 },
+  5: { hp: 32, atk: 13 },
 };
 
 /**
@@ -2029,7 +2162,8 @@ const EQUIP_SELL_PRICE_BY_RARITY: Record<Rarity, number> = {
   2: 15,
   3: 30,
   4: 60,
-  5: 120,
+  // 2026/12/09 変更(星5は破格): 性能の引き上げに合わせて売却価格も上げる
+  5: 200,
 };
 
 /* =========================================================
@@ -2167,31 +2301,31 @@ function calcRecruitStats(captureBaseHp: number, isBoss: boolean = false): { max
    ステージ定義 (仕様書6-3確定: 食べ物テーマ全10ステージ)
 ========================================================= */
 const STAGES: StageDef[] = [
-  { no:1,  name:'ケーキのしま',  letter:'ケ', unlocked:true,  desc:'あまい かおりがする、さいしょのステージ' },
-  { no:2,  name:'わがしのしま',  letter:'わ', unlocked:false, desc:'お茶の かおりが ただよう、にほん庭園の しま。池にかかる橋を わたって、茶室を めぐろう' },
-  { no:3,  name:'フルーツパーラーのしま', letter:'フ', unlocked:false, desc:'あまずっぱい かおりが ただよう、みなみの しま。……どこか、見おぼえがある 気がするのは きのせい？' },
-  { no:4,  name:'カニ軍団のしま', letter:'カ', unlocked:false, desc:'いかだで すすむ、あらなみの しま' },
-  { no:5,  name:'海の精霊の修行の場', letter:'精', unlocked:false, desc:'ここで であう ものたちは、みな まぼろし' },
-  { no:6,  name:'魚介のしま',  letter:'魚', unlocked:false, desc:'さかなの においが ただよう、みなとの しま。潮の 満ち引きに 気をつけよう' },
-  { no:7,  name:'焼肉のしま',  letter:'肉', unlocked:false, desc:'グリルの熱気と けむりが たちこめる、灼熱のしま。長居は 禁物' },
-  { no:8,  name:'パン屋さんの島',  letter:'麦', unlocked:false, desc:'こんがり焼きたての においが ただよう しま。……ねむる将軍を、おこさぬように' },
-  { no:9,  name:'カニロードの城',  letter:'蟹', unlocked:false, desc:'深い海の底に そびえたつ、王の城' },
-  { no:10, name:'試練の祭壇',      letter:'誓', unlocked:false, desc:'これまでのステージクリアの証を ささげて、試練ステージを かいほうしよう' },
+  { no:1,  name:'ケーキのしま',  letter:'ケ', unlocked:true,  desc:'あまい かおりがする、さいしょのステージ。ふわふわの クリームと いちごの かおりに つつまれた 小道を すすんで、たからばこを さがしてみよう。まずは 道を おぼえながら、のんびり たんけんの 練習だよ' },
+  { no:2,  name:'わがしのしま',  letter:'わ', unlocked:false, desc:'お茶の かおりが ただよう、にほん庭園の しま。池にかかる橋を わたって、茶室を めぐろう。しっとりした あまさの おかしが、部屋ごとに かくれているかもしれない' },
+  { no:3,  name:'フルーツパーラーのしま', letter:'フ', unlocked:false, desc:'あまずっぱい かおりが ただよう、みなみの しま。色とりどりの フルーツが ならぶ 回廊では、分かれ道の さきに あたらしい 発見が 待っている。……どこか、見おぼえがある 気がするのは きのせい？' },
+  { no:4,  name:'カニ軍団のしま', letter:'カ', unlocked:false, desc:'いかだで すすむ、あらなみの しま。潮風の 通路では カニたちの 気配が 濃くなり、波の 音に まぎれて 強敵が 近づいてくる。海の 食材を 集めながら、砦の 奥を 目指そう' },
+  { no:5,  name:'海の精霊の修行の場', letter:'精', unlocked:false, desc:'ここで であう ものたちは、みな まぼろし。静かな 海に 精霊の 光が ゆれる 修行の場では、光を 目印に すすむほど 心が 澄んでいく。いつもと ちがう 栄養の つながりも 見つかるかも' },
+  { no:6,  name:'魚介のしま',  letter:'魚', unlocked:false, desc:'さかなの においが ただよう、みなとの しま。潮の 満ち引きで 道や たからばこが 変わるから、水の 高さを 見ながら すすもう。荷揚げ場の 奥では 魚介の ごちそうが 待っている' },
+  { no:7,  name:'焼肉のしま',  letter:'肉', unlocked:false, desc:'グリルの熱気と けむりが たちこめる、灼熱のしま。熱が たまりやすい 鉄板通りでは 長居は 禁物。おいしい 煙の むこうで、力強い 食材たちが 待ち構えている' },
+  { no:8,  name:'パン屋さんの島',  letter:'麦', unlocked:false, desc:'こんがり焼きたての においが ただよう しま。パン屋の 路地には 焼き菓子と ねむそうな 気配が ただよっている。……ねむる将軍を、おこさぬように そっと すすもう' },
+  { no:9,  name:'カニロードの城',  letter:'蟹', unlocked:false, desc:'深い海の底に そびえたつ、王の城。大広間を すすむほど 王の 気配が 近づき、衛兵たちの 目が 厳しくなる。ここでしか 出会えない 特別な 食材も あるかもしれない' },
+  { no:10, name:'試練の祭壇',      letter:'誓', unlocked:false, desc:'これまでのステージクリアの証を ささげて、試練ステージを かいほうしよう。祭壇の 前では 食材探しとは ちがう、次の 冒険への 準備が 待っている。証を たずさえて 進もう' },
   // 2026/08/10 追加: EXステージを7つクリアすると解放される最終エリア。
   // 2026/08/12 実装: 名前はクリアするまで伏せておきたいので、あえて「？？？」のままにしてある。
-  { no:11, name:'？？？',       letter:'?', unlocked:false, desc:'あかりの とぼしい、ふかい ふかい場所。灯りを たよりに すすもう' },
+  { no:11, name:'？？？',       letter:'?', unlocked:false, desc:'あかりの とぼしい、ふかい ふかい場所。灯りを たよりに すすもう。暗闇の さきでは 残り時間に 気をつけて、物語の 答えに 少しずつ 近づいていく' },
   // 2026/08/15 追加: おにぎりロード撃破後、タケオが島に帰還したことで開放される新章。
   // 「たしか、あの森で財布を落とした気がする……」という話から始まる、タケオの財布探しの旅。
-  { no:12, name:'不気味な森',   letter:'森', unlocked:false, desc:'木々のすきまから、なにかの視線を感じる……タケオの財布は、この奥に？' },
-  { no:13, name:'スイートポテトの記憶', letter:'芋', unlocked:false, desc:'スイートポテトが 封じていた、あまくて ほろ苦い ふるさとの島' },
+  { no:12, name:'不気味な森',   letter:'森', unlocked:false, desc:'木々のすきまから、なにかの視線を感じる……タケオの財布は、この奥に？ 松明の 順番と 落とし穴に 気をつけて、胞子の 森道を すすもう。保存に 強い 食材が 旅の 助けになるかも' },
+  { no:13, name:'スイートポテトの記憶', letter:'芋', unlocked:false, desc:'スイートポテトが 封じていた、あまくて ほろ苦い ふるさとの島。夕暮れの 道では 食材に 宿る 記憶と 仲間の 過去が よみがえる。見つからないように すすむ 場面もあるよ' },
   // 2026/11/20 追加: 最終章(ステージ14〜16)。食中毒予防の流れ(冷やす→干す→加熱)に重ねた構成。
   // 14=雪(キーンとひめ) / 15=砂漠(高野豆腐将軍) / 16=龍(龍のひげ飴の精 → 菌王)。
-  { no:14, name:'ひえひえの雪国',     letter:'雪', unlocked:false, desc:'きんと ひえた 空気が はりつめる、こおりの国。……あたたかい ものが ほしくなる' },
-  { no:15, name:'ほしがきの砂漠',     letter:'干', unlocked:false, desc:'からからに かわいた 風が ふく、ほしものの 砂漠。みずが とても たいせつ' },
-  { no:16, name:'龍のひげ飴の谷',     letter:'龍', unlocked:false, desc:'あつい 熱気と きんいろの あめ細工が つづく、龍の谷。この おくに、さいごの ふういんが ある' },
+  { no:14, name:'ひえひえの雪国',     letter:'雪', unlocked:false, desc:'きんと ひえた 空気が はりつめる、こおりの国。氷の 回廊を すすむと、冷気の むこうに 宮殿が 見えてくる。……あたたかい ものが ほしくなる 寒さだよ' },
+  { no:15, name:'ほしがきの砂漠',     letter:'干', unlocked:false, desc:'からからに かわいた 風が ふく、ほしものの 砂漠。みずが とても たいせつな 干し柿砂丘では、乾いた 道を 大切に すすもう。干し柿の あまみが 疲れた 体に しみるはず' },
+  { no:16, name:'龍のひげ飴の谷',     letter:'龍', unlocked:false, desc:'あつい 熱気と きんいろの あめ細工が つづく、龍の谷。この おくに、さいごの ふういんが ある。熱の 奥に いる 最後の 強敵に 備えて、一本道を まっすぐ すすもう' },
   // 2026/12/04 追加(eb): ステージ17「最終決戦の間」。ステージ16クリアで解放される最終ステージ。
   // 決戦ロード(一本道)の先で、菌王ビブリオ大王(形態変化する1体)との最終戦が待つ。
-  { no:17, name:'最終決戦の間',     letter:'菌', unlocked:false, desc:'ふういんの おく、カビに おおわれた さいごの間。まっすぐな 決戦ロードの さきで、菌王との 決戦が まっている' },
+  { no:17, name:'最終決戦の間',     letter:'菌', unlocked:false, desc:'ふういんの おく、カビに おおわれた さいごの間。まっすぐな 決戦ロードの さきで、菌王との 決戦が まっている。ここまで 集めた 仲間と 食材の 力を、すべて ぶつけよう' },
 ];
 
 /**

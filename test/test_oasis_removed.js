@@ -111,7 +111,9 @@ console.log('\n[3] カビ系の移設と捕獲不可');
 console.log('\n[4] 報酬の入手先が残っている');
 {
   check('実りの物々交換は削除されている (2026/12/09)', !eventSrc.includes('HARVEST_TRADES') && !eventSrc.includes('openHarvestTradeModal') && !eventSrc.includes('function showEventHelpDialogue'));
-  check('旅人の守り (限定装備) は難破船3回クリア報酬で手に入る', eventSrc.includes("kind === 'wreck' && m.count === 3") && eventSrc.includes('限定装備「旅人の守り」を手に入れた'));
+  // 2026/12/09 夜間点検で修正: 付与判定はマイルストーン分岐の外(クリア数≧3・未付与記録なし)に移した。
+  // 旧セーブ(3回分を受取済み)でも入手できるようにするため。挙動の検証は test_traveler_charm_grant.js。
+  check('旅人の守り (限定装備) は難破船3回クリア報酬で手に入る', eventSrc.includes("kind === 'wreck' && progress.wreckClears >= 3") && eventSrc.includes('travelerCharmGranted') && eventSrc.includes('限定装備「旅人の守り」を手に入れた'));
   check('旅のひろい屋は削除されている', !discoverySrc.includes('forageNpc'));
   check('タケオの用件 (さかなをあげる) の配線がある',
     read('js/island-scene.ts').includes('talkToTakeoErrand'));

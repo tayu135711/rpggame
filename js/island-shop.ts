@@ -186,7 +186,10 @@ function renderPurchaseButton(id: string, price: number, label: string, currency
   const balance = currency === 'diamonds' ? diamonds : coins;
   const affordable = balance >= price;
   const unit = currency === 'diamonds' ? 'ダイヤ' : 'コイン';
-  return `<button class="btn shop-buy-btn ${extraClass}${affordable ? '' : ' shop-buy-btn-unaffordable'}" id="${id}"${affordable ? '' : ' disabled'}>${label}${affordable ? '' : `（${unit}不足）`}</button>`;
+  // 2026/12/09 変更(実機指摘): ダイヤは「あと何こ足りないか」まで出す。買えるかどうかが
+  // 所持ダイヤの大きな表示と合わせて一目で分かるようにする。
+  const shortfallNote = affordable ? '' : (currency === 'diamonds' ? `（あと${price - balance}こ不足）` : `（${unit}不足）`);
+  return `<button class="btn shop-buy-btn ${extraClass}${affordable ? ' shop-buy-btn-affordable' : ' shop-buy-btn-unaffordable'}" id="${id}"${affordable ? '' : ' disabled'}>${label}${shortfallNote}</button>`;
 }
 
 /* --- 3つの店で共用する3Dシーン (2026/12/03 共用化 cu) ---
@@ -1068,26 +1071,51 @@ function maybeOfferSquidChatQuiz(): void {
  * つりざお(3段階)・えさの購入欄を組み立てる (2026/08/04 追加)。
  * つりざおは持っている最高段階の1つ上だけを「つぎの段階」として表示し、
  * 買うと今の段階を置き換える(下位互換のえさ・釣果はそのまま)。
+ * 2026/12/09 変更(ユーザー決定): 1段階目はタケオのプレゼントで入手するため店では売らない。
+ * 2・3段階目は料金(600/2500コイン)とステージクリア条件(9/14)つきで、未解放の間は
+ * 条件だけを表示して買えなくする。
  */
 function renderFishingGearShopRows() {
   let rows = '';
   const nextTier = fishingRodTier + 1;
-  if (nextTier < FISHING_ROD_TIERS.length) {
-    const rod = FISHING_ROD_TIERS[nextTier]!;
+  // 2026/12/09 追加: 効果は数値で明記する(ユーザー承認「釣りの効果もしっかり書いておいてほしい」)
+  const effectTextOf = (t: number) => (typeof window.getFishingRodEffectText === 'function') ? window.getFishingRodEffectText(t) : '';
+  if (fishingRodTier <= 0) {
     rows += `
       <div class="shop-item-row shop-fishing-row">
         <div>
+          <div class="shop-item-name">つりざお(はじめての)</div>
+          <div class="shop-item-desc">最初のつりざおはタケオにもらえるよ。島でタケオに相談してみてね<br>効果：${effectTextOf(1)}</div>
+        </div>
+      </div>`;
+  } else if (nextTier < FISHING_ROD_TIERS.length) {
+    const rod = FISHING_ROD_TIERS[nextTier]!;
+    const unlocked = (typeof isFishingRodTierUnlocked === 'function') ? isFishingRodTierUnlocked(nextTier) : true;
+    if (unlocked) {
+      rows += `
+      <div class="shop-item-row shop-fishing-row">
+        <div>
           <div class="shop-item-name">${rod.name}</div>
-          <div class="shop-item-desc">えさ${rod.bundledBait}こ 付属。アタリが早く来て、あわせの猶予も長くなるよ</div>
+          <div class="shop-item-desc">効果：${effectTextOf(nextTier)}（えさ${rod.bundledBait}こ 付属）</div>
         </div>
         ${renderPurchaseButton('btn-buy-rod', rod.price, `${rod.price}コインで買う`)}
       </div>`;
+    } else {
+      rows += `
+      <div class="shop-item-row shop-fishing-row">
+        <div>
+          <div class="shop-item-name">${rod.name}</div>
+          <div class="shop-item-desc">ステージ${rod.unlockStage}クリア後に買えるよ（${rod.price}コイン・えさ${rod.bundledBait}こ 付属）<br>効果：${effectTextOf(nextTier)}</div>
+        </div>
+        <button class="btn shop-buy-btn shop-buy-btn-unaffordable" id="btn-buy-rod" disabled>ステージ${rod.unlockStage}クリア後</button>
+      </div>`;
+    }
   } else {
     rows += `
       <div class="shop-item-row shop-fishing-row">
         <div>
-          <div class="shop-item-name">つりざお</div>
-          <div class="shop-item-desc">もう さいこう段階の つりざおを 持っているよ！</div>
+          <div class="shop-item-name">つりざお(でんせつの)</div>
+          <div class="shop-item-desc">もう さいこう段階の つりざおを 持っているよ！<br>効果：${effectTextOf(fishingRodTier)}</div>
         </div>
       </div>`;
   }
@@ -1130,6 +1158,17 @@ function buyFishingRod() {
   const nextTier = fishingRodTier + 1;
   const rod = FISHING_ROD_TIERS[nextTier];
   if (!rod) return;
+  // 2026/12/09 変更: 1段階目はタケオのプレゼント専用。2・3段階目はステージクリア条件つき。
+  if (nextTier <= 1) {
+    showToast('最初のつりざおはタケオにもらえるよ！');
+    return;
+  }
+  if (typeof isFishingRodTierUnlocked === 'function' && !isFishingRodTierUnlocked(nextTier)) {
+    showToast(`ステージ${rod.unlockStage}クリア後に買えるようになるよ！`);
+    if (shopDialogueEl) shopDialogueEl.textContent = `その竿は、ステージ${rod.unlockStage}をクリアしたら売れるようになるよ。`;
+    triggerSweetPotatoReaction('sad');
+    return;
+  }
   if (coins < rod.price) {
     showToast('コインが たりないよ！');
     if (shopDialogueEl) shopDialogueEl.textContent = 'あちゃー、コインが たりないみたいだね…';
@@ -1143,8 +1182,16 @@ function buyFishingRod() {
   window.fishingRodTier = fishingRodTier;
   window.baitCount = baitCount;
   updateCurrencyUI();
-  showToast(`${rod.name} を 手に入れた！`);
-  if (shopDialogueEl) shopDialogueEl.textContent = 'その竿なら いい魚が つれそうだね！';
+  // 2026/12/09 追加(ユーザー承認): ランクアップの瞬間。購入が成立した時だけ、
+  // ファンファーレとスイートポテトの反応で「ランクアップ！」を伝える。
+  // 失敗・条件未達では出さない(上の分岐で return 済み)。既に上位竿を持つセーブでも出ない。
+  if (typeof SFX !== 'undefined' && typeof SFX.fanfare === 'function') SFX.fanfare();
+  if (typeof window.applyFishingRodTierVisual === 'function') window.applyFishingRodTierVisual(fishingRodTier);
+  if (typeof updateFishUI === 'function') updateFishUI();
+  showToast(`🎣 ランクアップ！ ${rod.name} を 手に入れた！`, { duration: 3600 });
+  if (shopDialogueEl) shopDialogueEl.textContent = nextTier >= 3
+    ? 'ランクアップだね！ でんせつの竿だよ…！ 虹色に光る糸で、すごい魚が つれそうだね！'
+    : 'ランクアップだね！ 青い竿に銀のリール、その竿なら いい魚が つれそうだね！';
   triggerSweetPotatoReaction('happy');
   if (typeof saveGame === 'function') saveGame(false);
   renderItemShopList();
@@ -1449,29 +1496,34 @@ function renderDiamondShopList() {
       <button class="shop-tab-btn ${diamondShopTab === 'buy'  ? 'active' : ''}" id="btn-diamond-shop-tab-buy">ダイヤで買う</button>
       <button class="shop-tab-btn ${diamondShopTab === 'quiz' ? 'active' : ''}" id="btn-diamond-shop-tab-quiz">豆知識クイズ</button>
     </div>`;
+  // 2026/12/09 変更(実機指摘): 所持ダイヤはタブの上に大きく常時表示する (walletHtml)。
+  // 2026/12/09 変更(装備レア度の段階分け): 星4装備はステージ10に進んでから買える
+  const nutritionEquipUnlocked = typeof isStageCleared === 'function' && isStageCleared(9);
+  const nutritionEquipButton = (id: string) => nutritionEquipUnlocked
+    ? renderPurchaseButton(id, DIAMOND_NUTRITION_EQUIP_PRICE, `ダイヤ${DIAMOND_NUTRITION_EQUIP_PRICE}こで買う`, 'diamonds')
+    : `<button class="shop-buy-btn" disabled>ステージ10で買えるよ</button>`;
   const buyHtml = `
-    <div class="shop-wallet-note">所持ダイヤ：<strong>${typeof diamonds === 'number' ? diamonds : 0}</strong> こ</div>
     <div class="shop-item-row shop-section-title">特別装備</div>
     <div class="shop-item-row">
       <div>
         <div class="shop-item-name">栄養の余韻の帽子（星4・頭）</div>
-        <div class="shop-item-desc">固有効果「栄養の余韻」がつく装備。部位を選んで買えるよ</div>
+        <div class="shop-item-desc">固有効果「栄養の余韻」と弱点ダメージアップがつく装備。部位を選んで買えるよ</div>
       </div>
-      ${renderPurchaseButton('btn-buy-nutrition-equip-head', DIAMOND_NUTRITION_EQUIP_PRICE, `ダイヤ${DIAMOND_NUTRITION_EQUIP_PRICE}こで買う`, 'diamonds')}
+      ${nutritionEquipButton('btn-buy-nutrition-equip-head')}
     </div>
     <div class="shop-item-row">
       <div>
         <div class="shop-item-name">栄養の余韻の服（星4・服）</div>
-        <div class="shop-item-desc">固有効果「栄養の余韻」がつく装備。部位を選んで買えるよ</div>
+        <div class="shop-item-desc">固有効果「栄養の余韻」とHP自動回復がつく装備。部位を選んで買えるよ</div>
       </div>
-      ${renderPurchaseButton('btn-buy-nutrition-equip-body', DIAMOND_NUTRITION_EQUIP_PRICE, `ダイヤ${DIAMOND_NUTRITION_EQUIP_PRICE}こで買う`, 'diamonds')}
+      ${nutritionEquipButton('btn-buy-nutrition-equip-body')}
     </div>
     <div class="shop-item-row">
       <div>
         <div class="shop-item-name">栄養の余韻のくつ（星4・足）</div>
-        <div class="shop-item-desc">固有効果「栄養の余韻」がつく装備。部位を選んで買えるよ</div>
+        <div class="shop-item-desc">固有効果「栄養の余韻」とMP自動回復がつく装備。部位を選んで買えるよ</div>
       </div>
-      ${renderPurchaseButton('btn-buy-nutrition-equip-feet', DIAMOND_NUTRITION_EQUIP_PRICE, `ダイヤ${DIAMOND_NUTRITION_EQUIP_PRICE}こで買う`, 'diamonds')}
+      ${nutritionEquipButton('btn-buy-nutrition-equip-feet')}
     </div>
     <div class="shop-item-row shop-section-title">けいけんアップ</div>
     <div class="shop-item-row">
@@ -1515,7 +1567,14 @@ function renderDiamondShopList() {
     <div class="shop-wallet-note">きょうの のこり：<strong>${remaining}</strong> かい</div>
     <div class="shop-item-row shop-section-title">おまけの豆知識</div>
     ${renderShopQuizRow()}`;
-  diamondShopListEl.innerHTML = tabsHtml + (diamondShopTab === 'quiz' ? quizHtml : buyHtml);
+  const walletHtml = `
+    <div class="diamond-wallet-bar">
+      <span class="diamond-wallet-icon" aria-hidden="true">💎</span>
+      <span class="diamond-wallet-label">所持ダイヤ</span>
+      <strong class="diamond-wallet-count">${typeof diamonds === 'number' ? diamonds : 0}</strong>
+      <span class="diamond-wallet-unit">こ</span>
+    </div>`;
+  diamondShopListEl.innerHTML = walletHtml + tabsHtml + (diamondShopTab === 'quiz' ? quizHtml : buyHtml);
 
   const tabBuyBtn  = document.getElementById('btn-diamond-shop-tab-buy')!;
   const tabQuizBtn = document.getElementById('btn-diamond-shop-tab-quiz')!;
@@ -1661,6 +1720,11 @@ function buySweetScent() {
 // 部位を選んで確定で買える。価格は旧ガチャと同じ20ダイヤで、ダイヤの使い道を保つ。
 function buyNutritionEquip(part: EquipPartKey, name: string) {
   if (!diamondShopUiReady) return;
+  // 2026/12/09 変更(装備レア度の段階分け): 星4装備はステージ10に進んでから
+  if (!(typeof isStageCleared === 'function' && isStageCleared(9))) {
+    showToast('この装備は ステージ10に進むと 買えるようになるよ！');
+    return;
+  }
   const price = (typeof DIAMOND_NUTRITION_EQUIP_PRICE === 'number') ? DIAMOND_NUTRITION_EQUIP_PRICE : 20;
   if (diamonds < price) {
     showToast('ダイヤが たりないよ！');
@@ -1674,9 +1738,9 @@ function buyNutritionEquip(part: EquipPartKey, name: string) {
   updateCurrencyUI();
   showToast(`「${name}」を 買った！`);
   // 旧ガチャ結果表示と同じく、購入直後に効果ラベルを見せる
-  const specialLabel = typeof getEquipSpecialEffectLabel === 'function' ? getEquipSpecialEffectLabel(newEquip.specialEffect) : '';
+  const effectLabels = typeof getEquipEffectLabels === 'function' ? getEquipEffectLabels(newEquip) : [];
   const skillChangeLabel = typeof getEquipSkillChangeLabel === 'function' ? getEquipSkillChangeLabel(newEquip) : '';
-  const labelText = [specialLabel, skillChangeLabel].filter(Boolean).join(' / ');
+  const labelText = [...effectLabels, skillChangeLabel].filter(Boolean).join(' / ');
   if (diamondShopDialogueEl) diamondShopDialogueEl.textContent = labelText
     ? `「${labelText}」つきの特別な装備だよ！パーティ編成で付けてみてね！`
     : '栄養の余韻つきの特別な装備だよ！パーティ編成で付けてみてね！';

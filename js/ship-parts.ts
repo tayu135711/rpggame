@@ -1151,6 +1151,25 @@ function closeShipPartsUI(): void {
    ムキムキマンの会話からの案内 (island-scene.ts が締めに呼ぶ)。
    船移動が未解放・機能OFFなら fallback をそのまま実行する。
 --------------------------------------------------------- */
+/**
+ * 2026/12/09 追加(実機指摘): ムキムキマンの用件メニューから使う判定と入口。
+ * メニューで「船をカスタマイズする」を選んだらすぐ開く (初回だけ紹介を挟む)。
+ */
+function canOpenShipParts(): boolean {
+  return shipPartsFeatureOn()
+    && typeof (window as any).isSailingUnlocked === 'function'
+    && (window as any).isSailingUnlocked()
+    && typeof openShipPartsUI === 'function';
+}
+(window as any).canOpenShipParts = canOpenShipParts;
+
+function openShipPartsFromMenu(): void {
+  if (!canOpenShipParts()) return;
+  if (!shipPartsSeenIntro) { offerShipPartsAfterTalk(() => {}); return; }
+  openShipPartsUI();
+}
+(window as any).openShipPartsFromMenu = openShipPartsFromMenu;
+
 function offerShipPartsAfterTalk(fallback: () => void): void {
   const unlocked = typeof (window as any).isSailingUnlocked === 'function'
     && (window as any).isSailingUnlocked();

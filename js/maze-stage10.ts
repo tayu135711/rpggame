@@ -717,6 +717,15 @@ function spawnExBoss(x: number, z: number, exIdx: number) {
 function scheduleAltarReturn(delayMs = 15000) {
   if (altarReturnTimeoutId) clearTimeout(altarReturnTimeoutId);
   altarReturnTimeoutId = setTimeout(() => {
+    // 2026/12/09 追加(実機指摘): 未開封のボス宝箱が残っている間は自動で戻らず、
+    // 案内を出して見張りを続ける (通常ボスの startBossChestReturnWatch と同じ扱い)。
+    const unopened = typeof (window as any).hasUnopenedBossRewardChest === 'function'
+      && (window as any).hasUnopenedBossRewardChest();
+    if (unopened) {
+      showToast('金の宝箱が まだ残っているよ！ 開けてから 祭壇に戻ろう');
+      scheduleAltarReturn(60000);
+      return;
+    }
     setupStage10();
     showToast('祭壇に戻ってきた！');
   }, delayMs);

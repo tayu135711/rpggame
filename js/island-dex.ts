@@ -183,7 +183,9 @@ function showDenpaStatusModal(fighter: Fighter, options: {
   setBeforeAfter('denpa-before-spd', elGainSpd, spdBefore, spd);
 
   if (elCharArt) {
-    elCharArt.src = getFighterIconUrl(fighter);
+    // 2026/12/09 変更(レベルアップカード統一): 大きなプレビュー専用の画像を使い、
+    // 全キャラ同じ見かけの大きさで中央に表示する(アイコンの拡大表示は粗く大きさもばらついた)
+    elCharArt.src = (typeof window.getStatusPreviewUrl === 'function' ? window.getStatusPreviewUrl(fighter) : '') || getFighterIconUrl(fighter);
   }
 
   if (elHeadline) {
@@ -256,19 +258,28 @@ function showDenpaStatusModal(fighter: Fighter, options: {
       b.disabled = n <= 0;
     });
     // 2026/12/09 追加: 育成の効果と、この仲間の育成の進み具合(上限まであと何回か)を出す
+    // 2026/12/09 変更(レベルアップカード統一): 1文に詰め込まず、ボタンと対応する
+    // アイテムごとの行(アイコン＋名前／効果／あと何回)で出す
     const growthLine = document.getElementById('denpa-present-growth-line');
     if (growthLine) {
       const defs = (typeof window.PRESENT_DEFS !== 'undefined' && Array.isArray(window.PRESENT_DEFS)) ? window.PRESENT_DEFS : [];
       const bonus = (typeof window.getPresentBonus === 'function') ? window.getPresentBonus(fighter) : { hp: 0, atk: 0, mp: 0 };
-      const parts = defs.map(d => {
+      const icons: Record<string, string> = { berry: '🍓', nuts: '🌰', fish: '🐟' };
+      const rows = defs.map(d => {
         const cur = (bonus as Record<string, number>)[d.stat] || 0;
-        const rest = cur >= d.cap ? '上限' : `あと${Math.ceil((d.cap - cur) / d.amount)}回`;
-        return `${d.name}: ${d.statLabel}+${d.amount}・期限+${d.minutes}分（${rest}）`;
-      });
+        const rest = cur >= d.cap
+          ? '<span class="denpa-present-growth-rest is-cap">上限</span>'
+          : `<span class="denpa-present-growth-rest">あと${Math.ceil((d.cap - cur) / d.amount)}回</span>`;
+        return `<div class="denpa-present-growth-row">`
+          + `<span class="denpa-present-growth-name">${icons[d.kind] || ''} ${escapeHtml(d.name)}</span>`
+          + `<span class="denpa-present-growth-effect">${escapeHtml(d.statLabel)}+${d.amount}・期限+${d.minutes}分</span>`
+          + rest
+          + `</div>`;
+      }).join('');
       const total = (bonus.hp > 0 || bonus.atk > 0 || bonus.mp > 0)
-        ? `育成の合計 HP+${bonus.hp} こうげき+${bonus.atk} MP+${bonus.mp}。`
+        ? `<div class="denpa-present-growth-total">育成の合計　HP+${bonus.hp}　こうげき+${bonus.atk}　MP+${bonus.mp}</div>`
         : '';
-      growthLine.textContent = total + parts.join('／');
+      growthLine.innerHTML = total + rows;
     }
   };
   const freshInfo = getDenpaFreshnessInfo(fighter);
@@ -1545,7 +1556,7 @@ window.openEquipManager = function(fighterIdx: number) {
           <div class="equip-sub">
             ${isSel ? '' : `<span class="equip-vs">いまより HP ${equipDiffHtml(item.hpBonus - currentHp)} 攻 ${equipDiffHtml(item.atkBonus - currentAtk)}</span>`}
             ${(typeof window.getHeroFormEquipLookLabel === 'function' && window.getHeroFormEquipLookLabel(item.part, item.rarity, fighter)) ? `<span class="equip-look">みため: ${escapeHtml(window.getHeroFormEquipLookLabel(item.part, item.rarity, fighter))}</span>` : (typeof window.getBlockyEquipLookLabel === 'function' && window.getBlockyEquipLookLabel(item.part, item.rarity)) ? `<span class="equip-look">みため: ${escapeHtml(window.getBlockyEquipLookLabel(item.part, item.rarity))}</span>` : ''}
-            ${item.specialEffect && typeof getEquipSpecialEffectLabel === 'function' ? `<span style="color:#9a6200; font-weight:900;">${escapeHtml(getEquipSpecialEffectLabel(item.specialEffect))}</span>` : ''}
+            ${typeof getEquipEffectLabels === 'function' && getEquipEffectLabels(item).length > 0 ? `<span style="color:#9a6200; font-weight:900;">${escapeHtml(getEquipEffectLabels(item).join(' / '))}</span>` : (item.specialEffect && typeof getEquipSpecialEffectLabel === 'function' ? `<span style="color:#9a6200; font-weight:900;">${escapeHtml(getEquipSpecialEffectLabel(item.specialEffect))}</span>` : '')}
             ${typeof getEquipSkillChangeLabel === 'function' && getEquipSkillChangeLabel(item) ? `<span style="color:#9a6200; font-weight:900;">${escapeHtml(getEquipSkillChangeLabel(item))}</span>` : ''}
           </div>
         </div>
@@ -1761,6 +1772,13 @@ function checkIslandMenuUnlockTutorials(): void {
   if (!next || typeof showDialogueOnce !== 'function' || typeof STORY === 'undefined') return;
   const waitForQuiet = () => {
     islandMenuUnlockTutorialTimer = null;
+    // 2026/12/09 夜間点検で修正: 待機中にセーブが差し替わると、古い予約が
+    // 別セーブで誤発火して既読フラグを汚染する。表示直前に条件を再確認し、
+    // 合わなければ現在の状態で選び直す。
+    if (typeof storyFlags === 'undefined' || storyFlags[next.flag] || !next.unlocked()) {
+      checkIslandMenuUnlockTutorials();
+      return;
+    }
     if (!islandOverlayOpen || window.dialogueOpen || (typeof openingCutscenePlaying !== 'undefined' && openingCutscenePlaying) ||
         (typeof isIslandMenuOpen === 'function' && isIslandMenuOpen())) {
       islandMenuUnlockTutorialTimer = setTimeout(waitForQuiet, 700);
@@ -1781,11 +1799,16 @@ window.checkIslandMenuUnlockTutorials = checkIslandMenuUnlockTutorials;
  */
 let dexCompleteCelebrationTimer: ReturnType<typeof setTimeout> | null = null;
 function checkDexCompleteCelebration(): void {
+  // 2026/12/09 夜間点検で修正: 保留フラグが無い場合も古いタイマーを止める。
+  // 止めないと、セーブ切替(復元→新規開始など)の後に別セーブで誤発火し、
+  // 既読フラグが汚染されて本当のコンプリート時にお祝いが出なくなる。
+  if (dexCompleteCelebrationTimer !== null) { clearTimeout(dexCompleteCelebrationTimer); dexCompleteCelebrationTimer = null; }
   if (typeof storyFlags === 'undefined' || !storyFlags.dexCompleteCelebrationPending) return;
   if (typeof showDialogueOnce !== 'function' || typeof STORY === 'undefined' || !(STORY as any).dexCompleteCelebration) return;
-  if (dexCompleteCelebrationTimer !== null) clearTimeout(dexCompleteCelebrationTimer);
   const waitForQuiet = () => {
     dexCompleteCelebrationTimer = null;
+    // 表示直前に保留フラグを再確認する(待機中のセーブ切替対策)
+    if (typeof storyFlags === 'undefined' || !storyFlags.dexCompleteCelebrationPending) return;
     if (!islandOverlayOpen || window.dialogueOpen || (typeof openingCutscenePlaying !== 'undefined' && openingCutscenePlaying) ||
         (typeof isIslandMenuOpen === 'function' && isIslandMenuOpen())) {
       dexCompleteCelebrationTimer = setTimeout(waitForQuiet, 700);
@@ -1876,9 +1899,15 @@ if (autoEquipBtn) {
 const retireBtn         = document.getElementById('btn-retire')!;
 
 function openRetireConfirmDialog(): void {
+  // 2026/12/09 追加(実機指摘): ボスの金宝箱が未開封のまま残っているときは、
+  // 取り逃しに気づけるよう確認文で知らせる (宝箱はボス再戦でまた出る)。
+  const bossChestLeft = typeof (window as any).hasUnopenedBossRewardChest === 'function'
+    && (window as any).hasUnopenedBossRewardChest();
   openConfirmDialog({
     id: 'retire',
-    message: 'たんさくを やめて しまに もどる？\nここまでの たんさくじょうきょうは うしなわれるよ',
+    message: bossChestLeft
+      ? '金の宝箱が まだ残っているよ！\n開けずに しまに もどる？\n（ボスを もう一度たおせば 宝箱は また出るよ）'
+      : 'たんさくを やめて しまに もどる？\nここまでの たんさくじょうきょうは うしなわれるよ',
     yesLabel: 'もどる',
     noLabel: 'やめる',
     initialFocus: 'no',
@@ -2379,7 +2408,8 @@ if (openDexBtn) openDexBtn.addEventListener('click', openDexModal);
  * コイン・ダイヤ・証・釣り関連(つりざお段階・えさ)をまとめて一覧表示する。
  * マップ探索中に表示している間は他のモーダルと同様、main.js側の一時停止判定の対象にする。
  */
-const FISHING_ROD_NAMES = ['なし', 'いっぽん目', 'にほん目', 'さんぼん目'];
+// 2026/12/09 修正(実機動画): 「さんぼん目」では何の3本目か分からないため、竿の段階名で表示する
+const FISHING_ROD_NAMES = ['つりざお なし', 'つりざお（はじめての）', 'つりざお（じょうきゅうの）', 'つりざお（でんせつの）'];
 
 /**
  * 2026/12/08 追加(探索中の回復): もちもの画面から回復アイテムを使えるようにする。
@@ -2465,7 +2495,7 @@ function updateInventoryUI() {
   // 消費アイテムのどれがどれだか一覧性が低かったため、種類ごとに見出しで区切り、各行に
   // 種類のわかるアイコンバッジを付けた。個数0のどうぐは行全体を薄くして「持っていない」が
   // 一目でわかるようにする(食事・つりざお・食べられる魚・累計は0でも通常表示のままにする)。
-  type InvRow = { icon: string; label: string; value: string; empty?: boolean };
+  type InvRow = { icon: string; label: string; value: string; empty?: boolean; className?: string };
 
   // 2026/10/13 追加: 魚も傷むようになったので、鮮度ごと(新鮮/もうすぐ期限/消費期限切れ)に行を分け、
   // 食べるボタンも鮮度ごとに用意する。「どの魚を食べるか」をプレイヤー自身が選べるようにして、
@@ -2493,7 +2523,10 @@ function updateInventoryUI() {
     fishRows.push({
       icon: '<span class="icon-kanji-badge">冷</span>',
       label: '魚の冷蔵庫',
-      value: `${fishSum.cold}ひき入り ${fishSum.warm > 0 ? `(外に ${fishSum.warm}ひき) ${fishBtn('ぜんぶ入れる', 'putFishInFridgeAndRefresh()', '#4a9ac0')}` : ''}`,
+      // 2026/12/09 修正(実機指摘): 数とボタンを横並びのまま詰め込むと、カードから
+      // はみ出して見えた。数とボタンを縦に積み、カード内に収まる形にする
+      className: 'inventory-row-fridge',
+      value: `<span>${fishSum.cold}ひき入り${fishSum.warm > 0 ? `（外に ${fishSum.warm}ひき）` : ''}</span>${fishSum.warm > 0 ? fishBtn('ぜんぶ入れる', 'putFishInFridgeAndRefresh()', '#4a9ac0') : ''}`,
     });
 
     const nutrientLabels: Record<string, string> = {
@@ -2571,7 +2604,7 @@ function updateInventoryUI() {
   let html = groups.map(g => `
     <div class="inventory-section-title">${g.title}</div>
     ${g.rows.map(r => `
-      <div class="inventory-row${r.empty ? ' empty' : ''}">
+      <div class="inventory-row${r.empty ? ' empty' : ''}${r.className ? ' ' + r.className : ''}">
         <div class="inventory-row-label">${r.icon}<span>${r.label}</span></div>
         <div class="inventory-row-value">${r.value}</div>
       </div>

@@ -1127,6 +1127,9 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
     const targetAffinity = (affinityMap && typeof affinityMap[targetElement] === 'number') ? affinityMap[targetElement] : 1.0;
     if (targetAffinity > 1.0) anyCritEffective = true;
     else if (targetAffinity < 1.0) anyCritWeak = true;
+    // 2026/12/09 追加(装備レア度の段階分け): 星4・星5の頭装備の弱点ダメージ倍率
+    const weakEquipMult = targetAffinity > 1.0
+      ? ((typeof getEquipWeaknessDamageMult === 'function') ? getEquipWeaknessDamageMult(fighter) : 1) : 1;
     const tMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(target) : target.mesh;
     // 2026/09/08 追加: ボスの自己ぼうぎょ上昇(guardUp)状態を反映する倍率
     const guardMult = ((target.defBuffTurns || 0) > 0) ? (target.defBuffMult ?? 1) : 1;
@@ -1142,14 +1145,14 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
         let hitDmg = rollSkillBaseDmg();
         const hitCrit = Math.random() < fighterCritChance(fighter, skill);
         if (hitCrit) hitDmg = Math.round(hitDmg * 1.7);
-        const part = Math.max(1, Math.round(hitDmg * targetAffinity * perHitMult * guardMult));
+        const part = Math.max(1, Math.round(hitDmg * targetAffinity * perHitMult * guardMult * weakEquipMult));
         hits.push(part);
         crits.push(hitCrit);
         total += part;
       }
       return { target, targetDmg: total, tMesh, hits, crits };
     }
-    let targetDmg = Math.round(dmg * targetAffinity * skillDmgMult);
+    let targetDmg = Math.round(dmg * targetAffinity * skillDmgMult * weakEquipMult);
     if ((target.defBuffTurns || 0) > 0) targetDmg = Math.round(targetDmg * (target.defBuffMult ?? 1));
     // 多段ヒット演出（合計ダメージは一切変えず、3連撃に分割して表示）
     const hits: number[] = targetDmg >= 6
@@ -1748,6 +1751,10 @@ async function executeSingleAttackCore(fighter: Fighter, element: string | null,
   if (typeof window.getPartyFormationBonusMult === 'function') dmg = Math.round(dmg * window.getPartyFormationBonusMult(fighter));
   const stab = typeof window.ELEMENT_ATK_STAB === 'number' ? window.ELEMENT_ATK_STAB : 1.25;
   dmg = Math.round(dmg * affinity * (element ? stab : 1));
+  // 2026/12/09 追加(装備レア度の段階分け): 星4・星5の頭装備の弱点ダメージ倍率
+  if (affinity > 1.0 && typeof getEquipWeaknessDamageMult === 'function') {
+    dmg = Math.round(dmg * getEquipWeaknessDamageMult(fighter));
+  }
   const normalCrit = !element && Math.random() < fighterCritChance(fighter);
   if (normalCrit) dmg = Math.round(dmg * 1.7);
   const elementCrit = !!element && Math.random() < fighterCritChance(fighter);
@@ -1793,9 +1800,9 @@ async function executeSingleAttackCore(fighter: Fighter, element: string | null,
     return;
   }
 
-  // ★5頭装備(王冠)の特殊能力: 通常攻撃時に15%の確率で2回攻撃
+  // ★5頭装備(王冠)の特殊能力: 通常攻撃時に25%の確率で2回攻撃 (2026/12/09 星5は最強格で15%→25%)
   if (!element && fighter.equips && fighter.equips['頭'] && fighter.equips['頭'].rarity === 5
-      && Math.random() < 0.15) {
+      && Math.random() < 0.25) {
     await wait(180);
     if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
     log(`<span style="color:var(--gold);">✦ ${escapeHtml(fighter.name)}の 王冠が輝いた！ もう1回こうげき！</span>`);
@@ -1815,6 +1822,9 @@ async function executeSingleAttackCore(fighter: Fighter, element: string | null,
     if (typeof window.getFreshnessAtkMult === 'function') followDmg = Math.round(followDmg * window.getFreshnessAtkMult(fighter));
     if (typeof window.getPartyFormationBonusMult === 'function') followDmg = Math.round(followDmg * window.getPartyFormationBonusMult(fighter));
     followDmg = Math.round(followDmg * affinity);
+    if (affinity > 1.0 && typeof getEquipWeaknessDamageMult === 'function') {
+      followDmg = Math.round(followDmg * getEquipWeaknessDamageMult(fighter));
+    }
     const followCrit = Math.random() < fighterCritChance(fighter);
     if (followCrit) followDmg = Math.round(followDmg * 1.7);
     if ((e.defBuffTurns || 0) > 0) followDmg = Math.round(followDmg * (e.defBuffMult ?? 1));
@@ -2376,7 +2386,10 @@ function runBossVictorySequence(captured: boolean): void {
     battleScopedTimeout(() => showPostBattlePopups(endBattle), 900);
     // 宝箱なしの通常ボスだけは、勝利リザルトを閉じた後に島へ戻す。
     // 待ち時間の長さで判定すると、EXボスや宝箱表示の短いタイマーまで巻き込む。
-    scheduleBossReturn(chestSpawned ? 15000 : 1800, !chestSpawned);
+    // 2026/12/09 修正(実機指摘): 宝箱が出たときは撃破から15秒の自動帰還をやめ、
+    // リザルトを閉じたあとに宝箱の見張り帰還へ切り替える (開け損ね防止)。
+    if (chestSpawned) scheduleBossChestReturn();
+    else scheduleBossReturn(1800, true);
     log('ステージクリア！');
     unlockNextStageAndSave();
     // 2026/12/06 追加(クリア演出): クリア保存が済んだあとで、島へ戻ったときの
@@ -2667,7 +2680,10 @@ async function executeCapture(isInsuranceRetry: boolean = false, lockedTarget: B
   // 2026/12/09 追加(ボスラッシュ20連戦): 20連戦のボスは捕獲できない(UI無効化の保険)
   if ((e as any).isBossRush) return;
   // ステージ1のボスは最初のクリアでは捕獲不可。UIを経由しない呼び出しからも守る。
-  if (e.type && (e.type.uncatchable || (currentStageNo === 1 && e.isBoss))) return;
+  // 2026/12/09 修正: クリア後の再戦では捕獲できる(図鑑の分母に入っているため)。
+  const stage1BossFirstClear = currentStageNo === 1 && e.isBoss
+    && !(typeof isStageCleared === 'function' && isStageCleared(1));
+  if (e.type && (e.type.uncatchable || stage1BossFirstClear)) return;
   // 2026/12/04 追加(eb): 光で復活した敵はつかまえられない(分身・召喚と同じ扱い)。
   if ((e as any).revivedByLight) return;
   // 2026/12/08 修正(夜間監査): トレーナー戦・アリーナ戦は捕獲不可(UI無効化の保険)

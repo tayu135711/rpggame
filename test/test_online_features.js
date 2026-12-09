@@ -210,14 +210,28 @@ async function waitFor(label, fn, timeoutMs = 15000) {
   check('タイトルでは変数のコインを触らない', window.coins === 100, String(window.coins));
   const savedAfterClaim = JSON.parse(window.localStorage.getItem('capture_rpg_save_v1'));
   check('セーブに付与済みの控えが残る', Array.isArray(savedAfterClaim.presentGrantedIds) && savedAfterClaim.presentGrantedIds.includes('p1'));
-  // 受け取り直し（応答消失の救済）: ボタンが出て、二重付与されない
-  await waitFor('受け取り直しボタン', async () => [...document.querySelectorAll('button')].some(b => b.textContent === '受け取り直す'));
-  check('受け取り済みに受け取り直すボタンがある', true);
+  // 受け取り直し: このセーブへ適用済みならボタンは出ない
+  await new Promise(r => setTimeout(r, 300));
+  const p1Card = [...document.querySelectorAll('#presents-modal .present-card')].find(c => c.textContent.includes('テストプレゼント'));
+  check('適用済みのカードに受け取り直すボタンが出ない', !!p1Card && ![...p1Card.querySelectorAll('button')].some(b => b.textContent === '受け取り直す'));
   // 受け取り済みのカードでも中身が見える
   check('受け取り済みカードにも中身が出る', document.getElementById('presents-modal').textContent.includes('コイン77'));
+  // 応答消失の救済: 付与がセーブへ入らなかった状態(記録もコインも戻す)ではボタンが出て一度だけ付与される
+  const lostSave = JSON.parse(window.localStorage.getItem('capture_rpg_save_v1'));
+  lostSave.coins = 50;
+  lostSave.claimedPresentIds = [];
+  lostSave.presentGrantedIds = [];
+  window.localStorage.setItem('capture_rpg_save_v1', JSON.stringify(lostSave));
+  window.OnlineHub.presentGrantedSet().delete('p1');
+  await window.OnlineHub.openPresents();
+  await waitFor('受け取り直しボタン', async () => [...document.querySelectorAll('button')].some(b => b.textContent === '受け取り直す'));
+  check('未適用のカードに受け取り直すボタンがある', true);
   [...document.querySelectorAll('button')].find(b => b.textContent === '受け取り直す').click();
+  await waitFor('受け取り直しの付与', async () => savedCoins() === 127);
+  check('受け取り直しで中身が入る', savedCoins() === 127, String(savedCoins()));
   await new Promise(r => setTimeout(r, 300));
-  check('受け取り直しで二重付与されない', savedCoins() === 127, String(savedCoins()));
+  const p1CardAfter = [...document.querySelectorAll('#presents-modal .present-card')].find(c => c.textContent.includes('テストプレゼント'));
+  check('受け取り直し後はボタンが出ない', !!p1CardAfter && ![...p1CardAfter.querySelectorAll('button')].some(b => b.textContent === '受け取り直す'));
 
   // 品目が多いプレゼントはトーストが要約される(先頭3つ＋「など」)
   const p0Card = [...document.querySelectorAll('#presents-modal .present-card')].find(c => c.textContent.includes('中身なしプレゼント'));
@@ -269,6 +283,20 @@ async function waitFor(label, fn, timeoutMs = 15000) {
     && !!document.getElementById('btn-open-presents') && !!document.getElementById('btn-open-feedback'));
   check('「オンライン」まとめボタンは無い', !document.getElementById('btn-open-online'));
   arenaBtn.click();
+  // 2026/12/09 追加(会話選択肢の拡大): 初回はスイートポテトの案内会話を先に流す
+  await waitFor('アリーナ初回案内', async () => document.body.textContent.includes('みんなと対戦'));
+  check('アリーナ初回案内が出る', document.body.textContent.includes('みんなと対戦'));
+  for (let i = 0; i < 30; i++) {
+    const arenaModal = document.getElementById('arena-modal');
+    if (arenaModal && arenaModal.hidden === false) break;
+    if (window.dialogueChoiceOpen) {
+      const opt = document.querySelector('#dialogue-choice-options button[data-idx="0"]');
+      if (opt) opt.click();
+    } else if (typeof window.advanceDialogue === 'function') {
+      window.advanceDialogue();
+    }
+    await sleep(80);
+  }
   await waitFor('アリーナ画面', async () => !!document.getElementById('arena-modal') && document.body.textContent.includes('登録編成'));
   check('アリーナ専用画面が開く', document.getElementById('arena-modal').hidden === false);
   check('アリーナ画面の見出しにオンラインを使わない',
@@ -601,6 +629,7 @@ async function waitFor(label, fn, timeoutMs = 15000) {
   const rosterCount = () => window.eval('party.length + (typeof box !== "undefined" ? box.length : 0)');
   const partyBefore = rosterCount();
   const origGetContext = window.HTMLCanvasElement.prototype.getContext;
+  let mockInk = [200, 54, 26, 255]; // 炎の色。完成ゲートの確認では透明に差し替える
   // 白紙のまま完成させようとしても仲間は生まれず、AIも呼ばれず、描画画面に留まる
   window.HTMLCanvasElement.prototype.getContext = function () {
     const base = origGetContext.call(this);
@@ -628,9 +657,12 @@ async function waitFor(label, fn, timeoutMs = 15000) {
     const base = origGetContext.call(this);
     return Object.assign(base, {
       getImageData: (x, y, w, h) => {
-        const data = new Uint8ClampedArray(w * h * 4);
-        for (let i = 0; i < data.length; i += 4) { data[i] = 200; data[i + 1] = 54; data[i + 2] = 26; data[i + 3] = 255; }
-        return { data, width: w, height: h };
+        const img = base.createImageData ? base.createImageData(w, h)
+          : { data: new Uint8ClampedArray(w * h * 4), width: w, height: h };
+        for (let i = 0; i < img.data.length; i += 4) {
+          img.data[i] = mockInk[0]; img.data[i + 1] = mockInk[1]; img.data[i + 2] = mockInk[2]; img.data[i + 3] = mockInk[3];
+        }
+        return img;
       },
     });
   };
@@ -639,6 +671,47 @@ async function waitFor(label, fn, timeoutMs = 15000) {
   drawCanvas.width = 300;
   drawCanvas.height = 200;
   window.eval('allyDrawState.drawnLength = 200; allyDrawState.strokeCount = 3;');
+
+  // 描画ツールの実操作(2026/12/09: 濃淡・けしゴム・太さ・バケツ・undo/redo)
+  const drawState = () => JSON.parse(window.eval('JSON.stringify({'
+    + ' color: allyDrawState.selectedColor, brush: allyDrawState.selectedBrush, size: allyDrawState.selectedSize,'
+    + ' strokes: allyDrawState.strokeCount, length: allyDrawState.drawnLength })'));
+  const firePointer = (type, x, y, target = drawCanvas) => {
+    const ev = new window.Event(type);
+    ev.clientX = x; ev.clientY = y;
+    target.dispatchEvent(ev);
+  };
+  document.querySelector('[data-color="water-light"]').click();
+  check('濃淡色を選べる', drawState().color === 'water-light', drawState().color);
+  check('選択ラベルに濃淡が出る', document.getElementById('ally-draw-element-label').textContent.includes('水（うすい）'),
+    document.getElementById('ally-draw-element-label').textContent);
+  document.querySelector('[data-size="thick"]').click();
+  check('太さを選べる', drawState().size === 'thick'
+    && document.getElementById('ally-draw-element-label').textContent.includes('ふとい'));
+  document.querySelector('[data-brush="eraser"]').click();
+  firePointer('pointerdown', 10, 10);
+  firePointer('pointermove', 60, 10);
+  firePointer('pointerup', 60, 10, window);
+  check('けしゴムはストローク数と描いた長さを増やさない', drawState().strokes === 3 && drawState().length === 200,
+    JSON.stringify(drawState()));
+  document.querySelector('[data-brush="bucket"]').click();
+  document.querySelector('[data-color="neutral-pink"]').click();
+  firePointer('pointerdown', 10, 10);
+  check('バケツで塗るとストローク数が1増える', drawState().strokes === 4, JSON.stringify(drawState()));
+  document.getElementById('btn-ally-draw-undo').click();
+  check('undoでバケツ前に戻る', drawState().strokes === 3, JSON.stringify(drawState()));
+  document.getElementById('btn-ally-draw-redo').click();
+  check('redoでバケツ後に進む', drawState().strokes === 4, JSON.stringify(drawState()));
+  document.getElementById('btn-ally-draw-undo').click(); // 完成時の予算確認のためバケツ所有を外しておく
+  check('undoで再度戻れる', drawState().strokes === 3, JSON.stringify(drawState()));
+
+  // 完成ゲート: インクが無い絵は「なにか書こう！」で止まる
+  mockInk = [0, 0, 0, 0];
+  document.getElementById('btn-ally-draw-done').click();
+  check('インクが無い絵は完成させない', rosterCount() === partyBefore
+    && document.getElementById('toast').textContent.includes('なにか書こう'),
+    document.getElementById('toast').textContent);
+  mockInk = [200, 54, 26, 255];
   document.getElementById('btn-ally-draw-done').click();
   await waitFor('お絵かき味方の加入', async () => rosterCount() === partyBefore + 1);
   const aiFighter = window.eval('[...party, ...(typeof box !== "undefined" ? box : [])].find(f => f && f.name === "あかまる")');

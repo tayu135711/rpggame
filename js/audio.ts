@@ -305,15 +305,16 @@ const SFX: Record<string, (...args: any[]) => void> = {
   /** 攻撃の振り(風切り音)。type: 'thrust'=鋭い突き / 'smash'・'bodyslam'・'roll'=重い一撃 / それ以外=ふつうの振り */
   attack(type: string = 'normal') {
     // 2026/12/08: 効果音ラボの刀音へ差し替え (突き=居合抜き / 重い一撃=連続素振り / 通常=素振り)
+    // 2026/12/09 修正(音の重なり): 振り音は打撃音より控えめにし、素材も短く切り詰めた
     if (type === 'smash' || type === 'bodyslam' || type === 'roll') {
-      if (!playSample('katanaMulti', 0.6, 0.04)) {
+      if (!playSample('katanaMulti', 0.5, 0.04)) {
         noiseBurst(0.2, 520, 150, 'lowpass', 0.2);
         sweep(jitterFreq(150, 0.06), 70, 0.17, 'triangle', 0.2);
       }
     } else if (type === 'thrust') {
-      if (!playSample('iai', 0.6, 0.04)) noiseBurst(0.11, 3400, 900, 'bandpass', 0.14);
+      if (!playSample('iai', 0.55, 0.04)) noiseBurst(0.11, 3400, 900, 'bandpass', 0.14);
     } else {
-      if (!playSample('katanaSwing', 0.6, 0.05)) noiseBurst(0.14, jitterFreq(2400, 0.08), 700, 'bandpass', 0.15);
+      if (!playSample('katanaSwing', 0.48, 0.05)) noiseBurst(0.14, jitterFreq(2400, 0.08), 700, 'bandpass', 0.15);
     }
   },
   /** 会心の一撃: 鋭い打撃音+高い金属音 */
@@ -456,6 +457,10 @@ const SFX: Record<string, (...args: any[]) => void> = {
   },
   // ごほうびのファンファーレ(旧ガチャ音を汎用ジングルとして改名。2026/12/06 ガチャ削除)
   fanfare()     { [300, 500, 700, 900, 1200].forEach((f, i) => beep(f, 0.08, 'square', 0.13, i * 0.05)); },
+  // ピエロのルーレット演出 (2026/12/09 追加: ダブルアップ大刷新)。自前合成のみで外部音源は使わない。
+  // drumroll=近づいたときの短い太鼓の連打、rouletteTick=ルーレットが回る間のカチカチ音。
+  drumroll()    { for (let i = 0; i < 14; i++) noiseBurst(0.03, 900, 500, 'bandpass', 0.12, i * 0.045); beep(180, 0.12, 'triangle', 0.16, 0.63); },
+  rouletteTick() { beep(1100, 0.03, 'square', 0.07); },
   // クイズ専用の正解/不正解音 (2026/12/09 効果音見直し: レベルアップ音・捕獲失敗音の流用をやめた)
   quizCorrect() { [784, 988, 1319].forEach((f, i) => beep(f, 0.11, 'triangle', 0.16, i * 0.07)); beep(1568, 0.22, 'sine', 0.1, 0.21); },
   quizWrong()   { beep(220, 0.14, 'triangle', 0.14); beep(185, 0.2, 'triangle', 0.12, 0.13); },

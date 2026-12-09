@@ -78,7 +78,7 @@ const defs = evalArray(deco, 'DECORATION_ITEM_DEFS');
 const tiers = evalArray(config, 'GOLDEN_CHEST_RARITY_TIERS');
 
 console.log('\n[decoration-refresh] 家具の種類');
-check('家具が28種類ある(7種→17種→18種→19種→20種→28種。トロフィー・黄金の図鑑台・クリームのソファ・節目の家具8種含む)', defs.length === 28, `defs.length=${defs.length}`);
+check('家具が30種類ある(7種→17種→18種→19種→20種→30種。トロフィー・黄金の図鑑台・隠し家具3種・節目の家具8種含む)', defs.length === 30, `defs.length=${defs.length}`);
 check('黄金の図鑑台の入手先は全図鑑達成(dex)だけ(2026/12/08 全図鑑達成報酬)', defs.find(d => d.key === 'dexstand')?.source === 'dex');
 check('トロフィーの入手先は宝箱(chest)(2026/12/06 ボスラッシュ撤廃で付け替え)', defs.find(d => d.key === 'trophy')?.source === 'chest');
 check('全ての家具にアイコン・価格・テーマ・入手ルート・starterがある',
@@ -100,7 +100,7 @@ check('宝箱限定の家具は4種(カップケーキ・光るキノコ・ウ�
   && defs.find(d => d.key === 'candycane').price === 100);
 check('クリームのソファの入手先は迷宮の隠し(hidden)だけ(2026/12/09 迷宮再設計 Phase 1)',
   defs.find(d => d.key === 'creamsofa')?.source === 'hidden'
-  && defs.filter(d => d.source === 'hidden').length === 1);
+  && defs.filter(d => d.source === 'hidden').length === 3);
 check('ダイヤショップ限定の家具は0種(ウィルオウィスプは宝箱へ移行)',
   defs.filter(d => d.source === 'diamond').length === 0);
 check('テーマは5つ(自然・和風・海・お菓子・ふしぎ)ある',
@@ -110,7 +110,7 @@ check('全ての家具に障害物半径がある',
     const radiiMatch = deco.match(/const DECORATION_OBSTACLE_RADII[^;]*;/s);
     return radiiMatch && defs.every(d => new RegExp(`${d.key}: [\\d.]+`).test(radiiMatch[0]));
   })());
-check('decorationInventory の初期値に28種ぜんぶのキーがある',
+check('decorationInventory の初期値に30種ぜんぶのキーがある',
   defs.every(d => new RegExp(`${d.key}: 0`).test(deco)));
 
 // build() がスタブ環境で呼べる(ビルダー名の間違い・引数の間違いが無い)
@@ -122,8 +122,8 @@ console.log('\n[decoration-refresh] 新家具のモデル生成');
     'buildParasolTable', 'buildCrateBuoyStack', 'buildPalmTree', 'buildRockClusterProp',
     'buildBerryBushProp', 'buildFallenLogProp', 'buildSignboard', 'buildDryingNet',
     'buildCupcakeProp', 'buildCandyCaneProp', 'buildGlowMushroomClusterProp', 'buildWillOWispProp', 'buildTrophyProp', 'buildDexStand', 'buildCreamSofa',
-    // 2026/12/09 追加(店の品揃えパワーアップ): 節目の家具8種のビルダー
-    'buildLeafyTreeProp', 'buildShellProp', 'buildPineTreeProp', 'buildStarfishProp', 'buildTidePoolProp', 'buildLookoutPlatform']
+    'buildLeafyTreeProp', 'buildShellProp', 'buildPineTreeProp', 'buildStarfishProp', 'buildTidePoolProp', 'buildLookoutPlatform',
+    'buildBambooLanternProp', 'buildFruitShelfProp']
     .forEach(name => { builders[name] = (...args) => fakeMesh(); });
   class FakeGroup {
     constructor() { this.children = []; this.position = { set() {}, x: 0, y: 0, z: 0 }; this.rotation = {}; }
@@ -140,7 +140,7 @@ console.log('\n[decoration-refresh] 新家具のモデル生成');
       builtOk = false; builtDetail = `${d.key}: ${e.message}`;
     }
   });
-  check('28種ぜんぶの build() がエラーなくモデルを返す', builtOk, builtDetail);
+  check('30種ぜんぶの build() がエラーなくモデルを返す', builtOk, builtDetail);
 }
 
 console.log('\n[decoration-refresh] じゆう配置の上限');

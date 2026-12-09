@@ -132,6 +132,7 @@ function syncIslandResidents() {
     islandResidents.push({ fighter, model, home, target: islandLifeRandomTarget(home), wait: Math.random() * 2, phase: Math.random() * 10 });
   });
 }
+(window as any).getIslandResidentModels = () => { syncIslandResidents(); return islandResidents.map(r => r.model); };
 function updateIslandLife(dt: number) {
   syncIslandResidents(); const now = performance.now();
   islandResidents.forEach(r => { r.wait -= dt; const dx = r.target.x - r.model.position.x; const dz = r.target.z - r.model.position.z; const d = Math.hypot(dx, dz);
@@ -208,6 +209,10 @@ function renderCookingModal() {
   status.textContent = `材料: ${getCookingFishBreakdownText()}（1品につき1匹）　${getFieldHarvestText()}`;
   // 2026/12/03 変更(料理B・レシピ集め): まだおぼえていないレシピは「？？？」で出し、
   // おぼえ方(ヒント)を出す。押すとヒントをトーストで伝える(作れない)。
+  // 2026/12/09 修正(実機指摘「押しても反応しない」): 以前はレシピカードへ
+  // クリック処理を付けた後で innerHTML へ追記して組み合わせボタンを足して
+  // いたため、innerHTML の再解析でカード側の処理が全部消えていた。
+  // 組み合わせボタンまで含めて1回の innerHTML で組み立ててから処理を付ける。
   list.innerHTML = MEAL_RECIPES.map((r, i) => {
     const unlocked = isRecipeUnlocked(r.name);
     if (!unlocked) {
@@ -216,16 +221,20 @@ function renderCookingModal() {
     }
     const img = dishImageHtml(r.name, 'cooking-dish-img');
     return `<button class="cooking-recipe${img ? ' has-dish-img' : ''}" data-recipe="${i}">${img}<span class="cooking-recipe-body"><span class="cooking-recipe-name"><span class="cooking-recipe-mark" aria-hidden="true"></span>${r.name}</span><span class="cooking-recipe-desc">${r.description}</span>${r.nutrient ? `<span class="cooking-recipe-nutrient nutrition-${r.nutrient}">${escapeMealText(getMealNutrientText(r))}</span>` : ''}</span></button>`;
-  }).join('');
+  }).join('')
+  // 基本レシピとは別の「組み合わせでつくる」入口。魚1匹＋素材1つで作る
+  + `<button class="cooking-recipe cooking-combo-btn" data-combo="1"><span class="cooking-recipe-name"><span class="cooking-recipe-mark" aria-hidden="true"></span>組み合わせでつくる</span><span class="cooking-recipe-desc">魚1匹＋素材1つで、栄養と効果が決まるよ</span></button>`;
   list.querySelectorAll<HTMLButtonElement>('.cooking-recipe[data-recipe]').forEach(b => b.addEventListener('click', () => chooseCookingFish(Number(b.dataset.recipe))));
   list.querySelectorAll<HTMLButtonElement>('.cooking-recipe-locked').forEach(b => b.addEventListener('click', () => {
     const recipe = MEAL_RECIPES[Number(b.dataset.recipeLocked)];
     if (!recipe) return;
+    if (typeof SFX !== 'undefined' && typeof SFX.cursor === 'function') SFX.cursor();
     showToast(`「${recipe.name}」は まだ おぼえていないよ。${getRecipeUnlockHint(recipe.name)}`, { duration: 4200 });
   }));
-  // 基本レシピとは別の「組み合わせでつくる」入口。魚1匹＋素材1つで作る
-  list.innerHTML += `<button class="cooking-recipe cooking-combo-btn" data-combo="1"><span class="cooking-recipe-name"><span class="cooking-recipe-mark" aria-hidden="true"></span>組み合わせでつくる</span><span class="cooking-recipe-desc">魚1匹＋素材1つで、栄養と効果が決まるよ</span></button>`;
-  list.querySelectorAll<HTMLButtonElement>('.cooking-combo-btn').forEach(b => b.addEventListener('click', () => renderCookingComboFishPicker()));
+  list.querySelectorAll<HTMLButtonElement>('.cooking-combo-btn').forEach(b => b.addEventListener('click', () => {
+    if (typeof SFX !== 'undefined' && typeof SFX.cursor === 'function') SFX.cursor();
+    renderCookingComboFishPicker();
+  }));
 }
 function openCookingModal() {
   cookingTab = 'make';
@@ -455,6 +464,7 @@ function renderCookingFishPicker(recipeIndex: number): void {
 }
 
 function chooseCookingFish(index: number): void {
+  if (typeof SFX !== 'undefined' && typeof SFX.cursor === 'function') SFX.cursor();
   if (getCookingMaterialCount() <= 0) { showToast('魚の材料が たりません…'); return; }
   const recipe = MEAL_RECIPES[index]; if (!recipe) return;
   renderCookingFishPicker(index);
@@ -569,6 +579,57 @@ function cookComboMeal(fishName: string, ingredientKind: string): void {
     if (typeof updateFishUI === 'function') updateFishUI();
     cookedMeals.push(meal); activeIslandMeal = meal; (window as any).cookingBuff = meal;
     showToast(`${meal.name}が できた！ 出発すると おべんとうを食べます`); closeCookingModal(); if (typeof saveGame === 'function') saveGame(false);
+    // 2026/12/09 追加(会話選択肢の拡大): 組み合わせ料理の成功(相性ぴったり)/失敗で
+    // スイートポテトの反応と3トーンの返事を出す
+    const comboCalc = computeComboMeal(fishName, ingredientKind);
+    const matched = !!(comboCalc && comboCalc.matched);
+    if (typeof showDialogue === 'function') {
+      if (matched) {
+        showDialogue([
+          { name: 'スイートポテト', text: `相性ぴったり！ ${meal.name}、とっても美味しそう！` },
+          {
+            choiceTitle: '料理の成功への へんじ',
+            choicePrompt: 'なんて言う？',
+            choice: [
+              { label: 'みんなで食べよう！', tone: 'serious', lines: [
+                { name: 'あなた', text: 'みんなで食べよう！' },
+                { name: 'スイートポテト', text: 'ふふっ、いいね。出発のとき、みんなでいただきましょう！' },
+              ]},
+              { label: 'やったー！', tone: 'normal', lines: [
+                { name: 'あなた', text: 'やったー！' },
+                { name: 'スイートポテト', text: 'うんうん、大成功だね！' },
+              ]},
+              { label: '味見してもいい？', tone: 'funny', lines: [
+                { name: 'あなた', text: '味見してもいい？' },
+                { name: 'スイートポテト', text: 'あら、つまみ食いはダメよ。……一口だけね？' },
+              ]},
+            ],
+          },
+        ]);
+      } else {
+        showDialogue([
+          { name: 'スイートポテト', text: `できたけど……${meal.name}、相性は いまいちかも。` },
+          {
+            choiceTitle: '料理の失敗への へんじ',
+            choicePrompt: 'なんて言う？',
+            choice: [
+              { label: '次は相性を合わせる！', tone: 'serious', lines: [
+                { name: 'あなた', text: '次は相性を合わせる！' },
+                { name: 'スイートポテト', text: 'その意気！ 魚と材料の栄養を合わせると、効果が強くなるわよ。' },
+              ]},
+              { label: '食べられるから大丈夫', tone: 'normal', lines: [
+                { name: 'あなた', text: '食べられるから大丈夫。' },
+                { name: 'スイートポテト', text: 'そうね。むだにしないのが一番よ。' },
+              ]},
+              { label: '味は……？', tone: 'funny', lines: [
+                { name: 'あなた', text: '味は……？' },
+                { name: 'スイートポテト', text: '……秘密にしておきましょうか。' },
+              ]},
+            ],
+          },
+        ]);
+      }
+    }
   }, [fishName, ingredient.name, 'しお', meal.name]);
 }
 function consumeActiveMeal() {

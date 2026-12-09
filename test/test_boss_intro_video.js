@@ -99,12 +99,16 @@ check('戦闘開始の流れに一言会話が無い(叫び→ボスの会話→
   && !uiSrc.includes('boss-party-talk-row'));
 
 // ---------- 中b: EXボスの短い導入 ----------
-check('EXボスの導入が9体ぶんあり、ボスの一行だけ(短い)', (() => {
+check('EXボスの導入が9体ぶんあり、ボスの一行+返事の選択肢(短い)', (() => {
   for (let i = 0; i < 9; i++) {
     const lines = getExBossIntroLines(i);
-    if (lines.length !== 1) return false;
+    // 2026/12/09 変更(会話選択肢の拡大): ボスの一行のあとに主人公の返事(3トーン)が付く
+    if (lines.length !== 2) return false;
     if (lines[0].name !== fakeExStages[i].name) return false;
     if (!lines[0].text || lines[0].text.length > 40) return false;
+    const ch = lines[1];
+    if (!ch || !Array.isArray(ch.choice) || ch.choice.length !== 3) return false;
+    if (ch.choice.map(c => c.tone).join(',') !== 'serious,normal,funny') return false;
   }
   return true;
 })());

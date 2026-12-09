@@ -5,9 +5,9 @@
  *
  * 確認すること:
  * A. 非常食の購入確認: 胃袋0・ボックス空のとき「はい/いいえ」で選ばせ、はいで
- *    300コイン払って胃袋+1になること。コイン不足時は払える分だけ、0コインでも
- *    救済が必ず行われること(詰み防止)。いいえでは払わず、詰み案内が出ること。
- *    クールダウンが無く、続けて呼んでも救済されること。
+ *    300コイン払って胃袋+1になること。借金制(2026/12/09): 常に全額を引き、
+ *    足りない分はツケ(所持金マイナス)になること。確認には支払い後の所持金が出ること。
+ *    いいえでは払わず、詰み案内が出ること。クールダウンが無く、続けて呼んでも救済されること。
  * B. 冷蔵庫の子を食べる導入: ボックスに食べられる仲間がいるときは、まず
  *    「食べて胃袋を満たす？」と聞き、はいでボックス画面(たべる導入)が開くこと。
  *    いいえなら非常食の購入確認へ進むこと。
@@ -101,12 +101,14 @@ function makeRuntime(overrides) {
   const c1 = calls.confirms[0];
   check('購入確認は「はい/いいえ」で選ばせる', c1.yesLabel === 'はい' && c1.noLabel === 'いいえ');
   check('購入確認に300コインと胃袋+1が出る', c1.message.includes('300コインで買う') && c1.message.includes('胃袋+1'), c1.message);
+  check('購入確認に支払い後の所持金が出る', c1.message.includes('1000コイン → 700コイン'), c1.message);
   check('確認の時点ではまだ払っていない', ctx.coins === 1000 && ctx.stamina === 0);
   c1.onYes();
   check('はい: 300コイン払う', ctx.coins === 700, `coins=${ctx.coins}`);
   check('はい: 胃袋+1', ctx.stamina === 1, `stamina=${ctx.stamina}`);
   check('はい: スイートポテトの会話が出る', calls.dialogue.length === 1 && calls.dialogue[0].some(l => l.text.includes('300コインね')));
   check('はい: トーストに支払い額と再出発の案内が出る', calls.toast.some(t => t.includes('-300コイン') && t.includes('出発する')), calls.toast.join(' / '));
+  check('はい: トーストに支払い後の所持金が出る', calls.toast.some(t => t.includes('所持金 700コイン')), calls.toast.join(' / '));
   check('はい: 通貨表示とセーブが更新される', calls.currencyUI === 1 && calls.save === 1);
 }
 {
@@ -119,17 +121,48 @@ function makeRuntime(overrides) {
 {
   const { ctx, calls } = makeRuntime({ coins: 120 });
   ctx.startStomachEmptyGuidance();
-  check('コイン120: 確認が不足分を伝える', calls.confirms[0].message.includes('ある分で買う'), calls.confirms[0].message);
+  check('コイン120: 確認が支払い後の所持金とツケを伝える', calls.confirms[0].message.includes('120コイン → -180コイン') && calls.confirms[0].message.includes('ツケ'), calls.confirms[0].message);
   calls.confirms[0].onYes();
-  check('コイン120: 払える分だけ払って救済される', ctx.coins === 0 && ctx.stamina === 1);
-  check('コイン120: 会話が不足分をまける旨を伝える', calls.dialogue[0].some(l => l.text.includes('ある分(120コイン)')));
+  check('コイン120: 全額引いて-180になり救済される', ctx.coins === -180 && ctx.stamina === 1, `coins=${ctx.coins}`);
+  check('コイン120: 会話がツケと借金額を伝える', calls.dialogue[0].some(l => l.text.includes('ツケにしておく') && l.text.includes('借金180コイン')), JSON.stringify(calls.dialogue[0]));
+  check('コイン120: トーストにマイナスの所持金が出る', calls.toast.some(t => t.includes('所持金 -180コイン') && t.includes('ツケ中')), calls.toast.join(' / '));
+}
+{
+  const { ctx, calls } = makeRuntime({ coins: 100 });
+  ctx.startStomachEmptyGuidance();
+  check('コイン100: 確認が「100コイン → -200コイン」を出す', calls.confirms[0].message.includes('100コイン → -200コイン'), calls.confirms[0].message);
+  calls.confirms[0].onYes();
+  check('コイン100: -200になって救済される', ctx.coins === -200 && ctx.stamina === 1, `coins=${ctx.coins}`);
 }
 {
   const { ctx, calls } = makeRuntime({ coins: 0 });
   ctx.startStomachEmptyGuidance();
-  check('コイン0: 確認がタダである旨を伝える', calls.confirms[0].message.includes('タダ'), calls.confirms[0].message);
+  check('コイン0: 確認がツケになる旨を伝える', calls.confirms[0].message.includes('0コイン → -300コイン') && calls.confirms[0].message.includes('ツケ'), calls.confirms[0].message);
   calls.confirms[0].onYes();
-  check('コイン0: それでも救済される(詰み防止)', ctx.stamina === 1 && ctx.coins === 0);
+  check('コイン0: -300になって救済される(詰み防止)', ctx.stamina === 1 && ctx.coins === -300, `coins=${ctx.coins}`);
+}
+{
+  // 借金に上限なし: ツケ中でもう一度買うとさらに引かれる(救済が詰まらない)
+  const { ctx, calls } = makeRuntime({ coins: -300 });
+  ctx.startStomachEmptyGuidance();
+  check('借金中: 確認が「-300コイン → -600コイン」を出す', calls.confirms[0].message.includes('-300コイン → -600コイン'), calls.confirms[0].message);
+  calls.confirms[0].onYes();
+  check('借金中: 上限なく-600になって救済される', ctx.coins === -600 && ctx.stamina === 1, `coins=${ctx.coins}`);
+}
+{
+  // 返済: 稼いだコインで借金が減り、プラスに戻れば通常どおり買える
+  const { ctx, calls } = makeRuntime({ coins: 0 });
+  ctx.startStomachEmptyGuidance();
+  calls.confirms[0].onYes();
+  check('返済前: -300', ctx.coins === -300);
+  ctx.coins += 500; // 戦闘・クイズ等で稼いだ想定(加算側に0クランプは無い)
+  check('返済: 稼ぐと借金が減ってプラスに戻る', ctx.coins === 200, `coins=${ctx.coins}`);
+  ctx.stamina = 0;
+  ctx.startStomachEmptyGuidance();
+  const c2 = calls.confirms[1];
+  check('返済後: 確認が「200コイン → -100コイン」を出す', c2.message.includes('200コイン → -100コイン'), c2.message);
+  c2.onYes();
+  check('返済後: 再び買うと-100になる', ctx.coins === -100 && ctx.stamina === 1, `coins=${ctx.coins}`);
 }
 {
   const { ctx, calls } = makeRuntime({ coins: 1000 });
@@ -188,7 +221,7 @@ function makeRuntime(overrides) {
 {
   const { ctx } = makeRuntime({ coins: 0 });
   const msg = ctx.getStomachDepletedHelpMessage();
-  check('案内: コイン不足でも非常食で満たせる旨を出す', msg.includes('非常食') && msg.includes('まけてくれる'), msg);
+  check('案内: コイン不足でも非常食で満たせる旨を出す', msg.includes('非常食') && msg.includes('ツケになる'), msg);
   check('案内: クールダウン待ちの文言が残っていない', !/あと約\d+分/.test(msg), msg);
 }
 
@@ -246,6 +279,71 @@ console.log('--- F. 魚は胃袋を満たさない ---');
   check('タケオの胃袋説明から「魚を食う」が消えている', !/魚を食うか/.test(storySrc) && /非常食で満たしとけよ/.test(storySrc));
   const htmlSrc = read('index.html');
   check('あそびかたに「魚は胃袋を回復しません」がある', /魚はみんなのHP回復と栄養の補給です（胃袋は回復しません）/.test(htmlSrc));
+}
+
+// G. 借金制の周辺 (2026/12/09 追加): セーブ往復・全滅ペナルティ・購入判定
+console.log('--- G. 借金制の周辺 ---');
+{
+  const saveSrc = read('js/save.ts');
+  check('セーブ復元: coins は 0 クランプなしで復元される', saveSrc.includes('coins = Math.floor(numOr(data.coins, 0));') && !saveSrc.includes('coins = Math.max(0, Math.floor(numOr(data.coins'));
+  check('セーブ復元: ダイヤ・証は従来どおり 0 以上に収める', saveSrc.includes('diamonds = Math.max(0, Math.floor(numOr(data.diamonds, 0)));') && saveSrc.includes('stageProofs = Math.max(0, Math.floor(numOr(data.stageProofs, 0)));'));
+  // 復元式そのものを実行して、マイナスが往復で保持されることを確かめる
+  const numOr = (v, fb) => (typeof v === 'number' && Number.isFinite(v)) ? v : fb;
+  const restored = Math.floor(numOr(JSON.parse(JSON.stringify({ coins: -300 })).coins, 0));
+  check('セーブ往復: -300 がそのまま戻る', restored === -300, `restored=${restored}`);
+  check('セーブ往復: 壊れた値は 0 に戻る', Math.floor(numOr('abc', 0)) === 0 && Math.floor(numOr(NaN, 0)) === 0);
+}
+{
+  const battleUiSrc = read('js/battle-ui.ts');
+  const m = battleUiSrc.match(/const lostCoins = .*;/);
+  check('全滅ペナルティ: lostCoins の式を切り出せる', !!m);
+  const evalLost = (currentCoins) => vm.runInNewContext(`const penaltyRatio = 0.2; const currentCoins = ${currentCoins}; ${m[0]} lostCoins;`);
+  check('全滅ペナルティ: 借金中(-300)は引かれない(借金が消えない)', evalLost(-300) === 0, `lost=${evalLost(-300)}`);
+  check('全滅ペナルティ: 所持金1000では200落とす', evalLost(1000) === 200, `lost=${evalLost(1000)}`);
+  check('全滅ペナルティ: 所持金0では0', evalLost(0) === 0, `lost=${evalLost(0)}`);
+}
+{
+  const shopSrc = read('js/island-shop.ts');
+  check('購入判定: 店・つりざおは coins < 価格 で弾く形', shopSrc.includes('if (coins < item.price)') && shopSrc.includes('if (coins < rod.price)'));
+  // buyFishingRod を実コードで実行し、借金中は買えないことを確かめる
+  const rodFn = extractFn(shopSrc, 'buyFishingRod');
+  check('buyFishingRod を切り出せる', !!rodFn);
+  const makeShopRuntime = (coinsVal) => {
+    const calls = { toast: [], save: 0, render: 0 };
+    const ctx = {
+      console,
+      coins: coinsVal,
+      fishingRodTier: 0,
+      baitCount: 0,
+      FISHING_ROD_TIERS: [{ name: 'ふつうのつりざお', price: 0, bundledBait: 0 }, { name: 'つよいつりざお', price: 600, bundledBait: 5 }],
+      shopDialogueEl: null,
+      window: {},
+      SFX: { coin: () => {} },
+      showToast: (t) => calls.toast.push(String(t)),
+      triggerSweetPotatoReaction: () => {},
+      updateCurrencyUI: () => {},
+      saveGame: () => { calls.save++; },
+      renderItemShopList: () => { calls.render++; },
+    };
+    vm.createContext(ctx);
+    vm.runInContext(stripTypes(rodFn), ctx);
+    return { ctx, calls };
+  };
+  {
+    const { ctx, calls } = makeShopRuntime(-100);
+    ctx.buyFishingRod();
+    check('借金中: つりざおは買えない', ctx.fishingRodTier === 0 && ctx.coins === -100 && calls.toast.some(t => t.includes('たりない')), `tier=${ctx.fishingRodTier} coins=${ctx.coins} toast=${calls.toast.join('/')}`);
+  }
+  {
+    const { ctx, calls } = makeShopRuntime(1000);
+    ctx.buyFishingRod();
+    check('所持金1000: つりざおが買える', ctx.fishingRodTier === 1 && ctx.coins === 400 && ctx.baitCount === 5, `tier=${ctx.fishingRodTier} coins=${ctx.coins}`);
+  }
+}
+{
+  const htmlSrc = read('index.html');
+  check('あそびかたにツケの説明がある', htmlSrc.includes('コインが足りないときはツケになって'));
+  check('stomach に旧「まけてくれる」文言が残っていない', !stomachSrc.includes('まけてくれる') && stomachSrc.includes('ツケにしておく'));
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

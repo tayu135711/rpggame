@@ -457,7 +457,8 @@ const shopSrc = read('js/island-shop.ts'), fusionSrc = read('js/island-fusion.ts
 test('ダイヤショップ: どうぐやと同じ「タブ → 所持金 → 見出し(shop-section-title) → 行」。入るたびに「買う」タブから始まる', () => {
   const fn = shopSrc.slice(shopSrc.indexOf('function renderDiamondShopList()'), shopSrc.indexOf('function buyCatchInsurance()'));
   assert.ok(fn.includes('class="shop-tab-bar"') && fn.includes('btn-diamond-shop-tab-buy') && fn.includes('btn-diamond-shop-tab-quiz'));
-  assert.ok(fn.includes('shop-wallet-note') && fn.includes('shop-item-row shop-section-title'));
+  // 2026/12/09 変更(実機指摘): 所持ダイヤは小さい帯から、タブの上の大きな表示へ
+  assert.ok(fn.includes('diamond-wallet-bar') && fn.includes('shop-item-row shop-section-title'));
   assert.ok(!fn.includes('shop-category-heading'), '古い見出し(青い線)は使わない');
   assert.ok(fn.includes('renderShopQuizRow()') && fn.includes("diamondShopTab = 'quiz'"));
   // 2026/12/09 変更(店の品揃えパワーアップ): 入店時に新入荷の判定(markShopAssortmentSeen)が

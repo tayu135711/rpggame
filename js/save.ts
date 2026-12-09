@@ -213,6 +213,11 @@ interface SaveData {
   // 旧セーブには無いので任意項目(無い場合は空で始まる)
   freeDecorations?: Array<{ id: string; itemKey: string; x: number; z: number; rotation: number }>;
   placedDecorationRotations?: Record<string, number>;
+  // 2026/12/09 追加(家具の効果): なかまのステータスへ反映済みの家具ボーナス合計。
+  // 旧セーブには無いので任意項目(無い場合は0として、配置状態から一度だけ反映する)
+  decoHpBonusApplied?: number;
+  decoAtkBonusApplied?: number;
+  decoMpBonusApplied?: number;
   // 2026/12/03 追加(島の拡張D): 有料の島拡張レベル(0〜3)。旧セーブには無いので任意項目
   islandExpansionLevel?: number;
   // 2026/09/24 追加: 図鑑コンプリート報酬(達成済みマイルストーン・累積ボーナス)
@@ -641,6 +646,10 @@ function buildSaveData(): SaveData {
       ? freeDecorations.map(rec => ({ id: rec.id, itemKey: rec.itemKey, x: rec.x, z: rec.z, rotation: rec.rotation }))
       : [],
     placedDecorationRotations: (typeof placedDecorationRotations !== 'undefined') ? placedDecorationRotations : {},
+    // 2026/12/09 追加(家具の効果): 反映済みの家具ボーナス合計(読み込み時の二重反映防止)
+    decoHpBonusApplied: (typeof (window as any).getDecorationBonusApplied === 'function') ? (window as any).getDecorationBonusApplied().hp : 0,
+    decoAtkBonusApplied: (typeof (window as any).getDecorationBonusApplied === 'function') ? (window as any).getDecorationBonusApplied().atk : 0,
+    decoMpBonusApplied: (typeof (window as any).getDecorationBonusApplied === 'function') ? (window as any).getDecorationBonusApplied().mp : 0,
     islandExpansionLevel: (typeof islandExpansionLevel === 'number') ? islandExpansionLevel : 0,
     // 2026/12/03 追加(バグ修正の弾・大2の救済): バグで届かなかった薬の報酬の補償を済ませたかどうか
     potionCompensationGranted: potionCompensationGranted,
@@ -737,6 +746,11 @@ window.tryRestoreSaveBackup = tryRestoreSaveBackup;
 let saveQuotaWarned = false;
 
 function saveGame(showMsg: boolean = true): boolean {
+  // 2026/12/09 追加(実機事故対策): サーバーのセーブを取り込んで再読み込みする
+  // 直前は、メモリ上の古い状態を書き戻さない。取り込みで localStorage は
+  // サーバーのセーブに置き換わっており、ここで書くと古い状態が復活して
+  // サーバーへ同期され、上書き事故になる(cloud-save.ts がフラグを立てる)。
+  if ((window as any).__kuutabiSuppressSaveForAdoptReload) return false;
   // 2026/12/03 追加(バグ修正の弾・S1): 読み込みに失敗したセーブは、セーブで上書きしない。
   // (壊れた内容をバックアップにまで広げてしまうため。解除は読み込み成功・削除のとき)
   if (saveLoadFailed) return false;
@@ -922,8 +936,11 @@ function loadGame(showMsg: boolean = true): boolean {
 
   // --- 通貨 ---
   // 2026/12/03 修正(第1周B): typeof だけだと NaN・負数・小数が通っていた。
-  // NaN のコインは店の計算や表示を壊すので、0以上の整数に収める。
-  coins = Math.max(0, Math.floor(numOr(data.coins, 0)));
+  // NaN のコインは店の計算や表示を壊すので、整数に収める。
+  // 2026/12/09 変更: 非常食の借金制により coins はマイナスがあり得る正規の値になった。
+  // 読み込みで 0 へ戻すと借金が消えてしまうため、coins だけ 0 クランプを外す
+  // (NaN 対策の numOr と整数化は維持。ダイヤ・証は従来どおり 0 以上に収める)。
+  coins = Math.floor(numOr(data.coins, 0));
   diamonds = Math.max(0, Math.floor(numOr(data.diamonds, 0)));
   stageProofs = Math.max(0, Math.floor(numOr(data.stageProofs, 0)));
 
@@ -1129,20 +1146,27 @@ function loadGame(showMsg: boolean = true): boolean {
   // 旧セーブは項目なし=空。旧 localStorage の記録があれば取り込んで移行する
   // (次のセーブでセーブ側へ永続化され、クラウド同期の対象になる)。
   if (typeof claimedPresentIds !== 'undefined') {
+    const hasRecordField = Array.isArray((data as any).claimedPresentIds);
     claimedPresentIds = new Set(
-      Array.isArray((data as any).claimedPresentIds)
+      hasRecordField
         ? (data as any).claimedPresentIds.filter((x: unknown) => typeof x === 'string')
         : [],
     );
-    try {
-      const legacyRaw = localStorage.getItem('kuutabi_present_granted_v1');
-      if (legacyRaw) {
-        const legacy = JSON.parse(legacyRaw);
-        if (Array.isArray(legacy)) {
-          for (const id of legacy) if (typeof id === 'string') claimedPresentIds.add(id);
+    // 旧 localStorage 記録の移行は、セーブに記録項目が無い旧セーブだけに限る。
+    // 項目のあるセーブ(初期化・復旧後のセーブを含む)へ無条件に取り込むと、
+    // 中身が入っていないセーブでも付与済み扱いになり受け取り直せなくなる。
+    if (!hasRecordField) {
+      try {
+        const legacyRaw = localStorage.getItem('kuutabi_present_granted_v1');
+        if (legacyRaw) {
+          const legacy = JSON.parse(legacyRaw);
+          if (Array.isArray(legacy)) {
+            for (const id of legacy) if (typeof id === 'string') claimedPresentIds.add(id);
+          }
+          localStorage.removeItem('kuutabi_present_granted_v1');
         }
-      }
-    } catch (err) { /* 移行できなくても読み込み自体は続ける */ }
+      } catch (err) { /* 移行できなくても読み込み自体は続ける */ }
+    }
     window.claimedPresentIds = claimedPresentIds;
   }
 
@@ -1389,6 +1413,16 @@ function loadGame(showMsg: boolean = true): boolean {
   if (typeof dexCoinBonusMult !== 'undefined') dexCoinBonusMult = (typeof data.dexCoinBonusMult === 'number' && Number.isFinite(data.dexCoinBonusMult) && data.dexCoinBonusMult > 0) ? data.dexCoinBonusMult : 1;
   // 2026/12/08 追加(全図鑑達成報酬): 達成日は YYYY-MM-DD 形式の文字列だけ受け入れる
   if (typeof dexCompletedAt !== 'undefined') dexCompletedAt = (typeof data.dexCompletedAt === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(data.dexCompletedAt)) ? data.dexCompletedAt : null;
+  // 2026/12/09 追加(家具の効果): 反映済みの家具ボーナス合計を先に戻す。
+  // このあとの飾りの作り直し(rebuildIslandDecorationsFromState)で配置状態と合わせ直すため、
+  // ここで戻しておかないと、セーブ済みステータスへ二重に足してしまう。旧セーブは0。
+  if (typeof (window as any).setDecorationBonusApplied === 'function') {
+    (window as any).setDecorationBonusApplied(
+      Math.max(0, numOr(data.decoHpBonusApplied, 0)),
+      Math.max(0, numOr(data.decoAtkBonusApplied, 0)),
+      Math.max(0, numOr(data.decoMpBonusApplied, 0)),
+    );
+  }
 
   // --- EXステージ(証の祭壇)の解放/クリア状況 (2026/08/10 追加) ---
   // 旧セーブデータ(このデータが無い)や、EX_STAGESの数が増減した場合にも安全なように、
@@ -1581,6 +1615,8 @@ function deleteSave(): void {
   if (typeof dexExpBonusMult !== 'undefined') dexExpBonusMult = 1;
   if (typeof dexCoinBonusMult !== 'undefined') dexCoinBonusMult = 1;
   if (typeof dexCompletedAt !== 'undefined') dexCompletedAt = null;
+  // 2026/12/09 追加(家具の効果): 新規開始で家具ボーナスの反映済み合計も持ち越さない
+  if (typeof (window as any).resetDecorationBonusApplied === 'function') (window as any).resetDecorationBonusApplied();
   if (typeof updateCurrencyUI === 'function') updateCurrencyUI();
   // 2026/12/07 追加: 船移動の発見済み港・海域解放のお知らせ済み海域も持ち越さない
   if (typeof (window as any).restoreSailingSaveState === 'function') {

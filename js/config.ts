@@ -1346,7 +1346,10 @@ const SKILL_MP_MAX          = 30; // Lv.1時点の最大MP(基準値)
 const SKILL_MP_PER_LEVEL    = 1.5;
 function calcMaxMp(level: number): number {
   const lv = Math.max(1, Math.floor(Number(level) || 1));
-  return SKILL_MP_MAX + Math.floor((lv - 1) * SKILL_MP_PER_LEVEL);
+  // 2026/12/09 追加(家具の効果): 島に置いた家具の最大MPボーナスを土台に足す。
+  // レベルアップ時の再計算でも消えず、新規なかまにも最初から乗る。
+  const decoMp = (typeof window !== 'undefined' && typeof (window as any).getDecorationBonusApplied === 'function') ? (window as any).getDecorationBonusApplied().mp : 0;
+  return SKILL_MP_MAX + Math.floor((lv - 1) * SKILL_MP_PER_LEVEL) + decoMp;
 }
 // 2026/07/28 変更: こうげき/ぼうぎょでのMP自動回復は廃止。MPは使うたびに減る一方で、
 // 回復地点(ボス直前に1箇所だけ)で全回復する以外は戻らない、消費リソースとしての性格を強めた。
@@ -1666,8 +1669,9 @@ const FRIDGE_DECAY_MULT = 0.1;
 //   消費期限(useByMs)が35分以上なので、「閉じていただけで消費期限切れ(傷んだ状態)になる」事故を防げる長さだから。
 //   (賞味期限切れまでは進むことがある。こちらは食べても安全)。長くしたいときはここだけ変える。
 // EMERGENCY_FOOD_PRICE: 非常食の値段(コイン)。2026/12/09 変更: クールダウン制を廃止し、
-// 300コイン払えばいつでももらえる形にした。コインが足りないときは払える分だけ払い、
-// 0コインでも救済自体は必ず行う(詰み防止を最優先する)。
+// 300コイン払えばいつでももらえる形にした。同日さらに借金制へ変更: 常に全額を引く。
+// コインが足りなければ所持金がマイナス(ツケ)になり、借金に上限は付けない
+// (救済が詰まらない形を最優先する)。
 const OFFLINE_DECAY_CAP_MS = 30 * MINUTE_MS;
 const EMERGENCY_FOOD_PRICE = 300;
 // ※ この倍率は「10分の1」という文言でも書いてある場所がある(index.htmlのあそびかたヘルプ、js/island-dex.tsの
@@ -2270,11 +2274,13 @@ function calcRecruitStats(captureBaseHp: number, isBoss: boolean = false): { max
   // 2026/09/24 追加: 図鑑コンプリート報酬(dexHpBonus/dexAtkBonus)を新規なかまにも反映する
   const hpBonus = (typeof dexHpBonus === 'number') ? dexHpBonus : 0;
   const atkBonus = (typeof dexAtkBonus === 'number') ? dexAtkBonus : 0;
-  const maxHp = Math.round(captureBaseHp * 1.15 * bossMult) + hpBonus;
+  // 2026/12/09 追加(家具の効果): 置いている家具のボーナスも新規なかまに反映する
+  const deco = (typeof window !== 'undefined' && typeof (window as any).getDecorationBonusApplied === 'function') ? (window as any).getDecorationBonusApplied() : null;
+  const maxHp = Math.round(captureBaseHp * 1.15 * bossMult) + hpBonus + (deco ? deco.hp : 0);
   return {
     maxHp,
     hp:  Math.round(maxHp * 0.8),
-    atk: Math.round((5 + captureBaseHp / 9) * bossMult) + atkBonus,
+    atk: Math.round((5 + captureBaseHp / 9) * bossMult) + atkBonus + (deco ? deco.atk : 0),
   };
 }
 
@@ -2282,31 +2288,31 @@ function calcRecruitStats(captureBaseHp: number, isBoss: boolean = false): { max
    ステージ定義 (仕様書6-3確定: 食べ物テーマ全10ステージ)
 ========================================================= */
 const STAGES: StageDef[] = [
-  { no:1,  name:'ケーキのしま',  letter:'ケ', unlocked:true,  desc:'あまい かおりがする、さいしょのステージ' },
-  { no:2,  name:'わがしのしま',  letter:'わ', unlocked:false, desc:'お茶の かおりが ただよう、にほん庭園の しま。池にかかる橋を わたって、茶室を めぐろう' },
-  { no:3,  name:'フルーツパーラーのしま', letter:'フ', unlocked:false, desc:'あまずっぱい かおりが ただよう、みなみの しま。……どこか、見おぼえがある 気がするのは きのせい？' },
-  { no:4,  name:'カニ軍団のしま', letter:'カ', unlocked:false, desc:'いかだで すすむ、あらなみの しま' },
-  { no:5,  name:'海の精霊の修行の場', letter:'精', unlocked:false, desc:'ここで であう ものたちは、みな まぼろし' },
-  { no:6,  name:'魚介のしま',  letter:'魚', unlocked:false, desc:'さかなの においが ただよう、みなとの しま。潮の 満ち引きに 気をつけよう' },
-  { no:7,  name:'焼肉のしま',  letter:'肉', unlocked:false, desc:'グリルの熱気と けむりが たちこめる、灼熱のしま。長居は 禁物' },
-  { no:8,  name:'パン屋さんの島',  letter:'麦', unlocked:false, desc:'こんがり焼きたての においが ただよう しま。……ねむる将軍を、おこさぬように' },
-  { no:9,  name:'カニロードの城',  letter:'蟹', unlocked:false, desc:'深い海の底に そびえたつ、王の城' },
-  { no:10, name:'試練の祭壇',      letter:'誓', unlocked:false, desc:'これまでのステージクリアの証を ささげて、試練ステージを かいほうしよう' },
+  { no:1,  name:'ケーキのしま',  letter:'ケ', unlocked:true,  desc:'あまい かおりがする、さいしょのステージ。ふわふわの クリームと いちごの かおりに つつまれた 小道を すすんで、たからばこを さがしてみよう。まずは 道を おぼえながら、のんびり たんけんの 練習だよ' },
+  { no:2,  name:'わがしのしま',  letter:'わ', unlocked:false, desc:'お茶の かおりが ただよう、にほん庭園の しま。池にかかる橋を わたって、茶室を めぐろう。しっとりした あまさの おかしが、部屋ごとに かくれているかもしれない' },
+  { no:3,  name:'フルーツパーラーのしま', letter:'フ', unlocked:false, desc:'あまずっぱい かおりが ただよう、みなみの しま。色とりどりの フルーツが ならぶ 回廊では、分かれ道の さきに あたらしい 発見が 待っている。……どこか、見おぼえがある 気がするのは きのせい？' },
+  { no:4,  name:'カニ軍団のしま', letter:'カ', unlocked:false, desc:'いかだで すすむ、あらなみの しま。潮風の 通路では カニたちの 気配が 濃くなり、波の 音に まぎれて 強敵が 近づいてくる。海の 食材を 集めながら、砦の 奥を 目指そう' },
+  { no:5,  name:'海の精霊の修行の場', letter:'精', unlocked:false, desc:'ここで であう ものたちは、みな まぼろし。静かな 海に 精霊の 光が ゆれる 修行の場では、光を 目印に すすむほど 心が 澄んでいく。いつもと ちがう 栄養の つながりも 見つかるかも' },
+  { no:6,  name:'魚介のしま',  letter:'魚', unlocked:false, desc:'さかなの においが ただよう、みなとの しま。潮の 満ち引きで 道や たからばこが 変わるから、水の 高さを 見ながら すすもう。荷揚げ場の 奥では 魚介の ごちそうが 待っている' },
+  { no:7,  name:'焼肉のしま',  letter:'肉', unlocked:false, desc:'グリルの熱気と けむりが たちこめる、灼熱のしま。熱が たまりやすい 鉄板通りでは 長居は 禁物。おいしい 煙の むこうで、力強い 食材たちが 待ち構えている' },
+  { no:8,  name:'パン屋さんの島',  letter:'麦', unlocked:false, desc:'こんがり焼きたての においが ただよう しま。パン屋の 路地には 焼き菓子と ねむそうな 気配が ただよっている。……ねむる将軍を、おこさぬように そっと すすもう' },
+  { no:9,  name:'カニロードの城',  letter:'蟹', unlocked:false, desc:'深い海の底に そびえたつ、王の城。大広間を すすむほど 王の 気配が 近づき、衛兵たちの 目が 厳しくなる。ここでしか 出会えない 特別な 食材も あるかもしれない' },
+  { no:10, name:'試練の祭壇',      letter:'誓', unlocked:false, desc:'これまでのステージクリアの証を ささげて、試練ステージを かいほうしよう。祭壇の 前では 食材探しとは ちがう、次の 冒険への 準備が 待っている。証を たずさえて 進もう' },
   // 2026/08/10 追加: EXステージを7つクリアすると解放される最終エリア。
   // 2026/08/12 実装: 名前はクリアするまで伏せておきたいので、あえて「？？？」のままにしてある。
-  { no:11, name:'？？？',       letter:'?', unlocked:false, desc:'あかりの とぼしい、ふかい ふかい場所。灯りを たよりに すすもう' },
+  { no:11, name:'？？？',       letter:'?', unlocked:false, desc:'あかりの とぼしい、ふかい ふかい場所。灯りを たよりに すすもう。暗闇の さきでは 残り時間に 気をつけて、物語の 答えに 少しずつ 近づいていく' },
   // 2026/08/15 追加: おにぎりロード撃破後、タケオが島に帰還したことで開放される新章。
   // 「たしか、あの森で財布を落とした気がする……」という話から始まる、タケオの財布探しの旅。
-  { no:12, name:'不気味な森',   letter:'森', unlocked:false, desc:'木々のすきまから、なにかの視線を感じる……タケオの財布は、この奥に？' },
-  { no:13, name:'スイートポテトの記憶', letter:'芋', unlocked:false, desc:'スイートポテトが 封じていた、あまくて ほろ苦い ふるさとの島' },
+  { no:12, name:'不気味な森',   letter:'森', unlocked:false, desc:'木々のすきまから、なにかの視線を感じる……タケオの財布は、この奥に？ 松明の 順番と 落とし穴に 気をつけて、胞子の 森道を すすもう。保存に 強い 食材が 旅の 助けになるかも' },
+  { no:13, name:'スイートポテトの記憶', letter:'芋', unlocked:false, desc:'スイートポテトが 封じていた、あまくて ほろ苦い ふるさとの島。夕暮れの 道では 食材に 宿る 記憶と 仲間の 過去が よみがえる。見つからないように すすむ 場面もあるよ' },
   // 2026/11/20 追加: 最終章(ステージ14〜16)。食中毒予防の流れ(冷やす→干す→加熱)に重ねた構成。
   // 14=雪(キーンとひめ) / 15=砂漠(高野豆腐将軍) / 16=龍(龍のひげ飴の精 → 菌王)。
-  { no:14, name:'ひえひえの雪国',     letter:'雪', unlocked:false, desc:'きんと ひえた 空気が はりつめる、こおりの国。……あたたかい ものが ほしくなる' },
-  { no:15, name:'ほしがきの砂漠',     letter:'干', unlocked:false, desc:'からからに かわいた 風が ふく、ほしものの 砂漠。みずが とても たいせつ' },
-  { no:16, name:'龍のひげ飴の谷',     letter:'龍', unlocked:false, desc:'あつい 熱気と きんいろの あめ細工が つづく、龍の谷。この おくに、さいごの ふういんが ある' },
+  { no:14, name:'ひえひえの雪国',     letter:'雪', unlocked:false, desc:'きんと ひえた 空気が はりつめる、こおりの国。氷の 回廊を すすむと、冷気の むこうに 宮殿が 見えてくる。……あたたかい ものが ほしくなる 寒さだよ' },
+  { no:15, name:'ほしがきの砂漠',     letter:'干', unlocked:false, desc:'からからに かわいた 風が ふく、ほしものの 砂漠。みずが とても たいせつな 干し柿砂丘では、乾いた 道を 大切に すすもう。干し柿の あまみが 疲れた 体に しみるはず' },
+  { no:16, name:'龍のひげ飴の谷',     letter:'龍', unlocked:false, desc:'あつい 熱気と きんいろの あめ細工が つづく、龍の谷。この おくに、さいごの ふういんが ある。熱の 奥に いる 最後の 強敵に 備えて、一本道を まっすぐ すすもう' },
   // 2026/12/04 追加(eb): ステージ17「最終決戦の間」。ステージ16クリアで解放される最終ステージ。
   // 決戦ロード(一本道)の先で、菌王ビブリオ大王(形態変化する1体)との最終戦が待つ。
-  { no:17, name:'最終決戦の間',     letter:'菌', unlocked:false, desc:'ふういんの おく、カビに おおわれた さいごの間。まっすぐな 決戦ロードの さきで、菌王との 決戦が まっている' },
+  { no:17, name:'最終決戦の間',     letter:'菌', unlocked:false, desc:'ふういんの おく、カビに おおわれた さいごの間。まっすぐな 決戦ロードの さきで、菌王との 決戦が まっている。ここまで 集めた 仲間と 食材の 力を、すべて ぶつけよう' },
 ];
 
 /**
@@ -2480,8 +2486,22 @@ const STAGE12_BOSS_TYPE_IDX = 41;
 
 /** ボスの敵データ互換用倍率。表示寸法は各シーンでモデル実寸から正規化する。 */
 const BOSS_SCALE_MULT = 2.3;
-/** 探索中のボスは、モデルごとの元サイズを補正してこの高さにそろえる。 */
-const FIELD_BOSS_TARGET_HEIGHT = 2.4;
+/**
+ * 探索中のボスは、モデルごとの元サイズを補正してこの高さにそろえる。
+ * 2026/12/09 変更(ユーザー要望「フィールドのボスをもっと大きく」): 2.4 → 3.6。
+ * 壁の高さ3.2より高く、主人公(素1.69×0.72≒1.22)の約3倍で、ひと目でボスと分かる大きさ。
+ * 横幅は FIELD_BOSS_MAX_SPAN で抑える(1マス=4。ボスの間は開けた部屋なので収まる)。
+ * 戦闘画面のボスの大きさ(battle-scene.ts の目標身長2.35等)は変えていない。
+ */
+const FIELD_BOSS_TARGET_HEIGHT = 3.6;
+/** 探索中のボスの横幅の上限(高さより先にこちらで止まるモデルがある)。 */
+const FIELD_BOSS_MAX_SPAN = 3.9;
+/**
+ * 探索中の守りボス(衛兵隊長・ミミック等の isGuardBoss)の目標身長と横幅上限。
+ * ステージボスより少し小さく、通路(1マス=4)でも壁にめり込まない幅に収める。
+ */
+const FIELD_GUARD_TARGET_HEIGHT = 3.1;
+const FIELD_GUARD_MAX_SPAN = 3.5;
 
 /**
  * ボスのHP倍率 (spawnBossでbaseHpに掛ける値)。
@@ -3345,6 +3365,9 @@ window.EXP_BOOST_BATTLES = EXP_BOOST_BATTLES;
 window.SWEET_SCENT_CATCH_MULT = SWEET_SCENT_CATCH_MULT;
 window.BOSS_SCALE_MULT = BOSS_SCALE_MULT;
 window.FIELD_BOSS_TARGET_HEIGHT = FIELD_BOSS_TARGET_HEIGHT;
+window.FIELD_BOSS_MAX_SPAN = FIELD_BOSS_MAX_SPAN;
+window.FIELD_GUARD_TARGET_HEIGHT = FIELD_GUARD_TARGET_HEIGHT;
+window.FIELD_GUARD_MAX_SPAN = FIELD_GUARD_MAX_SPAN;
 window.BOSS_CATCH_PENALTY = BOSS_CATCH_PENALTY;
 window.DISCOUNT_STICKER_CHANCE = DISCOUNT_STICKER_CHANCE;
 window.DISCOUNT_STICKER_EXP_MULT = DISCOUNT_STICKER_EXP_MULT;

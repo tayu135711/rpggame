@@ -359,6 +359,69 @@ function buildDexStand() {
 }
 
 /**
+ * 竹の行灯 (2026/12/09 追加・迷宮再設計 Phase 2)。
+ * ステージ2の深い隠しの報酬家具。竹の枠と温かい光の紙面。
+ */
+function buildBambooLanternProp() {
+  const g = new THREE.Group();
+  const bambooMat = new THREE.MeshStandardMaterial({ color: 0x6a9a3a, flatShading: true, roughness: 0.7 });
+  const paperMat = new THREE.MeshStandardMaterial({ color: 0xffe8b0, emissive: 0xffb84a, emissiveIntensity: 0.55, flatShading: true, roughness: 0.9 });
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.4, 0.1, 8), bambooMat);
+  base.position.y = 0.05;
+  base.castShadow = true;
+  g.add(base);
+  const shade = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.55, 8), paperMat);
+  shade.position.y = 0.42;
+  shade.castShadow = true;
+  g.add(shade);
+  for (let i = 0; i < 4; i++) {
+    const rib = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.62, 5), bambooMat);
+    rib.position.set(Math.cos(i * Math.PI / 2) * 0.27, 0.42, Math.sin(i * Math.PI / 2) * 0.27);
+    g.add(rib);
+  }
+  const top = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.34, 0.08, 8), bambooMat);
+  top.position.y = 0.74;
+  top.castShadow = true;
+  g.add(top);
+  const light = new THREE.PointLight(0xffc060, 0.7, 3.0, 2);
+  light.position.y = 0.45;
+  g.add(light);
+  return g;
+}
+
+/**
+ * フルーツの棚 (2026/12/09 追加・迷宮再設計 Phase 2)。
+ * ステージ3の深い隠しの報酬家具。果物を並べた小さな棚。
+ */
+function buildFruitShelfProp() {
+  const g = new THREE.Group();
+  const woodMat = new THREE.MeshStandardMaterial({ color: 0x8a5a2e, flatShading: true, roughness: 0.85 });
+  for (const dx of [-0.55, 0.55]) {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.09, 1.1, 0.4), woodMat);
+    leg.position.set(dx, 0.55, 0);
+    leg.castShadow = true;
+    g.add(leg);
+  }
+  const fruitColors = [0xe84f5b, 0xf6bd3d, 0x62c76a, 0xffa83a, 0x9fd06a, 0xc76ad0];
+  [0.35, 0.75, 1.12].forEach((y, row) => {
+    const board = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.07, 0.45), woodMat);
+    board.position.y = y;
+    board.castShadow = true;
+    g.add(board);
+    for (let i = 0; i < 3; i++) {
+      const fruit = new THREE.Mesh(
+        new THREE.SphereGeometry(0.13, 8, 8),
+        new THREE.MeshStandardMaterial({ color: fruitColors[(row * 3 + i) % fruitColors.length]!, flatShading: true, roughness: 0.55 })
+      );
+      fruit.position.set(-0.38 + i * 0.38, y + 0.16, 0);
+      fruit.castShadow = true;
+      g.add(fruit);
+    }
+  });
+  return g;
+}
+
+/**
  * キャンディケイン(縞模様の杖形あめ)。2026/08/31 追加。
  * ステージ1「ケーキのしま」向け。buildRockClusterPropの差し替え用プロップ。
  */
@@ -1305,6 +1368,69 @@ function buildPuddingFloor() {
   g.add(cherry);
   return g;
 }
+
+/**
+ * ピエロのポップコーン (2026/12/09 追加: ダブルアップイベント大刷新)
+ * 謎の老人に代わる運試しのピエロ。体は箱型(手足なし)、頭の上にポップコーンの
+ * 帽子、赤い鼻。お手玉のボール3つは userData.balls に入れ、呼び出し側が
+ * 毎フレーム回す。スポットライトの輪は半透明の円錐で表す。
+ */
+function buildPopcornClown() {
+  const g = new THREE.Group();
+  const bodyMatA = new THREE.MeshStandardMaterial({ color: 0xd92b3a, flatShading: true });
+  const bodyMatB = new THREE.MeshStandardMaterial({ color: 0xfff6e8, flatShading: true });
+  const skinMat = new THREE.MeshStandardMaterial({ color: 0xffe3c2, flatShading: true });
+  const noseMat = new THREE.MeshStandardMaterial({ color: 0xe33b3b, flatShading: true });
+  const popMat = new THREE.MeshStandardMaterial({ color: 0xfff3d6, flatShading: true });
+  const popMatB = new THREE.MeshStandardMaterial({ color: 0xf6cf6b, flatShading: true });
+
+  // 箱型の体(赤と白の縦じま: 細い箱を並べる)
+  for (let i = 0; i < 5; i++) {
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.85, 0.5), i % 2 === 0 ? bodyMatA : bodyMatB);
+    stripe.position.set(-0.32 + i * 0.16, 0.55, 0);
+    stripe.castShadow = true;
+    g.add(stripe);
+  }
+  // 丸い頭と赤い鼻
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.3, 12, 10), skinMat);
+  head.position.y = 1.25;
+  head.castShadow = true;
+  g.add(head);
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 8), noseMat);
+  nose.position.set(0, 1.22, 0.3);
+  g.add(nose);
+  // ポップコーンの帽子(小さな球の集まり)
+  const hat = new THREE.Group();
+  const hatSpots: Array<[number, number, number]> = [
+    [0, 0.16, 0], [0.16, 0.1, 0.06], [-0.16, 0.1, -0.04], [0.05, 0.12, 0.16], [-0.06, 0.13, -0.15], [0.1, 0.22, -0.08],
+  ];
+  hatSpots.forEach(([hx, hy, hz], i) => {
+    const pop = new THREE.Mesh(new THREE.SphereGeometry(0.11, 7, 6), i % 2 === 0 ? popMat : popMatB);
+    pop.position.set(hx, hy, hz);
+    hat.add(pop);
+  });
+  hat.position.y = 1.48;
+  g.add(hat);
+  // お手玉のボール3つ(呼び出し側が回す)
+  const ballColors = [0xd92b3a, 0x3b7de3, 0xf6cf6b];
+  const balls: any[] = ballColors.map((color) => {
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 8),
+      new THREE.MeshStandardMaterial({ color, flatShading: true }));
+    g.add(ball);
+    return ball;
+  });
+  g.userData.balls = balls;
+  // スポットライトの輪(半透明の円錐)
+  const cone = new THREE.Mesh(
+    new THREE.ConeGeometry(0.85, 2.6, 20, 1, true),
+    new THREE.MeshBasicMaterial({ color: 0xffe9a8, transparent: true, opacity: 0.13, side: THREE.DoubleSide, depthWrite: false })
+  );
+  cone.position.y = 1.3;
+  g.add(cone);
+  g.userData.spotlight = cone;
+  return g;
+}
+window.buildPopcornClown = buildPopcornClown;
 
 /**
  * ビーチパラソル付きの丸テーブル+スツール (2026/08/13 追加)

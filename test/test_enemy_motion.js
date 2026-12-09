@@ -71,7 +71,7 @@ const kinds = new Set(allPools.map(({ pool }) => top(pool)));
 check('敵ごとの傾向がちゃんと分かれている(得意な動きが4種類以上に分散)', kinds.size >= 4, [...kinds].join());
 
 console.log('\n[pickEnemyNormalMotion] 選び方(キャラごとの得意な動きに固定)');
-const SIGNATURE_MOTIONS = ['spin', 'jump', 'wobble', 'roll', 'normal', 'bolt', 'slap', 'claw', 'headbutt', 'doubleSlap', 'bodyslam'];
+const SIGNATURE_MOTIONS = ['spin', 'jump', 'wobble', 'roll', 'normal', 'bolt', 'slap', 'claw', 'headbutt', 'doubleSlap', 'bodyslam', 'slash', 'thrust', 'clamp', 'smash'];
 check('同じキャラはいつも同じ動きになる(randに左右されない)',
   api.pickEnemyNormalMotion({ name: 'チョコドロップ', element: 'dark' }, 0) === api.pickEnemyNormalMotion({ name: 'チョコドロップ', element: 'dark' }, 0.999999));
 check('チョコドロップ(魔法使い系)の得意な動きは光の弾(bolt)', api.pickEnemyNormalMotion({ name: 'チョコドロップ', element: 'dark' }, 0.5) === 'bolt');
@@ -306,7 +306,7 @@ weaponBoss.userData.weaponMesh = heldWeapon;
 const weaponClock = { t: 0 };
 const weaponCtx = {
   THREE, Math, window: { enemyBattleModels: [weaponBoss] },
-  ULTIMATE_WEAPON_CONFIGS: { testHammer: { style: 'smash', color: 0xffffff } },
+  ULTIMATE_WEAPON_CONFIGS: { testHammer: { style: 'smash', color: 0xffffff }, testSlash: { style: 'slash', color: 0xc8e0a0 } },
   battleScene: weaponScene,
   battleNow: () => weaponClock.t,
   getAttackMotionDuration: tm.getAttackMotionDuration,
@@ -342,6 +342,21 @@ check('ハンマーの衝撃・カメラ・フラッシュが本体の命中比�
   JSON.stringify({ hitAt: hammer.userData.hitAt, weaponHits }));
 stepWeapon(tm.getAttackMotionDuration('smash', true) + 16);
 check('必殺技の演出が終わったら常駐の武器が戻っている', heldWeapon.visible === true);
+// 追撃・通常攻撃の剣振り: 武器が踏み込む体に追従し、体の前に出て、軌跡の弧が見える
+weaponClock.t = 300000;
+weaponBoss.position.set(0, 0, -1);
+weaponCtx.spawn(weaponBoss, 'testSlash', { x: 0, z: 1 });
+const slashGroup = weaponScene.children.find(c => c !== heldWeapon && c.geometry === undefined);
+const slashArc = weaponScene.children.find(c => c.geometry && c.geometry.type === 'RingGeometry');
+const stepSlash = ms => { weaponClock.t = 300000 + ms; weaponRaf.splice(0).forEach(fn => fn()); };
+weaponBoss.position.set(0.8, 0, 0.6); // 本体が相手の前まで踏み込んだ状態
+stepSlash(tm.getAttackMotionStrikeDelay('slash', true));
+check('剣が踏み込んだ体に追従して体の前に出る', !!slashGroup && slashGroup.position.x > 0.8 && slashGroup.position.z > weaponBoss.position.z + 0.5,
+  slashGroup ? JSON.stringify({ x: slashGroup.position.x, z: slashGroup.position.z, bossZ: weaponBoss.position.z }) : 'no group');
+check('斬撃の軌跡の弧が命中時に見える', !!slashArc && slashArc.visible && slashArc.material.opacity > 0.3,
+  slashArc ? 'opacity=' + slashArc.material.opacity : 'no arc');
+stepSlash(tm.getAttackMotionDuration('slash', true) + 16);
+check('剣と軌跡は演出終了で片付く', !weaponScene.children.includes(slashGroup) && !weaponScene.children.includes(slashArc));
 
 const breathStart = fxSrc.indexOf('function spawnBreathBeamFX');
 // 2026/12/03 更新: 目印コメントの前後に別の処理(window.* の公開など)が入って「}」直後ではなくなったので、
@@ -424,7 +439,7 @@ check('相手が敵より後ろ・ほぼ同じ奥行き(toZ<=0.5)のときは、
 d = dirOf(foe, 'roll', null);
 check('狙う相手が分からないときは、今までどおりまっすぐ前', d.x === 0 && d.z > 1.4);
 d = dirOf(foe, 'slash', ally);
-check('武器の動き(slash)は、今までどおり(向きを変えない)', d.x === 0);
+check('武器の動き(slash)も、狙った相手の方向へ斜めに踏み込む(武器持ちの通常攻撃のため)', d.x < 0 && Math.abs(d.z - 1.45) < 1e-9, JSON.stringify(d));
 d = dirOf(foe, 'bodyslam', ally);
 check('体当たり(bodyslam)も、今までどおり', d.x === 0);
 const alliedAttacker = new THREE.Group(); alliedAttacker.position.set(0, 0, 2); alliedAttacker.userData.baseX = 0; alliedAttacker.userData.baseZ = 2;

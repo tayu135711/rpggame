@@ -1372,12 +1372,14 @@ const ATTACK_MOTION_MULTI_STRIKE_RATIOS: Record<string, number[]> = {
   doubleSlap: [0.415, 0.645],
 };
 
+// 2026/12/09 修正(音の重なり): 振り音の素材を短く切り詰め、音の山が着弾の瞬間に
+// 来るよう開始を早めた(以前は着弾後まで刀音が残って打撃音と重なっていた)。
 const ATTACK_MOTION_SOUND_RATIOS: Record<string, number> = {
-  normal_enemy: 0.64, normal_ally: 0.42,
-  slash: 0.38, thrust: 0.38, smash: 0.44, clamp: 0.42,
-  bodyslam: 0.54, slap: 0.52, claw: 0.48, headbutt: 0.61, doubleSlap: 0.34,
-  spin: 0.45, wobble: 0.45, roll: 0.42, jump: 0.76,
-  breath: 0.34, bolt: BOLT_MOTION.launch,
+  normal_enemy: 0.51, normal_ally: 0.34,
+  slash: 0.30, thrust: 0.30, smash: 0.36, clamp: 0.35,
+  bodyslam: 0.47, slap: 0.48, claw: 0.44, headbutt: 0.52, doubleSlap: 0.22,
+  spin: 0.42, wobble: 0.43, roll: 0.41, jump: 0.66,
+  breath: 0.30, bolt: BOLT_MOTION.launch,
 };
 
 function getAttackMotionKey(type?: string, isEnemyAttacker?: boolean): string {
@@ -1403,14 +1405,14 @@ window.getAttackMotionStrikeDelays = getAttackMotionStrikeDelays;
 
 function getAttackMotionSoundRatio(type?: string, isEnemyAttacker?: boolean): number {
   const key = getAttackMotionKey(type, isEnemyAttacker);
-  return ATTACK_MOTION_SOUND_RATIOS[key] ?? Math.max(0.05, (ATTACK_MOTION_STRIKE_RATIOS[key] ?? 0.5) - 0.12);
+  return ATTACK_MOTION_SOUND_RATIOS[key] ?? Math.max(0.05, (ATTACK_MOTION_STRIKE_RATIOS[key] ?? 0.5) - 0.19);
 }
 window.getAttackMotionSoundRatio = getAttackMotionSoundRatio;
 
 /** 狙った相手の方向へ斜めに踏み込む動き(武器・体当たり・ブレス・bolt は、それぞれ専用の向きがあるので含めない) */
 // 既存の外部テスト・互換コード向けに、従来5種の一覧は維持する。
 const ENEMY_AIMABLE_MOTIONS = ['normal', 'spin', 'jump', 'wobble', 'roll'];
-const ENEMY_SPECIAL_AIMABLE_MOTIONS = ['slap', 'claw', 'headbutt', 'doubleSlap'];
+const ENEMY_SPECIAL_AIMABLE_MOTIONS = ['slap', 'claw', 'headbutt', 'doubleSlap', 'slash', 'thrust', 'clamp', 'smash'];
 
 /* ---------------------------------------------------------
    近接攻撃の「相手の前まで近づいて攻撃する」動き (2026/12/03 追加)
@@ -1464,7 +1466,8 @@ function computeAttackApproachTravel(opts: {
     ownX = opts.dirX * k;
     ownZ = opts.dirZ * k;
   } else {
-    ownZ = MELEE_APPROACH_WEAPON_LUNGE_Z[opts.type] ?? 0;
+    // 武器系の踏み込みは攻撃方向に合わせる(味方は -z へ進む)
+    ownZ = (opts.dirZ < 0 ? -1 : 1) * (MELEE_APPROACH_WEAPON_LUNGE_Z[opts.type] ?? 0);
   }
   // 止まる位置: 対象の中心から「対象の半径+自分の半径+少しの隙間」だけ手前。
   // 半径は実寸の高さから推定する。巨大ボス(高さ4.3)は上限で頭打ちにして、
@@ -1605,26 +1608,49 @@ const CHARACTER_MOTION_OVERRIDES: Record<string, Partial<CharacterMotionProfile>
   'タケオ': { signatureMotion: 'normal', flavor: 'bowDip', idleStyle: 'sway', armStyle: 'both', hitStyle: 'lean', defendStyle: 'crouch', supportStyle: 'raise', fxShape: 'box', fxPattern: 'wave', fxColor: 0xffd36b },
   'スイートポテト': { signatureMotion: 'wobble', flavor: 'glide', idleStyle: 'float', armStyle: 'spread', hitStyle: 'hop', defendStyle: 'dip', supportStyle: 'twirl', fxShape: 'sphere', fxPattern: 'orbit', fxColor: 0xff9fca },
   'トレーナー': { signatureMotion: 'normal', flavor: 'dashPause', idleStyle: 'hopSteps', armStyle: 'right', hitStyle: 'recoil', defendStyle: 'brace', supportStyle: 'pump', fxShape: 'box', fxPattern: 'scatter', fxColor: 0x86c9ff },
-  'おにぎりロード': { signatureMotion: 'headbutt', flavor: 'stompSteps', flavorAmp: 0.55, idleStyle: 'stomp', armStyle: 'both', hitStyle: 'recoil', hitAmp: 0.6, defendStyle: 'brace', supportStyle: 'raise', fxShape: 'box', fxPattern: 'scatter' },
+  'おにぎりロード': { signatureMotion: 'smash', flavor: 'stompSteps', flavorAmp: 0.55, idleStyle: 'stomp', armStyle: 'both', hitStyle: 'recoil', hitAmp: 0.6, defendStyle: 'brace', supportStyle: 'raise', fxShape: 'box', fxPattern: 'scatter' },
+  '黄金おにぎりロード': { signatureMotion: 'smash' },
   'ギョロリ大王': { signatureMotion: 'spin', flavor: 'zigzag', idleStyle: 'sway', armStyle: 'spread', hitStyle: 'lean', defendStyle: 'brace', supportStyle: 'raise', fxShape: 'sphere', fxPattern: 'wave', fxColor: 0x6fd0e8 },
   'のこりび菌王': { signatureMotion: 'jump', flavor: 'tremble', idleStyle: 'tremble', armStyle: 'spread', hitStyle: 'shake', defendStyle: 'brace', supportStyle: 'raise', fxShape: 'octa', fxPattern: 'fountain' },
   'ベタベタ菌王': { signatureMotion: 'wobble', flavor: 'squash', idleStyle: 'squashPulse', hitStyle: 'squash', fxShape: 'sphere', fxPattern: 'rise' },
   'ぷくぷく菌王': { signatureMotion: 'roll', flavor: 'stretch', idleStyle: 'stretchIdle', hitStyle: 'hop', fxShape: 'sphere', fxPattern: 'fountain' },
   '寄生虫ビブリオ': { signatureMotion: 'spin', flavor: 'zigzag', idleStyle: 'tremble', hitStyle: 'spin', fxShape: 'tetra', fxPattern: 'spiral' },
   'カニ衛兵隊長・壱': { signatureMotion: 'claw', flavor: 'sideSway', idleStyle: 'sway', armStyle: 'alternate', hitStyle: 'lean', fxShape: 'cone', fxPattern: 'scatter' },
-  'カニ衛兵隊長・弐': { signatureMotion: 'doubleSlap', flavor: 'zigzag', idleStyle: 'hopSteps', armStyle: 'alternate', hitStyle: 'spin', fxShape: 'tetra', fxPattern: 'wave' },
-  'カニ衛兵隊長・参': { signatureMotion: 'wobble', flavor: 'tremble', idleStyle: 'tremble', armStyle: 'spread', hitStyle: 'shake', fxShape: 'box', fxPattern: 'rise' },
+  'カニ衛兵隊長・弐': { signatureMotion: 'thrust', flavor: 'zigzag', idleStyle: 'hopSteps', armStyle: 'alternate', hitStyle: 'spin', fxShape: 'tetra', fxPattern: 'wave' },
+  '精鋭カニ衛兵隊長・弐': { signatureMotion: 'thrust' },
+  'カニ衛兵隊長・参': { signatureMotion: 'slash', flavor: 'tremble', idleStyle: 'tremble', armStyle: 'spread', hitStyle: 'shake', fxShape: 'box', fxPattern: 'rise' },
+  '精鋭カニ衛兵隊長・参': { signatureMotion: 'slash' },
   'ダークモンブラン': { signatureMotion: 'bolt', flavor: 'riseTwist', idleStyle: 'float', armStyle: 'spread', hitStyle: 'spin', defendStyle: 'spinGuard', supportStyle: 'twirl', fxShape: 'torus', fxPattern: 'orbit', boltShape: 'torus' },
   'いくらの大群': { signatureMotion: 'roll', flavor: 'orbit', idleStyle: 'glideCircle', armStyle: 'none', hitStyle: 'hop', fxShape: 'sphere', fxPattern: 'scatter' },
   // ドーナツリング: 輪が転がって進む動き。左右に少し揺れる味付けで車輪らしくする
   'ドーナツリング': { signatureMotion: 'roll', flavor: 'sideSway', idleStyle: 'spinSlow', hitStyle: 'spin', fxShape: 'torus', fxPattern: 'spiral' },
   'みたらし団子三兄弟': { signatureMotion: 'spin', flavor: 'orbit', idleStyle: 'spinSlow', hitStyle: 'spin', fxShape: 'sphere', fxPattern: 'orbit' },
   'ぶどう妖精トリオ': { signatureMotion: 'bolt', flavor: 'orbit', idleStyle: 'float', hitStyle: 'spin', fxShape: 'sphere', fxPattern: 'orbit', boltShape: 'octa' },
-  'ムキムキマン': { signatureMotion: 'slap', flavor: 'backflipTilt', idleStyle: 'armWave', armStyle: 'pump', hitStyle: 'recoil', defendStyle: 'brace', supportStyle: 'pump', fxShape: 'box', fxPattern: 'scatter' },
+  'ムキムキマン': { signatureMotion: 'smash', flavor: 'backflipTilt', idleStyle: 'armWave', armStyle: 'pump', hitStyle: 'recoil', defendStyle: 'brace', supportStyle: 'pump', fxShape: 'box', fxPattern: 'scatter' },
   'バースデーケーキ王': { signatureMotion: 'bodyslam', flavor: 'doubleHop', idleStyle: 'stomp', armStyle: 'both', hitStyle: 'squash', fxShape: 'cone', fxPattern: 'fountain' },
   '海の精霊': { signatureMotion: 'bolt', flavor: 'glide', idleStyle: 'float', armStyle: 'spread', hitStyle: 'spin', fxShape: 'torus', fxPattern: 'wave', boltShape: 'torus' },
   'たい焼き忍者': { signatureMotion: 'jump', flavor: 'zigzag', idleStyle: 'hopSteps', armStyle: 'right', hitStyle: 'spin', fxShape: 'tetra', fxPattern: 'scatter' },
   'ぎょうざ忍者': { signatureMotion: 'spin', flavor: 'corkscrew', idleStyle: 'nod', armStyle: 'alternate', hitStyle: 'spin', fxShape: 'cone', fxPattern: 'spiral' },
+  // 武器を持つキャラは、通常攻撃で武器を振る(2026/12/09: 剣を持つのに使わない指摘への対応)
+  '羊羹将軍': { signatureMotion: 'slash' },
+  '大将軍羊羹': { signatureMotion: 'slash' },
+  'マスクメロン将軍': { signatureMotion: 'slash' },
+  '大将軍マスクメロン': { signatureMotion: 'slash' },
+  '溶岩ステーキ王': { signatureMotion: 'slash' },
+  '灼熱の溶岩ステーキ王': { signatureMotion: 'slash' },
+  'プレッツェルの騎士': { signatureMotion: 'slash' },
+  '岩塩の聖騎士プレッツェル': { signatureMotion: 'slash' },
+  '高野豆腐将軍': { signatureMotion: 'slash' },
+  'カビパン海賊': { signatureMotion: 'slash' },
+  'まぐろ一太刀': { signatureMotion: 'slash' },
+  '本まぐろ一太刀': { signatureMotion: 'slash' },
+  '大あくびフランスパン将軍': { signatureMotion: 'smash' },
+  '目覚めのフランスパン将軍': { signatureMotion: 'smash' },
+  'キーンとひめ': { signatureMotion: 'smash' },
+  'ケガ二マン': { signatureMotion: 'clamp' },
+  '大将軍ケガ二マン': { signatureMotion: 'clamp' },
+  'カニロード': { signatureMotion: 'clamp' },
+  '真紅のカニロード': { signatureMotion: 'clamp' },
 };
 
 function hashCharacterMotionKey(key: string): number {
@@ -1810,11 +1836,27 @@ window.resolveCharacterMotionIdentity = resolveCharacterMotionIdentity;
    手足を新しく作ることはしない。既にある部品だけを動かす。
    目や頬などの顔の飾りと、ぼうぎょの盾マークは対象にしない。
 --------------------------------------------------------- */
-type MotionPart = { node: any; role: string; baseX: number; baseY: number; baseZ: number; basePosY: number };
+type MotionPart = { node: any; role: string; baseX: number; baseY: number; baseZ: number; basePosY: number; basePosZ: number };
+
+/** 常時武器(右手の剣・槍など)をパーツとして登録する。腕の登録より後に武器が付くことがあるため、後からでも拾えるようにする */
+function claimWeaponPart(mesh: BattleObject3DLike, parts: MotionPart[]): void {
+  const ud = mesh.userData || {};
+  const add = (node: any, role: string) => {
+    if (!node || !node.isObject3D) return;
+    if (parts.some(p => p.node === node)) return;
+    parts.push({ node, role, baseX: node.rotation.x, baseY: node.rotation.y, baseZ: node.rotation.z, basePosY: node.position.y, basePosZ: node.position.z });
+  };
+  if (ud.armR) add(ud.armR, 'armR');
+  if (ud.armL) add(ud.armL, 'armL');
+  if (ud.weaponMesh) add(ud.weaponMesh, 'weapon');
+}
 
 function registerMotionParts(mesh: BattleObject3DLike): MotionPart[] {
   if (!mesh || typeof THREE === 'undefined' || typeof (mesh as any).traverse !== 'function') return [];
-  if (mesh.userData && Array.isArray(mesh.userData.motionParts)) return mesh.userData.motionParts;
+  if (mesh.userData && Array.isArray(mesh.userData.motionParts)) {
+    claimWeaponPart(mesh, mesh.userData.motionParts);
+    return mesh.userData.motionParts;
+  }
   const parts: MotionPart[] = [];
   try {
     (mesh as any).updateMatrixWorld(true);
@@ -1827,7 +1869,7 @@ function registerMotionParts(mesh: BattleObject3DLike): MotionPart[] {
     const addPart = (node: any, role: string) => {
       if (!node || claimed.has(node)) return;
       claimed.add(node);
-      parts.push({ node, role, baseX: node.rotation.x, baseY: node.rotation.y, baseZ: node.rotation.z, basePosY: node.position.y });
+      parts.push({ node, role, baseX: node.rotation.x, baseY: node.rotation.y, baseZ: node.rotation.z, basePosY: node.position.y, basePosZ: node.position.z });
     };
     // 既に軸のある部品(主人公モデルなど)はそのまま使う
     const ud = mesh.userData || {};
@@ -1837,6 +1879,8 @@ function registerMotionParts(mesh: BattleObject3DLike): MotionPart[] {
     if (ud.armR && ud.armR.isObject3D) addPart(ud.armR, 'armR');
     if (ud.legL && ud.legL.isObject3D) addPart(ud.legL, 'legL');
     if (ud.legR && ud.legR.isObject3D) addPart(ud.legR, 'legR');
+    // 常時武器(右手の剣・槍・ハンマー・杖・ハサミ)は振る対象として登録する
+    if (ud.weaponMesh && ud.weaponMesh.isObject3D) addPart(ud.weaponMesh, 'weapon');
     const underClaimed = (o: any) => { let p = o; while (p) { if (claimed.has(p)) return true; p = p.parent; } return false; };
 
     type Cand = { node: any; vol: number; role: string; c: any };
@@ -1907,7 +1951,12 @@ function motionPartSwing(t: number, strikeT: number): number {
 /** パーツを3拍子で動かす。技の種類で発動の形を変える */
 function applyMotionParts(mesh: BattleObject3DLike, t: number, strikeT: number, motionType: string, profile: any): void {
   const parts: MotionPart[] | undefined = mesh.userData ? mesh.userData.motionParts : undefined;
-  if (!parts || !parts.length) return;
+  if (!parts) return;
+  // 腕と武器は登録のあとに付くことがあるので、振る直前に拾い直す
+  claimWeaponPart(mesh, parts);
+  if (!parts.length) return;
+  const hasWeapon = parts.some(p => p.role === 'weapon');
+  const weaponKind = mesh.userData ? String(mesh.userData.weaponKind || 'sword') : 'sword';
   const amp = profile && typeof profile.flavorAmp === 'number' ? profile.flavorAmp : 1;
   const spinDir = profile && profile.spinDir === -1 ? -1 : 1;
   const armStyle = profile ? profile.armStyle : '';
@@ -1924,13 +1973,40 @@ function applyMotionParts(mesh: BattleObject3DLike, t: number, strikeT: number, 
     if (!n) continue;
     if (dedicatedArms && (p.role === 'armR' || p.role === 'armL' || p.role === 'sideR' || p.role === 'sideL' || p.role === 'front')) continue;
     const swing = motionPartSwing(Math.max(0, t - lagFor(p.role)), strikeT) * swingScale;
-    if (p.role === 'armR' || p.role === 'sideR' || p.role === 'front') {
-      let v = swing * 0.85 * amp;
+    if (p.role === 'weapon') {
+      // 武器を振る: 構えで後ろへ引いて、当たる瞬間に振り抜く。種類で振り方を変える
+      if (motionType === 'bolt') {
+        // 撃つ技: 武器を掲げてから前に出す
+        n.rotation.x = p.baseX - windupHold * 0.95 + swing * 0.55;
+      } else if (weaponKind === 'spear') {
+        // 槍: 引いてから突き出す
+        n.rotation.x = p.baseX + swing * 0.5 * amp;
+        n.position.z = p.basePosZ + swing * 0.24;
+      } else if (weaponKind === 'hammer') {
+        // ハンマー: 大きく振りかぶって叩き下ろす
+        n.rotation.x = p.baseX + swing * 1.4 * amp;
+      } else if (weaponKind === 'staff') {
+        // 杖: 掲げてから振り下ろす
+        n.rotation.x = p.baseX - windupHold * 0.7 + swing * 0.95 * amp;
+      } else if (weaponKind === 'scissors') {
+        // ハサミ: 振りながら開閉する
+        n.rotation.x = p.baseX + swing * 0.95 * amp;
+        n.rotation.z = p.baseZ + Math.sin(t * Math.PI * 4) * 0.16 * Math.abs(swing);
+      } else {
+        // 剣: 斜めに振り抜く。画面で軌跡が読めるよう、横方向の振りも大きくする
+        n.rotation.x = p.baseX + swing * 1.25 * amp;
+        n.rotation.y = p.baseY + swing * 0.35 * spinDir * amp;
+        n.rotation.z = p.baseZ + swing * 0.85 * spinDir * amp;
+      }
+    } else if (p.role === 'armR' || p.role === 'sideR' || p.role === 'front') {
+      // 武器を持つ右腕は肩から大きく振る
+      let v = swing * (hasWeapon && p.role === 'armR' ? 1.05 : 0.85) * amp;
       if (motionType === 'bolt') v = -windupHold * 1.1 + swing * 0.5; // 撃つ: 構えて前に出す
       if (motionType === 'slash' && p.role !== 'front') n.rotation.z = p.baseZ + swing * 0.9 * spinDir; // 斬る: 横に振り抜く
       n.rotation.x = p.baseX + v;
     } else if (p.role === 'armL' || p.role === 'sideL') {
-      let v = (armStyle === 'alternate' ? -swing * 0.6 : swing * 0.85) * amp;
+      // 武器を持つときは反対の腕が反動で引く
+      let v = (hasWeapon && p.role === 'armL' ? -swing * 0.4 : (armStyle === 'alternate' ? -swing * 0.6 : swing * 0.85)) * amp;
       if (motionType === 'bolt') v = -windupHold * 1.1 + swing * 0.5;
       n.rotation.x = p.baseX + v;
     } else if (p.role === 'head') {
@@ -1953,6 +2029,7 @@ function resetMotionParts(mesh: BattleObject3DLike): void {
     if (!p.node) continue;
     p.node.rotation.set(p.baseX, p.baseY, p.baseZ);
     p.node.position.y = p.basePosY;
+    p.node.position.z = p.basePosZ;
   }
 }
 window.applyMotionParts = applyMotionParts;
@@ -2333,11 +2410,14 @@ function buildUltimateWeaponMesh(weaponKey: string, color: number): BattleObject
       const hilt = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.2, 6), mat(0x3a281a, { roughness: 0.7, metalness: 0.05 }));
       hilt.position.y = 0.1;
       sub.add(hilt);
-      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.55, 0.02), mat(color, { metalness: 0.55, roughness: 0.3 }));
-      blade.position.y = 0.1 + 0.28;
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.82, 0.03), mat(color, { metalness: 0.55, roughness: 0.3 }));
+      blade.position.y = 0.1 + 0.41;
       sub.add(blade);
-      sub.position.x = side * 0.06;
-      sub.rotation.z = side * 0.35;
+      const edge = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.78, 0.036), glowMat(0xffffff));
+      edge.position.y = blade.position.y;
+      sub.add(edge);
+      sub.position.x = side * 0.09;
+      sub.rotation.z = side * 0.42;
       g.add(sub);
     });
   } else if (weaponKey === 'cannon') {
@@ -2554,9 +2634,27 @@ function spawnUltimateWeaponFX(mesh: BattleObject3DLike, weaponKey: keyof typeof
   const style = cfg.style;
   const color = cfg.color;
 
-  const anchorX = (mesh.userData.baseX !== undefined ? mesh.userData.baseX : mesh.position.x) + (dir.x || 0) * 0.3;
-  const anchorZ = (mesh.userData.baseZ !== undefined ? mesh.userData.baseZ : mesh.position.z) + (dir.z || 0) * 0.35;
-  const anchorY = 0.75;
+  const isEnemyAttacker = (window.enemyBattleModels || []).includes(mesh);
+  const forwardZ = (dir.z || 0) < 0 ? -1 : 1;
+  const sideSign = isEnemyAttacker ? 1 : -1;
+  let bodyW = 1.1, bodyH = 1.4, bodyD = 1.1;
+  try {
+    const box = new THREE.Box3().setFromObject(mesh as any);
+    if (!box.isEmpty()) {
+      const size = box.getSize(new THREE.Vector3());
+      bodyW = Math.max(0.5, size.x); bodyH = Math.max(0.6, size.y); bodyD = Math.max(0.5, size.z);
+    }
+  } catch (e) { /* サイズが取れなくても既定値で出す */ }
+  const weaponScale = style === 'slash'
+    ? Math.max(1.15, Math.min(1.7, bodyH * 0.78))
+    : Math.max(1, Math.min(1.45, bodyH * 0.62));
+  // 武器は攻撃者の現在の位置に追従し、体の前(相手側)に出す。
+  // 丸い体で剣が隠れたり、踏み込みに置いていかれたりしないようにする。
+  const anchorFor = () => ({
+    x: mesh.position.x + sideSign * Math.max(0.42, bodyW * 0.34),
+    y: mesh.position.y + Math.max(0.72, bodyH * 0.58),
+    z: mesh.position.z + forwardZ * Math.max(0.55, bodyD * 0.42),
+  });
 
   let group, left, right;
   if (style === 'clamp') {
@@ -2566,15 +2664,26 @@ function spawnUltimateWeaponFX(mesh: BattleObject3DLike, weaponKey: keyof typeof
     group = buildUltimateWeaponMesh(weaponKey, color);
   }
   markBattleTransient(group);
-  group.position.set(anchorX, anchorY, anchorZ);
+  const a0 = anchorFor();
+  group.position.set(a0.x, a0.y, a0.z);
   group.scale.set(0.001, 0.001, 0.001);
-  if (style === 'slash') group.rotation.z = -0.9;
+  if (style === 'slash') { group.rotation.z = sideSign * 0.95; group.rotation.y = -sideSign * 0.22; group.rotation.x = -0.12; }
   battleScene.add(group);
+
+  // 斬撃の軌跡: 剣そのものが体に重なっても、振りの弧が画面で読めるようにする
+  let slashArc: any = null;
+  if (style === 'slash') {
+    const arcGeo = new THREE.RingGeometry(0.52, 0.74, 24, 1, -0.4, 2.2);
+    const arcMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false });
+    slashArc = new THREE.Mesh(arcGeo, arcMat);
+    slashArc.scale.setScalar(weaponScale);
+    markBattleTransient(slashArc);
+    battleScene.add(slashArc);
+  }
 
   // 召喚のきらめき
   spawnElementEffect(mesh, 'light', { offsetY: 0.5 });
 
-  const isEnemyAttacker = (window.enemyBattleModels || []).includes(mesh);
   const duration = getAttackMotionDuration(style, isEnemyAttacker);
   const strikeAt = getAttackMotionStrikeDelay(style, isEnemyAttacker) / duration;
   const start = battleNow();
@@ -2586,76 +2695,91 @@ function spawnUltimateWeaponFX(mesh: BattleObject3DLike, weaponKey: keyof typeof
     const hitAt = group.userData.hitAt as number | undefined;
     const impactPulse = (hitAt !== undefined && t - hitAt < 0.09) ? (1 - (t - hitAt) / 0.09) * 0.22 : 0;
 
+    const anchor = anchorFor();
     if (t < 0.28) {
       // 予備動作: 素の線形ではなくeaseOutBack(少し行き過ぎてから収まる)にして、
       // 武器が「ポン」と勢いよく現れるポップ感を出す。
       const tp = easeOutBack(t / 0.28);
-      group.scale.set(tp, tp, tp);
-      group.position.y = anchorY + (1 - Math.min(1, tp)) * 0.4;
+      group.scale.setScalar(tp * weaponScale);
+      group.position.set(anchor.x, anchor.y + (1 - Math.min(1, tp)) * 0.4, anchor.z);
     } else if (style === 'slash') {
       if (t < strikeAt) {
         const rawTp = (t - 0.28) / (strikeAt - 0.28);
         const tp = easeInCubic(rawTp); // ゆっくり振りかぶり、最後に一気に振り抜く
-        group.scale.setScalar(1 + impactPulse);
-        group.rotation.z = -0.9 + tp * 2.1;
-        group.position.z = anchorZ + tp * 0.4;
+        group.scale.setScalar(weaponScale * (1 + impactPulse));
+        group.rotation.z = sideSign * (0.95 - tp * 2.2);
+        group.rotation.y = -sideSign * 0.22;
+        group.rotation.x = -0.12;
+        group.position.set(anchor.x - sideSign * tp * 0.28, anchor.y + Math.sin(tp * Math.PI) * 0.12, anchor.z + forwardZ * tp * 0.35);
       } else {
         const rawTp = (t - strikeAt) / (1 - strikeAt);
         const tp = easeOutCubic(rawTp); // 振り抜いた後は減速しながら収まる
-        group.rotation.z = 1.2 - tp * 0.4;
-        group.position.z = anchorZ + 0.4 - tp * 0.4;
+        group.rotation.z = sideSign * (-1.25 + tp * 0.35);
+        group.rotation.y = -sideSign * 0.22;
+        group.rotation.x = -0.12;
+        group.position.set(anchor.x - sideSign * (0.28 - tp * 0.18), anchor.y + (1 - tp) * 0.05, anchor.z + forwardZ * 0.35 * (1 - tp));
         const fade = 1 - tp * 0.4;
-        group.scale.setScalar(fade + impactPulse);
+        group.scale.setScalar(weaponScale * (fade + impactPulse));
       }
     } else if (style === 'thrust') {
       if (t < strikeAt) {
         const rawTp = (t - 0.28) / (strikeAt - 0.28);
         const tp = easeInCubic(rawTp); // ゆっくり構え、最後に鋭く突き出す
-        group.scale.setScalar(1 + impactPulse);
-        group.position.z = anchorZ + tp * 0.7;
+        group.scale.setScalar(weaponScale * (1 + impactPulse));
+        group.position.set(anchor.x, anchor.y, anchor.z + forwardZ * tp * 0.7);
       } else {
         const rawTp = (t - strikeAt) / (1 - strikeAt);
         const tp = easeOutCubic(rawTp);
-        group.position.z = anchorZ + 0.7 - tp * 0.7;
+        group.position.set(anchor.x, anchor.y, anchor.z + forwardZ * (0.7 - tp * 0.7));
         const fade = 1 - tp * 0.4;
-        group.scale.setScalar(fade + impactPulse);
+        group.scale.setScalar(weaponScale * (fade + impactPulse));
       }
     } else if (style === 'smash') {
       const windupEnd = 0.4;
       if (t < strikeAt) {
-        group.scale.setScalar(1 + impactPulse);
+        group.scale.setScalar(weaponScale * (1 + impactPulse));
         if (t < windupEnd) {
           const tp = easeOutCubic((t - 0.28) / (windupEnd - 0.28));
-          group.position.y = anchorY + tp * 0.5;
+          group.position.set(anchor.x, anchor.y + tp * 0.5, anchor.z);
           group.rotation.x = -tp * 0.8;
         } else {
           const rawTp = (t - windupEnd) / (strikeAt - windupEnd);
           const drop = Math.pow(rawTp, 2.2);
-          group.position.y = anchorY + 0.5 - drop * 0.9;
+          group.position.set(anchor.x, anchor.y + 0.5 - drop * 0.9, anchor.z);
           group.rotation.x = -0.8 + drop;
         }
       } else {
         const tp = easeOutCubic((t - strikeAt) / (1 - strikeAt));
-        group.position.y = anchorY - 0.4 * (1 - tp);
+        group.position.set(anchor.x, anchor.y - 0.4 * (1 - tp), anchor.z);
         group.rotation.x = 0.2 * (1 - tp);
-        group.scale.setScalar(1 - tp * 0.4 + impactPulse);
+        group.scale.setScalar(weaponScale * (1 - tp * 0.4 + impactPulse));
       }
     } else if (style === 'clamp') {
       const openAngle = 0.55;
+      group.position.set(anchor.x, anchor.y, anchor.z);
       if (t < strikeAt) {
         const rawTp = (t - 0.28) / (strikeAt - 0.28);
         const tp = easeInCubic(rawTp); // 開いたまま溜めて、最後に一気に閉じる
         left.rotation.z = openAngle * (1 - tp) + 0.05 * tp;
         right.rotation.z = -openAngle * (1 - tp) - 0.05 * tp;
-        group.scale.setScalar(1 + impactPulse);
+        group.scale.setScalar(weaponScale * (1 + impactPulse));
       } else {
         const rawTp = (t - strikeAt) / (1 - strikeAt);
         const tp = easeOutCubic(rawTp);
         left.rotation.z = 0.05 + tp * 0.3;
         right.rotation.z = -0.05 - tp * 0.3;
         const fade = 1 - tp * 0.4;
-        group.scale.setScalar(fade + impactPulse);
+        group.scale.setScalar(weaponScale * (fade + impactPulse));
       }
+    }
+    if (slashArc) {
+      const arcP = t < 0.28 ? 0 : t < strikeAt ? (t - 0.28) / Math.max(0.01, strikeAt - 0.28) : 1;
+      const arcFade = t < strikeAt ? arcP : Math.max(0, 1 - (t - strikeAt) / Math.max(0.01, 1 - strikeAt));
+      slashArc.position.set(group.position.x, group.position.y, group.position.z + forwardZ * 0.06);
+      slashArc.rotation.z = group.rotation.z - sideSign * 0.4;
+      slashArc.scale.setScalar(weaponScale * (0.8 + 0.45 * arcP));
+      slashArc.material.opacity = 0.55 * arcFade;
+      slashArc.visible = arcFade > 0.01;
     }
 
     if (!group.userData.hit && t >= strikeAt) {
@@ -2671,6 +2795,7 @@ function spawnUltimateWeaponFX(mesh: BattleObject3DLike, weaponKey: keyof typeof
         // 2026/12/03 追加(dg): 隠した常駐の武器を戻す。
         restoreHeldWeaponAfterUltimate(mesh);
         battleScene.remove(group); disposeModel(group);
+        if (slashArc) { battleScene.remove(slashArc); slashArc.geometry.dispose(); slashArc.material.dispose(); }
       } catch (e) { /* noop */ }
       return;
     }
@@ -3677,7 +3802,7 @@ const ONIGIRI_LORD_FLINCH_RATIO = 0.05;
 const ONIGIRI_LORD_STOIC_FLINCH = 0.12; // 小さいダメージのひるみ倍率(ほぼ動かない)
 const ONIGIRI_LORD_RECOIL_FLINCH = 1.25; // 大きいダメージのひるみ倍率(通常より大きくのけぞる)
 
-function triggerHitReaction(mesh: BattleObject3DLike, opts?: { big?: boolean; element?: ElementKey; damage?: number; critical?: boolean; weakness?: boolean; sourceMesh?: BattleObject3DLike | null }) {
+function triggerHitReaction(mesh: BattleObject3DLike, opts?: { big?: boolean; element?: ElementKey; damage?: number; critical?: boolean; weakness?: boolean; muteSe?: boolean; sourceMesh?: BattleObject3DLike | null }) {
   if (!mesh) return;
   // 2026/12/03 追加: おにぎりロード(巨大ボス)だけ、ダメージの大きさで ひるみ方を変える。
   // ダメージ量が渡されている経路では「最大HPの何%か」で判定し、渡されていない経路
@@ -3755,7 +3880,9 @@ function triggerHitReaction(mesh: BattleObject3DLike, opts?: { big?: boolean; el
       if (typeof (window as any).log === 'function') (window as any).log('<span style="color:var(--dark);">のこりび菌王「まだまだ……おわらんよ……！」</span>');
     }
   } catch (err) { /* 声は失敗しても無視 */ }
-  if (typeof SFX !== 'undefined') {
+  // 2026/12/09 修正(音の重なり): 会心時は呼び出し側の critHit() だけを鳴らし、
+  // ここでは重ねない。全体攻撃の2体目以降(muteSe)も鳴らさず、打撃音は1回だけにする。
+  if (typeof SFX !== 'undefined' && !opts?.critical && !opts?.muteSe) {
     // 2026/12/08 追加(音の点検): 金属っぽい敵(缶づめ兵など)はロボットパンチ音
     const hitFighter: any = mesh && mesh.userData ? mesh.userData.fighter : null;
     const hitTypeName = hitFighter && typeof hitFighter.enemyTypeIdx === 'number' && Array.isArray((window as any).ENEMY_TYPES)
@@ -4471,6 +4598,8 @@ function updateAttackMotions() {
       mesh.position.y = 0;
       mesh.rotation.x = 0;
       mesh.rotation.z = 0;
+      // 向きも基準へ戻す(味付けのひねりが終わりに少し残るのを防ぐ。各モーションは絶対値で決め直す)
+      mesh.rotation.y = mesh.userData.baseRotationY ?? (enemyBattleModels.includes(mesh) ? 0 : Math.PI);
 
       if (!a.attackSfxPlayed && t >= getAttackMotionSoundRatio(a.type, a.isEnemy)) {
         a.attackSfxPlayed = true;
@@ -4669,42 +4798,46 @@ function updateAttackMotions() {
         }
 
       } else if (a.type === 'slash' || a.type === 'thrust' || a.type === 'clamp' || a.type === 'smash') {
-        // 2026/08/14 追加: ボス専用武器モーション(剣・つち等)。
-        // 実際の武器プロップの見た目/振り方はspawnUltimateWeaponFX側が担当し、
-        // ここではボス本体の「構え→踏み込み→戻り」のシンプルな身体動作だけを付ける。
+        // 2026/08/14 追加: 武器モーション(剣・つち等)。2026/12/09 から武器を持つキャラの通常攻撃にも使う。
+        // 武器そのものの振りはパーツ側(weapon)が担当し、ここでは本体の「構え→踏み込み→戻り」を付ける。
+        // 前進の向きは攻撃方向に合わせる(敵は +z、味方は -z へ踏み込む)。
+        const wpnFwd = (a.dir && a.dir.z < 0) ? -1 : 1;
+        const wpnBaseRotY = mesh.userData.baseRotationY ?? (enemyBattleModels.includes(mesh) ? 0 : Math.PI);
         const windupEnd = 0.28;
         const strikeEnd = a.type === 'clamp' ? 0.55 : a.type === 'smash' ? 0.56 : 0.5;
         if (t < windupEnd) {
           const tp = t / windupEnd;
           const side = a.type === 'slash' ? Math.sin(tp * Math.PI) * 0.12 : 0;
           mesh.position.x = a.baseX + side;
-          mesh.position.z = a.baseZ - tp * (a.type === 'thrust' ? 0.18 : 0.12); // 技ごとに構えの深さを変える
+          mesh.position.z = a.baseZ - wpnFwd * tp * (a.type === 'thrust' ? 0.18 : 0.12); // 技ごとに構えの深さを変える
           const s = baseScale * (1 - tp * 0.05);
           mesh.scale.set(s, s, s);
           if (a.type === 'smash') mesh.rotation.x = -tp * 0.2;
           if (a.type === 'thrust') mesh.rotation.x = -tp * 0.08;
+          if (a.type === 'slash') mesh.rotation.y = wpnBaseRotY - tp * 0.3; // 斬る前に体をひねって構える
         } else if (t < strikeEnd) {
           const tp = (t - windupEnd) / (strikeEnd - windupEnd);
           const eased = 1 - Math.pow(1 - tp, 2);
           const side = a.type === 'slash' ? Math.sin(tp * Math.PI) * 0.24 : 0;
           mesh.position.x = a.baseX + side;
-          mesh.position.z = a.baseZ - (a.type === 'thrust' ? 0.18 : 0.12) + eased * (a.type === 'clamp' ? 0.15 : a.type === 'thrust' ? 0.46 : 0.35);
+          mesh.position.z = a.baseZ + wpnFwd * (-(a.type === 'thrust' ? 0.18 : 0.12) + eased * (a.type === 'clamp' ? 0.15 : a.type === 'thrust' ? 0.46 : 0.35));
           const s = baseScale * (1 + eased * (a.type === 'clamp' ? 0.06 : 0.12));
           mesh.scale.set(s, s, s);
           if (a.type === 'smash') mesh.rotation.x = -0.15 + eased * 0.35;
           if (a.type === 'smash') mesh.position.y = Math.sin(tp * Math.PI) * 0.12;
           if (a.type === 'thrust') mesh.rotation.x = -0.08 + eased * 0.12;
-          if (a.type === 'slash') mesh.rotation.y = eased * (mesh.rotation.y < 0 ? -0.5 : 0.5);
+          if (a.type === 'slash') mesh.rotation.y = wpnBaseRotY - 0.3 + eased * 0.8; // ひねりを戻しながら振り抜く
         } else {
           const tp = (t - strikeEnd) / (1 - strikeEnd);
           const easedBack = 1 - Math.pow(1 - tp, 3);
           mesh.position.x = a.baseX + (a.type === 'slash' ? 0.12 * (1 - easedBack) : 0);
           const peak = a.type === 'clamp' ? 0.03 : a.type === 'thrust' ? 0.34 : 0.23;
-          mesh.position.z = a.baseZ + peak * (1 - easedBack);
+          mesh.position.z = a.baseZ + wpnFwd * peak * (1 - easedBack);
           const s = baseScale * (1 + (a.type === 'clamp' ? 0.06 : 0.12) * (1 - easedBack));
           mesh.scale.set(s, s, s);
-          mesh.rotation.x *= (1 - easedBack);
-          mesh.rotation.y *= (1 - easedBack);
+          // 前のめり(smash 0.2 / thrust 0.04)を戻す。前フレームの値に頼ると基準リセットで跳ぶ
+          mesh.rotation.x = (a.type === 'smash' ? 0.2 : a.type === 'thrust' ? 0.04 : 0) * (1 - easedBack);
+          mesh.rotation.y = wpnBaseRotY + (a.type === 'slash' ? 0.5 : 0) * (1 - easedBack); // 振り抜きのひねり(斬るだけ0.5)を戻す
         }
         if (t >= 1) {
           mesh.position.set(a.baseX, 0, a.baseZ);
@@ -5059,8 +5192,10 @@ function updateAttackMotions() {
           const beat = a.type === 'doubleSlap' ? (tp < 0.5 ? tp * 2 : (tp - 0.5) * 2) : tp;
           const impact = Math.sin(Math.min(1, beat) * Math.PI);
           const reach = a.type === 'headbutt' ? 1.04 : a.type === 'claw' ? 0.92 : 0.82;
-          mesh.position.x = a.baseX + a.dir.x * (reach * eased);
-          mesh.position.z = a.baseZ + a.dir.z * (reach * eased);
+          // 溜めで引いた分(0.18/0.16)をなだらかに戻しながら踏み込む(境目で跳ばない)
+          mesh.position.x = a.baseX + a.dir.x * (reach * eased - 0.18 * (1 - eased));
+          mesh.position.z = a.baseZ + a.dir.z * (reach * eased - 0.16 * (1 - eased));
+          if (a.type !== 'headbutt') mesh.rotation.y = ((mesh.userData.baseRotationY ?? (enemyBattleModels.includes(mesh) ? 0 : Math.PI))) + (a.type === 'claw' ? 0.16 : -0.12);
           mesh.position.y = a.type === 'headbutt' ? Math.sin(beat * Math.PI) * 0.14 : impact * 0.045;
           if (a.type === 'headbutt') {
             mesh.rotation.x = -0.18 + eased * 0.42;
@@ -5096,8 +5231,9 @@ function updateAttackMotions() {
           mesh.position.x = a.baseX + a.dir.x * reachBack * (1 - easedBack);
           mesh.position.z = a.baseZ + a.dir.z * reachBack * (1 - easedBack);
           mesh.position.y = Math.sin(tp * Math.PI) * 0.035;
-          mesh.rotation.x *= 1 - easedBack;
-          mesh.rotation.y = ((mesh.userData.baseRotationY ?? (enemyBattleModels.includes(mesh) ? 0 : Math.PI))) + ((mesh.rotation.y || 0) - ((mesh.userData.baseRotationY ?? (enemyBattleModels.includes(mesh) ? 0 : Math.PI)))) * (1 - easedBack);
+          mesh.rotation.x = (a.type === 'headbutt' ? 0.24 : 0) * (1 - easedBack); // 頭突きの前のめり(-0.18+0.42)を戻す
+          // 打撃の終わりのひねり(claw 0.16 / それ以外 -0.12)から戻す。前フレームの値に頼ると基準リセットで跳ぶ
+          mesh.rotation.y = ((mesh.userData.baseRotationY ?? (enemyBattleModels.includes(mesh) ? 0 : Math.PI))) + (a.type === 'claw' ? 0.16 : -0.12) * (1 - easedBack);
         }
         if (t >= 1) {
           mesh.position.set(a.baseX, 0, a.baseZ);
@@ -5549,7 +5685,7 @@ function updateAttackMotions() {
       if (hitParts && hitParts.length) {
         for (const p of hitParts) {
           if (!p.node) continue;
-          if (p.role === 'armR' || p.role === 'armL' || p.role === 'sideR' || p.role === 'sideL' || p.role === 'front') p.node.rotation.x = p.baseX - hitEnv * 0.45 * hitAmp;
+          if (p.role === 'armR' || p.role === 'armL' || p.role === 'sideR' || p.role === 'sideL' || p.role === 'front' || p.role === 'weapon') p.node.rotation.x = p.baseX - hitEnv * 0.45 * hitAmp;
           else if (p.role === 'head') p.node.rotation.x = p.baseX + hitEnv * 0.22 * hitAmp;
           else if (p.role === 'top') p.node.rotation.z = p.baseZ + hitEnv * 0.18 * hitAmp;
           else if (p.role === 'back') p.node.rotation.x = p.baseX + hitEnv * 0.3 * hitAmp;
@@ -5601,7 +5737,7 @@ function updateAttackMotions() {
       if (defendParts && defendParts.length) {
         for (const p of defendParts) {
           if (!p.node) continue;
-          if (p.role === 'armR' || p.role === 'armL' || p.role === 'sideR' || p.role === 'sideL' || p.role === 'front') p.node.rotation.x = p.baseX - defendEnv * 0.5;
+          if (p.role === 'armR' || p.role === 'armL' || p.role === 'sideR' || p.role === 'sideL' || p.role === 'front' || p.role === 'weapon') p.node.rotation.x = p.baseX - defendEnv * 0.5;
           else if (p.role === 'head') p.node.rotation.x = p.baseX + defendEnv * 0.12;
           else if (p.role === 'top') p.node.position.y = p.basePosY - defendEnv * 0.02;
         }
@@ -5642,6 +5778,7 @@ function updateAttackMotions() {
               if (!p.node) continue;
               if (p.role === 'top') p.node.rotation.z = p.baseZ + Math.sin(modCycle - 0.5) * 0.08 * idleProfile.idleAmp;
               else if (p.role === 'back') p.node.rotation.x = p.baseX + Math.sin(modCycle * 1.7 - 0.6) * 0.10 * idleProfile.idleAmp;
+              else if (p.role === 'weapon') p.node.rotation.x = charging ? p.baseX - 0.8 : p.baseX + Math.sin(modCycle - 0.3) * 0.07 * idleProfile.idleAmp;
               else if (p.role === 'armR' || p.role === 'armL' || p.role === 'sideR' || p.role === 'sideL' || p.role === 'front') {
                 p.node.rotation.x = p.baseX + (charging ? -0.55 : Math.sin(modCycle - 0.25) * 0.10 * idleProfile.idleAmp);
               }
@@ -5787,6 +5924,7 @@ function updateAttackMotions() {
             if (p.role === 'top') { p.node.rotation.z = p.baseZ + Math.sin(cycle - 0.5) * 0.10 * amp; p.node.position.y = p.basePosY + Math.abs(Math.sin(cycle - 0.5)) * 0.02 * amp; }
             else if (p.role === 'back') { p.node.rotation.x = p.baseX + Math.sin(cycle * 1.7 - 0.6) * 0.12 * amp; }
             else if (p.role === 'sideL' || p.role === 'sideR') { p.node.rotation.x = p.baseX + Math.sin(cycle - 0.25) * 0.12 * amp; }
+            else if (p.role === 'weapon') { p.node.rotation.x = p.baseX + Math.sin(cycle - 0.3) * 0.07 * amp; }
             else if (p.role === 'head') { p.node.rotation.x = p.baseX + Math.sin(cycle - 0.15) * 0.05 * amp; }
           }
         }

@@ -4,6 +4,10 @@
 // 2. 戦闘のとくぎパネルで下部ボタン列がパネル下端で切れ、ターン表示にも重なっていた。
 //    画面下端からの固定距離 (bottom:128px) とパネル全体スクロールが原因。
 //    下部バーの上端基準 + リスト/説明だけのスクロールで固定する。
+// 2026/12/09 更新: 対象選択・アイテム選択のスクロールバー撤去に合わせ、パネルは
+//    下部バーの下端基準 (bottom:8px) で画面ほぼ全高まで使える形にし、一覧は
+//    スクロールさせず2列グリッドで収める。ボタン列が常に見え、上端が画面外へ
+//    出ないという当初の意図は維持する。
 const fs = require('fs');
 const path = require('path');
 
@@ -93,7 +97,7 @@ console.log('\n[skill-panel] ボタン列が切れず、ターン表示に重な
   const barRule = cssRule('#battle-bottom-bar');
   check('下部バーが配置の基準 (position:relative) になっている', /position:\s*relative/.test(barRule));
   const skillRule = cssRule('#skill-panel');
-  check('とくぎパネルは下部バーの上端基準 (bottom:calc(100% + 8px))', /bottom:\s*calc\(100% \+ 8px\)/.test(skillRule), skillRule);
+  check('とくぎパネルは下部バーの下端基準 (bottom:8px)', /bottom:\s*8px/.test(skillRule), skillRule);
   check('とくぎパネルに画面下端基準の固定距離が残っていない', !/bottom:\s*128px/.test(skillRule));
   check('とくぎパネルは縦flexでボタン列を固定する', /flex-direction:\s*column/.test(skillRule));
   check('とくぎパネルの高さは画面内に収まる上限を持つ', /max-height:[^;]*100dvh/.test(skillRule));
@@ -105,10 +109,11 @@ console.log('\n[skill-panel] ボタン列が切れず、ターン表示に重な
   const buttonsRule = cssRule('#skill-panel-buttons');
   check('ボタン列は縮まず常に見える', /flex:\s*0 0 auto/.test(buttonsRule));
   const itemRule = cssRule('#item-panel');
-  check('アイテムパネルも下部バーの上端基準', /bottom:\s*calc\(100% \+ 8px\)/.test(itemRule) && /flex-direction:\s*column/.test(itemRule));
+  check('アイテムパネルも下部バーの下端基準', /bottom:\s*8px/.test(itemRule) && /flex-direction:\s*column/.test(itemRule));
   check('アイテムパネルの高さにも下限が無い', !/max-height:[^;]*max\(\s*\d+px/.test(itemRule), itemRule);
   const itemListRule = cssRule('#item-panel-list');
-  check('アイテム一覧だけがスクロールする', /overflow-y:\s*auto/.test(itemListRule) && /min-height:\s*0/.test(itemListRule));
+  check('アイテム一覧はスクロールさせず2列グリッドで収める',
+    /overflow:\s*visible/.test(itemListRule) && /grid-template-columns:\s*repeat\(2/.test(itemListRule) && /min-height:\s*0/.test(itemListRule));
 }
 {
   check('通常戦闘のパネル表示は flex で開く',

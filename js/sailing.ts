@@ -3768,12 +3768,19 @@ function sailMaybeShowPrompt(): void {
   const homeDist = sailCurrentAreaId === 1
     ? Math.hypot(bx - SAIL_HOME_DOCK.x, bz - SAIL_HOME_DOCK.z) : Infinity;
   if (homeDist > SAIL_PROMPT_RADIUS + 2) sailHomeArmed = true; // 一度港を離れたら帰港確認が有効になる
-  const nearHome = sailHomeArmed && homeDist <= SAIL_PROMPT_RADIUS && homeDist <= targetDist;
+  // 2026/12/09 変更(実機報告: 上陸ダイアログが近づいただけで出て航行を遮る):
+  // 上陸・帰港・海亀・お宝の確認は、船がほぼ止まったときだけ出す(魚影の誘いと同じ条件)。
+  // 速いまま港の前を通り過ぎるだけでは出さない。
+  const boatSlow = Math.abs(sailSpeed) < 0.8;
+  // 「対象の近くにいるか」は速度と無関係に判定する。「やめる」の記録は、対象から
+  // 離れたときだけ解除する(速くなっただけでは解除しない)。
+  const atHome = sailHomeArmed && homeDist <= SAIL_PROMPT_RADIUS && homeDist <= targetDist;
+  const nearHome = boatSlow && atHome;
 
   // 魚影スポット: 船がほぼ止まっている時だけ、釣りの誘いを出す
   let fishSpot: SailFishSpotDef | null = null;
   let fishDist = Infinity;
-  if (Math.abs(sailSpeed) < 0.8 && performance.now() >= seaFishCooldownUntil) {
+  if (performance.now() >= seaFishCooldownUntil) {
     SAIL_FISH_SPOTS.filter(s => s.areaId === sailCurrentAreaId).forEach(spot => {
       const d = Math.hypot(bx - spot.x, bz - spot.z);
       if (d < fishDist) { fishDist = d; fishSpot = spot; }
@@ -3782,13 +3789,16 @@ function sailMaybeShowPrompt(): void {
   // 2026/12/06 追加(Phase 4): ほしの船首像は魚影の判定半径を広げる
   const fishRadiusMult = typeof (window as any).getShipFishRadiusMult === 'function'
     ? (window as any).getShipFishRadiusMult() : 1;
-  const nearFish = !nearHome && fishSpot !== null && fishDist <= SAIL_FISH_SPOT_RADIUS * fishRadiusMult && fishDist <= targetDist;
+  const atFish = !atHome && fishSpot !== null && fishDist <= SAIL_FISH_SPOT_RADIUS * fishRadiusMult && fishDist <= targetDist;
+  const nearFish = boatSlow && atFish;
 
-  const nearPort = !nearHome && !nearFish && target !== null && targetDist <= SAIL_PROMPT_RADIUS;
+  const atPort = !atHome && !atFish && target !== null && targetDist <= SAIL_PROMPT_RADIUS;
+  const nearPort = boatSlow && atPort;
   // 2026/12/08 追加: 巨大海亀の甲羅の島への上陸
   const turtleState = sailGiants.find(g => g.def.kind === 'turtle' && g.def.areaId === sailCurrentAreaId) || null;
   const turtleDist = turtleState ? Math.hypot(bx - turtleState.x, bz - turtleState.z) : Infinity;
-  const nearTurtle = !nearHome && !nearPort && turtleState !== null && turtleDist <= 20;
+  const atTurtle = !atHome && !atPort && turtleState !== null && turtleDist <= 20;
+  const nearTurtle = boatSlow && atTurtle;
   // 2026/12/08 追加: 海のお宝
   let treasureDef: SailTreasureDef | null = null;
   let treasureDist = Infinity;
@@ -3796,21 +3806,30 @@ function sailMaybeShowPrompt(): void {
     const d = Math.hypot(bx - t.x, bz - t.z);
     if (d < treasureDist) { treasureDist = d; treasureDef = t; }
   });
-  const nearTreasure = !nearHome && !nearPort && !nearTurtle && treasureDef !== null && treasureDist <= 13;
-  const key = nearHome ? 'home'
-    : (nearTreasure ? `treasure:${treasureDef!.id}`
-      : (nearTurtle ? 'turtle'
-      : (nearFish ? `fish:${fishSpot!.areaId}:${fishSpot!.x}:${fishSpot!.z}`
-        : (nearPort ? sailPromptKeyFor(target) : null))));
+  const atTreasure = !atHome && !atPort && !atTurtle && treasureDef !== null && treasureDist <= 13;
+  const nearTreasure = boatSlow && atTreasure;
+  const presenceKey = atHome ? 'home'
+    : (atTreasure ? `treasure:${treasureDef!.id}`
+      : (atTurtle ? 'turtle'
+      : (atFish ? `fish:${fishSpot!.areaId}:${fishSpot!.x}:${fishSpot!.z}`
+        : (atPort ? sailPromptKeyFor(target) : null))));
 
-  if (key === null) {
+  if (presenceKey === null) {
     // どの対象からも離れたら「やめる」の記録を解除し、次はまた尋ねる
     sailDeclinedKey = null;
     sailPromptTarget = null;
     return;
   }
+  if (!boatSlow) {
+    // 近くにいるが動いている間は出さない。「やめる」の記録は離れるまで保つ。
+    sailPromptTarget = null;
+    return;
+  }
+  const key = presenceKey;
   if (sailDeclinedKey === key) return;
-  if (sailPromptTarget === key) return;
+  // 2026/12/09 修正(ゲート確認と同じ系統): ダイアログ表示中は冒頭で return しているため、
+  // ここで sailPromptTarget が残っていれば、戦闘割り込み等で外から閉じられた古い待ち状態。
+  // そのまま開き直す(以前は return してしまい、離れるまで二度と聞かれなかった)。
   sailPromptTarget = key;
 
   if (nearHome) {

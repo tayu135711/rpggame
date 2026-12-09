@@ -27,8 +27,12 @@ check('技の全体攻撃は2体目以降の打撃音を止める',
 check('技のヒットは会心とダメージ量を被弾演出へ渡す',
   /damage: partDmg, critical: hitCritForSe/.test(commands));
 check('技のヒット段で打撃音を二重に鳴らさない',
-  !/else if \(typeof window\.SFX\.hit === 'function'\) \{\s*window\.SFX\.hit\(\);/.test(commands)
-  && /isFinalHit && critThisHit/.test(commands));
+  !/else if \(typeof window\.SFX\.hit === 'function'\) \{\s*window\.SFX\.hit\(\);/.test(commands));
+check('技のヒット段で会心音を鳴らさない(会心音はポップアップ経由のみ)',
+  !/SFX\.critHit\(\)/.test(commands));
+const scene = read('js/battle-scene.ts');
+check('会心演出は250ms以内の重なりを1回にまとめる',
+  /now - lastCritEffectAt >= 250/.test(scene));
 
 // 3. 通常攻撃(味方): 会心を被弾演出へ渡す
 check('通常攻撃は会心を被弾演出へ渡す', /damage: dmg, critical: crit/.test(ui));

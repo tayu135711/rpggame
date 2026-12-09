@@ -769,7 +769,8 @@ return (typeof TextEncoder !== 'undefined') ? new TextEncoder().encode(json).len
  * 全体30KBを超えたら画像から順に落とす(coopApplySnapshotBudget と二重で効かせる)。
  */
 function onlinePrepareArenaParty(snaps: any[]): any[] {
-let prepared = (Array.isArray(snaps) ? snaps.slice(0, 3) : []).map(onlineSanitizeArenaSnapshot);
+// 主人公+仲間3体の最大4体(2026/12/09 4対4化)
+let prepared = (Array.isArray(snaps) ? snaps.slice(0, 4) : []).map(onlineSanitizeArenaSnapshot);
 if (typeof (window as any).coopApplySnapshotBudget === 'function') {
 prepared = (window as any).coopApplySnapshotBudget(prepared, 30000);
 }
@@ -842,7 +843,9 @@ if (!onlineVersusUnlocked()) { showToast(onlineVersusLockedText()); return; }
 const partyNow: any[] = (typeof (window as any).party!== 'undefined')? (window as any).party: [];
 if (!partyNow.length) { showToast('仲間がまだいません。仲間を増やしてから登録してください'); return;}
 const seqAtStart = onlineArenaViewSeq;
-const fighters = partyNow.slice(0, 3);
+// 主人公も編成に含める(相手側も主人公入りの4対4。2026/12/09 ユーザー決定)
+const trainerNow = (window as any).TRAINER;
+const fighters = trainerNow ? [trainerNow, ...partyNow.slice(0, 3)] : partyNow.slice(0, 3);
 const snapshots = fighters.map(onlineFighterSnapshot);
 // H-3: 生成側で落とされた大きなお絵かき画像は、縮小して収めることを試みる
 for (let i = 0; i < fighters.length; i++) {
@@ -865,6 +868,7 @@ try {
 const result = await onlineApi('PUT', '/api/v1/arena/party', { partyJson: JSON.stringify(prepared)});
 if (result.status === 200) {
 showToast('編成を登録しました！');
+try { localStorage.setItem('kuutabi_arena_party_has_trainer', '1'); } catch (err) { /* 記録できなくても登録は有効 */ }
 onlineArenaMeCache = { ...(onlineArenaMeCache || {}), registered: true };
 // 登録中に別の画面(VS等)へ進んでいたら、登録完了の再描画で上書きしない
 if (seqAtStart === onlineArenaViewSeq && !onlineArenaOpponent) void onlineRenderArenaHome();
@@ -980,7 +984,8 @@ name: snap.name, isTrainer: true, appearance: snap.appearance, gender: snap.gend
 form: snap.form, formColor: snap.formColor, skin: snap.skin, element: snap.element,
 };
 type = {
-name: snap.name, element: snap.element, color: ONLINE_ARENA_ELEMENT_COLORS[snap.element] ?? 0xcccccc,
+// 相手の主人公は相手の名前で出す
+name: onlineArenaOpponentName || snap.name, element: snap.element, color: ONLINE_ARENA_ELEMENT_COLORS[snap.element] ?? 0xcccccc,
 build: () => {
 if (typeof (window as any).buildHeroModel === 'function') {
 const model = (window as any).buildHeroModel(fighterLike);
@@ -1152,9 +1157,10 @@ return wrap;
 
 function onlineArenaMyBattleCards(): HTMLElement {
 const wrap = onlineArenaEl2('div', 'arena-fighter-grid');
-const fighters: any[] = (typeof (window as any).getAllFighters === 'function')
-? (window as any).getAllFighters()
-: ((typeof (window as any).party !== 'undefined') ? (window as any).party : []);
+// VS画面でも実際に戦う編成を見せる(相手に主人公がいない旧登録なら仲間だけ)
+const fighters: any[] = onlineArenaOpponentHasTrainer()
+? onlineArenaMyFighters()
+: onlineArenaMyFighters().filter((f: any) => !f.isTrainer);
 for (const f of fighters) {
 const skill = (typeof (window as any).getFighterSkillInfo === 'function')
 ? (window as any).getFighterSkillInfo(f) : null;
@@ -1178,7 +1184,8 @@ const snap = onlineArenaNormalize(raw);
 const skill = onlineArenaNormalizeSkill(snap, null);
 wrap.append(onlineArenaFighterCard({
 iconUrl: onlineArenaSnapshotIcon(raw),
-name: snap.name,
+// 相手の主人公は相手の名前で出す(スナップショットの名前は「あなた」になっている)
+name: snap.isTrainer ? `${onlineArenaOpponentName || snap.name}` : snap.name,
 level: snap.level,
 element: snap.element,
 hpText: `HP ${snap.maxHp}`,
@@ -1315,6 +1322,10 @@ findBtn.disabled = !eligible;
 findBtn.addEventListener('click', () => { void onlineFindArenaOpponent(); });
 battleSection.append(findBtn);
 if (!registered) battleSection.append(onlineArenaEl2('p', 'arena-note', '先に編成を登録すると対戦できます。'));
+// 主人公入りの編成に更新していない登録には、登録し直しの案内を出す(4対4化)
+let partyHasTrainer = false;
+try { partyHasTrainer = localStorage.getItem('kuutabi_arena_party_has_trainer') === '1'; } catch (err) { partyHasTrainer = false; }
+if (registered && !partyHasTrainer) battleSection.append(onlineArenaEl2('p', 'arena-note', '編成を登録し直すと、主人公も一緒に戦えます（4対4）。'));
 body.append(battleSection);
 
 const rankingSection = onlineArenaEl2('section', 'arena-section');
@@ -1479,7 +1490,7 @@ if (!Array.isArray(members) || members.length === 0) { showToast('対戦相手�
 onlineArenaOpponent = {
 matchId: String(result.body.matchId),
 opponentName: String(result.body.opponentName || 'あいて'),
-members: members.slice(0, 3),
+members: members.slice(0, 4),
 };
 onlineRenderArenaVs();
 } catch (err) {
@@ -1495,9 +1506,17 @@ let onlineArenaRankBeforeBattle: number | null = null;
 let onlineArenaFirstMoveText = '';
 
 function onlineArenaMyFighters(): any[] {
-return (typeof (window as any).getAllFighters === 'function')
-? (window as any).getAllFighters()
-: ((typeof (window as any).party !== 'undefined') ? (window as any).party : []);
+// 2026/12/09 修正(4対4化): 相手の編成にも主人公が入るため、自分側も
+// 主人公+仲間3体を返す(ゲストNPCは含めない)。
+const partyNow: any[] = (typeof (window as any).party !== 'undefined') ? (window as any).party : [];
+const trainerNow = (window as any).TRAINER;
+return trainerNow ? [trainerNow, ...partyNow.slice(0, 3)] : partyNow.slice(0, 3);
+}
+
+/** 相手の登録編成に主人公が含まれるか(旧登録は仲間のみ) */
+function onlineArenaOpponentHasTrainer(): boolean {
+if (!onlineArenaOpponent) return false;
+return onlineArenaOpponent.members.some((m: any) => !!onlineArenaNormalize(m).isTrainer);
 }
 
 function onlineArenaFighterSpeed(f: any): number {
@@ -1537,7 +1556,11 @@ const vs = onlineArenaEl2('div', 'arena-vs');
 const firstMove = onlineArenaFirstMove(onlineArenaOpponent.members);
 onlineArenaFirstMoveText = firstMove.text;
 const opponentLevelTotal = onlineArenaOpponent.members.reduce((sum: number, m: any) => sum + (onlineArenaNormalize(m).level || 1), 0);
-const myLevelTotal = onlineArenaMyFighters().reduce((sum: number, f: any) => sum + (Number(f.level) || 1), 0);
+// 実際に戦う編成(相手に主人公がいない旧登録なら自分も仲間だけ)で合計する
+const myBattleFighters = onlineArenaOpponentHasTrainer()
+? onlineArenaMyFighters()
+: onlineArenaMyFighters().filter((f: any) => !f.isTrainer);
+const myLevelTotal = myBattleFighters.reduce((sum: number, f: any) => sum + (Number(f.level) || 1), 0);
 const opponentSide = onlineArenaEl2('section', 'arena-vs-side arena-vs-opponent');
 opponentSide.append(onlineArenaEl2('h3', 'arena-vs-name', `${onlineArenaOpponent.opponentName}の編成`));
 opponentSide.append(onlineArenaEl2('p', 'arena-vs-strength', `編成の強さ：Lv合計 ${opponentLevelTotal}`));
@@ -1584,6 +1607,8 @@ onlineArenaPreBattle = fighters.map((f) => ({ fighter: f, hp: f.hp || 0, mp: f.m
 
 /** 戦闘後に味方HP/MPを戦闘前へ戻す */
 function onlineRestoreArenaPreBattle(): void {
+// 対称化の味方差し替えは戦闘終了で必ず外す(復元が二重に呼ばれても安全)
+(window as any).arenaBattleFighters = null;
 if (!onlineArenaPreBattle) return;
 for (const saved of onlineArenaPreBattle) {
 const f = saved.fighter;
@@ -1606,6 +1631,11 @@ const arenaParty = onlineArenaOpponent.members.map((m: any, i: number) => online
 if (!arenaParty.length) { showToast('対戦相手の編成が不正でした'); return; }
 const seed = arenaParty[0];
 seed.arenaParty = arenaParty;
+// 4対4化: 相手の編成に主人公がいれば自分も主人公入り、いない旧登録の相手とは
+// 仲間だけの3対3で公平に戦う。終了時の復元で外す。
+(window as any).arenaBattleFighters = onlineArenaOpponentHasTrainer()
+? onlineArenaMyFighters()
+: onlineArenaMyFighters().filter((f: any) => !f.isTrainer);
 onlineCaptureArenaPreBattle();
 onlineCloseArena();
 // 島画面から戦闘を始めると、島オーバーレイが表示中のまま戦闘描画が止まってしまう

@@ -1993,9 +1993,10 @@ function applyMotionParts(mesh: BattleObject3DLike, t: number, strikeT: number, 
         n.rotation.x = p.baseX + swing * 0.95 * amp;
         n.rotation.z = p.baseZ + Math.sin(t * Math.PI * 4) * 0.16 * Math.abs(swing);
       } else {
-        // 剣: 斜めに振り抜く
+        // 剣: 斜めに振り抜く。画面で軌跡が読めるよう、横方向の振りも大きくする
         n.rotation.x = p.baseX + swing * 1.25 * amp;
-        n.rotation.z = p.baseZ + swing * 0.4 * spinDir * amp;
+        n.rotation.y = p.baseY + swing * 0.35 * spinDir * amp;
+        n.rotation.z = p.baseZ + swing * 0.85 * spinDir * amp;
       }
     } else if (p.role === 'armR' || p.role === 'sideR' || p.role === 'front') {
       // 武器を持つ右腕は肩から大きく振る
@@ -2409,11 +2410,14 @@ function buildUltimateWeaponMesh(weaponKey: string, color: number): BattleObject
       const hilt = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.2, 6), mat(0x3a281a, { roughness: 0.7, metalness: 0.05 }));
       hilt.position.y = 0.1;
       sub.add(hilt);
-      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.55, 0.02), mat(color, { metalness: 0.55, roughness: 0.3 }));
-      blade.position.y = 0.1 + 0.28;
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.82, 0.03), mat(color, { metalness: 0.55, roughness: 0.3 }));
+      blade.position.y = 0.1 + 0.41;
       sub.add(blade);
-      sub.position.x = side * 0.06;
-      sub.rotation.z = side * 0.35;
+      const edge = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.78, 0.036), glowMat(0xffffff));
+      edge.position.y = blade.position.y;
+      sub.add(edge);
+      sub.position.x = side * 0.09;
+      sub.rotation.z = side * 0.42;
       g.add(sub);
     });
   } else if (weaponKey === 'cannon') {
@@ -2630,9 +2634,27 @@ function spawnUltimateWeaponFX(mesh: BattleObject3DLike, weaponKey: keyof typeof
   const style = cfg.style;
   const color = cfg.color;
 
-  const anchorX = (mesh.userData.baseX !== undefined ? mesh.userData.baseX : mesh.position.x) + (dir.x || 0) * 0.3;
-  const anchorZ = (mesh.userData.baseZ !== undefined ? mesh.userData.baseZ : mesh.position.z) + (dir.z || 0) * 0.35;
-  const anchorY = 0.75;
+  const isEnemyAttacker = (window.enemyBattleModels || []).includes(mesh);
+  const forwardZ = (dir.z || 0) < 0 ? -1 : 1;
+  const sideSign = isEnemyAttacker ? 1 : -1;
+  let bodyW = 1.1, bodyH = 1.4, bodyD = 1.1;
+  try {
+    const box = new THREE.Box3().setFromObject(mesh as any);
+    if (!box.isEmpty()) {
+      const size = box.getSize(new THREE.Vector3());
+      bodyW = Math.max(0.5, size.x); bodyH = Math.max(0.6, size.y); bodyD = Math.max(0.5, size.z);
+    }
+  } catch (e) { /* サイズが取れなくても既定値で出す */ }
+  const weaponScale = style === 'slash'
+    ? Math.max(1.15, Math.min(1.7, bodyH * 0.78))
+    : Math.max(1, Math.min(1.45, bodyH * 0.62));
+  // 武器は攻撃者の現在の位置に追従し、体の前(相手側)に出す。
+  // 丸い体で剣が隠れたり、踏み込みに置いていかれたりしないようにする。
+  const anchorFor = () => ({
+    x: mesh.position.x + sideSign * Math.max(0.42, bodyW * 0.34),
+    y: mesh.position.y + Math.max(0.72, bodyH * 0.58),
+    z: mesh.position.z + forwardZ * Math.max(0.55, bodyD * 0.42),
+  });
 
   let group, left, right;
   if (style === 'clamp') {
@@ -2642,15 +2664,26 @@ function spawnUltimateWeaponFX(mesh: BattleObject3DLike, weaponKey: keyof typeof
     group = buildUltimateWeaponMesh(weaponKey, color);
   }
   markBattleTransient(group);
-  group.position.set(anchorX, anchorY, anchorZ);
+  const a0 = anchorFor();
+  group.position.set(a0.x, a0.y, a0.z);
   group.scale.set(0.001, 0.001, 0.001);
-  if (style === 'slash') group.rotation.z = -0.9;
+  if (style === 'slash') { group.rotation.z = sideSign * 0.95; group.rotation.y = -sideSign * 0.22; group.rotation.x = -0.12; }
   battleScene.add(group);
+
+  // 斬撃の軌跡: 剣そのものが体に重なっても、振りの弧が画面で読めるようにする
+  let slashArc: any = null;
+  if (style === 'slash') {
+    const arcGeo = new THREE.RingGeometry(0.52, 0.74, 24, 1, -0.4, 2.2);
+    const arcMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false });
+    slashArc = new THREE.Mesh(arcGeo, arcMat);
+    slashArc.scale.setScalar(weaponScale);
+    markBattleTransient(slashArc);
+    battleScene.add(slashArc);
+  }
 
   // 召喚のきらめき
   spawnElementEffect(mesh, 'light', { offsetY: 0.5 });
 
-  const isEnemyAttacker = (window.enemyBattleModels || []).includes(mesh);
   const duration = getAttackMotionDuration(style, isEnemyAttacker);
   const strikeAt = getAttackMotionStrikeDelay(style, isEnemyAttacker) / duration;
   const start = battleNow();
@@ -2662,76 +2695,91 @@ function spawnUltimateWeaponFX(mesh: BattleObject3DLike, weaponKey: keyof typeof
     const hitAt = group.userData.hitAt as number | undefined;
     const impactPulse = (hitAt !== undefined && t - hitAt < 0.09) ? (1 - (t - hitAt) / 0.09) * 0.22 : 0;
 
+    const anchor = anchorFor();
     if (t < 0.28) {
       // 予備動作: 素の線形ではなくeaseOutBack(少し行き過ぎてから収まる)にして、
       // 武器が「ポン」と勢いよく現れるポップ感を出す。
       const tp = easeOutBack(t / 0.28);
-      group.scale.set(tp, tp, tp);
-      group.position.y = anchorY + (1 - Math.min(1, tp)) * 0.4;
+      group.scale.setScalar(tp * weaponScale);
+      group.position.set(anchor.x, anchor.y + (1 - Math.min(1, tp)) * 0.4, anchor.z);
     } else if (style === 'slash') {
       if (t < strikeAt) {
         const rawTp = (t - 0.28) / (strikeAt - 0.28);
         const tp = easeInCubic(rawTp); // ゆっくり振りかぶり、最後に一気に振り抜く
-        group.scale.setScalar(1 + impactPulse);
-        group.rotation.z = -0.9 + tp * 2.1;
-        group.position.z = anchorZ + tp * 0.4;
+        group.scale.setScalar(weaponScale * (1 + impactPulse));
+        group.rotation.z = sideSign * (0.95 - tp * 2.2);
+        group.rotation.y = -sideSign * 0.22;
+        group.rotation.x = -0.12;
+        group.position.set(anchor.x - sideSign * tp * 0.28, anchor.y + Math.sin(tp * Math.PI) * 0.12, anchor.z + forwardZ * tp * 0.35);
       } else {
         const rawTp = (t - strikeAt) / (1 - strikeAt);
         const tp = easeOutCubic(rawTp); // 振り抜いた後は減速しながら収まる
-        group.rotation.z = 1.2 - tp * 0.4;
-        group.position.z = anchorZ + 0.4 - tp * 0.4;
+        group.rotation.z = sideSign * (-1.25 + tp * 0.35);
+        group.rotation.y = -sideSign * 0.22;
+        group.rotation.x = -0.12;
+        group.position.set(anchor.x - sideSign * (0.28 - tp * 0.18), anchor.y + (1 - tp) * 0.05, anchor.z + forwardZ * 0.35 * (1 - tp));
         const fade = 1 - tp * 0.4;
-        group.scale.setScalar(fade + impactPulse);
+        group.scale.setScalar(weaponScale * (fade + impactPulse));
       }
     } else if (style === 'thrust') {
       if (t < strikeAt) {
         const rawTp = (t - 0.28) / (strikeAt - 0.28);
         const tp = easeInCubic(rawTp); // ゆっくり構え、最後に鋭く突き出す
-        group.scale.setScalar(1 + impactPulse);
-        group.position.z = anchorZ + tp * 0.7;
+        group.scale.setScalar(weaponScale * (1 + impactPulse));
+        group.position.set(anchor.x, anchor.y, anchor.z + forwardZ * tp * 0.7);
       } else {
         const rawTp = (t - strikeAt) / (1 - strikeAt);
         const tp = easeOutCubic(rawTp);
-        group.position.z = anchorZ + 0.7 - tp * 0.7;
+        group.position.set(anchor.x, anchor.y, anchor.z + forwardZ * (0.7 - tp * 0.7));
         const fade = 1 - tp * 0.4;
-        group.scale.setScalar(fade + impactPulse);
+        group.scale.setScalar(weaponScale * (fade + impactPulse));
       }
     } else if (style === 'smash') {
       const windupEnd = 0.4;
       if (t < strikeAt) {
-        group.scale.setScalar(1 + impactPulse);
+        group.scale.setScalar(weaponScale * (1 + impactPulse));
         if (t < windupEnd) {
           const tp = easeOutCubic((t - 0.28) / (windupEnd - 0.28));
-          group.position.y = anchorY + tp * 0.5;
+          group.position.set(anchor.x, anchor.y + tp * 0.5, anchor.z);
           group.rotation.x = -tp * 0.8;
         } else {
           const rawTp = (t - windupEnd) / (strikeAt - windupEnd);
           const drop = Math.pow(rawTp, 2.2);
-          group.position.y = anchorY + 0.5 - drop * 0.9;
+          group.position.set(anchor.x, anchor.y + 0.5 - drop * 0.9, anchor.z);
           group.rotation.x = -0.8 + drop;
         }
       } else {
         const tp = easeOutCubic((t - strikeAt) / (1 - strikeAt));
-        group.position.y = anchorY - 0.4 * (1 - tp);
+        group.position.set(anchor.x, anchor.y - 0.4 * (1 - tp), anchor.z);
         group.rotation.x = 0.2 * (1 - tp);
-        group.scale.setScalar(1 - tp * 0.4 + impactPulse);
+        group.scale.setScalar(weaponScale * (1 - tp * 0.4 + impactPulse));
       }
     } else if (style === 'clamp') {
       const openAngle = 0.55;
+      group.position.set(anchor.x, anchor.y, anchor.z);
       if (t < strikeAt) {
         const rawTp = (t - 0.28) / (strikeAt - 0.28);
         const tp = easeInCubic(rawTp); // 開いたまま溜めて、最後に一気に閉じる
         left.rotation.z = openAngle * (1 - tp) + 0.05 * tp;
         right.rotation.z = -openAngle * (1 - tp) - 0.05 * tp;
-        group.scale.setScalar(1 + impactPulse);
+        group.scale.setScalar(weaponScale * (1 + impactPulse));
       } else {
         const rawTp = (t - strikeAt) / (1 - strikeAt);
         const tp = easeOutCubic(rawTp);
         left.rotation.z = 0.05 + tp * 0.3;
         right.rotation.z = -0.05 - tp * 0.3;
         const fade = 1 - tp * 0.4;
-        group.scale.setScalar(fade + impactPulse);
+        group.scale.setScalar(weaponScale * (fade + impactPulse));
       }
+    }
+    if (slashArc) {
+      const arcP = t < 0.28 ? 0 : t < strikeAt ? (t - 0.28) / Math.max(0.01, strikeAt - 0.28) : 1;
+      const arcFade = t < strikeAt ? arcP : Math.max(0, 1 - (t - strikeAt) / Math.max(0.01, 1 - strikeAt));
+      slashArc.position.set(group.position.x, group.position.y, group.position.z + forwardZ * 0.06);
+      slashArc.rotation.z = group.rotation.z - sideSign * 0.4;
+      slashArc.scale.setScalar(weaponScale * (0.8 + 0.45 * arcP));
+      slashArc.material.opacity = 0.55 * arcFade;
+      slashArc.visible = arcFade > 0.01;
     }
 
     if (!group.userData.hit && t >= strikeAt) {
@@ -2747,6 +2795,7 @@ function spawnUltimateWeaponFX(mesh: BattleObject3DLike, weaponKey: keyof typeof
         // 2026/12/03 追加(dg): 隠した常駐の武器を戻す。
         restoreHeldWeaponAfterUltimate(mesh);
         battleScene.remove(group); disposeModel(group);
+        if (slashArc) { battleScene.remove(slashArc); slashArc.geometry.dispose(); slashArc.material.dispose(); }
       } catch (e) { /* noop */ }
       return;
     }

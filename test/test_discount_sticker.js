@@ -188,7 +188,11 @@ function makeSpawnCtx() {
   // 依存しているので、抜き出して実行するときは一緒に抜き出す。
   const applyFn = extractFunction(mazeSrc, 'function applyFieldLimbPolicy');
   const spawnFn = extractFunction(mazeSrc, 'function spawnEnemy');
-  const spawn = runJsIn(ctx, stickerFn + '\n' + applyFn + '\n' + spawnFn, 'maze-generate.ts', 'spawnEnemy');
+  // 2026/12/09 追加: spawnEnemy の守りボス分岐が使う大きさ正規化は、ここでは
+  // シールの抽選が目的なので簡易スタブで置く(本物の検証は test_boss_field_scale)。
+  const bossScaleStub = 'function normalizeFieldBossMesh(mesh, targetHeight, maxSpan) { mesh.userData.baseScale = 2; return { scale: 2, height: targetHeight, topY: 1.5 }; }\n'
+    + 'function placeFieldBossMarker(marker, topY, scale, worldSize) {}';
+  const spawn = runJsIn(ctx, stickerFn + '\n' + applyFn + '\n' + bossScaleStub + '\n' + spawnFn, 'maze-generate.ts', 'spawnEnemy');
   return { ctx, enemies, spawn, makeMesh };
 }
 // Math.random の呼び出し順: 1)敵の種類 2)シールの抽選 3)追跡速度 4)逃げ速度

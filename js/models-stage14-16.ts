@@ -1062,14 +1062,7 @@ function buildKojiSprite(opts: { ally?: boolean } = {}) {
   smile.position.set(0, 0.42, 0.39);
   smile.rotation.z = Math.PI;
   g.add(smile);
-  // 稲穂の手
-  [-1, 1].forEach(side => {
-    const arm = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), riceMat);
-    arm.scale.set(1.5, 0.8, 0.8);
-    arm.position.set(side * 0.44, 0.42, 0.05);
-    arm.rotation.z = side * 0.5;
-    g.add(arm);
-  });
+  // 2026/12/09 変更: 丸い球状のキャラは手足なし(ユーザー指示)。稲穂の手を外した。
 
   return g;
 }

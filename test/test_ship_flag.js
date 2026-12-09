@@ -155,6 +155,13 @@ check('ship-parts.ts: カスタマイズ画面に旗の項目がある',
   partsSrc.includes("slot: 'flag', label: '旗', icon: '🚩'") && partsSrc.includes('data-action="flag"')
   && partsSrc.includes('renderShipPartsSlots'));
 check('ship-parts.ts: 旗の適用が applyShipParts に入る', partsSrc.includes('applyShipFlagVisual(boat)'));
+// 2026/12/09 追加: 紋章の撮影画像は円の直径(240)以内で描く (大きく描くと顔の端が切れる)
+{
+  const m = partsSrc.match(/drawImage\(img, 256 - (\d+), 168 - (\d+), (\d+), (\d+)\)/);
+  check('ship-parts.ts: 紋章の画像が円に収まる大きさで描かれる',
+    !!m && Number(m[3]) <= 240 && Number(m[4]) <= 240 && Number(m[1]) * 2 === Number(m[3]),
+    m ? m[0] : 'drawImage not found');
+}
 check('ship-parts.ts: セーブに flagChar を含める', partsSrc.includes('flagChar: shipFlagCharName'));
 const saveSrc = read('js/save.ts');
 check('save.ts: sailing の型に flagChar がある', saveSrc.includes('flagChar?:'));

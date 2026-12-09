@@ -2653,6 +2653,8 @@ function updateSurpriseElements(dt: number): void {
 
   // 5 偽の出口(近づいたら確認ダイアログ。本物と同じ文面が罠)
   for (const f of fakeExits) {
+    // 2026/12/09 追加: ダイアログが開いていないのに promptOpen が残っていたら古い待ち状態として戻す
+    if (f.promptOpen && !(window as any).confirmDialogOpen) f.promptOpen = false;
     if (f.used || f.promptOpen) continue;
     const dist = Math.hypot(player.position.x - f.x, player.position.z - f.z);
     if (dist < FAKE_EXIT_TRIGGER_DIST && !f.promptAnswered) {
@@ -4648,18 +4650,23 @@ function spawnMimic(x: number, z: number): void {
   if (typeof window.enhanceCharacterModel === 'function') window.enhanceCharacterModel(mesh, { outlineColor: 0x2d2030, accentColor: mimicAccent, accentIntensity: 0.55 });
   // 2026/12/03 追加(dg): フィールドでも戦闘と同じ手足の方針を適用する。
   applyFieldLimbPolicy(mesh, 'ミミック');
-  mesh.scale.set(1.25, 1.25, 1.25);
+  // 2026/12/09 変更: 守りボスなのでボス級の大きさへ正規化する(従来は1.25倍指定)。
+  const mimicNormalized = normalizeFieldBossMesh(mesh,
+    typeof window.FIELD_GUARD_TARGET_HEIGHT === 'number' ? window.FIELD_GUARD_TARGET_HEIGHT : 3.1,
+    typeof window.FIELD_GUARD_MAX_SPAN === 'number' ? window.FIELD_GUARD_MAX_SPAN : 3.5);
   mesh.position.set(x, 0, z);
   if (window.scene) window.scene.add(mesh);
   const marker = buildEnemyAlertMarker(true);
   marker.visible = true;
   mesh.add(marker);
+  placeFieldBossMarker(marker, mimicNormalized.topY, mimicNormalized.scale, 2.0);
   enemies.push({
     mesh, type: mimicType, hp: mimicType.baseHp, maxHp: mimicType.baseHp, alive: true,
     isGuardBoss: true, isMimic: true, wasChasing: false, visionRange: 8.5,
     visionAngle: Math.cos(Math.PI * 0.34), wanderTarget: new THREE.Vector3(x, 0, z),
     wanderTimer: 0, isDiscountSticker: false, chaseSpeedMult: 0.85,
-    displayLevel: rollDisplayLevelForStage(currentStageNo, false)
+    displayLevel: rollDisplayLevelForStage(currentStageNo, false),
+    labelHeight: mimicNormalized.height + 0.5
   });
 }
 
@@ -4688,18 +4695,23 @@ function spawnChocoBar(x: number, z: number): void {
   if (typeof window.enhanceCharacterModel === 'function') window.enhanceCharacterModel(mesh, { outlineColor: 0x2d2030, accentColor: chocoAccent, accentIntensity: 0.55 });
   // 2026/12/03 追加(dg): フィールドでも戦闘と同じ手足の方針を適用する(板チョコは手足なし)。
   applyFieldLimbPolicy(mesh, '板チョコ');
-  mesh.scale.set(1.25, 1.25, 1.25);
+  // 2026/12/09 変更: 守りボスなのでボス級の大きさへ正規化する(従来は1.25倍指定)。
+  const chocoNormalized = normalizeFieldBossMesh(mesh,
+    typeof window.FIELD_GUARD_TARGET_HEIGHT === 'number' ? window.FIELD_GUARD_TARGET_HEIGHT : 3.1,
+    typeof window.FIELD_GUARD_MAX_SPAN === 'number' ? window.FIELD_GUARD_MAX_SPAN : 3.5);
   mesh.position.set(x, 0, z);
   if (window.scene) window.scene.add(mesh);
   const marker = buildEnemyAlertMarker(true);
   marker.visible = true;
   mesh.add(marker);
+  placeFieldBossMarker(marker, chocoNormalized.topY, chocoNormalized.scale, 2.0);
   enemies.push({
     mesh, type: chocoType, hp: chocoType.baseHp, maxHp: chocoType.baseHp, alive: true,
     isGuardBoss: true, isChocoBar: true, wasChasing: false, visionRange: 8.5,
     visionAngle: Math.cos(Math.PI * 0.34), wanderTarget: new THREE.Vector3(x, 0, z),
     wanderTimer: 0, isDiscountSticker: false, chaseSpeedMult: 0.85,
-    displayLevel: rollDisplayLevelForStage(currentStageNo, false)
+    displayLevel: rollDisplayLevelForStage(currentStageNo, false),
+    labelHeight: chocoNormalized.height + 0.5
   });
 }
 
@@ -5118,7 +5130,69 @@ function setupStageVillage(stageNo: number, opts: StageVillageOptions): void {
       desc:  'この先が本来の探索エリアです',
       nextAction: opts.enterDungeon,
     });
+
+    // 2026/12/09 追加: 飾りが入口・宝箱・村人・ゲートへの道を塞いでいないか最終確認する
+    if (useTown) ensureVillageDecorReachability(half);
   });
+}
+
+/** 村の飾り(当たり判定つき)の一覧。到達確認で塞いでいたら取り除くために保持する */
+let villageVariationDecors: { group: any; obstacle: { x: number; z: number; r: number } }[] = [];
+
+/**
+ * 2026/12/09 追加(実機報告: おばばの家を出た直後に詰まる/宝箱に届かない):
+ * 村の飾りが入口や宝箱への道を塞いでいないかを、実際の当たり判定で経路探索して確認する。
+ * 塞いでいる飾りがあれば後ろから取り除く(飾りは見た目だけなので、無くなっても進行に影響しない)。
+ * 判定は test_village_reach.js と同じ条件(障害物0.5/壁0.4、格子0.3)。
+ */
+function ensureVillageDecorReachability(half: number): void {
+  if (!window.scene || villageVariationDecors.length === 0) return;
+  if (typeof checkCollision !== 'function' || typeof collidesWithWalls !== 'function') return;
+  const blocked = (x: number, z: number): boolean => collidesWithWalls(x, z, 0.4) || checkCollision(x, z, 0.5);
+  const step = 0.3, lim = half + 0.2, N = Math.round(lim * 2 / step) + 1;
+  const idx = (x: number, z: number): [number, number] => [Math.round((x + lim) / step), Math.round((z + lim) / step)];
+  const computeSeen = (): Uint8Array => {
+    const seen = new Uint8Array(N * N);
+    const [i0, j0] = idx(0, half - 2);
+    if (i0 < 0 || j0 < 0 || i0 >= N || j0 >= N) return seen;
+    seen[i0 * N + j0] = 1;
+    const q: [number, number][] = [[i0, j0]];
+    while (q.length) {
+      const [i, j] = q.pop()!;
+      for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+        const a = i + di, b = j + dj;
+        if (a < 0 || b < 0 || a >= N || b >= N || seen[a * N + b]) continue;
+        if (blocked(a * step - lim, b * step - lim)) continue;
+        seen[a * N + b] = 1; q.push([a, b]);
+      }
+    }
+    return seen;
+  };
+  const reach = (seen: Uint8Array, x: number, z: number, r: number): boolean => {
+    for (let a = 0; a < N; a++) for (let b = 0; b < N; b++) {
+      if (seen[a * N + b] && Math.hypot(a * step - lim - x, b * step - lim - z) <= r) return true;
+    }
+    return false;
+  };
+  const allReachable = (seen: Uint8Array): boolean => {
+    const targets: any[] = (typeof vtTargets !== 'undefined' && Array.isArray(vtTargets)) ? vtTargets : [];
+    for (const t of targets) if (t.x < 30 && !reach(seen, t.x, t.z, t.r - 0.1)) return false;
+    const chestList: any[] = (typeof chests !== 'undefined' && Array.isArray(chests)) ? chests : [];
+    for (const c of chestList) if (c.mesh && c.mesh.position.x < 30 && !reach(seen, c.mesh.position.x, c.mesh.position.z, 1.3)) return false;
+    const npcs: any[] = (typeof villagerNPCs !== 'undefined' && Array.isArray(villagerNPCs)) ? villagerNPCs : [];
+    for (const v of npcs) if (v.mesh && v.mesh.position.x < 30 && !reach(seen, v.mesh.position.x, v.mesh.position.z, 1.6)) return false;
+    if (typeof bossGate !== 'undefined' && bossGate && bossGate.x !== null && bossGate.z !== null
+      && !reach(seen, bossGate.x, bossGate.z, 1.9)) return false;
+    return true;
+  };
+  while (villageVariationDecors.length > 0 && !allReachable(computeSeen())) {
+    const d = villageVariationDecors.pop()!;
+    window.scene.remove(d.group);
+    const gi = stageDecorations.indexOf(d.group);
+    if (gi >= 0) stageDecorations.splice(gi, 1);
+    const oi = obstacles.indexOf(d.obstacle as any);
+    if (oi >= 0) obstacles.splice(oi, 1);
+  }
 }
 
 /** 村の導線・施設は固定したまま、周囲の飾りだけをステージ固有シードで変える。 */
@@ -5150,30 +5224,37 @@ function decorateVillageVariation(stageNo: number, half: number): void {
     && typeof (window as any).isVillageTownStage === 'function' && (window as any).isVillageTownStage(stageNo))
     ? (window as any).villageLayoutFor(stageNo) : null;
   const vtShapeStr: string = (typeof (window as any).villageShapeFor === 'function') ? (window as any).villageShapeFor(stageNo) : 'square';
-  const decorBlocked = (x: number, z: number): boolean => {
-    if (Math.abs(x) < 2.2 && z > -half - 0.5 && z < -half + 3.4) return true;   // 北のゲートの前
-    if (Math.hypot(x, z - (half - 2)) < 2.2) return true;                       // プレイヤーの開始位置のまわり
-    for (const p of placedDecors) if (Math.hypot(x - p.x, z - p.z) < 1.6) return true; // すでに置いた飾りのそば
+  // 2026/12/09 修正(実機報告: おばばの家を出た直後に詰まる): 飾りの当たり判定半径と
+  // プレイヤー半径(0.5)を余白に含める。従来は飾りの中心だけ見ていたため、屋台(r0.85)が
+  // 入口の脇1.92に置かれて入口前のポケットを塞いだり、隠し宝箱の脇2.24で宝箱への道を
+  // 塞いだりした。最終保証は setupStageVillage 末尾の到達確認(ensureVillageDecorReachability)。
+  const decorBlocked = (x: number, z: number, decorR: number): boolean => {
+    if (Math.abs(x) < 2.2 + decorR && z > -half - 0.5 && z < -half + 3.4 + decorR) return true; // 北のゲートの前
+    if (Math.hypot(x, z - (half - 2)) < 2.2 + decorR) return true;               // プレイヤーの開始位置のまわり
+    for (const p of placedDecors) if (Math.hypot(x - p.x, z - p.z) < 1.6 + decorR) return true; // すでに置いた飾りのそば
     if (!vtLayout) return false;
     for (const b of vtLayout.buildings) {
-      if (Math.abs(x - b.x) < b.w / 2 + 1.15 && Math.abs(z - b.z) < b.d / 2 + 1.15) return true; // 建物(少し余裕を持たせる)
+      if (Math.abs(x - b.x) < b.w / 2 + 1.15 + decorR && Math.abs(z - b.z) < b.d / 2 + 1.15 + decorR) return true; // 建物(少し余裕を持たせる)
       const fz = b.z + b.d / 2;                                                  // 建物の入口前(入口〜出た先の位置)
-      if (Math.abs(x - b.x) < 1.9 && z > fz - 0.3 && z < fz + 3.2) return true;
+      if (Math.abs(x - b.x) < 1.9 + decorR + 0.5 && z > fz - 0.3 - decorR && z < fz + 3.2 + decorR) return true;
     }
     const pts: [number, number][] = [vtLayout.barrel, vtLayout.hiddenChest, vtLayout.board, vtLayout.child];
-    for (const p of pts) if (Math.hypot(x - p[0], z - p[1]) < 1.7) return true;  // たる・隠し宝箱・かんばん・子ども
+    // たる・隠し宝箱・かんばん・子ども: 宝箱の到達半径1.3+プレイヤー0.5+余白0.3 を確保する
+    for (const p of pts) if (Math.hypot(x - p[0], z - p[1]) < decorR + 2.1) return true;
     if (vtShapeStr === 'L' && Math.hypot(x - 11.0, z + 3.0) < 3.4) return true;  // L字の村の港の水たまり
     return false;
   };
   const placedDecors: { x: number; z: number }[] = [];
+  villageVariationDecors = [];
   for (let i = 0; i < count; i++) {
+    const decorR = (i + stageNo) % 3 === 0 ? 0.85 : (i + stageNo) % 3 === 1 ? 0.5 : 0.45;
     const angle = ((i + 0.5) / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.32;
     const radius = Math.max(5.2, half - 1.5 - Math.random() * 1.4);
     let placed: { x: number; z: number; a: number } | null = null;
     for (const off of [0, 0.9, -0.9, 1.8, -1.8, 2.7, -2.7]) {
       const a = angle + off;
       const px = Math.cos(a) * radius, pz = Math.sin(a) * radius;
-      if (!decorBlocked(px, pz)) { placed = { x: px, z: pz, a }; break; }
+      if (!decorBlocked(px, pz, decorR)) { placed = { x: px, z: pz, a }; break; }
     }
     if (!placed) continue; // どこにも置けないときは、その飾りは置かない
     const x = placed.x, z = placed.z, ang = placed.a;
@@ -5186,7 +5267,7 @@ function decorateVillageVariation(stageNo: number, half: number): void {
       const roof = new THREE.Mesh(new THREE.ConeGeometry(0.95, 0.35, 4), makeMat(colors.accent));
       roof.rotation.y = Math.PI / 4; roof.position.y = 0.95; group.add(roof);
       addGroup(group, x, z, ang + Math.PI / 2);
-      obstacles.push({ x, z, r: 0.85 }); // 屋台は通り抜けられないようにする
+      const ob85 = { x, z, r: 0.85 }; obstacles.push(ob85); villageVariationDecors.push({ group, obstacle: ob85 }); // 屋台は通り抜けられないようにする
     } else if ((i + stageNo) % 3 === 1) {
       // 村の目印になる木箱/植木。小さくして歩行ルートから外す。
       const box = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.58, 0.58), makeMat(colors.main));
@@ -5194,7 +5275,7 @@ function decorateVillageVariation(stageNo: number, half: number): void {
       const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.45, 8, 6), makeMat(colors.accent, colors.accent));
       leaf.position.y = 0.88; group.add(leaf);
       addGroup(group, x, z, ang);
-      obstacles.push({ x, z, r: 0.5 }); // 木箱/植木は通り抜けられないようにする
+      const ob50 = { x, z, r: 0.5 }; obstacles.push(ob50); villageVariationDecors.push({ group, obstacle: ob50 }); // 木箱/植木は通り抜けられないようにする
     } else {
       // 小さな食材バスケット。村に「何かを探しに来た」感じを足す。
       const basket = new THREE.Mesh(new THREE.TorusGeometry(0.35, 0.1, 8, 16), makeMat(colors.main));
@@ -5204,7 +5285,7 @@ function decorateVillageVariation(stageNo: number, half: number): void {
         food.position.set(px, 0.4, 0); group.add(food);
       });
       addGroup(group, x, z, ang);
-      obstacles.push({ x, z, r: 0.45 }); // かごは通り抜けられないようにする
+      const ob45 = { x, z, r: 0.45 }; obstacles.push(ob45); villageVariationDecors.push({ group, obstacle: ob45 }); // かごは通り抜けられないようにする
     }
   }
 }
@@ -5751,7 +5832,10 @@ function updateHealSpotTrigger(): void {
   const resetDist = typeof window.HEAL_SPOT_RESET_DIST === 'number' ? window.HEAL_SPOT_RESET_DIST : 2.5;
 
   for (const spot of healSpots) {
-    if (spot.promptOpen || !spot.mesh) continue;
+    // 2026/12/09 追加: このループはダイアログ表示中は先に return しているため、
+    // promptOpen が残っていれば古い待ち状態(戦闘割り込み等)として戻す
+    if (spot.promptOpen) spot.promptOpen = false;
+    if (!spot.mesh) continue;
     const dist = Math.hypot(
       player.position.x - spot.mesh.position.x,
       player.position.z - spot.mesh.position.z
@@ -5815,7 +5899,9 @@ function updateMysteryElderTrigger(): void {
   if (!player) return;
 
   for (const elder of mysteryElders) {
-    if (elder.completed || elder.promptOpen || !elder.mesh) continue;
+    // 2026/12/09 追加: ダイアログ表示中は先に return しているため、残った promptOpen は古い待ち状態として戻す
+    if (elder.promptOpen) elder.promptOpen = false;
+    if (elder.completed || !elder.mesh) continue;
     const dist = Math.hypot(player.position.x - elder.mesh.position.x, player.position.z - elder.mesh.position.z);
     if (dist < 1.9 && !elder.promptAnswered) {
       // 2026/12/03 修正(バグ修正の弾・M3): 開けたときだけ promptOpen を立てる。
@@ -8087,6 +8173,41 @@ function buildEnemyAlertMarker(isBoss: boolean = false, glyph: string = '!', col
   return marker;
 }
 
+/**
+ * 2026/12/09 追加: フィールドのボス級モデルを目標身長へ正規化する。
+ * モデル実寸(Box3)から倍率を決め、横幅は maxSpan で止める。
+ * userData.baseScale にも同じ倍率を入れるのが要点: 毎フレームの
+ * updateCharacterPresentation(models-common.ts)は baseScale を基準に
+ * スケールを戻すため、入れないと付けた倍率が次のフレームで消える
+ * (従来は巨大ボスのおにぎりロードだけが入れていて、通常ボスの
+ * 正規化は実効していなかった)。
+ * 戻り値: scale(付けた倍率)・height(正規化後の実効身長)・topY(素モデルの頭のy)。
+ */
+function normalizeFieldBossMesh(mesh: any, targetHeight: number, maxSpan: number): { scale: number; height: number; topY: number } {
+  const bounds = new THREE.Box3().setFromObject(mesh);
+  const rawHeight = bounds.max.y - bounds.min.y;
+  const rawSpan = Math.max(bounds.max.x - bounds.min.x, bounds.max.z - bounds.min.z);
+  const scale = Number.isFinite(rawHeight) && rawHeight > 0.1
+    ? Math.min(targetHeight / rawHeight, rawSpan > 0.1 ? maxSpan / rawSpan : 999)
+    : 2.0;
+  mesh.scale.setScalar(scale);
+  mesh.userData.baseScale = scale;
+  return { scale, height: rawHeight * scale, topY: bounds.max.y };
+}
+
+/**
+ * 2026/12/09 追加: 「！」マーカーをボスの頭の上に置き直す。
+ * マーカーは拡大したメッシュの子なので、ローカル座標のままでは
+ * 頭から離れすぎたり大きくなりすぎたりする。頭(topY)の少し上
+ * (ワールドで0.55)に置き、見た目の大きさは worldSize にそろえる。
+ */
+function placeFieldBossMarker(marker: any, topY: number, scale: number, worldSize: number): void {
+  if (!marker || !(scale > 0)) return;
+  marker.position.y = topY + 0.55 / scale;
+  const local = worldSize / scale;
+  marker.scale.set(local, local, 1);
+}
+
 function applyColorVariantToMesh(mesh: any, colorHex: number = 0xffcf4d, emissiveHex: number = 0xff8a3d, intensity: number = 0.28): void {
   const tint = new THREE.Color(colorHex);
   const emissive = new THREE.Color(emissiveHex);
@@ -8228,11 +8349,22 @@ function spawnEnemy(x: number, z: number, allowedIndices: number[] = [0, 1, 2, 3
     : { outlineColor: 0x2d2030 });
   // 2026/12/03 追加(dg): フィールドでも戦闘と同じ手足の方針を適用する。
   applyFieldLimbPolicy(mesh, type.name);
-  mesh.scale.set(1.3, 1.3, 1.3);
+  const standGuard = !!opts.standGuard;
+  // 2026/12/09 変更: 守りボス(衛兵隊長など)はボス級の大きさへ正規化する。
+  // 通常の敵は今まで通り 1.3 のまま(大きさは変えない)。
+  let guardLabelHeight: number | undefined;
+  let guardMarkerPlace: { topY: number; scale: number } | null = null;
+  if (standGuard) {
+    const guardTargetHeight = typeof window.FIELD_GUARD_TARGET_HEIGHT === 'number' ? window.FIELD_GUARD_TARGET_HEIGHT : 3.1;
+    const guardMaxSpan = typeof window.FIELD_GUARD_MAX_SPAN === 'number' ? window.FIELD_GUARD_MAX_SPAN : 3.5;
+    const normalized = normalizeFieldBossMesh(mesh, guardTargetHeight, guardMaxSpan);
+    guardLabelHeight = normalized.height + 0.5;
+    guardMarkerPlace = { topY: normalized.topY, scale: normalized.scale };
+  } else {
+    mesh.scale.set(1.3, 1.3, 1.3);
+  }
   mesh.position.set(x, 0, z);
   if (window.scene) window.scene.add(mesh);
-
-  const standGuard = !!opts.standGuard;
 
   const marker = buildEnemyAlertMarker(standGuard);
   mesh.add(marker);
@@ -8240,6 +8372,7 @@ function spawnEnemy(x: number, z: number, allowedIndices: number[] = [0, 1, 2, 3
   if (standGuard) {
     marker.visible = true;
     marker.material.color.setHex(0xff2020);
+    if (guardMarkerPlace) placeFieldBossMarker(marker, guardMarkerPlace.topY, guardMarkerPlace.scale, 2.0);
   }
 
   // 2026/12/03 変更(値引きシール見直し): 半額シールも追加。半額は2%で3割引きは8%(変わらず)。
@@ -8291,6 +8424,8 @@ function spawnEnemy(x: number, z: number, allowedIndices: number[] = [0, 1, 2, 3
     chargeStartedAt: 0,
     chaseSpeedMult,
     displayLevel: rollDisplayLevelForStage(currentStageNo, standGuard),
+    // 2026/12/09 追加: Lv表示を頭の上に出すための高さ(守りボスだけ。main.ts が読む)
+    labelHeight: guardLabelHeight,
   };
   enemies.push(spawnedEnemy);
   return spawnedEnemy;
@@ -8384,21 +8519,21 @@ function spawnBoss(x: number, z: number, enemyTypeIdx: number = 1, boost?: { hpM
   // 2026/12/03 追加(dg): フィールドでも戦闘と同じ手足の方針を適用する。
   applyFieldLimbPolicy(mesh, baseType.name);
   // モデルごとの元サイズをそろえ、探索中でも通常の敵よりひと目で大きく見せる。
-  const fieldBossBounds = new THREE.Box3().setFromObject(mesh);
-  const fieldBossHeight = fieldBossBounds.max.y - fieldBossBounds.min.y;
-  const fieldBossSpan = Math.max(
-    fieldBossBounds.max.x - fieldBossBounds.min.x,
-    fieldBossBounds.max.z - fieldBossBounds.min.z
-  );
+  // 2026/12/09 変更(ユーザー要望): 目標身長 2.4 → 3.6(FIELD_BOSS_TARGET_HEIGHT)、
+  // 横幅上限 2.6 → 3.9(FIELD_BOSS_MAX_SPAN)。あわせて、従来は巨大ボスだけに
+  // 入れていた userData.baseScale を全ボスに入れるようにした。入れないと
+  // 毎フレームの updateCharacterPresentation が enhance 時点の倍率(1)へ
+  // 戻してしまい、正規化が実効していなかった(normalizeFieldBossMesh 参照)。
   const fieldBossTargetHeight = typeof window.FIELD_BOSS_TARGET_HEIGHT === 'number'
     ? window.FIELD_BOSS_TARGET_HEIGHT
-    : 2.4;
-  const fieldBossMaxSpan = 2.6;
+    : 3.6;
+  const fieldBossMaxSpan = typeof window.FIELD_BOSS_MAX_SPAN === 'number'
+    ? window.FIELD_BOSS_MAX_SPAN
+    : 3.9;
   // 2026/12/03 追加: ステージ11のおにぎりロードだけは、戦闘側の巨大化(battle-scene.ts の
   // ONIGIRI_LORD_GIANT_HEIGHT / ONIGIRI_LORD_GIANT_SPAN)とそろえて、フィールドでも
-  // 巨大なまま立たせる。通常の決まり(目標2.4・幅の上限2.6)だと、金の槌の横幅に
-  // 引っかかって小さく潰れてしまい、戦闘で巨大化した姿との落差が大きかったため。
-  // 判定は戦闘側と同じ「名前がおにぎりロード」。他のボスは今まで通り。
+  // 巨大なまま立たせる。通常の決まりだと、金の槌の横幅に引っかかって小さく潰れてしまい、
+  // 戦闘で巨大化した姿との落差が大きかったため。判定は戦闘側と同じ「名前がおにぎりロード」。
   const isFieldGiantBoss = !!baseType && baseType.name === 'おにぎりロード';
   const fieldGiantTargetHeight = typeof window.ONIGIRI_LORD_GIANT_HEIGHT === 'number'
     ? window.ONIGIRI_LORD_GIANT_HEIGHT
@@ -8408,23 +8543,14 @@ function spawnBoss(x: number, z: number, enemyTypeIdx: number = 1, boost?: { hpM
     : 7.6;
   const effectiveFieldTargetHeight = isFieldGiantBoss ? fieldGiantTargetHeight : fieldBossTargetHeight;
   const effectiveFieldMaxSpan = isFieldGiantBoss ? fieldGiantMaxSpan : fieldBossMaxSpan;
-  const fieldBossScale = Number.isFinite(fieldBossHeight) && fieldBossHeight > 0.1
-    ? Math.min(effectiveFieldTargetHeight / fieldBossHeight, fieldBossSpan > 0.1 ? effectiveFieldMaxSpan / fieldBossSpan : 999)
-    : 2.0;
-  mesh.scale.setScalar(fieldBossScale);
-  // 2026/12/03 追加: フィールドでは毎フレームの updateCharacterPresentation(models-common.ts)が
-  // userData.baseScale を基準倍率としてスケールを戻す。巨大ボスだけは基準倍率も合わせておかないと、
-  // 付けたスケールが次のフレームで消えてしまう(主人公が main.ts で userData.baseScale を
-  // 明示しているのと同じ仕組み)。他のボスには付けない(今の見た目を変えないため)。
-  if (isFieldGiantBoss) {
-    mesh.userData.baseScale = fieldBossScale;
-  }
+  const fieldBossNormalized = normalizeFieldBossMesh(mesh, effectiveFieldTargetHeight, effectiveFieldMaxSpan);
   mesh.position.set(x, 0, z);
   if (window.scene) window.scene.add(mesh);
 
   const marker = buildEnemyAlertMarker(true);
   marker.visible = true;
   mesh.add(marker);
+  placeFieldBossMarker(marker, fieldBossNormalized.topY, fieldBossNormalized.scale, 2.3);
 
   enemies.push({
     mesh, type: bossType,
@@ -8437,6 +8563,8 @@ function spawnBoss(x: number, z: number, enemyTypeIdx: number = 1, boost?: { hpM
     wanderTarget: new THREE.Vector3(x, 0, z),
     wanderTimer: 0,
     displayLevel: rollDisplayLevelForStage(currentStageNo, true),
+    // 2026/12/09 追加: Lv表示を頭の上に出すための高さ(main.ts が読む)
+    labelHeight: fieldBossNormalized.height + 0.5,
   });
 }
 

@@ -70,20 +70,21 @@ window.cancelAnimationFrame = (id) => clearTimeout(id);
 window.navigator.vibrate = () => true;
 // ---- APIモック(アリーナ登録などの通信用) ----
 const calls = [];
+let mockOpponentName = 'ライバル';
 window.fetch = async (url, init = {}) => {
   const method = init.method || 'GET';
   calls.push(`${method} ${url}`);
   const ok = (obj) => ({ ok: true, status: 200, json: async () => obj, text: async () => JSON.stringify(obj) });
   if (url.includes('/api/v1/arena/me')) return ok({ wins: 3, losses: 1, rating: 1010, hasParty: false });
   if (url.includes('/api/v1/arena/party')) return ok({});
-  if (url.includes('/api/v1/arena/opponent')) return ok({ matchId: 'm-1', opponentName: 'ライバル', partyJson: JSON.stringify([
+  if (url.includes('/api/v1/arena/opponent')) return ok({ matchId: 'm-1', opponentName: mockOpponentName, partyJson: JSON.stringify([
     { typeName: 'チョコドロップ', name: 'チョコ', element: 'dark', level: 20, maxHp: 300, hp: 300, atk: 40, maxMp: 40, mp: 40, spd: 5 },
     { typeName: 'チョコドロップ', name: 'チョコ2', element: 'dark', level: 22, maxHp: 320, hp: 320, atk: 42, maxMp: 40, mp: 40, spd: 6 },
   ]) });
   if (url.includes('/api/v1/arena/results')) return ok({ wins: 4, losses: 1, coins: 120 });
   if (url.includes('/api/v1/arena/history')) return ok({ history: [
     { defender: true, opponentName: 'ライバル', won: true, reportedAt: '2026-12-09T00:00:00Z' },
-    { defender: false, opponentName: 'あいて', won: false, reportedAt: '2026-12-08T00:00:00Z' },
+    { defender: false, opponentName: '', won: false, reportedAt: '2026-12-08T00:00:00Z' },
   ] });
   if (url.includes('/api/v1/arena/ranking')) return ok({ ranking: [
     { playerId: 'other-1', displayName: 'ライバル', wins: 9, losses: 1 },
@@ -426,6 +427,8 @@ const ev = (code) => window.eval(code);
   await waitFor('対戦履歴', () => document.body.textContent.includes('あなたの編成が戦いました'));
   check('履歴: 自分の編成が戦った分が見える',
     document.body.textContent.includes('あなたの編成が戦いました') && document.body.textContent.includes('ライバル'));
+  check('履歴: 名前が空の相手は「なまえのないプレイヤー」と出る',
+    document.body.textContent.includes('なまえのないプレイヤー'));
   check('履歴: 自分が挑戦した分も見える',
     document.body.textContent.includes('あなたが挑戦しました'));
 
@@ -465,6 +468,27 @@ const ev = (code) => window.eval(code);
   check('VS: 両編成の強さ(Lv合計)が出る',
     document.body.textContent.includes('Lv合計 42') && document.body.textContent.includes('Lv合計'));
   check('VS: 先攻が分かる', document.body.textContent.includes('先攻：あなた'));
+  check('VS: 相手名があるときは名前の編成と出る', document.body.textContent.includes('ライバルの編成'));
+  const oppStats = [...document.querySelectorAll('.arena-vs-opponent .arena-fighter-stats')].map(el => el.textContent);
+  check('VS: 相手カードのHPが現在/最大の形で出る',
+    oppStats.length === 2 && oppStats.every(t => /HP \d+\/\d+/.test(t)) && oppStats.some(t => t.includes('HP 300/300')),
+    oppStats.join(' | '));
+  const myStats = [...document.querySelectorAll('.arena-vs-mine .arena-fighter-stats')].map(el => el.textContent);
+  check('VS: 自分カードのHPも現在/最大の形でそろう',
+    myStats.length > 0 && myStats.every(t => /HP \d+\/\d+/.test(t)),
+    myStats.join(' | '));
+
+  // 表示名が空の相手: 「あいての編成」ではなく名前が無いことが分かる表示になる
+  const backBtn = [...document.querySelectorAll('#arena-modal button')].find(b => b.textContent === 'やめる');
+  backBtn.click();
+  await waitFor('VSからホームへ', () => document.body.textContent.includes('登録編成'));
+  mockOpponentName = '';
+  const findBtn4 = [...document.querySelectorAll('#arena-modal button')].find(b => b.textContent === '対戦相手を探す');
+  findBtn4.click();
+  await waitFor('名前なしVS画面', () => document.body.textContent.includes('なまえのないプレイヤーの編成'));
+  check('VS: 名前が空の相手は「なまえのないプレイヤーの編成」と出る',
+    document.body.textContent.includes('なまえのないプレイヤーの編成')
+    && !document.body.textContent.includes('あいての編成'));
   ev('window.__realStartBattle = window.startBattle; window.startBattle = (seed) => { window.__arenaSeed = seed; };');
   const fightBtn = [...document.querySelectorAll('#arena-modal button')].find(b => b.textContent === '戦う');
   fightBtn.click();
@@ -473,7 +497,7 @@ const ev = (code) => window.eval(code);
     return el && el.style.display !== 'none' && el.textContent.includes('VS');
   });
   check('登場演出: 両編成と先攻が出る',
-    document.getElementById('arena-entrance').textContent.includes('ライバルの編成')
+    document.getElementById('arena-entrance').textContent.includes('なまえのないプレイヤーの編成')
     && document.getElementById('arena-entrance').textContent.includes('先攻：あなた'));
   ev('window.startBattle = window.__realStartBattle;');
 
@@ -487,6 +511,8 @@ const ev = (code) => window.eval(code);
   check('結果: 順位の変化が表示される',
     document.querySelector('.arena-result-rank').textContent.includes('5位 → 2位'),
     document.querySelector('.arena-result-rank').textContent);
+  check('結果: 名前が空の相手は「なまえのないプレイヤーの編成との対戦」と出る',
+    document.body.textContent.includes('なまえのないプレイヤーの編成との対戦'));
 
   const codeInput = document.getElementById('pvp-room-code');
   check('PvP: 入力欄の上限は6文字', codeInput.maxLength === 6);

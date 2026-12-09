@@ -128,7 +128,7 @@ const LATE_STAGE_THEMES: Record<number, LateStageTheme> = {
     secretMessage: '船底に かくれていた 箱を みつけた！',
     roomCount: 1,
   },
-  // 2026/12/08 追加: イベント「魚のうらみ」(105)。タケオに魚を10ぴきあげると解放
+  // 2026/12/08 追加: イベント「魚のうらみ」(105)。タケオに魚を50ぴきあげると解放 (2026/12/09 に10ぴきから変更)
   105: {
     no: 105, villageSeed: 0, floorSeed: 1050200, bossSeed: 1050300,
     bossName: 'うに大王',

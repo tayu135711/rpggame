@@ -208,8 +208,8 @@ check('イベント説明の会話が残っていない',
 check('タケオの用件は「さかなを あげる」と「やめる」だけ',
   /function talkToTakeoErrand[\s\S]*?label: 'さかなを あげる'[\s\S]*?label: 'やめる'/.test(eventSrc)
   && !eventSrc.includes("label: '実りを交換する'"));
-check('魚10ぴきでイベント105が解放される仕組みは残っている',
-  eventSrc.includes('FISH_GRUDGE_UNLOCK_FISH = 10') && eventSrc.includes('function giveFishToTakeo'));
+check('魚50ぴきでイベント105が解放される仕組みは残っている',
+  eventSrc.includes('FISH_GRUDGE_UNLOCK_FISH = 50') && eventSrc.includes('function giveFishToTakeo'));
 check('初回会話の採集依頼解放は残っている',
   /function talkToTakeoErrand[\s\S]*?islandForageQuestAccepted = true/.test(eventSrc));
 {
@@ -290,7 +290,7 @@ check('海賊: タケオの用件はさかなをあげるだけ (2026/12/09)', /
 check('タケオの用件に「さかなを あげる」があり説明文はない',
   eventSrc.includes("label: 'さかなを あげる'")
   && eventSrc.includes('function giveFishToTakeo')
-  && eventSrc.includes('FISH_GRUDGE_UNLOCK_FISH = 10')
+  && eventSrc.includes('FISH_GRUDGE_UNLOCK_FISH = 50')
   && !eventSrc.includes('集めた野いちご・木の実は、俺と交換できるぞ'));
 check('魚のうらみ(105)の登録と解放条件がある',
   (() => {

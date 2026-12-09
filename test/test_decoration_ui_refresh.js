@@ -106,6 +106,8 @@ console.log('\n[decoration-ui-refresh] 元に戻す');
     window: { moveIslandDecoration: (id, x, z) => { moves.push([id, x, z]); return true; } },
     clearDecorationSelection: () => {},
     rebuildIslandDecorationsFromState: () => {},
+    // 2026/12/09 追加(家具の効果): 元に戻すでも効果を合わせ直すようになった
+    reconcileDecorationBonuses: () => {},
     saveGame: () => true,
     showToast: () => {},
     updateDecorationEditorUI: () => {},

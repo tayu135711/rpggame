@@ -1093,6 +1093,10 @@
         <button class="btn" id="btn-open-box" style="font-size:var(--fs-xs); padding:4px 8px; box-shadow:1.5px 1.5px 0 var(--ink);" onclick="togglePartyBoxScreen()">📦 ボックスへ</button>
       </div>
     </div>
+    <div id="party-screen-tabs" class="party-screen-tabs" role="tablist" aria-label="パーティ画面の切り替え">
+      <button class="party-screen-tab active" id="party-tab-party" type="button" role="tab" aria-selected="true" onclick="switchPartyScreenTab('party')">パーティ</button>
+      <button class="party-screen-tab" id="party-tab-equip" type="button" role="tab" aria-selected="false" onclick="switchPartyScreenTab('equip')">そうび</button>
+    </div>
     <div id="nutrition-status-panel" class="nutrition-status-panel nutrition-state-low" aria-live="polite"></div>
     <div id="party-roster"></div>
     <button class="btn" id="btn-party-close">とじる</button>

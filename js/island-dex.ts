@@ -1199,7 +1199,7 @@ function renderDenpaRosterView(): void {
           <div class="party-portrait-cards-wrapper">
             ${partyCardsHtml}
           </div>
-          <div class="party-cards-hint">カードを選ぶと、下にステータスと操作が表示されます</div>
+          <div class="party-cards-hint">カードを選ぶと、下にステータスと操作が表示されます。そうびは上の「そうび」タブから付け替えできます</div>
         ` : `
           ${denpaRosterTab === 'box' ? '' : renderDenpaPartyTray()}
 
@@ -1269,6 +1269,7 @@ window.switchDenpaTab = function(tab: 'all' | 'party' | 'box') {
   if (tab === 'box') { renderBoxRoster(); return; }
   if (tab === 'party') { renderPartyRoster({ locked: explorationPartyLocked }); return; }
   denpaRosterTab = 'all';
+  updatePartyScreenTabs(null);
   denpaRosterPage = 0;
   const titleEl = document.getElementById('party-modal-title');
   if (titleEl) titleEl.textContent = 'なかま一覧';
@@ -1278,6 +1279,44 @@ window.switchDenpaTab = function(tab: 'all' | 'party' | 'box') {
 };
 
 /* 2026/12/10 削除(ユーザーの実機指摘): 栄養カルテまわりの仲間同士の掛け合い表示は廃止。栄養カルテと「栄養メモを読む」は従来どおり。 */
+
+/* ---------------------------------------------------------
+   パーティ画面の「パーティ／そうび」タブ (2026/12/10 追加・ユーザーの実機指摘)
+   初見でも装備の付け替え場所が分かるよう、画面上部にタブを置く。
+   そうびタブは既存の装備マネージャー(openEquipManager)を開くだけで、
+   装備ロジック(equipItem/unequipItem)とカード選択からの操作は従来どおり。
+--------------------------------------------------------- */
+function updatePartyScreenTabs(active: 'party' | 'equip' | null): void {
+  const bar = document.getElementById('party-screen-tabs');
+  if (!bar) return;
+  bar.style.display = active === null ? 'none' : '';
+  const partyTab = document.getElementById('party-tab-party');
+  const equipTab = document.getElementById('party-tab-equip');
+  if (partyTab) {
+    partyTab.classList.toggle('active', active === 'party');
+    partyTab.setAttribute('aria-selected', active === 'party' ? 'true' : 'false');
+  }
+  if (equipTab) {
+    equipTab.classList.toggle('active', active === 'equip');
+    equipTab.setAttribute('aria-selected', active === 'equip' ? 'true' : 'false');
+  }
+}
+
+window.switchPartyScreenTab = function(tab: 'party' | 'equip'): void {
+  if (tab === 'party') {
+    renderPartyRoster({ locked: explorationPartyLocked });
+    return;
+  }
+  const fighters = getAllFighters();
+  const equippable = (f: Fighter) => typeof canUseEquipment === 'function' ? canUseEquipment(f) : !!f.isTrainer;
+  let idx = denpaSelectedFighter ? fighters.indexOf(denpaSelectedFighter) : -1;
+  if (idx < 0 || !equippable(fighters[idx]!)) idx = fighters.findIndex(equippable);
+  if (idx < 0) {
+    showToast('そうびできるのは 主人公と タケオだけだよ');
+    return;
+  }
+  openEquipManager(idx);
+};
 
 function renderPartyRoster(options: { locked?: boolean } = {}): void {
   if (typeof window.updateNutritionStatusUI === 'function') window.updateNutritionStatusUI();
@@ -1300,6 +1339,7 @@ function renderPartyRoster(options: { locked?: boolean } = {}): void {
   }
 
   denpaRosterTab = 'party';
+  updatePartyScreenTabs('party');
   renderDenpaRosterView();
 }
 window.renderPartyRoster = renderPartyRoster;
@@ -1317,6 +1357,7 @@ function renderBoxRoster() {
   const openBoxBtnEl = document.getElementById('btn-open-box');
   if (openBoxBtnEl) openBoxBtnEl.textContent = '← パーティへ戻る';
   denpaRosterTab = 'box';
+  updatePartyScreenTabs(null);
   partyDetailOpen = false;
   denpaRosterPage = 0;
   denpaSelectedFighter = box[0] || null;
@@ -1382,6 +1423,7 @@ function equipmentPreviewFighter(fighter: Fighter, part: EquipPartKey, item: Equ
    コンパクト装備変更マネージャー (スクロール不要)
 ========================================================= */
 window.openEquipManager = function(fighterIdx: number) {
+  updatePartyScreenTabs('equip');
   const autoEquipBtnEl = document.getElementById('btn-auto-equip')!;
   if (autoEquipBtnEl) autoEquipBtnEl.style.display = 'none';
   const partyBox = document.getElementById('party-box');
@@ -1508,6 +1550,8 @@ window.openEquipManager = function(fighterIdx: number) {
             <span>${EQUIP_PART_ICONS[equipmentSelectedPart]} ${EQUIP_PART_LABELS[equipmentSelectedPart]} のそうび${(window.EQUIP_PART_TRAIT_LABELS && window.EQUIP_PART_TRAIT_LABELS[equipmentSelectedPart]) ? ` <span class="equip-trait">${window.EQUIP_PART_TRAIT_LABELS[equipmentSelectedPart]}</span>` : ''}</span>
             <span style="font-size:var(--fs-xs); color:#666;">所持数: ${options.length}個</span>
           </div>
+
+          <div class="denpa-equip-current-line">いまのそうび: ${currentItem ? `${escapeHtml(currentItem.name)}（HP+${currentItem.hpBonus} 攻+${currentItem.atkBonus}${typeof getEquipEffectLabels === 'function' && getEquipEffectLabels(currentItem).length > 0 ? ` / ${escapeHtml(getEquipEffectLabels(currentItem).join(' / '))}` : ''}）` : 'なし'}</div>
 
           <div class="denpa-equip-item-list">
             ${itemsListHtml}

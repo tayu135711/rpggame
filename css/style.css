@@ -11503,6 +11503,39 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   font-weight: 900;
   color: var(--c-green-800);
 }
+/* 2026/12/10 追加(ユーザーの実機指摘): パーティ編成画面の「パーティ／そうび」タブ */
+.party-screen-tabs {
+  display: flex;
+  gap: 6px;
+  margin: 2px 0 8px;
+}
+.party-screen-tab {
+  flex: 1;
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 2px solid var(--c-green-500);
+  background: var(--white);
+  cursor: pointer;
+  font-size: var(--fs-sm);
+  font-weight: 800;
+  color: var(--c-green-800);
+  transition: all 0.12s ease;
+}
+.party-screen-tab.active {
+  background: var(--c-green-700);
+  color: var(--white);
+  border-color: var(--c-green-800);
+}
+.party-screen-tab:focus-visible {
+  outline: 3px solid var(--focus-ring, #f59e0b);
+  outline-offset: 2px;
+}
+.denpa-equip-current-line {
+  font-size: var(--fs-xs);
+  font-weight: 800;
+  color: #555;
+  margin: 2px 0 6px;
+}
 .denpa-equip-members {
   display: flex;
   gap: 6px;

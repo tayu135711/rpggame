@@ -2672,14 +2672,14 @@ const STORY: Record<string, any> = {
     { name: 'タケオ', voice: 'takeo_051', text: 'お前がここまで ずいぶん探検して回ったからな……その頑張りが、こんな新しい店まで 呼び込んだのかもな。' },
     { name: 'タケオ', voice: 'takeo_052', text: 'おっ、ここが新しくできた「食材合成屋」だ！ シャッフルさんってやつが 仕切ってるお店だぜ。' },
     { name: 'タケオ', voice: 'takeo_053', text: 'なかまを 2体えらんで かけあわせると、あたらしいなかまが 1体うまれるんだと。' },
-    { name: 'タケオ', voice: 'takeo_054', text: 'ただし、かけあわせた2体は そのまま いなくなっちまう。よく考えて選べよ！' },
+    { name: 'タケオ', voice: 'takeo_054', text: 'ただし、かけあわせた2体は そのまま いなくなっちまう。プレゼントで 育てた分も 引き継がれないから、よく考えて選べよ！' },
     { name: 'タケオ', voice: 'takeo_055', text: '運が良けりゃ レア度の高いやつも うまれてくるらしいぜ。一回 試してみるといい！' },
   ],
   fusionShopExplainSweetPotato: [
     { name: 'スイートポテト', text: 'あなたが ここまで がんばって探検したから、こんな店まで できたのかもね。' },
     { name: 'スイートポテト', text: '……ここが 新しくできた「食材合成屋」だよ。シャッフルさんが お店番をしてるみたい。' },
     { name: 'スイートポテト', text: 'なかまを 2体えらんで かけあわせると、あたらしいなかまが うまれるんだって。' },
-    { name: 'スイートポテト', text: 'かけあわせた 2体は いなくなっちゃうから……よく考えて えらんでね。' },
+    { name: 'スイートポテト', text: 'かけあわせた 2体は いなくなっちゃうから……よく考えて えらんでね。プレゼントで 育てた分も 引き継がれないんだって。' },
     { name: 'スイートポテト', text: 'たまに、すごく強い子が うまれることも あるんだって。ふふ、たのしみだね。' },
   ],
 
@@ -2931,7 +2931,7 @@ function getFusionShopMerchantIntroLines(): DialogueLine[] {
   const cost = (typeof window.FUSION_COST_COINS !== 'undefined') ? window.FUSION_COST_COINS : 80;
   return STORY.fusionShopMerchantIntro.map((line: any) => {
     if (line.text === '__FUSION_COST_LINE__') {
-      return { name: line.name, text: `コインを ${cost}枚もらうかわりに、かけあわせた2体は いなくなっちゃうから……そこだけ 注意してね！` };
+      return { name: line.name, text: `コインを ${cost}枚もらうかわりに、かけあわせた2体は いなくなっちゃうから……そこだけ 注意してね！ プレゼントで 育てた分も 引き継がれないからね！` };
     }
     return line;
   });

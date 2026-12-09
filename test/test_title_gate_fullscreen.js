@@ -280,7 +280,7 @@ const ev = (code) => window.eval(code);
   check('確認ダイアログが出る', confirmPanel.style.display === 'block');
   const confirmMsg = document.getElementById('generic-confirm-message').textContent;
   check('警告文に消える進行が明記される', confirmMsg.includes('ステージ5') && confirmMsg.includes('消えて'), confirmMsg);
-  check('クラウド上書きの注意も出る', confirmMsg.includes('クラウドの記録も'), confirmMsg);
+  check('クラウド上書きの注意も出る', confirmMsg.includes('サーバーの記録も'), confirmMsg);
   check('安全側の「やめる」に初期フォーカス', document.activeElement === document.getElementById('btn-generic-confirm-no'));
   document.activeElement.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
   check('Enterでキャンセルされセーブが残る',
@@ -292,6 +292,9 @@ const ev = (code) => window.eval(code);
   document.activeElement.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
   check('矢印キーで選択を移せる', document.activeElement === document.getElementById('btn-generic-confirm-yes'));
   document.getElementById('btn-generic-confirm-yes').click();
+  // 2026/12/09 修正: 新規開始は読み込み中オーバーレイ(2フレーム待ち)を挟むようになったため、
+  // セーブ削除の完了を待ってから確認する
+  await waitFor('はじめから確定のセーブ削除', () => window.localStorage.getItem('capture_rpg_save_v1') === null);
   check('はじめから確定でセーブが消える', window.localStorage.getItem('capture_rpg_save_v1') === null);
   check('見た目選択へ進む', document.getElementById('appearance-modal').classList.contains('show'));
 

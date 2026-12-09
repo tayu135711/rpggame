@@ -70,6 +70,8 @@ interface Fighter {
   // 捕獲モンスターと同じ扱い(装備不可・図鑑登録なし)の"普通の仲間"として振る舞うが、
   // 将来イベント分岐(例:再訪演出)を作る時の判定用に用意しておく。
   isDrawnAlly?: boolean;
+  /** 2026/12/09 追加: お絵かき味方の性格(AI評価で付く)。セーブにも保存し、ステータス画面に出す */
+  drawnPersonality?: string;
   element?: ElementKey;
   skillProfile?: SkillDef;
   typeRef?: FighterTypeRef | null;
@@ -86,6 +88,11 @@ interface Fighter {
   freshnessElapsedMs?: number;
   freshnessDecayMult?: number;
   lastFreshnessTick?: number;
+  /** 2026/12/09 追加: プレゼント育成の合計(最大HP+30・こうげき+10・最大MP+20が上限)。
+   *  ステータス本体にも加算済みで、こちらは上限の判定と表示のための記録。旧セーブ・未育成は未設定 */
+  presentBonusHp?: number;
+  presentBonusAtk?: number;
+  presentBonusMp?: number;
   /** 2026/12/03 追加(釣り大会): 期限切れでかびた仲間。かびたまま残り、プレゼントで元に戻る */
   molded?: boolean;
   /** かびる前の種族名(表示・記録用) */

@@ -294,6 +294,17 @@ function openAppearanceChooser(onDone: () => void, opts?: AppearanceChooserOpts)
   const nameEl = document.getElementById('appearance-preview-name');
   if (!modal || !optionsEl || !genderEl || !startBtn) { onDone(); return; }
 
+  // 2026/12/09 追加: 最初のキャラ選択で表示名も決められるようにする。
+  // 島からの着せ替えでは出さない(名前の変更は設定側)。
+  const nameGroupEl = document.getElementById('appearance-name-group');
+  const nameInputEl = document.getElementById('appearance-name-input') as HTMLInputElement | null;
+  if (nameGroupEl) nameGroupEl.hidden = !!opts?.fromIsland;
+  if (nameInputEl && !opts?.fromIsland) {
+    const cs = (window as any).CloudSave;
+    const current = cs && typeof cs.displayName === 'function' ? cs.displayName() : '';
+    nameInputEl.value = current || '';
+  }
+
   // 2026/12/05 追加: 島から開いたときは開始ボタンの文言を「はじめる」ではなく「する」に変える
   startBtn.textContent = opts?.fromIsland ? 'この見た目にする' : 'この見た目ではじめる';
   const kickerEl = document.getElementById('appearance-kicker');
@@ -455,12 +466,17 @@ function openAppearanceChooser(onDone: () => void, opts?: AppearanceChooserOpts)
   applyToGame();
 
   startBtn.onclick = () => {
+    if (!appearanceCommitDisplayName()) return;
     appearanceStopPreview();
     modal.classList.remove('show');
     modal.setAttribute('aria-hidden', 'true');
     const done = appearancePendingDone;
     appearancePendingDone = null;
-    if (done) done();
+    // 2026/12/09 追加: 導入開始(カットシーン準備)の重い処理の前に読み込み中を表示する
+    if (done) {
+      if (typeof (window as any).withLoadingOverlay === 'function') void (window as any).withLoadingOverlay('読み込み中…', () => done());
+      else done();
+    }
   };
 }
 
@@ -560,13 +576,18 @@ function openBlockySkinChooser(els: BlockyChooserEls, onDone: () => void): void 
   applyToGame();
 
   startBtn.onclick = () => {
+    if (!appearanceCommitDisplayName()) return;
     appearanceStopPreview();
     appearancePreviewSkin = null;
     modal.classList.remove('show');
     modal.setAttribute('aria-hidden', 'true');
     const done = appearancePendingDone;
     appearancePendingDone = null;
-    if (done) done();
+    // 2026/12/09 追加: 導入開始(カットシーン準備)の重い処理の前に読み込み中を表示する
+    if (done) {
+      if (typeof (window as any).withLoadingOverlay === 'function') void (window as any).withLoadingOverlay('読み込み中…', () => done());
+      else done();
+    }
   };
 }
 
@@ -620,14 +641,41 @@ function openMonsterFormChooser(els: BlockyChooserEls, onDone: () => void, form:
   applyToGame();
 
   startBtn.onclick = () => {
+    if (!appearanceCommitDisplayName()) return;
     appearanceStopPreview();
     appearancePreviewForm = 'human';
     modal.classList.remove('show');
     modal.setAttribute('aria-hidden', 'true');
     const done = appearancePendingDone;
     appearancePendingDone = null;
-    if (done) done();
+    // 2026/12/09 追加: 導入開始(カットシーン準備)の重い処理の前に読み込み中を表示する
+    if (done) {
+      if (typeof (window as any).withLoadingOverlay === 'function') void (window as any).withLoadingOverlay('読み込み中…', () => done());
+      else done();
+    }
   };
+}
+
+// 2026/12/09 追加: キャラ選択画面の表示名を確定する。
+// 空なら何もしない(あとから設定で決められる)。形式が不正なら画面を閉じずに知らせる。
+// 禁止語などの最終判定はサーバー側で、弾かれた場合は設定から直せる。
+function appearanceCommitDisplayName(): boolean {
+  const groupEl = document.getElementById('appearance-name-group');
+  if (!groupEl || groupEl.hidden) return true;
+  const input = document.getElementById('appearance-name-input') as HTMLInputElement | null;
+  if (!input) return true;
+  const name = input.value.trim();
+  if (!name) return true;
+  const length = [...name].length;
+  const valid = length >= 1 && length <= 12 && /^[\p{L}\p{N} ]+$/u.test(name);
+  if (!valid) {
+    if (typeof showToast === 'function') showToast('その名前は使えません（1〜12文字、文字と数字のみ）');
+    input.focus();
+    return false;
+  }
+  const cs = (window as any).CloudSave;
+  if (cs && typeof cs.setDisplayName === 'function') cs.setDisplayName(name);
+  return true;
 }
 
 // 2026/12/05 追加: 島メニュー(island-dex.ts)からも開けるよう公開する。

@@ -605,6 +605,8 @@ function createPlacementLedger(
     'hidden-room': 60, surprise: 55, dialogue: 50, 'dialogue-pair': 50,
     corridor: 50, elder: 50, landmark: 50, warp: 50, enemy: 40,
     'enemy-tutorial': 85, reserved: 95, decor: 10,
+    // 2026/12/09 追加(迷宮再設計 Phase 1): 川・橋・回復・深い隠し・空っぽ宝箱の確保用
+    river: 95, bridge: 95, heal: 60, 'hidden-deep': 60, 'empty-chest': 85,
   };
   const priorityOf = (owner: string): number => PRIORITY[owner] ?? 50;
 
@@ -646,6 +648,8 @@ function createPlacementLedger(
     if (minSeparation <= 1) return true;
     for (const cl of claims.values()) {
       if (cl.priority < 40) continue; // 飾りとの分離は求めない
+      // 川・橋は地形なので、岸のセルへの配置まで分離で弾かない(セル自体の重なりは claims で防ぐ)
+      if (cl.owner === 'river' || cl.owner === 'bridge') continue;
       if (Math.max(Math.abs(cl.r - r), Math.abs(cl.c - c)) < minSeparation) return false;
     }
     return true;
@@ -2526,6 +2530,15 @@ function clearSurpriseElements(): void {
     if (typeof stageDecorations !== 'undefined') stageDecorations = stageDecorations.filter(d => d !== r.group);
   }
   chocoRivers = [];
+  if (typeof puddingFloors !== 'undefined') {
+    for (const pf of puddingFloors) {
+      if (scene && pf.mesh) scene.remove(pf.mesh);
+      if (typeof disposeStageGeometry === 'function' && pf.mesh) disposeStageGeometry(pf.mesh);
+    }
+    puddingFloors = [];
+    puddingBounce = null;
+    puddingPrevPlayerPos = null;
+  }
   swarmZones = [];
   for (const f of fakeExits) {
     if (scene && f.mesh) scene.remove(f.mesh);
@@ -2796,7 +2809,17 @@ function pressSwitchButton(btn: MazeSwitchButton): void {
     // 2026/12/04 追加(SE監査): トーストが「扉が開いた音がした」と伝えるのに実際の音が
     // 無かったため、壁が動く地鳴り(chocoRumble)を鳴らして文面とそろえる。
     if (typeof window.SFX !== 'undefined' && typeof window.SFX.chocoRumble === 'function') window.SFX.chocoRumble();
-    if (typeof window.showToast === 'function') window.showToast('ゴゴゴゴ……どこかで扉が開いた音がした！');
+    if (typeof window.showToast === 'function') {
+      // 2026/12/09 追加(迷宮再設計 Phase 1): ステージ1の橋・ろうそく・近道は専用の文面にする
+      const openedMessage = String(btn.groupId) === 'stage1-f1-bridge'
+        ? '橋が かかった！ チョコの川を わたれる！'
+        : String(btn.groupId) === 'stage1-f1-candles'
+          ? 'ろうそくが 全部消えた！ どこかで チョコの壁が 溶けた音がした！'
+          : String(btn.groupId) === 'stage1-f2-shortcut'
+            ? '近道の 扉が開いた！'
+            : 'ゴゴゴゴ……どこかで扉が開いた音がした！';
+      window.showToast(openedMessage);
+    }
   } else {
     const need = (switchGates.find(g => g.groupId === btn.groupId)?.requiredCount || 0) - pressedCount;
     if (need > 0 && typeof window.showToast === 'function') {
@@ -2804,7 +2827,9 @@ function pressSwitchButton(btn: MazeSwitchButton): void {
         ? `フルーツの色を見つけた！ (あと ${need}色)`
         : String(btn.groupId) === 'stage5-f1-spirit-light'
           ? `精霊の光が ともった！ (あと ${need}つ)`
-          : `ボタンを押した！ (のこり ${need}こ)`;
+          : String(btn.groupId) === 'stage1-f1-candles'
+            ? `ろうそくを 吹き消した！ (のこり ${need}本)`
+            : `ボタンを押した！ (のこり ${need}こ)`;
       window.showToast(message);
     }
   }
@@ -3324,6 +3349,18 @@ function grantChestFurniture(): { key: string; label: string; icon: string } | n
 window.grantChestFurniture = grantChestFurniture;
 
 /**
+ * 2026/12/09 追加(迷宮再設計 Phase 1): 隠しの宝箱の固定家具を1つ渡す。
+ * 抽選ではなく指定の家具を出す(深い隠しの目玉を確定させるため)。
+ */
+function grantSpecificFurniture(key: string): { key: string; label: string; icon: string } | null {
+  const g: any = (typeof window !== 'undefined') ? window : globalThis;
+  if (typeof g.grantDecorationItem !== 'function' || !g.grantDecorationItem(key)) return null;
+  const def = (typeof g.getDecorationItemDef === 'function') ? g.getDecorationItemDef(key) : null;
+  return { key, label: def && typeof def.label === 'string' ? def.label : key, icon: def && typeof def.icon === 'string' ? def.icon : '🪑' };
+}
+window.grantSpecificFurniture = grantSpecificFurniture;
+
+/**
  * 2026/12/06 追加(宝箱レア度): その名前の装備を今持っているか (所持リスト＋装備中)。
  * 再戦ボス宝箱で「ボス固定ドロップを既に持っているか」の判定に使う。
  */
@@ -3338,17 +3375,109 @@ function ownsEquipNamed(name: string): boolean {
 window.ownsEquipNamed = ownsEquipNamed;
 
 /**
+ * 2026/12/09 追加(星5の希少化): ボス再戦宝箱の星5抽選。
+ * 確率の定数 BOSS_REMATCH_STAR5_CHANCE は config.ts に1か所だけ置く
+ * (金の宝箱のレア度ティアと並べて調整できるようにするため)。
+ * 星5は「本当にレア」にする方針 (2026/12/09 ユーザー決定) で、天井保証は付けず
+ * 低確率の抽選だけにする。根拠は config.ts の定数コメントと
+ * test/test_boss_rematch_star5.js の監査固定を参照。
+ */
+
+/**
+ * 2026/12/09 追加(星5の希少化): そのボスの「ホームステージ」を引く。
+ * STAGE_BOSS_TYPE_IDX の逆引き (ステージ11のおにぎりロードは専用idx 40)。
+ * 星5抽選プールの解禁判定 (そのボスのステージ以降でだけ出る) に使う。
+ * 引けない場合は null (呼び出し側は解禁済みとして扱う)。
+ */
+function bossHomeStageForStar5(bossName: string): number | null {
+  if (typeof STAGE_BOSS_TYPE_IDX === 'undefined' || typeof ENEMY_TYPES === 'undefined') return null;
+  let home: number | null = null;
+  for (const key of Object.keys(STAGE_BOSS_TYPE_IDX)) {
+    const idx = STAGE_BOSS_TYPE_IDX[Number(key)];
+    const t = (typeof idx === 'number') ? ENEMY_TYPES[idx] : null;
+    if (t && t.name === bossName) {
+      const st = Number(key);
+      if (home == null || st < home) home = st;
+    }
+  }
+  const t11 = ENEMY_TYPES[40];
+  if (t11 && t11.name === bossName) home = 11;
+  return home;
+}
+window.bossHomeStageForStar5 = bossHomeStageForStar5;
+
+/**
+ * 2026/12/09 追加(星5の希少化): ボス再戦の星5抽選プール。
+ * 「まだ持っていない名前つき星5」だけを集める (所持済みを除くため重複は出ない)。
+ * 対象は BOSS_STAR5_DROP_TABLE の各ボスの星5 (効果品を所持済みのボスは
+ * 振り替え先の素の星5) と、特技変更装備の星5 3品 (かぜのバンダナ等。
+ * 金の宝箱の目玉プールだけでは集まり切らないため再戦側にも入れる)。
+ * 解禁条件は金の宝箱の目玉と同じ考え方で、実効ステージ (イベント=13) が
+ * そのボスのホームステージ / 定義の minStage 以降のものだけを出す。
+ * 効果品の定義レア度が星5でない2品 (はげましのマント・はやてのくつした) は
+ * 星5プールに入れない (入手は試練・目玉プール。所持後は振り替え先の素の星5が入る)。
+ */
+function getBossRematchStar5Pool(chest: MazeChest): BossFixedDropSpec[] {
+  const stage = (typeof currentStageNo === 'number' && Number.isFinite(currentStageNo)) ? currentStageNo : 1;
+  const effective = stage >= 100 ? 13 : Math.max(1, stage);
+  const pool: BossFixedDropSpec[] = [];
+  for (const bossName of Object.keys(BOSS_STAR5_DROP_TABLE)) {
+    const home = bossHomeStageForStar5(bossName);
+    const homeEff = home == null ? 1 : (home >= 100 ? 13 : home);
+    if (homeEff > effective) continue;
+    const spec = resolveBossStar5SpecForBoss(bossName);
+    if (!spec || ownsEquipNamed(spec.name)) continue;
+    if (spec.effectEquipKey) {
+      const def = (typeof getEffectEquipDef === 'function') ? getEffectEquipDef(spec.effectEquipKey) : null;
+      if (def && def.rarity !== 5) continue;
+    }
+    pool.push(spec);
+  }
+  const g: any = (typeof window !== 'undefined') ? window : globalThis;
+  const skillDefs: any[] = Array.isArray(g.SKILL_CHANGE_EQUIP_DEFS) ? g.SKILL_CHANGE_EQUIP_DEFS : [];
+  for (const def of skillDefs) {
+    if (!def || def.rarity !== 5 || typeof def.name !== 'string') continue;
+    if (effective < (typeof def.minStage === 'number' ? def.minStage : 1)) continue;
+    if (ownsEquipNamed(def.name)) continue;
+    pool.push({ name: def.name, part: def.part, rarity: 5, skillChangeKey: def.key });
+  }
+  return pool;
+}
+window.getBossRematchStar5Pool = getBossRematchStar5Pool;
+
+/**
+ * 2026/12/09 追加(星5の希少化): ボス再戦の星5抽選を1回引く。
+ * 確率 BOSS_REMATCH_STAR5_CHANCE で当たり、プールから1品を返す (景品は1品だけ)。
+ * 外れ・プールが空 (全種所持済み等) のときは null で、呼び出し側は
+ * 従来の固定ドロップ→ランダムへ進む。天井保証は付けない。
+ */
+function rollBossRematchStar5(chest: MazeChest): BossFixedDropSpec | null {
+  const chance = (typeof BOSS_REMATCH_STAR5_CHANCE === 'number') ? BOSS_REMATCH_STAR5_CHANCE : 0;
+  if (!(chance > 0)) return null;
+  if (Math.random() >= chance) return null;
+  const pool = getBossRematchStar5Pool(chest);
+  if (!pool.length) return null;
+  const spec = pool[Math.floor(Math.random() * pool.length)];
+  return spec ? { ...spec, fromStar5Lottery: true } : null;
+}
+window.rollBossRematchStar5 = rollBossRematchStar5;
+
+/**
  * 2026/12/06 追加(宝箱レア度): 再戦ボス宝箱の装備1品の解決。
- * 優先順位: 再戦表 (BOSS_REMATCH_DROP_TABLE・装備拡充タスクが定義する受け口)
- * → ボス固定ドロップ (未所持なら) → 星5再戦表 (未所持なら)
- * → null (ランダム抽選にフォールバック)。
+ * 2026/12/09 変更(星5の希少化): 装備1品の枠の中で、まず確率
+ * BOSS_REMATCH_STAR5_CHANCE の星5抽選を引く (当たれば未所持の星5プールから1品)。
+ * 外れたら従来の優先順位: 再戦表 (BOSS_REMATCH_DROP_TABLE・受け口)
+ * → ボス固定ドロップ (未所持なら) → null (ランダム抽選にフォールバック)。
  * 試練 (EX) の特技変更装備・船パーツの優先は従来どおり getBossFixedDropSpec /
- * getBossShipPartDrop 側で扱うため、ここは通常ボスの再戦だけを見る。
+ * getBossShipPartDrop 側で扱うため、ここは通常ボスの再戦だけを見る
+ * (試練の報酬箱は確定優先のまま変えない)。
  */
 function resolveBossRematchEquipSpec(chest: MazeChest): BossFixedDropSpec | null {
   const g: any = (typeof window !== 'undefined') ? window : globalThis;
   const bossName = resolveBossNameForRewardChest(chest);
   if (!bossName) return null;
+  const star5 = rollBossRematchStar5(chest);
+  if (star5) return star5;
   const rematchTable = g.BOSS_REMATCH_DROP_TABLE;
   if (rematchTable && typeof rematchTable === 'object' && rematchTable[bossName]) {
     const spec = rematchTable[bossName] as BossFixedDropSpec;
@@ -3356,11 +3485,6 @@ function resolveBossRematchEquipSpec(chest: MazeChest): BossFixedDropSpec | null
   }
   const fixed = BOSS_FIXED_DROP_TABLE[bossName];
   if (fixed && !ownsEquipNamed(fixed.name)) return fixed;
-  // 2026/12/08 修正(夜間監査): 星5再戦表(BOSS_STAR5_DROP_TABLE)が未配線で、
-  // 名前付き星5装備に入手経路がなかった。優先順位は「固定品(未所持)→星5→ランダム」
-  // (固定品を集め切ってから星5が出る追いかけ構造にする)。
-  const star5 = getBossStar5DropSpec(chest);
-  if (star5 && !ownsEquipNamed(star5.name)) return star5;
   return null;
 }
 window.resolveBossRematchEquipSpec = resolveBossRematchEquipSpec;
@@ -3788,7 +3912,7 @@ if (typeof window !== 'undefined') window.attachChestShowcaseLabel = attachChest
    補正値は createFixedEquipItem が getEquipStat の部位スケールから出す。
    表に無いボス (将来追加分) はランダム抽選にフォールバックする。
 --------------------------------------------------------- */
-interface BossFixedDropSpec { name: string; part: EquipPartKey; rarity: Rarity; specialEffect?: string; skillChangeKey?: string; effectEquipKey?: string }
+interface BossFixedDropSpec { name: string; part: EquipPartKey; rarity: Rarity; specialEffect?: string; skillChangeKey?: string; effectEquipKey?: string; fromStar5Lottery?: boolean }
 const BOSS_FIXED_DROP_TABLE: Record<string, BossFixedDropSpec> = {
   'バースデーケーキ王':       { name: '王のろうそく冠',       part: '頭', rarity: 3 },
   '羊羹将軍':                 { name: '将軍の陣羽織',         part: '服', rarity: 3 },
@@ -3810,6 +3934,7 @@ const BOSS_FIXED_DROP_TABLE: Record<string, BossFixedDropSpec> = {
   'たな卸し大佐':             { name: '大佐の軍靴',           part: '足', rarity: 4 },
   'ねむたげフランスパン元帥': { name: '元帥の肩章',           part: '服', rarity: 4 },
   '冷凍庫の番人':             { name: '番人の防寒ブーツ',     part: '足', rarity: 4 },
+  'ギョロリ大王':             { name: 'ギョロリの王冠ヒレ',   part: '頭', rarity: 4 },
 };
 window.BOSS_FIXED_DROP_TABLE = BOSS_FIXED_DROP_TABLE;
 
@@ -3885,10 +4010,11 @@ window.resolveBossNameForRewardChest = resolveBossNameForRewardChest;
 
 /* ---------------------------------------------------------
    ボス再戦の星5ドロップ表 (2026/12/06 追加・装備拡充)
-   星5装備は店に置かず、宝箱側で出す方針 (2026/12/06 ユーザー決定) の
-   主経路が「2回目以降のボス宝箱」。この表はボス→星5装備の対応を定義する。
-   再戦宝箱の出現・開封の配線は宝箱レア度側の実装が担い、開封時は
-   getBossStar5DropSpec(chest) を引いて createFixedEquipItem(spec) で渡す想定。
+   星5装備は店に置かず、宝箱側で出す方針 (2026/12/06 ユーザー決定)。
+   2026/12/09 変更(星5の希少化): 再戦宝箱からは確定では出さず、
+   確率 BOSS_REMATCH_STAR5_CHANCE の抽選で「未所持の星5プール」から1品が出る
+   (getBossRematchStar5Pool / rollBossRematchStar5)。この表はボス→星5装備の
+   対応と、プールへの解禁ステージ (そのボスのホームステージ) を定義する。
    全20ボスに星5を1品ずつ用意し、どの星5も入手可能にする。
    効果つき装備 (effectEquipKey) を割り当てた5ボスは、その効果品を既に
    持っている場合に同部位の素の星5 (plainName) へ振り替える
@@ -3921,30 +4047,43 @@ const BOSS_STAR5_DROP_TABLE: Record<string, BossStar5DropSpec> = {
   'たな卸し大佐':             { name: '大佐の黄金の長靴',   part: '足', rarity: 5 },
   'ねむたげフランスパン元帥': { name: '元帥の黄金肩章',     part: '服', rarity: 5 },
   '冷凍庫の番人':             { name: '番人の氷結マント',   part: '服', rarity: 5 },
+  'ギョロリ大王':             { name: 'ギョロリの黄金ヒレ',   part: '頭', rarity: 5 },
 };
 window.BOSS_STAR5_DROP_TABLE = BOSS_STAR5_DROP_TABLE;
 
 /**
- * 2026/12/06 追加(装備拡充): ボス再戦宝箱の中身 (星5装備) を引く。
- * 通常・試練 (土台解決)・ステージ11のいずれも resolveBossNameForRewardChest で
- * 統一される。効果つき装備の割り当てがあるボスは、その効果品を既に持っていれば
- * 同部位の素の星5に振り替える。表に無い・解決できない場合は null
- * (呼び出し側はランダム星5などへフォールバックすること)。
+ * 2026/12/06 追加(装備拡充): そのボスの星5表の現在の1品を引く。
+ * 効果つき装備の割り当てがあるボスは、その効果品を既に持っていれば
+ * 同部位の素の星5に振り替える (所持判定は所持リストの effectEquipKey と
+ * 装備中の名前の両方を見る)。表に無い場合は null。
+ * 2026/12/09 変更(星5の希少化): 再戦の星5抽選プール (getBossRematchStar5Pool) が
+ * 全ボス分を引くため、宝箱経由の getBossStar5DropSpec から切り出した。
  */
-function getBossStar5DropSpec(chest: MazeChest): BossFixedDropSpec | null {
-  const bossName = resolveBossNameForRewardChest(chest);
-  if (!bossName) return null;
+function resolveBossStar5SpecForBoss(bossName: string): BossFixedDropSpec | null {
   const spec = BOSS_STAR5_DROP_TABLE[bossName];
   if (!spec) return null;
   if (spec.effectEquipKey) {
-    const owned = typeof playerEquipInventory !== 'undefined' && Array.isArray(playerEquipInventory)
-      && playerEquipInventory.some(it => it && it.effectEquipKey === spec.effectEquipKey);
+    const owned = (typeof playerEquipInventory !== 'undefined' && Array.isArray(playerEquipInventory)
+      && playerEquipInventory.some(it => it && it.effectEquipKey === spec.effectEquipKey))
+      || ownsEquipNamed(spec.name);
     if (owned) {
       return { name: spec.plainName || spec.name, part: spec.part, rarity: 5 };
     }
     return { name: spec.name, part: spec.part, rarity: 5, effectEquipKey: spec.effectEquipKey };
   }
   return { name: spec.name, part: spec.part, rarity: 5 };
+}
+window.resolveBossStar5SpecForBoss = resolveBossStar5SpecForBoss;
+
+/**
+ * 2026/12/06 追加(装備拡充): ボス再戦宝箱の中身 (星5装備) を引く。
+ * 通常・試練 (土台解決)・ステージ11のいずれも resolveBossNameForRewardChest で
+ * 統一される。表に無い・解決できない場合は null。
+ */
+function getBossStar5DropSpec(chest: MazeChest): BossFixedDropSpec | null {
+  const bossName = resolveBossNameForRewardChest(chest);
+  if (!bossName) return null;
+  return resolveBossStar5SpecForBoss(bossName);
 }
 window.getBossStar5DropSpec = getBossStar5DropSpec;
 
@@ -4063,7 +4202,14 @@ function openChest(chest: MazeChest): void {
     const chestRarity: ChestRarity = chest.rarity || (chest.isBossReward ? 'bossGold' : chest.isGolden ? 'gold' : 'bronze');
     const isExBossChest = /^stage10-ex\d+-boss-reward-chest$/.test(chest.id || '');
     const bossProofOnly = chest.isBossReward && !isExBossChest && chest.isFirstClearReward === true;
-    const lootCategory: ChestLootCategory = chest.isBossReward ? 'equip' : rollChestLootCategory(chestRarity);
+    // 2026/12/09 追加(迷宮再設計 Phase 1): ステージ1の隠し宝箱は中身を固定する
+    // (深い隠し=クリームのソファ、浅い隠し=きずぐすり。どちらも1品だけ)
+    const fixedFurnitureKey = chest.id === 'stage1-f1-cream-sofa' ? 'creamsofa' : null;
+    const fixedConsumableKey = chest.id === 'stage1-f1-riverbank-secret' ? 'potion' : null;
+    const lootCategory: ChestLootCategory = chest.isBossReward ? 'equip'
+      : fixedFurnitureKey ? 'furniture'
+      : fixedConsumableKey ? 'item'
+      : rollChestLootCategory(chestRarity);
 
     let gotCoins = 0;
     const lootItems: Array<{ icon: string; label: string; iconHtml?: string }> = [];
@@ -4075,6 +4221,7 @@ function openChest(chest: MazeChest): void {
     // 2026/11/16 修正: 開封ダイアログ(下の chestDialogueLines)でも使うので、ブロックの外で宣言する
     // (以前はブロック内の const を外から参照しており、宝箱を開けるとエラーで止まっていた)
     let newEquip: any = null;
+    let star5LotteryHit = false;
     let gotItem: any = null;
     let gotConsumableDef: { key: string; name: string; icon: string } | null = null;
     let gotFurnitureDef: { key: string; label: string; icon: string } | null = null;
@@ -4129,7 +4276,8 @@ function openChest(chest: MazeChest): void {
       applyCoinReward();
     } else if (lootCategory === 'furniture') {
       // 2026/12/06 追加(宝箱レア度): 金の宝箱の家具。全18種から未所持優先で1つ出す
-      const furniture = grantChestFurniture();
+      // 2026/12/09 追加: 隠しの固定家具の宝箱は指定の家具を出す
+      const furniture = fixedFurnitureKey ? grantSpecificFurniture(fixedFurnitureKey) : grantChestFurniture();
       if (furniture) {
         gotFurnitureDef = furniture;
         lootItems.push({ icon: furniture.icon, iconHtml: `<span>${furniture.icon}</span>`, label: furniture.label });
@@ -4148,7 +4296,10 @@ function openChest(chest: MazeChest): void {
         applyCoinReward();
       }
     } else if (lootCategory === 'item') {
-      const rolledItem = rollChestConsumable(currentStageNo, chestRarity);
+      // 2026/12/09 追加: 隠しの固定消耗品の宝箱は指定の消耗品を出す
+      const rolledItem = fixedConsumableKey
+        ? (CHEST_CONSUMABLE_POOL.find(it => it.key === fixedConsumableKey) || rollChestConsumable(currentStageNo, chestRarity))
+        : rollChestConsumable(currentStageNo, chestRarity);
       if (rolledItem && grantChestConsumable(rolledItem.key)) {
         gotConsumableDef = rolledItem;
         lootItems.push({ icon: rolledItem.icon, label: rolledItem.name });
@@ -4194,11 +4345,13 @@ function openChest(chest: MazeChest): void {
     if (!bossProofGranted && lootCategory === 'equip' && !bossShipPartGranted) {
       // 2026/12/06 変更(宝箱レア度): ボスの金の装備1品の選び方。
       // 試練(EX)は従来の優先 (特技変更装備→船パーツ→固定ドロップ) のまま。
-      // 通常ボスの再戦は、再戦表→ボス固定ドロップ(未所持なら)→ランダムの順。
+      // 通常ボスの再戦は、星5抽選(確率BOSS_REMATCH_STAR5_CHANCE)→再戦表→ボス固定ドロップ(未所持なら)→ランダムの順。
       const fixedDropSpec = !chest.isBossReward ? null
         : isExBossChest
           ? (typeof getBossFixedDropSpec === 'function' ? getBossFixedDropSpec(chest) : null)
           : resolveBossRematchEquipSpec(chest);
+      // 2026/12/09 追加(星5の希少化): 再戦の星5抽選に当たった品は発表で分かるようにする
+      star5LotteryHit = !!(fixedDropSpec && fixedDropSpec.fromStar5Lottery);
       if (fixedDropSpec && typeof window.createFixedEquipItem === 'function') {
         newEquip = window.createFixedEquipItem(fixedDropSpec);
       }
@@ -4242,7 +4395,8 @@ function openChest(chest: MazeChest): void {
           badgeClass: `badge-equip-r${Math.min(5, Math.max(1, displayRarity))}`,
           stars: rarityStars,
           statTag: [statLabel, effectLabel].filter(Boolean).join(' / ') || undefined,
-          subText: newEquip.part ? `[${newEquip.part}そうび]` : undefined
+          // 2026/12/09 追加(星5の希少化): 星5抽選の当たりはポップアップでも分かるようにする
+          subText: [newEquip.part ? `[${newEquip.part}そうび]` : '', star5LotteryHit ? '★5そうび' : ''].filter(Boolean).join('・') || undefined
         });
         showcaseIcon = partIcon;
         showcaseName = newEquip.name;
@@ -4411,7 +4565,8 @@ function openChest(chest: MazeChest): void {
         ].filter(Boolean).join(' ');
         chestDialogueLines.push({
           name: '宝箱',
-          text: `そうび品 ${partName}「${newEquip.name}」(${stars}) を手に入れた！${statLabel ? '\n' + statLabel : ''}`
+          // 2026/12/09 追加(星5の希少化): 星5抽選の当たりは獲得行でも分かるようにする
+          text: `そうび品 ${partName}「${newEquip.name}」(${stars}) を手に入れた！${statLabel ? '\n' + statLabel : ''}${star5LotteryHit ? '\nごくまれな ★5そうびだ！' : ''}`
         });
       }
       if (gotItem) {
@@ -5357,6 +5512,149 @@ function spawnHealSpot(x: number, z: number): void {
   healSpots.push({ mesh, promptOpen: false, promptAnswered: false });
 }
 
+/* ---------------------------------------------------------
+   プリンの床 (2026/12/09 追加・迷宮再設計 Phase 1)
+   乗ると進行方向へ1セル跳ねる。着地点が川・範囲外・開口の無い
+   セルの場合はその場で小さく跳ねるだけにして、壁の外や川へ
+   飛び出さない。着地は安全(ダメージなし)。
+--------------------------------------------------------- */
+interface PuddingFloor {
+  x: number;
+  z: number;
+  r: number;
+  c: number;
+  mesh: any;
+  armed: boolean;
+  squashT: number;
+  phase: number;
+  hintShown: boolean;
+}
+let puddingFloors: PuddingFloor[] = [];
+let puddingBounce: { t: number; dur: number; fromX: number; fromZ: number; toX: number; toZ: number; peak: number; pf: PuddingFloor } | null = null;
+let puddingPrevPlayerPos: { x: number; z: number } | null = null;
+
+function spawnPuddingFloor(x: number, z: number, r: number, c: number): void {
+  const mesh = (typeof window.buildPuddingFloor === 'function') ? window.buildPuddingFloor() : new THREE.Group();
+  mesh.position.set(x, 0, z);
+  if (window.scene) window.scene.add(mesh);
+  puddingFloors.push({ x, z, r, c, mesh, armed: true, squashT: 0, phase: Math.random() * Math.PI * 2, hintShown: false });
+}
+
+/** 跳ねた先のセルが安全な着地点かどうか(川・範囲外・開口なしは不可) */
+function puddingLandingOk(r: number, c: number): boolean {
+  const rows = typeof window.MAZE_ROWS === 'number' ? window.MAZE_ROWS : 0;
+  const cols = typeof window.MAZE_COLS === 'number' ? window.MAZE_COLS : 0;
+  if (r < 0 || r >= rows || c < 0 || c >= cols) return false;
+  for (const river of chocoRivers) {
+    if (river.cells.some(cell => cell.r === r && cell.c === c)) return false;
+  }
+  const grid: MazeCell[][] | null = (typeof currentMazeGrid !== 'undefined') ? currentMazeGrid : null;
+  if (!mazeGridCellHasOpening(grid, r, c)) return false;
+  return true;
+}
+
+function startPuddingBounce(pf: PuddingFloor, dirX: number, dirZ: number): boolean {
+  const player = window.player;
+  if (!player || puddingBounce) return false;
+  const cell = typeof window.CELL === 'number' ? window.CELL : 4;
+  const dirC = Math.abs(dirX) >= Math.abs(dirZ) ? Math.sign(dirX) : 0;
+  const dirR = dirC === 0 ? Math.sign(dirZ) : 0;
+  pf.squashT = 0.35;
+  pf.armed = false;
+  if (typeof window.SFX !== 'undefined' && typeof window.SFX.surprisePop === 'function') window.SFX.surprisePop();
+  const landR = pf.r + dirR;
+  const landC = pf.c + dirC;
+  if ((dirR !== 0 || dirC !== 0) && puddingLandingOk(landR, landC)) {
+    // 着地点は隣セルの中心より手前(プリン側へ1.2戻した位置)。中心に宝箱などが
+    // あっても重ならず、壁の向こうへ確実に入る
+    puddingBounce = {
+      t: 0, dur: 0.5,
+      fromX: player.position.x, fromZ: player.position.z,
+      toX: pf.x + dirC * (cell - 1.2), toZ: pf.z + dirR * (cell - 1.2),
+      peak: 2.6, pf,
+    };
+  } else {
+    // 着地点が危険な向きは、その場で小さく跳ねるだけ(川や壁の外へ出ない)
+    puddingBounce = {
+      t: 0, dur: 0.32,
+      fromX: player.position.x, fromZ: player.position.z,
+      toX: player.position.x, toZ: player.position.z,
+      peak: 1.1, pf,
+    };
+  }
+  return true;
+}
+if (typeof window !== 'undefined') {
+  window.triggerPuddingBounce = (dirX: number, dirZ: number): boolean => {
+    const player = window.player;
+    if (!player) return false;
+    let best: PuddingFloor | null = null;
+    let bestDist = Infinity;
+    for (const pf of puddingFloors) {
+      const d = Math.hypot(player.position.x - pf.x, player.position.z - pf.z);
+      if (d < bestDist) { bestDist = d; best = pf; }
+    }
+    if (!best || bestDist > 2.2) return false;
+    return startPuddingBounce(best, dirX, dirZ);
+  };
+}
+
+/** プリンの床の毎フレーム更新。main.ts のフィールド探索分岐から呼ぶ */
+function updatePuddingFloors(dt: number): void {
+  if (puddingFloors.length === 0 && !puddingBounce) { puddingPrevPlayerPos = null; return; }
+  const player = window.player;
+  const now = performance.now();
+  for (const pf of puddingFloors) {
+    if (pf.mesh) {
+      let sy = 1 + Math.sin(now * 0.004 + pf.phase) * 0.05;
+      if (pf.squashT > 0) {
+        pf.squashT = Math.max(0, pf.squashT - dt);
+        sy = 0.55 + (1 - pf.squashT / 0.35) * 0.5;
+      }
+      pf.mesh.scale.set(2 - sy > 1.15 ? 1.15 : 2 - sy, sy, 2 - sy > 1.15 ? 1.15 : 2 - sy);
+    }
+  }
+  if (!player) return;
+  if (puddingBounce) {
+    const b = puddingBounce;
+    // 跳んでいる最中に戦闘が始まったら着地を確定させてから戦闘へ渡す
+    b.t += window.battleState ? 1 : dt / b.dur;
+    const t = Math.min(1, b.t);
+    player.position.x = b.fromX + (b.toX - b.fromX) * t;
+    player.position.z = b.fromZ + (b.toZ - b.fromZ) * t;
+    player.position.y = Math.sin(Math.PI * t) * b.peak;
+    if (t >= 1) {
+      player.position.y = 0;
+      puddingBounce = null;
+    }
+    puddingPrevPlayerPos = { x: player.position.x, z: player.position.z };
+    return;
+  }
+  const prev = puddingPrevPlayerPos;
+  puddingPrevPlayerPos = { x: player.position.x, z: player.position.z };
+  if (currentMapMode !== 'stage') return;
+  if (typeof window.dialogueOpen !== 'undefined' && window.dialogueOpen) return;
+  if (typeof window.confirmDialogOpen !== 'undefined' && window.confirmDialogOpen) return;
+  if (window.battleState) return;
+  if (!prev || dt <= 0) return;
+  const vx = (player.position.x - prev.x) / dt;
+  const vz = (player.position.z - prev.z) / dt;
+  const speed = Math.hypot(vx, vz);
+  for (const pf of puddingFloors) {
+    const dist = Math.hypot(player.position.x - pf.x, player.position.z - pf.z);
+    if (dist > 1.7) pf.armed = true;
+    if (!pf.hintShown && dist < 3.5) {
+      pf.hintShown = true;
+      if (typeof window.showToast === 'function') window.showToast('プリンの床だ！ 乗ると 跳ねるよ');
+    }
+    if (pf.armed && dist < 1.15 && speed > 1.2) {
+      startPuddingBounce(pf, vx, vz);
+      break;
+    }
+  }
+}
+if (typeof window !== 'undefined') window.updatePuddingFloors = updatePuddingFloors;
+
 /**
  * 指定セルの近くで、まだ使われていない空きセルを1つ探して返す。
  */
@@ -6192,32 +6490,30 @@ const MONSTER_DIALOGUES: Record<number, {
       pairB: { name: 'パイナップル鎧武者', buildKey: 'buildPineappleWarrior' },
       kind: 'quiz',
       intro: [
-        { name: 'パイナップル鎧武者', text: 'スライムよ。きさまの酸味は 何%か答えよ！' },
-        { name: 'いちごスライム', text: 'えっ……わかんない！ いちごだから あまずっぱいよ？' },
-        { name: 'パイナップル鎧武者', text: 'ぬぅ……わしは60%酸味じゃ。じゃあきさまは 甘さ何%か？' },
-        { name: 'いちごスライム', text: '100%！ いや……70%！ ……数えてないよ〜！' },
-        { name: 'パイナップル鎧武者', text: '……良い答えじゃ。正直な者は嫌いではない。ゆけ、旅人よ。' },
-        { name: 'あなた', text: '(フルーツ同士の 謎の問答だった。でも なぜか 元気が出てきた。)' },
+        { name: 'パイナップル鎧武者', text: '旅人よ、果物の問題じゃ。とったあとに甘くなる果物と、ならない果物があるのを知っておるか？' },
+        { name: 'いちごスライム', text: 'ぼく、いちごは とった時が一番おいしいって 聞いたよ！' },
+        { name: 'パイナップル鎧武者', text: 'うむ。わしらパイナップルも、とった時が勝負じゃ。では問題じゃ。' },
+        { name: 'あなた', text: '(果物の知識を 試されているみたいだ。)' },
       ],
-      prompt: 'パイナップル鎧武者の 酸味は 何%だっけ？',
+      prompt: 'とったあとに甘くならない果物の組み合わせは、どれでしょう？',
       options: [
-        { label: '30%', reaction: [
-          { name: 'パイナップル鎧武者', text: 'ぬぅ……30%ではない。わしは 60%酸味じゃ。' },
+        { label: 'メロンとバナナ', reaction: [
+          { name: 'パイナップル鎧武者', text: 'ぬぅ……その2つは、とったあとも甘くなる「追熟」をする果物じゃ。' },
           { name: 'いちごスライム', text: 'ざんねん〜！ でも、聞いてくれて ありがとう！' },
         ], reward: { kind: 'hp', pct: 0.04 } },
-        { label: '60%', correct: true, reaction: [
-          { name: 'パイナップル鎧武者', text: '正解じゃ！ よく聞いておったな！' },
+        { label: 'いちごとパイナップル', correct: true, reaction: [
+          { name: 'パイナップル鎧武者', text: '正解じゃ！ どちらも、とった時が食べ頃じゃ。' },
           { name: 'いちごスライム', text: 'すごい！ ぼくより もの知りだね！' },
           { name: '', text: '（ふたりは、あたたかい空気をわけてくれた。）' },
         ], reward: { kind: 'hp', pct: 0.12 } },
-        { label: '90%', reaction: [
-          { name: 'パイナップル鎧武者', text: '90%は すっぱすぎるわ！ わしは 60%じゃ。' },
-          { name: 'いちごスライム', text: 'ざんねん〜！ でも、聞いてくれて ありがとう！' },
+        { label: '桃と梨', reaction: [
+          { name: 'パイナップル鎧武者', text: '桃も梨も、とったあとに甘くなる果物じゃ。' },
+          { name: 'いちごスライム', text: 'ざんねん〜！ また挑戦してね！' },
         ], reward: { kind: 'hp', pct: 0.04 } },
       ],
       repeat: [
-        { name: 'いちごスライム', text: 'ねえねえ、今日の ぼくの甘さは 何%だと思う？' },
-        { name: 'パイナップル鎧武者', text: '……数えるな。正直でいるのが 一番じゃ。' },
+        { name: 'いちごスライム', text: 'ねえねえ、とったあと甘くならない果物、もう覚えた？' },
+        { name: 'パイナップル鎧武者', text: '……うむ。いちごとパイナップルじゃ。食べ頃を見極めるのが大事じゃ。' },
       ],
     },
   ],
@@ -6562,28 +6858,28 @@ const MONSTER_DIALOGUES: Record<number, {
       intro: [
         { name: 'いちごかき氷の精', text: 'わたしは つめたいのが大好き！ きみは どっちが好き？' },
         { name: 'ソフトクリームスライム', text: 'ぼくは あまいのが大好き！' },
-        { name: 'いちごかき氷の精', text: 'じゃあ 問題！ つめたくて あまいものって なーんだ？' },
-        { name: 'ソフトクリームスライム', text: 'ぼくも わかんない！ 教えて〜！' },
+        { name: 'いちごかき氷の精', text: 'じゃあ 問題！ つめたいお菓子の安全の話だよ。' },
+        { name: 'ソフトクリームスライム', text: 'ぼくのことだ！ 教えて〜！' },
       ],
-      prompt: 'つめたくて あまいものは？',
+      prompt: 'ソフトクリームが常温で溶けてしまったら、どうするのが安全でしょう？',
       options: [
-        { label: 'かき氷', correct: true, reaction: [
-          { name: 'いちごかき氷の精', text: 'せいかい！ わたしだね！' },
-          { name: 'ソフトクリームスライム', text: 'すごい！ ぼくも かき氷に なりたいなぁ。' },
+        { label: '食べない', correct: true, reaction: [
+          { name: 'いちごかき氷の精', text: 'せいかい！ 乳製品は常温だと菌が増えやすいから、溶けたら食べないのが安全だよ。' },
+          { name: 'ソフトクリームスライム', text: 'すごい！ ぼくも すぐに食べられて 嬉しいなぁ。' },
           { name: '', text: '（ふたりは、あたたかい空気をわけてくれた。）' },
         ], reward: { kind: 'hp', pct: 0.12 } },
-        { label: 'おでん', reaction: [
-          { name: 'いちごかき氷の精', text: 'おでんは あついよ〜！ つめたくないよ〜。' },
+        { label: '凍らせ直して食べる', reaction: [
+          { name: 'いちごかき氷の精', text: 'だめだよ〜！ 凍らせ直しても、増えた菌は消えないよ〜。' },
           { name: 'ソフトクリームスライム', text: 'ざんねん！ でも、聞いてくれて ありがとう！' },
         ], reward: { kind: 'hp', pct: 0.04 } },
-        { label: 'カレー', reaction: [
-          { name: 'ソフトクリームスライム', text: 'カレーは からいよ〜！ あまいけど つめたくないよ〜。' },
+        { label: '溶けた部分だけ捨てて食べる', reaction: [
+          { name: 'ソフトクリームスライム', text: '溶けた部分だけ捨てても、全体に菌が回っているかもしれないよ〜！ 溶けたら食べないのが正解だよ。' },
           { name: 'いちごかき氷の精', text: 'ざんねん！ また 挑戦してね！' },
         ], reward: { kind: 'hp', pct: 0.04 } },
       ],
       repeat: [
-        { name: 'いちごかき氷の精', text: 'ねえねえ、今日も つめたくて あまいもの、わかる？' },
-        { name: 'ソフトクリームスライム', text: 'ぼく、かき氷に なれるかなぁ。' },
+        { name: 'いちごかき氷の精', text: 'ねえねえ、溶けたソフトクリームの安全、もう覚えた？' },
+        { name: 'ソフトクリームスライム', text: 'ぼくは 溶ける前に 食べてね！' },
       ],
     },
   ],
@@ -6694,28 +6990,28 @@ const MONSTER_DIALOGUES: Record<number, {
       intro: [
         { name: '期限切れ缶づめ兵', text: '……わたしたちは 期限切れ。でも、まだまだ やれる。' },
         { name: '期限切れおべんとう兵', text: '倉庫の奥には、たな卸し大佐がいる。気をつけろ。' },
-        { name: '期限切れ缶づめ兵', text: '……クイズだ。わたしの 中身は なんだ？' },
+        { name: '期限切れ缶づめ兵', text: '……クイズだ。缶づめの期限の話だ。' },
         { name: '期限切れおべんとう兵', text: '……当ててみなさい。' },
       ],
-      prompt: '缶づめ兵の 中身は なに？',
+      prompt: '缶づめの賞味期限は、何の目安でしょう？',
       options: [
-        { label: 'おべんとう', reaction: [
-          { name: '期限切れ缶づめ兵', text: '……おべんとうは となりの兵だ。わたしは 缶づめだ。' },
+        { label: '安全に食べられる期限', reaction: [
+          { name: '期限切れ缶づめ兵', text: '……ちがう。缶づめの賞味期限は、おいしさの目安だ。' },
           { name: '期限切れおべんとう兵', text: '……まあ、惜しかったな。' },
         ], reward: { kind: 'hp', pct: 0.04 } },
-        { label: '缶づめ', correct: true, reaction: [
-          { name: '期限切れ缶づめ兵', text: '……正解だ。わたしは 缶づめ。よく見抜いたな。' },
+        { label: 'おいしさの目安', correct: true, reaction: [
+          { name: '期限切れ缶づめ兵', text: '……正解だ。未開封で常温保存が前提のおいしさの目安だ。缶が膨らんでいたり錆びていたら、食べるなよ。' },
           { name: '期限切れおべんとう兵', text: '……すごいじゃないか。' },
           { name: '', text: '（ふたりは、あたたかい空気をわけてくれた。）' },
         ], reward: { kind: 'hp', pct: 0.12 } },
-        { label: '卵', reaction: [
-          { name: '期限切れ缶づめ兵', text: '……卵は 別の兵だ。わたしは 缶づめだ。' },
+        { label: '作られた日', reaction: [
+          { name: '期限切れ缶づめ兵', text: '……作られた日ではない。おいしさの目安だ。' },
           { name: '期限切れおべんとう兵', text: '……まあ、惜しかったな。' },
         ], reward: { kind: 'hp', pct: 0.04 } },
       ],
       repeat: [
-        { name: '期限切れ缶づめ兵', text: '……また来たか。わたしの 中身は、もう わかるな？' },
-        { name: '期限切れおべんとう兵', text: '……缶づめだよ。' },
+        { name: '期限切れ缶づめ兵', text: '……また来たか。缶づめの賞味期限は、おいしさの目安だ。' },
+        { name: '期限切れおべんとう兵', text: '……膨らんだ缶は 食べるなよ。' },
       ],
     },
   ],
@@ -7615,6 +7911,9 @@ function spawnEnemy(x: number, z: number, allowedIndices: number[] = [0, 1, 2, 3
     visionAngle: Math.cos(Math.PI * 0.34),
     wanderTarget: new THREE.Vector3(x, 0, z),
     wanderTimer: 0,
+    // 2026/12/09 追加(敵の離れすぎ対策): 配置位置をホームとして記録する
+    homeX: x,
+    homeZ: z,
     isDiscountSticker,
     discountTier: discountTier ?? undefined,
     fleeWhenSpotted,
@@ -7694,9 +7993,11 @@ function spawnBoss(x: number, z: number, enemyTypeIdx: number = 1, boost?: { hpM
   // 2026/09/10 修正: 「ステージ1だけでなく2・3のボスHPも下げてほしい」との要望を受け、
   // ステージ1専用倍率だけだった分岐を1〜3まで拡張。EXステージ版(ステージ10経由で挑む扱いに
   // なりcurrentStageNoが1〜3にならない)はこれまで通り対象外でBOSS_HP_MULTが使われる。
+  const bossHpMultStage4 = typeof window.BOSS_HP_MULT_STAGE4 !== 'undefined' ? window.BOSS_HP_MULT_STAGE4 : 6.5;
   const hpMult = currentStageNo === 1 ? bossHpMultStage1
     : currentStageNo === 2 ? bossHpMultStage2
     : currentStageNo === 3 ? bossHpMultStage3
+    : currentStageNo === 4 ? bossHpMultStage4
     : bossHpMultGeneral;
   // 2026/09/09 追加: 「最初のケーキ王からクリアできない」との報告を受け、ATK倍率も
   // HPと同様にステージ1だけ専用の低い値(BOSS_ATK_MULT_STAGE1)を使うようにした。
@@ -7940,8 +8241,19 @@ function placeHiddenStageSecret(x: number, z: number, opts: Partial<MazeStageSec
 }
 
 function revealStageSecret(secret: MazeStageSecret): void {
+  // 2026/12/09 追加(迷宮再設計 Phase 1): メモ等の会話は読み直せるよう解決済みにしない
+  if (secret.kind === 'dialogue') {
+    const lines = (secret as any).lines;
+    if (Array.isArray(lines) && typeof window.showDialogue === 'function') {
+      window.showDialogue(lines);
+    } else if (typeof window.showToast === 'function') {
+      window.showToast(String(secret.message || 'メモが ある'));
+    }
+    return;
+  }
   secret.resolved = true;
-  if (secret.mesh) {
+  // 空っぽ宝箱は開いた宝箱の見た目を残すので、メッシュを取り除かない
+  if (secret.mesh && secret.kind !== 'emptyChest') {
     if (window.scene) window.scene.remove(secret.mesh);
     stageDecorations = stageDecorations.filter(d => d !== secret.mesh);
   }
@@ -7951,6 +8263,26 @@ function revealStageSecret(secret: MazeStageSecret): void {
   } else if (secret.kind === 'enemy') {
     spawnEnemy(secret.x, secret.z, secret.allowedIndices || [0, 2, 4, 5]);
     if (typeof window.showToast === 'function') window.showToast('どこからか かくれたモンスターが あらわれた！');
+  } else if (secret.kind === 'emptyChest') {
+    // 2026/12/09 追加(迷宮再設計 Phase 1): ステージ1の最初の宝箱は空っぽで、
+    // モンスターが飛び出して会話→戦闘チュートリアルへつなぐ
+    if (typeof window.SFX !== 'undefined' && typeof window.SFX.chest === 'function') window.SFX.chest();
+    if (typeof triggerChestOpenAnimation === 'function') triggerChestOpenAnimation({ mesh: secret.mesh });
+    const spawnTutorialFromChest = (): void => {
+      spawnEnemy(secret.x, secret.z, [0]);
+      const tutorialEnemy = enemies[enemies.length - 1];
+      if (tutorialEnemy) {
+        tutorialEnemy.isTutorialEnemy = true;
+        tutorialEnemy.maxHp = Math.round(tutorialEnemy.maxHp * 2.2);
+        tutorialEnemy.hp = tutorialEnemy.maxHp;
+      }
+      if (typeof window.showToast === 'function') window.showToast('宝箱から モンスターが とびだした！');
+    };
+    if (typeof window.showDialogueOnce === 'function' && typeof window.STORY !== 'undefined' && window.STORY.stage1EmptyChest) {
+      window.showDialogueOnce('seenStage1EmptyChest', window.STORY.stage1EmptyChest, spawnTutorialFromChest);
+    } else {
+      spawnTutorialFromChest();
+    }
   }
 }
 
@@ -8110,7 +8442,7 @@ function updateMazeFishingGate(): void {
     mazeFishingHintUntil = performance.now() + 2200;
     if (typeof window.fishingRodTier === 'undefined' || window.fishingRodTier <= 0) {
       if (typeof window.showToast === 'function') window.showToast('つりざおが無い…どうぐや(スイートポテト)で買ってこよう');
-    } else if (typeof window.baitCount === 'undefined' || window.baitCount <= 0) {
+    } else if (!(typeof window.hasAnyFishingBait === 'function' ? window.hasAnyFishingBait() : (typeof window.baitCount === 'number' && window.baitCount > 0))) {
       if (typeof window.showToast === 'function') window.showToast('えさが無い…どうぐやで買ってこよう');
     } else {
       if (typeof window.showToast === 'function') window.showToast(`${interactKeyDeLabel()} つりを する(魚を釣らないと この先へ進めない)`);
@@ -8140,7 +8472,7 @@ function requestStartMazeFishing(): void {
     if (typeof window.showToast === 'function') window.showToast('つりざおを 持っていないよ。どうぐやの スイートポテトに 相談してみよう！');
     return;
   }
-  if (typeof window.baitCount === 'undefined' || window.baitCount <= 0) {
+  if (!(typeof window.hasAnyFishingBait === 'function' ? window.hasAnyFishingBait() : (typeof window.baitCount === 'number' && window.baitCount > 0))) {
     if (typeof window.showToast === 'function') window.showToast('えさが ない！どうぐやで えさを 買ってこよう！');
     return;
   }
@@ -8154,7 +8486,7 @@ function startMazeFishing(): void {
     if (typeof window.showToast === 'function') window.showToast('つりざおを 持っていないよ。どうぐやの スイートポテトに 相談してみよう！');
     return;
   }
-  if (typeof window.baitCount === 'undefined' || window.baitCount <= 0) {
+  if (!(typeof window.hasAnyFishingBait === 'function' ? window.hasAnyFishingBait() : (typeof window.baitCount === 'number' && window.baitCount > 0))) {
     if (typeof window.showToast === 'function') window.showToast('えさが ない！どうぐやで えさを 買ってこよう！');
     return;
   }

@@ -112,6 +112,12 @@ function showDenpaStatusModal(fighter: Fighter, options: {
   const btnNext = document.getElementById('btn-denpa-status-next') as HTMLButtonElement | null;
 
   if (elLv) elLv.textContent = String(level);
+  // 2026/12/09 追加(レベルアップカード改善): レベルアップ時は「Lv.4 → 5」のように
+  // 変化前も出す。ステータス確認(isLevelUp=false)では出さない。
+  const elLvBefore = document.getElementById('denpa-lv-before');
+  if (elLvBefore) elLvBefore.textContent = (r && r.startLevel < level) ? `${r.startLevel} → ` : '';
+  const elBox = modal.querySelector('.denpa-status-box');
+  if (elBox) elBox.classList.toggle('is-levelup', isLevelUp);
   // 2026/12/03 追加: かびた仲間は「かびた○○」と出す
   if (elName) elName.textContent = (typeof getMoldedDisplayName === 'function') ? getMoldedDisplayName(fighter) : fighter.name;
 
@@ -129,22 +135,52 @@ function showDenpaStatusModal(fighter: Fighter, options: {
     : 0;
   if (elNextExp) elNextExp.textContent = level >= MAX_LEVEL ? '最大レベル' : String(nextExpNeed);
 
+  // 2026/12/09 追加(レベルアップカード改善): 次のレベルまでの進捗バー。
+  // 現在レベルの必要経験値に対する今の経験値の割合を出す(表示のみ)。
+  const elExpBarFill = document.getElementById('denpa-exp-bar-fill');
+  const elExpBarLabel = document.getElementById('denpa-exp-bar-label');
+  if (elExpBarFill || elExpBarLabel) {
+    const curExp = fighter.exp || 0;
+    const needExp = (typeof calcNextExp === 'function') ? calcNextExp(level) : 0;
+    const pct = level >= MAX_LEVEL ? 100
+      : (needExp > 0 ? Math.max(0, Math.min(100, Math.round(curExp / needExp * 100))) : 0);
+    if (elExpBarLabel) {
+      elExpBarLabel.textContent = level >= MAX_LEVEL ? '最大レベル' : `${curExp} / ${needExp}`;
+    }
+    if (elExpBarFill) {
+      elExpBarFill.style.width = '0%';
+      const applyWidth = () => { elExpBarFill.style.width = `${pct}%`; };
+      if (typeof requestAnimationFrame === 'function') requestAnimationFrame(applyWidth);
+      else applyWidth();
+    }
+  }
+
+  // 2026/12/09 追加(レベルアップカード改善): 「65 → 68 +3」のように変化前→変化後を出す。
+  // 変化前は成長量を引いて復元し、ぼうぎょ・すばやさは表示式を変化前の値で評価する
+  // (表示のみの変更で、ステータスの計算自体は変えていない)。
+  const setBeforeAfter = (beforeId: string, gainEl: HTMLElement | null, before: number, after: number) => {
+    const beforeEl = document.getElementById(beforeId);
+    const gain = after - before;
+    if (beforeEl) beforeEl.textContent = (r && gain > 0) ? `${before} → ` : '';
+    if (gainEl) gainEl.textContent = (r && gain > 0) ? `+${gain}` : '';
+  };
+
   if (elHp) elHp.textContent = String(maxHp);
-  if (elGainHp) elGainHp.textContent = (r && r.hpGrow > 0) ? `+${r.hpGrow}` : '';
+  setBeforeAfter('denpa-before-hp', elGainHp, r ? maxHp - r.hpGrow : maxHp, maxHp);
 
   if (elMp) elMp.textContent = String(maxMp);
-  if (elGainMp) elGainMp.textContent = (r && r.mpGrow > 0) ? `+${r.mpGrow}` : '';
+  setBeforeAfter('denpa-before-mp', elGainMp, r ? maxMp - r.mpGrow : maxMp, maxMp);
 
   if (elAtk) elAtk.textContent = String(atk);
-  if (elGainAtk) elGainAtk.textContent = (r && r.atkGrow > 0) ? `+${r.atkGrow}` : '';
+  setBeforeAfter('denpa-before-atk', elGainAtk, r ? atk - r.atkGrow : atk, atk);
 
   if (elDef) elDef.textContent = String(def);
-  const defGrow = r ? Math.max(1, Math.round(r.hpGrow * 0.2 + r.atkGrow * 0.45)) : 0;
-  if (elGainDef) elGainDef.textContent = (r && defGrow > 0) ? `+${defGrow}` : '';
+  const defBefore = r ? Math.round((maxHp - r.hpGrow) * 0.2 + (atk - r.atkGrow) * 0.45) : def;
+  setBeforeAfter('denpa-before-def', elGainDef, defBefore, def);
 
   if (elSpd) elSpd.textContent = String(spd);
-  const spdGrow = r ? Math.max(1, Math.round(1.5 + r.atkGrow * 0.25)) : 0;
-  if (elGainSpd) elGainSpd.textContent = (r && spdGrow > 0) ? `+${spdGrow}` : '';
+  const spdBefore = r ? Math.round(20 + r.startLevel * 1.5 + Math.round((atk - r.atkGrow) * 0.25)) : spd;
+  setBeforeAfter('denpa-before-spd', elGainSpd, spdBefore, spd);
 
   if (elCharArt) {
     elCharArt.src = getFighterIconUrl(fighter);
@@ -162,6 +198,14 @@ function showDenpaStatusModal(fighter: Fighter, options: {
     } else {
       elSkillNotice.style.display = 'none';
     }
+  }
+
+  // 2026/12/09 追加: お絵かき味方の性格(AI評価で付き、セーブにも残る)
+  const personalityEl = document.getElementById('denpa-status-personality');
+  if (personalityEl) {
+    const personality = (fighter.isDrawnAlly && fighter.drawnPersonality) ? fighter.drawnPersonality : '';
+    personalityEl.textContent = personality ? `性格：${personality}` : '';
+    personalityEl.style.display = personality ? 'block' : 'none';
   }
 
   // 鮮度情報表示
@@ -185,6 +229,12 @@ function showDenpaStatusModal(fighter: Fighter, options: {
       freshFill.className = `denpa-freshness-box-meter-fill ${info.cls}`;
     }
     if (elName) elName.textContent = (typeof getMoldedDisplayName === 'function') ? getMoldedDisplayName(fighter) : fighter.name;
+    // 2026/12/09 追加: プレゼント育成でステータスが伸びたぶんを、その場の表示にも反映する
+    if (elHp) elHp.textContent = String(fighter.maxHp);
+    if (elMp) elMp.textContent = String(fighter.maxMp || 0);
+    if (elAtk) elAtk.textContent = String(fighter.atk);
+    if (elDef) elDef.textContent = String(Math.round(fighter.maxHp * 0.2 + fighter.atk * 0.45));
+    if (elSpd) elSpd.textContent = String(Math.round(20 + (fighter.level || 1) * 1.5 + Math.round((fighter.atk || 10) * 0.25)));
     refreshDenpaPresentCounts();
   };
   const refreshDenpaPresentCounts = () => {
@@ -205,6 +255,21 @@ function showDenpaStatusModal(fighter: Fighter, options: {
       const n = kind === 'berry' ? (counts.berries || 0) : kind === 'nuts' ? (counts.nuts || 0) : freshFish;
       b.disabled = n <= 0;
     });
+    // 2026/12/09 追加: 育成の効果と、この仲間の育成の進み具合(上限まであと何回か)を出す
+    const growthLine = document.getElementById('denpa-present-growth-line');
+    if (growthLine) {
+      const defs = (typeof window.PRESENT_DEFS !== 'undefined' && Array.isArray(window.PRESENT_DEFS)) ? window.PRESENT_DEFS : [];
+      const bonus = (typeof window.getPresentBonus === 'function') ? window.getPresentBonus(fighter) : { hp: 0, atk: 0, mp: 0 };
+      const parts = defs.map(d => {
+        const cur = (bonus as Record<string, number>)[d.stat] || 0;
+        const rest = cur >= d.cap ? '上限' : `あと${Math.ceil((d.cap - cur) / d.amount)}回`;
+        return `${d.name}: ${d.statLabel}+${d.amount}・期限+${d.minutes}分（${rest}）`;
+      });
+      const total = (bonus.hp > 0 || bonus.atk > 0 || bonus.mp > 0)
+        ? `育成の合計 HP+${bonus.hp} こうげき+${bonus.atk} MP+${bonus.mp}。`
+        : '';
+      growthLine.textContent = total + parts.join('／');
+    }
   };
   const freshInfo = getDenpaFreshnessInfo(fighter);
   if (freshBox) {
@@ -1342,6 +1407,19 @@ window.togglePartyBoxScreen = function(): void {
   else renderBoxRoster();
 };
 
+/**
+ * 2026/12/09 追加: 胃袋が空で出発できないときの「冷蔵庫の子を食べよう」導入。
+ * パーティ画面をボックス(れいぞうこ)表示で開き、「たべる」ボタンへそのまま案内する。
+ * 呼び出し側(stomach.ts の startStomachEmptyGuidance)が確認ダイアログの「はい」で呼ぶ。
+ */
+window.openBoxEatGuide = function(): void {
+  renderBoxRoster();
+  partyModal.style.display = 'flex';
+  rememberPartyBgm();
+  if (typeof playBgm === 'function') playBgm(BGM_PATHS.box);
+  if (typeof showToast === 'function') showToast('食べる子を選んで「たべる」を押してね');
+};
+
 window.actionSendToBox = function(fighterIdx: number) {
   if (explorationPartyLocked) {
     showToast('探索中は パーティを いれかえできません');
@@ -1875,7 +1953,12 @@ function renderDexGrid() {
   const bannerEl = document.getElementById('dex-reward-banner');
   if (bannerEl) {
     const caughtCapturable = (typeof getDexCaughtCapturableCount === 'function') ? getDexCaughtCapturableCount() : 0;
-    const complete = capturableTotal > 0 && caughtCapturable >= capturableTotal;
+    // 2026/12/09 修正(新種追加後のコンプリート表示): 金枠と称号バナーは達成済み
+    // (dexCompletedAt あり)基準で維持する。新種が増えて現在の分母に届かなくなっても、
+    // 達成した人の称号は消えない。「つぎのごほうび」の行は未達成のときだけ出す。
+    // 捕獲数の表示(弁当につめた ○/○)は現在の分母のまま。
+    const achieved = (typeof dexCompletedAt === 'string' && !!dexCompletedAt);
+    const complete = achieved || (capturableTotal > 0 && caughtCapturable >= capturableTotal);
     dexBoxEl.classList.toggle('dex-complete-frame', complete);
     if (complete) {
       const dateText = (typeof dexCompletedAt === 'string' && dexCompletedAt) ? ` 達成日 ${dexCompletedAt}` : '';
@@ -2437,12 +2520,13 @@ function updateInventoryUI() {
         ].filter(Boolean).join('　');
         const nutrientKey = nutrientOf[sp.name] || 'protein';
         const rare = typeof isRareFish === 'function' && isRareFish(sp.name);
-        const useText = `${sp.eatRestore}回復 / ${nutrientLabels[nutrientKey]}`;
+        // 2026/12/09 変更: 魚は胃袋を回復しないので、HP回復と栄養の表記にする
+        const useText = `HP回復 / ${nutrientLabels[nutrientKey]}`;
         const eatColor = s.spoiled === total ? 'var(--red)' : s.expired > 0 && s.fresh === 0 ? '#d69b28' : 'var(--green)';
         return `<article class="fish-inventory-card ${state[1]} ${rare ? 'rare' : ''}" title="${sp.name}：${useText}">
           <div class="fish-inventory-top"><span class="fish-inventory-species">${sp.name}</span><span class="fish-inventory-count">×${total}</span>${rare ? '<span class="fish-inventory-rare">★ レア</span>' : ''}</div>
           <div class="fish-inventory-art">${buildFishSvg(sp.name)}</div>
-          <div class="fish-inventory-info"><span class="fish-inventory-freshness">${freshnessParts}</span><span class="fish-inventory-cold">${s.cold}ひき冷蔵</span><span class="fish-inventory-nutrient nutrient-${nutrientKey}">${nutrientShort[nutrientKey]}の栄養</span><small>${sp.eatRestore}回復</small></div>
+          <div class="fish-inventory-info"><span class="fish-inventory-freshness">${freshnessParts}</span><span class="fish-inventory-cold">${s.cold}ひき冷蔵</span><span class="fish-inventory-nutrient nutrient-${nutrientKey}">${nutrientShort[nutrientKey]}の栄養</span><small>HP回復</small></div>
           <button class="btn fish-inventory-eat" style="background:${eatColor};" onclick="requestEatFishSpecies('${sp.name}')">食べる</button>
         </article>`;
       }).join('')}</div>`;

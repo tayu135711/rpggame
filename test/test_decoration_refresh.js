@@ -76,29 +76,31 @@ function evalArray(src, constName) {
 
 const defs = evalArray(deco, 'DECORATION_ITEM_DEFS');
 const tiers = evalArray(config, 'GOLDEN_CHEST_RARITY_TIERS');
-const harvestTrades = evalArray(eventStage, 'HARVEST_TRADES');
 
 console.log('\n[decoration-refresh] 家具の種類');
-check('家具が19種類ある(7種→17種→18種→19種。トロフィー・黄金の図鑑台含む)', defs.length === 19, `defs.length=${defs.length}`);
+check('家具が28種類ある(7種→17種→18種→19種→20種→28種。トロフィー・黄金の図鑑台・クリームのソファ・節目の家具8種含む)', defs.length === 28, `defs.length=${defs.length}`);
 check('黄金の図鑑台の入手先は全図鑑達成(dex)だけ(2026/12/08 全図鑑達成報酬)', defs.find(d => d.key === 'dexstand')?.source === 'dex');
 check('トロフィーの入手先は宝箱(chest)(2026/12/06 ボスラッシュ撤廃で付け替え)', defs.find(d => d.key === 'trophy')?.source === 'chest');
 check('全ての家具にアイコン・価格・テーマ・入手ルート・starterがある',
   defs.every(d => typeof d.key === 'string' && typeof d.label === 'string' && typeof d.icon === 'string'
     && typeof d.price === 'number' && typeof d.theme === 'string'
-    && ['shop', 'chest', 'diamond', 'dex'].includes(d.source)
+    && ['shop', 'chest', 'diamond', 'dex', 'hidden'].includes(d.source)
     && typeof d.starter === 'boolean' && typeof d.build === 'function'));
 const starterKeys = defs.filter(d => d.starter).map(d => d.key).sort();
 check('最初の7種だけがフェーズ報酬(starter)対象', JSON.stringify(starterKeys) === JSON.stringify(['bench', 'cottage', 'cratebuoy', 'flowerbed', 'lamppost', 'lantern', 'parasol']), `starter=${starterKeys.join(',')}`);
 check('既存7種の値段は30コインのまま',
   defs.filter(d => d.starter).every(d => d.price === 30));
 const newShopPrices = defs.filter(d => !d.starter && d.source === 'shop').map(d => d.price);
-check('新しいどうぐや家具は7種で、値段は50〜100コイン(2026/12/06 キャンディケーンが移行して+1種)',
-  newShopPrices.length === 7 && newShopPrices.every(p => p >= 50 && p <= 100), `prices=${newShopPrices.join(',')}`);
+check('どうぐや家具は15種で、値段は50〜140コイン(2026/12/09 節目の家具8種を追加)',
+  newShopPrices.length === 15 && newShopPrices.every(p => p >= 50 && p <= 140), `prices=${newShopPrices.join(',')}`);
 check('宝箱限定の家具は4種(カップケーキ・光るキノコ・ウィルオウィスプ・トロフィー)',
   defs.filter(d => d.source === 'chest').map(d => d.key).sort().join(',') === 'cupcake,glowmushroom,trophy,willowisp'
 
   && defs.find(d => d.key === 'candycane').source === 'shop'
   && defs.find(d => d.key === 'candycane').price === 100);
+check('クリームのソファの入手先は迷宮の隠し(hidden)だけ(2026/12/09 迷宮再設計 Phase 1)',
+  defs.find(d => d.key === 'creamsofa')?.source === 'hidden'
+  && defs.filter(d => d.source === 'hidden').length === 1);
 check('ダイヤショップ限定の家具は0種(ウィルオウィスプは宝箱へ移行)',
   defs.filter(d => d.source === 'diamond').length === 0);
 check('テーマは5つ(自然・和風・海・お菓子・ふしぎ)ある',
@@ -108,7 +110,7 @@ check('全ての家具に障害物半径がある',
     const radiiMatch = deco.match(/const DECORATION_OBSTACLE_RADII[^;]*;/s);
     return radiiMatch && defs.every(d => new RegExp(`${d.key}: [\\d.]+`).test(radiiMatch[0]));
   })());
-check('decorationInventory の初期値に19種ぜんぶのキーがある',
+check('decorationInventory の初期値に28種ぜんぶのキーがある',
   defs.every(d => new RegExp(`${d.key}: 0`).test(deco)));
 
 // build() がスタブ環境で呼べる(ビルダー名の間違い・引数の間違いが無い)
@@ -119,7 +121,9 @@ console.log('\n[decoration-refresh] 新家具のモデル生成');
   ['buildBench', 'buildFlowerBed', 'buildStoneLantern', 'buildDecoCottage', 'buildLamppost',
     'buildParasolTable', 'buildCrateBuoyStack', 'buildPalmTree', 'buildRockClusterProp',
     'buildBerryBushProp', 'buildFallenLogProp', 'buildSignboard', 'buildDryingNet',
-    'buildCupcakeProp', 'buildCandyCaneProp', 'buildGlowMushroomClusterProp', 'buildWillOWispProp', 'buildTrophyProp', 'buildDexStand']
+    'buildCupcakeProp', 'buildCandyCaneProp', 'buildGlowMushroomClusterProp', 'buildWillOWispProp', 'buildTrophyProp', 'buildDexStand', 'buildCreamSofa',
+    // 2026/12/09 追加(店の品揃えパワーアップ): 節目の家具8種のビルダー
+    'buildLeafyTreeProp', 'buildShellProp', 'buildPineTreeProp', 'buildStarfishProp', 'buildTidePoolProp', 'buildLookoutPlatform']
     .forEach(name => { builders[name] = (...args) => fakeMesh(); });
   class FakeGroup {
     constructor() { this.children = []; this.position = { set() {}, x: 0, y: 0, z: 0 }; this.rotation = {}; }
@@ -136,7 +140,7 @@ console.log('\n[decoration-refresh] 新家具のモデル生成');
       builtOk = false; builtDetail = `${d.key}: ${e.message}`;
     }
   });
-  check('19種ぜんぶの build() がエラーなくモデルを返す', builtOk, builtDetail);
+  check('28種ぜんぶの build() がエラーなくモデルを返す', builtOk, builtDetail);
 }
 
 console.log('\n[decoration-refresh] じゆう配置の上限');
@@ -173,7 +177,8 @@ check('所持数0の種類は未所持カード表示で、入手方法のヒン
   check('入手方法のヒントがルートごとに違う',
     hintFn({ source: 'shop' }).includes('どうぐや')
     && hintFn({ source: 'chest' }).includes('宝箱')
-    && hintFn({ source: 'diamond' }).includes('ダイヤショップ'));
+    && hintFn({ source: 'diamond' }).includes('ダイヤショップ')
+    && hintFn({ source: 'hidden' }).includes('かくし場所'));
 }
 check('ピッカーのフッターに「どうぐやで買う」(お店への導線)がある',
   html.includes('id="btn-decoration-shop"') && html.includes('どうぐやで買う')
@@ -240,8 +245,10 @@ check('ウィルオウィスプはダイヤショップから外れ金の宝箱�
 check('おまつりスタンプの入手ルートはもう無い',
   !defs.some(d => d.source === 'festival' || d.source === 'harvest'));
 
-check('実り交換に家具が2品ある(干し網・看板)',
-  harvestTrades.some(t => t.id === 'deco-dryingnet') && harvestTrades.some(t => t.id === 'deco-signboard'));
+check('干し網・看板はどうぐやで買える (2026/12/09 実り交換の削除後も入手可能)',
+  defs.find(d => d.key === 'dryingnet').source === 'shop'
+  && defs.find(d => d.key === 'signboard').source === 'shop'
+  && !eventStage.includes('HARVEST_TRADES'));
 check('フェーズB/C到達報酬は最初の7種だけ(新家具まで配らない)',
   deco.includes('const starterDefs = DECORATION_ITEM_DEFS.filter(def => def.starter)'));
 check('全種類コンプリートのトーストが種類数を動的に出す(7固定でない)',

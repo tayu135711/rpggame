@@ -93,6 +93,8 @@ console.log('--- イベントクリア報酬(まつりの実りなし・数値�
   ctx.window.getCompostSaveState = () => ({ ...compost });
   ctx.window.restoreCompostSaveState = (cs) => { Object.assign(compost, cs); };
   ctx.window.coins = 0;
+  ctx.window.playerEquipInventory = [];
+  ctx.window.getAllFighters = () => [];
   ctx.window.updateCurrencyUI = () => {};
   ctx.window.saveGame = () => {};
   ctx.window.showToast = () => {};
@@ -110,6 +112,7 @@ console.log('--- イベントクリア報酬(まつりの実りなし・数値�
   `;
   const code = prelude
     + sliceFn(src, 'scaleCoinForEvent') + '\n'
+    + sliceFn(src, 'ownsTravelerCharm') + '\n'
     + sliceFn(src, 'grantEventChapterRewards') + '\n'
     + sliceFn(src, 'grantEventWreckClearRewards') + '\n'
     + sliceFn(src, 'grantEventWarehouseClearRewards') + '\n'
@@ -127,6 +130,10 @@ console.log('--- イベントクリア報酬(まつりの実りなし・数値�
   const r3 = ev('grantEventWreckClearRewards()');
   check('3回目(マイルストーン)報酬(周回+マイルストーン)', compost.berries === 14 && compost.nuts === 10
     && r3.messages.some(m => m.includes('野いちご+4')) && !r3.messages.some(m => m.includes('まつりの実り')), r3.messages.join(' / '));
+  check('3回目で限定装備「旅人の守り」が渡る (2026/12/09 実り交換から移設)',
+    r3.messages.some(m => m.includes('限定装備「旅人の守り」を手に入れた'))
+    && ctx.window.playerEquipInventory.length === 1
+    && ctx.window.playerEquipInventory[0].name === '旅人の守り');
   const coinsBeforeStation = ctx.window.coins;
   const r4 = ev('grantEventStationClearRewards()');
   check('宇宙ステーションの初回報酬(野いちご+10・木の実+8)', compost.berries === 24 && compost.nuts === 18 && r4.firstClear === true);

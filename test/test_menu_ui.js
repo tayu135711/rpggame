@@ -19,14 +19,15 @@ function check(name, fn) {
 const islandButtons = [...document.querySelectorAll('#island-menu-dropdown-panel .island-menu-section > button')];
 // 2026/12/09 変更: 「オンライン」まとめ入口を廃止し、アリーナ・協力ボス・お知らせ・
 // プレゼント・ご意見箱を機能ごとの入口に分けた(20個)。
-check('島メニューのボタンは20個(機能別入口へ分離後。どれも配線済み)', () => {
+// 2026/12/09 追加: システムに「タイトルに戻る」(btn-return-title)を足して21個。
+check('島メニューのボタンは21個(タイトルに戻る追加後。どれも配線済み)', () => {
   assert.deepEqual(islandButtons.map(b => b.id), [
     'btn-open-party', 'btn-open-inventory', 'btn-open-dex', 'btn-open-sea-chart', 'btn-open-todo',
     'btn-open-login-bonus', 'btn-open-appearance',
     'btn-open-cooking',
     'btn-open-pvp', 'btn-open-arena', 'btn-open-coop', 'btn-decoration-mode', 'btn-open-ally-draw-hut',
     'btn-open-announcements', 'btn-open-presents',
-    'btn-open-help', 'btn-open-feedback', 'btn-open-settings', 'btn-save-game', 'btn-restore-save',
+    'btn-open-help', 'btn-open-feedback', 'btn-open-settings', 'btn-save-game', 'btn-return-title',
   ]);
 });
 check('島メニューの全ボタンにラベル(.menu-btn-label)がある', () => {
@@ -47,7 +48,6 @@ check('島メニューの全ボタンに短い説明(.menu-btn-desc)がある', 
 });
 check('紛らわしいボタンの説明が動作を表している', () => {
   const descOf = (id) => document.querySelector(`#${id} .menu-btn-desc`).textContent;
-  assert.match(descOf('btn-restore-save'), /直前のセーブに戻す/);
   assert.match(descOf('btn-open-ally-draw-hut'), /描いて/);
   assert.match(descOf('btn-decoration-mode'), /家具/);
   assert.match(descOf('btn-open-todo'), /目標/);
@@ -104,6 +104,127 @@ for (const [file, fnName] of [
     assert.match(src, /menu-btn-label/);
   });
 }
+// ---- 2026/12/09: メニューの右端寄せと「タイトルに戻る」 ----
+check('メニューは全画面ボタン分の余白なしで右端14pxに寄っている', () => {
+  assert.match(css, /#island-menu-buttons \{\s*top: calc\(max\(14px, env\(safe-area-inset-top\)\) - 2px\);\s*right: max\(14px, env\(safe-area-inset-right\)\);/);
+  assert.ok(!css.includes('env(safe-area-inset-right)) + 40px + 10px'), '全画面ボタン分の余白が残っている');
+  assert.ok(!css.includes('right: -50px'), 'パネルの全画面ボタン合わせ(-50px)が残っている');
+});
+check('メニューパネルはボタンの右端にそろっている(通常・横向き低背とも right:0)', () => {
+  assert.match(css, /#island-menu-dropdown-panel \{\s*right: 0;/);
+  assert.match(css, /#island-menu-dropdown-panel \{ width: min\(520px, calc\(100vw - 20px\)\); right: 0; \}/);
+  assert.ok(!/#island-menu-dropdown-panel \{[^}]*right: 40px/.test(css), '横向きパネルに旧 right:40px が残っている');
+});
+check('探索メニューも右端8pxに寄っている(ミニマップは top:62px で下)', () => {
+  assert.match(css, /#explore-menu-buttons \{ top: 8px; right: 8px; left: auto;/);
+  assert.ok(!css.includes('#explore-menu-buttons { top: 8px; right: 64px;'), '探索メニューに旧 right:64px が残っている');
+  assert.match(css, /#minimap-wrap \{ top: 62px; right: 8px;/);
+});
+check('「タイトルに戻る」ボタンがシステム欄にあり、文言が動作を表している', () => {
+  const btn = document.querySelector('#island-menu-dropdown-panel [data-menu-section="system"] #btn-return-title');
+  assert.ok(btn, 'btn-return-title がシステム欄にない');
+  assert.equal(btn.querySelector('.menu-btn-label').textContent.trim(), 'タイトルに戻る');
+  assert.match(btn.querySelector('.menu-btn-desc').textContent, /セーブしてタイトル画面へ/);
+  // save-meta の直前(セーブ系の並びの最後)に置く
+  assert.equal(btn.nextElementSibling.id, 'save-meta');
+});
+check('タイトル復帰ハンドラ: 確認→セーブ成功時だけタイトル再表示', () => {
+  const src = fs.readFileSync(path.join(root, 'js', 'main.ts'), 'utf8');
+  assert.match(src, /getElementById\('btn-return-title'\)/);
+  assert.match(src, /message: 'セーブしてタイトルに戻りますか？'/);
+  assert.match(src, /yesLabel: 'タイトルに戻る'/);
+  assert.match(src, /initialFocus: 'no'/);
+  assert.match(src, /const saved = typeof saveGame === 'function' \? saveGame\(false\) : false;/);
+  assert.match(src, /if \(!saved\) \{[\s\S]*?タイトルに戻るのをやめました/);
+  assert.match(src, /function reopenTitleScreen\(\)/);
+  assert.match(src, /titleScreenOpen = true;/);
+  assert.match(src, /classList\.add\('title-screen-active'\)/);
+  assert.match(src, /refreshTitleSaveButtons\(\)/);
+  assert.match(src, /refreshTitleTip\(\)/);
+  assert.match(src, /playBgm\(BGM_PATHS\.title\)/);
+  assert.match(src, /closeAllVisibleOverlays/);
+});
+// ---- 2026/12/09: ファイルバックアップの折りたたみ ----
+check('ファイルバックアップは初期状態で閉じた折りたたみになっている', () => {
+  const details = document.querySelector('#audio-settings-modal #file-backup-details');
+  assert.ok(details, '#file-backup-details がない');
+  assert.equal(details.tagName, 'DETAILS');
+  assert.equal(details.hasAttribute('open'), false, '初期状態で開いている');
+  const summary = details.querySelector(':scope > summary');
+  assert.ok(summary, 'summary がない');
+  assert.equal(summary.textContent.trim(), 'くわしい人向けのバックアップ');
+});
+check('折りたたみの中の説明とボタン(id・文言)が保たれている', () => {
+  const details = document.querySelector('#file-backup-details');
+  assert.match(details.textContent, /普段は使わなくて大丈夫です。サーバーに保存できないときや、不具合を報告するときに、セーブデータをファイルに書き出して使います。/);
+  const exportBtn = details.querySelector('#btn-export-save');
+  const importBtn = details.querySelector('#btn-import-save-trigger');
+  const input = details.querySelector('#input-import-save');
+  assert.ok(exportBtn && importBtn && input, 'ボタン/input が折りたたみの中にない');
+  assert.match(exportBtn.textContent, /ファイルに保存/);
+  assert.match(importBtn.textContent, /ファイルから読み込む/);
+  assert.equal(input.getAttribute('type'), 'file');
+});
+check('引き継ぎコード注意文がファイル保存の案内つきになっている', () => {
+  const cloud = document.querySelector('#cloud-settings-section');
+  assert.match(cloud.textContent, /コードと端末の両方を失うと、サーバーに保存したセーブは取り戻せません。大切に控えてください。ファイルに保存しておくと、そちらからも読み込めます。/);
+  assert.ok(!cloud.textContent.includes('なくすとセーブを取り戻す方法はありません'), '旧注意文が残っている');
+});
+check('設定画面のセーブまわりの文言に「クラウド」が残っていない', () => {
+  const cloud = document.querySelector('#cloud-settings-section');
+  const details = document.querySelector('#file-backup-details');
+  assert.ok(!cloud.textContent.includes('クラウド'), 'セーブの引き継ぎ欄に「クラウド」が残っている');
+  assert.ok(!details.textContent.includes('クラウド'), 'ファイル折りたたみに「クラウド」が残っている');
+  assert.match(cloud.textContent, /セーブの引き継ぎ/);
+});
+check('設定の並び: あそびやすさ→セーブの引き継ぎ→バックアップ→サウンド', () => {
+  const modal = document.querySelector('#audio-settings-modal');
+  const heads = [...modal.querySelectorAll('.settings-heading')].map(h => h.textContent.trim());
+  const iPlay = heads.indexOf('あそびやすさ');
+  const iCloud = heads.indexOf('セーブの引き継ぎ');
+  const iFile = heads.indexOf('くわしい人向けのバックアップ');
+  const iSound = heads.indexOf('サウンド');
+  assert.ok(iPlay >= 0 && iPlay < iCloud && iCloud < iFile && iFile < iSound, '設定セクションの並びが想定と違う: ' + heads.join(','));
+  assert.match(modal.textContent, /画質・音量・セーブの引き継ぎを、この端末に合わせて調整できます/);
+});
+check('自動保存の開始ボタンが設定にある(初期は隠れている)', () => {
+  const btn = document.querySelector('#btn-cloud-start');
+  assert.ok(btn, '#btn-cloud-start がない');
+  assert.match(btn.textContent, /自動保存を始める/);
+  assert.equal(btn.style.display, 'none', '初期表示で見えている(未設定判定はcloud側で出す)');
+});
+check('セーブまわりの文言に「復元」「復旧」「ふっき」が残っていない', () => {
+  const modal = document.querySelector('#audio-settings-modal');
+  for (const w of ['復元', '復旧', 'ふっき']) assert.ok(!modal.textContent.includes(w), `設定画面に「${w}」が残っている`);
+  assert.match(modal.textContent, /コードで引き継ぐ/);
+  assert.match(modal.textContent, /🔄 今すぐ保存/);
+});
+check('島メニューに「直前に戻す」ボタンが無い(2026/12/09 廃止)', () => {
+  assert.equal(document.querySelector('#btn-restore-save'), null);
+  const menu = document.querySelector('#island-menu-buttons');
+  assert.ok(!menu.textContent.includes('直前に戻す'), '島メニューに「直前に戻す」が残っている');
+  const save = fs.readFileSync(path.join(root, 'js', 'save.ts'), 'utf8');
+  assert.ok(!save.includes("getElementById('btn-restore-save')"), 'save.ts に廃止ボタンの配線が残っている');
+  // 控え(_backup)と破損時の復旧案内は内部の安全策として残す
+  assert.match(save, /_backup/);
+  assert.match(save, /function tryRestoreSaveBackup/);
+});
+check('セーブ読み込み成功時にタイトル/島の表示を更新する配線がある', () => {
+  const save = fs.readFileSync(path.join(root, 'js', 'save.ts'), 'utf8');
+  assert.match(save, /refreshTitleSaveButtons/);
+  assert.match(save, /refreshIslandAfterSaveRestore/);
+  const island = fs.readFileSync(path.join(root, 'js', 'island-stage.ts'), 'utf8');
+  assert.match(island, /function refreshIslandAfterSaveRestore/);
+  assert.match(island, /renderStageSelectGrid\(\)/);
+  const main = fs.readFileSync(path.join(root, 'js', 'main.ts'), 'utf8');
+  assert.match(main, /btn-audio-settings-close[\s\S]{0,200}refreshTitleSaveButtons/);
+});
+check('自動保存開始ボタンの表示切替と配線がある', () => {
+  const cloud = fs.readFileSync(path.join(root, 'js', 'cloud-save.ts'), 'utf8');
+  assert.match(cloud, /btn-cloud-start/);
+  assert.match(cloud, /cloudShowSetupDialog\(!cloudLocalSaveData\(\)\)/);
+  assert.match(cloud, /!cloudState\.deviceId && !cloudState\.transferred/);
+});
 check('会話文に「リタイアボタン」の呼び方が残っていない', () => {
   const src = fs.readFileSync(path.join(root, 'js', 'event-stage.ts'), 'utf8');
   assert.ok(!src.includes('リタイアボタン'));

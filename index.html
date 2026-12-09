@@ -549,6 +549,11 @@
       <div class="appearance-controls">
         <div class="appearance-group-label" id="appearance-form-label">すがた</div>
         <div id="appearance-form-options" role="radiogroup" aria-labelledby="appearance-form-label"></div>
+        <div id="appearance-name-group">
+          <div class="appearance-group-label" id="appearance-name-label">なまえを教えてね！</div>
+          <input id="appearance-name-input" type="text" maxlength="12" placeholder="オンラインで表示される名前" autocomplete="off" aria-labelledby="appearance-name-label">
+          <div class="appearance-name-note">あとから設定で変えられるよ（空でもOK）</div>
+        </div>
         <div class="appearance-group-label" id="appearance-gender-label">① 男の子・女の子</div>
         <div id="appearance-gender-options" role="radiogroup" aria-labelledby="appearance-gender-label"></div>
         <div class="appearance-group-label" id="appearance-style-label">② かみがた・かざり</div>
@@ -563,7 +568,7 @@
 <!-- タイトル画面の音量設定 -->
 <div id="audio-settings-modal" class="modal-overlay" aria-hidden="true">
   <div id="audio-settings-box" class="modal-box tag-panel">
-    <div class="appearance-heading"><span class="appearance-kicker">GAME SETTINGS</span><h2>設定</h2><p>画質と音量を、この端末に合わせて調整できます</p></div>
+    <div class="appearance-heading"><span class="appearance-kicker">GAME SETTINGS</span><h2>設定</h2><p>画質・音量・セーブの引き継ぎを、この端末に合わせて調整できます</p></div>
     <section class="settings-section" aria-label="画質">
       <h3 class="settings-heading">画質</h3>
       <div class="gfx-presets" role="group" aria-label="画質プリセット">
@@ -602,30 +607,25 @@
       <div class="gfx-row"><span class="gfx-label">カメラの距離<small>島とフィールド</small></span>
         <div class="gfx-seg" data-gfx-key="cameraDistance"><button type="button" data-value="near">近い</button><button type="button" data-value="normal">ふつう</button><button type="button" data-value="far">遠い</button></div></div>
     </section>
-    <h3 class="settings-heading">サウンド</h3>
-    <label class="audio-setting-row"><span>音楽</span><input id="bgm-volume-range" type="range" min="0" max="100" step="1" value="40"><output id="bgm-volume-value">40%</output></label>
-    <label class="audio-setting-row"><span>効果音</span><input id="sfx-volume-range" type="range" min="0" max="100" step="1" value="50"><output id="sfx-volume-value">50%</output></label>
-    <div class="gfx-row"><span class="gfx-label">タケオのボイス<small>会話の音声</small></span>
-      <div class="gfx-seg" id="voice-enabled-seg"><button type="button" data-value="false">オフ</button><button type="button" data-value="true">オン</button></div></div>
-    <label class="audio-setting-row"><span>ボイス</span><input id="voice-volume-range" type="range" min="0" max="100" step="1" value="90"><output id="voice-volume-value">90%</output></label>
-    <section class="settings-section" id="cloud-settings-section" aria-label="クラウドセーブ">
-      <h3 class="settings-heading">クラウドセーブ</h3>
+    <section class="settings-section" id="cloud-settings-section" aria-label="セーブの引き継ぎ">
+      <h3 class="settings-heading">セーブの引き継ぎ</h3>
       <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
         <p id="cloud-display-name" style="font-size:14px;color:#eee;margin:0;flex:1;min-width:140px;"></p>
         <button class="btn" id="btn-cloud-display-name" type="button" style="background:#4a5568;">✏️ 表示名を変える</button>
       </div>
       <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px;">
-        <p id="cloud-settings-status" style="font-size:12px;color:#aaa;margin:0;flex:1;min-width:140px;">状態：未設定</p>
-        <button class="btn" id="btn-cloud-sync-now" type="button" style="background:#2b6cb0;">☁️ 今すぐ同期</button>
+        <p id="cloud-settings-status" style="font-size:12px;color:#aaa;margin:0;flex:1;min-width:140px;">セーブ：未設定</p>
+        <button class="btn" id="btn-cloud-sync-now" type="button" style="background:#2b6cb0;">🔄 今すぐ保存</button>
       </div>
+      <button class="btn" id="btn-cloud-start" type="button" style="display:none;margin-top:10px;background:#2b6cb0;">🔄 自動保存を始める</button>
       <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px;">
         <button class="btn" id="btn-cloud-issue-code" type="button" style="flex:1;min-width:140px;background:#2f855a;">🔑 引き継ぎコード発行</button>
-        <button class="btn" id="btn-cloud-redeem" type="button" style="flex:1;min-width:140px;background:#b7791f;">📥 コードで復旧</button>
+        <button class="btn" id="btn-cloud-redeem" type="button" style="flex:1;min-width:140px;background:#b7791f;">📲 コードで引き継ぐ</button>
       </div>
       <details style="margin-top:10px;">
-        <summary style="font-size:12px;color:#aaa;cursor:pointer;">クラウドセーブについて（保存するもの・引き継ぎコード・削除）</summary>
+        <summary style="font-size:12px;color:#aaa;cursor:pointer;">セーブの引き継ぎについて（保存するもの・引き継ぎコード・削除）</summary>
         <div style="font-size:12px;color:#888;line-height:1.7;margin-top:6px;">
-          <p style="margin:0 0 6px;">クラウドセーブを使うと、セーブデータをサーバーに保存して、別の端末でも続きから遊べます。</p>
+          <p style="margin:0 0 6px;">セーブを自動でサーバーにも保存します。端末を変えても、引き継ぎコードで続きから遊べます。</p>
           <p style="margin:0 0 2px;color:#aaa;">保存するもの</p>
           <ul style="margin:0 0 6px;padding-left:18px;">
             <li>セーブデータ（ゲームの進行状況）</li>
@@ -637,23 +637,33 @@
           <ul style="margin:0 0 6px;padding-left:18px;">
             <li>端末を変えたときにセーブを取り戻すための合言葉です</li>
             <li>発行したときに1回だけ表示されます。あとから見ることはできません</li>
-            <li>なくすとセーブを取り戻す方法はありません。大切に控えてください</li>
+            <li>コードと端末の両方を失うと、サーバーに保存したセーブは取り戻せません。大切に控えてください。ファイルに保存しておくと、そちらからも読み込めます。</li>
             <li>他の人に見せないでください。知っている人はセーブを引き継げてしまいます</li>
           </ul>
-          <p style="margin:0;">データの削除：この画面から、クラウド上のセーブデータをいつでも削除できます。削除すると元に戻せません。端末内のセーブは消えません。</p>
+          <p style="margin:0;">データの削除：この画面から、サーバー上のセーブデータをいつでも削除できます。削除すると元に戻せません。端末内のセーブは消えません。</p>
         </div>
       </details>
-      <button class="btn" id="btn-cloud-delete" type="button" style="margin-top:10px;background:#9b2c2c;">クラウドのデータを削除</button>
+      <button class="btn" id="btn-cloud-delete" type="button" style="margin-top:10px;background:#9b2c2c;">サーバーのデータを削除</button>
     </section>
-    <section class="settings-section" aria-label="セーブデータ">
-      <h3 class="settings-heading">ファイルのバックアップ</h3>
-      <p style="font-size:12px;color:#aaa;margin:0 0 10px;">セーブデータをファイルに書き出して、バックアップできます。</p>
+    <!-- 2026/12/09 変更: 表向きはサーバーへの自動保存だけにし、ファイルの書き出し/復元は
+         折りたたみに残した(機能はそのまま。ボタンとinputのidは不変) -->
+    <details class="settings-section" id="file-backup-details" aria-label="くわしい人向けのバックアップ">
+      <summary class="settings-heading" style="cursor:pointer;padding:12px 0;">くわしい人向けのバックアップ</summary>
+      <p style="font-size:12px;color:#aaa;margin:0 0 10px;">普段は使わなくて大丈夫です。サーバーに保存できないときや、不具合を報告するときに、セーブデータをファイルに書き出して使います。</p>
       <div style="display:flex;gap:10px;flex-wrap:wrap;">
-        <button class="btn" id="btn-export-save" type="button" style="flex:1;min-width:140px;background:#2b6cb0;">📥 ファイルに保存</button>
-        <button class="btn" id="btn-import-save-trigger" type="button" style="flex:1;min-width:140px;background:#b7791f;">📤 ファイルから復元</button>
+        <button class="btn" id="btn-export-save" type="button" style="flex:1;min-width:140px;background:#2b6cb0;">💾 ファイルに保存</button>
+        <button class="btn" id="btn-import-save-trigger" type="button" style="flex:1;min-width:140px;background:#b7791f;">📂 ファイルから読み込む</button>
         <input type="file" id="input-import-save" accept=".json,application/json" style="display:none;">
       </div>
-    </section>
+    </details>
+    <h3 class="settings-heading">サウンド</h3>
+    <label class="audio-setting-row"><span>音楽</span><input id="bgm-volume-range" type="range" min="0" max="100" step="1" value="40"><output id="bgm-volume-value">40%</output></label>
+    <label class="audio-setting-row"><span>効果音</span><input id="sfx-volume-range" type="range" min="0" max="100" step="1" value="50"><output id="sfx-volume-value">50%</output></label>
+    <div class="gfx-row"><span class="gfx-label">タケオのボイス<small>会話の音声</small></span>
+      <div class="gfx-seg" id="voice-enabled-seg"><button type="button" data-value="false">オフ</button><button type="button" data-value="true">オン</button></div></div>
+    <label class="audio-setting-row"><span>ボイス</span><input id="voice-volume-range" type="range" min="0" max="100" step="1" value="90"><output id="voice-volume-value">90%</output></label>
+    
+    
     <button class="btn audio-settings-close" id="btn-audio-settings-close" type="button">とじる</button>
   </div>
 </div>
@@ -745,7 +755,7 @@
           <button class="btn" id="btn-open-feedback"><span class="menu-btn-icon" style="--menu-icon-bg:#c8f2e0" aria-hidden="true">✉️</span><span class="menu-btn-text"><span class="menu-btn-label">ご意見箱</span><span class="menu-btn-desc">バグ報告・感想を送る</span></span></button>
           <button class="btn" id="btn-open-settings"><span class="menu-btn-icon" style="--menu-icon-bg:#cfd8dc" aria-hidden="true">⚙️</span><span class="menu-btn-text"><span class="menu-btn-label">設定</span><span class="menu-btn-desc">画質・音量・遊びやすさ</span></span></button>
           <button class="btn" id="btn-save-game" style="background:var(--defend);"><span class="menu-btn-icon" style="--menu-icon-bg:#a7e8bd" aria-hidden="true">💾</span><span class="menu-btn-text"><span class="menu-btn-label">セーブ</span><span class="menu-btn-desc">今の状態を記録する</span></span></button>
-          <button class="btn" id="btn-restore-save" style="background:#8a6aa8;" title="直前のセーブに戻す"><span class="menu-btn-icon" style="--menu-icon-bg:#f7cad9" aria-hidden="true">↩️</span><span class="menu-btn-text"><span class="menu-btn-label">復元</span><span class="menu-btn-desc">直前のセーブに戻す</span></span></button>
+          <button class="btn" id="btn-return-title" title="セーブしてタイトル画面へ戻る"><span class="menu-btn-icon" style="--menu-icon-bg:#cdeac0" aria-hidden="true">🏠</span><span class="menu-btn-text"><span class="menu-btn-label">タイトルに戻る</span><span class="menu-btn-desc">セーブしてタイトル画面へ</span></span></button>
           <span id="save-meta" aria-live="polite"></span>
         </div>
       </div>
@@ -885,7 +895,7 @@
     <div class="denpa-status-left">
       <div class="denpa-status-header">
         <div class="denpa-status-header-top">
-          <span class="denpa-lv-badge">Lv.<span id="denpa-val-lv">--</span></span>
+          <span class="denpa-lv-badge">Lv.<span class="denpa-lv-before" id="denpa-lv-before"></span><span id="denpa-val-lv">--</span></span>
           <span class="denpa-char-name" id="denpa-val-name">--</span>
         </div>
         <div class="denpa-gen-badge" id="denpa-val-sub">--</div>
@@ -893,26 +903,30 @@
       <div class="denpa-stats-list">
         <div class="denpa-stat-row">
           <span class="denpa-lbl">HP</span>
-          <span class="denpa-val"><span id="denpa-val-hp">--</span><span class="denpa-gain" id="denpa-gain-hp"></span></span>
-          <span class="denpa-lbl" style="margin-left:8px;">MP</span>
-          <span class="denpa-val"><span id="denpa-val-mp">--</span><span class="denpa-gain" id="denpa-gain-mp"></span></span>
+          <span class="denpa-val"><span class="denpa-before" id="denpa-before-hp"></span><span id="denpa-val-hp">--</span><span class="denpa-gain" id="denpa-gain-hp"></span></span>
+        </div>
+        <div class="denpa-stat-row">
+          <span class="denpa-lbl">MP</span>
+          <span class="denpa-val"><span class="denpa-before" id="denpa-before-mp"></span><span id="denpa-val-mp">--</span><span class="denpa-gain" id="denpa-gain-mp"></span></span>
         </div>
         <div class="denpa-stat-row">
           <span class="denpa-lbl">こうげき</span>
-          <span class="denpa-val"><span id="denpa-val-atk">--</span><span class="denpa-gain" id="denpa-gain-atk"></span></span>
+          <span class="denpa-val"><span class="denpa-before" id="denpa-before-atk"></span><span id="denpa-val-atk">--</span><span class="denpa-gain" id="denpa-gain-atk"></span></span>
         </div>
         <div class="denpa-stat-row">
           <span class="denpa-lbl">ぼうぎょ</span>
-          <span class="denpa-val"><span id="denpa-val-def">--</span><span class="denpa-gain" id="denpa-gain-def"></span></span>
+          <span class="denpa-val"><span class="denpa-before" id="denpa-before-def"></span><span id="denpa-val-def">--</span><span class="denpa-gain" id="denpa-gain-def"></span></span>
         </div>
         <div class="denpa-stat-row">
           <span class="denpa-lbl">すばやさ</span>
-          <span class="denpa-val"><span id="denpa-val-spd">--</span><span class="denpa-gain" id="denpa-gain-spd"></span></span>
+          <span class="denpa-val"><span class="denpa-before" id="denpa-before-spd"></span><span id="denpa-val-spd">--</span><span class="denpa-gain" id="denpa-gain-spd"></span></span>
         </div>
       </div>
       <div class="denpa-exp-block">
         <div class="denpa-stat-line"><span class="denpa-lbl">これまでの けいけんち</span><span class="denpa-val" id="denpa-val-total-exp">--</span></div>
         <div class="denpa-stat-line"><span class="denpa-lbl">つぎのレベルまで</span><span class="denpa-val" id="denpa-val-next-exp">--</span></div>
+        <div class="denpa-exp-bar-track"><div class="denpa-exp-bar-fill" id="denpa-exp-bar-fill"></div></div>
+        <div class="denpa-exp-bar-label" id="denpa-exp-bar-label"></div>
       </div>
       <div id="denpa-status-freshness-box" class="denpa-status-freshness-box" style="display:none;">
         <div class="denpa-freshness-box-top">
@@ -924,15 +938,19 @@
           <div class="denpa-freshness-box-meter-fill" id="denpa-status-freshness-meter-fill"></div>
         </div>
         <!-- 2026/12/03 追加(釣り大会): プレゼントをあげると期限が延びる。かびた仲間は期限を戻すと元に戻る -->
+        <!-- 2026/12/09 追加: プレゼント育成。あげるとステータスが伸びて期限ものびる(上限つき) -->
         <div id="denpa-status-present-box" class="denpa-present-box" style="display:none;">
-          <div class="denpa-present-title">プレゼント <span class="denpa-present-hint">期限がのびるよ。かびた仲間は期限を戻すと元に戻るよ</span></div>
+          <div class="denpa-present-title">プレゼント <span class="denpa-present-hint">あげると育って、期限ものびるよ。かびた仲間は期限を戻すと元に戻るよ</span></div>
           <div class="denpa-present-buttons">
             <button type="button" class="btn denpa-present-btn" data-present="berry">🍓 野いちご <span id="denpa-present-count-berry">0</span></button>
             <button type="button" class="btn denpa-present-btn" data-present="nuts">🌰 木の実 <span id="denpa-present-count-nuts">0</span></button>
             <button type="button" class="btn denpa-present-btn" data-present="fish">🐟 新鮮な魚 <span id="denpa-present-count-fish">0</span></button>
           </div>
+          <div id="denpa-present-growth-line" class="denpa-present-growth-line"></div>
         </div>
       </div>
+      <!-- 2026/12/09 追加: お絵かき味方の性格(AI評価で付き、セーブにも残る)。中身は showDenpaStatusModal が差し込む -->
+      <div id="denpa-status-personality" style="margin-top:6px; font-size:var(--fs-xs); font-weight:700; color:var(--ink); text-align:center; display:none;"></div>
       <div id="denpa-skill-notice" style="margin-top:6px; font-size:var(--fs-xs); font-weight:800; color:#ffe666; text-align:center; display:none;"></div>
       <!-- 2026/12/06 追加(宝箱見直し Phase 3): 雑魚専用装備の表示・付け替え。中身は showDenpaStatusModal が差し込む -->
       <div id="denpa-signature-box" class="denpa-signature-box" style="display:none;"></div>
@@ -1043,7 +1061,7 @@
     <div class="help-section help-summary"><strong>迷ったら</strong><p>島メニューの「やること帳」を開いて、上から1つずつ進めよう。新しい機能は、使えるようになった時に説明が出ます。</p></div>
     <div class="help-section"><strong>あるく・話す</strong><p>WASD / 矢印キー（スマホは左のスティック）で歩きます。人や施設に近づいて、Z・Enter・Space（スマホは「はなす」ボタン）で話す／調べる／入ります。</p></div>
     <div class="help-section"><strong>たたかう</strong><p>「こうげき」は基本攻撃、「とくぎ」はMPを使う技です。技を選ぶと、対象と効果を確認できます。</p></div>
-    <div class="help-section"><strong>胃袋と探索</strong><p>胃袋は探索できる回数です。出発すると減り、仲間や魚を食べると回復します。満タンの時でも、みんなのHPが減っていれば、回復のために食べられます。</p></div>
+    <div class="help-section"><strong>胃袋と探索</strong><p>胃袋は探索できる回数です。出発すると減り、仲間を食べると回復します。魚はみんなのHP回復と栄養の補給です（胃袋は回復しません）。満タンの時でも、みんなのHPが減っていれば、回復のために食べられます。胃袋が空で出発できないときは、冷蔵庫の仲間を食べるか、スイートポテトの非常食（300コイン）でも回復できます。</p></div>
     <div class="help-section"><strong>栄養とバランス</strong><p>食べた仲間や魚の栄養は、胃袋に3つまでたまります。3枠すべて違う栄養になると、「特殊必殺技」ボタンから「バランス総攻撃！」が使えます。おべんとうを食べても栄養が入ります。同じ栄養が重なっても失敗ではないので、栄養カルテの「つぎはおすすめ」を見ながら、いろいろな食べ物を食べてみよう。栄養メモでは、実際の栄養について学べますが、ゲーム内の表示は病気の診断ではありません。</p></div>
     <div class="help-section"><strong>鮮度と期限</strong><p>仲間と魚は、時間がたつと傷みます。期限は食べ物ごとに種類が違います。弁当や魚のように傷みやすいものは「消費期限」(安全に食べられる期限)で、過ぎると危険です。羊羹やチョコのように傷みにくいものは「賞味期限」(おいしく食べられる期限)で、過ぎても安全ですが、味が落ちて少し元気がなくなります。カードの「あと◯◯」が期限までの残り時間です。</p></div>
     <div class="help-section"><strong>新鮮のごほうび・食べ頃</strong><p>新鮮なうちは、戦闘のこうげきが少し上がります(+5%)。食べたときの強さ(主人公が強くなる量・全員のHP回復)も、新鮮なら満額です。「もうすぐ期限」になるとボーナスは消えて、賞味期限が切れると味が落ちて弱くなります。メロンのように「追熟」する食べ物は、弁当につめた直後はまだ固く、しばらくすると「食べ頃」になります。食べ頃のときが最強(戦闘+15%・食べると力が1.5倍)ですが、待ちすぎると熟しすぎて傷みはじめます。パイナップルやいちごは追熟しないので、新鮮なうちが一番です。</p></div>
@@ -1642,6 +1660,15 @@
      ファイルごとに個別実装されていて、開閉フラグのwindow同期を書き忘れるバグの温床に
      なっていた。リタイア確認もこの共通ダイアログへ移行した。 -->
 <!-- 確認ダイアログはタイトル画面や他のモーダルの手前に出る。 -->
+<!-- 2026/12/09 追加: 読み込み中オーバーレイ(ファイル読み込み・つづきから・引き継ぎ等)。
+     表示中は下の操作を受け付けず、重い処理の前に描画を待ってから処理を始める(main.ts)。 -->
+<div id="loading-overlay" role="status" aria-live="polite" aria-hidden="true">
+  <div class="loading-overlay-card">
+    <div class="loading-spinner" aria-hidden="true"></div>
+    <p id="loading-overlay-text">読み込み中…</p>
+  </div>
+</div>
+
 <div id="generic-confirm-panel" class="modal-box tag-panel modal-centered confirm-panel confirm-panel--generic" style="display:none;">
   <div class="display" id="generic-confirm-message" style="font-size:15px; margin-bottom:16px; color:var(--plum); white-space:pre-line;"></div>
   <div class="modal-actions">
@@ -1756,7 +1783,6 @@
         <button class="btn btn-subtle" id="btn-ally-draw-undo" type="button" disabled>1手もどす</button>
         <button class="btn btn-danger" id="btn-ally-draw-clear">やりなおす</button>
         <button class="btn btn-ok" id="btn-ally-draw-done">できた！</button>
-        <button class="btn btn-subtle" id="btn-ally-draw-ai" type="button">🤖 AIにおまかせ</button>
         </div>
       </div>
     </div>
@@ -1771,6 +1797,11 @@
       <div id="ally-draw-reveal-name"></div>
       <div id="ally-draw-reveal-element"></div>
       <div id="ally-draw-reveal-skill"></div>
+      <!-- 2026/12/09 追加: AI評価(評価の一言・特徴・伸びた能力・性格)。中身は playAllyDrawBirthReveal が差し込む -->
+      <div id="ally-draw-reveal-eval"></div>
+      <div id="ally-draw-reveal-features"></div>
+      <div id="ally-draw-reveal-growth"></div>
+      <div id="ally-draw-reveal-personality"></div>
     </div>
   </div>
 </div>

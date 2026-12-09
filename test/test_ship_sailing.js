@@ -202,9 +202,19 @@ check('回帰: 未クリア・未到達のステージ2は従来どおりブロ�
 check('回帰: 保存状態にもクリア済みステージ1が発見済みとして残る',
   JSON.stringify(S('getSailingSaveState().visitedPorts')) === '[1]', JSON.stringify(S('getSailingSaveState()')));
 S('markSailPortVisited(2)');
-check('保存状態は visitedPorts・announcedAreas・announcedReveals・shipDock・hullHp を持つ', JSON.stringify(Object.keys(S('getSailingSaveState()'))) === '["visitedPorts","announcedAreas","announcedReveals","shipDock","hullHp"]');
+check('保存状態は visitedPorts・announcedAreas・announcedReveals・shipDock・departedOnce・hullHp を持つ', JSON.stringify(Object.keys(S('getSailingSaveState()'))) === '["visitedPorts","announcedAreas","announcedReveals","shipDock","departedOnce","hullHp"]');
 check('保存状態に 1 と 2 が入る', JSON.stringify(S('getSailingSaveState().visitedPorts')) === '[1,2]');
 check('停泊港の初期値は拠点の島 (0)', S('getSailingSaveState().shipDock') === 0);
+// --- 2026/12/09: 初回出航の案内 (departedOnce) ---
+S('restoreSailingSaveState({ visitedPorts: [1, 2] })');
+check('出航済み: 船でしか付けられない発見記録がある旧セーブは出航済みになる',
+  S('getSailingSaveState().departedOnce') === true, JSON.stringify(S('getSailingSaveState()')));
+S('restoreSailingSaveState({})');
+check('出航済み: 何も記録のないセーブは未出航 (案内が出る)', S('getSailingSaveState().departedOnce') === false);
+S('restoreSailingSaveState({ departedOnce: true })');
+check('出航済み: 明示フラグが復元される', S('getSailingSaveState().departedOnce') === true);
+S('restoreSailingSaveState({ shipDock: 2, visitedPorts: [1, 2] })');
+check('出航済み: 停泊港が拠点でない旧セーブも出航済みになる', S('getSailingSaveState().departedOnce') === true);
 
 // --- 2026/12/07: 船の停泊港の保存/復元 ---
 S('restoreSailingSaveState({ shipDock: 8 })');
@@ -328,7 +338,7 @@ const entryCtx = runBundle([
   stamina: 3,
   showToast: () => { calls.toast++; },
   SFX: { error() {}, success() {} },
-  tryGrantEmergencyFood: () => emergencyResult,
+  startStomachEmptyGuidance: () => emergencyResult,
   getStomachDepletedHelpMessage: () => 'help',
   tickAllFreshness: () => { calls.tick++; },
   consumeStamina: (n) => { calls.consume.push(n); },
@@ -351,10 +361,10 @@ check('commit(イベント): 回廊はリセットされない', E('corridorUsed
 check('commit(イベント): スタミナ消費と食中毒は走る', calls.consume.length === 2 && calls.poison === 2);
 
 entryCtx.stamina = 0; emergencyResult = true; calls.consume = [];
-check('prepare: スタミナ0+非常食が配られたら入場不可', E('prepareStageEntryDeparture()') === false);
+check('prepare: スタミナ0+胃袋案内が始まったら入場不可', E('prepareStageEntryDeparture()') === false);
 check('prepare: 入場不可のとき commit 相当の消費は起きていない', calls.consume.length === 0);
 emergencyResult = false; calls.toast = 0;
-check('prepare: スタミナ0+非常食なしでも入場不可+案内', E('prepareStageEntryDeparture()') === false && calls.toast === 1);
+check('prepare: スタミナ0+案内なしでも入場不可+案内', E('prepareStageEntryDeparture()') === false && calls.toast === 1);
 
 /* ================= 配線の静的チェック ================= */
 const handlerStart = stage.indexOf("btnDepart.addEventListener('click'");

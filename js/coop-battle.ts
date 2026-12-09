@@ -1282,7 +1282,7 @@ function coopOpenLobby(): void {
     return;
   }
   const cs = (window as any).CloudSave;
-  if (!cs || !cs.isReady()) { showToast('クラウドセーブを始めると協力ボスが使えます'); return; }
+  if (!cs || !cs.isReady()) { showToast('セーブの自動保存を始めると協力ボスが使えます'); return; }
   coopRenderLobby();
 }
 
@@ -3038,10 +3038,11 @@ function coopGrantRewards(bossKey: string): string[] {
     (window as any).coins += def.coins;
     lines.push(`コイン ${def.coins} を手に入れた！`);
   }
-  // 装備抽選
+  // 装備抽選(2026/12/09 星5を本当にレアに: ふつう50%→25% / むずかしい確定→50% /
+  // 最強確定→75% / 2回目以降30%→15%)
   const equipChance = firstClear
-    ? (bossKey === 'easy' ? 0 : bossKey === 'normal' ? 0.5 : 1)
-    : 0.3;
+    ? (bossKey === 'easy' ? 0 : bossKey === 'normal' ? 0.25 : bossKey === 'hard' ? 0.5 : 0.75)
+    : 0.15;
   if (Math.random() < equipChance) {
     const equipName = coopGrantStar5Equip();
     if (equipName) lines.push(`★5装備「${equipName}」を手に入れた！`);

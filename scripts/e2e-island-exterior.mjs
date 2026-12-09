@@ -187,7 +187,7 @@ try {
       const G = (name) => { try { return eval(name); } catch (e) { return undefined; } };
       const npcGone = G('forageNpc') === undefined && window.forageNpc === undefined;
       if (typeof window.closeTitleScreen === 'function') window.closeTitleScreen();
-      window.talkToTakeoHarvest();
+      window.talkToTakeoErrand();
       await sleep(800);
       const yes = document.getElementById('btn-generic-confirm-yes');
       const confirmShown = !!yes && yes.getClientRects().length > 0;

@@ -22,7 +22,7 @@
 
 | ファイル | 曲名 | 作曲者 | 配布元 | 使用箇所（BGM_PATHSキー） |
 |---|---|---|---|---|
-| battle.bin | reflectable | watson | MusMus | battle、boss6、stage9、boss10、boss104、strongEnemy（通常戦闘・一部ボス） |
+| battle.bin | reflectable | watson | MusMus | battle、stage9、boss10、strongEnemy（通常戦闘・一部ボス） |
 | boss1.bin | PsychoChemical | watson | MusMus | boss1、boss102 |
 | box.bin | （タグなし） | watson | MusMus | box（パーティボックス） |
 | dragon_stage.bin | 海中庭園 | watson | MusMus | boss7、boss11、boss16、boss17、dragonStage |
@@ -40,13 +40,22 @@
 | title.bin | 平和のハンモック | watson | MusMus | title、stage8、superPeaceful |
 | upbeat_area.bin | 隠密ファンク | watson | MusMus | stage6、stage104 |
 | autumn_forest.bin | new city wark | 彼方サーバー | 創作堂さくら紅葉 | stage13、autumnForest |
-| boss_alt2.bin | 差引き零 | 坂田白 | 創作堂さくら紅葉 | boss3、boss5、boss8、boss13、boss14、boss103 |
-| boss_alt3.bin | Konkurrence | 彼方サーバー | 創作堂さくら紅葉 | boss2、boss4、boss9、shrine、stage10、boss101 |
-| desert.bin | Quality | 彼方サーバー | 創作堂さくら紅葉 | stage7、stage15、boss15、desert、desertLine |
+| boss_alt2.bin | 差引き零 | 坂田白 | 創作堂さくら紅葉 | boss3、boss5、boss8、boss13 |
+| boss_alt3.bin | Konkurrence | 彼方サーバー | 創作堂さくら紅葉 | boss2、boss4、boss9、boss101 |
+| desert.bin | Quality | 彼方サーバー | 創作堂さくら紅葉 | stage15、desert、desertLine |
 | mysterious_forest.bin | ゼロからの始まり | 彼方サーバー | 創作堂さくら紅葉 | boss12、stage16、mysteriousForest |
 | sail_area1.bin | Emerald Hill | PeriTune | PeriTune | sailArea1、sailArea2（ひだまり海・うみかぜ海） |
 | sail_area3.bin | Frosylva | PeriTune | PeriTune | sailArea3、sailArea4（あらなみ海・しんかい封印海域） |
 | final_battle.bin | Epic Battle | PeriTune | PeriTune | finalBattle（のこりび菌王） |
+| stage105.bin | Splash | PeriTune | PeriTune | stage105（イベント105「魚のうらみ」探索中） |
+| boss105.bin | Raid_FolkMetal | PeriTune | PeriTune | boss105（イベント105「魚のうらみ」ボス戦） |
+| boss6.bin | Raid_FolkMetal2 | PeriTune | PeriTune | boss6（ステージ6ボス うに大王） |
+| stage7.bin | Prairie3 | PeriTune | PeriTune | stage7（焼肉のしま探索中） |
+| stage10.bin | Strategy4 | PeriTune | PeriTune | stage10・shrine（証の祭壇探索中・学びの回廊） |
+| boss14.bin | Gothic_Dark | PeriTune | PeriTune | boss14（ステージ14ボス キーンとひめ） |
+| boss15.bin | Raid2 | PeriTune | PeriTune | boss15（ステージ15ボス 高野豆腐将軍） |
+| boss103.bin | Flap2 | PeriTune | PeriTune | boss103（イベント103ボス ねむたげフランスパン元帥） |
+| boss104.bin | Crisis | PeriTune | PeriTune | boss104（イベント104ボス 冷凍庫の番人） |
 
 曲名「（タグなし）」の4曲（box、peaceful_stage、shop、stage_clear）は、
 ファイルのタグ（アルバム=MusMus、アーティスト=watson）で配布元を確認済み。

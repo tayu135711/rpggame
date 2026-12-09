@@ -256,7 +256,7 @@ check('(b) 消費期限切れの魚を食べた(必ず当たる設定): 食中�
 check('(b) 消費期限切れの魚を食べても胃袋は回復しない(仕様: SPOILEDの回復は0)。魚は消費される',
   ev('stamina') === 0 && ev('fishFoodCount') === 0);
 ev('Math.random = window.__r;');
-// 対照: 新鮮な魚は今まで通り回復する(食べる機能そのものが壊れていないこと)
+// 対照: 新鮮な魚は食べられるが胃袋は回復しない(2026/12/09 仕様変更。栄養は入る)
 ev(`
   fishStock.length = 0;
   fishStock.push({ name: 'アジ', ageMs: 0, cold: false });
@@ -265,17 +265,17 @@ ev(`
   stamina = 0;
 `);
 ev('requestEatFish("FRESH")');
-check('(b) 対照: 新鮮な魚は胃袋が回復する(食べる機能は生きている)',
-  ev('stamina') >= 1 && ev('fishFoodCount') === 0);
+check('(b) 対照: 新鮮な魚を食べても胃袋は回復せず、栄養が入る(食べる機能は生きている)',
+  ev('stamina') === 0 && ev('fishFoodCount') === 0 && ev('nutrientBuffer.includes("protein")'));
 
-// ======== (c) FRESHNESS_TABLE は77種(消費期限型39+賞味期限型38) ========
+// ======== (c) FRESHNESS_TABLE は78種(消費期限型39+賞味期限型39) ========
 // 2026/12/04 更新(eb): 65→68。寄生虫ビブリオ(賞味期限型)と腐った食べ物2種(消費期限型)が追加された。
 // 2026/12/04 更新(103・104専用化): 68→74。市場の専用敵4種+宇宙ステーションの専用2種
 // (消費期限型はシュークリームぼうずのみ、残り5種は賞味期限型)。
-check('(c) FRESHNESS_TABLE は77種(消費期限型39+賞味期限型38)',
-  ev('Object.values(FRESHNESS_TABLE).length') === 77
+check('(c) FRESHNESS_TABLE は78種(消費期限型39+賞味期限型39)',
+  ev('Object.values(FRESHNESS_TABLE).length') === 78
   && ev('Object.values(FRESHNESS_TABLE).filter(t => t.deadlineType === "use").length') === 39
-  && ev('Object.values(FRESHNESS_TABLE).filter(t => t.deadlineType === "best").length') === 38);
+  && ev('Object.values(FRESHNESS_TABLE).filter(t => t.deadlineType === "best").length') === 39);
 check('(c) 65種目は dq で追加された板チョコ(賞味期限型)',
   ev('FRESHNESS_TABLE["板チョコ"] && FRESHNESS_TABLE["板チョコ"].deadlineType') === 'best');
 check('(c) eb で追加された3種(寄生虫ビブリオ=賞味期限型 / 腐った食べ物2種=消費期限型)',

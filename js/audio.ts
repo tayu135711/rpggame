@@ -80,6 +80,10 @@ const SE_SAMPLE_PATHS: Record<string, string> = {
   shipWhistle: 'audio/se/ship_whistle.bin',
   shipCrash: 'audio/se/ship_crash.bin',
   warpSe: 'audio/se/warp.bin',
+  // 2026/12/09 効果音見直し: 属性技の質感を属性に合った実音源へ差し替え
+  fireMagic: 'audio/se/fire_magic.bin',
+  waterSplash: 'audio/se/water_splash.bin',
+  leafRustle: 'audio/se/leaf_rustle.bin',
   fleeSe: 'audio/se/flee.bin',
   fall: 'audio/se/fall.bin',
   paper: 'audio/se/paper.bin',
@@ -106,7 +110,6 @@ const SE_SAMPLE_PATHS: Record<string, string> = {
   vNotYet: 'audio/se/v_notyet.bin',
   pluck1: 'audio/se/pluck1.mp3',
   pluck2: 'audio/se/pluck2.mp3',
-  glass: 'audio/se/glass.mp3',
   step0: 'audio/se/step0.mp3', step1: 'audio/se/step1.mp3', step2: 'audio/se/step2.mp3',
   step3: 'audio/se/step3.mp3', step4: 'audio/se/step4.mp3', step5: 'audio/se/step5.mp3',
   step6: 'audio/se/step6.mp3', step7: 'audio/se/step7.mp3', step8: 'audio/se/step8.mp3',
@@ -329,11 +332,12 @@ const SFX: Record<string, (...args: any[]) => void> = {
   elementCast(element: string = 'fire') {
     // 2026/12/08: 属性ごとの質感を実音源で重ねる (炎=斬撃の風 / 水=ガラスのしぶき /
     // 自然=葉ずれ代わりのページめくり / 光=弦のはじき / 闇=低いきしみ)
-    if (element === 'water') playSample('glass', 0.3);
-    else if (element === 'nature') playSample('paper', 0.3);
+    // 2026/12/09 効果音見直し: 炎=火炎魔法 / 水=水しぶき / 自然=葉ずれ の実音源へ差し替え
+    if (element === 'water') playSample('waterSplash', 0.4);
+    else if (element === 'nature') playSample('leafRustle', 0.4);
     else if (element === 'light') playSample('pluck2', 0.35);
     else if (element === 'dark') playSample('creak', 0.35);
-    else playSample('katanaMulti', 0.3); // 炎: パチパチ弾ける質感
+    else playSample('fireMagic', 0.4); // 炎: 火の球を飛ばす音
     if (element === 'water') {
       sweep(480, 900, 0.22, 'sine', 0.14);
       noiseBurst(0.3, 1600, 500, 'lowpass', 0.14);
@@ -385,7 +389,7 @@ const SFX: Record<string, (...args: any[]) => void> = {
   /** 崩れる音 (最終ボス撃破など) */
   collapse()    { if (!playSample('collapse', 0.5)) { noiseBurst(0.4, 600, 150, 'lowpass', 0.16); } },
   /** 海図・図鑑を開く紙の音 */
-  page()        { if (!playSample('paper', 0.45, 0.03)) { noiseBurst(0.12, 3000, 1500, 'highpass', 0.08); } },
+  page()        { if (!playSample('paper', 0.55, 0.03)) { noiseBurst(0.12, 3000, 1500, 'highpass', 0.08); } },
   /** 敵・ボス・トレーナーの声 (2026/12/08 追加、効果音ラボ声素材。nameはSE_SAMPLE_PATHSのv〜) */
   // 2026/12/08 変更: ボス・トレーナーの声もタケオのボイスと同じ仕組みに乗せる。
   // ボイス設定(オン/オフ・音量)に連動し、再生中はBGMを下げる(ダッキング)。
@@ -452,6 +456,9 @@ const SFX: Record<string, (...args: any[]) => void> = {
   },
   // ごほうびのファンファーレ(旧ガチャ音を汎用ジングルとして改名。2026/12/06 ガチャ削除)
   fanfare()     { [300, 500, 700, 900, 1200].forEach((f, i) => beep(f, 0.08, 'square', 0.13, i * 0.05)); },
+  // クイズ専用の正解/不正解音 (2026/12/09 効果音見直し: レベルアップ音・捕獲失敗音の流用をやめた)
+  quizCorrect() { [784, 988, 1319].forEach((f, i) => beep(f, 0.11, 'triangle', 0.16, i * 0.07)); beep(1568, 0.22, 'sine', 0.1, 0.21); },
+  quizWrong()   { beep(220, 0.14, 'triangle', 0.14); beep(185, 0.2, 'triangle', 0.12, 0.13); },
   // 「タメ」演出用(2026/08/15追加・仕様会議⑩。2026/12/06 ガチャ削除で改名): 段階が多いほど
   // 駆け上がる音のステップ数と最終到達音の高さが上がり、盛り上がりが伝わるようにしている
   chargeUp(rarity: number = 1) {
@@ -553,7 +560,7 @@ const SFX: Record<string, (...args: any[]) => void> = {
 
   // 胃袋・食中毒システム (2026/08/01 追加)
   // 2026/12/08 変更: 効果音ラボ「お菓子を食べる」へ差し替え (読み込めていない間は従来のもぐもぐ合成音)
-  eat()         { if (!playSample('eat', 0.55, 0.03)) [260, 300, 260, 320].forEach((f, i) => beep(f, 0.07, 'triangle', 0.15, i * 0.09)); },
+  eat()         { if (!playSample('eat', 0.65, 0.03)) [260, 300, 260, 320].forEach((f, i) => beep(f, 0.07, 'triangle', 0.15, i * 0.09)); },
   // 2026/10/13 追加: 釣りの効果音(島の釣り場)。水の音はノイズ、アタリ・ピチピチは短いビープで合成する。
   fishCast()    { noiseBurst(0.22, 1800, 5000, 'bandpass', 0.12); sweep(260, 700, 0.18, 'sine', 0.07); }, // ヒュッ(竿を振る)
   fishSplash(power: number = 1) { // ぽちゃん・ざぱっ(powerが大きいほど大きな水音)
@@ -635,12 +642,87 @@ const BGM_TRACK_GAIN: Record<string, number> = {
   'stage_generic1.bin': 0.609, // -11.69 LUFS
   'title.bin': 0.648, // -12.23 LUFS
   'upbeat_area.bin': 0.481, // -9.64 LUFS
+  // 2026/12/09 BGM割り当て修正分: ファイル自体を -9.9 (ボス) / -9.3 (探索) LUFS に
+  // そろえてあるため、-16 LUFS 基準への換算ゲインを足す (足さないと約6dB大きい)
+  'boss6.bin': 0.496, // -9.9 LUFS
+  'boss14.bin': 0.496, // -9.9 LUFS
+  'boss15.bin': 0.496, // -9.9 LUFS
+  'boss103.bin': 0.496, // -9.9 LUFS
+  'boss104.bin': 0.496, // -9.9 LUFS
+  'boss105.bin': 0.496, // -9.9 LUFS
+  'stage7.bin': 0.462, // -9.3 LUFS
+  'stage10.bin': 0.462, // -9.3 LUFS
+  'stage105.bin': 0.462, // -9.3 LUFS
 };
 let bgmTrackGainFactor = 1;
 function setBgmTrackGainForSrc(src?: string): void {
   if (!src || src.startsWith('blob:')) return;
   const file = src.split('/').pop() || '';
   bgmTrackGainFactor = BGM_TRACK_GAIN[file] ?? 1;
+}
+
+// 2026/12/09 追加(監視監査): BGMのループ継ぎ目の無音ギャップ対策。
+// 曲の頭と末尾にある無音(-50dB以下)を実測し、ループ時は無音区間を飛ばして
+// 継ぎ目なく回す。音源ファイル自体は変更しない(再生位置の制御だけ)。
+// 値は ffmpeg silencedetect(noise=-50dB) の実測。start=最初の音、end=最後の音の終わり。
+const BGM_LOOP_POINTS: Record<string, { start: number; end: number }> = {
+  'autumn_forest.bin': { start: 0.153, end: 106.231 },
+  'battle.bin': { start: 0.297, end: 211.267 },
+  'boss1.bin': { start: 0, end: 110.387 },
+  'boss_alt2.bin': { start: 0, end: 126.118 },
+  'boss_alt3.bin': { start: 0, end: 91.969 },
+  'desert.bin': { start: 0.161, end: 107.987 },
+  'dragon_stage.bin': { start: 0, end: 108.406 },
+  'forest_plain.bin': { start: 0.173, end: 150.698 },
+  'haunted_house.bin': { start: 0, end: 222.967 },
+  'island.bin': { start: 0.114, end: 81.786 },
+  'mysterious_forest.bin': { start: 0.431, end: 84.779 },
+  'peaceful_beach.bin': { start: 0.662, end: 87.414 },
+  'sea.bin': { start: 0.336, end: 176.520 },
+  'snow_stage.bin': { start: 0.428, end: 94.678 },
+  'stage1.bin': { start: 0.566, end: 180.982 },
+  'title.bin': { start: 0.321, end: 175.796 },
+  'upbeat_area.bin': { start: 0.127, end: 203.985 },
+};
+let bgmLoopWatcherStarted = false;
+function bgmLoopPointFor(file: string): { start: number; end: number } | null {
+  return BGM_LOOP_POINTS[file] || null;
+}
+function applyBgmLoopPoint(el: HTMLAudioElement, file: string, loop: boolean): void {
+  const point = loop ? bgmLoopPointFor(file) : null;
+  if (point) {
+    el.loop = false; // 継ぎ目は watcher / ended ハンドラで制御する
+    el.dataset.loopStart = String(point.start);
+    el.dataset.loopEnd = String(point.end);
+  } else {
+    el.loop = loop;
+    delete el.dataset.loopStart;
+    delete el.dataset.loopEnd;
+  }
+  if (!el.dataset.loopHandlerBound) {
+    el.dataset.loopHandlerBound = '1';
+    // タブ非表示中は rAF が止まるため、曲が終わった場合の受け皿
+    el.addEventListener('ended', () => {
+      const end = Number(el.dataset.loopEnd || 0);
+      if (!end) return;
+      el.currentTime = Number(el.dataset.loopStart || 0);
+      el.play().catch(() => {});
+    });
+  }
+  if (!bgmLoopWatcherStarted) {
+    bgmLoopWatcherStarted = true;
+    const tick = () => {
+      const active = getBgmEl();
+      if (active && !active.paused) {
+        const end = Number(active.dataset.loopEnd || 0);
+        if (end > 0 && active.currentTime >= end) {
+          active.currentTime = Number(active.dataset.loopStart || 0);
+        }
+      }
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }
 }
 function effectiveBgmVolume(): number {
   return clampAudioVolume(audioMuted ? 0 : bgmVolume * bgmDuckFactor * bgmTrackGainFactor);
@@ -715,7 +797,7 @@ function playEncodedBgm(path: string, loop: boolean = true, fadeMs: number = 500
   const token = ++encodedBgmToken;
   resolveEncodedBgm(path).then((url) => {
     if (token !== encodedBgmToken) return; // 後から別の曲が指定されていたら捨てる
-    playBgm(url, loop, fadeMs);
+    playBgm(url, loop, fadeMs, path.split('/').pop() || '');
   }).catch(() => {
     if (token !== encodedBgmToken) return;
     // 復号に失敗したら島の曲へ逃がす。ただし島の曲自体が失敗した場合は
@@ -748,7 +830,7 @@ function maybePlayIslandAmbience(src?: string): void {
   } catch (e) { /* 環境音は失敗しても無視 */ }
 }
 
-function playBgm(src?: string, loop: boolean = true, fadeMs: number = 500): void {
+function playBgm(src?: string, loop: boolean = true, fadeMs: number = 500, loopKey: string = ''): void {
   setBgmTrackGainForSrc(src);
   maybePlayIslandAmbience(src);
   // .bin(エンコード済み音源)は復号してから鳴らす。呼び出し側は通常のパスと同じ扱いでよい。
@@ -763,7 +845,7 @@ function playBgm(src?: string, loop: boolean = true, fadeMs: number = 500): void
 
   if (!sourceChanged) {
     // 2026/09/24 修正: BGMの切り替えがおかしい(同じ曲を再開するたびに最初からになる)問題を修正
-    currentEl.loop = loop;
+    applyBgmLoopPoint(currentEl, loopKey || (src ? (src.split('/').pop() || '') : ''), loop);
     currentEl.volume = effectiveBgmVolume();
     // if (src) currentEl.currentTime = 0; // ← 同じ曲の場合に最初から再生し直すのをやめる
     currentEl.play().catch(() => {});
@@ -776,10 +858,18 @@ function playBgm(src?: string, loop: boolean = true, fadeMs: number = 500): void
   const nextEl = getBgmEl(nextSlot)!;
   const prevEl = currentEl;
 
-  nextEl.loop = loop;
+  const loopFile = loopKey || (src!.split('/').pop() || '');
+  applyBgmLoopPoint(nextEl, loopFile, loop);
   nextEl.setAttribute('data-src', src!);
   nextEl.src = src!;
-  nextEl.currentTime = 0;
+  const loopPoint = loop ? bgmLoopPointFor(loopFile) : null;
+  if (loopPoint && loopPoint.start > 0) {
+    const seekToStart = () => { try { nextEl.currentTime = loopPoint.start; } catch (e) { /* 読み込み前は無視 */ } };
+    nextEl.addEventListener('loadedmetadata', seekToStart, { once: true });
+    seekToStart();
+  } else {
+    nextEl.currentTime = 0;
+  }
   nextEl.volume = 0;
   nextEl.play().catch(() => {});
 

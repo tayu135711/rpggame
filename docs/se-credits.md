@@ -29,7 +29,6 @@
 | audio/se/creak.mp3 | RPG Audio | creak1.ogg | 闇属性技の質感 |
 | audio/se/pluck1.mp3 | Interface Sounds 1.0 | pluck_001.ogg | 回復音 |
 | audio/se/pluck2.mp3 | Interface Sounds 1.0 | pluck_002.ogg | 光属性技の質感 |
-| audio/se/glass.mp3 | Interface Sounds 1.0 | glass_003.ogg | 水属性技の質感 |
 | audio/se/step0.mp3〜step9.mp3 | RPG Audio | footstep00.ogg〜footstep09.ogg | 足音（ランダム再生） |
 
 ※ 戦闘用の Kenney 音（抜刀・斬撃・打撃・布の命中・ページめくり）は、効果音ラボ分への差し替えに伴い同日削除した。
@@ -45,7 +44,10 @@
 
 | ゲーム内ファイル | 元ファイル名 | 使いどころ |
 |---|---|---|
-| audio/se/katana_swing.bin | 刀の素振り1.mp3 | 通常攻撃の振り音・炎属性技の質感 |
+| audio/se/katana_swing.bin | 刀の素振り1.mp3 | 通常攻撃の振り音 |
+| audio/se/fire_magic.bin | 火炎魔法1.mp3（magic-flame1.mp3） | 炎属性技の質感（2026/12/09 追加、戦闘カテゴリ） |
+| audio/se/water_splash.bin | 水をバシャッとかける1.mp3（sprinkle-water1.mp3） | 水属性技の質感（2026/12/09 追加、生活カテゴリ） |
+| audio/se/leaf_rustle.bin | 茂みガサガサ.mp3（bush1.mp3） | 自然属性技の質感（2026/12/09 追加、生活カテゴリ） |
 | audio/se/iai.bin | 居合抜き1.mp3 | 突き技の振り音・会心の一撃 |
 | audio/se/katana_multi.bin | 刀の連続素振り.mp3 | 重い一撃（スマッシュ等）の振り音 |
 | audio/se/punch_light1.bin / punch_light2.bin | 軽いパンチ1.mp3 / 軽いパンチ2.mp3 | 軽い命中音（2種を回す） |
@@ -62,7 +64,7 @@
 | audio/se/warp.bin | ワープ.mp3 | ワープ音 |
 | audio/se/flee.bin | ピューンと逃げる.mp3 | 逃走の試みの音 |
 | audio/se/fall.bin | バタンと倒れる.mp3 | 敵を倒したときの落下音 |
-| audio/se/paper.bin | 紙を広げる1.mp3 | 海図を開く音・自然属性技の質感 |
+| audio/se/paper.bin | 紙を広げる1.mp3 | 海図・図鑑を開く音 |
 | audio/se/collapse.bin | 建物が少し崩れる1.mp3 | 最終ボス撃破の崩れる音 |
 | audio/se/birds_morning.bin | スズメが鳴く朝.mp3 | 島の朝の環境音 |
 | audio/se/crow_evening.bin | カラスが鳴く夕方.mp3 | 島の夕方〜夜の環境音 |

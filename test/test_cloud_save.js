@@ -87,6 +87,10 @@ function makeMockBackend() {
     return { device, token };
   };
   let versionOverride = null;
+  // 2026/12/09 追加: 引き継ぎ取り込み失敗・未同期発行中止のテスト用制御
+  let failSaveGetOnce = false;
+  let putFailure = false;
+  const counts = { put: 0, issue: 0 };
   const mockFetch = async function mockFetch(url, opts = {}) {
     const u = new URL(url);
     const method = opts.method || 'GET';
@@ -125,12 +129,15 @@ function makeMockBackend() {
       return json(200, { playerId: device.playerId, status: 'active' });
     }
     if (p === '/api/v1/saves/me' && method === 'GET') {
+      if (failSaveGetOnce) { failSaveGetOnce = false; return err(500, 'server_error'); }
       const a = auth(headers); if (a.error) return a.error;
       const player = players.get(a.device.playerId);
       if (!player.save) return err(404, 'save_not_found');
       return json(200, { saveData: player.save, revision: player.revision, saveSchemaVersion: 3, updatedAt: new Date().toISOString(), arenaEligible: true });
     }
     if (p === '/api/v1/saves/me' && method === 'PUT') {
+      counts.put++;
+      if (putFailure) return err(500, 'server_error');
       const a = auth(headers); if (a.error) return a.error;
       const player = players.get(a.device.playerId);
       if (body.baseRevision !== player.revision) {
@@ -140,6 +147,7 @@ function makeMockBackend() {
       return json(200, { revision: player.revision, updatedAt: new Date().toISOString() });
     }
     if (p === '/api/v1/transfer-codes' && method === 'POST') {
+      counts.issue++;
       const a = auth(headers); if (a.error) return a.error;
       for (const c of codes.values()) if (c.playerId === a.device.playerId && !c.used) c.used = true;
       const code = 'ABCD-EFGH-JKMN-PQRS';
@@ -177,6 +185,10 @@ function makeMockBackend() {
     return err(404, 'not_found');
   };
   mockFetch.setVersionOverride = (v) => { versionOverride = v; };
+  mockFetch.wipeDevices = () => { devices.clear(); };
+  mockFetch.failNextSaveGet = () => { failSaveGetOnce = true; };
+  mockFetch.setPutFailure = (v) => { putFailure = !!v; };
+  mockFetch.counts = counts;
   return mockFetch;
 }
 
@@ -269,17 +281,32 @@ function makeSave(coins) {
   });
 }
 
+function makeProgressedSave() {
+  return JSON.stringify({
+    version: 3, coins: 5000, diamonds: 0, stageProofs: 3,
+    trainer: { name: 'テスト', level: 5 },
+    party: [{ name: 'テストもん', level: 5, maxHp: 50, hp: 50, atk: 20, maxMp: 20, mp: 20, exp: 0 }],
+    box: [], consumables: { potion: 4 },
+    stages: [{ no: 1, unlocked: true }, { no: 5, unlocked: true }],
+  });
+}
+
 (async () => {
   console.log(`[cloud-save] 読み込みエラー: ${loadErrors.length}件 ${loadErrors.slice(0, 3).join(' / ')}`);
   check('CloudSaveが公開されている', ev(`typeof window.CloudSave === 'object'`));
   check('設定画面: 表示名がクラウドセーブの最初にある',
     htmlContent.indexOf('id="cloud-display-name"') > 0 &&
     htmlContent.indexOf('id="cloud-display-name"') < htmlContent.indexOf('id="cloud-settings-status"') &&
-    htmlContent.indexOf('id="cloud-settings-section"') < htmlContent.indexOf('ファイルのバックアップ'));
+    htmlContent.indexOf('id="cloud-settings-section"') < htmlContent.indexOf('くわしい人向けのバックアップ'));
   check('設定画面: クラウドセーブについての注記がある',
-    htmlContent.includes('クラウドセーブについて') &&
+    htmlContent.includes('セーブの引き継ぎについて') &&
     htmlContent.includes('90日で自動的に消えます') &&
     htmlContent.includes('端末内のセーブは消えません'));
+
+  // 2026/12/09 追加: 登録前に決めた表示名が保留され、登録完了時に送られる
+  ev(`window.CloudSave.setDisplayName('テスト太郎')`);
+  check('登録前の表示名が保留される', cloudState().pendingDisplayName === 'テスト太郎', JSON.stringify(cloudState()));
+  check('保留中の表示名が読み取れる', ev(`window.CloudSave.displayName()`) === 'テスト太郎');
 
   // ローカルセーブあり・クラウド未設定の状態を作る
   window.localStorage.setItem('capture_rpg_save_v1', makeSave(100));
@@ -292,6 +319,8 @@ function makeSave(coins) {
   check('bootstrap+confirmでdeviceIdが保存される', !!cloudState().deviceId);
   await waitFor('初期同期', async () => cloudState().lastRevision >= 1, 60000).catch(() => {});
   check('初期セーブがクラウドへ送られる(revision>=1)', cloudState().lastRevision >= 1, JSON.stringify(cloudState()));
+  await waitFor('保留した表示名が送られる', async () => cloudState().displayName === 'テスト太郎', 30000).catch(() => {});
+  check('登録完了で保留した表示名がサーバーへ送られる', cloudState().displayName === 'テスト太郎' && cloudState().pendingDisplayName === '', JSON.stringify(cloudState()));
   await dismissCodePromptIfAny();
 
   // セーブ更新 → 同期でrevisionが進む
@@ -313,9 +342,11 @@ function makeSave(coins) {
   window.localStorage.setItem('capture_rpg_save_v1', makeSave(300));
   ev(`window.CloudSave.onLocalSave(localStorage.getItem('capture_rpg_save_v1'))`);
   await ev(`window.CloudSave.syncNow()`);
-  await waitFor('競合ダイアログ', confirmOpen);
-  check('競合ダイアログが出る', confirmMessage().includes('別の端末'), confirmMessage());
-  document.getElementById('btn-generic-confirm-yes').click(); // クラウドを読む
+  await waitFor('セーブ選択モーダル', async () => document.body.textContent.includes('どちらの続きから遊びますか？'));
+  check('セーブ選択モーダルが出る', document.body.textContent.includes('この端末とサーバーで、セーブの内容がちがいます'));
+  check('両方の材料(コイン・レベル)が出る', document.body.textContent.includes('999') && document.body.textContent.includes('300') && document.body.textContent.includes('最終セーブ'));
+  check('選ばなかった方の注意書きがある', document.body.textContent.includes('選ばなかった方の続きは遊べなくなります'));
+  [...document.querySelectorAll('button')].find(b => b.textContent === 'サーバーの続きから遊ぶ')?.click(); // サーバーの続きを読む
   await waitFor('クラウドのセーブが取り込まれる', async () => {
     const s = localSave();
     return s && JSON.parse(s).coins === 999;
@@ -341,14 +372,170 @@ function makeSave(coins) {
   await waitFor('コード入力欄', async () => !!document.querySelector('input[placeholder*="XXXX"]'));
   const input = document.querySelector('input[placeholder*="XXXX"]');
   input.value = code;
-  [...document.querySelectorAll('button')].find(b => b.textContent === '復旧する')?.click();
+  [...document.querySelectorAll('button')].find(b => b.textContent === '引き継ぐ')?.click();
   await waitFor('復旧でセーブが戻る', async () => {
     const s = localSave();
     return s && JSON.parse(s).coins === 999;
   });
-  check('引き継ぎコードでセーブ(coins=999)が復旧する', JSON.parse(localSave()).coins === 999);
+  check('引き継ぎコードでセーブ(coins=999)が引き継がれる', JSON.parse(localSave()).coins === 999);
   await dismissCodePromptIfAny();
   await init2.catch(() => {});
+
+  // 2026/12/09 追加: 引き継ぎの取り込みに失敗したら成功扱いにせず、
+  // 同期PUTを止めて取り込み待ちになり、再起動時はPUTを出さずに
+  // 取り込み再試行へ直接進むこと(実機で競合ダイアログになった不具合の回帰)
+  if (!useReal && window.fetch.failNextSaveGet) {
+    // 現在の端末(同期済み)で新しいコードを発行する
+    document.getElementById('btn-cloud-issue-code').click();
+    await clickConfirm(true);
+    await waitFor('コード表示(取り込み失敗テスト)', async () => /[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}/.test(document.body.textContent));
+    const code2 = document.body.textContent.match(/[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}/)[0];
+    [...document.querySelectorAll('button')].find(b => b.textContent === '閉じる' && b.closest('.modal-overlay'))?.click();
+
+    // 別端末をシミュレートし、取り込みのGETを1回だけ失敗させる
+    window.localStorage.removeItem('kuutabi_cloud_v1');
+    window.localStorage.removeItem('capture_rpg_save_v1');
+    ev(`cloudState = cloudLoadState(); cloudStarted = false; cloudRetryAt = 0;`);
+    window.fetch.failNextSaveGet();
+    const initFail = ev(`window.CloudSave.init()`);
+    await clickConfirm(false); // コードで引き継ぐ
+    await waitFor('コード入力欄(取り込み失敗テスト)', async () => !!document.querySelector('input[placeholder*="XXXX"]'));
+    document.querySelector('input[placeholder*="XXXX"]').value = code2;
+    [...document.querySelectorAll('button')].find(b => b.textContent === '引き継ぐ')?.click();
+    await waitFor('取り込み失敗の再試行ダイアログ', async () => (await confirmOpen()) && confirmMessage().includes('読み込みに失敗しました'));
+    check('取り込み失敗時は成功扱いにならず再試行ダイアログが出る', confirmMessage().includes('もう一度読み込む'), confirmMessage());
+    check('取り込み失敗時はローカルセーブが置き換わらない', !localSave());
+    check('取り込み待ち状態が保存される', cloudState().redeemAdoptPending === true, JSON.stringify(cloudState()));
+    check('状態表示が取り込み待ちになる', ev(`window.CloudSave.status()`) === 'adopt-pending', ev(`window.CloudSave.status()`));
+    await initFail.catch(() => {});
+
+    // 取り込み待ちの間は同期PUTを出さず、サーバーのセーブが守られる
+    const putsBeforeBlock = window.fetch.counts.put;
+    window.localStorage.setItem('capture_rpg_save_v1', makeSave(111));
+    ev(`window.CloudSave.onLocalSave(localStorage.getItem('capture_rpg_save_v1'))`);
+    await ev(`window.CloudSave.syncNow()`);
+    await sleep(300);
+    check('取り込み待ちの間は同期PUTを出さない', window.fetch.counts.put === putsBeforeBlock, `puts=${window.fetch.counts.put}`);
+    const serverSaveRes = await window.fetch('https://kuutabi-backend.onrender.com/api/v1/saves/me', {
+      headers: { Authorization: `Bearer ${cloudState().deviceId}` },
+    });
+    const serverSaveBody = await serverSaveRes.json();
+    check('サーバーのセーブ(coins=999)が上書きされていない', JSON.parse(serverSaveBody.saveData).coins === 999);
+
+    // 「あとで」で閉じて再起動すると、PUTを出さずに取り込み再試行へ進む
+    await clickConfirm(false);
+    ev(`cloudState = cloudLoadState(); cloudStarted = false; cloudRetryAt = 0;`);
+    const putsBeforeRestart = window.fetch.counts.put;
+    const initRestart = ev(`window.CloudSave.init()`);
+    await waitFor('再起動で取り込みが完了する', async () => {
+      const s = localSave();
+      return s && JSON.parse(s).coins === 999;
+    });
+    await initRestart.catch(() => {});
+    check('再起動時に取り込み再試行でセーブ(coins=999)が戻る', JSON.parse(localSave()).coins === 999);
+    check('再起動の取り込みでは同期PUTを出さない', window.fetch.counts.put === putsBeforeRestart, `puts=${window.fetch.counts.put}`);
+    check('取り込み完了で取り込み待ちが解消される', cloudState().redeemAdoptPending === false, JSON.stringify(cloudState()));
+    check('再起動時に競合ダイアログへ回らない', !document.body.textContent.includes('どちらの続きから遊びますか？'));
+    await dismissCodePromptIfAny();
+  }
+
+  // 2026/12/09 追加: 未同期のセーブがあるときはコード発行を中止する
+  if (!useReal && window.fetch.setPutFailure) {
+    window.fetch.setPutFailure(true);
+    window.localStorage.setItem('capture_rpg_save_v1', makeSave(777));
+    ev(`window.CloudSave.onLocalSave(localStorage.getItem('capture_rpg_save_v1'))`);
+    await ev(`window.CloudSave.syncNow()`);
+    check('同期失敗時は未同期(dirty)が残る', cloudState().dirty === true, JSON.stringify(cloudState()));
+    const issuesBefore = window.fetch.counts.issue;
+    document.getElementById('btn-cloud-issue-code').click();
+    await clickConfirm(true);
+    await sleep(1200);
+    check('未同期のときはコード発行が中止される', window.fetch.counts.issue === issuesBefore, `issue=${window.fetch.counts.issue}`);
+    check('発行中止の理由が表示される', document.body.textContent.includes('まだ保存できていないため'));
+    window.fetch.setPutFailure(false);
+    ev(`cloudRetryAt = 0;`);
+    document.getElementById('btn-cloud-issue-code').click();
+    await clickConfirm(true);
+    await waitFor('同期後のコード表示', async () => window.fetch.counts.issue > issuesBefore);
+    check('同期できればコードを発行できる', window.fetch.counts.issue > issuesBefore);
+    [...document.querySelectorAll('button')].find(b => b.textContent === '閉じる' && b.closest('.modal-overlay'))?.click();
+    await dismissCodePromptIfAny();
+  }
+
+  // 2026/12/09 追加: サーバー側が初期状態でローカルが進行済みのとき、
+  // 確認なしにローカルが置き換わらないこと(実機で初期セーブを読み込んだ事故の回帰)
+  if (!useReal) {
+    const directPut = async (saveData) => window.fetch('https://kuutabi-backend.onrender.com/api/v1/saves/me', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${cloudState().deviceId}` },
+      body: JSON.stringify({ saveData, baseRevision: cloudState().lastRevision, saveSchemaVersion: 3, clientVersion: '1.0.0', idempotencyKey: `test-guard-${Date.now()}-${Math.random()}` }),
+    });
+    const serverCoins = async () => {
+      const res = await window.fetch('https://kuutabi-backend.onrender.com/api/v1/saves/me', {
+        headers: { Authorization: `Bearer ${cloudState().deviceId}` },
+      });
+      const body = await res.json();
+      return JSON.parse(body.saveData).coins;
+    };
+
+    // 同期済みの状態でコードを発行し、その後サーバー側だけ初期状態にする
+    document.getElementById('btn-cloud-issue-code').click();
+    await clickConfirm(true);
+    await waitFor('コード表示(進行度確認テスト)', async () => /[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}/.test(document.body.textContent));
+    const code3 = document.body.textContent.match(/[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}/)[0];
+    [...document.querySelectorAll('button')].find(b => b.textContent === '閉じる' && b.closest('.modal-overlay'))?.click();
+    const putInitial = await directPut(makeSave(0));
+    check('サーバー側を初期状態にできる', putInitial.status === 200, `status=${putInitial.status}`);
+    // ローカルは進行済みセーブにする(同期はさせない)
+    window.localStorage.setItem('capture_rpg_save_v1', makeProgressedSave());
+
+    // 引き継ぎで取り込むと、進行度の確認が出て確認なしには置き換わらない
+    ev(`cloudOpenRedeemDialog()`);
+    await waitFor('コード入力欄(進行度確認テスト)', async () => !!document.querySelector('input[placeholder*="XXXX"]'));
+    document.querySelector('input[placeholder*="XXXX"]').value = code3;
+    [...document.querySelectorAll('button')].find(b => b.textContent === '引き継ぐ')?.click();
+    await waitFor('進行度の確認ダイアログ', async () => (await confirmOpen()) && confirmMessage().includes('進んでいない'));
+    check('サーバーが進んでいないとき進行度の確認が出る',
+      confirmMessage().includes('サーバー:') && confirmMessage().includes('この端末:') && confirmMessage().includes('5000'),
+      confirmMessage());
+    check('確認前はローカルセーブが置き換わらない', JSON.parse(localSave()).coins === 5000);
+    await clickConfirm(false); // やめる
+    await sleep(300);
+    check('やめたらローカルセーブが守られる', JSON.parse(localSave()).coins === 5000);
+    check('やめたら取り込み待ちで同期が止まる', cloudState().redeemAdoptPending === true, JSON.stringify(cloudState()));
+    const putsBeforeGuardSync = window.fetch.counts.put;
+    await ev(`window.CloudSave.syncNow()`);
+    check('やめた後も同期PUTを出さない', window.fetch.counts.put === putsBeforeGuardSync, `puts=${window.fetch.counts.put}`);
+
+    // 再試行して確認で読み込むと、初めて置き換わる
+    ev(`void cloudRetryRedeemAdopt()`);
+    await waitFor('再試行でも進行度の確認が出る', async () => (await confirmOpen()) && confirmMessage().includes('進んでいない'));
+    await clickConfirm(true); // サーバーのセーブを読み込む
+    await waitFor('確認後にサーバーのセーブが読み込まれる', async () => {
+      const s = localSave();
+      return s && JSON.parse(s).coins === 0;
+    });
+    check('確認したらサーバーのセーブ(coins=0)が読み込まれる', JSON.parse(localSave()).coins === 0);
+    check('読み込み完了で取り込み待ちが解消される', cloudState().redeemAdoptPending === false, JSON.stringify(cloudState()));
+
+    // 競合ダイアログ経由でも、サーバーが進んでいないときは確認なしに置き換わらない
+    window.localStorage.setItem('capture_rpg_save_v1', makeProgressedSave());
+    ev(`window.CloudSave.onLocalSave(localStorage.getItem('capture_rpg_save_v1'))`);
+    const putInitial2 = await directPut(makeSave(10));
+    check('競合テスト用にサーバーを進められる', putInitial2.status === 200, `status=${putInitial2.status}`);
+    await ev(`window.CloudSave.syncNow()`);
+    await waitFor('セーブ選択モーダル(進行度確認テスト)', async () => document.body.textContent.includes('どちらの続きから遊びますか？'));
+    [...document.querySelectorAll('button')].find(b => b.textContent === 'サーバーの続きから遊ぶ')?.click();
+    await waitFor('競合経由でも進行度の確認が出る', async () => (await confirmOpen()) && confirmMessage().includes('進んでいない'));
+    check('競合経由でも確認前は置き換わらない', JSON.parse(localSave()).coins === 5000);
+    await clickConfirm(false); // やめる
+    await waitFor('やめたらセーブ選択モーダルへ戻る', async () => document.body.textContent.includes('どちらの続きから遊びますか？'));
+    check('競合経由でやめてもローカルが守られる', JSON.parse(localSave()).coins === 5000);
+    [...document.querySelectorAll('button')].find(b => b.textContent === 'この端末の続きから遊ぶ')?.click();
+    await waitFor('この端末のセーブが保存される', async () => (await serverCoins()) === 5000);
+    check('この端末の続きを選ぶと進行済みセーブがサーバーへ保存される', (await serverCoins()) === 5000);
+    await dismissCodePromptIfAny();
+  }
 
   // 表示名
   const nameResult = await ev(`cloudSaveDisplayName('テスト太郎')`);
@@ -359,6 +546,88 @@ function makeSave(coins) {
   // 削除
   await ev(`cloudDeleteAccount()`);
   check('削除でクラウド状態が初期化される', !cloudState().deviceId);
+
+  // invalid_device復旧: サーバー側の端末登録が消えたら再登録して同期できる
+  if (!useReal && window.fetch.wipeDevices) {
+    ev(`cloudStarted = false; cloudInvalidDeviceRecoveryTried = false; cloudState.setupDismissedAt = 0; cloudSaveState(cloudState);`);
+    window.localStorage.setItem('capture_rpg_save_v1', makeSave(500));
+    const init4 = ev(`window.CloudSave.init()`);
+    await clickConfirm(true); // クラウドを始める
+    await init4.catch(() => {});
+    await waitFor('再登録前の同期', async () => cloudState().lastRevision >= 1, 60000).catch(() => {});
+    await dismissCodePromptIfAny();
+    const oldDeviceId = cloudState().deviceId;
+    check('復旧テスト用に同期できている', !!oldDeviceId && cloudState().lastRevision >= 1, JSON.stringify(cloudState()));
+    window.fetch.wipeDevices(); // サーバーの登録が消えた状態
+    window.localStorage.setItem('capture_rpg_save_v1', makeSave(600));
+    ev(`window.CloudSave.onLocalSave(localStorage.getItem('capture_rpg_save_v1'))`);
+    await ev(`window.CloudSave.syncNow()`);
+    await waitFor('再登録ダイアログ', confirmOpen, 60000);
+    check('invalid_deviceで再登録の案内が出る', confirmMessage().includes('再開しました'), confirmMessage());
+    await clickConfirm(false); // あとで
+    await waitFor('再登録後の同期', async () => cloudState().deviceId && cloudState().deviceId !== oldDeviceId && cloudState().lastRevision >= 1, 60000);
+    check('新しい端末登録で同期が復旧する',
+      cloudState().deviceId !== oldDeviceId && ev(`window.CloudSave.status()`) === 'synced',
+      JSON.stringify(cloudState()));
+    check('再登録後もローカルセーブが保たれる', JSON.parse(localSave()).coins === 600);
+  }
+
+  // 2026/12/09 追加: 引き継ぎ先のlastRevisionとサーバーのrevisionが偶然一致しても、
+  // 取り込み完了までは同期PUTを一切出さないこと(実機で初期セーブが上書きした経路の回帰)。
+  // この時点のサーバー側セーブは revision 1(coins=600)。
+  if (!useReal && window.fetch.failNextSaveGet) {
+    document.getElementById('btn-cloud-issue-code').click();
+    await clickConfirm(true);
+    await waitFor('コード表示(revision一致テスト)', async () => /[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}/.test(document.body.textContent));
+    const code4 = document.body.textContent.match(/[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}/)[0];
+    [...document.querySelectorAll('button')].find(b => b.textContent === '閉じる' && b.closest('.modal-overlay'))?.click();
+
+    // 引き継ぎ先端末: 自前の登録で revision 1 まで同期しておく
+    window.localStorage.removeItem('kuutabi_cloud_v1');
+    window.localStorage.setItem('capture_rpg_save_v1', makeSave(111));
+    ev(`cloudState = cloudLoadState(); cloudStarted = false; cloudRetryAt = 0; cloudLastSyncedSaveData = null;`);
+    const initOwn = ev(`window.CloudSave.init()`);
+    await clickConfirm(true); // 自動保存を始める
+    await initOwn.catch(() => {});
+    await waitFor('引き継ぎ先の自前同期(revision 1)', async () => cloudState().lastRevision === 1, 60000);
+    await dismissCodePromptIfAny();
+    check('引き継ぎ先のlastRevisionが1になっている', cloudState().lastRevision === 1, JSON.stringify(cloudState()));
+
+    // 取り込みを失敗させて引き継ぐ
+    window.fetch.failNextSaveGet();
+    ev(`cloudOpenRedeemDialog()`);
+    await waitFor('コード入力欄(revision一致テスト)', async () => !!document.querySelector('input[placeholder*="XXXX"]'));
+    document.querySelector('input[placeholder*="XXXX"]').value = code4;
+    [...document.querySelectorAll('button')].find(b => b.textContent === '引き継ぐ')?.click();
+    await waitFor('取り込み失敗の再試行ダイアログ(revision一致)', async () => (await confirmOpen()) && confirmMessage().includes('読み込みに失敗しました'));
+    check('revision一致でも取り込み待ちになる', cloudState().redeemAdoptPending === true, JSON.stringify(cloudState()));
+    check('取り込み失敗後もlastRevisionは古い値(1)のまま', cloudState().lastRevision === 1, JSON.stringify(cloudState()));
+
+    // この状態で同期してもPUTを出さず、サーバーのセーブが上書きされない
+    const putsBeforeMatch = window.fetch.counts.put;
+    window.localStorage.setItem('capture_rpg_save_v1', makeSave(222));
+    ev(`window.CloudSave.onLocalSave(localStorage.getItem('capture_rpg_save_v1'))`);
+    await ev(`window.CloudSave.syncNow()`);
+    await sleep(300);
+    check('revisionが一致していても取り込み完了までPUTを出さない', window.fetch.counts.put === putsBeforeMatch, `puts=${window.fetch.counts.put}`);
+    const matchServerRes = await window.fetch('https://kuutabi-backend.onrender.com/api/v1/saves/me', {
+      headers: { Authorization: `Bearer ${cloudState().deviceId}` },
+    });
+    const matchServerBody = await matchServerRes.json();
+    check('revision一致でもサーバーのセーブ(coins=600)が上書きされていない',
+      matchServerBody.revision === 1 && JSON.parse(matchServerBody.saveData).coins === 600,
+      JSON.stringify(matchServerBody).slice(0, 200));
+
+    // 再試行で取り込みが完了する
+    await clickConfirm(true); // もう一度読み込む
+    await waitFor('再試行で取り込み完了(revision一致)', async () => {
+      const s = localSave();
+      return s && JSON.parse(s).coins === 600;
+    });
+    check('再試行でサーバーのセーブ(coins=600)が読み込まれる', JSON.parse(localSave()).coins === 600);
+    check('取り込み完了で取り込み待ちが解消される(revision一致)', cloudState().redeemAdoptPending === false, JSON.stringify(cloudState()));
+    await dismissCodePromptIfAny();
+  }
 
   // バージョン条件: minClientVersion 未満は通信停止＋更新案内
   if (!useReal && window.fetch.setVersionOverride) {
@@ -373,7 +642,7 @@ function makeSave(coins) {
     const init3 = ev(`window.CloudSave.init()`);
     await waitFor('更新案内ダイアログ', confirmOpen);
     check('minClientVersion未満で更新案内が出る',
-      confirmMessage().includes('テスト更新案内です') && confirmMessage().includes('クラウドセーブは停止中'),
+      confirmMessage().includes('テスト更新案内です') && confirmMessage().includes('セーブの自動保存は停止中'),
       confirmMessage());
     await clickConfirm(false);
     await init3.catch(() => {});

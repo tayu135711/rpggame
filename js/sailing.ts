@@ -1032,6 +1032,10 @@ interface SailGateVisual {
 let sailGateVisuals: SailGateVisual[] = [];
 /** 海域解放のお知らせを出した海域 (セーブに残す。旧セーブは復元時に現在開いている海域で埋める) */
 let sailAnnouncedAreas: Set<number> = new Set([1]);
+/** 一度でも出航したか (セーブに残す)。初回出航までの間、ステージ選択で出航ボタンの案内を出す */
+let sailDepartedOnce = false;
+/** 初回出航の案内(指差し)を今出しているか (消すときの判定用) */
+let sailFirstDepartGuideShown = false;
 let sailAreaNoticeTimer: number | null = null;
 /** 海図で選んだ行き先 (セーブに残さない、その航行かぎり。帰港しても次の出航まで保持する) */
 interface SailChartTarget {
@@ -1537,11 +1541,11 @@ function sailIsShipDockUsable(stageNo: number): boolean {
 /* ---------------------------------------------------------
    セーブ (任意項目 sailing)。「航行中」の状態は保存しない。
 --------------------------------------------------------- */
-function getSailingSaveState(): { visitedPorts: number[]; announcedAreas: number[]; announcedReveals: number[]; shipDock: number; shipParts?: any; hullHp?: number } {
+function getSailingSaveState(): { visitedPorts: number[]; announcedAreas: number[]; announcedReveals: number[]; shipDock: number; departedOnce: boolean; shipParts?: any; hullHp?: number } {
   // クリア済みの島は保存にも発見済みとして残す (判定は isSailPortVisited 側でも
   // 進行記録を見るが、記録自体をそろえておくと次回以降の表示が安定する)
   backfillSailVisitedPorts();
-  const state: { visitedPorts: number[]; announcedAreas: number[]; announcedReveals: number[]; shipDock: number; shipParts?: any; hullHp?: number } = {
+  const state: { visitedPorts: number[]; announcedAreas: number[]; announcedReveals: number[]; shipDock: number; departedOnce: boolean; shipParts?: any; hullHp?: number } = {
     visitedPorts: Array.from(sailVisitedPorts).sort((a, b) => a - b),
     // 2026/12/07 追加: 海域解放のお知らせを出した海域 (二重に出さないため)
     announcedAreas: Array.from(sailAnnouncedAreas).sort((a, b) => a - b),
@@ -1549,6 +1553,8 @@ function getSailingSaveState(): { visitedPorts: number[]; announcedAreas: number
     announcedReveals: Array.from(sailAnnouncedStageReveals).sort((a, b) => a - b),
     // 2026/12/07 追加: 船の停泊港 (0 = 拠点の島)。出航はこの港から始まる
     shipDock: sailShipDockStageNo,
+    // 2026/12/09 追加: 一度でも出航したか (初回出航の案内を二度と出さないため)
+    departedOnce: sailDepartedOnce,
     // 2026/12/08 追加: 船体の傷み具合
     hullHp: sailHullHp,
   };
@@ -1567,6 +1573,14 @@ function restoreSailingSaveState(state: any): void {
       if (SAIL_PORT_NOS.includes(no)) sailVisitedPorts.add(no);
     });
   }
+  // 2026/12/09 追加: 初回出航の案内の要否。項目が無い旧セーブは、
+  // 船でしか付けられない発見記録 (クリア記録から導けない港) か
+  // 停泊港の移動があれば「出航済み」として扱い、案内を遡って出さない。
+  // 出航しても何も発見せず拠点へ戻った旧セーブだけは区別できないため、
+  // その場合だけ案内が一度出る (出航すれば二度と出ない)。
+  sailDepartedOnce = !!(state && state.departedOnce === true)
+    || [...sailVisitedPorts].some(no => !sailPortVisitedByProgress(no))
+    || !!(state && typeof state.shipDock === 'number' && Math.floor(state.shipDock) !== 0);
   backfillSailVisitedPorts();
   // 2026/12/07 追加: 海域解放のお知らせ済み海域の復元。
   // 項目が無い旧セーブは「今開いている海域はお知らせ済み」として埋め、
@@ -3254,6 +3268,12 @@ function startSailing(startStageNo?: number): void {
   const departureStageNo = sailIsShipDockUsable(wantDock) ? wantDock : 0;
   const departurePort = sailPortByStage(departureStageNo);
   sailShipDockStageNo = departureStageNo;
+  // 2026/12/09 追加: 初回出航の案内は出航した時点で役目を終える (セーブにも残す)
+  if (!sailDepartedOnce) {
+    sailDepartedOnce = true;
+    sailHideFirstDepartGuide();
+    if (typeof saveGame === 'function') saveGame(false);
+  }
   if (typeof closeStageSelectScreen === 'function') closeStageSelectScreen();
   const io = document.getElementById('island-overlay');
   if (io) io.style.display = 'flex';
@@ -3364,6 +3384,16 @@ function startSailing(startStageNo?: number): void {
 function endSailingMode(restoreHeroToPort: boolean): void {
   if (!sailingActive) return;
   sailingActive = false;
+  // 2026/12/09 修正: 帰港・全滅/リタイアで島へ戻る経路は openIslandOverlay を
+  // 通らないため、島のBGMへ切り替わらず船の曲が鳴り続けていた。
+  // 島へ戻る終わり方 (restoreHeroToPort) のときだけ島の曲へ戻す
+  // (上陸時は setupStage 側がステージの曲を流すのでここでは触らない)。
+  if (restoreHeroToPort && typeof playBgm === 'function' && typeof BGM_PATHS !== 'undefined' && BGM_PATHS.island) {
+    playBgm(BGM_PATHS.island);
+  }
+  // 航行中に表示していたダッシュゲージを島に残さない (陸側の更新で再表示される)
+  const dashBadge = document.getElementById('dash-stamina-badge');
+  if (dashBadge) { dashBadge.style.display = 'none'; dashBadge.dataset.dashing = 'false'; }
   // 海図が開いたまま航行が終わる経路でも、画面に残さない
   if (sailChartOpen) closeSeaChart();
   sailTransitioning = false;
@@ -5177,6 +5207,13 @@ function updateSailing(dt: number): void {
   const camTarget = new THREE.Vector3(camFrame.x, camFrame.y, camFrame.z);
   islandCamera.position.lerp(camTarget, 1 - Math.exp(-SAIL_CAM_POS_FOLLOW_RATE * dt));
   islandCamera.lookAt(camFrame.lookX, camFrame.lookY, camFrame.lookZ);
+  // 2026/12/09 追加: 船ダッシュ中も陸と同じBゲージを船の右上に出す。
+  // スタミナ自体は updateDashStamina で陸と共有済みだが、位置合わせ
+  // (updateDashGaugeAnchor) を航行中に呼んでおらず、画面中央付近に
+  // 固定されたままになっていた。帆柱の分だけ高めを指す。
+  if (typeof (window as any).updateDashGaugeAnchor === 'function') {
+    (window as any).updateDashGaugeAnchor(boat, islandCamera, 3.2);
+  }
   if (typeof (window as any).getPortraitFov === 'function') {
     const wantFov = (window as any).getPortraitFov(camFrame.fov, islandCamera.aspect);
     if (Math.abs(islandCamera.fov - wantFov) > 0.01) {
@@ -5358,7 +5395,49 @@ function refreshSailDepartButton(): void {
   backfillSailVisitedPorts();
   const port = sailIsShipDockUsable(sailShipDockStageNo) ? sailPortByStage(sailShipDockStageNo) : null;
   btn.textContent = port ? `⛵ 船で出航する（${port.name}の港から）` : '⛵ 船で出航する';
+  sailUpdateFirstDepartGuide();
 }
+
+/**
+ * 初めて船に乗る人への案内 (2026/12/09 追加)。
+ * 船が解放されてから初回出航までの間、ステージ選択を開いたときに
+ * 「船で出航する」ボタンをチュートリアルの指差し+強調で一度だけ案内する。
+ * 出航したら sailDepartedOnce が立って二度と出ない。
+ * ステージ選択が表示された後でないと指差しの対象が測れないため、
+ * 画面表示後にも island-stage.ts から呼ばれる。
+ */
+function sailUpdateFirstDepartGuide(): void {
+  const btn = document.getElementById('btn-sail-depart');
+  const show = !!btn && isSailingUnlocked() && !sailDepartedOnce && btn.style.display !== 'none'
+    && (btn as HTMLElement).offsetParent !== null;
+  if (btn) btn.classList.toggle('sail-depart-guide', show);
+  if (show) {
+    sailFirstDepartGuideShown = true;
+    if (typeof (window as any).updateTakeoTutorialCursor === 'function') {
+      (window as any).updateTakeoTutorialCursor({
+        tutorialTarget: '#btn-sail-depart',
+        tutorialMode: 'press',
+        tutorialCursorLabel: '船で出航する',
+      });
+    }
+  } else if (sailFirstDepartGuideShown) {
+    sailHideFirstDepartGuide();
+  }
+}
+(window as any).sailUpdateFirstDepartGuide = sailUpdateFirstDepartGuide;
+
+/** 初回出航の案内を消す (ステージ選択を閉じたとき・出航したとき) */
+function sailHideFirstDepartGuide(): void {
+  const wasShown = sailFirstDepartGuideShown;
+  sailFirstDepartGuideShown = false;
+  const btn = document.getElementById('btn-sail-depart');
+  if (btn) btn.classList.remove('sail-depart-guide');
+  // 会話側の指差しを巻き込んで消さないよう、案内を出していたときだけ消す
+  if (wasShown && typeof (window as any).hideTakeoTutorialCursor === 'function') {
+    (window as any).hideTakeoTutorialCursor();
+  }
+}
+(window as any).sailHideFirstDepartGuide = sailHideFirstDepartGuide;
 
 /* ---------------------------------------------------------
    海域解放のお知らせ (2026/12/07 追加)

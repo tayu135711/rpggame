@@ -171,15 +171,19 @@ console.log('\n--- D. 並び替えと換算 ---');
   // 旧セーブ: 30種達成済み(旧並び: HP+50/速度/攻撃+8)。新並びでは HP+50/速度/経験値1.2
   const f = { name: '仲間', hp: 100, maxHp: 150, atk: 28 };
   const fainted = { name: '戦闘不能', hp: 0, maxHp: 130, atk: 23 };
-  const { api } = makeHarness([f], [fainted]);
+  const { api, windowStub } = makeHarness([f], [fainted]);
   api.setOldSave([10, 20, 30], { hp: 50, atk: 8, speed: 1.15, exp: 1, coin: 1 });
   api.reconcileDexBonuses();
   const t = api.getTotals();
   check('換算: 攻撃ボーナスは新並びの総量0になる', t.atk === 0 && t.hp === 50 && t.exp === 1.2 && t.speed === 1.15, JSON.stringify(t));
   check('換算: 仲間の攻撃だけ -8 され HP は変わらない', f.atk === 20 && f.hp === 100 && f.maxHp === 150, JSON.stringify(f));
   check('換算: 戦闘不能は蘇生せず攻撃だけ下がる', fainted.hp === 0 && fainted.atk === 15 && fainted.maxHp === 130, JSON.stringify(fainted));
+  check('換算: ボーナスが変わったら知らせるトーストが出る',
+    windowStub.toasts.some(m => m.includes('順番が変わりました')), JSON.stringify(windowStub.toasts));
   api.reconcileDexBonuses();
   check('換算: 2回目は何も変わらない', f.atk === 20 && f.hp === 100 && api.getTotals().atk === 0);
+  check('換算: 2回目はトーストも出ない',
+    windowStub.toasts.filter(m => m.includes('順番が変わりました')).length === 1, JSON.stringify(windowStub.toasts));
 }
 {
   // 旧セーブ: 10種だけ達成(旧並び HP+50)。新並びの10種は速度のみ
@@ -209,6 +213,53 @@ console.log('\n--- D. 並び替えと換算 ---');
 check('save: ロード時に換算→新規判定の順で走る',
   saveSrc.indexOf('window.reconcileDexBonuses') >= 0
   && saveSrc.indexOf('window.reconcileDexBonuses') < saveSrc.indexOf('window.checkDexMilestones'));
+check('save: ファイル復元後にお祝いシーン判定も走る',
+  saveSrc.includes('window.checkDexCompleteCelebration'));
+
+// =========================================================
+// E. 新種追加後のコンプリート表示(達成済み基準)
+// =========================================================
+console.log('\n--- E. 新種追加後の表示 ---');
+check('island-dex: 金枠とバナーは達成済み(dexCompletedAt)基準で維持する',
+  /const achieved = \(typeof dexCompletedAt === 'string' && !!dexCompletedAt\);/.test(dexSrc)
+  && /const complete = achieved \|\|/.test(dexSrc));
+check('island-decoration: 図鑑台の案内は現在の総数を断定しない',
+  !/つかまえられる \$\{total\}種を ぜんぶ集めた/.test(decoSrc));
+{
+  const bStart = dexSrc.indexOf("const bannerEl = document.getElementById('dex-reward-banner');");
+  const bEnd = dexSrc.indexOf('if (dexFilterBarEl)');
+  check('island-dex: バナー判定の塊が見つかる', bStart >= 0 && bEnd > bStart);
+  const bannerJs = transformSync(path.join(root, 'js/island-dex.ts'), dexSrc.slice(bStart, bEnd)).code;
+  function runBanner({ dexCompletedAt, caughtCapturable, capturableTotal, caughtSize, claimed }) {
+    const bannerEl = { innerHTML: '' };
+    const frameClasses = new Set();
+    const dexBoxEl = { classList: { toggle: (c, on) => { if (on) frameClasses.add(c); else frameClasses.delete(c); } } };
+    const documentStub = { getElementById: (id) => (id === 'dex-reward-banner' ? bannerEl : null) };
+    const milestonesStub = [{ count: 10, label: 'テスト報酬' }];
+    const caughtSet = new Set(Array.from({ length: caughtSize }, (_, i) => 's' + i));
+    new Function('document', 'dexBoxEl', 'getDexCaughtCapturableCount', 'capturableTotal', 'caught', 'dexCompletedAt', 'DEX_MILESTONES', 'dexClaimedMilestones', bannerJs)(
+      documentStub, dexBoxEl, () => caughtCapturable, capturableTotal, caughtSet, dexCompletedAt, milestonesStub, new Set(claimed));
+    return { html: bannerEl.innerHTML, frame: frameClasses.has('dex-complete-frame') };
+  }
+  // 旧分母で達成済み・新種追加後 64/65: 称号と金枠は消えない
+  const a = runBanner({ dexCompletedAt: '2026-12-09', caughtCapturable: 64, capturableTotal: 65, caughtSize: 64, claimed: [10] });
+  check('達成済み+新種未捕獲でも金枠が出る', a.frame === true, a.html);
+  check('達成済み+新種未捕獲でも称号バナーと達成日が出る', a.html.includes('図鑑マスター') && a.html.includes('達成日 2026-12-09'), a.html);
+  check('達成済みでは「あと○種」の行が出ない', !a.html.includes('あと') && !a.html.includes('つぎのごほうび'), a.html);
+  // 未達成・途中: 次のごほうび行
+  const b = runBanner({ dexCompletedAt: null, caughtCapturable: 5, capturableTotal: 65, caughtSize: 5, claimed: [] });
+  check('未達成では金枠が出ない', b.frame === false, b.html);
+  check('未達成では次のごほうび行が出る', b.html.includes('つぎのごほうび') && b.html.includes('あと 5種'), b.html);
+  // 未達成・マイルストーン全部達成済みでコンプリート直前
+  const c = runBanner({ dexCompletedAt: null, caughtCapturable: 64, capturableTotal: 65, caughtSize: 64, claimed: [10] });
+  check('未達成の直前では「あと1種でコンプリート」が出る', c.html.includes('あと 1種で ずかんコンプリート'), c.html);
+  // 全種捕獲: バナーが出る(達成日の記録前でも)
+  const d = runBanner({ dexCompletedAt: null, caughtCapturable: 65, capturableTotal: 65, caughtSize: 65, claimed: [10] });
+  check('全種捕獲では金枠と称号バナーが出る', d.frame === true && d.html.includes('図鑑マスター'), d.html);
+  // 再達成後も達成日は初回のまま
+  const e = runBanner({ dexCompletedAt: '2026-12-09', caughtCapturable: 65, capturableTotal: 65, caughtSize: 65, claimed: [10] });
+  check('再達成後も初回達成日でバナーが出る', e.frame === true && e.html.includes('達成日 2026-12-09'), e.html);
+}
 
 console.log(`\n結果: ${passed} passed / ${failed} failed`);
 process.exit(failed ? 1 : 0);

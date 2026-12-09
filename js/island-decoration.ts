@@ -24,10 +24,12 @@ interface DecorationItemDef {
   price: number;
   /** テーマ(ピッカーでグループ分けして見せる) */
   theme: '自然' | '和風' | '海' | 'お菓子' | 'ふしぎ';
-  /** 主な入手ルート。'shop'=どうぐや、'chest'=ステージの宝箱、'diamond'=ダイヤショップ、'dex'=全図鑑達成の記念報酬 */
-  source: 'shop' | 'chest' | 'diamond' | 'dex';
+  /** 主な入手ルート。'shop'=どうぐや、'chest'=ステージの宝箱、'diamond'=ダイヤショップ、'dex'=全図鑑達成の記念報酬、'hidden'=迷宮の隠し */
+  source: 'shop' | 'chest' | 'diamond' | 'dex' | 'hidden';
   /** フェーズB/C到達報酬で1個ずつもらえる、最初の7種だけ true */
   starter: boolean;
+  /** 2026/12/09 追加(店の品揃えパワーアップ): このステージに着いたらどうぐやに並ぶ(未指定=最初から) */
+  unlockStage?: number;
 }
 const DECORATION_ITEM_DEFS: DecorationItemDef[] = [
   { key: 'bench',     label: 'ベンチ',       build: () => buildBench(),     icon: '🪑', price: 30, theme: '自然', source: 'shop', starter: true },
@@ -67,18 +69,32 @@ const DECORATION_ITEM_DEFS: DecorationItemDef[] = [
   // 2026/12/08 追加(全図鑑達成報酬): つかまえられる種を全部集めたときだけもらえる記念家具。
   // 飾って調べると達成日とBGMジュークボックスが開く。宝箱抽選・家具コンプリート判定には入れない。
   { key: 'dexstand',   label: '黄金の図鑑台',   build: () => buildDexStand(),      icon: '📖', price: 0,  theme: 'ふしぎ', source: 'dex', starter: false },
+  // 2026/12/09 追加(迷宮再設計 Phase 1): ステージ1の深い隠し(ろうそく3本)の家具。
+  // 宝箱抽選には入れず、隠しの固定宝箱からだけ出る。家具コンプリート判定には入れる。
+  { key: 'creamsofa',  label: 'クリームのソファ', build: () => buildCreamSofa(),  icon: '🛋️', price: 0,  theme: 'お菓子', source: 'hidden', starter: false },
+  // 2026/12/09 追加(店の品揃えパワーアップ): ステージの節目でどうぐやに並ぶ家具8種。
+  // 既存のプロップ生成関数を流用し、新規ジオメトリは書いていない。価格は既存の店家具(30〜100コイン)の
+  // 帯に合わせ、節目が進むほど少し高くした。金の宝箱の抽選にも節目到達後だけ入る(下の chestDefs)。
+  { key: 'leafytree',  label: 'ひろばの木',       build: () => buildLeafyTreeProp(),  icon: '🌳', price: 70,  theme: '自然', source: 'shop', starter: false, unlockStage: 5 },
+  { key: 'shellpile',  label: 'かいがらの山',     build: () => buildShellProp(),      icon: '🐚', price: 60,  theme: '海',   source: 'shop', starter: false, unlockStage: 5 },
+  { key: 'pinetree',   label: 'まつの木',         build: () => buildPineTreeProp(),   icon: '🌲', price: 80,  theme: '自然', source: 'shop', starter: false, unlockStage: 9 },
+  { key: 'starfish',   label: 'ひとでのかざり',   build: () => buildStarfishProp(),   icon: '⭐', price: 70,  theme: '海',   source: 'shop', starter: false, unlockStage: 9 },
+  { key: 'tidepool',   label: 'しおだまり',       build: () => buildTidePoolProp(),   icon: '🪸', price: 100, theme: '海',   source: 'shop', starter: false, unlockStage: 13 },
+  { key: 'lookout',    label: 'みはらし台',       build: () => buildLookoutPlatform(), icon: '🗼', price: 120, theme: '自然', source: 'shop', starter: false, unlockStage: 13 },
+  { key: 'hydrangea',  label: 'あじさいの花だん', build: () => buildFlowerBed([0x8a7fd6, 0x6a9ad6, 0xc9a6e8][Math.floor(Math.random() * 3)]), icon: '💐', price: 130, theme: '自然', source: 'shop', starter: false, unlockStage: 16 },
+  { key: 'sunsetparasol', label: 'ゆうやけのパラソル席', build: () => buildParasolTable(0xf28c4b), icon: '🌇', price: 140, theme: '海', source: 'shop', starter: false, unlockStage: 16 },
 ];
 
 /** ピッカーでテーマ別に並べる順番 */
 const DECORATION_THEME_ORDER: Array<DecorationItemDef['theme']> = ['自然', '和風', '海', 'お菓子', 'ふしぎ'];
 
-/** 家具の種類から定義を引く(宝箱・スタンプ・実り交換など、他ファイルからの付与で使う) */
+/** 家具の種類から定義を引く(宝箱・スタンプなど、他ファイルからの付与で使う) */
 function getDecorationItemDef(itemKey: string): DecorationItemDef | undefined {
   return DECORATION_ITEM_DEFS.find(d => d.key === itemKey);
 }
 window.getDecorationItemDef = getDecorationItemDef;
 
-/** 家具を在庫に足す(宝箱・スタンプ・実り交換・ダイヤショップからの付与で使う)。成功したら true */
+/** 家具を在庫に足す(宝箱・スタンプ・ダイヤショップからの付与で使う)。成功したら true */
 function grantDecorationItem(itemKey: string, count: number = 1): boolean {
   const def = getDecorationItemDef(itemKey);
   if (!def) return false;
@@ -105,6 +121,7 @@ function getDecorationSourceHint(def: DecorationItemDef): string {
     case 'chest': return '金の宝箱から出るよ';
     case 'diamond': return 'ダイヤショップ限定だよ';
     case 'dex': return 'ずかんを コンプリートすると もらえるよ';
+    case 'hidden': return '迷宮の かくし場所で見つかるよ';
     default: return '';
   }
 }
@@ -131,8 +148,14 @@ function rollChestFurnitureKey(): string | null {
   if (!Array.isArray(DECORATION_ITEM_DEFS) || DECORATION_ITEM_DEFS.length === 0) return null;
   // 2026/12/08 追加(全図鑑達成報酬): 黄金の図鑑台(source='dex')は宝箱からは出さない
   const chestDefs = DECORATION_ITEM_DEFS.filter(d => d.source !== 'dex');
-  const unowned = chestDefs.filter(d => getDecorationOwnedCount(d.key) === 0);
-  const pool = unowned.length ? unowned : chestDefs;
+  // 2026/12/09 追加(迷宮再設計 Phase 1): 隠しの家具(source='hidden')は宝箱抽選に入れず、
+  // 迷宮の隠し場所でのみ入手できるようにする
+  // 2026/12/09 追加(店の品揃えパワーアップ): 節目の家具(unlockStage付き)は、その節目に
+  // 着くまでは宝箱からも出さない(店の新入荷の楽しみを先取りしないため)
+  const chestPoolDefs = chestDefs.filter(d => d.source !== 'hidden'
+    && (!d.unlockStage || (typeof isStageReachedNo === 'function' && isStageReachedNo(d.unlockStage))));
+  const unowned = chestPoolDefs.filter(d => getDecorationOwnedCount(d.key) === 0);
+  const pool = unowned.length ? unowned : chestPoolDefs;
   // 宝箱でしか手に入らない4種 (おまつり・ボスラッシュ・ダイヤ限定だった家具) は
   // 金の宝箱28個×55%の範囲で集め切れるよう、未所持プールで3倍出やすくする
   // (均等だと4種そろう確率が約55%、3倍で約91%。2026/12/06 宝箱レア度)
@@ -163,8 +186,12 @@ const DECORATION_OBSTACLE_RADII: Record<string, number> = {
   dryingnet: 1.0, cupcake: 0.55, candycane: 0.45, glowmushroom: 0.6, willowisp: 0.5,
   // トロフィー(台座つきで小さいので0.55)。
   trophy: 0.55,
+  // 2026/12/09 追加(店の品揃えパワーアップ): 節目の家具8種。みはらし台は台が2.2四方で大きめ。
+  leafytree: 0.7, shellpile: 0.55, pinetree: 0.6, starfish: 0.5, tidepool: 0.75, lookout: 1.2, hydrangea: 0.95, sunsetparasol: 1.05,
   // 黄金の図鑑台(台座+本で幅0.86。近づいて調べられるよう少し小さめ)。
   dexstand: 0.55,
+  // クリームのソファ(幅1.56の横長ソファ)。
+  creamsofa: 0.95,
 };
 function getDecorationObstacleRadius(itemKey: string): number {
   return DECORATION_OBSTACLE_RADII[itemKey] || 0.72;
@@ -208,7 +235,9 @@ const DECORATION_SLOTS: DecorationSlot[] = [
 ];
 
 // 所持数・設置状況(varなのでconst宣言と違いwindowへ自動で乗る。セーブ/ロード対象)
-var decorationInventory: Record<string, number> = { bench: 0, flowerbed: 0, lantern: 0, cottage: 0, lamppost: 0, parasol: 0, cratebuoy: 0, palmtree: 0, rock: 0, berrybush: 0, fallenlog: 0, signboard: 0, dryingnet: 0, cupcake: 0, candycane: 0, glowmushroom: 0, willowisp: 0, trophy: 0, dexstand: 0 };
+var decorationInventory: Record<string, number> = { bench: 0, flowerbed: 0, lantern: 0, cottage: 0, lamppost: 0, parasol: 0, cratebuoy: 0, palmtree: 0, rock: 0, berrybush: 0, fallenlog: 0, signboard: 0, dryingnet: 0, cupcake: 0, candycane: 0, glowmushroom: 0, willowisp: 0, trophy: 0, dexstand: 0, creamsofa: 0,
+  // 2026/12/09 追加(店の品揃えパワーアップ): 節目の家具8種
+  leafytree: 0, shellpile: 0, pinetree: 0, starfish: 0, tidepool: 0, lookout: 0, hydrangea: 0, sunsetparasol: 0 };
 var placedDecorations: Record<string, string> = {}; // slotId -> itemKey
 
 // 2026/12/03 追加: じゆう配置(固定スポット以外に置いた飾り)と、スポット設置時の向き。
@@ -2320,9 +2349,10 @@ function openDexStandModal(): void {
   dexstandBgmBeforeOpen = (typeof getCurrentBgmSrc === 'function') ? getCurrentBgmSrc() : null;
   const infoEl = document.getElementById('dexstand-complete-info');
   if (infoEl) {
-    const total = (typeof getDexCapturableTotal === 'function') ? getDexCapturableTotal() : 0;
+    // 2026/12/09 修正: 新種追加後は現在の総数を「ぜんぶ集めた」と言えなくなるため、
+    // 種数の数字を出さず達成の記念として表示する(達成日は初回達成日のまま)。
     const dateText = (typeof dexCompletedAt === 'string' && dexCompletedAt) ? `達成日 ${dexCompletedAt}` : '';
-    infoEl.textContent = `★ ずかんコンプリート！ 図鑑マスター ★ つかまえられる ${total}種を ぜんぶ集めた！ ${dateText}`;
+    infoEl.textContent = `★ ずかんコンプリート！ 図鑑マスター ★ つかまえられる種を ぜんぶ集めた！ ${dateText}`;
   }
   renderDexStandTracks();
   modal.style.display = 'flex';

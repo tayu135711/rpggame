@@ -197,6 +197,166 @@ function buildDrawnAllySkill(
   };
 }
 
+// =========================================================
+// 2026/12/09 追加: お絵かきAI一本化。「AIにおまかせ」(AIデザイン生成)を廃止し、
+// 通常の「できた！」の中でAIが絵を評価して、能力の配分と技の型を寄せる。
+// 強さの合計予算(coverage→effectiveBaseHp→calcRecruitStats)は従来どおり
+// ルール計算のままで、AIは配分と方向性だけを決める。
+// =========================================================
+
+type DrawnAllyStatFocus = 'attack' | 'defense' | 'speed' | 'hp' | 'balanced';
+type DrawnAllySkillEffect = 'attack' | 'heal' | 'buff' | 'debuff' | 'guard';
+
+/** AIが返した能力の寄せ先を検証する(知らない値は null = AI無し扱い) */
+function normalizeDrawnAllyStatFocus(raw: unknown): DrawnAllyStatFocus | null {
+  return (raw === 'attack' || raw === 'defense' || raw === 'speed' || raw === 'hp' || raw === 'balanced') ? raw : null;
+}
+
+/** AIが返した技の方向性を検証する(知らない値は null = AI無し扱い) */
+function normalizeDrawnAllySkillEffect(raw: unknown): DrawnAllySkillEffect | null {
+  return (raw === 'attack' || raw === 'heal' || raw === 'buff' || raw === 'debuff' || raw === 'guard') ? raw : null;
+}
+
+/**
+ * 属性の決定。色判定を主とし、AI属性が「実際に使った色」(主・副のどちらか)と
+ * 一致するときだけ主属性に採用する。使っていない色の属性は採用しない
+ * (赤で描いたのに水属性になる、を防ぐ)。副属性は主属性と異なる使用色。
+ */
+function pickDrawnAllyElement(
+  dom: { primary: ElementKey; secondary: ElementKey | null },
+  aiElement: ElementKey | null,
+): { primary: ElementKey; secondary: ElementKey | null } {
+  const primary = (aiElement && (aiElement === dom.primary || aiElement === dom.secondary)) ? aiElement : dom.primary;
+  const secondary = (dom.secondary && dom.secondary !== primary)
+    ? dom.secondary
+    : (dom.primary !== primary ? dom.primary : null);
+  return { primary, secondary };
+}
+
+/**
+ * 基礎ステータスへAI評価の寄せを適用する。合計の強さはほぼ変えず配分だけ寄せる
+ * (攻撃×HPの積で見て±7%以内)。speed は spd=14 を付け、battle-scene.ts の
+ * getSpeed がお絵かき味方の spd を標準10への上乗せとして読む(+4)。
+ */
+function applyDrawnAllyStatFocus(
+  base: { atk: number; maxHp: number },
+  focus: DrawnAllyStatFocus | null,
+): { atk: number; maxHp: number; spd?: number } {
+  const round = (v: number) => Math.max(1, Math.round(v));
+  // 2026/12/09 修正: 寄せの倍率は逆数の組にして、強さの合計(攻撃×HP)が丸め誤差を
+  // 除いて変わらないようにした。すばやさ寄せだけは速さの対価として合計を4%下げる。
+  switch (focus) {
+    case 'attack':  return { atk: round(base.atk * 1.12), maxHp: round(base.maxHp / 1.12) };
+    case 'hp':      return { atk: round(base.atk / 1.12), maxHp: round(base.maxHp * 1.12) };
+    case 'speed':   return { atk: round(base.atk * 1.02), maxHp: round(base.maxHp * (0.96 / 1.02)), spd: 14 };
+    case 'defense': return { atk: round(base.atk / 1.10), maxHp: round(base.maxHp * 1.10) };
+    default:        return { atk: base.atk, maxHp: base.maxHp };
+  }
+}
+
+/** 誕生リビールの「伸びた能力」表示文(balanced・AI無しは出さない) */
+const DRAWN_ALLY_STAT_FOCUS_LABELS: Record<DrawnAllyStatFocus, string> = {
+  attack: 'こうげきが伸びた！',
+  hp: 'HPが伸びた！',
+  speed: 'すばやさが伸びた！',
+  defense: 'まもりが伸びた！',
+  balanced: '',
+};
+
+/**
+ * AIの技の方向性(skillEffect)で技の型を選ぶ。AIが無い場合は従来の形ベース判定
+ * (buildDrawnAllySkill)のまま。数値は既存スキルの相場に合わせる
+ * (全体回復 healPct 0.30〜0.32、全体防御 defBuffMult 0.65〜0.78、
+ *  攻撃低下 atkDebuffMult 0.6〜0.85。config.ts の基本とくぎ・キャラ別とくぎ参照)。
+ */
+function buildDrawnAllySkillByEffect(
+  effect: DrawnAllySkillEffect | null,
+  primary: ElementKey,
+  secondary: ElementKey | null,
+  primaryShare: number,
+  coverage: number,
+  aspect: number,
+  strokeCount: number,
+): SkillDef {
+  const effectElement = secondary || primary;
+  switch (effect) {
+    case 'heal':
+      return {
+        role: 'heal', name: 'ラクガキヒール', healPct: 0.30, target: 'all',
+        mpCost: 10, effectElement, motion: 'heal', desc: '描いた絵の力で、味方全員のHPを回復する',
+      };
+    case 'buff':
+      return {
+        role: 'buff', name: 'カラフル・エール', atkBuffMult: 1.18, critBuffPct: 0.1,
+        buffTurns: 2, target: 'all', mpCost: 10, effectElement,
+        motion: 'buff', desc: 'いろんな色の力で、味方全員を2ターン応援する',
+      };
+    case 'debuff':
+      if (strokeCount >= 4) {
+        return {
+          role: 'debuff', name: 'からみつきラクガキ', bindTarget: true, hitRate: 1,
+          target: 'single', mpCost: 9, effectElement, motion: 'debuff',
+          desc: 'たくさんの線で、敵1体の動きを止める',
+        };
+      }
+      return {
+        role: 'debuff', name: 'にじみラクガキ', atkDebuffMult: 0.75, debuffTurns: 2, hitRate: 0.9,
+        target: 'single', mpCost: 9, effectElement, motion: 'debuff',
+        desc: 'にじんだ絵の力で、敵1体のこうげき力を2ターン下げる',
+      };
+    case 'guard':
+      return {
+        role: 'buff', name: 'ラクガキガード', defBuffMult: 0.75, buffTurns: 2, target: 'all',
+        mpCost: 10, effectElement, motion: 'buff', desc: '描いた絵の力で、味方全員が受けるダメージを2ターンへらす',
+      };
+    case 'attack': {
+      // 従来の形ベース攻撃型(応援分岐は使わない)
+      if (aspect >= 1.3) {
+        return {
+          role: 'attack', name: 'ひろがるラクガキ', dmgMult: 1.05, aoe: true,
+          mpCost: 10, effectElement, motion: 'smash', desc: '横に広い絵から、敵全体へ広がる攻撃',
+        };
+      }
+      if (aspect <= 0.72 || primaryShare >= 0.7) {
+        return {
+          role: 'attack', name: 'するどいラクガキ', dmgMult: 1.35, critChance: 0.2,
+          mpCost: 10, effectElement, motion: 'slash', desc: '細く鋭い絵で、敵1体に会心を狙う一撃',
+        };
+      }
+      if (strokeCount >= 4) {
+        return {
+          role: 'attack', name: 'からみつきラクガキ', dmgMult: 1.05, bindTarget: true,
+          mpCost: 9, effectElement, motion: 'jump', desc: 'たくさんの線で、敵1体の動きを止める',
+        };
+      }
+      return {
+        role: 'attack', name: ALLY_DRAW_SKILL_NAMES[primary] || 'らくがきアタック', dmgMult: 1.25,
+        mpCost: 8, effectElement: primary, motion: 'smash', desc: '自分で描いた、じぶんだけの必殺技',
+      };
+    }
+    default:
+      return buildDrawnAllySkill(primary, secondary, primaryShare, coverage, aspect, strokeCount);
+  }
+}
+
+/** AIが使えないときの評価文。解析結果から作る(誕生リビールの表示が欠けないように) */
+/**
+ * 白紙判定(2026/12/09 追加): インクが検出されず、ペンを置いた形跡も無いときだけ白紙とする。
+ * 小さな点だけ描いた場合は strokeCount が残るので白紙扱いしない。
+ */
+function isDrawnCanvasBlank(totalInk: number, strokeCount: number): boolean {
+  return totalInk <= 0 && strokeCount <= 0;
+}
+
+function buildDrawnAllyFallbackEvaluation(coverage: number, aspect: number, strokeCount: number): string {
+  if (coverage >= 0.8) return 'しっかり描き込まれた絵だね';
+  if (aspect >= 1.3) return 'のびのび横に広がる絵だね';
+  if (aspect <= 0.72) return 'するどく立った絵だね';
+  if (strokeCount >= 5) return '線がいっぱいの元気な絵だね';
+  if (coverage <= 0.3) return 'シンプルで分かりやすい絵だね';
+  return 'じぶんらしい絵だね';
+}
+
 /** 名前を空欄で確定した場合のデフォルト名(判定された主属性ごと) */
 const ALLY_DRAW_DEFAULT_NAMES: Record<ElementKey, string> = {
   fire:   'めらめらくん',
@@ -1079,7 +1239,15 @@ window.startCharacterDrawEvent = startCharacterDrawEvent;
  * 表示し、一定時間後に元に戻してonDoneを呼ぶ。要素が見つからない場合は演出を
  * スキップして即座にonDoneを呼ぶ(旧セーブ/古いDOM構成でも壊れないための保険)。
  */
-function playAllyDrawBirthReveal(fighter: Fighter, onDone: () => void): void {
+/** 誕生リビールで見せるAI評価の表示内容(2026/12/09 追加) */
+interface DrawnAllyRevealInfo {
+  evaluation: string;   // 評価の一言(AI無し時は解析結果から作った定型文)
+  features: string[];   // 絵の特徴(最大3つ。AI無し時は空)
+  growthLabel: string;  // 伸びた能力の表示(例「こうげきが伸びた！」。balanced・AI無しは空)
+  aiUsed: boolean;      // AI評価が使えたか(使えないときはその旨を一言出す)
+}
+
+function playAllyDrawBirthReveal(fighter: Fighter, onDone: () => void, revealInfo?: DrawnAllyRevealInfo): void {
   const formEl    = document.getElementById('ally-draw-form');
   const revealEl  = document.getElementById('ally-draw-reveal');
   const burstEl   = document.getElementById('ally-draw-reveal-burst');
@@ -1087,6 +1255,10 @@ function playAllyDrawBirthReveal(fighter: Fighter, onDone: () => void): void {
   const nameEl    = document.getElementById('ally-draw-reveal-name');
   const elementEl = document.getElementById('ally-draw-reveal-element');
   const skillEl = document.getElementById('ally-draw-reveal-skill');
+  const evalEl = document.getElementById('ally-draw-reveal-eval');
+  const featuresEl = document.getElementById('ally-draw-reveal-features');
+  const growthEl = document.getElementById('ally-draw-reveal-growth');
+  const personalityEl = document.getElementById('ally-draw-reveal-personality');
   if (!revealEl || !burstEl || !iconEl) { onDone(); return; }
 
   if (formEl) formEl.style.display = 'none';
@@ -1107,6 +1279,19 @@ function playAllyDrawBirthReveal(fighter: Fighter, onDone: () => void): void {
     skillEl.textContent = skill && skill.name
       ? `とくぎ「${skill.name}」${skill.desc ? ' ' + skill.desc : ''}` : '';
   }
+  // 2026/12/09 追加: AI評価(評価の一言・特徴・伸びた能力・性格)を見せる。
+  // AI由来の文字列はすべて textContent で入れる(innerHTML に入れない)。
+  if (evalEl) evalEl.textContent = revealInfo && revealInfo.evaluation ? `「${revealInfo.evaluation}」` : '';
+  if (featuresEl) {
+    // 2026/12/09 追加: AI評価が使えなかったときは、ルール方式で決めた旨を一言出す。
+    featuresEl.textContent = (revealInfo && revealInfo.features.length > 0)
+      ? `とくちょう：${revealInfo.features.join('・')}`
+      : (revealInfo && !revealInfo.aiUsed ? 'AI評価はお休み中だったので、絵の色と形から決めたよ' : '');
+  }
+  if (growthEl) growthEl.textContent = revealInfo ? revealInfo.growthLabel : '';
+  if (personalityEl) {
+    personalityEl.textContent = fighter.drawnPersonality ? `性格：${fighter.drawnPersonality}` : '';
+  }
   const glowHex = (element && typeof ELEMENT_COLORS !== 'undefined') ? ELEMENT_COLORS[element] : '#ffe066';
   revealEl.style.setProperty('--ally-draw-glow-color', glowHex);
   burstEl.style.setProperty('--ally-draw-burst-color', glowHex);
@@ -1124,7 +1309,7 @@ function playAllyDrawBirthReveal(fighter: Fighter, onDone: () => void): void {
     revealEl.classList.remove('show');
     if (formEl) formEl.style.display = ''; // 次にこのイベントを開いた時のために戻す
     onDone();
-  }, 2800);
+  }, 3600); // 2026/12/09 変更: AI評価の表示が増えたため、読める長さに延長(2800→3600)
 }
 
 // AI説明の属性(英語)をゲームの属性へ対応づける。合わないものは null(ルール判定を使う)
@@ -1140,7 +1325,8 @@ function mapDrawnAllyAiElement(aiElement: unknown): ElementKey | null {
 }
 
 // 2026/12/08 追加(フェーズ5): お絵かき味方のAI説明。絵を見て名前・技名・性格を考える。
-// 強さは従来どおりルール計算。失敗・未設定・上限時はルール方式のまま進む。
+// 2026/12/09 変更: AI評価として、特徴・能力の寄せ先・技の方向性・評価の一言も受け取る。
+// 強さの合計は従来どおりルール計算。失敗・未設定・上限時はルール方式のまま進む。
 // AI説明用に絵を小さくする(送信サイズを抑える。見た目用の絵はそのまま)
 function buildDrawnAllyAiImageDataUrl(cropped: HTMLCanvasElement): string | null {
   try {
@@ -1159,153 +1345,39 @@ function buildDrawnAllyAiImageDataUrl(cropped: HTMLCanvasElement): string | null
   }
 }
 
+// 2026/12/09 修正: 本番実測で describe の応答は 3.0〜5.5 秒かかり、接続が
+// 途中で切れることもあった。従来の6秒タイムアウト・再試行なしでは
+// ルール方式へ落ちやすく、技名が変わらないように見えた。
+// タイムアウトを20秒に延ばし、通信エラー/タイムアウト/502/504 のときだけ
+// 最大2回まで再試行する(429=上限・503=AI停止中は再試行しても無駄なので即戻る)。
+const DRAWN_ALLY_AI_TIMEOUT_MS = 20000;
+const DRAWN_ALLY_AI_MAX_ATTEMPTS = 3;
+
 async function fetchDrawnAllyAiDescription(imageDataUrl: string): Promise<any | null> {
-  try {
-    const cs = (window as any).CloudSave;
-    if (!cs || !cs.isReady()) return null;
-    const base64 = imageDataUrl.split(',')[1] || '';
-    if (!base64 || base64.length > 400000) return null;
-    const request = cs.api('POST', '/api/v1/drawn-ally/describe', { imageBase64: base64 }, cs.deviceId());
-    const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), 6000));
-    const result: any = await Promise.race([request, timeout]);
-    if (!result || result.status !== 200) return null;
-    return result.body;
-  } catch (err) {
-    return null;
-  }
-}
-
-async function fetchDrawnAllyAiDesign(): Promise<any | null> {
-  try {
-    const cs = (window as any).CloudSave;
-    if (!cs || !cs.isReady()) return null;
-    const request = cs.api('POST', '/api/v1/drawn-ally/design', undefined, cs.deviceId());
-    const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), 8000));
-    const result: any = await Promise.race([request, timeout]);
-    if (!result || result.status !== 200) return null;
-    return result.body;
-  } catch (err) {
-    return null;
-  }
-}
-
-/**
- * AIデザイン生成：AIが考えた設計図（色・形・名前・技）から仲間を作る。
- * 強さはお絵かきと同じルール計算。AIが使えないときはランダムな設計図で作る。
- */
-async function finishAiDesignAlly(): Promise<void> {
-  const modal = document.getElementById('ally-draw-modal');
-  const nameInput = document.getElementById('ally-draw-name-input') as HTMLInputElement | null;
-  const aiBtn = document.getElementById('btn-ally-draw-ai') as HTMLButtonElement | null;
-  if (aiBtn) {
-    if (aiBtn.dataset.finishing === '1') return;
-    aiBtn.dataset.finishing = '1';
-    aiBtn.disabled = true;
-  }
-  try {
-    if (typeof showToast === 'function') showToast('AIがデザインを考え中…');
-    const design = await fetchDrawnAllyAiDesign();
-    const elements: ElementKey[] = ['fire', 'water', 'nature', 'dark', 'light'];
-    const primary: ElementKey = (design && elements.includes(design.element)) ? design.element : elements[Math.floor(Math.random() * elements.length)];
-    const secondary: ElementKey | null = (design && elements.includes(design.secondaryElement) && design.secondaryElement !== primary) ? design.secondaryElement : null;
-    const clampNum = (v: any, min: number, max: number, fallback: number) =>
-      (typeof v === 'number' && Number.isFinite(v)) ? Math.max(min, Math.min(max, v)) : fallback;
-    const coverage = clampNum(design?.coverage, 0.15, 1, 0.7);
-    const aspect = clampNum(design?.aspect, 0.55, 1.8, 1);
-    const spikeCount = Math.round(clampNum(design?.spikeCount, 0, 6, 2));
-    const colorNum = (v: any, fallback: number) =>
-      (typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v)) ? hexStrToNum(v) : fallback;
-    const primaryColorHex = colorNum(design?.primaryColor,
-      (typeof ELEMENT_COLORS !== 'undefined') ? hexStrToNum(ELEMENT_COLORS[primary]) : 0xcccccc);
-    const secondaryColorHex = colorNum(design?.secondaryColor, shadeColorHex(primaryColorHex, -0.22));
-
-    const clearedStageNo = (typeof getHighestClearedStageNo === 'function') ? getHighestClearedStageNo() : 0;
-    const stageMidBaseHp = (typeof interpolateAllyDrawBaseHp === 'function') ? interpolateAllyDrawBaseHp(clearedStageNo) : 40;
-    const effectiveBaseHp = Math.round(stageMidBaseHp * (0.7 + 0.45 * coverage));
-    const baseStats = (typeof calcRecruitStats === 'function')
-      ? calcRecruitStats(effectiveBaseHp, false)
-      : { maxHp: effectiveBaseHp, hp: effectiveBaseHp, atk: 6 };
-    let atk = baseStats.atk;
-    let maxHp = baseStats.maxHp;
-    if (!secondary) atk = Math.round(atk * 1.08);
-    else maxHp = Math.round(maxHp * 1.06);
-
-    const visual: DrawnAllyVisual = {
-      primaryElement: primary,
-      secondaryElement: secondary,
-      primaryColor: primaryColorHex,
-      secondaryColor: secondaryColorHex,
-      aspect,
-      coverage,
-      spikeCount,
-    };
-    const drawnLevel = (typeof calcCaptureLevel === 'function') ? calcCaptureLevel(null, false, clearedStageNo + 1) : 1;
-    const mpMax = (typeof calcMaxMp === 'function') ? calcMaxMp(drawnLevel) : ((typeof SKILL_MP_MAX !== 'undefined') ? SKILL_MP_MAX : 30);
-    const drawnSkill = buildDrawnAllySkill(primary, secondary, secondary ? 0.55 : 0.8, coverage, aspect, spikeCount + 1);
-    if (design && typeof design.skillName === 'string' && design.skillName.trim()) drawnSkill.name = design.skillName.trim().slice(0, 24);
-    if (design && typeof design.skillDesc === 'string' && design.skillDesc.trim()) drawnSkill.desc = design.skillDesc.trim().slice(0, 80);
-
-    const rawName = sanitizeAllyName(nameInput ? nameInput.value.trim() : '');
-    let finalName = rawName ? rawName.slice(0, 10) : (ALLY_DRAW_DEFAULT_NAMES[primary] || 'じぶんの相棒');
-    if (!rawName && design && typeof design.name === 'string' && design.name.trim()) {
-      finalName = sanitizeAllyName(design.name.trim()).slice(0, 10) || finalName;
-    }
-    const aiPersonality = (design && typeof design.personality === 'string') ? design.personality.trim().slice(0, 60) : '';
-    const aiMotif = (design && typeof design.motif === 'string') ? design.motif.trim().slice(0, 40) : '';
-
-    const fighter: Fighter = {
-      name: finalName,
-      isTrainer: false,
-      isDrawnAlly: true,
-      color: primaryColorHex,
-      element: primary,
-      typeRef: {
-        name: finalName,
-        color: primaryColorHex,
-        element: primary,
-        build: () => buildDrawnAllyModel(visual),
-        drawnVisual: visual,
-        skillProfile: drawnSkill,
-      },
-      level: drawnLevel,
-      exp: 0,
-      hp: maxHp,
-      maxHp,
-      atk,
-      rarity: 2,
-      equips: { 頭: null, 服: null, 足: null },
-      mp: mpMax,
-      maxMp: mpMax,
-    };
-
-    const onRecruit = allyDrawOnRecruit;
-    allyDrawOnRecruit = null;
-    if (onRecruit) onRecruit();
-    if (typeof recruitDrawnAllyPermanently === 'function') recruitDrawnAllyPermanently(fighter);
-
-    const complete = allyDrawOnComplete;
-    allyDrawOnComplete = null;
-    playAllyDrawBirthReveal(fighter, () => {
-      if (modal) modal.classList.remove('show');
-      const outroLines = [
-        { name: 'タケオ', text: `おお、「${finalName}」か。AIが考えた一体だな。` },
-        ...(aiMotif ? [{ name: 'タケオ', text: `モチーフは${aiMotif}ってところか。` }] : []),
-        ...(aiPersonality ? [{ name: 'タケオ', text: `性格は「${aiPersonality}」って感じだな。` }] : []),
-        { name: 'タケオ', text: 'これでもう一人ぼっちじゃないぞ。しっかり連れて、冒険してこいよ。' },
-      ];
-      if (typeof showDialogue === 'function') {
-        showDialogue(outroLines, () => { if (complete) complete(); });
-      } else if (complete) {
-        complete();
-      }
-    });
-  } finally {
-    if (aiBtn) {
-      delete aiBtn.dataset.finishing;
-      aiBtn.disabled = false;
+  const cs = (window as any).CloudSave;
+  if (!cs || !cs.isReady()) return null;
+  const base64 = imageDataUrl.split(',')[1] || '';
+  if (!base64 || base64.length > 400000) return null;
+  for (let attempt = 0; attempt < DRAWN_ALLY_AI_MAX_ATTEMPTS; attempt++) {
+    if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, 800));
+    try {
+      const request = cs.api('POST', '/api/v1/drawn-ally/describe', { imageBase64: base64 }, cs.deviceId());
+      const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), DRAWN_ALLY_AI_TIMEOUT_MS));
+      const result: any = await Promise.race([request, timeout]);
+      if (result && result.status === 200) return result.body;
+      // 再試行してよいのは、一時的な通信・中継エラーだけ
+      const retryable = !result || result.status === 502 || result.status === 504;
+      if (!retryable) return null;
+    } catch (err) {
+      // fetch 自体の失敗(接続切断など)は再試行する
     }
   }
+  return null;
 }
+
+// 2026/12/09 追加: 「AIにおまかせ」(AIデザイン生成)は廃止した。AIの判断は
+// 通常の「できた！」(finishCharacterDraw)の中で評価として組み込む。
+// バックエンドの design API は互換のため残置し、クライアントは呼ばない。
 
 async function finishCharacterDraw(): Promise<void> {
   const modal = document.getElementById('ally-draw-modal');
@@ -1314,6 +1386,14 @@ async function finishCharacterDraw(): Promise<void> {
   if (!canvas) return;
 
   const analysis = analyzeAllyCanvas(canvas);
+
+  // 2026/12/09 追加: 白紙のまま完成させようとしたら、味方は作らず描画画面に留まる
+  // (AIも呼ばない)。何か描いてから完成してもらう。
+  if (isDrawnCanvasBlank(analysis.totalInk, allyDrawState.strokeCount)) {
+    if (typeof showToast === 'function') showToast('なにか書こう！');
+    return;
+  }
+
   const dom = pickDominantElements(analysis.counts, analysis.totalInk);
 
   // 塗り率(サンプル数に対するインク比率) → coverage(0.15〜1)
@@ -1337,13 +1417,8 @@ async function finishCharacterDraw(): Promise<void> {
   const baseStats = (typeof calcRecruitStats === 'function')
     ? calcRecruitStats(effectiveBaseHp, false)
     : { maxHp: effectiveBaseHp, hp: effectiveBaseHp, atk: 6 };
-  let atk = baseStats.atk;
-  let maxHp = baseStats.maxHp;
-  if (dom.primaryShare >= 0.7) {
-    atk = Math.round(atk * 1.08);   // 一色に絞って描いた → とがった攻撃型
-  } else if (dom.secondary) {
-    maxHp = Math.round(maxHp * 1.06); // 色を混ぜて描いた → 手広いバランス(HP)型
-  }
+  // 2026/12/09 変更: 能力の配分は下のAI評価(statFocus)で寄せる。AIが無い場合は
+  // 従来ルール(一色に絞って描いた→攻撃型、色を混ぜた→HP型)をそのまま使う。
 
 
   // 2026/09/28 追加: 描いた範囲を切り抜いて、そのまま3Dの見た目にする素材を作る。
@@ -1365,21 +1440,36 @@ async function finishCharacterDraw(): Promise<void> {
     }
   }
 
-  // AI説明（絵の確定時に1回だけ呼ぶ。失敗・上限時はルール方式のまま進む）
-  // 名前が空欄ならAIの名前、属性はAIの判定がゲームの属性に合えばそれを使い、
-  // 合わない・返らないときは従来の色判定を使う。強さはルール計算のまま。
-  let aiPersonality = '';
+  // AI評価（絵の確定時に1回だけ呼ぶ。失敗・上限時はルール方式のまま進む）
+  // 2026/12/09 変更: 属性は色判定を主とし、AI属性が使った色の範囲内のときだけ採用する。
+  // 能力の配分(statFocus)と技の型(skillEffect)はAI評価で寄せ、強さの合計予算は変えない。
   let ai: any = null;
   const aiImageDataUrl = cropped ? buildDrawnAllyAiImageDataUrl(cropped) : null;
   if (aiImageDataUrl) {
     if (typeof showToast === 'function') showToast('絵を見て考え中…');
     ai = await fetchDrawnAllyAiDescription(aiImageDataUrl);
   }
-  const aiPrimary = ai ? mapDrawnAllyAiElement(ai.element) : null;
-  const primary: ElementKey = aiPrimary || dom.primary;
-  const secondary: ElementKey | null = (dom.secondary && dom.secondary !== primary)
-    ? dom.secondary
-    : (dom.primary !== primary ? dom.primary : null);
+  const aiElement = ai ? mapDrawnAllyAiElement(ai.element) : null;
+  const picked = pickDrawnAllyElement(dom, aiElement);
+  const primary: ElementKey = picked.primary;
+  const secondary: ElementKey | null = picked.secondary;
+  const statFocus = ai ? normalizeDrawnAllyStatFocus(ai.statFocus) : null;
+  const skillEffect = ai ? normalizeDrawnAllySkillEffect(ai.skillEffect) : null;
+
+  // 能力配分: AI評価があれば寄せを適用し、無ければ従来ルール(一色→攻撃型/混色→HP型)
+  let atk = baseStats.atk;
+  let maxHp = baseStats.maxHp;
+  let drawnSpd: number | undefined;
+  if (statFocus) {
+    const focused = applyDrawnAllyStatFocus({ atk, maxHp }, statFocus);
+    atk = focused.atk;
+    maxHp = focused.maxHp;
+    drawnSpd = focused.spd;
+  } else if (dom.primaryShare >= 0.7) {
+    atk = Math.round(atk * 1.08);   // 一色に絞って描いた → とがった攻撃型
+  } else if (dom.secondary) {
+    maxHp = Math.round(maxHp * 1.06); // 色を混ぜて描いた → 手広いバランス(HP)型
+  }
   const primaryColorHex = (typeof ELEMENT_COLORS !== 'undefined')
     ? hexStrToNum(ELEMENT_COLORS[primary]) : 0xcccccc;
   const secondaryColorHex = secondary
@@ -1401,17 +1491,30 @@ async function finishCharacterDraw(): Promise<void> {
   // 2026/10/08 変更: 最大MPはレベルで伸びる設計。レベルは下のcalcCaptureLevelと同じ値を使う
   const drawnLevel = (typeof calcCaptureLevel === 'function') ? calcCaptureLevel(null, false, clearedStageNo + 1) : 1;
   const mpMax = (typeof calcMaxMp === 'function') ? calcMaxMp(drawnLevel) : ((typeof SKILL_MP_MAX !== 'undefined') ? SKILL_MP_MAX : 30);
-  const drawnSkill = buildDrawnAllySkill(primary, secondary, dom.primaryShare, coverage, aspect, allyDrawState.strokeCount);
+  // 2026/12/09 変更: 技の型はAIの方向性(skillEffect)で選ぶ。AIが無い場合は従来の形ベース判定。
+  const drawnSkill = buildDrawnAllySkillByEffect(skillEffect, primary, secondary, dom.primaryShare, coverage, aspect, allyDrawState.strokeCount);
 
   let finalName = rawName ? rawName.slice(0, 10) : (ALLY_DRAW_DEFAULT_NAMES[primary] || 'じぶんの相棒');
+  let aiPersonality = '';
   if (ai) {
     if (!rawName && typeof ai.name === 'string' && ai.name.trim()) {
       finalName = sanitizeAllyName(ai.name.trim()).slice(0, 10) || finalName;
     }
-    if (typeof ai.skillName === 'string' && ai.skillName.trim()) drawnSkill.name = ai.skillName.trim().slice(0, 24);
-    if (typeof ai.skillDesc === 'string' && ai.skillDesc.trim()) drawnSkill.desc = ai.skillDesc.trim().slice(0, 80);
+    // 技名はAIのものを採用してよいが、説明文は型の説明を使う(表示と実効果を一致させるため)。
+    // 技名も名前と同じく表示を壊す文字を取り除いてから使う。
+    if (typeof ai.skillName === 'string' && ai.skillName.trim()) {
+      drawnSkill.name = sanitizeAllyName(ai.skillName.trim()).slice(0, 24) || drawnSkill.name;
+    }
     if (typeof ai.personality === 'string') aiPersonality = ai.personality.trim().slice(0, 60);
   }
+
+  // 誕生リビールで見せる評価。AIが無い場合は解析結果から作った定型文で表示が欠けないようにする。
+  const aiEvaluation = (ai && typeof ai.evaluation === 'string') ? ai.evaluation.trim().slice(0, 80) : '';
+  const evaluation = aiEvaluation || buildDrawnAllyFallbackEvaluation(coverage, aspect, allyDrawState.strokeCount);
+  const features = (ai && Array.isArray(ai.features))
+    ? ai.features.filter((f: unknown) => typeof f === 'string' && f.trim()).slice(0, 3).map((f: string) => f.trim().slice(0, 12))
+    : [];
+  const growthLabel = statFocus ? DRAWN_ALLY_STAT_FOCUS_LABELS[statFocus] : '';
 
   const fighter: Fighter = {
     name: finalName,
@@ -1435,6 +1538,9 @@ async function finishCharacterDraw(): Promise<void> {
     hp: maxHp,
     maxHp,
     atk,
+    // 2026/12/09 追加: AI評価のすばやさ寄せ(spd)と性格。性格はセーブにも保存する(save.ts参照)
+    ...(drawnSpd ? { spd: drawnSpd } : {}),
+    ...(aiPersonality ? { drawnPersonality: aiPersonality } : {}),
     rarity: 2,
     equips: { 頭: null, 服: null, 足: null },
     mp: mpMax,
@@ -1453,7 +1559,7 @@ async function finishCharacterDraw(): Promise<void> {
     if (modal) modal.classList.remove('show');
     const outroLines = [
       { name: 'タケオ', voice: 'takeo_019', text: `おお、「${finalName}」か。いいじゃねぇか、お前らしい一体だ。` },
-      ...(aiPersonality ? [{ name: 'タケオ', text: `性格は「${aiPersonality}」って感じだな。` }] : []),
+      ...(fighter.drawnPersonality ? [{ name: 'タケオ', text: `性格は「${fighter.drawnPersonality}」って感じだな。` }] : []),
       { name: 'タケオ', voice: 'takeo_020', text: 'これでもう一人ぼっちじゃないぞ。しっかり連れて、冒険してこいよ。' },
     ];
     if (typeof showDialogue === 'function') {
@@ -1461,7 +1567,7 @@ async function finishCharacterDraw(): Promise<void> {
     } else if (complete) {
       complete();
     }
-  });
+  }, { evaluation, features, growthLabel, aiUsed: !!ai });
 }
 
 /* ---------------------------------------------------------
@@ -1473,8 +1579,6 @@ async function finishCharacterDraw(): Promise<void> {
   const canvas   = document.getElementById('ally-draw-canvas') as HTMLCanvasElement | null;
   const clearBtn = document.getElementById('btn-ally-draw-clear');
   const doneBtn  = document.getElementById('btn-ally-draw-done');
-  const aiBtn    = document.getElementById('btn-ally-draw-ai');
-  if (aiBtn) aiBtn.addEventListener('click', () => { void finishAiDesignAlly(); });
   const modal    = document.getElementById('ally-draw-modal');
   if (!canvas || !clearBtn || !doneBtn || !modal) return;
 
@@ -1548,7 +1652,7 @@ async function finishCharacterDraw(): Promise<void> {
 
   doneBtn.addEventListener('click', () => {
     if (allyDrawState.drawnLength < ALLY_DRAW_MIN_LENGTH) {
-      if (typeof showToast === 'function') showToast('まだ何も描けてないぞ。もう少し描いてみよう！');
+      if (typeof showToast === 'function') showToast('なにか書こう！');
       return;
     }
     // 2026/09/25 追加: 「タケオ」「スイートポテト」という名前だと、本物のタケオ/
@@ -1564,7 +1668,14 @@ async function finishCharacterDraw(): Promise<void> {
     }
     if ((doneBtn as any).dataset.finishing === '1') return;
     (doneBtn as any).dataset.finishing = '1';
-    void finishCharacterDraw().finally(() => { (doneBtn as any).dataset.finishing = ''; });
+    // 2026/12/09 追加: AI評価の待ち時間(数秒〜十数秒)が無反応に見えないよう、
+    // 完了ボタンの文字を「みてるよ」表示に変えておく
+    const doneBtnLabel = doneBtn.textContent;
+    doneBtn.textContent = 'AIが絵をみてるよ…';
+    void finishCharacterDraw().finally(() => {
+      (doneBtn as any).dataset.finishing = '';
+      doneBtn.textContent = doneBtnLabel;
+    });
   });
 })();
 

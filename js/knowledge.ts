@@ -16,6 +16,12 @@ interface KnowledgeEntry {
   // クイズ専用の言い換え文。学びの回廊のクイズだけこちらを使い、捕獲時セリフ・
   // 図鑑説明では引き続きcontentをそのまま使う(そちらは名前が出ていた方が自然なため)。
   quizQuestion?: string;
+  // 2026/12/09 追加: クイズの答えは現実の食べ物・食材・栄養・保存の言葉だけを使う。
+  // target は図鑑・捕獲セリフの照合キー(ゲームのキャラ名のことがある)なので、
+  // クイズの正解表示と選択肢には必ずこちらを使う。ゲームのキャラ名は出題しない。
+  quizAnswer?: string;
+  // 2026/12/09 追加: 正解と同じ仲間の、現実にある食べ物などから選んだ間違い選択肢3つ。
+  quizDistractors?: string[];
 }
 
 interface KnowledgeFilter {
@@ -40,10 +46,12 @@ const KNOWLEDGE_BANK: KnowledgeEntry[] = [
     category: 'モンスター別',
     target: 'チョコドロップ',
     title: 'チョコが白くなるのはカビじゃない',
-    content: 'チョコが白っぽくなるのはカビじゃなく、温度の変化で油や糖が浮いてきたものだよ。食べても平気。',
+    content: 'チョコレートが白っぽくなるのはカビじゃなく、油や糖が浮いてきた「ブルーム」だよ。食べても平気だけど、味は少し落ちるよ。',
     usageIdeas: ['捕獲時のセリフ', '図鑑説明'],
     format: 'クイズ', // 2026/12/03 追加(co): quizQuestion があり答え漏れなしを確認済みのため出題プールに入れる
-    quizQuestion: '表面が白っぽくなるのはカビじゃなく、温度の変化で油や糖が浮いてきたものだよ。食べても平気。',
+    quizQuestion: '表面が白っぽくなっても、カビではないお菓子があるよ。温度の変化で油や糖が浮き出ただけのお菓子はどれでしょう？',
+    quizAnswer: 'チョコレート',
+    quizDistractors: ['ビスケット', 'キャラメル', 'マシュマロ'],
   },
   {
     id: 'cake-cream-weakness',
@@ -62,7 +70,9 @@ const KNOWLEDGE_BANK: KnowledgeEntry[] = [
     content: '表面の白い粉は汚れじゃなく、ぶどう自身が出す天然の粉だよ。付いている方が新鮮なしるし。',
     usageIdeas: ['捕獲時のセリフ'],
     format: 'クイズ', // 2026/12/03 追加(co): quizQuestion があり答え漏れなしを確認済みのため出題プールに入れる
-    quizQuestion: '表面につく白い粉は汚れじゃなく、実自身が出す天然の粉だよ。付いている方が新鮮なしるし。',
+    quizQuestion: '実の表面につく白い粉が、新鮮なしるしになる果物があるよ。その白い粉は自分で出す天然の粉だよ。どの果物でしょう？',
+    quizAnswer: 'ぶどう',
+    quizDistractors: ['すいか', '柿', 'みかん'],
   },
   {
     id: 'strawberry-no-ripening',
@@ -78,50 +88,60 @@ const KNOWLEDGE_BANK: KnowledgeEntry[] = [
     category: 'モンスター別',
     target: 'いちごスライム',
     title: 'いちごは、とったあと甘くならない',
-    content: 'いちごは、とったあとに甘くなる「追熟」をしないよ。だから農家さんは、色づいた日にこまめに収穫するよ。',
+    content: 'いちごは、とったあとに甘くなる「追熟」をしないよ。へたが緑で張りがあるものが新鮮だから、買ったら早めに食べよう。',
     usageIdeas: ['図鑑説明'],
     format: 'クイズ', // 2026/12/03 追加(co): quizQuestion があり答え漏れなしを確認済みのため出題プールに入れる
-    quizQuestion: 'とったあとに甘くなる「追熟」をしない果物の代表だよ。だから農家さんは、色づいた日にこまめに収穫するよ。',
+    quizQuestion: '収穫したあとに甘くなる「追熟」をしない果物があるよ。色づいた日にこまめに収穫する必要がある果物はどれでしょう？',
+    quizAnswer: 'いちご',
+    quizDistractors: ['メロン', 'バナナ', '桃'],
   },
   {
     id: 'melon-ripening',
     category: 'モンスター別',
     target: 'マスクメロン将軍',
     title: 'メロンは丸ごとが長持ち',
-    content: 'メロンの皮は天然のバリアで、見た目より長持ちするよ。収穫したあとも甘くなる「追熟」をするよ。',
+    content: 'メロンは皮が天然のバリアで、見た目より長持ちするよ。おしりが少し柔らかくなったら、追熟の食べ頃だよ。',
     usageIdeas: ['図鑑説明'],
     format: 'クイズ', // 2026/12/03 追加(co): quizQuestion があり答え漏れなしを確認済みのため出題プールに入れる
-    quizQuestion: '皮が天然のバリアで、見た目より長持ちするよ。収穫したあとも甘くなる「追熟」をする果物だよ。',
+    quizQuestion: '皮が天然のバリアになって、見た目より長持ちする果物があるよ。収穫したあとも「追熟」で甘くなる果物はどれでしょう？',
+    quizAnswer: 'メロン',
+    quizDistractors: ['いちご', 'パイナップル', 'ぶどう'],
   },
   {
     id: 'pineapple-ripening',
     category: 'モンスター別',
     target: 'パイナップル鎧武者',
     title: 'パイナップルは、とったあと甘くならない',
-    content: '皮が天然のバリアで、見た目より長持ちするよ。でも収穫したあとは甘くならないから、切る前に食べ頃を見極めよう。',
+    content: 'パイナップルは、収穫したあとは甘くならないよ。甘い香りがして葉が抜けやすいものが、食べ頃のしるしだよ。',
     usageIdeas: ['図鑑説明'],
     format: 'クイズ', // 2026/12/03 追加(co): quizQuestion があり答え漏れなしを確認済みのため出題プールに入れる
-    quizQuestion: '皮が天然のバリアで、見た目より長持ちするよ。でも収穫したあとは甘くならないから、切る前に食べ頃を見極めよう。',
+    quizQuestion: 'とった時の甘さが一番の果物があるよ。収穫したあとは甘くならない果物はどれでしょう？',
+    quizAnswer: 'パイナップル',
+    quizDistractors: ['メロン', 'バナナ', '桃'],
   },
   {
     id: 'dango-starch-aging',
     category: 'モンスター別',
     target: 'みたらし団子三兄弟',
     title: '団子が固くなる理由',
-    content: '焼き目がついた分だけ乾きやすく、当日中に食べるのが基本だよ。固くなるのは腐ったからじゃなく、餅のもとのデンプンが古くなるからだよ。',
+    content: 'みたらし団子は、焼き目がついた分だけ乾きやすいよ。固くなるのは腐敗じゃなく、餅のもとのデンプンが古くなるからだよ。',
     usageIdeas: ['図鑑説明'],
     format: 'クイズ', // 2026/12/03 追加(co): quizQuestion があり答え漏れなしを確認済みのため出題プールに入れる
-    quizQuestion: '焼き目がついた分だけ乾きやすく、当日中に食べるのが基本だよ。固くなるのは腐ったからじゃなく、餅のもとのデンプンが古くなるからだよ。',
+    quizQuestion: '焼き目をつけて食べる和菓子があるよ。固くなるのは腐敗ではなく、餅のもとが古くなるためだよ。当日中に食べるのが基本の和菓子はどれでしょう？',
+    quizAnswer: 'みたらし団子',
+    quizDistractors: ['たい焼き', '大福', '羊羹'],
   },
   {
     id: 'dango-starch-aging-2',
     category: 'モンスター別',
     target: '大福おばけ',
     title: '大福が固くなる理由',
-    content: 'あんこの水分が餅に移るから、時間がたつほど餅が乾いて固くなるよ。腐ったからじゃなく、餅のもとのデンプンが古くなるからだよ。',
+    content: '大福は、あんこの水分が餅に移って乾きやすいよ。固くなるのは腐敗じゃなく、餅のもとのデンプンが古くなるからだよ。',
     usageIdeas: ['図鑑説明'],
     format: 'クイズ', // 2026/12/03 追加(co): quizQuestion があり答え漏れなしを確認済みのため出題プールに入れる
-    quizQuestion: '包んだあんこの水分が皮に移るから、時間がたつほど皮が乾いて固くなるよ。腐ったからじゃなく、餅のもとのデンプンが古くなるからだよ。',
+    quizQuestion: '中のあんこの水分が餅に移る和菓子があるよ。時間がたつほど餅が乾いて固くなる和菓子はどれでしょう？',
+    quizAnswer: '大福',
+    quizDistractors: ['みたらし団子', '羊羹', 'カステラ'],
   },
   {
     id: 'donut-oxidation',
@@ -140,13 +160,15 @@ const KNOWLEDGE_BANK: KnowledgeEntry[] = [
     content: '羊羹は、登山の非常食に使われるくらい長持ちするよ。地味だけど、生き延びる力は最強クラス。',
     usageIdeas: ['図鑑説明'],
     format: 'クイズ', // 2026/12/03 追加(co): quizQuestion があり答え漏れなしを確認済みのため出題プールに入れる
-    quizQuestion: '登山の非常食に使われるくらい長持ちする和菓子だよ。地味だけど、生き延びる力は最強クラス。',
+    quizQuestion: '登山の非常食に使われる和菓子があるよ。地味だけど長持ちする和菓子はどれでしょう？',
+    quizAnswer: '羊羹',
+    quizDistractors: ['大福', 'みたらし団子', 'カステラ'],
   },
   {
     id: 'matcha-pairing',
     category: 'モンスター別',
     target: '抹茶ロール',
-    title: '抹茶は長持ち、クリームは足が早い',
+    title: '抹茶は長持ち、クリームは傷みやすい',
     content: '抹茶の粉だけなら長持ちするよ。でも生クリームと合わさると、傷みやすくなるよ。',
     usageIdeas: ['図鑑説明'],
     format: '図鑑・セリフのみ',
@@ -159,17 +181,21 @@ const KNOWLEDGE_BANK: KnowledgeEntry[] = [
     content: '青魚を常温に置くと、ヒスタミンという毒のもとが増えるよ。加熱しても壊れないから、「焼けば安全」とは限らないよ。',
     usageIdeas: ['ロード画面tips'],
     format: 'クイズ',
-    quizQuestion: '常温に置くと、ヒスタミンという毒のもとが増える魚のなかまだよ。加熱しても壊れないから、「焼けば安全」とは限らないよ。',
+    quizQuestion: '常温に置くとヒスタミンが増える魚のなかまがあるよ。加熱しても毒は壊れないので、焼けば安全とは限らないのはどれでしょう？',
+    quizAnswer: '青魚',
+    quizDistractors: ['白身魚', '川魚', '貝類'],
   },
   {
     id: 'vibrio-seafood',
     category: '個別食材',
     target: '腸炎ビブリオ',
     title: '夏の魚介に多い食中毒の菌',
-    content: '海水にすむ菌で、夏の生の魚介が原因になりやすいよ。増えるのは速いけど真水や冷たさに弱いから、魚はすぐ冷やして洗おう。',
+    content: '腸炎ビブリオは海水にすむ菌で、夏の生の魚介が原因になりやすいよ。真水や冷たさに弱いから、魚はすぐ冷やして洗おう。',
     usageIdeas: ['ロード画面tips'],
     format: 'クイズ',
-    quizQuestion: '海水にすむ食中毒の菌で、夏の生の魚介が原因になりやすいよ。増えるのは速いけど、真水や冷たさには弱いよ。',
+    quizQuestion: '海水にすむ食中毒の菌がいるよ。夏の生の魚介で原因になりやすく、真水や冷たさに弱い菌はどれでしょう？',
+    quizAnswer: '腸炎ビブリオ',
+    quizDistractors: ['黄色ブドウ球菌', '大腸菌', 'サルモネラ菌'],
   },
   {
     id: 'fridge-slowdown',
@@ -179,17 +205,21 @@ const KNOWLEDGE_BANK: KnowledgeEntry[] = [
     content: '冷蔵庫は菌を殺しているわけじゃないよ。増える速さを遅くしているだけだから、「入れれば安心」は半分だけ正解。',
     usageIdeas: ['ロード画面tips'],
     format: 'クイズ',
-    quizQuestion: '菌を殺しているわけじゃなく、増える速さを遅くしているだけだよ。「入れれば安心」は半分だけ正解。',
+    quizQuestion: '0〜10℃ほどで冷やす家電があるよ。菌を殺さず、増える速さを遅くしているのはどの家電でしょう？',
+    quizAnswer: '冷蔵庫',
+    quizDistractors: ['冷凍庫', 'ワインセラー', '冷水機'],
   },
   {
     id: 'freezer-burn',
     category: '冷蔵庫',
     target: '冷凍庫',
     title: '冷凍焼けは腐るのとはちがう',
-    content: '-18℃以下では、菌はほぼ動かなくなるよ。でも乾いたり油が古くなったりして、味が落ちる「冷凍焼け」は起こるよ。',
+    content: '冷凍庫は−18℃以下で、菌はほぼ動かなくなるよ。でも乾いたり油が古くなったりして、味が落ちる「冷凍焼け」は起こるよ。',
     usageIdeas: ['ロード画面tips'],
     format: 'クイズ',
-    quizQuestion: '-18℃以下で、菌の動きがほぼ止まる庫内だよ。でも乾いたり油が古くなったりする「焼け」までは防げない場所だよ。',
+    quizQuestion: '−18℃以下で菌の動きがほぼ止まる場所があるよ。でも乾燥や酸化による「焼け」は防げない場所はどこでしょう？',
+    quizAnswer: '冷凍庫',
+    quizDistractors: ['野菜室', 'ドアポケット', '冷蔵室'],
   },
   {
     id: 'door-pocket',
@@ -199,27 +229,33 @@ const KNOWLEDGE_BANK: KnowledgeEntry[] = [
     content: '開けるたび外の空気が入るから、ドアポケットは温度が安定しないよ。卵を入れがちだけど、実は向いていないよ。',
     usageIdeas: ['ロード画面tips'],
     format: 'クイズ',
-    quizQuestion: '開けるたび外の空気が入るから、庫内で一番温度が安定しない場所だよ。卵を入れがちだけど、実は向いていないよ。',
+    quizQuestion: '開けるたび外の空気が入る場所があるよ。温度が安定せず、卵を入れるのに向いていない場所はどこでしょう？',
+    quizAnswer: 'ドアポケット',
+    quizDistractors: ['野菜室', '冷凍庫', 'チルド室'],
   },
   {
     id: 'vegetable-drawer',
     category: '冷蔵庫',
     target: '野菜室',
     title: '野菜室は湿気が多め',
-    content: '野菜は乾くのが苦手だから、野菜室は湿気を多めにしているよ。',
+    content: '野菜室は、乾くのが苦手な野菜のために湿気を多めにしているよ。葉野菜は湿らせた紙に包むと、さらに長持ちするよ。',
     usageIdeas: ['ロード画面tips'],
     format: 'クイズ',
-    quizQuestion: '乾くのが苦手な食材のため、他の場所より湿気を多めにしている庫内の収納だよ。',
+    quizQuestion: '乾くのが苦手な野菜のための収納があるよ。他の場所より湿気を多めにしている冷蔵庫の収納はどこでしょう？',
+    quizAnswer: '野菜室',
+    quizDistractors: ['ドアポケット', '冷凍庫', 'チルド室'],
   },
   {
     id: 'banana-tomato-potato',
     category: '冷蔵庫',
     target: 'バナナ・トマト・じゃがいも',
     title: '冷やしすぎが苦手な食材',
-    content: '暖かい国から来た食材は、冷やしすぎると傷むよ。バナナの皮が黒くなるのはこのせいだよ。',
+    content: 'バナナ・トマト・じゃがいもは、冷やしすぎると傷むよ。バナナの皮が黒くなったり、じゃがいもが甘くなりすぎたりするよ。',
     usageIdeas: ['ロード画面tips'],
     format: 'クイズ',
-    quizQuestion: '暖かい国から来た食材は、冷やしすぎると傷むよ。皮が黒くなる食材もこのグループだよ。',
+    quizQuestion: '暖かい地域が原産の食材は、冷やしすぎると傷むよ。冷やしすぎが苦手な食材の組み合わせはどれでしょう？',
+    quizAnswer: 'バナナ・トマト・じゃがいも',
+    quizDistractors: ['りんご・なし・ぶどう', 'にんじん・だいこん・キャベツ', 'とうもろこし・えだまめ・グリーンピース'],
   },
   {
     id: 'expiration-safety',
@@ -229,7 +265,9 @@ const KNOWLEDGE_BANK: KnowledgeEntry[] = [
     content: '消費期限は安全に食べられる期限、賞味期限はおいしく食べられる期限だよ。',
     usageIdeas: ['どうぐや店員のセリフ', '説明UI'],
     format: 'クイズ',
-    quizQuestion: '「安全に食べられるか」と「おいしく食べられるか」で意味が違う期限表示だよ。',
+    quizQuestion: '期限表示には、意味の違うものがあるよ。「安全に食べられる期限」を表す表示はどれでしょう？',
+    quizAnswer: '消費期限',
+    quizDistractors: ['賞味期限', '製造年月日', '保存方法'],
   },
   {
     id: 'expiration-unsealed',
@@ -239,17 +277,21 @@ const KNOWLEDGE_BANK: KnowledgeEntry[] = [
     content: 'どちらの期限も、未開封で正しく保存していることが前提だよ。開けたら、期限に関係なく早めに食べよう。',
     usageIdeas: ['どうぐや店員のセリフ'],
     format: 'クイズ',
-    quizQuestion: 'どちらも未開封で正しく保存していることが前提の数字だよ。開けたら期限に関係なく早めに食べる、2種類の期限表示だよ。',
+    quizQuestion: '食品の期限表示には、前提の保存状態があるよ。どんな状態で保存していることが前提でしょう？',
+    quizAnswer: '未開封で正しく保存している',
+    quizDistractors: ['冷蔵庫に入れている', '開封して冷蔵している', '常温で置いている'],
   },
   {
     id: 'best-before-margin',
     category: '期限の仕組み',
     target: '賞味期限',
     title: '賞味期限は短めに決まる',
-    content: '賞味期限は、メーカーの検査結果より短めに決められていることが多いよ。',
+    content: '賞味期限は「おいしく食べられる期限」で、検査結果より短めに決められるよ。過ぎても、すぐ食べられなくなるわけじゃないよ。',
     usageIdeas: ['ロード画面tips'],
     format: 'クイズ',
-    quizQuestion: 'メーカーの検査結果より、短めに決められていることが多い数字だよ。',
+    quizQuestion: 'メーカーの検査結果より短めに決められる表示があるよ。「おいしく食べられる期限」を表す表示はどれでしょう？',
+    quizAnswer: '賞味期限',
+    quizDistractors: ['消費期限', '製造年月日', '保存方法'],
   },
   {
     id: 'salt-pickling',
@@ -286,7 +328,9 @@ const KNOWLEDGE_BANK: KnowledgeEntry[] = [
     content: '発酵も腐敗も、小さな生き物が食べ物を分解しているのは同じことだよ。人に都合がいいものを発酵、悪いものを腐敗と呼ぶよ。',
     usageIdeas: ['発酵体の説明テキストの根拠'],
     format: 'クイズ',
-    quizQuestion: '小さな生き物が食べ物を分解しているのは同じことだよ。人に都合がいいか悪いかで呼び方が変わる、発酵と腐敗のしくみだよ。',
+    quizQuestion: '微生物が食べ物を分解するしくみは、腐敗と同じだよ。人に都合のよい結果のときに呼ばれる現象はどれでしょう？',
+    quizAnswer: '発酵',
+    quizDistractors: ['腐敗', '乾燥', '冷凍'],
   },
   {
     id: 'food-loss-scale',
@@ -302,40 +346,48 @@ const KNOWLEDGE_BANK: KnowledgeEntry[] = [
     category: '食品ロス',
     target: '3分の1ルール',
     title: '3分の1ルール',
-    content: '製造日から賞味期限までを3つに分ける、日本独自の厳しい決まりだよ。最初の区切りを過ぎたら店に入れず、次の区切りで店頭から下げるよ。',
+    content: '3分の1ルールは、製造日から賞味期限までを3つに分ける決まりだよ。最初の区切りを過ぎたら店に入れず、次の区切りで店頭から下げるよ。',
     usageIdeas: ['どうぐや店員のセリフ'],
     format: 'クイズ',
-    quizQuestion: '製造日から期限までを3つに分ける、日本独自の厳しい決まりだよ。最初の区切りを過ぎたら店に入れず、次の区切りで店頭から下げるよ。',
+    quizQuestion: '製造日から賞味期限までを3つに分ける決まりがあるよ。最初の区切りを過ぎたら店に入れない商慣習はどれでしょう？',
+    quizAnswer: '3分の1ルール',
+    quizDistractors: ['先入れ先出し', '食品ロス', 'まとめ買い'],
   },
   {
     id: 'honey-never-rots',
     category: '個別食材',
     target: 'はちみつ',
     title: 'はちみつはほぼ腐らない',
-    content: '水分が少なくて少し酸っぱいから、菌が増えられないよ。古代エジプトのお墓から見つかったものが、今でも食べられる話もあるよ。',
+    content: 'はちみつは水分が少なくて少し酸っぱいから、菌が増えられないよ。古代エジプトのお墓から見つかったものが、今でも食べられる話もあるよ。',
     usageIdeas: ['ロード画面tips'],
     format: 'クイズ',
-    quizQuestion: '水分が少なくて少し酸っぱいから、菌が増えられない食品の代表だよ。古代エジプトのお墓から見つかったものが、今でも食べられる話もあるよ。',
+    quizQuestion: '古代エジプトのお墓から見つかった食品の話があるよ。水分が少なく菌が増えにくい食品はどれでしょう？',
+    quizAnswer: 'はちみつ',
+    quizDistractors: ['ジャム', 'メープルシロップ', '黒糖'],
   },
   {
     id: 'salt-sugar-never-rots',
     category: '個別食材',
     target: '塩・砂糖',
     title: '塩と砂糖は期限がほぼない',
-    content: '水分がほとんどないから、菌が増えられないよ。',
+    content: '塩と砂糖は水分がほとんどないから、菌が増えられないよ。だから、賞味期限がほぼないんだよ。',
     usageIdeas: ['ロード画面tips'],
     format: 'クイズ',
-    quizQuestion: '水分がほとんどないから菌が増えられず、賞味期限がほぼない調味料のなかまだよ。',
+    quizQuestion: '水分がほとんどないため、菌が増えられない調味料があるよ。賞味期限がほぼない調味料の組み合わせはどれでしょう？',
+    quizAnswer: '塩・砂糖',
+    quizDistractors: ['しょうゆ・みそ', '酢・ソース', '小麦粉・片栗粉'],
   },
   {
     id: 'rice-deteriorates',
     category: '個別食材',
     target: 'お米',
     title: 'お米は精米した時から古くなる',
-    content: '精米した瞬間から、空気で古くなり始めるよ。精米後2週間〜1ヶ月が、おいしさのピークとされるよ。',
+    content: 'お米は精米した瞬間から、空気で古くなり始めるよ。精米後2週間〜1ヶ月が、おいしさのピークとされるよ。',
     usageIdeas: ['ロード画面tips'],
     format: 'クイズ',
-    quizQuestion: 'ある作業を終えた瞬間から空気で古くなり始める食材だよ。2週間〜1ヶ月がおいしさのピークとされるよ。',
+    quizQuestion: 'ある加工を終えた瞬間から酸化が始まる主食があるよ。その後2週間〜1ヶ月がおいしさのピークなのはどれでしょう？',
+    quizAnswer: 'お米',
+    quizDistractors: ['パン', 'うどん', 'そば'],
   },
   {
     id: 'egg-expiration',
@@ -345,7 +397,9 @@ const KNOWLEDGE_BANK: KnowledgeEntry[] = [
     content: '卵の賞味期限は「生で安全に食べられる期限」だよ。加熱すれば過ぎても食べられることが多く、生で食べる文化は日本特有だよ。',
     usageIdeas: ['ロード画面tips'],
     format: 'クイズ',
-    quizQuestion: '賞味期限が「生で安全に食べられる期限」として決められている食材だよ。生で食べる文化は日本特有だよ。',
+    quizQuestion: '賞味期限が「生で安全に食べられる期限」の食材があるよ。生で食べる文化が日本特有な、その食材はどれでしょう？',
+    quizAnswer: '卵',
+    quizDistractors: ['牛乳', '鶏肉', '納豆'],
   },
   {
     id: 'nutrition-iron-deficiency-anemia',
@@ -355,7 +409,9 @@ const KNOWLEDGE_BANK: KnowledgeEntry[] = [
     content: '鉄は血をつくる材料のひとつだよ。不足が続くと貧血になることがあるけど、ゲームの「ミネラル」は鉄だけじゃないよ。',
     usageIdeas: ['ロード画面tips', '学習の回廊'],
     format: 'クイズ',
-    quizQuestion: '血をつくる材料のひとつだよ。不足が続くと起こることがある貧血の名前は？',
+    quizQuestion: '血の赤い色のもとをつくる材料のひとつだよ。不足が続くと貧血になることがある栄養素はどれでしょう？',
+    quizAnswer: '鉄',
+    quizDistractors: ['カルシウム', 'ビタミンC', '食物繊維'],
   },
   {
     id: 'nutrition-vitamin-c-scurvy',
@@ -365,7 +421,9 @@ const KNOWLEDGE_BANK: KnowledgeEntry[] = [
     content: 'ビタミンCが長く足りないと、壊血病になることがあるよ。歯ぐきが腫れるけど、ゲームの「ビタミン」はビタミンCだけじゃないよ。',
     usageIdeas: ['ロード画面tips', '学習の回廊'],
     format: 'クイズ',
-    quizQuestion: '長く足りないと、歯ぐきが腫れたり傷が治りにくくなったりする病気の名前は？',
+    quizQuestion: '長く不足すると壊血病になることがあるビタミンがあるよ。歯ぐきが腫れたり傷が治りにくくなったりするのは、どのビタミンでしょう？',
+    quizAnswer: 'ビタミンC',
+    quizDistractors: ['ビタミンA', 'ビタミンD', 'ビタミンB12'],
   },
   {
     id: 'nutrition-vitamin-d-rickets',
@@ -375,7 +433,9 @@ const KNOWLEDGE_BANK: KnowledgeEntry[] = [
     content: 'ビタミンDは、カルシウムの吸収を助けるよ。不足が続くと子どもの骨が曲がるけど、ゲームの栄養だけで病気は決められないよ。',
     usageIdeas: ['ロード画面tips', '学習の回廊'],
     format: 'クイズ',
-    quizQuestion: 'カルシウムの吸収を助けて、骨を丈夫にするよ。不足が続くと子どもの骨が曲がることがある病気の名前は？',
+    quizQuestion: 'カルシウムの吸収を助けて骨を丈夫にする栄養素があるよ。不足すると子どもの骨が曲がるくる病になるのはどれでしょう？',
+    quizAnswer: 'ビタミンD',
+    quizDistractors: ['ビタミンC', '鉄', 'たんぱく質'],
   },
   // ── 以下、追加54エントリ ──────────────────────────────────────────
   // お菓子・和菓子・その他
@@ -485,6 +545,15 @@ const KNOWLEDGE_BANK: KnowledgeEntry[] = [
     target: 'うに大王',
     title: 'ウニは栄養豊富な海のめぐみ！',
     content: 'ウニにはビタミンA・B12・葉酸・亜鉛など、たくさんの栄養が含まれているよ。生ウニは鮮度が命で、常温では数時間で味が落ちるから、買ったらすぐ冷蔵しよう。',
+    usageIdeas: ['捕獲時のセリフ', '図鑑説明'],
+    format: 'キャラ',
+  },
+  {
+    id: 'gyoro-daio',
+    category: 'モンスター別',
+    target: 'ギョロリ大王',
+    title: '魚のDHA・EPAで頭も体も元気に！',
+    content: '青魚に多いDHA・EPAは、脳や血液の健康を助ける栄養だよ。魚は傷みやすいから、買ったらすぐ冷蔵して、残さず早めに食べよう。',
     usageIdeas: ['捕獲時のセリフ', '図鑑説明'],
     format: 'キャラ',
   },
@@ -1012,40 +1081,35 @@ function getLoadingTipForContext(context: LoadingTipContext = {}): KnowledgeEntr
 
 /**
  * 豆知識の門(そうびガチャのクイズゲート)用に、ランダムな4択クイズを1問作る。
- * (2026/08/03 追加) 「この説明は何についての話？」形式:
- * 既存の豆知識バンクのcontentを問題文として見せ、targetを4択で当ててもらう。
- * 新しいクイズ専用データを別途用意しなくても、既存の豆知識バンクだけで成立する。
+ * (2026/12/09 変更) 問題文そのものが「？」で終わる問いかけで、答えと選択肢は
+ * 現実の食べ物・食材・栄養・保存の言葉だけを使う(ゲームのキャラ名は出さない)。
  */
 function getRandomQuizQuestion(excludeTitles: Set<string> | null = null): QuizQuestion | null {
-  // 2026/09/08 修正: format(用途の区別)を見ずにtarget/contentがあるだけで全項目を
-  // クイズ対象にしていたため、「図鑑・セリフのみ」指定(答えを隠す配慮がされていない
-  // 文章)の項目までクイズに出てしまい、選択肢の答えが問題文にそのまま書かれている
-  // ケースがあった(例: food-loss-scale)。format === 'クイズ'の項目だけに絞る。
-  const pool = KNOWLEDGE_BANK.filter(e => e.target && e.content && e.format === 'クイズ');
+  // 2026/12/09 変更: クイズは「現実の食べ物・栄養・保存」を直接聞く「？」形式だけを出す。
+  // 問題文(quizQuestion)と現実の答え(quizAnswer)がそろった項目だけを出題プールにし、
+  // target(ゲームのキャラ名のことがある)は選択肢にも正解にも使わない。
+  // 間違い選択肢は、正解と同じ仲間の現実の食べ物などから選んだ quizDistractors を使う。
+  const pool = KNOWLEDGE_BANK.filter(e =>
+    e.format === 'クイズ' && e.quizQuestion && e.quizQuestion.endsWith('？') &&
+    e.quizAnswer && e.quizDistractors && e.quizDistractors.length >= 3);
   const filteredPool = excludeTitles && excludeTitles.size > 0
     ? pool.filter(e => !excludeTitles.has(e.title))
     : pool;
-  if (filteredPool.length < 4) return null;
+  if (filteredPool.length < 1) return null;
 
   const correct = filteredPool[Math.floor(Math.random() * filteredPool.length)]!;
-  const otherTargets = [...new Set(filteredPool.filter(e => e.target !== correct.target).map(e => e.target))];
-  // シャッフルして先頭3つをまちがい選択肢にする
-  for (let i = otherTargets.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [otherTargets[i], otherTargets[j]] = [otherTargets[j]!, otherTargets[i]!];
-  }
-  const distractors = otherTargets.slice(0, 3);
+  const distractors = [...new Set(correct.quizDistractors!.filter(d => d && d !== correct.quizAnswer))].slice(0, 3);
   if (distractors.length < 3) return null; // 候補が足りない場合はクイズなし(呼び出し側でフォールバック)
 
-  const options = [correct.target, ...distractors];
+  const options = [correct.quizAnswer!, ...distractors];
   for (let i = options.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
     [options[i], options[j]] = [options[j]!, options[i]!];
   }
 
   return {
-    question: correct.quizQuestion || correct.content,
-    correctAnswer: correct.target,
+    question: correct.quizQuestion!,
+    correctAnswer: correct.quizAnswer!,
     correctTitle: correct.title,
     correctContent: correct.content,
     options,

@@ -2653,6 +2653,8 @@ function updateSurpriseElements(dt: number): void {
 
   // 5 偽の出口(近づいたら確認ダイアログ。本物と同じ文面が罠)
   for (const f of fakeExits) {
+    // 2026/12/09 追加: ダイアログが開いていないのに promptOpen が残っていたら古い待ち状態として戻す
+    if (f.promptOpen && !(window as any).confirmDialogOpen) f.promptOpen = false;
     if (f.used || f.promptOpen) continue;
     const dist = Math.hypot(player.position.x - f.x, player.position.z - f.z);
     if (dist < FAKE_EXIT_TRIGGER_DIST && !f.promptAnswered) {
@@ -2772,6 +2774,8 @@ function spawnSwitchButton(x: number, z: number, groupId: string | number, id: s
     mesh.userData.padMat.color.setHex(colorHex);
     mesh.userData.padMat.emissive.setHex(colorHex);
   }
+  // 2026/12/09 追加(迷宮再設計 Phase 2): 順番パズルのリセットで元の色に戻すため覚えておく
+  mesh.userData.baseColorHex = (typeof colorHex === 'number') ? colorHex : 0xd8a850;
   if (window.scene) window.scene.add(mesh);
   const btn: MazeSwitchButton = { mesh, x, z, groupId, pressed: false, id };
   switchButtons.push(btn);
@@ -2789,7 +2793,57 @@ function registerSwitchGate(handle: any, groupId: string | number, requiredCount
   switchGates.push({ handle, groupId, requiredCount, opened: false });
 }
 
+/** フルーツの色の順番パズル: 次に押すべき色の番号 (0=赤 1=黄 2=緑) */
+const FRUIT_COLOR_ORDER_NAMES = ['あか', 'きいろ', 'みどり'];
+
+/**
+ * 2026/12/09 追加(迷宮再設計 Phase 2): 色の順番パズルの判定 (純粋関数)。
+ * pressedIndexes は既に正しく押された色の番号の並び。nextIndex が
+ * 次の正解なら 'correct' (3色そろえば 'complete')、違えば 'wrong'。
+ */
+function fruitColorOrderVerdict(pressedIndexes: number[], nextIndex: number): 'correct' | 'wrong' | 'complete' {
+  if (nextIndex !== pressedIndexes.length) return 'wrong';
+  return pressedIndexes.length + 1 >= FRUIT_COLOR_ORDER_NAMES.length ? 'complete' : 'correct';
+}
+if (typeof window !== 'undefined') (window as any).fruitColorOrderVerdict = fruitColorOrderVerdict;
+
+/** ボタンの見た目を「押されていない状態」に戻す (順番パズルのリセット用) */
+function resetSwitchButtonVisual(btn: MazeSwitchButton): void {
+  btn.mesh.userData.pad.position.y = 0.29;
+  const base = (typeof btn.mesh.userData.baseColorHex === 'number') ? btn.mesh.userData.baseColorHex : 0xd8a850;
+  btn.mesh.userData.padMat.color.setHex(base);
+  btn.mesh.userData.padMat.emissive.setHex(base);
+  btn.mesh.userData.light.intensity = 0;
+}
+
+/** ボタンのID (stage3-f1-fruit-color-{番号}-{r}-{c}) から色の番号を取り出す */
+function fruitColorIndexOfButton(btn: MazeSwitchButton): number {
+  const m = /fruit-color-(\d+)-/.exec(String(btn.id || ''));
+  return m ? Number(m[1]) : -1;
+}
+
 function pressSwitchButton(btn: MazeSwitchButton): void {
+  // 2026/12/09 変更(迷宮再設計 Phase 2): ステージ3の色スイッチは
+  // 「村の歌の順 (あか→きいろ→みどり)」に押す順番パズルにした。
+  // 間違えると押した色が全部リセットされるだけで、罰は無い。
+  if (String(btn.groupId) === 'stage3-f1-fruit-colors') {
+    const pressedIndexes = switchButtons
+      .filter(b => b.groupId === btn.groupId && b.pressed)
+      .map(b => fruitColorIndexOfButton(b))
+      .sort((a, b) => a - b);
+    const verdict = fruitColorOrderVerdict(pressedIndexes, fruitColorIndexOfButton(btn));
+    if (verdict === 'wrong') {
+      for (const b of switchButtons) {
+        if (b.groupId !== btn.groupId || !b.pressed) continue;
+        b.pressed = false;
+        if (b.id) pressedSwitchIds.delete(b.id);
+        resetSwitchButtonVisual(b);
+      }
+      if (typeof window.SFX !== 'undefined' && typeof window.SFX.pickup === 'function') window.SFX.pickup();
+      if (typeof window.showToast === 'function') window.showToast('順番がちがうみたい……色が消えた。歌の順を思い出そう');
+      return;
+    }
+  }
   btn.pressed = true;
   applySwitchButtonPressedVisual(btn);
   if (btn.id) pressedSwitchIds.add(btn.id);
@@ -2824,7 +2878,7 @@ function pressSwitchButton(btn: MazeSwitchButton): void {
     const need = (switchGates.find(g => g.groupId === btn.groupId)?.requiredCount || 0) - pressedCount;
     if (need > 0 && typeof window.showToast === 'function') {
       const message = String(btn.groupId) === 'stage3-f1-fruit-colors'
-        ? `フルーツの色を見つけた！ (あと ${need}色)`
+        ? `${FRUIT_COLOR_ORDER_NAMES[fruitColorIndexOfButton(btn)] || ''}の色が ともった！ つぎは ${FRUIT_COLOR_ORDER_NAMES[pressedCount] || ''} (あと ${need}色)`
         : String(btn.groupId) === 'stage5-f1-spirit-light'
           ? `精霊の光が ともった！ (あと ${need}つ)`
           : String(btn.groupId) === 'stage1-f1-candles'
@@ -2864,6 +2918,712 @@ function updateSwitchButtons(): void {
     }
   }
 }
+
+/* ---------------------------------------------------------
+   迷宮再設計 Phase 2 共通システム (2026/12/09 追加)
+   栄養の扉 / 隠し基盤 (ひび割れ・音の手がかり・落とし穴の隠し) /
+   ゼリーの床 / 2階改変ヘルパー / 隠し金箱の★4上限
+--------------------------------------------------------- */
+
+/** イベント解放の金箱 (装備は★4上限。星5はボス再戦・本線金箱・試練のみ) */
+const EVENT_UNLOCK_GOLD_CHEST_IDS: string[] = [
+  'stage2-f1-switch-treasure', 'stage3-f1-fruit-parlor',
+  'stage5-f1-spirit-sanctuary', 'stage6-tide-niche-chest',
+];
+
+/** 装備の★を4までにする宝箱か (イベント解放の金箱と隠し部屋の金箱) (純粋関数) */
+function isStarCappedChestId(id: string | null | undefined): boolean {
+  if (!id) return false;
+  if (EVENT_UNLOCK_GOLD_CHEST_IDS.includes(id)) return true;
+  return /^hidden-\d+-f\d+-chest$/.test(id);
+}
+if (typeof window !== 'undefined') (window as any).isStarCappedChestId = isStarCappedChestId;
+
+/** 宝箱IDに応じて装備の★を上限で切る (純粋関数) */
+function capChestEquipRarity(id: string | null | undefined, rarity: Rarity): Rarity {
+  return isStarCappedChestId(id) ? (Math.min(rarity, 4) as Rarity) : rarity;
+}
+if (typeof window !== 'undefined') (window as any).capChestEquipRarity = capChestEquipRarity;
+
+/** 栄養の扉: 栄養素ごとの扉の色 */
+const NUTRIENT_DOOR_COLORS: Record<string, number> = {
+  protein: 0xe85a5a, carb: 0xf6bd3d, fat: 0xf2a6c6, vitamin: 0x62c76a, mineral: 0x4a9ac9,
+};
+
+/** 栄養の扉が開くか (パーティの栄養の顔ぶれに必要な栄養素があるか) (純粋関数) */
+function nutritionDoorCanOpen(nutrient: string, partyNutrients: Array<string | null>): boolean {
+  return partyNutrients.includes(nutrient);
+}
+if (typeof window !== 'undefined') (window as any).nutritionDoorCanOpen = nutritionDoorCanOpen;
+
+/** 今のパーティ (主人公+仲間) の栄養の顔ぶれ。編成ボーナスと同じ割り当てを使う */
+function currentPartyNutrients(): Array<string | null> {
+  const info = (typeof (window as any).getPartyFormationBonusInfo === 'function')
+    ? (window as any).getPartyFormationBonusInfo() : null;
+  if (info && Array.isArray(info.entries)) return info.entries.map((e: any) => e.nutrient || null);
+  const members: any[] = [];
+  if (typeof TRAINER !== 'undefined' && TRAINER) members.push(TRAINER);
+  if (Array.isArray((window as any).party)) members.push(...(window as any).party);
+  return members.map((f: any) => (typeof window.getNutrientOfFighter === 'function')
+    ? window.getNutrientOfFighter(f) : null);
+}
+
+interface NutritionDoor {
+  id: string;
+  nutrient: string;
+  x: number; z: number;
+  handle: MazeRemovableWallHandle;
+  panel: any;
+  opened: boolean;
+  hintUntil: number;
+  onOpen: (() => void) | null;
+}
+let nutritionDoors: NutritionDoor[] = [];
+let nutritionDoorInteractionUntil = 0;
+
+/**
+ * 栄養の扉を置く (2026/12/09 追加・迷宮再設計 Phase 2)。
+ * 取り外し可能な壁に栄養素の色のパネルを付け、その栄養素を持つ仲間が
+ * パーティにいるとZキーで開く。隠し部屋の入口専用で、必須路には置かない。
+ * 開いた状態は storyFlags[id] に保存し、再訪では開いたままになる。
+ */
+function spawnNutritionDoor(cx: number, cz: number, width: number, depth: number, nutrient: string, id: string, opts: { handle?: MazeRemovableWallHandle; onOpen?: () => void } = {}): NutritionDoor {
+  const handle = opts.handle || addRemovableWallSegment(cx, cz, width, depth);
+  const color = NUTRIENT_DOOR_COLORS[nutrient] ?? 0xffffff;
+  const panel = new THREE.Mesh(
+    new THREE.BoxGeometry(Math.max(width, 0.3), 1.1, Math.max(depth, 0.3)),
+    new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.25, flatShading: true, roughness: 0.6 })
+  );
+  panel.position.set(cx, 1.15, cz);
+  panel.castShadow = true;
+  if (window.scene) window.scene.add(panel);
+  if (typeof stageDecorations !== 'undefined') stageDecorations.push(panel);
+  const flags = (window as any).storyFlags || {};
+  const door: NutritionDoor = { id, nutrient, x: cx, z: cz, handle, panel, opened: false, hintUntil: 0, onOpen: opts.onOpen || null };
+  nutritionDoors.push(door);
+  if (flags[id]) {
+    door.opened = true;
+    removeRemovableWallSegment(handle);
+    if (window.scene) window.scene.remove(panel);
+  }
+  return door;
+}
+if (typeof window !== 'undefined') (window as any).spawnNutritionDoor = spawnNutritionDoor;
+
+/** 栄養の扉の近接ヒントとZキー開錠判定 (毎フレーム呼び出す) */
+function updateNutritionDoors(): void {
+  if (currentMapMode !== 'stage' || !nutritionDoors.length) return;
+  if (typeof window.dialogueOpen !== 'undefined' && window.dialogueOpen) return;
+  if (typeof window.confirmDialogOpen !== 'undefined' && window.confirmDialogOpen) return;
+  if (window.battleState) return;
+  const player = window.player;
+  const keys = window.keys || {};
+  if (!player) return;
+  for (const door of nutritionDoors) {
+    if (door.opened) continue;
+    const dist = Math.hypot(player.position.x - door.x, player.position.z - door.z);
+    if (dist > 2.0) continue;
+    const nutrientName = (typeof window.getNutritionDisplayName === 'function')
+      ? window.getNutritionDisplayName(door.nutrient) : door.nutrient;
+    const canOpen = nutritionDoorCanOpen(door.nutrient, currentPartyNutrients());
+    if ((keys['z'] || keys['enter']) && performance.now() > nutritionDoorInteractionUntil) {
+      nutritionDoorInteractionUntil = performance.now() + 900;
+      if (canOpen) {
+        door.opened = true;
+        const flags = (window as any).storyFlags || ((window as any).storyFlags = {});
+        flags[door.id] = true;
+        removeRemovableWallSegment(door.handle);
+        if (window.scene) window.scene.remove(door.panel);
+        if (typeof window.SFX !== 'undefined' && typeof window.SFX.chocoRumble === 'function') window.SFX.chocoRumble();
+        if (typeof window.showToast === 'function') window.showToast(`${nutrientName}の扉が開いた！`);
+        if (door.onOpen) door.onOpen();
+      } else if (typeof window.showToast === 'function') {
+        window.showToast(`${nutrientName}の仲間がいると開きそうだ……`);
+      }
+      return;
+    }
+    if (performance.now() > door.hintUntil) {
+      door.hintUntil = performance.now() + 2400;
+      if (typeof window.showToast === 'function') {
+        window.showToast(canOpen
+          ? `${interactPressLabel()} ${nutrientName}の扉をあける`
+          : `${nutrientName}の扉だ。${nutrientName}の仲間がいると開きそう`);
+      }
+    }
+  }
+}
+if (typeof window !== 'undefined') (window as any).updateNutritionDoors = updateNutritionDoors;
+
+/* ----- 隠し基盤: ひび割れ・音の手がかり (3段階) ----- */
+
+interface CrackedSecret {
+  id: string;
+  kind: 'stone' | 'shelf' | 'tree' | 'bamboo';
+  x: number; z: number;
+  mesh: any;
+  crackMesh: any;
+  opened: boolean;
+  soundUntil: number;
+  hintUntil: number;
+  shakeT: number;
+  onOpen: (() => void) | null;
+  visibleWhen: (() => boolean) | null;
+  soundText: string;
+  nearText: string;
+}
+let crackedSecrets: CrackedSecret[] = [];
+let crackedSecretInteractionUntil = 0;
+
+/** ひび割れの見た目 (暗い細い箱を数本)。近づいたときだけ見える (確かめる段階) */
+function buildCrackOverlay(): any {
+  const g = new THREE.Group();
+  const mat = new THREE.MeshBasicMaterial({ color: 0x1a0d04 });
+  const lines: Array<[number, number, number, number]> = [
+    [0, 0.7, 0.06, 0.7], [0.18, 0.45, 0.05, 0.4], [-0.15, 0.5, 0.05, 0.5], [0.05, 0.25, 0.04, 0.3],
+  ];
+  for (const [x, y, w, h] of lines) {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.03), mat);
+    m.position.set(x, y, 0);
+    m.rotation.z = (x * 2.2);
+    g.add(m);
+  }
+  g.visible = false;
+  return g;
+}
+
+function buildCrackedSecretMesh(kind: CrackedSecret['kind']): any {
+  const g = new THREE.Group();
+  if (kind === 'stone') {
+    const stone = new THREE.Mesh(
+      new THREE.DodecahedronGeometry(0.55, 0),
+      new THREE.MeshStandardMaterial({ color: 0x8a8f96, flatShading: true, roughness: 0.9 })
+    );
+    stone.position.y = 0.4;
+    stone.castShadow = true;
+    g.add(stone);
+  } else if (kind === 'shelf') {
+    const frameMat = new THREE.MeshStandardMaterial({ color: 0x8a5a2e, flatShading: true, roughness: 0.85 });
+    const shelf = new THREE.Mesh(new THREE.BoxGeometry(1.8, 2.0, 0.5), frameMat);
+    shelf.position.y = 1.0;
+    shelf.castShadow = true;
+    g.add(shelf);
+    const fruitColors = [0xe84f5b, 0xf6bd3d, 0x62c76a, 0xffa83a];
+    for (let i = 0; i < 4; i++) {
+      const fruit = new THREE.Mesh(
+        new THREE.SphereGeometry(0.17, 8, 8),
+        new THREE.MeshStandardMaterial({ color: fruitColors[i]!, flatShading: true, roughness: 0.6 })
+      );
+      fruit.position.set(-0.6 + i * 0.4, 1.45, 0.3);
+      g.add(fruit);
+    }
+  } else if (kind === 'tree') {
+    const trunk = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.14, 0.2, 1.1, 6),
+      new THREE.MeshStandardMaterial({ color: 0x5a4028, flatShading: true, roughness: 0.9 })
+    );
+    trunk.position.y = 0.55;
+    trunk.castShadow = true;
+    g.add(trunk);
+    const canopy = new THREE.Mesh(
+      new THREE.SphereGeometry(0.85, 8, 8),
+      new THREE.MeshStandardMaterial({ color: 0x4a8a3a, flatShading: true, roughness: 0.8 })
+    );
+    canopy.position.y = 1.7;
+    canopy.castShadow = true;
+    g.add(canopy);
+    for (let i = 0; i < 3; i++) {
+      const melon = new THREE.Mesh(
+        new THREE.SphereGeometry(0.2, 8, 8),
+        new THREE.MeshStandardMaterial({ color: 0x9fd06a, flatShading: true, roughness: 0.6 })
+      );
+      melon.position.set(Math.cos(i * 2.1) * 0.6, 1.45, Math.sin(i * 2.1) * 0.6);
+      g.add(melon);
+    }
+  } else {
+    // bamboo: 竹の影 (細い竹を数本立て、影の模様を手がかりにする)
+    const bambooMat = new THREE.MeshStandardMaterial({ color: 0x3a6a2e, flatShading: true, roughness: 0.8 });
+    for (let i = 0; i < 5; i++) {
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.6, 5), bambooMat);
+      pole.position.set(-0.7 + i * 0.35, 1.3, (i % 2) * 0.3 - 0.15);
+      pole.castShadow = true;
+      g.add(pole);
+    }
+  }
+  return g;
+}
+
+/**
+ * ひび割れの隠しを置く (2026/12/09 追加・迷宮再設計 Phase 2)。
+ * 手がかりは3段階: 遠くでは音 (トースト) → 近づくとひびが見える → Zで開く。
+ * 光るマーカーは使わない。開いた状態は storyFlags[id] に保存する。
+ * visibleWhen が false の間は姿も手がかりも出ない (池底の石など)。
+ */
+function spawnCrackedSecret(x: number, z: number, opts: {
+  id: string;
+  kind: CrackedSecret['kind'];
+  onOpen?: () => void;
+  visibleWhen?: () => boolean;
+  soundText?: string;
+  nearText?: string;
+}): CrackedSecret {
+  const mesh = buildCrackedSecretMesh(opts.kind);
+  mesh.position.set(x, 0, z);
+  if (window.scene) window.scene.add(mesh);
+  if (typeof stageDecorations !== 'undefined') stageDecorations.push(mesh);
+  const crackMesh = buildCrackOverlay();
+  crackMesh.position.set(x, 0.1, z + 0.45);
+  if (window.scene) window.scene.add(crackMesh);
+  if (typeof stageDecorations !== 'undefined') stageDecorations.push(crackMesh);
+  const flags = (window as any).storyFlags || {};
+  const secret: CrackedSecret = {
+    id: opts.id, kind: opts.kind, x, z, mesh, crackMesh,
+    opened: !!flags[opts.id], soundUntil: 0, hintUntil: 0, shakeT: 0,
+    onOpen: opts.onOpen || null, visibleWhen: opts.visibleWhen || null,
+    soundText: opts.soundText || '……どこかで カサッと音がした',
+    nearText: opts.nearText || 'ひびが入っている。調べられそうだ',
+  };
+  if (secret.opened) applyCrackedSecretOpenedVisual(secret);
+  crackedSecrets.push(secret);
+  return secret;
+}
+if (typeof window !== 'undefined') (window as any).spawnCrackedSecret = spawnCrackedSecret;
+
+/** 開いたあとの見た目 (石は沈む・棚はずれる・木は実が落ちる・竹は倒れる) */
+function applyCrackedSecretOpenedVisual(secret: CrackedSecret): void {
+  secret.crackMesh.visible = false;
+  if (secret.kind === 'stone') secret.mesh.position.y = -0.35;
+  else if (secret.kind === 'shelf') secret.mesh.position.x += 1.1;
+  else if (secret.kind === 'bamboo') secret.mesh.rotation.z = 0.5;
+}
+
+function openCrackedSecret(secret: CrackedSecret): void {
+  secret.opened = true;
+  const flags = (window as any).storyFlags || ((window as any).storyFlags = {});
+  flags[secret.id] = true;
+  applyCrackedSecretOpenedVisual(secret);
+  if (typeof window.SFX !== 'undefined' && typeof window.SFX.chocoRumble === 'function') window.SFX.chocoRumble();
+  if (secret.onOpen) secret.onOpen();
+}
+
+/** ひび割れの隠しの手がかりとZキー開錠判定 (毎フレーム呼び出す) */
+function updateCrackedSecrets(dt: number = 0.016): void {
+  if (currentMapMode !== 'stage' || !crackedSecrets.length) return;
+  if (typeof window.dialogueOpen !== 'undefined' && window.dialogueOpen) return;
+  if (typeof window.confirmDialogOpen !== 'undefined' && window.confirmDialogOpen) return;
+  if (window.battleState) return;
+  const player = window.player;
+  const keys = window.keys || {};
+  if (!player) return;
+  for (const secret of crackedSecrets) {
+    const visible = !secret.visibleWhen || secret.visibleWhen();
+    secret.mesh.visible = visible;
+    if (!visible) { secret.crackMesh.visible = false; continue; }
+    if (secret.shakeT > 0) {
+      secret.shakeT = Math.max(0, secret.shakeT - dt);
+      secret.mesh.rotation.z = Math.sin(secret.shakeT * 40) * 0.06 * (secret.shakeT / 0.6);
+      if (secret.shakeT === 0) secret.mesh.rotation.z = 0;
+    }
+    if (secret.opened) continue;
+    const dist = Math.hypot(player.position.x - secret.x, player.position.z - secret.z);
+    // 段階1: 遠くでは音だけ (気づく)
+    if (dist < 7 && dist >= 2.2 && performance.now() > secret.soundUntil) {
+      secret.soundUntil = performance.now() + 7000;
+      if (typeof window.showToast === 'function') window.showToast(secret.soundText);
+    }
+    // 段階2: 近づくとひびが見える (確かめる)
+    secret.crackMesh.visible = dist < 4.5;
+    if (dist >= 2.2) continue;
+    // 段階3: Zで開く
+    if ((keys['z'] || keys['enter']) && performance.now() > crackedSecretInteractionUntil) {
+      crackedSecretInteractionUntil = performance.now() + 900;
+      if (secret.kind === 'tree') secret.shakeT = 0.6;
+      openCrackedSecret(secret);
+      return;
+    }
+    if (performance.now() > secret.hintUntil) {
+      secret.hintUntil = performance.now() + 2400;
+      if (typeof window.showToast === 'function') window.showToast(`${interactPressLabel()} ${secret.nearText}`);
+    }
+  }
+}
+if (typeof window !== 'undefined') (window as any).updateCrackedSecrets = updateCrackedSecrets;
+
+/* ----- 隠し基盤: 落とし穴の隠し (落ちた先の小部屋) ----- */
+
+interface HiddenPitfall {
+  id: string;
+  x: number; z: number;
+  landingX: number; landingZ: number;
+  fallT: number; // -1=待機中, 0..1=落下中
+  armed: boolean;
+}
+let hiddenPitfalls: HiddenPitfall[] = [];
+let returnLadders: Array<{ x: number; z: number; targetX: number; targetZ: number; hintUntil: number }> = [];
+let returnLadderInteractionUntil = 0;
+
+/**
+ * 落とし穴の隠しを置く (2026/12/09 追加・迷宮再設計 Phase 2)。
+ * 踏むと落ちて小部屋 (landingX/Z) へ着地する。ダメージは無い。
+ * 戻りは spawnReturnLadder のはしごで元の場所へ戻る。
+ */
+function spawnHiddenPitfall(x: number, z: number, landingX: number, landingZ: number, id: string, opts: { armed?: boolean } = {}): HiddenPitfall {
+  const hole = new THREE.Mesh(
+    new THREE.CircleGeometry(0.85, 12),
+    new THREE.MeshBasicMaterial({ color: 0x0a0603 })
+  );
+  hole.rotation.x = -Math.PI / 2;
+  hole.position.set(x, 0.03, z);
+  hole.visible = false;
+  if (window.scene) window.scene.add(hole);
+  if (typeof stageDecorations !== 'undefined') stageDecorations.push(hole);
+  const pit: HiddenPitfall = { id, x, z, landingX, landingZ, fallT: -1, armed: opts.armed !== false };
+  (pit as any).hole = hole;
+  hiddenPitfalls.push(pit);
+  return pit;
+}
+if (typeof window !== 'undefined') (window as any).spawnHiddenPitfall = spawnHiddenPitfall;
+
+/** 落とし穴の隠しを有効化する (手がかりを調べたあとに崩れる形で使う) */
+function armHiddenPitfall(id: string): void {
+  const pit = hiddenPitfalls.find(p => p.id === id);
+  if (pit) pit.armed = true;
+}
+if (typeof window !== 'undefined') (window as any).armHiddenPitfall = armHiddenPitfall;
+
+/** 落とし穴の小部屋から戻るはしごを置く */
+function spawnReturnLadder(x: number, z: number, targetX: number, targetZ: number): void {
+  const ladderMat = new THREE.MeshStandardMaterial({ color: 0x8a5a2e, flatShading: true, roughness: 0.85 });
+  const g = new THREE.Group();
+  for (const dx of [-0.3, 0.3]) {
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.2, 5), ladderMat);
+    pole.position.set(dx, 1.1, 0);
+    g.add(pole);
+  }
+  for (let i = 0; i < 4; i++) {
+    const rung = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.07, 0.07), ladderMat);
+    rung.position.set(0, 0.35 + i * 0.5, 0);
+    g.add(rung);
+  }
+  g.position.set(x, 0, z);
+  if (window.scene) window.scene.add(g);
+  if (typeof stageDecorations !== 'undefined') stageDecorations.push(g);
+  returnLadders.push({ x, z, targetX, targetZ, hintUntil: 0 });
+}
+if (typeof window !== 'undefined') (window as any).spawnReturnLadder = spawnReturnLadder;
+
+/** 落とし穴の隠しの落下と戻りはしごの判定 (毎フレーム呼び出す) */
+function updateHiddenPitfalls(dt: number = 0.016): void {
+  if (currentMapMode !== 'stage') return;
+  const player = window.player;
+  if (!player) return;
+  const keys = window.keys || {};
+  for (const pit of hiddenPitfalls) {
+    if (pit.fallT >= 0) {
+      pit.fallT += dt / 0.55;
+      player.position.y = -2.2 * Math.min(1, pit.fallT);
+      if (pit.fallT >= 1) {
+        pit.fallT = -1;
+        pit.armed = false;
+        player.position.set(pit.landingX, 0, pit.landingZ);
+        if (typeof window.showToast === 'function') window.showToast('下に 小さな部屋があった！');
+      }
+      continue;
+    }
+    const dist = Math.hypot(player.position.x - pit.x, player.position.z - pit.z);
+    if (!pit.armed && dist > 3) pit.armed = true;
+    if (pit.armed && dist < 1.1 && !window.battleState) {
+      pit.fallT = 0;
+      (pit as any).hole.visible = true;
+      if (typeof window.SFX !== 'undefined' && typeof window.SFX.pitfallFall === 'function') window.SFX.pitfallFall();
+      if (typeof window.showToast === 'function') window.showToast('ズズズ……ゆかが 抜けた！');
+    }
+  }
+  if (typeof window.dialogueOpen !== 'undefined' && window.dialogueOpen) return;
+  if (typeof window.confirmDialogOpen !== 'undefined' && window.confirmDialogOpen) return;
+  if (window.battleState) return;
+  for (const ladder of returnLadders) {
+    const dist = Math.hypot(player.position.x - ladder.x, player.position.z - ladder.z);
+    if (dist > 1.8) continue;
+    if ((keys['z'] || keys['enter']) && performance.now() > returnLadderInteractionUntil) {
+      returnLadderInteractionUntil = performance.now() + 900;
+      player.position.set(ladder.targetX, 0, ladder.targetZ);
+      if (typeof window.showToast === 'function') window.showToast('はしごを のぼって戻った');
+      return;
+    }
+    if (performance.now() > ladder.hintUntil) {
+      ladder.hintUntil = performance.now() + 2400;
+      if (typeof window.showToast === 'function') window.showToast(`${interactPressLabel()} はしごをのぼる`);
+    }
+  }
+}
+if (typeof window !== 'undefined') (window as any).updateHiddenPitfalls = updateHiddenPitfalls;
+
+/**
+ * グリッドの外の小部屋を作る (2026/12/09 追加)。
+ * 4面のうち openDir の面だけ開けておき、扉 (栄養の扉など) は呼び出し側が置く。
+ * 床パッチも敷く (ステージ2の西の部屋と同じ方法)。
+ */
+function buildMazeOutsideRoom(cx: number, cz: number, openDir: 'N' | 'S' | 'E' | 'W' | null): void {
+  const cellConst = typeof window.CELL === 'number' ? window.CELL : 4;
+  const wallThick = typeof window.WALL_THICKNESS === 'number' ? window.WALL_THICKNESS : 0.5;
+  if (openDir !== 'N') addWallSegment(cx, cz - cellConst / 2, cellConst, wallThick);
+  if (openDir !== 'S') addWallSegment(cx, cz + cellConst / 2, cellConst, wallThick);
+  if (openDir !== 'W') addWallSegment(cx - cellConst / 2, cz, wallThick, cellConst);
+  if (openDir !== 'E') addWallSegment(cx + cellConst / 2, cz, wallThick, cellConst);
+  if (typeof mazeFloorMat !== 'undefined' && mazeFloorMat && window.scene) {
+    const patch = new THREE.Mesh(new THREE.PlaneGeometry(cellConst, cellConst), mazeFloorMat);
+    patch.rotation.x = -Math.PI / 2;
+    patch.position.set(cx, 0.02, cz);
+    patch.receiveShadow = true;
+    window.scene.add(patch);
+    stageDecorations.push(patch);
+  }
+}
+if (typeof window !== 'undefined') (window as any).buildMazeOutsideRoom = buildMazeOutsideRoom;
+
+/* ----- ゼリーの床 (滑る床) ----- */
+
+interface JellyRect { minX: number; maxX: number; minZ: number; maxZ: number; kind: 'jelly' | 'wet' }
+let jellyRects: JellyRect[] = [];
+let jellySlideDir: { dx: number; dz: number } | null = null;
+let jellySlideLastX = 0;
+let jellySlideLastZ = 0;
+let jellySlideStuckT = 0;
+let jellyPitfallTiles: any[] = [];
+const JELLY_SLIDE_SPEED = 7.5;
+
+/** 滑る方向を決める (入力ベクトルを正規化。ほぼ0なら null) (純粋関数) */
+function computeJellySlideDirection(vx: number, vz: number): { dx: number; dz: number } | null {
+  const len = Math.hypot(vx, vz);
+  if (len < 0.5) return null;
+  return { dx: vx / len, dz: vz / len };
+}
+if (typeof window !== 'undefined') (window as any).computeJellySlideDirection = computeJellySlideDirection;
+
+/** 座標がゼリーの床の上か (純粋関数) */
+function jellyRectAt(rects: JellyRect[], x: number, z: number): JellyRect | null {
+  for (const r of rects) {
+    if (x >= r.minX && x <= r.maxX && z >= r.minZ && z <= r.maxZ) return r;
+  }
+  return null;
+}
+if (typeof window !== 'undefined') (window as any).jellyRectAt = jellyRectAt;
+
+/**
+ * ゼリーの床を敷く (2026/12/09 追加・迷宮再設計 Phase 2)。
+ * 乗ると滑って止まれない。滑る向きは入ったときの移動方向で、
+ * 床を出るか壁にぶつかるまで滑り続ける。ダメージは無い。
+ */
+function addJellyRect(cx: number, cz: number, w: number, d: number, kind: 'jelly' | 'wet' = 'jelly'): JellyRect {
+  const rect: JellyRect = { minX: cx - w / 2, maxX: cx + w / 2, minZ: cz - d / 2, maxZ: cz + d / 2, kind };
+  jellyRects.push(rect);
+  const color = kind === 'jelly' ? 0xff8fb3 : 0x6ab8e8;
+  const mesh = new THREE.Mesh(
+    new THREE.BoxGeometry(w, 0.08, d),
+    new THREE.MeshStandardMaterial({ color, transparent: true, opacity: 0.55, roughness: 0.25, emissive: color, emissiveIntensity: 0.12 })
+  );
+  mesh.position.set(cx, 0.04, cz);
+  mesh.receiveShadow = true;
+  if (window.scene) window.scene.add(mesh);
+  if (typeof stageDecorations !== 'undefined') stageDecorations.push(mesh);
+  return rect;
+}
+if (typeof window !== 'undefined') (window as any).addJellyRect = addJellyRect;
+
+/** ゼリーの滑りすぎ先の落とし穴 (落ちるとふりだしに戻る既存の落とし穴を使う) */
+function addJellyPitfall(x: number, z: number, r: number, c: number): void {
+  if (typeof spawnPitfallTile !== 'function') return;
+  const pit = spawnPitfallTile(x, z, r, c);
+  if (pit) jellyPitfallTiles.push(pit);
+}
+if (typeof window !== 'undefined') (window as any).addJellyPitfall = addJellyPitfall;
+
+/**
+ * 移動ベクトルをゼリーの床に合わせて調整する (main.ts の移動処理から呼ぶ)。
+ * 床の上では滑り方向の速度に置き換わり、入力では止まれない。
+ */
+function getJellySlideVelocity(x: number, z: number, velX: number, velZ: number): { x: number; z: number } {
+  const rect = jellyRectAt(jellyRects, x, z) || jellyRectAt(jellyRects, x + velX * 0.016, z + velZ * 0.016);
+  if (!rect) return { x: velX, z: velZ };
+  if (!jellySlideDir) {
+    jellySlideDir = computeJellySlideDirection(velX, velZ);
+    if (!jellySlideDir) return { x: velX, z: velZ };
+    jellySlideLastX = x; jellySlideLastZ = z; jellySlideStuckT = 0;
+  }
+  return { x: jellySlideDir.dx * JELLY_SLIDE_SPEED, z: jellySlideDir.dz * JELLY_SLIDE_SPEED };
+}
+if (typeof window !== 'undefined') (window as any).getJellySlideVelocity = getJellySlideVelocity;
+
+/** ゼリーの滑りの終了判定と落とし穴の再武装 (毎フレーム呼び出す) */
+function updateJellyFloors(dt: number = 0.016): void {
+  if (currentMapMode !== 'stage') return;
+  const player = window.player;
+  if (!player) return;
+  // 落とし穴は離れたら再び落ちられるようにする
+  for (const pit of jellyPitfallTiles) {
+    if (pit.used && Math.hypot(player.position.x - pit.x, player.position.z - pit.z) > 3) pit.used = false;
+  }
+  if (!jellySlideDir) return;
+  if (!jellyRectAt(jellyRects, player.position.x, player.position.z)) {
+    jellySlideDir = null;
+    return;
+  }
+  const moved = Math.hypot(player.position.x - jellySlideLastX, player.position.z - jellySlideLastZ);
+  jellySlideLastX = player.position.x;
+  jellySlideLastZ = player.position.z;
+  if (moved < 0.01) {
+    jellySlideStuckT += dt;
+    if (jellySlideStuckT > 0.2) { jellySlideDir = null; jellySlideStuckT = 0; }
+  } else {
+    jellySlideStuckT = 0;
+  }
+}
+if (typeof window !== 'undefined') (window as any).updateJellyFloors = updateJellyFloors;
+
+/* ----- 2階改変ヘルパー (扉のずれ・一方通行ショートカット) ----- */
+
+/** グリッドの深いコピー (台帳用に辺を閉じた版を作るため) */
+function cloneMazeGrid(grid: MazeCell[][]): MazeCell[][] {
+  return grid.map(row => row.map(cell => ({
+    visited: cell.visited,
+    walls: { N: cell.walls.N, S: cell.walls.S, E: cell.walls.E, W: cell.walls.W },
+  })));
+}
+if (typeof window !== 'undefined') (window as any).cloneMazeGrid = cloneMazeGrid;
+
+/** 辺 (r,c) から dir 方向の壁が開いているか */
+function mazeEdgeOpen(grid: MazeCell[][], r: number, c: number, dir: 'E' | 'S'): boolean {
+  const cell = grid[r]?.[c];
+  if (!cell) return false;
+  return dir === 'E' ? !cell.walls.E : !cell.walls.S;
+}
+
+/** 辺 (r,c) から dir 方向の壁を開ける/閉じる (両側そろえる) */
+function setMazeEdge(grid: MazeCell[][], r: number, c: number, dir: 'E' | 'S', open: boolean): void {
+  const a = grid[r]?.[c];
+  const b = dir === 'E' ? grid[r]?.[c + 1] : grid[r + 1]?.[c];
+  if (!a || !b) return;
+  if (dir === 'E') { a.walls.E = !open; b.walls.W = !open; }
+  else { a.walls.S = !open; b.walls.N = !open; }
+}
+if (typeof window !== 'undefined') (window as any).setMazeEdge = setMazeEdge;
+
+/** 入口から到達できるセル数 (詰み防止の検証用) */
+function mazeReachableCount(grid: MazeCell[][], cols: number, rows: number): number {
+  const dist = bfsDistances(grid, cols, rows, 0, 0);
+  let n = 0;
+  for (const row of dist) for (const d of row) if (d >= 0) n++;
+  return n;
+}
+
+/**
+ * 2階改変1「扉のずれ」: 2回目以降の入場で、ゴール近くの扉が1つずれる。
+ * 閉じている辺を1つ開け、近くの開いている辺を1つ閉じる交換で、
+ * 到達できるセル数が減らない場合だけ適用する。ずれた状態は以後固定。
+ * 戻り値: 今回の入場でずれた状態か。
+ */
+function applyMazeDoorShift(grid: MazeCell[][], cols: number, rows: number, goal: { r: number; c: number }, stageNo: number): boolean {
+  const flags = (window as any).storyFlags || ((window as any).storyFlags = {});
+  const flagKey = `stage${stageNo}F2DoorShifted`;
+  const shifted = !!flags[flagKey];
+  if (!shifted) { flags[flagKey] = true; return false; }
+  const baseDist = bfsDistances(grid, cols, rows, 0, 0);
+  const goalDist = baseDist[goal.r]![goal.c]!;
+  if (goalDist <= 0) return false;
+  const baseReach = mazeReachableCount(grid, cols, rows);
+  // 開ける候補: ゴール側 (距離帯55〜90%) の閉じた辺
+  const openCandidates: Array<{ r: number; c: number; dir: 'E' | 'S' }> = [];
+  // 閉じる候補: 同じ帯の開いている辺 (入口・ゴールのセルに接する辺は除く)
+  const closeCandidates: Array<{ r: number; c: number; dir: 'E' | 'S' }> = [];
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const d = baseDist[r]![c]!;
+      if (d < 0) continue;
+      const band = d / goalDist;
+      if (band < 0.5 || band > 0.95) continue;
+      if ((r === 0 && c === 0) || (r === goal.r && c === goal.c)) continue;
+      for (const dir of ['E', 'S'] as const) {
+        const nr = dir === 'S' ? r + 1 : r;
+        const nc = dir === 'E' ? c + 1 : c;
+        if (nr >= rows || nc >= cols) continue;
+        if ((nr === 0 && nc === 0) || (nr === goal.r && nc === goal.c)) continue;
+        if (mazeEdgeOpen(grid, r, c, dir)) closeCandidates.push({ r, c, dir });
+        else openCandidates.push({ r, c, dir });
+      }
+    }
+  }
+  for (const openEdge of openCandidates) {
+    for (const closeEdge of closeCandidates) {
+      if (Math.abs(openEdge.r - closeEdge.r) + Math.abs(openEdge.c - closeEdge.c) > 3) continue;
+      setMazeEdge(grid, openEdge.r, openEdge.c, openEdge.dir, true);
+      setMazeEdge(grid, closeEdge.r, closeEdge.c, closeEdge.dir, false);
+      const ok = mazeReachableCount(grid, cols, rows) >= baseReach
+        && bfsDistances(grid, cols, rows, 0, 0)[goal.r]![goal.c]! >= 0;
+      if (ok) return true;
+      setMazeEdge(grid, openEdge.r, openEdge.c, openEdge.dir, false);
+      setMazeEdge(grid, closeEdge.r, closeEdge.c, closeEdge.dir, true);
+    }
+  }
+  return false;
+}
+if (typeof window !== 'undefined') (window as any).applyMazeDoorShift = applyMazeDoorShift;
+
+/**
+ * 2階改変2「一方通行ショートカット」の辺を探す。
+ * 開けると入口→ゴールの距離が最も縮む閉じた辺を返す (縮みが4未満なら null)。
+ */
+function findMazeShortcutEdge(grid: MazeCell[][], cols: number, rows: number, goal: { r: number; c: number }): { r: number; c: number; dir: 'E' | 'S'; saving: number } | null {
+  const baseDist = bfsDistances(grid, cols, rows, 0, 0);
+  const baseGoal = baseDist[goal.r]![goal.c]!;
+  if (baseGoal <= 0) return null;
+  let best: { r: number; c: number; dir: 'E' | 'S'; saving: number } | null = null;
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      if (baseDist[r]![c]! < 0) continue;
+      for (const dir of ['E', 'S'] as const) {
+        const nr = dir === 'S' ? r + 1 : r;
+        const nc = dir === 'E' ? c + 1 : c;
+        if (nr >= rows || nc >= cols) continue;
+        if (mazeEdgeOpen(grid, r, c, dir)) continue;
+        // 両側とも到達可能な辺だけ (未到達セルへの近道は作らない)
+        if (baseDist[nr]![nc]! < 0) continue;
+        setMazeEdge(grid, r, c, dir, true);
+        const nd = bfsDistances(grid, cols, rows, 0, 0)[goal.r]![goal.c]!;
+        setMazeEdge(grid, r, c, dir, false);
+        if (nd < 0) continue;
+        const saving = baseGoal - nd;
+        if (saving >= 4 && (!best || saving > best.saving)) best = { r, c, dir, saving };
+      }
+    }
+  }
+  return best;
+}
+if (typeof window !== 'undefined') (window as any).findMazeShortcutEdge = findMazeShortcutEdge;
+
+/**
+ * ショートカットの辺に取り外し壁を置き、ゴール側のスイッチで開く形にする。
+ * 辺はグリッド上は開けた状態で壁を作り、取り外し壁で塞ぐ (Phase 1と同じ方法)。
+ * スイッチはゴール側 (距離帯70%以上) に置くので、開くのは奥からだけ。
+ */
+function setupMazeShortcutGate(
+  grid: MazeCell[][], cols: number, rows: number,
+  edge: { r: number; c: number; dir: 'E' | 'S' },
+  ledger: PlacementLedger, groupId: string, switchId: string,
+): boolean {
+  const cellConst = typeof window.CELL === 'number' ? window.CELL : 4;
+  const wallThick = typeof window.WALL_THICKNESS === 'number' ? window.WALL_THICKNESS : 0.5;
+  const cx = edge.dir === 'E' ? cellToWorldX(edge.c) + cellConst / 2 : cellToWorldX(edge.c);
+  const cz = edge.dir === 'S' ? cellToWorldZ(edge.r) + cellConst / 2 : cellToWorldZ(edge.r);
+  const handle = edge.dir === 'E'
+    ? addRemovableWallSegment(cx, cz, wallThick, cellConst)
+    : addRemovableWallSegment(cx, cz, cellConst, wallThick);
+  registerSwitchGate(handle, groupId, 1);
+  const spot = ledger.pick('gimmick', { bandMin: 0.7, minSeparation: 1 });
+  if (!spot) return false;
+  spawnSwitchButton(cellToWorldX(spot.c), cellToWorldZ(spot.r), groupId, switchId, 0x8a5a3c);
+  return true;
+}
+if (typeof window !== 'undefined') (window as any).setupMazeShortcutGate = setupMazeShortcutGate;
 
 /** 指定座標(x,z)が壁コライダーと衝突しているか判定 */
 function collidesWithWalls(x: number, z: number, radius: number): boolean {
@@ -4206,10 +4966,14 @@ function openChest(chest: MazeChest): void {
     // (深い隠し=クリームのソファ、浅い隠し=きずぐすり。どちらも1品だけ)
     const fixedFurnitureKey = chest.id === 'stage1-f1-cream-sofa' ? 'creamsofa' : null;
     const fixedConsumableKey = chest.id === 'stage1-f1-riverbank-secret' ? 'potion' : null;
-    const lootCategory: ChestLootCategory = chest.isBossReward ? 'equip'
+    // 2026/12/09 追加(迷宮再設計 Phase 2): イベント解放の金箱と隠し部屋の金箱は
+    // 装備★4上限。目玉 (★5の特技変更装備等) も出さない (星5はボス再戦・本線金箱・試練のみ)。
+    const starCappedChest = isStarCappedChestId(chest.id);
+    const rolledCategory: ChestLootCategory = chest.isBossReward ? 'equip'
       : fixedFurnitureKey ? 'furniture'
       : fixedConsumableKey ? 'item'
       : rollChestLootCategory(chestRarity);
+    const lootCategory: ChestLootCategory = (starCappedChest && rolledCategory === 'special') ? 'equip' : rolledCategory;
 
     let gotCoins = 0;
     const lootItems: Array<{ icon: string; label: string; iconHtml?: string }> = [];
@@ -4358,9 +5122,10 @@ function openChest(chest: MazeChest): void {
       if (!newEquip) {
         // 装備のレア度は宝箱レア度で段階化する: ブロンズ★2まで / 銀★3まで /
         // 金・ボスの金はステージ進行ティア (★5は後半ステージで出る)。
-        const rolledRarity = (chestRarity === 'gold' || chestRarity === 'bossGold')
+        const rolledRarityRaw = (chestRarity === 'gold' || chestRarity === 'bossGold')
           ? ((typeof window.rollGoldenChestRarity === 'function') ? window.rollGoldenChestRarity(currentStageNo) : ((typeof window.rollRarity === 'function') ? window.rollRarity() : 3))
           : ((typeof window.rollRarityCapped === 'function') ? window.rollRarityCapped(chestRarity === 'silver' ? 3 : 2) : 2);
+        const rolledRarity = capChestEquipRarity(chest.id, rolledRarityRaw);
         newEquip = (typeof window.createEquipItem === 'function') ? window.createEquipItem(rolledRarity) : null;
       }
       if (newEquip) {
@@ -4648,18 +5413,23 @@ function spawnMimic(x: number, z: number): void {
   if (typeof window.enhanceCharacterModel === 'function') window.enhanceCharacterModel(mesh, { outlineColor: 0x2d2030, accentColor: mimicAccent, accentIntensity: 0.55 });
   // 2026/12/03 追加(dg): フィールドでも戦闘と同じ手足の方針を適用する。
   applyFieldLimbPolicy(mesh, 'ミミック');
-  mesh.scale.set(1.25, 1.25, 1.25);
+  // 2026/12/09 変更: 守りボスなのでボス級の大きさへ正規化する(従来は1.25倍指定)。
+  const mimicNormalized = normalizeFieldBossMesh(mesh,
+    typeof window.FIELD_GUARD_TARGET_HEIGHT === 'number' ? window.FIELD_GUARD_TARGET_HEIGHT : 3.1,
+    typeof window.FIELD_GUARD_MAX_SPAN === 'number' ? window.FIELD_GUARD_MAX_SPAN : 3.5);
   mesh.position.set(x, 0, z);
   if (window.scene) window.scene.add(mesh);
   const marker = buildEnemyAlertMarker(true);
   marker.visible = true;
   mesh.add(marker);
+  placeFieldBossMarker(marker, mimicNormalized.topY, mimicNormalized.scale, 2.0);
   enemies.push({
     mesh, type: mimicType, hp: mimicType.baseHp, maxHp: mimicType.baseHp, alive: true,
     isGuardBoss: true, isMimic: true, wasChasing: false, visionRange: 8.5,
     visionAngle: Math.cos(Math.PI * 0.34), wanderTarget: new THREE.Vector3(x, 0, z),
     wanderTimer: 0, isDiscountSticker: false, chaseSpeedMult: 0.85,
-    displayLevel: rollDisplayLevelForStage(currentStageNo, false)
+    displayLevel: rollDisplayLevelForStage(currentStageNo, false),
+    labelHeight: mimicNormalized.height + 0.5
   });
 }
 
@@ -4688,18 +5458,23 @@ function spawnChocoBar(x: number, z: number): void {
   if (typeof window.enhanceCharacterModel === 'function') window.enhanceCharacterModel(mesh, { outlineColor: 0x2d2030, accentColor: chocoAccent, accentIntensity: 0.55 });
   // 2026/12/03 追加(dg): フィールドでも戦闘と同じ手足の方針を適用する(板チョコは手足なし)。
   applyFieldLimbPolicy(mesh, '板チョコ');
-  mesh.scale.set(1.25, 1.25, 1.25);
+  // 2026/12/09 変更: 守りボスなのでボス級の大きさへ正規化する(従来は1.25倍指定)。
+  const chocoNormalized = normalizeFieldBossMesh(mesh,
+    typeof window.FIELD_GUARD_TARGET_HEIGHT === 'number' ? window.FIELD_GUARD_TARGET_HEIGHT : 3.1,
+    typeof window.FIELD_GUARD_MAX_SPAN === 'number' ? window.FIELD_GUARD_MAX_SPAN : 3.5);
   mesh.position.set(x, 0, z);
   if (window.scene) window.scene.add(mesh);
   const marker = buildEnemyAlertMarker(true);
   marker.visible = true;
   mesh.add(marker);
+  placeFieldBossMarker(marker, chocoNormalized.topY, chocoNormalized.scale, 2.0);
   enemies.push({
     mesh, type: chocoType, hp: chocoType.baseHp, maxHp: chocoType.baseHp, alive: true,
     isGuardBoss: true, isChocoBar: true, wasChasing: false, visionRange: 8.5,
     visionAngle: Math.cos(Math.PI * 0.34), wanderTarget: new THREE.Vector3(x, 0, z),
     wanderTimer: 0, isDiscountSticker: false, chaseSpeedMult: 0.85,
-    displayLevel: rollDisplayLevelForStage(currentStageNo, false)
+    displayLevel: rollDisplayLevelForStage(currentStageNo, false),
+    labelHeight: chocoNormalized.height + 0.5
   });
 }
 
@@ -5118,7 +5893,69 @@ function setupStageVillage(stageNo: number, opts: StageVillageOptions): void {
       desc:  'この先が本来の探索エリアです',
       nextAction: opts.enterDungeon,
     });
+
+    // 2026/12/09 追加: 飾りが入口・宝箱・村人・ゲートへの道を塞いでいないか最終確認する
+    if (useTown) ensureVillageDecorReachability(half);
   });
+}
+
+/** 村の飾り(当たり判定つき)の一覧。到達確認で塞いでいたら取り除くために保持する */
+let villageVariationDecors: { group: any; obstacle: { x: number; z: number; r: number } }[] = [];
+
+/**
+ * 2026/12/09 追加(実機報告: おばばの家を出た直後に詰まる/宝箱に届かない):
+ * 村の飾りが入口や宝箱への道を塞いでいないかを、実際の当たり判定で経路探索して確認する。
+ * 塞いでいる飾りがあれば後ろから取り除く(飾りは見た目だけなので、無くなっても進行に影響しない)。
+ * 判定は test_village_reach.js と同じ条件(障害物0.5/壁0.4、格子0.3)。
+ */
+function ensureVillageDecorReachability(half: number): void {
+  if (!window.scene || villageVariationDecors.length === 0) return;
+  if (typeof checkCollision !== 'function' || typeof collidesWithWalls !== 'function') return;
+  const blocked = (x: number, z: number): boolean => collidesWithWalls(x, z, 0.4) || checkCollision(x, z, 0.5);
+  const step = 0.3, lim = half + 0.2, N = Math.round(lim * 2 / step) + 1;
+  const idx = (x: number, z: number): [number, number] => [Math.round((x + lim) / step), Math.round((z + lim) / step)];
+  const computeSeen = (): Uint8Array => {
+    const seen = new Uint8Array(N * N);
+    const [i0, j0] = idx(0, half - 2);
+    if (i0 < 0 || j0 < 0 || i0 >= N || j0 >= N) return seen;
+    seen[i0 * N + j0] = 1;
+    const q: [number, number][] = [[i0, j0]];
+    while (q.length) {
+      const [i, j] = q.pop()!;
+      for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+        const a = i + di, b = j + dj;
+        if (a < 0 || b < 0 || a >= N || b >= N || seen[a * N + b]) continue;
+        if (blocked(a * step - lim, b * step - lim)) continue;
+        seen[a * N + b] = 1; q.push([a, b]);
+      }
+    }
+    return seen;
+  };
+  const reach = (seen: Uint8Array, x: number, z: number, r: number): boolean => {
+    for (let a = 0; a < N; a++) for (let b = 0; b < N; b++) {
+      if (seen[a * N + b] && Math.hypot(a * step - lim - x, b * step - lim - z) <= r) return true;
+    }
+    return false;
+  };
+  const allReachable = (seen: Uint8Array): boolean => {
+    const targets: any[] = (typeof vtTargets !== 'undefined' && Array.isArray(vtTargets)) ? vtTargets : [];
+    for (const t of targets) if (t.x < 30 && !reach(seen, t.x, t.z, t.r - 0.1)) return false;
+    const chestList: any[] = (typeof chests !== 'undefined' && Array.isArray(chests)) ? chests : [];
+    for (const c of chestList) if (c.mesh && c.mesh.position.x < 30 && !reach(seen, c.mesh.position.x, c.mesh.position.z, 1.3)) return false;
+    const npcs: any[] = (typeof villagerNPCs !== 'undefined' && Array.isArray(villagerNPCs)) ? villagerNPCs : [];
+    for (const v of npcs) if (v.mesh && v.mesh.position.x < 30 && !reach(seen, v.mesh.position.x, v.mesh.position.z, 1.6)) return false;
+    if (typeof bossGate !== 'undefined' && bossGate && bossGate.x !== null && bossGate.z !== null
+      && !reach(seen, bossGate.x, bossGate.z, 1.9)) return false;
+    return true;
+  };
+  while (villageVariationDecors.length > 0 && !allReachable(computeSeen())) {
+    const d = villageVariationDecors.pop()!;
+    window.scene.remove(d.group);
+    const gi = stageDecorations.indexOf(d.group);
+    if (gi >= 0) stageDecorations.splice(gi, 1);
+    const oi = obstacles.indexOf(d.obstacle as any);
+    if (oi >= 0) obstacles.splice(oi, 1);
+  }
 }
 
 /** 村の導線・施設は固定したまま、周囲の飾りだけをステージ固有シードで変える。 */
@@ -5150,30 +5987,37 @@ function decorateVillageVariation(stageNo: number, half: number): void {
     && typeof (window as any).isVillageTownStage === 'function' && (window as any).isVillageTownStage(stageNo))
     ? (window as any).villageLayoutFor(stageNo) : null;
   const vtShapeStr: string = (typeof (window as any).villageShapeFor === 'function') ? (window as any).villageShapeFor(stageNo) : 'square';
-  const decorBlocked = (x: number, z: number): boolean => {
-    if (Math.abs(x) < 2.2 && z > -half - 0.5 && z < -half + 3.4) return true;   // 北のゲートの前
-    if (Math.hypot(x, z - (half - 2)) < 2.2) return true;                       // プレイヤーの開始位置のまわり
-    for (const p of placedDecors) if (Math.hypot(x - p.x, z - p.z) < 1.6) return true; // すでに置いた飾りのそば
+  // 2026/12/09 修正(実機報告: おばばの家を出た直後に詰まる): 飾りの当たり判定半径と
+  // プレイヤー半径(0.5)を余白に含める。従来は飾りの中心だけ見ていたため、屋台(r0.85)が
+  // 入口の脇1.92に置かれて入口前のポケットを塞いだり、隠し宝箱の脇2.24で宝箱への道を
+  // 塞いだりした。最終保証は setupStageVillage 末尾の到達確認(ensureVillageDecorReachability)。
+  const decorBlocked = (x: number, z: number, decorR: number): boolean => {
+    if (Math.abs(x) < 2.2 + decorR && z > -half - 0.5 && z < -half + 3.4 + decorR) return true; // 北のゲートの前
+    if (Math.hypot(x, z - (half - 2)) < 2.2 + decorR) return true;               // プレイヤーの開始位置のまわり
+    for (const p of placedDecors) if (Math.hypot(x - p.x, z - p.z) < 1.6 + decorR) return true; // すでに置いた飾りのそば
     if (!vtLayout) return false;
     for (const b of vtLayout.buildings) {
-      if (Math.abs(x - b.x) < b.w / 2 + 1.15 && Math.abs(z - b.z) < b.d / 2 + 1.15) return true; // 建物(少し余裕を持たせる)
+      if (Math.abs(x - b.x) < b.w / 2 + 1.15 + decorR && Math.abs(z - b.z) < b.d / 2 + 1.15 + decorR) return true; // 建物(少し余裕を持たせる)
       const fz = b.z + b.d / 2;                                                  // 建物の入口前(入口〜出た先の位置)
-      if (Math.abs(x - b.x) < 1.9 && z > fz - 0.3 && z < fz + 3.2) return true;
+      if (Math.abs(x - b.x) < 1.9 + decorR + 0.5 && z > fz - 0.3 - decorR && z < fz + 3.2 + decorR) return true;
     }
     const pts: [number, number][] = [vtLayout.barrel, vtLayout.hiddenChest, vtLayout.board, vtLayout.child];
-    for (const p of pts) if (Math.hypot(x - p[0], z - p[1]) < 1.7) return true;  // たる・隠し宝箱・かんばん・子ども
+    // たる・隠し宝箱・かんばん・子ども: 宝箱の到達半径1.3+プレイヤー0.5+余白0.3 を確保する
+    for (const p of pts) if (Math.hypot(x - p[0], z - p[1]) < decorR + 2.1) return true;
     if (vtShapeStr === 'L' && Math.hypot(x - 11.0, z + 3.0) < 3.4) return true;  // L字の村の港の水たまり
     return false;
   };
   const placedDecors: { x: number; z: number }[] = [];
+  villageVariationDecors = [];
   for (let i = 0; i < count; i++) {
+    const decorR = (i + stageNo) % 3 === 0 ? 0.85 : (i + stageNo) % 3 === 1 ? 0.5 : 0.45;
     const angle = ((i + 0.5) / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.32;
     const radius = Math.max(5.2, half - 1.5 - Math.random() * 1.4);
     let placed: { x: number; z: number; a: number } | null = null;
     for (const off of [0, 0.9, -0.9, 1.8, -1.8, 2.7, -2.7]) {
       const a = angle + off;
       const px = Math.cos(a) * radius, pz = Math.sin(a) * radius;
-      if (!decorBlocked(px, pz)) { placed = { x: px, z: pz, a }; break; }
+      if (!decorBlocked(px, pz, decorR)) { placed = { x: px, z: pz, a }; break; }
     }
     if (!placed) continue; // どこにも置けないときは、その飾りは置かない
     const x = placed.x, z = placed.z, ang = placed.a;
@@ -5186,7 +6030,7 @@ function decorateVillageVariation(stageNo: number, half: number): void {
       const roof = new THREE.Mesh(new THREE.ConeGeometry(0.95, 0.35, 4), makeMat(colors.accent));
       roof.rotation.y = Math.PI / 4; roof.position.y = 0.95; group.add(roof);
       addGroup(group, x, z, ang + Math.PI / 2);
-      obstacles.push({ x, z, r: 0.85 }); // 屋台は通り抜けられないようにする
+      const ob85 = { x, z, r: 0.85 }; obstacles.push(ob85); villageVariationDecors.push({ group, obstacle: ob85 }); // 屋台は通り抜けられないようにする
     } else if ((i + stageNo) % 3 === 1) {
       // 村の目印になる木箱/植木。小さくして歩行ルートから外す。
       const box = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.58, 0.58), makeMat(colors.main));
@@ -5194,7 +6038,7 @@ function decorateVillageVariation(stageNo: number, half: number): void {
       const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.45, 8, 6), makeMat(colors.accent, colors.accent));
       leaf.position.y = 0.88; group.add(leaf);
       addGroup(group, x, z, ang);
-      obstacles.push({ x, z, r: 0.5 }); // 木箱/植木は通り抜けられないようにする
+      const ob50 = { x, z, r: 0.5 }; obstacles.push(ob50); villageVariationDecors.push({ group, obstacle: ob50 }); // 木箱/植木は通り抜けられないようにする
     } else {
       // 小さな食材バスケット。村に「何かを探しに来た」感じを足す。
       const basket = new THREE.Mesh(new THREE.TorusGeometry(0.35, 0.1, 8, 16), makeMat(colors.main));
@@ -5204,7 +6048,7 @@ function decorateVillageVariation(stageNo: number, half: number): void {
         food.position.set(px, 0.4, 0); group.add(food);
       });
       addGroup(group, x, z, ang);
-      obstacles.push({ x, z, r: 0.45 }); // かごは通り抜けられないようにする
+      const ob45 = { x, z, r: 0.45 }; obstacles.push(ob45); villageVariationDecors.push({ group, obstacle: ob45 }); // かごは通り抜けられないようにする
     }
   }
 }
@@ -5751,7 +6595,10 @@ function updateHealSpotTrigger(): void {
   const resetDist = typeof window.HEAL_SPOT_RESET_DIST === 'number' ? window.HEAL_SPOT_RESET_DIST : 2.5;
 
   for (const spot of healSpots) {
-    if (spot.promptOpen || !spot.mesh) continue;
+    // 2026/12/09 追加: このループはダイアログ表示中は先に return しているため、
+    // promptOpen が残っていれば古い待ち状態(戦闘割り込み等)として戻す
+    if (spot.promptOpen) spot.promptOpen = false;
+    if (!spot.mesh) continue;
     const dist = Math.hypot(
       player.position.x - spot.mesh.position.x,
       player.position.z - spot.mesh.position.z
@@ -5815,7 +6662,9 @@ function updateMysteryElderTrigger(): void {
   if (!player) return;
 
   for (const elder of mysteryElders) {
-    if (elder.completed || elder.promptOpen || !elder.mesh) continue;
+    // 2026/12/09 追加: ダイアログ表示中は先に return しているため、残った promptOpen は古い待ち状態として戻す
+    if (elder.promptOpen) elder.promptOpen = false;
+    if (elder.completed || !elder.mesh) continue;
     const dist = Math.hypot(player.position.x - elder.mesh.position.x, player.position.z - elder.mesh.position.z);
     if (dist < 1.9 && !elder.promptAnswered) {
       // 2026/12/03 修正(バグ修正の弾・M3): 開けたときだけ promptOpen を立てる。
@@ -8087,6 +8936,41 @@ function buildEnemyAlertMarker(isBoss: boolean = false, glyph: string = '!', col
   return marker;
 }
 
+/**
+ * 2026/12/09 追加: フィールドのボス級モデルを目標身長へ正規化する。
+ * モデル実寸(Box3)から倍率を決め、横幅は maxSpan で止める。
+ * userData.baseScale にも同じ倍率を入れるのが要点: 毎フレームの
+ * updateCharacterPresentation(models-common.ts)は baseScale を基準に
+ * スケールを戻すため、入れないと付けた倍率が次のフレームで消える
+ * (従来は巨大ボスのおにぎりロードだけが入れていて、通常ボスの
+ * 正規化は実効していなかった)。
+ * 戻り値: scale(付けた倍率)・height(正規化後の実効身長)・topY(素モデルの頭のy)。
+ */
+function normalizeFieldBossMesh(mesh: any, targetHeight: number, maxSpan: number): { scale: number; height: number; topY: number } {
+  const bounds = new THREE.Box3().setFromObject(mesh);
+  const rawHeight = bounds.max.y - bounds.min.y;
+  const rawSpan = Math.max(bounds.max.x - bounds.min.x, bounds.max.z - bounds.min.z);
+  const scale = Number.isFinite(rawHeight) && rawHeight > 0.1
+    ? Math.min(targetHeight / rawHeight, rawSpan > 0.1 ? maxSpan / rawSpan : 999)
+    : 2.0;
+  mesh.scale.setScalar(scale);
+  mesh.userData.baseScale = scale;
+  return { scale, height: rawHeight * scale, topY: bounds.max.y };
+}
+
+/**
+ * 2026/12/09 追加: 「！」マーカーをボスの頭の上に置き直す。
+ * マーカーは拡大したメッシュの子なので、ローカル座標のままでは
+ * 頭から離れすぎたり大きくなりすぎたりする。頭(topY)の少し上
+ * (ワールドで0.55)に置き、見た目の大きさは worldSize にそろえる。
+ */
+function placeFieldBossMarker(marker: any, topY: number, scale: number, worldSize: number): void {
+  if (!marker || !(scale > 0)) return;
+  marker.position.y = topY + 0.55 / scale;
+  const local = worldSize / scale;
+  marker.scale.set(local, local, 1);
+}
+
 function applyColorVariantToMesh(mesh: any, colorHex: number = 0xffcf4d, emissiveHex: number = 0xff8a3d, intensity: number = 0.28): void {
   const tint = new THREE.Color(colorHex);
   const emissive = new THREE.Color(emissiveHex);
@@ -8228,11 +9112,22 @@ function spawnEnemy(x: number, z: number, allowedIndices: number[] = [0, 1, 2, 3
     : { outlineColor: 0x2d2030 });
   // 2026/12/03 追加(dg): フィールドでも戦闘と同じ手足の方針を適用する。
   applyFieldLimbPolicy(mesh, type.name);
-  mesh.scale.set(1.3, 1.3, 1.3);
+  const standGuard = !!opts.standGuard;
+  // 2026/12/09 変更: 守りボス(衛兵隊長など)はボス級の大きさへ正規化する。
+  // 通常の敵は今まで通り 1.3 のまま(大きさは変えない)。
+  let guardLabelHeight: number | undefined;
+  let guardMarkerPlace: { topY: number; scale: number } | null = null;
+  if (standGuard) {
+    const guardTargetHeight = typeof window.FIELD_GUARD_TARGET_HEIGHT === 'number' ? window.FIELD_GUARD_TARGET_HEIGHT : 3.1;
+    const guardMaxSpan = typeof window.FIELD_GUARD_MAX_SPAN === 'number' ? window.FIELD_GUARD_MAX_SPAN : 3.5;
+    const normalized = normalizeFieldBossMesh(mesh, guardTargetHeight, guardMaxSpan);
+    guardLabelHeight = normalized.height + 0.5;
+    guardMarkerPlace = { topY: normalized.topY, scale: normalized.scale };
+  } else {
+    mesh.scale.set(1.3, 1.3, 1.3);
+  }
   mesh.position.set(x, 0, z);
   if (window.scene) window.scene.add(mesh);
-
-  const standGuard = !!opts.standGuard;
 
   const marker = buildEnemyAlertMarker(standGuard);
   mesh.add(marker);
@@ -8240,6 +9135,7 @@ function spawnEnemy(x: number, z: number, allowedIndices: number[] = [0, 1, 2, 3
   if (standGuard) {
     marker.visible = true;
     marker.material.color.setHex(0xff2020);
+    if (guardMarkerPlace) placeFieldBossMarker(marker, guardMarkerPlace.topY, guardMarkerPlace.scale, 2.0);
   }
 
   // 2026/12/03 変更(値引きシール見直し): 半額シールも追加。半額は2%で3割引きは8%(変わらず)。
@@ -8291,6 +9187,8 @@ function spawnEnemy(x: number, z: number, allowedIndices: number[] = [0, 1, 2, 3
     chargeStartedAt: 0,
     chaseSpeedMult,
     displayLevel: rollDisplayLevelForStage(currentStageNo, standGuard),
+    // 2026/12/09 追加: Lv表示を頭の上に出すための高さ(守りボスだけ。main.ts が読む)
+    labelHeight: guardLabelHeight,
   };
   enemies.push(spawnedEnemy);
   return spawnedEnemy;
@@ -8384,21 +9282,21 @@ function spawnBoss(x: number, z: number, enemyTypeIdx: number = 1, boost?: { hpM
   // 2026/12/03 追加(dg): フィールドでも戦闘と同じ手足の方針を適用する。
   applyFieldLimbPolicy(mesh, baseType.name);
   // モデルごとの元サイズをそろえ、探索中でも通常の敵よりひと目で大きく見せる。
-  const fieldBossBounds = new THREE.Box3().setFromObject(mesh);
-  const fieldBossHeight = fieldBossBounds.max.y - fieldBossBounds.min.y;
-  const fieldBossSpan = Math.max(
-    fieldBossBounds.max.x - fieldBossBounds.min.x,
-    fieldBossBounds.max.z - fieldBossBounds.min.z
-  );
+  // 2026/12/09 変更(ユーザー要望): 目標身長 2.4 → 3.6(FIELD_BOSS_TARGET_HEIGHT)、
+  // 横幅上限 2.6 → 3.9(FIELD_BOSS_MAX_SPAN)。あわせて、従来は巨大ボスだけに
+  // 入れていた userData.baseScale を全ボスに入れるようにした。入れないと
+  // 毎フレームの updateCharacterPresentation が enhance 時点の倍率(1)へ
+  // 戻してしまい、正規化が実効していなかった(normalizeFieldBossMesh 参照)。
   const fieldBossTargetHeight = typeof window.FIELD_BOSS_TARGET_HEIGHT === 'number'
     ? window.FIELD_BOSS_TARGET_HEIGHT
-    : 2.4;
-  const fieldBossMaxSpan = 2.6;
+    : 3.6;
+  const fieldBossMaxSpan = typeof window.FIELD_BOSS_MAX_SPAN === 'number'
+    ? window.FIELD_BOSS_MAX_SPAN
+    : 3.9;
   // 2026/12/03 追加: ステージ11のおにぎりロードだけは、戦闘側の巨大化(battle-scene.ts の
   // ONIGIRI_LORD_GIANT_HEIGHT / ONIGIRI_LORD_GIANT_SPAN)とそろえて、フィールドでも
-  // 巨大なまま立たせる。通常の決まり(目標2.4・幅の上限2.6)だと、金の槌の横幅に
-  // 引っかかって小さく潰れてしまい、戦闘で巨大化した姿との落差が大きかったため。
-  // 判定は戦闘側と同じ「名前がおにぎりロード」。他のボスは今まで通り。
+  // 巨大なまま立たせる。通常の決まりだと、金の槌の横幅に引っかかって小さく潰れてしまい、
+  // 戦闘で巨大化した姿との落差が大きかったため。判定は戦闘側と同じ「名前がおにぎりロード」。
   const isFieldGiantBoss = !!baseType && baseType.name === 'おにぎりロード';
   const fieldGiantTargetHeight = typeof window.ONIGIRI_LORD_GIANT_HEIGHT === 'number'
     ? window.ONIGIRI_LORD_GIANT_HEIGHT
@@ -8408,23 +9306,14 @@ function spawnBoss(x: number, z: number, enemyTypeIdx: number = 1, boost?: { hpM
     : 7.6;
   const effectiveFieldTargetHeight = isFieldGiantBoss ? fieldGiantTargetHeight : fieldBossTargetHeight;
   const effectiveFieldMaxSpan = isFieldGiantBoss ? fieldGiantMaxSpan : fieldBossMaxSpan;
-  const fieldBossScale = Number.isFinite(fieldBossHeight) && fieldBossHeight > 0.1
-    ? Math.min(effectiveFieldTargetHeight / fieldBossHeight, fieldBossSpan > 0.1 ? effectiveFieldMaxSpan / fieldBossSpan : 999)
-    : 2.0;
-  mesh.scale.setScalar(fieldBossScale);
-  // 2026/12/03 追加: フィールドでは毎フレームの updateCharacterPresentation(models-common.ts)が
-  // userData.baseScale を基準倍率としてスケールを戻す。巨大ボスだけは基準倍率も合わせておかないと、
-  // 付けたスケールが次のフレームで消えてしまう(主人公が main.ts で userData.baseScale を
-  // 明示しているのと同じ仕組み)。他のボスには付けない(今の見た目を変えないため)。
-  if (isFieldGiantBoss) {
-    mesh.userData.baseScale = fieldBossScale;
-  }
+  const fieldBossNormalized = normalizeFieldBossMesh(mesh, effectiveFieldTargetHeight, effectiveFieldMaxSpan);
   mesh.position.set(x, 0, z);
   if (window.scene) window.scene.add(mesh);
 
   const marker = buildEnemyAlertMarker(true);
   marker.visible = true;
   mesh.add(marker);
+  placeFieldBossMarker(marker, fieldBossNormalized.topY, fieldBossNormalized.scale, 2.3);
 
   enemies.push({
     mesh, type: bossType,
@@ -8437,6 +9326,8 @@ function spawnBoss(x: number, z: number, enemyTypeIdx: number = 1, boost?: { hpM
     wanderTarget: new THREE.Vector3(x, 0, z),
     wanderTimer: 0,
     displayLevel: rollDisplayLevelForStage(currentStageNo, true),
+    // 2026/12/09 追加: Lv表示を頭の上に出すための高さ(main.ts が読む)
+    labelHeight: fieldBossNormalized.height + 0.5,
   });
 }
 
@@ -8553,6 +9444,13 @@ function clearStageObjects(): void {
     switchGates.forEach(g => { if (g.handle) { if (scene) scene.remove(g.handle); disposeStageGeometry(g.handle); } });
     switchGates = [];
   }
+  // 2026/12/09 追加(迷宮再設計 Phase 2): 共通システムの状態を片付ける
+  // (メッシュ自体は stageDecorations / mazeWallMeshes の片付けで消える)
+  if (typeof nutritionDoors !== 'undefined') nutritionDoors = [];
+  if (typeof crackedSecrets !== 'undefined') crackedSecrets = [];
+  if (typeof hiddenPitfalls !== 'undefined') hiddenPitfalls = [];
+  if (typeof returnLadders !== 'undefined') returnLadders = [];
+  if (typeof jellyRects !== 'undefined') { jellyRects = []; jellySlideDir = null; jellyPitfallTiles = []; }
 
   // 2026/09/18追加: ステージ6の干潮/満潮バッジ(#stage6-tide-badge)がstopStage6TideCycle()
   // を呼ぶ場所が無く、一度表示されると島マップ等に戻っても最後の表示("満潮"等)が

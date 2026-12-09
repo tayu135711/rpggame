@@ -383,6 +383,10 @@ function updateStage1FieldObjects(): void {
     }
   }
   if (stage1Floor !== 1) return;
+  // 2026/12/09 修正: ステージ1は村マップから始まり、村でも stage1Floor===1 のため、
+  // 村で迷宮座標の近くを通ると橋・ろうそくのヒント会話が村で開いてしまっていた。
+  // ヒントは迷宮1階の中でのみ出す(他のフィールド更新と同じ isCurrentVillage 判定)。
+  if (typeof isCurrentVillage !== 'undefined' && isCurrentVillage) return;
   if (typeof window.dialogueOpen !== 'undefined' && window.dialogueOpen) return;
   if (window.battleState) return;
   const player = window.player;

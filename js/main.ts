@@ -491,6 +491,9 @@ const STAGE_CAMERA_OFFSETS: Record<number, { x: number; y: number; z: number }> 
   12: { x: -2.2, y: 10.0, z: 7.7 }, // 森：木々の間を見渡す
   13: { x:  2.0, y:  8.8, z: 6.3 }, // 記憶：斜めから追う視点
 };
+const _camOffset = new THREE.Vector3();
+const _camTarget = new THREE.Vector3();
+const _camLook = new THREE.Vector3();
 function updateCamera() {
   // 2026/12/05 追加: 縦画面のFOV補正はここでも毎フレーム確かめる。
   // graphics-settings.ts は後読みのため、起動直後は補正関数が無く、リサイズも
@@ -508,18 +511,39 @@ function updateCamera() {
   // 2026/10/23 追加: 祭壇(ステージ10のハブ)では少し引いて、半円に並んだ鳥居と額がまとめて見えるようにする
   const altarPullBack = (typeof currentMapMode !== 'undefined' && currentMapMode === 'altar') ? 1.8 : 1;
   const stageOffset = typeof currentStageNo === 'number' ? STAGE_CAMERA_OFFSETS[currentStageNo] : null;
-  const camOffset = new THREE.Vector3(stageOffset?.x ?? 0, stageOffset?.y ?? 9, stageOffset?.z ?? 7)
+  // 2026/12/09 修正: 毎フレームの Vector3 生成をやめ、使い回しの作業用ベクトルで計算する
+  _camOffset.set(stageOffset?.x ?? 0, stageOffset?.y ?? 9, stageOffset?.z ?? 7)
     .multiplyScalar(camDistanceScale * altarPullBack);
-  const targetPos = player.position.clone().add(camOffset);
+  _camTarget.copy(player.position).add(_camOffset);
   // 食中毒発動時の「画面が揺れる」演出 (2026/08/01 追加)
   if (typeof getFoodPoisonShakeOffset === 'function') {
     const shake = getFoodPoisonShakeOffset();
-    targetPos.x += shake.x;
-    targetPos.y += shake.y;
+    _camTarget.x += shake.x;
+    _camTarget.y += shake.y;
+  }
+  // 2026/12/09 追加(実機報告): 迷宮の南端などではカメラがマップの外まで出て、
+  // 壁の裏側が画面を占め、主人公が隠れ、マップ外の空白が大きく映っていた。
+  // グリッド迷宮(ミニマップ表示中)ではカメラ位置を迷宮の内側に収める。
+  // 迷宮の内側での追従は従来どおり。村・島・手作りマップ(ステージ4等)には効かせない。
+  if (typeof currentMapMode !== 'undefined' && currentMapMode === 'stage'
+    && !(typeof isCurrentVillage !== 'undefined' && isCurrentVillage)
+    && typeof minimapWrapEl !== 'undefined' && minimapWrapEl && minimapWrapEl.style.display !== 'none'
+    && typeof currentMazeGrid !== 'undefined' && currentMazeGrid) {
+    const cols = typeof window.MAZE_COLS === 'number' ? window.MAZE_COLS : 0;
+    const rows = typeof window.MAZE_ROWS === 'number' ? window.MAZE_ROWS : 0;
+    const cellConst = typeof window.CELL === 'number' ? window.CELL : 4;
+    if (cols > 0 && rows > 0 && currentMazeGrid.length === rows && currentMazeGrid[0] && currentMazeGrid[0].length === cols) {
+      const halfX = cols * cellConst / 2 - 0.8;
+      const halfZ = rows * cellConst / 2 - 0.8;
+      _camTarget.x = Math.max(-halfX, Math.min(halfX, _camTarget.x));
+      _camTarget.z = Math.max(-halfZ, Math.min(halfZ, _camTarget.z));
+    }
   }
   // フィールド移動中の追従遅れによる画面の揺れをなくし、常に一定の視点で追従する。
-  camera.position.copy(targetPos);
-  camera.lookAt(player.position.clone().add(new THREE.Vector3(0, 0.6, 0)));
+  camera.position.copy(_camTarget);
+  _camLook.copy(player.position);
+  _camLook.y += 0.6;
+  camera.lookAt(_camLook);
 }
 
 /* ---------------------------------------------------------
@@ -847,6 +871,12 @@ function animate() {
           velX = adjusted.x; velZ = adjusted.z;
         }
       }
+      // 2026/12/09 追加(迷宮再設計 Phase 2): ゼリーの床の上では滑り方向の
+      // 速度に置き換わり、入力では止まれない (終了判定は updateJellyFloors 側)。
+      if (typeof (window as any).getJellySlideVelocity === 'function') {
+        const jellyVel = (window as any).getJellySlideVelocity(player.position.x, player.position.z, velX, velZ);
+        velX = jellyVel.x; velZ = jellyVel.z;
+      }
       const moveX = velX * dt;
       const moveZ = velZ * dt;
       // 2026/08/12 修正: 島マップと同じ問題で、X/Zをまとめて1回だけ判定していたため、
@@ -927,6 +957,14 @@ function animate() {
     // 2026/12/03 追加(dm): 隠し部屋（ひび割れた壁のヒント・Z破壊・クイズ）
     if (typeof updateHiddenRooms === 'function') updateHiddenRooms(dt);
     if (typeof updateSwitchButtons === 'function') updateSwitchButtons();
+    // 2026/12/09 追加(迷宮再設計 Phase 2): 栄養の扉・ひび割れの隠し・
+    // 落とし穴の隠し・ゼリーの床の毎フレーム判定
+    if (typeof (window as any).updateNutritionDoors === 'function') (window as any).updateNutritionDoors();
+    if (typeof (window as any).updateCrackedSecrets === 'function') (window as any).updateCrackedSecrets(dt);
+    if (typeof (window as any).updateHiddenPitfalls === 'function') (window as any).updateHiddenPitfalls(dt);
+    if (typeof (window as any).updateJellyFloors === 'function') (window as any).updateJellyFloors(dt);
+    if (typeof (window as any).updateStage2Watergate === 'function') (window as any).updateStage2Watergate();
+    if (typeof (window as any).updateStage3FakeRoom === 'function') (window as any).updateStage3FakeRoom();
     // ステージ11「消えゆく灯り」ギミック (2026/08/12 追加)
     if (typeof updateStage11Darkness === 'function') updateStage11Darkness(dt);
     if (typeof updateStage11LightOfferings === 'function') updateStage11LightOfferings(dt);
@@ -945,6 +983,9 @@ function animate() {
     updateExploration();
 
     if (typeof (window as any).updateStairsStepUp === 'function') (window as any).updateStairsStepUp(dt);
+    // 2026/12/09 追加(実機報告の再発防止): ダイアログが開いていないのに promptOpen だけ
+    // 残っている場合は古い待ち状態として戻す(戦闘割り込み等で外から閉じられた場合の保険)。
+    if (bossGate && bossGate.promptOpen && !(window as any).confirmDialogOpen) bossGate.promptOpen = false;
     if (currentMapMode === 'stage' && bossGate && bossGate.x !== null && bossGate.z !== null && !bossGate.triggered && !bossGate.promptOpen) {
       const gate = bossGate;
       const gateX = gate.x;
@@ -1340,7 +1381,8 @@ function animate() {
    カメラの移動や、時間帯・天気による光の強さ・色の変化では変わらない
    (太陽の位置は全シーンとも初期化時に固定で、時間帯では動かない)。
    フィールド探索中はプレイヤー・敵 (毎フレーム上下に浮遊する)・仕掛けが
-   動くので毎フレーム描き直す。一方、会話・確認ダイアログ・ステージ選択・
+   動くので描き直しが要るが、2フレームに1回の間引きで足りる(下の
+   2026/12/09 の間引き参照)。一方、会話・確認ダイアログ・ステージ選択・
    フィールドメニューの表示中と戦闘中は、上の分岐でフィールド側の更新が
    止まり、影を落とす物が動かない。そこで影マップの再描画を止めて
    使い回し、その場面に入った最初の1回とステージ生成が変わったとき
@@ -1353,7 +1395,68 @@ function animate() {
 --------------------------------------------------------- */
 let fieldShadowFrozen = false;
 let fieldShadowFreezeGeneration: number | null = null;
+/* ---------------------------------------------------------
+   影キャスターの間引きと影マップ更新の間引き (2026/12/09 追加)
+   実機報告「迷宮1階で歩くとカクカクする」の切り分けで、探索中の
+   描画コストの大半が影マップの毎フレーム再描画だった(ステージ1の
+   1階で影パス約480ドローコールに対し本描画は約86。影を落とす
+   メッシュ501個のうち約半数は半径0.2未満の小物や高さ0.12未満の
+   床飾りで、影マップの1テクセル(約7.8cm)に対して影が数テクセル
+   以下にしかならず見た目に出ない)。そこで:
+   ・ステージ生成のたびに、見た目に出ない小さい/平らなキャスターの
+     castShadow を外す(キャラ本体・敵・味方の配下は除く)。
+   ・探索中は影マップを2フレームに1回だけ描き直す(動く影の遅れは
+     最大1フレーム分で、歩行速度でも影のずれは数cm程度)。
+   影の形・濃さ・範囲とゲームの数値・仕様は変えない。
+--------------------------------------------------------- */
+let fieldShadowCulledGeneration: number | null = null;
+let fieldShadowFrameCount = 0;
+const _shadowCullScale = new THREE.Vector3();
+function cullTinyFieldShadowCasters(): void {
+  const keepRoots = new Set<any>();
+  if (typeof player !== 'undefined' && player) keepRoots.add(player);
+  if (typeof enemies !== 'undefined' && Array.isArray(enemies)) {
+    for (const e of enemies) if (e && e.mesh) keepRoots.add(e.mesh);
+  }
+  if (typeof fieldPartyModels !== 'undefined' && Array.isArray(fieldPartyModels)) {
+    for (const m of fieldPartyModels) if (m) keepRoots.add(m);
+  }
+  const isKept = (o: any): boolean => {
+    let cur: any = o;
+    while (cur) {
+      if (keepRoots.has(cur)) return true;
+      cur = cur.parent;
+    }
+    return false;
+  };
+  scene.traverse((o: any) => {
+    const mesh = o;
+    if (!mesh.isMesh || !mesh.castShadow || !mesh.geometry) return;
+    const geo = mesh.geometry;
+    if (!geo.boundingSphere) geo.computeBoundingSphere();
+    if (!geo.boundingBox) geo.computeBoundingBox();
+    if (!geo.boundingSphere || !geo.boundingBox) return;
+    mesh.getWorldScale(_shadowCullScale);
+    const r = geo.boundingSphere.radius * Math.max(_shadowCullScale.x, _shadowCullScale.y, _shadowCullScale.z);
+    const h = (geo.boundingBox.max.y - geo.boundingBox.min.y) * _shadowCullScale.y;
+    // キャラ配下は体の影を残すため、目・頬などのごく小さい部品だけ外す
+    if (isKept(mesh)) {
+      if (r < 0.12) mesh.castShadow = false;
+      return;
+    }
+    if (r < 0.2 || h < 0.12) mesh.castShadow = false;
+  });
+}
 function updateFieldShadowMapState(): void {
+  const generation = (typeof mazeSceneGeneration === 'number') ? mazeSceneGeneration : null;
+  fieldShadowFrameCount++;
+  // ステージ生成はフレームをまたいで段階的に進むことがあるため、
+  // 生成直後だけでなく定期的にも間引きをかけ直す(対象は外した分だけ
+  // 減っていくので、走査はすぐ軽くなる)
+  if (generation !== fieldShadowCulledGeneration || fieldShadowFrameCount % 60 === 0) {
+    cullTinyFieldShadowCasters();
+    fieldShadowCulledGeneration = generation;
+  }
   // 探索分岐に入らない条件 (=フィールドの更新が止まる条件) と同じ式で判定する
   const castersStopped = !!battleState
     || ((typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen)
@@ -1366,14 +1469,16 @@ function updateFieldShadowMapState(): void {
   const fishingGateActive = typeof (window as any).isMazeFishingGateActive === 'function'
     && (window as any).isMazeFishingGateActive();
   if (!castersStopped || parasiteActive || fishingGateActive) {
-    if (fieldShadowFrozen) {
-      renderer.shadowMap.autoUpdate = true;
-      fieldShadowFrozen = false;
-      fieldShadowFreezeGeneration = null;
+    // 探索中は2フレームに1回だけ影を描き直す(凍結からの復帰と
+    // ステージ生成直後はその場で1回描き直す)
+    renderer.shadowMap.autoUpdate = false;
+    if (fieldShadowFrozen || generation !== fieldShadowFreezeGeneration || fieldShadowFrameCount % 2 === 0) {
+      renderer.shadowMap.needsUpdate = true;
     }
+    fieldShadowFrozen = false;
+    fieldShadowFreezeGeneration = generation;
     return;
   }
-  const generation = (typeof mazeSceneGeneration === 'number') ? mazeSceneGeneration : null;
   if (!fieldShadowFrozen) {
     renderer.shadowMap.autoUpdate = false;
     renderer.shadowMap.needsUpdate = true;
@@ -1580,7 +1685,9 @@ function updateEnemyLevelLabels() {
     if (!e.alive || typeof e.displayLevel !== 'number') continue;
 
     // カメラ前方にいるかどうか(背後のラベルが画面端に貼り付くのを防ぐ)
-    const v = enemyLabelProjV ? enemyLabelProjV.set(e.mesh.position.x, e.mesh.position.y + 1.9, e.mesh.position.z) : new THREE.Vector3(e.mesh.position.x, e.mesh.position.y + 1.9, e.mesh.position.z);
+    // 2026/12/09 変更: ボス級は頭の高さ(labelHeight)に合わせてラベルを出す。通常の敵は従来通り1.9。
+    const labelY = (typeof e.labelHeight === 'number' && Number.isFinite(e.labelHeight)) ? e.labelHeight : 1.9;
+    const v = enemyLabelProjV ? enemyLabelProjV.set(e.mesh.position.x, e.mesh.position.y + labelY, e.mesh.position.z) : new THREE.Vector3(e.mesh.position.x, e.mesh.position.y + labelY, e.mesh.position.z);
     v.project(camera);
     if (v.z > 1) continue;
 
@@ -1690,6 +1797,13 @@ function showGateConfirm() {
       // 再発した場合にも「静かに詰む」のではなく、必ずプレイヤーに気づける形で
       // 安全に島へ戻せるよう、ここでも保険としてtry/catchを掛けておく。
       const runGateAction = () => {
+        // 2026/12/09 追加: 遷移の直前に戦闘が始まっていたら遷移せず、ゲートを再挑戦可能に戻す
+        if (battleState) {
+          gate.triggered = false;
+          gate.promptAnswered = false;
+          hideStairsLoading();
+          return;
+        }
         if (typeof action !== 'function') { hideStairsLoading(); return; }
         try {
           action();

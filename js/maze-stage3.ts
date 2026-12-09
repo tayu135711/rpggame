@@ -19,6 +19,63 @@ let stage3DejavuShownF1 = false;
 let stage3DejavuShownF2 = false;
 let stage3DejavuTimerStart = 0;
 
+/* ---------------------------------------------------------
+   偽の部屋 (2026/12/09 追加・迷宮再設計 Phase 2)
+   入ると棚が倒れて入口がふさがり、棚を押すと近道の出口が開く。
+   棚を開けたあとは入口がふさがらない (詰み防止)。
+--------------------------------------------------------- */
+let stage3FakeRoom: {
+  x: number; z: number;
+  entryCx: number; entryCz: number; entryW: number; entryD: number;
+  shortcutHandle: MazeRemovableWallHandle | null;
+  triggered: boolean;
+  shelfOpened: boolean;
+} | null = null;
+
+/** ゼリーの床を置く直線の通路を探す (5セル以上の開いた直線) */
+function findStage3JellyRun(grid: MazeCell[][], cols: number, rows: number): { cells: { r: number; c: number }[] } | null {
+  const runs: { r: number; c: number }[][] = [];
+  for (let r = 0; r < rows; r++) {
+    let run: { r: number; c: number }[] = [{ r, c: 0 }];
+    for (let c = 0; c < cols - 1; c++) {
+      if (!grid[r]![c]!.walls.E) run.push({ r, c: c + 1 });
+      else { if (run.length >= 5) runs.push(run); run = [{ r, c: c + 1 }]; }
+    }
+    if (run.length >= 5) runs.push(run);
+  }
+  for (let c = 0; c < cols; c++) {
+    let run: { r: number; c: number }[] = [{ r: 0, c }];
+    for (let r = 0; r < rows - 1; r++) {
+      if (!grid[r]![c]!.walls.S) run.push({ r: r + 1, c });
+      else { if (run.length >= 5) runs.push(run); run = [{ r: r + 1, c }]; }
+    }
+    if (run.length >= 5) runs.push(run);
+  }
+  if (!runs.length) return null;
+  runs.sort((a, b) => b.length - a.length);
+  return { cells: runs[0]! };
+}
+if (typeof window !== 'undefined') (window as any).findStage3JellyRun = findStage3JellyRun;
+
+/** 偽の部屋の判定 (毎フレーム呼び出す。main.ts から呼ばれる) */
+function updateStage3FakeRoom(): void {
+  if (typeof currentStageNo === 'undefined' || currentStageNo !== 3 || currentMapMode !== 'stage') return;
+  if (typeof stage3Floor === 'undefined' || stage3Floor !== 1) return;
+  const room = stage3FakeRoom;
+  if (!room || room.triggered || room.shelfOpened) return;
+  if (typeof window.dialogueOpen !== 'undefined' && window.dialogueOpen) return;
+  if (window.battleState) return;
+  const player = window.player;
+  if (!player) return;
+  const dist = Math.hypot(player.position.x - room.x, player.position.z - room.z);
+  if (dist > 1.7) return;
+  room.triggered = true;
+  addRemovableWallSegment(room.entryCx, room.entryCz, room.entryW, room.entryD);
+  if (typeof window.SFX !== 'undefined' && typeof window.SFX.chocoRumble === 'function') window.SFX.chocoRumble();
+  if (typeof window.showToast === 'function') window.showToast('棚が倒れて 入口がふさがった！ 棚を押してみよう');
+}
+window.updateStage3FakeRoom = updateStage3FakeRoom;
+
 /** ステージ3の入り口 (島から選ぶと、まず村マップから始まる) */
 function setupStage3(): void {
   captureUsesLeft = typeof window.MAX_CAPTURE_USES === 'number' ? window.MAX_CAPTURE_USES : 3;
@@ -102,23 +159,151 @@ function setupStage3Floor1(): void {
     resetExploration(grid, 'ステージ3 (1かい)');
 
     // 赤・黄・緑の「色」を集めると、メイン進行とは別の隠しパーラーが開く。
+    // 2026/12/09 変更(迷宮再設計 Phase 2): 色は順番パズル (あか→きいろ→みどり)。
+    // 順番の判定は pressSwitchButton 側 (maze-generate.ts) が担う。
     const fruitGateCol = Math.max(1, Math.floor(cols / 2));
     const ledger = beginMazePlacement(grid, cols, rows, stairCell);
     ledger.blockCell(0, fruitGateCol, 'gimmick');
-    const gateWallHandles = buildMazeWallsFromGrid(grid, cols, rows, new Set([`H:0:${fruitGateCol}`]));
+
+    // 偽の部屋: 入口がふさがり、棚を押すと近道が開く行き止まり
+    stage3FakeRoom = null;
+    let fakeShortcutKey: string | null = null;
+    let fakeCell: { r: number; c: number } | null = null;
+    let fakeEntryDir: 'N' | 'E' | 'S' | 'W' | null = null;
+    let fakeShortcutDir: 'N' | 'E' | 'S' | 'W' | null = null;
+    {
+      const spot = ledger.pick('secret', { hidden: true, preferDeadEnd: true, bandMin: 0.25, minSeparation: 2 });
+      if (spot) {
+        const cell = grid[spot.r]![spot.c]!;
+        const dists = bfsDistances(grid, cols, rows, 0, 0);
+        const dirs: Array<{ dir: 'N' | 'E' | 'S' | 'W'; dr: number; dc: number }> = [
+          { dir: 'N', dr: -1, dc: 0 }, { dir: 'E', dr: 0, dc: 1 }, { dir: 'S', dr: 1, dc: 0 }, { dir: 'W', dr: 0, dc: -1 },
+        ];
+        const openDirs = dirs.filter(d => !cell.walls[d.dir]);
+        const closedDirs = dirs.filter(d => cell.walls[d.dir]
+          && spot.r + d.dr >= 0 && spot.r + d.dr < rows && spot.c + d.dc >= 0 && spot.c + d.dc < cols);
+        if (openDirs.length >= 1 && closedDirs.length >= 1) {
+          fakeCell = { r: spot.r, c: spot.c };
+          fakeEntryDir = openDirs[0]!.dir;
+          closedDirs.sort((a, b) => (dists[spot.r + a.dr]![spot.c + a.dc]! - dists[spot.r + b.dr]![spot.c + b.dc]!));
+          fakeShortcutDir = closedDirs[0]!.dir;
+          fakeShortcutKey = fakeShortcutDir === 'E' ? `V:${spot.r}:${spot.c + 1}`
+            : fakeShortcutDir === 'W' ? `V:${spot.r}:${spot.c}`
+            : fakeShortcutDir === 'S' ? `H:${spot.r + 1}:${spot.c}` : `H:${spot.r}:${spot.c}`;
+        }
+      }
+    }
+
+    // ゼリーの床: 直線の通路の真ん中に敷き、滑った先に宝箱、滑りすぎると落とし穴
+    let jellyChestPlaced = false;
+    const jellyRun = findStage3JellyRun(grid, cols, rows);
+    if (jellyRun) {
+      const cells = jellyRun.cells;
+      const jellyCells = cells.slice(1, 4);
+      const chestCell = cells[4]!;
+      const pitCell = cells.length >= 6 ? cells[5]! : null;
+      for (const jc of jellyCells) ledger.claimFixed(jc.r, jc.c, 'gimmick');
+      ledger.claimFixed(chestCell.r, chestCell.c, 'chest');
+      if (pitCell) ledger.claimFixed(pitCell.r, pitCell.c, 'gimmick');
+      const jx0 = Math.min(...jellyCells.map(jc => cellToWorldX(jc.c)));
+      const jx1 = Math.max(...jellyCells.map(jc => cellToWorldX(jc.c)));
+      const jz0 = Math.min(...jellyCells.map(jc => cellToWorldZ(jc.r)));
+      const jz1 = Math.max(...jellyCells.map(jc => cellToWorldZ(jc.r)));
+      addJellyRect((jx0 + jx1) / 2, (jz0 + jz1) / 2, (jx1 - jx0) + cellConst, (jz1 - jz0) + cellConst, 'jelly');
+      spawnChest(cellToWorldX(chestCell.c), cellToWorldZ(chestCell.r), false, `stage3-f1-chest-${chestCell.r}-${chestCell.c}`);
+      jellyChestPlaced = true;
+      if (pitCell) addJellyPitfall(cellToWorldX(pitCell.c), cellToWorldZ(pitCell.r), pitCell.r, pitCell.c);
+    }
+
+    const removableKeys = new Set([`H:0:${fruitGateCol}`]);
+    if (fakeShortcutKey) removableKeys.add(fakeShortcutKey);
+    const gateWallHandles = buildMazeWallsFromGrid(grid, cols, rows, removableKeys);
 
     // 2026/12/03 追加(dm): 隠し部屋（ひび割れた壁の後ろの小さな部屋）
     if (typeof spawnHiddenRoomForGridStage === 'function') spawnHiddenRoomForGridStage(3, 0);
     const fruitGateHandle = gateWallHandles.get(`H:0:${fruitGateCol}`) ?? null;
 
-    // 迷路の外側に、3色をそろえた時だけ入れる小さな隠しパーラーを作る。
+    // 迷路の外側に、3色を順番にそろえた時だけ入れる隠しパーラーを作る。
+    // 2026/12/09 変更(迷宮再設計 Phase 2): パーラーは2セル構成。
+    // 外側は色の順番ゲート、内側はビタミンの栄養の扉の向こうで、
+    // 金の宝箱 (ID維持・★4上限) とフルーツの棚がある。
     const secretX = cellToWorldX(fruitGateCol);
     const secretZ = cellToWorldZ(-1);
-    addWallSegment(secretX, secretZ - cellConst / 2, cellConst, wallThick);
+    const innerZ = cellToWorldZ(-2);
     addWallSegment(secretX - cellConst / 2, secretZ, wallThick, cellConst);
     addWallSegment(secretX + cellConst / 2, secretZ, wallThick, cellConst);
-    spawnChest(secretX, secretZ, true, 'stage3-f1-fruit-parlor');
+    addWallSegment(secretX, innerZ - cellConst / 2, cellConst, wallThick);
+    addWallSegment(secretX - cellConst / 2, innerZ, wallThick, cellConst);
+    addWallSegment(secretX + cellConst / 2, innerZ, wallThick, cellConst);
+    if (typeof mazeFloorMat !== 'undefined' && mazeFloorMat && window.scene) {
+      const patch = new THREE.Mesh(new THREE.PlaneGeometry(cellConst, cellConst), mazeFloorMat);
+      patch.rotation.x = -Math.PI / 2;
+      patch.position.set(secretX, 0.02, innerZ);
+      patch.receiveShadow = true;
+      window.scene.add(patch);
+      stageDecorations.push(patch);
+    }
+    spawnChest(secretX, innerZ, true, 'stage3-f1-fruit-parlor');
     registerSwitchGate(fruitGateHandle, 'stage3-f1-fruit-colors', 3);
+    spawnNutritionDoor(secretX, secretZ - cellConst / 2, cellConst, wallThick, 'vitamin', 'stage3-f1-nutrition-door', {
+      onOpen: () => {
+        const flags = (window as any).storyFlags || {};
+        if (!flags.stage3F1FruitShelf) {
+          flags.stage3F1FruitShelf = true;
+          if (typeof window.grantDecorationItem === 'function') window.grantDecorationItem('fruitshelf', 1);
+          if (typeof window.showDialogueOnce === 'function') {
+            window.showDialogueOnce('stage3-f1-fruit-memo', [
+              { name: '', text: 'フルーツの棚を見つけた！ 島に飾れる家具だ。' },
+              { name: '', text: '栄養メモ: ビタミンは体の調子を整える。果物にたくさん入っているよ。' },
+              {
+                choiceTitle: 'フルーツの棚のメモ',
+                choice: [
+                  { label: '果物を並べよう', tone: 'serious', lines: [{ name: '', text: 'きれいに並べるのが楽しみだ。' }] },
+                  { label: '島に飾ろう', tone: 'normal', lines: [{ name: '', text: '島がにぎやかになりそうだ。' }] },
+                  { label: '棚ごと食べちゃおう', tone: 'funny', lines: [{ name: '', text: '……棚は食べられない。たぶん。' }] },
+                ],
+              },
+            ]);
+          }
+        }
+      },
+    });
+    const shelfProp = buildFruitShelfProp();
+    shelfProp.position.set(secretX + 1.1, 0, innerZ);
+    if (window.scene) window.scene.add(shelfProp);
+    stageDecorations.push(shelfProp);
+
+    // 偽の部屋の仕掛け (棚が倒れて入口がふさがり、棚を押すと近道が開く)
+    if (fakeCell && fakeEntryDir && fakeShortcutDir && fakeShortcutKey) {
+      const fx = cellToWorldX(fakeCell.c);
+      const fz = cellToWorldZ(fakeCell.r);
+      const entrySeg = fakeEntryDir === 'E' ? { cx: fx + cellConst / 2, cz: fz, w: wallThick, d: cellConst }
+        : fakeEntryDir === 'W' ? { cx: fx - cellConst / 2, cz: fz, w: wallThick, d: cellConst }
+        : fakeEntryDir === 'S' ? { cx: fx, cz: fz + cellConst / 2, w: cellConst, d: wallThick }
+        : { cx: fx, cz: fz - cellConst / 2, w: cellConst, d: wallThick };
+      const shortcutHandle = gateWallHandles.get(fakeShortcutKey) ?? null;
+      const flags = (window as any).storyFlags || {};
+      const shelfAlreadyOpened = !!flags['stage3-f1-fake-shelf'];
+      stage3FakeRoom = {
+        x: fx, z: fz,
+        entryCx: entrySeg.cx, entryCz: entrySeg.cz, entryW: entrySeg.w, entryD: entrySeg.d,
+        shortcutHandle,
+        triggered: false,
+        shelfOpened: shelfAlreadyOpened,
+      };
+      if (shelfAlreadyOpened && shortcutHandle) removeRemovableWallSegment(shortcutHandle);
+      spawnCrackedSecret(fx, fz, {
+        id: 'stage3-f1-fake-shelf',
+        kind: 'shelf',
+        soundText: '……棚の向こうで カサカサと音がする',
+        nearText: '棚を押す',
+        onOpen: () => {
+          if (stage3FakeRoom) stage3FakeRoom.shelfOpened = true;
+          if (shortcutHandle) removeRemovableWallSegment(shortcutHandle);
+          if (typeof window.showToast === 'function') window.showToast('棚の向こうに 通路があった！');
+        },
+      });
+    }
 
 
     const startX = cellToWorldX(0), startZ = cellToWorldZ(0);
@@ -163,8 +348,9 @@ function setupStage3Floor1(): void {
       nextAction: () => setupStage3Floor2(),
     });
 
+    // 宝箱は合計2つ (ゼリーの先の宝箱を含む)
     let chestSpawned = 0, chestGuard = 0;
-    while (chestSpawned < 2 && chestGuard < 500) {
+    while (chestSpawned < (jellyChestPlaced ? 1 : 2) && chestGuard < 500) {
       chestGuard++;
       const spot = ledger.pick('chest', { bandMin: 0.25, minOffPath: 1, minSeparation: 2, minDistFromStart: 3 });
       if (!spot) break;
@@ -175,17 +361,23 @@ function setupStage3Floor1(): void {
       chestSpawned++;
     }
 
+    // 隠し(浅): メロンの木をゆらすと銀の宝箱が落ちる
     {
-      let secretGuard = 0;
-      while (secretGuard < 500) {
-        secretGuard++;
-        const spot = ledger.pick('secret', { hidden: true, preferDeadEnd: true, bandMin: 0.2, minSeparation: 2 });
-        if (!spot) break;
+      const spot = ledger.pick('secret', { hidden: true, preferDeadEnd: true, bandMin: 0.2, minSeparation: 2 });
+      if (spot) {
         const r = spot.r, c = spot.c;
         chestUsed.add(`${r},${c}`);
         usedCells.add(`${r},${c}`);
-        placeHiddenStageSecret(cellToWorldX(c), cellToWorldZ(r), { kind: 'chest', id: `stage3-f1-secret-${r}-${c}` });
-        break;
+        spawnCrackedSecret(cellToWorldX(c), cellToWorldZ(r), {
+          id: 'stage3-f1-melon-tree',
+          kind: 'tree',
+          soundText: '……木の上で ゴソゴソと音がする',
+          nearText: 'メロンの木をゆらす',
+          onOpen: () => {
+            spawnChest(cellToWorldX(c), cellToWorldZ(r), false, 'stage3-f1-secret-melon');
+            if (typeof window.showToast === 'function') window.showToast('宝箱が落ちてきた！');
+          },
+        });
       }
     }
 
@@ -267,6 +459,13 @@ function setupStage3Floor1(): void {
       window.scopedStoryTimeout(() => window.showDialogueOnce('seenStage3FloorOneMood', window.STORY.stage3FloorOneMood), 400);
     }
   }
+  // 色の順番パズルの手がかり (歌)
+  if (typeof window.showDialogueOnce === 'function') {
+    window.showDialogueOnce('stage3-f1-color-song', [
+      { name: '', text: '♪ あか・きいろ・みどり、じゅんばんに おしてね ♪' },
+      { name: '', text: '……どこからか 歌が聞こえた気がする。色のボタンは順番が大事みたいだ。' },
+    ]);
+  }
 }
 window.setupStage3Floor1 = setupStage3Floor1;
 
@@ -296,11 +495,34 @@ function setupStage3Floor2(): void {
     const bossCell = findFarthestCell(grid, cols, rows);
     const deepCell = findSecondFarthestCell(grid, cols, rows, bossCell.r, bossCell.c);
     braidMaze(grid, cols, rows);
+    // 2026/12/09 追加(迷宮再設計 Phase 2・2階改変): 扉のずれ (2回目以降の入場で
+    // 通路の開閉が1組入れ替わる) と、ゴール側スイッチで開く一方通行ショートカット。
+    const doorShifted = applyMazeDoorShift(grid, cols, rows, bossCell, 3);
+    const shortcutEdge = findMazeShortcutEdge(grid, cols, rows, bossCell);
+    if (shortcutEdge) setMazeEdge(grid, shortcutEdge.r, shortcutEdge.c, shortcutEdge.dir, true);
+    const ledgerGrid = cloneMazeGrid(grid);
+    if (shortcutEdge) setMazeEdge(ledgerGrid, shortcutEdge.r, shortcutEdge.c, shortcutEdge.dir, false);
     resetExploration(grid, 'ステージ3 (2かい)');
-    const ledger = beginMazePlacement(grid, cols, rows, bossCell);
+    const ledger = beginMazePlacement(ledgerGrid, cols, rows, bossCell);
     ledger.claimFixed(deepCell.r, deepCell.c, 'chest-fixed');
 
     buildMazeWallsFromGrid(grid, cols, rows);
+
+    if (shortcutEdge) {
+      setupMazeShortcutGate(grid, cols, rows, shortcutEdge, ledger, 'stage3-f2-shortcut', 'stage3-f2-shortcut-switch');
+    }
+
+    // 改変3: ボス前の静かな間 (回復スポット)
+    {
+      const spot = ledger.pick('heal', { bandMin: 0.8, bandMax: 0.95, minSeparation: 1 });
+      if (spot) spawnHealSpot(cellToWorldX(spot.c), cellToWorldZ(spot.r));
+    }
+
+    if (doorShifted && typeof window.showDialogueOnce === 'function') {
+      window.showDialogueOnce('stage3-f2-door-shifted', [
+        { name: '', text: '……あれ？ 通路が 前と少しちがう気がする。' },
+      ]);
+    }
 
 
     const startX = cellToWorldX(0), startZ = cellToWorldZ(0);
@@ -409,6 +631,9 @@ window.setupStage3Floor2 = setupStage3Floor2;
  * 入場からしばらく経ってからトーストを出す。操作・進行への影響は一切無い。 */
 function updateStage3Dejavu(): void {
   if (typeof currentStageNo === 'undefined' || currentStageNo !== 3 || currentMapMode !== 'stage') return;
+  // 2026/12/09 修正: 村でも stage3Floor===1 でタイマー初期値0のため、村に入った瞬間に
+  // 迷宮の曲がり角のデジャヴ表示が出てしまっていた。迷宮の中でのみ出す。
+  if (typeof isCurrentVillage !== 'undefined' && isCurrentVillage) return;
   if (typeof window.dialogueOpen !== 'undefined' && window.dialogueOpen) return;
   if (window.battleState) return;
 

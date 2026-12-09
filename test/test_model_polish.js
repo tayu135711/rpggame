@@ -96,8 +96,9 @@ console.log('--- 2) 大福おばけの作り込み ---');
   check('大福おばけにほっぺがある(2つ)', countPolishParts(daifuku, 'daifuku-cheek') === 2);
   check('大福おばけにもちのしわがある', countPolishParts(daifuku, 'daifuku-fold') === 1);
   check('大福おばけにきなこ粉が10個ある', countPolishParts(daifuku, 'daifuku-kinako') === 10);
-  check('大福おばけの内蔵の腕が userData に登録されている',
-    !!daifuku.userData.armL && !!daifuku.userData.armR);
+  // 2026/12/09 変更: 丸い球状のキャラは手足なし(ユーザー指示)。内蔵の腕は外した。
+  check('大福おばけに内蔵の腕が無い(丸い球状は手足なし)',
+    !daifuku.userData.armL && !daifuku.userData.armR);
   const evo = ctx.buildDaifukuGhostEvolved();
   check('黒蜜大福おばけは作り込みを引き継ぐ(桜の葉・ほっぺ・しわ)',
     countPolishParts(evo, 'daifuku-leaf') === 1
@@ -177,9 +178,12 @@ console.log('--- 4) 手足の分別ルール ---');
   check('みたらし団子は手足なし', limbPolicyFor('みたらし団子三兄弟') === 'none');
   check('分身は手足なし', limbPolicyFor('水しぶきの分身') === 'none');
   check('するめんは手足なし(触手が脚がわり)', limbPolicyFor('するめん') === 'none');
-  check('大福おばけは腕だけ(おばけ)', limbPolicyFor('大福おばけ') === 'arms');
-  check('いちごスライムは腕だけ(スライム)', limbPolicyFor('いちごスライム') === 'arms');
-  check('ぶどう妖精トリオは腕だけ(妖精は羽で浮いている)', limbPolicyFor('ぶどう妖精トリオ') === 'arms');
+  // 2026/12/09 変更: 丸い球状のキャラは手足なし(ユーザー指示)
+  check('大福おばけは手足なし(丸い球状)', limbPolicyFor('大福おばけ') === 'none');
+  check('いちごスライムは手足なし(スライムの玉)', limbPolicyFor('いちごスライム') === 'none');
+  check('ぶどう妖精トリオは手足なし(ぶどうの玉。羽は残る)', limbPolicyFor('ぶどう妖精トリオ') === 'none');
+  check('チョコドロップは手足なし(丸い球状)', limbPolicyFor('チョコドロップ') === 'none');
+  check('もりのぬしは手足なし(丸い球状)', limbPolicyFor('もりのぬし') === 'none');
   check('海の精霊は腕だけ(精霊)', limbPolicyFor('海の精霊') === 'arms');
   check('たい焼き忍者は腕と脚(忍者)', limbPolicyFor('たい焼き忍者') === 'both');
   check('羊羹将軍は腕と脚(将軍)', limbPolicyFor('羊羹将軍') === 'both');
@@ -201,11 +205,11 @@ console.log('--- 5) 内蔵の手足に重ねて付けない ---');
   const daifuku = ctx.buildDaifukuGhost();
   const beforeD = daifuku.children.length;
   ensureModelArmNodes(daifuku, { name: '大福おばけ' });
-  check('大福おばけは内蔵の腕があるので腕を重ねて付けない',
+  // 2026/12/09 変更: 大福おばけは手足なし方針のため、後付けの手足も付かない
+  check('大福おばけには手足が後付けされない(丸い球状は手足なし)',
     daifuku.children.length === beforeD);
-  check('大福おばけの userData.armL/armR は内蔵の腕のまま',
-    daifuku.userData.armL === daifuku.children.find((c) => c === daifuku.userData.armL)
-    && !!daifuku.userData.armL && !!daifuku.userData.armR);
+  check('大福おばけの userData.armL/armR は未設定のまま',
+    !daifuku.userData.armL && !daifuku.userData.armR);
 
   const taiyaki = ctx.buildTaiyakiNinja();
   const beforeT = taiyaki.children.length;

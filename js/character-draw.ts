@@ -1099,6 +1099,7 @@ function cropDrawnAllyCanvas(
   out.height = Math.max(1, Math.round(bh * scale));
   const g = out.getContext('2d');
   if (!g) return null;
+  g.imageSmoothingQuality = 'high'; // 高解像度キャンバスから縮めるので、線が潰れないよう高品質に縮小する
   g.drawImage(canvas, sx, sy, bw, bh, 0, 0, out.width, out.height);
   return out;
 }
@@ -1537,12 +1538,17 @@ function updateAllyDrawUndoButtons(): void {
   if (redo) redo.disabled = allyDrawRedoStack.length === 0;
 }
 
+/** スナップショットの保持上限。内部解像度が高いときはメモリを圧迫しないよう少なめにする */
+function getAllyDrawSnapshotLimit(canvas: HTMLCanvasElement): number {
+  return canvas.width * canvas.height > 600000 ? 8 : 20;
+}
+
 /** 操作の直前の状態を undo スタックへ積む(新しい操作が始まるので redo は破棄する) */
 function saveAllyDrawUndoPoint(canvas: HTMLCanvasElement): void {
   const snapshot = takeAllyDrawSnapshot(canvas);
   if (snapshot) {
     allyDrawUndoStack.push(snapshot);
-    if (allyDrawUndoStack.length > 20) allyDrawUndoStack.shift();
+    while (allyDrawUndoStack.length > getAllyDrawSnapshotLimit(canvas)) allyDrawUndoStack.shift();
   }
   allyDrawRedoStack.length = 0;
   updateAllyDrawUndoButtons();
@@ -1557,7 +1563,7 @@ function restoreAllyDrawSnapshot(canvas: HTMLCanvasElement, snapshot: AllyDrawSn
   allyDrawState.strokeCount = snapshot.strokeCount;
   allyDrawBucketSampleClasses = snapshot.bucketSampleClasses.slice();
   updateAllyDrawUndoButtons();
-  updateAllyDrawHint();
+  refreshAllyDrawHintAfterStroke();
 }
 
 function undoAllyDraw(): void {
@@ -1565,7 +1571,10 @@ function undoAllyDraw(): void {
   const snapshot = allyDrawUndoStack.pop();
   if (!canvas || !snapshot) return;
   const current = takeAllyDrawSnapshot(canvas);
-  if (current) allyDrawRedoStack.push(current);
+  if (current) {
+    allyDrawRedoStack.push(current);
+    while (allyDrawRedoStack.length > getAllyDrawSnapshotLimit(canvas)) allyDrawRedoStack.shift();
+  }
   restoreAllyDrawSnapshot(canvas, snapshot);
 }
 
@@ -1574,7 +1583,10 @@ function redoAllyDraw(): void {
   const snapshot = allyDrawRedoStack.pop();
   if (!canvas || !snapshot) return;
   const current = takeAllyDrawSnapshot(canvas);
-  if (current) allyDrawUndoStack.push(current);
+  if (current) {
+    allyDrawUndoStack.push(current);
+    while (allyDrawUndoStack.length > getAllyDrawSnapshotLimit(canvas)) allyDrawUndoStack.shift();
+  }
   restoreAllyDrawSnapshot(canvas, snapshot);
 }
 
@@ -1641,6 +1653,22 @@ function updateAllyDrawHint(): void {
   hintEl.textContent = (allyDrawState.drawnLength < ALLY_DRAW_MIN_LENGTH)
     ? '色を選んで、キャンバスに描いてみよう(いろんな色を使ってもいいよ)'
     : 'いい感じ！「できた！」を押して完成させよう';
+}
+
+/**
+ * ストロークが終わったタイミングで、実際に残っているインクを見てヒントを合わせる。
+ * けしゴムで消し切ったのに「いい感じ！」のままにならないようにする
+ * (描画中は軽い drawnLength 判定のままにして、解析は区切りでだけ行う)。
+ */
+function refreshAllyDrawHintAfterStroke(): void {
+  const canvas = document.getElementById('ally-draw-canvas') as HTMLCanvasElement | null;
+  const hintEl = document.getElementById('ally-draw-hint');
+  if (!canvas || !hintEl) { updateAllyDrawHint(); return; }
+  if (allyDrawState.drawnLength >= ALLY_DRAW_MIN_LENGTH && analyzeAllyCanvas(canvas).totalInk < ALLY_DRAW_MIN_INK_SAMPLES) {
+    hintEl.textContent = 'なにか書こう！もう少し描いてみよう';
+    return;
+  }
+  updateAllyDrawHint();
 }
 
 /**
@@ -2023,7 +2051,7 @@ async function finishCharacterDraw(): Promise<void> {
     if (allyDrawState.selectedBrush === 'bucket') {
       // バケツはクリックで塗るだけ(ドラッグでは塗り続けない)
       applyAllyDrawBucket(canvas, p.x, p.y);
-      updateAllyDrawHint();
+      refreshAllyDrawHintAfterStroke();
       return;
     }
     allyDrawState.drawing = true;
@@ -2033,10 +2061,9 @@ async function finishCharacterDraw(): Promise<void> {
     applyAllyDrawBrush(ctx);
     ctx.beginPath();
     ctx.moveTo(p.x, p.y);
-    if (allyDrawState.selectedBrush === 'stamp' || allyDrawState.selectedBrush === 'spray' || allyDrawState.selectedBrush === 'eraser') {
-      drawAllyBrushMark(ctx, p.x, p.y);
-      clearAllyDrawBucketSamplesAlongSegment(canvas, p.x, p.y, p.x, p.y, getAllyDrawMarkRadius());
-    }
+    // クリックだけでも点が打てるよう、置いた瞬間に跡を付ける(丸いペン先で点になる)
+    drawAllyBrushMark(ctx, p.x, p.y);
+    clearAllyDrawBucketSamplesAlongSegment(canvas, p.x, p.y, p.x, p.y, getAllyDrawMarkRadius());
   });
   canvas.addEventListener('pointermove', (ev) => {
     if (!allyDrawState.drawing) return;
@@ -2052,10 +2079,16 @@ async function finishCharacterDraw(): Promise<void> {
     allyDrawState.lastX = p.x; allyDrawState.lastY = p.y;
     updateAllyDrawHint();
   });
-  window.addEventListener('pointerup', () => { allyDrawState.drawing = false; });
+  window.addEventListener('pointerup', () => {
+    if (allyDrawState.drawing) refreshAllyDrawHintAfterStroke();
+    allyDrawState.drawing = false;
+  });
   // 2026/09/28 追加: タッチがOS側に奪われた場合(通知/ジェスチャ)はpointerupが来ないため、
   // drawingがtrueのまま残って勝手に線が伸びる。キャンセルでも描画を止める。
-  window.addEventListener('pointercancel', () => { allyDrawState.drawing = false; });
+  window.addEventListener('pointercancel', () => {
+    if (allyDrawState.drawing) refreshAllyDrawHintAfterStroke();
+    allyDrawState.drawing = false;
+  });
 
   document.querySelectorAll('.ally-draw-swatch').forEach((btn) => {
     btn.addEventListener('click', () => {

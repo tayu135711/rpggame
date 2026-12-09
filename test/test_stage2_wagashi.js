@@ -18,26 +18,39 @@ const mazeGenSrc = fs.readFileSync(path.join(root, 'js', 'maze-generate.ts'), 'u
 const configSrc = fs.readFileSync(path.join(root, 'js', 'config.ts'), 'utf8');
 
 // ---- 静的な配線チェック ----
-check('generateWagashiMaze がある', /function generateWagashiMaze\(cols: number, rows: number\): MazeCell\[\]\[\]/.test(stageSrc));
+check('generateWagashiMaze がある', /function generateWagashiMaze\(cols: number, rows: number, opts: \{ bridgeShift\?: number; openPond\?: boolean \} = \{\}\): MazeCell\[\]\[\]/.test(stageSrc));
 check('wagashiPondRect がある', /function wagashiPondRect\(cols: number, rows: number\): \{ r0: number; c0: number; h: number; w: number \}/.test(stageSrc));
-check('wagashiBridgeR がある', /function wagashiBridgeR\(cols: number, rows: number\): number/.test(stageSrc));
-check('wagashiIsPondCell がある', /function wagashiIsPondCell\(r: number, c: number, cols: number, rows: number\): boolean/.test(stageSrc));
-check('wagashiPondCells がある', /function wagashiPondCells\(cols: number, rows: number\): \{ r: number; c: number \}\[\]/.test(stageSrc));
+check('wagashiBridgeR がある', /function wagashiBridgeR\(cols: number, rows: number, shift: number = 0\): number/.test(stageSrc));
+check('wagashiIsPondCell がある', /function wagashiIsPondCell\(r: number, c: number, cols: number, rows: number, shift: number = 0\): boolean/.test(stageSrc));
+check('wagashiPondCells がある', /function wagashiPondCells\(cols: number, rows: number, shift: number = 0\): \{ r: number; c: number \}\[\]/.test(stageSrc));
 check('wagashiUnwalkableKeys がある', /function wagashiUnwalkableKeys\(grid: MazeCell\[\]\[\], cols: number, rows: number\): Set<string>/.test(stageSrc));
-check('1階は generateWagashiMaze を使う', /const grid\s+= generateWagashiMaze\(cols, rows\);\s*\n\s*const stairCell = findFarthestCell/.test(stageSrc));
-check('2階は generateWagashiMaze を使う', /const grid\s+= generateWagashiMaze\(cols, rows\);\s*\n\s*const bossCell = findFarthestCell/.test(stageSrc));
+check('1階は generateWagashiMaze を使う(池を開ける)', /const grid\s+= generateWagashiMaze\(cols, rows, \{ openPond: true \}\);\s*\n\s*const stairCell = findFarthestCell/.test(stageSrc));
+check('2階は generateWagashiMaze を使う(橋のずれ＋池を開ける)', /const grid\s+= generateWagashiMaze\(cols, rows, \{ bridgeShift, openPond: true \}\);\s*\n\s*const bossCell = findFarthestCell/.test(stageSrc));
 check('迷路のサイズは 9x9(STAGE_MAZE_SIZES の 2)',
   /2: \{ cols: 9, rows: 9 \}/.test(configSrc)
   && (stageSrc.match(/applyStageMazeSize\(2\);/g) || []).length === 2);
 check('庭園には braidMaze を使わない(フォールバックの generateMaze だけ)',
   !/braidMaze\(grid, cols, rows\)/.test(stageSrc)
   && (stageSrc.match(/generateMaze\(cols, rows\)/g) || []).length === 1);
-check('1階のスイッチの門は残っている(入口の茶室の西の壁)',
+// 2026/12/09 変更(迷宮再設計 Phase 2): 3つのスイッチの門は水位ギミックに置換。
+// 西の部屋の入口は炭水化物の栄養の扉になり、金の宝箱は池底へ移った (ID維持)。
+check('1階の西の部屋の入口は栄養の扉(入口の茶室の西の壁)',
   /buildMazeWallsFromGrid\(grid, cols, rows, new Set\(\['V:0:0'\]\)\)/.test(stageSrc)
-  && /stage2SwitchGateHandle = stage2WallHandles\.get\('V:0:0'\)/.test(stageSrc)
-  && /registerSwitchGate\(stage2SwitchGateHandle, 'stage2-f1-switches', 3\)/.test(stageSrc));
-check('1階の宝箱の部屋は残っている(入口の西の1セル)',
-  /spawnChest\(roomCx, roomCz, true, 'stage2-f1-switch-treasure'\)/.test(stageSrc));
+  && /stage2WestDoorHandle = stage2WallHandles\.get\('V:0:0'\)/.test(stageSrc)
+  && /spawnNutritionDoor\(cellToWorldX\(0\) - cellConst \/ 2, cellToWorldZ\(0\), wallThick, cellConst, 'carb', 'stage2-f1-nutrition-door'/.test(stageSrc)
+  && !/stage2-f1-switches/.test(stageSrc));
+check('1階の金の宝箱は池底にある(ID維持)',
+  /spawnChest\(cellToWorldX\(pondCenter\.c\), cellToWorldZ\(pondCenter\.r\), true, 'stage2-f1-switch-treasure'\)/.test(stageSrc)
+  && /spawnChest\(roomCx, roomCz, false, 'stage2-f1-secret-nutrition'\)/.test(stageSrc));
+check('水位ギミックの配線がある(水門・水位切替・池の周囲の辺)',
+  /function setStage2WaterLevel\(drained: boolean, cols: number, rows: number\): void/.test(stageSrc)
+  && /function wagashiPondPerimeterEdges/.test(stageSrc)
+  && /function wagashiBridgeGateEdges/.test(stageSrc)
+  && /spawnStage2Watergate\(cellToWorldX\(watergateCell\.c\), cellToWorldZ\(watergateCell\.r\)\)/.test(stageSrc));
+check('2階改変の配線がある(橋のずれ・池底ショートカット・回復スポット)',
+  /stage2F2DoorShifted/.test(stageSrc)
+  && /registerSwitchGate\(handle, 'stage2-f2-shortcut', 1\)/.test(stageSrc)
+  && /spawnHealSpot\(cellToWorldX\(healCell\.c\), cellToWorldZ\(healCell\.r\)\)/.test(stageSrc));
 check('テーマ色は変えていない(1階の壁・床)',
   /wallMat\.color\.setHex\(0x3a4a28\);/.test(stageSrc)
   && /mazeFloorMat\.color\.setHex\(0x1d2514\);/.test(stageSrc));
@@ -53,9 +66,9 @@ check('配置のガード: usedCells・chestUsed に歩けないセルを入れ�
 check('配置のガード: 飾りの散布も歩けないセルを避ける(2026/12/04 全面点検で追加)',
   stageSrc.includes('...[...wagashiBlocked].map('));
 check('飾りの除外に池のセルを入れる(両階)',
-  (stageSrc.match(/\.\.\.wagashiPondCells\(cols, rows\)/g) || []).length === 2);
+  (stageSrc.match(/\.\.\.wagashiPondCells\(cols, rows/g) || []).length === 2);
 check('木・たいまつの配置で池のセルを避ける(両階・4か所)',
-  (stageSrc.match(/if \(wagashiIsPondCell\(r, c, cols, rows\)\) continue;/g) || []).length === 4);
+  (stageSrc.match(/if \(wagashiIsPondCell\(r, c, cols, rows/g) || []).length === 4);
 
 // ---- 関数の切り出しと型の除去 ----
 function extractFn(src, name) {
@@ -69,6 +82,8 @@ function extractFn(src, name) {
 }
 function stripTypes(code) {
   return code
+    // 2026/12/09 追加(迷宮再設計 Phase 2): opts 引数の型注釈を落とす
+    .replace(/opts: \{[^}]*\} = \{\}/g, 'opts = {}')
     .replace(/\]\!/g, ']')
     .replace(/\)\!/g, ')')
     .replace(/: \{[^}]*\}\[\]/g, '')

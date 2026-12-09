@@ -871,6 +871,12 @@ function animate() {
           velX = adjusted.x; velZ = adjusted.z;
         }
       }
+      // 2026/12/09 追加(迷宮再設計 Phase 2): ゼリーの床の上では滑り方向の
+      // 速度に置き換わり、入力では止まれない (終了判定は updateJellyFloors 側)。
+      if (typeof (window as any).getJellySlideVelocity === 'function') {
+        const jellyVel = (window as any).getJellySlideVelocity(player.position.x, player.position.z, velX, velZ);
+        velX = jellyVel.x; velZ = jellyVel.z;
+      }
       const moveX = velX * dt;
       const moveZ = velZ * dt;
       // 2026/08/12 修正: 島マップと同じ問題で、X/Zをまとめて1回だけ判定していたため、
@@ -951,6 +957,14 @@ function animate() {
     // 2026/12/03 追加(dm): 隠し部屋（ひび割れた壁のヒント・Z破壊・クイズ）
     if (typeof updateHiddenRooms === 'function') updateHiddenRooms(dt);
     if (typeof updateSwitchButtons === 'function') updateSwitchButtons();
+    // 2026/12/09 追加(迷宮再設計 Phase 2): 栄養の扉・ひび割れの隠し・
+    // 落とし穴の隠し・ゼリーの床の毎フレーム判定
+    if (typeof (window as any).updateNutritionDoors === 'function') (window as any).updateNutritionDoors();
+    if (typeof (window as any).updateCrackedSecrets === 'function') (window as any).updateCrackedSecrets(dt);
+    if (typeof (window as any).updateHiddenPitfalls === 'function') (window as any).updateHiddenPitfalls(dt);
+    if (typeof (window as any).updateJellyFloors === 'function') (window as any).updateJellyFloors(dt);
+    if (typeof (window as any).updateStage2Watergate === 'function') (window as any).updateStage2Watergate();
+    if (typeof (window as any).updateStage3FakeRoom === 'function') (window as any).updateStage3FakeRoom();
     // ステージ11「消えゆく灯り」ギミック (2026/08/12 追加)
     if (typeof updateStage11Darkness === 'function') updateStage11Darkness(dt);
     if (typeof updateStage11LightOfferings === 'function') updateStage11LightOfferings(dt);

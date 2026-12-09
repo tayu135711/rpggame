@@ -332,7 +332,8 @@ try {
 
   /* ===== 6. クールダウンが明けたら再発動する ===== */
   await placeBoat(-73, -60, -73, -110);
-  await waitSail(s => s.sailTime >= s.cooldown && s.insideId === null, 120000, 'クールダウン明け');
+  // 低fps環境ではゲーム内時間の進みが実時間より遅いため、余裕を持って待つ
+  await waitSail(s => s.sailTime >= s.cooldown && s.insideId === null, 420000, 'クールダウン明け');
   let retriggered2 = false;
   await sailToward(-73, -115, 180000, 'クールダウン明けの再入場', (s) => {
     if (s.insideId === 'w1a' && s.boostUntil > s.sailTime) retriggered2 = true;

@@ -535,8 +535,8 @@ function updateCamera() {
     if (cols > 0 && rows > 0 && currentMazeGrid.length === rows && currentMazeGrid[0] && currentMazeGrid[0].length === cols) {
       const halfX = cols * cellConst / 2 - 0.8;
       const halfZ = rows * cellConst / 2 - 0.8;
-      targetPos.x = Math.max(-halfX, Math.min(halfX, targetPos.x));
-      targetPos.z = Math.max(-halfZ, Math.min(halfZ, targetPos.z));
+      _camTarget.x = Math.max(-halfX, Math.min(halfX, _camTarget.x));
+      _camTarget.z = Math.max(-halfZ, Math.min(halfZ, _camTarget.z));
     }
   }
   // フィールド移動中の追従遅れによる画面の揺れをなくし、常に一定の視点で追従する。

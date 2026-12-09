@@ -107,7 +107,7 @@ try {
       if (!s.cut && s.island && s.overlay && !s.dlg) return 'island';
       if (Date.now() - t0 > budget) return s.cut ? 'cutscene' : JSON.stringify(s);
       if (s.dlg) {
-        const b = document.querySelector('.quiz-option-btn');
+        const b = document.querySelector('.dialogue-choice-btn') || document.querySelector('.quiz-option-btn');
         if (b) b.click(); else if (typeof window.advanceDialogue === 'function') window.advanceDialogue();
         await sleep(250); continue;
       }
@@ -167,7 +167,7 @@ try {
       if (Date.now() - t0 > 420000) return 'timeout:' + JSON.stringify({ battle: !!g('battleState'), dlg: g('dialogueOpen') === true });
       const dlg = g('dialogueOpen') === true;
       if (dlg) {
-        const b = document.querySelector('.quiz-option-btn');
+        const b = document.querySelector('.dialogue-choice-btn') || document.querySelector('.quiz-option-btn');
         if (b) b.click(); else if (typeof window.advanceDialogue === 'function') window.advanceDialogue();
         await sleep(250); continue;
       }

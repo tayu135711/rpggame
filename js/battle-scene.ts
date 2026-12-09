@@ -2698,6 +2698,7 @@ function showDamagePopup(
   anchor: BattleObject3DLike | null = null,
   areaTarget: boolean = false,
   extraClass: string = '',
+  label: string = '',
 ): void {
   if (!damagePopupContainer) return;
   const el = document.createElement('div');
@@ -2717,7 +2718,20 @@ function showDamagePopup(
   }
   el.style.left = x + '%';
   el.style.top  = y + '%';
-  el.textContent = heal ? '+' + dmg : String(dmg);
+  // 2026/12/09 追加(実機動画の指摘対応): 全体攻撃では数字の上に受けたキャラの名前を
+  // 小さく付ける。数字が並ぶだけでは誰が何ダメージ受けたか追いにくかったため。
+  if (label) {
+    const labelEl = document.createElement('span');
+    labelEl.className = 'damage-popup-label';
+    labelEl.textContent = label;
+    const valueEl = document.createElement('span');
+    valueEl.className = 'damage-popup-value';
+    valueEl.textContent = heal ? '+' + dmg : String(dmg);
+    el.appendChild(labelEl);
+    el.appendChild(valueEl);
+  } else {
+    el.textContent = heal ? '+' + dmg : String(dmg);
+  }
   damagePopupContainer.appendChild(el);
   setTimeout(() => el.remove(), 1200);
 
@@ -2877,10 +2891,16 @@ function triggerSkillCutIn(fighter: any, name: string, element: string, big: boo
   if (cutinNameWrapEl) cutinNameWrapEl.style.animationDuration = cutinDurCss;
   if (skillCutinWhoEl) skillCutinWhoEl.style.animationDuration = cutinDurCss;
   skillCutinEl.classList.add('show');
+  // 2026/12/09 追加(実機動画の指摘対応): 大きいカットインの間は、ボスのHPゲージを
+  // 一時的に隠し、ボスのふきだしを上へ寄せる。ふきだし・ゲージ・カットイン帯が
+  // 画面上部で重なって読みにくい場面があったため(見た目だけの切り替え)。
+  const battleOverlayEl = document.getElementById('battle-overlay');
+  if (big && battleOverlayEl) battleOverlayEl.classList.add('cutin-showing');
   const cutinSeq = ++skillCutinSeq;
   const hideCutin = () => {
     if (cutinSeq !== skillCutinSeq) return; // 次のカットインが出ていたら消さない
     skillCutinEl.classList.remove('show', 'big', 'boss', 'phase2');
+    if (battleOverlayEl) battleOverlayEl.classList.remove('cutin-showing');
   };
   if (typeof window.setBattleTimeout === 'function') window.setBattleTimeout(hideCutin, cutinDurMs + 60);
   else setTimeout(hideCutin, cutinDurMs + 60);

@@ -397,6 +397,18 @@ function setupMazeFloor(): void {
   mazeFloorMesh.receiveShadow = true;
   if (window.scene) window.scene.add(mazeFloorMesh);
   stageDecorations.push(mazeFloorMesh);
+  // 2026/12/09 追加(実機報告): 迷宮の端では床の外側に何も無く、背景色の空白が
+  // 大きく映っていた。床の下に暗い下地を広く敷き、空白にならないようにする
+  // (見た目だけ。当たり判定・配置には関与しない)。
+  const backdrop = new THREE.Mesh(
+    new THREE.PlaneGeometry(400, 400),
+    new THREE.MeshStandardMaterial({ color: 0x2e241a, roughness: 1 })
+  );
+  backdrop.rotation.x = -Math.PI / 2;
+  backdrop.position.y = -0.02;
+  backdrop.receiveShadow = true;
+  if (window.scene) window.scene.add(backdrop);
+  stageDecorations.push(backdrop);
   const landmarkFn = (window as any).spawnStageThemeLandmark;
   if (typeof landmarkFn === 'function') landmarkFn(cols, rows);
   if (typeof (window as any).scheduleSafeStagePropObstacles === 'function') {
@@ -736,6 +748,100 @@ function updateExploration(): void {
   renderMinimap();
 }
 
+/**
+ * ミニマップに描く川のマス集合 (2026/12/09 追加: 実機報告「マップと実際にフィールドが違う」)。
+ * チョコの川のマスはグリッド上は通路なので、通常の床色のままだと「普通に歩ける道」に
+ * 見えてしまう。川のマスだけ色を変えて、フィールドの見た目と対応させる。
+ */
+function minimapRiverCellKeys(): Set<string> {
+  const keys = new Set<string>();
+  if (typeof chocoRivers !== 'undefined' && Array.isArray(chocoRivers)) {
+    for (const river of chocoRivers) {
+      for (const cell of (river.cells ?? [])) keys.add(`${cell.r},${cell.c}`);
+    }
+  }
+  return keys;
+}
+window.minimapRiverCellKeys = minimapRiverCellKeys;
+
+/**
+ * ミニマップに描くスイッチゲートの壁矩形 (2026/12/09 追加: 同上の実機報告)。
+ * ステージ1の橋ゲートはグリッドの辺が開いているため、グリッドの壁だけ描くと
+ * 「通れる」表示になるのに実際はゲートの壁で塞がれていた。開いていないゲートの
+ * 当たり判定矩形を壁として描き、フィールドと一致させる(開いたら描かない)。
+ */
+function minimapGateWallRects(): Array<{ minX: number; maxX: number; minZ: number; maxZ: number }> {
+  const rects: Array<{ minX: number; maxX: number; minZ: number; maxZ: number }> = [];
+  if (typeof switchGates !== 'undefined' && Array.isArray(switchGates)) {
+    for (const gate of switchGates) {
+      if (gate.opened || !gate.handle || !gate.handle.collider) continue;
+      rects.push(gate.handle.collider);
+    }
+  }
+  return rects;
+}
+window.minimapGateWallRects = minimapGateWallRects;
+
+/**
+ * ミニマップに出さない「隠し」宝箱の判定 (2026/12/09 追加: ユーザー要望で
+ * 宝箱・出口の印を未探索でも出すことになったが、隠しは隠しのままにする)。
+ * 対象: 秘密/記憶/隠し部屋の宝箱・夜の宝箱・深い隠しの固定宝箱・
+ * 果物屋の隠し部屋・潮の窪みの宝箱・紋章の隠し箱。
+ * スイッチの宝物庫・精霊の聖域・2階奥の固定宝箱・イベントの宝箱・
+ * ボス報酬・ミミック(見た目は宝箱)は通常の宝箱として出す。
+ */
+const MINIMAP_HIDDEN_CHEST_IDS: Record<string, boolean> = {
+  'stage1-f1-cream-sofa': true,    // 深い隠し(ろうそく3本)
+  'stage3-f1-fruit-parlor': true,  // 果物屋の隠し部屋
+  'stage6-tide-niche-chest': true, // 潮が引いたときの窪み
+  'stage9-crest-cache': true,      // 紋章パズルの隠し箱
+};
+function isMinimapHiddenChest(id: string | null | undefined): boolean {
+  if (!id) return false;
+  if (MINIMAP_HIDDEN_CHEST_IDS[id]) return true;
+  if (/secret|memory|hidden/.test(id)) return true;
+  if (/^night-chest-/.test(id)) return true;
+  return false;
+}
+window.isMinimapHiddenChest = isMinimapHiddenChest;
+
+/**
+ * ミニマップに出す宝箱マーカーの一覧 (2026/12/09 追加)。
+ * 未探索のマスでも出す。開封済みと隠し宝箱は出さない。
+ * 空っぽ宝箱(チュートリアル)も宝箱の見た目なので含める。
+ */
+function minimapChestMarkers(): Array<{ r: number; c: number; id: string | null }> {
+  const markers: Array<{ r: number; c: number; id: string | null }> = [];
+  if (typeof chests !== 'undefined' && Array.isArray(chests)) {
+    for (const ch of chests) {
+      if (ch.opened || !ch.mesh) continue;
+      if (isMinimapHiddenChest(ch.id)) continue;
+      const { r, c } = worldToCell(ch.mesh.position.x, ch.mesh.position.z);
+      markers.push({ r, c, id: ch.id ?? null });
+    }
+  }
+  if (typeof stageSecrets !== 'undefined' && Array.isArray(stageSecrets)) {
+    for (const secret of stageSecrets) {
+      if (secret.resolved || secret.kind !== 'emptyChest') continue;
+      const { r, c } = worldToCell(secret.x, secret.z);
+      markers.push({ r, c, id: secret.id ?? null });
+    }
+  }
+  return markers;
+}
+window.minimapChestMarkers = minimapChestMarkers;
+
+/**
+ * ミニマップに出す出口(階段・ボスの間)マーカー (2026/12/09 追加)。
+ * 未探索でも出す。偽の出口は本物と区別がつかなくなるため出さない(従来どおり)。
+ */
+function minimapExitMarker(): { r: number; c: number; kind: string } | null {
+  if (typeof bossGate === 'undefined' || !bossGate || bossGate.x === null || bossGate.z === null || bossGate.triggered) return null;
+  const { r, c } = worldToCell(bossGate.x, bossGate.z);
+  return { r, c, kind: bossGate.kind };
+}
+window.minimapExitMarker = minimapExitMarker;
+
 /** 1つのcanvasにミニマップを描画する共通処理 */
 function drawMinimapOn(ctx: CanvasRenderingContext2D | null, size: number): void {
   if (!ctx || !currentMazeGrid) return;
@@ -752,12 +858,14 @@ function drawMinimapOn(ctx: CanvasRenderingContext2D | null, size: number): void
   ctx.fillStyle = '#0c0a10';
   ctx.fillRect(0, 0, size, size);
 
+  const riverCells = minimapRiverCellKeys();
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
       if (!exploredCells[r] || !exploredCells[r]![c]) continue;
       const x = offsetX + c * cell, y = offsetY + r * cell;
 
-      ctx.fillStyle = '#5a4c3e';
+      // 川のマスはチョコ色にして、流れのある場所だと分かるようにする
+      ctx.fillStyle = riverCells.has(`${r},${c}`) ? '#8a5a33' : '#5a4c3e';
       ctx.fillRect(x, y, cell, cell);
 
       const wcell = currentMazeGrid?.[r]?.[c];
@@ -774,12 +882,29 @@ function drawMinimapOn(ctx: CanvasRenderingContext2D | null, size: number): void
     }
   }
 
-  // 宝箱アイコン (見つけたマスのみ)
-  chests.forEach(ch => {
-    if (ch.opened || !ch.mesh) return;
-    const { r, c } = worldToCell(ch.mesh.position.x, ch.mesh.position.z);
-    if (r < 0 || r >= rows || c < 0 || c >= cols || !exploredCells[r] || !exploredCells[r][c]) return;
-    const x = offsetX + c * cell + cell / 2, y = offsetY + r * cell + cell / 2;
+  // スイッチゲートの壁 (開いていないものだけ。グリッドに無い壁をフィールドと一致させる)
+  {
+    const cellConst = typeof window.CELL === 'number' ? window.CELL : 4;
+    const wx = (x: number): number => offsetX + (x / cellConst + (cols - 1) / 2 + 0.5) * cell;
+    const wz = (z: number): number => offsetY + (z / cellConst + (rows - 1) / 2 + 0.5) * cell;
+    const seen = (p: { r: number; c: number }): boolean =>
+      p.r >= 0 && p.r < rows && p.c >= 0 && p.c < cols && !!exploredCells[p.r] && !!exploredCells[p.r]![p.c];
+    ctx.fillStyle = '#f0e6cc';
+    for (const rect of minimapGateWallRects()) {
+      const cx = (rect.minX + rect.maxX) / 2, cz = (rect.minZ + rect.maxZ) / 2;
+      const horiz = (rect.maxX - rect.minX) > (rect.maxZ - rect.minZ);
+      const a = worldToCell(horiz ? cx : cx - 0.6, horiz ? cz - 0.6 : cz);
+      const b = worldToCell(horiz ? cx : cx + 0.6, horiz ? cz + 0.6 : cz);
+      if (!seen(a) && !seen(b)) continue;
+      ctx.fillRect(wx(rect.minX), wz(rect.minZ), wx(rect.maxX) - wx(rect.minX), wz(rect.maxZ) - wz(rect.minZ));
+    }
+  }
+
+  // 宝箱アイコン (2026/12/09 変更: ユーザー要望で未探索のマスでも出す。
+  // 開封済みと隠し宝箱は minimapChestMarkers 側で除く)
+  minimapChestMarkers().forEach(m => {
+    if (m.r < 0 || m.r >= rows || m.c < 0 || m.c >= cols) return;
+    const x = offsetX + m.c * cell + cell / 2, y = offsetY + m.r * cell + cell / 2;
     ctx.fillStyle = '#ffd24a';
     ctx.strokeStyle = '#2b1810';
     ctx.lineWidth = 1;
@@ -821,17 +946,18 @@ function drawMinimapOn(ctx: CanvasRenderingContext2D | null, size: number): void
     ctx.fill();
   });
 
-  // ゲート(階段・ボスの間)アイコン (見つけたマスのみ)
+  // ゲート(階段・ボスの間)アイコン
   // 2026/12/05 追加(実機報告): 宝箱・回復・ボスは「見つけたマス」だけアイコンが
   // 出るのに、階段/ボスの間のゲートだけミニマップに一切出ず、探索済みのマスに
-  // あっても分からなかった。既存アイコンと同じ条件(そのマスを訪れたことがある)
-  // で出す。未探索の場所は今までどおり隠れる(霧の仕様は変えない)。
+  // あっても分からなかった。
+  // 2026/12/09 変更(ユーザー要望): 出口の印は未探索のマスでも出す。
   // 偽の出口は対象外: 見つけても本物と区別がつかなくなるため出さない。
-  if (bossGate && bossGate.x !== null && bossGate.z !== null && !bossGate.triggered) {
-    const { r, c } = worldToCell(bossGate.x, bossGate.z);
-    if (r >= 0 && r < rows && c >= 0 && c < cols && exploredCells[r] && exploredCells[r][c]) {
+  {
+    const exit = minimapExitMarker();
+    if (exit && exit.r >= 0 && exit.r < rows && exit.c >= 0 && exit.c < cols) {
+      const r = exit.r, c = exit.c;
       const x = offsetX + c * cell + cell / 2, y = offsetY + r * cell + cell / 2;
-      if (bossGate.kind === 'stairs') {
+      if (exit.kind === 'stairs') {
         // 階段: 青い上向き三角(のぼる目印)
         ctx.fillStyle = '#57b6e8';
         ctx.strokeStyle = '#0d3a52';
@@ -876,7 +1002,10 @@ function drawMinimapOn(ctx: CanvasRenderingContext2D | null, size: number): void
     const angle = typeof playerAngle === 'number' ? playerAngle : 0;
     ctx.save();
     ctx.translate(px, py);
-    ctx.rotate(angle);
+    // 2026/12/09 修正(実機報告): playerAngle は atan2(dx, dz) で 0=南(+z)・π=北(-z)。
+    // 上向きに描いた矢印へそのまま rotate すると南北が反転する(北向きで下を向く)ため、
+    // π - angle で回す。東(+x)は従来どおり右を向く。
+    ctx.rotate(minimapArrowRotation(angle));
     ctx.fillStyle = '#4a90d9';
     ctx.strokeStyle = '#fff';
     ctx.lineWidth = 1;
@@ -889,6 +1018,12 @@ function drawMinimapOn(ctx: CanvasRenderingContext2D | null, size: number): void
     ctx.restore();
   }
 }
+
+/** プレイヤー矢印の回転量。上向きに描いた矢印を、playerAngle(atan2(dx,dz), 0=南)へ合わせる */
+function minimapArrowRotation(playerAngleRad: number): number {
+  return Math.PI - playerAngleRad;
+}
+window.minimapArrowRotation = minimapArrowRotation;
 
 /** ミニマップ(小)と、開いていれば拡大表示も更新する */
 function renderMinimap(): void {

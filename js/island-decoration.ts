@@ -164,7 +164,10 @@ window.getDecorationOwnedCount = getDecorationOwnedCount;
    将来家具が増えても暴走しないよう、合計にも上限を付けた。
 --------------------------------------------------------- */
 interface DecorationBonuses { hp: number; atk: number; mp: number; }
-const DECORATION_BONUS_CAPS: DecorationBonuses = { hp: 60, atk: 10, mp: 20 };
+// 2026/12/09 変更(迷宮再設計 Phase 3): 隠し家具4種(精霊のランプ・船の舵輪・鉄板テーブル・
+// 窯の置物)の追加で全置き合計がHP+67/攻撃+10/MP+22になるため、上限を引き上げた
+// (図鑑ボーナスHP+130・攻撃+18より小さい水準は維持)。
+const DECORATION_BONUS_CAPS: DecorationBonuses = { hp: 70, atk: 12, mp: 25 };
 let decoHpBonusApplied = 0;
 let decoAtkBonusApplied = 0;
 let decoMpBonusApplied = 0;

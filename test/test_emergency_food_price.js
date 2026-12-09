@@ -308,17 +308,20 @@ console.log('--- G. 借金制の周辺 ---');
   // buyFishingRod を実コードで実行し、借金中は買えないことを確かめる
   const rodFn = extractFn(shopSrc, 'buyFishingRod');
   check('buyFishingRod を切り出せる', !!rodFn);
-  const makeShopRuntime = (coinsVal) => {
+  // 2026/12/09 追随: 1段階目はタケオのプレゼント専用、2段階目は600コイン+ステージ9クリア後。
+  // 借金中でも通常購入は価格以上の所持が必要なことを、2段階目への段階アップで確かめる。
+  const makeShopRuntime = (coinsVal, tierVal = 1) => {
     const calls = { toast: [], save: 0, render: 0 };
     const ctx = {
       console,
       coins: coinsVal,
-      fishingRodTier: 0,
+      fishingRodTier: tierVal,
       baitCount: 0,
-      FISHING_ROD_TIERS: [{ name: 'ふつうのつりざお', price: 0, bundledBait: 0 }, { name: 'つよいつりざお', price: 600, bundledBait: 5 }],
+      FISHING_ROD_TIERS: [null, { name: 'つりざお(はじめての)', price: 0, unlockStage: 0, bundledBait: 5 }, { name: 'つりざお(じょうきゅうの)', price: 600, unlockStage: 9, bundledBait: 5 }],
+      isFishingRodTierUnlocked: () => true,
       shopDialogueEl: null,
       window: {},
-      SFX: { coin: () => {} },
+      SFX: { coin: () => {}, fanfare: () => {} },
       showToast: (t) => calls.toast.push(String(t)),
       triggerSweetPotatoReaction: () => {},
       updateCurrencyUI: () => {},
@@ -332,12 +335,17 @@ console.log('--- G. 借金制の周辺 ---');
   {
     const { ctx, calls } = makeShopRuntime(-100);
     ctx.buyFishingRod();
-    check('借金中: つりざおは買えない', ctx.fishingRodTier === 0 && ctx.coins === -100 && calls.toast.some(t => t.includes('たりない')), `tier=${ctx.fishingRodTier} coins=${ctx.coins} toast=${calls.toast.join('/')}`);
+    check('借金中: つりざおの段階アップは買えない', ctx.fishingRodTier === 1 && ctx.coins === -100 && calls.toast.some(t => t.includes('たりない')), `tier=${ctx.fishingRodTier} coins=${ctx.coins} toast=${calls.toast.join('/')}`);
   }
   {
     const { ctx, calls } = makeShopRuntime(1000);
     ctx.buyFishingRod();
-    check('所持金1000: つりざおが買える', ctx.fishingRodTier === 1 && ctx.coins === 400 && ctx.baitCount === 5, `tier=${ctx.fishingRodTier} coins=${ctx.coins}`);
+    check('所持金1000: つりざお2段階目が買える', ctx.fishingRodTier === 2 && ctx.coins === 400 && ctx.baitCount === 5, `tier=${ctx.fishingRodTier} coins=${ctx.coins}`);
+  }
+  {
+    const { ctx, calls } = makeShopRuntime(1000, 0);
+    ctx.buyFishingRod();
+    check('竿なし: 店では1段階目を買えない(タケオのプレゼント専用)', ctx.fishingRodTier === 0 && ctx.coins === 1000 && calls.toast.some(t => t.includes('タケオ')), `tier=${ctx.fishingRodTier} coins=${ctx.coins} toast=${calls.toast.join('/')}`);
   }
 }
 {

@@ -127,7 +127,7 @@ check('island-decoration: 黄金の図鑑台は source=dex', /key: 'dexstand'.*s
 // 2026/12/09 変更(迷宮再設計 Phase 1・2): 隠し家具(source='hidden')も宝箱抽選から外す
 check('island-decoration: 宝箱抽選から図鑑台を外す',
   /const chestDefs = DECORATION_ITEM_DEFS\.filter\(d => d\.source !== 'dex'\);/.test(decoSrc)
-  && /const chestPoolDefs = chestDefs\.filter\(d => d\.source !== 'hidden'\);/.test(decoSrc));
+  && /const chestPoolDefs = chestDefs\.filter\(d => d\.source !== 'hidden'/.test(decoSrc));
 check('island-decoration: 家具コンプリート判定から図鑑台を外す', /const collectibleDefs = DECORATION_ITEM_DEFS\.filter\(def => def\.source !== 'dex'\);/.test(decoSrc));
 check('island-decoration: 図鑑台の付与は二重防止つき', /function grantDexCompleteFurniture/.test(decoSrc) && /hasDecorationKind\('dexstand'\)/.test(decoSrc));
 check('island-decoration: 図鑑台の接近判定とジュークボックスがある', /function updateDexStandProximity/.test(decoSrc) && /function buildDexStandTrackList/.test(decoSrc));

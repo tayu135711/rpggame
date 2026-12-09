@@ -202,9 +202,19 @@ check('回帰: 未クリア・未到達のステージ2は従来どおりブロ�
 check('回帰: 保存状態にもクリア済みステージ1が発見済みとして残る',
   JSON.stringify(S('getSailingSaveState().visitedPorts')) === '[1]', JSON.stringify(S('getSailingSaveState()')));
 S('markSailPortVisited(2)');
-check('保存状態は visitedPorts・announcedAreas・announcedReveals・shipDock・hullHp を持つ', JSON.stringify(Object.keys(S('getSailingSaveState()'))) === '["visitedPorts","announcedAreas","announcedReveals","shipDock","hullHp"]');
+check('保存状態は visitedPorts・announcedAreas・announcedReveals・shipDock・departedOnce・hullHp を持つ', JSON.stringify(Object.keys(S('getSailingSaveState()'))) === '["visitedPorts","announcedAreas","announcedReveals","shipDock","departedOnce","hullHp"]');
 check('保存状態に 1 と 2 が入る', JSON.stringify(S('getSailingSaveState().visitedPorts')) === '[1,2]');
 check('停泊港の初期値は拠点の島 (0)', S('getSailingSaveState().shipDock') === 0);
+// --- 2026/12/09: 初回出航の案内 (departedOnce) ---
+S('restoreSailingSaveState({ visitedPorts: [1, 2] })');
+check('出航済み: 船でしか付けられない発見記録がある旧セーブは出航済みになる',
+  S('getSailingSaveState().departedOnce') === true, JSON.stringify(S('getSailingSaveState()')));
+S('restoreSailingSaveState({})');
+check('出航済み: 何も記録のないセーブは未出航 (案内が出る)', S('getSailingSaveState().departedOnce') === false);
+S('restoreSailingSaveState({ departedOnce: true })');
+check('出航済み: 明示フラグが復元される', S('getSailingSaveState().departedOnce') === true);
+S('restoreSailingSaveState({ shipDock: 2, visitedPorts: [1, 2] })');
+check('出航済み: 停泊港が拠点でない旧セーブも出航済みになる', S('getSailingSaveState().departedOnce') === true);
 
 // --- 2026/12/07: 船の停泊港の保存/復元 ---
 S('restoreSailingSaveState({ shipDock: 8 })');

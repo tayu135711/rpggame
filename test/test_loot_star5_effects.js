@@ -204,8 +204,8 @@ console.log('\n[star5-effects] ボス再戦の星5表 (BOSS_STAR5_DROP_TABLE)');
 {
   const bossNames = new Set(Object.values(stageBossIdx).map(i => enemyNames[i]));
   bossNames.add(enemyNames[40]); // ステージ11 おにぎりロード
-  check('全20ボスに星5の割り当てがある',
-    bossNames.size === 20 && [...bossNames].every(n => star5Table[n]),
+  check('全21ボスに星5の割り当てがある(ギョロリ大王含む)',
+    bossNames.size === 21 && [...bossNames].every(n => star5Table[n]),
     JSON.stringify([...bossNames].filter(n => !star5Table[n])));
   check('星5表のキーは実在ボス名だけ',
     Object.keys(star5Table).every(n => bossNames.has(n)),

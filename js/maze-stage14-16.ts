@@ -128,20 +128,20 @@ const LATE_STAGE_THEMES: Record<number, LateStageTheme> = {
     secretMessage: '船底に かくれていた 箱を みつけた！',
     roomCount: 1,
   },
-  // 2026/12/08 追加: イベント「魚のうらみ」(105)。タケオに魚を10ぴきあげると解放
+  // 2026/12/08 追加: イベント「魚のうらみ」(105)。タケオに魚を50ぴきあげると解放 (2026/12/09 に10ぴきから変更)
   105: {
     no: 105, villageSeed: 0, floorSeed: 1050200, bossSeed: 1050300,
-    bossName: 'うに大王',
+    bossName: 'ギョロリ大王', // 2026/12/09: うに大王の流用から魚モチーフの専用ボスへ差し替え
     mobNames: ['さけにぎり坊や', 'たこやきボンバー', 'まぐろ一太刀', 'えびフライ兵士', 'いくらの大群'],
     fog: 0x1e4a5e, fogNear: 8, fogFar: 28, bg: 0x12303e, hemi: 0.85, sun: 0.5,
     villageWall: 0x3f7f9e, villageFloor: 0x1e4a5e,
     wall: 0x3f7f9e, floor: 0x2a6a86, bossWall: 0x2c637c, bossFloor: 0x1e4a5e,
     glow: 0x9fd8e8, rock: 0x37686c,
-    introGuide: '魚のうらみ：うに大王を鎮めよう',
+    introGuide: '魚のうらみ：ギョロリ大王を鎮めよう',
     floorGuide: 'うらみの海溝：魚たちを越えて奥へ',
-    bossGuide: '海溝の最奥：うに大王に立ちむかおう',
+    bossGuide: '海溝の最奥：ギョロリ大王に立ちむかおう',
     gateLabel: '海溝の最奥へ すすみますか？',
-    gateDesc: 'うらみを持った魚たちの王、うに大王が いる場所だ',
+    gateDesc: 'うらみを持った魚たちの王、ギョロリ大王が いる場所だ',
     mapLabel: 'イベント (魚のうらみ)',
     secretMessage: '海藻の かげに かくれていた 箱を みつけた！',
     roomCount: 1,

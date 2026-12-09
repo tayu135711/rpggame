@@ -3396,8 +3396,13 @@ function resolveBossRematchEquipSpec(chest: MazeChest): BossFixedDropSpec | null
   // 2026/12/08 修正(夜間監査): 星5再戦表(BOSS_STAR5_DROP_TABLE)が未配線で、
   // 名前付き星5装備に入手経路がなかった。優先順位は「固定品(未所持)→星5→ランダム」
   // (固定品を集め切ってから星5が出る追いかけ構造にする)。
+  // 2026/12/09 変更(星5を本当にレアに): 星5は確定ではなく15%の抽選にする。
+  // 外れたら null を返し、通常の装備抽選(金の宝箱ティア)に落ちる。
   const star5 = getBossStar5DropSpec(chest);
-  if (star5 && !ownsEquipNamed(star5.name)) return star5;
+  if (star5 && !ownsEquipNamed(star5.name)) {
+    const chance = (typeof BOSS_REMATCH_STAR5_CHANCE === 'number') ? BOSS_REMATCH_STAR5_CHANCE : 0.15;
+    if (Math.random() < chance) return star5;
+  }
   return null;
 }
 window.resolveBossRematchEquipSpec = resolveBossRematchEquipSpec;
@@ -3847,6 +3852,7 @@ const BOSS_FIXED_DROP_TABLE: Record<string, BossFixedDropSpec> = {
   'たな卸し大佐':             { name: '大佐の軍靴',           part: '足', rarity: 4 },
   'ねむたげフランスパン元帥': { name: '元帥の肩章',           part: '服', rarity: 4 },
   '冷凍庫の番人':             { name: '番人の防寒ブーツ',     part: '足', rarity: 4 },
+  'ギョロリ大王':             { name: 'ギョロリの王冠ヒレ',   part: '頭', rarity: 4 },
 };
 window.BOSS_FIXED_DROP_TABLE = BOSS_FIXED_DROP_TABLE;
 
@@ -3958,6 +3964,7 @@ const BOSS_STAR5_DROP_TABLE: Record<string, BossStar5DropSpec> = {
   'たな卸し大佐':             { name: '大佐の黄金の長靴',   part: '足', rarity: 5 },
   'ねむたげフランスパン元帥': { name: '元帥の黄金肩章',     part: '服', rarity: 5 },
   '冷凍庫の番人':             { name: '番人の氷結マント',   part: '服', rarity: 5 },
+  'ギョロリ大王':             { name: 'ギョロリの黄金ヒレ',   part: '頭', rarity: 5 },
 };
 window.BOSS_STAR5_DROP_TABLE = BOSS_STAR5_DROP_TABLE;
 

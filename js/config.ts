@@ -345,11 +345,12 @@ if (typeof document !== 'undefined' && typeof document.addEventListener === 'fun
 }
 
 // ダッシュゲージを3Dプレイヤーの頭上へ投影する。カメラが無い画面では現在位置を維持する。
-window.updateDashGaugeAnchor = (target: any, camera: any) => {
+// yOffset は対象の基準点からどれだけ上を指すか (船は帆柱がある分だけ高くする)。
+window.updateDashGaugeAnchor = (target: any, camera: any, yOffset: number = 1.25) => {
   const badge = document.getElementById('dash-stamina-badge');
   if (!badge || !target || !camera || typeof target.getWorldPosition !== 'function') return;
   const point = target.getWorldPosition(new THREE.Vector3());
-  point.y += 1.25;
+  point.y += yOffset;
   point.project(camera);
   const visible = point.z > -1 && point.z < 1 && Math.abs(point.x) < 1.15 && Math.abs(point.y) < 1.15;
   if (badge.dataset.dashing !== 'true' || !visible) {
@@ -1005,12 +1006,19 @@ function rollRarityCapped(maxRarity: Rarity): Rarity {
    ふつうの宝箱(☆2まで)はそのまま。
    イベントステージ(101・102・104)は13〜16段と同じ扱いにする。
 ========================================================= */
+// 2026/12/09 変更(星5を本当にレアに): ☆5の重みを S5-8:2→1 / S9-12:5→2 /
+// S13-16:10→4 に絞った。金の宝箱で装備が出る確率は25%なので、宝箱1個あたりの
+// ☆5率は S5-8:0.25% / S9-12:0.5% / S13-16:1.0% になる。
 const GOLDEN_CHEST_RARITY_TIERS: Array<{ minStage: number; weights: number[] }> = [
   { minStage: 1, weights: [55, 30, 12, 3, 0] },    // ステージ1〜4: ☆1がメイン
-  { minStage: 5, weights: [40, 32, 18, 8, 2] },    // ステージ5〜8: ☆2が増える
-  { minStage: 9, weights: [28, 30, 24, 13, 5] },   // ステージ9〜12: ☆3が増える
-  { minStage: 13, weights: [18, 26, 26, 20, 10] }, // ステージ13〜16: ☆4・☆5が出る
+  { minStage: 5, weights: [40, 32, 18, 9, 1] },    // ステージ5〜8: ☆2が増える
+  { minStage: 9, weights: [28, 30, 24, 16, 2] },   // ステージ9〜12: ☆3が増える
+  { minStage: 13, weights: [18, 26, 26, 26, 4] },  // ステージ13〜16: ☆4が増え、☆5はまれ
 ];
+// 2026/12/09 追加(星5を本当にレアに): ボス再戦宝箱で、固定ドロップ所持後に
+// 星5表の装備が出る確率。従来は2回目の再戦で確定だったため、20ボス×2回で
+// 星5が20個集まってしまっていた。15%に絞り、外れたら通常の装備抽選になる。
+const BOSS_REMATCH_STAR5_CHANCE = 0.15;
 function rollGoldenChestRarity(stageNo: number | null | undefined): Rarity {
   const stage = (typeof stageNo === 'number' && Number.isFinite(stageNo)) ? stageNo : 1;
   const effective = stage >= 100 ? 13 : Math.max(1, Math.min(16, stage));
@@ -1556,6 +1564,7 @@ const FRESHNESS_TABLE: Record<string, FreshnessEntry> = {
   'えびフライ兵士':         { deadlineType: 'use', bestBeforeMs: 40 * MINUTE_MS, useByMs: 90 * MINUTE_MS }, // 元: 16時間/36時間
   'いくらの大群':           { deadlineType: 'use', bestBeforeMs: 30 * MINUTE_MS, useByMs: 70 * MINUTE_MS }, // 元: 12時間/28時間
   'うに大王':               { deadlineType: 'best', bestBeforeMs: 4 * HOUR_MS,  useByMs: 10 * HOUR_MS },     // 元: 4日/10日(ボス格)
+  'ギョロリ大王':           { deadlineType: 'best', bestBeforeMs: 4 * HOUR_MS,  useByMs: 10 * HOUR_MS },     // 2026/12/09 追加(ボス格)
 
   // ステージ7(焼肉のしま) — 2026/08/05 追加。溶岩グリルの熱で劣化がSTAGE7_HEAT_DECAY_MULT倍
   // 加速する環境なので、表の数値自体は他ステージと足並みを揃えている(体感の速さは環境倍率で出す)
@@ -2391,7 +2400,7 @@ const BOSS_ATK_MULT_STAGE1 = 1.0;
  * ステージ番号→ボスのENEMY_TYPESインデックス対応表 (2026/07/28 追加)
  * ステージが増えるたびに三項演算子を継ぎ足すのをやめて、一箇所にまとめた。
  */
-const STAGE_BOSS_TYPE_IDX: Record<number, number> = { 1: 1, 2: 9, 3: 13, 4: 15, 5: 17, 6: 23, 7: 29, 8: 35, 9: 39, 12: 41, 13: 42, 14: 45, 15: 48, 16: 51, 17: 54, 101: 59, 102: 64, 103: 73, 104: 75, 105: 23 };
+const STAGE_BOSS_TYPE_IDX: Record<number, number> = { 1: 1, 2: 9, 3: 13, 4: 15, 5: 17, 6: 23, 7: 29, 8: 35, 9: 39, 12: 41, 13: 42, 14: 45, 15: 48, 16: 51, 17: 54, 101: 59, 102: 64, 103: 73, 104: 75, 105: 80 }; // 105は2026/12/09に専用ボス「ギョロリ大王」(idx80)へ差し替え
 
 /**
  * EXステージ (2026/08/10 追加、2026/08/11 ステージ1・9ぶんを追加して全9つに)
@@ -2789,7 +2798,7 @@ const STORY_ITEMS: Record<number, { id: string; name: string; desc: string }> = 
   101: { id: 'moldy-captain-hat', name: 'カビカビ船長の三角帽', desc: '「ワシらも、食べてほしかっただけなのに……」。食べ残されて忘れられた食べ物たちの船長が、最後に残していった帽子。' },
   103: { id: 'baguette-marshal-star', name: 'ねむたげフランスパン元帥の星', desc: '眠たい元帥の帽子についていた、焼き色の星。' },
   104: { id: 'freezer-keeper-key', name: '冷凍庫の番人の鍵', desc: '冷凍庫の扉を守っていた番人の、霜のついた鍵。' },
-  105: { id: 'uni-king-spike-grudge', name: 'うに大王の王冠のとげ（魚のうらみ）', desc: '魚たちのうらみを背負ったうに大王の、もう一本の金色のとげ。' },
+  105: { id: 'uni-king-spike-grudge', name: 'ギョロリ大王の王冠ヒレ（魚のうらみ）', desc: '魚たちのうらみを背負ったギョロリ大王の、金色に光る王冠ヒレ。' }, // idは旧セーブ互換のため据え置き
 };
 
 /* ---------------------------------------------------------

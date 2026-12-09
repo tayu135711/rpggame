@@ -46,11 +46,11 @@ const pctx = {
 vm.createContext(pctx);
 vm.runInContext(strip('pool.ts', profileSrc + '\n' + poolSrc) + '\nthis.api = { getEnemyMotionPool, pickEnemyNormalMotion, pickEnemyAttackVariant, getCharacterMotionProfile, resolveCharacterNormalMotion, ENEMY_MOTION_RULES, ENEMY_MOTION_BY_ELEMENT, ENEMY_MOTION_DEFAULT };', pctx);
 const api = pctx.api;
-check('敵の定義を80種読み取れている(確認が空振りしていない)', enemies.length === 80, String(enemies.length));
+check('敵の定義を81種読み取れている(確認が空振りしていない)', enemies.length === 81, String(enemies.length));
 
 const VALID_MOTIONS = ['spin', 'jump', 'wobble', 'roll', 'normal', 'bolt'];
 const allPools = enemies.map(e => ({ e, pool: api.getEnemyMotionPool(e) }));
-check('全80種が、有効な動きだけの表を持つ(未知の動きが混ざらない)', allPools.every(({ pool }) => pool.length >= 3 && pool.every(([m, w]) => VALID_MOTIONS.includes(m) && w > 0)));
+check('全81種が、有効な動きだけの表を持つ(未知の動きが混ざらない)', allPools.every(({ pool }) => pool.length >= 3 && pool.every(([m, w]) => VALID_MOTIONS.includes(m) && w > 0)));
 const top = (pool) => [...pool].sort((a, b) => b[1] - a[1])[0][0];
 const poolOf = (name, element) => api.getEnemyMotionPool({ name, element });
 check('おばけ・妖精・精霊・姫などは、光の弾(bolt)が一番出やすい',
@@ -76,7 +76,7 @@ check('同じキャラはいつも同じ動きになる(randに左右されな�
   api.pickEnemyNormalMotion({ name: 'チョコドロップ', element: 'dark' }, 0) === api.pickEnemyNormalMotion({ name: 'チョコドロップ', element: 'dark' }, 0.999999));
 check('チョコドロップ(魔法使い系)の得意な動きは光の弾(bolt)', api.pickEnemyNormalMotion({ name: 'チョコドロップ', element: 'dark' }, 0.5) === 'bolt');
 check('範囲外のrandでも落ちない(負・1以上)', SIGNATURE_MOTIONS.includes(api.pickEnemyNormalMotion({ name: 'チョコドロップ' }, -3)) && SIGNATURE_MOTIONS.includes(api.pickEnemyNormalMotion({ name: 'チョコドロップ' }, 7)));
-check('全80種の得意な動きが、実在する動きのどれかである',
+check('全81種の得意な動きが、実在する動きのどれかである',
   enemies.every(e => SIGNATURE_MOTIONS.includes(api.pickEnemyNormalMotion(e, 0.5))));
 check('得意な動きは敵ごとに分かれている(8種類以上に分散)',
   new Set(enemies.map(e => api.pickEnemyNormalMotion(e, 0.5))).size >= 8,

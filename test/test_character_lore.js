@@ -216,7 +216,7 @@ console.log('--- データ健全性 ---');
   const WAVE2_TWO = ['水しぶきの分身'];
   const WAVE3_FOUR = ['板チョコ', 'いちごかき氷の精', 'ソフトクリームスライム', '干し柿ゴーレム', 'するめん', '杏仁豆腐の精', '小籠包ボム', '麹の精', 'カビパン海賊', 'カビみかん砲手', 'カビハム見張り', 'カビもち甲板員', 'カビきのこ航海士', 'カビケーキ調理長', 'ブルーチーズの精', '期限切れ缶づめ兵', '期限切れおべんとう兵', '期限切れ卵兵', '梅干しの精', 'シュークリームぼうず', 'キャンディツイスト', 'マカロンの精', 'シャーベットの精'];
   const WAVE3_TWO = ['くされおにぎり', 'くさりたまご', 'ムキムキマン'];
-  check('第1弾+第2弾+第3弾で全80体(4段71体+2段9体)', loreKeys.length === 80, `actual=${loreKeys.length}`);
+  check('第1弾+第2弾+第3弾で全81体(4段72体+2段9体)', loreKeys.length === 81, `actual=${loreKeys.length}`);
   check('全キーが実在の種族名', loreKeys.every(k => speciesNames.has(k)), loreKeys.filter(k => !speciesNames.has(k)).join(','));
   check('第1弾の4段組が全員そろっている', WAVE1_FOUR.every(n => { const l = L(`getMonsterLore(${JSON.stringify(n)})`); return Array.isArray(l) && l.length === 4; }));
   check('第1弾の2段組が全員そろっている', WAVE1_TWO.every(n => { const l = L(`getMonsterLore(${JSON.stringify(n)})`); return Array.isArray(l) && l.length === 2; }));

@@ -2967,6 +2967,9 @@ function returnToIslandAfterBoss(): void {
     try {
       if (typeof window.openIslandOverlay === 'function') window.openIslandOverlay();
     } catch (err) {
+      // 2026/12/10 修正: 表示だけ戻すと islandOverlayOpen と食い違い、
+      // メインループが島分岐を取れなくなる。フラグも島に戻った状態へ合わせる。
+      if (typeof islandOverlayOpen !== 'undefined') islandOverlayOpen = true;
       const island = document.getElementById('island-overlay');
       if (island) island.style.display = 'flex';
     }

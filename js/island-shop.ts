@@ -1347,7 +1347,10 @@ function setShopNpcPortrait(imgId: string, cacheKey: string, buildModelFn: (() =
 
 function closeItemShop() {
   shopScreenEl.style.display = 'none';
-  document.getElementById('island-overlay')!.style.display = 'block';
+  // 2026/12/10 修正: 島を出たあとに閉じ処理が走っても島オーバーレイを再表示しない
+  if (typeof islandOverlayOpen === 'undefined' || islandOverlayOpen) {
+    document.getElementById('island-overlay')!.style.display = 'block';
+  }
   itemShopCooldownUntil = performance.now() + 1500; // 閉じた直後に再入店しないように
   if (typeof playBgm === 'function') playBgm(BGM_PATHS.island);
   const mc = document.getElementById('mobile-controls')!; if (mc) mc.style.removeProperty('display');
@@ -1782,7 +1785,10 @@ function openDiamondShop() {
 function closeDiamondShop() {
   if (!diamondShopUiReady) return;
   diamondShopScreenEl.style.display = 'none';
-  document.getElementById('island-overlay')!.style.display = 'block';
+  // 2026/12/10 修正: 島を出たあとに閉じ処理が走っても島オーバーレイを再表示しない
+  if (typeof islandOverlayOpen === 'undefined' || islandOverlayOpen) {
+    document.getElementById('island-overlay')!.style.display = 'block';
+  }
   diamondShopCooldownUntil = performance.now() + 1500;
   if (typeof playBgm === 'function') playBgm(BGM_PATHS.island);
   const mc = document.getElementById('mobile-controls')!; if (mc) mc.style.removeProperty('display');

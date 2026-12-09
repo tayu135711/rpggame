@@ -752,11 +752,16 @@ async function driveBattle(plan, timeoutMs = 300000) {
     check('1階にプリンの床がある', ev(`puddingFloors.length >= 1`), dumpState());
     ev(`(() => { const pf = puddingFloors[0]; player.position.set(pf.x, 0, pf.z); })()`);
     ev(`window.triggerPuddingBounce(0, 1)`);
-    await waitFor('プリンの床で南の水たまりへ跳ねる',
-      `(() => { const pf = puddingFloors[0]; return Math.abs(player.position.x - pf.x) < 1.5 && Math.abs(player.position.z - (pf.z + 4)) < 1.5 && player.position.y === 0; })()`, 15000);
+    // 跳んでいる最中に会話が開くと跳ねが止まるので、会話を捌きながら着地を待つ
+    for (let i = 0; i < 100; i++) {
+      if (ev(`(() => { const pf = puddingFloors[0]; return Math.abs(player.position.x - pf.x) < 1.5 && Math.abs(player.position.z - (pf.z + 4)) < 1.5 && player.position.y === 0; })()`)) break;
+      if (ev(`typeof dialogueOpen !== 'undefined' && dialogueOpen`)) ev(`advanceDialogue();`);
+      await sleep(150);
+    }
     check('プリンの床で南の水たまりへ跳ねる',
       ev(`(() => { const pf = puddingFloors[0]; return Math.abs(player.position.x - pf.x) < 1.5 && Math.abs(player.position.z - (pf.z + 4)) < 1.5 && player.position.y === 0; })()`),
       () => ev(`JSON.stringify({ px: player.position.x, pz: player.position.z, py: player.position.y })`));
+    await drainDialogues(10000);
     ev(`player.position.set(cellToWorldX(0), 0, cellToWorldZ(0))`);
     for (let attempt = 0; attempt < 3; attempt++) {
       if (ev(`enemies.some(e => e.isTutorialEnemy)`)) break;

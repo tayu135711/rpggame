@@ -421,7 +421,7 @@ async function cloudShowConflictDialog(): Promise<void> {
 
     const makeCard = (side: 'local' | 'server', title: string, summary: CloudSaveSummary | null, buttonLabel: string, onPick: () => void): HTMLButtonElement => {
       const card = document.createElement('div');
-      card.style.cssText = 'flex:1 1 200px;min-width:min(200px,100%);border:2px solid #c9a86a;border-radius:12px;padding:12px;background:rgba(255,255,255,0.04);';
+      card.style.cssText = 'flex:1 1 200px;min-width:min(200px,100%);border:2px solid var(--gold-soft);border-radius:12px;padding:12px;background:rgba(255,255,255,0.04);';
       const head = document.createElement('div');
       head.style.cssText = 'font-weight:700;font-size:15px;margin-bottom:6px;';
       head.textContent = title;
@@ -436,7 +436,7 @@ async function cloudShowConflictDialog(): Promise<void> {
         for (const b of badges) {
           const chip = document.createElement('span');
           chip.textContent = b;
-          chip.style.cssText = 'font-size:12px;font-weight:700;background:var(--c-loading-gold);color:var(--c-loading-card);border-radius:999px;padding:2px 8px;';
+          chip.style.cssText = 'font-size:12px;font-weight:700;background:var(--gold-soft);color:var(--night);border-radius:999px;padding:2px 8px;';
           badgeEl.append(chip);
         }
         card.append(badgeEl);
@@ -959,7 +959,7 @@ function cloudShowMaintenance(message: string): void {
   overlay.id = 'cloud-maintenance-overlay';
   overlay.style.cssText = 'position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:rgba(16,20,32,0.94);padding:20px;box-sizing:border-box;';
   const card = document.createElement('div');
-  card.style.cssText = 'background:#232838;color:#f2ead8;border:2px solid #c9a86a;border-radius:16px;padding:28px 24px;max-width:440px;width:100%;text-align:center;box-shadow:0 12px 36px rgba(0,0,0,0.45);';
+  card.style.cssText = 'background:#232838;color:#f2ead8;border:2px solid var(--gold-soft);border-radius:16px;padding:28px 24px;max-width:440px;width:100%;text-align:center;box-shadow:0 12px 36px rgba(0,0,0,0.45);';
   const icon = document.createElement('div');
   icon.textContent = '🔧';
   icon.style.cssText = 'font-size:44px;line-height:1;margin-bottom:10px;';

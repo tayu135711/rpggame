@@ -1029,7 +1029,9 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient, balanc
       shake(0.14);
       flashOrange(0.28);
       pulseCoopAnimeFx(balanced ? '#ffd34e' : elementColor, false, balanced, element);
-      coopSfx(row.crit ? 'critHit' : 'hit');
+      // 2026/12/09 修正(音の重なり・横展開): 打撃音は triggerHitReaction(通常)と
+      // showDamagePopup 経由の会心音(会心時)で既に鳴っている。ここで hit/critHit を
+      // 重ねると二重に鳴るため鳴らさない(通常戦闘の総攻撃と同じ形)。
       updateHpBar();
     } });
   });
@@ -1062,7 +1064,8 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient, balanc
     shake(0.45);
     if (typeof window.triggerBattleFlash === 'function') window.triggerBattleFlash(elementColor, 0.85);
     pulseCoopAnimeFx(balanced ? '#ffd34e' : elementColor, true, balanced, element);
-    coopSfx('hitBig');
+    // 2026/12/09 修正(音の重なり・横展開): 大きな打撃音は triggerHitReaction(big)が
+    // 既に鳴らしているため、ここでは重ねない。締めの allOutFinish だけ鳴らす。
     if (typeof window.SFX !== 'undefined' && typeof window.SFX.allOutFinish === 'function') window.SFX.allOutFinish();
   } });
 

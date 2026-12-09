@@ -8442,7 +8442,7 @@ function updateMazeFishingGate(): void {
     mazeFishingHintUntil = performance.now() + 2200;
     if (typeof window.fishingRodTier === 'undefined' || window.fishingRodTier <= 0) {
       if (typeof window.showToast === 'function') window.showToast('つりざおが無い…島のタケオに 相談してみよう');
-    } else if (typeof window.baitCount === 'undefined' || window.baitCount <= 0) {
+    } else if (!(typeof window.hasAnyFishingBait === 'function' ? window.hasAnyFishingBait() : (typeof window.baitCount === 'number' && window.baitCount > 0))) {
       if (typeof window.showToast === 'function') window.showToast('えさが無い…どうぐやで買ってこよう');
     } else {
       if (typeof window.showToast === 'function') window.showToast(`${interactKeyDeLabel()} つりを する(魚を釣らないと この先へ進めない)`);
@@ -8472,7 +8472,7 @@ function requestStartMazeFishing(): void {
     if (typeof window.showToast === 'function') window.showToast('つりざおを 持っていないよ。島の タケオに 相談してみよう！');
     return;
   }
-  if (typeof window.baitCount === 'undefined' || window.baitCount <= 0) {
+  if (!(typeof window.hasAnyFishingBait === 'function' ? window.hasAnyFishingBait() : (typeof window.baitCount === 'number' && window.baitCount > 0))) {
     if (typeof window.showToast === 'function') window.showToast('えさが ない！どうぐやで えさを 買ってこよう！');
     return;
   }
@@ -8486,7 +8486,7 @@ function startMazeFishing(): void {
     if (typeof window.showToast === 'function') window.showToast('つりざおを 持っていないよ。島の タケオに 相談してみよう！');
     return;
   }
-  if (typeof window.baitCount === 'undefined' || window.baitCount <= 0) {
+  if (!(typeof window.hasAnyFishingBait === 'function' ? window.hasAnyFishingBait() : (typeof window.baitCount === 'number' && window.baitCount > 0))) {
     if (typeof window.showToast === 'function') window.showToast('えさが ない！どうぐやで えさを 買ってこよう！');
     return;
   }

@@ -277,6 +277,12 @@ function makeShopRuntime(overrides = {}) {
   const ctx = makeShopRuntime({ tier: 1, coins: 100, cleared: [9] });
   ctx.buyFishingRod();
   check('コイン不足では買えない', ctx.fishingRodTier === 1 && ctx.coins === 100);
+}
+{
+  // 2026/12/09 連携: 非常食の借金(負数)状態では段階アップが通らない
+  const ctx = makeShopRuntime({ tier: 1, coins: -100, cleared: [9] });
+  ctx.buyFishingRod();
+  check('借金(コイン負数)では買えない', ctx.fishingRodTier === 1 && ctx.coins === -100 && ctx.__calls.toast.some(t => t.includes('たりない')), `tier=${ctx.fishingRodTier} coins=${ctx.coins}`);
   check('購入失敗ではランクアップ演出が出ない', ctx.__calls.fanfare === 0 && !ctx.__calls.toast.some(t => t.includes('ランクアップ')));
 }
 {
@@ -304,7 +310,8 @@ function makeCatchRuntime(overrides = {}) {
     updateFishUI: () => { calls.fishUI++; },
     saveGame: () => { calls.save++; },
     getFishingRareWeightMult: () => ctx.__weatherMult,
-    getFishingBaitRareMult: () => ctx.__baitMult,
+    // とくせいえさ側(main)の consumePremiumBaitRareMult 相当。読んだら消える仕様も再現する
+    consumePremiumBaitRareMult: () => { const m = ctx.__baitMult; ctx.__baitMult = 1; return m; },
     onFishCaughtForRecipes: (name, size) => { calls.recipes.push([name, size]); },
   };
   ctx.window = ctx;
@@ -364,9 +371,12 @@ function makeCatchRuntime(overrides = {}) {
 }
 {
   const ctx = makeCatchRuntime({ weatherMult: 4, baitMult: 1.8 });
-  check('合成倍率は上限6倍で頭打ちになる', ctx.getCombinedFishingRareMult(3) === 6, `mult=${ctx.getCombinedFishingRareMult(3)}`);
+  const capped = ctx.getCombinedFishingRareMult(3); // えさ倍率は読んだら消える(mainの仕様)
+  check('合成倍率は上限6倍で頭打ちになる', capped === 6, `mult=${capped}`);
   ctx.__weatherMult = 1;
+  ctx.__baitMult = 1.8;
   check('竿+えさだけなら4.5倍', Math.abs(ctx.getCombinedFishingRareMult(3) - 4.5) < 1e-9);
+  check('えさ倍率は1回読んだら消える(連釣の2匹目には付かない)', ctx.getCombinedFishingRareMult(3) === 2.5);
   ctx.__baitMult = 1;
   check('竿だけなら2.5倍', ctx.getCombinedFishingRareMult(3) === 2.5 && ctx.getCombinedFishingRareMult(2) === 1.5 && ctx.getCombinedFishingRareMult(1) === 1);
 }

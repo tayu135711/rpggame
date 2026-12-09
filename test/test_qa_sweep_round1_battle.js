@@ -332,8 +332,9 @@ console.log('\n[12] 二重実行・連打のガード');
   // 2026/12/04 の「任意の再戦コンテンツなので逃走可」は上書きされた。
   check('トレーナー戦は逃走不可の対象に含める', /isTrainerBattle/.test(sliceBetween(uiSrc, 'function battleFleeBlocked', 'function setActionButtons')));
   // 2026/12/04 追加(判断バッチ): 「もういっかい！」保険の再挑戦では あまい香り を再消費しない
+  // 2026/12/09 変更(店の品揃えパワーアップ): ゴールド保険の成功率上乗せ(rateBonus)が第3引数に増えた
   check('捕獲の保険リトライは専用フラグで呼ばれる', /await executeCapture\(true, e\)/.test(commandsSrc)
-    && /async function executeCapture\(isInsuranceRetry: boolean = false, lockedTarget: BattleEnemy \| null = null\)/.test(commandsSrc));
+    && /async function executeCapture\(isInsuranceRetry: boolean = false, lockedTarget: BattleEnemy \| null = null, rateBonus: number = 0\)/.test(commandsSrc));
   check('あまい香りは保険リトライでは消費しない', /if \(!isInsuranceRetry && typeof consumables !== 'undefined' && consumables\.sweetScent > 0\)/.test(commandsSrc));
   check('捕獲は1戦闘の回数制限があり、実行時に減る', /captureUsesLeft = Math\.max\(0, captureUsesLeft - 1\)/.test(commandsSrc));
 }

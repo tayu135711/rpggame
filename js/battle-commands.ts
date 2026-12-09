@@ -1125,6 +1125,9 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
     const targetAffinity = (affinityMap && typeof affinityMap[targetElement] === 'number') ? affinityMap[targetElement] : 1.0;
     if (targetAffinity > 1.0) anyCritEffective = true;
     else if (targetAffinity < 1.0) anyCritWeak = true;
+    // 2026/12/09 追加(装備レア度の段階分け): 星4・星5の頭装備の弱点ダメージ倍率
+    const weakEquipMult = targetAffinity > 1.0
+      ? ((typeof getEquipWeaknessDamageMult === 'function') ? getEquipWeaknessDamageMult(fighter) : 1) : 1;
     const tMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(target) : target.mesh;
     // 2026/09/08 追加: ボスの自己ぼうぎょ上昇(guardUp)状態を反映する倍率
     const guardMult = ((target.defBuffTurns || 0) > 0) ? (target.defBuffMult ?? 1) : 1;
@@ -1140,14 +1143,14 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
         let hitDmg = rollSkillBaseDmg();
         const hitCrit = Math.random() < fighterCritChance(fighter, skill);
         if (hitCrit) hitDmg = Math.round(hitDmg * 1.7);
-        const part = Math.max(1, Math.round(hitDmg * targetAffinity * perHitMult * guardMult));
+        const part = Math.max(1, Math.round(hitDmg * targetAffinity * perHitMult * guardMult * weakEquipMult));
         hits.push(part);
         crits.push(hitCrit);
         total += part;
       }
       return { target, targetDmg: total, tMesh, hits, crits };
     }
-    let targetDmg = Math.round(dmg * targetAffinity * skillDmgMult);
+    let targetDmg = Math.round(dmg * targetAffinity * skillDmgMult * weakEquipMult);
     if ((target.defBuffTurns || 0) > 0) targetDmg = Math.round(targetDmg * (target.defBuffMult ?? 1));
     // 多段ヒット演出（合計ダメージは一切変えず、3連撃に分割して表示）
     const hits: number[] = targetDmg >= 6
@@ -1746,6 +1749,10 @@ async function executeSingleAttackCore(fighter: Fighter, element: string | null,
   if (typeof window.getPartyFormationBonusMult === 'function') dmg = Math.round(dmg * window.getPartyFormationBonusMult(fighter));
   const stab = typeof window.ELEMENT_ATK_STAB === 'number' ? window.ELEMENT_ATK_STAB : 1.25;
   dmg = Math.round(dmg * affinity * (element ? stab : 1));
+  // 2026/12/09 追加(装備レア度の段階分け): 星4・星5の頭装備の弱点ダメージ倍率
+  if (affinity > 1.0 && typeof getEquipWeaknessDamageMult === 'function') {
+    dmg = Math.round(dmg * getEquipWeaknessDamageMult(fighter));
+  }
   const normalCrit = !element && Math.random() < fighterCritChance(fighter);
   if (normalCrit) dmg = Math.round(dmg * 1.7);
   const elementCrit = !!element && Math.random() < fighterCritChance(fighter);
@@ -1791,9 +1798,9 @@ async function executeSingleAttackCore(fighter: Fighter, element: string | null,
     return;
   }
 
-  // ★5頭装備(王冠)の特殊能力: 通常攻撃時に15%の確率で2回攻撃
+  // ★5頭装備(王冠)の特殊能力: 通常攻撃時に25%の確率で2回攻撃 (2026/12/09 星5は最強格で15%→25%)
   if (!element && fighter.equips && fighter.equips['頭'] && fighter.equips['頭'].rarity === 5
-      && Math.random() < 0.15) {
+      && Math.random() < 0.25) {
     await wait(180);
     if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
     log(`<span style="color:var(--gold);">✦ ${escapeHtml(fighter.name)}の 王冠が輝いた！ もう1回こうげき！</span>`);
@@ -1813,6 +1820,9 @@ async function executeSingleAttackCore(fighter: Fighter, element: string | null,
     if (typeof window.getFreshnessAtkMult === 'function') followDmg = Math.round(followDmg * window.getFreshnessAtkMult(fighter));
     if (typeof window.getPartyFormationBonusMult === 'function') followDmg = Math.round(followDmg * window.getPartyFormationBonusMult(fighter));
     followDmg = Math.round(followDmg * affinity);
+    if (affinity > 1.0 && typeof getEquipWeaknessDamageMult === 'function') {
+      followDmg = Math.round(followDmg * getEquipWeaknessDamageMult(fighter));
+    }
     const followCrit = Math.random() < fighterCritChance(fighter);
     if (followCrit) followDmg = Math.round(followDmg * 1.7);
     if ((e.defBuffTurns || 0) > 0) followDmg = Math.round(followDmg * (e.defBuffMult ?? 1));

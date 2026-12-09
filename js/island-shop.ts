@@ -1449,29 +1449,34 @@ function renderDiamondShopList() {
       <button class="shop-tab-btn ${diamondShopTab === 'buy'  ? 'active' : ''}" id="btn-diamond-shop-tab-buy">ダイヤで買う</button>
       <button class="shop-tab-btn ${diamondShopTab === 'quiz' ? 'active' : ''}" id="btn-diamond-shop-tab-quiz">豆知識クイズ</button>
     </div>`;
+  // 2026/12/09 変更(装備レア度の段階分け): 星4装備はステージ10に進んでから買える
+  const nutritionEquipUnlocked = typeof isStageCleared === 'function' && isStageCleared(9);
+  const nutritionEquipButton = (id: string) => nutritionEquipUnlocked
+    ? renderPurchaseButton(id, DIAMOND_NUTRITION_EQUIP_PRICE, `ダイヤ${DIAMOND_NUTRITION_EQUIP_PRICE}こで買う`, 'diamonds')
+    : `<button class="shop-buy-btn" disabled>ステージ10で買えるよ</button>`;
   const buyHtml = `
     <div class="shop-wallet-note">所持ダイヤ：<strong>${typeof diamonds === 'number' ? diamonds : 0}</strong> こ</div>
     <div class="shop-item-row shop-section-title">特別装備</div>
     <div class="shop-item-row">
       <div>
         <div class="shop-item-name">栄養の余韻の帽子（星4・頭）</div>
-        <div class="shop-item-desc">固有効果「栄養の余韻」がつく装備。部位を選んで買えるよ</div>
+        <div class="shop-item-desc">固有効果「栄養の余韻」と弱点ダメージアップがつく装備。部位を選んで買えるよ</div>
       </div>
-      ${renderPurchaseButton('btn-buy-nutrition-equip-head', DIAMOND_NUTRITION_EQUIP_PRICE, `ダイヤ${DIAMOND_NUTRITION_EQUIP_PRICE}こで買う`, 'diamonds')}
+      ${nutritionEquipButton('btn-buy-nutrition-equip-head')}
     </div>
     <div class="shop-item-row">
       <div>
         <div class="shop-item-name">栄養の余韻の服（星4・服）</div>
-        <div class="shop-item-desc">固有効果「栄養の余韻」がつく装備。部位を選んで買えるよ</div>
+        <div class="shop-item-desc">固有効果「栄養の余韻」とHP自動回復がつく装備。部位を選んで買えるよ</div>
       </div>
-      ${renderPurchaseButton('btn-buy-nutrition-equip-body', DIAMOND_NUTRITION_EQUIP_PRICE, `ダイヤ${DIAMOND_NUTRITION_EQUIP_PRICE}こで買う`, 'diamonds')}
+      ${nutritionEquipButton('btn-buy-nutrition-equip-body')}
     </div>
     <div class="shop-item-row">
       <div>
         <div class="shop-item-name">栄養の余韻のくつ（星4・足）</div>
-        <div class="shop-item-desc">固有効果「栄養の余韻」がつく装備。部位を選んで買えるよ</div>
+        <div class="shop-item-desc">固有効果「栄養の余韻」とMP自動回復がつく装備。部位を選んで買えるよ</div>
       </div>
-      ${renderPurchaseButton('btn-buy-nutrition-equip-feet', DIAMOND_NUTRITION_EQUIP_PRICE, `ダイヤ${DIAMOND_NUTRITION_EQUIP_PRICE}こで買う`, 'diamonds')}
+      ${nutritionEquipButton('btn-buy-nutrition-equip-feet')}
     </div>
     <div class="shop-item-row shop-section-title">けいけんアップ</div>
     <div class="shop-item-row">
@@ -1661,6 +1666,11 @@ function buySweetScent() {
 // 部位を選んで確定で買える。価格は旧ガチャと同じ20ダイヤで、ダイヤの使い道を保つ。
 function buyNutritionEquip(part: EquipPartKey, name: string) {
   if (!diamondShopUiReady) return;
+  // 2026/12/09 変更(装備レア度の段階分け): 星4装備はステージ10に進んでから
+  if (!(typeof isStageCleared === 'function' && isStageCleared(9))) {
+    showToast('この装備は ステージ10に進むと 買えるようになるよ！');
+    return;
+  }
   const price = (typeof DIAMOND_NUTRITION_EQUIP_PRICE === 'number') ? DIAMOND_NUTRITION_EQUIP_PRICE : 20;
   if (diamonds < price) {
     showToast('ダイヤが たりないよ！');
@@ -1674,9 +1684,9 @@ function buyNutritionEquip(part: EquipPartKey, name: string) {
   updateCurrencyUI();
   showToast(`「${name}」を 買った！`);
   // 旧ガチャ結果表示と同じく、購入直後に効果ラベルを見せる
-  const specialLabel = typeof getEquipSpecialEffectLabel === 'function' ? getEquipSpecialEffectLabel(newEquip.specialEffect) : '';
+  const effectLabels = typeof getEquipEffectLabels === 'function' ? getEquipEffectLabels(newEquip) : [];
   const skillChangeLabel = typeof getEquipSkillChangeLabel === 'function' ? getEquipSkillChangeLabel(newEquip) : '';
-  const labelText = [specialLabel, skillChangeLabel].filter(Boolean).join(' / ');
+  const labelText = [...effectLabels, skillChangeLabel].filter(Boolean).join(' / ');
   if (diamondShopDialogueEl) diamondShopDialogueEl.textContent = labelText
     ? `「${labelText}」つきの特別な装備だよ！パーティ編成で付けてみてね！`
     : '栄養の余韻つきの特別な装備だよ！パーティ編成で付けてみてね！';

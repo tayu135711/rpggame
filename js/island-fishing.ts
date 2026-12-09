@@ -592,7 +592,10 @@ function pickFishCatch(rodTier: number): { name: string; sizeCm: number } {
   // 2026/12/09 追加(ユーザー承認): 竿の段階(2段階目×1.5・3段階目×2.5)と
   // とくせいえさ(×1.8、consumePremiumBaitRareMultで読んで消す)も掛け算で効く。
   // 天気×竿×えさの合計は上限6倍(getCombinedFishingRareMult)。
-  const rareMult = getCombinedFishingRareMult(rodTier);
+  // 合成関数が無い文脈(テストの切り出し実行等)では天気倍率だけに落とす。
+  const rareMult = (typeof getCombinedFishingRareMult === 'function')
+    ? getCombinedFishingRareMult(rodTier)
+    : ((typeof window !== 'undefined' && typeof window.getFishingRareWeightMult === 'function') ? window.getFishingRareWeightMult() : 1);
   const weights = FISH_SPECIES.map(f => (f.name === 'ブリ' || f.name === 'マグロ') ? f.weight * rareMult : f.weight);
   const totalWeight = weights.reduce((sum, w) => sum + w, 0);
   let r = Math.random() * totalWeight;
@@ -601,7 +604,10 @@ function pickFishCatch(rodTier: number): { name: string; sizeCm: number } {
     if (r < weights[i]!) { species = FISH_SPECIES[i]!; break; }
     r -= weights[i]!;
   }
-  return { name: species.name, sizeCm: rollFishSizeCm(species.name, rodTier) };
+  const sizeCm = (typeof rollFishSizeCm === 'function')
+    ? rollFishSizeCm(species.name, rodTier)
+    : Math.round(species.minCm + Math.random() * (species.maxCm - species.minCm));
+  return { name: species.name, sizeCm };
 }
 window.pickFishCatch = pickFishCatch;
 
@@ -620,7 +626,10 @@ const SEA_FISH_WEIGHTS: Record<string, number> = {
 
 /** 海上釣りの魚種・サイズを抽選する (pickFishCatch と同じ作法・重みだけ場所別) */
 function pickSeaFishCatch(rodTier: number): { name: string; sizeCm: number } {
-  const rareMult = getCombinedFishingRareMult(rodTier); // 2026/12/09: 竿・えさのレア倍率も桟橋と同じく効く(上限6倍)
+  // 2026/12/09: 竿・えさのレア倍率も桟橋と同じく効く(上限6倍)。合成関数が無い文脈では天気倍率だけに落とす
+  const rareMult = (typeof getCombinedFishingRareMult === 'function')
+    ? getCombinedFishingRareMult(rodTier)
+    : ((typeof window !== 'undefined' && typeof window.getFishingRareWeightMult === 'function') ? window.getFishingRareWeightMult() : 1);
   const weights = FISH_SPECIES.map(f => {
     const base = SEA_FISH_WEIGHTS[f.name] ?? f.weight;
     return (f.name === 'ブリ' || f.name === 'マグロ') ? base * rareMult : base;
@@ -632,7 +641,10 @@ function pickSeaFishCatch(rodTier: number): { name: string; sizeCm: number } {
     if (r < weights[i]!) { species = FISH_SPECIES[i]!; break; }
     r -= weights[i]!;
   }
-  return { name: species.name, sizeCm: rollFishSizeCm(species.name, rodTier) };
+  const sizeCm = (typeof rollFishSizeCm === 'function')
+    ? rollFishSizeCm(species.name, rodTier)
+    : Math.round(species.minCm + Math.random() * (species.maxCm - species.minCm));
+  return { name: species.name, sizeCm };
 }
 window.pickSeaFishCatch = pickSeaFishCatch;
 

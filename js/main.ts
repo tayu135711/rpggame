@@ -1171,7 +1171,10 @@ function animate() {
         let targetX = e.wanderTarget.x;
         let targetZ = e.wanderTarget.z;
         if (!isFleeing && e.returningHome) {
-          const homeDistNow = Math.hypot(e.mesh.position.x - e.homeX, e.mesh.position.z - e.homeZ);
+          // homeX/homeZ はループ冒頭で必ず初期化済み
+          const homeX = e.homeX as number;
+          const homeZ = e.homeZ as number;
+          const homeDistNow = Math.hypot(e.mesh.position.x - homeX, e.mesh.position.z - homeZ);
           if (homeDistNow < 0.6) {
             e.returningHome = false;
             e.wanderTimer = 0; // 帰宅完了 → 次フレームでホーム近くの徘徊先を選ぶ
@@ -1182,18 +1185,18 @@ function animate() {
               if (((e.homePathTimer as number) || 0) <= 0) {
                 e.homePathTimer = 0.4;
                 const from = worldToCell(e.mesh.position.x, e.mesh.position.z);
-                const to = worldToCell(e.homeX, e.homeZ);
+                const to = worldToCell(homeX, homeZ);
                 e.homePath = mazeFindPath(grid, from.r, from.c, to.r, to.c);
               }
               if (Array.isArray(e.homePath) && e.homePath.length > 0) {
-                const next = e.homePath[0];
+                const next = e.homePath[0]!;
                 targetX = cellToWorldX(next.c);
                 targetZ = cellToWorldZ(next.r);
                 if (Math.hypot(targetX - e.mesh.position.x, targetZ - e.mesh.position.z) < 0.5) {
                   e.homePath.shift();
                   if (e.homePath.length > 0) {
-                    targetX = cellToWorldX(e.homePath[0].c);
-                    targetZ = cellToWorldZ(e.homePath[0].r);
+                    targetX = cellToWorldX(e.homePath[0]!.c);
+                    targetZ = cellToWorldZ(e.homePath[0]!.r);
                   }
                 }
               }

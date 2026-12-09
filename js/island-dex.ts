@@ -1110,7 +1110,7 @@ function renderDenpaRosterView(): void {
     const eatBtnHtml = canEat ? `<button class="denpa-btn-act eat" onclick="requestEatFromBox(${boxIdx})" title="食べてHPと栄養を受け継ぐ">たべる</button>` : '';
     // 2026/12/06 削除(おまつり削除): 屋台へのおすそわけボタンは無くなった。
     const shareBtnHtml = '';
-    const statusBtnHtml = `<button class="denpa-btn-act secondary" onclick="showDenpaStatusModal(denpaSelectedFighter, { isLevelUp: false })">ステータス</button>`;
+    const statusBtnHtml = `<button class="denpa-btn-act secondary" onclick="openDenpaStatusFromRoster()">ステータス</button>`;
     // 2026/12/03 追加(cn): 装備の案内を見るまで、「そうび変更」ボタンに初回だけ目印(NEWバッジ+光る枠)を付ける。
     // 条件は「装備を1つ以上持っている」かつ「案内をまだ見ていない」かつ「装備画面をまだ開いていない」。
     // 装備できない仲間にはボタン自体が出ないので、目印も出ない。
@@ -1235,6 +1235,17 @@ function renderDenpaRosterView(): void {
   else disposeBoxFridgeScene();
 }
 window.renderDenpaRosterView = renderDenpaRosterView;
+
+// 2026/12/10 追加(表示追随バグ修正): 編成画面からステータスを開いたときは、閉じた後に
+// 一覧を描き直す。プレゼント育成や専用装備の付け替えで数値が変わっても、詳細バーの
+// HP/MP/こうげき表示やカードのHPバーが古いまま残らないようにするため。
+window.openDenpaStatusFromRoster = function(): void {
+  if (!denpaSelectedFighter) return;
+  showDenpaStatusModal(denpaSelectedFighter, {
+    isLevelUp: false,
+    onDone: () => renderDenpaRosterView(),
+  });
+};
 
 window.showPartyBoxDiffHelp = function(): void {
   if (typeof (window as any).showDialogue === 'function') {

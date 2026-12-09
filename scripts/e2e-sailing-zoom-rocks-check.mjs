@@ -512,7 +512,7 @@ try {
   const rockInfo = await safeEval(() => {
     const rock = SAIL_ROCKS.find(r => r.areaId === 1 && r.x === -48 && r.z === -88);
     const boat = islandPort.userData.boat;
-    boat.position.set(rock.x, boat.position.y, rock.z + rock.r + 14);
+    boat.position.set(rock.x, boat.position.y, rock.z + rock.r + 10);
     sailHeading = Math.PI; sailCamYaw = sailHeading;
     sailSpeed = 0; sailTurnVel = 0;
     sailSnapCameraToFrame();
@@ -531,9 +531,17 @@ try {
   for (;;) {
     hitState = await safeEval((rock) => {
       const boat = islandPort.userData.boat;
+      const dx = rock.x - boat.position.x;
+      const dz = rock.z - boat.position.z;
+      const dist = Math.hypot(dx, dz);
+      // 低fps環境で減速・逸れても衝突まで届くよう、岩の中心へ向け直し速度を保つ
+      if (dist > rock.r + 1.3 + 0.3 && typeof sailSpeed !== 'undefined' && sailSpeed < 4) {
+        sailHeading = Math.atan2(dx, dz);
+        sailSpeed = 5;
+      }
       return {
         hull: window.sailHullState ? window.sailHullState().hull : null,
-        dist: Math.hypot(boat.position.x - rock.x, boat.position.z - rock.z),
+        dist,
         speed: typeof sailSpeed !== 'undefined' ? sailSpeed : null,
       };
     }, rockInfo);

@@ -625,11 +625,18 @@ function buildPineappleWarrior() {
   });
 
   // 葉の剣 (右手側に構える)
+  // 2026/12/09 修正(夜間監査): 剣を根元の軸で回るグループにし、武器パーツとして明示登録する。
+  // 以前は登録上限で押し出され、剣が振られていなかった。
   const bladeMat = new THREE.MeshStandardMaterial({ color: 0x3f8a3f, flatShading: true });
+  const leafSword = new THREE.Group();
+  leafSword.position.set(0.46, 0.3, 0.1);
+  leafSword.rotation.z = -0.7;
   const blade = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.65, 4), bladeMat);
-  blade.position.set(0.46, 0.55, 0.1);
-  blade.rotation.z = -0.7;
-  g.add(blade);
+  blade.position.set(0, 0.3, 0);
+  leafSword.add(blade);
+  g.add(leafSword);
+  g.userData.weaponMesh = leafSword;
+  g.userData.weaponKind = 'sword';
 
   return g;
 }

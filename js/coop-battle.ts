@@ -313,6 +313,7 @@ interface CoopEvent {
   targetRef?: string; // 'boss' | 'minion0' | 'ally0'
   targetIndex?: number; // 対象の味方番号(ally対象のとき)
   skillName?: string;
+  mpCost?: number; // 2026/12/10 追加: 実際に消費したMP(対象無効で不発なら0)。再生側のMP表示に使う
   element?: string;
   crit?: boolean;
   weak?: boolean; // 弱点属性ヒット
@@ -392,7 +393,7 @@ function coopResolveTurn(state: CoopBattleState, commands: Record<number, { acti
       if (cmd.action === 'guard') {
         events.push({ kind: 'guard', actor: f.name, actorIndex: actor.idx, actorKind: 'fighter', actorRef: `fighter${actor.idx}`, text: `${f.name} は ぼうぎょしている` });
       } else if (cmd.action === 'skill' && f.skill && f.mp >= (f.skill.mpCost || 0)) {
-        f.mp -= f.skill.mpCost || 0;
+        // MPの消費は coopApplySkill 側で、対象が有効なときだけ行う(2026/12/10)
         coopApplySkill(state, actor.idx, cmd.target, events, rand);
       } else {
         // 通常攻撃
@@ -505,7 +506,35 @@ function coopApplySkill(state: CoopBattleState, fighterIdx: number, target: stri
   const atkMult = (f.atkBuffTurns && f.atkBuffTurns > 0 && f.atkBuffMult) ? f.atkBuffMult : 1;
   const element = skill.effectElement || f.element;
   const actorBase = { actorIndex: fighterIdx, actorKind: 'fighter' as const, actorRef: `fighter${fighterIdx}`, skillName: skill.name, element, motion: skill.motion };
-  events.push({ kind: 'skill', actor: f.name, ...actorBase, text: `${f.name} の ${skill.name}！` });
+  // 2026/12/10 修正(回復技のMP無駄): 実行時点で対象が無効ならMPを消費しない。
+  // 別の味方への自動振り替えはしない(通常戦闘・PvPと同じ)。
+  const coopAllyTarget = (): CoopFighterState => state.fighters[Number((target || 'ally0').slice(4))] || f;
+  let coopSkillValid = true;
+  let coopInvalidText = '';
+  if (skill.role === 'heal' && skill.target === 'single') {
+    const t = coopAllyTarget();
+    if (!coopFighterActive(t)) {
+      coopSkillValid = false;
+      coopInvalidText = t.retired ? `${t.name} は りだつしていて かいふくできなかった！` : `${t.name} は たおれていて かいふくできなかった！`;
+    }
+  } else if (skill.role === 'revive') {
+    if (!state.fighters.some((x) => x.hp <= 0 && !x.retired)) {
+      coopSkillValid = false;
+      coopInvalidText = 'しかし誰も倒れていなかった';
+    }
+  } else if (skill.role === 'buff' && skill.target === 'single') {
+    const t = coopAllyTarget();
+    if (!coopFighterActive(t)) {
+      coopSkillValid = false;
+      coopInvalidText = t.retired ? `${t.name} は りだつしていて こうかは なかった！` : `${t.name} は たおれていて こうかは なかった！`;
+    }
+  }
+  events.push({ kind: 'skill', actor: f.name, ...actorBase, mpCost: coopSkillValid ? (skill.mpCost || 0) : 0, text: `${f.name} の ${skill.name}！` });
+  if (!coopSkillValid) {
+    events.push({ kind: 'info', actor: f.name, ...actorBase, text: coopInvalidText });
+    return;
+  }
+  f.mp -= skill.mpCost || 0;
   switch (skill.role) {
     case 'attack': {
       const base = Math.round(f.atk * atkMult * (skill.dmgMult || 1.2) * rand(0.9, 1.2));
@@ -2674,7 +2703,9 @@ async function coopPlayEvent(ev: CoopEvent, postState: CoopBattleState): Promise
     if (typeof w.showSkillBanner === 'function') w.showSkillBanner(ev.skillName || '', ev.element || fighter.element || 'fire');
     if (model && typeof w.spawnSkillChargeEffect === 'function') w.spawnSkillChargeEffect(model, ev.element || fighter.element || 'fire');
     if (typeof w.logAction === 'function') w.logAction(fighter.name, ev.skillName || 'とくぎ');
-    const mpCost = (fighter.skillProfile && fighter.skillProfile.mpCost) || 0;
+    // 2026/12/10 修正: 対象無効で不発だった技はMPを消費していない。ホストが付けた
+    // 実際の消費MP(ev.mpCost)を優先し、無い旧イベントでは従来どおり技のMPを使う。
+    const mpCost = typeof ev.mpCost === 'number' ? ev.mpCost : ((fighter.skillProfile && fighter.skillProfile.mpCost) || 0);
     fighter.mp = Math.max(0, (fighter.mp || 0) - mpCost);
     if (typeof w.updateAllyHpList === 'function') w.updateAllyHpList();
     await coopWait(560);
@@ -2969,7 +3000,9 @@ async function coopRemoveMinionVisual(enemy: any): Promise<void> {
   }
   const trackedIdx = tracked ? bs.enemies.indexOf(tracked) : -1;
   bs.targetIdx = trackedIdx !== -1 ? trackedIdx : 0;
-  if (bs.targetIdx === 0) bs.isLockedOn = false;
+  // 2026/12/10 修正: 対象は選んだ時点で固定される仕様のため、対象がボス(先頭)へ
+  // 移ったあともその敵が固定対象になる。「ロック中」表示と固定対象を一致させる。
+  bs.isLockedOn = bs.enemies.length > 0;
   coopLog(`${coopBossDef((s.displayState || s.state)!.bossKey).minionName || 'しもべ'}を たおした！`);
   if (model && typeof w.triggerEnemyDefeatEffect === 'function') {
     w.triggerEnemyDefeatEffect(model, () => {

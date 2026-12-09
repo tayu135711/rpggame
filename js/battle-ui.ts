@@ -1959,7 +1959,7 @@ function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = fals
   // 2026/09/11 追加: 「魔法のフォーク」の1バトルあたりの残り使用回数(2回)。
   // 2026/12/04 追加(eb): faintedEnemies = 光復活の対象プール。たおれたザコをここへ控えておく
   // (battleState.enemies からは従来どおり即座に外れる。戦闘が終われば battleState ごと破棄される)。
-  battleState = { enemies: group, targetIdx: 0, isLockedOn: false, forkUsesRemaining: 2, faintedEnemies: [] }; // 2026/08/06: 初期状態はロックオンなし
+  battleState = { enemies: group, targetIdx: 0, isLockedOn: true, forkUsesRemaining: 2, faintedEnemies: [] }; // 2026/12/10 修正: 対象は選んだ時点で固定される仕様のため、戦闘開始直後から先頭の敵が固定対象。「ロック中」表示と固定対象を一致させるためロック状態で始める
   // 2026/12/09 追加(ボスラッシュ20連戦): 「○戦目 / 20」表示を戦闘開始で出す
   if (typeof (window as any).updateBossRushIndicator === 'function') (window as any).updateBossRushIndicator();
   window.battleState = battleState; // 2026/09/01 追加: window.battleStateが読み込み時のnullで

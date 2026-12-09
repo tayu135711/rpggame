@@ -100,6 +100,7 @@ interface Fighter {
   _iconUrl?: string | null;
   /** パーティ画面用の大型3Dポートレート(dataURL)キャッシュ。 */
   _portraitUrl?: string | null;
+  _statusPreviewUrl?: string | null;
   // 戦闘中の一時的な状態(ターン内でセット/クリアされる)
   defending?: boolean;
   bound?: boolean;
@@ -593,7 +594,7 @@ function gainExp(fighter: Fighter, amount: number): void {
       fighter.maxHp += hpBoost;
       fighter.atk   += atkBoost;
       fighter.hp     = fighter.maxHp;
-      fighter._iconUrl = null; // 進化後の見た目でアイコンを作り直す
+      fighter._iconUrl = null; fighter._statusPreviewUrl = null; // 進化後の見た目でアイコンを作り直す
 
       // 進化後専用技(EVOLVED_SKILL_PROFILES)の習得 (2026/08/17 追加)
       let learnedSkill = null;
@@ -691,6 +692,85 @@ _iconScene.add(_iconSun);
 const _iconCamera = new THREE.PerspectiveCamera(32, 1, 0.1, 20);
 
 /**
+ * 2026/12/09 追加(レベルアップカード統一): アイコン撮影の共通フレーミング。
+ * 以前は「最大寸法×0.7×2.3」の距離で撮っていたため、縦画角32°では
+ * 最大寸法が枠の約108%になり、横に広いキャラは左右が、背の高いキャラは
+ * 上下が見切れ、見かけの大きさもキャラごとにばらついていた。
+ * バウンディングボックスの縦・横それぞれが必ず収まる距離を画角から計算し、
+ * 中心をボックス中心にそろえることで、全キャラが同じ見かけの大きさ
+ * (制限側の軸が枠の約89%を占める)で切れずに写るようにする。
+ */
+function frameIconCamera(model: any): { center: any; dist: number } {
+  const box = new THREE.Box3().setFromObject(model);
+  const size = new THREE.Vector3(); box.getSize(size);
+  const center = new THREE.Vector3(); box.getCenter(center);
+  const tanHalf = Math.tan(THREE.MathUtils.degToRad(_iconCamera.fov / 2));
+  const halfW = Math.max(size.x, size.z, 0.4) / 2;
+  const halfH = Math.max(size.y, 0.4) / 2;
+  // 奥行きぶん(size.z/2)を足し、手前の面が近づいて大きく見える分も収める
+  const dist = Math.max(halfW, halfH) / tanHalf * 1.12 + size.z / 2;
+  _iconCamera.position.set(center.x, center.y, center.z + dist);
+  _iconCamera.lookAt(center.x, center.y, center.z);
+  _iconCamera.updateProjectionMatrix();
+  return { center, dist };
+}
+
+/**
+ * 2026/12/09 追加(レベルアップカード統一): 撮影結果そのものを測って寄せ直す2段撮影。
+ * バウンディングボックスだけでは、丸いキャラ(輪郭が中心面にある)と
+ * 平らなキャラ(輪郭が手前にある)で見かけの大きさがずれるため、
+ * 1回撮って不透明ピクセルの範囲を測り、枠の90%を占める距離と中心へ寄せ直して撮り直す。
+ * これで全キャラの見かけの大きさと位置がそろう。
+ */
+let _measureCanvas: HTMLCanvasElement | null = null;
+function renderFramedCapture(model: any, px: number): string {
+  ensureCaptureRenderer();
+  _captureRenderer.setSize(px, px, false);
+  _captureRenderer.setClearColor(0x000000, 0);
+  const { center, dist } = frameIconCamera(model);
+  _captureRenderer.clear();
+  _captureRenderer.render(_iconScene, _iconCamera);
+
+  if (!_measureCanvas) _measureCanvas = document.createElement('canvas');
+  const bw = _captureCanvas.width, bh = _captureCanvas.height;
+  _measureCanvas.width = bw; _measureCanvas.height = bh;
+  const g = _measureCanvas.getContext('2d');
+  if (g && bw > 0 && bh > 0) {
+    g.clearRect(0, 0, bw, bh);
+    g.drawImage(_captureCanvas, 0, 0);
+    const data = g.getImageData(0, 0, bw, bh).data;
+    let minX = Infinity, minY = Infinity, maxX = -1, maxY = -1;
+    for (let y = 0; y < bh; y++) {
+      for (let x = 0; x < bw; x++) {
+        const alpha = data[(y * bw + x) * 4 + 3];
+        if (alpha !== undefined && alpha > 16) {
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+      }
+    }
+    if (maxX >= 0) {
+      const cw = maxX - minX + 1, ch = maxY - minY + 1;
+      const fill = Math.max(cw / bw, ch / bh);
+      const targetFill = 0.9;
+      const newDist = dist * (fill / targetFill);
+      const tanHalf = Math.tan(THREE.MathUtils.degToRad(_iconCamera.fov / 2));
+      const worldPerPx = 2 * tanHalf * newDist / bw;
+      const offsetX = ((minX + maxX) / 2 - bw / 2) * worldPerPx;
+      const offsetY = ((minY + maxY) / 2 - bh / 2) * worldPerPx;
+      _iconCamera.position.set(center.x + offsetX, center.y - offsetY, center.z + newDist);
+      _iconCamera.lookAt(center.x + offsetX, center.y - offsetY, center.z);
+      _iconCamera.updateProjectionMatrix();
+      _captureRenderer.clear();
+      _captureRenderer.render(_iconScene, _iconCamera);
+    }
+  }
+  return _captureCanvas.toDataURL('image/png');
+}
+
+/**
  * 【2026/08/13 追加】会話ウィンドウの顔アイコン用。fighter(捕獲対象)に紐づかない
  * 任意のモデル(村人NPC・タケオ・スイートポテト等)も同じレンダリングパイプラインで
  * サムネイル化できるよう、cacheKeyで結果を使い回す汎用版。
@@ -707,21 +787,7 @@ function getPortraitIconUrl(cacheKey: string, buildModelFn: (() => any) | null |
   if (!model) return null;
   _iconScene.add(model);
 
-  const box    = new THREE.Box3().setFromObject(model);
-  const size   = new THREE.Vector3(); box.getSize(size);
-  const center = new THREE.Vector3(); box.getCenter(center);
-  const radius = Math.max(size.x, size.y, size.z, 0.4) * 0.7;
-
-  _iconCamera.position.set(center.x, center.y + size.y * 0.08, center.z + radius * 2.3);
-  _iconCamera.lookAt(center.x, center.y, center.z);
-  _iconCamera.updateProjectionMatrix();
-
-  ensureCaptureRenderer();
-  _captureRenderer.setSize(128, 128, false);
-  _captureRenderer.setClearColor(0x000000, 0);
-  _captureRenderer.clear();
-  _captureRenderer.render(_iconScene, _iconCamera);
-  const url = _captureCanvas.toDataURL('image/png');
+  const url = renderFramedCapture(model, 128);
   _portraitIconCache[cacheKey] = url;
 
   _iconScene.remove(model);
@@ -979,21 +1045,7 @@ function getFighterIconUrl(fighter: Fighter): string {
   _iconScene.add(model);
 
   // モデル全体のバウンディングボックスに合わせてカメラを自動フレーミング
-  const box    = new THREE.Box3().setFromObject(model);
-  const size   = new THREE.Vector3(); box.getSize(size);
-  const center = new THREE.Vector3(); box.getCenter(center);
-  const radius = Math.max(size.x, size.y, size.z, 0.4) * 0.7;
-
-  _iconCamera.position.set(center.x, center.y + size.y * 0.08, center.z + radius * 2.3);
-  _iconCamera.lookAt(center.x, center.y, center.z);
-  _iconCamera.updateProjectionMatrix();
-
-  ensureCaptureRenderer();
-  _captureRenderer.setSize(128, 128, false);
-  _captureRenderer.setClearColor(0x000000, 0);
-  _captureRenderer.clear();
-  _captureRenderer.render(_iconScene, _iconCamera);
-  fighter._iconUrl = _captureCanvas.toDataURL('image/png');
+  fighter._iconUrl = renderFramedCapture(model, 128);
 
   // 使い終わったモデルは破棄してメモリリークを防ぐ
   _iconScene.remove(model);
@@ -1006,6 +1058,39 @@ function getFighterIconUrl(fighter: Fighter): string {
 
   return fighter._iconUrl;
 }
+
+/**
+ * 2026/12/09 追加(レベルアップカード統一): ステータス画面の大きなプレビュー用画像。
+ * アイコン(128px)を拡大表示すると粗く、見かけの大きさもばらついていたため、
+ * 384pxで撮り直し、frameIconCamera で全キャラ同じ見かけの大きさにそろえる。
+ * お絵かきの仲間は完成済みアイコン(正方形に収めた絵)をそのまま使う。
+ */
+function getStatusPreviewUrl(fighter: Fighter): string {
+  if (fighter._statusPreviewUrl) return fighter._statusPreviewUrl;
+
+  const drawnVisual = (fighter.isDrawnAlly && fighter.typeRef) ? (fighter.typeRef.drawnVisual as DrawnAllyVisual | undefined) : undefined;
+  if (drawnVisual?.iconUrl) { fighter._statusPreviewUrl = drawnVisual.iconUrl; return drawnVisual.iconUrl; }
+
+  const model = fighter.isTrainer
+    ? buildTrainerVisualModel(fighter)
+    : (fighter.evolved && fighter.typeRef?.evolvedBuild ? fighter.typeRef.evolvedBuild({ ally: true }) : fighter.typeRef?.build?.({ ally: true, hatless: !!fighter.equips['頭'] }));
+  if (!model) return getFighterIconUrl(fighter);
+  if (typeof attachEquipmentVisuals === 'function') attachEquipmentVisuals(model, fighter);
+  _iconScene.add(model);
+
+  fighter._statusPreviewUrl = renderFramedCapture(model, 384);
+
+  _iconScene.remove(model);
+  model.traverse((o: any) => {
+    if (o.geometry) o.geometry.dispose();
+    if (o.material) {
+      (Array.isArray(o.material) ? o.material : [o.material]).forEach((m: any) => m.dispose());
+    }
+  });
+
+  return fighter._statusPreviewUrl;
+}
+window.getStatusPreviewUrl = getStatusPreviewUrl;
 
 /**
  * ENEMY_TYPESの要素(type)から直接アイコン画像(dataURL)を作る。図鑑用。
@@ -1026,21 +1111,7 @@ function getMonsterTypeIconUrl(
   if (!model) return '';
   _iconScene.add(model);
 
-  const box    = new THREE.Box3().setFromObject(model);
-  const size   = new THREE.Vector3(); box.getSize(size);
-  const center = new THREE.Vector3(); box.getCenter(center);
-  const radius = Math.max(size.x, size.y, size.z, 0.4) * 0.7;
-
-  _iconCamera.position.set(center.x, center.y + size.y * 0.08, center.z + radius * 2.3);
-  _iconCamera.lookAt(center.x, center.y, center.z);
-  _iconCamera.updateProjectionMatrix();
-
-  ensureCaptureRenderer();
-  _captureRenderer.setSize(128, 128, false);
-  _captureRenderer.setClearColor(0x000000, 0);
-  _captureRenderer.clear();
-  _captureRenderer.render(_iconScene, _iconCamera);
-  type[cacheKey] = _captureCanvas.toDataURL('image/png');
+  type[cacheKey] = renderFramedCapture(model, 128);
 
   _iconScene.remove(model);
   model.traverse((o: any) => {
@@ -1326,7 +1397,7 @@ function normalizeEquipmentOwners(): void {
       if (!playerEquipInventory.includes(item)) playerEquipInventory.push(item);
       fighter.equips[part] = null;
     });
-    fighter._iconUrl = null;
+    fighter._iconUrl = null; fighter._statusPreviewUrl = null;
   });
 }
 window.normalizeEquipmentOwners = normalizeEquipmentOwners;
@@ -1566,7 +1637,7 @@ function equipSignatureItem(fighter: Fighter, item: SignatureEquipItem | null | 
   unequipSignatureItem(fighter);
   fighter.signatureEquip = item;
   item.equippedTo = fighter;
-  fighter._iconUrl = null;
+  fighter._iconUrl = null; fighter._statusPreviewUrl = null;
   return true;
 }
 
@@ -1575,7 +1646,7 @@ function unequipSignatureItem(fighter: Fighter | null | undefined): boolean {
   if (!fighter || !fighter.signatureEquip) return false;
   fighter.signatureEquip.equippedTo = null;
   fighter.signatureEquip = null;
-  fighter._iconUrl = null;
+  fighter._iconUrl = null; fighter._statusPreviewUrl = null;
   return true;
 }
 
@@ -1699,7 +1770,7 @@ function equipItem(fighter: Fighter, item: EquipItemLike | null | undefined): bo
 
   // 2026/08/04 追加: 頭・服は見た目に反映されるため、装備し直したらアイコンを作り直す
   // 2026/10/08 修正: 足(ブーツ)も見た目に反映される(外す側は元から対象だった)ので、装備側も対象にする
-  if (part === '頭' || part === '服' || part === '足') fighter._iconUrl = null;
+  if (part === '頭' || part === '服' || part === '足') fighter._iconUrl = null; fighter._statusPreviewUrl = null;
   // 2026/08/06 追加: プレイヤー本人の「服」なら、フィールド上の見た目(裸⇔着用)も即反映する
   // 2026/10/08 修正: 頭・足も同様に即反映する。以前は「服」だけ作り直していたため、ぼうしやブーツを
   // 付けても島の主人公に出ず(標準の帽子のまま)、外しても残り、次に服を着替えた瞬間に突然切り替わっていた
@@ -1729,7 +1800,7 @@ function unequipItem(fighter: Fighter, part: EquipPartKey): boolean {
   fighter.equips[part] = null;
 
   // すべての部位が見た目に反映されるため、外したらアイコンを作り直す
-  if (part === '頭' || part === '服' || part === '足') fighter._iconUrl = null;
+  if (part === '頭' || part === '服' || part === '足') fighter._iconUrl = null; fighter._statusPreviewUrl = null;
   // 2026/08/06 追加: プレイヤー本人の「服」なら、フィールド上の見た目(裸⇔着用)も即反映する
   // 2026/10/08 修正: 頭・足も即反映する(装備側と同じ理由)
   if (part === '頭' || part === '服' || part === '足') {

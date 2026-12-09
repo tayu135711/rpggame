@@ -388,7 +388,7 @@ function pickFishCatch(rodTier: number): { name: string; sizeCm: number } {
   // 2026/12/03 追加(dk): 雨の日と夜は、レアな魚(ブリ・マグロ)が出やすくなる
   // (雨×2・夜×2。夜の釣り場=島の桟橋の先の月明かりの魚影)。
   // 2026/12/09 追加(店の品揃えパワーアップ): とくせいえさを使った回はレア倍率に上乗せする
-  const rareMult = ((typeof window !== 'undefined' && typeof window.getFishingRareWeightMult === 'function') ? window.getFishingRareWeightMult() : 1) * consumePremiumBaitRareMult();
+  const rareMult = ((typeof window !== 'undefined' && typeof window.getFishingRareWeightMult === 'function') ? window.getFishingRareWeightMult() : 1) * ((typeof consumePremiumBaitRareMult === 'function') ? consumePremiumBaitRareMult() : 1);
   const weights = FISH_SPECIES.map(f => (f.name === 'ブリ' || f.name === 'マグロ') ? f.weight * rareMult : f.weight);
   const totalWeight = weights.reduce((sum, w) => sum + w, 0);
   let r = Math.random() * totalWeight;
@@ -419,7 +419,7 @@ const SEA_FISH_WEIGHTS: Record<string, number> = {
 /** 海上釣りの魚種・サイズを抽選する (pickFishCatch と同じ作法・重みだけ場所別) */
 function pickSeaFishCatch(rodTier: number): { name: string; sizeCm: number } {
   // 2026/12/09 追加(店の品揃えパワーアップ): とくせいえさを使った回はレア倍率に上乗せする
-  const rareMult = ((typeof window !== 'undefined' && typeof window.getFishingRareWeightMult === 'function') ? window.getFishingRareWeightMult() : 1) * consumePremiumBaitRareMult();
+  const rareMult = ((typeof window !== 'undefined' && typeof window.getFishingRareWeightMult === 'function') ? window.getFishingRareWeightMult() : 1) * ((typeof consumePremiumBaitRareMult === 'function') ? consumePremiumBaitRareMult() : 1);
   const weights = FISH_SPECIES.map(f => {
     const base = SEA_FISH_WEIGHTS[f.name] ?? f.weight;
     return (f.name === 'ブリ' || f.name === 'マグロ') ? base * rareMult : base;

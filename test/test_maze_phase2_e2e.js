@@ -548,6 +548,23 @@ async function departToStage(stageNo) {
   // (発見ゲート)。このドライバは「船で発見済みのプレイヤー」として進める
   ev(`if (window.markSailPortVisited) window.markSailPortVisited(${stageNo});`);
   click('#btn-depart');
+  // 2026/12/10 追加(会話選択肢の拡大への追随): 初回出発時は見送り会話が先に
+  // 流れるため、ステージに入るまで会話送り・選択肢クリックを続ける
+  // (序盤編 departToStage と同じ形)。
+  {
+    const t0 = Date.now();
+    let entered = false;
+    while (Date.now() - t0 < 90000) {
+      if (ev(`typeof currentStageNo !== 'undefined' && currentStageNo === ${stageNo}`)) { entered = true; break; }
+      // fieldSettle と同じ捌き方にする(汎用確認や遅れて出るモーダルを残すと
+      // 入場後の移動入力が止まるため)
+      if (await pumpBattleModals()) continue;
+      if (await pumpLateModals()) continue;
+      if (ev(`typeof dialogueOpen !== 'undefined' && dialogueOpen`)) { ev(`advanceDialogue();`); await sleep(120); continue; }
+      await sleep(200);
+    }
+    if (!entered) throw new Error(`タイムアウト(ステージ${stageNo}に入る) 状態=${JSON.stringify(dumpState())}`);
+  }
 }
 
 /** 探索中メニューの「島にもどる」で島へ帰る(実操作) */

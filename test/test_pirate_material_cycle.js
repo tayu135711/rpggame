@@ -198,112 +198,81 @@ check('出来上がりの表示にも新しい名前が出る', lifeElements.get
   check('おかしなおべんとうは追加されない', life(`cookedMeals.length`) === 2);
 }
 
-// ---------- 海賊C: オアシスの交換モーダル ----------
-console.log('--- 海賊C: オアシスの実り交換(一覧モーダル) ---');
-const harvestTradesMatch = eventSrc.match(/const HARVEST_TRADES[^=]*= \[[\s\S]*?\n\];/);
-check('実り交換の品目表が1つにまとまっている', !!harvestTradesMatch);
-function makeTradeCtx(compostInit) {
-  const compostState = { berries: compostInit.berries || 0, nuts: compostInit.nuts || 0, growth: 0 };
-  const harvestCalls = [];
-  const baitCalls = [];
-  const toasts = [];
-  const dialogues = [];
-  const registry = {};
-  const created = [];
-  function fakeEl(id) {
-    const el = {
-      id, innerHTML: '', textContent: '', style: {},
-      classList: { add() {}, remove() {} },
-      addEventListener() {},
-      setAttribute() {},
+// ---------- 実り交換・イベント説明の削除 (2026/12/09) ----------
+console.log('--- 実り交換・イベント説明の削除と旅人の守りの移設 ---');
+check('実り交換の品目表・モーダル・実行関数が残っていない',
+  !eventSrc.includes('HARVEST_TRADES') && !eventSrc.includes('openHarvestTradeModal')
+  && !eventSrc.includes('function tradeHarvestItem') && !eventSrc.includes('harvest-trade-modal'));
+check('イベント説明の会話が残っていない',
+  !eventSrc.includes('function showEventHelpDialogue') && !eventSrc.includes("label: 'イベントの話を聞く'"));
+check('タケオの用件は「さかなを あげる」と「やめる」だけ',
+  /function talkToTakeoErrand[\s\S]*?label: 'さかなを あげる'[\s\S]*?label: 'やめる'/.test(eventSrc)
+  && !eventSrc.includes("label: '実りを交換する'"));
+check('魚50ぴきでイベント105が解放される仕組みは残っている',
+  eventSrc.includes('FISH_GRUDGE_UNLOCK_FISH = 50') && eventSrc.includes('function giveFishToTakeo'));
+check('初回会話の採集依頼解放は残っている',
+  /function talkToTakeoErrand[\s\S]*?islandForageQuestAccepted = true/.test(eventSrc));
+{
+  // 交換品は店や他の経路で手に入る (入手不能が出ていないこと)
+  const shopSrc = fs.readFileSync(path.join(root, 'js', 'island-shop.ts'), 'utf8');
+  const decoSrc = fs.readFileSync(path.join(root, 'js', 'island-decoration.ts'), 'utf8');
+  check('薬3種はどうぐやで買える',
+    shopSrc.includes('btn-buy-potion') && shopSrc.includes('btn-buy-mp-potion') && shopSrc.includes('btn-buy-revive'));
+  check('やさい・ハーブ・えさはどうぐやで買える',
+    shopSrc.includes("grantFieldHarvest(item.kind, 1)") && shopSrc.includes('buyBait'));
+  check('干し網・看板はどうぐやで買える',
+    /key: 'dryingnet'[^}]*source: 'shop'/.test(decoSrc) && /key: 'signboard'[^}]*source: 'shop'/.test(decoSrc));
+}
+{
+  // 「旅人の守り」は難破船3回クリアの追加報酬で1回だけ渡る
+  const grantSrc = extractFunction(eventSrc, 'function grantEventChapterRewards(');
+  const wreckSrc = extractFunction(eventSrc, 'function grantEventWreckClearRewards(');
+  const scaleSrc = extractFunction(eventSrc, 'function scaleCoinForEvent(');
+  const charmSrc = extractFunction(eventSrc, 'function ownsTravelerCharm(');
+  check('難破船報酬と旅人の守り判定の関数が抜き出せる', !!grantSrc && !!wreckSrc && !!scaleSrc && !!charmSrc);
+  if (grantSrc && wreckSrc && scaleSrc && charmSrc) {
+    const makeCtx = (initialInv) => {
+      const compostState = { berries: 0, nuts: 0, growth: 0 };
+      const ctx = {
+        console,
+        window: {
+          getCompostSaveState: () => compostState,
+          restoreCompostSaveState: (st) => { compostState.berries = st.berries; compostState.nuts = st.nuts; compostState.growth = st.growth; },
+          coins: 0, playerEquipInventory: initialInv.slice(),
+          getAllFighters: () => [],
+          updateCurrencyUI() {}, saveGame() {}, showToast() {},
+        },
+      };
+      vm.createContext(ctx);
+      const code = 'let eventGardenProgress = { wreckClears: 0, claimedWreckMilestones: [] };\n'
+        + scaleSrc + '\n' + charmSrc + '\n' + grantSrc + '\n' + wreckSrc;
+      const grant = runJsIn(ctx, code, 'grantEventWreckClearRewards');
+      return { ctx, grant, compostState };
     };
-    return el;
+    const a = makeCtx([]);
+    const r1 = a.grant();
+    const r2 = a.grant();
+    const r3 = a.grant();
+    check('難破船1・2回クリアでは旅人の守りは渡らない',
+      !r1.messages.some(m => m.includes('旅人の守り')) && !r2.messages.some(m => m.includes('旅人の守り'))
+      && a.ctx.window.playerEquipInventory.length === 1);
+    check('難破船3回クリアで旅人の守りが渡る',
+      r3.messages.some(m => m.includes('限定装備「旅人の守り」を手に入れた'))
+      && a.ctx.window.playerEquipInventory[0].name === '旅人の守り'
+      && a.ctx.window.playerEquipInventory[0].rarity === 4
+      && a.ctx.window.playerEquipInventory[0].hpBonus === 30
+      && a.ctx.window.playerEquipInventory[0].atkBonus === 8);
+    const r4 = a.grant();
+    check('4回目以降は重複して渡らない',
+      !r4.messages.some(m => m.includes('旅人の守り')) && a.ctx.window.playerEquipInventory.length === 1);
+    check('難破船の実り報酬は残っている (初回 野いちご6・木の実5)',
+      a.compostState.berries === 6 + 2 + 2 + 4 + 2 && a.compostState.nuts === 5 + 1 + 1 + 3 + 1);
+    const b = makeCtx([{ id: 'x', name: '旅人の守り', part: '服', rarity: 4, hpBonus: 30, atkBonus: 8 }]);
+    b.grant(); b.grant();
+    const rb3 = b.grant();
+    check('すでに持っているときは3回クリアでも渡らない',
+      !rb3.messages.some(m => m.includes('旅人の守り')) && b.ctx.window.playerEquipInventory.length === 1);
   }
-  ['harvest-trade-modal', 'harvest-trade-box'].forEach(id => { registry[id] = fakeEl(id); });
-  const ctx = {
-    console,
-    consumables: { potion: 0, mpPotion: 0, revive: 0 },
-    document: {
-      getElementById: (id) => registry[id] || null,
-      createElement: () => { const el = fakeEl(''); created.push(el); return el; },
-      body: { appendChild() {} },
-      addEventListener() {},
-    },
-    window: {
-      getCompostSaveState: () => ({ ...compostState }),
-      restoreCompostSaveState: (s) => { compostState.berries = s.berries; compostState.nuts = s.nuts; compostState.growth = s.growth; },
-      getFieldHarvestCounts: () => ({ vegetable: 1, herb: 0, berries: compostState.berries, nuts: compostState.nuts }),
-      grantFieldHarvest: (kind, n) => { harvestCalls.push([kind, n]); },
-      addFishingBait: (n) => { baitCalls.push(n); },
-      baitCount: 2,
-      coins: 0,
-      playerEquipInventory: [],
-      updateCurrencyUI() {},
-      saveGame() {},
-      showToast: (m) => toasts.push(m),
-      showDialogue: (lines) => { dialogues.push(lines); },
-      SFX: { coin() {} },
-    },
-  };
-  vm.createContext(ctx);
-  const code = (harvestTradesMatch ? harvestTradesMatch[0] + '\n' : '')
-    + extractFunction(eventSrc, 'function tradeHarvestItem(') + '\n'
-    + extractFunction(eventSrc, 'function ensureHarvestTradeModal(') + '\n'
-    + extractFunction(eventSrc, 'function renderHarvestTradeModal(') + '\n'
-    + extractFunction(eventSrc, 'function closeHarvestTradeModal(') + '\n'
-    + extractFunction(eventSrc, 'function openHarvestTradeModal(');
-  const fns = runJsIn(ctx, code, '{ tradeHarvestItem, openHarvestTradeModal, closeHarvestTradeModal }');
-  return { ctx, compost: compostState, harvestCalls, baitCalls, toasts, dialogues, registry, fns };
-}
-{
-  const t = makeTradeCtx({ berries: 5, nuts: 3 });
-  const trades = runJsIn(t.ctx, (harvestTradesMatch ? harvestTradesMatch[0] : ''), 'HARVEST_TRADES');
-  check('交換品目が10品ある(既存5品＋循環3品＋家具2品)', trades.length === 10, `count=${trades.length}`);
-  check('家具の品目2品(干し網・看板)と値段が入っている',
-    trades.find(x => x.id === 'deco-dryingnet').costBerries === 2 && trades.find(x => x.id === 'deco-dryingnet').costNuts === 2
-    && trades.find(x => x.id === 'deco-signboard').costBerries === 3 && trades.find(x => x.id === 'deco-signboard').costNuts === 1);
-  check('既存の5品と値段が残っている',
-    trades.find(x => x.id === 'potion').costBerries === 1
-    && trades.find(x => x.id === 'mpPotion').costBerries === 2
-    && trades.find(x => x.id === 'revive').costNuts === 1
-    && trades.find(x => x.id === 'coins').costNuts === 2
-    && trades.find(x => x.id === 'charm').costBerries === 2 && trades.find(x => x.id === 'charm').costNuts === 2);
-  check('循環の品目3品と値段が入っている',
-    trades.find(x => x.id === 'vegetable').costBerries === 3
-    && trades.find(x => x.id === 'herb').costNuts === 3
-    && trades.find(x => x.id === 'bait').costBerries === 2);
-  check('野いちご3こでやさい1こに交換できる',
-    t.fns.tradeHarvestItem('vegetable') === true && t.compost.berries === 2
-    && t.harvestCalls.some(c => c[0] === 'vegetable' && c[1] === 1));
-  check('野いちご2こで魚のえさ5こに交換できる',
-    t.fns.tradeHarvestItem('bait') === true && t.compost.berries === 0 && t.baitCalls.includes(5));
-  check('木の実3こでハーブ1こに交換できる',
-    t.fns.tradeHarvestItem('herb') === true && t.compost.nuts === 0 && t.harvestCalls.some(c => c[0] === 'herb' && c[1] === 1));
-  check('実りが無くなると交換できない', t.fns.tradeHarvestItem('potion') === false && t.compost.berries === 0);
-  check('既存の品目も交換できる(HPポーション)', (() => {
-    const t2 = makeTradeCtx({ berries: 1, nuts: 0 });
-    return t2.fns.tradeHarvestItem('potion') === true && t2.ctx.consumables.potion === 1 && t2.compost.berries === 0;
-  })());
-  check('知らない品目は交換できない', t.fns.tradeHarvestItem('nope') === false);
-  check('交換のトーストが出る', t.toasts.some(x => x.includes('やさい')));
-}
-{
-  const t = makeTradeCtx({ berries: 3, nuts: 0 });
-  t.fns.openHarvestTradeModal();
-  check('実りがあると交換モーダルが開く', t.registry['harvest-trade-modal'].style.display === 'flex');
-  const html = t.registry['harvest-trade-box'].innerHTML;
-  check('交換モーダルに全品が並ぶ',
-    html.includes('HPポーション') && html.includes('旅人の守り') && html.includes('やさい ×1')
-    && html.includes('ハーブ ×1') && html.includes('魚のえさ ×5'));
-  check('交換モーダルに実りの在庫と素材が見える', html.includes('野いちご 3こ') && html.includes('やさい 1こ') && html.includes('えさ 2こ'));
-  check('買えない品目はボタンが押せない(木の実が無いのでハーブは買えない)', html.includes("tradeHarvestItem('herb')") && html.includes('実りが たりないよ'));
-  t.fns.closeHarvestTradeModal();
-  check('交換モーダルを閉じられる', t.registry['harvest-trade-modal'].style.display === 'none');
-  const t2 = makeTradeCtx({ berries: 0, nuts: 0 });
-  t2.fns.openHarvestTradeModal();
-  check('実りが無いとモーダルは開かず案内の会話が出る',
-    t2.registry['harvest-trade-modal'].style.display !== 'flex' && t2.dialogues.length === 1
-    && t2.dialogues[0].some(l => l.text.includes('野いちご')));
 }
 
 // ---------- 海賊C: オアシス削除後の移設 (2026/12/07) ----------
@@ -316,12 +285,12 @@ check('海賊の報酬はイベント章の報酬に残っている', eventSrc.i
 console.log('--- 既存の仕組みが残っている ---');
 check('おまつりへの導線が残っていない',
   !eventSrc.includes('openFestivalModal') && !eventSrc.includes('おまつり屋台通りへ'));
-check('海賊: タケオから実りの交換が開ける', /function talkToTakeoHarvest[\s\S]*?openHarvestTradeModal/.test(eventSrc));
+check('海賊: タケオの用件はさかなをあげるだけ (2026/12/09)', /function talkToTakeoErrand[\s\S]*?giveFishToTakeo/.test(eventSrc) && !eventSrc.includes('openHarvestTradeModal'));
 // 2026/12/08 変更: 確認ダイアログではなく会話ボックス内の選択肢で選ぶ
 check('タケオの用件に「さかなを あげる」があり説明文はない',
   eventSrc.includes("label: 'さかなを あげる'")
   && eventSrc.includes('function giveFishToTakeo')
-  && eventSrc.includes('FISH_GRUDGE_UNLOCK_FISH = 10')
+  && eventSrc.includes('FISH_GRUDGE_UNLOCK_FISH = 50')
   && !eventSrc.includes('集めた野いちご・木の実は、俺と交換できるぞ'));
 check('魚のうらみ(105)の登録と解放条件がある',
   (() => {
@@ -329,7 +298,7 @@ check('魚のうらみ(105)の登録と解放条件がある',
     const islandSrc = fs.readFileSync('js/island-stage.ts', 'utf-8');
     const mazeSrc = fs.readFileSync('js/maze-stage14-16.ts', 'utf-8');
     return configSrc.includes("105: '魚のうらみ'")
-      && configSrc.includes('105: 23')
+      && configSrc.includes('105: 80')
       && configSrc.includes('105: [18, 19, 20, 21, 22]')
       && islandSrc.includes('stageNo === 105')
       && islandSrc.includes('fishGivenToTakeo')
@@ -337,7 +306,7 @@ check('魚のうらみ(105)の登録と解放条件がある',
       && mazeSrc.includes('runEventFishGrudgeFinale')
       && eventSrc.includes("grantEventChapterRewards('fishGrudge')");
   })());
-check('タケオの用件は会話の選択肢で選ぶ', /function talkToTakeoHarvest[\s\S]*?choiceTitle: 'タケオへの ようじ'/.test(eventSrc) && !/function talkToTakeoHarvest[\s\S]*?openConfirmDialog/.test(eventSrc.slice(eventSrc.indexOf('function talkToTakeoHarvest'), eventSrc.indexOf('function talkToTakeoHarvest') + 2000)));
+check('タケオの用件は会話の選択肢で選ぶ', /function talkToTakeoErrand[\s\S]*?choiceTitle: 'タケオへの ようじ'/.test(eventSrc) && !/function talkToTakeoErrand[\s\S]*?openConfirmDialog/.test(eventSrc.slice(eventSrc.indexOf('function talkToTakeoErrand'), eventSrc.indexOf('function talkToTakeoErrand') + 2000)));
 check('海賊: タケオの案内に畑への導線が無い', !eventSrc.includes('島の「畑」も見てみてね'));
 check('海賊: 103章の報酬とフィナーレが残っている', /function grantEventMarketClearRewards/.test(eventSrc) && /function runEventMarketFinale/.test(eventSrc));
 check('海賊: 3種類の海賊は海の敵船に移設されている', sailingSrcForPirates.includes('SAIL_PIRATE_TYPE_IDX'));
@@ -385,11 +354,11 @@ check('海賊: 船長の影の仕組みは削除されている', !eventSrc.incl
 check('料理C: 組み合わせの材料と相性ぴったりが残っている',
   lifeSrc.includes('COMBO_INGREDIENTS') && lifeSrc.includes('相性ぴったり') && lifeSrc.includes('computeComboMeal'));
 
-// ---------- 実り交換モーダルの見た目と、おまつり・畑CSSの除去 ----------
+// ---------- 実り交換モーダルの除去と、おまつり・畑CSSの除去 ----------
 {
-  check('実り交換モーダルの描画クラスがある',
-    eventSrc.includes('harvest-trade-title') && eventSrc.includes('harvest-trade-stock')
-    && eventSrc.includes('harvest-trade-item'));
+  check('実り交換モーダルの描画クラスが残っていない (2026/12/09)',
+    !eventSrc.includes('harvest-trade-title') && !eventSrc.includes('harvest-trade-stock')
+    && !eventSrc.includes('harvest-trade-item'));
   check('おまつり・畑のCSSが残っていない',
     !cssSrc.includes('.festival-') && !cssSrc.includes('#field-modal')
     && !cssSrc.includes('.field-crop') && !cssSrc.includes('.field-match-note'));

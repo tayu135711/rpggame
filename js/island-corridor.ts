@@ -37,10 +37,11 @@ function quizContentHtml(content?: string): string {
 }
 window.quizContentHtml = quizContentHtml;
 
-/** クイズの問題文の問いかけ行(2026/12/03 追加 co)。問題文が説明文のままでも「何についての話か」と分かるように、回廊・ショップのクイズで共通表示する */
-const QUIZ_QUESTION_PROMPT = 'この説明は、何についての話でしょう？';
+/** クイズの問題文のHTML(回廊・ショップ・かくし部屋で共通)。
+ * 2026/12/09 変更: 問題文そのものが「？」で終わる問いかけになったため、
+ * 説明文の前に付けていた問いかけ行は出さない。 */
 function quizQuestionHtml(question: string): string {
-  return `<span class="quiz-prompt">${escapeHtml(QUIZ_QUESTION_PROMPT)}</span><span class="quiz-question-text">${escapeHtml(question)}</span>`;
+  return `<span class="quiz-question-text">${escapeHtml(question)}</span>`;
 }
 window.quizQuestionHtml = quizQuestionHtml;
 
@@ -156,10 +157,10 @@ function openShrineQuiz(questionIdx: number) {
       if (isCorrect) {
         // 2026/10/14 変更: 見出しだけでなく豆知識の本文も見せる(答え合わせの瞬間が、いちばん覚えやすい)
         resultEl.innerHTML = `せいかい！<br><span style="color:var(--green); font-size:12px;">${escapeHtml(quiz.correctTitle)}</span>${quizContentHtml(quiz.correctContent)}`;
-        if (typeof SFX !== 'undefined' && typeof SFX.levelUp === 'function') SFX.levelUp();
+        if (typeof SFX !== 'undefined' && typeof SFX.quizCorrect === 'function') SFX.quizCorrect();
       } else {
         resultEl.innerHTML = `ざんねん…正解は「${escapeHtml(quiz.correctAnswer)}」<br><span style="color:#aaa; font-size:var(--fs-xs);">${escapeHtml(quiz.correctTitle)}</span>${quizContentHtml(quiz.correctContent)}`;
-        if (typeof SFX !== 'undefined' && typeof SFX.captureFail === 'function') SFX.captureFail();
+        if (typeof SFX !== 'undefined' && typeof SFX.quizWrong === 'function') SFX.quizWrong();
       }
 
       // 2026/12/04 修正: ガイドの指は必ず本文を入れ終わってから出す。

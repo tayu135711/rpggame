@@ -605,6 +605,8 @@ function createPlacementLedger(
     'hidden-room': 60, surprise: 55, dialogue: 50, 'dialogue-pair': 50,
     corridor: 50, elder: 50, landmark: 50, warp: 50, enemy: 40,
     'enemy-tutorial': 85, reserved: 95, decor: 10,
+    // 2026/12/09 追加(迷宮再設計 Phase 1): 川・橋・回復・深い隠し・空っぽ宝箱の確保用
+    river: 95, bridge: 95, heal: 60, 'hidden-deep': 60, 'empty-chest': 85,
   };
   const priorityOf = (owner: string): number => PRIORITY[owner] ?? 50;
 
@@ -646,6 +648,8 @@ function createPlacementLedger(
     if (minSeparation <= 1) return true;
     for (const cl of claims.values()) {
       if (cl.priority < 40) continue; // 飾りとの分離は求めない
+      // 川・橋は地形なので、岸のセルへの配置まで分離で弾かない(セル自体の重なりは claims で防ぐ)
+      if (cl.owner === 'river' || cl.owner === 'bridge') continue;
       if (Math.max(Math.abs(cl.r - r), Math.abs(cl.c - c)) < minSeparation) return false;
     }
     return true;
@@ -2526,6 +2530,15 @@ function clearSurpriseElements(): void {
     if (typeof stageDecorations !== 'undefined') stageDecorations = stageDecorations.filter(d => d !== r.group);
   }
   chocoRivers = [];
+  if (typeof puddingFloors !== 'undefined') {
+    for (const pf of puddingFloors) {
+      if (scene && pf.mesh) scene.remove(pf.mesh);
+      if (typeof disposeStageGeometry === 'function' && pf.mesh) disposeStageGeometry(pf.mesh);
+    }
+    puddingFloors = [];
+    puddingBounce = null;
+    puddingPrevPlayerPos = null;
+  }
   swarmZones = [];
   for (const f of fakeExits) {
     if (scene && f.mesh) scene.remove(f.mesh);
@@ -2796,7 +2809,17 @@ function pressSwitchButton(btn: MazeSwitchButton): void {
     // 2026/12/04 追加(SE監査): トーストが「扉が開いた音がした」と伝えるのに実際の音が
     // 無かったため、壁が動く地鳴り(chocoRumble)を鳴らして文面とそろえる。
     if (typeof window.SFX !== 'undefined' && typeof window.SFX.chocoRumble === 'function') window.SFX.chocoRumble();
-    if (typeof window.showToast === 'function') window.showToast('ゴゴゴゴ……どこかで扉が開いた音がした！');
+    if (typeof window.showToast === 'function') {
+      // 2026/12/09 追加(迷宮再設計 Phase 1): ステージ1の橋・ろうそく・近道は専用の文面にする
+      const openedMessage = String(btn.groupId) === 'stage1-f1-bridge'
+        ? '橋が かかった！ チョコの川を わたれる！'
+        : String(btn.groupId) === 'stage1-f1-candles'
+          ? 'ろうそくが 全部消えた！ どこかで チョコの壁が 溶けた音がした！'
+          : String(btn.groupId) === 'stage1-f2-shortcut'
+            ? '近道の 扉が開いた！'
+            : 'ゴゴゴゴ……どこかで扉が開いた音がした！';
+      window.showToast(openedMessage);
+    }
   } else {
     const need = (switchGates.find(g => g.groupId === btn.groupId)?.requiredCount || 0) - pressedCount;
     if (need > 0 && typeof window.showToast === 'function') {
@@ -2804,7 +2827,9 @@ function pressSwitchButton(btn: MazeSwitchButton): void {
         ? `フルーツの色を見つけた！ (あと ${need}色)`
         : String(btn.groupId) === 'stage5-f1-spirit-light'
           ? `精霊の光が ともった！ (あと ${need}つ)`
-          : `ボタンを押した！ (のこり ${need}こ)`;
+          : String(btn.groupId) === 'stage1-f1-candles'
+            ? `ろうそくを 吹き消した！ (のこり ${need}本)`
+            : `ボタンを押した！ (のこり ${need}こ)`;
       window.showToast(message);
     }
   }
@@ -3324,6 +3349,18 @@ function grantChestFurniture(): { key: string; label: string; icon: string } | n
 window.grantChestFurniture = grantChestFurniture;
 
 /**
+ * 2026/12/09 追加(迷宮再設計 Phase 1): 隠しの宝箱の固定家具を1つ渡す。
+ * 抽選ではなく指定の家具を出す(深い隠しの目玉を確定させるため)。
+ */
+function grantSpecificFurniture(key: string): { key: string; label: string; icon: string } | null {
+  const g: any = (typeof window !== 'undefined') ? window : globalThis;
+  if (typeof g.grantDecorationItem !== 'function' || !g.grantDecorationItem(key)) return null;
+  const def = (typeof g.getDecorationItemDef === 'function') ? g.getDecorationItemDef(key) : null;
+  return { key, label: def && typeof def.label === 'string' ? def.label : key, icon: def && typeof def.icon === 'string' ? def.icon : '🪑' };
+}
+window.grantSpecificFurniture = grantSpecificFurniture;
+
+/**
  * 2026/12/06 追加(宝箱レア度): その名前の装備を今持っているか (所持リスト＋装備中)。
  * 再戦ボス宝箱で「ボス固定ドロップを既に持っているか」の判定に使う。
  */
@@ -3359,8 +3396,13 @@ function resolveBossRematchEquipSpec(chest: MazeChest): BossFixedDropSpec | null
   // 2026/12/08 修正(夜間監査): 星5再戦表(BOSS_STAR5_DROP_TABLE)が未配線で、
   // 名前付き星5装備に入手経路がなかった。優先順位は「固定品(未所持)→星5→ランダム」
   // (固定品を集め切ってから星5が出る追いかけ構造にする)。
+  // 2026/12/09 変更(星5を本当にレアに): 星5は確定ではなく15%の抽選にする。
+  // 外れたら null を返し、通常の装備抽選(金の宝箱ティア)に落ちる。
   const star5 = getBossStar5DropSpec(chest);
-  if (star5 && !ownsEquipNamed(star5.name)) return star5;
+  if (star5 && !ownsEquipNamed(star5.name)) {
+    const chance = (typeof BOSS_REMATCH_STAR5_CHANCE === 'number') ? BOSS_REMATCH_STAR5_CHANCE : 0.15;
+    if (Math.random() < chance) return star5;
+  }
   return null;
 }
 window.resolveBossRematchEquipSpec = resolveBossRematchEquipSpec;
@@ -3810,6 +3852,7 @@ const BOSS_FIXED_DROP_TABLE: Record<string, BossFixedDropSpec> = {
   'たな卸し大佐':             { name: '大佐の軍靴',           part: '足', rarity: 4 },
   'ねむたげフランスパン元帥': { name: '元帥の肩章',           part: '服', rarity: 4 },
   '冷凍庫の番人':             { name: '番人の防寒ブーツ',     part: '足', rarity: 4 },
+  'ギョロリ大王':             { name: 'ギョロリの王冠ヒレ',   part: '頭', rarity: 4 },
 };
 window.BOSS_FIXED_DROP_TABLE = BOSS_FIXED_DROP_TABLE;
 
@@ -3921,6 +3964,7 @@ const BOSS_STAR5_DROP_TABLE: Record<string, BossStar5DropSpec> = {
   'たな卸し大佐':             { name: '大佐の黄金の長靴',   part: '足', rarity: 5 },
   'ねむたげフランスパン元帥': { name: '元帥の黄金肩章',     part: '服', rarity: 5 },
   '冷凍庫の番人':             { name: '番人の氷結マント',   part: '服', rarity: 5 },
+  'ギョロリ大王':             { name: 'ギョロリの黄金ヒレ',   part: '頭', rarity: 5 },
 };
 window.BOSS_STAR5_DROP_TABLE = BOSS_STAR5_DROP_TABLE;
 
@@ -4063,7 +4107,14 @@ function openChest(chest: MazeChest): void {
     const chestRarity: ChestRarity = chest.rarity || (chest.isBossReward ? 'bossGold' : chest.isGolden ? 'gold' : 'bronze');
     const isExBossChest = /^stage10-ex\d+-boss-reward-chest$/.test(chest.id || '');
     const bossProofOnly = chest.isBossReward && !isExBossChest && chest.isFirstClearReward === true;
-    const lootCategory: ChestLootCategory = chest.isBossReward ? 'equip' : rollChestLootCategory(chestRarity);
+    // 2026/12/09 追加(迷宮再設計 Phase 1): ステージ1の隠し宝箱は中身を固定する
+    // (深い隠し=クリームのソファ、浅い隠し=きずぐすり。どちらも1品だけ)
+    const fixedFurnitureKey = chest.id === 'stage1-f1-cream-sofa' ? 'creamsofa' : null;
+    const fixedConsumableKey = chest.id === 'stage1-f1-riverbank-secret' ? 'potion' : null;
+    const lootCategory: ChestLootCategory = chest.isBossReward ? 'equip'
+      : fixedFurnitureKey ? 'furniture'
+      : fixedConsumableKey ? 'item'
+      : rollChestLootCategory(chestRarity);
 
     let gotCoins = 0;
     const lootItems: Array<{ icon: string; label: string; iconHtml?: string }> = [];
@@ -4129,7 +4180,8 @@ function openChest(chest: MazeChest): void {
       applyCoinReward();
     } else if (lootCategory === 'furniture') {
       // 2026/12/06 追加(宝箱レア度): 金の宝箱の家具。全18種から未所持優先で1つ出す
-      const furniture = grantChestFurniture();
+      // 2026/12/09 追加: 隠しの固定家具の宝箱は指定の家具を出す
+      const furniture = fixedFurnitureKey ? grantSpecificFurniture(fixedFurnitureKey) : grantChestFurniture();
       if (furniture) {
         gotFurnitureDef = furniture;
         lootItems.push({ icon: furniture.icon, iconHtml: `<span>${furniture.icon}</span>`, label: furniture.label });
@@ -4148,7 +4200,10 @@ function openChest(chest: MazeChest): void {
         applyCoinReward();
       }
     } else if (lootCategory === 'item') {
-      const rolledItem = rollChestConsumable(currentStageNo, chestRarity);
+      // 2026/12/09 追加: 隠しの固定消耗品の宝箱は指定の消耗品を出す
+      const rolledItem = fixedConsumableKey
+        ? (CHEST_CONSUMABLE_POOL.find(it => it.key === fixedConsumableKey) || rollChestConsumable(currentStageNo, chestRarity))
+        : rollChestConsumable(currentStageNo, chestRarity);
       if (rolledItem && grantChestConsumable(rolledItem.key)) {
         gotConsumableDef = rolledItem;
         lootItems.push({ icon: rolledItem.icon, label: rolledItem.name });
@@ -5357,6 +5412,149 @@ function spawnHealSpot(x: number, z: number): void {
   healSpots.push({ mesh, promptOpen: false, promptAnswered: false });
 }
 
+/* ---------------------------------------------------------
+   プリンの床 (2026/12/09 追加・迷宮再設計 Phase 1)
+   乗ると進行方向へ1セル跳ねる。着地点が川・範囲外・開口の無い
+   セルの場合はその場で小さく跳ねるだけにして、壁の外や川へ
+   飛び出さない。着地は安全(ダメージなし)。
+--------------------------------------------------------- */
+interface PuddingFloor {
+  x: number;
+  z: number;
+  r: number;
+  c: number;
+  mesh: any;
+  armed: boolean;
+  squashT: number;
+  phase: number;
+  hintShown: boolean;
+}
+let puddingFloors: PuddingFloor[] = [];
+let puddingBounce: { t: number; dur: number; fromX: number; fromZ: number; toX: number; toZ: number; peak: number; pf: PuddingFloor } | null = null;
+let puddingPrevPlayerPos: { x: number; z: number } | null = null;
+
+function spawnPuddingFloor(x: number, z: number, r: number, c: number): void {
+  const mesh = (typeof window.buildPuddingFloor === 'function') ? window.buildPuddingFloor() : new THREE.Group();
+  mesh.position.set(x, 0, z);
+  if (window.scene) window.scene.add(mesh);
+  puddingFloors.push({ x, z, r, c, mesh, armed: true, squashT: 0, phase: Math.random() * Math.PI * 2, hintShown: false });
+}
+
+/** 跳ねた先のセルが安全な着地点かどうか(川・範囲外・開口なしは不可) */
+function puddingLandingOk(r: number, c: number): boolean {
+  const rows = typeof window.MAZE_ROWS === 'number' ? window.MAZE_ROWS : 0;
+  const cols = typeof window.MAZE_COLS === 'number' ? window.MAZE_COLS : 0;
+  if (r < 0 || r >= rows || c < 0 || c >= cols) return false;
+  for (const river of chocoRivers) {
+    if (river.cells.some(cell => cell.r === r && cell.c === c)) return false;
+  }
+  const grid: MazeCell[][] | null = (typeof currentMazeGrid !== 'undefined') ? currentMazeGrid : null;
+  if (!mazeGridCellHasOpening(grid, r, c)) return false;
+  return true;
+}
+
+function startPuddingBounce(pf: PuddingFloor, dirX: number, dirZ: number): boolean {
+  const player = window.player;
+  if (!player || puddingBounce) return false;
+  const cell = typeof window.CELL === 'number' ? window.CELL : 4;
+  const dirC = Math.abs(dirX) >= Math.abs(dirZ) ? Math.sign(dirX) : 0;
+  const dirR = dirC === 0 ? Math.sign(dirZ) : 0;
+  pf.squashT = 0.35;
+  pf.armed = false;
+  if (typeof window.SFX !== 'undefined' && typeof window.SFX.surprisePop === 'function') window.SFX.surprisePop();
+  const landR = pf.r + dirR;
+  const landC = pf.c + dirC;
+  if ((dirR !== 0 || dirC !== 0) && puddingLandingOk(landR, landC)) {
+    // 着地点は隣セルの中心より手前(プリン側へ1.2戻した位置)。中心に宝箱などが
+    // あっても重ならず、壁の向こうへ確実に入る
+    puddingBounce = {
+      t: 0, dur: 0.5,
+      fromX: player.position.x, fromZ: player.position.z,
+      toX: pf.x + dirC * (cell - 1.2), toZ: pf.z + dirR * (cell - 1.2),
+      peak: 2.6, pf,
+    };
+  } else {
+    // 着地点が危険な向きは、その場で小さく跳ねるだけ(川や壁の外へ出ない)
+    puddingBounce = {
+      t: 0, dur: 0.32,
+      fromX: player.position.x, fromZ: player.position.z,
+      toX: player.position.x, toZ: player.position.z,
+      peak: 1.1, pf,
+    };
+  }
+  return true;
+}
+if (typeof window !== 'undefined') {
+  window.triggerPuddingBounce = (dirX: number, dirZ: number): boolean => {
+    const player = window.player;
+    if (!player) return false;
+    let best: PuddingFloor | null = null;
+    let bestDist = Infinity;
+    for (const pf of puddingFloors) {
+      const d = Math.hypot(player.position.x - pf.x, player.position.z - pf.z);
+      if (d < bestDist) { bestDist = d; best = pf; }
+    }
+    if (!best || bestDist > 2.2) return false;
+    return startPuddingBounce(best, dirX, dirZ);
+  };
+}
+
+/** プリンの床の毎フレーム更新。main.ts のフィールド探索分岐から呼ぶ */
+function updatePuddingFloors(dt: number): void {
+  if (puddingFloors.length === 0 && !puddingBounce) { puddingPrevPlayerPos = null; return; }
+  const player = window.player;
+  const now = performance.now();
+  for (const pf of puddingFloors) {
+    if (pf.mesh) {
+      let sy = 1 + Math.sin(now * 0.004 + pf.phase) * 0.05;
+      if (pf.squashT > 0) {
+        pf.squashT = Math.max(0, pf.squashT - dt);
+        sy = 0.55 + (1 - pf.squashT / 0.35) * 0.5;
+      }
+      pf.mesh.scale.set(2 - sy > 1.15 ? 1.15 : 2 - sy, sy, 2 - sy > 1.15 ? 1.15 : 2 - sy);
+    }
+  }
+  if (!player) return;
+  if (puddingBounce) {
+    const b = puddingBounce;
+    // 跳んでいる最中に戦闘が始まったら着地を確定させてから戦闘へ渡す
+    b.t += window.battleState ? 1 : dt / b.dur;
+    const t = Math.min(1, b.t);
+    player.position.x = b.fromX + (b.toX - b.fromX) * t;
+    player.position.z = b.fromZ + (b.toZ - b.fromZ) * t;
+    player.position.y = Math.sin(Math.PI * t) * b.peak;
+    if (t >= 1) {
+      player.position.y = 0;
+      puddingBounce = null;
+    }
+    puddingPrevPlayerPos = { x: player.position.x, z: player.position.z };
+    return;
+  }
+  const prev = puddingPrevPlayerPos;
+  puddingPrevPlayerPos = { x: player.position.x, z: player.position.z };
+  if (currentMapMode !== 'stage') return;
+  if (typeof window.dialogueOpen !== 'undefined' && window.dialogueOpen) return;
+  if (typeof window.confirmDialogOpen !== 'undefined' && window.confirmDialogOpen) return;
+  if (window.battleState) return;
+  if (!prev || dt <= 0) return;
+  const vx = (player.position.x - prev.x) / dt;
+  const vz = (player.position.z - prev.z) / dt;
+  const speed = Math.hypot(vx, vz);
+  for (const pf of puddingFloors) {
+    const dist = Math.hypot(player.position.x - pf.x, player.position.z - pf.z);
+    if (dist > 1.7) pf.armed = true;
+    if (!pf.hintShown && dist < 3.5) {
+      pf.hintShown = true;
+      if (typeof window.showToast === 'function') window.showToast('プリンの床だ！ 乗ると 跳ねるよ');
+    }
+    if (pf.armed && dist < 1.15 && speed > 1.2) {
+      startPuddingBounce(pf, vx, vz);
+      break;
+    }
+  }
+}
+if (typeof window !== 'undefined') window.updatePuddingFloors = updatePuddingFloors;
+
 /**
  * 指定セルの近くで、まだ使われていない空きセルを1つ探して返す。
  */
@@ -6192,32 +6390,30 @@ const MONSTER_DIALOGUES: Record<number, {
       pairB: { name: 'パイナップル鎧武者', buildKey: 'buildPineappleWarrior' },
       kind: 'quiz',
       intro: [
-        { name: 'パイナップル鎧武者', text: 'スライムよ。きさまの酸味は 何%か答えよ！' },
-        { name: 'いちごスライム', text: 'えっ……わかんない！ いちごだから あまずっぱいよ？' },
-        { name: 'パイナップル鎧武者', text: 'ぬぅ……わしは60%酸味じゃ。じゃあきさまは 甘さ何%か？' },
-        { name: 'いちごスライム', text: '100%！ いや……70%！ ……数えてないよ〜！' },
-        { name: 'パイナップル鎧武者', text: '……良い答えじゃ。正直な者は嫌いではない。ゆけ、旅人よ。' },
-        { name: 'あなた', text: '(フルーツ同士の 謎の問答だった。でも なぜか 元気が出てきた。)' },
+        { name: 'パイナップル鎧武者', text: '旅人よ、果物の問題じゃ。とったあとに甘くなる果物と、ならない果物があるのを知っておるか？' },
+        { name: 'いちごスライム', text: 'ぼく、いちごは とった時が一番おいしいって 聞いたよ！' },
+        { name: 'パイナップル鎧武者', text: 'うむ。わしらパイナップルも、とった時が勝負じゃ。では問題じゃ。' },
+        { name: 'あなた', text: '(果物の知識を 試されているみたいだ。)' },
       ],
-      prompt: 'パイナップル鎧武者の 酸味は 何%だっけ？',
+      prompt: 'とったあとに甘くならない果物の組み合わせは、どれでしょう？',
       options: [
-        { label: '30%', reaction: [
-          { name: 'パイナップル鎧武者', text: 'ぬぅ……30%ではない。わしは 60%酸味じゃ。' },
+        { label: 'メロンとバナナ', reaction: [
+          { name: 'パイナップル鎧武者', text: 'ぬぅ……その2つは、とったあとも甘くなる「追熟」をする果物じゃ。' },
           { name: 'いちごスライム', text: 'ざんねん〜！ でも、聞いてくれて ありがとう！' },
         ], reward: { kind: 'hp', pct: 0.04 } },
-        { label: '60%', correct: true, reaction: [
-          { name: 'パイナップル鎧武者', text: '正解じゃ！ よく聞いておったな！' },
+        { label: 'いちごとパイナップル', correct: true, reaction: [
+          { name: 'パイナップル鎧武者', text: '正解じゃ！ どちらも、とった時が食べ頃じゃ。' },
           { name: 'いちごスライム', text: 'すごい！ ぼくより もの知りだね！' },
           { name: '', text: '（ふたりは、あたたかい空気をわけてくれた。）' },
         ], reward: { kind: 'hp', pct: 0.12 } },
-        { label: '90%', reaction: [
-          { name: 'パイナップル鎧武者', text: '90%は すっぱすぎるわ！ わしは 60%じゃ。' },
-          { name: 'いちごスライム', text: 'ざんねん〜！ でも、聞いてくれて ありがとう！' },
+        { label: '桃と梨', reaction: [
+          { name: 'パイナップル鎧武者', text: '桃も梨も、とったあとに甘くなる果物じゃ。' },
+          { name: 'いちごスライム', text: 'ざんねん〜！ また挑戦してね！' },
         ], reward: { kind: 'hp', pct: 0.04 } },
       ],
       repeat: [
-        { name: 'いちごスライム', text: 'ねえねえ、今日の ぼくの甘さは 何%だと思う？' },
-        { name: 'パイナップル鎧武者', text: '……数えるな。正直でいるのが 一番じゃ。' },
+        { name: 'いちごスライム', text: 'ねえねえ、とったあと甘くならない果物、もう覚えた？' },
+        { name: 'パイナップル鎧武者', text: '……うむ。いちごとパイナップルじゃ。食べ頃を見極めるのが大事じゃ。' },
       ],
     },
   ],
@@ -6562,28 +6758,28 @@ const MONSTER_DIALOGUES: Record<number, {
       intro: [
         { name: 'いちごかき氷の精', text: 'わたしは つめたいのが大好き！ きみは どっちが好き？' },
         { name: 'ソフトクリームスライム', text: 'ぼくは あまいのが大好き！' },
-        { name: 'いちごかき氷の精', text: 'じゃあ 問題！ つめたくて あまいものって なーんだ？' },
-        { name: 'ソフトクリームスライム', text: 'ぼくも わかんない！ 教えて〜！' },
+        { name: 'いちごかき氷の精', text: 'じゃあ 問題！ つめたいお菓子の安全の話だよ。' },
+        { name: 'ソフトクリームスライム', text: 'ぼくのことだ！ 教えて〜！' },
       ],
-      prompt: 'つめたくて あまいものは？',
+      prompt: 'ソフトクリームが常温で溶けてしまったら、どうするのが安全でしょう？',
       options: [
-        { label: 'かき氷', correct: true, reaction: [
-          { name: 'いちごかき氷の精', text: 'せいかい！ わたしだね！' },
-          { name: 'ソフトクリームスライム', text: 'すごい！ ぼくも かき氷に なりたいなぁ。' },
+        { label: '食べない', correct: true, reaction: [
+          { name: 'いちごかき氷の精', text: 'せいかい！ 乳製品は常温だと菌が増えやすいから、溶けたら食べないのが安全だよ。' },
+          { name: 'ソフトクリームスライム', text: 'すごい！ ぼくも すぐに食べられて 嬉しいなぁ。' },
           { name: '', text: '（ふたりは、あたたかい空気をわけてくれた。）' },
         ], reward: { kind: 'hp', pct: 0.12 } },
-        { label: 'おでん', reaction: [
-          { name: 'いちごかき氷の精', text: 'おでんは あついよ〜！ つめたくないよ〜。' },
+        { label: '凍らせ直して食べる', reaction: [
+          { name: 'いちごかき氷の精', text: 'だめだよ〜！ 凍らせ直しても、増えた菌は消えないよ〜。' },
           { name: 'ソフトクリームスライム', text: 'ざんねん！ でも、聞いてくれて ありがとう！' },
         ], reward: { kind: 'hp', pct: 0.04 } },
-        { label: 'カレー', reaction: [
-          { name: 'ソフトクリームスライム', text: 'カレーは からいよ〜！ あまいけど つめたくないよ〜。' },
+        { label: '溶けた部分だけ捨てて食べる', reaction: [
+          { name: 'ソフトクリームスライム', text: '溶けた部分だけ捨てても、全体に菌が回っているかもしれないよ〜！ 溶けたら食べないのが正解だよ。' },
           { name: 'いちごかき氷の精', text: 'ざんねん！ また 挑戦してね！' },
         ], reward: { kind: 'hp', pct: 0.04 } },
       ],
       repeat: [
-        { name: 'いちごかき氷の精', text: 'ねえねえ、今日も つめたくて あまいもの、わかる？' },
-        { name: 'ソフトクリームスライム', text: 'ぼく、かき氷に なれるかなぁ。' },
+        { name: 'いちごかき氷の精', text: 'ねえねえ、溶けたソフトクリームの安全、もう覚えた？' },
+        { name: 'ソフトクリームスライム', text: 'ぼくは 溶ける前に 食べてね！' },
       ],
     },
   ],
@@ -6694,28 +6890,28 @@ const MONSTER_DIALOGUES: Record<number, {
       intro: [
         { name: '期限切れ缶づめ兵', text: '……わたしたちは 期限切れ。でも、まだまだ やれる。' },
         { name: '期限切れおべんとう兵', text: '倉庫の奥には、たな卸し大佐がいる。気をつけろ。' },
-        { name: '期限切れ缶づめ兵', text: '……クイズだ。わたしの 中身は なんだ？' },
+        { name: '期限切れ缶づめ兵', text: '……クイズだ。缶づめの期限の話だ。' },
         { name: '期限切れおべんとう兵', text: '……当ててみなさい。' },
       ],
-      prompt: '缶づめ兵の 中身は なに？',
+      prompt: '缶づめの賞味期限は、何の目安でしょう？',
       options: [
-        { label: 'おべんとう', reaction: [
-          { name: '期限切れ缶づめ兵', text: '……おべんとうは となりの兵だ。わたしは 缶づめだ。' },
+        { label: '安全に食べられる期限', reaction: [
+          { name: '期限切れ缶づめ兵', text: '……ちがう。缶づめの賞味期限は、おいしさの目安だ。' },
           { name: '期限切れおべんとう兵', text: '……まあ、惜しかったな。' },
         ], reward: { kind: 'hp', pct: 0.04 } },
-        { label: '缶づめ', correct: true, reaction: [
-          { name: '期限切れ缶づめ兵', text: '……正解だ。わたしは 缶づめ。よく見抜いたな。' },
+        { label: 'おいしさの目安', correct: true, reaction: [
+          { name: '期限切れ缶づめ兵', text: '……正解だ。未開封で常温保存が前提のおいしさの目安だ。缶が膨らんでいたり錆びていたら、食べるなよ。' },
           { name: '期限切れおべんとう兵', text: '……すごいじゃないか。' },
           { name: '', text: '（ふたりは、あたたかい空気をわけてくれた。）' },
         ], reward: { kind: 'hp', pct: 0.12 } },
-        { label: '卵', reaction: [
-          { name: '期限切れ缶づめ兵', text: '……卵は 別の兵だ。わたしは 缶づめだ。' },
+        { label: '作られた日', reaction: [
+          { name: '期限切れ缶づめ兵', text: '……作られた日ではない。おいしさの目安だ。' },
           { name: '期限切れおべんとう兵', text: '……まあ、惜しかったな。' },
         ], reward: { kind: 'hp', pct: 0.04 } },
       ],
       repeat: [
-        { name: '期限切れ缶づめ兵', text: '……また来たか。わたしの 中身は、もう わかるな？' },
-        { name: '期限切れおべんとう兵', text: '……缶づめだよ。' },
+        { name: '期限切れ缶づめ兵', text: '……また来たか。缶づめの賞味期限は、おいしさの目安だ。' },
+        { name: '期限切れおべんとう兵', text: '……膨らんだ缶は 食べるなよ。' },
       ],
     },
   ],
@@ -7615,6 +7811,9 @@ function spawnEnemy(x: number, z: number, allowedIndices: number[] = [0, 1, 2, 3
     visionAngle: Math.cos(Math.PI * 0.34),
     wanderTarget: new THREE.Vector3(x, 0, z),
     wanderTimer: 0,
+    // 2026/12/09 追加(敵の離れすぎ対策): 配置位置をホームとして記録する
+    homeX: x,
+    homeZ: z,
     isDiscountSticker,
     discountTier: discountTier ?? undefined,
     fleeWhenSpotted,
@@ -7942,8 +8141,19 @@ function placeHiddenStageSecret(x: number, z: number, opts: Partial<MazeStageSec
 }
 
 function revealStageSecret(secret: MazeStageSecret): void {
+  // 2026/12/09 追加(迷宮再設計 Phase 1): メモ等の会話は読み直せるよう解決済みにしない
+  if (secret.kind === 'dialogue') {
+    const lines = (secret as any).lines;
+    if (Array.isArray(lines) && typeof window.showDialogue === 'function') {
+      window.showDialogue(lines);
+    } else if (typeof window.showToast === 'function') {
+      window.showToast(String(secret.message || 'メモが ある'));
+    }
+    return;
+  }
   secret.resolved = true;
-  if (secret.mesh) {
+  // 空っぽ宝箱は開いた宝箱の見た目を残すので、メッシュを取り除かない
+  if (secret.mesh && secret.kind !== 'emptyChest') {
     if (window.scene) window.scene.remove(secret.mesh);
     stageDecorations = stageDecorations.filter(d => d !== secret.mesh);
   }
@@ -7953,6 +8163,26 @@ function revealStageSecret(secret: MazeStageSecret): void {
   } else if (secret.kind === 'enemy') {
     spawnEnemy(secret.x, secret.z, secret.allowedIndices || [0, 2, 4, 5]);
     if (typeof window.showToast === 'function') window.showToast('どこからか かくれたモンスターが あらわれた！');
+  } else if (secret.kind === 'emptyChest') {
+    // 2026/12/09 追加(迷宮再設計 Phase 1): ステージ1の最初の宝箱は空っぽで、
+    // モンスターが飛び出して会話→戦闘チュートリアルへつなぐ
+    if (typeof window.SFX !== 'undefined' && typeof window.SFX.chest === 'function') window.SFX.chest();
+    if (typeof triggerChestOpenAnimation === 'function') triggerChestOpenAnimation({ mesh: secret.mesh });
+    const spawnTutorialFromChest = (): void => {
+      spawnEnemy(secret.x, secret.z, [0]);
+      const tutorialEnemy = enemies[enemies.length - 1];
+      if (tutorialEnemy) {
+        tutorialEnemy.isTutorialEnemy = true;
+        tutorialEnemy.maxHp = Math.round(tutorialEnemy.maxHp * 2.2);
+        tutorialEnemy.hp = tutorialEnemy.maxHp;
+      }
+      if (typeof window.showToast === 'function') window.showToast('宝箱から モンスターが とびだした！');
+    };
+    if (typeof window.showDialogueOnce === 'function' && typeof window.STORY !== 'undefined' && window.STORY.stage1EmptyChest) {
+      window.showDialogueOnce('seenStage1EmptyChest', window.STORY.stage1EmptyChest, spawnTutorialFromChest);
+    } else {
+      spawnTutorialFromChest();
+    }
   }
 }
 

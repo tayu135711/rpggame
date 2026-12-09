@@ -2438,10 +2438,15 @@ test('栄養の豆知識: 小分類と実在病名を学習用に分離し、ゲ
   });
   assert.ok(kb.includes('ゲームの「ミネラル」は鉄だけじゃない'), 'ミネラルと鉄を同一視しない');
   assert.ok(kb.includes('ゲームの「ビタミン」はビタミンCだけじゃない'), 'ビタミンとビタミンCを同一視しない');
+  // 2026/12/09 変更: クイズの正解は病名ではなく栄養素(鉄/ビタミンC/ビタミンD)。
+  // 病名は問題文の手がかりとして出してよいが、正解の栄養素名は問題文に書かない。
   const ironQ = (kb.match(/id: 'nutrition-iron-deficiency-anemia'[\s\S]*?quizQuestion: '([^']*)'/) || [])[1] || '';
   const vitaminCQ = (kb.match(/id: 'nutrition-vitamin-c-scurvy'[\s\S]*?quizQuestion: '([^']*)'/) || [])[1] || '';
-  assert.ok(ironQ && !ironQ.includes('鉄欠乏性貧血'), '鉄のクイズ文に答えが含まれない');
-  assert.ok(vitaminCQ && !vitaminCQ.includes('壊血病'), 'ビタミンCのクイズ文に答えが含まれない');
+  const vitaminDQ = (kb.match(/id: 'nutrition-vitamin-d-rickets'[\s\S]*?quizQuestion: '([^']*)'/) || [])[1] || '';
+  assert.ok(ironQ && !ironQ.includes('鉄'), '鉄のクイズ文に答え(鉄)が含まれない');
+  assert.ok(vitaminCQ && !vitaminCQ.includes('ビタミンC'), 'ビタミンCのクイズ文に答えが含まれない');
+  assert.ok(vitaminDQ && !vitaminDQ.includes('ビタミンD'), 'ビタミンDのクイズ文に答えが含まれない');
+  assert.ok(kb.includes("quizAnswer: '鉄'") && kb.includes("quizAnswer: 'ビタミンC'") && kb.includes("quizAnswer: 'ビタミンD'"), '栄養クイズの正解が栄養素になっている');
 });
 
 test('栄養メモ: パーティ画面から開け、通常の栄養判定とは分離されている', () => {

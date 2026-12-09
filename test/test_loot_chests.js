@@ -237,7 +237,7 @@ const consumableFn = loadActualFunction('js/maze-generate.ts', 'rollChestConsuma
 }
 
 console.log('\n[loot-chests] 家具 (金の宝箱・図鑑台を除く18種・未所持優先)');
-check('家具は19種すべて定義されている(うち黄金の図鑑台は宝箱対象外)', decoDefs.length === 19 && decoDefs.find(d => d.key === 'dexstand')?.source === 'dex', `len=${decoDefs.length}`);
+check('家具は20種すべて定義されている(うち黄金の図鑑台とクリームのソファは宝箱対象外)', decoDefs.length === 20 && decoDefs.find(d => d.key === 'dexstand')?.source === 'dex' && decoDefs.find(d => d.key === 'creamsofa')?.source === 'hidden', `len=${decoDefs.length}`);
 check('おまつり・ボスラッシュ・ダイヤ限定だった4種は宝箱入手に移行',
   ['cupcake', 'glowmushroom', 'willowisp', 'trophy'].every(k => decoDefs.find(d => d.key === k).source === 'chest'));
 check('どうぐやの家具販売は残る (価格不変)',
@@ -257,7 +257,7 @@ check('ダイヤショップにウィルオウィスプの掲載が無い',
   randFn = Math.random;
   const seen = new Set();
   for (let i = 0; i < 600; i++) seen.add(rollFurniture());
-  check('未所持の間は宝箱対象の18種が出うる(図鑑台は出ない)', seen.size === 18 && !seen.has('dexstand'), [...seen].join(','));
+  check('未所持の間は宝箱対象の18種が出うる(図鑑台・クリームのソファは出ない)', seen.size === 18 && !seen.has('dexstand') && !seen.has('creamsofa'), [...seen].join(','));
   // 17種所持済みにすると、残り1種だけが出る (未所持優先)
   decoDefs.forEach(d => { if (d.key !== 'trophy') inv[d.key] = 1; });
   let onlyTrophy = true;
@@ -300,10 +300,20 @@ check('再戦の装備は再戦表→固定ドロップ(未所持)→ランダ�
     BOSS_FIXED_DROP_TABLE: { 'テストボス': { name: '固定の帽子', part: '頭', rarity: 4 } },
     getBossStar5DropSpec: () => ({ name: '星5の帽子', part: '頭', rarity: 5 }),
     ownsEquipNamed: (name) => owned.has(name),
+    // 2026/12/09: 星5は15%抽選になった。配線確認のため確率1で固定する
+    BOSS_REMATCH_STAR5_CHANCE: 1,
   }).invoke;
   check('星5配線: 固定品が未所持なら固定品が先', resolveRematch({})?.name === '固定の帽子');
   owned.add('固定の帽子');
-  check('星5配線: 固定品を集め切ったら星5が出る', resolveRematch({})?.name === '星5の帽子');
+  check('星5配線: 固定品を集め切ったら星5が出る(抽選に当たった場合)', resolveRematch({})?.name === '星5の帽子');
+  const resolveRematchMiss = loadActualFunction('js/maze-generate.ts', 'resolveBossRematchEquipSpec', {
+    resolveBossNameForRewardChest: () => 'テストボス',
+    BOSS_FIXED_DROP_TABLE: { 'テストボス': { name: '固定の帽子', part: '頭', rarity: 4 } },
+    getBossStar5DropSpec: () => ({ name: '星5の帽子', part: '頭', rarity: 5 }),
+    ownsEquipNamed: (name) => owned.has(name),
+    BOSS_REMATCH_STAR5_CHANCE: 0,
+  }).invoke;
+  check('星5配線: 抽選に外れたらランダムへ落ちる(null)', resolveRematchMiss({}) === null);
   owned.add('星5の帽子');
   check('星5配線: 星5も所持済みならランダムへ(null)', resolveRematch({}) === null);
   const resolveEx = loadActualFunction('js/maze-generate.ts', 'getBossFixedDropSpec', {
@@ -334,7 +344,10 @@ check('コイン額はレア度で段階化 (ブロンズ10〜30 / 銀40〜80 / 
   && maze.includes("chestRarity === 'gold' || chestRarity === 'bossGold' ? 80 + Math.floor(Math.random() * 61)"));
 
 console.log('\n[loot-chests] 一宝箱には一景品・開封記録の不変');
-check('openChest はカテゴリを1つだけ引く', maze.includes("chest.isBossReward ? 'equip' : rollChestLootCategory(chestRarity)"));
+check('openChest はカテゴリを1つだけ引く', maze.includes("chest.isBossReward ? 'equip'")
+  && maze.includes("fixedFurnitureKey ? 'furniture'")
+  && maze.includes("fixedConsumableKey ? 'item'")
+  && (maze.match(/rollChestLootCategory\(chestRarity\)/g) || []).length === 1);
 check('獲得行は最大1行 (証・家具・どうぐ・装備・コインのどれか1つ)',
   maze.includes('if (gotCoins > 0)') && maze.includes('if (gotFurnitureDef)') && maze.includes('if (gotItem)'));
 check('通常宝箱の開封済み抑制は不変 (開けた宝箱は復活しない)',

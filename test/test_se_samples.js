@@ -37,7 +37,8 @@ check('会心音がある', audio.includes("playSample('iai', 0.65") && audio.in
 check('ぼうぎょ音がある', audio.includes("playSample('shield'"));
 check('回復音がある', audio.includes("playSample('healMagic'"));
 check('MP回復・治療・食事・船の音がある', audio.includes("playSample('gaugeHeal'") && audio.includes("playSample('cure'") && audio.includes("playSample('eat'") && audio.includes("playSample('shipWhistle'") && audio.includes("playSample('shipCrash'"));
-check('属性技の質感が属性で分かれる', ['glass', 'paper', 'pluck2', 'creak', 'katanaSwing'].every(n => audio.includes(`playSample('${n}'`)));
+// 2026/12/09 効果音見直し: 炎=fireMagic / 水=waterSplash / 自然=leafRustle の実音源へ差し替え
+check('属性技の質感が属性で分かれる', ['waterSplash', 'leafRustle', 'pluck2', 'creak', 'fireMagic'].every(n => audio.includes(`playSample('${n}'`)));
 check('UI決定・取消・禁止の音がある', audio.includes("playSample('confirm'") && audio.includes("playSample('back'") && audio.includes("playSample('denied'"));
 check('禁止音は disabled ボタンの pointerdown で鳴る', audio.includes("addEventListener('pointerdown'") && audio.includes('SFX.denied'));
 check('足音が実音源でランダム再生される', audio.includes("'step' + Math.floor(Math.random() * 10)"));

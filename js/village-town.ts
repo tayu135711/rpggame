@@ -374,7 +374,7 @@ function vtVillagerTip(stageNo: number, who: 'granny' | 'child'): string {
 }
 
 // ===== 掲示板の栄養クイズ (2026/12/03 追加 co) =====
-// 8件の豆知識それぞれの「正解」(何についての話か)。VILLAGE_NUTRITION_TIPS と同じ順番。
+// 8件の豆知識それぞれの「正解」。VILLAGE_NUTRITION_TIPS / QUIZ_QUESTIONS と同じ順番。
 // 1〜5件目は栄養の種類そのもの。6〜8件目は特定の栄養の話ではないので、話の主題を正解にする
 // (「バランスのよい食事」「冷蔵庫での保存」「手洗い」)。選択肢はこの8件の正解の中からのみ組む。
 const VILLAGE_NUTRITION_QUIZ_ANSWERS: string[] = [
@@ -388,7 +388,27 @@ const VILLAGE_NUTRITION_QUIZ_ANSWERS: string[] = [
   '手洗い',
 ];
 
-/** 掲示板の栄養クイズを開く。豆知識の本文をヒントに「何についての話か」を3択で選ぶ。
+// 2026/12/09 追加: 掲示板クイズの問題文。豆知識の本文(説明文)をそのまま出すのではなく、
+// 現実の栄養・食べ物を直接聞く「？」形式にする。VILLAGE_NUTRITION_TIPS / ANSWERS と同じ順番。
+// 2026/12/09 追加(難しさ点検): 選択肢は通常ほかの問題の正解から抽選するが、
+// 「バランスのよい食事」の問題だけは文の形で消去できてしまうため、
+// 食事の形をした間違い選択肢を専用に用意する。添字は QUESTIONS と同じ順番。
+const VILLAGE_NUTRITION_QUIZ_DISTRACTORS: Record<number, string[]> = {
+  5: ['主食だけの食事', '好きなものだけの食事'],
+};
+
+const VILLAGE_NUTRITION_QUIZ_QUESTIONS: string[] = [
+  '筋肉や血など、からだをつくる材料になる栄養があるよ。肉・魚・卵・大豆に多い栄養はどれでしょう？',
+  'からだを動かすエネルギー源になる栄養があるよ。ごはんやパンに多く含まれる栄養はどれでしょう？',
+  'エネルギーをためる働きがある栄養があるよ。大事だけれど、とりすぎに気をつけたい栄養はどれでしょう？',
+  'からだの調子を整える手伝いをする栄養があるよ。不足すると肌や歯ぐきの調子が悪くなる栄養はどれでしょう？',
+  '骨や血をつくる材料になる栄養があるよ。鉄もそのなかまである栄養はどれでしょう？',
+  '食事は、1つの栄養にかたよらないことが基本だよ。いろいろな食べ物を組み合わせる食事はどれでしょう？',
+  '食べ物の菌は、冷やすだけでは死なないよ。増える速さを遅くして保存する基本の方法はどれでしょう？',
+  '食中毒予防の第一歩になる行いがあるよ。料理の前と食事の前に行うのはどれでしょう？',
+];
+
+/** 掲示板の栄養クイズを開く。現実の栄養・食べ物を直接聞く問題文を3択で選ぶ。
  * 回廊のクイズモーダル(shrine-quiz-modal)の見せ方を流用する(タイトル・問いかけ行・選択肢・答え合わせ)。
  * 正解・不正解どちらでも豆知識の本文を出して学べる。報酬や数値は無い。
  * 村人の会話(vtVillagerTip)は今まで通り文章のまま。おまつりの掲示板(ステージ1・未クリア時)も文章のまま。 */
@@ -409,16 +429,23 @@ function vtOpenBoardNutritionQuiz(): void {
   window.dialogueOpen = true;
   if (gateNoEl) gateNoEl.innerHTML = ''; // 回廊の鳥居ドットは掲示板クイズでは出さない
   titleEl.textContent = '栄養クイズ';
-  qEl.innerHTML = `<span class="quiz-prompt">この豆知識は、何についての話でしょう？</span><span class="quiz-question-text">${escapeHtml(tip)}</span>`;
+  qEl.innerHTML = `<span class="quiz-question-text">${escapeHtml(VILLAGE_NUTRITION_QUIZ_QUESTIONS[idx]!)}</span>`;
   resultEl.style.display = 'none';
   nextBtn.style.display = 'none';
   nextBtn.textContent = 'とじる';
-  const others = VILLAGE_NUTRITION_QUIZ_ANSWERS.filter((_a, i) => i !== idx);
-  for (let i = others.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [others[i], others[j]] = [others[j]!, others[i]!];
+  const dedicated = VILLAGE_NUTRITION_QUIZ_DISTRACTORS[idx];
+  let wrongs: string[];
+  if (dedicated && dedicated.length >= 2) {
+    wrongs = [dedicated[0]!, dedicated[1]!];
+  } else {
+    const others = VILLAGE_NUTRITION_QUIZ_ANSWERS.filter((_a, i) => i !== idx);
+    for (let i = others.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [others[i], others[j]] = [others[j]!, others[i]!];
+    }
+    wrongs = [others[0]!, others[1]!];
   }
-  const options = [answer, others[0]!, others[1]!];
+  const options = [answer, wrongs[0]!, wrongs[1]!];
   for (let i = options.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
     [options[i], options[j]] = [options[j]!, options[i]!];

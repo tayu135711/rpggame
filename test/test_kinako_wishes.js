@@ -44,7 +44,7 @@ check('話しかけヒントの要素が無い', !htmlSrc.includes('id="kinako-t
 check('レシピ「きなこだんご」はタケオに話しかけると教わる',
   storySrc.includes("unlockRecipe('きなこだんご', 'タケオに教わった')") && storySrc.includes('storyFlags.metKinako'));
 check('レシピのヒントはタケオを指す', read('js/island-life.ts').includes("hint: 'タケオに 話しかけると 教えてもらえるよ'"));
-check('旅のひろい屋は削除され、実り交換はタケオに移った', !read('js/island-discovery.ts').includes('forageNpc') && read('js/island-scene.ts').includes('talkToTakeoHarvest'));
+check('旅のひろい屋は削除され、タケオの用件はさかなをあげるだけになった (2026/12/09)', !read('js/island-discovery.ts').includes('forageNpc') && read('js/island-scene.ts').includes('talkToTakeoErrand') && !read('js/event-stage.ts').includes('HARVEST_TRADES'));
 check('広場の街灯は2本に間引かれた', islandSceneSrc.includes('[[-3.8, 3.4], [3.8, -4.6]]'));
 check('夜の街灯の二重配置が無い', !read('js/weather-time.ts').includes('ISLAND_STREETLIGHT_POS'));
 

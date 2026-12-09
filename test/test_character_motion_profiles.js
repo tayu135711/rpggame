@@ -1,6 +1,6 @@
 /*
   キャラごとのモーション・演出プロファイルのテスト (2026/12/09 追加)
-   ・全80種がプロファイルを持ち、組み合わせ(得意な動き・味付け・待機・被弾・演出)が互いに被らない
+   ・全81種がプロファイルを持ち、組み合わせ(得意な動き・味付け・待機・被弾・演出)が互いに被らない
    ・敵のときも味方のときも同じプロファイルになる(進化後は進化後の姿として別になる)
    ・主人公のすがた・タケオ・スイートポテト・お絵かき味方も区別される
    ・攻撃の味付けは途中の姿勢だけを変え、終わりには元の姿勢にぴったり戻る(当たる瞬間は変えない)
@@ -39,7 +39,7 @@ const enemies = [...typesSrc.matchAll(/\{ name: '([^']+)',\s+color: (0x[0-9a-fA-
 const evolvedNames = {};
 for (const m of typesSrc.matchAll(/\{ name: '([^']+)',[\s\S]*?evolvedName: '([^']+)'/g)) evolvedNames[m[1]] = m[2];
 enemies.forEach(e => { if (evolvedNames[e.name]) e.evolvedName = evolvedNames[e.name]; });
-check('敵の定義を80種読み取れている', enemies.length === 80, String(enemies.length));
+check('敵の定義を81種読み取れている', enemies.length === 81, String(enemies.length));
 
 const profileSrc = between('/* ---------------------------------------------------------\n   キャラごとのモーション・演出プロファイル', 'function triggerAttackMotion');
 const poolSrc = between('type EnemyMotionPool', 'window.ENEMY_MOTION_RULES = ENEMY_MOTION_RULES;') + 'window.ENEMY_MOTION_RULES = ENEMY_MOTION_RULES;';
@@ -50,14 +50,14 @@ const pctx = {
 };
 vm.createContext(pctx);
 vm.runInContext(strip('profile.ts', timingSrc + '\n' + profileSrc + '\n' + poolSrc)
-  + '\nthis.api = { getCharacterMotionProfile, resolveCharacterNormalMotion, resolveCharacterMotionIdentity, characterMotionProfileForMesh, pickEnemyNormalMotion, getAttackMotionDuration, getAttackMotionStrikeDelay };', pctx);
+  + '\nthis.api = { getCharacterMotionProfile, resolveCharacterNormalMotion, resolveCharacterMotionIdentity, characterMotionProfileForMesh, pickEnemyNormalMotion, getAttackMotionDuration, getAttackMotionStrikeDelay, registerMotionParts, applyMotionParts, resetMotionParts, motionPartSwing };', pctx);
 const api = pctx.api;
 
 const profiles = enemies.map(e => api.getCharacterMotionProfile(e));
-check('全80種がプロファイルを持つ', profiles.every(p => p && p.key && p.signatureMotion && p.flavor && p.fxShape && p.fxPattern));
+check('全81種がプロファイルを持つ', profiles.every(p => p && p.key && p.signatureMotion && p.flavor && p.fxShape && p.fxPattern));
 const tupleOf = (p) => [p.signatureMotion, p.flavor, p.flavorAmp, p.flavorFreq, p.spinDir, p.armStyle, p.idleStyle, p.idleSpeed, p.idleAmp, p.idlePhase, p.hitStyle, p.hitAmp, p.defendStyle, p.supportStyle, p.fxShape, p.fxPattern, p.fxColor, p.fxCountMult, p.fxSpeed, p.fxSpin, p.boltShape, p.boltArc, p.slashAngle].join('|');
-check('全80種の組み合わせが互いに被らない(使い回しになっていない)',
-  new Set(profiles.map(tupleOf)).size === 80,
+check('全81種の組み合わせが互いに被らない(使い回しになっていない)',
+  new Set(profiles.map(tupleOf)).size === 81,
   'unique=' + new Set(profiles.map(tupleOf)).size);
 const SIGNATURES = ['spin', 'jump', 'wobble', 'roll', 'normal', 'bolt', 'slap', 'claw', 'headbutt', 'doubleSlap', 'bodyslam'];
 const SHAPES = ['sphere', 'cone', 'box', 'octa', 'tetra', 'torus', 'cylinder'];
@@ -350,8 +350,9 @@ check('弱点のダメージ数字は大きく橙色で光る(会心優先の上
   cssSrc.includes('.damage-popup.big.weak') && cssSrc.includes('.damage-popup.crit.weak'));
 check('げんきブースト発動で味方全員に輪と光が出る',
   coopSrc.includes('comboPlan.atkBuff') && coopSrc.includes('spawnImpactBurstFX') && coopSrc.includes('spawnSupportSkillEffect'));
-check('必殺技カットインでカメラが一押し寄る',
-  sceneSrc.includes('triggerCameraFovPunch(isPhase2 ? 1.0 : big ? 0.8 : 0.45)'));
+check('カメラ側の追加はしない(カットインの寄り・黒帯・弱点カメラなし)',
+  !sceneSrc.includes('battle-letterbox') && !fxSrc.includes('triggerCameraFovPunch(crit ? 0.7') &&
+  !commandsSrc.includes('power: 0.7, dur: 420') && !read('index.html').includes('battle-letterbox'));
 check('カットインの顔と技名は行き過ぎてから収まる(表示時間は不変)',
   cssSrc.includes('scale(1.10)') && cssSrc.includes('scale(1.12)') && cssSrc.includes('animation-duration: 2s'));
 check('属性演出の粒には上限32個がある(スマホ横持ち対策)',
@@ -362,16 +363,13 @@ hitCtx2.trigger(hitTarget2, { sourceMesh: attacker, weakness: true });
 check('弱点の被弾はよろけの印を持つ', hitTarget2.userData.hitAnim && hitTarget2.userData.hitAnim.weak === true);
 check('弱点では大きくのけぞってふらつく(よろけ)',
   fxSrc.includes('h.weak ? 0.32') && fxSrc.includes('h.weak ? 0.24') && fxSrc.includes('Math.sin(t * Math.PI * 3) * 0.13'));
-check('弱点の通常攻撃は着弾へカメラが寄る',
-  commandsSrc.includes("affinity > 1.0 && typeof window.cineCut === 'function'") && commandsSrc.includes('power: 0.7, dur: 420'));
+check('弱点の通常攻撃でもカメラは今の構図のまま',
+  !commandsSrc.includes("affinity > 1.0 && typeof window.cineCut === 'function'"));
 check('撃破は止まったあと一瞬スローになる',
   fxSrc.includes('setBattleSlowMotion(0.35, 220)'));
 const htmlSrc = read('index.html');
-check('必殺技の黒帯の要素とCSSがある',
-  htmlSrc.includes('id="battle-letterbox"') && cssSrc.includes('#battle-letterbox.show .letterbox-top'));
-check('黒帯は必殺技・ボス大技(big)のときだけ出て、戦闘開始時に片付く',
-  sceneSrc.includes("document.getElementById('battle-letterbox')") && sceneSrc.includes('if (big) {') &&
-  read('js/battle-ui.ts').includes("document.getElementById('battle-letterbox')?.classList.remove('show')"));
+check('黒帯は付けない(カメラは今の構図のまま)',
+  !htmlSrc.includes('battle-letterbox') && !cssSrc.includes('#battle-letterbox'));
 
 // ドーナツリングの転がり(ユーザー指摘: めちゃくちゃに見える)
 const donutProfile = profiles[2];
@@ -380,6 +378,61 @@ check('ドーナツリングは転がって進み、左右の揺れで車輪ら�
 check('転がる・回る本体に回転の味付けを重ねるときは弱める',
   fxSrc.includes("const rotScale = (a.type === 'roll' || a.type === 'spin') ? 0.3 : 1") &&
   fxSrc.includes('Math.PI * 1.6 * amp * rotScale'));
+
+// パーツ単位の動き(構え→発動→余韻)
+console.log('\n[パーツ] 部品の登録と3拍子の振り');
+const partModel = new THREE.Group();
+const bodyMesh = new THREE.Mesh(new THREE.SphereGeometry(0.5, 12, 10), new THREE.MeshBasicMaterial());
+bodyMesh.position.set(0, 0.55, 0);
+partModel.add(bodyMesh);
+const armMesh = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.5, 0.16), new THREE.MeshBasicMaterial());
+armMesh.position.set(0.62, 0.55, 0);
+partModel.add(armMesh);
+const hatMesh = new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.35, 10), new THREE.MeshBasicMaterial());
+hatMesh.position.set(0, 1.18, 0);
+partModel.add(hatMesh);
+const eyeMesh = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), new THREE.MeshBasicMaterial());
+eyeMesh.position.set(0.15, 0.78, 0.46);
+partModel.add(eyeMesh);
+partModel.userData = {};
+const parts = api.registerMotionParts(partModel);
+const roles = parts.map(p => p.role);
+check('横の部品と上の部品がパーツとして登録される', roles.includes('sideR') && roles.includes('top'), roles.join(','));
+check('目(顔の飾り)はパーツにしない', !parts.some(p => p.node === eyeMesh || (p.node.children && p.node.children.includes(eyeMesh))));
+check('3拍子: 構えで引き、発動で振り抜き、終わりに戻る',
+  api.motionPartSwing(0.2, 0.55) < -0.5 && api.motionPartSwing(0.62, 0.55) > 0.5 && api.motionPartSwing(1, 0.55) === 0 && api.motionPartSwing(0, 0.55) === 0);
+const sidePart = parts.find(p => p.role === 'sideR');
+const prof = { flavorAmp: 1, spinDir: 1, armStyle: 'both' };
+api.applyMotionParts(partModel, 0.62, 0.55, 'normal', prof);
+check('発動の瞬間に横のパーツが振れる', Math.abs(sidePart.node.rotation.x - sidePart.baseX) > 0.3, String(sidePart.node.rotation.x));
+api.applyMotionParts(partModel, 0.3, 0.55, 'bolt', prof);
+check('撃つ技では構えでパーツを前に出す(通常攻撃と違う形)', sidePart.node.rotation.x < sidePart.baseX - 0.4, String(sidePart.node.rotation.x));
+api.resetMotionParts(partModel);
+check('終わりには元の角度に戻る', sidePart.node.rotation.x === sidePart.baseX && sidePart.node.rotation.z === sidePart.baseZ);
+
+// 全キャラ点検: 本体と味付けの重なり対策
+console.log('\n[点検] 組み合わせの重なり対策');
+check('撃つ技の溜め中は位置の味付けを弱める', fxSrc.includes("const moveScale = (a.type === 'bolt' && t < 0.46) ? 0.3 : 1"));
+check('跳ぶ・体当たりの最中は上下の味付けを弱める', fxSrc.includes("const yScale = (a.type === 'jump' || a.type === 'bodyslam') ? 0.4 : 1"));
+check('ゆれる本体では伸縮の味付けを弱める', fxSrc.includes("const sqScale = a.type === 'wobble' ? 0.5 : 1"));
+check('転がる本体では円を描く味付けの移動も弱める', fxSrc.includes('0.22 * amp * rotScale * moveScale'));
+check('被弾の跳ねは後ろへ跳ねる弧(まっすぐ上へ飛ばない)',
+  fxSrc.includes('mesh.position.y += hitEnv * 0.12 * hitAmp') && fxSrc.includes('mesh.position.z += hitEnv * 0.24 * hitAmp * dirZ'));
+check('被弾の回転はよろけの回転+傾き+後ろへのずれ', fxSrc.includes('hitEnv * 0.45 * hitAmp'));
+check('被弾の押し出しは少し浮く弧になる', fxSrc.includes('knockEased * (1 - knockEased) * 4 * 0.05'));
+check('ぼうぎょの回転は背を向けない程度', fxSrc.includes('defendEnv * Math.PI * 0.35'));
+
+// 自然な動き: パーツの遅れと被弾・ぼうぎょの連動
+console.log('\n[自然さ] パーツの追随と連動');
+const topPart = parts.find(p => p.role === 'top');
+api.applyMotionParts(partModel, 0.62, 0.55, 'normal', prof);
+const sideAtStrike = sidePart.node.rotation.x;
+api.applyMotionParts(partModel, 0.57, 0.55, 'normal', prof);
+check('上のパーツは腕より少し遅れて動く', Math.abs(topPart.node.rotation.z - topPart.baseZ) < Math.abs(sideAtStrike - sidePart.baseX));
+check('被弾でパーツものけぞる配線がある', fxSrc.includes('hitParts') && fxSrc.includes('hitEnv * 0.45 * hitAmp'));
+check('ぼうぎょでパーツも構える配線がある', fxSrc.includes('defendParts') && fxSrc.includes('defendEnv * 0.5'));
+check('ボスのパーツも待機で揺れ、溜めで構える配線がある', fxSrc.includes('bossParts') && fxSrc.includes('charging ? -0.55'));
+api.resetMotionParts(partModel);
 
 console.log(`\ncharacter motion profiles test: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

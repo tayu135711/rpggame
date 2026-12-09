@@ -3893,6 +3893,15 @@ function spawnChest(x: number, z: number, isGolden: boolean = false, id: string 
   return true;
 }
 
+/**
+ * 2026/12/09 追加(実機指摘): この場面に未開封のボス報酬宝箱が残っているか。
+ * ボス撃破後の自動帰還とリタイア確認が、宝箱の取り逃しを防ぐために使う。
+ */
+function hasUnopenedBossRewardChest(): boolean {
+  return chests.some((c: any) => c.isBossReward && !c.opened);
+}
+window.hasUnopenedBossRewardChest = hasUnopenedBossRewardChest;
+
 function spawnMimicChest(x: number, z: number, id: string | null = null): void {
   if (id && openedChestIds.has(id)) return;
 

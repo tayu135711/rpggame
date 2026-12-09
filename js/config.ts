@@ -1221,7 +1221,10 @@ const SKILL_MP_MAX          = 30; // Lv.1時点の最大MP(基準値)
 const SKILL_MP_PER_LEVEL    = 1.5;
 function calcMaxMp(level: number): number {
   const lv = Math.max(1, Math.floor(Number(level) || 1));
-  return SKILL_MP_MAX + Math.floor((lv - 1) * SKILL_MP_PER_LEVEL);
+  // 2026/12/09 追加(家具の効果): 島に置いた家具の最大MPボーナスを土台に足す。
+  // レベルアップ時の再計算でも消えず、新規なかまにも最初から乗る。
+  const decoMp = (typeof window !== 'undefined' && typeof (window as any).getDecorationBonusApplied === 'function') ? (window as any).getDecorationBonusApplied().mp : 0;
+  return SKILL_MP_MAX + Math.floor((lv - 1) * SKILL_MP_PER_LEVEL) + decoMp;
 }
 // 2026/07/28 変更: こうげき/ぼうぎょでのMP自動回復は廃止。MPは使うたびに減る一方で、
 // 回復地点(ボス直前に1箇所だけ)で全回復する以外は戻らない、消費リソースとしての性格を強めた。
@@ -2140,11 +2143,13 @@ function calcRecruitStats(captureBaseHp: number, isBoss: boolean = false): { max
   // 2026/09/24 追加: 図鑑コンプリート報酬(dexHpBonus/dexAtkBonus)を新規なかまにも反映する
   const hpBonus = (typeof dexHpBonus === 'number') ? dexHpBonus : 0;
   const atkBonus = (typeof dexAtkBonus === 'number') ? dexAtkBonus : 0;
-  const maxHp = Math.round(captureBaseHp * 1.15 * bossMult) + hpBonus;
+  // 2026/12/09 追加(家具の効果): 置いている家具のボーナスも新規なかまに反映する
+  const deco = (typeof window !== 'undefined' && typeof (window as any).getDecorationBonusApplied === 'function') ? (window as any).getDecorationBonusApplied() : null;
+  const maxHp = Math.round(captureBaseHp * 1.15 * bossMult) + hpBonus + (deco ? deco.hp : 0);
   return {
     maxHp,
     hp:  Math.round(maxHp * 0.8),
-    atk: Math.round((5 + captureBaseHp / 9) * bossMult) + atkBonus,
+    atk: Math.round((5 + captureBaseHp / 9) * bossMult) + atkBonus + (deco ? deco.atk : 0),
   };
 }
 

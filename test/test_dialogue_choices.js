@@ -136,6 +136,41 @@ function checkToneChoice(name, lines) {
     cl.choice.every(o => typeof o.onChoose !== 'function'));
   return cl;
 }
+// 2026/12/09 追加(会話選択肢の拡大): 配列内の3トーン選択肢を全部点検する。
+// クイズ型(correct付き)は対象外。反応行は文字列行も許す。
+function dialogueLineText(l) { return typeof l === 'string' ? l : ((l && l.text) || ''); }
+function checkAllToneChoices(name, lines) {
+  const cls = (lines || []).filter(l => window.isDialogueChoiceLine(l));
+  let count = 0;
+  cls.forEach((cl, idx) => {
+    if (cl.choice.some(o => o.correct)) return;
+    count++;
+    check(`${name}[${idx}]: 選択肢は3つ`, cl.choice.length === 3, `実際=${cl.choice.length}`);
+    check(`${name}[${idx}]: トーン順が 真面目→普通→面白`,
+      JSON.stringify(cl.choice.map(o => o.tone)) === JSON.stringify(TONE_ORDER),
+      `実際=${JSON.stringify(cl.choice.map(o => o.tone))}`);
+    check(`${name}[${idx}]: 全選択肢に反応行がある`,
+      cl.choice.every(o => Array.isArray(o.lines) && o.lines.length > 0
+        && o.lines.every(l => dialogueLineText(l).length > 0)));
+    check(`${name}[${idx}]: 静的データに onChoose が無い(セーブ互換)`,
+      cl.choice.every(o => typeof o.onChoose !== 'function'));
+  });
+  return count;
+}
+// story.ts の外にある場面(船・宝箱・料理など)は、タイトル直後のトーン順をソースで点検する
+function checkSourceToneChoice(name, relPath, title) {
+  const src = fs.readFileSync(path.join(repoRoot, relPath), 'utf8');
+  const at = src.indexOf(title);
+  check(`${name}: 選択肢タイトルがある`, at >= 0, `title=${title}`);
+  if (at < 0) return;
+  const seg = src.slice(at, at + 3000);
+  const tones = [...seg.matchAll(/tone: '(serious|normal|funny)'/g)].slice(0, 3).map(m => m[1]);
+  const optTones = [...seg.matchAll(/opt\(r\.[snf], '(serious|normal|funny)'\)/g)].map(m => m[1]);
+  const found = tones.length === 3 ? tones : optTones;
+  check(`${name}: トーン順が 真面目→普通→面白`,
+    JSON.stringify(found) === JSON.stringify(TONE_ORDER), `実際=${JSON.stringify(found)}`);
+  check(`${name}: あなたの返事行がある`, seg.includes("name: 'あなた'"));
+}
 
 (async () => {
   console.log('\n[基盤: 3トーン全分岐が進み、onComplete が1回だけ呼ばれる]');
@@ -285,6 +320,57 @@ function checkToneChoice(name, lines) {
     shopSrc.includes('squidChatQuizOfferedDay') && shopSrc.includes('getGameDayKey'));
   check('⑤: 初回紹介済みのときだけ、入店時に声をかける',
     shopSrc.includes('seenDiamondShopMerchantIntro') && /maybeOfferSquidChatQuiz\(\);/.test(shopSrc));
+
+  console.log('\n[拡大分(2026/12/09): STORY・村人・試練ボスの全点検]');
+  let sweptChoices = 0;
+  for (const [key, lines] of Object.entries(window.STORY || {})) {
+    if (Array.isArray(lines)) sweptChoices += checkAllToneChoices(`STORY.${key}`, lines);
+  }
+  for (const [stage, lines] of Object.entries(window.STAGE_VILLAGE_DIALOGUES || {})) {
+    sweptChoices += checkAllToneChoices(`村人ステージ${stage}`, lines);
+  }
+  check('拡大分の3トーン選択肢が40か所以上ある', sweptChoices >= 40, `実際=${sweptChoices}`);
+  const intro105 = ev(`window.getBossIntroLines(105)`);
+  check('イベント105: ギョロリ大王の登場会話が返る',
+    Array.isArray(intro105) && intro105.some(l => l && l.name === 'ギョロリ大王'));
+  checkAllToneChoices('イベント105ボス登場', intro105);
+  const feast = ev(`window.STORY.finalFeast`);
+  const feastChoice = choiceLineOf(feast);
+  const feastChoiceIdx = feast.indexOf(feastChoice);
+  const feastItadakimasuIdx = feast.findIndex(l => dialogueLineText(l).includes('いただきます'));
+  check('エンディング直前: 選択肢が「いただきます」の前にある',
+    feastChoiceIdx >= 0 && feastItadakimasuIdx > feastChoiceIdx,
+    `choice=${feastChoiceIdx} itadakimasu=${feastItadakimasuIdx}`);
+  ev(`window.EX_STAGES = [{ name: 'テスト試練ボス' }];`);
+  const exLines = ev(`window.getExBossIntroLines(0)`);
+  check('試練ボス: 登場会話が組み立てられる',
+    Array.isArray(exLines) && exLines.some(l => l && l.name === 'テスト試練ボス'));
+  checkAllToneChoices('試練ボス登場', exLines);
+
+  console.log('\n[拡大分(2026/12/09): story.ts の外の場面(ソース点検)]');
+  for (const trainerName of ['ミキ', 'ジンタ', 'ケン', 'ユイ', 'タク', 'サキ', 'リュウ', 'ナナ', 'ジン', 'アヤ', 'ダイ', 'ミオ', 'ソウ', 'リン', 'ハル', 'カイ', 'モモ', 'レイ']) {
+    checkSourceToneChoice(`トレーナー${trainerName}勝利後`, 'js/maze-generate.ts', `トレーナーの${trainerName}への へんじ`);
+  }
+  checkSourceToneChoice('金の宝箱', 'js/maze-generate.ts', '金の宝箱への へんじ');
+  checkSourceToneChoice('タケオ用事の完了', 'js/event-stage.ts', 'タケオへの へんじ');
+  checkSourceToneChoice('タケオの頼み', 'js/event-stage.ts', 'タケオの たのみへの へんじ');
+  checkSourceToneChoice('でかクジラ初回遭遇', 'js/sailing.ts', 'でかクジラへの へんじ');
+  checkSourceToneChoice('クラゲ初回遭遇', 'js/sailing.ts', 'クラゲの群れへの へんじ');
+  checkSourceToneChoice('巨大海亀初回遭遇', 'js/sailing.ts', '巨大海亀への へんじ');
+  checkSourceToneChoice('巨大な影をまいた', 'js/sailing.ts', '巨大な影への へんじ');
+  checkSourceToneChoice('海のお宝', 'js/sailing.ts', '海のお宝への へんじ');
+  checkSourceToneChoice('新しい海域', 'js/sailing.ts', "area.name + 'への へんじ'");
+  checkSourceToneChoice('新しい仲間の捕獲', 'js/battle-commands.ts', '新しい仲間への へんじ');
+  checkSourceToneChoice('料理の成功', 'js/island-life.ts', '料理の成功への へんじ');
+  checkSourceToneChoice('料理の失敗', 'js/island-life.ts', '料理の失敗への へんじ');
+  checkSourceToneChoice('図鑑台を調べる', 'js/island-decoration.ts', '図鑑台への へんじ');
+  checkSourceToneChoice('家具を飾る', 'js/island-decoration.ts', '家具への へんじ');
+  checkSourceToneChoice('出発の見送り', 'js/island-stage.ts', 'スイートポテトへの へんじ');
+  const islandStageSrc = fs.readFileSync(path.join(repoRoot, 'js/island-stage.ts'), 'utf8');
+  check('島の出迎え: ステージごとの記録フラグがある', islandStageSrc.includes('welcomed_stage'));
+  check('出発の見送り: ステージごとの記録フラグがある', islandStageSrc.includes('sendoff_stage'));
+  checkSourceToneChoice('みんなと対戦の入口', 'js/online-hub.ts', 'みんなと対戦への へんじ');
+  checkSourceToneChoice('協力ボスの入口', 'js/online-hub.ts', '協力ボスへの へんじ');
 
   console.log('\n[会話ボックス内表示の固定: DOM配置・CSS・ボイス・開始時リセット]');
   check('選択肢領域は会話ボックスの中にある',

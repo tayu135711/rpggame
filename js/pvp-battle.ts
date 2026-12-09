@@ -115,6 +115,8 @@ interface PvpSkill {
   poisonPct?: number;
   /** 味方全員の攻撃力低下と足止めを解除する (攻撃技の付随効果) */
   cleanseSelf?: boolean;
+  /** 技のモーション (通常戦闘の SkillDef.motion。演出専用で数値には影響しない) */
+  motion?: string;
 }
 
 interface PvpFighter {

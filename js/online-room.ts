@@ -448,6 +448,7 @@ function pvpBuildLocalTeam(): PvpTeam {
         poisonTurns: num(candidate.poisonTurns),
         poisonPct: num(candidate.poisonPct),
         cleanseSelf: candidate.cleanseSelf ? true : undefined,
+        motion: typeof candidate.motion === 'string' ? candidate.motion : undefined,
       });
       meta.set(candidate.name, { desc: candidate.desc || '', aoe: Boolean(candidate.aoe) });
     };
@@ -638,6 +639,9 @@ function pvpReadRemoteTeam(value: unknown): PvpTeam {
         poisonTurns: optTurns(rawSkill.poisonTurns),
         poisonPct: optNum(rawSkill.poisonPct, 0, PVP_CAP_SKILL_POISON_PCT),
         cleanseSelf: optFlag(rawSkill.cleanseSelf),
+        motion: (typeof rawSkill.motion === 'string'
+          && ['spin', 'heal', 'buff', 'jump', 'slash', 'debuff', 'smash', 'revive', 'guard'].includes(rawSkill.motion))
+          ? rawSkill.motion : undefined,
       };
     });
     return {
@@ -1445,7 +1449,21 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<b
       const targetModel = pvpModelForSide(targetSide, event.targetIdx!);
       const isEnemyAttacker = !pvpIsLocalSide(event.side);
       // 2026/12/09 変更: 通常攻撃はそのキャラの得意な動きを使う(通常戦闘と同じ)
-      const motion = event.actionType === 'skill' ? 'bolt'
+      // 2026/12/09 修正(夜間監査): 攻撃とくぎも一律 bolt にせず、技のモーションを使う。
+      // 必殺技(そのキャラの moveName)は武器FXと専用の体の動きも出す。
+      const pvpSkill = event.actionType === 'skill'
+        ? fighter.skills.find((entry) => entry.name === event.moveName) : undefined;
+      const pvpType = (window.ENEMY_TYPES || []).find((entry: any) => entry && entry.name === fighter.name);
+      const pvpUltimateMotion = (pvpSkill && pvpType && pvpType.moveName === pvpSkill.name)
+        ? String(pvpType.ultimateMotion || '') : '';
+      const PVP_SKILL_MOTION_MAP: Record<string, string> = { fire: 'spin', water: 'jump', nature: 'jump', dark: 'spin', light: 'spin' };
+      const pvpSkillMotion = pvpUltimateMotion
+        ? (pvpUltimateMotion === 'breath' ? 'breath'
+          : (window.ULTIMATE_WEAPON_CONFIGS?.[pvpUltimateMotion]?.style || 'bodyslam'))
+        : (pvpSkill?.motion && ['spin', 'jump', 'slash', 'smash'].includes(pvpSkill.motion)
+          ? pvpSkill.motion
+          : (PVP_SKILL_MOTION_MAP[String(pvpSkill?.element || fighter.element)] || 'bolt'));
+      const motion = event.actionType === 'skill' ? pvpSkillMotion
         : (typeof (window as any).resolveCharacterNormalMotion === 'function' ? (window as any).resolveCharacterNormalMotion(fighter) : 'normal');
       const direction = { x: 0, z: isEnemyAttacker ? 1 : -1 };
       const strikeDelay = window.getAttackMotionStrikeDelay(motion, isEnemyAttacker);
@@ -1454,7 +1472,13 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<b
       window.triggerAttackMotion(attackerModel, direction, motion, {
         element: fighter.element,
         targetMesh: targetModel,
+        bossUltimate: Boolean(pvpUltimateMotion),
+        bossMotion: pvpUltimateMotion || undefined,
       });
+      if (pvpUltimateMotion && pvpUltimateMotion !== 'breath'
+        && typeof window.spawnUltimateWeaponFX === 'function') {
+        window.spawnUltimateWeaponFX(attackerModel, pvpUltimateMotion as any, direction);
+      }
       if (!await pvpWaitForBattleTime(strikeDelay, epoch)) return false;
       window.triggerHitReaction(targetModel, {
         big: Number(event.damage) >= 20 || Boolean(event.critical),

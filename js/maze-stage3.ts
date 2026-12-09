@@ -60,6 +60,8 @@ if (typeof window !== 'undefined') (window as any).findStage3JellyRun = findStag
 /** 偽の部屋の判定 (毎フレーム呼び出す。main.ts から呼ばれる) */
 function updateStage3FakeRoom(): void {
   if (typeof currentStageNo === 'undefined' || currentStageNo !== 3 || currentMapMode !== 'stage') return;
+  // 村では偽の部屋を発動させない(部屋座標と重なっても棚倒し・壁生成をしない)
+  if (typeof isCurrentVillage !== 'undefined' && isCurrentVillage) return;
   if (typeof stage3Floor === 'undefined' || stage3Floor !== 1) return;
   const room = stage3FakeRoom;
   if (!room || room.triggered || room.shelfOpened) return;

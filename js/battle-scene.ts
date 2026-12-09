@@ -2007,7 +2007,7 @@ function weaponKindForName(name: string): string | null {
     const byMotion = weaponKindForUltimateMotion(entry.ultimateMotion);
     if (byMotion) return byMotion;
   }
-  if (/騎士|剣|ナイト|ヒーロー|侍|ニンジャ|忍者|海賊|ガード/.test(name || '')) return 'sword';
+  if (/騎士|剣|ナイト|ヒーロー|侍|ニンジャ|忍者|海賊|ガード|太刀|鎧武者|武者/.test(name || '')) return 'sword';
   return null;
 }
 
@@ -2113,7 +2113,9 @@ function ensureModelArmNodes(m: BattleObject3DLike, opts: { name?: string; withW
       if (side > 0) {
         // 2026/12/02 追加(常時武器): 必殺技の武器を右手に常時持たせる。
         // weaponKind が無ければ武器なし(withWeapon=true のときは剣)。
-        const weaponKind = opts.weaponKind || (opts.withWeapon ? 'sword' : null);
+        // 2026/12/09 修正(夜間監査): モデル内蔵の武器(刀・葉の剣・槍など)がある場合は
+        // そちらを武器として使い、後付けの武器を重ねない。
+        const weaponKind = m.userData.weaponMesh ? null : (opts.weaponKind || (opts.withWeapon ? 'sword' : null));
         const weapon = weaponKind ? buildMiniWeaponMesh(weaponKind) : null;
         if (weapon) {
           const weaponScale = Math.max(0.65, Math.min(1.4, rawH * 0.85));
@@ -2428,9 +2430,9 @@ function placeBattleModels(): void {
     m.visible            = true;
     // 2026/12/02 追加(常時武器): 必殺技の武器を常時持たせる。必殺技が無いキャラは
     // 今まで通り名前で判定する(騎士・忍者などは剣)。
-    const isKnightOrWeaponAlly = /騎士|剣|ナイト|ヒーロー|侍|ニンジャ|忍者/.test(String(f.name || ''));
+    // 2026/12/09 修正(夜間監査): 敵側と判定を統一し、敵でも味方でも同じ武器を持つようにする。
     const allyWeaponKind = weaponKindForUltimateMotion(f.typeRef?.ultimateMotion)
-      || (isKnightOrWeaponAlly ? 'sword' : null);
+      || weaponKindForName(String(f.name || ''));
     ensureModelArmNodes(m, { name: f.name, weaponKind: allyWeaponKind });
     battleScene.add(m);
     allyModels.push(m);
@@ -2499,9 +2501,9 @@ function placeBattleModels(): void {
       tagCharacterMotionIdentity(m, e);
       // 2026/12/02 追加(常時武器): 必殺技の武器を常時持たせる。必殺技が無い敵は
       // 今まで通り名前で判定する(海賊・ガードなどは剣)。
-      const isWeaponEnemy = /騎士|剣|ナイト|海賊|ガード/.test(String(e.type?.name || ''));
+      // 2026/12/09 修正(夜間監査): 味方側と判定を統一する(忍者などが敵でも剣を持つ)。
       const enemyWeaponKind = weaponKindForUltimateMotion(e.type?.ultimateMotion)
-        || (isWeaponEnemy ? 'sword' : null);
+        || weaponKindForName(String(e.type?.name || ''));
       ensureModelArmNodes(m, { name: e.type?.name, weaponKind: enemyWeaponKind });
       if (e.colorVariant && typeof window.applyColorVariantToMesh === 'function') {
         window.applyColorVariantToMesh(m, e.colorVariant.colorHex, e.colorVariant.emissiveHex, e.colorVariant.intensity);

@@ -39,7 +39,7 @@ window.quizContentHtml = quizContentHtml;
 
 /** クイズの問題文のHTML(回廊・ショップ・かくし部屋で共通)。
  * 2026/12/09 変更: 問題文そのものが「？」で終わる問いかけになったため、
- * 「この説明は、何についての話でしょう？」の問いかけ行は出さない。 */
+ * 説明文の前に付けていた問いかけ行は出さない。 */
 function quizQuestionHtml(question: string): string {
   return `<span class="quiz-question-text">${escapeHtml(question)}</span>`;
 }

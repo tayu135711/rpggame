@@ -168,8 +168,8 @@ check('ゲートは海域の中にある', S(`SAIL_GATES.every(g => {
   const a = SAIL_AREAS.find(x => x.id === g.areaId);
   return Math.hypot(g.x - a.cx, g.z - a.cz) < a.radius - 10;
 })`));
-check('岩礁は大きくなった (2026/12/09: 1.7倍で半径5.3〜7.5、全68個)',
-  S('SAIL_ROCKS.length') === 68 && S('SAIL_ROCKS.every(r => r.r >= 5.3 && r.r <= 7.5)'),
+check('岩礁は大きくなった (2026/12/09: 1.7倍で半径5.3〜7.5、全84個)',
+  S('SAIL_ROCKS.length') === 84 && S('SAIL_ROCKS.every(r => r.r >= 5.3 && r.r <= 7.5)'),
   S('JSON.stringify(SAIL_ROCKS.map(r => r.r))'));
 check('岩礁は港とゲートから離れている', S(`SAIL_ROCKS.every(r =>
   SAIL_PORTS.every(p => p.areaId !== r.areaId || Math.hypot(r.x - p.x, r.z - p.z) > p.landRadius + 14)

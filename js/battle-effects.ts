@@ -5469,6 +5469,8 @@ function updateAttackMotions() {
       const knockEased = t < 0.22 ? (t / 0.22) : 1 - Math.pow((t - 0.22) / 0.78, 2);
       mesh.position.x = bx + knockEased * knockPower * dirX - shake * dirZ;
       mesh.position.z = bz + knockEased * knockPower * dirZ + shake * dirX;
+      // 押し出される弧: 地面を滑るのではなく、少し浮いて後ろへ下がる
+      mesh.position.y += knockEased * (1 - knockEased) * 4 * 0.05 * flinch;
 
       // 衝撃でのけぞる角度
       mesh.rotation.x = -knockEased * (h.critical ? 0.26 : h.weak ? 0.24 : h.big ? 0.18 : 0.12) * flinch * (dirZ < 0 ? -1 : 1);
@@ -5479,14 +5481,16 @@ function updateAttackMotions() {
       const hitAmp = (typeof h.hitAmp === 'number' ? h.hitAmp : 1) * flinch;
       const hitEnv = Math.sin(t * Math.PI);
       if (hitStyle === 'spin') {
-        // 2026/12/09 修正: 一回転は不自然だったので、半回転のよろけ+傾きにする
-        mesh.rotation.y = (mesh.userData.baseRotationY ?? (allyModels.includes(mesh) ? Math.PI : 0)) + hitEnv * 0.55 * hitAmp * (h.spinDir === -1 ? -1 : 1);
+        // 2026/12/09 修正: 一回転は不自然だったので、よろけの回転+傾き+後ろへのずれにする
+        mesh.rotation.y = (mesh.userData.baseRotationY ?? (allyModels.includes(mesh) ? Math.PI : 0)) + hitEnv * 0.45 * hitAmp * (h.spinDir === -1 ? -1 : 1);
         mesh.rotation.z += hitEnv * 0.14 * hitAmp * (h.spinDir === -1 ? 1 : -1);
+        mesh.position.x += hitEnv * 0.10 * hitAmp * dirX;
+        mesh.position.z += hitEnv * 0.10 * hitAmp * dirZ;
       } else if (hitStyle === 'hop') {
-        // 2026/12/09 修正: まっすぐ上へ飛ぶだけだと不自然なので、後ろへ跳ねる形にする
-        mesh.position.y += hitEnv * 0.16 * hitAmp;
-        mesh.position.x += hitEnv * 0.18 * hitAmp * dirX;
-        mesh.position.z += hitEnv * 0.18 * hitAmp * dirZ;
+        // 2026/12/09 修正: まっすぐ上へ飛ぶだけだと不自然なので、後ろへ跳ねる弧にする
+        mesh.position.y += hitEnv * 0.12 * hitAmp;
+        mesh.position.x += hitEnv * 0.24 * hitAmp * dirX;
+        mesh.position.z += hitEnv * 0.24 * hitAmp * dirZ;
       } else if (hitStyle === 'squash') {
         const sq2 = 1 - hitEnv * 0.20 * hitAmp;
         mesh.scale.set(mesh.scale.x * (1 + hitEnv * 0.16 * hitAmp), mesh.scale.y * sq2, mesh.scale.z * (1 + hitEnv * 0.16 * hitAmp));
@@ -5495,6 +5499,8 @@ function updateAttackMotions() {
         mesh.rotation.z = Math.sin(t * Math.PI * 10) * 0.10 * hitAmp * (1 - t);
       } else if (hitStyle === 'lean') {
         mesh.rotation.z = hitEnv * 0.30 * hitAmp * (dirX >= 0 ? -1 : 1);
+        mesh.position.x += hitEnv * 0.08 * hitAmp * dirX;
+        mesh.position.z += hitEnv * 0.08 * hitAmp * dirZ;
       } else if (hitStyle === 'slide') {
         mesh.position.x += knockEased * 0.22 * hitAmp * dirX;
         mesh.position.z += knockEased * 0.22 * hitAmp * dirZ;

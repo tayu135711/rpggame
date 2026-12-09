@@ -621,7 +621,7 @@ await shot('00-battle-start.png');
     }
   }
   const battleLogText = await ev(() => {
-    const el = document.getElementById('battle-log');
+    const el = document.getElementById('battle-action-status');
     return el ? el.textContent.slice(-400) : '';
   }).catch(() => '');
   record('G こうげきボタンで攻撃が出る', !!after && after.enemies[1].hp < hpBefore[1],

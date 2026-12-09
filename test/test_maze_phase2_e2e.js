@@ -879,6 +879,11 @@ async function openBossRewardAndReturn(stageNo) {
             await driveBattle(() => '#btn-normal-atk', 180000);
           }
           await drainDialogues(8000);
+          if (attempt > 0) {
+            ev(`player.position.set(${southSpot.x}, player.position.y, ${southSpot.z});`);
+            await sleep(300);
+            await drainDialogues(8000);
+          }
           ev(`window.__camMinDiff = Infinity; window.keys['w'] = true;`);
           await sleep(2500);
           ev(`window.keys['w'] = false;`);

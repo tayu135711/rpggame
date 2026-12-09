@@ -45,7 +45,7 @@ if (tableMatch) {
     table[m[1]] = m[2] === 'null' ? null : [...m[2].matchAll(/'([^']+)'/g)].map((x) => x[1]);
   }
 }
-check('表は台本146行すべてを持つ', CANONICAL_IDS.every((id) => id in table) && Object.keys(table).length === 151,
+check('表は台本146行すべてを持つ', CANONICAL_IDS.every((id) => id in table) && Object.keys(table).length === 176,
   `表=${Object.keys(table).length}件`);
 check('除外4行は無音(null)', EXCLUDED_IDS.every((id) => table[id] === null));
 check('文言が変わった行は再録音まで無音の集合に入っている',
@@ -53,6 +53,9 @@ check('文言が変わった行は再録音まで無音の集合に入ってい�
   && RENAME_PENDING_IDS.every((id) => new RegExp(`TAKEO_VOICE_RENAMED_SILENT_IDS[^;]*'${id}'`).test(voiceSrc)));
 check('？？？名義の予約4行(takeo_147〜150)は録音待ちで無音(null)', RESERVED_IDS.every((id) => table[id] === null));
 check('クイズ問いかけの予約1行(takeo_151)は録音待ちで無音(null)', table['takeo_151'] === null);
+// 2026/12/10: 会話拡大・つりざお・ボスラッシュの新規25行。台本には載っていたが配線漏れだったため配線した
+const NEW_LINE_IDS = Array.from({ length: 25 }, (_, i) => `takeo_${152 + i}`);
+check('新規25行(takeo_152〜176)は録音待ちで無音(null)', NEW_LINE_IDS.every((id) => table[id] === null));
 check('分割3行は _a→_b の2ファイル',
   SPLIT_IDS.every((id) => JSON.stringify(table[id]) === JSON.stringify([`${id}_a.mp3`, `${id}_b.mp3`])));
 check('通常行は自分のIDのファイル1つ',
@@ -80,8 +83,8 @@ for (const f of jsFiles) {
     tagCounts[m[1]] = (tagCounts[m[1]] || 0) + 1;
   }
 }
-const badTags = [...CANONICAL_IDS, ...RESERVED_IDS].filter((id) => tagCounts[id] !== 1);
-check('150行すべてがコードにちょうど1か所ずつ配線されている', badTags.length === 0,
+const badTags = [...CANONICAL_IDS, ...RESERVED_IDS, 'takeo_151', ...NEW_LINE_IDS].filter((id) => tagCounts[id] !== 1);
+check('176行すべてがコードにちょうど1か所ずつ配線されている', badTags.length === 0,
   badTags.map((id) => `${id}=${tagCounts[id] || 0}`).join(', '));
 
 // ---- 接続点 ----

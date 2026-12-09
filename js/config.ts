@@ -1645,6 +1645,47 @@ function scaleEnemyAtk(atk: number): number {
 }
 
 /**
+ * 2026/12/10 追加(数値監査・バフの上書き): バフ/デバフの重ねがけは「強い方を残す」。
+ * 従来は単純上書きで、弱いバフ(攻撃1.25)が強いバフ(1.45)を下げたり、挑発の自己防御
+ * (0.45)が防御バフ(0.78)で上書きされて被ダメージが増えたりしていた。協力戦闘の
+ * デバフ側(battle-coop.ts)だけが「既存より強い方だけ残す」実装だったため、全経路を
+ * その意味にそろえる。持続ターンは長い方を取る(協力側のデバフと同じ)。
+ * strongerWhen: 'higher'=大きいほど強い(攻撃バフ・会心バフ)、'lower'=小さいほど強い(攻撃デバフ)。
+ */
+function mergeBuffMultState(
+  curMult: number | undefined, curTurns: number | undefined,
+  newMult: number | undefined, newTurns: number | undefined,
+  strongerWhen: 'higher' | 'lower',
+): { mult: number; turns: number } {
+  const turns = newTurns || 0;
+  if (typeof newMult !== 'number') return { mult: typeof curMult === 'number' ? curMult : 1, turns: curTurns || 0 };
+  if (!((curTurns || 0) > 0) || typeof curMult !== 'number') return { mult: newMult, turns };
+  const mult = strongerWhen === 'higher' ? Math.max(curMult, newMult) : Math.min(curMult, newMult);
+  return { mult, turns: Math.max(curTurns || 0, turns) };
+}
+
+/**
+ * 2026/12/10 追加(数値監査・バフの上書き): 防御・すばやさはバフとデバフが同じ枠を
+ * 共有する(防御: 1未満=かたい/1超=やわらかい、すばやさ: 1超=速い/1未満=遅い)。
+ * 同じ向き同士は強い方(1から遠い方)を残し、逆向き同士は従来どおり後勝ちにする
+ * (防御バフで防御デバフを打ち消す・その逆、という駆け引きは現行のまま)。
+ */
+function mergeSharedBuffMultState(
+  curMult: number | undefined, curTurns: number | undefined,
+  newMult: number | undefined, newTurns: number | undefined,
+): { mult: number; turns: number } {
+  const turns = newTurns || 0;
+  if (typeof newMult !== 'number') return { mult: typeof curMult === 'number' ? curMult : 1, turns: curTurns || 0 };
+  if (!((curTurns || 0) > 0) || typeof curMult !== 'number' || curMult === 1 || newMult === 1) {
+    return { mult: newMult, turns };
+  }
+  const sameSide = (curMult < 1 && newMult < 1) || (curMult > 1 && newMult > 1);
+  if (!sameSide) return { mult: newMult, turns };
+  const mult = curMult < 1 ? Math.min(curMult, newMult) : Math.max(curMult, newMult);
+  return { mult, turns: Math.max(curTurns || 0, turns) };
+}
+
+/**
  * 2026/12/02 追加(タスクC): デバフ技の命中判定。hitRate は 0〜1(未設定なら1=必ず当たる)。
  * 通常戦闘は Math.random、対戦は両画面で同じ種の乱数を渡すので、同じ判定になる。
  * randomFn を渡すとその乱数を使う(対戦用)。
@@ -3390,6 +3431,8 @@ window.WIPE_PENALTY_COIN_RATIO = WIPE_PENALTY_COIN_RATIO;
 (window as any).BOSS_WATER_HEAL_PCT = BOSS_WATER_HEAL_PCT;
 (window as any).scaleEnemyHp = scaleEnemyHp;
 (window as any).scaleEnemyAtk = scaleEnemyAtk;
+(window as any).mergeBuffMultState = mergeBuffMultState;
+(window as any).mergeSharedBuffMultState = mergeSharedBuffMultState;
 (window as any).rollDebuffHit = rollDebuffHit;
 window.DIAMOND_NUTRITION_EQUIP_PRICE = DIAMOND_NUTRITION_EQUIP_PRICE;
 window.DIAMOND_CATCH_INSURANCE_PRICE = DIAMOND_CATCH_INSURANCE_PRICE;

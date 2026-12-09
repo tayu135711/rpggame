@@ -19,6 +19,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const BASE = `http://127.0.0.1:${PORT}/`;
 
 let passed = 0, failed = 0;
+const logLine = (s) => console.log(s);
 function check(name, ok, detail) {
   if (ok) { passed++; console.log('  [PASS] ' + name); }
   else { failed++; console.log('  [FAIL] ' + name + (detail ? ' — ' + detail : '')); }
@@ -39,7 +40,7 @@ try {
     executablePath: CHROME,
     args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox'],
   });
-  const ctx = await browser.newContext({ viewport: { width: 960, height: 540 } });
+  const ctx = await browser.newContext({ viewport: { width: 800, height: 450 } });
   const page = await ctx.newPage();
   await page.route('**/*.mp3', (route) => route.abort());
   page.on('pageerror', (e) => console.log('[pageerror] ' + String(e).slice(0, 200)));
@@ -57,22 +58,37 @@ try {
   // タイトル→新規開始→島まで進める(e2e-chase-probe と同じ手順)
   const bootInPage = (budgetMs) => page.evaluate(async (budget) => {
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-    const G = (name) => { try { return eval(name); } catch (e) { return undefined; } };
-    let appearanceStarted = false;
     const t0 = Date.now();
-    for (;;) {
-      const s = {
-        island: !!G('islandPlayer'),
-        dlg: G('dialogueOpen') === true,
-        appearance: !!document.querySelector('#appearance-chooser:not([style*="display: none"])') || !!document.getElementById('btn-appearance-start'),
-        confirm: G('confirmDialogOpen') === true,
-        notice: !!document.querySelector('#daily-notice-modal.show'),
-        tapVisible: (() => { const el = document.getElementById('title-tap-start'); return !!el && el.getClientRects().length > 0; })(),
-        menuOpen: (() => { const el = document.getElementById('btn-title-new'); return !!el && el.getClientRects().length > 0; })(),
+    // let 宣言のグローバルは初期化前だと typeof でも TDZ エラーになるため、
+    // 個別に try/catch で読む (読み込み途中のポーリング対策)。
+    const g = (name) => { try { return eval(name); } catch (e) { return undefined; } };
+    const state = () => {
+      const tap = document.getElementById('title-tap-start');
+      const o = document.getElementById('island-overlay');
+      const cut = g('openingCutscenePlaying');
+      const dlg = g('dialogueOpen');
+      const islandPlayerV = g('islandPlayer');
+      const titleOpen = g('titleScreenOpen');
+      return {
+        confirm: window.confirmDialogOpen === true,
+        appearance: document.getElementById('appearance-modal')?.classList.contains('show'),
+        notice: document.getElementById('daily-notice-modal')?.classList.contains('show'),
         titleBtn: !!document.getElementById('btn-title-new'),
-        cut: G('driftOpeningActive') === true,
+        tapVisible: !!tap && tap.getClientRects().length > 0 && getComputedStyle(tap).display !== 'none',
+        menuOpen: document.getElementById('title-screen')?.classList.contains('title-menu-open') || document.querySelector('.title-menu-open') !== null,
+        cut: cut === undefined ? null : cut,
+        dlg: dlg === undefined ? false : dlg,
+        island: !!islandPlayerV,
+        overlay: !!o && o.style.display !== 'none',
+        titleClosed: titleOpen === undefined || titleOpen === false,
       };
-      if (s.island && !s.dlg) return 'island';
+    };
+    let appearanceStarted = false;
+    for (;;) {
+      const s = state();
+      // titleClosed は島到達後も true のまま残ることがあるため条件に入れない
+      // (islandPlayer と島オーバーレイの両方が出ていれば島にいる)
+      if (!s.cut && s.island && s.overlay && !s.dlg) return 'island';
       if (Date.now() - t0 > budget) return s.cut ? 'cutscene' : JSON.stringify(s);
       if (s.dlg) {
         const b = document.querySelector('.quiz-option-btn');
@@ -92,6 +108,22 @@ try {
       await sleep(700);
     }
   }, budgetMs).catch((e) => 'eval-error:' + String(e).slice(0, 120));
+  {
+    const t0 = Date.now();
+    for (;;) {
+      if (Date.now() - t0 > 1800000) throw new Error('島で動けるようにならない');
+      const status = await bootInPage(90000);
+      logLine('  [boot] ' + status);
+      if (status === 'island') break;
+      if (status === 'cutscene') await page.mouse.click(480, 300).catch(() => {});
+      await sleep(500);
+    }
+  }
+  await page.evaluate(() => { const b = document.getElementById('btn-login-bonus-close'); if (b) b.click(); }).catch(() => {});
+
+  /* ===== 共通: ステージへ入り、落とし穴に入って遷移先を測る ===== */
+  // SW再読込で実行コンテキストが切れることがあるため、evaluate は再試行し、
+  // ステージから外れていたら島経由で入り直す。
 
   {
     const t0 = Date.now();
@@ -141,7 +173,10 @@ try {
         const es = G('enemies');
         if (Array.isArray(es)) { boss = es.find((e) => e && e.alive && e.isBoss) || null; }
         if (boss && window.player) break;
-        try { closeIslandOverlay(); } catch (e) {}
+        try { if (typeof window.closeIslandOverlay === 'function') window.closeIslandOverlay(); } catch (e) {}
+        try { window.reloadCurrentStage(1); } catch (e) { return { error: 'reload: ' + String(e && e.stack || e).slice(0, 400) }; }
+        await sleep(2500);
+        await drain(60000);
         try { window.setupStage1Floor2(); } catch (e) { return { error: 'setup: ' + String(e && e.stack || e).slice(0, 400) }; }
         await sleep(2500);
         await drain(60000);
@@ -156,10 +191,11 @@ try {
     const es = G('enemies') || [];
     const THREE = window.THREE;
     const meshOnlyBounds = (obj) => {
-      const hidden = [];
-      obj.traverse((o) => { if (o.isSprite && o.visible) { o.visible = false; hidden.push(o); } });
+      const detached = [];
+      obj.traverse((o) => { if (o.isSprite && o.parent) detached.push(o); });
+      detached.forEach((o) => o.parent.remove(o));
       const b = new THREE.Box3().setFromObject(obj);
-      hidden.forEach((o) => { o.visible = true; });
+      detached.forEach((o) => obj.add(o));
       return b;
     };
     const bounds = meshOnlyBounds(boss.mesh);
@@ -221,7 +257,23 @@ try {
   }
   let shotOk = false;
   for (let s = 0; s < 6 && !shotOk; s++) {
-    await page.screenshot({ path: path.join(OUT, 'boss-field-scale-stage1.png'), timeout: 60000, animations: 'disabled' });
+    // 島・タイトルのオーバーレイを確実に閉じ、描画が進んでからCDPで直接撮る
+    await ev(async () => {
+      try { if (typeof window.closeIslandOverlay === 'function') window.closeIslandOverlay(); } catch (e) {}
+      try { if (typeof window.closeAllVisibleOverlays === 'function') window.closeAllVisibleOverlays(); } catch (e) {}
+      const ts = document.getElementById('title-screen'); if (ts) ts.style.display = 'none';
+      const io = document.getElementById('island-overlay'); if (io) io.style.display = 'none';
+      if (typeof window.followFieldCamera === 'function') window.followFieldCamera(true);
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      await new Promise((r) => setTimeout(r, 4000));
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    });
+    {
+      const cdp = await ctx.newCDPSession(page);
+      const { data } = await cdp.send('Page.captureScreenshot', { format: 'png', fromSurface: true });
+      fs.writeFileSync(path.join(OUT, 'boss-field-scale-stage1.png'), Buffer.from(data, 'base64'));
+      await cdp.detach().catch(() => {});
+    }
     const still = await ev(() => {
       const G = (name) => { try { return eval(name); } catch (e) { return undefined; } };
       const es = G('enemies');

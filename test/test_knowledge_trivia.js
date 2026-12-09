@@ -100,12 +100,12 @@ const dupTitles = KNOWLEDGE_BANK.map((e) => e.title).filter((t, i, a) => a.index
 check('見出しが重複していない(クイズの除外キーに使う)', dupTitles.length === 0, dupTitles.join(', '));
 
 // ---------- クイズの問題文に答えが漏れていない(出題プール全件) ----------
-const pool = KNOWLEDGE_BANK.filter((e) => e.target && e.content && e.format === 'クイズ');
+// 2026/12/09 変更: クイズの正解は quizAnswer(現実の言葉)。target は図鑑照合キーで
+// ゲームのキャラ名のことがあるため、答え漏れは quizAnswer で見る。
+const pool = KNOWLEDGE_BANK.filter((e) => e.format === 'クイズ' && e.quizQuestion && e.quizAnswer);
 const leaked = [];
 pool.forEach((e) => {
-  const q = e.quizQuestion || e.content;
-  const mainPart = e.target.split(/[(（]/)[0];
-  if (q.includes(e.target) || q.includes(mainPart)) leaked.push(`${e.id}: Q=${q}`);
+  if (e.quizQuestion.includes(e.quizAnswer)) leaked.push(`${e.id}: Q=${e.quizQuestion}`);
 });
 check('出題プールの問題文に答えが漏れていない', leaked.length === 0, leaked.join(', '));
 

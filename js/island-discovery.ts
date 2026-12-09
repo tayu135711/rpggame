@@ -121,7 +121,7 @@ function addIslandDiscoveryVisual(def: IslandDiscoveryDef): void {
 ISLAND_DISCOVERIES.forEach(addIslandDiscoveryVisual);
 
 // 2026/12/08: 旅のひろい屋は削除した (ユーザーの実機評価「手抜きすぎる」)。
-// 実りの交換・イベント案内・採集依頼はタケオへの話しかけに移した (event-stage.ts)。
+// タケオへのようじ(さかなをあげる)と採集依頼はタケオへの話しかけで受け付ける (event-stage.ts。2026/12/09: 実りの交換とイベント案内は削除)。
 
 function addDiscoveryFish(name: string): void {
   if (typeof fishStock === 'undefined') return;

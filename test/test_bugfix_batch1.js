@@ -105,22 +105,15 @@ console.log('--- 大2: 薬の報酬が consumables に届く＋救済 ---');
   // 2026/12/06 おまつり削除: おまつりの薬付与とスタンプ救済は無くなった
   check('おまつりの薬付与・スタンプ救済の参照が残っていない',
     !/festivalGiveItem|grantFestivalStampPotionCompensation/.test(saveSrc));
-  // 実り交換の薬: HARVEST_TRADES の onTrade を直接呼ぶ
-  const tradesMatch = eventSrc.match(/const HARVEST_TRADES[^=]*= \[[\s\S]*?\n\];/);
-  check('HARVEST_TRADES が抜き出せる', !!tradesMatch);
-  if (tradesMatch) {
-    const ctx = { console, consumables: { potion: 0, mpPotion: 0, revive: 0 } };
-    vm.createContext(ctx);
-    const trades = runJsIn(ctx, 'js/event-stage.ts', tradesMatch[0], 'HARVEST_TRADES');
-    trades.find((t) => t.id === 'potion').onTrade();
-    trades.find((t) => t.id === 'mpPotion').onTrade();
-    trades.find((t) => t.id === 'revive').onTrade();
-    check('実り交換の薬が consumables に入る',
-      ctx.consumables.potion === 1 && ctx.consumables.mpPotion === 1 && ctx.consumables.revive === 1,
-      `potion=${ctx.consumables.potion} mp=${ctx.consumables.mpPotion} revive=${ctx.consumables.revive}`);
-  }
+  // 2026/12/09: 実り交換は削除。薬は店で買える経路が残っている
+  check('実り交換の品目表とモーダルが残っていない',
+    !eventSrc.includes('HARVEST_TRADES') && !eventSrc.includes('openHarvestTradeModal')
+    && !eventSrc.includes('function tradeHarvestItem'));
+  check('薬3種はどうぐやで買える',
+    shopSrc.includes('btn-buy-potion') && shopSrc.includes('btn-buy-mp-potion')
+    && shopSrc.includes('btn-buy-revive'));
   // 2026/12/07 オアシス削除: マイルストーン救済の表と関数は廃止。
-  // 薬は実り交換・店・銀の宝箱など既存の入手先で賄える。
+  // 薬は店・銀の宝箱など既存の入手先で賄える (2026/12/09 実り交換は削除)。
   check('オアシス救済の表と関数が残っていない',
     !/const PIRATE_MILESTONES/.test(eventSrc) && !/const CAPTAIN_MILESTONES/.test(eventSrc)
     && !eventSrc.includes('function grantEventGardenPotionCompensation'));

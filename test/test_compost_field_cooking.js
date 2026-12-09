@@ -197,9 +197,10 @@ check('料理の画面で魚の内訳と素材が見える',
   && cookingStatus.includes('料理の素材: やさい×3・ハーブ×2・野いちご×1・木の実×0')
   && !cookingStatus.includes('料理当番'));
 
-// (7) オアシスの実り交換は残り、おまつりへの導線は無い
-check('オアシスの実り交換が残っている',
-  eventSource.includes('openHarvestTradeModal') && eventSource.includes('HARVEST_TRADES'));
+// (7) 実り交換は削除され、おまつりへの導線は無い (実り自体はプレゼント育成等で残る)
+check('実り交換は削除されている (2026/12/09)',
+  !eventSource.includes('openHarvestTradeModal') && !eventSource.includes('HARVEST_TRADES')
+  && !eventSource.includes('function tradeHarvestItem'));
 check('おまつりへの導線が残っていない',
   !eventSource.includes('openFestivalModal') && !dexSource.includes('shareBoxMemberToFestival')
   && !compostSource.includes('function compostBoxMember'));

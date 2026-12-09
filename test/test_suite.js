@@ -416,10 +416,10 @@ const stomachRuntime = loadActualFunction('js/stomach.ts', 'getStomachDepletedHe
   hasEdibleMonsterInBox: () => stomachRuntime.context.box.some(f => f && f.name !== 'スイートポテト' && f.name !== 'タケオ'),
   localStorage: { getItem: () => '0' },
   HOUR_MS: 3600000,
-  EMERGENCY_FOOD_COOLDOWN_MS: 3600000,
-  // 2026/12/03 追加(小バグS10): 緊急食の時刻はセーブの中に入った。抽出した関数からは
-  // 同ファイルのヘルパーが見えないため、ここで渡す(0=まだ渡していない)。
-  getEmergencyFoodLastAt: () => 0,
+  // 2026/12/09 変更: 非常食はクールダウン制から300コイン制になった。
+  // 抽出した関数からは同ファイルのヘルパーが見えないため、ここで渡す。
+  EMERGENCY_FOOD_PRICE: 300,
+  getEmergencyFoodPrice: () => 300,
   Date,
   box: [], fishFoodCount: 0, fishingRodTier: 0, baitCount: 0, coins: 0,
   STAGES: [{ no: 2, unlocked: false }],
@@ -434,7 +434,9 @@ test('詰み案内: ボックスにモンスターがいる場合はボックス
 test('詰み案内: スイートポテトしかボックスにいない場合は食べられる仲間なしと判定', () => {
   stomachRuntime.context.box = [{ isSweetPotatoAlly: true, name: 'スイートポテト' }];
   stomachRuntime.context.fishFoodCount = 2;
-  assert.match(getStomachDepletedHelpMessage(), /魚を食べて/);
+  // 2026/12/09 変更: 魚は胃袋を回復しないので、魚を持っていても非常食案内になる
+  assert.match(getStomachDepletedHelpMessage(), /非常食/);
+  assert.doesNotMatch(getStomachDepletedHelpMessage(), /魚を食べて/);
 });
 
 test('詰み案内: すべて尽きている場合は非常食・クイズ案内', () => {

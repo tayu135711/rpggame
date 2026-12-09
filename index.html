@@ -753,7 +753,6 @@
           <button class="btn" id="btn-open-feedback"><span class="menu-btn-icon" style="--menu-icon-bg:#c8f2e0" aria-hidden="true">✉️</span><span class="menu-btn-text"><span class="menu-btn-label">ご意見箱</span><span class="menu-btn-desc">バグ報告・感想を送る</span></span></button>
           <button class="btn" id="btn-open-settings"><span class="menu-btn-icon" style="--menu-icon-bg:#cfd8dc" aria-hidden="true">⚙️</span><span class="menu-btn-text"><span class="menu-btn-label">設定</span><span class="menu-btn-desc">画質・音量・遊びやすさ</span></span></button>
           <button class="btn" id="btn-save-game" style="background:var(--defend);"><span class="menu-btn-icon" style="--menu-icon-bg:#a7e8bd" aria-hidden="true">💾</span><span class="menu-btn-text"><span class="menu-btn-label">セーブ</span><span class="menu-btn-desc">今の状態を記録する</span></span></button>
-          <button class="btn" id="btn-restore-save" style="background:#8a6aa8;" title="直前のセーブに戻す"><span class="menu-btn-icon" style="--menu-icon-bg:#f7cad9" aria-hidden="true">↩️</span><span class="menu-btn-text"><span class="menu-btn-label">直前に戻す</span><span class="menu-btn-desc">セーブを1つ前に戻す</span></span></button>
           <button class="btn" id="btn-return-title" title="セーブしてタイトル画面へ戻る"><span class="menu-btn-icon" style="--menu-icon-bg:#cdeac0" aria-hidden="true">🏠</span><span class="menu-btn-text"><span class="menu-btn-label">タイトルに戻る</span><span class="menu-btn-desc">セーブしてタイトル画面へ</span></span></button>
           <span id="save-meta" aria-live="polite"></span>
         </div>
@@ -1060,7 +1059,7 @@
     <div class="help-section help-summary"><strong>迷ったら</strong><p>島メニューの「やること帳」を開いて、上から1つずつ進めよう。新しい機能は、使えるようになった時に説明が出ます。</p></div>
     <div class="help-section"><strong>あるく・話す</strong><p>WASD / 矢印キー（スマホは左のスティック）で歩きます。人や施設に近づいて、Z・Enter・Space（スマホは「はなす」ボタン）で話す／調べる／入ります。</p></div>
     <div class="help-section"><strong>たたかう</strong><p>「こうげき」は基本攻撃、「とくぎ」はMPを使う技です。技を選ぶと、対象と効果を確認できます。</p></div>
-    <div class="help-section"><strong>胃袋と探索</strong><p>胃袋は探索できる回数です。出発すると減り、仲間や魚を食べると回復します。満タンの時でも、みんなのHPが減っていれば、回復のために食べられます。</p></div>
+    <div class="help-section"><strong>胃袋と探索</strong><p>胃袋は探索できる回数です。出発すると減り、仲間を食べると回復します。魚はみんなのHP回復と栄養の補給です（胃袋は回復しません）。満タンの時でも、みんなのHPが減っていれば、回復のために食べられます。胃袋が空で出発できないときは、冷蔵庫の仲間を食べるか、スイートポテトの非常食（300コイン）でも回復できます。</p></div>
     <div class="help-section"><strong>栄養とバランス</strong><p>食べた仲間や魚の栄養は、胃袋に3つまでたまります。3枠すべて違う栄養になると、「特殊必殺技」ボタンから「バランス総攻撃！」が使えます。おべんとうを食べても栄養が入ります。同じ栄養が重なっても失敗ではないので、栄養カルテの「つぎはおすすめ」を見ながら、いろいろな食べ物を食べてみよう。栄養メモでは、実際の栄養について学べますが、ゲーム内の表示は病気の診断ではありません。</p></div>
     <div class="help-section"><strong>鮮度と期限</strong><p>仲間と魚は、時間がたつと傷みます。期限は食べ物ごとに種類が違います。弁当や魚のように傷みやすいものは「消費期限」(安全に食べられる期限)で、過ぎると危険です。羊羹やチョコのように傷みにくいものは「賞味期限」(おいしく食べられる期限)で、過ぎても安全ですが、味が落ちて少し元気がなくなります。カードの「あと◯◯」が期限までの残り時間です。</p></div>
     <div class="help-section"><strong>新鮮のごほうび・食べ頃</strong><p>新鮮なうちは、戦闘のこうげきが少し上がります(+5%)。食べたときの強さ(主人公が強くなる量・全員のHP回復)も、新鮮なら満額です。「もうすぐ期限」になるとボーナスは消えて、賞味期限が切れると味が落ちて弱くなります。メロンのように「追熟」する食べ物は、弁当につめた直後はまだ固く、しばらくすると「食べ頃」になります。食べ頃のときが最強(戦闘+15%・食べると力が1.5倍)ですが、待ちすぎると熟しすぎて傷みはじめます。パイナップルやいちごは追熟しないので、新鮮なうちが一番です。</p></div>
@@ -1659,6 +1658,15 @@
      ファイルごとに個別実装されていて、開閉フラグのwindow同期を書き忘れるバグの温床に
      なっていた。リタイア確認もこの共通ダイアログへ移行した。 -->
 <!-- 確認ダイアログはタイトル画面や他のモーダルの手前に出る。 -->
+<!-- 2026/12/09 追加: 読み込み中オーバーレイ(ファイル読み込み・つづきから・引き継ぎ等)。
+     表示中は下の操作を受け付けず、重い処理の前に描画を待ってから処理を始める(main.ts)。 -->
+<div id="loading-overlay" role="status" aria-live="polite" aria-hidden="true">
+  <div class="loading-overlay-card">
+    <div class="loading-spinner" aria-hidden="true"></div>
+    <p id="loading-overlay-text">読み込み中…</p>
+  </div>
+</div>
+
 <div id="generic-confirm-panel" class="modal-box tag-panel modal-centered confirm-panel confirm-panel--generic" style="display:none;">
   <div class="display" id="generic-confirm-message" style="font-size:15px; margin-bottom:16px; color:var(--plum); white-space:pre-line;"></div>
   <div class="modal-actions">

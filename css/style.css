@@ -13,6 +13,10 @@
   --gold-deep: #8a6d1f;
   --gold-frame: #d9a521;
   --gold-ink: #5c4300;
+  /* 2026/12/09 追加(読み込み中表示・セーブ選択): 夜色の面と金枠 */
+  --night: #232838;
+  --paper-warm: #f2ead8;
+  --gold-soft: #c9a86a;
   --green: rgb(74,124,63);
   --plum: rgb(107,58,92);
   --notch: 14px;
@@ -11545,6 +11549,41 @@ body:has(#battle-overlay[style*="flex"]) #toast {
 
 /* モーダルの暗幕: 全画面 + 暗幕 + 中央寄せ。
    別のモーダルの上に開くものは z-index: calc(var(--z-modal) + 1) で上書きする */
+/* 読み込み中オーバーレイ (2026/12/09 追加): モーダルと確認ダイアログより手前、
+   トーストより奥。表示中は下の操作を受け付けない。 */
+#loading-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  background: rgba(16, 20, 32, 0.55);
+  font-family: 'M PLUS Rounded 1c', 'Hiragino Maru Gothic ProN', sans-serif;
+}
+#loading-overlay.show { display: flex; }
+.loading-overlay-card {
+  background: var(--night);
+  color: var(--paper-warm);
+  border: 2px solid var(--gold-soft);
+  border-radius: 16px;
+  padding: 22px 26px;
+  max-width: min(80vw, 320px);
+  text-align: center;
+  box-shadow: 0 12px 36px rgba(0,0,0,0.45);
+}
+.loading-spinner {
+  width: 38px;
+  height: 38px;
+  margin: 0 auto 12px;
+  border-radius: 50%;
+  border: 4px solid rgba(242, 234, 216, 0.25);
+  border-top-color: var(--gold-soft);
+  animation: loading-spin 0.9s linear infinite;
+}
+@keyframes loading-spin { to { transform: rotate(360deg); } }
+#loading-overlay-text { margin: 0; font-size: 15px; font-weight: 700; }
+
 .modal-overlay {
   position: fixed;
   inset: 0;
@@ -14187,7 +14226,7 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
 /* 2026/12/02(G): ボス戦のときだけ敵HPゲージを大きく出す。tier-boss-frame(金縁+光彩)と併用する。
    幅・バーの高さ・パディングを上げる。名前も出す(ボスゲージには名前が付くのが普通)。
    HPの数字(#enemy-hp-text)は今まで通り出さない。上の位置(top)は tier-boss-frame のまま変えない
-   (タイトルは3.2秒で消えるので、導入時の一時的な重なり以外はぶつからない)。 */
+   (戦闘タイトルとの重なりは下のルールでタイトル側をゲージの下へ下げて避ける)。 */
 #enemy-hp-float.boss-gauge {
   width: min(520px, 90vw);
   padding: 8px 14px;
@@ -14201,6 +14240,17 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
 }
 #enemy-hp-float.boss-gauge #enemy-name {
   display: inline;
+}
+
+/* 2026/12/09 修正(実機報告): ボス登場の表示とHPゲージが重なっていた。
+   (1) 登場シネマティック中はHPゲージを隠す(登場キャプションとぶつからない。終わると戻る)
+   (2) ボスゲージ表示中は戦闘タイトルをゲージの下へ下げる
+       (従来の top:60px がゲージの 38〜105px の中に入り、文字が透けて重なって見えた) */
+#enemy-hp-float { transition: opacity .3s ease; }
+#battle-stage-wrap:has(#boss-entrance-cinematic.active) #enemy-hp-float { opacity: 0; pointer-events: none; }
+#battle-stage-wrap:has(#enemy-hp-float.tier-boss-frame) #battle-title { top: 112px; }
+@media (max-width: 700px) {
+  #battle-stage-wrap:has(#enemy-hp-float.tier-boss-frame) #battle-title { top: 160px; }
 }
 
 /* 2026/12/09: 行動順タイムラインは常時非表示として廃止(ユーザー決定)。
@@ -15714,6 +15764,7 @@ body.field-ui-blocked #hud {
 .present-card.claimed { opacity: .75; box-shadow: 2px 2px 0 var(--ink); }
 .present-info { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .present-title { font-size: var(--fs-sm); font-weight: 950; color: var(--plum); }
+.present-contents { font-size: var(--fs-xs); font-weight: 900; color: var(--ink); }
 .present-expiry { font-size: var(--fs-xs); font-weight: 800; opacity: .75; }
 .present-claim-btn { flex: 0 0 auto; background: var(--plum); box-shadow: 0 0 0 3px var(--gold), 3px 3px 0 var(--ink); }
 .present-claimed-chip {

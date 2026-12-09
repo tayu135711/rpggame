@@ -1840,20 +1840,34 @@ function buildDrawnAllyAiImageDataUrl(cropped: HTMLCanvasElement): string | null
   }
 }
 
+// 2026/12/09 修正: 本番実測で describe の応答は 3.0〜5.5 秒かかり、接続が
+// 途中で切れることもあった。従来の6秒タイムアウト・再試行なしでは
+// ルール方式へ落ちやすく、技名が変わらないように見えた。
+// タイムアウトを20秒に延ばし、通信エラー/タイムアウト/502/504 のときだけ
+// 最大2回まで再試行する(429=上限・503=AI停止中は再試行しても無駄なので即戻る)。
+const DRAWN_ALLY_AI_TIMEOUT_MS = 20000;
+const DRAWN_ALLY_AI_MAX_ATTEMPTS = 3;
+
 async function fetchDrawnAllyAiDescription(imageDataUrl: string): Promise<any | null> {
-  try {
-    const cs = (window as any).CloudSave;
-    if (!cs || !cs.isReady()) return null;
-    const base64 = imageDataUrl.split(',')[1] || '';
-    if (!base64 || base64.length > 400000) return null;
-    const request = cs.api('POST', '/api/v1/drawn-ally/describe', { imageBase64: base64 }, cs.deviceId());
-    const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), 6000));
-    const result: any = await Promise.race([request, timeout]);
-    if (!result || result.status !== 200) return null;
-    return result.body;
-  } catch (err) {
-    return null;
+  const cs = (window as any).CloudSave;
+  if (!cs || !cs.isReady()) return null;
+  const base64 = imageDataUrl.split(',')[1] || '';
+  if (!base64 || base64.length > 400000) return null;
+  for (let attempt = 0; attempt < DRAWN_ALLY_AI_MAX_ATTEMPTS; attempt++) {
+    if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, 800));
+    try {
+      const request = cs.api('POST', '/api/v1/drawn-ally/describe', { imageBase64: base64 }, cs.deviceId());
+      const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), DRAWN_ALLY_AI_TIMEOUT_MS));
+      const result: any = await Promise.race([request, timeout]);
+      if (result && result.status === 200) return result.body;
+      // 再試行してよいのは、一時的な通信・中継エラーだけ
+      const retryable = !result || result.status === 502 || result.status === 504;
+      if (!retryable) return null;
+    } catch (err) {
+      // fetch 自体の失敗(接続切断など)は再試行する
+    }
   }
+  return null;
 }
 
 // 2026/12/09 追加: 「AIにおまかせ」(AIデザイン生成)は廃止した。AIの判断は
@@ -2184,7 +2198,14 @@ async function finishCharacterDraw(): Promise<void> {
     }
     if ((doneBtn as any).dataset.finishing === '1') return;
     (doneBtn as any).dataset.finishing = '1';
-    void finishCharacterDraw().finally(() => { (doneBtn as any).dataset.finishing = ''; });
+    // 2026/12/09 追加: AI評価の待ち時間(数秒〜十数秒)が無反応に見えないよう、
+    // 完了ボタンの文字を「みてるよ」表示に変えておく
+    const doneBtnLabel = doneBtn.textContent;
+    doneBtn.textContent = 'AIが絵をみてるよ…';
+    void finishCharacterDraw().finally(() => {
+      (doneBtn as any).dataset.finishing = '';
+      doneBtn.textContent = doneBtnLabel;
+    });
   });
 })();
 

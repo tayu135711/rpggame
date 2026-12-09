@@ -548,6 +548,10 @@ function openDialogueChoice(line: any): void {
     promptEl.textContent = prompt || (title ? '' : 'へんじを えらんでね');
     promptEl.style.display = promptEl.textContent ? 'block' : 'none';
   }
+  // 2026/12/09 追加: 選択肢行に台本ID(voice)があれば、問いかけの表示と同時に再生する。
+  // 音声ファイルがまだ無い行は無音のまま文字だけ出る(通常行と同じ扱い)。
+  dialogueCurrentVoiceId = (typeof line.voice === 'string') ? line.voice : '';
+  if (dialogueCurrentVoiceId && typeof window.playTakeoVoice === 'function') window.playTakeoVoice(dialogueCurrentVoiceId);
   // 選ぶまでは「タップで次へ」の▼を消す(送れないのに送れる表示にしない)
   const indicatorEl = document.getElementById('dialogue-next-indicator');
   if (indicatorEl) indicatorEl.style.display = 'none';
@@ -817,8 +821,9 @@ const STORY: Record<string, any> = {
     { name: 'タケオ', voice: 'takeo_010', text: 'ほら、この黄色い道しるべについてこい。迷子になっても知らんぞ……なんてな、ちゃんと最後まで連れてってやるから安心しな。' },
   ],
   takeoWaypointFishing: [
-    { name: 'タケオ', voice: 'takeo_011', text: 'ここが つり場だ。つりざお・えさが揃えば、お前でも魚くらい釣れるようになる。釣った魚は食って腹の足しにしろ。' },
-    { name: 'タケオ', voice: 'takeo_012', text: 'ステージへ出るたびに 胃袋を1つ使う。腹ペコで倒れる前に、魚を食うか、島のパーティ画面で出発前に回復しとけよ。', tutorialTarget: '#island-currency', tutorialCursorLabel: '胃袋の残り' },
+    // 2026/12/09 変更: 魚は胃袋を回復しなくなったため文言を変えた(配線は残し、voice.ts の無音集合で再録音まで無音。撮り直し台本へ追加済み)
+    { name: 'タケオ', voice: 'takeo_011', text: 'ここが つり場だ。つりざお・えさが揃えば、お前でも魚くらい釣れるようになる。釣った魚は、みんなの体力回復と栄養の補給になるぞ。' },
+    { name: 'タケオ', voice: 'takeo_012', text: 'ステージへ出るたびに 胃袋を1つ使う。腹ペコで倒れる前に、冷蔵庫の仲間を食うか、スイートポテトの非常食で満たしとけよ。', tutorialTarget: '#island-currency', tutorialCursorLabel: '胃袋の残り' },
   ],
   takeoTutorialPortReached: [
     { name: 'タケオ', voice: 'takeo_013', text: 'おう、ちゃんとついてこられたな。見どころあるじゃねぇか。ここがステージへ出発する船だ。' },
@@ -907,6 +912,9 @@ const STORY: Record<string, any> = {
   weaknessExplainerQuiz: [
     {
       choiceTitle: 'タケオの かくにんクイズ',
+      // 2026/12/09 追加: 問いかけ自体もタケオの声で聞けるよう台本IDを付けた
+      // (takeo_151 は追加録音待ち。届くまでは無音で、文字表示は今まで通り)。
+      voice: 'takeo_151',
       choicePrompt: '甘いお菓子に不足しがちな栄養は、どっちだと思う？',
       choice: [
         {

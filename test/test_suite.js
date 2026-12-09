@@ -1944,8 +1944,11 @@ test('説明に「会心」とあるまぐろ系の技には、実際に会心�
 
 test('単体対象のバフ(target:single)は、選んだ味方だけに付く(生きている味方全員(living)に付けていた不具合の回帰防止)', () => {
   const src = readSrc('js/battle-commands.ts');
+  // 2026/12/10: バフは selectedAllies のうち生きている味方(buffTargets)に付ける形へ変更。
+  // 選んだ味方だけに付く性質は維持されていることを確認する。
+  assert.match(src, /const buffTargets = selectedAllies\.filter\(f => f\.hp > 0\);/, 'buffTargets が selectedAllies の生存者で作られていない');
   for (const k of ['atkBuffMult', 'critBuffPct', 'defBuffMult', 'spdBuffMult']) {
-    assert.match(src, new RegExp(`if \\(skill\\.${k}\\) \\{\\n    selectedAllies\\.forEach`), `${k}のバフが selectedAllies に付いていない`);
+    assert.match(src, new RegExp(`if \\(skill\\.${k}\\) \\{\\n    buffTargets\\.forEach`), `${k}のバフが buffTargets に付いていない`);
   }
 });
 

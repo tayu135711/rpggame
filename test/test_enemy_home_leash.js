@@ -33,9 +33,12 @@ function check(label, ok, detail) {
 
 // --- main.ts から pickEnemyWanderTarget の塊を抜き出す ---
 const start = mainSrc.indexOf('const ENEMY_HOME_RADIUS');
-const endMarker = '\n}\n\nfunction triggerEncounter';
-const end = mainSrc.indexOf(endMarker, start);
-if (start < 0 || end < 0) throw new Error('pickEnemyWanderTarget が main.ts に見つからない');
+const triggerIdx = mainSrc.indexOf('function triggerEncounter', start);
+if (start < 0 || triggerIdx < 0) throw new Error('pickEnemyWanderTarget が main.ts に見つからない');
+// triggerEncounter の直前にある pickEnemyWanderTarget の閉じ括弧までを切り取る
+// (間にコメントが入っても壊れないよう、最後の '\n}' を終端にする)
+const end = mainSrc.lastIndexOf('\n}', triggerIdx);
+if (end < start) throw new Error('pickEnemyWanderTarget の終端が見つからない');
 const slice = mainSrc.slice(start, end + 2);
 const js = transformSync(path.join(root, 'js/main.ts'), slice).code;
 

@@ -3375,18 +3375,13 @@ function ownsEquipNamed(name: string): boolean {
 window.ownsEquipNamed = ownsEquipNamed;
 
 /**
- * 2026/12/09 追加(星5の希少化): ボス再戦宝箱で星5が出る確率。
+ * 2026/12/09 追加(星5の希少化): ボス再戦宝箱の星5抽選。
+ * 確率の定数 BOSS_REMATCH_STAR5_CHANCE は config.ts に1か所だけ置く
+ * (金の宝箱のレア度ティアと並べて調整できるようにするため)。
  * 星5は「本当にレア」にする方針 (2026/12/09 ユーザー決定) で、天井保証は付けず
- * 低確率の抽選だけにする。調整はこの定数1か所で完結する。
- * 根拠 (2026/12/09 監査): 名前つき星5は全30品。うちボス固定ドロップの4品は
- * 固定経路で確定し、残り26品がこの抽選プールの対象。プールは所持済みを除くため
- * 当たりは常に新規で、全種収集に必要な当たりは26回。p=0.05 なら期待再戦は
- * 26/0.05=520回 (固定20品は外れの再戦で埋まるため総再戦も約520回、90%点650回)。
- * 金の宝箱は全体で約27〜32個しかなく目玉抽選の期待値は約4〜5回のため、
- * 金箱だけでは星5は集まり切らず、再戦が繰り返し入手源になる。
+ * 低確率の抽選だけにする。根拠は config.ts の定数コメントと
+ * test/test_boss_rematch_star5.js の監査固定を参照。
  */
-const BOSS_REMATCH_STAR5_CHANCE = 0.05;
-window.BOSS_REMATCH_STAR5_CHANCE = BOSS_REMATCH_STAR5_CHANCE;
 
 /**
  * 2026/12/09 追加(星5の希少化): そのボスの「ホームステージ」を引く。
@@ -3939,6 +3934,7 @@ const BOSS_FIXED_DROP_TABLE: Record<string, BossFixedDropSpec> = {
   'たな卸し大佐':             { name: '大佐の軍靴',           part: '足', rarity: 4 },
   'ねむたげフランスパン元帥': { name: '元帥の肩章',           part: '服', rarity: 4 },
   '冷凍庫の番人':             { name: '番人の防寒ブーツ',     part: '足', rarity: 4 },
+  'ギョロリ大王':             { name: 'ギョロリの王冠ヒレ',   part: '頭', rarity: 4 },
 };
 window.BOSS_FIXED_DROP_TABLE = BOSS_FIXED_DROP_TABLE;
 
@@ -4051,6 +4047,7 @@ const BOSS_STAR5_DROP_TABLE: Record<string, BossStar5DropSpec> = {
   'たな卸し大佐':             { name: '大佐の黄金の長靴',   part: '足', rarity: 5 },
   'ねむたげフランスパン元帥': { name: '元帥の黄金肩章',     part: '服', rarity: 5 },
   '冷凍庫の番人':             { name: '番人の氷結マント',   part: '服', rarity: 5 },
+  'ギョロリ大王':             { name: 'ギョロリの黄金ヒレ',   part: '頭', rarity: 5 },
 };
 window.BOSS_STAR5_DROP_TABLE = BOSS_STAR5_DROP_TABLE;
 

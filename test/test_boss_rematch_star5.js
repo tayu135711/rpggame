@@ -128,7 +128,7 @@ const enemyTypesRegion = enemyTypesSrc.slice(enemyTypesSrc.indexOf('const ENEMY_
 const enemyNames = [...enemyTypesRegion.matchAll(/\{\s*name:\s*'([^']+)'/g)].map(m => m[1]);
 const fakeTypes = enemyNames.map(n => ({ name: n }));
 
-const chanceMatch = maze.match(/const BOSS_REMATCH_STAR5_CHANCE = ([0-9.]+);/);
+const chanceMatch = config.match(/const BOSS_REMATCH_STAR5_CHANCE = ([0-9.]+);/);
 const CHANCE = chanceMatch ? parseFloat(chanceMatch[1]) : NaN;
 
 console.log('\n[boss-rematch-star5] 監査の固定 (星5の総数と確率の根拠)');
@@ -138,18 +138,19 @@ console.log('\n[boss-rematch-star5] 監査の固定 (星5の総数と確率の�
   const variants = Object.values(star5Table).filter(v => v.effectEquipKey).map(v => v.plainName);
   const effectStar5 = effectDefs.filter(d => d.rarity === 5);
   const skillStar5 = skillDefs.filter(d => d.rarity === 5);
-  check('名前つき星5は全30品 (固定4 + ボス表15 + 振り替え5 + 効果3 + 特技変更3)',
-    fixedStar5.length === 4 && plainBoss.length === 15 && variants.length === 5
+  check('名前つき星5は全31品 (固定4 + ボス表16 + 振り替え5 + 効果3 + 特技変更3)',
+    fixedStar5.length === 4 && plainBoss.length === 16 && variants.length === 5
     && effectStar5.length === 3 && skillStar5.length === 3
-    && fixedStar5.length + plainBoss.length + variants.length + effectStar5.length + skillStar5.length === 30,
+    && fixedStar5.length + plainBoss.length + variants.length + effectStar5.length + skillStar5.length === 31,
     JSON.stringify({ f: fixedStar5.length, p: plainBoss.length, v: variants.length, e: effectStar5.length, s: skillStar5.length }));
   const poolUniverse = plainBoss.length + variants.length + effectStar5.length + skillStar5.length;
-  check('抽選プールの対象は26品 (固定星5の4品は確定経路のため除く)', poolUniverse === 26, String(poolUniverse));
+  check('抽選プールの対象は27品 (固定星5の4品は確定経路のため除く)', poolUniverse === 27, String(poolUniverse));
   check('確率は定数1か所で 0.05 (数%程度・調整はこの定数だけ)',
-    CHANCE === 0.05 && (maze.match(/const BOSS_REMATCH_STAR5_CHANCE = /g) || []).length === 1,
+    CHANCE === 0.05 && (config.match(/const BOSS_REMATCH_STAR5_CHANCE = /g) || []).length === 1
+    && (maze.match(/const BOSS_REMATCH_STAR5_CHANCE = /g) || []).length === 0,
     String(CHANCE));
   const expected = poolUniverse / CHANCE;
-  check('全種収集の期待再戦は数百回オーダー (26/0.05=520回)',
+  check('全種収集の期待再戦は数百回オーダー (27/0.05=540回)',
     expected >= 300 && expected <= 900, String(expected));
 }
 
@@ -204,8 +205,8 @@ console.log('\n[boss-rematch-star5] プールの解禁と所持除外');
 {
   const poolNames = (fns) => fns.getBossRematchStar5Pool({}).map(s => s.name);
   const at17 = poolNames(makeFns({ stage: 17 }));
-  check('ステージ17・未所持では 素15 + 効果星5 3 + 特技変更星5 3 = 21品',
-    at17.length === 21 && at17.includes('金色のろうそく冠') && at17.includes('うるおいの首飾り')
+  check('ステージ17・未所持では 素16 + 効果星5 3 + 特技変更星5 3 = 22品',
+    at17.length === 22 && at17.includes('金色のろうそく冠') && at17.includes('うるおいの首飾り')
     && at17.includes('かぜのバンダナ') && at17.includes('ほくほくの帽子'),
     JSON.stringify(at17));
   check('星4の効果品 (はげましのマント・はやてのくつした) は星5プールに入らない',
@@ -221,8 +222,8 @@ console.log('\n[boss-rematch-star5] プールの解禁と所持除外');
   check('特技変更星5は minStage 以降でだけ入る (かぜのバンダナ: 9では無し・10で有り)',
     !at9.includes('かぜのバンダナ') && at10.includes('かぜのバンダナ'));
   const at101 = poolNames(makeFns({ stage: 101 }));
-  check('イベントステージは実効13として扱う (101のボスの星5が入り、ステージ14以降は入らない)',
-    at101.includes('船長の黄金帽') && !at101.includes('氷結のティアラ'));
+  check('イベントステージは実効13として扱う (101・105のボスの星5が入り、ステージ14以降は入らない)',
+    at101.includes('船長の黄金帽') && at101.includes('ギョロリの黄金ヒレ') && !at101.includes('氷結のティアラ'));
 
   const ownedMoist = makeFns({ stage: 17, inventory: [{ effectEquipKey: 'moistNecklace', name: 'うるおいの首飾り' }] });
   const poolMoist = poolNames(ownedMoist);
@@ -233,7 +234,7 @@ console.log('\n[boss-rematch-star5] プールの解禁と所持除外');
   check('星4効果品を所持したら振り替え先の星5 (黒フリルのケープ) が入る',
     poolCheer.includes('黒フリルのケープ') && !poolCheer.includes('はげましのマント'));
   const ownedOne = poolNames(makeFns({ stage: 17, ownedNames: new Set(['金色のろうそく冠']) }));
-  check('所持済みの星5はプールから外れる (重複なし)', !ownedOne.includes('金色のろうそく冠') && ownedOne.length === 20);
+  check('所持済みの星5はプールから外れる (重複なし)', !ownedOne.includes('金色のろうそく冠') && ownedOne.length === 21);
 }
 
 console.log('\n[boss-rematch-star5] 優先順位と一景品・初回証の不変');
@@ -252,6 +253,10 @@ console.log('\n[boss-rematch-star5] 優先順位と一景品・初回証の不�
     && maze.includes('if (bossProofGranted)'));
   check('星5の当たりは発表で分かる (獲得行とポップアップに星5表示)',
     maze.includes('ごくまれな ★5そうびだ！') && maze.includes("star5LotteryHit ? '★5そうび' : ''"));
+  check('星5抽選は1回だけ (main側の15%抽選と二重に働かない)',
+    (maze.match(/rollBossRematchStar5\(chest\)/g) || []).length === 1
+    && !maze.includes(': 0.15')
+    && (config.match(/const BOSS_REMATCH_STAR5_CHANCE = 0\.05;/g) || []).length === 1);
   check('天井保証の仕組みは無い (抽選は毎回独立・確率定数のみ)',
     !maze.includes('star5Pity') && !maze.includes('天井保証つき') && maze.includes('天井保証は付けない'));
 }

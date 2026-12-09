@@ -1,6 +1,6 @@
 /*
   キャラごとのモーション・演出プロファイルのテスト (2026/12/09 追加)
-   ・全80種がプロファイルを持ち、組み合わせ(得意な動き・味付け・待機・被弾・演出)が互いに被らない
+   ・全81種がプロファイルを持ち、組み合わせ(得意な動き・味付け・待機・被弾・演出)が互いに被らない
    ・敵のときも味方のときも同じプロファイルになる(進化後は進化後の姿として別になる)
    ・主人公のすがた・タケオ・スイートポテト・お絵かき味方も区別される
    ・攻撃の味付けは途中の姿勢だけを変え、終わりには元の姿勢にぴったり戻る(当たる瞬間は変えない)
@@ -39,7 +39,7 @@ const enemies = [...typesSrc.matchAll(/\{ name: '([^']+)',\s+color: (0x[0-9a-fA-
 const evolvedNames = {};
 for (const m of typesSrc.matchAll(/\{ name: '([^']+)',[\s\S]*?evolvedName: '([^']+)'/g)) evolvedNames[m[1]] = m[2];
 enemies.forEach(e => { if (evolvedNames[e.name]) e.evolvedName = evolvedNames[e.name]; });
-check('敵の定義を80種読み取れている', enemies.length === 80, String(enemies.length));
+check('敵の定義を81種読み取れている', enemies.length === 81, String(enemies.length));
 
 const profileSrc = between('/* ---------------------------------------------------------\n   キャラごとのモーション・演出プロファイル', 'function triggerAttackMotion');
 const poolSrc = between('type EnemyMotionPool', 'window.ENEMY_MOTION_RULES = ENEMY_MOTION_RULES;') + 'window.ENEMY_MOTION_RULES = ENEMY_MOTION_RULES;';
@@ -54,10 +54,10 @@ vm.runInContext(strip('profile.ts', timingSrc + '\n' + profileSrc + '\n' + poolS
 const api = pctx.api;
 
 const profiles = enemies.map(e => api.getCharacterMotionProfile(e));
-check('全80種がプロファイルを持つ', profiles.every(p => p && p.key && p.signatureMotion && p.flavor && p.fxShape && p.fxPattern));
+check('全81種がプロファイルを持つ', profiles.every(p => p && p.key && p.signatureMotion && p.flavor && p.fxShape && p.fxPattern));
 const tupleOf = (p) => [p.signatureMotion, p.flavor, p.flavorAmp, p.flavorFreq, p.spinDir, p.armStyle, p.idleStyle, p.idleSpeed, p.idleAmp, p.idlePhase, p.hitStyle, p.hitAmp, p.defendStyle, p.supportStyle, p.fxShape, p.fxPattern, p.fxColor, p.fxCountMult, p.fxSpeed, p.fxSpin, p.boltShape, p.boltArc, p.slashAngle].join('|');
-check('全80種の組み合わせが互いに被らない(使い回しになっていない)',
-  new Set(profiles.map(tupleOf)).size === 80,
+check('全81種の組み合わせが互いに被らない(使い回しになっていない)',
+  new Set(profiles.map(tupleOf)).size === 81,
   'unique=' + new Set(profiles.map(tupleOf)).size);
 const SIGNATURES = ['spin', 'jump', 'wobble', 'roll', 'normal', 'bolt', 'slap', 'claw', 'headbutt', 'doubleSlap', 'bodyslam'];
 const SHAPES = ['sphere', 'cone', 'box', 'octa', 'tetra', 'torus', 'cylinder'];
@@ -416,9 +416,10 @@ check('撃つ技の溜め中は位置の味付けを弱める', fxSrc.includes("
 check('跳ぶ・体当たりの最中は上下の味付けを弱める', fxSrc.includes("const yScale = (a.type === 'jump' || a.type === 'bodyslam') ? 0.4 : 1"));
 check('ゆれる本体では伸縮の味付けを弱める', fxSrc.includes("const sqScale = a.type === 'wobble' ? 0.5 : 1"));
 check('転がる本体では円を描く味付けの移動も弱める', fxSrc.includes('0.22 * amp * rotScale * moveScale'));
-check('被弾の跳ねは後ろへ跳ねる形(まっすぐ上へ飛ばない)',
-  fxSrc.includes('mesh.position.y += hitEnv * 0.16 * hitAmp') && fxSrc.includes('mesh.position.z += hitEnv * 0.18 * hitAmp * dirZ'));
-check('被弾の回転は半回転のよろけ+傾き', fxSrc.includes('hitEnv * 0.55 * hitAmp'));
+check('被弾の跳ねは後ろへ跳ねる弧(まっすぐ上へ飛ばない)',
+  fxSrc.includes('mesh.position.y += hitEnv * 0.12 * hitAmp') && fxSrc.includes('mesh.position.z += hitEnv * 0.24 * hitAmp * dirZ'));
+check('被弾の回転はよろけの回転+傾き+後ろへのずれ', fxSrc.includes('hitEnv * 0.45 * hitAmp'));
+check('被弾の押し出しは少し浮く弧になる', fxSrc.includes('knockEased * (1 - knockEased) * 4 * 0.05'));
 check('ぼうぎょの回転は背を向けない程度', fxSrc.includes('defendEnv * Math.PI * 0.35'));
 
 // 自然な動き: パーツの遅れと被弾・ぼうぎょの連動

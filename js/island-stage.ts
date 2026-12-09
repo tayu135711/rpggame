@@ -2070,9 +2070,10 @@ function isEventStageUnlocked(stageNo: number): boolean {
     return cleared(12) || !!(garden && (garden.stationClears || 0) >= 1);
   }
   if (stageNo === 105) {
-    // 2026/12/08 追加: タケオに魚を10ぴきあげると解放 (クリア済み保護つき)
-    const need = (window as any).FISH_GRUDGE_UNLOCK_FISH || 10;
-    return !!(garden && ((garden.fishGivenToTakeo || 0) >= need || (garden.fishGrudgeClears || 0) >= 1));
+    // 2026/12/08 追加: タケオに魚を50ぴきあげると解放 (2026/12/09 に10ぴきから変更)。
+    // 解放済みフラグとクリア済み保護で、条件変更後も解放済みのプレイヤーを締め出さない。
+    const need = (window as any).FISH_GRUDGE_UNLOCK_FISH || 50;
+    return !!(garden && (garden.fishGrudgeUnlocked || (garden.fishGivenToTakeo || 0) >= need || (garden.fishGrudgeClears || 0) >= 1));
   }
   return true;
 }
@@ -2085,7 +2086,7 @@ function getEventStageUnlockHint(stageNo: number): string {
     102: 'ステージ11をクリアすると解放されます',
     103: 'ステージ8をクリアすると解放されます',
     104: 'ステージ12をクリアすると解放されます',
-    105: 'タケオに さかなを 10ぴき あげると解放されます',
+    105: `タケオに さかなを ${(window as any).FISH_GRUDGE_UNLOCK_FISH || 50}ぴき あげると解放されます`,
   };
   return hints[stageNo] ?? '探索を進めると解放されます';
 }

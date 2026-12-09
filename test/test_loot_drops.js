@@ -376,7 +376,7 @@ console.log('\n[loot-drops] ボス固定ドロップ表');
   const allBossNames = new Set();
   Object.values(stageBossIdx).forEach(idx => allBossNames.add(enemyNames[idx]));
   allBossNames.add(enemyNames[40]); // ステージ11 おにぎりロード (特別管理)
-  check('ボスは全部で20体', allBossNames.size === 20, `size=${allBossNames.size}`);
+  check('ボスは全部で21体', allBossNames.size === 21, `size=${allBossNames.size}`);
   const missing = [...allBossNames].filter(n => !fixedTable[n]);
   check('全ボスに固定ドロップがある', missing.length === 0, missing.join(','));
   const unknownKeys = Object.keys(fixedTable).filter(n => !enemyNames.includes(n));

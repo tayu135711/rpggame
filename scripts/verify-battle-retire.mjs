@@ -47,7 +47,7 @@ try {
       executablePath: CHROME,
       args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox', '--disable-dev-shm-usage'],
     });
-    const ctx = await browser.newContext({ viewport });
+    const ctx = await browser.newContext({ viewport, serviceWorkers: 'block', deviceScaleFactor: 0.5 });
     page = await ctx.newPage();
     await page.route('**/*.mp3', (route) => route.abort());
     await page.route('**/*.{png,jpg,jpeg,webp}', (route) => route.abort());
@@ -57,6 +57,8 @@ try {
     await page.route('**kuutabi-backend.onrender.com/**', (r) => r.abort()).catch(() => {});
     page.on('pageerror', (e) => logLine('[pageerror] ' + String(e).slice(0, 300)));
     page.on('crash', () => logLine('[pagecrash] renderer crashed'));
+    page.on('framenavigated', (f) => { if (f === page.mainFrame()) logLine('[nav] ' + f.url()); });
+    page.on('console', (m) => { if (m.type() === 'error') logLine('[console] ' + m.text().slice(0, 200)); });
     await page.addInitScript(() => {
       try {
         localStorage.setItem('capture-rpg-graphics-v1', JSON.stringify({
@@ -64,15 +66,37 @@ try {
         }));
       } catch (e) { /* noop */ }
     });
+    // ステージ5解放済みセーブを入れる(協力・対戦の解放ゲートを通すため)
+    try {
+      const saveJson = fs.readFileSync(path.join(root, '..', 'stage5-save.json'), 'utf8');
+      await page.addInitScript((json) => {
+        try { localStorage.setItem('capture_rpg_save_v1', json); } catch (e) { /* noop */ }
+      }, saveJson);
+    } catch (e) { logLine('[save] stage5-save.json を読めない: ' + String(e).slice(0, 120)); }
     return page;
   };
   // evaluate は文脈破壊(リロード等)で落ちても null を返して続行する
   const ev = (fn, arg) => page.evaluate(fn, arg).catch(() => null);
+  let cdpSession = null;
   const shot = async (name) => {
-    await Promise.race([
-      page.screenshot({ path: path.join(OUT, name) }).catch(() => {}),
-      sleep(30000),
-    ]);
+    try {
+      if (!cdpSession) cdpSession = await page.context().newCDPSession(page);
+      let res = await Promise.race([
+        cdpSession.send('Page.captureScreenshot', { format: 'png', fromSurface: true }),
+        sleep(45000).then(() => null),
+      ]);
+      if (!res || !res.data) {
+        res = await Promise.race([
+          cdpSession.send('Page.captureScreenshot', { format: 'png', fromSurface: false }),
+          sleep(45000).then(() => null),
+        ]);
+      }
+      if (!res || !res.data) { logLine('  [shot-fail] ' + name + ' timeout'); return; }
+      fs.writeFileSync(path.join(OUT, name), Buffer.from(res.data, 'base64'));
+      logLine('  [shot] ' + name);
+    } catch (e) {
+      logLine('  [shot-fail] ' + name + ' ' + String(e).slice(0, 120));
+    }
   };
 
   const bootInPage = (budgetMs) => page.evaluate(async (budget) => {
@@ -95,7 +119,7 @@ try {
         menuOpen: document.getElementById('title-screen')?.classList.contains('title-menu-open') || document.querySelector('.title-menu-open') !== null,
         cut: cut === undefined ? null : cut,
         dlg: dlg === undefined ? false : dlg,
-        island: !!g('islandPlayer'),
+        island: !!g('islandPlayer') && !document.body.classList.contains('title-screen-active'),
         overlay: !!o && o.style.display !== 'none',
         battle: !!g('battleState'),
         nameModal: (() => { const el = document.getElementById('name-input-modal'); return !!el && (el.classList.contains('show') || getComputedStyle(el).display !== 'none'); })(),
@@ -126,8 +150,13 @@ try {
       if (s.notice) { document.getElementById('btn-daily-notice-ok')?.click(); await sleep(500); continue; }
       if (s.tapVisible && !s.menuOpen) { document.getElementById('title-tap-start')?.click(); await sleep(700); continue; }
       if (s.titleBtn && s.menuOpen) {
-        // セーブがあれば「つづきから」、無ければ「はじめから」
+        // セーブがあれば「つづきから」、無ければ「はじめから」。
+        // セーブがあるのに「つづきから」がまだ出ていない間は、ボタンの
+        // 出し分け(main.ts の refreshTitleSaveButtons)を待つ(誤って新規開始しない)
+        let hasSave = false;
+        try { hasSave = !!localStorage.getItem('capture_rpg_save_v1'); } catch (e) { /* noop */ }
         if (s.contVisible) document.getElementById('btn-title-continue')?.click();
+        else if (hasSave) { await sleep(700); continue; }
         else document.getElementById('btn-title-new')?.click();
         await sleep(700); continue;
       }
@@ -264,13 +293,17 @@ try {
     return 'failed';
   };
 
-  const coins0 = await ev(() => eval('coins'));
+  const readCoins = () => ev(() => {
+    try { const c = eval('coins'); if (typeof c === 'number') return c; } catch (e) { /* noop */ }
+    try { const s = JSON.parse(localStorage.getItem('capture_rpg_save_v1') || '{}'); return typeof s.coins === 'number' ? s.coins : null; } catch (e) { return null; }
+  });
+  const coins0 = await readCoins();
   const st1 = await startBattleRetry('normal');
   logLine('  [battle] ' + st1);
   check('PC: 通常戦闘が始まりコマンド選択になる', st1 === 'ready');
-  // コマンドが有効になる瞬間を待つ(敵ターン中は無効になるため)
-  for (let i = 0; i < 40; i++) {
-    const en = await ev(() => { const b = document.getElementById('btn-battle-retire-cmd'); return !!b && !b.disabled; });
+  // コマンドが有効になりレイアウトが確定する瞬間を待つ(敵ターン中は無効になるため)
+  for (let i = 0; i < 60; i++) {
+    const en = await ev(() => { const b = document.getElementById('btn-battle-retire-cmd'); if (!b || b.disabled) return false; const r = b.getBoundingClientRect(); return r.width > 0 && r.height > 0; });
     if (en) break;
     await sleep(1000);
   }
@@ -308,7 +341,7 @@ try {
   check('PC: やめると戦闘が続く', await ev(() => !!eval('battleState')) === true);
 
   check('PC: リタイアで戦闘が終わり島へ戻る', await doRetire() === true);
-  const coins1 = await ev(() => eval('coins'));
+  const coins1 = await readCoins();
   check('PC: リタイアでコインが減らない', coins1 === coins0, `before=${coins0} after=${coins1}`);
   await shot('retire-pc-island.png');
 
@@ -323,7 +356,22 @@ try {
   check('PC: ボス戦リタイアで島へ戻る', await doRetire() === true);
 
   // 協力(1人挑戦)のリタイア
+  await ensureIsland(null).catch(() => {});
   await ev(() => { window.CoopBattle._startSolo('easy', 'party'); });
+  // ロビーで「準備OK」→「戦闘開始！」を押す
+  for (let i = 0; i < 60; i++) {
+    const st = await ev(() => {
+      const atk = document.getElementById('btn-normal-atk');
+      if (atk && atk.getClientRects().length > 0 && !atk.disabled) return 'battle';
+      const start = document.querySelector('.coop-start-btn');
+      if (start && !start.disabled) { start.click(); return 'start-clicked'; }
+      const ready = document.querySelector('.coop-ready-btn');
+      if (ready && !ready.disabled && !ready.textContent.includes('済み')) { ready.click(); return 'ready-clicked'; }
+      return 'waiting';
+    });
+    if (st === 'battle' || st === 'start-clicked') break;
+    await sleep(1000);
+  }
   const coopReady = await waitInPage(`() => { const b=document.getElementById('btn-normal-atk'); return !!b && b.getClientRects().length>0 && !b.disabled; }`, 420000);
   check('PC: 協力戦闘が始まる', coopReady === true);
   await sleep(800);
@@ -373,8 +421,8 @@ try {
   await sleep(1200);
   const st3 = await startBattleRetry('normal');
   check('SP: 通常戦闘が始まる', st3 === 'ready');
-  for (let i = 0; i < 40; i++) {
-    const en = await ev(() => { const b = document.getElementById('btn-battle-retire-cmd'); return !!b && !b.disabled; });
+  for (let i = 0; i < 60; i++) {
+    const en = await ev(() => { const b = document.getElementById('btn-battle-retire-cmd'); if (!b || b.disabled) return false; const r = b.getBoundingClientRect(); return r.width > 0 && r.height > 0; });
     if (en) break;
     await sleep(1000);
   }

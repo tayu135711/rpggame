@@ -171,8 +171,8 @@ const DECORATION_ITEM_PRICE = 30; // 2026/09/01 追加: かざりもの単品売
  * 購入で素材ストック(island-compost.ts)が増える。やさいは初入手でやさいスープのレシピが解放される。 */
 interface MaterialShopItem { kind: 'berries' | 'nuts' | 'vegetable' | 'herb' | 'melon'; name: string; price: number; desc: string; }
 const MATERIAL_SHOP_ITEMS: MaterialShopItem[] = [
-  { kind: 'berries', name: '野いちご', price: 20, desc: '仲間へのプレゼントや交換に使える素材' },
-  { kind: 'nuts', name: '木の実', price: 20, desc: '組み合わせ料理の材料。プレゼントにも使えるよ' },
+  { kind: 'berries', name: '野いちご', price: 20, desc: '仲間にあげると最大HPが伸びて期限ものびるよ' },
+  { kind: 'nuts', name: '木の実', price: 20, desc: '仲間にあげるとこうげきが伸びて期限ものびるよ。料理の材料にも' },
   { kind: 'vegetable', name: 'やさい', price: 30, desc: '組み合わせ料理の材料になるよ' },
   { kind: 'herb', name: 'ハーブ', price: 30, desc: '組み合わせ料理の材料になるよ' },
   { kind: 'melon', name: '星くずメロン', price: 150, desc: '組み合わせ料理の材料。攻撃力が大きく上がるよ' },
@@ -936,12 +936,12 @@ function openShopQuiz() {
           window.baitCount = baitCount;
           resultEl.innerHTML = `せいかい！「${escapeHtml(quiz.correctTitle)}」<br><span style="color:var(--green); font-weight:800;">えさ +1</span>${shopQuizContentHtml(quiz.correctContent)}`;
         }
-        if (typeof SFX !== 'undefined' && typeof SFX.levelUp === 'function') SFX.levelUp();
+        if (typeof SFX !== 'undefined' && typeof SFX.quizCorrect === 'function') SFX.quizCorrect();
       } else {
         resultEl.innerHTML =
           `ざんねん…正解は「${escapeHtml(quiz.correctAnswer)}」だったよ<br>` +
           `<span style="font-size:var(--fs-xs); opacity:0.8;">${escapeHtml(quiz.correctTitle)}</span>${shopQuizContentHtml(quiz.correctContent)}`;
-        if (typeof SFX !== 'undefined' && typeof SFX.captureFail === 'function') SFX.captureFail();
+        if (typeof SFX !== 'undefined' && typeof SFX.quizWrong === 'function') SFX.quizWrong();
       }
       if (typeof saveGame === 'function') saveGame(false);
     }, { once: true });

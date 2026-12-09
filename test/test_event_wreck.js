@@ -96,17 +96,24 @@ console.log('\n[レベルが暴走しない]');
 console.log('\n[難破船のクリア報酬]');
 {
   const compost = { berries: 0, nuts: 0, growth: 0 };
-  const win = { coins: 0, getCompostSaveState: () => compost, restoreCompostSaveState: (s) => Object.assign(compost, s), updateCurrencyUI() {}, saveGame() { win.saves = (win.saves || 0) + 1; } };
+  const win = { coins: 0, playerEquipInventory: [], getAllFighters: () => [], getCompostSaveState: () => compost, restoreCompostSaveState: (s) => Object.assign(compost, s), updateCurrencyUI() {}, saveGame() { win.saves = (win.saves || 0) + 1; } };
   const ctx = { eventGardenProgress: { wreckClears: 0, claimedWreckMilestones: [] }, updateEventGardenQuestHud() {}, window: win };
   win.window = win;
   vm.createContext(ctx);
-  vm.runInContext(strip(sliceFn(eventSrc, 'scaleCoinForEvent') + sliceFn(eventSrc, 'grantEventChapterRewards') + sliceFn(eventSrc, 'grantEventWreckClearRewards')), ctx); // 報酬は章ごとの共通の関数(grantEventChapterRewards)を使う
+  vm.runInContext(strip(sliceFn(eventSrc, 'scaleCoinForEvent') + sliceFn(eventSrc, 'ownsTravelerCharm') + sliceFn(eventSrc, 'grantEventChapterRewards') + sliceFn(eventSrc, 'grantEventWreckClearRewards')), ctx); // 報酬は章ごとの共通の関数(grantEventChapterRewards)を使う。旅人の守りの判定(ownsTravelerCharm)も含む
   const r1 = ctx.grantEventWreckClearRewards();
   check('1回目: 初回クリア扱いで 1200G・野いちご6・木の実5', r1.firstClear === true && win.coins === 1200 && compost.berries === 6 && compost.nuts === 5, JSON.stringify([win.coins, compost]));
   const r2 = ctx.grantEventWreckClearRewards();
   check('2回目: 初回ではなく 400G(合計1600G)', r2.firstClear === false && win.coins === 1600);
   const r3 = ctx.grantEventWreckClearRewards();
-  check('3回目: 追加報酬(3回達成 +600G)が出る', r3.messages.length === 2 && win.coins === 1600 + 400 + 600 && ctx.eventGardenProgress.claimedWreckMilestones.includes(3), r3.messages.join('|'));
+  check('3回目: 追加報酬(3回達成 +600G)が出る', r3.messages.length === 3 && win.coins === 1600 + 400 + 600 && ctx.eventGardenProgress.claimedWreckMilestones.includes(3), r3.messages.join('|'));
+  check('3回目: 限定装備「旅人の守り」が渡る (2026/12/09 実り交換から移設)',
+    r3.messages.some(m => m.includes('限定装備「旅人の守り」を手に入れた'))
+    && win.playerEquipInventory.length === 1
+    && win.playerEquipInventory[0].name === '旅人の守り'
+    && win.playerEquipInventory[0].rarity === 4
+    && win.playerEquipInventory[0].hpBonus === 30
+    && win.playerEquipInventory[0].atkBonus === 8);
   ctx.grantEventWreckClearRewards();
   const r5 = ctx.grantEventWreckClearRewards();
   check('5回目: 追加報酬(5回達成)が出る', r5.messages.length === 2 && ctx.eventGardenProgress.claimedWreckMilestones.includes(5));
@@ -115,6 +122,7 @@ console.log('\n[難破船のクリア報酬]');
   check('10回目: 追加報酬(10回達成)が出る', r10.messages.length === 2 && ctx.eventGardenProgress.claimedWreckMilestones.includes(10));
   const r11 = ctx.grantEventWreckClearRewards();
   check('11回目: 追加報酬は出ない(受け取り済み)', r11.messages.length === 1 && ctx.eventGardenProgress.claimedWreckMilestones.join() === '3,5,10');
+  check('旅人の守りは1回だけ渡る', win.playerEquipInventory.filter(it => it.name === '旅人の守り').length === 1);
   check('報酬のたびにセーブされる', win.saves === 11, String(win.saves));
 }
 

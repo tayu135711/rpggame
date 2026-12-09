@@ -170,6 +170,7 @@ const TAKEO_VOICE_FILES: Record<string, string[] | null> = {
   takeo_148: null, // オープニング「ここは おかしな島だが……」
   takeo_149: null, // 初対面「そういえば あんたに 自己紹介してなかったな。おれは タケオ！」
   takeo_150: null, // ステージ12再会「……よお。」
+  takeo_151: null, // 弱点確認クイズの問いかけ「甘いお菓子に不足しがちな栄養は、どっちだと思う？」(2026/12/09 追加・録音待ち)
 };
 
 const TAKEO_VOICE_BASE_PATH = 'audio/voice/takeo/';
@@ -178,7 +179,8 @@ const TAKEO_VOICE_SPLIT_GAP_MS = 300; // 分割行(_a→_b)の間。名前など
 // 2026/12/06: 「弁当につめる」改名で文言が変わった行。録音は旧文言(つかまえて/捕獲)のため、
 // 再録音が届くまで再生も先読みもしない(文字表示のみ)。撮り直したらこの集合から外すだけで有効化できる。
 // takeo_065/066 は 2026/12/07 のオアシス削除で文面が変わったため追加 (再録音まで無音)
-const TAKEO_VOICE_RENAMED_SILENT_IDS = new Set<string>(['takeo_005', 'takeo_006', 'takeo_048', 'takeo_072', 'takeo_065', 'takeo_066']);
+// 2026/12/09 追加: 魚の胃袋回復廃止で文言が変わった takeo_011/012 も再録音まで無音
+const TAKEO_VOICE_RENAMED_SILENT_IDS = new Set<string>(['takeo_005', 'takeo_006', 'takeo_048', 'takeo_072', 'takeo_065', 'takeo_066', 'takeo_011', 'takeo_012']);
 
 function readStoredVoiceEnabled(): boolean {
   try {

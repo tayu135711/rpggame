@@ -276,7 +276,7 @@ try {
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     if (typeof window.closeStageSelect === 'function') window.closeStageSelect();
     await sleep(500);
-    if (typeof window.talkToTakeoHarvest === 'function') window.talkToTakeoHarvest();
+    if (typeof window.talkToTakeoErrand === 'function') window.talkToTakeoErrand();
     await sleep(600);
     // 会話を送って選択肢まで進める
     const box = document.getElementById('dialogue-box');

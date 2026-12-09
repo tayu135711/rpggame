@@ -63,6 +63,11 @@ interface SerializedMonster extends SerializedFighterCommon {
   freshnessElapsedMs: number;
   // 2026/12/03 追加(小バグA-6): 割引シールの劣化倍率(捕獲時に2.5)。旧セーブには無いので任意項目(無ければ1倍)
   freshnessDecayMult?: number;
+  // 2026/12/09 追加: プレゼント育成の合計(上限は HP30・こうげき10・MP20。freshness.ts の PRESENT_DEFS)。
+  // ステータス本体にも加算済みのため、こちらは上限判定と表示のための記録。旧セーブには無いので任意項目
+  presentBonusHp?: number;
+  presentBonusAtk?: number;
+  presentBonusMp?: number;
   // 2026/12/03 追加(釣り大会): かびた仲間(期限切れでかびた)。旧セーブには無いので任意項目
   molded?: boolean;
   moldedFrom?: string;
@@ -87,6 +92,9 @@ interface SerializedMonster extends SerializedFighterCommon {
   // 2026/09/28 追加: 描いた絵そのものを3Dの仲間として復元するための素材(DrawnAllyVisual.imageDataUrl/iconUrl参照)
   drawnImageDataUrl?: string;
   drawnIconUrl?: string;
+  // 2026/12/09 追加: AI評価で付いた性格とすばやさ寄せ。旧セーブには無いので任意項目
+  drawnPersonality?: string;
+  drawnSpd?: number;
 }
 
 /** 食中毒キューのシリアライズ形式 */
@@ -228,7 +236,7 @@ interface SaveData {
   // 2026/12/07: オアシス削除に伴い海賊討伐・日替わり等の項目を外した。
   // bossCleared は旧オアシスの船長の影の記録で、101解放保護のためだけに残す。
   // 旧セーブに残った削除済み項目は読み込み時に無視される。
-  eventGarden?: { bossCleared: boolean; wreckClears?: number; claimedWreckMilestones?: number[]; warehouseClears?: number; claimedWarehouseMilestones?: number[]; stationClears?: number; claimedStationMilestones?: number[]; marketClears?: number; claimedMarketMilestones?: number[] };
+  eventGarden?: { bossCleared: boolean; wreckClears?: number; claimedWreckMilestones?: number[]; warehouseClears?: number; claimedWarehouseMilestones?: number[]; stationClears?: number; claimedStationMilestones?: number[]; marketClears?: number; claimedMarketMilestones?: number[]; fishGivenToTakeo?: number; fishGrudgeUnlocked?: boolean; fishGrudgeClears?: number; claimedFishGrudgeMilestones?: number[] };
   // 旧セーブ読み込み専用 (2026/12/06 おまつり削除): おまつり屋台通りの進行。
   // v2→v3 マイグレーションが参照するため型だけ残す。書き込みはしない。
   festival?: { day: string; servedToday: string[]; totalServed: number; claimedStamps: number[]; migratedHarvest?: boolean };
@@ -284,6 +292,12 @@ function serializeMonster(f: Fighter): SerializedMonster {
       // 2026/12/03 追加(小バグA-6): 割引シールの劣化倍率(捕獲時に2.5)。今まで保存されず、
       // リロードすると通常速度(1倍)に戻っていた。1倍のときも保存する(復元が単純になるため)。
       freshnessDecayMult: (typeof f.freshnessDecayMult === 'number' && Number.isFinite(f.freshnessDecayMult)) ? f.freshnessDecayMult : 1,
+      // 2026/12/09 追加: プレゼント育成の合計(育てていなければ何も付けない)
+      ...(((f.presentBonusHp || 0) > 0 || (f.presentBonusAtk || 0) > 0 || (f.presentBonusMp || 0) > 0) ? {
+        presentBonusHp: f.presentBonusHp || 0,
+        presentBonusAtk: f.presentBonusAtk || 0,
+        presentBonusMp: f.presentBonusMp || 0,
+      } : {}),
       // 2026/12/03 追加(釣り大会): かびた仲間(かびていなければ何も付けない)
       ...(f.molded ? { molded: true, moldedFrom: f.moldedFrom || '' } : {}),
       // 2026/12/03 追加(第1周B): ムキムキマン加入フラグ(無いとリロードで消えていた)。
@@ -303,6 +317,9 @@ function serializeMonster(f: Fighter): SerializedMonster {
         drawnSkillProfile: f.typeRef?.skillProfile,
         drawnImageDataUrl: visual.imageDataUrl,
         drawnIconUrl: visual.iconUrl,
+        // 2026/12/09 追加: AI評価の性格とすばやさ寄せ(無ければ何も付けない)
+        ...(f.drawnPersonality ? { drawnPersonality: f.drawnPersonality.slice(0, 60) } : {}),
+        ...((typeof f.spd === 'number' && Number.isFinite(f.spd)) ? { drawnSpd: f.spd } : {}),
       } : {}),
     },
     serializeFighterCommon(f)
@@ -458,6 +475,10 @@ function deserializeMonster(
     // 2026/12/03 追加(小バグA-6): 割引シールの劣化倍率を復元する(無ければ1倍)。
     freshnessDecayMult: (typeof data.freshnessDecayMult === 'number' && Number.isFinite(data.freshnessDecayMult)) ? data.freshnessDecayMult : 1,
     lastFreshnessTick: Date.now(),
+    // 2026/12/09 追加: プレゼント育成の合計を復元する(無ければ 0。上限 HP30・こうげき10・MP20 に丸める)
+    presentBonusHp: (typeof data.presentBonusHp === 'number' && Number.isFinite(data.presentBonusHp)) ? Math.max(0, Math.min(30, Math.floor(data.presentBonusHp))) : 0,
+    presentBonusAtk: (typeof data.presentBonusAtk === 'number' && Number.isFinite(data.presentBonusAtk)) ? Math.max(0, Math.min(10, Math.floor(data.presentBonusAtk))) : 0,
+    presentBonusMp: (typeof data.presentBonusMp === 'number' && Number.isFinite(data.presentBonusMp)) ? Math.max(0, Math.min(20, Math.floor(data.presentBonusMp))) : 0,
     // 2026/12/03 追加(釣り大会): かびた仲間(旧セーブには無いので無ければ「かびていない」)
     molded: !!data.molded,
     moldedFrom: (typeof data.moldedFrom === 'string') ? resolveSavedTypeName(data.moldedFrom) : '',
@@ -468,6 +489,16 @@ function deserializeMonster(
   // 2026/12/03 修正(第1周B): 劣化倍率の範囲を 0〜10 に収める。負数だと鮮度が若返り、
   // 巨大値だと即期限切れになる(壊れたセーブ対策。ふつうは 1 か 2.5)。
   if (typeof f.freshnessDecayMult === 'number') f.freshnessDecayMult = Math.max(0, Math.min(10, f.freshnessDecayMult));
+
+  // 2026/12/09 追加: お絵かき味方の性格とすばやさ寄せを復元する(型と範囲を検証する)
+  if (isDrawnAlly) {
+    if (typeof data.drawnPersonality === 'string' && data.drawnPersonality.trim()) {
+      f.drawnPersonality = data.drawnPersonality.trim().slice(0, 60);
+    }
+    if (typeof data.drawnSpd === 'number' && Number.isFinite(data.drawnSpd)) {
+      f.spd = Math.max(1, Math.min(40, Math.floor(data.drawnSpd)));
+    }
+  }
 
   (['頭', '服', '足'] as EquipPartKey[]).forEach(part => {
     const item = findEquip(data.equips && data.equips[part]);
@@ -682,13 +713,17 @@ function tryRestoreSaveBackup(): boolean {
   if (typeof openConfirmDialog === 'function') {
     openConfirmDialog({
       id: 'restore-save-backup',
-      message: 'セーブデータを よめませんでした。\nバックアップから 復元しますか？',
-      yesLabel: 'ふっきする',
+      message: 'セーブデータを よめませんでした。\nバックアップから 戻しますか？',
+      yesLabel: '戻す',
       noLabel: 'やめる',
-      onYes: () => { restoreSaveContent(backup as string, 'バックアップから ふっきしました！'); },
+      onYes: () => {
+        const run = () => restoreSaveContent(backup as string, 'バックアップから戻しました！');
+        if (typeof (window as any).withLoadingOverlay === 'function') void (window as any).withLoadingOverlay('読み込み中…', run);
+        else run();
+      },
     });
   } else {
-    restoreSaveContent(backup, 'バックアップから ふっきしました！');
+    restoreSaveContent(backup, 'バックアップから戻しました！');
   }
   return true;
 }
@@ -1552,7 +1587,6 @@ function deleteSave(): void {
    セーブボタン
 --------------------------------------------------------- */
 const btnSaveGame = document.getElementById('btn-save-game');
-const btnRestoreSave = document.getElementById('btn-restore-save');
 updateSaveMeta();
 if (btnSaveGame) {
   btnSaveGame.addEventListener('click', () => {
@@ -1584,7 +1618,7 @@ function restoreSaveContent(content: string, successMessage: string): void {
     let parsed: any = null;
     try { parsed = JSON.parse(content); } catch (err) { parsed = null; }
     if (!parsed || !isValidSaveData(parsed)) {
-      showToast('復元に しっぱいしました…');
+      showToast('セーブを 戻せませんでした…');
       return;
     }
     const current = localStorage.getItem(SAVE_KEY);
@@ -1601,34 +1635,33 @@ function restoreSaveContent(content: string, successMessage: string): void {
       // 達成済みセーブを復元してもお祝いシーンが次の島入場まで出なかった。
       // ここで一度だけ判定を走らせる(静かなタイミングまで待つ仕組みは向こう側にある)。
       if (typeof window.checkDexCompleteCelebration === 'function') window.checkDexCompleteCelebration();
+      // 2026/12/09 追加: 読み込み直後に画面側の出し分けも合わせる。
+      // タイトル表示中は「つづきから」の有無、島表示中はステージ一覧の解放状態などを再描画する。
+      if (typeof (window as any).refreshTitleSaveButtons === 'function') (window as any).refreshTitleSaveButtons();
+      if (typeof (window as any).refreshIslandAfterSaveRestore === 'function') (window as any).refreshIslandAfterSaveRestore();
     } else {
-      showToast('復元に しっぱいしました…');
+      showToast('セーブを 戻せませんでした…');
     }
   } catch (err) {
     console.error('セーブ復元に失敗しました', err);
-    showToast('復元に しっぱいしました…');
+    showToast('セーブを 戻せませんでした…');
   }
 }
 
-btnRestoreSave?.addEventListener('click', () => {
-  let backup: string | null = null;
-  try { backup = localStorage.getItem(`${SAVE_KEY}_backup`); } catch (err) { backup = null; }
-  if (!backup) { showToast('復元できる 直前のセーブがないよ'); return; }
-  openConfirmDialog({
-    id: 'restore-backup',
-    message: '直前のセーブに戻しますか？\nいまの進行は、復元前のバックアップとして入れ替わります。',
-    yesLabel: '復元する',
-    noLabel: 'やめる',
-    onYes: () => restoreSaveContent(backup!, '直前のセーブに復元しました！'),
-  });
-});
+// 2026/12/09 変更: 島メニューの「直前に戻す」入口は廃止した(ユーザー決定)。
+// 直前セーブの控え(_backup スロット)自体は内部の安全策として残し、
+// セーブが読めないときのバックアップ復旧案内(tryRestoreSaveBackup)で使う。
 
 function updateSaveMeta(): void {
   const el = document.getElementById('save-meta');
   if (!el) return;
   const savedAt = Number(localStorage.getItem(`${SAVE_KEY}_savedAt`) || 0);
   if (!savedAt) { el.textContent = ''; return; }
-  el.textContent = `最終セーブ ${new Date(savedAt).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' })}`;
+  const d = new Date(savedAt);
+  const now = new Date();
+  const sameDay = d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate();
+  const time = d.toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' });
+  el.textContent = sameDay ? `最終セーブ ${time}` : `最終セーブ ${d.getMonth() + 1}/${d.getDate()} ${time}`;
 }
 
 /* ---------------------------------------------------------
@@ -1661,6 +1694,8 @@ function exportSaveToFile(): void {
 }
 
 function importSaveFromFile(file: File): void {
+  // 2026/12/09 追加: ファイル選択直後から読み込み中を表示する(確認ダイアログの前で一旦消す)
+  if (typeof (window as any).showLoadingOverlay === 'function') (window as any).showLoadingOverlay('読み込み中…');
   const reader = new FileReader();
   reader.onload = (e) => {
     try {
@@ -1676,17 +1711,24 @@ function importSaveFromFile(file: File): void {
         showToast('セーブデータの形式が正しくありません');
         return;
       }
+      if (typeof (window as any).hideLoadingOverlay === 'function') (window as any).hideLoadingOverlay();
 
       openConfirmDialog({
         id: 'restore-import',
-        message: '選択したセーブデータを復元しますか？\n現在の進行状況は置き換えられます。',
-        yesLabel: '復元する',
+        message: '選択したセーブデータを読み込みますか？\n現在の進行状況は置き換えられます。',
+        yesLabel: '読み込む',
         noLabel: 'やめる',
-        onYes: () => restoreSaveContent(content, 'ファイルからセーブデータを復元しました！'),
+        onYes: () => {
+          const run = () => restoreSaveContent(content, 'ファイルから読み込みました！');
+          if (typeof (window as any).withLoadingOverlay === 'function') void (window as any).withLoadingOverlay('読み込み中…', run);
+          else run();
+        },
       });
     } catch (err) {
       console.error('インポートエラー', err);
       showToast('有効なJSONセーブデータではありません');
+    } finally {
+      if (typeof (window as any).hideLoadingOverlay === 'function') (window as any).hideLoadingOverlay();
     }
   };
   reader.readAsText(file);

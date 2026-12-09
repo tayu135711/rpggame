@@ -416,10 +416,10 @@ const stomachRuntime = loadActualFunction('js/stomach.ts', 'getStomachDepletedHe
   hasEdibleMonsterInBox: () => stomachRuntime.context.box.some(f => f && f.name !== 'スイートポテト' && f.name !== 'タケオ'),
   localStorage: { getItem: () => '0' },
   HOUR_MS: 3600000,
-  EMERGENCY_FOOD_COOLDOWN_MS: 3600000,
-  // 2026/12/03 追加(小バグS10): 緊急食の時刻はセーブの中に入った。抽出した関数からは
-  // 同ファイルのヘルパーが見えないため、ここで渡す(0=まだ渡していない)。
-  getEmergencyFoodLastAt: () => 0,
+  // 2026/12/09 変更: 非常食はクールダウン制から300コイン制になった。
+  // 抽出した関数からは同ファイルのヘルパーが見えないため、ここで渡す。
+  EMERGENCY_FOOD_PRICE: 300,
+  getEmergencyFoodPrice: () => 300,
   Date,
   box: [], fishFoodCount: 0, fishingRodTier: 0, baitCount: 0, coins: 0,
   STAGES: [{ no: 2, unlocked: false }],
@@ -434,7 +434,9 @@ test('詰み案内: ボックスにモンスターがいる場合はボックス
 test('詰み案内: スイートポテトしかボックスにいない場合は食べられる仲間なしと判定', () => {
   stomachRuntime.context.box = [{ isSweetPotatoAlly: true, name: 'スイートポテト' }];
   stomachRuntime.context.fishFoodCount = 2;
-  assert.match(getStomachDepletedHelpMessage(), /魚を食べて/);
+  // 2026/12/09 変更: 魚は胃袋を回復しないので、魚を持っていても非常食案内になる
+  assert.match(getStomachDepletedHelpMessage(), /非常食/);
+  assert.doesNotMatch(getStomachDepletedHelpMessage(), /魚を食べて/);
 });
 
 test('詰み案内: すべて尽きている場合は非常食・クイズ案内', () => {
@@ -2436,10 +2438,15 @@ test('栄養の豆知識: 小分類と実在病名を学習用に分離し、ゲ
   });
   assert.ok(kb.includes('ゲームの「ミネラル」は鉄だけじゃない'), 'ミネラルと鉄を同一視しない');
   assert.ok(kb.includes('ゲームの「ビタミン」はビタミンCだけじゃない'), 'ビタミンとビタミンCを同一視しない');
+  // 2026/12/09 変更: クイズの正解は病名ではなく栄養素(鉄/ビタミンC/ビタミンD)。
+  // 病名は問題文の手がかりとして出してよいが、正解の栄養素名は問題文に書かない。
   const ironQ = (kb.match(/id: 'nutrition-iron-deficiency-anemia'[\s\S]*?quizQuestion: '([^']*)'/) || [])[1] || '';
   const vitaminCQ = (kb.match(/id: 'nutrition-vitamin-c-scurvy'[\s\S]*?quizQuestion: '([^']*)'/) || [])[1] || '';
-  assert.ok(ironQ && !ironQ.includes('鉄欠乏性貧血'), '鉄のクイズ文に答えが含まれない');
-  assert.ok(vitaminCQ && !vitaminCQ.includes('壊血病'), 'ビタミンCのクイズ文に答えが含まれない');
+  const vitaminDQ = (kb.match(/id: 'nutrition-vitamin-d-rickets'[\s\S]*?quizQuestion: '([^']*)'/) || [])[1] || '';
+  assert.ok(ironQ && !ironQ.includes('鉄'), '鉄のクイズ文に答え(鉄)が含まれない');
+  assert.ok(vitaminCQ && !vitaminCQ.includes('ビタミンC'), 'ビタミンCのクイズ文に答えが含まれない');
+  assert.ok(vitaminDQ && !vitaminDQ.includes('ビタミンD'), 'ビタミンDのクイズ文に答えが含まれない');
+  assert.ok(kb.includes("quizAnswer: '鉄'") && kb.includes("quizAnswer: 'ビタミンC'") && kb.includes("quizAnswer: 'ビタミンD'"), '栄養クイズの正解が栄養素になっている');
 });
 
 test('栄養メモ: パーティ画面から開け、通常の栄養判定とは分離されている', () => {

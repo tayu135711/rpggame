@@ -363,6 +363,14 @@ const css = fs.readFileSync(path.join(repoRoot, 'css/style.css'), 'utf8');
     check('数値確認: 幅1150pxなら中央寄せでも被らない(空き方式を1100pxで区切る根拠)', (1150 + 520) / 2 < 1150 - 12 - 230);
     check('数値確認: 縦画面768px幅では、カード列の上限(768-302=466px)がコマンド群の左端(768-16-280=472px)より左', 768 - 302 < 768 - 16 - 280);
 
+    // 2026/12/09 追加: ボス登場の表示とHPゲージの重なり(実機報告)
+    console.log('\n--- ボス登場とHPゲージの重なり ---');
+    check('登場シネマティック中は敵HPゲージを隠す', /#battle-stage-wrap:has\(#boss-entrance-cinematic\.active\) #enemy-hp-float \{ opacity: 0; pointer-events: none; \}/.test(cssSrc));
+    check('ボスゲージ表示中は戦闘タイトルをゲージの下(112px)へ下げる', /#battle-stage-wrap:has\(#enemy-hp-float\.tier-boss-frame\) #battle-title \{ top: 112px; \}/.test(cssSrc));
+    check('幅700px以下では戦闘タイトルを160pxへ下げる(ゲージ86〜153pxの下)', /@media \(max-width: 700px\) \{\s*#battle-stage-wrap:has\(#enemy-hp-float\.tier-boss-frame\) #battle-title \{ top: 160px; \}/.test(cssSrc));
+    check('数値確認: デスクトップのボスゲージ下端(38+67=105px)よりタイトル(112px)が下', 112 > 38 + 67);
+    check('数値確認: スマホのボスゲージ下端(86+67=153px)よりタイトル(160px)が下', 160 > 86 + 67);
+
     // 2026/12/04 追加: レベルアップ演出の「前 → 後 +増分」が食い違わないこと(実機報告: 67 → 76 +3 と出た)
     console.log('\n--- レベルアップ演出の数値(前→後と+表示の一致) ---');
     ev(`window.__lvFighter = { name: 'テストモンスター', level: 1, exp: 0, hp: 20, maxHp: 20, atk: 5, mp: 30, maxMp: 30, typeRef: { name: 'テストモンスター' } };`);

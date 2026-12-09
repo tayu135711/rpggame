@@ -348,8 +348,9 @@ async function dismissFieldConfirm() {
 }
 
 /** 戦闘が始まるまで待つ。途中で近接確認が出たら「いいえ」で閉じ、戦闘後モーダルも捌いてエンカウントを進める */
-async function waitForBattleStart(label, timeoutMs = 30000) {
+async function waitForBattleStart(label, timeoutMs = 30000, opts = {}) {
   const t0 = Date.now();
+  let lastPin = 0;
   while (Date.now() - t0 < timeoutMs) {
     if (ev(`typeof battleState !== 'undefined' && !!battleState`)) return;
     // 2026/12/09 修正: 全滅したまま待つと戦闘は始まらない。30秒待たずに
@@ -357,6 +358,30 @@ async function waitForBattleStart(label, timeoutMs = 30000) {
     // (捕獲戦で全滅→次attemptが死んだまま戦闘待ちに入るフレーク対策)。
     if (ev(`typeof getAllFighters === 'function' && getAllFighters().length > 0 && getAllFighters().every(f => f.hp <= 0)`)) {
       throw new Error(`PARTY_WIPED(${label}) 状態=${dumpState()}`);
+    }
+    // 2026/12/09 修正: 敵へ一度だけテレポートして待つと、戦闘直後の猶予(3秒)の間に
+    // 敵が徘徊・帰宅(PR #59のホーム徘徊+帰宅リーシュ)や逃走でエンカウント距離(1.6)の
+    // 外へ出てしまい、止まったままのプレイヤーに二度と接触せずタイムアウトする
+    // フレークがあった (HP満タンでも再発)。実プレイで敵を追いかけるのと同じく、
+    // 待ちの間は最寄りの生きている敵の現在位置へ置き直し続けて接触を保つ。
+    // 島オーバーレイが残っていたら waitForGateConfirm と同じく閉じ直す。
+    if (opts.pinToEnemy && Date.now() - lastPin > 800) {
+      lastPin = Date.now();
+      ev(`(() => {
+        const io = document.getElementById('island-overlay');
+        if (io && io.style.display && io.style.display !== 'none' && typeof currentMapMode !== 'undefined' && currentMapMode === 'stage') {
+          if (typeof closeIslandOverlay === 'function') closeIslandOverlay(); else io.style.display = 'none';
+        }
+        if (typeof enemies !== 'undefined' && typeof player !== 'undefined') {
+          let best = null, bestD = Infinity;
+          for (const e of enemies) {
+            if (!e.alive) continue;
+            const d = Math.hypot(e.mesh.position.x - player.position.x, e.mesh.position.z - player.position.z);
+            if (d < bestD) { bestD = d; best = e; }
+          }
+          if (best) player.position.set(best.mesh.position.x, 0, best.mesh.position.z);
+        }
+      })();`);
     }
     await pumpBattleModals();
     await dismissFieldConfirm();
@@ -760,6 +785,32 @@ async function driveBattle(plan, timeoutMs = 300000) {
     await waitFor('1階に入る', `typeof stage1Floor !== 'undefined' && stage1Floor === 1 && enemies.length >= 5`, 30000);
     check('1階に入り、敵が配置される', true, dumpState());
     await drainDialogues(30000); // 匂いの会話→弱点の説明
+    // 2026/12/09 追加(迷宮再設計 Phase 1): スポンジの回廊の川・橋スイッチと空っぽ宝箱
+    check('1階にチョコの川と橋スイッチがある',
+      ev(`chocoRivers.length === 2 && switchButtons.some(b => b.groupId === 'stage1-f1-bridge')`), dumpState());
+    // プリンの床: 南へ跳ねると壁の向こうの水たまり(6,4)へ着地する
+    check('1階にプリンの床がある', ev(`puddingFloors.length >= 1`), dumpState());
+    ev(`(() => { const pf = puddingFloors[0]; player.position.set(pf.x, 0, pf.z); })()`);
+    ev(`window.triggerPuddingBounce(0, 1)`);
+    // 跳んでいる最中に会話が開くと跳ねが止まるので、会話を捌きながら着地を待つ
+    for (let i = 0; i < 200; i++) {
+      if (ev(`(() => { const pf = puddingFloors[0]; return Math.abs(player.position.x - pf.x) < 1.5 && Math.abs(player.position.z - (pf.z + 2.8)) < 1.5 && player.position.y === 0; })()`)) break;
+      await pumpBattleModals({ dismissConfirm: false });
+      await sleep(150);
+    }
+    check('プリンの床で南の水たまりへ跳ねる',
+      ev(`(() => { const pf = puddingFloors[0]; return Math.abs(player.position.x - pf.x) < 1.5 && Math.abs(player.position.z - (pf.z + 2.8)) < 1.5 && player.position.y === 0; })()`),
+      () => ev(`JSON.stringify({ px: player.position.x, pz: player.position.z, py: player.position.y })`));
+    await drainDialogues(10000);
+    ev(`player.position.set(cellToWorldX(0), 0, cellToWorldZ(0))`);
+    for (let attempt = 0; attempt < 3; attempt++) {
+      if (ev(`enemies.some(e => e.isTutorialEnemy)`)) break;
+      ev(`(() => { const s = stageSecrets.find(s => s.kind === 'emptyChest' && !s.resolved); if (s) player.position.set(s.x, 0, s.z + 1.0); })()`);
+      await pressZ();
+      await drainDialogues(20000); // 空っぽ宝箱の会話(3トーン選択肢)
+    }
+    check('空っぽ宝箱からチュートリアル敵が出る', ev(`enemies.some(e => e.isTutorialEnemy)`),
+      () => ev(`JSON.stringify({ secrets: stageSecrets.map(s => s.kind + ':' + s.resolved), seen: !!(window.storyFlags && window.storyFlags.seenStage1EmptyChest), px: player.position.x, pz: player.position.z })`));
 
     /* ===== 戦闘1: チュートリアル戦 ===== */
     console.log('\n[戦闘1: チュートリアル戦]');
@@ -799,6 +850,20 @@ async function driveBattle(plan, timeoutMs = 300000) {
     })()`);
     let capturedName = null;
     for (let attempt = 0; attempt < 4 && !capturedName; attempt++) {
+      // 2026/12/09 修正: 前のattemptで全滅して島へ戻されていたら、ステージ1・1階へ
+      // 入り直してから試行する(島のまま敵座標へ飛ばしても戦闘が始まらず、
+      // 残りのattemptが全てタイムアウトするフレーク対策)。
+      if (ev(`typeof currentMapMode !== 'undefined' && currentMapMode !== 'stage'`)) {
+        healAllForTest();
+        await drainDialogues(10000);
+        await departToStage(1);
+        await drainDialogues(15000);
+        ev(`player.position.set(bossGate.x, 0, bossGate.z - 1.0);`);
+        await waitForGateConfirm('ゲートの確認が出る(再入場)', 30000);
+        click('#btn-generic-confirm-yes');
+        await waitFor('1階に入り直す', `typeof stage1Floor !== 'undefined' && stage1Floor === 1 && enemies.length >= 5`, 30000);
+        await drainDialogues(15000);
+      }
       const target = ev(`(() => {
         const alive = enemies.filter(e => e.alive);
         if (!alive.length) return null;
@@ -819,7 +884,8 @@ async function driveBattle(plan, timeoutMs = 300000) {
       healAllForTest();
       ev(`player.position.set(${target.x}, 0, ${target.z});`);
       try {
-        await waitForBattleStart('捕獲用の戦闘が始まる', 30000);
+        // 2026/12/09 修正: 敵の徘徊・帰宅・逃走で接触が切れないよう、待ちの間は敵へ追随する
+        await waitForBattleStart('捕獲用の戦闘が始まる', 30000, { pinToEnemy: true });
       } catch (e) {
         // 全滅・戦闘不発は回復して次のattemptで再試行する(最後のattemptだけ失敗にする)
         if (attempt >= 3) throw e;
@@ -842,6 +908,8 @@ async function driveBattle(plan, timeoutMs = 300000) {
           return '#btn-defend'; // 捕獲済みなら終わるまで守る
         }
         if (!snap.activeIsTrainer) return '#btn-defend'; // 仲間は守って余計なダメージを入れない
+        // 2026/12/09 修正: 味方が倒れていたら蘇生する(全滅→島帰還フレーク対策)。
+        if (snap.allyDown && snap.revives > 0) return '#btn-item';
         // 2026/12/09 修正: 捕獲回数が尽きたら守り続けて全滅する前に通常攻撃で
         // 戦闘を終わらせ、次のattemptへ回す(守りっぱなしの全滅フレーク対策)。
         if (snap.captureUses === 0) return '#btn-normal-atk';
@@ -849,6 +917,8 @@ async function driveBattle(plan, timeoutMs = 300000) {
           // 弱ったら捕獲(タケオの追撃で倒れる前に毎ターン試す)
           return '#btn-capture';
         }
+        // 2026/12/09 修正: 削り待ちのあいだにHPが危なくなったら回復薬を使う。
+        if (snap.allyMinHpPct !== null && snap.allyMinHpPct < 0.4 && snap.potions > 0) return '#btn-item';
         // 主人公は攻撃しない: 主人公+タケオの2人分だと1ラウンドで窓(55%以下)を
         // 飛び越えて倒してしまうことがあるため、削りはタケオ1人に任せ、
         // 主人公の判断タイミングで確実に窓の中にいるようにする
@@ -873,6 +943,9 @@ async function driveBattle(plan, timeoutMs = 300000) {
     click('#btn-generic-confirm-yes');
     await waitFor('2階に入る', `typeof stage1Floor !== 'undefined' && stage1Floor === 2`, 30000);
     await drainDialogues(20000);
+    // 2026/12/09 追加(迷宮再設計 Phase 1): 2階の回復スポットと近道スイッチ
+    check('2階に回復スポットと近道スイッチがある',
+      ev(`healSpots.length >= 1 && switchButtons.some(b => b.groupId === 'stage1-f2-shortcut')`), dumpState());
     ev(`player.position.set(bossGate.x, 0, bossGate.z);`);
     await waitForGateConfirm('ボスゲートの確認が出る', 30000);
     click('#btn-generic-confirm-yes');

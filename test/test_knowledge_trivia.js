@@ -40,7 +40,7 @@ function sentenceCount(text) {
   return text.split('。').filter((s) => s.trim().length > 0).length;
 }
 
-check('豆知識バンクが93件ある', KNOWLEDGE_BANK.length === 93, `件数=${KNOWLEDGE_BANK.length}`);
+check('豆知識バンクが94件ある', KNOWLEDGE_BANK.length === 94, `件数=${KNOWLEDGE_BANK.length}`);
 
 // ---------- 長さと文数 ----------
 const over100 = KNOWLEDGE_BANK.filter((e) => e.content.length > 100);
@@ -75,7 +75,8 @@ check('ローディングのヒントが全て80文字以内', longLoad.length =
 // ---------- 分かりにくい専門用語が本文・問題文に残っていない ----------
 const banned = ['水分活性', '浸透圧', 'マイコトキシン', 'スフェノパラタイン', 'アスペルギルス',
   'エンテロトキシン', '腸管出血性', '肝膵臓', '菌糸', 'pH', '低温障害', '理論上', '安全係数',
-  'チルド追熟', 'バラ凍結', 'アリシン', '胞子', '結晶化', '表面積', 'デンプンの老化', 'ただし、ゲーム内の'];
+  'チルド追熟', 'バラ凍結', 'アリシン', '胞子', '結晶化', '表面積', 'デンプンの老化', 'ただし、ゲーム内の',
+  '足が早い', '足が速い']; // 「足が早い」は傷みやすい意味の慣用句で分かりにくいため使わない(2026/12/09 実機指摘)
 const bannedHits = [];
 KNOWLEDGE_BANK.forEach((e) => {
   banned.forEach((w) => {
@@ -90,7 +91,7 @@ check('専門用語が本文・問題文に残っていない', bannedHits.lengt
 // 見出し自体が平易な言葉でないと分かりにくい。学習用語(追熟など)は本文で言い換える。
 const titleBanned = ['ブルーム', 'デンプンの老化', '落差', '肝膵臓', 'キチン質', 'アスタキサンチン',
   'ミオグロビン', 'グアニル酸', 'アルカリ', '結晶', '衛生', '常在菌', '生鮮', '高湿度', '殺菌',
-  '老化', '酸化', '追熟', 'ヒスタミン', 'カンピロバクター', 'デリケート', '微生物', '酸性'];
+  '老化', '酸化', '追熟', 'ヒスタミン', 'カンピロバクター', 'デリケート', '微生物', '酸性', '足が早い', '足が速い'];
 const titleHits = [];
 KNOWLEDGE_BANK.forEach((e) => {
   titleBanned.forEach((w) => { if (e.title.includes(w)) titleHits.push(`${e.id}: ${w}`); });
@@ -100,12 +101,12 @@ const dupTitles = KNOWLEDGE_BANK.map((e) => e.title).filter((t, i, a) => a.index
 check('見出しが重複していない(クイズの除外キーに使う)', dupTitles.length === 0, dupTitles.join(', '));
 
 // ---------- クイズの問題文に答えが漏れていない(出題プール全件) ----------
-const pool = KNOWLEDGE_BANK.filter((e) => e.target && e.content && e.format === 'クイズ');
+// 2026/12/09 変更: クイズの正解は quizAnswer(現実の言葉)。target は図鑑照合キーで
+// ゲームのキャラ名のことがあるため、答え漏れは quizAnswer で見る。
+const pool = KNOWLEDGE_BANK.filter((e) => e.format === 'クイズ' && e.quizQuestion && e.quizAnswer);
 const leaked = [];
 pool.forEach((e) => {
-  const q = e.quizQuestion || e.content;
-  const mainPart = e.target.split(/[(（]/)[0];
-  if (q.includes(e.target) || q.includes(mainPart)) leaked.push(`${e.id}: Q=${q}`);
+  if (e.quizQuestion.includes(e.quizAnswer)) leaked.push(`${e.id}: Q=${e.quizQuestion}`);
 });
 check('出題プールの問題文に答えが漏れていない', leaked.length === 0, leaked.join(', '));
 

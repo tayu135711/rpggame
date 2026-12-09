@@ -237,7 +237,7 @@ const consumableFn = loadActualFunction('js/maze-generate.ts', 'rollChestConsuma
 }
 
 console.log('\n[loot-chests] 家具 (金の宝箱・図鑑台を除く18種・未所持優先)');
-check('家具は19種すべて定義されている(うち黄金の図鑑台は宝箱対象外)', decoDefs.length === 19 && decoDefs.find(d => d.key === 'dexstand')?.source === 'dex', `len=${decoDefs.length}`);
+check('家具は20種すべて定義されている(うち黄金の図鑑台とクリームのソファは宝箱対象外)', decoDefs.length === 20 && decoDefs.find(d => d.key === 'dexstand')?.source === 'dex' && decoDefs.find(d => d.key === 'creamsofa')?.source === 'hidden', `len=${decoDefs.length}`);
 check('おまつり・ボスラッシュ・ダイヤ限定だった4種は宝箱入手に移行',
   ['cupcake', 'glowmushroom', 'willowisp', 'trophy'].every(k => decoDefs.find(d => d.key === k).source === 'chest'));
 check('どうぐやの家具販売は残る (価格不変)',
@@ -257,7 +257,7 @@ check('ダイヤショップにウィルオウィスプの掲載が無い',
   randFn = Math.random;
   const seen = new Set();
   for (let i = 0; i < 600; i++) seen.add(rollFurniture());
-  check('未所持の間は宝箱対象の18種が出うる(図鑑台は出ない)', seen.size === 18 && !seen.has('dexstand'), [...seen].join(','));
+  check('未所持の間は宝箱対象の18種が出うる(図鑑台・クリームのソファは出ない)', seen.size === 18 && !seen.has('dexstand') && !seen.has('creamsofa'), [...seen].join(','));
   // 17種所持済みにすると、残り1種だけが出る (未所持優先)
   decoDefs.forEach(d => { if (d.key !== 'trophy') inv[d.key] = 1; });
   let onlyTrophy = true;
@@ -290,22 +290,25 @@ check('初回は証だけ (証を渡したらカテゴリ付与をしない)',
   maze.includes('bossProofGranted') && maze.includes('if (bossProofGranted)'));
 check('証＋装備の二重付与は廃止された',
   !maze.includes("chest.isBossReward && typeof collectStoryItem === 'function'"));
-check('再戦の装備は再戦表→固定ドロップ(未所持)→ランダムの順',
-  maze.includes('resolveBossRematchEquipSpec') && maze.includes('BOSS_REMATCH_DROP_TABLE'));
-// 2026/12/08 追加(夜間監査): 星5再戦表の配線と優先順位(固定品→星5→ランダム)
+check('再戦の装備は星5抽選→再戦表→固定ドロップ(未所持)→ランダムの順',
+  maze.includes('resolveBossRematchEquipSpec') && maze.includes('BOSS_REMATCH_DROP_TABLE') && maze.includes('rollBossRematchStar5(chest)'));
+// 2026/12/09 変更(星5の希少化): 星5は確定ではなく確率抽選。抽選の境界・プールの
+// 解禁/所持除外は test_boss_rematch_star5.js が固定し、ここでは優先順位だけを見る
 {
   const owned = new Set();
+  let lotteryHit = false;
   const resolveRematch = loadActualFunction('js/maze-generate.ts', 'resolveBossRematchEquipSpec', {
     resolveBossNameForRewardChest: () => 'テストボス',
     BOSS_FIXED_DROP_TABLE: { 'テストボス': { name: '固定の帽子', part: '頭', rarity: 4 } },
-    getBossStar5DropSpec: () => ({ name: '星5の帽子', part: '頭', rarity: 5 }),
+    rollBossRematchStar5: () => (lotteryHit ? { name: '星5の帽子', part: '頭', rarity: 5, fromStar5Lottery: true } : null),
     ownsEquipNamed: (name) => owned.has(name),
   }).invoke;
-  check('星5配線: 固定品が未所持なら固定品が先', resolveRematch({})?.name === '固定の帽子');
+  check('星5抽選: 外れたら固定品(未所持)が出る', resolveRematch({})?.name === '固定の帽子');
+  lotteryHit = true;
+  check('星5抽選: 当たったら固定品が未所持でも星5が先 (装備枠の格上げ)', resolveRematch({})?.name === '星5の帽子');
+  lotteryHit = false;
   owned.add('固定の帽子');
-  check('星5配線: 固定品を集め切ったら星5が出る', resolveRematch({})?.name === '星5の帽子');
-  owned.add('星5の帽子');
-  check('星5配線: 星5も所持済みならランダムへ(null)', resolveRematch({}) === null);
+  check('星5抽選: 外れて固定も所持済みならランダムへ(null)', resolveRematch({}) === null);
   const resolveEx = loadActualFunction('js/maze-generate.ts', 'getBossFixedDropSpec', {
     resolveBossNameForRewardChest: () => 'テストボス',
     BOSS_FIXED_DROP_TABLE: { 'テストボス': { name: '固定の帽子', part: '頭', rarity: 4 } },
@@ -334,7 +337,10 @@ check('コイン額はレア度で段階化 (ブロンズ10〜30 / 銀40〜80 / 
   && maze.includes("chestRarity === 'gold' || chestRarity === 'bossGold' ? 80 + Math.floor(Math.random() * 61)"));
 
 console.log('\n[loot-chests] 一宝箱には一景品・開封記録の不変');
-check('openChest はカテゴリを1つだけ引く', maze.includes("chest.isBossReward ? 'equip' : rollChestLootCategory(chestRarity)"));
+check('openChest はカテゴリを1つだけ引く', maze.includes("chest.isBossReward ? 'equip'")
+  && maze.includes("fixedFurnitureKey ? 'furniture'")
+  && maze.includes("fixedConsumableKey ? 'item'")
+  && (maze.match(/rollChestLootCategory\(chestRarity\)/g) || []).length === 1);
 check('獲得行は最大1行 (証・家具・どうぐ・装備・コインのどれか1つ)',
   maze.includes('if (gotCoins > 0)') && maze.includes('if (gotFurnitureDef)') && maze.includes('if (gotItem)'));
 check('通常宝箱の開封済み抑制は不変 (開けた宝箱は復活しない)',

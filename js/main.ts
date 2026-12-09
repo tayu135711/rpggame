@@ -901,6 +901,9 @@ function animate() {
     if (typeof updateMovingChocolateWalls === 'function') updateMovingChocolateWalls(dt);
     // 2026/12/03 追加(dj): 驚き要素5つの更新(会話・メニュー表示中はこの分岐に入らないので自然に止まる)
     if (typeof updateSurpriseElements === 'function') updateSurpriseElements(dt);
+    // 2026/12/09 追加(迷宮再設計 Phase 1): ステージ1の橋・ろうそく・ヒント会話の更新
+    if (typeof updateStage1FieldObjects === 'function') updateStage1FieldObjects();
+    if (typeof updatePuddingFloors === 'function') updatePuddingFloors(dt);
     if (typeof window.updateMysteryElderTrigger === 'function') window.updateMysteryElderTrigger();
     // 学びの回廊の入口(2026/08/04 追加)
     if (typeof updateCorridorEntrances === 'function') updateCorridorEntrances();
@@ -978,6 +981,13 @@ function animate() {
 
     for (const e of enemies) {
       if (!e.alive) continue;
+
+      // 2026/12/09 追加(敵の離れすぎ対策): ホーム未設定の敵(spawnEnemy以外の生成経路)は
+      // 初回AIで現在位置をホームにする(配置直後なので配置位置と一致する)。
+      if (typeof e.homeX !== 'number' || typeof e.homeZ !== 'number') {
+        e.homeX = e.mesh.position.x;
+        e.homeZ = e.mesh.position.z;
+      }
 
       const distToPlayer = Math.hypot(
         player.position.x - e.mesh.position.x,
@@ -1148,31 +1158,79 @@ function animate() {
           e.mesh.rotation.y = Math.atan2(ndx, ndz);
         }
       } else if (!e.isGuardBoss) {
-        // === 彺徨モード: 従来通りにランダム彺徨 ===
+        // === 彺徨モード: 配置位置(ホーム)のまわりを徘徊し、離れすぎたら戻る ===
+        // 2026/12/09 変更(敵の離れすぎ対策): 現在位置中心のランダムウォークをやめ、
+        // pickEnemyWanderTarget でホーム中心の徘徊先を選ぶ。追跡・逃走で離れた敵は
+        // 帰宅モードで配置位置へ戻るため、同種の敵が壁を挟んで散らばらない。
         e.wanderTimer -= dt;
         if (isFleeing) {
           e.wanderTimer = 0;
+          e.returningHome = false;
         } else if (e.wanderTimer <= 0) {
           e.wanderTimer = 2 + Math.random() * 3;
-          e.wanderTarget.set(
-            e.mesh.position.x + (Math.random() - 0.5) * 6,
-            0,
-            e.mesh.position.z + (Math.random() - 0.5) * 6
-          );
+          pickEnemyWanderTarget(e);
+        }
+        // 帰宅中は迷路の経路(BFS)で壁を回り込んで戻る。経路が無い場面では直進+横逃げ。
+        let targetX = e.wanderTarget.x;
+        let targetZ = e.wanderTarget.z;
+        if (!isFleeing && e.returningHome) {
+          // homeX/homeZ はループ冒頭で必ず初期化済み
+          const homeX = e.homeX as number;
+          const homeZ = e.homeZ as number;
+          const homeDistNow = Math.hypot(e.mesh.position.x - homeX, e.mesh.position.z - homeZ);
+          if (homeDistNow < 0.6) {
+            e.returningHome = false;
+            e.wanderTimer = 0; // 帰宅完了 → 次フレームでホーム近くの徘徊先を選ぶ
+          } else {
+            const grid = (typeof currentMazeGrid !== 'undefined') ? currentMazeGrid : null;
+            if (grid && typeof mazeFindPath === 'function' && typeof worldToCell === 'function') {
+              e.homePathTimer = ((e.homePathTimer as number) || 0) - dt;
+              if (((e.homePathTimer as number) || 0) <= 0) {
+                e.homePathTimer = 0.4;
+                const from = worldToCell(e.mesh.position.x, e.mesh.position.z);
+                const to = worldToCell(homeX, homeZ);
+                e.homePath = mazeFindPath(grid, from.r, from.c, to.r, to.c);
+              }
+              if (Array.isArray(e.homePath) && e.homePath.length > 0) {
+                const next = e.homePath[0]!;
+                targetX = cellToWorldX(next.c);
+                targetZ = cellToWorldZ(next.r);
+                if (Math.hypot(targetX - e.mesh.position.x, targetZ - e.mesh.position.z) < 0.5) {
+                  e.homePath.shift();
+                  if (e.homePath.length > 0) {
+                    targetX = cellToWorldX(e.homePath[0]!.c);
+                    targetZ = cellToWorldZ(e.homePath[0]!.r);
+                  }
+                }
+              }
+            }
+          }
         }
         // 2026/12/05 性能対策: Vector3 の確保をやめ、成分計算に置き換えた (正規化した dir と等価)
-        const dirX = isFleeing ? e.mesh.position.x - player.position.x : e.wanderTarget.x - e.mesh.position.x;
-        const dirZ = isFleeing ? e.mesh.position.z - player.position.z : e.wanderTarget.z - e.mesh.position.z;
+        const dirX = isFleeing ? e.mesh.position.x - player.position.x : targetX - e.mesh.position.x;
+        const dirZ = isFleeing ? e.mesh.position.z - player.position.z : targetZ - e.mesh.position.z;
         const dirLen = Math.sqrt(dirX * dirX + dirZ * dirZ);
         if (dirLen > 0.1) {
           const ndx = dirX / dirLen;
           const ndz = dirZ / dirLen;
-          const moveSpeed = isFleeing ? WANDER_SPEED * 1.55 * (e.fleeSpeedMult || 1) : WANDER_SPEED;
+          const moveSpeed = isFleeing ? WANDER_SPEED * 1.55 * (e.fleeSpeedMult || 1)
+            : (e.returningHome ? WANDER_SPEED * 1.5 : WANDER_SPEED);
           const enx = e.mesh.position.x + ndx * moveSpeed * dt;
           const enz = e.mesh.position.z + ndz * moveSpeed * dt;
           if (!collidesWithWalls(enx, enz, 0.65) && isFieldPositionAllowed(enx, enz)) {
             e.mesh.position.x = enx;
             e.mesh.position.z = enz;
+          } else if (!isFleeing && e.returningHome) {
+            // 帰宅中の壁衝突: 経路を引き直し、横へ逃げて回り込む(壁に張り付かない)
+            e.homePath = [];
+            e.homePathTimer = 0;
+            const side = Math.random() < 0.5 ? 1 : -1;
+            const ex2 = e.mesh.position.x + (-ndz) * side * moveSpeed * dt;
+            const ez2 = e.mesh.position.z + ndx * side * moveSpeed * dt;
+            if (!collidesWithWalls(ex2, ez2, 0.65) && isFieldPositionAllowed(ex2, ez2)) {
+              e.mesh.position.x = ex2;
+              e.mesh.position.z = ez2;
+            }
           } else {
             e.wanderTimer = 0; // 壁衝突 → 次フレームで新目標を選択
           }
@@ -1337,6 +1395,31 @@ function updateFieldShadowMapState(): void {
 const encounterFlashEl   = document.getElementById('encounter-flash');
 const encounterExclaimEl = document.getElementById('encounter-exclaim');
 let encounterLocked = false; // エンカウント連発防止フラグ
+
+/**
+ * 2026/12/09 追加(敵の離れすぎ対策): 徘徊先は配置位置(ホーム)のまわりだけから選ぶ。
+ * 以前は現在位置中心のランダムウォークだったため、時間が経つほど敵が迷宮中へ
+ * 散らばり、同種の敵同士が壁を挟んで離れたり、配置設計(台帳の間隔)が崩れていた。
+ * ホームから離れすぎていたら帰宅モード(returningHome)にして、配置位置へ戻す。
+ */
+const ENEMY_HOME_RADIUS = 3.4; // ホームからこの距離までを徘徊範囲とする(1セル=4)
+function pickEnemyWanderTarget(e: any): void {
+  if (typeof e.homeX !== 'number' || typeof e.homeZ !== 'number') {
+    e.homeX = e.mesh.position.x;
+    e.homeZ = e.mesh.position.z;
+  }
+  const dist = Math.hypot(e.mesh.position.x - e.homeX, e.mesh.position.z - e.homeZ);
+  if (dist > ENEMY_HOME_RADIUS) {
+    e.wanderTarget.set(e.homeX, 0, e.homeZ);
+    e.returningHome = true;
+    e.homePathTimer = 0;
+    return;
+  }
+  e.returningHome = false;
+  const ang = Math.random() * Math.PI * 2;
+  const rad = Math.random() * ENEMY_HOME_RADIUS * 0.85;
+  e.wanderTarget.set(e.homeX + Math.cos(ang) * rad, 0, e.homeZ + Math.sin(ang) * rad);
+}
 
 // 2026/12/07 追加(敵船戦闘の遷移修正): hooks は演出の前後で呼び出し側の
 // 画面切替を差し込むための任意コールバック。
@@ -1795,9 +1878,51 @@ const titleTipEl       = document.getElementById('title-tip');
 declare function openAppearanceChooser(onDone: () => void): void;
 
 const settingsBtn = document.getElementById('btn-title-settings');
+/* ---------------------------------------------------------
+   読み込み中オーバーレイ (2026/12/09 追加)
+   重い同期処理の前に表示し、実際に描画されるまで待ってから処理を始める。
+   表示中は下の操作を受け付けない(連打防止)。失敗経路でも必ず消す。
+--------------------------------------------------------- */
+let loadingOverlayCount = 0;
+function showLoadingOverlay(text = '読み込み中…'): void {
+  loadingOverlayCount++;
+  const el = document.getElementById('loading-overlay');
+  if (!el) return;
+  const textEl = document.getElementById('loading-overlay-text');
+  if (textEl) textEl.textContent = text;
+  el.classList.add('show');
+  el.setAttribute('aria-hidden', 'false');
+}
+function hideLoadingOverlay(): void {
+  loadingOverlayCount = Math.max(0, loadingOverlayCount - 1);
+  if (loadingOverlayCount > 0) return;
+  const el = document.getElementById('loading-overlay');
+  if (!el) return;
+  el.classList.remove('show');
+  el.setAttribute('aria-hidden', 'true');
+}
+function isLoadingOverlayVisible(): boolean {
+  return loadingOverlayCount > 0;
+}
+async function withLoadingOverlay<T>(text: string, fn: () => Promise<T> | T): Promise<T> {
+  showLoadingOverlay(text);
+  // オーバーレイが実際に描画されるまで待つ(2フレーム)。同じフレームで重い処理を
+  // 始めると、表示される前に画面が固まって見えるため。
+  await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+  try {
+    return await fn();
+  } finally {
+    hideLoadingOverlay();
+  }
+}
+(window as any).showLoadingOverlay = showLoadingOverlay;
+(window as any).hideLoadingOverlay = hideLoadingOverlay;
+(window as any).withLoadingOverlay = withLoadingOverlay;
+(window as any).isLoadingOverlayVisible = isLoadingOverlayVisible;
+
 const settingsModal = document.getElementById('audio-settings-modal');
 settingsBtn?.addEventListener('click', () => { settingsModal?.classList.add('show'); settingsModal?.setAttribute('aria-hidden', 'false'); });
-document.getElementById('btn-audio-settings-close')?.addEventListener('click', () => { settingsModal?.classList.remove('show'); settingsModal?.setAttribute('aria-hidden', 'true'); });
+document.getElementById('btn-audio-settings-close')?.addEventListener('click', () => { settingsModal?.classList.remove('show'); settingsModal?.setAttribute('aria-hidden', 'true'); if (titleScreenOpen) refreshTitleSaveButtons(); });
 
 /* ---------------------------------------------------------
    タップしてスタート → メニュー (2026/12/06 追加・タイトル作り込み)
@@ -1831,6 +1956,8 @@ function refreshTitleSaveButtons(): boolean {
   return hasSave;
 }
 refreshTitleSaveButtons();
+// 2026/12/09 追加: ファイル読み込み(save.ts)成功時にタイトル側からも呼べるよう公開する
+(window as any).refreshTitleSaveButtons = refreshTitleSaveButtons;
 // 右上入口(お知らせ等)は「タップしてスタート」の前から押せるよう、配線とバッジ取得を先に始める
 try {
   if ((window as any).OnlineHub) (window as any).OnlineHub.wireMenuButton();
@@ -1971,6 +2098,67 @@ function closeTitleScreen() {
   document.body.classList.remove('title-screen-active');
 }
 
+/**
+ * タイトル画面を再表示する (2026/12/09 追加・島メニュー「タイトルに戻る」)。
+ * closeTitleScreen の逆操作。セーブの出し分け・読み込み表示・タイトルBGMを
+ * そろえ直し、「つづきから」でそのまま島へ戻れる状態にする。
+ * タイトルメニューは開いたまま戻す(closeTitleScreen は titleMenuOpen を
+ * 落とさないため、通常はそのまま見える)。万一閉じていたら開き直す。
+ */
+function reopenTitleScreen(): void {
+  titleScreenOpen = true;
+  if (titleScreenEl) titleScreenEl.style.display = '';
+  document.body.classList.add('title-screen-active');
+  // 読み込み表示: closeTitleScreen で止めたポーリングを再開し、
+  // 読み込み済みなら「準備ができました！」を出してから消える通常の流れに戻す
+  if (titleLoadStatusEl) {
+    titleLoadStatusEl.classList.remove('title-load-done');
+    updateTitleLoadStatus();
+    if (titleLoadStatusTimer === null) {
+      titleLoadStatusTimer = window.setInterval(updateTitleLoadStatus, 200);
+    }
+  }
+  if (!titleMenuOpen) {
+    openTitleMenu();
+  } else {
+    const hasSave = refreshTitleSaveButtons();
+    document.querySelectorAll<HTMLButtonElement>('#title-menu .title-btn').forEach(b => {
+      b.tabIndex = (!b.hidden && !b.disabled) ? 0 : -1;
+    });
+    (hasSave ? btnTitleContinue : btnTitleNew)?.focus();
+  }
+  refreshTitleTip();
+  if (typeof playBgm === 'function') playBgm(BGM_PATHS.title);
+}
+
+// 2026/12/09 追加: 島メニュー「タイトルに戻る」。誤タップ防止に確認を挟み、
+// セーブに成功したときだけタイトルへ移る(失敗したら島に留まって知らせる)。
+// 島メニューは島でしか開けないため、戦闘中・航行中の遷移はここでは扱わない。
+document.getElementById('btn-return-title')?.addEventListener('click', () => {
+  if (titleScreenOpen) return;
+  if (typeof openConfirmDialog !== 'function') return;
+  openConfirmDialog({
+    message: 'セーブしてタイトルに戻りますか？',
+    yesLabel: 'タイトルに戻る',
+    noLabel: 'やめる',
+    initialFocus: 'no',
+    keyboardFollowsFocus: true,
+    onYes: () => {
+      const saved = typeof saveGame === 'function' ? saveGame(false) : false;
+      if (!saved) {
+        if (typeof showToast === 'function') showToast('セーブできませんでした。タイトルに戻るのをやめました。');
+        return;
+      }
+      // メニューパネルと開いているモーダル・デコモードを残さない
+      document.getElementById('island-menu-dropdown-panel')?.classList.remove('open');
+      document.getElementById('btn-island-menu-toggle')?.classList.remove('open');
+      try { if (typeof (window as any).setDecorationMode === 'function') (window as any).setDecorationMode(false); } catch (err) { /* noop */ }
+      try { if (typeof (window as any).closeAllVisibleOverlays === 'function') (window as any).closeAllVisibleOverlays(); } catch (err) { /* noop */ }
+      reopenTitleScreen();
+    },
+  });
+});
+
 /* ---------------------------------------------------------
    後読みスクリプトの関所 (2026/12/04 追加)
    src/main.ts はタイトルを早く出すため、legacyScripts の後半(戦闘・対戦・
@@ -2006,6 +2194,7 @@ function waitForFullGameScripts(onReady: () => void): boolean {
 function startNewGameConfirmed(): void {
   // 見た目選択(appearance-chooser.ts)は後読み。そろうまで関所で待つ。
   if (!waitForFullGameScripts(startNewGameConfirmed)) return;
+  void withLoadingOverlay('読み込み中…', () => {
   if (typeof deleteSave === 'function') deleteSave();
   if (typeof storyFlags !== 'undefined') storyFlags = {}; // ストーリーの既読フラグもリセット
   window.storyFlags = storyFlags; // 2026/09/01 追加: window側の再同期漏れ対策(save.tsのロード処理と同じ理由)
@@ -2022,6 +2211,7 @@ function startNewGameConfirmed(): void {
       setTimeout(() => showDialogue(STORY.opening), 400);
     }
     }
+  });
   });
 }
 
@@ -2075,7 +2265,7 @@ if (btnTitleNew) {
       try {
         const cs = (window as any).CloudSave;
         return cs && typeof cs.isReady === 'function' && cs.isReady()
-          ? '\nサーバーの記録も、新しい冒険で上書きされます。'
+          ? '\nサーバーの記録も、新しい冒険の記録に変わります。'
           : '';
       } catch (err) { return ''; }
     })();
@@ -2112,11 +2302,18 @@ function startContinueGame(): void {
 
 if (btnTitleContinue) {
   btnTitleContinue.addEventListener('click', () => {
-    if (btnTitleContinue.disabled) return;
+    if (btnTitleContinue.disabled || isLoadingOverlayVisible()) return;
     if (typeof SFX !== 'undefined' && typeof SFX.menu === 'function') SFX.menu();
+    const runContinue = () => {
+      void withLoadingOverlay('読み込み中…', async () => {
+        startContinueGame();
+        // 島が表示された直後の1フレームまで表示を続ける
+        await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+      });
+    };
     // 島の先(ステージ・戦闘)は後読み分に依存する。そろうまで関所で待つ。
-    if (!waitForFullGameScripts(startContinueGame)) return;
-    startContinueGame();
+    if (!waitForFullGameScripts(runContinue)) return;
+    runContinue();
   });
 }
 

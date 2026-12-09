@@ -1664,9 +1664,10 @@ if (partyPanelHeaderEl && partyPanelEl) {
 /* ---------------------------------------------------------
    スタミナ制度 (2026/07/26 追加, 2026/08/01 胃袋システムへ移行)
    戦闘のたびに1消費し、0になると新しい戦闘に挑めなくなる。
-   2026/08/01以降: 壁時計での自動回復・島にもどるだけでの全回復は廃止。
-   回復は食べ物、島のパーティ画面での出発前回復、いやしのいずみ、戦闘中の
-   回復技・回復アイテムで行う(下記 regenStamina は現在は no-op)。
+   2026/08/01以降: 壁時計での自動回復・島にもどるだけでの胃袋の全回復は廃止。
+   胃袋の回復は食べ物で行う(下記 regenStamina は現在は no-op)。
+   なお HP・MP は 2026/12/09 から島に戻ると全回復する(openIslandOverlay)。
+   探索中のHP・MP回復は、いやしのいずみ・戦闘中の回復技・回復アイテムで行う。
 --------------------------------------------------------- */
 let stamina         = MAX_STAMINA;
 let lastStaminaTick = Date.now();
@@ -1835,6 +1836,14 @@ function openIslandOverlay() {
   if (typeof regenStamina === 'function') regenStamina();
   if (typeof tickAllFreshness === 'function') tickAllFreshness();
   if (typeof clearActiveFoodPoison === 'function') clearActiveFoodPoison();
+  // 2026/12/09 追加(ユーザー決定): 島に戻ったらパーティ全員のHP・MPを全回復する
+  // (倒れた仲間も復活する。胃袋は対象外で、ステージ入場の門番はそのまま)。
+  // 探索中の消耗はステージ内だけの駆け引きになり、島は休憩の拠点になる。
+  if (typeof healPartyFully === 'function' && healPartyFully()) {
+    if (typeof SFX !== 'undefined' && typeof SFX.heal === 'function') SFX.heal();
+    showToast('❤ 島にもどって、なかま全員の HP・MP が かんぜんかいふくした！');
+    if (typeof saveGame === 'function') saveGame(false);
+  }
   if (typeof updateCompostHillAppearance === 'function') updateCompostHillAppearance();
   takeoNPC.visible = !(typeof storyFlags !== 'undefined' && storyFlags.seenTakeoCurseAftermath);
   checkStage4AftermathEvent();
@@ -1967,6 +1976,26 @@ function closeIslandOverlay() {
 // battle-ui.ts のボス撃破後タイマーなど、別ファイルから島へ戻す経路で使う。
 // classic scriptでも暗黙にwindowへ載るとは限らないため、明示的に公開する。
 window.openIslandOverlay = openIslandOverlay;
+
+// 2026/12/09 追加: セーブ読み込み直後の再描画だけを行う。
+// openIslandOverlay は全回復・ログインボーナス・ED判定などの副作用があるため呼ばず、
+// ステージ一覧・店の解放見た目・島の境界など、表示だけを復元後のセーブに合わせる。
+function refreshIslandAfterSaveRestore(): void {
+  if (!islandOverlayOpen) return;
+  renderStageSelectGrid();
+  renderExStageSelectGrid();
+  updateStageSelectHud();
+  refreshItemShopLockVisual();
+  refreshDiamondShopLockVisual();
+  refreshFusionShopLockVisual();
+  if (typeof syncIslandBoundaryVisuals === 'function' && typeof getCurrentIslandRadius === 'function') {
+    syncIslandBoundaryVisuals(getCurrentIslandRadius());
+  }
+  updateStaminaUI();
+  refreshEventTabLoginBadge();
+  takeoNPC.visible = !(typeof storyFlags !== 'undefined' && storyFlags.seenTakeoCurseAftermath);
+}
+window.refreshIslandAfterSaveRestore = refreshIslandAfterSaveRestore;
 window.closeIslandOverlay = closeIslandOverlay;
 
 /* ---------------------------------------------------------
@@ -2061,9 +2090,10 @@ function isEventStageUnlocked(stageNo: number): boolean {
     return cleared(12) || !!(garden && (garden.stationClears || 0) >= 1);
   }
   if (stageNo === 105) {
-    // 2026/12/08 追加: タケオに魚を10ぴきあげると解放 (クリア済み保護つき)
-    const need = (window as any).FISH_GRUDGE_UNLOCK_FISH || 10;
-    return !!(garden && ((garden.fishGivenToTakeo || 0) >= need || (garden.fishGrudgeClears || 0) >= 1));
+    // 2026/12/08 追加: タケオに魚を50ぴきあげると解放 (2026/12/09 に10ぴきから変更)。
+    // 解放済みフラグとクリア済み保護で、条件変更後も解放済みのプレイヤーを締め出さない。
+    const need = (window as any).FISH_GRUDGE_UNLOCK_FISH || 50;
+    return !!(garden && (garden.fishGrudgeUnlocked || (garden.fishGivenToTakeo || 0) >= need || (garden.fishGrudgeClears || 0) >= 1));
   }
   return true;
 }
@@ -2076,7 +2106,7 @@ function getEventStageUnlockHint(stageNo: number): string {
     102: 'ステージ11をクリアすると解放されます',
     103: 'ステージ8をクリアすると解放されます',
     104: 'ステージ12をクリアすると解放されます',
-    105: 'タケオに さかなを 10ぴき あげると解放されます',
+    105: `タケオに さかなを ${(window as any).FISH_GRUDGE_UNLOCK_FISH || 50}ぴき あげると解放されます`,
   };
   return hints[stageNo] ?? '探索を進めると解放されます';
 }
@@ -3238,8 +3268,10 @@ function prepareStageEntryDeparture(): boolean {
   if (typeof regenStamina === 'function') regenStamina();
   if (typeof tickAllFreshness === 'function') tickAllFreshness();
   if (typeof stamina !== 'undefined' && stamina <= 0) {
-    if (typeof tryGrantEmergencyFood === 'function' && tryGrantEmergencyFood()) {
-      return false; // 非常食の会話を表示。もう一度「出発する」を押してもらう
+    // 2026/12/09 変更: 胃袋0のときは確認フロー(冷蔵庫の子を食べる導入/非常食の購入確認)を出す。
+    // 回復したら、もう一度「出発する」を押してもらう。
+    if (typeof startStomachEmptyGuidance === 'function' && startStomachEmptyGuidance()) {
+      return false;
     }
     const helpMsg = (typeof getStomachDepletedHelpMessage === 'function')
       ? getStomachDepletedHelpMessage()
@@ -3417,6 +3449,9 @@ function openStageSelectScreen() {
   if (io) io.style.display = 'none';
   if (stageSelectScreenEl) stageSelectScreenEl.style.display = 'block';
   stageSelectOpen = true;
+  // 2026/12/09 追加: 初回出航の案内(指差し)は画面表示後でないと対象を測れないため、
+  // 表示直後にもう一度だけ案内判定を走らせる (sailing.ts)。
+  if (typeof (window as any).sailUpdateFirstDepartGuide === 'function') (window as any).sailUpdateFirstDepartGuide();
   (btnStageSelectExit as HTMLButtonElement | null)?.focus();
 
   // タブのメインをアクティブにする
@@ -3454,6 +3489,8 @@ function refreshEventTabLoginBadge(): void {
 }
 
 function closeStageSelectScreen() {
+  // 2026/12/09 追加: 初回出航の案内(指差し)が残らないよう閉じる側でも消す
+  if (typeof (window as any).sailHideFirstDepartGuide === 'function') (window as any).sailHideFirstDepartGuide();
   // 2026/12/05 追加(状態の組み合わせ対策): 島へ戻る/ステージへ出発する前に、
   // ステージ選択の上に開いたままのオーバーレイがあれば閉じる (開く側と対)。
   if (typeof closeAllVisibleOverlays === 'function') closeAllVisibleOverlays();

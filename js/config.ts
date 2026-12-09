@@ -256,9 +256,18 @@ const STAGE_MAZE_SIZES: Record<number, StageMazeSize> = {
   // 主役になったため、迷路は 9x11 → 9x9 に短縮した(セーブには地形を残さないので互換に影響なし)。
   104: { cols: 9, rows: 9 }, // 星くず宇宙ステーション: 足場3つ＋橋(4列×3行の足場×3)
 };
+// 2026/12/09 追加(迷宮再設計 Phase 1): 階ごとに迷路サイズを変えるステージの上書き表。
+// 階を指定して applyStageMazeSize を呼んだときだけ効く(指定なしの既存呼び出しは不変)。
+const STAGE_MAZE_FLOOR_SIZES: Record<number, Record<number, StageMazeSize>> = {
+  1: { 1: { cols: 11, rows: 7 } }, // ケーキのしま1階「スポンジの回廊」: 横型11x7(2階は同心円9x9のまま)
+};
+
 /** 指定ステージの迷路サイズをwindow.MAZE_COLS/MAZE_ROWSへ反映し、設定値を返す */
-function applyStageMazeSize(stageNo: number): StageMazeSize {
-  const size = STAGE_MAZE_SIZES[stageNo] || { cols: MAZE_COLS, rows: MAZE_ROWS };
+function applyStageMazeSize(stageNo: number, floor?: number): StageMazeSize {
+  const floorOverride = (typeof floor === 'number' && STAGE_MAZE_FLOOR_SIZES[stageNo])
+    ? STAGE_MAZE_FLOOR_SIZES[stageNo]![floor]
+    : undefined;
+  const size = floorOverride || STAGE_MAZE_SIZES[stageNo] || { cols: MAZE_COLS, rows: MAZE_ROWS };
   window.MAZE_COLS = size.cols;
   window.MAZE_ROWS = size.rows;
   return size;
@@ -336,11 +345,12 @@ if (typeof document !== 'undefined' && typeof document.addEventListener === 'fun
 }
 
 // ダッシュゲージを3Dプレイヤーの頭上へ投影する。カメラが無い画面では現在位置を維持する。
-window.updateDashGaugeAnchor = (target: any, camera: any) => {
+// yOffset は対象の基準点からどれだけ上を指すか (船は帆柱がある分だけ高くする)。
+window.updateDashGaugeAnchor = (target: any, camera: any, yOffset: number = 1.25) => {
   const badge = document.getElementById('dash-stamina-badge');
   if (!badge || !target || !camera || typeof target.getWorldPosition !== 'function') return;
   const point = target.getWorldPosition(new THREE.Vector3());
-  point.y += 1.25;
+  point.y += yOffset;
   point.project(camera);
   const visible = point.z > -1 && point.z < 1 && Math.abs(point.x) < 1.15 && Math.abs(point.y) < 1.15;
   if (badge.dataset.dashing !== 'true' || !visible) {
@@ -996,12 +1006,26 @@ function rollRarityCapped(maxRarity: Rarity): Rarity {
    ふつうの宝箱(☆2まで)はそのまま。
    イベントステージ(101・102・104)は13〜16段と同じ扱いにする。
 ========================================================= */
+// 2026/12/09 変更(星5を本当にレアに): ☆5の重みを S5-8:2→1 / S9-12:5→2 /
+// S13-16:10→4 に絞った。金の宝箱で装備が出る確率は25%なので、宝箱1個あたりの
+// ☆5率は S5-8:0.25% / S9-12:0.5% / S13-16:1.0% になる。
 const GOLDEN_CHEST_RARITY_TIERS: Array<{ minStage: number; weights: number[] }> = [
   { minStage: 1, weights: [55, 30, 12, 3, 0] },    // ステージ1〜4: ☆1がメイン
-  { minStage: 5, weights: [40, 32, 18, 8, 2] },    // ステージ5〜8: ☆2が増える
-  { minStage: 9, weights: [28, 30, 24, 13, 5] },   // ステージ9〜12: ☆3が増える
-  { minStage: 13, weights: [18, 26, 26, 20, 10] }, // ステージ13〜16: ☆4・☆5が出る
+  { minStage: 5, weights: [40, 32, 18, 9, 1] },    // ステージ5〜8: ☆2が増える
+  { minStage: 9, weights: [28, 30, 24, 16, 2] },   // ステージ9〜12: ☆3が増える
+  { minStage: 13, weights: [18, 26, 26, 26, 4] },  // ステージ13〜16: ☆4が増え、☆5はまれ
 ];
+// 2026/12/09 追加(星5を本当にレアに): ボス再戦宝箱の装備1品が星5へ格上げされる確率。
+// 従来は2回目の再戦で星5が確定していたため、21ボス×2回で星5が集まってしまっていた。
+// 2026/12/09 調整(監査で確定): 15%では再戦7回に1回星5が出て、丁寧な通しプレイで
+// 星5が15個以上集まり「ごくまれ」とは言えなかった。また特技変更の星5 3品は金の宝箱
+// の目玉だけが経路で、目玉抽選の期待値が約4〜5回のため実質集め切れなかった。
+// そこで再戦の抽選プールに特技変更の星5も入れ (maze-generate.ts の
+// getBossRematchStar5Pool)、確率は5%にした。名前つき星5は全31品、抽選対象は
+// 固定星5の4品を除く27品。プールは所持済みを除くため当たりは常に新規で、
+// 全種収集の期待再戦は 27/0.05=540回 (90%点約670回)。天井保証は付けない。
+// 調整はこの定数1か所で完結する。
+const BOSS_REMATCH_STAR5_CHANCE = 0.05;
 function rollGoldenChestRarity(stageNo: number | null | undefined): Rarity {
   const stage = (typeof stageNo === 'number' && Number.isFinite(stageNo)) ? stageNo : 1;
   const effective = stage >= 100 ? 13 : Math.max(1, Math.min(16, stage));
@@ -1184,6 +1208,8 @@ function calcMaxMp(level: number): number {
 }
 // 2026/07/28 変更: こうげき/ぼうぎょでのMP自動回復は廃止。MPは使うたびに減る一方で、
 // 回復地点(ボス直前に1箇所だけ)で全回復する以外は戻らない、消費リソースとしての性格を強めた。
+// 2026/12/09 変更: 島に戻るとHP・MPが全回復するようになった(openIslandOverlay)。
+// MPの消費リソースとしての性格は「1回の探索の中」での駆け引きとして残る。
 
 /**
  * 属性ごとの「とくぎ」定義。
@@ -1497,9 +1523,11 @@ const FRIDGE_DECAY_MULT = 0.1;
 // OFFLINE_DECAY_CAP_MS: アプリを閉じていた間の劣化の上限。30分にしてあるのは、ほとんどの仲間の
 //   消費期限(useByMs)が35分以上なので、「閉じていただけで消費期限切れ(傷んだ状態)になる」事故を防げる長さだから。
 //   (賞味期限切れまでは進むことがある。こちらは食べても安全)。長くしたいときはここだけ変える。
-// EMERGENCY_FOOD_COOLDOWN_MS: 非常食のクールダウン。従来のフォールバック値(HOUR_MS=ゲーム内1日)と同じ。
+// EMERGENCY_FOOD_PRICE: 非常食の値段(コイン)。2026/12/09 変更: クールダウン制を廃止し、
+// 300コイン払えばいつでももらえる形にした。コインが足りないときは払える分だけ払い、
+// 0コインでも救済自体は必ず行う(詰み防止を最優先する)。
 const OFFLINE_DECAY_CAP_MS = 30 * MINUTE_MS;
-const EMERGENCY_FOOD_COOLDOWN_MS = HOUR_MS;
+const EMERGENCY_FOOD_PRICE = 300;
 // ※ この倍率は「10分の1」という文言でも書いてある場所がある(index.htmlのあそびかたヘルプ、js/island-dex.tsの
 //   ボックスのガイドの一言)。倍率を変えるときは、それらの文言も一緒に直すこと。
 const DAY_MS  = 24 * HOUR_MS;
@@ -1545,6 +1573,7 @@ const FRESHNESS_TABLE: Record<string, FreshnessEntry> = {
   'えびフライ兵士':         { deadlineType: 'use', bestBeforeMs: 40 * MINUTE_MS, useByMs: 90 * MINUTE_MS }, // 元: 16時間/36時間
   'いくらの大群':           { deadlineType: 'use', bestBeforeMs: 30 * MINUTE_MS, useByMs: 70 * MINUTE_MS }, // 元: 12時間/28時間
   'うに大王':               { deadlineType: 'best', bestBeforeMs: 4 * HOUR_MS,  useByMs: 10 * HOUR_MS },     // 元: 4日/10日(ボス格)
+  'ギョロリ大王':           { deadlineType: 'best', bestBeforeMs: 4 * HOUR_MS,  useByMs: 10 * HOUR_MS },     // 2026/12/09 追加(ボス格)
 
   // ステージ7(焼肉のしま) — 2026/08/05 追加。溶岩グリルの熱で劣化がSTAGE7_HEAT_DECAY_MULT倍
   // 加速する環境なので、表の数値自体は他ステージと足並みを揃えている(体感の速さは環境倍率で出す)
@@ -1664,7 +1693,7 @@ const STOMACH_EAT_RESTORE      = 1; // ボックスの子を1体食べるごと�
  */
 // タケオの正式加入はステージ12クリア時に一本化。魚渡しは好感度・会話イベント専用。
 const TAKEO_RECRUIT_FISH_THRESHOLD = 5; // 旧セーブ/既存参照との互換用(加入判定には使用しない)
-const EMERGENCY_FOOD_RESTORE   = 1; // スイートポテトの非常食1個で胃袋+1 (最低限だけ回復、という仕様書の方針に合わせる)
+const EMERGENCY_FOOD_RESTORE   = 1; // スイートポテトの非常食1個で胃袋+1 (最低限だけ回復、という仕様書の方針に合わせる)。値段は EMERGENCY_FOOD_PRICE(300コイン)
 
 /**
  * 食中毒システム (2026/08/01 追加, 仕様書「12_食中毒システム(理不尽版)」より)
@@ -1743,8 +1772,8 @@ const BGM_PATHS: Record<string, string> = {
   stage4:     'audio/sea.bin',           // ステージ4 (カニ軍団のしま) イカダ探索中
   stage5:     'audio/peaceful_stage.bin',// ステージ5 (海の精霊の修行の場) 探索中
   stage6:     'audio/upbeat_area.bin',   // ステージ6 (魚介のしま) 探索中 (2026/08/04 追加)
-  boss6:      'audio/battle.bin',  // ステージ6ボス(うに大王) (2026/08/04 追加)
-  stage7:     'audio/desert.bin',        // ステージ7 (焼肉のしま) 探索中 (2026/08/05 追加。灼熱感のある曲を流用)
+  boss6:      'audio/boss6.bin',  // ステージ6ボス(うに大王) (2026/12/09 PeriTune「Raid_FolkMetal2」へ差し替え。通常戦闘曲の流用を解消)
+  stage7:     'audio/stage7.bin',        // ステージ7 (焼肉のしま) 探索中 (2026/12/09 PeriTune「Prairie3」へ差し替え。砂漠曲の流用を解消)
   boss7:      'audio/dragon_stage.bin',  // ステージ7ボス(溶岩ステーキ王) (2026/08/05 追加)
   // 2026/09/03 追加: stage8/boss8/stage9/boss9が未登録で、getStageBgm()/getBossBgm()の
   // フォールバックによりステージ1(ケーキのしま)の曲が流用されてしまっていたバグを修正。
@@ -1753,10 +1782,10 @@ const BGM_PATHS: Record<string, string> = {
   stage9:     'audio/battle.bin',  // ステージ9(カニロードの城)の衛兵隊長3連戦+タケオ戦。玉座の間の緊張感に合わせて流用
   boss9:      'audio/boss_alt3.bin',     // ステージ9 本当のボス(カニロード)。同じ蟹系ボスのケガ二マン(boss4)と共通の曲にすることで、蟹一族つながりを意図的に持たせている
   stageClear: 'audio/stage_clear.bin',   // ステージクリア時(1回だけ再生)
-  shrine:     'audio/boss_alt3.bin', // 学びの回廊: 神社用BGM
+  shrine:     'audio/stage10.bin', // 学びの回廊: 神社用BGM (2026/12/09 stage10と合わせてPeriTune「Strategy4」へ)
   // 2026/10/21 追加: stage10が未登録で、戦闘後やパーティ画面を閉じた時にステージ1(ケーキのしま)の曲へフォールバックしていた。
   // 入口(maze-stage10.ts)で流しているshrineと同じ曲にそろえる。
-  stage10:    'audio/boss_alt3.bin', // ステージ10 (証の祭壇) 探索中
+  stage10:    'audio/stage10.bin', // ステージ10 (証の祭壇) 探索中 (2026/12/09 PeriTune「Strategy4」へ差し替え。ボス曲の探索流用を解消)
   boss10:     'audio/battle.bin',  // EXステージ(証の祭壇)の色違い強敵戦用 (2026/08/10 追加。今まで未使用だった曲を活用)
   stage11:    'audio/haunted_house.bin', // ステージ11(？？？)探索中 (2026/08/12 追加。消えゆく灯りの不穏さに合わせ、今まで未使用だった曲を活用)
   boss11:     'audio/dragon_stage.bin',   // ステージ11ボス戦 (2026/12/02 差し替え: 仮のstage_generic2から、深淵の最終ボスらしい重厚なdragon_stageへ。新しいmp3は無いので既存曲で対応)
@@ -1766,9 +1795,9 @@ const BGM_PATHS: Record<string, string> = {
   boss13:     'audio/boss_alt2.bin',    // ステージ13ボス戦
   // 2026/11/20 追加: ステージ14〜16。今まで予備だった曲(雪・砂漠の別バージョン・不思議な森)を活用。
   stage14:    'audio/snow_stage.bin',        // ステージ14(ひえひえの雪国)探索中
-  boss14:     'audio/boss_alt2.bin',          // ステージ14ボス(キーンとひめ)
+  boss14:     'audio/boss14.bin',          // ステージ14ボス(キーンとひめ) (2026/12/09 PeriTune「Gothic_Dark」へ差し替え。使い回し解消)
   stage15:    'audio/desert.bin',       // ステージ15(ほしがきの砂漠)探索中。2026/12/08 出どころ不明のdesert_lineから差し替え
-  boss15:     'audio/desert.bin',           // ステージ15ボス(高野豆腐将軍)。2026/12/02 差し替え: 仮のstrong_enemyから、砂漠に合うdesertへ(新しいmp3は無いので既存曲で対応)
+  boss15:     'audio/boss15.bin',           // ステージ15ボス(高野豆腐将軍) (2026/12/09 PeriTune「Raid2」へ差し替え。探索曲と同一だった問題を解消)
   stage16:    'audio/mysterious_forest.bin', // ステージ16(龍のひげ飴の谷)探索中
   boss16:     'audio/dragon_stage.bin',      // ステージ16ボス(龍のひげ飴の精)
   // 2026/12/04 追加(eb): ステージ17(最終決戦の間)。既存曲の使い回し(新しいmp3は無い)。
@@ -1790,9 +1819,9 @@ const BGM_PATHS: Record<string, string> = {
   // タイトル曲(title.mp3)から、どうぐやのテーマ(shop.mp3)へ差し替えた。
   // 「市場で買い物をする場所」らしさを音でも出すため。新規MP3は作らない。
   stage103:   'audio/shop.bin',              // おかし工房の市場の探索中(市場のテーマ)
-  boss103:    'audio/boss_alt2.bin',          // ねむたげフランスパン元帥
+  boss103:    'audio/boss103.bin',          // ねむたげフランスパン元帥 (2026/12/09 PeriTune「Flap2」へ差し替え。使い回し解消)
   stage104:   'audio/upbeat_area.bin',       // 星くず宇宙ステーション
-  boss104:    'audio/battle.bin',      // 冷凍庫の番人
+  boss104:    'audio/boss104.bin',      // 冷凍庫の番人 (2026/12/09 PeriTune「Crisis」へ差し替え。通常戦闘曲の流用を解消)
   // 2026/12/08 追加(夜間監査): イベント105「魚のうらみ」が未登録でステージ1/ボス1曲へ
   // フォールバックしていたため、魚介・海の雰囲気に合う既存曲を割り当てる
   stage105:   'audio/stage105.bin',      // 魚のうらみ 探索中 (2026/12/09 PeriTune「Splash」へ差し替え)
@@ -2394,7 +2423,7 @@ const BOSS_ATK_MULT_STAGE1 = 1.0;
  * ステージ番号→ボスのENEMY_TYPESインデックス対応表 (2026/07/28 追加)
  * ステージが増えるたびに三項演算子を継ぎ足すのをやめて、一箇所にまとめた。
  */
-const STAGE_BOSS_TYPE_IDX: Record<number, number> = { 1: 1, 2: 9, 3: 13, 4: 15, 5: 17, 6: 23, 7: 29, 8: 35, 9: 39, 12: 41, 13: 42, 14: 45, 15: 48, 16: 51, 17: 54, 101: 59, 102: 64, 103: 73, 104: 75, 105: 23 };
+const STAGE_BOSS_TYPE_IDX: Record<number, number> = { 1: 1, 2: 9, 3: 13, 4: 15, 5: 17, 6: 23, 7: 29, 8: 35, 9: 39, 12: 41, 13: 42, 14: 45, 15: 48, 16: 51, 17: 54, 101: 59, 102: 64, 103: 73, 104: 75, 105: 80 }; // 105は2026/12/09に専用ボス「ギョロリ大王」(idx80)へ差し替え
 
 /**
  * EXステージ (2026/08/10 追加、2026/08/11 ステージ1・9ぶんを追加して全9つに)
@@ -2792,7 +2821,7 @@ const STORY_ITEMS: Record<number, { id: string; name: string; desc: string }> = 
   101: { id: 'moldy-captain-hat', name: 'カビカビ船長の三角帽', desc: '「ワシらも、食べてほしかっただけなのに……」。食べ残されて忘れられた食べ物たちの船長が、最後に残していった帽子。' },
   103: { id: 'baguette-marshal-star', name: 'ねむたげフランスパン元帥の星', desc: '眠たい元帥の帽子についていた、焼き色の星。' },
   104: { id: 'freezer-keeper-key', name: '冷凍庫の番人の鍵', desc: '冷凍庫の扉を守っていた番人の、霜のついた鍵。' },
-  105: { id: 'uni-king-spike-grudge', name: 'うに大王の王冠のとげ（魚のうらみ）', desc: '魚たちのうらみを背負ったうに大王の、もう一本の金色のとげ。' },
+  105: { id: 'uni-king-spike-grudge', name: 'ギョロリ大王の王冠ヒレ（魚のうらみ）', desc: '魚たちのうらみを背負ったギョロリ大王の、金色に光る王冠ヒレ。' }, // idは旧セーブ互換のため据え置き
 };
 
 /* ---------------------------------------------------------

@@ -279,8 +279,13 @@ console.log('--- S10: 緊急食のクールダウン ---');
     check('移行したら旧キーが消える', removed.includes('emergencyFoodLastAt'));
     check('2回目は移行し直さない(セーブの値のまま)', fn() === 12345);
   }
-  check('緊急食の可否・文言・付与が getEmergencyFoodLastAt を使う',
-    (stomachSrc.match(/getEmergencyFoodLastAt\(\)/g) || []).length >= 3);
+  // 2026/12/09 変更: 非常食はクールダウン制から300コイン制になった。
+  // getEmergencyFoodLastAt は旧セーブ互換の移行用に残るだけなので、付与・案内は
+  // getEmergencyFoodPrice を使うことと、クールダウン判定が無いことを確認する。
+  check('緊急食の付与・文言が getEmergencyFoodPrice を使う',
+    (stomachSrc.match(/getEmergencyFoodPrice\(\)/g) || []).length >= 2);
+  check('緊急食のクールダウン判定が残っていない',
+    !stomachSrc.includes('isEmergencyFoodAvailableToday'));
 }
 
 // ---------- S11: deleteSave() が _backup / _savedAt も消す ----------
@@ -447,17 +452,17 @@ console.log('--- 旅人の守りの1回きり ---');
     check('持っていないときは持っていないと判定する',
       run([{ name: 'ふつうの服' }], [{ equips: { 服: { name: 'ふつうの服' } } }]) === false);
   }
-  check('実り交換で「旅人の守り」を持っているときは断る',
-    eventSrc.includes("id === 'charm'") && eventSrc.includes('もう持っているよ'));
-  check('実り交換の断りでは実りを消費しない(false を返す)',
-    eventSrc.includes("if (id === 'charm'") && eventSrc.includes('return false;'));
+  check('「旅人の守り」は難破船3回クリア報酬で渡る (2026/12/09 実り交換の削除で移設)',
+    eventSrc.includes("kind === 'wreck' && m.count === 3") && eventSrc.includes('限定装備「旅人の守り」を手に入れた'));
+  check('持っているときは重複して渡らない',
+    /kind === 'wreck' && m\.count === 3 && !ownsTravelerCharm\(\)/.test(eventSrc));
 }
 
 // ---------- 実り交換のゴールド袋・日替わり目標の表示 ----------
 console.log('--- ゴールド袋・日替わり目標 ---');
 {
-  check('ゴールド袋150G が scaleCoinForEvent を通る',
-    eventSrc.includes('scaleCoinForEvent(150)'));
+  check('実り交換のゴールド袋は削除されている (2026/12/09)',
+    !eventSrc.includes('scaleCoinForEvent(150)') && !eventSrc.includes('ゴールド袋'));
   // 2026/12/07 オアシス削除: 日替わり目標そのものが廃止された
   check('日替わり目標の表示コードが残っていない',
     !eventSrc.includes('dailyTarget') && !eventSrc.includes('dailyDone'));

@@ -1660,7 +1660,11 @@ function getSpeed(entity: any): number {
   const atk = typeof entity.atk === 'number'
     ? entity.atk
     : ((entity.type && entity.type.atk) || (entity.typeRef && entity.typeRef.atk) || 5);
-  return (6 + atk * 0.9 + Math.random() * 2) * spdMult * freshnessSpdMult;
+  // 2026/12/09 追加: お絵かき味方のAI評価「すばやさ寄せ」(spd=14)を、標準10への
+  // 上乗せとして効かせる。通常の味方は spd を持たないため従来どおり攻撃力から算出する。
+  const drawnSpdBonus = (entity.isDrawnAlly && typeof entity.spd === 'number')
+    ? Math.max(0, entity.spd - 10) : 0;
+  return (6 + atk * 0.9 + drawnSpdBonus + Math.random() * 2) * spdMult * freshnessSpdMult;
 }
 
 /** 敵の人数に応じた配置 */
@@ -2323,6 +2327,9 @@ function tagCharacterMotionIdentity(mesh: any, identityInput: any): void {
     if (typeof (window as any).getCharacterMotionProfile === 'function') {
       mesh.userData.characterMotionProfile = (window as any).getCharacterMotionProfile(identityInput);
     }
+    if (typeof (window as any).registerMotionParts === 'function') {
+      (window as any).registerMotionParts(mesh);
+    }
   } catch (e) { /* 印付けに失敗しても戦闘は続ける(演出側が名前から解決する) */ }
 }
 
@@ -2846,26 +2853,10 @@ function triggerSkillCutIn(fighter: any, name: string, element: string, big: boo
   if (isBoss) skillCutinEl.classList.add('boss');
   if (isPhase2) skillCutinEl.classList.add('phase2');
   skillCutinEl.classList.add('show');
-  // 2026/12/09 追加(迫力): 必殺技・ボス大技(big)のときだけ上下の黒帯を出す
-  try {
-    const letterboxEl = document.getElementById('battle-letterbox');
-    if (letterboxEl) {
-      if (big) {
-        letterboxEl.classList.add('show');
-        setTimeout(() => { try { letterboxEl.classList.remove('show'); } catch (e) { /* 片付け失敗は無視 */ } }, 1750);
-      } else {
-        letterboxEl.classList.remove('show');
-      }
-    }
-  } catch (e) { /* 演出失敗時も処理は継続 */ }
   // 2026/12/03 追加(dw): 画面フラッシュ＋軽い振動＋専用SE(既存の SFX.hitBig() を流用)。
   // 第2形態は少し強くする。どれも typeof ガード付き。
   if (typeof window.triggerBattleFlash === 'function') window.triggerBattleFlash(color, isPhase2 ? 0.6 : 0.45);
   if (typeof window.triggerCameraShake === 'function') window.triggerCameraShake(isPhase2 ? 0.2 : 0.12);
-  // 2026/12/09 追加(迫力): カットインの瞬間にカメラを一押し寄せて、必殺技の入りを強くする
-  if (typeof (window as any).triggerCameraFovPunch === 'function') {
-    try { (window as any).triggerCameraFovPunch(isPhase2 ? 1.0 : big ? 0.8 : 0.45); } catch (e) { /* カメラ演出失敗時も処理は継続 */ }
-  }
   if (typeof window.SFX !== 'undefined' && typeof window.SFX.hitBig === 'function') window.SFX.hitBig();
 }
 

@@ -1023,7 +1023,7 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient, balanc
       target.hp -= row.dmg;
       // 2026/12/02 追加(技ログ): 連携攻撃は logDamage を通らないので、ここで技ごとに数える。OFFなら何もしない。
       if (typeof window !== 'undefined' && typeof window.skillLogRecordHit === 'function') window.skillLogRecordHit(row.fighter.name, target.type.name, row.dmg, { crit: row.crit, skill: (comboPlan && comboPlan.name) || '連携攻撃' });
-      if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(tMesh, { big: false, damage: row.dmg, critical: row.crit, weakness: plan.affinity > 1.0 });
+      if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(tMesh, { big: false, damage: row.dmg, critical: row.crit, weakness: plan.affinity > 1.0, sourceMesh: meshes[i] || null });
       if (typeof window.spawnElementEffect === 'function') window.spawnElementEffect(tMesh, element, { skill: true, sourceMesh: meshes[i] || null });
       if (typeof window.showDamagePopup === 'function') window.showDamagePopup(row.dmg, plan.affinity > 1.0, false, 'enemy', row.crit, tMesh, false, plan.affinity > 1.0 ? 'weak' : '');
       shake(0.14);
@@ -1054,7 +1054,7 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient, balanc
       if (typeof window.showDamagePopup === 'function') window.showDamagePopup(plan.finisher, true, false, 'enemy', false);
       updateHpBar();
     }
-    if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(tMesh, { big: true });
+    if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(tMesh, { big: true, sourceMesh: meshes[0] || null });
     for (let k = 0; k < 3; k++) {
       if (typeof window.spawnElementEffect === 'function') window.spawnElementEffect(tMesh, element, { skill: true, offsetY: 0.15 + k * 0.25, sourceMesh: meshes[0] || null });
     }
@@ -1098,7 +1098,6 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient, balanc
           if (typeof (window as any).spawnSupportSkillEffect === 'function') (window as any).spawnSupportSkillEffect(m, 'light', 'buff');
         });
         if (typeof window.triggerBattleFlash === 'function') window.triggerBattleFlash('#ffd36b', 0.35);
-        if (typeof (window as any).triggerCameraFovPunch === 'function') (window as any).triggerCameraFovPunch(0.35);
       } catch (e) { /* 演出失敗時も処理は継続 */ }
     }
     if (bonusDmg > 0) {

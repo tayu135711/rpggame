@@ -278,10 +278,11 @@ ev(`
 // 食中毒の抽選を確定させて検証する(Math.randomを0に固定 = 抽選があれば必ず「当たり」)
 ev('window.__r = Math.random; Math.random = () => 0;');
 ev('requestEatFish("FRESH")');
-check('新鮮な魚: 確認なしで食べる→胃袋回復・食中毒なし', ev('stamina') >= 1 && ev('pendingFoodPoisons.length') === 0 && ev('fishFoodCount') === 2 && ev('confirmDialogOpen') === false);
+// 2026/12/09 変更: 魚は胃袋(出発回数)を回復しない。栄養(タンパク質)とHP回復だけが入る
+check('新鮮な魚: 確認なしで食べる→胃袋は回復せず栄養が入る・食中毒なし', ev('stamina') === 0 && ev('nutrientBuffer.includes("protein")') && ev('pendingFoodPoisons.length') === 0 && ev('fishFoodCount') === 2 && ev('confirmDialogOpen') === false);
 ev('stamina = 0; requestEatFish("EXPIRED")');
 check('もうすぐ期限の魚: 確認なしで食べられ、必ず当たる設定でも食中毒にならない(まだ安全)',
-  ev('confirmDialogOpen') === false && ev('fishFoodCount') === 1 && ev('stamina') >= 1 && ev('pendingFoodPoisons.length') === 0,
+  ev('confirmDialogOpen') === false && ev('fishFoodCount') === 1 && ev('stamina') === 0 && ev('pendingFoodPoisons.length') === 0,
   'stamina=' + ev('stamina') + ' poisons=' + ev('pendingFoodPoisons.length'));
 check('もうすぐ期限の魚を食べた時の表示は「早めに食べて正解」で、においの不穏な前兆は出さない',
   /早めに食べて/.test(ev('document.getElementById("toast").innerHTML')) && !/へんな においが/.test(ev('document.getElementById("toast").innerHTML')));
@@ -361,8 +362,8 @@ check('期限の種類: さけにぎり坊や=消費期限型 / 羊羹将軍=賞
 // HEAD時点は 64(33+31)。チョコおばけ→チョコドロップ等の改名は増減なし。
 // 2026/12/04 修正(eb): 65→68。寄生虫ビブリオ(賞味期限型)と腐った食べ物2種(消費期限型)が追加されたため。
 // 2026/12/04 修正(103・104専用化): 68→74。専用敵6種(消費期限型1+賞味期限型5)が追加されたため。
-check('全77種に期限の種類が付いている(消費期限型39+賞味期限型38)',
-  ev('Object.values(FRESHNESS_TABLE).length') === 77 && ev('Object.values(FRESHNESS_TABLE).filter(t => t.deadlineType === "use").length') === 39 && ev('Object.values(FRESHNESS_TABLE).filter(t => t.deadlineType === "best").length') === 38);
+check('全78種に期限の種類が付いている(消費期限型39+賞味期限型39)',
+  ev('Object.values(FRESHNESS_TABLE).length') === 78 && ev('Object.values(FRESHNESS_TABLE).filter(t => t.deadlineType === "use").length') === 39 && ev('Object.values(FRESHNESS_TABLE).filter(t => t.deadlineType === "best").length') === 39);
 
 // -- 消費期限型 --
 check('消費期限型(25分): 状態はEXPIRED、呼び名は「もうすぐ期限」', ev('getFreshnessStatus(__sake)') === 'EXPIRED' && ev('getFreshnessLabel(__sake)') === 'もうすぐ期限');

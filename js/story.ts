@@ -548,6 +548,10 @@ function openDialogueChoice(line: any): void {
     promptEl.textContent = prompt || (title ? '' : 'へんじを えらんでね');
     promptEl.style.display = promptEl.textContent ? 'block' : 'none';
   }
+  // 2026/12/09 追加: 選択肢行に台本ID(voice)があれば、問いかけの表示と同時に再生する。
+  // 音声ファイルがまだ無い行は無音のまま文字だけ出る(通常行と同じ扱い)。
+  dialogueCurrentVoiceId = (typeof line.voice === 'string') ? line.voice : '';
+  if (dialogueCurrentVoiceId && typeof window.playTakeoVoice === 'function') window.playTakeoVoice(dialogueCurrentVoiceId);
   // 選ぶまでは「タップで次へ」の▼を消す(送れないのに送れる表示にしない)
   const indicatorEl = document.getElementById('dialogue-next-indicator');
   if (indicatorEl) indicatorEl.style.display = 'none';
@@ -817,8 +821,9 @@ const STORY: Record<string, any> = {
     { name: 'タケオ', voice: 'takeo_010', text: 'ほら、この黄色い道しるべについてこい。迷子になっても知らんぞ……なんてな、ちゃんと最後まで連れてってやるから安心しな。' },
   ],
   takeoWaypointFishing: [
-    { name: 'タケオ', voice: 'takeo_011', text: 'ここが つり場だ。つりざお・えさが揃えば、お前でも魚くらい釣れるようになる。釣った魚は食って腹の足しにしろ。' },
-    { name: 'タケオ', voice: 'takeo_012', text: 'ステージへ出るたびに 胃袋を1つ使う。腹ペコで倒れる前に、魚を食うか、島のパーティ画面で出発前に回復しとけよ。', tutorialTarget: '#island-currency', tutorialCursorLabel: '胃袋の残り' },
+    // 2026/12/09 変更: 魚は胃袋を回復しなくなったため文言を変えた(配線は残し、voice.ts の無音集合で再録音まで無音。撮り直し台本へ追加済み)
+    { name: 'タケオ', voice: 'takeo_011', text: 'ここが つり場だ。つりざお・えさが揃えば、お前でも魚くらい釣れるようになる。釣った魚は、みんなの体力回復と栄養の補給になるぞ。' },
+    { name: 'タケオ', voice: 'takeo_012', text: 'ステージへ出るたびに 胃袋を1つ使う。腹ペコで倒れる前に、冷蔵庫の仲間を食うか、スイートポテトの非常食で満たしとけよ。', tutorialTarget: '#island-currency', tutorialCursorLabel: '胃袋の残り' },
   ],
   takeoTutorialPortReached: [
     { name: 'タケオ', voice: 'takeo_013', text: 'おう、ちゃんとついてこられたな。見どころあるじゃねぇか。ここがステージへ出発する船だ。' },
@@ -907,7 +912,10 @@ const STORY: Record<string, any> = {
   weaknessExplainerQuiz: [
     {
       choiceTitle: 'タケオの かくにんクイズ',
-      choicePrompt: 'お菓子（甘いもの）の化け物の弱点になる栄養は、どっちだと思う？',
+      // 2026/12/09 追加: 問いかけ自体もタケオの声で聞けるよう台本IDを付けた
+      // (takeo_151 は追加録音待ち。届くまでは無音で、文字表示は今まで通り)。
+      voice: 'takeo_151',
+      choicePrompt: '甘いお菓子に不足しがちな栄養は、どっちだと思う？',
       choice: [
         {
           label: 'タンパク質', correct: true,
@@ -932,6 +940,61 @@ const STORY: Record<string, any> = {
     { name: 'タケオ', voice: 'takeo_095', text: 'お、おお……！ ほんとだ、鼻が曲がりそうなくらい 甘ぇ匂いがするな！' },
     { name: 'あなた', text: 'ケーキかな？ ドーナツかな？ おなか すいてきちゃったな〜！' },
     { name: 'タケオ', voice: 'takeo_096', text: 'おいおい、よだれ垂れてるぞ！ ……よし、匂いのする方に 気をつけながら 進んでみようぜ。どんな甘いやつが 潜んでるか 楽しみだな！' },
+  ],
+
+  // 2026/12/09 追加(迷宮再設計 Phase 1): 1階の最初の宝箱は空っぽで、チョコドロップが
+  // 飛び出して会話→戦闘チュートリアルへつなぐ。返事は真面目/普通/面白の3トーン固定順序。
+  // タケオの新規行は録音が無いため文字のみ(無音配線)。
+  stage1EmptyChest: [
+    '(宝箱を開けた。……中は からっぽだった)',
+    { name: 'あなた', text: 'あれ？ 宝箱なのに、何も入ってない……？' },
+    '(そのとき、宝箱の中から チョコドロップが ぴょん！と飛び出した)',
+    { name: 'チョコドロップ', text: 'びっくりした？ ここは ぼくの かくれがだったんだ！' },
+    {
+      choiceTitle: 'チョコドロップへの へんじ',
+      choicePrompt: 'なんて返事する？',
+      choice: [
+        { label: '勝負だ！ 弁当につめてやる！', tone: 'serious', lines: [
+          { name: 'あなた', text: '勝負だ！ 弁当につめてやる！' },
+          { name: 'チョコドロップ', text: 'いい度胸だね！ じゃあ、本気でいくよ！' },
+        ]},
+        { label: '驚かせて ごめんね', tone: 'normal', lines: [
+          { name: 'あなた', text: '驚かせて ごめんね。宝箱だと思って、つい開けちゃった' },
+          { name: 'チョコドロップ', text: 'ふーん、素直だね。でも、かくれがを暴いたからには 勝負だよ！' },
+        ]},
+        { label: '宝箱の おなかも 空っぽ？', tone: 'funny', lines: [
+          { name: 'あなた', text: '宝箱の おなかも 空っぽ？ おなか空っぽ同士だね！' },
+          { name: 'チョコドロップ', text: 'ぷぷっ！ 面白いこと言うね。でも勝負は勝負だよ！' },
+        ]},
+      ],
+    },
+    { name: 'タケオ', text: '来るぞ！ 戦いの準備だ！ さっき教えた弱点の話、思い出せよ！' },
+  ],
+
+  // 2026/12/09 追加(迷宮再設計 Phase 1): 橋の前で一度だけ出すヒント
+  stage1BridgeHint: [
+    { name: 'あなた', text: 'チョコの川だ……流れが強くて、泳いでわたれそうにない' },
+    { name: 'タケオ', text: '橋をかけられる仕掛けが どこかにあるはずだ。いちごの形の重しを探そうぜ' },
+  ],
+
+  // 2026/12/09 追加(迷宮再設計 Phase 1): ろうそくの近くで一度だけ出すヒント
+  stage1CandleHint: [
+    { name: 'あなた', text: 'ろうそくだ。全部消したら、何か起こるかも……' },
+    { name: 'タケオ', text: '3本全部だな。チョコの壁は熱に弱い、ってのは どこかで聞いた気がするぜ' },
+  ],
+
+  // 2026/12/09 追加(迷宮再設計 Phase 1): 深い隠しの小部屋にある誕生日メモ(読み直せる)
+  stage1BirthdayMemo: [
+    '(チョコの壁の向こうの小部屋に、メモが残されていた)',
+    '「今年の誕生日パーティは、ろうそく3本で控えめに。クリームのソファは客用。座るな。——バースデーケーキ王」',
+    { name: 'あなた', text: '王様、自分の誕生日パーティの準備をしてたんだね……' },
+    { name: 'タケオ', text: 'ソファは もらっていこうぜ。客用らしいからな！' },
+  ],
+
+  // 2026/12/09 追加(迷宮再設計 Phase 1): 2階の内側ドアがずれたあとの最初の入場で出す会話
+  stage1F2DoorShift: [
+    { name: 'あなた', text: 'あれ？ 内側のドアの場所が、前に来たときと 変わってる！' },
+    { name: 'タケオ', text: 'ケーキの層が 少しずれたのかもな。油断するなよ' },
   ],
 
   // 2026/08/13 全面改訂: ボス部屋に着くと自動でケーキに駆け寄り→かぶりつこうとした瞬間に王が起き上がってクリームを飛ばされる、の一幕を挟んでから本編の会話へ
@@ -1710,8 +1773,8 @@ const STORY: Record<string, any> = {
   ],
   // 2026/12/08 追加: イベント「魚のうらみ」(105)。タケオに魚をあげすぎると解放される
   stage105FinalVictory: [
-    'うに大王は、とげを おさめて 静かになった。魚たちの うらみも、波と一緒に 引いていく。',
-    { name: 'うに大王', text: '……魚を 大切に 食べるなら、うらみは しない。むだに しないでくれよ。' },
+    'ギョロリ大王は、大きな目を 細めて 静かになった。魚たちの うらみも、波と一緒に 引いていく。',
+    { name: 'ギョロリ大王', text: '……魚を 大切に 食べるなら、うらみは しない。むだに しないでくれよ。' },
     { name: 'あなた', text: 'うん。いただきます、の気持ちを 忘れないよ。' },
   ],
 

@@ -68,6 +68,13 @@ interface MazeEnemy {
   visionAngle?: number;
   wanderTarget?: any;
   wanderTimer: number;
+  // 2026/12/09 追加(敵の離れすぎ対策): 配置位置(ホーム)。徘徊はこのまわりだけにし、
+  // 追跡などで離れすぎたら経路で戻る。未設定の敵はAI初回に現在位置で初期化される。
+  homeX?: number;
+  homeZ?: number;
+  returningHome?: boolean;
+  homePath?: Array<{ r: number; c: number }>;
+  homePathTimer?: number;
   isDiscountSticker?: boolean;
   discountTier?: '30' | '50'; // 値引きシールの種類(3割引き/半額)。2026/12/03 追加
   fleeWhenSpotted?: boolean;

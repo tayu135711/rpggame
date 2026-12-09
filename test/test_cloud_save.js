@@ -276,7 +276,7 @@ function makeSave(coins) {
   check('設定画面: 表示名がクラウドセーブの最初にある',
     htmlContent.indexOf('id="cloud-display-name"') > 0 &&
     htmlContent.indexOf('id="cloud-display-name"') < htmlContent.indexOf('id="cloud-settings-status"') &&
-    htmlContent.indexOf('id="cloud-settings-section"') < htmlContent.indexOf('ファイルのバックアップ'));
+    htmlContent.indexOf('id="cloud-settings-section"') < htmlContent.indexOf('くわしい人向けのバックアップ'));
   check('設定画面: クラウドセーブについての注記がある',
     htmlContent.includes('セーブの引き継ぎについて') &&
     htmlContent.includes('90日で自動的に消えます') &&
@@ -321,9 +321,11 @@ function makeSave(coins) {
   window.localStorage.setItem('capture_rpg_save_v1', makeSave(300));
   ev(`window.CloudSave.onLocalSave(localStorage.getItem('capture_rpg_save_v1'))`);
   await ev(`window.CloudSave.syncNow()`);
-  await waitFor('競合ダイアログ', confirmOpen);
-  check('競合ダイアログが出る', confirmMessage().includes('別の端末'), confirmMessage());
-  document.getElementById('btn-generic-confirm-yes').click(); // クラウドを読む
+  await waitFor('セーブ選択モーダル', async () => document.body.textContent.includes('どちらの続きから遊びますか？'));
+  check('セーブ選択モーダルが出る', document.body.textContent.includes('この端末とサーバーで、セーブの内容がちがいます'));
+  check('両方の材料(コイン・レベル)が出る', document.body.textContent.includes('999') && document.body.textContent.includes('300') && document.body.textContent.includes('最終セーブ'));
+  check('選ばなかった方の注意書きがある', document.body.textContent.includes('選ばなかった方の続きは遊べなくなります'));
+  [...document.querySelectorAll('button')].find(b => b.textContent === 'サーバーの続きから遊ぶ')?.click(); // サーバーの続きを読む
   await waitFor('クラウドのセーブが取り込まれる', async () => {
     const s = localSave();
     return s && JSON.parse(s).coins === 999;
@@ -349,12 +351,12 @@ function makeSave(coins) {
   await waitFor('コード入力欄', async () => !!document.querySelector('input[placeholder*="XXXX"]'));
   const input = document.querySelector('input[placeholder*="XXXX"]');
   input.value = code;
-  [...document.querySelectorAll('button')].find(b => b.textContent === '復旧する')?.click();
+  [...document.querySelectorAll('button')].find(b => b.textContent === '引き継ぐ')?.click();
   await waitFor('復旧でセーブが戻る', async () => {
     const s = localSave();
     return s && JSON.parse(s).coins === 999;
   });
-  check('引き継ぎコードでセーブ(coins=999)が復旧する', JSON.parse(localSave()).coins === 999);
+  check('引き継ぎコードでセーブ(coins=999)が引き継がれる', JSON.parse(localSave()).coins === 999);
   await dismissCodePromptIfAny();
   await init2.catch(() => {});
 

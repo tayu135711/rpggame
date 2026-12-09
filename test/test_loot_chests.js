@@ -236,8 +236,7 @@ const consumableFn = loadActualFunction('js/maze-generate.ts', 'rollChestConsuma
   check('存在しないキーには付与しない', grantFn('no-such-item') === false && !('no-such-item' in fakeConsumables));
 }
 
-console.log('
-[loot-chests] 家具 (金の宝箱・図鑑台と隠し家具を除く・未所持優先)');
+console.log('\n[loot-chests] 家具 (金の宝箱・図鑑台と隠し家具を除く・未所持優先)');
 check('家具は30種すべて定義されている(うち黄金の図鑑台と隠し家具3種は宝箱対象外)',
   decoDefs.length === 30
   && decoDefs.find(d => d.key === 'dexstand')?.source === 'dex'

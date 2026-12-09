@@ -104,7 +104,9 @@
   --c-red-600: rgb(244,63,94);  /* ×6 */
   --c-red-600b: rgb(172,76,72);  /* ×2 2026/12/07: 白文字で4.5:1を満たすよう暗くした (旧190,91,87 は約4.0:1) */
   --c-red-700: rgb(190,18,60);  /* ×6 */
+  --c-red-200: rgb(255,179,179);  /* ×1 戦闘リタイアの離脱バッジ文字 */
   --c-red-900: rgb(122,0,0);  /* ×5 */
+  --c-red-900b: rgb(122,46,53);  /* ×2 戦闘リタイアの暗い赤 */
   --c-red-950: rgb(58,8,8);  /* ×4 */
   /* rose */
   --c-rose-500: rgb(255,107,129);  /* ×1 */
@@ -1852,6 +1854,8 @@ body #battle-actions {
 #battle-actions .btn.cmd.capture-btn { --cmd-bg: var(--plum); }
 #battle-actions .btn.cmd.run-btn,
 #battle-actions .btn.cmd.back-btn { --cmd-bg: var(--c-blue-700); }
+/* 2026/12/09 追加(戦闘リタイア): あきらめる操作だと分かるよう、にげる・もどるの灰青とは違う暗い赤にする */
+#battle-actions .btn.cmd.retire-btn { --cmd-bg: var(--c-red-900b); }
 #battle-actions .btn.cmd.skill-btn { background: var(--cmd-bg); }
 #battle-actions .btn.cmd .cmd-icon {
   width: 20px;
@@ -1886,6 +1890,9 @@ body #battle-actions {
 #battle-actions .icon-run::before { left: 3px; top: 5px; width: 10px; height: 10px; border-top: 3px solid var(--white); border-right: 3px solid var(--white); transform: rotate(45deg); }
 /* もどる: ◀ */
 #battle-actions .icon-back::before { left: 4px; top: 3px; border-top: 7px solid transparent; border-bottom: 7px solid transparent; border-right: 12px solid var(--white); }
+/* リタイア: 白旗(棒+三角の旗) */
+#battle-actions .icon-retire::before { left: 5px; top: 2px; width: 3px; height: 16px; background: var(--white); border-radius: 1px; }
+#battle-actions .icon-retire::after { left: 8px; top: 3px; border-top: 4px solid transparent; border-bottom: 4px solid transparent; border-left: 9px solid var(--white); }
 #battle-actions .icon-skill::after, #battle-actions .icon-attack::after, #battle-actions .icon-shield::after, #battle-actions .icon-run::after, #battle-actions .icon-back::after { content: none; }
 /* 2026/12/06 変更(弁当につめる改名): ラベルが長くなったので、文字サイズ(12px基準)は
    変えずに余白と字間を詰めて収める。つめられない表示だけは入りきらない画面で折り返す */
@@ -2117,6 +2124,18 @@ body #battle-actions {
   font-weight: 800;
   color: var(--red);
   margin-bottom: 1px;
+}
+/* 2026/12/09 追加(戦闘リタイア): 協力で離脱した味方のカード */
+.ally-card.coop-retired { opacity: 0.55; filter: grayscale(0.7); }
+.ally-card-retired {
+  font-size: var(--fs-xs);
+  font-weight: 900;
+  color: var(--c-red-200);
+  background: var(--c-red-900b);
+  border-radius: 4px;
+  padding: 0 4px;
+  margin-bottom: 1px;
+  text-align: center;
 }
 /* ==================================================   コマンドアイコン (CSS描画)
 ========================================================= */
@@ -11484,6 +11503,39 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   font-weight: 900;
   color: var(--c-green-800);
 }
+/* 2026/12/10 追加(ユーザーの実機指摘): パーティ編成画面の「パーティ／そうび」タブ */
+.party-screen-tabs {
+  display: flex;
+  gap: 6px;
+  margin: 2px 0 8px;
+}
+.party-screen-tab {
+  flex: 1;
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 2px solid var(--c-green-500);
+  background: var(--white);
+  cursor: pointer;
+  font-size: var(--fs-sm);
+  font-weight: 800;
+  color: var(--c-green-800);
+  transition: all 0.12s ease;
+}
+.party-screen-tab.active {
+  background: var(--c-green-700);
+  color: var(--white);
+  border-color: var(--c-green-800);
+}
+.party-screen-tab:focus-visible {
+  outline: 3px solid var(--c-green-700);
+  outline-offset: 2px;
+}
+.denpa-equip-current-line {
+  font-size: var(--fs-xs);
+  font-weight: 800;
+  color: var(--c-gray-700);
+  margin: 2px 0 6px;
+}
 .denpa-equip-members {
   display: flex;
   gap: 6px;
@@ -14070,9 +14122,10 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
 #battle-actions #btn-all-out {
   display: none !important;
 }
-/* もどるボタンを2列分の幅に広げてグリッドのバランスを整える */
+/* 2026/12/09 変更(戦闘リタイア): リタイアボタンが加わり、最終行は「リタイア／もどる」の
+   2列でそろうため、もどるの全幅指定は外した(行数は従来どおり4行のまま) */
 #battle-actions #btn-cmd-back {
-  grid-column: 1 / -1;
+  grid-column: auto;
 }
 
 
@@ -14298,23 +14351,6 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
 .feast-photo-note { font-size: var(--fs-sm); color: var(--red); margin: 0 0 12px; }
 .feast-photo-buttons { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
 .feast-photo-buttons .btn { text-decoration: none; }
-
-/* ==================================================   仲間同士の掛け合い (2026/12/04 追加・ed)
-   パーティ/ボックス画面の上にそっと出る小さな会話の帯。
-========================================================= */
-.party-banter {
-  background: var(--cream); color: var(--ink);
-  border: 2px solid var(--ink); border-radius: 12px;
-  box-shadow: 3px 3px 0 var(--ink);
-  padding: 8px 12px; margin-bottom: 10px;
-  font-size: var(--fs-sm); line-height: 1.55; text-align: left;
-  animation: partyBanterPop 0.25s ease-out;
-}
-.party-banter-name { font-weight: 800; color: var(--plum); margin-right: 6px; }
-@keyframes partyBanterPop {
-  from { opacity: 0; transform: translateY(-4px); }
-  to   { opacity: 1; transform: translateY(0); }
-}
 
 /* ==================================================   2026/11/25 総攻撃パネル(胃袋の栄養)の見た目をペルソナ風に刷新 — 見た目だけ。ルール・数値・保存データは変えない
    ・形: 角を斜めに切った黒いパネル + 赤いハード影 / スロットとボタンは平行四辺形

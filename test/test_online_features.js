@@ -306,6 +306,28 @@ async function waitFor(label, fn, timeoutMs = 15000) {
     !document.querySelector('#arena-modal .arena-title').textContent.includes('オンライン'));
   check('アリーナ戦績が表示される', document.body.textContent.includes('勝ち 2'));
 
+  // 協力ボス初回案内: 案内会話の返事を選ぶとロビーが開く(2026/12/10 追加: 会話拡大の入口確認)
+  const coopBtn = document.getElementById('btn-open-coop');
+  coopBtn.click();
+  let coopGuideChoiceSeen = false;
+  for (let i = 0; i < 40; i++) {
+    const cm = document.getElementById('coop-modal');
+    if (cm && cm.hidden === false) break;
+    if (window.dialogueChoiceOpen) {
+      coopGuideChoiceSeen = true;
+      const opt = document.querySelector('#dialogue-choice-options button[data-idx="0"]');
+      if (opt) opt.click();
+    } else if (typeof window.advanceDialogue === 'function') {
+      window.advanceDialogue();
+    }
+    await sleep(80);
+  }
+  check('協力初回案内: 案内会話の返事(選択肢)が出る', coopGuideChoiceSeen);
+  check('協力初回案内: 返事を選ぶと協力ロビーが開く',
+    !!document.getElementById('coop-modal') && document.getElementById('coop-modal').hidden === false);
+  check('協力初回案内: 既読フラグが立って次回は案内を流さない',
+    !!(window.storyFlags && window.storyFlags.coopFirstGuideChoice));
+
   // ランキング: 順位リストと自分の順位表示
   [...document.querySelectorAll('#arena-modal button')].find(b => b.textContent === 'ランキングを見る').click();
   await waitFor('ランキング表示', async () => document.body.textContent.includes('ライバル') && document.body.textContent.includes('1位'));

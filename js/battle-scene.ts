@@ -2431,7 +2431,8 @@ function placeBattleModels(): void {
     m.userData.baseRotationY = m.rotation.y;
     tagCharacterMotionIdentity(m, f);
     m.userData.battleIdleLife = 'ally'; // 2026/11/11: 待機の呼吸・上下ゆれを大きめにする目印(models-common.ts)
-    m.visible            = true;
+    // 2026/12/09 追加(戦闘リタイア): 協力で離脱した味方のモデルは再配置でも出さない
+    m.visible            = !f.coopRetired;
     // 2026/12/02 追加(常時武器): 必殺技の武器を常時持たせる。必殺技が無いキャラは
     // 今まで通り名前で判定する(騎士・忍者などは剣)。
     // 2026/12/09 修正(夜間監査): 敵側と判定を統一し、敵でも味方でも同じ武器を持つようにする。

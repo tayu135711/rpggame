@@ -77,9 +77,10 @@ check('探索メニューの全ボタンに title の補足がある', () => {
     assert.ok((b.getAttribute('title') || '').trim().length >= 4, `${b.id} に title がない`);
   }
 });
-check('「リタイア」表記が「島にもどる」に統一されている', () => {
+check('探索の帰還は「島にもどる」、戦闘のあきらめは「リタイア」で区別されている', () => {
   assert.equal(document.querySelector('#btn-retire').textContent.trim(), '島にもどる');
-  assert.equal(document.querySelector('#btn-battle-retire').textContent.trim(), '島にもどる');
+  assert.equal(document.querySelector('#btn-battle-retire').textContent.trim(), 'リタイア');
+  assert.equal(document.querySelector('#btn-battle-retire-cmd').textContent.trim(), 'リタイア');
 });
 
 // ---- CSS: 説明のスタイルとタップしやすさ ----

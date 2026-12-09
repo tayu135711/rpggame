@@ -158,74 +158,13 @@ function makeEndingWorld(withPhoto) {
   check('その場合も最後の処理は1回だけ呼ばれる', calls.closed === 1);
 }
 
-/* ================= 3. 仲間同士の掛け合い ================= */
-console.log('\n[3. 仲間同士の掛け合い]');
+/* ================= 3. 仲間同士の掛け合い(2026/12/10 廃止) ================= */
+console.log('\n[3. 仲間同士の掛け合い(廃止確認)]');
 const dexSrc = read('js/island-dex.ts');
-check('汎用の掛け合いプールがある', dexSrc.includes('COMPANION_BANTER_GENERIC'));
-check('専用の掛け合いプールがある', dexSrc.includes('COMPANION_BANTER_SPECIALS'));
-{
-  const gStart = dexSrc.indexOf('const COMPANION_BANTER_GENERIC');
-  const gEnd = dexSrc.indexOf('];', gStart);
-  const genericBlock = dexSrc.slice(gStart, gEnd);
-  check('汎用セリフは10〜15本', count(genericBlock, /\{ a: '/g) >= 10 && count(genericBlock, /\{ a: '/g) <= 15, `${count(genericBlock, /\{ a: '/g)}本`);
-  const sStart = dexSrc.indexOf('const COMPANION_BANTER_SPECIALS');
-  const sOpen = dexSrc.indexOf('[', dexSrc.indexOf('=', sStart));
-  let sDepth = 0; let sEnd = sOpen;
-  for (; sEnd < dexSrc.length; sEnd++) {
-    if (dexSrc[sEnd] === '[') sDepth++;
-    else if (dexSrc[sEnd] === ']') { sDepth--; if (sDepth === 0) break; }
-  }
-  const specialBlock = dexSrc.slice(sOpen, sEnd + 1);
-  check('専用ペアは4組以上', count(specialBlock, /\{ pair: \[/g) >= 4, `${count(specialBlock, /\{ pair: \[/g)}組`);
-  check('専用ペアに たい焼き忍者×大福おばけ(あんこ論争)がある', specialBlock.includes("'たい焼き忍者', '大福おばけ'"));
-  check('専用ペアに ダークモンブラン×バースデーケーキ王 がある', specialBlock.includes("'ダークモンブラン', 'バースデーケーキ王'"));
-}
-check('パーティ画面とボックス画面の両方から呼ばれる', count(dexSrc, /maybeShowCompanionBanter\(\);/g) >= 2);
-check('表示先の要素がある', htmlSrc.includes('id="party-banter"'));
-check('掛け合いのCSSがある', cssSrc.includes('.party-banter'));
-check('頻度の抑制(確率・最小間隔)がある', dexSrc.includes('COMPANION_BANTER_CHANCE') && dexSrc.includes('COMPANION_BANTER_MIN_INTERVAL_MS'));
-{
-  // 選択ロジックを実際に動かす: 型を剥がしたソースから、データと関数を切り出して評価する
-  const stripped = transformSync('island-dex.ts', dexSrc).code;
-  const sliceDecl = (marker, closer) => {
-    const s = stripped.indexOf(marker);
-    if (s < 0) throw new Error('not found: ' + marker);
-    const e = stripped.indexOf(closer, s);
-    return stripped.slice(s, e + closer.length);
-  };
-  const sliceFn = (name) => {
-    const s = stripped.search(new RegExp(`function\\s+${name}\\s*\\(`));
-    if (s < 0) throw new Error('not found: ' + name);
-    let depth = 0; let i = stripped.indexOf('{', s);
-    for (; i < stripped.length; i++) {
-      if (stripped[i] === '{') depth++;
-      else if (stripped[i] === '}') { depth--; if (depth === 0) break; }
-    }
-    return stripped.slice(s, i + 1);
-  };
-  const ctx = {};
-  vm.createContext(ctx);
-  vm.runInContext([
-    sliceDecl('const COMPANION_BANTER_GENERIC', '];'),
-    sliceDecl('const COMPANION_BANTER_SPECIALS', '];'),
-    sliceFn('companionBanterBaseName'),
-    sliceFn('pickCompanionBanter'),
-    'this.__pick = pickCompanionBanter; this.__generic = COMPANION_BANTER_GENERIC; this.__specials = COMPANION_BANTER_SPECIALS;',
-  ].join('\n'), ctx);
-  const fighter = (name) => ({ name, typeRef: { name } });
-  check('プールの実数: 汎用12本・専用6組', ctx.__generic.length === 12 && ctx.__specials.length === 6, `汎用${ctx.__generic.length}・専用${ctx.__specials.length}`);
-  check('仲間が1人だけでは掛け合いは起きない', ctx.__pick([fighter('カニマン')], () => 0) === null);
-  check('主人公だけでは掛け合いは起きない', ctx.__pick([{ name: 'あなた', isTrainer: true, typeRef: { name: 'あなた' } }, { name: 'あなた2', isTrainer: true, typeRef: { name: 'あなた2' } }], () => 0) === null);
-  const special = ctx.__pick([fighter('たい焼き忍者'), fighter('大福おばけ')], () => 0);
-  check('専用ペアがいれば専用セリフが選べる', !!special && special.aName === 'たい焼き忍者' && special.aText.includes('こしあん'), JSON.stringify(special));
-  const seqRng = (vals) => { let i = 0; return () => vals[Math.min(i++, vals.length - 1)]; };
-  const generic = ctx.__pick([fighter('カニマン'), fighter('さけにぎり坊や')], seqRng([0, 0.99, 0]));
-  check('汎用セリフは名前が差し込まれ、{A}/{B} が残らない',
-    !!generic && !generic.aText.includes('{') && !generic.bText.includes('{') && generic.aName !== generic.bName,
-    JSON.stringify(generic));
-  const evolved = ctx.__pick([{ name: '特上たい焼き忍者', typeRef: { name: 'たい焼き忍者' } }, fighter('大福おばけ')], () => 0);
-  check('進化した仲間も種族名(typeRef.name)で専用ペアに一致する', !!evolved && evolved.aName === 'たい焼き忍者');
-}
+check('掛け合い表示のコードが無い', !dexSrc.includes('maybeShowCompanionBanter') && !dexSrc.includes('COMPANION_BANTER'));
+check('掛け合いの表示先要素が無い', !htmlSrc.includes('id="party-banter"'));
+check('掛け合いのCSSが無い', !cssSrc.includes('.party-banter'));
+check('栄養カルテと栄養メモ入口は残る', htmlSrc.includes('id="nutrition-status-panel"') && read('js/stomach.ts').includes('栄養メモを読む'));
 
 console.log(`\n結果: ${passed} 合格 / ${failed} 失敗`);
 process.exit(failed ? 1 : 0);

@@ -180,6 +180,8 @@ interface CoopFighterState {
   speed: number;
   skill: any;
   guarding?: boolean;
+  // 2026/12/09 追加(戦闘リタイア): リタイアで離脱した味方。行動順・対象・勝敗判定から外れる
+  retired?: boolean;
   atkBuffMult?: number;
   atkBuffTurns?: number;
   defBuffMult?: number;
@@ -231,6 +233,8 @@ interface CoopBattleState {
   turn: number;
   finished: boolean;
   victory: boolean;
+  // 2026/12/09 追加(戦闘リタイア): リタイアしたメンバーのowner一覧(旧stateには無いので任意項目)
+  retiredOwners?: string[];
 }
 
 const COOP_ELEMENTS = ['fire', 'water', 'nature', 'dark', 'light'];
@@ -238,6 +242,11 @@ const COOP_ELEMENT_NAMES: Record<string, string> = { fire: '火', water: '水', 
 
 function coopBossDef(key: string): CoopBossDef {
   return COOP_BOSSES.find((b) => b.key === key) || COOP_BOSSES[0]!;
+}
+
+// 2026/12/09 追加(戦闘リタイア): 戦闘に参加し続けている味方か(倒れていない・離脱していない)
+function coopFighterActive(f: CoopFighterState): boolean {
+  return f.hp > 0 && !f.retired;
 }
 
 function coopInitialState(bossKey: string, fighters: CoopFighterState[]): CoopBattleState {
@@ -273,6 +282,7 @@ function coopInitialState(bossKey: string, fighters: CoopFighterState[]): CoopBa
     turn: 1,
     finished: false,
     victory: false,
+    retiredOwners: [],
   };
 }
 
@@ -342,7 +352,7 @@ function coopDamageToBoss(state: CoopBattleState, rawDamage: number, element: st
 
 function coopDamageToFighter(state: CoopBattleState, idx: number, rawDamage: number, events: CoopEvent[], sourceName: string, sourceRef = 'boss'): void {
   const f = state.fighters[idx];
-  if (!f || f.hp <= 0) return;
+  if (!f || f.hp <= 0 || f.retired) return;
   let dmg = rawDamage;
   if (f.guarding) dmg = Math.round(dmg * 0.5);
   if (f.defBuffTurns && f.defBuffTurns > 0 && f.defBuffMult) dmg = Math.round(dmg * f.defBuffMult);
@@ -361,7 +371,7 @@ function coopResolveTurn(state: CoopBattleState, commands: Record<number, { acti
   // 行動順: すばやさ順（味方とボスとしもべ）
   type Actor = { kind: 'fighter' | 'boss' | 'minion'; idx: number; speed: number };
   const actors: Actor[] = [];
-  state.fighters.forEach((f, i) => { if (f.hp > 0) actors.push({ kind: 'fighter', idx: i, speed: f.speed }); });
+  state.fighters.forEach((f, i) => { if (coopFighterActive(f)) actors.push({ kind: 'fighter', idx: i, speed: f.speed }); });
   actors.push({ kind: 'boss', idx: -1, speed: state.bossSpeed });
   state.minions.forEach((m, i) => { if (m.hp > 0) actors.push({ kind: 'minion', idx: i, speed: 14 }); });
   actors.sort((a, b) => b.speed - a.speed);
@@ -370,7 +380,7 @@ function coopResolveTurn(state: CoopBattleState, commands: Record<number, { acti
     if (state.bossHp <= 0) break;
     if (actor.kind === 'fighter') {
       const f = state.fighters[actor.idx]!;
-      if (f.hp <= 0) continue;
+      if (!coopFighterActive(f)) continue;
       const cmd = commands[actor.idx] || { action: 'guard' };
       f.guarding = cmd.action === 'guard';
       if (f.bound) {
@@ -401,7 +411,7 @@ function coopResolveTurn(state: CoopBattleState, commands: Record<number, { acti
     } else {
       const m = state.minions[actor.idx]!;
       if (m.hp <= 0) continue;
-      const alive = state.fighters.map((f, i) => ({ f, i })).filter(({ f }) => f.hp > 0);
+      const alive = state.fighters.map((f, i) => ({ f, i })).filter(({ f }) => coopFighterActive(f));
       if (!alive.length) continue;
       const taunt = alive.find(({ f }) => (f.tauntTurns || 0) > 0);
       const target = taunt || alive[Math.floor(Math.random() * alive.length)]!;
@@ -450,12 +460,12 @@ function coopResolveTurn(state: CoopBattleState, commands: Record<number, { acti
       events.push({ kind: 'info', actor: state.bossName, actorKind: 'boss', actorRef: 'boss', phase2: true, shieldAfter: state.shield, text: `${state.bossName} が怒りで力を増した！ ${def.shieldName || 'シールド'}が現れた！` });
     }
     if (def.gimmicks.includes('focus')) {
-      const alive = state.fighters.map((f, i) => ({ f, i })).filter(({ f }) => f.hp > 0);
+      const alive = state.fighters.map((f, i) => ({ f, i })).filter(({ f }) => coopFighterActive(f));
       if (alive.length) {
         // 指名は3ターン続く。倒れた・切れたら一番傷ついた人を狙い直す
         state.focusTurnsLeft = (state.focusTurnsLeft || 0) - 1;
         const cur = state.fighters[state.focusIdx];
-        if (state.focusTurnsLeft <= 0 || !cur || cur.hp <= 0) {
+        if (state.focusTurnsLeft <= 0 || !cur || !coopFighterActive(cur)) {
           state.focusIdx = alive.reduce((min, c) => (c.f.hp < min.f.hp ? c : min), alive[0]!).i;
           state.focusTurnsLeft = 3;
         }
@@ -465,7 +475,7 @@ function coopResolveTurn(state: CoopBattleState, commands: Record<number, { acti
   state.fighters.forEach((f) => {
     f.guarding = false;
     // 協力戦闘は道具が使えないため、MPは少しずつ回復する(長期戦でも技と回復が回るように)
-    if (f.hp > 0) f.mp = Math.min(f.maxMp, f.mp + 6);
+    if (coopFighterActive(f)) f.mp = Math.min(f.maxMp, f.mp + 6);
     if (f.atkBuffTurns && f.atkBuffTurns > 0) f.atkBuffTurns -= 1;
     if (f.defBuffTurns && f.defBuffTurns > 0) f.defBuffTurns -= 1;
     if (f.tauntTurns && f.tauntTurns > 0) f.tauntTurns -= 1;
@@ -480,7 +490,8 @@ function coopResolveTurn(state: CoopBattleState, commands: Record<number, { acti
   if (state.bossHp <= 0) {
     state.finished = true;
     state.victory = true;
-  } else if (!state.fighters.some((f) => f.hp > 0)) {
+  } else if (!state.fighters.some((f) => coopFighterActive(f))) {
+    // 全員が倒れたか離脱したときは敗北(離脱した人に報酬は渡らない)
     state.finished = true;
     state.victory = false;
   }
@@ -530,9 +541,9 @@ function coopApplySkill(state: CoopBattleState, fighterIdx: number, target: stri
       const pct = skill.healPct || 0.3;
       const targets = skill.target === 'single'
         ? [state.fighters[Number((target || 'ally0').slice(4))] || f]
-        : state.fighters.filter((x) => x.hp > 0);
+        : state.fighters.filter((x) => coopFighterActive(x));
       targets.forEach((t) => {
-        if (t.hp <= 0) return;
+        if (!coopFighterActive(t)) return;
         const amount = Math.round(t.maxHp * pct);
         t.hp = Math.min(t.maxHp, t.hp + amount);
         const ti = state.fighters.indexOf(t);
@@ -542,7 +553,7 @@ function coopApplySkill(state: CoopBattleState, fighterIdx: number, target: stri
     }
     case 'revive': {
       const pct = skill.revivePct || 0.5;
-      const fallen = state.fighters.filter((x) => x.hp <= 0);
+      const fallen = state.fighters.filter((x) => x.hp <= 0 && !x.retired);
       const targets = skill.reviveAll ? fallen : fallen.slice(0, 1);
       if (!targets.length) {
         events.push({ kind: 'info', actor: f.name, ...actorBase, text: 'しかし誰も倒れていなかった' });
@@ -558,8 +569,9 @@ function coopApplySkill(state: CoopBattleState, fighterIdx: number, target: stri
     case 'buff': {
       const targets = skill.target === 'single'
         ? [state.fighters[Number((target || 'ally0').slice(4))] || f]
-        : state.fighters.filter((x) => x.hp > 0);
+        : state.fighters.filter((x) => coopFighterActive(x));
       targets.forEach((t) => {
+        if (t.retired) return;
         if (skill.atkBuffMult) { t.atkBuffMult = skill.atkBuffMult; t.atkBuffTurns = skill.buffTurns || 3; }
         if (skill.defBuffMult) { t.defBuffMult = skill.defBuffMult; t.defBuffTurns = skill.buffTurns || 3; }
       });
@@ -591,7 +603,7 @@ function coopApplySkill(state: CoopBattleState, fighterIdx: number, target: stri
 
 function coopBossAction(state: CoopBattleState, events: CoopEvent[], rand: (lo: number, hi: number) => number): void {
   const def = coopBossDef(state.bossKey);
-  const alive = state.fighters.map((f, i) => ({ f, i })).filter(({ f }) => f.hp > 0);
+  const alive = state.fighters.map((f, i) => ({ f, i })).filter(({ f }) => coopFighterActive(f));
   if (!alive.length) return;
   // ため→大技
   if (def.gimmicks.includes('charge')) {
@@ -624,7 +636,7 @@ function coopBossAction(state: CoopBattleState, events: CoopEvent[], rand: (lo: 
   // 通常攻撃（指名 or ランダム or 挑発）
   const taunt = alive.find(({ f }) => (f.tauntTurns || 0) > 0);
   let target = taunt;
-  if (!target && def.gimmicks.includes('focus') && state.focusIdx >= 0 && state.fighters[state.focusIdx]!.hp > 0) {
+  if (!target && def.gimmicks.includes('focus') && state.focusIdx >= 0 && coopFighterActive(state.fighters[state.focusIdx]!)) {
     target = { f: state.fighters[state.focusIdx]!, i: state.focusIdx };
   }
   if (!target) target = alive[Math.floor(Math.random() * alive.length)]!;
@@ -893,6 +905,7 @@ function coopSanitizeStartState(rawState: any, members: string[], format: string
   if (typeof state.shieldRegenTurns !== 'number') state.shieldRegenTurns = -1;
   if (typeof state.shieldRegenCount !== 'number') state.shieldRegenCount = 0;
   if (typeof state.focusTurnsLeft !== 'number') state.focusTurnsLeft = 0;
+  if (!Array.isArray(state.retiredOwners)) state.retiredOwners = [];
   // WS受信上限64KB対策: お絵かき画像で膨らんだ fighters は予算内に収める
   state.fighters = coopApplySnapshotBudget(fighters, 45000);
   return state;
@@ -1111,6 +1124,7 @@ function coopSyncFromAuthority(state: CoopBattleState): void {
     f.defBuffMult = sf.defBuffMult ?? 1;
     f.defBuffTurns = sf.defBuffTurns ?? 0;
     f.tauntTurns = sf.tauntTurns ?? 0;
+    f.coopRetired = !!sf.retired || s.retiredOwners.has(sf.owner);
   });
   s.bossEnemy.hp = state.bossHp;
   s.bossEnemy.maxHp = state.bossMaxHp;
@@ -1124,6 +1138,18 @@ function coopSyncFromAuthority(state: CoopBattleState): void {
   }
   coopRefreshBattleHud();
   coopApplyDownVisuals();
+  coopApplyRetiredVisuals();
+}
+
+/** 2026/12/09 追加(戦闘リタイア): 離脱した味方のモデルを隠す(placeBattleModels の直後に呼ぶ) */
+function coopApplyRetiredVisuals(): void {
+  const s = coopSession;
+  if (!s || !s.battleFighters) return;
+  s.battleFighters.forEach((f) => {
+    if (!f.coopRetired) return;
+    const model = (typeof (window as any).findModelFor === 'function') ? (window as any).findModelFor(f) : null;
+    if (model) model.visible = false;
+  });
 }
 
 function coopRefreshBattleHud(): void {
@@ -1148,6 +1174,8 @@ function coopApplyDownVisuals(): void {
 function coopEnterBattleScreen(): void {
   const s = coopSession;
   if (!s || !s.state) return;
+  // 2026/12/09 追加(戦闘リタイア): 前の戦闘のリタイア状態を持ち越さない
+  if (typeof (window as any).resetBattleRetireState === 'function') (window as any).resetBattleRetireState();
   const state = s.state;
   s.battleFighters = state.fighters.map((snap, i) => coopBuildBattleFighter(coopNormalizeSnapshot(snap, snap.owner), i));
   (window as any).coopBattleFighters = s.battleFighters;
@@ -1226,6 +1254,9 @@ interface CoopSession {
   submittedOwnersAll: Set<string>;
   // H-4: 受理済みの turn_result のターン(重複・古い結果の再生を防ぐ)
   lastResultTurn: number;
+  // 2026/12/09 追加(戦闘リタイア): 離脱が確定したownerの控え。再生中のstate差し替えでも消えないよう
+  // セッション側にも持ち、権威stateへ合流させる
+  retiredOwners: Set<string>;
   // H-7: 接続切断の状態。aborted は戦闘を異常終了として扱う(報酬を付与しない)
   disconnected: boolean;
   aborted: boolean;
@@ -1898,7 +1929,7 @@ function coopJoinRoom(rawCode: string): void {
     timer: null, pingTimer: null, deadline: 0, solo: false, started: false,
     battleFighters: null, bossEnemy: null, minionEnemies: [], displayState: null,
     playing: false, needsRoundStart: false, pendingTurnStart: null, rewardsGranted: false, exiting: false,
-    submittedOwnersAll: new Set(), lastResultTurn: 0,
+    submittedOwnersAll: new Set(), retiredOwners: new Set(), lastResultTurn: 0,
     disconnected: false, aborted: false, disconnectCode: 0,
   };
   coopSession = session;
@@ -2033,7 +2064,7 @@ function coopStartSolo(bossKey?: string, format?: 'single' | 'party'): void {
     timer: null, pingTimer: null, deadline: 0, solo: true, started: false,
     battleFighters: null, bossEnemy: null, minionEnemies: [], displayState: null,
     playing: false, needsRoundStart: false, pendingTurnStart: null, rewardsGranted: false, exiting: false,
-    submittedOwnersAll: new Set(), lastResultTurn: 0,
+    submittedOwnersAll: new Set(), retiredOwners: new Set(), lastResultTurn: 0,
     disconnected: false, aborted: false, disconnectCode: 0,
   };
   coopSession = session;
@@ -2096,7 +2127,7 @@ function coopOnMessage(raw: string): void {
         coopHostBeginTurn();
       }
     } else if (s.started && coopIsHost()) {
-      // 抜けた人のキャラはぼうぎょ扱いで続行する
+      // 抜けた人のキャラはぼうぎょ扱いで続行する(リタイア済みの人は離脱のまま)
       s.submittedOwners.add(msg.member);
       s.submittedOwnersAll.add(msg.member);
       coopBroadcastSubmitted();
@@ -2121,7 +2152,7 @@ function coopOnMessage(raw: string): void {
  * - ready は人数・数値の上限で切り捨て、所有者は送信者に固定する。
  * - turn_result は現在のターンと整合するものだけ再生する。
  */
-const COOP_HOST_ONLY_KINDS = new Set(['settings', 'start', 'turn_start', 'turn_result', 'submitted']);
+const COOP_HOST_ONLY_KINDS = new Set(['settings', 'start', 'turn_start', 'turn_result', 'submitted', 'retire_notice']);
 
 function coopOnRelay(from: string, data: any): void {
   if (!coopSession || !data || typeof data !== 'object') return;
@@ -2227,6 +2258,26 @@ function coopOnRelay(from: string, data: any): void {
       void coopPlayEvents(Array.isArray(data.events) ? data.events : [], preState, postState);
       break;
     }
+    case 'retire':
+      // 2026/12/09 追加(戦闘リタイア): 離脱は送信者本人にだけ効く。ホストが確定して全員へ知らせる
+      if (coopIsHost() && s.started && s.state && !s.state.finished) {
+        if (s.members.length && !s.members.includes(from)) return;
+        coopHostMarkRetired(from);
+      }
+      break;
+    case 'retire_notice': {
+      // ホストが確定した離脱を全員へ知らせる。再生中でも消えないようセッション側にも控える
+      if (!s.started || !s.state) return;
+      const owner = String(data.owner || '');
+      if (!owner) return;
+      coopApplyRetiredOwner(owner, true);
+      if (data.finished) {
+        s.state.finished = true;
+        s.state.victory = false;
+        if (!s.playing) coopFinishBattle();
+      }
+      break;
+    }
     case 'stamp':
       coopShowStamp(from, String(data.stamp || '').slice(0, 32));
       break;
@@ -2263,8 +2314,9 @@ function coopHostBeginTurn(): void {
   s.submittedOwnersAll = new Set();
   s.myCommands = {};
   // 部屋を抜けた人のキャラはぼうぎょ扱いで続行する(提出済みとして扱う)
+  // 2026/12/09 追加(戦闘リタイア): 離脱した人のキャラは戦闘から外れているので、提出済みとして待たない
   s.state.fighters.forEach((f) => {
-    if (!s.members.includes(f.owner)) {
+    if (!s.members.includes(f.owner) || f.retired || s.retiredOwners.has(f.owner)) {
       s.submittedOwners.add(f.owner);
       s.submittedOwnersAll.add(f.owner);
     }
@@ -2283,7 +2335,7 @@ function coopHostBeginTurn(): void {
 function coopHostMaybeResolve(): void {
   const s = coopSession;
   if (!s || !s.state || !coopIsHost() || s.playing) return;
-  const aliveOwners = new Set(s.state.fighters.filter((f) => f.hp > 0).map((f) => f.owner));
+  const aliveOwners = new Set(s.state.fighters.filter((f) => coopFighterActive(f)).map((f) => f.owner));
   const allSubmitted = Array.from(aliveOwners).every((owner) => owner === s.myId
     ? coopMyCommandsComplete()
     : s.submittedOwners.has(owner));
@@ -2293,7 +2345,7 @@ function coopHostMaybeResolve(): void {
 function coopMyCommandsComplete(): boolean {
   const s = coopSession;
   if (!s || !s.state) return false;
-  return s.state.fighters.every((f, i) => f.owner !== s.myId || f.hp <= 0 || !!s.myCommands[i]);
+  return s.state.fighters.every((f, i) => f.owner !== s.myId || !coopFighterActive(f) || !!s.myCommands[i]);
 }
 
 function coopHostResolve(): void {
@@ -2452,6 +2504,8 @@ function coopMemberStatusText(owner: string): string {
   const s = coopSession;
   if (!s || !s.state) return '';
   const mine = s.state.fighters.filter((f) => f.owner === owner);
+  // 2026/12/09 追加(戦闘リタイア): 離脱した人は「選択済み」ではなく離脱と出す
+  if (s.retiredOwners.has(owner) || (mine.length && mine.every((f) => f.retired))) return '離脱';
   if (mine.length && mine.every((f) => f.hp <= 0)) return '戦闘不能';
   if (s.playing) return '行動中';
   return s.submittedOwnersAll.has(owner) ? '選択済み' : '選択中…';
@@ -2570,6 +2624,16 @@ async function coopPlayEvents(events: CoopEvent[], preState: CoopBattleState, po
   }
   if (!coopAlive() || coopSession !== s) return;
   s.playing = false;
+  // 2026/12/09 追加(戦闘リタイア): 再生中に届いた離脱確定を、解決後stateへ合流させる
+  s.retiredOwners.forEach((owner) => {
+    postState.fighters.forEach((f) => { if (f.owner === owner) f.retired = true; });
+  });
+  postState.retiredOwners = Array.from(s.retiredOwners);
+  // 再生中に全員が離脱・全滅していたら、報酬なしの敗北として閉じる
+  if (!postState.finished && !postState.fighters.some((f) => coopFighterActive(f))) {
+    postState.finished = true;
+    postState.victory = false;
+  }
   s.state = postState;
   coopSyncFromAuthority(postState);
   if (postState.finished) {
@@ -2919,6 +2983,93 @@ async function coopRemoveMinionVisual(enemy: any): Promise<void> {
   await coopWait(520);
 }
 
+/**
+ * 2026/12/09 追加(戦闘リタイア): 離脱が確定したownerを現在のstateと表示へ反映する。
+ * 再生中でも消えないようセッション側の控え(retiredOwners)にも入れる。
+ */
+function coopApplyRetiredOwner(owner: string, announce: boolean): void {
+  const s = coopSession;
+  if (!s || !s.state) return;
+  const already = s.retiredOwners.has(owner);
+  s.retiredOwners.add(owner);
+  s.state.fighters.forEach((f) => { if (f.owner === owner) f.retired = true; });
+  s.state.retiredOwners = Array.from(s.retiredOwners);
+  if (s.displayState) {
+    s.displayState.fighters.forEach((f) => { if (f.owner === owner) f.retired = true; });
+    s.displayState.retiredOwners = Array.from(s.retiredOwners);
+  }
+  if (!already && announce) {
+    const name = s.displayNames[owner] || 'メンバー';
+    coopLog(`${name} が リタイアした`);
+    showToast(`${name} がリタイアしました`);
+  }
+  if (!s.playing) coopSyncFromAuthority(s.state);
+  coopUpdateInfoBar();
+}
+
+/**
+ * 2026/12/09 追加(戦闘リタイア): ホストが離脱を確定する。
+ * 離脱した人のキャラは行動順・対象から外れ、その人の提出待ちも解ける。
+ * 全員が離脱(または全滅)したら報酬なしの敗北として戦闘を終える。
+ */
+function coopHostMarkRetired(owner: string): void {
+  const s = coopSession;
+  if (!s || !s.state || s.state.finished || !coopIsHost()) return;
+  if (s.retiredOwners.has(owner)) return;
+  // 離脱した人の未解決コマンドは捨てる(そのターン以降の行動に含めない)
+  s.state.fighters.forEach((f, i) => { if (f.owner === owner) delete s.collectedCommands[i]; });
+  coopApplyRetiredOwner(owner, true);
+  s.submittedOwners.add(owner);
+  s.submittedOwnersAll.add(owner);
+  coopSend({ kind: 'retire_notice', owner });
+  coopBroadcastSubmitted();
+  const anyActive = s.state.fighters.some((f) => coopFighterActive(f));
+  if (!anyActive) {
+    // 全員離脱: 報酬なしの敗北として終える。再生中のクライアントでも取りこぼさないよう
+    // retire_notice の finished で知らせ、再生終了時にも同じ判定で閉じる
+    s.state.finished = true;
+    s.state.victory = false;
+    coopSend({ kind: 'retire_notice', owner, finished: true });
+    if (!s.playing) coopFinishBattle();
+    return;
+  }
+  coopHostMaybeResolve();
+}
+
+/**
+ * 2026/12/09 追加(戦闘リタイア): 自分がリタイアする。報酬なしで島へ戻る。
+ * ホストの場合は離脱を確定してから接続を閉じ、member_left のホスト引き継ぎで
+ * 次の人がボスの判断役を続ける(戦闘は止まらない)。
+ */
+function coopRetireBattle(): void {
+  const s = coopSession;
+  if (!s || !s.started || !s.state || s.state.finished) return;
+  s.rewardsGranted = true; // 離脱した人に勝利報酬が渡らないよう封じる
+  if (s.solo) {
+    coopExitBattleScreen();
+    if (typeof (window as any).openIslandOverlay === 'function') (window as any).openIslandOverlay();
+    coopClose();
+    showToast('リタイアして 島に戻ったよ');
+    return;
+  }
+  if (coopIsHost()) {
+    coopHostMarkRetired(s.myId);
+  } else {
+    coopSend({ kind: 'retire' });
+    coopApplyRetiredOwner(s.myId, false);
+  }
+  coopExitBattleScreen();
+  if (typeof (window as any).openIslandOverlay === 'function') (window as any).openIslandOverlay();
+  showToast('リタイアして 島に戻ったよ');
+  // 離脱通知が届いてから接続を閉じる(member_left より先に retire が処理されるように)
+  const ws = s.ws;
+  window.setTimeout(() => {
+    if (coopSession === s) coopClose();
+    else if (ws) { try { ws.close(); } catch (err) { /* noop */ } }
+  }, 350);
+}
+(window as any).coopRetireBattle = coopRetireBattle;
+
 function coopFinishBattle(): void {
   const s = coopSession;
   if (!s || !s.state || s.aborted) return;
@@ -2948,7 +3099,10 @@ function coopFinishBattle(): void {
     }, 900);
     return;
   }
-  coopLog('みんな たおれてしまった…');
+  // 2026/12/09 追加(戦闘リタイア): 全員離脱で終わったときは理由を出す
+  const allRetired = s.state.fighters.length > 0
+    && s.state.fighters.every((f) => f.retired || s.retiredOwners.has(f.owner));
+  coopLog(allRetired ? '全員が リタイアした…' : 'みんな たおれてしまった…');
   window.setTimeout(() => {
     if (!coopAlive()) return;
     coopShowResultPanel();
@@ -2968,7 +3122,10 @@ function coopShowResultPanel(): void {
   h.textContent = s.state.victory ? '勝利！' : '敗北…';
   card.append(h);
   if (s.state.victory) {
-    if (!s.rewardsGranted) {
+    // 2026/12/09 追加(戦闘リタイア): 離脱した人に勝利報酬は渡らない
+    if (s.retiredOwners.has(s.myId)) {
+      card.append(coopP('リタイアしたため、報酬はもらえません。'));
+    } else if (!s.rewardsGranted) {
       s.rewardsGranted = true;
       const rewards = coopGrantRewards(s.state.bossKey);
       rewards.forEach((line) => card.append(coopP(line)));
@@ -3146,7 +3303,7 @@ function coopSetupBattleDisplay(state: CoopBattleState, myId: string, hostId: st
     minionEnemies: [],
     displayState: coopCloneState(state),
     playing: false, needsRoundStart: false, pendingTurnStart: null,
-    rewardsGranted: false, exiting: false, submittedOwnersAll: new Set(), lastResultTurn: 0,
+    rewardsGranted: false, exiting: false, submittedOwnersAll: new Set(), retiredOwners: new Set(), lastResultTurn: 0,
     disconnected: false, aborted: false, disconnectCode: 0,
   };
   (window as any).coopBattleFighters = coopSession.battleFighters;
@@ -3186,6 +3343,10 @@ function coopSetupBattleDisplay(state: CoopBattleState, myId: string, hostId: st
   _setupDisplay: coopSetupBattleDisplay,
   _playEvents: coopPlayEvents,
   _sync: coopSyncFromAuthority,
+  _fighterActive: coopFighterActive,
+  _hostMarkRetired: coopHostMarkRetired,
+  _retireBattle: coopRetireBattle,
+  _applyRetiredOwner: coopApplyRetiredOwner,
   _cloneState: coopCloneState,
   _session: () => coopSession,
   _renderLobby: coopRenderLobby,
@@ -3205,7 +3366,7 @@ function coopSetupBattleDisplay(state: CoopBattleState, myId: string, hostId: st
       timer: null, pingTimer: null, deadline: 0, solo: false, started: false,
       battleFighters: null, bossEnemy: null, minionEnemies: [], displayState: null,
       playing: false, needsRoundStart: false, pendingTurnStart: null,
-      rewardsGranted: false, exiting: false, submittedOwnersAll: new Set(),
+      rewardsGranted: false, exiting: false, submittedOwnersAll: new Set(), retiredOwners: new Set(),
       lastResultTurn: 0, disconnected: false, aborted: false, disconnectCode: 0,
     };
   },

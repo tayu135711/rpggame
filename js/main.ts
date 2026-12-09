@@ -834,6 +834,11 @@ function animate() {
     smoothFieldMoveZ += (desiredDz - smoothFieldMoveZ) * moveBlend;
     dx = smoothFieldMoveX;
     dz = smoothFieldMoveZ;
+    // 2026/12/09 追加(わな): とげ・杵で硬直中は入力で動けない
+    if (typeof (window as any).isPlayerTrapStunned === 'function' && (window as any).isPlayerTrapStunned()) {
+      dx = 0;
+      dz = 0;
+    }
     const movingInput = Math.hypot(dx, dz) > 0.001;
     const eventDrift = typeof window.getLateStageEventDrift === 'function'
       ? window.getLateStageEventDrift()
@@ -841,8 +846,12 @@ function animate() {
     const stage4Drift = typeof (window as any).getStage4RopeBridgeDrift === 'function'
       ? (window as any).getStage4RopeBridgeDrift()
       : { dx: 0, dz: 0 };
-    const driftX = eventDrift.dx + stage4Drift.dx;
-    const driftZ = eventDrift.dz + stage4Drift.dz;
+    // 2026/12/09 追加(わな): 炭酸ふきだしの押し戻しは入力なしでも効くようドリフトに含める
+    const sodaPush = typeof (window as any).getSodaPushVelocity === 'function'
+      ? (window as any).getSodaPushVelocity(player.position.x, player.position.z)
+      : { x: 0, z: 0 };
+    const driftX = eventDrift.dx + stage4Drift.dx + sodaPush.x;
+    const driftZ = eventDrift.dz + stage4Drift.dz + sodaPush.z;
     const hasMovement = movingInput || Math.hypot(driftX, driftZ) > 0.01;
     if (hasMovement) {
       const stage12SpeedMult = (typeof getStage12MovementSpeedMult === 'function') ? getStage12MovementSpeedMult() : 1;
@@ -850,13 +859,19 @@ function animate() {
       const dexSpeedMult = (typeof dexSpeedBonusMult === 'number') ? dexSpeedBonusMult : 1;
       // 2026/10/07 追加: Bダッシュ(Shift/Bキーで1.45倍速ダッシュ)
       const wantsDash = !!(keys['shift'] || keys['b'] || (keys as any)['B'] || (typeof (window as any).isPointerDashHeld === 'function' && (window as any).isPointerDashHeld()));
+      // 2026/12/09 追加(わな): はちみつ粘着床の上ではダッシュできない
+      const onHoneyTrap = typeof (window as any).isOnHoneyTrap === 'function'
+        && (window as any).isOnHoneyTrap(player.position.x, player.position.z);
       const isDashing = typeof window.updateDashStamina === 'function'
-        ? window.updateDashStamina(dt, wantsDash && movingInput, movingInput)
-        : wantsDash && movingInput;
+        ? window.updateDashStamina(dt, wantsDash && movingInput && !onHoneyTrap, movingInput)
+        : wantsDash && movingInput && !onHoneyTrap;
       const dashMult = isDashing ? 1.45 : 1.0;
       // 2026/12/03 追加(dk): 天気による移動速度(晴れ=1.05倍、くもり=0.95倍、雨=0.9倍)。
       const weatherMoveMult = (typeof window.getWeatherMoveSpeedMult === 'function') ? window.getWeatherMoveSpeedMult() : 1;
-      const moveSpeed = PLAYER_SPEED * stage12SpeedMult * dexSpeedMult * dashMult * weatherMoveMult;
+      // 2026/12/09 追加(わな): はちみつ粘着床の上では移動速度が半分
+      const trapMoveMult = typeof (window as any).getTrapMoveSpeedMult === 'function'
+        ? (window as any).getTrapMoveSpeedMult(player.position.x, player.position.z) : 1;
+      const moveSpeed = PLAYER_SPEED * stage12SpeedMult * dexSpeedMult * dashMult * weatherMoveMult * trapMoveMult;
       let velX = dx * moveSpeed + driftX;
       let velZ = dz * moveSpeed + driftZ;
       // 2026/12/09 追加(チョコの川): 川の中では移動ベクトルの上流成分を
@@ -877,6 +892,7 @@ function animate() {
         const jellyVel = (window as any).getJellySlideVelocity(player.position.x, player.position.z, velX, velZ);
         velX = jellyVel.x; velZ = jellyVel.z;
       }
+      // 炭酸ふきだしの押し戻しは driftX/driftZ 側で加算済み
       const moveX = velX * dt;
       const moveZ = velZ * dt;
       // 2026/08/12 修正: 島マップと同じ問題で、X/Zをまとめて1回だけ判定していたため、
@@ -963,6 +979,8 @@ function animate() {
     if (typeof (window as any).updateCrackedSecrets === 'function') (window as any).updateCrackedSecrets(dt);
     if (typeof (window as any).updateHiddenPitfalls === 'function') (window as any).updateHiddenPitfalls(dt);
     if (typeof (window as any).updateJellyFloors === 'function') (window as any).updateJellyFloors(dt);
+    // 2026/12/09 追加: わな4種の毎フレーム判定
+    if (typeof (window as any).updateMazeTraps === 'function') (window as any).updateMazeTraps(dt);
     if (typeof (window as any).updateStage2Watergate === 'function') (window as any).updateStage2Watergate();
     if (typeof (window as any).updateStage3FakeRoom === 'function') (window as any).updateStage3FakeRoom();
     // ステージ11「消えゆく灯り」ギミック (2026/08/12 追加)
@@ -1071,9 +1089,9 @@ function animate() {
       // 追跡モードの記憶が切り替わったときに「！」マーカーを切り替える
       if (isChasing !== e.wasChasing) {
         e.wasChasing = isChasing;
-        // 追跡開始: マーカーを赤い山に
+        // 追跡開始: マーカーを赤い山に(最終表示は視線判定で決める)
+        e.alertMarkerOn = isChasing;
         if (e.mesh.userData.chaseMarker) {
-          e.mesh.userData.chaseMarker.visible = isChasing;
           e.mesh.userData.chaseMarker.material.color.setHex(
             isChasing ? 0xff2020 : 0xffe45e
           );
@@ -1107,8 +1125,8 @@ function animate() {
           }
           e.mesh.rotation.y = Math.atan2(ndx, ndz);
         }
+        e.alertMarkerOn = true;
         if (e.mesh.userData.chaseMarker) {
-          e.mesh.userData.chaseMarker.visible = true;
           e.mesh.userData.chaseMarker.material.color.setHex(0xff2020);
         }
         if (e.chargeStartedAt && performance.now() - e.chargeStartedAt > 4500) {
@@ -1120,8 +1138,8 @@ function animate() {
         // === 追跡イベント (2026/12/08 追加: ステージ11「おにぎりの亡霊」) ===
         // 迷路の壁を考慮した最短経路(BFS)でプレイヤーを追う。戦闘直後の猶予中は止まる。
         const CHASE_EVENT_SPEED = 4.35; // プレイヤー速度4.8より少し遅い。迷路の遠回りで差がつく
+        e.alertMarkerOn = true;
         if (e.mesh.userData.chaseMarker) {
-          e.mesh.userData.chaseMarker.visible = true;
           e.mesh.userData.chaseMarker.material.color.setHex(0xff2020);
         }
         if (performance.now() > encounterGraceUntil) {
@@ -1688,15 +1706,62 @@ function getPlayerReferenceLevel() {
 // 2026/12/05 性能対策: 投影用の使い回しベクトル (updateEnemyLevelLabels 専用)
 const enemyLabelProjV = typeof THREE !== 'undefined' ? new THREE.Vector3() : null;
 
+/**
+ * プレイヤーから敵への視線が壁で遮られていないか (2026/12/09 追加)。
+ * 迷宮の中ではグリッドのセル間視線判定を使い、プレイヤーと敵のセルが
+ * 変わったときだけ再判定する(毎フレーム全敵に重い判定をしない)。
+ * 迷宮の外(島・船など)では従来の壁AABB判定にフォールバックする。
+ */
+function isEnemyVisibleFromPlayer(e: any, playerCell: { r: number; c: number } | null): boolean {
+  const grid = (typeof currentMazeGrid !== 'undefined') ? currentMazeGrid : null;
+  const inMaze = typeof currentMapMode !== 'undefined' && currentMapMode === 'stage'
+    && !(typeof isCurrentVillage !== 'undefined' && isCurrentVillage) && !!grid && !!playerCell;
+  if (inMaze && typeof (window as any).mazeGridLineOfSightClear === 'function') {
+    const cols = typeof window.MAZE_COLS === 'number' ? window.MAZE_COLS : 15;
+    const rows = typeof window.MAZE_ROWS === 'number' ? window.MAZE_ROWS : 15;
+    const clampCell = (cell: { r: number; c: number }) => ({
+      r: Math.max(0, Math.min(rows - 1, cell.r)),
+      c: Math.max(0, Math.min(cols - 1, cell.c)),
+    });
+    const pc = clampCell(playerCell!);
+    const ec = clampCell(worldToCell(e.mesh.position.x, e.mesh.position.z));
+    const losKey = `${pc.r},${pc.c}|${ec.r},${ec.c}`;
+    if (e.__losKey !== losKey) {
+      e.__losKey = losKey;
+      e.__losClear = (window as any).mazeGridLineOfSightClear(grid, cols, rows, pc.r, pc.c, ec.r, ec.c);
+    }
+    return !!e.__losClear;
+  }
+  if (typeof isLineOfSightClear === 'function' && typeof player !== 'undefined' && player) {
+    return isLineOfSightClear(player.position.x, player.position.z, e.mesh.position.x, e.mesh.position.z);
+  }
+  return true;
+}
+
 function updateEnemyLevelLabels() {
   if (!mapEnemyLabelsEl) return;
   const w = renderer.domElement.clientWidth  || window.innerWidth;
   const h = renderer.domElement.clientHeight || window.innerHeight;
   const playerLv = getPlayerReferenceLevel();
+  // 2026/12/09 追加: 壁越しの敵にはLvラベルと「！」を出さない。
+  // プレイヤーのセルは1回だけ求め、敵ごとの視線判定はセル変化時のみ行う。
+  const playerCell = (typeof player !== 'undefined' && player && typeof worldToCell === 'function')
+    ? worldToCell(player.position.x, player.position.z) : null;
 
   let shown = 0;
   for (const e of enemies) {
-    if (!e.alive || typeof e.displayLevel !== 'number') continue;
+    if (!e.alive || !e.mesh) continue;
+    const losClear = isEnemyVisibleFromPlayer(e, playerCell);
+    const labelVisible = typeof (window as any).shouldShowEnemyFieldLabel === 'function'
+      ? (window as any).shouldShowEnemyFieldLabel(e, losClear)
+      : losClear;
+    // 「！」マーカーの最終表示(表示希望 × 視線・ミミック判定)。変化時だけ書く。
+    const marker = e.mesh.userData ? e.mesh.userData.chaseMarker : null;
+    if (marker) {
+      const markerVisible = labelVisible && !!e.alertMarkerOn;
+      if (marker.visible !== markerVisible) marker.visible = markerVisible;
+    }
+    if (!labelVisible || typeof e.displayLevel !== 'number') continue;
 
     // カメラ前方にいるかどうか(背後のラベルが画面端に貼り付くのを防ぐ)
     // 2026/12/09 変更: ボス級は頭の高さ(labelHeight)に合わせてラベルを出す。通常の敵は従来通り1.9。
@@ -1757,6 +1822,7 @@ function pushEnemyAway(enemy: any) {
   }
   enemy.wasChasing  = false;
   enemy.wanderTimer = 1.5 + Math.random(); // すぐには新しい徘徊行動を始めない
+  enemy.alertMarkerOn = false;
   if (enemy.mesh.userData.chaseMarker) {
     enemy.mesh.userData.chaseMarker.visible = false;
   }

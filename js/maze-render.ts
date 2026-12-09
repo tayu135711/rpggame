@@ -671,6 +671,88 @@ function cellToWorldZ(r: number): number {
   const cell = typeof window.CELL === 'number' ? window.CELL : 4;
   return (r - (rows - 1) / 2) * cell;
 }
+/**
+ * 迷宮グリッド上のセル間視線判定 (2026/12/09 追加: 敵Lvラベルの壁越し表示対策)。
+ * from セル中心から to セル中心への線分が、壁のある辺を横切るかどうかを
+ * DDA(格子走査)で判定する。斜めに角をかすめる場合は、角の両辺のどちらかに
+ * 壁があれば遮られたものとして扱う(角の隙間から見えてしまうのを防ぐ)。
+ * 外部ヘルパーに依存しない自己完結関数(test/test_traps_labels.js が抽出して検証する)。
+ */
+function mazeGridLineOfSightClear(
+  grid: Array<Array<{ walls: { N: boolean; S: boolean; E: boolean; W: boolean } } | null>>,
+  cols: number,
+  rows: number,
+  fromR: number,
+  fromC: number,
+  toR: number,
+  toC: number
+): boolean {
+  const inBounds = (r: number, c: number): boolean => r >= 0 && r < rows && c >= 0 && c < cols;
+  if (!grid || !inBounds(fromR, fromC) || !inBounds(toR, toC)) return false;
+  if (fromR === toR && fromC === toC) return true;
+  const cellAt = (r: number, c: number) => {
+    const row = grid[r];
+    return row && row[c] ? row[c]! : null;
+  };
+  // セル中心を始点・終点とする(セル座標系: x=列, z=行)
+  const x0 = fromC + 0.5, z0 = fromR + 0.5;
+  const x1 = toC + 0.5, z1 = toR + 0.5;
+  const dx = x1 - x0, dz = z1 - z0;
+  const stepX = dx > 0 ? 1 : -1;
+  const stepZ = dz > 0 ? 1 : -1;
+  // 次の格子線までの距離(パラメータ t: 0〜1)
+  const tDeltaX = dx !== 0 ? Math.abs(1 / dx) : Infinity;
+  const tDeltaZ = dz !== 0 ? Math.abs(1 / dz) : Infinity;
+  let tMaxX = dx !== 0 ? ((stepX > 0 ? (fromC + 1 - x0) : (x0 - fromC)) / Math.abs(dx)) : Infinity;
+  let tMaxZ = dz !== 0 ? ((stepZ > 0 ? (fromR + 1 - z0) : (z0 - fromR)) / Math.abs(dz)) : Infinity;
+  let r = fromR, c = fromC;
+  const EPS = 1e-9;
+  // 辺を横切る回数は最大でも (cols+rows) 回程度。念のため上限を付ける。
+  for (let guard = 0; guard < (cols + rows) * 2 + 4; guard++) {
+    if (r === toR && c === toC) return true;
+    const cell = cellAt(r, c);
+    if (!cell || !cell.walls) return false;
+    if (tMaxX < tMaxZ - EPS) {
+      // 縦の辺(東/西)を横切る
+      if (stepX > 0 ? cell.walls.E : cell.walls.W) return false;
+      c += stepX;
+      tMaxX += tDeltaX;
+    } else if (tMaxZ < tMaxX - EPS) {
+      // 横の辺(南/北)を横切る
+      if (stepZ > 0 ? cell.walls.S : cell.walls.N) return false;
+      r += stepZ;
+      tMaxZ += tDeltaZ;
+    } else {
+      // 角をかすめる: 両辺のどちらかに壁があれば遮られる
+      if (stepX > 0 ? cell.walls.E : cell.walls.W) return false;
+      if (stepZ > 0 ? cell.walls.S : cell.walls.N) return false;
+      c += stepX;
+      r += stepZ;
+      tMaxX += tDeltaX;
+      tMaxZ += tDeltaZ;
+    }
+    if (!inBounds(r, c)) return false;
+  }
+  return r === toR && c === toC;
+}
+if (typeof window !== 'undefined') (window as any).mazeGridLineOfSightClear = mazeGridLineOfSightClear;
+
+/**
+ * 敵のLvラベル/「！」マーカーを出してよいか (2026/12/09 追加)。
+ * 壁で視線が遮られている敵と、正体がばれていないミミックには出さない。
+ * 外部ヘルパーに依存しない自己完結関数(test/test_traps_labels.js が抽出して検証する)。
+ */
+function shouldShowEnemyFieldLabel(
+  enemy: { isMimic?: boolean; mimicRevealed?: boolean } | null | undefined,
+  losClear: boolean
+): boolean {
+  if (!enemy) return false;
+  if (!losClear) return false;
+  if (enemy.isMimic && !enemy.mimicRevealed) return false;
+  return true;
+}
+if (typeof window !== 'undefined') (window as any).shouldShowEnemyFieldLabel = shouldShowEnemyFieldLabel;
+
 /** ワールド座標→迷路のマス目(行・列)に変換する (ミニマップ探索判定用) */
 function worldToCell(x: number, z: number): { c: number; r: number } {
   const cols = typeof window.MAZE_COLS === 'number' ? window.MAZE_COLS : 15;
@@ -694,6 +776,7 @@ const minimapZoomCanvas   = document.getElementById('minimap-zoom-canvas') as HT
 const minimapZoomCtx      = minimapZoomCanvas ? minimapZoomCanvas.getContext('2d') : null;
 
 let currentMazeGrid: MazeCell[][] | null = null;   // setupStage時点の grid (壁情報)
+let currentMazeFloorIdx: number = 0;               // 今のフロアの階数(0=1かい, 1=2かい)。resetExploration がラベルから記録する
 let exploredCells: boolean[][]   = [];     // [r][c] = true/false (訪れたことがあるか)
 let minimapZoomOpen: boolean  = false;
 /** 現在挑戦中のステージ番号 */
@@ -720,6 +803,8 @@ if (btnMinimapZoomClose) {
 /** ステージ開始時に呼び出す。探索状況をリセットしてミニマップを表示する */
 function resetExploration(grid: MazeCell[][], stageLabel: string, startR: number = 0, startC: number = 0): void {
   currentMazeGrid = grid;
+  // 2026/12/09 追加: わな配置が階数を使うため、ラベルから階数を記録する
+  currentMazeFloorIdx = (stageLabel && stageLabel.indexOf('2かい') >= 0) ? 1 : 0;
   exploredCells = [];
   const rows = typeof window.MAZE_ROWS === 'number' ? window.MAZE_ROWS : 15;
   const cols = typeof window.MAZE_COLS === 'number' ? window.MAZE_COLS : 15;
@@ -735,6 +820,7 @@ function resetExploration(grid: MazeCell[][], stageLabel: string, startR: number
   if (typeof spawnSurpriseElementsForStage === 'function') spawnSurpriseElementsForStage(grid, startR, startC, stageLabel);
   // 2026/12/03 追加(dk): 夜だけの宝箱を置く(夜の時間帯だけ。対象ステージのみ)
   if (typeof spawnNightChestForStage === 'function') spawnNightChestForStage(grid, startR, startC, stageLabel);
+  // わな4種は beginMazePlacement の最後で台帳を使って置く(ここでは置かない)
 }
 
 /** プレイヤーの現在位置に応じて探索マスを更新する(毎フレーム呼び出す) */

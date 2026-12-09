@@ -595,7 +595,10 @@ async function driveBattle(plan, timeoutMs = 300000) {
 
     /* ===== 漂着カットシーン → 島 ===== */
     console.log('\n[漂着 → 島]');
-    await waitFor('漂着カットシーンが終わる', `typeof openingCutscenePlaying !== 'undefined' && openingCutscenePlaying === false && typeof islandPlayer !== 'undefined' && !!islandPlayer`, 60000);
+    // 2026/12/09 修正: openingCutscenePlaying は初期値も false のため、カットシーン開始が
+    // 読み込み表示の遅延で遅れると「終了」待ちが開始前に成立してしまう。カットシーン終了時に
+    // 同期で開くオープニング会話が始まったことまで含めて待つ。
+    await waitFor('漂着カットシーンが終わる', `typeof openingCutscenePlaying !== 'undefined' && openingCutscenePlaying === false && typeof islandPlayer !== 'undefined' && !!islandPlayer && typeof dialogueOpen !== 'undefined' && dialogueOpen`, 60000);
     check('漂着カットシーンを経て島に着く', true);
     await drainDialogues(30000); // オープニング会話
     check('島のオープニング会話が終わる', true);

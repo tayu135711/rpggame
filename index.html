@@ -893,7 +893,7 @@
     <div class="denpa-status-left">
       <div class="denpa-status-header">
         <div class="denpa-status-header-top">
-          <span class="denpa-lv-badge">Lv.<span id="denpa-val-lv">--</span></span>
+          <span class="denpa-lv-badge">Lv.<span class="denpa-lv-before" id="denpa-lv-before"></span><span id="denpa-val-lv">--</span></span>
           <span class="denpa-char-name" id="denpa-val-name">--</span>
         </div>
         <div class="denpa-gen-badge" id="denpa-val-sub">--</div>
@@ -901,26 +901,30 @@
       <div class="denpa-stats-list">
         <div class="denpa-stat-row">
           <span class="denpa-lbl">HP</span>
-          <span class="denpa-val"><span id="denpa-val-hp">--</span><span class="denpa-gain" id="denpa-gain-hp"></span></span>
-          <span class="denpa-lbl" style="margin-left:8px;">MP</span>
-          <span class="denpa-val"><span id="denpa-val-mp">--</span><span class="denpa-gain" id="denpa-gain-mp"></span></span>
+          <span class="denpa-val"><span class="denpa-before" id="denpa-before-hp"></span><span id="denpa-val-hp">--</span><span class="denpa-gain" id="denpa-gain-hp"></span></span>
+        </div>
+        <div class="denpa-stat-row">
+          <span class="denpa-lbl">MP</span>
+          <span class="denpa-val"><span class="denpa-before" id="denpa-before-mp"></span><span id="denpa-val-mp">--</span><span class="denpa-gain" id="denpa-gain-mp"></span></span>
         </div>
         <div class="denpa-stat-row">
           <span class="denpa-lbl">こうげき</span>
-          <span class="denpa-val"><span id="denpa-val-atk">--</span><span class="denpa-gain" id="denpa-gain-atk"></span></span>
+          <span class="denpa-val"><span class="denpa-before" id="denpa-before-atk"></span><span id="denpa-val-atk">--</span><span class="denpa-gain" id="denpa-gain-atk"></span></span>
         </div>
         <div class="denpa-stat-row">
           <span class="denpa-lbl">ぼうぎょ</span>
-          <span class="denpa-val"><span id="denpa-val-def">--</span><span class="denpa-gain" id="denpa-gain-def"></span></span>
+          <span class="denpa-val"><span class="denpa-before" id="denpa-before-def"></span><span id="denpa-val-def">--</span><span class="denpa-gain" id="denpa-gain-def"></span></span>
         </div>
         <div class="denpa-stat-row">
           <span class="denpa-lbl">すばやさ</span>
-          <span class="denpa-val"><span id="denpa-val-spd">--</span><span class="denpa-gain" id="denpa-gain-spd"></span></span>
+          <span class="denpa-val"><span class="denpa-before" id="denpa-before-spd"></span><span id="denpa-val-spd">--</span><span class="denpa-gain" id="denpa-gain-spd"></span></span>
         </div>
       </div>
       <div class="denpa-exp-block">
         <div class="denpa-stat-line"><span class="denpa-lbl">これまでの けいけんち</span><span class="denpa-val" id="denpa-val-total-exp">--</span></div>
         <div class="denpa-stat-line"><span class="denpa-lbl">つぎのレベルまで</span><span class="denpa-val" id="denpa-val-next-exp">--</span></div>
+        <div class="denpa-exp-bar-track"><div class="denpa-exp-bar-fill" id="denpa-exp-bar-fill"></div></div>
+        <div class="denpa-exp-bar-label" id="denpa-exp-bar-label"></div>
       </div>
       <div id="denpa-status-freshness-box" class="denpa-status-freshness-box" style="display:none;">
         <div class="denpa-freshness-box-top">

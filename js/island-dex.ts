@@ -1976,7 +1976,7 @@ function renderDexGrid() {
       }
     }
     // 2026/12/09 追加(ボスラッシュ20連戦): 20連戦の記録を図鑑に残す
-    const rushLine = (typeof (window as any).bossRushDexRecordLine === 'function') ? (window as any).bossRushDexRecordLine() : '';
+    const rushLine = (typeof window !== 'undefined' && typeof (window as any).bossRushDexRecordLine === 'function') ? (window as any).bossRushDexRecordLine() : '';
     if (rushLine) bannerEl.innerHTML += `<br><span class="dex-boss-rush-record">${rushLine}</span>`;
   }
 
@@ -2614,7 +2614,7 @@ function updateInventoryUI() {
   }
 
   // 2026/12/09 追加(ボスラッシュ20連戦): だいじなもの「ありがとうの手紙」(読み返せる)
-  const rushRecord = (typeof (window as any).getBossRushRecord === 'function') ? (window as any).getBossRushRecord() : null;
+  const rushRecord = (typeof window !== 'undefined' && typeof (window as any).getBossRushRecord === 'function') ? (window as any).getBossRushRecord() : null;
   if (rushRecord && rushRecord.letterOwned) {
     html += `<div class="inventory-section-title">だいじなもの</div>`;
     html += `

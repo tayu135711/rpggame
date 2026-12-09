@@ -20,7 +20,10 @@ const strip = (code, name = 'x.ts') => transformSync(path.join(root, name), code
 function sliceFn(src, name) {
   const s = src.indexOf(`function ${name}`);
   if (s < 0) throw new Error('関数が見つからない: ' + name);
-  return src.slice(s, src.indexOf('\n}\n', s) + 3);
+  // online-hub.ts はインデント無しのため、次の関数定義までを取る
+  const rest = src.slice(s + 10);
+  const next = rest.search(/\n(async )?function /);
+  return src.slice(s, next < 0 ? src.length : s + 10 + next);
 }
 
 const hub = read('js/online-hub.ts');

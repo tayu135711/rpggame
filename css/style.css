@@ -2340,7 +2340,7 @@ body.title-screen-active #mobile-action {
 .appearance-controls { display: grid; align-content: start; gap: 7px; min-width: 0; }
 .appearance-group-label { color: var(--c-amber-200); font-size: var(--fs-xs); font-weight: 950; letter-spacing: .1em; }
 .appearance-group-label + div { margin-bottom: 6px; }
-#appearance-name-input { width: 100%; box-sizing: border-box; font-size: 16px; padding: 9px 10px; border-radius: 10px; border: 2px solid rgba(255,255,255,.25); background: rgba(0,0,0,.35); color: #fff; }
+#appearance-name-input { width: 100%; box-sizing: border-box; font-size: 16px; padding: 9px 10px; border-radius: 10px; border: 2px solid rgba(255,255,255,.25); background: rgba(0,0,0,.35); color: var(--c-gray-50); }
 .appearance-name-note { font-size: var(--fs-xs); color: rgba(255,255,255,.65); margin-top: 3px; }
 #appearance-gender-options { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
 #appearance-form-options { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }

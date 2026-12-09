@@ -1100,6 +1100,9 @@ function loadGame(showMsg: boolean = true): boolean {
   if (typeof normalizeEquipmentOwners === 'function') normalizeEquipmentOwners();
   // 2026/12/06 追加(宝箱見直し Phase 3): 専用装備のリンクも整合性を確認する
   if (typeof normalizeSignatureEquips === 'function') normalizeSignatureEquips();
+  // 2026/12/09 追加(星5は破格の性能): 所持済みの星4・星5装備のステータス補正を
+  // 現行テーブルへ合わせ直す (星5の強化・効果装備の割引廃止を所持済みにも反映)
+  if (typeof window.refreshHighRarityEquipStats === 'function') window.refreshHighRarityEquipStats();
 
   // --- ステージ解放状況 ---
   // 2026/12/04 修正(セーブ互換性総点検): 他のコレクションと同じく Array.isArray で守る。

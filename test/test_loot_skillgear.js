@@ -147,8 +147,8 @@ check('装備名と技名は設計どおり',
   && defByKey.windBandana.name === 'かぜのバンダナ' && defByKey.windBandana.skill.name === 'かぜきり'
   && defByKey.danceHappi.name === 'おどるはっぴ' && defByKey.danceHappi.skill.name === 'さかなダンス'
   && defByKey.hokuhokuHat.name === 'ほくほくの帽子' && defByKey.hokuhokuHat.skill.name === 'ほくほくガード');
-check('目玉プールの解禁ステージは加入後 (主人公3 / タケオ5 / スイートポテト14)',
-  defByKey.bravePendant.minStage === 3 && defByKey.bigGameHook.minStage === 5 && defByKey.matchingRibbon.minStage === 14
+check('目玉プールの解禁ステージは加入後+段階分け (主人公5 / タケオ7 / スイートポテト14)',
+  defByKey.bravePendant.minStage === 5 && defByKey.bigGameHook.minStage === 7 && defByKey.matchingRibbon.minStage === 14
   && defByKey.windBandana.minStage === 10 && defByKey.danceHappi.minStage === 12 && defByKey.hokuhokuHat.minStage === 15);
 check('部位は頭/服/足のいずれか、レア度は範囲内',
   defs.every(d => ['頭', '服', '足'].includes(d.part) && d.rarity >= 1 && d.rarity <= 5));
@@ -304,8 +304,9 @@ check('CHEST_SPECIAL_POOL に特技変更装備6品のキーが入っている',
     playerEquipInventory: [],
   });
   check('ステージ1では何も出ない (解禁前)', mazeFns2.getAvailableChestSpecialEntries(1).length === 0);
-  check('ステージ3ではペンダントだけ', JSON.stringify(mazeFns2.getAvailableChestSpecialEntries(3).map(e => e.key)) === '["bravePendant"]');
-  check('ステージ5ではペンダント+釣り針', JSON.stringify(mazeFns2.getAvailableChestSpecialEntries(5).map(e => e.key)) === '["bravePendant","bigGameHook"]');
+  check('ステージ3ではまだ出ない (段階分けでペンダントは5から)', mazeFns2.getAvailableChestSpecialEntries(3).length === 0);
+  check('ステージ5ではペンダントだけ (釣り針は7から)', JSON.stringify(mazeFns2.getAvailableChestSpecialEntries(5).map(e => e.key)) === '["bravePendant"]');
+  check('ステージ7ではペンダント+釣り針', JSON.stringify(mazeFns2.getAvailableChestSpecialEntries(7).map(e => e.key)) === '["bravePendant","bigGameHook"]');
   // 2026/12/06 変更(装備拡充): 2品目 (バンダナ10/はっぴ12) が加わり、ステージ14では特技変更5品
   // (このハーネスでは効果つき・船パーツは定義スタブが無いため出ない)
   check('ステージ14では特技変更5品 (ほくほくの帽子は15から)', JSON.stringify(mazeFns2.getAvailableChestSpecialEntries(14).map(e => e.key)) === '["bravePendant","bigGameHook","matchingRibbon","windBandana","danceHappi"]');
@@ -394,7 +395,8 @@ console.log('\n[loot-skillgear] ラベル表示とセーブ互換');
     cfgFns.getEquipSkillChangeLabel({ skillChangeKey: 'bravePendant' }));
   check('通常装備のラベルは空', cfgFns.getEquipSkillChangeLabel({}) === '' && cfgFns.getEquipSkillChangeLabel(null) === '');
   check('装備画面にラベル表示がある', dex.includes('getEquipSkillChangeLabel'));
-  check('ダイヤショップの購入結果の表示にラベルがある(旧ガチャ結果の置き換え)', shop.includes('getEquipSkillChangeLabel') && shop.includes('getEquipSpecialEffectLabel'));
+  check('ダイヤショップの購入結果の表示にラベルがある(旧ガチャ結果の置き換え)', shop.includes('getEquipEffectLabels'));
+  check('ダイヤショップの星4装備はステージ10以降に解禁 (段階分け)', shop.includes('isStageCleared(9)') && shop.includes('ステージ10で買えるよ'));
   check('宝箱ポップアップにラベルがある', maze.includes('getEquipSkillChangeLabel'));
   check('セーブに skillChangeKey を書き出す', save.includes('skillChangeKey: it.skillChangeKey'));
   check('EquipItemLike の skillChangeKey は任意項目 (旧セーブ安全)', save.includes('skillChangeKey?: string'));

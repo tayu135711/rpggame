@@ -79,7 +79,7 @@ async function waitIslandControllable(timeoutMs = 600000) {
     const s = await safeEval(() => ({
       cut: typeof openingCutscenePlaying !== 'undefined' ? openingCutscenePlaying : null,
       dlg: typeof dialogueOpen !== 'undefined' ? dialogueOpen : false,
-      choice: !!document.querySelector('.quiz-option-btn, .dialogue-choice-btn')?.getClientRects().length,
+      choice: [...document.querySelectorAll('.quiz-option-btn, .dialogue-choice-btn')].some(b => b.getClientRects().length > 0),
       confirm: window.confirmDialogOpen === true,
       appearance: !!document.getElementById('appearance-modal')?.classList.contains('show'),
       island: typeof islandPlayer !== 'undefined' && !!islandPlayer,
@@ -106,7 +106,7 @@ async function waitIslandControllable(timeoutMs = 600000) {
       continue;
     }
     if (s.choice) {
-      await safeEval(() => document.querySelector('.quiz-option-btn, .dialogue-choice-btn')?.click());
+      await safeEval(() => { const b = [...document.querySelectorAll('.quiz-option-btn, .dialogue-choice-btn')].find(x => x.getClientRects().length > 0); if (b) b.click(); });
       await sleep(250);
       continue;
     }
@@ -172,13 +172,13 @@ async function dismissDialogues(timeoutMs = 90000) {
   for (;;) {
     const s = await safeEval(() => ({
       dlg: typeof dialogueOpen !== 'undefined' ? dialogueOpen : false,
-      choice: !!document.querySelector('.quiz-option-btn, .dialogue-choice-btn')?.getClientRects().length,
+      choice: [...document.querySelectorAll('.quiz-option-btn, .dialogue-choice-btn')].some(b => b.getClientRects().length > 0),
       confirm: window.confirmDialogOpen === true,
     }));
     if (!s.dlg && !s.choice && !s.confirm) return;
     if (Date.now() - t0 > timeoutMs) throw new Error('会話が閉じない');
     if (s.choice) {
-      await safeEval(() => document.querySelector('.quiz-option-btn, .dialogue-choice-btn')?.click());
+      await safeEval(() => { const b = [...document.querySelectorAll('.quiz-option-btn, .dialogue-choice-btn')].find(x => x.getClientRects().length > 0); if (b) b.click(); });
     } else if (s.dlg) {
       await safeEval(() => { if (typeof window.advanceDialogue === 'function') window.advanceDialogue(); });
     } else if (s.confirm) {

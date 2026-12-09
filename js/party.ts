@@ -1216,12 +1216,14 @@ interface ToastOptions {
   duration?: number;
 }
 
-function showToast(msg: string, opts: ToastOptions = {}): void {
-  const t = document.getElementById('toast')!;
-  t.innerHTML = msg; // 呼び出し元はすべてゲーム内固定文言のみなので、HTML化してもインジェクションの心配はない
-  // 2026/10/22: 戦闘中は画面下に味方のHPカードが並んでいるため、通常位置(下から24px)だと
-  // 「せんせいこうげき チャンス！」などのトーストがカードの名前やHPを隠していた。
-  // 戦闘中だけ、下部バー(味方カード+コマンド状況)の上端より少し上に出す。
+/**
+ * 2026/12/09 追加(実機指摘): トーストの位置を、今出ている画面部品に合わせて決める。
+ * 会話ボックスが出ている間はその上へ逃がし、会話文に重ならないようにする。
+ * 戦闘中は従来どおり下部バーの上。会話の開閉時にも呼び直す (story.ts)。
+ */
+function repositionToast(): void {
+  const t = document.getElementById('toast');
+  if (!t) return;
   const battleOverlayEl = document.getElementById('battle-overlay');
   const battleBarEl = document.getElementById('battle-bottom-bar');
   if (battleOverlayEl && battleBarEl && getComputedStyle(battleOverlayEl).display !== 'none') {
@@ -1232,10 +1234,30 @@ function showToast(msg: string, opts: ToastOptions = {}): void {
     // (ステージ1のチュートリアル戦闘で「いいぞ！それが弱点を突く総攻撃だ！」がそう見えた)。
     // bottom で位置決めしている間は top を無効化し、戦闘外では両方とも初期値に戻す。
     t.style.top = 'auto';
-  } else {
-    t.style.bottom = '';
-    t.style.top = '';
+    return;
   }
+  const dialogueBoxEl = document.getElementById('dialogue-box');
+  if (dialogueBoxEl && getComputedStyle(dialogueBoxEl).display !== 'none') {
+    const rect = dialogueBoxEl.getBoundingClientRect();
+    if (rect.height > 0) {
+      t.style.bottom = `${Math.round(window.innerHeight - rect.top + 12)}px`;
+      t.style.top = 'auto';
+      return;
+    }
+  }
+  t.style.bottom = '';
+  t.style.top = '';
+}
+window.repositionToast = repositionToast;
+
+function showToast(msg: string, opts: ToastOptions = {}): void {
+  const t = document.getElementById('toast')!;
+  t.innerHTML = msg; // 呼び出し元はすべてゲーム内固定文言のみなので、HTML化してもインジェクションの心配はない
+  // 2026/10/22: 戦闘中は画面下に味方のHPカードが並んでいるため、通常位置(下から24px)だと
+  // 「せんせいこうげき チャンス！」などのトーストがカードの名前やHPを隠していた。
+  // 戦闘中だけ、下部バー(味方カード+コマンド状況)の上端より少し上に出す。
+  // 2026/12/09: 会話中は会話ボックスの上へ逃がす (repositionToast)。
+  repositionToast();
   t.style.opacity = '1';
   t.classList.toggle('suspense', !!opts.suspense);
   const toastWithTimer = showToast as typeof showToast & { _timer?: ReturnType<typeof setTimeout> };
@@ -1263,10 +1285,11 @@ function showStatChangeOverlay(title: string, rows: StatChangeRow[], theme: 'lev
   // 2026/10/23 追加: 島では画面上の看板・操作ヒント・「つぎの目的地」の下に出して、重ならないようにする。
   // 以前は画面の上から18%固定で、ウィンドウの大きさによっては「つぎの目的地」に重なっていた。
   // 島以外(戦闘のレベルアップ等)はCSSの初期位置のまま。
-  el.style.top = '';
+  // 2026/12/09 修正(実機指摘): 上部カードが画面上端で切れることがあったため、
+  // 位置は常にJSで決め、上端から84px以上は必ず空ける (島HUDの下にも逃がす)。
+  let hudBottom = 0;
   const islandEl = document.getElementById('island-overlay');
   if (islandEl && islandEl.style.display !== 'none' && typeof islandOverlayOpen !== 'undefined' && islandOverlayOpen) {
-    let hudBottom = 0;
     ['island-title', 'island-hint', 'island-guide-hint'].forEach(id => {
       const hud = document.getElementById(id);
       if (!hud) return;
@@ -1274,8 +1297,8 @@ function showStatChangeOverlay(title: string, rows: StatChangeRow[], theme: 'lev
       if (cs.display === 'none' || cs.visibility === 'hidden') return;
       hudBottom = Math.max(hudBottom, hud.getBoundingClientRect().bottom);
     });
-    if (hudBottom > 0) el.style.top = `${Math.max(window.innerHeight * 0.18, hudBottom + 14)}px`;
   }
+  el.style.top = `${Math.round(Math.max(84, window.innerHeight * 0.18, hudBottom + 14))}px`;
   el.classList.remove('hide');
   el.classList.remove('show');
   void el.offsetWidth;

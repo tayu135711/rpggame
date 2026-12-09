@@ -1713,7 +1713,7 @@ function updateFishingProximity() {
   // 吹き出しヒントは重ならないよう隠す。それ以外は通常のヒントを出す。
   // 2026/08/04 追加: つりざお未所持・えさ切れの時もひと目で分かるようにする
   if (fishingTalkHintEl) {
-    fishingTalkHintEl.style.display = (near && fishingState === 'idle') ? 'block' : 'none';
+    fishingTalkHintEl.style.display = (near && fishingState === 'idle' && !shouldHideIslandTalkHints()) ? 'block' : 'none';
     if (fishingRodTier <= 0) {
       fishingTalkHintEl.textContent = 'つりざおが 無い(どうぐやで 買えるよ)';
     } else if (!hasAnyFishingBait()) {

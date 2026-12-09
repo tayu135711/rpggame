@@ -7585,6 +7585,9 @@ function updateVillagerProximity(): void {
 function updateVillagerHint(visible: boolean): void {
   const el = document.getElementById('villager-talk-hint');
   if (!el) return;
+  // 2026/12/09 追加(実機指摘): 会話・モーダル中は「話す」ヒントを出さない
+  if (visible && ((typeof dialogueOpen !== 'undefined' && dialogueOpen)
+    || (typeof isAnyModalOpen === 'function' && isAnyModalOpen()))) visible = false;
   // 2026/12/05 追加(FTUE監査): 静的文面のキー表記を端末に合わせる(島NPCのヒントと同対応)
   if (visible && typeof interactKeyLabel === 'function') {
     const label = `${interactKeyLabel()} で 話す`;

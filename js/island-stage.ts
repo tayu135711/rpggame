@@ -1338,19 +1338,21 @@ function updateIslandPlayer(dt: number) {
  */
 function followIslandCamera(snap: boolean = false) {
   if (islandPlayerEatAnimation) {
-    const closeUp = new THREE.Vector3(0, 1.65, 3.35);
+    // 2026/12/09 修正(実機指摘): 寄りが強すぎて、主人公の向こうに立つキャラが
+    // 画面いっぱいに映っていた。少し引いて、主人公と周りが見える距離にする。
+    const closeUp = new THREE.Vector3(0, 1.9, 4.6);
     const cameraTarget = islandPlayer.position.clone().add(closeUp);
     islandCamera.position.lerp(cameraTarget, 0.14);
     islandCamera.lookAt(islandPlayer.position.clone().add(new THREE.Vector3(0, 0.92, 0)));
-    islandCamera.fov = 38;
+    islandCamera.fov = 42;
     islandCamera.updateProjectionMatrix();
     return;
   }
   if (islandPlayerCookingAnimation) {
-    const closeUp = new THREE.Vector3(0, 1.62, 3.5);
+    const closeUp = new THREE.Vector3(0, 1.85, 4.7);
     islandCamera.position.lerp(islandPlayer.position.clone().add(closeUp), 0.12);
     islandCamera.lookAt(islandPlayer.position.clone().add(new THREE.Vector3(0, 0.77, 0.45)));
-    islandCamera.fov = 39;
+    islandCamera.fov = 42;
     islandCamera.updateProjectionMatrix();
     return;
   }
@@ -4129,6 +4131,20 @@ function isAnyIslandConfirmOpen() {
     (typeof eatConfirmOpen !== 'undefined' && eatConfirmOpen)
   );
 }
+
+/**
+ * 2026/12/09 追加(実機指摘): 「話す」などの近接ヒントを隠すべき状態か。
+ * 会話・確認ダイアログ・モーダル・食事演出の間は、ヒントがキャラや画面部品に
+ * 重なって見えるため出さない。
+ */
+function shouldHideIslandTalkHints(): boolean {
+  if (isAnyIslandConfirmOpen()) return true;
+  if (typeof isAnyModalOpen === 'function' && isAnyModalOpen()) return true;
+  if (typeof islandPlayerEatAnimation !== 'undefined' && islandPlayerEatAnimation) return true;
+  if (typeof islandPlayerCookingAnimation !== 'undefined' && islandPlayerCookingAnimation) return true;
+  return false;
+}
+window.shouldHideIslandTalkHints = shouldHideIslandTalkHints;
 
 let portPromptAnswered  = false;
 let portCooldownUntil   = 0;

@@ -606,24 +606,24 @@
     <div class="gfx-row"><span class="gfx-label">タケオのボイス<small>会話の音声</small></span>
       <div class="gfx-seg" id="voice-enabled-seg"><button type="button" data-value="false">オフ</button><button type="button" data-value="true">オン</button></div></div>
     <label class="audio-setting-row"><span>ボイス</span><input id="voice-volume-range" type="range" min="0" max="100" step="1" value="90"><output id="voice-volume-value">90%</output></label>
-    <section class="settings-section" id="cloud-settings-section" aria-label="クラウドセーブ">
-      <h3 class="settings-heading">クラウドセーブ</h3>
+    <section class="settings-section" id="cloud-settings-section" aria-label="セーブの引き継ぎ">
+      <h3 class="settings-heading">セーブの引き継ぎ</h3>
       <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
         <p id="cloud-display-name" style="font-size:14px;color:#eee;margin:0;flex:1;min-width:140px;"></p>
         <button class="btn" id="btn-cloud-display-name" type="button" style="background:#4a5568;">✏️ 表示名を変える</button>
       </div>
       <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px;">
-        <p id="cloud-settings-status" style="font-size:12px;color:#aaa;margin:0;flex:1;min-width:140px;">状態：未設定</p>
-        <button class="btn" id="btn-cloud-sync-now" type="button" style="background:#2b6cb0;">☁️ 今すぐ同期</button>
+        <p id="cloud-settings-status" style="font-size:12px;color:#aaa;margin:0;flex:1;min-width:140px;">セーブ：未設定</p>
+        <button class="btn" id="btn-cloud-sync-now" type="button" style="background:#2b6cb0;">☁️ 今すぐ保存</button>
       </div>
       <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px;">
         <button class="btn" id="btn-cloud-issue-code" type="button" style="flex:1;min-width:140px;background:#2f855a;">🔑 引き継ぎコード発行</button>
         <button class="btn" id="btn-cloud-redeem" type="button" style="flex:1;min-width:140px;background:#b7791f;">📥 コードで復旧</button>
       </div>
       <details style="margin-top:10px;">
-        <summary style="font-size:12px;color:#aaa;cursor:pointer;">クラウドセーブについて（保存するもの・引き継ぎコード・削除）</summary>
+        <summary style="font-size:12px;color:#aaa;cursor:pointer;">セーブの引き継ぎについて（保存するもの・引き継ぎコード・削除）</summary>
         <div style="font-size:12px;color:#888;line-height:1.7;margin-top:6px;">
-          <p style="margin:0 0 6px;">クラウドセーブを使うと、セーブデータをサーバーに保存して、別の端末でも続きから遊べます。</p>
+          <p style="margin:0 0 6px;">セーブを自動でサーバーにも保存します。端末を変えても、引き継ぎコードで続きから遊べます。</p>
           <p style="margin:0 0 2px;color:#aaa;">保存するもの</p>
           <ul style="margin:0 0 6px;padding-left:18px;">
             <li>セーブデータ（ゲームの進行状況）</li>
@@ -638,10 +638,10 @@
             <li>コードと端末の両方を失うと、クラウドのセーブは取り戻せません。大切に控えてください。ファイルに保存しておくと、そちらからも復元できます。</li>
             <li>他の人に見せないでください。知っている人はセーブを引き継げてしまいます</li>
           </ul>
-          <p style="margin:0;">データの削除：この画面から、クラウド上のセーブデータをいつでも削除できます。削除すると元に戻せません。端末内のセーブは消えません。</p>
+          <p style="margin:0;">データの削除：この画面から、サーバー上のセーブデータをいつでも削除できます。削除すると元に戻せません。端末内のセーブは消えません。</p>
         </div>
       </details>
-      <button class="btn" id="btn-cloud-delete" type="button" style="margin-top:10px;background:#9b2c2c;">クラウドのデータを削除</button>
+      <button class="btn" id="btn-cloud-delete" type="button" style="margin-top:10px;background:#9b2c2c;">サーバーのデータを削除</button>
     </section>
     <!-- 2026/12/09 変更: 表向きはクラウドセーブだけにし、ファイルの書き出し/復元は
          折りたたみに残した(機能はそのまま。ボタンとinputのidは不変) -->

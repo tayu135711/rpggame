@@ -1770,7 +1770,7 @@ async function executeSingleAttackCore(fighter: Fighter, element: string | null,
   }
   e.hp -= dmg;
   logDamage(e.type.name, dmg, normalCrit || elementCrit);
-  if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(targetMesh, { big: affinity > 1.0, sourceMesh: model });
+  if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(targetMesh, { big: affinity > 1.0, weakness: affinity > 1.0, sourceMesh: model });
   if (typeof (window as any).spawnSlashArcFX === 'function') {
     (window as any).spawnSlashArcFX(targetMesh, element || fighter.element || 'light', { scale: (normalCrit || elementCrit) ? 1.15 : 0.88, sourceMesh: model });
   }
@@ -1778,7 +1778,7 @@ async function executeSingleAttackCore(fighter: Fighter, element: string | null,
     (window as any).triggerCameraFovPunch(0.85);
   }
   if (element && typeof window.spawnElementEffect === 'function') window.spawnElementEffect(targetMesh, element, { sourceMesh: model });
-  if (typeof window.showDamagePopup === 'function') window.showDamagePopup(dmg, affinity > 1.0, false, 'enemy', normalCrit || elementCrit);
+  if (typeof window.showDamagePopup === 'function') window.showDamagePopup(dmg, affinity > 1.0, false, 'enemy', normalCrit || elementCrit, targetMesh, false, affinity > 1.0 ? 'weak' : '');
   updateHpBar();
   // 2026/12/06 追加(装備拡充): 攻撃時デバフ装備 (ねばねばエプロン) の判定
   if (typeof window.maybeApplyEquipDebuffOnHit === 'function') window.maybeApplyEquipDebuffOnHit(fighter, e);

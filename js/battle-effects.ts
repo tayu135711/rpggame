@@ -536,7 +536,9 @@ function spawnElementEffect(targetMesh: BattleObject3DLike, element: string, opt
   const skillBoost = opts.skill ? 1.8 : 1.0;
   const baseCount = opts.skill ? (element === 'nature' ? 18 : element === 'water' ? 22 : 18)
                           : (element === 'nature' ? 9 : element === 'water' ? 12 : 10);
-  const count = Math.max(4, Math.round(baseCount * (fxProfile && typeof fxProfile.fxCountMult === 'number' ? fxProfile.fxCountMult : 1)));
+  // 2026/12/09 変更(迫力): 画質設定の密度を反映し、スマホ横持ちでも重くならないよう上限を付ける
+  const fxDensity = (typeof (window as any).getEffectDensity === 'function') ? (window as any).getEffectDensity() : 1;
+  const count = Math.min(32, Math.max(4, Math.round(baseCount * fxDensity * (fxProfile && typeof fxProfile.fxCountMult === 'number' ? fxProfile.fxCountMult : 1))));
   const particleGeo = fxProfile ? getCharacterParticleGeometry(fxProfile.fxShape, element) : getElementParticleGeometry(element);
   const particleMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.95 });
 
@@ -837,7 +839,7 @@ function spawnSkillChargeEffect(model: BattleObject3DLike, element: string): voi
   const chargeSpin = chargeProfile && typeof chargeProfile.fxSpin === 'number' ? chargeProfile.fxSpin : 1;
   const chargeSpeed = chargeProfile && typeof chargeProfile.fxSpeed === 'number' ? chargeProfile.fxSpeed : 1;
   const chargePattern: string = chargeProfile && typeof chargeProfile.fxPattern === 'string' ? chargeProfile.fxPattern : 'converge';
-  const count = chargeProfile && typeof chargeProfile.fxCountMult === 'number' ? Math.max(8, Math.round(16 * chargeProfile.fxCountMult)) : 16;
+  const count = chargeProfile && typeof chargeProfile.fxCountMult === 'number' ? Math.min(24, Math.max(8, Math.round(16 * chargeProfile.fxCountMult))) : 16;
   const group: BattleObject3DLike = markBattleTransient(new THREE.Group());
 
   for (let i = 0; i < count; i++) {
@@ -1119,7 +1121,7 @@ function spawnSupportSkillEffect(mesh: BattleObject3DLike, element: string, role
   // 回復・復活は光の粒が上に舞う
   const sparkles: BattleObject3DLike[] = [];
   if (role === 'heal' || role === 'revive') {
-    const sparkleCount = supportProfile && typeof supportProfile.fxCountMult === 'number' ? Math.max(4, Math.round(8 * supportProfile.fxCountMult)) : 8;
+    const sparkleCount = supportProfile && typeof supportProfile.fxCountMult === 'number' ? Math.min(16, Math.max(4, Math.round(8 * supportProfile.fxCountMult))) : 8;
     for (let i = 0; i < sparkleCount; i++) {
       const p: BattleObject3DLike = new THREE.Mesh(
         supportProfile ? getCharacterParticleGeometry(supportProfile.fxShape, element) : new THREE.SphereGeometry(0.03, 6, 6),
@@ -3515,7 +3517,7 @@ const ONIGIRI_LORD_FLINCH_RATIO = 0.05;
 const ONIGIRI_LORD_STOIC_FLINCH = 0.12; // 小さいダメージのひるみ倍率(ほぼ動かない)
 const ONIGIRI_LORD_RECOIL_FLINCH = 1.25; // 大きいダメージのひるみ倍率(通常より大きくのけぞる)
 
-function triggerHitReaction(mesh: BattleObject3DLike, opts?: { big?: boolean; element?: ElementKey; damage?: number; critical?: boolean; sourceMesh?: BattleObject3DLike | null }) {
+function triggerHitReaction(mesh: BattleObject3DLike, opts?: { big?: boolean; element?: ElementKey; damage?: number; critical?: boolean; weakness?: boolean; sourceMesh?: BattleObject3DLike | null }) {
   if (!mesh) return;
   // 2026/12/03 追加: おにぎりロード(巨大ボス)だけ、ダメージの大きさで ひるみ方を変える。
   // ダメージ量が渡されている経路では「最大HPの何%か」で判定し、渡されていない経路
@@ -3538,6 +3540,8 @@ function triggerHitReaction(mesh: BattleObject3DLike, opts?: { big?: boolean; el
   delete mesh.userData.settleAnim;
   const big = opts && opts.big;
   const crit = opts && opts.critical;
+  // 2026/12/09 追加(迫力): 弱点をついた一撃は、大きな一撃と会心の間の手応えにする
+  const weak = !!(opts && opts.weakness);
   const source = opts?.sourceMesh;
   const dx = source && source.position ? mesh.position.x - source.position.x : 0;
   const dz = source && source.position ? mesh.position.z - source.position.z : 0;
@@ -3548,7 +3552,7 @@ function triggerHitReaction(mesh: BattleObject3DLike, opts?: { big?: boolean; el
   const hitProfile = (typeof characterMotionProfileForMesh === 'function')
     ? characterMotionProfileForMesh(mesh)
     : (mesh.userData.characterMotionProfile || { hitStyle: 'recoil', hitAmp: 1, spinDir: 1 });
-  mesh.userData.hitAnim = { start: battleNow(), duration: crit ? 460 : 400, big, critical: crit, directionX, directionZ, flinchScale: giantFlinch, hitStyle: hitProfile.hitStyle, hitAmp: hitProfile.hitAmp, spinDir: hitProfile.spinDir };
+  mesh.userData.hitAnim = { start: battleNow(), duration: crit ? 460 : weak ? 440 : 400, big, critical: crit, directionX, directionZ, flinchScale: giantFlinch, hitStyle: hitProfile.hitStyle, hitAmp: hitProfile.hitAmp, spinDir: hitProfile.spinDir };
   try { triggerHitEmissiveFlash(mesh, !!(big || crit)); } catch (e) { /* 発光失敗時も処理は継続 */ }
   // 2026/09/11 追加: ヒットストップ(着弾の瞬間だけ全体を一瞬だけ止める演出技法)。
   // アクションゲームで「重み」を出す定番テクで、ボス撃破演出用に用意されていた
@@ -3557,17 +3561,17 @@ function triggerHitReaction(mesh: BattleObject3DLike, opts?: { big?: boolean; el
   // ここで一言呼ぶだけで攻撃モーション全体が一瞬止まる/粘るような効果になる。
   // 2026/12/03 追加: びくともしない小さい一撃では、全体を止めるほどの手応えは出さない。
   // 2026/12/09 変更(迫力): 会心と、相手の体力を大きく削る一撃ほど長く止める。
-  let hitStopMs = crit ? 150 : big ? 90 : 55;
+  let hitStopMs = crit ? 150 : weak ? 110 : big ? 90 : 55;
   const targetMaxHp = (mesh.userData && typeof mesh.userData.maxHp === 'number' && mesh.userData.maxHp > 0)
     ? mesh.userData.maxHp
     : (mesh.userData && mesh.userData.fighter && typeof mesh.userData.fighter.maxHp === 'number' ? mesh.userData.fighter.maxHp : 0);
   if (opts && typeof opts.damage === 'number' && targetMaxHp > 0 && opts.damage / targetMaxHp >= 0.25) hitStopMs = Math.max(hitStopMs, 115);
   if (!giantStoic && typeof setBattleSlowMotion === 'function') triggerHitStop(hitStopMs);
-  triggerCameraShake(giantStoic ? 0.05 : crit ? 0.36 : big ? 0.28 : 0.16);
+  triggerCameraShake(giantStoic ? 0.05 : crit ? 0.36 : weak ? 0.30 : big ? 0.28 : 0.16);
   // 2026/12/09 追加(迫力): 着弾の輪と光条、大きな一撃ではカメラの寄りも出す
-  try { spawnImpactBurstFX(mesh, { element: opts?.element || null, big: !!big, critical: !!crit, sourceMesh: source || null }); } catch (e) { /* 演出失敗時も処理は継続 */ }
-  if ((big || crit) && typeof (window as any).triggerCameraFovPunch === 'function') {
-    try { (window as any).triggerCameraFovPunch(crit ? 0.7 : 0.4); } catch (e) { /* カメラ演出失敗時も処理は継続 */ }
+  try { spawnImpactBurstFX(mesh, { element: opts?.element || null, big: !!(big || weak), critical: !!crit, sourceMesh: source || null }); } catch (e) { /* 演出失敗時も処理は継続 */ }
+  if ((big || crit || weak) && typeof (window as any).triggerCameraFovPunch === 'function') {
+    try { (window as any).triggerCameraFovPunch(crit ? 0.7 : weak ? 0.5 : 0.4); } catch (e) { /* カメラ演出失敗時も処理は継続 */ }
   }
   if (typeof window.HAPTICS !== 'undefined') (big || crit ? window.HAPTICS.bigHit : window.HAPTICS.hit)();
   const flashColor = opts && opts.element
@@ -3576,7 +3580,7 @@ function triggerHitReaction(mesh: BattleObject3DLike, opts?: { big?: boolean; el
         dark: '#a050ff', light: '#ffe050',
       }[opts.element] || '#ffffff')
     : (big || crit ? '#ffe36b' : '#ffffff');
-  triggerBattleFlash(flashColor, giantStoic ? 0.18 : crit ? 0.8 : big ? 0.7 : 0.45);
+  triggerBattleFlash(flashColor, giantStoic ? 0.18 : crit ? 0.8 : weak ? 0.75 : big ? 0.7 : 0.45);
   spawnImpactDust(mesh, big ? 1.5 : 1); // 2026/10/16 追加: 足元の土ぼこり
   // 2026/12/08 変更(音): 声素材は菌王とトレーナーにだけ付ける(ユーザーの指定)。菌王がHP半分を切ったら「こいつは厄介そうじゃな」
   try {

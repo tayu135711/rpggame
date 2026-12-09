@@ -2134,7 +2134,7 @@ if (btnTitleNew) {
       try {
         const cs = (window as any).CloudSave;
         return cs && typeof cs.isReady === 'function' && cs.isReady()
-          ? '\nクラウドの記録も、新しい冒険で上書きされます。'
+          ? '\nサーバーの記録も、新しい冒険で上書きされます。'
           : '';
       } catch (err) { return ''; }
     })();

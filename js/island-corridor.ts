@@ -37,10 +37,11 @@ function quizContentHtml(content?: string): string {
 }
 window.quizContentHtml = quizContentHtml;
 
-/** クイズの問題文の問いかけ行(2026/12/03 追加 co)。問題文が説明文のままでも「何についての話か」と分かるように、回廊・ショップのクイズで共通表示する */
-const QUIZ_QUESTION_PROMPT = 'この説明は、何についての話でしょう？';
+/** クイズの問題文のHTML(回廊・ショップ・かくし部屋で共通)。
+ * 2026/12/09 変更: 問題文そのものが「？」で終わる問いかけになったため、
+ * 説明文の前に付けていた問いかけ行は出さない。 */
 function quizQuestionHtml(question: string): string {
-  return `<span class="quiz-prompt">${escapeHtml(QUIZ_QUESTION_PROMPT)}</span><span class="quiz-question-text">${escapeHtml(question)}</span>`;
+  return `<span class="quiz-question-text">${escapeHtml(question)}</span>`;
 }
 window.quizQuestionHtml = quizQuestionHtml;
 

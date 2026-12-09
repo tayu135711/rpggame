@@ -2870,14 +2870,8 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   margin-bottom: 12px;
   text-align: left;
 }
-/* 2026/12/03 追加(co): クイズの問題文の問いかけ行(回廊・ショップ共通)。問題文が説明文でも「何についての話か」が分かるようにする */
-.quiz-prompt {
-  display: block;
-  font-weight: 900;
-  color: var(--plum);
-  margin-bottom: 6px;
-}
-.quiz-question-text { display: block; }
+/* 2026/12/09 変更: クイズの問題文そのものが「？」の問いかけ。問いかけ行は廃止し、問題文を少し太く見せる */
+.quiz-question-text { display: block; font-weight: 700; }
 #shrine-quiz-options {
   display: grid;
   grid-template-columns: 1fr 1fr;

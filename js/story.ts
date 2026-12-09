@@ -907,7 +907,7 @@ const STORY: Record<string, any> = {
   weaknessExplainerQuiz: [
     {
       choiceTitle: 'タケオの かくにんクイズ',
-      choicePrompt: 'お菓子（甘いもの）の化け物の弱点になる栄養は、どっちだと思う？',
+      choicePrompt: '甘いお菓子に不足しがちな栄養は、どっちだと思う？',
       choice: [
         {
           label: 'タンパク質', correct: true,

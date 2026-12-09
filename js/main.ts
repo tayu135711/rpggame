@@ -1284,6 +1284,11 @@ function animate() {
           if (homeDistNow < 0.6) {
             e.returningHome = false;
             e.wanderTimer = 0; // 帰宅完了 → 次フレームでホーム近くの徘徊先を選ぶ
+          } else if (updateEnemyHomeProgress(e, homeDistNow, dt)) {
+            // 詰みで帰巣を打ち切った。このフレームはその場に留まり、
+            // 次フレームで新しいホーム近くの徘徊先を選ぶ
+            targetX = e.mesh.position.x;
+            targetZ = e.mesh.position.z;
           } else {
             const grid = (typeof currentMazeGrid !== 'undefined') ? currentMazeGrid : null;
             if (grid && typeof mazeFindPath === 'function' && typeof worldToCell === 'function') {
@@ -1584,6 +1589,7 @@ let encounterLocked = false; // エンカウント連発防止フラグ
  * ホームから離れすぎていたら帰宅モード(returningHome)にして、配置位置へ戻す。
  */
 const ENEMY_HOME_RADIUS = 3.4; // ホームからこの距離までを徘徊範囲とする(1セル=4)
+const ENEMY_HOME_STUCK_SECONDS = 4; // 帰巣でこの秒数ホーム距離が縮まらなければ詰みとみなす
 function pickEnemyWanderTarget(e: any): void {
   if (typeof e.homeX !== 'number' || typeof e.homeZ !== 'number') {
     e.homeX = e.mesh.position.x;
@@ -1594,12 +1600,40 @@ function pickEnemyWanderTarget(e: any): void {
     e.wanderTarget.set(e.homeX, 0, e.homeZ);
     e.returningHome = true;
     e.homePathTimer = 0;
+    // 帰巣を選び直すたびに進捗監視をリセットする
+    e.homeBestDist = dist;
+    e.homeStuckTimer = 0;
     return;
   }
   e.returningHome = false;
   const ang = Math.random() * Math.PI * 2;
   const rad = Math.random() * ENEMY_HOME_RADIUS * 0.85;
   e.wanderTarget.set(e.homeX + Math.cos(ang) * rad, 0, e.homeZ + Math.sin(ang) * rad);
+}
+
+/**
+ * 帰巣の進捗監視 (2026/12/09 夜間点検で追加)。
+ * BFS経路が無い場面では直進+横逃げだけになるため、経路が塞がれると
+ * 壁へ無期限に押し続けていた。ホーム距離が ENEMY_HOME_STUCK_SECONDS 秒
+ * 縮まらなければ詰みとみなし、ホームを現在位置へ再設定して通常徘徊へ戻す。
+ * @returns 詰みで帰巣を打ち切ったなら true
+ */
+function updateEnemyHomeProgress(e: any, homeDistNow: number, dt: number): boolean {
+  if (typeof e.homeBestDist !== 'number' || homeDistNow < e.homeBestDist - 0.05) {
+    e.homeBestDist = homeDistNow;
+    e.homeStuckTimer = 0;
+    return false;
+  }
+  e.homeStuckTimer = ((e.homeStuckTimer as number) || 0) + dt;
+  if (e.homeStuckTimer < ENEMY_HOME_STUCK_SECONDS) return false;
+  e.homeX = e.mesh.position.x;
+  e.homeZ = e.mesh.position.z;
+  e.returningHome = false;
+  e.homePath = [];
+  e.homeBestDist = undefined;
+  e.homeStuckTimer = 0;
+  e.wanderTimer = 0; // 次フレームで新しいホーム近くの徘徊先を選ぶ
+  return true;
 }
 
 // 2026/12/07 追加(敵船戦闘の遷移修正): hooks は演出の前後で呼び出し側の

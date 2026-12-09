@@ -9836,7 +9836,7 @@ body:has(#battle-overlay[style*="flex"]) #toast {
 }
 .denpa-exp-bar-label {
   margin-top: 3px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   color: var(--c-blue-300);
   text-align: right;

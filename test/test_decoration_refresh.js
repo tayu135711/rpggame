@@ -100,7 +100,7 @@ check('宝箱限定の家具は4種(カップケーキ・光るキノコ・ウ�
   && defs.find(d => d.key === 'candycane').price === 100);
 check('クリームのソファの入手先は迷宮の隠し(hidden)だけ(2026/12/09 迷宮再設計 Phase 1)',
   defs.find(d => d.key === 'creamsofa')?.source === 'hidden'
-  && defs.filter(d => d.source === 'hidden').length === 1);
+  && defs.filter(d => d.source === 'hidden').length === 3);
 check('ダイヤショップ限定の家具は0種(ウィルオウィスプは宝箱へ移行)',
   defs.filter(d => d.source === 'diamond').length === 0);
 check('テーマは5つ(自然・和風・海・お菓子・ふしぎ)ある',

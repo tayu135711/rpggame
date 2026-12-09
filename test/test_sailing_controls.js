@@ -96,6 +96,10 @@ const ctx = runBundle([
   extractConst(sailing, 'const SAIL_CAM_WIDE_ASPECT', ';'),
   extractConst(sailing, 'const SAIL_CAM_WIDE_LOOK_HEIGHT', ';'),
   extractConst(sailing, 'const SAIL_CAM_WIDE_FOV', ';'),
+  extractConst(sailing, 'const SAIL_CAM_ZOOM_MIN', ';'),
+  extractConst(sailing, 'const SAIL_CAM_ZOOM_MAX', ';'),
+  extractConst(sailing, 'const SAIL_CAM_ZOOM_WHEEL_STEP', ';'),
+  extractConst(sailing, 'const SAIL_CAM_ZOOM_FOLLOW_RATE', ';'),
   extractConst(sailing, 'const SAIL_SPEED_TAU_ACCEL', ';'),
   extractConst(sailing, 'const SAIL_SPEED_TAU_DECEL', ';'),
   extractConst(sailing, 'const SAIL_SPEED_TAU_COAST', ';'),
@@ -104,7 +108,8 @@ const ctx = runBundle([
   extractConst(sailing, 'const SAIL_BOAT_RADIUS', ';'),
   ...['sailAngleDiff', 'sailTurnToward', 'sailApproachSpeed', 'sailStickSpeedFraction',
     'sailApplyDeadzone', 'sailTurnStep', 'sailAlignmentFactor', 'sailDockSpeedCap',
-    'sailCamYawStep', 'sailCameraFrame', 'sailPushOutOfCircles',
+    'sailCamYawStep', 'sailClampSailZoom', 'sailZoomTargetForWheel', 'sailZoomTargetForPinch',
+    'sailCameraFrame', 'sailPushOutOfCircles',
     'sailDesiredHeading', 'sailHullSway', 'sailOarFrequency', 'sailOarStroke']
     .map((fn) => extractFunction(sailing, fn)),
 ].join('\n'), {});
@@ -308,9 +313,9 @@ check('構図: 注視点は船越しの前方 (前方4.5・高さ1.15)、FOVは5
   near(frame0.lookZ, 4.5, 1e-9) && frame0.lookY === 1.15 && frame0.fov === 55, JSON.stringify(frame0));
 check('構図: 旧構図 (距離12.5・高さ5.6) より大幅に近い・低い',
   S('SAIL_CAM_DIST') < 12.5 / 2 && S('SAIL_CAM_HEIGHT') < 5.6 * 0.6);
-function projectToNdc(p, aspect) {
+function projectToNdc(p, aspect, zoom = 1) {
   // heading=0 のとき前方=+z。カメラと注視点はアスペクト比ごとの構図を使う
-  const fr = S(`sailCameraFrame(0, 0, 0, ${aspect})`);
+  const fr = S(`sailCameraFrame(0, 0, 0, ${aspect}, ${zoom})`);
   const cam = [fr.x, fr.y, fr.z];
   const tgt = [fr.lookX, fr.lookY, fr.lookZ];
   let f = tgt.map((v, i) => v - cam[i]);
@@ -360,6 +365,87 @@ check('配線: 出航時と海域ゲート通過時にカメラを構図へ即�
   && sailing.includes('sailSnapCameraToFrame(); // 暗転の間にカメラも'));
 check('配線: 旧来の遠いカメラ定数は残っていない',
   !sailing.includes('const camDist = 12.5, camHeight = 5.6'));
+
+/* ================= カメラズーム (2026/12/09 追加) =================
+   スクロール/ピンチでカメラを引いて周りの景色が見えるようにする。
+   zoom=1 は従来構図と一致し、引くほど距離・高さ・注視点の先読みが
+   単調に増え、最大まで引いても船が画面内に収まることを固定する。 */
+check('ズーム: 範囲は 0.7〜2.6 (引く側が主役)',
+  S('SAIL_CAM_ZOOM_MIN') === 0.7 && S('SAIL_CAM_ZOOM_MAX') === 2.6);
+check('ズーム: クランプは範囲内・不正値は1へ倒れる',
+  S('sailClampSailZoom(0.1)') === 0.7 && S('sailClampSailZoom(9)') === 2.6
+  && S('sailClampSailZoom(1.4)') === 1.4 && S('sailClampSailZoom(NaN)') === 1
+  && S('sailClampSailZoom(Infinity)') === 1);
+{
+  const f1 = S('sailCameraFrame(0, 0, 0, 1.6, 1)');
+  const fDef = S('sailCameraFrame(0, 0, 0, 1.6)');
+  check('ズーム: zoom=1 (既定) は従来構図と一致する',
+    JSON.stringify(f1) === JSON.stringify(fDef)
+    && near(Math.hypot(f1.x, f1.z), 6.0, 1e-9) && f1.y === 3.0
+    && near(f1.lookZ, 4.5, 1e-9) && f1.lookY === 1.15 && f1.fov === 55,
+    JSON.stringify(f1));
+  const zooms = [0.7, 1.0, 1.6, 2.6];
+  const frames = zooms.map((z) => S(`sailCameraFrame(0, 0, 0, 1.6, ${z})`));
+  const dists = frames.map((f) => Math.hypot(f.x, f.z));
+  check('ズーム: 距離は倍率どおり (4.2 / 6.0 / 9.6 / 15.6)',
+    dists.every((d, i) => near(d, 6.0 * zooms[i], 1e-9)), dists.join(','));
+  check('ズーム: 高さと注視点の先読みは単調に増える',
+    frames.every((f, i) => i === 0 || (f.y > frames[i - 1].y && f.lookZ > frames[i - 1].lookZ)),
+    frames.map((f) => `${f.y.toFixed(2)}/${f.lookZ.toFixed(2)}`).join(' '));
+  check('ズーム: FOVは変えない (距離で広げる)',
+    frames.every((f) => f.fov === 55)
+    && zooms.every((z) => S(`sailCameraFrame(0, 0, 0, 844 / 390, ${z}).fov`) === 60));
+  check('ズーム: 範囲外の倍率はクランプされる',
+    JSON.stringify(S('sailCameraFrame(0, 0, 0, 1.6, 99)')) === JSON.stringify(frames[3])
+    && JSON.stringify(S('sailCameraFrame(0, 0, 0, 1.6, 0.01)')) === JSON.stringify(frames[0]));
+  check('ズーム: 最大まで引いてもカメラは海面より十分上にある (波の高さ0.22以下)',
+    frames[3].y > 4 && frames[0].y > 2, `min=${frames[0].y} max=${frames[3].y}`);
+}
+for (const [label, aspect] of [['PC 1280x800', 1280 / 800], ['スマホ横持ち 844x390', 844 / 390]]) {
+  const shipPts = [];
+  for (const x of [-0.72, 0.72]) for (const y of [0, 0.7, 1.5, 2.85]) for (const z of [-1.0, 1.45]) shipPts.push([x * BOAT_SCALE, y * BOAT_SCALE, z * BOAT_SCALE]);
+  const projMax = shipPts.map((p) => projectToNdc(p, aspect, 2.6));
+  const xs = projMax.map((p) => p.x), ys = projMax.map((p) => p.y);
+  check(`ズーム(${label}): 最大まで引いても船全体が画面内に収まる`,
+    Math.min(...xs) > -0.9 && Math.max(...xs) < 0.9 && Math.min(...ys) > -0.9 && Math.max(...ys) < 0.9,
+    `x[${Math.min(...xs).toFixed(2)},${Math.max(...xs).toFixed(2)}] y[${Math.min(...ys).toFixed(2)},${Math.max(...ys).toFixed(2)}]`);
+  const mastMin = projectToNdc([0, 2.85 * BOAT_SCALE, 0.15 * BOAT_SCALE], aspect, 0.7);
+  const sternMin = projectToNdc([0, 0, -1.0 * BOAT_SCALE], aspect, 0.7);
+  const centerMin = projectToNdc([0, 0.7 * BOAT_SCALE, 0], aspect, 0.7);
+  check(`ズーム(${label}): 最大まで寄っても船の中心とマストは画面内 (船尾は下端付近)`,
+    Math.abs(centerMin.x) < 0.5 && Math.abs(centerMin.y) < 0.6
+    && mastMin.y < 1 && sternMin.y > -1.05,
+    `center=${centerMin.y.toFixed(2)} mast=${mastMin.y.toFixed(2)} stern=${sternMin.y.toFixed(2)}`);
+  const horizonMax = projectToNdc([0, 0, 200], aspect, 2.6);
+  const objMax = projectToNdc([0, 3, 25], aspect, 2.6);
+  check(`ズーム(${label}): 引いた状態でも水平線と前方の岩礁が見える`,
+    horizonMax.y > -0.1 && horizonMax.y < 0.35 && objMax.y > -0.2 && objMax.y < 0.5,
+    `horizon=${horizonMax.y.toFixed(2)} obj25=${objMax.y.toFixed(2)}`);
+}
+check('ズーム: ホイール下で引く・上で寄る (1ノッチ約12%)',
+  near(S('sailZoomTargetForWheel(1, 100, 0)'), 1.12, 1e-9)
+  && near(S('sailZoomTargetForWheel(1, -100, 0)'), 1 / 1.12, 1e-9)
+  && near(S('sailZoomTargetForWheel(1, 3, 1)'), 1.12, 1e-9)
+  && near(S('sailZoomTargetForWheel(1, 1, 2)'), 1.12, 1e-9));
+check('ズーム: ホイールの細かい入力は小さく効き、範囲で止まる',
+  S('sailZoomTargetForWheel(1, 10, 0)') > 1 && S('sailZoomTargetForWheel(1, 10, 0)') < 1.12
+  && S('sailZoomTargetForWheel(2.6, 100, 0)') === 2.6
+  && S('sailZoomTargetForWheel(0.7, -100, 0)') === 0.7
+  && S('sailZoomTargetForWheel(1, 0, 0)') === 1);
+check('ズーム: ピンチは広げると寄り、狭めると引く',
+  near(S('sailZoomTargetForPinch(1, 100, 200)'), 0.7, 1e-9)
+  && near(S('sailZoomTargetForPinch(1.4, 100, 200)'), 0.7, 1e-9)
+  && near(S('sailZoomTargetForPinch(1, 200, 100)'), 2.0, 1e-9)
+  && S('sailZoomTargetForPinch(1, 0, 100)') === 1);
+check('配線: 航行更新がズームを滑らかに追従させて構図へ渡す',
+  updateSailingSrc.includes('SAIL_CAM_ZOOM_FOLLOW_RATE') && updateSailingSrc.includes('sailCamZoom)'));
+check('配線: ホイールとピンチの入力が航行中のみ受け付けられる',
+  sailing.includes("window.addEventListener('wheel'") && sailing.includes('sailCanZoomInput()')
+  && sailing.includes("window.addEventListener('touchmove'") && sailing.includes('sailZoomTargetForPinch('));
+check('配線: ピンチ中は操船入力を止める',
+  updateSailingSrc.includes('!sailPinchActive'));
+check('配線: 操作ヒントに視野の変え方がある',
+  sailing.includes('スクロールで視野を変えられる') && sailing.includes('ピンチで視野を変えられる'));
 
 /* ================= 操作方向: 画面基準 (カメラ相対) =================
    スティック上=前進、右=画面右へ曲がる、左=画面左へ曲がることを、

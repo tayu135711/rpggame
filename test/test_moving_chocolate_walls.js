@@ -446,6 +446,8 @@ console.log('--- 更新ループ ---');
 }
 
 // ---------- 押し出し ----------
+// 2026/12/09: 押し出し先は面から0.45(移動判定の半径0.4の少し外)。
+// 以前の0.55では壁へ押し続けると「進む→押し戻される」を繰り返して振動した。
 console.log('--- 押し出し ---');
 {
   resetVmState();
@@ -458,9 +460,9 @@ console.log('--- 押し出し ---');
   windowStub.player.position.x = wall.x; // 壁の中心と同じx(西側に押し出される)
   windowStub.player.position.z = wall.z;
   api.shovePlayerOutOfMovingWall(wall);
-  check('壁の上にいるプレイヤーは通路方向へ押し出される(西側: コライダーの西端-0.55)',
-    Math.abs(windowStub.player.position.x - (wall.collider.minX - 0.55)) < 0.001,
-    `x=${windowStub.player.position.x} (期待 ${wall.collider.minX - 0.55})`);
+  check('壁の上にいるプレイヤーは通路方向へ押し出される(西側: コライダーの西端-0.45)',
+    Math.abs(windowStub.player.position.x - (wall.collider.minX - 0.45)) < 0.001,
+    `x=${windowStub.player.position.x} (期待 ${wall.collider.minX - 0.45})`);
   check('押し出しでトーストが出る(1回だけ)',
     toasts.some((m) => m.includes('おし出された')));
   const toastCount = toasts.length;
@@ -477,9 +479,9 @@ console.log('--- 押し出し ---');
   windowStub.player.position.x = wall.x + 0.5; // 壁の東側(コライダーの東端から0.25の位置。重なっている)
   windowStub.player.position.z = wall.z;
   api.shovePlayerOutOfMovingWall(wall);
-  check('壁の東側にいるプレイヤーは東側へ押し出される(コライダーの東端+0.55)',
-    Math.abs(windowStub.player.position.x - (wall.collider.maxX + 0.55)) < 0.001,
-    `x=${windowStub.player.position.x} (期待 ${wall.collider.maxX + 0.55})`);
+  check('壁の東側にいるプレイヤーは東側へ押し出される(コライダーの東端+0.45)',
+    Math.abs(windowStub.player.position.x - (wall.collider.maxX + 0.45)) < 0.001,
+    `x=${windowStub.player.position.x} (期待 ${wall.collider.maxX + 0.45})`);
 }
 {
   resetVmState();
@@ -495,8 +497,8 @@ console.log('--- 押し出し ---');
   windowStub.player.position.x = -5;
   windowStub.player.position.z = 2.5;
   api.shovePlayerOutOfMovingWall(wallZ);
-  check('南北の通路の壁ではz方向へ押し出される(z=1.7)',
-    Math.abs(windowStub.player.position.z - 1.7) < 0.001,
+  check('南北の通路の壁ではz方向へ押し出される(z=1.8)',
+    Math.abs(windowStub.player.position.z - 1.8) < 0.001,
     `z=${windowStub.player.position.z}`);
 }
 {

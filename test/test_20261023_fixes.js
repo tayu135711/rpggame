@@ -460,7 +460,10 @@ test('ダイヤショップ: どうぐやと同じ「タブ → 所持金 → �
   assert.ok(fn.includes('shop-wallet-note') && fn.includes('shop-item-row shop-section-title'));
   assert.ok(!fn.includes('shop-category-heading'), '古い見出し(青い線)は使わない');
   assert.ok(fn.includes('renderShopQuizRow()') && fn.includes("diamondShopTab = 'quiz'"));
-  assert.ok(/diamondShopTab = 'buy';[^\n]*\n\s*renderDiamondShopList\(\);/.test(shopSrc), 'openDiamondShop で買うタブに戻す');
+  // 2026/12/09 変更(店の品揃えパワーアップ): 入店時に新入荷の判定(markShopAssortmentSeen)が
+  // 間に入るため、隣接ではなく openDiamondShop の中にあることだけを見る
+  const openFn = shopSrc.slice(shopSrc.indexOf('function openDiamondShop()'), shopSrc.indexOf('function openDiamondShop()') + 2000);
+  assert.ok(openFn.includes("diamondShopTab = 'buy';") && openFn.includes('renderDiamondShopList();'), 'openDiamondShop で買うタブに戻す');
 });
 test('どうぐやの購入ボタン(renderPurchaseButton)を、他の店からも使えるよう window に公開している', () => {
   assert.ok(shopSrc.includes('window.renderPurchaseButton = renderPurchaseButton;'));

@@ -2918,6 +2918,12 @@ let pendingRecruits: { fighter: Fighter; type: BattleEnemyType }[] = [];
 let pendingBattleDrops: string[] = [];
 window.pendingBattleDrops = pendingBattleDrops;
 
+/** 2026/12/09 追加(戦闘リタイア): リタイア時は戦闘中の捕獲を報酬にしないため保留を捨てる */
+function discardPendingRecruits(): void {
+  pendingRecruits = [];
+}
+window.discardPendingRecruits = discardPendingRecruits;
+
 /** 保留中の捕獲個体を、パーティ(空きがあれば)またはボックスへ加える。 */
 function flushPendingRecruits(): void {
   if (!pendingRecruits.length) return;

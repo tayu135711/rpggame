@@ -71,7 +71,7 @@ const kinds = new Set(allPools.map(({ pool }) => top(pool)));
 check('敵ごとの傾向がちゃんと分かれている(得意な動きが4種類以上に分散)', kinds.size >= 4, [...kinds].join());
 
 console.log('\n[pickEnemyNormalMotion] 選び方(キャラごとの得意な動きに固定)');
-const SIGNATURE_MOTIONS = ['spin', 'jump', 'wobble', 'roll', 'normal', 'bolt', 'slap', 'claw', 'headbutt', 'doubleSlap', 'bodyslam'];
+const SIGNATURE_MOTIONS = ['spin', 'jump', 'wobble', 'roll', 'normal', 'bolt', 'slap', 'claw', 'headbutt', 'doubleSlap', 'bodyslam', 'slash', 'thrust', 'clamp', 'smash'];
 check('同じキャラはいつも同じ動きになる(randに左右されない)',
   api.pickEnemyNormalMotion({ name: 'チョコドロップ', element: 'dark' }, 0) === api.pickEnemyNormalMotion({ name: 'チョコドロップ', element: 'dark' }, 0.999999));
 check('チョコドロップ(魔法使い系)の得意な動きは光の弾(bolt)', api.pickEnemyNormalMotion({ name: 'チョコドロップ', element: 'dark' }, 0.5) === 'bolt');
@@ -424,7 +424,7 @@ check('相手が敵より後ろ・ほぼ同じ奥行き(toZ<=0.5)のときは、
 d = dirOf(foe, 'roll', null);
 check('狙う相手が分からないときは、今までどおりまっすぐ前', d.x === 0 && d.z > 1.4);
 d = dirOf(foe, 'slash', ally);
-check('武器の動き(slash)は、今までどおり(向きを変えない)', d.x === 0);
+check('武器の動き(slash)も、狙った相手の方向へ斜めに踏み込む(武器持ちの通常攻撃のため)', d.x < 0 && Math.abs(d.z - 1.45) < 1e-9, JSON.stringify(d));
 d = dirOf(foe, 'bodyslam', ally);
 check('体当たり(bodyslam)も、今までどおり', d.x === 0);
 const alliedAttacker = new THREE.Group(); alliedAttacker.position.set(0, 0, 2); alliedAttacker.userData.baseX = 0; alliedAttacker.userData.baseZ = 2;

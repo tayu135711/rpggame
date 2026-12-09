@@ -30,16 +30,21 @@ interface DecorationItemDef {
   starter: boolean;
   /** 2026/12/09 追加(店の品揃えパワーアップ): このステージに着いたらどうぐやに並ぶ(未指定=最初から) */
   unlockStage?: number;
+  /**
+   * 2026/12/09 追加(家具の効果): 島に置いている間だけ、なかま全員に効くボーナス。
+   * 同じ種類を複数置いても1回だけ数える。黄金の図鑑台は記念品なので付けない。
+   */
+  effect?: { hp?: number; atk?: number; mp?: number };
 }
 const DECORATION_ITEM_DEFS: DecorationItemDef[] = [
-  { key: 'bench',     label: 'ベンチ',       build: () => buildBench(),     icon: '🪑', price: 30, theme: '自然', source: 'shop', starter: true },
-  { key: 'flowerbed', label: '花だん',       build: () => buildFlowerBed([0xe85a5a, 0xf2a6c6, 0xffd166][Math.floor(Math.random() * 3)]), icon: '🌷', price: 30, theme: '自然', source: 'shop', starter: true },
-  { key: 'lantern',   label: 'とうろう',     build: () => buildStoneLantern(), icon: '🏮', price: 30, theme: '和風', source: 'shop', starter: true },
+  { key: 'bench',     label: 'ベンチ',       build: () => buildBench(),     icon: '🪑', price: 30, theme: '自然', source: 'shop', starter: true , effect: { hp: 5 }},
+  { key: 'flowerbed', label: '花だん',       build: () => buildFlowerBed([0xe85a5a, 0xf2a6c6, 0xffd166][Math.floor(Math.random() * 3)]), icon: '🌷', price: 30, theme: '自然', source: 'shop', starter: true , effect: { mp: 2 }},
+  { key: 'lantern',   label: 'とうろう',     build: () => buildStoneLantern(), icon: '🏮', price: 30, theme: '和風', source: 'shop', starter: true , effect: { mp: 2 }},
   // 2026/09/01 追加: デコ部屋+既存プロップ流用で3種追加、かざれる種類を7種に拡大
-  { key: 'cottage',   label: 'デコ部屋',     build: () => buildDecoCottage(), icon: '🏠', price: 30, theme: 'お菓子', source: 'shop', starter: true },
-  { key: 'lamppost',  label: 'がいとう',     build: () => buildLamppost(),  icon: '💡', price: 30, theme: '和風', source: 'shop', starter: true },
-  { key: 'parasol',   label: 'パラソル席',   build: () => buildParasolTable([0xe85a5a, 0x4a9ac9, 0xffd166][Math.floor(Math.random() * 3)]), icon: '⛱️', price: 30, theme: '海', source: 'shop', starter: true },
-  { key: 'cratebuoy', label: 'きばこ',       build: () => buildCrateBuoyStack(), icon: '📦', price: 30, theme: '海', source: 'shop', starter: true },
+  { key: 'cottage',   label: 'デコ部屋',     build: () => buildDecoCottage(), icon: '🏠', price: 30, theme: 'お菓子', source: 'shop', starter: true , effect: { hp: 6 }},
+  { key: 'lamppost',  label: 'がいとう',     build: () => buildLamppost(),  icon: '💡', price: 30, theme: '和風', source: 'shop', starter: true , effect: { mp: 1 }},
+  { key: 'parasol',   label: 'パラソル席',   build: () => buildParasolTable([0xe85a5a, 0x4a9ac9, 0xffd166][Math.floor(Math.random() * 3)]), icon: '⛱️', price: 30, theme: '海', source: 'shop', starter: true , effect: { hp: 5 }},
+  { key: 'cratebuoy', label: 'きばこ',       build: () => buildCrateBuoyStack(), icon: '📦', price: 30, theme: '海', source: 'shop', starter: true , effect: { atk: 1 }},
   // 2026/12/03 追加(cz・デコレ刷新): 既存モデル流用で10種追加、かざれる種類を17種に拡大。
   // どうぐやで買える6種(50〜100コイン)、宝箱だけのレア家具3種、ダイヤショップ限定1種。
   // 2026/12/06 変更(宝箱見直し Phase 1): 宝箱から家具が出る仕組みは廃止。
@@ -49,40 +54,40 @@ const DECORATION_ITEM_DEFS: DecorationItemDef[] = [
   // おまつり実り交換・ボスラッシュ・ダイヤショップ限定だった4種は宝箱入手に移行。
   // どうぐやの家具販売はそのまま残す (価格不変)。
 
-  { key: 'palmtree',    label: 'ヤシの木',       build: () => buildPalmTree(0, 0, 1), icon: '🌴', price: 60, theme: '自然', source: 'shop', starter: false },
-  { key: 'rock',        label: '岩',           build: () => buildRockClusterProp(), icon: '🪨', price: 50, theme: '自然', source: 'shop', starter: false },
-  { key: 'berrybush',   label: 'ベリーの木',   build: () => buildBerryBushProp(),  icon: '🫐', price: 80, theme: '自然', source: 'shop', starter: false },
-  { key: 'fallenlog',   label: '倒木',         build: () => buildFallenLogProp(),  icon: '🪵', price: 50, theme: '自然', source: 'shop', starter: false },
-  { key: 'signboard',   label: '看板',         build: () => buildSignboard('くうたび'), icon: '🪧', price: 60, theme: '和風', source: 'shop', starter: false },
-  { key: 'dryingnet',   label: '干し網',       build: () => buildDryingNet(),      icon: '🎣', price: 70, theme: '海',   source: 'shop', starter: false },
-  { key: 'cupcake',     label: 'カップケーキ', build: () => buildCupcakeProp(),    icon: '🧁', price: 0,  theme: 'お菓子', source: 'chest', starter: false },
-  { key: 'candycane',   label: 'キャンディケーン', build: () => buildCandyCaneProp(), icon: '🍬', price: 100, theme: 'お菓子', source: 'shop', starter: false },
-  { key: 'glowmushroom', label: '光るキノコ',  build: () => buildGlowMushroomClusterProp(), icon: '🍄', price: 0, theme: '自然', source: 'chest', starter: false },
+  { key: 'palmtree',    label: 'ヤシの木',       build: () => buildPalmTree(0, 0, 1), icon: '🌴', price: 60, theme: '自然', source: 'shop', starter: false , effect: { hp: 5 }},
+  { key: 'rock',        label: '岩',           build: () => buildRockClusterProp(), icon: '🪨', price: 50, theme: '自然', source: 'shop', starter: false , effect: { atk: 1 }},
+  { key: 'berrybush',   label: 'ベリーの木',   build: () => buildBerryBushProp(),  icon: '🫐', price: 80, theme: '自然', source: 'shop', starter: false , effect: { hp: 5 }},
+  { key: 'fallenlog',   label: '倒木',         build: () => buildFallenLogProp(),  icon: '🪵', price: 50, theme: '自然', source: 'shop', starter: false , effect: { hp: 3 }},
+  { key: 'signboard',   label: '看板',         build: () => buildSignboard('くうたび'), icon: '🪧', price: 60, theme: '和風', source: 'shop', starter: false , effect: { mp: 1 }},
+  { key: 'dryingnet',   label: '干し網',       build: () => buildDryingNet(),      icon: '🎣', price: 70, theme: '海',   source: 'shop', starter: false , effect: { atk: 1 }},
+  { key: 'cupcake',     label: 'カップケーキ', build: () => buildCupcakeProp(),    icon: '🧁', price: 0,  theme: 'お菓子', source: 'chest', starter: false , effect: { atk: 2 }},
+  { key: 'candycane',   label: 'キャンディケーン', build: () => buildCandyCaneProp(), icon: '🍬', price: 100, theme: 'お菓子', source: 'shop', starter: false , effect: { atk: 2 }},
+  { key: 'glowmushroom', label: '光るキノコ',  build: () => buildGlowMushroomClusterProp(), icon: '🍄', price: 0, theme: '自然', source: 'chest', starter: false , effect: { mp: 3 }},
   // ウィルオウィスプは人魂の光だけのモデルなので、地面に置くと半分埋まって見える。
   // 浮かせたラッパーに入れて、ほたるのように空中で光る家具にする。
-  { key: 'willowisp',  label: 'ウィルオウィスプ', build: () => { const inner = buildWillOWispProp(); const g = new THREE.Group(); inner.position.y = 0.9; g.add(inner); return g; }, icon: '🔮', price: 0, theme: 'ふしぎ', source: 'chest', starter: false },
+  { key: 'willowisp',  label: 'ウィルオウィスプ', build: () => { const inner = buildWillOWispProp(); const g = new THREE.Group(); inner.position.y = 0.9; g.add(inner); return g; }, icon: '🔮', price: 0, theme: 'ふしぎ', source: 'chest', starter: false, effect: { mp: 3 } },
   // 2026/12/03 追加(dn・ボスラッシュ): ラッシュ限定の家具。マイルストーン(5連勝・EX制覇)でもらえる。
   // 「全種類集めた」マイルストーンの対象にも入る(宝箱レア・ダイヤ限定と同じ扱い)。
   // 2026/12/06 変更(宝箱レア度): 入手先は金の宝箱に移行 (ボスラッシュ廃止に伴う付け替え)。
 
-  { key: 'trophy',     label: 'トロフィー',     build: () => buildTrophyProp(),    icon: '🏆', price: 0,  theme: 'ふしぎ', source: 'chest', starter: false },
+  { key: 'trophy',     label: 'トロフィー',     build: () => buildTrophyProp(),    icon: '🏆', price: 0,  theme: 'ふしぎ', source: 'chest', starter: false , effect: { atk: 1 }},
   // 2026/12/08 追加(全図鑑達成報酬): つかまえられる種を全部集めたときだけもらえる記念家具。
   // 飾って調べると達成日とBGMジュークボックスが開く。宝箱抽選・家具コンプリート判定には入れない。
   { key: 'dexstand',   label: '黄金の図鑑台',   build: () => buildDexStand(),      icon: '📖', price: 0,  theme: 'ふしぎ', source: 'dex', starter: false },
   // 2026/12/09 追加(迷宮再設計 Phase 1): ステージ1の深い隠し(ろうそく3本)の家具。
   // 宝箱抽選には入れず、隠しの固定宝箱からだけ出る。家具コンプリート判定には入れる。
-  { key: 'creamsofa',  label: 'クリームのソファ', build: () => buildCreamSofa(),  icon: '🛋️', price: 0,  theme: 'お菓子', source: 'hidden', starter: false },
+  { key: 'creamsofa',  label: 'クリームのソファ', build: () => buildCreamSofa(),  icon: '🛋️', price: 0,  theme: 'お菓子', source: 'hidden', starter: false , effect: { hp: 8 }},
   // 2026/12/09 追加(店の品揃えパワーアップ): ステージの節目でどうぐやに並ぶ家具8種。
   // 既存のプロップ生成関数を流用し、新規ジオメトリは書いていない。価格は既存の店家具(30〜100コイン)の
   // 帯に合わせ、節目が進むほど少し高くした。金の宝箱の抽選にも節目到達後だけ入る(下の chestDefs)。
-  { key: 'leafytree',  label: 'ひろばの木',       build: () => buildLeafyTreeProp(),  icon: '🌳', price: 70,  theme: '自然', source: 'shop', starter: false, unlockStage: 5 },
-  { key: 'shellpile',  label: 'かいがらの山',     build: () => buildShellProp(),      icon: '🐚', price: 60,  theme: '海',   source: 'shop', starter: false, unlockStage: 5 },
-  { key: 'pinetree',   label: 'まつの木',         build: () => buildPineTreeProp(),   icon: '🌲', price: 80,  theme: '自然', source: 'shop', starter: false, unlockStage: 9 },
-  { key: 'starfish',   label: 'ひとでのかざり',   build: () => buildStarfishProp(),   icon: '⭐', price: 70,  theme: '海',   source: 'shop', starter: false, unlockStage: 9 },
-  { key: 'tidepool',   label: 'しおだまり',       build: () => buildTidePoolProp(),   icon: '🪸', price: 100, theme: '海',   source: 'shop', starter: false, unlockStage: 13 },
-  { key: 'lookout',    label: 'みはらし台',       build: () => buildLookoutPlatform(), icon: '🗼', price: 120, theme: '自然', source: 'shop', starter: false, unlockStage: 13 },
-  { key: 'hydrangea',  label: 'あじさいの花だん', build: () => buildFlowerBed([0x8a7fd6, 0x6a9ad6, 0xc9a6e8][Math.floor(Math.random() * 3)]), icon: '💐', price: 130, theme: '自然', source: 'shop', starter: false, unlockStage: 16 },
-  { key: 'sunsetparasol', label: 'ゆうやけのパラソル席', build: () => buildParasolTable(0xf28c4b), icon: '🌇', price: 140, theme: '海', source: 'shop', starter: false, unlockStage: 16 },
+  { key: 'leafytree',  label: 'ひろばの木',       build: () => buildLeafyTreeProp(),  icon: '🌳', price: 70,  theme: '自然', source: 'shop', starter: false, unlockStage: 5 , effect: { hp: 4 }},
+  { key: 'shellpile',  label: 'かいがらの山',     build: () => buildShellProp(),      icon: '🐚', price: 60,  theme: '海',   source: 'shop', starter: false, unlockStage: 5 , effect: { mp: 1 }},
+  { key: 'pinetree',   label: 'まつの木',         build: () => buildPineTreeProp(),   icon: '🌲', price: 80,  theme: '自然', source: 'shop', starter: false, unlockStage: 9 , effect: { hp: 4 }},
+  { key: 'starfish',   label: 'ひとでのかざり',   build: () => buildStarfishProp(),   icon: '⭐', price: 70,  theme: '海',   source: 'shop', starter: false, unlockStage: 9 , effect: { mp: 2 }},
+  { key: 'tidepool',   label: 'しおだまり',       build: () => buildTidePoolProp(),   icon: '🪸', price: 100, theme: '海',   source: 'shop', starter: false, unlockStage: 13 , effect: { hp: 4 }},
+  { key: 'lookout',    label: 'みはらし台',       build: () => buildLookoutPlatform(), icon: '🗼', price: 120, theme: '自然', source: 'shop', starter: false, unlockStage: 13 , effect: { atk: 1 }},
+  { key: 'hydrangea',  label: 'あじさいの花だん', build: () => buildFlowerBed([0x8a7fd6, 0x6a9ad6, 0xc9a6e8][Math.floor(Math.random() * 3)]), icon: '💐', price: 130, theme: '自然', source: 'shop', starter: false, unlockStage: 16 , effect: { mp: 2 }},
+  { key: 'sunsetparasol', label: 'ゆうやけのパラソル席', build: () => buildParasolTable(0xf28c4b), icon: '🌇', price: 140, theme: '海', source: 'shop', starter: false, unlockStage: 16 , effect: { hp: 6 }},
 ];
 
 /** ピッカーでテーマ別に並べる順番 */
@@ -138,6 +143,149 @@ function getDecorationOwnedCount(itemKey: string): number {
   return count;
 }
 window.getDecorationOwnedCount = getDecorationOwnedCount;
+
+/* ---------------------------------------------------------
+   家具の効果 (2026/12/09 追加)
+   島に置いている家具の種類ごとに、なかま全員へ小さなボーナスが付く。
+   ・所持ではなく配置で効く(固定スポット・じゆう配置の両方を数える)
+   ・同じ種類を複数置いても1回だけ
+   ・合計は配置状態から毎回計算し、差分だけをステータスへ反映する
+     (図鑑ボーナスと同じ差分方式。反映済みの合計はセーブに控える)
+   全28種を置いた合計は 最大HP+55 / こうげき+9 / 最大MP+17 で、
+   図鑑ボーナス合計(HP+130・攻撃+18)より小さく抑えてある。
+   将来家具が増えても暴走しないよう、合計にも上限を付けた。
+--------------------------------------------------------- */
+interface DecorationBonuses { hp: number; atk: number; mp: number; }
+const DECORATION_BONUS_CAPS: DecorationBonuses = { hp: 60, atk: 10, mp: 20 };
+let decoHpBonusApplied = 0;
+let decoAtkBonusApplied = 0;
+let decoMpBonusApplied = 0;
+
+/** 今島に置いてある家具の種類(重複なし・実在する種類だけ) */
+function getPlacedDecorationKinds(): string[] {
+  const kinds = new Set<string>();
+  if (typeof placedDecorations !== 'undefined' && placedDecorations) {
+    Object.values(placedDecorations).forEach(k => { if (getDecorationItemDef(k)) kinds.add(k); });
+  }
+  if (typeof freeDecorations !== 'undefined' && Array.isArray(freeDecorations)) {
+    freeDecorations.forEach(rec => { if (rec && getDecorationItemDef(rec.itemKey)) kinds.add(rec.itemKey); });
+  }
+  return [...kinds];
+}
+window.getPlacedDecorationKinds = getPlacedDecorationKinds;
+
+/** 置いてある種類から効果の合計を計算する(種類ごとに1回・合計上限つき) */
+function computeDecorationBonuses(kinds: string[] = getPlacedDecorationKinds()): DecorationBonuses {
+  const total: DecorationBonuses = { hp: 0, atk: 0, mp: 0 };
+  [...new Set(kinds)].forEach(key => {
+    const def = getDecorationItemDef(key);
+    if (!def || !def.effect) return;
+    total.hp += def.effect.hp || 0;
+    total.atk += def.effect.atk || 0;
+    total.mp += def.effect.mp || 0;
+  });
+  total.hp = Math.min(total.hp, DECORATION_BONUS_CAPS.hp);
+  total.atk = Math.min(total.atk, DECORATION_BONUS_CAPS.atk);
+  total.mp = Math.min(total.mp, DECORATION_BONUS_CAPS.mp);
+  return total;
+}
+window.computeDecorationBonuses = computeDecorationBonuses;
+
+/** 家具1種の効果表示(例: 最大HP+5)。効果が無い家具は記念品として表示する */
+function getDecorationEffectText(def: DecorationItemDef): string {
+  const e = def.effect;
+  if (!e) return def.key === 'dexstand' ? '記念品（強さの効果なし）' : '効果なし';
+  const parts: string[] = [];
+  if (e.hp) parts.push(`最大HP+${e.hp}`);
+  if (e.atk) parts.push(`こうげき+${e.atk}`);
+  if (e.mp) parts.push(`最大MP+${e.mp}`);
+  return parts.length ? parts.join('・') : '効果なし';
+}
+window.getDecorationEffectText = getDecorationEffectText;
+
+/** 置いている家具の効果合計の表示(例: 最大HP+18・こうげき+1・最大MP+5) */
+function getDecorationBonusSummaryText(bonuses: DecorationBonuses = computeDecorationBonuses()): string {
+  const parts: string[] = [];
+  if (bonuses.hp) parts.push(`最大HP+${bonuses.hp}`);
+  if (bonuses.atk) parts.push(`こうげき+${bonuses.atk}`);
+  if (bonuses.mp) parts.push(`最大MP+${bonuses.mp}`);
+  return parts.length ? parts.join('・') : 'まだ効果なし';
+}
+window.getDecorationBonusSummaryText = getDecorationBonusSummaryText;
+
+/** ステータスへ反映済みの家具ボーナス合計(新規なかまの計算・セーブで使う) */
+function getDecorationBonusApplied(): DecorationBonuses {
+  return { hp: decoHpBonusApplied, atk: decoAtkBonusApplied, mp: decoMpBonusApplied };
+}
+window.getDecorationBonusApplied = getDecorationBonusApplied;
+
+/** セーブから反映済み合計を戻す(旧セーブは0として扱う) */
+function setDecorationBonusApplied(hp: number, atk: number, mp: number): void {
+  const safe = (v: number) => (typeof v === 'number' && Number.isFinite(v)) ? Math.max(0, Math.floor(v)) : 0;
+  decoHpBonusApplied = safe(hp);
+  decoAtkBonusApplied = safe(atk);
+  decoMpBonusApplied = safe(mp);
+}
+window.setDecorationBonusApplied = setDecorationBonusApplied;
+
+/** 新規開始用: 反映済み合計だけを0へ戻す(なかまのステータスは新規開始側で作り直される) */
+function resetDecorationBonusApplied(): void {
+  decoHpBonusApplied = 0;
+  decoAtkBonusApplied = 0;
+  decoMpBonusApplied = 0;
+}
+window.resetDecorationBonusApplied = resetDecorationBonusApplied;
+
+/**
+ * 家具ボーナスの差分を1体へ反映する。
+ * HPは受けたダメージ量を保つ(増えたら現在HPも同量増え、減ったら同量減る。倒れている仲間は0のまま)。
+ * MPは増えたら現在MPも同量増え、減ったら最大値に収めるだけにする。
+ */
+function applyDecorationBonusDeltaToFighter(f: Fighter, dHp: number, dAtk: number, dMp: number): void {
+  if (dHp !== 0) {
+    f.maxHp = Math.max(1, f.maxHp + dHp);
+    if (f.hp > 0) f.hp = Math.min(f.maxHp, Math.max(1, f.hp + dHp));
+  }
+  if (dAtk !== 0) f.atk = Math.max(1, f.atk + dAtk);
+  if (dMp !== 0 && typeof f.maxMp === 'number') {
+    f.maxMp = Math.max(1, f.maxMp + dMp);
+    if (typeof f.mp === 'number') {
+      f.mp = dMp > 0 ? Math.min(f.maxMp, f.mp + dMp) : Math.min(f.mp, f.maxMp);
+      f.mp = Math.max(0, f.mp);
+    }
+  }
+}
+
+/**
+ * 配置状態から家具ボーナスを計算し、反映済みとの差分だけをなかま全員へ反映する。
+ * 置く・しまう・移動・元に戻す・ロードのあとに呼ぶ。差分が無ければ何もしない。
+ * @returns 反映したかどうか
+ */
+function reconcileDecorationBonuses(): boolean {
+  const desired = computeDecorationBonuses();
+  const dHp = desired.hp - decoHpBonusApplied;
+  const dAtk = desired.atk - decoAtkBonusApplied;
+  const dMp = desired.mp - decoMpBonusApplied;
+  if (dHp === 0 && dAtk === 0 && dMp === 0) return false;
+  const fighters: Fighter[] = [];
+  const seen = new Set<any>();
+  const pushAll = (list: any) => {
+    if (!Array.isArray(list)) return;
+    list.forEach(f => { if (f && !seen.has(f)) { seen.add(f); fighters.push(f); } });
+  };
+  // 主人公+パーティ+ボックス。ゲストNPCと協力戦闘の複製には付けない
+  if (typeof (window as any).getPlayerFighters === 'function') pushAll((window as any).getPlayerFighters());
+  else if (typeof window.getAllFighters === 'function') pushAll(window.getAllFighters());
+  pushAll(window.box);
+  fighters.forEach(f => applyDecorationBonusDeltaToFighter(f, dHp, dAtk, dMp));
+  decoHpBonusApplied = desired.hp;
+  decoAtkBonusApplied = desired.atk;
+  decoMpBonusApplied = desired.mp;
+  if (typeof window.updatePartyPanel === 'function') window.updatePartyPanel();
+  if (typeof window.updateAllyHpList === 'function') window.updateAllyHpList();
+  return true;
+}
+window.reconcileDecorationBonuses = reconcileDecorationBonuses;
 
 /**
  * 2026/12/06 追加(宝箱レア度): 金の宝箱から出す家具を1つ抽選する。
@@ -417,8 +565,8 @@ function clearDecorationSelection(): void {
 }
 
 type DecorationSelectionInfo =
-  | { kind: 'slot'; slotId: string; label: string; x: number; z: number; radius: number; canRotate: boolean; canRemove: boolean }
-  | { kind: 'free'; freeId: string; label: string; x: number; z: number; radius: number; canRotate: boolean; canRemove: boolean }
+  | { kind: 'slot'; slotId: string; itemKey?: string; label: string; x: number; z: number; radius: number; canRotate: boolean; canRemove: boolean }
+  | { kind: 'free'; freeId: string; itemKey?: string; label: string; x: number; z: number; radius: number; canRotate: boolean; canRemove: boolean }
   | { kind: 'movable'; movableId: string; label: string; x: number; z: number; radius: number; canRotate: boolean; canRemove: boolean };
 
 function getDecorationSelectionInfo(): DecorationSelectionInfo | null {
@@ -430,6 +578,7 @@ function getDecorationSelectionInfo(): DecorationSelectionInfo | null {
     return {
       kind: 'slot',
       slotId: slot.id,
+      itemKey: itemKey || undefined,
       label: itemDef ? itemDef.label : slot.label,
       x: slot.x,
       z: slot.z,
@@ -445,6 +594,7 @@ function getDecorationSelectionInfo(): DecorationSelectionInfo | null {
     return {
       kind: 'free',
       freeId: rec.id,
+      itemKey: rec.itemKey,
       label: itemDef ? itemDef.label : 'かざり',
       x: rec.x,
       z: rec.z,
@@ -531,7 +681,13 @@ function updateDecorationEditorUI(): void {
 
   if (selectionEl) {
     if (placementActive) selectionEl.textContent = placementLabel || '家具を置く場所をえらんでね';
-    else if (info) selectionEl.textContent = `${info.label}をえらんだよ`;
+    else if (info) {
+      // 2026/12/09 追加(家具の効果): 選んだ家具の効果も一緒に見せる
+      const infoDef = (info.kind !== 'movable' && info.itemKey) ? getDecorationItemDef(info.itemKey) : null;
+      selectionEl.textContent = infoDef
+        ? `${info.label}をえらんだよ（${getDecorationEffectText(infoDef)}）`
+        : `${info.label}をえらんだよ`;
+    }
     else selectionEl.textContent = `家具をえらぶか、置いた家具を${decorationTapVerb()}`;
   }
   if (statusEl) {
@@ -548,7 +704,8 @@ function updateDecorationEditorUI(): void {
         ? 'このスポットに置く家具をえらんでね'
         : info.canRotate ? '動かす・まわす・しまうが使えるよ' : '動かすことができるよ';
     } else {
-      statusEl.textContent = '「家具をえらぶ」を押してね';
+      // 2026/12/09 追加(家具の効果): 置いている家具の効果合計をいつでも確認できるようにする
+      statusEl.textContent = `「家具をえらぶ」を押してね（今の効果: ${getDecorationBonusSummaryText()}）`;
     }
   }
   if (saveEl) {
@@ -622,6 +779,7 @@ function restoreDecorationUndoSnapshot(snapshot: DecorationUndoSnapshot): void {
   }
   clearDecorationSelection();
   rebuildIslandDecorationsFromState();
+  reconcileDecorationBonuses();
   decorationSessionChanged = true;
   decorationLastSaveOk = typeof saveGame !== 'function' || saveGame(false);
   if (typeof showToast === 'function') showToast(decorationLastSaveOk ? 'ひとつ前に戻したよ' : '戻したけれど、セーブに失敗しました…');
@@ -945,6 +1103,8 @@ function rebuildIslandDecorationsFromState(): void {
   rebuildFreeDecorationsFromState();
   // 2026/12/05 追加: デコモード中で影マップを使い回している場合は、作り直した飾りに合わせて1回描き直す
   if (decoShadowFrozen && typeof islandRenderer !== 'undefined' && islandRenderer) islandRenderer.shadowMap.needsUpdate = true;
+  // 2026/12/09 追加(家具の効果): 作り直した配置状態に合わせてボーナスを合わせ直す
+  reconcileDecorationBonuses();
 }
 window.rebuildIslandDecorationsFromState = rebuildIslandDecorationsFromState;
 
@@ -1122,7 +1282,11 @@ function createDecorationPickerCard(def: DecorationItemDef): HTMLButtonElement {
   label.textContent = def.label;
   const meta = document.createElement('span');
   meta.className = 'decoration-card-meta';
-  meta.textContent = owned > 0 ? `のこり ${owned}` : getDecorationSourceHint(def);
+  // 2026/12/09 追加(家具の効果): 置いたときの効果と、既に効果が出ているかを見せる
+  const effectText = getDecorationEffectText(def);
+  const effectActive = !!def.effect && getPlacedDecorationKinds().includes(def.key);
+  const baseMeta = owned > 0 ? `のこり ${owned}` : getDecorationSourceHint(def);
+  meta.textContent = `${baseMeta}・${effectText}${effectActive ? '（効果中）' : ''}`;
   btn.append(icon, label, meta);
   if (owned > 0) {
     btn.addEventListener('click', () => {
@@ -1148,6 +1312,11 @@ function renderDecorationPickerList(): void {
         ? `${decorationTapVerb()}した場所に置く家具をえらんでね`
         : '置きたい家具をえらんでね';
   }
+  // 2026/12/09 追加(家具の効果): 置いている家具の効果合計をピッカーの先頭で確認できるようにする
+  const summary = document.createElement('div');
+  summary.className = 'decoration-picker-section';
+  summary.textContent = `置いている家具の効果: ${getDecorationBonusSummaryText()}（同じ種類は1回だけ）`;
+  decorationPickerList.appendChild(summary);
   const ownedDefs = DECORATION_ITEM_DEFS.filter(def => (decorationInventory[def.key] || 0) > 0);
   const ownedHeader = document.createElement('div');
   ownedHeader.className = 'decoration-picker-section';
@@ -1779,6 +1948,7 @@ function convertSlotDecorationToFree(slotId: string, x: number, z: number, rotat
   if (typeof showToast === 'function') showToast(`${itemDef.label}を 移動したよ！`);
   if (typeof SFX !== 'undefined' && typeof SFX.menu === 'function') SFX.menu();
   checkDecorationCollectionMilestones();
+  reconcileDecorationBonuses();
   if (typeof saveGame === 'function') saveGame(false);
   return true;
 }
@@ -1814,6 +1984,7 @@ function convertFreeDecorationToSlot(freeId: string, slotId: string, rotation: n
   if (typeof showToast === 'function') showToast(`${itemDef.label}を 移動したよ！`);
   if (typeof SFX !== 'undefined' && typeof SFX.menu === 'function') SFX.menu();
   checkDecorationCollectionMilestones();
+  reconcileDecorationBonuses();
   if (typeof saveGame === 'function') saveGame(false);
   return true;
 }
@@ -1947,9 +2118,10 @@ function placeDecoration(slotId: string, itemKey: string, prebuiltMesh?: any, ro
 
   closeDecorationPicker();
   setDecorationEditorSelection(slotId);
-  if (typeof showToast === 'function') showToast(`${itemDef.label}を かざったよ！`);
+  if (typeof showToast === 'function') showToast(`${itemDef.label}を かざったよ！${itemDef.effect ? `（${getDecorationEffectText(itemDef)}）` : ''}`);
   if (typeof SFX !== 'undefined' && typeof SFX.menu === 'function') SFX.menu();
   checkDecorationCollectionMilestones();
+  reconcileDecorationBonuses();
   if (typeof saveGame === 'function') saveGame(false);
   // 2026/12/09 追加(会話選択肢の拡大): 家具を初めて飾ったときだけ、感想の返事を3トーンで選ぶ
   // (編集の邪魔にならないよう、初回のみ)
@@ -2022,6 +2194,7 @@ function moveDecorationToSlot(sourceSlotId: string, destinationSlotId: string): 
   if (typeof showToast === 'function') showToast('家具を 移動したよ！');
   if (typeof SFX !== 'undefined' && typeof SFX.menu === 'function') SFX.menu();
   checkDecorationCollectionMilestones();
+  reconcileDecorationBonuses();
   if (typeof saveGame === 'function') saveGame(false);
 }
 
@@ -2050,6 +2223,7 @@ function removeDecoration(slotId: string): void {
   setDecorationEditorSelection(slotId);
 
   if (typeof showToast === 'function') showToast(`${itemDef ? itemDef.label : 'アイテム'}を かたづけたよ`);
+  reconcileDecorationBonuses();
   if (typeof saveGame === 'function') saveGame(false);
 }
 
@@ -2085,9 +2259,10 @@ function placeFreeDecoration(itemKey: string, x: number, z: number, rotation: nu
 
   closeDecorationPicker();
   setDecorationFreeSelection(id);
-  if (typeof showToast === 'function') showToast(`${itemDef.label}を かざったよ！`);
+  if (typeof showToast === 'function') showToast(`${itemDef.label}を かざったよ！${itemDef.effect ? `（${getDecorationEffectText(itemDef)}）` : ''}`);
   if (typeof SFX !== 'undefined' && typeof SFX.menu === 'function') SFX.menu();
   checkDecorationCollectionMilestones();
+  reconcileDecorationBonuses();
   if (typeof saveGame === 'function') saveGame(false);
 }
 
@@ -2126,6 +2301,7 @@ function removeFreeDecoration(id: string): void {
   setDecorationEditorSelection(null);
 
   if (typeof showToast === 'function') showToast(`${itemDef ? itemDef.label : 'アイテム'}を かたづけたよ`);
+  reconcileDecorationBonuses();
   if (typeof saveGame === 'function') saveGame(false);
 }
 

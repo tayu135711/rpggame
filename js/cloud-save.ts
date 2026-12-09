@@ -30,6 +30,18 @@ interface CloudState {
   // セーブを上書きしないようにし、起動時・オンライン復帰時に取り込みを
   // 再試行する。旧セーブには無い項目なので、読み込み時の既定値で補う。
   redeemAdoptPending: boolean;
+  // 2026/12/09 追加(実機事故対策): サーバーのセーブを取り込んだ直後は、
+  // 実行中のゲームが古い状態をメモリに保持したままで、再読み込み時の
+  // 離脱時オートセーブ(beforeunload)が古い状態を書き戻し、一致した
+  // lastRevision のまま初期セーブがPUTされてサーバーを上書きした。
+  // 取り込み開始から「再読み込み後に読み込まれたセーブがサーバーの
+  // セーブと一致する」ことを確認できるまで、このガードで同期PUTを止める。
+  // serverAdoptStaleHash は取り込み前のこの端末のセーブ(古い状態)の
+  // 指紋、serverAdoptSaveHash は取り込んだサーバーのセーブの指紋。
+  serverAdoptPending: boolean;
+  serverAdoptRevision: number;
+  serverAdoptStaleHash: string;
+  serverAdoptSaveHash: string;
 }
 
 const CLOUD_STATE_KEY = 'kuutabi_cloud_v1';
@@ -49,6 +61,7 @@ function cloudLoadState(): CloudState {
     dirty: false, pending: null, transferred: false,
     codePromptedFirstSave: false, codePromptedProgress: false, setupDismissedAt: 0,
     displayName: '', pendingDisplayName: '', redeemAdoptPending: false,
+    serverAdoptPending: false, serverAdoptRevision: 0, serverAdoptStaleHash: '', serverAdoptSaveHash: '',
   };
   try {
     const raw = localStorage.getItem(CLOUD_STATE_KEY);
@@ -110,7 +123,7 @@ function cloudStatusText(): string {
     case 'stopped': return '停止中（この端末に保存中）';
     case 'transferred': return '別の端末へ引き継ぎ済み';
     case 'conflict': return '確認が必要です';
-    case 'adopt-pending': return '引き継いだセーブの読み込み待ちです';
+    case 'adopt-pending': return 'セーブの読み込み待ちです';
     case 'error': return cloudLastErrorReason
       ? `保存できません（${cloudLastErrorReason}。この端末に保存中）`
       : '保存できません（この端末に保存中）';
@@ -189,6 +202,14 @@ function cloudSaveSchemaVersion(saveData: string | null): number {
 
 /** ローカルセーブが書かれた直後に save.ts から呼ばれる。 */
 function cloudOnLocalSave(saveData: string): void {
+  // 2026/12/09 追加(実機事故対策): サーバーのセーブの取り込みガード中は、
+  // 古い状態の書き戻しで dirty 化しない(同期PUTの予約もしない)。
+  // 書き戻された内容が本物かどうかは、ガードの検証(cloudVerifyServerAdopt)
+  // がサーバーのセーブと比べて判定する。
+  if (cloudState.serverAdoptPending) {
+    cloudLatestSaveData = saveData;
+    return;
+  }
   // 新しい冒険のセーブが書かれたら、旧セーブ取り込みの抑制は解除する
   // (このセーブが通常の同期でクラウドを上書きする)
   cloudSuppressAdoptAfterDelete = false;
@@ -215,6 +236,8 @@ function cloudOnLocalSaveDeleted(): void {
     cloudState.redeemAdoptPending = false;
     cloudSaveState(cloudState);
   }
+  // 取り込みガードも新しい冒険の選択で取り消す
+  cloudClearServerAdoptPending();
   if (cloudSyncTimer !== null) { window.clearTimeout(cloudSyncTimer); cloudSyncTimer = null; }
   if (cloudState.dirty) {
     cloudState.dirty = false;
@@ -239,6 +262,13 @@ async function cloudSyncNow(force = false): Promise<void> {
   // 古いlastRevisionのまま送ると、revisionが偶然一致したときに
   // サーバーのセーブをこの端末のセーブで上書きしてしまうため。
   if (cloudState.redeemAdoptPending) { cloudSetStatus('adopt-pending'); return; }
+  // 2026/12/09 追加(実機事故対策): サーバーのセーブの取り込みガード中は
+  // まず一致の検証を進め、解けない間はPUTを出さない。
+  if (cloudState.serverAdoptPending) {
+    await cloudVerifyServerAdopt();
+    if (cloudState.serverAdoptPending) { cloudSetStatus('adopt-pending'); return; }
+    if (cloudSyncInFlight) return;
+  }
   if (!force && Date.now() < cloudRetryAt) return;
   const saveData = cloudLatestSaveData || cloudLocalSaveData();
   if (!saveData) return;
@@ -358,7 +388,7 @@ type CloudAdoptResult = 'adopted' | 'no-save' | 'failed' | 'cancelled';
  */
 // 2026/12/09 統合: セーブ選択モーダルで両方を見比べて選んだ場合は、
 // 進行度確認を重ねない(モーダル自体が明示確認の役割を果たす)。
-async function cloudAdoptCloudSaveDetailed(options?: { alreadyCompared?: boolean }): Promise<CloudAdoptResult> {
+async function cloudAdoptCloudSaveDetailed(options?: { alreadyCompared?: boolean; reloadAfter?: boolean }): Promise<CloudAdoptResult> {
   if (!cloudState.deviceId) return 'failed';
   try {
     const result = await cloudApi('GET', '/api/v1/saves/me', undefined, cloudState.deviceId);
@@ -366,6 +396,7 @@ async function cloudAdoptCloudSaveDetailed(options?: { alreadyCompared?: boolean
       // サーバーに守るべきセーブが無いので、取り込み待ちはここで解消する。
       // (同期PUTの停止を解いてから、この端末のセーブを送る)
       cloudState.redeemAdoptPending = false;
+      cloudClearServerAdoptPending();
       cloudState.lastRevision = 0;
       cloudSaveState(cloudState);
       await cloudSyncNow(true);
@@ -399,8 +430,17 @@ async function cloudAdoptCloudSaveDetailed(options?: { alreadyCompared?: boolean
     cloudConflictPending = false;
     cloudLastSyncedSaveData = saveData;
     cloudLatestSaveData = saveData;
+    // 2026/12/09 追加(実機事故対策): 取り込み直後は実行中のゲームが古い
+    // 状態を保持したまま。再読み込み後に「読み込まれたセーブがサーバーの
+    // セーブと一致する」ことを検証できるまでガードでPUTを止める。
+    // 再読み込みする場合は、離脱時オートセーブの書き戻し自体も止める。
+    cloudState.serverAdoptPending = true;
+    cloudState.serverAdoptRevision = cloudState.lastRevision;
+    cloudState.serverAdoptStaleHash = cloudSaveFingerprint(previous);
+    cloudState.serverAdoptSaveHash = cloudSaveFingerprint(saveData);
+    if (options?.reloadAfter) (window as any).__kuutabiSuppressSaveForAdoptReload = true;
     cloudSaveState(cloudState);
-    cloudSetStatus('synced');
+    cloudSetStatus('adopt-pending');
     return 'adopted';
   } catch (err) {
     return 'failed';
@@ -421,6 +461,162 @@ function cloudMarkRedeemAdoptPending(showRetryDialog = true): void {
 }
 
 /**
+ * 2026/12/09 追加(実機事故対策): セーブ内容の指紋。保存時刻(savedAt/updatedAt)
+ * は書き直しのたびに変わるため除いて比べる。古い状態が書き戻されたかどうかを
+ * 判定するために使う(内容そのものは保存しない)。
+ */
+function cloudSaveFingerprint(saveData: string | null): string {
+  if (!saveData) return '';
+  try {
+    const d = JSON.parse(saveData);
+    if (!d || typeof d !== 'object') return '';
+    delete d.savedAt;
+    delete d.updatedAt;
+    const text = JSON.stringify(d);
+    let hash = 0x811c9dc5;
+    for (let i = 0; i < text.length; i++) {
+      hash ^= text.charCodeAt(i);
+      hash = Math.imul(hash, 0x01000193);
+    }
+    return `${text.length}:${(hash >>> 0).toString(16)}`;
+  } catch (err) {
+    return '';
+  }
+}
+
+/**
+ * サーバーのセーブの取り込みガードを立てる。取り込み開始時点で呼び、
+ * 再読み込み後の検証(cloudVerifyServerAdopt)で一致を確認できるまで
+ * 同期PUTを止める。staleSaveData は取り込み前のこの端末のセーブ
+ * (古い状態が書き戻されたときの照合用)。
+ */
+function cloudMarkServerAdoptPending(revision = 0, staleSaveData: string | null = null): void {
+  cloudState.serverAdoptPending = true;
+  if (revision > 0) cloudState.serverAdoptRevision = revision;
+  if (staleSaveData !== null) cloudState.serverAdoptStaleHash = cloudSaveFingerprint(staleSaveData);
+  cloudSaveState(cloudState);
+  if (cloudSyncTimer !== null) { window.clearTimeout(cloudSyncTimer); cloudSyncTimer = null; }
+  cloudSetStatus('adopt-pending');
+}
+
+function cloudClearServerAdoptPending(): void {
+  if (!cloudState.serverAdoptPending && !cloudState.serverAdoptStaleHash && !cloudState.serverAdoptSaveHash) return;
+  cloudState.serverAdoptPending = false;
+  cloudState.serverAdoptRevision = 0;
+  cloudState.serverAdoptStaleHash = '';
+  cloudState.serverAdoptSaveHash = '';
+  cloudSaveState(cloudState);
+  (window as any).__kuutabiSuppressSaveForAdoptReload = false;
+}
+
+let cloudServerAdoptVerifyInFlight = false;
+
+/**
+ * 取り込みガードの検証。再読み込み後の起動時と定期処理で呼ぶ。
+ * - この端末のセーブがサーバーのセーブと一致 → ガードを解いて同期済みにする
+ * - 古い状態(取り込み前のセーブ)が書き戻されている → サーバーから
+ *   取り込み直して再読み込みする(サーバーのセーブはPUTが止まっていたため無事)
+ * - 取り込んだセーブから進んだ内容 → ガードを解いて通常同期に戻す
+ * 取得に失敗したらガードを保持し、PUTは出さないまま次回に再試行する。
+ */
+async function cloudVerifyServerAdopt(): Promise<void> {
+  if (cloudCommStopped || cloudServerAdoptVerifyInFlight) return;
+  if (!cloudState.deviceId || cloudState.transferred || !cloudState.serverAdoptPending) return;
+  cloudServerAdoptVerifyInFlight = true;
+  try {
+    const result = await cloudApi('GET', '/api/v1/saves/me', undefined, cloudState.deviceId);
+    if (result.status === 404) {
+      // サーバーに守るべきセーブが無い。この端末のセーブで続ける
+      cloudClearServerAdoptPending();
+      cloudState.lastRevision = 0;
+      cloudSaveState(cloudState);
+      await cloudSyncNow(true);
+      return;
+    }
+    if (result.status !== 200 || typeof result.body.saveData !== 'string') {
+      cloudSetStatus('adopt-pending');
+      return;
+    }
+    const serverSave = result.body.saveData as string;
+    const serverRevision = Number(result.body.revision) || 0;
+    const localSave = cloudLocalSaveData();
+    if (localSave === serverSave) {
+      cloudClearServerAdoptPending();
+      cloudState.lastRevision = serverRevision;
+      cloudState.lastSyncAt = Date.now();
+      cloudState.dirty = false;
+      cloudLastSyncedSaveData = serverSave;
+      cloudLatestSaveData = serverSave;
+      cloudSaveState(cloudState);
+      cloudSetStatus('synced');
+      return;
+    }
+    const localSummary = cloudSummarizeSave(localSave, Number(localStorage.getItem(`${SAVE_KEY}_savedAt`) || 0));
+    const serverSummary = cloudSummarizeSave(serverSave);
+    const localHash = cloudSaveFingerprint(localSave);
+    const isStaleRewrite = !!localHash && localHash === cloudState.serverAdoptStaleHash;
+    // 進行度(到達ステージ・証・レベル)が取り込んだセーブより後退している
+    // ものは、古い状態の書き戻しとみなす。コインだけの増減では判定しない
+    const progressBehind = !!(localSummary && serverSummary) && (
+      localSummary.maxStage < serverSummary.maxStage
+      || (localSummary.maxStage === serverSummary.maxStage && localSummary.proofs < serverSummary.proofs)
+      || (localSummary.maxStage === serverSummary.maxStage && localSummary.proofs === serverSummary.proofs && localSummary.level < serverSummary.level)
+    );
+    if (isStaleRewrite || progressBehind || !localSave) {
+      // サーバーから取り込み直す。書き戻された古いセーブは控えに残す
+      if (localSave) {
+        try { localStorage.setItem(`${SAVE_KEY}_backup`, localSave); } catch (err) { /* noop */ }
+      }
+      localStorage.setItem(SAVE_KEY, serverSave);
+      localStorage.setItem(`${SAVE_KEY}_savedAt`, String(Date.now()));
+      cloudState.lastRevision = serverRevision;
+      cloudState.lastSyncAt = Date.now();
+      cloudState.dirty = false;
+      cloudState.serverAdoptRevision = serverRevision;
+      cloudState.serverAdoptSaveHash = cloudSaveFingerprint(serverSave);
+      cloudLastSyncedSaveData = serverSave;
+      cloudLatestSaveData = serverSave;
+      cloudSaveState(cloudState);
+      cloudSetStatus('adopt-pending');
+      // 再読み込みの離脱時オートセーブで古い状態を書き戻さない
+      (window as any).__kuutabiSuppressSaveForAdoptReload = true;
+      showToast('サーバーの続きを読み込みました。再読み込みします…');
+      window.setTimeout(() => window.location.reload(), 800);
+      return;
+    }
+    // 取り込み後にサーバー側も変わっていたら、進んだ内容かどうかを
+    // 機械的に決めず、競合として選んでもらう(黙って上書きしない)
+    if (serverRevision !== cloudState.serverAdoptRevision) {
+      cloudClearServerAdoptPending();
+      cloudConflictPending = true;
+      cloudSetStatus('conflict');
+      void cloudShowConflictDialog();
+      return;
+    }
+    // 取り込んだセーブから進んだ内容。ガードを解いて通常同期に戻す
+    cloudClearServerAdoptPending();
+    cloudState.lastRevision = serverRevision;
+    cloudState.dirty = true;
+    cloudSaveState(cloudState);
+    await cloudSyncNow(true);
+  } catch (err) {
+    cloudSetStatus('adopt-pending');
+  } finally {
+    cloudServerAdoptVerifyInFlight = false;
+  }
+}
+
+/**
+ * 未プレイの初期セーブかどうか(保守的な判定)。
+ * 到達ステージ1以下・主人公Lv1以下・コイン0・証0 のすべてを満たす場合のみ
+ * 未プレイとみなす。少しでも遊んだ形跡があれば「進行あり」として扱う。
+ */
+function cloudIsUnplayedSave(summary: CloudSaveSummary | null): boolean {
+  if (!summary) return false;
+  return summary.maxStage <= 1 && summary.level <= 1 && summary.coins === 0 && summary.proofs === 0;
+}
+
+/**
  * 引き継ぎ後のセーブ取り込みを再試行する。成功したら再読み込みして続きから遊べるようにする。
  * 定期処理からの自動再試行では、失敗してもダイアログを繰り返し出さない。
  */
@@ -430,7 +626,7 @@ async function cloudRetryRedeemAdopt(showDialogOnFailure = true): Promise<boolea
   if (cloudRedeemAdoptInFlight) return false;
   cloudRedeemAdoptInFlight = true;
   try {
-    const result = await cloudAdoptCloudSaveDetailed();
+    const result = await cloudAdoptCloudSaveDetailed({ reloadAfter: true });
     if (result === 'adopted') {
       showToast('引き継ぎが 完了しました！再読み込みします…');
       window.setTimeout(() => window.location.reload(), 800);
@@ -555,6 +751,42 @@ async function cloudShowConflictDialog(notice?: string): Promise<void> {
     } catch (err) { /* 取得できなくても選べるよう、材料なしで進める */ }
 
     const both = !!(localSummary && serverSummary);
+
+    // 2026/12/09 追加(実機事故対策): 片方が未プレイの初期セーブでもう片方に
+    // 進行がある場合は、選ばせず進んでいる方を自動採用する(ユーザー指摘)。
+    // 両方とも未プレイならサーバー側に寄せて同期済みにする。両方に進行が
+    // ある場合だけ選択モーダルを出す。要約が取れない場合は従来どおり出す。
+    // 自動採用に失敗したらモーダルへ落として手で選べるようにする。
+    if (both) {
+      const localUnplayed = cloudIsUnplayedSave(localSummary);
+      const serverUnplayed = cloudIsUnplayedSave(serverSummary);
+      if (localUnplayed) {
+        cloudMarkServerAdoptPending(serverRevision ?? 0, cloudLocalSaveData());
+        if (typeof (window as any).showLoadingOverlay === 'function') (window as any).showLoadingOverlay('読み込み中…');
+        const adoptResult = await cloudAdoptCloudSaveDetailed({ alreadyCompared: true, reloadAfter: true });
+        if (adoptResult === 'adopted' || adoptResult === 'no-save') {
+          cloudConflictDialogOpen = false;
+          showToast('サーバーの続きを読み込みました。再読み込みします…');
+          window.setTimeout(() => window.location.reload(), 800);
+          return;
+        }
+        if (typeof (window as any).hideLoadingOverlay === 'function') (window as any).hideLoadingOverlay();
+        cloudClearServerAdoptPending();
+        cloudConflictPending = true;
+        cloudSetStatus('conflict');
+        showToast('サーバーの続きを読み込めませんでした。通信を確認して、もう一度お試しください');
+      } else if (serverUnplayed && !localUnplayed) {
+        await cloudForceOverwrite();
+        if (cloudStatus === 'synced') {
+          cloudConflictDialogOpen = false;
+          showToast('この端末の続きを保存しました');
+          return;
+        }
+        cloudConflictPending = true;
+        cloudSetStatus('conflict');
+      }
+    }
+
     const newerSide = both ? (localSummary!.savedAt === serverSummary!.savedAt ? null : (localSummary!.savedAt > serverSummary!.savedAt ? 'local' : 'server')) : null;
     const aheadSide = both ? (localSummary!.maxStage === serverSummary!.maxStage ? null : (localSummary!.maxStage > serverSummary!.maxStage ? 'local' : 'server')) : null;
     // 表示項目がすべて一致する場合は「新しい」を付けず、おすすめは同期済みのサーバー側にする
@@ -629,6 +861,10 @@ async function cloudShowConflictDialog(notice?: string): Promise<void> {
     };
 
     // 押下時にサーバー側を再取得し、表示した内容と食い違えば実行せず出し直す。
+    // 再取得は読み取り(GET)のみで、再取得の前後で競合状態
+    // (cloudConflictPending)と取り込みガードは解除しない。再取得中に
+    // 同期PUTが出る経路は作らない(競合中は cloudSyncNow が止まる)。
+    // 出し直しでは最新の要約で自動採用(初期セーブ判定)もやり直す。
     // 再取得に失敗したら従来の選択を実行する(通信失敗で操作を止めない)。
     let picking = false;
     const serverChangedSinceDisplay = async (): Promise<boolean> => {
@@ -668,9 +904,11 @@ async function cloudShowConflictDialog(notice?: string): Promise<void> {
       cloudConflictDialogOpen = false;
       // 取り込みの間「読み込み中…」を表示し、成功時は再読み込みまで続ける
       if (typeof (window as any).showLoadingOverlay === 'function') (window as any).showLoadingOverlay('読み込み中…');
+      // 取り込み開始時点でガードを立て、再読み込み後の検証までPUTを止める
+      cloudMarkServerAdoptPending(serverRevision ?? 0, cloudLocalSaveData());
       // 両方の材料を比べて選んだ場合だけ二重確認を省く。サーバー取得に失敗した簡易表示では
       // 比較できていないため、進行度が低い場合の明示確認(PR #82 の歯止め)を残す。
-      void cloudAdoptCloudSaveDetailed({ alreadyCompared: both }).then((adoptResult) => {
+      void cloudAdoptCloudSaveDetailed({ alreadyCompared: both, reloadAfter: true }).then((adoptResult) => {
         // 2026/12/08 修正(夜間監査): 取り込み失敗時もリロードして成功したように見えていた。
         // 失敗時はリロードせず、競合状態を保持して再試行できるようにする。
         if (adoptResult === 'adopted' || adoptResult === 'no-save') {
@@ -679,21 +917,27 @@ async function cloudShowConflictDialog(notice?: string): Promise<void> {
         } else if (adoptResult === 'cancelled') {
           // 進行度の確認でやめた場合は、ローカルを守って選択画面へ戻す
           if (typeof (window as any).hideLoadingOverlay === 'function') (window as any).hideLoadingOverlay();
+          cloudClearServerAdoptPending();
           cloudConflictPending = true;
           cloudSetStatus('conflict');
           showToast('読み込みを やめました。この端末のセーブは そのままです');
           void cloudShowConflictDialog();
         } else {
+          // 取り込み失敗時は競合状態を保持し、選択画面へ戻して再試行できるようにする(PUTは出さない)
           if (typeof (window as any).hideLoadingOverlay === 'function') (window as any).hideLoadingOverlay();
+          cloudClearServerAdoptPending();
           cloudConflictPending = true;
           cloudSetStatus('conflict');
           showToast('サーバーの続きを読み込めませんでした。通信を確認して、もう一度お試しください');
+          void cloudShowConflictDialog();
         }
       }).catch(() => {
         if (typeof (window as any).hideLoadingOverlay === 'function') (window as any).hideLoadingOverlay();
+        cloudClearServerAdoptPending();
         cloudConflictPending = true;
         cloudSetStatus('conflict');
         showToast('サーバーの続きを読み込めませんでした。通信を確認して、もう一度お試しください');
+        void cloudShowConflictDialog();
       });
     });
     const pickLocal = guardPick(() => {
@@ -734,6 +978,8 @@ async function cloudForceOverwrite(): Promise<void> {
   cloudConflictPending = false;
   // この端末のセーブで上書きする選択は、引き継ぎの取り込み待ちより優先する
   cloudState.redeemAdoptPending = false;
+  // 取り込みガードもこの選択で解く(この端末のセーブを正として送る)
+  cloudClearServerAdoptPending();
   cloudSaveState(cloudState);
   try {
     const current = await cloudApi('GET', '/api/v1/saves/me', undefined, cloudState.deviceId);
@@ -982,6 +1228,14 @@ async function cloudIssueCode(): Promise<void> {
     cloudShowRedeemAdoptRetryDialog();
     return;
   }
+  if (cloudState.serverAdoptPending) {
+    // まず一致の検証を進め、解けたら発行へ進む
+    await cloudVerifyServerAdopt();
+    if (cloudState.serverAdoptPending) {
+      showToast('セーブの読み込みが 終わってから 発行してください');
+      return;
+    }
+  }
   if (cloudLocalSaveData()) {
     for (let i = 0; i < 150 && cloudSyncInFlight; i++) {
       await new Promise((r) => window.setTimeout(r, 200));
@@ -1055,11 +1309,13 @@ async function cloudInit(): Promise<void> {
     cloudResumePending();
     // 取り込み待ちの間は同期PUTではなく取り込みの再試行を優先する
     if (cloudState.redeemAdoptPending) void cloudRetryRedeemAdopt(false);
+    else if (cloudState.serverAdoptPending) void cloudVerifyServerAdopt();
     else void cloudSyncNow();
   });
   window.setInterval(() => {
     cloudResumePending();
     if (cloudState.redeemAdoptPending) void cloudRetryRedeemAdopt(false);
+    else if (cloudState.serverAdoptPending) void cloudVerifyServerAdopt();
     else if (cloudState.dirty && cloudState.deviceId && !cloudState.transferred) void cloudSyncNow();
   }, 30000);
   // プレゼンス（管理画面のオンライン人数用）。60秒ごとの小さな合図だけ送る。
@@ -1117,6 +1373,12 @@ async function cloudInit(): Promise<void> {
       await cloudRetryRedeemAdopt();
       return;
     }
+    // 2026/12/09 追加(実機事故対策): 取り込みガード中は通常の起動時チェック
+    // ではなく、読み込まれたセーブがサーバーのセーブと一致するか検証する
+    if (cloudState.serverAdoptPending) {
+      await cloudVerifyServerAdopt();
+      return;
+    }
     await cloudCheckRemoteAtStartup();
     return;
   }
@@ -1157,6 +1419,8 @@ async function cloudCheckRemoteAtStartup(): Promise<void> {
   if (!cloudState.deviceId) return;
   // 取り込み待ちの間は競合判定に回さず、取り込みの再試行へ進む
   if (cloudState.redeemAdoptPending) { await cloudRetryRedeemAdopt(); return; }
+  // 取り込みガード中は競合判定に回さず、一致の検証へ進む
+  if (cloudState.serverAdoptPending) { await cloudVerifyServerAdopt(); return; }
   try {
     const result = await cloudApi('GET', '/api/v1/saves/me', undefined, cloudState.deviceId);
     if (result.status === 404) {
@@ -1528,6 +1792,8 @@ function cloudWireSettingsButtons(): void {
     cloudRetryAt = 0;
     // 引き継ぎの取り込み待ちでは、「今すぐ保存」で取り込みを再試行する
     if (cloudState.redeemAdoptPending) { void cloudRetryRedeemAdopt(); return; }
+    // 取り込みガード中は、「今すぐ保存」で一致の検証を進める
+    if (cloudState.serverAdoptPending) { void cloudVerifyServerAdopt(); return; }
     void cloudSyncNow(true);
   });
   const issueBtn = document.getElementById('btn-cloud-issue-code');
@@ -1569,6 +1835,7 @@ async function cloudDeleteAccount(): Promise<void> {
         dirty: false, pending: null, transferred: false,
         codePromptedFirstSave: false, codePromptedProgress: false, setupDismissedAt: Date.now(),
         displayName: '', pendingDisplayName: '', redeemAdoptPending: false,
+        serverAdoptPending: false, serverAdoptRevision: 0, serverAdoptStaleHash: '', serverAdoptSaveHash: '',
       };
       cloudSaveState(cloudState);
       cloudSetStatus('local');

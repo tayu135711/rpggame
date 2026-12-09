@@ -609,8 +609,9 @@ async function pressZUntil(x, z, cond, desc, timeoutMs = 90000) {
 async function openChestById(id) {
   const pos = ev(`(() => { const c = chests.find(c => c.id === '${id}'); return c ? { x: c.mesh.position.x, z: c.mesh.position.z } : null; })()`);
   if (!pos) throw new Error(`宝箱が無い: ${id}`);
-  await pressZAt(pos.x, pos.z + 0.8);
-  await fieldSettle(`宝箱 ${id} が開く`, `openedChestIds.has('${id}')`, 60000);
+  // 宝箱はZの押し始め(エッジ)で開くため、負荷でフレームが遅れると1回の押下を取りこぼす。
+  // 開くまで押し直す (pressZUntil は戦闘・モーダル割り込みも処理する)
+  await pressZUntil(pos.x, pos.z + 0.8, `openedChestIds.has('${id}')`, `宝箱 ${id} が開く`, 60000);
 }
 /** 階段ゲートで次の階へ進む */
 async function goStairs(nextFloorExpr) {

@@ -58,7 +58,7 @@ check('星5装備の入手は宝箱側(目玉プール・ボス再戦表)が生�
 check('モンスターは捕獲と食材合成で手に入る(レア度表と合成のレア度計算が残る)',
   /function rollMonsterCaptureRarity/.test(config)
   && /Math\.round\(\(rarityA \+ rarityB\) \/ 2\)/.test(fusion));
-check('村のぶきやは星4まで(星5を店に置かない)', read('js/village-town.ts').includes('const r = Math.min(4, Math.max(1, th.rarity))'));
+check('村のぶきやはステージ帯の上限まで(星5を店に置かない)', read('js/village-town.ts').includes('const r = Math.min(stageCap, Math.max(1, th.rarity))'));
 
 console.log('\n[remove-gacha] ダイヤショップの直接購入とダイヤ経済');
 for (const fn of ['buyCatchInsurance', 'buyExpBoost', 'buySweetScent', 'buyNutritionEquip']) {

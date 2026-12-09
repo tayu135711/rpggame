@@ -123,3 +123,14 @@ const fallbackEval = loadActualFunction('js/character-draw.ts', 'buildDrawnAllyF
 
 console.log(`お絵かきAI評価テスト: ${passed} passed, ${failed} failed`);
 process.exitCode = failed ? 1 : 0;
+
+{
+  // 2026/12/09 追加: 本番実測(応答3.0〜5.5秒・接続切断あり)を受けて、
+  // タイムアウト延長と通信エラー時の再試行が入っていることを固定する
+  const drawSrc = require('fs').readFileSync(require('path').join(__dirname, '../js/character-draw.ts'), 'utf8');
+  const timeoutMatch = drawSrc.match(/DRAWN_ALLY_AI_TIMEOUT_MS = (\d+)/);
+  check('AI評価のタイムアウトが15秒以上ある', !!timeoutMatch && Number(timeoutMatch[1]) >= 15000);
+  const attemptsMatch = drawSrc.match(/DRAWN_ALLY_AI_MAX_ATTEMPTS = (\d+)/);
+  check('AI評価に再試行がある', !!attemptsMatch && Number(attemptsMatch[1]) >= 2);
+  check('AI評価中の待ち表示がある', drawSrc.includes('AIが絵をみてるよ'));
+}

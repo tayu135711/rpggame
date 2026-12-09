@@ -58,8 +58,8 @@ save.party = [
   mkFighter('いちごスライム', 8, {}),
 ];
 save.box = [mkFighter('バースデーケーキ王', 20, { maxHp: 300, atk: 60 })];
-save.signatureEquipInventory = [{ key: 'choco', equippedTo: null }];
-save.signatureEquipObtained = ['choco'];
+save.signatureEquipInventory = [{ id: 9001, key: 'cacaoFragment' }];
+save.signatureEquipObtained = ['cacaoFragment'];
 
 const browser = await chromium.launch({
   headless: !process.env.E2E_HEADED,

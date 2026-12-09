@@ -63,6 +63,14 @@ check('JS: フレーミングは画角から収まる距離を計算する', par
 check('JS: 撮影結果を測って寄せ直す2段撮影がある', partyTs.includes('function renderFramedCapture') && partyTs.includes('const targetFill = 0.9') && (partyTs.match(/renderFramedCapture\(model, /g) || []).length >= 4);
 check('JS: 旧フレーミング(最大寸法×0.7×2.3)が残っていない', !partyTs.includes('radius * 2.3'));
 check('JS: ステータス用プレビュー(384px)がある', partyTs.includes('function getStatusPreviewUrl') && partyTs.includes('renderFramedCapture(model, 384)'));
+// 横展開: パーティ画面の大型ポートレートも撮影結果を測って寄せ直す(基準0.88)
+check('JS: ポートレートも2段撮影で見かけの大きさをそろえる', partyTs.includes('function getPartyPortraitUrl') && partyTs.includes('const targetFill = 0.88'));
+// 専用装備ボタンが押せない不具合: 会話ウィンドウ(--z-confirm)がカードより手前だと
+// カード下部を覆ってボタンが押せなくなるため、カードは会話より手前に出す
+check('CSS: ステータスモーダルは会話ウィンドウより手前', css.includes('z-index: calc(var(--z-confirm) + 1);') && css.includes('#denpa-status-modal'));
+// 縦が短い画面で上半分が縮んで下半分へ重ならないこと・パネル全体スクロールへ切り替わること
+check('CSS: 上半分は縮ませない', /\.denpa-status-header,\s*\n\.denpa-stats-list,\s*\n\.denpa-exp-block \{\s*\n  flex: none;/.test(css));
+check('CSS: 縦が短い画面では左パネル全体がスクロールする', /@media \(max-height: 480px\) \{[\s\S]*?\.denpa-status-left \{\s*\n    overflow-y: auto;/.test(css));
 check('JS: ステータス画面はプレビュー画像を使う', dexTs.includes('getStatusPreviewUrl(fighter)'));
 check('JS: プレゼント説明はアイテムごとの行で出す', dexTs.includes('denpa-present-growth-row') && dexTs.includes('denpa-present-growth-rest'));
 check('CSS: プレゼント行のスタイルがある', css.includes('.denpa-present-growth-row') && css.includes('.denpa-present-growth-name'));

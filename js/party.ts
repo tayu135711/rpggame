@@ -876,6 +876,55 @@ function getPartyPortraitUrl(fighter: Fighter): string {
   _captureRenderer.setClearColor(0x000000, 0);
   _captureRenderer.clear();
   _captureRenderer.render(_portraitScene, _portraitCamera);
+
+  // 2026/12/09 追加(レベルアップカード統一の横展開): パーティ画面の大型ポートレートも
+  // アイコンと同じ2段撮影で見かけの大きさをそろえる。バウンディングボックスだけでは
+  // 丸いキャラと平らなキャラで見かけがずれるため、撮影結果の不透明ピクセル範囲を測り、
+  // 制限側の軸が枠の88%を占める距離と中心へ寄せ直して撮り直す(カメラの向きは維持)。
+  if (!_measureCanvas) _measureCanvas = document.createElement('canvas');
+  const bw = _captureCanvas.width, bh = _captureCanvas.height;
+  _measureCanvas.width = bw; _measureCanvas.height = bh;
+  const g = _measureCanvas.getContext('2d');
+  if (g && bw > 0 && bh > 0) {
+    g.clearRect(0, 0, bw, bh);
+    g.drawImage(_captureCanvas, 0, 0);
+    const data = g.getImageData(0, 0, bw, bh).data;
+    let minX = Infinity, minY = Infinity, maxX = -1, maxY = -1;
+    for (let y = 0; y < bh; y++) {
+      for (let x = 0; x < bw; x++) {
+        const alpha = data[(y * bw + x) * 4 + 3];
+        if (alpha !== undefined && alpha > 16) {
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+      }
+    }
+    if (maxX >= 0) {
+      const cw = maxX - minX + 1, ch = maxY - minY + 1;
+      const fill = Math.max(cw / bw, ch / bh);
+      const targetFill = 0.88;
+      const scale = Math.min(2, Math.max(0.5, fill / targetFill));
+      const lookAt = new THREE.Vector3(center.x, center.y + size.y * 0.08, center.z);
+      const dir = _portraitCamera.position.clone().sub(lookAt);
+      const dist = dir.length();
+      const newDist = dist * scale;
+      _portraitCamera.updateMatrixWorld();
+      const right = new THREE.Vector3().setFromMatrixColumn(_portraitCamera.matrixWorld, 0);
+      const up = new THREE.Vector3().setFromMatrixColumn(_portraitCamera.matrixWorld, 1);
+      const worldPerPx = 2 * tanV * newDist / bh;
+      const dx = ((minX + maxX) / 2 - bw / 2) * worldPerPx;
+      const dy = ((minY + maxY) / 2 - bh / 2) * worldPerPx;
+      const shift = right.multiplyScalar(dx).add(up.multiplyScalar(-dy));
+      const newLookAt = lookAt.clone().add(shift);
+      _portraitCamera.position.copy(newLookAt).add(dir.normalize().multiplyScalar(newDist));
+      _portraitCamera.lookAt(newLookAt);
+      _portraitCamera.updateProjectionMatrix();
+      _captureRenderer.clear();
+      _captureRenderer.render(_portraitScene, _portraitCamera);
+    }
+  }
   fighter._portraitUrl = _captureCanvas.toDataURL('image/png');
 
   _portraitScene.remove(model);

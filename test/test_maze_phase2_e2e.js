@@ -849,10 +849,17 @@ async function openBossRewardAndReturn(stageNo) {
         check('壁際操作: 南壁へ押し続けてもカメラが北へ回らない(視点反転なし)',
           typeof minDiff === 'number' && minDiff > 1.5, `最小z差=${minDiff}`);
         const zBeforeW = ev(`player.position.z`);
-        ev(`window.__camMinDiff = Infinity; window.keys['w'] = true;`);
-        await sleep(2500);
-        ev(`window.keys['w'] = false; window.__camOn = false;`);
-        const zAfterW = ev(`player.position.z`);
+        // 南壁へ押し続ける間に敵と当たって戦闘・会話が始まっていることがあるため、
+        // 北上は「動くまで押し直す」形にして、途中の会話も送る
+        let zAfterW = zBeforeW;
+        for (let attempt = 0; attempt < 4 && !(zAfterW < zBeforeW - 0.5); attempt++) {
+          await drainDialogues(8000);
+          ev(`window.__camMinDiff = Infinity; window.keys['w'] = true;`);
+          await sleep(2500);
+          ev(`window.keys['w'] = false;`);
+          zAfterW = ev(`player.position.z`);
+        }
+        ev(`window.__camOn = false;`);
         const minDiffW = ev(`window.__camMinDiff`);
         check('壁際操作: Wで北へ動く(入力どおり)', zAfterW < zBeforeW - 0.5, `z ${zBeforeW} -> ${zAfterW}`);
         check('壁際操作: 北上中もカメラは南側のまま', typeof minDiffW === 'number' && minDiffW > 0, `最小z差=${minDiffW}`);

@@ -1716,14 +1716,23 @@ function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = fals
   // (戦闘後に近づき直せば、どのプロンプトも再び聞かれる)。
   if (typeof window.closeConfirmDialog === 'function' && (window as any).confirmDialogOpen) {
     window.closeConfirmDialog();
-    if (typeof bossGate !== 'undefined' && bossGate) (bossGate as any).promptOpen = false;
-    if (typeof pendingHealSpot !== 'undefined' && pendingHealSpot) (pendingHealSpot as any).promptOpen = false;
-    if (typeof corridorEntrances !== 'undefined' && Array.isArray(corridorEntrances)) {
-      corridorEntrances.forEach((c: any) => { if (c) c.promptOpen = false; });
-    }
-    if (typeof fakeExits !== 'undefined' && Array.isArray(fakeExits)) {
-      fakeExits.forEach((f: any) => { if (f) f.promptOpen = false; });
-    }
+  }
+  // 2026/12/09 修正(実機報告: ゲートの確認が戦闘後に再表示されない):
+  // startBattle の冒頭で closeAllVisibleOverlays が先に確認ダイアログを閉じるため、
+  // 上の分岐(confirmDialogOpen のときだけ promptOpen を戻す)を通らなくなり、
+  // promptOpen が true のまま残ってゲート等が二度と聞かれなくなっていた。
+  // promptOpen のリセットはダイアログの開閉状態によらず必ず行う
+  // (開いていないプロンプトの promptOpen は元々 false なので無害)。
+  if (typeof bossGate !== 'undefined' && bossGate) (bossGate as any).promptOpen = false;
+  if (typeof pendingHealSpot !== 'undefined' && pendingHealSpot) (pendingHealSpot as any).promptOpen = false;
+  if (typeof corridorEntrances !== 'undefined' && Array.isArray(corridorEntrances)) {
+    corridorEntrances.forEach((c: any) => { if (c) c.promptOpen = false; });
+  }
+  if (typeof fakeExits !== 'undefined' && Array.isArray(fakeExits)) {
+    fakeExits.forEach((f: any) => { if (f) f.promptOpen = false; });
+  }
+  if (typeof mysteryElders !== 'undefined' && Array.isArray(mysteryElders)) {
+    mysteryElders.forEach((e: any) => { if (e) e.promptOpen = false; });
   }
   // 前の敗北演出の遅延処理と表示を、新しい戦闘へ持ち越さない。
   if (gameOverReturnTimeout !== null) {

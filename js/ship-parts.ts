@@ -317,7 +317,10 @@ function buildShipFlagMaterial(species: any): any {
           c2.beginPath();
           c2.arc(256, 168, 120, 0, Math.PI * 2);
           c2.clip();
-          c2.drawImage(img, 256 - 150, 168 - 150, 300, 300);
+          // 2026/12/09 変更: 撮影画像はキャラがほぼ全面に写るため、円の直径
+          // (240) より大きく描くと顔の端が切れる。画像全体が円に収まる
+          // 大きさ (238) で描き、イラスト全体が見えるようにする。
+          c2.drawImage(img, 256 - 119, 168 - 119, 238, 238);
           c2.restore();
           c2.beginPath();
           c2.arc(256, 168, 124, 0, Math.PI * 2);

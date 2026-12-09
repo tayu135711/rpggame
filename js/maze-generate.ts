@@ -2653,6 +2653,8 @@ function updateSurpriseElements(dt: number): void {
 
   // 5 偽の出口(近づいたら確認ダイアログ。本物と同じ文面が罠)
   for (const f of fakeExits) {
+    // 2026/12/09 追加: ダイアログが開いていないのに promptOpen が残っていたら古い待ち状態として戻す
+    if (f.promptOpen && !(window as any).confirmDialogOpen) f.promptOpen = false;
     if (f.used || f.promptOpen) continue;
     const dist = Math.hypot(player.position.x - f.x, player.position.z - f.z);
     if (dist < FAKE_EXIT_TRIGGER_DIST && !f.promptAnswered) {
@@ -4648,18 +4650,23 @@ function spawnMimic(x: number, z: number): void {
   if (typeof window.enhanceCharacterModel === 'function') window.enhanceCharacterModel(mesh, { outlineColor: 0x2d2030, accentColor: mimicAccent, accentIntensity: 0.55 });
   // 2026/12/03 追加(dg): フィールドでも戦闘と同じ手足の方針を適用する。
   applyFieldLimbPolicy(mesh, 'ミミック');
-  mesh.scale.set(1.25, 1.25, 1.25);
+  // 2026/12/09 変更: 守りボスなのでボス級の大きさへ正規化する(従来は1.25倍指定)。
+  const mimicNormalized = normalizeFieldBossMesh(mesh,
+    typeof window.FIELD_GUARD_TARGET_HEIGHT === 'number' ? window.FIELD_GUARD_TARGET_HEIGHT : 3.1,
+    typeof window.FIELD_GUARD_MAX_SPAN === 'number' ? window.FIELD_GUARD_MAX_SPAN : 3.5);
   mesh.position.set(x, 0, z);
   if (window.scene) window.scene.add(mesh);
   const marker = buildEnemyAlertMarker(true);
   marker.visible = true;
   mesh.add(marker);
+  placeFieldBossMarker(marker, mimicNormalized.topY, mimicNormalized.scale, 2.0);
   enemies.push({
     mesh, type: mimicType, hp: mimicType.baseHp, maxHp: mimicType.baseHp, alive: true,
     isGuardBoss: true, isMimic: true, wasChasing: false, visionRange: 8.5,
     visionAngle: Math.cos(Math.PI * 0.34), wanderTarget: new THREE.Vector3(x, 0, z),
     wanderTimer: 0, isDiscountSticker: false, chaseSpeedMult: 0.85,
-    displayLevel: rollDisplayLevelForStage(currentStageNo, false)
+    displayLevel: rollDisplayLevelForStage(currentStageNo, false),
+    labelHeight: mimicNormalized.height + 0.5
   });
 }
 
@@ -4688,18 +4695,23 @@ function spawnChocoBar(x: number, z: number): void {
   if (typeof window.enhanceCharacterModel === 'function') window.enhanceCharacterModel(mesh, { outlineColor: 0x2d2030, accentColor: chocoAccent, accentIntensity: 0.55 });
   // 2026/12/03 追加(dg): フィールドでも戦闘と同じ手足の方針を適用する(板チョコは手足なし)。
   applyFieldLimbPolicy(mesh, '板チョコ');
-  mesh.scale.set(1.25, 1.25, 1.25);
+  // 2026/12/09 変更: 守りボスなのでボス級の大きさへ正規化する(従来は1.25倍指定)。
+  const chocoNormalized = normalizeFieldBossMesh(mesh,
+    typeof window.FIELD_GUARD_TARGET_HEIGHT === 'number' ? window.FIELD_GUARD_TARGET_HEIGHT : 3.1,
+    typeof window.FIELD_GUARD_MAX_SPAN === 'number' ? window.FIELD_GUARD_MAX_SPAN : 3.5);
   mesh.position.set(x, 0, z);
   if (window.scene) window.scene.add(mesh);
   const marker = buildEnemyAlertMarker(true);
   marker.visible = true;
   mesh.add(marker);
+  placeFieldBossMarker(marker, chocoNormalized.topY, chocoNormalized.scale, 2.0);
   enemies.push({
     mesh, type: chocoType, hp: chocoType.baseHp, maxHp: chocoType.baseHp, alive: true,
     isGuardBoss: true, isChocoBar: true, wasChasing: false, visionRange: 8.5,
     visionAngle: Math.cos(Math.PI * 0.34), wanderTarget: new THREE.Vector3(x, 0, z),
     wanderTimer: 0, isDiscountSticker: false, chaseSpeedMult: 0.85,
-    displayLevel: rollDisplayLevelForStage(currentStageNo, false)
+    displayLevel: rollDisplayLevelForStage(currentStageNo, false),
+    labelHeight: chocoNormalized.height + 0.5
   });
 }
 
@@ -5820,7 +5832,10 @@ function updateHealSpotTrigger(): void {
   const resetDist = typeof window.HEAL_SPOT_RESET_DIST === 'number' ? window.HEAL_SPOT_RESET_DIST : 2.5;
 
   for (const spot of healSpots) {
-    if (spot.promptOpen || !spot.mesh) continue;
+    // 2026/12/09 追加: このループはダイアログ表示中は先に return しているため、
+    // promptOpen が残っていれば古い待ち状態(戦闘割り込み等)として戻す
+    if (spot.promptOpen) spot.promptOpen = false;
+    if (!spot.mesh) continue;
     const dist = Math.hypot(
       player.position.x - spot.mesh.position.x,
       player.position.z - spot.mesh.position.z
@@ -5884,7 +5899,9 @@ function updateMysteryElderTrigger(): void {
   if (!player) return;
 
   for (const elder of mysteryElders) {
-    if (elder.completed || elder.promptOpen || !elder.mesh) continue;
+    // 2026/12/09 追加: ダイアログ表示中は先に return しているため、残った promptOpen は古い待ち状態として戻す
+    if (elder.promptOpen) elder.promptOpen = false;
+    if (elder.completed || !elder.mesh) continue;
     const dist = Math.hypot(player.position.x - elder.mesh.position.x, player.position.z - elder.mesh.position.z);
     if (dist < 1.9 && !elder.promptAnswered) {
       // 2026/12/03 修正(バグ修正の弾・M3): 開けたときだけ promptOpen を立てる。
@@ -8156,6 +8173,41 @@ function buildEnemyAlertMarker(isBoss: boolean = false, glyph: string = '!', col
   return marker;
 }
 
+/**
+ * 2026/12/09 追加: フィールドのボス級モデルを目標身長へ正規化する。
+ * モデル実寸(Box3)から倍率を決め、横幅は maxSpan で止める。
+ * userData.baseScale にも同じ倍率を入れるのが要点: 毎フレームの
+ * updateCharacterPresentation(models-common.ts)は baseScale を基準に
+ * スケールを戻すため、入れないと付けた倍率が次のフレームで消える
+ * (従来は巨大ボスのおにぎりロードだけが入れていて、通常ボスの
+ * 正規化は実効していなかった)。
+ * 戻り値: scale(付けた倍率)・height(正規化後の実効身長)・topY(素モデルの頭のy)。
+ */
+function normalizeFieldBossMesh(mesh: any, targetHeight: number, maxSpan: number): { scale: number; height: number; topY: number } {
+  const bounds = new THREE.Box3().setFromObject(mesh);
+  const rawHeight = bounds.max.y - bounds.min.y;
+  const rawSpan = Math.max(bounds.max.x - bounds.min.x, bounds.max.z - bounds.min.z);
+  const scale = Number.isFinite(rawHeight) && rawHeight > 0.1
+    ? Math.min(targetHeight / rawHeight, rawSpan > 0.1 ? maxSpan / rawSpan : 999)
+    : 2.0;
+  mesh.scale.setScalar(scale);
+  mesh.userData.baseScale = scale;
+  return { scale, height: rawHeight * scale, topY: bounds.max.y };
+}
+
+/**
+ * 2026/12/09 追加: 「！」マーカーをボスの頭の上に置き直す。
+ * マーカーは拡大したメッシュの子なので、ローカル座標のままでは
+ * 頭から離れすぎたり大きくなりすぎたりする。頭(topY)の少し上
+ * (ワールドで0.55)に置き、見た目の大きさは worldSize にそろえる。
+ */
+function placeFieldBossMarker(marker: any, topY: number, scale: number, worldSize: number): void {
+  if (!marker || !(scale > 0)) return;
+  marker.position.y = topY + 0.55 / scale;
+  const local = worldSize / scale;
+  marker.scale.set(local, local, 1);
+}
+
 function applyColorVariantToMesh(mesh: any, colorHex: number = 0xffcf4d, emissiveHex: number = 0xff8a3d, intensity: number = 0.28): void {
   const tint = new THREE.Color(colorHex);
   const emissive = new THREE.Color(emissiveHex);
@@ -8297,11 +8349,22 @@ function spawnEnemy(x: number, z: number, allowedIndices: number[] = [0, 1, 2, 3
     : { outlineColor: 0x2d2030 });
   // 2026/12/03 追加(dg): フィールドでも戦闘と同じ手足の方針を適用する。
   applyFieldLimbPolicy(mesh, type.name);
-  mesh.scale.set(1.3, 1.3, 1.3);
+  const standGuard = !!opts.standGuard;
+  // 2026/12/09 変更: 守りボス(衛兵隊長など)はボス級の大きさへ正規化する。
+  // 通常の敵は今まで通り 1.3 のまま(大きさは変えない)。
+  let guardLabelHeight: number | undefined;
+  let guardMarkerPlace: { topY: number; scale: number } | null = null;
+  if (standGuard) {
+    const guardTargetHeight = typeof window.FIELD_GUARD_TARGET_HEIGHT === 'number' ? window.FIELD_GUARD_TARGET_HEIGHT : 3.1;
+    const guardMaxSpan = typeof window.FIELD_GUARD_MAX_SPAN === 'number' ? window.FIELD_GUARD_MAX_SPAN : 3.5;
+    const normalized = normalizeFieldBossMesh(mesh, guardTargetHeight, guardMaxSpan);
+    guardLabelHeight = normalized.height + 0.5;
+    guardMarkerPlace = { topY: normalized.topY, scale: normalized.scale };
+  } else {
+    mesh.scale.set(1.3, 1.3, 1.3);
+  }
   mesh.position.set(x, 0, z);
   if (window.scene) window.scene.add(mesh);
-
-  const standGuard = !!opts.standGuard;
 
   const marker = buildEnemyAlertMarker(standGuard);
   mesh.add(marker);
@@ -8309,6 +8372,7 @@ function spawnEnemy(x: number, z: number, allowedIndices: number[] = [0, 1, 2, 3
   if (standGuard) {
     marker.visible = true;
     marker.material.color.setHex(0xff2020);
+    if (guardMarkerPlace) placeFieldBossMarker(marker, guardMarkerPlace.topY, guardMarkerPlace.scale, 2.0);
   }
 
   // 2026/12/03 変更(値引きシール見直し): 半額シールも追加。半額は2%で3割引きは8%(変わらず)。
@@ -8360,6 +8424,8 @@ function spawnEnemy(x: number, z: number, allowedIndices: number[] = [0, 1, 2, 3
     chargeStartedAt: 0,
     chaseSpeedMult,
     displayLevel: rollDisplayLevelForStage(currentStageNo, standGuard),
+    // 2026/12/09 追加: Lv表示を頭の上に出すための高さ(守りボスだけ。main.ts が読む)
+    labelHeight: guardLabelHeight,
   };
   enemies.push(spawnedEnemy);
   return spawnedEnemy;
@@ -8453,21 +8519,21 @@ function spawnBoss(x: number, z: number, enemyTypeIdx: number = 1, boost?: { hpM
   // 2026/12/03 追加(dg): フィールドでも戦闘と同じ手足の方針を適用する。
   applyFieldLimbPolicy(mesh, baseType.name);
   // モデルごとの元サイズをそろえ、探索中でも通常の敵よりひと目で大きく見せる。
-  const fieldBossBounds = new THREE.Box3().setFromObject(mesh);
-  const fieldBossHeight = fieldBossBounds.max.y - fieldBossBounds.min.y;
-  const fieldBossSpan = Math.max(
-    fieldBossBounds.max.x - fieldBossBounds.min.x,
-    fieldBossBounds.max.z - fieldBossBounds.min.z
-  );
+  // 2026/12/09 変更(ユーザー要望): 目標身長 2.4 → 3.6(FIELD_BOSS_TARGET_HEIGHT)、
+  // 横幅上限 2.6 → 3.9(FIELD_BOSS_MAX_SPAN)。あわせて、従来は巨大ボスだけに
+  // 入れていた userData.baseScale を全ボスに入れるようにした。入れないと
+  // 毎フレームの updateCharacterPresentation が enhance 時点の倍率(1)へ
+  // 戻してしまい、正規化が実効していなかった(normalizeFieldBossMesh 参照)。
   const fieldBossTargetHeight = typeof window.FIELD_BOSS_TARGET_HEIGHT === 'number'
     ? window.FIELD_BOSS_TARGET_HEIGHT
-    : 2.4;
-  const fieldBossMaxSpan = 2.6;
+    : 3.6;
+  const fieldBossMaxSpan = typeof window.FIELD_BOSS_MAX_SPAN === 'number'
+    ? window.FIELD_BOSS_MAX_SPAN
+    : 3.9;
   // 2026/12/03 追加: ステージ11のおにぎりロードだけは、戦闘側の巨大化(battle-scene.ts の
   // ONIGIRI_LORD_GIANT_HEIGHT / ONIGIRI_LORD_GIANT_SPAN)とそろえて、フィールドでも
-  // 巨大なまま立たせる。通常の決まり(目標2.4・幅の上限2.6)だと、金の槌の横幅に
-  // 引っかかって小さく潰れてしまい、戦闘で巨大化した姿との落差が大きかったため。
-  // 判定は戦闘側と同じ「名前がおにぎりロード」。他のボスは今まで通り。
+  // 巨大なまま立たせる。通常の決まりだと、金の槌の横幅に引っかかって小さく潰れてしまい、
+  // 戦闘で巨大化した姿との落差が大きかったため。判定は戦闘側と同じ「名前がおにぎりロード」。
   const isFieldGiantBoss = !!baseType && baseType.name === 'おにぎりロード';
   const fieldGiantTargetHeight = typeof window.ONIGIRI_LORD_GIANT_HEIGHT === 'number'
     ? window.ONIGIRI_LORD_GIANT_HEIGHT
@@ -8477,23 +8543,14 @@ function spawnBoss(x: number, z: number, enemyTypeIdx: number = 1, boost?: { hpM
     : 7.6;
   const effectiveFieldTargetHeight = isFieldGiantBoss ? fieldGiantTargetHeight : fieldBossTargetHeight;
   const effectiveFieldMaxSpan = isFieldGiantBoss ? fieldGiantMaxSpan : fieldBossMaxSpan;
-  const fieldBossScale = Number.isFinite(fieldBossHeight) && fieldBossHeight > 0.1
-    ? Math.min(effectiveFieldTargetHeight / fieldBossHeight, fieldBossSpan > 0.1 ? effectiveFieldMaxSpan / fieldBossSpan : 999)
-    : 2.0;
-  mesh.scale.setScalar(fieldBossScale);
-  // 2026/12/03 追加: フィールドでは毎フレームの updateCharacterPresentation(models-common.ts)が
-  // userData.baseScale を基準倍率としてスケールを戻す。巨大ボスだけは基準倍率も合わせておかないと、
-  // 付けたスケールが次のフレームで消えてしまう(主人公が main.ts で userData.baseScale を
-  // 明示しているのと同じ仕組み)。他のボスには付けない(今の見た目を変えないため)。
-  if (isFieldGiantBoss) {
-    mesh.userData.baseScale = fieldBossScale;
-  }
+  const fieldBossNormalized = normalizeFieldBossMesh(mesh, effectiveFieldTargetHeight, effectiveFieldMaxSpan);
   mesh.position.set(x, 0, z);
   if (window.scene) window.scene.add(mesh);
 
   const marker = buildEnemyAlertMarker(true);
   marker.visible = true;
   mesh.add(marker);
+  placeFieldBossMarker(marker, fieldBossNormalized.topY, fieldBossNormalized.scale, 2.3);
 
   enemies.push({
     mesh, type: bossType,
@@ -8506,6 +8563,8 @@ function spawnBoss(x: number, z: number, enemyTypeIdx: number = 1, boost?: { hpM
     wanderTarget: new THREE.Vector3(x, 0, z),
     wanderTimer: 0,
     displayLevel: rollDisplayLevelForStage(currentStageNo, true),
+    // 2026/12/09 追加: Lv表示を頭の上に出すための高さ(main.ts が読む)
+    labelHeight: fieldBossNormalized.height + 0.5,
   });
 }
 

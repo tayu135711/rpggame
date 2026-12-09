@@ -510,7 +510,7 @@ try {
 
   /* ===== 8. 岩礁: 近づいて大きさを見て、ぶつかって船体が傷む ===== */
   const rockInfo = await safeEval(() => {
-    const rock = SAIL_ROCKS.find(r => r.areaId === 1 && r.x === -48 && r.z === -88);
+    const rock = SAIL_ROCKS.find(r => r.areaId === 1 && r.x === -82 && r.z === -150);
     const boat = islandPort.userData.boat;
     boat.position.set(rock.x, boat.position.y, rock.z + rock.r + 10);
     sailHeading = Math.PI; sailCamYaw = sailHeading;

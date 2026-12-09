@@ -66,16 +66,7 @@ function buildChocoGhost() {
   stem.rotation.z = -0.3;
   g.add(stem);
 
-  // ゆらゆら揺れる小さなお手て
-  const armMat = new THREE.MeshStandardMaterial({ color: 0x42230e, roughness: 0.25, flatShading: true });
-  [-1, 1].forEach(side => {
-    const arm = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 8), armMat);
-    arm.scale.set(1, 1.3, 0.8);
-    arm.position.set(side * 0.62, 0.42, 0.1);
-    arm.rotation.z = side * -0.5;
-    arm.castShadow = true;
-    g.add(arm);
-  });
+  // 2026/12/09 変更: 丸い球状のキャラは手足なし(ユーザー指示)。内蔵の腕を外した。
 
   // チョコのつやハイライト
   const shine = new THREE.Mesh(

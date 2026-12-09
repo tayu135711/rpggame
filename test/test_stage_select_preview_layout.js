@@ -1,0 +1,76 @@
+#!/usr/bin/env node
+// ステージ選択画面のプレビュー拡大と右下の空白改善 (2026/12/09 実機指摘) の回帰テスト
+//   - プレビューが余白を吸収して大きくなる (固定高さの帯に戻らない)
+//   - 説明文が3行程度の長さを持つ
+//   - 出発前チェックとパーティが折りたたみの中ではなく下部にある
+//   - ジオラマが寄り気味に撮られ、キャラが大きく見える
+const fs = require('fs');
+const path = require('path');
+
+const root = path.join(__dirname, '..');
+const css = fs.readFileSync(path.join(root, 'css', 'style.css'), 'utf8');
+const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+const islandStage = fs.readFileSync(path.join(root, 'js', 'island-stage.ts'), 'utf8');
+const config = fs.readFileSync(path.join(root, 'js', 'config.ts'), 'utf8');
+
+let passed = 0, failed = 0;
+function check(name, ok, detail) {
+  if (ok) { passed++; console.log('  [PASS] ' + name); }
+  else { failed++; console.log('  [FAIL] ' + name + (detail ? ' — ' + detail : '')); }
+}
+
+// --- プレビューの高さ: 固定値ではなく flex で余白を吸収する ---
+const heroRule = css.match(/#stage-preview-hero\s*\{([^}]*)\}/);
+check('プレビュー枠の基本ルールがある', !!heroRule);
+check('プレビューが flex で伸びる', !!heroRule && /flex:\s*1\s+1/.test(heroRule[1]), heroRule && heroRule[1]);
+check('プレビューに固定 height が残っていない', !!heroRule && !/(^|;)\s*height:/.test(heroRule[1]));
+check('PC広画面でプレビュー基準が300px', /#stage-preview-hero\s*\{\s*flex-basis:\s*300px/.test(css));
+check('PC広画面の旧215px固定が残っていない', !/#stage-preview-hero\s*\{\s*height:\s*215px/.test(css));
+check('スマホ横持ち(高さ520以下)でも下限つきで縮む', /flex:\s*0 0 clamp\(56px,\s*17dvh,\s*80px\);\s*min-height:\s*52px/.test(css));
+check('スマホ横持ちでは出発バーが下部に固定される', /#stage-preview-footer\s*\{[^}]*position:\s*sticky;[^}]*bottom:\s*0;/.test(css));
+check('パーティ枠は幅不足で縮んで出発ボタンに重ならない', /\.stage-detail-party-slot\s*\{[^}]*flex:\s*0 1 38px;[^}]*aspect-ratio:\s*1 \/ 1;/.test(css));
+check('旧62px帯ルールが残っていない', !/#stage-detail-scene-preview\s*\{\s*height:\s*62px/.test(css));
+
+// --- 本文は伸びず、余白はプレビューへ ---
+const bodyRule = css.match(/#stage-preview-body\s*\{([^}]*)\}/);
+check('本文が flex:1 で空白を抱えない', !!bodyRule && /flex:\s*0\s+1\s+auto/.test(bodyRule[1]), bodyRule && bodyRule[1]);
+check('説明文に3行分の高さ確保がある', /\.stage-desc-text\s*\{[^}]*min-height:\s*calc\(1\.65em \* 3/.test(css));
+
+// --- 説明文の長さ: 全メインステージが3行程度 (70字以上) ---
+const stagesBlock = config.slice(config.indexOf('const STAGES'), config.indexOf('];', config.indexOf('const STAGES')));
+const descs = [...stagesBlock.matchAll(/no:\s*(\d+),[^}]*desc:'([^']*)'/g)];
+check('メインステージの説明が17件ある', descs.length === 17, 'found ' + descs.length);
+descs.forEach(m => {
+  check(`ステージ${m[1]}の説明が70字以上`, m[2].length >= 70, m[2].length + '字: ' + m[2]);
+});
+
+// --- 下部: チェックとパーティがフッター内、折りたたみは食材ヒントだけ ---
+const footerStart = html.indexOf('id="stage-preview-footer"');
+const footerHtml = footerStart >= 0 ? html.slice(footerStart, html.indexOf('</div>\n      </div>', footerStart)) : '';
+check('フッター内に出発前チェックがある', footerHtml.includes('id="stage-detail-readiness"'));
+check('フッター内にパーティ列がある', footerHtml.includes('id="stage-detail-party-wrap"'));
+check('フッター内に下部情報の入れ物がある', footerHtml.includes('id="stage-preview-depart-info"'));
+check('フッター内に出発ボタンがある', footerHtml.includes('id="btn-depart"'));
+const detailsStart = html.indexOf('id="stage-select-extra-details"');
+const detailsHtml = detailsStart >= 0 ? html.slice(detailsStart, html.indexOf('</details>', detailsStart)) : '';
+check('折りたたみにチェックが残っていない', !detailsHtml.includes('stage-detail-readiness'));
+check('折りたたみにパーティが残っていない', !detailsHtml.includes('stage-detail-party-wrap'));
+check('折りたたみの見出しが食材ヒントだけ', detailsHtml.includes('食材のヒント・探索情報') && !detailsHtml.includes('出発前チェック'));
+check('出発ボタンが重複していない', (html.match(/id="btn-open-ex-stage-select"/g) || []).length === 1);
+
+// --- パーティ描画の共通化: メインとイベントの両方が使う ---
+check('パーティ描画の共通関数がある', islandStage.includes('function renderStagePreviewParty'));
+check('共通関数の呼び出しが2か所以上ある', (islandStage.match(/renderStagePreviewParty\(/g) || []).length >= 3);
+check('パーティ枠の表示切り替えがある', islandStage.includes("partyWrapEl.style.display"));
+
+// --- ジオラマ: 縦に大きく、寄り気味 ---
+check('ジオラマの高さが460', /const height = 460;/.test(islandStage));
+check('ジオラマの引きが1.08', /PULL_BACK = stageNo >= 100 \? 0\.9 : 1\.08/.test(islandStage));
+check('プレビュー画像の位置が40%', (islandStage.match(/center 40%\/cover/g) || []).length >= 2);
+
+// --- 解放まわりの機能は変えていない ---
+check('未解放ステージを一覧に出さない処理が残る', islandStage.includes('if (!st.unlocked) return;'));
+check('未発見ステージを一覧に出さない処理が残る', islandStage.includes('if (discoveryBlocked) return;'));
+
+console.log(`\n結果: ${passed} passed, ${failed} failed`);
+process.exit(failed > 0 ? 1 : 0);

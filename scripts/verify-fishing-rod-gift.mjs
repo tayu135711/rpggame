@@ -437,6 +437,59 @@ try {
     check('プレゼント会話のあと竿とえさを受け取る', done);
   }
 
+  /* ===== 8. 実機動画バグ: 釣果の順序・あたり表示・竿名 ===== */
+  logLine('== 8. 実機動画バグ: 釣果の順序・あたり表示・竿名 ==');
+  await ensureIsland();
+  const orderSetup = await safeEv(() => {
+    const G = (name) => eval(name);
+    G('fishingRodTier = 3'); window.fishingRodTier = 3;
+    window.__recipeCalls = [];
+    window.onFishCaughtForRecipes = (name, size) => { window.__recipeCalls.push([name, size, performance.now()]); };
+    if (typeof window.updateFishUI === 'function') window.updateFishUI();
+    const rodStatus = document.getElementById('fishing-rod-status')?.textContent || '';
+    // 釣果を発生させる(飛翔演出→結果ダイアログ)
+    G('landFish')(true, { name: 'タイ', sizeCm: 48 });
+    return { rodStatus };
+  });
+  check('確認パネルの竿名が段階名で分かる', !!orderSetup && orderSetup.rodStatus === 'つりざお（でんせつの）', JSON.stringify(orderSetup));
+  {
+    // 演出中: 待機プロンプトが出ず、レシピ通知もまだ出ていないこと
+    let sawCutin = false, recipeBeforeClose = null, hintDuring = null;
+    const t0 = Date.now();
+    while (Date.now() - t0 < 30000) {
+      const s = await safeEv(() => ({
+        cutin: document.getElementById('fish-catch-modal')?.style.display === 'flex',
+        recipes: (window.__recipeCalls || []).length,
+        hint: document.getElementById('fishing-talk-hint')?.style.display || '',
+      }));
+      if (s && s.cutin) { sawCutin = true; recipeBeforeClose = s.recipes; hintDuring = s.hint; break; }
+      if (s && s.hint === 'block') hintDuring = 'block';
+      await sleep(400);
+    }
+    check('結果ダイアログが出る', sawCutin);
+    check('ダイアログ表示中はレシピ通知がまだ出ていない', recipeBeforeClose === 0, `recipes=${recipeBeforeClose}`);
+    check('演出中は待機プロンプトが出ていない', hintDuring !== 'block', `hint=${hintDuring}`);
+    await shot('rod-catch-order.png');
+    await safeEv(() => { document.getElementById('btn-fish-catch-close')?.click(); });
+    await sleep(800);
+    const after = await safeEv(() => ({ recipes: (window.__recipeCalls || []).length, first: (window.__recipeCalls || [])[0] || null }));
+    check('ダイアログを閉じた後にレシピ通知が出る', !!after && after.recipes >= 1 && after.first && after.first[0] === 'タイ', JSON.stringify(after));
+  }
+  {
+    // あたりのゲージ表示で古いトーストが消える
+    const biteToast = await safeEv(() => {
+      showToast('つりざおを なげた……');
+      const before = document.getElementById('toast')?.style.opacity;
+      const rod = FISHING_ROD_TIERS[3];
+      openFishingRingUI(rod, () => {}, { name: 'アジ', sizeCm: 20 });
+      const after = document.getElementById('toast')?.style.opacity;
+      const ringVisible = document.getElementById('fishing-ring-modal')?.style.display;
+      if (typeof cancelFishing === 'function') cancelFishing();
+      return { before, after, ringVisible };
+    });
+    check('あたりのゲージ表示で古いトーストが消える', !!biteToast && biteToast.before === '1' && biteToast.after === '0', JSON.stringify(biteToast));
+  }
+
   logLine(`\n${passed} passed, ${failed} failed`);
   process.exitCode = failed > 0 ? 1 : 0;
 } catch (e) {

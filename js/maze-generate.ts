@@ -8586,13 +8586,17 @@ function landMazeFish(success: boolean, catchInfo?: { name: string; sizeCm: numb
   // window.fishCount は let fishCount のコピー(数値)なので、増やしても直後の
   // saveGame(let を読む)に反映されず消えていた。addCaughtFishToStock 経由が本筋。
   if (typeof window.saveGame === 'function') window.saveGame(false);
-  // レシピ解放のフックと、カットイン(島と同じ)。
-  if (caught) {
-    if (typeof window.onFishCaughtForRecipes === 'function') window.onFishCaughtForRecipes(caught.name, caught.sizeCm);
-    if (typeof window.showFishCatchCutin === 'function') window.showFishCatchCutin(caught);
+  // 2026/12/09 修正(実機動画の順序バグ): レシピ通知は addCaughtFishToStock が待ち行列に入れ、
+  // 結果ダイアログを閉じた後に出る。道が開く通知もダイアログの後に出す。
+  const gateOpenedNotice = () => {
+    if (typeof window.showToast === 'function') window.showToast('魚が つれた！ 道が ひらけた！');
+    if (typeof window.SFX !== 'undefined' && typeof window.SFX.levelUp === 'function') window.SFX.levelUp();
+  };
+  if (caught && typeof window.showFishCatchCutin === 'function') {
+    window.showFishCatchCutin(caught, gateOpenedNotice);
+  } else {
+    gateOpenedNotice();
   }
-  if (typeof window.showToast === 'function') window.showToast('魚が つれた！ 道が ひらけた！');
-  if (typeof window.SFX !== 'undefined' && typeof window.SFX.levelUp === 'function') window.SFX.levelUp();
 }
 
 /** 森の中の雰囲気に切り替える (2026/07/25 追加: ステージ2「わがしのしま」用) */

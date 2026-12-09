@@ -304,17 +304,47 @@ function getFishingRodEffectText(tier: number): string {
 }
 window.getFishingRodEffectText = getFishingRodEffectText;
 
+/** 竿の段階に応じた水しぶきの大きさ (2026/12/09 追加)。船上釣りからも使う */
+function getFishingRodSplashPower(tier: number): number {
+  const rod = FISHING_ROD_TIERS[tier];
+  return rod ? rod.splashPower : 1.6;
+}
+window.getFishingRodSplashPower = getFishingRodSplashPower;
+
+/**
+ * レア魚の倍率の上限 (2026/12/09 追加)。
+ * 竿(最大2.5倍)×とくせいえさ(1.8倍)×天気(雨・夜で最大4倍)を全部掛けると18倍になり、
+ * 桟橋で約58%・海上で約73%がレア魚になって「レア」が崩れるため、合計6倍で頭打ちにする。
+ * 6倍なら桟橋約32%・海上約47%で、レアは少数派のまま。竿+えさだけ(4.5倍)には影響しない。
+ */
+const FISHING_RARE_MULT_CAP = 6;
+
+/**
+ * レア魚(ブリ・マグロ)の合成倍率 (2026/12/09 追加)。
+ * 天気(雨・夜) × 竿の段階 × えさ(とくせいえさ等) を掛け算し、上限で頭打ちにする。
+ * えさ側は window.getFishingBaitRareMult() があればその値を掛ける(店の品揃え側の配線口)。
+ */
+function getCombinedFishingRareMult(rodTier: number): number {
+  const weatherMult = (typeof window !== 'undefined' && typeof window.getFishingRareWeightMult === 'function') ? window.getFishingRareWeightMult() : 1;
+  const rod = FISHING_ROD_TIERS[rodTier];
+  const rodMult = rod ? rod.rareWeightMult : 1;
+  const baitMult = (typeof window !== 'undefined' && typeof (window as any).getFishingBaitRareMult === 'function') ? (window as any).getFishingBaitRareMult() : 1;
+  return Math.min(weatherMult * rodMult * baitMult, FISHING_RARE_MULT_CAP);
+}
+window.getCombinedFishingRareMult = getCombinedFishingRareMult;
+
 /**
  * レア魚の実効確率 (2026/12/09 追加)。ブリ+マグロの出現割合を段階ごとに返す。
- * 天気倍率(雨・夜)は含まない素の値。報告・検証用。
+ * baitMult / weatherMult を渡すと併用時の値になる(上限6倍を適用)。報告・検証用。
  */
-function getFishingRareChance(tier: number, sea = false): number {
+function getFishingRareChance(tier: number, sea = false, baitMult = 1, weatherMult = 1): number {
   const rod = FISHING_ROD_TIERS[tier];
   const rodMult = rod ? rod.rareWeightMult : 1;
+  const mult = Math.min(weatherMult * rodMult * baitMult, FISHING_RARE_MULT_CAP);
   let rare = 0, total = 0;
   for (const f of FISH_SPECIES) {
     const base = sea ? (SEA_FISH_WEIGHTS[f.name] ?? f.weight) : f.weight;
-    const w = (f.name === 'ブリ' || f.name === 'マグロ') ? base * rodMult : base;
+    const w = (f.name === 'ブリ' || f.name === 'マグロ') ? base * mult : base;
     total += w;
     if (f.name === 'ブリ' || f.name === 'マグロ') rare += w;
   }
@@ -530,10 +560,9 @@ window.rollFishSizeCm = rollFishSizeCm;
 function pickFishCatch(rodTier: number): { name: string; sizeCm: number } {
   // 2026/12/03 追加(dk): 雨の日と夜は、レアな魚(ブリ・マグロ)が出やすくなる
   // (雨×2・夜×2。夜の釣り場=島の桟橋の先の月明かりの魚影)。
-  // 2026/12/09 追加(ユーザー承認): 竿の段階でもレア魚ウェイトが増える(2段階目×1.5・3段階目×2.5)。
-  const weatherMult = (typeof window !== 'undefined' && typeof window.getFishingRareWeightMult === 'function') ? window.getFishingRareWeightMult() : 1;
-  const rod = FISHING_ROD_TIERS[rodTier];
-  const rareMult = weatherMult * (rod ? rod.rareWeightMult : 1);
+  // 2026/12/09 追加(ユーザー承認): 竿の段階(2段階目×1.5・3段階目×2.5)と
+  // とくせいえさ(×1.8)も掛け算で効く。合計は上限6倍(getCombinedFishingRareMult)。
+  const rareMult = getCombinedFishingRareMult(rodTier);
   const weights = FISH_SPECIES.map(f => (f.name === 'ブリ' || f.name === 'マグロ') ? f.weight * rareMult : f.weight);
   const totalWeight = weights.reduce((sum, w) => sum + w, 0);
   let r = Math.random() * totalWeight;
@@ -561,9 +590,7 @@ const SEA_FISH_WEIGHTS: Record<string, number> = {
 
 /** 海上釣りの魚種・サイズを抽選する (pickFishCatch と同じ作法・重みだけ場所別) */
 function pickSeaFishCatch(rodTier: number): { name: string; sizeCm: number } {
-  const weatherMult = (typeof window !== 'undefined' && typeof window.getFishingRareWeightMult === 'function') ? window.getFishingRareWeightMult() : 1;
-  const rod = FISHING_ROD_TIERS[rodTier];
-  const rareMult = weatherMult * (rod ? rod.rareWeightMult : 1); // 2026/12/09: 竿のレア倍率も桟橋と同じく効く
+  const rareMult = getCombinedFishingRareMult(rodTier); // 2026/12/09: 竿・えさのレア倍率も桟橋と同じく効く(上限6倍)
   const weights = FISH_SPECIES.map(f => {
     const base = SEA_FISH_WEIGHTS[f.name] ?? f.weight;
     return (f.name === 'ブリ' || f.name === 'マグロ') ? base * rareMult : base;
@@ -581,7 +608,7 @@ window.pickSeaFishCatch = pickSeaFishCatch;
 
 /**
  * 2匹連釣の抽選 (2026/12/09 追加、ユーザー承認)。でんせつのつりざお(3段階目)だけ、
- * 成功時に10%で同じ魚種がもう1匹かかる。えさは投げた時点で1回分だけ消費済みなので、
+ * 成功時に10%でもう1匹かかる。えさは投げた時点で1回分だけ消費済みなので、
  * 連釣でえさは増えない。rand はテストで乱数を固定するための差し替え口。
  */
 function rollFishingDoubleCatch(rodTier: number, rand: () => number = Math.random): boolean {
@@ -595,24 +622,47 @@ window.rollFishingDoubleCatch = rollFishingDoubleCatch;
 let lastFishingDoubleCatch: { name: string; sizeCm: number } | null = null;
 
 /**
+ * レシピ習得通知の待ち行列 (2026/12/09 追加、実機動画の順序バグ修正)。
+ * 以前は釣れた瞬間にレシピトーストが出て、魚の飛翔演出→結果ダイアログより先に
+ * 通知と待機プロンプトが表示されていた。通知は結果ダイアログを閉じた後にまとめて出す。
+ */
+let pendingFishRecipeNotices: Array<{ name: string; sizeCm: number }> = [];
+function queueFishRecipeNotice(name: string, sizeCm: number): void {
+  pendingFishRecipeNotices.push({ name, sizeCm });
+}
+window.queueFishRecipeNotice = queueFishRecipeNotice;
+function flushFishRecipeNotices(): void {
+  const notices = pendingFishRecipeNotices;
+  pendingFishRecipeNotices = [];
+  if (typeof window.onFishCaughtForRecipes !== 'function') return;
+  notices.forEach(n => window.onFishCaughtForRecipes(n.name, n.sizeCm));
+}
+window.flushFishRecipeNotices = flushFishRecipeNotices;
+
+// 釣果の演出(飛翔→結果ダイアログ)が終わるまで true。待機プロンプトを出さないために使う。
+let fishCatchPresentationOpen = false;
+
+/**
  * 釣った魚を在庫に入れる (2026/12/03 追加・釣り大会)。島の桟橋と迷路の釣りゲートの共通入口。
  * 迷路側は以前 window.fishCount++ だけで、fishStock に入らずカットインも出ず、
  * セーブもローカル fishCount のため次に島で釣ると迷路分が消えていた。
  * 2026/12/09 追加: でんせつの竿の2匹連釣もここで処理する(島・迷路・船の全経路に効く)。
- * 2匹目は同じ魚種でサイズだけ再抽選し、鮮度・所持・セーブは通常の釣果と同じ扱い。
+ * 2匹目は通常の抽選で決める(迷宮担当の確定仕様)。鮮度・所持・セーブは通常の釣果と同じ扱い。
+ * レシピ通知はここでは出さず待ち行列に入れ、結果ダイアログを閉じた後に出す。
  */
-function addCaughtFishToStock(catchInfo: { name: string; sizeCm: number }): void {
+function addCaughtFishToStock(catchInfo: { name: string; sizeCm: number }, sea = false): void {
   // 釣り上げた瞬間から傷みが始まる(冷蔵庫には自分で入れる)。足す前に今までの魚の傷みを確定させておく
   tickFish();
   fishStock.push({ name: catchInfo.name, ageMs: 0, cold: false });
   fishCount += 1;
+  queueFishRecipeNotice(catchInfo.name, catchInfo.sizeCm);
   lastFishingDoubleCatch = null;
   if (rollFishingDoubleCatch(fishingRodTier)) {
-    const second = { name: catchInfo.name, sizeCm: rollFishSizeCm(catchInfo.name, fishingRodTier) };
+    const second = sea ? pickSeaFishCatch(fishingRodTier) : pickFishCatch(fishingRodTier);
     fishStock.push({ name: second.name, ageMs: 0, cold: false });
     fishCount += 1;
     lastFishingDoubleCatch = second;
-    if (typeof window.onFishCaughtForRecipes === 'function') window.onFishCaughtForRecipes(second.name, second.sizeCm);
+    queueFishRecipeNotice(second.name, second.sizeCm);
   }
   syncFishCounts();
   window.fishCount = fishCount;
@@ -759,10 +809,15 @@ window.isRareFish = isRareFish;
  * 食べられる魚+1をクラシックなRPGウィンドウで見せる。数秒後に自動で閉じるが、
  * タップ/クリックですぐ閉じてもよい。
  */
-function showFishCatchCutin(catchInfo: { name: string; sizeCm: number }): void {
+function showFishCatchCutin(catchInfo: { name: string; sizeCm: number }, onClose?: () => void): void {
   const modal = document.getElementById('fish-catch-modal');
   if (!modal) {
     showToast(`<span style="color:var(--green);">魚を つった！ 食べられる魚 ${fishFoodCount}ひき</span>`);
+    // 2026/12/09 修正: ダイアログが出せない環境では、順序を保ったまま通知を出す
+    fishCatchPresentationOpen = false;
+    flushFishRecipeNotices();
+    showFishSpoilHintOnce();
+    if (onClose) onClose();
     return;
   }
   const nameEl  = document.getElementById('fish-catch-name');
@@ -793,8 +848,8 @@ function showFishCatchCutin(catchInfo: { name: string; sizeCm: number }): void {
     nutrientEl.className = `fish-catch-nutrient nutrient-${fishNutrient}`;
   }
   if (sizeEl)  sizeEl.textContent  = `${catchInfo.sizeCm}cm`;
-  // 2026/12/09 追加: 2匹連釣が起きたら、カットインで分かるように出す
-  const dbl = (lastFishingDoubleCatch && lastFishingDoubleCatch.name === catchInfo.name) ? lastFishingDoubleCatch : null;
+  // 2026/12/09 追加: 2匹連釣が起きたら、カットインで分かるように出す(2匹目は通常抽選なので魚種は問わない)
+  const dbl = lastFishingDoubleCatch;
   if (countEl) {
     countEl.textContent = dbl
       ? `🎣 2匹連釣！ ${dbl.name} ${dbl.sizeCm}cmも！ 食べられる魚 +2`
@@ -815,6 +870,12 @@ function showFishCatchCutin(catchInfo: { name: string; sizeCm: number }): void {
     modal.style.display = 'none';
     if (closeBtn) closeBtn.removeEventListener('click', doClose);
     clearTimeout(autoTimer);
+    // 2026/12/09 修正(実機動画の順序バグ): 結果ダイアログを閉じてから
+    // レシピ通知→鮮度の案内→待機プロンプト の順に出す
+    fishCatchPresentationOpen = false;
+    flushFishRecipeNotices();
+    showFishSpoilHintOnce();
+    if (onClose) onClose();
   };
   const autoTimer = setTimeout(doClose, 2200);
   if (closeBtn) closeBtn.addEventListener('click', doClose);
@@ -1404,7 +1465,12 @@ function beginFishJump(catchInfo: { name: string; sizeCm: number }, onDone: () =
   }, FISH_JUMP_MS); // 桟橋に着地した瞬間からピチピチ
 
   setTimeout(() => {
-    if (animationGeneration !== fishingAnimGeneration || !islandOverlayOpen || fishingReel?.fish !== fish) return;
+    if (animationGeneration !== fishingAnimGeneration || !islandOverlayOpen || fishingReel?.fish !== fish) {
+      // 2026/12/09 修正: 演出が中断されたら、結果表示の代わりに通知だけ出して状態を戻す
+      fishCatchPresentationOpen = false;
+      flushFishRecipeNotices();
+      return;
+    }
     cleanupFish();
     onDone();
   }, FISH_JUMP_MS + FISH_FLOP_MS * 0.6);
@@ -1605,6 +1671,11 @@ function cancelFishingAnims(): void {
   fishingAnimFrames.forEach(id => cancelAnimationFrame(id));
   fishingAnimFrames.clear();
   Array.from(fishingAnimCleanups).forEach(cleanup => cleanup());
+  // 2026/12/09 修正: 釣果演出の中断時は通知を出して待機プロンプトを戻す
+  if (fishCatchPresentationOpen) {
+    fishCatchPresentationOpen = false;
+    flushFishRecipeNotices();
+  }
 }
 
 /**
@@ -1823,6 +1894,10 @@ function openFishingRingUI(rod: any, onResult: (success: boolean) => void, catch
   const ringEl   = document.getElementById('fishing-ring-el')!;
   const actionEl = document.getElementById('fishing-ring-action')!;
   updateFishUI();
+  // 2026/12/09 修正(実機動画): あたりのゲージ表示中は「つりざおを なげた……」の
+  // 古いトーストが残らないよう消す(状態表示はリング側の案内が担う)
+  const toastEl = document.getElementById('toast');
+  if (toastEl) toastEl.style.opacity = '0';
   if (!modal || !ringEl || typeof createTimingRing !== 'function') { onResult(true); return; } // 保険: UI/部品が無ければ即成功にして遊びを止めない
 
   // レア魚がかかったときは、種名は出さずに「おおきなもの」とだけ匂わせる(釣り上げる楽しみは残す)
@@ -1871,14 +1946,14 @@ function landFish(success: boolean, catchInfo?: { name: string; sizeCm: number }
     return;
   }
   const caught = catchInfo || pickFishCatch(fishingRodTier);
+  // 2026/12/09 修正(実機動画の順序バグ): 演出が終わるまで待機プロンプトを出さない。
+  // レシピ通知は addCaughtFishToStock が待ち行列に入れ、結果ダイアログを閉じた後に出る。
+  fishCatchPresentationOpen = true;
   addCaughtFishToStock(caught);
-  // レシピ解放のフック(読み込まれていない環境では何もしない)
-  if (typeof window.onFishCaughtForRecipes === 'function') window.onFishCaughtForRecipes(caught.name, caught.sizeCm);
 
   const showResult = () => {
     if (typeof SFX !== 'undefined' && typeof SFX.fanfare === 'function') SFX.fanfare();
     showFishCatchCutin(caught);
-    showFishSpoilHintOnce();
   };
   if (!islandOverlayOpen) { // 島を離れていたら演出は見せられないので、すぐ結果だけ出す
     showResult();
@@ -1970,7 +2045,8 @@ function updateFishingProximity() {
   // 吹き出しヒントは重ならないよう隠す。それ以外は通常のヒントを出す。
   // 2026/08/04 追加: つりざお未所持・えさ切れの時もひと目で分かるようにする
   if (fishingTalkHintEl) {
-    fishingTalkHintEl.style.display = (near && fishingState === 'idle') ? 'block' : 'none';
+    // 2026/12/09 修正: 釣果演出(飛翔→結果ダイアログ)の最中は待機プロンプトを出さない
+    fishingTalkHintEl.style.display = (near && fishingState === 'idle' && !fishCatchPresentationOpen) ? 'block' : 'none';
     if (fishingRodTier <= 0) {
       fishingTalkHintEl.textContent = 'つりざおが 無い(タケオにもらえるよ)';
     } else if (baitCount <= 0) {

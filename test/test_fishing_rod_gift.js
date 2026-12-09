@@ -28,6 +28,7 @@ const mazeGenSrc = read('js/maze-generate.ts');
 const mazeStage6Src = read('js/maze-stage6.ts');
 const sailingSrc = read('js/sailing.ts');
 const todoSrc = read('js/island-todo.ts');
+const dexSrc = read('js/island-dex.ts');
 const htmlSrc = read('index.html');
 const packageSrc = read('package.json');
 
@@ -53,11 +54,13 @@ function extractFn(src, name) {
 function stripTypes(code) {
   return code
     .replace(/\]!/g, ']')
+    .replace(/\(window as any\)/g, 'window')
     .replace(/\): boolean \{/g, ') {')
     .replace(/\): void \{/g, ') {')
     .replace(/\): \{ name: string; sizeCm: number \} \{/g, ') {')
     .replace(/rand: \(\) => number = Math\.random/g, 'rand = Math.random')
     .replace(/: \{ name: string; sizeCm: number \}/g, '')
+    .replace(/: Array<\{ name: string; sizeCm: number \}>/g, '')
     .replace(/: number/g, '')
     .replace(/: boolean/g, '')
     .replace(/: string/g, '')
@@ -294,11 +297,14 @@ function makeCatchRuntime(overrides = {}) {
     console,
     __calls: calls,
     __randQueue: [],
+    __weatherMult: overrides.weatherMult ?? 1,
+    __baitMult: overrides.baitMult ?? 1,
     tickFish: () => {},
     syncFishCounts: () => {},
     updateFishUI: () => { calls.fishUI++; },
     saveGame: () => { calls.save++; },
-    getFishingRareWeightMult: () => 1,
+    getFishingRareWeightMult: () => ctx.__weatherMult,
+    getFishingBaitRareMult: () => ctx.__baitMult,
     onFishCaughtForRecipes: (name, size) => { calls.recipes.push([name, size]); },
   };
   ctx.window = ctx;
@@ -308,6 +314,7 @@ function makeCatchRuntime(overrides = {}) {
     var fishStock = [];
     var fishCount = 0;
     const MINUTE_MS = 60000;
+    const FISHING_RARE_MULT_CAP = 6;
     Math.random = () => { if (__randQueue.length === 0) throw new Error('rand queue empty'); return __randQueue.shift(); };
   `;
   const code = [
@@ -316,12 +323,16 @@ function makeCatchRuntime(overrides = {}) {
     speciesMatch ? speciesMatch[0] : '',
     seaWeightsMatch ? seaWeightsMatch[0].replace(': Record<string, number>', '') : '',
     stripTypes(extractFn(fishingSrc, 'getFishingRodEffectText') || ''),
+    stripTypes(extractFn(fishingSrc, 'getCombinedFishingRareMult') || ''),
     stripTypes(extractFn(fishingSrc, 'getFishingRareChance') || ''),
     stripTypes(extractFn(fishingSrc, 'rollFishSizeCm') || ''),
     stripTypes(extractFn(fishingSrc, 'pickFishCatch') || ''),
     stripTypes(extractFn(fishingSrc, 'pickSeaFishCatch') || ''),
     stripTypes(extractFn(fishingSrc, 'rollFishingDoubleCatch') || ''),
     'var lastFishingDoubleCatch = null;',
+    'var pendingFishRecipeNotices = [];',
+    stripTypes(extractFn(fishingSrc, 'queueFishRecipeNotice') || ''),
+    stripTypes(extractFn(fishingSrc, 'flushFishRecipeNotices') || ''),
     stripTypes(extractFn(fishingSrc, 'addCaughtFishToStock') || ''),
   ].join('\n');
   vm.runInContext(code, ctx);
@@ -336,8 +347,28 @@ function makeCatchRuntime(overrides = {}) {
   const s1 = ctx.getFishingRareChance(1, true), s2 = ctx.getFishingRareChance(2, true), s3 = ctx.getFishingRareChance(3, true);
   check('レア魚の実効確率(船上)が段階で上がる', Math.abs(s1 - 10 / 78) < 1e-9 && Math.abs(s2 - 15 / 83) < 1e-9 && Math.abs(s3 - 25 / 93) < 1e-9,
     `s1=${(s1 * 100).toFixed(2)}% s2=${(s2 * 100).toFixed(2)}% s3=${(s3 * 100).toFixed(2)}%`);
+  // とくせいえさ(1.8倍)併用: 竿と掛け算になる
+  const b2 = ctx.getFishingRareChance(2, false, 1.8), b3 = ctx.getFishingRareChance(3, false, 1.8);
+  const bs3 = ctx.getFishingRareChance(3, true, 1.8);
+  check('とくせいえさ併用で竿と掛け算になる(桟橋)', Math.abs(b2 - 21.6 / 125.6) < 1e-9 && Math.abs(b3 - 36 / 140) < 1e-9,
+    `b2=${(b2 * 100).toFixed(2)}% b3=${(b3 * 100).toFixed(2)}%`);
+  check('とくせいえさ併用で竿と掛け算になる(船上)', Math.abs(bs3 - 45 / 113) < 1e-9, `bs3=${(bs3 * 100).toFixed(2)}%`);
+  // 全部盛り(天気4倍×竿2.5×えさ1.8=18倍)は上限6倍で頭打ち
+  const capPier = ctx.getFishingRareChance(3, false, 1.8, 4), capSea = ctx.getFishingRareChance(3, true, 1.8, 4);
+  check('合成倍率の上限6倍が効く', Math.abs(capPier - 48 / 152) < 1e-9 && Math.abs(capSea - 60 / 128) < 1e-9,
+    `capPier=${(capPier * 100).toFixed(2)}% capSea=${(capSea * 100).toFixed(2)}%`);
   console.log(` [INFO] レア魚(ブリ+マグロ)実効確率 桟橋: 1段階目${(c1 * 100).toFixed(2)}% / 2段階目${(c2 * 100).toFixed(2)}% / 3段階目${(c3 * 100).toFixed(2)}%`);
   console.log(` [INFO] レア魚(ブリ+マグロ)実効確率 船上: 1段階目${(s1 * 100).toFixed(2)}% / 2段階目${(s2 * 100).toFixed(2)}% / 3段階目${(s3 * 100).toFixed(2)}%`);
+  console.log(` [INFO] とくせいえさ併用 桟橋: 2段階目${(b2 * 100).toFixed(2)}% / 3段階目${(b3 * 100).toFixed(2)}% / 船上3段階目${(bs3 * 100).toFixed(2)}%`);
+  console.log(` [INFO] 全部盛り(上限6倍) 桟橋${(capPier * 100).toFixed(2)}% / 船上${(capSea * 100).toFixed(2)}%`);
+}
+{
+  const ctx = makeCatchRuntime({ weatherMult: 4, baitMult: 1.8 });
+  check('合成倍率は上限6倍で頭打ちになる', ctx.getCombinedFishingRareMult(3) === 6, `mult=${ctx.getCombinedFishingRareMult(3)}`);
+  ctx.__weatherMult = 1;
+  check('竿+えさだけなら4.5倍', Math.abs(ctx.getCombinedFishingRareMult(3) - 4.5) < 1e-9);
+  ctx.__baitMult = 1;
+  check('竿だけなら2.5倍', ctx.getCombinedFishingRareMult(3) === 2.5 && ctx.getCombinedFishingRareMult(2) === 1.5 && ctx.getCombinedFishingRareMult(1) === 1);
 }
 {
   const ctx = makeCatchRuntime();
@@ -369,13 +400,18 @@ function makeCatchRuntime(overrides = {}) {
 }
 {
   const ctx = makeCatchRuntime({ tier: 3 });
-  ctx.__randQueue = [0.05, 0.5]; // 連釣抽選→当たり、2匹目のサイズ抽選
+  // 連釣抽選(0.05<0.10)→当たり。2匹目は通常抽選: 魚種0.01→アジ、サイズ0.5→round(15+6.5+6)=28
+  ctx.__randQueue = [0.05, 0.01, 0.5];
   ctx.addCaughtFishToStock({ name: 'タイ', sizeCm: 30 });
-  check('連釣で同じ魚種がもう1匹増える', ctx.fishStock.length === 2 && ctx.fishStock[1].name === 'タイ' && ctx.fishCount === 2,
+  check('連釣で通常抽選の2匹目が増える', ctx.fishStock.length === 2 && ctx.fishStock[1].name === 'アジ' && ctx.fishCount === 2,
     `stock=${JSON.stringify(ctx.fishStock)}`);
-  check('2匹目のサイズは再抽選される(タイ25〜45+6の範囲)', ctx.fishStock.length === 2 && ctx.__calls.recipes.length === 1 && ctx.__calls.recipes[0][1] >= 25 && ctx.__calls.recipes[0][1] <= 51,
-    `recipes=${JSON.stringify(ctx.__calls.recipes)}`);
-  check('連釣結果がカットイン用に残る', !!ctx.lastFishingDoubleCatch && ctx.lastFishingDoubleCatch.name === 'タイ');
+  check('連釣結果がカットイン用に残る', !!ctx.lastFishingDoubleCatch && ctx.lastFishingDoubleCatch.name === 'アジ' && ctx.lastFishingDoubleCatch.sizeCm === 28,
+    JSON.stringify(ctx.lastFishingDoubleCatch));
+  check('レシピ通知は結果ダイアログ前には出ない(待ち行列)', ctx.__calls.recipes.length === 0 && ctx.pendingFishRecipeNotices.length === 2,
+    `recipes=${JSON.stringify(ctx.__calls.recipes)} pending=${ctx.pendingFishRecipeNotices.length}`);
+  ctx.flushFishRecipeNotices();
+  check('ダイアログを閉じた後にレシピ通知が出る', ctx.__calls.recipes.length === 2 && ctx.__calls.recipes[0][0] === 'タイ' && ctx.__calls.recipes[1][0] === 'アジ' && ctx.pendingFishRecipeNotices.length === 0,
+    JSON.stringify(ctx.__calls.recipes));
   ctx.__randQueue = [0.5];
   ctx.addCaughtFishToStock({ name: 'アジ', sizeCm: 20 });
   check('連釣が外れたら1匹だけ増える', ctx.fishStock.length === 3 && ctx.lastFishingDoubleCatch === null);
@@ -385,6 +421,14 @@ function makeCatchRuntime(overrides = {}) {
   ctx.__randQueue = [0.01];
   ctx.addCaughtFishToStock({ name: 'アジ', sizeCm: 20 });
   check('2段階目では連釣しない', ctx.fishStock.length === 1 && ctx.lastFishingDoubleCatch === null);
+}
+{
+  // 船上: 連釣の2匹目も海上テーブルで抽選される
+  const ctx = makeCatchRuntime({ tier: 3 });
+  ctx.__randQueue = [0.05, 0.99, 0.5]; // 連釣当たり→海上抽選でマグロ
+  ctx.addCaughtFishToStock({ name: 'サバ', sizeCm: 25 }, true);
+  check('船上の連釣は海上テーブルで抽選される', ctx.fishStock.length === 2 && ctx.fishStock[1].name === 'マグロ',
+    JSON.stringify(ctx.fishStock));
 }
 {
   const ctx = makeCatchRuntime();
@@ -402,6 +446,35 @@ check('釣り画面に竿の効果表示がある', htmlSrc.includes('fishing-ro
 check('あそびかたに3段階の効果が数値で書かれている',
   htmlSrc.includes('レア魚ブリとマグロが1.5倍') && htmlSrc.includes('サイズ+4cm') && htmlSrc.includes('レア魚2.5倍') && htmlSrc.includes('サイズ+6cm') && htmlSrc.includes('10%で2匹連釣'));
 
+// ================= F. 実機動画バグの順序・表示(静的確認) =================
+console.log('== F. 実機動画バグの順序・表示 ==');
+{
+  const landSeg = fishingSrc.slice(fishingSrc.indexOf('function landFish('), fishingSrc.indexOf('function putFishInFridgeAndRefresh('));
+  check('landFish: 演出中フラグを立ててから在庫に入れる', landSeg.includes('fishCatchPresentationOpen = true;') && landSeg.indexOf('fishCatchPresentationOpen = true;') < landSeg.indexOf('addCaughtFishToStock(caught)'));
+  check('landFish: レシピ通知を直接出さない(待ち行列経由)', !landSeg.includes('onFishCaughtForRecipes'));
+  check('landFish: 鮮度の案内を結果表示と同時に出さない', !landSeg.includes('showFishSpoilHintOnce'));
+}
+{
+  const cutinSeg = fishingSrc.slice(fishingSrc.indexOf('function showFishCatchCutin('), fishingSrc.indexOf('function buildFishingSpotMarker('));
+  const closeSeg = cutinSeg.slice(cutinSeg.indexOf('const doClose'));
+  check('カットイン: 閉じた後にレシピ通知と鮮度の案内が出る',
+    closeSeg.includes("modal.style.display = 'none';") &&
+    closeSeg.includes('fishCatchPresentationOpen = false;') &&
+    closeSeg.includes('flushFishRecipeNotices();') &&
+    closeSeg.includes('showFishSpoilHintOnce();') &&
+    closeSeg.indexOf('flushFishRecipeNotices();') > closeSeg.indexOf("modal.style.display = 'none';"));
+}
+check('待機プロンプトは釣果演出中に出ない', fishingSrc.includes("fishingState === 'idle' && !fishCatchPresentationOpen"));
+check('あたりのゲージ表示で古いトーストを消す', fishingSrc.includes("const toastEl = document.getElementById('toast');") && fishingSrc.includes("toastEl.style.opacity = '0';"));
+check('竿の段階名で表示する(さんぼん目を廃止)', dexSrc.includes("'つりざお（でんせつの）'") && !dexSrc.includes("'さんぼん目'"));
+check('迷路の道が開く通知は結果ダイアログの後に出る', mazeGenSrc.includes('window.showFishCatchCutin(caught, gateOpenedNotice)'));
+check('船上釣りは海上テーブルで連釣抽選する', sailingSrc.includes('addCaughtFishToStock(caught, true)'));
+check('成功ゾーンは70/85/100度', /zoneSizeDeg: 70/.test(fishingSrc) && /zoneSizeDeg: 85/.test(fishingSrc) && /zoneSizeDeg: 100/.test(fishingSrc));
+check('待ち時間は段階で短くなる(1.2〜3.0 / 0.9〜2.0 / 0.6〜1.4秒)',
+  fishingSrc.includes('waitMin: 1200, waitMax: 3000') && fishingSrc.includes('waitMin: 900,  waitMax: 2000') && fishingSrc.includes('waitMin: 600,  waitMax: 1400'));
+check('ゲージ速度の段階差を維持(1.3 / 1.6 / 1.9秒で1回転)',
+  fishingSrc.includes('ringSpinMs: 1300') && fishingSrc.includes('ringSpinMs: 1600') && fishingSrc.includes('ringSpinMs: 1900'));
+
 // ================= D. 静的確認 =================
 console.log('== D. 静的確認 ==');
 check('2段階目は600コイン＋ステージ9', /じょうきゅうの'\)[^\n]*price: 600,[^\n]*unlockStage: 9/.test(fishingSrc) || /price: 600,\s+unlockStage: 9/.test(fishingSrc));
@@ -417,9 +490,9 @@ check('island-fishing の竿なし案内が差し替わっている',
   !fishingSrc.includes('どうぐやの スイートポテトに 相談してみよう'));
 check('sailing の竿なし案内が差し替わっている',
   sailingSrc.includes('島の タケオに 相談してみよう！') && !sailingSrc.includes('どうぐやの スイートポテトに 相談してみよう'));
-check('takeo_011/012 の行が無変更',
-  storySrc.includes("voice: 'takeo_011', text: 'ここが つり場だ。つりざお・えさが揃えば、お前でも魚くらい釣れるようになる。釣った魚は食って腹の足しにしろ。'") &&
-  storySrc.includes("voice: 'takeo_012', text: 'ステージへ出るたびに 胃袋を1つ使う。"));
+check('takeo_011/012 は親の新文言(魚は胃袋を満たさない仕様)が正',
+  storySrc.includes("voice: 'takeo_011', text: 'ここが つり場だ。つりざお・えさが揃えば、お前でも魚くらい釣れるようになる。釣った魚は、みんなの体力回復と栄養の補給になるぞ。'") &&
+  storySrc.includes("voice: 'takeo_012', text: 'ステージへ出るたびに 胃袋を1つ使う。腹ペコで倒れる前に、冷蔵庫の仲間を食うか、スイートポテトの非常食で満たしとけよ。'"));
 {
   const seg = storySrc.slice(storySrc.indexOf('takeoRodGift:'), storySrc.indexOf('takeoTutorialPortReached:'));
   check('新規セリフ3種が追加されている', seg.includes('takeoRodGiftCatchUp:') && seg.includes('sweetPotatoRodGiftCatchUp:') && seg.includes('俺の予備のつりざおだ'));

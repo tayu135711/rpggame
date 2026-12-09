@@ -203,7 +203,9 @@ interface SaveData {
   clearedCorridors: number[];
   exStageState: SerializedExStageEntry[];
   // 2026/10/02 追加: potionM/potionL/potionMax(上位のきずぐすり)。旧セーブには無いので任意項目
-  consumables: { potion: number; revive: number; catchInsurance: number; mpPotion: number; potionM?: number; potionL?: number; potionMax?: number; reviveM?: number; reviveMax?: number; expBoostBattles?: number; sweetScent?: number };
+  /** 2026/12/09 追加(店の品揃えパワーアップ): 新入荷を見た節目(0/5/9/13/16) */
+  seenShopAssortmentTier?: number;
+  consumables: { potion: number; revive: number; catchInsurance: number; mpPotion: number; potionM?: number; potionL?: number; potionMax?: number; reviveM?: number; reviveMax?: number; expBoostBattles?: number; sweetScent?: number; premiumBait?: number; expBoostGoldBattles?: number; catchInsuranceGold?: number };
   // 2026/09/01 追加: 島のデコレーションモード(所持アイテム数・スロットへの設置状況)
   decorationInventory: Record<string, number>;
   placedDecorations: Record<string, string>;
@@ -626,9 +628,10 @@ function buildSaveData(): SaveData {
     // 2026/08/14 追加: MPのくすりもここに含める
     // 2026/12/04 修正(全面点検): フォールバックの potion/revive が実初期値(4/2)と食い違っていた
     // (3/1になっていた)ため、battle-commands.ts の宣言・loadGame の初期化に合わせて統一した。
+    seenShopAssortmentTier: (typeof seenShopAssortmentTier === 'number') ? seenShopAssortmentTier : 0,
     consumables: (typeof consumables !== 'undefined')
-      ? { potion: consumables.potion, revive: consumables.revive, catchInsurance: consumables.catchInsurance, mpPotion: consumables.mpPotion, potionM: consumables.potionM, potionL: consumables.potionL, potionMax: consumables.potionMax, reviveM: consumables.reviveM, reviveMax: consumables.reviveMax, expBoostBattles: consumables.expBoostBattles, sweetScent: consumables.sweetScent }
-      : { potion: 4, revive: 2, catchInsurance: 0, mpPotion: 2, potionM: 0, potionL: 0, potionMax: 0, reviveM: 0, reviveMax: 0, expBoostBattles: 0, sweetScent: 0 },
+      ? { potion: consumables.potion, revive: consumables.revive, catchInsurance: consumables.catchInsurance, mpPotion: consumables.mpPotion, potionM: consumables.potionM, potionL: consumables.potionL, potionMax: consumables.potionMax, reviveM: consumables.reviveM, reviveMax: consumables.reviveMax, expBoostBattles: consumables.expBoostBattles, sweetScent: consumables.sweetScent, premiumBait: consumables.premiumBait, expBoostGoldBattles: consumables.expBoostGoldBattles, catchInsuranceGold: consumables.catchInsuranceGold }
+      : { potion: 4, revive: 2, catchInsurance: 0, mpPotion: 2, potionM: 0, potionL: 0, potionMax: 0, reviveM: 0, reviveMax: 0, expBoostBattles: 0, sweetScent: 0, premiumBait: 0, expBoostGoldBattles: 0, catchInsuranceGold: 0 },
 
     // 2026/09/01 追加: 島のデコレーションモード(かざりアイテムの所持数・どのスロットに何を置いたか)
     decorationInventory: (typeof decorationInventory !== 'undefined') ? decorationInventory : {},
@@ -892,10 +895,12 @@ function loadGame(showMsg: boolean = true): boolean {
   if (typeof STAGES !== 'undefined') STAGES.forEach(s => { s.unlocked = (s.no === 1); });
   coins = 0; diamonds = 0; stageProofs = 0;
   if (typeof consumables !== 'undefined') {
-    consumables = { potion: 4, revive: 2, catchInsurance: 0, mpPotion: 2, potionM: 0, potionL: 0, potionMax: 0, reviveM: 0, reviveMax: 0, expBoostBattles: 0, sweetScent: 0 };
+    consumables = { potion: 4, revive: 2, catchInsurance: 0, mpPotion: 2, potionM: 0, potionL: 0, potionMax: 0, reviveM: 0, reviveMax: 0, expBoostBattles: 0, sweetScent: 0, premiumBait: 0, expBoostGoldBattles: 0, catchInsuranceGold: 0 };
     // 2026/12/08 修正(H-5で発見): 実体を差し替えたら window 側の参照も合わせる。
     // 合わせないと window.consumables を読む付与処理(プレゼント等)が古い実体へ書き込む。
     window.consumables = consumables;
+    // 2026/12/09 追加(店の品揃えパワーアップ): 新入荷の既読も初期化する
+    if (typeof seenShopAssortmentTier !== 'undefined') seenShopAssortmentTier = 0;
   }
   if (typeof decorationInventory !== 'undefined') {
     Object.keys(decorationInventory).forEach(k => { decorationInventory[k] = 0; });
@@ -1427,6 +1432,14 @@ function loadGame(showMsg: boolean = true): boolean {
     // 2026/12/02 追加(ダイヤショップ刷新): けいけんブースト・あまい香り。旧セーブには無いので0のまま
     consumables.expBoostBattles = countOr(c.expBoostBattles, 0);
     consumables.sweetScent = countOr(c.sweetScent, 0);
+    // 2026/12/09 追加(店の品揃えパワーアップ): とくせいえさ・ゴールド系。旧セーブには無いので0のまま
+    consumables.premiumBait = countOr(c.premiumBait, 0);
+    consumables.expBoostGoldBattles = countOr(c.expBoostGoldBattles, 0);
+    consumables.catchInsuranceGold = countOr(c.catchInsuranceGold, 0);
+  }
+  // 2026/12/09 追加(店の品揃えパワーアップ): 新入荷を見た節目。旧セーブには無いので0のまま
+  if (typeof seenShopAssortmentTier !== 'undefined') {
+    seenShopAssortmentTier = Math.max(0, Math.floor(numOr(data.seenShopAssortmentTier, 0)));
   }
 
   // --- 島のデコレーションモード (2026/09/01 追加) ---

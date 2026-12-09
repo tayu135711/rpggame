@@ -2554,10 +2554,14 @@ function handleEnemyDefeated(e: BattleEnemy): void {
       ? ((typeof window.DISCOUNT_STICKER_EXP_MULT === 'number') ? window.DISCOUNT_STICKER_EXP_MULT : 30)
       : 1);
   // 2026/12/02 追加(ダイヤショップ刷新): けいけんブースト。のこり戦数がある間、けいけんち2倍。
-  const expBoostMult = (typeof consumables !== 'undefined' && consumables.expBoostBattles > 0)
-    ? ((typeof window.EXP_BOOST_MULT === 'number') ? window.EXP_BOOST_MULT : 2) : 1;
+  // 2026/12/09 追加(店の品揃えパワーアップ): ゴールド(3倍)が残っていればそちらを優先する
+  const expBoostGoldActive = (typeof consumables !== 'undefined' && consumables.expBoostGoldBattles > 0);
+  const expBoostMult = expBoostGoldActive
+    ? ((typeof window.EXP_BOOST_GOLD_MULT === 'number') ? window.EXP_BOOST_GOLD_MULT : 3)
+    : ((typeof consumables !== 'undefined' && consumables.expBoostBattles > 0)
+      ? ((typeof window.EXP_BOOST_MULT === 'number') ? window.EXP_BOOST_MULT : 2) : 1);
   const gainedExp = Math.round(((typeof e.type.rewardBaseHp === 'number') ? e.type.rewardBaseHp : e.type.baseHp) * 0.5 * rareExpMult * (typeof (e as any).rewardExpMult === 'number' ? (e as any).rewardExpMult : 1) * ((typeof dexExpBonusMult === 'number') ? dexExpBonusMult : 1) * expBoostMult * (typeof lateStageTrashExpMult === 'function' ? lateStageTrashExpMult(e) : 1));
-  if (expBoostMult > 1) log('けいけんブースト！ けいけんちが 2倍になった！');
+  if (expBoostMult > 1) log(expBoostGoldActive ? 'けいけんブースト・ゴールド！ けいけんちが 3倍になった！' : 'けいけんブースト！ けいけんちが 2倍になった！');
   if (e.isDiscountSticker) log(`${e.discountTier === '50' ? '半額' : '３割引き'}！ 経験値${rareExpMult * 100}％！`);
   // 2026/12/03 修正(小バグB8): ログ・リザルトには食中毒の倍率を掛けたあとの値を出す。
   // gainExp() の中で倍率を掛けるため、掛ける前の値だと実際に増えた量と合わない。
@@ -2645,7 +2649,9 @@ function handleEnemyDefeated(e: BattleEnemy): void {
  *  2026/12/04 変更(判断バッチ): isInsuranceRetry は「もういっかい！」保険での投げなおし。
  *  保険の再挑戦では あまい香り を再消費しない(初回の投げで消費済み。「次の1回の捕獲だけ」
  *  という香りの説明とも一致させるため、再挑戦では香りの倍率も付けない)。 */
-async function executeCapture(isInsuranceRetry: boolean = false, lockedTarget: BattleEnemy | null = null): Promise<void> {
+// 2026/12/09 追加(店の品揃えパワーアップ): rateBonus は「もういっかい！ゴールド」の
+// 投げなおしで付く成功率の上乗せ(0.15=+15ポイント)。通常の投げでは0。
+async function executeCapture(isInsuranceRetry: boolean = false, lockedTarget: BattleEnemy | null = null, rateBonus: number = 0): Promise<void> {
   // 2026/12/07 仕様変更: コマンド選択時に控えた対象へ投げる(倒れていたら次の生存敵へ)
   const e = (typeof resolveCommandTarget === 'function' ? resolveCommandTarget(lockedTarget) : ((typeof window.currentEnemy === 'function') ? window.currentEnemy() : null));
   if (!e) return;
@@ -2679,6 +2685,8 @@ async function executeCapture(isInsuranceRetry: boolean = false, lockedTarget: B
   const bossCatchPenalty = typeof window.BOSS_CATCH_PENALTY === 'number' ? window.BOSS_CATCH_PENALTY : 0.4;
   // 2026/12/08 修正(夜間監査): 衛兵隊長(isGuardBoss)にもボス捕獲補正を掛ける
   if (e.isBoss || (e as any).isGuardBoss || (e as any).isExBoss) chance = Math.min(0.5, chance * bossCatchPenalty);
+  // 2026/12/09 追加(店の品揃えパワーアップ): ゴールド保険の上乗せ(ボス補正の後に足す)
+  if (rateBonus > 0) chance = Math.min(0.95, chance + rateBonus);
   // 2026-12-02 変更(お弁当箱の捕獲演出): 結果は先に決めておき、演出で見せる。
   // 白いフラッシュだけだった投げの瞬間を、お弁当箱が飛んで敵が入る演出にした。
   const caught = Math.random() < chance;
@@ -2782,14 +2790,18 @@ async function executeCapture(isInsuranceRetry: boolean = false, lockedTarget: B
         ? ((typeof window.DISCOUNT_STICKER_EXP_MULT === 'number') ? window.DISCOUNT_STICKER_EXP_MULT : 30)
         : 1);
     // 2026/12/02 追加(ダイヤショップ刷新): けいけんブースト。のこり戦数がある間、けいけんち2倍(総攻撃・連携で倒したときも同じ)。
-    const expBoostMult = (typeof consumables !== 'undefined' && consumables.expBoostBattles > 0)
-      ? ((typeof window.EXP_BOOST_MULT === 'number') ? window.EXP_BOOST_MULT : 2) : 1;
+    // 2026/12/09 追加(店の品揃えパワーアップ): ゴールド(3倍)が残っていればそちらを優先する
+    const expBoostGoldActive = (typeof consumables !== 'undefined' && consumables.expBoostGoldBattles > 0);
+    const expBoostMult = expBoostGoldActive
+      ? ((typeof window.EXP_BOOST_GOLD_MULT === 'number') ? window.EXP_BOOST_GOLD_MULT : 3)
+      : ((typeof consumables !== 'undefined' && consumables.expBoostBattles > 0)
+        ? ((typeof window.EXP_BOOST_MULT === 'number') ? window.EXP_BOOST_MULT : 2) : 1);
     const gainedExp = Math.round(((typeof e.type.rewardBaseHp === 'number') ? e.type.rewardBaseHp : e.type.baseHp) * 0.5 * rareExpMult * (typeof (e as any).rewardExpMult === 'number' ? (e as any).rewardExpMult : 1) * ((typeof dexExpBonusMult === 'number') ? dexExpBonusMult : 1) * expBoostMult * (typeof lateStageTrashExpMult === 'function' ? lateStageTrashExpMult(e) : 1));
     // 2026/12/03 修正(小バグB8): ログ・リザルトには食中毒の倍率を掛けたあとの値を出す。
     // gainExp() の中で倍率を掛けるため、掛ける前の値だと実際に増えた量と合わない。
     // gainExp() に渡す gainedExp 自体はそのまま(中で倍率が掛かる)。
     const gainedExpShown = (typeof window.foodPoisonRewardMult === 'number') ? Math.round(gainedExp * window.foodPoisonRewardMult) : gainedExp;
-    if (expBoostMult > 1) log('けいけんブースト！ けいけんちが 2倍になった！');
+    if (expBoostMult > 1) log(expBoostGoldActive ? 'けいけんブースト・ゴールド！ けいけんちが 3倍になった！' : 'けいけんブースト！ けいけんちが 2倍になった！');
     let gainedCoins = Math.round((((typeof e.type.rewardBaseHp === 'number') ? e.type.rewardBaseHp : e.type.baseHp) * 0.3 + 2) * (typeof (e as any).rewardCoinMult === 'number' ? (e as any).rewardCoinMult : 1) * ((typeof dexCoinBonusMult === 'number') ? dexCoinBonusMult : 1));
     if (typeof window.foodPoisonRewardMult === 'number') gainedCoins = Math.round(gainedCoins * window.foodPoisonRewardMult);
   gainedCoins = (typeof (window as any).scaleCoinReward === 'function' ? (window as any).scaleCoinReward(gainedCoins) : gainedCoins); // 2026/12/02: コイン全体倍率(config.ts COIN_REWARD_MULT)
@@ -2834,6 +2846,24 @@ async function executeCapture(isInsuranceRetry: boolean = false, lockedTarget: B
   } else {
     log(`あ！ 弁当につめられなかった… ${e.type.name} が お弁当箱から でてしまった！`);
 
+    // 2026/12/09 追加(店の品揃えパワーアップ): ゴールド保険があれば先にそちらを聞く。
+    // 使って失敗したら、この失敗処理がもう一度走り、通常の保険も聞ける。
+    if (typeof consumables !== 'undefined' && consumables.catchInsuranceGold > 0 && battleState) {
+      const useGold = await confirmDiamondPrompt(
+        'もういっかい！ゴールドを つかいますか？',
+        `成功率が15ポイント上がって なげなおせます (のこり${consumables.catchInsuranceGold}こ)`
+      );
+      if (useGold && battleState) {
+        consumables.catchInsuranceGold--;
+        log('「もういっかい！ゴールド」を つかった！ 成功率が上がって なげなおす…');
+        const maxCapUsesG = typeof window.MAX_CAPTURE_USES !== 'undefined' ? window.MAX_CAPTURE_USES : 3;
+        const curCapUsesG = typeof captureUsesLeft === 'number' ? captureUsesLeft : 0;
+        captureUsesLeft = Math.min(maxCapUsesG, curCapUsesG + 1);
+        updateCommandUI();
+        await executeCapture(true, e, (typeof window.CATCH_INSURANCE_GOLD_BONUS === 'number') ? window.CATCH_INSURANCE_GOLD_BONUS : 0.15);
+        return;
+      }
+    }
     if (typeof consumables !== 'undefined' && consumables.catchInsurance > 0 && battleState) {
       const useInsurance = await confirmDiamondPrompt(
         'もういっかい！を つかいますか？',
@@ -2897,7 +2927,9 @@ function flushPendingRecruits(): void {
 // 旧セーブには無いキーなので、読み込み側(save.ts)で0に補う。
 let consumables = { potion: 4, revive: 2, catchInsurance: 0, mpPotion: 2, potionM: 0, potionL: 0, potionMax: 0, reviveM: 0, reviveMax: 0,
   // 2026/12/02 追加(ダイヤショップ刷新): けいけんブーストの残り戦数 / あまい香りの残り回数
-  expBoostBattles: 0, sweetScent: 0 };
+  expBoostBattles: 0, sweetScent: 0,
+  // 2026/12/09 追加(店の品揃えパワーアップ): とくせいえさ / けいけんブースト・ゴールドの残り戦数 / もういっかい！ゴールド
+  premiumBait: 0, expBoostGoldBattles: 0, catchInsuranceGold: 0 };
 const POTION_HEAL: number      = 50; // 2026/09/09 修正: 「やさしめに」との方針で40→50に増量
 
 /** きずぐすりの段階表。上から順に強い。full=trueは最大HPまで全回復。回復量や名前はここだけ変えればよい */

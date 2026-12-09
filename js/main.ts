@@ -1,5 +1,4 @@
-/* =========================================================
-   main.js — メインシーン初期化・プレイヤー制御・メインループ
+/* ==================================================   main.js — メインシーン初期化・プレイヤー制御・メインループ
    依存: 全JSファイル
    読み込み順: config.js → models-common/trainer/blocky-hero/villagers/scenery → party.js → island一式 → main.js → models-stage*.js・maze-*.js(後読み) → battle-*.js(後読み)
    ※2026/12/04 後読み分割(第2段): ステージ用モデルと迷路一式は main.js の後ろ(後読み)に移った。タイトル表示中は未ロードで、島へ入る操作は関所(waitForFullGameScripts)が全本の完了を待つ。
@@ -491,6 +490,50 @@ const STAGE_CAMERA_OFFSETS: Record<number, { x: number; y: number; z: number }> 
   12: { x: -2.2, y: 10.0, z: 7.7 }, // 森：木々の間を見渡す
   13: { x:  2.0, y:  8.8, z: 6.3 }, // 記憶：斜めから追う視点
 };
+const _camOffset = new THREE.Vector3();
+const _camTarget = new THREE.Vector3();
+const _camLook = new THREE.Vector3();
+/* ---------------------------------------------------------
+   迷宮カメラの範囲クランプ (2026/12/09 追加・実機報告対応)
+   迷宮の南端などではカメラがマップの外まで出て、壁の裏側が画面を
+   占め、主人公が隠れ、マップ外の空白が大きく映っていたため、カメラ
+   位置を迷宮の内側に収める。ただし単純にクランプすると、南端で
+   カメラがプレイヤーを追い越して視点が180度反転し、操作が逆向きに
+   見える(実機報告「壁に近づくと操作反転する」)。そのため、カメラは
+   常にプレイヤーの南側に最小距離を保ち、横方向のオフセットの符号も
+   保つ。縮んだ分の距離は高さで補い、南の壁に主人公が隠れないように
+   する。
+--------------------------------------------------------- */
+const MAZE_CAMERA_MIN_Z_OFFSET = 2.2;
+const MAZE_CAMERA_MIN_X_OFFSET = 1.2;
+function clampMazeCameraTarget(
+  target: { x: number; y: number; z: number },
+  playerPos: { x: number; z: number },
+  camOffset: { x: number; z: number },
+  halfX: number,
+  halfZ: number,
+): { x: number; y: number; z: number } {
+  let x = Math.max(-halfX, Math.min(halfX, target.x));
+  let z = Math.max(-halfZ, Math.min(halfZ, target.z));
+  let y = target.y;
+  // カメラがプレイヤーを追い越さない(南側に最小距離を保つ)
+  const minZ = playerPos.z + MAZE_CAMERA_MIN_Z_OFFSET;
+  if (z < minZ) {
+    y += (playerPos.z + camOffset.z - minZ) * 1.0;
+    z = minZ;
+  }
+  // 横方向のオフセットの符号を保つ(ステージ別の斜め視点が反転しない)
+  if (camOffset.x > 0) {
+    const minX = playerPos.x + MAZE_CAMERA_MIN_X_OFFSET;
+    if (x < minX) { y += (minX - x) * 0.6; x = minX; }
+  } else if (camOffset.x < 0) {
+    const maxX = playerPos.x - MAZE_CAMERA_MIN_X_OFFSET;
+    if (x > maxX) { y += (x - maxX) * 0.6; x = maxX; }
+  }
+  return { x, y, z };
+}
+if (typeof window !== 'undefined') (window as any).clampMazeCameraTarget = clampMazeCameraTarget;
+
 function updateCamera() {
   // 2026/12/05 追加: 縦画面のFOV補正はここでも毎フレーム確かめる。
   // graphics-settings.ts は後読みのため、起動直後は補正関数が無く、リサイズも
@@ -508,19 +551,20 @@ function updateCamera() {
   // 2026/10/23 追加: 祭壇(ステージ10のハブ)では少し引いて、半円に並んだ鳥居と額がまとめて見えるようにする
   const altarPullBack = (typeof currentMapMode !== 'undefined' && currentMapMode === 'altar') ? 1.8 : 1;
   const stageOffset = typeof currentStageNo === 'number' ? STAGE_CAMERA_OFFSETS[currentStageNo] : null;
-  const camOffset = new THREE.Vector3(stageOffset?.x ?? 0, stageOffset?.y ?? 9, stageOffset?.z ?? 7)
+  // 2026/12/09 修正: 毎フレームの Vector3 生成をやめ、使い回しの作業用ベクトルで計算する
+  _camOffset.set(stageOffset?.x ?? 0, stageOffset?.y ?? 9, stageOffset?.z ?? 7)
     .multiplyScalar(camDistanceScale * altarPullBack);
-  const targetPos = player.position.clone().add(camOffset);
+  _camTarget.copy(player.position).add(_camOffset);
   // 食中毒発動時の「画面が揺れる」演出 (2026/08/01 追加)
   if (typeof getFoodPoisonShakeOffset === 'function') {
     const shake = getFoodPoisonShakeOffset();
-    targetPos.x += shake.x;
-    targetPos.y += shake.y;
+    _camTarget.x += shake.x;
+    _camTarget.y += shake.y;
   }
-  // 2026/12/09 追加(実機報告): 迷宮の南端などではカメラがマップの外まで出て、
-  // 壁の裏側が画面を占め、主人公が隠れ、マップ外の空白が大きく映っていた。
-  // グリッド迷宮(ミニマップ表示中)ではカメラ位置を迷宮の内側に収める。
-  // 迷宮の内側での追従は従来どおり。村・島・手作りマップ(ステージ4等)には効かせない。
+  // 2026/12/09 追加(実機報告): グリッド迷宮(ミニマップ表示中)ではカメラ位置を
+  // 迷宮の内側に収める。村・島・手作りマップ(ステージ4等)には効かせない。
+  // クランプでカメラがプレイヤーを追い越すと視点が反転するため、反転防止つきの
+  // clampMazeCameraTarget を使う。
   if (typeof currentMapMode !== 'undefined' && currentMapMode === 'stage'
     && !(typeof isCurrentVillage !== 'undefined' && isCurrentVillage)
     && typeof minimapWrapEl !== 'undefined' && minimapWrapEl && minimapWrapEl.style.display !== 'none'
@@ -529,15 +573,21 @@ function updateCamera() {
     const rows = typeof window.MAZE_ROWS === 'number' ? window.MAZE_ROWS : 0;
     const cellConst = typeof window.CELL === 'number' ? window.CELL : 4;
     if (cols > 0 && rows > 0 && currentMazeGrid.length === rows && currentMazeGrid[0] && currentMazeGrid[0].length === cols) {
-      const halfX = cols * cellConst / 2 - 0.8;
-      const halfZ = rows * cellConst / 2 - 0.8;
-      targetPos.x = Math.max(-halfX, Math.min(halfX, targetPos.x));
-      targetPos.z = Math.max(-halfZ, Math.min(halfZ, targetPos.z));
+      const clamped = clampMazeCameraTarget(
+        _camTarget,
+        player.position,
+        _camOffset,
+        cols * cellConst / 2 - 0.8,
+        rows * cellConst / 2 - 0.8,
+      );
+      _camTarget.set(clamped.x, clamped.y, clamped.z);
     }
   }
   // フィールド移動中の追従遅れによる画面の揺れをなくし、常に一定の視点で追従する。
-  camera.position.copy(targetPos);
-  camera.lookAt(player.position.clone().add(new THREE.Vector3(0, 0.6, 0)));
+  camera.position.copy(_camTarget);
+  _camLook.copy(player.position);
+  _camLook.y += 0.6;
+  camera.lookAt(_camLook);
 }
 
 /* ---------------------------------------------------------
@@ -828,6 +878,11 @@ function animate() {
     smoothFieldMoveZ += (desiredDz - smoothFieldMoveZ) * moveBlend;
     dx = smoothFieldMoveX;
     dz = smoothFieldMoveZ;
+    // 2026/12/09 追加(わな): とげ・杵で硬直中は入力で動けない
+    if (typeof (window as any).isPlayerTrapStunned === 'function' && (window as any).isPlayerTrapStunned()) {
+      dx = 0;
+      dz = 0;
+    }
     const movingInput = Math.hypot(dx, dz) > 0.001;
     const eventDrift = typeof window.getLateStageEventDrift === 'function'
       ? window.getLateStageEventDrift()
@@ -835,8 +890,12 @@ function animate() {
     const stage4Drift = typeof (window as any).getStage4RopeBridgeDrift === 'function'
       ? (window as any).getStage4RopeBridgeDrift()
       : { dx: 0, dz: 0 };
-    const driftX = eventDrift.dx + stage4Drift.dx;
-    const driftZ = eventDrift.dz + stage4Drift.dz;
+    // 2026/12/09 追加(わな): 炭酸ふきだしの押し戻しは入力なしでも効くようドリフトに含める
+    const sodaPush = typeof (window as any).getSodaPushVelocity === 'function'
+      ? (window as any).getSodaPushVelocity(player.position.x, player.position.z)
+      : { x: 0, z: 0 };
+    const driftX = eventDrift.dx + stage4Drift.dx + sodaPush.x;
+    const driftZ = eventDrift.dz + stage4Drift.dz + sodaPush.z;
     const hasMovement = movingInput || Math.hypot(driftX, driftZ) > 0.01;
     if (hasMovement) {
       const stage12SpeedMult = (typeof getStage12MovementSpeedMult === 'function') ? getStage12MovementSpeedMult() : 1;
@@ -844,13 +903,19 @@ function animate() {
       const dexSpeedMult = (typeof dexSpeedBonusMult === 'number') ? dexSpeedBonusMult : 1;
       // 2026/10/07 追加: Bダッシュ(Shift/Bキーで1.45倍速ダッシュ)
       const wantsDash = !!(keys['shift'] || keys['b'] || (keys as any)['B'] || (typeof (window as any).isPointerDashHeld === 'function' && (window as any).isPointerDashHeld()));
+      // 2026/12/09 追加(わな): はちみつ粘着床の上ではダッシュできない
+      const onHoneyTrap = typeof (window as any).isOnHoneyTrap === 'function'
+        && (window as any).isOnHoneyTrap(player.position.x, player.position.z);
       const isDashing = typeof window.updateDashStamina === 'function'
-        ? window.updateDashStamina(dt, wantsDash && movingInput, movingInput)
-        : wantsDash && movingInput;
+        ? window.updateDashStamina(dt, wantsDash && movingInput && !onHoneyTrap, movingInput)
+        : wantsDash && movingInput && !onHoneyTrap;
       const dashMult = isDashing ? 1.45 : 1.0;
       // 2026/12/03 追加(dk): 天気による移動速度(晴れ=1.05倍、くもり=0.95倍、雨=0.9倍)。
       const weatherMoveMult = (typeof window.getWeatherMoveSpeedMult === 'function') ? window.getWeatherMoveSpeedMult() : 1;
-      const moveSpeed = PLAYER_SPEED * stage12SpeedMult * dexSpeedMult * dashMult * weatherMoveMult;
+      // 2026/12/09 追加(わな): はちみつ粘着床の上では移動速度が半分
+      const trapMoveMult = typeof (window as any).getTrapMoveSpeedMult === 'function'
+        ? (window as any).getTrapMoveSpeedMult(player.position.x, player.position.z) : 1;
+      const moveSpeed = PLAYER_SPEED * stage12SpeedMult * dexSpeedMult * dashMult * weatherMoveMult * trapMoveMult;
       let velX = dx * moveSpeed + driftX;
       let velZ = dz * moveSpeed + driftZ;
       // 2026/12/09 追加(チョコの川): 川の中では移動ベクトルの上流成分を
@@ -865,6 +930,13 @@ function animate() {
           velX = adjusted.x; velZ = adjusted.z;
         }
       }
+      // 2026/12/09 追加(迷宮再設計 Phase 2): ゼリーの床の上では滑り方向の
+      // 速度に置き換わり、入力では止まれない (終了判定は updateJellyFloors 側)。
+      if (typeof (window as any).getJellySlideVelocity === 'function') {
+        const jellyVel = (window as any).getJellySlideVelocity(player.position.x, player.position.z, velX, velZ);
+        velX = jellyVel.x; velZ = jellyVel.z;
+      }
+      // 炭酸ふきだしの押し戻しは driftX/driftZ 側で加算済み
       const moveX = velX * dt;
       const moveZ = velZ * dt;
       // 2026/08/12 修正: 島マップと同じ問題で、X/Zをまとめて1回だけ判定していたため、
@@ -875,11 +947,11 @@ function animate() {
       let nz = player.position.z;
       const prevX = nx, prevZ = nz;
       const tryX = nx + moveX;
-      if (!checkCollision(tryX, nz, 0.5, nx, nz) && !collidesWithWalls(tryX, nz, 0.4)) {
+      if (!checkCollision(tryX, nz, 0.5, nx, nz) && !collidesWithWalls(tryX, nz, 0.4, nx, nz)) {
         nx = tryX;
       }
       const tryZ = nz + moveZ;
-      if (!checkCollision(nx, tryZ, 0.5, nx, nz) && !collidesWithWalls(nx, tryZ, 0.4)) {
+      if (!checkCollision(nx, tryZ, 0.5, nx, nz) && !collidesWithWalls(nx, tryZ, 0.4, nx, nz)) {
         nz = tryZ;
       }
       player.position.x = nx;
@@ -945,6 +1017,16 @@ function animate() {
     // 2026/12/03 追加(dm): 隠し部屋（ひび割れた壁のヒント・Z破壊・クイズ）
     if (typeof updateHiddenRooms === 'function') updateHiddenRooms(dt);
     if (typeof updateSwitchButtons === 'function') updateSwitchButtons();
+    // 2026/12/09 追加(迷宮再設計 Phase 2): 栄養の扉・ひび割れの隠し・
+    // 落とし穴の隠し・ゼリーの床の毎フレーム判定
+    if (typeof (window as any).updateNutritionDoors === 'function') (window as any).updateNutritionDoors();
+    if (typeof (window as any).updateCrackedSecrets === 'function') (window as any).updateCrackedSecrets(dt);
+    if (typeof (window as any).updateHiddenPitfalls === 'function') (window as any).updateHiddenPitfalls(dt);
+    if (typeof (window as any).updateJellyFloors === 'function') (window as any).updateJellyFloors(dt);
+    // 2026/12/09 追加: わな4種の毎フレーム判定
+    if (typeof (window as any).updateMazeTraps === 'function') (window as any).updateMazeTraps(dt);
+    if (typeof (window as any).updateStage2Watergate === 'function') (window as any).updateStage2Watergate();
+    if (typeof (window as any).updateStage3FakeRoom === 'function') (window as any).updateStage3FakeRoom();
     // ステージ11「消えゆく灯り」ギミック (2026/08/12 追加)
     if (typeof updateStage11Darkness === 'function') updateStage11Darkness(dt);
     if (typeof updateStage11LightOfferings === 'function') updateStage11LightOfferings(dt);
@@ -963,6 +1045,9 @@ function animate() {
     updateExploration();
 
     if (typeof (window as any).updateStairsStepUp === 'function') (window as any).updateStairsStepUp(dt);
+    // 2026/12/09 追加(実機報告の再発防止): ダイアログが開いていないのに promptOpen だけ
+    // 残っている場合は古い待ち状態として戻す(戦闘割り込み等で外から閉じられた場合の保険)。
+    if (bossGate && bossGate.promptOpen && !(window as any).confirmDialogOpen) bossGate.promptOpen = false;
     if (currentMapMode === 'stage' && bossGate && bossGate.x !== null && bossGate.z !== null && !bossGate.triggered && !bossGate.promptOpen) {
       const gate = bossGate;
       const gateX = gate.x;
@@ -988,7 +1073,7 @@ function animate() {
         // 理由の会話は stage2MochiGateBlocked 側が出し、離れるまで再度は出さない(他と同じ扱い)。
         else if (typeof (window as any).stage2MochiGateBlocked === 'function' && (window as any).stage2MochiGateBlocked()) gate.promptAnswered = true;
         else showGateConfirm();
-      } else if (gate.promptAnswered && (gateDist > 3.2 || (gate.kind === 'stairs' && (player.position.z - gateZ) > 1.6))) {
+      } else if (gate.promptAnswered && (gateDist > 3.2 || (gate.kind === 'stairs' && ((player.position.z - gateZ) > 1.6 || Math.abs(player.position.x - gateX) > 1.6)))) {
         gate.promptAnswered = false; // 十分離れたら再度たずねられるようにする
       }
     }
@@ -1048,9 +1133,9 @@ function animate() {
       // 追跡モードの記憶が切り替わったときに「！」マーカーを切り替える
       if (isChasing !== e.wasChasing) {
         e.wasChasing = isChasing;
-        // 追跡開始: マーカーを赤い山に
+        // 追跡開始: マーカーを赤い山に(最終表示は視線判定で決める)
+        e.alertMarkerOn = isChasing;
         if (e.mesh.userData.chaseMarker) {
-          e.mesh.userData.chaseMarker.visible = isChasing;
           e.mesh.userData.chaseMarker.material.color.setHex(
             isChasing ? 0xff2020 : 0xffe45e
           );
@@ -1084,8 +1169,8 @@ function animate() {
           }
           e.mesh.rotation.y = Math.atan2(ndx, ndz);
         }
+        e.alertMarkerOn = true;
         if (e.mesh.userData.chaseMarker) {
-          e.mesh.userData.chaseMarker.visible = true;
           e.mesh.userData.chaseMarker.material.color.setHex(0xff2020);
         }
         if (e.chargeStartedAt && performance.now() - e.chargeStartedAt > 4500) {
@@ -1097,8 +1182,8 @@ function animate() {
         // === 追跡イベント (2026/12/08 追加: ステージ11「おにぎりの亡霊」) ===
         // 迷路の壁を考慮した最短経路(BFS)でプレイヤーを追う。戦闘直後の猶予中は止まる。
         const CHASE_EVENT_SPEED = 4.35; // プレイヤー速度4.8より少し遅い。迷路の遠回りで差がつく
+        e.alertMarkerOn = true;
         if (e.mesh.userData.chaseMarker) {
-          e.mesh.userData.chaseMarker.visible = true;
           e.mesh.userData.chaseMarker.material.color.setHex(0xff2020);
         }
         if (performance.now() > encounterGraceUntil) {
@@ -1358,7 +1443,8 @@ function animate() {
    カメラの移動や、時間帯・天気による光の強さ・色の変化では変わらない
    (太陽の位置は全シーンとも初期化時に固定で、時間帯では動かない)。
    フィールド探索中はプレイヤー・敵 (毎フレーム上下に浮遊する)・仕掛けが
-   動くので毎フレーム描き直す。一方、会話・確認ダイアログ・ステージ選択・
+   動くので描き直しが要るが、2フレームに1回の間引きで足りる(下の
+   2026/12/09 の間引き参照)。一方、会話・確認ダイアログ・ステージ選択・
    フィールドメニューの表示中と戦闘中は、上の分岐でフィールド側の更新が
    止まり、影を落とす物が動かない。そこで影マップの再描画を止めて
    使い回し、その場面に入った最初の1回とステージ生成が変わったとき
@@ -1371,7 +1457,82 @@ function animate() {
 --------------------------------------------------------- */
 let fieldShadowFrozen = false;
 let fieldShadowFreezeGeneration: number | null = null;
+/* ---------------------------------------------------------
+   影キャスターの間引きと影マップ更新の間引き (2026/12/09 追加)
+   実機報告「迷宮1階で歩くとカクカクする」の切り分けで、探索中の
+   描画コストの大半が影マップの毎フレーム再描画だった(ステージ1の
+   1階で影パス約480ドローコールに対し本描画は約86。影を落とす
+   メッシュ501個のうち約半数は半径0.2未満の小物や高さ0.12未満の
+   床飾りで、影マップの1テクセル(約7.8cm)に対して影が数テクセル
+   以下にしかならず見た目に出ない)。そこで:
+   ・ステージ生成のたびに、見た目に出ない小さい/平らなキャスターの
+     castShadow を外す(キャラ本体・敵・味方の配下は除く)。
+   ・探索中は影マップを2フレームに1回だけ描き直す(動く影の遅れは
+     最大1フレーム分で、歩行速度でも影のずれは数cm程度)。
+   影の形・濃さ・範囲とゲームの数値・仕様は変えない。
+--------------------------------------------------------- */
+let fieldShadowCulledGeneration: number | null = null;
+let fieldShadowFrameCount = 0;
+const _shadowCullScale = new THREE.Vector3();
+function cullTinyFieldShadowCasters(): void {
+  const keepRoots = new Set<any>();
+  if (typeof player !== 'undefined' && player) keepRoots.add(player);
+  if (typeof enemies !== 'undefined' && Array.isArray(enemies)) {
+    for (const e of enemies) if (e && e.mesh) keepRoots.add(e.mesh);
+  }
+  if (typeof fieldPartyModels !== 'undefined' && Array.isArray(fieldPartyModels)) {
+    for (const m of fieldPartyModels) if (m) keepRoots.add(m);
+  }
+  const rootOf = (o: any): any => {
+    let cur: any = o;
+    while (cur) {
+      if (keepRoots.has(cur)) return cur;
+      cur = cur.parent;
+    }
+    return null;
+  };
+  // キャラ配下は後でまとめて判定する(小さい部品だけでできたキャラの
+  // 影が丸ごと消えないよう、キャラごとに大きい部品を必ず残すため)
+  const keptParts = new Map<any, { mesh: any; r: number }[]>();
+  scene.traverse((o: any) => {
+    const mesh = o;
+    if (!mesh.isMesh || !mesh.castShadow || !mesh.geometry) return;
+    const geo = mesh.geometry;
+    if (!geo.boundingSphere) geo.computeBoundingSphere();
+    if (!geo.boundingBox) geo.computeBoundingBox();
+    if (!geo.boundingSphere || !geo.boundingBox) return;
+    mesh.getWorldScale(_shadowCullScale);
+    const r = geo.boundingSphere.radius * Math.max(_shadowCullScale.x, _shadowCullScale.y, _shadowCullScale.z);
+    const h = (geo.boundingBox.max.y - geo.boundingBox.min.y) * _shadowCullScale.y;
+    const root = rootOf(mesh);
+    if (root) {
+      const list = keptParts.get(root) || [];
+      list.push({ mesh, r });
+      keptParts.set(root, list);
+      return;
+    }
+    if (r < 0.2 || h < 0.12) mesh.castShadow = false;
+  });
+  // キャラ配下は体の影を残すため、目・頬などのごく小さい部品だけ外す。
+  // ただしキャラごとに大きい部品5つは必ず残し、影が消えないようにする
+  for (const list of keptParts.values()) {
+    list.sort((a, b) => b.r - a.r);
+    for (let i = 5; i < list.length; i++) {
+      const part = list[i];
+      if (part && part.r < 0.12) part.mesh.castShadow = false;
+    }
+  }
+}
 function updateFieldShadowMapState(): void {
+  const generation = (typeof mazeSceneGeneration === 'number') ? mazeSceneGeneration : null;
+  fieldShadowFrameCount++;
+  // ステージ生成はフレームをまたいで段階的に進むことがあるため、
+  // 生成直後だけでなく定期的にも間引きをかけ直す(対象は外した分だけ
+  // 減っていくので、走査はすぐ軽くなる)
+  if (generation !== fieldShadowCulledGeneration || fieldShadowFrameCount % 60 === 0) {
+    cullTinyFieldShadowCasters();
+    fieldShadowCulledGeneration = generation;
+  }
   // 探索分岐に入らない条件 (=フィールドの更新が止まる条件) と同じ式で判定する
   const castersStopped = !!battleState
     || ((typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen)
@@ -1384,14 +1545,16 @@ function updateFieldShadowMapState(): void {
   const fishingGateActive = typeof (window as any).isMazeFishingGateActive === 'function'
     && (window as any).isMazeFishingGateActive();
   if (!castersStopped || parasiteActive || fishingGateActive) {
-    if (fieldShadowFrozen) {
-      renderer.shadowMap.autoUpdate = true;
-      fieldShadowFrozen = false;
-      fieldShadowFreezeGeneration = null;
+    // 探索中は2フレームに1回だけ影を描き直す(凍結からの復帰と
+    // ステージ生成直後はその場で1回描き直す)
+    renderer.shadowMap.autoUpdate = false;
+    if (fieldShadowFrozen || generation !== fieldShadowFreezeGeneration || fieldShadowFrameCount % 2 === 0) {
+      renderer.shadowMap.needsUpdate = true;
     }
+    fieldShadowFrozen = false;
+    fieldShadowFreezeGeneration = generation;
     return;
   }
-  const generation = (typeof mazeSceneGeneration === 'number') ? mazeSceneGeneration : null;
   if (!fieldShadowFrozen) {
     renderer.shadowMap.autoUpdate = false;
     renderer.shadowMap.needsUpdate = true;
@@ -1587,18 +1750,67 @@ function getPlayerReferenceLevel() {
 // 2026/12/05 性能対策: 投影用の使い回しベクトル (updateEnemyLevelLabels 専用)
 const enemyLabelProjV = typeof THREE !== 'undefined' ? new THREE.Vector3() : null;
 
+/**
+ * プレイヤーから敵への視線が壁で遮られていないか (2026/12/09 追加)。
+ * 迷宮の中ではグリッドのセル間視線判定を使い、プレイヤーと敵のセルが
+ * 変わったときだけ再判定する(毎フレーム全敵に重い判定をしない)。
+ * 迷宮の外(島・船など)では従来の壁AABB判定にフォールバックする。
+ */
+function isEnemyVisibleFromPlayer(e: any, playerCell: { r: number; c: number } | null): boolean {
+  const grid = (typeof currentMazeGrid !== 'undefined') ? currentMazeGrid : null;
+  const inMaze = typeof currentMapMode !== 'undefined' && currentMapMode === 'stage'
+    && !(typeof isCurrentVillage !== 'undefined' && isCurrentVillage) && !!grid && !!playerCell;
+  if (inMaze && typeof (window as any).mazeGridLineOfSightClear === 'function') {
+    const cols = typeof window.MAZE_COLS === 'number' ? window.MAZE_COLS : 15;
+    const rows = typeof window.MAZE_ROWS === 'number' ? window.MAZE_ROWS : 15;
+    const clampCell = (cell: { r: number; c: number }) => ({
+      r: Math.max(0, Math.min(rows - 1, cell.r)),
+      c: Math.max(0, Math.min(cols - 1, cell.c)),
+    });
+    const pc = clampCell(playerCell!);
+    const ec = clampCell(worldToCell(e.mesh.position.x, e.mesh.position.z));
+    const losKey = `${pc.r},${pc.c}|${ec.r},${ec.c}`;
+    if (e.__losKey !== losKey) {
+      e.__losKey = losKey;
+      e.__losClear = (window as any).mazeGridLineOfSightClear(grid, cols, rows, pc.r, pc.c, ec.r, ec.c);
+    }
+    return !!e.__losClear;
+  }
+  if (typeof isLineOfSightClear === 'function' && typeof player !== 'undefined' && player) {
+    return isLineOfSightClear(player.position.x, player.position.z, e.mesh.position.x, e.mesh.position.z);
+  }
+  return true;
+}
+
 function updateEnemyLevelLabels() {
   if (!mapEnemyLabelsEl) return;
   const w = renderer.domElement.clientWidth  || window.innerWidth;
   const h = renderer.domElement.clientHeight || window.innerHeight;
   const playerLv = getPlayerReferenceLevel();
+  // 2026/12/09 追加: 壁越しの敵にはLvラベルと「！」を出さない。
+  // プレイヤーのセルは1回だけ求め、敵ごとの視線判定はセル変化時のみ行う。
+  const playerCell = (typeof player !== 'undefined' && player && typeof worldToCell === 'function')
+    ? worldToCell(player.position.x, player.position.z) : null;
 
   let shown = 0;
   for (const e of enemies) {
-    if (!e.alive || typeof e.displayLevel !== 'number') continue;
+    if (!e.alive || !e.mesh) continue;
+    const losClear = isEnemyVisibleFromPlayer(e, playerCell);
+    const labelVisible = typeof (window as any).shouldShowEnemyFieldLabel === 'function'
+      ? (window as any).shouldShowEnemyFieldLabel(e, losClear)
+      : losClear;
+    // 「！」マーカーの最終表示(表示希望 × 視線・ミミック判定)。変化時だけ書く。
+    const marker = e.mesh.userData ? e.mesh.userData.chaseMarker : null;
+    if (marker) {
+      const markerVisible = labelVisible && !!e.alertMarkerOn;
+      if (marker.visible !== markerVisible) marker.visible = markerVisible;
+    }
+    if (!labelVisible || typeof e.displayLevel !== 'number') continue;
 
     // カメラ前方にいるかどうか(背後のラベルが画面端に貼り付くのを防ぐ)
-    const v = enemyLabelProjV ? enemyLabelProjV.set(e.mesh.position.x, e.mesh.position.y + 1.9, e.mesh.position.z) : new THREE.Vector3(e.mesh.position.x, e.mesh.position.y + 1.9, e.mesh.position.z);
+    // 2026/12/09 変更: ボス級は頭の高さ(labelHeight)に合わせてラベルを出す。通常の敵は従来通り1.9。
+    const labelY = (typeof e.labelHeight === 'number' && Number.isFinite(e.labelHeight)) ? e.labelHeight : 1.9;
+    const v = enemyLabelProjV ? enemyLabelProjV.set(e.mesh.position.x, e.mesh.position.y + labelY, e.mesh.position.z) : new THREE.Vector3(e.mesh.position.x, e.mesh.position.y + labelY, e.mesh.position.z);
     v.project(camera);
     if (v.z > 1) continue;
 
@@ -1654,6 +1866,7 @@ function pushEnemyAway(enemy: any) {
   }
   enemy.wasChasing  = false;
   enemy.wanderTimer = 1.5 + Math.random(); // すぐには新しい徘徊行動を始めない
+  enemy.alertMarkerOn = false;
   if (enemy.mesh.userData.chaseMarker) {
     enemy.mesh.userData.chaseMarker.visible = false;
   }
@@ -1708,6 +1921,13 @@ function showGateConfirm() {
       // 再発した場合にも「静かに詰む」のではなく、必ずプレイヤーに気づける形で
       // 安全に島へ戻せるよう、ここでも保険としてtry/catchを掛けておく。
       const runGateAction = () => {
+        // 2026/12/09 追加: 遷移の直前に戦闘が始まっていたら遷移せず、ゲートを再挑戦可能に戻す
+        if (battleState) {
+          gate.triggered = false;
+          gate.promptAnswered = false;
+          hideStairsLoading();
+          return;
+        }
         if (typeof action !== 'function') { hideStairsLoading(); return; }
         try {
           action();

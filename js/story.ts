@@ -389,6 +389,8 @@ function showDialogue(lines: DialogueLine[] | DialogueLine, onComplete?: () => v
   // 固定されたまま更新されず、maze-generate.ts側の「会話中は他の操作をブロックする」ガードが
   // 常にすり抜けてしまっていたバグの修正(gateConfirmOpen等と同じ再同期パターンに揃える)
   if (dialogueBoxEl) dialogueBoxEl.style.display = 'block';
+  // 2026/12/09 追加(実機指摘): 会話が開いたら、表示中のトーストを会話ボックスの上へ逃がす
+  if (typeof window.repositionToast === 'function') window.repositionToast();
   advanceDialogue();
 }
 
@@ -433,6 +435,8 @@ function advanceDialogue(): void {
     dialogueCurrentVoiceId = '';
     if (typeof window.stopTakeoVoice === 'function') window.stopTakeoVoice();
     if (dialogueBoxEl) dialogueBoxEl.style.display = 'none';
+    // 2026/12/09 追加(実機指摘): 会話が閉じたらトーストを通常位置へ戻す
+    if (typeof window.repositionToast === 'function') window.repositionToast();
     dialogueOpen = false;
     document.body.classList.remove('dialogue-active'); // 2026/10/23 追加
     window.dialogueOpen = false; // 2026/09/01 追加

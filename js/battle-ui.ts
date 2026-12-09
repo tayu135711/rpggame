@@ -89,6 +89,11 @@ let bossReturnScheduled: boolean = false;
 let battleLoreSnapshot: Record<string, boolean[] | null> = {};
 /** 2026/10/20 追加: 宝箱が無いボス戦は、勝利リザルト(レベルアップ画面)を閉じてから島へ戻す。true の間は島へ戻る処理を保留している */
 let bossReturnAfterResults: boolean = false;
+/** 2026/12/09 追加(実機指摘): ボスの金宝箱が出たときは、リザルトを閉じたあとに
+    宝箱の見張り帰還 (startBossChestReturnWatch) を始めるための保留フラグ。
+    以前は撃破から15秒で自動帰還していたため、リザルトを読んでいる間に
+    帰還が走り、宝箱を開け損ねることがあった。 */
+let bossChestReturnAfterResults: boolean = false;
 
 let battleCurrentActionActor = '';
 function setBattleActionStatus(message: string, tone: 'action' | 'result' | 'support' = 'action'): void {
@@ -1830,14 +1835,23 @@ function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = fals
   // (戦闘後に近づき直せば、どのプロンプトも再び聞かれる)。
   if (typeof window.closeConfirmDialog === 'function' && (window as any).confirmDialogOpen) {
     window.closeConfirmDialog();
-    if (typeof bossGate !== 'undefined' && bossGate) (bossGate as any).promptOpen = false;
-    if (typeof pendingHealSpot !== 'undefined' && pendingHealSpot) (pendingHealSpot as any).promptOpen = false;
-    if (typeof corridorEntrances !== 'undefined' && Array.isArray(corridorEntrances)) {
-      corridorEntrances.forEach((c: any) => { if (c) c.promptOpen = false; });
-    }
-    if (typeof fakeExits !== 'undefined' && Array.isArray(fakeExits)) {
-      fakeExits.forEach((f: any) => { if (f) f.promptOpen = false; });
-    }
+  }
+  // 2026/12/09 修正(実機報告: ゲートの確認が戦闘後に再表示されない):
+  // startBattle の冒頭で closeAllVisibleOverlays が先に確認ダイアログを閉じるため、
+  // 上の分岐(confirmDialogOpen のときだけ promptOpen を戻す)を通らなくなり、
+  // promptOpen が true のまま残ってゲート等が二度と聞かれなくなっていた。
+  // promptOpen のリセットはダイアログの開閉状態によらず必ず行う
+  // (開いていないプロンプトの promptOpen は元々 false なので無害)。
+  if (typeof bossGate !== 'undefined' && bossGate) (bossGate as any).promptOpen = false;
+  if (typeof pendingHealSpot !== 'undefined' && pendingHealSpot) (pendingHealSpot as any).promptOpen = false;
+  if (typeof corridorEntrances !== 'undefined' && Array.isArray(corridorEntrances)) {
+    corridorEntrances.forEach((c: any) => { if (c) c.promptOpen = false; });
+  }
+  if (typeof fakeExits !== 'undefined' && Array.isArray(fakeExits)) {
+    fakeExits.forEach((f: any) => { if (f) f.promptOpen = false; });
+  }
+  if (typeof mysteryElders !== 'undefined' && Array.isArray(mysteryElders)) {
+    mysteryElders.forEach((e: any) => { if (e) e.promptOpen = false; });
   }
   // 前の敗北演出の遅延処理と表示を、新しい戦闘へ持ち越さない。
   if (gameOverReturnTimeout !== null) {
@@ -2455,6 +2469,7 @@ function endBattle(): void {
   }
   bossReturnScheduled = false;
   bossReturnAfterResults = false;
+  bossChestReturnAfterResults = false;
   // 2026/09 追加: ボス撃破スローモーション等が万一残っていた場合の保険。
   if (typeof window.resetBattleTimeScale === 'function') window.resetBattleTimeScale();
   battleTutorialPracticeActive = false;
@@ -2586,8 +2601,10 @@ function showVictoryTeamPoseSequence(onDone: () => void): void {
 function showPostBattlePopups(onDone: () => void): void {
   const afterBattleEnds = () => {
     const returnToIsland = bossReturnAfterResults; // endBattle が false に戻すので、先に控える
+    const chestWatch = bossChestReturnAfterResults;
     onDone(); // 戦闘画面を閉じてフィールド/島に戻す
     if (returnToIsland) setTimeout(returnToIslandAfterBoss, 350); // リザルトを閉じたあとに島へ戻る(2026/10/20)
+    if (chestWatch) startBossChestReturnWatch(); // 宝箱が残っている間は自動帰還せず見張る
     if (typeof window.showDexRegistrationQueueThen === 'function') {
       window.showDexRegistrationQueueThen(() => {});
     }
@@ -2953,6 +2970,39 @@ function returnToIslandAfterBoss(): void {
   // 流している間も、閉じたあとに必ず openIsland が呼ばれる(ending.ts)。
   if (typeof window.playEndingIfPending === 'function' && window.playEndingIfPending(openIsland)) return;
   openIsland();
+}
+
+/**
+ * 2026/12/09 追加(実機指摘): ボスの金宝箱が出たときの帰還予約。
+ * リザルトを閉じるまでは何もせず、閉じたあとに宝箱の見張りを始める。
+ */
+function scheduleBossChestReturn(): void {
+  bossReturnScheduled = true;
+  bossChestReturnAfterResults = true;
+  if (bossReturnTimeoutId) clearTimeout(bossReturnTimeoutId);
+  bossReturnTimeoutId = null;
+}
+window.scheduleBossChestReturn = scheduleBossChestReturn;
+
+/**
+ * 宝箱の見張り帰還: 60秒ごとに、未開封のボス宝箱が残っていないか確認する。
+ * 残っている間は自動では戻らず、案内を出して見張りを続ける。
+ * 宝箱を開けた場合は openChest 側が帰還タイマーを張り替えるので、ここは止まる。
+ */
+function startBossChestReturnWatch(): void {
+  if (bossReturnTimeoutId) clearTimeout(bossReturnTimeoutId);
+  bossReturnTimeoutId = setTimeout(() => {
+    const unopened = typeof (window as any).hasUnopenedBossRewardChest === 'function'
+      ? (window as any).hasUnopenedBossRewardChest() : false;
+    if (unopened) {
+      if (typeof window.showToast === 'function') {
+        window.showToast('金の宝箱が まだ残っているよ！ 開けてから しまに戻ろう');
+      }
+      startBossChestReturnWatch();
+      return;
+    }
+    returnToIslandAfterBoss();
+  }, 60000);
 }
 
 function scheduleBossReturn(delayMs: number = 15000, deferUntilResults: boolean = false): void {

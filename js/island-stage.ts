@@ -59,7 +59,20 @@ movableDecorationTargets.forEach((target: any) => {
     (window as any).registerIslandDynamicObstacle(key, target.x, target.z, target.radius);
   }
 });
-function collidesWithIslandObstacles(x: number, z: number, margin = 0.42) {
+function collidesWithIslandObstacles(x: number, z: number, margin = 0.42, fromX?: number, fromZ?: number) {
+  // 2026/12/09 追加(詰み防止): すでに障害物の内側にいる(出現・飾りの移動などで
+  // 入ってしまった)ときは、めり込みが深くならない動きだけは許す。村の壁
+  // (collidesWithWalls)やフィールドの丸型障害物(checkCollision)と同じ脱出救済。
+  // from を渡さない呼び出し(配置可否の確認など)は従来どおり厳密に判定する。
+  const hits = (ox: number, oz: number, or: number): boolean => {
+    const depth = or + margin - Math.hypot(x - ox, z - oz);
+    if (depth <= 0) return false;
+    if (typeof fromX === 'number' && typeof fromZ === 'number') {
+      const fromDepth = or + margin - Math.hypot(fromX - ox, fromZ - oz);
+      if (fromDepth > 0 && depth <= fromDepth + 1e-6) return false;
+    }
+    return true;
+  };
   const hitsStatic = islandObstacles.some(o => {
     // 港の円形コリジョンは桟橋の上にもかかっていたため、見た目では通れる
     // 桟橋の入口〜船の手前で止まることがあった。桟橋レーン上では港の
@@ -70,10 +83,32 @@ function collidesWithIslandObstacles(x: number, z: number, margin = 0.42) {
     // 残り続けて、いない場所にぶつかり続けていた。見た目(visible)と連動させ、
     // タケオが不在の間はこの障害物を無効にする。
     if (o.x === TAKEO_POS.x && o.z === TAKEO_POS.z && !takeoNPC.visible) return false;
-    return Math.hypot(x - o.x, z - o.z) < o.r + margin;
+    return hits(o.x, o.z, o.r);
   });
   if (hitsStatic) return true;
-  return islandDynamicObstacles.some(o => Math.hypot(x - o.x, z - o.z) < o.r + margin);
+  return islandDynamicObstacles.some(o => hits(o.x, o.z, o.r));
+}
+
+/**
+ * 島の出現地点(0, 3.6)へプレイヤーを置く。動かせる飾り(噴水など)が
+ * 出現地点の上に置かれた旧セーブでも詰まらないよう、重なっていたら
+ * 近くの空いた場所へずらす(2026/12/09 追加)。
+ */
+function placeIslandPlayerAtSpawn(): void {
+  islandPlayer.position.set(0, 0, 3.6);
+  if (!collidesWithIslandObstacles(0, 3.6)) return;
+  const islandRadius = typeof getCurrentIslandRadius === 'function' ? getCurrentIslandRadius() : 12;
+  for (let ring = 0.6; ring <= 4.8; ring += 0.6) {
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2;
+      const x = Math.cos(a) * ring, z = 3.6 + Math.sin(a) * ring;
+      if (Math.hypot(x, z) > islandRadius - 0.5) continue;
+      if (!collidesWithIslandObstacles(x, z)) {
+        islandPlayer.position.set(x, 0, z);
+        return;
+      }
+    }
+  }
 }
 
 /* ---------------------------------------------------------
@@ -1227,12 +1262,12 @@ function updateIslandPlayer(dt: number) {
     let nz = islandPlayer.position.z;
     let movedX = false, movedZ = false;
     const tryX = nx + moveX;
-    if (!collidesWithIslandObstacles(tryX, nz)) {
+    if (!collidesWithIslandObstacles(tryX, nz, 0.42, nx, nz)) {
       nx = tryX;
       movedX = true;
     }
     const tryZ = nz + moveZ;
-    if (!collidesWithIslandObstacles(nx, tryZ)) {
+    if (!collidesWithIslandObstacles(nx, tryZ, 0.42, nx, nz)) {
       nz = tryZ;
       movedZ = true;
     }
@@ -1338,19 +1373,21 @@ function updateIslandPlayer(dt: number) {
  */
 function followIslandCamera(snap: boolean = false) {
   if (islandPlayerEatAnimation) {
-    const closeUp = new THREE.Vector3(0, 1.65, 3.35);
+    // 2026/12/09 修正(実機指摘): 寄りが強すぎて、主人公の向こうに立つキャラが
+    // 画面いっぱいに映っていた。少し引いて、主人公と周りが見える距離にする。
+    const closeUp = new THREE.Vector3(0, 1.9, 4.6);
     const cameraTarget = islandPlayer.position.clone().add(closeUp);
     islandCamera.position.lerp(cameraTarget, 0.14);
     islandCamera.lookAt(islandPlayer.position.clone().add(new THREE.Vector3(0, 0.92, 0)));
-    islandCamera.fov = 38;
+    islandCamera.fov = 42;
     islandCamera.updateProjectionMatrix();
     return;
   }
   if (islandPlayerCookingAnimation) {
-    const closeUp = new THREE.Vector3(0, 1.62, 3.5);
+    const closeUp = new THREE.Vector3(0, 1.85, 4.7);
     islandCamera.position.lerp(islandPlayer.position.clone().add(closeUp), 0.12);
     islandCamera.lookAt(islandPlayer.position.clone().add(new THREE.Vector3(0, 0.77, 0.45)));
-    islandCamera.fov = 39;
+    islandCamera.fov = 42;
     islandCamera.updateProjectionMatrix();
     return;
   }
@@ -1597,7 +1634,7 @@ function playArrivalCutscene() {
       // トレーナーを起こして通常の待機ポーズに戻す
       islandPlayer.rotation.x = 0;
       islandPlayer.rotation.z = 0;
-      islandPlayer.position.set(0, 0, 3.6);
+      placeIslandPlayerAtSpawn();
       // 2026/10/30 修正: 古い0.42直書きを廃止し、config.ts の定数 PLAYER_ISLAND_SCALE を使用
       const endIntroScale = typeof PLAYER_ISLAND_SCALE !== 'undefined' ? PLAYER_ISLAND_SCALE : (window.PLAYER_ISLAND_SCALE ?? 0.62);
       islandPlayer.scale.set(endIntroScale, endIntroScale, endIntroScale);
@@ -2169,7 +2206,9 @@ function openIslandOverlay() {
   // 修正: 以前は (0,0,1.6) が噴水の当たり判定(半径2.05+余白0.42)の内側だったため、
   // ステージクリアで島に戻るたびに噴水にめり込んで動けなくなっていた。
   // 初期スポーン地点と同じ (0,0,3.6) に統一して解消する (2026/07/25 修正)
-  islandPlayer.position.set(0, 0, 3.6);
+  // 2026/12/09 追加: 動かせる飾りが出現地点の上にあっても詰まらないよう、
+  // 重なっていたら近くの空いた場所へずらす(placeIslandPlayerAtSpawn)。
+  placeIslandPlayerAtSpawn();
   islandPlayer.rotation.y = Math.PI;
   // 2026/10/23 追加: 出航演出のカメラ(沖の海を向いた位置)が残ったまま島に戻ると、最初の会話イベント中に
   // 海しか映らなかった。島を開く瞬間にプレイヤーの後ろへ合わせる(漂着オープニングは直後に自前で上書きする)
@@ -2581,14 +2620,14 @@ function selectDirectEventStage(stageNo: number, tileEl: HTMLElement): void {
   tileEl.classList.add('selected');
   document.getElementById('stage-select-extra-details')?.removeAttribute('open');
   const names: Record<number, string> = { 101: 'カビた難破船', 102: '忘れられた倉庫', 103: 'おかし工房の市場', 104: '星くず宇宙ステーション', 105: '魚のうらみ' };
-  // 2026/12/05 変更(説明文の1行化): 常時表示の説明は1行の要約だけ。元の紹介文は
-  // 下の discoveryTexts(「くわしく見る」側)に残してある。
+  // カード側の説明は1行の要約のまま。右の詳細だけ、2026/12/09の実機指摘で
+  // 3行程度まで広げて雰囲気が伝わる文にした(紹介文は discoveryTexts 側にも残す)。
   const descriptions: Record<number, string> = {
-    101: 'カビ海賊の難破船を探索して、船長を倒そう',
-    102: '期限切れ食材の倉庫をかたづけて、大佐を倒そう',
-    103: 'おかし工房の市場で買い物して、元帥を倒そう',
-    104: '宇宙ステーションの奥で、冷凍庫の番人を倒そう',
-    105: 'うらみを持った魚たちを鎮めて、うに大王を倒そう',
+    101: 'カビ海賊の難破船を探索して、船長を倒そう。腐った食材を武器にする海賊団が、船長室への道をふさいでいる。甲板から船内へ、順に進んでいこう。',
+    102: '期限切れ食材の倉庫をかたづけて、大佐を倒そう。古倉庫に眠っていた食材たちが次々に立ちはだかってくる。期限を見ながら、奥の在庫まで一掃しよう。',
+    103: 'おかし工房の市場で買い物して、元帥を倒そう。甘い香りの屋台が並ぶ市場では、買い物と値引き交渉も楽しめる。甘い香りの裏に、手ごわい敵が潜んでいる。',
+    104: '宇宙ステーションの奥で、冷凍庫の番人を倒そう。冷凍食材が漂う回廊では、アイスの精たちが中央管制室を守っている。重力の渦に乗って、奥へ進もう。',
+    105: 'うらみを持った魚たちを鎮めて、うに大王を倒そう。タケオに魚をあげすぎて集まった魚たちの、うらみの声が響いている。海の仲間たちを越えて、奥を目指そう。',
   };
   const unlocked = isEventStageUnlocked(stageNo);
   // 曜日ゲート (2026/12/05 追加・Phase 1): 入口の状態は「未解放／きょうは閉まっている／
@@ -2600,7 +2639,7 @@ function selectDirectEventStage(stageNo: number, tileEl: HTMLElement): void {
     : null;
   if (scenePreview) {
     scenePreview.style.background = diorama
-      ? `url('${diorama}') center/cover no-repeat`
+      ? `url('${diorama}') center 40%/cover no-repeat`
       : 'linear-gradient(135deg, #33485c, #121820)';
     scenePreview.classList.toggle('has-image', !!diorama);
     scenePreview.innerHTML = unlocked
@@ -2634,6 +2673,8 @@ function selectDirectEventStage(stageNo: number, tileEl: HTMLElement): void {
       : '<span class="stage-preview-enemy-locked">？？？</span>';
   }
   setText('stage-detail-desc', descriptions[stageNo] ?? 'イベントステージへ出発できます。');
+  // 下部のパーティ列はイベント詳細でも出す (未解放のときは伏せる)
+  renderStagePreviewParty(unlocked);
   const lv = document.getElementById('stage-detail-lv-badge');
   const monster = document.getElementById('stage-detail-monsterlv');
   if (lv) lv.style.display = 'inline-flex';
@@ -2783,6 +2824,39 @@ function getStageCaution(stageNo: number): string {
     13: '注意：見つからないように進む場面があります',
   };
   return cautions[stageNo] || '';
+}
+
+// 出発前パーティのアイコン列。メイン・イベントのどちらの詳細でも下部に出すため共通化した
+// (2026/12/09: 折りたたみの中から下部アクションバーへ移した)
+function renderStagePreviewParty(show: boolean): void {
+  const partyRowEl = document.getElementById('stage-detail-party');
+  const partyWrapEl = document.getElementById('stage-detail-party-wrap');
+  if (!partyRowEl) return;
+  partyRowEl.innerHTML = '';
+  if (show && typeof TRAINER !== 'undefined' && typeof getFighterIconUrl === 'function') {
+    const fighters = [TRAINER, ...party];
+    fighters.forEach(f => {
+      const slot = document.createElement('div');
+      slot.className = 'stage-detail-party-slot';
+      try {
+        const img = document.createElement('img');
+        img.src = getFighterIconUrl(f);
+        img.alt = f.name || '';
+        slot.appendChild(img);
+      } catch (e) { /* アイコン生成エラー回避 */ }
+      partyRowEl.appendChild(slot);
+    });
+    for (let i = fighters.length; i < MAX_PARTY + 1; i++) {
+      const emptySlot = document.createElement('div');
+      emptySlot.className = 'stage-detail-party-slot empty';
+      partyRowEl.appendChild(emptySlot);
+    }
+    partyRowEl.style.display = 'flex';
+    if (partyWrapEl) partyWrapEl.style.display = 'flex';
+  } else {
+    partyRowEl.style.display = 'none';
+    if (partyWrapEl) partyWrapEl.style.display = 'none';
+  }
 }
 
 function selectStage(st: any, tileEl: any) {
@@ -3052,9 +3126,10 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
   if (!type1 || !type2) return null;
 
   try {
-    // 2026/11/17: 画面では3:1・高解像度ディスプレイで約1000px幅に引き伸ばされるので、それに合わせて大きく撮る(以前は480x180でぼやけていた)
+    // 2026/11/17: 高解像度ディスプレイで約1000px幅に引き伸ばされるので、それに合わせて大きく撮る(以前は480x180でぼやけていた)
+    // 2026/12/09: プレビュー枠が高くなったため、縦も増やしてキャラが大きく見える比率にした
     const width = 1080;
-    const height = 360;
+    const height = 460;
     const canvas = document.createElement('canvas');
     canvas.width = width;
     canvas.height = height;
@@ -3075,8 +3150,9 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
     const camera = new THREE.PerspectiveCamera(cfg.fov, width / height, 0.1, 40);
 
     // ステージごとの右側カメラワーク
-    // 2026/11/17: 少し引いて撮る(モンスターが画面いっぱいになって島の雰囲気が見えなかったため)
-    const PULL_BACK = stageNo >= 100 ? 0.96 : 1.3;
+    // 2026/12/09: 実機指摘で「キャラが小さく見える」ため、引きを弱めてキャラを主役に寄せた
+    // (2026/11/17に1.3まで引いていたが、枠が高くなった今は寄せても島の雰囲気が残る)
+    const PULL_BACK = stageNo >= 100 ? 0.9 : 1.08;
     camera.position.set(
       cfg.lookAt[0] + (cfg.camPos[0] - cfg.lookAt[0]) * PULL_BACK,
       cfg.lookAt[1] + (cfg.camPos[1] - cfg.lookAt[1]) * PULL_BACK + 0.1,
@@ -3406,7 +3482,7 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
 
   if (scenePreviewEl) {
     scenePreviewEl.style.background = activeBg
-      ? `linear-gradient(90deg, rgba(18,12,20,.45), rgba(18,12,20,.05)), url('${activeBg}') center/cover no-repeat`
+      ? `linear-gradient(90deg, rgba(18,12,20,.26), rgba(18,12,20,.02)), url('${activeBg}') center 40%/cover no-repeat`
       : `radial-gradient(circle at 50% 30%, rgba(255,255,255,0.4), transparent 60%), linear-gradient(135deg, ${c1}, ${c2})`;
     scenePreviewEl.classList.toggle('has-image', !!activeBg);
     const span = scenePreviewEl.querySelector('span');
@@ -3553,32 +3629,7 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
   btnDepart.disabled    = !st.unlocked;
 
   // 出発前パーティアイコン
-  const partyRowEl = document.getElementById('stage-detail-party')!;
-  if (partyRowEl) {
-    partyRowEl.innerHTML = '';
-    if (st.unlocked && typeof TRAINER !== 'undefined' && typeof getFighterIconUrl === 'function') {
-      const fighters = [TRAINER, ...party];
-      fighters.forEach(f => {
-        const slot = document.createElement('div');
-        slot.className = 'stage-detail-party-slot';
-        try {
-          const img = document.createElement('img');
-          img.src = getFighterIconUrl(f);
-          img.alt = f.name || '';
-          slot.appendChild(img);
-        } catch (e) { /* アイコン生成エラー回避 */ }
-        partyRowEl.appendChild(slot);
-      });
-      for (let i = fighters.length; i < MAX_PARTY + 1; i++) {
-        const emptySlot = document.createElement('div');
-        emptySlot.className = 'stage-detail-party-slot empty';
-        partyRowEl.appendChild(emptySlot);
-      }
-      partyRowEl.style.display = 'flex';
-    } else {
-      partyRowEl.style.display = 'none';
-    }
-  }
+  renderStagePreviewParty(!!st.unlocked);
 
   if (stageDetailBarEl) stageDetailBarEl.classList.add('show');
 }
@@ -4129,6 +4180,20 @@ function isAnyIslandConfirmOpen() {
     (typeof eatConfirmOpen !== 'undefined' && eatConfirmOpen)
   );
 }
+
+/**
+ * 2026/12/09 追加(実機指摘): 「話す」などの近接ヒントを隠すべき状態か。
+ * 会話・確認ダイアログ・モーダル・食事演出の間は、ヒントがキャラや画面部品に
+ * 重なって見えるため出さない。
+ */
+function shouldHideIslandTalkHints(): boolean {
+  if (isAnyIslandConfirmOpen()) return true;
+  if (typeof isAnyModalOpen === 'function' && isAnyModalOpen()) return true;
+  if (typeof islandPlayerEatAnimation !== 'undefined' && islandPlayerEatAnimation) return true;
+  if (typeof islandPlayerCookingAnimation !== 'undefined' && islandPlayerCookingAnimation) return true;
+  return false;
+}
+window.shouldHideIslandTalkHints = shouldHideIslandTalkHints;
 
 let portPromptAnswered  = false;
 let portCooldownUntil   = 0;

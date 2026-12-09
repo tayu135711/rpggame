@@ -2376,7 +2376,10 @@ function runBossVictorySequence(captured: boolean): void {
     battleScopedTimeout(() => showPostBattlePopups(endBattle), 900);
     // 宝箱なしの通常ボスだけは、勝利リザルトを閉じた後に島へ戻す。
     // 待ち時間の長さで判定すると、EXボスや宝箱表示の短いタイマーまで巻き込む。
-    scheduleBossReturn(chestSpawned ? 15000 : 1800, !chestSpawned);
+    // 2026/12/09 修正(実機指摘): 宝箱が出たときは撃破から15秒の自動帰還をやめ、
+    // リザルトを閉じたあとに宝箱の見張り帰還へ切り替える (開け損ね防止)。
+    if (chestSpawned) scheduleBossChestReturn();
+    else scheduleBossReturn(1800, true);
     log('ステージクリア！');
     unlockNextStageAndSave();
     // 2026/12/06 追加(クリア演出): クリア保存が済んだあとで、島へ戻ったときの

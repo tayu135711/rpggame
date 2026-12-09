@@ -88,6 +88,8 @@ const DECORATION_ITEM_DEFS: DecorationItemDef[] = [
   { key: 'lookout',    label: 'みはらし台',       build: () => buildLookoutPlatform(), icon: '🗼', price: 120, theme: '自然', source: 'shop', starter: false, unlockStage: 13 , effect: { atk: 1 }},
   { key: 'hydrangea',  label: 'あじさいの花だん', build: () => buildFlowerBed([0x8a7fd6, 0x6a9ad6, 0xc9a6e8][Math.floor(Math.random() * 3)]), icon: '💐', price: 130, theme: '自然', source: 'shop', starter: false, unlockStage: 16 , effect: { mp: 2 }},
   { key: 'sunsetparasol', label: 'ゆうやけのパラソル席', build: () => buildParasolTable(0xf28c4b), icon: '🌇', price: 140, theme: '海', source: 'shop', starter: false, unlockStage: 16 , effect: { hp: 6 }},
+  { key: 'bamboolantern', label: '竹の行灯',   build: () => buildBambooLanternProp(), icon: '🏮', price: 0,  theme: '和風', source: 'hidden', starter: false, effect: { mp: 2 }},
+  { key: 'fruitshelf',    label: 'フルーツの棚', build: () => buildFruitShelfProp(),    icon: '🍎', price: 0,  theme: 'お菓子', source: 'hidden', starter: false, effect: { hp: 4 }},
 ];
 
 /** ピッカーでテーマ別に並べる順番 */
@@ -327,7 +329,7 @@ window.rollChestFurnitureKey = rollChestFurnitureKey;
 // デコ部屋やパラソルのような大きい家具で通り抜けたり、小物の周りで
 // 必要以上に道を塞いだりする。
 const DECORATION_OBSTACLE_RADII: Record<string, number> = {
-  bench: 0.8, flowerbed: 0.95, lantern: 0.55, cottage: 1.25,
+  bench: 0.8, flowerbed: 0.95, lantern: 0.55, cottage: 1.25, bamboolantern: 0.45, fruitshelf: 0.75,
   lamppost: 0.48, parasol: 1.05, cratebuoy: 0.72,
   // 2026/12/03 追加(cz): 新家具10種の半径。干し網(幅2.4)・倒木は横に長いので大きめ。
   palmtree: 0.55, rock: 0.6, berrybush: 0.7, fallenlog: 0.9, signboard: 0.5,
@@ -385,7 +387,7 @@ const DECORATION_SLOTS: DecorationSlot[] = [
 // 所持数・設置状況(varなのでconst宣言と違いwindowへ自動で乗る。セーブ/ロード対象)
 var decorationInventory: Record<string, number> = { bench: 0, flowerbed: 0, lantern: 0, cottage: 0, lamppost: 0, parasol: 0, cratebuoy: 0, palmtree: 0, rock: 0, berrybush: 0, fallenlog: 0, signboard: 0, dryingnet: 0, cupcake: 0, candycane: 0, glowmushroom: 0, willowisp: 0, trophy: 0, dexstand: 0, creamsofa: 0,
   // 2026/12/09 追加(店の品揃えパワーアップ): 節目の家具8種
-  leafytree: 0, shellpile: 0, pinetree: 0, starfish: 0, tidepool: 0, lookout: 0, hydrangea: 0, sunsetparasol: 0 };
+  leafytree: 0, shellpile: 0, pinetree: 0, starfish: 0, tidepool: 0, lookout: 0, hydrangea: 0, sunsetparasol: 0, bamboolantern: 0, fruitshelf: 0 };
 var placedDecorations: Record<string, string> = {}; // slotId -> itemKey
 
 // 2026/12/03 追加: じゆう配置(固定スポット以外に置いた飾り)と、スポット設置時の向き。
@@ -452,12 +454,38 @@ const DECORATION_FIXED_BUILDINGS: Array<{ x: number; z: number; radius: number }
   { x: PORT_POS.x, z: PORT_POS.z, radius: 1.8 },
 ];
 
+/** 港・釣り桟橋の一本道(幅±0.9の歩けるレーン)をふさぐか。じゆう配置と同じ計算 */
+function decorationBlocksLane(radius: number, x: number, z: number, islandRadius: number): 'port' | 'fishing' | null {
+  const laneInset = Math.max(0, islandRadius - 1.0);
+  const portLen = Math.hypot(PORT_POS.x, PORT_POS.z) || 1;
+  if (decorationDistanceToSegment(
+    x, z,
+    PORT_POS.x / portLen * laneInset, PORT_POS.z / portLen * laneInset,
+    PORT_POS.x / portLen * (portLen + 3.5), PORT_POS.z / portLen * (portLen + 3.5),
+  ) < radius + 0.9 + 0.15) return 'port';
+  if (typeof FISHING_DOCK_START !== 'undefined' && typeof FISHING_DOCK_END !== 'undefined') {
+    const fishLen = Math.hypot(FISHING_DOCK_START.x, FISHING_DOCK_START.z) || 1;
+    if (decorationDistanceToSegment(
+      x, z,
+      FISHING_DOCK_START.x / fishLen * laneInset, FISHING_DOCK_START.z / fishLen * laneInset,
+      FISHING_DOCK_END.x, FISHING_DOCK_END.z,
+    ) < radius + 0.9 + 0.15) return 'fishing';
+  }
+  return null;
+}
+
 function canMoveDecorationTo(target: { id: string; radius: number }, x: number, z: number): boolean {
   const islandRadius = typeof getCurrentIslandRadius === 'function' ? getCurrentIslandRadius() : 12;
   const isBoundaryRock = target.id.startsWith('boundary-rock-');
   if (!isBoundaryRock && Math.hypot(x, z) + target.radius > islandRadius - 0.25) return false;
 
   if (DECORATION_FIXED_BUILDINGS.some(building => Math.hypot(x - building.x, z - building.z) < target.radius + building.radius + 0.2)) return false;
+
+  // 2026/12/09 追加(詰み防止): じゆう配置と同じく、プレイヤーの出現地点(0, 3.6)の
+  // 上と、港・釣り桟橋の一本道には動かせる飾りも置けない。噴水を出現地点へ
+  // 動かすと、島に戻るたびにめり込んで動けなくなるため。
+  if (Math.hypot(x - 0, z - 3.6) < target.radius + 0.8 + 0.2) return false;
+  if (decorationBlocksLane(target.radius, x, z, islandRadius)) return false;
 
   if (getDecorationMovableTargets().some(other => other.id !== target.id
       && Math.hypot(x - other.x, z - other.z) < target.radius + other.radius + 0.2)) return false;
@@ -1463,6 +1491,10 @@ function getMovablePlacementIssue(target: { id: string; radius: number }, x: num
   const islandRadius = typeof getCurrentIslandRadius === 'function' ? getCurrentIslandRadius() : 12;
   if (!target.id.startsWith('boundary-rock-') && Math.hypot(x, z) + target.radius > islandRadius - 0.25) return '島の外には置けないよ';
   if (DECORATION_FIXED_BUILDINGS.some(b => Math.hypot(x - b.x, z - b.z) < target.radius + b.radius + 0.2)) return '施設や人の近くには置けないよ';
+  if (Math.hypot(x, z - 3.6) < target.radius + 0.8 + 0.2) return '通る場所をふさいでしまうよ';
+  const lane = decorationBlocksLane(target.radius, x, z, islandRadius);
+  if (lane === 'port') return '港への道をふさいでしまうよ';
+  if (lane === 'fishing') return '釣り場への道をふさいでしまうよ';
   if (getDecorationMovableTargets().some(other => other.id !== target.id
       && Math.hypot(x - other.x, z - other.z) < target.radius + other.radius + 0.2)) return 'ほかの飾りと重なってしまうよ';
   if (DECORATION_SLOTS.some(slot => Math.hypot(x - slot.x, z - slot.z) < target.radius + 0.9)) return 'スポットの近くには置けないよ';
@@ -2495,7 +2527,7 @@ function updateDexStandProximity(): void {
     return;
   }
   const near = positions.some(p => Math.hypot(islandPlayer.position.x - p.x, islandPlayer.position.z - p.z) <= 1.9);
-  if (dexstandTalkHintEl) dexstandTalkHintEl.style.display = near ? 'block' : 'none';
+  if (dexstandTalkHintEl) dexstandTalkHintEl.style.display = (near && !shouldHideIslandTalkHints()) ? 'block' : 'none';
   if (!near || !justPressed) return;
   if (typeof isAnyIslandConfirmOpen === 'function' && isAnyIslandConfirmOpen()) return;
   // 2026/12/09 追加(会話選択肢の拡大): 図鑑台を初めて調べたときは、感想の返事を3トーンで選んでから開く

@@ -1761,6 +1761,13 @@ function checkIslandMenuUnlockTutorials(): void {
   if (!next || typeof showDialogueOnce !== 'function' || typeof STORY === 'undefined') return;
   const waitForQuiet = () => {
     islandMenuUnlockTutorialTimer = null;
+    // 2026/12/09 夜間点検で修正: 待機中にセーブが差し替わると、古い予約が
+    // 別セーブで誤発火して既読フラグを汚染する。表示直前に条件を再確認し、
+    // 合わなければ現在の状態で選び直す。
+    if (typeof storyFlags === 'undefined' || storyFlags[next.flag] || !next.unlocked()) {
+      checkIslandMenuUnlockTutorials();
+      return;
+    }
     if (!islandOverlayOpen || window.dialogueOpen || (typeof openingCutscenePlaying !== 'undefined' && openingCutscenePlaying) ||
         (typeof isIslandMenuOpen === 'function' && isIslandMenuOpen())) {
       islandMenuUnlockTutorialTimer = setTimeout(waitForQuiet, 700);
@@ -1781,11 +1788,16 @@ window.checkIslandMenuUnlockTutorials = checkIslandMenuUnlockTutorials;
  */
 let dexCompleteCelebrationTimer: ReturnType<typeof setTimeout> | null = null;
 function checkDexCompleteCelebration(): void {
+  // 2026/12/09 夜間点検で修正: 保留フラグが無い場合も古いタイマーを止める。
+  // 止めないと、セーブ切替(復元→新規開始など)の後に別セーブで誤発火し、
+  // 既読フラグが汚染されて本当のコンプリート時にお祝いが出なくなる。
+  if (dexCompleteCelebrationTimer !== null) { clearTimeout(dexCompleteCelebrationTimer); dexCompleteCelebrationTimer = null; }
   if (typeof storyFlags === 'undefined' || !storyFlags.dexCompleteCelebrationPending) return;
   if (typeof showDialogueOnce !== 'function' || typeof STORY === 'undefined' || !(STORY as any).dexCompleteCelebration) return;
-  if (dexCompleteCelebrationTimer !== null) clearTimeout(dexCompleteCelebrationTimer);
   const waitForQuiet = () => {
     dexCompleteCelebrationTimer = null;
+    // 表示直前に保留フラグを再確認する(待機中のセーブ切替対策)
+    if (typeof storyFlags === 'undefined' || !storyFlags.dexCompleteCelebrationPending) return;
     if (!islandOverlayOpen || window.dialogueOpen || (typeof openingCutscenePlaying !== 'undefined' && openingCutscenePlaying) ||
         (typeof isIslandMenuOpen === 'function' && isIslandMenuOpen())) {
       dexCompleteCelebrationTimer = setTimeout(waitForQuiet, 700);
@@ -1876,9 +1888,15 @@ if (autoEquipBtn) {
 const retireBtn         = document.getElementById('btn-retire')!;
 
 function openRetireConfirmDialog(): void {
+  // 2026/12/09 追加(実機指摘): ボスの金宝箱が未開封のまま残っているときは、
+  // 取り逃しに気づけるよう確認文で知らせる (宝箱はボス再戦でまた出る)。
+  const bossChestLeft = typeof (window as any).hasUnopenedBossRewardChest === 'function'
+    && (window as any).hasUnopenedBossRewardChest();
   openConfirmDialog({
     id: 'retire',
-    message: 'たんさくを やめて しまに もどる？\nここまでの たんさくじょうきょうは うしなわれるよ',
+    message: bossChestLeft
+      ? '金の宝箱が まだ残っているよ！\n開けずに しまに もどる？\n（ボスを もう一度たおせば 宝箱は また出るよ）'
+      : 'たんさくを やめて しまに もどる？\nここまでの たんさくじょうきょうは うしなわれるよ',
     yesLabel: 'もどる',
     noLabel: 'やめる',
     initialFocus: 'no',
@@ -2462,7 +2480,7 @@ function updateInventoryUI() {
   // 消費アイテムのどれがどれだか一覧性が低かったため、種類ごとに見出しで区切り、各行に
   // 種類のわかるアイコンバッジを付けた。個数0のどうぐは行全体を薄くして「持っていない」が
   // 一目でわかるようにする(食事・つりざお・食べられる魚・累計は0でも通常表示のままにする)。
-  type InvRow = { icon: string; label: string; value: string; empty?: boolean };
+  type InvRow = { icon: string; label: string; value: string; empty?: boolean; className?: string };
 
   // 2026/10/13 追加: 魚も傷むようになったので、鮮度ごと(新鮮/もうすぐ期限/消費期限切れ)に行を分け、
   // 食べるボタンも鮮度ごとに用意する。「どの魚を食べるか」をプレイヤー自身が選べるようにして、
@@ -2490,7 +2508,10 @@ function updateInventoryUI() {
     fishRows.push({
       icon: '<span class="icon-kanji-badge">冷</span>',
       label: '魚の冷蔵庫',
-      value: `${fishSum.cold}ひき入り ${fishSum.warm > 0 ? `(外に ${fishSum.warm}ひき) ${fishBtn('ぜんぶ入れる', 'putFishInFridgeAndRefresh()', '#4a9ac0')}` : ''}`,
+      // 2026/12/09 修正(実機指摘): 数とボタンを横並びのまま詰め込むと、カードから
+      // はみ出して見えた。数とボタンを縦に積み、カード内に収まる形にする
+      className: 'inventory-row-fridge',
+      value: `<span>${fishSum.cold}ひき入り${fishSum.warm > 0 ? `（外に ${fishSum.warm}ひき）` : ''}</span>${fishSum.warm > 0 ? fishBtn('ぜんぶ入れる', 'putFishInFridgeAndRefresh()', '#4a9ac0') : ''}`,
     });
 
     const nutrientLabels: Record<string, string> = {
@@ -2568,7 +2589,7 @@ function updateInventoryUI() {
   let html = groups.map(g => `
     <div class="inventory-section-title">${g.title}</div>
     ${g.rows.map(r => `
-      <div class="inventory-row${r.empty ? ' empty' : ''}">
+      <div class="inventory-row${r.empty ? ' empty' : ''}${r.className ? ' ' + r.className : ''}">
         <div class="inventory-row-label">${r.icon}<span>${r.label}</span></div>
         <div class="inventory-row-value">${r.value}</div>
       </div>

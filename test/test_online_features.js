@@ -210,14 +210,28 @@ async function waitFor(label, fn, timeoutMs = 15000) {
   check('タイトルでは変数のコインを触らない', window.coins === 100, String(window.coins));
   const savedAfterClaim = JSON.parse(window.localStorage.getItem('capture_rpg_save_v1'));
   check('セーブに付与済みの控えが残る', Array.isArray(savedAfterClaim.presentGrantedIds) && savedAfterClaim.presentGrantedIds.includes('p1'));
-  // 受け取り直し（応答消失の救済）: ボタンが出て、二重付与されない
-  await waitFor('受け取り直しボタン', async () => [...document.querySelectorAll('button')].some(b => b.textContent === '受け取り直す'));
-  check('受け取り済みに受け取り直すボタンがある', true);
+  // 受け取り直し: このセーブへ適用済みならボタンは出ない
+  await new Promise(r => setTimeout(r, 300));
+  const p1Card = [...document.querySelectorAll('#presents-modal .present-card')].find(c => c.textContent.includes('テストプレゼント'));
+  check('適用済みのカードに受け取り直すボタンが出ない', !!p1Card && ![...p1Card.querySelectorAll('button')].some(b => b.textContent === '受け取り直す'));
   // 受け取り済みのカードでも中身が見える
   check('受け取り済みカードにも中身が出る', document.getElementById('presents-modal').textContent.includes('コイン77'));
+  // 応答消失の救済: 付与がセーブへ入らなかった状態(記録もコインも戻す)ではボタンが出て一度だけ付与される
+  const lostSave = JSON.parse(window.localStorage.getItem('capture_rpg_save_v1'));
+  lostSave.coins = 50;
+  lostSave.claimedPresentIds = [];
+  lostSave.presentGrantedIds = [];
+  window.localStorage.setItem('capture_rpg_save_v1', JSON.stringify(lostSave));
+  window.OnlineHub.presentGrantedSet().delete('p1');
+  await window.OnlineHub.openPresents();
+  await waitFor('受け取り直しボタン', async () => [...document.querySelectorAll('button')].some(b => b.textContent === '受け取り直す'));
+  check('未適用のカードに受け取り直すボタンがある', true);
   [...document.querySelectorAll('button')].find(b => b.textContent === '受け取り直す').click();
+  await waitFor('受け取り直しの付与', async () => savedCoins() === 127);
+  check('受け取り直しで中身が入る', savedCoins() === 127, String(savedCoins()));
   await new Promise(r => setTimeout(r, 300));
-  check('受け取り直しで二重付与されない', savedCoins() === 127, String(savedCoins()));
+  const p1CardAfter = [...document.querySelectorAll('#presents-modal .present-card')].find(c => c.textContent.includes('テストプレゼント'));
+  check('受け取り直し後はボタンが出ない', !!p1CardAfter && ![...p1CardAfter.querySelectorAll('button')].some(b => b.textContent === '受け取り直す'));
 
   // 品目が多いプレゼントはトーストが要約される(先頭3つ＋「など」)
   const p0Card = [...document.querySelectorAll('#presents-modal .present-card')].find(c => c.textContent.includes('中身なしプレゼント'));

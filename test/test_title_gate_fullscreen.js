@@ -292,6 +292,8 @@ const ev = (code) => window.eval(code);
   document.activeElement.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
   check('矢印キーで選択を移せる', document.activeElement === document.getElementById('btn-generic-confirm-yes'));
   document.getElementById('btn-generic-confirm-yes').click();
+  // 2026/12/09: 読み込み中表示を描画してから処理するため非同期になった。完了を待つ
+  await waitFor('はじめから確定でセーブが消える', async () => window.localStorage.getItem('capture_rpg_save_v1') === null).catch(() => {});
   check('はじめから確定でセーブが消える', window.localStorage.getItem('capture_rpg_save_v1') === null);
   check('見た目選択へ進む', document.getElementById('appearance-modal').classList.contains('show'));
 

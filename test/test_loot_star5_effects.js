@@ -288,9 +288,11 @@ console.log('\n[star5-effects] ボス再戦の星5表 (BOSS_STAR5_DROP_TABLE)');
 /* ================= 効果つき装備の定義と生成 ================= */
 console.log('\n[star5-effects] 効果つき装備の定義と生成');
 {
-  check('効果つき装備は5品 (栄養/攻撃バフ/すばやさバフ/継続回復/攻撃時デバフ)',
-    effectDefs.length === 5
-    && ['nutrientBoost', 'startAtkBuff', 'startSpdBuff', 'regen', 'atkDownOnHit']
+  // 2026/12/09 追加(ボスラッシュ20連戦): gateMantle は制覇限定の6品目で、目玉プール・
+  // 星−1スケール・複数入手経路の規則の対象外 (入手は20連戦制覇のみ)。
+  check('効果つき装備は6品 (栄養/攻撃バフ/すばやさバフ/継続回復/攻撃時デバフ/制覇マント)',
+    effectDefs.length === 6
+    && ['nutrientBoost', 'startAtkBuff', 'startSpdBuff', 'regen', 'atkDownOnHit', 'gateRegen']
       .every(id => effectDefs.some(d => d.effectId === id)),
     JSON.stringify(effectDefs.map(d => d.key)));
   check('効果文が SPECIAL_EQUIP_EFFECT_LABELS に登録されている (説明文に出る)',
@@ -324,8 +326,9 @@ console.log('\n[star5-effects] 効果つき装備の定義と生成');
 /* ================= 入手経路 ================= */
 console.log('\n[star5-effects] 入手経路 (全ての星5・効果品が入手可能)');
 {
-  check('目玉プールに効果品5品と特技変更の星5第2弾3品が入っている',
-    effectDefs.every(d => specialPool.some(e => e.key === d.key && e.kind === 'effectEquip'))
+  check('目玉プールに効果品5品と特技変更の星5第2弾3品が入っている (制覇マントは入っていない)',
+    effectDefs.filter(d => d.key !== 'gateMantle').every(d => specialPool.some(e => e.key === d.key && e.kind === 'effectEquip'))
+    && !specialPool.some(e => e.key === 'gateMantle')
     && ['windBandana', 'danceHappi', 'hokuhokuHat'].every(k => specialPool.some(e => e.key === k && !e.kind)));
   const mazeFns = loadFunctions('js/maze-generate.ts', ['getAvailableChestSpecialEntries'], {
     CHEST_SPECIAL_POOL: specialPool,
@@ -394,8 +397,9 @@ console.log('\n[star5-effects] 入手経路 (全ての星5・効果品が入手�
   // 全品に2経路以上あること (目玉プール + 試練 or ボス再戦)
   const star5EffectKeys = new Set(Object.values(star5Table).map(s => s.effectEquipKey).filter(Boolean));
   const exEffectKeys = new Set(Object.values(exEffectDrops));
-  check('効果品5品すべてに目玉プール以外の入手経路もある (試練 or ボス再戦)',
-    effectDefs.every(d => star5EffectKeys.has(d.key) || exEffectKeys.has(d.key)));
+  check('効果品5品すべてに目玉プール以外の入手経路もある (試練 or ボス再戦)。制覇マントは20連戦制覇のみ',
+    effectDefs.filter(d => d.key !== 'gateMantle').every(d => star5EffectKeys.has(d.key) || exEffectKeys.has(d.key))
+    && !star5EffectKeys.has('gateMantle') && !exEffectKeys.has('gateMantle'));
   check('金の宝箱の星5抽選はステージ5以降で残っている (低確率の汎用経路)',
     goldenTiers.some(t => t.minStage >= 5 && t.weights[4] > 0)
     && goldenTiers.filter(t => t.minStage >= 5).every(t => t.weights[4] > 0));
@@ -585,7 +589,7 @@ console.log('\n[star5-effects] 数値検証: 効果品 vs 同格ステータス�
           - simDamage(BASE_ATK + s.atk, ROUNDS);
       } else if (def.effectId === 'startSpdBuff') {
         for (let r = 0; r < def.buffTurns; r++) if (Math.random() < 0.2) value += ENEMY_DMG;
-      } else if (def.effectId === 'regen') {
+      } else if (def.effectId === 'regen' || def.effectId === 'gateRegen') {
         let hp = BASE_HP + s.hp;
         let healed = 0;
         for (let r = 0; r < ROUNDS; r++) {

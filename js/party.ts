@@ -420,9 +420,9 @@ function getAllFighters(): Fighter[] {
   if (Array.isArray(coopFighters) && coopFighters.length > 0) {
     return coopFighters.slice();
   }
-  // 2026/12/09 追加(アリーナ対称化): みんなと対戦は仲間同士の対戦なので、
-  // 主人公を含めず仲間だけを出す(相手の登録編成も仲間のみ)。online-hub が
-  // 戦闘開始時に設定し、終了時に必ず外す。
+  // 2026/12/09 追加(アリーナ対称化): みんなと対戦では、相手の登録編成に
+  // 主人公がいれば主人公入り4対4、いない旧登録とは仲間だけの3対3で戦う。
+  // online-hub が戦闘開始時に編成を設定し、終了時に必ず外す。
   const arenaFighters = (typeof window !== 'undefined') ? (window as any).arenaBattleFighters : null;
   if (Array.isArray(arenaFighters) && arenaFighters.length > 0) {
     return arenaFighters.slice();
@@ -443,7 +443,7 @@ function getAllFighters(): Fighter[] {
  * getAllFighters()とは別に用意している。
  */
 function getPlayerFighters(): Fighter[] {
-  // アリーナ戦闘中は主人公を除く仲間だけが全滅判定の対象(対称化)
+  // アリーナ戦闘中は実際の戦闘編成(4対4なら主人公入り、旧登録相手なら仲間だけ)が全滅判定の対象
   const arenaFighters = (typeof window !== 'undefined') ? (window as any).arenaBattleFighters : null;
   if (Array.isArray(arenaFighters) && arenaFighters.length > 0) {
     return arenaFighters.slice();

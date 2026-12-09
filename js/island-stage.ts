@@ -2304,12 +2304,23 @@ function checkShopRevealEvents() {
     if (isShopRevealStale(r)) { storyFlags[r.flag] = true; continue; } // 前から知っている店は紹介しない
     if (!next) next = r;
   }
-  if (!next) return;
+  if (!next) {
+    // 2026/12/09 夜間点検で修正: 紹介する店が無い場合も古い待ちタイマーを止める。
+    // 止めないと、セーブ切替(復元→新規開始など)の後に別セーブで誤発火し、
+    // 店が未解放のセーブで紹介会話が出て既読フラグが汚染される。
+    if (shopRevealWatchId !== null) { clearTimeout(shopRevealWatchId); shopRevealWatchId = null; }
+    return;
+  }
   const target = next;
   if (shopRevealWatchId !== null) clearTimeout(shopRevealWatchId);
   const tick = () => {
     shopRevealWatchId = null;
     if (!islandOverlayOpen) return; // 島を出た。次に島を開いたとき、もう一度ここから判定される
+    // 表示直前に条件を再確認する(待機中のセーブ切替対策)。合わなければ現在の状態で選び直す。
+    if (typeof storyFlags === 'undefined' || storyFlags[target.flag] || !isShopUnlockedForReveal(target.id) || isShopRevealStale(target)) {
+      checkShopRevealEvents();
+      return;
+    }
     const loginBonus = typeof document !== 'undefined' ? document.getElementById('login-bonus-modal') : null;
     if (openingCutscenePlaying || (typeof dialogueOpen !== 'undefined' && dialogueOpen) || isIslandMenuOpen() ||
         (typeof isStageClearPresentationOpen === 'function' && isStageClearPresentationOpen()) ||

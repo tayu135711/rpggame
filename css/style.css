@@ -15973,6 +15973,7 @@ body.field-ui-blocked #hud {
 .announce-title { flex: 1 1 auto; min-width: 0; font-size: var(--fs-sm); font-weight: 950; color: var(--plum); }
 .announce-date { flex: 0 0 auto; font-size: var(--fs-xs); font-weight: 800; opacity: .75; }
 .announce-body { font-size: var(--fs-sm); margin: 0; line-height: 1.6; white-space: pre-wrap; }
+.announce-image { display: block; width: 100%; max-height: 220px; object-fit: cover; border-radius: 8px; border: 2px solid var(--ink); margin: 6px 0; }
 
 /* プレゼントボックス: カード＋受け取るボタン＋受け取り済み表示 */
 .present-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }

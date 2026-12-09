@@ -199,6 +199,14 @@ head.append(onlineFeatureEl2('span', 'announce-title', String(item.title || ''))
 const dateText = onlineFormatDate(item.publishedAt);
 if (dateText) head.append(onlineFeatureEl2('span', 'announce-date', dateText));
 card.append(head);
+const imageUrl = typeof item.imageDataUrl === 'string' ? item.imageDataUrl : '';
+if (/^data:image\/(png|jpeg|webp);base64,/.test(imageUrl)) {
+const img = document.createElement('img');
+img.className = 'announce-image';
+img.src = imageUrl;
+img.alt = '';
+card.append(img);
+}
 card.append(onlineFeatureEl2('p', 'announce-body', String(item.body || '')));
 list.append(card);
 read.add(id);

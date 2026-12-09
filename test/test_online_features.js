@@ -60,7 +60,7 @@ window.fetch = async (url, opts = {}) => {
   calls.push(`${method} ${u}`);
   const json = (status, body) => ({ status, ok: status < 300, json: async () => body, text: async () => JSON.stringify(body) });
   if (u.endsWith('/api/v1/arena/me')) return json(200, { eligible: arenaEligible, partyRegistered: false, wins: 2, losses: 1 });
-  if (u.endsWith('/api/v1/announcements')) return json(200, { announcements: [{ id: 1, title: 'テストお知らせ', body: '本文です', publishedAt: '2026-12-08T00:00:00Z', expiresAt: null }] });
+  if (u.endsWith('/api/v1/announcements')) return json(200, { announcements: [{ id: 1, title: 'テストお知らせ', body: '本文です', publishedAt: '2026-12-08T00:00:00Z', expiresAt: null, imageDataUrl: 'data:image/png;base64,iVBORw0KGgo=' }, { id: 2, title: '画像なしお知らせ', body: '本文2', publishedAt: '2026-12-08T00:00:00Z', expiresAt: null, imageDataUrl: 'data:text/html;base64,PGI+' }] });
   if (u.endsWith('/api/v1/presents')) return json(200, { presents: [
     { id: 'p1', title: 'テストプレゼント', expiresAt: '2027-01-01T00:00:00Z', claimed: claimedPresents.has('p1'), contents: { coins: 77, items: [{ id: 'potion', qty: 2 }, { id: 'mysteryItem', qty: 5 }] } },
     // 旧サーバー応答(contents無し)でも壊れないことの確認用
@@ -174,6 +174,9 @@ async function waitFor(label, fn, timeoutMs = 15000) {
   check('未読ドットが出る', !!document.querySelector('#announcements-modal .announce-card.unread .announce-unread-dot'));
   check('お知らせの見出しにオンラインを使わない',
     !document.querySelector('#announcements-modal .online-feature-title').textContent.includes('オンライン'));
+  const announceImages = document.querySelectorAll('#announcements-modal .announce-image');
+  check('お知らせの画像が表示される', announceImages.length === 1 && announceImages[0].src.startsWith('data:image/png;base64,'));
+  check('画像でないデータは画像として出さない', document.body.textContent.includes('画像なしお知らせ'));
   const read = JSON.parse(window.localStorage.getItem('kuutabi_announce_read_v1') || '[]');
   check('お知らせが既読になる', read.includes('1'));
   document.querySelector('#announcements-modal .online-feature-close-btn').click();

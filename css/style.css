@@ -7182,6 +7182,14 @@ body.gold-chest-presenting #mobile-action {
 .shop-item-row .shop-item-name { font-weight: 700; font-size: 13px; text-align: left; word-break: break-word; }
 .shop-item-row .shop-item-desc { font-size: var(--fs-xs); opacity: 0.75; word-break: break-word; }
 .shop-wallet-note { margin: -2px 0 10px; padding: 7px 10px; background: var(--c-amber-50); border: 2px solid var(--gold); color: var(--plum); font-size: 12px; font-weight: 800; text-align: center; }
+/* 2026/12/09 追加(実機指摘): ダイヤショップの所持ダイヤは、タブの上に大きく常時表示する。
+   一覧をスクロールしても見えるよう、パネル上端に張り付く。 */
+.diamond-wallet-bar { position: sticky; top: -12px; z-index: 3; display: flex; align-items: center; justify-content: center; gap: 8px; margin: -2px 0 10px; padding: 8px 14px; background: linear-gradient(180deg, var(--c-sky-100), var(--c-sky-50)); border: 3px solid var(--ink); border-radius: 12px; box-shadow: 3px 3px 0 var(--ink); color: var(--plum); }
+.diamond-wallet-icon { font-size: 24px; line-height: 1; }
+.diamond-wallet-label { font-size: 15px; font-weight: 900; }
+.diamond-wallet-count { font-size: 30px; font-weight: 900; line-height: 1; color: var(--water); }
+.diamond-wallet-unit { font-size: 15px; font-weight: 900; }
+.shop-buy-btn-affordable { box-shadow: 0 0 0 2px var(--c-green-400c) inset; }
 .shop-buy-btn-unaffordable, .shop-buy-btn:disabled { opacity: 0.55; filter: grayscale(0.5); cursor: not-allowed; }
 
 /* 2026/09/01 追加: どうぐや内でカテゴリを区切る見出し行(例:「かざりもの」)。

@@ -1250,7 +1250,8 @@ const BOSS_ENTRANCE_PROFILES: Record<number, BossEntranceProfile> = {
   16: { caption: '龍の谷の熱に、ひげ飴の精が現れる', element: 'fire', duration: 2600, cameraDistance: 6.8, cameraHeight: 1.5, startScale: 0.03, startX: 0, startY: -1.2, startZ: 1.0, turn: 0.4, motion: 'burst', flash: '#b33b1f', flashPeak: 0.42, shake: 0.16 },
   101: { caption: 'カビた難破船に、カビカビ船長が現れる', element: 'fire', duration: 1900, cameraDistance: 4.9, cameraHeight: 1.2, startScale: 0.1, startX: -0.9, startY: -0.2, startZ: 0.7, turn: 0.35, motion: 'surge', flash: '#8a5a3a', flashPeak: 0.28, shake: 0.08 },
   102: { caption: '忘れられた倉庫で、たな卸し大佐が現れる', element: 'light', duration: 2000, cameraDistance: 5.0, cameraHeight: 1.2, startScale: 0.1, startX: 0, startY: -0.9, startZ: 0.4, turn: -0.3, motion: 'deep', flash: '#c8b890', flashPeak: 0.24, shake: 0.06 },
-  104: { caption: '星くずの宇宙に、うに大王が現れる', element: 'water', duration: 1900, cameraDistance: 4.9, cameraHeight: 1.2, startScale: 0.08, startX: 1.0, startY: 0.4, startZ: 0.5, turn: -0.5, motion: 'sweep', flash: '#3a6d99', flashPeak: 0.3, shake: 0.08 },
+  104: { caption: '星くずの宇宙に、冷凍庫の番人が現れる', element: 'water', duration: 1900, cameraDistance: 4.9, cameraHeight: 1.2, startScale: 0.08, startX: 1.0, startY: 0.4, startZ: 0.5, turn: -0.5, motion: 'sweep', flash: '#3a6d99', flashPeak: 0.3, shake: 0.08 },
+  105: { caption: 'うらみの海溝から、ギョロリ大王が迫る', element: 'water', duration: 1900, cameraDistance: 4.9, cameraHeight: 1.2, startScale: 0.1, startX: 0, startY: -0.3, startZ: 1.0, turn: 0.3, motion: 'surge', flash: '#2c637c', flashPeak: 0.28, shake: 0.09 },
 };
 
 /** ステージ4以降のボス登場カット。登場方向・動き・着地エフェクトを舞台別にする。 */
@@ -1605,6 +1606,7 @@ const CHARACTER_MOTION_OVERRIDES: Record<string, Partial<CharacterMotionProfile>
   'スイートポテト': { signatureMotion: 'wobble', flavor: 'glide', idleStyle: 'float', armStyle: 'spread', hitStyle: 'hop', defendStyle: 'dip', supportStyle: 'twirl', fxShape: 'sphere', fxPattern: 'orbit', fxColor: 0xff9fca },
   'トレーナー': { signatureMotion: 'normal', flavor: 'dashPause', idleStyle: 'hopSteps', armStyle: 'right', hitStyle: 'recoil', defendStyle: 'brace', supportStyle: 'pump', fxShape: 'box', fxPattern: 'scatter', fxColor: 0x86c9ff },
   'おにぎりロード': { signatureMotion: 'headbutt', flavor: 'stompSteps', flavorAmp: 0.55, idleStyle: 'stomp', armStyle: 'both', hitStyle: 'recoil', hitAmp: 0.6, defendStyle: 'brace', supportStyle: 'raise', fxShape: 'box', fxPattern: 'scatter' },
+  'ギョロリ大王': { signatureMotion: 'spin', flavor: 'zigzag', idleStyle: 'sway', armStyle: 'spread', hitStyle: 'lean', defendStyle: 'brace', supportStyle: 'raise', fxShape: 'sphere', fxPattern: 'wave', fxColor: 0x6fd0e8 },
   'のこりび菌王': { signatureMotion: 'jump', flavor: 'tremble', idleStyle: 'tremble', armStyle: 'spread', hitStyle: 'shake', defendStyle: 'brace', supportStyle: 'raise', fxShape: 'octa', fxPattern: 'fountain' },
   'ベタベタ菌王': { signatureMotion: 'wobble', flavor: 'squash', idleStyle: 'squashPulse', hitStyle: 'squash', fxShape: 'sphere', fxPattern: 'rise' },
   'ぷくぷく菌王': { signatureMotion: 'roll', flavor: 'stretch', idleStyle: 'stretchIdle', hitStyle: 'hop', fxShape: 'sphere', fxPattern: 'fountain' },

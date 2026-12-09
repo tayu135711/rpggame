@@ -298,7 +298,7 @@ check('魚のうらみ(105)の登録と解放条件がある',
     const islandSrc = fs.readFileSync('js/island-stage.ts', 'utf-8');
     const mazeSrc = fs.readFileSync('js/maze-stage14-16.ts', 'utf-8');
     return configSrc.includes("105: '魚のうらみ'")
-      && configSrc.includes('105: 23')
+      && configSrc.includes('105: 80')
       && configSrc.includes('105: [18, 19, 20, 21, 22]')
       && islandSrc.includes('stageNo === 105')
       && islandSrc.includes('fishGivenToTakeo')

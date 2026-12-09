@@ -3547,6 +3547,8 @@ const EVENT_UNLOCK_GOLD_CHEST_IDS: string[] = [
 function isStarCappedChestId(id: string | null | undefined): boolean {
   if (!id) return false;
   if (EVENT_UNLOCK_GOLD_CHEST_IDS.includes(id)) return true;
+  // 2026/12/10 追加(無限の島): 隠しの銀の宝箱も星5を入れない
+  if (/^infinite-\d+-f\d+-secret-chest$/.test(id)) return true;
   return /^hidden-\d+-f\d+-chest$/.test(id);
 }
 if (typeof window !== 'undefined') (window as any).isStarCappedChestId = isStarCappedChestId;

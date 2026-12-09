@@ -14609,7 +14609,9 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
    「○戦目 / 20」は画面上部中央。行動順(左上)・速度ボタン(右上)と重ならない。
    スマホ横持ちでは小さくして上部に寄せる。
 ========================================================= */
-#boss-rush-indicator {
+/* 2026/12/10 追加(無限の島): 進行表示は20連戦と同じ見た目にする */
+#boss-rush-indicator,
+#infinite-island-indicator {
   position: absolute;
   top: calc(max(12px, env(safe-area-inset-top)) + 8px);
   left: 50%;
@@ -14628,7 +14630,8 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
 }
 @media (max-width: 900px), (orientation: landscape) and (max-height: 540px) {
-  #boss-rush-indicator {
+  #boss-rush-indicator,
+  #infinite-island-indicator {
     top: calc(max(6px, env(safe-area-inset-top)) + 2px);
     padding: 3px 10px;
     font-size: var(--fs-xs, 12px);

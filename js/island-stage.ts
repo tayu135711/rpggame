@@ -2133,9 +2133,14 @@ function openIslandOverlay() {
   // 2026/12/09 追加(ボスラッシュ20連戦): 挑戦中に島へ戻る経路(リタイア等)では挑戦を終えて記録を残す。
   // 制覇・全滅の正規経路では既に挑戦が閉じているので何もしない。
   if (typeof (window as any).onBossRushRunInterrupted === 'function') (window as any).onBossRushRunInterrupted();
+  // 2026/12/10 追加(無限の島): 挑戦中に島へ戻る経路では挑戦を終えて記録を残す。
+  if (typeof (window as any).onInfiniteRunInterrupted === 'function') (window as any).onInfiniteRunInterrupted();
   // 制覇後の感謝シーンと、ゲート出現のタケオ連絡は島を開く前に流す(エンディングと同じ作法)。
   if (typeof (window as any).maybeBossRushIslandScene === 'function'
     && (window as any).maybeBossRushIslandScene(() => openIslandOverlay())) return;
+  // 2026/12/10 追加(無限の島): 制覇後の感謝シーンと、霧の島出現のタケオ連絡も島を開く前に流す。
+  if (typeof (window as any).maybeInfiniteIslandScene === 'function'
+    && (window as any).maybeInfiniteIslandScene(() => openIslandOverlay())) return;
 
   // 島へ戻るとき、操作中の釣り確認だけは残らないよう閉じる。
   const fishingStartConfirm = document.getElementById('fishing-start-confirm-panel');

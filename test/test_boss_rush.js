@@ -307,8 +307,9 @@ check('逃走不可の集約に乗っている', battleUi.includes('en.isBossRus
 check('捕獲ボタンが無効化される', battleUi.includes('bossRushBattle'));
 check('捕獲の実行ガードがある', battleCommands.includes("if ((e as any).isBossRush) return;"));
 check('計測: 連戦の勝利はステージ計測(win/boss_clear)に入らない',
-  battleCommands.includes("if (!(e as any).isBossRush) (window as any).reportStageTelemetry('win')")
-  && battleCommands.includes("!(e as any).isBossRush) (window as any).reportStageTelemetry('boss_clear')"));
+  // 2026/12/10 変更(無限の島): 無限の島の敵・ボスも同じ除外に加わった
+  battleCommands.includes("if (!(e as any).isBossRush && !(e as any).isInfiniteBoss && !(e as any).isInfiniteEnemy) (window as any).reportStageTelemetry('win')")
+  && battleCommands.includes("!(e as any).isBossRush && !(e as any).isInfiniteBoss) (window as any).reportStageTelemetry('boss_clear')"));
 check('計測: 連戦の挑戦・全滅はステージ計測(attempt/wipe)に入らない',
   battleUi.includes("!(enemy as any).isBossRush) reportStageTelemetry('attempt')")
   && battleUi.includes("if (!foesWipe.some((en: any) => en && en.isBossRush)) reportStageTelemetry('wipe')"));

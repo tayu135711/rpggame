@@ -1840,6 +1840,10 @@ function buildEncounterGroup(seedEnemy: BattleEnemy): BattleEnemy[] {
       atkDebuffMult: 1, atkDebuffTurns: 0, bound: false,
     });
   }
+  // 2026/12/10 追加(無限の島): 増援も階層の強さへ寄せる (先頭は出現時に調整済み)
+  if ((seedEnemy as any).isInfiniteEnemy && typeof (window as any).infiniteScaleReinforcement === 'function') {
+    for (let i = 1; i < group.length; i++) (window as any).infiniteScaleReinforcement(group[i]);
+  }
   return group;
 }
 

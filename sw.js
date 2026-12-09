@@ -105,6 +105,7 @@ const PRECACHE_URLS = [
   './js/sailing.js', // 2026/12/06 追加(船移動): legacyScripts の読み込み順に合わせた
   './js/ship-parts.js', // 2026/12/06 追加(船移動 Phase 4): legacyScripts の読み込み順に合わせた
   './js/boss-rush.js', // 2026/12/09 追加(ボスラッシュ20連戦): legacyScripts の読み込み順に合わせた
+  './js/infinite-island.js', // 2026/12/10 追加(無限の島): legacyScripts の読み込み順に合わせた
   './js/island-discovery.js', // 2026/12/04 移動(段階4 C-2): legacyScripts の読み込み順に合わせた(以前は event-stage の後ろにあった)
   './js/island-shop.js',
   './js/island-fusion.js',

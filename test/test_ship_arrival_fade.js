@@ -113,6 +113,9 @@ function makeEnv(opts = {}) {
     sailBoat: () => ({ position: { x: 0, y: 0, z: 0, set(x, y, z) { this.x = x; this.y = y; this.z = z; } } }),
     sailApplyAreaVisibility: () => { calls.push('applyAreaVisibility'); if (opts.throwInApplyArea) throw new Error('applyArea boom'); },
     sailSnapCameraToFrame: () => { calls.push('snapCamera'); },
+    // 2026/12/09 追加(会話選択肢の拡大): ゲート通過時の新海域会話。フェード検証の
+    // 対象外なので、抽出バンドルに無い関数の呼び出し先として空スタブを置く
+    sailMaybeShowNewAreaDialogue: () => {},
     sailAreaById: (id) => ({ id, name: '海域' + id }),
     sailCancelSeaFishing: () => { calls.push('cancelSeaFishing'); },
     endSailingMode: (restore) => {

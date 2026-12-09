@@ -150,6 +150,20 @@ check('掲示板のビタミンの問題文にミネラルと区別できる手�
 check('ステージ3の会話が答えを直接言っていない', !mazeSrc.includes('とったあとは甘くならぬ'));
 check('ステージ14に判断が割れる選択肢がある', mazeSrc.includes("label: '溶けた部分だけ捨てて食べる'") && !mazeSrc.includes("label: '温めて食べる'"));
 
+// ---------- 2026/12/09 答え合わせの整備: 本文が正解の名前を出す ----------
+pool.forEach((entry) => {
+  const parts = entry.quizAnswer.split('・');
+  check(`${entry.id} の答え合わせ本文が正解の名前を出している`,
+    parts.every((part) => entry.content.includes(part)), `A=${entry.quizAnswer} 本文=${entry.content}`);
+});
+const tipsMatch = villageSrc.match(/const VILLAGE_NUTRITION_TIPS: string\[\] = \[([\s\S]*?)\];/);
+const tips = tipsMatch ? (tipsMatch[1].match(/'([^']+)'/g) || []).map((x) => x.replace(/'/g, '')) : [];
+check('掲示板の豆知識本文が8件ある', tips.length === 8, `件数=${tips.length}`);
+check('掲示板ビタミンの答え合わせが問題文の手がかり(肌や歯ぐき)に触れている', (tips[3] || '').includes('肌や歯ぐき'));
+check('掲示板バランスの答え合わせが正解の名前を出している', (tips[5] || '').includes('バランスのよい食事'));
+check('タケオ確認クイズの問いかけに台本IDがある(録音待ちは無音)', storySrc.includes("voice: 'takeo_151'"));
+check('選択肢の問いかけ表示で台本IDのボイスを再生する', storySrc.includes('dialogueCurrentVoiceId = (typeof line.voice'));
+
 // ---------- CSS: 問いかけ行は廃止、問題文を強調 ----------
 check('問いかけ行のCSSが無い', !cssSrc.includes('.quiz-prompt'));
 const questionCss = (cssSrc.match(/\.quiz-question-text \{[^}]*\}/) || [''])[0];

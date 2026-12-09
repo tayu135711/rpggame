@@ -2304,8 +2304,22 @@ const STAGE12_BOSS_TYPE_IDX = 41;
 
 /** ボスの敵データ互換用倍率。表示寸法は各シーンでモデル実寸から正規化する。 */
 const BOSS_SCALE_MULT = 2.3;
-/** 探索中のボスは、モデルごとの元サイズを補正してこの高さにそろえる。 */
-const FIELD_BOSS_TARGET_HEIGHT = 2.4;
+/**
+ * 探索中のボスは、モデルごとの元サイズを補正してこの高さにそろえる。
+ * 2026/12/09 変更(ユーザー要望「フィールドのボスをもっと大きく」): 2.4 → 3.6。
+ * 壁の高さ3.2より高く、主人公(素1.69×0.72≒1.22)の約3倍で、ひと目でボスと分かる大きさ。
+ * 横幅は FIELD_BOSS_MAX_SPAN で抑える(1マス=4。ボスの間は開けた部屋なので収まる)。
+ * 戦闘画面のボスの大きさ(battle-scene.ts の目標身長2.35等)は変えていない。
+ */
+const FIELD_BOSS_TARGET_HEIGHT = 3.6;
+/** 探索中のボスの横幅の上限(高さより先にこちらで止まるモデルがある)。 */
+const FIELD_BOSS_MAX_SPAN = 3.9;
+/**
+ * 探索中の守りボス(衛兵隊長・ミミック等の isGuardBoss)の目標身長と横幅上限。
+ * ステージボスより少し小さく、通路(1マス=4)でも壁にめり込まない幅に収める。
+ */
+const FIELD_GUARD_TARGET_HEIGHT = 3.1;
+const FIELD_GUARD_MAX_SPAN = 3.5;
 
 /**
  * ボスのHP倍率 (spawnBossでbaseHpに掛ける値)。
@@ -3169,6 +3183,9 @@ window.EXP_BOOST_BATTLES = EXP_BOOST_BATTLES;
 window.SWEET_SCENT_CATCH_MULT = SWEET_SCENT_CATCH_MULT;
 window.BOSS_SCALE_MULT = BOSS_SCALE_MULT;
 window.FIELD_BOSS_TARGET_HEIGHT = FIELD_BOSS_TARGET_HEIGHT;
+window.FIELD_BOSS_MAX_SPAN = FIELD_BOSS_MAX_SPAN;
+window.FIELD_GUARD_TARGET_HEIGHT = FIELD_GUARD_TARGET_HEIGHT;
+window.FIELD_GUARD_MAX_SPAN = FIELD_GUARD_MAX_SPAN;
 window.BOSS_CATCH_PENALTY = BOSS_CATCH_PENALTY;
 window.DISCOUNT_STICKER_CHANCE = DISCOUNT_STICKER_CHANCE;
 window.DISCOUNT_STICKER_EXP_MULT = DISCOUNT_STICKER_EXP_MULT;

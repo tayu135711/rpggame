@@ -74,6 +74,8 @@ interface MazeEnemy {
   fleeSpeedMult?: number;
   chaseSpeedMult?: number;
   displayLevel?: number;
+  /** 2026/12/09 追加: Lv表示を頭の上に出すための高さ(ボス級だけ。未設定は main.ts 側で1.9) */
+  labelHeight?: number;
   enemyTypeIdx?: number;
   // 2026/12/07 追加(ステージ2もち兵隊): イベント敵の印と突進の状態
   eventGroupSize?: number;

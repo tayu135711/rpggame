@@ -1,8 +1,10 @@
 /*
   スクロールバーのちらつき修正 (2026/12/09 実機指摘) の回帰テスト
-  - とくぎ/アイテムパネルのスクロール領域は、スクロールバーの場所を常に確保する
+  - とくぎパネルのスクロール領域は、スクロールバーの場所を常に確保する
   - 横スクロールバーは出さない (縦スクロールは使えるまま)
   - とくぎ選択ボタンは枠込みの幅で、横にはみ出さない
+  - アイテム/対象選択リストはスクロール自体を無くす方針 (2026/12/09 統合):
+    2列グリッドで全項目を収め、確保指定 (scrollbar-gutter) は付けない
   実行方法: node test/test_scrollbar_flicker.js
 */
 const fs = require('fs');
@@ -37,9 +39,9 @@ check('とくぎパネル: スクロールバーの場所を常に確保', /scro
 check('とくぎパネル: 横スクロールを出さない', /overflow-x: hidden/.test(skillScroll));
 check('とくぎパネル: 縦スクロールは使える', /overflow-y: auto/.test(skillScroll));
 const itemList = ruleBody('#item-panel-list');
-check('アイテムパネル: スクロールバーの場所を常に確保', /scrollbar-gutter: stable/.test(itemList));
-check('アイテムパネル: 横スクロールを出さない', /overflow-x: hidden/.test(itemList));
-check('アイテムパネル: 縦スクロールは使える', /overflow-y: auto/.test(itemList));
+check('アイテムパネル: スクロールさせない (overflow: visible)', /overflow: visible/.test(itemList));
+check('アイテムパネル: 確保指定は付けない (スクロール自体が無い)', !/scrollbar-gutter\s*:/.test(itemList));
+check('アイテムパネル: 2列グリッドで全項目を収める', /grid-template-columns: repeat\(2/.test(itemList));
 const choiceBtn = ruleBody('.skill-choice-btn');
 check('とくぎ選択ボタンは枠込みの幅', /box-sizing: border-box/.test(choiceBtn));
 // 2026/12/09 夜間点検: タブ・絞り込みで内容が切り替わる一覧にも同じ対策を横展開

@@ -60,6 +60,7 @@ for (const vp of [{ name: 'pc1280', width: 1280, height: 720 }, { name: 'phone74
     const btn = document.querySelector('.skill-choice-btn');
     return {
       clientW: sc.clientWidth, scrollW: sc.scrollWidth, clientH: sc.clientHeight, scrollH: sc.scrollHeight,
+      overflowY: getComputedStyle(sc).overflowY,
       btnW: btn.getBoundingClientRect().width, panelW: panel.getBoundingClientRect().width,
     };
   }, desc);
@@ -71,7 +72,9 @@ for (const vp of [{ name: 'pc1280', width: 1280, height: 720 }, { name: 'phone74
   check(`${vp.name}: 横スクロールバーが出ない (短い説明)`, short.scrollW <= short.clientW, `scrollW=${short.scrollW} clientW=${short.clientW}`);
   check(`${vp.name}: 横スクロールバーが出ない (長い説明)`, long.scrollW <= long.clientW, `scrollW=${long.scrollW} clientW=${long.clientW}`);
   check(`${vp.name}: 内容の高さが変わっても横幅が変わらない`, short.clientW === long.clientW, `short=${short.clientW} long=${long.clientW}`);
-  check(`${vp.name}: 長い説明では縦スクロールできる`, long.scrollH > long.clientH, `scrollH=${long.scrollH} clientH=${long.clientH}`);
+  // 2026/12/09 統合: パネルを画面ほぼ全高まで使える形にしたため、PCでは長い説明も
+  // スクロールなしで収まる。収まるか、収まらない場合は縦スクロールで届くこと
+  check(`${vp.name}: 長い説明が収まるか縦スクロールで届く`, long.scrollH <= long.clientH || long.overflowY === 'auto', `scrollH=${long.scrollH} clientH=${long.clientH} overflowY=${long.overflowY}`);
   await page.screenshot({ path: path.join(outDir, `${vp.name}.png`) });
   await page.close();
 }

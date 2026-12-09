@@ -811,6 +811,55 @@ async function openBossRewardAndReturn(stageNo) {
     await drainDialogues(15000);
     check('ステージ3・1階: 敵は8体以上(サプライズ分を含む)', ev(`enemies.length >= 8`), ev(`'enemies=' + enemies.length`));
 
+    // 壁際の操作反転(2026/12/09 実機報告): 南端でカメラがプレイヤーを追い越して
+    // 視点が反転しないこと、壁へ押し続けても入力と逆向きに動かないことを確かめる
+    {
+      const southSpot = ev(`(() => {
+        const g = currentMazeGrid;
+        for (let c = 0; c < g[0].length; c++) {
+          const cell = g[g.length - 1][c];
+          if (!cell || !cell.walls || !cell.walls.S) continue;
+          const x = cellToWorldX(c);
+          for (const dz of [2.2, 1.8, 1.4, 1.0]) {
+            const z = cellToWorldZ(g.length - 1) + dz;
+            if (!collidesWithWalls(x, z, 0.4) && !checkCollision(x, z, 0.5, x, z)) return { x, z };
+          }
+        }
+        return null;
+      })()`);
+      check('壁際操作: 南端に立てる場所がある', !!southSpot, JSON.stringify(southSpot));
+      if (southSpot) {
+        ev(`player.position.set(${southSpot.x}, player.position.y, ${southSpot.z});`);
+        await sleep(400);
+        await drainDialogues(8000);
+        ev(`(() => {
+          window.__camMinDiff = Infinity;
+          window.__camOn = true;
+          const loop = () => {
+            if (window.__camOn) window.__camMinDiff = Math.min(window.__camMinDiff, camera.position.z - player.position.z);
+            requestAnimationFrame(loop);
+          };
+          requestAnimationFrame(loop);
+          window.keys['s'] = true;
+        })()`);
+        await sleep(3500);
+        ev(`window.keys['s'] = false;`);
+        await sleep(200);
+        const minDiff = ev(`window.__camMinDiff`);
+        check('壁際操作: 南壁へ押し続けてもカメラが北へ回らない(視点反転なし)',
+          typeof minDiff === 'number' && minDiff > 1.5, `最小z差=${minDiff}`);
+        const zBeforeW = ev(`player.position.z`);
+        ev(`window.__camMinDiff = Infinity; window.keys['w'] = true;`);
+        await sleep(2500);
+        ev(`window.keys['w'] = false; window.__camOn = false;`);
+        const zAfterW = ev(`player.position.z`);
+        const minDiffW = ev(`window.__camMinDiff`);
+        check('壁際操作: Wで北へ動く(入力どおり)', zAfterW < zBeforeW - 0.5, `z ${zBeforeW} -> ${zAfterW}`);
+        check('壁際操作: 北上中もカメラは南側のまま', typeof minDiffW === 'number' && minDiffW > 0, `最小z差=${minDiffW}`);
+        await drainDialogues(8000);
+      }
+    }
+
     // 色の順番パズル
     const buttons = ev(`switchButtons.filter(b => b.groupId === 'stage3-f1-fruit-colors').map(b => ({ id: b.id, x: b.x, z: b.z })).sort((a, b) => a.id.localeCompare(b.id))`);
     check('色の順番パズル: ボタンが3つある', buttons.length === 3, JSON.stringify(buttons));

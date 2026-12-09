@@ -1,5 +1,4 @@
-/* =========================================================
-   main.js — メインシーン初期化・プレイヤー制御・メインループ
+/* ==================================================   main.js — メインシーン初期化・プレイヤー制御・メインループ
    依存: 全JSファイル
    読み込み順: config.js → models-common/trainer/blocky-hero/villagers/scenery → party.js → island一式 → main.js → models-stage*.js・maze-*.js(後読み) → battle-*.js(後読み)
    ※2026/12/04 後読み分割(第2段): ステージ用モデルと迷路一式は main.js の後ろ(後読み)に移った。タイトル表示中は未ロードで、島へ入る操作は関所(waitForFullGameScripts)が全本の完了を待つ。
@@ -494,6 +493,48 @@ const STAGE_CAMERA_OFFSETS: Record<number, { x: number; y: number; z: number }> 
 const _camOffset = new THREE.Vector3();
 const _camTarget = new THREE.Vector3();
 const _camLook = new THREE.Vector3();
+=======
+/* ---------------------------------------------------------
+   迷宮カメラの範囲クランプ (2026/12/09 追加・実機報告対応)
+   迷宮の南端などではカメラがマップの外まで出て、壁の裏側が画面を
+   占め、主人公が隠れ、マップ外の空白が大きく映っていたため、カメラ
+   位置を迷宮の内側に収める。ただし単純にクランプすると、南端で
+   カメラがプレイヤーを追い越して視点が180度反転し、操作が逆向きに
+   見える(実機報告「壁に近づくと操作反転する」)。そのため、カメラは
+   常にプレイヤーの南側に最小距離を保ち、横方向のオフセットの符号も
+   保つ。縮んだ分の距離は高さで補い、南の壁に主人公が隠れないように
+   する。
+--------------------------------------------------------- */
+const MAZE_CAMERA_MIN_Z_OFFSET = 2.2;
+const MAZE_CAMERA_MIN_X_OFFSET = 1.2;
+function clampMazeCameraTarget(
+  target: { x: number; y: number; z: number },
+  playerPos: { x: number; z: number },
+  camOffset: { x: number; z: number },
+  halfX: number,
+  halfZ: number,
+): { x: number; y: number; z: number } {
+  let x = Math.max(-halfX, Math.min(halfX, target.x));
+  let z = Math.max(-halfZ, Math.min(halfZ, target.z));
+  let y = target.y;
+  // カメラがプレイヤーを追い越さない(南側に最小距離を保つ)
+  const minZ = playerPos.z + MAZE_CAMERA_MIN_Z_OFFSET;
+  if (z < minZ) {
+    y += (playerPos.z + camOffset.z - minZ) * 1.0;
+    z = minZ;
+  }
+  // 横方向のオフセットの符号を保つ(ステージ別の斜め視点が反転しない)
+  if (camOffset.x > 0) {
+    const minX = playerPos.x + MAZE_CAMERA_MIN_X_OFFSET;
+    if (x < minX) { y += (minX - x) * 0.6; x = minX; }
+  } else if (camOffset.x < 0) {
+    const maxX = playerPos.x - MAZE_CAMERA_MIN_X_OFFSET;
+    if (x > maxX) { y += (x - maxX) * 0.6; x = maxX; }
+  }
+  return { x, y, z };
+}
+if (typeof window !== 'undefined') (window as any).clampMazeCameraTarget = clampMazeCameraTarget;
+
 function updateCamera() {
   // 2026/12/05 追加: 縦画面のFOV補正はここでも毎フレーム確かめる。
   // graphics-settings.ts は後読みのため、起動直後は補正関数が無く、リサイズも
@@ -521,10 +562,10 @@ function updateCamera() {
     _camTarget.x += shake.x;
     _camTarget.y += shake.y;
   }
-  // 2026/12/09 追加(実機報告): 迷宮の南端などではカメラがマップの外まで出て、
-  // 壁の裏側が画面を占め、主人公が隠れ、マップ外の空白が大きく映っていた。
-  // グリッド迷宮(ミニマップ表示中)ではカメラ位置を迷宮の内側に収める。
-  // 迷宮の内側での追従は従来どおり。村・島・手作りマップ(ステージ4等)には効かせない。
+  // 2026/12/09 追加(実機報告): グリッド迷宮(ミニマップ表示中)ではカメラ位置を
+  // 迷宮の内側に収める。村・島・手作りマップ(ステージ4等)には効かせない。
+  // クランプでカメラがプレイヤーを追い越すと視点が反転するため、反転防止つきの
+  // clampMazeCameraTarget を使う。
   if (typeof currentMapMode !== 'undefined' && currentMapMode === 'stage'
     && !(typeof isCurrentVillage !== 'undefined' && isCurrentVillage)
     && typeof minimapWrapEl !== 'undefined' && minimapWrapEl && minimapWrapEl.style.display !== 'none'
@@ -533,10 +574,14 @@ function updateCamera() {
     const rows = typeof window.MAZE_ROWS === 'number' ? window.MAZE_ROWS : 0;
     const cellConst = typeof window.CELL === 'number' ? window.CELL : 4;
     if (cols > 0 && rows > 0 && currentMazeGrid.length === rows && currentMazeGrid[0] && currentMazeGrid[0].length === cols) {
-      const halfX = cols * cellConst / 2 - 0.8;
-      const halfZ = rows * cellConst / 2 - 0.8;
-      _camTarget.x = Math.max(-halfX, Math.min(halfX, _camTarget.x));
-      _camTarget.z = Math.max(-halfZ, Math.min(halfZ, _camTarget.z));
+      const clamped = clampMazeCameraTarget(
+        _camTarget,
+        player.position,
+        _camOffset,
+        cols * cellConst / 2 - 0.8,
+        rows * cellConst / 2 - 0.8,
+      );
+      _camTarget.set(clamped.x, clamped.y, clamped.z);
     }
   }
   // フィールド移動中の追従遅れによる画面の揺れをなくし、常に一定の視点で追従する。

@@ -794,6 +794,10 @@ function saveGame(showMsg: boolean = true): boolean {
     if (previous) localStorage.setItem(`${SAVE_KEY}_backup`, previous);
     localStorage.setItem(SAVE_KEY, nextData);
     localStorage.setItem(`${SAVE_KEY}_savedAt`, String(Date.now()));
+    // 2026/12/10 追加: このセッションで書いたセーブはメモリと一致するため、
+    // 以後の書き込みを許可する(未読み込みガードは「読み込んでいない既存
+    // セーブの上書き」だけを止める)
+    (window as any).__kuutabiSaveStateLoaded = true;
     saveQuotaWarned = false;
     updateSaveMeta();
     // 2026/12/08 追加(フェーズ3): クラウドセーブへ同期を依頼する(失敗してもローカル保存は成功扱い)

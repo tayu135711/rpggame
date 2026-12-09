@@ -607,7 +607,9 @@ function renderSkillPanel(): void {
   // 足止め(bindTarget)の「1ターン」は「敵の次の行動を1回飛ばす」意味で数え方が違うので対象外。
   const countsCastTurn = !skill.bindTarget && !!(skill.buffTurns || skill.debuffTurns || skill.tauntTurns);
   const turnNote = countsCastTurn ? ' ※つかったターンも 数えるよ' : '';
-  if (skillPanelDescEl) skillPanelDescEl.textContent = `${skill.desc || ''}${turnNote}【対象：${targetLabel}】`;
+  // 2026/12/09 修正(実機動画の指摘対応): 「【対象：〇〇】」の途中で折り返さないよう、
+  // 対象の部分だけ改行しない span に入れる
+  if (skillPanelDescEl) skillPanelDescEl.innerHTML = `${escapeHtml(skill.desc || '')}${escapeHtml(turnNote)}<span class="skill-target-tag">【対象：${escapeHtml(targetLabel)}】</span>`;
   if (skillPanelMpEl) skillPanelMpEl.textContent = `ひつようMP: ${mpCost} (のこりMP: ${Math.floor(activeFighter.mp || 0)})`;
   if (btnSkillUse) btnSkillUse.disabled = notEnoughMp;
   // 2026/12/04 追加: 技が2つある仲間では、パネル上部の選択リストもあわせて描き直す
@@ -1164,11 +1166,14 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
   for (let hIdx = 0; hIdx < maxHits; hIdx++) {
     if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
     const isFinalHit = hIdx === maxHits - 1;
-    hitPlans.forEach(({ target, tMesh, hits, crits }) => {
+    hitPlans.forEach(({ target, tMesh, hits, crits }, planIdx) => {
       if (hIdx >= hits.length) return;
       const partDmg = hits[hIdx]!;
       target.hp -= partDmg;
-      if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(tMesh, { big: isFinalHit && !skill.aoe, sourceMesh: model });
+      // 2026/12/09 修正(音の重なり): 打撃音は triggerHitReaction 側で1回だけ鳴らす。
+      // 会心・ダメージ量を渡し、全体攻撃の2体目以降は無音にする。
+      const hitCritForSe = crits ? !!crits[hIdx] : skillCrit;
+      if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(tMesh, { big: isFinalHit && !skill.aoe, damage: partDmg, critical: hitCritForSe, muteSe: planIdx > 0, sourceMesh: model });
       if (typeof (window as any).spawnSlashArcFX === 'function') {
         (window as any).spawnSlashArcFX(tMesh, skillElement, { angle: (hIdx - 1) * 0.85, scale: isFinalHit ? 1.25 : 0.9, sourceMesh: model });
       }
@@ -1182,13 +1187,11 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
     });
     // このヒット段で会心が出たか (多段ヒット技はヒット単位、従来技は skillCrit そのまま)
     const critThisHit = hitPlans.some(p => p.crits ? !!p.crits[hIdx] : skillCrit);
-    if (typeof window.SFX !== 'undefined') {
-      if (isFinalHit) {
-        if (critThisHit && typeof window.SFX.critHit === 'function') window.SFX.critHit();
-        else if (typeof window.SFX.hitBig === 'function') window.SFX.hitBig();
-      } else if (typeof window.SFX.hit === 'function') {
-        window.SFX.hit();
-      }
+    // 2026/12/09 修正(音の重なり): 通常の打撃音は triggerHitReaction 側で鳴らすため、
+    // ここでは最終ヒットの会心音だけを鳴らす(以前は打撃音が二重に鳴っていた)。
+    if (typeof window.SFX !== 'undefined' && isFinalHit && critThisHit
+        && typeof window.SFX.critHit === 'function') {
+      window.SFX.critHit();
     }
     if (isFinalHit && typeof (window as any).triggerCameraFovPunch === 'function') {
       (window as any).triggerCameraFovPunch(critThisHit ? 1.35 : 0.95);
@@ -1516,7 +1519,8 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
     const tMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(target) : target.mesh;
     if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(tMesh, { big: true, sourceMesh: model });
     if (typeof window.spawnElementEffect === 'function') window.spawnElementEffect(tMesh, ultElement, { skill: true, sourceMesh: model });
-    if (typeof window.showDamagePopup === 'function') window.showDamagePopup(dmg, true, false, 'enemy', isCrit);
+    // 2026/12/09 修正(実機動画の指摘対応): 全体攻撃の数字は受けた敵の位置に出し、名前を付ける
+    if (typeof window.showDamagePopup === 'function') window.showDamagePopup(dmg, true, false, 'enemy', isCrit, tMesh, true, '', target.type.name);
     // 2026/12/02 追加(ブレス・武器の薙ぎ払い): ブレスと武器の必殺技は1人ずつ間をあけて当てる
     // (薙ぎ払いの先端と合わせる)。それ以外は今まで通り 70ms。
     await wait(isAllyBreathUlt ? allyBreathSweepMs : isAllyWeaponUlt ? allyWeaponSweepMs : 70);
@@ -1868,7 +1872,7 @@ async function executeConfusedAllyAttack(f: Fighter): Promise<void> {
   victim.hp = Math.max(0, victim.hp - dmg);
   log(`${escapeHtml(f.name)} は こんらんして ${victim === f ? '自分' : escapeHtml(victim.name)} を こうげきした！ ${dmg} のダメージ！`);
   if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(victimModel, { sourceMesh: model });
-  if (typeof window.showDamagePopup === 'function') window.showDamagePopup(dmg, false, false, 'ally', false, victimModel, true);
+  if (typeof window.showDamagePopup === 'function') window.showDamagePopup(dmg, false, false, 'ally', false, victimModel, true, '', victim.name);
   updateAllyHpList();
   await wait(400);
 }

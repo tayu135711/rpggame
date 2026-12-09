@@ -884,7 +884,9 @@ function getStatusBadgesHtml(entity: Fighter | BattleEnemy | null | undefined, c
   return `<div class="status-badges${compact ? ' compact' : ''}">` +
     badges.map(b =>
       `<span class="status-badge" tabindex="0" style="--badge-color:var(${b.colorVar});" title="${escapeHtml(b.description)}${b.turns != null ? `・のこり${b.turns}ターン` : ''}" aria-label="${escapeHtml(b.description)}${b.turns != null ? `・のこり${b.turns}ターン` : ''}" data-status-detail="${escapeHtml(b.description)}${b.turns != null ? `・のこり${b.turns}ターン` : ''}">` +
-        `<span class="status-badge-icon" aria-hidden="true">${b.icon}</span>${escapeHtml(shortLabels ? (STATUS_BADGE_SHORT_LABELS[b.label] || b.label) : b.label)}${(!compact && b.turns != null) ? `<span class="status-badge-turns">${b.turns}</span>` : ''}` +
+        // 2026/12/09 修正(実機動画の指摘対応): 残りターン数の数字だけだと「攻撃力↑1」が
+        // 効果量(+1)に見えて迷うため、「あと1」と残りターン数だと分かる書き方にする
+        `<span class="status-badge-icon" aria-hidden="true">${b.icon}</span>${escapeHtml(shortLabels ? (STATUS_BADGE_SHORT_LABELS[b.label] || b.label) : b.label)}${(!compact && b.turns != null) ? `<span class="status-badge-turns">あと${b.turns}</span>` : ''}` +
       `</span>`
     ).join('') +
     `</div>`;
@@ -1767,6 +1769,7 @@ function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = fals
   // skill-banner/skill-burstと同じ「前の戦闘の演出が残る」不具合がskill-cutinにも
   // そのまま起きていた(戦闘開始直後にバー・アイコン枠だけが一瞬/居座って見える)。
   if (skillCutinEl) skillCutinEl.classList.remove('show', 'big', 'boss', 'phase2');
+  document.getElementById('battle-overlay')?.classList.remove('cutin-showing');
   // 2026/12/07 追加: トレーナー戦の開始演出も前の戦闘から残さない
   hideTrainerBattleIntro();
   if (damagePopupContainer) damagePopupContainer.innerHTML = ''; // 表示待ちのダメージ数値も持ち越さない
@@ -2074,6 +2077,12 @@ function startRound(): void {
   (window as any).isBattleResolving = false;
   // 2026/12/06 追加: 演出中フェードアウトの保険も同じ場所で戻す
   setBattlePerforming(false);
+  // 2026/12/09 追加(実機動画の指摘対応): コマンド選択に戻る時点で必殺技カットインが
+  // 残っていたら消す。倍速時はカットインの表示がラウンドの終わりより長引くことがあり、
+  // とくぎパネルと重なって見えたため、選択フェーズでは必ず消えた状態にする。
+  const cutinElAtRoundStart = document.getElementById('skill-cutin');
+  if (cutinElAtRoundStart) cutinElAtRoundStart.classList.remove('show', 'big', 'boss', 'phase2');
+  document.getElementById('battle-overlay')?.classList.remove('cutin-showing');
   // 2026/12/04 追加(eb・腐敗の安全策): 腐敗中の仲間しか残っていない(他の仲間は全員
   // 戦闘不能)状態では、誰も行動できず戦闘が止まってしまう。その場合は腐敗を解く。
   if (typeof window.getAllFighters === 'function' && typeof (window as any).releaseKinKingRot === 'function'
@@ -3241,12 +3250,14 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
     target.hp = Math.max(0, target.hp - dmg);
     logDamage(target.name, dmg, crit);
     if (typeof window.triggerHitReaction === 'function') {
-      window.triggerHitReaction(targetModel, { big: crit, element: element as ElementKey, damage: dmg, sourceMesh: mesh });
+      window.triggerHitReaction(targetModel, { big: crit, element: element as ElementKey, damage: dmg, critical: crit, sourceMesh: mesh });
     }
     if (typeof (window as any).spawnSlashArcFX === 'function' && targetModel) {
       (window as any).spawnSlashArcFX(targetModel, element, { scale: crit ? 1.15 : 0.88, sourceMesh: mesh });
     }
-    if (typeof window.showDamagePopup === 'function') window.showDamagePopup(dmg, crit, false, 'ally', crit);
+    // 2026/12/09 修正(実機動画の指摘対応): 味方のダメージ数字は受けた本人の位置に出す
+    // (以前は位置がランダムで、誰が受けたか分かりにくかった)
+    if (typeof window.showDamagePopup === 'function') window.showDamagePopup(dmg, crit, false, 'ally', crit, targetModel);
     updateAllyHpList();
     if (target.hp <= 0) {
       log(`${escapeHtml(target.name)} は たおれた！`);
@@ -3968,7 +3979,8 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
     if (hitIndex === 0 && skill && typeof window.spawnElementEffect === 'function') {
       window.spawnElementEffect(targetModel, enemyElement, { skill: true, sourceMesh: mesh });
     }
-    if (typeof window.showDamagePopup === 'function') window.showDamagePopup(hitDamage, useBodySlam, false, 'ally');
+    // 2026/12/09 修正(実機動画の指摘対応): 味方のダメージ数字は受けた本人の位置に出す
+    if (typeof window.showDamagePopup === 'function') window.showDamagePopup(hitDamage, useBodySlam, false, 'ally', false, targetModel);
     updateAllyHpList();
 
     if (target.hp <= 0) {
@@ -4488,7 +4500,8 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
     if (defended) log(`<span style="color:var(--defend);">${escapeHtml(target.name)} は ぼうぎょして ダメージを おさえた！</span>`);
     if (clothesGuard) log(`<span style="color:var(--gold);">✦ ${escapeHtml(target.name)}の 服が光った！ ダメージを おさえた！</span>`);
     if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(targetModel, { element: bossElement2, big: true, sourceMesh: mesh });
-    if (typeof window.showDamagePopup === 'function') window.showDamagePopup(dmg, true, false, 'ally', isCrit, targetModel, true);
+    // 2026/12/09 修正(実機動画の指摘対応): 全体攻撃の数字には受けた味方の名前を付ける
+    if (typeof window.showDamagePopup === 'function') window.showDamagePopup(dmg, true, false, 'ally', isCrit, targetModel, true, '', target.name);
     if (target.hp <= 0) {
       log(`${escapeHtml(target.name)} は たおれた！`);
       if (typeof window.triggerFaintEffect === 'function') window.triggerFaintEffect(targetModel);
@@ -4585,7 +4598,7 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
         // 2026/12/02 追加(技ログ): 追撃は logDamage を通らないので、ここで技ごとに数える。OFFなら何もしない。
         if (typeof window !== 'undefined' && typeof window.skillLogRecordHit === 'function') window.skillLogRecordHit(e.type.name, target.name, followDmg, { skill: moveName + '（追撃）' });
         if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(targetModel, { element: bossElement2, sourceMesh: mesh });
-        if (typeof window.showDamagePopup === 'function') window.showDamagePopup(followDmg, false, false, 'ally', false, targetModel, true);
+        if (typeof window.showDamagePopup === 'function') window.showDamagePopup(followDmg, false, false, 'ally', false, targetModel, true, '', target.name);
         if (target.hp <= 0) {
           log(`${escapeHtml(target.name)} は たおれた！`);
           if (typeof window.triggerFaintEffect === 'function') window.triggerFaintEffect(targetModel);
@@ -4713,7 +4726,9 @@ function finishRoundBookkeeping(): void {
     } catch (err) { /* 声は失敗しても無視 */ }
     const penaltyRatio = typeof window.WIPE_PENALTY_COIN_RATIO === 'number' ? window.WIPE_PENALTY_COIN_RATIO : 0.2;
     const currentCoins = typeof window.coins === 'number' ? window.coins : 0;
-    const lostCoins = Math.min(currentCoins, Math.round(currentCoins * penaltyRatio));
+    // 2026/12/09 追加(非常食の借金制): 所持金がマイナス(ツケ中)のときにそのまま計算すると
+    // lostCoins が負数になり、引くことで借金が消えてしまう。ペナルティは所持金が正のときだけ。
+    const lostCoins = currentCoins > 0 ? Math.min(currentCoins, Math.round(currentCoins * penaltyRatio)) : 0;
     if (typeof window.coins === 'number') window.coins -= lostCoins;
     if (typeof window.updateCurrencyUI === 'function') window.updateCurrencyUI();
     setActionButtons(false);

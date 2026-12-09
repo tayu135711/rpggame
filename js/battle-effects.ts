@@ -1372,12 +1372,14 @@ const ATTACK_MOTION_MULTI_STRIKE_RATIOS: Record<string, number[]> = {
   doubleSlap: [0.415, 0.645],
 };
 
+// 2026/12/09 修正(音の重なり): 振り音の素材を短く切り詰め、音の山が着弾の瞬間に
+// 来るよう開始を早めた(以前は着弾後まで刀音が残って打撃音と重なっていた)。
 const ATTACK_MOTION_SOUND_RATIOS: Record<string, number> = {
-  normal_enemy: 0.64, normal_ally: 0.42,
-  slash: 0.38, thrust: 0.38, smash: 0.44, clamp: 0.42,
-  bodyslam: 0.54, slap: 0.52, claw: 0.48, headbutt: 0.61, doubleSlap: 0.34,
-  spin: 0.45, wobble: 0.45, roll: 0.42, jump: 0.76,
-  breath: 0.34, bolt: BOLT_MOTION.launch,
+  normal_enemy: 0.51, normal_ally: 0.34,
+  slash: 0.30, thrust: 0.30, smash: 0.36, clamp: 0.35,
+  bodyslam: 0.47, slap: 0.48, claw: 0.44, headbutt: 0.52, doubleSlap: 0.22,
+  spin: 0.42, wobble: 0.43, roll: 0.41, jump: 0.66,
+  breath: 0.30, bolt: BOLT_MOTION.launch,
 };
 
 function getAttackMotionKey(type?: string, isEnemyAttacker?: boolean): string {
@@ -1403,7 +1405,7 @@ window.getAttackMotionStrikeDelays = getAttackMotionStrikeDelays;
 
 function getAttackMotionSoundRatio(type?: string, isEnemyAttacker?: boolean): number {
   const key = getAttackMotionKey(type, isEnemyAttacker);
-  return ATTACK_MOTION_SOUND_RATIOS[key] ?? Math.max(0.05, (ATTACK_MOTION_STRIKE_RATIOS[key] ?? 0.5) - 0.12);
+  return ATTACK_MOTION_SOUND_RATIOS[key] ?? Math.max(0.05, (ATTACK_MOTION_STRIKE_RATIOS[key] ?? 0.5) - 0.19);
 }
 window.getAttackMotionSoundRatio = getAttackMotionSoundRatio;
 
@@ -3751,7 +3753,7 @@ const ONIGIRI_LORD_FLINCH_RATIO = 0.05;
 const ONIGIRI_LORD_STOIC_FLINCH = 0.12; // 小さいダメージのひるみ倍率(ほぼ動かない)
 const ONIGIRI_LORD_RECOIL_FLINCH = 1.25; // 大きいダメージのひるみ倍率(通常より大きくのけぞる)
 
-function triggerHitReaction(mesh: BattleObject3DLike, opts?: { big?: boolean; element?: ElementKey; damage?: number; critical?: boolean; weakness?: boolean; sourceMesh?: BattleObject3DLike | null }) {
+function triggerHitReaction(mesh: BattleObject3DLike, opts?: { big?: boolean; element?: ElementKey; damage?: number; critical?: boolean; weakness?: boolean; muteSe?: boolean; sourceMesh?: BattleObject3DLike | null }) {
   if (!mesh) return;
   // 2026/12/03 追加: おにぎりロード(巨大ボス)だけ、ダメージの大きさで ひるみ方を変える。
   // ダメージ量が渡されている経路では「最大HPの何%か」で判定し、渡されていない経路
@@ -3829,7 +3831,9 @@ function triggerHitReaction(mesh: BattleObject3DLike, opts?: { big?: boolean; el
       if (typeof (window as any).log === 'function') (window as any).log('<span style="color:var(--dark);">のこりび菌王「まだまだ……おわらんよ……！」</span>');
     }
   } catch (err) { /* 声は失敗しても無視 */ }
-  if (typeof SFX !== 'undefined') {
+  // 2026/12/09 修正(音の重なり): 会心時は呼び出し側の critHit() だけを鳴らし、
+  // ここでは重ねない。全体攻撃の2体目以降(muteSe)も鳴らさず、打撃音は1回だけにする。
+  if (typeof SFX !== 'undefined' && !opts?.critical && !opts?.muteSe) {
     // 2026/12/08 追加(音の点検): 金属っぽい敵(缶づめ兵など)はロボットパンチ音
     const hitFighter: any = mesh && mesh.userData ? mesh.userData.fighter : null;
     const hitTypeName = hitFighter && typeof hitFighter.enemyTypeIdx === 'number' && Array.isArray((window as any).ENEMY_TYPES)

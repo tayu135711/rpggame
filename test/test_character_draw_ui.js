@@ -31,6 +31,36 @@ const checks = [
   ['AIが無いときの定型評価文がある', draw.includes('buildDrawnAllyFallbackEvaluation') && draw.includes('じぶんらしい絵だね')],
   ['ステータス画面に性格の表示要素がある', html.includes('id="denpa-status-personality"') && dex.includes('denpa-status-personality')],
   ['AI由来文字列をinnerHTMLに入れない', !draw.includes('evalEl.innerHTML') && draw.includes('evalEl.textContent')],
+  // 2026/12/09: 描画ツールの拡充
+  ['パレットが20色ある(濃淡15+かざり色5)', (html.match(/data-color="/g) || []).length === 20
+    && html.includes('data-color="fire-light"') && html.includes('data-color="light-dark"')
+    && html.includes('data-color="neutral-black"') && html.includes('data-color="neutral-gray"')],
+  ['パレットの背景色が生成値と一致する', html.includes('data-color="fire-light"   style="background:#ff6e52;"')
+    && html.includes('data-color="water-dark"  style="background:#002878;"')
+    && html.includes('data-color="neutral-pink"  style="background:#f28bb4;"')],
+  ['パレットが5列グリッドで40pxボタンを保つ', css.includes('grid-template-columns: repeat(5, 40px)')
+    && css.includes('.ally-draw-swatch { width: 40px; height: 40px;')],
+  ['けしゴムとバケツの筆ボタンがある', html.includes('data-brush="eraser"') && html.includes('data-brush="bucket"')
+    && draw.includes("eraser: 'けしゴム'") && draw.includes("bucket: 'バケツ'")],
+  ['けしゴムは destination-out で消しストローク数に数えない',
+    draw.includes("'destination-out'") && draw.includes("selectedBrush !== 'eraser'")],
+  ['筆の太さ3段階のボタンと倍率がある', ['thin', 'normal', 'thick'].every((id) => html.includes(`data-size="${id}"`))
+    && draw.includes('thin: 0.6') && draw.includes('thick: 1.7') && draw.includes('ALLY_DRAW_SIZE_FACTORS[allyDrawState.selectedSize]')],
+  ['色の状態が selectedColor で持たれる', draw.includes('selectedColor: AllyDrawColorId') && !draw.includes('selectedElement')],
+  ['選択ラベルに色の濃淡と太さが出る', draw.includes('色：${color.label}') && draw.includes('太さ：${ALLY_DRAW_SIZE_NAMES[allyDrawState.selectedSize]}')],
+  ['属性判定がパレット所属方式になっている', draw.includes('classifyAllyDrawPalettePixel') && draw.includes('buildAllyDrawPalette')
+    && draw.includes('pickDominantElements(analysis.counts, analysis.elementInk, analysis.fallbackElement)')],
+  ['解像度対応(devicePixelRatio上限2)がある', draw.includes('window.devicePixelRatio') && draw.includes('ctx.setTransform(scale, 0, 0, scale, 0, 0)')
+    && draw.includes('dataset.drawScale')],
+  ['redo(1手すすむ)がある', html.includes('id="btn-ally-draw-redo"') && draw.includes('function redoAllyDraw()')
+    && draw.includes('allyDrawRedoStack.length = 0')],
+  ['バケツの塗りつぶしと予算インクの配線がある', draw.includes('floodFillAllyDrawPixels') && draw.includes('applyAllyDrawBucket')
+    && draw.includes('computeDrawnAllyBudgetInk') && draw.includes('analysis.budgetInk / analysis.sampleArea')],
+  ['バケツ所有サンプルがundo/redoスナップショットに含まれる', draw.includes('bucketSampleClasses: allyDrawBucketSampleClasses.slice()')
+    && draw.includes('markAllyDrawBucketSamples') && draw.includes('clearAllyDrawBucketSamplesAlongSegment')],
+  ['完成ゲートでインク不足を止める', draw.includes('ALLY_DRAW_MIN_INK_SAMPLES') && draw.includes("showToast('なにか書こう！')")
+    && draw.includes('analyzeAllyCanvas(canvas).totalInk < ALLY_DRAW_MIN_INK_SAMPLES')],
+  ['スマホ横持ちで筆が7列に収まる', css.includes('grid-template-columns: repeat(7, minmax(0, 1fr))')],
 ];
 let failed = 0;
 for (const [label, ok] of checks) {

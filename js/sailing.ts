@@ -305,6 +305,9 @@ function sailSalvagePerfectBonusRaw(def: SailTreasureDef, fails: number): number
 
 let sailSalvageOpen = false;
 let sailSalvageState: SailSalvageState | null = null;
+// 2026/12/09 夜間点検: 失敗回数はお宝ごとに覚える。「やめる」で閉じて開き直しても
+// 完璧ボーナスの条件(ノーミス)と補助の進み具合がリセットされないようにする
+const sailSalvageFailsByTreasure: { [id: string]: number } = {};
 let sailSalvageHolding = false;
 let sailSalvageRaf = 0;
 let sailSalvageLastTs = 0;
@@ -429,6 +432,7 @@ function sailSalvageLoop(ts: number): void {
 
 function sailSalvageRetry(): void {
   if (!sailSalvageState) return;
+  sailSalvageFailsByTreasure[sailSalvageState.def.id] = sailSalvageState.fails;
   sailSalvageState = sailSalvageNewState(sailSalvageState.def, sailSalvageState.fails, Math.random);
   sailSalvageHolding = false;
   sailSalvageLastTs = 0;
@@ -437,6 +441,7 @@ function sailSalvageRetry(): void {
 }
 
 function sailSalvageClose(collected: boolean): void {
+  if (sailSalvageState) sailSalvageFailsByTreasure[sailSalvageState.def.id] = sailSalvageState.fails;
   sailSalvageOpen = false;
   sailSalvageHolding = false;
   if (sailSalvageRaf) cancelAnimationFrame(sailSalvageRaf);
@@ -450,7 +455,7 @@ function sailStartSalvage(id: string): void {
   const def = SAIL_TREASURES.find(t => t.id === id);
   if (!def || sailTreasureCollected(id) || sailSalvageOpen) return;
   sailSalvageEls = sailSalvageBuildDom();
-  sailSalvageState = sailSalvageNewState(def, 0, Math.random);
+  sailSalvageState = sailSalvageNewState(def, sailSalvageFailsByTreasure[def.id] || 0, Math.random);
   sailSalvageOpen = true;
   sailSalvageHolding = false;
   sailSalvageLastTs = 0;
@@ -4451,7 +4456,7 @@ function sailDisposeObject(obj: any): void {
 function sailRequestSeaFishing(spot: SailFishSpotDef): void {
   if (!sailingActive || seaFishState !== 'idle') return;
   if (sailFishingRodTier() <= 0) {
-    if (typeof showToast === 'function') showToast('つりざおを 持っていないよ。どうぐやの スイートポテトに 相談してみよう！');
+    if (typeof showToast === 'function') showToast('つりざおを 持っていないよ。島の タケオに 相談してみよう！');
     return;
   }
   if (sailFishingBaitCount() <= 0) {
@@ -4546,8 +4551,8 @@ function sailLandSeaFish(success: boolean): void {
   seaFishPendingCatch = null;
   if (!caught) return;
   // 在庫の加算とセーブは演出より先に済ませる (演出中に離脱しても魚が消えない)
-  if (typeof (window as any).addCaughtFishToStock === 'function') (window as any).addCaughtFishToStock(caught);
-  if (typeof (window as any).onFishCaughtForRecipes === 'function') (window as any).onFishCaughtForRecipes(caught.name, caught.sizeCm);
+  // 2026/12/09 修正: レシピ通知は待ち行列経由で結果ダイアログの後に出る。連釣の抽選は海上テーブルで行う
+  if (typeof (window as any).addCaughtFishToStock === 'function') (window as any).addCaughtFishToStock(caught, true);
   if (typeof saveGame === 'function') saveGame(false);
   // 魚が水面から船へ跳ねる演出 (作れなければ即カットイン)
   const boat = sailBoat();
@@ -4561,7 +4566,12 @@ function sailLandSeaFish(success: boolean): void {
       islandScene.add(fish);
       seaFishAnim = { fish, startAt: performance.now(), fromX: seaFishTarget.x, fromZ: seaFishTarget.z, caught };
       if (typeof (window as any).spawnFishingSplash === 'function') {
-        (window as any).spawnFishingSplash(seaFishTarget.x, seaFishTarget.z, 1.6);
+        // 2026/12/09 追加: 竿の段階で水しぶきの大きさが変わり、でんせつの竿は虹色の光を添える
+        const splashPower = typeof (window as any).getFishingRodSplashPower === 'function' ? (window as any).getFishingRodSplashPower(sailFishingRodTier()) : 1.6;
+        (window as any).spawnFishingSplash(seaFishTarget.x, seaFishTarget.z, splashPower);
+        if (sailFishingRodTier() >= 3 && typeof (window as any).spawnFishingRainbowSparkle === 'function') {
+          (window as any).spawnFishingRainbowSparkle(seaFishTarget.x, seaFishTarget.z);
+        }
       }
       if (typeof (window as any).playFishSfx === 'function') (window as any).playFishSfx('fishJump');
       return;
@@ -4572,8 +4582,8 @@ function sailLandSeaFish(success: boolean): void {
 
 function sailShowSeaFishCutin(caught: { name: string; sizeCm: number }): void {
   if (typeof SFX !== 'undefined' && typeof SFX.fanfare === 'function') SFX.fanfare();
+  // 2026/12/09 修正: 鮮度の案内は結果ダイアログを閉じた後に出る(showFishCatchCutin 側)
   if (typeof (window as any).showFishCatchCutin === 'function') (window as any).showFishCatchCutin(caught);
-  if (typeof (window as any).showFishSpoilHintOnce === 'function') (window as any).showFishSpoilHintOnce();
 }
 
 /** 海上釣りを中断する (帰港・上陸・海域遷移・航行終了の共通の後片付け) */

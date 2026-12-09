@@ -529,7 +529,11 @@ function gainExp(fighter: Fighter, amount: number): void {
   if (leveledUp && typeof maxMpBefore === 'number') {
     // 2026/10/15 追加: 主人公は、食べた仲間で増えたMP(eatenBonus.mp)を土台に足したまま伸ばす
     const eatenMp = (fighter.isTrainer && typeof eatenBonus !== 'undefined') ? eatenBonus.mp : 0;
-    const newMaxMp = mpMaxForLevel(fighter.level) + eatenMp;
+    // 2026/12/09 修正(プレゼント育成の横展開): 新鮮な魚で育てた最大MP(presentBonusMp)も
+    // 土台に足したまま伸ばす。足さないと、レベルの土台が育成分を超えた時点で
+    // 育てたMPがレベルアップの再計算で消えてしまう(eatenMp と同じ扱い)。
+    const presentMp = (typeof fighter.presentBonusMp === 'number' && Number.isFinite(fighter.presentBonusMp)) ? Math.max(0, fighter.presentBonusMp) : 0;
+    const newMaxMp = mpMaxForLevel(fighter.level) + eatenMp + presentMp;
     if (newMaxMp > maxMpBefore) {
       mpGrowTotal = newMaxMp - maxMpBefore;
       fighter.maxMp = newMaxMp;
@@ -621,6 +625,10 @@ function gainExp(fighter: Fighter, amount: number): void {
       refreshFieldFollowerModel(fighter);
       luEntry.hpGrow  += hpBoost;
       luEntry.atkGrow += atkBoost;
+      // 2026/12/09 夜間点検で修正: 変化後値(hpAfter/atkAfter)は進化前に確定していたため、
+      // 勝利リザルトで「100 → 103 +34」のように差と増加分が食い違って見えた。
+      luEntry.hpAfter = fighter.maxHp;
+      luEntry.atkAfter = fighter.atk;
       luEntry.evolved  = true;
       luEntry.preEvoName = preEvoName;
       luEntry.preEvoIconUrl = preEvoIconUrl;
@@ -1162,7 +1170,16 @@ function updateFieldFollowers(dt: number): void {
     const dx   = leaderPos.x - model.position.x;
     const dz   = leaderPos.z - model.position.z;
     const dist = Math.hypot(dx, dz);
-    if (dist > FOLLOW_GAP) {
+    // 2026/12/09 追加(詰み・置き去り防止): 落とし穴・はしご・ワープなどで
+    // 主人公だけが大きく移動したときや、ステージ4の安全判定で仲間が
+    // 向こう岸に取り残されたときは、リーダーの位置へ寄せる。リーダーの
+    // 立ち位置は主人公が立てている場所なので安全側に倒れる。
+    if (dist > 14) {
+      model.position.x = leaderPos.x;
+      model.position.z = leaderPos.z;
+      model.userData._stairY = (typeof (window as any).stairsHeightAt === 'function')
+        ? (window as any).stairsHeightAt(model.position.x, model.position.z) : 0;
+    } else if (dist > FOLLOW_GAP) {
       const move = Math.min(FOLLOW_SPEED * dt, dist - FOLLOW_GAP);
       const nextX = model.position.x + (dx / dist) * move;
       const nextZ = model.position.z + (dz / dist) * move;
@@ -1481,6 +1498,82 @@ function hasEquipEffect(fighter: Fighter | null | undefined, effectId: string): 
 }
 window.hasEquipEffect = hasEquipEffect;
 
+/**
+ * 2026/12/09 追加(装備レア度の段階分け): 装備効果の統一ビュー。
+ * 効果つき装備 (EFFECT_EQUIP_DEFS) と星4・星5通常装備の固有効果
+ * (getPlainEquipEffects) を同じ形にそろえて返す。戦闘側の適用は
+ * この一覧だけを見る (効果の定義は config.ts 側に集約)。
+ */
+interface FighterEquipEffect {
+  item: EquipItemLike;
+  effectId: string;
+  buffMult?: number;
+  buffTurns?: number;
+  regenPct?: number;
+  mpRegen?: number;
+  nutrientCount?: number;
+  weaknessMult?: number;
+  revivePct?: number;
+  counterChance?: number;
+  counterMult?: number;
+  debuffChance?: number;
+  debuffMult?: number;
+  debuffTurns?: number;
+}
+function getFighterEquipEffects(fighter: Fighter | null | undefined): FighterEquipEffect[] {
+  const out: FighterEquipEffect[] = [];
+  if (!fighter || !fighter.equips) return out;
+  getEquippedEffectEquips(fighter).forEach(({ item, def }) => {
+    out.push({
+      item, effectId: def.effectId,
+      buffMult: def.buffMult, buffTurns: def.buffTurns,
+      regenPct: def.regenPct, mpRegen: def.mpRegen, nutrientCount: def.nutrientCount,
+      debuffChance: def.debuffChance, debuffMult: def.debuffMult, debuffTurns: def.debuffTurns,
+    });
+  });
+  if (typeof getPlainEquipEffects === 'function') {
+    (['頭', '服', '足'] as const).forEach(part => {
+      const item = fighter.equips![part];
+      if (!item) return;
+      getPlainEquipEffects(item).forEach(eff => {
+        out.push({
+          item, effectId: eff.effectId,
+          buffMult: eff.buffMult, buffTurns: eff.buffTurns,
+          regenPct: eff.regenPct, mpRegen: eff.mpRegen,
+          weaknessMult: eff.weaknessMult, revivePct: eff.revivePct,
+          counterChance: eff.counterChance, counterMult: eff.counterMult,
+        });
+      });
+    });
+  }
+  return out;
+}
+window.getFighterEquipEffects = getFighterEquipEffects;
+
+/** 弱点ダメージ倍率 (星4頭=1.15 / 星5頭=1.35)。弱点に当たったときだけ掛ける */
+function getEquipWeaknessDamageMult(fighter: Fighter | null | undefined): number {
+  let mult = 1;
+  getFighterEquipEffects(fighter).forEach(eff => {
+    if (eff.weaknessMult && eff.weaknessMult > mult) mult = eff.weaknessMult;
+  });
+  return mult;
+}
+window.getEquipWeaknessDamageMult = getEquipWeaknessDamageMult;
+
+/** 状態異常無効+反撃 (星5) を持つ装備。無ければ null */
+function getEquipStatusGuardItem(fighter: Fighter | null | undefined): EquipItemLike | null {
+  const found = getFighterEquipEffects(fighter).find(eff => eff.effectId === 'statusGuardCounter');
+  return found ? found.item : null;
+}
+window.getEquipStatusGuardItem = getEquipStatusGuardItem;
+
+/** 状態異常をはね返したときのログ (呼び出し側が付与を止めたうえで出す) */
+function equipStatusGuardLog(fighter: Fighter): void {
+  const item = getEquipStatusGuardItem(fighter);
+  if (item) equipEffectLog(fighter, item.name, '状態異常を はね返した！');
+}
+window.equipStatusGuardLog = equipStatusGuardLog;
+
 /** 装備効果のログ表示名 (装備名 + 効果)。log が無い環境 (検証) では何もしない */
 function equipEffectLog(fighter: Fighter, itemName: string, text: string): void {
   if (typeof log !== 'function') return;
@@ -1499,40 +1592,60 @@ function equipEffectLog(fighter: Fighter, itemName: string, text: string): void 
 function applyBattleStartEquipEffects(): void {
   const fighters: Fighter[] = (typeof getAllFighters === 'function') ? getAllFighters() : [];
   let nutrientDone = false;
+  // 2026/12/09 追加(星5は最強格): 復活効果の使用済みフラグは戦闘ごとにリセットする
+  fighters.forEach(fighter => { if (fighter) (fighter as any)._equipReviveUsed = false; });
   fighters.forEach(fighter => {
     if (!fighter || fighter.hp <= 0) return;
-    getEquippedEffectEquips(fighter).forEach(({ item, def }) => {
-      if (def.effectId === 'startAtkBuff' && def.buffMult) {
+    getFighterEquipEffects(fighter).forEach(eff => {
+      const item = eff.item;
+      if (eff.effectId === 'startAtkBuff' && eff.buffMult) {
         const before = fighter.atkBuffMult || 1;
-        fighter.atkBuffMult = Math.max(before, def.buffMult);
-        fighter.atkBuffTurns = Math.max(fighter.atkBuffTurns || 0, def.buffTurns || 2);
+        fighter.atkBuffMult = Math.max(before, eff.buffMult);
+        fighter.atkBuffTurns = Math.max(fighter.atkBuffTurns || 0, eff.buffTurns || 2);
         if (typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') {
           window.skillLogBuffApplied(fighter.name, item.name, 'atk', before, fighter.atkBuffMult, fighter.atkBuffTurns);
         }
         equipEffectLog(fighter, item.name, 'こうげき力が 上がった！');
-      } else if (def.effectId === 'startSpdBuff' && def.buffMult) {
+      } else if (eff.effectId === 'startSpdBuff' && eff.buffMult) {
         const before = fighter.spdBuffMult || 1;
-        fighter.spdBuffMult = Math.max(before, def.buffMult);
-        fighter.spdBuffTurns = Math.max(fighter.spdBuffTurns || 0, def.buffTurns || 3);
+        fighter.spdBuffMult = Math.max(before, eff.buffMult);
+        fighter.spdBuffTurns = Math.max(fighter.spdBuffTurns || 0, eff.buffTurns || 3);
         if (typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') {
           window.skillLogBuffApplied(fighter.name, item.name, 'spd', before, fighter.spdBuffMult, fighter.spdBuffTurns);
         }
         equipEffectLog(fighter, item.name, 'すばやくなった！');
-      } else if (def.effectId === 'nutrientBoost' && !nutrientDone) {
+      } else if (eff.effectId === 'partyStartBuff' && eff.buffMult) {
+        // 星5固有: みかた全員のこうげき力を上げる (強い方を残す)
+        fighters.filter(f => f && f.hp > 0).forEach(f => {
+          const before = f.atkBuffMult || 1;
+          f.atkBuffMult = Math.max(before, eff.buffMult!);
+          f.atkBuffTurns = Math.max(f.atkBuffTurns || 0, eff.buffTurns || 3);
+          if (typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') {
+            window.skillLogBuffApplied(f.name, item.name, 'atk', before, f.atkBuffMult, f.atkBuffTurns);
+          }
+        });
+        equipEffectLog(fighter, item.name, 'みかた全員の こうげき力が 上がった！');
+      } else if (eff.effectId === 'nutrientBoost' && !nutrientDone) {
         nutrientDone = true;
-        const buffer: string[] = (typeof window !== 'undefined' && typeof window.getNutritionBuffer === 'function')
-          ? window.getNutritionBuffer() : [];
-        if (buffer.length >= 3) {
-          equipEffectLog(fighter, item.name, '胃袋の栄養が いっぱいで 増えなかった。');
-          return;
-        }
         const ids = ['protein', 'carb', 'fat', 'vitamin', 'mineral'];
         const names: Record<string, string> = {
           protein: 'たんぱく質', carb: '炭水化物', fat: '脂質', vitamin: 'ビタミン', mineral: 'ミネラル',
         };
-        const picked = ids[Math.floor(Math.random() * ids.length)]!;
-        if (typeof addNutrient === 'function') addNutrient(picked as Nutrient);
-        equipEffectLog(fighter, item.name, `胃袋に ${names[picked] || picked}が 増えた！`);
+        const want = Math.max(1, eff.nutrientCount || 1);
+        const added: string[] = [];
+        for (let i = 0; i < want; i++) {
+          const buffer: string[] = (typeof window !== 'undefined' && typeof window.getNutritionBuffer === 'function')
+            ? window.getNutritionBuffer() : [];
+          if (buffer.length >= 3) break;
+          const picked = ids[Math.floor(Math.random() * ids.length)]!;
+          if (typeof addNutrient === 'function') addNutrient(picked as Nutrient);
+          added.push(names[picked] || picked);
+        }
+        if (added.length === 0) {
+          equipEffectLog(fighter, item.name, '胃袋の栄養が いっぱいで 増えなかった。');
+          return;
+        }
+        equipEffectLog(fighter, item.name, `胃袋に ${added.join('と')}が 増えた！`);
         if (typeof window !== 'undefined' && typeof window.updateNutritionBattleUI === 'function') window.updateNutritionBattleUI();
       }
     });
@@ -1549,23 +1662,43 @@ function applyEquipRegenTick(): void {
   const fighters: Fighter[] = (typeof getAllFighters === 'function') ? getAllFighters() : [];
   let healedAny = false;
   fighters.forEach(fighter => {
-    if (!fighter || fighter.hp <= 0 || fighter.hp >= fighter.maxHp) return;
+    if (!fighter || fighter.hp <= 0) return;
     if ((fighter as any).rotting) return; // 腐敗(仮死状態)の間は回復もしない
-    getEquippedEffectEquips(fighter).forEach(({ item, def }) => {
-      if (def.effectId !== 'regen' || !def.regenPct) return;
-      if (fighter.hp >= fighter.maxHp) return;
-      const amount = Math.max(1, Math.round(fighter.maxHp * def.regenPct));
+    // 2026/12/09 変更(装備レア度の段階分け): 効果つき装備と星4・星5固有効果の
+    // 回復を合算する (重ね掛けの上限: HP15% / MP8。倒れた味方は回復しない)
+    let regenPct = 0;
+    let mpRegen = 0;
+    let regenItem: EquipItemLike | null = null;
+    let mpItem: EquipItemLike | null = null;
+    getFighterEquipEffects(fighter).forEach(eff => {
+      if (eff.regenPct && eff.regenPct > 0) { regenPct += eff.regenPct; regenItem = eff.item; }
+      if (eff.mpRegen && eff.mpRegen > 0) { mpRegen += eff.mpRegen; mpItem = eff.item; }
+    });
+    regenPct = Math.min(0.15, regenPct);
+    mpRegen = Math.min(8, mpRegen);
+    const regenItemNow = regenItem as EquipItemLike | null;
+    const mpItemNow = mpItem as EquipItemLike | null;
+    if (regenPct > 0 && regenItemNow && fighter.hp < fighter.maxHp) {
+      const amount = Math.max(1, Math.round(fighter.maxHp * regenPct));
       const before = fighter.hp;
       fighter.hp = Math.min(fighter.maxHp, fighter.hp + amount);
       if (fighter.hp > before) {
         healedAny = true;
-        equipEffectLog(fighter, item.name, `HPが ${fighter.hp - before} 回復した！`);
+        equipEffectLog(fighter, regenItemNow.name, `HPが ${fighter.hp - before} 回復した！`);
         const mesh = (typeof findModelFor === 'function') ? findModelFor(fighter) : null;
         if (mesh && typeof window !== 'undefined' && typeof window.spawnHealEffect === 'function') {
           window.spawnHealEffect(mesh, { color: 0x5be0ff });
         }
       }
-    });
+    }
+    if (mpRegen > 0 && mpItemNow && typeof fighter.mp === 'number' && typeof fighter.maxMp === 'number' && fighter.mp < fighter.maxMp) {
+      const beforeMp = fighter.mp;
+      fighter.mp = Math.min(fighter.maxMp, fighter.mp + mpRegen);
+      if (fighter.mp > beforeMp) {
+        healedAny = true;
+        equipEffectLog(fighter, mpItemNow.name, `MPが ${fighter.mp - beforeMp} 回復した！`);
+      }
+    }
   });
   if (healedAny && typeof window !== 'undefined' && typeof window.updateAllyHpList === 'function') window.updateAllyHpList();
 }
@@ -1578,21 +1711,120 @@ window.applyEquipRegenTick = applyEquipRegenTick;
  */
 function maybeApplyEquipDebuffOnHit(fighter: Fighter | null | undefined, enemy: BattleEnemy | null | undefined): void {
   if (!fighter || !enemy || enemy.hp <= 0) return;
-  getEquippedEffectEquips(fighter).forEach(({ item, def }) => {
-    if (def.effectId !== 'atkDownOnHit' || !def.debuffMult) return;
-    if (Math.random() >= (def.debuffChance || 0)) return;
+  getFighterEquipEffects(fighter).forEach(eff => {
+    if (eff.effectId !== 'atkDownOnHit' || !eff.debuffMult) return;
+    if (Math.random() >= (eff.debuffChance || 0)) return;
     const before = enemy.atkDebuffMult || 1;
-    if (def.debuffMult >= before) return; // 既により強いデバフが付いている
-    enemy.atkDebuffMult = def.debuffMult;
-    enemy.atkDebuffTurns = Math.max(enemy.atkDebuffTurns || 0, def.debuffTurns || 3);
+    if (eff.debuffMult >= before) return; // 既により強いデバフが付いている
+    enemy.atkDebuffMult = eff.debuffMult;
+    enemy.atkDebuffTurns = Math.max(enemy.atkDebuffTurns || 0, eff.debuffTurns || 3);
     if (typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') {
-      window.skillLogBuffApplied(enemy.type ? enemy.type.name : '敵', item.name, 'atkDown', before, def.debuffMult, enemy.atkDebuffTurns);
+      window.skillLogBuffApplied(enemy.type ? enemy.type.name : '敵', eff.item.name, 'atkDown', before, eff.debuffMult, enemy.atkDebuffTurns);
     }
-    equipEffectLog(fighter, item.name, `<b>${(typeof escapeHtml === 'function' && enemy.type) ? escapeHtml(enemy.type.name) : (enemy.type ? enemy.type.name : '敵')}</b> の こうげき力が さがった！`);
+    equipEffectLog(fighter, eff.item.name, `<b>${(typeof escapeHtml === 'function' && enemy.type) ? escapeHtml(enemy.type.name) : (enemy.type ? enemy.type.name : '敵')}</b> の こうげき力が さがった！`);
     if (typeof window !== 'undefined' && typeof window.updateHpBar === 'function') window.updateHpBar();
   });
 }
 window.maybeApplyEquipDebuffOnHit = maybeApplyEquipDebuffOnHit;
+
+/**
+ * 2026/12/09 追加(星5は最強格): 反撃 (状態異常無効+反撃の星5装備)。
+ * 敵の攻撃でダメージを受けた直後に呼ばれ、30%で攻撃してきた敵へ
+ * 自分のこうげき力の50%のダメージを返す。倒れた味方・倒れた敵には出ない。
+ */
+function maybeEquipCounterAttack(target: Fighter | null | undefined, attacker: BattleEnemy | null | undefined): void {
+  if (!target || !attacker || target.hp <= 0 || attacker.hp <= 0) return;
+  const eff = getFighterEquipEffects(target).find(e => e.effectId === 'statusGuardCounter');
+  if (!eff) return;
+  if (Math.random() >= (eff.counterChance || 0)) return;
+  let dmg = Math.max(1, Math.round((target.atk || 1) * (eff.counterMult || 0.5)));
+  if ((target.atkBuffTurns || 0) > 0) dmg = Math.round(dmg * (target.atkBuffMult ?? 1));
+  if ((target.atkDebuffTurns || 0) > 0) dmg = Math.round(dmg * (target.atkDebuffMult ?? 1));
+  if ((attacker.defBuffTurns || 0) > 0) dmg = Math.max(1, Math.round(dmg * (attacker.defBuffMult ?? 1)));
+  attacker.hp = Math.max(0, attacker.hp - dmg);
+  equipEffectLog(target, eff.item.name, `反撃！ <b>${(typeof escapeHtml === 'function' && attacker.type) ? escapeHtml(attacker.type.name) : (attacker.type ? attacker.type.name : '敵')}</b> に ${dmg} のダメージ！`);
+  const mesh = (typeof window !== 'undefined' && typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(attacker) : (attacker as any).mesh;
+  if (typeof window !== 'undefined' && typeof window.showDamagePopup === 'function') {
+    window.showDamagePopup(dmg, false, false, 'enemy', false, mesh);
+  }
+  if (typeof window !== 'undefined' && typeof window.updateHpBar === 'function') window.updateHpBar();
+  if (attacker.hp <= 0 && typeof window !== 'undefined' && typeof (window as any).handleEnemyDefeated === 'function') {
+    (window as any).handleEnemyDefeated(attacker);
+  }
+}
+window.maybeEquipCounterAttack = maybeEquipCounterAttack;
+
+/**
+ * 2026/12/09 追加(星5は最強格): 復活効果 (再生のマント)。
+ * ラウンド終了処理の全滅判定の前に呼ばれ、倒れた味方を戦闘中1回だけ
+ * 最大HPの30%で復活させる。復活した人数を返す。
+ */
+function applyEquipReviveOnce(): number {
+  const fighters: Fighter[] = (typeof getAllFighters === 'function') ? getAllFighters() : [];
+  let revived = 0;
+  fighters.forEach(fighter => {
+    if (!fighter || fighter.hp > 0) return;
+    if ((fighter as any)._equipReviveUsed) return;
+    const eff = getFighterEquipEffects(fighter).find(e => e.effectId === 'reviveOnce');
+    if (!eff) return;
+    (fighter as any)._equipReviveUsed = true;
+    fighter.hp = Math.max(1, Math.round(fighter.maxHp * (eff.revivePct || 0.3)));
+    revived++;
+    equipEffectLog(fighter, eff.item.name, `${(typeof escapeHtml === 'function') ? escapeHtml(fighter.name) : fighter.name} は ふっかつした！`);
+    const mesh = (typeof findModelFor === 'function') ? findModelFor(fighter) : null;
+    if (mesh && typeof window !== 'undefined') {
+      if (typeof window.triggerReviveVisual === 'function') window.triggerReviveVisual(mesh);
+      if (typeof window.triggerSupportTargetReaction === 'function') window.triggerSupportTargetReaction(mesh, 'revive');
+      if (typeof window.spawnHealEffect === 'function') window.spawnHealEffect(mesh, { color: 0x5be0ff });
+    }
+  });
+  if (revived > 0 && typeof window !== 'undefined' && typeof window.updateAllyHpList === 'function') window.updateAllyHpList();
+  return revived;
+}
+window.applyEquipReviveOnce = applyEquipReviveOnce;
+
+/**
+ * 2026/12/09 追加(星5は破格): 星4以上の装備のステータス補正を現在の表で
+ * 再計算する。星5の性能引き上げと効果品の statRarity 変更を、所持済みの
+ * 装備にも反映するため。装備中の個体は差分だけ最大HP・こうげき力を調整し、
+ * 生存中なら増えたぶんHPも足す (装備し直したときと同じ扱い)。
+ * 星3以下は従来どおり所持時の数値を保持する。読み込み時に1回だけ呼ぶ。
+ */
+function refreshHighRarityEquipStats(): void {
+  if (typeof playerEquipInventory === 'undefined' || !Array.isArray(playerEquipInventory)) return;
+  if (typeof getEquipStat !== 'function') return;
+  const ownerByItemId = new Map<number, Fighter>();
+  const fighters: Fighter[] = ([typeof TRAINER !== 'undefined' ? TRAINER : null] as (Fighter | null)[])
+    .concat(typeof party !== 'undefined' ? party : [], typeof box !== 'undefined' ? box : [])
+    .filter((f): f is Fighter => !!f);
+  fighters.forEach(fighter => {
+    if (!fighter.equips) return;
+    (['頭', '服', '足'] as EquipPartKey[]).forEach(part => {
+      const item = fighter.equips![part];
+      if (item && typeof item.id === 'number') ownerByItemId.set(item.id, fighter);
+    });
+  });
+  playerEquipInventory.forEach(item => {
+    if (!item || (item.rarity || 0) < 4) return;
+    const statRarity = item.effectEquipKey
+      ? ((typeof getEffectEquipDef === 'function' && getEffectEquipDef(item.effectEquipKey)) ? getEffectEquipDef(item.effectEquipKey)!.statRarity : item.rarity)
+      : item.rarity;
+    const bonus = getEquipStat(item.part, statRarity as Rarity);
+    const dHp = bonus.hp - (item.hpBonus || 0);
+    const dAtk = bonus.atk - (item.atkBonus || 0);
+    if (dHp === 0 && dAtk === 0) return;
+    item.hpBonus = bonus.hp;
+    item.atkBonus = bonus.atk;
+    const owner = (typeof item.id === 'number') ? ownerByItemId.get(item.id) : undefined;
+    if (owner) {
+      owner.maxHp = Math.max(1, owner.maxHp + dHp);
+      owner.atk = Math.max(1, owner.atk + dAtk);
+      if (owner.hp > 0) owner.hp = Math.min(owner.maxHp, owner.hp + Math.max(0, dHp));
+      else owner.hp = Math.min(owner.maxHp, owner.hp);
+    }
+  });
+}
+window.refreshHighRarityEquipStats = refreshHighRarityEquipStats;
 
 /** 専用装備を付ける。種族が合わない・既に他の個体が付けているアイテムは不可。
  *  既に付けているものがあれば先に外す (付け替え)。ステータス補正は無いので数値は触らない。 */

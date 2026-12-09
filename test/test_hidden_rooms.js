@@ -801,7 +801,7 @@ check('配線: 全10ステージ分のグリッド呼び出しがある', (() =>
   return [1, 2, 3, 5, 6, 7, 8, 11, 13].every((n) => stageFiles[n].includes(`spawnHiddenRoomForGridStage(${n}, 0)`))
     && stageFiles['late'].includes('spawnHiddenRoomForGridStage(no, 0)');
 })());
-check('配線: ステージ4が自立式を呼ぶ', fs.readFileSync(path.join(root, 'js', 'maze-stage4.ts'), 'utf8').includes('spawnHiddenRoomFreestanding(4, 0, 11, -14'));
+check('配線: ステージ4が自立式を呼ぶ', fs.readFileSync(path.join(root, 'js', 'maze-stage4.ts'), 'utf8').includes('spawnHiddenRoomFreestanding(4, 0, 11, -21'));
 check('配線: ステージ9・10・12が壁置き換えを呼ぶ',
   fs.readFileSync(path.join(root, 'js', 'maze-stage9.ts'), 'utf8').includes('spawnHiddenRoomAtWall(9, 0, 10, 7')
   && fs.readFileSync(path.join(root, 'js', 'maze-stage10.ts'), 'utf8').includes('spawnHiddenRoomAtWall(10, 0, 14, 8')

@@ -1545,7 +1545,7 @@ window.openEquipManager = function(fighterIdx: number) {
           <div class="equip-sub">
             ${isSel ? '' : `<span class="equip-vs">いまより HP ${equipDiffHtml(item.hpBonus - currentHp)} 攻 ${equipDiffHtml(item.atkBonus - currentAtk)}</span>`}
             ${(typeof window.getHeroFormEquipLookLabel === 'function' && window.getHeroFormEquipLookLabel(item.part, item.rarity, fighter)) ? `<span class="equip-look">みため: ${escapeHtml(window.getHeroFormEquipLookLabel(item.part, item.rarity, fighter))}</span>` : (typeof window.getBlockyEquipLookLabel === 'function' && window.getBlockyEquipLookLabel(item.part, item.rarity)) ? `<span class="equip-look">みため: ${escapeHtml(window.getBlockyEquipLookLabel(item.part, item.rarity))}</span>` : ''}
-            ${item.specialEffect && typeof getEquipSpecialEffectLabel === 'function' ? `<span style="color:#9a6200; font-weight:900;">${escapeHtml(getEquipSpecialEffectLabel(item.specialEffect))}</span>` : ''}
+            ${typeof getEquipEffectLabels === 'function' && getEquipEffectLabels(item).length > 0 ? `<span style="color:#9a6200; font-weight:900;">${escapeHtml(getEquipEffectLabels(item).join(' / '))}</span>` : (item.specialEffect && typeof getEquipSpecialEffectLabel === 'function' ? `<span style="color:#9a6200; font-weight:900;">${escapeHtml(getEquipSpecialEffectLabel(item.specialEffect))}</span>` : '')}
             ${typeof getEquipSkillChangeLabel === 'function' && getEquipSkillChangeLabel(item) ? `<span style="color:#9a6200; font-weight:900;">${escapeHtml(getEquipSkillChangeLabel(item))}</span>` : ''}
           </div>
         </div>
@@ -1761,6 +1761,13 @@ function checkIslandMenuUnlockTutorials(): void {
   if (!next || typeof showDialogueOnce !== 'function' || typeof STORY === 'undefined') return;
   const waitForQuiet = () => {
     islandMenuUnlockTutorialTimer = null;
+    // 2026/12/09 夜間点検で修正: 待機中にセーブが差し替わると、古い予約が
+    // 別セーブで誤発火して既読フラグを汚染する。表示直前に条件を再確認し、
+    // 合わなければ現在の状態で選び直す。
+    if (typeof storyFlags === 'undefined' || storyFlags[next.flag] || !next.unlocked()) {
+      checkIslandMenuUnlockTutorials();
+      return;
+    }
     if (!islandOverlayOpen || window.dialogueOpen || (typeof openingCutscenePlaying !== 'undefined' && openingCutscenePlaying) ||
         (typeof isIslandMenuOpen === 'function' && isIslandMenuOpen())) {
       islandMenuUnlockTutorialTimer = setTimeout(waitForQuiet, 700);
@@ -1781,11 +1788,16 @@ window.checkIslandMenuUnlockTutorials = checkIslandMenuUnlockTutorials;
  */
 let dexCompleteCelebrationTimer: ReturnType<typeof setTimeout> | null = null;
 function checkDexCompleteCelebration(): void {
+  // 2026/12/09 夜間点検で修正: 保留フラグが無い場合も古いタイマーを止める。
+  // 止めないと、セーブ切替(復元→新規開始など)の後に別セーブで誤発火し、
+  // 既読フラグが汚染されて本当のコンプリート時にお祝いが出なくなる。
+  if (dexCompleteCelebrationTimer !== null) { clearTimeout(dexCompleteCelebrationTimer); dexCompleteCelebrationTimer = null; }
   if (typeof storyFlags === 'undefined' || !storyFlags.dexCompleteCelebrationPending) return;
   if (typeof showDialogueOnce !== 'function' || typeof STORY === 'undefined' || !(STORY as any).dexCompleteCelebration) return;
-  if (dexCompleteCelebrationTimer !== null) clearTimeout(dexCompleteCelebrationTimer);
   const waitForQuiet = () => {
     dexCompleteCelebrationTimer = null;
+    // 表示直前に保留フラグを再確認する(待機中のセーブ切替対策)
+    if (typeof storyFlags === 'undefined' || !storyFlags.dexCompleteCelebrationPending) return;
     if (!islandOverlayOpen || window.dialogueOpen || (typeof openingCutscenePlaying !== 'undefined' && openingCutscenePlaying) ||
         (typeof isIslandMenuOpen === 'function' && isIslandMenuOpen())) {
       dexCompleteCelebrationTimer = setTimeout(waitForQuiet, 700);

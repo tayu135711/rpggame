@@ -42,7 +42,10 @@ check('コード中で呼ばれている効果音は、すべて audio.ts に本
 const eff = read('js/battle-effects.ts');
 check('攻撃の振りで SFX.attack が鳴る(連携攻撃・フォーク中は重ねない)', /SFX\.attack\(a\.type\)/.test(eff) && /battleCinematic && window\.battleCinematic\.active/.test(eff));
 check('技の属性ごとの音(elementCast)が、技のエフェクトで鳴る', /SFX\.elementCast\(element\)/.test(eff));
-check('総攻撃: 突撃ごとの風切り音と、会心の音がある', /SFX\.attack\('thrust'\)/.test(read('js/battle-coop.ts')) && /row\.crit \? 'critHit' : 'hit'/.test(read('js/battle-coop.ts')));
+// 2026/12/09 修正(バグ漏れ点検): 突撃の打撃音は triggerHitReaction、会心音は
+// showDamagePopup 経由で鳴る。以前は coopSfx('hit'/'critHit') を重ねて二重に鳴っていたため、
+// 重ね鳴らしが無いこともあわせて固定する(風切り音 thrust は突撃ごとに残る)。
+check('総攻撃: 突撃ごとの風切り音と、会心の音がある', /SFX\.attack\('thrust'\)/.test(read('js/battle-coop.ts')) && /triggerHitReaction\(tMesh, \{ big: false, damage: row\.dmg, critical: row\.crit/.test(read('js/battle-coop.ts')) && !/coopSfx\(row\.crit \? 'critHit' : 'hit'\)/.test(read('js/battle-coop.ts')));
 
 /* ---- 勝利ポーズ ---- */
 console.log('\n[victory] 勝利ポーズ');

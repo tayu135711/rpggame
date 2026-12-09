@@ -24,9 +24,9 @@ const stage105Src = read('js/maze-stage14-16.ts');
 const storySrc = read('js/story.ts');
 
 // --- 星5レア化 ---
-check('金の宝箱ティア S5-8 の☆5は1%', cfgSrc.includes('weights: [40, 32, 18, 9, 1]'));
-check('金の宝箱ティア S9-12 の☆5は2%', cfgSrc.includes('weights: [28, 30, 24, 16, 2]'));
-check('金の宝箱ティア S13-16 の☆5は4%', cfgSrc.includes('weights: [18, 26, 26, 26, 4]'));
+check('金の宝箱ティア S5-8 の☆5は1% (2026/12/09 段階分けで重み変更、☆5は不変)', cfgSrc.includes('weights: [34, 34, 31, 0, 1]'));
+check('金の宝箱ティア S9-12 の☆5は2%', cfgSrc.includes('weights: [24, 28, 32, 14, 2]'));
+check('金の宝箱ティア S13-16 の☆5は4%', cfgSrc.includes('weights: [14, 22, 28, 32, 4]'));
 check('宝箱1個あたりの☆5率は最大1.0%(装備25%×4%)', 0.25 * 0.04 === 0.01);
 // 2026/12/09 PR #67: 再戦の星5抽選は15%→5%のプール方式に統一 (天井なし)
 check('BOSS_REMATCH_STAR5_CHANCE = 0.05', cfgSrc.includes('const BOSS_REMATCH_STAR5_CHANCE = 0.05;'));

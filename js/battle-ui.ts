@@ -1115,17 +1115,16 @@ function updateAllyHpList(): void {
       </div>`;
   }).join('');
 
-  // 2026/10/07 追加: 行動中キャラカードのタップで「とくぎ / こうげき」を直感発動
+  // 2026/12/09 修正(ユーザー実機指摘): 行動中キャラカードのタップは
+  // とくぎパネルを開く入口だけにし、攻撃は実行しない。
+  // 従来はとくぎが使えないときに「こうげき」を自動実行していた。
+  // 攻撃は「こうげき」ボタン(とくぎはパネルの「つかう」)でのみ実行する。
   el.querySelectorAll('.ally-card').forEach((cardEl, i) => {
     cardEl.addEventListener('click', () => {
       const f = fighters[i];
       if (!f || f.hp <= 0) return;
-      if (activeFighter === f) {
-        if (btnSkill && !btnSkill.disabled) {
-          btnSkill.click();
-        } else if (btnNormalAtk && !btnNormalAtk.disabled) {
-          btnNormalAtk.click();
-        }
+      if (activeFighter === f && btnSkill && !btnSkill.disabled) {
+        btnSkill.click();
       }
     });
   });
@@ -5307,15 +5306,34 @@ if (btnBattleSpeed) {
   });
 }
 
-// 2026/10/07 追加: 戦闘画面(3Dキャンバス)タップで手動の「こうげき」を直感発動
+// 2026/12/09 修正(ユーザー実機指摘): 戦闘画面の背景・敵モデルのクリックは
+// 対象の選択(ロック)だけに留め、攻撃は実行しない。従来はここで「こうげき」
+// ボタンを自動クリックしていたため、背景を押しただけで通常攻撃が出ていた。
+// 攻撃は「こうげき」ボタン(とくぎはパネルの「つかう」)でのみ実行する。
+// キャンバス自体へのクリックは battle-scene.ts のキャンバス側ハンドラが
+// ロックするので、ここではキャンバス以外の演出レイヤー等に当たった
+// クリックでも敵モデル付近ならロックできるよう、同じ判定で拾う。
 const battleStageWrapEl = document.getElementById('battle-stage-wrap');
 if (battleStageWrapEl) {
   battleStageWrapEl.addEventListener('click', (e) => {
-    // ボタンやモーダル類のクリックでなければ通常攻撃を発動
     const target = e.target as HTMLElement;
     if (target && target.closest && target.closest('button, .btn, .enemy-target-chip, .ally-card, #item-panel, #skill-panel, #battle-nutrition-feedback')) return;
-    if (btnNormalAtk && !btnNormalAtk.disabled && activeFighter) {
-      btnNormalAtk.click();
+    // キャンバスへのクリックはキャンバス側のハンドラでロック済み(二重処理を避ける)
+    if (target && target.id === 'battle-canvas') return;
+    // 部屋コード対戦の表示中は対戦側(online-room.ts)が対象選択を受け持つ
+    if ((window as any).isRoomBattlePresentationActive) return;
+    // 総攻撃の進行中・ラウンド実行中はターゲット変更を無効化する(キャンバス側と同じ扱い)
+    if ((window as any).isAllOutAttackInProgress) return;
+    if ((window as any).isBattleResolving) return;
+    const canvas = document.getElementById('battle-canvas');
+    if (!canvas || typeof (window as any).pickEnemyAtCanvas !== 'function') return;
+    const rect = canvas.getBoundingClientRect();
+    const idx = (window as any).pickEnemyAtCanvas(e.clientX - rect.left, e.clientY - rect.top);
+    if (idx !== null && battleState && battleState.enemies[idx] && battleState.enemies[idx].hp > 0) {
+      battleState.targetIdx = idx;
+      battleState.isLockedOn = true;
+      updateHpBar();
+      if (typeof window.SFX !== 'undefined') window.SFX.menu();
     }
   });
 }

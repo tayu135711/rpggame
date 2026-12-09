@@ -716,7 +716,11 @@ function tryRestoreSaveBackup(): boolean {
       message: 'セーブデータを よめませんでした。\nバックアップから 戻しますか？',
       yesLabel: '戻す',
       noLabel: 'やめる',
-      onYes: () => { restoreSaveContent(backup as string, 'バックアップから戻しました！'); },
+      onYes: () => {
+        const run = () => restoreSaveContent(backup as string, 'バックアップから戻しました！');
+        if (typeof (window as any).withLoadingOverlay === 'function') void (window as any).withLoadingOverlay('読み込み中…', run);
+        else run();
+      },
     });
   } else {
     restoreSaveContent(backup, 'バックアップから戻しました！');
@@ -1583,7 +1587,6 @@ function deleteSave(): void {
    セーブボタン
 --------------------------------------------------------- */
 const btnSaveGame = document.getElementById('btn-save-game');
-const btnRestoreSave = document.getElementById('btn-restore-save');
 updateSaveMeta();
 if (btnSaveGame) {
   btnSaveGame.addEventListener('click', () => {
@@ -1645,18 +1648,9 @@ function restoreSaveContent(content: string, successMessage: string): void {
   }
 }
 
-btnRestoreSave?.addEventListener('click', () => {
-  let backup: string | null = null;
-  try { backup = localStorage.getItem(`${SAVE_KEY}_backup`); } catch (err) { backup = null; }
-  if (!backup) { showToast('戻せる 直前のセーブがないよ'); return; }
-  openConfirmDialog({
-    id: 'restore-backup',
-    message: '直前のセーブに戻しますか？\nいまの進行は、戻す前のバックアップとして入れ替わります。',
-    yesLabel: '戻す',
-    noLabel: 'やめる',
-    onYes: () => restoreSaveContent(backup!, '直前のセーブに戻しました！'),
-  });
-});
+// 2026/12/09 変更: 島メニューの「直前に戻す」入口は廃止した(ユーザー決定)。
+// 直前セーブの控え(_backup スロット)自体は内部の安全策として残し、
+// セーブが読めないときのバックアップ復旧案内(tryRestoreSaveBackup)で使う。
 
 function updateSaveMeta(): void {
   const el = document.getElementById('save-meta');
@@ -1700,6 +1694,8 @@ function exportSaveToFile(): void {
 }
 
 function importSaveFromFile(file: File): void {
+  // 2026/12/09 追加: ファイル選択直後から読み込み中を表示する(確認ダイアログの前で一旦消す)
+  if (typeof (window as any).showLoadingOverlay === 'function') (window as any).showLoadingOverlay('読み込み中…');
   const reader = new FileReader();
   reader.onload = (e) => {
     try {
@@ -1715,17 +1711,24 @@ function importSaveFromFile(file: File): void {
         showToast('セーブデータの形式が正しくありません');
         return;
       }
+      if (typeof (window as any).hideLoadingOverlay === 'function') (window as any).hideLoadingOverlay();
 
       openConfirmDialog({
         id: 'restore-import',
         message: '選択したセーブデータを読み込みますか？\n現在の進行状況は置き換えられます。',
         yesLabel: '読み込む',
         noLabel: 'やめる',
-        onYes: () => restoreSaveContent(content, 'ファイルから読み込みました！'),
+        onYes: () => {
+          const run = () => restoreSaveContent(content, 'ファイルから読み込みました！');
+          if (typeof (window as any).withLoadingOverlay === 'function') void (window as any).withLoadingOverlay('読み込み中…', run);
+          else run();
+        },
       });
     } catch (err) {
       console.error('インポートエラー', err);
       showToast('有効なJSONセーブデータではありません');
+    } finally {
+      if (typeof (window as any).hideLoadingOverlay === 'function') (window as any).hideLoadingOverlay();
     }
   };
   reader.readAsText(file);

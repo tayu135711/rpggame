@@ -472,7 +472,11 @@ function openAppearanceChooser(onDone: () => void, opts?: AppearanceChooserOpts)
     modal.setAttribute('aria-hidden', 'true');
     const done = appearancePendingDone;
     appearancePendingDone = null;
-    if (done) done();
+    // 2026/12/09 追加: 導入開始(カットシーン準備)の重い処理の前に読み込み中を表示する
+    if (done) {
+      if (typeof (window as any).withLoadingOverlay === 'function') void (window as any).withLoadingOverlay('読み込み中…', () => done());
+      else done();
+    }
   };
 }
 
@@ -579,7 +583,11 @@ function openBlockySkinChooser(els: BlockyChooserEls, onDone: () => void): void 
     modal.setAttribute('aria-hidden', 'true');
     const done = appearancePendingDone;
     appearancePendingDone = null;
-    if (done) done();
+    // 2026/12/09 追加: 導入開始(カットシーン準備)の重い処理の前に読み込み中を表示する
+    if (done) {
+      if (typeof (window as any).withLoadingOverlay === 'function') void (window as any).withLoadingOverlay('読み込み中…', () => done());
+      else done();
+    }
   };
 }
 
@@ -640,7 +648,11 @@ function openMonsterFormChooser(els: BlockyChooserEls, onDone: () => void, form:
     modal.setAttribute('aria-hidden', 'true');
     const done = appearancePendingDone;
     appearancePendingDone = null;
-    if (done) done();
+    // 2026/12/09 追加: 導入開始(カットシーン準備)の重い処理の前に読み込み中を表示する
+    if (done) {
+      if (typeof (window as any).withLoadingOverlay === 'function') void (window as any).withLoadingOverlay('読み込み中…', () => done());
+      else done();
+    }
   };
 }
 

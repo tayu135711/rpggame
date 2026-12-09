@@ -27,7 +27,7 @@ check('島メニューのボタンは21個(タイトルに戻る追加後。ど�
     'btn-open-cooking',
     'btn-open-pvp', 'btn-open-arena', 'btn-open-coop', 'btn-decoration-mode', 'btn-open-ally-draw-hut',
     'btn-open-announcements', 'btn-open-presents',
-    'btn-open-help', 'btn-open-feedback', 'btn-open-settings', 'btn-save-game', 'btn-restore-save', 'btn-return-title',
+    'btn-open-help', 'btn-open-feedback', 'btn-open-settings', 'btn-save-game', 'btn-return-title',
   ]);
 });
 check('島メニューの全ボタンにラベル(.menu-btn-label)がある', () => {
@@ -48,7 +48,6 @@ check('島メニューの全ボタンに短い説明(.menu-btn-desc)がある', 
 });
 check('紛らわしいボタンの説明が動作を表している', () => {
   const descOf = (id) => document.querySelector(`#${id} .menu-btn-desc`).textContent;
-  assert.match(descOf('btn-restore-save'), /セーブを1つ前に戻す/);
   assert.match(descOf('btn-open-ally-draw-hut'), /描いて/);
   assert.match(descOf('btn-decoration-mode'), /家具/);
   assert.match(descOf('btn-open-todo'), /目標/);
@@ -200,10 +199,15 @@ check('セーブまわりの文言に「復元」「復旧」「ふっき」が�
   assert.match(modal.textContent, /コードで引き継ぐ/);
   assert.match(modal.textContent, /🔄 今すぐ保存/);
 });
-check('島メニューの「直前に戻す」ラベルと説明', () => {
-  const btn = document.querySelector('#btn-restore-save');
-  assert.match(btn.textContent, /直前に戻す/);
-  assert.match(btn.textContent, /セーブを1つ前に戻す/);
+check('島メニューに「直前に戻す」ボタンが無い(2026/12/09 廃止)', () => {
+  assert.equal(document.querySelector('#btn-restore-save'), null);
+  const menu = document.querySelector('#island-menu-buttons');
+  assert.ok(!menu.textContent.includes('直前に戻す'), '島メニューに「直前に戻す」が残っている');
+  const save = fs.readFileSync(path.join(root, 'js', 'save.ts'), 'utf8');
+  assert.ok(!save.includes("getElementById('btn-restore-save')"), 'save.ts に廃止ボタンの配線が残っている');
+  // 控え(_backup)と破損時の復旧案内は内部の安全策として残す
+  assert.match(save, /_backup/);
+  assert.match(save, /function tryRestoreSaveBackup/);
 });
 check('セーブ読み込み成功時にタイトル/島の表示を更新する配線がある', () => {
   const save = fs.readFileSync(path.join(root, 'js', 'save.ts'), 'utf8');

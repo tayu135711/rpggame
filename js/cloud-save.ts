@@ -273,7 +273,7 @@ async function cloudSyncNow(force = false): Promise<void> {
       cloudConflictPending = true;
       if (cloudSyncTimer !== null) { window.clearTimeout(cloudSyncTimer); cloudSyncTimer = null; }
       cloudSetStatus('conflict');
-      cloudShowConflictDialog();
+      void cloudShowConflictDialog();
       return;
     }
     if (result.status === 401 && (code === 'device_transferred' || code === 'device_revoked')) {
@@ -356,31 +356,159 @@ async function cloudAdoptCloudSave(): Promise<boolean> {
   }
 }
 
-function cloudShowConflictDialog(): void {
-  if (typeof openConfirmDialog !== 'function') return;
-  openConfirmDialog({
-    id: 'cloud-save-conflict',
-    message: 'サーバーのセーブが 別の端末で 更新されています。\nサーバーのセーブを この端末に 読み込みますか？\n（いいえを選ぶと、この端末のセーブで 上書きします）',
-    yesLabel: '読み込む',
-    noLabel: 'この端末で上書き',
-    onYes: () => {
+// 2026/12/09 作り直し: セーブが食い違うとき、両方の内容を比べて選べる専用モーダル。
+// 競合判定と保存の仕組みは変えず、表示と選択の分かりやすさだけを直す。
+interface CloudSaveSummary { savedAt: number; maxStage: number; level: number; coins: number; }
+
+function cloudSummarizeSave(saveData: string | null, fallbackSavedAt = 0): CloudSaveSummary | null {
+  if (!saveData) return null;
+  try {
+    const d = JSON.parse(saveData);
+    if (!d || typeof d !== 'object') return null;
+    const stages = Array.isArray(d.stages) ? d.stages : [];
+    const maxStage = stages.reduce((m: number, st: any) => (st && st.unlocked && typeof st.no === 'number' ? Math.max(m, st.no) : m), 0);
+    return {
+      savedAt: typeof d.savedAt === 'number' ? d.savedAt : fallbackSavedAt,
+      maxStage,
+      level: d.trainer && typeof d.trainer.level === 'number' ? d.trainer.level : 0,
+      coins: typeof d.coins === 'number' ? d.coins : 0,
+    };
+  } catch (err) {
+    return null;
+  }
+}
+
+function cloudFormatSaveTime(ts: number): string {
+  if (!ts) return '不明';
+  const d = new Date(ts);
+  return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+let cloudConflictDialogOpen = false;
+
+async function cloudShowConflictDialog(): Promise<void> {
+  if (cloudConflictDialogOpen) return;
+  cloudConflictDialogOpen = true;
+  try {
+    const localSummary = cloudSummarizeSave(cloudLocalSaveData(), Number(localStorage.getItem(`${SAVE_KEY}_savedAt`) || 0));
+    let serverSummary: CloudSaveSummary | null = null;
+    try {
+      if (cloudState.deviceId) {
+        const result = await cloudApi('GET', '/api/v1/saves/me', undefined, cloudState.deviceId);
+        if (result.status === 200 && typeof result.body.saveData === 'string') {
+          serverSummary = cloudSummarizeSave(result.body.saveData);
+        }
+      }
+    } catch (err) { /* 取得できなくても選べるよう、材料なしで進める */ }
+
+    const both = !!(localSummary && serverSummary);
+    const newerSide = both ? (localSummary!.savedAt === serverSummary!.savedAt ? null : (localSummary!.savedAt > serverSummary!.savedAt ? 'local' : 'server')) : null;
+    const aheadSide = both ? (localSummary!.maxStage === serverSummary!.maxStage ? null : (localSummary!.maxStage > serverSummary!.maxStage ? 'local' : 'server')) : null;
+    // おすすめ: 到達ステージが大きい方、同じなら最終セーブが新しい方
+    const recommended: 'local' | 'server' | null = both
+      ? (aheadSide ?? newerSide)
+      : null;
+
+    const modal = cloudBuildModal('どちらの続きから遊びますか？');
+    const desc = document.createElement('p');
+    desc.textContent = 'この端末とサーバーで、セーブの内容がちがいます。遊びたい方を選んでください。';
+    desc.style.cssText = 'font-size:14px;line-height:1.6;margin:0 0 12px;';
+    modal.body.append(desc);
+
+    const cards = document.createElement('div');
+    cards.style.cssText = 'display:flex;gap:10px;flex-wrap:wrap;';
+    modal.body.append(cards);
+
+    const makeCard = (side: 'local' | 'server', title: string, summary: CloudSaveSummary | null, buttonLabel: string, onPick: () => void): HTMLButtonElement => {
+      const card = document.createElement('div');
+      card.style.cssText = 'flex:1 1 200px;min-width:min(200px,100%);border:2px solid #c9a86a;border-radius:12px;padding:12px;background:rgba(255,255,255,0.04);';
+      const head = document.createElement('div');
+      head.style.cssText = 'font-weight:700;font-size:15px;margin-bottom:6px;';
+      head.textContent = title;
+      card.append(head);
+      const badges: string[] = [];
+      if (newerSide === side) badges.push('新しい');
+      if (aheadSide === side) badges.push('進んでいる');
+      if (recommended === side) badges.push('おすすめ');
+      if (badges.length) {
+        const badgeEl = document.createElement('div');
+        badgeEl.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;';
+        for (const b of badges) {
+          const chip = document.createElement('span');
+          chip.textContent = b;
+          chip.style.cssText = 'font-size:11px;font-weight:700;background:#c9a86a;color:#232838;border-radius:999px;padding:2px 8px;';
+          badgeEl.append(chip);
+        }
+        card.append(badgeEl);
+      }
+      const rows: [string, string][] = summary ? [
+        ['最終セーブ', cloudFormatSaveTime(summary.savedAt)],
+        ['到達ステージ', summary.maxStage > 0 ? `ステージ${summary.maxStage}まで` : 'はじめの島'],
+        ['主人公のレベル', summary.level > 0 ? `Lv ${summary.level}` : '不明'],
+        ['コイン', `${summary.coins}`],
+      ] : [['内容', '確認できませんでした']];
+      for (const [k, v] of rows) {
+        const row = document.createElement('div');
+        row.style.cssText = 'display:flex;justify-content:space-between;gap:8px;font-size:13px;margin:3px 0;';
+        const keyEl = document.createElement('span'); keyEl.textContent = k; keyEl.style.opacity = '0.8';
+        const valEl = document.createElement('span'); valEl.textContent = v; valEl.style.fontWeight = '700';
+        row.append(keyEl, valEl);
+        card.append(row);
+      }
+      const btn = cloudModalButton(buttonLabel, onPick);
+      card.append(btn);
+      cards.append(card);
+      return btn;
+    };
+
+    const pickServer = () => {
+      modal.remove();
+      cloudConflictDialogOpen = false;
+      // 取り込みの間「読み込み中…」を表示し、成功時は再読み込みまで続ける
+      if (typeof (window as any).showLoadingOverlay === 'function') (window as any).showLoadingOverlay('読み込み中…');
       void cloudAdoptCloudSave().then((ok) => {
         // 2026/12/08 修正(夜間監査): 取り込み失敗時もリロードして成功したように見えていた。
         // 失敗時はリロードせず、競合状態を保持して再試行できるようにする。
         if (ok) {
-          showToast('サーバーのセーブを 読み込みました。再読み込みします…');
+          showToast('サーバーの続きを読み込みました。再読み込みします…');
           window.setTimeout(() => window.location.reload(), 800);
         } else {
+          if (typeof (window as any).hideLoadingOverlay === 'function') (window as any).hideLoadingOverlay();
           cloudConflictPending = true;
           cloudSetStatus('conflict');
-          showToast('サーバーのセーブを 読み込めませんでした。通信を確認して、もう一度お試しください');
+          showToast('サーバーの続きを読み込めませんでした。通信を確認して、もう一度お試しください');
         }
+      }).catch(() => {
+        if (typeof (window as any).hideLoadingOverlay === 'function') (window as any).hideLoadingOverlay();
+        cloudConflictPending = true;
+        cloudSetStatus('conflict');
+        showToast('サーバーの続きを読み込めませんでした。通信を確認して、もう一度お試しください');
       });
-    },
-    onNo: () => {
-      void cloudForceOverwrite();
-    },
-  });
+    };
+    const pickLocal = () => {
+      modal.remove();
+      cloudConflictDialogOpen = false;
+      const run = async () => {
+        await cloudForceOverwrite();
+        if (cloudStatus === 'synced') showToast('この端末の続きを保存しました');
+        else showToast('保存できませんでした。通信を確認して、もう一度お試しください');
+      };
+      if (typeof (window as any).withLoadingOverlay === 'function') void (window as any).withLoadingOverlay('読み込み中…', run);
+      else void run();
+    };
+
+    const localBtn = makeCard('local', 'この端末のセーブ', localSummary, 'この端末の続きから遊ぶ', pickLocal);
+    const serverBtn = makeCard('server', 'サーバーのセーブ', serverSummary, 'サーバーの続きから遊ぶ', pickServer);
+
+    const note = document.createElement('p');
+    note.textContent = '選ばなかった方の続きは遊べなくなります。';
+    note.style.cssText = 'font-size:12px;opacity:0.85;margin:12px 0 0;text-align:center;';
+    modal.body.append(note);
+
+    (recommended === 'local' ? localBtn : serverBtn).focus();
+  } catch (err) {
+    cloudConflictDialogOpen = false;
+  }
 }
 
 async function cloudForceOverwrite(): Promise<void> {
@@ -786,7 +914,7 @@ async function cloudCheckRemoteAtStartup(): Promise<void> {
       if (localChangedSinceSync) {
         cloudConflictPending = true;
         cloudSetStatus('conflict');
-        cloudShowConflictDialog();
+        void cloudShowConflictDialog();
       } else {
         await cloudAdoptCloudSave();
       }
@@ -962,11 +1090,17 @@ function cloudOpenRedeemDialog(): void {
     const code = input.value.trim();
     if (!code) return;
     modal.remove();
+    // 2026/12/09 追加: 通信待ちの間「引き継ぎ中…」を表示する。成功時は再読み込みまで表示を続け、失敗時だけ消す。
+    if (typeof (window as any).showLoadingOverlay === 'function') (window as any).showLoadingOverlay('引き継ぎ中…');
     void cloudRedeem(code).then((ok) => {
       if (ok) {
         showToast('引き継ぎました。再読み込みします…');
         window.setTimeout(() => window.location.reload(), 800);
+      } else if (typeof (window as any).hideLoadingOverlay === 'function') {
+        (window as any).hideLoadingOverlay();
       }
+    }).catch(() => {
+      if (typeof (window as any).hideLoadingOverlay === 'function') (window as any).hideLoadingOverlay();
     });
   });
   const cancelBtn = cloudModalButton('やめる', () => {

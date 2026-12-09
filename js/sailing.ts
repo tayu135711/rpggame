@@ -320,40 +320,59 @@ const SAIL_CAM_WIDE_LOOK_HEIGHT = 2.05;
 const SAIL_CAM_WIDE_FOV = 60;
 /** カメラ位置の追従の速さ (1/s)。近いカメラでも旋回に置いていかれないよう旧来より速くする */
 const SAIL_CAM_POS_FOLLOW_RATE = 12;
+/**
+ * 航行カメラのズーム (2026/12/09 追加: 実機要望「周りの景色が分からないので
+ * スクロールで視野を広げたい」)。zoom はカメラ距離の倍率で、1 が従来の構図。
+ * 引く側 (2.6 で距離15.6・高さ約5.2) を主役にし、寄る側は 0.7 まで。
+ * 海面は海域中心から295の広さがあり霧の far は300のため、最大まで引いても
+ * 世界の端は露骨に見えない (船が海域の縁にいてもカメラは海面上に収まる)。
+ */
+const SAIL_CAM_ZOOM_MIN = 0.7;
+const SAIL_CAM_ZOOM_MAX = 2.6;
+/** ホイール1ノッチ (deltaY 100 / 3行) で目標ズームが変わる割合 */
+const SAIL_CAM_ZOOM_WHEEL_STEP = 1.12;
+/** 現在のズームが目標へ追いつく速さ (1/s)。急に跳ばず滑らかに引く/寄る */
+const SAIL_CAM_ZOOM_FOLLOW_RATE = 7;
 /** 上陸/帰港の確認を出す距離 */
 const SAIL_PROMPT_RADIUS = 7.5;
 
-/** 岩礁 (当たり判定つきの障害物)。航路のど真ん中は避けて配置する */
+/**
+ * 岩礁 (当たり判定つきの障害物)。航路のど真ん中は避けて配置する。
+ * 2026/12/09: 実機要望「岩をもっと大きくして障害物らしい立ち位置に」で
+ * 半径を1.7倍 (3.1〜4.4 → 5.3〜7.5) に拡大。拡大で直線航路 (港同士・
+ * 港とゲート・出現位置から) を塞ぐ岩と、敵船の巡回に重なる岩は最小限
+ * ずらした (配置の検証は test_ship_sailing の岩礁テストで固定する)。
+ */
 const SAIL_ROCKS: Array<{ x: number; z: number; r: number; areaId: number }> = [
   // 第1海域 (Phase 1 の配置そのまま)
-  { x: -32, z: -18, r: 3.4, areaId: 1 }, { x: -48, z: -88, r: 4.4, areaId: 1 }, { x: 42, z: -34, r: 3.4, areaId: 1 },
-  { x: 66, z: -108, r: 4.1, areaId: 1 }, { x: -14, z: -58, r: 3.1, areaId: 1 }, { x: 34, z: -126, r: 3.4, areaId: 1 },
-  { x: -62, z: -30, r: 3.1, areaId: 1 }, { x: 104, z: -28, r: 3.7, areaId: 1 }, { x: -104, z: -92, r: 4.4, areaId: 1 },
-  { x: -30, z: -120, r: 3.7, areaId: 1 }, { x: 58, z: -140, r: 4.1, areaId: 1 }, { x: -120, z: -20, r: 4.1, areaId: 1 },
+  { x: -32, z: -18, r: 5.8, areaId: 1 }, { x: -48, z: -88, r: 7.5, areaId: 1 }, { x: 40, z: -28, r: 5.8, areaId: 1 },
+  { x: 66, z: -108, r: 7, areaId: 1 }, { x: -14, z: -72, r: 5.3, areaId: 1 }, { x: 34, z: -126, r: 5.8, areaId: 1 },
+  { x: -62, z: -30, r: 5.3, areaId: 1 }, { x: 104, z: -10, r: 6.3, areaId: 1 }, { x: -104, z: -92, r: 7.5, areaId: 1 },
+  { x: -30, z: -120, r: 6.3, areaId: 1 }, { x: 58, z: -140, r: 7, areaId: 1 }, { x: -123, z: -18, r: 7, areaId: 1 },
   // 第2海域
-  { x: 965, z: -15, r: 3.4, areaId: 2 }, { x: 1030, z: -95, r: 4.1, areaId: 2 }, { x: 905, z: -95, r: 3.7, areaId: 2 },
-  { x: 1120, z: -95, r: 3.4, areaId: 2 }, { x: 880, z: 45, r: 4.1, areaId: 2 }, { x: 1045, z: 85, r: 3.7, areaId: 2 },
-  { x: 955, z: 55, r: 3.1, areaId: 2 }, { x: 1125, z: 85, r: 4.4, areaId: 2 }, { x: 1010, z: 120, r: 3.7, areaId: 2 },
-  { x: 895, z: 110, r: 3.4, areaId: 2 },
+  { x: 975, z: -18, r: 5.8, areaId: 2 }, { x: 1030, z: -95, r: 7, areaId: 2 }, { x: 905, z: -95, r: 6.3, areaId: 2 },
+  { x: 1120, z: -95, r: 5.8, areaId: 2 }, { x: 880, z: 45, r: 7, areaId: 2 }, { x: 1045, z: 85, r: 6.3, areaId: 2 },
+  { x: 955, z: 55, r: 5.3, areaId: 2 }, { x: 1125, z: 85, r: 7.5, areaId: 2 }, { x: 1010, z: 120, r: 6.3, areaId: 2 },
+  { x: 895, z: 110, r: 5.8, areaId: 2 },
   // 第3海域 (ステージ11の周りの岩礁は「姿を伏せる」ための目隠しも兼ねる)
-  { x: 1960, z: -95, r: 3.7, areaId: 3 }, { x: 2035, z: -20, r: 3.1, areaId: 3 }, { x: 1885, z: -80, r: 4.1, areaId: 3 },
-  { x: 2120, z: -110, r: 3.7, areaId: 3 }, { x: 1880, z: 30, r: 3.4, areaId: 3 }, { x: 2050, z: 100, r: 4.1, areaId: 3 },
-  { x: 1945, z: 80, r: 3.1, areaId: 3 }, { x: 2128, z: 110, r: 3.4, areaId: 3 }, { x: 2020, z: -60, r: 3.1, areaId: 3 },
-  { x: 2214, z: 74, r: 3.7, areaId: 3 }, { x: 2220, z: 120, r: 3.4, areaId: 3 }, { x: 2166, z: 142, r: 3.7, areaId: 3 },
+  { x: 1955, z: -99, r: 6.3, areaId: 3 }, { x: 2022, z: -22, r: 5.3, areaId: 3 }, { x: 1885, z: -80, r: 7, areaId: 3 },
+  { x: 2120, z: -110, r: 6.3, areaId: 3 }, { x: 1880, z: 34, r: 5.8, areaId: 3 }, { x: 2050, z: 100, r: 7, areaId: 3 },
+  { x: 1945, z: 80, r: 5.3, areaId: 3 }, { x: 2128, z: 110, r: 5.8, areaId: 3 }, { x: 2028, z: -27, r: 5.3, areaId: 3 },
+  { x: 2214, z: 74, r: 6.3, areaId: 3 }, { x: 2220, z: 120, r: 5.8, areaId: 3 }, { x: 2166, z: 142, r: 6.3, areaId: 3 },
   // 第4海域
-  { x: 2970, z: -95, r: 3.7, areaId: 4 }, { x: 3040, z: -30, r: 3.1, areaId: 4 }, { x: 2885, z: -85, r: 4.1, areaId: 4 },
-  { x: 3120, z: -60, r: 3.7, areaId: 4 }, { x: 2880, z: 15, r: 3.4, areaId: 4 }, { x: 3030, z: 95, r: 4.1, areaId: 4 },
-  { x: 2920, z: 95, r: 3.4, areaId: 4 }, { x: 3125, z: 95, r: 3.7, areaId: 4 }, { x: 2985, z: 120, r: 3.4, areaId: 4 },
-  { x: 3070, z: -115, r: 3.4, areaId: 4 },
+  { x: 2967, z: -103, r: 6.3, areaId: 4 }, { x: 3035, z: -27, r: 5.3, areaId: 4 }, { x: 2885, z: -85, r: 7, areaId: 4 },
+  { x: 3120, z: -60, r: 6.3, areaId: 4 }, { x: 2880, z: 15, r: 5.8, areaId: 4 }, { x: 3030, z: 95, r: 7, areaId: 4 },
+  { x: 2920, z: 95, r: 5.8, areaId: 4 }, { x: 3125, z: 95, r: 6.3, areaId: 4 }, { x: 2985, z: 120, r: 5.8, areaId: 4 },
+  { x: 3070, z: -115, r: 5.8, areaId: 4 },
   // 2026/12/08 追加: 広がった海域の外側にも岩礁を置く (港・ゲート・航路の中心は避ける)
-  { x: -170, z: -60, r: 4.2, areaId: 1 }, { x: -150, z: 90, r: 3.8, areaId: 1 }, { x: 150, z: 70, r: 4.0, areaId: 1 },
-  { x: 60, z: 170, r: 3.6, areaId: 1 }, { x: -60, z: -185, r: 4.4, areaId: 1 }, { x: 175, z: -120, r: 3.8, areaId: 1 },
-  { x: 830, z: -80, r: 4.0, areaId: 2 }, { x: 850, z: 100, r: 3.8, areaId: 2 }, { x: 1150, z: 120, r: 4.2, areaId: 2 },
-  { x: 1000, z: 185, r: 3.6, areaId: 2 }, { x: 1180, z: -90, r: 4.0, areaId: 2 }, { x: 940, z: -175, r: 4.4, areaId: 2 },
-  { x: 1830, z: -90, r: 4.2, areaId: 3 }, { x: 1850, z: 110, r: 3.8, areaId: 3 }, { x: 2170, z: 130, r: 4.0, areaId: 3 },
-  { x: 2000, z: 190, r: 3.6, areaId: 3 }, { x: 2140, z: -160, r: 4.4, areaId: 3 }, { x: 1900, z: -170, r: 3.8, areaId: 3 },
-  { x: 2830, z: -100, r: 4.0, areaId: 4 }, { x: 2860, z: 120, r: 3.8, areaId: 4 }, { x: 3170, z: 110, r: 4.2, areaId: 4 },
-  { x: 3000, z: 190, r: 3.6, areaId: 4 }, { x: 3150, z: -150, r: 4.4, areaId: 4 }, { x: 2920, z: -180, r: 3.8, areaId: 4 },
+  { x: -170, z: -60, r: 7.1, areaId: 1 }, { x: -150, z: 90, r: 6.5, areaId: 1 }, { x: 150, z: 70, r: 6.8, areaId: 1 },
+  { x: 60, z: 170, r: 6.1, areaId: 1 }, { x: -60, z: -185, r: 7.5, areaId: 1 }, { x: 175, z: -120, r: 6.5, areaId: 1 },
+  { x: 830, z: -80, r: 6.8, areaId: 2 }, { x: 850, z: 100, r: 6.5, areaId: 2 }, { x: 1150, z: 120, r: 7.1, areaId: 2 },
+  { x: 1000, z: 185, r: 6.1, areaId: 2 }, { x: 1180, z: -90, r: 6.8, areaId: 2 }, { x: 940, z: -175, r: 7.5, areaId: 2 },
+  { x: 1830, z: -90, r: 7.1, areaId: 3 }, { x: 1850, z: 110, r: 6.5, areaId: 3 }, { x: 2170, z: 130, r: 6.8, areaId: 3 },
+  { x: 2000, z: 190, r: 6.1, areaId: 3 }, { x: 2140, z: -160, r: 7.5, areaId: 3 }, { x: 1900, z: -170, r: 6.5, areaId: 3 },
+  { x: 2830, z: -100, r: 6.8, areaId: 4 }, { x: 2860, z: 120, r: 6.5, areaId: 4 }, { x: 3170, z: 110, r: 7.1, areaId: 4 },
+  { x: 3000, z: 190, r: 6.1, areaId: 4 }, { x: 3150, z: -150, r: 7.5, areaId: 4 }, { x: 2920, z: -180, r: 6.5, areaId: 4 },
 ];
 
 /* ---------------------------------------------------------
@@ -601,22 +620,62 @@ function sailOarStroke(phase: number, amp: number): { swing: number; dip: number
   return { swing, dip };
 }
 
+/** ズーム倍率を範囲へ丸める (不正な値は従来の1へ倒す) */
+function sailClampSailZoom(value: number): number {
+  if (!Number.isFinite(value)) return 1;
+  return Math.max(SAIL_CAM_ZOOM_MIN, Math.min(SAIL_CAM_ZOOM_MAX, value));
+}
+
+/**
+ * ホイール入力で目標ズームを更新する (純粋関数)。
+ * 下スクロール (deltaY>0) で引く (倍率が増える)、上スクロールで寄る。
+ * deltaMode は 0=ピクセル (1ノッチ約100)、1=行 (1ノッチ3行)、2=ページ。
+ * トラックパッドの細かい deltaY でも滑らかに効くよう、ノッチ数へ換算して
+ * 1ノッチ約12%の指数変化にする。極端な入力は3ノッチまでに丸める。
+ */
+function sailZoomTargetForWheel(current: number, deltaY: number, deltaMode: number): number {
+  if (!Number.isFinite(deltaY) || deltaY === 0) return sailClampSailZoom(current);
+  const notches = deltaMode === 1 ? deltaY / 3 : (deltaMode === 2 ? deltaY : deltaY / 100);
+  const capped = Math.max(-3, Math.min(3, notches));
+  return sailClampSailZoom(sailClampSailZoom(current) * Math.pow(SAIL_CAM_ZOOM_WHEEL_STEP, capped));
+}
+
+/**
+ * ピンチ入力で目標ズームを更新する (純粋関数)。
+ * 指を広げる (距離が増える) と寄り、狭めると引く (通常のピンチズームと同じ向き)。
+ * 開始時の目標ズームと指間距離を基準に、距離の比で決める。
+ */
+function sailZoomTargetForPinch(startTarget: number, startDist: number, dist: number): number {
+  if (!(startDist > 0) || !(dist > 0)) return sailClampSailZoom(startTarget);
+  return sailClampSailZoom(sailClampSailZoom(startTarget) * (startDist / dist));
+}
+
 /**
  * 航行カメラの目標位置と注視点。船のすぐ後ろ (船尾から約4.6)・低い位置に置き、
  * 船越しに前方の海・島・岩礁が見える構図にする。純粋関数 (テスト用)。
+ * zoom (2026/12/09 追加) は距離の倍率: 距離はそのまま倍率ぶん伸ばし、
+ * 高さと注視点の先読みも単調に伸ばして、引くほど周りの海が見えるようにする。
+ * 寄るときは注視点を下げて、船尾とマストが画面から外れにくくする。
+ * zoom=1 では従来の構図と完全に一致する。FOV は変えない (距離で広げる)。
  */
-function sailCameraFrame(boatX: number, boatZ: number, camYaw: number, aspect: number = 1.6): {
+function sailCameraFrame(boatX: number, boatZ: number, camYaw: number, aspect: number = 1.6, zoom: number = 1): {
   x: number; y: number; z: number; lookX: number; lookY: number; lookZ: number; fov: number;
 } {
   const sx = Math.sin(camYaw), cz = Math.cos(camYaw);
   const wide = aspect > SAIL_CAM_WIDE_ASPECT;
+  const z = sailClampSailZoom(zoom);
+  const dist = SAIL_CAM_DIST * z;
+  const height = SAIL_CAM_HEIGHT * (0.55 + 0.45 * z);
+  const lookAhead = SAIL_CAM_LOOK_AHEAD * (0.62 + 0.38 * z);
+  const baseLookY = wide ? SAIL_CAM_WIDE_LOOK_HEIGHT : SAIL_CAM_LOOK_HEIGHT;
+  const lookY = baseLookY * (z < 1 ? z * z : 1 + 0.18 * (z - 1));
   return {
-    x: boatX - sx * SAIL_CAM_DIST,
-    y: SAIL_CAM_HEIGHT,
-    z: boatZ - cz * SAIL_CAM_DIST,
-    lookX: boatX + sx * SAIL_CAM_LOOK_AHEAD,
-    lookY: wide ? SAIL_CAM_WIDE_LOOK_HEIGHT : SAIL_CAM_LOOK_HEIGHT,
-    lookZ: boatZ + cz * SAIL_CAM_LOOK_AHEAD,
+    x: boatX - sx * dist,
+    y: height,
+    z: boatZ - cz * dist,
+    lookX: boatX + sx * lookAhead,
+    lookY,
+    lookZ: boatZ + cz * lookAhead,
     fov: wide ? SAIL_CAM_WIDE_FOV : SAIL_CAM_BASE_FOV,
   };
 }
@@ -1004,6 +1063,14 @@ let sailTurnVel = 0;        // 旋回の角速度 (rad/s)。旋回の出だし�
 let sailInputVecX = 0;      // 平滑化したアナログ入力ベクトル (スティックのブレ取り用)
 let sailInputVecZ = 0;
 let sailCamYaw = 0;         // カメラ用の緩やかに追う向き
+// 航行カメラのズーム (2026/12/09 追加)。現在の倍率は目標へ滑らかに追う。
+// セーブには入れず、出航をまたいで保持する (見やすい距離の好みを毎回戻さないため)。
+let sailCamZoom = 1;
+let sailCamZoomTarget = 1;
+// 2本指ピンチ中の状態。ピンチ中はスティック操船を止める (指の動きで船が曲がらないように)
+let sailPinchActive = false;
+let sailPinchStartDist = 0;
+let sailPinchStartTarget = 1;
 let sailTime = 0;           // 揺れアニメーション用
 let sailOarPhase = 0;       // オールの漕ぎ周期の位相 (rad)
 let sailOarAmp = 0;         // オールの漕ぎの強さ (0〜1)。速度に応じて滑らかに変わる
@@ -2684,14 +2751,33 @@ function buildSailAreaGroup(area: SailAreaDef): any {
     if (vis) vis.shoreFoams.push(hubFoam);
   }
 
-  // 岩礁
+  // 岩礁 (2026/12/09: 障害物らしく主岩＋副岩の塊にし、沈み込みを浅くして
+  // 水面上の存在感を上げた。副岩は当たり判定の円 (半径 r) の内側に収め、
+  // 見た目が判定より外へはみ出さないようにする)
   const rockGeo = new THREE.DodecahedronGeometry(1, 0);
+  const rockMat = sailMat(0x8a8f98);
   SAIL_ROCKS.filter(r => r.areaId === area.id).forEach((rock, i) => {
-    const mesh = new THREE.Mesh(rockGeo, sailMat(0x8a8f98));
-    mesh.position.set(rock.x, -rock.r * 0.35, rock.z);
-    mesh.scale.setScalar(rock.r);
-    mesh.rotation.set(i * 1.7, i * 2.3, i * 0.9);
-    group.add(mesh);
+    const rockGroup = new THREE.Group();
+    rockGroup.position.set(rock.x, 0, rock.z);
+    const main = new THREE.Mesh(rockGeo, rockMat);
+    main.position.set(0, -rock.r * 0.15, 0);
+    main.scale.set(rock.r, rock.r * 1.35, rock.r);
+    main.rotation.set(i * 1.7, i * 2.3, i * 0.9);
+    rockGroup.add(main);
+    // 副岩: 中心からの距離＋副岩の半径が r の内側 (最大0.86r) に収まる配置
+    const subRocks = [
+      { dx: 0.52, dz: 0.18, s: 0.34 },
+      { dx: -0.44, dz: -0.30, s: 0.26 },
+    ];
+    subRocks.forEach((sub, j) => {
+      const subR = rock.r * sub.s;
+      const mesh = new THREE.Mesh(rockGeo, rockMat);
+      mesh.position.set(rock.r * sub.dx, -subR * 0.12, rock.r * sub.dz);
+      mesh.scale.set(subR, subR * 1.15, subR);
+      mesh.rotation.set(i * 2.1 + j * 1.3, i * 1.1 + j * 2.7, i * 0.7 + j * 1.9);
+      rockGroup.add(mesh);
+    });
+    group.add(rockGroup);
   });
 
   // 海域間ゲート (渦巻く海流の輪 + 開いたゲートの光の柱 + 閉じたゲートのバリア)
@@ -3158,7 +3244,7 @@ function sailFadeFromBlack(ms: number): void {
 function sailSnapCameraToFrame(): void {
   const boat = sailBoat();
   if (!boat || typeof islandCamera === 'undefined' || !islandCamera) return;
-  const frame = sailCameraFrame(boat.position.x, boat.position.z, sailCamYaw, islandCamera.aspect);
+  const frame = sailCameraFrame(boat.position.x, boat.position.z, sailCamYaw, islandCamera.aspect, sailCamZoom);
   islandCamera.position.set(frame.x, frame.y, frame.z);
   islandCamera.lookAt(frame.lookX, frame.lookY, frame.lookZ);
   const wantFov = (typeof (window as any).getPortraitFov === 'function')
@@ -4780,6 +4866,16 @@ function sailInputBlocked(): boolean {
 }
 
 /**
+ * カメラズームの入力を受けてよい状態か (2026/12/09 追加)。
+ * 航行中のみ受け、海図・確認ダイアログ・戦闘・暗転中は受けない
+ * (モーダルのスクロールや確認操作を奪わないため)。
+ */
+function sailCanZoomInput(): boolean {
+  return sailingActive && !sailTransitioning && !seaBattlePending && !seaBattleActive
+    && !sailChartOpen && !sailInputBlocked();
+}
+
+/**
  * 上陸補助: 今いる海域の桟橋・帰港先・魚影のうち、進みたい向き (desired) の
  * 先にあるものへの速度上限を返す (効かない場合は 30)。
  * 上陸できる距離などの判定そのものは変えず、近づくときの速さだけを整えて、
@@ -4827,8 +4923,11 @@ function updateSailing(dt: number): void {
   // スティックはアナログの倒し量・向きをそのまま使い (微調整と細かい進路修正が
   // できるように)、キーボードは従来の8方向入力を使う。どちらも同じ応答カーブと
   // 旋回モデルを通るので、PCとスマホで手触りが揃う。
+  // ピンチで視野を変えている間は操船入力を受けない (2本指の動きで船が曲がらないように)。
+  // モーダル等で入力が遮断されたらピンチ状態も畳む (指を離した扱いにして残さない)。
+  if (blocked || sailChartOpen) sailPinchActive = false;
   let rawX = 0, rawZ = 0, analogInput = false;
-  if (!blocked && !fishingLock) {
+  if (!blocked && !fishingLock && !sailPinchActive) {
     const joy = typeof (window as any).getJoystickVector === 'function'
       ? (window as any).getJoystickVector() : null;
     if (joy && joy.active) {
@@ -5087,7 +5186,10 @@ function updateSailing(dt: number): void {
   // スライムもりもり3の航行画面をお手本に、船が画面下部に大きく映る構図。
   // 向きは旋回速度への先読みつきで追い、旋回中も船が中央付近に収まる) ---
   sailCamYaw = sailCamYawStep(sailCamYaw, sailHeading, sailTurnVel, dt);
-  const camFrame = sailCameraFrame(boat.position.x, boat.position.z, sailCamYaw, islandCamera.aspect);
+  // ズームは目標へ滑らかに追う (スクロール/ピンチで急に跳ばないように)
+  sailCamZoom += (sailCamZoomTarget - sailCamZoom) * (1 - Math.exp(-SAIL_CAM_ZOOM_FOLLOW_RATE * Math.max(0, dt)));
+  sailCamZoom = sailClampSailZoom(sailCamZoom);
+  const camFrame = sailCameraFrame(boat.position.x, boat.position.z, sailCamYaw, islandCamera.aspect, sailCamZoom);
   const camTarget = new THREE.Vector3(camFrame.x, camFrame.y, camFrame.z);
   islandCamera.position.lerp(camTarget, 1 - Math.exp(-SAIL_CAM_POS_FOLLOW_RATE * dt));
   islandCamera.lookAt(camFrame.lookX, camFrame.lookY, camFrame.lookZ);
@@ -5230,7 +5332,9 @@ function sailUpdateHudLabel(bx: number, bz: number): void {
 --------------------------------------------------------- */
 const SAIL_HINT_SHOW_MS = 6000;
 const SAIL_HINT_MAX_SHOWS = 3;
-const SAIL_HINT_COUNT_KEY = 'kuutabi-sail-hint-shown';
+// 2026/12/09: ズーム操作の案内を足したため、表示回数の記録を新しくして
+// 慣れた人にも一度は新しい案内が届くようにする
+const SAIL_HINT_COUNT_KEY = 'kuutabi-sail-hint-shown-v2';
 let sailHintTimer: number | null = null;
 
 function sailSetHintVisible(visible: boolean): void {
@@ -5254,8 +5358,8 @@ function sailShowHintBriefly(): void {
   const touch = typeof (window as any).isCoarsePointerDevice === 'function'
     && (window as any).isCoarsePointerDevice();
   hint.textContent = touch
-    ? 'スティックで操船 ・ 島に近づくと上陸 ・ 魚影で止まると釣り'
-    : 'WASDで操船 ・ 島に近づくと上陸 ・ 魚影で止まると釣り';
+    ? 'スティックで操船 ・ ピンチで視野を変えられる ・ 島に近づくと上陸 ・ 魚影で止まると釣り'
+    : 'WASDで操船 ・ スクロールで視野を変えられる ・ 島に近づくと上陸 ・ 魚影で止まると釣り';
   sailSetHintVisible(true);
   try { localStorage.setItem(SAIL_HINT_COUNT_KEY, String(shown + 1)); } catch (e) { /* 保存できなくても表示は続ける */ }
   sailHintTimer = window.setTimeout(() => {
@@ -6122,6 +6226,8 @@ function getSailLayout(): any {
 });
 /** E2E・デバッグ用: 海上戦闘中かどうか */
 (window as any).isSeaBattleActive = () => seaBattleActive;
+/** E2E・デバッグ用: 航行カメラのズーム (現在の倍率と目標) */
+(window as any).getSailCameraZoom = () => ({ current: sailCamZoom, target: sailCamZoomTarget, pinch: sailPinchActive });
 // 2026/12/07 追加: 海図と海域解放のお知らせ
 (window as any).openSeaChart = openSeaChart;
 (window as any).closeSeaChart = closeSeaChart;
@@ -6260,6 +6366,42 @@ if (stageRevealModalEl) {
 window.addEventListener('resize', () => {
   if (sailChartOpen) sailDrawSeaChart();
 });
+
+// 航行カメラのズーム入力 (2026/12/09 追加): マウススクロールと2本指ピンチ。
+// 航行中だけ受け付け、それ以外の画面ではページのスクロール等を邪魔しない。
+window.addEventListener('wheel', (e: WheelEvent) => {
+  if (!sailCanZoomInput()) return;
+  const t = e.target as HTMLElement | null;
+  if (t && t.closest && t.closest('input, textarea, select, .modal')) return;
+  e.preventDefault();
+  sailCamZoomTarget = sailZoomTargetForWheel(sailCamZoomTarget, e.deltaY, e.deltaMode);
+}, { passive: false });
+
+function sailPinchDistance(touches: TouchList): number {
+  if (touches.length < 2) return 0;
+  const a = touches[0]!, b = touches[1]!;
+  return Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+}
+window.addEventListener('touchstart', (e: TouchEvent) => {
+  if (!sailCanZoomInput() || e.touches.length !== 2) return;
+  sailPinchActive = true;
+  sailPinchStartDist = sailPinchDistance(e.touches);
+  sailPinchStartTarget = sailCamZoomTarget;
+  // ピンチ開始時点で操船の平滑化入力を畳み、指の動きで船が曲がらないようにする
+  sailInputVecX = 0;
+  sailInputVecZ = 0;
+}, { passive: true });
+window.addEventListener('touchmove', (e: TouchEvent) => {
+  if (!sailPinchActive) return;
+  if (!sailCanZoomInput() || e.touches.length !== 2) { sailPinchActive = false; return; }
+  e.preventDefault();
+  sailCamZoomTarget = sailZoomTargetForPinch(sailPinchStartTarget, sailPinchStartDist, sailPinchDistance(e.touches));
+}, { passive: false });
+const sailPinchEnd = (e: TouchEvent): void => {
+  if (e.touches.length < 2) sailPinchActive = false;
+};
+window.addEventListener('touchend', sailPinchEnd, { passive: true });
+window.addEventListener('touchcancel', sailPinchEnd, { passive: true });
 document.addEventListener('keydown', e => {
   if (!sailChartOpen) return;
   if (e.key === 'Escape' || e.key === 'x' || e.key === 'X') {

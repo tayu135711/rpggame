@@ -26,7 +26,9 @@ check('プレビューが flex で伸びる', !!heroRule && /flex:\s*1\s+1/.test
 check('プレビューに固定 height が残っていない', !!heroRule && !/(^|;)\s*height:/.test(heroRule[1]));
 check('PC広画面でプレビュー基準が300px', /#stage-preview-hero\s*\{\s*flex-basis:\s*300px/.test(css));
 check('PC広画面の旧215px固定が残っていない', !/#stage-preview-hero\s*\{\s*height:\s*215px/.test(css));
-check('スマホ横持ち(高さ520以下)でも下限つきで縮む', /flex-basis:\s*clamp\(104px,\s*30dvh,\s*140px\);\s*min-height:\s*92px/.test(css));
+check('スマホ横持ち(高さ520以下)でも下限つきで縮む', /flex:\s*0 0 clamp\(56px,\s*17dvh,\s*80px\);\s*min-height:\s*52px/.test(css));
+check('スマホ横持ちでは出発バーが下部に固定される', /#stage-preview-footer\s*\{[^}]*position:\s*sticky;[^}]*bottom:\s*0;/.test(css));
+check('パーティ枠は幅不足で縮んで出発ボタンに重ならない', /\.stage-detail-party-slot\s*\{[^}]*flex:\s*0 1 38px;[^}]*aspect-ratio:\s*1 \/ 1;/.test(css));
 check('旧62px帯ルールが残っていない', !/#stage-detail-scene-preview\s*\{\s*height:\s*62px/.test(css));
 
 // --- 本文は伸びず、余白はプレビューへ ---

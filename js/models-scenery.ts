@@ -359,6 +359,69 @@ function buildDexStand() {
 }
 
 /**
+ * 竹の行灯 (2026/12/09 追加・迷宮再設計 Phase 2)。
+ * ステージ2の深い隠しの報酬家具。竹の枠と温かい光の紙面。
+ */
+function buildBambooLanternProp() {
+  const g = new THREE.Group();
+  const bambooMat = new THREE.MeshStandardMaterial({ color: 0x6a9a3a, flatShading: true, roughness: 0.7 });
+  const paperMat = new THREE.MeshStandardMaterial({ color: 0xffe8b0, emissive: 0xffb84a, emissiveIntensity: 0.55, flatShading: true, roughness: 0.9 });
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.4, 0.1, 8), bambooMat);
+  base.position.y = 0.05;
+  base.castShadow = true;
+  g.add(base);
+  const shade = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.55, 8), paperMat);
+  shade.position.y = 0.42;
+  shade.castShadow = true;
+  g.add(shade);
+  for (let i = 0; i < 4; i++) {
+    const rib = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.62, 5), bambooMat);
+    rib.position.set(Math.cos(i * Math.PI / 2) * 0.27, 0.42, Math.sin(i * Math.PI / 2) * 0.27);
+    g.add(rib);
+  }
+  const top = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.34, 0.08, 8), bambooMat);
+  top.position.y = 0.74;
+  top.castShadow = true;
+  g.add(top);
+  const light = new THREE.PointLight(0xffc060, 0.7, 3.0, 2);
+  light.position.y = 0.45;
+  g.add(light);
+  return g;
+}
+
+/**
+ * フルーツの棚 (2026/12/09 追加・迷宮再設計 Phase 2)。
+ * ステージ3の深い隠しの報酬家具。果物を並べた小さな棚。
+ */
+function buildFruitShelfProp() {
+  const g = new THREE.Group();
+  const woodMat = new THREE.MeshStandardMaterial({ color: 0x8a5a2e, flatShading: true, roughness: 0.85 });
+  for (const dx of [-0.55, 0.55]) {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.09, 1.1, 0.4), woodMat);
+    leg.position.set(dx, 0.55, 0);
+    leg.castShadow = true;
+    g.add(leg);
+  }
+  const fruitColors = [0xe84f5b, 0xf6bd3d, 0x62c76a, 0xffa83a, 0x9fd06a, 0xc76ad0];
+  [0.35, 0.75, 1.12].forEach((y, row) => {
+    const board = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.07, 0.45), woodMat);
+    board.position.y = y;
+    board.castShadow = true;
+    g.add(board);
+    for (let i = 0; i < 3; i++) {
+      const fruit = new THREE.Mesh(
+        new THREE.SphereGeometry(0.13, 8, 8),
+        new THREE.MeshStandardMaterial({ color: fruitColors[(row * 3 + i) % fruitColors.length]!, flatShading: true, roughness: 0.55 })
+      );
+      fruit.position.set(-0.38 + i * 0.38, y + 0.16, 0);
+      fruit.castShadow = true;
+      g.add(fruit);
+    }
+  });
+  return g;
+}
+
+/**
  * キャンディケイン(縞模様の杖形あめ)。2026/08/31 追加。
  * ステージ1「ケーキのしま」向け。buildRockClusterPropの差し替え用プロップ。
  */

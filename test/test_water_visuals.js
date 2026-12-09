@@ -45,9 +45,9 @@ check('水面は当たり判定に関与しない(spawnMazeWaterSurface 内に c
 check('main.ts のアニメーションループから typeof ガード付きで呼ばれる',
   /if \(typeof updateMazeWaterSurfaces === 'function'\) updateMazeWaterSurfaces\(\);/.test(mainSrc));
 
-check('ステージ2に spawnWagashiPondWater がある', /function spawnWagashiPondWater\(cols: number, rows: number\): void/.test(stage2Src));
+check('ステージ2に spawnWagashiPondWater がある', /function spawnWagashiPondWater\(cols: number, rows: number(, shift: number = 0)?\): void/.test(stage2Src));
 check('ステージ2の両階から spawnWagashiPondWater を呼ぶ',
-  (stage2Src.match(/spawnWagashiPondWater\(cols, rows\);/g) || []).length === 2);
+  (stage2Src.match(/spawnWagashiPondWater\(cols, rows(, bridgeShift)?\);/g) || []).length === 2);
 check('ステージ2の水面ヘルパーは池の四角と橋の行から置く場所を決める',
   /wagashiPondRect\(cols, rows\)/.test(stage2Src) && /wagashiBridgeR\(cols, rows\)/.test(stage2Src));
 check('ステージ6に spawnSeafoodRiverWater がある', /function spawnSeafoodRiverWater\(grid: MazeCell\[\]\[\], cols: number, rows: number\): void/.test(stage6Src));
@@ -76,6 +76,7 @@ function stripTypes(code) {
   return code
     .replace(/\]\!/g, ']')
     .replace(/\)\!/g, ')')
+    .replace(/: \{[^}]*\} = \{\}/g, ' = {}')
     .replace(/\): \{[^}]*\}\[\]/g, ')')
     .replace(/\): \{[^}]*\}/g, ')')
     .replace(/: MazeCell\[\]\[\]/g, '')

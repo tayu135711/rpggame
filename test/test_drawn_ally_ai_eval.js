@@ -121,6 +121,195 @@ const fallbackEval = loadActualFunction('js/character-draw.ts', 'buildDrawnAllyF
   check('評価文: 既定', fallbackEval(0.5, 1, 2) === 'じぶんらしい絵だね');
 }
 
+// =========================================================
+// 2026/12/09 追加: 描画ツール拡充(パレット所属方式・予算インク・バケツ)
+// =========================================================
+
+const BASE_COLORS = { fire: '#c8361a', water: '#1460b0', nature: '#246e2e', dark: '#5a24a0', light: '#b07800' };
+const ELEMENT_NAMES_JA = { fire: '炎', water: '水', nature: '自然', dark: '闇', light: '光' };
+const hexToNum = loadActualFunction('js/character-draw.ts', 'hexStrToNum').invoke;
+const shadeHex = loadActualFunction('js/character-draw.ts', 'shadeColorHex').invoke;
+const numToHex = loadActualFunction('js/character-draw.ts', 'numToHexStr').invoke;
+const buildPalette = loadActualFunction('js/character-draw.ts', 'buildAllyDrawPalette', {
+  hexStrToNum: hexToNum, shadeColorHex: shadeHex, numToHexStr: numToHex,
+}).invoke;
+const palette = buildPalette(BASE_COLORS, ELEMENT_NAMES_JA);
+const classifyPixel = loadActualFunction('js/character-draw.ts', 'classifyAllyDrawPalettePixel').invoke;
+const pickDominant = loadActualFunction('js/character-draw.ts', 'pickDominantElements', {
+  ALLY_DRAW_SECONDARY_MIN_SHARE: 0.18,
+}).invoke;
+const budgetInk = loadActualFunction('js/character-draw.ts', 'computeDrawnAllyBudgetInk').invoke;
+const floodFill = loadActualFunction('js/character-draw.ts', 'floodFillAllyDrawPixels').invoke;
+const sampleStride = loadActualFunction('js/character-draw.ts', 'getAllyDrawSampleStride', {
+  ALLY_DRAW_SAMPLE_STRIDE: 3, allyDrawState: { canvasScale: 1 },
+}).invoke;
+
+function makeMockCanvas(width, height, paint, drawScale = '1') {
+  const data = new Uint8ClampedArray(width * height * 4);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const px = paint(x, y);
+      if (!px) continue;
+      const i = (y * width + x) * 4;
+      data[i] = px[0]; data[i + 1] = px[1]; data[i + 2] = px[2]; data[i + 3] = px[3];
+    }
+  }
+  return {
+    width, height, dataset: { drawScale },
+    getContext: () => ({ getImageData: (x, y, w, h) => ({ data, width: w, height: h }) }),
+  };
+}
+function analyzeWithBucketClasses(classes) {
+  const countBucket = loadActualFunction('js/character-draw.ts', 'countAllyDrawBucketSamples', {
+    allyDrawBucketSampleClasses: classes,
+  }).invoke;
+  return loadActualFunction('js/character-draw.ts', 'analyzeAllyCanvas', {
+    ALLY_DRAW_SAMPLE_STRIDE: 3,
+    allyDrawState: { canvasScale: 1, bucketEnclosedSamples: 0, bucketEdgeSamples: 0 },
+    getAllyDrawPalette: () => palette,
+    classifyAllyDrawPalettePixel: classifyPixel,
+    getAllyDrawSampleStride: sampleStride,
+    countAllyDrawBucketSamples: countBucket,
+    computeDrawnAllyBudgetInk: budgetInk,
+  }).invoke;
+}
+const analyze = analyzeWithBucketClasses(new Uint8Array(0));
+const rgbOf = (hex) => { const n = hexToNum(hex); return [(n >> 16) & 255, (n >> 8) & 255, n & 255, 255]; };
+
+// --- パレット: 20色の生成と所属判定 ---
+{
+  check('パレットは20色でIDが重複しない', palette.length === 20 && new Set(palette.map((c) => c.id)).size === 20);
+  const byId = Object.fromEntries(palette.map((c) => [c.id, c]));
+  check('濃淡は shadeColorHex ±0.22 で生成される',
+    byId['fire-light'].hex === '#ff6e52' && byId['fire-dark'].hex === '#900000'
+    && byId['water-light'].hex === '#4c98e8' && byId['water-dark'].hex === '#002878'
+    && byId['light-dark'].hex === '#784000',
+    palette.map((c) => `${c.id}:${c.hex}`).join(' '));
+  check('かざり色5色が指定の色になっている',
+    byId['neutral-black'].hex === '#2b2540' && byId['neutral-white'].hex === '#ffffff'
+    && byId['neutral-brown'].hex === '#8a5a2b' && byId['neutral-pink'].hex === '#f28bb4'
+    && byId['neutral-gray'].hex === '#8d8d99');
+  check('全20色は自分自身に分類される(濃淡は同属性・かざり色は無属性)',
+    palette.every((c) => classifyPixel(c.r, c.g, c.b, palette).id === c.id));
+  check('従来5色は従来どおりの属性に分類される(回帰)',
+    Object.entries(BASE_COLORS).every(([el, hex]) => {
+      const [r, g, b] = rgbOf(hex);
+      const hit = classifyPixel(r, g, b, palette);
+      return hit.element === el && hit.id === `${el}-normal`;
+    }));
+  check('光のこい色は茶色に寄らない', classifyPixel(120, 64, 0, palette).id === 'light-dark');
+  check('黒は闇に寄らずかざり色になる', classifyPixel(43, 37, 64, palette).element === null);
+  check('白は光に寄らずかざり色になる', classifyPixel(255, 255, 255, palette).element === null);
+  check('少しずれた濃淡色も同属性に寄る', classifyPixel(250, 105, 80, palette).element === 'fire'
+    && classifyPixel(80, 155, 230, palette).element === 'water');
+}
+
+// --- 解析: 属性シェアは属性インクの中で計算し、かざり色は属性に数えない ---
+{
+  const half = analyze(makeMockCanvas(30, 30, (x) => (x < 15 ? rgbOf('#ff6e52') : rgbOf('#2b2540'))));
+  check('かざり色は全インクに数えるが属性には数えない',
+    half.totalInk === 100 && half.elementInk === 50 && half.neutralInk === 50 && half.counts.fire === 50,
+    JSON.stringify({ t: half.totalInk, e: half.elementInk, n: half.neutralInk, f: half.counts.fire }));
+  const halfDom = pickDominant(half.counts, half.elementInk, half.fallbackElement);
+  check('属性シェアは属性インク基準(炎100%)', halfDom.primary === 'fire' && halfDom.primaryShare === 1 && halfDom.secondary === null,
+    JSON.stringify(halfDom));
+
+  const shades = analyze(makeMockCanvas(30, 30, (x) => (x < 9 ? rgbOf('#ff6e52') : x < 15 ? rgbOf('#900000') : rgbOf('#1460b0'))));
+  check('同じ属性の濃淡は合算される', shades.counts.fire === 50 && shades.counts.water === 50,
+    JSON.stringify(shades.counts));
+  const shadesDom = pickDominant(shades.counts, shades.elementInk, shades.fallbackElement);
+  check('混色の副属性判定が従来どおり効く', shadesDom.primary === 'fire' && shadesDom.secondary === 'water' && shadesDom.primaryShare === 0.5,
+    JSON.stringify(shadesDom));
+
+  const fiveColors = analyze(makeMockCanvas(50, 30, (x) => rgbOf(Object.values(BASE_COLORS)[Math.floor(x / 10)])));
+  check('従来5色だけの絵は従来どおり数えられる(回帰)',
+    fiveColors.totalInk === 170 && fiveColors.elementInk === 170 && fiveColors.neutralInk === 0
+    && fiveColors.counts.fire === 40 && fiveColors.counts.water === 30 && fiveColors.counts.nature === 30
+    && fiveColors.counts.dark === 40 && fiveColors.counts.light === 30,
+    JSON.stringify(fiveColors.counts));
+
+  const pinkOnly = analyze(makeMockCanvas(30, 30, () => rgbOf('#f28bb4')));
+  check('全部かざり色の絵は属性インク0でフォールバック属性を持つ',
+    pinkOnly.elementInk === 0 && pinkOnly.totalInk === 100 && pinkOnly.fallbackElement === 'fire',
+    JSON.stringify({ e: pinkOnly.elementInk, f: pinkOnly.fallbackElement }));
+  const pinkDom = pickDominant(pinkOnly.counts, pinkOnly.elementInk, pinkOnly.fallbackElement);
+  check('属性インク0ではフォールバック属性が主属性になる', pinkDom.primary === 'fire' && pinkDom.primaryShare === 0,
+    JSON.stringify(pinkDom));
+  const pinkAi = pickElement(pinkDom, 'water');
+  check('属性インク0のときはAI属性を採用する', pinkAi.primary === 'water' && pinkAi.secondary === null,
+    JSON.stringify(pinkAi));
+  const pinkNoAi = pickElement(pinkDom, null);
+  check('属性インク0でAI無しはフォールバック属性のまま', pinkNoAi.primary === 'fire', JSON.stringify(pinkNoAi));
+}
+
+// --- 解像度対応: 倍率2でもサンプル数が変わらない ---
+{
+  check('サンプル間引きは倍率に応じて伸びる', sampleStride({ dataset: { drawScale: '1' } }) === 3
+    && sampleStride({ dataset: { drawScale: '2' } }) === 6);
+  const hiRes = analyze(makeMockCanvas(60, 60, () => rgbOf('#c8361a'), '2'));
+  check('倍率2でもサンプル数と塗り量の比率が変わらない',
+    hiRes.sampleArea === 100 && hiRes.totalInk === 100 && hiRes.counts.fire === 100,
+    JSON.stringify({ s: hiRes.sampleArea, t: hiRes.totalInk, f: hiRes.counts.fire }));
+}
+
+// --- 予算インク: バケツの閉範囲50%・端接5% ---
+{
+  check('予算インク: バケツ無しは全インク', budgetInk(1000, 0, 0) === 1000);
+  check('予算インク: 閉範囲は50%で数える', budgetInk(1000, 400, 0) === 800);
+  check('予算インク: 端接は5%で数える', budgetInk(1000, 0, 400) === 620);
+  check('予算インク: 混在', budgetInk(1000, 200, 200) === 710);
+  check('予算インク: 0未満にはならない', budgetInk(100, 1000, 1000) === 0);
+
+  const classes = new Uint8Array(100);
+  classes.fill(1, 0, 10); classes.fill(2, 10, 20);
+  const withBucket = analyzeWithBucketClasses(classes)(makeMockCanvas(30, 30, () => rgbOf('#c8361a')));
+  check('解析がバケツ所有サンプルを予算インクへ反映する',
+    withBucket.bucketEnclosedSamples === 10 && withBucket.bucketEdgeSamples === 10 && withBucket.budgetInk === 85.5,
+    JSON.stringify({ e: withBucket.bucketEnclosedSamples, g: withBucket.bucketEdgeSamples, b: withBucket.budgetInk }));
+}
+
+// --- バケツ: 塗りつぶしの範囲と端接判定 ---
+{
+  const W = 10, H = 10;
+  const bordered = new Uint8ClampedArray(W * H * 4);
+  for (let y = 2; y <= 7; y++) {
+    for (let x = 2; x <= 7; x++) {
+      if (x === 2 || x === 7 || y === 2 || y === 7) {
+        const i = (y * W + x) * 4;
+        bordered[i] = 200; bordered[i + 1] = 54; bordered[i + 2] = 26; bordered[i + 3] = 255;
+      }
+    }
+  }
+  const inside = floodFill(bordered, W, H, 4, 4, { r: 20, g: 96, b: 176 }, 42);
+  check('バケツ: 閉じた範囲だけを塗り端に接しない',
+    inside.changed && inside.pixelCount === 16 && inside.touchesEdge === false,
+    JSON.stringify({ n: inside.pixelCount, e: inside.touchesEdge }));
+  check('バケツ: 塗り色が不透明で入る', bordered[(4 * W + 4) * 4 + 3] === 255 && bordered[(4 * W + 4) * 4] === 20);
+  const outside = floodFill(bordered, W, H, 0, 0, { r: 36, g: 110, b: 46 }, 42);
+  check('バケツ: 端に接する範囲は端接として判定される',
+    outside.changed && outside.pixelCount === 64 && outside.touchesEdge === true,
+    JSON.stringify({ n: outside.pixelCount, e: outside.touchesEdge }));
+  const noop = floodFill(bordered, W, H, 4, 4, { r: 20, g: 96, b: 176 }, 42);
+  check('バケツ: 同じ色の上では何もしない', noop.changed === false && noop.pixelCount === 0);
+
+  const faintLine = new Uint8ClampedArray(W * H * 4);
+  for (let y = 0; y < H; y++) {
+    const i = (y * W + 5) * 4;
+    faintLine[i] = 200; faintLine[i + 1] = 54; faintLine[i + 2] = 26; faintLine[i + 3] = 40;
+  }
+  const crossed = floodFill(faintLine, W, H, 0, 0, { r: 20, g: 96, b: 176 }, 42);
+  check('バケツ: 薄いアンチエイリアスの縁は跨ぐ', crossed.pixelCount === 100 && crossed.touchesEdge === true,
+    JSON.stringify({ n: crossed.pixelCount }));
+  const solidLine = new Uint8ClampedArray(W * H * 4);
+  for (let y = 0; y < H; y++) {
+    const i = (y * W + 5) * 4;
+    solidLine[i] = 200; solidLine[i + 1] = 54; solidLine[i + 2] = 26; solidLine[i + 3] = 255;
+  }
+  const blocked = floodFill(solidLine, W, H, 0, 0, { r: 20, g: 96, b: 176 }, 42);
+  check('バケツ: 不透明な線は跨がない', blocked.pixelCount === 50 && solidLine[(0 * W + 9) * 4 + 3] === 0,
+    JSON.stringify({ n: blocked.pixelCount }));
+}
+
 console.log(`お絵かきAI評価テスト: ${passed} passed, ${failed} failed`);
 process.exitCode = failed ? 1 : 0;
 

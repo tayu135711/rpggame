@@ -1164,11 +1164,14 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
   for (let hIdx = 0; hIdx < maxHits; hIdx++) {
     if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
     const isFinalHit = hIdx === maxHits - 1;
-    hitPlans.forEach(({ target, tMesh, hits, crits }) => {
+    hitPlans.forEach(({ target, tMesh, hits, crits }, planIdx) => {
       if (hIdx >= hits.length) return;
       const partDmg = hits[hIdx]!;
       target.hp -= partDmg;
-      if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(tMesh, { big: isFinalHit && !skill.aoe, sourceMesh: model });
+      // 2026/12/09 修正(音の重なり): 打撃音は triggerHitReaction 側で1回だけ鳴らす。
+      // 会心・ダメージ量を渡し、全体攻撃の2体目以降は無音にする。
+      const hitCritForSe = crits ? !!crits[hIdx] : skillCrit;
+      if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(tMesh, { big: isFinalHit && !skill.aoe, damage: partDmg, critical: hitCritForSe, muteSe: planIdx > 0, sourceMesh: model });
       if (typeof (window as any).spawnSlashArcFX === 'function') {
         (window as any).spawnSlashArcFX(tMesh, skillElement, { angle: (hIdx - 1) * 0.85, scale: isFinalHit ? 1.25 : 0.9, sourceMesh: model });
       }
@@ -1182,13 +1185,11 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
     });
     // このヒット段で会心が出たか (多段ヒット技はヒット単位、従来技は skillCrit そのまま)
     const critThisHit = hitPlans.some(p => p.crits ? !!p.crits[hIdx] : skillCrit);
-    if (typeof window.SFX !== 'undefined') {
-      if (isFinalHit) {
-        if (critThisHit && typeof window.SFX.critHit === 'function') window.SFX.critHit();
-        else if (typeof window.SFX.hitBig === 'function') window.SFX.hitBig();
-      } else if (typeof window.SFX.hit === 'function') {
-        window.SFX.hit();
-      }
+    // 2026/12/09 修正(音の重なり): 通常の打撃音は triggerHitReaction 側で鳴らすため、
+    // ここでは最終ヒットの会心音だけを鳴らす(以前は打撃音が二重に鳴っていた)。
+    if (typeof window.SFX !== 'undefined' && isFinalHit && critThisHit
+        && typeof window.SFX.critHit === 'function') {
+      window.SFX.critHit();
     }
     if (isFinalHit && typeof (window as any).triggerCameraFovPunch === 'function') {
       (window as any).triggerCameraFovPunch(critThisHit ? 1.35 : 0.95);
@@ -2901,6 +2902,18 @@ function flushPendingRecruits(): void {
   const maxParty = typeof window.MAX_PARTY === 'number' ? window.MAX_PARTY : 3;
   const partyList = window.party || [];
   const boxList = window.box || [];
+  // 2026/12/09 追加(会話選択肢の拡大): 初めて仲間になる種族を捕まえたときの反応用に、
+  // 加入前の所持種族を控えておく(ボス種族は勝利会話と重なるため対象外)
+  const ownedNamesBefore = new Set<string>();
+  [...partyList, ...boxList].forEach((f: any) => {
+    const speciesName = (f && f.typeRef && f.typeRef.name) || (f && f.name);
+    if (speciesName) ownedNamesBefore.add(speciesName);
+  });
+  const bossTypeNames = new Set<string>();
+  const bossIdxMap: any = (window as any).STAGE_BOSS_TYPE_IDX || {};
+  const enemyTypes: any[] = (window as any).ENEMY_TYPES || [];
+  Object.values(bossIdxMap).forEach((idx: any) => { const t = enemyTypes[idx]; if (t && t.name) bossTypeNames.add(t.name); });
+  const newSpeciesRecruits = list.filter(r => !ownedNamesBefore.has(r.type.name) && !bossTypeNames.has(r.type.name));
   list.forEach((r, i) => {
     const toParty = partyList.length < maxParty;
     if (toParty) {
@@ -2916,6 +2929,38 @@ function flushPendingRecruits(): void {
   if (typeof window.saveGame === 'function') window.saveGame(false);
   // 2026/12/05 追加: 元ネタの種族(いちごスライム等)を仲間にしたら、主人公の形態が解放されることがある
   if (typeof (window as any).checkHeroFormUnlocks === 'function') (window as any).checkHeroFormUnlocks();
+  // 2026/12/09 追加(会話選択肢の拡大): 新しい種族を弁当につめた直後は、スイートポテトの反応と
+  // 3トーンの返事を出す(戦闘画面が閉じてから。会話が開いている間は出さない)
+  if (newSpeciesRecruits.length > 0 && typeof window.showDialogue === 'function') {
+    const names = [...new Set(newSpeciesRecruits.map(r => r.type.name))];
+    const gen = (typeof (window as any).mazeSceneGeneration === 'number') ? (window as any).mazeSceneGeneration : null;
+    setTimeout(() => {
+      if (gen !== null && (window as any).mazeSceneGeneration !== gen) return;
+      if ((window as any).dialogueOpen) return;
+      const first = names[0];
+      window.showDialogue([
+        { name: 'スイートポテト', text: `新しい仲間だね！ ${first}、よろしくね！` },
+        {
+          choiceTitle: '新しい仲間への へんじ',
+          choicePrompt: 'なんて言う？',
+          choice: [
+            { label: '一緒に冒険しよう！', tone: 'serious', lines: [
+              { name: 'あなた', text: '一緒に冒険しよう！' },
+              { name: 'スイートポテト', text: 'ふふっ、いい返事。みんなで強くなろうね！' },
+            ]},
+            { label: 'よろしくね！', tone: 'normal', lines: [
+              { name: 'あなた', text: 'よろしくね！' },
+              { name: 'スイートポテト', text: 'うんうん。仲間が増えるのは嬉しいね。' },
+            ]},
+            { label: 'お弁当、美味しかった？', tone: 'funny', lines: [
+              { name: 'あなた', text: 'お弁当、美味しかった？' },
+              { name: 'スイートポテト', text: 'あらあら。仲間になった理由は、それかもね？' },
+            ]},
+          ],
+        },
+      ]);
+    }, 900);
+  }
 }
 
 /* ---------------------------------------------------------

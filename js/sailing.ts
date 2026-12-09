@@ -176,11 +176,34 @@ function sailCollectTreasure(id: string): void {
   const st = sailTreasures.find(t => t.def.id === id);
   if (st && st.mesh) st.mesh.visible = false;
   if (typeof (window as any).SFX !== 'undefined' && typeof (window as any).SFX.fanfare === 'function') (window as any).SFX.fanfare();
-  if (typeof showToast === 'function') {
-    const extras = [
-      def.berries > 0 ? `野いちご${def.berries}こ` : '',
-      def.nuts > 0 ? `木の実${def.nuts}こ` : '',
-    ].filter(Boolean).join('と');
+  const extras = [
+    def.berries > 0 ? `野いちご${def.berries}こ` : '',
+    def.nuts > 0 ? `木の実${def.nuts}こ` : '',
+  ].filter(Boolean).join('と');
+  // 2026/12/09 追加(会話選択肢の拡大): 海のお宝を見つけたときは会話で喜びの返事を選ぶ
+  if (typeof showDialogue === 'function') {
+    showDialogue([
+      { name: '海のお宝', text: `お宝を 引き上げた！ ${coins}G${extras ? 'と' + extras : ''}を 手に入れた` },
+      {
+        choiceTitle: '海のお宝への へんじ',
+        choicePrompt: 'なんて言う？',
+        choice: [
+          { label: '大事に使おう！', tone: 'serious', lines: [
+            { name: 'あなた', text: '大事に使おう！' },
+            'お宝は、夕日の光を受けてきらりと光った。',
+          ]},
+          { label: 'やったー！', tone: 'normal', lines: [
+            { name: 'あなた', text: 'やったー！' },
+            '波の音が、祝福するように響いた。',
+          ]},
+          { label: '海賊みたいだね', tone: 'funny', lines: [
+            { name: 'あなた', text: '海賊みたいだね。' },
+            '……海賊ではなく、立派な冒険者だ。たぶん。',
+          ]},
+        ],
+      },
+    ]);
+  } else if (typeof showToast === 'function') {
     showToast(`お宝を 引き上げた！ ${coins}G${extras ? 'と' + extras : ''}を 手に入れた`);
   }
   if (typeof saveGame === 'function') saveGame(false);
@@ -3420,6 +3443,39 @@ function sailReturnToPort(): void {
   }, 380);
 }
 
+/** 2026/12/09 追加(会話選択肢の拡大): 新しい海域へ初めて入ったときの会話(返事は3トーン) */
+function sailMaybeShowNewAreaDialogue(areaId: number): void {
+  const flags: any = (typeof window.storyFlags !== 'undefined') ? window.storyFlags
+    : ((typeof storyFlags !== 'undefined') ? storyFlags : {});
+  const key = 'areaSeen_' + areaId;
+  if (flags[key]) return;
+  flags[key] = true;
+  if (typeof saveGame === 'function') saveGame(false);
+  if (typeof showDialogue !== 'function') return;
+  const area = sailAreaById(areaId);
+  showDialogue([
+    { name: area.name, text: `${area.name} に 入った！` },
+    {
+      choiceTitle: area.name + 'への へんじ',
+      choicePrompt: 'なんて言う？',
+      choice: [
+        { label: '新しい海だ！ 進もう！', tone: 'serious', lines: [
+          { name: 'あなた', text: '新しい海だ！ 進もう！' },
+          '船は、新しい海の風を受けて進み出した。',
+        ]},
+        { label: '着いたー！', tone: 'normal', lines: [
+          { name: 'あなた', text: '着いたー！' },
+          '海図に、新しい海域が書き加えられた。',
+        ]},
+        { label: '海の色、違うね', tone: 'funny', lines: [
+          { name: 'あなた', text: '海の色、違うね。' },
+          '海域ごとに、海の顔は違うのだ。',
+        ]},
+      ],
+    },
+  ]);
+}
+
 /** 海域間ゲートを通って隣の海域へ出る (無料・無処理) */
 function sailTravelThroughGate(gate: SailGateDef): void {
   if (!sailingActive || sailTransitioning) return;
@@ -3469,6 +3525,7 @@ function sailTravelThroughGate(gate: SailGateDef): void {
             if (typeof showToast === 'function') {
               showToast(`🌊 ${sailAreaById(gate.toAreaId).name} に 入った`);
             }
+            sailMaybeShowNewAreaDialogue(gate.toAreaId);
           });
         }
       } catch (e) {
@@ -3481,6 +3538,7 @@ function sailTravelThroughGate(gate: SailGateDef): void {
     if (!loadingShown && typeof showToast === 'function') {
       showToast(`🌊 ${sailAreaById(gate.toAreaId).name} に 入った`);
     }
+    if (!loadingShown) sailMaybeShowNewAreaDialogue(gate.toAreaId);
   }, 380);
 }
 
@@ -4265,7 +4323,40 @@ function sailUpdateBigShipPresence(dt: number, now: number, bx: number, bz: numb
    影: 近づくと追いかけてくる。ダッシュでまける。捕まると水しぶきで押し出されるだけ
 --------------------------------------------------------- */
 function sailGiantToastFirst(state: SailGiantState, text: string): void {
-  if (sailGiantMarkSeen(state.def.id) && typeof showToast === 'function') showToast(text);
+  if (!sailGiantMarkSeen(state.def.id)) return;
+  // 2026/12/09 追加(会話選択肢の拡大): 初回遭遇はトーストではなく会話で出し、返事を3トーンで選ぶ
+  if (typeof showDialogue !== 'function') {
+    if (typeof showToast === 'function') showToast(text);
+    return;
+  }
+  const reactions: Record<string, { title: string; s: [string, string, string]; n: [string, string, string]; f: [string, string, string] }> = {
+    whale: { title: 'でかクジラへの へんじ',
+      s: ['一緒に泳ごう！', '一緒に泳ごう！', 'でかクジラは、嬉しそうに潮を吹いた。'],
+      n: ['こんにちは！', 'こんにちは！', 'でかクジラは、ゆっくりと船の横に付いた。'],
+      f: ['潮、かけないでね？', '潮、かけないでね？', 'でかクジラは、いたずらっぽく潮を吹いた。'] },
+    jelly: { title: 'クラゲの群れへの へんじ',
+      s: ['きれいだね……', 'きれいだね……。', 'クラゲたちは、ふわりと光って答えた。'],
+      n: ['こんにちは！', 'こんにちは！', 'クラゲたちは、ゆっくりと漂い続けた。'],
+      f: ['刺さないでね？', '刺さないでね？', 'クラゲたちは、遠くでふわりと光った。'] },
+    turtle: { title: '巨大海亀への へんじ',
+      s: ['甲羅の島、すごい！', '甲羅の島、すごい！', '巨大海亀は、のんびりと泳ぎ続けた。'],
+      n: ['こんにちは！', 'こんにちは！', '巨大海亀は、ゆっくりと首を動かした。'],
+      f: ['背中、乗ってもいい？', '背中、乗ってもいい？', '巨大海亀は、甲羅の島をこちらへ向けてくれた。'] },
+  };
+  const r = reactions[state.def.kind];
+  if (!r) { if (typeof showToast === 'function') showToast(text); return; }
+  const opt = (o: [string, string, string], tone: string) => ({
+    label: o[0], tone,
+    lines: [{ name: 'あなた', text: o[1] }, o[2]],
+  });
+  showDialogue([
+    { name: state.def.name, text },
+    {
+      choiceTitle: r.title,
+      choicePrompt: 'なんて言う？',
+      choice: [opt(r.s, 'serious'), opt(r.n, 'normal'), opt(r.f, 'funny')],
+    },
+  ]);
 }
 
 function sailUpdateGiants(dt: number, now: number, holdPosition: boolean): void {
@@ -4364,7 +4455,30 @@ function sailUpdateGiants(dt: number, now: number, holdPosition: boolean): void 
                 ? (window as any).scaleCoinReward(1000) : 1000;
               if (typeof window.coins === 'number') window.coins += reward;
               if (typeof window.updateCurrencyUI === 'function') window.updateCurrencyUI();
-              if (typeof showToast === 'function') showToast(`影を まいた！ ごほうびに ${reward}G もらった`);
+              // 2026/12/09 追加(会話選択肢の拡大): 初回に影をまいたときは会話で喜びの返事を選ぶ
+              if (typeof showDialogue === 'function') {
+                showDialogue([
+                  { name: '巨大な影', text: `影を まいた！ ごほうびに ${reward}G もらった` },
+                  {
+                    choiceTitle: '巨大な影への へんじ',
+                    choicePrompt: 'なんて言う？',
+                    choice: [
+                      { label: '逃げ切った！', tone: 'serious', lines: [
+                        { name: 'あなた', text: '逃げ切った！' },
+                        '巨大な影は、深みへと消えていった。',
+                      ]},
+                      { label: 'やったー！', tone: 'normal', lines: [
+                        { name: 'あなた', text: 'やったー！' },
+                        '海の底で、大きな影がゆっくりと離れていった。',
+                      ]},
+                      { label: 'もう追いかけてこないでね', tone: 'funny', lines: [
+                        { name: 'あなた', text: 'もう追いかけてこないでね。' },
+                        '巨大な影は、背びれを一振りして消えた。……また来そうだ。',
+                      ]},
+                    ],
+                  },
+                ]);
+              } else if (typeof showToast === 'function') showToast(`影を まいた！ ごほうびに ${reward}G もらった`);
             } else if (typeof showToast === 'function') {
               showToast('影を まいた！');
             }

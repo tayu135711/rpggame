@@ -70,6 +70,8 @@ interface Fighter {
   // 捕獲モンスターと同じ扱い(装備不可・図鑑登録なし)の"普通の仲間"として振る舞うが、
   // 将来イベント分岐(例:再訪演出)を作る時の判定用に用意しておく。
   isDrawnAlly?: boolean;
+  /** 2026/12/09 追加: お絵かき味方の性格(AI評価で付く)。セーブにも保存し、ステータス画面に出す */
+  drawnPersonality?: string;
   element?: ElementKey;
   skillProfile?: SkillDef;
   typeRef?: FighterTypeRef | null;

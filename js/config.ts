@@ -1015,10 +1015,17 @@ const GOLDEN_CHEST_RARITY_TIERS: Array<{ minStage: number; weights: number[] }> 
   { minStage: 9, weights: [28, 30, 24, 16, 2] },   // ステージ9〜12: ☆3が増える
   { minStage: 13, weights: [18, 26, 26, 26, 4] },  // ステージ13〜16: ☆4が増え、☆5はまれ
 ];
-// 2026/12/09 追加(星5を本当にレアに): ボス再戦宝箱で、固定ドロップ所持後に
-// 星5表の装備が出る確率。従来は2回目の再戦で確定だったため、20ボス×2回で
-// 星5が20個集まってしまっていた。15%に絞り、外れたら通常の装備抽選になる。
-const BOSS_REMATCH_STAR5_CHANCE = 0.15;
+// 2026/12/09 追加(星5を本当にレアに): ボス再戦宝箱の装備1品が星5へ格上げされる確率。
+// 従来は2回目の再戦で星5が確定していたため、21ボス×2回で星5が集まってしまっていた。
+// 2026/12/09 調整(監査で確定): 15%では再戦7回に1回星5が出て、丁寧な通しプレイで
+// 星5が15個以上集まり「ごくまれ」とは言えなかった。また特技変更の星5 3品は金の宝箱
+// の目玉だけが経路で、目玉抽選の期待値が約4〜5回のため実質集め切れなかった。
+// そこで再戦の抽選プールに特技変更の星5も入れ (maze-generate.ts の
+// getBossRematchStar5Pool)、確率は5%にした。名前つき星5は全31品、抽選対象は
+// 固定星5の4品を除く27品。プールは所持済みを除くため当たりは常に新規で、
+// 全種収集の期待再戦は 27/0.05=540回 (90%点約670回)。天井保証は付けない。
+// 調整はこの定数1か所で完結する。
+const BOSS_REMATCH_STAR5_CHANCE = 0.05;
 function rollGoldenChestRarity(stageNo: number | null | undefined): Rarity {
   const stage = (typeof stageNo === 'number' && Number.isFinite(stageNo)) ? stageNo : 1;
   const effective = stage >= 100 ? 13 : Math.max(1, Math.min(16, stage));

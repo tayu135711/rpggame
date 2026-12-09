@@ -72,11 +72,12 @@ window.fetch = async (url, opts = {}) => {
   if (u.includes('/api/v1/arena/ranking')) return json(200, { ranking: [{ playerId: 'x', displayName: 'ライバル', wins: 3, losses: 1 }] });
   if (u.endsWith('/api/v1/feedback')) return json(202, { accepted: true });
   if (u.endsWith('/api/v1/presence')) return json(200, { ok: true });
-  if (u.endsWith('/api/v1/drawn-ally/design')) return json(200, {
-    name: 'プリンまる', element: 'light', secondaryElement: 'fire',
-    primaryColor: '#f2c14e', secondaryColor: '#e08a2e', aspect: 1.1, coverage: 0.8,
-    spikeCount: 3, skillName: 'ぷるぷるダンス', skillDesc: 'ゆれて味方を元気にする',
-    personality: 'のんびり屋', motif: 'プリン', source: 'gemini',
+  // 2026/12/09: AI一本化。デザイン生成ではなく、描いた絵の評価(describe)を返す
+  if (u.endsWith('/api/v1/drawn-ally/describe')) return json(200, {
+    name: 'あかまる', element: 'water', skillName: 'あかあかヒール',
+    skillDesc: 'AIの説明(採用されない)', personality: 'げんきもの',
+    features: ['まるい', 'きらきら'], statFocus: 'attack', skillEffect: 'heal',
+    evaluation: 'まるくて元気な絵だね', source: 'gemini',
   });
   if (u.endsWith('/api/v1/maintenance-probe')) return json(503, { errorCode: 'maintenance', message: 'テストメンテナンス中です', retryable: true });
   if (u.endsWith('/api/v1/version')) return json(200, { apiVersion: 1, minClientVersion: '1.0.0', latestClientVersion: '1.0.0', forceUpdateBelow: '1.0.0', updateMessage: '', cloudSaveEnabled: true });
@@ -566,25 +567,62 @@ async function waitFor(label, fn, timeoutMs = 15000) {
   check('未読バッジが消える', document.getElementById('title-announce-badge').style.display === 'none');
   document.querySelector('#announcements-modal .online-feature-close-btn').click();
 
-  // AIデザイン生成
-  const aiBtn = document.getElementById('btn-ally-draw-ai');
-  check('AIにおまかせボタンがある', !!aiBtn);
+  // お絵かき完成＋AI評価(2026/12/09: 「AIにおまかせ」廃止・一本化)
+  check('AIにおまかせボタンが無い', !document.getElementById('btn-ally-draw-ai'));
   // テスト環境には3D描画が無いため、見た目生成だけ止める（加入・技の検証が目的）
   window.addFieldFollower = () => {};
   window.getFighterIconUrl = () => '';
   window.saveGame = () => true;
   const rosterCount = () => window.eval('party.length + (typeof box !== "undefined" ? box.length : 0)');
   const partyBefore = rosterCount();
-  aiBtn.click();
-  await waitFor('AIデザインの仲間加入', async () => rosterCount() === partyBefore + 1);
-  const aiFighter = window.eval('[...party, ...(typeof box !== "undefined" ? box : [])].find(f => f && f.name === "プリンまる")');
-  check('AIデザインの仲間が加入する', !!aiFighter);
-  check('AIの技名が付く', !!aiFighter && aiFighter.typeRef && aiFighter.typeRef.skillProfile
-    && aiFighter.typeRef.skillProfile.name === 'ぷるぷるダンス');
-  check('デザインAPIが呼ばれた', calls.some(c => c.includes('/drawn-ally/design')));
+  // 全面を炎の色で塗った絵として解析させる(色判定は炎・塗り量は最大になる)
+  const origGetContext = window.HTMLCanvasElement.prototype.getContext;
+  window.HTMLCanvasElement.prototype.getContext = function () {
+    const base = origGetContext.call(this);
+    return Object.assign(base, {
+      getImageData: (x, y, w, h) => {
+        const data = new Uint8ClampedArray(w * h * 4);
+        for (let i = 0; i < data.length; i += 4) { data[i] = 200; data[i + 1] = 54; data[i + 2] = 26; data[i + 3] = 255; }
+        return { data, width: w, height: h };
+      },
+    });
+  };
+  window.startCharacterDrawEvent(() => {});
+  const drawCanvas = document.getElementById('ally-draw-canvas');
+  drawCanvas.width = 300;
+  drawCanvas.height = 200;
+  window.eval('allyDrawState.drawnLength = 200; allyDrawState.strokeCount = 3;');
+  document.getElementById('btn-ally-draw-done').click();
+  await waitFor('お絵かき味方の加入', async () => rosterCount() === partyBefore + 1);
+  const aiFighter = window.eval('[...party, ...(typeof box !== "undefined" ? box : [])].find(f => f && f.name === "あかまる")');
+  check('AIの名前で仲間が加入する', !!aiFighter);
+  check('使っていない色のAI属性(water)は採用されず炎のまま', !!aiFighter && aiFighter.element === 'fire',
+    aiFighter ? aiFighter.element : 'no fighter');
+  check('AIの技名が付き、型は回復', !!aiFighter && aiFighter.typeRef && aiFighter.typeRef.skillProfile
+    && aiFighter.typeRef.skillProfile.name === 'あかあかヒール'
+    && aiFighter.typeRef.skillProfile.role === 'heal');
+  check('技の説明は型の説明(AI説明は不採用)', !!aiFighter
+    && !aiFighter.typeRef.skillProfile.desc.includes('採用されない'));
+  check('性格が保存される', !!aiFighter && aiFighter.drawnPersonality === 'げんきもの');
+  // 全面塗り(coverage=1)で予算を出し、attack寄せ(攻撃×1.12・HP×0.94)後の期待値と比べる
+  const expected = JSON.parse(window.eval('JSON.stringify((() => {'
+    + ' const mid = interpolateAllyDrawBaseHp(getHighestClearedStageNo());'
+    + ' const eff = Math.round(mid * 1.15); const b = calcRecruitStats(eff, false);'
+    + ' return { atk: Math.round(b.atk * 1.12), maxHp: Math.round(b.maxHp * 0.94) }; })())'));
+  check('attack寄せで能力が配分される', !!aiFighter && aiFighter.atk === expected.atk && aiFighter.maxHp === expected.maxHp,
+    aiFighter ? `atk=${aiFighter.atk}/${expected.atk} maxHp=${aiFighter.maxHp}/${expected.maxHp}` : 'no fighter');
+  check('説明APIが呼ばれデザインAPIは呼ばれない',
+    calls.some(c => c.includes('/drawn-ally/describe')) && !calls.some(c => c.includes('/drawn-ally/design')));
   const revealSkill = document.getElementById('ally-draw-reveal-skill');
-  check('誕生リビールに技名が出る', !!revealSkill && revealSkill.textContent.includes('ぷるぷるダンス'),
+  check('誕生リビールに技名が出る', !!revealSkill && revealSkill.textContent.includes('あかあかヒール'),
     revealSkill ? revealSkill.textContent : 'no element');
+  const revealEval = document.getElementById('ally-draw-reveal-eval');
+  check('誕生リビールに評価の一言が出る', !!revealEval && revealEval.textContent.includes('まるくて元気な絵だね'),
+    revealEval ? revealEval.textContent : 'no element');
+  const revealGrowth = document.getElementById('ally-draw-reveal-growth');
+  check('誕生リビールに伸びた能力が出る', !!revealGrowth && revealGrowth.textContent.includes('こうげきが伸びた'),
+    revealGrowth ? revealGrowth.textContent : 'no element');
+  window.HTMLCanvasElement.prototype.getContext = origGetContext;
 
   console.log(`\n結果: ${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);

@@ -290,32 +290,25 @@ check('初回は証だけ (証を渡したらカテゴリ付与をしない)',
   maze.includes('bossProofGranted') && maze.includes('if (bossProofGranted)'));
 check('証＋装備の二重付与は廃止された',
   !maze.includes("chest.isBossReward && typeof collectStoryItem === 'function'"));
-check('再戦の装備は再戦表→固定ドロップ(未所持)→ランダムの順',
-  maze.includes('resolveBossRematchEquipSpec') && maze.includes('BOSS_REMATCH_DROP_TABLE'));
-// 2026/12/08 追加(夜間監査): 星5再戦表の配線と優先順位(固定品→星5→ランダム)
+check('再戦の装備は星5抽選→再戦表→固定ドロップ(未所持)→ランダムの順',
+  maze.includes('resolveBossRematchEquipSpec') && maze.includes('BOSS_REMATCH_DROP_TABLE') && maze.includes('rollBossRematchStar5(chest)'));
+// 2026/12/09 変更(星5の希少化): 星5は確定ではなく確率抽選。抽選の境界・プールの
+// 解禁/所持除外は test_boss_rematch_star5.js が固定し、ここでは優先順位だけを見る
 {
   const owned = new Set();
+  let lotteryHit = false;
   const resolveRematch = loadActualFunction('js/maze-generate.ts', 'resolveBossRematchEquipSpec', {
     resolveBossNameForRewardChest: () => 'テストボス',
     BOSS_FIXED_DROP_TABLE: { 'テストボス': { name: '固定の帽子', part: '頭', rarity: 4 } },
-    getBossStar5DropSpec: () => ({ name: '星5の帽子', part: '頭', rarity: 5 }),
+    rollBossRematchStar5: () => (lotteryHit ? { name: '星5の帽子', part: '頭', rarity: 5, fromStar5Lottery: true } : null),
     ownsEquipNamed: (name) => owned.has(name),
-    // 2026/12/09: 星5は15%抽選になった。配線確認のため確率1で固定する
-    BOSS_REMATCH_STAR5_CHANCE: 1,
   }).invoke;
-  check('星5配線: 固定品が未所持なら固定品が先', resolveRematch({})?.name === '固定の帽子');
+  check('星5抽選: 外れたら固定品(未所持)が出る', resolveRematch({})?.name === '固定の帽子');
+  lotteryHit = true;
+  check('星5抽選: 当たったら固定品が未所持でも星5が先 (装備枠の格上げ)', resolveRematch({})?.name === '星5の帽子');
+  lotteryHit = false;
   owned.add('固定の帽子');
-  check('星5配線: 固定品を集め切ったら星5が出る(抽選に当たった場合)', resolveRematch({})?.name === '星5の帽子');
-  const resolveRematchMiss = loadActualFunction('js/maze-generate.ts', 'resolveBossRematchEquipSpec', {
-    resolveBossNameForRewardChest: () => 'テストボス',
-    BOSS_FIXED_DROP_TABLE: { 'テストボス': { name: '固定の帽子', part: '頭', rarity: 4 } },
-    getBossStar5DropSpec: () => ({ name: '星5の帽子', part: '頭', rarity: 5 }),
-    ownsEquipNamed: (name) => owned.has(name),
-    BOSS_REMATCH_STAR5_CHANCE: 0,
-  }).invoke;
-  check('星5配線: 抽選に外れたらランダムへ落ちる(null)', resolveRematchMiss({}) === null);
-  owned.add('星5の帽子');
-  check('星5配線: 星5も所持済みならランダムへ(null)', resolveRematch({}) === null);
+  check('星5抽選: 外れて固定も所持済みならランダムへ(null)', resolveRematch({}) === null);
   const resolveEx = loadActualFunction('js/maze-generate.ts', 'getBossFixedDropSpec', {
     resolveBossNameForRewardChest: () => 'テストボス',
     BOSS_FIXED_DROP_TABLE: { 'テストボス': { name: '固定の帽子', part: '頭', rarity: 4 } },

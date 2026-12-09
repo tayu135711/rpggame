@@ -117,11 +117,22 @@ if (DEFS) {
         `partySize=${def.partySize}`);
       for (const kind of ['challenge', 'win', 'rematch']) {
         const lines = def[kind];
+        // 2026/12/09 変更(会話選択肢の拡大): win の最後に3トーン選択肢行が入る。
+        // セリフ行は従来どおりトレーナーの行だけ、選択肢行は別に点検する。
+        const spoken = Array.isArray(lines) ? lines.filter(l => typeof l.name === 'string') : [];
         check(`トレーナー ${key} の${kind}のセリフがある`,
-          Array.isArray(lines) && lines.length > 0
-          && lines.every(l => typeof l.name === 'string' && l.name.startsWith('トレーナーの')
+          Array.isArray(lines) && lines.length > 0 && spoken.length > 0
+          && spoken.every(l => l.name.startsWith('トレーナーの')
             && typeof l.text === 'string' && l.text.length > 0),
           JSON.stringify(lines));
+        if (kind === 'win') {
+          const cl = Array.isArray(lines) ? lines.find(l => Array.isArray(l.choice)) : null;
+          check(`トレーナー ${key} のwinに3トーン選択肢がある`,
+            !!cl && cl.choice.length === 3
+            && JSON.stringify(cl.choice.map(o => o.tone)) === JSON.stringify(['serious', 'normal', 'funny'])
+            && cl.choice.every(o => Array.isArray(o.lines) && o.lines.length > 0),
+            JSON.stringify(cl));
+        }
       }
     }
   }

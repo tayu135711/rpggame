@@ -519,6 +519,26 @@ function giveFishToTakeo(): void {
   if (typeof window.saveGame === 'function') window.saveGame(false);
   const lines: any[] = [
     { name: 'タケオ', text: `ありがとう！ ${given}ぴき もらったぞ（合計 ${total}ぴき）` },
+    // 2026/12/09 追加(会話選択肢の拡大): 用事の完了時に3トーンで返事を選ぶ。
+    // タケオの新規行は録音が無いため無音配線(文字表示のみ)。録音候補は報告に一覧化する。
+    {
+      choiceTitle: 'タケオへの へんじ',
+      choicePrompt: 'なんて返事する？',
+      choice: [
+        { label: 'また釣ってきます！', tone: 'serious', lines: [
+          { name: 'あなた', text: 'また釣ってきます！' },
+          { name: 'タケオ', text: 'おう！ 頼もしいな。無理はすんなよ。' },
+        ]},
+        { label: 'どういたしまして', tone: 'normal', lines: [
+          { name: 'あなた', text: 'どういたしまして。' },
+          { name: 'タケオ', text: 'へへっ、ありがとよ。' },
+        ]},
+        { label: '魚、美味しかった？', tone: 'funny', lines: [
+          { name: 'あなた', text: '魚、美味しかった？' },
+          { name: 'タケオ', text: 'はっはっは！ まだ食ってねえよ。今夜の楽しみだ。' },
+        ]},
+      ],
+    },
   ];
   if (justUnlocked) {
     lines.push({ name: 'タケオ', text: '……おい、聞いてくれ。あんまり魚をもらいすぎたせいか、海の魚たちが うらみを 持って 集まってるらしい' });
@@ -540,6 +560,39 @@ function talkToTakeoErrand(): void {
     if (typeof window.saveGame === 'function') window.saveGame(false);
   }
 
+  // 2026/12/09 追加(会話選択肢の拡大): 初回の用事では、依頼の会話を先に流し、
+  // 返事を3トーンで選んでから用事メニューへ進む。タケオの新規行は無音配線。
+  if (firstTalk) {
+    window.showDialogue([
+      { name: 'タケオ', text: 'おう、ちょうどよかった。ひとつ頼みがあるんだ。' },
+      { name: 'タケオ', text: '丘の木の実や野いちごを、たまに集めてきてくれねえか。島の蓄えになるんだ。' },
+      {
+        choiceTitle: 'タケオの たのみへの へんじ',
+        choicePrompt: 'なんて返事する？',
+        choice: [
+          { label: 'まかせて！ 集めてくるよ', tone: 'serious', lines: [
+            { name: 'あなた', text: 'まかせて！ 集めてくるよ。' },
+            { name: 'タケオ', text: 'おう！ 頼もしいな。丘の木のところで採れるからな。' },
+          ]},
+          { label: '分かった', tone: 'normal', lines: [
+            { name: 'あなた', text: '分かった。' },
+            { name: 'タケオ', text: 'ありがとよ。無理のない範囲でな。' },
+          ]},
+          { label: 'つまみ食いしてもいい？', tone: 'funny', lines: [
+            { name: 'あなた', text: 'つまみ食いしてもいい？' },
+            { name: 'タケオ', text: 'はっはっは！ 少しならな。全部食うなよ！' },
+          ]},
+        ],
+      },
+    ], () => showTakeoErrandMenu());
+    return;
+  }
+  showTakeoErrandMenu();
+}
+
+/** タケオへのようじメニュー (2026/12/09: 初回依頼の会話から分離) */
+function showTakeoErrandMenu(): void {
+  if (typeof window.showDialogue !== 'function') return;
   // 2026/12/08 変更: 別窓の確認ダイアログをやめ、会話ボックス内の選択肢にする
   // (タケオに話しかけるたびに窓が出るのが煩わしいという実機の指摘)
   let pendingAction: (() => void) | null = null;

@@ -2901,6 +2901,18 @@ function flushPendingRecruits(): void {
   const maxParty = typeof window.MAX_PARTY === 'number' ? window.MAX_PARTY : 3;
   const partyList = window.party || [];
   const boxList = window.box || [];
+  // 2026/12/09 追加(会話選択肢の拡大): 初めて仲間になる種族を捕まえたときの反応用に、
+  // 加入前の所持種族を控えておく(ボス種族は勝利会話と重なるため対象外)
+  const ownedNamesBefore = new Set<string>();
+  [...partyList, ...boxList].forEach((f: any) => {
+    const speciesName = (f && f.typeRef && f.typeRef.name) || (f && f.name);
+    if (speciesName) ownedNamesBefore.add(speciesName);
+  });
+  const bossTypeNames = new Set<string>();
+  const bossIdxMap: any = (window as any).STAGE_BOSS_TYPE_IDX || {};
+  const enemyTypes: any[] = (window as any).ENEMY_TYPES || [];
+  Object.values(bossIdxMap).forEach((idx: any) => { const t = enemyTypes[idx]; if (t && t.name) bossTypeNames.add(t.name); });
+  const newSpeciesRecruits = list.filter(r => !ownedNamesBefore.has(r.type.name) && !bossTypeNames.has(r.type.name));
   list.forEach((r, i) => {
     const toParty = partyList.length < maxParty;
     if (toParty) {
@@ -2916,6 +2928,38 @@ function flushPendingRecruits(): void {
   if (typeof window.saveGame === 'function') window.saveGame(false);
   // 2026/12/05 追加: 元ネタの種族(いちごスライム等)を仲間にしたら、主人公の形態が解放されることがある
   if (typeof (window as any).checkHeroFormUnlocks === 'function') (window as any).checkHeroFormUnlocks();
+  // 2026/12/09 追加(会話選択肢の拡大): 新しい種族を弁当につめた直後は、スイートポテトの反応と
+  // 3トーンの返事を出す(戦闘画面が閉じてから。会話が開いている間は出さない)
+  if (newSpeciesRecruits.length > 0 && typeof window.showDialogue === 'function') {
+    const names = [...new Set(newSpeciesRecruits.map(r => r.type.name))];
+    const gen = (typeof (window as any).mazeSceneGeneration === 'number') ? (window as any).mazeSceneGeneration : null;
+    setTimeout(() => {
+      if (gen !== null && (window as any).mazeSceneGeneration !== gen) return;
+      if ((window as any).dialogueOpen) return;
+      const first = names[0];
+      window.showDialogue([
+        { name: 'スイートポテト', text: `新しい仲間だね！ ${first}、よろしくね！` },
+        {
+          choiceTitle: '新しい仲間への へんじ',
+          choicePrompt: 'なんて言う？',
+          choice: [
+            { label: '一緒に冒険しよう！', tone: 'serious', lines: [
+              { name: 'あなた', text: '一緒に冒険しよう！' },
+              { name: 'スイートポテト', text: 'ふふっ、いい返事。みんなで強くなろうね！' },
+            ]},
+            { label: 'よろしくね！', tone: 'normal', lines: [
+              { name: 'あなた', text: 'よろしくね！' },
+              { name: 'スイートポテト', text: 'うんうん。仲間が増えるのは嬉しいね。' },
+            ]},
+            { label: 'お弁当、美味しかった？', tone: 'funny', lines: [
+              { name: 'あなた', text: 'お弁当、美味しかった？' },
+              { name: 'スイートポテト', text: 'あらあら。仲間になった理由は、それかもね？' },
+            ]},
+          ],
+        },
+      ]);
+    }, 900);
+  }
 }
 
 /* ---------------------------------------------------------

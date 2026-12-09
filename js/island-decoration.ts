@@ -454,12 +454,38 @@ const DECORATION_FIXED_BUILDINGS: Array<{ x: number; z: number; radius: number }
   { x: PORT_POS.x, z: PORT_POS.z, radius: 1.8 },
 ];
 
+/** 港・釣り桟橋の一本道(幅±0.9の歩けるレーン)をふさぐか。じゆう配置と同じ計算 */
+function decorationBlocksLane(radius: number, x: number, z: number, islandRadius: number): 'port' | 'fishing' | null {
+  const laneInset = Math.max(0, islandRadius - 1.0);
+  const portLen = Math.hypot(PORT_POS.x, PORT_POS.z) || 1;
+  if (decorationDistanceToSegment(
+    x, z,
+    PORT_POS.x / portLen * laneInset, PORT_POS.z / portLen * laneInset,
+    PORT_POS.x / portLen * (portLen + 3.5), PORT_POS.z / portLen * (portLen + 3.5),
+  ) < radius + 0.9 + 0.15) return 'port';
+  if (typeof FISHING_DOCK_START !== 'undefined' && typeof FISHING_DOCK_END !== 'undefined') {
+    const fishLen = Math.hypot(FISHING_DOCK_START.x, FISHING_DOCK_START.z) || 1;
+    if (decorationDistanceToSegment(
+      x, z,
+      FISHING_DOCK_START.x / fishLen * laneInset, FISHING_DOCK_START.z / fishLen * laneInset,
+      FISHING_DOCK_END.x, FISHING_DOCK_END.z,
+    ) < radius + 0.9 + 0.15) return 'fishing';
+  }
+  return null;
+}
+
 function canMoveDecorationTo(target: { id: string; radius: number }, x: number, z: number): boolean {
   const islandRadius = typeof getCurrentIslandRadius === 'function' ? getCurrentIslandRadius() : 12;
   const isBoundaryRock = target.id.startsWith('boundary-rock-');
   if (!isBoundaryRock && Math.hypot(x, z) + target.radius > islandRadius - 0.25) return false;
 
   if (DECORATION_FIXED_BUILDINGS.some(building => Math.hypot(x - building.x, z - building.z) < target.radius + building.radius + 0.2)) return false;
+
+  // 2026/12/09 追加(詰み防止): じゆう配置と同じく、プレイヤーの出現地点(0, 3.6)の
+  // 上と、港・釣り桟橋の一本道には動かせる飾りも置けない。噴水を出現地点へ
+  // 動かすと、島に戻るたびにめり込んで動けなくなるため。
+  if (Math.hypot(x - 0, z - 3.6) < target.radius + 0.8 + 0.2) return false;
+  if (decorationBlocksLane(target.radius, x, z, islandRadius)) return false;
 
   if (getDecorationMovableTargets().some(other => other.id !== target.id
       && Math.hypot(x - other.x, z - other.z) < target.radius + other.radius + 0.2)) return false;
@@ -1465,6 +1491,10 @@ function getMovablePlacementIssue(target: { id: string; radius: number }, x: num
   const islandRadius = typeof getCurrentIslandRadius === 'function' ? getCurrentIslandRadius() : 12;
   if (!target.id.startsWith('boundary-rock-') && Math.hypot(x, z) + target.radius > islandRadius - 0.25) return '島の外には置けないよ';
   if (DECORATION_FIXED_BUILDINGS.some(b => Math.hypot(x - b.x, z - b.z) < target.radius + b.radius + 0.2)) return '施設や人の近くには置けないよ';
+  if (Math.hypot(x, z - 3.6) < target.radius + 0.8 + 0.2) return '通る場所をふさいでしまうよ';
+  const lane = decorationBlocksLane(target.radius, x, z, islandRadius);
+  if (lane === 'port') return '港への道をふさいでしまうよ';
+  if (lane === 'fishing') return '釣り場への道をふさいでしまうよ';
   if (getDecorationMovableTargets().some(other => other.id !== target.id
       && Math.hypot(x - other.x, z - other.z) < target.radius + other.radius + 0.2)) return 'ほかの飾りと重なってしまうよ';
   if (DECORATION_SLOTS.some(slot => Math.hypot(x - slot.x, z - slot.z) < target.radius + 0.9)) return 'スポットの近くには置けないよ';

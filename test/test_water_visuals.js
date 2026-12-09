@@ -76,6 +76,7 @@ function stripTypes(code) {
   return code
     .replace(/\]\!/g, ']')
     .replace(/\)\!/g, ')')
+    .replace(/: \{[^}]*\} = \{\}/g, ' = {}')
     .replace(/\): \{[^}]*\}\[\]/g, ')')
     .replace(/\): \{[^}]*\}/g, ')')
     .replace(/: MazeCell\[\]\[\]/g, '')

@@ -1876,9 +1876,15 @@ if (autoEquipBtn) {
 const retireBtn         = document.getElementById('btn-retire')!;
 
 function openRetireConfirmDialog(): void {
+  // 2026/12/09 追加(実機指摘): ボスの金宝箱が未開封のまま残っているときは、
+  // 取り逃しに気づけるよう確認文で知らせる (宝箱はボス再戦でまた出る)。
+  const bossChestLeft = typeof (window as any).hasUnopenedBossRewardChest === 'function'
+    && (window as any).hasUnopenedBossRewardChest();
   openConfirmDialog({
     id: 'retire',
-    message: 'たんさくを やめて しまに もどる？\nここまでの たんさくじょうきょうは うしなわれるよ',
+    message: bossChestLeft
+      ? '金の宝箱が まだ残っているよ！\n開けずに しまに もどる？\n（ボスを もう一度たおせば 宝箱は また出るよ）'
+      : 'たんさくを やめて しまに もどる？\nここまでの たんさくじょうきょうは うしなわれるよ',
     yesLabel: 'もどる',
     noLabel: 'やめる',
     initialFocus: 'no',

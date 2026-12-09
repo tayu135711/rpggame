@@ -1174,8 +1174,13 @@ function updateFieldFollowers(dt: number): void {
         model.rotation.y  = Math.atan2(dx, dz);
       }
     }
-    // ふわふわ浮遊
-    model.position.y = Math.sin(performance.now() / 400 + model.id) * 0.05;
+    // ふわふわ浮遊。階段の上では段の高さに乗せる(段に埋まって見えた実機報告への対処)
+    const stairY = (typeof (window as any).stairsHeightAt === 'function')
+      ? (window as any).stairsHeightAt(model.position.x, model.position.z) : 0;
+    const prevStairY = typeof model.userData._stairY === 'number' ? model.userData._stairY : 0;
+    const smoothStairY = prevStairY + (stairY - prevStairY) * Math.min(1, (dt || 0.016) * 10);
+    model.userData._stairY = smoothStairY;
+    model.position.y = smoothStairY + Math.sin(performance.now() / 400 + model.id) * 0.05;
     if (typeof window.updateCharacterPresentation === 'function') window.updateCharacterPresentation(model, performance.now());
     leaderPos = model.position;
   }

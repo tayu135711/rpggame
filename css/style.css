@@ -14517,13 +14517,16 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
    ・「メニュー」ボタンを全画面ボタンの左隣(同じ高さ)へ移して、重ならないようにした
    ・パネルは2列のボタンにして、スクロールしなくても全部見えやすくした
    ・横向きの低い画面(スマホ横持ち)では、3つのまとまりを横に並べる
+   2026/12/09 変更: 全画面切替ボタンは廃止済みのため、その分の余白(50px)を
+   やめてメニューを画面右端へ寄せた(左上の通貨表示と対称の14px)。
+   パネルもボタンの右端にそろえる(right:0)ので、右端の位置は従来と同じ。
 ========================================================= */
 #island-menu-buttons {
   top: calc(max(14px, env(safe-area-inset-top)) - 2px);
-  right: calc(max(14px, env(safe-area-inset-right)) + 40px + 10px);
+  right: max(14px, env(safe-area-inset-right));
 }
 #island-menu-dropdown-panel {
-  right: -50px; /* 全画面ボタンの右端にそろえる(画面の外へはみ出さない) */
+  right: 0; /* ボタンの右端にそろえる(画面の外へはみ出さない) */
   width: min(344px, calc(100vw - 20px));
   min-width: 0;
   max-height: calc(100dvh - 76px);
@@ -14658,7 +14661,8 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
    4個目(リタイア)が画面の下に切れていた。ミニマップもはなすボタンに重なっていた。
    メニューは上の右側に横1列にし、ミニマップは少し小さくし、ジョイスティックも少し小さくする。 */
 @media (orientation: landscape) and (max-height: 520px) and (min-width: 701px) {
-  #explore-menu-buttons { top: 8px; right: 64px; left: auto; margin-top: 0; flex-direction: row; gap: 6px; }
+  /* 2026/12/09: 全画面ボタン廃止に合わせ右端へ寄せた(ミニマップは下の top:62px なので重ならない) */
+  #explore-menu-buttons { top: 8px; right: 8px; left: auto; margin-top: 0; flex-direction: row; gap: 6px; }
   #explore-menu-buttons .btn { min-height: 44px; padding: 6px 12px; font-size: var(--fs-xs); }
   #minimap-wrap { top: 62px; right: 8px; transform: scale(.72); transform-origin: top right; }
   #joystick-base { width: 100px; height: 100px; }
@@ -14666,9 +14670,12 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
 
 /* 横向き(高さ540px以下・幅701px以上): 島のメニューパネル。
    横並びパネル(幅660px)がはなすボタン・ジョイスティックに重なっていたため、
-   少し細くして右を空け、3つのまとまりが1行に入るよう区切りの最小幅も縮める。 */
+   少し細くし、3つのまとまりが1行に入るよう区切りの最小幅も縮める。
+   2026/12/09: 全画面ボタン廃止に合わせ right はボタンの右端(0)にそろえた。
+   パネルの右端は画面右から14pxで従来(24px)とほぼ同じ位置のため、
+   はなすボタン・ジョイスティックとの重なりは増えない。 */
 @media (orientation: landscape) and (max-height: 540px) and (min-width: 701px) {
-  #island-menu-dropdown-panel { width: min(520px, calc(100vw - 20px)); right: 40px; }
+  #island-menu-dropdown-panel { width: min(520px, calc(100vw - 20px)); right: 0; }
   #island-menu-dropdown-panel .island-menu-section { min-width: 150px; }
 }
 

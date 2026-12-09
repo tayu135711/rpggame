@@ -642,7 +642,7 @@
           <ul style="margin:0 0 6px;padding-left:18px;">
             <li>端末を変えたときにセーブを取り戻すための合言葉です</li>
             <li>発行したときに1回だけ表示されます。あとから見ることはできません</li>
-            <li>なくすとセーブを取り戻す方法はありません。大切に控えてください</li>
+            <li>コードと端末の両方を失うと、サーバーに保存したセーブは取り戻せません。大切に控えてください。ファイルに保存しておくと、そちらからも復元できます。</li>
             <li>他の人に見せないでください。知っている人はセーブを引き継げてしまいます</li>
           </ul>
           <p style="margin:0;">データの削除：この画面から、サーバー上のセーブデータをいつでも削除できます。削除すると元に戻せません。端末内のセーブは消えません。</p>
@@ -650,15 +650,17 @@
       </details>
       <button class="btn" id="btn-cloud-delete" type="button" style="margin-top:10px;background:#9b2c2c;">サーバーのデータを削除</button>
     </section>
-    <section class="settings-section" aria-label="セーブデータ">
-      <h3 class="settings-heading">ファイルのバックアップ</h3>
-      <p style="font-size:12px;color:#aaa;margin:0 0 10px;">セーブデータをファイルに書き出して、バックアップできます。</p>
+    <!-- 2026/12/09 変更: 表向きはサーバーへの自動保存だけにし、ファイルの書き出し/復元は
+         折りたたみに残した(機能はそのまま。ボタンとinputのidは不変) -->
+    <details class="settings-section" id="file-backup-details" aria-label="くわしい人向けのバックアップ">
+      <summary class="settings-heading" style="cursor:pointer;padding:12px 0;">くわしい人向けのバックアップ</summary>
+      <p style="font-size:12px;color:#aaa;margin:0 0 10px;">普段は使わなくて大丈夫です。サーバーに保存できないときや、不具合を報告するときに、セーブデータをファイルに書き出して使います。</p>
       <div style="display:flex;gap:10px;flex-wrap:wrap;">
         <button class="btn" id="btn-export-save" type="button" style="flex:1;min-width:140px;background:#2b6cb0;">📥 ファイルに保存</button>
         <button class="btn" id="btn-import-save-trigger" type="button" style="flex:1;min-width:140px;background:#b7791f;">📤 ファイルから復元</button>
         <input type="file" id="input-import-save" accept=".json,application/json" style="display:none;">
       </div>
-    </section>
+    </details>
     <button class="btn audio-settings-close" id="btn-audio-settings-close" type="button">とじる</button>
   </div>
 </div>
@@ -751,6 +753,7 @@
           <button class="btn" id="btn-open-settings"><span class="menu-btn-icon" style="--menu-icon-bg:#cfd8dc" aria-hidden="true">⚙️</span><span class="menu-btn-text"><span class="menu-btn-label">設定</span><span class="menu-btn-desc">画質・音量・遊びやすさ</span></span></button>
           <button class="btn" id="btn-save-game" style="background:var(--defend);"><span class="menu-btn-icon" style="--menu-icon-bg:#a7e8bd" aria-hidden="true">💾</span><span class="menu-btn-text"><span class="menu-btn-label">セーブ</span><span class="menu-btn-desc">今の状態を記録する</span></span></button>
           <button class="btn" id="btn-restore-save" style="background:#8a6aa8;" title="直前のセーブに戻す"><span class="menu-btn-icon" style="--menu-icon-bg:#f7cad9" aria-hidden="true">↩️</span><span class="menu-btn-text"><span class="menu-btn-label">復元</span><span class="menu-btn-desc">直前のセーブに戻す</span></span></button>
+          <button class="btn" id="btn-return-title" title="セーブしてタイトル画面へ戻る"><span class="menu-btn-icon" style="--menu-icon-bg:#cdeac0" aria-hidden="true">🏠</span><span class="menu-btn-text"><span class="menu-btn-label">タイトルに戻る</span><span class="menu-btn-desc">セーブしてタイトル画面へ</span></span></button>
           <span id="save-meta" aria-live="polite"></span>
         </div>
       </div>

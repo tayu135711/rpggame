@@ -79,7 +79,7 @@ check('入口が gameFullyLoaded / isGameFullyLoaded を公開している',
 const legacyMainSrc = read('js/main.ts');
 check('js/main.ts に関所 waitForFullGameScripts がある', legacyMainSrc.includes('function waitForFullGameScripts'));
 check('はじめから が関所を通る', legacyMainSrc.includes('waitForFullGameScripts(startNewGameConfirmed)'));
-check('つづきから が関所を通る', legacyMainSrc.includes('waitForFullGameScripts(startContinueGame)'));
+check('つづきから が関所を通る', legacyMainSrc.includes('waitForFullGameScripts(runContinue)') && legacyMainSrc.includes('startContinueGame();'));
 check('エラー復帰(島に戻る)が関所を通る', legacyMainSrc.includes('waitForFullGameScripts(goIsland)'));
 check('リサイズの resizeBattleCanvas は存在確認してから呼ぶ',
   legacyMainSrc.includes("typeof window.resizeBattleCanvas === 'function'"));

@@ -3374,6 +3374,20 @@ function fruitColorOrderVerdict(pressedIndexes: number[], nextIndex: number): 'c
 }
 if (typeof window !== 'undefined') (window as any).fruitColorOrderVerdict = fruitColorOrderVerdict;
 
+/** パンの焼き色の順番パズル (2026/12/09 追加・迷宮再設計 Phase 3 ステージ8):
+ *  次に開けるべき焼き色の番号 (0=うすい 1=きつね色 2=こんがり)。順番は1階の棚の焼き色で分かる。 */
+const BAKE_COLOR_ORDER_NAMES = ['うすい', 'きつね色', 'こんがり'];
+
+/**
+ * 2026/12/09 追加(迷宮再設計 Phase 3): 焼き色の順番パズルの判定 (純粋関数)。
+ * 色の順番パズルと同じ形で、間違えてもリセットのみ (罰は無い)。
+ */
+function bakeColorOrderVerdict(pressedIndexes: number[], nextIndex: number): 'correct' | 'wrong' | 'complete' {
+  if (nextIndex !== pressedIndexes.length) return 'wrong';
+  return pressedIndexes.length + 1 >= BAKE_COLOR_ORDER_NAMES.length ? 'complete' : 'correct';
+}
+if (typeof window !== 'undefined') (window as any).bakeColorOrderVerdict = bakeColorOrderVerdict;
+
 /** ボタンの見た目を「押されていない状態」に戻す (順番パズルのリセット用) */
 function resetSwitchButtonVisual(btn: MazeSwitchButton): void {
   btn.mesh.userData.pad.position.y = 0.29;
@@ -3386,6 +3400,12 @@ function resetSwitchButtonVisual(btn: MazeSwitchButton): void {
 /** ボタンのID (stage3-f1-fruit-color-{番号}-{r}-{c}) から色の番号を取り出す */
 function fruitColorIndexOfButton(btn: MazeSwitchButton): number {
   const m = /fruit-color-(\d+)-/.exec(String(btn.id || ''));
+  return m ? Number(m[1]) : -1;
+}
+
+/** ボタンのID (stage8-f2-bake-color-{番号}-{r}-{c}) から焼き色の番号を取り出す */
+function bakeColorIndexOfButton(btn: MazeSwitchButton): number {
+  const m = /bake-color-(\d+)-/.exec(String(btn.id || ''));
   return m ? Number(m[1]) : -1;
 }
 
@@ -3408,6 +3428,27 @@ function pressSwitchButton(btn: MazeSwitchButton): void {
       }
       if (typeof window.SFX !== 'undefined' && typeof window.SFX.pickup === 'function') window.SFX.pickup();
       if (typeof window.showToast === 'function') window.showToast('順番がちがうみたい……色が消えた。歌の順を思い出そう');
+      return;
+    }
+  }
+  // 2026/12/09 追加(迷宮再設計 Phase 3): ステージ8の窯スイッチは
+  // 「焼き色の順 (うすい→きつね色→こんがり)」に開ける順番パズル。
+  // 間違えると押した色が全部リセットされるだけで、罰は無い。
+  if (String(btn.groupId) === 'stage8-f2-bake-order') {
+    const pressedIndexes = switchButtons
+      .filter(b => b.groupId === btn.groupId && b.pressed)
+      .map(b => bakeColorIndexOfButton(b))
+      .sort((a, b) => a - b);
+    const verdict = bakeColorOrderVerdict(pressedIndexes, bakeColorIndexOfButton(btn));
+    if (verdict === 'wrong') {
+      for (const b of switchButtons) {
+        if (b.groupId !== btn.groupId || !b.pressed) continue;
+        b.pressed = false;
+        if (b.id) pressedSwitchIds.delete(b.id);
+        resetSwitchButtonVisual(b);
+      }
+      if (typeof window.SFX !== 'undefined' && typeof window.SFX.pickup === 'function') window.SFX.pickup();
+      if (typeof window.showToast === 'function') window.showToast('焼き色の順番がちがうみたい……窯が閉じた。1階の棚を思い出そう');
       return;
     }
   }
@@ -3438,7 +3479,9 @@ function pressSwitchButton(btn: MazeSwitchButton): void {
           ? 'ろうそくが 全部消えた！ どこかで チョコの壁が 溶けた音がした！'
           : String(btn.groupId) === 'stage1-f2-shortcut'
             ? '近道の 扉が開いた！'
-            : 'ゴゴゴゴ……どこかで扉が開いた音がした！';
+            : String(btn.groupId) === 'stage8-f2-bake-order'
+              ? '窯が いい焼き色で開いた！ 奥への近道だ！'
+              : 'ゴゴゴゴ……どこかで扉が開いた音がした！';
       window.showToast(openedMessage);
     }
   } else {
@@ -3446,6 +3489,8 @@ function pressSwitchButton(btn: MazeSwitchButton): void {
     if (need > 0 && typeof window.showToast === 'function') {
       const message = String(btn.groupId) === 'stage3-f1-fruit-colors'
         ? `${FRUIT_COLOR_ORDER_NAMES[fruitColorIndexOfButton(btn)] || ''}の色が ともった！ つぎは ${FRUIT_COLOR_ORDER_NAMES[pressedCount] || ''} (あと ${need}色)`
+        : String(btn.groupId) === 'stage8-f2-bake-order'
+          ? `${BAKE_COLOR_ORDER_NAMES[bakeColorIndexOfButton(btn)] || ''}の窯が開いた！ つぎは ${BAKE_COLOR_ORDER_NAMES[pressedCount] || ''} (あと ${need}つ)`
         : String(btn.groupId) === 'stage5-f1-spirit-light'
           ? `精霊の光が ともった！ (あと ${need}つ)`
           : String(btn.groupId) === 'stage1-f1-candles'
@@ -3625,7 +3670,7 @@ if (typeof window !== 'undefined') (window as any).updateNutritionDoors = update
 
 interface CrackedSecret {
   id: string;
-  kind: 'stone' | 'shelf' | 'tree' | 'bamboo';
+  kind: 'stone' | 'shelf' | 'tree' | 'bamboo' | 'coal' | 'shell';
   x: number; z: number;
   mesh: any;
   crackMesh: any;
@@ -3706,6 +3751,39 @@ function buildCrackedSecretMesh(kind: CrackedSecret['kind']): any {
       melon.position.set(Math.cos(i * 2.1) * 0.6, 1.45, Math.sin(i * 2.1) * 0.6);
       g.add(melon);
     }
+  } else if (kind === 'coal') {
+    // coal: 炭の山 (黒い塊の集まりに、赤く光る炭を少し混ぜる。ステージ7の炭掘り用)
+    const coalMat = new THREE.MeshStandardMaterial({ color: 0x1c1a1a, flatShading: true, roughness: 0.95 });
+    const emberMat = new THREE.MeshStandardMaterial({ color: 0xff5a1e, emissive: 0xff3c00, emissiveIntensity: 0.8, flatShading: true });
+    const chunks: Array<[number, number, number, number]> = [
+      [0, 0.3, 0, 0.42], [0.42, 0.2, 0.18, 0.3], [-0.4, 0.2, -0.12, 0.28],
+      [0.15, 0.18, -0.4, 0.26], [-0.18, 0.2, 0.38, 0.24],
+    ];
+    for (const [cx, cy, cz, cr] of chunks) {
+      const chunk = new THREE.Mesh(new THREE.DodecahedronGeometry(cr, 0), coalMat);
+      chunk.position.set(cx, cy, cz);
+      chunk.castShadow = true;
+      g.add(chunk);
+    }
+    const ember = new THREE.Mesh(new THREE.DodecahedronGeometry(0.16, 0), emberMat);
+    ember.position.set(0.1, 0.55, 0.05);
+    g.add(ember);
+  } else if (kind === 'shell') {
+    // shell: 水面の貝殻の模様 (扇形に並んだ貝殻。ステージ6の浅い隠し)
+    const shellMat = new THREE.MeshStandardMaterial({ color: 0xf6e3c8, flatShading: true, roughness: 0.45, emissive: 0x8a6a3a, emissiveIntensity: 0.25 });
+    const shellMat2 = new THREE.MeshStandardMaterial({ color: 0xffc8d8, flatShading: true, roughness: 0.45, emissive: 0x8a4a5a, emissiveIntensity: 0.25 });
+    for (let i = 0; i < 7; i++) {
+      const a = (i / 6 - 0.5) * 1.9;
+      const shell = new THREE.Mesh(new THREE.SphereGeometry(0.17, 7, 5), i % 2 === 0 ? shellMat : shellMat2);
+      shell.scale.set(1, 0.35, 1.3);
+      shell.position.set(Math.sin(a) * 0.75, 0.16, Math.cos(a) * 0.55);
+      shell.rotation.y = a;
+      g.add(shell);
+    }
+    const center = new THREE.Mesh(new THREE.SphereGeometry(0.2, 7, 5), shellMat2);
+    center.scale.set(1, 0.35, 1.3);
+    center.position.y = 0.16;
+    g.add(center);
   } else {
     // bamboo: 竹の影 (細い竹を数本立て、影の模様を手がかりにする)
     const bambooMat = new THREE.MeshStandardMaterial({ color: 0x3a6a2e, flatShading: true, roughness: 0.8 });
@@ -3758,9 +3836,10 @@ if (typeof window !== 'undefined') (window as any).spawnCrackedSecret = spawnCra
 /** 開いたあとの見た目 (石は沈む・棚はずれる・木は実が落ちる・竹は倒れる) */
 function applyCrackedSecretOpenedVisual(secret: CrackedSecret): void {
   secret.crackMesh.visible = false;
-  if (secret.kind === 'stone') secret.mesh.position.y = -0.35;
+  if (secret.kind === 'stone' || secret.kind === 'coal') secret.mesh.position.y = -0.35;
   else if (secret.kind === 'shelf') secret.mesh.position.x += 1.1;
   else if (secret.kind === 'bamboo') secret.mesh.rotation.z = 0.5;
+  else if (secret.kind === 'shell') secret.mesh.position.y = -0.08;
 }
 
 function openCrackedSecret(secret: CrackedSecret): void {
@@ -5563,7 +5642,8 @@ function openChest(chest: MazeChest): void {
     // 2026/12/09 追加(迷宮再設計 Phase 1): ステージ1の隠し宝箱は中身を固定する
     // (深い隠し=クリームのソファ、浅い隠し=きずぐすり。どちらも1品だけ)
     const fixedFurnitureKey = chest.id === 'stage1-f1-cream-sofa' ? 'creamsofa' : null;
-    const fixedConsumableKey = chest.id === 'stage1-f1-riverbank-secret' ? 'potion' : null;
+    const fixedConsumableKey = chest.id === 'stage1-f1-riverbank-secret' ? 'potion'
+      : chest.id === 'stage6-f1-shell-secret' ? 'potion' : null;
     // 2026/12/09 追加(迷宮再設計 Phase 2): イベント解放の金箱と隠し部屋の金箱は
     // 装備★4上限。目玉 (★5の特技変更装備等) も出さない (星5はボス再戦・本線金箱・試練のみ)。
     const starCappedChest = isStarCappedChestId(chest.id);

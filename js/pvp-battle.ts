@@ -533,6 +533,26 @@ function resolvePvpRound(
       if (enemyTargetIdx === -1) return;
     }
     if (skill.targetMode === 'enemyAll' && !opp.fighters.some((fighter) => fighter.hp > 0)) return;
+    // 2026/12/10 修正: 味方対象(回復・蘇生・バフ)は実行時点で対象が無効ならMPを消費しない。
+    // 別の味方への自動振り替えはしない(通常戦闘と同じ)。技イベントは消費MP 0 で出し、
+    // 対象がいなかった旨は miss イベントで伝える。
+    const allyTargetInvalid = (): boolean => {
+      if (skill.targetMode === 'ally') {
+        const t = own.fighters[action.targetIdx!];
+        return !t || t.hp <= 0;
+      }
+      if (skill.targetMode === 'fainted') {
+        const t = own.fighters[action.targetIdx!];
+        return !t || t.hp > 0;
+      }
+      if (skill.targetMode === 'faintedAll') return !own.fighters.some((fighter) => fighter.hp <= 0);
+      return false;
+    };
+    if (allyTargetInvalid()) {
+      events.push({ type: 'skill', side, fighterIdx: action.fighterIdx, moveName: skill.name, mpCost: 0 });
+      events.push({ type: 'miss', side, fighterIdx: action.fighterIdx, moveName: skill.name });
+      return;
+    }
 
     actor.mp -= skill.mpCost;
 

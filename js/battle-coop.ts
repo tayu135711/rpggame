@@ -943,14 +943,19 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient, balanc
     // 2026/12/03 追加(cn): ロック状態を連携攻撃の開始前に戻す(戦闘が終わっていたら何もしない)。
     if (battleState) battleState.isLockedOn = coopPrevLockedOn;
     // 2026/12/07 修正: ロック対象(targetIdx)も開始時点へ戻す。開始時の敵が倒れていたら
-    // 次の生存敵へ移し、ロックは外れる(通常総攻撃の restorePlayerLock と同じ扱い)。
+    // 次の生存敵へ移し、ロック状態は保つ(通常総攻撃の restorePlayerLock と同じ扱い。2026/12/10)。
     if (battleState && coopStartEnemy) {
       if (coopStartEnemy.hp > 0 && battleState.enemies.indexOf(coopStartEnemy) !== -1) {
         battleState.targetIdx = battleState.enemies.indexOf(coopStartEnemy);
       } else {
         const nextAlive = battleState.enemies.find((en: BattleEnemy) => en.hp > 0);
-        if (nextAlive) battleState.targetIdx = battleState.enemies.indexOf(nextAlive);
-        battleState.isLockedOn = false;
+        if (nextAlive) {
+          battleState.targetIdx = battleState.enemies.indexOf(nextAlive);
+          // 2026/12/10 修正: 移った先の敵がそのまま固定対象になるため、ロック状態を保つ
+          battleState.isLockedOn = true;
+        } else {
+          battleState.isLockedOn = false;
+        }
       }
     }
   };

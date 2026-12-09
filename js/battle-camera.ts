@@ -682,7 +682,15 @@ function cineUpdateRelease(now: number): void {
 }
 function cineBounds(objects: any[]): any {
   const box = new THREE.Box3();
+  // 2026/12/09 修正: ぼうぎょ中の盾マークは体の前に出るため、構図の基準に含めると
+  // カメラが盾に近づきすぎて味方が隠れる。測るときだけ盾を隠す
+  const hiddenShields: any[] = [];
+  objects.forEach((o: any) => {
+    const shield = o && o.userData ? o.userData.defendFrontShield : null;
+    if (shield && shield.visible !== false) { shield.visible = false; hiddenShields.push(shield); }
+  });
   objects.forEach((o: any) => { if (o) box.expandByObject(o); });
+  hiddenShields.forEach((shield: any) => { shield.visible = true; });
   return box;
 }
 
@@ -914,10 +922,11 @@ function cineCut(kind: string, opts: any = {}): void {
     const cx = (box.min.x + box.max.x) / 2, cz = (box.min.z + box.max.z) / 2;
     (opts.targets as any[]).forEach((m: any) => cineFaceForward(m));
     opts.targets.forEach((m: any) => m && m.updateMatrixWorld(true));
-    const dist = 1.9 + w * 0.5;
-    const y = box.min.y + h * 0.62;
+    // 2026/12/09 修正: 列全体が画面に収まる距離にする(以前は近すぎて端の味方と盾で画面が埋まった)
+    const dist = 2.4 + w * 0.78;
+    const y = box.min.y + h * 0.66;
     fromPos = new THREE.Vector3(cx, y + 0.08, box.min.z - dist);
-    toPos = new THREE.Vector3(cx, y + 0.01, box.min.z - dist * 0.86);
+    toPos = new THREE.Vector3(cx, y + 0.01, box.min.z - dist * 0.9);
     fromLook = new THREE.Vector3(cx, y - 0.08, cz); toLook = fromLook.clone();
     fromFov = 46; toFov = 41;
     dur = opts.dur || 900; lines = !opts.soft && !opts.basic; impact = !opts.soft; // soft=回復・補助用(集中線・衝撃フレームを出さない)
@@ -1173,6 +1182,12 @@ function updateCameraShake(): void {
       );
     } else {
       cam.position.copy(battleCameraCurrentPos);
+    }
+    // 2026/12/09 修正: カットから通常カメラへ戻るあいだは少し高く弧を描く。
+    // 味方の正面(列カット)から後方へ戻るとき、直線だと味方や盾の中を通って画面が暗くなるため
+    if (!cine.active && now < cineReturnUntil) {
+      const rp = 1 - (cineReturnUntil - now) / CINE_RETURN_SLOW_MS;
+      if (rp > 0 && rp < 1) cam.position.y += Math.sin(rp * Math.PI) * 1.5;
     }
     if (cine.active) cam.up.set(Math.sin(cineTiltNow), Math.cos(cineTiltNow), 0);
     else cineUpdateRelease(now);

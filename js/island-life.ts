@@ -132,6 +132,7 @@ function syncIslandResidents() {
     islandResidents.push({ fighter, model, home, target: islandLifeRandomTarget(home), wait: Math.random() * 2, phase: Math.random() * 10 });
   });
 }
+(window as any).getIslandResidentModels = () => { syncIslandResidents(); return islandResidents.map(r => r.model); };
 function updateIslandLife(dt: number) {
   syncIslandResidents(); const now = performance.now();
   islandResidents.forEach(r => { r.wait -= dt; const dx = r.target.x - r.model.position.x; const dz = r.target.z - r.model.position.z; const d = Math.hypot(dx, dz);

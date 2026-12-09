@@ -203,6 +203,55 @@ let islandPlayerCookingAnimation: {
   eyes: { open: boolean; blink: boolean };
 } | null = null;
 
+// 2026/12/09 追加(実機指摘): 島帰還で回復したとき、主人公が回復したことが
+// 見た目で分かるよう、緑の光の粒が下から舞い上がり、小さく跳ねて伸びる
+// 短い演出を出す。回復量・全回復の仕様は変えず、実際に回復したときだけ始める。
+interface IslandHealParticle {
+  mesh: any;
+  angle: number;
+  radius: number;
+  speed: number;
+  phase: number;
+  size: number;
+}
+interface IslandHealResidentState {
+  model: any;
+  index: number;
+  baseScale: number;
+  basePosY: number;
+  baseRotationY: number;
+  armBaseLX: number;
+  armBaseLZ: number;
+  armBaseRX: number;
+  armBaseRZ: number;
+  group: any;
+  ring: any;
+  particles: IslandHealParticle[];
+}
+interface IslandHealAnimationState {
+  startedAt: number;
+  duration: number;
+  hero: any;
+  baseScale: number;
+  basePosY: number;
+  baseRotationZ: number;
+  prevBlockyMixerPaused: any;
+  leftBaseQ: any;
+  rightBaseQ: any;
+  leftSide: number;
+  rightSide: number;
+  usePalmTwist: boolean;
+  headBaseX: number;
+  legBaseLX: number;
+  legBaseRX: number;
+  group: any;
+  ring: any;
+  particles: IslandHealParticle[];
+  residents: IslandHealResidentState[];
+  finished: boolean;
+}
+let islandHealAnimation: IslandHealAnimationState | null = null;
+
 /* ---------------------------------------------------------
    ステージクリアのお祝い一幕 (2026/12/06 追加)
    ボスを倒して島へ戻ると、仲間全員が集まってカメラの方を向き、そろって喜ぶ
@@ -270,7 +319,7 @@ function playStageClearCelebrationIfPending(): void {
       (typeof dialogueOpen !== 'undefined' && dialogueOpen) ||
       (!!loginBonus && loginBonus.style.display === 'flex') ||
       isIslandMenuOpen() ||
-      !!islandClearCelebration || !!islandPlayerEatAnimation || !!islandPlayerCookingAnimation;
+      !!islandClearCelebration || !!islandPlayerEatAnimation || !!islandPlayerCookingAnimation || !!islandHealAnimation;
     if (blocked) {
       // ログインボーナスや装備ガイドを読み終わるまで待てるよう、猶予は長めに取る
       if (performance.now() - waitStartedAt < 45000) {
@@ -842,9 +891,242 @@ function updateIslandPlayerEatingAnimation(now: number, restoreOnly = false): vo
 }
 window.playIslandPlayerEatingAnimation = playIslandPlayerEatingAnimation;
 
+function finishIslandHealAnimation(): void {
+  const state = islandHealAnimation;
+  if (!state || state.finished) return;
+  state.finished = true;
+  islandHealAnimation = null;
+  const hero = state.hero;
+  const ud = hero && hero.userData;
+  if (hero) {
+    hero.position.y = state.basePosY;
+    hero.rotation.z = state.baseRotationZ;
+    hero.scale.set(state.baseScale, state.baseScale, state.baseScale);
+    if (hero.userData) hero.userData.baseScale = state.baseScale;
+  }
+  if (ud) {
+    if (ud.armL && state.leftBaseQ) ud.armL.quaternion.copy(state.leftBaseQ);
+    if (ud.armR && state.rightBaseQ) ud.armR.quaternion.copy(state.rightBaseQ);
+    if (ud.headGroup) ud.headGroup.rotation.x = state.headBaseX;
+    if (ud.legL) ud.legL.rotation.x = state.legBaseLX;
+    if (ud.legR) ud.legR.rotation.x = state.legBaseRX;
+    if (ud.isBlockyHero) ud.blockyMixerPaused = state.prevBlockyMixerPaused;
+  }
+  for (const resident of state.residents || []) {
+    const model = resident.model;
+    if (!model) continue;
+    model.position.y = resident.basePosY;
+    model.rotation.y = resident.baseRotationY;
+    model.scale.set(resident.baseScale, resident.baseScale, resident.baseScale);
+    const rud = model.userData;
+    if (rud && rud.armL) { rud.armL.rotation.x = resident.armBaseLX; rud.armL.rotation.z = resident.armBaseLZ; }
+    if (rud && rud.armR) { rud.armR.rotation.x = resident.armBaseRX; rud.armR.rotation.z = resident.armBaseRZ; }
+  }
+  const scene: any = (window as any).islandScene;
+  const groups = [state.group, ...(state.residents || []).map(r => r.group)].filter(Boolean);
+  for (const group of groups) {
+    if (scene) scene.remove(group);
+    group.traverse((object: any) => {
+      if (object.geometry) object.geometry.dispose();
+      if (object.material) (Array.isArray(object.material) ? object.material : [object.material]).forEach((material: any) => material.dispose());
+    });
+  }
+}
+
+function playIslandHealAnimation(): boolean {
+  const hero: any = (window as any).islandPlayer;
+  const scene: any = (window as any).islandScene;
+  if (!hero || !scene || typeof THREE === 'undefined') return false;
+  if (islandPlayerEatAnimation || islandPlayerCookingAnimation || islandClearCelebration) return false;
+  finishIslandHealAnimation();
+  const ud = hero.userData || {};
+  const baseScale = (typeof ud.baseScale === 'number' && Number.isFinite(ud.baseScale) && ud.baseScale > 0)
+    ? ud.baseScale
+    : (hero.scale && Number.isFinite(hero.scale.x) && hero.scale.x > 0 ? hero.scale.x : 0.62);
+  const density = (typeof (window as any).getEffectDensity === 'function') ? (window as any).getEffectDensity() : 1;
+  const makeHealFx = (model: any, particleCount: number, ringScale: number) => {
+    const fxGroup = new THREE.Group();
+    fxGroup.position.set(model.position.x, 0.03, model.position.z);
+    scene.add(fxGroup);
+    const fxRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.34 * ringScale, 0.46 * ringScale, 40),
+      new THREE.MeshBasicMaterial({ color: 0x62e58a, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false })
+    );
+    fxRing.rotation.x = -Math.PI / 2;
+    fxRing.position.y = 0.02;
+    fxGroup.add(fxRing);
+    const particleGeo = new THREE.SphereGeometry(0.045, 8, 6);
+    const fxParticles: IslandHealParticle[] = [];
+    for (let i = 0; i < particleCount; i++) {
+      const mat = new THREE.MeshBasicMaterial({ color: i % 3 === 0 ? 0xb8ffc7 : 0x62e58a, transparent: true, opacity: 0 });
+      const mesh = new THREE.Mesh(particleGeo, mat);
+      const angle = (i / particleCount) * Math.PI * 2 + (i % 5) * 0.37;
+      const radius = (0.22 + (i % 7) * 0.055) * ringScale;
+      mesh.position.set(Math.cos(angle) * radius, 0.08, Math.sin(angle) * radius * 0.72);
+      fxGroup.add(mesh);
+      fxParticles.push({ mesh, angle, radius, speed: 0.82 + (i % 6) * 0.09, phase: (i % 9) / 9, size: 0.75 + (i % 4) * 0.18 });
+    }
+    return { group: fxGroup, ring: fxRing, particles: fxParticles };
+  };
+  const heroFx = makeHealFx(hero, Math.max(10, Math.min(24, Math.round(20 * density))), 1);
+  const group = heroFx.group;
+  const ring = heroFx.ring;
+  const particles = heroFx.particles;
+
+  const residentModels: any[] = (typeof (window as any).getIslandResidentModels === 'function')
+    ? ((window as any).getIslandResidentModels() || [])
+    : [];
+  const residents: IslandHealResidentState[] = residentModels.slice(0, 3).map((model: any, index: number) => {
+    const rud = model.userData || {};
+    const fx = makeHealFx(model, Math.max(6, Math.min(12, Math.round(10 * density))), 0.78);
+    if (typeof (window as any).setCharacterEmotion === 'function') (window as any).setCharacterEmotion(model, 'happy', 1600);
+    return {
+      model,
+      index,
+      baseScale: (model.scale && Number.isFinite(model.scale.x) && model.scale.x > 0) ? model.scale.x : 0.48,
+      basePosY: model.position.y || 0,
+      baseRotationY: model.rotation.y || 0,
+      armBaseLX: rud.armL ? rud.armL.rotation.x : 0,
+      armBaseLZ: rud.armL ? rud.armL.rotation.z : 0,
+      armBaseRX: rud.armR ? rud.armR.rotation.x : 0,
+      armBaseRZ: rud.armR ? rud.armR.rotation.z : 0,
+      group: fx.group,
+      ring: fx.ring,
+      particles: fx.particles,
+    };
+  });
+
+  islandHealAnimation = {
+    startedAt: performance.now(),
+    duration: 1500,
+    hero,
+    baseScale,
+    basePosY: hero.position.y || 0,
+    baseRotationZ: hero.rotation.z || 0,
+    prevBlockyMixerPaused: ud.blockyMixerPaused,
+    leftBaseQ: ud.armL && ud.armL.quaternion ? ud.armL.quaternion.clone() : null,
+    rightBaseQ: ud.armR && ud.armR.quaternion ? ud.armR.quaternion.clone() : null,
+    leftSide: (typeof (window as any).armOutwardSign === 'function' && ud.armL) ? (window as any).armOutwardSign(ud.armL) : 1,
+    rightSide: (typeof (window as any).armOutwardSign === 'function' && ud.armR) ? (window as any).armOutwardSign(ud.armR) : -1,
+    usePalmTwist: !ud.isBlockyHero && !ud.heroForm,
+    headBaseX: ud.headGroup ? ud.headGroup.rotation.x : 0,
+    legBaseLX: ud.legL ? ud.legL.rotation.x : 0,
+    legBaseRX: ud.legR ? ud.legR.rotation.x : 0,
+    group,
+    ring,
+    particles,
+    residents,
+    finished: false,
+  };
+  if (ud.isBlockyHero) ud.blockyMixerPaused = true;
+  if (typeof (window as any).setCharacterEmotion === 'function') (window as any).setCharacterEmotion(hero, 'happy', 1600);
+  updateIslandHealAnimation(performance.now());
+  return true;
+}
+(window as any).playIslandHealAnimation = playIslandHealAnimation;
+
+function updateIslandHealAnimation(now: number): void {
+  const state = islandHealAnimation;
+  if (!state) return;
+  const hero = state.hero;
+  const ud = hero && hero.userData;
+  if (!hero) { finishIslandHealAnimation(); return; }
+  const elapsed = now - state.startedAt;
+  const t = Math.min(1, Math.max(0, elapsed / state.duration));
+  if (t >= 1) { finishIslandHealAnimation(); return; }
+  const smooth = (value: number) => {
+    const clamped = Math.max(0, Math.min(1, value));
+    return clamped * clamped * (3 - 2 * clamped);
+  };
+  const seg = (from: number, to: number) => smooth((t - from) / (to - from));
+  const reducedMotion = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const motionScale = reducedMotion ? 0.35 : 1;
+  const crouch = seg(0, 0.16) * (1 - seg(0.16, 0.30));
+  const hopU = Math.min(1, Math.max(0, (t - 0.16) / 0.39));
+  const hop = (t > 0.16 && t < 0.55) ? 4 * hopU * (1 - hopU) : 0;
+  const bounceU = Math.min(1, Math.max(0, (t - 0.58) / 0.27));
+  const bounce = (t > 0.58 && t < 0.85) ? 4 * bounceU * (1 - bounceU) : 0;
+  const stretch = Math.max(hop, bounce * 0.55);
+  hero.position.y = state.basePosY + (hop * 0.18 + bounce * 0.07 - crouch * 0.045) * motionScale;
+  hero.scale.set(
+    state.baseScale * (1 + crouch * 0.045 - stretch * 0.035 * motionScale),
+    state.baseScale * (1 - crouch * 0.055 + stretch * 0.085 * motionScale),
+    state.baseScale * (1 + crouch * 0.045 - stretch * 0.035 * motionScale)
+  );
+  hero.rotation.z = state.baseRotationZ + Math.sin(t * Math.PI * 2) * 0.018 * motionScale;
+  if (ud) {
+    const lift = seg(0.02, 0.30) * (1 - seg(0.74, 0.98));
+    const shimmer = (t > 0.18 && t < 0.78) ? Math.sin(t * Math.PI * 10) * 0.03 * motionScale : 0;
+    const applyArm = (arm: any, baseQ: any, side: number, shimmerArm: number) => {
+      if (!arm || !baseQ || !arm.quaternion) return;
+      if (typeof (window as any).computeSpringHealArmQuaternion === 'function') {
+        const target = (window as any).computeSpringHealArmQuaternion(side, state.usePalmTwist, shimmerArm);
+        arm.quaternion.copy(baseQ).slerp(new THREE.Quaternion(target.x, target.y, target.z, target.w), lift);
+      } else {
+        arm.rotation.x = -1.25 * lift;
+        arm.rotation.z = side * 0.22 * lift;
+      }
+    };
+    applyArm(ud.armL, state.leftBaseQ, state.leftSide, shimmer);
+    applyArm(ud.armR, state.rightBaseQ, state.rightSide, -shimmer);
+    if (ud.headGroup) ud.headGroup.rotation.x = state.headBaseX - stretch * 0.10 * motionScale + crouch * 0.05;
+    if (ud.legL) ud.legL.rotation.x = state.legBaseLX + crouch * 0.16 - hop * 0.18 * motionScale;
+    if (ud.legR) ud.legR.rotation.x = state.legBaseRX - crouch * 0.16 + hop * 0.12 * motionScale;
+  }
+  const updateHealFx = (fxGroup: any, fxRing: any, fxParticles: IslandHealParticle[], model: any, localT: number) => {
+    if (fxGroup && model) fxGroup.position.set(model.position.x, 0.03, model.position.z);
+    if (fxRing) {
+      const ringT = Math.min(1, localT / 0.72);
+      fxRing.scale.setScalar(1 + ringT * 1.65);
+      fxRing.material.opacity = 0.85 * (1 - ringT);
+    }
+    for (const p of fxParticles) {
+      const life = Math.min(1, Math.max(0, (localT * p.speed - p.phase * 0.18) / 0.82));
+      const rise = life * life * (3 - 2 * life);
+      const sway = Math.sin((localT * 5 + p.phase * 6.28)) * 0.035;
+      p.mesh.position.set(
+        Math.cos(p.angle) * (p.radius + rise * 0.10) + sway,
+        0.08 + rise * 1.28,
+        Math.sin(p.angle) * (p.radius * 0.72 + rise * 0.07)
+      );
+      const fadeIn = Math.min(1, life / 0.16);
+      const fadeOut = life > 0.72 ? Math.max(0, 1 - (life - 0.72) / 0.28) : 1;
+      p.mesh.material.opacity = 0.95 * fadeIn * fadeOut;
+      p.mesh.scale.setScalar(p.size * (0.75 + Math.sin(life * Math.PI) * 0.45));
+    }
+  };
+  updateHealFx(state.group, state.ring, state.particles, hero, t);
+  for (const resident of state.residents || []) {
+    const model = resident.model;
+    if (!model) continue;
+    const localT = Math.min(1, Math.max(0, (t - resident.index * 0.07) / 0.93));
+    const localSeg = (from: number, to: number) => smooth((localT - from) / (to - from));
+    const rCrouch = localSeg(0, 0.16) * (1 - localSeg(0.16, 0.30));
+    const rHopU = Math.min(1, Math.max(0, (localT - 0.16) / 0.39));
+    const rHop = (localT > 0.16 && localT < 0.55) ? 4 * rHopU * (1 - rHopU) : 0;
+    const rBounceU = Math.min(1, Math.max(0, (localT - 0.58) / 0.27));
+    const rBounce = (localT > 0.58 && localT < 0.85) ? 4 * rBounceU * (1 - rBounceU) : 0;
+    const rStretch = Math.max(rHop, rBounce * 0.55);
+    model.position.y = resident.basePosY + (rHop * 0.11 + rBounce * 0.045 - rCrouch * 0.03) * motionScale;
+    model.scale.set(
+      resident.baseScale * (1 + rCrouch * 0.04 - rStretch * 0.03 * motionScale),
+      resident.baseScale * (1 - rCrouch * 0.05 + rStretch * 0.075 * motionScale),
+      resident.baseScale * (1 + rCrouch * 0.04 - rStretch * 0.03 * motionScale)
+    );
+    const rud = model.userData;
+    if (rud) {
+      const rLift = localSeg(0.02, 0.30) * (1 - localSeg(0.74, 0.98));
+      if (rud.armL) { rud.armL.rotation.x = resident.armBaseLX - rLift * 1.35; rud.armL.rotation.z = resident.armBaseLZ + rLift * 0.18; }
+      if (rud.armR) { rud.armR.rotation.x = resident.armBaseRX - rLift * 1.35; rud.armR.rotation.z = resident.armBaseRZ - rLift * 0.18; }
+    }
+    updateHealFx(resident.group, resident.ring, resident.particles, model, localT);
+  }
+}
+
 function updateIslandPlayer(dt: number) {
   updateIslandPlayerEatingAnimation(performance.now());
   updateIslandPlayerCookingAnimation(performance.now());
+  updateIslandHealAnimation(performance.now());
   if (openingCutscenePlaying) return;
   // 2026/12/06 追加(船移動): 航行中は拠点の移動・近接判定・NPC更新を止め、
   // 船の更新 (sailing.ts) に委ねる。島の描画ループ自体はそのまま使う。
@@ -859,6 +1141,14 @@ function updateIslandPlayer(dt: number) {
     return;
   }
   if (islandPlayerCookingAnimation) {
+    followIslandCamera();
+    return;
+  }
+  if (islandHealAnimation) {
+    smoothIslandMoveX = 0;
+    smoothIslandMoveZ = 0;
+    if (typeof window.updateCharacterPresentation === 'function') window.updateCharacterPresentation(islandPlayer, performance.now());
+    updateIslandHealAnimation(performance.now());
     followIslandCamera();
     return;
   }
@@ -1907,6 +2197,9 @@ function openIslandOverlay() {
     if (typeof SFX !== 'undefined' && typeof SFX.heal === 'function') SFX.heal();
     showToast('❤ 島にもどって、なかま全員の HP・MP が かんぜんかいふくした！');
     if (typeof saveGame === 'function') saveGame(false);
+    // 2026/12/09 追加(実機指摘): 回復したことが見た目で分かるよう、主人公の
+    // 回復モーションと緑の光の粒をトーストと同じタイミングで出す。
+    playIslandHealAnimation();
   }
   if (typeof updateCompostHillAppearance === 'function') updateCompostHillAppearance();
   takeoNPC.visible = !(typeof storyFlags !== 'undefined' && storyFlags.seenTakeoCurseAftermath);
@@ -2023,6 +2316,7 @@ function checkStage5AftermathEvent() {
 
 function closeIslandOverlay() {
   if (typeof cancelFishing === 'function') cancelFishing();
+  finishIslandHealAnimation();
   islandOverlayOpen = false;
   // 2026/11/26 修正: 島の店紹介の待ちタイマーも、島を出るときに止める。
   // 残っていると、ステージ探索に入ってから店紹介の会話が始まることがあった。

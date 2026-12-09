@@ -517,6 +517,24 @@ function updateCamera() {
     targetPos.x += shake.x;
     targetPos.y += shake.y;
   }
+  // 2026/12/09 追加(実機報告): 迷宮の南端などではカメラがマップの外まで出て、
+  // 壁の裏側が画面を占め、主人公が隠れ、マップ外の空白が大きく映っていた。
+  // グリッド迷宮(ミニマップ表示中)ではカメラ位置を迷宮の内側に収める。
+  // 迷宮の内側での追従は従来どおり。村・島・手作りマップ(ステージ4等)には効かせない。
+  if (typeof currentMapMode !== 'undefined' && currentMapMode === 'stage'
+    && !(typeof isCurrentVillage !== 'undefined' && isCurrentVillage)
+    && typeof minimapWrapEl !== 'undefined' && minimapWrapEl && minimapWrapEl.style.display !== 'none'
+    && typeof currentMazeGrid !== 'undefined' && currentMazeGrid) {
+    const cols = typeof window.MAZE_COLS === 'number' ? window.MAZE_COLS : 0;
+    const rows = typeof window.MAZE_ROWS === 'number' ? window.MAZE_ROWS : 0;
+    const cellConst = typeof window.CELL === 'number' ? window.CELL : 4;
+    if (cols > 0 && rows > 0 && currentMazeGrid.length === rows && currentMazeGrid[0] && currentMazeGrid[0].length === cols) {
+      const halfX = cols * cellConst / 2 - 0.8;
+      const halfZ = rows * cellConst / 2 - 0.8;
+      targetPos.x = Math.max(-halfX, Math.min(halfX, targetPos.x));
+      targetPos.z = Math.max(-halfZ, Math.min(halfZ, targetPos.z));
+    }
+  }
   // フィールド移動中の追従遅れによる画面の揺れをなくし、常に一定の視点で追従する。
   camera.position.copy(targetPos);
   camera.lookAt(player.position.clone().add(new THREE.Vector3(0, 0.6, 0)));

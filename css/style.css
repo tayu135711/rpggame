@@ -11503,6 +11503,39 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   font-weight: 900;
   color: var(--c-green-800);
 }
+/* 2026/12/10 追加(ユーザーの実機指摘): パーティ編成画面の「パーティ／そうび」タブ */
+.party-screen-tabs {
+  display: flex;
+  gap: 6px;
+  margin: 2px 0 8px;
+}
+.party-screen-tab {
+  flex: 1;
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 2px solid var(--c-green-500);
+  background: var(--white);
+  cursor: pointer;
+  font-size: var(--fs-sm);
+  font-weight: 800;
+  color: var(--c-green-800);
+  transition: all 0.12s ease;
+}
+.party-screen-tab.active {
+  background: var(--c-green-700);
+  color: var(--white);
+  border-color: var(--c-green-800);
+}
+.party-screen-tab:focus-visible {
+  outline: 3px solid var(--c-green-700);
+  outline-offset: 2px;
+}
+.denpa-equip-current-line {
+  font-size: var(--fs-xs);
+  font-weight: 800;
+  color: var(--c-gray-700);
+  margin: 2px 0 6px;
+}
 .denpa-equip-members {
   display: flex;
   gap: 6px;
@@ -14318,23 +14351,6 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
 .feast-photo-note { font-size: var(--fs-sm); color: var(--red); margin: 0 0 12px; }
 .feast-photo-buttons { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
 .feast-photo-buttons .btn { text-decoration: none; }
-
-/* ==================================================   仲間同士の掛け合い (2026/12/04 追加・ed)
-   パーティ/ボックス画面の上にそっと出る小さな会話の帯。
-========================================================= */
-.party-banter {
-  background: var(--cream); color: var(--ink);
-  border: 2px solid var(--ink); border-radius: 12px;
-  box-shadow: 3px 3px 0 var(--ink);
-  padding: 8px 12px; margin-bottom: 10px;
-  font-size: var(--fs-sm); line-height: 1.55; text-align: left;
-  animation: partyBanterPop 0.25s ease-out;
-}
-.party-banter-name { font-weight: 800; color: var(--plum); margin-right: 6px; }
-@keyframes partyBanterPop {
-  from { opacity: 0; transform: translateY(-4px); }
-  to   { opacity: 1; transform: translateY(0); }
-}
 
 /* ==================================================   2026/11/25 総攻撃パネル(胃袋の栄養)の見た目をペルソナ風に刷新 — 見た目だけ。ルール・数値・保存データは変えない
    ・形: 角を斜めに切った黒いパネル + 赤いハード影 / スロットとボタンは平行四辺形

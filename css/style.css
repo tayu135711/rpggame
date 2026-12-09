@@ -9717,9 +9717,10 @@ body:has(#battle-overlay[style*="flex"]) #toast {
 /* 2026/12/09 追加: スマホ横持ち(高さ390px級)でもスクロールなしで全項目が収まるよう、
    低い画面では行と余白をさらに詰める。文字は12px下限を割らない */
 @media (max-height: 500px) {
-  #item-panel { padding: 10px 12px 9px; }
-  #item-panel-title { font-size: 16px; margin-bottom: 7px; padding-bottom: 7px; }
-  #item-panel-list { gap: 6px; margin-bottom: 8px; }
+  /* 低い画面では横に広げて品名・説明の折り返しを減らし、縦の収まりを確保する */
+  #item-panel { width: min(680px, calc(100vw - 16px)); padding: 8px 12px 7px; }
+  #item-panel-title { font-size: 16px; margin-bottom: 5px; padding-bottom: 5px; }
+  #item-panel-list { gap: 5px; margin-bottom: 6px; }
   .item-row { min-height: 46px; padding: 4px 7px; }
   .item-row-icon { width: 32px; height: 34px; flex-basis: 32px; font-size: 18px; }
   .item-row-copy strong { font-size: 13px; }

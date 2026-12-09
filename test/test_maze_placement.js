@@ -586,6 +586,8 @@ console.log('--- 配線の静的チェック ---');
     const src = read(`js/maze-stage${n}.ts`);
     check(`stage${n}: 両フロアが辺ベース壁生成を使う`,
       (src.match(/buildMazeWallsFromGrid\(grid, cols, rows/g) || []).length >= 2);
+    // 2026/12/09 変更(迷宮再設計 Phase 2): 2階はショートカットを閉じた
+    // ledgerGrid で台帳を開始するため、どちらも数える
     check(`stage${n}: 両フロアが配置台帳を開始する`,
       (src.match(/beginMazePlacement\((grid|ledgerGrid), cols, rows/g) || []).length >= 2);
     check(`stage${n}: 全セル×4方向の壁ループが残っていない`,

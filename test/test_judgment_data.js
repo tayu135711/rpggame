@@ -34,7 +34,14 @@ function check(name, cond, detail) {
 function extractFunction(source, functionName) {
   const start = source.search(new RegExp(`(?:async\\s+)?function\\s+${functionName}\\s*\\(`));
   if (start < 0) throw new Error(`Function not found: ${functionName}`);
-  const bodyStart = source.indexOf('{', source.indexOf('(', start));
+  // 2026/12/09 修正(迷宮再設計 Phase 2): 引数の既定値 {} を本体と誤認しないよう、
+  // 引数リストの閉じ括弧を先に探す
+  let paramDepth = 0, paramEnd = -1;
+  for (let i = source.indexOf('(', start); i < source.length; i++) {
+    if (source[i] === '(') paramDepth++;
+    if (source[i] === ')' && --paramDepth === 0) { paramEnd = i; break; }
+  }
+  const bodyStart = source.indexOf('{', paramEnd >= 0 ? paramEnd : start);
   let depth = 0, quote = null, escaped = false, lineComment = false, blockComment = false;
   for (let i = bodyStart; i < source.length; i++) {
     const ch = source[i], next = source[i + 1];

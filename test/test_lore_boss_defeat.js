@@ -58,25 +58,27 @@ const uncatchableNames = speciesInfo.filter((s) => s.uncatchable).map((s) => s.n
 // ================= A. 撤廃の確認 =================
 console.log('--- A. ボスラッシュ撤廃 ---');
 {
-  check('A1 js/boss-rush.ts が削除されている', !exists('js/boss-rush.ts'));
+  // 2026/12/09 変更(ボスラッシュ20連戦): 旧ボスラッシュ(島メニューのモード)は撤廃のまま、
+  // 20連戦として復活した。A1/A2/A5/A7/A11 は新しい20連戦の存在を固定する。
+  check('A1 js/boss-rush.ts が20連戦として存在する', exists('js/boss-rush.ts'));
   const mainSrc = read('src/main.ts');
   const swSrc = read('sw.js');
   const htmlSrc = read('index.html');
-  check('A2 読み込み一覧(src/main.ts・sw.js・index.html)に boss-rush が無い',
-    !mainSrc.includes('boss-rush') && !swSrc.includes('boss-rush') && !htmlSrc.includes('boss-rush'));
-  check('A3 島メニューにボスラッシュのボタンが無い', !htmlSrc.includes('btn-open-boss-rush'));
-  check('A4 ボスラッシュのモーダルが無い', !htmlSrc.includes('boss-rush-modal'));
+  check('A2 読み込み一覧(src/main.ts・sw.js・index.html)に boss-rush がある',
+    mainSrc.includes('boss-rush') && swSrc.includes('boss-rush') && htmlSrc.includes('boss-rush'));
+  check('A3 島メニューに旧ボスラッシュのボタンが無い', !htmlSrc.includes('btn-open-boss-rush'));
+  check('A4 旧ボスラッシュのモーダルが無い', !htmlSrc.includes('boss-rush-modal'));
   const bcSrc = read('js/battle-commands.ts');
   const uiSrc = read('js/battle-ui.ts');
   const dexSrc = read('js/island-dex.ts');
   const stageSrc = read('js/island-stage.ts');
-  check('A5 戦闘側に isBossRush の分岐が残っていない',
-    !bcSrc.includes('isBossRush') && !uiSrc.includes('onBossRush') && !dexSrc.includes('onBossRushRetire'));
-  check('A6 島メニューの解放表とモーダル一覧にボスラッシュが無い',
+  check('A5 戦闘側に20連戦の分岐 (isBossRush) がある',
+    bcSrc.includes('isBossRush') && uiSrc.includes('onBossRush') && !dexSrc.includes('onBossRushRetire'));
+  check('A6 島メニューの解放表とモーダル一覧に旧ボスラッシュが無い',
     !dexSrc.includes('btn-open-boss-rush') && !stageSrc.includes('boss-rush-modal'));
   const saveSrc = read('js/save.ts');
-  check('A7 セーブ書き込みに bossRush が無く、復元呼び出しも無い',
-    !saveSrc.includes('getBossRushSaveState') && !saveSrc.includes('restoreBossRushSaveState')
+  check('A7 セーブは bossRushGate (新記録) を書き、旧 bossRush の書き込みは無い',
+    saveSrc.includes('getBossRushSaveState') && saveSrc.includes('restoreBossRushSaveState')
     && !/^\s*bossRush:/m.test(saveSrc));
   const decoSrc = read('js/island-decoration.ts');
   check('A8 トロフィーの入手先は宝箱(chest)で、rush の入手先が残っていない',
@@ -88,7 +90,7 @@ console.log('--- A. ボスラッシュ撤廃 ---');
     bcSrc.includes('window.runExBossVictorySequence(false') && bcSrc.includes('window.runExBossVictorySequence(true'));
   check('A11 package.json のテストチェーンが新しいテストを指す',
     read('package.json').includes('node test/test_lore_boss_defeat.js')
-    && !read('package.json').includes('test_boss_rush.js'));
+    && read('package.json').includes('test_boss_rush.js'));
 }
 
 // ---------- monster-lore.ts をモック環境で読み込む ----------

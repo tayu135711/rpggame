@@ -26,7 +26,9 @@ check('数はspanで出す (ボタンと縦積み)', /<span>\$\{fishSum\.cold\}�
 check('行クラスが出力に反映される', /r\.className \? ' ' \+ r\.className/.test(dex));
 check('冷蔵庫の値は縦積み', /\.inventory-row-fridge \.inventory-row-value \{[^}]*flex-direction: column/.test(css));
 check('冷蔵庫カードの高さを確保', /\.inventory-row-fridge \{ min-height: 84px; \}/.test(css));
-check('見出しは1行で出す', /\.inventory-row-label > span \{ white-space: nowrap; \}/.test(css));
+check('見出しは1行で出す', /\.inventory-row-label > span \{ white-space: nowrap;/.test(css));
+check('長い見出しでもカードからはみ出さない (省略記号で受ける)',
+  /\.inventory-row-label > span \{[^}]*text-overflow: ellipsis/.test(css));
 check('行のボタン高さを抑える', /\.inventory-row-value \.btn \{[^}]*min-height: 40px/.test(css));
 check('このテストが npm test に入っている',
   (pkg.scripts.test || '').includes('test/test_fridge_card_layout.js'));

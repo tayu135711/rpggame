@@ -305,6 +305,9 @@ function sailSalvagePerfectBonusRaw(def: SailTreasureDef, fails: number): number
 
 let sailSalvageOpen = false;
 let sailSalvageState: SailSalvageState | null = null;
+// 2026/12/09 夜間点検: 失敗回数はお宝ごとに覚える。「やめる」で閉じて開き直しても
+// 完璧ボーナスの条件(ノーミス)と補助の進み具合がリセットされないようにする
+const sailSalvageFailsByTreasure: { [id: string]: number } = {};
 let sailSalvageHolding = false;
 let sailSalvageRaf = 0;
 let sailSalvageLastTs = 0;
@@ -429,6 +432,7 @@ function sailSalvageLoop(ts: number): void {
 
 function sailSalvageRetry(): void {
   if (!sailSalvageState) return;
+  sailSalvageFailsByTreasure[sailSalvageState.def.id] = sailSalvageState.fails;
   sailSalvageState = sailSalvageNewState(sailSalvageState.def, sailSalvageState.fails, Math.random);
   sailSalvageHolding = false;
   sailSalvageLastTs = 0;
@@ -437,6 +441,7 @@ function sailSalvageRetry(): void {
 }
 
 function sailSalvageClose(collected: boolean): void {
+  if (sailSalvageState) sailSalvageFailsByTreasure[sailSalvageState.def.id] = sailSalvageState.fails;
   sailSalvageOpen = false;
   sailSalvageHolding = false;
   if (sailSalvageRaf) cancelAnimationFrame(sailSalvageRaf);
@@ -450,7 +455,7 @@ function sailStartSalvage(id: string): void {
   const def = SAIL_TREASURES.find(t => t.id === id);
   if (!def || sailTreasureCollected(id) || sailSalvageOpen) return;
   sailSalvageEls = sailSalvageBuildDom();
-  sailSalvageState = sailSalvageNewState(def, 0, Math.random);
+  sailSalvageState = sailSalvageNewState(def, sailSalvageFailsByTreasure[def.id] || 0, Math.random);
   sailSalvageOpen = true;
   sailSalvageHolding = false;
   sailSalvageLastTs = 0;
@@ -1411,7 +1416,7 @@ let sailFirstDepartGuideShown = false;
 let sailAreaNoticeTimer: number | null = null;
 /** 海図で選んだ行き先 (セーブに残さない、その航行かぎり。帰港しても次の出航まで保持する) */
 interface SailChartTarget {
-  kind: 'port' | 'gate';
+  kind: 'port' | 'gate' | 'bossRush';
   areaId: number;   // 対象が実際に置かれている海域 (港の所属 / ゲートのある海域)
   stageNo: number;  // kind=port のステージ番号 (0 = 拠点の島)
   toAreaId: number; // kind=gate の行き先海域
@@ -1421,7 +1426,7 @@ let sailChartTarget: SailChartTarget | null = null;
 let sailChartOpen = false;
 /** 海図のマーカー (描画とタップ判定で共用する。座標はキャンバスのCSSピクセル) */
 interface SailChartMarker {
-  kind: 'port' | 'gate' | 'home' | 'ship' | 'giant' | 'treasure';
+  kind: 'port' | 'gate' | 'home' | 'ship' | 'giant' | 'treasure' | 'bossRush';
   areaId: number;
   stageNo: number;
   toAreaId: number;
@@ -1431,6 +1436,8 @@ interface SailChartMarker {
   x: number; y: number; r: number;
 }
 let sailChartMarkers: SailChartMarker[] = [];
+/** 謎のゲート(20連戦)の見た目。ステージ17クリア後に表示する */
+let sailBossRushGateVisual: { group: any; ring: any; pillarMat: any; orb: any } | null = null;
 /** 海流の矢印 (流れるアニメーション用) */
 let sailCurrentVisuals: Array<{ def: SailCurrentDef; arrows: any[] }> = [];
 /** 魚影スポットの見た目 */
@@ -1695,6 +1702,16 @@ function sailChartTargetPoint(
       arriveRadius: SAIL_GATE_RADIUS,
     };
   }
+  // 2026/12/09 追加(ボスラッシュ20連戦): 謎のゲートへの案内
+  if (target.kind === 'bossRush') {
+    const gate = (typeof window !== 'undefined' && (window as any).BOSS_RUSH_GATE) || { x: 3000, z: 155 };
+    return {
+      x: gate.x, z: gate.z,
+      name: '謎のゲート',
+      shoreAdjust: 0,
+      arriveRadius: SAIL_GATE_RADIUS,
+    };
+  }
   if (target.stageNo === 0) {
     return { x: homeDock.x, z: homeDock.z, name: '拠点の島', shoreAdjust: 0, arriveRadius: SAIL_PROMPT_RADIUS };
   }
@@ -1751,7 +1768,9 @@ function sailChartBuildMarkers(
   // 2026/12/08 追加: まだ解放されていないステージの港は海図に出さない (総数が分かってしまうため)
   stageUnlocked: (stageNo: number) => boolean = () => true,
   // 2026/12/08 追加: 取っていないお宝だけ「！」で出す
-  treasureCollected: (id: string) => boolean = () => false
+  treasureCollected: (id: string) => boolean = () => false,
+  // 2026/12/09 追加(ボスラッシュ20連戦): ステージ17クリア後だけ謎のゲートを出す
+  bossRushUnlocked: () => boolean = () => false
 ): SailChartMarker[] {
   const markers: SailChartMarker[] = [];
   const panelOf = (areaId: number) => panels.find(p => p.areaId === areaId) || panels[0]!;
@@ -1800,6 +1819,16 @@ function sailChartBuildMarkers(
       name: isOpen(gate.toAreaId) ? gate.label : null, visited: false, open: isOpen(gate.toAreaId), x, y, r: 9,
     });
   });
+  // 2026/12/09 追加(ボスラッシュ20連戦): 謎のゲート(第4海域)。解放前は出さない
+  if (bossRushUnlocked()) {
+    const gate = (typeof window !== 'undefined' && (window as any).BOSS_RUSH_GATE) || { areaId: 4, x: 3000, z: 155 };
+    const area = sailAreaById(gate.areaId);
+    const [x, y] = sailChartWorldToPanel(area, gate.x, gate.z, sailChartMapRect(panelOf(gate.areaId)));
+    markers.push({
+      kind: 'bossRush', areaId: gate.areaId, stageNo: 0, toAreaId: 0,
+      name: '謎のゲート', visited: false, open: true, x, y, r: 9,
+    });
+  }
   {
     const area = sailAreaById(ship.areaId);
     const [x, y] = sailChartWorldToPanel(area, ship.x, ship.z, sailChartMapRect(panelOf(ship.areaId)));
@@ -1815,6 +1844,10 @@ function sailChartTargetFromMarker(marker: SailChartMarker): SailChartTarget | n
   if (marker.kind === 'treasure') return null; // お宝も目印だけ
   if (marker.kind === 'gate') {
     return { kind: 'gate', areaId: marker.areaId, stageNo: 0, toAreaId: marker.toAreaId, name: `${marker.name || ''}へのゲート` };
+  }
+  // 2026/12/09 追加(ボスラッシュ20連戦): 謎のゲートも行き先にできる
+  if (marker.kind === 'bossRush') {
+    return { kind: 'bossRush', areaId: marker.areaId, stageNo: 0, toAreaId: 0, name: '謎のゲート' };
   }
   return {
     kind: 'port', areaId: marker.areaId, stageNo: marker.stageNo, toAreaId: 0,
@@ -3260,6 +3293,47 @@ function buildSailAreaGroup(area: SailAreaDef): any {
     });
   });
 
+  // 2026/12/09 追加(ボスラッシュ20連戦): 謎のゲート(金色の輪+柱+光の柱+光の玉)。
+  // ステージ17クリア前は表示しない(表示切り替えは更新ループ側)。
+  if (area.id === 4) {
+    const gate = (typeof window !== 'undefined' && (window as any).BOSS_RUSH_GATE) || { x: 3000, z: 155 };
+    const rushGroup = new THREE.Group();
+    rushGroup.position.set(gate.x, 0, gate.z);
+    rushGroup.rotation.y = Math.atan2(area.cx - gate.x, area.cz - gate.z);
+    const goldMat = new THREE.MeshStandardMaterial({ color: 0xd9a441, emissive: 0xff9a2a, emissiveIntensity: 0.55, flatShading: true, roughness: 0.45 });
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(2.6, 0.18, 8, 28), goldMat);
+    ring.position.y = 2.8;
+    rushGroup.add(ring);
+    [-2.9, 2.9].forEach(px => {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.4, 5.0, 0.4), goldMat);
+      post.position.set(px, 2.5, 0);
+      rushGroup.add(post);
+    });
+    const pillarMat = new THREE.MeshBasicMaterial({
+      color: 0xffd97a, transparent: true, opacity: 0.26,
+      blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
+    });
+    const pillar = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 2.4, 15, 14, 1, true), pillarMat);
+    pillar.position.y = 7.5;
+    rushGroup.add(pillar);
+    const orb = new THREE.Mesh(
+      new THREE.SphereGeometry(0.85, 12, 10),
+      new THREE.MeshBasicMaterial({ color: 0xffe9a8, transparent: true, opacity: 0.95 })
+    );
+    orb.position.y = 6.4;
+    rushGroup.add(orb);
+    const waterRing = new THREE.Mesh(
+      new THREE.RingGeometry(3.4, 4.6, 26),
+      new THREE.MeshBasicMaterial({ color: 0xffd97a, transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false })
+    );
+    waterRing.rotation.x = -Math.PI / 2;
+    waterRing.position.y = 0.02;
+    rushGroup.add(waterRing);
+    rushGroup.visible = false;
+    group.add(rushGroup);
+    sailBossRushGateVisual = { group: rushGroup, ring, pillarMat, orb };
+  }
+
   // 海流 (半透明の帯と、流れていく矢印)
   SAIL_CURRENTS.filter(c => c.areaId === area.id).forEach(c => {
     const len = Math.hypot(c.x2 - c.x1, c.z2 - c.z1);
@@ -4148,6 +4222,37 @@ function sailResolveSetupFn(port: SailPortDef): any {
 }
 
 /** 上陸してステージに入る。入場処理は island-stage.ts の共通関数で実行する */
+/* ---------------------------------------------------------
+   謎のゲートへの入場 (2026/12/09 追加: ボスラッシュ20連戦)
+   上陸 (sailLandAtPort) と同じ遷移の作法で、暗転して航行を畳み、
+   決戦アリーナへ移る。胃袋の門番はステージ入場と同じものを使う。
+--------------------------------------------------------- */
+function sailEnterBossRushGate(): void {
+  if (!sailingActive || sailTransitioning) return;
+  if (typeof (window as any).isBossRushUnlocked !== 'function' || !(window as any).isBossRushUnlocked()) return;
+  if (typeof (window as any).prepareStageEntryDeparture === 'function'
+    && !(window as any).prepareStageEntryDeparture()) {
+    return; // 非常食の会話が出た / 胃袋が空。航行は続く
+  }
+  if (sailChartTarget && sailChartTarget.kind === 'bossRush') sailChartTarget = null;
+  if (typeof saveGame === 'function') saveGame(false);
+  sailTransitioning = true;
+  sailFadeToBlack(500);
+  setTimeout(() => {
+    try {
+      if (typeof (window as any).commitStageEntryDeparture === 'function') {
+        (window as any).commitStageEntryDeparture({ kind: 'event', stageNo: null });
+      }
+      endSailingMode(false);
+      if (typeof (window as any).consumeActiveMeal === 'function') (window as any).consumeActiveMeal();
+      if (typeof (window as any).beginBossRushRun === 'function') (window as any).beginBossRushRun();
+    } finally {
+      sailFadeFromBlack(450);
+    }
+  }, 560);
+}
+(window as any).sailEnterBossRushGate = sailEnterBossRushGate;
+
 function sailLandAtPort(port: SailPortDef): void {
   if (!sailingActive || sailTransitioning) return;
   // 2026/12/07 追加: 上陸の門はここで一元化する (順次解放)。
@@ -4451,7 +4556,7 @@ function sailDisposeObject(obj: any): void {
 function sailRequestSeaFishing(spot: SailFishSpotDef): void {
   if (!sailingActive || seaFishState !== 'idle') return;
   if (sailFishingRodTier() <= 0) {
-    if (typeof showToast === 'function') showToast('つりざおを 持っていないよ。どうぐやの スイートポテトに 相談してみよう！');
+    if (typeof showToast === 'function') showToast('つりざおを 持っていないよ。島の タケオに 相談してみよう！');
     return;
   }
   if (sailFishingBaitCount() <= 0) {
@@ -4546,8 +4651,8 @@ function sailLandSeaFish(success: boolean): void {
   seaFishPendingCatch = null;
   if (!caught) return;
   // 在庫の加算とセーブは演出より先に済ませる (演出中に離脱しても魚が消えない)
-  if (typeof (window as any).addCaughtFishToStock === 'function') (window as any).addCaughtFishToStock(caught);
-  if (typeof (window as any).onFishCaughtForRecipes === 'function') (window as any).onFishCaughtForRecipes(caught.name, caught.sizeCm);
+  // 2026/12/09 修正: レシピ通知は待ち行列経由で結果ダイアログの後に出る。連釣の抽選は海上テーブルで行う
+  if (typeof (window as any).addCaughtFishToStock === 'function') (window as any).addCaughtFishToStock(caught, true);
   if (typeof saveGame === 'function') saveGame(false);
   // 魚が水面から船へ跳ねる演出 (作れなければ即カットイン)
   const boat = sailBoat();
@@ -4561,7 +4666,12 @@ function sailLandSeaFish(success: boolean): void {
       islandScene.add(fish);
       seaFishAnim = { fish, startAt: performance.now(), fromX: seaFishTarget.x, fromZ: seaFishTarget.z, caught };
       if (typeof (window as any).spawnFishingSplash === 'function') {
-        (window as any).spawnFishingSplash(seaFishTarget.x, seaFishTarget.z, 1.6);
+        // 2026/12/09 追加: 竿の段階で水しぶきの大きさが変わり、でんせつの竿は虹色の光を添える
+        const splashPower = typeof (window as any).getFishingRodSplashPower === 'function' ? (window as any).getFishingRodSplashPower(sailFishingRodTier()) : 1.6;
+        (window as any).spawnFishingSplash(seaFishTarget.x, seaFishTarget.z, splashPower);
+        if (sailFishingRodTier() >= 3 && typeof (window as any).spawnFishingRainbowSparkle === 'function') {
+          (window as any).spawnFishingRainbowSparkle(seaFishTarget.x, seaFishTarget.z);
+        }
       }
       if (typeof (window as any).playFishSfx === 'function') (window as any).playFishSfx('fishJump');
       return;
@@ -4572,8 +4682,8 @@ function sailLandSeaFish(success: boolean): void {
 
 function sailShowSeaFishCutin(caught: { name: string; sizeCm: number }): void {
   if (typeof SFX !== 'undefined' && typeof SFX.fanfare === 'function') SFX.fanfare();
+  // 2026/12/09 修正: 鮮度の案内は結果ダイアログを閉じた後に出る(showFishCatchCutin 側)
   if (typeof (window as any).showFishCatchCutin === 'function') (window as any).showFishCatchCutin(caught);
-  if (typeof (window as any).showFishSpoilHintOnce === 'function') (window as any).showFishSpoilHintOnce();
 }
 
 /** 海上釣りを中断する (帰港・上陸・海域遷移・航行終了の共通の後片付け) */
@@ -5613,6 +5723,22 @@ function updateSailing(dt: number): void {
     }
   }
 
+  // --- 謎のゲート (2026/12/09 追加: ボスラッシュ20連戦) ---
+  // 近づくと案内、触れると確認ダイアログ(boss-rush.ts が判定する)。
+  if (!traveled && typeof (window as any).bossRushGateUpdate === 'function') {
+    (window as any).bossRushGateUpdate(boat.position.x, boat.position.z, sailCurrentAreaId,
+      blocked || sailTransitioning || seaBattlePending || seaBattleActive);
+  }
+  if (sailBossRushGateVisual) {
+    const unlocked = typeof (window as any).isBossRushUnlocked === 'function' && (window as any).isBossRushUnlocked();
+    sailBossRushGateVisual.group.visible = unlocked && sailCurrentAreaId === 4;
+    if (sailBossRushGateVisual.group.visible) {
+      sailBossRushGateVisual.ring.rotation.z += dt * 0.8;
+      sailBossRushGateVisual.pillarMat.opacity = 0.24 + Math.sin(sailTime * 2.0) * 0.07;
+      sailBossRushGateVisual.orb.position.y = 6.4 + Math.sin(sailTime * 1.4) * 0.5;
+    }
+  }
+
   // --- ステージ11の発見 (近づくと霧のむこうに島影が現れる) ---
   if (!blocked && sailCurrentAreaId === 3 && !sailIsStage11Visible()) {
     const p11 = sailPortByStage(11);
@@ -6271,7 +6397,8 @@ function sailDrawSeaChart(): void {
     panels, sailVisitedPorts, sailIsStage11Visible(),
     areaId => sailIsAreaOpen(sailAreaById(areaId)), ship,
     stageNo => sailIsStageUnlocked(stageNo),
-    id => sailTreasureCollected(id)
+    id => sailTreasureCollected(id),
+    () => typeof (window as any).isBossRushUnlocked === 'function' && (window as any).isBossRushUnlocked()
   );
   const seaTints = ['#cdeefb', '#b5e2f6', '#9fd2ee', '#84bce4'];
   const ink = '#3a2a20';
@@ -6513,6 +6640,26 @@ function sailDrawSeaChart(): void {
     ctx.strokeText('巨大生物の気配', m.x, m.y + m.r + 9);
     ctx.fillStyle = ink;
     ctx.fillText('巨大生物の気配', m.x, m.y + m.r + 9);
+  });
+  // 2026/12/09 追加(ボスラッシュ20連戦): 謎のゲート(金色の輪)
+  sailChartMarkers.filter(m => m.kind === 'bossRush').forEach(m => {
+    ctx.beginPath();
+    ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
+    ctx.strokeStyle = '#d9a441';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(m.x, m.y, 2.2, 0, Math.PI * 2);
+    ctx.fillStyle = '#ffe9a8';
+    ctx.fill();
+    ctx.font = 'bold 10px "M PLUS Rounded 1c", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+    ctx.lineWidth = 3;
+    ctx.strokeText('謎のゲート', m.x, m.y + m.r + 9);
+    ctx.fillStyle = ink;
+    ctx.fillText('謎のゲート', m.x, m.y + m.r + 9);
   });
   // ゲート
   sailChartMarkers.filter(m => m.kind === 'gate').forEach(m => {

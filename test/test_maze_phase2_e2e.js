@@ -548,6 +548,23 @@ async function departToStage(stageNo) {
   // (発見ゲート)。このドライバは「船で発見済みのプレイヤー」として進める
   ev(`if (window.markSailPortVisited) window.markSailPortVisited(${stageNo});`);
   click('#btn-depart');
+  // 2026/12/10 追加(会話選択肢の拡大への追随): 初回出発時は見送り会話が先に
+  // 流れるため、ステージに入るまで会話送り・選択肢クリックを続ける
+  // (序盤編 departToStage と同じ形)。
+  {
+    const t0 = Date.now();
+    let entered = false;
+    while (Date.now() - t0 < 90000) {
+      if (ev(`typeof currentStageNo !== 'undefined' && currentStageNo === ${stageNo}`)) { entered = true; break; }
+      // fieldSettle と同じ捌き方にする(汎用確認や遅れて出るモーダルを残すと
+      // 入場後の移動入力が止まるため)
+      if (await pumpBattleModals()) continue;
+      if (await pumpLateModals()) continue;
+      if (ev(`typeof dialogueOpen !== 'undefined' && dialogueOpen`)) { ev(`advanceDialogue();`); await sleep(120); continue; }
+      await sleep(200);
+    }
+    if (!entered) throw new Error(`タイムアウト(ステージ${stageNo}に入る) 状態=${JSON.stringify(dumpState())}`);
+  }
 }
 
 /** 探索中メニューの「島にもどる」で島へ帰る(実操作) */
@@ -822,7 +839,10 @@ async function openBossRewardAndReturn(stageNo) {
           const x = cellToWorldX(c);
           for (const dz of [2.2, 1.8, 1.4, 1.0]) {
             const z = cellToWorldZ(g.length - 1) + dz;
-            if (!collidesWithWalls(x, z, 0.4) && !checkCollision(x, z, 0.5, x, z)) return { x, z };
+            // 北へ1.0進める場所だけ選ぶ(北も壁の行き止まりポケットでは
+            // Wで動けず、入力どおりかの判定にならないため)
+            if (!collidesWithWalls(x, z, 0.4) && !checkCollision(x, z, 0.5, x, z)
+              && !collidesWithWalls(x, z - 1.0, 0.4)) return { x, z };
           }
         }
         return null;
@@ -853,7 +873,17 @@ async function openBossRewardAndReturn(stageNo) {
         // 北上は「動くまで押し直す」形にして、途中の会話も送る
         let zAfterW = zBeforeW;
         for (let attempt = 0; attempt < 4 && !(zAfterW < zBeforeW - 0.5); attempt++) {
+          // 戦闘が始まっていると移動キーが効かないため、先に倒してから押し直す
+          // (2026/12/10: CIで敵接触→戦闘のまま4回とも動けず失敗したため)
+          if (ev(`typeof battleState !== 'undefined' && !!battleState`)) {
+            await driveBattle(() => '#btn-normal-atk', 180000);
+          }
           await drainDialogues(8000);
+          if (attempt > 0) {
+            ev(`player.position.set(${southSpot.x}, player.position.y, ${southSpot.z});`);
+            await sleep(300);
+            await drainDialogues(8000);
+          }
           ev(`window.__camMinDiff = Infinity; window.keys['w'] = true;`);
           await sleep(2500);
           ev(`window.keys['w'] = false;`);

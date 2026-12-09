@@ -1110,7 +1110,7 @@ function renderDenpaRosterView(): void {
     const eatBtnHtml = canEat ? `<button class="denpa-btn-act eat" onclick="requestEatFromBox(${boxIdx})" title="食べてHPと栄養を受け継ぐ">たべる</button>` : '';
     // 2026/12/06 削除(おまつり削除): 屋台へのおすそわけボタンは無くなった。
     const shareBtnHtml = '';
-    const statusBtnHtml = `<button class="denpa-btn-act secondary" onclick="showDenpaStatusModal(denpaSelectedFighter, { isLevelUp: false })">ステータス</button>`;
+    const statusBtnHtml = `<button class="denpa-btn-act secondary" onclick="openDenpaStatusFromRoster()">ステータス</button>`;
     // 2026/12/03 追加(cn): 装備の案内を見るまで、「そうび変更」ボタンに初回だけ目印(NEWバッジ+光る枠)を付ける。
     // 条件は「装備を1つ以上持っている」かつ「案内をまだ見ていない」かつ「装備画面をまだ開いていない」。
     // 装備できない仲間にはボタン自体が出ないので、目印も出ない。
@@ -1235,6 +1235,17 @@ function renderDenpaRosterView(): void {
   else disposeBoxFridgeScene();
 }
 window.renderDenpaRosterView = renderDenpaRosterView;
+
+// 2026/12/10 追加(表示追随バグ修正): 編成画面からステータスを開いたときは、閉じた後に
+// 一覧を描き直す。プレゼント育成や専用装備の付け替えで数値が変わっても、詳細バーの
+// HP/MP/こうげき表示やカードのHPバーが古いまま残らないようにするため。
+window.openDenpaStatusFromRoster = function(): void {
+  if (!denpaSelectedFighter) return;
+  showDenpaStatusModal(denpaSelectedFighter, {
+    isLevelUp: false,
+    onDone: () => renderDenpaRosterView(),
+  });
+};
 
 window.showPartyBoxDiffHelp = function(): void {
   if (typeof (window as any).showDialogue === 'function') {
@@ -2004,6 +2015,9 @@ function renderDexGrid() {
         bannerEl.innerHTML = `<span class="dex-next-reward">あと ${remain}種で ずかんコンプリート！ 記念の黄金の図鑑台がもらえるよ</span>`;
       }
     }
+    // 2026/12/09 追加(ボスラッシュ20連戦): 20連戦の記録を図鑑に残す
+    const rushLine = (typeof window !== 'undefined' && typeof (window as any).bossRushDexRecordLine === 'function') ? (window as any).bossRushDexRecordLine() : '';
+    if (rushLine) bannerEl.innerHTML += `<br><span class="dex-boss-rush-record">${rushLine}</span>`;
   }
 
   if (dexFilterBarEl) {
@@ -2405,7 +2419,8 @@ if (openDexBtn) openDexBtn.addEventListener('click', openDexModal);
  * コイン・ダイヤ・証・釣り関連(つりざお段階・えさ)をまとめて一覧表示する。
  * マップ探索中に表示している間は他のモーダルと同様、main.js側の一時停止判定の対象にする。
  */
-const FISHING_ROD_NAMES = ['なし', 'いっぽん目', 'にほん目', 'さんぼん目'];
+// 2026/12/09 修正(実機動画): 「さんぼん目」では何の3本目か分からないため、竿の段階名で表示する
+const FISHING_ROD_NAMES = ['つりざお なし', 'つりざお（はじめての）', 'つりざお（じょうきゅうの）', 'つりざお（でんせつの）'];
 
 /**
  * 2026/12/08 追加(探索中の回復): もちもの画面から回復アイテムを使えるようにする。
@@ -2640,6 +2655,18 @@ function updateInventoryUI() {
           </div>
         `).join('');
     }
+  }
+
+  // 2026/12/09 追加(ボスラッシュ20連戦): だいじなもの「ありがとうの手紙」(読み返せる)
+  const rushRecord = (typeof window !== 'undefined' && typeof (window as any).getBossRushRecord === 'function') ? (window as any).getBossRushRecord() : null;
+  if (rushRecord && rushRecord.letterOwned) {
+    html += `<div class="inventory-section-title">だいじなもの</div>`;
+    html += `
+      <div class="inventory-row">
+        <div class="inventory-row-label"><span class="icon-kanji-badge">手</span><span>ありがとうの手紙</span></div>
+        <div class="inventory-row-value"><button class="btn" style="font-size:var(--fs-xs); padding:3px 7px; background:var(--green);" onclick="readBossRushLetter()">よむ</button></div>
+      </div>
+    `;
   }
 
   list.innerHTML = html;

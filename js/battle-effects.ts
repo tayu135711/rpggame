@@ -6268,13 +6268,17 @@ function maybeTransformKinKingForm(e: BattleEnemy): boolean {
   const formHpMult = (typeof window !== 'undefined' && (window as any).KIN_KING_FORM_HP_MULT
     && typeof (window as any).KIN_KING_FORM_HP_MULT[nextIdx] === 'number')
     ? (window as any).KIN_KING_FORM_HP_MULT[nextIdx] : 1;
-  const newMaxHp = Math.max(1, Math.round((nextType.baseHp || 100) * hpMult * formHpMult));
+  const newMaxHp = Math.max(1, Math.round((nextType.baseHp || 100) * hpMult * formHpMult
+    // 2026/12/09 追加(ボスラッシュ20連戦): 出現倍率のブーストを形態変化後も引き継ぐ
+    * (typeof (e as any).bossRushHpBoost === 'number' ? (e as any).bossRushHpBoost : 1)));
   const prevBattleScale = (e.type as any)?.battleScale;
 
   e.enemyTypeIdx = nextIdx;
   e.type = Object.assign({}, nextType, {
     baseHp: newMaxHp,
-    atk: Math.round((nextType.atk || 5) * atkMult),
+    atk: Math.round((nextType.atk || 5) * atkMult
+      // 2026/12/09 追加(ボスラッシュ20連戦): 攻撃ブーストも形態変化後へ引き継ぐ
+      * (typeof (e as any).bossRushAtkBoost === 'number' ? (e as any).bossRushAtkBoost : 1)),
     battleScale: prevBattleScale,
   });
   e.maxHp = newMaxHp;

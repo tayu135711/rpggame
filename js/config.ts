@@ -260,6 +260,10 @@ const STAGE_MAZE_SIZES: Record<number, StageMazeSize> = {
 // 階を指定して applyStageMazeSize を呼んだときだけ効く(指定なしの既存呼び出しは不変)。
 const STAGE_MAZE_FLOOR_SIZES: Record<number, Record<number, StageMazeSize>> = {
   1: { 1: { cols: 11, rows: 7 } }, // ケーキのしま1階「スポンジの回廊」: 横型11x7(2階は同心円9x9のまま)
+  3: { 2: { cols: 7, rows: 13 } }, // フルーツパーラー2階「縦型果樹園」: 縦型7x13(1階は11x11のまま)
+  // 2026/12/09 追加(迷宮再設計 Phase 3): パンのしま1階は現行の9x9のまま、2階「窯の中」は9x11
+  8: { 1: { cols: 9, rows: 9 }, 2: { cols: 9, rows: 11 } },
+  6: { 2: { cols: 11, rows: 11 } }, // 魚介のしま2階「回転寿司の迷宮」: 円形11x11(1階は渓谷15x7のまま)
 };
 
 /** 指定ステージの迷路サイズをwindow.MAZE_COLS/MAZE_ROWSへ反映し、設定値を返す */
@@ -661,6 +665,10 @@ const SPECIAL_EQUIP_EFFECT_LABELS: Record<string, string> = {
   startAtkBuff: '戦闘開始時、こうげき力が2ターン15%上がる',
   startSpdBuff: '戦闘開始時、すばやさが3ターン20%上がる',
   regen: 'ラウンド終了時、最大HPの8%とMP4を回復する',
+  // 2026/12/09 追加(ボスラッシュ20連戦): 制覇報酬マントの継続回復
+  // (2026/12/10 調整: 星5服の固有回復8%+MP3より一段上のHP10%+MP3にした。
+  //  名前つき星5「のこりびのマント」(10%+MP5)よりは下。合算上限HP15%/MP8の内側)
+  gateRegen: 'ラウンド終了時、最大HPの10%とMP3を回復する',
   atkDownOnHit: 'こうげき時65%で、敵のこうげき力を3ターン35%下げる',
 };
 function getEquipSpecialEffectLabel(effectId: string | undefined | null): string {
@@ -818,7 +826,7 @@ interface EffectEquipDef {
   /** ステータス補正を引く星 (効果の価値ぶんを差し引いた値) */
   statRarity: Rarity;
   /** 効果の識別子 (SPECIAL_EQUIP_EFFECT_LABELS のキーと対応) */
-  effectId: 'nutrientBoost' | 'startAtkBuff' | 'startSpdBuff' | 'regen' | 'atkDownOnHit';
+  effectId: 'nutrientBoost' | 'startAtkBuff' | 'startSpdBuff' | 'regen' | 'atkDownOnHit' | 'gateRegen';
   /** 金の宝箱の目玉プールに入る最低ステージ */
   minStage: number;
   /** バフ系: 倍率と持続ターン */
@@ -859,6 +867,15 @@ const EFFECT_EQUIP_DEFS: EffectEquipDef[] = [
   {
     key: 'stickyApron', name: 'ねばねばエプロン', part: '服', rarity: 5, statRarity: 5,
     effectId: 'atkDownOnHit', minStage: 12, debuffChance: 0.65, debuffMult: 0.65, debuffTurns: 3,
+  },
+  {
+    // 2026/12/09 追加(ボスラッシュ20連戦): 制覇限定。★5の数値そのまま(statRarity5)+継続回復。
+    // 2026/12/10 調整: 星5服の固有回復(8%+MP3)が入ったため、制覇限定として
+    // 一段上の HP10%+MP3 にした(名前つき星5「のこりびのマント」10%+MP5 よりは下。
+    // 合算上限 HP15%/MP8 の内側。期待値検証 test_loot_star5_effects の星5帯 1.15〜2.05 内)。
+    // CHEST_SPECIAL_POOL には入れない(店・宝箱・試練では手に入らない)。
+    key: 'gateMantle', name: 'おうごんのゲートマント', part: '服', rarity: 5, statRarity: 5,
+    effectId: 'gateRegen', minStage: 17, regenPct: 0.10, mpRegen: 3,
   },
 ];
 function getEffectEquipDef(key: string | null | undefined): EffectEquipDef | null {

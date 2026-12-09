@@ -212,7 +212,7 @@ function pvpExitCommandBar(): void {
     actionStatus.textContent = '';
     delete actionStatus.dataset.tone;
   }
-  ['btn-normal-atk', 'btn-skill', 'btn-defend', 'btn-cmd-back'].forEach((id) => {
+  ['btn-normal-atk', 'btn-skill', 'btn-defend', 'btn-cmd-back', 'btn-battle-retire-cmd'].forEach((id) => {
     const button = document.getElementById(id) as HTMLButtonElement | null;
     if (button) button.disabled = false;
   });
@@ -222,6 +222,7 @@ function pvpExitCommandBar(): void {
     enemyRow.style.display = '';
     enemyRow.removeEventListener('click', pvpOnEnemyRowClick);
   }
+  document.getElementById('battle-stage-wrap')?.removeEventListener('click', pvpOnStageClick);
 }
 
 function pvpExitBattleStage(): void {
@@ -716,6 +717,8 @@ function pvpCloneState(state: PvpBattleState): PvpBattleState {
 
 function pvpStartBattle(): void {
   if (!pvpLocalTeam || !pvpRemoteTeam || pvpRemoteNonce === null || pvpBattleState) return;
+  // 2026/12/09 追加(戦闘リタイア): 前の対戦のリタイア状態を持ち越さない
+  if (typeof (window as any).resetBattleRetireState === 'function') (window as any).resetBattleRetireState();
   pvpParent = pvpLocalNonce > pvpRemoteNonce;
   pvpBattleState = {
     parent: pvpParent ? pvpLocalTeam : pvpRemoteTeam,
@@ -743,6 +746,7 @@ function pvpStartBattle(): void {
     if (pvpSetup) pvpSetup.hidden = true;
     if (pvpBattle) pvpBattle.hidden = false;
     document.getElementById('enemy-target-row')?.addEventListener('click', pvpOnEnemyRowClick);
+    document.getElementById('battle-stage-wrap')?.addEventListener('click', pvpOnStageClick);
     pvpSetStatus(`${pvpRemoteName} と対戦中`);
     // 2026/12/04 追加(BGM監査): 対戦中も通常戦闘と同じ戦闘BGMへ切り替える。
     // 以前は対戦だけBGMの切り替えが無く、島の曲が対戦中も流れ続けていた。
@@ -1069,6 +1073,9 @@ function pvpUpdateCommandUI(): void {
   const skillButton = document.getElementById('btn-skill') as HTMLButtonElement | null;
   const defend = document.getElementById('btn-defend') as HTMLButtonElement | null;
   const back = document.getElementById('btn-cmd-back') as HTMLButtonElement | null;
+  // 2026/12/09 追加(戦闘リタイア): 対戦中もリタイアできる(リタイアした側の敗北)
+  const retireBtn = document.getElementById('btn-battle-retire-cmd') as HTMLButtonElement | null;
+  if (retireBtn) retireBtn.disabled = !pvpBattleState || pvpFinished;
   const activeIdx = pvpActiveFighterIdx();
   const fighter = activeIdx === null || !pvpBattleState ? null : pvpBattleState[pvpOwnSide()].fighters[activeIdx] ?? null;
   const hasTarget = pvpEnsureTarget() !== null;
@@ -1308,7 +1315,11 @@ function pvpOnBarClick(event: Event): void {
   const button = target?.closest<HTMLButtonElement>('button');
   if (button) {
     if (button.disabled) return;
-    if (button.id === 'btn-normal-atk') pvpChooseAction('attack');
+    if (button.id === 'btn-battle-retire-cmd') {
+      // 2026/12/09 追加(戦闘リタイア): 確認ダイアログは通常戦闘側(requestBattleRetire)に任せる
+      if (typeof (window as any).requestBattleRetire === 'function') (window as any).requestBattleRetire();
+    }
+    else if (button.id === 'btn-normal-atk') pvpChooseAction('attack');
     else if (button.id === 'btn-skill') pvpChooseAction('skill');
     else if (button.id === 'btn-defend') pvpChooseAction('defend');
     else if (button.id === 'btn-cmd-back') pvpUndoAction();
@@ -1320,10 +1331,12 @@ function pvpOnBarClick(event: Event): void {
     pvpPickAllyTarget(Number(card.dataset.idx));
     return;
   }
-  // 通常戦闘と同じく、行動中のキャラのカードをタップすると とくぎ(使えなければ こうげき)
+  // 2026/12/09 修正(ユーザー実機指摘): 行動中のキャラのカードをタップしても
+  // 攻撃は実行しない。とくぎパネルの入口だけにし、攻撃は「こうげき」
+  // ボタン(とくぎはパネルの「つかう」)でのみ実行する(通常戦闘と同じ扱い)。
   if (card?.classList.contains('active')) {
     const skillButton = document.getElementById('btn-skill') as HTMLButtonElement | null;
-    pvpChooseAction(skillButton && !skillButton.disabled ? 'skill' : 'attack');
+    if (skillButton && !skillButton.disabled) pvpChooseAction('skill');
   }
 }
 
@@ -1334,6 +1347,41 @@ function pvpOnEnemyRowClick(event: Event): void {
   if ((pvpBattleState[pvpOtherSide()].fighters[idx]?.hp ?? 0) <= 0) return;
   pvpTargetIdx = idx;
   pvpUpdateCommandUI();
+}
+
+/**
+ * 2026/12/09 追加(ユーザー実機指摘): 対戦中の敵モデル・背景クリックは
+ * 対象の選択だけに留め、攻撃は実行しない。敵モデルの近くを押したら
+ * その敵を選ぶ(チップと同じ扱い)。攻撃は「こうげき」ボタンでのみ実行する。
+ */
+function pvpOnStageClick(event: MouseEvent): void {
+  if (!pvpBattleState || pvpIsLocked()) return;
+  const target = event.target as HTMLElement | null;
+  if (target && target.closest && target.closest('button, .btn, .enemy-target-chip, .ally-card, #item-panel, #skill-panel, #battle-nutrition-feedback')) return;
+  const canvas = document.getElementById('battle-canvas');
+  const models = (window as any).enemyBattleModels;
+  if (!canvas || !Array.isArray(models) || typeof (window as any).battleCamera === 'undefined') return;
+  const rect = canvas.getBoundingClientRect();
+  const px = event.clientX - rect.left;
+  const py = event.clientY - rect.top;
+  const fighters = pvpBattleState[pvpOtherSide()].fighters;
+  let best: number | null = null;
+  let bestDist = Infinity;
+  models.forEach((m: any, i: number) => {
+    if (!m || !fighters[i] || fighters[i].hp <= 0) return;
+    const v = m.position.clone();
+    v.project((window as any).battleCamera);
+    const x = (v.x * 0.5 + 0.5) * rect.width;
+    const y = (-v.y * 0.5 + 0.5) * rect.height;
+    const d = Math.hypot(x - px, y - py);
+    if (d < bestDist) { bestDist = d; best = i; }
+  });
+  const minSide = Math.min(rect.width, rect.height);
+  if (best !== null && bestDist < Math.max(24, minSide * 0.06)) {
+    pvpTargetIdx = best;
+    pvpUpdateCommandUI();
+    if (typeof window.SFX !== 'undefined') window.SFX.menu();
+  }
 }
 
 /* ---------- ターンの再生(3D演出) ---------- */
@@ -1716,6 +1764,19 @@ function pvpResolveIfReady(): void {
   }
 }
 
+// 2026/12/09 追加(戦闘リタイア): 部屋コード対戦のリタイア。リタイアした側の敗北として決着させる
+function isPvpBattleActive(): boolean {
+  return !!pvpBattleState && !pvpFinished;
+}
+(window as any).isPvpBattleActive = isPvpBattleActive;
+
+function pvpRetireBattle(): void {
+  if (!pvpBattleState || pvpFinished) return;
+  pvpSend({ t: 'retire' });
+  pvpFinish('リタイアしました。相手の勝ちです。', 'lose');
+}
+(window as any).pvpRetireBattle = pvpRetireBattle;
+
 function pvpFinish(message: string, outcome?: PvpOutcome): void {
   if (pvpFinished) return;
   pvpFinished = true;
@@ -1851,6 +1912,11 @@ function pvpHandleMessage(data: string): void {
   }
   if (message.t === 'bg') {
     pvpReceiveBackground(message.stage);
+    return;
+  }
+  if (message.t === 'retire') {
+    // 2026/12/09 追加(戦闘リタイア): 相手のリタイアはこちらの勝ちとして決着させる
+    if (pvpBattleState) pvpFinish('相手がリタイアしました。あなたの勝ちです！', 'win');
     return;
   }
   // H-9: 未知の種類は無視する(将来の拡張で対戦を落とさない)

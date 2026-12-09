@@ -2625,9 +2625,11 @@ function handleEnemyDefeated(e: BattleEnemy): void {
   const allDefeated = removeEnemyFromBattle(e);
   if (!allDefeated) return;
   if (!(e as any).isArenaBattle && typeof (window as any).reportStageTelemetry === 'function') {
-    (window as any).reportStageTelemetry('win');
+    // 2026/12/09 追加(ボスラッシュ20連戦): 連戦の勝敗は出身ステージの計測に混ぜない
+    // (currentStageNo が出身ステージになっているため、win も除外する)
+    if (!(e as any).isBossRush) (window as any).reportStageTelemetry('win');
     // 試練のボスはステージのボス撃破に数えない
-    if (e.isBoss && !e.isExBoss) (window as any).reportStageTelemetry('boss_clear');
+    if (e.isBoss && !e.isExBoss && !(e as any).isBossRush) (window as any).reportStageTelemetry('boss_clear');
   }
   // 2026/12/08 変更(音): 声素材は菌王とトレーナーにだけ付ける(ユーザーの指定)。
   // 菌王の敗北は「不覚をとったわい…」＋崩れる音。他のボスに声は付けない
@@ -2649,6 +2651,9 @@ function handleEnemyDefeated(e: BattleEnemy): void {
     window.runTrainerVictory(e);
   } else if (e.isExBoss && typeof window.runExBossVictorySequence === 'function') {
     window.runExBossVictorySequence(false, e.exIdx ?? 0);
+  } else if ((e as any).isBossRush && typeof (window as any).onBossRushVictory === 'function') {
+    // 2026/12/09 追加(ボスラッシュ20連戦): ステージクリア・宝箱・解放はせず、次の戦いへ進む
+    (window as any).onBossRushVictory(e);
   } else if (e.isBoss) {
     runBossVictorySequence(false);
   } else {
@@ -2672,6 +2677,8 @@ async function executeCapture(isInsuranceRetry: boolean = false, lockedTarget: B
   if (!e) return;
   // 2026/12/08 追加(アリーナ作り直しC): アリーナの相手は捕獲できない(UIを経由しない呼び出しからも守る)
   if ((e as any).isArenaBattle) return;
+  // 2026/12/09 追加(ボスラッシュ20連戦): 20連戦のボスは捕獲できない(UI無効化の保険)
+  if ((e as any).isBossRush) return;
   // ステージ1のボスは最初のクリアでは捕獲不可。UIを経由しない呼び出しからも守る。
   // 2026/12/09 修正: クリア後の再戦では捕獲できる(図鑑の分母に入っているため)。
   const stage1BossFirstClear = currentStageNo === 1 && e.isBoss
@@ -2911,6 +2918,12 @@ let pendingRecruits: { fighter: Fighter; type: BattleEnemyType }[] = [];
 let pendingBattleDrops: string[] = [];
 window.pendingBattleDrops = pendingBattleDrops;
 
+/** 2026/12/09 追加(戦闘リタイア): リタイア時は戦闘中の捕獲を報酬にしないため保留を捨てる */
+function discardPendingRecruits(): void {
+  pendingRecruits = [];
+}
+window.discardPendingRecruits = discardPendingRecruits;
+
 /** 保留中の捕獲個体を、パーティ(空きがあれば)またはボックスへ加える。 */
 function flushPendingRecruits(): void {
   if (!pendingRecruits.length) return;
@@ -2919,18 +2932,6 @@ function flushPendingRecruits(): void {
   const maxParty = typeof window.MAX_PARTY === 'number' ? window.MAX_PARTY : 3;
   const partyList = window.party || [];
   const boxList = window.box || [];
-  // 2026/12/09 追加(会話選択肢の拡大): 初めて仲間になる種族を捕まえたときの反応用に、
-  // 加入前の所持種族を控えておく(ボス種族は勝利会話と重なるため対象外)
-  const ownedNamesBefore = new Set<string>();
-  [...partyList, ...boxList].forEach((f: any) => {
-    const speciesName = (f && f.typeRef && f.typeRef.name) || (f && f.name);
-    if (speciesName) ownedNamesBefore.add(speciesName);
-  });
-  const bossTypeNames = new Set<string>();
-  const bossIdxMap: any = (window as any).STAGE_BOSS_TYPE_IDX || {};
-  const enemyTypes: any[] = (window as any).ENEMY_TYPES || [];
-  Object.values(bossIdxMap).forEach((idx: any) => { const t = enemyTypes[idx]; if (t && t.name) bossTypeNames.add(t.name); });
-  const newSpeciesRecruits = list.filter(r => !ownedNamesBefore.has(r.type.name) && !bossTypeNames.has(r.type.name));
   list.forEach((r, i) => {
     const toParty = partyList.length < maxParty;
     if (toParty) {
@@ -2946,38 +2947,7 @@ function flushPendingRecruits(): void {
   if (typeof window.saveGame === 'function') window.saveGame(false);
   // 2026/12/05 追加: 元ネタの種族(いちごスライム等)を仲間にしたら、主人公の形態が解放されることがある
   if (typeof (window as any).checkHeroFormUnlocks === 'function') (window as any).checkHeroFormUnlocks();
-  // 2026/12/09 追加(会話選択肢の拡大): 新しい種族を弁当につめた直後は、スイートポテトの反応と
-  // 3トーンの返事を出す(戦闘画面が閉じてから。会話が開いている間は出さない)
-  if (newSpeciesRecruits.length > 0 && typeof window.showDialogue === 'function') {
-    const names = [...new Set(newSpeciesRecruits.map(r => r.type.name))];
-    const gen = (typeof (window as any).mazeSceneGeneration === 'number') ? (window as any).mazeSceneGeneration : null;
-    setTimeout(() => {
-      if (gen !== null && (window as any).mazeSceneGeneration !== gen) return;
-      if ((window as any).dialogueOpen) return;
-      const first = names[0];
-      window.showDialogue([
-        { name: 'スイートポテト', text: `新しい仲間だね！ ${first}、よろしくね！` },
-        {
-          choiceTitle: '新しい仲間への へんじ',
-          choicePrompt: 'なんて言う？',
-          choice: [
-            { label: '一緒に冒険しよう！', tone: 'serious', lines: [
-              { name: 'あなた', text: '一緒に冒険しよう！' },
-              { name: 'スイートポテト', text: 'ふふっ、いい返事。みんなで強くなろうね！' },
-            ]},
-            { label: 'よろしくね！', tone: 'normal', lines: [
-              { name: 'あなた', text: 'よろしくね！' },
-              { name: 'スイートポテト', text: 'うんうん。仲間が増えるのは嬉しいね。' },
-            ]},
-            { label: 'お弁当、美味しかった？', tone: 'funny', lines: [
-              { name: 'あなた', text: 'お弁当、美味しかった？' },
-              { name: 'スイートポテト', text: 'あらあら。仲間になった理由は、それかもね？' },
-            ]},
-          ],
-        },
-      ]);
-    }, 900);
-  }
+  // 2026/12/10 削除(ユーザーの実機指摘): 捕獲直後のスイートポテトの反応会話+3択は出さない。図鑑登録カードは従来どおり。
 }
 
 /* ---------------------------------------------------------

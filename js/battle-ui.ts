@@ -22,6 +22,8 @@ const btnSkill        = document.getElementById('btn-skill') as HTMLButtonElemen
 const btnCapture      = document.getElementById('btn-capture') as HTMLButtonElement | null;
 const btnDefend       = document.getElementById('btn-defend') as HTMLButtonElement | null;
 const btnRun          = document.getElementById('btn-run') as HTMLButtonElement | null;
+// 2026/12/09 追加(戦闘リタイア): コマンド欄の「リタイア」。にげるが選べない戦闘でも選べる
+const btnBattleRetireCmd = document.getElementById('btn-battle-retire-cmd') as HTMLButtonElement | null;
 const btnItem         = document.getElementById('btn-item') as HTMLButtonElement | null;
 // 2026/09/11 追加: 「魔法のフォーク」バトルコマンド
 const btnMagicFork    = document.getElementById('btn-magic-fork') as HTMLButtonElement | null;
@@ -68,7 +70,13 @@ battleMenuBackdrop?.addEventListener('click', closeBattleMenu);
 battleMenuClose?.addEventListener('click', closeBattleMenu);
 battleRetireButton?.addEventListener('click', () => {
   closeBattleMenu();
-  openRetireConfirmDialog();
+  // 2026/12/09 変更(戦闘リタイア): 戦闘中のリタイアは探索の「島にもどる」とは別経路。
+  // 戦闘種別(協力・アリーナ・トレーナー等)に応じた確認と終了処理へ回す
+  requestBattleRetire();
+});
+btnBattleRetireCmd?.addEventListener('click', () => {
+  if (btnBattleRetireCmd.disabled) return;
+  requestBattleRetire();
 });
 
 /** このラウンドでまだ行動していないメンバー(行動中のキャラは含まない) */
@@ -304,6 +312,103 @@ function isArenaBattle(): boolean {
 window.isArenaBattle = isArenaBattle;
 
 /**
+ * 2026/12/09 追加(戦闘リタイア): 戦闘をあきらめて島へ戻る新しい終了経路。
+ * 勝利・全滅・逃走の既存経路とは混ざらないよう、ここで種別ごとに分岐して閉じる。
+ * - 報酬(経験値・コイン・捕獲)はなし。全滅ペナルティ(コイン没収)も付けない。
+ * - パーティのHP・MPは戦闘終了時点のまま(島帰還の全回復は既存仕様どおり)。
+ * - 「にげる」が選べない戦闘(ボス・トレーナー・イベント・アリーナ・協力)でも選べる。
+ * - トレーナー戦は敗北扱い(勝利フラグを立てないので再挑戦できる)。
+ * - アリーナは敗北として記録する(既存の敗北記録経路を使う)。
+ * - 部屋コード対戦(PvP)はリタイアした側の敗北として決着させる。
+ * - 協力はリタイアした人だけが離脱し、残りは戦闘を続ける(coopRetireBattle)。
+ */
+let battleRetireInProgress = false;
+
+function battleRetireKind(): 'pvp' | 'coop' | 'arena' | 'trainer' | 'normal' | null {
+  if (typeof (window as any).isPvpBattleActive === 'function' && (window as any).isPvpBattleActive()) return 'pvp';
+  if (!battleState) return null;
+  if (isCoopBattle()) return 'coop';
+  if (isArenaBattle()) return 'arena';
+  if (battleState.enemies.some((en: any) => en && en.isTrainerBattle)) return 'trainer';
+  return 'normal';
+}
+
+function requestBattleRetire(): void {
+  if (battleRetireInProgress) return;
+  const kind = battleRetireKind();
+  if (!kind) return;
+  const messages: Record<string, string> = {
+    pvp: 'リタイアする？\nあなたの負けとして 決着します',
+    coop: 'リタイアする？\nあなただけ 戦闘から離脱します。\n報酬は もらえません',
+    arena: 'リタイアする？\n負けとして 記録されます',
+    trainer: 'リタイアする？\n敗北として扱われ、もう一度 挑戦できます。\n報酬は もらえません',
+    normal: 'リタイアする？\n戦闘をあきらめて 島に戻ります。\n報酬は もらえません',
+  };
+  openConfirmDialog({
+    id: 'battle-retire',
+    message: messages[kind]!,
+    yesLabel: 'リタイアする',
+    noLabel: 'やめる',
+    initialFocus: 'no',
+    keyboardFollowsFocus: true,
+    onYes: () => executeBattleRetire(kind),
+  });
+}
+window.requestBattleRetire = requestBattleRetire;
+// 2026/12/09 追加(戦闘リタイア): PvP・協力は actuallyStartBattle を通らないため、
+// 各戦闘の開始経路からリタイア進行中フラグを戻せる口を用意する
+window.resetBattleRetireState = () => { battleRetireInProgress = false; };
+
+function executeBattleRetire(kind: 'pvp' | 'coop' | 'arena' | 'trainer' | 'normal'): void {
+  if (battleRetireInProgress) return;
+  battleRetireInProgress = true;
+  try {
+    if (kind === 'pvp') {
+      if (typeof (window as any).pvpRetireBattle === 'function') (window as any).pvpRetireBattle();
+      return;
+    }
+    if (!battleState) return;
+    if (kind === 'coop') {
+      // 協力側が離脱通知・ホスト引き継ぎ・画面終了まで担う(報酬は付与しない)
+      if (typeof (window as any).coopRetireBattle === 'function') (window as any).coopRetireBattle();
+      return;
+    }
+    if (kind === 'arena') {
+      // 敗北として記録し、戦闘前HP・MPの復元と結果表示まで既存経路に任せる
+      if (typeof (window as any).onArenaBattleDefeat === 'function') (window as any).onArenaBattleDefeat();
+      return;
+    }
+    // 通常・ボス・イベント・トレーナー: 報酬なし・ペナルティなしで島へ戻る
+    setActionButtons(false);
+    turnQueue = [];
+    discardPendingActions(); // 選択済みアイテムは消費せず返す(逃走時と同じ扱い)
+    // 戦闘中につかまえた個体も報酬にしない(endBattle の加入処理へ渡さない)
+    if (typeof (window as any).discardPendingRecruits === 'function') (window as any).discardPendingRecruits();
+    activeFighter = null;
+    if (typeof window !== 'undefined' && typeof window.skillLogSetOutcome === 'function') {
+      window.skillLogSetOutcome(kind === 'trainer' ? 'lose' : 'retire');
+    }
+    if (kind === 'trainer') {
+      // 敗北扱い: トレーナーの勝利の声を出し、勝利フラグは立てない(再挑戦できる)
+      try {
+        if (typeof window.SFX !== 'undefined' && typeof window.SFX.voice === 'function') window.SFX.voice('vTrainerWin');
+      } catch (err) { /* 声は失敗しても無視 */ }
+      log('リタイアした… トレーナーの勝ちだ');
+    } else {
+      log('リタイアした… 島へ戻る');
+    }
+    if (typeof window !== 'undefined' && typeof (window as any).onSeaBattleRetire === 'function') (window as any).onSeaBattleRetire();
+    endBattle();
+    if (typeof (window as any).openIslandOverlay === 'function') (window as any).openIslandOverlay();
+    if (typeof window.showToast === 'function') window.showToast('リタイアして 島に戻ったよ');
+  } finally {
+    // endBattle 後は battleState が消えるため、次の戦闘開始で false に戻す(保険でここでも戻す)
+    if (!battleState) battleRetireInProgress = false;
+  }
+}
+window.executeBattleRetire = executeBattleRetire;
+
+/**
  * 2026/12/09 追加(みんなと対戦の体験): コマンド選択の制限時間60秒。
  * 協力ボスと同じ扱いで、過ぎたら選んでいない味方は「ぼうぎょ」になる。
  * 通常戦闘・ボス戦・トレーナー戦・PvP・協力では動かない(アリーナ判定で閉じる)。
@@ -416,7 +521,7 @@ function arenaTimeoutGuard(): void {
 function battleFleeBlocked(): boolean {
   if (!battleState || !Array.isArray(battleState.enemies)) return false;
   return battleState.enemies.some((en: any) => en && en.hp > 0 && !en.fleeableEvent
-    && (en.isBoss || en.isCoopBattle || en.isGuardBoss || en.isTrainerFighter || en.isTrainerBattle || en.isArenaBattle || en.chaseEvent || en.chargeEvent));
+    && (en.isBoss || en.isCoopBattle || en.isGuardBoss || en.isTrainerFighter || en.isTrainerBattle || en.isArenaBattle || en.chaseEvent || en.chargeEvent || en.isBossRush));
 }
 (window as any).battleFleeBlocked = battleFleeBlocked;
 
@@ -435,19 +540,28 @@ function setActionButtons(enabled: boolean): void {
   // 2026/12/08 追加(アリーナ作り直しC): アリーナではアイテム・捕獲・にげる・
   // 栄養コンボ(特殊必殺技)を使えない。通常の総攻撃は使える。
   const arenaBattle = isArenaBattle();
+  // 2026/12/09 追加(ボスラッシュ20連戦): 20連戦では捕獲できない(にげるは battleFleeBlocked 側)
+  const bossRushBattle = !!(battleState && Array.isArray(battleState.enemies)
+    && battleState.enemies.some((en: any) => en && en.isBossRush));
   if (btnNormalAtk) btnNormalAtk.disabled  = !enabled;
   if (btnAllOut) btnAllOut.disabled = !enabled || coopBattle;
   if (btnSkill) btnSkill.disabled      = !enabled;
   // つかまえるは全体の有効/無効に加えて、残り回数が尽きているか、幻の敵なら常にグレーアウト(2026/07/28 追加)
   if (btnCapture) {
     const captureUses = (typeof captureUsesLeft === 'number') ? captureUsesLeft : 0;
-    btnCapture.disabled = !enabled || coopBattle || arenaBattle || captureUses <= 0 || isCurrentEnemyUncatchable();
+    btnCapture.disabled = !enabled || coopBattle || arenaBattle || bossRushBattle || captureUses <= 0 || isCurrentEnemyUncatchable();
   }
   if (btnDefend) btnDefend.disabled     = !enabled;
   if (btnRun) {
     // 2026/12/08 変更(逃走不可の戦闘): ボス戦・トレーナー戦・イベント戦・アリーナ戦は
     // 「にげる」ボタン自体を選べなくする(判定は battleFleeBlocked に集約)。
     btnRun.disabled = !enabled || battleFleeBlocked();
+  }
+  if (btnBattleRetireCmd) {
+    // 2026/12/09 追加(戦闘リタイア): リタイアは逃走とは別扱いで、にげるが選べない
+    // 戦闘でも選べる。通常はコマンド選択中(enabled)だけ押せるが、協力では
+    // 全員の選択待ち・再生中でも離脱できるよう押せるままにする。
+    btnBattleRetireCmd.disabled = battleRetireInProgress || (!enabled && !coopBattle);
   }
   if (btnItem) btnItem.disabled       = !enabled || coopBattle || arenaBattle;
   // 2026/09/11 追加: 「魔法のフォーク」。ステージ5入手前は非表示のまま。
@@ -1077,6 +1191,10 @@ function updateAllyHpList(): void {
     const apMax = (typeof apMaxRaw === 'number' && Number.isFinite(apMaxRaw) && apMaxRaw > 0) ? apMaxRaw : 10;
     const apPct = Math.min(100, Math.round((apMax > 0 ? (apVal / apMax) : 0) * 100));
     const faintedCls = hpVal <= 0 ? ' fainted' : '';
+    // 2026/12/09 追加(戦闘リタイア): 協力で離脱した味方はカードに「離脱」と出す
+    const coopRetired = !!(f as any).coopRetired;
+    const retiredCls = coopRetired ? ' coop-retired' : '';
+    const retiredHtml = coopRetired ? '<div class="ally-card-retired">離脱</div>' : '';
     const activeCls = (activeFighter && activeFighter === f) ? ' active' : '';
     const levelHtml = f.level ? `<div class="ally-card-level">Lv.${f.level}</div>` : '';
     const freshDot = (typeof window.getFreshnessDotHtml === 'function') ? window.getFreshnessDotHtml(f) : '';
@@ -1090,10 +1208,11 @@ function updateAllyHpList(): void {
     // 仲間になったボス(typeRef.bodySlamを持つ種族)のカードにも金縁+光彩フレームを付ける
     const bossAllyCls = (f.typeRef && ((f.typeRef as any).bodySlam || (f.typeRef as any).captureRarityTier)) ? ' tier-boss-frame' : '';
     return `
-      <div class="ally-card${faintedCls}${activeCls}${bossAllyCls} hp-state-${hpPct < 25 ? 'critical' : hpPct < 50 ? 'low' : 'safe'}" data-name="${escapeHtml(f.name)}" aria-label="${escapeHtml(f.name)} HP ${hpNum}/${Math.ceil(maxHpVal)}">
+      <div class="ally-card${faintedCls}${activeCls}${bossAllyCls}${retiredCls} hp-state-${hpPct < 25 ? 'critical' : hpPct < 50 ? 'low' : 'safe'}" data-name="${escapeHtml(f.name)}" aria-label="${escapeHtml(f.name)} HP ${hpNum}/${Math.ceil(maxHpVal)}">
         <div class="ally-card-left">
           <div class="ally-card-icon-wrap" style="position:relative;"><img class="ally-card-icon" src="${iconUrl}" alt="${escapeHtml(f.name)}">${freshDot}</div>
           ${levelHtml}
+          ${retiredHtml}
         </div>
         <div class="ally-card-body">
           <div class="ally-card-name">${escapeHtml(f.name)}</div>
@@ -1112,17 +1231,16 @@ function updateAllyHpList(): void {
       </div>`;
   }).join('');
 
-  // 2026/10/07 追加: 行動中キャラカードのタップで「とくぎ / こうげき」を直感発動
+  // 2026/12/09 修正(ユーザー実機指摘): 行動中キャラカードのタップは
+  // とくぎパネルを開く入口だけにし、攻撃は実行しない。
+  // 従来はとくぎが使えないときに「こうげき」を自動実行していた。
+  // 攻撃は「こうげき」ボタン(とくぎはパネルの「つかう」)でのみ実行する。
   el.querySelectorAll('.ally-card').forEach((cardEl, i) => {
     cardEl.addEventListener('click', () => {
       const f = fighters[i];
       if (!f || f.hp <= 0) return;
-      if (activeFighter === f) {
-        if (btnSkill && !btnSkill.disabled) {
-          btnSkill.click();
-        } else if (btnNormalAtk && !btnNormalAtk.disabled) {
-          btnNormalAtk.click();
-        }
+      if (activeFighter === f && btnSkill && !btnSkill.disabled) {
+        btnSkill.click();
       }
     });
   });
@@ -1710,6 +1828,7 @@ function reportStageTelemetry(event: string): void {
 (window as any).reportStageTelemetry = reportStageTelemetry;
 
 function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = false): void {
+  battleRetireInProgress = false; // 2026/12/09 追加(戦闘リタイア): 前の戦闘のリタイア状態を持ち越さない
   // 2026/12/04 追加(全面点検): フィールドの近接確認ダイアログ(ボスゲート/いやしのいずみ/
   // 学びの回廊/偽の出口など)を開いた直後に敵と接触すると、確認が開いたまま戦闘が始まる
   // 競合があった(近接判定→エンカウントが同じフレームで両方発火する、または戦闘開始の
@@ -1746,7 +1865,7 @@ function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = fals
     gameOverReturnTimeout = null;
   }
   hideGameOverOverlay();
-  if (!(enemy as any).isArenaBattle && !(enemy as any).arenaParty) reportStageTelemetry('attempt');
+  if (!(enemy as any).isArenaBattle && !(enemy as any).arenaParty && !(enemy as any).isBossRush) reportStageTelemetry('attempt');
   // 前の戦闘に属するタイマー・演出を切り替え、古いコールバックの残留を防ぐ。
   (window as any).beginGameRuntimeScope?.('battle');
   // 2026/12/03 追加(編成ボーナス): この戦闘に適用する編成ボーナスを、今の編成から確定させる。
@@ -1838,6 +1957,8 @@ function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = fals
   // 2026/12/04 追加(eb): faintedEnemies = 光復活の対象プール。たおれたザコをここへ控えておく
   // (battleState.enemies からは従来どおり即座に外れる。戦闘が終われば battleState ごと破棄される)。
   battleState = { enemies: group, targetIdx: 0, isLockedOn: false, forkUsesRemaining: 2, faintedEnemies: [] }; // 2026/08/06: 初期状態はロックオンなし
+  // 2026/12/09 追加(ボスラッシュ20連戦): 「○戦目 / 20」表示を戦闘開始で出す
+  if (typeof (window as any).updateBossRushIndicator === 'function') (window as any).updateBossRushIndicator();
   window.battleState = battleState; // 2026/09/01 追加: window.battleStateが読み込み時のnullで
   // 2026/12/04 追加(海賊ステージ作り替え): 難破船101の周回ランク用に、戦闘開始時の
   // パーティHPを控える(対象外の戦闘では何もしない。maze-stage14-16.ts 側で判定)。
@@ -2365,6 +2486,7 @@ function endBattle(): void {
     battleTutorialCursorTimer = null;
   }
   closeConfirmDialog('retire');
+  closeConfirmDialog('battle-retire'); // 2026/12/09 追加(戦闘リタイア)
   const battleTutorialHint = document.getElementById('battle-tutorial-hint');
   if (battleTutorialHint) battleTutorialHint.style.display = 'none';
   if (typeof window.hideTakeoTutorialCursor === 'function') window.hideTakeoTutorialCursor();
@@ -2375,6 +2497,8 @@ function endBattle(): void {
   if (typeof window.clearBattleModels === 'function') window.clearBattleModels();
   battleState = null;
   window.battleState = null; // 2026/09/01 追加
+  // 2026/12/09 追加(ボスラッシュ20連戦): 「○戦目 / 20」表示を戦闘終了で隠す
+  if (typeof (window as any).updateBossRushIndicator === 'function') (window as any).updateBossRushIndicator();
   // 2026/12/03 追加(da): 挑戦で退避していたパーティを、振り分けの前に戻す。
   if (typeof endMukimukiChallengeParty === 'function') endMukimukiChallengeParty();
   // 栄養総攻撃の属性は戦闘終了では消さない。食べた効果はステージ中続く。
@@ -4814,7 +4938,11 @@ function finishRoundBookkeeping(): void {
         return;
       }
     } catch (err) { /* アリーナ処理の失敗で通常の全滅処理を止めない */ }
-    reportStageTelemetry('wipe');
+    // 2026/12/09 追加(ボスラッシュ20連戦): 連戦の全滅は出身ステージの計測に混ぜない
+    {
+      const foesWipe: any[] = (battleState && Array.isArray((battleState as any).enemies)) ? (battleState as any).enemies : [];
+      if (!foesWipe.some((en: any) => en && en.isBossRush)) reportStageTelemetry('wipe');
+    }
     // 2026/10/07 修正: GAME OVER シネマティック演出
     const gameOverEl = document.getElementById('game-over-overlay');
     if (gameOverEl) {
@@ -4846,6 +4974,8 @@ function finishRoundBookkeeping(): void {
       if (typeof window !== 'undefined' && typeof window.skillLogSetOutcome === 'function') window.skillLogSetOutcome('lose');
       // 2026/12/06 追加: 海上戦闘中の全滅は、島へ戻る前に航行を畳む (対象外では何もしない)
       if (typeof window !== 'undefined' && typeof (window as any).onSeaBattleWipe === 'function') (window as any).onSeaBattleWipe();
+      // 2026/12/09 追加(ボスラッシュ20連戦): 全滅したら挑戦を終えて記録を残す (対象外では何もしない)
+      if (typeof window !== 'undefined' && typeof (window as any).onBossRushWipe === 'function') (window as any).onBossRushWipe();
 
       endBattle();
       hideGameOverOverlay(false); // 島へ戻る演出なので、ゆっくりフェードアウトさせる
@@ -5294,15 +5424,34 @@ if (btnBattleSpeed) {
   });
 }
 
-// 2026/10/07 追加: 戦闘画面(3Dキャンバス)タップで手動の「こうげき」を直感発動
+// 2026/12/09 修正(ユーザー実機指摘): 戦闘画面の背景・敵モデルのクリックは
+// 対象の選択(ロック)だけに留め、攻撃は実行しない。従来はここで「こうげき」
+// ボタンを自動クリックしていたため、背景を押しただけで通常攻撃が出ていた。
+// 攻撃は「こうげき」ボタン(とくぎはパネルの「つかう」)でのみ実行する。
+// キャンバス自体へのクリックは battle-scene.ts のキャンバス側ハンドラが
+// ロックするので、ここではキャンバス以外の演出レイヤー等に当たった
+// クリックでも敵モデル付近ならロックできるよう、同じ判定で拾う。
 const battleStageWrapEl = document.getElementById('battle-stage-wrap');
 if (battleStageWrapEl) {
   battleStageWrapEl.addEventListener('click', (e) => {
-    // ボタンやモーダル類のクリックでなければ通常攻撃を発動
     const target = e.target as HTMLElement;
     if (target && target.closest && target.closest('button, .btn, .enemy-target-chip, .ally-card, #item-panel, #skill-panel, #battle-nutrition-feedback')) return;
-    if (btnNormalAtk && !btnNormalAtk.disabled && activeFighter) {
-      btnNormalAtk.click();
+    // キャンバスへのクリックはキャンバス側のハンドラでロック済み(二重処理を避ける)
+    if (target && target.id === 'battle-canvas') return;
+    // 部屋コード対戦の表示中は対戦側(online-room.ts)が対象選択を受け持つ
+    if ((window as any).isRoomBattlePresentationActive) return;
+    // 総攻撃の進行中・ラウンド実行中はターゲット変更を無効化する(キャンバス側と同じ扱い)
+    if ((window as any).isAllOutAttackInProgress) return;
+    if ((window as any).isBattleResolving) return;
+    const canvas = document.getElementById('battle-canvas');
+    if (!canvas || typeof (window as any).pickEnemyAtCanvas !== 'function') return;
+    const rect = canvas.getBoundingClientRect();
+    const idx = (window as any).pickEnemyAtCanvas(e.clientX - rect.left, e.clientY - rect.top);
+    if (idx !== null && battleState && battleState.enemies[idx] && battleState.enemies[idx].hp > 0) {
+      battleState.targetIdx = idx;
+      battleState.isLockedOn = true;
+      updateHpBar();
+      if (typeof window.SFX !== 'undefined') window.SFX.menu();
     }
   });
 }

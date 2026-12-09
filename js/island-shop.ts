@@ -1071,26 +1071,51 @@ function maybeOfferSquidChatQuiz(): void {
  * つりざお(3段階)・えさの購入欄を組み立てる (2026/08/04 追加)。
  * つりざおは持っている最高段階の1つ上だけを「つぎの段階」として表示し、
  * 買うと今の段階を置き換える(下位互換のえさ・釣果はそのまま)。
+ * 2026/12/09 変更(ユーザー決定): 1段階目はタケオのプレゼントで入手するため店では売らない。
+ * 2・3段階目は料金(600/2500コイン)とステージクリア条件(9/14)つきで、未解放の間は
+ * 条件だけを表示して買えなくする。
  */
 function renderFishingGearShopRows() {
   let rows = '';
   const nextTier = fishingRodTier + 1;
-  if (nextTier < FISHING_ROD_TIERS.length) {
-    const rod = FISHING_ROD_TIERS[nextTier]!;
+  // 2026/12/09 追加: 効果は数値で明記する(ユーザー承認「釣りの効果もしっかり書いておいてほしい」)
+  const effectTextOf = (t: number) => (typeof window.getFishingRodEffectText === 'function') ? window.getFishingRodEffectText(t) : '';
+  if (fishingRodTier <= 0) {
     rows += `
       <div class="shop-item-row shop-fishing-row">
         <div>
+          <div class="shop-item-name">つりざお(はじめての)</div>
+          <div class="shop-item-desc">最初のつりざおはタケオにもらえるよ。島でタケオに相談してみてね<br>効果：${effectTextOf(1)}</div>
+        </div>
+      </div>`;
+  } else if (nextTier < FISHING_ROD_TIERS.length) {
+    const rod = FISHING_ROD_TIERS[nextTier]!;
+    const unlocked = (typeof isFishingRodTierUnlocked === 'function') ? isFishingRodTierUnlocked(nextTier) : true;
+    if (unlocked) {
+      rows += `
+      <div class="shop-item-row shop-fishing-row">
+        <div>
           <div class="shop-item-name">${rod.name}</div>
-          <div class="shop-item-desc">えさ${rod.bundledBait}こ 付属。アタリが早く来て、あわせの猶予も長くなるよ</div>
+          <div class="shop-item-desc">効果：${effectTextOf(nextTier)}（えさ${rod.bundledBait}こ 付属）</div>
         </div>
         ${renderPurchaseButton('btn-buy-rod', rod.price, `${rod.price}コインで買う`)}
       </div>`;
+    } else {
+      rows += `
+      <div class="shop-item-row shop-fishing-row">
+        <div>
+          <div class="shop-item-name">${rod.name}</div>
+          <div class="shop-item-desc">ステージ${rod.unlockStage}クリア後に買えるよ（${rod.price}コイン・えさ${rod.bundledBait}こ 付属）<br>効果：${effectTextOf(nextTier)}</div>
+        </div>
+        <button class="btn shop-buy-btn shop-buy-btn-unaffordable" id="btn-buy-rod" disabled>ステージ${rod.unlockStage}クリア後</button>
+      </div>`;
+    }
   } else {
     rows += `
       <div class="shop-item-row shop-fishing-row">
         <div>
-          <div class="shop-item-name">つりざお</div>
-          <div class="shop-item-desc">もう さいこう段階の つりざおを 持っているよ！</div>
+          <div class="shop-item-name">つりざお(でんせつの)</div>
+          <div class="shop-item-desc">もう さいこう段階の つりざおを 持っているよ！<br>効果：${effectTextOf(fishingRodTier)}</div>
         </div>
       </div>`;
   }
@@ -1133,6 +1158,17 @@ function buyFishingRod() {
   const nextTier = fishingRodTier + 1;
   const rod = FISHING_ROD_TIERS[nextTier];
   if (!rod) return;
+  // 2026/12/09 変更: 1段階目はタケオのプレゼント専用。2・3段階目はステージクリア条件つき。
+  if (nextTier <= 1) {
+    showToast('最初のつりざおはタケオにもらえるよ！');
+    return;
+  }
+  if (typeof isFishingRodTierUnlocked === 'function' && !isFishingRodTierUnlocked(nextTier)) {
+    showToast(`ステージ${rod.unlockStage}クリア後に買えるようになるよ！`);
+    if (shopDialogueEl) shopDialogueEl.textContent = `その竿は、ステージ${rod.unlockStage}をクリアしたら売れるようになるよ。`;
+    triggerSweetPotatoReaction('sad');
+    return;
+  }
   if (coins < rod.price) {
     showToast('コインが たりないよ！');
     if (shopDialogueEl) shopDialogueEl.textContent = 'あちゃー、コインが たりないみたいだね…';
@@ -1146,8 +1182,16 @@ function buyFishingRod() {
   window.fishingRodTier = fishingRodTier;
   window.baitCount = baitCount;
   updateCurrencyUI();
-  showToast(`${rod.name} を 手に入れた！`);
-  if (shopDialogueEl) shopDialogueEl.textContent = 'その竿なら いい魚が つれそうだね！';
+  // 2026/12/09 追加(ユーザー承認): ランクアップの瞬間。購入が成立した時だけ、
+  // ファンファーレとスイートポテトの反応で「ランクアップ！」を伝える。
+  // 失敗・条件未達では出さない(上の分岐で return 済み)。既に上位竿を持つセーブでも出ない。
+  if (typeof SFX !== 'undefined' && typeof SFX.fanfare === 'function') SFX.fanfare();
+  if (typeof window.applyFishingRodTierVisual === 'function') window.applyFishingRodTierVisual(fishingRodTier);
+  if (typeof updateFishUI === 'function') updateFishUI();
+  showToast(`🎣 ランクアップ！ ${rod.name} を 手に入れた！`, { duration: 3600 });
+  if (shopDialogueEl) shopDialogueEl.textContent = nextTier >= 3
+    ? 'ランクアップだね！ でんせつの竿だよ…！ 虹色に光る糸で、すごい魚が つれそうだね！'
+    : 'ランクアップだね！ 青い竿に銀のリール、その竿なら いい魚が つれそうだね！';
   triggerSweetPotatoReaction('happy');
   if (typeof saveGame === 'function') saveGame(false);
   renderItemShopList();

@@ -2130,6 +2130,13 @@ function openIslandOverlay() {
   // 突然エンディングが出てしまう(上の保険タイマーの件と同じ種類の持ち越し)。閉じたあとに、もう一度この関数が呼ばれる。
   if (typeof window.playEndingIfPending === 'function' && window.playEndingIfPending(() => openIslandOverlay())) return;
 
+  // 2026/12/09 追加(ボスラッシュ20連戦): 挑戦中に島へ戻る経路(リタイア等)では挑戦を終えて記録を残す。
+  // 制覇・全滅の正規経路では既に挑戦が閉じているので何もしない。
+  if (typeof (window as any).onBossRushRunInterrupted === 'function') (window as any).onBossRushRunInterrupted();
+  // 制覇後の感謝シーンと、ゲート出現のタケオ連絡は島を開く前に流す(エンディングと同じ作法)。
+  if (typeof (window as any).maybeBossRushIslandScene === 'function'
+    && (window as any).maybeBossRushIslandScene(() => openIslandOverlay())) return;
+
   // 島へ戻るとき、操作中の釣り確認だけは残らないよう閉じる。
   const fishingStartConfirm = document.getElementById('fishing-start-confirm-panel');
   if (fishingStartConfirm) fishingStartConfirm.style.display = 'none';
@@ -2265,6 +2272,9 @@ function openIslandOverlay() {
   // ツアー状態はメモリ上にしか無いため、続きから開いた島ではツアーを張り直す
   // (このままでは港の「最初の仲間お絵かきイベント」が二度と発生しなくなる)。
   if (typeof window.maybeResumeIslandTutorialTour === 'function') window.maybeResumeIslandTutorialTour();
+  // 2026/12/09 追加(ユーザー決定): つりざおの追いつき導線。チュートリアルを通らなかった
+  // セーブでも、ステージ4解放後の島帰還でタケオ(不在時はスイートポテト)から竿を受け取れる。
+  if (typeof window.checkTakeoRodGiftCatchUp === 'function') window.checkTakeoRodGiftCatchUp();
 }
 
 /**
@@ -2304,12 +2314,23 @@ function checkShopRevealEvents() {
     if (isShopRevealStale(r)) { storyFlags[r.flag] = true; continue; } // 前から知っている店は紹介しない
     if (!next) next = r;
   }
-  if (!next) return;
+  if (!next) {
+    // 2026/12/09 夜間点検で修正: 紹介する店が無い場合も古い待ちタイマーを止める。
+    // 止めないと、セーブ切替(復元→新規開始など)の後に別セーブで誤発火し、
+    // 店が未解放のセーブで紹介会話が出て既読フラグが汚染される。
+    if (shopRevealWatchId !== null) { clearTimeout(shopRevealWatchId); shopRevealWatchId = null; }
+    return;
+  }
   const target = next;
   if (shopRevealWatchId !== null) clearTimeout(shopRevealWatchId);
   const tick = () => {
     shopRevealWatchId = null;
     if (!islandOverlayOpen) return; // 島を出た。次に島を開いたとき、もう一度ここから判定される
+    // 表示直前に条件を再確認する(待機中のセーブ切替対策)。合わなければ現在の状態で選び直す。
+    if (typeof storyFlags === 'undefined' || storyFlags[target.flag] || !isShopUnlockedForReveal(target.id) || isShopRevealStale(target)) {
+      checkShopRevealEvents();
+      return;
+    }
     const loginBonus = typeof document !== 'undefined' ? document.getElementById('login-bonus-modal') : null;
     if (openingCutscenePlaying || (typeof dialogueOpen !== 'undefined' && dialogueOpen) || isIslandMenuOpen() ||
         (typeof isStageClearPresentationOpen === 'function' && isStageClearPresentationOpen()) ||
@@ -2360,6 +2381,8 @@ function closeIslandOverlay() {
   // 2026/11/26 修正: 島の店紹介の待ちタイマーも、島を出るときに止める。
   // 残っていると、ステージ探索に入ってから店紹介の会話が始まることがあった。
   if (shopRevealWatchId !== null) { clearTimeout(shopRevealWatchId); shopRevealWatchId = null; }
+  // 2026/12/09 追加: つりざお追いつき導線の待ちタイマーも同じ理由で止める。
+  if (typeof window.cancelTakeoRodGiftWatch === 'function') window.cancelTakeoRodGiftWatch();
   if (typeof window.triggerSceneFadeReveal === 'function') window.triggerSceneFadeReveal();
   if (islandOverlayEl) islandOverlayEl.style.display = 'none';
   if (hudEl) hudEl.style.display = 'block';

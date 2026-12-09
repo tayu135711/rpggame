@@ -71,7 +71,15 @@ const ctx = {
 };
 ctx.window = ctx;
 const calls = { dialogue: [], confirm: [], toast: [], boundary: [], save: [], hud: 0 };
-ctx.showDialogue = (lines, onComplete) => { calls.dialogue.push(lines); if (typeof onComplete === 'function') onComplete(); };
+ctx.showDialogue = (lines, onComplete) => { calls.dialogue.push(lines); (calls.dialogueDone = calls.dialogueDone || []).push(onComplete || null); const arr = Array.isArray(lines) ? lines : [lines]; if (!arr.some((l) => l && l.choice) && typeof onComplete === 'function') onComplete(); };
+function chooseErrand(label) {
+  for (let i = calls.dialogue.length - 1; i >= 0; i--) {
+    const arr = Array.isArray(calls.dialogue[i]) ? calls.dialogue[i] : [calls.dialogue[i]];
+    const ch = arr.find((l) => l && l.choice);
+    if (ch) { const entry = ch.choice.find((c) => c.label === label); if (entry && entry.onChoose) entry.onChoose(); const done = (calls.dialogueDone || [])[i]; if (done) done(); return true; }
+  }
+  return false;
+}
 ctx.showDialogueOnce = (flag, lines) => { calls.dialogue.push(lines); };
 ctx.openConfirmDialog = (opts) => { calls.confirm.push(opts); };
 ctx.showToast = (msg) => { calls.toast.push(msg); };
@@ -96,12 +104,12 @@ run('var islandExpansionLevel = 0;');
   'isIslandExpansionDAvailable', 'isIslandExpansionDPurchased',
 ].forEach((fn) => run(extractFunction(config, fn)));
 run('let mukimukiHammeringUntil = 0;');
-['startMukimukiHammering', 'talkToMukimukiMan', 'showMukimukiExpansionOffer', 'buyIslandExpansionD',
+['startMukimukiHammering', 'talkToMukimukiMan', 'showMukimukiErrandMenu', 'offerExpansionIfAvailable', 'hasPurchasableIslandExpansion', 'showMukimukiExpansionOffer', 'buyIslandExpansionD',
 ].forEach((fn) => run(extractFunction(scene, fn)));
 
 function setCleared(n) { ctx.STAGES = Array.from({ length: 16 }, (_, i) => ({ unlocked: i < n + 1 })); }
 function resetFlow() {
-  calls.dialogue = []; calls.confirm = []; calls.toast = []; calls.boundary = []; calls.save = []; calls.hud = 0;
+  calls.dialogue = []; calls.dialogueDone = []; calls.confirm = []; calls.toast = []; calls.boundary = []; calls.save = []; calls.hud = 0;
   ctx.coins = 0;
   vm.runInContext('setIslandExpansionLevel(0);', ctx);
 }
@@ -211,8 +219,14 @@ resetFlow();
 setCleared(8);
 ctx.coins = 2500;
 vm.runInContext('talkToMukimukiMan();', ctx);
-check('話しかけると拡張の案内のセリフが出る(紹介済み・ステージ3クリア・未購入)',
-  calls.dialogue.length === 1 && calls.dialogue[0] === ctx.STORY.mukimukiExpansionOffer,
+check('話しかけると用件メニューが出て、拡張の提案はまだ出ない',
+  calls.dialogue.length === 1
+  && calls.dialogue[0].some((l) => l.choice && l.choice.some((c) => c.label === '島を広げる'))
+  && !calls.dialogue.includes(ctx.STORY.mukimukiExpansionOffer),
+  `dialogue回数: ${calls.dialogue.length}`);
+chooseErrand('島を広げる');
+check('「島を広げる」を選ぶと拡張の案内のセリフが出る',
+  calls.dialogue.includes(ctx.STORY.mukimukiExpansionOffer),
   `dialogue回数: ${calls.dialogue.length}`);
 check('案内のあと確認ダイアログが出て、価格2000Gと所持金2500Gが文面に入る',
   calls.confirm.length === 1
@@ -237,11 +251,12 @@ resetFlow();
 setCleared(8);
 ctx.coins = 1000;
 vm.runInContext('talkToMukimukiMan();', ctx);
+chooseErrand('島を広げる');
 check('お金が足りないときは確認ダイアログが出ず、足りない旨のセリフが出る',
   calls.confirm.length === 0
-  && calls.dialogue.length === 2
-  && calls.dialogue[1][0].text.includes('1000')
-  && calls.dialogue[1][0].text.includes('2000G'),
+  && calls.dialogue.length === 3
+  && calls.dialogue[2][0].text.includes('1000')
+  && calls.dialogue[2][0].text.includes('2000G'),
   `dialogue回数: ${calls.dialogue.length}, confirm回数: ${calls.confirm.length}`);
 
 resetFlow();

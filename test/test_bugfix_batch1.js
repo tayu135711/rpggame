@@ -148,13 +148,15 @@ console.log('--- I2: 仲間化の挑戦が拡張Dの案内より先 ---');
   const fnSrc = extractFunction(sceneSrc, 'function talkToMukimukiMan(');
   check('talkToMukimukiMan が抜き出せる', !!fnSrc);
   if (fnSrc) {
-    check('仲間化の判定が拡張Dの案内より先',
-      fnSrc.indexOf('hasAllProteinCompanions') >= 0
-      && fnSrc.indexOf('hasAllProteinCompanions') < fnSrc.indexOf('isIslandExpansionDAvailable'));
-    check('挑戦の案内が拡張の案内より先',
-      fnSrc.indexOf('showMukimukiChallengeOffer') >= 0
-      && fnSrc.indexOf('showMukimukiChallengeOffer') < fnSrc.indexOf('showMukimukiExpansionOffer'));
-    check('10体そろえば挑戦の案内が出る', /showMukimukiChallengeOffer\(\)/.test(fnSrc));
+    // 2026/12/09: 用件メニュー方式に変更。挑戦と拡張はどちらもメニューの用件として出し、
+    // 拡張の提案は「島を広げる」を選んだときだけ出る (挑戦が塞がれないことも守る)。
+    const menuSrc = extractFunction(sceneSrc, 'function showMukimukiErrandMenu(');
+    check('話しかけると用件メニューへ進む', /showMukimukiErrandMenu\(\)/.test(fnSrc));
+    check('拡張の提案は話しかけた直後には出ない', !/showMukimukiExpansionOffer\(\)/.test(fnSrc));
+    check('10体そろえば挑戦が用件に出る',
+      !!menuSrc && menuSrc.includes('ムキムキマンに挑戦する') && /showMukimukiChallengeOffer\(\)/.test(menuSrc));
+    check('拡張は用件「島を広げる」から出る',
+      !!menuSrc && menuSrc.includes('島を広げる') && /offerExpansionIfAvailable\(\)/.test(menuSrc));
   }
 }
 

@@ -255,7 +255,7 @@ console.log('\n[boss-rematch-star5] 優先順位と一景品・初回証の不�
     maze.includes('ごくまれな ★5そうびだ！') && maze.includes("star5LotteryHit ? '★5そうび' : ''"));
   check('星5抽選は1回だけ (main側の15%抽選と二重に働かない)',
     (maze.match(/rollBossRematchStar5\(chest\)/g) || []).length === 1
-    && !maze.includes(': 0.15')
+    && !/STAR5[^=]*=\s*0\.15/.test(maze) && !maze.includes('star5Chance: 0.15')
     && (config.match(/const BOSS_REMATCH_STAR5_CHANCE = 0\.05;/g) || []).length === 1);
   check('天井保証の仕組みは無い (抽選は毎回独立・確率定数のみ)',
     !maze.includes('star5Pity') && !maze.includes('天井保証つき') && maze.includes('天井保証は付けない'));

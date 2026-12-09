@@ -6641,14 +6641,22 @@ function updateHealSpotTrigger(): void {
 }
 
 /* ---------------------------------------------------------
-   探索中ランダムイベント: 謎の老人 (ダブルアップチャレンジ)
+   探索中ランダムイベント: ピエロのポップコーン (ルーレット運試し)
+   2026/12/09 大刷新: 謎の老人(ダブルアップ)を食べ物テーマのピエロに置き換えた。
+   近づくとドラムロールとスポットライト、挑むとルーレットが回って結果が出る。
+   結果: 大当たり40%(コイン倍増・上限500、従来の計算式) /
+         中当たり30%(きずぐすり1こ) / ハズレ30%(強い魔物戦・従来の倍率)。
+   登場確率65%と出現条件(ステージ2以降、村・ボスアリーナ除外)は従来どおり。
+   関数名・変数名は既存テストと呼び出し側の互換のため従来のままにしている。
 --------------------------------------------------------- */
 let mysteryElders: any[] = [];
 
 function spawnMysteryElder(x: number, z: number): void {
-  const mesh = (typeof window.buildVillagerNPC === 'function')
-    ? window.buildVillagerNPC({ name: '謎の老人' })
-    : ((typeof window.buildTrainerModel === 'function') ? window.buildTrainerModel() : new THREE.Group());
+  const mesh = (typeof window.buildPopcornClown === 'function')
+    ? window.buildPopcornClown()
+    : ((typeof window.buildVillagerNPC === 'function')
+      ? window.buildVillagerNPC({ name: 'ピエロのポップコーン' })
+      : new THREE.Group());
   mesh.position.set(x, 0, z);
   const ringGeo = new THREE.RingGeometry(0.5, 0.72, 24);
   const ringMat = new THREE.MeshBasicMaterial({ color: 0xffd700, side: THREE.DoubleSide, transparent: true, opacity: 0.75 });
@@ -6657,7 +6665,85 @@ function spawnMysteryElder(x: number, z: number): void {
   ring.position.y = 0.04;
   mesh.add(ring);
   if (window.scene) window.scene.add(mesh);
-  mysteryElders.push({ mesh, ring, promptOpen: false, promptAnswered: false, completed: false });
+  mysteryElders.push({ mesh, ring, balls: (mesh.userData && mesh.userData.balls) || [], promptOpen: false, promptAnswered: false, completed: false });
+}
+
+/** ピエロのルーレット結果を決める (大当たり0.4 / 中当たり0.3 / ハズレ0.3) */
+function rollClownRoulette(): 'jackpot' | 'prize' | 'miss' {
+  const r = Math.random();
+  if (r < 0.4) return 'jackpot';
+  if (r < 0.7) return 'prize';
+  return 'miss';
+}
+
+/** ルーレット演出(結果の文字が回って止まる)を見せてから結果を適用する */
+function runClownRoulette(elder: any): void {
+  const result = rollClownRoulette();
+  const labels: Record<string, string> = { jackpot: '🎉 大当たり！', prize: '🎁 中当たり！', miss: '💥 ハズレ…' };
+  const keys = ['jackpot', 'prize', 'miss'];
+  let step = 0;
+  const totalSteps = 12;
+  const tick = () => {
+    if (typeof window.SFX !== 'undefined' && typeof window.SFX.rouletteTick === 'function') window.SFX.rouletteTick();
+    const key = step >= totalSteps - 1 ? result : keys[step % keys.length]!;
+    if (typeof window.showToast === 'function') window.showToast(`ピエロのルーレット… ${labels[key]}`);
+    step++;
+    if (step < totalSteps) {
+      setTimeout(tick, 70 + step * 22); // だんだんゆっくり止まる
+    } else {
+      applyClownRouletteResult(elder, result);
+    }
+  };
+  tick();
+}
+
+function applyClownRouletteResult(elder: any, result: 'jackpot' | 'prize' | 'miss'): void {
+  if (result === 'jackpot') {
+    const curCoins = typeof window.coins === 'number' ? window.coins : 0;
+    const reward = Math.max(40, Math.min(500, curCoins));
+    if (typeof window.coins === 'number') window.coins += reward;
+    if (typeof window.updateCurrencyUI === 'function') window.updateCurrencyUI();
+    if (typeof window.SFX !== 'undefined' && typeof window.SFX.fanfare === 'function') window.SFX.fanfare();
+    if (typeof window.showToast === 'function') {
+      window.showToast(`🎉 大当たり！ ピエロのポップコーンから コイン +${reward} をもらった！`);
+    }
+    if (typeof window.saveGame === 'function') window.saveGame(false);
+  } else if (result === 'prize') {
+    const cons = (window as any).consumables;
+    if (cons && typeof cons.potion === 'number') cons.potion += 1;
+    if (typeof window.SFX !== 'undefined' && typeof window.SFX.chest === 'function') window.SFX.chest();
+    if (typeof window.showToast === 'function') {
+      window.showToast('🎁 中当たり！ きずぐすりを 1こ もらった！');
+    }
+    if (typeof window.saveGame === 'function') window.saveGame(false);
+  } else {
+    if (typeof window.showToast === 'function') {
+      window.showToast('ピエロ「あちゃー！ ハズレだよ！ 強い魔物と勝負だ！」');
+    }
+    const enemyTypes = window.ENEMY_TYPES || [];
+    const baseEnemy = enemies.find(e => e && e.alive && !e.isBoss)?.type
+      || enemyTypes[Math.min(enemyTypes.length - 1, Math.max(0, (currentStageNo || 2) * 3 - 1))];
+    if (baseEnemy && typeof (window as any).triggerEncounter === 'function') {
+      const strongType = {
+        ...baseEnemy,
+        name: `凶暴な${baseEnemy.name}`,
+        baseHp: Math.round(baseEnemy.baseHp * 1.35),
+        atk: Math.round(baseEnemy.atk * 1.15),
+      };
+      const specialEnemy = {
+        mesh: null,
+        type: strongType,
+        hp: strongType.baseHp,
+        maxHp: strongType.baseHp,
+        alive: true,
+        rewardCoinMult: 2.2,
+        rewardExpMult: 1.5,
+      };
+      setTimeout(() => {
+        (window as any).triggerEncounter(specialEnemy);
+      }, 450);
+    }
+  }
 }
 
 function maybeSpawnMysteryElder(cols: number, rows: number): void {
@@ -6682,6 +6768,14 @@ function updateMysteryElderTrigger(): void {
   const t0 = performance.now() / 1000;
   for (const elder of mysteryElders) {
     if (elder.ring) elder.ring.rotation.z = t0 * 0.7;
+    // お手玉のボールが体の周りを回る
+    if (elder.balls && elder.balls.length) {
+      elder.balls.forEach((ball: any, i: number) => {
+        const a = t0 * 2.4 + (i * Math.PI * 2) / elder.balls.length;
+        ball.position.set(Math.cos(a) * 0.55, 1.05 + Math.sin(t0 * 3 + i * 2.1) * 0.16, Math.sin(a) * 0.55);
+      });
+    }
+    if (elder.mesh) elder.mesh.position.y = Math.abs(Math.sin(t0 * 2.2)) * 0.06;
   }
   if (typeof window.confirmDialogOpen !== 'undefined' && window.confirmDialogOpen) return;
   if (typeof window.dialogueOpen !== 'undefined' && window.dialogueOpen) return;
@@ -6699,51 +6793,17 @@ function updateMysteryElderTrigger(): void {
       // (この更新ループは window.confirmDialogOpen で先に return しているが、順番だけは直しておく)
       if (typeof window.openConfirmDialog === 'function') {
         const opened = window.openConfirmDialog({
-          message: '謎の老人「ほっほっほ…運試しをせんかね？ 当たれば所持コインが倍増、ハズレなら手強い魔物と勝負じゃ！」',
-          yesLabel: 'ダブルアップに挑む',
+          message: 'ピエロのポップコーン「やっほー！ ルーレット運試し、やってくかい？ 大当たりはコイン倍増、中当たりはきずぐすり、ハズレは強い魔物と勝負だよ！」',
+          yesLabel: 'ルーレットを回す',
           noLabel: 'やめておく',
           onYes: () => {
             elder.promptOpen = false;
             elder.completed = true;
-            if (window.scene && elder.mesh) window.scene.remove(elder.mesh);
-            if (Math.random() < 0.5) {
-              const curCoins = typeof window.coins === 'number' ? window.coins : 0;
-              const reward = Math.max(40, Math.min(500, curCoins));
-              if (typeof window.coins === 'number') window.coins += reward;
-              if (typeof window.updateCurrencyUI === 'function') window.updateCurrencyUI();
-              if (typeof window.SFX !== 'undefined' && typeof window.SFX.chest === 'function') window.SFX.chest();
-              if (typeof window.showToast === 'function') {
-                window.showToast(`🎉 大当たり！ 謎の老人から コイン +${reward} をもらった！`);
-              }
-              if (typeof window.saveGame === 'function') window.saveGame(false);
-            } else {
-              if (typeof window.showToast === 'function') {
-                window.showToast('謎の老人「おっと、手強い魔物が目を覚ましたようじゃ！」');
-              }
-              const enemyTypes = window.ENEMY_TYPES || [];
-              const baseEnemy = enemies.find(e => e && e.alive && !e.isBoss)?.type
-                || enemyTypes[Math.min(enemyTypes.length - 1, Math.max(0, (currentStageNo || 2) * 3 - 1))];
-              if (baseEnemy && typeof (window as any).triggerEncounter === 'function') {
-                const strongType = {
-                  ...baseEnemy,
-                  name: `凶暴な${baseEnemy.name}`,
-                  baseHp: Math.round(baseEnemy.baseHp * 1.35),
-                  atk: Math.round(baseEnemy.atk * 1.15),
-                };
-                const specialEnemy = {
-                  mesh: null,
-                  type: strongType,
-                  hp: strongType.baseHp,
-                  maxHp: strongType.baseHp,
-                  alive: true,
-                  rewardCoinMult: 2.2,
-                  rewardExpMult: 1.5,
-                };
-                setTimeout(() => {
-                  (window as any).triggerEncounter(specialEnemy);
-                }, 450);
-              }
-            }
+            if (typeof window.SFX !== 'undefined' && typeof window.SFX.drumroll === 'function') window.SFX.drumroll();
+            runClownRoulette(elder);
+            setTimeout(() => {
+              if (window.scene && elder.mesh) window.scene.remove(elder.mesh);
+            }, 1600);
           },
           onNo: () => {
             elder.promptOpen = false;
@@ -6751,6 +6811,7 @@ function updateMysteryElderTrigger(): void {
           },
         });
         if (opened) elder.promptOpen = true;
+        if (opened && typeof window.SFX !== 'undefined' && typeof window.SFX.drumroll === 'function') window.SFX.drumroll();
       }
       break;
     } else if (dist > 2.8 && elder.promptAnswered) {
@@ -6986,6 +7047,26 @@ window.updateVillagerHint = updateVillagerHint;
    会話後に小さな回復アイテム(HP回復トースト)を贈る。
 --------------------------------------------------------- */
 
+/**
+ * 会話ペアの位置が壁・扉のメッシュに食い込まないか (2026/12/09 追加: イベント刷新)。
+ * 壁コライダー(取り外し可能な扉の壁を含む)を半径ぶん広げて判定し、
+ * 栄養の扉のパネル中心からも距離を取る。モデル半径の目安は0.7。
+ */
+function pairPositionClearOfWalls(px: number, pz: number, radius: number): boolean {
+  if (typeof mazeWallColliders !== 'undefined') {
+    for (const col of mazeWallColliders) {
+      if (px > col.minX - radius && px < col.maxX + radius && pz > col.minZ - radius && pz < col.maxZ + radius) return false;
+    }
+  }
+  if (typeof nutritionDoors !== 'undefined') {
+    for (const door of nutritionDoors) {
+      if (Math.hypot(px - door.x, pz - door.z) < radius + 0.6) return false;
+    }
+  }
+  return true;
+}
+window.pairPositionClearOfWalls = pairPositionClearOfWalls;
+
 /** 友好的モンスターNPCペアを迷路内の指定地点に配置する。
  *  pairA / pairB それぞれにモンスター名とモデルビルダーが要る。
  *  会話は pairA が話しかけられた時に開始し、ペアのやりとりを順に表示する。 */
@@ -7042,18 +7123,30 @@ function spawnMonsterConvoNPCs(
   };
 
   const meshA = makeMesh(pairA.buildFn, pairA.name);
+  // 2026/12/09 追加(イベント刷新): pairA も壁・扉に食い込まない位置へ寄せる
+  // (固定座標で置くステージの保険。セル中心なら通常はそのまま通る)。
+  if (!pairPositionClearOfWalls(x, z, 0.7)) {
+    const offsets: Array<[number, number]> = [[0.8, 0], [-0.8, 0], [0, 0.8], [0, -0.8], [0.6, 0.6], [-0.6, 0.6], [0.6, -0.6], [-0.6, -0.6], [1.2, 0], [-1.2, 0], [0, 1.2], [0, -1.2]];
+    for (const [ox, oz] of offsets) {
+      if (pairPositionClearOfWalls(x + ox, z + oz, 0.7)) { x += ox; z += oz; break; }
+    }
+  }
   meshA.position.set(x, 0, z);
   if (window.scene) window.scene.add(meshA);
 
   if (pairB) {
     const meshB = makeMesh(pairB.buildFn, pairB.name);
     // 2026/12/09 修正(Phase 0): 相方は壁の中に入らないよう、開いている隣セル側へ置く。
-    // 隣セルが歩行可能で台帳でも空いていればそのセルを確保し、壁際を避けて寄せる。
-    let bx = x + 1.1, bz = z;
+    // 2026/12/09 修正(イベント刷新): 扉(栄養の扉・スイッチ扉)のパネルに埋まる実機報告を受け、
+    // 壁コライダーと扉からモデルの半径分(0.7)以上離れた位置だけを選ぶようにした。
+    // 隣セル側の候補は辺から1.4離し(従来0.9)、開いた辺が扉の辺でも候補を弾く。
+    let bx = x + 0.9, bz = z;
     const grid = (typeof currentMazeGrid !== 'undefined') ? currentMazeGrid : null;
     const cols = typeof window.MAZE_COLS === 'number' ? window.MAZE_COLS : 15;
     const rows = typeof window.MAZE_ROWS === 'number' ? window.MAZE_ROWS : 15;
     const cellConst = typeof window.CELL === 'number' ? window.CELL : 4;
+    const clearOfWalls = (px: number, pz: number): boolean => pairPositionClearOfWalls(px, pz, 0.7);
+    let placedB = false;
     if (grid) {
       const cell = placementCellFromWorld(x, z, cols, rows);
       const here = grid[cell.r]?.[cell.c] ?? null;
@@ -7070,17 +7163,26 @@ function spawnMonsterConvoNPCs(
           const neighborOpen = !neighbor.walls.N || !neighbor.walls.S || !neighbor.walls.E || !neighbor.walls.W;
           if (!neighborOpen) continue;
           const ledger = (typeof currentPlacementLedger !== 'undefined') ? currentPlacementLedger : null;
-          if (ledger && !ledger.claim(nr, nc, 'dialogue-pair')) {
-            // 隣セルが確保済みなら、同じセルの中で開いた方向へ寄せる(壁の内側に収まる距離)
-            bx = x + d.dc * 1.1; bz = z + d.dr * 1.1;
-          } else {
-            // 隣セルの中心から pairA 側へ寄せて、壁を挟まず並んで見える位置にする
-            bx = cellToWorldX(nc) - d.dc * (cellConst / 2 - 0.9);
-            bz = cellToWorldZ(nr) - d.dr * (cellConst / 2 - 0.9);
+          const claimed = !ledger || ledger.claim(nr, nc, 'dialogue-pair');
+          if (claimed) {
+            // 隣セルの中心寄り(共有辺から1.4)に置く。扉の辺なら距離チェックで弾かれる
+            const candX = cellToWorldX(nc) - d.dc * (cellConst / 2 - 1.4);
+            const candZ = cellToWorldZ(nr) - d.dr * (cellConst / 2 - 1.4);
+            if (clearOfWalls(candX, candZ)) { bx = candX; bz = candZ; placedB = true; break; }
           }
-          break;
+          // 隣セルが使えない場合は、同じセルの中で開いた方向へ0.9寄せる
+          const sameX = x + d.dc * 0.9, sameZ = z + d.dr * 0.9;
+          if (clearOfWalls(sameX, sameZ)) { bx = sameX; bz = sameZ; placedB = true; break; }
         }
       }
+    }
+    if (!placedB) {
+      // 最後の保険: pairA の周りで壁・扉から離れた位置を探す
+      const offsets: Array<[number, number]> = [[0.9, 0], [-0.9, 0], [0, 0.9], [0, -0.9], [0.7, 0.7], [-0.7, 0.7], [0.7, -0.7], [-0.7, -0.7]];
+      for (const [ox, oz] of offsets) {
+        if (clearOfWalls(x + ox, z + oz)) { bx = x + ox; bz = z + oz; placedB = true; break; }
+      }
+      if (!placedB) { bx = x; bz = z; }
     }
     meshB.position.set(bx, 0, bz);
     // pairBはセリフなし(姿だけ配置)、pairAに話しかけると両者の掛け合いが始まる
@@ -7308,6 +7410,8 @@ const MONSTER_DIALOGUES: Record<number, {
   intro: { name: string; text: string }[];
   prompt: string;
   options: {
+    // 2026/12/09 変更(イベント刷新): 返事は真面目→普通→面白の3トーン固定順
+    tone: 'serious' | 'normal' | 'funny';
     label: string;
     correct?: boolean;
     reaction: { name: string; text: string }[];
@@ -7321,31 +7425,29 @@ const MONSTER_DIALOGUES: Record<number, {
       pairB: { name: 'ドーナツリング', buildKey: 'buildDonutRing' },
       kind: 'talk',
       intro: [
-        { name: 'チョコドロップ', text: 'ふわ〜ん。ねえねえ、きみってホントに「ドーナツ」なの？ どっちかというとリングだよね？' },
-        { name: 'ドーナツリング', text: 'うるさいっ！ ドーナツリングはひとつの名前だよ！ 分割するな！' },
-        { name: 'チョコドロップ', text: 'じゃあぼくは「チョコ・おばけ」って呼ばれてもいいの？' },
-        { name: 'ドーナツリング', text: '……ちょっと待って。それはちょっとかっこいいかも。' },
-        { name: 'あなた', text: '(ふたりは なかよさそうに たっていた。ちかよっても おこらなかった。)' },
+        { name: 'チョコドロップ', text: 'ねえねえ、ケーキの迷宮って、歩くたびに甘い匂いがしない？' },
+        { name: 'ドーナツリング', text: 'するね。ボクの穴からもクリームの匂いが抜けてくよ。' },
+        { name: 'チョコドロップ', text: 'ぼくなんて、チョコの川のそばで溶けそうになったことあるよ！' },
+        { name: 'ドーナツリング', text: '旅人さん、川は流れが強くて泳げないから、橋をかけるんだよ。' },
       ],
-      prompt: 'どっちの言い分が 正しいと思う？',
+      prompt: '2人に なんて返す？',
       options: [
-        { label: 'ドーナツリングだよ！', reaction: [
-          { name: 'ドーナツリング', text: 'ほら見たか！ やっぱり ひとつの名前だよ！' },
-          { name: 'チョコドロップ', text: '……くやしいけど、正しいかも。はい、これ あげる。' },
-        ], reward: { kind: 'coins', min: 50, max: 100 } },
-        { label: 'チョコ・おばけも かっこいい！', reaction: [
-          { name: 'チョコドロップ', text: 'やったぁ！ ぼく、今日から チョコ・おばけ！' },
-          { name: 'ドーナツリング', text: '……まあ、たしかに かっこいいかも。はい、これ あげる。' },
-        ], reward: { kind: 'coins', min: 50, max: 100 } },
-        { label: 'どっちも いい名前だよ', reaction: [
-          { name: 'チョコドロップ', text: '……そう言われると、なんだか 照れるなぁ。' },
-          { name: 'ドーナツリング', text: 'ふん……まあ、わるくない気分だよ。ありがとう。' },
-          { name: '', text: '（ふたりは、あたたかい空気をわけてくれた。）' },
+        { tone: 'serious', label: '橋の仕掛けを探してみるよ', reaction: [
+          { name: 'ドーナツリング', text: 'うん、いちごの形の重しがどこかにあるはずだよ。' },
+          { name: 'チョコドロップ', text: 'がんばって！ 応援の気持ち、わけてあげる！' },
         ], reward: { kind: 'hp', pct: 0.12 } },
+        { tone: 'normal', label: '甘い匂い、するね', reaction: [
+          { name: 'チョコドロップ', text: 'でしょでしょ！ おなかすいちゃうよね。' },
+          { name: 'ドーナツリング', text: '旅の資金に、コインを少しあげるよ。' },
+        ], reward: { kind: 'coins', min: 50, max: 100 } },
+        { tone: 'funny', label: '穴から匂いが抜けるって便利だね', reaction: [
+          { name: 'ドーナツリング', text: 'ボクの穴は換気口じゃないよ！？ ……まあ、便利だけど。' },
+          { name: 'チョコドロップ', text: 'あはは！ じゃあ、ぼくからはコインだよ！' },
+        ], reward: { kind: 'coins', min: 50, max: 100 } },
       ],
       repeat: [
-        { name: 'チョコドロップ', text: 'やあ！ また会ったね。ぼくは 今日も チョコ・おばけ！' },
-        { name: 'ドーナツリング', text: 'はいはい。……まあ、元気そうで なによりだよ。' },
+        { name: 'チョコドロップ', text: 'やあ！ チョコの川、わたれた？' },
+        { name: 'ドーナツリング', text: '溶けないように気をつけてね。' },
       ],
     },
   ],
@@ -7355,31 +7457,31 @@ const MONSTER_DIALOGUES: Record<number, {
       pairB: { name: 'たい焼き忍者', buildKey: 'buildTaiyakiNinja' },
       kind: 'battle',
       intro: [
-        { name: 'たい焼き忍者', text: 'ぬっ……おぬしも あんこ派か？' },
-        { name: '大福おばけ', text: 'もちろん！ あんこなしの大福なんて 大福じゃないもん。' },
-        { name: 'たい焼き忍者', text: 'うむ。しかしわが流派は カスタードも認めておる。異端ではない。' },
+        { name: '大福おばけ', text: '和菓子の里のあんこは、こしあんのなめらかさが一番だよ！' },
         { name: '大福おばけ', text: 'おまえはこしあんはだよな😤😤😤😤😤😤いーやつぶあんだ！' },
-        { name: 'あなた', text: '(おふたりは あんこの問答を くりひろげていた。なんか ほっとする。)' },
+        { name: 'たい焼き忍者', text: 'ぬっ。つぶあんの粒の存在感こそ、和菓子の心意気でござる。' },
+        { name: '大福おばけ', text: '旅人さん！ どっちが正しいか決めてよ！' },
+        { name: 'たい焼き忍者', text: '決着は、言葉か勝負か……おぬしの返事次第でござる。' },
       ],
-      prompt: 'どっちの あんこが好き？',
+      prompt: 'あんこ問答に どう答える？',
       options: [
-        { label: 'こしあん！', reaction: [
-          { name: 'たい焼き忍者', text: 'なにっ！ つぶあんこそ至高！ 決着をつけるぞ、旅人！' },
-          { name: '大福おばけ', text: 'わーい！ こしあん仲間！ ……って、えっ、戦うの！？' },
+        { tone: 'serious', label: 'こしあんこそ正義だ', reaction: [
+          { name: 'たい焼き忍者', text: 'なにっ！ つぶあんの誇りにかけて、勝負でござる！' },
+          { name: '大福おばけ', text: 'わーい！ こしあん仲間！ ……って、戦うの！？' },
         ], reward: { kind: 'battle', enemyName: 'たい焼き忍者' } },
-        { label: 'つぶあん！', reaction: [
-          { name: '大福おばけ', text: 'つぶあん！？ こしあんの なめらかさを 知らんのか！ 決着だ！' },
-          { name: 'たい焼き忍者', text: 'ふっ……つぶあん仲間が 増えたな。さあ、かかってこい。' },
-        ], reward: { kind: 'battle', enemyName: '大福おばけ' } },
-        { label: 'どっちも おいしいよ', reaction: [
-          { name: 'たい焼き忍者', text: '……ぬっ。たしかに、どっちも うまいのは事実だ。' },
-          { name: '大福おばけ', text: 'そうだよね！ あんこは みんな おいしいんだよ！' },
+        { tone: 'normal', label: 'どっちもおいしいよ', reaction: [
+          { name: '大福おばけ', text: '……そうだね。あんこは、どっちもおいしいんだよ。' },
+          { name: 'たい焼き忍者', text: 'うむ。和の心とは、争わぬことかもしれぬ。' },
           { name: '', text: '（ふたりは、あたたかい空気をわけてくれた。）' },
         ], reward: { kind: 'hp', pct: 0.12 } },
+        { tone: 'funny', label: 'つぶあんと混ぜれば最強じゃない？', reaction: [
+          { name: '大福おばけ', text: 'ま、混ぜる！？ こしあんのなめらかさが台無しだよ！ 決着だ！' },
+          { name: 'たい焼き忍者', text: 'ふっ……面白い発想でござる。さあ、かかってこい。' },
+        ], reward: { kind: 'battle', enemyName: '大福おばけ' } },
       ],
       repeat: [
-        { name: '大福おばけ', text: 'あんこの問答は もう終わったよ。……でも、また今度ね。' },
-        { name: 'たい焼き忍者', text: 'うむ。次は カスタードの話でも しようか。' },
+        { name: '大福おばけ', text: 'あんこ問答は休戦中だよ。お茶でもどう？' },
+        { name: 'たい焼き忍者', text: 'うむ。次は抹茶の濃さで語り合おう。' },
       ],
     },
   ],
@@ -7389,64 +7491,59 @@ const MONSTER_DIALOGUES: Record<number, {
       pairB: { name: 'パイナップル鎧武者', buildKey: 'buildPineappleWarrior' },
       kind: 'quiz',
       intro: [
-        { name: 'パイナップル鎧武者', text: '旅人よ、果物の問題じゃ。とったあとに甘くなる果物と、ならない果物があるのを知っておるか？' },
-        { name: 'いちごスライム', text: 'ぼく、いちごは とった時が一番おいしいって 聞いたよ！' },
-        { name: 'パイナップル鎧武者', text: 'うむ。わしらパイナップルも、とった時が勝負じゃ。では問題じゃ。' },
-        { name: 'あなた', text: '(果物の知識を 試されているみたいだ。)' },
+        { name: 'パイナップル鎧武者', text: '旅人よ、果物の問題じゃ。とったあとに甘くなる果物と、ならない果物がある。' },
+        { name: 'いちごスライム', text: 'ぼくいちごは、とった時が一番おいしいんだって！' },
+        { name: 'パイナップル鎧武者', text: 'わしらパイナップルも同じじゃ。では、真剣に答えてみよ。' },
       ],
       prompt: 'とったあとに甘くならない果物の組み合わせは、どれでしょう？',
       options: [
-        { label: 'メロンとバナナ', reaction: [
-          { name: 'パイナップル鎧武者', text: 'ぬぅ……その2つは、とったあとも甘くなる「追熟」をする果物じゃ。' },
-          { name: 'いちごスライム', text: 'ざんねん〜！ でも、聞いてくれて ありがとう！' },
-        ], reward: { kind: 'hp', pct: 0.04 } },
-        { label: 'いちごとパイナップル', correct: true, reaction: [
-          { name: 'パイナップル鎧武者', text: '正解じゃ！ どちらも、とった時が食べ頃じゃ。' },
-          { name: 'いちごスライム', text: 'すごい！ ぼくより もの知りだね！' },
-          { name: '', text: '（ふたりは、あたたかい空気をわけてくれた。）' },
+        { tone: 'serious', label: 'いちごとパイナップル', correct: true, reaction: [
+          { name: 'パイナップル鎧武者', text: '正解じゃ！ いちごもパイナップルも、とったあとは甘くならぬ。' },
+          { name: 'いちごスライム', text: 'すごい！ ぼくたちのこと、よく知ってるね！' },
         ], reward: { kind: 'hp', pct: 0.12 } },
-        { label: '桃と梨', reaction: [
-          { name: 'パイナップル鎧武者', text: '桃も梨も、とったあとに甘くなる果物じゃ。' },
-          { name: 'いちごスライム', text: 'ざんねん〜！ また挑戦してね！' },
+        { tone: 'normal', label: 'メロンとバナナ', reaction: [
+          { name: 'パイナップル鎧武者', text: '惜しい。メロンもバナナも、とったあとに甘くなるのじゃ。' },
+          { name: 'いちごスライム', text: 'でも、考えてくれてありがとう！' },
+        ], reward: { kind: 'hp', pct: 0.04 } },
+        { tone: 'funny', label: 'ぼくのほっぺと鎧武者のトゲ', reaction: [
+          { name: 'いちごスライム', text: 'あはは！ ぼくのほっぺは甘いけど、果物じゃないよ！' },
+          { name: 'パイナップル鎧武者', text: 'ふふ。正解は いちごとパイナップルじゃ。覚えておくのじゃぞ。' },
         ], reward: { kind: 'hp', pct: 0.04 } },
       ],
       repeat: [
-        { name: 'いちごスライム', text: 'ねえねえ、とったあと甘くならない果物、もう覚えた？' },
-        { name: 'パイナップル鎧武者', text: '……うむ。いちごとパイナップルじゃ。食べ頃を見極めるのが大事じゃ。' },
+        { name: 'いちごスライム', text: '果物は、とれたてが一番だね！' },
+        { name: 'パイナップル鎧武者', text: 'うむ。鮮度は正義じゃ。' },
       ],
     },
   ],
   4: [
     {
-      pairA: { name: 'カニマン',   buildKey: 'buildCrabMan' },
+      pairA: { name: 'カニマン', buildKey: 'buildCrabMan' },
       pairB: { name: 'ケガ二マン', buildKey: 'buildKeganiMan' },
       kind: 'talk',
       intro: [
-        { name: 'ケガ二マン', text: 'やあ主人公。かにさんたちは いつでも怒ってるわけじゃないよ？' },
-        { name: 'カニマン', text: 'そうだ！ さっきも夕日を見て ちょっとしんみりしてたとこだ。' },
-        { name: 'ケガ二マン', text: 'さみしい時は ハサミを ちょっとだけ ひらくんだ。こうして。' },
-        { name: 'カニマン', text: '……見せてやるな。恥ずかしいじゃないか。' },
-        { name: 'あなた', text: '(カニたちの かわいらしい一面を 見た気がした。)' },
+        { name: 'カニマン', text: '橋の上は風が強いね。ハサミで踏ん張らないと飛ばされちゃう。' },
+        { name: 'ケガ二マン', text: '毛がにの毛は、風よけにもなるんだぜ。……たぶん。' },
+        { name: 'カニマン', text: '旅人さん、橋を渡るときは風の向きを見てね。' },
       ],
-      prompt: 'カニたちに なんて声をかける？',
+      prompt: 'カニたちに なんて返す？',
       options: [
-        { label: 'ハサミを ひらいてみてよ', reaction: [
-          { name: 'ケガ二マン', text: '……こうか？ ほら、ちょっとだけ。' },
-          { name: 'カニマン', text: '見せてやるなって……まあ、いいか。はい、これ。' },
-        ], reward: { kind: 'berries', n: 3 } },
-        { label: '夕日、きれいだった？', reaction: [
-          { name: 'カニマン', text: '……うん。海に沈む 夕日は、ほんとに きれいだった。' },
-          { name: 'ケガ二マン', text: 'さみしい時は、きれいなものを 見ればいいんだよ。' },
-          { name: '', text: '（ふたりは、あたたかい空気をわけてくれた。）' },
+        { tone: 'serious', label: '風の向き、気をつけるよ', reaction: [
+          { name: 'カニマン', text: 'うん、突風のあとは少し弱まるから、その間に進むといいよ。' },
+          { name: 'ケガ二マン', text: '無事に渡れるよう、元気をわけてやるぜ。' },
         ], reward: { kind: 'hp', pct: 0.12 } },
-        { label: 'カニって かっこいいね', reaction: [
-          { name: 'カニマン', text: '……っ！ べ、べつに 照れてなんかないぞ！' },
-          { name: 'ケガ二マン', text: 'ははっ。ありがとう。はい、これ あげるよ。' },
+        { tone: 'normal', label: '夕日、きれいだった？', reaction: [
+          { name: 'ケガ二マン', text: 'ああ、橋から見る夕日は格別だぜ。' },
+          { name: 'カニマン', text: 'これ、橋のたもとで拾った野いちごだよ。' },
+        ], reward: { kind: 'berries', n: 3 } },
+        { tone: 'funny', label: 'ハサミで風を切ってみてよ', reaction: [
+          { name: 'カニマン', text: 'ちょきちょき……風は切れないよ！？' },
+          { name: 'ケガ二マン', text: 'ははは！ 面白い旅人だな。コインをやるぜ。' },
         ], reward: { kind: 'coins', min: 50, max: 100 } },
       ],
       repeat: [
-        { name: 'ケガ二マン', text: 'やあ。また 夕日を 見に来たのかい？' },
-        { name: 'カニマン', text: '……ハサミは もう ひらかないぞ。恥ずかしいからな。' },
+        { name: 'カニマン', text: '風、今日も強いね。気をつけてね。' },
+        { name: 'ケガ二マン', text: '毛は風よけ。……たぶんな。' },
       ],
     },
   ],
@@ -7456,28 +7553,27 @@ const MONSTER_DIALOGUES: Record<number, {
       pairB: null,
       kind: 'hint',
       intro: [
-        { name: '水しぶきの分身', text: 'おぉ……旅人よ。こんなところまで来るとは。' },
-        { name: '水しぶきの分身', text: 'ここは 修行の場。でも きみは 戦わなくていい。ちょっと 一息ついて。' },
-        { name: '水しぶきの分身', text: 'わたしは 本体の 分身。でも 分身にも こころはあるよ？' },
-        { name: 'あなた', text: '(なんだか ふしぎと 心が おちついた。)' },
+        { name: '水しぶきの分身', text: 'この神殿の光は、運ぶものだよ。暗い場所ほど、光が大事になる。' },
+        { name: '水しぶきの分身', text: 'わたしは水の分身。神殿の水が、人の形を借りているだけだよ。' },
+        { name: '水しぶきの分身', text: '聞きたいことがあれば、どうぞ。' },
       ],
-      prompt: '何を 聞いてみる？',
+      prompt: '分身に なんて聞く？',
       options: [
-        { label: 'この先の ヒントを教えて', reaction: [
-          { name: '水しぶきの分身', text: '迷路の行き止まりには、いいものが あるよ。すみずみまで 探してみて。' },
-          { name: '水しぶきの分身', text: 'それと、疲れたら わたしのところへ おいで。……ほら、これ。' },
-        ], reward: { kind: 'berries', n: 2 } },
-        { label: '分身って どういうこと？', reaction: [
-          { name: '水しぶきの分身', text: '本体の ちからの 一部が、こうして 形になったものさ。' },
-          { name: '水しぶきの分身', text: '分身でも、会話はできるし、ものも あげられる。……ほら。' },
-        ], reward: { kind: 'coins', min: 50, max: 100 } },
-        { label: 'ありがとう、元気が出たよ', reaction: [
-          { name: '水しぶきの分身', text: '……それは よかった。旅人の元気が、わたしの元気でもあるよ。' },
-          { name: '', text: '（分身は、あたたかい空気をわけてくれた。）' },
+        { tone: 'serious', label: 'この先の進み方を教えて', reaction: [
+          { name: '水しぶきの分身', text: '光を運ぶときは、消える前に次の灯りへ。暗がりで立ち止まらないことだよ。' },
+          { name: '', text: '（分身の水しぶきが、体を少し癒やしてくれた。）' },
         ], reward: { kind: 'hp', pct: 0.12 } },
+        { tone: 'normal', label: '分身って どういうこと？', reaction: [
+          { name: '水しぶきの分身', text: '神殿の水が、人の形を借りているだけ。気にしないで。' },
+          { name: '水しぶきの分身', text: 'これは、神殿のほとりで拾った野いちご。' },
+        ], reward: { kind: 'berries', n: 2 } },
+        { tone: 'funny', label: '水しぶき、冷たくない？', reaction: [
+          { name: '水しぶきの分身', text: 'ふふ、水に冷たいも温かいもないよ。……たぶん。' },
+          { name: '水しぶきの分身', text: '面白い旅人には、コインを。' },
+        ], reward: { kind: 'coins', min: 50, max: 100 } },
       ],
       repeat: [
-        { name: '水しぶきの分身', text: 'おぉ……また来たか。ゆっくりして いきなさい。' },
+        { name: '水しぶきの分身', text: '光を大事にね。暗がりは急がないこと。' },
       ],
     },
   ],
@@ -7487,32 +7583,28 @@ const MONSTER_DIALOGUES: Record<number, {
       pairB: { name: 'たこやきボンバー', buildKey: 'buildTakoyakiBomber' },
       kind: 'request',
       intro: [
-        { name: 'たこやきボンバー', text: 'ドゴォン！ ……あっ、びっくりしたか？ ごめんごめん、癖でやってしもた。' },
-        { name: 'さけにぎり坊や', text: 'ボンバーは爆発しながら挨拶するの、やめてほしいんだよね……。' },
-        { name: 'たこやきボンバー', text: 'じゃあ何て言えばええの？「やあ」？「こんにちは」？' },
-        { name: 'さけにぎり坊や', text: 'どっちでも！ 爆発しなければ！' },
-        { name: 'あなた', text: '(なんか ドタバタしてるけど なかよさそうだった。)' },
+        { name: 'さけにぎり坊や', text: 'たいへん！ ボンバーが興奮すると、たこ焼きが爆発しちゃうんだ！' },
+        { name: 'たこやきボンバー', text: 'うおお！ 寿司のベルトに乗りたい！ 回りたい！' },
+        { name: 'さけにぎり坊や', text: '旅人さん、ボンバーを落ち着かせる方法、ないかな？' },
       ],
-      prompt: 'ボンバーの爆発、どうする？',
+      prompt: 'ボンバーに どう声をかける？',
       options: [
-        { label: '爆発しない あいさつを 教えるよ', reaction: [
-          { name: 'たこやきボンバー', text: '……やあ。……どうや、爆発せえへんかったやろ？' },
-          { name: 'さけにぎり坊や', text: 'すごい！ ボンバーが 爆発しないで 挨拶できた！' },
-          { name: 'たこやきボンバー', text: 'お礼や。えさ、持ってき。' },
+        { tone: 'serious', label: '深呼吸を いっしょにしよう', reaction: [
+          { name: 'たこやきボンバー', text: 'すーはー……落ち着いてきた！ 爆発しなくてすんだ！' },
+          { name: 'さけにぎり坊や', text: 'ありがとう！ お礼に、釣りのえさをあげるよ。' },
         ], reward: { kind: 'bait', n: 3 } },
-        { label: '爆発も ボンバーの個性だよ', reaction: [
-          { name: 'たこやきボンバー', text: '……個性！ そうか、爆発は おれの個性か！' },
-          { name: 'さけにぎり坊や', text: '……まあ、ボンバーが うれしそうなら いいか。' },
-          { name: '', text: '（ふたりは、あたたかい空気をわけてくれた。）' },
+        { tone: 'normal', label: '爆発も ボンバーの個性だよ', reaction: [
+          { name: 'たこやきボンバー', text: '個性……！ そうか、爆発はボクの個性なんだ！' },
+          { name: 'さけにぎり坊や', text: 'でも、周りはびっくりするからね。元気をわけてあげる。' },
         ], reward: { kind: 'hp', pct: 0.12 } },
-        { label: '爆発したら 逃げるよ', reaction: [
-          { name: 'たこやきボンバー', text: '……逃げるんか！ そんなに こわいか！？' },
-          { name: 'さけにぎり坊や', text: '正直だね……。まあ、逃げるのも 大事だよ。はい、これ。' },
+        { tone: 'funny', label: '爆発したら お好み焼きになる？', reaction: [
+          { name: 'たこやきボンバー', text: 'な、ならないよ！？ ……でも、ちょっと面白いかも！' },
+          { name: 'さけにぎり坊や', text: '笑って落ち着いたみたい。コインをどうぞ。' },
         ], reward: { kind: 'coins', min: 50, max: 100 } },
       ],
       repeat: [
-        { name: 'たこやきボンバー', text: 'やあ。……どうや、今日も 爆発せえへんかったやろ？' },
-        { name: 'さけにぎり坊や', text: 'うんうん。ボンバー、すっかり 上手になったよ。' },
+        { name: 'さけにぎり坊や', text: 'ボンバー、今日は落ち着いてるよ。' },
+        { name: 'たこやきボンバー', text: '深呼吸、覚えたぜ！' },
       ],
     },
   ],
@@ -7522,32 +7614,28 @@ const MONSTER_DIALOGUES: Record<number, {
       pairB: { name: 'からあげ番長', buildKey: 'buildKaraageBoss' },
       kind: 'talk',
       intro: [
-        { name: 'からあげ番長', text: 'やいやい！ からあげとハンバーグ、どっちがうまいか決着つけようじゃねぇか！' },
-        { name: 'ハンバーグ小僧', text: 'おれは永遠に「どっちもうまい」って言い続けるよ……。' },
-        { name: 'からあげ番長', text: 'それは……卑怯だぞ！！' },
-        { name: 'ハンバーグ小僧', text: 'だっておれがからあげだったら からあげって言うし、ハンバーグだからハンバーグって言うし……。' },
-        { name: 'からあげ番長', text: 'ぐぬぬ……! まあ……一理ある……。' },
-        { name: 'あなた', text: '(おなかがすいてきた。)' },
+        { name: 'からあげ番長', text: '鉄板の上じゃ、からあげの衣が一番うまいんだぜ！' },
+        { name: 'ハンバーグ小僧', text: 'なにを！ ハンバーグの肉汁こそ、鉄板の主役だよ！' },
+        { name: 'からあげ番長', text: '旅人、決めてくれ。どっちがうまい？' },
       ],
-      prompt: 'からあげとハンバーグ、どっちが うまい？',
+      prompt: '鉄板対決に どう答える？',
       options: [
-        { label: 'からあげ！', reaction: [
-          { name: 'からあげ番長', text: 'よっしゃ！ やっぱり からあげだよな！' },
-          { name: 'ハンバーグ小僧', text: '……まあ、からあげも うまいよね。はい、これ。' },
-        ], reward: { kind: 'berries', n: 3 } },
-        { label: 'ハンバーグ！', reaction: [
-          { name: 'ハンバーグ小僧', text: 'やった！ おれの勝ち！ ……って、決着つける気 なかったけど。' },
-          { name: 'からあげ番長', text: 'ぐぬぬ……。まあ、今日は 譲ってやるよ。ほら。' },
-        ], reward: { kind: 'nuts', n: 2 } },
-        { label: 'どっちも うまい！', reaction: [
-          { name: 'ハンバーグ小僧', text: 'だろ？ おれと 同じ答えだ！' },
-          { name: 'からあげ番長', text: 'ぐぬぬ……まあ、そうだな。どっちも うまいのは事実だ。' },
-          { name: '', text: '（ふたりは、あたたかい空気をわけてくれた。）' },
+        { tone: 'serious', label: '焼き加減次第で どっちも主役だよ', reaction: [
+          { name: 'ハンバーグ小僧', text: '……たしかに。焼きすぎたら、どっちも台無しだね。' },
+          { name: 'からあげ番長', text: 'いいこと言うじゃねえか。元気をやるぜ。' },
         ], reward: { kind: 'hp', pct: 0.12 } },
+        { tone: 'normal', label: 'からあげ！', reaction: [
+          { name: 'からあげ番長', text: 'へへっ、わかってるじゃねえか！ 野いちごをやるぜ。' },
+          { name: 'ハンバーグ小僧', text: 'くやしい……次は肉汁で勝つよ！' },
+        ], reward: { kind: 'berries', n: 3 } },
+        { tone: 'funny', label: '鉄板ごと食べたい', reaction: [
+          { name: 'ハンバーグ小僧', text: '鉄板は食べ物じゃないよ！？' },
+          { name: 'からあげ番長', text: 'ははは！ すげえ食いしん坊だな。木の実をやるぜ。' },
+        ], reward: { kind: 'nuts', n: 2 } },
       ],
       repeat: [
-        { name: 'からあげ番長', text: 'おう、また来たか。……今日も どっちもうまいか？' },
-        { name: 'ハンバーグ小僧', text: 'おれは 永遠に どっちもうまいって 言い続けるよ。' },
+        { name: 'からあげ番長', text: '鉄板は熱いから、気をつけな。' },
+        { name: 'ハンバーグ小僧', text: 'ポップコーンの弾ける音、聞こえる？' },
       ],
     },
   ],
@@ -7557,32 +7645,28 @@ const MONSTER_DIALOGUES: Record<number, {
       pairB: { name: 'メロンパンぼうや', buildKey: 'buildMelonPanBoy' },
       kind: 'talk',
       intro: [
-        { name: 'メロンパンぼうや', text: 'クロワッサンさん……ぼく、パン屋さんの中で 一番かっこいいのってだれだと思う？' },
-        { name: 'くるくるクロワッサン', text: 'くるくるしてる人！ つまりわたし！' },
-        { name: 'メロンパンぼうや', text: 'えっ……ぼく、格子模様がかっこいいと思ってたんだけど……。' },
-        { name: 'くるくるクロワッサン', text: 'そうよ！ 格子はかっこいい！ でもくるくるもかっこいい！ 両方正解！' },
-        { name: 'メロンパンぼうや', text: 'やったぁ……！ ぼくのあみ目が認められた……！' },
-        { name: 'あなた', text: '(パンたちは まぶしそうに笑っていた。)' },
+        { name: 'くるくるクロワッサン', text: 'パン屋さんの自慢は、このくるくるの層なんだよ！' },
+        { name: 'メロンパンぼうや', text: 'ぼくの格子模様だって、焼きたての証だよ！' },
+        { name: 'くるくるクロワッサン', text: '旅人さん、どっちがかっこいい？' },
       ],
-      prompt: 'パン屋さんで 一番かっこいいのは？',
+      prompt: 'パン対決に どう答える？',
       options: [
-        { label: 'くるくる！', reaction: [
-          { name: 'くるくるクロワッサン', text: 'やっぱり くるくるよね！ ありがとう！' },
-          { name: 'メロンパンぼうや', text: '……ぼくも くるくるに なりたいな。はい、これ。' },
-        ], reward: { kind: 'berries', n: 3 } },
-        { label: '格子模様！', reaction: [
-          { name: 'メロンパンぼうや', text: 'やったぁ！ ぼくの格子が 認められた！' },
-          { name: 'くるくるクロワッサン', text: 'ふふ、格子も すてきよ。はい、どうぞ。' },
-        ], reward: { kind: 'nuts', n: 2 } },
-        { label: '両方 かっこいい！', reaction: [
-          { name: 'くるくるクロワッサン', text: 'そうよ！ 両方正解！' },
-          { name: 'メロンパンぼうや', text: 'ぼくたち、両方 かっこいいんだ……！' },
-          { name: '', text: '（ふたりは、あたたかい空気をわけてくれた。）' },
+        { tone: 'serious', label: '層も格子も、焼きたての証だね', reaction: [
+          { name: 'メロンパンぼうや', text: '……そうだね。どっちも、焼きたてが一番だよ。' },
+          { name: 'くるくるクロワッサン', text: 'ありがとう。焼きたての元気をわけてあげる。' },
         ], reward: { kind: 'hp', pct: 0.12 } },
+        { tone: 'normal', label: 'くるくる！', reaction: [
+          { name: 'くるくるクロワッサン', text: 'やった！ 層の美しさが伝わった！ 野いちごをどうぞ。' },
+          { name: 'メロンパンぼうや', text: 'くやしい……次は格子で勝つよ。' },
+        ], reward: { kind: 'berries', n: 3 } },
+        { tone: 'funny', label: '格子模様で迷路ができそう', reaction: [
+          { name: 'メロンパンぼうや', text: 'ぼくの頭が迷路！？ ……ちょっと面白いかも。' },
+          { name: 'くるくるクロワッサン', text: 'あはは！ 木の実をあげるよ。' },
+        ], reward: { kind: 'nuts', n: 2 } },
       ],
       repeat: [
-        { name: 'メロンパンぼうや', text: 'ねえねえ、今日も ぼくの格子、かっこいい？' },
-        { name: 'くるくるクロワッサン', text: 'ええ、かっこいいわよ。くるくるもね。' },
+        { name: 'くるくるクロワッサン', text: '発酵は待つことが大事だよ。' },
+        { name: 'メロンパンぼうや', text: '焼きたての香り、する？' },
       ],
     },
   ],
@@ -7592,30 +7676,28 @@ const MONSTER_DIALOGUES: Record<number, {
       pairB: { name: 'ぎょうざ忍者', buildKey: 'buildGyozaNinja' },
       kind: 'talk',
       intro: [
-        { name: 'えびフライ兵士', text: 'ここは カニロード様の城への 回廊だ。通るなら、礼儀正しくな。' },
-        { name: 'ぎょうざ忍者', text: '忍者の掟 その1。回廊では 走らない。……走ると 転ぶ。' },
-        { name: 'えびフライ兵士', text: '転んだら 衣が はがれるんだ。死活問題だぞ。' },
-        { name: 'ぎょうざ忍者', text: 'おぬしも 気をつけよ。……あ、でも 応援は してるからな。' },
+        { name: 'えびフライ兵士', text: '見回り中です！ 闘技場の回廊は、油断すると敵が寄ってきますよ。' },
+        { name: 'ぎょうざ忍者', text: '忍びの心得その一。衣は、はがれる前に守るべし。' },
+        { name: 'えびフライ兵士', text: '旅人さんも、装備の点検を忘れずに！' },
       ],
-      prompt: '見回りの2人に なんて言う？',
+      prompt: '見回りの2人に なんて返す？',
       options: [
-        { label: 'がんばってください！', reaction: [
-          { name: 'えびフライ兵士', text: '……っ！ 応援されると、衣が はがれそうになるな。' },
-          { name: 'ぎょうざ忍者', text: 'ふっ。旅人の 応援は、忍者の掟 その0だ。' },
-          { name: '', text: '（ふたりは、あたたかい空気をわけてくれた。）' },
+        { tone: 'serious', label: '装備、点検してから進むよ', reaction: [
+          { name: 'えびフライ兵士', text: '頼もしい！ その心がけが、勝敗を分けます。' },
+          { name: 'ぎょうざ忍者', text: '忍びも認める姿勢でござる。元気をどうぞ。' },
         ], reward: { kind: 'hp', pct: 0.12 } },
-        { label: '衣が はがれないようにね', reaction: [
-          { name: 'えびフライ兵士', text: 'わかってる！ 衣は 命だ！ ……ありがとうな。はい、これ。' },
-          { name: 'ぎょうざ忍者', text: '衣の心配とは、なかなか 気が利くやつだ。' },
-        ], reward: { kind: 'coins', min: 50, max: 100 } },
-        { label: '回廊の先に 何があるの？', reaction: [
-          { name: 'ぎょうざ忍者', text: 'この先は 衛兵隊長が 3人もいる。回復は 入り口の いずみでな。' },
-          { name: 'えびフライ兵士', text: '……教えちゃったよ。まあ、いいか。ほら、これも。' },
+        { tone: 'normal', label: 'がんばってください！', reaction: [
+          { name: 'えびフライ兵士', text: 'ありがとうございます！ 見回りの合間に拾った野いちごです。' },
+          { name: 'ぎょうざ忍者', text: '応援、しかと受け取ったでござる。' },
         ], reward: { kind: 'berries', n: 2 } },
+        { tone: 'funny', label: '衣、はがれそうになってない？', reaction: [
+          { name: 'えびフライ兵士', text: 'えっ！？ ……大丈夫です、しっかり付いてます！' },
+          { name: 'ぎょうざ忍者', text: 'ふふ。点検の合図、ありがたい。コインをどうぞ。' },
+        ], reward: { kind: 'coins', min: 50, max: 100 } },
       ],
       repeat: [
-        { name: 'えびフライ兵士', text: 'おう、また来たか。衣は はがれてないぞ。' },
-        { name: 'ぎょうざ忍者', text: '走るなよ。……転ぶぞ。' },
+        { name: 'えびフライ兵士', text: '見回り、異常なしです！' },
+        { name: 'ぎょうざ忍者', text: '忍びは静かに、でござる。' },
       ],
     },
   ],
@@ -7625,28 +7707,27 @@ const MONSTER_DIALOGUES: Record<number, {
       pairB: null,
       kind: 'hint',
       intro: [
-        { name: 'あんぱん地蔵', text: '……ここは 試練の間。わしは ずっとここに いる。' },
-        { name: 'あんぱん地蔵', text: '鳥居の向こうには、怒りの姿をした 昔のボスたちがいる。' },
-        { name: 'あんぱん地蔵', text: '試練を 7つ 乗り越えれば、本殿の扉が ひらく。' },
+        { name: 'あんぱん地蔵', text: '試練の祭壇へようこそ。証を集める旅は、焦らず一歩ずつじゃ。' },
+        { name: 'あんぱん地蔵', text: 'あんこは、詰めすぎても少なすぎてもいかん。試練も同じじゃ。' },
+        { name: 'あんぱん地蔵', text: '聞きたいことがあれば、聞いてみるがよい。' },
       ],
-      prompt: '何を 聞いてみる？',
+      prompt: 'お地蔵さんに なんて聞く？',
       options: [
-        { label: '試練のボスの ヒントを教えて', reaction: [
-          { name: 'あんぱん地蔵', text: '怒りのボスは 元のボスより ずっと強い。回復してから 挑むんじゃよ。' },
-          { name: 'あんぱん地蔵', text: '……それと、証は 鳥居に ささげるんじゃ。忘れるなよ。' },
-          { name: '', text: '（お地蔵さんは、あたたかい空気をわけてくれた。）' },
+        { tone: 'serious', label: '試練の心得を教えて', reaction: [
+          { name: 'あんぱん地蔵', text: '試練は、弱点を見極めることが肝じゃ。属性の相性を思い出すのじゃぞ。' },
+          { name: '', text: '（お地蔵さんのご加護で、少し回復した。）' },
         ], reward: { kind: 'hp', pct: 0.12 } },
-        { label: '証って 何？', reaction: [
-          { name: 'あんぱん地蔵', text: '証は、ステージを クリアした しるし。ボスを たおした者だけが 持てる。' },
-          { name: 'あんぱん地蔵', text: '……試練を 7つ 乗り越えれば、本殿の扉が ひらく。がんばりなさい。はい、これ。' },
-        ], reward: { kind: 'coins', min: 50, max: 100 } },
-        { label: 'お地蔵さん、ありがとう', reaction: [
-          { name: 'あんぱん地蔵', text: '……ふむ。礼を言われるとは、久しぶりじゃ。' },
-          { name: 'あんぱん地蔵', text: 'ほれ、野いちごでも 持っていきなさい。' },
+        { tone: 'normal', label: '証って 何？', reaction: [
+          { name: 'あんぱん地蔵', text: 'ボスを倒した証じゃ。集めるほど、旅の記録になる。' },
+          { name: 'あんぱん地蔵', text: 'これは、お供えの野いちごじゃ。持っていくがよい。' },
         ], reward: { kind: 'berries', n: 3 } },
+        { tone: 'funny', label: 'あんぱん、おいしそうだね', reaction: [
+          { name: 'あんぱん地蔵', text: 'ほほほ。わしは食べられぬが、気持ちはうれしいのう。' },
+          { name: 'あんぱん地蔵', text: '面白い旅人に、コインを授けよう。' },
+        ], reward: { kind: 'coins', min: 50, max: 100 } },
       ],
       repeat: [
-        { name: 'あんぱん地蔵', text: '……また来たか。証は 集まっておるか？' },
+        { name: 'あんぱん地蔵', text: '焦らず、進むのじゃぞ。' },
       ],
     },
   ],
@@ -7656,30 +7737,28 @@ const MONSTER_DIALOGUES: Record<number, {
       pairB: { name: 'えびフライ兵士', buildKey: 'buildEbiFrySoldier' },
       kind: 'talk',
       intro: [
-        { name: 'まぐろ一太刀', text: 'ここは 暗いな……。だが、腹が減っては 戦はできぬ。' },
-        { name: 'えびフライ兵士', text: '大将、こんなところで 飯の話ですか。' },
-        { name: 'まぐろ一太刀', text: '一太刀の 極意は、腹八分目にあり。' },
-        { name: 'えびフライ兵士', text: '……それ、ただの 食いしん坊の言い訳ですよ。' },
+        { name: 'まぐろ一太刀', text: '暗がりでは、灯りが命だ。消えゆく前に、次の灯りへ移るんだ。' },
+        { name: 'えびフライ兵士', text: '腹ごしらえも大事です！ おなかが減ると、判断が鈍ります！' },
+        { name: 'まぐろ一太刀', text: '旅人、暗い道の心得はあるか？' },
       ],
-      prompt: '暗がりの2人に なんて言う？',
+      prompt: '暗がりの2人に なんて返す？',
       options: [
-        { label: '腹ごしらえ 大事だよね', reaction: [
-          { name: 'まぐろ一太刀', text: '……わかってくれるか。腹が 減っては 戦はできぬ。' },
-          { name: 'えびフライ兵士', text: '……大将が うれしそうだ。はい、これ。' },
-          { name: '', text: '（ふたりは、あたたかい空気をわけてくれた。）' },
+        { tone: 'serious', label: '灯りを絶やさず進むよ', reaction: [
+          { name: 'まぐろ一太刀', text: 'その通りだ。灯りの間隔を覚えておくといい。' },
+          { name: 'えびフライ兵士', text: '元気をわけてあげます！' },
         ], reward: { kind: 'hp', pct: 0.12 } },
-        { label: '暗いところは 気をつけて', reaction: [
-          { name: 'えびフライ兵士', text: '大丈夫です。提灯の あかりが ありますから。' },
-          { name: 'まぐろ一太刀', text: '……旅人も気をつけろ。あかりの捧げものを 忘れるな。' },
+        { tone: 'normal', label: '腹ごしらえ、大事だよね', reaction: [
+          { name: 'えびフライ兵士', text: 'そうです！ これは見回りで拾った野いちごです。' },
+          { name: 'まぐろ一太刀', text: 'うむ。胃袋の管理も、戦いのうちだ。' },
         ], reward: { kind: 'berries', n: 3 } },
-        { label: '一太刀って かっこいいね', reaction: [
-          { name: 'まぐろ一太刀', text: '……ふっ。斬るのは 一太刀。余計なことは せぬ。' },
-          { name: 'えびフライ兵士', text: '大将、照れてますよ。はい、これ あげるってさ。' },
+        { tone: 'funny', label: '一太刀で暗闇を切れる？', reaction: [
+          { name: 'まぐろ一太刀', text: '暗闇は切れん。……切れたら便利なんだがな。' },
+          { name: 'えびフライ兵士', text: 'ははは！ コインをどうぞ！' },
         ], reward: { kind: 'coins', min: 50, max: 100 } },
       ],
       repeat: [
-        { name: 'まぐろ一太刀', text: '……また来たか。腹は 減ってないか？' },
-        { name: 'えびフライ兵士', text: '大将、また 飯の話ですよ。' },
+        { name: 'まぐろ一太刀', text: '灯りを大事にな。' },
+        { name: 'えびフライ兵士', text: '腹ごしらえも忘れずに！' },
       ],
     },
   ],
@@ -7689,30 +7768,28 @@ const MONSTER_DIALOGUES: Record<number, {
       pairB: { name: '抹茶ロール', buildKey: 'buildMatchaRoll' },
       kind: 'talk',
       intro: [
-        { name: 'ぶどう妖精トリオ', text: '森の奥は くらいよ〜。迷わないでね〜。' },
-        { name: '抹茶ロール', text: '……ここは 不気味な森。でも、怖がらなくていい。' },
-        { name: 'ぶどう妖精トリオ', text: 'わたしたちが 見守ってるからね〜。' },
-        { name: '抹茶ロール', text: '……灯りが 欲しければ、松明のそばに いなさい。' },
+        { name: 'ぶどう妖精トリオ', text: '森の奥は、松明の順番が鍵だよ。灯す順番を間違えると開かないの。' },
+        { name: '抹茶ロール', text: 'お茶の香りがする方へ進むと、迷いにくいですよ。' },
+        { name: 'ぶどう妖精トリオ', text: '旅人さん、森は慣れた？' },
       ],
-      prompt: '森の2人に なんて言う？',
+      prompt: '森の2人に なんて返す？',
       options: [
-        { label: '森の案内を お願い！', reaction: [
-          { name: 'ぶどう妖精トリオ', text: '北の部屋には 6本の松明があるよ〜。順番に 火をつけるんだよ〜。' },
-          { name: '抹茶ロール', text: '……迷ったら、松明の あかりを たどりなさい。はい、これ。' },
-        ], reward: { kind: 'bait', n: 2 } },
-        { label: 'ありがとう、がんばるよ', reaction: [
-          { name: 'ぶどう妖精トリオ', text: 'がんばれ〜！ 応援してるよ〜！' },
-          { name: '抹茶ロール', text: '……うん。がんばりなさい。' },
-          { name: '', text: '（ふたりは、あたたかい空気をわけてくれた。）' },
+        { tone: 'serious', label: '松明の順番、覚えておくよ', reaction: [
+          { name: 'ぶどう妖精トリオ', text: 'うん、東・南・西・北の順だよ。覚えておいてね。' },
+          { name: '抹茶ロール', text: 'お茶の元気を、どうぞ。' },
         ], reward: { kind: 'hp', pct: 0.12 } },
-        { label: 'ぶどう、3つ子なの？', reaction: [
-          { name: 'ぶどう妖精トリオ', text: '3つ子だよ〜！ ……あれ、数えてみたら 4つ子だった〜！？' },
-          { name: '抹茶ロール', text: '……数えるな。妖精は 数えるものではない。はい、これ。' },
+        { tone: 'normal', label: '森の案内を お願い！', reaction: [
+          { name: '抹茶ロール', text: '香りの強い道が、奥への近道ですよ。' },
+          { name: 'ぶどう妖精トリオ', text: 'これは、森で拾った釣りのえさだよ。' },
+        ], reward: { kind: 'bait', n: 2 } },
+        { tone: 'funny', label: 'ぶどう、3つ子なの？', reaction: [
+          { name: 'ぶどう妖精トリオ', text: 'そうだよ！ 3人で1房なの！' },
+          { name: '抹茶ロール', text: 'ふふ。面白い旅人さんには、コインを。' },
         ], reward: { kind: 'coins', min: 50, max: 100 } },
       ],
       repeat: [
-        { name: 'ぶどう妖精トリオ', text: 'また来たね〜。森の奥は 気をつけてね〜。' },
-        { name: '抹茶ロール', text: '……松明の あかりを 忘れるな。' },
+        { name: 'ぶどう妖精トリオ', text: '森の香り、わかるようになった？' },
+        { name: '抹茶ロール', text: 'お茶で一息、どうぞ。' },
       ],
     },
   ],
@@ -7722,30 +7799,28 @@ const MONSTER_DIALOGUES: Record<number, {
       pairB: { name: 'プレッツェルの騎士', buildKey: 'buildPretzelKnight' },
       kind: 'request',
       intro: [
-        { name: 'いちごタルト姫', text: 'ここは 記憶の回廊。スイートポテトの 思い出が つまってるの。' },
-        { name: 'プレッツェルの騎士', text: '騎士として、姫をお守りするのが わが使命。' },
-        { name: 'いちごタルト姫', text: 'ねえ、もし 思い出の箱を 見つけたら、そっと 置いておいてね。' },
-        { name: 'プレッツェルの騎士', text: '……それが、騎士からの 頼みだ。' },
+        { name: 'いちごタルト姫', text: 'この村には、スイートポテトさんの思い出が眠っているのです。' },
+        { name: 'プレッツェルの騎士', text: '思い出の品を見つけたら、そっと扱ってほしいのだ。' },
+        { name: 'いちごタルト姫', text: '旅人さん、お願いできますか？' },
       ],
-      prompt: '2人の 頼み、どうする？',
+      prompt: '2人の頼みに どう答える？',
       options: [
-        { label: '見つけたら そっとしておくよ', reaction: [
-          { name: 'いちごタルト姫', text: 'ありがとう。思い出は、そっとしておくのが 一番なの。' },
-          { name: 'プレッツェルの騎士', text: '……感謝する。騎士の 誇りにかけて、礼をしよう。' },
-          { name: '', text: '（ふたりは、あたたかい空気をわけてくれた。）' },
+        { tone: 'serious', label: '見つけたら、そっと扱うよ', reaction: [
+          { name: 'いちごタルト姫', text: 'ありがとうございます。思い出は、丁寧に扱うものですから。' },
+          { name: 'プレッツェルの騎士', text: '騎士として礼を言う。元気をどうぞ。' },
         ], reward: { kind: 'hp', pct: 0.12 } },
-        { label: '思い出の箱って どんなの？', reaction: [
-          { name: 'いちごタルト姫', text: '焼きいもの香りがする 小さな箱だよ。見つけたら わかるはず。' },
-          { name: 'プレッツェルの騎士', text: '……箱を開けてもいい。だが、中身は そっと しまっておいてくれ。ほら。' },
+        { tone: 'normal', label: '思い出の品って どんなの？', reaction: [
+          { name: 'プレッツェルの騎士', text: '焼きいもの香りがする場所に、欠片が眠っているのだ。' },
+          { name: 'いちごタルト姫', text: 'これは、村で摘んだ野いちごです。' },
         ], reward: { kind: 'berries', n: 3 } },
-        { label: '騎士って かっこいいね', reaction: [
-          { name: 'プレッツェルの騎士', text: '……っ！ 騎士は 照れない。……照れてない。' },
-          { name: 'いちごタルト姫', text: 'ふふ。騎士さん、照れてるよ。はい、これ あげる。' },
+        { tone: 'funny', label: '騎士の鎧、しょっぱそうだね', reaction: [
+          { name: 'プレッツェルの騎士', text: 'プレッツェルは塩が命なのだ！ ……褒め言葉として受け取る。' },
+          { name: 'いちごタルト姫', text: 'ふふ。コインをどうぞ。' },
         ], reward: { kind: 'coins', min: 50, max: 100 } },
       ],
       repeat: [
-        { name: 'いちごタルト姫', text: 'また会ったね。思い出の箱、見つかった？' },
-        { name: 'プレッツェルの騎士', text: '……見つけても、そっとしておいてくれ。' },
+        { name: 'いちごタルト姫', text: '思い出の欠片、見つかりましたか？' },
+        { name: 'プレッツェルの騎士', text: '村の平和は、我らが守るのだ。' },
       ],
     },
   ],
@@ -7755,30 +7830,28 @@ const MONSTER_DIALOGUES: Record<number, {
       pairB: { name: 'ソフトクリームスライム', buildKey: 'buildSoftServeSlime' },
       kind: 'quiz',
       intro: [
-        { name: 'いちごかき氷の精', text: 'わたしは つめたいのが大好き！ きみは どっちが好き？' },
-        { name: 'ソフトクリームスライム', text: 'ぼくは あまいのが大好き！' },
-        { name: 'いちごかき氷の精', text: 'じゃあ 問題！ つめたいお菓子の安全の話だよ。' },
-        { name: 'ソフトクリームスライム', text: 'ぼくのことだ！ 教えて〜！' },
+        { name: 'いちごかき氷の精', text: '氷の宮殿の問題だよ。冷たい食べ物の安全についてだよ。' },
+        { name: 'ソフトクリームスライム', text: 'ぼくたち、溶けたらどうなるか知ってる？' },
+        { name: 'いちごかき氷の精', text: '真剣に答えてね。' },
       ],
       prompt: 'ソフトクリームが常温で溶けてしまったら、どうするのが安全でしょう？',
       options: [
-        { label: '食べない', correct: true, reaction: [
-          { name: 'いちごかき氷の精', text: 'せいかい！ 乳製品は常温だと菌が増えやすいから、溶けたら食べないのが安全だよ。' },
-          { name: 'ソフトクリームスライム', text: 'すごい！ ぼくも すぐに食べられて 嬉しいなぁ。' },
-          { name: '', text: '（ふたりは、あたたかい空気をわけてくれた。）' },
+        { tone: 'serious', label: '食べない', correct: true, reaction: [
+          { name: 'いちごかき氷の精', text: '正解！ 溶けたソフトクリームは、菌が増えて危険なんだよ。' },
+          { name: 'ソフトクリームスライム', text: 'ぼくたちも、溶けたら休むのが一番だね。' },
         ], reward: { kind: 'hp', pct: 0.12 } },
-        { label: '凍らせ直して食べる', reaction: [
-          { name: 'いちごかき氷の精', text: 'だめだよ〜！ 凍らせ直しても、増えた菌は消えないよ〜。' },
-          { name: 'ソフトクリームスライム', text: 'ざんねん！ でも、聞いてくれて ありがとう！' },
+        { tone: 'normal', label: '凍らせ直して食べる', reaction: [
+          { name: 'いちごかき氷の精', text: '惜しい。凍らせ直しても、増えた菌は減らないんだよ。' },
+          { name: 'ソフトクリームスライム', text: 'でも、考えてくれてありがとう。' },
         ], reward: { kind: 'hp', pct: 0.04 } },
-        { label: '溶けた部分だけ捨てて食べる', reaction: [
-          { name: 'ソフトクリームスライム', text: '溶けた部分だけ捨てても、全体に菌が回っているかもしれないよ〜！ 溶けたら食べないのが正解だよ。' },
-          { name: 'いちごかき氷の精', text: 'ざんねん！ また 挑戦してね！' },
+        { tone: 'funny', label: '溶けた部分だけ飲む', reaction: [
+          { name: 'ソフトクリームスライム', text: 'ぼくを飲まないでー！' },
+          { name: 'いちごかき氷の精', text: 'あはは。正解は「食べない」だよ。覚えてね。' },
         ], reward: { kind: 'hp', pct: 0.04 } },
       ],
       repeat: [
-        { name: 'いちごかき氷の精', text: 'ねえねえ、溶けたソフトクリームの安全、もう覚えた？' },
-        { name: 'ソフトクリームスライム', text: 'ぼくは 溶ける前に 食べてね！' },
+        { name: 'いちごかき氷の精', text: '冷たいものは、冷たいうちにね。' },
+        { name: 'ソフトクリームスライム', text: 'ぼくは溶けないように、陰で休むよ。' },
       ],
     },
   ],
@@ -7788,30 +7861,28 @@ const MONSTER_DIALOGUES: Record<number, {
       pairB: { name: 'するめん', buildKey: 'buildSurumen' },
       kind: 'talk',
       intro: [
-        { name: '干し柿ゴーレム', text: '……ここは かれ葉の山。おれは 干されて 100年。' },
-        { name: 'するめん', text: 'するめんは するっと すべるよ〜。気をつけて〜。' },
-        { name: '干し柿ゴーレム', text: '……すべったら、拾ってやる。おれは 動けないがな。' },
-        { name: 'するめん', text: 'ゴーレムさん、やさしいね〜。' },
+        { name: '干し柿ゴーレム', text: '砂漠では、干すことで長持ちする。わしは100年干されておる。' },
+        { name: 'するめん', text: 'するめも同じだよ。噛むほど味が出るのが、干物の良さだね。' },
+        { name: '干し柿ゴーレム', text: '旅人よ、保存の知恵はあるか？' },
       ],
-      prompt: '2人に なんて言う？',
+      prompt: '干物の2人に なんて返す？',
       options: [
-        { label: '100年も 干されてるの？', reaction: [
-          { name: '干し柿ゴーレム', text: '……100年。干されすぎて、もう 動けん。' },
-          { name: 'するめん', text: 'ゴーレムさん、すごいね〜！ はい、これ あげる〜。' },
-        ], reward: { kind: 'coins', min: 50, max: 100 } },
-        { label: 'ありがとう、気をつけるよ', reaction: [
-          { name: 'するめん', text: '気をつけてね〜。するっと すべるよ〜。' },
-          { name: '干し柿ゴーレム', text: '……うん。気をつけろ。' },
-          { name: '', text: '（ふたりは、あたたかい空気をわけてくれた。）' },
+        { tone: 'serious', label: '保存の知恵、覚えておくよ', reaction: [
+          { name: '干し柿ゴーレム', text: 'うむ。水分を抜けば、菌は増えにくい。覚えておくのじゃ。' },
+          { name: 'するめん', text: '長持ちの元気を、どうぞ。' },
         ], reward: { kind: 'hp', pct: 0.12 } },
-        { label: '干し柿って おいしいの？', reaction: [
-          { name: '干し柿ゴーレム', text: '……あまい。100年 干された おれは、きっと すごく あまい。' },
-          { name: 'するめん', text: 'たべちゃ だめだよ〜！ ゴーレムさんだよ〜！ はい、木の実なら どうぞ〜。' },
+        { tone: 'normal', label: '干し柿って おいしいの？', reaction: [
+          { name: '干し柿ゴーレム', text: '甘さが凝縮しておるぞ。' },
+          { name: 'するめん', text: 'これは、砂漠で拾った木の実だよ。' },
         ], reward: { kind: 'nuts', n: 2 } },
+        { tone: 'funny', label: '100年も干されて、暇じゃない？', reaction: [
+          { name: '干し柿ゴーレム', text: '暇ではない。干されることが、わしの仕事じゃ。' },
+          { name: 'するめん', text: 'あはは！ 面白い旅人にはコインだよ。' },
+        ], reward: { kind: 'coins', min: 50, max: 100 } },
       ],
       repeat: [
-        { name: '干し柿ゴーレム', text: '……また来たか。すべるなよ。' },
-        { name: 'するめん', text: 'するっと すべるよ〜。気をつけて〜。' },
+        { name: '干し柿ゴーレム', text: '干すことは、待つことじゃ。' },
+        { name: 'するめん', text: '噛むほど味が出るよ。' },
       ],
     },
   ],
@@ -7821,30 +7892,28 @@ const MONSTER_DIALOGUES: Record<number, {
       pairB: { name: '小籠包ボム', buildKey: 'buildXiaolongbaoBomb' },
       kind: 'request',
       intro: [
-        { name: '杏仁豆腐の精', text: 'ここは 最後の試練の前。心を しずめて。' },
-        { name: '小籠包ボム', text: 'ボムは いつも ドキドキしてる！ 爆発しそう！' },
-        { name: '杏仁豆腐の精', text: '……ボム、落ち着いて。深呼吸。' },
-        { name: '小籠包ボム', text: 'すー……はー……。……だめだ、やっぱり ドキドキする！' },
+        { name: '杏仁豆腐の精', text: 'ボムが緊張すると、中のスープが吹き出しちゃうの。' },
+        { name: '小籠包ボム', text: 'ど、ドキドキする……龍のひげ飴の谷は、高いところが多いんだ！' },
+        { name: '杏仁豆腐の精', text: '旅人さん、ボムを落ち着かせる手伝いをしてくれる？' },
       ],
-      prompt: 'ボムを 落ち着かせるには？',
+      prompt: 'ボムに どう声をかける？',
       options: [
-        { label: '深呼吸を いっしょにする', reaction: [
-          { name: '小籠包ボム', text: 'すー……はー……。……あれ、ちょっと 落ち着いたかも！' },
-          { name: '杏仁豆腐の精', text: '……よかった。心が しずまれば、試練も こわくないよ。' },
-          { name: '', text: '（ふたりは、あたたかい空気をわけてくれた。）' },
+        { tone: 'serious', label: '深呼吸を いっしょにしよう', reaction: [
+          { name: '小籠包ボム', text: 'すーはー……落ち着いてきた。ありがとう！' },
+          { name: '杏仁豆腐の精', text: '杏仁の甘い香りで、元気をどうぞ。' },
         ], reward: { kind: 'hp', pct: 0.12 } },
-        { label: '杏仁豆腐の 甘い香りを かがせる', reaction: [
-          { name: '小籠包ボム', text: '……すー……。あまい香り〜。落ち着く〜。' },
-          { name: '杏仁豆腐の精', text: '……香りは 心を しずめる。はい、木の実でもどうぞ。' },
+        { tone: 'normal', label: '杏仁豆腐の香りを かいでみて', reaction: [
+          { name: '小籠包ボム', text: 'あまい香り……ちょっと落ち着いたかも。' },
+          { name: '杏仁豆腐の精', text: 'これは、谷で拾った木の実よ。' },
         ], reward: { kind: 'nuts', n: 2 } },
-        { label: 'ドキドキも 個性だよ', reaction: [
-          { name: '小籠包ボム', text: 'ドキドキも 個性！？ じゃあ ボムは このままで いいんだ！' },
-          { name: '杏仁豆腐の精', text: '……まあ、それも ひとつの答えだね。はい、これ。' },
+        { tone: 'funny', label: 'ドキドキも 個性だよ', reaction: [
+          { name: '小籠包ボム', text: '個性……！ スープが跳ねるのも個性かな！' },
+          { name: '杏仁豆腐の精', text: 'ふふ。笑って落ち着いたみたい。コインをどうぞ。' },
         ], reward: { kind: 'coins', min: 50, max: 100 } },
       ],
       repeat: [
-        { name: '小籠包ボム', text: 'すー……はー……。今日も ドキドキしてるよ！' },
-        { name: '杏仁豆腐の精', text: '……ボム、また深呼吸だよ。' },
+        { name: '杏仁豆腐の精', text: 'ボム、今日は落ち着いてるわ。' },
+        { name: '小籠包ボム', text: '深呼吸、覚えたよ！' },
       ],
     },
   ],
@@ -7854,30 +7923,28 @@ const MONSTER_DIALOGUES: Record<number, {
       pairB: { name: 'カビみかん砲手', buildKey: 'buildMoldyMandarinGunner' },
       kind: 'talk',
       intro: [
-        { name: 'カビパン海賊', text: 'よぉ、旅人。ここは 難破船だ。カビだらけだが、宝は あるぜ。' },
-        { name: 'カビみかん砲手', text: '砲手のわしが 言うのもなんだが、ここは あぶないぞ。' },
-        { name: 'カビパン海賊', text: '……でも、おまえさんは 別だ。カビを 恐れん者は 歓迎する。' },
-        { name: 'カビみかん砲手', text: '宝箱を 探すなら、船倉の奥だ。……気をつけろよ。' },
+        { name: 'カビパン海賊', text: '難破船の宝は、期限切れの山に眠ってるって話だぜ。' },
+        { name: 'カビみかん砲手', text: 'カビはこわいけど、宝は宝だよな。' },
+        { name: 'カビパン海賊', text: '旅人、宝探しの心得はあるかい？' },
       ],
-      prompt: '海賊たちに なんて言う？',
+      prompt: '海賊たちに なんて返す？',
       options: [
-        { label: '宝の場所を 教えてくれて ありがとう', reaction: [
-          { name: 'カビパン海賊', text: '……礼を言われるとはな。海賊も たまには いいことをする。' },
-          { name: 'カビみかん砲手', text: '……気をつけて行くんだぞ。ほら、これも 持ってけ。' },
-          { name: '', text: '（ふたりは、あたたかい空気をわけてくれた。）' },
+        { tone: 'serious', label: '期限切れは、食べないことだね', reaction: [
+          { name: 'カビパン海賊', text: 'その通りだ。宝は見るもの、期限切れは食べるな、だぜ。' },
+          { name: 'カビみかん砲手', text: '元気をやるよ。' },
         ], reward: { kind: 'hp', pct: 0.12 } },
-        { label: 'カビって こわくないの？', reaction: [
-          { name: 'カビパン海賊', text: 'カビは 友達さ。……って、言ったら 気持ち悪いか？' },
-          { name: 'カビみかん砲手', text: 'ははっ。カビと 友達とは、なかなか やるな。はい、これ。' },
-        ], reward: { kind: 'coins', min: 50, max: 100 } },
-        { label: '船長に 会わせてよ', reaction: [
-          { name: 'カビみかん砲手', text: '船長は 奥にいる。……気をつけろよ。あいつは 手ごわい。' },
-          { name: 'カビパン海賊', text: '……まあ、旅人なら 大丈夫だろう。えさでも 持ってけ。' },
+        { tone: 'normal', label: '宝の場所、教えてくれる？', reaction: [
+          { name: 'カビみかん砲手', text: '船の奥、期限切れの箱の裏だよ。' },
+          { name: 'カビパン海賊', text: 'これは、船で拾った釣りのえさだ。' },
         ], reward: { kind: 'bait', n: 2 } },
+        { tone: 'funny', label: '船長に 会わせてよ', reaction: [
+          { name: 'カビパン海賊', text: '船長はカビの皇帝だぜ？ 会ったら大変だぞ。' },
+          { name: 'カビみかん砲手', text: 'ははは！ コインをやるよ。' },
+        ], reward: { kind: 'coins', min: 50, max: 100 } },
       ],
       repeat: [
-        { name: 'カビパン海賊', text: 'よぉ、また来たか。宝は 見つかったか？' },
-        { name: 'カビみかん砲手', text: '……船倉の奥だ。気をつけろよ。' },
+        { name: 'カビパン海賊', text: '宝探しは、慎重にな。' },
+        { name: 'カビみかん砲手', text: 'カビには気をつけて。' },
       ],
     },
   ],
@@ -7887,30 +7954,28 @@ const MONSTER_DIALOGUES: Record<number, {
       pairB: { name: '期限切れおべんとう兵', buildKey: 'buildExpiredBentoSoldier' },
       kind: 'quiz',
       intro: [
-        { name: '期限切れ缶づめ兵', text: '……わたしたちは 期限切れ。でも、まだまだ やれる。' },
-        { name: '期限切れおべんとう兵', text: '倉庫の奥には、たな卸し大佐がいる。気をつけろ。' },
-        { name: '期限切れ缶づめ兵', text: '……クイズだ。缶づめの期限の話だ。' },
-        { name: '期限切れおべんとう兵', text: '……当ててみなさい。' },
+        { name: '期限切れ缶づめ兵', text: '期限の問題だ。缶づめの賞味期限について、知っているか？' },
+        { name: '期限切れおべんとう兵', text: '消費期限と賞味期限は、意味が違うんだよ。' },
+        { name: '期限切れ缶づめ兵', text: '真剣に答えてみろ。' },
       ],
       prompt: '缶づめの賞味期限は、何の目安でしょう？',
       options: [
-        { label: '安全に食べられる期限', reaction: [
-          { name: '期限切れ缶づめ兵', text: '……ちがう。缶づめの賞味期限は、おいしさの目安だ。' },
-          { name: '期限切れおべんとう兵', text: '……まあ、惜しかったな。' },
-        ], reward: { kind: 'hp', pct: 0.04 } },
-        { label: 'おいしさの目安', correct: true, reaction: [
-          { name: '期限切れ缶づめ兵', text: '……正解だ。未開封で常温保存が前提のおいしさの目安だ。缶が膨らんでいたり錆びていたら、食べるなよ。' },
-          { name: '期限切れおべんとう兵', text: '……すごいじゃないか。' },
-          { name: '', text: '（ふたりは、あたたかい空気をわけてくれた。）' },
+        { tone: 'serious', label: 'おいしさの目安', correct: true, reaction: [
+          { name: '期限切れ缶づめ兵', text: '正解だ。賞味期限はおいしさの目安で、安全の期限とは別だ。' },
+          { name: '期限切れおべんとう兵', text: '消費期限は安全の期限。区別が大事だね。' },
         ], reward: { kind: 'hp', pct: 0.12 } },
-        { label: '作られた日', reaction: [
-          { name: '期限切れ缶づめ兵', text: '……作られた日ではない。おいしさの目安だ。' },
-          { name: '期限切れおべんとう兵', text: '……まあ、惜しかったな。' },
+        { tone: 'normal', label: '安全に食べられる期限', reaction: [
+          { name: '期限切れおべんとう兵', text: 'それは消費期限の説明だよ。惜しいね。' },
+          { name: '期限切れ缶づめ兵', text: '賞味期限は、おいしさの目安だ。覚えておけ。' },
+        ], reward: { kind: 'hp', pct: 0.04 } },
+        { tone: 'funny', label: 'ぼくたちが元気な期限', reaction: [
+          { name: '期限切れ缶づめ兵', text: 'ふっ……ぼくたちは期限切れだが、元気だぞ。' },
+          { name: '期限切れおべんとう兵', text: '正解は「おいしさの目安」だよ。' },
         ], reward: { kind: 'hp', pct: 0.04 } },
       ],
       repeat: [
-        { name: '期限切れ缶づめ兵', text: '……また来たか。缶づめの賞味期限は、おいしさの目安だ。' },
-        { name: '期限切れおべんとう兵', text: '……膨らんだ缶は 食べるなよ。' },
+        { name: '期限切れ缶づめ兵', text: '期限の区別、大事だぞ。' },
+        { name: '期限切れおべんとう兵', text: '消費期限は守ってね。' },
       ],
     },
   ],
@@ -7920,30 +7985,28 @@ const MONSTER_DIALOGUES: Record<number, {
       pairB: { name: 'まぐろ一太刀', buildKey: 'buildMaguroIttachi' },
       kind: 'hint',
       intro: [
-        { name: '海の精霊', text: '……ここは 星くずのステーション。海の精霊のわたしでも、ここは ふしぎだよ。' },
-        { name: 'まぐろ一太刀', text: '一太刀の 極意は、宇宙でも 通じる。……たぶん。' },
-        { name: '海の精霊', text: 'この先には、うに大王がいる。海の王だよ。' },
-        { name: 'まぐろ一太刀', text: '……気をつけろ。あいつは 手ごわい。' },
+        { name: '海の精霊', text: 'うに大王の城は、海の流れに守られています。' },
+        { name: 'まぐろ一太刀', text: '流れに逆らわず、進む道を見極めるんだ。' },
+        { name: '海の精霊', text: '聞きたいことがあれば、どうぞ。' },
       ],
-      prompt: '何を 聞いてみる？',
+      prompt: '2人に なんて聞く？',
       options: [
-        { label: 'うに大王の ヒントを教えて', reaction: [
-          { name: '海の精霊', text: 'うに大王は 海の王。回復を しっかりしてから 挑むといいよ。' },
-          { name: 'まぐろ一太刀', text: '……一太刀で 斬れれば 楽だが、あいつは かたい。準備を 怠るな。' },
-          { name: '', text: '（ふたりは、あたたかい空気をわけてくれた。）' },
+        { tone: 'serious', label: 'うに大王の攻略を教えて', reaction: [
+          { name: '海の精霊', text: 'うに大王は、トゲを広げたあとに隙ができます。その時を狙ってください。' },
+          { name: '', text: '（海の精霊の加護で、少し回復した。）' },
         ], reward: { kind: 'hp', pct: 0.12 } },
-        { label: 'ステーションって なに？', reaction: [
-          { name: '海の精霊', text: '星くずが 集まる場所。……わたしにも よくわからないよ。' },
-          { name: 'まぐろ一太刀', text: '……わからんものでも、斬れば わかる。……たぶん。はい、これ。' },
-        ], reward: { kind: 'coins', min: 50, max: 100 } },
-        { label: '海の精霊って きれいだね', reaction: [
-          { name: '海の精霊', text: '……ありがとう。海の光は、いつも きれいだよ。' },
-          { name: 'まぐろ一太刀', text: '……ふっ。精霊が 照れてるぞ。ほら、これ。' },
+        { tone: 'normal', label: '海の流れって 何？', reaction: [
+          { name: 'まぐろ一太刀', text: '城の周りの潮の流れだ。逆らうと押し戻される。' },
+          { name: '海の精霊', text: 'これは、海辺で摘んだ野いちごです。' },
         ], reward: { kind: 'berries', n: 3 } },
+        { tone: 'funny', label: '海の精霊って きれいだね', reaction: [
+          { name: '海の精霊', text: 'あら、ありがとうございます。' },
+          { name: 'まぐろ一太刀', text: 'ふっ。面白い旅人には、コインだ。' },
+        ], reward: { kind: 'coins', min: 50, max: 100 } },
       ],
       repeat: [
-        { name: '海の精霊', text: '……また来たね。うに大王は、まだ 奥にいるよ。' },
-        { name: 'まぐろ一太刀', text: '……準備を 怠るな。' },
+        { name: '海の精霊', text: '海の流れに、気をつけてくださいね。' },
+        { name: 'まぐろ一太刀', text: '隙を狙うんだ。' },
       ],
     },
   ],
@@ -7981,10 +8044,12 @@ function spawnStageMonsterDialogues(
   if (!grid) return;
   const cellConst = typeof window.CELL === 'number' ? window.CELL : 4;
   // 2026/12/09 変更(Phase 0): 配置台帳があるフロアでは台帳からセルを確保する
+  // 2026/12/09 変更(イベント刷新): ペア同士と重要物から距離3以上あけ、本線から
+  // 1セル以上外れた行き止まり寄りに置く(通路の要所で窮屈にならないように)。
   if (typeof currentPlacementLedger !== 'undefined' && currentPlacementLedger) {
     defs.forEach((def, i) => {
       const spot = currentPlacementLedger!.pick('dialogue', {
-        preferDeadEnd: true, bandMin: 0.1, minSeparation: 2, minDistFromStart: 2,
+        preferDeadEnd: true, minOffPath: 1, bandMin: 0.1, minSeparation: 3, minDistFromStart: 2,
       });
       if (!spot) return;
       if (usedCells) usedCells.add(`${spot.r},${spot.c}`);
@@ -8020,9 +8085,22 @@ function spawnStageMonsterDialogues(
   // ランダムに選ぶ(seededRandが使える環境ではシード内なので決定論的)
   const shuffled = [...candidates].sort(() => Math.random() - 0.5);
 
+  // 2026/12/09 変更(イベント刷新): ペア同士はチェビシェフ距離3以上あける。
+  // 候補が足りない場合は距離2まで緩める(置けないよりは置く)。
+  const chosenSpots: { r: number; c: number }[] = [];
+  const pickSpot = (): { r: number; c: number } | undefined => {
+    for (const minSep of [3, 2, 1]) {
+      const found = shuffled.find(s => !used.has(`${s.r},${s.c}`)
+        && chosenSpots.every(p => Math.max(Math.abs(p.r - s.r), Math.abs(p.c - s.c)) >= minSep));
+      if (found) return found;
+    }
+    return undefined;
+  };
+
   defs.forEach((def, i) => {
-    const spot = shuffled[i];
+    const spot = pickSpot();
     if (!spot) return;
+    chosenSpots.push(spot);
     const key = `${spot.r},${spot.c}`;
     if (used.has(key)) return;
     used.add(key);

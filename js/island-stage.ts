@@ -1664,9 +1664,10 @@ if (partyPanelHeaderEl && partyPanelEl) {
 /* ---------------------------------------------------------
    スタミナ制度 (2026/07/26 追加, 2026/08/01 胃袋システムへ移行)
    戦闘のたびに1消費し、0になると新しい戦闘に挑めなくなる。
-   2026/08/01以降: 壁時計での自動回復・島にもどるだけでの全回復は廃止。
-   回復は食べ物、島のパーティ画面での出発前回復、いやしのいずみ、戦闘中の
-   回復技・回復アイテムで行う(下記 regenStamina は現在は no-op)。
+   2026/08/01以降: 壁時計での自動回復・島にもどるだけでの胃袋の全回復は廃止。
+   胃袋の回復は食べ物で行う(下記 regenStamina は現在は no-op)。
+   なお HP・MP は 2026/12/09 から島に戻ると全回復する(openIslandOverlay)。
+   探索中のHP・MP回復は、いやしのいずみ・戦闘中の回復技・回復アイテムで行う。
 --------------------------------------------------------- */
 let stamina         = MAX_STAMINA;
 let lastStaminaTick = Date.now();
@@ -1835,6 +1836,14 @@ function openIslandOverlay() {
   if (typeof regenStamina === 'function') regenStamina();
   if (typeof tickAllFreshness === 'function') tickAllFreshness();
   if (typeof clearActiveFoodPoison === 'function') clearActiveFoodPoison();
+  // 2026/12/09 追加(ユーザー決定): 島に戻ったらパーティ全員のHP・MPを全回復する
+  // (倒れた仲間も復活する。胃袋は対象外で、ステージ入場の門番はそのまま)。
+  // 探索中の消耗はステージ内だけの駆け引きになり、島は休憩の拠点になる。
+  if (typeof healPartyFully === 'function' && healPartyFully()) {
+    if (typeof SFX !== 'undefined' && typeof SFX.heal === 'function') SFX.heal();
+    showToast('❤ 島にもどって、なかま全員の HP・MP が かんぜんかいふくした！');
+    if (typeof saveGame === 'function') saveGame(false);
+  }
   if (typeof updateCompostHillAppearance === 'function') updateCompostHillAppearance();
   takeoNPC.visible = !(typeof storyFlags !== 'undefined' && storyFlags.seenTakeoCurseAftermath);
   checkStage4AftermathEvent();

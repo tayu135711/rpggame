@@ -1614,6 +1614,8 @@ const CHARACTER_MOTION_OVERRIDES: Record<string, Partial<CharacterMotionProfile>
   'カニ衛兵隊長・参': { signatureMotion: 'wobble', flavor: 'tremble', idleStyle: 'tremble', armStyle: 'spread', hitStyle: 'shake', fxShape: 'box', fxPattern: 'rise' },
   'ダークモンブラン': { signatureMotion: 'bolt', flavor: 'riseTwist', idleStyle: 'float', armStyle: 'spread', hitStyle: 'spin', defendStyle: 'spinGuard', supportStyle: 'twirl', fxShape: 'torus', fxPattern: 'orbit', boltShape: 'torus' },
   'いくらの大群': { signatureMotion: 'roll', flavor: 'orbit', idleStyle: 'glideCircle', armStyle: 'none', hitStyle: 'hop', fxShape: 'sphere', fxPattern: 'scatter' },
+  // ドーナツリング: 輪が転がって進む動き。左右に少し揺れる味付けで車輪らしくする
+  'ドーナツリング': { signatureMotion: 'roll', flavor: 'sideSway', idleStyle: 'spinSlow', hitStyle: 'spin', fxShape: 'torus', fxPattern: 'spiral' },
   'みたらし団子三兄弟': { signatureMotion: 'spin', flavor: 'orbit', idleStyle: 'spinSlow', hitStyle: 'spin', fxShape: 'sphere', fxPattern: 'orbit' },
   'ぶどう妖精トリオ': { signatureMotion: 'bolt', flavor: 'orbit', idleStyle: 'float', hitStyle: 'spin', fxShape: 'sphere', fxPattern: 'orbit', boltShape: 'octa' },
   'ムキムキマン': { signatureMotion: 'slap', flavor: 'backflipTilt', idleStyle: 'armWave', armStyle: 'pump', hitStyle: 'recoil', defendStyle: 'brace', supportStyle: 'pump', fxShape: 'box', fxPattern: 'scatter' },
@@ -5073,6 +5075,9 @@ function updateAttackMotions() {
         const perpX = -ndz;
         const perpZ = ndx;
         const wave = Math.sin(t * Math.PI * freq);
+        // 2026/12/09 修正: 転がる・回る本体モーションに回転の味付けを重ねると、軸が重なって
+        // めちゃくちゃに転がって見える(ドーナツリングで指摘)。回転系の味付けは弱める
+        const rotScale = (a.type === 'roll' || a.type === 'spin') ? 0.3 : 1;
         switch (cp.flavor) {
           case 'zigzag': {
             const off = wave * 0.20 * amp * env;
@@ -5088,7 +5093,7 @@ function updateAttackMotions() {
             break;
           }
           case 'corkscrew': {
-            mesh.rotation.y += spinDir * env * Math.PI * 1.6 * amp;
+            mesh.rotation.y += spinDir * env * Math.PI * 1.6 * amp * rotScale;
             mesh.position.y += env * 0.16 * amp;
             mesh.rotation.z += Math.sin(t * Math.PI * 2) * 0.08 * amp;
             break;
@@ -5121,7 +5126,7 @@ function updateAttackMotions() {
             mesh.position.x += Math.sin(ang) * 0.22 * amp;
             mesh.position.z += (1 - Math.cos(ang)) * 0.12 * amp * (a.isEnemy ? -1 : 1);
             mesh.position.y += env * 0.14 * amp;
-            mesh.rotation.y += spinDir * env * Math.PI * 0.8;
+            mesh.rotation.y += spinDir * env * Math.PI * 0.8 * rotScale;
             break;
           }
           case 'tremble': {
@@ -5157,7 +5162,7 @@ function updateAttackMotions() {
             break;
           }
           case 'spinTwirl': {
-            mesh.rotation.y += spinDir * env * Math.PI * 1.2 * amp;
+            mesh.rotation.y += spinDir * env * Math.PI * 1.2 * amp * rotScale;
             mesh.position.y += env * 0.12 * amp;
             break;
           }
@@ -5169,7 +5174,7 @@ function updateAttackMotions() {
           }
           case 'riseTwist': {
             mesh.position.y += env * 0.26 * amp;
-            mesh.rotation.y += spinDir * env * Math.PI * 0.7 * amp;
+            mesh.rotation.y += spinDir * env * Math.PI * 0.7 * amp * rotScale;
             mesh.rotation.z += Math.sin(t * Math.PI * 2) * 0.06 * amp;
             break;
           }

@@ -15905,9 +15905,9 @@ body.field-ui-blocked #hud {
   margin-left: 6px;
   padding: 1px 7px;
   border-radius: 999px;
-  background: #e85a5a;
-  color: #fff;
-  font-size: 10px;
+  background: var(--red);
+  color: var(--paper);
+  font-size: var(--fs-xs);
   font-weight: 800;
   vertical-align: middle;
   white-space: nowrap;

@@ -19,6 +19,7 @@
   --gold-soft: #c9a86a;
   --green: rgb(74,124,63);
   --plum: rgb(107,58,92);
+  --rod-legendary-gold: #f2c230;
   --notch: 14px;
   /* 2026/09/10 追加: バトルログ/状態バッジで「ぼうぎょ上昇」「すばやさ上昇」の色分けに
      使われていたが定義自体が無く、フォールバック無しの var(--blue)/var(--purple) が
@@ -7048,7 +7049,7 @@ body.gold-chest-presenting #mobile-action {
 #fish-catch-box.fish-legendary-rod {
   border-color: transparent;
   box-shadow:
-    0 0 0 3px #f2c230,
+    0 0 0 3px var(--rod-legendary-gold),
     0 0 22px 6px rgba(242, 194, 48, 0.75),
     0 0 42px 14px rgba(120, 200, 255, 0.45),
     0 0 62px 22px rgba(255, 130, 200, 0.35);

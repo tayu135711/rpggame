@@ -873,6 +873,11 @@ async function openBossRewardAndReturn(stageNo) {
         // 北上は「動くまで押し直す」形にして、途中の会話も送る
         let zAfterW = zBeforeW;
         for (let attempt = 0; attempt < 4 && !(zAfterW < zBeforeW - 0.5); attempt++) {
+          // 南壁へ押し続ける間に敵と当たって戦闘が始まっていることがある。
+          // 戦闘中は移動できないため、先に戦闘を片付けてから北上を試す
+          if (ev(`typeof battleState !== 'undefined' && !!battleState`)) {
+            await driveBattle(() => '#btn-normal-atk', 120000);
+          }
           await drainDialogues(8000);
           ev(`window.__camMinDiff = Infinity; window.keys['w'] = true;`);
           await sleep(2500);

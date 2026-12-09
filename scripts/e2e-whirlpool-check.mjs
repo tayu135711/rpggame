@@ -95,7 +95,18 @@ async function waitIslandControllable(timeoutMs = 1200000) {
       await sleep(250); continue;
     }
     if (s.confirm) { await safeEval(() => { const b = document.getElementById('btn-generic-confirm-no'); if (b) b.click(); }); await sleep(250); continue; }
-    if (s.dlg) { await safeEval(() => { if (typeof window.advanceDialogue === 'function') window.advanceDialogue(); }); await sleep(120); continue; }
+    if (s.dlg) {
+      // 高負荷時は往復が遅いので、ページ内でまとめて会話を進める
+      await safeEval(async () => {
+        for (let i = 0; i < 40; i++) {
+          if (typeof dialogueOpen === 'undefined' || !dialogueOpen) break;
+          const b = [...document.querySelectorAll('.quiz-option-btn, .dialogue-choice-btn')].find(x => x.getClientRects().length > 0);
+          if (b) { b.click(); } else if (typeof window.advanceDialogue === 'function') window.advanceDialogue();
+          await new Promise(r => setTimeout(r, 60));
+        }
+      });
+      await sleep(120); continue;
+    }
     if (!s.cut && !s.title && s.island && s.overlay) break;
     await sleep(400);
   }

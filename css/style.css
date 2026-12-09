@@ -13894,7 +13894,7 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   #ally-draw-brushes { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
   .ally-draw-brush { min-height: 40px; padding: 2px 1px; gap: 1px; }
   .ally-draw-brush span { font-size: 14px; }
-  .ally-draw-brush small { font-size: 10px; }
+  .ally-draw-brush small { font-size: var(--fs-xs); line-height: 1.1; }
   #ally-draw-sizes { gap: 4px; }
   .ally-draw-size { min-height: 32px; padding: 2px; gap: 4px; }
   #ally-draw-element-label { padding: 3px 10px; }
@@ -13925,15 +13925,15 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   .ally-draw-section-title { display: none; }
   .ally-draw-swatch { width: 40px; height: 40px; border-width: 2px; box-shadow: 2px 2px 0 var(--ink); }
   .ally-draw-swatch::after { width: 6px; height: 6px; margin: 17px auto 0; }
-  #ally-draw-palette { gap: 6px; }
+  #ally-draw-palette { gap: 4px; }
   .ally-draw-brush { min-height: 40px; padding: 2px; gap: 0; }
   .ally-draw-brush span { font-size: 12px; }
-  .ally-draw-brush small { font-size: 10px; }
+  .ally-draw-brush small { font-size: var(--fs-xs); line-height: 1.1; }
   .ally-draw-size { min-height: 30px; }
-  .ally-draw-size small { font-size: 10px; }
+  .ally-draw-size small { font-size: var(--fs-xs); }
   #ally-draw-element-label { display: none; }
   #ally-draw-name-row label { display: none; }
-  #ally-draw-name-input { padding: 4px 8px; font-size: 13px; }
+  #ally-draw-name-input { padding: 3px 8px; font-size: 13px; }
   #ally-draw-buttons .btn { min-height: 44px; padding: 4px 6px; }
 }
 #ending-overlay .ending-close {

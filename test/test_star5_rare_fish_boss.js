@@ -28,17 +28,19 @@ check('金の宝箱ティア S5-8 の☆5は1%', cfgSrc.includes('weights: [40, 
 check('金の宝箱ティア S9-12 の☆5は2%', cfgSrc.includes('weights: [28, 30, 24, 16, 2]'));
 check('金の宝箱ティア S13-16 の☆5は4%', cfgSrc.includes('weights: [18, 26, 26, 26, 4]'));
 check('宝箱1個あたりの☆5率は最大1.0%(装備25%×4%)', 0.25 * 0.04 === 0.01);
-check('BOSS_REMATCH_STAR5_CHANCE = 0.15', cfgSrc.includes('const BOSS_REMATCH_STAR5_CHANCE = 0.15;'));
-check('再戦の星5は抽選で引く(確定ではない)', genSrc.includes('if (Math.random() < chance) return star5;'));
+// 2026/12/09 PR #67: 再戦の星5抽選は15%→5%のプール方式に統一 (天井なし)
+check('BOSS_REMATCH_STAR5_CHANCE = 0.05', cfgSrc.includes('const BOSS_REMATCH_STAR5_CHANCE = 0.05;'));
+check('再戦の星5は抽選で引く(確定ではない)', genSrc.includes('if (Math.random() >= chance) return null;') && genSrc.includes('getBossRematchStar5Pool'));
 check('固定ドロップは従来どおり未所持なら確定', genSrc.includes('if (fixed && !ownsEquipNamed(fixed.name)) return fixed;'));
 check('協力の装備抽選: ふつう25%/むずかしい50%/最強75%/2回目以降15%',
   coopSrc.includes("bossKey === 'normal' ? 0.25 : bossKey === 'hard' ? 0.5 : 0.75") && coopSrc.includes(': 0.15;'));
 
 // シミュレーションの期待値(通しプレイ・再戦2回/ボス)
+// 2026/12/09 PR #67 で再戦抽選が5%になったため期待値を再計算
 const goldAfter = 10 * 0.25 * (0 + 0.01 + 0.02 + 0.04);
-const rematchAfter = 4 + 21 * 0.15;
+const rematchAfter = 4 + 21 * 0.05;
 const totalAfter = goldAfter + 2 + rematchAfter + 5 + 1.5;
-check('通しプレイの☆5期待値は約16個(変更前約35個)', totalAfter > 14 && totalAfter < 18, totalAfter.toFixed(1));
+check('通しプレイの☆5期待値は約14個(変更前約35個)', totalAfter > 12 && totalAfter < 16, totalAfter.toFixed(1));
 
 // --- ギョロリ大王 ---
 check('ENEMY_TYPES にギョロリ大王がいる', typesSrc.includes("name: 'ギョロリ大王'"));

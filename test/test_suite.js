@@ -2626,12 +2626,13 @@ test('ステージ4ギミック: 釣りで海路を開く仕組みが実マッ�
   assert.ok(maze.includes('interactKeyDeLabel()') && maze.includes('つりを する(魚を釣らないと この先へ進めない)'), '釣りの目的を近づいた時に説明する');
 });
 
-test('ステージ5寄り道: 精霊の光2つで小さな聖域を開く', () => {
+test('ステージ5寄り道: 台座の光を運ぶと光の橋で小さな聖域へ入れる', () => {
   const stage5 = fs.readFileSync(path.join(__dirname, '..', 'js', 'maze-stage5.ts'), 'utf8');
-  const maze = fs.readFileSync(path.join(__dirname, '..', 'js', 'maze-generate.ts'), 'utf8');
-  assert.ok(stage5.includes('stage5-f1-spirit-light') && stage5.includes('stage5-f1-spirit-sanctuary'), '精霊の光ギミックと報酬部屋がある');
-  assert.ok(stage5.includes('lightCount < 2') && stage5.includes('registerSwitchGate(spiritGateHandle'), '2つの光を集めてゲートを開く');
-  assert.ok(maze.includes('精霊の光が ともった！'), '精霊の光の進行メッセージがある');
+  // 2026/12/09 変更(迷宮再設計 Phase 3): 旧「光2つ→金箱」は廃止し、台座の光を
+  // 運ぶ形に置き換えた。金箱のIDは維持し、光の橋の先に置く。
+  assert.ok(stage5.includes('stage5-f1-spirit-sanctuary'), '報酬部屋の金箱IDがある');
+  assert.ok(!stage5.includes('registerSwitchGate(spiritGateHandle'), '旧2スイッチゲートは廃止');
+  assert.ok(stage5.includes('台座の光を持つと、光の橋が見えるらしい。'), '光運びの1行説明がある');
 });
   test('ステージ11/13寄り道: 記憶をテーマにした隠し箱がある', () => {
     const root = path.join(__dirname, '..');

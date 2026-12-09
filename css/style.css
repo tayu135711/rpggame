@@ -13933,7 +13933,7 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   #ally-draw-brushes { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
   .ally-draw-brush { min-height: 40px; padding: 2px 1px; gap: 1px; }
   .ally-draw-brush span { font-size: 14px; }
-  .ally-draw-brush small { font-size: var(--fs-xs); line-height: 1.1; }
+  .ally-draw-brush small { font-size: var(--fs-xs); line-height: 1.1; letter-spacing: -1px; white-space: nowrap; }
   #ally-draw-sizes { gap: 4px; }
   .ally-draw-size { min-height: 32px; padding: 2px; gap: 4px; }
   #ally-draw-element-label { padding: 3px 10px; }

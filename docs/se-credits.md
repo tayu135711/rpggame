@@ -44,12 +44,12 @@
 
 | ゲーム内ファイル | 元ファイル名 | 使いどころ |
 |---|---|---|
-| audio/se/katana_swing.bin | 刀の素振り1.mp3 | 通常攻撃の振り音 |
+| audio/se/katana_swing.bin | 刀の素振り1.mp3 | 通常攻撃の振り音（2026-12-09に0.38秒へ切り詰め。着弾後の打撃音と重ならないようにするため） |
 | audio/se/fire_magic.bin | 火炎魔法1.mp3（magic-flame1.mp3） | 炎属性技の質感（2026/12/09 追加、戦闘カテゴリ） |
 | audio/se/water_splash.bin | 水をバシャッとかける1.mp3（sprinkle-water1.mp3） | 水属性技の質感（2026/12/09 追加、生活カテゴリ） |
 | audio/se/leaf_rustle.bin | 茂みガサガサ.mp3（bush1.mp3） | 自然属性技の質感（2026/12/09 追加、生活カテゴリ） |
 | audio/se/iai.bin | 居合抜き1.mp3 | 突き技の振り音・会心の一撃 |
-| audio/se/katana_multi.bin | 刀の連続素振り.mp3 | 重い一撃（スマッシュ等）の振り音 |
+| audio/se/katana_multi.bin | 刀の連続素振り.mp3 | 重い一撃（スマッシュ等）の振り音（2026-12-09に0.45秒へ切り詰め。居合抜き（iai.bin）も0.40秒へ切り詰め） |
 | audio/se/punch_light1.bin / punch_light2.bin | 軽いパンチ1.mp3 / 軽いパンチ2.mp3 | 軽い命中音（2種を回す） |
 | audio/se/punch_heavy2.bin | 重いパンチ2.mp3 | 中くらいの命中音 |
 | audio/se/punch_heavy1.bin / punch_heavy3.bin | 重いパンチ1.mp3 / 重いパンチ3.mp3 | 重い命中音・大きな一撃・会心 |

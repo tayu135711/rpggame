@@ -859,7 +859,9 @@ let dailyQuizDayKey = '';
 /** 挑戦できる残り回数を返す。Asia/Tokyo の日付が変わっていたら自動でリセットする */
 function getRemainingQuizAttempts() {
   const todayKey = (typeof getGameDayKey === 'function') ? getGameDayKey() : new Date().toDateString();
-  if (dailyQuizDayKey !== todayKey) {
+  // 2026/12/09 変更(監視監査): 時計を戻して日付を往復させても回数が戻らないよう、
+  // 前進したときだけリセットする(日付キーは辞書順=日付順)。
+  if (dailyQuizDayKey === '' || todayKey > dailyQuizDayKey) {
     dailyQuizCount   = 0;
     dailyQuizDayKey  = todayKey;
     dailyQuizResetAt = Date.now();
@@ -1024,7 +1026,7 @@ function maybeOfferSquidChatQuiz(): void {
   if (typeof showDialogue !== 'function' || typeof STORY === 'undefined') return;
   if (typeof storyFlags === 'undefined' || !storyFlags || !storyFlags.seenDiamondShopMerchantIntro) return;
   const todayKey = (typeof getGameDayKey === 'function') ? getGameDayKey() : new Date().toDateString();
-  if ((storyFlags as any).squidChatQuizOfferedDay === todayKey) return;
+  if (((storyFlags as any).squidChatQuizOfferedDay || '') >= todayKey && (storyFlags as any).squidChatQuizOfferedDay) return; // 2026/12/09: 時計を戻しても再提示しない
   if (getRemainingQuizAttempts() <= 0) return;
   (storyFlags as any).squidChatQuizOfferedDay = todayKey;
   showDialogue(getSquidMerchantChatQuizLines());

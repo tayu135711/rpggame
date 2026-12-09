@@ -74,24 +74,32 @@ let cloudSuppressAdoptAfterDelete = false;
 // 同じ内容の再送を止め、内容が変わったときだけ再試行する。
 let cloudPermanentFailSaveData: string | null = null;
 let cloudConfirmInFlight = false;
+// 2026/12/09 追加: 恒久失敗の理由(設定画面の状態表示に添える)。成功で消す。
+let cloudLastErrorReason = '';
+// 2026/12/09 追加: invalid_device(サーバー側に端末登録が無い)からの再登録は
+// セッション中1回だけ試す。繰り返すとブートストラップの連打になるため。
+let cloudInvalidDeviceRecoveryTried = false;
+let cloudInvalidDeviceRecoveryInFlight = false;
 
 function cloudSetStatus(status: string): void {
   cloudStatus = status;
   cloudRenderSettings();
   const el = document.getElementById('cloud-title-status');
-  if (el) el.textContent = '状態：' + cloudStatusText();
+  if (el) el.textContent = 'セーブ：' + cloudStatusText();
 }
 
 function cloudStatusText(): string {
   switch (cloudStatus) {
-    case 'syncing': return '同期中…';
-    case 'synced': return '同期済み';
-    case 'offline': return '未同期（あとで送ります）';
+    case 'syncing': return '保存中…';
+    case 'synced': return '保存済み';
+    case 'offline': return 'まだ保存できていません（あとで送ります）';
     case 'stopped': return '停止中（この端末に保存中）';
     case 'transferred': return '別の端末へ引き継ぎ済み';
     case 'conflict': return '確認が必要です';
-    case 'error': return '同期できません（この端末に保存中）';
-    default: return cloudState.deviceId ? '未同期' : '未設定';
+    case 'error': return cloudLastErrorReason
+      ? `保存できません（${cloudLastErrorReason}。この端末に保存中）`
+      : '保存できません（この端末に保存中）';
+    default: return cloudState.deviceId ? '未保存' : '未設定';
   }
 }
 
@@ -132,6 +140,13 @@ async function cloudApi(method: string, path: string, body?: any, token?: string
     try { parsed = await res.json(); } catch (err) { parsed = null; }
     if (res.status === 503 && parsed && parsed.errorCode === 'maintenance') {
       cloudShowMaintenance(String(parsed.message || ''));
+    }
+    // 2026/12/09 追加: 現在の端末登録がサーバーに無い(invalid_device)なら、
+    // どの画面の通信でも再登録の復旧へ回す。再登録中の通信(pendingの
+    // トークン)は deviceId と一致しないため誤発火しない。
+    if (res.status === 401 && parsed && parsed.errorCode === 'invalid_device'
+        && token && cloudState.deviceId && token === cloudState.deviceId) {
+      void cloudRecoverInvalidDevice();
     }
     return { status: res.status, body: parsed };
   } finally {
@@ -220,6 +235,7 @@ async function cloudSyncNow(force = false): Promise<void> {
       idempotencyKey,
     }, cloudState.deviceId);
     if (result.status === 200) {
+      cloudLastErrorReason = '';
       cloudLastSyncedSaveData = saveData;
       cloudState.lastRevision = Number(result.body.revision) || cloudState.lastRevision;
       cloudState.lastSyncAt = Date.now();
@@ -262,6 +278,11 @@ async function cloudSyncNow(force = false): Promise<void> {
       cloudShowTransferredDialog();
       return;
     }
+    if (result.status === 401 && code === 'invalid_device') {
+      // 端末登録がサーバーに無い。恒久失敗ではなく再登録で直る。
+      void cloudRecoverInvalidDevice();
+      return;
+    }
     if (result.status === 503 && code === 'maintenance') {
       cloudRetryAt = Date.now() + 60_000;
       cloudSetStatus('stopped');
@@ -277,6 +298,11 @@ async function cloudSyncNow(force = false): Promise<void> {
     // セーブ内容が変われば再試行する(cloudSyncNow冒頭の判定)。
     if (result.status === 400 || result.status === 401 || result.status === 403 || result.status === 413 || result.status === 422) {
       cloudPermanentFailSaveData = saveData;
+      cloudLastErrorReason = result.status === 413
+        ? 'セーブデータが大きすぎます'
+        : result.status === 403
+          ? '端末の確認ができませんでした'
+          : 'セーブ内容が受け付けられませんでした';
       cloudSetStatus('error');
       return;
     }
@@ -329,20 +355,20 @@ function cloudShowConflictDialog(): void {
   if (typeof openConfirmDialog !== 'function') return;
   openConfirmDialog({
     id: 'cloud-save-conflict',
-    message: 'クラウドのセーブが 別の端末で 更新されています。\nクラウドのセーブを この端末に 読み込みますか？\n（いいえを選ぶと、この端末のセーブで 上書きします）',
-    yesLabel: 'クラウドを読む',
+    message: 'サーバーのセーブが 別の端末で 更新されています。\nサーバーのセーブを この端末に 読み込みますか？\n（いいえを選ぶと、この端末のセーブで 上書きします）',
+    yesLabel: '読み込む',
     noLabel: 'この端末で上書き',
     onYes: () => {
       void cloudAdoptCloudSave().then((ok) => {
         // 2026/12/08 修正(夜間監査): 取り込み失敗時もリロードして成功したように見えていた。
         // 失敗時はリロードせず、競合状態を保持して再試行できるようにする。
         if (ok) {
-          showToast('クラウドのセーブを 読み込みました。再読み込みします…');
+          showToast('サーバーのセーブを 読み込みました。再読み込みします…');
           window.setTimeout(() => window.location.reload(), 800);
         } else {
           cloudConflictPending = true;
           cloudSetStatus('conflict');
-          showToast('クラウドのセーブを 読み込めませんでした。通信を確認して、もう一度お試しください');
+          showToast('サーバーのセーブを 読み込めませんでした。通信を確認して、もう一度お試しください');
         }
       });
     },
@@ -369,7 +395,7 @@ function cloudShowTransferredDialog(): void {
   if (typeof openConfirmDialog !== 'function') return;
   openConfirmDialog({
     id: 'cloud-save-transferred',
-    message: 'この端末のクラウドセーブは 別の端末へ 引き継がれました。\nこの端末のセーブは そのまま遊べます。\n引き継ぎコードで この端末に 戻しますか？',
+    message: 'この端末のセーブは 別の端末へ 引き継がれました。\nこの端末のセーブは そのまま遊べます。\n引き継ぎコードで この端末に 戻しますか？',
     yesLabel: 'コードで戻す',
     noLabel: 'このまま遊ぶ',
     onYes: () => cloudOpenRedeemDialog(),
@@ -506,6 +532,49 @@ async function cloudBootstrap(): Promise<boolean> {
   }
 }
 
+// 2026/12/09 追加: サーバー側に端末登録が無い(invalid_device)場合の復旧。
+// サーバーのデータが消えた・端末登録が失われたときに起きる。この端末のセーブが
+// 唯一の正なので、登録を作り直してこの端末のセーブで再開する。
+// 古い引き継ぎコードは無効になるため、再開後に新しいコードの発行を促す。
+async function cloudRecoverInvalidDevice(): Promise<void> {
+  if (cloudInvalidDeviceRecoveryTried || cloudInvalidDeviceRecoveryInFlight) return;
+  if (cloudCommStopped) return;
+  cloudInvalidDeviceRecoveryTried = true;
+  cloudInvalidDeviceRecoveryInFlight = true;
+  try {
+    cloudState.deviceId = null;
+    cloudState.playerId = null;
+    cloudState.lastRevision = 0;
+    cloudState.transferred = false;
+    cloudState.pending = null;
+    // 初回セーブ時のコード案内と再登録の案内が競合しないよう、案内は
+    // 再登録ダイアログ側に一本化する(そちらで発行を促す)。
+    cloudState.codePromptedFirstSave = true;
+    cloudState.codePromptedProgress = true;
+    cloudState.setupDismissedAt = 0;
+    cloudState.dirty = true;
+    cloudSaveState(cloudState);
+    cloudPermanentFailSaveData = null;
+    cloudLastSyncedSaveData = null;
+    cloudLastErrorReason = '';
+    cloudConflictPending = false;
+    const ok = await cloudBootstrap();
+    if (!ok) return;
+    if (typeof openConfirmDialog === 'function') {
+      openConfirmDialog({
+        id: 'cloud-save-reregistered',
+        message: 'サーバー側の登録が見つからなかったため、この端末のセーブで自動保存を再開しました。\n前の端末で発行した引き継ぎコードは使えなくなっています。新しいコードを発行しますか？',
+        yesLabel: '発行する',
+        noLabel: 'あとで',
+        onYes: () => { void cloudIssueCode(); },
+        onNo: () => { /* あとで */ },
+      });
+    }
+  } finally {
+    cloudInvalidDeviceRecoveryInFlight = false;
+  }
+}
+
 async function cloudRedeem(code: string): Promise<boolean> {
   try {
     const idempotencyKey = cloudUuid();
@@ -561,7 +630,7 @@ function cloudMaybePromptCodeAfterFirstSave(): void {
   if (cloudState.codePromptedFirstSave) return;
   cloudState.codePromptedFirstSave = true;
   cloudSaveState(cloudState);
-  cloudPromptIssueCode('クラウドに セーブしました！端末を変えるときのために、引き継ぎコードを発行しますか？');
+  cloudPromptIssueCode('セーブを 保存しました！端末を変えるときのために、引き継ぎコードを発行しますか？');
 }
 
 function cloudMaybePromptCodeAfterProgress(saveData: string): void {
@@ -687,6 +756,8 @@ async function cloudCheckRemoteAtStartup(): Promise<void> {
         cloudSaveState(cloudState);
         cloudSetStatus('transferred');
         cloudShowTransferredDialog();
+      } else if (code === 'invalid_device') {
+        await cloudRecoverInvalidDevice();
       }
       return;
     }
@@ -729,9 +800,9 @@ function cloudShowSetupDialog(isNewPlayer: boolean): void {
   openConfirmDialog({
     id: 'cloud-save-setup',
     message: isNewPlayer
-      ? 'クラウドセーブを 使いますか？\nセーブがサーバーにも保存され、端末を変えても引き継げます。\n別の端末で遊んでいた人は、引き継ぎコードで復旧できます。'
-      : 'クラウドセーブを 始めますか？\nこの端末のセーブがサーバーにも保存されます。\n別の端末のセーブを引き継ぐ場合は、コードで復旧してください。',
-    yesLabel: 'クラウドを始める',
+      ? 'セーブの自動保存を 使いますか？\nセーブがサーバーにも保存され、端末を変えても引き継げます。\n別の端末で遊んでいた人は、引き継ぎコードで復旧できます。'
+      : 'セーブの自動保存を 始めますか？\nこの端末のセーブがサーバーにも保存されます。\n別の端末のセーブを引き継ぐ場合は、コードで復旧してください。',
+    yesLabel: '始める',
     noLabel: 'コードで復旧',
     onYes: () => { void cloudBootstrap(); },
     onNo: () => cloudOpenRedeemDialog(),
@@ -836,7 +907,7 @@ function cloudShowUpdateGuidance(updateMessage: string): void {
     : '新しいバージョンが あります。ページを再読み込みして、最新版で遊んでください。\n';
   openConfirmDialog({
     id: 'cloud-save-update-guidance',
-    message: `${guidance}クラウドセーブは停止中です（この端末に保存されます）。`,
+    message: `${guidance}セーブの自動保存は停止中です（この端末に保存されます）。`,
     yesLabel: '再読み込み',
     noLabel: 'あとで',
     onYes: () => window.location.reload(),
@@ -874,7 +945,7 @@ function cloudShowCodeDialog(code: string): void {
 function cloudOpenRedeemDialog(): void {
   const modal = cloudBuildModal('引き継ぎコードで復旧');
   const note = document.createElement('p');
-  note.textContent = '別の端末で発行した引き継ぎコード（16文字）を入力してください。復旧すると、この端末のセーブはクラウドのセーブに置き換わります（今のセーブはバックアップに残ります）。';
+  note.textContent = '別の端末で発行した引き継ぎコード（16文字）を入力してください。復旧すると、この端末のセーブはサーバーのセーブに置き換わります（今のセーブはバックアップに残ります）。';
   const input = document.createElement('input');
   input.type = 'text';
   input.placeholder = 'XXXX-XXXX-XXXX-XXXX';
@@ -968,7 +1039,7 @@ function cloudEnsureTitleStatus(): void {
   el.id = 'cloud-title-status';
   el.setAttribute('role', 'status');
   el.style.cssText = 'position:absolute;left:50%;transform:translateX(-50%);bottom:44px;font-size:12px;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.5);';
-  el.textContent = '状態：' + cloudStatusText();
+  el.textContent = 'セーブ：' + cloudStatusText();
   title.append(el);
 }
 
@@ -976,7 +1047,7 @@ function cloudRenderSettings(): void {
   const host = document.getElementById('cloud-settings-section');
   if (!host) return;
   const statusEl = document.getElementById('cloud-settings-status');
-  if (statusEl) statusEl.textContent = '状態：' + cloudStatusText();
+  if (statusEl) statusEl.textContent = 'セーブ：' + cloudStatusText();
   const nameEl = document.getElementById('cloud-display-name');
   if (nameEl && cloudState.deviceId) {
     void cloudApi('GET', '/api/v1/players/me', undefined, cloudState.deviceId).then((result) => {
@@ -996,25 +1067,25 @@ function cloudWireSettingsButtons(): void {
   });
   const issueBtn = document.getElementById('btn-cloud-issue-code');
   if (issueBtn) issueBtn.addEventListener('click', () => {
-    if (!cloudState.deviceId) { showToast('先にクラウドセーブを始めてください'); return; }
+    if (!cloudState.deviceId) { showToast('先にセーブの自動保存を始めてください'); return; }
     cloudPromptIssueCode('引き継ぎコードを発行しますか？');
   });
   const redeemBtn = document.getElementById('btn-cloud-redeem');
   if (redeemBtn) redeemBtn.addEventListener('click', () => cloudOpenRedeemDialog());
   const nameBtn = document.getElementById('btn-cloud-display-name');
   if (nameBtn) nameBtn.addEventListener('click', () => {
-    if (!cloudState.deviceId) { showToast('先にクラウドセーブを始めてください'); return; }
+    if (!cloudState.deviceId) { showToast('先にセーブの自動保存を始めてください'); return; }
     void cloudApi('GET', '/api/v1/players/me', undefined, cloudState.deviceId).then((result) => {
       cloudOpenDisplayNameDialog(result.status === 200 ? (result.body.displayName || '') : '');
     }).catch(() => cloudOpenDisplayNameDialog(''));
   });
   const deleteBtn = document.getElementById('btn-cloud-delete');
   if (deleteBtn) deleteBtn.addEventListener('click', () => {
-    if (!cloudState.deviceId) { showToast('クラウドセーブは未設定です'); return; }
+    if (!cloudState.deviceId) { showToast('セーブの自動保存は未設定です'); return; }
     if (typeof openConfirmDialog !== 'function') return;
     openConfirmDialog({
       id: 'cloud-save-delete',
-      message: 'クラウド上のセーブとアカウント情報を すべて削除します。\nこの端末のセーブは残りますが、クラウドからは復旧できなくなります。\n本当に削除しますか？',
+      message: 'サーバー上のセーブとアカウント情報を すべて削除します。\nこの端末のセーブは残りますが、サーバーからは復旧できなくなります。\n本当に削除しますか？',
       yesLabel: '削除する',
       noLabel: 'やめる',
       onYes: () => { void cloudDeleteAccount(); },
@@ -1035,7 +1106,7 @@ async function cloudDeleteAccount(): Promise<void> {
       };
       cloudSaveState(cloudState);
       cloudSetStatus('local');
-      showToast('クラウドのデータを 削除しました');
+      showToast('サーバーのデータを 削除しました');
     } else {
       showToast('削除できませんでした');
     }

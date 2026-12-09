@@ -1282,7 +1282,7 @@ function coopOpenLobby(): void {
     return;
   }
   const cs = (window as any).CloudSave;
-  if (!cs || !cs.isReady()) { showToast('クラウドセーブを始めると協力ボスが使えます'); return; }
+  if (!cs || !cs.isReady()) { showToast('セーブの自動保存を始めると協力ボスが使えます'); return; }
   coopRenderLobby();
 }
 

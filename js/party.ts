@@ -529,7 +529,11 @@ function gainExp(fighter: Fighter, amount: number): void {
   if (leveledUp && typeof maxMpBefore === 'number') {
     // 2026/10/15 追加: 主人公は、食べた仲間で増えたMP(eatenBonus.mp)を土台に足したまま伸ばす
     const eatenMp = (fighter.isTrainer && typeof eatenBonus !== 'undefined') ? eatenBonus.mp : 0;
-    const newMaxMp = mpMaxForLevel(fighter.level) + eatenMp;
+    // 2026/12/09 修正(プレゼント育成の横展開): 新鮮な魚で育てた最大MP(presentBonusMp)も
+    // 土台に足したまま伸ばす。足さないと、レベルの土台が育成分を超えた時点で
+    // 育てたMPがレベルアップの再計算で消えてしまう(eatenMp と同じ扱い)。
+    const presentMp = (typeof fighter.presentBonusMp === 'number' && Number.isFinite(fighter.presentBonusMp)) ? Math.max(0, fighter.presentBonusMp) : 0;
+    const newMaxMp = mpMaxForLevel(fighter.level) + eatenMp + presentMp;
     if (newMaxMp > maxMpBefore) {
       mpGrowTotal = newMaxMp - maxMpBefore;
       fighter.maxMp = newMaxMp;

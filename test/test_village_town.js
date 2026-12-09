@@ -316,7 +316,7 @@ async function warm() { for (let i = 0; i < 16; i++) { ev('updateVillageTown();'
     check('クリア後は「とっておき」が解放される', ev("vtShopKind = 'arms'; vtStageNo = 1; vtWares('arms', vtShopTheme).find(w => w.key === 'best').locked") === false);
     const decoBefore = ev('stageDecorations.length');
     ev("vtBuy('best');");
-    check('クリア後は「とっておき」を買える(星3の服)', ev("openedChestIds.has('vshop:1:best')") && ev("playerEquipInventory[playerEquipInventory.length-1].rarity") === 3);
+    check('クリア後は「とっておき」を買える(星2の服。序盤の段階分けで上限は星2)', ev("openedChestIds.has('vshop:1:best')") && ev("playerEquipInventory[playerEquipInventory.length-1].rarity") === 2);
     ev("openChest(chests.find(c => c.id === 'village-1-thanks'));");
     await sleep(800);
     ev('setupStage1();');

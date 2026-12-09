@@ -5458,10 +5458,12 @@ function startPuddingBounce(pf: PuddingFloor, dirX: number, dirZ: number): boole
   const landR = pf.r + dirR;
   const landC = pf.c + dirC;
   if ((dirR !== 0 || dirC !== 0) && puddingLandingOk(landR, landC)) {
+    // 着地点は隣セルの中心より手前(プリン側へ1.2戻した位置)。中心に宝箱などが
+    // あっても重ならず、壁の向こうへ確実に入る
     puddingBounce = {
       t: 0, dur: 0.5,
       fromX: player.position.x, fromZ: player.position.z,
-      toX: pf.x + dirC * cell, toZ: pf.z + dirR * cell,
+      toX: pf.x + dirC * (cell - 1.2), toZ: pf.z + dirR * (cell - 1.2),
       peak: 2.6, pf,
     };
   } else {

@@ -290,8 +290,9 @@ console.log('\n[star5-effects] 効果つき装備の定義と生成');
 {
   // 2026/12/09 追加(ボスラッシュ20連戦): gateMantle は制覇限定の6品目で、目玉プール・
   // 星−1スケール・複数入手経路の規則の対象外 (入手は20連戦制覇のみ)。
-  check('効果つき装備は6品 (栄養/攻撃バフ/すばやさバフ/継続回復/攻撃時デバフ/制覇マント)',
-    effectDefs.length === 6
+  // 2026/12/10 追加(無限の島): abyssShoes も制覇限定の7品目で同じ扱い (入手は無限の島制覇のみ)。
+  check('効果つき装備は7品 (栄養/攻撃バフ/すばやさバフ/継続回復/攻撃時デバフ/制覇マント/しんかいのくつ)',
+    effectDefs.length === 7
     && ['nutrientBoost', 'startAtkBuff', 'startSpdBuff', 'regen', 'atkDownOnHit', 'gateRegen']
       .every(id => effectDefs.some(d => d.effectId === id)),
     JSON.stringify(effectDefs.map(d => d.key)));
@@ -326,9 +327,10 @@ console.log('\n[star5-effects] 効果つき装備の定義と生成');
 /* ================= 入手経路 ================= */
 console.log('\n[star5-effects] 入手経路 (全ての星5・効果品が入手可能)');
 {
-  check('目玉プールに効果品5品と特技変更の星5第2弾3品が入っている (制覇マントは入っていない)',
-    effectDefs.filter(d => d.key !== 'gateMantle').every(d => specialPool.some(e => e.key === d.key && e.kind === 'effectEquip'))
+  check('目玉プールに効果品5品と特技変更の星5第2弾3品が入っている (制覇マント・しんかいのくつは入っていない)',
+    effectDefs.filter(d => d.key !== 'gateMantle' && d.key !== 'abyssShoes').every(d => specialPool.some(e => e.key === d.key && e.kind === 'effectEquip'))
     && !specialPool.some(e => e.key === 'gateMantle')
+    && !specialPool.some(e => e.key === 'abyssShoes')
     && ['windBandana', 'danceHappi', 'hokuhokuHat'].every(k => specialPool.some(e => e.key === k && !e.kind)));
   const mazeFns = loadFunctions('js/maze-generate.ts', ['getAvailableChestSpecialEntries'], {
     CHEST_SPECIAL_POOL: specialPool,
@@ -397,9 +399,10 @@ console.log('\n[star5-effects] 入手経路 (全ての星5・効果品が入手�
   // 全品に2経路以上あること (目玉プール + 試練 or ボス再戦)
   const star5EffectKeys = new Set(Object.values(star5Table).map(s => s.effectEquipKey).filter(Boolean));
   const exEffectKeys = new Set(Object.values(exEffectDrops));
-  check('効果品5品すべてに目玉プール以外の入手経路もある (試練 or ボス再戦)。制覇マントは20連戦制覇のみ',
-    effectDefs.filter(d => d.key !== 'gateMantle').every(d => star5EffectKeys.has(d.key) || exEffectKeys.has(d.key))
-    && !star5EffectKeys.has('gateMantle') && !exEffectKeys.has('gateMantle'));
+  check('効果品5品すべてに目玉プール以外の入手経路もある (試練 or ボス再戦)。制覇マントは20連戦制覇のみ、しんかいのくつは無限の島制覇のみ',
+    effectDefs.filter(d => d.key !== 'gateMantle' && d.key !== 'abyssShoes').every(d => star5EffectKeys.has(d.key) || exEffectKeys.has(d.key))
+    && !star5EffectKeys.has('gateMantle') && !exEffectKeys.has('gateMantle')
+    && !star5EffectKeys.has('abyssShoes') && !exEffectKeys.has('abyssShoes'));
   check('金の宝箱の星5抽選はステージ5以降で残っている (低確率の汎用経路)',
     goldenTiers.some(t => t.minStage >= 5 && t.weights[4] > 0)
     && goldenTiers.filter(t => t.minStage >= 5).every(t => t.weights[4] > 0));

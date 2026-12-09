@@ -438,13 +438,16 @@ function setActionButtons(enabled: boolean): void {
   // 2026/12/09 追加(ボスラッシュ20連戦): 20連戦では捕獲できない(にげるは battleFleeBlocked 側)
   const bossRushBattle = !!(battleState && Array.isArray(battleState.enemies)
     && battleState.enemies.some((en: any) => en && en.isBossRush));
+  // 2026/12/10 追加(無限の島): 中ボス・しんかいの主は捕獲できない(にげるは isBoss で battleFleeBlocked 側)
+  const infiniteBossBattle = !!(battleState && Array.isArray(battleState.enemies)
+    && battleState.enemies.some((en: any) => en && en.isInfiniteBoss));
   if (btnNormalAtk) btnNormalAtk.disabled  = !enabled;
   if (btnAllOut) btnAllOut.disabled = !enabled || coopBattle;
   if (btnSkill) btnSkill.disabled      = !enabled;
   // つかまえるは全体の有効/無効に加えて、残り回数が尽きているか、幻の敵なら常にグレーアウト(2026/07/28 追加)
   if (btnCapture) {
     const captureUses = (typeof captureUsesLeft === 'number') ? captureUsesLeft : 0;
-    btnCapture.disabled = !enabled || coopBattle || arenaBattle || bossRushBattle || captureUses <= 0 || isCurrentEnemyUncatchable();
+    btnCapture.disabled = !enabled || coopBattle || arenaBattle || bossRushBattle || infiniteBossBattle || captureUses <= 0 || isCurrentEnemyUncatchable();
   }
   if (btnDefend) btnDefend.disabled     = !enabled;
   if (btnRun) {
@@ -3037,6 +3040,8 @@ async function resolveRound(): Promise<void> {
 function bossMultiAttackPlan(e: BattleEnemy): { count: number; mult: number } | null {
   if (!e || !e.isBoss || (e as any).isClone || (e as any).isTrainerFighter) return null;
   if (e.type && e.type.name === 'のこりび菌王') return { count: 4, mult: 0.5 };
+  // 2026/12/10 追加(無限の島): 中ボス・しんかいの主は後半帯(3回×60%)で戦う
+  if ((e as any).isInfiniteBoss) return { count: 3, mult: 0.6 };
   const stageNo = (typeof currentStageNo === 'number') ? currentStageNo : 0;
   if (stageNo >= 1 && stageNo <= 6) return { count: 2, mult: 0.75 };
   if (stageNo >= 13 && stageNo <= 17) return { count: 3, mult: 0.6 };
@@ -4858,6 +4863,8 @@ function finishRoundBookkeeping(): void {
       if (typeof window !== 'undefined' && typeof (window as any).onSeaBattleWipe === 'function') (window as any).onSeaBattleWipe();
       // 2026/12/09 追加(ボスラッシュ20連戦): 全滅したら挑戦を終えて記録を残す (対象外では何もしない)
       if (typeof window !== 'undefined' && typeof (window as any).onBossRushWipe === 'function') (window as any).onBossRushWipe();
+      // 2026/12/10 追加(無限の島): 全滅したら挑戦を終えて記録を残す (対象外では何もしない)
+      if (typeof window !== 'undefined' && typeof (window as any).onInfiniteWipe === 'function') (window as any).onInfiniteWipe();
 
       endBattle();
       hideGameOverOverlay(false); // 島へ戻る演出なので、ゆっくりフェードアウトさせる

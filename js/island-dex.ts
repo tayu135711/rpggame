@@ -2018,6 +2018,9 @@ function renderDexGrid() {
     // 2026/12/09 追加(ボスラッシュ20連戦): 20連戦の記録を図鑑に残す
     const rushLine = (typeof window !== 'undefined' && typeof (window as any).bossRushDexRecordLine === 'function') ? (window as any).bossRushDexRecordLine() : '';
     if (rushLine) bannerEl.innerHTML += `<br><span class="dex-boss-rush-record">${rushLine}</span>`;
+    // 2026/12/10 追加(無限の島): 到達記録を図鑑に残す
+    const infiniteLine = (typeof window !== 'undefined' && typeof (window as any).infiniteDexRecordLine === 'function') ? (window as any).infiniteDexRecordLine() : '';
+    if (infiniteLine) bannerEl.innerHTML += `<br><span class="dex-boss-rush-record">${infiniteLine}</span>`;
   }
 
   if (dexFilterBarEl) {

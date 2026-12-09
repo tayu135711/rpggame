@@ -528,6 +528,42 @@ function buildShipWheelProp() {
 }
 
 /**
+ * 深海の記念碑 (2026/12/10 追加・無限の島)。
+ * 30階層制覇の記念家具。深海の石でできた石碑と、青く光る結晶。
+ */
+function buildAbyssMonumentProp() {
+  const g = new THREE.Group();
+  const stoneMat = new THREE.MeshStandardMaterial({ color: 0x2e4a66, flatShading: true, roughness: 0.9 });
+  const darkMat = new THREE.MeshStandardMaterial({ color: 0x1c2f42, flatShading: true, roughness: 0.95 });
+  const crystalMat = new THREE.MeshStandardMaterial({ color: 0x59c8e8, emissive: 0x2a7fa8, emissiveIntensity: 0.9, flatShading: true, roughness: 0.3 });
+  const base = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.16, 0.7), darkMat);
+  base.position.y = 0.08;
+  base.castShadow = true;
+  g.add(base);
+  const slab = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.95, 0.22), stoneMat);
+  slab.position.y = 0.63;
+  slab.castShadow = true;
+  g.add(slab);
+  const slabTop = new THREE.Mesh(new THREE.CylinderGeometry(0.31, 0.31, 0.22, 10, 1, false, 0, Math.PI), stoneMat);
+  slabTop.rotation.x = Math.PI / 2;
+  slabTop.rotation.z = Math.PI / 2;
+  slabTop.position.y = 1.1;
+  g.add(slabTop);
+  const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.17), crystalMat);
+  crystal.position.set(0, 0.78, 0.17);
+  crystal.scale.set(0.75, 1.5, 0.5);
+  g.add(crystal);
+  const crystalSmall = new THREE.Mesh(new THREE.OctahedronGeometry(0.09), crystalMat);
+  crystalSmall.position.set(0.28, 0.3, 0.2);
+  crystalSmall.scale.set(0.7, 1.4, 0.6);
+  g.add(crystalSmall);
+  const light = new THREE.PointLight(0x59c8e8, 0.7, 2.8, 2);
+  light.position.set(0, 0.8, 0.3);
+  g.add(light);
+  return g;
+}
+
+/**
  * キャンディケイン(縞模様の杖形あめ)。2026/08/31 追加。
  * ステージ1「ケーキのしま」向け。buildRockClusterPropの差し替え用プロップ。
  */

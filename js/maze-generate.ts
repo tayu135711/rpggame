@@ -3375,17 +3375,109 @@ function ownsEquipNamed(name: string): boolean {
 window.ownsEquipNamed = ownsEquipNamed;
 
 /**
+ * 2026/12/09 追加(星5の希少化): ボス再戦宝箱の星5抽選。
+ * 確率の定数 BOSS_REMATCH_STAR5_CHANCE は config.ts に1か所だけ置く
+ * (金の宝箱のレア度ティアと並べて調整できるようにするため)。
+ * 星5は「本当にレア」にする方針 (2026/12/09 ユーザー決定) で、天井保証は付けず
+ * 低確率の抽選だけにする。根拠は config.ts の定数コメントと
+ * test/test_boss_rematch_star5.js の監査固定を参照。
+ */
+
+/**
+ * 2026/12/09 追加(星5の希少化): そのボスの「ホームステージ」を引く。
+ * STAGE_BOSS_TYPE_IDX の逆引き (ステージ11のおにぎりロードは専用idx 40)。
+ * 星5抽選プールの解禁判定 (そのボスのステージ以降でだけ出る) に使う。
+ * 引けない場合は null (呼び出し側は解禁済みとして扱う)。
+ */
+function bossHomeStageForStar5(bossName: string): number | null {
+  if (typeof STAGE_BOSS_TYPE_IDX === 'undefined' || typeof ENEMY_TYPES === 'undefined') return null;
+  let home: number | null = null;
+  for (const key of Object.keys(STAGE_BOSS_TYPE_IDX)) {
+    const idx = STAGE_BOSS_TYPE_IDX[Number(key)];
+    const t = (typeof idx === 'number') ? ENEMY_TYPES[idx] : null;
+    if (t && t.name === bossName) {
+      const st = Number(key);
+      if (home == null || st < home) home = st;
+    }
+  }
+  const t11 = ENEMY_TYPES[40];
+  if (t11 && t11.name === bossName) home = 11;
+  return home;
+}
+window.bossHomeStageForStar5 = bossHomeStageForStar5;
+
+/**
+ * 2026/12/09 追加(星5の希少化): ボス再戦の星5抽選プール。
+ * 「まだ持っていない名前つき星5」だけを集める (所持済みを除くため重複は出ない)。
+ * 対象は BOSS_STAR5_DROP_TABLE の各ボスの星5 (効果品を所持済みのボスは
+ * 振り替え先の素の星5) と、特技変更装備の星5 3品 (かぜのバンダナ等。
+ * 金の宝箱の目玉プールだけでは集まり切らないため再戦側にも入れる)。
+ * 解禁条件は金の宝箱の目玉と同じ考え方で、実効ステージ (イベント=13) が
+ * そのボスのホームステージ / 定義の minStage 以降のものだけを出す。
+ * 効果品の定義レア度が星5でない2品 (はげましのマント・はやてのくつした) は
+ * 星5プールに入れない (入手は試練・目玉プール。所持後は振り替え先の素の星5が入る)。
+ */
+function getBossRematchStar5Pool(chest: MazeChest): BossFixedDropSpec[] {
+  const stage = (typeof currentStageNo === 'number' && Number.isFinite(currentStageNo)) ? currentStageNo : 1;
+  const effective = stage >= 100 ? 13 : Math.max(1, stage);
+  const pool: BossFixedDropSpec[] = [];
+  for (const bossName of Object.keys(BOSS_STAR5_DROP_TABLE)) {
+    const home = bossHomeStageForStar5(bossName);
+    const homeEff = home == null ? 1 : (home >= 100 ? 13 : home);
+    if (homeEff > effective) continue;
+    const spec = resolveBossStar5SpecForBoss(bossName);
+    if (!spec || ownsEquipNamed(spec.name)) continue;
+    if (spec.effectEquipKey) {
+      const def = (typeof getEffectEquipDef === 'function') ? getEffectEquipDef(spec.effectEquipKey) : null;
+      if (def && def.rarity !== 5) continue;
+    }
+    pool.push(spec);
+  }
+  const g: any = (typeof window !== 'undefined') ? window : globalThis;
+  const skillDefs: any[] = Array.isArray(g.SKILL_CHANGE_EQUIP_DEFS) ? g.SKILL_CHANGE_EQUIP_DEFS : [];
+  for (const def of skillDefs) {
+    if (!def || def.rarity !== 5 || typeof def.name !== 'string') continue;
+    if (effective < (typeof def.minStage === 'number' ? def.minStage : 1)) continue;
+    if (ownsEquipNamed(def.name)) continue;
+    pool.push({ name: def.name, part: def.part, rarity: 5, skillChangeKey: def.key });
+  }
+  return pool;
+}
+window.getBossRematchStar5Pool = getBossRematchStar5Pool;
+
+/**
+ * 2026/12/09 追加(星5の希少化): ボス再戦の星5抽選を1回引く。
+ * 確率 BOSS_REMATCH_STAR5_CHANCE で当たり、プールから1品を返す (景品は1品だけ)。
+ * 外れ・プールが空 (全種所持済み等) のときは null で、呼び出し側は
+ * 従来の固定ドロップ→ランダムへ進む。天井保証は付けない。
+ */
+function rollBossRematchStar5(chest: MazeChest): BossFixedDropSpec | null {
+  const chance = (typeof BOSS_REMATCH_STAR5_CHANCE === 'number') ? BOSS_REMATCH_STAR5_CHANCE : 0;
+  if (!(chance > 0)) return null;
+  if (Math.random() >= chance) return null;
+  const pool = getBossRematchStar5Pool(chest);
+  if (!pool.length) return null;
+  const spec = pool[Math.floor(Math.random() * pool.length)];
+  return spec ? { ...spec, fromStar5Lottery: true } : null;
+}
+window.rollBossRematchStar5 = rollBossRematchStar5;
+
+/**
  * 2026/12/06 追加(宝箱レア度): 再戦ボス宝箱の装備1品の解決。
- * 優先順位: 再戦表 (BOSS_REMATCH_DROP_TABLE・装備拡充タスクが定義する受け口)
- * → ボス固定ドロップ (未所持なら) → 星5再戦表 (未所持なら)
- * → null (ランダム抽選にフォールバック)。
+ * 2026/12/09 変更(星5の希少化): 装備1品の枠の中で、まず確率
+ * BOSS_REMATCH_STAR5_CHANCE の星5抽選を引く (当たれば未所持の星5プールから1品)。
+ * 外れたら従来の優先順位: 再戦表 (BOSS_REMATCH_DROP_TABLE・受け口)
+ * → ボス固定ドロップ (未所持なら) → null (ランダム抽選にフォールバック)。
  * 試練 (EX) の特技変更装備・船パーツの優先は従来どおり getBossFixedDropSpec /
- * getBossShipPartDrop 側で扱うため、ここは通常ボスの再戦だけを見る。
+ * getBossShipPartDrop 側で扱うため、ここは通常ボスの再戦だけを見る
+ * (試練の報酬箱は確定優先のまま変えない)。
  */
 function resolveBossRematchEquipSpec(chest: MazeChest): BossFixedDropSpec | null {
   const g: any = (typeof window !== 'undefined') ? window : globalThis;
   const bossName = resolveBossNameForRewardChest(chest);
   if (!bossName) return null;
+  const star5 = rollBossRematchStar5(chest);
+  if (star5) return star5;
   const rematchTable = g.BOSS_REMATCH_DROP_TABLE;
   if (rematchTable && typeof rematchTable === 'object' && rematchTable[bossName]) {
     const spec = rematchTable[bossName] as BossFixedDropSpec;
@@ -3393,16 +3485,6 @@ function resolveBossRematchEquipSpec(chest: MazeChest): BossFixedDropSpec | null
   }
   const fixed = BOSS_FIXED_DROP_TABLE[bossName];
   if (fixed && !ownsEquipNamed(fixed.name)) return fixed;
-  // 2026/12/08 修正(夜間監査): 星5再戦表(BOSS_STAR5_DROP_TABLE)が未配線で、
-  // 名前付き星5装備に入手経路がなかった。優先順位は「固定品(未所持)→星5→ランダム」
-  // (固定品を集め切ってから星5が出る追いかけ構造にする)。
-  // 2026/12/09 変更(星5を本当にレアに): 星5は確定ではなく15%の抽選にする。
-  // 外れたら null を返し、通常の装備抽選(金の宝箱ティア)に落ちる。
-  const star5 = getBossStar5DropSpec(chest);
-  if (star5 && !ownsEquipNamed(star5.name)) {
-    const chance = (typeof BOSS_REMATCH_STAR5_CHANCE === 'number') ? BOSS_REMATCH_STAR5_CHANCE : 0.15;
-    if (Math.random() < chance) return star5;
-  }
   return null;
 }
 window.resolveBossRematchEquipSpec = resolveBossRematchEquipSpec;
@@ -3830,7 +3912,7 @@ if (typeof window !== 'undefined') window.attachChestShowcaseLabel = attachChest
    補正値は createFixedEquipItem が getEquipStat の部位スケールから出す。
    表に無いボス (将来追加分) はランダム抽選にフォールバックする。
 --------------------------------------------------------- */
-interface BossFixedDropSpec { name: string; part: EquipPartKey; rarity: Rarity; specialEffect?: string; skillChangeKey?: string; effectEquipKey?: string }
+interface BossFixedDropSpec { name: string; part: EquipPartKey; rarity: Rarity; specialEffect?: string; skillChangeKey?: string; effectEquipKey?: string; fromStar5Lottery?: boolean }
 const BOSS_FIXED_DROP_TABLE: Record<string, BossFixedDropSpec> = {
   'バースデーケーキ王':       { name: '王のろうそく冠',       part: '頭', rarity: 3 },
   '羊羹将軍':                 { name: '将軍の陣羽織',         part: '服', rarity: 3 },
@@ -3928,10 +4010,11 @@ window.resolveBossNameForRewardChest = resolveBossNameForRewardChest;
 
 /* ---------------------------------------------------------
    ボス再戦の星5ドロップ表 (2026/12/06 追加・装備拡充)
-   星5装備は店に置かず、宝箱側で出す方針 (2026/12/06 ユーザー決定) の
-   主経路が「2回目以降のボス宝箱」。この表はボス→星5装備の対応を定義する。
-   再戦宝箱の出現・開封の配線は宝箱レア度側の実装が担い、開封時は
-   getBossStar5DropSpec(chest) を引いて createFixedEquipItem(spec) で渡す想定。
+   星5装備は店に置かず、宝箱側で出す方針 (2026/12/06 ユーザー決定)。
+   2026/12/09 変更(星5の希少化): 再戦宝箱からは確定では出さず、
+   確率 BOSS_REMATCH_STAR5_CHANCE の抽選で「未所持の星5プール」から1品が出る
+   (getBossRematchStar5Pool / rollBossRematchStar5)。この表はボス→星5装備の
+   対応と、プールへの解禁ステージ (そのボスのホームステージ) を定義する。
    全20ボスに星5を1品ずつ用意し、どの星5も入手可能にする。
    効果つき装備 (effectEquipKey) を割り当てた5ボスは、その効果品を既に
    持っている場合に同部位の素の星5 (plainName) へ振り替える
@@ -3969,26 +4052,38 @@ const BOSS_STAR5_DROP_TABLE: Record<string, BossStar5DropSpec> = {
 window.BOSS_STAR5_DROP_TABLE = BOSS_STAR5_DROP_TABLE;
 
 /**
- * 2026/12/06 追加(装備拡充): ボス再戦宝箱の中身 (星5装備) を引く。
- * 通常・試練 (土台解決)・ステージ11のいずれも resolveBossNameForRewardChest で
- * 統一される。効果つき装備の割り当てがあるボスは、その効果品を既に持っていれば
- * 同部位の素の星5に振り替える。表に無い・解決できない場合は null
- * (呼び出し側はランダム星5などへフォールバックすること)。
+ * 2026/12/06 追加(装備拡充): そのボスの星5表の現在の1品を引く。
+ * 効果つき装備の割り当てがあるボスは、その効果品を既に持っていれば
+ * 同部位の素の星5に振り替える (所持判定は所持リストの effectEquipKey と
+ * 装備中の名前の両方を見る)。表に無い場合は null。
+ * 2026/12/09 変更(星5の希少化): 再戦の星5抽選プール (getBossRematchStar5Pool) が
+ * 全ボス分を引くため、宝箱経由の getBossStar5DropSpec から切り出した。
  */
-function getBossStar5DropSpec(chest: MazeChest): BossFixedDropSpec | null {
-  const bossName = resolveBossNameForRewardChest(chest);
-  if (!bossName) return null;
+function resolveBossStar5SpecForBoss(bossName: string): BossFixedDropSpec | null {
   const spec = BOSS_STAR5_DROP_TABLE[bossName];
   if (!spec) return null;
   if (spec.effectEquipKey) {
-    const owned = typeof playerEquipInventory !== 'undefined' && Array.isArray(playerEquipInventory)
-      && playerEquipInventory.some(it => it && it.effectEquipKey === spec.effectEquipKey);
+    const owned = (typeof playerEquipInventory !== 'undefined' && Array.isArray(playerEquipInventory)
+      && playerEquipInventory.some(it => it && it.effectEquipKey === spec.effectEquipKey))
+      || ownsEquipNamed(spec.name);
     if (owned) {
       return { name: spec.plainName || spec.name, part: spec.part, rarity: 5 };
     }
     return { name: spec.name, part: spec.part, rarity: 5, effectEquipKey: spec.effectEquipKey };
   }
   return { name: spec.name, part: spec.part, rarity: 5 };
+}
+window.resolveBossStar5SpecForBoss = resolveBossStar5SpecForBoss;
+
+/**
+ * 2026/12/06 追加(装備拡充): ボス再戦宝箱の中身 (星5装備) を引く。
+ * 通常・試練 (土台解決)・ステージ11のいずれも resolveBossNameForRewardChest で
+ * 統一される。表に無い・解決できない場合は null。
+ */
+function getBossStar5DropSpec(chest: MazeChest): BossFixedDropSpec | null {
+  const bossName = resolveBossNameForRewardChest(chest);
+  if (!bossName) return null;
+  return resolveBossStar5SpecForBoss(bossName);
 }
 window.getBossStar5DropSpec = getBossStar5DropSpec;
 
@@ -4126,6 +4221,7 @@ function openChest(chest: MazeChest): void {
     // 2026/11/16 修正: 開封ダイアログ(下の chestDialogueLines)でも使うので、ブロックの外で宣言する
     // (以前はブロック内の const を外から参照しており、宝箱を開けるとエラーで止まっていた)
     let newEquip: any = null;
+    let star5LotteryHit = false;
     let gotItem: any = null;
     let gotConsumableDef: { key: string; name: string; icon: string } | null = null;
     let gotFurnitureDef: { key: string; label: string; icon: string } | null = null;
@@ -4249,11 +4345,13 @@ function openChest(chest: MazeChest): void {
     if (!bossProofGranted && lootCategory === 'equip' && !bossShipPartGranted) {
       // 2026/12/06 変更(宝箱レア度): ボスの金の装備1品の選び方。
       // 試練(EX)は従来の優先 (特技変更装備→船パーツ→固定ドロップ) のまま。
-      // 通常ボスの再戦は、再戦表→ボス固定ドロップ(未所持なら)→ランダムの順。
+      // 通常ボスの再戦は、星5抽選(確率BOSS_REMATCH_STAR5_CHANCE)→再戦表→ボス固定ドロップ(未所持なら)→ランダムの順。
       const fixedDropSpec = !chest.isBossReward ? null
         : isExBossChest
           ? (typeof getBossFixedDropSpec === 'function' ? getBossFixedDropSpec(chest) : null)
           : resolveBossRematchEquipSpec(chest);
+      // 2026/12/09 追加(星5の希少化): 再戦の星5抽選に当たった品は発表で分かるようにする
+      star5LotteryHit = !!(fixedDropSpec && fixedDropSpec.fromStar5Lottery);
       if (fixedDropSpec && typeof window.createFixedEquipItem === 'function') {
         newEquip = window.createFixedEquipItem(fixedDropSpec);
       }
@@ -4297,7 +4395,8 @@ function openChest(chest: MazeChest): void {
           badgeClass: `badge-equip-r${Math.min(5, Math.max(1, displayRarity))}`,
           stars: rarityStars,
           statTag: [statLabel, effectLabel].filter(Boolean).join(' / ') || undefined,
-          subText: newEquip.part ? `[${newEquip.part}そうび]` : undefined
+          // 2026/12/09 追加(星5の希少化): 星5抽選の当たりはポップアップでも分かるようにする
+          subText: [newEquip.part ? `[${newEquip.part}そうび]` : '', star5LotteryHit ? '★5そうび' : ''].filter(Boolean).join('・') || undefined
         });
         showcaseIcon = partIcon;
         showcaseName = newEquip.name;
@@ -4466,7 +4565,8 @@ function openChest(chest: MazeChest): void {
         ].filter(Boolean).join(' ');
         chestDialogueLines.push({
           name: '宝箱',
-          text: `そうび品 ${partName}「${newEquip.name}」(${stars}) を手に入れた！${statLabel ? '\n' + statLabel : ''}`
+          // 2026/12/09 追加(星5の希少化): 星5抽選の当たりは獲得行でも分かるようにする
+          text: `そうび品 ${partName}「${newEquip.name}」(${stars}) を手に入れた！${statLabel ? '\n' + statLabel : ''}${star5LotteryHit ? '\nごくまれな ★5そうびだ！' : ''}`
         });
       }
       if (gotItem) {

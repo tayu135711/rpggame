@@ -348,8 +348,9 @@ async function dismissFieldConfirm() {
 }
 
 /** 戦闘が始まるまで待つ。途中で近接確認が出たら「いいえ」で閉じ、戦闘後モーダルも捌いてエンカウントを進める */
-async function waitForBattleStart(label, timeoutMs = 30000) {
+async function waitForBattleStart(label, timeoutMs = 30000, opts = {}) {
   const t0 = Date.now();
+  let lastPin = 0;
   while (Date.now() - t0 < timeoutMs) {
     if (ev(`typeof battleState !== 'undefined' && !!battleState`)) return;
     // 2026/12/09 修正: 全滅したまま待つと戦闘は始まらない。30秒待たずに
@@ -357,6 +358,30 @@ async function waitForBattleStart(label, timeoutMs = 30000) {
     // (捕獲戦で全滅→次attemptが死んだまま戦闘待ちに入るフレーク対策)。
     if (ev(`typeof getAllFighters === 'function' && getAllFighters().length > 0 && getAllFighters().every(f => f.hp <= 0)`)) {
       throw new Error(`PARTY_WIPED(${label}) 状態=${dumpState()}`);
+    }
+    // 2026/12/09 修正: 敵へ一度だけテレポートして待つと、戦闘直後の猶予(3秒)の間に
+    // 敵が徘徊・帰宅(PR #59のホーム徘徊+帰宅リーシュ)や逃走でエンカウント距離(1.6)の
+    // 外へ出てしまい、止まったままのプレイヤーに二度と接触せずタイムアウトする
+    // フレークがあった (HP満タンでも再発)。実プレイで敵を追いかけるのと同じく、
+    // 待ちの間は最寄りの生きている敵の現在位置へ置き直し続けて接触を保つ。
+    // 島オーバーレイが残っていたら waitForGateConfirm と同じく閉じ直す。
+    if (opts.pinToEnemy && Date.now() - lastPin > 800) {
+      lastPin = Date.now();
+      ev(`(() => {
+        const io = document.getElementById('island-overlay');
+        if (io && io.style.display && io.style.display !== 'none' && typeof currentMapMode !== 'undefined' && currentMapMode === 'stage') {
+          if (typeof closeIslandOverlay === 'function') closeIslandOverlay(); else io.style.display = 'none';
+        }
+        if (typeof enemies !== 'undefined' && typeof player !== 'undefined') {
+          let best = null, bestD = Infinity;
+          for (const e of enemies) {
+            if (!e.alive) continue;
+            const d = Math.hypot(e.mesh.position.x - player.position.x, e.mesh.position.z - player.position.z);
+            if (d < bestD) { bestD = d; best = e; }
+          }
+          if (best) player.position.set(best.mesh.position.x, 0, best.mesh.position.z);
+        }
+      })();`);
     }
     await pumpBattleModals();
     await dismissFieldConfirm();
@@ -859,7 +884,8 @@ async function driveBattle(plan, timeoutMs = 300000) {
       healAllForTest();
       ev(`player.position.set(${target.x}, 0, ${target.z});`);
       try {
-        await waitForBattleStart('捕獲用の戦闘が始まる', 30000);
+        // 2026/12/09 修正: 敵の徘徊・帰宅・逃走で接触が切れないよう、待ちの間は敵へ追随する
+        await waitForBattleStart('捕獲用の戦闘が始まる', 30000, { pinToEnemy: true });
       } catch (e) {
         // 全滅・戦闘不発は回復して次のattemptで再試行する(最後のattemptだけ失敗にする)
         if (attempt >= 3) throw e;

@@ -410,5 +410,16 @@ check('撃つ技では構えでパーツを前に出す(通常攻撃と違う形
 api.resetMotionParts(partModel);
 check('終わりには元の角度に戻る', sidePart.node.rotation.x === sidePart.baseX && sidePart.node.rotation.z === sidePart.baseZ);
 
+// 全キャラ点検: 本体と味付けの重なり対策
+console.log('\n[点検] 組み合わせの重なり対策');
+check('撃つ技の溜め中は位置の味付けを弱める', fxSrc.includes("const moveScale = (a.type === 'bolt' && t < 0.46) ? 0.3 : 1"));
+check('跳ぶ・体当たりの最中は上下の味付けを弱める', fxSrc.includes("const yScale = (a.type === 'jump' || a.type === 'bodyslam') ? 0.4 : 1"));
+check('ゆれる本体では伸縮の味付けを弱める', fxSrc.includes("const sqScale = a.type === 'wobble' ? 0.5 : 1"));
+check('転がる本体では円を描く味付けの移動も弱める', fxSrc.includes('0.22 * amp * rotScale * moveScale'));
+check('被弾の跳ねは後ろへ跳ねる形(まっすぐ上へ飛ばない)',
+  fxSrc.includes('mesh.position.y += hitEnv * 0.16 * hitAmp') && fxSrc.includes('mesh.position.z += hitEnv * 0.18 * hitAmp * dirZ'));
+check('被弾の回転は半回転のよろけ+傾き', fxSrc.includes('hitEnv * 0.55 * hitAmp'));
+check('ぼうぎょの回転は背を向けない程度', fxSrc.includes('defendEnv * Math.PI * 0.35'));
+
 console.log(`\ncharacter motion profiles test: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

@@ -1909,7 +1909,8 @@ function applyMotionParts(mesh: BattleObject3DLike, t: number, strikeT: number, 
   const amp = profile && typeof profile.flavorAmp === 'number' ? profile.flavorAmp : 1;
   const spinDir = profile && profile.spinDir === -1 ? -1 : 1;
   const armStyle = profile ? profile.armStyle : '';
-  const swing = motionPartSwing(t, strikeT);
+  // 転がる・回る本体ではパーツの振りも弱める(軸の重なりで崩れないように)
+  const swing = motionPartSwing(t, strikeT) * ((motionType === 'roll' || motionType === 'spin') ? 0.5 : 1);
   const sr = Math.max(0.1, Math.min(0.9, strikeT));
   const windupHold = t < sr ? Math.min(1, t / Math.max(0.05, sr - 0.16)) : 0;
   // 平手打ち・爪・頭突きは本体に専用の腕の動きがあるので、腕系パーツはそちらに任せる
@@ -5227,23 +5228,30 @@ function updateAttackMotions() {
         // 2026/12/09 修正: 転がる・回る本体モーションに回転の味付けを重ねると、軸が重なって
         // めちゃくちゃに転がって見える(ドーナツリングで指摘)。回転系の味付けは弱める
         const rotScale = (a.type === 'roll' || a.type === 'spin') ? 0.3 : 1;
+        // 全キャラ点検(2026/12/09): 本体と味付けが重なって崩れる組み合わせを弱める
+        // ・撃つ技(bolt)の溜め中は位置の味付けを弱める(溜め中にふらふら動かない)
+        // ・跳ぶ・体当たりの最中は上下の味付けを弱める(二重に跳ねない)
+        // ・ゆれる本体(wobble)に伸縮の味付けを重ねるときは弱める(二重に潰れない)
+        const moveScale = (a.type === 'bolt' && t < 0.46) ? 0.3 : 1;
+        const yScale = (a.type === 'jump' || a.type === 'bodyslam') ? 0.4 : 1;
+        const sqScale = a.type === 'wobble' ? 0.5 : 1;
         switch (cp.flavor) {
           case 'zigzag': {
-            const off = wave * 0.20 * amp * env;
+            const off = wave * 0.20 * amp * env * moveScale;
             mesh.position.x += perpX * off;
             mesh.position.z += perpZ * off;
             mesh.rotation.z += wave * 0.10 * amp * env;
             break;
           }
           case 'doubleHop': {
-            mesh.position.y += Math.abs(Math.sin(t * Math.PI * 2)) * 0.24 * amp * env;
-            const sq = 1 - Math.abs(Math.cos(t * Math.PI * 2)) * 0.08 * amp * env;
+            mesh.position.y += Math.abs(Math.sin(t * Math.PI * 2)) * 0.24 * amp * env * yScale * moveScale;
+            const sq = 1 - Math.abs(Math.cos(t * Math.PI * 2)) * 0.08 * amp * env * sqScale;
             mesh.scale.set(mesh.scale.x / Math.max(0.6, sq), mesh.scale.y * sq, mesh.scale.z / Math.max(0.6, sq));
             break;
           }
           case 'corkscrew': {
             mesh.rotation.y += spinDir * env * Math.PI * 1.6 * amp * rotScale;
-            mesh.position.y += env * 0.16 * amp;
+            mesh.position.y += env * 0.16 * amp * yScale * moveScale;
             mesh.rotation.z += Math.sin(t * Math.PI * 2) * 0.08 * amp;
             break;
           }
@@ -5254,15 +5262,15 @@ function updateAttackMotions() {
             break;
           }
           case 'stretch': {
-            const st = 1 + env * 0.26 * amp;
-            mesh.scale.set(mesh.scale.x * (1 - env * 0.10 * amp), mesh.scale.y * st, mesh.scale.z * (1 - env * 0.10 * amp));
-            mesh.position.y += env * 0.10 * amp;
+            const st = 1 + env * 0.26 * amp * sqScale;
+            mesh.scale.set(mesh.scale.x * (1 - env * 0.10 * amp * sqScale), mesh.scale.y * st, mesh.scale.z * (1 - env * 0.10 * amp * sqScale));
+            mesh.position.y += env * 0.10 * amp * yScale * moveScale;
             break;
           }
           case 'squash': {
-            const st = 1 - env * 0.22 * amp;
-            mesh.scale.set(mesh.scale.x * (1 + env * 0.16 * amp), mesh.scale.y * st, mesh.scale.z * (1 + env * 0.16 * amp));
-            mesh.position.y += Math.abs(Math.sin(t * Math.PI * 2)) * 0.10 * amp * env;
+            const st = 1 - env * 0.22 * amp * sqScale;
+            mesh.scale.set(mesh.scale.x * (1 + env * 0.16 * amp * sqScale), mesh.scale.y * st, mesh.scale.z * (1 + env * 0.16 * amp * sqScale));
+            mesh.position.y += Math.abs(Math.sin(t * Math.PI * 2)) * 0.10 * amp * env * yScale * moveScale;
             break;
           }
           case 'backflipTilt': {
@@ -5272,9 +5280,9 @@ function updateAttackMotions() {
           }
           case 'orbit': {
             const ang = t * Math.PI * 2 * spinDir;
-            mesh.position.x += Math.sin(ang) * 0.22 * amp;
-            mesh.position.z += (1 - Math.cos(ang)) * 0.12 * amp * (a.isEnemy ? -1 : 1);
-            mesh.position.y += env * 0.14 * amp;
+            mesh.position.x += Math.sin(ang) * 0.22 * amp * rotScale * moveScale;
+            mesh.position.z += (1 - Math.cos(ang)) * 0.12 * amp * (a.isEnemy ? -1 : 1) * rotScale * moveScale;
+            mesh.position.y += env * 0.14 * amp * yScale * moveScale;
             mesh.rotation.y += spinDir * env * Math.PI * 0.8 * rotScale;
             break;
           }
@@ -5291,20 +5299,20 @@ function updateAttackMotions() {
             break;
           }
           case 'stompSteps': {
-            mesh.position.y += Math.abs(Math.sin(t * Math.PI * 3)) * 0.13 * amp * env;
+            mesh.position.y += Math.abs(Math.sin(t * Math.PI * 3)) * 0.13 * amp * env * yScale * moveScale;
             mesh.rotation.x += Math.abs(Math.sin(t * Math.PI * 3)) * 0.07 * amp * env;
             const st = 1 + Math.sin(t * Math.PI * 6) * 0.04 * amp * env;
             mesh.scale.set(mesh.scale.x * st, mesh.scale.y / st, mesh.scale.z * st);
             break;
           }
           case 'glide': {
-            mesh.position.y += env * 0.32 * amp;
+            mesh.position.y += env * 0.32 * amp * yScale * moveScale;
             mesh.rotation.z += Math.sin(t * Math.PI) * 0.10 * amp * spinDir;
             mesh.rotation.x += env * 0.10 * amp;
             break;
           }
           case 'dashPause': {
-            const surge = Math.sin(t * Math.PI * 2) * 0.14 * amp * env;
+            const surge = Math.sin(t * Math.PI * 2) * 0.14 * amp * env * moveScale;
             mesh.position.x += ndx * surge;
             mesh.position.z += ndz * surge;
             mesh.rotation.x += env * 0.08 * amp;
@@ -5468,9 +5476,14 @@ function updateAttackMotions() {
       const hitAmp = (typeof h.hitAmp === 'number' ? h.hitAmp : 1) * flinch;
       const hitEnv = Math.sin(t * Math.PI);
       if (hitStyle === 'spin') {
-        mesh.rotation.y = (mesh.userData.baseRotationY ?? (allyModels.includes(mesh) ? Math.PI : 0)) + hitEnv * 1.1 * hitAmp * (h.spinDir === -1 ? -1 : 1);
+        // 2026/12/09 修正: 一回転は不自然だったので、半回転のよろけ+傾きにする
+        mesh.rotation.y = (mesh.userData.baseRotationY ?? (allyModels.includes(mesh) ? Math.PI : 0)) + hitEnv * 0.55 * hitAmp * (h.spinDir === -1 ? -1 : 1);
+        mesh.rotation.z += hitEnv * 0.14 * hitAmp * (h.spinDir === -1 ? 1 : -1);
       } else if (hitStyle === 'hop') {
-        mesh.position.y += hitEnv * 0.26 * hitAmp;
+        // 2026/12/09 修正: まっすぐ上へ飛ぶだけだと不自然なので、後ろへ跳ねる形にする
+        mesh.position.y += hitEnv * 0.16 * hitAmp;
+        mesh.position.x += hitEnv * 0.18 * hitAmp * dirX;
+        mesh.position.z += hitEnv * 0.18 * hitAmp * dirZ;
       } else if (hitStyle === 'squash') {
         const sq2 = 1 - hitEnv * 0.20 * hitAmp;
         mesh.scale.set(mesh.scale.x * (1 + hitEnv * 0.16 * hitAmp), mesh.scale.y * sq2, mesh.scale.z * (1 + hitEnv * 0.16 * hitAmp));
@@ -5522,7 +5535,8 @@ function updateAttackMotions() {
         mesh.position.y += defendEnv * 0.20;
         mesh.position.z = bz + defendEnv * 0.22 * (bz < 0 ? -1 : 1);
       } else if (d.defendStyle === 'spinGuard') {
-        mesh.rotation.y = baseRotYDef + defendEnv * Math.PI * (d.spinDir === -1 ? -1 : 1);
+        // 敵に背を向けてしまう半回転ではなく、身をかわす程度の回転にする
+        mesh.rotation.y = baseRotYDef + defendEnv * Math.PI * 0.35 * (d.spinDir === -1 ? -1 : 1);
       } else if (d.defendStyle === 'tremble') {
         mesh.rotation.z = Math.sin(t * Math.PI * 18) * 0.05 * defendEnv;
       } else if (d.defendStyle === 'dip') {

@@ -205,7 +205,7 @@ const KNOWLEDGE_BANK: KnowledgeEntry[] = [
     content: '冷蔵庫は菌を殺しているわけじゃないよ。増える速さを遅くしているだけだから、「入れれば安心」は半分だけ正解。',
     usageIdeas: ['ロード画面tips'],
     format: 'クイズ',
-    quizQuestion: '菌を殺すのではなく、増える速さを遅くしている家電があるよ。「入れれば安心」は半分だけ正解なのは、どの家電でしょう？',
+    quizQuestion: '0〜10℃ほどで冷やす家電があるよ。菌を殺さず、増える速さを遅くしているのはどの家電でしょう？',
     quizAnswer: '冷蔵庫',
     quizDistractors: ['冷凍庫', '電子レンジ', 'オーブン'],
   },

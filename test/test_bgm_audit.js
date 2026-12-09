@@ -2,7 +2,7 @@
   BGM監査(2026/12/04)の回帰テスト
   ・BGM_PATHS の全キーが実在ファイルを引き、主要ステージの探索/ボス曲が登録漏れしていない
   ・getStageBgm / getBossBgm / getBossBgmForBattle / getBattleBgm の解決結果(実物を抜き出して実行)
-  ・通常戦闘BGMのステージ別割り当て(通常グループ=battle、緊張グループ=battle(2026/12/08にstrong_enemyを差し替え)、2026/12/05追加)
+  ・通常戦闘BGMのステージ別割り当て(通常グループ=battle、緊張グループ=strong_enemy(2026/12/10にPeriTune「Fight2」で復活)、2026/12/05追加)
   ・ステージ17最終戦の形態変化で、のこりび菌王(最終形態)の専用曲へ切り替わる(実物を動かす)
   ・対戦開始/終了、ムキムキマン挑戦、タイトル曲の自動再生リトライの配線
   ゲーム本体は起動せず、必要な関数だけ抜き出して作り物(モック)の上で動かす。
@@ -94,14 +94,14 @@ console.log('\n[2. getStageBgm/getBossBgm/getBossBgmForBattle]');
     ctx.getBossBgmForBattle(17, 54) === 'audio/final_battle.bin');
   check('仮の姿(種族68)はステージ17のボス曲になる',
     ctx.getBossBgmForBattle(17, 68) === 'audio/dragon_stage.bin');
-  check('EXボス戦(ステージ10)の曲は battle(2026/12/08 差し替え)', ctx.getBossBgm(10) === 'audio/battle.bin');
+  check('EXボス戦(ステージ10)の曲は strong_enemy(2026/12/10 Fight2)', ctx.getBossBgm(10) === 'audio/strong_enemy.bin');
   // 2026/12/05 追加: 通常戦闘BGMのステージ別割り当て
   check('通常戦闘曲: ステージ1(通常グループ)は battle', ctx.getBattleBgm(1) === 'audio/battle.bin');
   check('通常戦闘曲: ステージ14(通常グループ)は battle', ctx.getBattleBgm(14) === 'audio/battle.bin');
-  check('通常戦闘曲: ステージ11(緊張グループ)は battle(2026/12/08 差し替え)', ctx.getBattleBgm(11) === 'audio/battle.bin');
-  check('通常戦闘曲: ステージ17(緊張グループ)は battle(2026/12/08 差し替え)', ctx.getBattleBgm(17) === 'audio/battle.bin');
-  check('通常戦闘曲: 緊張グループ(7/9/10/12/16)も battle(2026/12/08 差し替え)',
-    [7, 9, 10, 12, 16].every((n) => ctx.getBattleBgm(n) === 'audio/battle.bin'));
+  check('通常戦闘曲: ステージ11(緊張グループ)は strong_enemy(2026/12/10 Fight2)', ctx.getBattleBgm(11) === 'audio/strong_enemy.bin');
+  check('通常戦闘曲: ステージ17(緊張グループ)は strong_enemy(2026/12/10 Fight2)', ctx.getBattleBgm(17) === 'audio/strong_enemy.bin');
+  check('通常戦闘曲: 緊張グループ(7/9/10/12/16)も strong_enemy(2026/12/10 Fight2)',
+    [7, 9, 10, 12, 16].every((n) => ctx.getBattleBgm(n) === 'audio/strong_enemy.bin'));
   check('通常戦闘曲: 未登録ステージ(99)は battle へフォールバックする', ctx.getBattleBgm(99) === 'audio/battle.bin');
 }
 

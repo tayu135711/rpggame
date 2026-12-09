@@ -152,6 +152,9 @@ console.log('-- 出現の実行 --');
   }];
   ctx.enemies = [];
   ctx.currentStageNo = 2;
+  // 2026/12/09 追加: 守りボスの大きさ正規化の助け関数も一緒に読み込む
+  loadCode(extractFunction(mazeSrc, 'function normalizeFieldBossMesh'), 'js/maze-generate.ts');
+  loadCode(extractFunction(mazeSrc, 'function placeFieldBossMarker'), 'js/maze-generate.ts');
   loadCode(spawnFn, 'js/maze-generate.ts');
   ctx.spawnChocoBar(0, 0);
   const e = ctx.enemies[0];

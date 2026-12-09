@@ -359,6 +359,175 @@ function buildDexStand() {
 }
 
 /**
+ * 竹の行灯 (2026/12/09 追加・迷宮再設計 Phase 2)。
+ * ステージ2の深い隠しの報酬家具。竹の枠と温かい光の紙面。
+ */
+function buildBambooLanternProp() {
+  const g = new THREE.Group();
+  const bambooMat = new THREE.MeshStandardMaterial({ color: 0x6a9a3a, flatShading: true, roughness: 0.7 });
+  const paperMat = new THREE.MeshStandardMaterial({ color: 0xffe8b0, emissive: 0xffb84a, emissiveIntensity: 0.55, flatShading: true, roughness: 0.9 });
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.4, 0.1, 8), bambooMat);
+  base.position.y = 0.05;
+  base.castShadow = true;
+  g.add(base);
+  const shade = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.55, 8), paperMat);
+  shade.position.y = 0.42;
+  shade.castShadow = true;
+  g.add(shade);
+  for (let i = 0; i < 4; i++) {
+    const rib = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.62, 5), bambooMat);
+    rib.position.set(Math.cos(i * Math.PI / 2) * 0.27, 0.42, Math.sin(i * Math.PI / 2) * 0.27);
+    g.add(rib);
+  }
+  const top = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.34, 0.08, 8), bambooMat);
+  top.position.y = 0.74;
+  top.castShadow = true;
+  g.add(top);
+  const light = new THREE.PointLight(0xffc060, 0.7, 3.0, 2);
+  light.position.y = 0.45;
+  g.add(light);
+  return g;
+}
+
+/**
+ * フルーツの棚 (2026/12/09 追加・迷宮再設計 Phase 2)。
+ * ステージ3の深い隠しの報酬家具。果物を並べた小さな棚。
+ */
+function buildFruitShelfProp() {
+  const g = new THREE.Group();
+  const woodMat = new THREE.MeshStandardMaterial({ color: 0x8a5a2e, flatShading: true, roughness: 0.85 });
+  for (const dx of [-0.55, 0.55]) {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.09, 1.1, 0.4), woodMat);
+    leg.position.set(dx, 0.55, 0);
+    leg.castShadow = true;
+    g.add(leg);
+  }
+  const fruitColors = [0xe84f5b, 0xf6bd3d, 0x62c76a, 0xffa83a, 0x9fd06a, 0xc76ad0];
+  [0.35, 0.75, 1.12].forEach((y, row) => {
+    const board = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.07, 0.45), woodMat);
+    board.position.y = y;
+    board.castShadow = true;
+    g.add(board);
+    for (let i = 0; i < 3; i++) {
+      const fruit = new THREE.Mesh(
+        new THREE.SphereGeometry(0.13, 8, 8),
+        new THREE.MeshStandardMaterial({ color: fruitColors[(row * 3 + i) % fruitColors.length]!, flatShading: true, roughness: 0.55 })
+      );
+      fruit.position.set(-0.38 + i * 0.38, y + 0.16, 0);
+      fruit.castShadow = true;
+      g.add(fruit);
+    }
+  });
+  return g;
+}
+
+/**
+ * 精霊のランプ (2026/12/09 追加・迷宮再設計 Phase 3)。
+ * ステージ5の深い隠しの報酬家具。石の台座と青く光る精霊の玉。
+ */
+function buildSpiritLampProp() {
+  const g = new THREE.Group();
+  const stoneMat = new THREE.MeshStandardMaterial({ color: 0x8fb8c8, flatShading: true, roughness: 0.8 });
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.42, 0.12, 8), stoneMat);
+  base.position.y = 0.06;
+  base.castShadow = true;
+  g.add(base);
+  const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.2, 0.5, 8), stoneMat);
+  pillar.position.y = 0.35;
+  pillar.castShadow = true;
+  g.add(pillar);
+  const orb = new THREE.Mesh(
+    new THREE.SphereGeometry(0.24, 12, 12),
+    new THREE.MeshStandardMaterial({ color: 0xd8f6ff, emissive: 0x7ad8f0, emissiveIntensity: 1.1, flatShading: true, roughness: 0.3 }),
+  );
+  orb.position.y = 0.82;
+  orb.castShadow = true;
+  g.add(orb);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.04, 6, 14), stoneMat);
+  ring.position.y = 0.82;
+  ring.rotation.x = Math.PI / 2.6;
+  g.add(ring);
+  const light = new THREE.PointLight(0x8de8ff, 0.8, 3.5, 2);
+  light.position.y = 0.85;
+  g.add(light);
+  return g;
+}
+
+/**
+ * 窯の置物 (2026/12/09 追加・迷宮再設計 Phase 3)。
+ * ステージ8の深い隠し(窯の裏の壁を食べる)の報酬家具。小さな窯と焼きたてパン。
+ */
+function buildKilnOrnamentProp() {
+  const g = new THREE.Group();
+  const brickMat = new THREE.MeshStandardMaterial({ color: 0x9a5a34, flatShading: true, roughness: 0.9 });
+  const darkMat = new THREE.MeshStandardMaterial({ color: 0x3a2412, flatShading: true, roughness: 0.95 });
+  const breadMat = new THREE.MeshStandardMaterial({ color: 0xe8b96a, flatShading: true, roughness: 0.6 });
+  const base = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.14, 0.7), brickMat);
+  base.position.y = 0.07;
+  base.castShadow = true;
+  g.add(base);
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(0.42, 10, 8, 0, Math.PI * 2, 0, Math.PI / 2), brickMat);
+  dome.position.y = 0.14;
+  dome.scale.set(1, 0.85, 0.85);
+  dome.castShadow = true;
+  g.add(dome);
+  const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.26, 0.06), darkMat);
+  mouth.position.set(0, 0.26, 0.34);
+  g.add(mouth);
+  const chimney = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 0.3, 6), brickMat);
+  chimney.position.set(0.2, 0.55, -0.1);
+  chimney.castShadow = true;
+  g.add(chimney);
+  const bread = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 8), breadMat);
+  bread.position.set(-0.22, 0.2, 0.38);
+  bread.scale.set(1.2, 0.75, 0.9);
+  bread.castShadow = true;
+  g.add(bread);
+  const light = new THREE.PointLight(0xffa040, 0.6, 2.6, 2);
+  light.position.set(0, 0.3, 0.3);
+  g.add(light);
+  return g;
+}
+
+/**
+ * 船の舵輪 (2026/12/09 追加・迷宮再設計 Phase 3)。
+ * ステージ6の深い隠し(滝の裏)の報酬家具。木の輪とスポーク、台座つき。
+ */
+function buildShipWheelProp() {
+  const g = new THREE.Group();
+  const woodMat = new THREE.MeshStandardMaterial({ color: 0x8a5a2e, flatShading: true, roughness: 0.8 });
+  const darkMat = new THREE.MeshStandardMaterial({ color: 0x5a4028, flatShading: true, roughness: 0.85 });
+  const base = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.12, 0.4), darkMat);
+  base.position.y = 0.06;
+  base.castShadow = true;
+  g.add(base);
+  const post = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.55, 0.14), darkMat);
+  post.position.y = 0.35;
+  post.castShadow = true;
+  g.add(post);
+  const wheel = new THREE.Group();
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.055, 7, 18), woodMat);
+  rim.castShadow = true;
+  wheel.add(rim);
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    const spoke = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.98, 5), woodMat);
+    spoke.position.set(Math.cos(a) * 0.24, Math.sin(a) * 0.24, 0);
+    spoke.rotation.z = a + Math.PI / 2;
+    wheel.add(spoke);
+    const grip = new THREE.Mesh(new THREE.SphereGeometry(0.05, 6, 5), darkMat);
+    grip.position.set(Math.cos(a) * 0.5, Math.sin(a) * 0.5, 0);
+    wheel.add(grip);
+  }
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.12, 8), darkMat);
+  hub.rotation.x = Math.PI / 2;
+  wheel.add(hub);
+  wheel.position.y = 0.85;
+  g.add(wheel);
+  return g;
+}
+
+/**
  * キャンディケイン(縞模様の杖形あめ)。2026/08/31 追加。
  * ステージ1「ケーキのしま」向け。buildRockClusterPropの差し替え用プロップ。
  */
@@ -1305,6 +1474,233 @@ function buildPuddingFloor() {
   g.add(cherry);
   return g;
 }
+
+/**
+ * 焼き網の床 (2026/12/09 追加・迷宮再設計 Phase 3 ステージ7)
+ * 1セル分の焼き網。鉄の格子の下で炭が赤く光る。乗ってもダメージは無く、
+ * 立ち止まると敵が寄ってくる「火加減」ギミックの床。炭の光は
+ * userData.embers に入れ、呼び出し側が明滅させる。
+ */
+function buildGrillCellProp() {
+  const g = new THREE.Group();
+  const frameMat = new THREE.MeshStandardMaterial({ color: 0x2e2a28, flatShading: true, roughness: 0.7, metalness: 0.4 });
+  const barMat = new THREE.MeshStandardMaterial({ color: 0x4a4440, flatShading: true, roughness: 0.5, metalness: 0.6 });
+  const emberMat = new THREE.MeshStandardMaterial({ color: 0xff5a1e, emissive: 0xff3c00, emissiveIntensity: 0.9, flatShading: true });
+  // 炭火の面
+  const embers = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.12, 3.4), emberMat);
+  embers.position.y = 0.06;
+  embers.receiveShadow = true;
+  g.add(embers);
+  g.userData.embers = embers;
+  // 枠
+  const frame = new THREE.Mesh(new THREE.BoxGeometry(3.7, 0.16, 3.7), frameMat);
+  frame.position.y = 0.02;
+  g.add(frame);
+  // 格子 (縦横の鉄棒)
+  for (let i = -2; i <= 2; i++) {
+    const barV = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.07, 3.5), barMat);
+    barV.position.set(i * 0.7, 0.16, 0);
+    g.add(barV);
+    const barH = new THREE.Mesh(new THREE.BoxGeometry(3.5, 0.07, 0.09), barMat);
+    barH.position.set(0, 0.16, i * 0.7);
+    g.add(barH);
+  }
+  return g;
+}
+
+/**
+ * ポップコーンの鉄板 (2026/12/09 追加・迷宮再設計 Phase 3 ステージ7)
+ * 鉄板の上でコーンが弾ける足場。userData.kernel (弾ける前の粒) と
+ * userData.puff (弾けたあとの白いふくらみ) を呼び出し側が周期で切り替える。
+ */
+function buildPopcornLauncherProp() {
+  const g = new THREE.Group();
+  const plateMat = new THREE.MeshStandardMaterial({ color: 0x3a3a3e, flatShading: true, roughness: 0.45, metalness: 0.65 });
+  const kernelMat = new THREE.MeshStandardMaterial({ color: 0xf6cf6b, flatShading: true, roughness: 0.6 });
+  const puffMat = new THREE.MeshStandardMaterial({ color: 0xfff6e8, flatShading: true, roughness: 0.9 });
+  const plate = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.6, 0.14, 18), plateMat);
+  plate.position.y = 0.07;
+  plate.receiveShadow = true;
+  plate.castShadow = true;
+  g.add(plate);
+  // 弾ける前のコーンの粒
+  const kernel = new THREE.Mesh(new THREE.SphereGeometry(0.3, 8, 6), kernelMat);
+  kernel.position.y = 0.34;
+  kernel.scale.set(1, 1.25, 1);
+  kernel.castShadow = true;
+  g.add(kernel);
+  g.userData.kernel = kernel;
+  // 弾けたあとの白いふくらみ (球の集まり)
+  const puff = new THREE.Group();
+  const puffSpots: Array<[number, number, number, number]> = [
+    [0, 0.42, 0, 0.34], [0.3, 0.3, 0.12, 0.24], [-0.28, 0.3, -0.1, 0.22],
+    [0.1, 0.3, -0.3, 0.2], [-0.12, 0.32, 0.28, 0.2],
+  ];
+  for (const [px, py, pz, pr] of puffSpots) {
+    const s = new THREE.Mesh(new THREE.SphereGeometry(pr, 8, 6), puffMat);
+    s.position.set(px, py, pz);
+    s.castShadow = true;
+    puff.add(s);
+  }
+  puff.visible = false;
+  g.add(puff);
+  g.userData.puff = puff;
+  return g;
+}
+
+/**
+ * 火柱 (2026/12/09 追加・迷宮再設計 Phase 3 ステージ7)
+ * 周期で噴き上がる炎の柱。userData.flame の scale.y を呼び出し側が
+ * 周期に合わせて伸縮させる。ダメージは無く、噴いている間だけ通れない。
+ */
+function buildFlamePillarProp() {
+  const g = new THREE.Group();
+  const baseMat = new THREE.MeshStandardMaterial({ color: 0x2a1410, flatShading: true, roughness: 0.9 });
+  const flameMat = new THREE.MeshStandardMaterial({
+    color: 0xff7a1e, emissive: 0xff4d00, emissiveIntensity: 1.1,
+    flatShading: true, transparent: true, opacity: 0.92,
+  });
+  const coreMat = new THREE.MeshStandardMaterial({
+    color: 0xffd23e, emissive: 0xffb300, emissiveIntensity: 1.2,
+    flatShading: true, transparent: true, opacity: 0.95,
+  });
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.1, 0.22, 12), baseMat);
+  base.position.y = 0.11;
+  base.receiveShadow = true;
+  g.add(base);
+  const flame = new THREE.Group();
+  const outer = new THREE.Mesh(new THREE.ConeGeometry(0.85, 3.2, 10), flameMat);
+  outer.position.y = 1.7;
+  flame.add(outer);
+  const core = new THREE.Mesh(new THREE.ConeGeometry(0.48, 2.3, 8), coreMat);
+  core.position.y = 1.25;
+  flame.add(core);
+  flame.scale.set(1, 0.04, 1);
+  g.add(flame);
+  g.userData.flame = flame;
+  return g;
+}
+
+/**
+ * 鉄板テーブル (2026/12/09 追加・迷宮再設計 Phase 3 ステージ7の隠し家具)
+ * 黒い鉄板の天板に脚が付いたテーブル。焼けた食材の小物をのせてある。
+ */
+function buildIronTableProp() {
+  const g = new THREE.Group();
+  const plateMat = new THREE.MeshStandardMaterial({ color: 0x2e2e32, flatShading: true, roughness: 0.4, metalness: 0.6 });
+  const legMat = new THREE.MeshStandardMaterial({ color: 0x4a3220, flatShading: true, roughness: 0.85 });
+  const top = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.1, 1.1), plateMat);
+  top.position.y = 0.62;
+  top.castShadow = true;
+  top.receiveShadow = true;
+  g.add(top);
+  for (const [lx, lz] of [[-0.72, -0.42], [0.72, -0.42], [-0.72, 0.42], [0.72, 0.42]] as Array<[number, number]>) {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.6, 0.1), legMat);
+    leg.position.set(lx, 0.3, lz);
+    leg.castShadow = true;
+    g.add(leg);
+  }
+  // 鉄板の上の食材 (肉と野菜の小物)
+  const meatMat = new THREE.MeshStandardMaterial({ color: 0xb5503c, flatShading: true, roughness: 0.7 });
+  const vegMat = new THREE.MeshStandardMaterial({ color: 0x62c76a, flatShading: true, roughness: 0.7 });
+  const meat = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.1, 0.34), meatMat);
+  meat.position.set(-0.35, 0.72, 0.05);
+  meat.castShadow = true;
+  g.add(meat);
+  const veg = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.08, 8), vegMat);
+  veg.position.set(0.38, 0.71, -0.15);
+  veg.castShadow = true;
+  g.add(veg);
+  const veg2 = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.08, 8), vegMat);
+  veg2.position.set(0.55, 0.71, 0.22);
+  g.add(veg2);
+  return g;
+}
+
+/**
+ * 冷蔵庫 (2026/12/09 追加・迷宮再設計 Phase 3 ステージ7の冷蔵室)
+ * 白い箱型の冷蔵庫。扉の線と取っ手だけのシンプルな見た目。
+ */
+function buildFridgeProp() {
+  const g = new THREE.Group();
+  const bodyMat = new THREE.MeshStandardMaterial({ color: 0xeef4f8, flatShading: true, roughness: 0.35, metalness: 0.15 });
+  const lineMat = new THREE.MeshStandardMaterial({ color: 0xb9c8d2, flatShading: true, roughness: 0.5 });
+  const body = new THREE.Mesh(new THREE.BoxGeometry(1.1, 2.0, 0.8), bodyMat);
+  body.position.y = 1.0;
+  body.castShadow = true;
+  body.receiveShadow = true;
+  g.add(body);
+  const doorLine = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.05, 0.82), lineMat);
+  doorLine.position.y = 1.35;
+  g.add(doorLine);
+  const handle = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.5, 0.07), lineMat);
+  handle.position.set(0.42, 1.55, 0.44);
+  g.add(handle);
+  return g;
+}
+
+/**
+ * ピエロのポップコーン (2026/12/09 追加: ダブルアップイベント大刷新)
+ * 謎の老人に代わる運試しのピエロ。体は箱型(手足なし)、頭の上にポップコーンの
+ * 帽子、赤い鼻。お手玉のボール3つは userData.balls に入れ、呼び出し側が
+ * 毎フレーム回す。スポットライトの輪は半透明の円錐で表す。
+ */
+function buildPopcornClown() {
+  const g = new THREE.Group();
+  const bodyMatA = new THREE.MeshStandardMaterial({ color: 0xd92b3a, flatShading: true });
+  const bodyMatB = new THREE.MeshStandardMaterial({ color: 0xfff6e8, flatShading: true });
+  const skinMat = new THREE.MeshStandardMaterial({ color: 0xffe3c2, flatShading: true });
+  const noseMat = new THREE.MeshStandardMaterial({ color: 0xe33b3b, flatShading: true });
+  const popMat = new THREE.MeshStandardMaterial({ color: 0xfff3d6, flatShading: true });
+  const popMatB = new THREE.MeshStandardMaterial({ color: 0xf6cf6b, flatShading: true });
+
+  // 箱型の体(赤と白の縦じま: 細い箱を並べる)
+  for (let i = 0; i < 5; i++) {
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.85, 0.5), i % 2 === 0 ? bodyMatA : bodyMatB);
+    stripe.position.set(-0.32 + i * 0.16, 0.55, 0);
+    stripe.castShadow = true;
+    g.add(stripe);
+  }
+  // 丸い頭と赤い鼻
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.3, 12, 10), skinMat);
+  head.position.y = 1.25;
+  head.castShadow = true;
+  g.add(head);
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 8), noseMat);
+  nose.position.set(0, 1.22, 0.3);
+  g.add(nose);
+  // ポップコーンの帽子(小さな球の集まり)
+  const hat = new THREE.Group();
+  const hatSpots: Array<[number, number, number]> = [
+    [0, 0.16, 0], [0.16, 0.1, 0.06], [-0.16, 0.1, -0.04], [0.05, 0.12, 0.16], [-0.06, 0.13, -0.15], [0.1, 0.22, -0.08],
+  ];
+  hatSpots.forEach(([hx, hy, hz], i) => {
+    const pop = new THREE.Mesh(new THREE.SphereGeometry(0.11, 7, 6), i % 2 === 0 ? popMat : popMatB);
+    pop.position.set(hx, hy, hz);
+    hat.add(pop);
+  });
+  hat.position.y = 1.48;
+  g.add(hat);
+  // お手玉のボール3つ(呼び出し側が回す)
+  const ballColors = [0xd92b3a, 0x3b7de3, 0xf6cf6b];
+  const balls: any[] = ballColors.map((color) => {
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 8),
+      new THREE.MeshStandardMaterial({ color, flatShading: true }));
+    g.add(ball);
+    return ball;
+  });
+  g.userData.balls = balls;
+  // スポットライトの輪(半透明の円錐)
+  const cone = new THREE.Mesh(
+    new THREE.ConeGeometry(0.85, 2.6, 20, 1, true),
+    new THREE.MeshBasicMaterial({ color: 0xffe9a8, transparent: true, opacity: 0.13, side: THREE.DoubleSide, depthWrite: false })
+  );
+  cone.position.y = 1.3;
+  g.add(cone);
+  g.userData.spotlight = cone;
+  return g;
+}
+window.buildPopcornClown = buildPopcornClown;
 
 /**
  * ビーチパラソル付きの丸テーブル+スツール (2026/08/13 追加)

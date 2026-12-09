@@ -95,6 +95,17 @@ const sailCtx = runBundle([
   extractConst(sailing, 'const SAIL_FISH_SPOTS', '];'),
   extractConst(sailing, 'const SAIL_DRIFT_SPOTS', '];'),
   extractConst(sailing, 'const SAIL_ROCKS', '];'),
+  // 2026/12/09 追加: 島の間隔拡大の配置確認用
+  extractConst(sailing, 'const SAIL_TREASURES', '];'),
+  extractConst(sailing, 'const SAIL_GIANTS', '];'),
+  extractConst(sailing, 'const SAIL_ENEMY_SHIPS', '];'),
+  extractConst(sailing, 'const SAIL_HOME_DOCK', '};'),
+  extractConst(sailing, 'const SAIL_HUB_KEEP_OUT', ';'),
+  extractConst(sailing, 'const SAIL_BOAT_RADIUS', ';'),
+  extractConst(sailing, 'const SAIL_GATE_RADIUS', ';'),
+  extractConst(sailing, 'const SAIL_FISH_SPOT_RADIUS', ';'),
+  extractConst(sailing, 'const SAIL_DRIFT_RADIUS', ';'),
+  extractConst(sailing, 'const SAIL_ENEMY_SHIP_HULL_RADIUS', ';'),
   extractConst(sailing, 'let sailVisitedPorts', ';'),
   extractConst(sailing, 'let sailStage11Revealed', ';'),
   extractConst(sailing, 'let sailAnnouncedAreas', ';'),
@@ -127,15 +138,150 @@ const sailCtx = runBundle([
 const S = (expr) => vm.runInContext(expr, sailCtx);
 
 // --- 2026/12/08: 海域拡大・岩礁・船体ダメージ ---
-check('海域は半径215に広がった', S('SAIL_AREAS.every(a => a.radius === 215)'));
+// 2026/12/09 変更: 島同士の間隔を広げた (半径215→365、配置は中心から1.7倍)
+check('海域は半径365に広がった', S('SAIL_AREAS.every(a => a.radius === 365)'));
+check('港・お宝・巨大生物・魚影・漂流物・敵船は海域の中にある', S(`(() => {
+  const inside = (areaId, x, z, margin) => {
+    const a = SAIL_AREAS.find(v => v.id === areaId);
+    return Math.hypot(x - a.cx, z - a.cz) <= a.radius - margin;
+  };
+  return SAIL_PORTS.every(p => inside(p.areaId, p.x, p.z, p.landRadius))
+    && SAIL_TREASURES.every(t => inside(t.areaId, t.x, t.z, 10))
+    && SAIL_GIANTS.every(g => inside(g.areaId, g.homeX, g.homeZ, 10))
+    && SAIL_FISH_SPOTS.every(f => inside(f.areaId, f.x, f.z, 10))
+    && SAIL_DRIFT_SPOTS.every(d => inside(d.areaId, d.x, d.z, 10))
+    && SAIL_ENEMY_SHIPS.every(e => inside(e.areaId, e.x, e.z, 14))
+    && SAIL_ROCKS.every(r => inside(r.areaId, r.x, r.z, 0));
+})()`));
+check('ゲートの出現位置は行き先の海域の中にある', S(`SAIL_GATES.every(g => {
+  const a = SAIL_AREAS.find(x => x.id === g.toAreaId);
+  return Math.hypot(g.spawnX - a.cx, g.spawnZ - a.cz) < a.radius - 20;
+})`));
+check('代表航路の移動時間が旧配置の1.5〜2倍になった', S(`(() => {
+  const P = no => SAIL_PORTS.find(p => p.stageNo === no);
+  const t = (a, b) => Math.hypot(a.x - b.x, a.z - b.z) / 10.5; // SAIL_MAX_SPEED (比は速度によらない)
+  const old = { 1: { x: -80, z: -58 }, 2: { x: 86, z: -72 }, 3: { x: 930, z: -58 }, 4: { x: 1080, z: -50 } };
+  const ratio = (a, b) => t(P(a), P(b)) / t(old[a], old[b]);
+  return [ratio(1, 2), ratio(3, 4)].every(r => r >= 1.5 && r <= 2.0);
+})()`));
 check('ゲートは海域の中にある', S(`SAIL_GATES.every(g => {
   const a = SAIL_AREAS.find(x => x.id === g.areaId);
   return Math.hypot(g.x - a.cx, g.z - a.cz) < a.radius - 10;
 })`));
-check('岩礁は大きくなった (半径3以上)', S('SAIL_ROCKS.every(r => r.r >= 3)'));
+check('岩礁は大きくなった (2026/12/09: 1.7倍で半径5.3〜7.5、全84個)',
+  S('SAIL_ROCKS.length') === 84 && S('SAIL_ROCKS.every(r => r.r >= 5.3 && r.r <= 7.5)'),
+  S('JSON.stringify(SAIL_ROCKS.map(r => r.r))'));
 check('岩礁は港とゲートから離れている', S(`SAIL_ROCKS.every(r =>
   SAIL_PORTS.every(p => p.areaId !== r.areaId || Math.hypot(r.x - p.x, r.z - p.z) > p.landRadius + 14)
   && SAIL_GATES.every(g => g.areaId !== r.areaId || Math.hypot(r.x - g.x, r.z - g.z) > 24))`));
+check('岩礁の見た目は主岩＋副岩で、沈み込みは浅い (-0.15r・縦1.35倍)',
+  sailing.includes('main.position.set(0, -rock.r * 0.15, 0)')
+  && sailing.includes('main.scale.set(rock.r, rock.r * 1.35, rock.r)'));
+{
+  // 副岩は当たり判定の円の内側に収まる (中心からの距離＋副岩の半径 <= r)
+  const subSrc = sailing.slice(sailing.indexOf('const subRocks = ['));
+  const subs = [...subSrc.slice(0, subSrc.indexOf('];')).matchAll(/dx: (-?[\d.]+), dz: (-?[\d.]+), s: ([\d.]+)/g)]
+    .map((m) => ({ dx: Number(m[1]), dz: Number(m[2]), s: Number(m[3]) }));
+  check('副岩は当たり判定の円の内側に収まる (見た目と判定が食い違わない)',
+    subs.length === 2 && subs.every((s) => Math.hypot(s.dx, s.dz) + s.s <= 1),
+    JSON.stringify(subs));
+}
+/* 岩礁の配置検証 (2026/12/09 拡大に伴う固定):
+   港・ゲート・出現位置・拠点・お宝・巨大生物と重ならず、魚影と漂流物は
+   船が届く位置にあり、敵船の巡回円に重ならず、全港ペアの直線航路
+   (港中心同士と桟橋同士) を塞がないこと。 */
+{
+  const rocks = JSON.parse(S('JSON.stringify(SAIL_ROCKS)'));
+  const ports = JSON.parse(S('JSON.stringify(SAIL_PORTS)'));
+  const gates = JSON.parse(S('JSON.stringify(SAIL_GATES)'));
+  const areas = JSON.parse(S('JSON.stringify(SAIL_AREAS)'));
+  const fish = JSON.parse(S('JSON.stringify(SAIL_FISH_SPOTS)'));
+  const drifts = JSON.parse(S('JSON.stringify(SAIL_DRIFT_SPOTS)'));
+  const treasures = JSON.parse(S('JSON.stringify(SAIL_TREASURES)'));
+  const giants = JSON.parse(S('JSON.stringify(SAIL_GIANTS)'));
+  const ships = JSON.parse(S('JSON.stringify(SAIL_ENEMY_SHIPS)'));
+  const home = JSON.parse(S('JSON.stringify(SAIL_HOME_DOCK)'));
+  const BOAT_R = S('SAIL_BOAT_RADIUS');
+  const GATE_R = S('SAIL_GATE_RADIUS');
+  const FISH_R = S('SAIL_FISH_SPOT_RADIUS');
+  const DRIFT_R = S('SAIL_DRIFT_RADIUS');
+  const ENEMY_HULL_R = S('SAIL_ENEMY_SHIP_HULL_RADIUS');
+  const HUB_R = S('SAIL_HUB_KEEP_OUT');
+  const dist = (ax, az, bx, bz) => Math.hypot(ax - bx, az - bz);
+  const dockOf = (p) => S(`sailDockPoint(SAIL_PORTS.find(q => q.stageNo === ${p.stageNo}))`);
+  const segDist = (r, a, b) => S(`sailDistanceToSegment(${r.x}, ${r.z}, ${a.x}, ${a.z}, ${b.x}, ${b.z})`);
+  const bad = [];
+  for (const r of rocks) {
+    const tag = `岩(${r.x},${r.z})海域${r.areaId}`;
+    for (const p of ports.filter((q) => q.areaId === r.areaId)) {
+      if (!(dist(r.x, r.z, p.x, p.z) > p.landRadius + r.r)) bad.push(`${tag} が港${p.stageNo}の陸地と重なる`);
+      const dock = dockOf(p);
+      if (!(dist(r.x, r.z, dock.x, dock.z) > r.r + BOAT_R + 2)) bad.push(`${tag} が港${p.stageNo}の桟橋に近すぎる`);
+    }
+    for (const g of gates) {
+      if (g.areaId === r.areaId && !(dist(r.x, r.z, g.x, g.z) > r.r + GATE_R + BOAT_R)) bad.push(`${tag} がゲート(→${g.toAreaId})に近すぎる`);
+      if (g.toAreaId === r.areaId && !(dist(r.x, r.z, g.spawnX, g.spawnZ) > r.r + BOAT_R + 2)) bad.push(`${tag} がゲート出現位置に近すぎる`);
+    }
+    if (r.areaId === 1) {
+      if (!(dist(r.x, r.z, 0, 0) > HUB_R + r.r)) bad.push(`${tag} が拠点の島と重なる`);
+      if (!(dist(r.x, r.z, home.x, home.z) > r.r + BOAT_R + 2)) bad.push(`${tag} が拠点の港に近すぎる`);
+    }
+    // 魚影・漂流物: 中心が岩の見た目の中になく、船が判定半径まで届くこと
+    for (const [spots, radius, label] of [[fish, FISH_R, '魚影'], [drifts, DRIFT_R, '漂流物']]) {
+      for (const s of spots.filter((q) => q.areaId === r.areaId)) {
+        const d = dist(r.x, r.z, s.x, s.z);
+        const closest = d < r.r + BOAT_R ? (r.r + BOAT_R - d) : 0;
+        if (!(d > r.r && closest <= radius)) bad.push(`${tag} が${label}(${s.x},${s.z})を塞ぐ`);
+      }
+    }
+    for (const t of treasures.filter((q) => q.areaId === r.areaId)) {
+      if (!(dist(r.x, r.z, t.x, t.z) > r.r + BOAT_R)) bad.push(`${tag} がお宝${t.id}を塞ぐ`);
+    }
+    for (const g of giants.filter((q) => q.areaId === r.areaId)) {
+      if (!(dist(r.x, r.z, g.homeX, g.homeZ) > r.r + 10)) bad.push(`${tag} が巨大生物${g.id}の出現圏に近すぎる`);
+    }
+    for (const s of ships.filter((q) => q.areaId === r.areaId)) {
+      const d = dist(r.x, r.z, s.x, s.z);
+      if (!(d > r.r + 7)) bad.push(`${tag} が敵船の錨(${s.x},${s.z})に近すぎる`);
+      if (!(d > r.r + s.patrolR + ENEMY_HULL_R)) bad.push(`${tag} が敵船の巡回円(${s.x},${s.z})に重なる`);
+    }
+  }
+  check('岩礁は港・ゲート・出現位置・拠点・お宝・巨大生物・敵船と重ならず、魚影と漂流物へ届く',
+    bad.length === 0, bad.slice(0, 8).join(' / '));
+  // 直線航路: 全港ペア (中心同士・桟橋同士)、港とゲート、ゲート同士、
+  // 出現位置から、拠点の港から。航路中心から岩の中心までの距離 > r＋船の余白。
+  const routes = [];
+  for (const area of areas) {
+    const ps = ports.filter((p) => p.areaId === area.id);
+    const gs = gates.filter((g) => g.areaId === area.id);
+    for (let i = 0; i < ps.length; i++) {
+      for (let j = i + 1; j < ps.length; j++) {
+        routes.push([`港${ps[i].stageNo}-港${ps[j].stageNo}(中心)`, area.id, ps[i], ps[j]]);
+        routes.push([`港${ps[i].stageNo}-港${ps[j].stageNo}(桟橋)`, area.id, dockOf(ps[i]), dockOf(ps[j])]);
+      }
+      for (const g of gs) routes.push([`港${ps[i].stageNo}-ゲート${g.toAreaId}`, area.id, dockOf(ps[i]), g]);
+    }
+    for (let i = 0; i < gs.length; i++) {
+      for (let j = i + 1; j < gs.length; j++) routes.push([`ゲート${gs[i].toAreaId}-ゲート${gs[j].toAreaId}`, area.id, gs[i], gs[j]]);
+    }
+    for (const g of gates.filter((q) => q.toAreaId === area.id)) {
+      const spawn = { x: g.spawnX, z: g.spawnZ };
+      for (const p of ps) routes.push([`出現-港${p.stageNo}`, area.id, spawn, dockOf(p)]);
+      for (const h of gs) routes.push([`出現-ゲート${h.toAreaId}`, area.id, spawn, h]);
+    }
+  }
+  for (const p of ports.filter((q) => q.areaId === 1)) routes.push([`拠点-港${p.stageNo}`, 1, home, dockOf(p)]);
+  for (const g of gates.filter((q) => q.areaId === 1)) routes.push([`拠点-ゲート${g.toAreaId}`, 1, home, g]);
+  const blocked = [];
+  for (const [label, areaId, a, b] of routes) {
+    for (const r of rocks.filter((q) => q.areaId === areaId)) {
+      const d = segDist(r, a, b);
+      if (!(d > r.r + BOAT_R)) blocked.push(`${label} を岩(${r.x},${r.z}) が塞ぐ (距離${d.toFixed(2)} <= ${r.r + BOAT_R})`);
+    }
+  }
+  check(`岩礁は直線航路を塞がない (全${routes.length}航路: 港ペア・ゲート・出現位置・拠点)`,
+    blocked.length === 0, blocked.slice(0, 8).join(' / '));
+}
 check('低速の衝突では傷まない', S('sailHullDamageForSpeed(2)') === 0);
 check('速い衝突ほど大きく傷む', S('sailHullDamageForSpeed(15)') > S('sailHullDamageForSpeed(8)') && S('sailHullDamageForSpeed(8)') > 0);
 check('傷むほど速度が落ちる', S('sailHullSpeedMult(100)') === 1 && S('sailHullSpeedMult(40)') === 0.85 && S('sailHullSpeedMult(10)') === 0.7);
@@ -294,13 +440,13 @@ check('Phase 2: 出現位置は遷移先ゲートの判定範囲外 (即再遷�
 
 // --- 海域クランプ ---
 const clampedA2 = S('sailClampToArea(1000 + 999, 0, sailAreaById(2))');
-check('Phase 2: sailClampToArea は海域中心の円に収める', near(Math.hypot(clampedA2[0] - 1000, clampedA2[1]), 215, 0.001));
+check('Phase 2: sailClampToArea は海域中心の円に収める', near(Math.hypot(clampedA2[0] - 1000, clampedA2[1]), 365, 0.001));
 
 // --- 海流: 帯の中では流れ方向へ、帯の外と他海域では押されない ---
-const pushIn = S('sailCurrentPushAt(-14, -28, 1, SAIL_CURRENTS)'); // 第1海域・ステージ1方面の帯の中心線上
+const pushIn = S('sailCurrentPushAt(-24, -48, 1, SAIL_CURRENTS)'); // 第1海域・ステージ1方面の帯の中心線上 (2026/12/09 間隔拡大で帯も移動)
 check('Phase 2: 海流の帯の中では流れの向きに押される', pushIn[0] < -2.5 && Math.abs(pushIn[1]) < 1.2, JSON.stringify(pushIn));
 check('Phase 2: 海流の帯の外では押されない', JSON.stringify(S('sailCurrentPushAt(60, 60, 1, SAIL_CURRENTS)')) === '[0,0]');
-check('Phase 2: 他海域の海流は効かない', JSON.stringify(S('sailCurrentPushAt(-14, -28, 2, SAIL_CURRENTS)')) === '[0,0]');
+check('Phase 2: 他海域の海流は効かない', JSON.stringify(S('sailCurrentPushAt(-24, -48, 2, SAIL_CURRENTS)')) === '[0,0]');
 
 // --- 漂流物の報酬: 種類の境界と量の範囲 ---
 check('Phase 2: 漂流物 r1<0.5 はコイン30〜60', (() => { const r = S('sailRollDriftReward(0.49, 0.5)'); return r.kind === 'coins' && r.amount >= 30 && r.amount <= 60; })());
@@ -399,7 +545,7 @@ check('出航直後に帰港確認が出ない (sailHomeArmed で港を離れる
   sailing.includes('sailHomeArmed = false') && sailing.includes('sailHomeArmed = true'));
 check('上陸では食事消費も入場側で確定する', sailing.includes('consumeActiveMeal()'));
 check('Phase 2: 海域遷移 (sailTravelThroughGate) がある', sailing.includes('function sailTravelThroughGate'));
-check('Phase 2: 海上釣りが共通部品 (リング・レシピ解放) を使う', sailing.includes('openFishingRingUI') && sailing.includes('onFishCaughtForRecipes'));
+check('Phase 2: 海上釣りが共通部品 (リング・レシピ解放) を使う', sailing.includes('openFishingRingUI') && sailing.includes('addCaughtFishToStock(caught, true)') && fishing.includes('queueFishRecipeNotice'));
 check('Phase 2: 海上釣りの抽選は場所分岐 (pickSeaFishCatch)', sailing.includes('pickSeaFishCatch') && fishing.includes('function pickSeaFishCatch') && fishing.includes('SEA_FISH_WEIGHTS'));
 check('Phase 2: 海上釣りは桟橋の抽選 (pickFishCatch) を書き換えていない', fishing.includes('function pickFishCatch(rodTier: number)'));
 check('Phase 2: 漂流物の拾得がある', sailing.includes('function sailPickupDrift') && sailing.includes('sailRollDriftReward'));

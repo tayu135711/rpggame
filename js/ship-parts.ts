@@ -317,7 +317,10 @@ function buildShipFlagMaterial(species: any): any {
           c2.beginPath();
           c2.arc(256, 168, 120, 0, Math.PI * 2);
           c2.clip();
-          c2.drawImage(img, 256 - 150, 168 - 150, 300, 300);
+          // 2026/12/09 変更: 撮影画像はキャラがほぼ全面に写るため、円の直径
+          // (240) より大きく描くと顔の端が切れる。画像全体が円に収まる
+          // 大きさ (238) で描き、イラスト全体が見えるようにする。
+          c2.drawImage(img, 256 - 119, 168 - 119, 238, 238);
           c2.restore();
           c2.beginPath();
           c2.arc(256, 168, 124, 0, Math.PI * 2);
@@ -1120,6 +1123,25 @@ function closeShipPartsUI(): void {
    ムキムキマンの会話からの案内 (island-scene.ts が締めに呼ぶ)。
    船移動が未解放・機能OFFなら fallback をそのまま実行する。
 --------------------------------------------------------- */
+/**
+ * 2026/12/09 追加(実機指摘): ムキムキマンの用件メニューから使う判定と入口。
+ * メニューで「船をカスタマイズする」を選んだらすぐ開く (初回だけ紹介を挟む)。
+ */
+function canOpenShipParts(): boolean {
+  return shipPartsFeatureOn()
+    && typeof (window as any).isSailingUnlocked === 'function'
+    && (window as any).isSailingUnlocked()
+    && typeof openShipPartsUI === 'function';
+}
+(window as any).canOpenShipParts = canOpenShipParts;
+
+function openShipPartsFromMenu(): void {
+  if (!canOpenShipParts()) return;
+  if (!shipPartsSeenIntro) { offerShipPartsAfterTalk(() => {}); return; }
+  openShipPartsUI();
+}
+(window as any).openShipPartsFromMenu = openShipPartsFromMenu;
+
 function offerShipPartsAfterTalk(fallback: () => void): void {
   const unlocked = typeof (window as any).isSailingUnlocked === 'function'
     && (window as any).isSailingUnlocked();

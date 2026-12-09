@@ -92,21 +92,7 @@ function buildDaifukuGhost() {
   fold.userData.polishPart = 'daifuku-fold';
   g.add(fold);
 
-  // ゆらゆら揺れる腕
-  const builtInArms: any[] = [];
-  [-1, 1].forEach(side => {
-    const arm = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 8), bodyMat);
-    arm.scale.set(1, 1.2, 0.75);
-    arm.position.set(side * 0.55, 0.42, 0.05);
-    arm.rotation.z = side * -0.5;
-    arm.castShadow = true;
-    g.add(arm);
-    builtInArms.push(arm);
-  });
-  // 2026/12/03 追加(dg): この腕はモデル内蔵のもの。ensureModelArmNodes が同じ場所に
-  // もう1組の腕を付けないよう、userData に登録する(トレーナーモデルと同じ決まり)。
-  g.userData.armL = builtInArms[0];
-  g.userData.armR = builtInArms[1];
+  // 2026/12/09 変更: 丸い球状のキャラは手足なし(ユーザー指示)。内蔵の腕を外した。
 
   return g;
 }
@@ -639,11 +625,18 @@ function buildPineappleWarrior() {
   });
 
   // 葉の剣 (右手側に構える)
+  // 2026/12/09 修正(夜間監査): 剣を根元の軸で回るグループにし、武器パーツとして明示登録する。
+  // 以前は登録上限で押し出され、剣が振られていなかった。
   const bladeMat = new THREE.MeshStandardMaterial({ color: 0x3f8a3f, flatShading: true });
+  const leafSword = new THREE.Group();
+  leafSword.position.set(0.46, 0.3, 0.1);
+  leafSword.rotation.z = -0.7;
   const blade = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.65, 4), bladeMat);
-  blade.position.set(0.46, 0.55, 0.1);
-  blade.rotation.z = -0.7;
-  g.add(blade);
+  blade.position.set(0, 0.3, 0);
+  leafSword.add(blade);
+  g.add(leafSword);
+  g.userData.weaponMesh = leafSword;
+  g.userData.weaponKind = 'sword';
 
   return g;
 }

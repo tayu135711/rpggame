@@ -45,14 +45,16 @@ check('水面は当たり判定に関与しない(spawnMazeWaterSurface 内に c
 check('main.ts のアニメーションループから typeof ガード付きで呼ばれる',
   /if \(typeof updateMazeWaterSurfaces === 'function'\) updateMazeWaterSurfaces\(\);/.test(mainSrc));
 
-check('ステージ2に spawnWagashiPondWater がある', /function spawnWagashiPondWater\(cols: number, rows: number\): void/.test(stage2Src));
+check('ステージ2に spawnWagashiPondWater がある', /function spawnWagashiPondWater\(cols: number, rows: number(, shift: number = 0)?\): void/.test(stage2Src));
 check('ステージ2の両階から spawnWagashiPondWater を呼ぶ',
-  (stage2Src.match(/spawnWagashiPondWater\(cols, rows\);/g) || []).length === 2);
+  (stage2Src.match(/spawnWagashiPondWater\(cols, rows(, bridgeShift)?\);/g) || []).length === 2);
 check('ステージ2の水面ヘルパーは池の四角と橋の行から置く場所を決める',
   /wagashiPondRect\(cols, rows\)/.test(stage2Src) && /wagashiBridgeR\(cols, rows\)/.test(stage2Src));
 check('ステージ6に spawnSeafoodRiverWater がある', /function spawnSeafoodRiverWater\(grid: MazeCell\[\]\[\], cols: number, rows: number\): void/.test(stage6Src));
-check('ステージ6の両階から spawnSeafoodRiverWater を呼ぶ',
-  (stage6Src.match(/spawnSeafoodRiverWater\(grid, cols, rows\);/g) || []).length === 2);
+check('ステージ6の1階(渓谷)から spawnSeafoodRiverWater を呼ぶ',
+  (stage6Src.match(/spawnSeafoodRiverWater\(grid, cols, rows\);/g) || []).length === 1);
+check('ステージ6の2階(回転寿司の迷宮)は渓谷の水面ではなく滝の見た目を使う',
+  stage6Src.includes('function buildStage6Waterfall()'));
 check('ステージ6の水面ヘルパーは渓谷レイアウト(15x7)のときだけ出す',
   /if \(cols !== SEAFOOD_VALLEY_COLS \|\| rows !== SEAFOOD_VALLEY_ROWS\) return;/.test(stage6Src));
 check('水面ヘルパーは乱数を使わない(シード付き乱数の流れを変えない)',
@@ -76,6 +78,7 @@ function stripTypes(code) {
   return code
     .replace(/\]\!/g, ']')
     .replace(/\)\!/g, ')')
+    .replace(/: \{[^}]*\} = \{\}/g, ' = {}')
     .replace(/\): \{[^}]*\}\[\]/g, ')')
     .replace(/\): \{[^}]*\}/g, ')')
     .replace(/: MazeCell\[\]\[\]/g, '')
@@ -119,7 +122,7 @@ function makeScene() {
 
 function buildApi() {
   const waterConsts = renderSrc.split('\n').filter(l => /^const MAZE_WATER_/.test(l));
-  const seafoodConsts = stage6Src.split('\n').filter(l => /^const SEAFOOD_(VALLEY_COLS|VALLEY_ROWS|RIVER_C) /.test(l) || /^const SEAFOOD_(VALLEY_COLS|VALLEY_ROWS|RIVER_C):/.test(l));
+  const seafoodConsts = stage6Src.split('\n').filter(l => /^const SEAFOOD_(VALLEY_COLS|VALLEY_ROWS|RIVER_C) /.test(l) || /^const SEAFOOD_(VALLEY_COLS|VALLEY_ROWS|RIVER_C):/.test(l) || /^const STAGE6_TIDE_BRIDGE_CELL /.test(l));
   const parts = [
     ...waterConsts,
     ...seafoodConsts,
@@ -245,7 +248,7 @@ function meshAt(scene, x, z) {
   api.spawnSeafoodRiverWater(grid, 15, 7);
   const wallsAfter = JSON.stringify(grid.map(row => row.map(cell => cell.walls)));
 
-  check('ステージ6: 川の列(列6)の全7セルに水面が出る', scene.children.length === 7, `実際は${scene.children.length}枚`);
+  check('ステージ6: 川の列(列6)の全7セルと潮の橋の下に水面が出る', scene.children.length === 8, `実際は${scene.children.length}枚`);
   check('ステージ6: 水面を出してもグリッドの壁は変わらない', wallsBefore === wallsAfter);
 
   const riverX = api.cellToWorldX(6);
@@ -263,11 +266,11 @@ function meshAt(scene, x, z) {
   check('ステージ6: 橋以外の川のセルは今まで通り歩けない(壁でふさがっている)',
     [0, 1, 3, 5].every(r => { const w = grid[r][6].walls; return w.N && w.S && w.E && w.W; }));
   const dist = bfsDist(grid, 15, 7, 0, 0);
-  check('ステージ6: 橋を渡ってボスのセル(6,14)まで今まで通り到達できる', dist[6][14] === 30, `距離=${dist[6][14]}`);
+  check('ステージ6: 貝の横穴の接続を通るとボスのセル(6,14)まで近道で到達できる', dist[6][14] === 20, `距離=${dist[6][14]}`);
   check('ステージ6: 橋のセルは歩ける(到達できる)', dist[2][6] > 0 && dist[4][6] > 0 && dist[6][6] > 0);
 
   api.spawnSeafoodRiverWater(grid, 9, 9);
-  check('ステージ6: 渓谷レイアウトでないサイズでは水面を出さない', scene.children.length === 7);
+  check('ステージ6: 渓谷レイアウトでないサイズでは水面を出さない', scene.children.length === 8);
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

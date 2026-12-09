@@ -1039,6 +1039,67 @@ function vtOverlayEl(): HTMLElement {
   }
   return el;
 }
+/** その場所に立てるか(壁・丸型障害物に当たっていないか)。村の外周の壁も
+ * mazeWallColliders に入っているので、柵の外や壁の中を避けられる。 */
+function vtSpotFree(x: number, z: number): boolean {
+  if (typeof collidesWithWalls === 'function' && collidesWithWalls(x, z, 0.4)) return false;
+  if (typeof checkCollision === 'function' && checkCollision(x, z, 0.5)) return false;
+  return true;
+}
+
+/**
+ * 家の出入りで主人公と仲間を置く場所を決める (2026/12/09 修正)。
+ * 以前は退出先をそのまま使い、仲間を南へ並べていたため、丸い村では退出先が
+ * 外周の壁ブロックの中に入り、家を出た直後に一歩も動けなくなった(実機報告)。
+ * 主人公は、壁に当たる場合は村の中心へ少しずつ寄せて立てる場所を探す。
+ * 仲間は主人公の後ろ(向いている向きの反対。家を出たときは家の側、入ったときは
+ * 出口の側)に並べ、立てる場所だけを使う。
+ */
+function vtSafeSpots(x: number, z: number, rotY: number, count: number): { x: number; z: number }[] {
+  const spots: { x: number; z: number }[] = [];
+  let px = x, pz = z;
+  if (!vtSpotFree(px, pz)) {
+    const candidates: { x: number; z: number }[] = [];
+    const len = Math.hypot(x, z);
+    if (len > 0.01 && Math.abs(x) <= 20) {
+      // 村の外では中心へ寄せる(家の中 x=70〜 では中心方向が意味を持たないので使わない)
+      for (let s = 0.4; s <= 3.2; s += 0.4) candidates.push({ x: x - (x / len) * s, z: z - (z / len) * s });
+    }
+    for (const r of [0.6, 1.2, 1.8]) {
+      for (let k = 0; k < 8; k++) {
+        const a = (k / 8) * Math.PI * 2;
+        candidates.push({ x: x + Math.cos(a) * r, z: z + Math.sin(a) * r });
+      }
+    }
+    const hit = candidates.find(c => vtSpotFree(c.x, c.z));
+    if (hit) { px = hit.x; pz = hit.z; }
+  }
+  spots.push({ x: px, z: pz });
+  const fx = Math.sin(rotY), fz = Math.cos(rotY); // 向いている向き
+  const bx = -fx, bz = -fz;                       // 後ろ
+  const sx = fz, sz = -fx;                        // 横
+  const placed: { x: number; z: number }[] = [{ x: px, z: pz }];
+  for (let i = 0; i < count; i++) {
+    let chosen: { x: number; z: number } | null = null;
+    outer:
+    for (const row of [1.0, 2.0, 3.0]) {
+      for (const side of [-0.9, 0.9, 0, -1.8, 1.8]) {
+        const cx = px + bx * row + sx * side;
+        const cz = pz + bz * row + sz * side;
+        if (!vtSpotFree(cx, cz)) continue;
+        if (placed.some(p => Math.hypot(p.x - cx, p.z - cz) < 0.7)) continue;
+        chosen = { x: cx, z: cz };
+        break outer;
+      }
+    }
+    if (!chosen) chosen = { x: px + bx * 1.0, z: pz + bz * 1.0 };
+    spots.push(chosen);
+    placed.push(chosen);
+  }
+  return spots;
+}
+(window as any).vtSafeSpots = vtSafeSpots;
+
 function vtGo(x: number, z: number, rotY: number): void {
   if (vtBusy) return;
   vtBusy = true;
@@ -1049,10 +1110,11 @@ function vtGo(x: number, z: number, rotY: number): void {
   setTimeout(() => {
     if (window.mazeSceneGeneration === gen) {
       const p = window.player;
-      if (p) { p.position.set(x, 0, z); p.rotation.y = rotY; }
-      vtSetIndoor(x > 50); // 家の中(x=70〜)に入ったら暗い背景、外へ出たら村の空へ
       const followers: any[] = window.fieldPartyModels || [];
-      followers.forEach((m, i) => m.position.set(x + (i % 2 ? 0.9 : -0.9), 0, z + 1.0 * (Math.floor(i / 2) + 1)));
+      const spots = vtSafeSpots(x, z, rotY, followers.length);
+      if (p) { p.position.set(spots[0]!.x, 0, spots[0]!.z); p.rotation.y = rotY; }
+      vtSetIndoor(x > 50); // 家の中(x=70〜)に入ったら暗い背景、外へ出たら村の空へ
+      followers.forEach((m, i) => m.position.set(spots[i + 1]!.x, 0, spots[i + 1]!.z));
     }
     ov.style.opacity = '0';
     vtBusy = false;
@@ -1172,8 +1234,11 @@ function vtWares(kind: 'item' | 'arms', th: VillageTheme): VillageWare[] {
   // 2026/12/06 変更(宝箱レア度・装備拡充): 星5装備は店に置かない
   // (入手はボス再戦宝箱・金の宝箱・試練報酬箱)。村のぶきやは星4までにする
   // (テーマが星5の村も星4に丸める)。
-  const r = Math.min(4, Math.max(1, th.rarity)) as Rarity;
-  const rUp = Math.min(4, r + 1) as Rarity;
+  // 2026/12/09 変更(装備レア度の段階分け): 村のテーマだけでなくステージ帯でも
+  // 上限を決める (ステージ1〜4=★2まで / 5〜9=★3まで / 10以降=★4まで)。
+  const stageCap = (vtStageNo >= 10 ? 4 : vtStageNo >= 5 ? 3 : 2) as Rarity;
+  const r = Math.min(stageCap, Math.max(1, th.rarity)) as Rarity;
+  const rUp = Math.min(stageCap, r + 1) as Rarity;
   const defs: { key: string; rarity: Rarity; part: EquipPartKey; pi: number; tag: string }[] = [
     { key: 'head', rarity: r, part: '頭', pi: 0, tag: '' },
     { key: 'body', rarity: r, part: '服', pi: 1, tag: '' },

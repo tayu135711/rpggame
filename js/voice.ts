@@ -180,7 +180,7 @@ const TAKEO_VOICE_SPLIT_GAP_MS = 300; // 分割行(_a→_b)の間。名前など
 // 再録音が届くまで再生も先読みもしない(文字表示のみ)。撮り直したらこの集合から外すだけで有効化できる。
 // takeo_065/066 は 2026/12/07 のオアシス削除で文面が変わったため追加 (再録音まで無音)
 // 2026/12/09 追加: 魚の胃袋回復廃止で文言が変わった takeo_011/012 も再録音まで無音
-const TAKEO_VOICE_RENAMED_SILENT_IDS = new Set<string>(['takeo_005', 'takeo_006', 'takeo_048', 'takeo_072', 'takeo_065', 'takeo_066', 'takeo_011', 'takeo_012']);
+const TAKEO_VOICE_RENAMED_SILENT_IDS = new Set<string>(['takeo_005', 'takeo_006', 'takeo_048', 'takeo_072', 'takeo_065', 'takeo_066', 'takeo_011', 'takeo_012', 'takeo_054']);
 
 function readStoredVoiceEnabled(): boolean {
   try {

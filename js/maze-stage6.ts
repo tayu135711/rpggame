@@ -4,6 +4,13 @@
    依存: maze-render.js, maze-generate.js
    テーマ: お寿司・海の幸。1階の入り口に「釣りゲート」を設置し、
    つりざお・えさで魚を釣らないと先に進めない関門にしている(仕様書6シートNo.12)。
+
+   2026/12/09 迷宮再設計 Phase 3:
+   - 1階: 渓谷15x7(現行維持)+潮の満ち引き(90秒周期)+回転寿司のベルト。
+     干潮で潮だまりの小部屋、満潮で近道の橋。ベルトは近道と宝箱用で、
+     本線はベルトに乗らなくても・潮のどちらの状態でも到達できる。
+   - 2階: 回転寿司の迷宮(円形)。中央がボスの間(厨房)、円形ベルトの
+     外側に席(部屋)7つ。金の皿が厨房の前に来たときだけ門が開く。
 ========================================================= */
 
 /* ---------------------------------------------------------
@@ -16,18 +23,21 @@ const STAGE6_F2_SEED: number = 680402;
 let   stage6Floor: number     = 1;
 
 /* ---------------------------------------------------------
-   2026/09/03 追加: 干潮/満潮ギミック用の状態。
-   スタート地点(0,0)から、釣りゲートに使っていない方の開いた方向へ
-   さらに1マス分奥に「隠し小部屋」を作り、既存の迷路生成の壁とは
-   完全に独立した取り外し可能な壁(1枚)で塞ぐ。本来の進行ルート
-   (迷路そのものと釣りゲート)には一切干渉しないため、
-   満潮のタイミングが悪くても詰みは発生しない。
+   潮の満ち引き (2026/12/09 Phase 3 で90秒周期に変更)。
+   満潮45秒/干潮45秒。切り替わり5秒前に音とトーストで知らせる。
+   - 干潮: 潮だまりの小部屋(金箱 stage6-tide-niche-chest)への扉が開く。
+     釣りで開く釣りゲートとは別条件で、二重条件にはしない
+     (小部屋へは釣りゲート通過後に潮の近道で入る)。
+   - 満潮: 近道の橋(セル(3,5))が使える。
+   - 潮のセル(小部屋の中/橋の上)に立ったまま潮が切り替わったら、
+     ダメージなしで岸へ押し戻す。
+   本線(入口→階段)はどちらの潮でも通れる。
 --------------------------------------------------------- */
-const STAGE6_TIDE_INTERVAL_MS = 40000; // 40秒ごとに切り替え
-const STAGE6_TIDE_WARN_MS     = 6000;  // 切り替え6秒前に予告
-let stage6TideOpen: boolean          = false;
-let stage6TideNextSwitchAt: number   = 0;
-let stage6TideWarned: boolean        = false;
+const STAGE6_TIDE_HALF_MS = 45000; // 満潮・干潮それぞれ45秒(周期90秒)
+const STAGE6_TIDE_WARN_MS = 5000;  // 切り替わり5秒前に知らせる
+let stage6TideStartAt: number        = 0;
+let stage6TideHighApplied: boolean   = true; // true=満潮(橋が使える) false=干潮(小部屋が開く)
+let stage6TideWarnedHalf: number     = -1;
 let stage6TideWallHandle: any        = null;
 let stage6TideNicheActive: boolean   = false;
 let stage6TideBadgeState: number     = -1; // -1:未表示 0:満潮 1:干潮
@@ -35,6 +45,53 @@ let stage6TideWallX: number | null   = null;
 let stage6TideWallZ: number | null   = null;
 let stage6TideWallW: number          = 0;
 let stage6TideWallD: number          = 0;
+/** 潮だまり小部屋の内側の矩形と岸(押し戻し用)。setupStage6Floor1 で決まる */
+let stage6TideNicheRect: { minX: number; maxX: number; minZ: number; maxZ: number } | null = null;
+let stage6TideNicheShore: { x: number; z: number } | null = null;
+/** 近道の橋の取り外し壁(2枚)と橋の見た目 */
+let stage6TideBridgeHandles: any[] = [];
+let stage6TideBridgeMesh: any = null;
+/** 漂流瓶(満潮のたびに流れ着くことがある。1入場1回まで) */
+let stage6BottleSpawned: boolean = false;
+let stage6Bottle: { mesh: any; x: number; z: number; hintUntil: number } | null = null;
+let stage6BottleInteractUntil: number = 0;
+
+/** 潮の状態を経過時間から決める (純粋関数)。入場直後は満潮から始まる */
+function stage6TideStateAt(elapsedMs: number): { high: boolean; msToSwitch: number; warn: boolean; halfIndex: number } {
+  const cycle = STAGE6_TIDE_HALF_MS * 2;
+  const pos = ((elapsedMs % cycle) + cycle) % cycle;
+  const high = pos < STAGE6_TIDE_HALF_MS;
+  const msToSwitch = high ? STAGE6_TIDE_HALF_MS - pos : cycle - pos;
+  return { high, msToSwitch, warn: msToSwitch <= STAGE6_TIDE_WARN_MS, halfIndex: Math.floor(elapsedMs / STAGE6_TIDE_HALF_MS) };
+}
+if (typeof window !== 'undefined') (window as any).stage6TideStateAt = stage6TideStateAt;
+
+/**
+ * 潮のセルに立っているときの押し戻し先を決める (純粋関数)。
+ * bridgeRect は橋セルの矩形、nicheRect は小部屋の内側の矩形。
+ * 橋の上なら近い方の岸(北岸/南岸)、小部屋の中なら岸の点へ戻す。
+ * どちらにもいなければ null。
+ */
+function stage6TidePushTarget(
+  px: number, pz: number,
+  bridgeRect: { minX: number; maxX: number; minZ: number; maxZ: number } | null,
+  bridgeNorthShore: { x: number; z: number } | null,
+  bridgeSouthShore: { x: number; z: number } | null,
+  nicheRect: { minX: number; maxX: number; minZ: number; maxZ: number } | null,
+  nicheShore: { x: number; z: number } | null
+): { x: number; z: number } | null {
+  if (bridgeRect && px >= bridgeRect.minX && px <= bridgeRect.maxX && pz >= bridgeRect.minZ && pz <= bridgeRect.maxZ) {
+    if (!bridgeNorthShore || !bridgeSouthShore) return bridgeNorthShore || bridgeSouthShore;
+    const dn = Math.hypot(px - bridgeNorthShore.x, pz - bridgeNorthShore.z);
+    const ds = Math.hypot(px - bridgeSouthShore.x, pz - bridgeSouthShore.z);
+    return dn <= ds ? bridgeNorthShore : bridgeSouthShore;
+  }
+  if (nicheRect && px >= nicheRect.minX && px <= nicheRect.maxX && pz >= nicheRect.minZ && pz <= nicheRect.maxZ) {
+    return nicheShore;
+  }
+  return null;
+}
+if (typeof window !== 'undefined') (window as any).stage6TidePushTarget = stage6TidePushTarget;
 
 /** 港・市場らしい、あたたかみのある海辺の雰囲気に切り替える */
 function setHarborAtmosphere(): void {
@@ -128,6 +185,12 @@ function decorateStage6Village(startX: number, startZ: number, half: number): vo
    入口は(0,0)、ボス(うに大王)は一番遠いセル(6,14)・距離30。
    横穴は currentMazeRooms にも登録する(ワープの渦の行き先に使うため)。
    レイアウトは決め打ちで、ランダム要素は無い(配置はシードで固定される)。
+
+   2026/12/09 Phase 3 の追加:
+   - 貝の横穴と本線南側をつなぐ (5,2)-(5,3)。ベルトの周回と
+     チョコの川の戻りループが成立するようになる。
+   - 潮の近道の橋のセル (3,5)。満潮のときだけ取り外し壁が外れて
+     (2,5) と (4,5) を結ぶ。台帳の距離計算では橋を閉じた版を使う。
    ========================================================= */
 
 /** 渓谷のサイズ(15x7)。STAGE_MAZE_SIZES の 6 と同じ。 */
@@ -135,6 +198,12 @@ const SEAFOOD_VALLEY_COLS = 15;
 const SEAFOOD_VALLEY_ROWS = 7;
 /** 川の列(北から南へ流れる)。橋は(2,6)・(4,6)・(6,6)の3か所。 */
 const SEAFOOD_RIVER_C = 6;
+/** 潮の近道の橋のセル(満潮のときだけ渡れる) */
+const STAGE6_TIDE_BRIDGE_CELL = { r: 3, c: 5 };
+/** 貝殻の模様の隠しが出る水面のセル(川の列・橋(6,6)の北) */
+const STAGE6_SHELL_WATER_CELL = { r: 5, c: 6 };
+/** 岩の横穴の宝箱セル(ベルトの宝箱の枝の行き先) */
+const STAGE6_F1_BRANCH_CHEST_CELL = { r: 4, c: 11 };
 
 /** 歩けないセルのキー一覧(渓谷の壁・川など、開口が1つも無いセル)。配置の除外用。 */
 function seafoodUnwalkableKeys(grid: MazeCell[][], cols: number, rows: number): Set<string> {
@@ -221,6 +290,14 @@ function generateSeafoodValleyMaze(cols: number, rows: number): MazeCell[][] {
   // 川(列6)は壁でふさいだままにしておく。橋の3セル(2,6)・(4,6)・(6,6)だけが
   // メインの廊下の開口で渡れる(川のセル自体は開口が無いので歩けない)。
 
+  // 2026/12/09 Phase 3: 貝の横穴と本線南側をつなぐ。回転寿司のベルトが
+  // 周回できるようになり、チョコの川の下流端から入口へ戻るループも成立する。
+  openBetween(5, 2, 5, 3);
+  // 2026/12/09 Phase 3: 潮の近道の橋のセル(3,5)。グリッド上は開けておき、
+  // 干潮の間は取り外し壁2枚で塞ぐ(満潮で橋が使える)。本線は橋なしでも通れる。
+  openBetween(2, 5, 3, 5);
+  openBetween(3, 5, 4, 5);
+
   // 横穴3つを currentMazeRooms に登録する(ワープの渦の行き先に使うため)。
   const rooms: MazeRoom[] = [
     { r: 3, c: 0, w: 3, h: 3, centerR: 4, centerC: 1 },
@@ -252,6 +329,520 @@ function spawnSeafoodRiverWater(grid: MazeCell[][], cols: number, rows: number):
       isBridge, (r * 11 + SEAFOOD_RIVER_C * 5) * 0.7
     );
   }
+  // 2026/12/09 Phase 3: 潮の橋のセルの下にも水面を出す(橋の下用の低い水面)
+  window.spawnMazeWaterSurface(
+    cellToWorldX(STAGE6_TIDE_BRIDGE_CELL.c), cellToWorldZ(STAGE6_TIDE_BRIDGE_CELL.r), cellConst,
+    true, 3.3
+  );
+}
+
+/* =========================================================
+   回転寿司のベルト (2026/12/09 Phase 3)
+   決まった経路(セルの並び)を周回し、乗ると運ばれる。
+   ベルト上では逆向きに歩けない(チョコの川の上流成分の打ち消しを
+   流用する)。乗る・降りるは足元の判定で自動(ベルトの帯の中に
+   入る/出るだけ)。降り損ねても周回して戻るので詰まない。
+   ベルトの帯は経路の中心線から左右1.05までで、帯の外(壁際)は
+   歩いて通れる。本線はベルトに乗らなくても到達できる。
+   ========================================================= */
+const STAGE6_BELT_SPEED = 3.0;      // 運ばれる速さ(歩き4.8より遅い)
+const STAGE6_BELT_HALF_WIDTH = 1.05; // ベルトの帯の半分の幅
+/** 1階ベルトの周回経路(本線の蛇行+貝の横穴の西列で閉じる輪) */
+const STAGE6_F1_BELT_CELLS: Array<{ r: number; c: number }> = [
+  { r: 2, c: 1 }, { r: 2, c: 2 }, { r: 2, c: 3 }, { r: 2, c: 4 }, { r: 2, c: 5 }, { r: 2, c: 6 }, { r: 2, c: 7 }, { r: 2, c: 8 },
+  { r: 3, c: 8 }, { r: 4, c: 8 },
+  { r: 4, c: 7 }, { r: 4, c: 6 }, { r: 4, c: 5 }, { r: 4, c: 4 }, { r: 4, c: 3 },
+  { r: 5, c: 3 }, { r: 5, c: 2 }, { r: 5, c: 1 }, { r: 4, c: 1 }, { r: 3, c: 1 },
+];
+/** 1階ベルトの降り口(近道=潮の橋 / 宝箱の枝=横穴 / 隠し=南の川沿い) */
+const STAGE6_F1_BELT_EXITS: Array<{ r: number; c: number; kind: 'shortcut' | 'chest' | 'hidden' }> = [
+  { r: 2, c: 5, kind: 'shortcut' },
+  { r: 4, c: 8, kind: 'chest' },
+  { r: 5, c: 3, kind: 'hidden' },
+];
+
+interface Stage6BeltLoop {
+  points: Array<{ x: number; z: number }>;
+  segLens: number[];
+  segStarts: number[];
+  total: number;
+}
+
+/** セルの並び(中心の列)からベルトの周回経路を作る (純粋関数) */
+function stage6BuildBeltLoop(points: Array<{ x: number; z: number }>): Stage6BeltLoop {
+  const segLens: number[] = [];
+  const segStarts: number[] = [];
+  let total = 0;
+  for (let i = 0; i < points.length; i++) {
+    const a = points[i]!;
+    const b = points[(i + 1) % points.length]!;
+    const len = Math.hypot(b.x - a.x, b.z - a.z);
+    segLens.push(len);
+    segStarts.push(total);
+    total += len;
+  }
+  return { points, segLens, segStarts, total };
+}
+if (typeof window !== 'undefined') (window as any).stage6BuildBeltLoop = stage6BuildBeltLoop;
+
+/** 周回経路の距離 s の位置と向き(単位ベクトル)を返す (純粋関数) */
+function stage6BeltPointAt(loop: Stage6BeltLoop, s: number): { x: number; z: number; dx: number; dz: number } {
+  const total = loop.total > 0 ? loop.total : 1;
+  let d = ((s % total) + total) % total;
+  let i = 0;
+  while (i < loop.segLens.length - 1 && d >= loop.segStarts[i]! + loop.segLens[i]!) i++;
+  const a = loop.points[i]!;
+  const b = loop.points[(i + 1) % loop.points.length]!;
+  const len = loop.segLens[i]! > 0 ? loop.segLens[i]! : 1;
+  const t = Math.min(1, Math.max(0, (d - loop.segStarts[i]!) / len));
+  return {
+    x: a.x + (b.x - a.x) * t,
+    z: a.z + (b.z - a.z) * t,
+    dx: (b.x - a.x) / len,
+    dz: (b.z - a.z) / len,
+  };
+}
+if (typeof window !== 'undefined') (window as any).stage6BeltPointAt = stage6BeltPointAt;
+
+/** 座標からベルト経路への最寄り点(距離・周回距離・向き)を返す (純粋関数) */
+function stage6BeltNearest(loop: Stage6BeltLoop, px: number, pz: number): { dist: number; s: number; dx: number; dz: number } {
+  let best = { dist: Number.POSITIVE_INFINITY, s: 0, dx: 1, dz: 0 };
+  for (let i = 0; i < loop.points.length; i++) {
+    const a = loop.points[i]!;
+    const b = loop.points[(i + 1) % loop.points.length]!;
+    const vx = b.x - a.x, vz = b.z - a.z;
+    const len2 = vx * vx + vz * vz;
+    const t = len2 > 0 ? Math.min(1, Math.max(0, ((px - a.x) * vx + (pz - a.z) * vz) / len2)) : 0;
+    const qx = a.x + vx * t, qz = a.z + vz * t;
+    const dist = Math.hypot(px - qx, pz - qz);
+    if (dist < best.dist) {
+      const len = Math.sqrt(len2) > 0 ? Math.sqrt(len2) : 1;
+      best = { dist, s: loop.segStarts[i]! + len * t, dx: vx / len, dz: vz / len };
+    }
+  }
+  return best;
+}
+if (typeof window !== 'undefined') (window as any).stage6BeltNearest = stage6BeltNearest;
+
+/**
+ * ベルトの帯の中にいるかと、運ばれる向きを返す (純粋関数)。
+ * dirSign はベルトの回る向き(+1=経路の並び順 / -1=逆)。
+ * 帯の外では null(歩いて通れる)。
+ */
+function stage6BeltDriftAt(loop: Stage6BeltLoop | null, px: number, pz: number, dirSign: number): { dx: number; dz: number } | null {
+  if (!loop) return null;
+  const near = stage6BeltNearest(loop, px, pz);
+  if (near.dist > STAGE6_BELT_HALF_WIDTH) return null;
+  return { dx: near.dx * dirSign, dz: near.dz * dirSign };
+}
+if (typeof window !== 'undefined') (window as any).stage6BeltDriftAt = stage6BeltDriftAt;
+
+/** 周回距離の円環距離 (純粋関数) */
+function stage6BeltCircDist(a: number, b: number, total: number): number {
+  const d = Math.abs(a - b) % total;
+  return Math.min(d, total - d);
+}
+if (typeof window !== 'undefined') (window as any).stage6BeltCircDist = stage6BeltCircDist;
+
+/* ---------------------------------------------------------
+   2階のベルトの向きの反転と金の皿の門 (純粋関数)
+   --------------------------------------------------------- */
+const STAGE6_BELT_REVERSE_MS = 60000; // 60秒ごとにベルトの向きが逆になる
+const STAGE6_BELT_REVERSE_WARN_MS = 5000;
+const STAGE6_GOLD_GATE_WINDOW = 3.2;  // 金の皿が門の前±3.2にいる間、門が開く
+const STAGE6_GOLD_GATE_GRACE_MS = 2000; // 皿が過ぎても2秒は開いたままにする
+// 金の皿の初期位置は門の26手前。反転の折り返し点で待ち時間が伸びないよう
+// 周期の両端の待ちが釣り合う位置に置く(閉まっている最長は約19秒)。
+const STAGE6_GOLD_PLATE_LEAD = 26;
+
+/** ベルトの向きを経過時間から決める (純粋関数)。+1=経路順 / -1=逆 */
+function stage6BeltDirectionAt(elapsedMs: number): { dirSign: 1 | -1; msToFlip: number; warn: boolean; flipIndex: number } {
+  const flipIndex = Math.floor(elapsedMs / STAGE6_BELT_REVERSE_MS);
+  const dirSign: 1 | -1 = flipIndex % 2 === 0 ? 1 : -1;
+  const msToFlip = STAGE6_BELT_REVERSE_MS - (elapsedMs % STAGE6_BELT_REVERSE_MS);
+  return { dirSign, msToFlip, warn: msToFlip <= STAGE6_BELT_REVERSE_WARN_MS, flipIndex };
+}
+if (typeof window !== 'undefined') (window as any).stage6BeltDirectionAt = stage6BeltDirectionAt;
+
+/**
+ * 反転を繰り返すベルトの上で、皿の周回距離がどう動くか (純粋関数)。
+ * 向きが60秒ごとに逆になるため、皿は「行って戻る」動きを繰り返す。
+ * 1周期(60秒)で進む距離は 速さ×60秒 = 180 で、2階の周回(64)より
+ * 長いので、皿は必ず門の前を通る(詰まない)。
+ */
+function stage6BeltPlateSAt(elapsedMs: number, startS: number, speed: number, total: number): number {
+  const t = elapsedMs / 1000;
+  const periodSec = STAGE6_BELT_REVERSE_MS / 1000;
+  const k = Math.floor(t / periodSec);
+  const rem = t - k * periodSec;
+  const integral = k % 2 === 0 ? rem : periodSec - rem;
+  const s = startS + speed * integral;
+  return ((s % total) + total) % total;
+}
+if (typeof window !== 'undefined') (window as any).stage6BeltPlateSAt = stage6BeltPlateSAt;
+
+/** 金の皿が門の前の窓に入っているか (純粋関数) */
+function stage6GoldPlateInWindow(plateS: number, gateS: number, total: number): boolean {
+  return stage6BeltCircDist(plateS, gateS, total) <= STAGE6_GOLD_GATE_WINDOW;
+}
+if (typeof window !== 'undefined') (window as any).stage6GoldPlateInWindow = stage6GoldPlateInWindow;
+
+/* ---------------------------------------------------------
+   ベルトの実行時状態
+   --------------------------------------------------------- */
+interface Stage6Plate {
+  kind: 'enemy' | 'ingredient' | 'sushi' | 'gold' | 'chest';
+  s: number;
+  mesh: any;
+  foodMesh: any | null;
+  enemy: any | null;
+  taken: boolean;
+}
+let stage6BeltActive: boolean = false;
+let stage6BeltLoop: Stage6BeltLoop | null = null;
+let stage6BeltStartAt: number = 0;
+let stage6BeltDirSign: 1 | -1 = 1;
+let stage6BeltWarnedFlip: number = -1;
+let stage6BeltGuideShown: boolean = false;
+let stage6Plates: Stage6Plate[] = [];
+let stage6GoldGateS: number = 0;
+let stage6GoldGateHandle: any = null;
+let stage6GoldGatePanel: any = null;
+let stage6GoldGateOpen: boolean = false;
+let stage6GoldGateLastInWindowAt: number = -100000;
+let stage6ChestPlateChest: any = null;
+let stage6Waterfall: { x: number; z: number; frontX: number; frontZ: number; landingX: number; landingZ: number; mesh: any; hintUntil: number; soundUntil: number } | null = null;
+let stage6BeltInteractUntil: number = 0;
+
+/** main.ts の移動処理から使う: 今いる場所のベルトの向き(帯の外は null) */
+function getStage6BeltDriftAt(px: number, pz: number): { dx: number; dz: number } | null {
+  if (!stage6BeltActive || currentStageNo !== 6 || currentMapMode !== 'stage') return null;
+  return stage6BeltDriftAt(stage6BeltLoop, px, pz, stage6BeltDirSign);
+}
+if (typeof window !== 'undefined') (window as any).getStage6BeltDriftAt = getStage6BeltDriftAt;
+
+/** ベルトの見た目(帯と筋)を経路に沿って敷く */
+function buildStage6BeltVisual(loop: Stage6BeltLoop): void {
+  const scene = window.scene;
+  if (!scene) return;
+  const beltMat = new THREE.MeshStandardMaterial({ color: 0x3a3f4a, flatShading: true, roughness: 0.6 });
+  const stripeMat = new THREE.MeshStandardMaterial({ color: 0x8a93a8, flatShading: true, roughness: 0.5 });
+  for (let i = 0; i < loop.points.length; i++) {
+    const a = loop.points[i]!;
+    const b = loop.points[(i + 1) % loop.points.length]!;
+    const len = loop.segLens[i]!;
+    if (len <= 0) continue;
+    const seg = new THREE.Group();
+    const band = new THREE.Mesh(new THREE.BoxGeometry(len + 0.35, 0.07, STAGE6_BELT_HALF_WIDTH * 2), beltMat);
+    band.receiveShadow = true;
+    seg.add(band);
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.09, STAGE6_BELT_HALF_WIDTH * 1.5), stripeMat);
+    stripe.position.x = len * 0.25;
+    seg.add(stripe);
+    const stripe2 = stripe.clone();
+    stripe2.position.x = -len * 0.25;
+    seg.add(stripe2);
+    seg.position.set((a.x + b.x) / 2, 0.04, (a.z + b.z) / 2);
+    seg.rotation.y = Math.atan2(-(b.z - a.z), b.x - a.x);
+    scene.add(seg);
+    stageDecorations.push(seg);
+  }
+}
+
+/** ベルトの降り口の目印(色つきの円盤と浮かぶ玉) */
+function buildStage6ExitMarker(x: number, z: number, color: number): void {
+  const scene = window.scene;
+  if (!scene) return;
+  const g = new THREE.Group();
+  const disc = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.55, 0.55, 0.06, 12),
+    new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.35, flatShading: true, roughness: 0.5 })
+  );
+  disc.position.y = 0.1;
+  g.add(disc);
+  const orb = new THREE.Mesh(
+    new THREE.SphereGeometry(0.16, 8, 8),
+    new THREE.MeshBasicMaterial({ color })
+  );
+  orb.position.y = 1.15;
+  g.add(orb);
+  g.position.set(x, 0, z);
+  scene.add(g);
+  stageDecorations.push(g);
+}
+
+/** 皿の見た目を作る(寿司・金の皿・食材) */
+function buildStage6PlateVisual(kind: Stage6Plate['kind']): { mesh: any; foodMesh: any | null } {
+  const g = new THREE.Group();
+  const plateColor = kind === 'gold' ? 0xf6c93d : 0xf2ede2;
+  const plate = new THREE.Mesh(
+    new THREE.CylinderGeometry(kind === 'gold' ? 0.72 : 0.62, kind === 'gold' ? 0.55 : 0.48, 0.09, 14),
+    new THREE.MeshStandardMaterial({ color: plateColor, flatShading: true, roughness: 0.35, emissive: kind === 'gold' ? 0x8a6a10 : 0x000000, emissiveIntensity: kind === 'gold' ? 0.4 : 0 })
+  );
+  plate.position.y = 0.06;
+  plate.castShadow = true;
+  g.add(plate);
+  let foodMesh: any = null;
+  if (kind === 'sushi' || kind === 'ingredient' || kind === 'gold') {
+    foodMesh = new THREE.Group();
+    const rice = new THREE.Mesh(
+      new THREE.BoxGeometry(0.5, 0.18, 0.34),
+      new THREE.MeshStandardMaterial({ color: 0xffffff, flatShading: true, roughness: 0.6 })
+    );
+    rice.position.y = 0.2;
+    foodMesh.add(rice);
+    const topping = new THREE.Mesh(
+      new THREE.BoxGeometry(0.56, 0.09, 0.38),
+      new THREE.MeshStandardMaterial({ color: kind === 'gold' ? 0xf6c93d : 0xe85a5a, flatShading: true, roughness: 0.45 })
+    );
+    topping.position.y = 0.33;
+    foodMesh.add(topping);
+    if (kind === 'gold') {
+      const crown = new THREE.Mesh(
+        new THREE.ConeGeometry(0.16, 0.24, 6),
+        new THREE.MeshStandardMaterial({ color: 0xffe27a, flatShading: true, roughness: 0.3, emissive: 0x8a6a10, emissiveIntensity: 0.5 })
+      );
+      crown.position.y = 0.5;
+      foodMesh.add(crown);
+    }
+    g.add(foodMesh);
+  }
+  return { mesh: g, foodMesh };
+}
+
+/** 皿を1つベルトに乗せる。敵の皿は実物の敵を spawnEnemy で出し、位置を皿に追従させる */
+function addStage6Plate(kind: Stage6Plate['kind'], startS: number): Stage6Plate | null {
+  if (!stage6BeltLoop) return null;
+  const scene = window.scene;
+  const pos = stage6BeltPointAt(stage6BeltLoop, startS);
+  const visual = buildStage6PlateVisual(kind);
+  visual.mesh.position.set(pos.x, 0.08, pos.z);
+  if (scene) scene.add(visual.mesh);
+  stageDecorations.push(visual.mesh);
+  const plate: Stage6Plate = { kind, s: startS, mesh: visual.mesh, foodMesh: visual.foodMesh, enemy: null, taken: false };
+  if (kind === 'enemy') {
+    const enemy = spawnEnemy(pos.x, pos.z, [18, 19, 20, 21, 22]);
+    if (enemy) {
+      enemy.visionRange = 0; // 皿の上では追いかけず、すれ違いで戦闘になる
+      enemy.homeX = pos.x;
+      enemy.homeZ = pos.z;
+      if (enemy.wanderTarget && typeof enemy.wanderTarget.set === 'function') enemy.wanderTarget.set(pos.x, 0, pos.z);
+      plate.enemy = enemy;
+    }
+  }
+  stage6Plates.push(plate);
+  return plate;
+}
+
+/** ベルトでプレイヤーを運ぶ(壁・障害物・範囲外では止まる。ダメージなし) */
+function applyStage6BeltDrift(player: any, drift: { dx: number; dz: number }, dt: number): void {
+  let nx = player.position.x;
+  let nz = player.position.z;
+  const tryX = nx + drift.dx * STAGE6_BELT_SPEED * dt;
+  if (!(typeof collidesWithWalls === 'function' && collidesWithWalls(tryX, nz, 0.4, nx, nz)) &&
+      !(typeof checkCollision === 'function' && checkCollision(tryX, nz, 0.5, nx, nz)) &&
+      !(typeof isFieldPositionAllowed === 'function' && !isFieldPositionAllowed(tryX, nz))) {
+    nx = tryX;
+  }
+  const tryZ = nz + drift.dz * STAGE6_BELT_SPEED * dt;
+  if (!(typeof collidesWithWalls === 'function' && collidesWithWalls(nx, tryZ, 0.4, nx, nz)) &&
+      !(typeof checkCollision === 'function' && checkCollision(nx, tryZ, 0.5, nx, nz)) &&
+      !(typeof isFieldPositionAllowed === 'function' && !isFieldPositionAllowed(nx, tryZ))) {
+    nz = tryZ;
+  }
+  player.position.x = nx;
+  player.position.z = nz;
+}
+
+/** ベルトの状態を止める(ステージ離脱・階の切り替え時) */
+function stopStage6Belt(): void {
+  stage6BeltActive = false;
+  stage6BeltLoop = null;
+  stage6Plates = [];
+  stage6GoldGateHandle = null;
+  stage6GoldGatePanel = null;
+  stage6GoldGateOpen = false;
+  stage6ChestPlateChest = null;
+  stage6Waterfall = null;
+  stage6Bottle = null;
+}
+window.stopStage6Belt = stopStage6Belt;
+
+/* =========================================================
+   2階: 回転寿司の迷宮 (2026/12/09 Phase 3)
+   円形の迷宮。中央がボスの間(厨房)、その周りを円形ベルトが回る。
+   ベルトの外側に席(部屋)が7つ。席の前で降りて探索し、また乗る。
+   金の皿が厨房の前に来たときだけ門が開く。
+   ベルトの帯の外(席側)は歩いて通れるので、ベルトに乗らなくても
+   入口から門の前まで到達できる。
+   ========================================================= */
+const SUSHI_COLS = 11;
+const SUSHI_ROWS = 11;
+const SUSHI_BOSS_CELL = { r: 5, c: 5 };
+const SUSHI_GATE_RING_CELL = { r: 7, c: 5 }; // 厨房の門の前のベルトのセル
+const SUSHI_HEAL_CELL = { r: 9, c: 5 };      // ボス前の静かな間(南の席)
+const SUSHI_WATERFALL_CELL = { r: 9, c: 1 }; // 滝の裏の隠し(南西の席)
+/** 円形ベルトのセル(時計回り) */
+const SUSHI_RING_CELLS: Array<{ r: number; c: number }> = [
+  { r: 3, c: 3 }, { r: 3, c: 4 }, { r: 3, c: 5 }, { r: 3, c: 6 }, { r: 3, c: 7 },
+  { r: 4, c: 7 }, { r: 5, c: 7 }, { r: 6, c: 7 }, { r: 7, c: 7 },
+  { r: 7, c: 6 }, { r: 7, c: 5 }, { r: 7, c: 4 }, { r: 7, c: 3 },
+  { r: 6, c: 3 }, { r: 5, c: 3 }, { r: 4, c: 3 },
+];
+/** 席(部屋)の定義。doorRing は席の前のベルトのセル */
+const SUSHI_SEATS: Array<{ name: string; r0: number; c0: number; h: number; w: number; doorRing: { r: number; c: number } }> = [
+  { name: '北の席', r0: 1, c0: 5, h: 2, w: 2, doorRing: { r: 3, c: 5 } },
+  { name: '北東の席', r0: 1, c0: 8, h: 2, w: 2, doorRing: { r: 3, c: 7 } },
+  { name: '東の席', r0: 5, c0: 8, h: 2, w: 2, doorRing: { r: 5, c: 7 } },
+  { name: '南東の席', r0: 8, c0: 8, h: 2, w: 2, doorRing: { r: 7, c: 7 } },
+  { name: '南の席', r0: 8, c0: 5, h: 2, w: 2, doorRing: { r: 7, c: 5 } },
+  { name: '南西の席', r0: 8, c0: 1, h: 2, w: 2, doorRing: { r: 7, c: 3 } },
+  { name: '西の席', r0: 5, c0: 1, h: 2, w: 2, doorRing: { r: 5, c: 3 } },
+];
+
+function sushiUnwalkableKeys(grid: MazeCell[][], cols: number, rows: number): Set<string> {
+  return seafoodUnwalkableKeys(grid, cols, rows);
+}
+
+function generateSushiMaze(cols: number, rows: number): MazeCell[][] {
+  if (cols !== SUSHI_COLS || rows !== SUSHI_ROWS) return generateMaze(cols, rows);
+  const grid: MazeCell[][] = [];
+  for (let r = 0; r < rows; r++) {
+    const row: MazeCell[] = [];
+    for (let c = 0; c < cols; c++) {
+      row.push({ visited: true, walls: { N: true, S: true, E: true, W: true } });
+    }
+    grid.push(row);
+  }
+  const openBetween = (r1: number, c1: number, r2: number, c2: number): void => {
+    if (r1 < 0 || r1 >= rows || c1 < 0 || c1 >= cols) return;
+    if (r2 < 0 || r2 >= rows || c2 < 0 || c2 >= cols) return;
+    if (r2 === r1 + 1 && c2 === c1) { grid[r1]![c1]!.walls.S = false; grid[r2]![c2]!.walls.N = false; }
+    else if (r2 === r1 - 1 && c2 === c1) { grid[r1]![c1]!.walls.N = false; grid[r2]![c2]!.walls.S = false; }
+    else if (c2 === c1 + 1 && r2 === r1) { grid[r1]![c1]!.walls.E = false; grid[r2]![c2]!.walls.W = false; }
+    else if (c2 === c1 - 1 && r2 === r1) { grid[r1]![c1]!.walls.W = false; grid[r2]![c2]!.walls.E = false; }
+  };
+  const openRoom = (r0: number, c0: number, h: number, w: number): void => {
+    for (let r = r0; r < r0 + h; r++) {
+      for (let c = c0; c < c0 + w; c++) {
+        if (r + 1 < r0 + h) openBetween(r, c, r + 1, c);
+        if (c + 1 < c0 + w) openBetween(r, c, r, c + 1);
+      }
+    }
+  };
+  const openPath = (cells: [number, number][]): void => {
+    for (let i = 0; i + 1 < cells.length; i++) {
+      openBetween(cells[i]![0], cells[i]![1], cells[i + 1]![0], cells[i + 1]![1]);
+    }
+  };
+
+  // 中央の厨房(ボスの間) 3x3。入口は南の門だけ(金の皿の門で塞ぐ)
+  openRoom(4, 4, 3, 3);
+  openBetween(6, 5, 7, 5);
+  // 円形ベルトの輪
+  openPath(SUSHI_RING_CELLS.map(cell => [cell.r, cell.c] as [number, number]));
+  openBetween(4, 3, 3, 3); // 輪を閉じる
+  // 入口(北西の小部屋)から輪の北西角へ
+  openRoom(0, 0, 2, 2);
+  openPath([[1, 1], [1, 2], [2, 2], [2, 3], [3, 3]]);
+  // トレーナーの関所になる行き止まりの小部屋(入口→厨房の距離帯40〜60%)
+  openBetween(2, 3, 2, 4);
+  // 席7つと、席の前(輪)への細道
+  openRoom(1, 5, 2, 2); // 北の席
+  openBetween(2, 5, 3, 5);
+  openRoom(1, 8, 2, 2); // 北東の席
+  openBetween(2, 8, 2, 7);
+  openBetween(2, 7, 3, 7);
+  openRoom(5, 8, 2, 2); // 東の席
+  openBetween(5, 8, 5, 7);
+  openRoom(8, 8, 2, 2); // 南東の席
+  openBetween(8, 8, 8, 7);
+  openBetween(8, 7, 7, 7);
+  openRoom(8, 5, 2, 2); // 南の席(静かな間)
+  openBetween(8, 5, 7, 5);
+  openRoom(8, 1, 2, 2); // 南西の席(滝の裏)
+  openBetween(8, 2, 8, 3);
+  openBetween(8, 3, 7, 3);
+  openRoom(5, 1, 2, 2); // 西の席
+  openBetween(5, 2, 5, 3);
+
+  // 席と入口を currentMazeRooms に登録する(ワープの渦の行き先に使うため)
+  const rooms: MazeRoom[] = SUSHI_SEATS.map(seat => ({
+    r: seat.r0, c: seat.c0, w: seat.w, h: seat.h,
+    centerR: seat.r0 + Math.floor(seat.h / 2), centerC: seat.c0 + Math.floor(seat.w / 2),
+  }));
+  rooms.push({ r: 0, c: 0, w: 2, h: 2, centerR: 0, centerC: 0 });
+  currentMazeRooms = rooms;
+  if (typeof window !== 'undefined') window.currentMazeRooms = rooms;
+  return grid;
+}
+
+/** 潮の橋の見た目(満潮のときだけ出る浮き橋) */
+function buildStage6TideBridge(): any {
+  const g = new THREE.Group();
+  const woodMat = new THREE.MeshStandardMaterial({ color: 0x8a5a2e, flatShading: true, roughness: 0.85 });
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.12, 4.4), woodMat);
+  deck.position.y = 0.1;
+  deck.receiveShadow = true;
+  g.add(deck);
+  for (const dx of [-1.55, 1.55]) {
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.3, 4.4), woodMat);
+    rail.position.set(dx, 0.3, 0);
+    g.add(rail);
+  }
+  g.position.set(cellToWorldX(STAGE6_TIDE_BRIDGE_CELL.c), 0, cellToWorldZ(STAGE6_TIDE_BRIDGE_CELL.r));
+  return g;
+}
+
+/** 漂流瓶の見た目 */
+function buildStage6Bottle(): any {
+  const g = new THREE.Group();
+  const glass = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.16, 0.2, 0.55, 8),
+    new THREE.MeshStandardMaterial({ color: 0x3a8a6a, flatShading: true, roughness: 0.3, transparent: true, opacity: 0.85 })
+  );
+  glass.position.y = 0.28;
+  glass.castShadow = true;
+  g.add(glass);
+  const paper = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.09, 0.09, 0.4, 6),
+    new THREE.MeshStandardMaterial({ color: 0xf2e8c8, flatShading: true, roughness: 0.9 })
+  );
+  paper.position.y = 0.28;
+  g.add(paper);
+  const cork = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.09, 0.11, 0.12, 6),
+    new THREE.MeshStandardMaterial({ color: 0xb08a4a, flatShading: true, roughness: 0.9 })
+  );
+  cork.position.y = 0.6;
+  g.add(cork);
+  return g;
+}
+
+/** 滝の見た目(南西の席の南壁) */
+function buildStage6Waterfall(): any {
+  const g = new THREE.Group();
+  const fall = new THREE.Mesh(
+    new THREE.PlaneGeometry(2.6, 2.4),
+    new THREE.MeshStandardMaterial({ color: 0x6ab8e8, transparent: true, opacity: 0.55, roughness: 0.25, side: THREE.DoubleSide })
+  );
+  fall.position.y = 1.2;
+  g.add(fall);
+  g.userData.fallMesh = fall;
+  const foamMat = new THREE.MeshStandardMaterial({ color: 0xeaf6ff, flatShading: true, roughness: 0.6 });
+  for (let i = 0; i < 5; i++) {
+    const foam = new THREE.Mesh(new THREE.SphereGeometry(0.22 + (i % 3) * 0.06, 7, 6), foamMat);
+    foam.position.set(-1.0 + i * 0.5, 0.12, 0.25);
+    g.add(foam);
+  }
+  const rockMat = new THREE.MeshStandardMaterial({ color: 0x7a7266, flatShading: true, roughness: 0.95 });
+  for (const dx of [-1.5, 1.5]) {
+    const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(0.5, 0), rockMat);
+    rock.position.set(dx, 0.4, 0.1);
+    rock.castShadow = true;
+    g.add(rock);
+  }
+  return g;
 }
 
 function setupStage6Floor1(): void {
@@ -286,7 +877,22 @@ function setupStage6Floor1(): void {
       return { r: Number(parts[0]), c: Number(parts[1]) };
     });
     resetExploration(grid, 'ステージ6 (1かい)');
-    const ledger = beginMazePlacement(grid, cols, rows, stairCell, valleyBlocked);
+    // 2026/12/09 Phase 3: 台帳の距離は潮の橋を閉じた版で計算する
+    // (橋は近道なので、本線の距離帯を崩さないため。ステージ1・2と同じ考え方)。
+    // ベルトのセルと橋のセルは台帳の配置対象から外す(敵・宝箱・飾り・わなを置かない)。
+    const ledgerGrid = cloneMazeGrid(grid);
+    setMazeEdge(ledgerGrid, 2, 5, 'S', false);
+    setMazeEdge(ledgerGrid, 3, 5, 'S', false);
+    const ledgerBlocked = new Set<string>(valleyBlocked);
+    for (const cell of STAGE6_F1_BELT_CELLS) ledgerBlocked.add(`${cell.r},${cell.c}`);
+    ledgerBlocked.add(`${STAGE6_TIDE_BRIDGE_CELL.r},${STAGE6_TIDE_BRIDGE_CELL.c}`);
+    ledgerBlocked.add('6,6'); // 貝殻の模様の宝箱が出る橋のセル
+    const ledger = beginMazePlacement(ledgerGrid, cols, rows, stairCell, ledgerBlocked);
+    for (const cell of STAGE6_F1_BELT_CELLS) {
+      if (!ledger.isClaimed(cell.r, cell.c)) ledger.claimFixed(cell.r, cell.c, 'gimmick');
+    }
+    ledger.claimFixed(STAGE6_F1_BRANCH_CHEST_CELL.r, STAGE6_F1_BRANCH_CHEST_CELL.c, 'chest-fixed');
+    ledger.claimFixed(6, 6, 'gimmick');
 
     setupMazeFloor();
     setHarborAtmosphere();
@@ -302,6 +908,11 @@ function setupStage6Floor1(): void {
     // 2026/12/03 追加: 川と橋の下に水面を出す(見た目だけ)
     spawnSeafoodRiverWater(grid, cols, rows);
 
+    // 2026/12/09 Phase 3: 潮の近道の橋(入場直後は満潮で使える)
+    stage6TideBridgeMesh = buildStage6TideBridge();
+    if (window.scene) window.scene.add(stage6TideBridgeMesh);
+    stageDecorations.push(stage6TideBridgeMesh);
+    stage6TideBridgeHandles = [];
 
     const startX = cellToWorldX(0), startZ = cellToWorldZ(0);
     const player = window.player;
@@ -331,6 +942,8 @@ function setupStage6Floor1(): void {
       // 2026/09/03 追加: 干潮小部屋。釣りゲートに使っていない別方向(openDirs[1])が
       // あれば、そこからさらに1マス奥に隠し小部屋を作る。既存の迷路の壁配置とは
       // 完全に独立した座標(cellConst*1.5ぶん先)を使うため、絶対に重ならない。
+      // 2026/12/09 Phase 3: 小部屋は干潮のときだけ入れる近道で、釣りで開く
+      // 釣りゲートとは二重条件にしない(扉は潮の壁1枚だけ)。
       if (openDirs.length >= 2) {
         const tideDir = openDirs[1]!;
         let niCx = startX, niCz = startZ;
@@ -347,6 +960,8 @@ function setupStage6Floor1(): void {
           addWallSegment(niCx, farZ, cellConst, wallThick);
           addWallSegment(niCx - cellConst / 2, niCz, wallThick, cellConst);
           addWallSegment(niCx + cellConst / 2, niCz, wallThick, cellConst);
+          stage6TideNicheRect = { minX: niCx - cellConst / 2, maxX: niCx + cellConst / 2, minZ: Math.min(doorZ, farZ), maxZ: Math.max(doorZ, farZ) };
+          stage6TideNicheShore = { x: niCx, z: tideDir.key === 'N' ? doorZ + 1.2 : doorZ - 1.2 };
         } else {
           const doorX = tideDir.key === 'E' ? niCx - cellConst * 0.5 : niCx + cellConst * 0.5;
           const farX  = tideDir.key === 'E' ? niCx + cellConst * 0.5 : niCx - cellConst * 0.5;
@@ -355,6 +970,8 @@ function setupStage6Floor1(): void {
           addWallSegment(farX, niCz, wallThick, cellConst);
           addWallSegment(niCx, niCz - cellConst / 2, cellConst, wallThick);
           addWallSegment(niCx, niCz + cellConst / 2, cellConst, wallThick);
+          stage6TideNicheRect = { minX: Math.min(doorX, farX), maxX: Math.max(doorX, farX), minZ: niCz - cellConst / 2, maxZ: niCz + cellConst / 2 };
+          stage6TideNicheShore = { x: tideDir.key === 'E' ? doorX - 1.2 : doorX + 1.2, z: niCz };
         }
 
         spawnChest(niCx, niCz, true, 'stage6-tide-niche-chest');
@@ -365,8 +982,12 @@ function setupStage6Floor1(): void {
       }
     }
 
-    const usedCells = new Set([...valleyBlocked, `0,0`, `${stairCell.r},${stairCell.c}`]);
-    const chestUsed = new Set([...valleyBlocked, `0,0`, `${stairCell.r},${stairCell.c}`]);
+    const usedCells = new Set<string>([...valleyBlocked, `0,0`, `${stairCell.r},${stairCell.c}`]);
+    const chestUsed = new Set<string>([...valleyBlocked, `0,0`, `${stairCell.r},${stairCell.c}`]);
+    for (const cl of ledger.claimsList()) {
+      usedCells.add(`${cl.r},${cl.c}`);
+      chestUsed.add(`${cl.r},${cl.c}`);
+    }
 
     // 2026/12/03 追加(df): 迷宮のトレーナーNPC(1階に1人)
     if (typeof spawnStageTrainers === 'function') {
@@ -380,30 +1001,38 @@ function setupStage6Floor1(): void {
       nextAction: () => setupStage6Floor2(),
     });
 
-    let chestSpawned = 0, chestGuard = 0;
-    while (chestSpawned < 2 && chestGuard < 500) {
-      chestGuard++;
+    // 宝箱は現行どおり2個。1個はベルトの宝箱の枝(岩の横穴)に固定する
+    spawnChest(cellToWorldX(STAGE6_F1_BRANCH_CHEST_CELL.c), cellToWorldZ(STAGE6_F1_BRANCH_CHEST_CELL.r), false,
+      `stage6-f1-chest-${STAGE6_F1_BRANCH_CHEST_CELL.r}-${STAGE6_F1_BRANCH_CHEST_CELL.c}`);
+    {
       const spot = ledger.pick('chest', { bandMin: 0.25, minOffPath: 1, minSeparation: 2, minDistFromStart: 3 });
-      if (!spot) break;
-      const r = spot.r, c = spot.c;
-      chestUsed.add(`${r},${c}`);
-      usedCells.add(`${r},${c}`);
-      spawnChest(cellToWorldX(c), cellToWorldZ(r), false, `stage6-f1-chest-${r}-${c}`);
-      chestSpawned++;
+      if (spot) {
+        chestUsed.add(`${spot.r},${spot.c}`);
+        usedCells.add(`${spot.r},${spot.c}`);
+        spawnChest(cellToWorldX(spot.c), cellToWorldZ(spot.r), false, `stage6-f1-chest-${spot.r}-${spot.c}`);
+      }
     }
 
+    // 隠し(浅): 満潮のときだけ水面に見える貝殻の模様 → 宝箱(きずぐすり固定)
     {
-      let secretGuard = 0;
-      while (secretGuard < 500) {
-        secretGuard++;
-        const spot = ledger.pick('secret', { hidden: true, preferDeadEnd: true, bandMin: 0.2, minSeparation: 2 });
-        if (!spot) break;
-        const r = spot.r, c = spot.c;
-        chestUsed.add(`${r},${c}`);
-        usedCells.add(`${r},${c}`);
-        placeHiddenStageSecret(cellToWorldX(c), cellToWorldZ(r), { kind: 'chest', id: `stage6-f1-secret-${r}-${c}` });
-        break;
-      }
+      const shellX = cellToWorldX(STAGE6_SHELL_WATER_CELL.c);
+      const shellZ = cellToWorldZ(STAGE6_SHELL_WATER_CELL.r) + 1.2;
+      const chestX = cellToWorldX(6);
+      const chestZ = cellToWorldZ(6) - 1.4;
+      const flags = (window as any).storyFlags || {};
+      spawnCrackedSecret(shellX, shellZ, {
+        id: 'stage6-f1-shell-pattern',
+        kind: 'shell',
+        visibleWhen: () => stage6TideHighApplied,
+        soundText: '……水面で 何かが きらりと光った',
+        nearText: '貝殻の模様を調べる',
+        onOpen: () => {
+          spawnChest(chestX, chestZ, false, 'stage6-f1-shell-secret');
+          if (typeof window.showToast === 'function') window.showToast('貝殻の模様のそばに 宝箱があった！');
+        },
+      });
+      // 模様を調べ済みで宝箱が未開封の再訪では、宝箱を最初から出す
+      if (flags['stage6-f1-shell-pattern']) spawnChest(chestX, chestZ, false, 'stage6-f1-shell-secret');
     }
 
     {
@@ -418,14 +1047,33 @@ function setupStage6Floor1(): void {
         spawnCorridorEntrance(cellToWorldX(c), cellToWorldZ(r), 6);
         break;
       }
+    }
+
+    // 2026/12/09 Phase 3: 回転寿司のベルト(皿の敵2体は敵8体のうち2体)
+    stage6BeltLoop = stage6BuildBeltLoop(STAGE6_F1_BELT_CELLS.map(cell => ({ x: cellToWorldX(cell.c), z: cellToWorldZ(cell.r) })));
+    stage6BeltActive = true;
+    stage6BeltStartAt = Date.now();
+    stage6BeltDirSign = 1;
+    stage6BeltWarnedFlip = -1;
+    stage6BeltGuideShown = false;
+    stage6Plates = [];
+    buildStage6BeltVisual(stage6BeltLoop);
+    const exitColors = { shortcut: 0x3ac0e0, chest: 0xf6bd3d, hidden: 0xff8fb3 } as const;
+    for (const exit of STAGE6_F1_BELT_EXITS) {
+      buildStage6ExitMarker(cellToWorldX(exit.c), cellToWorldZ(exit.r), exitColors[exit.kind]);
+    }
+    addStage6Plate('enemy', stage6BeltLoop.total * 0.3);
+    addStage6Plate('enemy', stage6BeltLoop.total * 0.75);
+    addStage6Plate('sushi', stage6BeltLoop.total * 0.55);
 
     // 2026/11/09 追加: 迷宮内モンスター会話イベント
     if (typeof spawnStageMonsterDialogues === 'function') {
       spawnStageMonsterDialogues(6, grid, cols, rows, usedCells);
     }
 
+    // 敵は8体(皿の敵2体+通常6体)
     let spawned = 0, guard = 0;
-    while (spawned < 8 && guard < 500) {
+    while (spawned < 6 && guard < 500) {
       guard++;
       const spot = ledger.pick('enemy', { minSeparation: 2, minDistFromStart: 1 });
       if (!spot) break;
@@ -434,12 +1082,10 @@ function setupStage6Floor1(): void {
       spawnEnemy(cellToWorldX(c), cellToWorldZ(r), [18, 19, 20, 21, 22]);
       spawned++;
     }
-    }
-
 
     scatterMazeDecorations(grid, cols, rows,
       () => (typeof window.buildRockClusterProp === 'function') ? window.buildRockClusterProp(0x7a7266) : new THREE.Group(),
-      { density: 0.3, excludeCells: [{ r: 0, c: 0 }, ...valleyBlockedCells] });
+      { density: 0.3, excludeCells: [{ r: 0, c: 0 }, ...valleyBlockedCells, ...STAGE6_F1_BELT_CELLS, STAGE6_TIDE_BRIDGE_CELL] });
 
     const scene = window.scene;
     let decorPlaced1 = 0, decorGuard1 = 0;
@@ -472,8 +1118,6 @@ function setupStage6Floor1(): void {
           decorPlaced2++;
     }
 
-
-
   });
 
   if (typeof window.showDialogueOnce === 'function' && typeof window.STORY !== 'undefined' && window.STORY.stage6FloorOneMood) {
@@ -484,7 +1128,30 @@ function setupStage6Floor1(): void {
 }
 window.setupStage6Floor1 = setupStage6Floor1;
 
-/** ステージ6・2階 */
+/** 厨房の周りの辺に壁ミミックが付いたら外す(金の皿の門を迂回させないため) */
+function neutralizeStage6KitchenMimic(grid: MazeCell[][]): void {
+  if (typeof wallMimics === 'undefined' || !wallMimics.length) return;
+  const inKitchen = (r: number, c: number): boolean => r >= 4 && r <= 6 && c >= 4 && c <= 6;
+  for (let i = wallMimics.length - 1; i >= 0; i--) {
+    const m = wallMimics[i]!;
+    const r2 = m.edge.dir === 'S' ? m.edge.r + 1 : m.edge.r;
+    const c2 = m.edge.dir === 'E' ? m.edge.c + 1 : m.edge.c;
+    const touchesKitchen = inKitchen(m.edge.r, m.edge.c) !== inKitchen(r2, c2);
+    if (!touchesKitchen) continue;
+    setMazeEdge(grid, m.edge.r, m.edge.c, m.edge.dir, false);
+    if (typeof mazeWallColliders !== 'undefined') {
+      const idx = mazeWallColliders.indexOf(m.collider);
+      if (idx >= 0) mazeWallColliders.splice(idx, 1);
+    }
+    if (window.scene && m.group) window.scene.remove(m.group);
+    if (typeof stageDecorations !== 'undefined') {
+      stageDecorations = stageDecorations.filter(d => d !== m.group);
+    }
+    wallMimics.splice(i, 1);
+  }
+}
+
+/** ステージ6・2階: 回転寿司の迷宮 */
 function setupStage6Floor2(): void {
   currentStageNo = 6;
   currentMapMode = 'stage';
@@ -496,26 +1163,51 @@ function setupStage6Floor2(): void {
   }
   withSeededRandom(STAGE6_F2_SEED, () => {
     clearStageObjects();
-    applyStageMazeSize(6);
+    applyStageMazeSize(6, 2);
 
-    const cols = typeof window.MAZE_COLS === 'number' ? window.MAZE_COLS : 15;
-    const rows = typeof window.MAZE_ROWS === 'number' ? window.MAZE_ROWS : 15;
+    const cols = typeof window.MAZE_COLS === 'number' ? window.MAZE_COLS : SUSHI_COLS;
+    const rows = typeof window.MAZE_ROWS === 'number' ? window.MAZE_ROWS : SUSHI_ROWS;
     const cellConst = typeof window.CELL === 'number' ? window.CELL : 4;
     const wallThick = typeof window.WALL_THICKNESS === 'number' ? window.WALL_THICKNESS : 0.5;
 
     // 2026/12/02 変更: 1かいと同じく、グリッド生成と resetExploration() を
     // setupMazeFloor() の前に回した(理由は1かいと同じ)。
-    const grid     = generateSeafoodValleyMaze(cols, rows);
-    const bossCell = findFarthestCell(grid, cols, rows);
-    const deepCell = findSecondFarthestCell(grid, cols, rows, bossCell.r, bossCell.c);
-    const valleyBlocked = seafoodUnwalkableKeys(grid, cols, rows);
-    const valleyBlockedCells = [...valleyBlocked].map(k => {
+    const grid     = generateSushiMaze(cols, rows);
+    const bossCell = { r: SUSHI_BOSS_CELL.r, c: SUSHI_BOSS_CELL.c };
+    const sushiBlocked = sushiUnwalkableKeys(grid, cols, rows);
+    const sushiBlockedCells = [...sushiBlocked].map(k => {
       const parts = k.split(',');
       return { r: Number(parts[0]), c: Number(parts[1]) };
     });
     resetExploration(grid, 'ステージ6 (2かい)');
-    const ledger = beginMazePlacement(grid, cols, rows, bossCell, valleyBlocked);
+    neutralizeStage6KitchenMimic(grid);
+    // 固定宝箱は入口から一番遠い席のセル(南東の席)。厨房・門・回復・滝のセルは除く
+    const distForChest = bfsDistances(grid, cols, rows, 0, 0);
+    let deepCell = { r: 9, c: 9, d: -1 };
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        if (r >= 4 && r <= 6 && c >= 4 && c <= 6) continue;
+        if (r === SUSHI_GATE_RING_CELL.r && c === SUSHI_GATE_RING_CELL.c) continue;
+        if (r === SUSHI_HEAL_CELL.r && c === SUSHI_HEAL_CELL.c) continue;
+        if (r === SUSHI_WATERFALL_CELL.r && c === SUSHI_WATERFALL_CELL.c) continue;
+        if (SUSHI_RING_CELLS.some(cell => cell.r === r && cell.c === c)) continue;
+        if (distForChest[r]![c]! > deepCell.d) deepCell = { r, c, d: distForChest[r]![c]! };
+      }
+    }
+    // 台帳の配置対象からベルトの輪・厨房・門・回復・滝のセルを外す
+    // (台帳の検証は席と通路のセルで通る。輪と厨房は固定配置として確保する)
+    const ledgerBlocked = new Set<string>(sushiBlocked);
+    for (const cell of SUSHI_RING_CELLS) ledgerBlocked.add(`${cell.r},${cell.c}`);
+    for (let r = 4; r <= 6; r++) for (let c = 4; c <= 6; c++) ledgerBlocked.add(`${r},${c}`);
+    ledgerBlocked.add(`${SUSHI_HEAL_CELL.r},${SUSHI_HEAL_CELL.c}`);
+    ledgerBlocked.add(`${SUSHI_WATERFALL_CELL.r},${SUSHI_WATERFALL_CELL.c}`);
+    const ledger = beginMazePlacement(grid, cols, rows, bossCell, ledgerBlocked);
     ledger.claimFixed(deepCell.r, deepCell.c, 'chest-fixed');
+    ledger.claimFixed(SUSHI_HEAL_CELL.r, SUSHI_HEAL_CELL.c, 'heal');
+    ledger.claimFixed(SUSHI_WATERFALL_CELL.r, SUSHI_WATERFALL_CELL.c, 'gimmick');
+    ledger.claimFixed(SUSHI_GATE_RING_CELL.r, SUSHI_GATE_RING_CELL.c, 'gimmick');
+    // 輪のセルは確保(claim)ではなく配置対象外(blocked)にする。
+    // 確保するとトレーナーの距離帯のセルまで分離条件で弾かれてしまうため
 
     setupMazeFloor();
     setHarborAtmosphere();
@@ -525,9 +1217,74 @@ function setupStage6Floor2(): void {
 
     buildMazeWallsFromGrid(grid, cols, rows);
 
-    // 2026/12/03 追加: 川と橋の下に水面を出す(見た目だけ)
-    spawnSeafoodRiverWater(grid, cols, rows);
+    // 金の皿の門(厨房の南の入口)。金の皿が前に来たときだけ開く
+    const gateX = cellToWorldX(SUSHI_GATE_RING_CELL.c);
+    const gateZ = (cellToWorldZ(6) + cellToWorldZ(7)) / 2;
+    stage6GoldGateHandle = addRemovableWallSegment(gateX, gateZ, cellConst, wallThick);
+    stage6GoldGateOpen = false;
+    stage6GoldGateLastInWindowAt = -100000;
+    {
+      const panel = new THREE.Mesh(
+        new THREE.BoxGeometry(cellConst * 0.92, 1.7, 0.22),
+        new THREE.MeshStandardMaterial({ color: 0xf6c93d, emissive: 0x8a6a10, emissiveIntensity: 0.35, flatShading: true, roughness: 0.35 })
+      );
+      panel.position.set(gateX, 0.95, gateZ);
+      panel.castShadow = true;
+      if (window.scene) window.scene.add(panel);
+      stageDecorations.push(panel);
+      stage6GoldGatePanel = panel;
+    }
 
+    // ボス前の静かな間(南の席の回復スポット)
+    spawnHealSpot(cellToWorldX(SUSHI_HEAL_CELL.c), cellToWorldZ(SUSHI_HEAL_CELL.r));
+
+    // 隠し(深): 南西の席の滝の裏 → 小部屋 → たんぱく質の栄養の扉 → 船の舵輪+図鑑メモ
+    {
+      const wx = cellToWorldX(SUSHI_WATERFALL_CELL.c);
+      const frontZ = cellToWorldZ(SUSHI_WATERFALL_CELL.r);
+      const landingZ = cellToWorldZ(rows);
+      const innerZ = cellToWorldZ(rows + 1);
+      const waterfallMesh = buildStage6Waterfall();
+      waterfallMesh.position.set(wx, 0, frontZ + cellConst / 2 - 0.15);
+      if (window.scene) window.scene.add(waterfallMesh);
+      stageDecorations.push(waterfallMesh);
+      buildMazeOutsideRoom(wx, landingZ, 'S');
+      buildMazeOutsideRoom(wx, innerZ, 'N');
+      spawnReturnLadder(wx - 1.2, landingZ, wx, frontZ);
+      spawnNutritionDoor(wx, landingZ + cellConst / 2, cellConst, wallThick, 'protein', 'stage6-f2-nutrition-door', {
+        onOpen: () => {
+          const flags = (window as any).storyFlags || ((window as any).storyFlags = {});
+          if (!flags.stage6F2ShipWheel) {
+            flags.stage6F2ShipWheel = true;
+            if (typeof window.grantDecorationItem === 'function') window.grantDecorationItem('shipwheel', 1);
+            if (typeof window.showDialogueOnce === 'function') {
+              window.showDialogueOnce('stage6-f2-shipwheel-memo', [
+                { name: '', text: '船の舵輪を見つけた！ 島に飾れる家具だ。' },
+                { name: '', text: '図鑑メモ: 魚はたんぱく質が豊富。筋肉や体の材料になる。' },
+                {
+                  choiceTitle: '滝の裏のメモ',
+                  choice: [
+                    { label: '大切に持ち帰ろう', tone: 'serious', lines: [{ name: '', text: '船の舵輪を 大切にしまった。' }] },
+                    { label: '島に飾ろう', tone: 'normal', lines: [{ name: '', text: '島に飾るのが楽しみだ。' }] },
+                    { label: '回して船ごっこをしよう', tone: 'funny', lines: [{ name: '', text: '舵を回すまねをして、少しだけ船長気分になった。' }] },
+                  ],
+                },
+              ]);
+            }
+          }
+        },
+      });
+      const wheelProp = buildShipWheelProp();
+      wheelProp.position.set(wx, 0, innerZ);
+      if (window.scene) window.scene.add(wheelProp);
+      stageDecorations.push(wheelProp);
+      stage6Waterfall = {
+        x: wx, z: frontZ + cellConst / 2 - 0.15,
+        frontX: wx, frontZ,
+        landingX: wx, landingZ,
+        mesh: waterfallMesh, hintUntil: 0, soundUntil: 0,
+      };
+    }
 
     const startX = cellToWorldX(0), startZ = cellToWorldZ(0);
     const player = window.player;
@@ -541,8 +1298,12 @@ function setupStage6Floor2(): void {
       m.position.set(startX + (i - 1) * 0.7, 0, Math.max(startZ - 1.3 * (i + 1), startZ - 1.1));
     });
 
-    const usedCells = new Set([...valleyBlocked, `0,0`, `${bossCell.r},${bossCell.c}`, `${deepCell.r},${deepCell.c}`]);
-    const chestUsed = new Set([...valleyBlocked, `0,0`, `${bossCell.r},${bossCell.c}`, `${deepCell.r},${deepCell.c}`]);
+    const usedCells = new Set<string>([...sushiBlocked, `0,0`, `${bossCell.r},${bossCell.c}`, `${deepCell.r},${deepCell.c}`]);
+    const chestUsed = new Set<string>([...sushiBlocked, `0,0`, `${bossCell.r},${bossCell.c}`, `${deepCell.r},${deepCell.c}`]);
+    for (const cl of ledger.claimsList()) {
+      usedCells.add(`${cl.r},${cl.c}`);
+      chestUsed.add(`${cl.r},${cl.c}`);
+    }
 
     // 2026/12/03 追加(df): 迷宮のトレーナーNPC(2階に1人)
     if (typeof spawnStageTrainers === 'function') {
@@ -556,26 +1317,48 @@ function setupStage6Floor2(): void {
 
     spawnChest(cellToWorldX(deepCell.c), cellToWorldZ(deepCell.r), false, 'stage6-f2-fixed-chest');
 
+    // 円形ベルトと皿(宝箱は現行どおり2個で、もう1個は皿に乗って回る)
+    stage6BeltLoop = stage6BuildBeltLoop(SUSHI_RING_CELLS.map(cell => ({ x: cellToWorldX(cell.c), z: cellToWorldZ(cell.r) })));
+    stage6BeltActive = true;
+    stage6BeltStartAt = Date.now();
+    stage6BeltDirSign = 1;
+    stage6BeltWarnedFlip = -1;
+    stage6BeltGuideShown = false;
+    stage6Plates = [];
+    buildStage6BeltVisual(stage6BeltLoop);
+    for (const seat of SUSHI_SEATS) {
+      buildStage6ExitMarker(cellToWorldX(seat.doorRing.c), cellToWorldZ(seat.doorRing.r), 0xf2ede2);
+    }
+    const gatePos = stage6BeltNearest(stage6BeltLoop, gateX, cellToWorldZ(SUSHI_GATE_RING_CELL.r));
+    stage6GoldGateS = gatePos.s;
+    const total = stage6BeltLoop.total;
+    addStage6Plate('gold', ((stage6GoldGateS - STAGE6_GOLD_PLATE_LEAD) % total + total) % total);
+    addStage6Plate('enemy', total * 0.34);
+    addStage6Plate('enemy', total * 0.67);
+    addStage6Plate('ingredient', total * 0.17);
+    addStage6Plate('ingredient', total * 0.5);
+    addStage6Plate('ingredient', total * 0.84);
     {
-      let chestGuard = 0;
-      while (chestGuard < 500) {
-        chestGuard++;
-        const spot = ledger.pick('chest', { bandMin: 0.25, minOffPath: 1, minSeparation: 2, minDistFromStart: 3 });
-        if (!spot) break;
-        const r = spot.r, c = spot.c;
-        chestUsed.add(`${r},${c}`);
-        usedCells.add(`${r},${c}`);
-        spawnChest(cellToWorldX(c), cellToWorldZ(r), false, `stage6-f2-chest-${r}-${c}`);
-        break;
+      const chestPlate = addStage6Plate('chest', total * 0.75);
+      if (chestPlate) {
+        const pos = stage6BeltPointAt(stage6BeltLoop, chestPlate.s);
+        spawnChest(pos.x, pos.z, false, 'stage6-f2-chest-plate');
+        const chestList: any[] = (typeof chests !== 'undefined') ? chests : [];
+        stage6ChestPlateChest = chestList.find((ch: any) => ch.id === 'stage6-f2-chest-plate') || null;
+        if (stage6ChestPlateChest && stage6ChestPlateChest.mesh) {
+          stage6ChestPlateChest.mesh.position.y = 0.14;
+        }
       }
+    }
 
     // 2026/11/09 追加: 迷宮内モンスター会話イベント
     if (typeof spawnStageMonsterDialogues === 'function') {
       spawnStageMonsterDialogues(6, grid, cols, rows, usedCells);
     }
 
+    // 敵は10体(皿の敵2体+席などの通常8体)
     let spawned = 0, guard = 0;
-    while (spawned < 10 && guard < 500) {
+    while (spawned < 8 && guard < 500) {
       guard++;
       const spot = ledger.pick('enemy', { minSeparation: 2, minDistFromStart: 1 });
       if (!spot) break;
@@ -584,12 +1367,10 @@ function setupStage6Floor2(): void {
       spawnEnemy(cellToWorldX(c), cellToWorldZ(r), [18, 19, 20, 21, 22]);
       spawned++;
     }
-    }
-
 
     scatterMazeDecorations(grid, cols, rows,
       () => (typeof window.buildRockClusterProp === 'function') ? window.buildRockClusterProp(0x7a7266) : new THREE.Group(),
-      { density: 0.3, excludeCells: [{ r: 0, c: 0 }, ...valleyBlockedCells] });
+      { density: 0.3, excludeCells: [{ r: 0, c: 0 }, ...sushiBlockedCells, ...SUSHI_RING_CELLS] });
 
     const scene = window.scene;
     let decorPlaced1 = 0, decorGuard1 = 0;
@@ -622,27 +1403,44 @@ function setupStage6Floor2(): void {
           decorPlaced2++;
     }
 
-
   });
 
-  if (typeof window.showDialogueOnce === 'function' && typeof window.STORY !== 'undefined' && window.STORY.stage6FloorTwoMood) {
+  if (typeof window.showDialogueOnce === 'function') {
+    const showMood = (): void => {
+      if (typeof window.STORY !== 'undefined' && window.STORY.stage6FloorTwoMood) {
+        window.showDialogueOnce('seenStage6FloorTwoMood', window.STORY.stage6FloorTwoMood);
+      }
+    };
     if (typeof window.scopedStoryTimeout === 'function') {
-      window.scopedStoryTimeout(() => window.showDialogueOnce('seenStage6FloorTwoMood', window.STORY.stage6FloorTwoMood), 400);
+      window.scopedStoryTimeout(() => window.showDialogueOnce('seenStage6SushiMazeGuide', [
+        { name: '', text: '回転寿司の迷宮だ。ベルトに乗ると運ばれるよ。' },
+        { name: '', text: '金の皿が厨房の前に来たときだけ、門が開く。' },
+        {
+          choiceTitle: '回転寿司の迷宮',
+          choice: [
+            { label: '金の皿を待とう', tone: 'serious', lines: [{ name: '', text: '金の皿のタイミングを 見はらうことにした。' }] },
+            { label: '席を回ってみよう', tone: 'normal', lines: [{ name: '', text: '席には 宝箱や敵がいるかもしれない。' }] },
+            { label: 'お寿司、食べたいな', tone: 'funny', lines: [{ name: '', text: 'おなかが鳴る前に 進むことにした。' }] },
+          ],
+        },
+      ], showMood), 400);
     }
   }
 }
 window.setupStage6Floor2 = setupStage6Floor2;
 
 /* ---------------------------------------------------------
-   2026/09/03 追加: 干潮/満潮サイクルの管理。
-   小部屋そのものはsetupStage6Floor1内で1回だけ生成し、ここでは
-   取り外し可能な壁(stage6TideWallHandle)の着脱と、警告バッジの
-   表示だけを行う。既存の迷路生成・進行ルートには一切関与しない。
+   潮の満ち引きの管理 (2026/12/09 Phase 3 で90秒周期に変更)。
+   小部屋と橋は setupStage6Floor1 で1回だけ作り、ここでは
+   取り外し可能な壁の着脱・押し戻し・漂流瓶・警告バッジだけを行う。
+   本線(入口→階段)はどちらの潮でも通れる。
 --------------------------------------------------------- */
 function startStage6TideCycle(): void {
-  stage6TideOpen = false;
-  stage6TideNextSwitchAt = Date.now() + STAGE6_TIDE_INTERVAL_MS;
-  stage6TideWarned = false;
+  stage6TideStartAt = Date.now();
+  stage6TideHighApplied = true;
+  stage6TideWarnedHalf = -1;
+  stage6BottleSpawned = false;
+  stage6Bottle = null;
   stage6TideBadgeState = -1;
 }
 window.startStage6TideCycle = startStage6TideCycle;
@@ -652,13 +1450,18 @@ function stopStage6TideCycle(): void {
   stage6TideWallHandle = null;
   stage6TideWallX = null;
   stage6TideWallZ = null;
+  stage6TideNicheRect = null;
+  stage6TideNicheShore = null;
+  stage6TideBridgeHandles = [];
+  stage6TideBridgeMesh = null;
   const badge = document.getElementById('stage6-tide-badge');
   if (badge) badge.style.display = 'none';
   stage6TideBadgeState = -1;
+  stopStage6Belt();
 }
 window.stopStage6TideCycle = stopStage6TideCycle;
 
-/** 満潮に戻す際、記憶しておいた座標で壁を再生成する */
+/** 満潮に戻す際、記憶しておいた座標で小部屋の壁を再生成する */
 function rebuildStage6TideWall(): void {
   if (stage6TideWallX === null || stage6TideWallZ === null) return;
   if (typeof addRemovableWallSegment === 'function') {
@@ -666,7 +1469,95 @@ function rebuildStage6TideWall(): void {
   }
 }
 
-/** ステージ6の干潮/満潮サイクルを進める(毎フレーム呼び出す) */
+/** 橋のセルの矩形と岸(押し戻し用) */
+function stage6TideBridgeGeom(): {
+  rect: { minX: number; maxX: number; minZ: number; maxZ: number };
+  northShore: { x: number; z: number };
+  southShore: { x: number; z: number };
+} {
+  const cellConst = typeof window.CELL === 'number' ? window.CELL : 4;
+  const cx = cellToWorldX(STAGE6_TIDE_BRIDGE_CELL.c);
+  const cz = cellToWorldZ(STAGE6_TIDE_BRIDGE_CELL.r);
+  return {
+    rect: { minX: cx - cellConst / 2, maxX: cx + cellConst / 2, minZ: cz - cellConst / 2, maxZ: cz + cellConst / 2 },
+    northShore: { x: cx, z: cellToWorldZ(2) },
+    southShore: { x: cx, z: cellToWorldZ(4) },
+  };
+}
+
+/** 潮の切り替わりで、潮のセルにいるプレイヤーと仲間を岸へ押し戻す(ダメージなし) */
+function stage6TidePushback(toHigh: boolean): void {
+  const player = window.player;
+  if (!player) return;
+  const geom = stage6TideBridgeGeom();
+  const targets: Array<{ obj: any; dx: number; dz: number }> = [{ obj: player, dx: 0, dz: 0 }];
+  const fieldPartyModels: any[] = window.fieldPartyModels || [];
+  fieldPartyModels.forEach((m, i) => targets.push({ obj: m, dx: (i - 1) * 0.7, dz: 0.5 }));
+  let pushed = false;
+  for (const t of targets) {
+    const pos = t.obj.position;
+    if (!pos) continue;
+    // 満潮になる瞬間は小部屋から、干潮になる瞬間は橋の上から押し戻す
+    const target = toHigh
+      ? stage6TidePushTarget(pos.x, pos.z, null, null, null, stage6TideNicheRect, stage6TideNicheShore)
+      : stage6TidePushTarget(pos.x, pos.z, geom.rect, geom.northShore, geom.southShore, null, null);
+    if (target) {
+      pos.x = target.x + t.dx;
+      pos.z = target.z + t.dz;
+      pushed = true;
+    }
+  }
+  if (pushed) {
+    if (typeof window.SFX !== 'undefined' && typeof window.SFX.surprisePop === 'function') window.SFX.surprisePop();
+    if (typeof window.showToast === 'function') window.showToast('潮に押し戻された……');
+  }
+}
+
+/** 満潮のたびに漂流瓶が流れ着くことがある(1入場1回まで) */
+function stage6MaybeSpawnBottle(): void {
+  if (stage6BottleSpawned) return;
+  if (Math.random() >= 0.6) return;
+  stage6BottleSpawned = true;
+  const bx = cellToWorldX(6) - 1.3;
+  const bz = cellToWorldZ(6);
+  const mesh = buildStage6Bottle();
+  mesh.position.set(bx, 0, bz);
+  if (window.scene) window.scene.add(mesh);
+  stageDecorations.push(mesh);
+  stage6Bottle = { mesh, x: bx, z: bz, hintUntil: 0 };
+  if (typeof window.showToast === 'function') window.showToast('漂流瓶が流れ着いている……');
+}
+
+/** 漂流瓶を開ける(コインか手紙の会話) */
+function stage6OpenBottle(): void {
+  if (!stage6Bottle) return;
+  const bottle = stage6Bottle;
+  stage6Bottle = null;
+  if (window.scene) window.scene.remove(bottle.mesh);
+  stageDecorations = stageDecorations.filter(d => d !== bottle.mesh);
+  if (Math.random() < 0.5) {
+    const coins = 90 + Math.floor(Math.random() * 61);
+    if (typeof window.coins === 'number') window.coins += coins;
+    if (typeof window.SFX !== 'undefined' && typeof window.SFX.coin === 'function') window.SFX.coin();
+    if (typeof window.showToast === 'function') window.showToast(`漂流瓶の中に コインが入っていた！ +${coins}`);
+    if (typeof window.saveGame === 'function') window.saveGame(false);
+  } else if (typeof window.showDialogue === 'function') {
+    window.showDialogue([
+      { name: '', text: '漂流瓶の中に 手紙が入っていた。' },
+      { name: '', text: '「潮の音が聞こえたら、貝殻の模様を探してみて」' },
+      {
+        choiceTitle: '漂流瓶の手紙',
+        choice: [
+          { label: '模様を探してみよう', tone: 'serious', lines: [{ name: '', text: '水面を よく見ることにした。' }] },
+          { label: '誰の手紙だろう', tone: 'normal', lines: [{ name: '', text: '差出人の名前は かすれて読めなかった。' }] },
+          { label: '返事を瓶に入れよう', tone: 'funny', lines: [{ name: '', text: '返事の代わりに 小さな貝殻を入れて流した。' }] },
+        ],
+      },
+    ]);
+  }
+}
+
+/** ステージ6の潮の満ち引きを進める(毎フレーム呼び出す) */
 function updateStage6Tide(): void {
   if (!stage6TideNicheActive) return;
   if (typeof currentStageNo === 'undefined' || currentStageNo !== 6 || currentMapMode !== 'stage' || stage6Floor !== 1) return;
@@ -674,35 +1565,230 @@ function updateStage6Tide(): void {
   if (!badge) return;
 
   const now = Date.now();
-  const msLeft = stage6TideNextSwitchAt - now;
+  const st = stage6TideStateAt(now - stage6TideStartAt);
 
-  if (msLeft <= 0) {
-    stage6TideOpen = !stage6TideOpen;
-    stage6TideNextSwitchAt = now + STAGE6_TIDE_INTERVAL_MS;
-    stage6TideWarned = false;
-    if (stage6TideOpen) {
+  if (st.warn && stage6TideWarnedHalf !== st.halfIndex) {
+    stage6TideWarnedHalf = st.halfIndex;
+    if (typeof window.SFX !== 'undefined' && typeof window.SFX.shipWhistle === 'function') window.SFX.shipWhistle();
+    if (typeof window.showToast === 'function') {
+      window.showToast(st.high ? 'そろそろ 潮が引く ころだ……' : 'そろそろ 潮が満ちてくる ころだ……');
+    }
+  }
+
+  if (st.high !== stage6TideHighApplied) {
+    stage6TideHighApplied = st.high;
+    if (typeof window.SFX !== 'undefined' && typeof window.SFX.elementCast === 'function') window.SFX.elementCast('water');
+    if (st.high) {
+      // 満潮: 小部屋を閉じ、橋を使えるようにする
+      stage6TidePushback(true);
+      rebuildStage6TideWall();
+      for (const h of stage6TideBridgeHandles) removeRemovableWallSegment(h);
+      stage6TideBridgeHandles = [];
+      if (stage6TideBridgeMesh) stage6TideBridgeMesh.visible = true;
+      if (typeof window.showToast === 'function') window.showToast('潮が満ちてきた……橋が使えるようになった！');
+      stage6MaybeSpawnBottle();
+    } else {
+      // 干潮: 小部屋を開き、橋を閉じる
+      stage6TidePushback(false);
       if (stage6TideWallHandle && typeof removeRemovableWallSegment === 'function') {
         removeRemovableWallSegment(stage6TideWallHandle);
         stage6TideWallHandle = null;
       }
+      const cellConst = typeof window.CELL === 'number' ? window.CELL : 4;
+      const wallThick = typeof window.WALL_THICKNESS === 'number' ? window.WALL_THICKNESS : 0.5;
+      const bx = cellToWorldX(STAGE6_TIDE_BRIDGE_CELL.c);
+      stage6TideBridgeHandles = [
+        addRemovableWallSegment(bx, (cellToWorldZ(2) + cellToWorldZ(3)) / 2, cellConst, wallThick),
+        addRemovableWallSegment(bx, (cellToWorldZ(3) + cellToWorldZ(4)) / 2, cellConst, wallThick),
+      ];
+      if (stage6TideBridgeMesh) stage6TideBridgeMesh.visible = false;
       if (typeof window.showToast === 'function') window.showToast('潮が引いた……！ 隠れた道が現れた！');
-    } else {
-      rebuildStage6TideWall();
-      if (typeof window.showToast === 'function') window.showToast('潮が満ちてきた……');
-    }
-  } else if (!stage6TideWarned && msLeft <= STAGE6_TIDE_WARN_MS) {
-    stage6TideWarned = true;
-    if (typeof window.showToast === 'function') {
-      window.showToast(stage6TideOpen ? 'そろそろ 潮が満ちてくる ころだ……' : 'そろそろ 潮が引く ころだ……');
     }
   }
 
-  const newState = stage6TideOpen ? 1 : 0;
+  const newState = stage6TideHighApplied ? 0 : 1;
   if (newState !== stage6TideBadgeState) {
     stage6TideBadgeState = newState;
-    badge.textContent = stage6TideOpen ? '干潮 (道が開いている)' : '満潮';
-    badge.style.color = stage6TideOpen ? '#3ac0e0' : 'var(--ink)';
+    badge.textContent = stage6TideHighApplied ? '満潮 (橋が使える)' : '干潮 (道が開いている)';
+    badge.style.color = stage6TideHighApplied ? 'var(--ink)' : '#3ac0e0';
     badge.style.display = 'flex';
   }
 }
 window.updateStage6Tide = updateStage6Tide;
+
+/* ---------------------------------------------------------
+   ベルト・金の皿の門・滝・漂流瓶の毎フレーム更新
+   --------------------------------------------------------- */
+
+/** 金の皿の門の開閉を反映する */
+function stage6ApplyGoldGate(open: boolean): void {
+  if (open === stage6GoldGateOpen) return;
+  stage6GoldGateOpen = open;
+  if (open) {
+    if (stage6GoldGateHandle) {
+      removeRemovableWallSegment(stage6GoldGateHandle);
+      stage6GoldGateHandle = null;
+    }
+    if (stage6GoldGatePanel) stage6GoldGatePanel.visible = false;
+    const player = window.player;
+    if (player) {
+      const gateX = cellToWorldX(SUSHI_GATE_RING_CELL.c);
+      const gateZ = cellToWorldZ(SUSHI_GATE_RING_CELL.r);
+      if (Math.hypot(player.position.x - gateX, player.position.z - gateZ) < 11) {
+        if (typeof window.SFX !== 'undefined' && typeof window.SFX.fanfare === 'function') window.SFX.fanfare();
+        if (typeof window.showToast === 'function') window.showToast('金の皿が来た！ 厨房の門が開いた！');
+      }
+    }
+  } else {
+    const cellConst = typeof window.CELL === 'number' ? window.CELL : 4;
+    const wallThick = typeof window.WALL_THICKNESS === 'number' ? window.WALL_THICKNESS : 0.5;
+    stage6GoldGateHandle = addRemovableWallSegment(
+      cellToWorldX(SUSHI_GATE_RING_CELL.c), (cellToWorldZ(6) + cellToWorldZ(7)) / 2, cellConst, wallThick
+    );
+    if (stage6GoldGatePanel) stage6GoldGatePanel.visible = true;
+  }
+}
+
+/** プレイヤーが厨房の中にいるか(門が閉まっても中に閉じ込めないため) */
+function stage6PlayerInKitchen(): boolean {
+  const player = window.player;
+  if (!player) return false;
+  const cellConst = typeof window.CELL === 'number' ? window.CELL : 4;
+  const minX = cellToWorldX(4) - cellConst / 2, maxX = cellToWorldX(6) + cellConst / 2;
+  const minZ = cellToWorldZ(4) - cellConst / 2, maxZ = cellToWorldZ(6) + cellConst / 2;
+  return player.position.x >= minX && player.position.x <= maxX
+    && player.position.z >= minZ && player.position.z <= maxZ;
+}
+
+/** ステージ6のベルトまわりを進める(毎フレーム呼び出す) */
+function updateStage6Belt(dt: number = 0.016): void {
+  if (!stage6BeltActive || !stage6BeltLoop) return;
+  if (typeof currentStageNo === 'undefined' || currentStageNo !== 6 || currentMapMode !== 'stage') return;
+  if (typeof window.dialogueOpen !== 'undefined' && window.dialogueOpen) return;
+  if (typeof window.confirmDialogOpen !== 'undefined' && window.confirmDialogOpen) return;
+  if (window.battleState) return;
+  const player = window.player;
+  if (!player) return;
+  const loop = stage6BeltLoop;
+  const now = Date.now();
+  const elapsed = now - stage6BeltStartAt;
+
+  // 2階: 一定時間ごとにベルトの向きが逆になる(5秒前に知らせる)
+  if (stage6Floor === 2) {
+    const dir = stage6BeltDirectionAt(elapsed);
+    if (dir.warn && stage6BeltWarnedFlip !== dir.flipIndex) {
+      stage6BeltWarnedFlip = dir.flipIndex;
+      if (typeof window.SFX !== 'undefined' && typeof window.SFX.shipWhistle === 'function') window.SFX.shipWhistle();
+      if (typeof window.showToast === 'function') window.showToast('そろそろ ベルトの向きが 逆になる……');
+    }
+    if (dir.dirSign !== stage6BeltDirSign) {
+      stage6BeltDirSign = dir.dirSign;
+      if (typeof window.showToast === 'function') window.showToast('ベルトの向きが 逆になった！');
+    }
+  }
+
+  // 皿を進める
+  for (const plate of stage6Plates) {
+    plate.s = ((plate.s + stage6BeltDirSign * STAGE6_BELT_SPEED * dt) % loop.total + loop.total) % loop.total;
+    const pos = stage6BeltPointAt(loop, plate.s);
+    if (plate.mesh) {
+      plate.mesh.position.set(pos.x, 0.08, pos.z);
+      plate.mesh.rotation.y = Math.atan2(pos.dx * stage6BeltDirSign, pos.dz * stage6BeltDirSign);
+    }
+    if (plate.kind === 'enemy' && plate.enemy && plate.enemy.alive && plate.enemy.mesh) {
+      plate.enemy.mesh.position.x = pos.x;
+      plate.enemy.mesh.position.z = pos.z;
+      plate.enemy.homeX = pos.x;
+      plate.enemy.homeZ = pos.z;
+      if (plate.enemy.wanderTarget && typeof plate.enemy.wanderTarget.set === 'function') {
+        plate.enemy.wanderTarget.set(pos.x, 0, pos.z);
+      }
+      plate.enemy.mesh.rotation.y = Math.atan2(pos.dx * stage6BeltDirSign, pos.dz * stage6BeltDirSign);
+    }
+    if (plate.kind === 'chest' && stage6ChestPlateChest && !stage6ChestPlateChest.opened && stage6ChestPlateChest.mesh) {
+      stage6ChestPlateChest.mesh.position.set(pos.x, 0.14, pos.z);
+    }
+    if (plate.kind === 'ingredient' && !plate.taken) {
+      const dist = Math.hypot(player.position.x - pos.x, player.position.z - pos.z);
+      if (dist < 1.3) {
+        plate.taken = true;
+        if (plate.foodMesh) plate.foodMesh.visible = false;
+        if (typeof window.grantFieldHarvest === 'function') window.grantFieldHarvest('vegetable', 1);
+        if (typeof window.SFX !== 'undefined' && typeof window.SFX.pickup === 'function') window.SFX.pickup();
+        if (typeof window.showToast === 'function') window.showToast('お皿の やさいを もらった！');
+        if (typeof window.saveGame === 'function') window.saveGame(false);
+      }
+    }
+  }
+
+  // 金の皿の門(2階)
+  if (stage6Floor === 2) {
+    const gold = stage6Plates.find(p => p.kind === 'gold');
+    if (gold) {
+      if (stage6GoldPlateInWindow(gold.s, stage6GoldGateS, loop.total)) stage6GoldGateLastInWindowAt = now;
+      const open = stage6GoldPlateInWindow(gold.s, stage6GoldGateS, loop.total)
+        || now - stage6GoldGateLastInWindowAt <= STAGE6_GOLD_GATE_GRACE_MS
+        || stage6PlayerInKitchen();
+      stage6ApplyGoldGate(open);
+    }
+  }
+
+  // ベルトで運ぶ。チョコの川と重なる区間(1階の行2)では川の流れが運ぶため、
+  // ベルトの運搬は重ねない(速さが二重になって速くなりすぎるのを防ぐ)。
+  // 逆走防止は main.ts 側で川・ベルトの両方に効いている。
+  const drift = stage6BeltDriftAt(loop, player.position.x, player.position.z, stage6BeltDirSign);
+  const riverDrift = typeof (window as any).getChocoRiverDriftAt === 'function'
+    ? (window as any).getChocoRiverDriftAt(player.position.x, player.position.z) : null;
+  if (drift && !riverDrift) {
+    if (!stage6BeltGuideShown) {
+      stage6BeltGuideShown = true;
+      if (typeof window.showToast === 'function') {
+        window.showToast(stage6Floor === 1
+          ? 'ベルトに乗ると運ばれるよ。降りたい場所で 横に歩いてね'
+          : 'ベルトに乗ると運ばれるよ。席の前で 横に歩くと降りられる');
+      }
+    }
+    applyStage6BeltDrift(player, drift, dt);
+  }
+
+  const keys = window.keys || {};
+
+  // 漂流瓶(1階)
+  if (stage6Floor === 1 && stage6Bottle) {
+    const dist = Math.hypot(player.position.x - stage6Bottle.x, player.position.z - stage6Bottle.z);
+    if (dist < 1.7) {
+      if ((keys['z'] || keys['enter']) && performance.now() > stage6BottleInteractUntil) {
+        stage6BottleInteractUntil = performance.now() + 900;
+        stage6OpenBottle();
+      } else if (performance.now() > stage6Bottle.hintUntil) {
+        stage6Bottle.hintUntil = performance.now() + 2400;
+        if (typeof window.showToast === 'function') window.showToast(`${interactPressLabel()} 漂流瓶をあける`);
+      }
+    }
+  }
+
+  // 滝の裏(2階): 音→近づく→Zで裏へ
+  if (stage6Floor === 2 && stage6Waterfall) {
+    const wf = stage6Waterfall;
+    if (wf.mesh && wf.mesh.userData.fallMesh) {
+      wf.mesh.userData.fallMesh.material.opacity = 0.5 + Math.sin(performance.now() * 0.004) * 0.08;
+    }
+    const dist = Math.hypot(player.position.x - wf.x, player.position.z - wf.z);
+    if (dist < 7 && dist >= 2.4 && performance.now() > wf.soundUntil) {
+      wf.soundUntil = performance.now() + 7000;
+      if (typeof window.showToast === 'function') window.showToast('……水の音がする');
+    }
+    if (dist < 2.4) {
+      if ((keys['z'] || keys['enter']) && performance.now() > stage6BeltInteractUntil) {
+        stage6BeltInteractUntil = performance.now() + 900;
+        player.position.set(wf.landingX, 0, wf.landingZ);
+        if (typeof window.SFX !== 'undefined' && typeof window.SFX.surprisePop === 'function') window.SFX.surprisePop();
+        if (typeof window.showToast === 'function') window.showToast('滝の裏に 小さな部屋があった！');
+      } else if (performance.now() > wf.hintUntil) {
+        wf.hintUntil = performance.now() + 2400;
+        if (typeof window.showToast === 'function') window.showToast(`${interactPressLabel()} 滝の裏を調べる`);
+      }
+    }
+  }
+}
+window.updateStage6Belt = updateStage6Belt;

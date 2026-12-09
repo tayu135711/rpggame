@@ -482,12 +482,48 @@ api.applyMotionParts(wpnModel, 0.34, 0.5, 'slash', melonProfile);
 const wpnWindup = wpnSword.rotation.x;
 api.applyMotionParts(wpnModel, 0.6, 0.5, 'slash', melonProfile);
 const wpnStrike = wpnSword.rotation.x;
+const wpnStrikeZ = wpnSword.rotation.z;
 api.applyMotionParts(wpnModel, 1, 0.5, 'slash', melonProfile);
-check('武器が構えで後ろへ引いて発動で振り抜ける', wpnWindup < -0.5 && wpnStrike > 0.5, 'windup=' + wpnWindup.toFixed(2) + ' strike=' + wpnStrike.toFixed(2));
-check('武器の振りは終わりに元の向きへ戻る', Math.abs(wpnSword.rotation.x) < 1e-9 && Math.abs(wpnSword.rotation.z) < 1e-9);
+check('武器が構えで後ろへ引いて発動で振り抜ける', wpnWindup < -0.5 && wpnStrike > 0.5 && Math.abs(wpnStrikeZ) > 0.5, 'windup=' + wpnWindup.toFixed(2) + ' strike=' + wpnStrike.toFixed(2) + ' z=' + wpnStrikeZ.toFixed(2));
+check('武器の振りは終わりに元の向きへ戻る', Math.abs(wpnSword.rotation.x) < 1e-9 && Math.abs(wpnSword.rotation.y) < 1e-9 && Math.abs(wpnSword.rotation.z) < 1e-9);
 api.resetMotionParts(wpnModel);
 check('武器の振り幅が腕より大きい(剣が主役になる)', fxSrc.includes("swing * 1.25 * amp") && fxSrc.includes("hasWeapon && p.role === 'armR' ? 1.05"));
 api.resetMotionParts(partModel);
+
+// 内蔵武器(刀・葉の剣・槍)が武器パーツとして登録され振れる(2026/12/09 夜間監査)
+const builtinModel = new THREE.Group();
+const builtinBody = new THREE.Mesh(new THREE.SphereGeometry(0.6, 12, 10), new THREE.MeshBasicMaterial());
+builtinBody.position.y = 0.8; builtinModel.add(builtinBody);
+for (let i = 0; i < 10; i++) {
+  const deco = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.3, 0.3), new THREE.MeshBasicMaterial());
+  deco.position.set(0.5, 1.4, 0); builtinModel.add(deco);
+}
+const builtinSword = new THREE.Group();
+builtinSword.position.set(0.4, 0.4, 0.1); builtinSword.rotation.z = -0.8;
+const builtinBlade = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.6, 4), new THREE.MeshBasicMaterial());
+builtinBlade.position.y = 0.3; builtinSword.add(builtinBlade);
+builtinModel.add(builtinSword);
+builtinModel.userData = { weaponMesh: builtinSword, weaponKind: 'sword' };
+const builtinParts = api.registerMotionParts(builtinModel);
+check('内蔵武器が登録上限に押し出されず武器パーツになる', builtinParts.some(p => p.role === 'weapon' && p.node === builtinSword));
+const builtinBaseZ = builtinSword.rotation.z;
+api.applyMotionParts(builtinModel, 0.6, 0.5, 'slash', melonProfile);
+check('内蔵武器が発動で振れる', Math.abs(builtinSword.rotation.z - builtinBaseZ) > 0.5, 'z=' + builtinSword.rotation.z.toFixed(2));
+api.resetMotionParts(builtinModel);
+check('内蔵武器の振りは終わりに元の向きへ戻る', Math.abs(builtinSword.rotation.z - builtinBaseZ) < 1e-9);
+const stage6Src = read('js/models-stage6.ts');
+const stage23Src = read('js/models-stage2-3.ts');
+const wreckSrc = read('js/models-event-wreck.ts');
+check('まぐろ一太刀の刀が武器として明示登録される', stage6Src.includes("g.userData.weaponMesh = katana") && stage6Src.includes("g.userData.weaponKind = 'sword'"));
+check('パイナップル鎧武者の葉の剣が武器として明示登録される', stage23Src.includes("g.userData.weaponMesh = leafSword"));
+check('期限切れ缶づめ兵の槍が柄と穂先一体で武器登録される', wreckSrc.includes("g.userData.weaponMesh = spear") && wreckSrc.includes("g.userData.weaponKind = 'spear'"));
+const battleSceneSrc = read('js/battle-scene.ts');
+check('常時武器の名前判定が敵と味方で統一される', (battleSceneSrc.match(/weaponKindForName\(String\(/g) || []).length >= 2 && battleSceneSrc.includes('太刀|鎧武者|武者'));
+check('内蔵武器がある場合は後付け武器を重ねない', battleSceneSrc.includes('m.userData.weaponMesh ? null'));
+const roomSrc = read('js/online-room.ts');
+check('対戦の攻撃とくぎが一律 bolt にならない', !roomSrc.includes("event.actionType === 'skill' ? 'bolt'") && roomSrc.includes('pvpSkillMotion'));
+check('対戦の必殺技で武器FXが出る', roomSrc.includes('spawnUltimateWeaponFX(attackerModel, pvpUltimateMotion'));
+check('対戦の技モーションが相手側へも伝わる', roomSrc.includes("motion: typeof candidate.motion === 'string'") && roomSrc.includes("'spin', 'heal', 'buff', 'jump', 'slash'"));
 
 console.log(`\ncharacter motion profiles test: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

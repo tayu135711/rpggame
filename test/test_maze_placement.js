@@ -73,6 +73,26 @@ const generateSeafoodValleyMaze = loadActualFunction('js/maze-stage6.ts', 'gener
   currentMazeRooms: [], window: {}, generateMaze: () => null,
 }).invoke;
 const seafoodUnwalkableKeys = loadActualFunction('js/maze-stage6.ts', 'seafoodUnwalkableKeys').invoke;
+const generateSushiMaze = loadActualFunction('js/maze-stage6.ts', 'generateSushiMaze', {
+  SUSHI_COLS: 11, SUSHI_ROWS: 11,
+  SUSHI_RING_CELLS: [
+    { r: 3, c: 3 }, { r: 3, c: 4 }, { r: 3, c: 5 }, { r: 3, c: 6 }, { r: 3, c: 7 },
+    { r: 4, c: 7 }, { r: 5, c: 7 }, { r: 6, c: 7 }, { r: 7, c: 7 },
+    { r: 7, c: 6 }, { r: 7, c: 5 }, { r: 7, c: 4 }, { r: 7, c: 3 },
+    { r: 6, c: 3 }, { r: 5, c: 3 }, { r: 4, c: 3 },
+  ],
+  SUSHI_SEATS: [
+    { name: '北の席', r0: 1, c0: 5, h: 2, w: 2, doorRing: { r: 3, c: 5 } },
+    { name: '北東の席', r0: 1, c0: 8, h: 2, w: 2, doorRing: { r: 3, c: 7 } },
+    { name: '東の席', r0: 5, c0: 8, h: 2, w: 2, doorRing: { r: 5, c: 7 } },
+    { name: '南東の席', r0: 8, c0: 8, h: 2, w: 2, doorRing: { r: 7, c: 7 } },
+    { name: '南の席', r0: 8, c0: 5, h: 2, w: 2, doorRing: { r: 7, c: 5 } },
+    { name: '南西の席', r0: 8, c0: 1, h: 2, w: 2, doorRing: { r: 7, c: 3 } },
+    { name: '西の席', r0: 5, c0: 1, h: 2, w: 2, doorRing: { r: 5, c: 3 } },
+  ],
+  currentMazeRooms: [], window: {}, generateMaze: () => null,
+}).invoke;
+const sushiUnwalkableKeys = loadActualFunction('js/maze-stage6.ts', 'sushiUnwalkableKeys', { seafoodUnwalkableKeys }).invoke;
 const surpriseIsNearHotspot = loadActualFunction('js/maze-generate.ts', 'surpriseIsNearHotspot').invoke;
 const findSurpriseCorridorCells = loadActualFunction('js/maze-generate.ts', 'findSurpriseCorridorCells', { surpriseIsNearHotspot }).invoke;
 const findSurpriseRiverCorridors = loadActualFunction('js/maze-generate.ts', 'findSurpriseRiverCorridors', { findSurpriseCorridorCells }).invoke;
@@ -291,8 +311,8 @@ function simulateFloor(label, grid, cols, rows, blockedKeys, opts) {
       const nr = dialogue.r + d.dr, nc = dialogue.c + d.dc;
       if (!ledger.walkable(nr, nc)) continue;
       pairTried = true;
-      pairOk = ledger.claim(nr, nc, 'dialogue-pair');
-      break;
+      // 相方は開いている隣セルのどれかに置ければよい(実コードは同じセル内に並ぶ)
+      if (ledger.claim(nr, nc, 'dialogue-pair')) { pairOk = true; break; }
     }
     check(`${label}: 会話の相方は歩行可能な隣セルに置ける`, pairTried && pairOk);
   }
@@ -340,11 +360,17 @@ function simulateFloor(label, grid, cols, rows, blockedKeys, opts) {
   // (ステージ1の1階は川の区間を固定しているため、専用チェックで確かめる)
   if (!opts.skipRiver) {
     const river = chooseRiverCandidate(grid, cols, rows, goal);
-    if (opts.stage === 6) {
-      // 渓谷は一本道で戻りループが無いため、現行レイアウトでは川を置かない
-      // (Phase 1 の潮ギミック再設計でループを足すまでの仕様どおりの結果)
-      check(`${label}: 戻りループが無いためチョコの川を置かない`,
-        river.chosen === null, `candidates=${river.candidateCount} valid=${river.validCount}`);
+    if (opts.stage === 6 && opts.floor === 1) {
+      // 2026/12/09 Phase 3: 貝の横穴の接続と潮の橋で戻りループが成立し、
+      // チョコの川を置けるようになった
+      check(`${label}: 戻りループが成立しチョコの川を置ける`, !!river.chosen,
+        `candidates=${river.candidateCount} valid=${river.validCount}`);
+      if (river.chosen) {
+        const ind = independentRiverCheck(grid, cols, rows, goal, river.chosen);
+        check(`${label}: 川の流れは入口→ゴール向きで下流端から入口へ戻れる`,
+          ind.monotonic && ind.startToGoal && ind.downstreamToStart,
+          JSON.stringify(ind));
+      }
     } else {
       check(`${label}: 置けるチョコの川の候補がある`, !!river.chosen,
         `candidates=${river.candidateCount} valid=${river.validCount}`);
@@ -563,12 +589,47 @@ for (const stage of [3, 5, 7, 8]) {
   }
 }
 
-console.log('--- ステージ6(渓谷 15x7) ---');
+console.log('--- ステージ6(1階渓谷 15x7 / 2階回転寿司 11x11) ---');
 {
   const grid = generateSeafoodValleyMaze(15, 7);
   const blocked = seafoodUnwalkableKeys(grid, 15, 7);
-  simulateFloor('S6F1', grid, 15, 7, blocked, { stage: 6, floor: 1, enemies: 8, trainer: true, seed: 601 });
-  simulateFloor('S6F2', grid, 15, 7, blocked, { stage: 6, floor: 2, enemies: 10, trainer: true, seed: 602 });
+  // 2026/12/09 Phase 3: ベルトの輪・潮の橋・宝箱の枝を固定配置として確保する
+  const beltCells = [
+    [2, 1], [2, 2], [2, 3], [2, 4], [2, 5], [2, 6], [2, 7], [2, 8],
+    [3, 8], [4, 8], [4, 7], [4, 6], [4, 5], [4, 4], [4, 3],
+    [5, 3], [5, 2], [5, 1], [4, 1], [3, 1],
+  ];
+  simulateFloor('S6F1', grid, 15, 7, blocked, {
+    stage: 6, floor: 1, enemies: 8, trainer: true, seed: 601,
+    extraClaims: [
+      ...beltCells.map(([r, c]) => ({ r, c, owner: 'gimmick' })),
+      { r: 3, c: 5, owner: 'gimmick' },
+      { r: 4, c: 11, owner: 'chest-fixed' },
+      { r: 6, c: 6, owner: 'gimmick' },
+    ],
+  });
+  // 2階は回転寿司の迷宮(円形)。ゴールは中央の厨房(5,5)
+  const sushiGrid = generateSushiMaze(11, 11);
+  const sushiBlocked = sushiUnwalkableKeys(sushiGrid, 11, 11);
+  // 輪と厨房は確保(claim)ではなく配置対象外(blocked)にする。
+  // 輪を確保するとトレーナーの距離帯セルまで分離条件で弾かれてしまうため
+  // (実コードの setupStage6Floor2 と同じ扱い)。
+  const ringCells = [
+    [3, 3], [3, 4], [3, 5], [3, 6], [3, 7], [4, 7], [5, 7], [6, 7], [7, 7],
+    [7, 6], [7, 5], [7, 4], [7, 3], [6, 3], [5, 3], [4, 3],
+  ];
+  for (const [r, c] of ringCells) sushiBlocked.add(`${r},${c}`);
+  // 厨房は配置対象外。ただしゴール(5,5)は台帳が goal として確保するため除く
+  for (let r = 4; r <= 6; r++) for (let c = 4; c <= 6; c++) {
+    if (!(r === 5 && c === 5)) sushiBlocked.add(`${r},${c}`);
+  }
+  simulateFloor('S6F2', sushiGrid, 11, 11, sushiBlocked, {
+    stage: 6, floor: 2, enemies: 10, trainer: true, seed: 602, goal: { r: 5, c: 5 },
+    extraClaims: [
+      { r: 9, c: 5, owner: 'heal' },
+      { r: 9, c: 1, owner: 'gimmick' },
+    ],
+  });
 }
 
 console.log('--- チョコの川の上流成分(純粋関数) ---');
@@ -586,6 +647,8 @@ console.log('--- 配線の静的チェック ---');
     const src = read(`js/maze-stage${n}.ts`);
     check(`stage${n}: 両フロアが辺ベース壁生成を使う`,
       (src.match(/buildMazeWallsFromGrid\(grid, cols, rows/g) || []).length >= 2);
+    // 2026/12/09 変更(迷宮再設計 Phase 2): 2階はショートカットを閉じた
+    // ledgerGrid で台帳を開始するため、どちらも数える
     check(`stage${n}: 両フロアが配置台帳を開始する`,
       (src.match(/beginMazePlacement\((grid|ledgerGrid), cols, rows/g) || []).length >= 2);
     check(`stage${n}: 全セル×4方向の壁ループが残っていない`,

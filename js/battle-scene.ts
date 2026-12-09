@@ -2001,7 +2001,7 @@ function weaponKindForName(name: string): string | null {
     const byMotion = weaponKindForUltimateMotion(entry.ultimateMotion);
     if (byMotion) return byMotion;
   }
-  if (/騎士|剣|ナイト|ヒーロー|侍|ニンジャ|忍者|海賊|ガード/.test(name || '')) return 'sword';
+  if (/騎士|剣|ナイト|ヒーロー|侍|ニンジャ|忍者|海賊|ガード|太刀|鎧武者|武者/.test(name || '')) return 'sword';
   return null;
 }
 
@@ -2012,15 +2012,23 @@ function weaponKindForName(name: string): string | null {
 // 名前で判定するので、進化形(金いくらの大群など)も同じ扱いになる。
 // いくらの大群はユーザーの指定で絶対に手足なし。
 // 2026/12/03 見直し(dg):
-//   ・妖精は羽で浮いているので 'arms'(ぶどう妖精トリオ。足を付けると浮遊感が壊れる)。
 //   ・するめんは触手が脚がわりなので 'none'(触手のほかに足を付けると不自然)。
-//   ・モデル内蔵の手足があるキャラ(大福おばけの腕、パイナップル鎧武者・マスクメロン将軍・
+//   ・モデル内蔵の手足があるキャラ(パイナップル鎧武者・マスクメロン将軍・
 //     カニ衛兵隊長・カニロードの脚)は、ビルダー側で userData.armL/armR/legL/legR に
 //     登録してあるので、ensureModelArmNodes は重ねて付けない(トレーナーモデルと同じ決まり)。
+// 2026/12/09 変更(ユーザー指示「丸い球状のキャラは手足ないようにしてほしい」):
+//   体が丸い球・玉の集まりのキャラは 'none' に寄せた。対象は名前で判定するので
+//   進化形(ビターチョコドロップ・大樹のぬし・黒蜜大福おばけ等)も同じ扱いになる。
+//   ビルダー内蔵の手足(チョコドロップ・大福おばけの腕、シュークリームぼうず等の足)も外した。
+//   残した判断: マスクメロン将軍(肩あてのある将軍)、ダークモンブラン(ドレス姿)、
+//   カビカビ船長(コート姿)、期限切れ卵兵(盾と内蔵の足がある兵士)、
+//   あんぱん地蔵(手を合わせた地蔵の内蔵の前脚)、カニ系(カニの脚と爪)は
+//   衣装・装備の一部として手足を残した。主人公の大福おばけ姿は釣り竿を持つため腕を残した。
 function limbPolicyFor(name: string): 'both' | 'arms' | 'none' {
   const n = String(name || '');
   if (/いくら|うに大王|ドーナツリング|みたらし団子|分身|するめん|板チョコ/.test(n)) return 'none';
-  if (/スライム|ゼリー|ぷよ|おばけ|ゴースト|雲|ほし|星|炎|火の玉|精霊|の精|ゆらり|妖精|ドロップ/.test(n)) return 'arms';
+  if (/ドロップ|のぬし|おばけ|スライム|たこやき|ハンバーグ|メロンパン|あんぱん|小籠包|シュークリーム|マカロン|梅干し|麹|かき氷|くさりたまご|からあげ|みかん|甲板員|妖精トリオ|菌王/.test(n)) return 'none';
+  if (/ゼリー|ぷよ|ゴースト|雲|ほし|星|炎|火の玉|精霊|の精|ゆらり|妖精/.test(n)) return 'arms';
   return 'both';
 }
 
@@ -2099,7 +2107,9 @@ function ensureModelArmNodes(m: BattleObject3DLike, opts: { name?: string; withW
       if (side > 0) {
         // 2026/12/02 追加(常時武器): 必殺技の武器を右手に常時持たせる。
         // weaponKind が無ければ武器なし(withWeapon=true のときは剣)。
-        const weaponKind = opts.weaponKind || (opts.withWeapon ? 'sword' : null);
+        // 2026/12/09 修正(夜間監査): モデル内蔵の武器(刀・葉の剣・槍など)がある場合は
+        // そちらを武器として使い、後付けの武器を重ねない。
+        const weaponKind = m.userData.weaponMesh ? null : (opts.weaponKind || (opts.withWeapon ? 'sword' : null));
         const weapon = weaponKind ? buildMiniWeaponMesh(weaponKind) : null;
         if (weapon) {
           const weaponScale = Math.max(0.65, Math.min(1.4, rawH * 0.85));
@@ -2414,9 +2424,9 @@ function placeBattleModels(): void {
     m.visible            = true;
     // 2026/12/02 追加(常時武器): 必殺技の武器を常時持たせる。必殺技が無いキャラは
     // 今まで通り名前で判定する(騎士・忍者などは剣)。
-    const isKnightOrWeaponAlly = /騎士|剣|ナイト|ヒーロー|侍|ニンジャ|忍者/.test(String(f.name || ''));
+    // 2026/12/09 修正(夜間監査): 敵側と判定を統一し、敵でも味方でも同じ武器を持つようにする。
     const allyWeaponKind = weaponKindForUltimateMotion(f.typeRef?.ultimateMotion)
-      || (isKnightOrWeaponAlly ? 'sword' : null);
+      || weaponKindForName(String(f.name || ''));
     ensureModelArmNodes(m, { name: f.name, weaponKind: allyWeaponKind });
     battleScene.add(m);
     allyModels.push(m);
@@ -2485,9 +2495,9 @@ function placeBattleModels(): void {
       tagCharacterMotionIdentity(m, e);
       // 2026/12/02 追加(常時武器): 必殺技の武器を常時持たせる。必殺技が無い敵は
       // 今まで通り名前で判定する(海賊・ガードなどは剣)。
-      const isWeaponEnemy = /騎士|剣|ナイト|海賊|ガード/.test(String(e.type?.name || ''));
+      // 2026/12/09 修正(夜間監査): 味方側と判定を統一する(忍者などが敵でも剣を持つ)。
       const enemyWeaponKind = weaponKindForUltimateMotion(e.type?.ultimateMotion)
-        || (isWeaponEnemy ? 'sword' : null);
+        || weaponKindForName(String(e.type?.name || ''));
       ensureModelArmNodes(m, { name: e.type?.name, weaponKind: enemyWeaponKind });
       if (e.colorVariant && typeof window.applyColorVariantToMesh === 'function') {
         window.applyColorVariantToMesh(m, e.colorVariant.colorHex, e.colorVariant.emissiveHex, e.colorVariant.intensity);

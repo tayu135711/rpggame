@@ -30,9 +30,10 @@ function cssRule(selector) {
 // ---------- 1. 試練ステージへの近道ボタン ----------
 console.log('\n[trial-button] 説明文に重ならない配置');
 {
-  const footerM = html.match(/id="stage-preview-footer">([\s\S]*?)<\/div>/);
-  check('アクションバー (#stage-preview-footer) がある', !!footerM);
-  const footerInner = footerM ? footerM[1] : '';
+  const footerStart = html.indexOf('id="stage-preview-footer"');
+  const footerEnd = html.indexOf('id="btn-stage-select-exit"', footerStart);
+  check('アクションバー (#stage-preview-footer) がある', footerStart >= 0 && footerEnd > footerStart);
+  const footerInner = footerStart >= 0 && footerEnd > footerStart ? html.slice(footerStart, footerEnd) : '';
   check('試練ボタンがアクションバー内にある', footerInner.includes('id="btn-open-ex-stage-select"'));
   check('出発ボタンも同じアクションバー内にある', footerInner.includes('id="btn-depart"'));
   check('試練ボタンは画面直下の浮動配置に戻っていない',
@@ -57,12 +58,16 @@ console.log('\n[trial-button] 説明文に重ならない配置');
   check('詳細ペイン全体はスクロールしない (フッターが画面外へ出ない)',
     /overflow:\s*hidden/.test(paneRule) && !/overflow-y:\s*auto/.test(paneRule), paneRule);
   const bodyRule = cssRule('#stage-preview-body');
-  check('本文だけがスクロールする', /overflow-y:\s*auto/.test(bodyRule) && /min-height:\s*0/.test(bodyRule));
+  check('本文だけがスクロールする', /overflow-y:\s*auto/.test(bodyRule) && /min-height:\s*calc\(1\.65em \* 3/.test(bodyRule), bodyRule);
+  check('スマホ横持ちではペイン内スクロールでも出発バーが固定される',
+    /@media \(orientation: landscape\) and \(max-height: 520px\)[\s\S]*?#stage-detail-pane \{ overflow-y: auto;/.test(css)
+    && /#stage-preview-footer \{[^}]*position:\s*sticky;[^}]*bottom:\s*0;/.test(css));
   const heroRule = cssRule('#stage-preview-hero');
-  check('プレビューは高さ不足時に縮む', /flex:\s*0 1 auto/.test(heroRule) && /min-height:/.test(heroRule), heroRule);
+  check('プレビューは高さ不足時に縮む', /flex:\s*1 1 230px/.test(heroRule) && /min-height:/.test(heroRule), heroRule);
   const enemiesRule = cssRule('#stage-preview-enemies');
-  check('出現敵の枠も縮んで内部スクロールする',
-    /flex:\s*0 1 auto/.test(enemiesRule) && /overflow-y:\s*auto/.test(enemiesRule), enemiesRule);
+  const enemyListRule = cssRule('#stage-preview-enemy-list');
+  check('出現敵の枠は高さを保ちチップが横スクロールする',
+    /flex:\s*0 0 auto/.test(enemiesRule) && /flex-wrap:\s*nowrap/.test(enemyListRule) && /overflow-x:\s*auto/.test(enemyListRule), enemiesRule + enemyListRule);
 }
 
 // ---------- 2. とくぎ/アイテムパネル ----------

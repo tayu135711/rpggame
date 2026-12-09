@@ -244,12 +244,7 @@ function buildMoldyMochiDeckhand(_opts: { ally?: boolean } = {}) {
     mop.position.set(0.72 + off, 0.18, 0.2);
     g.add(mop);
   });
-  // 足
-  [-0.22, 0.22].forEach(lx => {
-    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.11, 0.2, 6), mochiMat);
-    leg.position.set(lx, 0.1, 0.05);
-    g.add(leg);
-  });
+  // 2026/12/09 変更: 丸い球状のキャラは手足なし(ユーザー指示)。内蔵の足を外した(モップとスカーフは残す)。
   addMoldSpots(g, [[-0.35, 0.75, 0.35, 0.13], [0.3, 0.4, 0.44, 0.12], [-0.48, 0.5, 0.15, 0.1], [0.05, 0.95, 0.25, 0.1], [-0.15, 0.3, 0.47, 0.09], [0.4, 0.7, -0.3, 0.11]], 0x5a9e4a);
   return g;
 }
@@ -567,13 +562,19 @@ function buildExpiredCanSoldier(_opts: { ally?: boolean } = {}) {
     g.add(brow);
   });
   // やり(栓抜きの槍)
+  // 2026/12/09 修正(夜間監査): 柄と穂先を1つの武器グループにし、振りのときに離れないようにする。
   const poleMat = new THREE.MeshStandardMaterial({ color: 0x8a5a2a, flatShading: true });
+  const spear = new THREE.Group();
+  spear.position.set(0.58, 0.35, 0.1);
   const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.5, 6), poleMat);
-  pole.position.set(0.58, 0.8, 0.1);
-  g.add(pole);
+  pole.position.set(0, 0.45, 0);
+  spear.add(pole);
   const tip = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.2, 6), tinMat);
-  tip.position.set(0.58, 1.62, 0.1);
-  g.add(tip);
+  tip.position.set(0, 1.27, 0);
+  spear.add(tip);
+  g.add(spear);
+  g.userData.weaponMesh = spear;
+  g.userData.weaponKind = 'spear';
   // 足
   [-0.18, 0.18].forEach(lx => {
     const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.09, 0.2, 6), tinMat);
@@ -848,13 +849,7 @@ function buildUmeboshiSprite(opts: { ally?: boolean } = {}) {
   smile.position.set(0, 0.44, 0.42);
   smile.rotation.z = Math.PI;
   g.add(smile);
-  // 足
-  [-0.16, 0.16].forEach(lx => {
-    const foot = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), umeMat);
-    foot.scale.set(1, 0.6, 1.2);
-    foot.position.set(lx, 0.07, 0.1);
-    g.add(foot);
-  });
+  // 2026/12/09 変更: 丸い球状のキャラは手足なし(ユーザー指示)。内蔵の足を外した。
   return g;
 }
 
@@ -909,13 +904,7 @@ function buildChouxCreamKid(_opts: { ally?: boolean } = {}) {
     cheek.position.set(cx, 0.42, 0.36);
     g.add(cheek);
   });
-  // 足
-  [-0.18, 0.18].forEach(lx => {
-    const foot = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), puffMat);
-    foot.scale.set(1, 0.6, 1.25);
-    foot.position.set(lx, 0.06, 0.08);
-    g.add(foot);
-  });
+  // 2026/12/09 変更: 丸い球状のキャラは手足なし(ユーザー指示)。内蔵の足を外した。
   return g;
 }
 
@@ -1080,13 +1069,7 @@ function buildMacaronSprite(opts: { ally?: boolean } = {}) {
   star.position.y = 1.06;
   star.rotation.y = Math.PI / 4;
   g.add(star);
-  // 足
-  [-0.16, 0.16].forEach(lx => {
-    const foot = new THREE.Mesh(new THREE.SphereGeometry(0.085, 8, 6), shellMat);
-    foot.scale.set(1, 0.6, 1.25);
-    foot.position.set(lx, 0.06, 0.08);
-    g.add(foot);
-  });
+  // 2026/12/09 変更: 丸い球状のキャラは手足なし(ユーザー指示)。内蔵の足を外した。
   return g;
 }
 

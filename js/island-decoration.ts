@@ -88,6 +88,14 @@ const DECORATION_ITEM_DEFS: DecorationItemDef[] = [
   { key: 'lookout',    label: 'みはらし台',       build: () => buildLookoutPlatform(), icon: '🗼', price: 120, theme: '自然', source: 'shop', starter: false, unlockStage: 13 , effect: { atk: 1 }},
   { key: 'hydrangea',  label: 'あじさいの花だん', build: () => buildFlowerBed([0x8a7fd6, 0x6a9ad6, 0xc9a6e8][Math.floor(Math.random() * 3)]), icon: '💐', price: 130, theme: '自然', source: 'shop', starter: false, unlockStage: 16 , effect: { mp: 2 }},
   { key: 'sunsetparasol', label: 'ゆうやけのパラソル席', build: () => buildParasolTable(0xf28c4b), icon: '🌇', price: 140, theme: '海', source: 'shop', starter: false, unlockStage: 16 , effect: { hp: 6 }},
+  { key: 'bamboolantern', label: '竹の行灯',   build: () => buildBambooLanternProp(), icon: '🏮', price: 0,  theme: '和風', source: 'hidden', starter: false, effect: { mp: 2 }},
+  { key: 'fruitshelf',    label: 'フルーツの棚', build: () => buildFruitShelfProp(),    icon: '🍎', price: 0,  theme: 'お菓子', source: 'hidden', starter: false, effect: { hp: 4 }},
+  { key: 'spiritlamp',    label: '精霊のランプ', build: () => buildSpiritLampProp(),    icon: '🔮', price: 0,  theme: 'ふしぎ', source: 'hidden', starter: false, effect: { mp: 3 }},
+  { key: 'irontable',     label: '鉄板テーブル', build: () => buildIronTableProp(),     icon: '🍳', price: 0,  theme: 'お菓子', source: 'hidden', starter: false, effect: { hp: 5 }},
+  // 2026/12/09 追加(迷宮再設計 Phase 3): ステージ8の深い隠し(窯の裏の壁を食べる)の家具。
+  { key: 'kilnornament',  label: '窯の置物',     build: () => buildKilnOrnamentProp(),  icon: '🍞', price: 0,  theme: 'お菓子', source: 'hidden', starter: false, effect: { hp: 3 }},
+  // 2026/12/09 追加(迷宮再設計 Phase 3): ステージ6の深い隠し(滝の裏)の家具。
+  { key: 'shipwheel',     label: '船の舵輪',   build: () => buildShipWheelProp(),     icon: '🛞', price: 0,  theme: '海',   source: 'hidden', starter: false, effect: { atk: 1 }},
 ];
 
 /** ピッカーでテーマ別に並べる順番 */
@@ -156,7 +164,10 @@ window.getDecorationOwnedCount = getDecorationOwnedCount;
    将来家具が増えても暴走しないよう、合計にも上限を付けた。
 --------------------------------------------------------- */
 interface DecorationBonuses { hp: number; atk: number; mp: number; }
-const DECORATION_BONUS_CAPS: DecorationBonuses = { hp: 60, atk: 10, mp: 20 };
+// 2026/12/09 変更(迷宮再設計 Phase 3): 隠し家具4種(精霊のランプ・船の舵輪・鉄板テーブル・
+// 窯の置物)の追加で全置き合計がHP+67/攻撃+10/MP+22になるため、上限を引き上げた
+// (図鑑ボーナスHP+130・攻撃+18より小さい水準は維持)。
+const DECORATION_BONUS_CAPS: DecorationBonuses = { hp: 70, atk: 12, mp: 25 };
 let decoHpBonusApplied = 0;
 let decoAtkBonusApplied = 0;
 let decoMpBonusApplied = 0;
@@ -327,7 +338,7 @@ window.rollChestFurnitureKey = rollChestFurnitureKey;
 // デコ部屋やパラソルのような大きい家具で通り抜けたり、小物の周りで
 // 必要以上に道を塞いだりする。
 const DECORATION_OBSTACLE_RADII: Record<string, number> = {
-  bench: 0.8, flowerbed: 0.95, lantern: 0.55, cottage: 1.25,
+  bench: 0.8, flowerbed: 0.95, lantern: 0.55, cottage: 1.25, bamboolantern: 0.45, fruitshelf: 0.75, spiritlamp: 0.45, irontable: 0.85, kilnornament: 0.5, shipwheel: 0.6,
   lamppost: 0.48, parasol: 1.05, cratebuoy: 0.72,
   // 2026/12/03 追加(cz): 新家具10種の半径。干し網(幅2.4)・倒木は横に長いので大きめ。
   palmtree: 0.55, rock: 0.6, berrybush: 0.7, fallenlog: 0.9, signboard: 0.5,
@@ -385,7 +396,7 @@ const DECORATION_SLOTS: DecorationSlot[] = [
 // 所持数・設置状況(varなのでconst宣言と違いwindowへ自動で乗る。セーブ/ロード対象)
 var decorationInventory: Record<string, number> = { bench: 0, flowerbed: 0, lantern: 0, cottage: 0, lamppost: 0, parasol: 0, cratebuoy: 0, palmtree: 0, rock: 0, berrybush: 0, fallenlog: 0, signboard: 0, dryingnet: 0, cupcake: 0, candycane: 0, glowmushroom: 0, willowisp: 0, trophy: 0, dexstand: 0, creamsofa: 0,
   // 2026/12/09 追加(店の品揃えパワーアップ): 節目の家具8種
-  leafytree: 0, shellpile: 0, pinetree: 0, starfish: 0, tidepool: 0, lookout: 0, hydrangea: 0, sunsetparasol: 0 };
+  leafytree: 0, shellpile: 0, pinetree: 0, starfish: 0, tidepool: 0, lookout: 0, hydrangea: 0, sunsetparasol: 0, bamboolantern: 0, fruitshelf: 0, spiritlamp: 0, irontable: 0, kilnornament: 0, shipwheel: 0 };
 var placedDecorations: Record<string, string> = {}; // slotId -> itemKey
 
 // 2026/12/03 追加: じゆう配置(固定スポット以外に置いた飾り)と、スポット設置時の向き。
@@ -452,12 +463,38 @@ const DECORATION_FIXED_BUILDINGS: Array<{ x: number; z: number; radius: number }
   { x: PORT_POS.x, z: PORT_POS.z, radius: 1.8 },
 ];
 
+/** 港・釣り桟橋の一本道(幅±0.9の歩けるレーン)をふさぐか。じゆう配置と同じ計算 */
+function decorationBlocksLane(radius: number, x: number, z: number, islandRadius: number): 'port' | 'fishing' | null {
+  const laneInset = Math.max(0, islandRadius - 1.0);
+  const portLen = Math.hypot(PORT_POS.x, PORT_POS.z) || 1;
+  if (decorationDistanceToSegment(
+    x, z,
+    PORT_POS.x / portLen * laneInset, PORT_POS.z / portLen * laneInset,
+    PORT_POS.x / portLen * (portLen + 3.5), PORT_POS.z / portLen * (portLen + 3.5),
+  ) < radius + 0.9 + 0.15) return 'port';
+  if (typeof FISHING_DOCK_START !== 'undefined' && typeof FISHING_DOCK_END !== 'undefined') {
+    const fishLen = Math.hypot(FISHING_DOCK_START.x, FISHING_DOCK_START.z) || 1;
+    if (decorationDistanceToSegment(
+      x, z,
+      FISHING_DOCK_START.x / fishLen * laneInset, FISHING_DOCK_START.z / fishLen * laneInset,
+      FISHING_DOCK_END.x, FISHING_DOCK_END.z,
+    ) < radius + 0.9 + 0.15) return 'fishing';
+  }
+  return null;
+}
+
 function canMoveDecorationTo(target: { id: string; radius: number }, x: number, z: number): boolean {
   const islandRadius = typeof getCurrentIslandRadius === 'function' ? getCurrentIslandRadius() : 12;
   const isBoundaryRock = target.id.startsWith('boundary-rock-');
   if (!isBoundaryRock && Math.hypot(x, z) + target.radius > islandRadius - 0.25) return false;
 
   if (DECORATION_FIXED_BUILDINGS.some(building => Math.hypot(x - building.x, z - building.z) < target.radius + building.radius + 0.2)) return false;
+
+  // 2026/12/09 追加(詰み防止): じゆう配置と同じく、プレイヤーの出現地点(0, 3.6)の
+  // 上と、港・釣り桟橋の一本道には動かせる飾りも置けない。噴水を出現地点へ
+  // 動かすと、島に戻るたびにめり込んで動けなくなるため。
+  if (Math.hypot(x - 0, z - 3.6) < target.radius + 0.8 + 0.2) return false;
+  if (decorationBlocksLane(target.radius, x, z, islandRadius)) return false;
 
   if (getDecorationMovableTargets().some(other => other.id !== target.id
       && Math.hypot(x - other.x, z - other.z) < target.radius + other.radius + 0.2)) return false;
@@ -1463,6 +1500,10 @@ function getMovablePlacementIssue(target: { id: string; radius: number }, x: num
   const islandRadius = typeof getCurrentIslandRadius === 'function' ? getCurrentIslandRadius() : 12;
   if (!target.id.startsWith('boundary-rock-') && Math.hypot(x, z) + target.radius > islandRadius - 0.25) return '島の外には置けないよ';
   if (DECORATION_FIXED_BUILDINGS.some(b => Math.hypot(x - b.x, z - b.z) < target.radius + b.radius + 0.2)) return '施設や人の近くには置けないよ';
+  if (Math.hypot(x, z - 3.6) < target.radius + 0.8 + 0.2) return '通る場所をふさいでしまうよ';
+  const lane = decorationBlocksLane(target.radius, x, z, islandRadius);
+  if (lane === 'port') return '港への道をふさいでしまうよ';
+  if (lane === 'fishing') return '釣り場への道をふさいでしまうよ';
   if (getDecorationMovableTargets().some(other => other.id !== target.id
       && Math.hypot(x - other.x, z - other.z) < target.radius + other.radius + 0.2)) return 'ほかの飾りと重なってしまうよ';
   if (DECORATION_SLOTS.some(slot => Math.hypot(x - slot.x, z - slot.z) < target.radius + 0.9)) return 'スポットの近くには置けないよ';
@@ -2495,7 +2536,7 @@ function updateDexStandProximity(): void {
     return;
   }
   const near = positions.some(p => Math.hypot(islandPlayer.position.x - p.x, islandPlayer.position.z - p.z) <= 1.9);
-  if (dexstandTalkHintEl) dexstandTalkHintEl.style.display = near ? 'block' : 'none';
+  if (dexstandTalkHintEl) dexstandTalkHintEl.style.display = (near && !shouldHideIslandTalkHints()) ? 'block' : 'none';
   if (!near || !justPressed) return;
   if (typeof isAnyIslandConfirmOpen === 'function' && isAnyIslandConfirmOpen()) return;
   // 2026/12/09 追加(会話選択肢の拡大): 図鑑台を初めて調べたときは、感想の返事を3トーンで選んでから開く
@@ -2543,17 +2584,34 @@ function buildDexStandTrackList(): { label: string; path: string; loop: boolean 
   };
   add('タイトル', BGM_PATHS.title);
   add('島', BGM_PATHS.island);
-  add('船の旅・ひだまり海', BGM_PATHS.sailArea1);
-  add('船の旅・あらなみ海', BGM_PATHS.sailArea3);
+  add('船の旅・ひだまり海', typeof getSailBgm === 'function' ? getSailBgm(1) : BGM_PATHS.sailArea1);
+  add('船の旅・うみかぜ海', typeof getSailBgm === 'function' ? getSailBgm(2) : BGM_PATHS.sailArea2);
+  add('船の旅・あらなみ海', typeof getSailBgm === 'function' ? getSailBgm(3) : BGM_PATHS.sailArea3);
+  add('船の旅・しんかい海', typeof getSailBgm === 'function' ? getSailBgm(4) : BGM_PATHS.sailArea4);
   add('どうぐや', BGM_PATHS.shop);
   add('ずかん・パーティ', BGM_PATHS.box);
-  if (typeof STAGES !== 'undefined' && typeof getStageBgm === 'function') {
-    STAGES.filter((s: any) => s.no >= 1 && s.no <= 17).forEach((s: any) => add(`ステージ${s.no}`, getStageBgm(s.no)));
+  // 2026/12/09 夜間点検で修正: 探索曲はメイン17ステージだけ、ボス曲は3キー固定で
+  // 集めていたため、現行34曲中9曲(boss6・dragon_stage・boss14・boss15・
+  // stage_generic1・boss103・boss104・stage105・boss105)が載っていなかった。
+  // ステージ1〜17とイベント101〜105について、探索曲とボス曲の両方を
+  // getStageBgm / getBossBgm で集める(重複はパス単位のマージが吸収する)。
+  if (typeof getStageBgm === 'function' && typeof getBossBgm === 'function') {
+    const mainNos = (typeof STAGES !== 'undefined' && Array.isArray(STAGES))
+      ? STAGES.filter((s: any) => s.no >= 1 && s.no <= 17).map((s: any) => s.no)
+      : [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17];
+    mainNos.forEach((no: number) => {
+      add(`ステージ${no}`, getStageBgm(no));
+      add(`ステージ${no}ボス`, getBossBgm(no));
+    });
+    const eventNos = (typeof EVENT_STAGE_NUMBERS !== 'undefined' && Array.isArray(EVENT_STAGE_NUMBERS))
+      ? EVENT_STAGE_NUMBERS : [101, 102, 103, 104, 105];
+    eventNos.forEach((no: number) => {
+      add(`イベント${no}`, getStageBgm(no));
+      add(`イベント${no}ボス`, getBossBgm(no));
+    });
   }
   add('通常戦闘', BGM_PATHS.battle);
-  add('ボス戦・その1', BGM_PATHS.boss1);
-  add('ボス戦・その2', BGM_PATHS.boss3);
-  add('ボス戦・その3', BGM_PATHS.boss2);
+  add('強敵戦', BGM_PATHS.strongEnemy);
   add('最終決戦', BGM_PATHS.finalBattle);
   add('クリアのファンファーレ', BGM_PATHS.stageClear, false);
   return Array.from(byPath.values()).map(t => ({ label: t.labels.join('・'), path: t.path, loop: t.loop }));

@@ -160,18 +160,23 @@ function buildMaguroIttachi() {
   bandDot.position.set(0, 0.86, 0.185);
   g.add(bandDot);
   // 刀(一太刀の名の通り、小さな刃を構える)
+  // 2026/12/09 修正(夜間監査): 刀を柄の軸で回るグループにし、武器パーツとして明示登録する。
+  // 以前は個別メッシュのためパーツ登録で拾われず、刀だけ体に固定されていた。
   const bladeMat = new THREE.MeshStandardMaterial({ color: 0xd8e0e8, flatShading: true, metalness: 0.3, roughness: 0.3 });
+  const katana = new THREE.Group();
+  katana.position.set(0.24, 0.32, 0.1);
+  katana.rotation.z = -0.9;
   const blade = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.55, 4), bladeMat);
-  blade.position.set(0.42, 0.55, 0.1);
-  blade.rotation.z = -0.9;
-  g.add(blade);
+  blade.position.set(0, 0.32, 0);
+  katana.add(blade);
   const hilt = new THREE.Mesh(
     new THREE.CylinderGeometry(0.035, 0.035, 0.16, 6),
     new THREE.MeshStandardMaterial({ color: 0x3a2418, flatShading: true })
   );
-  hilt.position.set(0.24, 0.32, 0.1);
-  hilt.rotation.z = -0.9;
-  g.add(hilt);
+  katana.add(hilt);
+  g.add(katana);
+  g.userData.weaponMesh = katana;
+  g.userData.weaponKind = 'sword';
   // 目(鋭い三角)
   const eyeMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
   [-0.14, 0.14].forEach(ex => {

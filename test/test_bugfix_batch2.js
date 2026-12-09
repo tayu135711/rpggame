@@ -383,6 +383,8 @@ console.log('--- E2: 栄養装備の直接購入 ---');
       const ctx = {
         console,
         diamondShopUiReady: true,
+        // 2026/12/09 段階分け: 星4栄養装備はステージ10以降。ここでは解禁済みとして買える側を測る
+        isStageCleared: (n) => n === 9,
         DIAMOND_NUTRITION_EQUIP_PRICE: 20,
         diamonds,
         playerEquipInventory: [],
@@ -412,6 +414,15 @@ console.log('--- E2: 栄養装備の直接購入 ---');
       const fn = runJsIn(ctx, 'js/island-shop.ts', fnSrc, 'buyNutritionEquip');
       fn('服', '栄養の余韻の服');
       check('ダイヤが足りなければ買えない', ctx.diamonds === 10 && ctx.playerEquipInventory.length === 0);
+    }
+    {
+      // 2026/12/09 段階分け: ステージ10前はダイヤが足りても買えない
+      const ctx = makeCtx(25);
+      ctx.isStageCleared = () => false;
+      const fn = runJsIn(ctx, 'js/island-shop.ts', fnSrc, 'buyNutritionEquip');
+      fn('頭', '栄養の余韻の帽子');
+      check('ステージ10前は星4栄養装備を買えない (段階分け)', ctx.diamonds === 25 && ctx.playerEquipInventory.length === 0,
+        `diamonds=${ctx.diamonds} inv=${ctx.playerEquipInventory.length}`);
     }
   }
 }

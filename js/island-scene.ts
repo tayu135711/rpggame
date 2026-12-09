@@ -1472,7 +1472,7 @@ function updateTakeoProximity() {
     return;
   }
 
-  if (takeoTalkHintEl) takeoTalkHintEl.style.display = near ? 'block' : 'none';
+  if (takeoTalkHintEl) takeoTalkHintEl.style.display = (near && !shouldHideIslandTalkHints()) ? 'block' : 'none';
 
   const justPressed = keyDown && !takeoInteractKeyWasDown;
   takeoInteractKeyWasDown = keyDown;
@@ -1651,7 +1651,7 @@ function updateMukimukiProximity() {
     return;
   }
 
-  if (mukimukiTalkHintEl) mukimukiTalkHintEl.style.display = near ? 'block' : 'none';
+  if (mukimukiTalkHintEl) mukimukiTalkHintEl.style.display = (near && !shouldHideIslandTalkHints()) ? 'block' : 'none';
 
   const justPressed = keyDown && !mukimukiInteractKeyWasDown;
   mukimukiInteractKeyWasDown = keyDown;

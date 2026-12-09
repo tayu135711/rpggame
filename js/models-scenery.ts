@@ -481,6 +481,40 @@ function buildKilnOrnamentProp() {
   const light = new THREE.PointLight(0xffa040, 0.6, 2.6, 2);
   light.position.set(0, 0.3, 0.3);
   g.add(light);
+ * 船の舵輪 (2026/12/09 追加・迷宮再設計 Phase 3)。
+ * ステージ6の深い隠し(滝の裏)の報酬家具。木の輪とスポーク、台座つき。
+ */
+function buildShipWheelProp() {
+  const g = new THREE.Group();
+  const woodMat = new THREE.MeshStandardMaterial({ color: 0x8a5a2e, flatShading: true, roughness: 0.8 });
+  const darkMat = new THREE.MeshStandardMaterial({ color: 0x5a4028, flatShading: true, roughness: 0.85 });
+  const base = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.12, 0.4), darkMat);
+  base.position.y = 0.06;
+  base.castShadow = true;
+  g.add(base);
+  const post = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.55, 0.14), darkMat);
+  post.position.y = 0.35;
+  post.castShadow = true;
+  g.add(post);
+  const wheel = new THREE.Group();
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.055, 7, 18), woodMat);
+  rim.castShadow = true;
+  wheel.add(rim);
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    const spoke = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.98, 5), woodMat);
+    spoke.position.set(Math.cos(a) * 0.24, Math.sin(a) * 0.24, 0);
+    spoke.rotation.z = a + Math.PI / 2;
+    wheel.add(spoke);
+    const grip = new THREE.Mesh(new THREE.SphereGeometry(0.05, 6, 5), darkMat);
+    grip.position.set(Math.cos(a) * 0.5, Math.sin(a) * 0.5, 0);
+    wheel.add(grip);
+  }
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.12, 8), darkMat);
+  hub.rotation.x = Math.PI / 2;
+  wheel.add(hub);
+  wheel.position.y = 0.85;
+  g.add(wheel);
   return g;
 }
 

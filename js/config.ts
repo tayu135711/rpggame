@@ -263,6 +263,7 @@ const STAGE_MAZE_FLOOR_SIZES: Record<number, Record<number, StageMazeSize>> = {
   3: { 2: { cols: 7, rows: 13 } }, // フルーツパーラー2階「縦型果樹園」: 縦型7x13(1階は11x11のまま)
   // 2026/12/09 追加(迷宮再設計 Phase 3): パンのしま1階は現行の9x9のまま、2階「窯の中」は9x11
   8: { 1: { cols: 9, rows: 9 }, 2: { cols: 9, rows: 11 } },
+  6: { 2: { cols: 11, rows: 11 } }, // 魚介のしま2階「回転寿司の迷宮」: 円形11x11(1階は渓谷15x7のまま)
 };
 
 /** 指定ステージの迷路サイズをwindow.MAZE_COLS/MAZE_ROWSへ反映し、設定値を返す */

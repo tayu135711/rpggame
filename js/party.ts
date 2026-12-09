@@ -625,6 +625,10 @@ function gainExp(fighter: Fighter, amount: number): void {
       refreshFieldFollowerModel(fighter);
       luEntry.hpGrow  += hpBoost;
       luEntry.atkGrow += atkBoost;
+      // 2026/12/09 夜間点検で修正: 変化後値(hpAfter/atkAfter)は進化前に確定していたため、
+      // 勝利リザルトで「100 → 103 +34」のように差と増加分が食い違って見えた。
+      luEntry.hpAfter = fighter.maxHp;
+      luEntry.atkAfter = fighter.atk;
       luEntry.evolved  = true;
       luEntry.preEvoName = preEvoName;
       luEntry.preEvoIconUrl = preEvoIconUrl;

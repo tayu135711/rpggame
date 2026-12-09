@@ -1421,14 +1421,17 @@ function cullTinyFieldShadowCasters(): void {
   if (typeof fieldPartyModels !== 'undefined' && Array.isArray(fieldPartyModels)) {
     for (const m of fieldPartyModels) if (m) keepRoots.add(m);
   }
-  const isKept = (o: any): boolean => {
+  const rootOf = (o: any): any => {
     let cur: any = o;
     while (cur) {
-      if (keepRoots.has(cur)) return true;
+      if (keepRoots.has(cur)) return cur;
       cur = cur.parent;
     }
-    return false;
+    return null;
   };
+  // キャラ配下は後でまとめて判定する(小さい部品だけでできたキャラの
+  // 影が丸ごと消えないよう、キャラごとに大きい部品を必ず残すため)
+  const keptParts = new Map<any, { mesh: any; r: number }[]>();
   scene.traverse((o: any) => {
     const mesh = o;
     if (!mesh.isMesh || !mesh.castShadow || !mesh.geometry) return;
@@ -1439,13 +1442,24 @@ function cullTinyFieldShadowCasters(): void {
     mesh.getWorldScale(_shadowCullScale);
     const r = geo.boundingSphere.radius * Math.max(_shadowCullScale.x, _shadowCullScale.y, _shadowCullScale.z);
     const h = (geo.boundingBox.max.y - geo.boundingBox.min.y) * _shadowCullScale.y;
-    // キャラ配下は体の影を残すため、目・頬などのごく小さい部品だけ外す
-    if (isKept(mesh)) {
-      if (r < 0.12) mesh.castShadow = false;
+    const root = rootOf(mesh);
+    if (root) {
+      const list = keptParts.get(root) || [];
+      list.push({ mesh, r });
+      keptParts.set(root, list);
       return;
     }
     if (r < 0.2 || h < 0.12) mesh.castShadow = false;
   });
+  // キャラ配下は体の影を残すため、目・頬などのごく小さい部品だけ外す。
+  // ただしキャラごとに大きい部品5つは必ず残し、影が消えないようにする
+  for (const list of keptParts.values()) {
+    list.sort((a, b) => b.r - a.r);
+    for (let i = 5; i < list.length; i++) {
+      const part = list[i];
+      if (part && part.r < 0.12) part.mesh.castShadow = false;
+    }
+  }
 }
 function updateFieldShadowMapState(): void {
   const generation = (typeof mazeSceneGeneration === 'number') ? mazeSceneGeneration : null;

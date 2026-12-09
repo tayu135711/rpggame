@@ -37,7 +37,8 @@ check('描画直前に呼ばれている', /if \(mainSceneVisible\) \{\s*\n\s*up
 check('凍結時は autoUpdate=false + needsUpdate=true', /renderer\.shadowMap\.autoUpdate = false;\s*\n\s*renderer\.shadowMap\.needsUpdate = true;/.test(mainSrc));
 check('探索中は2フレームに1回の間引き更新', /fieldShadowFrameCount % 2 === 0/.test(mainSrc) && /renderer\.shadowMap\.autoUpdate = false;/.test(mainSrc));
 check('小さい影キャスターを外す間引きがある', /function cullTinyFieldShadowCasters\(\)/.test(mainSrc) && /r < 0\.2 \|\| h < 0\.12/.test(mainSrc));
-check('キャラ配下はごく小さい部品だけ間引く', /keepRoots\.add\(player\)/.test(mainSrc) && /e\.mesh/.test(mainSrc) && /fieldPartyModels/.test(mainSrc) && /if \(r < 0\.12\) mesh\.castShadow = false;/.test(mainSrc));
+check('キャラ配下はごく小さい部品だけ間引く', /keepRoots\.add\(player\)/.test(mainSrc) && /e\.mesh/.test(mainSrc) && /fieldPartyModels/.test(mainSrc) && /if \(part && part\.r < 0\.12\) part\.mesh\.castShadow = false;/.test(mainSrc));
+check('キャラごとに大きい部品5つは影を必ず残す', /for \(let i = 5; i < list\.length; i\+\+\)/.test(mainSrc) && /list\.sort\(\(a, b\) => b\.r - a\.r\)/.test(mainSrc));
 check('停止条件に戦闘中が含まれる', /const castersStopped = !!battleState/.test(mainSrc));
 check('停止条件に会話・確認・ステージ選択・フィールドメニューが含まれる',
   /dialogueOpen/.test(mainSrc) && /confirmDialogOpen/.test(mainSrc) && /stageSelectOpen/.test(mainSrc) && /isFieldMenuOpen\(\)/.test(mainSrc));

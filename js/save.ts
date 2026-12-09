@@ -712,6 +712,14 @@ function buildSaveData(): SaveData {
 // 解除は読み込み成功・セーブ削除(はじめから)のとき。
 let saveLoadFailed = false;
 
+// 2026/12/10 追加(セーブ上書き経路の横展開点検): メモリ上の状態が
+// localStorage のセーブを読み込んだもの(または新規開始で作ったもの)かどうかは
+// window.__kuutabiSaveStateLoaded で持つ。タイトル画面では loadGame 前のため
+// メモリは初期状態のままで、この状態で saveGame(離脱時オートセーブ等)が走ると
+// 初期状態のセーブで本物のセーブを上書きし、次回同期でサーバーまで上書きして
+// しまう。読み込み済みでない間は、既存セーブがある場合に限り saveGame を
+// 何も書かずに返す。立つのは loadGame 成功時と deleteSave(はじめから)のとき。
+
 /**
  * 2026/12/03 追加(バグ修正の弾・S2): セーブデータの形をざっくり検証する。
  * loadGame() の JSON.parse 直後と、インポート(importSaveFromFile)で使う。
@@ -779,6 +787,15 @@ function saveGame(showMsg: boolean = true): boolean {
   // 2026/12/03 追加(バグ修正の弾・S1): 読み込みに失敗したセーブは、セーブで上書きしない。
   // (壊れた内容をバックアップにまで広げてしまうため。解除は読み込み成功・削除のとき)
   if (saveLoadFailed) return false;
+  // 2026/12/10 追加(セーブ上書き経路の横展開点検): セーブをまだ読み込んでいない
+  // 状態(タイトル画面で「つづきから」前)では、メモリは初期状態のため、既存
+  // セーブがある間は書かない。離脱時オートセーブが初期状態を書き戻し、
+  // 次回同期でサーバーのセーブまで上書きする事故への歯止め。
+  if ((window as any).__kuutabiSaveStateLoaded !== true) {
+    let existingSave = false;
+    try { existingSave = !!localStorage.getItem(SAVE_KEY); } catch (err) { existingSave = false; }
+    if (existingSave) return false;
+  }
   // 2026/12/03 追加(第1周B): ムキムキマン挑戦中はセーブしない。挑戦中はパーティを
   // いったん空にしているため、離脱時オートセーブ(beforeunload)が走ると空のパーティが
   // 保存され、退避していた仲間が消えてしまう。挑戦が終われば endMukimukiChallengeParty()
@@ -790,6 +807,10 @@ function saveGame(showMsg: boolean = true): boolean {
     if (previous) localStorage.setItem(`${SAVE_KEY}_backup`, previous);
     localStorage.setItem(SAVE_KEY, nextData);
     localStorage.setItem(`${SAVE_KEY}_savedAt`, String(Date.now()));
+    // 2026/12/10 追加: このセッションで書いたセーブはメモリと一致するため、
+    // 以後の書き込みを許可する(未読み込みガードは「読み込んでいない既存
+    // セーブの上書き」だけを止める)
+    (window as any).__kuutabiSaveStateLoaded = true;
     saveQuotaWarned = false;
     updateSaveMeta();
     // 2026/12/08 追加(フェーズ3): クラウドセーブへ同期を依頼する(失敗してもローカル保存は成功扱い)
@@ -1586,6 +1607,8 @@ function loadGame(showMsg: boolean = true): boolean {
   // (補償の saveGame() より先に解除する。解除が後だと、補償の保存がブロックされて
   //  フラグだけメモリに残り、次回ロードで補償がもう一度走ってしまうため)
   saveLoadFailed = false;
+  // 2026/12/10 追加: メモリがセーブの内容になったので、以後のセーブ書き込みを許可する
+  (window as any).__kuutabiSaveStateLoaded = true;
 
   // 2026/12/03 追加(バグ修正の弾・大2の救済): バグで届かなかった薬の報酬(claimed済みの
   // スタンプ・マイルストーンの薬)を一度だけまとめて付与する。フラグを立ててすぐ保存し、
@@ -1628,6 +1651,8 @@ function loadGame(showMsg: boolean = true): boolean {
 function deleteSave(): void {
   // 2026/12/03 追加(バグ修正の弾・S1): はじめから遊ぶときは、読み込み失敗のブロックも解除する。
   saveLoadFailed = false;
+  // 2026/12/10 追加: 新しい冒険のメモリ状態が正になるため、以後のセーブ書き込みを許可する
+  (window as any).__kuutabiSaveStateLoaded = true;
   festivalFruitsConverted = false;
   festivalFruitConversionCoins = 0;
   // 2026/12/06 追加(ユーザーの指示): 新規開始時のコイン・ダイヤは0から。
@@ -1707,6 +1732,15 @@ function restoreSaveContent(content: string, successMessage: string): void {
     localStorage.setItem(SAVE_KEY, content);
     localStorage.setItem(`${SAVE_KEY}_savedAt`, String(Date.now()));
     if (loadGame(true)) {
+      // 2026/12/10 追加(セーブ上書き経路の横展開点検): 意図的な置き換えで
+      // メモリも置き換え済みになったため、取り込みガードの前提(古い状態の
+      // 保持)が消える。クラウド側へ伝えてガードを解き、通常の同期(競合時は
+      // 409で選択画面)に回す。伝えないとガード検証が「進行が後退した書き戻し」
+      // とみなしてサーバーのセーブへ戻し、読み込んだ内容が黙って取り消される。
+      try {
+        const cs = (window as any).CloudSave;
+        if (cs && typeof cs.onLocalSaveReplaced === 'function') cs.onLocalSaveReplaced(content);
+      } catch (err) { /* noop */ }
       updateSaveMeta();
       showToast(successMessage);
       if (typeof renderPartyRoster === 'function') renderPartyRoster();

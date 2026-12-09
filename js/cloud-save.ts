@@ -245,6 +245,30 @@ function cloudOnLocalSaveDeleted(): void {
   }
 }
 
+/**
+ * ローカルセーブが意図的に置き換えられた直後に save.ts から呼ばれる
+ * (ファイル読み込み・バックアップ復元。置き換え後は loadGame でメモリも
+ * 置き換え済み)。取り込みガードは「メモリが古い状態を保持している」前提の
+ * 歯止めなので、その前提が消えたここで解く。解かないとガード検証が
+ * 置き換えた内容を古い状態の書き戻しとみなし、サーバーのセーブへ戻して
+ * 意図的な読み込みを黙って取り消してしまう。引き継ぎの取り込み待ちも
+ * 同じく解き、通常の同期(サーバーが進んでいれば409で選択画面)に回す。
+ */
+function cloudOnLocalSaveReplaced(saveData: string): void {
+  cloudClearServerAdoptPending();
+  cloudState.redeemAdoptPending = false;
+  cloudConflictPending = false;
+  cloudSuppressAdoptAfterDelete = false;
+  cloudLatestSaveData = saveData;
+  if (!cloudState.deviceId || cloudState.transferred) {
+    cloudSaveState(cloudState);
+    return;
+  }
+  cloudState.dirty = true;
+  cloudSaveState(cloudState);
+  cloudScheduleSync(1500);
+}
+
 function cloudScheduleSync(delayMs: number): void {
   if (cloudSyncTimer !== null) window.clearTimeout(cloudSyncTimer);
   cloudSyncTimer = window.setTimeout(() => {
@@ -1035,10 +1059,15 @@ async function cloudConfirmPending(): Promise<boolean> {
         // 2026/12/09 修正: 取り込み失敗時も成功扱いで再読み込みしていたため、
         // 失敗時は成功を返さず、取り込み待ち状態にして再試行できるようにする。
         // (コードは確定時点で消費済みなので、コードの再入力では直らない)
-        const adoptResult = await cloudAdoptCloudSaveDetailed();
+        // 2026/12/10 修正(セーブ上書き経路の横展開点検): 取り込み後に再読み込み
+        // しないと、ゲーム中のメモリ(引き継ぎ前の冒険)がそのまま遊べてしまい、
+        // オートセーブで書き戻された内容がガード検証の「進んだ内容」判定を通って
+        // 引き継いだセーブをサーバーごと上書きした。再試行経路と同じく
+        // 再読み込みして、メモリを取り込んだセーブにそろえる。
+        const adoptResult = await cloudAdoptCloudSaveDetailed({ reloadAfter: true });
         if (adoptResult === 'adopted') {
-          showToast('引き継ぎが 完了しました！');
-          cloudPromptIssueCode('引き継ぎが終わりました。新しい引き継ぎコードを発行しますか？');
+          showToast('引き継ぎが 完了しました！再読み込みします…');
+          window.setTimeout(() => window.location.reload(), 800);
         } else if (adoptResult === 'no-save') {
           showToast('サーバーに セーブが 見つかりませんでした。この端末のセーブで 続けます');
           return false;
@@ -1879,6 +1908,7 @@ window.CloudSave = {
   init: cloudInit,
   onLocalSave: cloudOnLocalSave,
   onLocalSaveDeleted: cloudOnLocalSaveDeleted,
+  onLocalSaveReplaced: cloudOnLocalSaveReplaced,
   syncNow: () => cloudSyncNow(true),
   status: () => cloudStatus,
   wireSettings: cloudWireSettingsButtons,

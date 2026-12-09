@@ -674,7 +674,7 @@ function pickDominantElements(
 
 /**
  * バケツの塗りつぶし。クリック点の色(透明含む)と色距離が近い範囲を4方向に広げて塗る。
- * 色距離はRGBにアルファ差×0.7を加えたものを使い、アンチエイリアスの縁は跨ぐが
+ * 色距離は生のRGBと透明度込みの見た目の両方で見て、アンチエイリアスの縁は跨ぐが
  * 線の芯(不透明に近い部分)は跨がない。塗り色は不透明で塗る。
  * 塗った範囲がキャンバス端に接するかも返す(予算インクの効きを分けるため)。
  */
@@ -697,11 +697,17 @@ function floodFillAllyDrawPixels(
     return { filled, pixelCount: 0, touchesEdge: false, changed: false };
   }
   const tol2 = tolerance * tolerance;
+  // 色の近さは2通りで見る: 生のRGBが近い(同じ色で濃さだけ違う重なりを跨ぐ)、
+  // または透明度込みの見た目(プリマルチプライ)が近い(透明と薄い縁を跨ぐ)。
+  const tpr = tr * ta / 255, tpg = tg * ta / 255, tpb = tb * ta / 255;
   const matches = (idx: number): boolean => {
     const i = idx * 4;
-    const dr = (data[i] ?? 0) - tr, dg = (data[i + 1] ?? 0) - tg, db = (data[i + 2] ?? 0) - tb;
-    const da = ((data[i + 3] ?? 0) - ta) * 0.7;
-    return dr * dr + dg * dg + db * db + da * da <= tol2;
+    const r = data[i] ?? 0, g = data[i + 1] ?? 0, b = data[i + 2] ?? 0, a = data[i + 3] ?? 0;
+    const dr = r - tr, dg = g - tg, db = b - tb;
+    if (dr * dr + dg * dg + db * db <= tol2) return true;
+    const dpr = r * a / 255 - tpr, dpg = g * a / 255 - tpg, dpb = b * a / 255 - tpb;
+    const da = (a - ta) * 0.35;
+    return dpr * dpr + dpg * dpg + dpb * dpb + da * da <= tol2;
   };
   let pixelCount = 0;
   let touchesEdge = false;

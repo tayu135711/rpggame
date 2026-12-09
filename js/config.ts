@@ -635,6 +635,23 @@ const DIAMOND_SWEET_SCENT_PRICE    = 5;   // あまい香り(次の1回の捕獲
 const EXP_BOOST_MULT = 2;     // けいけんブーストの倍率
 const EXP_BOOST_BATTLES = 3;  // けいけんブースト1個ぶんの戦数
 const SWEET_SCENT_CATCH_MULT = 1.5; // あまい香りの捕獲率アップ倍率
+// 2026/12/09 追加(店の品揃えパワーアップ): ステージの節目でどうぐや・ダイヤショップの
+// 品揃えを段階的に増やす。節目はステージ5・9・13・16(ユーザー承認済み)。
+// 星5装備は店に置かない既存方針はそのまま。
+const SHOP_ASSORTMENT_TIERS = [5, 9, 13, 16];
+// ステージ9〜: とくせいえさ(レア魚が出やすくなる上位のえさ)。通常のえさは5こ10コイン(1こ2コイン)。
+// とくせいは1こ6コイン相当(5こ30コイン)で、レア魚の重みが1.8倍になる。
+const PREMIUM_BAIT_REFILL_PRICE = 30;
+const PREMIUM_BAIT_REFILL_AMOUNT = 5;
+const PREMIUM_BAIT_RARE_MULT = 1.8;
+// ステージ13〜: けいけんブースト・ゴールド(次の5戦けいけんち3倍)。
+// 通常版(5ダイヤで3戦2倍=1戦あたり約1.67ダイヤ)に対し、ゴールドは8ダイヤで5戦3倍(1戦あたり1.6ダイヤ)。
+const DIAMOND_EXP_BOOST_GOLD_PRICE = 8;
+const EXP_BOOST_GOLD_MULT = 3;
+const EXP_BOOST_GOLD_BATTLES = 5;
+// ステージ13〜: もういっかい！ゴールド(投げなおしの成功率が15ポイント上がる)。通常版は3ダイヤ。
+const DIAMOND_CATCH_INSURANCE_GOLD_PRICE = 5;
+const CATCH_INSURANCE_GOLD_BONUS = 0.15;
 const SPECIAL_EQUIP_EFFECT_LABELS: Record<string, string> = {
   nutritionEcho: '栄養の余韻：最初の栄養連携を1回だけ保存',
   // 2026/12/06 追加(装備拡充): 効果つき装備 (EFFECT_EQUIP_DEFS) の効果文。
@@ -1204,7 +1221,10 @@ const SKILL_MP_MAX          = 30; // Lv.1時点の最大MP(基準値)
 const SKILL_MP_PER_LEVEL    = 1.5;
 function calcMaxMp(level: number): number {
   const lv = Math.max(1, Math.floor(Number(level) || 1));
-  return SKILL_MP_MAX + Math.floor((lv - 1) * SKILL_MP_PER_LEVEL);
+  // 2026/12/09 追加(家具の効果): 島に置いた家具の最大MPボーナスを土台に足す。
+  // レベルアップ時の再計算でも消えず、新規なかまにも最初から乗る。
+  const decoMp = (typeof window !== 'undefined' && typeof (window as any).getDecorationBonusApplied === 'function') ? (window as any).getDecorationBonusApplied().mp : 0;
+  return SKILL_MP_MAX + Math.floor((lv - 1) * SKILL_MP_PER_LEVEL) + decoMp;
 }
 // 2026/07/28 変更: こうげき/ぼうぎょでのMP自動回復は廃止。MPは使うたびに減る一方で、
 // 回復地点(ボス直前に1箇所だけ)で全回復する以外は戻らない、消費リソースとしての性格を強めた。
@@ -1524,8 +1544,9 @@ const FRIDGE_DECAY_MULT = 0.1;
 //   消費期限(useByMs)が35分以上なので、「閉じていただけで消費期限切れ(傷んだ状態)になる」事故を防げる長さだから。
 //   (賞味期限切れまでは進むことがある。こちらは食べても安全)。長くしたいときはここだけ変える。
 // EMERGENCY_FOOD_PRICE: 非常食の値段(コイン)。2026/12/09 変更: クールダウン制を廃止し、
-// 300コイン払えばいつでももらえる形にした。コインが足りないときは払える分だけ払い、
-// 0コインでも救済自体は必ず行う(詰み防止を最優先する)。
+// 300コイン払えばいつでももらえる形にした。同日さらに借金制へ変更: 常に全額を引く。
+// コインが足りなければ所持金がマイナス(ツケ)になり、借金に上限は付けない
+// (救済が詰まらない形を最優先する)。
 const OFFLINE_DECAY_CAP_MS = 30 * MINUTE_MS;
 const EMERGENCY_FOOD_PRICE = 300;
 // ※ この倍率は「10分の1」という文言でも書いてある場所がある(index.htmlのあそびかたヘルプ、js/island-dex.tsの
@@ -2123,11 +2144,13 @@ function calcRecruitStats(captureBaseHp: number, isBoss: boolean = false): { max
   // 2026/09/24 追加: 図鑑コンプリート報酬(dexHpBonus/dexAtkBonus)を新規なかまにも反映する
   const hpBonus = (typeof dexHpBonus === 'number') ? dexHpBonus : 0;
   const atkBonus = (typeof dexAtkBonus === 'number') ? dexAtkBonus : 0;
-  const maxHp = Math.round(captureBaseHp * 1.15 * bossMult) + hpBonus;
+  // 2026/12/09 追加(家具の効果): 置いている家具のボーナスも新規なかまに反映する
+  const deco = (typeof window !== 'undefined' && typeof (window as any).getDecorationBonusApplied === 'function') ? (window as any).getDecorationBonusApplied() : null;
+  const maxHp = Math.round(captureBaseHp * 1.15 * bossMult) + hpBonus + (deco ? deco.hp : 0);
   return {
     maxHp,
     hp:  Math.round(maxHp * 0.8),
-    atk: Math.round((5 + captureBaseHp / 9) * bossMult) + atkBonus,
+    atk: Math.round((5 + captureBaseHp / 9) * bossMult) + atkBonus + (deco ? deco.atk : 0),
   };
 }
 

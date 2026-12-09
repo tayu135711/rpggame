@@ -167,14 +167,14 @@ console.log('--- 魚渡しの挙動 ---');
     a.state.fishLeft = 1;
     a.api.giveFishToTakeo();
     check('49ぴきでは残り1ぴきの台詞が出て未解放',
-      a.state.lines.some(l => l.text.includes('あと 1ぴき'))
+      a.state.lines.some(l => (l.text || '').includes('あと 1ぴき'))
       && a.api.getProgress().fishGrudgeUnlocked === false
       && a.api.getProgress().fishGivenToTakeo === 49);
     // もう1ぴきで50到達 → 解放の台詞とフラグ
     a.state.fishLeft = 1;
     a.api.giveFishToTakeo();
     check('50ぴき到達で解放の台詞が出てフラグが立つ',
-      a.state.lines.some(l => l.text.includes('イベント「魚のうらみ」が解放されたぞ'))
+      a.state.lines.some(l => (l.text || '').includes('イベント「魚のうらみ」が解放されたぞ'))
       && a.api.getProgress().fishGrudgeUnlocked === true
       && a.api.getProgress().fishGivenToTakeo === 50
       && a.state.saved >= 1);
@@ -182,23 +182,23 @@ console.log('--- 魚渡しの挙動 ---');
     a.state.fishLeft = 3;
     a.api.giveFishToTakeo();
     check('解放後は解放の台詞も残り台詞も出ない',
-      !a.state.lines.some(l => l.text.includes('解放されたぞ'))
-      && !a.state.lines.some(l => l.text.includes('あと'))
+      !a.state.lines.some(l => (l.text || '').includes('解放されたぞ'))
+      && !a.state.lines.some(l => (l.text || '').includes('あと'))
       && a.api.getProgress().fishGivenToTakeo === 53);
     // 旧条件で解放済み(フラグtrue・累計30)が50を超えても解放の台詞を出し直さない
     const b = makeGive({ fishGivenToTakeo: 30, fishGrudgeUnlocked: true });
     b.state.fishLeft = 25;
     b.api.giveFishToTakeo();
     check('旧条件で解放済みのプレイヤーに解放の台詞を出し直さない',
-      !b.state.lines.some(l => l.text.includes('解放されたぞ'))
-      && !b.state.lines.some(l => l.text.includes('あと'))
+      !b.state.lines.some(l => (l.text || '').includes('解放されたぞ'))
+      && !b.state.lines.some(l => (l.text || '').includes('あと'))
       && b.api.getProgress().fishGivenToTakeo === 55);
     // 一度に50ぴき渡しても解放される
     const c = makeGive({ fishGivenToTakeo: 0, fishGrudgeUnlocked: false });
     c.state.fishLeft = 50;
     c.api.giveFishToTakeo();
     check('一度に50ぴき渡しても解放される',
-      c.state.lines.some(l => l.text.includes('解放されたぞ'))
+      c.state.lines.some(l => (l.text || '').includes('解放されたぞ'))
       && c.api.getProgress().fishGrudgeUnlocked === true);
     // 魚を持っていないときは従来の台詞
     const d = makeGive({ fishGivenToTakeo: 0, fishGrudgeUnlocked: false });

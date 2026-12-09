@@ -144,6 +144,12 @@ check('openIslandOverlay で healPartyFully を呼ぶ', /function openIslandOver
 check('回復したときだけトーストとセーブが走る', islandStageSrc.includes('島にもどって、なかま全員の HP・MP が かんぜんかいふくした！'));
 check('胃袋は島帰還で回復しない(対象外の明記)', islandStageSrc.includes('胃袋は対象外'));
 check('healPartyFully はHP・MPを満タンにする(倒れた仲間も復活)', partySrc.includes('f.hp = f.maxHp') && partySrc.includes('f.mp = f.maxMp'));
+check('島帰還で回復したときだけ主人公の回復モーションを始める', /healPartyFully\(\)\) \{[\s\S]{0,500}?playIslandHealAnimation\(\)/.test(islandStageSrc));
+check('回復モーションは緑の光の粒が下から舞い上がる', islandStageSrc.includes('0x62e58a') && islandStageSrc.includes('0.08 + rise * 1.28'));
+check('回復モーションで主人公が小さく跳ねて伸びる', islandStageSrc.includes('hop * 0.18') && islandStageSrc.includes('stretch * 0.085'));
+check('回復モーションは島の仲間モデルにも付く', islandStageSrc.includes('getIslandResidentModels') && read('js/island-life.ts').includes('getIslandResidentModels'));
+check('回復モーション終了時に姿勢と粒を片付ける', islandStageSrc.includes('finishIslandHealAnimation') && islandStageSrc.includes('hero.scale.set(state.baseScale') && islandStageSrc.includes('object.geometry.dispose()'));
+check('クリアのお祝いは回復モーションの終了を待つ', islandStageSrc.includes('!!islandHealAnimation'));
 check('このテストが npm test のチェーンに入っている', packageSrc.includes('test_present_growth.js'));
 
 console.log(`\n結果: ${passed} 件合格 / ${failed} 件失敗`);

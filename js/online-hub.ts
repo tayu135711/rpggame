@@ -388,17 +388,79 @@ btn.disabled = false;
 }
 }
 
+/** 2026/12/09 追加(会話選択肢の拡大): みんなと対戦/協力ボスの入口を初めて開くときは、
+ *  スイートポテトの案内と3トーンの返事を先に流してから画面を開く。 */
+function onlineMaybeShowFirstGuide(kind: 'arena' | 'coop', open: () => void): boolean {
+if (!onlineVersusUnlocked()) return false;
+const showDialogueFn = (window as any).showDialogue;
+if (typeof showDialogueFn !== 'function') return false;
+const flags: any = (window as any).storyFlags || (typeof storyFlags !== 'undefined' ? storyFlags : null);
+if (!flags) return false;
+const key = kind === 'arena' ? 'arenaFirstGuideChoice' : 'coopFirstGuideChoice';
+if (flags[key]) return false;
+flags[key] = true;
+if (typeof (window as any).saveGame === 'function') (window as any).saveGame(false);
+const lines = kind === 'arena' ? [
+{ name: 'スイートポテト', text: 'ここは「みんなと対戦」の入口よ。相手はその場にいないけれど、みんなの編成と戦えるの。' },
+{
+choiceTitle: 'みんなと対戦への へんじ',
+choicePrompt: 'なんて返事する？',
+choice: [
+{ label: '編成を整えて挑む！', tone: 'serious', lines: [
+{ name: 'あなた', text: '編成を整えて挑む！' },
+{ name: 'スイートポテト', text: 'その意気！ 強い3体を選んで、勝ちに行きましょう。' },
+]},
+{ label: '楽しそう！', tone: 'normal', lines: [
+{ name: 'あなた', text: '楽しそう！' },
+{ name: 'スイートポテト', text: 'ふふっ、勝っても負けても記録が残るわよ。' },
+]},
+{ label: '相手、寝てても勝てる？', tone: 'funny', lines: [
+{ name: 'あなた', text: '相手、寝てても勝てる？' },
+{ name: 'スイートポテト', text: 'あら、相手の編成はしっかり戦うわよ。油断は禁物よ。' },
+]},
+],
+},
+] : [
+{ name: 'スイートポテト', text: 'ここは協力ボスの入口よ。みんなで力を合わせて、強いボスに挑むの。' },
+{
+choiceTitle: '協力ボスへの へんじ',
+choicePrompt: 'なんて返事する？',
+choice: [
+{ label: 'みんなで勝とう！', tone: 'serious', lines: [
+{ name: 'あなた', text: 'みんなで勝とう！' },
+{ name: 'スイートポテト', text: 'その意気！ ボスの大技の予告を見て、力を合わせてね。' },
+]},
+{ label: '楽しみ！', tone: 'normal', lines: [
+{ name: 'あなた', text: '楽しみ！' },
+{ name: 'スイートポテト', text: 'ふふっ、スタンプで声をかけ合うと戦いやすいわよ。' },
+]},
+{ label: '1人でも大丈夫？', tone: 'funny', lines: [
+{ name: 'あなた', text: '1人でも大丈夫？' },
+{ name: 'スイートポテト', text: 'あら、1人でも挑めるけれど、正面からぶつかるだけでは勝てないわ。工夫が大事よ。' },
+]},
+],
+},
+];
+showDialogueFn(lines, open);
+return true;
+}
+
+/** 協力ボスのロビーを開く(初回は案内会話を先に流す)。 */
+function onlineOpenCoop(): void {
+if (onlineDialogueBusy()) return;
+const cb = (window as any).CoopBattle;
+if (!cb) return;
+if (onlineMaybeShowFirstGuide('coop', () => onlineOpenCoop())) return;
+cb.openLobby();
+}
+
 /** 旧入口の互換: セクション名から機能別画面へ振り分ける。 */
 function onlineOpenFeature(sectionId?: string): void {
 switch (sectionId) {
 case 'presents': onlineOpenPresents(); return;
 case 'feedback': onlineOpenFeedback(); return;
 case 'arena': onlineOpenArena(); return;
-case 'coop': {
-const cb = (window as any).CoopBattle;
-if (cb) cb.openLobby();
-return;
-}
+case 'coop': onlineOpenCoop(); return;
 case 'announce':
 case 'announcements':
 default:
@@ -1090,9 +1152,8 @@ return wrap;
 
 function onlineArenaMyBattleCards(): HTMLElement {
 const wrap = onlineArenaEl2('div', 'arena-fighter-grid');
-const fighters: any[] = (typeof (window as any).getAllFighters === 'function')
-? (window as any).getAllFighters()
-: ((typeof (window as any).party !== 'undefined') ? (window as any).party : []);
+// VS画面でも戦闘と同じ仲間だけを見せる(対称化)
+const fighters: any[] = onlineArenaMyFighters();
 for (const f of fighters) {
 const skill = (typeof (window as any).getFighterSkillInfo === 'function')
 ? (window as any).getFighterSkillInfo(f) : null;
@@ -1190,6 +1251,7 @@ onlineRenderArenaLocked();
 return;
 }
 if (!onlineRequireCloud()) return;
+if (onlineMaybeShowFirstGuide('arena', () => onlineOpenArena())) return;
 const overlay = onlineEnsureArenaModal();
 overlay.hidden = false;
 overlay.style.display = '';
@@ -1432,9 +1494,10 @@ let onlineArenaRankBeforeBattle: number | null = null;
 let onlineArenaFirstMoveText = '';
 
 function onlineArenaMyFighters(): any[] {
-return (typeof (window as any).getAllFighters === 'function')
-? (window as any).getAllFighters()
-: ((typeof (window as any).party !== 'undefined') ? (window as any).party : []);
+// 2026/12/09 修正(対称化): アリーナは仲間同士の対戦。主人公を含めると
+// 自分だけ4体・Lv合計も水増しになるため、仲間だけを返す。
+const partyNow: any[] = (typeof (window as any).party !== 'undefined') ? (window as any).party : [];
+return partyNow.slice(0, 3);
 }
 
 function onlineArenaFighterSpeed(f: any): number {
@@ -1521,6 +1584,8 @@ onlineArenaPreBattle = fighters.map((f) => ({ fighter: f, hp: f.hp || 0, mp: f.m
 
 /** 戦闘後に味方HP/MPを戦闘前へ戻す */
 function onlineRestoreArenaPreBattle(): void {
+// 対称化の味方差し替えは戦闘終了で必ず外す(復元が二重に呼ばれても安全)
+(window as any).arenaBattleFighters = null;
 if (!onlineArenaPreBattle) return;
 for (const saved of onlineArenaPreBattle) {
 const f = saved.fighter;
@@ -1543,6 +1608,8 @@ const arenaParty = onlineArenaOpponent.members.map((m: any, i: number) => online
 if (!arenaParty.length) { showToast('対戦相手の編成が不正でした'); return; }
 const seed = arenaParty[0];
 seed.arenaParty = arenaParty;
+// 対称化: 戦闘中は仲間だけを味方にする(主人公は出ない)。終了時の復元で外す。
+(window as any).arenaBattleFighters = onlineArenaMyFighters();
 onlineCaptureArenaPreBattle();
 onlineCloseArena();
 // 島画面から戦闘を始めると、島オーバーレイが表示中のまま戦闘描画が止まってしまう
@@ -1808,10 +1875,7 @@ open();
 });
 };
 islandWire('btn-open-arena', () => onlineOpenArena());
-islandWire('btn-open-coop', () => {
-const cb = (window as any).CoopBattle;
-if (cb) cb.openLobby();
-});
+islandWire('btn-open-coop', () => onlineOpenCoop());
 islandWire('btn-open-announcements', () => onlineOpenAnnouncements());
 islandWire('btn-open-presents', () => onlineOpenPresents());
 islandWire('btn-open-feedback', () => onlineOpenFeedback());

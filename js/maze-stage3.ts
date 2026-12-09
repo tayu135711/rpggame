@@ -409,6 +409,9 @@ window.setupStage3Floor2 = setupStage3Floor2;
  * 入場からしばらく経ってからトーストを出す。操作・進行への影響は一切無い。 */
 function updateStage3Dejavu(): void {
   if (typeof currentStageNo === 'undefined' || currentStageNo !== 3 || currentMapMode !== 'stage') return;
+  // 2026/12/09 修正: 村でも stage3Floor===1 でタイマー初期値0のため、村に入った瞬間に
+  // 迷宮の曲がり角のデジャヴ表示が出てしまっていた。迷宮の中でのみ出す。
+  if (typeof isCurrentVillage !== 'undefined' && isCurrentVillage) return;
   if (typeof window.dialogueOpen !== 'undefined' && window.dialogueOpen) return;
   if (window.battleState) return;
 

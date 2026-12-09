@@ -43,25 +43,165 @@ interface AllyDrawState {
   drawing: boolean;
   lastX: number;
   lastY: number;
-  drawnLength: number; // 描いた線の総距離(「まだ何も描けてない」判定用の軽い指標)
-  strokeCount: number; // pointerdownの回数(=何回ペンを置いたか)
-  selectedElement: ElementKey; // 現在選んでいるペンの色
+  drawnLength: number; // 描いた線の総距離(「まだ何も描けてない」判定用の軽い指標)。けしゴムでは増えない
+  strokeCount: number; // ペンを置いた回数(バケツ含む。けしゴムは数えない)
+  selectedColor: AllyDrawColorId; // 現在選んでいる色(属性色の濃淡、またはかざり色)
   selectedBrush: AllyDrawBrushId;
+  selectedSize: AllyDrawSizeId; // 筆の太さ段階
+  canvasScale: number; // 内部解像度の倍率(devicePixelRatio対応。1〜2)
+  bucketEnclosedSamples: number; // バケツで塗った閉じた範囲のサンプル数(予算インクの計算用)
+  bucketEdgeSamples: number;     // バケツで塗ったキャンバス端に接する範囲のサンプル数
 }
 
-type AllyDrawBrushId = 'marker' | 'pencil' | 'crayon' | 'spray' | 'stamp';
+type AllyDrawBrushId = 'marker' | 'pencil' | 'crayon' | 'spray' | 'stamp' | 'eraser' | 'bucket';
 const ALLY_DRAW_BRUSH_NAMES: Record<AllyDrawBrushId, string> = {
   marker: 'マーカー', pencil: 'えんぴつ', crayon: 'クレヨン', spray: 'スプレー', stamp: 'スタンプ',
+  eraser: 'けしゴム', bucket: 'バケツ',
 };
 const ALLY_DRAW_BRUSHES: Record<AllyDrawBrushId, { width: number; alpha: number }> = {
   marker: { width: 9, alpha: 1 }, pencil: { width: 4, alpha: 0.78 }, crayon: { width: 17, alpha: 0.72 },
   spray: { width: 5, alpha: 0.55 }, stamp: { width: 18, alpha: 0.9 },
+  eraser: { width: 16, alpha: 1 }, bucket: { width: 0, alpha: 1 }, // バケツは線を引かないので幅は使わない
 };
 
+/** 筆の太さ3段階(2026/12/09 追加)。筆ごとの基準幅にこの倍率をかける */
+type AllyDrawSizeId = 'thin' | 'normal' | 'thick';
+const ALLY_DRAW_SIZE_FACTORS: Record<AllyDrawSizeId, number> = { thin: 0.6, normal: 1, thick: 1.7 };
+const ALLY_DRAW_SIZE_NAMES: Record<AllyDrawSizeId, string> = { thin: 'ほそい', normal: 'ふつう', thick: 'ふとい' };
+
 const ALLY_DRAW_MIN_LENGTH = 120;        // これ未満だと「まだ何も描けてない」扱いにする
-const ALLY_DRAW_SAMPLE_STRIDE = 3;       // ピクセル解析の間引き幅(軽量化のため)
+const ALLY_DRAW_MIN_INK_SAMPLES = 40;    // 完成時にこれ未満のインクしか無いと「なにか書こう！」で止める(消し切った場合の空完成防止)
+const ALLY_DRAW_SAMPLE_STRIDE = 3;       // ピクセル解析の間引き幅(軽量化のため。内部解像度の倍率に応じて伸ばす)
 const ALLY_DRAW_COVERAGE_TARGET = 0.10;  // このくらいの塗り率で評価が最大になる基準値
 const ALLY_DRAW_SECONDARY_MIN_SHARE = 0.18; // 2番目の色を「使った」と認める最低シェア
+const ALLY_DRAW_BUCKET_TOLERANCE = 42;   // バケツの色距離の許容差(アンチエイリアスの縁を跨ぐが、近い別色は跨がない値)
+
+// =========================================================
+// 2026/12/09 追加: 描画ツールの拡充。色は属性色の濃淡15色とかざり色5色の
+// 合計20色。属性判定は「一番近いパレット色へ寄せ、その色の属性で数える」
+// パレット所属方式にする(かざり色は属性に数えない)。
+// =========================================================
+
+/** 属性色の濃淡 */
+type AllyDrawShadeId = 'light' | 'normal' | 'dark';
+
+/** かざり色(属性に数えない中立色)。目の黒・頬のピンク・茶色い食べ物などを描くための色 */
+type AllyDrawNeutralId = 'black' | 'white' | 'brown' | 'pink' | 'gray';
+
+type AllyDrawColorId = string; // 'fire-light' のような属性色、または 'neutral-black' のようなかざり色
+
+interface AllyDrawPaletteColor {
+  id: AllyDrawColorId;
+  element: ElementKey | null; // かざり色は null
+  hex: string;
+  label: string; // 選択ラベル用の表示名(例「炎（うすい）」「くろ」)
+  r: number; g: number; b: number;
+}
+
+/** 16進数カラーを '#rrggbb' 形式の文字列にする */
+function numToHexStr(n: number): string {
+  return '#' + (n & 0xffffff).toString(16).padStart(6, '0');
+}
+
+/**
+ * 20色のパレットを作る。属性色は基準色(ELEMENT_COLORS)を shadeColorHex で
+ * 明暗させた3段階、かざり色は固定5色。並びは濃淡の行(うすい→ふつう→こい)
+ * ×属性の列で、最後にかざり色の行が来る(UIのグリッドの並びと揃える)。
+ */
+function buildAllyDrawPalette(
+  baseColors: Record<ElementKey, string>,
+  elementNames: Record<ElementKey, string>,
+): AllyDrawPaletteColor[] {
+  const elements: ElementKey[] = ['fire', 'water', 'nature', 'dark', 'light'];
+  // 濃淡は shadeColorHex の ±0.22(各チャンネル±56)で作る
+  const shades: Array<{ id: AllyDrawShadeId; name: string; amount: number }> = [
+    { id: 'light', name: 'うすい', amount: 0.22 },
+    { id: 'normal', name: 'ふつう', amount: 0 },
+    { id: 'dark', name: 'こい', amount: -0.22 },
+  ];
+  const palette: AllyDrawPaletteColor[] = [];
+  for (const shade of shades) {
+    for (const el of elements) {
+      const base = hexStrToNum(baseColors[el] || '#cccccc');
+      const hex = numToHexStr(shadeColorHex(base, shade.amount));
+      const n = hexStrToNum(hex);
+      palette.push({
+        id: `${el}-${shade.id}`, element: el, hex,
+        label: `${elementNames[el] || el}（${shade.name}）`,
+        r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255,
+      });
+    }
+  }
+  const neutrals: Array<{ id: AllyDrawNeutralId; hex: string; name: string }> = [
+    { id: 'black', hex: '#2b2540', name: 'くろ' },
+    { id: 'white', hex: '#ffffff', name: 'しろ' },
+    { id: 'brown', hex: '#8a5a2b', name: 'ちゃいろ' },
+    { id: 'pink', hex: '#f28bb4', name: 'ピンク' },
+    { id: 'gray', hex: '#8d8d99', name: 'はいいろ' },
+  ];
+  for (const entry of neutrals) {
+    const n = hexStrToNum(entry.hex);
+    palette.push({
+      id: `neutral-${entry.id}`, element: null, hex: entry.hex, label: entry.name,
+      r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255,
+    });
+  }
+  return palette;
+}
+
+/** ELEMENT_COLORS が無い環境(テスト等)でも描けるようにする保険の基準色(config.ts と同じ値) */
+const ALLY_DRAW_FALLBACK_BASE_COLORS: Record<ElementKey, string> = {
+  fire: '#c8361a', water: '#1460b0', nature: '#246e2e', dark: '#5a24a0', light: '#b07800',
+};
+
+/** ELEMENT_NAMES が無い環境でも表示できるようにする保険の属性名(config.ts と同じ値) */
+const ALLY_DRAW_FALLBACK_ELEMENT_NAMES: Record<ElementKey, string> = {
+  fire: '炎', water: '水', nature: '自然', dark: '闇', light: '光',
+};
+
+/** 現在のパレット(基準色が変わることはないので一度だけ作る) */
+let allyDrawPaletteCache: AllyDrawPaletteColor[] | null = null;
+function getAllyDrawPalette(): AllyDrawPaletteColor[] {
+  if (!allyDrawPaletteCache) {
+    allyDrawPaletteCache = buildAllyDrawPalette(
+      (typeof ELEMENT_COLORS !== 'undefined') ? ELEMENT_COLORS : ALLY_DRAW_FALLBACK_BASE_COLORS,
+      (typeof ELEMENT_NAMES !== 'undefined') ? ELEMENT_NAMES : ALLY_DRAW_FALLBACK_ELEMENT_NAMES);
+  }
+  return allyDrawPaletteCache;
+}
+
+/** 色IDからパレット色を引く(知らないIDは炎のふつう色に落とす) */
+function findAllyDrawPaletteColor(id: AllyDrawColorId): AllyDrawPaletteColor {
+  const palette = getAllyDrawPalette();
+  return palette.find((c) => c.id === id) || palette.find((c) => c.id === 'fire-normal') || palette[0]!;
+}
+
+/** ピクセルの色を一番近いパレット色へ寄せる(パレット所属方式の判定) */
+function classifyAllyDrawPalettePixel(r: number, g: number, b: number, palette: AllyDrawPaletteColor[]): AllyDrawPaletteColor {
+  let best = palette[0]!;
+  let bestDist = Infinity;
+  for (const p of palette) {
+    const dr = r - p.r, dg = g - p.g, db = b - p.b;
+    const dist = dr * dr + dg * dg + db * db;
+    if (dist < bestDist) { bestDist = dist; best = p; }
+  }
+  return best;
+}
+
+/**
+ * 強さの予算に効くインク量。バケツで塗った範囲は、輪郭を描く手間がある
+ * 閉じた範囲は50%、1クリックで全面を塗れる端に接する範囲は5%だけ数える。
+ * 色シェア(属性判定)と形は全インクで数えるので、ここでは予算だけを割る。
+ */
+function computeDrawnAllyBudgetInk(totalInk: number, bucketEnclosedSamples: number, bucketEdgeSamples: number): number {
+  return Math.max(0, totalInk - bucketEnclosedSamples * 0.5 - bucketEdgeSamples * 0.95);
+}
+
+/** 選択中の色・筆・太さの表示文(例「色：炎（うすい）　筆：マーカー　太さ：ふつう」) */
+function formatAllyDrawSelectionLabel(): string {
+  const color = findAllyDrawPaletteColor(allyDrawState.selectedColor);
+  return `色：${color.label}　筆：${ALLY_DRAW_BRUSH_NAMES[allyDrawState.selectedBrush]}　太さ：${ALLY_DRAW_SIZE_NAMES[allyDrawState.selectedSize]}`;
+}
 
 /**
  * 2026/09/25 追加: 島の「おえかき小屋」(島メニュー内)で追加の仲間を描けるようになる、
@@ -132,9 +272,22 @@ function getAllyDrawHutStatus(): { available: AllyDrawExtraCharge | null; nextLo
 }
 
 const allyDrawState: AllyDrawState = {
-  drawing: false, lastX: 0, lastY: 0, drawnLength: 0, strokeCount: 0, selectedElement: 'fire', selectedBrush: 'marker',
+  drawing: false, lastX: 0, lastY: 0, drawnLength: 0, strokeCount: 0,
+  selectedColor: 'fire-normal', selectedBrush: 'marker', selectedSize: 'normal',
+  canvasScale: 1, bucketEnclosedSamples: 0, bucketEdgeSamples: 0,
 };
-const allyDrawUndoStack: Array<{ image: ImageData; drawnLength: number; strokeCount: number }> = [];
+
+/** undo/redo のスナップショット。バケツの所有サンプルも一緒に巻き戻す */
+interface AllyDrawSnapshot {
+  image: ImageData;
+  drawnLength: number;
+  strokeCount: number;
+  bucketSampleClasses: Uint8Array; // 解析サンプル格子ごとのバケツ所有(0=なし/1=閉範囲/2=端接)
+}
+const allyDrawUndoStack: AllyDrawSnapshot[] = [];
+const allyDrawRedoStack: AllyDrawSnapshot[] = [];
+/** 解析サンプル格子ごとのバケツ所有。setupAllyDrawCanvas でキャンバスサイズに合わせて作り直す */
+let allyDrawBucketSampleClasses = new Uint8Array(0);
 
 /** イベント完了時に呼ぶコールバック。startCharacterDrawEvent()で毎回差し替える */
 let allyDrawOnComplete: (() => void) | null = null;
@@ -221,11 +374,15 @@ function normalizeDrawnAllySkillEffect(raw: unknown): DrawnAllySkillEffect | nul
  * 属性の決定。色判定を主とし、AI属性が「実際に使った色」(主・副のどちらか)と
  * 一致するときだけ主属性に採用する。使っていない色の属性は採用しない
  * (赤で描いたのに水属性になる、を防ぐ)。副属性は主属性と異なる使用色。
+ * 2026/12/09 追加: かざり色だけで描かれた絵(属性インクが0)は、色判定では
+ * 属性が決まらないため、AI属性があればそれを採用する(AIが無い場合は
+ * 解析側のフォールバック属性=平均距離が最小の属性が dom.primary に入る)。
  */
 function pickDrawnAllyElement(
-  dom: { primary: ElementKey; secondary: ElementKey | null },
+  dom: { primary: ElementKey; secondary: ElementKey | null; elementInk?: number },
   aiElement: ElementKey | null,
 ): { primary: ElementKey; secondary: ElementKey | null } {
+  if (dom.elementInk === 0 && aiElement) return { primary: aiElement, secondary: null };
   const primary = (aiElement && (aiElement === dom.primary || aiElement === dom.secondary)) ? aiElement : dom.primary;
   const secondary = (dom.secondary && dom.secondary !== primary)
     ? dom.secondary
@@ -397,30 +554,66 @@ function shadeColorHex(hex: number, amt: number): number {
   return (r << 16) | (g << 8) | b;
 }
 
-/** キャンバスに描かれたピクセルを間引いてサンプリングし、色ごとの塗り数と描画範囲を集計する */
+/** 解析のサンプル間引き幅。内部解像度が上がってもサンプル数が変わらないよう倍率に応じて伸ばす */
+function getAllyDrawSampleStride(canvas: HTMLCanvasElement): number {
+  const datasetScale = Number((canvas as any).dataset?.drawScale);
+  const stateScale = (typeof allyDrawState !== 'undefined') ? allyDrawState.canvasScale : 1;
+  const scale = (datasetScale > 0 ? datasetScale : stateScale) || 1;
+  return Math.max(1, Math.round(ALLY_DRAW_SAMPLE_STRIDE * scale));
+}
+
+/** バケツ所有サンプルの数え上げ(閉範囲/端接)。格子が合わない場合は0にする */
+function countAllyDrawBucketSamples(width: number, height: number, stride: number): { enclosed: number; edge: number } {
+  if (typeof allyDrawBucketSampleClasses === 'undefined') return { enclosed: 0, edge: 0 };
+  const gridW = Math.ceil(width / stride), gridH = Math.ceil(height / stride);
+  if (allyDrawBucketSampleClasses.length !== gridW * gridH) return { enclosed: 0, edge: 0 };
+  let enclosed = 0, edge = 0;
+  for (let i = 0; i < allyDrawBucketSampleClasses.length; i++) {
+    if (allyDrawBucketSampleClasses[i] === 1) enclosed++;
+    else if (allyDrawBucketSampleClasses[i] === 2) edge++;
+  }
+  return { enclosed, edge };
+}
+
+/**
+ * キャンバスに描かれたピクセルを間引いてサンプリングし、色ごとの塗り数と描画範囲を集計する。
+ * 2026/12/09 変更: 属性判定はパレット所属方式(20色のうち一番近い色の属性で数える。
+ * かざり色は属性に数えない)。塗り量・形・描画範囲はかざり色を含む全インクで数え、
+ * 属性シェアは属性インクの中で計算する。属性インクが0の絵のために、全インクの
+ * 平均距離が最小の属性を fallbackElement として併せて返す。
+ */
 function analyzeAllyCanvas(canvas: HTMLCanvasElement): {
   totalInk: number; counts: Record<ElementKey, number>;
+  elementInk: number; neutralInk: number; fallbackElement: ElementKey;
   minX: number; maxX: number; minY: number; maxY: number; sampleArea: number;
+  stride: number; bucketEnclosedSamples: number; bucketEdgeSamples: number; budgetInk: number;
 } {
   const counts: Record<ElementKey, number> = { fire: 0, water: 0, nature: 0, dark: 0, light: 0 };
-  const empty = { totalInk: 0, counts, minX: 0, maxX: 0, minY: 0, maxY: 0, sampleArea: 1 };
+  const empty = {
+    totalInk: 0, counts, elementInk: 0, neutralInk: 0, fallbackElement: 'fire' as ElementKey,
+    minX: 0, maxX: 0, minY: 0, maxY: 0, sampleArea: 1, stride: ALLY_DRAW_SAMPLE_STRIDE,
+    bucketEnclosedSamples: 0, bucketEdgeSamples: 0, budgetInk: 0,
+  };
   const ctx = canvas.getContext('2d');
-  if (!ctx || typeof ELEMENT_COLORS === 'undefined') return empty;
+  if (!ctx) return empty;
 
   const elements: ElementKey[] = ['fire', 'water', 'nature', 'dark', 'light'];
-  const palette = elements.map((el) => {
-    const n = hexStrToNum(ELEMENT_COLORS[el]);
-    return { el, r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };
-  });
+  const palette = getAllyDrawPalette();
+  // フォールバック属性の判定用に、属性ごとの基準色(ふつう色)への距離も集める
+  const baseColors = elements.map((el) => palette.find((c) => c.id === `${el}-normal`) || palette[0]!);
+  const distSums: Record<ElementKey, number> = { fire: 0, water: 0, nature: 0, dark: 0, light: 0 };
 
   const { width, height } = canvas;
+  const stride = getAllyDrawSampleStride(canvas);
   const img = ctx.getImageData(0, 0, width, height).data;
   let totalInk = 0;
+  let elementInk = 0;
+  let neutralInk = 0;
   let minX = width, maxX = 0, minY = height, maxY = 0;
   let sampled = 0;
 
-  for (let y = 0; y < height; y += ALLY_DRAW_SAMPLE_STRIDE) {
-    for (let x = 0; x < width; x += ALLY_DRAW_SAMPLE_STRIDE) {
+  for (let y = 0; y < height; y += stride) {
+    for (let x = 0; x < width; x += stride) {
       sampled++;
       const i = (y * width + x) * 4;
       const a = img[i + 3] ?? 0;
@@ -432,34 +625,170 @@ function analyzeAllyCanvas(canvas: HTMLCanvasElement): {
       if (y > maxY) maxY = y;
 
       const r = img[i] ?? 0, g = img[i + 1] ?? 0, b = img[i + 2] ?? 0;
-      let best = palette[0]!;
-      let bestDist = Infinity;
-      for (const p of palette) {
-        const dr = r - p.r, dg = g - p.g, db = b - p.b;
-        const dist = dr * dr + dg * dg + db * db;
-        if (dist < bestDist) { bestDist = dist; best = p; }
+      const nearest = classifyAllyDrawPalettePixel(r, g, b, palette);
+      if (nearest.element) { counts[nearest.element] += 1; elementInk++; }
+      else neutralInk++;
+      for (let k = 0; k < elements.length; k++) {
+        const bc = baseColors[k]!;
+        const dr = r - bc.r, dg = g - bc.g, db = b - bc.b;
+        distSums[elements[k]!] += Math.sqrt(dr * dr + dg * dg + db * db);
       }
-      counts[best.el] += 1;
     }
   }
-  return { totalInk, counts, minX, maxX, minY, maxY, sampleArea: Math.max(1, sampled) };
+  let fallbackElement: ElementKey = 'fire';
+  if (totalInk > 0) {
+    let bestAvg = Infinity;
+    for (const el of elements) {
+      const avg = distSums[el] / totalInk;
+      if (avg < bestAvg) { bestAvg = avg; fallbackElement = el; }
+    }
+  }
+  const bucket = countAllyDrawBucketSamples(width, height, stride);
+  if (typeof allyDrawState !== 'undefined') {
+    allyDrawState.bucketEnclosedSamples = bucket.enclosed;
+    allyDrawState.bucketEdgeSamples = bucket.edge;
+  }
+  return {
+    totalInk, counts, elementInk, neutralInk, fallbackElement,
+    minX, maxX, minY, maxY, sampleArea: Math.max(1, sampled), stride,
+    bucketEnclosedSamples: bucket.enclosed, bucketEdgeSamples: bucket.edge,
+    budgetInk: computeDrawnAllyBudgetInk(totalInk, bucket.enclosed, bucket.edge),
+  };
 }
 
-/** 色ごとの集計から、主属性・副属性(あれば)とそれぞれのシェアを決める */
-function pickDominantElements(counts: Record<ElementKey, number>, total: number): {
-  primary: ElementKey; secondary: ElementKey | null; primaryShare: number;
+/**
+ * 色ごとの集計から、主属性・副属性(あれば)とそれぞれのシェアを決める。
+ * シェアは属性インク(elementInk)の中で計算する(かざり色は分母に入れない)。
+ * 属性インクが0の場合は fallbackPrimary(平均距離が最小の属性)を主属性にする。
+ */
+function pickDominantElements(
+  counts: Record<ElementKey, number>,
+  elementInk: number,
+  fallbackPrimary: ElementKey = 'fire',
+): {
+  primary: ElementKey; secondary: ElementKey | null; primaryShare: number; elementInk: number;
 } {
   const order: ElementKey[] = ['fire', 'water', 'nature', 'dark', 'light'];
   const entries = order.map((el) => ({ el, n: counts[el] })).sort((a, b) => b.n - a.n);
   const first = entries[0]!;
   const second = entries[1];
-  const primaryShare = total > 0 ? first.n / total : 0;
-  const secondaryShare = (second && total > 0) ? second.n / total : 0;
+  const primaryShare = elementInk > 0 ? first.n / elementInk : 0;
+  const secondaryShare = (second && elementInk > 0) ? second.n / elementInk : 0;
   return {
-    primary: first.n > 0 ? first.el : 'fire',
+    primary: first.n > 0 ? first.el : fallbackPrimary,
     secondary: (second && secondaryShare >= ALLY_DRAW_SECONDARY_MIN_SHARE) ? second.el : null,
     primaryShare,
+    elementInk,
   };
+}
+
+/**
+ * バケツの塗りつぶし。クリック点の色(透明含む)と色距離が近い範囲を4方向に広げて塗る。
+ * 色距離は生のRGBと透明度込みの見た目の両方で見て、アンチエイリアスの縁は跨ぐが
+ * 線の芯(不透明に近い部分)は跨がない。塗り色は不透明で塗る。
+ * 塗った範囲がキャンバス端に接するかも返す(予算インクの効きを分けるため)。
+ */
+function floodFillAllyDrawPixels(
+  data: Uint8ClampedArray,
+  width: number,
+  height: number,
+  startX: number,
+  startY: number,
+  fill: { r: number; g: number; b: number },
+  tolerance: number,
+): { filled: Uint8Array; pixelCount: number; touchesEdge: boolean; changed: boolean } {
+  const filled = new Uint8Array(width * height);
+  const sx = Math.max(0, Math.min(width - 1, Math.floor(startX)));
+  const sy = Math.max(0, Math.min(height - 1, Math.floor(startY)));
+  const si = (sy * width + sx) * 4;
+  const tr = data[si] ?? 0, tg = data[si + 1] ?? 0, tb = data[si + 2] ?? 0, ta = data[si + 3] ?? 0;
+  // すでに塗り色そのものなら何もしない(undoやストローク数を増やさない)
+  if (tr === fill.r && tg === fill.g && tb === fill.b && ta === 255) {
+    return { filled, pixelCount: 0, touchesEdge: false, changed: false };
+  }
+  const tol2 = tolerance * tolerance;
+  // 色の近さは2通りで見る: 生のRGBが近い(同じ色で濃さだけ違う重なりを跨ぐ)、
+  // または透明度込みの見た目(プリマルチプライ)が近い(透明と薄い縁を跨ぐ)。
+  const tpr = tr * ta / 255, tpg = tg * ta / 255, tpb = tb * ta / 255;
+  const matches = (idx: number): boolean => {
+    const i = idx * 4;
+    const r = data[i] ?? 0, g = data[i + 1] ?? 0, b = data[i + 2] ?? 0, a = data[i + 3] ?? 0;
+    const dr = r - tr, dg = g - tg, db = b - tb;
+    if (dr * dr + dg * dg + db * db <= tol2) return true;
+    const dpr = r * a / 255 - tpr, dpg = g * a / 255 - tpg, dpb = b * a / 255 - tpb;
+    const da = (a - ta) * 0.35;
+    return dpr * dpr + dpg * dpg + dpb * dpb + da * da <= tol2;
+  };
+  let pixelCount = 0;
+  let touchesEdge = false;
+  const stack: number[] = [sy * width + sx];
+  filled[sy * width + sx] = 1;
+  while (stack.length > 0) {
+    const idx = stack.pop()!;
+    pixelCount++;
+    const x = idx % width, y = Math.floor(idx / width);
+    if (x === 0 || y === 0 || x === width - 1 || y === height - 1) touchesEdge = true;
+    if (x > 0 && !filled[idx - 1] && matches(idx - 1)) { filled[idx - 1] = 1; stack.push(idx - 1); }
+    if (x < width - 1 && !filled[idx + 1] && matches(idx + 1)) { filled[idx + 1] = 1; stack.push(idx + 1); }
+    if (y > 0 && !filled[idx - width] && matches(idx - width)) { filled[idx - width] = 1; stack.push(idx - width); }
+    if (y < height - 1 && !filled[idx + width] && matches(idx + width)) { filled[idx + width] = 1; stack.push(idx + width); }
+  }
+  for (let idx = 0; idx < filled.length; idx++) {
+    if (!filled[idx]) continue;
+    const i = idx * 4;
+    data[i] = fill.r; data[i + 1] = fill.g; data[i + 2] = fill.b; data[i + 3] = 255;
+  }
+  return { filled, pixelCount, touchesEdge, changed: pixelCount > 0 };
+}
+
+/** バケツで塗った範囲を解析サンプル格子の所有として記録する(予算インクの割引対象) */
+function markAllyDrawBucketSamples(filled: Uint8Array, width: number, height: number, stride: number, touchesEdge: boolean): void {
+  const gridW = Math.ceil(width / stride), gridH = Math.ceil(height / stride);
+  if (allyDrawBucketSampleClasses.length !== gridW * gridH) {
+    allyDrawBucketSampleClasses = new Uint8Array(gridW * gridH);
+  }
+  const cls = touchesEdge ? 2 : 1;
+  for (let gy = 0; gy < gridH; gy++) {
+    for (let gx = 0; gx < gridW; gx++) {
+      const x = gx * stride, y = gy * stride;
+      if (x < width && y < height && filled[y * width + x]) {
+        allyDrawBucketSampleClasses[gy * gridW + gx] = cls;
+      }
+    }
+  }
+}
+
+/**
+ * 筆・けしゴムで上書きされた範囲のバケツ所有を外す(上書き分は通常のインクとして数える)。
+ * 座標は表示px(描画座標)、半径も表示pxで受け取り、内部解像度へ換算して判定する。
+ */
+function clearAllyDrawBucketSamplesAlongSegment(
+  canvas: HTMLCanvasElement,
+  x1: number, y1: number, x2: number, y2: number,
+  radiusCss: number,
+): void {
+  const stride = getAllyDrawSampleStride(canvas);
+  const gridW = Math.ceil(canvas.width / stride), gridH = Math.ceil(canvas.height / stride);
+  if (allyDrawBucketSampleClasses.length !== gridW * gridH) return;
+  const scale = allyDrawState.canvasScale || 1;
+  const ax = x1 * scale, ay = y1 * scale, bx = x2 * scale, by = y2 * scale;
+  const radius = Math.max(1, radiusCss * scale);
+  const minGx = Math.max(0, Math.floor((Math.min(ax, bx) - radius) / stride));
+  const maxGx = Math.min(gridW - 1, Math.floor((Math.max(ax, bx) + radius) / stride));
+  const minGy = Math.max(0, Math.floor((Math.min(ay, by) - radius) / stride));
+  const maxGy = Math.min(gridH - 1, Math.floor((Math.max(ay, by) + radius) / stride));
+  const dx = bx - ax, dy = by - ay;
+  const len2 = dx * dx + dy * dy;
+  for (let gy = minGy; gy <= maxGy; gy++) {
+    for (let gx = minGx; gx <= maxGx; gx++) {
+      const px = gx * stride, py = gy * stride;
+      const t = len2 > 0 ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / len2)) : 0;
+      const cx = ax + dx * t, cy = ay + dy * t;
+      if (Math.hypot(px - cx, py - cy) <= radius) {
+        allyDrawBucketSampleClasses[gy * gridW + gx] = 0;
+      }
+    }
+  }
 }
 
 /* ---------------------------------------------------------
@@ -768,7 +1097,8 @@ function cropDrawnAllyCanvas(
   canvas: HTMLCanvasElement,
   bounds: { minX: number; maxX: number; minY: number; maxY: number }
 ): HTMLCanvasElement | null {
-  const margin = 8; // 解析は間引き(3px刻み)なので、線の端が欠けないよう余裕をもたせる
+  // 解析は間引き(表示3px刻み)なので、線の端が欠けないよう余裕をもたせる(内部解像度の倍率に合わせる)
+  const margin = Math.round(8 * (allyDrawState.canvasScale || 1));
   const sx = Math.max(0, bounds.minX - margin), sy = Math.max(0, bounds.minY - margin);
   const ex = Math.min(canvas.width, bounds.maxX + margin), ey = Math.min(canvas.height, bounds.maxY + margin);
   const bw = ex - sx, bh = ey - sy;
@@ -779,6 +1109,7 @@ function cropDrawnAllyCanvas(
   out.height = Math.max(1, Math.round(bh * scale));
   const g = out.getContext('2d');
   if (!g) return null;
+  g.imageSmoothingQuality = 'high'; // 高解像度キャンバスから縮めるので、線が潰れないよう高品質に縮小する
   g.drawImage(canvas, sx, sy, bw, bh, 0, 0, out.width, out.height);
   return out;
 }
@@ -1092,7 +1423,10 @@ function playAllyDrawHutRevealIfPending(): void {
 }
 window.playAllyDrawHutRevealIfPending = playAllyDrawHutRevealIfPending;
 
-/** ally-draw-canvasの実ピクセルサイズをCSS表示サイズに合わせ直し、描画コンテキストを返す */
+/**
+ * ally-draw-canvasの内部解像度を表示サイズ×倍率(devicePixelRatio、上限2)に合わせ直し、
+ * 描画コンテキストを返す。描画座標は表示pxのまま使えるよう、変換行列に倍率を掛けておく。
+ */
 function setupAllyDrawCanvas(): CanvasRenderingContext2D | null {
   const canvas = document.getElementById('ally-draw-canvas') as HTMLCanvasElement | null;
   if (!canvas) return null;
@@ -1100,26 +1434,50 @@ function setupAllyDrawCanvas(): CanvasRenderingContext2D | null {
   if (!ctx) return null;
   // 先にモーダルを表示してからサイズを測る(display:noneのまま測ると0x0になる)
   const rect = canvas.getBoundingClientRect();
-  canvas.width = Math.max(1, Math.round(rect.width));
-  canvas.height = Math.max(1, Math.round(rect.height));
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  const cssWidth = Math.max(1, rect.width);
+  const cssHeight = Math.max(1, rect.height);
+  const scale = Math.min((typeof window !== 'undefined' && window.devicePixelRatio) || 1, 2);
+  allyDrawState.canvasScale = scale;
+  canvas.width = Math.max(1, Math.round(cssWidth * scale));
+  canvas.height = Math.max(1, Math.round(cssHeight * scale));
+  if (canvas.dataset) canvas.dataset.drawScale = String(scale);
+  ctx.setTransform(scale, 0, 0, scale, 0, 0);
+  ctx.clearRect(0, 0, cssWidth, cssHeight);
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
+  // バケツ所有サンプルの格子も新しいサイズで作り直す
+  const stride = getAllyDrawSampleStride(canvas);
+  allyDrawBucketSampleClasses = new Uint8Array(Math.ceil(canvas.width / stride) * Math.ceil(canvas.height / stride));
+  allyDrawState.bucketEnclosedSamples = 0;
+  allyDrawState.bucketEdgeSamples = 0;
   applyAllyDrawBrush(ctx);
   return ctx;
 }
 
+/** 選択中の筆・色・太さを描画コンテキストへ反映する(けしゴムは destination-out で消す) */
 function applyAllyDrawBrush(ctx: CanvasRenderingContext2D): void {
   const brush = ALLY_DRAW_BRUSHES[allyDrawState.selectedBrush];
+  const factor = ALLY_DRAW_SIZE_FACTORS[allyDrawState.selectedSize];
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  ctx.lineWidth = brush.width; ctx.globalAlpha = brush.alpha;
-  ctx.strokeStyle = (typeof ELEMENT_COLORS !== 'undefined') ? ELEMENT_COLORS[allyDrawState.selectedElement] : '#c8361a';
+  ctx.lineWidth = Math.max(1, brush.width * factor);
+  ctx.globalAlpha = brush.alpha;
+  ctx.globalCompositeOperation = allyDrawState.selectedBrush === 'eraser' ? 'destination-out' : 'source-over';
+  ctx.strokeStyle = findAllyDrawPaletteColor(allyDrawState.selectedColor).hex;
   ctx.shadowBlur = allyDrawState.selectedBrush === 'crayon' ? 1.5 : 0;
   ctx.shadowColor = ctx.strokeStyle;
 }
 
+/** 筆・けしゴムの跡が届く半径(表示px)。バケツ所有サンプルの解除範囲にも使う */
+function getAllyDrawMarkRadius(): number {
+  const factor = ALLY_DRAW_SIZE_FACTORS[allyDrawState.selectedSize];
+  if (allyDrawState.selectedBrush === 'stamp') return 11 * factor;
+  if (allyDrawState.selectedBrush === 'spray') return 12 * factor;
+  return (ALLY_DRAW_BRUSHES[allyDrawState.selectedBrush].width * factor) / 2;
+}
+
 function drawAllyBrushMark(ctx: CanvasRenderingContext2D, x: number, y: number): void {
   const brush = allyDrawState.selectedBrush;
+  const factor = ALLY_DRAW_SIZE_FACTORS[allyDrawState.selectedSize];
   if (brush === 'stamp') {
     ctx.save();
     ctx.fillStyle = ctx.strokeStyle;
@@ -1127,7 +1485,7 @@ function drawAllyBrushMark(ctx: CanvasRenderingContext2D, x: number, y: number):
     ctx.beginPath();
     for (let i = 0; i < 8; i++) {
       const a = -Math.PI / 2 + i * Math.PI / 4;
-      const r = i % 2 === 0 ? 11 : 5;
+      const r = (i % 2 === 0 ? 11 : 5) * factor;
       const px = x + Math.cos(a) * r, py = y + Math.sin(a) * r;
       if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
     }
@@ -1138,45 +1496,165 @@ function drawAllyBrushMark(ctx: CanvasRenderingContext2D, x: number, y: number):
   if (brush === 'spray') {
     ctx.save(); ctx.fillStyle = ctx.strokeStyle; ctx.globalAlpha = 0.45;
     for (let i = 0; i < 9; i++) {
-      const a = (i * 2.399) % (Math.PI * 2), r = (i % 4) * 3.2 + 1;
-      ctx.beginPath(); ctx.arc(x + Math.cos(a) * r, y + Math.sin(a) * r, 1.4, 0, Math.PI * 2); ctx.fill();
+      const a = (i * 2.399) % (Math.PI * 2), r = ((i % 4) * 3.2 + 1) * factor;
+      ctx.beginPath(); ctx.arc(x + Math.cos(a) * r, y + Math.sin(a) * r, 1.4 * factor, 0, Math.PI * 2); ctx.fill();
     }
     ctx.restore(); applyAllyDrawBrush(ctx); return;
+  }
+  if (brush === 'eraser') {
+    // クリックだけでも消えるよう、線に加えて丸い跡も消す
+    ctx.lineTo(x, y); ctx.stroke();
+    ctx.save();
+    ctx.fillStyle = '#000000';
+    ctx.beginPath(); ctx.arc(x, y, Math.max(1, ctx.lineWidth / 2), 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+    applyAllyDrawBrush(ctx);
+    ctx.beginPath(); ctx.moveTo(x, y);
+    return;
   }
   ctx.lineTo(x, y); ctx.stroke();
 }
 
-function saveAllyDrawUndoPoint(canvas: HTMLCanvasElement): void {
+/** キャンバス全体を消す(変換行列を一時的に外して確実に全消しする) */
+function clearAllyDrawCanvas(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement): void {
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.restore();
+  applyAllyDrawBrush(ctx);
+}
+
+/** 現在のキャンバス状態のスナップショットを取る(取れない環境では null) */
+function takeAllyDrawSnapshot(canvas: HTMLCanvasElement): AllyDrawSnapshot | null {
   const ctx = canvas.getContext('2d');
-  if (!ctx || canvas.width <= 0 || canvas.height <= 0 || typeof ctx.getImageData !== 'function') return;
+  if (!ctx || canvas.width <= 0 || canvas.height <= 0 || typeof ctx.getImageData !== 'function') return null;
   try {
-    allyDrawUndoStack.push({ image: ctx.getImageData(0, 0, canvas.width, canvas.height), drawnLength: allyDrawState.drawnLength, strokeCount: allyDrawState.strokeCount - 1 });
-    if (allyDrawUndoStack.length > 20) allyDrawUndoStack.shift();
-  } catch (e) { /* canvasが利用できない環境では戻る機能だけ無効 */ }
+    return {
+      image: ctx.getImageData(0, 0, canvas.width, canvas.height),
+      drawnLength: allyDrawState.drawnLength,
+      strokeCount: allyDrawState.strokeCount,
+      bucketSampleClasses: allyDrawBucketSampleClasses.slice(),
+    };
+  } catch (e) {
+    return null; // canvasが利用できない環境では戻る機能だけ無効
+  }
+}
+
+/** undo/redo ボタンの有効・無効をスタックの状態に合わせる */
+function updateAllyDrawUndoButtons(): void {
   const undo = document.getElementById('btn-ally-draw-undo') as HTMLButtonElement | null;
   if (undo) undo.disabled = allyDrawUndoStack.length === 0;
+  const redo = document.getElementById('btn-ally-draw-redo') as HTMLButtonElement | null;
+  if (redo) redo.disabled = allyDrawRedoStack.length === 0;
+}
+
+/** スナップショットの保持上限。内部解像度が高いときはメモリを圧迫しないよう少なめにする */
+function getAllyDrawSnapshotLimit(canvas: HTMLCanvasElement): number {
+  return canvas.width * canvas.height > 600000 ? 8 : 20;
+}
+
+/** 操作の直前の状態を undo スタックへ積む(新しい操作が始まるので redo は破棄する) */
+function saveAllyDrawUndoPoint(canvas: HTMLCanvasElement): void {
+  const snapshot = takeAllyDrawSnapshot(canvas);
+  if (snapshot) {
+    allyDrawUndoStack.push(snapshot);
+    while (allyDrawUndoStack.length > getAllyDrawSnapshotLimit(canvas)) allyDrawUndoStack.shift();
+  }
+  allyDrawRedoStack.length = 0;
+  updateAllyDrawUndoButtons();
+}
+
+/** スナップショットをキャンバスと状態へ戻す */
+function restoreAllyDrawSnapshot(canvas: HTMLCanvasElement, snapshot: AllyDrawSnapshot): void {
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  ctx.putImageData(snapshot.image, 0, 0);
+  allyDrawState.drawnLength = snapshot.drawnLength;
+  allyDrawState.strokeCount = snapshot.strokeCount;
+  allyDrawBucketSampleClasses = snapshot.bucketSampleClasses.slice();
+  updateAllyDrawUndoButtons();
+  refreshAllyDrawHintAfterStroke();
 }
 
 function undoAllyDraw(): void {
   const canvas = document.getElementById('ally-draw-canvas') as HTMLCanvasElement | null;
-  const ctx = canvas?.getContext('2d');
   const snapshot = allyDrawUndoStack.pop();
-  if (!canvas || !ctx || !snapshot) return;
-  ctx.putImageData(snapshot.image, 0, 0);
-  allyDrawState.drawnLength = snapshot.drawnLength;
-  allyDrawState.strokeCount = snapshot.strokeCount;
-  const undo = document.getElementById('btn-ally-draw-undo') as HTMLButtonElement | null;
-  if (undo) undo.disabled = allyDrawUndoStack.length === 0;
-  updateAllyDrawHint();
+  if (!canvas || !snapshot) return;
+  const current = takeAllyDrawSnapshot(canvas);
+  if (current) {
+    allyDrawRedoStack.push(current);
+    while (allyDrawRedoStack.length > getAllyDrawSnapshotLimit(canvas)) allyDrawRedoStack.shift();
+  }
+  restoreAllyDrawSnapshot(canvas, snapshot);
+}
+
+function redoAllyDraw(): void {
+  const canvas = document.getElementById('ally-draw-canvas') as HTMLCanvasElement | null;
+  const snapshot = allyDrawRedoStack.pop();
+  if (!canvas || !snapshot) return;
+  const current = takeAllyDrawSnapshot(canvas);
+  if (current) {
+    allyDrawUndoStack.push(current);
+    while (allyDrawUndoStack.length > getAllyDrawSnapshotLimit(canvas)) allyDrawUndoStack.shift();
+  }
+  restoreAllyDrawSnapshot(canvas, snapshot);
+}
+
+/**
+ * バケツでクリック点を塗る。塗れた場合だけ undo ポイントを取り、ストローク数を1増やす。
+ * 座標は表示pxで受け取り、内部解像度のピクセルへ換算する。
+ */
+function applyAllyDrawBucket(canvas: HTMLCanvasElement, cssX: number, cssY: number): boolean {
+  const ctx = canvas.getContext('2d');
+  if (!ctx || typeof ctx.getImageData !== 'function') return false;
+  const scale = allyDrawState.canvasScale || 1;
+  const color = findAllyDrawPaletteColor(allyDrawState.selectedColor);
+  let image: ImageData;
+  try {
+    image = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  } catch (e) {
+    return false;
+  }
+  const result = floodFillAllyDrawPixels(
+    image.data, canvas.width, canvas.height,
+    cssX * scale, cssY * scale,
+    { r: color.r, g: color.g, b: color.b },
+    ALLY_DRAW_BUCKET_TOLERANCE,
+  );
+  if (!result.changed) return false;
+  saveAllyDrawUndoPoint(canvas); // 塗る前の状態へ戻れるようにする
+  ctx.putImageData(image, 0, 0);
+  markAllyDrawBucketSamples(result.filled, canvas.width, canvas.height, getAllyDrawSampleStride(canvas), result.touchesEdge);
+  allyDrawState.strokeCount += 1; // 線を引く行為として数える(トゲ数・束縛判定に効く)
+  return true;
 }
 
 function posFromAllyDrawEvent(canvas: HTMLCanvasElement, ev: PointerEvent): { x: number; y: number } {
   const r = canvas.getBoundingClientRect();
-  // 2026/09/28 修正: 内部解像度(canvas.width)はsetupAllyDrawCanvas()時点のCSSサイズで固定されるため、
-  // 描画中に表示サイズが変わる(端末回転・ウィンドウリサイズ)と線が指からずれる。比率で補正する。
-  const sx = r.width  > 0 ? canvas.width  / r.width  : 1;
-  const sy = r.height > 0 ? canvas.height / r.height : 1;
+  // 描画座標は表示px(変換行列が内部解像度への換算を持つ)。描画中に表示サイズが
+  // 変わる(端末回転・ウィンドウリサイズ)と線が指からずれるため、setup時点の
+  // 表示サイズ(canvas.width / 倍率)との比率で補正する。
+  const scale = allyDrawState.canvasScale || 1;
+  const setupCssWidth = canvas.width / scale;
+  const setupCssHeight = canvas.height / scale;
+  const sx = r.width > 0 ? setupCssWidth / r.width : 1;
+  const sy = r.height > 0 ? setupCssHeight / r.height : 1;
   return { x: (ev.clientX - r.left) * sx, y: (ev.clientY - r.top) * sy };
+}
+
+/** 選択中の色・筆・太さのラベルとボタンの選択状態を現在の状態に合わせる */
+function updateAllyDrawSelectionUI(): void {
+  document.querySelectorAll('.ally-draw-swatch').forEach((btn) => {
+    btn.classList.toggle('selected', (btn as HTMLElement).dataset.color === allyDrawState.selectedColor);
+  });
+  document.querySelectorAll('.ally-draw-brush').forEach((btn) => {
+    btn.classList.toggle('selected', (btn as HTMLElement).dataset.brush === allyDrawState.selectedBrush);
+  });
+  document.querySelectorAll('.ally-draw-size').forEach((btn) => {
+    btn.classList.toggle('selected', (btn as HTMLElement).dataset.size === allyDrawState.selectedSize);
+  });
+  const labelEl = document.getElementById('ally-draw-element-label');
+  if (labelEl) labelEl.textContent = formatAllyDrawSelectionLabel();
 }
 
 function updateAllyDrawHint(): void {
@@ -1185,6 +1663,22 @@ function updateAllyDrawHint(): void {
   hintEl.textContent = (allyDrawState.drawnLength < ALLY_DRAW_MIN_LENGTH)
     ? '色を選んで、キャンバスに描いてみよう(いろんな色を使ってもいいよ)'
     : 'いい感じ！「できた！」を押して完成させよう';
+}
+
+/**
+ * ストロークが終わったタイミングで、実際に残っているインクを見てヒントを合わせる。
+ * けしゴムで消し切ったのに「いい感じ！」のままにならないようにする
+ * (描画中は軽い drawnLength 判定のままにして、解析は区切りでだけ行う)。
+ */
+function refreshAllyDrawHintAfterStroke(): void {
+  const canvas = document.getElementById('ally-draw-canvas') as HTMLCanvasElement | null;
+  const hintEl = document.getElementById('ally-draw-hint');
+  if (!canvas || !hintEl) { updateAllyDrawHint(); return; }
+  if (allyDrawState.drawnLength >= ALLY_DRAW_MIN_LENGTH && analyzeAllyCanvas(canvas).totalInk < ALLY_DRAW_MIN_INK_SAMPLES) {
+    hintEl.textContent = 'なにか書こう！もう少し描いてみよう';
+    return;
+  }
+  updateAllyDrawHint();
 }
 
 /**
@@ -1198,20 +1692,21 @@ function startCharacterDrawEvent(onComplete: () => void, onRecruit?: () => void)
   allyDrawState.drawing = false;
   allyDrawState.drawnLength = 0;
   allyDrawState.strokeCount = 0;
-  allyDrawState.selectedElement = 'fire';
+  allyDrawState.selectedColor = 'fire-normal';
   allyDrawState.selectedBrush = 'marker';
+  allyDrawState.selectedSize = 'normal';
+  allyDrawState.bucketEnclosedSamples = 0;
+  allyDrawState.bucketEdgeSamples = 0;
   allyDrawUndoStack.length = 0;
+  allyDrawRedoStack.length = 0;
   allyDrawOnComplete = onComplete;
   allyDrawOnRecruit = onRecruit || null;
 
   const nameInput = document.getElementById('ally-draw-name-input') as HTMLInputElement | null;
   if (nameInput) nameInput.value = '';
 
-  document.querySelectorAll('.ally-draw-swatch').forEach((btn) => {
-    btn.classList.toggle('selected', (btn as HTMLElement).dataset.element === 'fire');
-  });
-  const labelEl = document.getElementById('ally-draw-element-label');
-  if (labelEl && typeof ELEMENT_NAMES !== 'undefined') labelEl.textContent = `いまのペンの色：${ELEMENT_NAMES.fire}`;
+  updateAllyDrawSelectionUI();
+  updateAllyDrawUndoButtons();
 
   // 2026/09/27 追加: 前回の誕生リビール演出が万一残ったまま(タブを閉じた等の異常終了)でも
   // 必ずお絵かきフォームから始められるよう、開始時に毎回リセットしておく。
@@ -1345,20 +1840,34 @@ function buildDrawnAllyAiImageDataUrl(cropped: HTMLCanvasElement): string | null
   }
 }
 
+// 2026/12/09 修正: 本番実測で describe の応答は 3.0〜5.5 秒かかり、接続が
+// 途中で切れることもあった。従来の6秒タイムアウト・再試行なしでは
+// ルール方式へ落ちやすく、技名が変わらないように見えた。
+// タイムアウトを20秒に延ばし、通信エラー/タイムアウト/502/504 のときだけ
+// 最大2回まで再試行する(429=上限・503=AI停止中は再試行しても無駄なので即戻る)。
+const DRAWN_ALLY_AI_TIMEOUT_MS = 20000;
+const DRAWN_ALLY_AI_MAX_ATTEMPTS = 3;
+
 async function fetchDrawnAllyAiDescription(imageDataUrl: string): Promise<any | null> {
-  try {
-    const cs = (window as any).CloudSave;
-    if (!cs || !cs.isReady()) return null;
-    const base64 = imageDataUrl.split(',')[1] || '';
-    if (!base64 || base64.length > 400000) return null;
-    const request = cs.api('POST', '/api/v1/drawn-ally/describe', { imageBase64: base64 }, cs.deviceId());
-    const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), 6000));
-    const result: any = await Promise.race([request, timeout]);
-    if (!result || result.status !== 200) return null;
-    return result.body;
-  } catch (err) {
-    return null;
+  const cs = (window as any).CloudSave;
+  if (!cs || !cs.isReady()) return null;
+  const base64 = imageDataUrl.split(',')[1] || '';
+  if (!base64 || base64.length > 400000) return null;
+  for (let attempt = 0; attempt < DRAWN_ALLY_AI_MAX_ATTEMPTS; attempt++) {
+    if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, 800));
+    try {
+      const request = cs.api('POST', '/api/v1/drawn-ally/describe', { imageBase64: base64 }, cs.deviceId());
+      const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), DRAWN_ALLY_AI_TIMEOUT_MS));
+      const result: any = await Promise.race([request, timeout]);
+      if (result && result.status === 200) return result.body;
+      // 再試行してよいのは、一時的な通信・中継エラーだけ
+      const retryable = !result || result.status === 502 || result.status === 504;
+      if (!retryable) return null;
+    } catch (err) {
+      // fetch 自体の失敗(接続切断など)は再試行する
+    }
   }
+  return null;
 }
 
 // 2026/12/09 追加: 「AIにおまかせ」(AIデザイン生成)は廃止した。AIの判断は
@@ -1380,10 +1889,11 @@ async function finishCharacterDraw(): Promise<void> {
     return;
   }
 
-  const dom = pickDominantElements(analysis.counts, analysis.totalInk);
+  const dom = pickDominantElements(analysis.counts, analysis.elementInk, analysis.fallbackElement);
 
-  // 塗り率(サンプル数に対するインク比率) → coverage(0.15〜1)
-  const coverage = Math.max(0.15, Math.min(1, (analysis.totalInk / analysis.sampleArea) / ALLY_DRAW_COVERAGE_TARGET));
+  // 塗り率(サンプル数に対する予算インクの比率) → coverage(0.15〜1)。
+  // バケツで塗った範囲は予算インクの中で割り引かれている(閉範囲50%・端接5%)。
+  const coverage = Math.max(0.15, Math.min(1, (analysis.budgetInk / analysis.sampleArea) / ALLY_DRAW_COVERAGE_TARGET));
   // 描いた範囲(バウンディングボックス)の縦横比 → aspect(0.55〜1.8)
   const bboxW = Math.max(1, analysis.maxX - analysis.minX);
   const bboxH = Math.max(1, analysis.maxY - analysis.minY);
@@ -1569,17 +2079,26 @@ async function finishCharacterDraw(): Promise<void> {
   if (!canvas || !clearBtn || !doneBtn || !modal) return;
 
   canvas.addEventListener('pointerdown', (ev) => {
-    allyDrawState.drawing = true;
-    allyDrawState.strokeCount += 1;
     const p = posFromAllyDrawEvent(canvas, ev);
     allyDrawState.lastX = p.x; allyDrawState.lastY = p.y;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
+    if (allyDrawState.selectedBrush === 'bucket') {
+      // バケツはクリックで塗るだけ(ドラッグでは塗り続けない)
+      applyAllyDrawBucket(canvas, p.x, p.y);
+      refreshAllyDrawHintAfterStroke();
+      return;
+    }
+    allyDrawState.drawing = true;
     saveAllyDrawUndoPoint(canvas);
+    // けしゴムはストローク数に数えない(トゲ数・束縛判定に効かせない)
+    if (allyDrawState.selectedBrush !== 'eraser') allyDrawState.strokeCount += 1;
     applyAllyDrawBrush(ctx);
     ctx.beginPath();
     ctx.moveTo(p.x, p.y);
-    if (allyDrawState.selectedBrush === 'stamp' || allyDrawState.selectedBrush === 'spray') drawAllyBrushMark(ctx, p.x, p.y);
+    // クリックだけでも点が打てるよう、置いた瞬間に跡を付ける(丸いペン先で点になる)
+    drawAllyBrushMark(ctx, p.x, p.y);
+    clearAllyDrawBucketSamplesAlongSegment(canvas, p.x, p.y, p.x, p.y, getAllyDrawMarkRadius());
   });
   canvas.addEventListener('pointermove', (ev) => {
     if (!allyDrawState.drawing) return;
@@ -1587,26 +2106,33 @@ async function finishCharacterDraw(): Promise<void> {
     if (!ctx) return;
     const p = posFromAllyDrawEvent(canvas, ev);
     drawAllyBrushMark(ctx, p.x, p.y);
-    allyDrawState.drawnLength += Math.hypot(p.x - allyDrawState.lastX, p.y - allyDrawState.lastY);
+    clearAllyDrawBucketSamplesAlongSegment(canvas, allyDrawState.lastX, allyDrawState.lastY, p.x, p.y, getAllyDrawMarkRadius());
+    // けしゴムでは描いた長さを増やさない
+    if (allyDrawState.selectedBrush !== 'eraser') {
+      allyDrawState.drawnLength += Math.hypot(p.x - allyDrawState.lastX, p.y - allyDrawState.lastY);
+    }
     allyDrawState.lastX = p.x; allyDrawState.lastY = p.y;
     updateAllyDrawHint();
   });
-  window.addEventListener('pointerup', () => { allyDrawState.drawing = false; });
+  window.addEventListener('pointerup', () => {
+    if (allyDrawState.drawing) refreshAllyDrawHintAfterStroke();
+    allyDrawState.drawing = false;
+  });
   // 2026/09/28 追加: タッチがOS側に奪われた場合(通知/ジェスチャ)はpointerupが来ないため、
   // drawingがtrueのまま残って勝手に線が伸びる。キャンセルでも描画を止める。
-  window.addEventListener('pointercancel', () => { allyDrawState.drawing = false; });
+  window.addEventListener('pointercancel', () => {
+    if (allyDrawState.drawing) refreshAllyDrawHintAfterStroke();
+    allyDrawState.drawing = false;
+  });
 
   document.querySelectorAll('.ally-draw-swatch').forEach((btn) => {
     btn.addEventListener('click', () => {
-      const el = (btn as HTMLElement).dataset.element as ElementKey | undefined;
-      if (!el) return;
-      allyDrawState.selectedElement = el;
-      document.querySelectorAll('.ally-draw-swatch').forEach((b) => b.classList.remove('selected'));
-      btn.classList.add('selected');
+      const colorId = (btn as HTMLElement).dataset.color;
+      if (!colorId) return;
+      allyDrawState.selectedColor = colorId;
       const ctx = canvas.getContext('2d');
       if (ctx) applyAllyDrawBrush(ctx);
-      const labelEl = document.getElementById('ally-draw-element-label');
-      if (labelEl && typeof ELEMENT_NAMES !== 'undefined') labelEl.textContent = `色：${ELEMENT_NAMES[el]}　筆：${ALLY_DRAW_BRUSH_NAMES[allyDrawState.selectedBrush]}`;
+      updateAllyDrawSelectionUI();
     });
   });
 
@@ -1615,29 +2141,47 @@ async function finishCharacterDraw(): Promise<void> {
       const brush = (btn as HTMLElement).dataset.brush as AllyDrawBrushId | undefined;
       if (!brush || !ALLY_DRAW_BRUSHES[brush]) return;
       allyDrawState.selectedBrush = brush;
-      document.querySelectorAll('.ally-draw-brush').forEach((b) => b.classList.toggle('selected', b === btn));
       const ctx = canvas.getContext('2d');
       if (ctx) applyAllyDrawBrush(ctx);
-      const labelEl = document.getElementById('ally-draw-element-label');
-      if (labelEl && typeof ELEMENT_NAMES !== 'undefined') labelEl.textContent = `色：${ELEMENT_NAMES[allyDrawState.selectedElement]}　筆：${ALLY_DRAW_BRUSH_NAMES[brush]}`;
+      updateAllyDrawSelectionUI();
+    });
+  });
+
+  document.querySelectorAll('.ally-draw-size').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const size = (btn as HTMLElement).dataset.size as AllyDrawSizeId | undefined;
+      if (!size || !ALLY_DRAW_SIZE_FACTORS[size]) return;
+      allyDrawState.selectedSize = size;
+      const ctx = canvas.getContext('2d');
+      if (ctx) applyAllyDrawBrush(ctx);
+      updateAllyDrawSelectionUI();
     });
   });
 
   clearBtn.addEventListener('click', () => {
     const ctx = canvas.getContext('2d');
-    if (ctx) ctx.clearRect(0, 0, canvas.width, canvas.height);
+    if (ctx) clearAllyDrawCanvas(ctx, canvas);
     allyDrawState.drawnLength = 0;
     allyDrawState.strokeCount = 0;
+    allyDrawState.bucketEnclosedSamples = 0;
+    allyDrawState.bucketEdgeSamples = 0;
+    allyDrawBucketSampleClasses = new Uint8Array(allyDrawBucketSampleClasses.length);
     allyDrawUndoStack.length = 0;
-    const undo = document.getElementById('btn-ally-draw-undo') as HTMLButtonElement | null;
-    if (undo) undo.disabled = true;
+    allyDrawRedoStack.length = 0;
+    updateAllyDrawUndoButtons();
     updateAllyDrawHint();
   });
 
   document.getElementById('btn-ally-draw-undo')?.addEventListener('click', undoAllyDraw);
+  document.getElementById('btn-ally-draw-redo')?.addEventListener('click', redoAllyDraw);
 
   doneBtn.addEventListener('click', () => {
     if (allyDrawState.drawnLength < ALLY_DRAW_MIN_LENGTH) {
+      if (typeof showToast === 'function') showToast('なにか書こう！');
+      return;
+    }
+    // けしゴムで消し切った場合など、実際に残っているインクが極端に少ないときは完成させない
+    if (analyzeAllyCanvas(canvas).totalInk < ALLY_DRAW_MIN_INK_SAMPLES) {
       if (typeof showToast === 'function') showToast('なにか書こう！');
       return;
     }
@@ -1654,7 +2198,14 @@ async function finishCharacterDraw(): Promise<void> {
     }
     if ((doneBtn as any).dataset.finishing === '1') return;
     (doneBtn as any).dataset.finishing = '1';
-    void finishCharacterDraw().finally(() => { (doneBtn as any).dataset.finishing = ''; });
+    // 2026/12/09 追加: AI評価の待ち時間(数秒〜十数秒)が無反応に見えないよう、
+    // 完了ボタンの文字を「みてるよ」表示に変えておく
+    const doneBtnLabel = doneBtn.textContent;
+    doneBtn.textContent = 'AIが絵をみてるよ…';
+    void finishCharacterDraw().finally(() => {
+      (doneBtn as any).dataset.finishing = '';
+      doneBtn.textContent = doneBtnLabel;
+    });
   });
 })();
 

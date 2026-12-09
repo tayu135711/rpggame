@@ -224,6 +224,18 @@ const ev = (code) => window.eval(code);
 
   // 解放後は各画面が開く
   window.OnlineHub.openArena();
+  // 2026/12/09 追加(会話選択肢の拡大): 初回は案内会話を先に流すので、選んで進める
+  for (let i = 0; i < 30; i++) {
+    const arenaModal = document.getElementById('arena-modal');
+    if (arenaModal && arenaModal.hidden === false) break;
+    if (window.dialogueChoiceOpen) {
+      const opt = document.querySelector('#dialogue-choice-options button[data-idx="0"]');
+      if (opt) opt.click();
+    } else if (typeof window.advanceDialogue === 'function') {
+      window.advanceDialogue();
+    }
+    await sleep(80);
+  }
   await waitFor('アリーナ画面', async () => document.body.textContent.includes('登録編成'));
   check('解放後はアリーナが開く', document.getElementById('arena-modal').hidden === false);
   document.querySelector('#arena-modal .arena-close-btn').click();
@@ -292,6 +304,9 @@ const ev = (code) => window.eval(code);
   document.activeElement.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
   check('矢印キーで選択を移せる', document.activeElement === document.getElementById('btn-generic-confirm-yes'));
   document.getElementById('btn-generic-confirm-yes').click();
+  // 2026/12/09 修正: 新規開始は読み込み中オーバーレイ(2フレーム待ち)を挟むようになったため、
+  // セーブ削除の完了を待ってから確認する
+  await waitFor('はじめから確定のセーブ削除', () => window.localStorage.getItem('capture_rpg_save_v1') === null);
   check('はじめから確定でセーブが消える', window.localStorage.getItem('capture_rpg_save_v1') === null);
   check('見た目選択へ進む', document.getElementById('appearance-modal').classList.contains('show'));
 

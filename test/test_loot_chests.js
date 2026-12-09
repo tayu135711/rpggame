@@ -237,7 +237,7 @@ const consumableFn = loadActualFunction('js/maze-generate.ts', 'rollChestConsuma
 }
 
 console.log('\n[loot-chests] 家具 (金の宝箱・図鑑台を除く18種・未所持優先)');
-check('家具は20種すべて定義されている(うち黄金の図鑑台とクリームのソファは宝箱対象外)', decoDefs.length === 20 && decoDefs.find(d => d.key === 'dexstand')?.source === 'dex' && decoDefs.find(d => d.key === 'creamsofa')?.source === 'hidden', `len=${decoDefs.length}`);
+check('家具は28種すべて定義されている(うち黄金の図鑑台とクリームのソファは宝箱対象外)', decoDefs.length === 28 && decoDefs.find(d => d.key === 'dexstand')?.source === 'dex' && decoDefs.find(d => d.key === 'creamsofa')?.source === 'hidden', `len=${decoDefs.length}`);
 check('おまつり・ボスラッシュ・ダイヤ限定だった4種は宝箱入手に移行',
   ['cupcake', 'glowmushroom', 'willowisp', 'trophy'].every(k => decoDefs.find(d => d.key === k).source === 'chest'));
 check('どうぐやの家具販売は残る (価格不変)',

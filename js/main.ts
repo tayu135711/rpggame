@@ -517,6 +517,24 @@ function updateCamera() {
     targetPos.x += shake.x;
     targetPos.y += shake.y;
   }
+  // 2026/12/09 追加(実機報告): 迷宮の南端などではカメラがマップの外まで出て、
+  // 壁の裏側が画面を占め、主人公が隠れ、マップ外の空白が大きく映っていた。
+  // グリッド迷宮(ミニマップ表示中)ではカメラ位置を迷宮の内側に収める。
+  // 迷宮の内側での追従は従来どおり。村・島・手作りマップ(ステージ4等)には効かせない。
+  if (typeof currentMapMode !== 'undefined' && currentMapMode === 'stage'
+    && !(typeof isCurrentVillage !== 'undefined' && isCurrentVillage)
+    && typeof minimapWrapEl !== 'undefined' && minimapWrapEl && minimapWrapEl.style.display !== 'none'
+    && typeof currentMazeGrid !== 'undefined' && currentMazeGrid) {
+    const cols = typeof window.MAZE_COLS === 'number' ? window.MAZE_COLS : 0;
+    const rows = typeof window.MAZE_ROWS === 'number' ? window.MAZE_ROWS : 0;
+    const cellConst = typeof window.CELL === 'number' ? window.CELL : 4;
+    if (cols > 0 && rows > 0 && currentMazeGrid.length === rows && currentMazeGrid[0] && currentMazeGrid[0].length === cols) {
+      const halfX = cols * cellConst / 2 - 0.8;
+      const halfZ = rows * cellConst / 2 - 0.8;
+      targetPos.x = Math.max(-halfX, Math.min(halfX, targetPos.x));
+      targetPos.z = Math.max(-halfZ, Math.min(halfZ, targetPos.z));
+    }
+  }
   // フィールド移動中の追従遅れによる画面の揺れをなくし、常に一定の視点で追従する。
   camera.position.copy(targetPos);
   camera.lookAt(player.position.clone().add(new THREE.Vector3(0, 0.6, 0)));
@@ -1908,7 +1926,12 @@ async function withLoadingOverlay<T>(text: string, fn: () => Promise<T> | T): Pr
   showLoadingOverlay(text);
   // オーバーレイが実際に描画されるまで待つ(2フレーム)。同じフレームで重い処理を
   // 始めると、表示される前に画面が固まって見えるため。
-  await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+  // 2026/12/09: rAFが止まる環境(非表示タブ等)で読み込みが始まらなくならないよう、
+  // 150msのタイムアウトと早い方で進める。
+  await Promise.race([
+    new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+    new Promise<void>(resolve => setTimeout(resolve, 150)),
+  ]);
   try {
     return await fn();
   } finally {
@@ -2194,7 +2217,8 @@ function waitForFullGameScripts(onReady: () => void): boolean {
 function startNewGameConfirmed(): void {
   // 見た目選択(appearance-chooser.ts)は後読み。そろうまで関所で待つ。
   if (!waitForFullGameScripts(startNewGameConfirmed)) return;
-  void withLoadingOverlay('読み込み中…', () => {
+  // 2026/12/09: セーブ消去と見た目選択の開始は軽い処理なので同期実行する。
+  // 重い導入開始は見た目選択の完了時(appearance-chooser側)の読み込み表示で覆う。
   if (typeof deleteSave === 'function') deleteSave();
   if (typeof storyFlags !== 'undefined') storyFlags = {}; // ストーリーの既読フラグもリセット
   window.storyFlags = storyFlags; // 2026/09/01 追加: window側の再同期漏れ対策(save.tsのロード処理と同じ理由)
@@ -2211,7 +2235,6 @@ function startNewGameConfirmed(): void {
       setTimeout(() => showDialogue(STORY.opening), 400);
     }
     }
-  });
   });
 }
 

@@ -493,7 +493,6 @@ const STAGE_CAMERA_OFFSETS: Record<number, { x: number; y: number; z: number }> 
 const _camOffset = new THREE.Vector3();
 const _camTarget = new THREE.Vector3();
 const _camLook = new THREE.Vector3();
-=======
 /* ---------------------------------------------------------
    迷宮カメラの範囲クランプ (2026/12/09 追加・実機報告対応)
    迷宮の南端などではカメラがマップの外まで出て、壁の裏側が画面を

@@ -146,10 +146,11 @@ async function advanceAnyDialogue() {
       // 戦闘開始で会話ボックスが隠れていても DOM クリックは効くため、表示判定はしない。
       // (querySelector のカンマ列挙は文書順で拾うため、優先順に個別に探す)
       const choice = document.querySelector('#dialogue-choice-options .dialogue-choice-btn')
-        || document.querySelector('.dialogue-choice-btn')
-        || document.querySelector('#shrine-quiz-modal button')
-        || document.querySelector('[data-choice]');
+        || document.querySelector('.dialogue-choice-btn');
       if (choice) { choice.click(); continue; }
+      // 神社クイズ等のモーダルは表示されているときだけ押す(隠れたボタンを押すと会話が進まない)
+      const modalBtn = document.querySelector('#shrine-quiz-modal button, [data-choice]');
+      if (modalBtn && modalBtn.getClientRects().length > 0) { modalBtn.click(); continue; }
       if (typeof window.advanceDialogue === 'function') window.advanceDialogue();
       else {
         const box = document.getElementById('dialogue-box');

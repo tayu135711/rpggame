@@ -357,5 +357,21 @@ check('カットインの顔と技名は行き過ぎてから収まる(表示時
 check('属性演出の粒には上限32個がある(スマホ横持ち対策)',
   fxSrc.includes('Math.min(32, Math.max(4, Math.round(baseCount * fxDensity'));
 
+// スターレイル式の迫力 第1段の残り(黒帯・よろけ・弱点カメラ・撃破スロー)
+hitCtx2.trigger(hitTarget2, { sourceMesh: attacker, weakness: true });
+check('弱点の被弾はよろけの印を持つ', hitTarget2.userData.hitAnim && hitTarget2.userData.hitAnim.weak === true);
+check('弱点では大きくのけぞってふらつく(よろけ)',
+  fxSrc.includes('h.weak ? 0.32') && fxSrc.includes('h.weak ? 0.24') && fxSrc.includes('Math.sin(t * Math.PI * 3) * 0.13'));
+check('弱点の通常攻撃は着弾へカメラが寄る',
+  commandsSrc.includes("affinity > 1.0 && typeof window.cineCut === 'function'") && commandsSrc.includes('power: 0.7, dur: 420'));
+check('撃破は止まったあと一瞬スローになる',
+  fxSrc.includes('setBattleSlowMotion(0.35, 220)'));
+const htmlSrc = read('index.html');
+check('必殺技の黒帯の要素とCSSがある',
+  htmlSrc.includes('id="battle-letterbox"') && cssSrc.includes('#battle-letterbox.show .letterbox-top'));
+check('黒帯は必殺技・ボス大技(big)のときだけ出て、戦闘開始時に片付く',
+  sceneSrc.includes("document.getElementById('battle-letterbox')") && sceneSrc.includes('if (big) {') &&
+  read('js/battle-ui.ts').includes("document.getElementById('battle-letterbox')?.classList.remove('show')"));
+
 console.log(`\ncharacter motion profiles test: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

@@ -282,6 +282,11 @@ function makeSave(coins) {
     htmlContent.includes('90日で自動的に消えます') &&
     htmlContent.includes('端末内のセーブは消えません'));
 
+  // 2026/12/09 追加: 登録前に決めた表示名が保留され、登録完了時に送られる
+  ev(`window.CloudSave.setDisplayName('テスト太郎')`);
+  check('登録前の表示名が保留される', cloudState().pendingDisplayName === 'テスト太郎', JSON.stringify(cloudState()));
+  check('保留中の表示名が読み取れる', ev(`window.CloudSave.displayName()`) === 'テスト太郎');
+
   // ローカルセーブあり・クラウド未設定の状態を作る
   window.localStorage.setItem('capture_rpg_save_v1', makeSave(100));
   ev(`window.CloudSave.wireSettings();`);
@@ -293,6 +298,8 @@ function makeSave(coins) {
   check('bootstrap+confirmでdeviceIdが保存される', !!cloudState().deviceId);
   await waitFor('初期同期', async () => cloudState().lastRevision >= 1, 60000).catch(() => {});
   check('初期セーブがクラウドへ送られる(revision>=1)', cloudState().lastRevision >= 1, JSON.stringify(cloudState()));
+  await waitFor('保留した表示名が送られる', async () => cloudState().displayName === 'テスト太郎', 30000).catch(() => {});
+  check('登録完了で保留した表示名がサーバーへ送られる', cloudState().displayName === 'テスト太郎' && cloudState().pendingDisplayName === '', JSON.stringify(cloudState()));
   await dismissCodePromptIfAny();
 
   // セーブ更新 → 同期でrevisionが進む

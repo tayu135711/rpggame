@@ -171,15 +171,19 @@ console.log('\n--- D. 並び替えと換算 ---');
   // 旧セーブ: 30種達成済み(旧並び: HP+50/速度/攻撃+8)。新並びでは HP+50/速度/経験値1.2
   const f = { name: '仲間', hp: 100, maxHp: 150, atk: 28 };
   const fainted = { name: '戦闘不能', hp: 0, maxHp: 130, atk: 23 };
-  const { api } = makeHarness([f], [fainted]);
+  const { api, windowStub } = makeHarness([f], [fainted]);
   api.setOldSave([10, 20, 30], { hp: 50, atk: 8, speed: 1.15, exp: 1, coin: 1 });
   api.reconcileDexBonuses();
   const t = api.getTotals();
   check('換算: 攻撃ボーナスは新並びの総量0になる', t.atk === 0 && t.hp === 50 && t.exp === 1.2 && t.speed === 1.15, JSON.stringify(t));
   check('換算: 仲間の攻撃だけ -8 され HP は変わらない', f.atk === 20 && f.hp === 100 && f.maxHp === 150, JSON.stringify(f));
   check('換算: 戦闘不能は蘇生せず攻撃だけ下がる', fainted.hp === 0 && fainted.atk === 15 && fainted.maxHp === 130, JSON.stringify(fainted));
+  check('換算: ボーナスが変わったら知らせるトーストが出る',
+    windowStub.toasts.some(m => m.includes('順番が変わりました')), JSON.stringify(windowStub.toasts));
   api.reconcileDexBonuses();
   check('換算: 2回目は何も変わらない', f.atk === 20 && f.hp === 100 && api.getTotals().atk === 0);
+  check('換算: 2回目はトーストも出ない',
+    windowStub.toasts.filter(m => m.includes('順番が変わりました')).length === 1, JSON.stringify(windowStub.toasts));
 }
 {
   // 旧セーブ: 10種だけ達成(旧並び HP+50)。新並びの10種は速度のみ
@@ -209,6 +213,8 @@ console.log('\n--- D. 並び替えと換算 ---');
 check('save: ロード時に換算→新規判定の順で走る',
   saveSrc.indexOf('window.reconcileDexBonuses') >= 0
   && saveSrc.indexOf('window.reconcileDexBonuses') < saveSrc.indexOf('window.checkDexMilestones'));
+check('save: ファイル復元後にお祝いシーン判定も走る',
+  saveSrc.includes('window.checkDexCompleteCelebration'));
 
 console.log(`\n結果: ${passed} passed / ${failed} failed`);
 process.exit(failed ? 1 : 0);

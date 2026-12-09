@@ -2846,6 +2846,18 @@ function triggerSkillCutIn(fighter: any, name: string, element: string, big: boo
   if (isBoss) skillCutinEl.classList.add('boss');
   if (isPhase2) skillCutinEl.classList.add('phase2');
   skillCutinEl.classList.add('show');
+  // 2026/12/09 追加(迫力): 必殺技・ボス大技(big)のときだけ上下の黒帯を出す
+  try {
+    const letterboxEl = document.getElementById('battle-letterbox');
+    if (letterboxEl) {
+      if (big) {
+        letterboxEl.classList.add('show');
+        setTimeout(() => { try { letterboxEl.classList.remove('show'); } catch (e) { /* 片付け失敗は無視 */ } }, 1750);
+      } else {
+        letterboxEl.classList.remove('show');
+      }
+    }
+  } catch (e) { /* 演出失敗時も処理は継続 */ }
   // 2026/12/03 追加(dw): 画面フラッシュ＋軽い振動＋専用SE(既存の SFX.hitBig() を流用)。
   // 第2形態は少し強くする。どれも typeof ガード付き。
   if (typeof window.triggerBattleFlash === 'function') window.triggerBattleFlash(color, isPhase2 ? 0.6 : 0.45);

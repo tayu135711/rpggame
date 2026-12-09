@@ -49,6 +49,17 @@ origin/main 最新 45ec016 を取り込み済み。戦闘モーション・迫�
 - 90cd4cb ボスラッシュ20連戦: 新規テストと既存テストの期待値更新
 - 8e41e7d Merge remote-tracking branch 'origin/main' into feat/boss-rush
 - 466baba shots/ は検証用出力のため追跡しない
+- 0cbe7b1 「○戦目 / 20」表示の修正とブラウザ確認の完了
+- 847c862 / 62aaf8a origin/main 最新の取り込み（2回・3回目。249件チェーン）
+- d34ab39 再戦星5抽選の監査から制覇マントを除外
+- 85a0707 マージ時のCSS波括弧不足を修正（test_dead_code_cleanup / test_qa_sweep_round1_ui が検出）
+- 28389ee 図鑑バナーのwindow参照に存在ガードを追加（test_dex_complete_reward が検出、手紙行にも横展開）
+
+## 最終検証（2026-12-09）
+
+- 全体テスト249件: 本ブランチ起因の失敗なし。test_e2e_smoke / test_sea_battle_transition_e2e / test_arena_rework / test_village_town は origin/main でも同種の失敗（タイムアウト・タイミング系。CPU競合下の既存フレーク）で、本ブランチ起因ではないことを main のワークツリーで実測した
+- 型チェック合格（既存エラー128件はbaseline内）、ビルド成功
+- 二重チェック: 「○戦目」表示の不具合は window.battleState 参照を全件点検し他に同系統なし。図鑑バナーの window ガードは手紙行にも横展開。CSS波括弧は両テストで再確認済み
 
 ## 補足判断
 

@@ -11527,13 +11527,13 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   border-color: var(--c-green-800);
 }
 .party-screen-tab:focus-visible {
-  outline: 3px solid var(--focus-ring, #f59e0b);
+  outline: 3px solid var(--c-green-700);
   outline-offset: 2px;
 }
 .denpa-equip-current-line {
   font-size: var(--fs-xs);
   font-weight: 800;
-  color: #555;
+  color: var(--c-gray-700);
   margin: 2px 0 6px;
 }
 .denpa-equip-members {

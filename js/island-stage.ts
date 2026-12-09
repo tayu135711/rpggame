@@ -59,7 +59,20 @@ movableDecorationTargets.forEach((target: any) => {
     (window as any).registerIslandDynamicObstacle(key, target.x, target.z, target.radius);
   }
 });
-function collidesWithIslandObstacles(x: number, z: number, margin = 0.42) {
+function collidesWithIslandObstacles(x: number, z: number, margin = 0.42, fromX?: number, fromZ?: number) {
+  // 2026/12/09 追加(詰み防止): すでに障害物の内側にいる(出現・飾りの移動などで
+  // 入ってしまった)ときは、めり込みが深くならない動きだけは許す。村の壁
+  // (collidesWithWalls)やフィールドの丸型障害物(checkCollision)と同じ脱出救済。
+  // from を渡さない呼び出し(配置可否の確認など)は従来どおり厳密に判定する。
+  const hits = (ox: number, oz: number, or: number): boolean => {
+    const depth = or + margin - Math.hypot(x - ox, z - oz);
+    if (depth <= 0) return false;
+    if (typeof fromX === 'number' && typeof fromZ === 'number') {
+      const fromDepth = or + margin - Math.hypot(fromX - ox, fromZ - oz);
+      if (fromDepth > 0 && depth <= fromDepth + 1e-6) return false;
+    }
+    return true;
+  };
   const hitsStatic = islandObstacles.some(o => {
     // 港の円形コリジョンは桟橋の上にもかかっていたため、見た目では通れる
     // 桟橋の入口〜船の手前で止まることがあった。桟橋レーン上では港の
@@ -70,10 +83,32 @@ function collidesWithIslandObstacles(x: number, z: number, margin = 0.42) {
     // 残り続けて、いない場所にぶつかり続けていた。見た目(visible)と連動させ、
     // タケオが不在の間はこの障害物を無効にする。
     if (o.x === TAKEO_POS.x && o.z === TAKEO_POS.z && !takeoNPC.visible) return false;
-    return Math.hypot(x - o.x, z - o.z) < o.r + margin;
+    return hits(o.x, o.z, o.r);
   });
   if (hitsStatic) return true;
-  return islandDynamicObstacles.some(o => Math.hypot(x - o.x, z - o.z) < o.r + margin);
+  return islandDynamicObstacles.some(o => hits(o.x, o.z, o.r));
+}
+
+/**
+ * 島の出現地点(0, 3.6)へプレイヤーを置く。動かせる飾り(噴水など)が
+ * 出現地点の上に置かれた旧セーブでも詰まらないよう、重なっていたら
+ * 近くの空いた場所へずらす(2026/12/09 追加)。
+ */
+function placeIslandPlayerAtSpawn(): void {
+  islandPlayer.position.set(0, 0, 3.6);
+  if (!collidesWithIslandObstacles(0, 3.6)) return;
+  const islandRadius = typeof getCurrentIslandRadius === 'function' ? getCurrentIslandRadius() : 12;
+  for (let ring = 0.6; ring <= 4.8; ring += 0.6) {
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2;
+      const x = Math.cos(a) * ring, z = 3.6 + Math.sin(a) * ring;
+      if (Math.hypot(x, z) > islandRadius - 0.5) continue;
+      if (!collidesWithIslandObstacles(x, z)) {
+        islandPlayer.position.set(x, 0, z);
+        return;
+      }
+    }
+  }
 }
 
 /* ---------------------------------------------------------
@@ -1227,12 +1262,12 @@ function updateIslandPlayer(dt: number) {
     let nz = islandPlayer.position.z;
     let movedX = false, movedZ = false;
     const tryX = nx + moveX;
-    if (!collidesWithIslandObstacles(tryX, nz)) {
+    if (!collidesWithIslandObstacles(tryX, nz, 0.42, nx, nz)) {
       nx = tryX;
       movedX = true;
     }
     const tryZ = nz + moveZ;
-    if (!collidesWithIslandObstacles(nx, tryZ)) {
+    if (!collidesWithIslandObstacles(nx, tryZ, 0.42, nx, nz)) {
       nz = tryZ;
       movedZ = true;
     }
@@ -1599,7 +1634,7 @@ function playArrivalCutscene() {
       // トレーナーを起こして通常の待機ポーズに戻す
       islandPlayer.rotation.x = 0;
       islandPlayer.rotation.z = 0;
-      islandPlayer.position.set(0, 0, 3.6);
+      placeIslandPlayerAtSpawn();
       // 2026/10/30 修正: 古い0.42直書きを廃止し、config.ts の定数 PLAYER_ISLAND_SCALE を使用
       const endIntroScale = typeof PLAYER_ISLAND_SCALE !== 'undefined' ? PLAYER_ISLAND_SCALE : (window.PLAYER_ISLAND_SCALE ?? 0.62);
       islandPlayer.scale.set(endIntroScale, endIntroScale, endIntroScale);
@@ -2171,7 +2206,9 @@ function openIslandOverlay() {
   // 修正: 以前は (0,0,1.6) が噴水の当たり判定(半径2.05+余白0.42)の内側だったため、
   // ステージクリアで島に戻るたびに噴水にめり込んで動けなくなっていた。
   // 初期スポーン地点と同じ (0,0,3.6) に統一して解消する (2026/07/25 修正)
-  islandPlayer.position.set(0, 0, 3.6);
+  // 2026/12/09 追加: 動かせる飾りが出現地点の上にあっても詰まらないよう、
+  // 重なっていたら近くの空いた場所へずらす(placeIslandPlayerAtSpawn)。
+  placeIslandPlayerAtSpawn();
   islandPlayer.rotation.y = Math.PI;
   // 2026/10/23 追加: 出航演出のカメラ(沖の海を向いた位置)が残ったまま島に戻ると、最初の会話イベント中に
   // 海しか映らなかった。島を開く瞬間にプレイヤーの後ろへ合わせる(漂着オープニングは直後に自前で上書きする)

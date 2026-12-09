@@ -700,13 +700,12 @@ function buildSaveData(): SaveData {
 let saveLoadFailed = false;
 
 // 2026/12/10 追加(セーブ上書き経路の横展開点検): メモリ上の状態が
-// localStorage のセーブを読み込んだもの(または新規開始で作ったもの)かどうか。
-// タイトル画面では loadGame 前のためメモリは初期状態のままで、この状態で
-// saveGame(離脱時オートセーブ等)が走ると初期状態のセーブで本物のセーブを
-// 上書きし、次回同期でサーバーまで上書きしてしまう。読み込み済みでない
-// 間は、既存セーブがある場合に限り saveGame を何も書かずに返す。
-// 立つのは loadGame 成功時と deleteSave(はじめから)のとき。
-let saveStateLoadedFromStorage = false;
+// localStorage のセーブを読み込んだもの(または新規開始で作ったもの)かどうかは
+// window.__kuutabiSaveStateLoaded で持つ。タイトル画面では loadGame 前のため
+// メモリは初期状態のままで、この状態で saveGame(離脱時オートセーブ等)が走ると
+// 初期状態のセーブで本物のセーブを上書きし、次回同期でサーバーまで上書きして
+// しまう。読み込み済みでない間は、既存セーブがある場合に限り saveGame を
+// 何も書かずに返す。立つのは loadGame 成功時と deleteSave(はじめから)のとき。
 
 /**
  * 2026/12/03 追加(バグ修正の弾・S2): セーブデータの形をざっくり検証する。
@@ -779,7 +778,11 @@ function saveGame(showMsg: boolean = true): boolean {
   // 状態(タイトル画面で「つづきから」前)では、メモリは初期状態のため、既存
   // セーブがある間は書かない。離脱時オートセーブが初期状態を書き戻し、
   // 次回同期でサーバーのセーブまで上書きする事故への歯止め。
-  if (!saveStateLoadedFromStorage && hasSaveData()) return false;
+  if ((window as any).__kuutabiSaveStateLoaded !== true) {
+    let existingSave = false;
+    try { existingSave = !!localStorage.getItem(SAVE_KEY); } catch (err) { existingSave = false; }
+    if (existingSave) return false;
+  }
   // 2026/12/03 追加(第1周B): ムキムキマン挑戦中はセーブしない。挑戦中はパーティを
   // いったん空にしているため、離脱時オートセーブ(beforeunload)が走ると空のパーティが
   // 保存され、退避していた仲間が消えてしまう。挑戦が終われば endMukimukiChallengeParty()
@@ -1586,7 +1589,7 @@ function loadGame(showMsg: boolean = true): boolean {
   //  フラグだけメモリに残り、次回ロードで補償がもう一度走ってしまうため)
   saveLoadFailed = false;
   // 2026/12/10 追加: メモリがセーブの内容になったので、以後のセーブ書き込みを許可する
-  saveStateLoadedFromStorage = true;
+  (window as any).__kuutabiSaveStateLoaded = true;
 
   // 2026/12/03 追加(バグ修正の弾・大2の救済): バグで届かなかった薬の報酬(claimed済みの
   // スタンプ・マイルストーンの薬)を一度だけまとめて付与する。フラグを立ててすぐ保存し、
@@ -1630,7 +1633,7 @@ function deleteSave(): void {
   // 2026/12/03 追加(バグ修正の弾・S1): はじめから遊ぶときは、読み込み失敗のブロックも解除する。
   saveLoadFailed = false;
   // 2026/12/10 追加: 新しい冒険のメモリ状態が正になるため、以後のセーブ書き込みを許可する
-  saveStateLoadedFromStorage = true;
+  (window as any).__kuutabiSaveStateLoaded = true;
   festivalFruitsConverted = false;
   festivalFruitConversionCoins = 0;
   // 2026/12/06 追加(ユーザーの指示): 新規開始時のコイン・ダイヤは0から。

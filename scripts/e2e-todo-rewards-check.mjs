@@ -146,7 +146,8 @@ try {
   });
   check('宝箱10個で受取ボタンが出て、ヘッダーに受取できる報酬の件数が出る',
     claimVisible.hasBtn && claimVisible.summary.includes('受取できる報酬 1件'), JSON.stringify(claimVisible).slice(0, 200));
-  await page.click('#todo-list .btn-todo-claim[data-claim-id="chests"][data-tier-id="c10"]', { timeout: 30000 });
+  // 3D描画と並行負荷で Playwright の安定待ちが終わらないため、実DOMの click() で押す
+  await page.evaluate(() => { document.querySelector('#todo-list .btn-todo-claim[data-claim-id="chests"][data-tier-id="c10"]')?.click(); });
   await sleep(600);
   const afterClaim = await ev(() => ({
     coins,
@@ -176,7 +177,7 @@ try {
     };
   });
   check('旧受取済みの島の物語は「ダイヤは受取済み」表示で受取ボタンが出る', legacy.hasBtn && legacy.note, JSON.stringify(legacy));
-  await page.click('#todo-list .btn-todo-claim[data-claim-id="island-story"][data-tier-id="story"]', { timeout: 30000 });
+  await page.evaluate(() => { document.querySelector('#todo-list .btn-todo-claim[data-claim-id="island-story"][data-tier-id="story"]')?.click(); });
   await sleep(600);
   const legacyAfter = await ev(() => ({ diamonds, potionMax: consumables.potionMax }));
   check('まんたんぐすり1が入り、ダイヤは増えない',

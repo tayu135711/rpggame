@@ -410,12 +410,16 @@ const ev = (code) => window.eval(code);
 
   // ---------- 8. みんなと対戦の体験(検索の間・履歴・制限時間・順位変化) ----------
   // ホームを開くと対戦履歴(防衛側を含む)が出る
+  // 2026/12/10 追加(監視係の指摘): 初回案内→返事→アリーナ画面が開く流れを明示確認する
+  const guideFlagBefore = !!(window.storyFlags && window.storyFlags.arenaFirstGuideChoice);
   OH.openArena();
   // 2026/12/09 追加(会話選択肢の拡大): 初回は案内会話を先に流すので、選んで進める
+  let guideChoiceSeen = false;
   for (let i = 0; i < 40; i++) {
     const m = document.getElementById('arena-modal');
     if (m && m.hidden === false) break;
     if (window.dialogueChoiceOpen) {
+      guideChoiceSeen = true;
       const opt = document.querySelector('#dialogue-choice-options button[data-idx="0"]');
       if (opt) opt.click();
     } else if (typeof window.advanceDialogue === 'function') {
@@ -423,6 +427,11 @@ const ev = (code) => window.eval(code);
     }
     await sleep(60);
   }
+  check('初回案内: 案内会話の返事(選択肢)が出る', guideFlagBefore || guideChoiceSeen);
+  check('初回案内: 返事を選ぶとアリーナ画面が開く',
+    document.getElementById('arena-modal').hidden === false);
+  check('初回案内: 既読フラグが立って次回は案内を流さない',
+    !!(window.storyFlags && window.storyFlags.arenaFirstGuideChoice));
   await waitFor('対戦履歴', () => document.body.textContent.includes('あなたの編成が戦いました'));
   check('履歴: 自分の編成が戦った分が見える',
     document.body.textContent.includes('あなたの編成が戦いました') && document.body.textContent.includes('ライバル'));

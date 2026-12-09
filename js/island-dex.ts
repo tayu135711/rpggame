@@ -1277,105 +1277,7 @@ window.switchDenpaTab = function(tab: 'all' | 'party' | 'box') {
   renderDenpaRosterView();
 };
 
-/* ---------------------------------------------------------
-   仲間同士の小さな掛け合い (2026/12/04 追加・ed)
-   パーティ編成/ボックス画面を開いたとき、たまに仲間2人の短い会話を
-   画面の上の帯にそっと出す。うるさくならないよう、出るのは画面を開いた
-   ときだけ・確率つき・前回から25秒あける・表示は約7秒だけ。
-   セリフは汎用({A}/{B}に仲間の名前が入る)と、特定ペア専用がある。
---------------------------------------------------------- */
-interface CompanionBanterExchange { aName: string; aText: string; bName: string; bText: string; }
-const COMPANION_BANTER_GENERIC: Array<{ a: string; b: string }> = [
-  { a: 'ねえ{B}、今日の冒険、どうだった？', b: 'うん、いい運動になったよ。おなかも すいたけどね。' },
-  { a: '{B}のとくぎ、かっこよかったなぁ。', b: 'えへへ。{A}こそ、いつも頼りになるよ。' },
-  { a: 'おなかすいた……。何か食べたいな。', b: '帰ったら、みんなで おべんとうだね。' },
-  { a: 'ねむい……でも、もうちょっとだけ がんばる。', b: '無理しないでね。休むのも大事だよ、{A}。' },
-  { a: '{B}、あとで遊ぼうよ！', b: 'いいよ！ 何して遊ぶ？' },
-  { a: '今日の空、きれいだね。', b: 'うん。こういう日は、冒険日和だね。' },
-  { a: 'わたし、もっと強くなりたいな。', b: '{A}なら大丈夫。いつも見てるよ。' },
-  { a: '{B}、昨日の戦い、こわくなかった？', b: 'ちょっとだけ。でも、みんながいたから平気だった。' },
-  { a: 'おいしいもののためなら、どこまでも行けるよね。', b: 'それ、{A}の口ぐせだね。……でも同感。' },
-  { a: 'ねえ、夢ってある？', b: 'うーん……みんなと、ずっと おいしい旅をすること、かな。' },
-  { a: '{B}の好きな食べ物って何？', b: '内緒。……ヒントは、甘いやつ。' },
-  { a: '明日は どこへ行くんだろうね。', b: 'どこでも、みんなと一緒なら楽しいよ。' },
-];
-/** 特定の仲間同士の専用セリフ (種族名のペア。並びはどちらでもよい) */
-const COMPANION_BANTER_SPECIALS: Array<{ pair: [string, string]; aText: string; bText: string }> = [
-  { pair: ['たい焼き忍者', '大福おばけ'], aText: 'こしあんこそ、至高……！', bText: 'つぶあんの粒感が いいんだよぉ……。' },
-  { pair: ['カニマン', 'カニロード'], aText: 'ロードさまのハサミ、今日も立派ですね！', bText: 'ふふ、磨くのを欠かしたことはない。' },
-  { pair: ['ハンバーグ小僧', 'ムキムキマン'], aText: 'ムキムキマンさん、ぼくの焼き加減、どうですか！', bText: '完璧だ！ タンパク質は正義だな！' },
-  { pair: ['ダークモンブラン', 'バースデーケーキ王'], aText: 'あら、バースデーケーキ王。今日も甘い匂いね。', bText: 'そなたの栗の香りには、かなわぬよ。' },
-  { pair: ['さけにぎり坊や', 'まぐろ一太刀'], aText: '一太刀さん、今日も切れ味ばつぐん！', bText: 'お前の酢飯も、いい締まり具合だ。' },
-  { pair: ['溶岩ステーキ王', 'からあげ番長'], aText: '番長、揚げたての音は いいものだな。', bText: '王の焼ける音も、負けてねえっす！' },
-];
-
-/** 掛け合いの名前照合に使う、その仲間の種族名 (進化しても typeRef.name は元の種族名) */
-function companionBanterBaseName(f: Fighter | null | undefined): string {
-  if (!f) return '';
-  return (f.typeRef && f.typeRef.name) || f.name || '';
-}
-
-/**
- * 候補の仲間たちから、掛け合いを1つ選ぶ。専用ペアがいれば半々の確率で専用を優先。
- * rng はテスト用に差し替えられるよう引数にしている(通常は Math.random)。
- */
-function pickCompanionBanter(candidates: Fighter[], rng: () => number = Math.random): CompanionBanterExchange | null {
-  const usable = (candidates || []).filter(f => !!f && !f.isTrainer && companionBanterBaseName(f));
-  if (usable.length < 2) return null;
-  const pick = <T,>(arr: T[]): T => arr[Math.min(arr.length - 1, Math.floor(rng() * arr.length))]!;
-  // 専用ペアを探す
-  const specials: CompanionBanterExchange[] = [];
-  for (const sp of COMPANION_BANTER_SPECIALS) {
-    const fa = usable.find(f => companionBanterBaseName(f) === sp.pair[0]);
-    const fb = usable.find(f => companionBanterBaseName(f) === sp.pair[1]);
-    if (fa && fb && fa !== fb) {
-      specials.push({ aName: sp.pair[0], aText: sp.aText, bName: sp.pair[1], bText: sp.bText });
-    }
-  }
-  if (specials.length > 0 && rng() < 0.5) return pick(specials);
-  const a = pick(usable);
-  let b = pick(usable);
-  let guard = 0;
-  while (b === a && guard++ < 8) b = pick(usable);
-  if (b === a) return null;
-  const tpl = pick(COMPANION_BANTER_GENERIC);
-  const aName = companionBanterBaseName(a);
-  const bName = companionBanterBaseName(b);
-  const fill = (s: string) => s.split('{A}').join(aName).split('{B}').join(bName);
-  return { aName, aText: fill(tpl.a), bName, bText: fill(tpl.b) };
-}
-
-let companionBanterTimer: ReturnType<typeof setTimeout> | null = null;
-let companionBanterLastShownAt = 0;
-const COMPANION_BANTER_CHANCE = 0.65;
-const COMPANION_BANTER_MIN_INTERVAL_MS = 25000;
-const COMPANION_BANTER_SHOW_MS = 7000;
-
-/**
- * パーティ/ボックス画面を開いたときに呼ぶ。条件が合えば掛け合いをそっと出す。
- * 候補は、その画面に出ている仲間(パーティ画面=パーティの仲間、ボックス画面=ボックスの仲間)。
- */
-function maybeShowCompanionBanter(): void {
-  const el = document.getElementById('party-banter');
-  if (!el) return;
-  const now = performance.now();
-  if (now - companionBanterLastShownAt < COMPANION_BANTER_MIN_INTERVAL_MS) return;
-  if (Math.random() > COMPANION_BANTER_CHANCE) return;
-  const candidates = denpaRosterTab === 'box'
-    ? (typeof box !== 'undefined' ? box : [])
-    : (typeof party !== 'undefined' ? party : []);
-  const exchange = pickCompanionBanter(candidates as Fighter[]);
-  if (!exchange) return;
-  companionBanterLastShownAt = now;
-  const esc = typeof escapeHtml === 'function' ? escapeHtml : (s: string) => String(s);
-  el.innerHTML = `<div class="party-banter-line"><span class="party-banter-name">${esc(exchange.aName)}</span>「${esc(exchange.aText)}」</div>`
-    + `<div class="party-banter-line"><span class="party-banter-name">${esc(exchange.bName)}</span>「${esc(exchange.bText)}」</div>`;
-  el.style.display = 'block';
-  if (companionBanterTimer) clearTimeout(companionBanterTimer);
-  companionBanterTimer = setTimeout(() => { el.style.display = 'none'; el.innerHTML = ''; }, COMPANION_BANTER_SHOW_MS);
-}
-window.maybeShowCompanionBanter = maybeShowCompanionBanter;
-window.pickCompanionBanter = pickCompanionBanter;
+/* 2026/12/10 削除(ユーザーの実機指摘): 栄養カルテまわりの仲間同士の掛け合い表示は廃止。栄養カルテと「栄養メモを読む」は従来どおり。 */
 
 function renderPartyRoster(options: { locked?: boolean } = {}): void {
   if (typeof window.updateNutritionStatusUI === 'function') window.updateNutritionStatusUI();
@@ -1399,7 +1301,6 @@ function renderPartyRoster(options: { locked?: boolean } = {}): void {
 
   denpaRosterTab = 'party';
   renderDenpaRosterView();
-  maybeShowCompanionBanter(); // 2026/12/04 追加(ed): たまに仲間同士の掛け合い
 }
 window.renderPartyRoster = renderPartyRoster;
 
@@ -1420,7 +1321,6 @@ function renderBoxRoster() {
   denpaRosterPage = 0;
   denpaSelectedFighter = box[0] || null;
   renderDenpaRosterView();
-  maybeShowCompanionBanter(); // 2026/12/04 追加(ed): たまに仲間同士の掛け合い
 }
 window.renderBoxRoster = renderBoxRoster;
 

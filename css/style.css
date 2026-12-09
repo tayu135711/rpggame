@@ -14319,23 +14319,6 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
 .feast-photo-buttons { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
 .feast-photo-buttons .btn { text-decoration: none; }
 
-/* ==================================================   仲間同士の掛け合い (2026/12/04 追加・ed)
-   パーティ/ボックス画面の上にそっと出る小さな会話の帯。
-========================================================= */
-.party-banter {
-  background: var(--cream); color: var(--ink);
-  border: 2px solid var(--ink); border-radius: 12px;
-  box-shadow: 3px 3px 0 var(--ink);
-  padding: 8px 12px; margin-bottom: 10px;
-  font-size: var(--fs-sm); line-height: 1.55; text-align: left;
-  animation: partyBanterPop 0.25s ease-out;
-}
-.party-banter-name { font-weight: 800; color: var(--plum); margin-right: 6px; }
-@keyframes partyBanterPop {
-  from { opacity: 0; transform: translateY(-4px); }
-  to   { opacity: 1; transform: translateY(0); }
-}
-
 /* ==================================================   2026/11/25 総攻撃パネル(胃袋の栄養)の見た目をペルソナ風に刷新 — 見た目だけ。ルール・数値・保存データは変えない
    ・形: 角を斜めに切った黒いパネル + 赤いハード影 / スロットとボタンは平行四辺形
    ・色: 黒(--ink)・赤(--red)・白、差し色に金(--c-amber-200)だけ

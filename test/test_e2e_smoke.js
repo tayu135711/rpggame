@@ -679,7 +679,18 @@ async function driveBattle(plan, timeoutMs = 300000) {
       items[idx].click();
       await sleep(250);
       click('#btn-depart');
-      await waitFor(`ステージ${stageNo}に入る`, `typeof currentStageNo !== 'undefined' && currentStageNo === ${stageNo} && (typeof currentMapMode !== 'undefined' && currentMapMode === 'stage')`, 60000);
+      // 2026/12/09 修正: 出発後に見送り会話(3トーン選択肢)と到着会話が挟まるように
+      // なったため、素の waitFor だと会話が進まずタイムアウトする。待ちの間、
+      // 会話と選択肢を捌きながら到達を待つ
+      {
+        const t0 = Date.now();
+        for (;;) {
+          if (ev(`typeof currentStageNo !== 'undefined' && currentStageNo === ${stageNo} && (typeof currentMapMode !== 'undefined' && currentMapMode === 'stage')`)) break;
+          if (Date.now() - t0 > 60000) throw new Error(`タイムアウト(ステージ${stageNo}に入る) 状態=${dumpState()}`);
+          await pumpBattleModals({ dismissConfirm: false });
+          await sleep(150);
+        }
+      }
     };
     await departToStage(1);
     check('ステージ1の村に入る', ev(`vtActive === true`), dumpState());

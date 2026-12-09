@@ -16094,6 +16094,14 @@ body.field-ui-blocked #hud {
 .arena-searching-count { font-size: var(--fs-sm); font-weight: 700; margin: 0 0 8px; }
 .arena-search-cancel { margin-top: 10px; }
 .arena-history-list { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.arena-rewards-list { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.arena-reward-row { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; padding: 5px 8px; border: 1.5px solid var(--ink); border-radius: 8px; background: var(--cream); font-size: var(--fs-xs); }
+.arena-reward-row.reached { background: #fff3b0; }
+.arena-reward-row.claimed { opacity: .6; }
+.arena-reward-wins { font-weight: 950; }
+.arena-reward-label { font-weight: 700; }
+.arena-reward-state { margin-left: auto; opacity: .8; }
+.arena-reward-claim-btn { margin-left: auto; }
 .arena-history-row { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; padding: 5px 8px; border: 1.5px solid var(--ink); border-radius: 8px; background: var(--cream); font-size: var(--fs-xs); }
 .arena-history-kind { font-weight: 700; opacity: .85; }
 .arena-history-name { font-weight: 950; }

@@ -336,20 +336,28 @@ record('seed', seed.ok, JSON.stringify(seed));
 
 await ev(() => { closeIslandOverlay(); reloadCurrentStage(1); });
 await sleep(2500);
+console.log('[ok] ステージ1へ移動');
 // ステージ入場の会話を先に流し切る(戦闘開始後に会話が残るとコマンド選択に入れない)
 {
   const t0 = Date.now();
-  while (Date.now() - t0 < 600000) {
+  let lastDiagAt = 0;
+  while (Date.now() - t0 < 240000) {
     const s = await ev(() => ({
       dlg: typeof dialogueOpen !== 'undefined' ? dialogueOpen : false,
       notice: (() => { const x = document.getElementById('daily-notice-modal'); return !!x && x.getAttribute('aria-hidden') !== 'true' && getComputedStyle(x).display !== 'none'; })(),
       loginBonus: (() => { const x = document.getElementById('login-bonus-modal'); return !!x && getComputedStyle(x).display !== 'none'; })(),
+      dlgText: (() => { const b = document.getElementById('dialogue-text'); return b ? b.textContent.slice(0, 60) : ''; })(),
     })).catch(() => null);
+    if (Date.now() - lastDiagAt > 15000) {
+      lastDiagAt = Date.now();
+      console.log(`  [diag flush] ${JSON.stringify(s)}`);
+    }
     if (!s) { await sleep(500); continue; }
     if (s.dlg) { await advanceAnyDialogue(); await sleep(300); continue; }
     if (s.notice || s.loginBonus) { await dismissPopups(); await sleep(400); continue; }
     break;
   }
+  await shot('00a-after-stage-entry.png');
   console.log('[ok] ステージ入場の会話を流し切った');
 }
 

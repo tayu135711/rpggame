@@ -280,7 +280,7 @@ const ev = (code) => window.eval(code);
   check('確認ダイアログが出る', confirmPanel.style.display === 'block');
   const confirmMsg = document.getElementById('generic-confirm-message').textContent;
   check('警告文に消える進行が明記される', confirmMsg.includes('ステージ5') && confirmMsg.includes('消えて'), confirmMsg);
-  check('クラウド上書きの注意も出る', confirmMsg.includes('クラウドの記録も'), confirmMsg);
+  check('クラウド上書きの注意も出る', confirmMsg.includes('サーバーの記録も'), confirmMsg);
   check('安全側の「やめる」に初期フォーカス', document.activeElement === document.getElementById('btn-generic-confirm-no'));
   document.activeElement.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
   check('Enterでキャンセルされセーブが残る',

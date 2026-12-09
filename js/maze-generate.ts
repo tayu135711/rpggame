@@ -7883,9 +7883,11 @@ function spawnBoss(x: number, z: number, enemyTypeIdx: number = 1, boost?: { hpM
   // 2026/09/10 修正: 「ステージ1だけでなく2・3のボスHPも下げてほしい」との要望を受け、
   // ステージ1専用倍率だけだった分岐を1〜3まで拡張。EXステージ版(ステージ10経由で挑む扱いに
   // なりcurrentStageNoが1〜3にならない)はこれまで通り対象外でBOSS_HP_MULTが使われる。
+  const bossHpMultStage4 = typeof window.BOSS_HP_MULT_STAGE4 !== 'undefined' ? window.BOSS_HP_MULT_STAGE4 : 6.5;
   const hpMult = currentStageNo === 1 ? bossHpMultStage1
     : currentStageNo === 2 ? bossHpMultStage2
     : currentStageNo === 3 ? bossHpMultStage3
+    : currentStageNo === 4 ? bossHpMultStage4
     : bossHpMultGeneral;
   // 2026/09/09 追加: 「最初のケーキ王からクリアできない」との報告を受け、ATK倍率も
   // HPと同様にステージ1だけ専用の低い値(BOSS_ATK_MULT_STAGE1)を使うようにした。

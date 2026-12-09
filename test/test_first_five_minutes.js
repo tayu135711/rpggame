@@ -236,6 +236,7 @@ console.log('\n== (c) ログインボーナスのガード ==');
     var loginBonusDismissedDate = '';
     const LOGIN_BONUS_REWARDS = [1, 2, 3, 4, 5, 6, 7];
     function getLoginBonusDate() { return '2026-12-04'; }
+    function isLoginBonusClaimedForToday() { return loginBonusLastDate !== '' && getLoginBonusDate() <= loginBonusLastDate; }
     function openLoginBonus() { openCalls++; }
     // 2026/12/06: checkLoginBonus は即表示ではなくお知らせキューへ積む。
     // キュー側が openLoginBonus を呼ぶ流れは test_title_screen で確認する。

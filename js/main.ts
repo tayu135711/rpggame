@@ -1027,6 +1027,7 @@ function animate() {
     if (typeof (window as any).updateMazeTraps === 'function') (window as any).updateMazeTraps(dt);
     if (typeof (window as any).updateStage2Watergate === 'function') (window as any).updateStage2Watergate();
     if (typeof (window as any).updateStage3FakeRoom === 'function') (window as any).updateStage3FakeRoom();
+    if (typeof (window as any).updateStage3RipeFloors === 'function') (window as any).updateStage3RipeFloors(dt);
     // ステージ11「消えゆく灯り」ギミック (2026/08/12 追加)
     if (typeof updateStage11Darkness === 'function') updateStage11Darkness(dt);
     if (typeof updateStage11LightOfferings === 'function') updateStage11LightOfferings(dt);

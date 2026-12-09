@@ -32,6 +32,94 @@ let stage3FakeRoom: {
   shelfOpened: boolean;
 } | null = null;
 
+/* ---------------------------------------------------------
+   熟れすぎた床 (2026/12/09 追加・迷宮再設計 Phase 3)
+   2階の枝に置く、熟れた色とひびで分かる崩れる床。踏むと
+   ダメージなしで1階の隠しの棚へ落ちる。本線の必須経路には
+   置かない (落ちなくてもボス門へ到達できる)。落ちた先の棚は
+   1階の通常セルなので、歩いて階段から2階へ戻れる。
+--------------------------------------------------------- */
+interface Stage3RipeFloor { x: number; z: number; r: number; c: number; hole: any; used: boolean }
+let stage3RipeFloors: Stage3RipeFloor[] = [];
+let stage3RipeFall: { floor: Stage3RipeFloor; t: number } | null = null;
+let stage3FallLandingPending = false;
+let stage3FallLandingCell: { r: number; c: number } | null = null;
+
+/** 熟れすぎた床のタイルを作る (熟れたオレンジ色＋ひび＋実) */
+function spawnStage3RipeFloor(x: number, z: number, r: number, c: number): void {
+  const scene = (typeof window !== 'undefined') ? window.scene : null;
+  if (!scene) return;
+  const group = new THREE.Group();
+  group.position.set(x, 0, z);
+  const tile = new THREE.Mesh(
+    new THREE.BoxGeometry(2.8, 0.06, 2.8),
+    new THREE.MeshStandardMaterial({ color: 0xe07a1e, flatShading: true, roughness: 1 }));
+  tile.position.y = 0.04;
+  tile.receiveShadow = true;
+  group.add(tile);
+  const crackMat = new THREE.MeshStandardMaterial({ color: 0x5a2c08, flatShading: true, roughness: 1 });
+  for (const tilt of [-0.6, 0.6]) {
+    const crack = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.03, 2.0), crackMat);
+    crack.position.set(tilt * 0.4, 0.08, 0);
+    crack.rotation.y = tilt;
+    group.add(crack);
+  }
+  const fruitMat = new THREE.MeshStandardMaterial({ color: 0xffa83a, flatShading: true, roughness: 0.8 });
+  for (const off of [[-0.8, -0.8], [0.7, 0.6], [0.2, -0.9]] as const) {
+    const fruit = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 6), fruitMat);
+    fruit.position.set(off[0], 0.18, off[1]);
+    group.add(fruit);
+  }
+  const hole = new THREE.Mesh(
+    new THREE.BoxGeometry(2.4, 0.05, 2.4),
+    new THREE.MeshStandardMaterial({ color: 0x050203, flatShading: true, roughness: 1 }));
+  hole.position.y = 0.06;
+  hole.visible = false;
+  group.add(hole);
+  scene.add(group);
+  stageDecorations.push(group);
+  stage3RipeFloors.push({ x, z, r, c, hole, used: false });
+}
+
+/** 熟れすぎた床の判定と落下 (毎フレーム呼び出す。main.ts から呼ばれる) */
+function updateStage3RipeFloors(dt: number): void {
+  const player = (typeof window !== 'undefined') ? window.player : null;
+  if (!player) return;
+  if (stage3RipeFall) {
+    stage3RipeFall.t += dt;
+    player.position.y = -Math.min(2.2, stage3RipeFall.t * 5);
+    if (stage3RipeFall.t >= 0.55) {
+      stage3RipeFall = null;
+      (window as any).surprisePitfallFalling = false;
+      player.position.y = 0;
+      // 戦闘が始まっていたら落下を中止する (戦闘を壊さない)
+      if (typeof battleState !== 'undefined' && battleState) return;
+      stage3FallLandingPending = true;
+      setupStage3Floor1();
+    }
+    return;
+  }
+  if (typeof currentMapMode !== 'undefined' && currentMapMode !== 'stage') return;
+  if (typeof currentStageNo !== 'undefined' && currentStageNo !== 3) return;
+  if (stage3Floor !== 2) return;
+  if (typeof isCurrentVillage !== 'undefined' && isCurrentVillage) return;
+  if (typeof battleState !== 'undefined' && battleState) return;
+  if (typeof dialogueOpen !== 'undefined' && dialogueOpen) return;
+  for (const f of stage3RipeFloors) {
+    if (f.used) continue;
+    if (Math.hypot(player.position.x - f.x, player.position.z - f.z) < 1.3) {
+      f.used = true;
+      if (f.hole) f.hole.visible = true;
+      if (typeof SFX !== 'undefined' && typeof SFX.pitfallFall === 'function') SFX.pitfallFall();
+      if (typeof window.showToast === 'function') window.showToast('熟れた床が 崩れた！');
+      stage3RipeFall = { floor: f, t: 0 };
+      (window as any).surprisePitfallFalling = true;
+      break;
+    }
+  }
+}
+if (typeof window !== 'undefined') (window as any).updateStage3RipeFloors = updateStage3RipeFloors;
+
 /** ゼリーの床を置く直線の通路を探す (5セル以上の開いた直線) */
 function findStage3JellyRun(grid: MazeCell[][], cols: number, rows: number): { cells: { r: number; c: number }[] } | null {
   const runs: { r: number; c: number }[][] = [];
@@ -142,6 +230,7 @@ function setupStage3Floor1(): void {
   if (typeof window.playBgm === 'function') window.playBgm(bgmPaths.stage3);
   withSeededRandom(STAGE3_F1_SEED, () => {
     clearStageObjects();
+    applyStageMazeSize(3, 1);
     setupMazeFloor();
     setBeachAtmosphere();
 
@@ -190,6 +279,43 @@ function setupStage3Floor1(): void {
           fakeShortcutKey = fakeShortcutDir === 'E' ? `V:${spot.r}:${spot.c + 1}`
             : fakeShortcutDir === 'W' ? `V:${spot.r}:${spot.c}`
             : fakeShortcutDir === 'S' ? `H:${spot.r + 1}:${spot.c}` : `H:${spot.r}:${spot.c}`;
+        }
+      }
+    }
+
+    // 2026/12/09 追加(迷宮再設計 Phase 3): 2階の熟れた床から落ちる先の隠しの棚。
+    // 本線から直接見えない行き止まりに置き、落ちた先の宝箱 (消耗品) と帰還の起点になる。
+    stage3FallLandingCell = null;
+    {
+      const spot = ledger.pick('secret', { hidden: true, preferDeadEnd: true, bandMin: 0.3, minSeparation: 3 });
+      if (spot) {
+        stage3FallLandingCell = { r: spot.r, c: spot.c };
+        spawnCrackedSecret(cellToWorldX(spot.c), cellToWorldZ(spot.r), {
+          id: 'stage3-f1-fall-shelf', kind: 'shelf',
+          soundText: '……棚の向こうで カサカサと音がする',
+          nearText: '棚を調べる',
+          onOpen: () => {
+            spawnChest(cellToWorldX(spot.c), cellToWorldZ(spot.r), false, 'stage3-f1-fall-shelf-chest');
+            if (typeof window.showToast === 'function') window.showToast('落ちた先の棚に たからばこが あった！');
+          },
+        });
+        // 棚の見た目 (落ちた先の目印)
+        const scene = window.scene;
+        if (scene) {
+          const shelf = new THREE.Group();
+          const shelfMat = new THREE.MeshStandardMaterial({ color: 0x9a6a34, flatShading: true, roughness: 1 });
+          for (let i = 0; i < 3; i++) {
+            const board = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.12, 0.5), shelfMat);
+            board.position.set(0, 0.5 + i * 0.55, 0);
+            shelf.add(board);
+          }
+          const fruitMat = new THREE.MeshStandardMaterial({ color: 0xffa83a, flatShading: true, roughness: 0.8 });
+          const fruit = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 6), fruitMat);
+          fruit.position.set(-0.6, 1.2, 0);
+          shelf.add(fruit);
+          shelf.position.set(cellToWorldX(spot.c), 0, cellToWorldZ(spot.r) - 1.2);
+          scene.add(shelf);
+          stageDecorations.push(shelf);
         }
       }
     }
@@ -308,14 +434,27 @@ function setupStage3Floor1(): void {
 
     const startX = cellToWorldX(0), startZ = cellToWorldZ(0);
     const player = window.player;
+    // 2026/12/09 追加(迷宮再設計 Phase 3): 2階の熟れた床から落ちてきた場合は
+    // 隠しの棚に着地する。棚は通常セルなので、歩いて階段から2階へ戻れる。
+    const fellFromF2 = stage3FallLandingPending && stage3FallLandingCell;
+    stage3FallLandingPending = false;
     if (player) {
-      player.position.set(startX, 0, startZ);
+      if (fellFromF2) {
+        player.position.set(cellToWorldX(stage3FallLandingCell!.c), 0, cellToWorldZ(stage3FallLandingCell!.r));
+        if (typeof window.showToast === 'function') window.showToast('1かいの棚に 落ちた！ 階段から2かいへ戻れるよ');
+      } else {
+        player.position.set(startX, 0, startZ);
+      }
       player.rotation.y = 0;
     }
     const fieldPartyModels: any[] = window.fieldPartyModels || [];
     fieldPartyModels.forEach((m, i) => {
-      // 2026/12/04 修正(全面点検): 開始セルは北端の行で、北へ並べると2体目以降が壁の外に出ていた。壁の内側で止め、横にずらして重なりも避ける(ステージ12の前例と同じ考え方)。
-      m.position.set(startX + (i - 1) * 0.7, 0, Math.max(startZ - 1.3 * (i + 1), startZ - 1.1));
+      if (fellFromF2 && player) {
+        m.position.set(player.position.x + (i - 1) * 0.7, 0, player.position.z + 0.8);
+      } else {
+        // 2026/12/04 修正(全面点検): 開始セルは北端の行で、北へ並べると2体目以降が壁の外に出ていた。壁の内側で止め、横にずらして重なりも避ける(ステージ12の前例と同じ考え方)。
+        m.position.set(startX + (i - 1) * 0.7, 0, Math.max(startZ - 1.3 * (i + 1), startZ - 1.1));
+      }
     });
 
     const usedCells = new Set([`0,0`, `${stairCell.r},${stairCell.c}`]);
@@ -480,6 +619,7 @@ function setupStage3Floor2(): void {
   if (typeof window.playBgm === 'function') window.playBgm(bgmPaths.stage3);
   withSeededRandom(STAGE3_F2_SEED, () => {
     clearStageObjects();
+    applyStageMazeSize(3, 2);
     setupMazeFloor();
     setBeachAtmosphere();
 
@@ -516,6 +656,21 @@ function setupStage3Floor2(): void {
     {
       const spot = ledger.pick('heal', { bandMin: 0.8, bandMax: 0.95, minSeparation: 1 });
       if (spot) spawnHealSpot(cellToWorldX(spot.c), cellToWorldZ(spot.r));
+    }
+
+    // 2026/12/09 追加(迷宮再設計 Phase 3): 熟れすぎた床 (本線から外れた枝に2つ)。
+    // 踏むと1階の隠しの棚へ落ちる。本線の必須経路には置かない。
+    stage3RipeFloors = [];
+    stage3RipeFall = null;
+    {
+      let ripePlaced = 0, ripeGuard = 0;
+      while (ripePlaced < 2 && ripeGuard < 500) {
+        ripeGuard++;
+        const spot = ledger.pick('gimmick', { minOffPath: 2, bandMin: 0.3, bandMax: 0.85, minSeparation: 3 });
+        if (!spot) break;
+        spawnStage3RipeFloor(cellToWorldX(spot.c), cellToWorldZ(spot.r), spot.r, spot.c);
+        ripePlaced++;
+      }
     }
 
     if (doorShifted && typeof window.showDialogueOnce === 'function') {

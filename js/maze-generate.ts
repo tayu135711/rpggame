@@ -5252,16 +5252,19 @@ if (typeof window !== 'undefined') window.attachChestShowcaseLabel = attachChest
    表に無いボス (将来追加分) はランダム抽選にフォールバックする。
 --------------------------------------------------------- */
 interface BossFixedDropSpec { name: string; part: EquipPartKey; rarity: Rarity; specialEffect?: string; skillChangeKey?: string; effectEquipKey?: string; fromStar5Lottery?: boolean }
+// 2026/12/09 変更(装備レア度の段階分け): 固定品のレア度もステージ帯に合わせた
+// (ステージ1-2=☆2 / 3-9=☆3 / 10以降=☆4 / 固定☆5の4品は不変)。
+// 所持済みの固定品は入手時のレア度のまま (取り上げない)。
 const BOSS_FIXED_DROP_TABLE: Record<string, BossFixedDropSpec> = {
-  'バースデーケーキ王':       { name: '王のろうそく冠',       part: '頭', rarity: 3 },
-  '羊羹将軍':                 { name: '将軍の陣羽織',         part: '服', rarity: 3 },
+  'バースデーケーキ王':       { name: '王のろうそく冠',       part: '頭', rarity: 2 },
+  '羊羹将軍':                 { name: '将軍の陣羽織',         part: '服', rarity: 2 },
   'マスクメロン将軍':         { name: '完熟メロンの兜',       part: '頭', rarity: 3 },
   'ケガ二マン':               { name: '再生のほうたい',       part: '服', rarity: 3 },
-  '海の精霊':                 { name: '潮騒の首飾り',         part: '頭', rarity: 4 },
-  'うに大王':                 { name: 'ウニの王冠',           part: '頭', rarity: 4 },
-  '溶岩ステーキ王':           { name: '溶岩の鉄板ブーツ',     part: '足', rarity: 4 },
-  '大あくびフランスパン将軍': { name: '大あくびの軍帽',       part: '頭', rarity: 4 },
-  'カニロード':               { name: 'ロードのハサミ飾り',   part: '頭', rarity: 4 },
+  '海の精霊':                 { name: '潮騒の首飾り',         part: '頭', rarity: 3 },
+  'うに大王':                 { name: 'ウニの王冠',           part: '頭', rarity: 3 },
+  '溶岩ステーキ王':           { name: '溶岩の鉄板ブーツ',     part: '足', rarity: 3 },
+  '大あくびフランスパン将軍': { name: '大あくびの軍帽',       part: '頭', rarity: 3 },
+  'カニロード':               { name: 'ロードのハサミ飾り',   part: '頭', rarity: 3 },
   'おにぎりロード':           { name: '海苔のマント',         part: '服', rarity: 5 },
   'マロンライダー':           { name: 'ライダーベルト',       part: '服', rarity: 4 },
   'ダークモンブラン':         { name: '黒フリルのドレス',     part: '服', rarity: 5 },
@@ -5701,9 +5704,13 @@ function openChest(chest: MazeChest): void {
       if (!newEquip) {
         // 装備のレア度は宝箱レア度で段階化する: ブロンズ★2まで / 銀★3まで /
         // 金・ボスの金はステージ進行ティア (★5は後半ステージで出る)。
+        // 2026/12/09 変更(装備レア度の段階分け): 銀も序盤 (ステージ1〜4) は★2までにし、
+        // ステージ5以降で★3まで開く (イベントステージは後半扱い)。
+        const silverCap = (typeof currentStageNo === 'number' && (currentStageNo >= 100 || currentStageNo >= 5)) ? 3 : 2;
         const rolledRarityRaw = (chestRarity === 'gold' || chestRarity === 'bossGold')
           ? ((typeof window.rollGoldenChestRarity === 'function') ? window.rollGoldenChestRarity(currentStageNo) : ((typeof window.rollRarity === 'function') ? window.rollRarity() : 3))
-          : ((typeof window.rollRarityCapped === 'function') ? window.rollRarityCapped(chestRarity === 'silver' ? 3 : 2) : 2);
+          : ((typeof window.rollRarityCapped === 'function') ? window.rollRarityCapped(chestRarity === 'silver' ? silverCap : 2) : 2);
+        // 隠し宝箱など星上限つきの宝箱は★4まで (capChestEquipRarity)
         const rolledRarity = capChestEquipRarity(chest.id, rolledRarityRaw);
         newEquip = (typeof window.createEquipItem === 'function') ? window.createEquipItem(rolledRarity) : null;
       }
@@ -5721,9 +5728,9 @@ function openChest(chest: MazeChest): void {
         ].filter(Boolean).join(' ');
         // 2026/12/06 追加(宝箱見直し Phase 3): 特殊効果つき (固定ドロップ等) は効果名も出す
         // 2026/12/06 追加(Phase 4): 特技変更装備 (試練の固定ドロップ) は変更先の技名も出す
+        // 2026/12/09 変更(装備レア度の段階分け): 星4・星5固有効果も含めて出す
         const effectLabel = [
-          (newEquip.specialEffect && typeof getEquipSpecialEffectLabel === 'function')
-            ? getEquipSpecialEffectLabel(newEquip.specialEffect) : '',
+          ...((typeof getEquipEffectLabels === 'function') ? getEquipEffectLabels(newEquip) : []),
           (typeof getEquipSkillChangeLabel === 'function') ? getEquipSkillChangeLabel(newEquip) : '',
         ].filter(Boolean).join(' / ');
 
@@ -5797,7 +5804,9 @@ function openChest(chest: MazeChest): void {
           effectEquip.atkBonus ? `攻撃力+${effectEquip.atkBonus}` : '',
           effectEquip.hpBonus ? `HP+${effectEquip.hpBonus}` : '',
         ].filter(Boolean).join(' ');
-        const effectLabel = (typeof getEquipSpecialEffectLabel === 'function') ? getEquipSpecialEffectLabel(effectEquip.specialEffect) : '';
+        const effectLabel = (typeof getEquipEffectLabels === 'function')
+          ? getEquipEffectLabels(effectEquip).join(' / ')
+          : ((typeof getEquipSpecialEffectLabel === 'function') ? getEquipSpecialEffectLabel(effectEquip.specialEffect) : '');
         lootItems.push({ icon: effectEquip.part || '装', iconHtml: `<span>${effectPartIcon}</span>`, label: effectEquip.name });
         popupEntries.push({
           type: 'equip',

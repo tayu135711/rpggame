@@ -2069,6 +2069,11 @@ function startRound(): void {
   (window as any).isBattleResolving = false;
   // 2026/12/06 追加: 演出中フェードアウトの保険も同じ場所で戻す
   setBattlePerforming(false);
+  // 2026/12/09 追加(実機動画の指摘対応): コマンド選択に戻る時点で必殺技カットインが
+  // 残っていたら消す。倍速時はカットインの表示がラウンドの終わりより長引くことがあり、
+  // とくぎパネルと重なって見えたため、選択フェーズでは必ず消えた状態にする。
+  const cutinElAtRoundStart = document.getElementById('skill-cutin');
+  if (cutinElAtRoundStart) cutinElAtRoundStart.classList.remove('show', 'big', 'boss', 'phase2');
   // 2026/12/04 追加(eb・腐敗の安全策): 腐敗中の仲間しか残っていない(他の仲間は全員
   // 戦闘不能)状態では、誰も行動できず戦闘が止まってしまう。その場合は腐敗を解く。
   if (typeof window.getAllFighters === 'function' && typeof (window as any).releaseKinKingRot === 'function'

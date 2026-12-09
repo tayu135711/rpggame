@@ -574,6 +574,8 @@ interface CineShot {
   blendFov?: number;
   followModel?: any;     // 顔アップ中に本人が動いたら、カメラも同じだけ動いて追う(敵のとくぎ用)
   followBase?: any;      // カット開始時の本人の位置(followModel の移動量の基準)
+  avoidBoxes?: any[];    // カメラが中に入ってはいけないモデルの箱(カット開始時に測る。移行中の通過防止用)
+  avoidModels?: any[];   // 毎フレーム箱を測り直す対象(技を出す本人・映す相手。動くため)
 }
 const cine: { active: boolean; shot: CineShot | null; baseFov: number; expireAt: number; fx: boolean } =
   { active: false, shot: null, baseFov: 0, expireAt: 0, fx: false };
@@ -613,6 +615,63 @@ function cineCollectOccluders(exclude: any[], lookAt: any): any[] {
   push(window.allyModels);
   push(window.enemyBattleModels);
   return boxes;
+}
+
+/**
+ * 2026/12/09 追加(実機動画の指摘対応): カメラが中に入ってはいけないモデルの箱を集める。
+ * カットの始点・終点は cineAvoidOcclusion で置き直せるが、いまのカメラ位置から
+ * ショットへ移る途中(blend)の直線経路は誰も見ていなかったため、前のカットの位置に
+ * よっては主人公の体の中を通り抜け、青い体が画面いっぱいに映る一瞬があった。
+ * 映す本人も含めて全モデルの箱(少し広げたもの)を控え、移行中は箱の外へ押し出す。
+ */
+function cineCollectAvoidBoxes(excludeModels: any[]): any[] {
+  const boxes: any[] = [];
+  const push = (arr: any) => {
+    if (!Array.isArray(arr)) return;
+    arr.forEach((m: any) => {
+      if (!m || m.visible === false || excludeModels.includes(m)) return;
+      if (typeof m.updateMatrixWorld === 'function') m.updateMatrixWorld(true);
+      const b = new THREE.Box3().setFromObject(m);
+      if (b.isEmpty()) return;
+      // 箱そのままを控え、広げる量は使うときに決める(移行中は広く、終わったらほぼ箱そのもの)
+      boxes.push(b);
+    });
+  };
+  push(window.allyModels);
+  push(window.enemyBattleModels);
+  return boxes;
+}
+
+/** 1モデルの箱(margin だけ広げたもの)。動く対象は毎フレーム測り直すために使う */
+function cineAvoidBoxFor(model: any, margin: number): any | null {
+  if (!model || model.visible === false) return null;
+  if (typeof model.updateMatrixWorld === 'function') model.updateMatrixWorld(true);
+  const b = new THREE.Box3().setFromObject(model);
+  if (b.isEmpty()) return null;
+  b.expandByScalar(margin);
+  return b;
+}
+
+/** カメラ位置が箱の中にあったら、いちばん近い面の外へ押し出す */
+function cinePushCameraOutOfBoxes(pos: any, boxes: any[]): void {
+  for (let pass = 0; pass < 2; pass++) {
+    let moved = false;
+    boxes.forEach((b: any) => {
+      if (!b || !b.containsPoint(pos)) return;
+      const dx1 = pos.x - b.min.x, dx2 = b.max.x - pos.x;
+      const dy1 = pos.y - b.min.y, dy2 = b.max.y - pos.y;
+      const dz1 = pos.z - b.min.z, dz2 = b.max.z - pos.z;
+      const minPen = Math.min(dx1, dx2, dy1, dy2, dz1, dz2);
+      if (minPen === dy2) pos.y = b.max.y + 0.02;
+      else if (minPen === dy1) pos.y = b.min.y - 0.02;
+      else if (minPen === dx1) pos.x = b.min.x - 0.02;
+      else if (minPen === dx2) pos.x = b.max.x + 0.02;
+      else if (minPen === dz1) pos.z = b.min.z - 0.02;
+      else pos.z = b.max.z + 0.02;
+      moved = true;
+    });
+    if (!moved) break;
+  }
 }
 
 /** カメラ→注目点の線が、何個のモデルを横切るか(カメラがモデルの中にあるときは重く数える) */
@@ -797,6 +856,27 @@ function cineComputePose(now: number): void {
     cineLook.x += follow.x; cineLook.y += follow.y; cineLook.z += follow.z;
   }
 
+  // 2026/12/09 追加(実機動画の指摘対応): 移行中(blend)はモデルの上を通るように
+  // 少し持ち上げ、カメラがモデルの中に入ったら箱の外へ押し出す。
+  // 前のカットの位置によっては移行の直線が主人公の体を通り抜け、体が画面いっぱいに
+  // 映る一瞬があったため。移行が終わったあとも、本人が踏み込んでカメラに近づく
+  // 場合に備えて押し出しだけは続ける(構図の始点・終点は従来どおり)。
+  if (b < 1 && s.blendPos) {
+    const travel = Math.hypot(cinePos.x - s.blendPos.x, cinePos.z - s.blendPos.z);
+    cinePos.y += Math.sin(Math.PI * b) * Math.min(0.9, travel * 0.22);
+  }
+  if ((s.avoidBoxes && s.avoidBoxes.length) || (s.avoidModels && s.avoidModels.length)) {
+    // 広げる量は移行中だけ大きくする。移行が終わったら箱そのもの(ほぼ)で判定し、
+    // モデルの近くに置かれた正しい終点の構図を動かさない。
+    const avoidMargin = 0.02 + 0.33 * (1 - b);
+    const boxes: any[] = (s.avoidBoxes || []).map((bx: any) => bx.clone().expandByScalar(avoidMargin));
+    (s.avoidModels || []).forEach((m: any) => {
+      const mb = cineAvoidBoxFor(m, avoidMargin);
+      if (mb) boxes.push(mb);
+    });
+    if (boxes.length) cinePushCameraOutOfBoxes(cinePos, boxes);
+  }
+
   // 着弾の瞬間的なズームキック (ヒット時に一瞬画角をキュッと絞り、反動で余韻を残す)
   let fovKick = 0;
   if (s.kind === 'impact' && elapsed < 0.5) {
@@ -966,6 +1046,10 @@ function cineCut(kind: string, opts: any = {}): void {
     followModel: kind === 'face' ? (opts.caster || null) : null,
     followBase: kind === 'face' && opts.caster && opts.caster.position && typeof opts.caster.position.clone === 'function'
       ? opts.caster.position.clone() : null,
+    // 2026/12/09 追加(実機動画の指摘対応): 移行中にモデルの中を通らないよう、
+    // 動かないモデルの箱は開始時に控え、動く本人・相手は毎フレーム測り直す。
+    avoidBoxes: cineCollectAvoidBoxes(excludes.filter(Boolean)),
+    avoidModels: excludes.filter(Boolean),
   };
   cineComputePose(now);
   // 着弾(blendMs=0)は一瞬で切り替える。着弾の数値ポップアップはこの位置を基準に出るため、すぐ反映する。

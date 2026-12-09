@@ -2818,8 +2818,20 @@ const skillCutinNameEl = document.getElementById('skill-cutin-name-text');
 const skillCutinWhoEl  = document.getElementById('skill-cutin-who');
 const skillCutinWhoTextEl = document.getElementById('skill-cutin-who-text');
 
+// 2026/12/09 追加(実機動画の指摘対応): カットインの表示終了をJS側でも管理する。
+// CSSアニメーションは実時間(2秒/1.05秒)で進むが、戦闘の待ちは倍速設定で短くなるため、
+// 倍速ではカットインが次のラウンドのコマンド選択まで残り、とくぎパネルと重なって見えた。
+// 表示時間も倍速に合わせて縮め、終わったらクラスを外して確実に消す。
+let skillCutinSeq = 0;
+
 function triggerSkillCutIn(fighter: any, name: string, element: string, big: boolean = false): void {
   if (!skillCutinEl || !skillCutinArtEl || !skillCutinNameEl) return;
+  // 2026/12/09 追加(実機動画の指摘対応): カットインが出る瞬間にコマンド系パネルが
+  // 残っていたら閉じる(ラウンド実行開始時にも閉じているが、重なりを二重に防ぐ)。
+  const skillPanelEl = document.getElementById('skill-panel');
+  if (skillPanelEl) skillPanelEl.style.display = 'none';
+  const itemPanelEl = document.getElementById('item-panel');
+  if (itemPanelEl) itemPanelEl.style.display = 'none';
   const elemColors = window.ELEMENT_EFFECT_COLORS || {};
   const color = '#' + (elemColors[element] || 0xffe066).toString(16).padStart(6, '0');
   skillCutinEl.style.setProperty('--skill-color', color);
@@ -2852,7 +2864,26 @@ function triggerSkillCutIn(fighter: any, name: string, element: string, big: boo
   if (big) skillCutinEl.classList.add('big');
   if (isBoss) skillCutinEl.classList.add('boss');
   if (isPhase2) skillCutinEl.classList.add('phase2');
+  // 2026/12/09 追加(実機動画の指摘対応): 表示時間を倍速設定に合わせる。
+  // CSSの基準(big=2秒 / 通常=1.05秒)を倍速で割り、帯・顔・技名のアニメーションも
+  // 同じ長さにして、終わったらクラスを外す。倍速でも次のラウンドへ残らない。
+  const cutinDurMs = (big ? 2000 : 1050) / ((typeof window.battleTimeScale === 'number' && window.battleTimeScale > 0) ? window.battleTimeScale : 1);
+  const cutinDurCss = `${cutinDurMs}ms`;
+  skillCutinEl.style.animationDuration = cutinDurCss;
+  const cutinBarEl = document.getElementById('skill-cutin-bar');
+  if (cutinBarEl) cutinBarEl.style.animationDuration = cutinDurCss;
+  skillCutinArtEl.style.animationDuration = cutinDurCss;
+  const cutinNameWrapEl = document.getElementById('skill-cutin-name');
+  if (cutinNameWrapEl) cutinNameWrapEl.style.animationDuration = cutinDurCss;
+  if (skillCutinWhoEl) skillCutinWhoEl.style.animationDuration = cutinDurCss;
   skillCutinEl.classList.add('show');
+  const cutinSeq = ++skillCutinSeq;
+  const hideCutin = () => {
+    if (cutinSeq !== skillCutinSeq) return; // 次のカットインが出ていたら消さない
+    skillCutinEl.classList.remove('show', 'big', 'boss', 'phase2');
+  };
+  if (typeof window.setBattleTimeout === 'function') window.setBattleTimeout(hideCutin, cutinDurMs + 60);
+  else setTimeout(hideCutin, cutinDurMs + 60);
   // 2026/12/03 追加(dw): 画面フラッシュ＋軽い振動＋専用SE(既存の SFX.hitBig() を流用)。
   // 第2形態は少し強くする。どれも typeof ガード付き。
   if (typeof window.triggerBattleFlash === 'function') window.triggerBattleFlash(color, isPhase2 ? 0.6 : 0.45);

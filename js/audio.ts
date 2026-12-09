@@ -658,6 +658,7 @@ const BGM_TRACK_GAIN: Record<string, number> = {
   'stage7.bin': 0.462, // -9.3 LUFS
   'stage10.bin': 0.462, // -9.3 LUFS
   'stage105.bin': 0.462, // -9.3 LUFS
+  'strong_enemy.bin': 0.496, // -9.9 LUFS (2026/12/10 PeriTune「Fight2」)
 };
 let bgmTrackGainFactor = 1;
 function setBgmTrackGainForSrc(src?: string): void {
@@ -685,6 +686,7 @@ const BGM_LOOP_POINTS: Record<string, { start: number; end: number }> = {
   'peaceful_beach.bin': { start: 0.662, end: 87.414 },
   'sea.bin': { start: 0.336, end: 176.520 },
   'snow_stage.bin': { start: 0.428, end: 94.678 },
+  'strong_enemy.bin': { start: 0, end: 156.300 },
   'stage1.bin': { start: 0.566, end: 180.982 },
   'title.bin': { start: 0.321, end: 175.796 },
   'upbeat_area.bin': { start: 0.127, end: 203.985 },

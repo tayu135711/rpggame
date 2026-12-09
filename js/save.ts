@@ -63,6 +63,11 @@ interface SerializedMonster extends SerializedFighterCommon {
   freshnessElapsedMs: number;
   // 2026/12/03 追加(小バグA-6): 割引シールの劣化倍率(捕獲時に2.5)。旧セーブには無いので任意項目(無ければ1倍)
   freshnessDecayMult?: number;
+  // 2026/12/09 追加: プレゼント育成の合計(上限は HP30・こうげき10・MP20。freshness.ts の PRESENT_DEFS)。
+  // ステータス本体にも加算済みのため、こちらは上限判定と表示のための記録。旧セーブには無いので任意項目
+  presentBonusHp?: number;
+  presentBonusAtk?: number;
+  presentBonusMp?: number;
   // 2026/12/03 追加(釣り大会): かびた仲間(期限切れでかびた)。旧セーブには無いので任意項目
   molded?: boolean;
   moldedFrom?: string;
@@ -284,6 +289,12 @@ function serializeMonster(f: Fighter): SerializedMonster {
       // 2026/12/03 追加(小バグA-6): 割引シールの劣化倍率(捕獲時に2.5)。今まで保存されず、
       // リロードすると通常速度(1倍)に戻っていた。1倍のときも保存する(復元が単純になるため)。
       freshnessDecayMult: (typeof f.freshnessDecayMult === 'number' && Number.isFinite(f.freshnessDecayMult)) ? f.freshnessDecayMult : 1,
+      // 2026/12/09 追加: プレゼント育成の合計(育てていなければ何も付けない)
+      ...(((f.presentBonusHp || 0) > 0 || (f.presentBonusAtk || 0) > 0 || (f.presentBonusMp || 0) > 0) ? {
+        presentBonusHp: f.presentBonusHp || 0,
+        presentBonusAtk: f.presentBonusAtk || 0,
+        presentBonusMp: f.presentBonusMp || 0,
+      } : {}),
       // 2026/12/03 追加(釣り大会): かびた仲間(かびていなければ何も付けない)
       ...(f.molded ? { molded: true, moldedFrom: f.moldedFrom || '' } : {}),
       // 2026/12/03 追加(第1周B): ムキムキマン加入フラグ(無いとリロードで消えていた)。
@@ -458,6 +469,10 @@ function deserializeMonster(
     // 2026/12/03 追加(小バグA-6): 割引シールの劣化倍率を復元する(無ければ1倍)。
     freshnessDecayMult: (typeof data.freshnessDecayMult === 'number' && Number.isFinite(data.freshnessDecayMult)) ? data.freshnessDecayMult : 1,
     lastFreshnessTick: Date.now(),
+    // 2026/12/09 追加: プレゼント育成の合計を復元する(無ければ 0。上限 HP30・こうげき10・MP20 に丸める)
+    presentBonusHp: (typeof data.presentBonusHp === 'number' && Number.isFinite(data.presentBonusHp)) ? Math.max(0, Math.min(30, Math.floor(data.presentBonusHp))) : 0,
+    presentBonusAtk: (typeof data.presentBonusAtk === 'number' && Number.isFinite(data.presentBonusAtk)) ? Math.max(0, Math.min(10, Math.floor(data.presentBonusAtk))) : 0,
+    presentBonusMp: (typeof data.presentBonusMp === 'number' && Number.isFinite(data.presentBonusMp)) ? Math.max(0, Math.min(20, Math.floor(data.presentBonusMp))) : 0,
     // 2026/12/03 追加(釣り大会): かびた仲間(旧セーブには無いので無ければ「かびていない」)
     molded: !!data.molded,
     moldedFrom: (typeof data.moldedFrom === 'string') ? resolveSavedTypeName(data.moldedFrom) : '',

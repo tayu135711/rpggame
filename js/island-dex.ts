@@ -221,6 +221,12 @@ function showDenpaStatusModal(fighter: Fighter, options: {
       freshFill.className = `denpa-freshness-box-meter-fill ${info.cls}`;
     }
     if (elName) elName.textContent = (typeof getMoldedDisplayName === 'function') ? getMoldedDisplayName(fighter) : fighter.name;
+    // 2026/12/09 追加: プレゼント育成でステータスが伸びたぶんを、その場の表示にも反映する
+    if (elHp) elHp.textContent = String(fighter.maxHp);
+    if (elMp) elMp.textContent = String(fighter.maxMp || 0);
+    if (elAtk) elAtk.textContent = String(fighter.atk);
+    if (elDef) elDef.textContent = String(Math.round(fighter.maxHp * 0.2 + fighter.atk * 0.45));
+    if (elSpd) elSpd.textContent = String(Math.round(20 + (fighter.level || 1) * 1.5 + Math.round((fighter.atk || 10) * 0.25)));
     refreshDenpaPresentCounts();
   };
   const refreshDenpaPresentCounts = () => {
@@ -241,6 +247,21 @@ function showDenpaStatusModal(fighter: Fighter, options: {
       const n = kind === 'berry' ? (counts.berries || 0) : kind === 'nuts' ? (counts.nuts || 0) : freshFish;
       b.disabled = n <= 0;
     });
+    // 2026/12/09 追加: 育成の効果と、この仲間の育成の進み具合(上限まであと何回か)を出す
+    const growthLine = document.getElementById('denpa-present-growth-line');
+    if (growthLine) {
+      const defs = (typeof window.PRESENT_DEFS !== 'undefined' && Array.isArray(window.PRESENT_DEFS)) ? window.PRESENT_DEFS : [];
+      const bonus = (typeof window.getPresentBonus === 'function') ? window.getPresentBonus(fighter) : { hp: 0, atk: 0, mp: 0 };
+      const parts = defs.map(d => {
+        const cur = (bonus as Record<string, number>)[d.stat] || 0;
+        const rest = cur >= d.cap ? '上限' : `あと${Math.ceil((d.cap - cur) / d.amount)}回`;
+        return `${d.name}: ${d.statLabel}+${d.amount}・期限+${d.minutes}分（${rest}）`;
+      });
+      const total = (bonus.hp > 0 || bonus.atk > 0 || bonus.mp > 0)
+        ? `育成の合計 HP+${bonus.hp} こうげき+${bonus.atk} MP+${bonus.mp}。`
+        : '';
+      growthLine.textContent = total + parts.join('／');
+    }
   };
   const freshInfo = getDenpaFreshnessInfo(fighter);
   if (freshBox) {

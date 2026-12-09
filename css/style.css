@@ -4984,6 +4984,8 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
 .denpa-present-title { font-size: var(--fs-xs); font-weight: 900; color: var(--ink); }
 .denpa-present-hint { font-weight: 700; color: var(--c-gray-700); }
 .denpa-present-buttons { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+/* 2026/12/09 追加: プレゼント育成の効果と進み具合(小さく読みやすく) */
+.denpa-present-growth-line { margin-top: 6px; font-size: var(--fs-xs); font-weight: 700; color: var(--c-gray-700); line-height: 1.5; }
 .denpa-present-btn { font-size: var(--fs-xs); padding: 4px 8px; }
 .denpa-present-btn:disabled { opacity: .45; cursor: not-allowed; }
 #meal-eat-animation.show #meal-eat-card { animation: meal-card-rise .42s cubic-bezier(.2,.8,.2,1) both; }

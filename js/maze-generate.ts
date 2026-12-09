@@ -7806,6 +7806,9 @@ function spawnEnemy(x: number, z: number, allowedIndices: number[] = [0, 1, 2, 3
     visionAngle: Math.cos(Math.PI * 0.34),
     wanderTarget: new THREE.Vector3(x, 0, z),
     wanderTimer: 0,
+    // 2026/12/09 追加(敵の離れすぎ対策): 配置位置をホームとして記録する
+    homeX: x,
+    homeZ: z,
     isDiscountSticker,
     discountTier: discountTier ?? undefined,
     fleeWhenSpotted,

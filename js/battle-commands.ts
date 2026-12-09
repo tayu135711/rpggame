@@ -2627,9 +2627,10 @@ function handleEnemyDefeated(e: BattleEnemy): void {
   if (!(e as any).isArenaBattle && typeof (window as any).reportStageTelemetry === 'function') {
     // 2026/12/09 追加(ボスラッシュ20連戦): 連戦の勝敗は出身ステージの計測に混ぜない
     // (currentStageNo が出身ステージになっているため、win も除外する)
-    if (!(e as any).isBossRush) (window as any).reportStageTelemetry('win');
+    // 2026/12/10 追加(無限の島): 階層の勝敗もステージ計測に混ぜない
+    if (!(e as any).isBossRush && !(e as any).isInfiniteBoss && !(e as any).isInfiniteEnemy) (window as any).reportStageTelemetry('win');
     // 試練のボスはステージのボス撃破に数えない
-    if (e.isBoss && !e.isExBoss && !(e as any).isBossRush) (window as any).reportStageTelemetry('boss_clear');
+    if (e.isBoss && !e.isExBoss && !(e as any).isBossRush && !(e as any).isInfiniteBoss) (window as any).reportStageTelemetry('boss_clear');
   }
   // 2026/12/08 変更(音): 声素材は菌王とトレーナーにだけ付ける(ユーザーの指定)。
   // 菌王の敗北は「不覚をとったわい…」＋崩れる音。他のボスに声は付けない
@@ -2654,6 +2655,9 @@ function handleEnemyDefeated(e: BattleEnemy): void {
   } else if ((e as any).isBossRush && typeof (window as any).onBossRushVictory === 'function') {
     // 2026/12/09 追加(ボスラッシュ20連戦): ステージクリア・宝箱・解放はせず、次の戦いへ進む
     (window as any).onBossRushVictory(e);
+  } else if ((e as any).isInfiniteBoss && typeof (window as any).onInfiniteBossVictory === 'function') {
+    // 2026/12/10 追加(無限の島): ステージクリア・証・ボス宝箱は出さず、節目報酬と下りの階段を出す
+    (window as any).onInfiniteBossVictory(e);
   } else if (e.isBoss) {
     runBossVictorySequence(false);
   } else {
@@ -2679,6 +2683,8 @@ async function executeCapture(isInsuranceRetry: boolean = false, lockedTarget: B
   if ((e as any).isArenaBattle) return;
   // 2026/12/09 追加(ボスラッシュ20連戦): 20連戦のボスは捕獲できない(UI無効化の保険)
   if ((e as any).isBossRush) return;
+  // 2026/12/10 追加(無限の島): 中ボス・しんかいの主は捕獲できない(UI無効化の保険)
+  if ((e as any).isInfiniteBoss) return;
   // ステージ1のボスは最初のクリアでは捕獲不可。UIを経由しない呼び出しからも守る。
   // 2026/12/09 修正: クリア後の再戦では捕獲できる(図鑑の分母に入っているため)。
   const stage1BossFirstClear = currentStageNo === 1 && e.isBoss

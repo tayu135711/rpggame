@@ -1399,7 +1399,7 @@ let sailFirstDepartGuideShown = false;
 let sailAreaNoticeTimer: number | null = null;
 /** 海図で選んだ行き先 (セーブに残さない、その航行かぎり。帰港しても次の出航まで保持する) */
 interface SailChartTarget {
-  kind: 'port' | 'gate' | 'bossRush';
+  kind: 'port' | 'gate' | 'bossRush' | 'infinite';
   areaId: number;   // 対象が実際に置かれている海域 (港の所属 / ゲートのある海域)
   stageNo: number;  // kind=port のステージ番号 (0 = 拠点の島)
   toAreaId: number; // kind=gate の行き先海域
@@ -1409,7 +1409,7 @@ let sailChartTarget: SailChartTarget | null = null;
 let sailChartOpen = false;
 /** 海図のマーカー (描画とタップ判定で共用する。座標はキャンバスのCSSピクセル) */
 interface SailChartMarker {
-  kind: 'port' | 'gate' | 'home' | 'ship' | 'giant' | 'treasure' | 'bossRush';
+  kind: 'port' | 'gate' | 'home' | 'ship' | 'giant' | 'treasure' | 'bossRush' | 'infinite';
   areaId: number;
   stageNo: number;
   toAreaId: number;
@@ -1421,6 +1421,8 @@ interface SailChartMarker {
 let sailChartMarkers: SailChartMarker[] = [];
 /** 謎のゲート(20連戦)の見た目。ステージ17クリア後に表示する */
 let sailBossRushGateVisual: { group: any; ring: any; pillarMat: any; orb: any } | null = null;
+// 2026/12/10 追加(無限の島): 霧の島の見た目(島+霧の輪+光の柱)
+let sailInfiniteIslandVisual: { group: any; fogRing: any; pillarMat: any } | null = null;
 /** 海流の矢印 (流れるアニメーション用) */
 let sailCurrentVisuals: Array<{ def: SailCurrentDef; arrows: any[] }> = [];
 /** 魚影スポットの見た目 */
@@ -1695,6 +1697,16 @@ function sailChartTargetPoint(
       arriveRadius: SAIL_GATE_RADIUS,
     };
   }
+  // 2026/12/10 追加(無限の島): 霧の島への案内
+  if (target.kind === 'infinite') {
+    const pos = (typeof window !== 'undefined' && (window as any).INFINITE_ISLAND_POS) || { x: 3000, z: -290 };
+    return {
+      x: pos.x, z: pos.z,
+      name: '無限の島',
+      shoreAdjust: 0,
+      arriveRadius: SAIL_GATE_RADIUS,
+    };
+  }
   if (target.stageNo === 0) {
     return { x: homeDock.x, z: homeDock.z, name: '拠点の島', shoreAdjust: 0, arriveRadius: SAIL_PROMPT_RADIUS };
   }
@@ -1753,7 +1765,9 @@ function sailChartBuildMarkers(
   // 2026/12/08 追加: 取っていないお宝だけ「！」で出す
   treasureCollected: (id: string) => boolean = () => false,
   // 2026/12/09 追加(ボスラッシュ20連戦): ステージ17クリア後だけ謎のゲートを出す
-  bossRushUnlocked: () => boolean = () => false
+  bossRushUnlocked: () => boolean = () => false,
+  // 2026/12/10 追加(無限の島): ステージ17クリア後だけ霧の島を出す
+  infiniteUnlocked: () => boolean = () => false
 ): SailChartMarker[] {
   const markers: SailChartMarker[] = [];
   const panelOf = (areaId: number) => panels.find(p => p.areaId === areaId) || panels[0]!;
@@ -1812,6 +1826,16 @@ function sailChartBuildMarkers(
       name: '謎のゲート', visited: false, open: true, x, y, r: 9,
     });
   }
+  // 2026/12/10 追加(無限の島): 霧の島(第4海域)。解放前は出さない
+  if (infiniteUnlocked()) {
+    const pos = (typeof window !== 'undefined' && (window as any).INFINITE_ISLAND_POS) || { areaId: 4, x: 3000, z: -290 };
+    const area = sailAreaById(pos.areaId);
+    const [x, y] = sailChartWorldToPanel(area, pos.x, pos.z, sailChartMapRect(panelOf(pos.areaId)));
+    markers.push({
+      kind: 'infinite', areaId: pos.areaId, stageNo: 0, toAreaId: 0,
+      name: '無限の島', visited: false, open: true, x, y, r: 9,
+    });
+  }
   {
     const area = sailAreaById(ship.areaId);
     const [x, y] = sailChartWorldToPanel(area, ship.x, ship.z, sailChartMapRect(panelOf(ship.areaId)));
@@ -1831,6 +1855,10 @@ function sailChartTargetFromMarker(marker: SailChartMarker): SailChartTarget | n
   // 2026/12/09 追加(ボスラッシュ20連戦): 謎のゲートも行き先にできる
   if (marker.kind === 'bossRush') {
     return { kind: 'bossRush', areaId: marker.areaId, stageNo: 0, toAreaId: 0, name: '謎のゲート' };
+  }
+  // 2026/12/10 追加(無限の島): 霧の島も行き先にできる
+  if (marker.kind === 'infinite') {
+    return { kind: 'infinite', areaId: marker.areaId, stageNo: 0, toAreaId: 0, name: '無限の島' };
   }
   return {
     kind: 'port', areaId: marker.areaId, stageNo: marker.stageNo, toAreaId: 0,
@@ -3315,6 +3343,46 @@ function buildSailAreaGroup(area: SailAreaDef): any {
     rushGroup.visible = false;
     group.add(rushGroup);
     sailBossRushGateVisual = { group: rushGroup, ring, pillarMat, orb };
+
+    // 2026/12/10 追加(無限の島): 霧の島(小さい島+回る霧の輪+淡い光の柱+縦穴)。
+    // ステージ17クリア前は表示しない(表示切り替えは更新ループ側)。
+    const pos = (typeof window !== 'undefined' && (window as any).INFINITE_ISLAND_POS) || { x: 3000, z: -290 };
+    const fogGroup = new THREE.Group();
+    fogGroup.position.set(pos.x, 0, pos.z);
+    const rockMat = new THREE.MeshStandardMaterial({ color: 0x2e4a66, flatShading: true, roughness: 0.95 });
+    const islandBase = new THREE.Mesh(new THREE.CylinderGeometry(7.5, 9.5, 1.6, 9), rockMat);
+    islandBase.position.y = 0.4;
+    fogGroup.add(islandBase);
+    const islandTop = new THREE.Mesh(new THREE.CylinderGeometry(5.2, 7.0, 1.2, 9), rockMat);
+    islandTop.position.y = 1.4;
+    fogGroup.add(islandTop);
+    const hole = new THREE.Mesh(
+      new THREE.CylinderGeometry(2.6, 2.6, 0.3, 12),
+      new THREE.MeshBasicMaterial({ color: 0x060d18 })
+    );
+    hole.position.y = 2.05;
+    fogGroup.add(hole);
+    const fogRing = new THREE.Group();
+    [0, 1, 2].forEach(i => {
+      const fogBand = new THREE.Mesh(
+        new THREE.RingGeometry(4.5 + i * 1.6, 6.4 + i * 1.6, 22),
+        new THREE.MeshBasicMaterial({ color: 0xcfe6f5, transparent: true, opacity: 0.30 - i * 0.07, side: THREE.DoubleSide, depthWrite: false })
+      );
+      fogBand.rotation.x = -Math.PI / 2;
+      fogBand.position.y = 2.3 + i * 0.9;
+      fogRing.add(fogBand);
+    });
+    fogGroup.add(fogRing);
+    const pillarMat2 = new THREE.MeshBasicMaterial({
+      color: 0x9fd4f2, transparent: true, opacity: 0.16,
+      blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
+    });
+    const pillar2 = new THREE.Mesh(new THREE.CylinderGeometry(2.0, 3.0, 16, 12, 1, true), pillarMat2);
+    pillar2.position.y = 9;
+    fogGroup.add(pillar2);
+    fogGroup.visible = false;
+    group.add(fogGroup);
+    sailInfiniteIslandVisual = { group: fogGroup, fogRing, pillarMat: pillarMat2 };
   }
 
   // 海流 (半透明の帯と、流れていく矢印)
@@ -4218,6 +4286,36 @@ function sailEnterBossRushGate(): void {
   }, 560);
 }
 (window as any).sailEnterBossRushGate = sailEnterBossRushGate;
+
+/**
+ * 2026/12/10 追加(無限の島): 霧の島から30階層へ入る。入場の作法は謎のゲートと同じ
+ * (出発の準備→暗転→胃袋を1つ使って挑戦開始)。
+ */
+function sailEnterInfiniteIsland(startFloor: number): void {
+  if (!sailingActive || sailTransitioning) return;
+  if (typeof (window as any).isInfiniteIslandUnlocked !== 'function' || !(window as any).isInfiniteIslandUnlocked()) return;
+  if (typeof (window as any).prepareStageEntryDeparture === 'function'
+    && !(window as any).prepareStageEntryDeparture()) {
+    return; // 非常食の会話が出た / 胃袋が空。航行は続く
+  }
+  if (sailChartTarget && sailChartTarget.kind === 'infinite') sailChartTarget = null;
+  if (typeof saveGame === 'function') saveGame(false);
+  sailTransitioning = true;
+  sailFadeToBlack(500);
+  setTimeout(() => {
+    try {
+      if (typeof (window as any).commitStageEntryDeparture === 'function') {
+        (window as any).commitStageEntryDeparture({ kind: 'event', stageNo: null });
+      }
+      endSailingMode(false);
+      if (typeof (window as any).consumeActiveMeal === 'function') (window as any).consumeActiveMeal();
+      if (typeof (window as any).beginInfiniteIslandRun === 'function') (window as any).beginInfiniteIslandRun(startFloor);
+    } finally {
+      sailFadeFromBlack(450);
+    }
+  }, 560);
+}
+(window as any).sailEnterInfiniteIsland = sailEnterInfiniteIsland;
 
 function sailLandAtPort(port: SailPortDef): void {
   if (!sailingActive || sailTransitioning) return;
@@ -5704,6 +5802,19 @@ function updateSailing(dt: number): void {
       sailBossRushGateVisual.orb.position.y = 6.4 + Math.sin(sailTime * 1.4) * 0.5;
     }
   }
+  // 2026/12/10 追加(無限の島): 霧の島の近接判定と見た目の更新
+  if (!traveled && typeof (window as any).infiniteIslandGateUpdate === 'function') {
+    (window as any).infiniteIslandGateUpdate(boat.position.x, boat.position.z, sailCurrentAreaId,
+      blocked || sailTransitioning || seaBattlePending || seaBattleActive);
+  }
+  if (sailInfiniteIslandVisual) {
+    const unlocked = typeof (window as any).isInfiniteIslandUnlocked === 'function' && (window as any).isInfiniteIslandUnlocked();
+    sailInfiniteIslandVisual.group.visible = unlocked && sailCurrentAreaId === 4;
+    if (sailInfiniteIslandVisual.group.visible) {
+      sailInfiniteIslandVisual.fogRing.rotation.y += dt * 0.35;
+      sailInfiniteIslandVisual.pillarMat.opacity = 0.15 + Math.sin(sailTime * 1.6) * 0.05;
+    }
+  }
 
   // --- ステージ11の発見 (近づくと霧のむこうに島影が現れる) ---
   if (!blocked && sailCurrentAreaId === 3 && !sailIsStage11Visible()) {
@@ -6364,7 +6475,8 @@ function sailDrawSeaChart(): void {
     areaId => sailIsAreaOpen(sailAreaById(areaId)), ship,
     stageNo => sailIsStageUnlocked(stageNo),
     id => sailTreasureCollected(id),
-    () => typeof (window as any).isBossRushUnlocked === 'function' && (window as any).isBossRushUnlocked()
+    () => typeof (window as any).isBossRushUnlocked === 'function' && (window as any).isBossRushUnlocked(),
+    () => typeof (window as any).isInfiniteIslandUnlocked === 'function' && (window as any).isInfiniteIslandUnlocked()
   );
   const seaTints = ['#cdeefb', '#b5e2f6', '#9fd2ee', '#84bce4'];
   const ink = '#3a2a20';
@@ -6626,6 +6738,28 @@ function sailDrawSeaChart(): void {
     ctx.strokeText('謎のゲート', m.x, m.y + m.r + 9);
     ctx.fillStyle = ink;
     ctx.fillText('謎のゲート', m.x, m.y + m.r + 9);
+  });
+  // 2026/12/10 追加(無限の島): 霧の島(青い島+霧の輪)
+  sailChartMarkers.filter(m => m.kind === 'infinite').forEach(m => {
+    ctx.beginPath();
+    ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(47,90,130,0.55)';
+    ctx.fill();
+    ctx.strokeStyle = '#7fc4e8';
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(m.x, m.y, 2.2, 0, Math.PI * 2);
+    ctx.fillStyle = '#dff4ff';
+    ctx.fill();
+    ctx.font = 'bold 10px "M PLUS Rounded 1c", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+    ctx.lineWidth = 3;
+    ctx.strokeText('無限の島', m.x, m.y + m.r + 9);
+    ctx.fillStyle = ink;
+    ctx.fillText('無限の島', m.x, m.y + m.r + 9);
   });
   // ゲート
   sailChartMarkers.filter(m => m.kind === 'gate').forEach(m => {

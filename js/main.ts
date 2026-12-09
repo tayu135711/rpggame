@@ -1011,6 +1011,8 @@ function animate() {
     if (typeof updateCorridorEntranceProximity === 'function') updateCorridorEntranceProximity();
     if (typeof updateShrineGateProximity === 'function') updateShrineGateProximity();
     if (typeof updateAltarGateProximity === 'function') updateAltarGateProximity();
+    // 2026/12/10 追加(無限の島): 帰還の門の近接判定と進行表示
+    if (typeof (window as any).infiniteIslandUpdate === 'function') (window as any).infiniteIslandUpdate();
     if (typeof updateVillagerIdle === 'function') updateVillagerIdle(dt);
     if (typeof updateVillagerProximity === 'function') updateVillagerProximity();
     // 2026/12/03 追加(df): 迷宮のトレーナーNPC(視界チェック・「！」・Z話しかけ)

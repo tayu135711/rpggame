@@ -2012,15 +2012,23 @@ function weaponKindForName(name: string): string | null {
 // 名前で判定するので、進化形(金いくらの大群など)も同じ扱いになる。
 // いくらの大群はユーザーの指定で絶対に手足なし。
 // 2026/12/03 見直し(dg):
-//   ・妖精は羽で浮いているので 'arms'(ぶどう妖精トリオ。足を付けると浮遊感が壊れる)。
 //   ・するめんは触手が脚がわりなので 'none'(触手のほかに足を付けると不自然)。
-//   ・モデル内蔵の手足があるキャラ(大福おばけの腕、パイナップル鎧武者・マスクメロン将軍・
+//   ・モデル内蔵の手足があるキャラ(パイナップル鎧武者・マスクメロン将軍・
 //     カニ衛兵隊長・カニロードの脚)は、ビルダー側で userData.armL/armR/legL/legR に
 //     登録してあるので、ensureModelArmNodes は重ねて付けない(トレーナーモデルと同じ決まり)。
+// 2026/12/09 変更(ユーザー指示「丸い球状のキャラは手足ないようにしてほしい」):
+//   体が丸い球・玉の集まりのキャラは 'none' に寄せた。対象は名前で判定するので
+//   進化形(ビターチョコドロップ・大樹のぬし・黒蜜大福おばけ等)も同じ扱いになる。
+//   ビルダー内蔵の手足(チョコドロップ・大福おばけの腕、シュークリームぼうず等の足)も外した。
+//   残した判断: マスクメロン将軍(肩あてのある将軍)、ダークモンブラン(ドレス姿)、
+//   カビカビ船長(コート姿)、期限切れ卵兵(盾と内蔵の足がある兵士)、
+//   あんぱん地蔵(手を合わせた地蔵の内蔵の前脚)、カニ系(カニの脚と爪)は
+//   衣装・装備の一部として手足を残した。主人公の大福おばけ姿は釣り竿を持つため腕を残した。
 function limbPolicyFor(name: string): 'both' | 'arms' | 'none' {
   const n = String(name || '');
   if (/いくら|うに大王|ドーナツリング|みたらし団子|分身|するめん|板チョコ/.test(n)) return 'none';
-  if (/スライム|ゼリー|ぷよ|おばけ|ゴースト|雲|ほし|星|炎|火の玉|精霊|の精|ゆらり|妖精|ドロップ/.test(n)) return 'arms';
+  if (/ドロップ|のぬし|おばけ|スライム|たこやき|ハンバーグ|メロンパン|あんぱん|小籠包|シュークリーム|マカロン|梅干し|麹|かき氷|くさりたまご|からあげ|みかん|甲板員|妖精トリオ|菌王/.test(n)) return 'none';
+  if (/ゼリー|ぷよ|ゴースト|雲|ほし|星|炎|火の玉|精霊|の精|ゆらり|妖精/.test(n)) return 'arms';
   return 'both';
 }
 
@@ -2689,6 +2697,9 @@ const damagePopupContainer = document.getElementById('damage-popup-container');
 /**
  * バトル3D画面上にダメージ数値を浮かぶ
  */
+// 会心演出の最終発火時刻(全体攻撃の同時会心で音と演出が重ならないよう間引く)
+let lastCritEffectAt = 0;
+
 function showDamagePopup(
   dmg: number | string,
   big: boolean = false,
@@ -2737,7 +2748,15 @@ function showDamagePopup(
 
   // 2026/09 追加: 会心の一撃なら、赤文字ポップアップに加えてフラッシュ・カメラズーム・
   // カットインスタンプをまとめて発火する(演出本体はbattle-camera.jsのtriggerCriticalHitEffect)。
-  if (crit && typeof window.triggerCriticalHitEffect === 'function') window.triggerCriticalHitEffect();
+  // 2026/12/09 修正(音の重なり): 会心演出と会心音はこの経路だけが鳴らす。全体攻撃で
+  // 複数体が同時に会心しても、250ms以内の重なりは1回にまとめる(数字の赤表示は各体に出る)。
+  if (crit && typeof window.triggerCriticalHitEffect === 'function') {
+    const now = Date.now();
+    if (now - lastCritEffectAt >= 250) {
+      lastCritEffectAt = now;
+      window.triggerCriticalHitEffect();
+    }
+  }
 }
 
 /** 全体攻撃の結果を「平均ダメージ」として画面中央に大きく出す。 */

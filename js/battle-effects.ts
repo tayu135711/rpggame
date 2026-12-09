@@ -5605,6 +5605,19 @@ function updateAttackMotions() {
           const modCycle = breathPhase * 2.2 * idleProfile.idleSpeed + idleProfile.idlePhase + mesh.id * 0.37;
           mesh.rotation.z += Math.sin(modCycle) * 0.035 * idleProfile.idleAmp;
           mesh.position.y += Math.abs(Math.sin(modCycle * 0.6)) * 0.02 * idleProfile.idleAmp;
+          // ボスのパーツも待機で小さく揺れ、必殺技の溜めでは構える
+          const bossParts: MotionPart[] | undefined = mesh.userData.motionParts;
+          if (bossParts && bossParts.length) {
+            const charging = !!mesh.userData.chargeTremble;
+            for (const p of bossParts) {
+              if (!p.node) continue;
+              if (p.role === 'top') p.node.rotation.z = p.baseZ + Math.sin(modCycle - 0.5) * 0.08 * idleProfile.idleAmp;
+              else if (p.role === 'back') p.node.rotation.x = p.baseX + Math.sin(modCycle * 1.7 - 0.6) * 0.10 * idleProfile.idleAmp;
+              else if (p.role === 'armR' || p.role === 'armL' || p.role === 'sideR' || p.role === 'sideL' || p.role === 'front') {
+                p.node.rotation.x = p.baseX + (charging ? -0.55 : Math.sin(modCycle - 0.25) * 0.10 * idleProfile.idleAmp);
+              }
+            }
+          }
         }
         return;
       }

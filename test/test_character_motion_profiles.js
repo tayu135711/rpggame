@@ -431,6 +431,7 @@ api.applyMotionParts(partModel, 0.57, 0.55, 'normal', prof);
 check('上のパーツは腕より少し遅れて動く', Math.abs(topPart.node.rotation.z - topPart.baseZ) < Math.abs(sideAtStrike - sidePart.baseX));
 check('被弾でパーツものけぞる配線がある', fxSrc.includes('hitParts') && fxSrc.includes('hitEnv * 0.45 * hitAmp'));
 check('ぼうぎょでパーツも構える配線がある', fxSrc.includes('defendParts') && fxSrc.includes('defendEnv * 0.5'));
+check('ボスのパーツも待機で揺れ、溜めで構える配線がある', fxSrc.includes('bossParts') && fxSrc.includes('charging ? -0.55'));
 api.resetMotionParts(partModel);
 
 console.log(`\ncharacter motion profiles test: ${passed} passed, ${failed} failed`);

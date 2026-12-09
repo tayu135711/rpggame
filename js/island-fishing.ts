@@ -46,6 +46,12 @@ function updateFishUI(): void {
   const edible = (typeof getEdibleFishCount === 'function') ? getEdibleFishCount() : food;
   const ringStatusEl = document.getElementById('fishing-ring-status')!;
   if (ringStatusEl) ringStatusEl.textContent = `食べられる魚: ${edible}　えさ: ${Math.max(0, Number(baitCount || 0))}こ`;
+  // 2026/12/09 追加: 釣り画面に今の竿の効果(レア魚倍率・サイズ上乗せ・連釣率など)を出す
+  const rodEffectEl = document.getElementById('fishing-rod-effect');
+  if (rodEffectEl) {
+    const rod = FISHING_ROD_TIERS[fishingRodTier];
+    rodEffectEl.textContent = rod ? `${rod.name}：${getFishingRodEffectText(fishingRodTier)}` : '';
+  }
   const totalEl = document.getElementById('fish-catch-total')!;
   if (totalEl) totalEl.textContent = String(total);
   const baitEl = document.getElementById('fishing-bait-status')!;
@@ -249,7 +255,9 @@ window.hasPinnedFreshFish = hasPinnedFreshFish;
 
 /**
  * つりざお(3段階)とえさ (2026/08/04 追加)。
- * スイートポテトのお店で購入するまでは釣りができない(つりざお未所持=Lv0)。
+ * 2026/12/09 変更(ユーザー決定): 1段階目のつりざおは店で売らず、タケオが
+ * チュートリアルのつり場案内でプレゼントする(釣り関門で必須のため)。
+ * 2・3段階目はスイートポテトのお店で、料金とステージクリア条件つきで買える。
  * えさは1回のキャストにつき1個消費する消費アイテム。
  */
 let fishingRodTier = 0; // 0=未所持, 1〜3=所持している最高段階のつりざお
@@ -264,10 +272,162 @@ window.baitCount      = baitCount;
  */
 const FISHING_ROD_TIERS = [
   null, // index0は「未所持」用のダミー
-  { name: 'つりざお(はじめての)',    price: 20,  bundledBait: 5, waitMin: 1200, waitMax: 3000, ringSpinMs: 1300, hitDurationMs: 1700, zoneSizeDeg: 70  },
-  { name: 'つりざお(じょうきゅうの)', price: 60,  bundledBait: 5, waitMin: 900,  waitMax: 2000, ringSpinMs: 1600, hitDurationMs: 2100, zoneSizeDeg: 85  },
-  { name: 'つりざお(でんせつの)',    price: 150, bundledBait: 8, waitMin: 600,  waitMax: 1400, ringSpinMs: 1900, hitDurationMs: 2500, zoneSizeDeg: 100 },
+  // 2026/12/09 変更(ユーザー決定): 段階アップに料金とステージ制限を付けた。
+  // 旧価格20/60/150コインは序盤の収入でも即買い切れて、竿の性能が進行と無関係に
+  // 最大化していた。600はステージ9時点の「1ステージ分の稼ぎで買える大きな買い物」、
+  // 2500は終盤の貯蓄目標として、非常食300コインや節目報酬(3000〜12000)の経済感と釣り合う水準。
+  // 1段階目はタケオのプレゼント専用(price 0・店では売らない)。
+  { name: 'つりざお(はじめての)',    price: 0,    unlockStage: 0,  bundledBait: 5, waitMin: 1200, waitMax: 3000, ringSpinMs: 1300, hitDurationMs: 1700, zoneSizeDeg: 70,
+    rareWeightMult: 1,   sizeBonusCm: 0, doubleCatchRate: 0,    splashPower: 1.6, rodColor: 0xc49a4a, reelColor: 0xaaaaaa, lineColor: 0xffffff },
+  { name: 'つりざお(じょうきゅうの)', price: 600,  unlockStage: 9,  bundledBait: 5, waitMin: 900,  waitMax: 2000, ringSpinMs: 1600, hitDurationMs: 2100, zoneSizeDeg: 85,
+    rareWeightMult: 1.5, sizeBonusCm: 4, doubleCatchRate: 0,    splashPower: 2.2, rodColor: 0x3a7bd5, reelColor: 0xdfe6ee, lineColor: 0xffffff },
+  { name: 'つりざお(でんせつの)',    price: 2500, unlockStage: 14, bundledBait: 8, waitMin: 600,  waitMax: 1400, ringSpinMs: 1900, hitDurationMs: 2500, zoneSizeDeg: 100,
+    rareWeightMult: 2.5, sizeBonusCm: 6, doubleCatchRate: 0.10, splashPower: 2.6, rodColor: 0xf2c230, reelColor: 0xf7d774, lineColor: 0xffe98a },
 ];
+
+/**
+ * つりざおの効果を数値で説明する文 (2026/12/09 追加、ユーザー承認のランクアップ仕様)。
+ * 店の購入欄・釣り画面・あそびかたで共通に使う。「強くなります」だけの曖昧な表現にしない。
+ */
+function getFishingRodEffectText(tier: number): string {
+  const rod = FISHING_ROD_TIERS[tier];
+  if (!rod) return '';
+  const parts = [
+    `アタリまで${(rod.waitMin / 1000).toFixed(1)}〜${(rod.waitMax / 1000).toFixed(1)}秒`,
+    `あわせ猶予${(rod.hitDurationMs / 1000).toFixed(1)}秒`,
+    `成功ゾーン${rod.zoneSizeDeg}°`,
+  ];
+  if (rod.rareWeightMult > 1) parts.push(`レア魚（ブリ・マグロ）${rod.rareWeightMult}倍`);
+  if (rod.sizeBonusCm > 0) parts.push(`サイズ+${rod.sizeBonusCm}cm`);
+  if (rod.doubleCatchRate > 0) parts.push(`${Math.round(rod.doubleCatchRate * 100)}%で2匹連釣`);
+  return parts.join('・');
+}
+window.getFishingRodEffectText = getFishingRodEffectText;
+
+/**
+ * レア魚の実効確率 (2026/12/09 追加)。ブリ+マグロの出現割合を段階ごとに返す。
+ * 天気倍率(雨・夜)は含まない素の値。報告・検証用。
+ */
+function getFishingRareChance(tier: number, sea = false): number {
+  const rod = FISHING_ROD_TIERS[tier];
+  const rodMult = rod ? rod.rareWeightMult : 1;
+  let rare = 0, total = 0;
+  for (const f of FISH_SPECIES) {
+    const base = sea ? (SEA_FISH_WEIGHTS[f.name] ?? f.weight) : f.weight;
+    const w = (f.name === 'ブリ' || f.name === 'マグロ') ? base * rodMult : base;
+    total += w;
+    if (f.name === 'ブリ' || f.name === 'マグロ') rare += w;
+  }
+  return total > 0 ? rare / total : 0;
+}
+window.getFishingRareChance = getFishingRareChance;
+
+/** その段階のつりざおが店で買える状態か (2026/12/09 追加)。unlockStage はクリア必須のステージ番号 */
+function isFishingRodTierUnlocked(tier: number): boolean {
+  const rod = FISHING_ROD_TIERS[tier];
+  if (!rod) return false;
+  if (!rod.unlockStage) return true;
+  return typeof isStageCleared === 'function' && isStageCleared(rod.unlockStage);
+}
+window.isFishingRodTierUnlocked = isFishingRodTierUnlocked;
+
+/* ---------------------------------------------------------
+   タケオのつりざおプレゼント (2026/12/09 追加、ユーザー決定)
+   釣り関門(ステージ4・6・7)は竿がないと進めないため、最初のつりざおは
+   チュートリアルのつり場案内でタケオがくれる。チュートリアルを通らなかった
+   既存セーブ向けに、ステージ4解放後の島帰還で受け取れる追いつき導線も付ける
+   (ステージ6基準だとステージ4の関門で詰むため、基準はステージ4解放)。
+--------------------------------------------------------- */
+const TAKEO_ROD_GIFT_BAIT = 5;
+
+/** チュートリアルのつり場でタケオが竿をくれる会話 (story.ts の takeoRodGift) */
+function getTakeoRodGiftLines() {
+  return (typeof STORY !== 'undefined' && STORY.takeoRodGift) ? STORY.takeoRodGift : [];
+}
+window.getTakeoRodGiftLines = getTakeoRodGiftLines;
+
+/**
+ * つりざお(1段階目)とえさ5こを渡す。1回だけ。
+ * すでに竿を持っているセーブ(旧仕様で購入済み)では、会話なしで受け取り済みにする。
+ * 実際に渡したら true。
+ */
+function grantTakeoRodGift(): boolean {
+  if (typeof storyFlags === 'undefined') return false;
+  if (storyFlags.takeoRodGifted) return false;
+  storyFlags.takeoRodGifted = true;
+  if (fishingRodTier > 0) {
+    if (typeof saveGame === 'function') saveGame(false);
+    return false;
+  }
+  fishingRodTier = 1;
+  window.fishingRodTier = fishingRodTier;
+  baitCount += TAKEO_ROD_GIFT_BAIT;
+  window.baitCount = baitCount;
+  if (typeof updateFishUI === 'function') updateFishUI();
+  if (typeof showToast === 'function') {
+    showToast(`🎣 ${FISHING_ROD_TIERS[1]!.name}と えさ${TAKEO_ROD_GIFT_BAIT}こを 手に入れた！`);
+  }
+  if (typeof saveGame === 'function') saveGame(false);
+  return true;
+}
+window.grantTakeoRodGift = grantTakeoRodGift;
+
+/** 追いつき導線を出してよい状態か(竿なし・未受取・ステージ4解放済み) */
+function isTakeoRodGiftCatchUpReady(): boolean {
+  if (typeof storyFlags === 'undefined' || storyFlags.takeoRodGifted) return false;
+  if (fishingRodTier > 0) return false;
+  const stage4 = (typeof STAGES !== 'undefined') ? STAGES.find(s => s.no === 4) : null;
+  return !!stage4?.unlocked;
+}
+window.isTakeoRodGiftCatchUpReady = isTakeoRodGiftCatchUpReady;
+
+let takeoRodGiftWatchId: ReturnType<typeof setTimeout> | null = null;
+
+/**
+ * 追いつき導線: 島に戻ったときに、島が静かになるまで待って1回だけプレゼント会話を出す。
+ * 店紹介(checkShopRevealEvents)と同じ監視パターン。タケオ不在(ステージ4後日談後)は
+ * スイートポテトが預かりを渡す会話に分岐する。
+ */
+function checkTakeoRodGiftCatchUp(): void {
+  if (typeof storyFlags === 'undefined' || storyFlags.takeoRodGifted) return;
+  if (fishingRodTier > 0) { // 旧仕様で購入済みのセーブは、会話なしで受け取り済みにする
+    storyFlags.takeoRodGifted = true;
+    if (typeof saveGame === 'function') saveGame(false);
+    return;
+  }
+  if (!isTakeoRodGiftCatchUpReady()) return;
+  if (takeoRodGiftWatchId !== null) clearTimeout(takeoRodGiftWatchId);
+  const tick = () => {
+    takeoRodGiftWatchId = null;
+    if (typeof islandOverlayOpen === 'undefined' || !islandOverlayOpen) return; // 島を出た。次に島を開いたとき再判定される
+    if (!isTakeoRodGiftCatchUpReady()) return;
+    const loginBonus = typeof document !== 'undefined' ? document.getElementById('login-bonus-modal') : null;
+    if ((typeof openingCutscenePlaying !== 'undefined' && openingCutscenePlaying) ||
+        (typeof dialogueOpen !== 'undefined' && dialogueOpen) ||
+        (typeof isIslandMenuOpen === 'function' && isIslandMenuOpen()) ||
+        (typeof isStageClearPresentationOpen === 'function' && isStageClearPresentationOpen()) ||
+        (!!loginBonus && loginBonus.style.display === 'flex')) {
+      takeoRodGiftWatchId = setTimeout(tick, 500);
+      return;
+    } // 会話・メニュー・クリア結果・ログインボーナスの表示中は待つ
+    const lines = (typeof STORY !== 'undefined')
+      ? (storyFlags.seenTakeoCurseAftermath ? STORY.sweetPotatoRodGiftCatchUp : STORY.takeoRodGiftCatchUp)
+      : null;
+    if (typeof showDialogue === 'function' && lines) {
+      showDialogue(lines, () => { grantTakeoRodGift(); });
+    } else {
+      grantTakeoRodGift();
+    }
+  };
+  takeoRodGiftWatchId = setTimeout(tick, 900);
+}
+window.checkTakeoRodGiftCatchUp = checkTakeoRodGiftCatchUp;
+
+/** 島を出るときに追いつき導線の待ちタイマーを止める(closeIslandOverlay から呼ぶ) */
+function cancelTakeoRodGiftWatch(): void {
+  if (takeoRodGiftWatchId !== null) { clearTimeout(takeoRodGiftWatchId); takeoRodGiftWatchId = null; }
+}
+window.cancelTakeoRodGiftWatch = cancelTakeoRodGiftWatch;
 const BAIT_REFILL_PRICE  = 10;
 const BAIT_REFILL_AMOUNT = 5;
 
@@ -355,11 +515,24 @@ const FISH_SPECIES = [
   { name: 'マグロ', minCm: 60, maxCm: 120, weight: 2,  eatRestore: 4, affinityBonus: 3, bestBeforeMs: 20 * MINUTE_MS, useByMs: 50 * MINUTE_MS },
 ];
 
+/** 魚種と竿の段階からサイズ(cm)を抽選する。竿のサイズ上乗せは 1段階目+0 / 2段階目+4 / 3段階目+6 */
+function rollFishSizeCm(speciesName: string, rodTier: number): number {
+  const species = FISH_SPECIES.find(f => f.name === speciesName) || FISH_SPECIES[0]!;
+  const rod = FISHING_ROD_TIERS[rodTier];
+  const rodSizeBonus = rod ? rod.sizeBonusCm : 0;
+  const sizeCm = Math.round(species.minCm + Math.random() * (species.maxCm - species.minCm) + rodSizeBonus);
+  return Math.min(sizeCm, species.maxCm + rodSizeBonus);
+}
+window.rollFishSizeCm = rollFishSizeCm;
+
 /** つりざおの段階に応じて魚種・サイズを抽選する */
 function pickFishCatch(rodTier: number): { name: string; sizeCm: number } {
   // 2026/12/03 追加(dk): 雨の日と夜は、レアな魚(ブリ・マグロ)が出やすくなる
   // (雨×2・夜×2。夜の釣り場=島の桟橋の先の月明かりの魚影)。
-  const rareMult = (typeof window !== 'undefined' && typeof window.getFishingRareWeightMult === 'function') ? window.getFishingRareWeightMult() : 1;
+  // 2026/12/09 追加(ユーザー承認): 竿の段階でもレア魚ウェイトが増える(2段階目×1.5・3段階目×2.5)。
+  const weatherMult = (typeof window !== 'undefined' && typeof window.getFishingRareWeightMult === 'function') ? window.getFishingRareWeightMult() : 1;
+  const rod = FISHING_ROD_TIERS[rodTier];
+  const rareMult = weatherMult * (rod ? rod.rareWeightMult : 1);
   const weights = FISH_SPECIES.map(f => (f.name === 'ブリ' || f.name === 'マグロ') ? f.weight * rareMult : f.weight);
   const totalWeight = weights.reduce((sum, w) => sum + w, 0);
   let r = Math.random() * totalWeight;
@@ -368,9 +541,7 @@ function pickFishCatch(rodTier: number): { name: string; sizeCm: number } {
     if (r < weights[i]!) { species = FISH_SPECIES[i]!; break; }
     r -= weights[i]!;
   }
-  const rodSizeBonus = Math.max(0, (rodTier || 0) - 1) * 2; // 上位ロッドほど少し大きめが出やすい
-  const sizeCm = Math.round(species.minCm + Math.random() * (species.maxCm - species.minCm) + rodSizeBonus);
-  return { name: species.name, sizeCm: Math.min(sizeCm, species.maxCm + rodSizeBonus) };
+  return { name: species.name, sizeCm: rollFishSizeCm(species.name, rodTier) };
 }
 window.pickFishCatch = pickFishCatch;
 
@@ -389,7 +560,9 @@ const SEA_FISH_WEIGHTS: Record<string, number> = {
 
 /** 海上釣りの魚種・サイズを抽選する (pickFishCatch と同じ作法・重みだけ場所別) */
 function pickSeaFishCatch(rodTier: number): { name: string; sizeCm: number } {
-  const rareMult = (typeof window !== 'undefined' && typeof window.getFishingRareWeightMult === 'function') ? window.getFishingRareWeightMult() : 1;
+  const weatherMult = (typeof window !== 'undefined' && typeof window.getFishingRareWeightMult === 'function') ? window.getFishingRareWeightMult() : 1;
+  const rod = FISHING_ROD_TIERS[rodTier];
+  const rareMult = weatherMult * (rod ? rod.rareWeightMult : 1); // 2026/12/09: 竿のレア倍率も桟橋と同じく効く
   const weights = FISH_SPECIES.map(f => {
     const base = SEA_FISH_WEIGHTS[f.name] ?? f.weight;
     return (f.name === 'ブリ' || f.name === 'マグロ') ? base * rareMult : base;
@@ -401,22 +574,45 @@ function pickSeaFishCatch(rodTier: number): { name: string; sizeCm: number } {
     if (r < weights[i]!) { species = FISH_SPECIES[i]!; break; }
     r -= weights[i]!;
   }
-  const rodSizeBonus = Math.max(0, (rodTier || 0) - 1) * 2; // 上位ロッドほど少し大きめが出やすい (桟橋と同じ)
-  const sizeCm = Math.round(species.minCm + Math.random() * (species.maxCm - species.minCm) + rodSizeBonus);
-  return { name: species.name, sizeCm: Math.min(sizeCm, species.maxCm + rodSizeBonus) };
+  return { name: species.name, sizeCm: rollFishSizeCm(species.name, rodTier) };
 }
 window.pickSeaFishCatch = pickSeaFishCatch;
+
+/**
+ * 2匹連釣の抽選 (2026/12/09 追加、ユーザー承認)。でんせつのつりざお(3段階目)だけ、
+ * 成功時に10%で同じ魚種がもう1匹かかる。えさは投げた時点で1回分だけ消費済みなので、
+ * 連釣でえさは増えない。rand はテストで乱数を固定するための差し替え口。
+ */
+function rollFishingDoubleCatch(rodTier: number, rand: () => number = Math.random): boolean {
+  const rod = FISHING_ROD_TIERS[rodTier];
+  if (!rod || rod.doubleCatchRate <= 0) return false;
+  return rand() < rod.doubleCatchRate;
+}
+window.rollFishingDoubleCatch = rollFishingDoubleCatch;
+
+// 直近の連釣結果。カットイン(showFishCatchCutin)が読んで表示し、読んだら消す。
+let lastFishingDoubleCatch: { name: string; sizeCm: number } | null = null;
 
 /**
  * 釣った魚を在庫に入れる (2026/12/03 追加・釣り大会)。島の桟橋と迷路の釣りゲートの共通入口。
  * 迷路側は以前 window.fishCount++ だけで、fishStock に入らずカットインも出ず、
  * セーブもローカル fishCount のため次に島で釣ると迷路分が消えていた。
+ * 2026/12/09 追加: でんせつの竿の2匹連釣もここで処理する(島・迷路・船の全経路に効く)。
+ * 2匹目は同じ魚種でサイズだけ再抽選し、鮮度・所持・セーブは通常の釣果と同じ扱い。
  */
 function addCaughtFishToStock(catchInfo: { name: string; sizeCm: number }): void {
   // 釣り上げた瞬間から傷みが始まる(冷蔵庫には自分で入れる)。足す前に今までの魚の傷みを確定させておく
   tickFish();
   fishStock.push({ name: catchInfo.name, ageMs: 0, cold: false });
   fishCount += 1;
+  lastFishingDoubleCatch = null;
+  if (rollFishingDoubleCatch(fishingRodTier)) {
+    const second = { name: catchInfo.name, sizeCm: rollFishSizeCm(catchInfo.name, fishingRodTier) };
+    fishStock.push({ name: second.name, ageMs: 0, cold: false });
+    fishCount += 1;
+    lastFishingDoubleCatch = second;
+    if (typeof window.onFishCaughtForRecipes === 'function') window.onFishCaughtForRecipes(second.name, second.sizeCm);
+  }
   syncFishCounts();
   window.fishCount = fishCount;
   updateFishUI();
@@ -582,6 +778,8 @@ function showFishCatchCutin(catchInfo: { name: string; sizeCm: number }): void {
   const rare = isRareFish(catchInfo.name);
   const boxEl = document.getElementById('fish-catch-box');
   if (boxEl) boxEl.classList.toggle('fish-rare', rare);
+  // 2026/12/09 追加: でんせつの竿はカットインに虹色の光を付ける
+  if (boxEl) boxEl.classList.toggle('fish-legendary-rod', fishingRodTier >= 3);
   const rareEl = document.getElementById('fish-catch-rare');
   if (rareEl) rareEl.style.display = rare ? 'inline-block' : 'none';
   if (nameEl)  nameEl.textContent  = catchInfo.name;
@@ -594,7 +792,14 @@ function showFishCatchCutin(catchInfo: { name: string; sizeCm: number }): void {
     nutrientEl.className = `fish-catch-nutrient nutrient-${fishNutrient}`;
   }
   if (sizeEl)  sizeEl.textContent  = `${catchInfo.sizeCm}cm`;
-  if (countEl) countEl.textContent = '食べられる魚 +1';
+  // 2026/12/09 追加: 2匹連釣が起きたら、カットインで分かるように出す
+  const dbl = (lastFishingDoubleCatch && lastFishingDoubleCatch.name === catchInfo.name) ? lastFishingDoubleCatch : null;
+  if (countEl) {
+    countEl.textContent = dbl
+      ? `🎣 2匹連釣！ ${dbl.name} ${dbl.sizeCm}cmも！ 食べられる魚 +2`
+      : '食べられる魚 +1';
+  }
+  lastFishingDoubleCatch = null;
 
   modal.style.display = 'flex';
   modal.classList.remove('fish-catch-pop');
@@ -844,8 +1049,38 @@ function buildFishingRodModel(): any {
   reel.rotation.z = Math.PI / 2;
   reel.position.set(0.08, 0.14, 0);
   g.add(reel);
+  // 2026/12/09 追加: 段階で色を変えられるよう材質を保持する(2段階目=青い竿+銀リール、3段階目=金色の竿)
+  g.userData.shaftMat = bamboo;
+  g.userData.reelMat = steel;
   return g;
 }
+
+/**
+ * 竿の見た目を段階に合わせる (2026/12/09 追加、ユーザー承認)。
+ * 1段階目=竹色、2段階目=青い竿+銀のリール、3段階目=金色の竿+光る糸。
+ */
+function applyFishingRodTierVisual(tier: number): void {
+  const rod = FISHING_ROD_TIERS[tier];
+  if (!rod || typeof fishingRod === 'undefined') return;
+  const shaftMat = fishingRod.userData?.shaftMat;
+  const reelMat = fishingRod.userData?.reelMat;
+  if (shaftMat) {
+    shaftMat.color.setHex(rod.rodColor);
+    shaftMat.metalness = tier >= 3 ? 0.65 : 0.0;
+    shaftMat.roughness = tier >= 3 ? 0.35 : 0.7;
+    shaftMat.emissive?.setHex(tier >= 3 ? 0x664d00 : 0x000000);
+  }
+  if (reelMat) {
+    reelMat.color.setHex(rod.reelColor);
+    reelMat.metalness = tier >= 2 ? 0.8 : 0.4;
+    reelMat.roughness = tier >= 2 ? 0.25 : 0.5;
+  }
+  if (typeof fishingLine !== 'undefined' && fishingLine.material) {
+    fishingLine.material.color.setHex(rod.lineColor);
+    fishingLine.material.opacity = tier >= 3 ? 1 : 0.9; // 3段階目は光る糸として明るくする
+  }
+}
+window.applyFishingRodTierVisual = applyFishingRodTierVisual;
 const fishingRod = buildFishingRodModel();
 fishingRod.userData.isFishingRod = true;
 fishingRod.position.set(0.48, 0.42, 0.1); // 右手のあたり
@@ -1046,6 +1281,53 @@ function spawnFishingSplash(x: number, z: number, power = 1): void {
   })();
 }
 
+/**
+ * でんせつのつりざおの虹色の光 (2026/12/09 追加)。釣り上げの瞬間に、
+ * 虹色の粒が水面から舞い上がる短い演出。新規素材は使わず既存の粒表現で作る。
+ */
+function spawnFishingRainbowSparkle(x: number, z: number): void {
+  const RAINBOW = [0xff5c5c, 0xffa53a, 0xffe14d, 0x6fe07a, 0x4dc3ff, 0x8a7dff, 0xff7ad9];
+  const objs: any[] = [];
+  const parts: Array<{ m: any; vx: number; vy: number; vz: number; spin: number }> = [];
+  for (let i = 0; i < 21; i++) {
+    const m = new THREE.Mesh(
+      new THREE.SphereGeometry(0.035, 6, 6),
+      new THREE.MeshBasicMaterial({ color: RAINBOW[i % RAINBOW.length], transparent: true })
+    );
+    m.position.set(x, FISHING_WATER_Y + 0.05, z);
+    islandScene.add(m);
+    objs.push(m);
+    const a = (i / 21) * Math.PI * 2;
+    const sp = 0.25 + Math.random() * 0.35;
+    parts.push({ m, vx: Math.cos(a) * sp, vy: 1.8 + Math.random() * 1.2, vz: Math.sin(a) * sp, spin: 2 + Math.random() * 3 });
+  }
+  const cleanup = () => {
+    fishingAnimCleanups.delete(cleanup);
+    objs.forEach(o => {
+      if (o.parent) o.parent.remove(o);
+      if (o.geometry) o.geometry.dispose();
+      const materials = Array.isArray(o.material) ? o.material : [o.material];
+      materials.forEach((material: any) => material && material.dispose());
+    });
+  };
+  fishingAnimCleanups.add(cleanup);
+  const start = performance.now();
+  const DUR = 900;
+  (function step() {
+    const t = (performance.now() - start) / DUR;
+    if (t >= 1) { cleanup(); return; }
+    const sec = t * DUR / 1000;
+    parts.forEach(p => {
+      p.m.position.set(x + p.vx * sec, FISHING_WATER_Y + 0.05 + p.vy * sec - 3.2 * sec * sec, z + p.vz * sec);
+      p.m.material.opacity = 1 - t * t;
+      const s = 1 + Math.sin(sec * p.spin * Math.PI) * 0.3;
+      p.m.scale.set(s, s, s);
+    });
+    scheduleFishingAnimation(step);
+  })();
+}
+window.spawnFishingRainbowSparkle = spawnFishingRainbowSparkle;
+
 // ---- 釣りの演出の状態 ----
 interface FishingReel {
   kind: 'success' | 'fail';
@@ -1073,6 +1355,7 @@ function faceFishingTarget(): void {
 /** 竿を振りかぶってウキを海へ投げる */
 function beginFishingCast(): void {
   faceFishingTarget();
+  applyFishingRodTierVisual(fishingRodTier); // 2026/12/09: 段階に応じた竿の色・糸にする
   playFishSfx('fishCast');
   fishingRod.rotation.x = 1.9;
   fishingRod.visible = true;
@@ -1108,7 +1391,10 @@ function beginFishJump(catchInfo: { name: string; sizeCm: number }, onDone: () =
     disposeFishObject(fish);
   };
   fishingAnimCleanups.add(cleanupFish);
-  spawnFishingSplash(FISHING_CAST_TARGET.x, FISHING_CAST_TARGET.z, 1.6);
+  // 2026/12/09 追加: 上位の竿ほど水しぶきが大きく、でんせつの竿は虹色の光を添える
+  const rodDef = FISHING_ROD_TIERS[fishingRodTier];
+  spawnFishingSplash(FISHING_CAST_TARGET.x, FISHING_CAST_TARGET.z, rodDef ? rodDef.splashPower : 1.6);
+  if (fishingRodTier >= 3) spawnFishingRainbowSparkle(FISHING_CAST_TARGET.x, FISHING_CAST_TARGET.z);
   playFishSfx('fishJump');
   setTimeout(() => {
     if (animationGeneration === fishingAnimGeneration && islandOverlayOpen && fishingReel?.fish === fish) {
@@ -1440,7 +1726,7 @@ window.addEventListener('keydown', (event: KeyboardEvent) => {
 function requestStartFishing() {
   if (fishingState !== 'idle') return;
   if (fishingRodTier <= 0) {
-    showToast('つりざおを 持っていないよ。どうぐやの スイートポテトに 相談してみよう！');
+    showToast('つりざおを 持っていないよ。島の タケオに 相談してみよう！');
     return;
   }
   if (baitCount <= 0) {
@@ -1465,7 +1751,7 @@ function startFishing() {
   if (fishingState !== 'idle') return;
   // 2026/08/04 追加: つりざお・えさが無いと釣りができないようにする
   if (fishingRodTier <= 0) {
-    showToast('つりざおを 持っていないよ。どうぐやの スイートポテトに 相談してみよう！');
+    showToast('つりざおを 持っていないよ。島の タケオに 相談してみよう！');
     return;
   }
   if (baitCount <= 0) {
@@ -1685,7 +1971,7 @@ function updateFishingProximity() {
   if (fishingTalkHintEl) {
     fishingTalkHintEl.style.display = (near && fishingState === 'idle') ? 'block' : 'none';
     if (fishingRodTier <= 0) {
-      fishingTalkHintEl.textContent = 'つりざおが 無い(どうぐやで 買えるよ)';
+      fishingTalkHintEl.textContent = 'つりざおが 無い(タケオにもらえるよ)';
     } else if (baitCount <= 0) {
       fishingTalkHintEl.textContent = 'えさが 無い(どうぐやで 買えるよ)';
     } else {

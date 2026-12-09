@@ -8334,7 +8334,7 @@ function updateMazeFishingGate(): void {
   if (near && mazeFishingState === 'idle' && performance.now() > mazeFishingHintUntil) {
     mazeFishingHintUntil = performance.now() + 2200;
     if (typeof window.fishingRodTier === 'undefined' || window.fishingRodTier <= 0) {
-      if (typeof window.showToast === 'function') window.showToast('つりざおが無い…どうぐや(スイートポテト)で買ってこよう');
+      if (typeof window.showToast === 'function') window.showToast('つりざおが無い…島のタケオに 相談してみよう');
     } else if (typeof window.baitCount === 'undefined' || window.baitCount <= 0) {
       if (typeof window.showToast === 'function') window.showToast('えさが無い…どうぐやで買ってこよう');
     } else {
@@ -8362,7 +8362,7 @@ function updateMazeFishingGate(): void {
 function requestStartMazeFishing(): void {
   if (mazeFishingState !== 'idle') return;
   if (typeof window.fishingRodTier === 'undefined' || window.fishingRodTier <= 0) {
-    if (typeof window.showToast === 'function') window.showToast('つりざおを 持っていないよ。どうぐやの スイートポテトに 相談してみよう！');
+    if (typeof window.showToast === 'function') window.showToast('つりざおを 持っていないよ。島の タケオに 相談してみよう！');
     return;
   }
   if (typeof window.baitCount === 'undefined' || window.baitCount <= 0) {
@@ -8376,7 +8376,7 @@ function requestStartMazeFishing(): void {
 function startMazeFishing(): void {
   if (mazeFishingState !== 'idle') return;
   if (typeof window.fishingRodTier === 'undefined' || window.fishingRodTier <= 0) {
-    if (typeof window.showToast === 'function') window.showToast('つりざおを 持っていないよ。どうぐやの スイートポテトに 相談してみよう！');
+    if (typeof window.showToast === 'function') window.showToast('つりざおを 持っていないよ。島の タケオに 相談してみよう！');
     return;
   }
   if (typeof window.baitCount === 'undefined' || window.baitCount <= 0) {

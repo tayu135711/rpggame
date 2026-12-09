@@ -126,8 +126,11 @@ function todoEntries(): TodoEntry[] {
     title: '釣りを 楽しむ',
     detail: fishingDone
       ? `名人の竿を手に入れた！ 食べられる魚 ${fishFood}ひき`
-      : `竿: ${rodTier > 0 ? `${rodTier}段階目` : 'なし'}・えさ ${bait}こ・食べられる魚 ${fishFood}ひき`,
-    state: fishingDone ? 'done' : (rodTier > 0 ? 'active' : 'locked'),
+      : (rodTier > 0
+        ? `竿: ${rodTier}段階目・えさ ${bait}こ・食べられる魚 ${fishFood}ひき`
+        : 'つりざおはタケオにもらえるよ。島のつり場へ行ってみよう'),
+    // 2026/12/09 変更: 最初のつりざおはタケオのプレゼントで序盤から入手できるため、竿なしでも active
+    state: fishingDone ? 'done' : 'active',
     reward: { type: 'diamond', amount: 15, label: 'ダイヤ×15' },
   });
 

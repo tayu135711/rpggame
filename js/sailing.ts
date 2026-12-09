@@ -3889,7 +3889,7 @@ function sailDisposeObject(obj: any): void {
 function sailRequestSeaFishing(spot: SailFishSpotDef): void {
   if (!sailingActive || seaFishState !== 'idle') return;
   if (sailFishingRodTier() <= 0) {
-    if (typeof showToast === 'function') showToast('つりざおを 持っていないよ。どうぐやの スイートポテトに 相談してみよう！');
+    if (typeof showToast === 'function') showToast('つりざおを 持っていないよ。島の タケオに 相談してみよう！');
     return;
   }
   if (sailFishingBaitCount() <= 0) {

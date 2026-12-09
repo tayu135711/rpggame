@@ -6572,7 +6572,13 @@ body.gold-chest-presenting #mobile-action {
   align-content: start;
   overflow-y: auto;
   overscroll-behavior: contain;
+  /* 2026/12/09 修正: 一覧全体は長いためスクロール自体は残すが、バーは見せない。
+     対象選択(味方4人)は下の詰めでスクロールなしに収まる */
+  scrollbar-width: none;
 }
+#inventory-list::-webkit-scrollbar { display: none; }
+/* 探索中の対象選択でも味方4人が切れないよう、もちもの側の対象アイコンも詰める */
+#inventory-list .item-target-icon { width: 36px; height: 40px; }
 .inventory-row {
   display: flex;
   align-items: center;
@@ -9378,17 +9384,16 @@ body:has(#battle-overlay[style*="flex"]) #toast {
    アイテムミニウィンドウ (バトル下部の丸ボタン群の上にフロート表示)
 ========================================================= */
 #item-panel {
-  /* 2026/12/07 修正: 画面下端からの固定距離 (bottom:128px) では、下部バーの高さが
-     伸びたときにターン表示へ重なった。下部バーの上端を基準に置き、
-     一覧だけをスクロールさせて「とじる」は常に見える形にした */
+  /* 2026/12/09 修正: 対象選択で味方4人目が切れてスクロールバーが出る実機指摘への対応。
+     一覧スクロールをやめ、2列グリッドで全項目を収める。パネルは下部バーの下端を
+     基準に画面ほぼ全高まで使える形にし、低い画面でも上端が画面外へ出ないようにする */
   position: absolute;
   left: 50%;
-  bottom: calc(100% + 8px);
+  bottom: 8px;
   transform: translateX(-50%);
-  width: min(430px, calc(100vw - 24px));
-  /* 下限 (240px) があると高さ360px級の画面で上端が画面外へ出るため、
-     下部バーの分 (216px) を引いた高さまでで止める */
-  max-height: min(460px, calc(100dvh - 216px));
+  width: min(560px, calc(100vw - 16px));
+  max-height: calc(100dvh - 24px);
+  overflow: hidden;
   flex-direction: column;
   background: rgb(243, 240, 232);
   border: 1px solid rgba(255,255,255,.62);
@@ -9413,23 +9418,31 @@ body:has(#battle-overlay[style*="flex"]) #toast {
 }
 
 #item-panel-list {
-  display: flex;
-  flex-direction: column;
+  /* 2026/12/09 修正: スクロールバーを出さないため2列グリッドにする。
+     アイテムは最大8品目(4行)、対象選択は味方4人(2行)で全て収まる */
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
   margin-bottom: 10px;
-  /* 2026/12/07 修正: 一覧だけをスクロールさせ、「とじる」ボタンを常に見える位置に置く */
-  overflow-y: auto;
+  overflow: visible;
   min-height: 0;
-  flex: 1 1 auto;
+  flex: 0 1 auto;
+  align-content: start;
+}
+
+/* 対象選択の「もどる」はグリッド全幅の行にする */
+#item-panel-list > #btn-item-target-back,
+#item-panel-list > #btn-skill-target-back {
+  grid-column: 1 / -1;
 }
 
 .item-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  min-height: 58px;
-  padding: 8px 10px;
+  gap: 8px;
+  min-height: 52px;
+  padding: 6px 8px;
   border: 1px solid rgba(32,39,51,.15);
   border-radius: 7px;
   background: rgb(255,253,248);
@@ -9442,9 +9455,9 @@ body:has(#battle-overlay[style*="flex"]) #toast {
 .item-row-icon {
   display: grid;
   place-items: center;
-  width: 40px;
-  height: 42px;
-  flex: 0 0 40px;
+  width: 36px;
+  height: 38px;
+  flex: 0 0 36px;
   border: 1px solid rgba(255,255,255,.22);
   border-radius: 4px;
   background: linear-gradient(160deg, rgb(43,32,36), rgb(25,20,25));
@@ -9457,7 +9470,8 @@ body:has(#battle-overlay[style*="flex"]) #toast {
 .item-row:hover { transform: translateY(-1px); border-color: rgba(155,66,43,.38); box-shadow: 0 5px 13px rgba(24,31,40,.12); }
 .item-row .btn {
   flex: 0 0 auto;
-  min-width: 68px;
+  min-width: 60px;
+  min-height: 40px;
   padding: 7px 10px;
   border: 1px solid rgb(128,58,39);
   border-radius: 4px;
@@ -9477,18 +9491,16 @@ body:has(#battle-overlay[style*="flex"]) #toast {
    縦に並べてから「つかう/とじる」を選ばせる構成にしている。
 ========================================================= */
 #skill-panel {
-  /* 2026/12/07 修正: 画面下端からの固定距離 (bottom:128px) では下部バーが伸びると
-     ターン表示に重なり、パネル全体のスクロールでは「つかう/とじる」が下端で
-     切れて半分しか見えなかった。下部バーの上端を基準に置き、リスト+説明だけを
-     スクロールさせてボタン列は常に見える形にした */
+  /* 2026/12/09 修正: スクロールバー(切り替え時のちらつき含む)を無くすため、
+     アイテムパネルと同じく下部バーの下端を基準に画面ほぼ全高まで使える形にし、
+     リスト+説明もスクロールさせずに収める */
   position: absolute;
   left: 50%;
-  bottom: calc(100% + 8px);
+  bottom: 8px;
   transform: translateX(-50%);
-  width: min(300px, 84vw);
-  /* 下限 (220px) があると高さ360px級の画面で上端が画面外へ出るため、
-     下部バーの分 (216px) を引いた高さまでで止める */
-  max-height: min(460px, calc(100dvh - 216px));
+  width: min(340px, 92vw);
+  max-height: calc(100dvh - 24px);
+  overflow: hidden;
   flex-direction: column;
   background: var(--paper);
   border: 2.5px solid var(--ink);
@@ -9501,13 +9513,14 @@ body:has(#battle-overlay[style*="flex"]) #toast {
 
 /* PCの広い画面では少し広げて説明文の折り返しを減らす */
 @media (min-width: 1024px) {
-  #skill-panel { width: min(340px, 84vw); }
+  #skill-panel { width: min(380px, 92vw); }
 }
 
 #skill-panel-scroll {
-  overflow-y: auto;
+  /* 2026/12/09 修正: スクロールさせない(バーが出たり消えたりするちらつきの解消) */
+  overflow: visible;
   min-height: 0;
-  flex: 1 1 auto;
+  flex: 0 1 auto;
 }
 
 #skill-panel-title {
@@ -9655,11 +9668,12 @@ body:has(#battle-overlay[style*="flex"]) #toast {
 
 #btn-skill-use:disabled { opacity: 0.4; }
 
-/* アイテムの対象(味方)選択リスト (2026/08/03 追加) */
-.item-target-row { justify-content: flex-start; min-height: 68px; }
+/* アイテムの対象(味方)選択リスト (2026/08/03 追加)
+   2026/12/09 修正: 2列グリッドで味方4人全員がスクロールなしで見える高さに詰めた */
+.item-target-row { justify-content: flex-start; min-height: 56px; }
 .item-target-icon {
-  width: 48px;
-  height: 52px;
+  width: 40px;
+  height: 44px;
   object-fit: contain;
   padding: 3px;
   background: linear-gradient(180deg, rgb(42,27,32), rgb(21,17,23));
@@ -9667,9 +9681,9 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   border-radius: 4px;
   flex-shrink: 0;
 }
-.item-target-name { flex: 1; color: rgb(32,39,51); font-size: 14px; font-weight: 900; line-height: 1.4; }
+.item-target-name { flex: 1; min-width: 0; color: rgb(32,39,51); font-size: 13px; font-weight: 900; line-height: 1.35; }
 .item-target-hp { color: rgb(104,113,122); font-size: 12px; font-weight: 700; }
-#btn-item-target-back {
+#btn-item-target-back, #btn-skill-target-back {
   width: 100%;
   padding: 8px 10px;
   border: 1px solid rgba(32,39,51,.2);
@@ -9692,6 +9706,26 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   color: rgb(50,59,68);
   font-size: 12px;
   font-weight: 900;
+}
+
+/* 2026/12/09 追加: スマホ横持ち(高さ390px級)でもスクロールなしで全項目が収まるよう、
+   低い画面では行と余白をさらに詰める。文字は12px下限を割らない */
+@media (max-height: 500px) {
+  #item-panel { padding: 10px 12px 9px; }
+  #item-panel-title { font-size: 16px; margin-bottom: 7px; padding-bottom: 7px; }
+  #item-panel-list { gap: 6px; margin-bottom: 8px; }
+  .item-row { min-height: 46px; padding: 4px 7px; }
+  .item-row-icon { width: 32px; height: 34px; flex-basis: 32px; font-size: 18px; }
+  .item-row-copy strong { font-size: 13px; }
+  .item-target-row { min-height: 50px; }
+  .item-target-icon { width: 34px; height: 38px; }
+  #skill-panel { width: min(460px, 94vw); padding: 8px 10px; }
+  #skill-panel-title { margin-bottom: 5px; }
+  #skill-panel-list { gap: 5px; margin-bottom: 6px; }
+  .skill-choice-btn { padding: 6px 9px; }
+  #skill-panel-body { padding: 6px 9px; margin-bottom: 6px; }
+  #skill-panel-buttons { margin-top: 6px; }
+  #skill-panel-buttons .btn { min-height: 40px; }
 }
 .box-house-grid {
   display: grid;

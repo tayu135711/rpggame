@@ -1910,15 +1910,18 @@ function applyMotionParts(mesh: BattleObject3DLike, t: number, strikeT: number, 
   const spinDir = profile && profile.spinDir === -1 ? -1 : 1;
   const armStyle = profile ? profile.armStyle : '';
   // 転がる・回る本体ではパーツの振りも弱める(軸の重なりで崩れないように)
-  const swing = motionPartSwing(t, strikeT) * ((motionType === 'roll' || motionType === 'spin') ? 0.5 : 1);
+  const swingScale = (motionType === 'roll' || motionType === 'spin') ? 0.5 : 1;
   const sr = Math.max(0.1, Math.min(0.9, strikeT));
   const windupHold = t < sr ? Math.min(1, t / Math.max(0.05, sr - 0.16)) : 0;
   // 平手打ち・爪・頭突きは本体に専用の腕の動きがあるので、腕系パーツはそちらに任せる
   const dedicatedArms = motionType === 'slap' || motionType === 'claw' || motionType === 'doubleSlap' || motionType === 'headbutt';
+  // 自然な動きにするため、パーツごとに少し遅れて追いかける(腕が先、帽子やしっぽは後)
+  const lagFor = (role: string) => role === 'head' ? 0.02 : role === 'top' ? 0.05 : role === 'back' ? 0.06 : (role === 'legL' || role === 'legR') ? 0.03 : 0;
   for (const p of parts) {
     const n = p.node;
     if (!n) continue;
     if (dedicatedArms && (p.role === 'armR' || p.role === 'armL' || p.role === 'sideR' || p.role === 'sideL' || p.role === 'front')) continue;
+    const swing = motionPartSwing(Math.max(0, t - lagFor(p.role)), strikeT) * swingScale;
     if (p.role === 'armR' || p.role === 'sideR' || p.role === 'front') {
       let v = swing * 0.85 * amp;
       if (motionType === 'bolt') v = -windupHold * 1.1 + swing * 0.5; // 撃つ: 構えて前に出す
@@ -5504,12 +5507,25 @@ function updateAttackMotions() {
       // 2026/12/09 追加(迫力): 弱点をつかれたときは、のけぞったあと少しふらつく(よろけ)
       if (h.weak) mesh.rotation.z += Math.sin(t * Math.PI * 3) * 0.13 * flinch * (1 - t);
 
+      // 2026/12/09 追加: パーツも一緒にのけぞる(腕は後ろへ、帽子は傾く)
+      const hitParts: MotionPart[] | undefined = mesh.userData.motionParts;
+      if (hitParts && hitParts.length) {
+        for (const p of hitParts) {
+          if (!p.node) continue;
+          if (p.role === 'armR' || p.role === 'armL' || p.role === 'sideR' || p.role === 'sideL' || p.role === 'front') p.node.rotation.x = p.baseX - hitEnv * 0.45 * hitAmp;
+          else if (p.role === 'head') p.node.rotation.x = p.baseX + hitEnv * 0.22 * hitAmp;
+          else if (p.role === 'top') p.node.rotation.z = p.baseZ + hitEnv * 0.18 * hitAmp;
+          else if (p.role === 'back') p.node.rotation.x = p.baseX + hitEnv * 0.3 * hitAmp;
+        }
+      }
+
       if (t >= 1) {
         mesh.scale.set(baseScale, baseScale, baseScale);
         mesh.position.set(bx, 0, bz);
         mesh.rotation.x = 0;
         mesh.rotation.z = 0;
         mesh.rotation.y = mesh.userData.baseRotationY ?? (allyModels.includes(mesh) ? Math.PI : 0);
+        if (typeof resetMotionParts === 'function') resetMotionParts(mesh);
         delete mesh.userData.hitAnim;
       }
     } else if (mesh.userData.defendAnim) {
@@ -5543,12 +5559,23 @@ function updateAttackMotions() {
         mesh.position.y -= defendEnv * 0.12;
         mesh.rotation.x = defendEnv * 0.22;
       }
+      // 2026/12/09 追加: パーツも構える(腕・横の部品を前へ、頭は少し下げる)
+      const defendParts: MotionPart[] | undefined = mesh.userData.motionParts;
+      if (defendParts && defendParts.length) {
+        for (const p of defendParts) {
+          if (!p.node) continue;
+          if (p.role === 'armR' || p.role === 'armL' || p.role === 'sideR' || p.role === 'sideL' || p.role === 'front') p.node.rotation.x = p.baseX - defendEnv * 0.5;
+          else if (p.role === 'head') p.node.rotation.x = p.baseX + defendEnv * 0.12;
+          else if (p.role === 'top') p.node.position.y = p.basePosY - defendEnv * 0.02;
+        }
+      }
       if (t >= 1) {
         mesh.scale.set(baseScale, baseScale, baseScale);
         mesh.position.set(bx, 0, bz);
         mesh.rotation.x = 0;
         mesh.rotation.z = 0;
         mesh.rotation.y = baseRotYDef;
+        if (typeof resetMotionParts === 'function') resetMotionParts(mesh);
         delete mesh.userData.defendAnim;
       }
     } else {
@@ -5706,10 +5733,11 @@ function updateAttackMotions() {
         if (idleParts && idleParts.length) {
           for (const p of idleParts) {
             if (!p.node) continue;
-            if (p.role === 'top') { p.node.rotation.z = p.baseZ + s * 0.10 * amp; p.node.position.y = p.basePosY + Math.abs(s) * 0.02 * amp; }
-            else if (p.role === 'back') { p.node.rotation.x = p.baseX + Math.sin(cycle * 1.7) * 0.12 * amp; }
-            else if (p.role === 'sideL' || p.role === 'sideR') { p.node.rotation.x = p.baseX + s * 0.12 * amp; }
-            else if (p.role === 'head') { p.node.rotation.x = p.baseX + s * 0.05 * amp; }
+            // 体の揺れに少し遅れて追いかける(全部が同時に動くと人形らしくなるため)
+            if (p.role === 'top') { p.node.rotation.z = p.baseZ + Math.sin(cycle - 0.5) * 0.10 * amp; p.node.position.y = p.basePosY + Math.abs(Math.sin(cycle - 0.5)) * 0.02 * amp; }
+            else if (p.role === 'back') { p.node.rotation.x = p.baseX + Math.sin(cycle * 1.7 - 0.6) * 0.12 * amp; }
+            else if (p.role === 'sideL' || p.role === 'sideR') { p.node.rotation.x = p.baseX + Math.sin(cycle - 0.25) * 0.12 * amp; }
+            else if (p.role === 'head') { p.node.rotation.x = p.baseX + Math.sin(cycle - 0.15) * 0.05 * amp; }
           }
         }
       } else if (isAllyIdle) {

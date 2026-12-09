@@ -421,5 +421,16 @@ check('被弾の跳ねは後ろへ跳ねる形(まっすぐ上へ飛ばない)',
 check('被弾の回転は半回転のよろけ+傾き', fxSrc.includes('hitEnv * 0.55 * hitAmp'));
 check('ぼうぎょの回転は背を向けない程度', fxSrc.includes('defendEnv * Math.PI * 0.35'));
 
+// 自然な動き: パーツの遅れと被弾・ぼうぎょの連動
+console.log('\n[自然さ] パーツの追随と連動');
+const topPart = parts.find(p => p.role === 'top');
+api.applyMotionParts(partModel, 0.62, 0.55, 'normal', prof);
+const sideAtStrike = sidePart.node.rotation.x;
+api.applyMotionParts(partModel, 0.57, 0.55, 'normal', prof);
+check('上のパーツは腕より少し遅れて動く', Math.abs(topPart.node.rotation.z - topPart.baseZ) < Math.abs(sideAtStrike - sidePart.baseX));
+check('被弾でパーツものけぞる配線がある', fxSrc.includes('hitParts') && fxSrc.includes('hitEnv * 0.45 * hitAmp'));
+check('ぼうぎょでパーツも構える配線がある', fxSrc.includes('defendParts') && fxSrc.includes('defendEnv * 0.5'));
+api.resetMotionParts(partModel);
+
 console.log(`\ncharacter motion profiles test: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

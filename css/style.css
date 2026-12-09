@@ -14184,6 +14184,7 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
 .dex-boss-rush-record {
   color: var(--gold-deep);
   font-weight: 700;
+}
 /* 2026/12/09 修正(実機報告): ボス登場の表示とHPゲージが重なっていた。
    (1) 登場シネマティック中はHPゲージを隠す(登場キャプションとぶつからない。終わると戻る)
    (2) ボスゲージ表示中は戦闘タイトルをゲージの下へ下げる

@@ -2265,6 +2265,9 @@ function openIslandOverlay() {
   // ツアー状態はメモリ上にしか無いため、続きから開いた島ではツアーを張り直す
   // (このままでは港の「最初の仲間お絵かきイベント」が二度と発生しなくなる)。
   if (typeof window.maybeResumeIslandTutorialTour === 'function') window.maybeResumeIslandTutorialTour();
+  // 2026/12/09 追加(ユーザー決定): つりざおの追いつき導線。チュートリアルを通らなかった
+  // セーブでも、ステージ4解放後の島帰還でタケオ(不在時はスイートポテト)から竿を受け取れる。
+  if (typeof window.checkTakeoRodGiftCatchUp === 'function') window.checkTakeoRodGiftCatchUp();
 }
 
 /**
@@ -2360,6 +2363,8 @@ function closeIslandOverlay() {
   // 2026/11/26 修正: 島の店紹介の待ちタイマーも、島を出るときに止める。
   // 残っていると、ステージ探索に入ってから店紹介の会話が始まることがあった。
   if (shopRevealWatchId !== null) { clearTimeout(shopRevealWatchId); shopRevealWatchId = null; }
+  // 2026/12/09 追加: つりざお追いつき導線の待ちタイマーも同じ理由で止める。
+  if (typeof window.cancelTakeoRodGiftWatch === 'function') window.cancelTakeoRodGiftWatch();
   if (typeof window.triggerSceneFadeReveal === 'function') window.triggerSceneFadeReveal();
   if (islandOverlayEl) islandOverlayEl.style.display = 'none';
   if (hudEl) hudEl.style.display = 'block';

@@ -411,17 +411,19 @@ const ev = (code) => window.eval(code);
   // ---------- 8. みんなと対戦の体験(検索の間・履歴・制限時間・順位変化) ----------
   // ホームを開くと対戦履歴(防衛側を含む)が出る
   OH.openArena();
-  // 2026/12/09 追随(会話選択肢の拡大): 初回はスイートポテトの案内会話(3トーン選択肢)が
-  // 先に流れてから画面が開くため、会話を送りながら履歴の表示を待つ
-  await waitFor('対戦履歴', () => {
-    if (window.dialogueChoiceOpen === true) {
-      const b = document.querySelector('#dialogue-choice-options button[data-idx="0"]');
-      if (b) b.click();
-    } else if (ev('typeof dialogueOpen !== "undefined" && dialogueOpen')) {
-      ev('advanceDialogue();');
+  // 2026/12/09 追加(会話選択肢の拡大): 初回は案内会話を先に流すので、選んで進める
+  for (let i = 0; i < 40; i++) {
+    const m = document.getElementById('arena-modal');
+    if (m && m.hidden === false) break;
+    if (window.dialogueChoiceOpen) {
+      const opt = document.querySelector('#dialogue-choice-options button[data-idx="0"]');
+      if (opt) opt.click();
+    } else if (typeof window.advanceDialogue === 'function') {
+      window.advanceDialogue();
     }
-    return document.body.textContent.includes('あなたの編成が戦いました');
-  });
+    await sleep(60);
+  }
+  await waitFor('対戦履歴', () => document.body.textContent.includes('あなたの編成が戦いました'));
   check('履歴: 自分の編成が戦った分が見える',
     document.body.textContent.includes('あなたの編成が戦いました') && document.body.textContent.includes('ライバル'));
   check('履歴: 自分が挑戦した分も見える',

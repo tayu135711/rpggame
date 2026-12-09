@@ -142,6 +142,7 @@ function makeEnv(opts = {}) {
     extractFunction(sailing, 'sailFadeToBlack'),
     extractFunction(sailing, 'sailFadeFromBlack'),
     extractFunction(sailing, 'sailReturnToPort'),
+    extractFunction(sailing, 'sailMaybeShowNewAreaDialogue'),
     extractFunction(sailing, 'sailTravelThroughGate'),
     extractFunction(sailing, 'sailResolveSetupFn'),
     extractFunction(sailing, 'sailIsStageUnlocked'),

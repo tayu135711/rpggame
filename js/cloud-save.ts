@@ -74,6 +74,12 @@ let cloudSuppressAdoptAfterDelete = false;
 // 同じ内容の再送を止め、内容が変わったときだけ再試行する。
 let cloudPermanentFailSaveData: string | null = null;
 let cloudConfirmInFlight = false;
+// 2026/12/09 追加: 恒久失敗の理由(設定画面の状態表示に添える)。成功で消す。
+let cloudLastErrorReason = '';
+// 2026/12/09 追加: invalid_device(サーバー側に端末登録が無い)からの再登録は
+// セッション中1回だけ試す。繰り返すとブートストラップの連打になるため。
+let cloudInvalidDeviceRecoveryTried = false;
+let cloudInvalidDeviceRecoveryInFlight = false;
 
 function cloudSetStatus(status: string): void {
   cloudStatus = status;
@@ -90,7 +96,9 @@ function cloudStatusText(): string {
     case 'stopped': return '停止中（この端末に保存中）';
     case 'transferred': return '別の端末へ引き継ぎ済み';
     case 'conflict': return '確認が必要です';
-    case 'error': return '同期できません（この端末に保存中）';
+    case 'error': return cloudLastErrorReason
+      ? `同期できません（${cloudLastErrorReason}。この端末に保存中）`
+      : '同期できません（この端末に保存中）';
     default: return cloudState.deviceId ? '未同期' : '未設定';
   }
 }
@@ -132,6 +140,13 @@ async function cloudApi(method: string, path: string, body?: any, token?: string
     try { parsed = await res.json(); } catch (err) { parsed = null; }
     if (res.status === 503 && parsed && parsed.errorCode === 'maintenance') {
       cloudShowMaintenance(String(parsed.message || ''));
+    }
+    // 2026/12/09 追加: 現在の端末登録がサーバーに無い(invalid_device)なら、
+    // どの画面の通信でも再登録の復旧へ回す。再登録中の通信(pendingの
+    // トークン)は deviceId と一致しないため誤発火しない。
+    if (res.status === 401 && parsed && parsed.errorCode === 'invalid_device'
+        && token && cloudState.deviceId && token === cloudState.deviceId) {
+      void cloudRecoverInvalidDevice();
     }
     return { status: res.status, body: parsed };
   } finally {
@@ -220,6 +235,7 @@ async function cloudSyncNow(force = false): Promise<void> {
       idempotencyKey,
     }, cloudState.deviceId);
     if (result.status === 200) {
+      cloudLastErrorReason = '';
       cloudLastSyncedSaveData = saveData;
       cloudState.lastRevision = Number(result.body.revision) || cloudState.lastRevision;
       cloudState.lastSyncAt = Date.now();
@@ -262,6 +278,11 @@ async function cloudSyncNow(force = false): Promise<void> {
       cloudShowTransferredDialog();
       return;
     }
+    if (result.status === 401 && code === 'invalid_device') {
+      // 端末登録がサーバーに無い。恒久失敗ではなく再登録で直る。
+      void cloudRecoverInvalidDevice();
+      return;
+    }
     if (result.status === 503 && code === 'maintenance') {
       cloudRetryAt = Date.now() + 60_000;
       cloudSetStatus('stopped');
@@ -277,6 +298,11 @@ async function cloudSyncNow(force = false): Promise<void> {
     // セーブ内容が変われば再試行する(cloudSyncNow冒頭の判定)。
     if (result.status === 400 || result.status === 401 || result.status === 403 || result.status === 413 || result.status === 422) {
       cloudPermanentFailSaveData = saveData;
+      cloudLastErrorReason = result.status === 413
+        ? 'セーブデータが大きすぎます'
+        : result.status === 403
+          ? '端末の確認ができませんでした'
+          : 'セーブ内容が受け付けられませんでした';
       cloudSetStatus('error');
       return;
     }
@@ -506,6 +532,49 @@ async function cloudBootstrap(): Promise<boolean> {
   }
 }
 
+// 2026/12/09 追加: サーバー側に端末登録が無い(invalid_device)場合の復旧。
+// サーバーのデータが消えた・端末登録が失われたときに起きる。この端末のセーブが
+// 唯一の正なので、登録を作り直してこの端末のセーブで再開する。
+// 古い引き継ぎコードは無効になるため、再開後に新しいコードの発行を促す。
+async function cloudRecoverInvalidDevice(): Promise<void> {
+  if (cloudInvalidDeviceRecoveryTried || cloudInvalidDeviceRecoveryInFlight) return;
+  if (cloudCommStopped) return;
+  cloudInvalidDeviceRecoveryTried = true;
+  cloudInvalidDeviceRecoveryInFlight = true;
+  try {
+    cloudState.deviceId = null;
+    cloudState.playerId = null;
+    cloudState.lastRevision = 0;
+    cloudState.transferred = false;
+    cloudState.pending = null;
+    // 初回セーブ時のコード案内と再登録の案内が競合しないよう、案内は
+    // 再登録ダイアログ側に一本化する(そちらで発行を促す)。
+    cloudState.codePromptedFirstSave = true;
+    cloudState.codePromptedProgress = true;
+    cloudState.setupDismissedAt = 0;
+    cloudState.dirty = true;
+    cloudSaveState(cloudState);
+    cloudPermanentFailSaveData = null;
+    cloudLastSyncedSaveData = null;
+    cloudLastErrorReason = '';
+    cloudConflictPending = false;
+    const ok = await cloudBootstrap();
+    if (!ok) return;
+    if (typeof openConfirmDialog === 'function') {
+      openConfirmDialog({
+        id: 'cloud-save-reregistered',
+        message: 'クラウド側の登録が見つからなかったため、この端末のセーブでクラウドを再開しました。\n前の端末で発行した引き継ぎコードは使えなくなっています。新しいコードを発行しますか？',
+        yesLabel: '発行する',
+        noLabel: 'あとで',
+        onYes: () => { void cloudIssueCode(); },
+        onNo: () => { /* あとで */ },
+      });
+    }
+  } finally {
+    cloudInvalidDeviceRecoveryInFlight = false;
+  }
+}
+
 async function cloudRedeem(code: string): Promise<boolean> {
   try {
     const idempotencyKey = cloudUuid();
@@ -687,6 +756,8 @@ async function cloudCheckRemoteAtStartup(): Promise<void> {
         cloudSaveState(cloudState);
         cloudSetStatus('transferred');
         cloudShowTransferredDialog();
+      } else if (code === 'invalid_device') {
+        await cloudRecoverInvalidDevice();
       }
       return;
     }

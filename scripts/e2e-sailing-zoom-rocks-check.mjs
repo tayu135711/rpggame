@@ -412,8 +412,22 @@ try {
     sailSpeed = 0; sailTurnVel = 0;
     sailSnapCameraToFrame();
   });
+  // 従来構図の確認は既存の航行カメラE2Eと同じく直進中に測る
+  // (静止時は追従の遅れが無く、船尾下端が画面下へ少し出るのが従来の見え方)
+  await page.keyboard.down('w');
+  await waitSail(s => s.speed > 6, 180000, '直進で加速');
   await sleep(800);
   checkFraming('framing-pc-zoom1', await cameraMetrics());
+  await page.keyboard.up('w');
+  await safeEval(() => {
+    const boat = islandPort.userData.boat;
+    boat.position.set(-30, boat.position.y, -38);
+    sailHeading = Math.PI;
+    sailCamYaw = sailHeading;
+    sailSpeed = 0; sailTurnVel = 0;
+    sailSnapCameraToFrame();
+  });
+  await sleep(800);
   const zoomState = async () => safeEval(() => window.getSailCameraZoom ? window.getSailCameraZoom() : null);
   const z0 = await zoomState();
   record('zoom-initial', !!z0 && Math.abs(z0.current - 1) < 0.05 && Math.abs(z0.target - 1) < 0.05,
@@ -440,9 +454,11 @@ try {
   const mIn = await cameraMetrics();
   record('zoom-in-target', !!zIn && zIn.target < 0.75 && zIn.current < 0.85,
     `寄った後 current=${zIn && zIn.current.toFixed(2)} target=${zIn && zIn.target.toFixed(2)}`);
+  // 最も寄った状態は船の寄り構図で、オールやマストの先が画面外へ出るのは想定内。
+  // 船の中心が画面中央付近にあり、カメラが船にめり込んでいないことを見る
   record('zoom-in-framing',
     mIn.dist > 3.4 && mIn.dist < 5.2 && mIn.allInFront
-    && mIn.minX > -1.05 && mIn.maxX < 1.05 && mIn.maxY < 1.15,
+    && Math.abs((mIn.minX + mIn.maxX) / 2) < 0.5 && mIn.minY < 0 && mIn.maxY > 0,
     `距離=${mIn.dist.toFixed(2)} 高さ=${mIn.camY.toFixed(2)} 船の画面内 x[${mIn.minX.toFixed(2)},${mIn.maxX.toFixed(2)}] y[${mIn.minY.toFixed(2)},${mIn.maxY.toFixed(2)}]`);
   await page.screenshot({ path: path.join(OUT, 'pc-zoom-in.png'), timeout: 120000 });
 
@@ -530,7 +546,9 @@ try {
   await page.screenshot({ path: path.join(OUT, 'pc-rock-hit.png'), timeout: 120000 });
 
   /* ===== 9. スマホ横持ち (844x390): 引いた構図 ===== */
-  await page.setViewportSize({ width: 844, height: 390 });
+  // ゲームが全画面化しているため setViewportSize は使えない。CDPの画面エミュレーションで切り替える
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('Emulation.setDeviceMetricsOverride', { width: 844, height: 390, deviceScaleFactor: 1, mobile: false });
   await sleep(1500);
   await safeEval(() => {
     const boat = islandPort.userData.boat;

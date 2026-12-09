@@ -40,7 +40,7 @@ check('とくぎパネル: 横スクロールを出さない', /overflow-x: hidd
 check('とくぎパネル: 縦スクロールは使える', /overflow-y: auto/.test(skillScroll));
 const itemList = ruleBody('#item-panel-list');
 check('アイテムパネル: スクロールさせない (overflow: visible)', /overflow: visible/.test(itemList));
-check('アイテムパネル: 確保指定は付けない (スクロール自体が無い)', !/scrollbar-gutter/.test(itemList));
+check('アイテムパネル: 確保指定は付けない (スクロール自体が無い)', !/scrollbar-gutter\s*:/.test(itemList));
 check('アイテムパネル: 2列グリッドで全項目を収める', /grid-template-columns: repeat\(2/.test(itemList));
 const choiceBtn = ruleBody('.skill-choice-btn');
 check('とくぎ選択ボタンは枠込みの幅', /box-sizing: border-box/.test(choiceBtn));

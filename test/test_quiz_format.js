@@ -83,7 +83,7 @@ const boardQuestions = boardQMatch ? (boardQMatch[1].match(/'([^']+)'/g) || []).
 check('掲示板クイズの問題文が8件ある', boardQuestions.length === 8, `件数=${boardQuestions.length}`);
 check('掲示板クイズの問題文が全て「？」で終わる', boardQuestions.length === 8 && boardQuestions.every((q) => q.endsWith('？')));
 check('掲示板クイズは豆知識本文ではなく問題文を出す', villageSrc.includes('VILLAGE_NUTRITION_QUIZ_QUESTIONS[idx]') && !villageSrc.includes('この豆知識は、何についての話でしょう？'));
-check('掲示板クイズは3択(正解+他の正解から2つ)', villageSrc.includes('const options = [answer, others[0]!, others[1]!];'));
+check('掲示板クイズは3択(正解+間違い2つ。専用選択肢がある問題はそちらを使う)', villageSrc.includes('const options = [answer, wrongs[0]!, wrongs[1]!];') && villageSrc.includes('VILLAGE_NUTRITION_QUIZ_DISTRACTORS[idx]'));
 check('掲示板クイズの選択肢は8件の正解の中からのみ組む', villageSrc.includes('VILLAGE_NUTRITION_QUIZ_ANSWERS.filter((_a, i) => i !== idx)'));
 check('掲示板クイズの答え合わせで豆知識の本文を出す', villageSrc.includes('quizContentHtml(tip)'));
 check('掲示板クイズは回廊のクイズモーダルを流用する', villageSrc.includes("document.getElementById('shrine-quiz-modal')"));
@@ -135,6 +135,20 @@ check('ステージ3のクイズが果物の追熟の話', mazeSrc.includes("pro
 check('ステージ14のクイズがソフトクリームの安全の話', mazeSrc.includes("prompt: 'ソフトクリームが常温で溶けてしまったら、どうするのが安全でしょう？'"));
 check('イベント102のクイズが缶づめの期限の話', mazeSrc.includes("prompt: '缶づめの賞味期限は、何の目安でしょう？'") && !mazeSrc.includes('缶づめ兵の 中身は なに？'));
 check('タケオの確認クイズが現実の食べ物の栄養の話', storySrc.includes("choicePrompt: '甘いお菓子に不足しがちな栄養は、どっちだと思う？'"));
+
+// ---------- 2026/12/09 難しさ点検: 紛らわしすぎ・簡単すぎの是正 ----------
+const byAnswer = (a) => pool.find((e) => e.quizAnswer === a);
+check('ぶどうの選択肢にりんごが無い(りんごも果粉があり紛らわしい)', !byAnswer('ぶどう').quizDistractors.includes('りんご'));
+check('メロンとパイナップルの問題文が同じ書き出しでない(答えが透けない)',
+  byAnswer('メロン').quizQuestion.split('。')[0] !== byAnswer('パイナップル').quizQuestion.split('。')[0]);
+check('みたらし団子の問題文に串の手がかりが無い(消去が容易すぎる)', !byAnswer('みたらし団子').quizQuestion.includes('串'));
+check('冷蔵庫の選択肢が冷やす家電でそろっている(電子レンジ・オーブンを含まない)',
+  !byAnswer('冷蔵庫').quizDistractors.some((d) => d === '電子レンジ' || d === 'オーブン'));
+check('掲示板「バランスのよい食事」に専用の間違い選択肢がある',
+  villageSrc.includes('VILLAGE_NUTRITION_QUIZ_DISTRACTORS') && villageSrc.includes("'主食だけの食事'") && villageSrc.includes("'好きなものだけの食事'"));
+check('掲示板のビタミンの問題文にミネラルと区別できる手がかりがある', villageSrc.includes('不足すると肌や歯ぐきの調子が悪くなる栄養はどれでしょう？'));
+check('ステージ3の会話が答えを直接言っていない', !mazeSrc.includes('とったあとは甘くならぬ'));
+check('ステージ14に判断が割れる選択肢がある', mazeSrc.includes("label: '溶けた部分だけ捨てて食べる'") && !mazeSrc.includes("label: '温めて食べる'"));
 
 // ---------- CSS: 問いかけ行は廃止、問題文を強調 ----------
 check('問いかけ行のCSSが無い', !cssSrc.includes('.quiz-prompt'));

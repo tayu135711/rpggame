@@ -72,7 +72,7 @@ const KNOWLEDGE_BANK: KnowledgeEntry[] = [
     format: 'クイズ', // 2026/12/03 追加(co): quizQuestion があり答え漏れなしを確認済みのため出題プールに入れる
     quizQuestion: '実の表面につく白い粉が、新鮮なしるしになる果物があるよ。その白い粉は自分で出す天然の粉だよ。どの果物でしょう？',
     quizAnswer: 'ぶどう',
-    quizDistractors: ['りんご', '柿', 'みかん'],
+    quizDistractors: ['すいか', '柿', 'みかん'],
   },
   {
     id: 'strawberry-no-ripening',
@@ -115,7 +115,7 @@ const KNOWLEDGE_BANK: KnowledgeEntry[] = [
     content: '皮が天然のバリアで、見た目より長持ちするよ。でも収穫したあとは甘くならないから、切る前に食べ頃を見極めよう。',
     usageIdeas: ['図鑑説明'],
     format: 'クイズ', // 2026/12/03 追加(co): quizQuestion があり答え漏れなしを確認済みのため出題プールに入れる
-    quizQuestion: '皮が天然のバリアで長持ちする果物があるよ。でも収穫したあとは甘くならない果物はどれでしょう？',
+    quizQuestion: 'とった時の甘さが一番の果物があるよ。収穫したあとは甘くならない果物はどれでしょう？',
     quizAnswer: 'パイナップル',
     quizDistractors: ['メロン', 'バナナ', '桃'],
   },
@@ -127,7 +127,7 @@ const KNOWLEDGE_BANK: KnowledgeEntry[] = [
     content: '焼き目がついた分だけ乾きやすく、当日中に食べるのが基本だよ。固くなるのは腐ったからじゃなく、餅のもとのデンプンが古くなるからだよ。',
     usageIdeas: ['図鑑説明'],
     format: 'クイズ', // 2026/12/03 追加(co): quizQuestion があり答え漏れなしを確認済みのため出題プールに入れる
-    quizQuestion: '串に刺して焼き目をつける和菓子があるよ。固くなるのは腐敗ではなく、餅のもとが古くなるためだよ。当日中に食べるのが基本の和菓子はどれでしょう？',
+    quizQuestion: '焼き目をつけて食べる和菓子があるよ。固くなるのは腐敗ではなく、餅のもとが古くなるためだよ。当日中に食べるのが基本の和菓子はどれでしょう？',
     quizAnswer: 'みたらし団子',
     quizDistractors: ['たい焼き', '大福', '羊羹'],
   },
@@ -162,7 +162,7 @@ const KNOWLEDGE_BANK: KnowledgeEntry[] = [
     format: 'クイズ', // 2026/12/03 追加(co): quizQuestion があり答え漏れなしを確認済みのため出題プールに入れる
     quizQuestion: '登山の非常食に使われる和菓子があるよ。地味だけど長持ちする和菓子はどれでしょう？',
     quizAnswer: '羊羹',
-    quizDistractors: ['大福', 'みたらし団子', 'どら焼き'],
+    quizDistractors: ['大福', 'みたらし団子', 'カステラ'],
   },
   {
     id: 'matcha-pairing',
@@ -207,7 +207,7 @@ const KNOWLEDGE_BANK: KnowledgeEntry[] = [
     format: 'クイズ',
     quizQuestion: '0〜10℃ほどで冷やす家電があるよ。菌を殺さず、増える速さを遅くしているのはどの家電でしょう？',
     quizAnswer: '冷蔵庫',
-    quizDistractors: ['冷凍庫', '電子レンジ', 'オーブン'],
+    quizDistractors: ['冷凍庫', 'ワインセラー', '冷水機'],
   },
   {
     id: 'freezer-burn',
@@ -279,7 +279,7 @@ const KNOWLEDGE_BANK: KnowledgeEntry[] = [
     format: 'クイズ',
     quizQuestion: '食品の期限表示には、前提の保存状態があるよ。どんな状態で保存していることが前提でしょう？',
     quizAnswer: '未開封で正しく保存している',
-    quizDistractors: ['冷凍庫に入れている', '開封して冷蔵している', '常温で置いている'],
+    quizDistractors: ['冷蔵庫に入れている', '開封して冷蔵している', '常温で置いている'],
   },
   {
     id: 'best-before-margin',

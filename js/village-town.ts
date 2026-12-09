@@ -390,11 +390,18 @@ const VILLAGE_NUTRITION_QUIZ_ANSWERS: string[] = [
 
 // 2026/12/09 追加: 掲示板クイズの問題文。豆知識の本文(説明文)をそのまま出すのではなく、
 // 現実の栄養・食べ物を直接聞く「？」形式にする。VILLAGE_NUTRITION_TIPS / ANSWERS と同じ順番。
+// 2026/12/09 追加(難しさ点検): 選択肢は通常ほかの問題の正解から抽選するが、
+// 「バランスのよい食事」の問題だけは文の形で消去できてしまうため、
+// 食事の形をした間違い選択肢を専用に用意する。添字は QUESTIONS と同じ順番。
+const VILLAGE_NUTRITION_QUIZ_DISTRACTORS: Record<number, string[]> = {
+  5: ['主食だけの食事', '好きなものだけの食事'],
+};
+
 const VILLAGE_NUTRITION_QUIZ_QUESTIONS: string[] = [
   '筋肉や血など、からだをつくる材料になる栄養があるよ。肉・魚・卵・大豆に多い栄養はどれでしょう？',
   'からだを動かすエネルギー源になる栄養があるよ。ごはんやパンに多く含まれる栄養はどれでしょう？',
   'エネルギーをためる働きがある栄養があるよ。大事だけれど、とりすぎに気をつけたい栄養はどれでしょう？',
-  'からだの調子を整える手伝いをする栄養があるよ。野菜や果物からとれる栄養はどれでしょう？',
+  'からだの調子を整える手伝いをする栄養があるよ。不足すると肌や歯ぐきの調子が悪くなる栄養はどれでしょう？',
   '骨や血をつくる材料になる栄養があるよ。鉄もそのなかまである栄養はどれでしょう？',
   '食事は、1つの栄養にかたよらないことが基本だよ。いろいろな食べ物を組み合わせる食事はどれでしょう？',
   '食べ物の菌は、冷やすだけでは死なないよ。増える速さを遅くして保存する基本の方法はどれでしょう？',
@@ -426,12 +433,19 @@ function vtOpenBoardNutritionQuiz(): void {
   resultEl.style.display = 'none';
   nextBtn.style.display = 'none';
   nextBtn.textContent = 'とじる';
-  const others = VILLAGE_NUTRITION_QUIZ_ANSWERS.filter((_a, i) => i !== idx);
-  for (let i = others.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [others[i], others[j]] = [others[j]!, others[i]!];
+  const dedicated = VILLAGE_NUTRITION_QUIZ_DISTRACTORS[idx];
+  let wrongs: string[];
+  if (dedicated && dedicated.length >= 2) {
+    wrongs = [dedicated[0]!, dedicated[1]!];
+  } else {
+    const others = VILLAGE_NUTRITION_QUIZ_ANSWERS.filter((_a, i) => i !== idx);
+    for (let i = others.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [others[i], others[j]] = [others[j]!, others[i]!];
+    }
+    wrongs = [others[0]!, others[1]!];
   }
-  const options = [answer, others[0]!, others[1]!];
+  const options = [answer, wrongs[0]!, wrongs[1]!];
   for (let i = options.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
     [options[i], options[j]] = [options[j]!, options[i]!];

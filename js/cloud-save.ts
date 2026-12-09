@@ -648,7 +648,7 @@ function cloudMaybePromptCodeAfterProgress(saveData: string): void {
     if (proofs < 1) return;
     cloudState.codePromptedProgress = true;
     cloudSaveState(cloudState);
-    cloudPromptIssueCode('ステージをクリアしましたね！引き継ぎコードを発行しておくと、端末が壊れても復旧できます。発行しますか？');
+    cloudPromptIssueCode('ステージをクリアしましたね！引き継ぎコードを発行しておくと、端末が壊れても引き継げます。発行しますか？');
   } catch (err) { /* noop */ }
 }
 
@@ -807,10 +807,10 @@ function cloudShowSetupDialog(isNewPlayer: boolean): void {
   openConfirmDialog({
     id: 'cloud-save-setup',
     message: isNewPlayer
-      ? 'セーブの自動保存を 使いますか？\nセーブがサーバーにも保存され、端末を変えても引き継げます。\n別の端末で遊んでいた人は、引き継ぎコードで復旧できます。'
-      : 'セーブの自動保存を 始めますか？\nこの端末のセーブがサーバーにも保存されます。\n別の端末のセーブを引き継ぐ場合は、コードで復旧してください。',
+      ? 'セーブの自動保存を 使いますか？\nセーブがサーバーにも保存され、端末を変えても引き継げます。\n別の端末で遊んでいた人は、引き継ぎコードで引き継げます。'
+      : 'セーブの自動保存を 始めますか？\nこの端末のセーブがサーバーにも保存されます。\n別の端末のセーブを引き継ぐ場合は、コードで引き継いでください。',
     yesLabel: '始める',
-    noLabel: 'コードで復旧',
+    noLabel: 'コードで引き継ぐ',
     onYes: () => { void cloudBootstrap(); },
     onNo: () => cloudOpenRedeemDialog(),
   });
@@ -950,21 +950,21 @@ function cloudShowCodeDialog(code: string): void {
 }
 
 function cloudOpenRedeemDialog(): void {
-  const modal = cloudBuildModal('引き継ぎコードで復旧');
+  const modal = cloudBuildModal('引き継ぎコードで引き継ぐ');
   const note = document.createElement('p');
-  note.textContent = '別の端末で発行した引き継ぎコード（16文字）を入力してください。復旧すると、この端末のセーブはサーバーのセーブに置き換わります（今のセーブはバックアップに残ります）。';
+  note.textContent = '別の端末で発行した引き継ぎコード（16文字）を入力してください。引き継ぐと、この端末のセーブはサーバーのセーブに置き換わります（今のセーブはバックアップに残ります）。';
   const input = document.createElement('input');
   input.type = 'text';
   input.placeholder = 'XXXX-XXXX-XXXX-XXXX';
   input.autocomplete = 'off';
   input.style.cssText = 'width:100%;font-size:20px;padding:10px;text-align:center;box-sizing:border-box;';
-  const okBtn = cloudModalButton('復旧する', () => {
+  const okBtn = cloudModalButton('引き継ぐ', () => {
     const code = input.value.trim();
     if (!code) return;
     modal.remove();
     void cloudRedeem(code).then((ok) => {
       if (ok) {
-        showToast('復旧しました。再読み込みします…');
+        showToast('引き継ぎました。再読み込みします…');
         window.setTimeout(() => window.location.reload(), 800);
       }
     });
@@ -1082,6 +1082,9 @@ function cloudRenderSettings(): void {
   if (!host) return;
   const statusEl = document.getElementById('cloud-settings-status');
   if (statusEl) statusEl.textContent = 'セーブ：' + cloudStatusText();
+  // 2026/12/09 追加: 未設定のときだけ「自動保存を始める」を出す(引き継ぎ済みでは出さない)
+  const startBtn = document.getElementById('btn-cloud-start');
+  if (startBtn) startBtn.style.display = (!cloudState.deviceId && !cloudState.transferred) ? '' : 'none';
   const nameEl = document.getElementById('cloud-display-name');
   if (nameEl && cloudState.deviceId) {
     void cloudApi('GET', '/api/v1/players/me', undefined, cloudState.deviceId).then((result) => {
@@ -1095,6 +1098,11 @@ function cloudRenderSettings(): void {
 }
 
 function cloudWireSettingsButtons(): void {
+  const startBtn = document.getElementById('btn-cloud-start');
+  if (startBtn) startBtn.addEventListener('click', () => {
+    if (cloudState.deviceId || cloudState.transferred) return;
+    cloudShowSetupDialog(!cloudLocalSaveData());
+  });
   const syncBtn = document.getElementById('btn-cloud-sync-now');
   if (syncBtn) syncBtn.addEventListener('click', () => {
     if (!cloudState.deviceId) { void cloudBootstrap(); return; }
@@ -1103,14 +1111,14 @@ function cloudWireSettingsButtons(): void {
   });
   const issueBtn = document.getElementById('btn-cloud-issue-code');
   if (issueBtn) issueBtn.addEventListener('click', () => {
-    if (!cloudState.deviceId) { showToast('先にセーブの自動保存を始めてください'); return; }
+    if (!cloudState.deviceId) { showToast('下の「自動保存を始める」から始めてください'); return; }
     cloudPromptIssueCode('引き継ぎコードを発行しますか？');
   });
   const redeemBtn = document.getElementById('btn-cloud-redeem');
   if (redeemBtn) redeemBtn.addEventListener('click', () => cloudOpenRedeemDialog());
   const nameBtn = document.getElementById('btn-cloud-display-name');
   if (nameBtn) nameBtn.addEventListener('click', () => {
-    if (!cloudState.deviceId) { showToast('先にセーブの自動保存を始めてください'); return; }
+    if (!cloudState.deviceId) { showToast('下の「自動保存を始める」から始めてください'); return; }
     void cloudApi('GET', '/api/v1/players/me', undefined, cloudState.deviceId).then((result) => {
       cloudOpenDisplayNameDialog(result.status === 200 ? (result.body.displayName || '') : '');
     }).catch(() => cloudOpenDisplayNameDialog(''));
@@ -1121,7 +1129,7 @@ function cloudWireSettingsButtons(): void {
     if (typeof openConfirmDialog !== 'function') return;
     openConfirmDialog({
       id: 'cloud-save-delete',
-      message: 'サーバー上のセーブとアカウント情報を すべて削除します。\nこの端末のセーブは残りますが、サーバーからは復旧できなくなります。\n本当に削除しますか？',
+      message: 'サーバー上のセーブとアカウント情報を すべて削除します。\nこの端末のセーブは残りますが、サーバーからは取り戻せなくなります。\n本当に削除しますか？',
       yesLabel: '削除する',
       noLabel: 'やめる',
       onYes: () => { void cloudDeleteAccount(); },

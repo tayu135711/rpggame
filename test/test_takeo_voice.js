@@ -29,7 +29,8 @@ const CANONICAL_IDS = ['takeo_001', 'takeo_002', 'takeo_003', 'takeo_004', 'take
 const EXCLUDED_IDS = ['takeo_075', 'takeo_084', 'takeo_110', 'takeo_126'];
 // 2026/12/06: 「弁当につめる」改名で文言が変わった行。録音は旧文言のため再録音まで無音
 // 2026/12/07: オアシス削除で文面が変わった takeo_065/066 も追加
-const RENAME_PENDING_IDS = ['takeo_005', 'takeo_006', 'takeo_048', 'takeo_072', 'takeo_065', 'takeo_066'];
+// 2026/12/09: 魚の胃袋回復廃止で文言が変わった takeo_011/012 も追加
+const RENAME_PENDING_IDS = ['takeo_005', 'takeo_006', 'takeo_048', 'takeo_072', 'takeo_065', 'takeo_066', 'takeo_011', 'takeo_012'];
 const RESERVED_IDS = ['takeo_147', 'takeo_148', 'takeo_149', 'takeo_150'];
 const SPLIT_IDS = ['takeo_019', 'takeo_038', 'takeo_062'];
 
@@ -43,13 +44,14 @@ if (tableMatch) {
     table[m[1]] = m[2] === 'null' ? null : [...m[2].matchAll(/'([^']+)'/g)].map((x) => x[1]);
   }
 }
-check('表は台本146行すべてを持つ', CANONICAL_IDS.every((id) => id in table) && Object.keys(table).length === 150,
+check('表は台本146行すべてを持つ', CANONICAL_IDS.every((id) => id in table) && Object.keys(table).length === 151,
   `表=${Object.keys(table).length}件`);
 check('除外4行は無音(null)', EXCLUDED_IDS.every((id) => table[id] === null));
 check('文言が変わった行は再録音まで無音の集合に入っている',
   /TAKEO_VOICE_RENAMED_SILENT_IDS/.test(voiceSrc)
   && RENAME_PENDING_IDS.every((id) => new RegExp(`TAKEO_VOICE_RENAMED_SILENT_IDS[^;]*'${id}'`).test(voiceSrc)));
 check('？？？名義の予約4行(takeo_147〜150)は録音待ちで無音(null)', RESERVED_IDS.every((id) => table[id] === null));
+check('クイズ問いかけの予約1行(takeo_151)は録音待ちで無音(null)', table['takeo_151'] === null);
 check('分割3行は _a→_b の2ファイル',
   SPLIT_IDS.every((id) => JSON.stringify(table[id]) === JSON.stringify([`${id}_a.mp3`, `${id}_b.mp3`])));
 check('通常行は自分のIDのファイル1つ',

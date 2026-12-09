@@ -1006,12 +1006,26 @@ function rollRarityCapped(maxRarity: Rarity): Rarity {
    ふつうの宝箱(☆2まで)はそのまま。
    イベントステージ(101・102・104)は13〜16段と同じ扱いにする。
 ========================================================= */
+// 2026/12/09 変更(星5を本当にレアに): ☆5の重みを S5-8:2→1 / S9-12:5→2 /
+// S13-16:10→4 に絞った。金の宝箱で装備が出る確率は25%なので、宝箱1個あたりの
+// ☆5率は S5-8:0.25% / S9-12:0.5% / S13-16:1.0% になる。
 const GOLDEN_CHEST_RARITY_TIERS: Array<{ minStage: number; weights: number[] }> = [
   { minStage: 1, weights: [55, 30, 12, 3, 0] },    // ステージ1〜4: ☆1がメイン
-  { minStage: 5, weights: [40, 32, 18, 8, 2] },    // ステージ5〜8: ☆2が増える
-  { minStage: 9, weights: [28, 30, 24, 13, 5] },   // ステージ9〜12: ☆3が増える
-  { minStage: 13, weights: [18, 26, 26, 20, 10] }, // ステージ13〜16: ☆4・☆5が出る
+  { minStage: 5, weights: [40, 32, 18, 9, 1] },    // ステージ5〜8: ☆2が増える
+  { minStage: 9, weights: [28, 30, 24, 16, 2] },   // ステージ9〜12: ☆3が増える
+  { minStage: 13, weights: [18, 26, 26, 26, 4] },  // ステージ13〜16: ☆4が増え、☆5はまれ
 ];
+// 2026/12/09 追加(星5を本当にレアに): ボス再戦宝箱の装備1品が星5へ格上げされる確率。
+// 従来は2回目の再戦で星5が確定していたため、21ボス×2回で星5が集まってしまっていた。
+// 2026/12/09 調整(監査で確定): 15%では再戦7回に1回星5が出て、丁寧な通しプレイで
+// 星5が15個以上集まり「ごくまれ」とは言えなかった。また特技変更の星5 3品は金の宝箱
+// の目玉だけが経路で、目玉抽選の期待値が約4〜5回のため実質集め切れなかった。
+// そこで再戦の抽選プールに特技変更の星5も入れ (maze-generate.ts の
+// getBossRematchStar5Pool)、確率は5%にした。名前つき星5は全31品、抽選対象は
+// 固定星5の4品を除く27品。プールは所持済みを除くため当たりは常に新規で、
+// 全種収集の期待再戦は 27/0.05=540回 (90%点約670回)。天井保証は付けない。
+// 調整はこの定数1か所で完結する。
+const BOSS_REMATCH_STAR5_CHANCE = 0.05;
 function rollGoldenChestRarity(stageNo: number | null | undefined): Rarity {
   const stage = (typeof stageNo === 'number' && Number.isFinite(stageNo)) ? stageNo : 1;
   const effective = stage >= 100 ? 13 : Math.max(1, Math.min(16, stage));
@@ -1509,9 +1523,11 @@ const FRIDGE_DECAY_MULT = 0.1;
 // OFFLINE_DECAY_CAP_MS: アプリを閉じていた間の劣化の上限。30分にしてあるのは、ほとんどの仲間の
 //   消費期限(useByMs)が35分以上なので、「閉じていただけで消費期限切れ(傷んだ状態)になる」事故を防げる長さだから。
 //   (賞味期限切れまでは進むことがある。こちらは食べても安全)。長くしたいときはここだけ変える。
-// EMERGENCY_FOOD_COOLDOWN_MS: 非常食のクールダウン。従来のフォールバック値(HOUR_MS=ゲーム内1日)と同じ。
+// EMERGENCY_FOOD_PRICE: 非常食の値段(コイン)。2026/12/09 変更: クールダウン制を廃止し、
+// 300コイン払えばいつでももらえる形にした。コインが足りないときは払える分だけ払い、
+// 0コインでも救済自体は必ず行う(詰み防止を最優先する)。
 const OFFLINE_DECAY_CAP_MS = 30 * MINUTE_MS;
-const EMERGENCY_FOOD_COOLDOWN_MS = HOUR_MS;
+const EMERGENCY_FOOD_PRICE = 300;
 // ※ この倍率は「10分の1」という文言でも書いてある場所がある(index.htmlのあそびかたヘルプ、js/island-dex.tsの
 //   ボックスのガイドの一言)。倍率を変えるときは、それらの文言も一緒に直すこと。
 const DAY_MS  = 24 * HOUR_MS;
@@ -1557,6 +1573,7 @@ const FRESHNESS_TABLE: Record<string, FreshnessEntry> = {
   'えびフライ兵士':         { deadlineType: 'use', bestBeforeMs: 40 * MINUTE_MS, useByMs: 90 * MINUTE_MS }, // 元: 16時間/36時間
   'いくらの大群':           { deadlineType: 'use', bestBeforeMs: 30 * MINUTE_MS, useByMs: 70 * MINUTE_MS }, // 元: 12時間/28時間
   'うに大王':               { deadlineType: 'best', bestBeforeMs: 4 * HOUR_MS,  useByMs: 10 * HOUR_MS },     // 元: 4日/10日(ボス格)
+  'ギョロリ大王':           { deadlineType: 'best', bestBeforeMs: 4 * HOUR_MS,  useByMs: 10 * HOUR_MS },     // 2026/12/09 追加(ボス格)
 
   // ステージ7(焼肉のしま) — 2026/08/05 追加。溶岩グリルの熱で劣化がSTAGE7_HEAT_DECAY_MULT倍
   // 加速する環境なので、表の数値自体は他ステージと足並みを揃えている(体感の速さは環境倍率で出す)
@@ -1676,7 +1693,7 @@ const STOMACH_EAT_RESTORE      = 1; // ボックスの子を1体食べるごと�
  */
 // タケオの正式加入はステージ12クリア時に一本化。魚渡しは好感度・会話イベント専用。
 const TAKEO_RECRUIT_FISH_THRESHOLD = 5; // 旧セーブ/既存参照との互換用(加入判定には使用しない)
-const EMERGENCY_FOOD_RESTORE   = 1; // スイートポテトの非常食1個で胃袋+1 (最低限だけ回復、という仕様書の方針に合わせる)
+const EMERGENCY_FOOD_RESTORE   = 1; // スイートポテトの非常食1個で胃袋+1 (最低限だけ回復、という仕様書の方針に合わせる)。値段は EMERGENCY_FOOD_PRICE(300コイン)
 
 /**
  * 食中毒システム (2026/08/01 追加, 仕様書「12_食中毒システム(理不尽版)」より)
@@ -2392,7 +2409,7 @@ const BOSS_ATK_MULT_STAGE1 = 1.0;
  * ステージ番号→ボスのENEMY_TYPESインデックス対応表 (2026/07/28 追加)
  * ステージが増えるたびに三項演算子を継ぎ足すのをやめて、一箇所にまとめた。
  */
-const STAGE_BOSS_TYPE_IDX: Record<number, number> = { 1: 1, 2: 9, 3: 13, 4: 15, 5: 17, 6: 23, 7: 29, 8: 35, 9: 39, 12: 41, 13: 42, 14: 45, 15: 48, 16: 51, 17: 54, 101: 59, 102: 64, 103: 73, 104: 75, 105: 23 };
+const STAGE_BOSS_TYPE_IDX: Record<number, number> = { 1: 1, 2: 9, 3: 13, 4: 15, 5: 17, 6: 23, 7: 29, 8: 35, 9: 39, 12: 41, 13: 42, 14: 45, 15: 48, 16: 51, 17: 54, 101: 59, 102: 64, 103: 73, 104: 75, 105: 80 }; // 105は2026/12/09に専用ボス「ギョロリ大王」(idx80)へ差し替え
 
 /**
  * EXステージ (2026/08/10 追加、2026/08/11 ステージ1・9ぶんを追加して全9つに)
@@ -2790,7 +2807,7 @@ const STORY_ITEMS: Record<number, { id: string; name: string; desc: string }> = 
   101: { id: 'moldy-captain-hat', name: 'カビカビ船長の三角帽', desc: '「ワシらも、食べてほしかっただけなのに……」。食べ残されて忘れられた食べ物たちの船長が、最後に残していった帽子。' },
   103: { id: 'baguette-marshal-star', name: 'ねむたげフランスパン元帥の星', desc: '眠たい元帥の帽子についていた、焼き色の星。' },
   104: { id: 'freezer-keeper-key', name: '冷凍庫の番人の鍵', desc: '冷凍庫の扉を守っていた番人の、霜のついた鍵。' },
-  105: { id: 'uni-king-spike-grudge', name: 'うに大王の王冠のとげ（魚のうらみ）', desc: '魚たちのうらみを背負ったうに大王の、もう一本の金色のとげ。' },
+  105: { id: 'uni-king-spike-grudge', name: 'ギョロリ大王の王冠ヒレ（魚のうらみ）', desc: '魚たちのうらみを背負ったギョロリ大王の、金色に光る王冠ヒレ。' }, // idは旧セーブ互換のため据え置き
 };
 
 /* ---------------------------------------------------------

@@ -200,6 +200,14 @@ function showDenpaStatusModal(fighter: Fighter, options: {
     }
   }
 
+  // 2026/12/09 追加: お絵かき味方の性格(AI評価で付き、セーブにも残る)
+  const personalityEl = document.getElementById('denpa-status-personality');
+  if (personalityEl) {
+    const personality = (fighter.isDrawnAlly && fighter.drawnPersonality) ? fighter.drawnPersonality : '';
+    personalityEl.textContent = personality ? `性格：${personality}` : '';
+    personalityEl.style.display = personality ? 'block' : 'none';
+  }
+
   // 鮮度情報表示
   const freshBox = document.getElementById('denpa-status-freshness-box');
   const freshPill = document.getElementById('denpa-status-freshness-pill');
@@ -1399,6 +1407,19 @@ window.togglePartyBoxScreen = function(): void {
   else renderBoxRoster();
 };
 
+/**
+ * 2026/12/09 追加: 胃袋が空で出発できないときの「冷蔵庫の子を食べよう」導入。
+ * パーティ画面をボックス(れいぞうこ)表示で開き、「たべる」ボタンへそのまま案内する。
+ * 呼び出し側(stomach.ts の startStomachEmptyGuidance)が確認ダイアログの「はい」で呼ぶ。
+ */
+window.openBoxEatGuide = function(): void {
+  renderBoxRoster();
+  partyModal.style.display = 'flex';
+  rememberPartyBgm();
+  if (typeof playBgm === 'function') playBgm(BGM_PATHS.box);
+  if (typeof showToast === 'function') showToast('食べる子を選んで「たべる」を押してね');
+};
+
 window.actionSendToBox = function(fighterIdx: number) {
   if (explorationPartyLocked) {
     showToast('探索中は パーティを いれかえできません');
@@ -1932,7 +1953,12 @@ function renderDexGrid() {
   const bannerEl = document.getElementById('dex-reward-banner');
   if (bannerEl) {
     const caughtCapturable = (typeof getDexCaughtCapturableCount === 'function') ? getDexCaughtCapturableCount() : 0;
-    const complete = capturableTotal > 0 && caughtCapturable >= capturableTotal;
+    // 2026/12/09 修正(新種追加後のコンプリート表示): 金枠と称号バナーは達成済み
+    // (dexCompletedAt あり)基準で維持する。新種が増えて現在の分母に届かなくなっても、
+    // 達成した人の称号は消えない。「つぎのごほうび」の行は未達成のときだけ出す。
+    // 捕獲数の表示(弁当につめた ○/○)は現在の分母のまま。
+    const achieved = (typeof dexCompletedAt === 'string' && !!dexCompletedAt);
+    const complete = achieved || (capturableTotal > 0 && caughtCapturable >= capturableTotal);
     dexBoxEl.classList.toggle('dex-complete-frame', complete);
     if (complete) {
       const dateText = (typeof dexCompletedAt === 'string' && dexCompletedAt) ? ` 達成日 ${dexCompletedAt}` : '';
@@ -2491,12 +2517,13 @@ function updateInventoryUI() {
         ].filter(Boolean).join('　');
         const nutrientKey = nutrientOf[sp.name] || 'protein';
         const rare = typeof isRareFish === 'function' && isRareFish(sp.name);
-        const useText = `${sp.eatRestore}回復 / ${nutrientLabels[nutrientKey]}`;
+        // 2026/12/09 変更: 魚は胃袋を回復しないので、HP回復と栄養の表記にする
+        const useText = `HP回復 / ${nutrientLabels[nutrientKey]}`;
         const eatColor = s.spoiled === total ? 'var(--red)' : s.expired > 0 && s.fresh === 0 ? '#d69b28' : 'var(--green)';
         return `<article class="fish-inventory-card ${state[1]} ${rare ? 'rare' : ''}" title="${sp.name}：${useText}">
           <div class="fish-inventory-top"><span class="fish-inventory-species">${sp.name}</span><span class="fish-inventory-count">×${total}</span>${rare ? '<span class="fish-inventory-rare">★ レア</span>' : ''}</div>
           <div class="fish-inventory-art">${buildFishSvg(sp.name)}</div>
-          <div class="fish-inventory-info"><span class="fish-inventory-freshness">${freshnessParts}</span><span class="fish-inventory-cold">${s.cold}ひき冷蔵</span><span class="fish-inventory-nutrient nutrient-${nutrientKey}">${nutrientShort[nutrientKey]}の栄養</span><small>${sp.eatRestore}回復</small></div>
+          <div class="fish-inventory-info"><span class="fish-inventory-freshness">${freshnessParts}</span><span class="fish-inventory-cold">${s.cold}ひき冷蔵</span><span class="fish-inventory-nutrient nutrient-${nutrientKey}">${nutrientShort[nutrientKey]}の栄養</span><small>HP回復</small></div>
           <button class="btn fish-inventory-eat" style="background:${eatColor};" onclick="requestEatFishSpecies('${sp.name}')">食べる</button>
         </article>`;
       }).join('')}</div>`;

@@ -316,12 +316,12 @@ console.log('--- 10. 傷んだ魚の胃袋回復は 0 ---');
     check('傷んだ魚を食べても胃袋は回復しない(0)', ctx.stamina === 0, `stamina=${ctx.stamina}`);
     ctx.stamina = 0;
     eat('FRESH');
-    check('新鮮な魚は今まで通り回復する', ctx.stamina > 0, `stamina=${ctx.stamina}`);
+    // 2026/12/09 変更: 魚は胃袋を回復しない仕様になった(鮮度によらず0)
+    check('新鮮な魚を食べても胃袋は回復しない', ctx.stamina === 0, `stamina=${ctx.stamina}`);
     ctx.stamina = 0;
-    // 食べる力が1の魚でも、期限切れは下限で1は回復する
     ctx.consumeOneFish = () => ({ name: 'アジ', eatRestore: 1 });
     eat('EXPIRED');
-    check('期限切れの魚は下限で1は回復する(FRESH・EXPIREDの下限は残す)', ctx.stamina === 1, `stamina=${ctx.stamina}`);
+    check('もうすぐ期限の魚を食べても胃袋は回復しない', ctx.stamina === 0, `stamina=${ctx.stamina}`);
     check('傷んだ魚のトーストに回復量が出ない', !/胃袋\+/.test(fnSrc.split('消費期限切れ:')[1] || ''));
   }
 }

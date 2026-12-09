@@ -347,3 +347,88 @@ function buildUniKingEvolved(opts: { ally?: boolean } = {}) {
   addAuraRing(g, 0xff2050, 0.02, 1.1);
   return g;
 }
+
+/** ギョロリ大王 (イベント105「魚のうらみ」ボス。水属性) 2026/12/09 追加:
+ *  食べられた魚たちのうらみが集まって生まれた、大きな目玉の魚の王。
+ *  丸い魚体・尾びれ・背びれの王冠・怒り眉の大きな目で「魚の王」を表す。 */
+function buildGyoroKing(opts: { ally?: boolean } = {}) {
+  const g = new THREE.Group();
+  const bodyMat = new THREE.MeshStandardMaterial({ color: 0x3f7f9e, flatShading: true, roughness: 0.5 });
+  const bellyMat = new THREE.MeshStandardMaterial({ color: 0xd8ecf4, flatShading: true, roughness: 0.6 });
+  const finMat = new THREE.MeshStandardMaterial({ color: 0x2c637c, flatShading: true, roughness: 0.55 });
+  const crownMat = new THREE.MeshStandardMaterial({ color: 0xf2c94c, flatShading: true, metalness: 0.35, roughness: 0.35 });
+  // 魚体(横に長い楕円)
+  const body = new THREE.Mesh(new THREE.SphereGeometry(0.55, 10, 8), bodyMat);
+  body.scale.set(1.25, 0.85, 0.7);
+  body.position.y = 0.62;
+  body.castShadow = true;
+  g.add(body);
+  // 腹(白い楕円を少し前に)
+  const belly = new THREE.Mesh(new THREE.SphereGeometry(0.46, 10, 8), bellyMat);
+  belly.scale.set(1.05, 0.62, 0.55);
+  belly.position.set(0, 0.46, 0.14);
+  g.add(belly);
+  // 尾びれ
+  const tail = new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.55, 4), finMat);
+  tail.scale.set(1, 1, 0.25);
+  tail.position.set(-0.78, 0.66, 0);
+  tail.rotation.z = Math.PI / 2;
+  tail.castShadow = true;
+  g.add(tail);
+  // 背びれの王冠(3つの金色のとげ)
+  [-0.18, 0, 0.18].forEach((fx, i) => {
+    const spike = new THREE.Mesh(new THREE.ConeGeometry(0.07, i === 1 ? 0.3 : 0.22, 5), crownMat);
+    spike.position.set(fx, 1.12, 0);
+    spike.castShadow = true;
+    g.add(spike);
+  });
+  // 胸びれ
+  [-1, 1].forEach(side => {
+    const fin = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.34, 4), finMat);
+    fin.scale.set(1, 1, 0.3);
+    fin.position.set(side * 0.52, 0.42, 0.18);
+    fin.rotation.z = side * 0.9;
+    g.add(fin);
+  });
+  // 大きな目(白目+黒目+怒り眉)
+  const eyeWhite = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  const eyeBlack = new THREE.MeshBasicMaterial({ color: 0x14202a });
+  const browMat = new THREE.MeshStandardMaterial({ color: 0x17384a, flatShading: true });
+  [-0.2, 0.2].forEach((ex, i) => {
+    const white = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 6), eyeWhite);
+    white.position.set(ex, 0.78, 0.36);
+    g.add(white);
+    const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 6), eyeBlack);
+    pupil.position.set(ex, 0.78, 0.45);
+    g.add(pupil);
+    const brow = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.045, 0.04), browMat);
+    brow.position.set(ex, 0.93, 0.4);
+    brow.rotation.z = i === 0 ? -0.45 : 0.45;
+    g.add(brow);
+  });
+  // 口(への字)
+  const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.035, 0.03), browMat);
+  mouth.position.set(0, 0.5, 0.42);
+  g.add(mouth);
+  // 泡
+  const bubbleMat = new THREE.MeshBasicMaterial({ color: 0xbfe8f8, transparent: true, opacity: 0.75 });
+  [[0.34, 0.98, 0.3, 0.05], [0.44, 1.1, 0.24, 0.035], [-0.4, 1.04, 0.26, 0.04]].forEach(b => {
+    const bubble = new THREE.Mesh(new THREE.SphereGeometry(b[3]!, 8, 6), bubbleMat);
+    bubble.position.set(b[0]!, b[1]!, b[2]!);
+    g.add(bubble);
+  });
+  return g;
+}
+
+/** 深海のギョロリ大王(進化形): 深い色と光る目 */
+function buildGyoroKingEvolved(opts: { ally?: boolean } = {}) {
+  const g = buildGyoroKing(opts);
+  g.traverse((o: any) => {
+    if (o && o.material && o.material.color && o.material.color.getHex && o.material.color.getHex() === 0x3f7f9e) {
+      o.material = o.material.clone();
+      o.material.color.setHex(0x1e4a5e);
+    }
+  });
+  addAuraRing(g, 0x9fd8e8, 0.02, 1.1);
+  return g;
+}

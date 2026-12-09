@@ -204,8 +204,8 @@ console.log('\n[star5-effects] ボス再戦の星5表 (BOSS_STAR5_DROP_TABLE)');
 {
   const bossNames = new Set(Object.values(stageBossIdx).map(i => enemyNames[i]));
   bossNames.add(enemyNames[40]); // ステージ11 おにぎりロード
-  check('全20ボスに星5の割り当てがある',
-    bossNames.size === 20 && [...bossNames].every(n => star5Table[n]),
+  check('全21ボスに星5の割り当てがある(ギョロリ大王含む)',
+    bossNames.size === 21 && [...bossNames].every(n => star5Table[n]),
     JSON.stringify([...bossNames].filter(n => !star5Table[n])));
   check('星5表のキーは実在ボス名だけ',
     Object.keys(star5Table).every(n => bossNames.has(n)),
@@ -230,24 +230,26 @@ console.log('\n[star5-effects] ボス再戦の星5表 (BOSS_STAR5_DROP_TABLE)');
 }
 {
   const fakeTypes = enemyNames.map(n => ({ name: n }));
-  const mazeFns = loadFunctions('js/maze-generate.ts', ['resolveBossNameForRewardChest', 'getBossStar5DropSpec'], {
+  const mazeFns = loadFunctions('js/maze-generate.ts', ['resolveBossNameForRewardChest', 'resolveBossStar5SpecForBoss', 'getBossStar5DropSpec'], {
     BOSS_STAR5_DROP_TABLE: star5Table,
     EX_STAGES: exStages,
     STAGE_BOSS_TYPE_IDX: stageBossIdx,
     ENEMY_TYPES: fakeTypes,
     currentStageNo: 9,
     playerEquipInventory: [],
+    ownsEquipNamed: () => false,
   });
   const spec9 = mazeFns.getBossStar5DropSpec({ id: 'stage9-boss-rematch-chest' });
   check('ステージ9 (カニロード) の再戦星5は ねばねばエプロン',
     spec9 && spec9.effectEquipKey === 'stickyApron' && spec9.rarity === 5, JSON.stringify(spec9));
-  const mazeFnsOwned = loadFunctions('js/maze-generate.ts', ['resolveBossNameForRewardChest', 'getBossStar5DropSpec'], {
+  const mazeFnsOwned = loadFunctions('js/maze-generate.ts', ['resolveBossNameForRewardChest', 'resolveBossStar5SpecForBoss', 'getBossStar5DropSpec'], {
     BOSS_STAR5_DROP_TABLE: star5Table,
     EX_STAGES: exStages,
     STAGE_BOSS_TYPE_IDX: stageBossIdx,
     ENEMY_TYPES: fakeTypes,
     currentStageNo: 9,
     playerEquipInventory: [{ effectEquipKey: 'stickyApron' }],
+    ownsEquipNamed: () => false,
   });
   const specOwned = mazeFnsOwned.getBossStar5DropSpec({ id: 'stage9-boss-rematch-chest' });
   check('効果品を所持済みなら同部位の素の星5 (カニの甲羅マント) に振り替わる',
@@ -257,24 +259,26 @@ console.log('\n[star5-effects] ボス再戦の星5表 (BOSS_STAR5_DROP_TABLE)');
   const specEx = mazeFns.getBossStar5DropSpec({ id: `stage10-ex${exIdx5}-boss-reward-chest` });
   check('試練の宝箱は土台ボス (海の精霊) で解決され うるおいの首飾り',
     specEx && specEx.effectEquipKey === 'moistNecklace', JSON.stringify(specEx));
-  const mazeFns11 = loadFunctions('js/maze-generate.ts', ['resolveBossNameForRewardChest', 'getBossStar5DropSpec'], {
+  const mazeFns11 = loadFunctions('js/maze-generate.ts', ['resolveBossNameForRewardChest', 'resolveBossStar5SpecForBoss', 'getBossStar5DropSpec'], {
     BOSS_STAR5_DROP_TABLE: star5Table,
     EX_STAGES: exStages,
     STAGE_BOSS_TYPE_IDX: stageBossIdx,
     ENEMY_TYPES: fakeTypes,
     currentStageNo: 11,
     playerEquipInventory: [],
+    ownsEquipNamed: () => false,
   });
   const spec11 = mazeFns11.getBossStar5DropSpec({ id: 'stage11-boss-rematch-chest' });
   check('ステージ11 (おにぎりロード) の再戦星5は まんぷくの帽子',
     spec11 && spec11.effectEquipKey === 'manpukuHat', JSON.stringify(spec11));
-  const mazeFns10 = loadFunctions('js/maze-generate.ts', ['resolveBossNameForRewardChest', 'getBossStar5DropSpec'], {
+  const mazeFns10 = loadFunctions('js/maze-generate.ts', ['resolveBossNameForRewardChest', 'resolveBossStar5SpecForBoss', 'getBossStar5DropSpec'], {
     BOSS_STAR5_DROP_TABLE: star5Table,
     EX_STAGES: exStages,
     STAGE_BOSS_TYPE_IDX: stageBossIdx,
     ENEMY_TYPES: fakeTypes,
     currentStageNo: 10,
     playerEquipInventory: [],
+    ownsEquipNamed: () => false,
   });
   check('ボスの無いステージ10では null (呼び出し側フォールバック)',
     mazeFns10.getBossStar5DropSpec({ id: 'stage10-boss-rematch-chest' }) === null);

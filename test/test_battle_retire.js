@@ -180,6 +180,17 @@ const ev = (code) => window.eval(code);
     ev(`window.__retireCalls.join(',')`) === 'endBattle,island');
   check('通常戦闘リタイアでコインが減らない(全滅ペナルティなし)', ev('coins') === 1000);
 
+  // ---- リタイアでは戦闘中の捕獲も報酬にならない ----
+  ev(`
+    pendingRecruits.push({ fighter: { name: 'テスト個体' }, type: { name: 'テスト種' } });
+    window.__retireCalls = [];
+    battleState = { enemies: [{ hp: 50, maxHp: 50, type: { name: 'ザコ' } }], targetIdx: 0, forkUsesRemaining: 0, faintedEnemies: [] };
+    window.battleState = battleState;
+    battleRetireInProgress = false;
+  `);
+  ev(`executeBattleRetire('normal')`);
+  check('リタイアで保留中の捕獲個体が捨てられる', ev('pendingRecruits.length') === 0);
+
   // ---- トレーナー戦のリタイア: 敗北扱いで再挑戦できる ----
   ev(`
     window.__retireCalls = [];

@@ -53,23 +53,10 @@ try {
     await page.route('**/*.{png,jpg,jpeg,webp}', (route) => route.abort());
     await page.route('https://fonts.googleapis.com/**', (r) => r.abort()).catch(() => {});
     await page.route('https://fonts.gstatic.com/**', (r) => r.abort()).catch(() => {});
+    // クラウドセーブの取り込みリロードで文脈が壊れるのを防ぐ(オフライン扱いで進める)
+    await page.route('**kuutabi-backend.onrender.com/**', (r) => r.abort()).catch(() => {});
     page.on('pageerror', (e) => logLine('[pageerror] ' + String(e).slice(0, 300)));
     page.on('crash', () => logLine('[pagecrash] renderer crashed'));
-    return page;
-  };
-  const ev = (fn, arg) => page.evaluate(fn, arg);
-  const evT = (fn, arg, ms = 60000) => Promise.race([
-    page.evaluate(fn, arg).catch(() => null),
-    sleep(ms).then(() => null),
-  ]);
-  const shot = async (name) => {
-    await Promise.race([
-      page.screenshot({ path: path.join(OUT, name) }).catch(() => {}),
-      sleep(20000),
-    ]);
-  };
-
-  const bootToIsland = async () => {
     await page.addInitScript(() => {
       try {
         localStorage.setItem('capture-rpg-graphics-v1', JSON.stringify({
@@ -77,121 +64,202 @@ try {
         }));
       } catch (e) { /* noop */ }
     });
-    for (let attempt = 0; attempt < 3; attempt++) {
-      try { await page.goto(BASE, { waitUntil: 'domcontentloaded', timeout: 180000 }); break; }
-      catch (e) { if (attempt === 2) throw e; await sleep(3000); }
-    }
-    {
-      const t0 = Date.now();
-      let lastLog = 0;
-      for (;;) {
-        const st = await evT(() => {
-          const tap = document.getElementById('title-tap-start');
-          return {
-            roster: typeof window.renderPartyRoster,
-            enemies: typeof ENEMY_TYPES,
-            tap: !!tap && tap.getClientRects().length > 0,
-            titleNew: !!document.getElementById('btn-title-new'),
-            ready: document.readyState,
-          };
-        }, null, 30000);
-        if (st && st.roster === 'function' && st.enemies !== 'undefined') break;
-        if (st && st.tap) await ev(() => document.getElementById('title-tap-start')?.click()).catch(() => {});
-        if (Date.now() - lastLog > 30000) { lastLog = Date.now(); logLine(`  [boot] script-wait ${Math.round((Date.now() - t0) / 1000)}s ${JSON.stringify(st)}`); }
-        if (Date.now() - t0 > 900000) { await shot('boot-timeout.png'); throw new Error('スクリプト読み込みが終わらない ' + JSON.stringify(st)); }
-        await sleep(1000);
+    return page;
+  };
+  // evaluate は文脈破壊(リロード等)で落ちても null を返して続行する
+  const ev = (fn, arg) => page.evaluate(fn, arg).catch(() => null);
+  const shot = async (name) => {
+    await Promise.race([
+      page.screenshot({ path: path.join(OUT, name) }).catch(() => {}),
+      sleep(30000),
+    ]);
+  };
+
+  const bootInPage = (budgetMs) => page.evaluate(async (budget) => {
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const t0 = Date.now();
+    const g = (name) => { try { return eval(name); } catch (e) { return undefined; } };
+    const state = () => {
+      const tap = document.getElementById('title-tap-start');
+      const o = document.getElementById('island-overlay');
+      const cut = g('openingCutscenePlaying');
+      const dlg = g('dialogueOpen');
+      const cont = document.getElementById('btn-title-continue');
+      return {
+        confirm: window.confirmDialogOpen === true,
+        appearance: document.getElementById('appearance-modal')?.classList.contains('show'),
+        notice: document.getElementById('daily-notice-modal')?.classList.contains('show'),
+        titleBtn: !!document.getElementById('btn-title-new'),
+        contVisible: !!cont && cont.getClientRects().length > 0,
+        tapVisible: !!tap && tap.getClientRects().length > 0 && getComputedStyle(tap).display !== 'none',
+        menuOpen: document.getElementById('title-screen')?.classList.contains('title-menu-open') || document.querySelector('.title-menu-open') !== null,
+        cut: cut === undefined ? null : cut,
+        dlg: dlg === undefined ? false : dlg,
+        island: !!g('islandPlayer'),
+        overlay: !!o && o.style.display !== 'none',
+        battle: !!g('battleState'),
+        nameModal: (() => { const el = document.getElementById('name-input-modal'); return !!el && (el.classList.contains('show') || getComputedStyle(el).display !== 'none'); })(),
+      };
+    };
+    let appearanceStarted = false;
+    for (;;) {
+      const s = state();
+      if (!s.cut && s.island && s.overlay && !s.dlg) return 'island';
+      if (Date.now() - t0 > budget) return s.cut ? 'cutscene' : JSON.stringify(s);
+      if (s.dlg) {
+        const b = document.querySelector('.quiz-option-btn');
+        if (b) b.click(); else if (typeof window.advanceDialogue === 'function') window.advanceDialogue();
+        await sleep(250); continue;
       }
+      if (s.nameModal) {
+        const inp = document.getElementById('name-input-field');
+        if (inp) inp.value = 'テスト';
+        document.getElementById('btn-name-input-ok')?.click();
+        await sleep(500); continue;
+      }
+      if (s.appearance && !appearanceStarted) {
+        const b = document.getElementById('btn-appearance-start');
+        if (b) { b.click(); appearanceStarted = true; }
+        await sleep(500); continue;
+      }
+      if (s.confirm) { document.getElementById('btn-generic-confirm-yes')?.click(); await sleep(500); continue; }
+      if (s.notice) { document.getElementById('btn-daily-notice-ok')?.click(); await sleep(500); continue; }
+      if (s.tapVisible && !s.menuOpen) { document.getElementById('title-tap-start')?.click(); await sleep(700); continue; }
+      if (s.titleBtn && s.menuOpen) {
+        // セーブがあれば「つづきから」、無ければ「はじめから」
+        if (s.contVisible) document.getElementById('btn-title-continue')?.click();
+        else document.getElementById('btn-title-new')?.click();
+        await sleep(700); continue;
+      }
+      if (s.cut) return 'cutscene';
+      await sleep(700);
     }
-    await sleep(1000);
-    await ev(() => document.getElementById('btn-title-new')?.click());
+  }, budgetMs).catch((e) => 'eval-error:' + String(e).slice(0, 120));
+
+  const ensureIsland = async (viewport) => {
     const t0 = Date.now();
     for (;;) {
-      if (Date.now() - t0 > 600000) throw new Error('島で動けるようにならない');
-      const s = await evT(() => {
-        const g = (n) => { try { return eval(n); } catch (e) { return undefined; } };
-        const start = document.getElementById('btn-appearance-start');
-        const r = start?.getBoundingClientRect();
-        return {
-          confirm: window.confirmDialogOpen === true,
-          startReady: !!start && !!r && r.width > 0 && getComputedStyle(start).display !== 'none',
-          cut: g('openingCutscenePlaying'),
-          dlg: g('dialogueOpen') === true,
-          island: !!g('islandPlayer'),
-          nameModal: (() => { const el = document.getElementById('name-input-modal'); return !!el && (el.classList.contains('show') || getComputedStyle(el).display !== 'none'); })(),
-        };
-      });
-      if (!s) { await sleep(500); continue; }
-      if (s.confirm) { await ev(() => document.getElementById('btn-generic-confirm-yes')?.click()).catch(() => {}); await sleep(400); continue; }
-      if (s.startReady) { await ev(() => document.getElementById('btn-appearance-start')?.click()); await sleep(600); continue; }
-      if (s.nameModal) {
-        await ev(() => {
-          const inp = document.getElementById('name-input-field');
-          if (inp) inp.value = 'テスト';
-          document.getElementById('btn-name-input-ok')?.click();
-        }).catch(() => {});
-        await sleep(400); continue;
+      if (Date.now() - t0 > 1800000) throw new Error('島で動けるようにならない');
+      const status = await bootInPage(90000);
+      logLine('  [boot] ' + status);
+      if (status === 'island') {
+        // クラウド取り込み等の一度きりのリロードを吸収する
+        await sleep(8000);
+        const again = await bootInPage(60000);
+        logLine('  [boot] recheck ' + again);
+        if (again === 'island') break;
+        continue;
       }
-      if (s.dlg) { await ev(() => { if (typeof window.advanceDialogue === 'function') window.advanceDialogue(); }).catch(() => {}); await sleep(300); continue; }
-      if (s.island && !s.cut) break;
+      if (status === 'cutscene') await page.mouse.click(320, 200).catch(() => {});
       await sleep(500);
     }
-    await sleep(800);
+    await ev(() => { const b = document.getElementById('btn-login-bonus-close'); if (b) b.click(); });
+    if (viewport) { await page.setViewportSize(viewport).catch(() => {}); await sleep(1500); }
   };
 
-  const waitCommandReady = async (ms = 180000) => {
+  // 戦闘開始からコマンド選択までをページ内ループで進める(重い環境でも evaluate が詰まらない)
+  const startBattleWait = (kind) => page.evaluate(async (kindArg) => {
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const g = (name) => { try { return eval(name); } catch (e) { return undefined; } };
     const t0 = Date.now();
+    let started = false;
     for (;;) {
-      const s = await evT(() => {
-        const g = (n) => { try { return eval(n); } catch (e) { return undefined; } };
-        const b = document.getElementById('btn-normal-atk');
-        return {
-          dlg: g('dialogueOpen') === true,
-          ready: !!b && b.getClientRects().length > 0 && !b.disabled,
-          inBattle: !!g('battleState'),
-        };
-      });
-      if (s && !s.dlg && s.ready) return true;
-      if (s && s.dlg) await ev(() => { if (typeof window.advanceDialogue === 'function') window.advanceDialogue(); }).catch(() => {});
-      if (Date.now() - t0 > ms) return false;
+      if (Date.now() - t0 > 420000) return 'timeout:' + JSON.stringify({ battle: !!g('battleState'), dlg: g('dialogueOpen') === true });
+      const dlg = g('dialogueOpen') === true;
+      if (dlg) {
+        const b = document.querySelector('.quiz-option-btn');
+        if (b) b.click(); else if (typeof window.advanceDialogue === 'function') window.advanceDialogue();
+        await sleep(250); continue;
+      }
+      if (!started) {
+        // 後読みスクリプト(迷路・戦闘)の読み込み完了を待つ
+        if (typeof window.reloadCurrentStage !== 'function' || typeof g('startBattle') !== 'function') { await sleep(1000); continue; }
+        const es = g('enemies');
+        if (!Array.isArray(es) || !es.length) { window.reloadCurrentStage(1); await sleep(1500); continue; }
+        let e = kindArg === 'boss'
+          ? es.find((x) => x.isBoss && x.alive)
+          : (es.find((x) => x.alive && !x.isBoss) || es.find((x) => x.alive));
+        if (!e && kindArg === 'boss') {
+          const types = g('ENEMY_TYPES') || [];
+          const type = types.find((t) => t && t.name === 'バースデーケーキ王') || types[0];
+          e = { type, hp: 500, maxHp: 500, alive: true, isBoss: true, mesh: null, atkDebuffMult: 1, atkDebuffTurns: 0, bound: false };
+        }
+        if (!e) { await sleep(500); continue; }
+        if (typeof window.closeIslandOverlay === 'function') window.closeIslandOverlay();
+        g('startBattle')(e);
+        started = true;
+        await sleep(800); continue;
+      }
+      const b = document.getElementById('btn-normal-atk');
+      if (b && b.getClientRects().length > 0 && !b.disabled) return 'ready';
       await sleep(400);
     }
-  };
+  }, kind).catch((e) => 'eval-error:' + String(e).slice(0, 160));
 
-  const measureRetire = () => evT(() => {
+  const clickSel = (sel) => ev((s) => { document.querySelector(s)?.click(); return true; }, sel);
+
+  const waitInPage = (fnSrc, budgetMs = 120000) => page.evaluate(async ({ src, budget }) => {
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const t0 = Date.now();
+    const fn = eval(src);
+    for (;;) {
+      try { if (fn()) return true; } catch (e) { /* noop */ }
+      if (Date.now() - t0 > budget) return false;
+      await sleep(400);
+    }
+  }, { src: fnSrc, budget: budgetMs }).catch(() => false);
+
+  const measureRetire = () => ev(() => {
     const b = document.getElementById('btn-battle-retire-cmd');
-    const acts = document.getElementById('battle-actions');
     const run = document.getElementById('btn-run');
     const r = b?.getBoundingClientRect();
-    const ar = acts?.getBoundingClientRect();
     const rr = run?.getBoundingClientRect();
     const overlap = (a, c) => !!a && !!c && a.left < c.right && c.left < a.right && a.top < c.bottom && c.top < a.bottom;
-    const cards = Array.from(document.querySelectorAll('.ally-card, .battle-ally-card')).map((el) => el.getBoundingClientRect());
+    const cards = Array.from(document.querySelectorAll('.ally-card')).map((el) => el.getBoundingClientRect());
     return {
       visible: !!r && r.width > 0 && r.height > 0,
       disabled: !!b?.disabled,
+      runDisabled: !!run?.disabled,
       label: b?.textContent?.trim(),
       inViewport: !!r && r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight,
-      belowRun: !!r && !!rr && r.top >= rr.bottom - 1,
       overlapsCard: cards.some((c) => overlap(r, c)),
-      actionsRect: ar ? { w: Math.round(ar.width), h: Math.round(ar.height) } : null,
       rect: r ? { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) } : null,
+      runRect: rr ? { x: Math.round(rr.x), y: Math.round(rr.y) } : null,
     };
   });
 
+  const doRetire = async () => {
+    await clickSel('#btn-battle-retire-cmd');
+    const opened = await waitInPage(`() => window.confirmDialogOpen === true`, 60000);
+    if (!opened) return false;
+    await clickSel('#btn-generic-confirm-yes');
+    return waitInPage(`() => { const g=(n)=>{try{return eval(n)}catch(e){return undefined}}; const o=document.getElementById('island-overlay'); return !g('battleState') && !!o && o.style.display !== 'none'; }`, 120000);
+  };
+
   // ================= PC広画面 =================
-  await launchPage({ width: 1280, height: 720 });
-  await bootToIsland();
+  await launchPage({ width: 640, height: 400 });
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try { await page.goto(BASE, { waitUntil: 'domcontentloaded', timeout: 180000 }); break; }
+    catch (e) { if (attempt === 2) throw e; await sleep(3000); }
+  }
+  await ensureIsland({ width: 1280, height: 720 });
   logLine('PC: 島に到達');
 
-  const coins0 = await evT(() => eval('coins'));
-  await evT(() => {
-    reloadCurrentStage(1);
-    const e = enemies.find((x) => x.alive && !x.isBoss) || enemies.find((x) => x.alive);
-    if (typeof closeIslandOverlay === 'function') closeIslandOverlay();
-    startBattle(e);
-    return e?.type?.name;
-  });
-  check('PC: 通常戦闘が始まりコマンド選択になる', await waitCommandReady());
+  const startBattleRetry = async (kind) => {
+    for (let i = 0; i < 3; i++) {
+      const st = await startBattleWait(kind);
+      logLine('  [battle] ' + st);
+      if (st === 'ready') return st;
+      // リロード等で文脈が壊れたら島へ戻して再試行する
+      await ensureIsland(null).catch(() => {});
+    }
+    return 'failed';
+  };
+
+  const coins0 = await ev(() => eval('coins'));
+  const st1 = await startBattleRetry('normal');
+  logLine('  [battle] ' + st1);
+  check('PC: 通常戦闘が始まりコマンド選択になる', st1 === 'ready');
   await sleep(800);
   const m1 = await measureRetire();
   logLine('  measure: ' + JSON.stringify(m1));
@@ -200,94 +268,58 @@ try {
   check('PC: リタイアボタンが味方カードと重ならない', m1?.overlapsCard === false);
   await shot('retire-pc-battle.png');
 
-  // 戦闘メニュー(テキスト削除後)
-  await ev(() => document.getElementById('battle-menu-button')?.click());
-  await sleep(500);
-  const menuInfo = await evT(() => {
+  await clickSel('#battle-menu-button');
+  await sleep(600);
+  const menuInfo = await ev(() => {
     const p = document.getElementById('battle-menu-panel');
     const r = p?.getBoundingClientRect();
-    return {
-      open: !!p && p.style.display !== 'none',
-      text: p?.textContent || '',
-      h: r ? Math.round(r.height) : 0,
-    };
+    return { open: !!p && p.style.display !== 'none', text: p?.textContent || '', h: r ? Math.round(r.height) : 0 };
   });
   check('PC: 戦闘メニューに長い説明がない', menuInfo?.open && !menuInfo.text.includes('たたかいかた') && !menuInfo.text.includes('コマンドの意味'));
   check('PC: 戦闘メニューにリタイアボタンがある', menuInfo?.text.includes('リタイア'));
   await shot('retire-pc-menu.png');
-  await ev(() => document.getElementById('btn-battle-menu-close')?.click());
-  await sleep(300);
+  await clickSel('#btn-battle-menu-close');
+  await sleep(400);
 
-  // リタイア確認 → やめる
-  await ev(() => document.getElementById('btn-battle-retire-cmd')?.click());
-  await sleep(500);
-  const conf1 = await evT(() => ({
-    open: window.confirmDialogOpen === true,
+  await clickSel('#btn-battle-retire-cmd');
+  const confOpen = await waitInPage(`() => window.confirmDialogOpen === true`, 60000);
+  const conf1 = await ev(() => ({
     msg: document.getElementById('generic-confirm-message')?.textContent || '',
     yes: document.getElementById('btn-generic-confirm-yes')?.textContent,
-    no: document.getElementById('btn-generic-confirm-no')?.textContent,
   }));
-  check('PC: リタイア確認ダイアログが出る', conf1?.open === true && conf1.yes === 'リタイアする');
+  check('PC: リタイア確認ダイアログが出る', confOpen === true && conf1?.yes === 'リタイアする');
   check('PC: 確認文に報酬なしが書いてある', conf1?.msg.includes('報酬は もらえません'));
   await shot('retire-pc-confirm.png');
-  await ev(() => document.getElementById('btn-generic-confirm-no')?.click());
-  await sleep(500);
-  check('PC: やめると戦闘が続く', await evT(() => !!eval('battleState')) === true);
+  await clickSel('#btn-generic-confirm-no');
+  await sleep(600);
+  check('PC: やめると戦闘が続く', await ev(() => !!eval('battleState')) === true);
 
-  // リタイア実行 → 島へ戻る・コイン不変
-  await ev(() => document.getElementById('btn-battle-retire-cmd')?.click());
-  await sleep(400);
-  await ev(() => document.getElementById('btn-generic-confirm-yes')?.click());
-  await sleep(1500);
-  const after1 = await evT(() => {
-    const o = document.getElementById('island-overlay');
-    return {
-      battleGone: !eval('battleState'),
-      island: !!o && o.style.display !== 'none',
-      coins: eval('coins'),
-    };
-  });
-  check('PC: リタイアで戦闘が終わり島へ戻る', after1?.battleGone === true && after1.island === true);
-  check('PC: リタイアでコインが減らない', after1?.coins === coins0, `before=${coins0} after=${after1?.coins}`);
+  check('PC: リタイアで戦闘が終わり島へ戻る', await doRetire() === true);
+  const coins1 = await ev(() => eval('coins'));
+  check('PC: リタイアでコインが減らない', coins1 === coins0, `before=${coins0} after=${coins1}`);
   await shot('retire-pc-island.png');
 
   // ボス戦(逃走不可)でもリタイアできる
-  await evT(() => {
-    reloadCurrentStage(1);
-    let boss = enemies.find((x) => x.isBoss && x.alive);
-    if (!boss) {
-      const type = ENEMY_TYPES.find((t) => t && t.name === 'バースデーケーキ王') || ENEMY_TYPES[0];
-      boss = { type, hp: 500, maxHp: 500, alive: true, isBoss: true, mesh: null, atkDebuffMult: 1, atkDebuffTurns: 0, bound: false };
-    }
-    if (typeof closeIslandOverlay === 'function') closeIslandOverlay();
-    startBattle(boss);
-    return boss.type?.name;
-  });
-  check('PC: ボス戦が始まる', await waitCommandReady());
+  const st2 = await startBattleRetry('boss');
+  check('PC: ボス戦が始まる', st2 === 'ready');
   await sleep(800);
-  const bossBtns = await evT(() => ({
-    runDisabled: document.getElementById('btn-run')?.disabled,
-    retireDisabled: document.getElementById('btn-battle-retire-cmd')?.disabled,
-  }));
-  check('PC: ボス戦では「にげる」が押せない', bossBtns?.runDisabled === true);
-  check('PC: ボス戦でもリタイアは押せる', bossBtns?.retireDisabled === false);
+  const mBoss = await measureRetire();
+  check('PC: ボス戦では「にげる」が押せない', mBoss?.runDisabled === true);
+  check('PC: ボス戦でもリタイアは押せる', mBoss?.visible && mBoss.disabled === false);
   await shot('retire-pc-boss.png');
-  await ev(() => document.getElementById('btn-battle-retire-cmd')?.click());
-  await sleep(400);
-  await ev(() => document.getElementById('btn-generic-confirm-yes')?.click());
-  await sleep(1500);
-  check('PC: ボス戦リタイアで島へ戻る', await evT(() => !eval('battleState')) === true);
+  check('PC: ボス戦リタイアで島へ戻る', await doRetire() === true);
 
   // 協力(1人挑戦)のリタイア
-  await evT(() => { window.CoopBattle._startSolo('easy', 'party'); });
-  check('PC: 協力戦闘が始まる', await waitCommandReady(240000));
+  await ev(() => { window.CoopBattle._startSolo('easy', 'party'); });
+  const coopReady = await waitInPage(`() => { const b=document.getElementById('btn-normal-atk'); return !!b && b.getClientRects().length>0 && !b.disabled; }`, 420000);
+  check('PC: 協力戦闘が始まる', coopReady === true);
   await sleep(800);
   const mCoop = await measureRetire();
   check('PC: 協力戦闘でもリタイアが押せる', mCoop?.visible && !mCoop.disabled);
   await shot('retire-pc-coop.png');
 
   // 2人分の表示で離脱バッジを確認(表示シミュレーション)
-  await evT(() => {
+  await ev(() => {
     const cb = window.CoopBattle;
     const mk = (name, typeName, el, owner) => cb._snapshot({ name, typeRef: { name: typeName, element: el }, element: el, level: 20, maxHp: 400, hp: 400, atk: 50, maxMp: 30, mp: 30 }, owner);
     const st = cb._initialState('easy', [mk('あかり', 'チョコドロップ', 'dark', 'm1'), mk('ぼたん', 'ドーナツリング', 'fire', 'm2')]);
@@ -301,10 +333,10 @@ try {
     if (typeof updateEnemyTargetRow === 'function') updateEnemyTargetRow();
   });
   await sleep(800);
-  await evT(() => { window.CoopBattle._hostMarkRetired('m2'); });
+  await ev(() => { window.CoopBattle._hostMarkRetired('m2'); });
   await sleep(800);
-  const leaveInfo = await evT(() => {
-    const cards = Array.from(document.querySelectorAll('.ally-card, .battle-ally-card'));
+  const leaveInfo = await ev(() => {
+    const cards = Array.from(document.querySelectorAll('.ally-card'));
     return {
       badge: cards.some((c) => c.textContent.includes('離脱')),
       retiredClass: cards.some((c) => c.classList.contains('coop-retired')),
@@ -314,10 +346,9 @@ try {
   check('PC: 協力で離脱した人のカードに「離脱」が出る', leaveInfo?.badge === true && leaveInfo.retiredClass === true);
   check('PC: 1人離脱しても戦闘は続く', leaveInfo?.stillFighting === true);
   await shot('retire-pc-coop-leave.png');
-  // 自分もリタイア → 島へ戻る
-  await evT(() => { window.CoopBattle._retireBattle(); });
+  await ev(() => { window.CoopBattle._retireBattle(); });
   await sleep(1500);
-  const coopAfter = await evT(() => {
+  const coopAfter = await ev(() => {
     const o = document.getElementById('island-overlay');
     return { island: !!o && o.style.display !== 'none', coopActive: window.coopBattleActive === true };
   });
@@ -325,16 +356,10 @@ try {
   await shot('retire-pc-coop-island.png');
 
   // ================= スマホ横持ち =================
-  await launchPage({ width: 844, height: 390 });
-  await bootToIsland();
-  logLine('SP: 島に到達');
-  await evT(() => {
-    reloadCurrentStage(1);
-    const e = enemies.find((x) => x.alive && !x.isBoss) || enemies.find((x) => x.alive);
-    if (typeof closeIslandOverlay === 'function') closeIslandOverlay();
-    startBattle(e);
-  });
-  check('SP: 通常戦闘が始まる', await waitCommandReady());
+  await page.setViewportSize({ width: 844, height: 390 }).catch(() => {});
+  await sleep(1200);
+  const st3 = await startBattleRetry('normal');
+  check('SP: 通常戦闘が始まる', st3 === 'ready');
   await sleep(800);
   const mSp = await measureRetire();
   logLine('  measure: ' + JSON.stringify(mSp));
@@ -342,17 +367,15 @@ try {
   check('SP: リタイアボタンが画面内にある', mSp?.inViewport === true);
   check('SP: リタイアボタンが味方カードと重ならない', mSp?.overlapsCard === false);
   await shot('retire-sp-battle.png');
-  await ev(() => document.getElementById('battle-menu-button')?.click());
-  await sleep(500);
+  await clickSel('#battle-menu-button');
+  await sleep(600);
   await shot('retire-sp-menu.png');
-  await ev(() => document.getElementById('btn-battle-menu-close')?.click());
-  await sleep(300);
-  await ev(() => document.getElementById('btn-battle-retire-cmd')?.click());
-  await sleep(500);
+  await clickSel('#btn-battle-menu-close');
+  await sleep(400);
+  await clickSel('#btn-battle-retire-cmd');
+  await waitInPage(`() => window.confirmDialogOpen === true`, 60000);
   await shot('retire-sp-confirm.png');
-  await ev(() => document.getElementById('btn-generic-confirm-yes')?.click());
-  await sleep(1500);
-  check('SP: リタイアで島へ戻る', await evT(() => !eval('battleState')) === true);
+  check('SP: リタイアで島へ戻る', await doRetire() === true);
   await shot('retire-sp-island.png');
 
   logLine(`\n結果: ${passed} passed / ${failed} failed`);

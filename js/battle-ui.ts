@@ -373,6 +373,8 @@ function executeBattleRetire(kind: 'pvp' | 'coop' | 'arena' | 'trainer' | 'norma
     setActionButtons(false);
     turnQueue = [];
     discardPendingActions(); // 選択済みアイテムは消費せず返す(逃走時と同じ扱い)
+    // 戦闘中につかまえた個体も報酬にしない(endBattle の加入処理へ渡さない)
+    if (typeof (window as any).discardPendingRecruits === 'function') (window as any).discardPendingRecruits();
     activeFighter = null;
     if (typeof window !== 'undefined' && typeof window.skillLogSetOutcome === 'function') {
       window.skillLogSetOutcome(kind === 'trainer' ? 'lose' : 'retire');

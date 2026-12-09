@@ -377,7 +377,7 @@ check('ドーナツリングは転がって進み、左右の揺れで車輪ら�
   donutProfile.signatureMotion === 'roll' && donutProfile.flavor === 'sideSway' && donutProfile.fxShape === 'torus');
 check('転がる・回る本体に回転の味付けを重ねるときは弱める',
   fxSrc.includes("const rotScale = (a.type === 'roll' || a.type === 'spin') ? 0.3 : 1") &&
-  fxSrc.includes('Math.PI * 1.6 * amp * rotScale'));
+  fxSrc.includes('env * Math.PI * 0.6 * amp * rotScale'));
 
 // パーツ単位の動き(構え→発動→余韻)
 console.log('\n[パーツ] 部品の登録と3拍子の振り');
@@ -412,7 +412,7 @@ check('終わりには元の角度に戻る', sidePart.node.rotation.x === sideP
 
 // 全キャラ点検: 本体と味付けの重なり対策
 console.log('\n[点検] 組み合わせの重なり対策');
-check('撃つ技の溜め中は位置の味付けを弱める', fxSrc.includes("const moveScale = (a.type === 'bolt' && t < 0.46) ? 0.3 : 1"));
+check('撃つ技の溜め中は位置の味付けを弱める(発射で跳ばないよう、なだらかに戻す)', fxSrc.includes("t < 0.40 ? 0.3 : t < 0.52 ? 0.3 + 0.7 * ((t - 0.40) / 0.12) : 1"));
 check('跳ぶ・体当たりの最中は上下の味付けを弱める', fxSrc.includes("const yScale = (a.type === 'jump' || a.type === 'bodyslam') ? 0.4 : 1"));
 check('ゆれる本体では伸縮の味付けを弱める', fxSrc.includes("const sqScale = a.type === 'wobble' ? 0.5 : 1"));
 check('転がる本体では円を描く味付けの移動も弱める', fxSrc.includes('0.22 * amp * rotScale * moveScale'));
@@ -432,6 +432,13 @@ check('上のパーツは腕より少し遅れて動く', Math.abs(topPart.node.
 check('被弾でパーツものけぞる配線がある', fxSrc.includes('hitParts') && fxSrc.includes('hitEnv * 0.45 * hitAmp'));
 check('ぼうぎょでパーツも構える配線がある', fxSrc.includes('defendParts') && fxSrc.includes('defendEnv * 0.5'));
 check('ボスのパーツも待機で揺れ、溜めで構える配線がある', fxSrc.includes('bossParts') && fxSrc.includes('charging ? -0.55'));
+// 積み上がり防止(全キャラ数値点検で発見): 毎フレーム足す形に戻っていないこと
+check('攻撃中は大きさ・高さ・傾きを毎フレーム基準へ戻す', fxSrc.includes('mesh.scale.set(baseScale, baseScale, baseScale);\n      mesh.position.y = 0;\n      mesh.rotation.x = 0;\n      mesh.rotation.z = 0;'));
+check('被弾の高さは基準から決める(足さない)', fxSrc.includes('mesh.position.y = knockEased * (1 - knockEased) * 4 * 0.05 * flinch;') && !fxSrc.includes('mesh.position.y += knockEased'));
+check('味付けのひねりは基準+ひねりで決める(足さない)', fxSrc.includes('flavorTwist') && !fxSrc.includes('mesh.rotation.y += spinDir * env'));
+check('回転攻撃は2回転して元の向きに戻る', fxSrc.includes('tp * (Math.PI * 4 + 0.5)'));
+check('平手打ち系は打撃の位置から戻る', fxSrc.includes('reachBack * (1 - easedBack)'));
+check('撃破の回転は時間で決める', fxSrc.includes('t * Math.PI * 3 * defeatSpin'));
 api.resetMotionParts(partModel);
 
 console.log(`\ncharacter motion profiles test: ${passed} passed, ${failed} failed`);

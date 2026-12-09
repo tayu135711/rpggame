@@ -37,28 +37,45 @@ const fallbackEval = loadActualFunction('js/character-draw.ts', 'buildDrawnAllyF
   check('一色だけの絵では別のAI属性を採用しない', single.primary === 'nature' && single.secondary === null, JSON.stringify(single));
 }
 
-// --- 能力配分: 合計の強さはほぼ不変で配分だけ寄る ---
+// --- 能力配分: 合計の強さ(攻撃×HP)は不変で配分だけ寄る ---
 {
   const base = { atk: 20, maxHp: 100 };
   const product = (s) => s.atk * s.maxHp;
-  const near = (s) => Math.abs(product(s) / product(base) - 1) <= 0.1;
+  // 丸め誤差の範囲(±3%)で合計が変わらないこと。倍率は逆数の組で組んである。
+  const near = (s) => Math.abs(product(s) / product(base) - 1) <= 0.03;
 
   const atk = applyFocus(base, 'attack');
-  check('attack寄せ: 攻撃+12%・HP-6%', atk.atk === 22 && atk.maxHp === 94, JSON.stringify(atk));
+  check('attack寄せ: 攻撃×1.12・HP÷1.12', atk.atk === 22 && atk.maxHp === 89, JSON.stringify(atk));
   const hp = applyFocus(base, 'hp');
-  check('hp寄せ: HP+12%・攻撃-6%', hp.atk === 19 && hp.maxHp === 112, JSON.stringify(hp));
+  check('hp寄せ: HP×1.12・攻撃÷1.12', hp.atk === 18 && hp.maxHp === 112, JSON.stringify(hp));
   const spd = applyFocus(base, 'speed');
-  check('speed寄せ: spd=14・攻撃+4%・HP-3%', spd.spd === 14 && spd.atk === 21 && spd.maxHp === 97, JSON.stringify(spd));
+  check('speed寄せ: spd=14・攻撃×1.02・合計は速さの対価で4%減', spd.spd === 14 && spd.atk === 20 && spd.maxHp === 94, JSON.stringify(spd));
   const def = applyFocus(base, 'defense');
-  check('defense寄せ: HP+6%・攻撃-3%', def.atk === 19 && def.maxHp === 106, JSON.stringify(def));
+  check('defense寄せ: HP×1.10・攻撃÷1.10', def.atk === 18 && def.maxHp === 110, JSON.stringify(def));
   const bal = applyFocus(base, 'balanced');
   check('balancedは変更なし', bal.atk === 20 && bal.maxHp === 100 && bal.spd === undefined, JSON.stringify(bal));
   const none = applyFocus(base, null);
   check('AI無し(null)は変更なし', none.atk === 20 && none.maxHp === 100 && none.spd === undefined, JSON.stringify(none));
-  check('寄せても合計の強さ(攻撃×HP)は±10%以内', [atk, hp, spd, def].every(near),
-    [atk, hp, spd, def].map((s) => (product(s) / product(base)).toFixed(3)).join(','));
+  check('寄せても合計の強さ(攻撃×HP)は丸め誤差±3%以内', [atk, hp, def].every(near),
+    [atk, hp, def].map((s) => (product(s) / product(base)).toFixed(3)).join(','));
+  check('speed寄せの合計は0.93〜1.00倍(速さの対価ぶんだけ下がる)',
+    product(spd) / product(base) >= 0.93 && product(spd) / product(base) <= 1.0, (product(spd) / product(base)).toFixed(3));
+  // 大きい基礎値では丸め誤差がほぼ消え、合計は±1%以内に収まる
+  const big = { atk: 200, maxHp: 1600 };
+  const bigNear = (s) => Math.abs(product(s) / product(big) - 1) <= 0.01;
+  check('大きい基礎値では合計が±1%以内(attack/hp/defense)',
+    ['attack', 'hp', 'defense'].every((f) => bigNear(applyFocus(big, f))),
+    ['attack', 'hp', 'defense'].map((f) => (product(applyFocus(big, f)) / product(big)).toFixed(4)).join(','));
   const tiny = applyFocus({ atk: 1, maxHp: 2 }, 'attack');
   check('小さい値でも1未満にならない', tiny.atk >= 1 && tiny.maxHp >= 1, JSON.stringify(tiny));
+}
+
+// --- 白紙判定: 何も描いていないときだけ白紙 ---
+{
+  const isBlank = loadActualFunction('js/character-draw.ts', 'isDrawnCanvasBlank').invoke;
+  check('インクなし・ストロークなしは白紙', isBlank(0, 0) === true);
+  check('点だけ描いた(ストロークあり)は白紙でない', isBlank(0, 1) === false);
+  check('インクがあれば白紙でない', isBlank(5, 0) === false);
 }
 
 // --- 技の型: skillEffect で選ぶ ---

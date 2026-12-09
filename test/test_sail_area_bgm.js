@@ -56,7 +56,14 @@ check('配線: 海域ゲート通過時に曲を切り替える',
 check('配線: ファストトラベル到着時に曲を切り替える',
   /sailCurrentAreaId = port\.areaId;\s*\n\s*sailPlayAreaBgm\(\);/.test(sailing));
 check('配線: 海戦から航行へ戻るとき海域の曲に戻る',
-  !sailing.includes('playBgm(BGM_PATHS.island)') && (sailing.match(/sailPlayAreaBgm\(\)/g) || []).length >= 4);
+  (sailing.match(/sailPlayAreaBgm\(\)/g) || []).length >= 4);
+// 2026/12/09 修正: 帰港時は島の曲へ戻す。島の曲の指定は endSailingMode の
+// 島へ戻る終わり方 (restoreHeroToPort) の1か所だけに限る (上陸・海戦復帰では流さない)。
+check('配線: 帰港時に島の曲へ戻る (endSailingMode の restoreHeroToPort 経路のみ)',
+  (sailing.match(/playBgm\(BGM_PATHS\.island\)/g) || []).length === 1
+  && /restoreHeroToPort && typeof playBgm === 'function'[\s\S]{0,200}playBgm\(BGM_PATHS\.island\)/.test(sailing));
+check('配線: 上陸時はステージの曲に任せて島の曲を流さない',
+  /endSailingMode\(false\);[\s\S]{0,300}setupFn\(\);/.test(sailing));
 
 console.log(failed === 0 ? '全チェック合格' : `${failed} failed`);
 process.exit(failed === 0 ? 0 : 1);

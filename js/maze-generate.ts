@@ -130,7 +130,7 @@ function mazeFindPath(grid: MazeCell[][] | null, sr: number, sc: number, tr: num
     if (cur.r === tr && cur.c === tc) break;
     const cell = grid[cur.r]![cur.c]!;
     for (const d of dirs) {
-      if (cell.walls[d.name] && !mazeDoorEdgePassable(cur.r, cur.c, d)) continue;
+      if (cell.walls[d.name] && !(typeof mazeDoorEdgePassable === 'function' && mazeDoorEdgePassable(cur.r, cur.c, d))) continue;
       const nr = cur.r + d.dr;
       const nc = cur.c + d.dc;
       if (nr < 0 || nr >= rows || nc < 0 || nc >= cols) continue;

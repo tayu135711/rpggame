@@ -86,6 +86,11 @@ interface Fighter {
   freshnessElapsedMs?: number;
   freshnessDecayMult?: number;
   lastFreshnessTick?: number;
+  /** 2026/12/09 追加: プレゼント育成の合計(最大HP+30・こうげき+10・最大MP+20が上限)。
+   *  ステータス本体にも加算済みで、こちらは上限の判定と表示のための記録。旧セーブ・未育成は未設定 */
+  presentBonusHp?: number;
+  presentBonusAtk?: number;
+  presentBonusMp?: number;
   /** 2026/12/03 追加(釣り大会): 期限切れでかびた仲間。かびたまま残り、プレゼントで元に戻る */
   molded?: boolean;
   /** かびる前の種族名(表示・記録用) */

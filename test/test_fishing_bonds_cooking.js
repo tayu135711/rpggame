@@ -71,6 +71,9 @@ return code
 .replace(/: string\[\]/g, '')
 .replace(/: Fighter \| null \| undefined/g, '')
 .replace(/: Fighter/g, '')
+.replace(/: unknown/g, '')
+.replace(/\): number =>/g, ') =>')
+.replace(/\): string =>/g, ') =>')
 .replace(/: string/g, '')
 .replace(/: number/g, '')
 .replace(/: boolean/g, '')
@@ -188,6 +191,7 @@ const code = [
 defsMatch? defsMatch[0].replace(/: PresentDef\[\]/, ''): '',
 stripTypes(extractFn(freshnessSrc, 'isMoldedFighter') || ''),
 stripTypes(extractFn(freshnessSrc, 'getMoldedDisplayName') || ''),
+stripTypes(extractFn(freshnessSrc, 'getPresentBonus') || ''),
 stripTypes(extractFn(freshnessSrc, 'calcPresentResult') || ''),
 'return { calcPresentResult, isMoldedFighter, getMoldedDisplayName, PRESENT_DEFS};',
 ].join('\n');
@@ -201,8 +205,12 @@ const nuts = presentFns.calcPresentResult({ name: 'テスト仲間', freshnessEl
 check('プレゼント: 木の実で期限が30分のびる(40分経過→10分)', nuts.ok === true && nuts.newElapsedMs === 10 * 60000);
 const fish = presentFns.calcPresentResult({ name: 'テスト仲間', freshnessElapsedMs: 90 * 60000}, 'fish');
 check('プレゼント: 新鮮な魚で期限が60分のびる(90分経過→30分)', fish.ok === true && fish.newElapsedMs === 30 * 60000);
+// 2026/12/09 変更(プレゼント育成): まだ新鮮でも育成の余地があればあげられる。
+// 育成も上限で期限も延びないときだけあげられない(詳細は test_present_growth.js)。
 const alreadyFresh = presentFns.calcPresentResult({ name: 'テスト仲間', freshnessElapsedMs: 0}, 'berry');
-check('プレゼント: まだ新鮮な仲間にはあげられない(消費されない)', alreadyFresh.ok === false);
+check('プレゼント: まだ新鮮でも育成の余地があればあげられる', alreadyFresh.ok === true && alreadyFresh.growthAmount === 2 && alreadyFresh.extendedMinutes === 0);
+const freshCapped = presentFns.calcPresentResult({ name: 'テスト仲間', freshnessElapsedMs: 0, presentBonusHp: 30}, 'berry');
+check('プレゼント: まだ新鮮で育成も上限ならあげられない(消費されない)', freshCapped.ok === false);
 const unknown = presentFns.calcPresentResult(fresh, 'ダイヤ');
 check('プレゼント: ない種類はあげられない', unknown.ok === false);
 // かび: 消費期限(30分)を超えてかびた仲間が、プレゼントで30分より手前に戻ればかびが取れる

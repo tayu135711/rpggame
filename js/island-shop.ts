@@ -936,12 +936,12 @@ function openShopQuiz() {
           window.baitCount = baitCount;
           resultEl.innerHTML = `せいかい！「${escapeHtml(quiz.correctTitle)}」<br><span style="color:var(--green); font-weight:800;">えさ +1</span>${shopQuizContentHtml(quiz.correctContent)}`;
         }
-        if (typeof SFX !== 'undefined' && typeof SFX.levelUp === 'function') SFX.levelUp();
+        if (typeof SFX !== 'undefined' && typeof SFX.quizCorrect === 'function') SFX.quizCorrect();
       } else {
         resultEl.innerHTML =
           `ざんねん…正解は「${escapeHtml(quiz.correctAnswer)}」だったよ<br>` +
           `<span style="font-size:var(--fs-xs); opacity:0.8;">${escapeHtml(quiz.correctTitle)}</span>${shopQuizContentHtml(quiz.correctContent)}`;
-        if (typeof SFX !== 'undefined' && typeof SFX.captureFail === 'function') SFX.captureFail();
+        if (typeof SFX !== 'undefined' && typeof SFX.quizWrong === 'function') SFX.quizWrong();
       }
       if (typeof saveGame === 'function') saveGame(false);
     }, { once: true });

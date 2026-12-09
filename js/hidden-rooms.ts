@@ -826,6 +826,10 @@ function openHiddenRoomQuiz(room: HiddenRoom): void {
     btn.addEventListener('click', () => {
       const idx = Number(btn.dataset.idx);
       const { correct } = answerHiddenRoomQuiz(room, q, idx);
+      // 2026/12/09 効果音見直し: かくし部屋クイズにも答え合わせの音を付けた
+      if (typeof SFX !== 'undefined' && typeof (SFX as any).quizCorrect === 'function') {
+        if (correct) (SFX as any).quizCorrect(); else (SFX as any).quizWrong();
+      }
       optsEl.style.display = 'none';
       const contentHtml = (typeof quizContentHtml === 'function') ? quizContentHtml(q.correctContent) : escape(q.correctContent || '');
       if (resultEl) {

@@ -80,6 +80,10 @@ const SE_SAMPLE_PATHS: Record<string, string> = {
   shipWhistle: 'audio/se/ship_whistle.bin',
   shipCrash: 'audio/se/ship_crash.bin',
   warpSe: 'audio/se/warp.bin',
+  // 2026/12/09 効果音見直し: 属性技の質感を属性に合った実音源へ差し替え
+  fireMagic: 'audio/se/fire_magic.bin',
+  waterSplash: 'audio/se/water_splash.bin',
+  leafRustle: 'audio/se/leaf_rustle.bin',
   fleeSe: 'audio/se/flee.bin',
   fall: 'audio/se/fall.bin',
   paper: 'audio/se/paper.bin',
@@ -106,7 +110,6 @@ const SE_SAMPLE_PATHS: Record<string, string> = {
   vNotYet: 'audio/se/v_notyet.bin',
   pluck1: 'audio/se/pluck1.mp3',
   pluck2: 'audio/se/pluck2.mp3',
-  glass: 'audio/se/glass.mp3',
   step0: 'audio/se/step0.mp3', step1: 'audio/se/step1.mp3', step2: 'audio/se/step2.mp3',
   step3: 'audio/se/step3.mp3', step4: 'audio/se/step4.mp3', step5: 'audio/se/step5.mp3',
   step6: 'audio/se/step6.mp3', step7: 'audio/se/step7.mp3', step8: 'audio/se/step8.mp3',
@@ -329,11 +332,12 @@ const SFX: Record<string, (...args: any[]) => void> = {
   elementCast(element: string = 'fire') {
     // 2026/12/08: 属性ごとの質感を実音源で重ねる (炎=斬撃の風 / 水=ガラスのしぶき /
     // 自然=葉ずれ代わりのページめくり / 光=弦のはじき / 闇=低いきしみ)
-    if (element === 'water') playSample('glass', 0.3);
-    else if (element === 'nature') playSample('paper', 0.3);
+    // 2026/12/09 効果音見直し: 炎=火炎魔法 / 水=水しぶき / 自然=葉ずれ の実音源へ差し替え
+    if (element === 'water') playSample('waterSplash', 0.4);
+    else if (element === 'nature') playSample('leafRustle', 0.4);
     else if (element === 'light') playSample('pluck2', 0.35);
     else if (element === 'dark') playSample('creak', 0.35);
-    else playSample('katanaMulti', 0.3); // 炎: パチパチ弾ける質感
+    else playSample('fireMagic', 0.4); // 炎: 火の球を飛ばす音
     if (element === 'water') {
       sweep(480, 900, 0.22, 'sine', 0.14);
       noiseBurst(0.3, 1600, 500, 'lowpass', 0.14);
@@ -385,7 +389,7 @@ const SFX: Record<string, (...args: any[]) => void> = {
   /** 崩れる音 (最終ボス撃破など) */
   collapse()    { if (!playSample('collapse', 0.5)) { noiseBurst(0.4, 600, 150, 'lowpass', 0.16); } },
   /** 海図・図鑑を開く紙の音 */
-  page()        { if (!playSample('paper', 0.45, 0.03)) { noiseBurst(0.12, 3000, 1500, 'highpass', 0.08); } },
+  page()        { if (!playSample('paper', 0.55, 0.03)) { noiseBurst(0.12, 3000, 1500, 'highpass', 0.08); } },
   /** 敵・ボス・トレーナーの声 (2026/12/08 追加、効果音ラボ声素材。nameはSE_SAMPLE_PATHSのv〜) */
   // 2026/12/08 変更: ボス・トレーナーの声もタケオのボイスと同じ仕組みに乗せる。
   // ボイス設定(オン/オフ・音量)に連動し、再生中はBGMを下げる(ダッキング)。
@@ -452,6 +456,9 @@ const SFX: Record<string, (...args: any[]) => void> = {
   },
   // ごほうびのファンファーレ(旧ガチャ音を汎用ジングルとして改名。2026/12/06 ガチャ削除)
   fanfare()     { [300, 500, 700, 900, 1200].forEach((f, i) => beep(f, 0.08, 'square', 0.13, i * 0.05)); },
+  // クイズ専用の正解/不正解音 (2026/12/09 効果音見直し: レベルアップ音・捕獲失敗音の流用をやめた)
+  quizCorrect() { [784, 988, 1319].forEach((f, i) => beep(f, 0.11, 'triangle', 0.16, i * 0.07)); beep(1568, 0.22, 'sine', 0.1, 0.21); },
+  quizWrong()   { beep(220, 0.14, 'triangle', 0.14); beep(185, 0.2, 'triangle', 0.12, 0.13); },
   // 「タメ」演出用(2026/08/15追加・仕様会議⑩。2026/12/06 ガチャ削除で改名): 段階が多いほど
   // 駆け上がる音のステップ数と最終到達音の高さが上がり、盛り上がりが伝わるようにしている
   chargeUp(rarity: number = 1) {
@@ -553,7 +560,7 @@ const SFX: Record<string, (...args: any[]) => void> = {
 
   // 胃袋・食中毒システム (2026/08/01 追加)
   // 2026/12/08 変更: 効果音ラボ「お菓子を食べる」へ差し替え (読み込めていない間は従来のもぐもぐ合成音)
-  eat()         { if (!playSample('eat', 0.55, 0.03)) [260, 300, 260, 320].forEach((f, i) => beep(f, 0.07, 'triangle', 0.15, i * 0.09)); },
+  eat()         { if (!playSample('eat', 0.65, 0.03)) [260, 300, 260, 320].forEach((f, i) => beep(f, 0.07, 'triangle', 0.15, i * 0.09)); },
   // 2026/10/13 追加: 釣りの効果音(島の釣り場)。水の音はノイズ、アタリ・ピチピチは短いビープで合成する。
   fishCast()    { noiseBurst(0.22, 1800, 5000, 'bandpass', 0.12); sweep(260, 700, 0.18, 'sine', 0.07); }, // ヒュッ(竿を振る)
   fishSplash(power: number = 1) { // ぽちゃん・ざぱっ(powerが大きいほど大きな水音)
@@ -635,6 +642,17 @@ const BGM_TRACK_GAIN: Record<string, number> = {
   'stage_generic1.bin': 0.609, // -11.69 LUFS
   'title.bin': 0.648, // -12.23 LUFS
   'upbeat_area.bin': 0.481, // -9.64 LUFS
+  // 2026/12/09 BGM割り当て修正分: ファイル自体を -9.9 (ボス) / -9.3 (探索) LUFS に
+  // そろえてあるため、-16 LUFS 基準への換算ゲインを足す (足さないと約6dB大きい)
+  'boss6.bin': 0.496, // -9.9 LUFS
+  'boss14.bin': 0.496, // -9.9 LUFS
+  'boss15.bin': 0.496, // -9.9 LUFS
+  'boss103.bin': 0.496, // -9.9 LUFS
+  'boss104.bin': 0.496, // -9.9 LUFS
+  'boss105.bin': 0.496, // -9.9 LUFS
+  'stage7.bin': 0.462, // -9.3 LUFS
+  'stage10.bin': 0.462, // -9.3 LUFS
+  'stage105.bin': 0.462, // -9.3 LUFS
 };
 let bgmTrackGainFactor = 1;
 function setBgmTrackGainForSrc(src?: string): void {

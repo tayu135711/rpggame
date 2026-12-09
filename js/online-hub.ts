@@ -570,6 +570,8 @@ localStorage.setItem(ONLINE_PRESENT_PENDING_KEY, JSON.stringify(pending));
 } catch (err) { /* noop */ }
 }
 }
+// 2026/12/09 効果音見直し: プレゼント受け取り成功にファンファーレを付けた
+if (rescued && typeof (window as any).SFX !== 'undefined' && typeof (window as any).SFX.fanfare === 'function') (window as any).SFX.fanfare();
 showToast(rescued ? 'プレゼントを受け取りました！' : '受け取り済みでした');
 onlineRerenderPresentsIfOpen();
 } else if (result.status === 410) {

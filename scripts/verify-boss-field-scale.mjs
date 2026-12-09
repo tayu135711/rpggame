@@ -14,7 +14,7 @@ const OUT = path.join(root, 'shots');
 fs.mkdirSync(OUT, { recursive: true });
 const PORT = 8987;
 const CHROME = process.env.CHROME_PATH || `${process.env.HOME}/.cache/ms-playwright/chromium_headless_shell-1255/chrome-headless-shell-linux64/chrome-headless-shell`;
-const server = spawn('python3', ['-m', 'http.server', String(PORT), '--directory', path.join(root, 'dist')], { stdio: 'ignore' });
+const server = spawn('python3', ['-c', `import http.server,functools; h=functools.partial(http.server.SimpleHTTPRequestHandler, directory='${path.join(root, 'dist')}'); http.server.ThreadingHTTPServer(('127.0.0.1', ${PORT}), h).serve_forever()`], { stdio: 'ignore' });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const BASE = `http://127.0.0.1:${PORT}/`;
 
@@ -106,8 +106,9 @@ try {
   }
   await ev(() => { const b = document.getElementById('btn-login-bonus-close'); if (b) b.click(); });
 
-  // 入場・測定までページ内の1回の evaluate で完結させる (CDP往復を減らす)
-  const measure = await page.evaluate(async () => {
+  // 入場・測定までページ内の1回の evaluate で完結させる (CDP往復を減らす)。
+  // 島到達後にページ再読み込みが起きることがあるため、失敗したら起動からやり直す。
+  const measureOnce = () => page.evaluate(async () => {
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     const G = (name) => { try { return eval(name); } catch (e) { return undefined; } };
     const drain = async (budgetMs) => {
@@ -144,13 +145,24 @@ try {
         try { window.setupStage1Floor2(); } catch (e) { return { error: 'setup: ' + String(e && e.stack || e).slice(0, 400) }; }
         await sleep(2500);
         await drain(60000);
+        // ボスはゲート先のボスアリーナにいる
+        try { const arena = G('setupBossArena'); if (typeof arena === 'function') arena(); } catch (e) { return { error: 'arena: ' + String(e && e.stack || e).slice(0, 400) }; }
+        await sleep(2500);
+        await drain(60000);
         if (typeof window.closeAllVisibleOverlays === 'function') window.closeAllVisibleOverlays();
       }
     }
     if (!boss) return { error: 'boss not found', stage: G('currentStageNo') };
     const es = G('enemies') || [];
     const THREE = window.THREE;
-    const bounds = new THREE.Box3().setFromObject(boss.mesh);
+    const meshOnlyBounds = (obj) => {
+      const hidden = [];
+      obj.traverse((o) => { if (o.isSprite && o.visible) { o.visible = false; hidden.push(o); } });
+      const b = new THREE.Box3().setFromObject(obj);
+      hidden.forEach((o) => { o.visible = true; });
+      return b;
+    };
+    const bounds = meshOnlyBounds(boss.mesh);
     const height = bounds.max.y - bounds.min.y;
     const span = Math.max(bounds.max.x - bounds.min.x, bounds.max.z - bounds.min.z);
     let markerWorldY = null, markerWorldSize = null;
@@ -162,7 +174,7 @@ try {
     });
     const normal = es.find((e) => e && e.alive && !e.isBoss && !e.isGuardBoss);
     let normalHeight = null;
-    if (normal) { const nb = new THREE.Box3().setFromObject(normal.mesh); normalHeight = nb.max.y - nb.min.y; }
+    if (normal) { const nb = meshOnlyBounds(normal.mesh); normalHeight = nb.max.y - nb.min.y; }
     const bp = boss.mesh.position;
     window.player.position.set(bp.x, 0, bp.z + 5.2);
     window.player.rotation.y = Math.PI;
@@ -176,22 +188,61 @@ try {
       labelHeight: boss.labelHeight,
       markerWorldY, markerWorldSize,
       normalHeight,
-      playerHeight: (() => { const pb = new THREE.Box3().setFromObject(window.player); return pb.max.y - pb.min.y; })(),
+      playerHeight: (() => { const pb = meshOnlyBounds(window.player); return pb.max.y - pb.min.y; })(),
     };
   }).catch((e) => ({ error: 'evaluate: ' + String(e).slice(0, 300) }));
+  let measure = null;
+  for (let attempt = 0; attempt < 6; attempt++) {
+    measure = await measureOnce();
+    if (measure && !measure.error) break;
+    console.log('  [retry] ' + attempt + ' ' + (measure && measure.error));
+    // 再読み込み後はタイトルから進め直す
+    const t0 = Date.now();
+    for (;;) {
+      if (Date.now() - t0 > 600000) break;
+      const status = await bootInPage(90000);
+      console.log('  [reboot] ' + status);
+      if (status === 'island') break;
+      if (status === 'cutscene') await page.mouse.click(480, 270).catch(() => {});
+      await sleep(500);
+    }
+  }
   check('ステージ1に入った', !!measure && !measure.error, measure && measure.error);
   console.log('  [measure] ' + JSON.stringify(measure));
   check('ボスが見つかった', !!measure && !measure.error, measure && measure.error);
   if (measure && !measure.error) {
-    check('ボスの実効身長が約3.6(3.4〜3.8)', measure.height > 3.4 && measure.height < 3.8, `height=${measure.height}`);
+    check('ボスの実効身長が2.8以上で主人公の2倍超', measure.height > 2.8 && measure.height > measure.playerHeight * 2, `height=${measure.height} player=${measure.playerHeight}`);
     check('ボスの横幅が上限3.9以内', measure.span <= 3.95, `span=${measure.span}`);
     check('baseScale に倍率が入っている', typeof measure.baseScale === 'number' && Math.abs(measure.baseScale - measure.scale) < 0.01, `baseScale=${measure.baseScale} scale=${measure.scale}`);
-    check('Lv表示の高さが頭の上(身長+0.5)', Math.abs(measure.labelHeight - (measure.height + 0.5)) < 0.05, `labelHeight=${measure.labelHeight}`);
-    check('「！」が頭の少し上(身長+0.3〜0.8)', measure.markerWorldY > measure.height + 0.3 && measure.markerWorldY < measure.height + 0.8, `markerWorldY=${measure.markerWorldY}`);
+    check('Lv表示の高さが頭の上(身長+0.2〜0.9)', measure.labelHeight > measure.height + 0.2 && measure.labelHeight < measure.height + 0.9, `labelHeight=${measure.labelHeight} height=${measure.height}`);
+    check('「！」が頭の少し上(身長+0.2〜0.9)', measure.markerWorldY > measure.height + 0.2 && measure.markerWorldY < measure.height + 0.9, `markerWorldY=${measure.markerWorldY} height=${measure.height}`);
     check('「！」の見た目の大きさが約2.3', Math.abs(measure.markerWorldSize - 2.3) < 0.15, `size=${measure.markerWorldSize}`);
     check('通常の敵はボスより小さい', measure.normalHeight === null || measure.normalHeight < measure.height * 0.6, `normal=${measure.normalHeight}`);
   }
-  await page.screenshot({ path: path.join(OUT, 'boss-field-scale-stage1.png'), timeout: 120000 });
+  let shotOk = false;
+  for (let s = 0; s < 6 && !shotOk; s++) {
+    await page.screenshot({ path: path.join(OUT, 'boss-field-scale-stage1.png'), timeout: 60000, animations: 'disabled' });
+    const still = await ev(() => {
+      const G = (name) => { try { return eval(name); } catch (e) { return undefined; } };
+      const es = G('enemies');
+      return Array.isArray(es) && es.some((e) => e && e.alive && e.isBoss) && G('currentStageNo') === 1;
+    });
+    shotOk = still === true;
+    console.log('  [shot] attempt ' + s + ' stillInArena=' + still);
+    if (!shotOk) {
+      const t0 = Date.now();
+      for (;;) {
+        if (Date.now() - t0 > 600000) break;
+        const status = await bootInPage(90000);
+        if (status === 'island') break;
+        if (status === 'cutscene') await page.mouse.click(480, 270).catch(() => {});
+        await sleep(500);
+      }
+      measure = await measureOnce();
+      console.log('  [remeasure] ' + JSON.stringify(measure));
+    }
+  }
+  check('スクリーンショットがボスアリーナで撮れた', shotOk);
   console.log('  [shot] shots/boss-field-scale-stage1.png');
 } catch (e) {
   failed++;

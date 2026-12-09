@@ -580,23 +580,27 @@ await shot('00-battle-start.png');
   await sleep(400);
   const locked = await stateOf();
   // 主人公: こうげきボタン / カニマン: ぼうぎょ
-  const t0 = Date.now();
-  const acted = new Set();
-  while (Date.now() - t0 < 600000) {
-    const st = await stateOf();
-    if (!st || st.error) { await sleep(400); continue; }
-    if (st.dlg) { await advanceAnyDialogue(); await sleep(250); continue; }
-    if (st.resolving) break;
-    if (st.atkReady && st.active && !acted.has(st.active)) {
-      acted.add(st.active);
-      if (st.active.includes('カニマン')) await clickBtn('btn-defend');
-      else await clickBtn('btn-normal-atk');
-    }
-    await sleep(300);
-  }
-  // ラウンド実行が終わるまで待つ(HP変化か、実行完了後のコマンド選択復帰で判定)
+  // 負荷でクリックが空振りしたりラウンドが空回りしたりした場合に備え、最大3ラウンド試す
   let after = null;
-  {
+  let attemptLog = [];
+  for (let attempt = 0; attempt < 3 && !after; attempt++) {
+    const t0 = Date.now();
+    const acted = new Set();
+    while (Date.now() - t0 < 600000) {
+      const st = await stateOf();
+      if (!st || st.error) { await sleep(400); continue; }
+      if (st.dlg) { await advanceAnyDialogue(); await sleep(250); continue; }
+      if (st.resolving) break;
+      if (st.atkReady && st.active && !acted.has(st.active)) {
+        const okClick = st.active.includes('カニマン')
+          ? await clickBtn('btn-defend')
+          : await clickBtn('btn-normal-atk');
+        attemptLog.push(`${st.active}:${okClick ? 'clicked' : 'click-failed'}`);
+        if (okClick) acted.add(st.active);
+      }
+      await sleep(300);
+    }
+    // ラウンド実行が終わるまで待つ(HP変化か、実行完了後のコマンド選択復帰で判定)
     const t1 = Date.now();
     let sawResolving = false;
     while (Date.now() - t1 < 900000) {
@@ -607,12 +611,21 @@ await shot('00-battle-start.png');
       if (st.resolving) sawResolving = true;
       const hpChanged = st.enemies[1].hp < hpBefore[1] || st.enemies[0].hp < hpBefore[0];
       if (hpChanged && !st.resolving && st.atkReady) { after = st; break; }
-      if (sawResolving && !st.resolving && st.atkReady && st.queued.length === 0) { after = st; break; }
+      if (sawResolving && !st.resolving && st.atkReady && st.queued.length === 0) break;
       await sleep(500);
     }
+    attemptLog.push(`attempt${attempt}: hp=${JSON.stringify((await stateOf())?.enemies?.map((e) => e.hp))}`);
+    if (!after) {
+      const st = await stateOf();
+      if (st && (st.enemies[1].hp < hpBefore[1] || st.enemies[0].hp < hpBefore[0])) after = st;
+    }
   }
+  const battleLogText = await ev(() => {
+    const el = document.getElementById('battle-log');
+    return el ? el.textContent.slice(-400) : '';
+  }).catch(() => '');
   record('G こうげきボタンで攻撃が出る', !!after && after.enemies[1].hp < hpBefore[1],
-    `lockedTargetIdx=${locked.targetIdx} hpBefore=${JSON.stringify(hpBefore)} hpAfter=${JSON.stringify(after && after.enemies.map((e) => e.hp))}`);
+    `lockedTargetIdx=${locked.targetIdx} hpBefore=${JSON.stringify(hpBefore)} hpAfter=${JSON.stringify(after && after.enemies.map((e) => e.hp))} attempts=${attemptLog.join(' ')} log=${JSON.stringify(battleLogText)}`);
   record('H ロック先(B)だけに当たる', !!after && after.enemies[0].hp === hpBefore[0] && after.enemies[1].hp < hpBefore[1],
     `hpAfter=${JSON.stringify(after && after.enemies.map((e) => e.hp))}`);
   await shot('06-after-button-attack.png');

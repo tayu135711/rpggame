@@ -931,8 +931,11 @@ function loadGame(showMsg: boolean = true): boolean {
 
   // --- 通貨 ---
   // 2026/12/03 修正(第1周B): typeof だけだと NaN・負数・小数が通っていた。
-  // NaN のコインは店の計算や表示を壊すので、0以上の整数に収める。
-  coins = Math.max(0, Math.floor(numOr(data.coins, 0)));
+  // NaN のコインは店の計算や表示を壊すので、整数に収める。
+  // 2026/12/09 変更: 非常食の借金制により coins はマイナスがあり得る正規の値になった。
+  // 読み込みで 0 へ戻すと借金が消えてしまうため、coins だけ 0 クランプを外す
+  // (NaN 対策の numOr と整数化は維持。ダイヤ・証は従来どおり 0 以上に収める)。
+  coins = Math.floor(numOr(data.coins, 0));
   diamonds = Math.max(0, Math.floor(numOr(data.diamonds, 0)));
   stageProofs = Math.max(0, Math.floor(numOr(data.stageProofs, 0)));
 

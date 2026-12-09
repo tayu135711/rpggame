@@ -3239,7 +3239,7 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
     target.hp = Math.max(0, target.hp - dmg);
     logDamage(target.name, dmg, crit);
     if (typeof window.triggerHitReaction === 'function') {
-      window.triggerHitReaction(targetModel, { big: crit, element: element as ElementKey, damage: dmg, sourceMesh: mesh });
+      window.triggerHitReaction(targetModel, { big: crit, element: element as ElementKey, damage: dmg, critical: crit, sourceMesh: mesh });
     }
     if (typeof (window as any).spawnSlashArcFX === 'function' && targetModel) {
       (window as any).spawnSlashArcFX(targetModel, element, { scale: crit ? 1.15 : 0.88, sourceMesh: mesh });
@@ -4711,7 +4711,9 @@ function finishRoundBookkeeping(): void {
     } catch (err) { /* 声は失敗しても無視 */ }
     const penaltyRatio = typeof window.WIPE_PENALTY_COIN_RATIO === 'number' ? window.WIPE_PENALTY_COIN_RATIO : 0.2;
     const currentCoins = typeof window.coins === 'number' ? window.coins : 0;
-    const lostCoins = Math.min(currentCoins, Math.round(currentCoins * penaltyRatio));
+    // 2026/12/09 追加(非常食の借金制): 所持金がマイナス(ツケ中)のときにそのまま計算すると
+    // lostCoins が負数になり、引くことで借金が消えてしまう。ペナルティは所持金が正のときだけ。
+    const lostCoins = currentCoins > 0 ? Math.min(currentCoins, Math.round(currentCoins * penaltyRatio)) : 0;
     if (typeof window.coins === 'number') window.coins -= lostCoins;
     if (typeof window.updateCurrencyUI === 'function') window.updateCurrencyUI();
     setActionButtons(false);

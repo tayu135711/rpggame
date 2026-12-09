@@ -1164,11 +1164,14 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
   for (let hIdx = 0; hIdx < maxHits; hIdx++) {
     if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
     const isFinalHit = hIdx === maxHits - 1;
-    hitPlans.forEach(({ target, tMesh, hits, crits }) => {
+    hitPlans.forEach(({ target, tMesh, hits, crits }, planIdx) => {
       if (hIdx >= hits.length) return;
       const partDmg = hits[hIdx]!;
       target.hp -= partDmg;
-      if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(tMesh, { big: isFinalHit && !skill.aoe, sourceMesh: model });
+      // 2026/12/09 修正(音の重なり): 打撃音は triggerHitReaction 側で1回だけ鳴らす。
+      // 会心・ダメージ量を渡し、全体攻撃の2体目以降は無音にする。
+      const hitCritForSe = crits ? !!crits[hIdx] : skillCrit;
+      if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(tMesh, { big: isFinalHit && !skill.aoe, damage: partDmg, critical: hitCritForSe, muteSe: planIdx > 0, sourceMesh: model });
       if (typeof (window as any).spawnSlashArcFX === 'function') {
         (window as any).spawnSlashArcFX(tMesh, skillElement, { angle: (hIdx - 1) * 0.85, scale: isFinalHit ? 1.25 : 0.9, sourceMesh: model });
       }
@@ -1182,13 +1185,11 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
     });
     // このヒット段で会心が出たか (多段ヒット技はヒット単位、従来技は skillCrit そのまま)
     const critThisHit = hitPlans.some(p => p.crits ? !!p.crits[hIdx] : skillCrit);
-    if (typeof window.SFX !== 'undefined') {
-      if (isFinalHit) {
-        if (critThisHit && typeof window.SFX.critHit === 'function') window.SFX.critHit();
-        else if (typeof window.SFX.hitBig === 'function') window.SFX.hitBig();
-      } else if (typeof window.SFX.hit === 'function') {
-        window.SFX.hit();
-      }
+    // 2026/12/09 修正(音の重なり): 通常の打撃音は triggerHitReaction 側で鳴らすため、
+    // ここでは最終ヒットの会心音だけを鳴らす(以前は打撃音が二重に鳴っていた)。
+    if (typeof window.SFX !== 'undefined' && isFinalHit && critThisHit
+        && typeof window.SFX.critHit === 'function') {
+      window.SFX.critHit();
     }
     if (isFinalHit && typeof (window as any).triggerCameraFovPunch === 'function') {
       (window as any).triggerCameraFovPunch(critThisHit ? 1.35 : 0.95);

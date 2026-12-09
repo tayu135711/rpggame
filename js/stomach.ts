@@ -12,7 +12,9 @@
    - 食べる前に確認ダイアログを出す(「今日はもう表示しない」で以降スキップ可)
    - 箱もからっぽ・胃袋もからっぽの時だけ、スイートポテトが非常食をくれる
      (2026/12/09変更: クールダウン制を廃止し、EMERGENCY_FOOD_PRICE=300コイン制にした。
-      コイン不足時は払える分だけ払い、0コインでも救済は行う=詰み防止)
+      同日さらに借金制へ変更: 常に300コイン全額を引く。足りない分はツケ(所持金マイナス)に
+      なり、借金に上限は付けない=救済が詰まらない形。借金は非常食だけに閉じ、店などの
+      購入判定は「所持コインが価格以上あるときだけ可能」でそろえる)
 
    【食中毒システム】(仕様書「12_食中毒システム(理不尽版)」より、確定仕様)
    - 食べた瞬間に安全/食中毒を内部で確定させるが、結果はプレイヤーには見せない
@@ -1973,8 +1975,11 @@ window.foodPoisonRewardMult = 1;
    非常食(スイートポテトの救済措置): ボックス・胃袋の両方が空の時だけ
 --------------------------------------------------------- */
 // 2026/12/09 変更: クールダウン制(1時間に1回・無料)を廃止し、300コイン制にした。
-// 待ち時間で詰む事故はなくなり、代わりにコインが対価になる。コインが足りないときは
-// 払える分だけ払い、0コインでも救済自体は必ず行う(詰み防止を最優先する)。
+// 待ち時間で詰む事故はなくなり、代わりにコインが対価になる。同日さらに借金制へ変更:
+// 常に300コイン全額を引く。所持金が足りなければマイナス(ツケ)になり、借金に上限は
+// 付けない(救済が詰まらない形を最優先する)。マイナスの所持金はセーブ往復でも保持する
+// (save.ts の coins 復元で 0 クランプしない)。店などの購入は coins < 価格 で弾く形の
+// ため、借金中は自動的に買えなくなる(借金は非常食の救済だけに閉じる)。
 // emergencyFoodLastAt は旧セーブ互換のため残す(保存・復元はするが、判定には使わない)。
 let emergencyFoodLastAt = 0;
 let emergencyFoodMigrated = false;
@@ -2022,7 +2027,7 @@ function getStomachDepletedHelpMessage(): string {
     return '胃袋が空っぽ…「もちもの」の「れいぞうこ(ボックス)」から仲間を食べて回復しよう！';
   }
 
-  // 2. 非常食(300コイン。足りなくても払える分だけで救済される)
+  // 2. 非常食(300コイン。借金制なので足りなくても全額引いてツケになる)
   // 2026/12/09 変更: 魚は胃袋を回復しなくなったため、魚・釣りへの案内は外した。
   // 胃袋の回復手段は「冷蔵庫の仲間を食べる」と「非常食」の2つだけ。
   const currentCoins = Number(typeof coins !== 'undefined' ? coins : 0);
@@ -2030,7 +2035,7 @@ function getStomachDepletedHelpMessage(): string {
   if (currentCoins >= price) {
     return `胃袋が空っぽ…スイートポテトの非常食(${price}コイン)で満たそう！`;
   }
-  return `胃袋が空っぽ…クイズでコインを集めるか、スイートポテトの非常食(${price}コイン。足りない分はまけてくれるよ)で満たそう！`;
+  return `胃袋が空っぽ…クイズでコインを集めるか、スイートポテトの非常食(${price}コイン。足りない分はツケになるよ)で満たそう！`;
 }
 window.getStomachDepletedHelpMessage = getStomachDepletedHelpMessage;
 
@@ -2046,18 +2051,19 @@ function getEdibleBoxMonsters(): Fighter[] {
 }
 
 /**
- * 非常食を渡す本体。支払い(払える分だけ)・胃袋回復・スイートポテトの会話まで行う。
+ * 非常食を渡す本体。支払い(全額引き)・胃袋回復・スイートポテトの会話まで行う。
  * 2026/12/09 変更: クールダウン制を廃止し、EMERGENCY_FOOD_PRICE(300コイン)制にした。
- * コインが足りないときは払える分だけ払い、0コインでも救済自体は必ず行う(詰み防止)。
+ * 同日さらに借金制へ変更: 常に全額を引く。所持金が足りなければマイナス(ツケ)になり、
+ * 借金に上限は付けない(救済が詰まらない形)。稼いだコインで自然に返済されていく。
  */
 function grantEmergencyFood(): void {
   const price = getEmergencyFoodPrice();
-  const haveCoins = (typeof coins === 'number' && Number.isFinite(coins)) ? Math.max(0, Math.floor(coins)) : 0;
-  const paid = Math.min(haveCoins, price);
-  if (paid > 0 && typeof coins !== 'undefined') {
-    coins -= paid;
+  const beforeCoins = (typeof coins === 'number' && Number.isFinite(coins)) ? Math.floor(coins) : 0;
+  if (typeof coins !== 'undefined') {
+    coins -= price;
     if (typeof updateCurrencyUI === 'function') updateCurrencyUI();
   }
+  const afterCoins = beforeCoins - price;
 
   emergencyFoodLastAt = Date.now();
   if (typeof stamina !== 'undefined') {
@@ -2066,19 +2072,15 @@ function grantEmergencyFood(): void {
   if (typeof updateStaminaUI === 'function') updateStaminaUI();
   if (typeof saveGame === 'function') saveGame(false);
 
-  const priceLine = paid >= price
+  const priceLine = afterCoins >= 0
     ? `非常食をあげるよ。${price}コインね！`
-    : (paid > 0
-      ? `非常食は${price}コインなんだけど……お金が足りないみたいだね。ある分(${paid}コイン)だけでいいよ！`
-      : `非常食は${price}コインなんだけど……お金もないみたいだね。今回はタダでいいよ！`);
+    : `非常食は${price}コインなんだけど……今の所持金だと足りないね。足りない分はツケにしておくよ(借金${-afterCoins}コイン)。稼いだら返してね！`;
   const lines = [
     { name: 'スイートポテト', text: 'あれ、おなかペコペコみたいだね……ボックスも からっぽかぁ。' },
     { name: 'スイートポテト', text: priceLine },
     { name: 'スイートポテト', text: '……次はちゃんと 食べ物を確保してね？' },
   ];
-  const toastText = (paid > 0
-    ? `非常食で 胃袋がすこし回復した！(-${paid}コイン)`
-    : '非常食で 胃袋がすこし回復した！') + ' もう一度「出発する」を押してね';
+  const toastText = `非常食で 胃袋がすこし回復した！(-${price}コイン、所持金 ${afterCoins}コイン${afterCoins < 0 ? '・ツケ中' : ''})` + ' もう一度「出発する」を押してね';
   if (typeof showDialogue === 'function') {
     showDialogue(lines, () => showToast(toastText));
   } else {
@@ -2094,7 +2096,8 @@ let stomachEmptyGuidanceOpen = false;
  * 2026/12/09 変更: 払う前に「はい/いいえ」で選ばせる形にした。
  * ・冷蔵庫(ボックス)に食べられる仲間がいる場合: まず「食べて満たす？」と聞き、
  *   はいならボックス画面を開いて「たべる」へ導入する。いいえなら非常食の確認へ進む。
- * ・ボックスが空の場合: 非常食の購入確認(300コイン。不足時は払える分だけ)へ進む。
+ * ・ボックスが空の場合: 非常食の購入確認(300コイン全額引き。不足時はツケになる旨と
+ *   支払い後の所持金を出す)へ進む。
  * どちらも「いいえ」のときは、現在の状況に合った詰み案内を出す。
  * @returns {boolean} 案内を開始した(=出発を止めて確認を出した)ならtrue
  */
@@ -2104,15 +2107,12 @@ function startStomachEmptyGuidance(): boolean {
   if (typeof dialogueOpen !== 'undefined' && dialogueOpen) return false; // 会話中は重ねない
 
   const price = getEmergencyFoodPrice();
-  const haveCoins = (typeof coins === 'number' && Number.isFinite(coins)) ? Math.max(0, Math.floor(coins)) : 0;
+  const haveCoins = (typeof coins === 'number' && Number.isFinite(coins)) ? Math.floor(coins) : 0;
   const edibles = getEdibleBoxMonsters();
 
   const askEmergencyFood = (): void => {
-    const message = haveCoins >= price
-      ? `スイートポテトの非常食を ${price}コインで買う？(胃袋+${EMERGENCY_FOOD_RESTORE})`
-      : (haveCoins > 0
-        ? `非常食は${price}コインだけど、今は${haveCoins}コインだね。ある分で買う？(胃袋+${EMERGENCY_FOOD_RESTORE})`
-        : `非常食は${price}コインだけど、お金がないみたい。今回はタダでもらう？(胃袋+${EMERGENCY_FOOD_RESTORE})`);
+    const afterCoins = haveCoins - price;
+    const message = `スイートポテトの非常食を ${price}コインで買う？(胃袋+${EMERGENCY_FOOD_RESTORE})(所持金 ${haveCoins}コイン → ${afterCoins}コイン${afterCoins < 0 ? '。足りない分はツケになるよ' : ''})`;
     const opened = openConfirmDialog({
       id: 'emergency-food-buy',
       message,

@@ -88,12 +88,20 @@ window.HTMLMediaElement.prototype.load = () => {};
 window.Image = class {
   constructor() { this.src = ''; setTimeout(() => { if (this.onload) this.onload(); }, 1); }
 };
-// Canvas 2D: お絵かき解析が読む getImageData は、要求サイズぶんのバッファを返す
+// Canvas 2D: お絵かき解析が読む getImageData は、要求サイズぶんのバッファを返す。
+// お絵かき実習では window.__e2eDrawnInk を立てて、描いたインクがある状態として返す
+// (完成ゲートがインク量を見るため。実ブラウザでは描画がそのままピクセルになる)。
 window.HTMLCanvasElement.prototype.getContext = function (type, ...args) {
   if (type === '2d') {
     return new Proxy({
       fillRect: () => {}, clearRect: () => {}, strokeRect: () => {},
-      getImageData: (x, y, w, h) => ({ data: new Uint8ClampedArray(Math.max(4, (w | 0) * (h | 0) * 4)), width: w, height: h }),
+      getImageData: (x, y, w, h) => {
+        const data = new Uint8ClampedArray(Math.max(4, (w | 0) * (h | 0) * 4));
+        if (window.__e2eDrawnInk) {
+          for (let i = 0; i + 3 < data.length; i += 4) { data[i] = 200; data[i + 1] = 54; data[i + 2] = 26; data[i + 3] = 255; }
+        }
+        return { data, width: w, height: h };
+      },
       putImageData: () => {}, createImageData: (w, h) => ({ data: new Uint8ClampedArray(Math.max(4, (w | 0) * (h | 0) * 4)), width: w, height: h }),
       setTransform: () => {}, drawImage: () => {}, save: () => {}, fillText: () => {}, restore: () => {},
       beginPath: () => {}, moveTo: () => {}, lineTo: () => {}, closePath: () => {}, stroke: () => {}, fill: () => {},
@@ -640,10 +648,14 @@ async function driveBattle(plan, timeoutMs = 300000) {
     const drawModal = document.getElementById('ally-draw-modal');
     if (drawModal && drawModal.classList.contains('show')) {
       const canvas = document.getElementById('ally-draw-canvas');
+      // jsdomでは表示サイズが0になるため、実ブラウザ相当のキャンバスサイズにしておく
+      canvas.width = 300;
+      canvas.height = 200;
       const fire = (type, x, y) => canvas.dispatchEvent(new window.MouseEvent(type, { bubbles: true, clientX: x, clientY: y }));
       fire('pointerdown', 10, 10);
       for (let x = 20; x <= 320; x += 12) fire('pointermove', x, 10 + (x % 40));
       fire('pointerup', 320, 30);
+      window.__e2eDrawnInk = true; // 描いた線がピクセルとして残っている状態にする
       const nameInput = document.getElementById('ally-draw-name-input');
       if (nameInput) nameInput.value = 'テストまる';
       click('#btn-ally-draw-done');

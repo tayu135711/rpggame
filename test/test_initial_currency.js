@@ -91,8 +91,11 @@ check('通貨の初期値に非ゼロの代入が無い',
 }
 
 // --- 3. 既存セーブのロードは所持量をそのまま復元する ---
+// 2026/12/09 変更: 非常食の借金制により coins はマイナスがあり得るため、
+// 復元では 0 クランプせずセーブの値(借金含む)をそのまま戻す。
 check('ロード時にコインはセーブの値で復元される',
-  /coins = Math\.max\(0, Math\.floor\(numOr\(data\.coins, 0\)\)\);/.test(saveTs));
+  /coins = Math\.floor\(numOr\(data\.coins, 0\)\);/.test(saveTs) &&
+  !/coins = Math\.max\(0, Math\.floor\(numOr\(data\.coins/.test(saveTs));
 check('ロード時にダイヤはセーブの値で復元される',
   /diamonds = Math\.max\(0, Math\.floor\(numOr\(data\.diamonds, 0\)\)\);/.test(saveTs));
 

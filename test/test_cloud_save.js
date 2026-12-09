@@ -518,19 +518,30 @@ function makeProgressedSave() {
     check('確認したらサーバーのセーブ(coins=0)が読み込まれる', JSON.parse(localSave()).coins === 0);
     check('読み込み完了で取り込み待ちが解消される', cloudState().redeemAdoptPending === false, JSON.stringify(cloudState()));
 
-    // 競合ダイアログ経由でも、サーバーが進んでいないときは確認なしに置き換わらない
+    // 競合モーダル経由: 両方の材料と目印を見比べて選ぶ形が明示確認を兼ねるため、
+    // 進行度の確認ダイアログは重ねない(2026/12/09 統合)。選ぶ前は置き換わらない。
     window.localStorage.setItem('capture_rpg_save_v1', makeProgressedSave());
     ev(`window.CloudSave.onLocalSave(localStorage.getItem('capture_rpg_save_v1'))`);
     const putInitial2 = await directPut(makeSave(10));
     check('競合テスト用にサーバーを進められる', putInitial2.status === 200, `status=${putInitial2.status}`);
     await ev(`window.CloudSave.syncNow()`);
     await waitFor('セーブ選択モーダル(進行度確認テスト)', async () => document.body.textContent.includes('どちらの続きから遊びますか？'));
+    check('競合経由でも選ぶ前は置き換わらない', JSON.parse(localSave()).coins === 5000);
+    check('進んでいる側(この端末)におすすめの目印が出る', document.body.textContent.includes('おすすめ') && document.body.textContent.includes('進んでいる'));
     [...document.querySelectorAll('button')].find(b => b.textContent === 'サーバーの続きから遊ぶ')?.click();
-    await waitFor('競合経由でも進行度の確認が出る', async () => (await confirmOpen()) && confirmMessage().includes('進んでいない'));
-    check('競合経由でも確認前は置き換わらない', JSON.parse(localSave()).coins === 5000);
-    await clickConfirm(false); // やめる
-    await waitFor('やめたらセーブ選択モーダルへ戻る', async () => document.body.textContent.includes('どちらの続きから遊びますか？'));
-    check('競合経由でやめてもローカルが守られる', JSON.parse(localSave()).coins === 5000);
+    await waitFor('モーダルで選んだサーバーのセーブが読み込まれる', async () => {
+      const sv = localSave();
+      return sv && JSON.parse(sv).coins === 10;
+    });
+    check('見比べて選んだサーバーのセーブ(coins=10)が読み込まれる', JSON.parse(localSave()).coins === 10);
+    check('進行度の確認ダイアログは重ならない', !(await confirmOpen()));
+    // もう一度競合を作り、この端末を選ぶと進行済みセーブがサーバーへ保存される
+    window.localStorage.setItem('capture_rpg_save_v1', makeProgressedSave());
+    ev(`window.CloudSave.onLocalSave(localStorage.getItem('capture_rpg_save_v1'))`);
+    const putInitial3 = await directPut(makeSave(20));
+    check('競合テスト用にサーバーを進められる(2回目)', putInitial3.status === 200, `status=${putInitial3.status}`);
+    await ev(`window.CloudSave.syncNow()`);
+    await waitFor('セーブ選択モーダル(2回目)', async () => document.body.textContent.includes('どちらの続きから遊びますか？'));
     [...document.querySelectorAll('button')].find(b => b.textContent === 'この端末の続きから遊ぶ')?.click();
     await waitFor('この端末のセーブが保存される', async () => (await serverCoins()) === 5000);
     check('この端末の続きを選ぶと進行済みセーブがサーバーへ保存される', (await serverCoins()) === 5000);

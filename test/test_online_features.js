@@ -61,8 +61,13 @@ window.fetch = async (url, opts = {}) => {
   const json = (status, body) => ({ status, ok: status < 300, json: async () => body, text: async () => JSON.stringify(body) });
   if (u.endsWith('/api/v1/arena/me')) return json(200, { eligible: arenaEligible, partyRegistered: false, wins: 2, losses: 1 });
   if (u.endsWith('/api/v1/announcements')) return json(200, { announcements: [{ id: 1, title: 'テストお知らせ', body: '本文です', publishedAt: '2026-12-08T00:00:00Z', expiresAt: null }] });
-  if (u.endsWith('/api/v1/presents')) return json(200, { presents: [{ id: 'p1', title: 'テストプレゼント', expiresAt: '2027-01-01T00:00:00Z', claimed: claimedPresents.has('p1') }] });
-  if (u.includes('/api/v1/presents/p1/claim')) { const again = claimedPresents.has('p1'); claimedPresents.add('p1'); return json(200, { title: 'テストプレゼント', payloadJson: JSON.stringify({ coins: 77, items: [] }), alreadyClaimed: again }); }
+  if (u.endsWith('/api/v1/presents')) return json(200, { presents: [
+    { id: 'p1', title: 'テストプレゼント', expiresAt: '2027-01-01T00:00:00Z', claimed: claimedPresents.has('p1'), contents: { coins: 77, items: [{ id: 'potion', qty: 2 }, { id: 'mysteryItem', qty: 5 }] } },
+    // 旧サーバー応答(contents無し)でも壊れないことの確認用
+    { id: 'p0', title: '中身なしプレゼント', expiresAt: '2027-01-01T00:00:00Z', claimed: claimedPresents.has('p0') },
+  ] });
+  if (u.includes('/api/v1/presents/p1/claim')) { const again = claimedPresents.has('p1'); claimedPresents.add('p1'); return json(200, { title: 'テストプレゼント', payloadJson: JSON.stringify({ coins: 77, items: [{ id: 'potion', qty: 2 }] }), alreadyClaimed: again }); }
+  if (u.includes('/api/v1/presents/p0/claim')) { const again = claimedPresents.has('p0'); claimedPresents.add('p0'); return json(200, { title: '中身なしプレゼント', payloadJson: JSON.stringify({ coins: 10, items: [{ id: 'potion', qty: 1 }, { id: 'revive', qty: 1 }, { id: 'mpPotion', qty: 3 }, { id: 'sweetScent', qty: 1 }] }), alreadyClaimed: again }); }
   if (u.endsWith('/api/v1/arena/party')) return arenaParty400 ? json(400, { errorCode: 'invalid_party' }) : json(200, { registered: true });
   if (u.endsWith('/api/v1/arena/opponent')) return json(200, {
     matchId: 'm-1', opponentId: 'o-1', opponentName: 'ライバル',
@@ -180,6 +185,14 @@ async function waitFor(label, fn, timeoutMs = 15000) {
   window.OnlineHub.openPresents();
   await waitFor('プレゼント表示', async () => document.body.textContent.includes('テストプレゼント'));
   check('プレゼント専用画面が開く', document.getElementById('presents-modal').hidden === false);
+  // カードに中身が出る(表示名で解決し、知らないIDは出さない)
+  const presentsText = document.getElementById('presents-modal').textContent;
+  check('カードに中身のコインが出る', presentsText.includes('コイン77'), presentsText);
+  check('カードに中身のアイテム名が出る', presentsText.includes('きずぐすり×2'), presentsText);
+  check('知らないアイテムIDはそのまま出ない', !presentsText.includes('mysteryItem'), presentsText);
+  // contents が無い旧応答のカードは中身行なしで表示される
+  const noContentsCard = [...document.querySelectorAll('#presents-modal .present-card')].find(c => c.textContent.includes('中身なしプレゼント'));
+  check('contents無しのカードは中身行なしで出る', !!noContentsCard && !noContentsCard.textContent.includes('中身：'), noContentsCard && noContentsCard.textContent);
   window.localStorage.setItem('capture_rpg_save_v1', JSON.stringify({
     version: 4, coins: 50, diamonds: 0, stageProofs: 0,
     consumables: { potion: 1, revive: 0, catchInsurance: 0, mpPotion: 0 },
@@ -191,15 +204,27 @@ async function waitFor(label, fn, timeoutMs = 15000) {
   claimBtn.click();
   await waitFor('セーブへのコイン付与', async () => savedCoins() === 127);
   check('タイトルではセーブJSONへコインが付与される', savedCoins() === 127, String(savedCoins()));
+  // 受け取りトーストに中身が含まれる
+  const toastText = document.getElementById('toast').textContent;
+  check('受け取りトーストに中身が含まれる', toastText.includes('コイン77') && toastText.includes('きずぐすり×2') && toastText.includes('受け取りました'), toastText);
   check('タイトルでは変数のコインを触らない', window.coins === 100, String(window.coins));
   const savedAfterClaim = JSON.parse(window.localStorage.getItem('capture_rpg_save_v1'));
   check('セーブに付与済みの控えが残る', Array.isArray(savedAfterClaim.presentGrantedIds) && savedAfterClaim.presentGrantedIds.includes('p1'));
   // 受け取り直し（応答消失の救済）: ボタンが出て、二重付与されない
   await waitFor('受け取り直しボタン', async () => [...document.querySelectorAll('button')].some(b => b.textContent === '受け取り直す'));
   check('受け取り済みに受け取り直すボタンがある', true);
+  // 受け取り済みのカードでも中身が見える
+  check('受け取り済みカードにも中身が出る', document.getElementById('presents-modal').textContent.includes('コイン77'));
   [...document.querySelectorAll('button')].find(b => b.textContent === '受け取り直す').click();
   await new Promise(r => setTimeout(r, 300));
   check('受け取り直しで二重付与されない', savedCoins() === 127, String(savedCoins()));
+
+  // 品目が多いプレゼントはトーストが要約される(先頭3つ＋「など」)
+  const p0Card = [...document.querySelectorAll('#presents-modal .present-card')].find(c => c.textContent.includes('中身なしプレゼント'));
+  p0Card.querySelector('button').click();
+  await waitFor('多品目プレゼントの付与', async () => savedCoins() === 137);
+  const toastText2 = document.getElementById('toast').textContent;
+  check('多品目のトーストは要約される', toastText2.includes('コイン10') && toastText2.includes('などを受け取りました'), toastText2);
 
   // セーブが無い状態の控えは、ゲーム開始時に付与される
   window.localStorage.removeItem('capture_rpg_save_v1');
@@ -575,8 +600,30 @@ async function waitFor(label, fn, timeoutMs = 15000) {
   window.saveGame = () => true;
   const rosterCount = () => window.eval('party.length + (typeof box !== "undefined" ? box.length : 0)');
   const partyBefore = rosterCount();
-  // 全面を炎の色で塗った絵として解析させる(色判定は炎・塗り量は最大になる)
   const origGetContext = window.HTMLCanvasElement.prototype.getContext;
+  // 白紙のまま完成させようとしても仲間は生まれず、AIも呼ばれず、描画画面に留まる
+  window.HTMLCanvasElement.prototype.getContext = function () {
+    const base = origGetContext.call(this);
+    return Object.assign(base, {
+      getImageData: (x, y, w, h) => ({ data: new Uint8ClampedArray(w * h * 4), width: w, height: h }),
+    });
+  };
+  const describeCallsBefore = calls.filter(c => c.includes('/drawn-ally/describe')).length;
+  window.startCharacterDrawEvent(() => {});
+  const blankCanvas = document.getElementById('ally-draw-canvas');
+  blankCanvas.width = 300;
+  blankCanvas.height = 200;
+  window.eval('allyDrawState.drawnLength = 0; allyDrawState.strokeCount = 0;');
+  document.getElementById('btn-ally-draw-done').click();
+  // 白紙ガードは同期的に効くため、他のトーストに上書きされる前に確認する
+  const blankToastText = document.getElementById('toast').textContent;
+  await new Promise(r => setTimeout(r, 300));
+  check('白紙では「なにか書こう！」が出る', blankToastText.includes('なにか書こう'), blankToastText);
+  check('白紙では仲間が生まれない', rosterCount() === partyBefore);
+  check('白紙ではAI(describe)が呼ばれない',
+    calls.filter(c => c.includes('/drawn-ally/describe')).length === describeCallsBefore);
+  check('白紙では描画画面に留まる', document.getElementById('ally-draw-modal').classList.contains('show'));
+  // 全面を炎の色で塗った絵として解析させる(色判定は炎・塗り量は最大になる)
   window.HTMLCanvasElement.prototype.getContext = function () {
     const base = origGetContext.call(this);
     return Object.assign(base, {
@@ -604,11 +651,11 @@ async function waitFor(label, fn, timeoutMs = 15000) {
   check('技の説明は型の説明(AI説明は不採用)', !!aiFighter
     && !aiFighter.typeRef.skillProfile.desc.includes('採用されない'));
   check('性格が保存される', !!aiFighter && aiFighter.drawnPersonality === 'げんきもの');
-  // 全面塗り(coverage=1)で予算を出し、attack寄せ(攻撃×1.12・HP×0.94)後の期待値と比べる
+  // 全面塗り(coverage=1)で予算を出し、attack寄せ(攻撃×1.12・HP÷1.12)後の期待値と比べる
   const expected = JSON.parse(window.eval('JSON.stringify((() => {'
     + ' const mid = interpolateAllyDrawBaseHp(getHighestClearedStageNo());'
     + ' const eff = Math.round(mid * 1.15); const b = calcRecruitStats(eff, false);'
-    + ' return { atk: Math.round(b.atk * 1.12), maxHp: Math.round(b.maxHp * 0.94) }; })())'));
+    + ' return { atk: Math.round(b.atk * 1.12), maxHp: Math.round(b.maxHp / 1.12) }; })())'));
   check('attack寄せで能力が配分される', !!aiFighter && aiFighter.atk === expected.atk && aiFighter.maxHp === expected.maxHp,
     aiFighter ? `atk=${aiFighter.atk}/${expected.atk} maxHp=${aiFighter.maxHp}/${expected.maxHp}` : 'no fighter');
   check('説明APIが呼ばれデザインAPIは呼ばれない',

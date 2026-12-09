@@ -14168,7 +14168,7 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
 /* 2026/12/02(G): ボス戦のときだけ敵HPゲージを大きく出す。tier-boss-frame(金縁+光彩)と併用する。
    幅・バーの高さ・パディングを上げる。名前も出す(ボスゲージには名前が付くのが普通)。
    HPの数字(#enemy-hp-text)は今まで通り出さない。上の位置(top)は tier-boss-frame のまま変えない
-   (タイトルは3.2秒で消えるので、導入時の一時的な重なり以外はぶつからない)。 */
+   (戦闘タイトルとの重なりは下のルールでタイトル側をゲージの下へ下げて避ける)。 */
 #enemy-hp-float.boss-gauge {
   width: min(520px, 90vw);
   padding: 8px 14px;
@@ -14182,6 +14182,17 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
 }
 #enemy-hp-float.boss-gauge #enemy-name {
   display: inline;
+}
+
+/* 2026/12/09 修正(実機報告): ボス登場の表示とHPゲージが重なっていた。
+   (1) 登場シネマティック中はHPゲージを隠す(登場キャプションとぶつからない。終わると戻る)
+   (2) ボスゲージ表示中は戦闘タイトルをゲージの下へ下げる
+       (従来の top:60px がゲージの 38〜105px の中に入り、文字が透けて重なって見えた) */
+#enemy-hp-float { transition: opacity .3s ease; }
+#battle-stage-wrap:has(#boss-entrance-cinematic.active) #enemy-hp-float { opacity: 0; pointer-events: none; }
+#battle-stage-wrap:has(#enemy-hp-float.tier-boss-frame) #battle-title { top: 112px; }
+@media (max-width: 700px) {
+  #battle-stage-wrap:has(#enemy-hp-float.tier-boss-frame) #battle-title { top: 160px; }
 }
 
 /* 2026/12/09: 行動順タイムラインは常時非表示として廃止(ユーザー決定)。
@@ -15695,6 +15706,7 @@ body.field-ui-blocked #hud {
 .present-card.claimed { opacity: .75; box-shadow: 2px 2px 0 var(--ink); }
 .present-info { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .present-title { font-size: var(--fs-sm); font-weight: 950; color: var(--plum); }
+.present-contents { font-size: var(--fs-xs); font-weight: 900; color: var(--ink); }
 .present-expiry { font-size: var(--fs-xs); font-weight: 800; opacity: .75; }
 .present-claim-btn { flex: 0 0 auto; background: var(--plum); box-shadow: 0 0 0 3px var(--gold), 3px 3px 0 var(--ink); }
 .present-claimed-chip {

@@ -1976,6 +1976,26 @@ function closeIslandOverlay() {
 // battle-ui.ts のボス撃破後タイマーなど、別ファイルから島へ戻す経路で使う。
 // classic scriptでも暗黙にwindowへ載るとは限らないため、明示的に公開する。
 window.openIslandOverlay = openIslandOverlay;
+
+// 2026/12/09 追加: セーブ読み込み直後の再描画だけを行う。
+// openIslandOverlay は全回復・ログインボーナス・ED判定などの副作用があるため呼ばず、
+// ステージ一覧・店の解放見た目・島の境界など、表示だけを復元後のセーブに合わせる。
+function refreshIslandAfterSaveRestore(): void {
+  if (!islandOverlayOpen) return;
+  renderStageSelectGrid();
+  renderExStageSelectGrid();
+  updateStageSelectHud();
+  refreshItemShopLockVisual();
+  refreshDiamondShopLockVisual();
+  refreshFusionShopLockVisual();
+  if (typeof syncIslandBoundaryVisuals === 'function' && typeof getCurrentIslandRadius === 'function') {
+    syncIslandBoundaryVisuals(getCurrentIslandRadius());
+  }
+  updateStaminaUI();
+  refreshEventTabLoginBadge();
+  takeoNPC.visible = !(typeof storyFlags !== 'undefined' && storyFlags.seenTakeoCurseAftermath);
+}
+window.refreshIslandAfterSaveRestore = refreshIslandAfterSaveRestore;
 window.closeIslandOverlay = closeIslandOverlay;
 
 /* ---------------------------------------------------------
@@ -3248,8 +3268,10 @@ function prepareStageEntryDeparture(): boolean {
   if (typeof regenStamina === 'function') regenStamina();
   if (typeof tickAllFreshness === 'function') tickAllFreshness();
   if (typeof stamina !== 'undefined' && stamina <= 0) {
-    if (typeof tryGrantEmergencyFood === 'function' && tryGrantEmergencyFood()) {
-      return false; // 非常食の会話を表示。もう一度「出発する」を押してもらう
+    // 2026/12/09 変更: 胃袋0のときは確認フロー(冷蔵庫の子を食べる導入/非常食の購入確認)を出す。
+    // 回復したら、もう一度「出発する」を押してもらう。
+    if (typeof startStomachEmptyGuidance === 'function' && startStomachEmptyGuidance()) {
+      return false;
     }
     const helpMsg = (typeof getStomachDepletedHelpMessage === 'function')
       ? getStomachDepletedHelpMessage()

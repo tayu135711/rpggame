@@ -4373,7 +4373,8 @@ function updateAttackMotions() {
         mesh.scale.set(s, s, s);
         mesh.position.y = 0.35 * Math.sin(t * Math.PI);
       }
-      mesh.rotation.y += 0.3 * defeatSpin * (defeatProfile && typeof defeatProfile.fxSpeed === 'number' ? defeatProfile.fxSpeed : 1);
+      // 回転は時間で決める(フレームごとに足すとフレームレートで速さが変わる)
+      mesh.rotation.y = (mesh.userData.baseRotationY ?? (allyModels.includes(mesh) ? Math.PI : 0)) + t * Math.PI * 3 * defeatSpin * (defeatProfile && typeof defeatProfile.fxSpeed === 'number' ? defeatProfile.fxSpeed : 1);
       if (defeatProfile && defeatProfile.flavor === 'tremble') mesh.rotation.z = Math.sin(t * Math.PI * 10) * 0.08 * (1 - t);
       (da.mats || []).forEach((m: any) => { m.opacity = 1 - t; });
       if (t >= 1) {
@@ -4462,6 +4463,13 @@ function updateAttackMotions() {
     if (mesh.userData.atkAnim) {
       const a = mesh.userData.atkAnim;
       const t = Math.min(1, (battleNow() - a.start) / a.duration);
+      // 2026/12/09 修正: 大きさ・高さ・傾きは毎フレーム基準へ戻してから各モーションが決める。
+      // 戻さないと、基準を決め直さないモーション(転がり等)で味付けの伸縮が毎フレーム積み上がり、
+      // フレームレートで見え方が変わってしまう(全キャラ数値点検で発見)
+      mesh.scale.set(baseScale, baseScale, baseScale);
+      mesh.position.y = 0;
+      mesh.rotation.x = 0;
+      mesh.rotation.z = 0;
 
       if (!a.attackSfxPlayed && t >= getAttackMotionSoundRatio(a.type, a.isEnemy)) {
         a.attackSfxPlayed = true;
@@ -4713,16 +4721,16 @@ function updateAttackMotions() {
         const phase2End = 0.70;
         if (t < phase1End) {
           const tp = t / phase1End;
-          const s = baseScale * (1 + tp * 0.45);
-          mesh.scale.set(s, s * (1 + tp * 0.25), s);
+          const s = baseScale * (1 + tp * 0.30);
+          mesh.scale.set(s, s * (1 + tp * 0.18), s);
           mesh.position.z = a.baseZ - slamFwd * tp * 0.8;
           mesh.rotation.x = slamFwd * tp * 0.3;
           mesh.position.x = a.baseX;
         } else if (t < phase2End) {
           const tp = (t - phase1End) / (phase2End - phase1End);
           const squash = 1 - tp * 0.55;
-          const s = baseScale * 1.45;
-          mesh.scale.set(s * (1 + tp * 0.4), s * squash, s * (1 + tp * 0.4));
+          const s = baseScale * 1.22;
+          mesh.scale.set(s * (1 + tp * 0.22), s * squash, s * (1 + tp * 0.22));
           mesh.position.z = a.baseZ - slamFwd * 0.8 + slamFwd * tp * 3.5;
           mesh.position.y = -tp * 0.25;
           mesh.rotation.x = slamFwd * (0.3 - tp * 0.6);
@@ -4738,7 +4746,7 @@ function updateAttackMotions() {
           const bounce = Math.sin(tp * Math.PI) * 0.15;
           mesh.scale.set(baseScale * (1 + bounce * 0.1), baseScale * (1 - bounce * 0.05), baseScale * (1 + bounce * 0.1));
           mesh.position.z = a.baseZ + slamFwd * (1 - tp) * 2.7;
-          mesh.position.y = Math.sin(tp * Math.PI) * 0.08;
+          mesh.position.y = -0.25 * (1 - tp) + Math.sin(tp * Math.PI) * 0.08;
           mesh.rotation.x = -slamFwd * (1 - tp) * 0.3;
           mesh.position.x = a.baseX;
         }
@@ -4769,7 +4777,7 @@ function updateAttackMotions() {
           const lunge = Math.sin(tp * Math.PI) * 0.85;
           mesh.position.z = a.baseZ + a.dir.z * lunge + Math.sin(tp * Math.PI) * 0.12;
           mesh.position.x = a.baseX + a.dir.x * lunge;
-          mesh.rotation.y = spinBaseY - 0.5 + tp * Math.PI * 5.5; // 技ごとに回転の勢いを強める
+          mesh.rotation.y = spinBaseY - 0.5 + tp * (Math.PI * 4 + 0.5); // 2回転して元の向きに戻る(終わりに向きが跳ばない)
           const s = baseScale * (1 + Math.sin(tp * Math.PI) * 0.2);
           mesh.scale.set(s, s, s);
           if (tp > 0.45 && tp < 0.6 && !a.shockwaveTriggered) {
@@ -5012,7 +5020,8 @@ function updateAttackMotions() {
         } else {
           const tp = (t - windupEnd) / (1 - windupEnd);
           const lunge = Math.sin(tp * Math.PI) * 0.85;
-          mesh.position.z = a.baseZ + a.dir.z * lunge;
+          // 溜めで引いた分をなだらかに戻しながら転がる(境目で跳ばない)
+          mesh.position.z = a.baseZ + a.dir.z * (lunge - 0.2 * (1 - tp));
           mesh.position.x = a.baseX + a.dir.x * lunge;
           mesh.rotation.x = tp * Math.PI * 4;
           mesh.position.y = -0.05 * Math.sin(tp * Math.PI);
@@ -5081,8 +5090,10 @@ function updateAttackMotions() {
         } else {
           const tp = (t - strikeEnd) / (1 - strikeEnd);
           const easedBack = 1 - Math.pow(1 - tp, 3);
-          mesh.position.x = a.baseX + a.dir.x * 0.18 * (1 - easedBack);
-          mesh.position.z = a.baseZ + a.dir.z * 0.18 * (1 - easedBack);
+          // 打撃の終わりの位置(reach)から戻る。0.18から戻すと一瞬で跳んでしまう
+          const reachBack = a.type === 'headbutt' ? 1.04 : a.type === 'claw' ? 0.92 : 0.82;
+          mesh.position.x = a.baseX + a.dir.x * reachBack * (1 - easedBack);
+          mesh.position.z = a.baseZ + a.dir.z * reachBack * (1 - easedBack);
           mesh.position.y = Math.sin(tp * Math.PI) * 0.035;
           mesh.rotation.x *= 1 - easedBack;
           mesh.rotation.y = ((mesh.userData.baseRotationY ?? (enemyBattleModels.includes(mesh) ? 0 : Math.PI))) + ((mesh.rotation.y || 0) - ((mesh.userData.baseRotationY ?? (enemyBattleModels.includes(mesh) ? 0 : Math.PI)))) * (1 - easedBack);
@@ -5237,9 +5248,14 @@ function updateAttackMotions() {
         // ・撃つ技(bolt)の溜め中は位置の味付けを弱める(溜め中にふらふら動かない)
         // ・跳ぶ・体当たりの最中は上下の味付けを弱める(二重に跳ねない)
         // ・ゆれる本体(wobble)に伸縮の味付けを重ねるときは弱める(二重に潰れない)
-        const moveScale = (a.type === 'bolt' && t < 0.46) ? 0.3 : 1;
+        // boltの溜め中は弱めるが、発射の瞬間に急に強くなると跳んで見えるので、なだらかに戻す
+        const moveScale = a.type !== 'bolt' ? 1 : t < 0.40 ? 0.3 : t < 0.52 ? 0.3 + 0.7 * ((t - 0.40) / 0.12) : 1;
         const yScale = (a.type === 'jump' || a.type === 'bodyslam') ? 0.4 : 1;
         const sqScale = a.type === 'wobble' ? 0.5 : 1;
+        // rotation.y の味付けは「本体が決めた向き+ひねり」で計算する。
+        // 毎フレーム足すと積み上がって回り続ける(フレームレートでも変わる)ため、
+        // 本体が向きを決め直したフレームではその値を基準にし、そうでないフレームでは前回の基準を使う
+        let flavorTwist = 0;
         switch (cp.flavor) {
           case 'zigzag': {
             const off = wave * 0.20 * amp * env * moveScale;
@@ -5255,7 +5271,8 @@ function updateAttackMotions() {
             break;
           }
           case 'corkscrew': {
-            mesh.rotation.y += spinDir * env * Math.PI * 1.6 * amp * rotScale;
+            // ひねりは終わりに元の向きへ戻る形にする(途中で切れると向きが跳ぶ)
+            flavorTwist = rotScale >= 1 ? spinDir * (t * t * (3 - 2 * t)) * Math.PI * 2 : spinDir * env * Math.PI * 0.6 * amp * rotScale;
             mesh.position.y += env * 0.16 * amp * yScale * moveScale;
             mesh.rotation.z += Math.sin(t * Math.PI * 2) * 0.08 * amp;
             break;
@@ -5288,7 +5305,7 @@ function updateAttackMotions() {
             mesh.position.x += Math.sin(ang) * 0.22 * amp * rotScale * moveScale;
             mesh.position.z += (1 - Math.cos(ang)) * 0.12 * amp * (a.isEnemy ? -1 : 1) * rotScale * moveScale;
             mesh.position.y += env * 0.14 * amp * yScale * moveScale;
-            mesh.rotation.y += spinDir * env * Math.PI * 0.8 * rotScale;
+            flavorTwist = spinDir * env * Math.PI * 0.8 * rotScale;
             break;
           }
           case 'tremble': {
@@ -5324,7 +5341,7 @@ function updateAttackMotions() {
             break;
           }
           case 'spinTwirl': {
-            mesh.rotation.y += spinDir * env * Math.PI * 1.2 * amp * rotScale;
+            flavorTwist = rotScale >= 1 ? spinDir * (t * t * (3 - 2 * t)) * Math.PI * 2 : spinDir * env * Math.PI * 0.5 * rotScale;
             mesh.position.y += env * 0.12 * amp;
             break;
           }
@@ -5336,7 +5353,7 @@ function updateAttackMotions() {
           }
           case 'riseTwist': {
             mesh.position.y += env * 0.26 * amp;
-            mesh.rotation.y += spinDir * env * Math.PI * 0.7 * amp * rotScale;
+            flavorTwist = spinDir * env * Math.PI * 0.7 * amp * rotScale;
             mesh.rotation.z += Math.sin(t * Math.PI * 2) * 0.06 * amp;
             break;
           }
@@ -5345,6 +5362,14 @@ function updateAttackMotions() {
             mesh.rotation.z += wave * 0.06 * amp * env;
             break;
           }
+        }
+        if (flavorTwist !== 0) {
+          const baseYNow = mesh.rotation.y;
+          const baseContribution = (typeof a._flavorLastY === 'number' && Math.abs(baseYNow - a._flavorLastY) < 1e-9 && typeof a._flavorBaseY === 'number')
+            ? a._flavorBaseY : baseYNow;
+          a._flavorBaseY = baseContribution;
+          mesh.rotation.y = baseContribution + flavorTwist;
+          a._flavorLastY = mesh.rotation.y;
         }
         // 腕の使い方もキャラごとに変える(腕があるモデルだけ。手足を新しく作ることはしない)
         if (mesh.userData.armL && mesh.userData.armR && cp.armStyle && cp.armStyle !== 'none') {
@@ -5389,7 +5414,8 @@ function updateAttackMotions() {
       // 当たる直前に少し引いて縮み、当たる瞬間に前へ伸びて潰れる(オーバーシュート)。
       // 本体の長さ・当たる瞬間は変えない。包絡線は両端で0なので終わりには元に戻る。
       if (t > 0 && t < 1 && !a.lordSmash && !a.bossUltimate && a.type !== 'breath') {
-        const punchAmp = cp && typeof cp.flavorAmp === 'number' ? 0.75 + cp.flavorAmp * 0.45 : 1;
+        // 体当たりは本体が大きく膨らむので、打撃の伸縮は弱める(重なって膨らみすぎない)
+        const punchAmp = (cp && typeof cp.flavorAmp === 'number' ? 0.75 + cp.flavorAmp * 0.45 : 1) * (a.type === 'bodyslam' ? 0.45 : 1);
         const dirLenP = Math.hypot(a.dir.x, a.dir.z) || 1;
         const pdx = a.dir.x / dirLenP;
         const pdz = a.dir.z / dirLenP;
@@ -5472,7 +5498,9 @@ function updateAttackMotions() {
       mesh.position.x = bx + knockEased * knockPower * dirX - shake * dirZ;
       mesh.position.z = bz + knockEased * knockPower * dirZ + shake * dirX;
       // 押し出される弧: 地面を滑るのではなく、少し浮いて後ろへ下がる
-      mesh.position.y += knockEased * (1 - knockEased) * 4 * 0.05 * flinch;
+      // 高さと傾きは毎フレーム基準から決める(足すと積み上がって上に飛んでしまう)
+      mesh.position.y = knockEased * (1 - knockEased) * 4 * 0.05 * flinch;
+      mesh.rotation.z = 0;
 
       // 衝撃でのけぞる角度
       mesh.rotation.x = -knockEased * (h.critical ? 0.26 : h.weak ? 0.24 : h.big ? 0.18 : 0.12) * flinch * (dirZ < 0 ? -1 : 1);

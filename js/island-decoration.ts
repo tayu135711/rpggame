@@ -2349,9 +2349,10 @@ function openDexStandModal(): void {
   dexstandBgmBeforeOpen = (typeof getCurrentBgmSrc === 'function') ? getCurrentBgmSrc() : null;
   const infoEl = document.getElementById('dexstand-complete-info');
   if (infoEl) {
-    const total = (typeof getDexCapturableTotal === 'function') ? getDexCapturableTotal() : 0;
+    // 2026/12/09 修正: 新種追加後は現在の総数を「ぜんぶ集めた」と言えなくなるため、
+    // 種数の数字を出さず達成の記念として表示する(達成日は初回達成日のまま)。
     const dateText = (typeof dexCompletedAt === 'string' && dexCompletedAt) ? `達成日 ${dexCompletedAt}` : '';
-    infoEl.textContent = `★ ずかんコンプリート！ 図鑑マスター ★ つかまえられる ${total}種を ぜんぶ集めた！ ${dateText}`;
+    infoEl.textContent = `★ ずかんコンプリート！ 図鑑マスター ★ つかまえられる種を ぜんぶ集めた！ ${dateText}`;
   }
   renderDexStandTracks();
   modal.style.display = 'flex';

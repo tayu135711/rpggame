@@ -11,7 +11,8 @@
    - ボックスの子を「食べる」と、その子は消滅して胃袋が回復する
    - 食べる前に確認ダイアログを出す(「今日はもう表示しない」で以降スキップ可)
    - 箱もからっぽ・胃袋もからっぽの時だけ、スイートポテトが非常食をくれる
-     (2026/08/09修正: 現実カレンダーの1日1回ではなく、EMERGENCY_FOOD_COOLDOWN_MSごとの実時間クールダウン制)
+     (2026/12/09変更: クールダウン制を廃止し、EMERGENCY_FOOD_PRICE=300コイン制にした。
+      コイン不足時は払える分だけ払い、0コインでも救済は行う=詰み防止)
 
    【食中毒システム】(仕様書「12_食中毒システム(理不尽版)」より、確定仕様)
    - 食べた瞬間に安全/食中毒を内部で確定させるが、結果はプレイヤーには見せない
@@ -177,8 +178,9 @@ function requestEatFish(kind?: FreshnessStatus, speciesName?: string): void {
     showToast('食べられる魚が ないよ。島の釣り場で つってみよう！');
     return;
   }
-  // 2026/10/15 更新: 胃袋がMAXでも、仲間のHPが減っていれば回復として食べられる
-  if (typeof stamina !== 'undefined' && stamina >= MAX_STAMINA && !canPartyHealOnEat()) {
+  // 2026/12/09 変更: 魚は胃袋(出発回数)を回復しなくなった。食べる意味はHP回復と栄養補給だけなので、
+  // HPが全員まんたんで栄養もバランスが取れているときだけ「おなかいっぱい」で止める。
+  if (!canPartyHealOnEat() && typeof nutrientBuffer !== 'undefined' && isNutritionBufferBalanced(nutrientBuffer)) {
     showToast('もう おなかいっぱいで HPもまんたんだよ');
     return;
   }
@@ -231,14 +233,10 @@ function eatFishOfStatus(status: FreshnessStatus, speciesName?: string): void {
     showToast('食べられる魚が ないよ。島の釣り場で つってみよう！');
     return;
   }
-  // 2026/11/04 追加: 魚も鮮度で食べたときの強さが変わる(魚は消費期限型。もうすぐ期限=85%)。胃袋の回復は最低1
+  // 2026/11/04 追加: 魚も鮮度で食べたときの強さが変わる(魚は消費期限型。もうすぐ期限=85%)
+  // 2026/12/09 変更: 魚は胃袋(出発回数)を回復しない仕様にした(入手が早く、胃袋の門番が
+  // 実質なくなっていたため)。魚の役割はHP回復・栄養補給・プレゼント・料理の材料に絞る。
   const fishEatMult = (typeof getFreshnessEatMultByStatus === 'function') ? getFreshnessEatMultByStatus(status, 'use') : 1;
-  // 2026/12/03 変更(バグ修正の弾): 傷んだ魚(SPOILED)の胃袋回復は 0 にする。
-  // 以前は 0.85 の下限が SPOILED にも掛かり、傷んだマグロのほうが新鮮なアジより回復していた。
-  // FRESH・EXPIRED の 0.85 の下限は残す。
-  const restore = status === FRESHNESS_STATUS.SPOILED
-    ? 0
-    : Math.max(1, Math.round(consumed.eatRestore * Math.max(fishEatMult, 0.85)));
   const fishName = consumed.name;
 
   // 食中毒の抽選は「食べた瞬間」に内部で確定させる(結果は見せない)。新鮮な魚は必ず安全
@@ -261,8 +259,6 @@ function eatFishOfStatus(status: FreshnessStatus, speciesName?: string): void {
     fishHealNote = '<br><span style="font-size:var(--fs-xs); color:var(--green);">なかま全員のHPが すこし回復した！</span>';
   }
 
-  if (typeof stamina !== 'undefined') stamina = Math.min(MAX_STAMINA, stamina + restore);
-  if (typeof updateStaminaUI === 'function') updateStaminaUI();
   if (typeof updateFishUI === 'function') updateFishUI();
   // 2026/12/05 変更(実機指摘): 結果トーストは食事演出が閉じてから出す。
   // 以前は演出と同時に出て、下部中央の食事カードに重なり互いに読めなかった。
@@ -271,17 +267,17 @@ function eatFishOfStatus(status: FreshnessStatus, speciesName?: string): void {
   const showEatFishResultToasts = () => {
     if (status === FRESHNESS_STATUS.FRESH) {
       // 2026/11/18 改善: トーストを1行に凝縮し、何が起きたかを一目で分かるように簡略化
+      // 2026/12/09 変更: 魚は胃袋を回復しないので、HP回復と栄養だけを出す
       const nutrientPart = fishNutrientName ? ` / ${fishNutrientName}（連携攻撃）` : '';
-      showToast(`🍽️ ${fishName}を食べた！ 胃袋+${restore}${fishHealNote ? ' / HP回復' : ''}${nutrientPart}`, { duration: 2800 });
+      showToast(`🍽️ ${fishName}を食べた！${fishHealNote ? ' HP回復' : ''}${nutrientPart}`, { duration: 2800 });
     } else if (status === FRESHNESS_STATUS.EXPIRED) {
       // もうすぐ期限(消費期限型の警告段階)。まだ安全なので、「早めに食べて正解」と伝える
       const nutrientPart = fishNutrientName ? ` / ${fishNutrientName}（連携攻撃）` : '';
-      showToast(`🍽️ ${fishName}を食べた！ 胃袋+${restore}${nutrientPart}（早めに食べて正解）`, { duration: 2800 });
+      showToast(`🍽️ ${fishName}を食べた！${fishHealNote ? ' HP回復' : ''}${nutrientPart}（早めに食べて正解）`, { duration: 2800 });
     } else {
       // 消費期限切れ: 仲間を食べた時と同じ「前兆だけ見せて、結果は見せない」演出
       showToast(`<span style="color:var(--red);">……なんだか ちょっと へんな においが した きがする……</span>`);
       eatFishToastTimers.push(setTimeout(() => {
-        // 2026/12/03 変更(バグ修正の弾): 傷んだ魚は胃袋が回復しないので、回復量は出さない。
         showToast(`${fishName}を むしゃむしゃ……食べた！`);
       }, 1000));
     }
@@ -1976,15 +1972,13 @@ window.foodPoisonRewardMult = 1;
 /* ---------------------------------------------------------
    非常食(スイートポテトの救済措置): ボックス・胃袋の両方が空の時だけ
 --------------------------------------------------------- */
-// 2026/08/09 修正: 「現実のカレンダー日付が変わるまで再取得不可」だと、日付境界を
-// またぐタイミング次第で「胃袋0・ボックス0・非常食も使用済み」から一切抜け出せない
-// 詰み事故が起こり得た。実時間クールダウン(EMERGENCY_FOOD_COOLDOWN_MS = ゲーム内1日ぶん)に統一する。
-// 2026/12/03 追加(小バグS10): 緊急食のクールダウン(最後に渡した時刻)。今まで localStorage の
-// 別キー('emergencyFoodLastAt')にあったため、セーブを消してもクールダウンが残ったり、
-// 別のセーブでは効かなかったりした。セーブの中に入れる(save.ts で保存・復元する)。
+// 2026/12/09 変更: クールダウン制(1時間に1回・無料)を廃止し、300コイン制にした。
+// 待ち時間で詰む事故はなくなり、代わりにコインが対価になる。コインが足りないときは
+// 払える分だけ払い、0コインでも救済自体は必ず行う(詰み防止を最優先する)。
+// emergencyFoodLastAt は旧セーブ互換のため残す(保存・復元はするが、判定には使わない)。
 let emergencyFoodLastAt = 0;
 let emergencyFoodMigrated = false;
-/** 緊急食の最後に渡した時刻。旧 localStorage キーが残っていれば一度だけ移行して消す */
+/** 緊急食の最後に渡した時刻。旧 localStorage キーが残っていれば一度だけ移行して消す(互換用) */
 function getEmergencyFoodLastAt(): number {
   if (!emergencyFoodMigrated) {
     emergencyFoodMigrated = true;
@@ -1998,12 +1992,9 @@ function getEmergencyFoodLastAt(): number {
   }
   return emergencyFoodLastAt;
 }
-function isEmergencyFoodAvailableToday(): boolean {
-  const lastAt = getEmergencyFoodLastAt();
-  const cooldown = (typeof EMERGENCY_FOOD_COOLDOWN_MS === 'number') ? EMERGENCY_FOOD_COOLDOWN_MS : HOUR_MS;
-  // 2026/12/08 修正(監視監査): 時計を戻すと待ち時間が名目上限を超えて延びるため、
-  // 未来のlastAtは現在時刻として扱い、待ち時間をクールダウン以内に収める。
-  return (Date.now() - Math.min(lastAt, Date.now())) >= cooldown;
+/** 非常食の値段(コイン)。config.ts の EMERGENCY_FOOD_PRICE を参照する */
+function getEmergencyFoodPrice(): number {
+  return (typeof EMERGENCY_FOOD_PRICE === 'number' && EMERGENCY_FOOD_PRICE > 0) ? EMERGENCY_FOOD_PRICE : 300;
 }
 
 /**
@@ -2031,48 +2022,42 @@ function getStomachDepletedHelpMessage(): string {
     return '胃袋が空っぽ…「もちもの」の「れいぞうこ(ボックス)」から仲間を食べて回復しよう！';
   }
 
-  // 2. 食べられる魚を持っている場合
-  // 2026/10/13 変更: 傷んだ魚(消費期限切れ)は「食べて回復しよう」と案内しない。傷んでいない魚の数で判断する
-  const fishFood = (typeof getEdibleFishCount === 'function')
-    ? getEdibleFishCount()
-    : Number(typeof fishFoodCount !== 'undefined' ? fishFoodCount : 0);
-  if (fishFood > 0) {
-    return '胃袋が空っぽ…「もちもの」の魚を食べて回復しよう！';
-  }
-
-  // 3. 釣り竿とエサがある場合
-  const rodTier = Number(typeof fishingRodTier !== 'undefined' ? fishingRodTier : 0);
-  const bait = Number(typeof baitCount !== 'undefined' ? baitCount : 0);
-  if (rodTier > 0 && bait > 0) {
-    return '胃袋が空っぽ…島の海岸で魚を釣って食べよう！';
-  }
-
-  // 4. どうぐ屋でエサが買える場合 (コインあり)
+  // 2. 非常食(300コイン。足りなくても払える分だけで救済される)
+  // 2026/12/09 変更: 魚は胃袋を回復しなくなったため、魚・釣りへの案内は外した。
+  // 胃袋の回復手段は「冷蔵庫の仲間を食べる」と「非常食」の2つだけ。
   const currentCoins = Number(typeof coins !== 'undefined' ? coins : 0);
-  // 2026/09/11 修正(バグ): 上と同じ理由で、実際の解放判定(isItemShopUnlocked)に統一する。
-  const shopUnlocked = (typeof window !== 'undefined' && typeof window.isItemShopUnlocked === 'function') ? window.isItemShopUnlocked() : true;
-  if (shopUnlocked && currentCoins >= 10) {
-    return '胃袋が空っぽ…どうぐ屋で「えさ」を買って、魚を釣って食べよう！';
+  const price = getEmergencyFoodPrice();
+  if (currentCoins >= price) {
+    return `胃袋が空っぽ…スイートポテトの非常食(${price}コイン)で満たそう！`;
   }
-
-  // 5. 非常食のクールダウン待ち時間
-  const lastAt = getEmergencyFoodLastAt();
-  const cooldown = (typeof EMERGENCY_FOOD_COOLDOWN_MS === 'number') ? EMERGENCY_FOOD_COOLDOWN_MS : HOUR_MS;
-  const remainMs = Math.min(cooldown, Math.max(0, cooldown - (Date.now() - Math.min(lastAt, Date.now()))));
-  const remainMin = Math.max(1, Math.ceil(remainMs / 60000));
-
-  return `胃袋が空っぽ…スイートポテトの非常食まであと約${remainMin}分待つか、クイズでコインを集めよう！`;
+  return `胃袋が空っぽ…クイズでコインを集めるか、スイートポテトの非常食(${price}コイン。足りない分はまけてくれるよ)で満たそう！`;
 }
 window.getStomachDepletedHelpMessage = getStomachDepletedHelpMessage;
 
+/** ボックス内の「食べられる」仲間の一覧(スイートポテト・タケオを除く) */
+function getEdibleBoxMonsters(): Fighter[] {
+  if (typeof box === 'undefined' || !Array.isArray(box)) return [];
+  return box.filter((f: Fighter) => {
+    if (!f) return false;
+    if (f.isSweetPotatoAlly || f.isTakeoAlly) return false;
+    const name = f.typeName || f.name || (f.typeRef && f.typeRef.name);
+    return name !== 'スイートポテト' && name !== 'タケオ';
+  });
+}
+
 /**
- * 出発しようとしたが胃袋もボックスも空だった時に呼ぶ。
- * クールダウン(EMERGENCY_FOOD_COOLDOWN_MS)ごとに1回だけ、スイートポテトが非常食をくれて胃袋を回復する。
- * @returns {boolean} 非常食を渡した(=会話を表示した)ならtrue
+ * 非常食を渡す本体。支払い(払える分だけ)・胃袋回復・スイートポテトの会話まで行う。
+ * 2026/12/09 変更: クールダウン制を廃止し、EMERGENCY_FOOD_PRICE(300コイン)制にした。
+ * コインが足りないときは払える分だけ払い、0コインでも救済自体は必ず行う(詰み防止)。
  */
-function tryGrantEmergencyFood(): boolean {
-  if (hasEdibleMonsterInBox()) return false; // ボックスに食べられる子がいるなら対象外
-  if (!isEmergencyFoodAvailableToday()) return false;
+function grantEmergencyFood(): void {
+  const price = getEmergencyFoodPrice();
+  const haveCoins = (typeof coins === 'number' && Number.isFinite(coins)) ? Math.max(0, Math.floor(coins)) : 0;
+  const paid = Math.min(haveCoins, price);
+  if (paid > 0 && typeof coins !== 'undefined') {
+    coins -= paid;
+    if (typeof updateCurrencyUI === 'function') updateCurrencyUI();
+  }
 
   emergencyFoodLastAt = Date.now();
   if (typeof stamina !== 'undefined') {
@@ -2081,16 +2066,89 @@ function tryGrantEmergencyFood(): boolean {
   if (typeof updateStaminaUI === 'function') updateStaminaUI();
   if (typeof saveGame === 'function') saveGame(false);
 
+  const priceLine = paid >= price
+    ? `非常食をあげるよ。${price}コインね！`
+    : (paid > 0
+      ? `非常食は${price}コインなんだけど……お金が足りないみたいだね。ある分(${paid}コイン)だけでいいよ！`
+      : `非常食は${price}コインなんだけど……お金もないみたいだね。今回はタダでいいよ！`);
   const lines = [
     { name: 'スイートポテト', text: 'あれ、おなかペコペコみたいだね……ボックスも からっぽかぁ。' },
-    { name: 'スイートポテト', text: 'しょうがないなあ、今回は これ、非常食をあげる！' },
-    { name: 'スイートポテト', text: '……でも しょっちゅうは あげられないから、次はちゃんと 食べ物を確保してね？' },
+    { name: 'スイートポテト', text: priceLine },
+    { name: 'スイートポテト', text: '……次はちゃんと 食べ物を確保してね？' },
   ];
+  const toastText = (paid > 0
+    ? `非常食で 胃袋がすこし回復した！(-${paid}コイン)`
+    : '非常食で 胃袋がすこし回復した！') + ' もう一度「出発する」を押してね';
   if (typeof showDialogue === 'function') {
-    showDialogue(lines, () => showToast('非常食で 胃袋がすこし回復した！'));
+    showDialogue(lines, () => showToast(toastText));
   } else {
-    showToast('スイートポテトが 非常食をくれた！胃袋がすこし回復した');
+    showToast(`スイートポテトが 非常食をくれた！${toastText}`);
+  }
+}
+
+// 胃袋0の案内フローが進行中かどうか(出発ボタンの連打で確認が重ならないようにする)
+let stomachEmptyGuidanceOpen = false;
+
+/**
+ * 出発しようとしたが胃袋が空だった時に呼ぶ入口。
+ * 2026/12/09 変更: 払う前に「はい/いいえ」で選ばせる形にした。
+ * ・冷蔵庫(ボックス)に食べられる仲間がいる場合: まず「食べて満たす？」と聞き、
+ *   はいならボックス画面を開いて「たべる」へ導入する。いいえなら非常食の確認へ進む。
+ * ・ボックスが空の場合: 非常食の購入確認(300コイン。不足時は払える分だけ)へ進む。
+ * どちらも「いいえ」のときは、現在の状況に合った詰み案内を出す。
+ * @returns {boolean} 案内を開始した(=出発を止めて確認を出した)ならtrue
+ */
+function startStomachEmptyGuidance(): boolean {
+  if (stomachEmptyGuidanceOpen) return true; // すでに案内中。重ねて開かない
+  if (typeof openConfirmDialog !== 'function') return false; // 確認UIが無い環境では従来の案内文へ
+  if (typeof dialogueOpen !== 'undefined' && dialogueOpen) return false; // 会話中は重ねない
+
+  const price = getEmergencyFoodPrice();
+  const haveCoins = (typeof coins === 'number' && Number.isFinite(coins)) ? Math.max(0, Math.floor(coins)) : 0;
+  const edibles = getEdibleBoxMonsters();
+
+  const askEmergencyFood = (): void => {
+    const message = haveCoins >= price
+      ? `スイートポテトの非常食を ${price}コインで買う？(胃袋+${EMERGENCY_FOOD_RESTORE})`
+      : (haveCoins > 0
+        ? `非常食は${price}コインだけど、今は${haveCoins}コインだね。ある分で買う？(胃袋+${EMERGENCY_FOOD_RESTORE})`
+        : `非常食は${price}コインだけど、お金がないみたい。今回はタダでもらう？(胃袋+${EMERGENCY_FOOD_RESTORE})`);
+    const opened = openConfirmDialog({
+      id: 'emergency-food-buy',
+      message,
+      yesLabel: 'はい',
+      noLabel: 'いいえ',
+      onYes: () => { stomachEmptyGuidanceOpen = false; grantEmergencyFood(); },
+      onNo: () => {
+        stomachEmptyGuidanceOpen = false;
+        showToast(getStomachDepletedHelpMessage());
+        if (typeof SFX !== 'undefined' && typeof SFX.cancel === 'function') SFX.cancel();
+      },
+    });
+    if (!opened) stomachEmptyGuidanceOpen = false;
+  };
+
+  stomachEmptyGuidanceOpen = true;
+  if (edibles.length > 0) {
+    const first = edibles[0]!;
+    const firstName = first.typeName || first.name || (first.typeRef && first.typeRef.name) || '仲間';
+    const who = edibles.length > 1 ? `${firstName}たち(${edibles.length}体)` : firstName;
+    const opened = openConfirmDialog({
+      id: 'stomach-empty-eat-guide',
+      message: `冷蔵庫に${who}がいるよ。食べて胃袋を満たす？`,
+      yesLabel: 'はい',
+      noLabel: 'いいえ',
+      onYes: () => {
+        stomachEmptyGuidanceOpen = false;
+        if (typeof window.openBoxEatGuide === 'function') window.openBoxEatGuide();
+        else showToast('「なかま」の「ボックス」から仲間を食べて回復しよう！');
+      },
+      onNo: () => { askEmergencyFood(); },
+    });
+    if (!opened) { stomachEmptyGuidanceOpen = false; return false; }
+  } else {
+    askEmergencyFood();
   }
   return true;
 }
-window.tryGrantEmergencyFood = tryGrantEmergencyFood;
+window.startStomachEmptyGuidance = startStomachEmptyGuidance;

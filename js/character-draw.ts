@@ -243,11 +243,13 @@ function applyDrawnAllyStatFocus(
   focus: DrawnAllyStatFocus | null,
 ): { atk: number; maxHp: number; spd?: number } {
   const round = (v: number) => Math.max(1, Math.round(v));
+  // 2026/12/09 修正: 寄せの倍率は逆数の組にして、強さの合計(攻撃×HP)が丸め誤差を
+  // 除いて変わらないようにした。すばやさ寄せだけは速さの対価として合計を4%下げる。
   switch (focus) {
-    case 'attack':  return { atk: round(base.atk * 1.12), maxHp: round(base.maxHp * 0.94) };
-    case 'hp':      return { atk: round(base.atk * 0.94), maxHp: round(base.maxHp * 1.12) };
-    case 'speed':   return { atk: round(base.atk * 1.04), maxHp: round(base.maxHp * 0.97), spd: 14 };
-    case 'defense': return { atk: round(base.atk * 0.97), maxHp: round(base.maxHp * 1.06) };
+    case 'attack':  return { atk: round(base.atk * 1.12), maxHp: round(base.maxHp / 1.12) };
+    case 'hp':      return { atk: round(base.atk / 1.12), maxHp: round(base.maxHp * 1.12) };
+    case 'speed':   return { atk: round(base.atk * 1.02), maxHp: round(base.maxHp * (0.96 / 1.02)), spd: 14 };
+    case 'defense': return { atk: round(base.atk / 1.10), maxHp: round(base.maxHp * 1.10) };
     default:        return { atk: base.atk, maxHp: base.maxHp };
   }
 }
@@ -338,6 +340,14 @@ function buildDrawnAllySkillByEffect(
 }
 
 /** AIが使えないときの評価文。解析結果から作る(誕生リビールの表示が欠けないように) */
+/**
+ * 白紙判定(2026/12/09 追加): インクが検出されず、ペンを置いた形跡も無いときだけ白紙とする。
+ * 小さな点だけ描いた場合は strokeCount が残るので白紙扱いしない。
+ */
+function isDrawnCanvasBlank(totalInk: number, strokeCount: number): boolean {
+  return totalInk <= 0 && strokeCount <= 0;
+}
+
 function buildDrawnAllyFallbackEvaluation(coverage: number, aspect: number, strokeCount: number): string {
   if (coverage >= 0.8) return 'しっかり描き込まれた絵だね';
   if (aspect >= 1.3) return 'のびのび横に広がる絵だね';
@@ -1234,6 +1244,7 @@ interface DrawnAllyRevealInfo {
   evaluation: string;   // 評価の一言(AI無し時は解析結果から作った定型文)
   features: string[];   // 絵の特徴(最大3つ。AI無し時は空)
   growthLabel: string;  // 伸びた能力の表示(例「こうげきが伸びた！」。balanced・AI無しは空)
+  aiUsed: boolean;      // AI評価が使えたか(使えないときはその旨を一言出す)
 }
 
 function playAllyDrawBirthReveal(fighter: Fighter, onDone: () => void, revealInfo?: DrawnAllyRevealInfo): void {
@@ -1272,8 +1283,10 @@ function playAllyDrawBirthReveal(fighter: Fighter, onDone: () => void, revealInf
   // AI由来の文字列はすべて textContent で入れる(innerHTML に入れない)。
   if (evalEl) evalEl.textContent = revealInfo && revealInfo.evaluation ? `「${revealInfo.evaluation}」` : '';
   if (featuresEl) {
+    // 2026/12/09 追加: AI評価が使えなかったときは、ルール方式で決めた旨を一言出す。
     featuresEl.textContent = (revealInfo && revealInfo.features.length > 0)
-      ? `とくちょう：${revealInfo.features.join('・')}` : '';
+      ? `とくちょう：${revealInfo.features.join('・')}`
+      : (revealInfo && !revealInfo.aiUsed ? 'AI評価はお休み中だったので、絵の色と形から決めたよ' : '');
   }
   if (growthEl) growthEl.textContent = revealInfo ? revealInfo.growthLabel : '';
   if (personalityEl) {
@@ -1359,6 +1372,14 @@ async function finishCharacterDraw(): Promise<void> {
   if (!canvas) return;
 
   const analysis = analyzeAllyCanvas(canvas);
+
+  // 2026/12/09 追加: 白紙のまま完成させようとしたら、味方は作らず描画画面に留まる
+  // (AIも呼ばない)。何か描いてから完成してもらう。
+  if (isDrawnCanvasBlank(analysis.totalInk, allyDrawState.strokeCount)) {
+    if (typeof showToast === 'function') showToast('なにか書こう！');
+    return;
+  }
+
   const dom = pickDominantElements(analysis.counts, analysis.totalInk);
 
   // 塗り率(サンプル数に対するインク比率) → coverage(0.15〜1)
@@ -1532,7 +1553,7 @@ async function finishCharacterDraw(): Promise<void> {
     } else if (complete) {
       complete();
     }
-  }, { evaluation, features, growthLabel });
+  }, { evaluation, features, growthLabel, aiUsed: !!ai });
 }
 
 /* ---------------------------------------------------------
@@ -1617,7 +1638,7 @@ async function finishCharacterDraw(): Promise<void> {
 
   doneBtn.addEventListener('click', () => {
     if (allyDrawState.drawnLength < ALLY_DRAW_MIN_LENGTH) {
-      if (typeof showToast === 'function') showToast('まだ何も描けてないぞ。もう少し描いてみよう！');
+      if (typeof showToast === 'function') showToast('なにか書こう！');
       return;
     }
     // 2026/09/25 追加: 「タケオ」「スイートポテト」という名前だと、本物のタケオ/

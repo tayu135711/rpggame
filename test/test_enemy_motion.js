@@ -306,7 +306,7 @@ weaponBoss.userData.weaponMesh = heldWeapon;
 const weaponClock = { t: 0 };
 const weaponCtx = {
   THREE, Math, window: { enemyBattleModels: [weaponBoss] },
-  ULTIMATE_WEAPON_CONFIGS: { testHammer: { style: 'smash', color: 0xffffff } },
+  ULTIMATE_WEAPON_CONFIGS: { testHammer: { style: 'smash', color: 0xffffff }, testSlash: { style: 'slash', color: 0xc8e0a0 } },
   battleScene: weaponScene,
   battleNow: () => weaponClock.t,
   getAttackMotionDuration: tm.getAttackMotionDuration,
@@ -342,6 +342,21 @@ check('ハンマーの衝撃・カメラ・フラッシュが本体の命中比�
   JSON.stringify({ hitAt: hammer.userData.hitAt, weaponHits }));
 stepWeapon(tm.getAttackMotionDuration('smash', true) + 16);
 check('必殺技の演出が終わったら常駐の武器が戻っている', heldWeapon.visible === true);
+// 追撃・通常攻撃の剣振り: 武器が踏み込む体に追従し、体の前に出て、軌跡の弧が見える
+weaponClock.t = 300000;
+weaponBoss.position.set(0, 0, -1);
+weaponCtx.spawn(weaponBoss, 'testSlash', { x: 0, z: 1 });
+const slashGroup = weaponScene.children.find(c => c !== heldWeapon && c.geometry === undefined);
+const slashArc = weaponScene.children.find(c => c.geometry && c.geometry.type === 'RingGeometry');
+const stepSlash = ms => { weaponClock.t = 300000 + ms; weaponRaf.splice(0).forEach(fn => fn()); };
+weaponBoss.position.set(0.8, 0, 0.6); // 本体が相手の前まで踏み込んだ状態
+stepSlash(tm.getAttackMotionStrikeDelay('slash', true));
+check('剣が踏み込んだ体に追従して体の前に出る', !!slashGroup && slashGroup.position.x > 0.8 && slashGroup.position.z > weaponBoss.position.z + 0.5,
+  slashGroup ? JSON.stringify({ x: slashGroup.position.x, z: slashGroup.position.z, bossZ: weaponBoss.position.z }) : 'no group');
+check('斬撃の軌跡の弧が命中時に見える', !!slashArc && slashArc.visible && slashArc.material.opacity > 0.3,
+  slashArc ? 'opacity=' + slashArc.material.opacity : 'no arc');
+stepSlash(tm.getAttackMotionDuration('slash', true) + 16);
+check('剣と軌跡は演出終了で片付く', !weaponScene.children.includes(slashGroup) && !weaponScene.children.includes(slashArc));
 
 const breathStart = fxSrc.indexOf('function spawnBreathBeamFX');
 // 2026/12/03 更新: 目印コメントの前後に別の処理(window.* の公開など)が入って「}」直後ではなくなったので、

@@ -2947,6 +2947,8 @@ function reconcileDexBonuses(): void {
   }
   const dHp = hp - dexHpBonus;
   const dAtk = atk - dexAtkBonus;
+  const changed = dHp !== 0 || dAtk !== 0
+    || speed !== dexSpeedBonusMult || exp !== dexExpBonusMult || coin !== dexCoinBonusMult;
   if (dHp !== 0 || dAtk !== 0) {
     const allFighters: Fighter[] = [];
     if (typeof window.getAllFighters === 'function') allFighters.push(...window.getAllFighters());
@@ -2964,6 +2966,11 @@ function reconcileDexBonuses(): void {
   dexSpeedBonusMult = speed;
   dexExpBonusMult = exp;
   dexCoinBonusMult = coin;
+  // 2026/12/09 追加: 換算でボーナスが変わったときは黙って変えず一言知らせる
+  // (並び替え前のセーブで一度だけ出る。テーブル不変時は差分0なので出ない)。
+  if (changed && typeof window.showToast === 'function') {
+    window.showToast('📖 図鑑のごほうびの順番が変わりました。ボーナスを新しい順番に合わせ直しました', { duration: 5000 });
+  }
 }
 window.reconcileDexBonuses = reconcileDexBonuses;
 window.checkDexCompletion = checkDexCompletion;

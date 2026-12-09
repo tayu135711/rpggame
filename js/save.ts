@@ -1143,20 +1143,27 @@ function loadGame(showMsg: boolean = true): boolean {
   // 旧セーブは項目なし=空。旧 localStorage の記録があれば取り込んで移行する
   // (次のセーブでセーブ側へ永続化され、クラウド同期の対象になる)。
   if (typeof claimedPresentIds !== 'undefined') {
+    const hasRecordField = Array.isArray((data as any).claimedPresentIds);
     claimedPresentIds = new Set(
-      Array.isArray((data as any).claimedPresentIds)
+      hasRecordField
         ? (data as any).claimedPresentIds.filter((x: unknown) => typeof x === 'string')
         : [],
     );
-    try {
-      const legacyRaw = localStorage.getItem('kuutabi_present_granted_v1');
-      if (legacyRaw) {
-        const legacy = JSON.parse(legacyRaw);
-        if (Array.isArray(legacy)) {
-          for (const id of legacy) if (typeof id === 'string') claimedPresentIds.add(id);
+    // 旧 localStorage 記録の移行は、セーブに記録項目が無い旧セーブだけに限る。
+    // 項目のあるセーブ(初期化・復旧後のセーブを含む)へ無条件に取り込むと、
+    // 中身が入っていないセーブでも付与済み扱いになり受け取り直せなくなる。
+    if (!hasRecordField) {
+      try {
+        const legacyRaw = localStorage.getItem('kuutabi_present_granted_v1');
+        if (legacyRaw) {
+          const legacy = JSON.parse(legacyRaw);
+          if (Array.isArray(legacy)) {
+            for (const id of legacy) if (typeof id === 'string') claimedPresentIds.add(id);
+          }
+          localStorage.removeItem('kuutabi_present_granted_v1');
         }
-      }
-    } catch (err) { /* 移行できなくても読み込み自体は続ける */ }
+      } catch (err) { /* 移行できなくても読み込み自体は続ける */ }
+    }
     window.claimedPresentIds = claimedPresentIds;
   }
 

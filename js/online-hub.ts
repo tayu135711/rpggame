@@ -26,10 +26,25 @@ function onlinePresentGrantedSet(): Set<string> {
   return claimedPresentIds;
 }
 
-/** H-5: 旧 localStorage の付与済み記録をセーブ側の集合へ取り込む(移行・冪等) */
+/** H-5: 旧 localStorage の付与済み記録をセーブ側の集合へ取り込む(移行・冪等)。
+ * 取り込むのはセーブに記録項目が無い旧セーブだけ。項目のあるセーブ
+ * (初期化・復旧後のセーブを含む)へ取り込むと、中身が入っていないのに
+ * 付与済み扱いになり受け取り直せなくなるため、項目があれば旧記録は捨てる。 */
 function onlineMigratePresentGranted(): void {
   const granted = onlinePresentGrantedSet();
-  for (const id of onlineLoadJsonSet(ONLINE_PRESENT_GRANTED_KEY)) granted.add(id);
+  let saveHasField = false;
+  try {
+    const key = (typeof SAVE_KEY !== 'undefined') ? SAVE_KEY : 'capture_rpg_save_v1';
+    const raw = localStorage.getItem(key);
+    if (raw) {
+      const data = JSON.parse(raw);
+      saveHasField = !!(data && Array.isArray(data.claimedPresentIds));
+    }
+  } catch (err) { /* 読めない場合は移行しない */ }
+  if (!saveHasField) {
+    for (const id of onlineLoadJsonSet(ONLINE_PRESENT_GRANTED_KEY)) granted.add(id);
+  }
+  try { localStorage.removeItem(ONLINE_PRESENT_GRANTED_KEY); } catch (err) { /* noop */ }
 }
 
 function onlineCloud(): any {
@@ -262,12 +277,16 @@ if (expiry) info.append(onlineFeatureEl2('span', 'present-expiry', `期限: ${ex
 card.append(info);
 if (item.claimed) {
 card.append(onlineFeatureEl2('span', 'present-claimed-chip', '受け取り済み'));
+// このセーブへ適用済みなら受け取り直すボタンは出さない。
+// セーブに記録が無い(初期化・復旧で中身が入っていない)場合だけ受け取り直せる。
+if (!onlinePresentGrantedSet().has(String(item.id))) {
 const reclaimBtn = document.createElement('button');
 reclaimBtn.type = 'button';
 reclaimBtn.className = 'btn present-claim-btn present-reclaim-btn';
 reclaimBtn.textContent = '受け取り直す';
 reclaimBtn.addEventListener('click', () => { void onlineClaimPresent(item); });
 card.append(reclaimBtn);
+}
 } else {
 const claimBtn = document.createElement('button');
 claimBtn.type = 'button';
@@ -485,7 +504,7 @@ const ONLINE_PRESENT_ITEM_KEYS = ['potion', 'revive', 'catchInsurance', 'mpPotio
 
 // タイトル画面での付与: 保存済みセーブJSONへ直接足す。付与済みの控え
 // (presentGrantedIds)も同じ書き込みに入れるので、付与直後に閉じても二重付与にならない。
-function onlineGrantPresentToSaveData(id: string, payload: any): boolean {
+function onlineGrantPresentToSaveData(id: string, payload: any, force: boolean = false): boolean {
 const key = (typeof SAVE_KEY !== 'undefined') ? SAVE_KEY : 'capture_rpg_save_v1';
 let raw: string | null = null;
 try { raw = localStorage.getItem(key); } catch (err) { return false; }
@@ -493,7 +512,7 @@ if (!raw) return false; // セーブがまだ無い。ゲーム開始時に付�
 let data: any = null;
 try { data = JSON.parse(raw); } catch (err) { return false; }
 if (!data || typeof data !== 'object') return false;
-if ((Array.isArray(data.presentGrantedIds) && data.presentGrantedIds.map(String).includes(id)) || (Array.isArray(data.claimedPresentIds) && data.claimedPresentIds.map(String).includes(id))) {
+if (!force && ((Array.isArray(data.presentGrantedIds) && data.presentGrantedIds.map(String).includes(id)) || (Array.isArray(data.claimedPresentIds) && data.claimedPresentIds.map(String).includes(id)))) {
 const granted = onlineLoadJsonSet(ONLINE_PRESENT_GRANTED_KEY);
 granted.add(id);
 onlineSaveJsonSet(ONLINE_PRESENT_GRANTED_KEY, granted);
@@ -529,20 +548,24 @@ localStorage.setItem(`${key}_savedAt`, String(Date.now()));
 const granted = onlineLoadJsonSet(ONLINE_PRESENT_GRANTED_KEY);
 granted.add(id);
 onlineSaveJsonSet(ONLINE_PRESENT_GRANTED_KEY, granted);
+// セーブJSONへ付与した分はメモリ側の記録にも反映する(受け取り直しボタンの出し分け用)
+onlinePresentGrantedSet().add(id);
 const cs = onlineCloud();
 if (cs && typeof cs.onLocalSave === 'function') cs.onLocalSave(next);
 return true;
 }
 
-function onlineGrantPresentIfNeeded(item: any): boolean {
+function onlineGrantPresentIfNeeded(item: any, force: boolean = false): boolean {
 // H-5: 付与済み判定はセーブ側の記録(claimedPresentIds)で行う。
 // 旧 localStorage 記録が残っていれば先に取り込んでから判定する。
+// force はサーバーが新規受け取りを記録した直後(200応答)だけに使う:
+// サーバー側の受け取り記録が正であり、セーブ側の記録が残っていても付与する。
 onlineMigratePresentGranted();
 const granted = onlinePresentGrantedSet();
 const id = String(item.id);
-if (granted.has(id)) return false;
+if (!force && granted.has(id)) return false;
 const payload = item.payload || {};
-if (!onlineGameStarted()) return onlineGrantPresentToSaveData(id, payload);
+if (!onlineGameStarted()) return onlineGrantPresentToSaveData(id, payload, force);
 // ゲーム開始後: 変数へ付与 → セーブ → 付与済み記録の順にする
 // (セーブ前に落ちても付与済みにならず、控えから再付与できる)。
 let coinsAdded = 0;
@@ -585,7 +608,8 @@ return true;
 const ONLINE_PRESENT_PENDING_KEY = 'kuutabi_present_pending_v1';
 
 function onlinePresentGrantedIds(): string[] {
-return [...onlineLoadJsonSet(ONLINE_PRESENT_GRANTED_KEY)];
+// 付与済み判定の正はセーブ側の記録。旧 localStorage 記録は移行元としてのみ使う
+return [...onlinePresentGrantedSet()];
 }
 
 function onlineProcessPendingPresentGrants(): void {
@@ -643,8 +667,23 @@ pending[String(item.id)] = payload;
 localStorage.setItem(ONLINE_PRESENT_PENDING_KEY, JSON.stringify(pending));
 } catch (err) { /* noop */ }
 const grantedBefore = onlinePresentGrantedIds().includes(String(item.id));
+// サーバーが新規受け取りを記録した直後(alreadyClaimed でない200)だけ、
+// セーブ側の記録が残っていても付与する。受け取り済み応答では救済判定に任せる。
+const isFreshClaim = !(result.body && result.body.alreadyClaimed);
+const grantedNow = onlineGrantPresentIfNeeded({ id: item.id, payload }, isFreshClaim);
+if (grantedNow) {
+try {
+const raw = localStorage.getItem(ONLINE_PRESENT_PENDING_KEY);
+if (raw) {
+const pending = JSON.parse(raw);
+delete pending[String(item.id)];
+localStorage.setItem(ONLINE_PRESENT_PENDING_KEY, JSON.stringify(pending));
+}
+} catch (err) { /* noop */ }
+} else {
 onlineProcessPendingPresentGrants();
-showToast(grantedBefore ? '受け取り済みでした' : onlinePresentReceivedToast(payload));
+}
+showToast(grantedNow ? onlinePresentReceivedToast(payload) : (grantedBefore ? '受け取り済みでした' : onlinePresentReceivedToast(payload)));
 onlineRerenderPresentsIfOpen();
 } else if (result.status === 409 || (result.body && (result.body.errorCode === 'already_claimed' || result.body.errorCode === 'alreadyClaimed'))) {
 // サーバー側は受け取り済み。控えが残っていればここで付与する

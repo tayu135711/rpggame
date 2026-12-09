@@ -1009,6 +1009,8 @@ function animate() {
     if (typeof updateStage7HeatGauge === 'function') updateStage7HeatGauge();
     if (typeof updateStage6Tide === 'function') updateStage6Tide();
     if (typeof updateStage3Dejavu === 'function') updateStage3Dejavu();
+    // 2026/12/09 追加(迷宮再設計 Phase 3): ステージ5の光運びの毎フレーム判定
+    if (typeof (window as any).updateStage5SpiritLight === 'function') (window as any).updateStage5SpiritLight(dt);
     // 会話キャラクターの歩み寄り/退場演出 (2026/08/14 追加)
     if (typeof updateDialogueEntrance === 'function') updateDialogueEntrance(dt);
     // 2026/07/27 修正(重要バグ): 隠し要素(Zキーで調べる宝箱・モンスター)の
@@ -1106,7 +1108,9 @@ function animate() {
         (Math.sin(e.mesh.rotation.y) * toPx + Math.cos(e.mesh.rotation.y) * toPz) / dirLen >= (e.visionAngle || Math.cos(Math.PI * 0.34));
       // 2026/12/03 追加(dk): 天気による敵の視界(くもり=0.8倍、雨=0.9倍)。見つかりにくくなる。
       const weatherVisionMult = (typeof window.getWeatherVisionMult === 'function') ? window.getWeatherVisionMult() : 1;
-      const canSeePlayer = !e.isGuardBoss && dirLen <= (e.visionRange || 8.5) * weatherVisionMult && inVisionCone && isLineOfSightClear(
+      // 2026/12/09 追加(迷宮再設計 Phase 3): ステージ5で精霊の光を持つと敵の感知範囲が少し広がる
+      const spiritVisionMult = (typeof (window as any).getStage5SpiritVisionMult === 'function') ? (window as any).getStage5SpiritVisionMult() : 1;
+      const canSeePlayer = !e.isGuardBoss && dirLen <= (e.visionRange || 8.5) * weatherVisionMult * spiritVisionMult && inVisionCone && isLineOfSightClear(
         e.mesh.position.x, e.mesh.position.z, player.position.x, player.position.z
       );
       // 一度見つけた敵は、視界から少し外れても近距離だけ追跡を維持する。

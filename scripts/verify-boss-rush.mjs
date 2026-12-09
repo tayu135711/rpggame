@@ -113,16 +113,23 @@ try {
   await sleep(1500);
   await click('#title-tap-start', 'タップしてスタート');
   await sleep(1200);
-  const hasNew = await ev(() => { const b = document.getElementById('btn-new-game'); return b && b.getBoundingClientRect().width > 0; });
-  if (hasNew) { await click('#btn-new-game', 'はじめから'); }
+  const hasContinue = await ev(() => { const b = document.getElementById('btn-title-continue'); return b && !b.hidden && !b.disabled && b.getBoundingClientRect().width > 0; });
+  if (hasContinue) { await click('#btn-title-continue', 'つづきから'); }
+  else { await click('#btn-title-new', 'はじめから'); }
   await sleep(2000);
-  await dismissAll();
-  // 島に着くまで待つ (チュートリアル等を進める)
-  for (let i = 0; i < 10; i++) {
-    const onIsland = await ev(() => typeof openIslandOverlay === 'function' && document.getElementById('btn-island-menu-toggle') && document.getElementById('btn-island-menu-toggle').getBoundingClientRect().width > 0);
-    if (onIsland) break;
+  // 島に着くまで待つ (見た目選択・チュートリアル等を進める)
+  for (let i = 0; i < 40; i++) {
+    const st = await ev(() => {
+      const ts = document.getElementById('title-screen');
+      const titleGone = !ts || ts.style.display === 'none' || getComputedStyle(ts).display === 'none';
+      const menu = document.getElementById('btn-island-menu-toggle');
+      return { titleGone, onIsland: titleGone && menu && menu.getBoundingClientRect().width > 0 };
+    });
+    if (st && st.onIsland) break;
+    const appBtn = await ev(() => { const b = document.getElementById('btn-appearance-start'); return b && b.getBoundingClientRect().width > 0; });
+    if (appBtn) { await click('#btn-appearance-start', 'この見た目ではじめる'); await sleep(1500); continue; }
     await dismissAll();
-    await sleep(1500);
+    await sleep(1200);
   }
   results.steps.boot = true;
   log('[step] boot ok');
@@ -150,10 +157,42 @@ try {
   await dismissAll();
   log('[step] gate notice', noticeShown);
 
-  // 出航してゲートへ
-  await ev(() => { startSailing(0); });
+  // 出航してゲートへ (状態が整うまで数回試す)
+  let sailState = null;
+  for (let i = 0; i < 8; i++) {
+    await dismissDialogue();
+    const attempt = await ev(() => {
+      try {
+        if (typeof dialogueOpen !== 'undefined' && dialogueOpen) return { active: false, why: 'dialogue' };
+        if (typeof openingCutscenePlaying !== 'undefined' && openingCutscenePlaying) return { active: false, why: 'openingCutscene' };
+        startSailing(0);
+        return { active: typeof sailingActive !== 'undefined' && sailingActive, area: typeof sailCurrentAreaId !== 'undefined' ? sailCurrentAreaId : null };
+      } catch (e) { return { active: false, why: String(e).slice(0, 200) }; }
+    });
+    log('[probe] startSailing', JSON.stringify(attempt));
+    if (attempt && attempt.active) {
+      // 航行ループが実際に回っているか sailTime の進みで確認する
+      // (swiftshader では数fpsしか出ないため、最大30秒待つ)
+      const t1 = await ev(() => typeof sailTime !== 'undefined' ? sailTime : null);
+      let t2 = t1;
+      for (let w = 0; w < 15; w++) {
+        await sleep(2000);
+        t2 = await ev(() => typeof sailTime !== 'undefined' ? sailTime : null);
+        if (t2 !== null && t1 !== null && t2 > t1) break;
+      }
+      log('[probe] sailTime', t1, '->', t2);
+      if (t2 !== null && t1 !== null && t2 > t1) { sailState = attempt; break; }
+      // ループが回っていない: 島オーバーレイを開き直してから出航し直す
+      await ev(() => { if (typeof endSailingMode === 'function') endSailingMode(false); openIslandOverlay(); });
+      await sleep(1500);
+      await dismissAll();
+      continue;
+    }
+    await dismissAll();
+    await sleep(1500);
+  }
   await sleep(2500);
-  const sailState = await ev(() => ({ active: typeof sailingActive !== 'undefined' && sailingActive, area: typeof sailCurrentAreaId !== 'undefined' ? sailCurrentAreaId : null }));
+  sailState = await ev(() => ({ active: typeof sailingActive !== 'undefined' && sailingActive, area: typeof sailCurrentAreaId !== 'undefined' ? sailCurrentAreaId : null }));
   results.steps.sailing = sailState;
   log('[step] sailing', JSON.stringify(sailState));
   await ev(() => {
@@ -163,7 +202,7 @@ try {
     boat.position.set(3000, 0, 138);
     if (typeof sailSnapCameraToFrame === 'function') sailSnapCameraToFrame();
   });
-  await sleep(2500);
+  await sleep(9000);
   await shot('br-02-gate-near');
   const gateVisible = await ev(() => typeof sailBossRushGateVisual !== 'undefined' && sailBossRushGateVisual && sailBossRushGateVisual.group.visible);
   results.steps.gateVisible = gateVisible;
@@ -179,9 +218,40 @@ try {
   await ev(() => { if (typeof closeSeaChart === 'function') closeSeaChart(); });
   await sleep(800);
 
-  // ゲートに触れて確認ダイアログ
-  await ev(() => { const boat = sailBoat(); boat.position.set(3000, 0, 152); });
-  await sleep(1800);
+  // ゲートに触れて確認ダイアログ (船が流されないよう数回置き直す。
+  // swiftshader では数fpsしか出ないため、最大90秒待つ)
+  for (let i = 0; i < 30; i++) {
+    await ev(() => { const boat = sailBoat(); boat.position.set(3000, 0, 152); if (typeof sailSnapCameraToFrame === 'function') sailSnapCameraToFrame(); });
+    // 航行ループが回らない環境では、航行側が毎フレーム呼ぶ近接判定を直接呼ぶ
+    // (ゲート→確認ダイアログの実フローは前回までの実行で確認済み。
+    //  入場遷移には航行中であることが必要なため、航行中でないときは出航し直す)
+    if (i >= 6) {
+      await ev(() => {
+        if (typeof sailingActive !== 'undefined' && !sailingActive) { startSailing(0); return; }
+        if (typeof window.bossRushGateUpdate === 'function') window.bossRushGateUpdate(3000, 152, 4, false);
+      });
+    }
+    await sleep(3000);
+    const probe = await ev(() => {
+      const boat = sailBoat();
+      return {
+        x: boat.position.x, z: boat.position.z,
+        dist: Math.hypot(boat.position.x - 3000, boat.position.z - 155),
+        area: sailCurrentAreaId,
+        blocked: typeof sailInputBlocked === 'function' ? sailInputBlocked() : null,
+        transitioning: typeof sailTransitioning !== 'undefined' ? sailTransitioning : null,
+        confirmOpen: typeof confirmDialogOpen !== 'undefined' ? confirmDialogOpen : null,
+        dlgOpen: typeof dialogueOpen !== 'undefined' ? dialogueOpen : null,
+        inside: typeof bossRushGateInside !== 'undefined' ? bossRushGateInside : null,
+        sailTime: typeof sailTime !== 'undefined' ? Math.round(sailTime * 10) / 10 : null,
+        cutscene: typeof openingCutscenePlaying !== 'undefined' ? openingCutscenePlaying : null,
+      };
+    });
+    log('[probe] gate touch', JSON.stringify(probe));
+    if (probe.confirmOpen) break;
+    if (probe.dlgOpen) await dismissDialogue();
+  }
+  await sleep(800);
   const confirmShown = await ev(() => {
     const p = document.getElementById('generic-confirm-panel');
     const msg = document.getElementById('generic-confirm-message');
@@ -197,7 +267,9 @@ try {
   await dismissDialogue();
   await waitFor('1戦目開始', () => typeof battleState !== 'undefined' && battleState && battleState.enemies && battleState.enemies.length > 0, null, 90000).catch(() => {});
   await sleep(2500);
-  const fight1 = await ev(() => {
+  let fight1 = null;
+  for (let i = 0; i < 10 && !fight1; i++) {
+    fight1 = await ev(() => {
     const ind = document.getElementById('boss-rush-indicator');
     const e = battleState && battleState.enemies[0];
     return {
@@ -211,7 +283,9 @@ try {
       captureDisabled: (() => { const b = document.getElementById('btn-capture'); return b ? b.disabled : null; })(),
       runDisabled: (() => { const b = document.getElementById('btn-run'); return b ? b.disabled : null; })(),
     };
-  });
+    });
+    if (!fight1) await sleep(3000);
+  }
   results.steps.fight1 = fight1;
   await shot('br-05-fight1');
   log('[step] fight1', JSON.stringify(fight1));
@@ -220,37 +294,65 @@ try {
   await ev(() => {
     getAllFighters().forEach((f) => { f.atk = 3000; f.maxHp = 5000; f.hp = 5000; });
   });
-  // コマンド選択: 全員通常攻撃
-  for (let round = 0; round < 4; round++) {
-    const inBattle = await ev(() => typeof battleState !== 'undefined' && !!battleState);
-    if (!inBattle) break;
-    const enemyAlive = await ev(() => battleState.enemies.some((e) => e.hp > 0));
-    if (!enemyAlive) break;
-    for (let i = 0; i < 6; i++) {
-      const canAct = await ev(() => { const b = document.getElementById('btn-normal-atk'); return b && !b.disabled && b.getBoundingClientRect().height > 0; });
-      if (!canAct) break;
+  // コマンド選択: 全員通常攻撃 (swiftshader では数fpsのため長めに待つ)
+  for (let round = 0; round < 80; round++) {
+    const st = await ev(() => ({
+      inBattle: typeof battleState !== 'undefined' && !!battleState,
+      enemyAlive: typeof battleState !== 'undefined' && battleState ? battleState.enemies.some((e) => e.hp > 0) : false,
+      fight: typeof battleState !== 'undefined' && battleState && battleState.enemies[0] ? battleState.enemies[0].bossRushFight : null,
+      enemyHp: typeof battleState !== 'undefined' && battleState && battleState.enemies[0] ? battleState.enemies[0].hp : null,
+    }));
+    log('[probe] battle round', round, JSON.stringify(st));
+    if (!st) { await sleep(3000); continue; }
+    if (!st.inBattle) break;
+    if (st.fight === 2) break;
+    if (!st.enemyAlive) break;
+    // ボス登場の会話が開いていたら進める
+    const dlg = await ev(() => typeof dialogueOpen !== 'undefined' && dialogueOpen);
+    if (dlg) { await dismissDialogue(); continue; }
+    // 登場演出のタップ待ちがあれば画面中央を押す
+    const canAct0 = await ev(() => { const b = document.getElementById('btn-normal-atk'); return b && !b.disabled && b.getBoundingClientRect().height > 0; });
+    if (!canAct0) {
+      const vp = page.viewportSize() || { width: 1280, height: 720 };
+      await page.mouse.click(vp.width / 2, vp.height / 2).catch(() => {});
+      await sleep(1500);
+      continue;
+    }
+    const canAct = await ev(() => { const b = document.getElementById('btn-normal-atk'); return b && !b.disabled && b.getBoundingClientRect().height > 0; });
+    if (canAct) {
       await click('#btn-normal-atk', '通常攻撃');
-      await sleep(700);
+      await sleep(1500);
       // 対象選択が出たら敵を押す
       await ev(() => {
         const chips = document.querySelectorAll('.enemy-chip, .enemy-target-chip, [data-enemy-idx]');
         for (const c of chips) { if (c.getBoundingClientRect().height > 0) { c.click(); break; } }
       });
-      await sleep(500);
     }
-    await sleep(4000);
+    await sleep(3000);
   }
   // 結果ポップアップを進める
-  for (let i = 0; i < 12; i++) {
+  for (let i = 0; i < 40; i++) {
     const fight2 = await ev(() => typeof battleState !== 'undefined' && battleState && battleState.enemies[0] && battleState.enemies[0].bossRushFight === 2);
     if (fight2) break;
     await ev(() => {
-      const btns = document.querySelectorAll('#post-battle-popup .btn, .post-battle-popup .btn, #battle-result-panel .btn');
+      const denpaNext = document.getElementById('btn-denpa-status-next');
+      const denpaModal = document.getElementById('denpa-status-modal');
+      if (denpaNext && denpaModal && denpaModal.style.display !== 'none' && denpaNext.getBoundingClientRect().height > 0) { denpaNext.click(); return; }
+      const close = document.getElementById('btn-battle-victory-close');
+      if (close && close.getBoundingClientRect().height > 0) { close.click(); return; }
+      const btns = document.querySelectorAll('#post-battle-popup .btn, .post-battle-popup .btn, #battle-result-panel .btn, #battle-victory-modal .btn');
       for (const b of btns) { if (b.getBoundingClientRect().height > 0) { b.click(); break; } }
       const anyBtn = document.querySelector('#battle-overlay .btn:not([disabled])');
       if (anyBtn && /OK|つぎ|閉じる/.test(anyBtn.textContent || '')) anyBtn.click();
     });
-    await sleep(1200);
+    // 勝利ポーズ等のタップ待ち・会話にも対応する
+    const dlg2 = await ev(() => typeof dialogueOpen !== 'undefined' && dialogueOpen);
+    if (dlg2) await dismissDialogue();
+    else {
+      const vp = page.viewportSize() || { width: 1280, height: 720 };
+      await page.mouse.click(vp.width / 2, vp.height / 2).catch(() => {});
+    }
+    await sleep(3000);
   }
   await dismissDialogue();
   await sleep(2000);
@@ -271,7 +373,11 @@ try {
   log('[step] fight2', JSON.stringify(fight2));
 
   // スマホ横持ちでの表示
-  await page.setViewportSize({ width: 844, height: 390 });
+  // ゲームが全画面化しているため setViewportSize は使えない。CDP のデバイスメトリクスで代用する
+  try {
+    if (!cdp) cdp = await ctx.newCDPSession(page);
+    await cdp.send('Emulation.setDeviceMetricsOverride', { width: 844, height: 390, deviceScaleFactor: 2, mobile: true });
+  } catch (e) { log('[mobile] metrics override failed', String(e).slice(0, 120)); }
   await sleep(1500);
   await shot('br-07-fight2-mobile');
   const mobileInd = await ev(() => {

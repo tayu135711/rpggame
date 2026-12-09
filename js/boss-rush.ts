@@ -209,7 +209,8 @@ function bossRushBossName(fightIndex: number): string {
 function updateBossRushIndicator(): void {
   const el = document.getElementById('boss-rush-indicator');
   if (!el) return;
-  const inBattle = !!(typeof window !== 'undefined' && (window as any).battleState);
+  // window.battleState は戦闘開始直後の再同期より前に呼ばれるため、実体の battleState を見る
+  const inBattle = typeof battleState !== 'undefined' && !!battleState;
   if (bossRushRun.active && inBattle) {
     el.textContent = `⚔️ ${bossRushRun.fightIndex + 1}戦目 / ${BOSS_RUSH_TOTAL_FIGHTS}　${bossRushBossName(bossRushRun.fightIndex)}`;
     el.style.display = 'block';

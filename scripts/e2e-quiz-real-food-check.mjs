@@ -168,6 +168,24 @@ try {
   check('掲示板の選択肢が3つ', board.opts.length === 3, board.opts.join('/'));
   await shot(path.join(OUT, 'board-quiz.png'));
 
+  // ④ 掲示板を8問ぶん回して難しさ点検の是正を確認する
+  const boardAll = await ev(() => {
+    const rows = [];
+    for (let i = 0; i < 8; i++) {
+      window.vtOpenBoardNutritionQuiz();
+      const qEl = document.getElementById('shrine-quiz-question');
+      const opts = [...document.querySelectorAll('#shrine-quiz-options button')].map((b) => b.textContent.trim());
+      rows.push({ text: qEl.textContent.trim(), opts });
+    }
+    return rows;
+  });
+  const balance = boardAll.find((r) => r.text.includes('かたよらない'));
+  check('掲示板「バランスのよい食事」に専用の間違い選択肢が出る',
+    !!balance && balance.opts.includes('主食だけの食事') && balance.opts.includes('好きなものだけの食事') && balance.opts.includes('バランスのよい食事'),
+    balance ? balance.opts.join('/') : '見つからない');
+  const vitamin = boardAll.find((r) => r.text.includes('肌や歯ぐき'));
+  check('掲示板ビタミンの問題文にミネラルと区別できる手がかりがある', !!vitamin, boardAll.map((r) => r.text.slice(0, 20)).join(' | '));
+
   logLine(`\nクイズ実ブラウザ確認: ${passed} passed / ${failed} failed`);
   process.exitCode = failed === 0 ? 0 : 1;
 } catch (e) {

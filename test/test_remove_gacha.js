@@ -69,7 +69,7 @@ check('buyWillOWispDecoration は廃止されている(金の宝箱入手に移�
 check('ダイヤ購入はすべて確認を挟む', (shop.match(/confirmDiamondPurchase\(/g) || []).length >= 5);
 check('ダイヤ収入(ステージ初クリア・クエスト・ログインボーナス)が残っている',
   /diamonds \+= 1/.test(read('js/island-scene.ts'))
-  && /diamonds \+= entry\.reward\.amount/.test(read('js/island-todo.ts'))
+  && /diamonds \+= grant\.amount/.test(read('js/island-todo.ts'))
   && /reward\.kind === 'diamonds'/.test(read('js/login-bonus.ts')));
 
 console.log('\n[remove-gacha] 学びの回廊は確定のコイン報酬');

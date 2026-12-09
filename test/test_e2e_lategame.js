@@ -560,6 +560,8 @@ async function departToStage(stageNo) {
   // (発見ゲート)。このドライバは「船で発見済みのプレイヤー」として進める
   ev(`if (window.markSailPortVisited) window.markSailPortVisited(${stageNo});`);
   click('#btn-depart');
+  // 2026/12/09 追加(会話選択肢の拡大): 初回出発時は見送り会話が先に流れるので読み切る
+  await drainDialogues(30000);
 }
 
 /** 探索中メニューの「島にもどる」で島へ帰る(実操作) */

@@ -2530,8 +2530,13 @@ function showBattleVictoryResults(onDone: () => void): void {
   // 2026/12/02 追加(ダイヤショップ刷新): けいけんブーストは勝利した戦い1回ぶん使う。
   // けいけんちをもらえた戦いだけ減らす(けいけんち0の戦いでは減らない)。
   const expBoostShop = (typeof (window as any).consumables !== 'undefined') ? (window as any).consumables : null;
+  // 2026/12/09 追加(店の品揃えパワーアップ): ゴールド(3倍)が残っていればそちらを先に減らす
+  const expBoostGoldActive = !!expBoostShop && expBoostShop.expBoostGoldBattles > 0;
   const expBoostActive = !!expBoostShop && expBoostShop.expBoostBattles > 0;
-  if (expBoostActive && gainedExp > 0) {
+  if (expBoostGoldActive && gainedExp > 0) {
+    expBoostShop.expBoostGoldBattles--;
+    if (typeof saveGame === 'function') saveGame(false);
+  } else if (expBoostActive && gainedExp > 0) {
     expBoostShop.expBoostBattles--;
     if (typeof saveGame === 'function') saveGame(false);
   }
@@ -2540,7 +2545,7 @@ function showBattleVictoryResults(onDone: () => void): void {
     // 2026/09/16 修正: 「コイン/経験値の獲得数字が一瞬で確定表示されるのは味気ない」との
     // 指摘を受け、0から目標値までシャリシャリ増えるカウントアップ表示に変更。
     // 数字部分だけ後からJSで書き換えられるよう、値をspanのdata属性に持たせておく。
-    rewardsEl.innerHTML = `コイン <span class="battle-victory-coin" data-count-to="${gainedCoins}">+0</span>　経験値 <span class="battle-victory-exp" data-count-to="${gainedExp}">+0</span>（なかま全員）${(expBoostActive && gainedExp > 0) ? `　けいけんブースト のこり${expBoostShop.expBoostBattles}戦` : ''}`;
+    rewardsEl.innerHTML = `コイン <span class="battle-victory-coin" data-count-to="${gainedCoins}">+0</span>　経験値 <span class="battle-victory-exp" data-count-to="${gainedExp}">+0</span>（なかま全員）${(expBoostGoldActive && gainedExp > 0) ? `　けいけんブースト・ゴールド のこり${expBoostShop.expBoostGoldBattles}戦` : ((expBoostActive && gainedExp > 0) ? `　けいけんブースト のこり${expBoostShop.expBoostBattles}戦` : '')}`;
     if (typeof window.animateNumberCountUp === 'function') {
       const coinEl = rewardsEl.querySelector('.battle-victory-coin') as HTMLElement | null;
       const expEl  = rewardsEl.querySelector('.battle-victory-exp') as HTMLElement | null;

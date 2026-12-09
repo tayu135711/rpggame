@@ -4535,7 +4535,7 @@ function openChest(chest: MazeChest): void {
       // 2026/11/16 変更: 宝箱の開封メッセージを中央モーダルではなく、いつもの会話ダイアログ(下部)でテンポよく表示する
       // 2026/12/06 変更(宝箱レア度): 表示は「宝箱をあけた！」＋獲得1行の2行。
       // どの宝箱も1品だけなので、獲得行は最大1行 (一宝箱には一景品)。
-      const chestDialogueLines: Array<{ name?: string; text: string }> = [
+      const chestDialogueLines: any[] = [
         { name: '宝箱', text: '宝箱をあけた！' },
       ];
       if (gotCoins > 0) {
@@ -4579,6 +4579,28 @@ function openChest(chest: MazeChest): void {
         chestDialogueLines.push({
           name: '宝箱',
           text: `船パーツ「${gotShipPartDef.name}」を手に入れた！${gotShipPartDef.effectLabel ? '\n' + gotShipPartDef.effectLabel : ''}\nムキムキマンのところで付け替えできるよ`
+        });
+      }
+
+      // 2026/12/09 追加(会話選択肢の拡大): 金の宝箱を開けたときは、喜びの返事を3トーンで選ぶ
+      if (chestRarity === 'gold' || chestRarity === 'bossGold') {
+        chestDialogueLines.push({
+          choiceTitle: '金の宝箱への へんじ',
+          choicePrompt: 'なんて言う？',
+          choice: [
+            { label: '大事に使おう！', tone: 'serious', lines: [
+              { name: 'あなた', text: '大事に使おう！' },
+              { name: '宝箱', text: 'お宝は、きらりと光って答えた。' },
+            ]},
+            { label: 'やったー！', tone: 'normal', lines: [
+              { name: 'あなた', text: 'やったー！' },
+              { name: '宝箱', text: '金のふたが、嬉しそうに揺れた。' },
+            ]},
+            { label: 'もっと出てきたりしない？', tone: 'funny', lines: [
+              { name: 'あなた', text: 'もっと出てきたりしない？' },
+              { name: '宝箱', text: '宝箱は、しーんと静かになった。一宝箱には一景品だ。' },
+            ]},
+          ],
         });
       }
 
@@ -7168,7 +7190,7 @@ interface MazeTrainerDef {
   palette: 'blue' | 'red' | 'green' | 'purple';
   partySize: number;
   challenge: { name: string; text: string }[];
-  win: { name: string; text: string }[];
+  win: DialogueLine[]; // 2026/12/09: 勝利後の選択肢行を入れるため DialogueLine へ拡大
   rematch: { name: string; text: string }[];
 }
 const MAZE_TRAINER_DEFS: Record<string, MazeTrainerDef> = {
@@ -7180,6 +7202,25 @@ const MAZE_TRAINER_DEFS: Record<string, MazeTrainerDef> = {
     win: [
       { name: 'トレーナーのミキ', text: 'つ、強い……わたしの負けだよ' },
       { name: 'トレーナーのミキ', text: '勝負してくれて ありがとう！ これ、賞金だよ' },
+      // 2026/12/09 追加(会話選択肢の拡大): 勝利後の返事を3トーンで選ぶ
+      {
+        choiceTitle: 'トレーナーのミキへの へんじ',
+        choicePrompt: 'なんて返事する？',
+        choice: [
+        { label: 'いい勝負だった！', tone: 'serious', lines: [
+          { name: 'あなた', text: 'いい勝負だった！' },
+          { name: 'トレーナーのミキ', text: 'えへへ、ありがとう！ わたしも楽しかったよ！' },
+        ]},
+        { label: 'ありがとう！', tone: 'normal', lines: [
+          { name: 'あなた', text: '勝負してくれてありがとう！' },
+          { name: 'トレーナーのミキ', text: 'こちらこそ！ また勝負しようね！' },
+        ]},
+        { label: '大福おばけ、かわいかった', tone: 'funny', lines: [
+          { name: 'あなた', text: '大福おばけ、かわいかった。' },
+          { name: 'トレーナーのミキ', text: 'でしょでしょ！ わたしの自慢の子なんだ！' },
+        ]},
+        ],
+      },
     ],
     rematch: [
       { name: 'トレーナーのミキ', text: 'もういっかい 勝負しようよ！' },
@@ -7192,6 +7233,25 @@ const MAZE_TRAINER_DEFS: Record<string, MazeTrainerDef> = {
     win: [
       { name: 'トレーナーのジンタ', text: 'やるねえ！ おれの負けだ' },
       { name: 'トレーナーのジンタ', text: '賞金だ。先へ進んでいいぜ' },
+      // 2026/12/09 追加(会話選択肢の拡大): 勝利後の返事を3トーンで選ぶ
+      {
+        choiceTitle: 'トレーナーのジンタへの へんじ',
+        choicePrompt: 'なんて返事する？',
+        choice: [
+        { label: '先へ進むよ。ありがとう！', tone: 'serious', lines: [
+          { name: 'あなた', text: '先へ進むよ。ありがとう！' },
+          { name: 'トレーナーのジンタ', text: 'おう！ 奥でも負けんなよ！' },
+        ]},
+        { label: 'ありがとう！', tone: 'normal', lines: [
+          { name: 'あなた', text: 'ありがとう！' },
+          { name: 'トレーナーのジンタ', text: 'へへっ、礼には及ばねえよ。' },
+        ]},
+        { label: '賞金でおやつ買うね', tone: 'funny', lines: [
+          { name: 'あなた', text: '賞金でおやつ買うね。' },
+          { name: 'トレーナーのジンタ', text: 'ははっ！ いい使い道だな！' },
+        ]},
+        ],
+      },
     ],
     rematch: [
       { name: 'トレーナーのジンタ', text: 'もういちど やろうぜ！' },
@@ -7203,6 +7263,25 @@ const MAZE_TRAINER_DEFS: Record<string, MazeTrainerDef> = {
     ],
     win: [
       { name: 'トレーナーのケン', text: '参った……先へ進んでいいぜ' },
+      // 2026/12/09 追加(会話選択肢の拡大): 勝利後の返事を3トーンで選ぶ
+      {
+        choiceTitle: 'トレーナーのケンへの へんじ',
+        choicePrompt: 'なんて返事する？',
+        choice: [
+        { label: 'この先も気をつけて進むよ', tone: 'serious', lines: [
+          { name: 'あなた', text: 'この先も気をつけて進むよ。' },
+          { name: 'トレーナーのケン', text: 'おう。危険な場所だから、油断するなよ。' },
+        ]},
+        { label: 'ありがとう！', tone: 'normal', lines: [
+          { name: 'あなた', text: 'ありがとう！' },
+          { name: 'トレーナーのケン', text: '礼には及ばねえ。いい勝負だった。' },
+        ]},
+        { label: '迷子じゃないよ', tone: 'funny', lines: [
+          { name: 'あなた', text: '迷子じゃないよ。' },
+          { name: 'トレーナーのケン', text: 'ははっ、そりゃ悪かった！ しっかりした旅人だな。' },
+        ]},
+        ],
+      },
     ],
     rematch: [
       { name: 'トレーナーのケン', text: 'また 勝負しようぜ！' },
@@ -7214,6 +7293,25 @@ const MAZE_TRAINER_DEFS: Record<string, MazeTrainerDef> = {
     ],
     win: [
       { name: 'トレーナーのユイ', text: 'す、すごい……わたしの 3ひきを たおすなんて' },
+      // 2026/12/09 追加(会話選択肢の拡大): 勝利後の返事を3トーンで選ぶ
+      {
+        choiceTitle: 'トレーナーのユイへの へんじ',
+        choicePrompt: 'なんて返事する？',
+        choice: [
+        { label: '3匹とも強かった！', tone: 'serious', lines: [
+          { name: 'あなた', text: '3匹とも強かった！' },
+          { name: 'トレーナーのユイ', text: 'えへへ……ありがとう。次はもっと強くなるからね！' },
+        ]},
+        { label: 'ありがとう！', tone: 'normal', lines: [
+          { name: 'あなた', text: 'ありがとう！' },
+          { name: 'トレーナーのユイ', text: 'こちらこそ！ また勝負しようね。' },
+        ]},
+        { label: '手加減してくれた？', tone: 'funny', lines: [
+          { name: 'あなた', text: '手加減してくれた？' },
+          { name: 'トレーナーのユイ', text: 'してないよ！ ……たぶん。' },
+        ]},
+        ],
+      },
     ],
     rematch: [
       { name: 'トレーナーのユイ', text: '次こそ 勝つからね！' },
@@ -7225,6 +7323,25 @@ const MAZE_TRAINER_DEFS: Record<string, MazeTrainerDef> = {
     ],
     win: [
       { name: 'トレーナーのタク', text: 'つよかった……修行の 成果を 見せてもらったよ' },
+      // 2026/12/09 追加(会話選択肢の拡大): 勝利後の返事を3トーンで選ぶ
+      {
+        choiceTitle: 'トレーナーのタクへの へんじ',
+        choicePrompt: 'なんて返事する？',
+        choice: [
+        { label: '修行、頑張って！', tone: 'serious', lines: [
+          { name: 'あなた', text: '修行、頑張って！' },
+          { name: 'トレーナーのタク', text: 'おう！ 次は成果を見せてやるぜ！' },
+        ]},
+        { label: 'ありがとう！', tone: 'normal', lines: [
+          { name: 'あなた', text: 'ありがとう！' },
+          { name: 'トレーナーのタク', text: 'こちらこそ！ いい修行になったよ。' },
+        ]},
+        { label: '水、冷たそうだね', tone: 'funny', lines: [
+          { name: 'あなた', text: '水、冷たそうだね。' },
+          { name: 'トレーナーのタク', text: 'ははっ、修行の水は冷たいくらいがちょうどいいんだ！' },
+        ]},
+        ],
+      },
     ],
     rematch: [
       { name: 'トレーナーのタク', text: 'また 修行の 成果を 見せ合おう！' },
@@ -7236,6 +7353,25 @@ const MAZE_TRAINER_DEFS: Record<string, MazeTrainerDef> = {
     ],
     win: [
       { name: 'トレーナーのサキ', text: '負けちゃった……でも 気持ちよかった！' },
+      // 2026/12/09 追加(会話選択肢の拡大): 勝利後の返事を3トーンで選ぶ
+      {
+        choiceTitle: 'トレーナーのサキへの へんじ',
+        choicePrompt: 'なんて返事する？',
+        choice: [
+        { label: 'すっきりした！', tone: 'serious', lines: [
+          { name: 'あなた', text: 'すっきりした！' },
+          { name: 'トレーナーのサキ', text: 'でしょでしょ！ 勝負のあとは気持ちいいよね！' },
+        ]},
+        { label: 'ありがとう！', tone: 'normal', lines: [
+          { name: 'あなた', text: 'ありがとう！' },
+          { name: 'トレーナーのサキ', text: 'こちらこそ！ また勝負しよう！' },
+        ]},
+        { label: 'しぶき、気持ちよかった', tone: 'funny', lines: [
+          { name: 'あなた', text: 'しぶき、気持ちよかった。' },
+          { name: 'トレーナーのサキ', text: 'えへへ、水の迷宮の特権だよ！' },
+        ]},
+        ],
+      },
     ],
     rematch: [
       { name: 'トレーナーのサキ', text: 'もういちど 勝負しよう！' },
@@ -7247,6 +7383,25 @@ const MAZE_TRAINER_DEFS: Record<string, MazeTrainerDef> = {
     ],
     win: [
       { name: 'トレーナーのリュウ', text: 'ぐっ……海より 深い 実力だな' },
+      // 2026/12/09 追加(会話選択肢の拡大): 勝利後の返事を3トーンで選ぶ
+      {
+        choiceTitle: 'トレーナーのリュウへの へんじ',
+        choicePrompt: 'なんて返事する？',
+        choice: [
+        { label: '海で鍛えた仲間、強かった！', tone: 'serious', lines: [
+          { name: 'あなた', text: '海で鍛えた仲間、強かった！' },
+          { name: 'トレーナーのリュウ', text: 'へっ、認めてくれるか。次はもっと深く鍛えてくるぜ！' },
+        ]},
+        { label: 'ありがとう！', tone: 'normal', lines: [
+          { name: 'あなた', text: 'ありがとう！' },
+          { name: 'トレーナーのリュウ', text: 'おう！ いい勝負だった！' },
+        ]},
+        { label: '海のにおい、するね', tone: 'funny', lines: [
+          { name: 'あなた', text: '海のにおい、するね。' },
+          { name: 'トレーナーのリュウ', text: 'ははっ、潮風は最高のスパイスだ！' },
+        ]},
+        ],
+      },
     ],
     rematch: [
       { name: 'トレーナーのリュウ', text: 'リベンジだ！ もういちど！' },
@@ -7258,6 +7413,25 @@ const MAZE_TRAINER_DEFS: Record<string, MazeTrainerDef> = {
     ],
     win: [
       { name: 'トレーナーのナナ', text: '流れが 変わった……あなたの 勝ちよ' },
+      // 2026/12/09 追加(会話選択肢の拡大): 勝利後の返事を3トーンで選ぶ
+      {
+        choiceTitle: 'トレーナーのナナへの へんじ',
+        choicePrompt: 'なんて返事する？',
+        choice: [
+        { label: '流れにのれたかな？', tone: 'serious', lines: [
+          { name: 'あなた', text: '流れにのれたかな？' },
+          { name: 'トレーナーのナナ', text: 'ええ、見事に。次は私が流れを変えるわ。' },
+        ]},
+        { label: 'ありがとう！', tone: 'normal', lines: [
+          { name: 'あなた', text: 'ありがとう！' },
+          { name: 'トレーナーのナナ', text: 'こちらこそ。いい勝負だったわ。' },
+        ]},
+        { label: '潮の流れ、読めなかった', tone: 'funny', lines: [
+          { name: 'あなた', text: '潮の流れ、読めなかった。' },
+          { name: 'トレーナーのナナ', text: 'ふふ、流れは読むものじゃなく、感じるものよ。' },
+        ]},
+        ],
+      },
     ],
     rematch: [
       { name: 'トレーナーのナナ', text: '次は 流れを 変えてみせるわ' },
@@ -7269,6 +7443,25 @@ const MAZE_TRAINER_DEFS: Record<string, MazeTrainerDef> = {
     ],
     win: [
       { name: 'トレーナーのジン', text: 'あっちい……おれの 負けだ' },
+      // 2026/12/09 追加(会話選択肢の拡大): 勝利後の返事を3トーンで選ぶ
+      {
+        choiceTitle: 'トレーナーのジンへの へんじ',
+        choicePrompt: 'なんて返事する？',
+        choice: [
+        { label: '熱い勝負だった！', tone: 'serious', lines: [
+          { name: 'あなた', text: '熱い勝負だった！' },
+          { name: 'トレーナーのジン', text: 'おう！ 汗をかいた勝負は最高だぜ！' },
+        ]},
+        { label: 'ありがとう！', tone: 'normal', lines: [
+          { name: 'あなた', text: 'ありがとう！' },
+          { name: 'トレーナーのジン', text: 'こちらこそ！ また汗をかきに来いよ！' },
+        ]},
+        { label: '暑いね……', tone: 'funny', lines: [
+          { name: 'あなた', text: '暑いね……。' },
+          { name: 'トレーナーのジン', text: 'ははっ、暑さは修行の友だぜ！' },
+        ]},
+        ],
+      },
     ],
     rematch: [
       { name: 'トレーナーのジン', text: '汗を かきに 来たか？ 勝負だ！' },
@@ -7280,6 +7473,25 @@ const MAZE_TRAINER_DEFS: Record<string, MazeTrainerDef> = {
     ],
     win: [
       { name: 'トレーナーのアヤ', text: '熱かった……あなたの 勝ち' },
+      // 2026/12/09 追加(会話選択肢の拡大): 勝利後の返事を3トーンで選ぶ
+      {
+        choiceTitle: 'トレーナーのアヤへの へんじ',
+        choicePrompt: 'なんて返事する？',
+        choice: [
+        { label: '熱い勝負だった！', tone: 'serious', lines: [
+          { name: 'あなた', text: '熱い勝負だった！' },
+          { name: 'トレーナーのアヤ', text: 'でしょ？ 炎の迷宮の勝負は、こうでなくちゃ！' },
+        ]},
+        { label: 'ありがとう！', tone: 'normal', lines: [
+          { name: 'あなた', text: 'ありがとう！' },
+          { name: 'トレーナーのアヤ', text: 'こちらこそ！ また熱い勝負をしよう！' },
+        ]},
+        { label: '炎、きれいだった', tone: 'funny', lines: [
+          { name: 'あなた', text: '炎、きれいだった。' },
+          { name: 'トレーナーのアヤ', text: 'えへへ、勝負の炎はもっときれいだったよ！' },
+        ]},
+        ],
+      },
     ],
     rematch: [
       { name: 'トレーナーのアヤ', text: 'もういちど 熱い 勝負を しよう' },
@@ -7291,6 +7503,25 @@ const MAZE_TRAINER_DEFS: Record<string, MazeTrainerDef> = {
     ],
     win: [
       { name: 'トレーナーのダイ', text: '焼きたてでも 勝てないか……' },
+      // 2026/12/09 追加(会話選択肢の拡大): 勝利後の返事を3トーンで選ぶ
+      {
+        choiceTitle: 'トレーナーのダイへの へんじ',
+        choicePrompt: 'なんて返事する？',
+        choice: [
+        { label: '焼きたての仲間、強かった！', tone: 'serious', lines: [
+          { name: 'あなた', text: '焼きたての仲間、強かった！' },
+          { name: 'トレーナーのダイ', text: 'へっ、次はもっと焼きたてで勝負だ！' },
+        ]},
+        { label: 'ありがとう！', tone: 'normal', lines: [
+          { name: 'あなた', text: 'ありがとう！' },
+          { name: 'トレーナーのダイ', text: 'おう！ いい勝負だった！' },
+        ]},
+        { label: 'パンのにおい、お腹すいた', tone: 'funny', lines: [
+          { name: 'あなた', text: 'パンのにおい、お腹すいた。' },
+          { name: 'トレーナーのダイ', text: 'ははっ、勝負のあとのパンは格別だぜ！' },
+        ]},
+        ],
+      },
     ],
     rematch: [
       { name: 'トレーナーのダイ', text: 'リベンジ！ もういちど 焼きたてで 勝負だ！' },
@@ -7302,6 +7533,25 @@ const MAZE_TRAINER_DEFS: Record<string, MazeTrainerDef> = {
     ],
     win: [
       { name: 'トレーナーのミオ', text: 'おいしいだけじゃ なかった……強かった' },
+      // 2026/12/09 追加(会話選択肢の拡大): 勝利後の返事を3トーンで選ぶ
+      {
+        choiceTitle: 'トレーナーのミオへの へんじ',
+        choicePrompt: 'なんて返事する？',
+        choice: [
+        { label: 'おいしくて強い仲間だった！', tone: 'serious', lines: [
+          { name: 'あなた', text: 'おいしくて強い仲間だった！' },
+          { name: 'トレーナーのミオ', text: 'えへへ、ありがとう！ 次はもっと強くなるよ！' },
+        ]},
+        { label: 'ありがとう！', tone: 'normal', lines: [
+          { name: 'あなた', text: 'ありがとう！' },
+          { name: 'トレーナーのミオ', text: 'こちらこそ！ また勝負しましょう！' },
+        ]},
+        { label: '仲間、美味しそうだった', tone: 'funny', lines: [
+          { name: 'あなた', text: '仲間、美味しそうだった。' },
+          { name: 'トレーナーのミオ', text: '食べちゃダメだよ！ ……気持ちは分かるけど！' },
+        ]},
+        ],
+      },
     ],
     rematch: [
       { name: 'トレーナーのミオ', text: 'もういちど 勝負しましょう' },
@@ -7313,6 +7563,25 @@ const MAZE_TRAINER_DEFS: Record<string, MazeTrainerDef> = {
     ],
     win: [
       { name: 'トレーナーのソウ', text: '寒さより 冷たい 敗北だ……' },
+      // 2026/12/09 追加(会話選択肢の拡大): 勝利後の返事を3トーンで選ぶ
+      {
+        choiceTitle: 'トレーナーのソウへの へんじ',
+        choicePrompt: 'なんて返事する？',
+        choice: [
+        { label: '寒さに鍛えた仲間、強かった！', tone: 'serious', lines: [
+          { name: 'あなた', text: '寒さに鍛えた仲間、強かった！' },
+          { name: 'トレーナーのソウ', text: 'へっ……次はもっと冷たく鍛えてくるぜ。' },
+        ]},
+        { label: 'ありがとう！', tone: 'normal', lines: [
+          { name: 'あなた', text: 'ありがとう！' },
+          { name: 'トレーナーのソウ', text: 'おう。いい勝負だった。' },
+        ]},
+        { label: '寒いね……', tone: 'funny', lines: [
+          { name: 'あなた', text: '寒いね……。' },
+          { name: 'トレーナーのソウ', text: 'ははっ、寒さは修行の友だ！' },
+        ]},
+        ],
+      },
     ],
     rematch: [
       { name: 'トレーナーのソウ', text: 'リベンジだ！' },
@@ -7324,6 +7593,25 @@ const MAZE_TRAINER_DEFS: Record<string, MazeTrainerDef> = {
     ],
     win: [
       { name: 'トレーナーのリン', text: '渋い 負けだ……' },
+      // 2026/12/09 追加(会話選択肢の拡大): 勝利後の返事を3トーンで選ぶ
+      {
+        choiceTitle: 'トレーナーのリンへの へんじ',
+        choicePrompt: 'なんて返事する？',
+        choice: [
+        { label: '渋くない勝負だった！', tone: 'serious', lines: [
+          { name: 'あなた', text: '渋くない勝負だった！' },
+          { name: 'トレーナーのリン', text: 'えへへ、ありがとう！ 次は甘く勝つわ！' },
+        ]},
+        { label: 'ありがとう！', tone: 'normal', lines: [
+          { name: 'あなた', text: 'ありがとう！' },
+          { name: 'トレーナーのリン', text: 'こちらこそ！ また勝負よ！' },
+        ]},
+        { label: '干し柿、甘そう', tone: 'funny', lines: [
+          { name: 'あなた', text: '干し柿、甘そう。' },
+          { name: 'トレーナーのリン', text: 'ふふ、干し柿は甘さが命よ！' },
+        ]},
+        ],
+      },
     ],
     rematch: [
       { name: 'トレーナーのリン', text: 'もういちど 勝負よ！' },
@@ -7335,6 +7623,25 @@ const MAZE_TRAINER_DEFS: Record<string, MazeTrainerDef> = {
     ],
     win: [
       { name: 'トレーナーのハル', text: 'すごい……おれの 負けだ' },
+      // 2026/12/09 追加(会話選択肢の拡大): 勝利後の返事を3トーンで選ぶ
+      {
+        choiceTitle: 'トレーナーのハルへの へんじ',
+        choicePrompt: 'なんて返事する？',
+        choice: [
+        { label: '谷の熱に負けない勝負だった！', tone: 'serious', lines: [
+          { name: 'あなた', text: '谷の熱に負けない勝負だった！' },
+          { name: 'トレーナーのハル', text: 'へへっ、ありがとう！ 次はもっと熱く勝負しよう！' },
+        ]},
+        { label: 'ありがとう！', tone: 'normal', lines: [
+          { name: 'あなた', text: 'ありがとう！' },
+          { name: 'トレーナーのハル', text: 'こちらこそ！ いい勝負だったよ！' },
+        ]},
+        { label: 'あめ、溶けそう', tone: 'funny', lines: [
+          { name: 'あなた', text: 'あめ、溶けそう。' },
+          { name: 'トレーナーのハル', text: 'ははっ、この谷のあめは溶けないのが自慢だよ！' },
+        ]},
+        ],
+      },
     ],
     rematch: [
       { name: 'トレーナーのハル', text: 'もういちど 勝負だ！' },
@@ -7346,6 +7653,25 @@ const MAZE_TRAINER_DEFS: Record<string, MazeTrainerDef> = {
     ],
     win: [
       { name: 'トレーナーのカイ', text: '海賊より 強いとは……' },
+      // 2026/12/09 追加(会話選択肢の拡大): 勝利後の返事を3トーンで選ぶ
+      {
+        choiceTitle: 'トレーナーのカイへの へんじ',
+        choicePrompt: 'なんて返事する？',
+        choice: [
+        { label: '船の仲間、強かった！', tone: 'serious', lines: [
+          { name: 'あなた', text: '船の仲間、強かった！' },
+          { name: 'トレーナーのカイ', text: 'へっ、難破船の意地ってやつだ。次は勝つぜ！' },
+        ]},
+        { label: 'ありがとう！', tone: 'normal', lines: [
+          { name: 'あなた', text: 'ありがとう！' },
+          { name: 'トレーナーのカイ', text: 'おう！ いい勝負だった！' },
+        ]},
+        { label: '船、かっこいいね', tone: 'funny', lines: [
+          { name: 'あなた', text: '船、かっこいいね。' },
+          { name: 'トレーナーのカイ', text: 'ははっ、カビてても船は船だ！' },
+        ]},
+        ],
+      },
     ],
     rematch: [
       { name: 'トレーナーのカイ', text: 'もういちど 勝負だ！' },
@@ -7357,6 +7683,25 @@ const MAZE_TRAINER_DEFS: Record<string, MazeTrainerDef> = {
     ],
     win: [
       { name: 'トレーナーのモモ', text: '負けちゃった……でも 楽しかった！' },
+      // 2026/12/09 追加(会話選択肢の拡大): 勝利後の返事を3トーンで選ぶ
+      {
+        choiceTitle: 'トレーナーのモモへの へんじ',
+        choicePrompt: 'なんて返事する？',
+        choice: [
+        { label: '倉庫の仲間、強かった！', tone: 'serious', lines: [
+          { name: 'あなた', text: '倉庫の仲間、強かった！' },
+          { name: 'トレーナーのモモ', text: 'えへへ、ありがとう！ 次はもっと強くなるよ！' },
+        ]},
+        { label: 'ありがとう！', tone: 'normal', lines: [
+          { name: 'あなた', text: 'ありがとう！' },
+          { name: 'トレーナーのモモ', text: 'こちらこそ！ また勝負しようね！' },
+        ]},
+        { label: '期限、気をつけるね', tone: 'funny', lines: [
+          { name: 'あなた', text: '期限、気をつけるね。' },
+          { name: 'トレーナーのモモ', text: 'うんうん！ 期限を見れば、むだも減るよ！' },
+        ]},
+        ],
+      },
     ],
     rematch: [
       { name: 'トレーナーのモモ', text: 'もういちど 勝負しよう！' },
@@ -7368,6 +7713,25 @@ const MAZE_TRAINER_DEFS: Record<string, MazeTrainerDef> = {
     ],
     win: [
       { name: 'トレーナーのレイ', text: '星より 輝く 実力だ……' },
+      // 2026/12/09 追加(会話選択肢の拡大): 勝利後の返事を3トーンで選ぶ
+      {
+        choiceTitle: 'トレーナーのレイへの へんじ',
+        choicePrompt: 'なんて返事する？',
+        choice: [
+        { label: '冷たい勝負だった！', tone: 'serious', lines: [
+          { name: 'あなた', text: '冷たい勝負だった！' },
+          { name: 'トレーナーのレイ', text: 'へっ……次はもっと冷たく勝負だ。' },
+        ]},
+        { label: 'ありがとう！', tone: 'normal', lines: [
+          { name: 'あなた', text: 'ありがとう！' },
+          { name: 'トレーナーのレイ', text: 'おう。いい勝負だった。' },
+        ]},
+        { label: '寒いね……', tone: 'funny', lines: [
+          { name: 'あなた', text: '寒いね……。' },
+          { name: 'トレーナーのレイ', text: 'ははっ、冷凍庫の寒さは修行の友だ！' },
+        ]},
+        ],
+      },
     ],
     rematch: [
       { name: 'トレーナーのレイ', text: 'リベンジだ！' },
@@ -8442,7 +8806,7 @@ function updateMazeFishingGate(): void {
     mazeFishingHintUntil = performance.now() + 2200;
     if (typeof window.fishingRodTier === 'undefined' || window.fishingRodTier <= 0) {
       if (typeof window.showToast === 'function') window.showToast('つりざおが無い…どうぐや(スイートポテト)で買ってこよう');
-    } else if (typeof window.baitCount === 'undefined' || window.baitCount <= 0) {
+    } else if (!(typeof window.hasAnyFishingBait === 'function' ? window.hasAnyFishingBait() : (typeof window.baitCount === 'number' && window.baitCount > 0))) {
       if (typeof window.showToast === 'function') window.showToast('えさが無い…どうぐやで買ってこよう');
     } else {
       if (typeof window.showToast === 'function') window.showToast(`${interactKeyDeLabel()} つりを する(魚を釣らないと この先へ進めない)`);
@@ -8472,7 +8836,7 @@ function requestStartMazeFishing(): void {
     if (typeof window.showToast === 'function') window.showToast('つりざおを 持っていないよ。どうぐやの スイートポテトに 相談してみよう！');
     return;
   }
-  if (typeof window.baitCount === 'undefined' || window.baitCount <= 0) {
+  if (!(typeof window.hasAnyFishingBait === 'function' ? window.hasAnyFishingBait() : (typeof window.baitCount === 'number' && window.baitCount > 0))) {
     if (typeof window.showToast === 'function') window.showToast('えさが ない！どうぐやで えさを 買ってこよう！');
     return;
   }
@@ -8486,7 +8850,7 @@ function startMazeFishing(): void {
     if (typeof window.showToast === 'function') window.showToast('つりざおを 持っていないよ。どうぐやの スイートポテトに 相談してみよう！');
     return;
   }
-  if (typeof window.baitCount === 'undefined' || window.baitCount <= 0) {
+  if (!(typeof window.hasAnyFishingBait === 'function' ? window.hasAnyFishingBait() : (typeof window.baitCount === 'number' && window.baitCount > 0))) {
     if (typeof window.showToast === 'function') window.showToast('えさが ない！どうぐやで えさを 買ってこよう！');
     return;
   }

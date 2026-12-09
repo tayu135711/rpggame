@@ -203,7 +203,9 @@ interface SaveData {
   clearedCorridors: number[];
   exStageState: SerializedExStageEntry[];
   // 2026/10/02 追加: potionM/potionL/potionMax(上位のきずぐすり)。旧セーブには無いので任意項目
-  consumables: { potion: number; revive: number; catchInsurance: number; mpPotion: number; potionM?: number; potionL?: number; potionMax?: number; reviveM?: number; reviveMax?: number; expBoostBattles?: number; sweetScent?: number };
+  /** 2026/12/09 追加(店の品揃えパワーアップ): 新入荷を見た節目(0/5/9/13/16) */
+  seenShopAssortmentTier?: number;
+  consumables: { potion: number; revive: number; catchInsurance: number; mpPotion: number; potionM?: number; potionL?: number; potionMax?: number; reviveM?: number; reviveMax?: number; expBoostBattles?: number; sweetScent?: number; premiumBait?: number; expBoostGoldBattles?: number; catchInsuranceGold?: number };
   // 2026/09/01 追加: 島のデコレーションモード(所持アイテム数・スロットへの設置状況)
   decorationInventory: Record<string, number>;
   placedDecorations: Record<string, string>;
@@ -211,6 +213,11 @@ interface SaveData {
   // 旧セーブには無いので任意項目(無い場合は空で始まる)
   freeDecorations?: Array<{ id: string; itemKey: string; x: number; z: number; rotation: number }>;
   placedDecorationRotations?: Record<string, number>;
+  // 2026/12/09 追加(家具の効果): なかまのステータスへ反映済みの家具ボーナス合計。
+  // 旧セーブには無いので任意項目(無い場合は0として、配置状態から一度だけ反映する)
+  decoHpBonusApplied?: number;
+  decoAtkBonusApplied?: number;
+  decoMpBonusApplied?: number;
   // 2026/12/03 追加(島の拡張D): 有料の島拡張レベル(0〜3)。旧セーブには無いので任意項目
   islandExpansionLevel?: number;
   // 2026/09/24 追加: 図鑑コンプリート報酬(達成済みマイルストーン・累積ボーナス)
@@ -626,9 +633,10 @@ function buildSaveData(): SaveData {
     // 2026/08/14 追加: MPのくすりもここに含める
     // 2026/12/04 修正(全面点検): フォールバックの potion/revive が実初期値(4/2)と食い違っていた
     // (3/1になっていた)ため、battle-commands.ts の宣言・loadGame の初期化に合わせて統一した。
+    seenShopAssortmentTier: (typeof seenShopAssortmentTier === 'number') ? seenShopAssortmentTier : 0,
     consumables: (typeof consumables !== 'undefined')
-      ? { potion: consumables.potion, revive: consumables.revive, catchInsurance: consumables.catchInsurance, mpPotion: consumables.mpPotion, potionM: consumables.potionM, potionL: consumables.potionL, potionMax: consumables.potionMax, reviveM: consumables.reviveM, reviveMax: consumables.reviveMax, expBoostBattles: consumables.expBoostBattles, sweetScent: consumables.sweetScent }
-      : { potion: 4, revive: 2, catchInsurance: 0, mpPotion: 2, potionM: 0, potionL: 0, potionMax: 0, reviveM: 0, reviveMax: 0, expBoostBattles: 0, sweetScent: 0 },
+      ? { potion: consumables.potion, revive: consumables.revive, catchInsurance: consumables.catchInsurance, mpPotion: consumables.mpPotion, potionM: consumables.potionM, potionL: consumables.potionL, potionMax: consumables.potionMax, reviveM: consumables.reviveM, reviveMax: consumables.reviveMax, expBoostBattles: consumables.expBoostBattles, sweetScent: consumables.sweetScent, premiumBait: consumables.premiumBait, expBoostGoldBattles: consumables.expBoostGoldBattles, catchInsuranceGold: consumables.catchInsuranceGold }
+      : { potion: 4, revive: 2, catchInsurance: 0, mpPotion: 2, potionM: 0, potionL: 0, potionMax: 0, reviveM: 0, reviveMax: 0, expBoostBattles: 0, sweetScent: 0, premiumBait: 0, expBoostGoldBattles: 0, catchInsuranceGold: 0 },
 
     // 2026/09/01 追加: 島のデコレーションモード(かざりアイテムの所持数・どのスロットに何を置いたか)
     decorationInventory: (typeof decorationInventory !== 'undefined') ? decorationInventory : {},
@@ -638,6 +646,10 @@ function buildSaveData(): SaveData {
       ? freeDecorations.map(rec => ({ id: rec.id, itemKey: rec.itemKey, x: rec.x, z: rec.z, rotation: rec.rotation }))
       : [],
     placedDecorationRotations: (typeof placedDecorationRotations !== 'undefined') ? placedDecorationRotations : {},
+    // 2026/12/09 追加(家具の効果): 反映済みの家具ボーナス合計(読み込み時の二重反映防止)
+    decoHpBonusApplied: (typeof (window as any).getDecorationBonusApplied === 'function') ? (window as any).getDecorationBonusApplied().hp : 0,
+    decoAtkBonusApplied: (typeof (window as any).getDecorationBonusApplied === 'function') ? (window as any).getDecorationBonusApplied().atk : 0,
+    decoMpBonusApplied: (typeof (window as any).getDecorationBonusApplied === 'function') ? (window as any).getDecorationBonusApplied().mp : 0,
     islandExpansionLevel: (typeof islandExpansionLevel === 'number') ? islandExpansionLevel : 0,
     // 2026/12/03 追加(バグ修正の弾・大2の救済): バグで届かなかった薬の報酬の補償を済ませたかどうか
     potionCompensationGranted: potionCompensationGranted,
@@ -892,10 +904,12 @@ function loadGame(showMsg: boolean = true): boolean {
   if (typeof STAGES !== 'undefined') STAGES.forEach(s => { s.unlocked = (s.no === 1); });
   coins = 0; diamonds = 0; stageProofs = 0;
   if (typeof consumables !== 'undefined') {
-    consumables = { potion: 4, revive: 2, catchInsurance: 0, mpPotion: 2, potionM: 0, potionL: 0, potionMax: 0, reviveM: 0, reviveMax: 0, expBoostBattles: 0, sweetScent: 0 };
+    consumables = { potion: 4, revive: 2, catchInsurance: 0, mpPotion: 2, potionM: 0, potionL: 0, potionMax: 0, reviveM: 0, reviveMax: 0, expBoostBattles: 0, sweetScent: 0, premiumBait: 0, expBoostGoldBattles: 0, catchInsuranceGold: 0 };
     // 2026/12/08 修正(H-5で発見): 実体を差し替えたら window 側の参照も合わせる。
     // 合わせないと window.consumables を読む付与処理(プレゼント等)が古い実体へ書き込む。
     window.consumables = consumables;
+    // 2026/12/09 追加(店の品揃えパワーアップ): 新入荷の既読も初期化する
+    if (typeof seenShopAssortmentTier !== 'undefined') seenShopAssortmentTier = 0;
   }
   if (typeof decorationInventory !== 'undefined') {
     Object.keys(decorationInventory).forEach(k => { decorationInventory[k] = 0; });
@@ -1381,6 +1395,16 @@ function loadGame(showMsg: boolean = true): boolean {
   if (typeof dexCoinBonusMult !== 'undefined') dexCoinBonusMult = (typeof data.dexCoinBonusMult === 'number' && Number.isFinite(data.dexCoinBonusMult) && data.dexCoinBonusMult > 0) ? data.dexCoinBonusMult : 1;
   // 2026/12/08 追加(全図鑑達成報酬): 達成日は YYYY-MM-DD 形式の文字列だけ受け入れる
   if (typeof dexCompletedAt !== 'undefined') dexCompletedAt = (typeof data.dexCompletedAt === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(data.dexCompletedAt)) ? data.dexCompletedAt : null;
+  // 2026/12/09 追加(家具の効果): 反映済みの家具ボーナス合計を先に戻す。
+  // このあとの飾りの作り直し(rebuildIslandDecorationsFromState)で配置状態と合わせ直すため、
+  // ここで戻しておかないと、セーブ済みステータスへ二重に足してしまう。旧セーブは0。
+  if (typeof (window as any).setDecorationBonusApplied === 'function') {
+    (window as any).setDecorationBonusApplied(
+      Math.max(0, numOr(data.decoHpBonusApplied, 0)),
+      Math.max(0, numOr(data.decoAtkBonusApplied, 0)),
+      Math.max(0, numOr(data.decoMpBonusApplied, 0)),
+    );
+  }
 
   // --- EXステージ(証の祭壇)の解放/クリア状況 (2026/08/10 追加) ---
   // 旧セーブデータ(このデータが無い)や、EX_STAGESの数が増減した場合にも安全なように、
@@ -1427,6 +1451,14 @@ function loadGame(showMsg: boolean = true): boolean {
     // 2026/12/02 追加(ダイヤショップ刷新): けいけんブースト・あまい香り。旧セーブには無いので0のまま
     consumables.expBoostBattles = countOr(c.expBoostBattles, 0);
     consumables.sweetScent = countOr(c.sweetScent, 0);
+    // 2026/12/09 追加(店の品揃えパワーアップ): とくせいえさ・ゴールド系。旧セーブには無いので0のまま
+    consumables.premiumBait = countOr(c.premiumBait, 0);
+    consumables.expBoostGoldBattles = countOr(c.expBoostGoldBattles, 0);
+    consumables.catchInsuranceGold = countOr(c.catchInsuranceGold, 0);
+  }
+  // 2026/12/09 追加(店の品揃えパワーアップ): 新入荷を見た節目。旧セーブには無いので0のまま
+  if (typeof seenShopAssortmentTier !== 'undefined') {
+    seenShopAssortmentTier = Math.max(0, Math.floor(numOr(data.seenShopAssortmentTier, 0)));
   }
 
   // --- 島のデコレーションモード (2026/09/01 追加) ---
@@ -1565,6 +1597,8 @@ function deleteSave(): void {
   if (typeof dexExpBonusMult !== 'undefined') dexExpBonusMult = 1;
   if (typeof dexCoinBonusMult !== 'undefined') dexCoinBonusMult = 1;
   if (typeof dexCompletedAt !== 'undefined') dexCompletedAt = null;
+  // 2026/12/09 追加(家具の効果): 新規開始で家具ボーナスの反映済み合計も持ち越さない
+  if (typeof (window as any).resetDecorationBonusApplied === 'function') (window as any).resetDecorationBonusApplied();
   if (typeof updateCurrencyUI === 'function') updateCurrencyUI();
   // 2026/12/07 追加: 船移動の発見済み港・海域解放のお知らせ済み海域も持ち越さない
   if (typeof (window as any).restoreSailingSaveState === 'function') {

@@ -269,6 +269,20 @@ async function waitFor(label, fn, timeoutMs = 15000) {
     && !!document.getElementById('btn-open-presents') && !!document.getElementById('btn-open-feedback'));
   check('「オンライン」まとめボタンは無い', !document.getElementById('btn-open-online'));
   arenaBtn.click();
+  // 2026/12/09 追加(会話選択肢の拡大): 初回はスイートポテトの案内会話を先に流す
+  await waitFor('アリーナ初回案内', async () => document.body.textContent.includes('みんなと対戦'));
+  check('アリーナ初回案内が出る', document.body.textContent.includes('みんなと対戦'));
+  for (let i = 0; i < 30; i++) {
+    const arenaModal = document.getElementById('arena-modal');
+    if (arenaModal && arenaModal.hidden === false) break;
+    if (window.dialogueChoiceOpen) {
+      const opt = document.querySelector('#dialogue-choice-options button[data-idx="0"]');
+      if (opt) opt.click();
+    } else if (typeof window.advanceDialogue === 'function') {
+      window.advanceDialogue();
+    }
+    await sleep(80);
+  }
   await waitFor('アリーナ画面', async () => !!document.getElementById('arena-modal') && document.body.textContent.includes('登録編成'));
   check('アリーナ専用画面が開く', document.getElementById('arena-modal').hidden === false);
   check('アリーナ画面の見出しにオンラインを使わない',

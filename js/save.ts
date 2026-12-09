@@ -1597,6 +1597,10 @@ function restoreSaveContent(content: string, successMessage: string): void {
       if (typeof renderPartyRoster === 'function') renderPartyRoster();
       if (typeof renderBoxRoster === 'function') renderBoxRoster();
       if (typeof updateCurrencyUI === 'function') updateCurrencyUI();
+      // 2026/12/09 追加(全図鑑達成報酬): 復元は島の再入場を伴わないため、
+      // 達成済みセーブを復元してもお祝いシーンが次の島入場まで出なかった。
+      // ここで一度だけ判定を走らせる(静かなタイミングまで待つ仕組みは向こう側にある)。
+      if (typeof window.checkDexCompleteCelebration === 'function') window.checkDexCompleteCelebration();
     } else {
       showToast('復元に しっぱいしました…');
     }

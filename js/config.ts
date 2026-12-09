@@ -1804,8 +1804,8 @@ const BGM_PATHS: Record<string, string> = {
   boss104:    'audio/battle.bin',      // 冷凍庫の番人
   // 2026/12/08 追加(夜間監査): イベント105「魚のうらみ」が未登録でステージ1/ボス1曲へ
   // フォールバックしていたため、魚介・海の雰囲気に合う既存曲を割り当てる
-  stage105:   'audio/sea.bin',           // 魚のうらみ 探索中
-  boss105:    'audio/boss_alt3.bin',     // 魚のうらみ ボス戦
+  stage105:   'audio/stage105.bin',      // 魚のうらみ 探索中 (2026/12/09 PeriTune「Splash」へ差し替え)
+  boss105:    'audio/boss105.bin',       // 魚のうらみ ボス戦 (2026/12/09 PeriTune「Raid_FolkMetal」へ差し替え)
   // 2026/08/17 追加: 各ステージの「村(入口の安全エリア)」共通BGM。
   // 以前は村エリアでもダンジョン探索用BGMをそのまま流用していて、
   // 「村なのに探索中と同じ緊張感の曲」で無機質に感じる、との指摘を受けて分離した。
@@ -2956,6 +2956,8 @@ function reconcileDexBonuses(): void {
   }
   const dHp = hp - dexHpBonus;
   const dAtk = atk - dexAtkBonus;
+  const changed = dHp !== 0 || dAtk !== 0
+    || speed !== dexSpeedBonusMult || exp !== dexExpBonusMult || coin !== dexCoinBonusMult;
   if (dHp !== 0 || dAtk !== 0) {
     const allFighters: Fighter[] = [];
     if (typeof window.getAllFighters === 'function') allFighters.push(...window.getAllFighters());
@@ -2973,6 +2975,11 @@ function reconcileDexBonuses(): void {
   dexSpeedBonusMult = speed;
   dexExpBonusMult = exp;
   dexCoinBonusMult = coin;
+  // 2026/12/09 追加: 換算でボーナスが変わったときは黙って変えず一言知らせる
+  // (並び替え前のセーブで一度だけ出る。テーブル不変時は差分0なので出ない)。
+  if (changed && typeof window.showToast === 'function') {
+    window.showToast('📖 図鑑のごほうびの順番が変わりました。ボーナスを新しい順番に合わせ直しました', { duration: 5000 });
+  }
 }
 window.reconcileDexBonuses = reconcileDexBonuses;
 window.checkDexCompletion = checkDexCompletion;

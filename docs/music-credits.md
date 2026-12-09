@@ -47,6 +47,8 @@
 | sail_area1.bin | Emerald Hill | PeriTune | PeriTune | sailArea1、sailArea2（ひだまり海・うみかぜ海） |
 | sail_area3.bin | Frosylva | PeriTune | PeriTune | sailArea3、sailArea4（あらなみ海・しんかい封印海域） |
 | final_battle.bin | Epic Battle | PeriTune | PeriTune | finalBattle（のこりび菌王） |
+| stage105.bin | Splash | PeriTune | PeriTune | stage105（イベント105「魚のうらみ」探索中） |
+| boss105.bin | Raid_FolkMetal | PeriTune | PeriTune | boss105（イベント105「魚のうらみ」ボス戦） |
 
 曲名「（タグなし）」の4曲（box、peaceful_stage、shop、stage_clear）は、
 ファイルのタグ（アルバム=MusMus、アーティスト=watson）で配布元を確認済み。

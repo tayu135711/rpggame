@@ -1729,10 +1729,14 @@ function buildSailIslandBase(port: SailPortDef): any {
   const sand = new THREE.Mesh(new THREE.CircleGeometry(port.landRadius + 1.6, 24), sailMat(port.sandColor));
   sand.rotation.x = -Math.PI / 2;
   sand.position.y = 0.02;
+  sand.userData.sailBasePart = 'sand';
+  sand.userData.sailOrigColor = port.sandColor;
   g.add(sand);
   const grass = new THREE.Mesh(new THREE.CircleGeometry(port.landRadius, 24), sailMat(port.landColor));
   grass.rotation.x = -Math.PI / 2;
   grass.position.y = 0.07;
+  grass.userData.sailBasePart = 'grass';
+  grass.userData.sailOrigColor = port.landColor;
   g.add(grass);
   // 桟橋 (島から海域の中心のほうへ伸ばす板)。座標はすべて島ローカル:
   // 島→海域中心の単位ベクトル u の向きが「中心のほう」。
@@ -1748,6 +1752,7 @@ function buildSailIslandBase(port: SailPortDef): any {
   // 島名の看板 (桟橋の付け根に立て、海域の中心のほうを向ける)
   if (typeof buildSignboard === 'function') {
     const sign = buildSignboard(port.name, '#fff8ec');
+    sign.userData.sailSignStageNo = port.stageNo;
     sign.scale.setScalar(4.4);
     sign.position.set(ux * (port.landRadius - 1.5), 1.1, uz * (port.landRadius - 1.5));
     sign.rotation.y = Math.atan2(ux, uz);
@@ -2135,6 +2140,7 @@ function buildSailSpireIsland(port: SailPortDef): any {
   g.add(pier);
   if (typeof buildSignboard === 'function') {
     const sign = buildSignboard(port.name, '#fff8ec');
+    sign.userData.sailSignStageNo = port.stageNo;
     sign.scale.setScalar(4.2);
     sign.position.set(ux * (port.landRadius - 0.5), 1.1, uz * (port.landRadius - 0.5));
     sign.rotation.y = Math.atan2(ux, uz);
@@ -2144,6 +2150,113 @@ function buildSailSpireIsland(port: SailPortDef): any {
 }
 
 /** ステージ11の場所に漂う濃い霧 (島影が見えない間の目隠し) */
+/* ---------------------------------------------------------
+   未解放の島の目隠し (2026/12/09 追加、実機指摘):
+   未解放港は「？？？」表示が仕様なのに、看板に島名が出て島の
+   外観 (テーマ飾り) もそのまま見えていた。航行画面の島モデルへ
+   上陸可否 (sailIsPortLandable) に連動した目隠しを掛ける:
+   看板は「？？？」へ差し替え、テーマ飾りは隠し、土台の色を
+   霧色へ落として霧を漂わせる (島の形だけ分かる程度)。
+   解放演出の島モデル (sailRevealStartRender) は解放後の発表
+   なので対象外 (登録しない)。
+--------------------------------------------------------- */
+const sailIslandVisuals: any[] = [];
+
+function sailBuildConcealFog(port: SailPortDef): any {
+  const g = new THREE.Group();
+  const fogMat = new THREE.MeshStandardMaterial({ color: 0xc3ced6, flatShading: true, transparent: true, opacity: 0.55 });
+  const r = port.landRadius;
+  [[0, 0, r * 0.62], [-r * 0.5, r * 0.3, r * 0.42], [r * 0.5, -r * 0.25, r * 0.46], [r * 0.15, r * 0.55, r * 0.38], [-r * 0.2, -r * 0.5, r * 0.4]].forEach(([x, z, s]) => {
+    const puff = new THREE.Mesh(new THREE.SphereGeometry(s, 8, 6), fogMat);
+    puff.scale.y = 0.3;
+    puff.position.set(x, 1.0, z);
+    g.add(puff);
+  });
+  const dome = new THREE.Mesh(
+    new THREE.SphereGeometry(r * 1.05, 14, 9),
+    new THREE.MeshBasicMaterial({ color: 0xd7e2ea, transparent: true, opacity: 0.28, depthWrite: false })
+  );
+  dome.scale.y = 0.42;
+  dome.position.y = 0.6;
+  g.add(dome);
+  g.userData.sailConcealFog = true;
+  return g;
+}
+
+function sailFindIslandSign(group: any, stageNo: number): any {
+  let found: any = null;
+  group.traverse((o: any) => {
+    if (!found && o.userData && o.userData.sailSignStageNo === stageNo) found = o;
+  });
+  return found;
+}
+
+function sailApplyIslandConcealment(entry: any): void {
+  const concealed = !sailIsPortLandable(entry.stageNo);
+  if (entry.concealed === concealed) return;
+  entry.concealed = concealed;
+  // 看板: 未解放は「？？？」、解放後は島名へ差し替える
+  if (entry.sign && typeof buildSignboard === 'function' && entry.sign.parent) {
+    const parent = entry.sign.parent;
+    const next = buildSignboard(concealed ? '？？？' : entry.port.name, '#fff8ec');
+    next.userData.sailSignStageNo = entry.stageNo;
+    next.scale.copy(entry.sign.scale);
+    next.position.copy(entry.sign.position);
+    next.rotation.copy(entry.sign.rotation);
+    parent.remove(entry.sign);
+    if (entry.sign.geometry) entry.sign.geometry.dispose();
+    if (entry.sign.material) {
+      if (entry.sign.material.map) entry.sign.material.map.dispose();
+      entry.sign.material.dispose();
+    }
+    parent.add(next);
+    entry.sign = next;
+  }
+  // テーマ飾りは未解放の間だけ隠す (島の形は土台と桟橋で分かる)
+  if (entry.deco) entry.deco.visible = !concealed;
+  // 土台 (砂・草) と塔型の島は霧色へ落とし、解放後は元の色へ戻す
+  entry.group.traverse((o: any) => {
+    if (!o.isMesh || !o.material || !o.material.color) return;
+    if (o.userData && o.userData.sailSignStageNo) return;
+    if (o.userData && o.userData.sailConcealFog) return;
+    if (entry.port.kind === 'spire') {
+      if (o.userData.sailOrigColor === undefined) o.userData.sailOrigColor = o.material.color.getHex();
+      o.material.color.setHex(concealed ? 0x9fb0bc : o.userData.sailOrigColor);
+    } else if (o.userData && o.userData.sailBasePart) {
+      o.material.color.setHex(concealed
+        ? (o.userData.sailBasePart === 'sand' ? 0xb9c4c9 : 0x8fa3a8)
+        : o.userData.sailOrigColor);
+    }
+  });
+  // 霧 (ステージ11は専用の濃霧があるので二重にしない)
+  if (entry.port.kind !== 'hidden') {
+    if (concealed && !entry.fog) {
+      entry.fog = sailBuildConcealFog(entry.port);
+      entry.group.add(entry.fog);
+    }
+    if (entry.fog) entry.fog.visible = concealed;
+  }
+}
+
+function sailRegisterIslandVisual(port: SailPortDef, island: any, deco: any): void {
+  const entry = {
+    stageNo: port.stageNo,
+    port,
+    group: island,
+    deco: deco || null,
+    sign: sailFindIslandSign(island, port.stageNo),
+    fog: null as any,
+    concealed: null as boolean | null,
+  };
+  sailIslandVisuals.push(entry);
+  sailApplyIslandConcealment(entry);
+}
+
+/** 解放状態の変化を航行画面の島モデルへ反映する (出航時・解放時) */
+function sailRefreshIslandConcealment(): void {
+  sailIslandVisuals.forEach(sailApplyIslandConcealment);
+}
+
 function buildSailHiddenFog(port: SailPortDef): any {
   const g = new THREE.Group();
   const fogMat = new THREE.MeshStandardMaterial({ color: 0xb8c2cc, flatShading: true, transparent: true, opacity: 0.5 });
@@ -2734,15 +2847,17 @@ function buildSailAreaGroup(area: SailAreaDef): any {
   // 目的地の島々
   SAIL_PORTS.filter(p => p.areaId === area.id).forEach(port => {
     let island: any;
+    let deco: any = null;
     if (port.kind === 'spire') {
       island = buildSailSpireIsland(port);
     } else {
       island = buildSailIslandBase(port);
-      const deco = new THREE.Group();
+      deco = new THREE.Group();
       decorateSailIslandFor(port, deco);
       deco.scale.setScalar(1.7);
       island.add(deco);
     }
+    sailRegisterIslandVisual(port, island, deco);
     island.position.set(port.x, 0, port.z);
     group.add(island);
     // 岸の泡 (2026/12/06 追加): 波が寄せては返す白い輪。伏せた島 (ステージ11) は
@@ -3420,6 +3535,7 @@ function startSailing(startStageNo?: number): void {
   sailingActive = true;
   sailPlayAreaBgm();
   sailApplyAreaVisibility();
+  sailRefreshIslandConcealment();
   sailSnapCameraToFrame(); // 出航の最初の1フレームから船のすぐ後ろの構図にする
   // 出航直後に敵船と接触して即戦闘にならないよう、少しだけ猶予を付ける
   sailEnemyShips.forEach(s => { s.immunityUntil = Math.max(s.immunityUntil, performance.now() + 3000); });
@@ -5823,6 +5939,7 @@ function sailCloseStageUnlockReveal(): void {
 /** ステージ解放の瞬間に battle-commands.ts から呼ばれる (お知らせの見張りを始める) */
 function sailOnStageUnlocked(): void {
   sailEnsureAreaNoticeWatcher();
+  sailRefreshIslandConcealment();
 }
 
 /* ---------------------------------------------------------

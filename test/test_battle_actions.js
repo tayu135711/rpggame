@@ -72,9 +72,11 @@ check('勝利ポーズは毎フレームの更新に組み込まれている(upd
 
 /* ---- ボス撃破後の島への戻り・会話 ---- */
 console.log('\n[story] レベルアップ画面がストーリーに流されない');
-check('宝箱が無い通常ボス戦だけ、リザルトを閉じてから島へ戻る', /scheduleBossReturn\(chestSpawned \? 15000 : 1800, !chestSpawned\)/.test(commands) && /function scheduleBossReturn\(delayMs: number = 15000, deferUntilResults: boolean = false\)/.test(ui) && /if \(deferUntilResults\) \{\n\s+bossReturnAfterResults = true;/.test(ui) && /if \(returnToIsland\) setTimeout\(returnToIslandAfterBoss, 350\)/.test(ui));
+// 2026/12/09 変更(実機指摘): 宝箱があるボス戦は15秒の自動帰還をやめ、未開封の宝箱が
+// 残っている間は見張って戻らない形にした。宝箱が無い場合だけ従来どおりリザルト後に戻る
+check('宝箱があるボス戦は見張り方式で、無い場合だけリザルトを閉じてから島へ戻る', /if \(chestSpawned\) scheduleBossChestReturn\(\);/.test(commands) && /else scheduleBossReturn\(1800, true\);/.test(commands) && /function scheduleBossChestReturn\(\)/.test(ui) && /function startBossChestReturnWatch\(\)/.test(ui) && /hasUnopenedBossRewardChest/.test(ui) && /function scheduleBossReturn\(delayMs: number = 15000, deferUntilResults: boolean = false\)/.test(ui));
 check('EXボスの宝箱は汎用の島帰還タイマーを使わず、祭壇帰還だけに任せる', /exBossReturnPending/.test(read('js/maze-generate.ts')) && /\!exBossReturnPending/.test(read('js/maze-generate.ts')) && /exBossReturnPending = true/.test(read('js/maze-stage10.ts')));
-check('戦闘の終了(endBattle)で、戻りの保留を解除する', /bossReturnAfterResults = false;\n\s+\/\/ 2026\/09 追加: ボス撃破スローモーション/.test(ui));
+check('戦闘の終了(endBattle)で、戻りの保留を解除する', /bossReturnAfterResults = false;\n\s+bossChestReturnAfterResults = false;/.test(ui));
 const story = read('js/story.ts');
 // 2026/12/08 更新(夜間監査でCIチェーンへ取り込み): 待機中は dialogueStartPendingCount で
 // 「会話が控えている」状態を数える形になったため、現行の実装に合わせて確認する

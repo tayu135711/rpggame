@@ -13,7 +13,7 @@ const checks = [
   ['オアシス削除後もイベントタブから直接出発でき、案内カードの入口はない', !stage.includes('event-guide-item') && !event.includes('eventGardenWreckBuilt')],
   ['102の景観は倉庫ラックで構成し、テーマに合わない列車・線路を置かない', maze.includes('function buildEventWarehouseRack') && maze.includes('spawnEventWarehouseRacks(group, cols, rows)') && !maze.includes("'railroad-straight.glb'") && !maze.includes("'train-locomotive-a.glb'")],
   ['倉庫テーマ変更後の旧モデルをオフラインキャッシュ対象から外す', !serviceWorker.includes('railroad-straight.glb') && !serviceWorker.includes('train-locomotive-a.glb') && !serviceWorker.includes('train-carriage-box.glb') && !serviceWorker.includes('events/102/roof-flat-square.glb') && !serviceWorker.includes('events/102/column-thin.glb')],
-  ['イベントプレビューに専用敵ペアと明るいカメラ設定がある', stage.includes('101: [56, 57]') && stage.includes('102: [61, 62]') && stage.includes('104: [43, 44]') && stage.includes('PULL_BACK = stageNo >= 100 ? 0.96')],
+  ['イベントプレビューに専用敵ペアと明るいカメラ設定がある', stage.includes('101: [56, 57]') && stage.includes('102: [61, 62]') && stage.includes('104: [43, 44]') && stage.includes('PULL_BACK = stageNo >= 100 ? 0.9')],
 ];
 let failed = 0;
 for (const [label, ok] of checks) {

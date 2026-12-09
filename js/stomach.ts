@@ -328,26 +328,23 @@ function openEatConfirm(index: number, status: FreshnessStatus, forceConfirm: bo
 
   eatConfirmTitleEl.textContent = `${fighter.name} を 食べますか？`;
   if (eatConfirmStatsEl) {
+    // 2026/12/09 変更(実機指摘): 情報が多すぎるため、表示は「胃袋の増え分」と
+    // 「伸びるステータス」だけに絞る。食べる効果自体 (回復量・鮮度・ボーナス) は変えない。
     const before = typeof stamina === 'number' ? stamina : 0;
     const after = Math.min(MAX_STAMINA, before + getEatStomachRestore(fighter));
-    // 2026/10/13 変更: 状態の呼び名は期限の種類で変わる(消費期限型=もうすぐ期限/消費期限切れ、賞味期限型=賞味期限切れ/傷んでいる)
-    const statusLabel = (typeof getFreshnessStatusName === 'function' && typeof getDeadlineType === 'function')
-      ? getFreshnessStatusName(status, getDeadlineType(fighter))
-      : (status === FRESHNESS_STATUS.FRESH ? '新鮮' : status === FRESHNESS_STATUS.EXPIRED ? '賞味期限切れ' : '消費期限切れ');
+    const stomachGain = after - before;
+    const stomachPreview = stomachGain > 0
+      ? `<span>胃袋 +${stomachGain}</span>`
+      : '<span>胃袋は満タン（増えないよ）</span>';
     const predictedNutrient = status === FRESHNESS_STATUS.SPOILED ? null : getNutrientOfFighter(fighter);
-    const nutrientPreview = predictedNutrient
-      ? `<span style="color:var(--gold);">栄養：${NUTRIENT_NAMES[predictedNutrient]}（${NUTRIENT_ROLE_TEXT[predictedNutrient]}）</span>`
-      : '<span style="color:var(--red);">傷んでいるため 栄養なし</span>';
     const eatBonus = predictedNutrient ? getEatStatOfFighter(fighter) : null;
-    // 2026/11/04 追加: 鮮度の良い側(新鮮ボーナス・食べ頃・食べる力の倍率)を確認画面でも見せる
-    const eatQuality = (typeof getFreshnessQuality === 'function') ? getFreshnessQuality(fighter) : null;
-    const qualityPreview = (eatQuality && eatQuality.note) ? `<span style="color:var(--gold);">${eatQuality.note}</span>` : '';
-    const bonusPreview = eatBonus ? `<span style="color:var(--green);">食べた力：あなたの ${EAT_STAT_NAMES[eatBonus]} が伸びる</span>` : '';
-    eatConfirmStatsEl.innerHTML = `<span>Lv.${fighter.level || 1}</span><span>胃袋 ${before}/${MAX_STAMINA} → ${after}/${MAX_STAMINA}</span><span style="color:var(--green);">全員HP回復(${Math.round(50 * getEatMultOfFighter(fighter))}%)</span>${nutrientPreview}${bonusPreview}${qualityPreview}<span class="eat-freshness ${status === FRESHNESS_STATUS.FRESH ? 'fresh' : 'warning'}">鮮度：${statusLabel}</span>`;
+    const bonusPreview = eatBonus
+      ? `<span style="color:var(--green);">伸びるステータス：あなたの ${EAT_STAT_NAMES[eatBonus]}</span>`
+      : '<span>伸びるステータス：なし</span>';
+    eatConfirmStatsEl.innerHTML = `${stomachPreview}${bonusPreview}`;
   }
   // 2026/10/13 変更: 期限の種類(消費期限型/賞味期限型)と残り時間を、確認の文面に出す
   const deadlineType: DeadlineType = (typeof getDeadlineType === 'function') ? getDeadlineType(fighter) : 'use';
-  const deadlineText = (typeof getFreshnessDeadlineText === 'function') ? getFreshnessDeadlineText(fighter) : '';
   if (status === FRESHNESS_STATUS.SPOILED) {
     eatConfirmDescEl.textContent = deadlineType === 'use'
       ? 'あれ、なんだか においが……消費期限が 切れているよ。ほんとうに 食べて だいじょうぶ？'
@@ -355,11 +352,12 @@ function openEatConfirm(index: number, status: FreshnessStatus, forceConfirm: bo
   } else if (status === FRESHNESS_STATUS.EXPIRED) {
     // 賞味期限切れは「おいしさの期限切れ」。味は落ちているが、食べても安全。
     // 消費期限型の「もうすぐ期限」は、まだ安全だけど早めに食べたほうがいい、という警告
+    // (2026/12/09: 期限の残り時間の細部は出さず、安全に関わる一言だけ残す)
     eatConfirmDescEl.textContent = deadlineType === 'best'
       ? '賞味期限が 切れているよ。味は 落ちているけど 食べても だいじょうぶ。一度食べると もとにはもどせません'
-      : `${deadlineText}。まだ安全だから、早めに食べるのは 正解！一度食べると もとにはもどせません`;
+      : '期限が 近いよ。まだ安全だから、早めに食べるのは 正解！一度食べると もとにはもどせません';
   } else {
-    eatConfirmDescEl.textContent = `${deadlineText ? deadlineText + '。' : ''}一度食べると、もとにはもどせません`;
+    eatConfirmDescEl.textContent = '一度食べると、もとにはもどせません';
   }
 
   // 消費期限切れの時だけ「今日はもう表示しない」を隠す(=毎回必ず聞く安全弁)

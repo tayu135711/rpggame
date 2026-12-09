@@ -1876,6 +1876,48 @@ const titleTipEl       = document.getElementById('title-tip');
 declare function openAppearanceChooser(onDone: () => void): void;
 
 const settingsBtn = document.getElementById('btn-title-settings');
+/* ---------------------------------------------------------
+   読み込み中オーバーレイ (2026/12/09 追加)
+   重い同期処理の前に表示し、実際に描画されるまで待ってから処理を始める。
+   表示中は下の操作を受け付けない(連打防止)。失敗経路でも必ず消す。
+--------------------------------------------------------- */
+let loadingOverlayCount = 0;
+function showLoadingOverlay(text = '読み込み中…'): void {
+  loadingOverlayCount++;
+  const el = document.getElementById('loading-overlay');
+  if (!el) return;
+  const textEl = document.getElementById('loading-overlay-text');
+  if (textEl) textEl.textContent = text;
+  el.classList.add('show');
+  el.setAttribute('aria-hidden', 'false');
+}
+function hideLoadingOverlay(): void {
+  loadingOverlayCount = Math.max(0, loadingOverlayCount - 1);
+  if (loadingOverlayCount > 0) return;
+  const el = document.getElementById('loading-overlay');
+  if (!el) return;
+  el.classList.remove('show');
+  el.setAttribute('aria-hidden', 'true');
+}
+function isLoadingOverlayVisible(): boolean {
+  return loadingOverlayCount > 0;
+}
+async function withLoadingOverlay<T>(text: string, fn: () => Promise<T> | T): Promise<T> {
+  showLoadingOverlay(text);
+  // オーバーレイが実際に描画されるまで待つ(2フレーム)。同じフレームで重い処理を
+  // 始めると、表示される前に画面が固まって見えるため。
+  await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+  try {
+    return await fn();
+  } finally {
+    hideLoadingOverlay();
+  }
+}
+(window as any).showLoadingOverlay = showLoadingOverlay;
+(window as any).hideLoadingOverlay = hideLoadingOverlay;
+(window as any).withLoadingOverlay = withLoadingOverlay;
+(window as any).isLoadingOverlayVisible = isLoadingOverlayVisible;
+
 const settingsModal = document.getElementById('audio-settings-modal');
 settingsBtn?.addEventListener('click', () => { settingsModal?.classList.add('show'); settingsModal?.setAttribute('aria-hidden', 'false'); });
 document.getElementById('btn-audio-settings-close')?.addEventListener('click', () => { settingsModal?.classList.remove('show'); settingsModal?.setAttribute('aria-hidden', 'true'); if (titleScreenOpen) refreshTitleSaveButtons(); });
@@ -2150,6 +2192,7 @@ function waitForFullGameScripts(onReady: () => void): boolean {
 function startNewGameConfirmed(): void {
   // 見た目選択(appearance-chooser.ts)は後読み。そろうまで関所で待つ。
   if (!waitForFullGameScripts(startNewGameConfirmed)) return;
+  void withLoadingOverlay('読み込み中…', () => {
   if (typeof deleteSave === 'function') deleteSave();
   if (typeof storyFlags !== 'undefined') storyFlags = {}; // ストーリーの既読フラグもリセット
   window.storyFlags = storyFlags; // 2026/09/01 追加: window側の再同期漏れ対策(save.tsのロード処理と同じ理由)
@@ -2166,6 +2209,7 @@ function startNewGameConfirmed(): void {
       setTimeout(() => showDialogue(STORY.opening), 400);
     }
     }
+  });
   });
 }
 
@@ -2219,7 +2263,7 @@ if (btnTitleNew) {
       try {
         const cs = (window as any).CloudSave;
         return cs && typeof cs.isReady === 'function' && cs.isReady()
-          ? '\nサーバーの記録も、新しい冒険で上書きされます。'
+          ? '\nサーバーの記録も、新しい冒険の記録に変わります。'
           : '';
       } catch (err) { return ''; }
     })();
@@ -2256,11 +2300,18 @@ function startContinueGame(): void {
 
 if (btnTitleContinue) {
   btnTitleContinue.addEventListener('click', () => {
-    if (btnTitleContinue.disabled) return;
+    if (btnTitleContinue.disabled || isLoadingOverlayVisible()) return;
     if (typeof SFX !== 'undefined' && typeof SFX.menu === 'function') SFX.menu();
+    const runContinue = () => {
+      void withLoadingOverlay('読み込み中…', async () => {
+        startContinueGame();
+        // 島が表示された直後の1フレームまで表示を続ける
+        await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+      });
+    };
     // 島の先(ステージ・戦闘)は後読み分に依存する。そろうまで関所で待つ。
-    if (!waitForFullGameScripts(startContinueGame)) return;
-    startContinueGame();
+    if (!waitForFullGameScripts(runContinue)) return;
+    runContinue();
   });
 }
 

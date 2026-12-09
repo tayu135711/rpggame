@@ -119,6 +119,9 @@ const stateOf = () => ev(() => {
     skillPanel: panelOpen('skill-panel'),
     itemPanel: panelOpen('item-panel'),
     dlg: typeof dialogueOpen !== 'undefined' ? dialogueOpen : false,
+    dlgText: (() => { const b = document.getElementById('dialogue-text'); return b ? b.textContent.slice(0, 40) : ''; })(),
+    choiceOpen: typeof dialogueChoiceOpen !== 'undefined' ? !!dialogueChoiceOpen : false,
+    queueLen: (typeof dialogueQueue !== 'undefined' && dialogueQueue) ? dialogueQueue.length : -1,
     victoryClose: (() => { const x = document.getElementById('btn-battle-victory-close'); return !!x && x.offsetParent !== null; })(),
     notice: (() => { const x = document.getElementById('daily-notice-modal'); return !!x && x.getAttribute('aria-hidden') !== 'true' && getComputedStyle(x).display !== 'none'; })(),
     loginBonus: (() => { const x = document.getElementById('login-bonus-modal'); return !!x && getComputedStyle(x).display !== 'none'; })(),
@@ -134,7 +137,8 @@ async function dismissPopups() {
   }).catch(() => {});
 }
 async function advanceAnyDialogue() {
-  const pt = await ev(() => {
+  // DOM操作だけで進める(実マウスクリックは負荷時にCDP入力が詰まるため使わない)
+  await ev(() => {
     // 選択肢が出ている間は advanceDialogue が素通りするので、先に選択肢を選ぶ。
     // 戦闘開始で会話ボックスが隠れていても DOM クリックは効くため、表示判定はしない。
     // (querySelector のカンマ列挙は文書順で拾うため、優先順に個別に探す)
@@ -142,15 +146,12 @@ async function advanceAnyDialogue() {
       || document.querySelector('.dialogue-choice-btn')
       || document.querySelector('#shrine-quiz-modal button')
       || document.querySelector('[data-choice]');
-    if (choice) { choice.click(); return null; }
+    if (choice) { choice.click(); return 'choice'; }
     if (typeof window.advanceDialogue === 'function') window.advanceDialogue();
     const box = document.getElementById('dialogue-box');
     if (box) box.click();
-    if (!box) return null;
-    const r = box.getBoundingClientRect();
-    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    return 'advance';
   }).catch(() => null);
-  if (pt) await page.mouse.click(pt.x, pt.y).catch(() => {});
 }
 
 /** コマンド選択できる状態(activeFighter がいてボタン有効)まで待つ */

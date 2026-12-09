@@ -105,7 +105,9 @@
   --c-red-600: rgb(244,63,94);  /* ×6 */
   --c-red-600b: rgb(172,76,72);  /* ×2 2026/12/07: 白文字で4.5:1を満たすよう暗くした (旧190,91,87 は約4.0:1) */
   --c-red-700: rgb(190,18,60);  /* ×6 */
+  --c-red-200: rgb(255,179,179);  /* ×1 戦闘リタイアの離脱バッジ文字 */
   --c-red-900: rgb(122,0,0);  /* ×5 */
+  --c-red-900b: rgb(122,46,53);  /* ×2 戦闘リタイアの暗い赤 */
   --c-red-950: rgb(58,8,8);  /* ×4 */
   /* rose */
   --c-rose-500: rgb(255,107,129);  /* ×1 */
@@ -1867,7 +1869,7 @@ body #battle-actions {
 #battle-actions .btn.cmd.run-btn,
 #battle-actions .btn.cmd.back-btn { --cmd-bg: var(--c-blue-700); }
 /* 2026/12/09 追加(戦闘リタイア): あきらめる操作だと分かるよう、にげる・もどるの灰青とは違う暗い赤にする */
-#battle-actions .btn.cmd.retire-btn { --cmd-bg: #7a2e35; }
+#battle-actions .btn.cmd.retire-btn { --cmd-bg: var(--c-red-900b); }
 #battle-actions .btn.cmd.skill-btn { background: var(--cmd-bg); }
 #battle-actions .btn.cmd .cmd-icon {
   width: 20px;
@@ -2142,8 +2144,8 @@ body #battle-actions {
 .ally-card-retired {
   font-size: var(--fs-xs);
   font-weight: 900;
-  color: #ffb3b3;
-  background: #7a2e35;
+  color: var(--c-red-200);
+  background: var(--c-red-900b);
   border-radius: 4px;
   padding: 0 4px;
   margin-bottom: 1px;

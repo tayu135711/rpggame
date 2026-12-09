@@ -131,20 +131,50 @@ function tickAllFreshness(): void {
 /* ---------------------------------------------------------
    プレゼントときずな・かび化 (2026/12/03 追加・釣り大会)
    ・プレゼント(野いちご・木の実・新鮮な魚)をあげると、仲間の消費期限が延びる
-     (freshnessElapsedMs を減らす)。まだ新鮮な仲間には効果がない。
+     (freshnessElapsedMs を減らす)。
    ・かびた仲間にプレゼントをあげて、消費期限より手前に戻れば、かびが取れて元に戻る。
    ・期限切れ(SPOILED)になった仲間は、ボックスの中でかびになる(かびた姿のまま残る)。
      かびた仲間は「かびた○○」と表示され、戦闘モデルがカビ色になる。
      食べる・肥料にするといった従来の扱いはそのまま(かびた仲間も肥料にできる)。
+
+   プレゼント育成 (2026/12/09 追加・ユーザー決定「上限つきの永続強化」)
+   ・プレゼントをあげると、期限延長とセットでステータスが永続的に伸びる。
+     野いちご=最大HP+2 / 木の実=こうげき+1 / 新鮮な魚=最大MP+2
+     (レベルアップの伸び HP+3〜5・こうげき+1〜2・MP約+1.5 に合わせた大きさ)。
+   ・野いちご・木の実は店で買えるため、1体あたりの上限を付けて無限強化を防ぐ
+     (HP+30 / こうげき+10 / MP+20)。全部盛りでも HP約+6%・こうげき約+7%・
+     MPはとくぎ1回分ほどで、釣り合いは崩れない。上限に達した後は期限延長だけが効く。
+   ・育成の合計は fighter.presentBonusHp / Atk / Mp に残し、セーブにも保存する
+     (旧セーブには無いので 0 として扱う)。
+   ・まだ新鮮(elapsed=0)でも育成の余地があればあげられる(期限延長は 0 になる)。
+     育成も上限で期限も延びないときだけ「効果がない」として材料を消費しない。
 --------------------------------------------------------- */
 
-/** プレゼントの種類。minutes=期限が延びる「ゲーム内の時間」(MINUTE_MS単位) */
-interface PresentDef { kind: string; name: string; minutes: number; desc: string; }
+/** プレゼントの種類。minutes=期限が延びる「ゲーム内の時間」(MINUTE_MS単位)。
+ *  stat/amount/cap=育成(伸びるステータス・1回の伸び・1体あたりの上限) */
+interface PresentDef { kind: string; name: string; minutes: number; desc: string; stat: 'hp' | 'atk' | 'mp'; statLabel: string; amount: number; cap: number; }
 const PRESENT_DEFS: PresentDef[] = [
-  { kind: 'berry', name: '野いちご', minutes: 30, desc: '期限が 30分 のびる' },
-  { kind: 'nuts',  name: '木の実',  minutes: 30, desc: '期限が 30分 のびる' },
-  { kind: 'fish',  name: '新鮮な魚', minutes: 60, desc: '期限が 60分 のびる' },
+  { kind: 'berry', name: '野いちご', minutes: 30, desc: '最大HP+2・期限が 30分 のびる', stat: 'hp', statLabel: '最大HP', amount: 2, cap: 30 },
+  { kind: 'nuts',  name: '木の実',  minutes: 30, desc: 'こうげき+1・期限が 30分 のびる', stat: 'atk', statLabel: 'こうげき', amount: 1, cap: 10 },
+  { kind: 'fish',  name: '新鮮な魚', minutes: 60, desc: '最大MP+2・期限が 60分 のびる', stat: 'mp', statLabel: '最大MP', amount: 2, cap: 20 },
 ];
+
+/** プレゼント育成の合計(1体あたり)。壊れた値や上限超えは上限に丸める */
+function getPresentBonus(fighter: Fighter | null | undefined): { hp: number; atk: number; mp: number } {
+  const clean = (v: unknown, cap: number): number => {
+    const n = (typeof v === 'number' && Number.isFinite(v)) ? Math.floor(v) : 0;
+    return Math.max(0, Math.min(cap, n));
+  };
+  const capOf = (kind: string): number => {
+    const def = PRESENT_DEFS.find(p => p.kind === kind);
+    return def ? def.cap : 0;
+  };
+  return {
+    hp: clean(fighter ? fighter.presentBonusHp : 0, capOf('berry')),
+    atk: clean(fighter ? fighter.presentBonusAtk : 0, capOf('nuts')),
+    mp: clean(fighter ? fighter.presentBonusMp : 0, capOf('fish')),
+  };
+}
 
 /** かびた仲間かどうか */
 function isMoldedFighter(fighter: Fighter | null | undefined): boolean {
@@ -158,21 +188,48 @@ function getMoldedDisplayName(fighter: Fighter | null | undefined): string {
 
 /**
  * プレゼントの効果を計算する(純粋関数。材料の消費はしない)。
- * 戻り値: ok(あげられるか)・reason(あげられない理由)・newElapsedMs(延ばした後の経過)・unmolded(かびが取れるか)。
+ * 戻り値: ok(あげられるか)・reason(あげられない理由)・newElapsedMs(延ばした後の経過)・
+ * unmolded(かびが取れるか)・growthAmount(実際に伸びる量。上限で 0 になることがある)・
+ * growthCapped(育成が上限に達しているか)・extendedMinutes(実際に延びる分数)。
  */
-function calcPresentResult(fighter: Fighter, kind: string): { ok: boolean; reason?: string; newElapsedMs: number; unmolded: boolean } {
+function calcPresentResult(fighter: Fighter, kind: string): { ok: boolean; reason?: string; newElapsedMs: number; unmolded: boolean; growthAmount: number; growthCapped: boolean; extendedMinutes: number } {
   const def = PRESENT_DEFS.find(p => p.kind === kind);
   const elapsed = (typeof fighter.freshnessElapsedMs === 'number') ? fighter.freshnessElapsedMs : 0;
-  if (!def) return { ok: false, reason: 'そのプレゼントは ないよ', newElapsedMs: elapsed, unmolded: false };
-  if (!isFreshnessTarget(fighter)) return { ok: false, reason: 'この仲間に 期限は ないよ', newElapsedMs: elapsed, unmolded: false };
-  if (elapsed <= 0) return { ok: false, reason: 'まだ新鮮だよ(いまは 効果がないよ)', newElapsedMs: elapsed, unmolded: false };
+  const none = { growthAmount: 0, growthCapped: false, extendedMinutes: 0 };
+  if (!def) return { ok: false, reason: 'そのプレゼントは ないよ', newElapsedMs: elapsed, unmolded: false, ...none };
+  if (!isFreshnessTarget(fighter)) return { ok: false, reason: 'この仲間に 期限は ないよ', newElapsedMs: elapsed, unmolded: false, ...none };
+  // 育成: 上限までの残りだけ伸びる(2026/12/09 プレゼント育成)
+  const bonus = getPresentBonus(fighter);
+  const current = bonus[def.stat];
+  const growthAmount = Math.max(0, Math.min(def.amount, def.cap - current));
+  const growthCapped = current >= def.cap;
+  const extendedMinutes = elapsed > 0 ? def.minutes : 0;
+  // 期限も延びず育成もできないときだけ、材料を消費せずに止める
+  if (elapsed <= 0 && growthAmount <= 0) return { ok: false, reason: 'まだ新鮮だよ(いまは 効果がないよ)', newElapsedMs: elapsed, unmolded: false, growthAmount, growthCapped, extendedMinutes };
   const newElapsed = Math.max(0, elapsed - def.minutes * MINUTE_MS);
   const wasMolded = !!fighter.molded;
   // かびが取れるか: 消費期限(useByMs)より手前に戻れば、かびは取れる
   const name = fighter.typeRef ? fighter.typeRef.name : fighter.name;
   const table = name ? FRESHNESS_TABLE[name] : undefined;
   const unmolded = wasMolded && !!table && newElapsed < table.useByMs;
-  return { ok: true, newElapsedMs: newElapsed, unmolded };
+  return { ok: true, newElapsedMs: newElapsed, unmolded, growthAmount, growthCapped, extendedMinutes };
+}
+
+/** プレゼント育成を実際に反映する(上限は calcPresentResult 側で計算済みの量だけ渡す) */
+function applyPresentGrowth(fighter: Fighter, def: PresentDef, amount: number): void {
+  if (!fighter || amount <= 0) return;
+  if (def.stat === 'hp') {
+    fighter.maxHp += amount;
+    fighter.hp += amount;
+    fighter.presentBonusHp = (fighter.presentBonusHp || 0) + amount;
+  } else if (def.stat === 'atk') {
+    fighter.atk += amount;
+    fighter.presentBonusAtk = (fighter.presentBonusAtk || 0) + amount;
+  } else {
+    fighter.maxMp += amount;
+    fighter.mp = (fighter.mp || 0) + amount;
+    fighter.presentBonusMp = (fighter.presentBonusMp || 0) + amount;
+  }
 }
 
 /**
@@ -204,12 +261,24 @@ function givePresentToFighter(fighter: Fighter, kind: string): boolean {
   }
   fighter.freshnessElapsedMs = result.newElapsedMs;
   fighter.lastFreshnessTick = Date.now();
-  if (result.unmolded) {
+  // 2026/12/09 追加: 期限延長とセットで育成を反映する(かびが取れたときも付く)
+  applyPresentGrowth(fighter, def, result.growthAmount);
+  if (typeof showToast === 'function') {
+    const parts: string[] = [];
+    if (result.unmolded) {
+      fighter.molded = false;
+      fighter.moldedFrom = undefined;
+      parts.push(`${escapeHtml(fighter.name)}の かびが とれた！ もとの姿に もどったよ`);
+    } else {
+      parts.push(`${escapeHtml(fighter.name)}に ${def.name}を あげた！`);
+    }
+    if (result.growthAmount > 0) parts.push(`${def.statLabel}が ${result.growthAmount} あがった！`);
+    if (result.extendedMinutes > 0) parts.push(`期限が ${result.extendedMinutes}分 のびたよ`);
+    if (result.growthCapped && result.extendedMinutes > 0) parts.push(`(${def.statLabel}の育成は上限だよ)`);
+    showToast(parts.join(' '));
+  } else if (result.unmolded) {
     fighter.molded = false;
     fighter.moldedFrom = undefined;
-    if (typeof showToast === 'function') showToast(`${escapeHtml(fighter.name)}の かびが とれた！ もとの姿に もどったよ`);
-  } else {
-    if (typeof showToast === 'function') showToast(`${escapeHtml(fighter.name)}に ${def.name}を あげた！ 期限が ${def.minutes}分 のびたよ`);
   }
   if (typeof saveGame === 'function') saveGame(false);
   return true;
@@ -242,6 +311,7 @@ window.isMoldedFighter = isMoldedFighter;
 window.getMoldedDisplayName = getMoldedDisplayName;
 window.calcPresentResult = calcPresentResult;
 window.PRESENT_DEFS = PRESENT_DEFS;
+window.getPresentBonus = getPresentBonus;
 
 /**
  * 鮮度の状態を返す (FRESHNESS_STATUS.FRESH / EXPIRED / SPOILED)

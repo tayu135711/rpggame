@@ -932,13 +932,15 @@
           <div class="denpa-freshness-box-meter-fill" id="denpa-status-freshness-meter-fill"></div>
         </div>
         <!-- 2026/12/03 追加(釣り大会): プレゼントをあげると期限が延びる。かびた仲間は期限を戻すと元に戻る -->
+        <!-- 2026/12/09 追加: プレゼント育成。あげるとステータスが伸びて期限ものびる(上限つき) -->
         <div id="denpa-status-present-box" class="denpa-present-box" style="display:none;">
-          <div class="denpa-present-title">プレゼント <span class="denpa-present-hint">期限がのびるよ。かびた仲間は期限を戻すと元に戻るよ</span></div>
+          <div class="denpa-present-title">プレゼント <span class="denpa-present-hint">あげると育って、期限ものびるよ。かびた仲間は期限を戻すと元に戻るよ</span></div>
           <div class="denpa-present-buttons">
             <button type="button" class="btn denpa-present-btn" data-present="berry">🍓 野いちご <span id="denpa-present-count-berry">0</span></button>
             <button type="button" class="btn denpa-present-btn" data-present="nuts">🌰 木の実 <span id="denpa-present-count-nuts">0</span></button>
             <button type="button" class="btn denpa-present-btn" data-present="fish">🐟 新鮮な魚 <span id="denpa-present-count-fish">0</span></button>
           </div>
+          <div id="denpa-present-growth-line" class="denpa-present-growth-line"></div>
         </div>
       </div>
       <div id="denpa-skill-notice" style="margin-top:6px; font-size:var(--fs-xs); font-weight:800; color:#ffe666; text-align:center; display:none;"></div>

@@ -822,7 +822,10 @@ async function openBossRewardAndReturn(stageNo) {
           const x = cellToWorldX(c);
           for (const dz of [2.2, 1.8, 1.4, 1.0]) {
             const z = cellToWorldZ(g.length - 1) + dz;
-            if (!collidesWithWalls(x, z, 0.4) && !checkCollision(x, z, 0.5, x, z)) return { x, z };
+            // 北へ1.0進める場所だけ選ぶ(北も壁の行き止まりポケットでは
+            // Wで動けず、入力どおりかの判定にならないため)
+            if (!collidesWithWalls(x, z, 0.4) && !checkCollision(x, z, 0.5, x, z)
+              && !collidesWithWalls(x, z - 1.0, 0.4)) return { x, z };
           }
         }
         return null;

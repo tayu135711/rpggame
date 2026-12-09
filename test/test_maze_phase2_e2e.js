@@ -868,12 +868,21 @@ async function openBossRewardAndReturn(stageNo) {
         const minDiff = ev(`window.__camMinDiff`);
         check('壁際操作: 南壁へ押し続けてもカメラが北へ回らない(視点反転なし)',
           typeof minDiff === 'number' && minDiff > 1.5, `最小z差=${minDiff}`);
-        const zBeforeW = ev(`player.position.z`);
         // 南壁へ押し続ける間に敵と当たって戦闘・会話が始まっていることがあるため、
-        // 北上は「動くまで押し直す」形にして、途中の会話も送る
+        // 北上は「動くまで押し直す」形にして、途中の会話も送る。
+        // 2026/12/10 修正: 戦闘が始まっていたら戦闘を片付けてから、南端の場所へ
+        // 置き直して押し直す(戦闘中はフィールド移動が止まるため、CIで
+        // 「Wで北へ動く」がフレーク失敗していた)。
+        let zBeforeW = ev(`player.position.z`);
         let zAfterW = zBeforeW;
-        for (let attempt = 0; attempt < 4 && !(zAfterW < zBeforeW - 0.5); attempt++) {
+        for (let attempt = 0; attempt < 6 && !(zAfterW < zBeforeW - 0.5); attempt++) {
+          if (ev(`typeof battleState !== 'undefined' && !!battleState`)) {
+            await driveBattle(() => '#btn-normal-atk', 120000);
+          }
           await drainDialogues(8000);
+          ev(`player.position.set(${southSpot.x}, player.position.y, ${southSpot.z});`);
+          await sleep(200);
+          zBeforeW = ev(`player.position.z`);
           ev(`window.__camMinDiff = Infinity; window.keys['w'] = true;`);
           await sleep(2500);
           ev(`window.keys['w'] = false;`);

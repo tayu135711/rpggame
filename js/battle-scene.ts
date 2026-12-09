@@ -2697,6 +2697,9 @@ const damagePopupContainer = document.getElementById('damage-popup-container');
 /**
  * バトル3D画面上にダメージ数値を浮かぶ
  */
+// 会心演出の最終発火時刻(全体攻撃の同時会心で音と演出が重ならないよう間引く)
+let lastCritEffectAt = 0;
+
 function showDamagePopup(
   dmg: number | string,
   big: boolean = false,
@@ -2745,7 +2748,15 @@ function showDamagePopup(
 
   // 2026/09 追加: 会心の一撃なら、赤文字ポップアップに加えてフラッシュ・カメラズーム・
   // カットインスタンプをまとめて発火する(演出本体はbattle-camera.jsのtriggerCriticalHitEffect)。
-  if (crit && typeof window.triggerCriticalHitEffect === 'function') window.triggerCriticalHitEffect();
+  // 2026/12/09 修正(音の重なり): 会心演出と会心音はこの経路だけが鳴らす。全体攻撃で
+  // 複数体が同時に会心しても、250ms以内の重なりは1回にまとめる(数字の赤表示は各体に出る)。
+  if (crit && typeof window.triggerCriticalHitEffect === 'function') {
+    const now = Date.now();
+    if (now - lastCritEffectAt >= 250) {
+      lastCritEffectAt = now;
+      window.triggerCriticalHitEffect();
+    }
+  }
 }
 
 /** 全体攻撃の結果を「平均ダメージ」として画面中央に大きく出す。 */

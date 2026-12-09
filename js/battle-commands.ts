@@ -1187,12 +1187,10 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
     });
     // このヒット段で会心が出たか (多段ヒット技はヒット単位、従来技は skillCrit そのまま)
     const critThisHit = hitPlans.some(p => p.crits ? !!p.crits[hIdx] : skillCrit);
-    // 2026/12/09 修正(音の重なり): 通常の打撃音は triggerHitReaction 側で鳴らすため、
-    // ここでは最終ヒットの会心音だけを鳴らす(以前は打撃音が二重に鳴っていた)。
-    if (typeof window.SFX !== 'undefined' && isFinalHit && critThisHit
-        && typeof window.SFX.critHit === 'function') {
-      window.SFX.critHit();
-    }
+    // 2026/12/09 修正(音の重なり): 打撃音は triggerHitReaction、会心音と会心演出は
+    // showDamagePopup 経由の triggerCriticalHitEffect だけが鳴らす。ここで会心音を
+    // 鳴らすとポップアップ側と二重になるため鳴らさない(最終ヒットの会心は
+    // showDamagePopup の crit 引数で伝わる)。
     if (isFinalHit && typeof (window as any).triggerCameraFovPunch === 'function') {
       (window as any).triggerCameraFovPunch(critThisHit ? 1.35 : 0.95);
     }

@@ -1863,6 +1863,8 @@ body #battle-actions {
 #battle-actions .btn.cmd.capture-btn { --cmd-bg: var(--plum); }
 #battle-actions .btn.cmd.run-btn,
 #battle-actions .btn.cmd.back-btn { --cmd-bg: var(--c-blue-700); }
+/* 2026/12/09 追加(戦闘リタイア): あきらめる操作だと分かるよう、にげる・もどるの灰青とは違う暗い赤にする */
+#battle-actions .btn.cmd.retire-btn { --cmd-bg: #7a2e35; }
 #battle-actions .btn.cmd.skill-btn { background: var(--cmd-bg); }
 #battle-actions .btn.cmd .cmd-icon {
   width: 20px;
@@ -1897,6 +1899,9 @@ body #battle-actions {
 #battle-actions .icon-run::before { left: 3px; top: 5px; width: 10px; height: 10px; border-top: 3px solid var(--white); border-right: 3px solid var(--white); transform: rotate(45deg); }
 /* もどる: ◀ */
 #battle-actions .icon-back::before { left: 4px; top: 3px; border-top: 7px solid transparent; border-bottom: 7px solid transparent; border-right: 12px solid var(--white); }
+/* リタイア: 白旗(棒+三角の旗) */
+#battle-actions .icon-retire::before { left: 5px; top: 2px; width: 3px; height: 16px; background: var(--white); border-radius: 1px; }
+#battle-actions .icon-retire::after { left: 8px; top: 3px; border-top: 4px solid transparent; border-bottom: 4px solid transparent; border-left: 9px solid var(--white); }
 #battle-actions .icon-skill::after, #battle-actions .icon-attack::after, #battle-actions .icon-shield::after, #battle-actions .icon-run::after, #battle-actions .icon-back::after { content: none; }
 /* 2026/12/06 変更(弁当につめる改名): ラベルが長くなったので、文字サイズ(12px基準)は
    変えずに余白と字間を詰めて収める。つめられない表示だけは入りきらない画面で折り返す */
@@ -2126,6 +2131,18 @@ body #battle-actions {
   font-weight: 800;
   color: var(--red);
   margin-bottom: 1px;
+}
+/* 2026/12/09 追加(戦闘リタイア): 協力で離脱した味方のカード */
+.ally-card.coop-retired { opacity: 0.55; filter: grayscale(0.7); }
+.ally-card-retired {
+  font-size: var(--fs-xs);
+  font-weight: 900;
+  color: #ffb3b3;
+  background: #7a2e35;
+  border-radius: 4px;
+  padding: 0 4px;
+  margin-bottom: 1px;
+  text-align: center;
 }
 /* =========================================================
    コマンドアイコン (CSS描画)
@@ -13800,9 +13817,10 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
 #battle-actions #btn-all-out {
   display: none !important;
 }
-/* もどるボタンを2列分の幅に広げてグリッドのバランスを整える */
+/* 2026/12/09 変更(戦闘リタイア): リタイアボタンが加わり、最終行は「リタイア／もどる」の
+   2列でそろうため、もどるの全幅指定は外した(行数は従来どおり4行のまま) */
 #battle-actions #btn-cmd-back {
-  grid-column: 1 / -1;
+  grid-column: auto;
 }
 
 

@@ -138,7 +138,8 @@ console.log('\n[boss-rematch-star5] 監査の固定 (星5の総数と確率の�
   const variants = Object.values(star5Table).filter(v => v.effectEquipKey).map(v => v.plainName);
   // gateMantle (おうごんのゲートマント) はボスラッシュ20連戦制覇限定のため
   // 再戦抽選プールの対象外 (入手は制覇報酬のみ)。プールの母数には入れない
-  const effectStar5 = effectDefs.filter(d => d.rarity === 5 && d.key !== 'gateMantle');
+  // 2026/12/10 追加(無限の島): abyssShoes も制覇限定で抽選プールには入らない
+  const effectStar5 = effectDefs.filter(d => d.rarity === 5 && d.key !== 'gateMantle' && d.key !== 'abyssShoes');
   const skillStar5 = skillDefs.filter(d => d.rarity === 5);
   check('名前つき星5は全31品 (固定4 + ボス表16 + 振り替え5 + 効果3 + 特技変更3)',
     fixedStar5.length === 4 && plainBoss.length === 16 && variants.length === 5

@@ -351,21 +351,21 @@ function checkSourceToneChoice(name, relPath, title) {
   for (const trainerName of ['ミキ', 'ジンタ', 'ケン', 'ユイ', 'タク', 'サキ', 'リュウ', 'ナナ', 'ジン', 'アヤ', 'ダイ', 'ミオ', 'ソウ', 'リン', 'ハル', 'カイ', 'モモ', 'レイ']) {
     checkSourceToneChoice(`トレーナー${trainerName}勝利後`, 'js/maze-generate.ts', `トレーナーの${trainerName}への へんじ`);
   }
-  checkSourceToneChoice('金の宝箱', 'js/maze-generate.ts', '金の宝箱への へんじ');
+  // 2026/12/10 削除(ユーザーの実機指摘): 反応が薄く流れを止めるだけの返事3択を外した。
+  check('金の宝箱の返事3択が無い', !fs.readFileSync(path.join(repoRoot, 'js/maze-generate.ts'), 'utf8').includes('金の宝箱への へんじ'));
   checkSourceToneChoice('タケオ用事の完了', 'js/event-stage.ts', 'タケオへの へんじ');
   checkSourceToneChoice('タケオの頼み', 'js/event-stage.ts', 'タケオの たのみへの へんじ');
   checkSourceToneChoice('でかクジラ初回遭遇', 'js/sailing.ts', 'でかクジラへの へんじ');
   checkSourceToneChoice('クラゲ初回遭遇', 'js/sailing.ts', 'クラゲの群れへの へんじ');
   checkSourceToneChoice('巨大海亀初回遭遇', 'js/sailing.ts', '巨大海亀への へんじ');
   checkSourceToneChoice('巨大な影をまいた', 'js/sailing.ts', '巨大な影への へんじ');
-  checkSourceToneChoice('海のお宝', 'js/sailing.ts', '海のお宝への へんじ');
-  checkSourceToneChoice('新しい海域', 'js/sailing.ts', "area.name + 'への へんじ'");
+  check('海のお宝の返事3択が無い', !fs.readFileSync(path.join(repoRoot, 'js/sailing.ts'), 'utf8').includes('海のお宝への へんじ'));
+  check('新しい海域の返事3択が無い', !fs.readFileSync(path.join(repoRoot, 'js/sailing.ts'), 'utf8').includes("area.name + 'への へんじ'"));
   // 2026/12/10 削除(ユーザーの実機指摘): 捕獲直後のスイートポテトの反応会話+3択は廃止。図鑑登録カードは残る。
   check('捕獲直後の反応会話が無い', !fs.readFileSync(path.join(repoRoot, 'js/battle-commands.ts'), 'utf8').includes('新しい仲間だね'));
-  checkSourceToneChoice('料理の成功', 'js/island-life.ts', '料理の成功への へんじ');
-  checkSourceToneChoice('料理の失敗', 'js/island-life.ts', '料理の失敗への へんじ');
-  checkSourceToneChoice('図鑑台を調べる', 'js/island-decoration.ts', '図鑑台への へんじ');
-  checkSourceToneChoice('家具を飾る', 'js/island-decoration.ts', '家具への へんじ');
+  check('料理の成功/失敗の返事3択が無い', !fs.readFileSync(path.join(repoRoot, 'js/island-life.ts'), 'utf8').includes('料理の成功への へんじ') && !fs.readFileSync(path.join(repoRoot, 'js/island-life.ts'), 'utf8').includes('料理の失敗への へんじ'));
+  check('図鑑台初調べの返事3択が無い', !fs.readFileSync(path.join(repoRoot, 'js/island-decoration.ts'), 'utf8').includes('図鑑台への へんじ'));
+  check('家具初置きの返事3択が無い', !fs.readFileSync(path.join(repoRoot, 'js/island-decoration.ts'), 'utf8').includes('家具への へんじ'));
   checkSourceToneChoice('出発の見送り', 'js/island-stage.ts', 'スイートポテトへの へんじ');
   const islandStageSrc = fs.readFileSync(path.join(repoRoot, 'js/island-stage.ts'), 'utf8');
   check('島の出迎え: ステージごとの記録フラグがある', islandStageSrc.includes('welcomed_stage'));

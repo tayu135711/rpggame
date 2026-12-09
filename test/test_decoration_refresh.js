@@ -78,13 +78,13 @@ const defs = evalArray(deco, 'DECORATION_ITEM_DEFS');
 const tiers = evalArray(config, 'GOLDEN_CHEST_RARITY_TIERS');
 
 console.log('\n[decoration-refresh] 家具の種類');
-check('家具が34種類ある(7種→17種→18種→19種→20種→30種→34種。トロフィー・黄金の図鑑台・隠し家具7種・節目の家具8種含む)', defs.length === 34, `defs.length=${defs.length}`);
+check('家具が35種類ある(7種→17種→18種→19種→20種→30種→34種→35種。トロフィー・黄金の図鑑台・隠し家具7種・節目の家具8種・無限の島の記念碑含む)', defs.length === 35, `defs.length=${defs.length}`);
 check('黄金の図鑑台の入手先は全図鑑達成(dex)だけ(2026/12/08 全図鑑達成報酬)', defs.find(d => d.key === 'dexstand')?.source === 'dex');
 check('トロフィーの入手先は宝箱(chest)(2026/12/06 ボスラッシュ撤廃で付け替え)', defs.find(d => d.key === 'trophy')?.source === 'chest');
 check('全ての家具にアイコン・価格・テーマ・入手ルート・starterがある',
   defs.every(d => typeof d.key === 'string' && typeof d.label === 'string' && typeof d.icon === 'string'
     && typeof d.price === 'number' && typeof d.theme === 'string'
-    && ['shop', 'chest', 'diamond', 'dex', 'hidden'].includes(d.source)
+    && ['shop', 'chest', 'diamond', 'dex', 'hidden', 'infinite'].includes(d.source)
     && typeof d.starter === 'boolean' && typeof d.build === 'function'));
 const starterKeys = defs.filter(d => d.starter).map(d => d.key).sort();
 check('最初の7種だけがフェーズ報酬(starter)対象', JSON.stringify(starterKeys) === JSON.stringify(['bench', 'cottage', 'cratebuoy', 'flowerbed', 'lamppost', 'lantern', 'parasol']), `starter=${starterKeys.join(',')}`);
@@ -123,7 +123,7 @@ console.log('\n[decoration-refresh] 新家具のモデル生成');
     'buildBerryBushProp', 'buildFallenLogProp', 'buildSignboard', 'buildDryingNet',
     'buildCupcakeProp', 'buildCandyCaneProp', 'buildGlowMushroomClusterProp', 'buildWillOWispProp', 'buildTrophyProp', 'buildDexStand', 'buildCreamSofa',
     'buildLeafyTreeProp', 'buildShellProp', 'buildPineTreeProp', 'buildStarfishProp', 'buildTidePoolProp', 'buildLookoutPlatform',
-    'buildBambooLanternProp', 'buildFruitShelfProp', 'buildShipWheelProp', 'buildSpiritLampProp', 'buildIronTableProp', 'buildKilnOrnamentProp']
+    'buildBambooLanternProp', 'buildFruitShelfProp', 'buildShipWheelProp', 'buildSpiritLampProp', 'buildIronTableProp', 'buildKilnOrnamentProp', 'buildAbyssMonumentProp']
     .forEach(name => { builders[name] = (...args) => fakeMesh(); });
   class FakeGroup {
     constructor() { this.children = []; this.position = { set() {}, x: 0, y: 0, z: 0 }; this.rotation = {}; }
@@ -140,7 +140,7 @@ console.log('\n[decoration-refresh] 新家具のモデル生成');
       builtOk = false; builtDetail = `${d.key}: ${e.message}`;
     }
   });
-  check('31種ぜんぶの build() がエラーなくモデルを返す', builtOk, builtDetail);
+  check('35種ぜんぶの build() がエラーなくモデルを返す', builtOk, builtDetail);
 }
 
 console.log('\n[decoration-refresh] じゆう配置の上限');

@@ -3547,6 +3547,8 @@ const EVENT_UNLOCK_GOLD_CHEST_IDS: string[] = [
 function isStarCappedChestId(id: string | null | undefined): boolean {
   if (!id) return false;
   if (EVENT_UNLOCK_GOLD_CHEST_IDS.includes(id)) return true;
+  // 2026/12/10 追加(無限の島): 隠しの銀の宝箱も星5を入れない
+  if (/^infinite-\d+-f\d+-secret-chest$/.test(id)) return true;
   return /^hidden-\d+-f\d+-chest$/.test(id);
 }
 if (typeof window !== 'undefined') (window as any).isStarCappedChestId = isStarCappedChestId;
@@ -6031,28 +6033,7 @@ function openChest(chest: MazeChest): void {
         });
       }
 
-      // 2026/12/09 追加(会話選択肢の拡大): 金の宝箱を開けたときは、喜びの返事を3トーンで選ぶ
-      if (chestRarity === 'gold' || chestRarity === 'bossGold') {
-        chestDialogueLines.push({
-          choiceTitle: '金の宝箱への へんじ',
-          choicePrompt: 'なんて言う？',
-          choice: [
-            { label: '大事に使おう！', tone: 'serious', lines: [
-              { name: 'あなた', text: '大事に使おう！' },
-              { name: '宝箱', text: 'お宝は、きらりと光って答えた。' },
-            ]},
-            { label: 'やったー！', tone: 'normal', lines: [
-              { name: 'あなた', text: 'やったー！' },
-              { name: '宝箱', text: '金のふたが、嬉しそうに揺れた。' },
-            ]},
-            { label: 'もっと出てきたりしない？', tone: 'funny', lines: [
-              { name: 'あなた', text: 'もっと出てきたりしない？' },
-              { name: '宝箱', text: '宝箱は、しーんと静かになった。一宝箱には一景品だ。' },
-            ]},
-          ],
-        });
-      }
-
+      // 2026/12/10 削除(ユーザーの実機指摘): 金の宝箱の返事3択はテンポを止めるため外した。獲得行はそのまま。
       // 2026/12/03: 金の宝箱は専用効果音(goldChest)が鳴った直後なので、コイン音は重ねない
       if (!goldenFxPlayed && typeof window.SFX !== 'undefined' && typeof window.SFX.coin === 'function') {
         window.SFX.coin();

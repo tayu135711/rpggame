@@ -24,8 +24,8 @@ interface DecorationItemDef {
   price: number;
   /** テーマ(ピッカーでグループ分けして見せる) */
   theme: '自然' | '和風' | '海' | 'お菓子' | 'ふしぎ';
-  /** 主な入手ルート。'shop'=どうぐや、'chest'=ステージの宝箱、'diamond'=ダイヤショップ、'dex'=全図鑑達成の記念報酬、'hidden'=迷宮の隠し */
-  source: 'shop' | 'chest' | 'diamond' | 'dex' | 'hidden';
+  /** 主な入手ルート。'shop'=どうぐや、'chest'=ステージの宝箱、'diamond'=ダイヤショップ、'dex'=全図鑑達成の記念報酬、'hidden'=迷宮の隠し、'infinite'=無限の島の制覇報酬 */
+  source: 'shop' | 'chest' | 'diamond' | 'dex' | 'hidden' | 'infinite';
   /** フェーズB/C到達報酬で1個ずつもらえる、最初の7種だけ true */
   starter: boolean;
   /** 2026/12/09 追加(店の品揃えパワーアップ): このステージに着いたらどうぐやに並ぶ(未指定=最初から) */
@@ -96,6 +96,10 @@ const DECORATION_ITEM_DEFS: DecorationItemDef[] = [
   { key: 'kilnornament',  label: '窯の置物',     build: () => buildKilnOrnamentProp(),  icon: '🍞', price: 0,  theme: 'お菓子', source: 'hidden', starter: false, effect: { hp: 3 }},
   // 2026/12/09 追加(迷宮再設計 Phase 3): ステージ6の深い隠し(滝の裏)の家具。
   { key: 'shipwheel',     label: '船の舵輪',   build: () => buildShipWheelProp(),     icon: '🛞', price: 0,  theme: '海',   source: 'hidden', starter: false, effect: { atk: 1 }},
+  // 2026/12/10 追加(無限の島): 30階層制覇の記念家具(初回のみ)。宝箱抽選・店には入れない。
+  // 効果は全置き合計が上限(HP70/攻撃12/MP25)内に収まる小さな値にした
+  // (全置き合計は HP+67→70・攻撃+10→11・MP+22→24 で上限内)。
+  { key: 'abyssmonument', label: '深海の記念碑', build: () => buildAbyssMonumentProp(), icon: '🌊', price: 0,  theme: 'ふしぎ', source: 'infinite', starter: false, effect: { hp: 3, atk: 1, mp: 2 }},
 ];
 
 /** ピッカーでテーマ別に並べる順番 */
@@ -135,6 +139,7 @@ function getDecorationSourceHint(def: DecorationItemDef): string {
     case 'diamond': return 'ダイヤショップ限定だよ';
     case 'dex': return 'ずかんを コンプリートすると もらえるよ';
     case 'hidden': return '迷宮の かくし場所で見つかるよ';
+    case 'infinite': return '無限の島を 制覇すると もらえるよ';
     default: return '';
   }
 }
@@ -311,7 +316,7 @@ function rollChestFurnitureKey(): string | null {
   // 迷宮の隠し場所でのみ入手できるようにする
   // 2026/12/09 追加(店の品揃えパワーアップ): 節目の家具(unlockStage付き)は、その節目に
   // 着くまでは宝箱からも出さない(店の新入荷の楽しみを先取りしないため)
-  const chestPoolDefs = chestDefs.filter(d => d.source !== 'hidden'
+  const chestPoolDefs = chestDefs.filter(d => d.source !== 'hidden' && d.source !== 'infinite'
     && (!d.unlockStage || (typeof isStageReachedNo === 'function' && isStageReachedNo(d.unlockStage))));
   const unowned = chestPoolDefs.filter(d => getDecorationOwnedCount(d.key) === 0);
   const pool = unowned.length ? unowned : chestPoolDefs;
@@ -351,6 +356,8 @@ const DECORATION_OBSTACLE_RADII: Record<string, number> = {
   dexstand: 0.55,
   // クリームのソファ(幅1.56の横長ソファ)。
   creamsofa: 0.95,
+  // 2026/12/10 追加(無限の島): 深海の記念碑(石碑+結晶。幅0.9ほど)。
+  abyssmonument: 0.6,
 };
 function getDecorationObstacleRadius(itemKey: string): number {
   return DECORATION_OBSTACLE_RADII[itemKey] || 0.72;
@@ -396,7 +403,7 @@ const DECORATION_SLOTS: DecorationSlot[] = [
 // 所持数・設置状況(varなのでconst宣言と違いwindowへ自動で乗る。セーブ/ロード対象)
 var decorationInventory: Record<string, number> = { bench: 0, flowerbed: 0, lantern: 0, cottage: 0, lamppost: 0, parasol: 0, cratebuoy: 0, palmtree: 0, rock: 0, berrybush: 0, fallenlog: 0, signboard: 0, dryingnet: 0, cupcake: 0, candycane: 0, glowmushroom: 0, willowisp: 0, trophy: 0, dexstand: 0, creamsofa: 0,
   // 2026/12/09 追加(店の品揃えパワーアップ): 節目の家具8種
-  leafytree: 0, shellpile: 0, pinetree: 0, starfish: 0, tidepool: 0, lookout: 0, hydrangea: 0, sunsetparasol: 0, bamboolantern: 0, fruitshelf: 0, spiritlamp: 0, irontable: 0, kilnornament: 0, shipwheel: 0 };
+  leafytree: 0, shellpile: 0, pinetree: 0, starfish: 0, tidepool: 0, lookout: 0, hydrangea: 0, sunsetparasol: 0, bamboolantern: 0, fruitshelf: 0, spiritlamp: 0, irontable: 0, kilnornament: 0, shipwheel: 0, abyssmonument: 0 };
 var placedDecorations: Record<string, string> = {}; // slotId -> itemKey
 
 // 2026/12/03 追加: じゆう配置(固定スポット以外に置いた飾り)と、スポット設置時の向き。
@@ -2164,8 +2171,7 @@ function placeDecoration(slotId: string, itemKey: string, prebuiltMesh?: any, ro
   checkDecorationCollectionMilestones();
   reconcileDecorationBonuses();
   if (typeof saveGame === 'function') saveGame(false);
-  // 2026/12/09 追加(会話選択肢の拡大): 家具を初めて飾ったときだけ、感想の返事を3トーンで選ぶ
-  // (編集の邪魔にならないよう、初回のみ)
+  // 2026/12/10 変更(ユーザーの実機指摘): 家具初置きの返事3択は外し、初回の一言だけ残す
   const decoFlags: any = (typeof window.storyFlags !== 'undefined') ? window.storyFlags
     : ((typeof storyFlags !== 'undefined') ? storyFlags : {});
   if (!decoFlags.decoFirstPlacedChoice && typeof showDialogue === 'function') {
@@ -2173,24 +2179,7 @@ function placeDecoration(slotId: string, itemKey: string, prebuiltMesh?: any, ro
     if (typeof saveGame === 'function') saveGame(false);
     showDialogue([
       { name: 'スイートポテト', text: `わあ、${itemDef.label}を飾ったのね！ 島が素敵になったわ。` },
-      {
-        choiceTitle: '家具への へんじ',
-        choicePrompt: 'なんて言う？',
-        choice: [
-          { label: 'もっと素敵な島にする！', tone: 'serious', lines: [
-            { name: 'あなた', text: 'もっと素敵な島にする！' },
-            { name: 'スイートポテト', text: 'ふふっ、楽しみにしてるわ。家具は宝箱でも見つかるのよ。' },
-          ]},
-          { label: 'いい感じだね', tone: 'normal', lines: [
-            { name: 'あなた', text: 'いい感じだね。' },
-            { name: 'スイートポテト', text: 'うんうん。飾る場所で、島の顔が変わるのよ。' },
-          ]},
-          { label: '座ってもいい？', tone: 'funny', lines: [
-            { name: 'あなた', text: '座ってもいい？' },
-            { name: 'スイートポテト', text: 'あらあら。飾った家具は、眺めて楽しむものよ？' },
-          ]},
-        ],
-      },
+      
     ]);
   }
 }
@@ -2539,7 +2528,7 @@ function updateDexStandProximity(): void {
   if (dexstandTalkHintEl) dexstandTalkHintEl.style.display = (near && !shouldHideIslandTalkHints()) ? 'block' : 'none';
   if (!near || !justPressed) return;
   if (typeof isAnyIslandConfirmOpen === 'function' && isAnyIslandConfirmOpen()) return;
-  // 2026/12/09 追加(会話選択肢の拡大): 図鑑台を初めて調べたときは、感想の返事を3トーンで選んでから開く
+  // 2026/12/10 変更(ユーザーの実機指摘): 図鑑台初調べの返事3択は外し、一言のあとすぐ開く
   const flags: any = (typeof window.storyFlags !== 'undefined') ? window.storyFlags
     : ((typeof storyFlags !== 'undefined') ? storyFlags : {});
   if (!flags.dexstandFirstExamineChoice && typeof showDialogue === 'function') {
@@ -2547,24 +2536,7 @@ function updateDexStandProximity(): void {
     if (typeof saveGame === 'function') saveGame(false);
     showDialogue([
       { name: '黄金の図鑑台', text: '黄金の図鑑台が、静かに光っている。' },
-      {
-        choiceTitle: '図鑑台への へんじ',
-        choicePrompt: 'なんて言う？',
-        choice: [
-          { label: 'みんなで集めた証だね', tone: 'serious', lines: [
-            { name: 'あなた', text: 'みんなで集めた証だね。' },
-            '図鑑のページが、誇らしげに光った。',
-          ]},
-          { label: 'きれいだね', tone: 'normal', lines: [
-            { name: 'あなた', text: 'きれいだね。' },
-            '金色の台が、夕日を受けて輝いた。',
-          ]},
-          { label: '曲、聴きたい！', tone: 'funny', lines: [
-            { name: 'あなた', text: '曲、聴きたい！' },
-            'ジュークボックスが、嬉しそうに鳴り始めた。',
-          ]},
-        ],
-      },
+      
     ], () => openDexStandModal());
     return;
   }

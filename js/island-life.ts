@@ -579,54 +579,19 @@ function cookComboMeal(fishName: string, ingredientKind: string): void {
     if (typeof updateFishUI === 'function') updateFishUI();
     cookedMeals.push(meal); activeIslandMeal = meal; (window as any).cookingBuff = meal;
     showToast(`${meal.name}が できた！ 出発すると おべんとうを食べます`); closeCookingModal(); if (typeof saveGame === 'function') saveGame(false);
-    // 2026/12/09 追加(会話選択肢の拡大): 組み合わせ料理の成功(相性ぴったり)/失敗で
-    // スイートポテトの反応と3トーンの返事を出す
+    // 2026/12/10 変更(ユーザーの実機指摘): 料理の成功/失敗の返事3択は外し、スイートポテトの一言だけ残す
     const comboCalc = computeComboMeal(fishName, ingredientKind);
     const matched = !!(comboCalc && comboCalc.matched);
     if (typeof showDialogue === 'function') {
       if (matched) {
         showDialogue([
           { name: 'スイートポテト', text: `相性ぴったり！ ${meal.name}、とっても美味しそう！` },
-          {
-            choiceTitle: '料理の成功への へんじ',
-            choicePrompt: 'なんて言う？',
-            choice: [
-              { label: 'みんなで食べよう！', tone: 'serious', lines: [
-                { name: 'あなた', text: 'みんなで食べよう！' },
-                { name: 'スイートポテト', text: 'ふふっ、いいね。出発のとき、みんなでいただきましょう！' },
-              ]},
-              { label: 'やったー！', tone: 'normal', lines: [
-                { name: 'あなた', text: 'やったー！' },
-                { name: 'スイートポテト', text: 'うんうん、大成功だね！' },
-              ]},
-              { label: '味見してもいい？', tone: 'funny', lines: [
-                { name: 'あなた', text: '味見してもいい？' },
-                { name: 'スイートポテト', text: 'あら、つまみ食いはダメよ。……一口だけね？' },
-              ]},
-            ],
-          },
+          
         ]);
       } else {
         showDialogue([
           { name: 'スイートポテト', text: `できたけど……${meal.name}、相性は いまいちかも。` },
-          {
-            choiceTitle: '料理の失敗への へんじ',
-            choicePrompt: 'なんて言う？',
-            choice: [
-              { label: '次は相性を合わせる！', tone: 'serious', lines: [
-                { name: 'あなた', text: '次は相性を合わせる！' },
-                { name: 'スイートポテト', text: 'その意気！ 魚と材料の栄養を合わせると、効果が強くなるわよ。' },
-              ]},
-              { label: '食べられるから大丈夫', tone: 'normal', lines: [
-                { name: 'あなた', text: '食べられるから大丈夫。' },
-                { name: 'スイートポテト', text: 'そうね。むだにしないのが一番よ。' },
-              ]},
-              { label: '味は……？', tone: 'funny', lines: [
-                { name: 'あなた', text: '味は……？' },
-                { name: 'スイートポテト', text: '……秘密にしておきましょうか。' },
-              ]},
-            ],
-          },
+          
         ]);
       }
     }

@@ -162,6 +162,17 @@ interface SaveData {
     thanksSeen?: boolean;
     gateNoticeSeen?: boolean;
   };
+  // 2026/12/10 追加(無限の島): 最高到達階・チェックポイント・制覇・節目受取・
+  // 挑戦シードの通し番号・連絡/感謝シーン実施済み。旧セーブには無いので任意項目。
+  infiniteIsland?: {
+    bestFloor?: number;
+    checkpoint?: number;
+    cleared?: boolean;
+    claimedMilestones?: number[];
+    runSeedCounter?: number;
+    noticeSeen?: boolean;
+    thanksSeen?: boolean;
+  };
   stamina: number;
   lastStaminaTick: number;
   pendingFoodPoisons: SerializedPendingPoison[];
@@ -679,6 +690,8 @@ function buildSaveData(): SaveData {
     sailing: (typeof window.getSailingSaveState === 'function') ? window.getSailingSaveState() : undefined,
     // 2026/12/09 追加(ボスラッシュ20連戦): 最高連勝・制覇・節目・手紙の記録 (任意項目。旧ボスラッシュ bossRush とは別)
     bossRushGate: (typeof (window as any).getBossRushSaveState === 'function') ? (window as any).getBossRushSaveState() : undefined,
+    // 2026/12/10 追加(無限の島): 到達記録・チェックポイント・制覇の記録 (任意項目)
+    infiniteIsland: (typeof (window as any).getInfiniteSaveState === 'function') ? (window as any).getInfiniteSaveState() : undefined,
     eventGarden: (typeof window.getEventGardenSaveState === 'function') ? window.getEventGardenSaveState() : undefined,
     islandMovableDecorations: (typeof window.getIslandMovableDecorationSaveState === 'function')
       ? window.getIslandMovableDecorationSaveState()
@@ -1259,6 +1272,8 @@ function loadGame(showMsg: boolean = true): boolean {
   if (typeof window.restoreSailingSaveState === 'function') window.restoreSailingSaveState(data.sailing || {});
   // 2026/12/09 追加(ボスラッシュ20連戦): 記録を復元 (旧セーブには無いので無ければ初期値)
   if (typeof (window as any).restoreBossRushSaveState === 'function') (window as any).restoreBossRushSaveState((data as any).bossRushGate || {});
+  // 2026/12/10 追加(無限の島): 記録を復元 (旧セーブには無いので無ければ初期値)
+  if (typeof (window as any).restoreInfiniteSaveState === 'function') (window as any).restoreInfiniteSaveState((data as any).infiniteIsland || {});
   // 2026/11/17 追加: イベント進行(クリア回数・マイルストーン等)を復元。
   if (typeof window.restoreEventGardenSaveState === 'function') window.restoreEventGardenSaveState(data.eventGarden || {});
   // 2026/12/06 削除(おまつり削除): おまつりの進行は復元しない(旧セーブの festival は読み捨て)。

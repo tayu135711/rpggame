@@ -91,13 +91,19 @@ try {
   }
 
   await page.goto(BASE, { waitUntil: 'commit', timeout: 600000 });
-  await waitFor(async () => await evT(() => (
-    typeof window.getRandomQuizQuestion === 'function'
-    && typeof window.openShrineQuiz === 'function'
-    && typeof window.vtOpenBoardNutritionQuiz === 'function'
-    && Array.isArray(window.KNOWLEDGE_BANK)
-    && !!document.getElementById('shrine-quiz-modal')
-  )), 'クイズまわりの読み込み');
+  let lastState = '';
+  await waitFor(async () => {
+    const st = await evT(() => [
+      typeof window.getRandomQuizQuestion,
+      typeof window.openShrineQuiz,
+      typeof window.vtOpenBoardNutritionQuiz,
+      Array.isArray(window.KNOWLEDGE_BANK),
+      !!document.getElementById('shrine-quiz-modal'),
+      document.readyState,
+    ].join('/'));
+    if (st && st !== lastState) { lastState = st; logLine('  読み込み状態: ' + st); }
+    return st === 'function/function/function/true/true/complete' || (st && st.startsWith('function/function/function/true/true/'));
+  }, 'クイズまわりの読み込み', 600000);
   await ev(() => {
     const t = document.getElementById('title-screen'); if (t) t.style.display = 'none';
     document.body.classList.remove('title-screen-active');

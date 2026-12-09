@@ -1801,6 +1801,158 @@ window.resolveCharacterNormalMotion = resolveCharacterNormalMotion;
 window.characterMotionProfileForMesh = characterMotionProfileForMesh;
 window.resolveCharacterMotionIdentity = resolveCharacterMotionIdentity;
 
+/* ---------------------------------------------------------
+   パーツ単位の動き (2026/12/09 追加)
+   モデルの部品(腕・爪・帽子・しっぽなど)に回転の軸を持たせて登録し、
+   攻撃のあいだ「構え→発動→余韻」の3拍子で振らせる。
+   手足を新しく作ることはしない。既にある部品だけを動かす。
+   目や頬などの顔の飾りと、ぼうぎょの盾マークは対象にしない。
+--------------------------------------------------------- */
+type MotionPart = { node: any; role: string; baseX: number; baseY: number; baseZ: number; basePosY: number };
+
+function registerMotionParts(mesh: BattleObject3DLike): MotionPart[] {
+  if (!mesh || typeof THREE === 'undefined' || typeof (mesh as any).traverse !== 'function') return [];
+  if (mesh.userData && Array.isArray(mesh.userData.motionParts)) return mesh.userData.motionParts;
+  const parts: MotionPart[] = [];
+  try {
+    (mesh as any).updateMatrixWorld(true);
+    const modelBox = new THREE.Box3().setFromObject(mesh as any);
+    if (modelBox.isEmpty()) return [];
+    const size = modelBox.getSize(new THREE.Vector3());
+    const center = modelBox.getCenter(new THREE.Vector3());
+    const modelVol = Math.max(1e-6, size.x * size.y * size.z);
+    const claimed = new Set<any>();
+    const addPart = (node: any, role: string) => {
+      if (!node || claimed.has(node)) return;
+      claimed.add(node);
+      parts.push({ node, role, baseX: node.rotation.x, baseY: node.rotation.y, baseZ: node.rotation.z, basePosY: node.position.y });
+    };
+    // 既に軸のある部品(主人公モデルなど)はそのまま使う
+    const ud = mesh.userData || {};
+    if (ud.head && ud.head.isObject3D) addPart(ud.head, 'head');
+    else if (ud.headGroup && ud.headGroup.isObject3D) addPart(ud.headGroup, 'head');
+    if (ud.armL && ud.armL.isObject3D) addPart(ud.armL, 'armL');
+    if (ud.armR && ud.armR.isObject3D) addPart(ud.armR, 'armR');
+    if (ud.legL && ud.legL.isObject3D) addPart(ud.legL, 'legL');
+    if (ud.legR && ud.legR.isObject3D) addPart(ud.legR, 'legR');
+    const underClaimed = (o: any) => { let p = o; while (p) { if (claimed.has(p)) return true; p = p.parent; } return false; };
+
+    type Cand = { node: any; vol: number; role: string; c: any };
+    const cands: Cand[] = [];
+    let largest: any = null; let largestVol = 0;
+    (mesh as any).traverse((o: any) => {
+      if (!o || !o.isMesh || !o.geometry) return;
+      if (underClaimed(o)) return;
+      const nm = String(o.name || '');
+      if (/icon|shield|shadow/i.test(nm)) return;
+      if (ud.defendFrontShield && (o === ud.defendFrontShield || underClaimed(o))) return;
+      let b: any;
+      try { b = new THREE.Box3().setFromObject(o); } catch (e) { return; }
+      if (b.isEmpty()) return;
+      const s = b.getSize(new THREE.Vector3());
+      const vol = s.x * s.y * s.z;
+      if (vol > largestVol) { largestVol = vol; largest = o; }
+      const c = b.getCenter(new THREE.Vector3());
+      const relY = size.y > 0 ? (c.y - modelBox.min.y) / size.y : 0.5;
+      const relX = size.x > 0 ? (c.x - center.x) / size.x : 0;
+      const relZ = size.z > 0 ? (c.z - center.z) / size.z : 0;
+      // 顔の飾り(目・頬など): 前面の顔の高さにある小さな部品は動かさない
+      if (vol / modelVol < 0.04 && relY > 0.5 && relY < 0.9 && relZ > 0.18) return;
+      // 腕のような細長い部品は体積が小さいので、長さでも拾う
+      const longest = Math.max(s.x, s.y, s.z);
+      if (vol / modelVol > 0.45) return;
+      if (vol / modelVol < 0.004 && longest < size.y * 0.22) return;
+      let role = '';
+      if (relY > 0.78) role = 'top';
+      else if (Math.abs(relX) > 0.30 && relY > 0.2 && relY < 0.82) role = relX < 0 ? 'sideL' : 'sideR';
+      else if (relZ < -0.28 && relY < 0.78) role = 'back';
+      else if (relZ > 0.30 && relY < 0.52) role = 'front';
+      if (!role) return;
+      cands.push({ node: o, vol, role, c });
+    });
+    cands.sort((a, b) => b.vol - a.vol);
+    for (const cand of cands) {
+      if (parts.length >= 8) break;
+      if (cand.node === largest) continue;
+      // 体に近い側に回転の軸(ピボット)を置いて、部品が根元から振れるようにする
+      const parent = cand.node.parent;
+      if (!parent || typeof parent.worldToLocal !== 'function') { addPart(cand.node, cand.role); continue; }
+      const pivot = new THREE.Group();
+      const attachWorld = center.clone().lerp(cand.c, 0.4);
+      pivot.position.copy(parent.worldToLocal(attachWorld.clone()));
+      parent.add(pivot);
+      pivot.attach(cand.node);
+      addPart(pivot, cand.role);
+    }
+  } catch (e) { /* 登録に失敗しても全身の動きで戦闘は続ける */ }
+  if (mesh.userData) mesh.userData.motionParts = parts;
+  return parts;
+}
+window.registerMotionParts = registerMotionParts;
+
+/** 3拍子の振り: 構え(-1)→発動(+1)→余韻(0へ収まる)。t=0とt=1で0 */
+function motionPartSwing(t: number, strikeT: number): number {
+  const sr = Math.max(0.1, Math.min(0.9, strikeT));
+  const windupEnd = Math.max(0.05, sr - 0.16);
+  const strikeEnd = Math.min(0.97, sr + 0.10);
+  if (t <= 0 || t >= 1) return 0;
+  if (t < windupEnd) { const p = t / windupEnd; return -(1 - Math.pow(1 - p, 3)); }
+  if (t < strikeEnd) { const p = (t - windupEnd) / (strikeEnd - windupEnd); return -1 + 2 * p * p; }
+  const p = (t - strikeEnd) / (1 - strikeEnd);
+  return (1 - p) * Math.cos(p * Math.PI * 2.5);
+}
+
+/** パーツを3拍子で動かす。技の種類で発動の形を変える */
+function applyMotionParts(mesh: BattleObject3DLike, t: number, strikeT: number, motionType: string, profile: any): void {
+  const parts: MotionPart[] | undefined = mesh.userData ? mesh.userData.motionParts : undefined;
+  if (!parts || !parts.length) return;
+  const amp = profile && typeof profile.flavorAmp === 'number' ? profile.flavorAmp : 1;
+  const spinDir = profile && profile.spinDir === -1 ? -1 : 1;
+  const armStyle = profile ? profile.armStyle : '';
+  const swing = motionPartSwing(t, strikeT);
+  const sr = Math.max(0.1, Math.min(0.9, strikeT));
+  const windupHold = t < sr ? Math.min(1, t / Math.max(0.05, sr - 0.16)) : 0;
+  // 平手打ち・爪・頭突きは本体に専用の腕の動きがあるので、腕系パーツはそちらに任せる
+  const dedicatedArms = motionType === 'slap' || motionType === 'claw' || motionType === 'doubleSlap' || motionType === 'headbutt';
+  for (const p of parts) {
+    const n = p.node;
+    if (!n) continue;
+    if (dedicatedArms && (p.role === 'armR' || p.role === 'armL' || p.role === 'sideR' || p.role === 'sideL' || p.role === 'front')) continue;
+    if (p.role === 'armR' || p.role === 'sideR' || p.role === 'front') {
+      let v = swing * 0.85 * amp;
+      if (motionType === 'bolt') v = -windupHold * 1.1 + swing * 0.5; // 撃つ: 構えて前に出す
+      if (motionType === 'slash' && p.role !== 'front') n.rotation.z = p.baseZ + swing * 0.9 * spinDir; // 斬る: 横に振り抜く
+      n.rotation.x = p.baseX + v;
+    } else if (p.role === 'armL' || p.role === 'sideL') {
+      let v = (armStyle === 'alternate' ? -swing * 0.6 : swing * 0.85) * amp;
+      if (motionType === 'bolt') v = -windupHold * 1.1 + swing * 0.5;
+      n.rotation.x = p.baseX + v;
+    } else if (p.role === 'head') {
+      n.rotation.x = p.baseX - swing * (motionType === 'breath' ? 0.34 : 0.18);
+    } else if (p.role === 'top') {
+      n.rotation.z = p.baseZ + swing * 0.25 * spinDir;
+      n.position.y = p.basePosY + Math.abs(swing) * 0.03;
+    } else if (p.role === 'back') {
+      n.rotation.x = p.baseX - swing * 0.5;
+    } else if (p.role === 'legL' || p.role === 'legR') {
+      n.rotation.x = p.baseX - swing * 0.3;
+    }
+  }
+}
+
+function resetMotionParts(mesh: BattleObject3DLike): void {
+  const parts: MotionPart[] | undefined = mesh.userData ? mesh.userData.motionParts : undefined;
+  if (!parts) return;
+  for (const p of parts) {
+    if (!p.node) continue;
+    p.node.rotation.set(p.baseX, p.baseY, p.baseZ);
+    p.node.position.y = p.basePosY;
+  }
+}
+window.applyMotionParts = applyMotionParts;
+window.resetMotionParts = resetMotionParts;
+window.motionPartSwing = motionPartSwing;
+
 function triggerAttackMotion(mesh: BattleObject3DLike, dir: { x: number; z: number }, type: string = 'normal', meta: { element?: string | null; targetMesh?: BattleObject3DLike | null; bossUltimate?: boolean; bossMotion?: string } = {}): void {
   if (!mesh) return;
   // 2026/11/12 追加: 主人公の3Dモデルは、技の種類に合わせて殴る/蹴るの動きも流す(体ごとの前進などは従来どおり下の処理)
@@ -3570,11 +3722,8 @@ function triggerHitReaction(mesh: BattleObject3DLike, opts?: { big?: boolean; el
   if (opts && typeof opts.damage === 'number' && targetMaxHp > 0 && opts.damage / targetMaxHp >= 0.25) hitStopMs = Math.max(hitStopMs, 115);
   if (!giantStoic && typeof setBattleSlowMotion === 'function') triggerHitStop(hitStopMs);
   triggerCameraShake(giantStoic ? 0.05 : crit ? 0.36 : weak ? 0.30 : big ? 0.28 : 0.16);
-  // 2026/12/09 追加(迫力): 着弾の輪と光条、大きな一撃ではカメラの寄りも出す
+  // 2026/12/09 追加(迫力): 着弾の輪と光条(カメラは今の構図のまま。寄り・ズームは足さない)
   try { spawnImpactBurstFX(mesh, { element: opts?.element || null, big: !!(big || weak), critical: !!crit, sourceMesh: source || null }); } catch (e) { /* 演出失敗時も処理は継続 */ }
-  if ((big || crit || weak) && typeof (window as any).triggerCameraFovPunch === 'function') {
-    try { (window as any).triggerCameraFovPunch(crit ? 0.7 : weak ? 0.5 : 0.4); } catch (e) { /* カメラ演出失敗時も処理は継続 */ }
-  }
   if (typeof window.HAPTICS !== 'undefined') (big || crit ? window.HAPTICS.bigHit : window.HAPTICS.hit)();
   const flashColor = opts && opts.element
     ? ({
@@ -5210,6 +5359,19 @@ function updateAttackMotions() {
         }
       }
 
+      // 2026/12/09 追加: パーツ(腕・爪・帽子・しっぽなど)を構え→発動→余韻の3拍子で振らせる。
+      // 当たる瞬間は本体と同じ比率を使う。終わりには元の角度に戻る
+      if (!a.lordSmash && !a.bossUltimate && typeof applyMotionParts === 'function') {
+        if (t >= 1) {
+          resetMotionParts(mesh);
+        } else if (t > 0) {
+          const partStrikeT = a.type === 'bolt' ? 0.46
+            : a.type === 'doubleSlap' ? 0.415
+            : (typeof a.travelStrike === 'number' ? a.travelStrike : ((typeof ATTACK_MOTION_STRIKE_RATIOS !== 'undefined' ? (ATTACK_MOTION_STRIKE_RATIOS as any)[a.type] : undefined) ?? 0.55));
+          applyMotionParts(mesh, t, partStrikeT, a.type, cp);
+        }
+      }
+
       // 2026/12/09 追加(迫力): 当たる瞬間の前後で「溜め→打撃」のメリハリを強める。
       // 当たる直前に少し引いて縮み、当たる瞬間に前へ伸びて潰れる(オーバーシュート)。
       // 本体の長さ・当たる瞬間は変えない。包絡線は両端で0なので終わりには元に戻る。
@@ -5524,6 +5686,17 @@ function updateAttackMotions() {
         if (mesh.userData.legL && mesh.userData.legR) {
           mesh.userData.legL.rotation.x = -legStep;
           mesh.userData.legR.rotation.x = legStep;
+        }
+        // 2026/12/09 追加: パーツ(帽子・しっぽ・横の部品)も待機で小さく揺れる
+        const idleParts: MotionPart[] | undefined = mesh.userData.motionParts;
+        if (idleParts && idleParts.length) {
+          for (const p of idleParts) {
+            if (!p.node) continue;
+            if (p.role === 'top') { p.node.rotation.z = p.baseZ + s * 0.10 * amp; p.node.position.y = p.basePosY + Math.abs(s) * 0.02 * amp; }
+            else if (p.role === 'back') { p.node.rotation.x = p.baseX + Math.sin(cycle * 1.7) * 0.12 * amp; }
+            else if (p.role === 'sideL' || p.role === 'sideR') { p.node.rotation.x = p.baseX + s * 0.12 * amp; }
+            else if (p.role === 'head') { p.node.rotation.x = p.baseX + s * 0.05 * amp; }
+          }
         }
       } else if (isAllyIdle) {
         const activeBoost = mesh.userData.isCommandActive ? 1.35 : 1.0;

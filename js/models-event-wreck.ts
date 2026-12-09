@@ -562,13 +562,19 @@ function buildExpiredCanSoldier(_opts: { ally?: boolean } = {}) {
     g.add(brow);
   });
   // やり(栓抜きの槍)
+  // 2026/12/09 修正(夜間監査): 柄と穂先を1つの武器グループにし、振りのときに離れないようにする。
   const poleMat = new THREE.MeshStandardMaterial({ color: 0x8a5a2a, flatShading: true });
+  const spear = new THREE.Group();
+  spear.position.set(0.58, 0.35, 0.1);
   const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.5, 6), poleMat);
-  pole.position.set(0.58, 0.8, 0.1);
-  g.add(pole);
+  pole.position.set(0, 0.45, 0);
+  spear.add(pole);
   const tip = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.2, 6), tinMat);
-  tip.position.set(0.58, 1.62, 0.1);
-  g.add(tip);
+  tip.position.set(0, 1.27, 0);
+  spear.add(tip);
+  g.add(spear);
+  g.userData.weaponMesh = spear;
+  g.userData.weaponKind = 'spear';
   // 足
   [-0.18, 0.18].forEach(lx => {
     const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.09, 0.2, 6), tinMat);

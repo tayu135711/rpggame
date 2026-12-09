@@ -1166,7 +1166,16 @@ function updateFieldFollowers(dt: number): void {
     const dx   = leaderPos.x - model.position.x;
     const dz   = leaderPos.z - model.position.z;
     const dist = Math.hypot(dx, dz);
-    if (dist > FOLLOW_GAP) {
+    // 2026/12/09 追加(詰み・置き去り防止): 落とし穴・はしご・ワープなどで
+    // 主人公だけが大きく移動したときや、ステージ4の安全判定で仲間が
+    // 向こう岸に取り残されたときは、リーダーの位置へ寄せる。リーダーの
+    // 立ち位置は主人公が立てている場所なので安全側に倒れる。
+    if (dist > 14) {
+      model.position.x = leaderPos.x;
+      model.position.z = leaderPos.z;
+      model.userData._stairY = (typeof (window as any).stairsHeightAt === 'function')
+        ? (window as any).stairsHeightAt(model.position.x, model.position.z) : 0;
+    } else if (dist > FOLLOW_GAP) {
       const move = Math.min(FOLLOW_SPEED * dt, dist - FOLLOW_GAP);
       const nextX = model.position.x + (dx / dist) * move;
       const nextZ = model.position.z + (dz / dist) * move;

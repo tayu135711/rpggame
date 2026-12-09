@@ -76,7 +76,6 @@ function evalArray(src, constName) {
 
 const defs = evalArray(deco, 'DECORATION_ITEM_DEFS');
 const tiers = evalArray(config, 'GOLDEN_CHEST_RARITY_TIERS');
-const harvestTrades = evalArray(eventStage, 'HARVEST_TRADES');
 
 console.log('\n[decoration-refresh] 家具の種類');
 check('家具が19種類ある(7種→17種→18種→19種。トロフィー・黄金の図鑑台含む)', defs.length === 19, `defs.length=${defs.length}`);
@@ -240,8 +239,10 @@ check('ウィルオウィスプはダイヤショップから外れ金の宝箱�
 check('おまつりスタンプの入手ルートはもう無い',
   !defs.some(d => d.source === 'festival' || d.source === 'harvest'));
 
-check('実り交換に家具が2品ある(干し網・看板)',
-  harvestTrades.some(t => t.id === 'deco-dryingnet') && harvestTrades.some(t => t.id === 'deco-signboard'));
+check('干し網・看板はどうぐやで買える (2026/12/09 実り交換の削除後も入手可能)',
+  defs.find(d => d.key === 'dryingnet').source === 'shop'
+  && defs.find(d => d.key === 'signboard').source === 'shop'
+  && !eventStage.includes('HARVEST_TRADES'));
 check('フェーズB/C到達報酬は最初の7種だけ(新家具まで配らない)',
   deco.includes('const starterDefs = DECORATION_ITEM_DEFS.filter(def => def.starter)'));
 check('全種類コンプリートのトーストが種類数を動的に出す(7固定でない)',

@@ -85,7 +85,7 @@ check('dt M10: #shrine-quiz-box に max-height: 82vh と overflow-y: auto', /#sh
 {
   const eventStage = read('js/event-stage.ts');
   check('dt 旅人の守り: ownsTravelerCharm() が装備中も含めて持っているか見る', eventStage.includes('function ownsTravelerCharm()'));
-  check('dt 旅人の守り: 実り交換で持っているときは実りを消費せず断る', /id === 'charm'[\s\S]{0,200}ownsTravelerCharm\(\)/.test(eventStage));
+  check('dt 旅人の守り: 難破船3回クリア報酬は持っているときは渡らない', /kind === 'wreck' && m\.count === 3 && !ownsTravelerCharm\(\)/.test(eventStage));
 }
 
 // ---------- 4. 購入フロー: 残高チェック→減算(マイナスにならない) ----------

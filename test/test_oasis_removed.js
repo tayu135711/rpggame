@@ -110,12 +110,15 @@ console.log('\n[3] カビ系の移設と捕獲不可');
 /* ---------- 4. 報酬の入手先 ---------- */
 console.log('\n[4] 報酬の入手先が残っている');
 {
-  check('実りの物々交換が残っている', eventSrc.includes('HARVEST_TRADES') && eventSrc.includes('openHarvestTradeModal'));
-  check('旅人の守り (限定装備) が交換で手に入る', eventSrc.includes('旅人の守り'));
+  check('実りの物々交換は削除されている (2026/12/09)', !eventSrc.includes('HARVEST_TRADES') && !eventSrc.includes('openHarvestTradeModal') && !eventSrc.includes('function showEventHelpDialogue'));
+  check('旅人の守り (限定装備) は難破船3回クリア報酬で手に入る', eventSrc.includes("kind === 'wreck' && m.count === 3") && eventSrc.includes('限定装備「旅人の守り」を手に入れた'));
   check('旅のひろい屋は削除されている', !discoverySrc.includes('forageNpc'));
-  check('タケオから実り交換・イベント案内を受けられる配線がある',
-    read('js/island-scene.ts').includes('talkToTakeoHarvest'));
-  check('タケオの実り交換が公開されている', eventSrc.includes('(window as any).talkToTakeoHarvest = talkToTakeoHarvest'));
+  check('タケオの用件 (さかなをあげる) の配線がある',
+    read('js/island-scene.ts').includes('talkToTakeoErrand'));
+  check('タケオの用件が公開されている', eventSrc.includes('(window as any).talkToTakeoErrand = talkToTakeoErrand'));
+  check('タケオの用件は「さかなを あげる」と「やめる」だけ',
+    eventSrc.includes("label: 'さかなを あげる'") && eventSrc.includes("label: 'やめる'")
+    && !eventSrc.includes("label: '実りを交換する'") && !eventSrc.includes("label: 'イベントの話を聞く'"));
   check('初回の会話で丘の木の実ポイントが開く', eventSrc.includes('islandForageQuestAccepted = true'));
   check('イベント章の報酬 (コイン・野いちご・木の実) が残っている',
     eventSrc.includes('grantEventChapterRewards') && eventSrc.includes('berries: 6, nuts: 5'));

@@ -154,8 +154,8 @@ const MEASURE = (panelId) => {
 
 
 async function shot(page, name) {
-  for (let a = 0; a < 3; a++) {
-    try { await page.screenshot({ path: path.join(OUT, name), timeout: 240000 }); return; }
+  for (let a = 0; a < 2; a++) {
+    try { await page.screenshot({ path: path.join(OUT, name), timeout: 90000 }); return; }
     catch (e) { console.log(`screenshot retry ${name}: ${String(e.message || e).slice(0, 80)}`); await sleep(3000); }
   }
   console.log(`screenshot failed (continued): ${name}`);
@@ -175,19 +175,19 @@ for (const vp of [{ name: 'pc', width: 1280, height: 720 }, { name: 'phone844', 
   await evT(page, () => document.getElementById('btn-item')?.click());
   await sleep(500);
   run.checks.itemList = await evT(page, MEASURE, 'item-panel');
-  await shot(page, `${vp.name}-item-list.png`); await saveMetrics();
+  await saveMetrics(); await shot(page, `${vp.name}-item-list.png`); console.log(`  ${vp.name} itemList done`);
   // 対象選択(味方: 生存3人)
   await evT(page, () => document.getElementById('btn-use-potion')?.click());
   await sleep(400);
   run.checks.itemTarget = await evT(page, MEASURE, 'item-panel');
-  await shot(page, `${vp.name}-item-target.png`); await saveMetrics();
+  await saveMetrics(); await shot(page, `${vp.name}-item-target.png`); console.log(`  ${vp.name} itemTarget done`);
   // 復活の対象選択(倒れた1人)
   await evT(page, () => document.getElementById('btn-item-target-back')?.click());
   await sleep(300);
   await evT(page, () => document.getElementById('btn-use-revive')?.click());
   await sleep(400);
   run.checks.reviveTarget = await evT(page, MEASURE, 'item-panel');
-  await shot(page, `${vp.name}-revive-target.png`); await saveMetrics();
+  await saveMetrics(); await shot(page, `${vp.name}-revive-target.png`); console.log(`  ${vp.name} reviveTarget done`);
   await evT(page, () => document.getElementById('btn-item-target-back')?.click());
   await sleep(300);
   await evT(page, () => document.getElementById('btn-item-close')?.click());
@@ -196,7 +196,7 @@ for (const vp of [{ name: 'pc', width: 1280, height: 720 }, { name: 'phone844', 
   await evT(page, () => document.getElementById('btn-skill')?.click());
   await sleep(500);
   run.checks.skillPanel = await evT(page, MEASURE, 'skill-panel');
-  await shot(page, `${vp.name}-skill-panel.png`); await saveMetrics();
+  await saveMetrics(); await shot(page, `${vp.name}-skill-panel.png`); console.log(`  ${vp.name} skillPanel done`);
   // とくぎ切り替え(選択リストがあれば2回切り替えて再計測)
   const switched = await evT(page, () => {
     const btns = document.querySelectorAll('#skill-panel-list button[data-skill-choice]');

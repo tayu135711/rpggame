@@ -1370,6 +1370,170 @@ function buildPuddingFloor() {
 }
 
 /**
+ * 焼き網の床 (2026/12/09 追加・迷宮再設計 Phase 3 ステージ7)
+ * 1セル分の焼き網。鉄の格子の下で炭が赤く光る。乗ってもダメージは無く、
+ * 立ち止まると敵が寄ってくる「火加減」ギミックの床。炭の光は
+ * userData.embers に入れ、呼び出し側が明滅させる。
+ */
+function buildGrillCellProp() {
+  const g = new THREE.Group();
+  const frameMat = new THREE.MeshStandardMaterial({ color: 0x2e2a28, flatShading: true, roughness: 0.7, metalness: 0.4 });
+  const barMat = new THREE.MeshStandardMaterial({ color: 0x4a4440, flatShading: true, roughness: 0.5, metalness: 0.6 });
+  const emberMat = new THREE.MeshStandardMaterial({ color: 0xff5a1e, emissive: 0xff3c00, emissiveIntensity: 0.9, flatShading: true });
+  // 炭火の面
+  const embers = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.12, 3.4), emberMat);
+  embers.position.y = 0.06;
+  embers.receiveShadow = true;
+  g.add(embers);
+  g.userData.embers = embers;
+  // 枠
+  const frame = new THREE.Mesh(new THREE.BoxGeometry(3.7, 0.16, 3.7), frameMat);
+  frame.position.y = 0.02;
+  g.add(frame);
+  // 格子 (縦横の鉄棒)
+  for (let i = -2; i <= 2; i++) {
+    const barV = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.07, 3.5), barMat);
+    barV.position.set(i * 0.7, 0.16, 0);
+    g.add(barV);
+    const barH = new THREE.Mesh(new THREE.BoxGeometry(3.5, 0.07, 0.09), barMat);
+    barH.position.set(0, 0.16, i * 0.7);
+    g.add(barH);
+  }
+  return g;
+}
+
+/**
+ * ポップコーンの鉄板 (2026/12/09 追加・迷宮再設計 Phase 3 ステージ7)
+ * 鉄板の上でコーンが弾ける足場。userData.kernel (弾ける前の粒) と
+ * userData.puff (弾けたあとの白いふくらみ) を呼び出し側が周期で切り替える。
+ */
+function buildPopcornLauncherProp() {
+  const g = new THREE.Group();
+  const plateMat = new THREE.MeshStandardMaterial({ color: 0x3a3a3e, flatShading: true, roughness: 0.45, metalness: 0.65 });
+  const kernelMat = new THREE.MeshStandardMaterial({ color: 0xf6cf6b, flatShading: true, roughness: 0.6 });
+  const puffMat = new THREE.MeshStandardMaterial({ color: 0xfff6e8, flatShading: true, roughness: 0.9 });
+  const plate = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.6, 0.14, 18), plateMat);
+  plate.position.y = 0.07;
+  plate.receiveShadow = true;
+  plate.castShadow = true;
+  g.add(plate);
+  // 弾ける前のコーンの粒
+  const kernel = new THREE.Mesh(new THREE.SphereGeometry(0.3, 8, 6), kernelMat);
+  kernel.position.y = 0.34;
+  kernel.scale.set(1, 1.25, 1);
+  kernel.castShadow = true;
+  g.add(kernel);
+  g.userData.kernel = kernel;
+  // 弾けたあとの白いふくらみ (球の集まり)
+  const puff = new THREE.Group();
+  const puffSpots: Array<[number, number, number, number]> = [
+    [0, 0.42, 0, 0.34], [0.3, 0.3, 0.12, 0.24], [-0.28, 0.3, -0.1, 0.22],
+    [0.1, 0.3, -0.3, 0.2], [-0.12, 0.32, 0.28, 0.2],
+  ];
+  for (const [px, py, pz, pr] of puffSpots) {
+    const s = new THREE.Mesh(new THREE.SphereGeometry(pr, 8, 6), puffMat);
+    s.position.set(px, py, pz);
+    s.castShadow = true;
+    puff.add(s);
+  }
+  puff.visible = false;
+  g.add(puff);
+  g.userData.puff = puff;
+  return g;
+}
+
+/**
+ * 火柱 (2026/12/09 追加・迷宮再設計 Phase 3 ステージ7)
+ * 周期で噴き上がる炎の柱。userData.flame の scale.y を呼び出し側が
+ * 周期に合わせて伸縮させる。ダメージは無く、噴いている間だけ通れない。
+ */
+function buildFlamePillarProp() {
+  const g = new THREE.Group();
+  const baseMat = new THREE.MeshStandardMaterial({ color: 0x2a1410, flatShading: true, roughness: 0.9 });
+  const flameMat = new THREE.MeshStandardMaterial({
+    color: 0xff7a1e, emissive: 0xff4d00, emissiveIntensity: 1.1,
+    flatShading: true, transparent: true, opacity: 0.92,
+  });
+  const coreMat = new THREE.MeshStandardMaterial({
+    color: 0xffd23e, emissive: 0xffb300, emissiveIntensity: 1.2,
+    flatShading: true, transparent: true, opacity: 0.95,
+  });
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.1, 0.22, 12), baseMat);
+  base.position.y = 0.11;
+  base.receiveShadow = true;
+  g.add(base);
+  const flame = new THREE.Group();
+  const outer = new THREE.Mesh(new THREE.ConeGeometry(0.85, 3.2, 10), flameMat);
+  outer.position.y = 1.7;
+  flame.add(outer);
+  const core = new THREE.Mesh(new THREE.ConeGeometry(0.48, 2.3, 8), coreMat);
+  core.position.y = 1.25;
+  flame.add(core);
+  flame.scale.set(1, 0.04, 1);
+  g.add(flame);
+  g.userData.flame = flame;
+  return g;
+}
+
+/**
+ * 鉄板テーブル (2026/12/09 追加・迷宮再設計 Phase 3 ステージ7の隠し家具)
+ * 黒い鉄板の天板に脚が付いたテーブル。焼けた食材の小物をのせてある。
+ */
+function buildIronTableProp() {
+  const g = new THREE.Group();
+  const plateMat = new THREE.MeshStandardMaterial({ color: 0x2e2e32, flatShading: true, roughness: 0.4, metalness: 0.6 });
+  const legMat = new THREE.MeshStandardMaterial({ color: 0x4a3220, flatShading: true, roughness: 0.85 });
+  const top = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.1, 1.1), plateMat);
+  top.position.y = 0.62;
+  top.castShadow = true;
+  top.receiveShadow = true;
+  g.add(top);
+  for (const [lx, lz] of [[-0.72, -0.42], [0.72, -0.42], [-0.72, 0.42], [0.72, 0.42]] as Array<[number, number]>) {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.6, 0.1), legMat);
+    leg.position.set(lx, 0.3, lz);
+    leg.castShadow = true;
+    g.add(leg);
+  }
+  // 鉄板の上の食材 (肉と野菜の小物)
+  const meatMat = new THREE.MeshStandardMaterial({ color: 0xb5503c, flatShading: true, roughness: 0.7 });
+  const vegMat = new THREE.MeshStandardMaterial({ color: 0x62c76a, flatShading: true, roughness: 0.7 });
+  const meat = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.1, 0.34), meatMat);
+  meat.position.set(-0.35, 0.72, 0.05);
+  meat.castShadow = true;
+  g.add(meat);
+  const veg = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.08, 8), vegMat);
+  veg.position.set(0.38, 0.71, -0.15);
+  veg.castShadow = true;
+  g.add(veg);
+  const veg2 = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.08, 8), vegMat);
+  veg2.position.set(0.55, 0.71, 0.22);
+  g.add(veg2);
+  return g;
+}
+
+/**
+ * 冷蔵庫 (2026/12/09 追加・迷宮再設計 Phase 3 ステージ7の冷蔵室)
+ * 白い箱型の冷蔵庫。扉の線と取っ手だけのシンプルな見た目。
+ */
+function buildFridgeProp() {
+  const g = new THREE.Group();
+  const bodyMat = new THREE.MeshStandardMaterial({ color: 0xeef4f8, flatShading: true, roughness: 0.35, metalness: 0.15 });
+  const lineMat = new THREE.MeshStandardMaterial({ color: 0xb9c8d2, flatShading: true, roughness: 0.5 });
+  const body = new THREE.Mesh(new THREE.BoxGeometry(1.1, 2.0, 0.8), bodyMat);
+  body.position.y = 1.0;
+  body.castShadow = true;
+  body.receiveShadow = true;
+  g.add(body);
+  const doorLine = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.05, 0.82), lineMat);
+  doorLine.position.y = 1.35;
+  g.add(doorLine);
+  const handle = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.5, 0.07), lineMat);
+  handle.position.set(0.42, 1.55, 0.44);
+  g.add(handle);
+  return g;
+}
+
+/**
  * ピエロのポップコーン (2026/12/09 追加: ダブルアップイベント大刷新)
  * 謎の老人に代わる運試しのピエロ。体は箱型(手足なし)、頭の上にポップコーンの
  * 帽子、赤い鼻。お手玉のボール3つは userData.balls に入れ、呼び出し側が

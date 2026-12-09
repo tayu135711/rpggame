@@ -3609,7 +3609,7 @@ if (typeof window !== 'undefined') (window as any).updateNutritionDoors = update
 
 interface CrackedSecret {
   id: string;
-  kind: 'stone' | 'shelf' | 'tree' | 'bamboo';
+  kind: 'stone' | 'shelf' | 'tree' | 'bamboo' | 'coal';
   x: number; z: number;
   mesh: any;
   crackMesh: any;
@@ -3690,6 +3690,23 @@ function buildCrackedSecretMesh(kind: CrackedSecret['kind']): any {
       melon.position.set(Math.cos(i * 2.1) * 0.6, 1.45, Math.sin(i * 2.1) * 0.6);
       g.add(melon);
     }
+  } else if (kind === 'coal') {
+    // coal: 炭の山 (黒い塊の集まりに、赤く光る炭を少し混ぜる。ステージ7の炭掘り用)
+    const coalMat = new THREE.MeshStandardMaterial({ color: 0x1c1a1a, flatShading: true, roughness: 0.95 });
+    const emberMat = new THREE.MeshStandardMaterial({ color: 0xff5a1e, emissive: 0xff3c00, emissiveIntensity: 0.8, flatShading: true });
+    const chunks: Array<[number, number, number, number]> = [
+      [0, 0.3, 0, 0.42], [0.42, 0.2, 0.18, 0.3], [-0.4, 0.2, -0.12, 0.28],
+      [0.15, 0.18, -0.4, 0.26], [-0.18, 0.2, 0.38, 0.24],
+    ];
+    for (const [cx, cy, cz, cr] of chunks) {
+      const chunk = new THREE.Mesh(new THREE.DodecahedronGeometry(cr, 0), coalMat);
+      chunk.position.set(cx, cy, cz);
+      chunk.castShadow = true;
+      g.add(chunk);
+    }
+    const ember = new THREE.Mesh(new THREE.DodecahedronGeometry(0.16, 0), emberMat);
+    ember.position.set(0.1, 0.55, 0.05);
+    g.add(ember);
   } else {
     // bamboo: 竹の影 (細い竹を数本立て、影の模様を手がかりにする)
     const bambooMat = new THREE.MeshStandardMaterial({ color: 0x3a6a2e, flatShading: true, roughness: 0.8 });
@@ -3742,7 +3759,7 @@ if (typeof window !== 'undefined') (window as any).spawnCrackedSecret = spawnCra
 /** 開いたあとの見た目 (石は沈む・棚はずれる・木は実が落ちる・竹は倒れる) */
 function applyCrackedSecretOpenedVisual(secret: CrackedSecret): void {
   secret.crackMesh.visible = false;
-  if (secret.kind === 'stone') secret.mesh.position.y = -0.35;
+  if (secret.kind === 'stone' || secret.kind === 'coal') secret.mesh.position.y = -0.35;
   else if (secret.kind === 'shelf') secret.mesh.position.x += 1.1;
   else if (secret.kind === 'bamboo') secret.mesh.rotation.z = 0.5;
 }

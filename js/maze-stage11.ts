@@ -339,6 +339,7 @@ function spawnStage11Chaser(): void {
     chasePathTimer: 0,
     eventGroupSize: 1,
     fleeableEvent: false, // 2026/12/08 変更: イベント戦も逃走不可(捕まると戦闘で決着)
+    alertMarkerOn: true,
     displayLevel: rollDisplayLevelForStage(11, true),
     labelHeight: chaseLabelHeight,
   };

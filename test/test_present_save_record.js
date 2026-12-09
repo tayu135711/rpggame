@@ -221,6 +221,44 @@ const ev = (code) => window.eval(code);
   check('H-5: アイテムが増える', ev('consumables.potion') === potionBefore + 2);
   check('H-5: アイテム二度目は付与されない', hub.grantPresentIfNeeded({ id: 'p6', payload: { items: [{ id: 'potion', qty: 2 }] } }) === false);
 
+  // ---- セーブ初期化・復旧後: 記録項目あり(空)+旧localStorage記録 → 移行しない ----
+  // 中身が入っていないセーブでも旧記録で付与済み扱いにならず、受け取り直せること
+  const resetSave = JSON.parse(window.localStorage.getItem(SAVE_KEY));
+  resetSave.claimedPresentIds = [];
+  window.localStorage.setItem(SAVE_KEY, JSON.stringify(resetSave));
+  window.localStorage.setItem(LEGACY_KEY, JSON.stringify(['pReset']));
+  ev('claimedPresentIds = new Set(); window.claimedPresentIds = claimedPresentIds;');
+  check('受け取り直し: 初期化相当セーブが読み込める', ev('loadGame(false)') === true);
+  check('受け取り直し: 旧記録が取り込まれない', !hub.presentGrantedSet().has('pReset'));
+  const coinsReset = ev('coins');
+  check('受け取り直し: 中身を入れ直せる', hub.grantPresentIfNeeded({ id: 'pReset', payload: { coins: 400, items: [] } }) === true);
+  check('受け取り直し: コインが入る', ev('coins') === coinsReset + 400);
+  check('受け取り直し: 入れ直し後は二重にならない', hub.grantPresentIfNeeded({ id: 'pReset', payload: { coins: 400, items: [] } }) === false);
+
+  // ---- サーバー新規受け取り(200): セーブ側に記録が残っていても付与する ----
+  hub.presentGrantedSet().add('pForce');
+  window.CloudSave.api = async (method, path) => {
+    if (path.includes('/claim')) {
+      return { status: 200, body: { payloadJson: JSON.stringify({ coins: 40, items: [] }) } };
+    }
+    return { status: 200, body: {} };
+  };
+  const coinsForce = ev('coins');
+  await hub.claimPresent({ id: 'pForce' });
+  await tick();
+  check('受け取り直し: 200応答では記録があっても付与される', ev('coins') === coinsForce + 40, `${coinsForce} -> ${ev('coins')}`);
+
+  // ---- 適用済みで再押し(409): 付与されない ----
+  window.CloudSave.api = async (method, path) => {
+    if (path.includes('/claim')) {
+      return { status: 409, body: { errorCode: 'already_claimed', payloadJson: JSON.stringify({ coins: 40, items: [] }) } };
+    }
+    return { status: 200, body: {} };
+  };
+  await hub.claimPresent({ id: 'pForce' });
+  await tick();
+  check('受け取り直し: 適用済みの409再押しでは付与されない', ev('coins') === coinsForce + 40);
+
   console.log(`\n結果: ${passed} passed, ${failed} failed`);
   process.exit(failed > 0 ? 1 : 0);
 })().catch((e) => { console.error('FATAL', e); process.exit(1); });

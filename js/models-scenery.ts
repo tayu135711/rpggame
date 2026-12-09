@@ -1370,6 +1370,69 @@ function buildPuddingFloor() {
 }
 
 /**
+ * ピエロのポップコーン (2026/12/09 追加: ダブルアップイベント大刷新)
+ * 謎の老人に代わる運試しのピエロ。体は箱型(手足なし)、頭の上にポップコーンの
+ * 帽子、赤い鼻。お手玉のボール3つは userData.balls に入れ、呼び出し側が
+ * 毎フレーム回す。スポットライトの輪は半透明の円錐で表す。
+ */
+function buildPopcornClown() {
+  const g = new THREE.Group();
+  const bodyMatA = new THREE.MeshStandardMaterial({ color: 0xd92b3a, flatShading: true });
+  const bodyMatB = new THREE.MeshStandardMaterial({ color: 0xfff6e8, flatShading: true });
+  const skinMat = new THREE.MeshStandardMaterial({ color: 0xffe3c2, flatShading: true });
+  const noseMat = new THREE.MeshStandardMaterial({ color: 0xe33b3b, flatShading: true });
+  const popMat = new THREE.MeshStandardMaterial({ color: 0xfff3d6, flatShading: true });
+  const popMatB = new THREE.MeshStandardMaterial({ color: 0xf6cf6b, flatShading: true });
+
+  // 箱型の体(赤と白の縦じま: 細い箱を並べる)
+  for (let i = 0; i < 5; i++) {
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.85, 0.5), i % 2 === 0 ? bodyMatA : bodyMatB);
+    stripe.position.set(-0.32 + i * 0.16, 0.55, 0);
+    stripe.castShadow = true;
+    g.add(stripe);
+  }
+  // 丸い頭と赤い鼻
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.3, 12, 10), skinMat);
+  head.position.y = 1.25;
+  head.castShadow = true;
+  g.add(head);
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 8), noseMat);
+  nose.position.set(0, 1.22, 0.3);
+  g.add(nose);
+  // ポップコーンの帽子(小さな球の集まり)
+  const hat = new THREE.Group();
+  const hatSpots: Array<[number, number, number]> = [
+    [0, 0.16, 0], [0.16, 0.1, 0.06], [-0.16, 0.1, -0.04], [0.05, 0.12, 0.16], [-0.06, 0.13, -0.15], [0.1, 0.22, -0.08],
+  ];
+  hatSpots.forEach(([hx, hy, hz], i) => {
+    const pop = new THREE.Mesh(new THREE.SphereGeometry(0.11, 7, 6), i % 2 === 0 ? popMat : popMatB);
+    pop.position.set(hx, hy, hz);
+    hat.add(pop);
+  });
+  hat.position.y = 1.48;
+  g.add(hat);
+  // お手玉のボール3つ(呼び出し側が回す)
+  const ballColors = [0xd92b3a, 0x3b7de3, 0xf6cf6b];
+  const balls: any[] = ballColors.map((color) => {
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 8),
+      new THREE.MeshStandardMaterial({ color, flatShading: true }));
+    g.add(ball);
+    return ball;
+  });
+  g.userData.balls = balls;
+  // スポットライトの輪(半透明の円錐)
+  const cone = new THREE.Mesh(
+    new THREE.ConeGeometry(0.85, 2.6, 20, 1, true),
+    new THREE.MeshBasicMaterial({ color: 0xffe9a8, transparent: true, opacity: 0.13, side: THREE.DoubleSide, depthWrite: false })
+  );
+  cone.position.y = 1.3;
+  g.add(cone);
+  g.userData.spotlight = cone;
+  return g;
+}
+window.buildPopcornClown = buildPopcornClown;
+
+/**
  * ビーチパラソル付きの丸テーブル+スツール (2026/08/13 追加)
  * ステージ3(フルーツパーラーのしま)の村エリア用。南国リゾートのカフェをイメージし、
  * 丸テーブル+パラソル+スツール2脚をひとまとめにしたグループとして返す。

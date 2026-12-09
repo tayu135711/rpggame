@@ -10,29 +10,47 @@ const stage12 = fs.readFileSync(path.join(root, 'js/maze-stage12.ts'), 'utf8');
 const main = fs.readFileSync(path.join(root, 'js/main.ts'), 'utf8');
 
 const stage4Constants = {
-  STAGE4_ISLAND_RADIUS_X: 16.4,
-  STAGE4_ISLAND_RADIUS_Z: 6.1,
-  STAGE4_ISLAND_CENTER_Z: 14,
-  STAGE4_BRIDGE_HALF_LENGTH: 9,
+  STAGE4_ISLANDS: [
+    { cx: 0, cz: 24, rx: 16.4, rz: 6.1 },
+    { cx: 0, cz: 2, rx: 19, rz: 6.5 },
+    { cx: 0, cz: -20, rx: 16.4, rz: 6.1 },
+  ],
+  STAGE4_BRIDGES: [
+    {
+      x: -8, zSouth: 20, zNorth: 7, anchors: [16.5, 12],
+      windDir: 1, windStrength: 1.1, cycleMs: 6200,
+      scaffold: { cx: -11.5, cz: 13, hw: 1.8, hl: 4.5 },
+      returnPlank: { x: -11.5, zSouth: 19.5, zNorth: 13 },
+    },
+    {
+      x: 9, zSouth: -3.5, zNorth: -16, anchors: [-7, -11.5],
+      windDir: -1, windStrength: 1.5, cycleMs: 5400,
+      scaffold: { cx: 12.5, cz: -9.5, hw: 1.8, hl: 4.5 },
+      returnPlank: { x: 12.5, zSouth: -4, zNorth: -9.5 },
+    },
+  ],
   STAGE4_BRIDGE_MAX_OFFSET: 0.72,
-  STAGE4_BRIDGE_ANCHOR_Z: [-5, 0, 5],
   STAGE4_BRIDGE_ANCHOR_HALF_LENGTH: 1.1,
   STAGE4_BRIDGE_ANCHOR_HALF_WIDTH: 1.65,
 };
 const isIsland = loadActualFunction('js/maze-stage4.ts', 'isStage4IslandPosition', stage4Constants).invoke;
+const getBridgeAt = loadActualFunction('js/maze-stage4.ts', 'getStage4BridgeAt', stage4Constants).invoke;
 const getBridgeAnchorIndex = loadActualFunction('js/maze-stage4.ts', 'getStage4BridgeAnchorIndex', stage4Constants).invoke;
 const isBridge = loadActualFunction('js/maze-stage4.ts', 'isStage4BridgePosition', {
   ...stage4Constants,
   getStage4BridgeAnchorIndex: getBridgeAnchorIndex,
 }).invoke;
+const isScaffold = loadActualFunction('js/maze-stage4.ts', 'isStage4ScaffoldPosition', stage4Constants).invoke;
 const isSafe = loadActualFunction('js/maze-stage4.ts', 'isStage4SafePosition', {
   isStage4IslandPosition: isIsland,
   isStage4BridgePosition: isBridge,
+  isStage4ScaffoldPosition: isScaffold,
 }).invoke;
 const calculateDrift = loadActualFunction('js/maze-stage4.ts', 'calculateStage4BridgeDrift', {
   ...stage4Constants,
   isStage4BridgePosition: isBridge,
   getStage4BridgeAnchorIndex: getBridgeAnchorIndex,
+  getStage4BridgeAt: getBridgeAt,
 }).invoke;
 const isFieldPositionAllowed = loadActualFunction('js/main.ts', 'isFieldPositionAllowed', {
   currentStageNo: 4,
@@ -40,18 +58,21 @@ const isFieldPositionAllowed = loadActualFunction('js/main.ts', 'isFieldPosition
   window: { isStage4SafePosition: isSafe },
 }).invoke;
 
-assert(isIsland(0, 17) && isIsland(0, -17), '南北両岸は歩ける');
-assert(!isIsland(0, 0), '海の中央に島の足場はない');
-assert(isBridge(0, 0) && !isBridge(1, 2.5), '踊り場以外の綱橋は中央の細い通路だけ');
-assert(isSafe(0, 17) && isSafe(0, 0) && isSafe(0, -17), '岸から岸まで渡れるルートがつながる');
-assert(!isSafe(3, 0), '橋の外へ踏み出すと安全地面ではない');
-assert(isSafe(1.5, 5) && !isBridge(1.5, 3), '踊り場では広く立てるが、橋の細い区間は狭い');
-assert(isFieldPositionAllowed(0, 0) && !isFieldPositionAllowed(3, 0),
+assert(isIsland(0, 27) && isIsland(0, 2) && isIsland(0, -20), '南・中・北の3島は歩ける');
+assert(!isIsland(0, 13) && !isIsland(0, -10), '島と島の間の海に足場はない');
+assert(isBridge(-8, 14) && !isBridge(-6.5, 14), '踊り場以外の綱橋は橋の細い通路だけ');
+assert(isSafe(0, 27) && isSafe(-8, 14) && isSafe(0, 2) && isSafe(9, -9) && isSafe(-10, -22.5),
+  '南の島から2本の橋と中島を経てボスの門まで渡れるルートがつながる');
+assert(!isSafe(0, 13), '橋の外へ踏み出すと安全地面ではない');
+assert(isSafe(-9.5, 12) && !isBridge(-9.5, 14), '踊り場では広く立てるが、橋の細い区間は狭い');
+assert(isSafe(-11.5, 13) && isSafe(-11.5, 17) && isSafe(12.5, -9.5) && isSafe(12.5, -6),
+  '橋の下の足場と戻り板は安全地面で、風で落ちても岸へ戻れる');
+assert(isFieldPositionAllowed(-8, 14) && !isFieldPositionAllowed(0, 13),
   'ステージ4の敵移動判定は安全地面の範囲に限定する');
-assert.strictEqual(JSON.stringify(calculateDrift(0, 0, 0)), '{"dx":0,"dz":0}', '橋の外では風を受けない');
-assert.strictEqual(calculateDrift(1, 5, 3300).dx, 0, '踊り場では横風をしのげる');
-assert(calculateDrift(0, 2.5, 3300).dx > 0.9, '横風の周期は片側へ押す');
-assert(calculateDrift(0, 2.5, 9500).dx < -0.9, '次の周期は反対側へ押す');
+assert.strictEqual(JSON.stringify(calculateDrift(0, 2, 0)), '{"dx":0,"dz":0}', '橋の外では風を受けない');
+assert.strictEqual(calculateDrift(-7, 12, 3300).dx, 0, '踊り場では横風をしのげる');
+assert(calculateDrift(-8, 14, 3300).dx > 0.9, '西の橋は東向きの横風が吹く');
+assert(calculateDrift(9, -9.5, 3300).dx < -1.2, '東の橋は西向きで強い横風が吹く');
 assert(stage4.includes('buildStage4OceanRoute()') && /if \(!isStage4IslandPosition\(x, z\)\) continue/.test(stage4),
   '橋と島を描画し、敵や宝箱は岸へ配置する');
 assert(main.includes('updateStage4RopeBridge(dt)') && main.includes('getStage4RopeBridgeDrift')

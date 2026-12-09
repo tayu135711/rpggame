@@ -233,6 +233,8 @@ function spawnStage2Watergate(x: number, z: number): void {
 /** 水門スイッチの判定 (毎フレーム呼び出す。main.ts から呼ばれる) */
 function updateStage2Watergate(): void {
   if (typeof currentStageNo === 'undefined' || currentStageNo !== 2 || currentMapMode !== 'stage') return;
+  // 村では水門を操作できない(座標が村の位置と重なっても発火しない)
+  if (typeof isCurrentVillage !== 'undefined' && isCurrentVillage) return;
   if (typeof stage2Floor === 'undefined' || stage2Floor !== 1) return;
   if (!stage2WatergatePos) return;
   if (typeof window.dialogueOpen !== 'undefined' && window.dialogueOpen) return;

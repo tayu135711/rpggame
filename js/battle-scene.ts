@@ -225,6 +225,10 @@ function pickEnemyAtCanvas(px: number, py: number): number | null {
   return null;
 }
 
+// 2026/12/09 追加: 戦闘画面の背景クリックでロックだけを行う battle-ui.ts 側からも
+// 同じ敵判定を使えるよう公開する(攻撃の実行はしない)。
+window.pickEnemyAtCanvas = pickEnemyAtCanvas;
+
 if (battleCanvas) {
   battleCanvas.addEventListener('click', (ev: MouseEvent) => {
     // 2026/12/03 追加(cn): 総攻撃の進行中はターゲット変更を無効化する。
@@ -234,6 +238,8 @@ if (battleCanvas) {
     // ターゲット変更を無効化する。(2026/12/07 仕様変更で攻撃対象は選択時に固定されるが、
     // 実行中の切り替えは表示と次のラウンドの初期ロックを紛らわしくするため無効のまま)
     if ((window as any).isBattleResolving) return;
+    // 部屋コード対戦の表示中は通常戦闘の対象選択を動かさない(対戦側が受け持つ)
+    if ((window as any).isRoomBattlePresentationActive) return;
     const rect = battleCanvas.getBoundingClientRect();
     const x = ev.clientX - rect.left;
     const y = ev.clientY - rect.top;

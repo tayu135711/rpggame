@@ -35,7 +35,9 @@ console.log('\n[1] フィールドの影マップ更新制御 (main.ts)');
 check('updateFieldShadowMapState が定義されている', /function updateFieldShadowMapState\(\)/.test(mainSrc));
 check('描画直前に呼ばれている', /if \(mainSceneVisible\) \{\s*\n\s*updateFieldShadowMapState\(\);\s*\n\s*composer\.render\(\);/.test(mainSrc));
 check('凍結時は autoUpdate=false + needsUpdate=true', /renderer\.shadowMap\.autoUpdate = false;\s*\n\s*renderer\.shadowMap\.needsUpdate = true;/.test(mainSrc));
-check('復帰時は autoUpdate=true に戻す', /renderer\.shadowMap\.autoUpdate = true;/.test(mainSrc));
+check('探索中は2フレームに1回の間引き更新', /fieldShadowFrameCount % 2 === 0/.test(mainSrc) && /renderer\.shadowMap\.autoUpdate = false;/.test(mainSrc));
+check('小さい影キャスターを外す間引きがある', /function cullTinyFieldShadowCasters\(\)/.test(mainSrc) && /r < 0\.2 \|\| h < 0\.12/.test(mainSrc));
+check('キャラ配下はごく小さい部品だけ間引く', /keepRoots\.add\(player\)/.test(mainSrc) && /e\.mesh/.test(mainSrc) && /fieldPartyModels/.test(mainSrc) && /if \(r < 0\.12\) mesh\.castShadow = false;/.test(mainSrc));
 check('停止条件に戦闘中が含まれる', /const castersStopped = !!battleState/.test(mainSrc));
 check('停止条件に会話・確認・ステージ選択・フィールドメニューが含まれる',
   /dialogueOpen/.test(mainSrc) && /confirmDialogOpen/.test(mainSrc) && /stageSelectOpen/.test(mainSrc) && /isFieldMenuOpen\(\)/.test(mainSrc));
@@ -85,6 +87,11 @@ console.log('\n[6] updateFieldShadowMapState の動作');
     stageSelectOpen: false,
     isFieldMenuOpen: () => false,
     mazeSceneGeneration: 1,
+    scene: { traverse: () => {} },
+    player: null,
+    enemies: [],
+    fieldPartyModels: [],
+    THREE: { Vector3: class { set() { return this; } } },
     window: { hasFieldParasiteAppearance: () => false, isMazeFishingGateActive: () => false },
     console,
   };
@@ -95,7 +102,11 @@ console.log('\n[6] updateFieldShadowMapState の動作');
   const resetNeeds = () => { sm.needsUpdate = false; };
 
   run();
-  check('探索中は毎フレーム更新のまま', sm.autoUpdate === true);
+  check('探索中は間引き更新(autoUpdate=falseで描き直し指示)', sm.autoUpdate === false && sm.needsUpdate === true);
+  resetNeeds(); run(); resetNeeds(); run();
+  check('探索中は2フレームに1回だけ描き直す', sm.needsUpdate === false);
+  run();
+  check('次のフレームで描き直す', sm.needsUpdate === true);
   sandbox.dialogueOpen = true; run();
   check('会話が開くと凍結し、1回だけ描き直す', sm.autoUpdate === false && sm.needsUpdate === true);
   resetNeeds(); run();
@@ -104,19 +115,20 @@ console.log('\n[6] updateFieldShadowMapState の動作');
   check('ステージ生成が変わると描き直す', sm.needsUpdate === true);
   resetNeeds();
   sandbox.window.hasFieldParasiteAppearance = () => true; run();
-  check('寄生虫の登場中は通常更新に戻る', sm.autoUpdate === true);
+  check('寄生虫の登場中は間引き更新に戻る', sm.autoUpdate === false && sm.needsUpdate === true);
   sandbox.window.hasFieldParasiteAppearance = () => false; run();
   check('登場が終わると再び凍結する', sm.autoUpdate === false);
   resetNeeds();
   sandbox.window.isMazeFishingGateActive = () => true; run();
-  check('釣りゲートがある間は通常更新に戻る', sm.autoUpdate === true);
+  check('釣りゲートがある間は間引き更新に戻る', sm.autoUpdate === false && sm.needsUpdate === true);
   sandbox.window.isMazeFishingGateActive = () => false;
   sandbox.dialogueOpen = false; run();
-  check('会話が閉じると通常更新に戻る', sm.autoUpdate === true);
+  check('会話が閉じると間引き更新に戻る', sm.autoUpdate === false && sm.needsUpdate === true);
   sandbox.battleState = { turn: 1 }; run();
   check('戦闘中は凍結する', sm.autoUpdate === false);
+  resetNeeds();
   sandbox.battleState = null; run();
-  check('戦闘が終わると通常更新に戻る', sm.autoUpdate === true);
+  check('戦闘が終わると間引き更新に戻る', sm.autoUpdate === false && sm.needsUpdate === true);
 }
 
 console.log(`\n結果: ${passed} passed, ${failed} failed`);

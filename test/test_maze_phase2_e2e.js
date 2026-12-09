@@ -873,6 +873,11 @@ async function openBossRewardAndReturn(stageNo) {
         // 北上は「動くまで押し直す」形にして、途中の会話も送る
         let zAfterW = zBeforeW;
         for (let attempt = 0; attempt < 4 && !(zAfterW < zBeforeW - 0.5); attempt++) {
+          // 戦闘が始まっていると移動キーが効かないため、先に倒してから押し直す
+          // (2026/12/10: CIで敵接触→戦闘のまま4回とも動けず失敗したため)
+          if (ev(`typeof battleState !== 'undefined' && !!battleState`)) {
+            await driveBattle(() => '#btn-normal-atk', 180000);
+          }
           await drainDialogues(8000);
           ev(`window.__camMinDiff = Infinity; window.keys['w'] = true;`);
           await sleep(2500);

@@ -1,7 +1,8 @@
 /*
   実機表示問題の切り分け・修正 (2026/12/05) の再発防止テスト
-   ・ミニマップ: 階段/ボスの間のゲートも「見つけたマス」だけアイコンを出す
-     (宝箱・回復・ボスと同じ条件。霧=未探索を隠す仕様は変えない。偽の出口は出さない)
+   ・ミニマップ: 階段/ボスの間のゲートのアイコン
+     (2026/12/09 ユーザー要望で「出口の印は未探索でも出す」に変更。
+      偽の出口は出さない。宝箱側の固定は test_village_maze_hints.js)
    ・勝利まとめ: ステータス項目が文字の途中で割れないよう項目単位で包む
    ・レベルアップ表示(#stat-change-overlay): 場面遷移時に消せるよう公開されている
 */
@@ -20,11 +21,12 @@ const party = read('js/party.ts');
 console.log('[display-fixes] ミニマップのゲートアイコン');
 const gateBlock = mazeRender.slice(mazeRender.indexOf('ゲート(階段・ボスの間)アイコン'), mazeRender.indexOf('通常の敵も赤い点で表示する'));
 assert(gateBlock.length > 0, 'ミニマップにゲートアイコンの描画ブロックがある');
-assert(/bossGate && bossGate\.x !== null && bossGate\.z !== null && !bossGate\.triggered/.test(gateBlock),
-  'ゲートは未発動のときだけ対象になる');
-assert(/exploredCells\[r\] && exploredCells\[r\]\[c\]/.test(gateBlock),
-  'ゲートアイコンも「見つけたマス」だけ出す(霧の仕様を変えない)');
-assert(/bossGate\.kind === 'stairs'/.test(gateBlock), '階段とボスの間でアイコンを描き分ける');
+assert(/function minimapExitMarker\(\)[\s\S]{0,400}?bossGate\.triggered/.test(mazeRender),
+  'ゲートは未発動のときだけ対象になる (minimapExitMarker)');
+assert(/minimapExitMarker\(\)/.test(gateBlock), 'ゲートアイコンは minimapExitMarker 経由で描く');
+assert(!/exploredCells\[r\] && exploredCells\[r\]\[c\]/.test(gateBlock),
+  '出口の印は未探索のマスでも出す (2026/12/09 ユーザー要望)');
+assert(/exit\.kind === 'stairs'/.test(gateBlock), '階段とボスの間でアイコンを描き分ける');
 assert(!/spawnFakeExit|fakeExit/.test(gateBlock), '偽の出口はミニマップに出さない');
 
 console.log('[display-fixes] 勝利まとめの項目折り返し');

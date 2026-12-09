@@ -151,6 +151,8 @@ function makeEnv(opts = {}) {
     extractFunction(sailing, 'sailLockedPortReason'),
     extractFunction(sailing, 'sailPortByStage'),
     extractFunction(sailing, 'sailLandAtPort'),
+    // 2026/12/09 追加: ゲート通過時の新海域あいさつ(会話選択肢の拡大で追加された呼び出し先)
+    extractFunction(sailing, 'sailMaybeShowNewAreaDialogue'),
   ].join('\n');
   const ctx = vm.createContext(globals);
   const code = transformSync('bundle.ts', bundle);
@@ -287,6 +289,8 @@ const isClear = (env) => env.fadeEl.classList.contains('hidden');
   env.flushRaf();
   check('ゲート: 海域が切り替わり暗転が解除され遷移フラグが戻る',
     env.globals.sailCurrentAreaId === 2 && isClear(env) && env.globals.sailTransitioning === false);
+  check('ゲート: 新海域の既読フラグ保存が走る(あいさつ会話の前提)',
+    env.calls.includes('saveGame'));
 }
 {
   const env = makeEnv({ throwInApplyArea: true });

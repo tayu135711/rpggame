@@ -471,6 +471,10 @@ function spawnStage11Boss(x: number, z: number) {
     // その値を引き継ぐと壊れた強さになるため、仲間用の基準値は
     // 歴代最強ボス「カニロード」(野生換算5100)よりやや強い程度に留める。
     captureBaseHp: 420,
+    // 2026/12/09 追加(監視監査): 報酬(EXP・コイン)も baseHp=6000 連動で跳ねていたため、
+    // 捕獲側と同じく切り分ける。他のボスの報酬は baseHp×BOSS_HP_MULT(7.7) 連動なので、
+    // S9カニロード340とS12マロンライダー420のあいだの380×7.7=2926 にそろえる。
+    rewardBaseHp: 2926,
   });
   e.maxHp = STAGE11_BOSS_HP;
   e.hp    = STAGE11_BOSS_HP;

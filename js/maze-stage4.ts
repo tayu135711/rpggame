@@ -290,11 +290,13 @@ function setupStage4(): void {
     }
 
     // 2026/12/05 変更(敵カーブ監査): カニマンの底上げ(72/14)に合わせ、配置も10→14体に増やした
+    // 2026/12/09 変更(監視監査): 1種だけの単調さを解消し、3種を回して配置する
+    const stage4MobPool = [14, 11, 12];
     for (let i = 0; i < 14; i++) {
       const spot = randomOpenSpot(2.6);
       if (!spot) break;
       placed.push({ x: spot.x, z: spot.z, r: 1.2 });
-      spawnEnemy(spot.x, spot.z, [14]);
+      spawnEnemy(spot.x, spot.z, [stage4MobPool[i % stage4MobPool.length]!]);
     }
 
     for (let i = 0; i < 3; i++) {

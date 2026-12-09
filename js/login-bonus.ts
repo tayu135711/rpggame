@@ -51,6 +51,14 @@ function getLoginBonusDate(): string {
   }).format(new Date());
 }
 
+// 2026/12/09 追加(監視監査): 端末の時計を前後させて日付を往復させると、
+// ログインボーナスを無限に受け取れてしまう問題への対策。受け取り済みの日より
+// 前の日付では「今日は受け取り済み」として扱い、時計を戻しても再取得できない。
+// 日付文字列(YYYY-MM-DD)は辞書順比較で日付順になる。
+function isLoginBonusClaimedForToday(): boolean {
+  return loginBonusLastDate !== '' && getLoginBonusDate() <= loginBonusLastDate;
+}
+
 function renderLoginBonusCards(): void {
   const cards = document.getElementById('login-bonus-cards');
   if (!cards) return;
@@ -119,7 +127,7 @@ function claimLoginBonus(): void {
   if (!loginBonusOpen || loginBonusClaimedDays >= LOGIN_BONUS_REWARDS.length) return;
   // 2026/12/04 追加(周期制): 受け取りは1日1回まで。自動表示の入口だけでなく
   // ここでも止める(メニューから開いた場合などの二重受け取り防止)。
-  if (loginBonusLastDate === getLoginBonusDate()) return;
+  if (isLoginBonusClaimedForToday()) return;
   const reward = LOGIN_BONUS_REWARDS[loginBonusClaimedDays];
   if (!reward) return; // 型上のガード。上の行で claimedDays >= length なら return 済みのため実行時は到達しない。
   const claimedDay = loginBonusClaimedDays + 1;
@@ -264,7 +272,7 @@ function openLoginBonus(manual = false): void {
   // 2026/12/04 周期制: 周期をすべて受け取り済みでも、翌日になれば次の周期が始まる。
   // 受け取り済みの「今日」は、自動表示では開かず、メニューからの手動表示でのみ
   // 見るだけモードで開く(進み具合の確認用)。
-  if (loginBonusLastDate === getLoginBonusDate()) {
+  if (isLoginBonusClaimedForToday()) {
     if (manual) setupLoginBonusModal(true);
     return;
   }
@@ -280,7 +288,7 @@ function checkLoginBonus(): void {
   // 割り込んでいた。7日目紹介(checkLoginBonusDay7Intro)と同じ「待つ」考え方で、
   // チュートリアル完了後の島帰還で通常どおり出る(この関数は島を開くたびに呼ばれる)。
   if (typeof storyFlags === 'undefined' || !storyFlags.seenTakeoIslandTutorial) return;
-  if (loginBonusLastDate === getLoginBonusDate()) return;
+  if (isLoginBonusClaimedForToday()) return;
   // 2026/12/03 修正(小バグ): 「あとで」で閉じた日は、今日はもう出さない。
   if (loginBonusDismissedDate === getLoginBonusDate()) return;
   // 2026/12/04 追加(周期制): 旧セーブで7日目を受け取り済みなのに紹介がまだなら、

@@ -1006,6 +1006,8 @@ function animate() {
     if (typeof updateMazeTrainers === 'function') updateMazeTrainers(dt);
     if (typeof updateVillageTown === 'function') updateVillageTown(); // 2026/10/01 追加: 村の刷新(建物の出入り・お店)
     if (typeof updateStage8GuardHint === 'function') updateStage8GuardHint();
+    // 2026/12/09 追加(迷宮再設計 Phase 3): ステージ8の発酵・食べられる壁・窯の判定
+    if (typeof updateStage8Field === 'function') updateStage8Field(dt);
     if (typeof updateStage7HeatGauge === 'function') updateStage7HeatGauge();
     // 2026/12/09 追加(迷宮再設計 Phase 3): ステージ7の網・ポップコーン・火柱の更新
     if (typeof updateStage7Gimmicks === 'function') updateStage7Gimmicks(dt);

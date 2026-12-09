@@ -3358,6 +3358,20 @@ function fruitColorOrderVerdict(pressedIndexes: number[], nextIndex: number): 'c
 }
 if (typeof window !== 'undefined') (window as any).fruitColorOrderVerdict = fruitColorOrderVerdict;
 
+/** パンの焼き色の順番パズル (2026/12/09 追加・迷宮再設計 Phase 3 ステージ8):
+ *  次に開けるべき焼き色の番号 (0=うすい 1=きつね色 2=こんがり)。順番は1階の棚の焼き色で分かる。 */
+const BAKE_COLOR_ORDER_NAMES = ['うすい', 'きつね色', 'こんがり'];
+
+/**
+ * 2026/12/09 追加(迷宮再設計 Phase 3): 焼き色の順番パズルの判定 (純粋関数)。
+ * 色の順番パズルと同じ形で、間違えてもリセットのみ (罰は無い)。
+ */
+function bakeColorOrderVerdict(pressedIndexes: number[], nextIndex: number): 'correct' | 'wrong' | 'complete' {
+  if (nextIndex !== pressedIndexes.length) return 'wrong';
+  return pressedIndexes.length + 1 >= BAKE_COLOR_ORDER_NAMES.length ? 'complete' : 'correct';
+}
+if (typeof window !== 'undefined') (window as any).bakeColorOrderVerdict = bakeColorOrderVerdict;
+
 /** ボタンの見た目を「押されていない状態」に戻す (順番パズルのリセット用) */
 function resetSwitchButtonVisual(btn: MazeSwitchButton): void {
   btn.mesh.userData.pad.position.y = 0.29;
@@ -3370,6 +3384,12 @@ function resetSwitchButtonVisual(btn: MazeSwitchButton): void {
 /** ボタンのID (stage3-f1-fruit-color-{番号}-{r}-{c}) から色の番号を取り出す */
 function fruitColorIndexOfButton(btn: MazeSwitchButton): number {
   const m = /fruit-color-(\d+)-/.exec(String(btn.id || ''));
+  return m ? Number(m[1]) : -1;
+}
+
+/** ボタンのID (stage8-f2-bake-color-{番号}-{r}-{c}) から焼き色の番号を取り出す */
+function bakeColorIndexOfButton(btn: MazeSwitchButton): number {
+  const m = /bake-color-(\d+)-/.exec(String(btn.id || ''));
   return m ? Number(m[1]) : -1;
 }
 
@@ -3392,6 +3412,27 @@ function pressSwitchButton(btn: MazeSwitchButton): void {
       }
       if (typeof window.SFX !== 'undefined' && typeof window.SFX.pickup === 'function') window.SFX.pickup();
       if (typeof window.showToast === 'function') window.showToast('順番がちがうみたい……色が消えた。歌の順を思い出そう');
+      return;
+    }
+  }
+  // 2026/12/09 追加(迷宮再設計 Phase 3): ステージ8の窯スイッチは
+  // 「焼き色の順 (うすい→きつね色→こんがり)」に開ける順番パズル。
+  // 間違えると押した色が全部リセットされるだけで、罰は無い。
+  if (String(btn.groupId) === 'stage8-f2-bake-order') {
+    const pressedIndexes = switchButtons
+      .filter(b => b.groupId === btn.groupId && b.pressed)
+      .map(b => bakeColorIndexOfButton(b))
+      .sort((a, b) => a - b);
+    const verdict = bakeColorOrderVerdict(pressedIndexes, bakeColorIndexOfButton(btn));
+    if (verdict === 'wrong') {
+      for (const b of switchButtons) {
+        if (b.groupId !== btn.groupId || !b.pressed) continue;
+        b.pressed = false;
+        if (b.id) pressedSwitchIds.delete(b.id);
+        resetSwitchButtonVisual(b);
+      }
+      if (typeof window.SFX !== 'undefined' && typeof window.SFX.pickup === 'function') window.SFX.pickup();
+      if (typeof window.showToast === 'function') window.showToast('焼き色の順番がちがうみたい……窯が閉じた。1階の棚を思い出そう');
       return;
     }
   }
@@ -3422,7 +3463,9 @@ function pressSwitchButton(btn: MazeSwitchButton): void {
           ? 'ろうそくが 全部消えた！ どこかで チョコの壁が 溶けた音がした！'
           : String(btn.groupId) === 'stage1-f2-shortcut'
             ? '近道の 扉が開いた！'
-            : 'ゴゴゴゴ……どこかで扉が開いた音がした！';
+            : String(btn.groupId) === 'stage8-f2-bake-order'
+              ? '窯が いい焼き色で開いた！ 奥への近道だ！'
+              : 'ゴゴゴゴ……どこかで扉が開いた音がした！';
       window.showToast(openedMessage);
     }
   } else {
@@ -3430,6 +3473,8 @@ function pressSwitchButton(btn: MazeSwitchButton): void {
     if (need > 0 && typeof window.showToast === 'function') {
       const message = String(btn.groupId) === 'stage3-f1-fruit-colors'
         ? `${FRUIT_COLOR_ORDER_NAMES[fruitColorIndexOfButton(btn)] || ''}の色が ともった！ つぎは ${FRUIT_COLOR_ORDER_NAMES[pressedCount] || ''} (あと ${need}色)`
+        : String(btn.groupId) === 'stage8-f2-bake-order'
+          ? `${BAKE_COLOR_ORDER_NAMES[bakeColorIndexOfButton(btn)] || ''}の窯が開いた！ つぎは ${BAKE_COLOR_ORDER_NAMES[pressedCount] || ''} (あと ${need}つ)`
         : String(btn.groupId) === 'stage5-f1-spirit-light'
           ? `精霊の光が ともった！ (あと ${need}つ)`
           : String(btn.groupId) === 'stage1-f1-candles'

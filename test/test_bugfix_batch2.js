@@ -265,7 +265,7 @@ check('バックアップがあるときは確認ダイアログで復元を聞�
     vm.createContext(ctx1);
     const res1 = runJsIn(ctx1, 'js/save.ts', codeWithBackup, '{ r, confirmCount, confirmId, restoredContent, toasts }');
     check('バックアップがあるときは確認ダイアログが出る', res1.confirmCount === 1 && res1.confirmId === 'restore-save-backup');
-    check('「ふっきする」を選ぶとバックアップの内容で復元される', res1.restoredContent === 'BACKUP_JSON');
+    check('「戻す」を選ぶとバックアップの内容で戻される', res1.restoredContent === 'BACKUP_JSON');
     const codeNoBackup = 'const SAVE_KEY = \'capture_rpg_save_v1\';\n'
       + 'const store = {};\n'
       + 'const localStorage = { getItem: function(k){ return store[k] || null; }, setItem: function(k,v){ store[k]=v; }, removeItem: function(k){ delete store[k]; } };\n'

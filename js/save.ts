@@ -713,13 +713,13 @@ function tryRestoreSaveBackup(): boolean {
   if (typeof openConfirmDialog === 'function') {
     openConfirmDialog({
       id: 'restore-save-backup',
-      message: 'セーブデータを よめませんでした。\nバックアップから 復元しますか？',
-      yesLabel: 'ふっきする',
+      message: 'セーブデータを よめませんでした。\nバックアップから 戻しますか？',
+      yesLabel: '戻す',
       noLabel: 'やめる',
-      onYes: () => { restoreSaveContent(backup as string, 'バックアップから ふっきしました！'); },
+      onYes: () => { restoreSaveContent(backup as string, 'バックアップから戻しました！'); },
     });
   } else {
-    restoreSaveContent(backup, 'バックアップから ふっきしました！');
+    restoreSaveContent(backup, 'バックアップから戻しました！');
   }
   return true;
 }
@@ -1615,7 +1615,7 @@ function restoreSaveContent(content: string, successMessage: string): void {
     let parsed: any = null;
     try { parsed = JSON.parse(content); } catch (err) { parsed = null; }
     if (!parsed || !isValidSaveData(parsed)) {
-      showToast('復元に しっぱいしました…');
+      showToast('セーブを 戻せませんでした…');
       return;
     }
     const current = localStorage.getItem(SAVE_KEY);
@@ -1632,25 +1632,29 @@ function restoreSaveContent(content: string, successMessage: string): void {
       // 達成済みセーブを復元してもお祝いシーンが次の島入場まで出なかった。
       // ここで一度だけ判定を走らせる(静かなタイミングまで待つ仕組みは向こう側にある)。
       if (typeof window.checkDexCompleteCelebration === 'function') window.checkDexCompleteCelebration();
+      // 2026/12/09 追加: 読み込み直後に画面側の出し分けも合わせる。
+      // タイトル表示中は「つづきから」の有無、島表示中はステージ一覧の解放状態などを再描画する。
+      if (typeof (window as any).refreshTitleSaveButtons === 'function') (window as any).refreshTitleSaveButtons();
+      if (typeof (window as any).refreshIslandAfterSaveRestore === 'function') (window as any).refreshIslandAfterSaveRestore();
     } else {
-      showToast('復元に しっぱいしました…');
+      showToast('セーブを 戻せませんでした…');
     }
   } catch (err) {
     console.error('セーブ復元に失敗しました', err);
-    showToast('復元に しっぱいしました…');
+    showToast('セーブを 戻せませんでした…');
   }
 }
 
 btnRestoreSave?.addEventListener('click', () => {
   let backup: string | null = null;
   try { backup = localStorage.getItem(`${SAVE_KEY}_backup`); } catch (err) { backup = null; }
-  if (!backup) { showToast('復元できる 直前のセーブがないよ'); return; }
+  if (!backup) { showToast('戻せる 直前のセーブがないよ'); return; }
   openConfirmDialog({
     id: 'restore-backup',
-    message: '直前のセーブに戻しますか？\nいまの進行は、復元前のバックアップとして入れ替わります。',
-    yesLabel: '復元する',
+    message: '直前のセーブに戻しますか？\nいまの進行は、戻す前のバックアップとして入れ替わります。',
+    yesLabel: '戻す',
     noLabel: 'やめる',
-    onYes: () => restoreSaveContent(backup!, '直前のセーブに復元しました！'),
+    onYes: () => restoreSaveContent(backup!, '直前のセーブに戻しました！'),
   });
 });
 
@@ -1659,7 +1663,11 @@ function updateSaveMeta(): void {
   if (!el) return;
   const savedAt = Number(localStorage.getItem(`${SAVE_KEY}_savedAt`) || 0);
   if (!savedAt) { el.textContent = ''; return; }
-  el.textContent = `最終セーブ ${new Date(savedAt).toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' })}`;
+  const d = new Date(savedAt);
+  const now = new Date();
+  const sameDay = d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate();
+  const time = d.toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit' });
+  el.textContent = sameDay ? `最終セーブ ${time}` : `最終セーブ ${d.getMonth() + 1}/${d.getDate()} ${time}`;
 }
 
 /* ---------------------------------------------------------
@@ -1710,10 +1718,10 @@ function importSaveFromFile(file: File): void {
 
       openConfirmDialog({
         id: 'restore-import',
-        message: '選択したセーブデータを復元しますか？\n現在の進行状況は置き換えられます。',
-        yesLabel: '復元する',
+        message: '選択したセーブデータを読み込みますか？\n現在の進行状況は置き換えられます。',
+        yesLabel: '読み込む',
         noLabel: 'やめる',
-        onYes: () => restoreSaveContent(content, 'ファイルからセーブデータを復元しました！'),
+        onYes: () => restoreSaveContent(content, 'ファイルから読み込みました！'),
       });
     } catch (err) {
       console.error('インポートエラー', err);

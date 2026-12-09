@@ -799,6 +799,20 @@ async function driveBattle(plan, timeoutMs = 300000) {
     })()`);
     let capturedName = null;
     for (let attempt = 0; attempt < 4 && !capturedName; attempt++) {
+      // 2026/12/09 修正: 前のattemptで全滅して島へ戻されていたら、ステージ1・1階へ
+      // 入り直してから試行する(島のまま敵座標へ飛ばしても戦闘が始まらず、
+      // 残りのattemptが全てタイムアウトするフレーク対策)。
+      if (ev(`typeof currentMapMode !== 'undefined' && currentMapMode !== 'stage'`)) {
+        healAllForTest();
+        await drainDialogues(10000);
+        await departToStage(1);
+        await drainDialogues(15000);
+        ev(`player.position.set(bossGate.x, 0, bossGate.z - 1.0);`);
+        await waitForGateConfirm('ゲートの確認が出る(再入場)', 30000);
+        click('#btn-generic-confirm-yes');
+        await waitFor('1階に入り直す', `typeof stage1Floor !== 'undefined' && stage1Floor === 1 && enemies.length >= 5`, 30000);
+        await drainDialogues(15000);
+      }
       const target = ev(`(() => {
         const alive = enemies.filter(e => e.alive);
         if (!alive.length) return null;
@@ -842,6 +856,8 @@ async function driveBattle(plan, timeoutMs = 300000) {
           return '#btn-defend'; // 捕獲済みなら終わるまで守る
         }
         if (!snap.activeIsTrainer) return '#btn-defend'; // 仲間は守って余計なダメージを入れない
+        // 2026/12/09 修正: 味方が倒れていたら蘇生する(全滅→島帰還フレーク対策)。
+        if (snap.allyDown && snap.revives > 0) return '#btn-item';
         // 2026/12/09 修正: 捕獲回数が尽きたら守り続けて全滅する前に通常攻撃で
         // 戦闘を終わらせ、次のattemptへ回す(守りっぱなしの全滅フレーク対策)。
         if (snap.captureUses === 0) return '#btn-normal-atk';
@@ -849,6 +865,8 @@ async function driveBattle(plan, timeoutMs = 300000) {
           // 弱ったら捕獲(タケオの追撃で倒れる前に毎ターン試す)
           return '#btn-capture';
         }
+        // 2026/12/09 修正: 削り待ちのあいだにHPが危なくなったら回復薬を使う。
+        if (snap.allyMinHpPct !== null && snap.allyMinHpPct < 0.4 && snap.potions > 0) return '#btn-item';
         // 主人公は攻撃しない: 主人公+タケオの2人分だと1ラウンドで窓(55%以下)を
         // 飛び越えて倒してしまうことがあるため、削りはタケオ1人に任せ、
         // 主人公の判断タイミングで確実に窓の中にいるようにする

@@ -436,7 +436,7 @@ async function cloudShowConflictDialog(): Promise<void> {
         for (const b of badges) {
           const chip = document.createElement('span');
           chip.textContent = b;
-          chip.style.cssText = 'font-size:11px;font-weight:700;background:#c9a86a;color:#232838;border-radius:999px;padding:2px 8px;';
+          chip.style.cssText = 'font-size:12px;font-weight:700;background:var(--c-loading-gold);color:var(--c-loading-card);border-radius:999px;padding:2px 8px;';
           badgeEl.append(chip);
         }
         card.append(badgeEl);

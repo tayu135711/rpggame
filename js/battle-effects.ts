@@ -3727,7 +3727,8 @@ function triggerHitReaction(mesh: BattleObject3DLike, opts?: { big?: boolean; el
     : (mesh.userData && mesh.userData.fighter && typeof mesh.userData.fighter.maxHp === 'number' ? mesh.userData.fighter.maxHp : 0);
   if (opts && typeof opts.damage === 'number' && targetMaxHp > 0 && opts.damage / targetMaxHp >= 0.25) hitStopMs = Math.max(hitStopMs, 115);
   if (!giantStoic && typeof setBattleSlowMotion === 'function') triggerHitStop(hitStopMs);
-  triggerCameraShake(giantStoic ? 0.05 : crit ? 0.36 : weak ? 0.30 : big ? 0.28 : 0.16);
+  // カメラの揺れは従来の強さのまま(弱点でも強めない。方向修正2026/12/09)
+  triggerCameraShake(giantStoic ? 0.05 : crit ? 0.36 : big ? 0.28 : 0.16);
   // 2026/12/09 追加(迫力): 着弾の輪と光条(カメラは今の構図のまま。寄り・ズームは足さない)
   try { spawnImpactBurstFX(mesh, { element: opts?.element || null, big: !!(big || weak), critical: !!crit, sourceMesh: source || null }); } catch (e) { /* 演出失敗時も処理は継続 */ }
   if (typeof window.HAPTICS !== 'undefined') (big || crit ? window.HAPTICS.bigHit : window.HAPTICS.hit)();

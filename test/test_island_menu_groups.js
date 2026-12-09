@@ -17,7 +17,7 @@ assert.deepEqual(
     ['btn-open-cooking', 'btn-open-pvp', 'btn-open-arena', 'btn-open-coop',
     'btn-decoration-mode', 'btn-open-ally-draw-hut'],
     ['btn-open-announcements', 'btn-open-presents'],
-    ['btn-open-help', 'btn-open-feedback', 'btn-open-settings', 'btn-save-game', 'btn-restore-save', 'btn-return-title'],
+    ['btn-open-help', 'btn-open-feedback', 'btn-open-settings', 'btn-save-game', 'btn-return-title'],
   ],
 );
 assert.equal(document.querySelector('#island-menu-dropdown-panel #save-meta') !== null, true);

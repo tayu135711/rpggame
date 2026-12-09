@@ -1940,7 +1940,12 @@ function renderDexGrid() {
   const bannerEl = document.getElementById('dex-reward-banner');
   if (bannerEl) {
     const caughtCapturable = (typeof getDexCaughtCapturableCount === 'function') ? getDexCaughtCapturableCount() : 0;
-    const complete = capturableTotal > 0 && caughtCapturable >= capturableTotal;
+    // 2026/12/09 修正(新種追加後のコンプリート表示): 金枠と称号バナーは達成済み
+    // (dexCompletedAt あり)基準で維持する。新種が増えて現在の分母に届かなくなっても、
+    // 達成した人の称号は消えない。「つぎのごほうび」の行は未達成のときだけ出す。
+    // 捕獲数の表示(弁当につめた ○/○)は現在の分母のまま。
+    const achieved = (typeof dexCompletedAt === 'string' && !!dexCompletedAt);
+    const complete = achieved || (capturableTotal > 0 && caughtCapturable >= capturableTotal);
     dexBoxEl.classList.toggle('dex-complete-frame', complete);
     if (complete) {
       const dateText = (typeof dexCompletedAt === 'string' && dexCompletedAt) ? ` 達成日 ${dexCompletedAt}` : '';

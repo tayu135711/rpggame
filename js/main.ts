@@ -1969,6 +1969,67 @@ function closeTitleScreen() {
   document.body.classList.remove('title-screen-active');
 }
 
+/**
+ * タイトル画面を再表示する (2026/12/09 追加・島メニュー「タイトルに戻る」)。
+ * closeTitleScreen の逆操作。セーブの出し分け・読み込み表示・タイトルBGMを
+ * そろえ直し、「つづきから」でそのまま島へ戻れる状態にする。
+ * タイトルメニューは開いたまま戻す(closeTitleScreen は titleMenuOpen を
+ * 落とさないため、通常はそのまま見える)。万一閉じていたら開き直す。
+ */
+function reopenTitleScreen(): void {
+  titleScreenOpen = true;
+  if (titleScreenEl) titleScreenEl.style.display = '';
+  document.body.classList.add('title-screen-active');
+  // 読み込み表示: closeTitleScreen で止めたポーリングを再開し、
+  // 読み込み済みなら「準備ができました！」を出してから消える通常の流れに戻す
+  if (titleLoadStatusEl) {
+    titleLoadStatusEl.classList.remove('title-load-done');
+    updateTitleLoadStatus();
+    if (titleLoadStatusTimer === null) {
+      titleLoadStatusTimer = window.setInterval(updateTitleLoadStatus, 200);
+    }
+  }
+  if (!titleMenuOpen) {
+    openTitleMenu();
+  } else {
+    const hasSave = refreshTitleSaveButtons();
+    document.querySelectorAll<HTMLButtonElement>('#title-menu .title-btn').forEach(b => {
+      b.tabIndex = (!b.hidden && !b.disabled) ? 0 : -1;
+    });
+    (hasSave ? btnTitleContinue : btnTitleNew)?.focus();
+  }
+  refreshTitleTip();
+  if (typeof playBgm === 'function') playBgm(BGM_PATHS.title);
+}
+
+// 2026/12/09 追加: 島メニュー「タイトルに戻る」。誤タップ防止に確認を挟み、
+// セーブに成功したときだけタイトルへ移る(失敗したら島に留まって知らせる)。
+// 島メニューは島でしか開けないため、戦闘中・航行中の遷移はここでは扱わない。
+document.getElementById('btn-return-title')?.addEventListener('click', () => {
+  if (titleScreenOpen) return;
+  if (typeof openConfirmDialog !== 'function') return;
+  openConfirmDialog({
+    message: 'セーブしてタイトルに戻りますか？',
+    yesLabel: 'タイトルに戻る',
+    noLabel: 'やめる',
+    initialFocus: 'no',
+    keyboardFollowsFocus: true,
+    onYes: () => {
+      const saved = typeof saveGame === 'function' ? saveGame(false) : false;
+      if (!saved) {
+        if (typeof showToast === 'function') showToast('セーブできませんでした。タイトルに戻るのをやめました。');
+        return;
+      }
+      // メニューパネルと開いているモーダル・デコモードを残さない
+      document.getElementById('island-menu-dropdown-panel')?.classList.remove('open');
+      document.getElementById('btn-island-menu-toggle')?.classList.remove('open');
+      try { if (typeof (window as any).setDecorationMode === 'function') (window as any).setDecorationMode(false); } catch (err) { /* noop */ }
+      try { if (typeof (window as any).closeAllVisibleOverlays === 'function') (window as any).closeAllVisibleOverlays(); } catch (err) { /* noop */ }
+      reopenTitleScreen();
+    },
+  });
+});
+
 /* ---------------------------------------------------------
    後読みスクリプトの関所 (2026/12/04 追加)
    src/main.ts はタイトルを早く出すため、legacyScripts の後半(戦闘・対戦・

@@ -422,6 +422,38 @@ function buildFruitShelfProp() {
 }
 
 /**
+ * 精霊のランプ (2026/12/09 追加・迷宮再設計 Phase 3)。
+ * ステージ5の深い隠しの報酬家具。石の台座と青く光る精霊の玉。
+ */
+function buildSpiritLampProp() {
+  const g = new THREE.Group();
+  const stoneMat = new THREE.MeshStandardMaterial({ color: 0x8fb8c8, flatShading: true, roughness: 0.8 });
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.42, 0.12, 8), stoneMat);
+  base.position.y = 0.06;
+  base.castShadow = true;
+  g.add(base);
+  const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.2, 0.5, 8), stoneMat);
+  pillar.position.y = 0.35;
+  pillar.castShadow = true;
+  g.add(pillar);
+  const orb = new THREE.Mesh(
+    new THREE.SphereGeometry(0.24, 12, 12),
+    new THREE.MeshStandardMaterial({ color: 0xd8f6ff, emissive: 0x7ad8f0, emissiveIntensity: 1.1, flatShading: true, roughness: 0.3 }),
+  );
+  orb.position.y = 0.82;
+  orb.castShadow = true;
+  g.add(orb);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.04, 6, 14), stoneMat);
+  ring.position.y = 0.82;
+  ring.rotation.x = Math.PI / 2.6;
+  g.add(ring);
+  const light = new THREE.PointLight(0x8de8ff, 0.8, 3.5, 2);
+  light.position.y = 0.85;
+  g.add(light);
+  return g;
+}
+
+/**
  * キャンディケイン(縞模様の杖形あめ)。2026/08/31 追加。
  * ステージ1「ケーキのしま」向け。buildRockClusterPropの差し替え用プロップ。
  */

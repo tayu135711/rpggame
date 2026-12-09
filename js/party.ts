@@ -420,6 +420,13 @@ function getAllFighters(): Fighter[] {
   if (Array.isArray(coopFighters) && coopFighters.length > 0) {
     return coopFighters.slice();
   }
+  // 2026/12/09 追加(アリーナ対称化): みんなと対戦は仲間同士の対戦なので、
+  // 主人公を含めず仲間だけを出す(相手の登録編成も仲間のみ)。online-hub が
+  // 戦闘開始時に設定し、終了時に必ず外す。
+  const arenaFighters = (typeof window !== 'undefined') ? (window as any).arenaBattleFighters : null;
+  if (Array.isArray(arenaFighters) && arenaFighters.length > 0) {
+    return arenaFighters.slice();
+  }
   const fighters: Fighter[] = [TRAINER, ...party];
   if (typeof takeoGuestActive !== 'undefined' && takeoGuestActive && takeoFighter) {
     fighters.push(takeoFighter);
@@ -436,6 +443,11 @@ function getAllFighters(): Fighter[] {
  * getAllFighters()とは別に用意している。
  */
 function getPlayerFighters(): Fighter[] {
+  // アリーナ戦闘中は主人公を除く仲間だけが全滅判定の対象(対称化)
+  const arenaFighters = (typeof window !== 'undefined') ? (window as any).arenaBattleFighters : null;
+  if (Array.isArray(arenaFighters) && arenaFighters.length > 0) {
+    return arenaFighters.slice();
+  }
   return [TRAINER, ...party];
 }
 

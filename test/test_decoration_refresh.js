@@ -205,14 +205,14 @@ check('宝箱家具のバッジ用CSSは残っている(過去の表示互換の
 console.log('\n[decoration-refresh] 金の宝箱の段階的レア度');
 check('段階表は4段階(ステージ1・5・9・13)', tiers.length === 4
   && tiers.map(t => t.minStage).join(',') === '1,5,9,13');
-check('序盤(1〜4)は☆1がメイン(55%)で☆5は出ない',
-  tiers[0].weights[0] === 55 && tiers[0].weights[4] === 0, `weights=${tiers[0].weights.join(',')}`);
-check('後半(13〜16)は☆4・☆5の合計が30%ある',
-  tiers[3].weights[3] + tiers[3].weights[4] === 30, `weights=${tiers[3].weights.join(',')}`);
+check('序盤(1〜4)は☆1〜2がメイン(☆1 62%)で☆4・☆5は出ない (2026/12/09 段階分け)',
+  tiers[0].weights[0] === 62 && tiers[0].weights[3] === 0 && tiers[0].weights[4] === 0, `weights=${tiers[0].weights.join(',')}`);
+check('後半(13〜16)は☆4・☆5の合計が36%ある (☆5は4%で不変)',
+  tiers[3].weights[3] + tiers[3].weights[4] === 36 && tiers[3].weights[4] === 4, `weights=${tiers[3].weights.join(',')}`);
 check('段階が進むほど☆1の割合が下がり、☆4・☆5の割合が上がる',
   tiers.every((t, i) => i === 0 || (t.weights[0] < tiers[i - 1].weights[0] && t.weights[3] + t.weights[4] > tiers[i - 1].weights[3] + tiers[i - 1].weights[4])));
-check('ブロンズは☆2・銀は☆3の上限(rollRarityCapped の段階化)',
-  maze.includes("rollRarityCapped(chestRarity === 'silver' ? 3 : 2)"));
+check('ブロンズは☆2・銀は序盤☆2/ステージ5以降☆3の上限 (2026/12/09 段階分け)',
+  maze.includes("(currentStageNo >= 100 || currentStageNo >= 5)) ? 3 : 2") && maze.includes("rollRarityCapped(chestRarity === 'silver' ? silverCap : 2)"));
 {
   const rollFn = loadActualFunction('js/config.ts', 'rollGoldenChestRarity', {
     GOLDEN_CHEST_RARITY_TIERS: tiers,

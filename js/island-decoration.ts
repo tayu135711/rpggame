@@ -2584,17 +2584,34 @@ function buildDexStandTrackList(): { label: string; path: string; loop: boolean 
   };
   add('タイトル', BGM_PATHS.title);
   add('島', BGM_PATHS.island);
-  add('船の旅・ひだまり海', BGM_PATHS.sailArea1);
-  add('船の旅・あらなみ海', BGM_PATHS.sailArea3);
+  add('船の旅・ひだまり海', typeof getSailBgm === 'function' ? getSailBgm(1) : BGM_PATHS.sailArea1);
+  add('船の旅・うみかぜ海', typeof getSailBgm === 'function' ? getSailBgm(2) : BGM_PATHS.sailArea2);
+  add('船の旅・あらなみ海', typeof getSailBgm === 'function' ? getSailBgm(3) : BGM_PATHS.sailArea3);
+  add('船の旅・しんかい海', typeof getSailBgm === 'function' ? getSailBgm(4) : BGM_PATHS.sailArea4);
   add('どうぐや', BGM_PATHS.shop);
   add('ずかん・パーティ', BGM_PATHS.box);
-  if (typeof STAGES !== 'undefined' && typeof getStageBgm === 'function') {
-    STAGES.filter((s: any) => s.no >= 1 && s.no <= 17).forEach((s: any) => add(`ステージ${s.no}`, getStageBgm(s.no)));
+  // 2026/12/09 夜間点検で修正: 探索曲はメイン17ステージだけ、ボス曲は3キー固定で
+  // 集めていたため、現行34曲中9曲(boss6・dragon_stage・boss14・boss15・
+  // stage_generic1・boss103・boss104・stage105・boss105)が載っていなかった。
+  // ステージ1〜17とイベント101〜105について、探索曲とボス曲の両方を
+  // getStageBgm / getBossBgm で集める(重複はパス単位のマージが吸収する)。
+  if (typeof getStageBgm === 'function' && typeof getBossBgm === 'function') {
+    const mainNos = (typeof STAGES !== 'undefined' && Array.isArray(STAGES))
+      ? STAGES.filter((s: any) => s.no >= 1 && s.no <= 17).map((s: any) => s.no)
+      : [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17];
+    mainNos.forEach((no: number) => {
+      add(`ステージ${no}`, getStageBgm(no));
+      add(`ステージ${no}ボス`, getBossBgm(no));
+    });
+    const eventNos = (typeof EVENT_STAGE_NUMBERS !== 'undefined' && Array.isArray(EVENT_STAGE_NUMBERS))
+      ? EVENT_STAGE_NUMBERS : [101, 102, 103, 104, 105];
+    eventNos.forEach((no: number) => {
+      add(`イベント${no}`, getStageBgm(no));
+      add(`イベント${no}ボス`, getBossBgm(no));
+    });
   }
   add('通常戦闘', BGM_PATHS.battle);
-  add('ボス戦・その1', BGM_PATHS.boss1);
-  add('ボス戦・その2', BGM_PATHS.boss3);
-  add('ボス戦・その3', BGM_PATHS.boss2);
+  add('強敵戦', BGM_PATHS.strongEnemy);
   add('最終決戦', BGM_PATHS.finalBattle);
   add('クリアのファンファーレ', BGM_PATHS.stageClear, false);
   return Array.from(byPath.values()).map(t => ({ label: t.labels.join('・'), path: t.path, loop: t.loop }));

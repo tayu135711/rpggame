@@ -2123,7 +2123,12 @@ function startStomachEmptyGuidance(): boolean {
         if (typeof SFX !== 'undefined' && typeof SFX.cancel === 'function') SFX.cancel();
       },
     });
-    if (!opened) stomachEmptyGuidanceOpen = false;
+    if (!opened) {
+      stomachEmptyGuidanceOpen = false;
+      // 2026/12/09 夜間点検で修正: 別の確認ダイアログが開いていて開けなかったとき、
+      // 出発だけ止まって無反応になっていた。詰み案内をトーストで出す。
+      showToast(getStomachDepletedHelpMessage());
+    }
   };
 
   stomachEmptyGuidanceOpen = true;

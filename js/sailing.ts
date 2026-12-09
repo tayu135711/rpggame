@@ -305,6 +305,9 @@ function sailSalvagePerfectBonusRaw(def: SailTreasureDef, fails: number): number
 
 let sailSalvageOpen = false;
 let sailSalvageState: SailSalvageState | null = null;
+// 2026/12/09 夜間点検: 失敗回数はお宝ごとに覚える。「やめる」で閉じて開き直しても
+// 完璧ボーナスの条件(ノーミス)と補助の進み具合がリセットされないようにする
+const sailSalvageFailsByTreasure: { [id: string]: number } = {};
 let sailSalvageHolding = false;
 let sailSalvageRaf = 0;
 let sailSalvageLastTs = 0;
@@ -429,6 +432,7 @@ function sailSalvageLoop(ts: number): void {
 
 function sailSalvageRetry(): void {
   if (!sailSalvageState) return;
+  sailSalvageFailsByTreasure[sailSalvageState.def.id] = sailSalvageState.fails;
   sailSalvageState = sailSalvageNewState(sailSalvageState.def, sailSalvageState.fails, Math.random);
   sailSalvageHolding = false;
   sailSalvageLastTs = 0;
@@ -437,6 +441,7 @@ function sailSalvageRetry(): void {
 }
 
 function sailSalvageClose(collected: boolean): void {
+  if (sailSalvageState) sailSalvageFailsByTreasure[sailSalvageState.def.id] = sailSalvageState.fails;
   sailSalvageOpen = false;
   sailSalvageHolding = false;
   if (sailSalvageRaf) cancelAnimationFrame(sailSalvageRaf);
@@ -450,7 +455,7 @@ function sailStartSalvage(id: string): void {
   const def = SAIL_TREASURES.find(t => t.id === id);
   if (!def || sailTreasureCollected(id) || sailSalvageOpen) return;
   sailSalvageEls = sailSalvageBuildDom();
-  sailSalvageState = sailSalvageNewState(def, 0, Math.random);
+  sailSalvageState = sailSalvageNewState(def, sailSalvageFailsByTreasure[def.id] || 0, Math.random);
   sailSalvageOpen = true;
   sailSalvageHolding = false;
   sailSalvageLastTs = 0;

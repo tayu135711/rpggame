@@ -3084,6 +3084,9 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   min-width: 260px;
   height: 100%;
   overflow-y: auto;
+  /* 2026/12/09 夜間点検: 解放で一覧が伸びてスクロールバーが出入りしても横幅が揺れないようにする */
+  overflow-x: hidden;
+  scrollbar-gutter: stable;
   padding: 12px 14px 20px 18px;
   box-sizing: border-box;
 }
@@ -5289,6 +5292,9 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
   grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
   gap: 8px;
   overflow-y: auto;
+  /* 2026/12/09 夜間点検: 絞り込みでスクロールバーが出入りして列数が揺れるのを防ぐ */
+  overflow-x: hidden;
+  scrollbar-gutter: stable;
   max-height: 56vh;
   padding: 10px 4px;
   margin-bottom: 10px;
@@ -6725,6 +6731,9 @@ body.gold-chest-presenting #mobile-action {
   gap: 7px 10px;
   align-content: start;
   overflow-y: auto;
+  /* 2026/12/09 夜間点検: 品目の増減でスクロールバーが出入りして横幅が揺れるのを防ぐ */
+  overflow-x: hidden;
+  scrollbar-gutter: stable;
   overscroll-behavior: contain;
 }
 .inventory-row {
@@ -6742,7 +6751,8 @@ body.gold-chest-presenting #mobile-action {
 }
 .inventory-row-label { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 13px; min-width: 0; }
 /* 2026/12/09 修正(実機指摘): 「魚の冷蔵庫」が「魚の冷蔵／庫」と折り返されていた。見出しは1行で出す */
-.inventory-row-label > span { white-space: nowrap; }
+/* 2026/12/09 夜間点検: 長い名前でもカードからはみ出さないよう、収まらない分だけ省略記号にする */
+.inventory-row-label > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* 2026/12/05 読みやすさ監査: --gold は紙地で実測2.82:1しかなく、所持数などの数字が読みにくかった。
    同じ金〜琥珀系で一段濃い --c-orange-600(実測4.52:1)に変える */
 .inventory-row-value { font-weight: 800; font-size: 15px; color: var(--c-orange-600); min-width: 0; }
@@ -7560,6 +7570,9 @@ body.gold-chest-presenting #mobile-action {
      paddingをmax-height内に収め、指定どおりの高さに揃える。 */
   box-sizing: border-box;
   overflow-y: auto;
+  /* 2026/12/09 夜間点検: タブ切り替えでスクロールバーが出入りして横幅が揺れるのを防ぐ (戦闘のとくぎパネルと同じ対策) */
+  overflow-x: hidden;
+  scrollbar-gutter: stable;
   padding: 16px;
   z-index: 1;
 }

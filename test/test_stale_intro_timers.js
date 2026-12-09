@@ -6,6 +6,7 @@
      待機が始まった後、未到達の別セーブへ切り替えても紹介が出ないこと
    ・どちらも通常の流れでは1回だけ出ること
   お祝いシーン(test_dex_celebration_timer.js)と同じ型の不具合。
+  scripts.test に登録済み(CIで実行される)。
 */
 const fs = require('fs');
 const path = require('path');

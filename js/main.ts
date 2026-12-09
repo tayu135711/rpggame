@@ -881,11 +881,11 @@ function animate() {
       let nz = player.position.z;
       const prevX = nx, prevZ = nz;
       const tryX = nx + moveX;
-      if (!checkCollision(tryX, nz, 0.5, nx, nz) && !collidesWithWalls(tryX, nz, 0.4)) {
+      if (!checkCollision(tryX, nz, 0.5, nx, nz) && !collidesWithWalls(tryX, nz, 0.4, nx, nz)) {
         nx = tryX;
       }
       const tryZ = nz + moveZ;
-      if (!checkCollision(nx, tryZ, 0.5, nx, nz) && !collidesWithWalls(nx, tryZ, 0.4)) {
+      if (!checkCollision(nx, tryZ, 0.5, nx, nz) && !collidesWithWalls(nx, tryZ, 0.4, nx, nz)) {
         nz = tryZ;
       }
       player.position.x = nx;
@@ -997,7 +997,7 @@ function animate() {
         // 理由の会話は stage2MochiGateBlocked 側が出し、離れるまで再度は出さない(他と同じ扱い)。
         else if (typeof (window as any).stage2MochiGateBlocked === 'function' && (window as any).stage2MochiGateBlocked()) gate.promptAnswered = true;
         else showGateConfirm();
-      } else if (gate.promptAnswered && (gateDist > 3.2 || (gate.kind === 'stairs' && (player.position.z - gateZ) > 1.6))) {
+      } else if (gate.promptAnswered && (gateDist > 3.2 || (gate.kind === 'stairs' && ((player.position.z - gateZ) > 1.6 || Math.abs(player.position.x - gateX) > 1.6)))) {
         gate.promptAnswered = false; // 十分離れたら再度たずねられるようにする
       }
     }

@@ -1900,13 +1900,13 @@ function applyChocoRiverDrift(player: any, drift: { dx: number; dz: number }, dt
   let nx = player.position.x;
   let nz = player.position.z;
   const tryX = nx + drift.dx * CHOCO_RIVER_SPEED * dt;
-  if (!(typeof collidesWithWalls === 'function' && collidesWithWalls(tryX, nz, 0.4)) &&
+  if (!(typeof collidesWithWalls === 'function' && collidesWithWalls(tryX, nz, 0.4, nx, nz)) &&
       !(typeof checkCollision === 'function' && checkCollision(tryX, nz, 0.5, nx, nz)) &&
       !(typeof isFieldPositionAllowed === 'function' && !isFieldPositionAllowed(tryX, nz))) {
     nx = tryX;
   }
   const tryZ = nz + drift.dz * CHOCO_RIVER_SPEED * dt;
-  if (!(typeof collidesWithWalls === 'function' && collidesWithWalls(nx, tryZ, 0.4)) &&
+  if (!(typeof collidesWithWalls === 'function' && collidesWithWalls(nx, tryZ, 0.4, nx, nz)) &&
       !(typeof checkCollision === 'function' && checkCollision(nx, tryZ, 0.5, nx, nz)) &&
       !(typeof isFieldPositionAllowed === 'function' && !isFieldPositionAllowed(nx, tryZ))) {
     nz = tryZ;
@@ -2868,12 +2868,31 @@ function updateSwitchButtons(): void {
 }
 
 /** 指定座標(x,z)が壁コライダーと衝突しているか判定 */
-function collidesWithWalls(x: number, z: number, radius: number): boolean {
+/** 壁AABBへのめり込みの深さ。0以下なら当たっていない。箱の外では「半径−箱までの距離」、
+ * 箱の中では「半径＋いちばん近い面までの距離」で、深いほど大きい。 */
+function wallPenetrationDepth(w: any, x: number, z: number, radius: number): number {
+  const cx = Math.max(w.minX, Math.min(x, w.maxX));
+  const cz = Math.max(w.minZ, Math.min(z, w.maxZ));
+  const dx = x - cx, dz = z - cz;
+  const d2 = dx * dx + dz * dz;
+  if (d2 > 0) return radius - Math.sqrt(d2);
+  const face = Math.min(x - w.minX, w.maxX - x, z - w.minZ, w.maxZ - z);
+  return radius + face;
+}
+
+function collidesWithWalls(x: number, z: number, radius: number, fromX?: number, fromZ?: number): boolean {
   for (const w of mazeWallColliders) {
-    const cx = Math.max(w.minX, Math.min(x, w.maxX));
-    const cz = Math.max(w.minZ, Math.min(z, w.maxZ));
-    const dx = x - cx, dz = z - cz;
-    if (dx * dx + dz * dz < radius * radius) return true;
+    const depth = wallPenetrationDepth(w, x, z, radius);
+    if (depth <= 0) continue;
+    // 2026/12/09 修正(詰み防止): すでに壁の中にいる(家の退出・ワープなどで入ってしまった)
+    // ときは、めり込みが深くならない動きだけは許す。以前は内側から出る動きまで止めて、
+    // 家を出た直後に柵の壁の中で一歩も動けなくなった(実機報告)。丸型障害物(checkCollision)
+    // には前から同じ救済があり、壁側に無かった。
+    if (typeof fromX === 'number' && typeof fromZ === 'number') {
+      const fromDepth = wallPenetrationDepth(w, fromX, fromZ, radius);
+      if (fromDepth > 0 && depth <= fromDepth + 1e-6) continue;
+    }
+    return true;
   }
   return false;
 }
@@ -8123,22 +8142,26 @@ window.startTrainerBattle = startTrainerBattle;
  * 階段ゲートの段差 (2026/12/08 追加): 階段の上にいる間、プレイヤーの高さを
  * 段に合わせて上げる。段に沈み込んだまま歩く見た目を直す。
  */
+/** 階段ゲートの上にいる場所の高さ。階段の外は0。仲間の追従でも使う
+ * (2026/12/09 追加: 仲間だけ高さ0のままで段に埋まって見えた実機報告への対処)。 */
+function stairsHeightAt(x: number, z: number): number {
+  if (!bossGate || bossGate.kind !== 'stairs' || bossGate.x === null || bossGate.z === null) return 0;
+  const lx = x - bossGate.x;
+  const lz = z - bossGate.z;
+  if (Math.abs(lx) < 1.15 && lz < 1.05 && lz > -1.45) {
+    if (lz <= -1.0) return 2.5;
+    const stepIdx = Math.min(4, Math.max(0, Math.floor((1.0 - lz) / 0.4)));
+    return 0.5 * (stepIdx + 1);
+  }
+  return 0;
+}
+(window as any).stairsHeightAt = stairsHeightAt;
+
 function updateStairsStepUp(dt: number): void {
   const player = (window as any).player;
   if (!player) return;
   if (typeof pitfallFallState !== 'undefined' && pitfallFallState) return; // 落下中は落下アニメ優先
-  let targetY = 0;
-  if (bossGate && bossGate.kind === 'stairs' && bossGate.x !== null && bossGate.z !== null) {
-    const lx = player.position.x - bossGate.x;
-    const lz = player.position.z - bossGate.z;
-    if (Math.abs(lx) < 1.15 && lz < 1.05 && lz > -1.45) {
-      if (lz <= -1.0) targetY = 2.5;
-      else {
-        const stepIdx = Math.min(4, Math.max(0, Math.floor((1.0 - lz) / 0.4)));
-        targetY = 0.5 * (stepIdx + 1);
-      }
-    }
-  }
+  const targetY = stairsHeightAt(player.position.x, player.position.z);
   const k = Math.min(1, (dt || 0.016) * 10);
   player.position.y += (targetY - player.position.y) * k;
   if (Math.abs(player.position.y - targetY) < 0.01) player.position.y = targetY;

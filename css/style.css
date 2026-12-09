@@ -4892,6 +4892,9 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
 #cooking-flow[data-phase="3"] span[data-flow="1"], #cooking-flow[data-phase="3"] span[data-flow="2"] { opacity: .65; }
 #cooking-list { display: grid; gap: 8px; margin: 10px 0 14px; }
 .cooking-recipe { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; border: 2px solid var(--c-amber-400b); border-radius: 12px; background: var(--c-amber-50); color: var(--ink); cursor: pointer; text-align: left; }
+/* 2026/12/09 追加: 押したことが分かる反応 (実機指摘「押しても反応しない」の再発防止) */
+.cooking-recipe:active { transform: scale(0.985); background: var(--c-amber-100); border-color: var(--c-amber-600); }
+.cooking-recipe:focus-visible { outline: 3px solid var(--c-amber-600); outline-offset: 2px; }
 .cooking-recipe:hover { transform: translateY(-1px); box-shadow: 2px 3px 0 rgba(80,50,30,.16); }
 .cooking-recipe:disabled { cursor: not-allowed; opacity: .52; filter: saturate(.6); box-shadow: none; }
 .cooking-recipe:disabled::after { content: '材料が たりません'; align-self: flex-start; margin-top: 2px; color: var(--c-red-600b); font-size: var(--fs-xs); font-weight: 900; }
@@ -6577,6 +6580,8 @@ body.gold-chest-presenting #mobile-action {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  /* 2026/12/09 修正(実機指摘): 見出しと値が詰まって折り返し・はみ出しの原因になっていた */
+  gap: 4px 10px;
   min-height: 44px;
   padding: 6px 10px;
   background: var(--paper);
@@ -6584,11 +6589,16 @@ body.gold-chest-presenting #mobile-action {
   border-radius: 10px;
   box-shadow: 2px 2px 0 var(--ink);
 }
-.inventory-row-label { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 13px; }
+.inventory-row-label { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 13px; min-width: 0; }
+/* 2026/12/09 修正(実機指摘): 「魚の冷蔵庫」が「魚の冷蔵／庫」と折り返されていた。見出しは1行で出す */
+.inventory-row-label > span { white-space: nowrap; }
 /* 2026/12/05 読みやすさ監査: --gold は紙地で実測2.82:1しかなく、所持数などの数字が読みにくかった。
    同じ金〜琥珀系で一段濃い --c-orange-600(実測4.52:1)に変える */
-.inventory-row-value { font-weight: 800; font-size: 15px; color: var(--c-orange-600); }
-.inventory-row-value .btn { color: var(--ink); box-shadow: 1px 1px 0 var(--ink); }
+.inventory-row-value { font-weight: 800; font-size: 15px; color: var(--c-orange-600); min-width: 0; }
+.inventory-row-value .btn { color: var(--ink); box-shadow: 1px 1px 0 var(--ink); min-height: 40px; }
+/* 2026/12/09 追加(実機指摘): 魚の冷蔵庫は数とボタンを縦に積み、カード内に収める */
+.inventory-row-fridge { min-height: 84px; }
+.inventory-row-fridge .inventory-row-value { display: flex; flex-direction: column; align-items: flex-end; justify-content: center; gap: 4px; text-align: right; }
 /* 2026/09 追加(視認性向上): 個数0のどうぐは行全体を薄くして「持っていない」を一目でわかるようにする */
 .inventory-row.empty {
   opacity: 0.45;
@@ -9419,6 +9429,10 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   margin-bottom: 10px;
   /* 2026/12/07 修正: 一覧だけをスクロールさせ、「とじる」ボタンを常に見える位置に置く */
   overflow-y: auto;
+  /* 2026/12/09 修正(実機指摘): とくぎパネルと同じく、スクロールバーの出入りで
+     横幅が変わって横スクロールバーがちらつかないよう場所を常に確保する */
+  overflow-x: hidden;
+  scrollbar-gutter: stable;
   min-height: 0;
   flex: 1 1 auto;
 }
@@ -9506,6 +9520,11 @@ body:has(#battle-overlay[style*="flex"]) #toast {
 
 #skill-panel-scroll {
   overflow-y: auto;
+  /* 2026/12/09 修正(実機指摘): とくぎやキャラを切り替えるたびに縦スクロールバーが
+     出入りして横幅が変わり、下部に横スクロールバーがちらついていた。
+     スクロールバーの場所を常に確保し、横スクロールは出さない形にする */
+  overflow-x: hidden;
+  scrollbar-gutter: stable;
   min-height: 0;
   flex: 1 1 auto;
 }
@@ -9533,6 +9552,9 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   display: flex;
   align-items: center;
   gap: 6px;
+  /* 2026/12/09 修正(実機指摘): width:100% に padding と枠が足されて横にはみ出し、
+     横スクロールバーの原因になっていた。枠込みの幅にする */
+  box-sizing: border-box;
   width: 100%;
   font-size: 13px;
   font-weight: 700;

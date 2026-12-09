@@ -89,6 +89,7 @@ function makeMockBackend() {
   let versionOverride = null;
   // 2026/12/09 追加: 引き継ぎ取り込み失敗・未同期発行中止のテスト用制御
   let failSaveGetOnce = false;
+  let failSaveGetSkip = 0;
   let putFailure = false;
   const counts = { put: 0, issue: 0 };
   const mockFetch = async function mockFetch(url, opts = {}) {
@@ -129,7 +130,7 @@ function makeMockBackend() {
       return json(200, { playerId: device.playerId, status: 'active' });
     }
     if (p === '/api/v1/saves/me' && method === 'GET') {
-      if (failSaveGetOnce) { failSaveGetOnce = false; return err(500, 'server_error'); }
+      if (failSaveGetOnce) { if (failSaveGetSkip > 0) { failSaveGetSkip--; } else { failSaveGetOnce = false; return err(500, 'server_error'); } }
       const a = auth(headers); if (a.error) return a.error;
       const player = players.get(a.device.playerId);
       if (!player.save) return err(404, 'save_not_found');
@@ -187,6 +188,7 @@ function makeMockBackend() {
   mockFetch.setVersionOverride = (v) => { versionOverride = v; };
   mockFetch.wipeDevices = () => { devices.clear(); };
   mockFetch.failNextSaveGet = () => { failSaveGetOnce = true; };
+  mockFetch.failSaveGetAfter = (skip) => { failSaveGetSkip = skip; failSaveGetOnce = true; };
   mockFetch.setPutFailure = (v) => { putFailure = !!v; };
   mockFetch.counts = counts;
   return mockFetch;
@@ -545,6 +547,71 @@ function makeProgressedSave() {
     [...document.querySelectorAll('button')].find(b => b.textContent === 'この端末の続きから遊ぶ')?.click();
     await waitFor('この端末のセーブが保存される', async () => (await serverCoins()) === 5000);
     check('この端末の続きを選ぶと進行済みセーブがサーバーへ保存される', (await serverCoins()) === 5000);
+
+    // サーバー取得に失敗した簡易表示では材料を比べられていないため、
+    // 進行度が低い場合の明示確認(PR #82 の歯止め)を残す(2026/12/09)
+    const progressed2 = JSON.parse(makeProgressedSave()); progressed2.coins = 5001;
+    window.localStorage.setItem('capture_rpg_save_v1', JSON.stringify(progressed2));
+    ev(`window.CloudSave.onLocalSave(localStorage.getItem('capture_rpg_save_v1'))`);
+    const putInitial4 = await directPut(makeSave(30));
+    check('簡易表示テスト用にサーバーを進められる', putInitial4.status === 200, `status=${putInitial4.status}`);
+    window.fetch.failSaveGetAfter(1); // 競合判定のGETは通し、ダイアログ表示時のGETだけ失敗させる
+    await ev(`window.CloudSave.syncNow()`);
+    await waitFor('セーブ選択モーダル(簡易表示)', async () => document.body.textContent.includes('確認できませんでした'));
+    await dismissCodePromptIfAny();
+    [...document.querySelectorAll('button')].find(b => b.textContent === 'サーバーの続きから遊ぶ')?.click();
+    await waitFor('簡易表示では進行度の確認が出る', async () => (await confirmOpen()) && confirmMessage().includes('進んでいない'));
+    check('簡易表示では選んでもすぐ置き換わらない', JSON.parse(localSave()).coins === 5001);
+    await clickConfirm(false); // やめる
+    await waitFor('やめるとセーブ選択に戻る', async () => document.body.textContent.includes('どちらの続きから遊びますか？'));
+    check('やめた後もこの端末のセーブが残る', JSON.parse(localSave()).coins === 5001);
+    [...document.querySelectorAll('button')].find(b => b.textContent === 'この端末の続きから遊ぶ')?.click();
+    await waitFor('この端末のセーブが保存される(簡易表示後)', async () => (await serverCoins()) === 5001);
+    check('簡易表示後もこの端末の続きを選べる', (await serverCoins()) === 5001);
+
+    // 表示項目が一致するときは一言を添え、「新しい」は付けずおすすめはサーバー側
+    const equalBase = { version: 3, coins: 988, diamonds: 0, stageProofs: 4, savedAt: 1700000000000,
+      trainer: { name: 'テスト', level: 18 },
+      party: [{ name: 'テストもん', level: 18, maxHp: 50, hp: 50, atk: 20, maxMp: 20, mp: 20, exp: 0 }],
+      box: [], consumables: { potion: 4 }, stages: [{ no: 1, unlocked: true }, { no: 5, unlocked: true }] };
+    window.localStorage.setItem('capture_rpg_save_v1', JSON.stringify({ ...equalBase, diamonds: 2 }));
+    ev(`window.CloudSave.onLocalSave(localStorage.getItem('capture_rpg_save_v1'))`);
+    const putEqual = await directPut(JSON.stringify(equalBase));
+    check('表示一致テスト用にサーバーを進められる', putEqual.status === 200, `status=${putEqual.status}`);
+    await ev(`window.CloudSave.syncNow()`);
+    await waitFor('セーブ選択モーダル(表示一致)', async () => document.body.textContent.includes('表示されている内容は同じです'));
+    check('表示が一致するとき一言が出る', document.body.textContent.includes('表示されている内容は同じです'));
+    check('表示が一致するとき「新しい」は付かない', !document.body.textContent.includes('新しい'));
+    check('表示が一致するときおすすめが出る', document.body.textContent.includes('おすすめ'));
+    check('表示が一致しても選ぶ前は置き換わらない', JSON.parse(localSave()).diamonds === 2);
+    await dismissCodePromptIfAny();
+    [...document.querySelectorAll('button')].find(b => b.textContent === 'サーバーの続きから遊ぶ')?.click();
+    await waitFor('表示一致でサーバーのセーブが読み込まれる', async () => {
+      const sv = localSave();
+      return sv && JSON.parse(sv).diamonds === 0 && JSON.parse(sv).coins === 988;
+    });
+    check('表示一致でもサーバーの続きを選べる', JSON.parse(localSave()).coins === 988);
+
+    // 押下時にサーバーが更新されていたら実行せず、最新で出し直す
+    window.localStorage.setItem('capture_rpg_save_v1', makeProgressedSave());
+    ev(`window.CloudSave.onLocalSave(localStorage.getItem('capture_rpg_save_v1'))`);
+    const putRefetch = await directPut(makeSave(40));
+    check('再取得テスト用にサーバーを進められる', putRefetch.status === 200, `status=${putRefetch.status}`);
+    await ev(`window.CloudSave.syncNow()`);
+    await waitFor('セーブ選択モーダル(再取得テスト)', async () => document.body.textContent.includes('どちらの続きから遊びますか？'));
+    const putRefetch2 = await directPut(makeSave(41)); // 表示後にサーバーが更新される
+    check('表示後にサーバーを更新できる', putRefetch2.status === 200, `status=${putRefetch2.status}`);
+    await dismissCodePromptIfAny();
+    [...document.querySelectorAll('button')].find(b => b.textContent === 'サーバーの続きから遊ぶ')?.click();
+    await waitFor('更新されていたら出し直す', async () => document.body.textContent.includes('サーバーのセーブが更新されました。もう一度選んでください'));
+    check('出し直しでは実行されずこの端末のセーブが残る', JSON.parse(localSave()).coins === 5000);
+    check('出し直しは最新の内容で表示される', document.body.textContent.includes('コイン41') || document.body.textContent.includes('41'));
+    [...document.querySelectorAll('button')].find(b => b.textContent === 'サーバーの続きから遊ぶ')?.click();
+    await waitFor('出し直し後に選ぶと最新のサーバーのセーブが読み込まれる', async () => {
+      const sv = localSave();
+      return sv && JSON.parse(sv).coins === 41;
+    });
+    check('出し直し後の選択で最新のセーブ(coins=41)が読み込まれる', JSON.parse(localSave()).coins === 41);
     await dismissCodePromptIfAny();
   }
 

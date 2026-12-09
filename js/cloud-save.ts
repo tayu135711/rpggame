@@ -537,17 +537,19 @@ function cloudFormatSaveTime(ts: number): string {
 
 let cloudConflictDialogOpen = false;
 
-async function cloudShowConflictDialog(): Promise<void> {
+async function cloudShowConflictDialog(notice?: string): Promise<void> {
   if (cloudConflictDialogOpen) return;
   cloudConflictDialogOpen = true;
   try {
     const localSummary = cloudSummarizeSave(cloudLocalSaveData(), Number(localStorage.getItem(`${SAVE_KEY}_savedAt`) || 0));
     let serverSummary: CloudSaveSummary | null = null;
+    let serverRevision: number | null = null;
     try {
       if (cloudState.deviceId) {
         const result = await cloudApi('GET', '/api/v1/saves/me', undefined, cloudState.deviceId);
         if (result.status === 200 && typeof result.body.saveData === 'string') {
           serverSummary = cloudSummarizeSave(result.body.saveData);
+          serverRevision = typeof result.body.revision === 'number' ? result.body.revision : null;
         }
       }
     } catch (err) { /* 取得できなくても選べるよう、材料なしで進める */ }
@@ -555,9 +557,16 @@ async function cloudShowConflictDialog(): Promise<void> {
     const both = !!(localSummary && serverSummary);
     const newerSide = both ? (localSummary!.savedAt === serverSummary!.savedAt ? null : (localSummary!.savedAt > serverSummary!.savedAt ? 'local' : 'server')) : null;
     const aheadSide = both ? (localSummary!.maxStage === serverSummary!.maxStage ? null : (localSummary!.maxStage > serverSummary!.maxStage ? 'local' : 'server')) : null;
-    // おすすめ: 到達ステージが大きい方、同じなら最終セーブが新しい方
+    // 表示項目がすべて一致する場合は「新しい」を付けず、おすすめは同期済みのサーバー側にする
+    const summariesEqual = both
+      && localSummary!.savedAt === serverSummary!.savedAt
+      && localSummary!.maxStage === serverSummary!.maxStage
+      && localSummary!.level === serverSummary!.level
+      && localSummary!.proofs === serverSummary!.proofs
+      && localSummary!.coins === serverSummary!.coins;
+    // おすすめ: 到達ステージが大きい方、同じなら最終セーブが新しい方。表示が一致するときはサーバー側
     const recommended: 'local' | 'server' | null = both
-      ? (aheadSide ?? newerSide)
+      ? (summariesEqual ? 'server' : (aheadSide ?? newerSide))
       : null;
 
     const modal = cloudBuildModal('どちらの続きから遊びますか？');
@@ -565,6 +574,12 @@ async function cloudShowConflictDialog(): Promise<void> {
     desc.textContent = 'この端末とサーバーで、セーブの内容がちがいます。「この端末の続きから遊ぶ」か「サーバーの続きから遊ぶ」を選んでください。';
     desc.style.cssText = 'font-size:14px;line-height:1.6;margin:0 0 12px;';
     modal.body.append(desc);
+    if (notice) {
+      const noticeEl = document.createElement('p');
+      noticeEl.textContent = notice;
+      noticeEl.style.cssText = 'font-size:14px;font-weight:700;line-height:1.6;margin:0 0 12px;';
+      modal.body.append(noticeEl);
+    }
 
     const cards = document.createElement('div');
     cards.style.cssText = 'display:flex;gap:10px;flex-wrap:wrap;';
@@ -613,12 +628,49 @@ async function cloudShowConflictDialog(): Promise<void> {
       return btn;
     };
 
-    const pickServer = () => {
+    // 押下時にサーバー側を再取得し、表示した内容と食い違えば実行せず出し直す。
+    // 再取得に失敗したら従来の選択を実行する(通信失敗で操作を止めない)。
+    let picking = false;
+    const serverChangedSinceDisplay = async (): Promise<boolean> => {
+      if (!both || !cloudState.deviceId) return false;
+      try {
+        const result = await cloudApi('GET', '/api/v1/saves/me', undefined, cloudState.deviceId);
+        if (result.status !== 200 || typeof result.body.saveData !== 'string') return false;
+        const fresh = cloudSummarizeSave(result.body.saveData);
+        if (!fresh) return false;
+        const freshRevision = typeof result.body.revision === 'number' ? result.body.revision : null;
+        if (serverRevision !== null && freshRevision !== null && freshRevision !== serverRevision) return true;
+        return fresh.savedAt !== serverSummary!.savedAt
+          || fresh.maxStage !== serverSummary!.maxStage
+          || fresh.level !== serverSummary!.level
+          || fresh.proofs !== serverSummary!.proofs
+          || fresh.coins !== serverSummary!.coins;
+      } catch (err) {
+        return false;
+      }
+    };
+    const guardPick = (run: () => void) => () => {
+      if (picking) return;
+      picking = true;
+      void serverChangedSinceDisplay().then((changed) => {
+        if (changed) {
+          modal.remove();
+          cloudConflictDialogOpen = false;
+          void cloudShowConflictDialog('サーバーのセーブが更新されました。もう一度選んでください');
+          return;
+        }
+        run();
+      });
+    };
+
+    const pickServer = guardPick(() => {
       modal.remove();
       cloudConflictDialogOpen = false;
       // 取り込みの間「読み込み中…」を表示し、成功時は再読み込みまで続ける
       if (typeof (window as any).showLoadingOverlay === 'function') (window as any).showLoadingOverlay('読み込み中…');
-      void cloudAdoptCloudSaveDetailed({ alreadyCompared: true }).then((adoptResult) => {
+      // 両方の材料を比べて選んだ場合だけ二重確認を省く。サーバー取得に失敗した簡易表示では
+      // 比較できていないため、進行度が低い場合の明示確認(PR #82 の歯止め)を残す。
+      void cloudAdoptCloudSaveDetailed({ alreadyCompared: both }).then((adoptResult) => {
         // 2026/12/08 修正(夜間監査): 取り込み失敗時もリロードして成功したように見えていた。
         // 失敗時はリロードせず、競合状態を保持して再試行できるようにする。
         if (adoptResult === 'adopted' || adoptResult === 'no-save') {
@@ -643,8 +695,8 @@ async function cloudShowConflictDialog(): Promise<void> {
         cloudSetStatus('conflict');
         showToast('サーバーの続きを読み込めませんでした。通信を確認して、もう一度お試しください');
       });
-    };
-    const pickLocal = () => {
+    });
+    const pickLocal = guardPick(() => {
       modal.remove();
       cloudConflictDialogOpen = false;
       const run = async () => {
@@ -654,10 +706,17 @@ async function cloudShowConflictDialog(): Promise<void> {
       };
       if (typeof (window as any).withLoadingOverlay === 'function') void (window as any).withLoadingOverlay('読み込み中…', run);
       else void run();
-    };
+    });
 
     const localBtn = makeCard('local', 'この端末のセーブ', localSummary, 'この端末の続きから遊ぶ', pickLocal);
     const serverBtn = makeCard('server', 'サーバーのセーブ', serverSummary, 'サーバーの続きから遊ぶ', pickServer);
+
+    if (summariesEqual) {
+      const equalNote = document.createElement('p');
+      equalNote.textContent = '表示されている内容は同じです';
+      equalNote.style.cssText = 'font-size:13px;margin:12px 0 0;text-align:center;';
+      modal.body.append(equalNote);
+    }
 
     const note = document.createElement('p');
     note.textContent = '選ばなかった方の続きは遊べなくなります。';

@@ -896,6 +896,17 @@ const ONLINE_ARENA_ELEMENT_COLORS: Record<string, number> = {
 fire: 0xe8541c, water: 0x3a9ad9, nature: 0x5aa843, dark: 0x6a4a8a, light: 0xf2c14e,
 };
 
+/** プレイヤーの表示名。空のときは名前が無いことが分かる表示にする */
+function onlineArenaPlayerDisplayName(name: unknown): string {
+const n = String(name || '').trim();
+return n || 'なまえのないプレイヤー';
+}
+
+/** 相手編成の見出し（名前が空なら「なまえのないプレイヤーの編成」） */
+function onlineArenaOpponentPartyLabel(name: unknown): string {
+return `${onlineArenaPlayerDisplayName(name)}の編成`;
+}
+
 function onlineArenaNormalize(raw: any): any {
 if (typeof (window as any).coopNormalizeSnapshot === 'function') {
 return (window as any).coopNormalizeSnapshot(raw, '');
@@ -1142,7 +1153,7 @@ iconUrl: onlineArenaFighterIcon(f),
 name: String(f.name || 'なかま'),
 level: f.level || 1,
 element: f.element,
-hpText: `HP ${Math.round(f.maxHp || f.hp || 0)} / MP ${Math.round(f.maxMp || 0)}`,
+hpText: `HP ${Math.round(f.hp ?? f.maxHp ?? 0)}/${Math.round(f.maxHp || f.hp || 0)} / MP ${Math.round(f.mp ?? f.maxMp ?? 0)}/${Math.round(f.maxMp || 0)}`,
 skillName: skill ? String(skill.name || '') : '',
 drawn: !!f.isDrawnAlly,
 }));
@@ -1181,7 +1192,7 @@ iconUrl: onlineArenaSnapshotIcon(raw),
 name: snap.name,
 level: snap.level,
 element: snap.element,
-hpText: `HP ${snap.maxHp}`,
+hpText: `HP ${snap.hp}/${snap.maxHp}`,
 skillName: skill ? String(skill.name || '') : '',
 drawn: !!snap.drawn,
 }));
@@ -1373,7 +1384,7 @@ const list = onlineArenaEl2('ul', 'arena-history-list');
 history.slice(0, 10).forEach((h: any) => {
 const row = onlineArenaEl2('li', `arena-history-row${h.won ? ' win' : ' lose'}`);
 row.append(onlineArenaEl2('span', 'arena-history-kind', h.defender ? 'あなたの編成が戦いました' : 'あなたが挑戦しました'));
-row.append(onlineArenaEl2('span', 'arena-history-name', String(h.opponentName || 'あいて')));
+row.append(onlineArenaEl2('span', 'arena-history-name', onlineArenaPlayerDisplayName(h.opponentName)));
 row.append(onlineArenaEl2('span', 'arena-history-result', h.won ? '勝ち' : '負け'));
 const dateText = onlineArenaHistoryDateText(h.reportedAt);
 if (dateText) row.append(onlineArenaEl2('span', 'arena-history-date', dateText));
@@ -1419,7 +1430,7 @@ ranking.forEach((r: any, i: number) => {
 const isMine = i === myIndex;
 const row = onlineArenaEl2('li', `arena-ranking-row${isMine ? ' mine' : ''}${i < 3 ? ` rank-${i + 1}` : ''}`);
 row.append(onlineArenaEl2('span', 'arena-ranking-rank', `${i + 1}位`));
-row.append(onlineArenaEl2('span', 'arena-ranking-name', String(r.displayName || '名無し')));
+row.append(onlineArenaEl2('span', 'arena-ranking-name', onlineArenaPlayerDisplayName(r.displayName)));
 if (isMine) row.append(onlineArenaEl2('span', 'arena-ranking-you', 'あなた'));
 row.append(onlineArenaEl2('span', 'arena-ranking-record', `勝ち${r.wins ?? 0}／負け${r.losses ?? 0}`));
 list.append(row);
@@ -1478,7 +1489,7 @@ const members = JSON.parse(result.body.partyJson || '[]');
 if (!Array.isArray(members) || members.length === 0) { showToast('対戦相手の編成が不正でした'); void onlineRenderArenaHome(); return; }
 onlineArenaOpponent = {
 matchId: String(result.body.matchId),
-opponentName: String(result.body.opponentName || 'あいて'),
+opponentName: String(result.body.opponentName || '').trim(),
 members: members.slice(0, 3),
 };
 onlineRenderArenaVs();
@@ -1539,7 +1550,7 @@ onlineArenaFirstMoveText = firstMove.text;
 const opponentLevelTotal = onlineArenaOpponent.members.reduce((sum: number, m: any) => sum + (onlineArenaNormalize(m).level || 1), 0);
 const myLevelTotal = onlineArenaMyFighters().reduce((sum: number, f: any) => sum + (Number(f.level) || 1), 0);
 const opponentSide = onlineArenaEl2('section', 'arena-vs-side arena-vs-opponent');
-opponentSide.append(onlineArenaEl2('h3', 'arena-vs-name', `${onlineArenaOpponent.opponentName}の編成`));
+opponentSide.append(onlineArenaEl2('h3', 'arena-vs-name', onlineArenaOpponentPartyLabel(onlineArenaOpponent.opponentName)));
 opponentSide.append(onlineArenaEl2('p', 'arena-vs-strength', `編成の強さ：Lv合計 ${opponentLevelTotal}`));
 if (!firstMove.mine) opponentSide.append(onlineArenaEl2('span', 'arena-vs-firstmove', '先攻'));
 opponentSide.append(onlineArenaOpponentCards(onlineArenaOpponent.members));
@@ -1612,7 +1623,7 @@ onlineCloseArena();
 // (main.ts の animate が島分岐を優先するため)。戦闘前に島を隠し、終了時に戻す。
 const islandEl = document.getElementById('island-overlay');
 if (islandEl) islandEl.style.display = 'none';
-showToast(`${onlineArenaOpponentName}の編成と対戦します！`);
+showToast(`${onlineArenaOpponentPartyLabel(onlineArenaOpponentName)}と対戦します！`);
 if (typeof (window as any).startBattle === 'function') (window as any).startBattle(seed);
 onlineShowArenaEntrance();
 }
@@ -1629,7 +1640,7 @@ el.className = 'arena-entrance';
 overlayEl.append(el);
 }
 el.textContent = '';
-el.append(onlineArenaEl2('p', 'arena-entrance-vs', `${onlineArenaOpponentName}の編成　VS　あなたの編成`));
+el.append(onlineArenaEl2('p', 'arena-entrance-vs', `${onlineArenaOpponentPartyLabel(onlineArenaOpponentName)}　VS　あなたの編成`));
 if (onlineArenaFirstMoveText) el.append(onlineArenaEl2('p', 'arena-entrance-firstmove', onlineArenaFirstMoveText));
 el.style.display = '';
 const hide = () => { if (el) el.style.display = 'none'; };
@@ -1695,7 +1706,7 @@ if (!body) return;
 body.textContent = '';
 const panel = onlineArenaEl2('div', `arena-result ${result === 'win' ? 'win' : 'lose'}`);
 panel.append(onlineArenaEl2('h3', 'arena-result-title', result === 'win' ? '勝利！' : '敗北…'));
-panel.append(onlineArenaEl2('p', 'arena-p', `${onlineArenaOpponentName}の編成との対戦`));
+panel.append(onlineArenaEl2('p', 'arena-p', `${onlineArenaOpponentPartyLabel(onlineArenaOpponentName)}との対戦`));
 if (report.ok) {
 panel.append(onlineArenaEl2('p', 'arena-result-reward', `${report.rewardCoins}コイン獲得`));
 if (report.wins !== null && report.losses !== null) {

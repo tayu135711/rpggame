@@ -1764,6 +1764,7 @@ function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = fals
   // skill-banner/skill-burstと同じ「前の戦闘の演出が残る」不具合がskill-cutinにも
   // そのまま起きていた(戦闘開始直後にバー・アイコン枠だけが一瞬/居座って見える)。
   if (skillCutinEl) skillCutinEl.classList.remove('show', 'big', 'boss', 'phase2');
+  document.getElementById('battle-letterbox')?.classList.remove('show');
   // 2026/12/07 追加: トレーナー戦の開始演出も前の戦闘から残さない
   hideTrainerBattleIntro();
   if (damagePopupContainer) damagePopupContainer.innerHTML = ''; // 表示待ちのダメージ数値も持ち越さない

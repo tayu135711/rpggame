@@ -8544,6 +8544,28 @@ body:has(#battle-overlay[style*="flex"]) #toast {
    skewさせ、顔アイコン・技名テキストは水平のまま乗せることで、
    斜めの勢いは出しつつ絵と文字は歪ませない構成にしている。
 ========================================================= */
+/* 2026/12/09 追加(迫力): 必殺技・ボス大技の黒帯。上下から帯が入って映画っぽくする */
+#battle-letterbox {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 40;
+  overflow: hidden;
+}
+#battle-letterbox .letterbox-top,
+#battle-letterbox .letterbox-bottom {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  height: 7%;
+  background: var(--black);
+  transition: transform 0.35s cubic-bezier(0.16, 0.9, 0.2, 1);
+}
+#battle-letterbox .letterbox-top { top: 0; transform: translateY(-101%); }
+#battle-letterbox .letterbox-bottom { bottom: 0; transform: translateY(101%); }
+#battle-letterbox.show .letterbox-top,
+#battle-letterbox.show .letterbox-bottom { transform: translateY(0); }
+
 #skill-cutin {
   --skill-color: var(--c-amber-200b);
   position: absolute;

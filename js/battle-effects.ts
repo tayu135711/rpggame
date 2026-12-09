@@ -3552,7 +3552,7 @@ function triggerHitReaction(mesh: BattleObject3DLike, opts?: { big?: boolean; el
   const hitProfile = (typeof characterMotionProfileForMesh === 'function')
     ? characterMotionProfileForMesh(mesh)
     : (mesh.userData.characterMotionProfile || { hitStyle: 'recoil', hitAmp: 1, spinDir: 1 });
-  mesh.userData.hitAnim = { start: battleNow(), duration: crit ? 460 : weak ? 440 : 400, big, critical: crit, directionX, directionZ, flinchScale: giantFlinch, hitStyle: hitProfile.hitStyle, hitAmp: hitProfile.hitAmp, spinDir: hitProfile.spinDir };
+  mesh.userData.hitAnim = { start: battleNow(), duration: crit ? 460 : weak ? 440 : 400, big, critical: crit, weak, directionX, directionZ, flinchScale: giantFlinch, hitStyle: hitProfile.hitStyle, hitAmp: hitProfile.hitAmp, spinDir: hitProfile.spinDir };
   try { triggerHitEmissiveFlash(mesh, !!(big || crit)); } catch (e) { /* 発光失敗時も処理は継続 */ }
   // 2026/09/11 追加: ヒットストップ(着弾の瞬間だけ全体を一瞬だけ止める演出技法)。
   // アクションゲームで「重み」を出す定番テクで、ボス撃破演出用に用意されていた
@@ -3641,6 +3641,12 @@ function triggerEnemyDefeatEffect(mesh: BattleObject3DLike, onComplete: () => vo
   if (Array.isArray(window.defeatingModels)) window.defeatingModels.push(mesh);
   // 2026/10/16 追加: とどめの一撃は、通常の着弾(55ms)より少し長く止めて「倒した」手応えを出す
   triggerHitStop(110);
+  // 2026/12/09 追加(迫力): 止まったあと一瞬だけスローにして、弾ける瞬間を見せる
+  try {
+    setTimeout(() => {
+      try { if (typeof setBattleSlowMotion === 'function') setBattleSlowMotion(0.35, 220); } catch (e) { /* 演出失敗時も処理は継続 */ }
+    }, 115);
+  } catch (e) { /* 演出失敗時も処理は継続 */ }
   // 2026/12/09 追加(迫力): 倒れた瞬間に、そのキャラの色で弾ける演出を出す
   try {
     spawnImpactBurstFX(mesh, { big: true, sourceMesh: mesh });
@@ -5274,20 +5280,20 @@ function updateAttackMotions() {
       const flinch = h.flinchScale ?? 1;
       // 被弾時の衝撃スケール(潰れ・跳ね返り)
       const squash = Math.sin(t * Math.PI);
-      const s = baseScale * (1 - squash * (h.critical ? 0.22 : h.big ? 0.18 : 0.14) * flinch);
+      const s = baseScale * (1 - squash * (h.critical ? 0.22 : h.weak ? 0.20 : h.big ? 0.18 : 0.14) * flinch);
       mesh.scale.set(s * (1 + squash * 0.12), s * (1 - squash * 0.15), s * (1 + squash * 0.12));
 
       // 左右の衝撃ブレ
       const shake = Math.sin(t * Math.PI * 6) * (h.critical ? 0.12 : h.big ? 0.09 : 0.06) * flinch * (1 - t);
       const dirX = h.directionX ?? 0;
       const dirZ = h.directionZ ?? (bz < 0 ? -1 : 1);
-      const knockPower = (h.critical ? 0.36 : h.big ? 0.26 : 0.18) * flinch;
+      const knockPower = (h.critical ? 0.36 : h.weak ? 0.32 : h.big ? 0.26 : 0.18) * flinch;
       const knockEased = t < 0.22 ? (t / 0.22) : 1 - Math.pow((t - 0.22) / 0.78, 2);
       mesh.position.x = bx + knockEased * knockPower * dirX - shake * dirZ;
       mesh.position.z = bz + knockEased * knockPower * dirZ + shake * dirX;
 
       // 衝撃でのけぞる角度
-      mesh.rotation.x = -knockEased * (h.critical ? 0.26 : h.big ? 0.18 : 0.12) * flinch * (dirZ < 0 ? -1 : 1);
+      mesh.rotation.x = -knockEased * (h.critical ? 0.26 : h.weak ? 0.24 : h.big ? 0.18 : 0.12) * flinch * (dirZ < 0 ? -1 : 1);
 
       // 2026/12/09 追加: 被弾の反応もキャラごとに変える(hitStyle)。
       // triggerHitReaction がプロファイルから入れる。無いときは今まで通り。
@@ -5314,6 +5320,9 @@ function updateAttackMotions() {
         mesh.rotation.z = Math.sin(t * Math.PI * 26) * 0.06 * hitAmp * (1 - t);
         mesh.position.y += Math.abs(Math.sin(t * Math.PI * 10)) * 0.04 * hitAmp * (1 - t);
       }
+
+      // 2026/12/09 追加(迫力): 弱点をつかれたときは、のけぞったあと少しふらつく(よろけ)
+      if (h.weak) mesh.rotation.z += Math.sin(t * Math.PI * 3) * 0.13 * flinch * (1 - t);
 
       if (t >= 1) {
         mesh.scale.set(baseScale, baseScale, baseScale);

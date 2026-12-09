@@ -21,6 +21,10 @@ interface CloudState {
   codePromptedFirstSave: boolean;
   codePromptedProgress: boolean;
   setupDismissedAt: number;
+  // 2026/12/09 追加: 表示名。displayName はサーバー保存済みの控え、
+  // pendingDisplayName は登録前に決めた名前(登録完了時にサーバーへ送る)。
+  displayName: string;
+  pendingDisplayName: string;
 }
 
 const CLOUD_STATE_KEY = 'kuutabi_cloud_v1';
@@ -39,6 +43,7 @@ function cloudLoadState(): CloudState {
     deviceId: null, playerId: null, lastRevision: 0, lastSyncAt: 0,
     dirty: false, pending: null, transferred: false,
     codePromptedFirstSave: false, codePromptedProgress: false, setupDismissedAt: 0,
+    displayName: '', pendingDisplayName: '',
   };
   try {
     const raw = localStorage.getItem(CLOUD_STATE_KEY);
@@ -441,6 +446,8 @@ async function cloudConfirmPending(): Promise<boolean> {
           showToast('引き継ぎは完了しましたが、セーブの読み込みに失敗しました。通信を確認して、もう一度お試しください');
         }
       } else {
+        // 2026/12/09 追加: 登録前に決めた表示名があれば、登録完了のこの時点で送る。
+        void cloudApplyPendingDisplayName();
         // confirmで送ったローカルセーブがそのまま現在のセーブになっている。
         // サーバー側のrevisionを読み直してから同期状態を合わせる
         // (読み直さないと baseRevision=0 のPUTが競合扱いになる)。
@@ -993,6 +1000,9 @@ async function cloudSaveDisplayName(name: string): Promise<boolean> {
   try {
     const result = await cloudApi('PUT', '/api/v1/players/me/display-name', { displayName: name }, cloudState.deviceId);
     if (result.status === 200) {
+      cloudState.displayName = name;
+      if (cloudState.pendingDisplayName === name) cloudState.pendingDisplayName = '';
+      cloudSaveState(cloudState);
       showToast('表示名を 保存しました');
       cloudRenderSettings();
       return true;
@@ -1002,6 +1012,30 @@ async function cloudSaveDisplayName(name: string): Promise<boolean> {
   } catch (err) {
     showToast('通信に 失敗しました');
     return false;
+  }
+}
+
+// 2026/12/09 追加: キャラ選択画面などから表示名を受け取る公開口。
+// サーバー登録済みなら即保存、未登録なら保留して登録完了時に送る。
+function cloudSetDisplayNamePublic(name: string): void {
+  const trimmed = (name || '').trim();
+  if (!trimmed) return;
+  if (cloudState.deviceId) {
+    void cloudSaveDisplayName(trimmed);
+    return;
+  }
+  cloudState.pendingDisplayName = trimmed;
+  cloudSaveState(cloudState);
+}
+
+async function cloudApplyPendingDisplayName(): Promise<void> {
+  const name = cloudState.pendingDisplayName;
+  if (!name || !cloudState.deviceId) return;
+  const ok = await cloudSaveDisplayName(name);
+  if (!ok) {
+    // サーバーに弾かれた名前(禁止語など)は保留を捨てる。設定から直せる。
+    cloudState.pendingDisplayName = '';
+    cloudSaveState(cloudState);
   }
 }
 
@@ -1052,6 +1086,8 @@ function cloudRenderSettings(): void {
   if (nameEl && cloudState.deviceId) {
     void cloudApi('GET', '/api/v1/players/me', undefined, cloudState.deviceId).then((result) => {
       if (result.status === 200) {
+        cloudState.displayName = result.body.displayName || '';
+        cloudSaveState(cloudState);
         nameEl.textContent = result.body.displayName ? `表示名：${result.body.displayName}` : '表示名：未設定';
       }
     }).catch(() => { /* noop */ });
@@ -1103,6 +1139,7 @@ async function cloudDeleteAccount(): Promise<void> {
         deviceId: null, playerId: null, lastRevision: 0, lastSyncAt: 0,
         dirty: false, pending: null, transferred: false,
         codePromptedFirstSave: false, codePromptedProgress: false, setupDismissedAt: Date.now(),
+        displayName: '', pendingDisplayName: '',
       };
       cloudSaveState(cloudState);
       cloudSetStatus('local');
@@ -1159,4 +1196,8 @@ window.CloudSave = {
   deviceId: () => cloudState.deviceId,
   playerId: () => cloudState.playerId,
   isReady: () => !!cloudState.deviceId && !cloudState.transferred,
+  // 2026/12/09 追加: 最初のキャラ選択画面で決めた表示名の受け口。
+  // 登録前なら保留し、登録完了時にサーバーへ送る。
+  setDisplayName: cloudSetDisplayNamePublic,
+  displayName: () => cloudState.displayName || cloudState.pendingDisplayName || '',
 };

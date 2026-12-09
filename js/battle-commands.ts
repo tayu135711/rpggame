@@ -1761,9 +1761,12 @@ async function executeSingleAttackCore(fighter: Fighter, element: string | null,
   // 2026/09/08 追加: ボスの自己ぼうぎょ上昇(guardUp)状態を反映
   if ((e.defBuffTurns || 0) > 0) dmg = Math.round(dmg * (e.defBuffMult ?? 1));
 
-  // 着弾の短いアップは会心のときだけ(通常ヒットは引きカメラのまま揺れとズームで一連の動きを見せる)
+  // 着弾の短いアップは会心と弱点のときだけ(通常ヒットは引きカメラのまま揺れとズームで一連の動きを見せる)
   if ((normalCrit || elementCrit) && typeof window.cineCut === 'function') {
     window.cineCut('impact', { name: fighter.name, motion: 'normal', element: element, caster: model, targets: [targetMesh].filter(Boolean), power: 0.55, dur: 380, basic: true });
+  } else if (affinity > 1.0 && typeof window.cineCut === 'function') {
+    // 2026/12/09 追加(迫力): 弱点をついた通常攻撃も、着弾へ一押し寄る
+    window.cineCut('impact', { name: fighter.name, motion: 'normal', element: element, caster: model, targets: [targetMesh].filter(Boolean), power: 0.7, dur: 420, basic: true });
   } else {
     if (typeof window.triggerCameraShake === 'function') window.triggerCameraShake(0.08);
     if (typeof (window as any).triggerCameraFovPunch === 'function') (window as any).triggerCameraFovPunch(0.35);

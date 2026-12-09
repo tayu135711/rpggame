@@ -352,11 +352,26 @@ async function waitForBattleStart(label, timeoutMs = 30000) {
   const t0 = Date.now();
   while (Date.now() - t0 < timeoutMs) {
     if (ev(`typeof battleState !== 'undefined' && !!battleState`)) return;
+    // 2026/12/09 修正: 全滅したまま待つと戦闘は始まらない。30秒待たずに
+    // 回復可能な失敗として即座に返し、呼び出し側で回復して再試行できるようにする
+    // (捕獲戦で全滅→次attemptが死んだまま戦闘待ちに入るフレーク対策)。
+    if (ev(`typeof getAllFighters === 'function' && getAllFighters().length > 0 && getAllFighters().every(f => f.hp <= 0)`)) {
+      throw new Error(`PARTY_WIPED(${label}) 状態=${dumpState()}`);
+    }
     await pumpBattleModals();
     await dismissFieldConfirm();
     await sleep(150);
   }
   throw new Error(`タイムアウト(${label}) 状態=${dumpState()}`);
+}
+
+/** テスト用の全回復(戦闘をまたいだ消耗で全滅フレークにならないよう、各戦闘前に整える) */
+function healAllForTest() {
+  ev(`(() => {
+    const all = (typeof getAllFighters === 'function') ? getAllFighters() : [];
+    all.forEach(f => { f.hp = f.maxHp; if (typeof f.maxMp === 'number') f.mp = f.maxMp; });
+    if (typeof updatePartyPanel === 'function') updatePartyPanel();
+  })()`);
 }
 
 /** ゲートの確認が出るまで待つ。途中でエンカウントしたら戦闘を片付けて待ち直す */
@@ -825,8 +840,19 @@ async function driveBattle(plan, timeoutMs = 300000) {
       if (!target) break;
       const beforeCounts = ev(`(() => { const m = {}; [...party, ...box].forEach(f => { m[f.name] = (m[f.name] || 0) + 1; }); return m; })()`);
       const usesBefore = ev(`(typeof captureUsesLeft !== 'undefined') ? captureUsesLeft : null`);
+      // 2026/12/09 修正: 前の戦闘の消耗を持ち越すと全滅して次の戦闘が始まらない
+      // フレークになるため、attemptごとに全回復してからエンカウントする。
+      healAllForTest();
       ev(`player.position.set(${target.x}, 0, ${target.z});`);
-      await waitForBattleStart('捕獲用の戦闘が始まる', 30000);
+      try {
+        await waitForBattleStart('捕獲用の戦闘が始まる', 30000);
+      } catch (e) {
+        // 全滅・戦闘不発は回復して次のattemptで再試行する(最後のattemptだけ失敗にする)
+        if (attempt >= 3) throw e;
+        healAllForTest();
+        await drainDialogues(8000);
+        continue;
+      }
       // 削り役のタケオ(ゲストNPC)の攻撃力を小さくし、一撃で捕獲の窓
       // (HP55%以下)を飛び越えて倒す事故を無くす。1階の敵は最大HP42以上で
       // 窓の下限は23HPあり、弱めたタケオの最大ダメージ(会心でも約12)は
@@ -842,10 +868,12 @@ async function driveBattle(plan, timeoutMs = 300000) {
           return '#btn-defend'; // 捕獲済みなら終わるまで守る
         }
         if (!snap.activeIsTrainer) return '#btn-defend'; // 仲間は守って余計なダメージを入れない
+        // 2026/12/09 修正: 捕獲回数が尽きたら守り続けて全滅する前に通常攻撃で
+        // 戦闘を終わらせ、次のattemptへ回す(守りっぱなしの全滅フレーク対策)。
+        if (snap.captureUses === 0) return '#btn-normal-atk';
         if (snap.enemyHpPct !== null && snap.enemyHpPct <= 0.55) {
-          // 弱ったら捕獲(タケオの追撃で倒れる前に毎ターン試す)。
-          // 回数が尽きていたら守ってタケオに任せる(その敵は諦める)
-          return (snap.captureUses === null || snap.captureUses > 0) ? '#btn-capture' : '#btn-defend';
+          // 弱ったら捕獲(タケオの追撃で倒れる前に毎ターン試す)
+          return '#btn-capture';
         }
         // 主人公は攻撃しない: 主人公+タケオの2人分だと1ラウンドで窓(55%以下)を
         // 飛び越えて倒してしまうことがあるため、削りはタケオ1人に任せ、

@@ -455,11 +455,11 @@ function maybeBossRushIslandScene(reopen: () => void): boolean {
     bossRushRecord.letterOwned = true;
     saveBossRushRecord();
     showDialogue([
-      { name: 'タケオ', text: '……やったな。20連戦、制覇だ' },
+      { name: 'タケオ', voice: 'takeo_174', text: '……やったな。20連戦、制覇だ' },
       { name: 'スイートポテト', text: 'すごいです！ 歴代のボスみんなに勝つなんて！' },
-      { name: 'タケオ', text: '……ここまで遊んでくれて、ありがとう' },
+      { name: 'タケオ', voice: 'takeo_175', text: '……ここまで遊んでくれて、ありがとう' },
       { name: 'スイートポテト', text: 'これからも、くうたびをよろしくね！' },
-      { name: 'タケオ', text: 'ほら、手紙だ。もちものから いつでも読み返せる' },
+      { name: 'タケオ', voice: 'takeo_176', text: 'ほら、手紙だ。もちものから いつでも読み返せる' },
     ], () => {
       if (typeof showToast === 'function') showToast('💌 だいじなもの「ありがとうの手紙」を手に入れた！');
       reopen();
@@ -470,9 +470,9 @@ function maybeBossRushIslandScene(reopen: () => void): boolean {
     bossRushRecord.gateNoticeSeen = true;
     saveBossRushRecord();
     showDialogue([
-      { name: 'タケオ', text: '……おい。しんかいの海で、おかしなものを見た' },
-      { name: 'タケオ', text: '金色に光る門が、海の上に浮かんでる。あれは……歴代のボスたちの気配だ' },
-      { name: 'タケオ', text: '20連戦を勝ち抜いた者だけが通れる、試練の門らしい。覚悟ができたら、海図を頼りに行ってみな' },
+      { name: 'タケオ', voice: 'takeo_171', text: '……おい。しんかいの海で、おかしなものを見た' },
+      { name: 'タケオ', voice: 'takeo_172', text: '金色に光る門が、海の上に浮かんでる。あれは……歴代のボスたちの気配だ' },
+      { name: 'タケオ', voice: 'takeo_173', text: '20連戦を勝ち抜いた者だけが通れる、試練の門らしい。覚悟ができたら、海図を頼りに行ってみな' },
     ], reopen);
     return true;
   }

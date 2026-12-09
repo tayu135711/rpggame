@@ -145,6 +145,13 @@ try {
       if (status === 'island') {
         // クラウド取り込み等の一度きりのリロードを吸収する
         await sleep(8000);
+        const quick = await ev(() => {
+          const g = (n) => { try { return eval(n); } catch (e) { return undefined; } };
+          const o = document.getElementById('island-overlay');
+          return !!g('islandPlayer') && !!o && o.style.display !== 'none' && g('dialogueOpen') !== true;
+        });
+        logLine('  [boot] recheck quick=' + quick);
+        if (quick === true) break;
         const again = await bootInPage(60000);
         logLine('  [boot] recheck ' + again);
         if (again === 'island') break;
@@ -158,43 +165,44 @@ try {
   };
 
   // 戦闘開始からコマンド選択までをページ内ループで進める(重い環境でも evaluate が詰まらない)
-  const startBattleWait = (kind) => page.evaluate(async (kindArg) => {
-    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-    const g = (name) => { try { return eval(name); } catch (e) { return undefined; } };
-    const t0 = Date.now();
-    let started = false;
-    for (;;) {
-      if (Date.now() - t0 > 420000) return 'timeout:' + JSON.stringify({ battle: !!g('battleState'), dlg: g('dialogueOpen') === true });
-      const dlg = g('dialogueOpen') === true;
-      if (dlg) {
-        const b = document.querySelector('.dialogue-choice-btn') || document.querySelector('.quiz-option-btn');
-        if (b) b.click(); else if (typeof window.advanceDialogue === 'function') window.advanceDialogue();
-        await sleep(250); continue;
-      }
-      if (!started) {
-        // 後読みスクリプト(迷路・戦闘)の読み込み完了を待つ
-        if (typeof window.reloadCurrentStage !== 'function' || typeof g('startBattle') !== 'function') { await sleep(1000); continue; }
-        const es = g('enemies');
-        if (!Array.isArray(es) || !es.length) { window.reloadCurrentStage(1); await sleep(1500); continue; }
-        let e = kindArg === 'boss'
-          ? es.find((x) => x.isBoss && x.alive)
-          : (es.find((x) => x.alive && !x.isBoss) || es.find((x) => x.alive));
-        if (!e && kindArg === 'boss') {
-          const types = g('ENEMY_TYPES') || [];
-          const type = types.find((t) => t && t.name === 'バースデーケーキ王') || types[0];
-          e = { type, hp: 500, maxHp: 500, alive: true, isBoss: true, mesh: null, atkDebuffMult: 1, atkDebuffTurns: 0, bound: false };
+  const startBattleWait = async (kind) => {
+    // 小さいevaluateを繰り返す(長いevaluateは高負荷時に返らなくなるため)
+    for (let i = 0; i < 120; i++) {
+      const st = await ev((kindArg) => {
+        const g = (name) => { try { return eval(name); } catch (e) { return undefined; } };
+        if (g('dialogueOpen') === true) {
+          const b = document.querySelector('.dialogue-choice-btn') || document.querySelector('.quiz-option-btn');
+          if (b) b.click(); else if (typeof window.advanceDialogue === 'function') window.advanceDialogue();
+          return 'dialogue';
         }
-        if (!e) { await sleep(500); continue; }
-        if (typeof window.closeIslandOverlay === 'function') window.closeIslandOverlay();
-        g('startBattle')(e);
-        started = true;
-        await sleep(800); continue;
-      }
-      const b = document.getElementById('btn-normal-atk');
-      if (b && b.getClientRects().length > 0 && !b.disabled) return 'ready';
-      await sleep(400);
+        const bs = g('battleState');
+        if (!bs) {
+          const types = g('ENEMY_TYPES');
+          if (typeof g('startBattle') !== 'function' || !Array.isArray(types) || !types.length) {
+            // 戦闘スクリプトはステージ入場で後読みされるため、ステージ1へ入って読み込ませる
+            if (typeof window.reloadCurrentStage === 'function') { window.reloadCurrentStage(1); return 'stage-enter'; }
+            return 'no-scripts';
+          }
+          const type = kindArg === 'boss'
+            ? (types.find((t) => t && t.name === 'バースデーケーキ王') || types[0])
+            : (types.find((t) => t && t.name === 'いちごスライム') || types[0]);
+          const hp = kindArg === 'boss' ? 500 : 60;
+          const e = { type, hp, maxHp: hp, alive: true, isBoss: kindArg === 'boss', mesh: null, atkDebuffMult: 1, atkDebuffTurns: 0, bound: false };
+          if (window.storyFlags) { window.storyFlags.seenTakeoBattlePractice = true; window.storyFlags.seenTakeoFirstBattleAdvice = true; }
+          if (typeof window.closeIslandOverlay === 'function') window.closeIslandOverlay();
+          g('startBattle')(e);
+          return 'started';
+        }
+        const b = document.getElementById('btn-normal-atk');
+        if (b && b.getClientRects().length > 0 && !b.disabled) return 'ready';
+        return 'waiting';
+      }, kind);
+      if (st === 'ready') return 'ready';
+      if (i % 10 === 0) logLine('  [battle] ' + kind + ' ' + st);
+      await sleep(1000);
     }
-  }, kind).catch((e) => 'eval-error:' + String(e).slice(0, 160));
+    return 'timeout';
+  };
 
   const clickSel = (sel) => ev((s) => { document.querySelector(s)?.click(); return true; }, sel);
 
@@ -260,7 +268,12 @@ try {
   const st1 = await startBattleRetry('normal');
   logLine('  [battle] ' + st1);
   check('PC: 通常戦闘が始まりコマンド選択になる', st1 === 'ready');
-  await sleep(800);
+  // コマンドが有効になる瞬間を待つ(敵ターン中は無効になるため)
+  for (let i = 0; i < 40; i++) {
+    const en = await ev(() => { const b = document.getElementById('btn-battle-retire-cmd'); return !!b && !b.disabled; });
+    if (en) break;
+    await sleep(1000);
+  }
   const m1 = await measureRetire();
   logLine('  measure: ' + JSON.stringify(m1));
   check('PC: リタイアボタンが見えて押せる', m1?.visible && !m1.disabled && m1.label === 'リタイア');
@@ -360,7 +373,11 @@ try {
   await sleep(1200);
   const st3 = await startBattleRetry('normal');
   check('SP: 通常戦闘が始まる', st3 === 'ready');
-  await sleep(800);
+  for (let i = 0; i < 40; i++) {
+    const en = await ev(() => { const b = document.getElementById('btn-battle-retire-cmd'); return !!b && !b.disabled; });
+    if (en) break;
+    await sleep(1000);
+  }
   const mSp = await measureRetire();
   logLine('  measure: ' + JSON.stringify(mSp));
   check('SP: リタイアボタンが見えて押せる', mSp?.visible && !mSp.disabled);

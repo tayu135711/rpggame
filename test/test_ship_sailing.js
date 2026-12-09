@@ -95,6 +95,10 @@ const sailCtx = runBundle([
   extractConst(sailing, 'const SAIL_FISH_SPOTS', '];'),
   extractConst(sailing, 'const SAIL_DRIFT_SPOTS', '];'),
   extractConst(sailing, 'const SAIL_ROCKS', '];'),
+  // 2026/12/09 追加: 島の間隔拡大の配置確認用
+  extractConst(sailing, 'const SAIL_TREASURES', '];'),
+  extractConst(sailing, 'const SAIL_GIANTS', '];'),
+  extractConst(sailing, 'const SAIL_ENEMY_SHIPS', '];'),
   extractConst(sailing, 'let sailVisitedPorts', ';'),
   extractConst(sailing, 'let sailStage11Revealed', ';'),
   extractConst(sailing, 'let sailAnnouncedAreas', ';'),
@@ -127,7 +131,32 @@ const sailCtx = runBundle([
 const S = (expr) => vm.runInContext(expr, sailCtx);
 
 // --- 2026/12/08: 海域拡大・岩礁・船体ダメージ ---
-check('海域は半径215に広がった', S('SAIL_AREAS.every(a => a.radius === 215)'));
+// 2026/12/09 変更: 島同士の間隔を広げた (半径215→365、配置は中心から1.7倍)
+check('海域は半径365に広がった', S('SAIL_AREAS.every(a => a.radius === 365)'));
+check('港・お宝・巨大生物・魚影・漂流物・敵船は海域の中にある', S(`(() => {
+  const inside = (areaId, x, z, margin) => {
+    const a = SAIL_AREAS.find(v => v.id === areaId);
+    return Math.hypot(x - a.cx, z - a.cz) <= a.radius - margin;
+  };
+  return SAIL_PORTS.every(p => inside(p.areaId, p.x, p.z, p.landRadius))
+    && SAIL_TREASURES.every(t => inside(t.areaId, t.x, t.z, 10))
+    && SAIL_GIANTS.every(g => inside(g.areaId, g.homeX, g.homeZ, 10))
+    && SAIL_FISH_SPOTS.every(f => inside(f.areaId, f.x, f.z, 10))
+    && SAIL_DRIFT_SPOTS.every(d => inside(d.areaId, d.x, d.z, 10))
+    && SAIL_ENEMY_SHIPS.every(e => inside(e.areaId, e.x, e.z, 14))
+    && SAIL_ROCKS.every(r => inside(r.areaId, r.x, r.z, 0));
+})()`));
+check('ゲートの出現位置は行き先の海域の中にある', S(`SAIL_GATES.every(g => {
+  const a = SAIL_AREAS.find(x => x.id === g.toAreaId);
+  return Math.hypot(g.spawnX - a.cx, g.spawnZ - a.cz) < a.radius - 20;
+})`));
+check('代表航路の移動時間が旧配置の1.5〜2倍になった', S(`(() => {
+  const P = no => SAIL_PORTS.find(p => p.stageNo === no);
+  const t = (a, b) => Math.hypot(a.x - b.x, a.z - b.z) / 10.5; // SAIL_MAX_SPEED (比は速度によらない)
+  const old = { 1: { x: -80, z: -58 }, 2: { x: 86, z: -72 }, 3: { x: 930, z: -58 }, 4: { x: 1080, z: -50 } };
+  const ratio = (a, b) => t(P(a), P(b)) / t(old[a], old[b]);
+  return [ratio(1, 2), ratio(3, 4)].every(r => r >= 1.5 && r <= 2.0);
+})()`));
 check('ゲートは海域の中にある', S(`SAIL_GATES.every(g => {
   const a = SAIL_AREAS.find(x => x.id === g.areaId);
   return Math.hypot(g.x - a.cx, g.z - a.cz) < a.radius - 10;
@@ -294,13 +323,13 @@ check('Phase 2: 出現位置は遷移先ゲートの判定範囲外 (即再遷�
 
 // --- 海域クランプ ---
 const clampedA2 = S('sailClampToArea(1000 + 999, 0, sailAreaById(2))');
-check('Phase 2: sailClampToArea は海域中心の円に収める', near(Math.hypot(clampedA2[0] - 1000, clampedA2[1]), 215, 0.001));
+check('Phase 2: sailClampToArea は海域中心の円に収める', near(Math.hypot(clampedA2[0] - 1000, clampedA2[1]), 365, 0.001));
 
 // --- 海流: 帯の中では流れ方向へ、帯の外と他海域では押されない ---
-const pushIn = S('sailCurrentPushAt(-14, -28, 1, SAIL_CURRENTS)'); // 第1海域・ステージ1方面の帯の中心線上
+const pushIn = S('sailCurrentPushAt(-24, -48, 1, SAIL_CURRENTS)'); // 第1海域・ステージ1方面の帯の中心線上 (2026/12/09 間隔拡大で帯も移動)
 check('Phase 2: 海流の帯の中では流れの向きに押される', pushIn[0] < -2.5 && Math.abs(pushIn[1]) < 1.2, JSON.stringify(pushIn));
 check('Phase 2: 海流の帯の外では押されない', JSON.stringify(S('sailCurrentPushAt(60, 60, 1, SAIL_CURRENTS)')) === '[0,0]');
-check('Phase 2: 他海域の海流は効かない', JSON.stringify(S('sailCurrentPushAt(-14, -28, 2, SAIL_CURRENTS)')) === '[0,0]');
+check('Phase 2: 他海域の海流は効かない', JSON.stringify(S('sailCurrentPushAt(-24, -48, 2, SAIL_CURRENTS)')) === '[0,0]');
 
 // --- 漂流物の報酬: 種類の境界と量の範囲 ---
 check('Phase 2: 漂流物 r1<0.5 はコイン30〜60', (() => { const r = S('sailRollDriftReward(0.49, 0.5)'); return r.kind === 'coins' && r.amount >= 30 && r.amount <= 60; })());

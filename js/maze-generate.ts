@@ -95,6 +95,22 @@ interface MazeGenerateOptions {
  * マス列(開始マスを含まない)を返す。届かない場合は空配列。
  * 追跡イベント(2026/12/08 追加)の敵が迷路を抜けて追ってくるために使う。
  */
+/**
+ * 壁辺でも、その辺に壁コライダーが無ければ通れる扱いにする(2026/12/09 追加)。
+ * 扉(スイッチ扉・栄養の扉・橋ゲート等)は開くとコライダーが外れるため、
+ * 開いた扉を通る経路が引けるようになる。グリッドの壁フラグだけを見ると
+ * 開いた扉の向こうへ入った敵が帰巣経路を引けず、壁へ押し続け続けてしまう。
+ * コライダーが取得できない環境(テスト等)では従来どおり壁として扱う。
+ */
+function mazeDoorEdgePassable(r: number, c: number, d: MazeDirection): boolean {
+  if (typeof collidesWithWalls !== 'function') return false;
+  if (typeof cellToWorldX !== 'function' || typeof cellToWorldZ !== 'function') return false;
+  const cellSize = typeof CELL === 'number' ? CELL : 4;
+  const mx = cellToWorldX(c) + d.dc * cellSize / 2;
+  const mz = cellToWorldZ(r) + d.dr * cellSize / 2;
+  return !collidesWithWalls(mx, mz, 0.2);
+}
+
 function mazeFindPath(grid: MazeCell[][] | null, sr: number, sc: number, tr: number, tc: number): Array<{ r: number; c: number }> {
   if (!grid || !grid[sr] || !grid[sr][sc] || !grid[tr] || !grid[tr][tc]) return [];
   if (sr === tr && sc === tc) return [];
@@ -114,7 +130,7 @@ function mazeFindPath(grid: MazeCell[][] | null, sr: number, sc: number, tr: num
     if (cur.r === tr && cur.c === tc) break;
     const cell = grid[cur.r]![cur.c]!;
     for (const d of dirs) {
-      if (cell.walls[d.name]) continue;
+      if (cell.walls[d.name] && !(typeof mazeDoorEdgePassable === 'function' && mazeDoorEdgePassable(cur.r, cur.c, d))) continue;
       const nr = cur.r + d.dr;
       const nc = cur.c + d.dc;
       if (nr < 0 || nr >= rows || nc < 0 || nc >= cols) continue;

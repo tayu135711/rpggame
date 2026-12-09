@@ -5052,11 +5052,29 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
 #meal-eat-companions { position: relative; z-index: 3; margin-top: 4px; color: var(--plum); font-size: var(--fs-xs); font-weight: 800; line-height: 1.5; }
 /* 2026/12/03 追加(釣り大会・きずな): ステータスモーダルのプレゼント欄 */
 .denpa-present-box { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--c-gray-300); }
-.denpa-present-title { font-size: var(--fs-xs); font-weight: 900; color: var(--ink); }
-.denpa-present-hint { font-weight: 700; color: var(--c-gray-700); }
+/* 2026/12/09 変更(レベルアップカード統一): 濃い背景の上で読める明るい色にする */
+.denpa-present-title { font-size: 13px; font-weight: 900; color: var(--white); }
+.denpa-present-hint { font-weight: 700; color: var(--c-blue-300); }
 .denpa-present-buttons { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
-/* 2026/12/09 追加: プレゼント育成の効果と進み具合(小さく読みやすく) */
-.denpa-present-growth-line { margin-top: 6px; font-size: var(--fs-xs); font-weight: 700; color: var(--c-gray-700); line-height: 1.5; }
+/* 2026/12/09 変更(レベルアップカード統一): 育成の効果はアイテムごとに1行で、
+   ボタンと同じ並び(アイコン＋名前／効果／あと何回)で読める形にする */
+.denpa-present-growth-line { margin-top: 8px; display: flex; flex-direction: column; gap: 4px; }
+.denpa-present-growth-total { font-size: 12px; font-weight: 900; color: var(--c-amber-200b); }
+.denpa-present-growth-row {
+  display: grid;
+  grid-template-columns: minmax(92px, auto) 1fr auto;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  padding: 3px 6px;
+  background: rgba(255, 255, 255, 0.06);
+  border-radius: 6px;
+}
+.denpa-present-growth-name { font-weight: 900; color: var(--white); white-space: nowrap; }
+.denpa-present-growth-effect { font-weight: 700; color: var(--c-gray-100); }
+.denpa-present-growth-rest { font-weight: 900; color: var(--c-green-200); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.denpa-present-growth-rest.is-cap { color: var(--c-amber-200b); }
 .denpa-present-btn { font-size: var(--fs-xs); padding: 4px 8px; }
 .denpa-present-btn:disabled { opacity: .45; cursor: not-allowed; }
 #meal-eat-animation.show #meal-eat-card { animation: meal-card-rise .42s cubic-bezier(.2,.8,.2,1) both; }
@@ -6820,10 +6838,12 @@ body.gold-chest-presenting #mobile-action {
 }
 .battle-victory-drop-line:last-child { margin-bottom: 0; }
 /* 2026/12/06 追加(宝箱見直し Phase 3): ステータス画面の専用装備ボックス */
-.denpa-signature-box { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--c-gray-300); text-align: left; }
-.denpa-signature-title { font-size: var(--fs-xs); font-weight: 800; color: var(--ink); margin-bottom: 4px; }
-.denpa-signature-current { font-size: var(--fs-sm); font-weight: 700; color: var(--ink); }
-.denpa-signature-effect { font-size: var(--fs-xs); color: var(--c-gray-700); margin-top: 2px; }
+/* 2026/12/09 修正(レベルアップカード統一の横展開): 左パネルは濃紺のため、
+   暗い文字色(--ink / gray-700)だと読めなかった。明るい色へ直す */
+.denpa-signature-box { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--c-blue-300); text-align: left; }
+.denpa-signature-title { font-size: var(--fs-xs); font-weight: 800; color: var(--c-amber-200b); margin-bottom: 4px; }
+.denpa-signature-current { font-size: var(--fs-sm); font-weight: 700; color: var(--white); }
+.denpa-signature-effect { font-size: var(--fs-xs); color: var(--c-gray-100); margin-top: 2px; }
 .denpa-signature-buttons { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 .denpa-signature-btn { font-size: var(--fs-xs); padding: 4px 10px; }
 /* 図鑑詳細の専用装備の記録欄 */
@@ -9864,7 +9884,10 @@ body:has(#battle-overlay[style*="flex"]) #toast {
 #denpa-status-modal {
   position: fixed;
   inset: 0;
-  z-index: calc(var(--z-modal) + 1);
+  /* 2026/12/09 修正(レベルアップカード統一): 会話ウィンドウ(--z-confirm)より
+     手前に出す。戦闘後の会話が残ったままレベルアップカードが開くと、会話窓が
+     カード下部を覆い、専用装備の「つける」ボタンなどが押せなくなっていたため */
+  z-index: calc(var(--z-confirm) + 1);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -9882,15 +9905,19 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   position: relative;
   width: 100%;
   max-width: 680px;
-  /* 2026/12/09 修正(レベルアップカード改善): 固定高さだと左カードの内容が
-     上下に引き伸ばされて浮いて見えたため、内容に合わせた高さにする */
-  height: auto;
-  min-height: min(340px, 92vh);
-  max-height: 92vh;
+  /* 2026/12/09 変更(レベルアップカード統一): キャラごとにカードの大きさと
+     プレビューの位置が変わって見えたため、高さを全キャラ共通に固定する。
+     左パネルは上詰めのまま、下半分だけをスクロールさせるので内容は引き伸ばされない */
+  /* 高さは、鮮度・プレゼント(ボタン+説明3行)までスクロールなしで見える大きさにする */
+  height: min(660px, 94vh);
+  max-height: 94vh;
   display: grid;
   grid-template-columns: 1fr 1fr;
+  grid-template-rows: minmax(0, 1fr);
   gap: 16px;
-  padding: 18px 20px 58px 20px;
+  /* 下余白はフッター(つぎへボタン)の高さぶん+余裕。下半分の最後のボタンが
+     フッターに重なって押せなくならないようにする */
+  padding: 18px 20px 64px 20px;
   border-radius: 18px;
   background: radial-gradient(circle at 75% 45%, var(--c-purple-900) 0%, var(--c-purple-900) 60%, var(--black) 100%);
   border: 3px solid var(--c-violet-500);
@@ -9913,9 +9940,34 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   border-radius: 12px;
   padding: 14px 16px;
   box-shadow: inset 0 0 10px rgba(0, 30, 120, 0.8), 0 4px 10px rgba(0,0,0,0.5);
+  /* 2026/12/09 変更(レベルアップカード統一): パネル全体ではなく下半分だけを
+     スクロールさせ、ヘッダー・ステータス・経験値の位置を全キャラでそろえる */
+  overflow: hidden;
+  min-height: 0;
+  height: 100%;
+  box-sizing: border-box;
+}
+.denpa-status-left > * {
+  flex: none;
+}
+.denpa-status-lower {
+  flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
   scrollbar-width: thin;
-  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-right: 2px;
+}
+/* 2026/12/09 追加(レベルアップカード統一): 性格・とくぎ習得の通知2行ぶんを常に確保 */
+.denpa-status-notices {
+  flex: none;
+  min-height: 40px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
 }
 
 .denpa-status-header {
@@ -9928,12 +9980,17 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   align-items: baseline;
   justify-content: space-between;
   gap: 6px;
+  /* 2026/12/09 追加(レベルアップカード統一): 名前の長さでLv表示が折り返して
+     下のセクション位置がずれないよう、1行に固定する */
+  flex-wrap: nowrap;
 }
 .denpa-lv-badge {
   font-size: 18px;
   font-weight: 900;
   color: var(--c-amber-200b);
   text-shadow: 0 0 6px rgba(255, 220, 60, 0.7);
+  white-space: nowrap;
+  flex: none;
 }
 /* 2026/12/09 追加: レベルアップ時の「Lv.4 → 5」の変化前表示 */
 .denpa-lv-before {
@@ -10064,6 +10121,9 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   justify-content: space-between;
   gap: 6px;
   margin-bottom: 3px;
+  /* 2026/12/09 追加(レベルアップカード統一): 期限文の長さで折り返して
+     プレゼント欄の位置がずれないよう、1行に固定する */
+  flex-wrap: nowrap;
 }
 .denpa-freshness-box-title {
   font-size: var(--fs-xs);
@@ -10086,6 +10146,14 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   font-weight: 700;
   color: var(--c-gray-100);
   margin-left: auto;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.denpa-freshness-box-title,
+.denpa-freshness-box-pill {
+  white-space: nowrap;
+  flex: none;
 }
 .denpa-freshness-box-meter-track {
   width: 100%;
@@ -10147,9 +10215,12 @@ body:has(#battle-overlay[style*="flex"]) #toast {
 .denpa-char-art {
   position: relative;
   z-index: 2;
-  width: 170px;
-  height: 170px;
+  /* 2026/12/09 変更(レベルアップカード統一): 384pxのプレビュー画像を固定枠で表示し、
+     全キャラ同じ見かけの大きさ・同じ位置にする */
+  width: 220px;
+  height: 220px;
   object-fit: contain;
+  flex: none;
   filter: drop-shadow(0 0 16px rgba(255, 255, 255, 0.9)) drop-shadow(0 8px 24px rgba(50, 130, 255, 0.8));
   animation: denpa-char-float 2.5s ease-in-out infinite alternate;
 }
@@ -10213,22 +10284,49 @@ body:has(#battle-overlay[style*="flex"]) #toast {
 @media (max-width: 580px) {
   .denpa-status-box {
     grid-template-columns: 1fr;
+    grid-template-rows: none;
     height: auto;
     max-height: 94vh;
     overflow-y: auto;
     padding-bottom: 60px;
   }
-  .denpa-char-art {
-    width: 120px;
-    height: 120px;
+  /* 2026/12/09 追加(レベルアップカード統一): 1列表示ではカード全体のスクロールに任せる */
+  .denpa-status-left {
+    height: auto;
   }
+  .denpa-status-lower {
+    flex: none;
+    overflow: visible;
+  }
+  .denpa-char-art {
+    width: 140px;
+    height: 140px;
+  }
+}
+
+/* 上半分(ヘッダー・ステータス・経験値)は縮ませない。縮むと中身が下半分へ
+   はみ出して重なり、下のボタンが押せなくなるため */
+.denpa-status-header,
+.denpa-stats-list,
+.denpa-exp-block {
+  flex: none;
 }
 
 /* 2026/12/09 追加: スマホ横持ちなど縦が短い画面では右側演出を小さくして収める */
 @media (max-height: 480px) {
   .denpa-status-box {
     min-height: 0;
-    padding: 12px 16px 52px 16px;
+    padding: 12px 16px 60px 16px;
+  }
+  /* 縦が短い画面では上半分だけでパネルが埋まり、下半分のスクロール域が
+     潰れてボタンに届かなくなる。左パネル全体のスクロールに切り替える
+     (上半分の高さは固定なので、セクションの位置はキャラでずれない) */
+  .denpa-status-left {
+    overflow-y: auto;
+  }
+  .denpa-status-lower {
+    flex: none;
+    overflow: visible;
   }
   .denpa-char-art {
     width: 110px;
@@ -15499,8 +15597,9 @@ body.field-ui-blocked #hud {
     padding: 8px;
   }
 
-  /* ステータス詳細: 2カラムのまま横に広げる(高さは内容に合わせる) */
+  /* ステータス詳細: 2カラムのまま横に広げる(高さは全キャラ共通の固定値) */
   .denpa-status-box { max-width: 920px; gap: 20px; }
+  .denpa-char-art { width: 260px; height: 260px; }
 
   /* 島の店 (どうぐや/ダイヤ/合成): パネルを広く高くし、どうぐやは2列 */
   .shop-dialogue,

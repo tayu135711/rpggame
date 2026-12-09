@@ -183,7 +183,9 @@ function showDenpaStatusModal(fighter: Fighter, options: {
   setBeforeAfter('denpa-before-spd', elGainSpd, spdBefore, spd);
 
   if (elCharArt) {
-    elCharArt.src = getFighterIconUrl(fighter);
+    // 2026/12/09 変更(レベルアップカード統一): 大きなプレビュー専用の画像を使い、
+    // 全キャラ同じ見かけの大きさで中央に表示する(アイコンの拡大表示は粗く大きさもばらついた)
+    elCharArt.src = (typeof window.getStatusPreviewUrl === 'function' ? window.getStatusPreviewUrl(fighter) : '') || getFighterIconUrl(fighter);
   }
 
   if (elHeadline) {
@@ -256,19 +258,28 @@ function showDenpaStatusModal(fighter: Fighter, options: {
       b.disabled = n <= 0;
     });
     // 2026/12/09 追加: 育成の効果と、この仲間の育成の進み具合(上限まであと何回か)を出す
+    // 2026/12/09 変更(レベルアップカード統一): 1文に詰め込まず、ボタンと対応する
+    // アイテムごとの行(アイコン＋名前／効果／あと何回)で出す
     const growthLine = document.getElementById('denpa-present-growth-line');
     if (growthLine) {
       const defs = (typeof window.PRESENT_DEFS !== 'undefined' && Array.isArray(window.PRESENT_DEFS)) ? window.PRESENT_DEFS : [];
       const bonus = (typeof window.getPresentBonus === 'function') ? window.getPresentBonus(fighter) : { hp: 0, atk: 0, mp: 0 };
-      const parts = defs.map(d => {
+      const icons: Record<string, string> = { berry: '🍓', nuts: '🌰', fish: '🐟' };
+      const rows = defs.map(d => {
         const cur = (bonus as Record<string, number>)[d.stat] || 0;
-        const rest = cur >= d.cap ? '上限' : `あと${Math.ceil((d.cap - cur) / d.amount)}回`;
-        return `${d.name}: ${d.statLabel}+${d.amount}・期限+${d.minutes}分（${rest}）`;
-      });
+        const rest = cur >= d.cap
+          ? '<span class="denpa-present-growth-rest is-cap">上限</span>'
+          : `<span class="denpa-present-growth-rest">あと${Math.ceil((d.cap - cur) / d.amount)}回</span>`;
+        return `<div class="denpa-present-growth-row">`
+          + `<span class="denpa-present-growth-name">${icons[d.kind] || ''} ${escapeHtml(d.name)}</span>`
+          + `<span class="denpa-present-growth-effect">${escapeHtml(d.statLabel)}+${d.amount}・期限+${d.minutes}分</span>`
+          + rest
+          + `</div>`;
+      }).join('');
       const total = (bonus.hp > 0 || bonus.atk > 0 || bonus.mp > 0)
-        ? `育成の合計 HP+${bonus.hp} こうげき+${bonus.atk} MP+${bonus.mp}。`
+        ? `<div class="denpa-present-growth-total">育成の合計　HP+${bonus.hp}　こうげき+${bonus.atk}　MP+${bonus.mp}</div>`
         : '';
-      growthLine.textContent = total + parts.join('／');
+      growthLine.innerHTML = total + rows;
     }
   };
   const freshInfo = getDenpaFreshnessInfo(fighter);

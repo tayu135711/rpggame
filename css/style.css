@@ -9270,6 +9270,37 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   opacity: 0.75;
   margin-top: 2px;
 }
+/* 2026/12/09 追加: AI評価の表示(評価の一言・特徴・伸びた能力・性格) */
+#ally-draw-reveal-eval {
+  position: relative;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--plum);
+  margin-top: 6px;
+  max-width: 320px;
+  text-align: center;
+}
+#ally-draw-reveal-features {
+  position: relative;
+  font-size: 12px;
+  color: var(--ink);
+  opacity: 0.8;
+  margin-top: 2px;
+}
+#ally-draw-reveal-growth {
+  position: relative;
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--ink);
+  margin-top: 2px;
+}
+#ally-draw-reveal-personality {
+  position: relative;
+  font-size: 12px;
+  color: var(--ink);
+  opacity: 0.8;
+  margin-top: 2px;
+}
 
 /* 2026/09/25 追加: 島メニューの「おえかき小屋」ボタンが今使えない(ロック中/使い切り)時の
    見た目。デコモードボタン(ラベル自体でON/OFF表示)・そうびボタン(対象外は別表示に

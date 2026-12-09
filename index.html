@@ -943,6 +943,8 @@
           <div id="denpa-present-growth-line" class="denpa-present-growth-line"></div>
         </div>
       </div>
+      <!-- 2026/12/09 追加: お絵かき味方の性格(AI評価で付き、セーブにも残る)。中身は showDenpaStatusModal が差し込む -->
+      <div id="denpa-status-personality" style="margin-top:6px; font-size:var(--fs-xs); font-weight:700; color:var(--ink); text-align:center; display:none;"></div>
       <div id="denpa-skill-notice" style="margin-top:6px; font-size:var(--fs-xs); font-weight:800; color:#ffe666; text-align:center; display:none;"></div>
       <!-- 2026/12/06 追加(宝箱見直し Phase 3): 雑魚専用装備の表示・付け替え。中身は showDenpaStatusModal が差し込む -->
       <div id="denpa-signature-box" class="denpa-signature-box" style="display:none;"></div>
@@ -1766,7 +1768,6 @@
         <button class="btn btn-subtle" id="btn-ally-draw-undo" type="button" disabled>1手もどす</button>
         <button class="btn btn-danger" id="btn-ally-draw-clear">やりなおす</button>
         <button class="btn btn-ok" id="btn-ally-draw-done">できた！</button>
-        <button class="btn btn-subtle" id="btn-ally-draw-ai" type="button">🤖 AIにおまかせ</button>
         </div>
       </div>
     </div>
@@ -1781,6 +1782,11 @@
       <div id="ally-draw-reveal-name"></div>
       <div id="ally-draw-reveal-element"></div>
       <div id="ally-draw-reveal-skill"></div>
+      <!-- 2026/12/09 追加: AI評価(評価の一言・特徴・伸びた能力・性格)。中身は playAllyDrawBirthReveal が差し込む -->
+      <div id="ally-draw-reveal-eval"></div>
+      <div id="ally-draw-reveal-features"></div>
+      <div id="ally-draw-reveal-growth"></div>
+      <div id="ally-draw-reveal-personality"></div>
     </div>
   </div>
 </div>

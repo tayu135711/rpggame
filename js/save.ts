@@ -92,6 +92,9 @@ interface SerializedMonster extends SerializedFighterCommon {
   // 2026/09/28 追加: 描いた絵そのものを3Dの仲間として復元するための素材(DrawnAllyVisual.imageDataUrl/iconUrl参照)
   drawnImageDataUrl?: string;
   drawnIconUrl?: string;
+  // 2026/12/09 追加: AI評価で付いた性格とすばやさ寄せ。旧セーブには無いので任意項目
+  drawnPersonality?: string;
+  drawnSpd?: number;
 }
 
 /** 食中毒キューのシリアライズ形式 */
@@ -314,6 +317,9 @@ function serializeMonster(f: Fighter): SerializedMonster {
         drawnSkillProfile: f.typeRef?.skillProfile,
         drawnImageDataUrl: visual.imageDataUrl,
         drawnIconUrl: visual.iconUrl,
+        // 2026/12/09 追加: AI評価の性格とすばやさ寄せ(無ければ何も付けない)
+        ...(f.drawnPersonality ? { drawnPersonality: f.drawnPersonality.slice(0, 60) } : {}),
+        ...((typeof f.spd === 'number' && Number.isFinite(f.spd)) ? { drawnSpd: f.spd } : {}),
       } : {}),
     },
     serializeFighterCommon(f)
@@ -483,6 +489,16 @@ function deserializeMonster(
   // 2026/12/03 修正(第1周B): 劣化倍率の範囲を 0〜10 に収める。負数だと鮮度が若返り、
   // 巨大値だと即期限切れになる(壊れたセーブ対策。ふつうは 1 か 2.5)。
   if (typeof f.freshnessDecayMult === 'number') f.freshnessDecayMult = Math.max(0, Math.min(10, f.freshnessDecayMult));
+
+  // 2026/12/09 追加: お絵かき味方の性格とすばやさ寄せを復元する(型と範囲を検証する)
+  if (isDrawnAlly) {
+    if (typeof data.drawnPersonality === 'string' && data.drawnPersonality.trim()) {
+      f.drawnPersonality = data.drawnPersonality.trim().slice(0, 60);
+    }
+    if (typeof data.drawnSpd === 'number' && Number.isFinite(data.drawnSpd)) {
+      f.spd = Math.max(1, Math.min(40, Math.floor(data.drawnSpd)));
+    }
+  }
 
   (['頭', '服', '足'] as EquipPartKey[]).forEach(part => {
     const item = findEquip(data.equips && data.equips[part]);

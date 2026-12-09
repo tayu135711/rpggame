@@ -137,7 +137,11 @@ async function advanceAnyDialogue() {
   const pt = await ev(() => {
     // 選択肢が出ている間は advanceDialogue が素通りするので、先に選択肢を選ぶ。
     // 戦闘開始で会話ボックスが隠れていても DOM クリックは効くため、表示判定はしない。
-    const choice = document.querySelector('#dialogue-choice-options .dialogue-choice-btn, .dialogue-choice-btn, #shrine-quiz-modal button, [data-choice]');
+    // (querySelector のカンマ列挙は文書順で拾うため、優先順に個別に探す)
+    const choice = document.querySelector('#dialogue-choice-options .dialogue-choice-btn')
+      || document.querySelector('.dialogue-choice-btn')
+      || document.querySelector('#shrine-quiz-modal button')
+      || document.querySelector('[data-choice]');
     if (choice) { choice.click(); return null; }
     if (typeof window.advanceDialogue === 'function') window.advanceDialogue();
     const box = document.getElementById('dialogue-box');
@@ -152,8 +156,13 @@ async function advanceAnyDialogue() {
 /** コマンド選択できる状態(activeFighter がいてボタン有効)まで待つ */
 async function waitCommandReady(maxMs = 600000) {
   const t0 = Date.now();
+  let lastDiagAt = 0;
   while (Date.now() - t0 < maxMs) {
     const s = await stateOf();
+    if (Date.now() - lastDiagAt > 20000) {
+      lastDiagAt = Date.now();
+      console.log(`  [diag waitCommand] ${JSON.stringify(s)}`);
+    }
     if (s && s.dlg) { await advanceAnyDialogue(); await sleep(250); continue; }
     if (s && (s.notice || s.loginBonus)) { await dismissPopups(); await sleep(400); continue; }
     if (s && s.victoryClose) { await ev(() => document.getElementById('btn-battle-victory-close')?.click()); await sleep(400); continue; }
@@ -331,6 +340,8 @@ const seed = await ev(() => {
   storyFlags.seenTakeoIslandTutorial = true;
   storyFlags.seenTakeoBattlePractice = true;
   storyFlags.seenNutritionTutorial = true;
+  // 島の出迎え会話(選択肢つき)が戦闘中に残らないよう、出迎え済みにしておく
+  for (let i = 1; i <= 20; i++) storyFlags[`welcomed_stage${i}`] = true;
   saveGame(false);
   return { ok: true, fighters: fighters.map((f) => f.name) };
 });

@@ -452,10 +452,12 @@ console.log('--- 旅人の守りの1回きり ---');
     check('持っていないときは持っていないと判定する',
       run([{ name: 'ふつうの服' }], [{ equips: { 服: { name: 'ふつうの服' } } }]) === false);
   }
+  // 2026/12/09 夜間点検で修正: 判定はマイルストーン分岐の外(クリア数≧3・未付与記録なし)。
+  // 挙動の検証は test_traveler_charm_grant.js / test_pirate_material_cycle.js。
   check('「旅人の守り」は難破船3回クリア報酬で渡る (2026/12/09 実り交換の削除で移設)',
-    eventSrc.includes("kind === 'wreck' && m.count === 3") && eventSrc.includes('限定装備「旅人の守り」を手に入れた'));
+    eventSrc.includes("kind === 'wreck' && progress.wreckClears >= 3") && eventSrc.includes('限定装備「旅人の守り」を手に入れた'));
   check('持っているときは重複して渡らない',
-    /kind === 'wreck' && m\.count === 3 && !ownsTravelerCharm\(\)/.test(eventSrc));
+    /!progress\.travelerCharmGranted/.test(eventSrc) && /ownsTravelerCharm\(\)/.test(eventSrc));
 }
 
 // ---------- 実り交換のゴールド袋・日替わり目標の表示 ----------

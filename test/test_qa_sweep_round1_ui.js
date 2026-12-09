@@ -85,7 +85,9 @@ check('dt M10: #shrine-quiz-box に max-height: 82vh と overflow-y: auto', /#sh
 {
   const eventStage = read('js/event-stage.ts');
   check('dt 旅人の守り: ownsTravelerCharm() が装備中も含めて持っているか見る', eventStage.includes('function ownsTravelerCharm()'));
-  check('dt 旅人の守り: 難破船3回クリア報酬は持っているときは渡らない', /kind === 'wreck' && m\.count === 3 && !ownsTravelerCharm\(\)/.test(eventStage));
+  // 2026/12/09 夜間点検で修正: 判定はクリア数≧3・未付与記録なし(旧セーブでも入手できるように)。
+  // 挙動の検証は test_traveler_charm_grant.js。
+  check('dt 旅人の守り: 難破船3回クリア報酬は持っているときは渡らない', /kind === 'wreck' && progress\.wreckClears >= 3 && !progress\.travelerCharmGranted/.test(eventStage) && /ownsTravelerCharm\(\)/.test(eventStage));
 }
 
 // ---------- 4. 購入フロー: 残高チェック→減算(マイナスにならない) ----------

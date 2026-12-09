@@ -71,5 +71,19 @@ for (const name of ['katana_swing', 'katana_multi', 'iai']) {
 check('振り音の音量が控えめ(0.5以下)',
   /playSample\('katanaSwing', 0\.48/.test(audio) && /playSample\('katanaMulti', 0\.5/.test(audio));
 
+// 7. 協力の連携攻撃(2026/12/09 横展開): 打撃音・会心音・大きな打撃音を二重に鳴らさない
+//    突撃の打撃音は triggerHitReaction、会心音は showDamagePopup 経由、
+//    フィニッシュの大きな打撃音は triggerHitReaction(big) が鳴らすため、
+//    連携攻撃側で hit/critHit/hitBig を重ねない。締めの allOutFinish は残す。
+const coop = read('js/battle-coop.ts');
+check('連携攻撃の突撃は会心とダメージ量を被弾演出へ渡す',
+  /triggerHitReaction\(tMesh, \{ big: false, damage: row\.dmg, critical: row\.crit/.test(coop));
+check('連携攻撃で打撃音・会心音を重ねない',
+  !/coopSfx\(row\.crit \? 'critHit' : 'hit'\)/.test(coop) && !/coopSfx\('critHit'\)/.test(coop) && !/coopSfx\('hit'\)/.test(coop));
+check('連携攻撃のフィニッシュで大きな打撃音を重ねない',
+  !/coopSfx\('hitBig'\)/.test(coop));
+check('連携攻撃の締めの音(allOutFinish)は残る',
+  /SFX\.allOutFinish\(\)/.test(coop));
+
 console.log(`\n戦闘SEの重なり防止テスト: ${passed}件 合格 / ${failed}件 不合格`);
 process.exit(failed === 0 ? 0 : 1);

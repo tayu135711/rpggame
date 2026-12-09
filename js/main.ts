@@ -979,6 +979,13 @@ function animate() {
     for (const e of enemies) {
       if (!e.alive) continue;
 
+      // 2026/12/09 追加(敵の離れすぎ対策): ホーム未設定の敵(spawnEnemy以外の生成経路)は
+      // 初回AIで現在位置をホームにする(配置直後なので配置位置と一致する)。
+      if (typeof e.homeX !== 'number' || typeof e.homeZ !== 'number') {
+        e.homeX = e.mesh.position.x;
+        e.homeZ = e.mesh.position.z;
+      }
+
       const distToPlayer = Math.hypot(
         player.position.x - e.mesh.position.x,
         player.position.z - e.mesh.position.z
@@ -1148,31 +1155,76 @@ function animate() {
           e.mesh.rotation.y = Math.atan2(ndx, ndz);
         }
       } else if (!e.isGuardBoss) {
-        // === 彺徨モード: 従来通りにランダム彺徨 ===
+        // === 彺徨モード: 配置位置(ホーム)のまわりを徘徊し、離れすぎたら戻る ===
+        // 2026/12/09 変更(敵の離れすぎ対策): 現在位置中心のランダムウォークをやめ、
+        // pickEnemyWanderTarget でホーム中心の徘徊先を選ぶ。追跡・逃走で離れた敵は
+        // 帰宅モードで配置位置へ戻るため、同種の敵が壁を挟んで散らばらない。
         e.wanderTimer -= dt;
         if (isFleeing) {
           e.wanderTimer = 0;
+          e.returningHome = false;
         } else if (e.wanderTimer <= 0) {
           e.wanderTimer = 2 + Math.random() * 3;
-          e.wanderTarget.set(
-            e.mesh.position.x + (Math.random() - 0.5) * 6,
-            0,
-            e.mesh.position.z + (Math.random() - 0.5) * 6
-          );
+          pickEnemyWanderTarget(e);
+        }
+        // 帰宅中は迷路の経路(BFS)で壁を回り込んで戻る。経路が無い場面では直進+横逃げ。
+        let targetX = e.wanderTarget.x;
+        let targetZ = e.wanderTarget.z;
+        if (!isFleeing && e.returningHome) {
+          const homeDistNow = Math.hypot(e.mesh.position.x - e.homeX, e.mesh.position.z - e.homeZ);
+          if (homeDistNow < 0.6) {
+            e.returningHome = false;
+            e.wanderTimer = 0; // 帰宅完了 → 次フレームでホーム近くの徘徊先を選ぶ
+          } else {
+            const grid = (typeof currentMazeGrid !== 'undefined') ? currentMazeGrid : null;
+            if (grid && typeof mazeFindPath === 'function' && typeof worldToCell === 'function') {
+              e.homePathTimer = ((e.homePathTimer as number) || 0) - dt;
+              if (((e.homePathTimer as number) || 0) <= 0) {
+                e.homePathTimer = 0.4;
+                const from = worldToCell(e.mesh.position.x, e.mesh.position.z);
+                const to = worldToCell(e.homeX, e.homeZ);
+                e.homePath = mazeFindPath(grid, from.r, from.c, to.r, to.c);
+              }
+              if (Array.isArray(e.homePath) && e.homePath.length > 0) {
+                const next = e.homePath[0];
+                targetX = cellToWorldX(next.c);
+                targetZ = cellToWorldZ(next.r);
+                if (Math.hypot(targetX - e.mesh.position.x, targetZ - e.mesh.position.z) < 0.5) {
+                  e.homePath.shift();
+                  if (e.homePath.length > 0) {
+                    targetX = cellToWorldX(e.homePath[0].c);
+                    targetZ = cellToWorldZ(e.homePath[0].r);
+                  }
+                }
+              }
+            }
+          }
         }
         // 2026/12/05 性能対策: Vector3 の確保をやめ、成分計算に置き換えた (正規化した dir と等価)
-        const dirX = isFleeing ? e.mesh.position.x - player.position.x : e.wanderTarget.x - e.mesh.position.x;
-        const dirZ = isFleeing ? e.mesh.position.z - player.position.z : e.wanderTarget.z - e.mesh.position.z;
+        const dirX = isFleeing ? e.mesh.position.x - player.position.x : targetX - e.mesh.position.x;
+        const dirZ = isFleeing ? e.mesh.position.z - player.position.z : targetZ - e.mesh.position.z;
         const dirLen = Math.sqrt(dirX * dirX + dirZ * dirZ);
         if (dirLen > 0.1) {
           const ndx = dirX / dirLen;
           const ndz = dirZ / dirLen;
-          const moveSpeed = isFleeing ? WANDER_SPEED * 1.55 * (e.fleeSpeedMult || 1) : WANDER_SPEED;
+          const moveSpeed = isFleeing ? WANDER_SPEED * 1.55 * (e.fleeSpeedMult || 1)
+            : (e.returningHome ? WANDER_SPEED * 1.5 : WANDER_SPEED);
           const enx = e.mesh.position.x + ndx * moveSpeed * dt;
           const enz = e.mesh.position.z + ndz * moveSpeed * dt;
           if (!collidesWithWalls(enx, enz, 0.65) && isFieldPositionAllowed(enx, enz)) {
             e.mesh.position.x = enx;
             e.mesh.position.z = enz;
+          } else if (!isFleeing && e.returningHome) {
+            // 帰宅中の壁衝突: 経路を引き直し、横へ逃げて回り込む(壁に張り付かない)
+            e.homePath = [];
+            e.homePathTimer = 0;
+            const side = Math.random() < 0.5 ? 1 : -1;
+            const ex2 = e.mesh.position.x + (-ndz) * side * moveSpeed * dt;
+            const ez2 = e.mesh.position.z + ndx * side * moveSpeed * dt;
+            if (!collidesWithWalls(ex2, ez2, 0.65) && isFieldPositionAllowed(ex2, ez2)) {
+              e.mesh.position.x = ex2;
+              e.mesh.position.z = ez2;
+            }
           } else {
             e.wanderTimer = 0; // 壁衝突 → 次フレームで新目標を選択
           }
@@ -1337,6 +1389,31 @@ function updateFieldShadowMapState(): void {
 const encounterFlashEl   = document.getElementById('encounter-flash');
 const encounterExclaimEl = document.getElementById('encounter-exclaim');
 let encounterLocked = false; // エンカウント連発防止フラグ
+
+/**
+ * 2026/12/09 追加(敵の離れすぎ対策): 徘徊先は配置位置(ホーム)のまわりだけから選ぶ。
+ * 以前は現在位置中心のランダムウォークだったため、時間が経つほど敵が迷宮中へ
+ * 散らばり、同種の敵同士が壁を挟んで離れたり、配置設計(台帳の間隔)が崩れていた。
+ * ホームから離れすぎていたら帰宅モード(returningHome)にして、配置位置へ戻す。
+ */
+const ENEMY_HOME_RADIUS = 3.4; // ホームからこの距離までを徘徊範囲とする(1セル=4)
+function pickEnemyWanderTarget(e: any): void {
+  if (typeof e.homeX !== 'number' || typeof e.homeZ !== 'number') {
+    e.homeX = e.mesh.position.x;
+    e.homeZ = e.mesh.position.z;
+  }
+  const dist = Math.hypot(e.mesh.position.x - e.homeX, e.mesh.position.z - e.homeZ);
+  if (dist > ENEMY_HOME_RADIUS) {
+    e.wanderTarget.set(e.homeX, 0, e.homeZ);
+    e.returningHome = true;
+    e.homePathTimer = 0;
+    return;
+  }
+  e.returningHome = false;
+  const ang = Math.random() * Math.PI * 2;
+  const rad = Math.random() * ENEMY_HOME_RADIUS * 0.85;
+  e.wanderTarget.set(e.homeX + Math.cos(ang) * rad, 0, e.homeZ + Math.sin(ang) * rad);
+}
 
 // 2026/12/07 追加(敵船戦闘の遷移修正): hooks は演出の前後で呼び出し側の
 // 画面切替を差し込むための任意コールバック。

@@ -45,7 +45,7 @@ return cs.api(method, path, body, cs.deviceId());
 function onlineRequireCloud(): boolean {
 const cs = onlineCloud();
 if (!cs ||!cs.isReady()) {
-showToast('クラウドセーブを始めると オンライン機能が使えます（設定から）');
+showToast('セーブの自動保存を始めると オンライン機能が使えます（設定から）');
 return false;
 }
 return true;
@@ -214,7 +214,7 @@ const items = result.body && Array.isArray(result.body.presents) ? result.body.p
 list.textContent = '';
 if (result.status !== 200 || !items) {
 list.append(onlineFeatureEl2('p', 'online-feature-p', result.status === 401
-? 'クラウドセーブを始めると使えます（設定から）。'
+? 'セーブの自動保存を始めると使えます（設定から）。'
 : 'プレゼントを取得できませんでした。'));
 return;
 }
@@ -735,7 +735,7 @@ if (status === 400 && code === 'invalid_party') {
 return '編成データが登録条件に合いませんでした。仲間の編成を変えて、もう一度試してください';
 }
 if (status === 400) return '登録できませんでした。編成データを確認してください';
-if (status === 401) return 'クラウドセーブを始めると使えます（設定から）';
+if (status === 401) return 'セーブの自動保存を始めると使えます（設定から）';
 return '登録できませんでした';
 }
 
@@ -1177,7 +1177,7 @@ if (seq !== onlineArenaViewSeq) return;
 body.textContent = '';
 if (meResult.status !== 200) {
 body.append(onlineArenaEl2('p', 'arena-p', meResult.status === 401
-? 'クラウドセーブを始めると使えます（設定から）。'
+? 'セーブの自動保存を始めると使えます（設定から）。'
 : 'みんなと対戦の情報を取得できませんでした。'));
 return;
 }

@@ -247,7 +247,7 @@ const ev = (code) => window.eval(code);
   check('H-3: 400 invalid_party は専用表示', OH.arenaRegisterErrorMessage(400, { errorCode: 'invalid_party' }).includes('登録条件に合いませんでした'));
   check('H-3: 403 save_not_eligible は現行表示', OH.arenaRegisterErrorMessage(403, { errorCode: 'save_not_eligible' }).includes('検証を通っていないため登録できません'));
   check('H-3: 400 その他は汎用表示', OH.arenaRegisterErrorMessage(400, {}).includes('編成データを確認してください'));
-  check('H-3: 401 はクラウド案内', OH.arenaRegisterErrorMessage(401, {}).includes('クラウドセーブを始めると使えます'));
+  check('H-3: 401 はクラウド案内', OH.arenaRegisterErrorMessage(401, {}).includes('セーブの自動保存を始めると使えます'));
 
   // 登録ペイロードが検証制約に適合すること(大きなお絵かき画像つき編成)
   window.party = [{

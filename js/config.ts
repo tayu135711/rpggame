@@ -1754,8 +1754,8 @@ const BGM_PATHS: Record<string, string> = {
   stage4:     'audio/sea.bin',           // ステージ4 (カニ軍団のしま) イカダ探索中
   stage5:     'audio/peaceful_stage.bin',// ステージ5 (海の精霊の修行の場) 探索中
   stage6:     'audio/upbeat_area.bin',   // ステージ6 (魚介のしま) 探索中 (2026/08/04 追加)
-  boss6:      'audio/battle.bin',  // ステージ6ボス(うに大王) (2026/08/04 追加)
-  stage7:     'audio/desert.bin',        // ステージ7 (焼肉のしま) 探索中 (2026/08/05 追加。灼熱感のある曲を流用)
+  boss6:      'audio/boss6.bin',  // ステージ6ボス(うに大王) (2026/12/09 PeriTune「Raid_FolkMetal2」へ差し替え。通常戦闘曲の流用を解消)
+  stage7:     'audio/stage7.bin',        // ステージ7 (焼肉のしま) 探索中 (2026/12/09 PeriTune「Prairie3」へ差し替え。砂漠曲の流用を解消)
   boss7:      'audio/dragon_stage.bin',  // ステージ7ボス(溶岩ステーキ王) (2026/08/05 追加)
   // 2026/09/03 追加: stage8/boss8/stage9/boss9が未登録で、getStageBgm()/getBossBgm()の
   // フォールバックによりステージ1(ケーキのしま)の曲が流用されてしまっていたバグを修正。
@@ -1764,10 +1764,10 @@ const BGM_PATHS: Record<string, string> = {
   stage9:     'audio/battle.bin',  // ステージ9(カニロードの城)の衛兵隊長3連戦+タケオ戦。玉座の間の緊張感に合わせて流用
   boss9:      'audio/boss_alt3.bin',     // ステージ9 本当のボス(カニロード)。同じ蟹系ボスのケガ二マン(boss4)と共通の曲にすることで、蟹一族つながりを意図的に持たせている
   stageClear: 'audio/stage_clear.bin',   // ステージクリア時(1回だけ再生)
-  shrine:     'audio/boss_alt3.bin', // 学びの回廊: 神社用BGM
+  shrine:     'audio/stage10.bin', // 学びの回廊: 神社用BGM (2026/12/09 stage10と合わせてPeriTune「Strategy4」へ)
   // 2026/10/21 追加: stage10が未登録で、戦闘後やパーティ画面を閉じた時にステージ1(ケーキのしま)の曲へフォールバックしていた。
   // 入口(maze-stage10.ts)で流しているshrineと同じ曲にそろえる。
-  stage10:    'audio/boss_alt3.bin', // ステージ10 (証の祭壇) 探索中
+  stage10:    'audio/stage10.bin', // ステージ10 (証の祭壇) 探索中 (2026/12/09 PeriTune「Strategy4」へ差し替え。ボス曲の探索流用を解消)
   boss10:     'audio/battle.bin',  // EXステージ(証の祭壇)の色違い強敵戦用 (2026/08/10 追加。今まで未使用だった曲を活用)
   stage11:    'audio/haunted_house.bin', // ステージ11(？？？)探索中 (2026/08/12 追加。消えゆく灯りの不穏さに合わせ、今まで未使用だった曲を活用)
   boss11:     'audio/dragon_stage.bin',   // ステージ11ボス戦 (2026/12/02 差し替え: 仮のstage_generic2から、深淵の最終ボスらしい重厚なdragon_stageへ。新しいmp3は無いので既存曲で対応)
@@ -1777,9 +1777,9 @@ const BGM_PATHS: Record<string, string> = {
   boss13:     'audio/boss_alt2.bin',    // ステージ13ボス戦
   // 2026/11/20 追加: ステージ14〜16。今まで予備だった曲(雪・砂漠の別バージョン・不思議な森)を活用。
   stage14:    'audio/snow_stage.bin',        // ステージ14(ひえひえの雪国)探索中
-  boss14:     'audio/boss_alt2.bin',          // ステージ14ボス(キーンとひめ)
+  boss14:     'audio/boss14.bin',          // ステージ14ボス(キーンとひめ) (2026/12/09 PeriTune「Gothic_Dark」へ差し替え。使い回し解消)
   stage15:    'audio/desert.bin',       // ステージ15(ほしがきの砂漠)探索中。2026/12/08 出どころ不明のdesert_lineから差し替え
-  boss15:     'audio/desert.bin',           // ステージ15ボス(高野豆腐将軍)。2026/12/02 差し替え: 仮のstrong_enemyから、砂漠に合うdesertへ(新しいmp3は無いので既存曲で対応)
+  boss15:     'audio/boss15.bin',           // ステージ15ボス(高野豆腐将軍) (2026/12/09 PeriTune「Raid2」へ差し替え。探索曲と同一だった問題を解消)
   stage16:    'audio/mysterious_forest.bin', // ステージ16(龍のひげ飴の谷)探索中
   boss16:     'audio/dragon_stage.bin',      // ステージ16ボス(龍のひげ飴の精)
   // 2026/12/04 追加(eb): ステージ17(最終決戦の間)。既存曲の使い回し(新しいmp3は無い)。
@@ -1801,9 +1801,9 @@ const BGM_PATHS: Record<string, string> = {
   // タイトル曲(title.mp3)から、どうぐやのテーマ(shop.mp3)へ差し替えた。
   // 「市場で買い物をする場所」らしさを音でも出すため。新規MP3は作らない。
   stage103:   'audio/shop.bin',              // おかし工房の市場の探索中(市場のテーマ)
-  boss103:    'audio/boss_alt2.bin',          // ねむたげフランスパン元帥
+  boss103:    'audio/boss103.bin',          // ねむたげフランスパン元帥 (2026/12/09 PeriTune「Flap2」へ差し替え。使い回し解消)
   stage104:   'audio/upbeat_area.bin',       // 星くず宇宙ステーション
-  boss104:    'audio/battle.bin',      // 冷凍庫の番人
+  boss104:    'audio/boss104.bin',      // 冷凍庫の番人 (2026/12/09 PeriTune「Crisis」へ差し替え。通常戦闘曲の流用を解消)
   // 2026/12/08 追加(夜間監査): イベント105「魚のうらみ」が未登録でステージ1/ボス1曲へ
   // フォールバックしていたため、魚介・海の雰囲気に合う既存曲を割り当てる
   stage105:   'audio/stage105.bin',      // 魚のうらみ 探索中 (2026/12/09 PeriTune「Splash」へ差し替え)

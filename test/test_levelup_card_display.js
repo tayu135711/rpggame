@@ -36,8 +36,12 @@ check('HTML: HP/MP同行のインライン余白が無い', !html.includes('denp
 const leftRule = (css.match(/\.denpa-status-left \{[^}]*\}/) || [''])[0];
 check('CSS: 左パネルは space-between で引き伸ばさない', !leftRule.includes('justify-content: space-between') && leftRule.includes('justify-content: flex-start'));
 const boxRule = (css.match(/\.denpa-status-box \{[^}]*\}/) || [''])[0];
-check('CSS: カード高さは固定520pxでない', !boxRule.includes('520px') && boxRule.includes('height: auto'));
-check('CSS: PC広画面でも固定580px高さでない', !css.includes('height: min(580px, 92vh)'));
+// 2026/12/09 変更(レベルアップカード統一): キャラごとに大きさが変わる不快感への対応で、
+// カード高さは全キャラ共通に固定し、下半分だけをスクロールさせる形に変えた
+check('CSS: カード高さは全キャラ共通の固定値', boxRule.includes('height: min(660px, 94vh)'));
+check('CSS: 下半分だけスクロールする器がある', css.includes('.denpa-status-lower') && html.includes('class="denpa-status-lower"'));
+check('CSS: 通知2行ぶんの高さ確保がある', css.includes('.denpa-status-notices') && html.includes('class="denpa-status-notices"'));
+check('CSS: プレビューは固定枠表示', /\.denpa-char-art \{[^}]*width: 220px;[^}]*height: 220px;/.test(css));
 check('CSS: 経験値バーのスタイルがある', css.includes('.denpa-exp-bar-track') && css.includes('.denpa-exp-bar-fill'));
 check('CSS: 変化前表示のスタイルがある', css.includes('.denpa-before') && css.includes('.denpa-lv-before'));
 check('CSS: 縦の短い画面(横持ち)向け調整がある', /@media \(max-height: 480px\) \{[^}]*\.denpa-status-box/.test(css) || css.includes('@media (max-height: 480px)'));
@@ -51,6 +55,25 @@ check('JS: Lvの変化前表示がある', dexTs.includes('denpa-lv-before') && 
 check('JS: 経験値バーは calcNextExp に対する割合', dexTs.includes('denpa-exp-bar-fill') && dexTs.includes('curExp / needExp'));
 check('JS: 最大レベルではバー満タン', dexTs.includes('level >= MAX_LEVEL ? 100'));
 check('JS: レベルアップ時のみ is-levelup を付ける', dexTs.includes("classList.toggle('is-levelup', isLevelUp)"));
+
+// 2026/12/09 追加(レベルアップカード統一): プレビューの大きさ統一とプレゼント説明の行表示
+const partyTs = fs.readFileSync(path.join(root, 'js/party.ts'), 'utf8');
+check('JS: アイコン撮影は共通フレーミング(frameIconCamera)を使う', partyTs.includes('function frameIconCamera'));
+check('JS: フレーミングは画角から収まる距離を計算する', partyTs.includes('Math.max(halfW, halfH) / tanHalf * 1.12'));
+check('JS: 撮影結果を測って寄せ直す2段撮影がある', partyTs.includes('function renderFramedCapture') && partyTs.includes('const targetFill = 0.9') && (partyTs.match(/renderFramedCapture\(model, /g) || []).length >= 4);
+check('JS: 旧フレーミング(最大寸法×0.7×2.3)が残っていない', !partyTs.includes('radius * 2.3'));
+check('JS: ステータス用プレビュー(384px)がある', partyTs.includes('function getStatusPreviewUrl') && partyTs.includes('renderFramedCapture(model, 384)'));
+// 横展開: パーティ画面の大型ポートレートも撮影結果を測って寄せ直す(基準0.88)
+check('JS: ポートレートも2段撮影で見かけの大きさをそろえる', partyTs.includes('function getPartyPortraitUrl') && partyTs.includes('const targetFill = 0.88'));
+// 専用装備ボタンが押せない不具合: 会話ウィンドウ(--z-confirm)がカードより手前だと
+// カード下部を覆ってボタンが押せなくなるため、カードは会話より手前に出す
+check('CSS: ステータスモーダルは会話ウィンドウより手前', css.includes('z-index: calc(var(--z-confirm) + 1);') && css.includes('#denpa-status-modal'));
+// 縦が短い画面で上半分が縮んで下半分へ重ならないこと・パネル全体スクロールへ切り替わること
+check('CSS: 上半分は縮ませない', /\.denpa-status-header,\s*\n\.denpa-stats-list,\s*\n\.denpa-exp-block \{\s*\n  flex: none;/.test(css));
+check('CSS: 縦が短い画面では左パネル全体がスクロールする', /@media \(max-height: 480px\) \{[\s\S]*?\.denpa-status-left \{\s*\n    overflow-y: auto;/.test(css));
+check('JS: ステータス画面はプレビュー画像を使う', dexTs.includes('getStatusPreviewUrl(fighter)'));
+check('JS: プレゼント説明はアイテムごとの行で出す', dexTs.includes('denpa-present-growth-row') && dexTs.includes('denpa-present-growth-rest'));
+check('CSS: プレゼント行のスタイルがある', css.includes('.denpa-present-growth-row') && css.includes('.denpa-present-growth-name'));
 
 // テストチェーン登録
 check('npm test のチェーンに test_levelup_card_display.js がある',

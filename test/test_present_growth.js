@@ -138,6 +138,25 @@ check('プレゼント欄の案内が育成に触れている', htmlSrc.includes
 check('店の野いちご・木の実の説明が育成に触れている', islandShopSrc.includes('最大HPが伸びて') && islandShopSrc.includes('こうげきが伸びて'));
 check('育成のトースト文言がある(伸びた量と上限)', freshnessSrc.includes('あがった！') && freshnessSrc.includes('の育成は上限だよ'));
 
+// ================= C2. レベルアップで育成MPが消えないこと =================
+console.log('== C2. レベルアップと育成MP ==');
+// gainExp の最大MP再計算は「レベルの土台 + 食べた仲間のMP + 育成MP」でなければならない。
+// 育成MPを足し忘れると、レベルの土台が育成分を超えた時点で育てたMPが消える。
+check('gainExp の最大MP再計算に育成MP(presentBonusMp)が入っている',
+  /const presentMp = \(typeof fighter\.presentBonusMp === 'number'/.test(partySrc)
+  && /const newMaxMp = mpMaxForLevel\(fighter\.level\) \+ eatenMp \+ presentMp;/.test(partySrc));
+{
+  // 数値シミュレーション: Lv10で育成MP+20 → Lv30まで上がっても育成分が残る
+  const calcMaxMp = (lv) => 30 + Math.floor((lv - 1) * 1.5);
+  const presentMp = 20;
+  let maxMp = calcMaxMp(10) + presentMp; // 63
+  for (let lv = 11; lv <= 30; lv++) {
+    const newMaxMp = calcMaxMp(lv) + presentMp;
+    if (newMaxMp > maxMp) maxMp = newMaxMp;
+  }
+  check('育成MP+20はLv30でも消えない(93)', maxMp === calcMaxMp(30) + 20 && maxMp === 93, 'maxMp=' + maxMp);
+}
+
 // ================= D. 島帰還の全回復 =================
 console.log('== D. 島帰還の全回復 ==');
 check('openIslandOverlay で healPartyFully を呼ぶ', /function openIslandOverlay\(\)[\s\S]{0,20000}?healPartyFully\(\)/.test(islandStageSrc));

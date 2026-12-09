@@ -160,15 +160,17 @@ function sailTreasureCollected(id: string): boolean {
   return !!flags['treasure_' + id];
 }
 
-/** 海のお宝を引き上げる */
-function sailCollectTreasure(id: string): void {
+/** 海のお宝を引き上げる。bonusRawCoins は引き上げミニゲームの完璧ボーナス(未換算) */
+function sailCollectTreasure(id: string, bonusRawCoins: number = 0): void {
   const def = SAIL_TREASURES.find(t => t.id === id);
   if (!def || sailTreasureCollected(id)) return;
   const flags: any = (typeof window.storyFlags !== 'undefined') ? window.storyFlags
     : ((typeof storyFlags !== 'undefined') ? storyFlags : {});
   flags['treasure_' + id] = true;
   const coins = (typeof (window as any).scaleCoinReward === 'function')
-    ? (window as any).scaleCoinReward(def.coins) : def.coins;
+    ? (window as any).scaleCoinReward(def.coins + Math.max(0, bonusRawCoins)) : def.coins + Math.max(0, bonusRawCoins);
+  const bonusCoins = Math.max(0, coins - ((typeof (window as any).scaleCoinReward === 'function')
+    ? (window as any).scaleCoinReward(def.coins) : def.coins));
   if (typeof window.coins === 'number') window.coins += coins;
   if (def.berries > 0 && typeof window.addCompostBerries === 'function') window.addCompostBerries(def.berries);
   if (def.nuts > 0 && typeof window.addCompostNuts === 'function') window.addCompostNuts(def.nuts);
@@ -183,7 +185,7 @@ function sailCollectTreasure(id: string): void {
   // 2026/12/09 追加(会話選択肢の拡大): 海のお宝を見つけたときは会話で喜びの返事を選ぶ
   if (typeof showDialogue === 'function') {
     showDialogue([
-      { name: '海のお宝', text: `お宝を 引き上げた！ ${coins}G${extras ? 'と' + extras : ''}を 手に入れた` },
+      { name: '海のお宝', text: `お宝を 引き上げた！ ${coins}G${extras ? 'と' + extras : ''}を 手に入れた${bonusCoins > 0 ? `（完璧な引き上げボーナス +${bonusCoins}G！）` : ''}` },
       {
         choiceTitle: '海のお宝への へんじ',
         choicePrompt: 'なんて言う？',
@@ -209,6 +211,276 @@ function sailCollectTreasure(id: string): void {
   if (typeof saveGame === 'function') saveGame(false);
 }
 (window as any).sailCollectTreasure = sailCollectTreasure;
+
+/* ---------------------------------------------------------
+   お宝引き上げミニゲーム (2026/12/09 追加・ユーザー発案):
+   ロープのテンション管理。押して巻くと宝箱が上がるが張りが強くなり、
+   張りすぎるとロープが切れる。離すと張りは下がるが宝箱が少し沈む。
+   波が予告つきで来て張りが跳ねる。失敗してもお宝は消えず再挑戦でき、
+   3回失敗で補助(張りの上限緩和・波の跳ね半分)が出る。
+   ノーミス成功で報酬コインの25%ボーナス。成功時のみ sailCollectTreasure を呼ぶ。
+--------------------------------------------------------- */
+interface SailSalvageDifficulty {
+  depth: number;        // 巻き上げ量(深さ)
+  windRate: number;     // 巻いている間の上昇速度(/秒)
+  tensionRate: number;  // 巻いている間の張りの上がり方(/秒)
+  waveMin: number;      // 波の間隔(秒)
+  waveMax: number;
+  spikeMin: number;     // 波で跳ねる張り
+  spikeMax: number;
+}
+// 難しさは報酬段階(800→4000コイン)に合わせる。数値は初期値で実機の感触で調整する
+const SAIL_SALVAGE_DIFFICULTY: Record<number, SailSalvageDifficulty> = {
+  1: { depth: 100, windRate: 8, tensionRate: 9, waveMin: 6, waveMax: 9, spikeMin: 12, spikeMax: 16 },
+  2: { depth: 160, windRate: 9.5, tensionRate: 11, waveMin: 5, waveMax: 7, spikeMin: 14, spikeMax: 19 },
+  3: { depth: 220, windRate: 10, tensionRate: 13, waveMin: 4, waveMax: 6, spikeMin: 16, spikeMax: 21 },
+  4: { depth: 300, windRate: 11, tensionRate: 14, waveMin: 3, waveMax: 5, spikeMin: 18, spikeMax: 22 },
+};
+const SAIL_SALVAGE_TENSION_LIMIT = 100;
+const SAIL_SALVAGE_ASSIST_LIMIT = 120;
+const SAIL_SALVAGE_RELEASE_RATE = 18; // 離したときの張りの下がり方(/秒)
+const SAIL_SALVAGE_SINK_RATE = 2;     // 離したときの沈み(/秒)
+const SAIL_SALVAGE_WAVE_WARNING_SEC = 0.8;
+const SAIL_SALVAGE_ASSIST_AFTER_FAILS = 3;
+
+interface SailSalvageState {
+  def: SailTreasureDef;
+  diff: SailSalvageDifficulty;
+  progress: number;
+  tension: number;
+  waveTimer: number;
+  waveWarning: boolean;
+  fails: number;
+  status: 'playing' | 'success' | 'failed';
+}
+function sailSalvageDifficultyFor(areaId: number): SailSalvageDifficulty {
+  return SAIL_SALVAGE_DIFFICULTY[areaId] || SAIL_SALVAGE_DIFFICULTY[1]!;
+}
+function sailSalvageLimit(state: SailSalvageState): number {
+  return state.fails >= SAIL_SALVAGE_ASSIST_AFTER_FAILS ? SAIL_SALVAGE_ASSIST_LIMIT : SAIL_SALVAGE_TENSION_LIMIT;
+}
+function sailSalvageNewState(def: SailTreasureDef, fails: number, rand: () => number): SailSalvageState {
+  const diff = sailSalvageDifficultyFor(def.areaId);
+  return {
+    def, diff, progress: 0, tension: 0,
+    waveTimer: diff.waveMin + rand() * (diff.waveMax - diff.waveMin),
+    waveWarning: false, fails, status: 'playing',
+  };
+}
+/** 1フレーム進める。波が当たった瞬間だけ 'wave' を返す(音・演出用) */
+function sailSalvageStep(state: SailSalvageState, dt: number, holding: boolean, rand: () => number): 'wave' | null {
+  if (state.status !== 'playing' || dt <= 0) return null;
+  const diff = state.diff;
+  if (holding) {
+    state.progress += diff.windRate * dt;
+    state.tension += diff.tensionRate * dt;
+  } else {
+    state.tension = Math.max(0, state.tension - SAIL_SALVAGE_RELEASE_RATE * dt);
+    state.progress = Math.max(0, state.progress - SAIL_SALVAGE_SINK_RATE * dt);
+  }
+  let event: 'wave' | null = null;
+  state.waveTimer -= dt;
+  state.waveWarning = state.waveTimer <= SAIL_SALVAGE_WAVE_WARNING_SEC;
+  if (state.waveTimer <= 0) {
+    let spike = diff.spikeMin + rand() * (diff.spikeMax - diff.spikeMin);
+    if (state.fails >= SAIL_SALVAGE_ASSIST_AFTER_FAILS) spike *= 0.5;
+    state.tension += spike;
+    state.waveTimer = diff.waveMin + rand() * (diff.waveMax - diff.waveMin);
+    state.waveWarning = false;
+    event = 'wave';
+  }
+  if (state.progress >= diff.depth) {
+    state.progress = diff.depth;
+    state.status = 'success';
+  } else if (state.tension >= sailSalvageLimit(state)) {
+    state.status = 'failed';
+    state.fails += 1;
+  }
+  return event;
+}
+/** ノーミス成功のボーナス(未換算コイン)。失敗があれば0 */
+function sailSalvagePerfectBonusRaw(def: SailTreasureDef, fails: number): number {
+  return fails === 0 ? Math.floor(def.coins * 0.25) : 0;
+}
+
+let sailSalvageOpen = false;
+let sailSalvageState: SailSalvageState | null = null;
+let sailSalvageHolding = false;
+let sailSalvageRaf = 0;
+let sailSalvageLastTs = 0;
+interface SailSalvageEls {
+  overlay: HTMLElement;
+  chest: HTMLElement;
+  depthFill: HTMLElement;
+  depthText: HTMLElement;
+  tensionFill: HTMLElement;
+  wave: HTMLElement;
+  assist: HTMLElement;
+  status: HTMLElement;
+  hold: HTMLElement;
+  retry: HTMLElement;
+}
+let sailSalvageEls: SailSalvageEls | null = null;
+
+function sailSalvageSfx(name: string): void {
+  const sfx: any = (window as any).SFX;
+  if (sfx && typeof sfx[name] === 'function') sfx[name]();
+}
+
+function sailSalvageBuildDom(): SailSalvageEls {
+  let overlay = document.getElementById('sail-salvage-overlay');
+  if (!overlay) {
+    overlay = document.createElement('div');
+    overlay.id = 'sail-salvage-overlay';
+    overlay.innerHTML = `
+      <div class="sail-salvage-panel">
+        <div class="sail-salvage-title">お宝引き上げ</div>
+        <div class="sail-salvage-hint">おして まくと 宝箱が上がるよ。ロープの張りが赤に近づいたら離そう。波の予告が出たら緩めてね。</div>
+        <div class="sail-salvage-assist" id="sail-salvage-assist" style="display:none">ゆっくり引き上げ中（補助：張りの上限が緩んで、波の跳ねも弱いよ）</div>
+        <div class="sail-salvage-wave" id="sail-salvage-wave" style="visibility:hidden">波がくる！</div>
+        <div class="sail-salvage-track"><div class="sail-salvage-chest" id="sail-salvage-chest">宝箱</div></div>
+        <div class="sail-salvage-label">深さ <span id="sail-salvage-depth-text"></span></div>
+        <div class="sail-salvage-bar"><div class="sail-salvage-fill sail-salvage-depth-fill" id="sail-salvage-depth-fill"></div></div>
+        <div class="sail-salvage-label">ロープの張り</div>
+        <div class="sail-salvage-bar sail-salvage-tension-bar"><div class="sail-salvage-fill sail-salvage-tension-fill" id="sail-salvage-tension-fill"></div></div>
+        <div class="sail-salvage-status" id="sail-salvage-status"></div>
+        <div class="sail-salvage-buttons">
+          <button type="button" class="btn sail-salvage-hold" id="sail-salvage-hold">おして まく</button>
+          <button type="button" class="btn" id="sail-salvage-retry" style="display:none">もういちど</button>
+          <button type="button" class="btn" id="sail-salvage-cancel">やめる</button>
+        </div>
+      </div>`;
+    document.body.appendChild(overlay);
+    const holdBtn = overlay.querySelector('#sail-salvage-hold') as HTMLElement;
+    const setHold = (on: boolean) => { sailSalvageHolding = on; holdBtn.classList.toggle('is-holding', on); };
+    holdBtn.addEventListener('pointerdown', e => { e.preventDefault(); setHold(true); });
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => holdBtn.addEventListener(ev, () => setHold(false)));
+    holdBtn.addEventListener('contextmenu', e => e.preventDefault());
+    (overlay.querySelector('#sail-salvage-cancel') as HTMLElement).addEventListener('click', () => sailSalvageClose(false));
+    (overlay.querySelector('#sail-salvage-retry') as HTMLElement).addEventListener('click', () => sailSalvageRetry());
+  }
+  const q = (sel: string) => overlay!.querySelector(sel) as HTMLElement;
+  return {
+    overlay,
+    chest: q('#sail-salvage-chest'),
+    depthFill: q('#sail-salvage-depth-fill'),
+    depthText: q('#sail-salvage-depth-text'),
+    tensionFill: q('#sail-salvage-tension-fill'),
+    wave: q('#sail-salvage-wave'),
+    assist: q('#sail-salvage-assist'),
+    status: q('#sail-salvage-status'),
+    hold: q('#sail-salvage-hold'),
+    retry: q('#sail-salvage-retry'),
+  };
+}
+
+function sailSalvageRender(): void {
+  if (!sailSalvageState || !sailSalvageEls) return;
+  const st = sailSalvageState;
+  const els = sailSalvageEls;
+  const depthRatio = Math.max(0, Math.min(1, st.progress / st.diff.depth));
+  els.depthFill.style.width = `${Math.round(depthRatio * 100)}%`;
+  els.depthText.textContent = `あと ${Math.max(0, Math.ceil(st.diff.depth - st.progress))}`;
+  const limit = sailSalvageLimit(st);
+  const tensionRatio = Math.max(0, Math.min(1, st.tension / limit));
+  els.tensionFill.style.width = `${Math.round(tensionRatio * 100)}%`;
+  els.tensionFill.classList.toggle('is-danger', st.tension >= limit * 0.9);
+  els.chest.style.bottom = `${Math.round(depthRatio * 82)}%`;
+  els.wave.style.visibility = st.waveWarning && st.status === 'playing' ? 'visible' : 'hidden';
+  els.assist.style.display = st.fails >= SAIL_SALVAGE_ASSIST_AFTER_FAILS ? 'block' : 'none';
+  if (st.status === 'failed') {
+    els.status.textContent = 'ロープが切れた！ お宝は消えていないよ。もういちど挑戦できる。';
+    els.hold.style.display = 'none';
+    els.retry.style.display = '';
+  } else if (st.status === 'success') {
+    els.status.textContent = '引き上げ成功！';
+    els.hold.style.display = 'none';
+    els.retry.style.display = 'none';
+  } else {
+    els.status.textContent = st.tension >= limit * 0.9 ? '張りすぎ！ 離して！' : '';
+    els.hold.style.display = '';
+    els.retry.style.display = 'none';
+  }
+}
+
+function sailSalvageLoop(ts: number): void {
+  if (!sailSalvageOpen || !sailSalvageState) return;
+  const dt = Math.min(0.05, sailSalvageLastTs ? (ts - sailSalvageLastTs) / 1000 : 0);
+  sailSalvageLastTs = ts;
+  const event = sailSalvageStep(sailSalvageState, dt, sailSalvageHolding, Math.random);
+  if (event === 'wave') sailSalvageSfx('shipCrash');
+  sailSalvageRender();
+  if (sailSalvageState.status === 'success') {
+    const st = sailSalvageState;
+    const bonus = sailSalvagePerfectBonusRaw(st.def, st.fails);
+    sailSalvageSfx('fanfare');
+    setTimeout(() => {
+      sailSalvageClose(true);
+      sailCollectTreasure(st.def.id, bonus);
+    }, 450);
+    return;
+  }
+  if (sailSalvageState.status === 'failed') {
+    sailSalvageSfx('shipCrash');
+    return; // 再挑戦ボタン待ち(ループは止める)
+  }
+  sailSalvageRaf = requestAnimationFrame(sailSalvageLoop);
+}
+
+function sailSalvageRetry(): void {
+  if (!sailSalvageState) return;
+  sailSalvageState = sailSalvageNewState(sailSalvageState.def, sailSalvageState.fails, Math.random);
+  sailSalvageHolding = false;
+  sailSalvageLastTs = 0;
+  sailSalvageRender();
+  sailSalvageRaf = requestAnimationFrame(sailSalvageLoop);
+}
+
+function sailSalvageClose(collected: boolean): void {
+  sailSalvageOpen = false;
+  sailSalvageHolding = false;
+  if (sailSalvageRaf) cancelAnimationFrame(sailSalvageRaf);
+  sailSalvageRaf = 0;
+  if (sailSalvageEls) sailSalvageEls.overlay.style.display = 'none';
+  sailSalvageState = null;
+  void collected;
+}
+
+function sailStartSalvage(id: string): void {
+  const def = SAIL_TREASURES.find(t => t.id === id);
+  if (!def || sailTreasureCollected(id) || sailSalvageOpen) return;
+  sailSalvageEls = sailSalvageBuildDom();
+  sailSalvageState = sailSalvageNewState(def, 0, Math.random);
+  sailSalvageOpen = true;
+  sailSalvageHolding = false;
+  sailSalvageLastTs = 0;
+  sailSalvageEls.overlay.style.display = 'flex';
+  sailSalvageRender();
+  sailSalvageRaf = requestAnimationFrame(sailSalvageLoop);
+}
+(window as any).sailStartSalvage = sailStartSalvage;
+// 動作確認用: ミニゲームの状態と進行関数への参照 (実機確認・自動確認で使う)
+(window as any).sailSalvageDebug = () => ({ state: sailSalvageState, step: sailSalvageStep, render: sailSalvageRender, holding: sailSalvageHolding });
+
+// スペース長押しでも巻ける(ミニゲーム中だけ。操船入力は sailInputBlocked で止める)
+document.addEventListener('keydown', e => {
+  if (!sailSalvageOpen) return;
+  if (e.key === ' ' || e.key === 'Spacebar') {
+    e.preventDefault();
+    sailSalvageHolding = true;
+    if (sailSalvageEls) sailSalvageEls.hold.classList.add('is-holding');
+  } else if (e.key === 'Escape') {
+    e.preventDefault();
+    sailSalvageClose(false);
+  }
+}, true);
+document.addEventListener('keyup', e => {
+  if (!sailSalvageOpen) return;
+  if (e.key === ' ' || e.key === 'Spacebar') {
+    sailSalvageHolding = false;
+    if (sailSalvageEls) sailSalvageEls.hold.classList.remove('is-holding');
+  }
+}, true);
 
 /** 巨大生物の初回遭遇を記録する (初回だけ true) */
 function sailGiantMarkSeen(id: string): boolean {
@@ -3963,6 +4235,7 @@ function sailMaybeShowPrompt(): void {
   if (seaFishState !== 'idle') return; // 釣りの最中は他の確認を出さない
   if (typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen) return;
   if (typeof dialogueOpen !== 'undefined' && dialogueOpen) return;
+  if (sailSalvageOpen) return; // お宝引き上げミニゲーム中は他の確認を重ねない
   const boat = sailBoat();
   if (!boat) return;
   const bx = boat.position.x, bz = boat.position.z;
@@ -4060,7 +4333,7 @@ function sailMaybeShowPrompt(): void {
       message: '海底にお宝の気配！ 引き上げますか？',
       yesLabel: '引き上げる',
       noLabel: 'やめる',
-      onYes: () => { sailPromptTarget = null; sailDeclinedKey = `treasure:${tDef.id}`; sailCollectTreasure(tDef.id); },
+      onYes: () => { sailPromptTarget = null; sailDeclinedKey = `treasure:${tDef.id}`; sailStartSalvage(tDef.id); },
       onNo: () => { sailDeclinedKey = `treasure:${tDef.id}`; sailPromptTarget = null; },
     });
   } else if (nearTurtle) {
@@ -5119,6 +5392,7 @@ function onSeaBattleEnd(): void {
    毎フレーム更新 (updateIslandPlayer から委譲される)
 --------------------------------------------------------- */
 function sailInputBlocked(): boolean {
+  if (sailSalvageOpen) return true; // お宝引き上げミニゲーム中は操船入力を受けない
   if (typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen) return true;
   if (typeof dialogueOpen !== 'undefined' && dialogueOpen) return true;
   if (typeof isIslandMenuOpen === 'function' && isIslandMenuOpen()) return true;

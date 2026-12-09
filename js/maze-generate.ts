@@ -5118,7 +5118,69 @@ function setupStageVillage(stageNo: number, opts: StageVillageOptions): void {
       desc:  'この先が本来の探索エリアです',
       nextAction: opts.enterDungeon,
     });
+
+    // 2026/12/09 追加: 飾りが入口・宝箱・村人・ゲートへの道を塞いでいないか最終確認する
+    if (useTown) ensureVillageDecorReachability(half);
   });
+}
+
+/** 村の飾り(当たり判定つき)の一覧。到達確認で塞いでいたら取り除くために保持する */
+let villageVariationDecors: { group: any; obstacle: { x: number; z: number; r: number } }[] = [];
+
+/**
+ * 2026/12/09 追加(実機報告: おばばの家を出た直後に詰まる/宝箱に届かない):
+ * 村の飾りが入口や宝箱への道を塞いでいないかを、実際の当たり判定で経路探索して確認する。
+ * 塞いでいる飾りがあれば後ろから取り除く(飾りは見た目だけなので、無くなっても進行に影響しない)。
+ * 判定は test_village_reach.js と同じ条件(障害物0.5/壁0.4、格子0.3)。
+ */
+function ensureVillageDecorReachability(half: number): void {
+  if (!window.scene || villageVariationDecors.length === 0) return;
+  if (typeof checkCollision !== 'function' || typeof collidesWithWalls !== 'function') return;
+  const blocked = (x: number, z: number): boolean => collidesWithWalls(x, z, 0.4) || checkCollision(x, z, 0.5);
+  const step = 0.3, lim = half + 0.2, N = Math.round(lim * 2 / step) + 1;
+  const idx = (x: number, z: number): [number, number] => [Math.round((x + lim) / step), Math.round((z + lim) / step)];
+  const computeSeen = (): Uint8Array => {
+    const seen = new Uint8Array(N * N);
+    const [i0, j0] = idx(0, half - 2);
+    if (i0 < 0 || j0 < 0 || i0 >= N || j0 >= N) return seen;
+    seen[i0 * N + j0] = 1;
+    const q: [number, number][] = [[i0, j0]];
+    while (q.length) {
+      const [i, j] = q.pop()!;
+      for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+        const a = i + di, b = j + dj;
+        if (a < 0 || b < 0 || a >= N || b >= N || seen[a * N + b]) continue;
+        if (blocked(a * step - lim, b * step - lim)) continue;
+        seen[a * N + b] = 1; q.push([a, b]);
+      }
+    }
+    return seen;
+  };
+  const reach = (seen: Uint8Array, x: number, z: number, r: number): boolean => {
+    for (let a = 0; a < N; a++) for (let b = 0; b < N; b++) {
+      if (seen[a * N + b] && Math.hypot(a * step - lim - x, b * step - lim - z) <= r) return true;
+    }
+    return false;
+  };
+  const allReachable = (seen: Uint8Array): boolean => {
+    const targets: any[] = (typeof vtTargets !== 'undefined' && Array.isArray(vtTargets)) ? vtTargets : [];
+    for (const t of targets) if (t.x < 30 && !reach(seen, t.x, t.z, t.r - 0.1)) return false;
+    const chestList: any[] = (typeof chests !== 'undefined' && Array.isArray(chests)) ? chests : [];
+    for (const c of chestList) if (c.mesh && c.mesh.position.x < 30 && !reach(seen, c.mesh.position.x, c.mesh.position.z, 1.3)) return false;
+    const npcs: any[] = (typeof villagerNPCs !== 'undefined' && Array.isArray(villagerNPCs)) ? villagerNPCs : [];
+    for (const v of npcs) if (v.mesh && v.mesh.position.x < 30 && !reach(seen, v.mesh.position.x, v.mesh.position.z, 1.6)) return false;
+    if (typeof bossGate !== 'undefined' && bossGate && bossGate.x !== null && bossGate.z !== null
+      && !reach(seen, bossGate.x, bossGate.z, 1.9)) return false;
+    return true;
+  };
+  while (villageVariationDecors.length > 0 && !allReachable(computeSeen())) {
+    const d = villageVariationDecors.pop()!;
+    window.scene.remove(d.group);
+    const gi = stageDecorations.indexOf(d.group);
+    if (gi >= 0) stageDecorations.splice(gi, 1);
+    const oi = obstacles.indexOf(d.obstacle as any);
+    if (oi >= 0) obstacles.splice(oi, 1);
+  }
 }
 
 /** 村の導線・施設は固定したまま、周囲の飾りだけをステージ固有シードで変える。 */
@@ -5150,30 +5212,37 @@ function decorateVillageVariation(stageNo: number, half: number): void {
     && typeof (window as any).isVillageTownStage === 'function' && (window as any).isVillageTownStage(stageNo))
     ? (window as any).villageLayoutFor(stageNo) : null;
   const vtShapeStr: string = (typeof (window as any).villageShapeFor === 'function') ? (window as any).villageShapeFor(stageNo) : 'square';
-  const decorBlocked = (x: number, z: number): boolean => {
-    if (Math.abs(x) < 2.2 && z > -half - 0.5 && z < -half + 3.4) return true;   // 北のゲートの前
-    if (Math.hypot(x, z - (half - 2)) < 2.2) return true;                       // プレイヤーの開始位置のまわり
-    for (const p of placedDecors) if (Math.hypot(x - p.x, z - p.z) < 1.6) return true; // すでに置いた飾りのそば
+  // 2026/12/09 修正(実機報告: おばばの家を出た直後に詰まる): 飾りの当たり判定半径と
+  // プレイヤー半径(0.5)を余白に含める。従来は飾りの中心だけ見ていたため、屋台(r0.85)が
+  // 入口の脇1.92に置かれて入口前のポケットを塞いだり、隠し宝箱の脇2.24で宝箱への道を
+  // 塞いだりした。最終保証は setupStageVillage 末尾の到達確認(ensureVillageDecorReachability)。
+  const decorBlocked = (x: number, z: number, decorR: number): boolean => {
+    if (Math.abs(x) < 2.2 + decorR && z > -half - 0.5 && z < -half + 3.4 + decorR) return true; // 北のゲートの前
+    if (Math.hypot(x, z - (half - 2)) < 2.2 + decorR) return true;               // プレイヤーの開始位置のまわり
+    for (const p of placedDecors) if (Math.hypot(x - p.x, z - p.z) < 1.6 + decorR) return true; // すでに置いた飾りのそば
     if (!vtLayout) return false;
     for (const b of vtLayout.buildings) {
-      if (Math.abs(x - b.x) < b.w / 2 + 1.15 && Math.abs(z - b.z) < b.d / 2 + 1.15) return true; // 建物(少し余裕を持たせる)
+      if (Math.abs(x - b.x) < b.w / 2 + 1.15 + decorR && Math.abs(z - b.z) < b.d / 2 + 1.15 + decorR) return true; // 建物(少し余裕を持たせる)
       const fz = b.z + b.d / 2;                                                  // 建物の入口前(入口〜出た先の位置)
-      if (Math.abs(x - b.x) < 1.9 && z > fz - 0.3 && z < fz + 3.2) return true;
+      if (Math.abs(x - b.x) < 1.9 + decorR + 0.5 && z > fz - 0.3 - decorR && z < fz + 3.2 + decorR) return true;
     }
     const pts: [number, number][] = [vtLayout.barrel, vtLayout.hiddenChest, vtLayout.board, vtLayout.child];
-    for (const p of pts) if (Math.hypot(x - p[0], z - p[1]) < 1.7) return true;  // たる・隠し宝箱・かんばん・子ども
+    // たる・隠し宝箱・かんばん・子ども: 宝箱の到達半径1.3+プレイヤー0.5+余白0.3 を確保する
+    for (const p of pts) if (Math.hypot(x - p[0], z - p[1]) < decorR + 2.1) return true;
     if (vtShapeStr === 'L' && Math.hypot(x - 11.0, z + 3.0) < 3.4) return true;  // L字の村の港の水たまり
     return false;
   };
   const placedDecors: { x: number; z: number }[] = [];
+  villageVariationDecors = [];
   for (let i = 0; i < count; i++) {
+    const decorR = (i + stageNo) % 3 === 0 ? 0.85 : (i + stageNo) % 3 === 1 ? 0.5 : 0.45;
     const angle = ((i + 0.5) / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.32;
     const radius = Math.max(5.2, half - 1.5 - Math.random() * 1.4);
     let placed: { x: number; z: number; a: number } | null = null;
     for (const off of [0, 0.9, -0.9, 1.8, -1.8, 2.7, -2.7]) {
       const a = angle + off;
       const px = Math.cos(a) * radius, pz = Math.sin(a) * radius;
-      if (!decorBlocked(px, pz)) { placed = { x: px, z: pz, a }; break; }
+      if (!decorBlocked(px, pz, decorR)) { placed = { x: px, z: pz, a }; break; }
     }
     if (!placed) continue; // どこにも置けないときは、その飾りは置かない
     const x = placed.x, z = placed.z, ang = placed.a;
@@ -5186,7 +5255,7 @@ function decorateVillageVariation(stageNo: number, half: number): void {
       const roof = new THREE.Mesh(new THREE.ConeGeometry(0.95, 0.35, 4), makeMat(colors.accent));
       roof.rotation.y = Math.PI / 4; roof.position.y = 0.95; group.add(roof);
       addGroup(group, x, z, ang + Math.PI / 2);
-      obstacles.push({ x, z, r: 0.85 }); // 屋台は通り抜けられないようにする
+      const ob85 = { x, z, r: 0.85 }; obstacles.push(ob85); villageVariationDecors.push({ group, obstacle: ob85 }); // 屋台は通り抜けられないようにする
     } else if ((i + stageNo) % 3 === 1) {
       // 村の目印になる木箱/植木。小さくして歩行ルートから外す。
       const box = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.58, 0.58), makeMat(colors.main));
@@ -5194,7 +5263,7 @@ function decorateVillageVariation(stageNo: number, half: number): void {
       const leaf = new THREE.Mesh(new THREE.SphereGeometry(0.45, 8, 6), makeMat(colors.accent, colors.accent));
       leaf.position.y = 0.88; group.add(leaf);
       addGroup(group, x, z, ang);
-      obstacles.push({ x, z, r: 0.5 }); // 木箱/植木は通り抜けられないようにする
+      const ob50 = { x, z, r: 0.5 }; obstacles.push(ob50); villageVariationDecors.push({ group, obstacle: ob50 }); // 木箱/植木は通り抜けられないようにする
     } else {
       // 小さな食材バスケット。村に「何かを探しに来た」感じを足す。
       const basket = new THREE.Mesh(new THREE.TorusGeometry(0.35, 0.1, 8, 16), makeMat(colors.main));
@@ -5204,7 +5273,7 @@ function decorateVillageVariation(stageNo: number, half: number): void {
         food.position.set(px, 0.4, 0); group.add(food);
       });
       addGroup(group, x, z, ang);
-      obstacles.push({ x, z, r: 0.45 }); // かごは通り抜けられないようにする
+      const ob45 = { x, z, r: 0.45 }; obstacles.push(ob45); villageVariationDecors.push({ group, obstacle: ob45 }); // かごは通り抜けられないようにする
     }
   }
 }

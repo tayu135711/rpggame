@@ -134,10 +134,12 @@ window.getDecorationOwnedCount = getDecorationOwnedCount;
 function rollChestFurnitureKey(): string | null {
   if (!Array.isArray(DECORATION_ITEM_DEFS) || DECORATION_ITEM_DEFS.length === 0) return null;
   // 2026/12/08 追加(全図鑑達成報酬): 黄金の図鑑台(source='dex')は宝箱からは出さない
-  // 2026/12/09 追加(迷宮再設計 Phase 1): 隠しの家具(source='hidden')も宝箱抽選には入れない
-  const chestDefs = DECORATION_ITEM_DEFS.filter(d => d.source !== 'dex' && d.source !== 'hidden');
-  const unowned = chestDefs.filter(d => getDecorationOwnedCount(d.key) === 0);
-  const pool = unowned.length ? unowned : chestDefs;
+  const chestDefs = DECORATION_ITEM_DEFS.filter(d => d.source !== 'dex');
+  // 2026/12/09 追加(迷宮再設計 Phase 1): 隠しの家具(source='hidden')は宝箱抽選に入れず、
+  // 迷宮の隠し場所でのみ入手できるようにする
+  const chestPoolDefs = chestDefs.filter(d => d.source !== 'hidden');
+  const unowned = chestPoolDefs.filter(d => getDecorationOwnedCount(d.key) === 0);
+  const pool = unowned.length ? unowned : chestPoolDefs;
   // 宝箱でしか手に入らない4種 (おまつり・ボスラッシュ・ダイヤ限定だった家具) は
   // 金の宝箱28個×55%の範囲で集め切れるよう、未所持プールで3倍出やすくする
   // (均等だと4種そろう確率が約55%、3倍で約91%。2026/12/06 宝箱レア度)

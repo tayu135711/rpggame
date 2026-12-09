@@ -257,7 +257,7 @@ check('ダイヤショップにウィルオウィスプの掲載が無い',
   randFn = Math.random;
   const seen = new Set();
   for (let i = 0; i < 600; i++) seen.add(rollFurniture());
-  check('未所持の間は宝箱対象の18種が出うる(図鑑台は出ない)', seen.size === 18 && !seen.has('dexstand'), [...seen].join(','));
+  check('未所持の間は宝箱対象の18種が出うる(図鑑台・クリームのソファは出ない)', seen.size === 18 && !seen.has('dexstand') && !seen.has('creamsofa'), [...seen].join(','));
   // 17種所持済みにすると、残り1種だけが出る (未所持優先)
   decoDefs.forEach(d => { if (d.key !== 'trophy') inv[d.key] = 1; });
   let onlyTrophy = true;

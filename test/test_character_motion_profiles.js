@@ -439,6 +439,11 @@ check('味付けのひねりは基準+ひねりで決める(足さない)', fxSr
 check('回転攻撃は2回転して元の向きに戻る', fxSrc.includes('tp * (Math.PI * 4 + 0.5)'));
 check('平手打ち系は打撃の位置から戻る', fxSrc.includes('reachBack * (1 - easedBack)'));
 check('撃破の回転は時間で決める', fxSrc.includes('t * Math.PI * 3 * defeatSpin'));
+// 採点指摘(2026/12/09): 協力戦闘の被弾方向と弱点時のカメラ揺れ
+const coopSrc2 = read('js/battle-coop.ts');
+check('協力の連携攻撃の被弾は攻撃者基準の方向になる', coopSrc2.includes('weakness: plan.affinity > 1.0, sourceMesh: meshes[i] || null'));
+check('協力のフィニッシュの被弾も攻撃者基準の方向になる', coopSrc2.includes('{ big: true, sourceMesh: meshes[0] || null }'));
+check('弱点でもカメラの揺れは強めない(ヒットストップは残る)', fxSrc.includes('crit ? 0.36 : big ? 0.28 : 0.16') && !fxSrc.includes('weak ? 0.30') && fxSrc.includes('weak ? 110'));
 api.resetMotionParts(partModel);
 
 console.log(`\ncharacter motion profiles test: ${passed} passed, ${failed} failed`);

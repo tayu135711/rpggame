@@ -250,6 +250,167 @@ async function drainDialogues() {
   })()`);
   const md = JSON.parse(mazeDejavu);
   check('ステージ3の迷宮1階でデジャヴ表示が発火する', md.shown === true, mazeDejavu);
+  await drainDialogues();
+
+  /* ---- 村ではチョコの川の流れ判定も発火しない (2026/12/09 追加報告) ---- */
+  ev(`setupStage1();`);
+  await sleep(300);
+  await drainDialogues();
+  const villageRiver = ev(`(() => {
+    const drift = (typeof getChocoRiverDriftAt === 'function') ? getChocoRiverDriftAt(0, -4) : 'no-fn';
+    return JSON.stringify({ rivers: (typeof chocoRivers !== 'undefined' ? chocoRivers.length : -1), drift });
+  })()`);
+  const vr = JSON.parse(villageRiver);
+  check('村ではチョコの川が存在せず流れ判定も発火しない', vr.rivers === 0 && vr.drift === null, villageRiver);
+
+  /* ---- ステージ12: 村では落とし穴が発火しない ---- */
+  ev(`setupStage12();`);
+  await sleep(300);
+  await drainDialogues();
+  const villagePitfall = ev(`(() => {
+    const traps = (typeof STAGE12_PITFALL_TRAPS !== 'undefined') ? STAGE12_PITFALL_TRAPS : [];
+    let placed = false;
+    if (traps.length) {
+      const t = traps[0];
+      const cx = (t.minX !== undefined) ? (t.minX + t.maxX) / 2 : t.x;
+      const cz = (t.minZ !== undefined) ? (t.minZ + t.maxZ) / 2 : t.z;
+      if (typeof cx === 'number' && typeof cz === 'number') { window.player.position.set(cx, 0, cz); placed = true; }
+    }
+    const before = window.player.position.x + ',' + window.player.position.z;
+    updateStage12Pitfall();
+    updateStage12Room5Pitfall();
+    const after = window.player.position.x + ',' + window.player.position.z;
+    return JSON.stringify({ room: stage12ActiveRoom, active: stage12PitfallActive, placed, moved: before !== after });
+  })()`);
+  const vp = JSON.parse(villagePitfall);
+  check('ステージ12の村では落とし穴が発火しない', vp.room === null && vp.active === false && vp.moved === false, villagePitfall);
+
+  /* ---- ミニマップ: サイズ・ゲート壁・川マス (2026/12/09 実機報告) ---- */
+  ev(`setupStage1Floor1();`);
+  await sleep(300);
+  await drainDialogues();
+  const minimapData = ev(`(() => {
+    const gates = (typeof minimapGateWallRects === 'function') ? minimapGateWallRects() : [];
+    const riverKeys = (typeof minimapRiverCellKeys === 'function') ? [...minimapRiverCellKeys()] : [];
+    return JSON.stringify({
+      cols: window.MAZE_COLS, rows: window.MAZE_ROWS,
+      gridRows: currentMazeGrid ? currentMazeGrid.length : -1,
+      gridCols: currentMazeGrid && currentMazeGrid[0] ? currentMazeGrid[0].length : -1,
+      expRows: exploredCells.length,
+      expCols: exploredCells[0] ? exploredCells[0].length : -1,
+      gateCount: gates.length,
+      riverHas05: riverKeys.includes('0,5'),
+      riverHas65: riverKeys.includes('6,5'),
+      riverHas35: riverKeys.includes('3,5'),
+    });
+  })()`);
+  const mm = JSON.parse(minimapData);
+  check('ミニマップの元データが11x7の新レイアウトである',
+    mm.cols === 11 && mm.rows === 7 && mm.gridRows === 7 && mm.gridCols === 11 && mm.expRows === 7 && mm.expCols === 11, minimapData);
+  check('ミニマップに橋ゲート等の壁が描かれる(開いていないゲートが3枚)',
+    mm.gateCount === 3, minimapData);
+  check('ミニマップの川マスが川区間と一致し橋マスを含まない',
+    mm.riverHas05 === true && mm.riverHas65 === true && mm.riverHas35 === false, minimapData);
+
+  const gateAfterPress = ev(`(() => {
+    const btn = switchButtons.find(b => b.id === 'stage1-f1-bridge-switch');
+    if (btn) pressSwitchButton(btn);
+    const gates = (typeof minimapGateWallRects === 'function') ? minimapGateWallRects() : [];
+    return JSON.stringify({ found: !!btn, gateCount: gates.length });
+  })()`);
+  const gap = JSON.parse(gateAfterPress);
+  check('橋スイッチを押すとミニマップの橋ゲート壁が消える(深い隠しの1枚だけ残る)',
+    gap.found === true && gap.gateCount === 1, gateAfterPress);
+  await drainDialogues();
+
+  /* ---- カメラ: 迷宮の南端でもマップの外に出ない ---- */
+  const camSouth = ev(`(() => {
+    window.player.position.set(cellToWorldX(0), 0, cellToWorldZ(6));
+    updateCamera();
+    return JSON.stringify({ camZ: camera.position.z, camX: camera.position.x, pz: window.player.position.z });
+  })()`);
+  const cs = JSON.parse(camSouth);
+  check('南端でもカメラが迷宮の内側に収まる',
+    cs.camZ <= 7 * 5 / 2 - 0.8 + 1e-6 && cs.camZ > cs.pz, camSouth);
+
+  const camCenter = ev(`(() => {
+    window.player.position.set(0, 0, 0);
+    updateCamera();
+    return JSON.stringify({ camX: camera.position.x, camY: camera.position.y, camZ: camera.position.z });
+  })()`);
+  const cc = JSON.parse(camCenter);
+  check('迷宮の内側ではカメラ追従が従来どおり(オフセット0,9,7)',
+    Math.abs(cc.camX) < 1e-6 && Math.abs(cc.camY - 9) < 1e-6 && Math.abs(cc.camZ - 7) < 1e-6, camCenter);
+
+  /* ---- 壁ジオメトリ: フロスティングの波は設計範囲内(歪みでない) ---- */
+  const wallGeo = ev(`(() => {
+    if (typeof applyMazeVisualTheme === 'function') applyMazeVisualTheme(1);
+    const geo = createMazeWallGeometry(4, 2.5, 0.5);
+    const pos = geo.attributes.position;
+    let maxY = -Infinity, minTopY = Infinity, hasNaN = false;
+    for (let i = 0; i < pos.count; i++) {
+      const y = pos.getY(i);
+      if (!Number.isFinite(y)) hasNaN = true;
+      if (y > maxY) maxY = y;
+      if (y > 1.5 && y < minTopY) minTopY = y;
+    }
+    return JSON.stringify({ maxY, minTopY, hasNaN });
+  })()`);
+  const wg = JSON.parse(wallGeo);
+  check('壁の上端の波が設計範囲内(最大2.5・谷は1.9前後・NaNなし)',
+    wg.hasNaN === false && wg.maxY <= 2.5 + 1e-6 && wg.minTopY > 1.85 && wg.minTopY < 2.1, wallGeo);
+
+  /* ---- ミニマップ: 宝箱・出口の印は未探索でも出る (2026/12/09 ユーザー要望) ---- */
+  ev(`setupStage1Floor1();`);
+  await sleep(300);
+  await drainDialogues();
+  const markersUnexplored = ev(`(() => {
+    // 全マス未探索に戻してから印の一覧を見る
+    exploredCells = exploredCells.map(row => row.map(() => false));
+    const markers = minimapChestMarkers();
+    const ids = markers.map(m => m.id);
+    const exit = minimapExitMarker();
+    return JSON.stringify({
+      ids,
+      hasEmpty: markers.some(m => m.r === 0 && m.c === 2),
+      hasSecret: ids.includes('stage1-f1-riverbank-secret'),
+      hasDeep: ids.includes('stage1-f1-cream-sofa'),
+      normalCount: ids.filter(id => /^stage1-f1-chest-/.test(id || '')).length,
+      exit,
+    });
+  })()`);
+  const mu = JSON.parse(markersUnexplored);
+  check('未探索でも通常の宝箱の印が出る',
+    mu.normalCount >= 1 && mu.hasEmpty === true, markersUnexplored);
+  check('隠し宝箱(滝壺の秘密・深い隠しのソファ)は印が出ない',
+    mu.hasSecret === false && mu.hasDeep === false, markersUnexplored);
+  check('未探索でも出口(階段)の印が出る',
+    !!mu.exit && mu.exit.r === 0 && mu.exit.c === 10 && mu.exit.kind === 'stairs', markersUnexplored);
+
+  const markersOpened = ev(`(() => {
+    const target = chests.find(ch => /^stage1-f1-chest-/.test(ch.id || ''));
+    const before = minimapChestMarkers().some(m => m.id === target.id);
+    target.opened = true;
+    const after = minimapChestMarkers().some(m => m.id === target.id);
+    return JSON.stringify({ id: target.id, before, after });
+  })()`);
+  const mo = JSON.parse(markersOpened);
+  check('開封した宝箱の印は消える', mo.before === true && mo.after === false, markersOpened);
+
+  const hiddenClass = ev(`(() => JSON.stringify({
+    secret: isMinimapHiddenChest('stage1-f1-riverbank-secret'),
+    hiddenRoom: isMinimapHiddenChest('hidden-3-f0-chest'),
+    night: isMinimapHiddenChest('night-chest-2-0-20261209'),
+    deep: isMinimapHiddenChest('stage1-f1-cream-sofa'),
+    normal: isMinimapHiddenChest('stage1-f1-chest-2-3'),
+    switchTreasure: isMinimapHiddenChest('stage2-f1-switch-treasure'),
+    bossReward: isMinimapHiddenChest('stage1-boss-reward-chest'),
+    eventChest: isMinimapHiddenChest('stage101-cabin-chest'),
+  }))()`);
+  const hc = JSON.parse(hiddenClass);
+  check('隠し判定: 秘密・隠し部屋・夜・深い隠しは隠し、通常・宝物庫・ボス報酬・イベントは通常',
+    hc.secret === true && hc.hiddenRoom === true && hc.night === true && hc.deep === true
+    && hc.normal === false && hc.switchTreasure === false && hc.bossReward === false && hc.eventChest === false, hiddenClass);
 
   console.log(`\n結果: ${passed} passed, ${failed} failed`);
   process.exit(failed ? 1 : 0);

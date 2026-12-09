@@ -422,6 +422,42 @@ function buildFruitShelfProp() {
 }
 
 /**
+ * 窯の置物 (2026/12/09 追加・迷宮再設計 Phase 3)。
+ * ステージ8の深い隠し(窯の裏の壁を食べる)の報酬家具。小さな窯と焼きたてパン。
+ */
+function buildKilnOrnamentProp() {
+  const g = new THREE.Group();
+  const brickMat = new THREE.MeshStandardMaterial({ color: 0x9a5a34, flatShading: true, roughness: 0.9 });
+  const darkMat = new THREE.MeshStandardMaterial({ color: 0x3a2412, flatShading: true, roughness: 0.95 });
+  const breadMat = new THREE.MeshStandardMaterial({ color: 0xe8b96a, flatShading: true, roughness: 0.6 });
+  const base = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.14, 0.7), brickMat);
+  base.position.y = 0.07;
+  base.castShadow = true;
+  g.add(base);
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(0.42, 10, 8, 0, Math.PI * 2, 0, Math.PI / 2), brickMat);
+  dome.position.y = 0.14;
+  dome.scale.set(1, 0.85, 0.85);
+  dome.castShadow = true;
+  g.add(dome);
+  const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.26, 0.06), darkMat);
+  mouth.position.set(0, 0.26, 0.34);
+  g.add(mouth);
+  const chimney = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 0.3, 6), brickMat);
+  chimney.position.set(0.2, 0.55, -0.1);
+  chimney.castShadow = true;
+  g.add(chimney);
+  const bread = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 8), breadMat);
+  bread.position.set(-0.22, 0.2, 0.38);
+  bread.scale.set(1.2, 0.75, 0.9);
+  bread.castShadow = true;
+  g.add(bread);
+  const light = new THREE.PointLight(0xffa040, 0.6, 2.6, 2);
+  light.position.set(0, 0.3, 0.3);
+  g.add(light);
+  return g;
+}
+
+/**
  * キャンディケイン(縞模様の杖形あめ)。2026/08/31 追加。
  * ステージ1「ケーキのしま」向け。buildRockClusterPropの差し替え用プロップ。
  */

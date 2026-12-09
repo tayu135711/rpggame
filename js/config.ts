@@ -260,6 +260,8 @@ const STAGE_MAZE_SIZES: Record<number, StageMazeSize> = {
 // 階を指定して applyStageMazeSize を呼んだときだけ効く(指定なしの既存呼び出しは不変)。
 const STAGE_MAZE_FLOOR_SIZES: Record<number, Record<number, StageMazeSize>> = {
   1: { 1: { cols: 11, rows: 7 } }, // ケーキのしま1階「スポンジの回廊」: 横型11x7(2階は同心円9x9のまま)
+  // 2026/12/09 追加(迷宮再設計 Phase 3): パンのしま1階は現行の9x9のまま、2階「窯の中」は9x11
+  8: { 1: { cols: 9, rows: 9 }, 2: { cols: 9, rows: 11 } },
 };
 
 /** 指定ステージの迷路サイズをwindow.MAZE_COLS/MAZE_ROWSへ反映し、設定値を返す */

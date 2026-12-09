@@ -642,6 +642,70 @@ function setBgmTrackGainForSrc(src?: string): void {
   const file = src.split('/').pop() || '';
   bgmTrackGainFactor = BGM_TRACK_GAIN[file] ?? 1;
 }
+
+// 2026/12/09 追加(監視監査): BGMのループ継ぎ目の無音ギャップ対策。
+// 曲の頭と末尾にある無音(-50dB以下)を実測し、ループ時は無音区間を飛ばして
+// 継ぎ目なく回す。音源ファイル自体は変更しない(再生位置の制御だけ)。
+// 値は ffmpeg silencedetect(noise=-50dB) の実測。start=最初の音、end=最後の音の終わり。
+const BGM_LOOP_POINTS: Record<string, { start: number; end: number }> = {
+  'autumn_forest.bin': { start: 0.153, end: 106.231 },
+  'battle.bin': { start: 0.297, end: 211.267 },
+  'boss1.bin': { start: 0, end: 110.387 },
+  'boss_alt2.bin': { start: 0, end: 126.118 },
+  'boss_alt3.bin': { start: 0, end: 91.969 },
+  'desert.bin': { start: 0.161, end: 107.987 },
+  'dragon_stage.bin': { start: 0, end: 108.406 },
+  'forest_plain.bin': { start: 0.173, end: 150.698 },
+  'haunted_house.bin': { start: 0, end: 222.967 },
+  'island.bin': { start: 0.114, end: 81.786 },
+  'mysterious_forest.bin': { start: 0.431, end: 84.779 },
+  'peaceful_beach.bin': { start: 0.662, end: 87.414 },
+  'sea.bin': { start: 0.336, end: 176.520 },
+  'snow_stage.bin': { start: 0.428, end: 94.678 },
+  'stage1.bin': { start: 0.566, end: 180.982 },
+  'title.bin': { start: 0.321, end: 175.796 },
+  'upbeat_area.bin': { start: 0.127, end: 203.985 },
+};
+let bgmLoopWatcherStarted = false;
+function bgmLoopPointFor(file: string): { start: number; end: number } | null {
+  return BGM_LOOP_POINTS[file] || null;
+}
+function applyBgmLoopPoint(el: HTMLAudioElement, file: string, loop: boolean): void {
+  const point = loop ? bgmLoopPointFor(file) : null;
+  if (point) {
+    el.loop = false; // 継ぎ目は watcher / ended ハンドラで制御する
+    el.dataset.loopStart = String(point.start);
+    el.dataset.loopEnd = String(point.end);
+  } else {
+    el.loop = loop;
+    delete el.dataset.loopStart;
+    delete el.dataset.loopEnd;
+  }
+  if (!el.dataset.loopHandlerBound) {
+    el.dataset.loopHandlerBound = '1';
+    // タブ非表示中は rAF が止まるため、曲が終わった場合の受け皿
+    el.addEventListener('ended', () => {
+      const end = Number(el.dataset.loopEnd || 0);
+      if (!end) return;
+      el.currentTime = Number(el.dataset.loopStart || 0);
+      el.play().catch(() => {});
+    });
+  }
+  if (!bgmLoopWatcherStarted) {
+    bgmLoopWatcherStarted = true;
+    const tick = () => {
+      const active = getBgmEl();
+      if (active && !active.paused) {
+        const end = Number(active.dataset.loopEnd || 0);
+        if (end > 0 && active.currentTime >= end) {
+          active.currentTime = Number(active.dataset.loopStart || 0);
+        }
+      }
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }
+}
 function effectiveBgmVolume(): number {
   return clampAudioVolume(audioMuted ? 0 : bgmVolume * bgmDuckFactor * bgmTrackGainFactor);
 }
@@ -715,7 +779,7 @@ function playEncodedBgm(path: string, loop: boolean = true, fadeMs: number = 500
   const token = ++encodedBgmToken;
   resolveEncodedBgm(path).then((url) => {
     if (token !== encodedBgmToken) return; // 後から別の曲が指定されていたら捨てる
-    playBgm(url, loop, fadeMs);
+    playBgm(url, loop, fadeMs, path.split('/').pop() || '');
   }).catch(() => {
     if (token !== encodedBgmToken) return;
     // 復号に失敗したら島の曲へ逃がす。ただし島の曲自体が失敗した場合は
@@ -748,7 +812,7 @@ function maybePlayIslandAmbience(src?: string): void {
   } catch (e) { /* 環境音は失敗しても無視 */ }
 }
 
-function playBgm(src?: string, loop: boolean = true, fadeMs: number = 500): void {
+function playBgm(src?: string, loop: boolean = true, fadeMs: number = 500, loopKey: string = ''): void {
   setBgmTrackGainForSrc(src);
   maybePlayIslandAmbience(src);
   // .bin(エンコード済み音源)は復号してから鳴らす。呼び出し側は通常のパスと同じ扱いでよい。
@@ -763,7 +827,7 @@ function playBgm(src?: string, loop: boolean = true, fadeMs: number = 500): void
 
   if (!sourceChanged) {
     // 2026/09/24 修正: BGMの切り替えがおかしい(同じ曲を再開するたびに最初からになる)問題を修正
-    currentEl.loop = loop;
+    applyBgmLoopPoint(currentEl, loopKey || (src ? (src.split('/').pop() || '') : ''), loop);
     currentEl.volume = effectiveBgmVolume();
     // if (src) currentEl.currentTime = 0; // ← 同じ曲の場合に最初から再生し直すのをやめる
     currentEl.play().catch(() => {});
@@ -776,10 +840,18 @@ function playBgm(src?: string, loop: boolean = true, fadeMs: number = 500): void
   const nextEl = getBgmEl(nextSlot)!;
   const prevEl = currentEl;
 
-  nextEl.loop = loop;
+  const loopFile = loopKey || (src!.split('/').pop() || '');
+  applyBgmLoopPoint(nextEl, loopFile, loop);
   nextEl.setAttribute('data-src', src!);
   nextEl.src = src!;
-  nextEl.currentTime = 0;
+  const loopPoint = loop ? bgmLoopPointFor(loopFile) : null;
+  if (loopPoint && loopPoint.start > 0) {
+    const seekToStart = () => { try { nextEl.currentTime = loopPoint.start; } catch (e) { /* 読み込み前は無視 */ } };
+    nextEl.addEventListener('loadedmetadata', seekToStart, { once: true });
+    seekToStart();
+  } else {
+    nextEl.currentTime = 0;
+  }
   nextEl.volume = 0;
   nextEl.play().catch(() => {});
 

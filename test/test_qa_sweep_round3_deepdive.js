@@ -344,7 +344,7 @@ console.log('--- 4) ログインボーナス・日付ロジックの端境 ---')
   const src = read('js/login-bonus.ts');
   check('日付は Intl + Asia/Tokyo で統一されている', /timeZone: 'Asia\/Tokyo'/.test(src)
     && /new Intl\.DateTimeFormat\('sv-SE'/.test(src));
-  check('日またぎ: 受け取り日と今日が違えば開く', /if \(loginBonusLastDate === getLoginBonusDate\(\)\) return;/.test(src));
+  check('日またぎ: 受け取り日より今日が進んでいれば開く(単調ガード)', /if \(isLoginBonusClaimedForToday\(\)\) return;/.test(src) && /getLoginBonusDate\(\) <= loginBonusLastDate/.test(src));
   check('「あとで」で閉じた日はその日はもう出さない', /loginBonusDismissedDate = getLoginBonusDate\(\);/.test(src)
     && /if \(loginBonusDismissedDate === getLoginBonusDate\(\)\) return;/.test(src));
   // 2026/12/04 周期制: 「それ以上出ない」ではなく、周期の上限を超えた受け取りを止めるガード。
@@ -463,15 +463,15 @@ console.log('--- 4) ログインボーナス・日付ロジックの端境 ---')
     vm.runInContext('checkLoginBonus()', ctx);
     return modal.style.display === 'flex';
   })());
-  // S8(時計ロールバック)は修正なしと決まっている。挙動をピン留めするだけ:
-  // 受け取り日が未来(時計を戻した状態)でも、checkLoginBonus は「今日と違う日付」としか
-  // 見ないためモーダルが開き、もう一度受け取れてしまう。対策はしない(親の決定)。
-  check('[S8・修正なし] 時計を戻すと受け取り日が未来でもモーダルが開く(現状の挙動・対策なし)', (() => {
+  // S8(時計ロールバック): 2026/12/09 監視監査で単調ガードを入れた。
+  // 受け取り日が未来(時計を戻した状態)では「今日は受け取り済み」として開かず、
+  // 日付の往復で無限に受け取ることはできない。
+  check('[S8・対策済み] 時計を戻しても受け取り日が未来ならモーダルは開かない', (() => {
     vm.runInContext('loginBonusClaimedDays = 3; loginBonusLastDate = "2026-12-11"; loginBonusDismissedDate = "";', ctx);
     day(8); // 時計を 12/11 → 12/08 に戻した状態
     modal.style.display = 'none';
     vm.runInContext('checkLoginBonus()', ctx);
-    return modal.style.display === 'flex';
+    return modal.style.display !== 'flex';
   })());
 }
 

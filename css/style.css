@@ -9419,6 +9419,10 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   margin-bottom: 10px;
   /* 2026/12/07 修正: 一覧だけをスクロールさせ、「とじる」ボタンを常に見える位置に置く */
   overflow-y: auto;
+  /* 2026/12/09 修正(実機指摘): とくぎパネルと同じく、スクロールバーの出入りで
+     横幅が変わって横スクロールバーがちらつかないよう場所を常に確保する */
+  overflow-x: hidden;
+  scrollbar-gutter: stable;
   min-height: 0;
   flex: 1 1 auto;
 }
@@ -9506,6 +9510,11 @@ body:has(#battle-overlay[style*="flex"]) #toast {
 
 #skill-panel-scroll {
   overflow-y: auto;
+  /* 2026/12/09 修正(実機指摘): とくぎやキャラを切り替えるたびに縦スクロールバーが
+     出入りして横幅が変わり、下部に横スクロールバーがちらついていた。
+     スクロールバーの場所を常に確保し、横スクロールは出さない形にする */
+  overflow-x: hidden;
+  scrollbar-gutter: stable;
   min-height: 0;
   flex: 1 1 auto;
 }
@@ -9533,6 +9542,9 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   display: flex;
   align-items: center;
   gap: 6px;
+  /* 2026/12/09 修正(実機指摘): width:100% に padding と枠が足されて横にはみ出し、
+     横スクロールバーの原因になっていた。枠込みの幅にする */
+  box-sizing: border-box;
   width: 100%;
   font-size: 13px;
   font-weight: 700;

@@ -1602,6 +1602,17 @@ function scaleCoinReward(amount: number): number {
 const ENEMY_HP_MULT = 1.5;
 const ENEMY_ATK_MULT = 0.75;
 /**
+ * 2026/12/10 追加(総攻撃の強さ調整): 総攻撃・連携攻撃の1人ぶんダメージに掛ける倍率。
+ * 実測(scripts/measure-allout-damage.mjs): 従来は1人ぶん=通常攻撃そのままで、
+ * 育てたパーティ4体の合計は同帯の雑魚HPの118〜202%(帯中央147〜184%)あり、
+ * 対象が倒れると次の敵へ乗り換える仕様と合わせて複数体が一瞬で溶けていた。
+ * 0.42 を掛けると合計は帯中央で62〜69%(S17のみ77%)に収まり、
+ * 「とどめ用」の水準になる。連携攻撃はこの倍率の上に属性相性・自属性・コンボ倍率と
+ * フィニッシュ(合計の75%)が乗るため、栄養を使うぶん通常総攻撃より明確に強いまま。
+ * 通常攻撃・とくぎの倍率は変えていない。
+ */
+const ALL_OUT_DAMAGE_MULT = 0.42;
+/**
  * 2026/12/03 追加(dw): 敵ボスの必殺技の1人あたりのダメージ倍率。
  * performBossUltimateCore のメインの1撃だけに掛ける(doubleStrike の追撃には掛けない)。
  * おにぎりロードは別途 ultimateDmgMult 1.7(親が models-enemy-types.ts で設定)があり、
@@ -3427,6 +3438,7 @@ window.WIPE_PENALTY_COIN_RATIO = WIPE_PENALTY_COIN_RATIO;
 (window as any).scaleCoinReward = scaleCoinReward;
 (window as any).ENEMY_HP_MULT = ENEMY_HP_MULT;
 (window as any).ENEMY_ATK_MULT = ENEMY_ATK_MULT;
+(window as any).ALL_OUT_DAMAGE_MULT = ALL_OUT_DAMAGE_MULT;
 (window as any).BOSS_ULTIMATE_DMG_MULT = BOSS_ULTIMATE_DMG_MULT;
 (window as any).BOSS_WATER_HEAL_PCT = BOSS_WATER_HEAL_PCT;
 (window as any).scaleEnemyHp = scaleEnemyHp;

@@ -828,18 +828,19 @@ test('spawnBoss: currentStageNoが1/2/3の時にそれぞれ専用倍率を使�
 // ---------------------------------------------------------
 console.log('\n--- 16. 2026-09-11 Bug Fix Tests ---');
 
-test('executeAllOutAttack: ロック対象が倒れた後は次の敵へ選び直して総攻撃を続ける', () => {
+test('executeAllOutAttack: ロック対象が倒れたら次の敵へ乗り換えず総攻撃を終える', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'battle-commands.ts'), 'utf8');
   const fnMatch = src.match(/async function executeAllOutAttack[\s\S]*?\n}\n/);
   assert.ok(fnMatch, 'executeAllOutAttack関数が見つかること');
   const body = fnMatch[0];
   assert.ok(body.includes('focusTarget'), 'focusTarget変数でロック中の集中攻撃対象を追跡していること');
-  // 2026/12/02 変更: 以前は対象が倒れたら break して残りの味方が攻撃しなかった。
-  // 今は次の敵に選び直し、残りの味方も攻撃する(総攻撃バグAの修正)。
-  assert.ok(/if \(!focusTarget \|\| focusTarget\.hp <= 0\) focusTarget = aliveEnemies\[0\]/.test(body),
-    '対象が倒れたら次の敵に選び直すこと');
-  assert.ok(!/if \(!focusTarget \|\| focusTarget\.hp <= 0\) break;/.test(body),
-    '対象が倒れたときに break して総攻撃を終わらせないこと');
+  // 2026/12/10 仕様変更(ユーザー決定): 総攻撃は選んだ対象に集中し、対象が倒れたら
+  // 次の敵へ乗り換えずにそこで終了する(とどめ用の技)。2026/12/02 の
+  // 「次の敵に選び直して続ける」はこの仕様で置き換えた。
+  assert.ok(!/focusTarget = aliveEnemies\[0\]/.test(body),
+    '対象が倒れたら次の敵へ選び直さないこと');
+  assert.ok(/if \(!focusTarget \|\| focusTarget\.hp <= 0\) \{[\s\S]{0,200}?break;/.test(body),
+    '対象が倒れたら break して総攻撃を終えること');
 });
 
 test('executeSupportSkill/executeAttackSkill: 通常わざではtriggerSkillCutIn(必殺技専用演出)を呼んでいない', () => {

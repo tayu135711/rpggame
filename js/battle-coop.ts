@@ -737,9 +737,10 @@ function applyNutrientComboEffects(
     fighters.forEach((f: Fighter) => {
       if (f.hp <= 0) return;
       // 2026/12/02 追加(技ログ): バフの上書き(前の倍率→新しい倍率)を数える。OFFなら何もしない。
-      if (typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') window.skillLogBuffApplied(f.name, comboPlan.name, 'atk', f.atkBuffMult, comboPlan.atkBuff, turns);
-      f.atkBuffMult = comboPlan.atkBuff;
-      f.atkBuffTurns = turns;
+      const mergedCoopAtkBuff = (typeof mergeBuffMultState === 'function') ? mergeBuffMultState(f.atkBuffMult, f.atkBuffTurns, comboPlan.atkBuff, turns, 'higher') : { mult: comboPlan.atkBuff, turns };
+      if (typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') window.skillLogBuffApplied(f.name, comboPlan.name, 'atk', f.atkBuffMult, mergedCoopAtkBuff.mult, mergedCoopAtkBuff.turns);
+      f.atkBuffMult = mergedCoopAtkBuff.mult;
+      f.atkBuffTurns = mergedCoopAtkBuff.turns;
     });
     msgs.push(`味方の攻撃力UP(${turns}T)`);
   }
@@ -747,9 +748,10 @@ function applyNutrientComboEffects(
     fighters.forEach((f: Fighter) => {
       if (f.hp <= 0) return;
       // 2026/12/02 追加(技ログ): バフの上書き(前の倍率→新しい倍率)を数える。OFFなら何もしない。
-      if (typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') window.skillLogBuffApplied(f.name, comboPlan.name, 'def', f.defBuffMult, comboPlan.defBuff, turns);
-      f.defBuffMult = comboPlan.defBuff;
-      f.defBuffTurns = turns;
+      const mergedCoopDefBuff = (typeof mergeSharedBuffMultState === 'function') ? mergeSharedBuffMultState(f.defBuffMult, f.defBuffTurns, comboPlan.defBuff, turns) : { mult: comboPlan.defBuff, turns };
+      if (typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') window.skillLogBuffApplied(f.name, comboPlan.name, 'def', f.defBuffMult, mergedCoopDefBuff.mult, mergedCoopDefBuff.turns);
+      f.defBuffMult = mergedCoopDefBuff.mult;
+      f.defBuffTurns = mergedCoopDefBuff.turns;
     });
     msgs.push(turns === 1 ? '被ダメ半減(1T)' : `味方の防御UP(${turns}T)`);
   }

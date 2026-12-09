@@ -499,8 +499,9 @@ function resolvePvpRound(
   const applyDebuffEffects = (targetSide: PvpSide, targetIdx: number, skill: PvpSkill): void => {
     const target = teamFor(targetSide).fighters[targetIdx]!;
     if (skill.atkDebuffMult) {
-      target.atkDebuffMult = skill.atkDebuffMult;
-      target.atkDebuffTurns = skill.debuffTurns || 2;
+      const mergedPvpAtkDown = (typeof mergeBuffMultState === 'function') ? mergeBuffMultState(target.atkDebuffMult, target.atkDebuffTurns, skill.atkDebuffMult, skill.debuffTurns || 2, 'lower') : { mult: skill.atkDebuffMult, turns: skill.debuffTurns || 2 };
+      target.atkDebuffMult = mergedPvpAtkDown.mult;
+      target.atkDebuffTurns = mergedPvpAtkDown.turns;
       events.push({ type: 'debuff', side: targetSide, fighterIdx: targetIdx, stat: 'atkDown', moveName: skill.name });
     }
     if (skill.bindTarget) {
@@ -595,23 +596,27 @@ function resolvePvpRound(
         targetIdxs.forEach((targetIdx) => {
           const target = own.fighters[targetIdx]!;
           if (skill.atkBuffMult) {
-            target.atkBuffMult = skill.atkBuffMult;
-            target.atkBuffTurns = turns;
+            const mergedPvpAtkBuff = (typeof mergeBuffMultState === 'function') ? mergeBuffMultState(target.atkBuffMult, target.atkBuffTurns, skill.atkBuffMult, turns, 'higher') : { mult: skill.atkBuffMult, turns };
+            target.atkBuffMult = mergedPvpAtkBuff.mult;
+            target.atkBuffTurns = mergedPvpAtkBuff.turns;
             events.push({ type: 'buff', side, fighterIdx: targetIdx, stat: 'atk', moveName: skill.name });
           }
           if (skill.defBuffMult) {
-            target.defBuffMult = skill.defBuffMult;
-            target.defBuffTurns = turns;
+            const mergedPvpDefBuff = (typeof mergeSharedBuffMultState === 'function') ? mergeSharedBuffMultState(target.defBuffMult, target.defBuffTurns, skill.defBuffMult, turns) : { mult: skill.defBuffMult, turns };
+            target.defBuffMult = mergedPvpDefBuff.mult;
+            target.defBuffTurns = mergedPvpDefBuff.turns;
             events.push({ type: 'buff', side, fighterIdx: targetIdx, stat: 'def', moveName: skill.name });
           }
           if (skill.spdBuffMult) {
-            target.spdBuffMult = skill.spdBuffMult;
-            target.spdBuffTurns = turns;
+            const mergedPvpSpdBuff = (typeof mergeSharedBuffMultState === 'function') ? mergeSharedBuffMultState(target.spdBuffMult, target.spdBuffTurns, skill.spdBuffMult, turns) : { mult: skill.spdBuffMult, turns };
+            target.spdBuffMult = mergedPvpSpdBuff.mult;
+            target.spdBuffTurns = mergedPvpSpdBuff.turns;
             events.push({ type: 'buff', side, fighterIdx: targetIdx, stat: 'spd', moveName: skill.name });
           }
           if (skill.critBuffPct) {
-            target.critBuffPct = skill.critBuffPct;
-            target.critBuffTurns = turns;
+            const mergedPvpCritBuff = (typeof mergeBuffMultState === 'function') ? mergeBuffMultState(target.critBuffPct, target.critBuffTurns, skill.critBuffPct, turns, 'higher') : { mult: skill.critBuffPct, turns };
+            target.critBuffPct = mergedPvpCritBuff.mult;
+            target.critBuffTurns = mergedPvpCritBuff.turns;
             events.push({ type: 'buff', side, fighterIdx: targetIdx, stat: 'crit', moveName: skill.name });
           }
         });
@@ -636,8 +641,9 @@ function resolvePvpRound(
       case 'self': {
         actor.tauntTurns = skill.tauntTurns || 0;
         if (skill.selfDefBuffMult) {
-          actor.defBuffMult = skill.selfDefBuffMult;
-          actor.defBuffTurns = Math.max(actor.defBuffTurns || 0, skill.tauntTurns || 0);
+          const mergedPvpSelfDef = (typeof mergeSharedBuffMultState === 'function') ? mergeSharedBuffMultState(actor.defBuffMult, actor.defBuffTurns, skill.selfDefBuffMult, skill.tauntTurns || 0) : { mult: skill.selfDefBuffMult, turns: Math.max(actor.defBuffTurns || 0, skill.tauntTurns || 0) };
+          actor.defBuffMult = mergedPvpSelfDef.mult;
+          actor.defBuffTurns = mergedPvpSelfDef.turns;
         }
         events.push({ type: 'buff', side, fighterIdx: action.fighterIdx, stat: 'taunt', moveName: skill.name });
         break;

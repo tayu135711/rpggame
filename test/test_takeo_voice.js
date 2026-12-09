@@ -29,7 +29,8 @@ const CANONICAL_IDS = ['takeo_001', 'takeo_002', 'takeo_003', 'takeo_004', 'take
 const EXCLUDED_IDS = ['takeo_075', 'takeo_084', 'takeo_110', 'takeo_126'];
 // 2026/12/06: 「弁当につめる」改名で文言が変わった行。録音は旧文言のため再録音まで無音
 // 2026/12/07: オアシス削除で文面が変わった takeo_065/066 も追加
-const RENAME_PENDING_IDS = ['takeo_005', 'takeo_006', 'takeo_048', 'takeo_072', 'takeo_065', 'takeo_066'];
+// 2026/12/09: 魚の胃袋回復廃止で文言が変わった takeo_011/012 も追加
+const RENAME_PENDING_IDS = ['takeo_005', 'takeo_006', 'takeo_048', 'takeo_072', 'takeo_065', 'takeo_066', 'takeo_011', 'takeo_012'];
 const RESERVED_IDS = ['takeo_147', 'takeo_148', 'takeo_149', 'takeo_150'];
 const SPLIT_IDS = ['takeo_019', 'takeo_038', 'takeo_062'];
 

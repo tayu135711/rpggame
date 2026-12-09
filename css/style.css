@@ -15695,6 +15695,7 @@ body.field-ui-blocked #hud {
 .present-card.claimed { opacity: .75; box-shadow: 2px 2px 0 var(--ink); }
 .present-info { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .present-title { font-size: var(--fs-sm); font-weight: 950; color: var(--plum); }
+.present-contents { font-size: var(--fs-xs); font-weight: 900; color: var(--ink); }
 .present-expiry { font-size: var(--fs-xs); font-weight: 800; opacity: .75; }
 .present-claim-btn { flex: 0 0 auto; background: var(--plum); box-shadow: 0 0 0 3px var(--gold), 3px 3px 0 var(--ink); }
 .present-claimed-chip {

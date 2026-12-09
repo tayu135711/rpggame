@@ -194,6 +194,37 @@ onlineUpdateBadges(false);
 
 // ---- プレゼントボックス ----
 
+// 中身表示用: アイテムID→ゲーム内の表示名。付与できるキー(ONLINE_PRESENT_ITEM_KEYS)と対応させる。
+const ONLINE_PRESENT_ITEM_NAMES: Record<string, string> = {
+potion: 'きずぐすり', potionM: 'いいきずぐすり', potionL: 'すごいきずぐすり', potionMax: 'まんたんぐすり',
+revive: 'ふっかつのくすり', reviveM: 'いいふっかつのくすり', reviveMax: 'せいなるふっかつのくすり',
+mpPotion: 'MPのくすり', catchInsurance: 'もういっかい！', expBoostBattles: 'けいけんブースト', sweetScent: 'あまい香り',
+};
+
+/** 中身(contents / payload)を表示用の文字列リストにする。知らないIDは出さない(付与もされないため)。 */
+function onlinePresentContentsParts(contents: any): string[] {
+const parts: string[] = [];
+if (!contents || typeof contents !== 'object') return parts;
+const coins = Math.floor(Number(contents.coins) || 0);
+if (coins > 0) parts.push(`コイン${coins}`);
+if (Array.isArray(contents.items)) {
+for (const entry of contents.items) {
+const name = ONLINE_PRESENT_ITEM_NAMES[String((entry && entry.id) || '')];
+const qty = Math.max(0, Math.floor(Number(entry && entry.qty) || 0));
+if (name && qty > 0) parts.push(qty > 1 ? `${name}×${qty}` : name);
+}
+}
+return parts;
+}
+
+/** 受け取りトースト用に中身を要約する。品目が多いときは先頭3つ＋「など」。 */
+function onlinePresentReceivedToast(contents: any): string {
+const parts = onlinePresentContentsParts(contents);
+if (parts.length === 0) return 'プレゼントを受け取りました！';
+const shown = parts.slice(0, 3).join('、');
+return `${shown}${parts.length > 3 ? 'など' : ''}を受け取りました！`;
+}
+
 function onlineOpenPresents(): void {
 if (onlineDialogueBusy()) return;
 onlineEnsureCloudStarted();
@@ -223,6 +254,9 @@ for (const item of items) {
 const card = onlineFeatureEl2('div', `present-card${item.claimed ? ' claimed' : ''}`);
 const info = onlineFeatureEl2('div', 'present-info');
 info.append(onlineFeatureEl2('span', 'present-title', String(item.title || 'プレゼント')));
+// 中身が分かるときはカードに出す(受け取り済みでも出す)。旧サーバー応答では contents が無く、何も出ない。
+const contentsParts = onlinePresentContentsParts(item.contents);
+if (contentsParts.length > 0) info.append(onlineFeatureEl2('span', 'present-contents', `中身：${contentsParts.join('、')}`));
 const expiry = onlineFormatDate(item.expiresAt);
 if (expiry) info.append(onlineFeatureEl2('span', 'present-expiry', `期限: ${expiry}`));
 card.append(info);
@@ -548,7 +582,7 @@ localStorage.setItem(ONLINE_PRESENT_PENDING_KEY, JSON.stringify(pending));
 } catch (err) { /* noop */ }
 const grantedBefore = onlinePresentGrantedIds().includes(String(item.id));
 onlineProcessPendingPresentGrants();
-showToast(grantedBefore ? '受け取り済みでした' : 'プレゼントを受け取りました！');
+showToast(grantedBefore ? '受け取り済みでした' : onlinePresentReceivedToast(payload));
 onlineRerenderPresentsIfOpen();
 } else if (result.status === 409 || (result.body && (result.body.errorCode === 'already_claimed' || result.body.errorCode === 'alreadyClaimed'))) {
 // サーバー側は受け取り済み。控えが残っていればここで付与する
@@ -572,7 +606,7 @@ localStorage.setItem(ONLINE_PRESENT_PENDING_KEY, JSON.stringify(pending));
 }
 // 2026/12/09 効果音見直し: プレゼント受け取り成功にファンファーレを付けた
 if (rescued && typeof (window as any).SFX !== 'undefined' && typeof (window as any).SFX.fanfare === 'function') (window as any).SFX.fanfare();
-showToast(rescued ? 'プレゼントを受け取りました！' : '受け取り済みでした');
+showToast(rescued ? onlinePresentReceivedToast(payload) : '受け取り済みでした');
 onlineRerenderPresentsIfOpen();
 } else if (result.status === 410) {
 showToast('このプレゼントは期限切れです');

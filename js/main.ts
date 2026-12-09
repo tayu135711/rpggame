@@ -930,6 +930,17 @@ function animate() {
           velX = adjusted.x; velZ = adjusted.z;
         }
       }
+      // 2026/12/09 追加(迷宮再設計 Phase 3・ステージ6): 回転寿司のベルトの
+      // 帯の中では逆向きに歩けない(チョコの川と同じ上流成分の打ち消し)。
+      // 運搬は updateStage6Belt 側のドリフトが行う。
+      if (typeof (window as any).getStage6BeltDriftAt === 'function' && typeof (window as any).chocoRiverRemoveUpstreamComponent === 'function') {
+        const beltDrift = (window as any).getStage6BeltDriftAt(player.position.x, player.position.z)
+          ?? (window as any).getStage6BeltDriftAt(player.position.x + velX * dt, player.position.z + velZ * dt);
+        if (beltDrift) {
+          const adjusted = (window as any).chocoRiverRemoveUpstreamComponent(velX, velZ, beltDrift);
+          velX = adjusted.x; velZ = adjusted.z;
+        }
+      }
       // 2026/12/09 追加(迷宮再設計 Phase 2): ゼリーの床の上では滑り方向の
       // 速度に置き換わり、入力では止まれない (終了判定は updateJellyFloors 側)。
       if (typeof (window as any).getJellySlideVelocity === 'function') {
@@ -1008,6 +1019,8 @@ function animate() {
     if (typeof updateStage8GuardHint === 'function') updateStage8GuardHint();
     if (typeof updateStage7HeatGauge === 'function') updateStage7HeatGauge();
     if (typeof updateStage6Tide === 'function') updateStage6Tide();
+    // 2026/12/09 追加(迷宮再設計 Phase 3): ステージ6のベルト・金の皿の門・滝・漂流瓶
+    if (typeof updateStage6Belt === 'function') updateStage6Belt(dt);
     if (typeof updateStage3Dejavu === 'function') updateStage3Dejavu();
     // 会話キャラクターの歩み寄り/退場演出 (2026/08/14 追加)
     if (typeof updateDialogueEntrance === 'function') updateDialogueEntrance(dt);

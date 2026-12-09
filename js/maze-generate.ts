@@ -3609,7 +3609,7 @@ if (typeof window !== 'undefined') (window as any).updateNutritionDoors = update
 
 interface CrackedSecret {
   id: string;
-  kind: 'stone' | 'shelf' | 'tree' | 'bamboo';
+  kind: 'stone' | 'shelf' | 'tree' | 'bamboo' | 'shell';
   x: number; z: number;
   mesh: any;
   crackMesh: any;
@@ -3690,6 +3690,22 @@ function buildCrackedSecretMesh(kind: CrackedSecret['kind']): any {
       melon.position.set(Math.cos(i * 2.1) * 0.6, 1.45, Math.sin(i * 2.1) * 0.6);
       g.add(melon);
     }
+  } else if (kind === 'shell') {
+    // shell: 水面の貝殻の模様 (扇形に並んだ貝殻。ステージ6の浅い隠し)
+    const shellMat = new THREE.MeshStandardMaterial({ color: 0xf6e3c8, flatShading: true, roughness: 0.45, emissive: 0x8a6a3a, emissiveIntensity: 0.25 });
+    const shellMat2 = new THREE.MeshStandardMaterial({ color: 0xffc8d8, flatShading: true, roughness: 0.45, emissive: 0x8a4a5a, emissiveIntensity: 0.25 });
+    for (let i = 0; i < 7; i++) {
+      const a = (i / 6 - 0.5) * 1.9;
+      const shell = new THREE.Mesh(new THREE.SphereGeometry(0.17, 7, 5), i % 2 === 0 ? shellMat : shellMat2);
+      shell.scale.set(1, 0.35, 1.3);
+      shell.position.set(Math.sin(a) * 0.75, 0.16, Math.cos(a) * 0.55);
+      shell.rotation.y = a;
+      g.add(shell);
+    }
+    const center = new THREE.Mesh(new THREE.SphereGeometry(0.2, 7, 5), shellMat2);
+    center.scale.set(1, 0.35, 1.3);
+    center.position.y = 0.16;
+    g.add(center);
   } else {
     // bamboo: 竹の影 (細い竹を数本立て、影の模様を手がかりにする)
     const bambooMat = new THREE.MeshStandardMaterial({ color: 0x3a6a2e, flatShading: true, roughness: 0.8 });
@@ -3745,6 +3761,7 @@ function applyCrackedSecretOpenedVisual(secret: CrackedSecret): void {
   if (secret.kind === 'stone') secret.mesh.position.y = -0.35;
   else if (secret.kind === 'shelf') secret.mesh.position.x += 1.1;
   else if (secret.kind === 'bamboo') secret.mesh.rotation.z = 0.5;
+  else if (secret.kind === 'shell') secret.mesh.position.y = -0.08;
 }
 
 function openCrackedSecret(secret: CrackedSecret): void {
@@ -5544,7 +5561,8 @@ function openChest(chest: MazeChest): void {
     // 2026/12/09 追加(迷宮再設計 Phase 1): ステージ1の隠し宝箱は中身を固定する
     // (深い隠し=クリームのソファ、浅い隠し=きずぐすり。どちらも1品だけ)
     const fixedFurnitureKey = chest.id === 'stage1-f1-cream-sofa' ? 'creamsofa' : null;
-    const fixedConsumableKey = chest.id === 'stage1-f1-riverbank-secret' ? 'potion' : null;
+    const fixedConsumableKey = chest.id === 'stage1-f1-riverbank-secret' ? 'potion'
+      : chest.id === 'stage6-f1-shell-secret' ? 'potion' : null;
     // 2026/12/09 追加(迷宮再設計 Phase 2): イベント解放の金箱と隠し部屋の金箱は
     // 装備★4上限。目玉 (★5の特技変更装備等) も出さない (星5はボス再戦・本線金箱・試練のみ)。
     const starCappedChest = isStarCappedChestId(chest.id);

@@ -90,6 +90,8 @@ const DECORATION_ITEM_DEFS: DecorationItemDef[] = [
   { key: 'sunsetparasol', label: 'ゆうやけのパラソル席', build: () => buildParasolTable(0xf28c4b), icon: '🌇', price: 140, theme: '海', source: 'shop', starter: false, unlockStage: 16 , effect: { hp: 6 }},
   { key: 'bamboolantern', label: '竹の行灯',   build: () => buildBambooLanternProp(), icon: '🏮', price: 0,  theme: '和風', source: 'hidden', starter: false, effect: { mp: 2 }},
   { key: 'fruitshelf',    label: 'フルーツの棚', build: () => buildFruitShelfProp(),    icon: '🍎', price: 0,  theme: 'お菓子', source: 'hidden', starter: false, effect: { hp: 4 }},
+  // 2026/12/09 追加(迷宮再設計 Phase 3): ステージ6の深い隠し(滝の裏)の家具。
+  { key: 'shipwheel',     label: '船の舵輪',   build: () => buildShipWheelProp(),     icon: '🛞', price: 0,  theme: '海',   source: 'hidden', starter: false, effect: { atk: 1 }},
 ];
 
 /** ピッカーでテーマ別に並べる順番 */
@@ -329,7 +331,7 @@ window.rollChestFurnitureKey = rollChestFurnitureKey;
 // デコ部屋やパラソルのような大きい家具で通り抜けたり、小物の周りで
 // 必要以上に道を塞いだりする。
 const DECORATION_OBSTACLE_RADII: Record<string, number> = {
-  bench: 0.8, flowerbed: 0.95, lantern: 0.55, cottage: 1.25, bamboolantern: 0.45, fruitshelf: 0.75,
+  bench: 0.8, flowerbed: 0.95, lantern: 0.55, cottage: 1.25, bamboolantern: 0.45, fruitshelf: 0.75, shipwheel: 0.6,
   lamppost: 0.48, parasol: 1.05, cratebuoy: 0.72,
   // 2026/12/03 追加(cz): 新家具10種の半径。干し網(幅2.4)・倒木は横に長いので大きめ。
   palmtree: 0.55, rock: 0.6, berrybush: 0.7, fallenlog: 0.9, signboard: 0.5,
@@ -387,7 +389,7 @@ const DECORATION_SLOTS: DecorationSlot[] = [
 // 所持数・設置状況(varなのでconst宣言と違いwindowへ自動で乗る。セーブ/ロード対象)
 var decorationInventory: Record<string, number> = { bench: 0, flowerbed: 0, lantern: 0, cottage: 0, lamppost: 0, parasol: 0, cratebuoy: 0, palmtree: 0, rock: 0, berrybush: 0, fallenlog: 0, signboard: 0, dryingnet: 0, cupcake: 0, candycane: 0, glowmushroom: 0, willowisp: 0, trophy: 0, dexstand: 0, creamsofa: 0,
   // 2026/12/09 追加(店の品揃えパワーアップ): 節目の家具8種
-  leafytree: 0, shellpile: 0, pinetree: 0, starfish: 0, tidepool: 0, lookout: 0, hydrangea: 0, sunsetparasol: 0, bamboolantern: 0, fruitshelf: 0 };
+  leafytree: 0, shellpile: 0, pinetree: 0, starfish: 0, tidepool: 0, lookout: 0, hydrangea: 0, sunsetparasol: 0, bamboolantern: 0, fruitshelf: 0, shipwheel: 0 };
 var placedDecorations: Record<string, string> = {}; // slotId -> itemKey
 
 // 2026/12/03 追加: じゆう配置(固定スポット以外に置いた飾り)と、スポット設置時の向き。

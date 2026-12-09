@@ -59,6 +59,9 @@ const generateCakeMaze = loadActualFunction('js/maze-stage1.ts', 'generateCakeMa
   currentMazeRooms: [], window: {}, generateMaze: () => null,
 }).invoke;
 const cakeUnwalkableKeys = loadActualFunction('js/maze-stage1.ts', 'cakeUnwalkableKeys').invoke;
+const generateSpongeCorridorMaze = loadActualFunction('js/maze-stage1.ts', 'generateSpongeCorridorMaze', {
+  SPONGE_COLS: 11, SPONGE_ROWS: 7, currentMazeRooms: [], window: {}, generateMaze: () => null,
+}).invoke;
 const wagashiPondRect = loadActualFunction('js/maze-stage2.ts', 'wagashiPondRect').invoke;
 const wagashiBridgeR = loadActualFunction('js/maze-stage2.ts', 'wagashiBridgeR', { wagashiPondRect }).invoke;
 const generateWagashiMaze = loadActualFunction('js/maze-stage2.ts', 'generateWagashiMaze', {
@@ -183,21 +186,26 @@ function independentRiverCheck(grid, cols, rows, goal, choice) {
 }
 
 function simulateFloor(label, grid, cols, rows, blockedKeys, opts) {
-  const goal = findFarthestCell(grid, cols, rows);
-  const ledger = createPlacementLedger(grid, cols, rows, goal.r, goal.c, {
+  const goal = opts.goal || findFarthestCell(grid, cols, rows);
+  // 台帳の距離計算用グリッド(ゲートで閉まる辺を閉じた版)を渡せる
+  const ledger = createPlacementLedger(opts.ledgerGrid || grid, cols, rows, goal.r, goal.c, {
     blockedKeys, rng: mulberry32(opts.seed),
   });
   ledger.claimFixed(0, 0, 'start');
   ledger.claimFixed(goal.r, goal.c, 'goal');
+  // 固定配置(川・橋・ギミック等)を先に確保する
+  for (const ec of (opts.extraClaims || [])) ledger.claimFixed(ec.r, ec.c, ec.owner);
   check(`${label}: ゴールへ到達できる`, ledger.goalDist > 0 && ledger.dist[goal.r][goal.c] === ledger.goalDist,
     `goalDist=${ledger.goalDist}`);
 
   if (opts.floor === 2) {
     // 固定宝箱: ゴールを除いた中で一番遠いセル(ステージ1はドアセルも除く)
     let deep = { r: 0, c: 0, d: -1 };
+    const deepExclude = new Set(opts.deepExclude || (opts.stage === 1 ? ['7,4', '3,4'] : []));
     for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
       if (r === goal.r && c === goal.c) continue;
-      if (opts.stage === 1 && ((r === 7 && c === 4) || (r === 3 && c === 4))) continue;
+      if (deepExclude.has(`${r},${c}`)) continue;
+      if (ledger.isClaimed(r, c)) continue;
       if (ledger.dist[r][c] > deep.d) deep = { r, c, d: ledger.dist[r][c] };
     }
     ledger.claimFixed(deep.r, deep.c, 'chest-fixed');
@@ -291,14 +299,10 @@ function simulateFloor(label, grid, cols, rows, blockedKeys, opts) {
 
   // 敵(数は現行どおり)
   if (opts.stage === 1 && opts.floor === 1) {
-    let tutorial = null;
-    for (const target of [2, 3, 1]) {
-      for (let r = 0; r < rows && !tutorial; r++) for (let c = 0; c < cols && !tutorial; c++) {
-        if (ledger.dist[r][c] === target && !ledger.isClaimed(r, c) && ledger.walkable(r, c)) tutorial = { r, c };
-      }
-      if (tutorial) break;
-    }
-    check(`${label}: 最初の敵(チュートリアル)を確保できる`, !!tutorial && ledger.claimFixed(tutorial.r, tutorial.c, 'enemy-tutorial'));
+    // チュートリアル敵は空っぽ宝箱(入口から2マス)から出る
+    check(`${label}: 空っぽ宝箱が入口から2マスにある`,
+      ledger.dist[0][2] === 2 && ledger.ownerAt(0, 2) === 'empty-chest',
+      `dist=${ledger.dist[0][2]} owner=${ledger.ownerAt(0, 2)}`);
   }
   let enemyPlaced = 0;
   for (let i = 0; i < opts.enemies; i++) {
@@ -333,7 +337,8 @@ function simulateFloor(label, grid, cols, rows, blockedKeys, opts) {
 
   // チョコの川(2026/12/09): 流れに逆らえないため、入口→ゴール向きで
   // 下流端から入口へ戻るループがある候補にだけ置ける
-  {
+  // (ステージ1の1階は川の区間を固定しているため、専用チェックで確かめる)
+  if (!opts.skipRiver) {
     const river = chooseRiverCandidate(grid, cols, rows, goal);
     if (opts.stage === 6) {
       // 渓谷は一本道で戻りループが無いため、現行レイアウトでは川を置かない
@@ -362,12 +367,167 @@ console.log('--- 壁の辺(手作り2x2) ---');
   check('2x2全壁に外周の辺が含まれる', edges.includes('V:0:0') && edges.includes('H:2:1') && edges.includes('H:0:0') && edges.includes('V:1:2'));
 }
 
-console.log('--- ステージ1(ケーキ 9x9) ---');
+console.log('--- ステージ1(1階スポンジの回廊 11x7 / 2階ケーキ 9x9) ---');
 {
-  const grid = generateCakeMaze(9, 9);
-  const blocked = cakeUnwalkableKeys(grid, 9, 9);
-  simulateFloor('S1F1', grid, 9, 9, blocked, { stage: 1, floor: 1, enemies: 5, seed: 101 });
-  simulateFloor('S1F2', grid, 9, 9, blocked, { stage: 1, floor: 2, enemies: 8, seed: 102 });
+  const SPONGE_RIVER_SEGMENTS = [
+    [{ r: 0, c: 5 }, { r: 1, c: 5 }, { r: 2, c: 5 }],
+    [{ r: 4, c: 5 }, { r: 5, c: 5 }, { r: 6, c: 5 }],
+  ];
+  const grid1 = generateSpongeCorridorMaze(11, 7);
+  const blocked1 = cakeUnwalkableKeys(grid1, 11, 7);
+  const riverClaims = [];
+  for (const seg of SPONGE_RIVER_SEGMENTS) for (const cell of seg) riverClaims.push({ r: cell.r, c: cell.c, owner: 'river' });
+  simulateFloor('S1F1', grid1, 11, 7, blocked1, {
+    stage: 1, floor: 1, enemies: 5, seed: 101, goal: { r: 0, c: 10 }, skipRiver: true,
+    extraClaims: [
+      ...riverClaims,
+      { r: 3, c: 5, owner: 'bridge' },
+      { r: 6, c: 1, owner: 'gimmick' },
+      { r: 0, c: 2, owner: 'empty-chest' },
+      { r: 6, c: 4, owner: 'chest-fixed' },
+      { r: 5, c: 4, owner: 'gimmick' },
+      { r: 0, c: 7, owner: 'gimmick' },
+      { r: 2, c: 10, owner: 'gimmick' },
+      { r: 5, c: 7, owner: 'gimmick' },
+      { r: 6, c: 10, owner: 'hidden-deep' },
+    ],
+  });
+
+  // 川の区間ごとの検証(実コードの検証+独立BFS)
+  SPONGE_RIVER_SEGMENTS.forEach((seg, i) => {
+    const v = validateChocoRiverPlacement(grid1, 11, 7, 0, 0, 0, 10, seg, 'z');
+    check(`S1F1: チョコの川${i + 1}の配置検証を通る`, v.ok && v.dirSign === 1, v.reason);
+    if (v.ok) {
+      const ind = independentRiverCheck(grid1, 11, 7, { r: 0, c: 10 }, { axis: 'z', cells: seg, v });
+      check(`S1F1: 川${i + 1}は入口→ゴール向きで下流端から入口へ戻れる`,
+        ind.monotonic && ind.startToGoal && ind.downstreamToStart, JSON.stringify(ind));
+    }
+  });
+
+  // 橋が無いと東へ渡れない(橋セルを塞いだBFSでゴールへ届かない)
+  {
+    const openEdge = (r1, c1, r2, c2) => {
+      const a = grid1[r1][c1], b = grid1[r2][c2];
+      if (r2 === r1 - 1) return !a.walls.N && !b.walls.S;
+      if (r2 === r1 + 1) return !a.walls.S && !b.walls.N;
+      if (c2 === c1 - 1) return !a.walls.W && !b.walls.E;
+      if (c2 === c1 + 1) return !a.walls.E && !b.walls.W;
+      return false;
+    };
+    const reachWithoutBridge = () => {
+      const seen = new Set(['0,0']); const q = [[0, 0]];
+      while (q.length) {
+        const [r, c] = q.shift();
+        if (r === 0 && c === 10) return true;
+        for (const [dr, dc] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+          const nr = r + dr, nc = c + dc;
+          if (nr < 0 || nr >= 7 || nc < 0 || nc >= 11 || seen.has(`${nr},${nc}`)) continue;
+          if (nr === 3 && nc === 5) continue; // 橋セルを塞ぐ
+          // 川の東岸は壁なので、橋なしでは東へ出られないはず
+          if (!openEdge(r, c, nr, nc)) continue;
+          seen.add(`${nr},${nc}`); q.push([nr, nc]);
+        }
+      }
+      return false;
+    };
+    check('S1F1: 橋が無いと東の階段へ渡れない', !reachWithoutBridge());
+  }
+
+  // 隠し2件とスイッチの置き場所
+  {
+    const ledger1 = createPlacementLedger(grid1, 11, 7, 0, 10, { blockedKeys: blocked1, rng: mulberry32(101) });
+    check('S1F1: 滝壺の宝箱(浅い隠し)が本線から見えない',
+      ledger1.offPath[6][4] >= 2 && !ledger1.visibleFromMainPath(6, 4),
+      `offPath=${ledger1.offPath[6][4]}`);
+    check('S1F1: 深い隠しの小部屋が本線から見えない',
+      ledger1.offPath[6][10] >= 2 && !ledger1.visibleFromMainPath(6, 10),
+      `offPath=${ledger1.offPath[6][10]}`);
+    const deepCell = grid1[6][10];
+    check('S1F1: 深い隠しの入口は西側の1辺だけ',
+      !deepCell.walls.W && deepCell.walls.N && deepCell.walls.E && deepCell.walls.S);
+    const switchRatio = ledger1.ratio(6, 1);
+    check('S1F1: いちごの重しスイッチが距離帯40〜70%にある',
+      ledger1.dist[6][1] >= 0 && switchRatio >= 0.4 && switchRatio <= 0.7,
+      `ratio=${switchRatio.toFixed(2)}`);
+    check('S1F1: 川のセルは東岸へ開いていない(橋だけが渡れる)',
+      [0, 1, 2, 4, 5, 6].every(r => grid1[r][5].walls.E && grid1[r][6].walls.W));
+  }
+
+  // プリンの床(5,4): 南へ跳ねると壁の向こうの水たまり(6,4)へ届き、
+  // 東は川なので跳ねても川を越えられない。着地点からは歩いて入口へ戻れる
+  {
+    const riverKeys = new Set();
+    for (const seg of SPONGE_RIVER_SEGMENTS) for (const cell of seg) riverKeys.add(`${cell.r},${cell.c}`);
+    const landingOk = (r, c) => r >= 0 && r < 7 && c >= 0 && c < 11 && !riverKeys.has(`${r},${c}`)
+      && (!grid1[r][c].walls.N || !grid1[r][c].walls.S || !grid1[r][c].walls.E || !grid1[r][c].walls.W);
+    check('S1F1: プリンの床の南の着地点が水たまりの宝箱セル', landingOk(6, 4) && grid1[5][4].walls.S && grid1[6][4].walls.N);
+    check('S1F1: プリンの床から東へ跳ねても川を越えられない', !landingOk(5, 5));
+    check('S1F1: プリンの床の北・西の着地点も安全', landingOk(4, 4) && landingOk(5, 3));
+    // 着地点(6,4)から入口(0,0)へ歩いて戻れる
+    const seen = new Set(['6,4']); const q = [[6, 4]];
+    let back = false;
+    while (q.length) {
+      const [r, c] = q.shift();
+      if (r === 0 && c === 0) { back = true; break; }
+      for (const [dr, dc] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+        const nr = r + dr, nc = c + dc;
+        if (nr < 0 || nr >= 7 || nc < 0 || nc >= 11 || seen.has(`${nr},${nc}`)) continue;
+        const a = grid1[r][c], b = grid1[nr][nc];
+        const open = (dr === -1 && !a.walls.N && !b.walls.S) || (dr === 1 && !a.walls.S && !b.walls.N)
+          || (dc === -1 && !a.walls.W && !b.walls.E) || (dc === 1 && !a.walls.E && !b.walls.W);
+        if (!open) continue;
+        seen.add(`${nr},${nc}`); q.push([nr, nc]);
+      }
+    }
+    check('S1F1: プリンの着地点から入口へ歩いて戻れる', back);
+  }
+
+  // 2階: 東ドア(2回目以降の入場)のレイアウトで検証する
+  const grid2 = generateCakeMaze(9, 9, 'E');
+  const blocked2 = cakeUnwalkableKeys(grid2, 9, 9);
+  // 台帳は近道の辺を閉じたグリッドで距離を計算する(実装と同じ)
+  const ledgerGrid2 = grid2.map(row => row.map(cell => ({
+    visited: cell.visited,
+    walls: { N: cell.walls.N, S: cell.walls.S, E: cell.walls.E, W: cell.walls.W },
+  })));
+  ledgerGrid2[4][1].walls.E = true;
+  ledgerGrid2[4][2].walls.W = true;
+  ledgerGrid2[4][3].walls.E = true;
+  ledgerGrid2[4][4].walls.W = true;
+  simulateFloor('S1F2', grid2, 9, 9, blocked2, {
+    stage: 1, floor: 2, enemies: 8, seed: 102, goal: { r: 4, c: 4 }, ledgerGrid: ledgerGrid2,
+    deepExclude: ['7,4', '4,5', '4,1', '4,3', '3,6', '4,2'],
+    extraClaims: [
+      { r: 3, c: 6, owner: 'heal' },
+      { r: 4, c: 2, owner: 'gimmick' },
+      { r: 4, c: 1, owner: 'reserved' },
+      { r: 4, c: 3, owner: 'reserved' },
+    ],
+  });
+  {
+    const grid2n = generateCakeMaze(9, 9, 'N');
+    const ledgerN = createPlacementLedger(grid2n, 9, 9, 4, 4, { blockedKeys: cakeUnwalkableKeys(grid2n, 9, 9), rng: mulberry32(103) });
+    check('S1F2: 北ドアでも中心へ到達できる', ledgerN.dist[4][4] > 0);
+    check('S1F2: 北ドアと東ドアで内側ドアの開口が違う',
+      !grid2n[3][4].walls.S && grid2n[4][5].walls.W && !grid2[4][5].walls.W && grid2[3][4].walls.S);
+    check('S1F2: 近道の通路が外側リングから中心まで開いている',
+      !grid2[4][0].walls.E && !grid2[4][1].walls.E && !grid2[4][2].walls.E && !grid2[4][3].walls.E);
+    const ledger2 = createPlacementLedger(ledgerGrid2, 9, 9, 4, 4, { blockedKeys: blocked2, rng: mulberry32(104) });
+    check('S1F2: 回復スポット(静かな間)がボスの手前にある',
+      ledger2.dist[3][6] > 0 && ledger2.dist[3][6] < ledger2.dist[4][4],
+      `healDist=${ledger2.dist[3][6]} bossDist=${ledger2.dist[4][4]}`);
+    // 固定宝箱は近道を閉じた距離で一番遠いセル(中のリングの北西)になる
+    let deep2 = { r: 0, c: 0, d: -1 };
+    const ex2 = new Set(['7,4', '4,5', '4,1', '4,3', '3,6', '4,2']);
+    for (let r = 0; r < 9; r++) for (let c = 0; c < 9; c++) {
+      if (r === 4 && c === 4) continue;
+      if (ex2.has(`${r},${c}`)) continue;
+      if (ledger2.dist[r][c] > deep2.d) deep2 = { r, c, d: ledger2.dist[r][c] };
+    }
+    check('S1F2: 固定宝箱が中のリングの奥にある',
+      deep2.r >= 2 && deep2.r <= 6 && deep2.c >= 2 && deep2.c <= 6,
+      `deep=${deep2.r},${deep2.c} d=${deep2.d}`);
+  }
 }
 
 console.log('--- ステージ2(わがし庭園 9x9) ---');
@@ -427,7 +587,7 @@ console.log('--- 配線の静的チェック ---');
     check(`stage${n}: 両フロアが辺ベース壁生成を使う`,
       (src.match(/buildMazeWallsFromGrid\(grid, cols, rows/g) || []).length >= 2);
     check(`stage${n}: 両フロアが配置台帳を開始する`,
-      (src.match(/beginMazePlacement\(grid, cols, rows/g) || []).length >= 2);
+      (src.match(/beginMazePlacement\((grid|ledgerGrid), cols, rows/g) || []).length >= 2);
     check(`stage${n}: 全セル×4方向の壁ループが残っていない`,
       !src.includes('if (cell.walls.S) addWallSegment(cx, cz + cellConst / 2'));
     check(`stage${n}: 固定宝箱IDが残っている`, src.includes(`stage${n}-f2-fixed-chest`));
@@ -444,6 +604,27 @@ console.log('--- 配線の静的チェック ---');
     gen.includes('function validateChocoRiverPlacement') && gen.includes('function chocoRiverRemoveUpstreamComponent')
     && gen.includes('流れが強くて 逆らえない'));
   check('main.ts が川の上流成分を打ち消す', read('js/main.ts').includes('chocoRiverRemoveUpstreamComponent'));
+  // 迷宮再設計 Phase 1(ステージ1パイロット)の配線
+  const stage1 = read('js/maze-stage1.ts');
+  check('stage1: スポンジの回廊の生成関数がある', stage1.includes('function generateSpongeCorridorMaze'));
+  check('stage1: 1階は階サイズ上書きで11x7になる', stage1.includes('applyStageMazeSize(1, 1)') && read('js/config.ts').includes('STAGE_MAZE_FLOOR_SIZES'));
+  check('stage1: 橋スイッチのグループIDがある', stage1.includes("'stage1-f1-bridge'") && stage1.includes("'stage1-f1-bridge-switch'"));
+  check('stage1: ろうそくのグループIDがある', stage1.includes("'stage1-f1-candles'"));
+  check('stage1: 川を配置検証つきで置く', stage1.includes('validateChocoRiverPlacement') && stage1.includes('spawnChocoRiver'));
+  check('stage1: 隠し宝箱のIDがある', stage1.includes('stage1-f1-riverbank-secret') && stage1.includes('stage1-f1-cream-sofa'));
+  check('stage1: 2階のドアずれ・近道・回復スポットがある',
+    stage1.includes('stage1F2DoorShifted') && stage1.includes("'stage1-f2-shortcut'") && stage1.includes('spawnHealSpot'));
+  check('宝箱: 隠しの固定報酬がある', gen.includes('stage1-f1-cream-sofa') && gen.includes('stage1-f1-riverbank-secret'));
+  check('家具: クリームのソファがある',
+    read('js/island-decoration.ts').includes("'creamsofa'") && read('js/models-scenery.ts').includes('function buildCreamSofa'));
+  check('会話: 空っぽ宝箱の3トーン選択肢がある',
+    read('js/story.ts').includes('stage1EmptyChest') && read('js/story.ts').includes("tone: 'serious'"));
+  check('stage1: プリンの床が置かれている',
+    stage1.includes('SPONGE_PUDDING_CELL') && stage1.includes('spawnPuddingFloor'));
+  check('プリンの床: 跳ねと着地検証の仕組みがある',
+    gen.includes('function updatePuddingFloors') && gen.includes('function puddingLandingOk')
+    && gen.includes('window.triggerPuddingBounce') && read('js/main.ts').includes('updatePuddingFloors(dt)'));
+  check('プリンの床: 見た目のビルダーがある', read('js/models-scenery.ts').includes('function buildPuddingFloor'));
   const pkg = JSON.parse(read('package.json'));
   check('package.json の test に組み込まれている', pkg.scripts.test.includes('node test/test_maze_placement.js'));
 }

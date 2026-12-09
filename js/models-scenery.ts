@@ -1216,6 +1216,97 @@ function buildBench() {
 }
 
 /**
+ * クリームのソファ (2026/12/09 追加: 迷宮再設計 Phase 1)
+ * ステージ1の深い隠しで手に入る家具。スポンジ色の座面にクリームの背もたれと
+ * いちごのクッションを載せた、ケーキみたいなソファ。
+ */
+function buildCreamSofa() {
+  const g = new THREE.Group();
+  const spongeMat = new THREE.MeshStandardMaterial({ color: 0xf2c078, flatShading: true });
+  const creamMat = new THREE.MeshStandardMaterial({ color: 0xfff6e8, flatShading: true });
+  const berryMat = new THREE.MeshStandardMaterial({ color: 0xe8455a, flatShading: true });
+  const leafMat = new THREE.MeshStandardMaterial({ color: 0x5aa860, flatShading: true });
+  // 座面(スポンジ)
+  const seat = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.32, 0.7), spongeMat);
+  seat.position.y = 0.28;
+  seat.castShadow = true;
+  g.add(seat);
+  // 座面のクリーム(少しはみ出す)
+  const seatCream = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.1, 0.76), creamMat);
+  seatCream.position.y = 0.47;
+  seatCream.castShadow = true;
+  g.add(seatCream);
+  // 背もたれ(クリーム)
+  const back = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.55, 0.18), creamMat);
+  back.position.set(0, 0.72, -0.28);
+  back.castShadow = true;
+  g.add(back);
+  // 肘掛け(クリームの渦のイメージで丸みのある箱)
+  [-0.72, 0.72].forEach(x => {
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.42, 0.7), creamMat);
+    arm.position.set(x, 0.55, 0);
+    arm.castShadow = true;
+    g.add(arm);
+    const swirl = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.16, 8), creamMat);
+    swirl.position.set(x, 0.84, 0.18);
+    g.add(swirl);
+  });
+  // 脚(スポンジ)
+  [-0.62, 0.62].forEach(x => {
+    [-0.24, 0.24].forEach(z => {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.14, 0.12), spongeMat);
+      leg.position.set(x, 0.07, z);
+      g.add(leg);
+    });
+  });
+  // いちごのクッション
+  const cushion = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 8), berryMat);
+  cushion.scale.set(1, 0.85, 0.7);
+  cushion.position.set(-0.32, 0.62, -0.12);
+  cushion.castShadow = true;
+  g.add(cushion);
+  const leaf = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.09, 6), leafMat);
+  leaf.position.set(-0.32, 0.78, -0.12);
+  g.add(leaf);
+  mergeStaticPropMeshes(g);
+  return g;
+}
+
+/**
+ * プリンの床 (2026/12/09 追加・迷宮再設計 Phase 1)
+ * 乗ると跳ねる床。プルプルの揺れは updatePuddingFloors 側で group の
+ * scale を揺らすため、ここでは静的マージしない。
+ */
+function buildPuddingFloor() {
+  const g = new THREE.Group();
+  const custardMat = new THREE.MeshStandardMaterial({ color: 0xf6cf6b, flatShading: true });
+  const caramelMat = new THREE.MeshStandardMaterial({ color: 0xc47b33, flatShading: true });
+  const cherryMat = new THREE.MeshStandardMaterial({ color: 0xd92b3a, flatShading: true });
+  const plateMat = new THREE.MeshStandardMaterial({ color: 0xfff6e8, flatShading: true });
+  // お皿
+  const plate = new THREE.Mesh(new THREE.CylinderGeometry(1.45, 1.2, 0.1, 18), plateMat);
+  plate.position.y = 0.05;
+  plate.receiveShadow = true;
+  g.add(plate);
+  // プリン本体(上が少し狭い台形)
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(1.02, 1.24, 0.52, 18), custardMat);
+  body.position.y = 0.36;
+  body.castShadow = true;
+  g.add(body);
+  // カラメルの天面(少し垂れるイメージで薄い円盤+縁)
+  const top = new THREE.Mesh(new THREE.CylinderGeometry(1.04, 1.0, 0.1, 18), caramelMat);
+  top.position.y = 0.65;
+  top.castShadow = true;
+  g.add(top);
+  // さくらんぼ
+  const cherry = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 8), cherryMat);
+  cherry.position.y = 0.84;
+  cherry.castShadow = true;
+  g.add(cherry);
+  return g;
+}
+
+/**
  * ビーチパラソル付きの丸テーブル+スツール (2026/08/13 追加)
  * ステージ3(フルーツパーラーのしま)の村エリア用。南国リゾートのカフェをイメージし、
  * 丸テーブル+パラソル+スツール2脚をひとまとめにしたグループとして返す。

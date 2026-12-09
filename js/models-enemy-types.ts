@@ -486,6 +486,17 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
     speedBonus: 8 },
   { name: 'カビケーキ調理長',     color: 0xf7d9e8, build: buildMoldyCakeChef,         baseHp: 145, atk: 19, catchMod: 1.1,  element: 'water', uncatchable: true,
     fleeResistance: 0.3, moveName: 'カビクリームまき' },
+  // --- イベント105「魚のうらみ」専用ボス(idx 80) 2026/12/09 ---
+  // 従来はステージ6のうに大王の流用だったのを、魚モチーフの新ボスに差し替え。
+  // 強さはイベント105の水準(ステージ9相当): S8ボス265/29とS9ボス340/33のあいだ。
+  // 必殺は「うらみの大波」で強化効果を洗い流す。魚のしもべも呼ぶ。
+  { name: 'ギョロリ大王',         color: 0x3f7f9e, build: buildGyoroKing,          baseHp: 300, captureBaseHp: 270, atk: 30, catchMod: 0.45, element: 'water',
+    fleeResistance: 0.9, bodySlam: true, captureRarityTier: 'miniboss', moveName: 'うらみの水しぶき', ultimateMotion: 'breath',
+    ultimateEffect: 'dispel',
+    ultimateDesc: 'うらみの大波を はき出す。大波が てき ぜんいんの 強化効果を すべて 洗い流してしまう',
+    summonAllyIndices: [18, 21, 22], // いくらの大群・魚系のしもべ
+    summonMoveName: '魚たちを よびだす',
+    evolvedName: '深海のギョロリ大王',   evolvedBuild: buildGyoroKingEvolved },
 ];
 
 // 2026/08/28 追加: const宣言がwindowに自動で乗らないバグの一括修正(詳細はconfig.ts参照)

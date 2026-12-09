@@ -2070,9 +2070,10 @@ function isEventStageUnlocked(stageNo: number): boolean {
     return cleared(12) || !!(garden && (garden.stationClears || 0) >= 1);
   }
   if (stageNo === 105) {
-    // 2026/12/08 追加: タケオに魚を10ぴきあげると解放 (クリア済み保護つき)
-    const need = (window as any).FISH_GRUDGE_UNLOCK_FISH || 10;
-    return !!(garden && ((garden.fishGivenToTakeo || 0) >= need || (garden.fishGrudgeClears || 0) >= 1));
+    // 2026/12/08 追加: タケオに魚を50ぴきあげると解放 (2026/12/09 に10ぴきから変更)。
+    // 解放済みフラグとクリア済み保護で、条件変更後も解放済みのプレイヤーを締め出さない。
+    const need = (window as any).FISH_GRUDGE_UNLOCK_FISH || 50;
+    return !!(garden && (garden.fishGrudgeUnlocked || (garden.fishGivenToTakeo || 0) >= need || (garden.fishGrudgeClears || 0) >= 1));
   }
   return true;
 }
@@ -2085,7 +2086,7 @@ function getEventStageUnlockHint(stageNo: number): string {
     102: 'ステージ11をクリアすると解放されます',
     103: 'ステージ8をクリアすると解放されます',
     104: 'ステージ12をクリアすると解放されます',
-    105: 'タケオに さかなを 10ぴき あげると解放されます',
+    105: `タケオに さかなを ${(window as any).FISH_GRUDGE_UNLOCK_FISH || 50}ぴき あげると解放されます`,
   };
   return hints[stageNo] ?? '探索を進めると解放されます';
 }
@@ -3426,6 +3427,9 @@ function openStageSelectScreen() {
   if (io) io.style.display = 'none';
   if (stageSelectScreenEl) stageSelectScreenEl.style.display = 'block';
   stageSelectOpen = true;
+  // 2026/12/09 追加: 初回出航の案内(指差し)は画面表示後でないと対象を測れないため、
+  // 表示直後にもう一度だけ案内判定を走らせる (sailing.ts)。
+  if (typeof (window as any).sailUpdateFirstDepartGuide === 'function') (window as any).sailUpdateFirstDepartGuide();
   (btnStageSelectExit as HTMLButtonElement | null)?.focus();
 
   // タブのメインをアクティブにする
@@ -3463,6 +3467,8 @@ function refreshEventTabLoginBadge(): void {
 }
 
 function closeStageSelectScreen() {
+  // 2026/12/09 追加: 初回出航の案内(指差し)が残らないよう閉じる側でも消す
+  if (typeof (window as any).sailHideFirstDepartGuide === 'function') (window as any).sailHideFirstDepartGuide();
   // 2026/12/05 追加(状態の組み合わせ対策): 島へ戻る/ステージへ出発する前に、
   // ステージ選択の上に開いたままのオーバーレイがあれば閉じる (開く側と対)。
   if (typeof closeAllVisibleOverlays === 'function') closeAllVisibleOverlays();

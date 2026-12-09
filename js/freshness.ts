@@ -505,7 +505,7 @@ const FOOD_CATEGORY_TABLE: Record<string, FoodCategoryValue> = {
   'カニマン': FOOD_CATEGORY.SEAFOOD, 'ケガ二マン': FOOD_CATEGORY.SEAFOOD,
   'さけにぎり坊や': FOOD_CATEGORY.SEAFOOD, 'たこやきボンバー': FOOD_CATEGORY.SEAFOOD,
   'まぐろ一太刀': FOOD_CATEGORY.SEAFOOD, 'えびフライ兵士': FOOD_CATEGORY.SEAFOOD,
-  'いくらの大群': FOOD_CATEGORY.SEAFOOD, 'うに大王': FOOD_CATEGORY.SEAFOOD,
+  'いくらの大群': FOOD_CATEGORY.SEAFOOD, 'うに大王': FOOD_CATEGORY.SEAFOOD, 'ギョロリ大王': FOOD_CATEGORY.SEAFOOD,
   // ステージ7: 焼肉(肉類) — カンピロバクター/大腸菌イメージ、長引く・低確率で行動不能もあり
   'ハンバーグ小僧': FOOD_CATEGORY.MEAT, 'ぎょうざ忍者': FOOD_CATEGORY.MEAT, 'からあげ番長': FOOD_CATEGORY.MEAT,
   'うでぐるぐるソーセージ': FOOD_CATEGORY.MEAT, 'しゃぶしゃぶゆらり': FOOD_CATEGORY.MEAT, '溶岩ステーキ王': FOOD_CATEGORY.MEAT,

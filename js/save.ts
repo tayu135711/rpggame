@@ -236,7 +236,7 @@ interface SaveData {
   // 2026/12/07: オアシス削除に伴い海賊討伐・日替わり等の項目を外した。
   // bossCleared は旧オアシスの船長の影の記録で、101解放保護のためだけに残す。
   // 旧セーブに残った削除済み項目は読み込み時に無視される。
-  eventGarden?: { bossCleared: boolean; wreckClears?: number; claimedWreckMilestones?: number[]; warehouseClears?: number; claimedWarehouseMilestones?: number[]; stationClears?: number; claimedStationMilestones?: number[]; marketClears?: number; claimedMarketMilestones?: number[] };
+  eventGarden?: { bossCleared: boolean; wreckClears?: number; claimedWreckMilestones?: number[]; warehouseClears?: number; claimedWarehouseMilestones?: number[]; stationClears?: number; claimedStationMilestones?: number[]; marketClears?: number; claimedMarketMilestones?: number[]; fishGivenToTakeo?: number; fishGrudgeUnlocked?: boolean; fishGrudgeClears?: number; claimedFishGrudgeMilestones?: number[] };
   // 旧セーブ読み込み専用 (2026/12/06 おまつり削除): おまつり屋台通りの進行。
   // v2→v3 マイグレーションが参照するため型だけ残す。書き込みはしない。
   festival?: { day: string; servedToday: string[]; totalServed: number; claimedStamps: number[]; migratedHarvest?: boolean };

@@ -1,7 +1,7 @@
 /*
   家具の効果 (2026/12/09 追加) の回帰テスト
    ・島に置いている家具の種類ごとに、なかま全員へ小さなボーナスが付く
-   ・同じ種類を複数置いても1回だけ。全種類置いた合計は HP+41/攻撃+8/MP+12
+   ・同じ種類を複数置いても1回だけ。全28種を置いた合計は HP+55/攻撃+9/MP+17
    ・黄金の図鑑台は記念品なので強さの効果は付けない
    ・置く/しまうで差分だけが反映され、現在HPはダメージ量を保つ(最大値を超えない)
    ・反映済み合計はセーブの任意項目に控え、読み込みで二重に足さない
@@ -70,12 +70,12 @@ const noEffectKeys = ev(`DECORATION_ITEM_DEFS.filter(d => !d.effect).map(d => d.
 check('効果が無いのは黄金の図鑑台だけ', JSON.stringify(noEffectKeys) === JSON.stringify(['dexstand']),
   `実際=${JSON.stringify(noEffectKeys)}`);
 const totals = ev(`window.computeDecorationBonuses(${JSON.stringify(allKeys)})`);
-check('全種類置いた合計は HP+41/攻撃+8/MP+12',
-  totals.hp === 41 && totals.atk === 8 && totals.mp === 12, `実際=${JSON.stringify(totals)}`);
+check('全28種を置いた合計は HP+55/攻撃+9/MP+17',
+  totals.hp === 55 && totals.atk === 9 && totals.mp === 17, `実際=${JSON.stringify(totals)}`);
 check('合計は図鑑ボーナス合計(HP+130/攻撃+18)より小さい', totals.hp < 130 && totals.atk < 18);
 const starterTotals = ev(`window.computeDecorationBonuses(DECORATION_ITEM_DEFS.filter(d => d.starter).map(d => d.key))`);
-check('最初の7種を全部置いた合計は HP+18/攻撃+1/MP+5',
-  starterTotals.hp === 18 && starterTotals.atk === 1 && starterTotals.mp === 5,
+check('最初の7種を全部置いた合計は HP+16/攻撃+1/MP+5',
+  starterTotals.hp === 16 && starterTotals.atk === 1 && starterTotals.mp === 5,
   `実際=${JSON.stringify(starterTotals)}`);
 const dupTotals = ev(`window.computeDecorationBonuses(['bench', 'bench', 'bench', 'flowerbed', 'flowerbed'])`);
 check('同じ種類を複数置いても1回だけ数える', dupTotals.hp === 5 && dupTotals.mp === 2,
@@ -86,8 +86,8 @@ const capTotals = ev(`(() => {
   DECORATION_ITEM_DEFS.pop();
   return t;
 })()`);
-check('合計上限(HP50/攻撃10/MP15)で止まる',
-  capTotals.hp === 50 && capTotals.atk === 10 && capTotals.mp === 15, `実際=${JSON.stringify(capTotals)}`);
+check('合計上限(HP60/攻撃10/MP20)で止まる',
+  capTotals.hp === 60 && capTotals.atk === 10 && capTotals.mp === 20, `実際=${JSON.stringify(capTotals)}`);
 check('効果の表示文(ベンチ)', ev(`window.getDecorationEffectText(window.getDecorationItemDef('bench'))`) === '最大HP+5');
 check('効果の表示文(黄金の図鑑台は記念品)',
   ev(`window.getDecorationEffectText(window.getDecorationItemDef('dexstand'))`).includes('記念品'));
@@ -110,18 +110,18 @@ check('固定スポットとじゆう配置の両方を種類で数える',
 
 ev(`placedDecorations = { decoB1: 'bench', decoB2: 'cottage', decoB3: 'cupcake' }; freeDecorations = [{ id: 'free-1', itemKey: 'flowerbed', x: 0, z: 0, rotation: 0 }];`);
 check('置いた直後の反映が走る', ev(`window.reconcileDecorationBonuses()`) === true);
-check('主人公: 最大HP+13・現在HPも+13(ダメージ量を保つ)', hero.maxHp === 63 && hero.hp === 53,
+check('主人公: 最大HP+11・現在HPも+11(ダメージ量を保つ)', hero.maxHp === 61 && hero.hp === 51,
   `hp=${hero.hp}/${hero.maxHp}`);
 check('主人公: こうげき+2・最大MP+2・現在MPも+2', hero.atk === 11 && hero.maxMp === 32 && hero.mp === 12,
   `atk=${hero.atk} mp=${hero.mp}/${hero.maxMp}`);
-check('倒れた仲間: 最大HPだけ増えてHPは0のまま', ally.maxHp === 73 && ally.hp === 0,
+check('倒れた仲間: 最大HPだけ増えてHPは0のまま', ally.maxHp === 71 && ally.hp === 0,
   `hp=${ally.hp}/${ally.maxHp}`);
-check('ボックスの仲間にも効く', boxed.maxHp === 53 && boxed.hp === 33 && boxed.maxMp === 32 && boxed.mp === 30,
+check('ボックスの仲間にも効く', boxed.maxHp === 51 && boxed.hp === 31 && boxed.maxMp === 32 && boxed.mp === 30,
   `hp=${boxed.hp}/${boxed.maxHp} mp=${boxed.mp}/${boxed.maxMp}`);
 check('もう一度反映しても二重に足さない',
-  ev(`window.reconcileDecorationBonuses()`) === false && hero.maxHp === 63 && hero.atk === 11);
+  ev(`window.reconcileDecorationBonuses()`) === false && hero.maxHp === 61 && hero.atk === 11);
 
-ev(`delete placedDecorations.decoB2;`); // デコ部屋(HP+8)をしまう
+ev(`delete placedDecorations.decoB2;`); // デコ部屋(HP+6)をしまう
 check('しまうと差分だけ減る', ev(`window.reconcileDecorationBonuses()`) === true
   && hero.maxHp === 55 && hero.hp === 45, `hp=${hero.hp}/${hero.maxHp}`);
 hero.hp = hero.maxHp; // 満タンにしてから残りをしまう

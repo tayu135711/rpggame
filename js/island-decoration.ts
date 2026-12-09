@@ -28,6 +28,8 @@ interface DecorationItemDef {
   source: 'shop' | 'chest' | 'diamond' | 'dex' | 'hidden';
   /** フェーズB/C到達報酬で1個ずつもらえる、最初の7種だけ true */
   starter: boolean;
+  /** 2026/12/09 追加(店の品揃えパワーアップ): このステージに着いたらどうぐやに並ぶ(未指定=最初から) */
+  unlockStage?: number;
   /**
    * 2026/12/09 追加(家具の効果): 島に置いている間だけ、なかま全員に効くボーナス。
    * 同じ種類を複数置いても1回だけ数える。黄金の図鑑台は記念品なので付けない。
@@ -39,7 +41,7 @@ const DECORATION_ITEM_DEFS: DecorationItemDef[] = [
   { key: 'flowerbed', label: '花だん',       build: () => buildFlowerBed([0xe85a5a, 0xf2a6c6, 0xffd166][Math.floor(Math.random() * 3)]), icon: '🌷', price: 30, theme: '自然', source: 'shop', starter: true , effect: { mp: 2 }},
   { key: 'lantern',   label: 'とうろう',     build: () => buildStoneLantern(), icon: '🏮', price: 30, theme: '和風', source: 'shop', starter: true , effect: { mp: 2 }},
   // 2026/09/01 追加: デコ部屋+既存プロップ流用で3種追加、かざれる種類を7種に拡大
-  { key: 'cottage',   label: 'デコ部屋',     build: () => buildDecoCottage(), icon: '🏠', price: 30, theme: 'お菓子', source: 'shop', starter: true , effect: { hp: 8 }},
+  { key: 'cottage',   label: 'デコ部屋',     build: () => buildDecoCottage(), icon: '🏠', price: 30, theme: 'お菓子', source: 'shop', starter: true , effect: { hp: 6 }},
   { key: 'lamppost',  label: 'がいとう',     build: () => buildLamppost(),  icon: '💡', price: 30, theme: '和風', source: 'shop', starter: true , effect: { mp: 1 }},
   { key: 'parasol',   label: 'パラソル席',   build: () => buildParasolTable([0xe85a5a, 0x4a9ac9, 0xffd166][Math.floor(Math.random() * 3)]), icon: '⛱️', price: 30, theme: '海', source: 'shop', starter: true , effect: { hp: 5 }},
   { key: 'cratebuoy', label: 'きばこ',       build: () => buildCrateBuoyStack(), icon: '📦', price: 30, theme: '海', source: 'shop', starter: true , effect: { atk: 1 }},
@@ -74,7 +76,18 @@ const DECORATION_ITEM_DEFS: DecorationItemDef[] = [
   { key: 'dexstand',   label: '黄金の図鑑台',   build: () => buildDexStand(),      icon: '📖', price: 0,  theme: 'ふしぎ', source: 'dex', starter: false },
   // 2026/12/09 追加(迷宮再設計 Phase 1): ステージ1の深い隠し(ろうそく3本)の家具。
   // 宝箱抽選には入れず、隠しの固定宝箱からだけ出る。家具コンプリート判定には入れる。
-  { key: 'creamsofa',  label: 'クリームのソファ', build: () => buildCreamSofa(),  icon: '🛋️', price: 0,  theme: 'お菓子', source: 'hidden', starter: false , effect: { hp: 10 }},
+  { key: 'creamsofa',  label: 'クリームのソファ', build: () => buildCreamSofa(),  icon: '🛋️', price: 0,  theme: 'お菓子', source: 'hidden', starter: false , effect: { hp: 8 }},
+  // 2026/12/09 追加(店の品揃えパワーアップ): ステージの節目でどうぐやに並ぶ家具8種。
+  // 既存のプロップ生成関数を流用し、新規ジオメトリは書いていない。価格は既存の店家具(30〜100コイン)の
+  // 帯に合わせ、節目が進むほど少し高くした。金の宝箱の抽選にも節目到達後だけ入る(下の chestDefs)。
+  { key: 'leafytree',  label: 'ひろばの木',       build: () => buildLeafyTreeProp(),  icon: '🌳', price: 70,  theme: '自然', source: 'shop', starter: false, unlockStage: 5 , effect: { hp: 4 }},
+  { key: 'shellpile',  label: 'かいがらの山',     build: () => buildShellProp(),      icon: '🐚', price: 60,  theme: '海',   source: 'shop', starter: false, unlockStage: 5 , effect: { mp: 1 }},
+  { key: 'pinetree',   label: 'まつの木',         build: () => buildPineTreeProp(),   icon: '🌲', price: 80,  theme: '自然', source: 'shop', starter: false, unlockStage: 9 , effect: { hp: 4 }},
+  { key: 'starfish',   label: 'ひとでのかざり',   build: () => buildStarfishProp(),   icon: '⭐', price: 70,  theme: '海',   source: 'shop', starter: false, unlockStage: 9 , effect: { mp: 2 }},
+  { key: 'tidepool',   label: 'しおだまり',       build: () => buildTidePoolProp(),   icon: '🪸', price: 100, theme: '海',   source: 'shop', starter: false, unlockStage: 13 , effect: { hp: 4 }},
+  { key: 'lookout',    label: 'みはらし台',       build: () => buildLookoutPlatform(), icon: '🗼', price: 120, theme: '自然', source: 'shop', starter: false, unlockStage: 13 , effect: { atk: 1 }},
+  { key: 'hydrangea',  label: 'あじさいの花だん', build: () => buildFlowerBed([0x8a7fd6, 0x6a9ad6, 0xc9a6e8][Math.floor(Math.random() * 3)]), icon: '💐', price: 130, theme: '自然', source: 'shop', starter: false, unlockStage: 16 , effect: { mp: 2 }},
+  { key: 'sunsetparasol', label: 'ゆうやけのパラソル席', build: () => buildParasolTable(0xf28c4b), icon: '🌇', price: 140, theme: '海', source: 'shop', starter: false, unlockStage: 16 , effect: { hp: 6 }},
 ];
 
 /** ピッカーでテーマ別に並べる順番 */
@@ -138,12 +151,12 @@ window.getDecorationOwnedCount = getDecorationOwnedCount;
    ・同じ種類を複数置いても1回だけ
    ・合計は配置状態から毎回計算し、差分だけをステータスへ反映する
      (図鑑ボーナスと同じ差分方式。反映済みの合計はセーブに控える)
-   全種類置いた合計は 最大HP+41 / こうげき+8 / 最大MP+12 で、
+   全28種を置いた合計は 最大HP+55 / こうげき+9 / 最大MP+17 で、
    図鑑ボーナス合計(HP+130・攻撃+18)より小さく抑えてある。
    将来家具が増えても暴走しないよう、合計にも上限を付けた。
 --------------------------------------------------------- */
 interface DecorationBonuses { hp: number; atk: number; mp: number; }
-const DECORATION_BONUS_CAPS: DecorationBonuses = { hp: 50, atk: 10, mp: 15 };
+const DECORATION_BONUS_CAPS: DecorationBonuses = { hp: 60, atk: 10, mp: 20 };
 let decoHpBonusApplied = 0;
 let decoAtkBonusApplied = 0;
 let decoMpBonusApplied = 0;
@@ -285,7 +298,10 @@ function rollChestFurnitureKey(): string | null {
   const chestDefs = DECORATION_ITEM_DEFS.filter(d => d.source !== 'dex');
   // 2026/12/09 追加(迷宮再設計 Phase 1): 隠しの家具(source='hidden')は宝箱抽選に入れず、
   // 迷宮の隠し場所でのみ入手できるようにする
-  const chestPoolDefs = chestDefs.filter(d => d.source !== 'hidden');
+  // 2026/12/09 追加(店の品揃えパワーアップ): 節目の家具(unlockStage付き)は、その節目に
+  // 着くまでは宝箱からも出さない(店の新入荷の楽しみを先取りしないため)
+  const chestPoolDefs = chestDefs.filter(d => d.source !== 'hidden'
+    && (!d.unlockStage || (typeof isStageReachedNo === 'function' && isStageReachedNo(d.unlockStage))));
   const unowned = chestPoolDefs.filter(d => getDecorationOwnedCount(d.key) === 0);
   const pool = unowned.length ? unowned : chestPoolDefs;
   // 宝箱でしか手に入らない4種 (おまつり・ボスラッシュ・ダイヤ限定だった家具) は
@@ -318,6 +334,8 @@ const DECORATION_OBSTACLE_RADII: Record<string, number> = {
   dryingnet: 1.0, cupcake: 0.55, candycane: 0.45, glowmushroom: 0.6, willowisp: 0.5,
   // トロフィー(台座つきで小さいので0.55)。
   trophy: 0.55,
+  // 2026/12/09 追加(店の品揃えパワーアップ): 節目の家具8種。みはらし台は台が2.2四方で大きめ。
+  leafytree: 0.7, shellpile: 0.55, pinetree: 0.6, starfish: 0.5, tidepool: 0.75, lookout: 1.2, hydrangea: 0.95, sunsetparasol: 1.05,
   // 黄金の図鑑台(台座+本で幅0.86。近づいて調べられるよう少し小さめ)。
   dexstand: 0.55,
   // クリームのソファ(幅1.56の横長ソファ)。
@@ -365,7 +383,9 @@ const DECORATION_SLOTS: DecorationSlot[] = [
 ];
 
 // 所持数・設置状況(varなのでconst宣言と違いwindowへ自動で乗る。セーブ/ロード対象)
-var decorationInventory: Record<string, number> = { bench: 0, flowerbed: 0, lantern: 0, cottage: 0, lamppost: 0, parasol: 0, cratebuoy: 0, palmtree: 0, rock: 0, berrybush: 0, fallenlog: 0, signboard: 0, dryingnet: 0, cupcake: 0, candycane: 0, glowmushroom: 0, willowisp: 0, trophy: 0, dexstand: 0, creamsofa: 0 };
+var decorationInventory: Record<string, number> = { bench: 0, flowerbed: 0, lantern: 0, cottage: 0, lamppost: 0, parasol: 0, cratebuoy: 0, palmtree: 0, rock: 0, berrybush: 0, fallenlog: 0, signboard: 0, dryingnet: 0, cupcake: 0, candycane: 0, glowmushroom: 0, willowisp: 0, trophy: 0, dexstand: 0, creamsofa: 0,
+  // 2026/12/09 追加(店の品揃えパワーアップ): 節目の家具8種
+  leafytree: 0, shellpile: 0, pinetree: 0, starfish: 0, tidepool: 0, lookout: 0, hydrangea: 0, sunsetparasol: 0 };
 var placedDecorations: Record<string, string> = {}; // slotId -> itemKey
 
 // 2026/12/03 追加: じゆう配置(固定スポット以外に置いた飾り)と、スポット設置時の向き。

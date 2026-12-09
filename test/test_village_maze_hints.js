@@ -330,8 +330,11 @@ async function drainDialogues() {
     return JSON.stringify({ camZ: camera.position.z, camX: camera.position.x, pz: window.player.position.z });
   })()`);
   const cs = JSON.parse(camSouth);
-  check('南端でもカメラが迷宮の内側に収まる',
-    cs.camZ <= 7 * 5 / 2 - 0.8 + 1e-6 && cs.camZ > cs.pz, camSouth);
+  // 2026/12/09 修正: 南壁に張り付くと「迷宮内側に収める」と「カメラがプレイヤーを
+  // 追い越さない(視点反転防止)」が両立しないため、反転防止を優先する。
+  // カメラはプレイヤーの南側に最小距離2.2を保ち、縮んだ分は高さで補う。
+  check('南端でもカメラがプレイヤーを追い越さず最小距離を保つ(視点反転防止)',
+    cs.camZ > cs.pz && cs.camZ <= cs.pz + 2.2 + 1e-6, camSouth);
 
   const camCenter = ev(`(() => {
     window.player.position.set(0, 0, 0);

@@ -2583,14 +2583,14 @@ function selectDirectEventStage(stageNo: number, tileEl: HTMLElement): void {
   tileEl.classList.add('selected');
   document.getElementById('stage-select-extra-details')?.removeAttribute('open');
   const names: Record<number, string> = { 101: 'カビた難破船', 102: '忘れられた倉庫', 103: 'おかし工房の市場', 104: '星くず宇宙ステーション', 105: '魚のうらみ' };
-  // 2026/12/05 変更(説明文の1行化): 常時表示の説明は1行の要約だけ。元の紹介文は
-  // 下の discoveryTexts(「くわしく見る」側)に残してある。
+  // カード側の説明は1行の要約のまま。右の詳細だけ、2026/12/09の実機指摘で
+  // 3行程度まで広げて雰囲気が伝わる文にした(紹介文は discoveryTexts 側にも残す)。
   const descriptions: Record<number, string> = {
-    101: 'カビ海賊の難破船を探索して、船長を倒そう',
-    102: '期限切れ食材の倉庫をかたづけて、大佐を倒そう',
-    103: 'おかし工房の市場で買い物して、元帥を倒そう',
-    104: '宇宙ステーションの奥で、冷凍庫の番人を倒そう',
-    105: 'うらみを持った魚たちを鎮めて、うに大王を倒そう',
+    101: 'カビ海賊の難破船を探索して、船長を倒そう。腐った食材を武器にする海賊団が、船長室への道をふさいでいる。甲板から船内へ、順に進んでいこう。',
+    102: '期限切れ食材の倉庫をかたづけて、大佐を倒そう。古倉庫に眠っていた食材たちが次々に立ちはだかってくる。期限を見ながら、奥の在庫まで一掃しよう。',
+    103: 'おかし工房の市場で買い物して、元帥を倒そう。甘い香りの屋台が並ぶ市場では、買い物と値引き交渉も楽しめる。甘い香りの裏に、手ごわい敵が潜んでいる。',
+    104: '宇宙ステーションの奥で、冷凍庫の番人を倒そう。冷凍食材が漂う回廊では、アイスの精たちが中央管制室を守っている。重力の渦に乗って、奥へ進もう。',
+    105: 'うらみを持った魚たちを鎮めて、うに大王を倒そう。タケオに魚をあげすぎて集まった魚たちの、うらみの声が響いている。海の仲間たちを越えて、奥を目指そう。',
   };
   const unlocked = isEventStageUnlocked(stageNo);
   // 曜日ゲート (2026/12/05 追加・Phase 1): 入口の状態は「未解放／きょうは閉まっている／
@@ -2602,7 +2602,7 @@ function selectDirectEventStage(stageNo: number, tileEl: HTMLElement): void {
     : null;
   if (scenePreview) {
     scenePreview.style.background = diorama
-      ? `url('${diorama}') center/cover no-repeat`
+      ? `url('${diorama}') center 40%/cover no-repeat`
       : 'linear-gradient(135deg, #33485c, #121820)';
     scenePreview.classList.toggle('has-image', !!diorama);
     scenePreview.innerHTML = unlocked
@@ -2636,6 +2636,8 @@ function selectDirectEventStage(stageNo: number, tileEl: HTMLElement): void {
       : '<span class="stage-preview-enemy-locked">？？？</span>';
   }
   setText('stage-detail-desc', descriptions[stageNo] ?? 'イベントステージへ出発できます。');
+  // 下部のパーティ列はイベント詳細でも出す (未解放のときは伏せる)
+  renderStagePreviewParty(unlocked);
   const lv = document.getElementById('stage-detail-lv-badge');
   const monster = document.getElementById('stage-detail-monsterlv');
   if (lv) lv.style.display = 'inline-flex';
@@ -2785,6 +2787,39 @@ function getStageCaution(stageNo: number): string {
     13: '注意：見つからないように進む場面があります',
   };
   return cautions[stageNo] || '';
+}
+
+// 出発前パーティのアイコン列。メイン・イベントのどちらの詳細でも下部に出すため共通化した
+// (2026/12/09: 折りたたみの中から下部アクションバーへ移した)
+function renderStagePreviewParty(show: boolean): void {
+  const partyRowEl = document.getElementById('stage-detail-party');
+  const partyWrapEl = document.getElementById('stage-detail-party-wrap');
+  if (!partyRowEl) return;
+  partyRowEl.innerHTML = '';
+  if (show && typeof TRAINER !== 'undefined' && typeof getFighterIconUrl === 'function') {
+    const fighters = [TRAINER, ...party];
+    fighters.forEach(f => {
+      const slot = document.createElement('div');
+      slot.className = 'stage-detail-party-slot';
+      try {
+        const img = document.createElement('img');
+        img.src = getFighterIconUrl(f);
+        img.alt = f.name || '';
+        slot.appendChild(img);
+      } catch (e) { /* アイコン生成エラー回避 */ }
+      partyRowEl.appendChild(slot);
+    });
+    for (let i = fighters.length; i < MAX_PARTY + 1; i++) {
+      const emptySlot = document.createElement('div');
+      emptySlot.className = 'stage-detail-party-slot empty';
+      partyRowEl.appendChild(emptySlot);
+    }
+    partyRowEl.style.display = 'flex';
+    if (partyWrapEl) partyWrapEl.style.display = 'flex';
+  } else {
+    partyRowEl.style.display = 'none';
+    if (partyWrapEl) partyWrapEl.style.display = 'none';
+  }
 }
 
 function selectStage(st: any, tileEl: any) {
@@ -3054,9 +3089,10 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
   if (!type1 || !type2) return null;
 
   try {
-    // 2026/11/17: 画面では3:1・高解像度ディスプレイで約1000px幅に引き伸ばされるので、それに合わせて大きく撮る(以前は480x180でぼやけていた)
+    // 2026/11/17: 高解像度ディスプレイで約1000px幅に引き伸ばされるので、それに合わせて大きく撮る(以前は480x180でぼやけていた)
+    // 2026/12/09: プレビュー枠が高くなったため、縦も増やしてキャラが大きく見える比率にした
     const width = 1080;
-    const height = 360;
+    const height = 460;
     const canvas = document.createElement('canvas');
     canvas.width = width;
     canvas.height = height;
@@ -3077,8 +3113,9 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
     const camera = new THREE.PerspectiveCamera(cfg.fov, width / height, 0.1, 40);
 
     // ステージごとの右側カメラワーク
-    // 2026/11/17: 少し引いて撮る(モンスターが画面いっぱいになって島の雰囲気が見えなかったため)
-    const PULL_BACK = stageNo >= 100 ? 0.96 : 1.3;
+    // 2026/12/09: 実機指摘で「キャラが小さく見える」ため、引きを弱めてキャラを主役に寄せた
+    // (2026/11/17に1.3まで引いていたが、枠が高くなった今は寄せても島の雰囲気が残る)
+    const PULL_BACK = stageNo >= 100 ? 0.9 : 1.08;
     camera.position.set(
       cfg.lookAt[0] + (cfg.camPos[0] - cfg.lookAt[0]) * PULL_BACK,
       cfg.lookAt[1] + (cfg.camPos[1] - cfg.lookAt[1]) * PULL_BACK + 0.1,
@@ -3408,7 +3445,7 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
 
   if (scenePreviewEl) {
     scenePreviewEl.style.background = activeBg
-      ? `linear-gradient(90deg, rgba(18,12,20,.45), rgba(18,12,20,.05)), url('${activeBg}') center/cover no-repeat`
+      ? `linear-gradient(90deg, rgba(18,12,20,.26), rgba(18,12,20,.02)), url('${activeBg}') center 40%/cover no-repeat`
       : `radial-gradient(circle at 50% 30%, rgba(255,255,255,0.4), transparent 60%), linear-gradient(135deg, ${c1}, ${c2})`;
     scenePreviewEl.classList.toggle('has-image', !!activeBg);
     const span = scenePreviewEl.querySelector('span');
@@ -3555,32 +3592,7 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
   btnDepart.disabled    = !st.unlocked;
 
   // 出発前パーティアイコン
-  const partyRowEl = document.getElementById('stage-detail-party')!;
-  if (partyRowEl) {
-    partyRowEl.innerHTML = '';
-    if (st.unlocked && typeof TRAINER !== 'undefined' && typeof getFighterIconUrl === 'function') {
-      const fighters = [TRAINER, ...party];
-      fighters.forEach(f => {
-        const slot = document.createElement('div');
-        slot.className = 'stage-detail-party-slot';
-        try {
-          const img = document.createElement('img');
-          img.src = getFighterIconUrl(f);
-          img.alt = f.name || '';
-          slot.appendChild(img);
-        } catch (e) { /* アイコン生成エラー回避 */ }
-        partyRowEl.appendChild(slot);
-      });
-      for (let i = fighters.length; i < MAX_PARTY + 1; i++) {
-        const emptySlot = document.createElement('div');
-        emptySlot.className = 'stage-detail-party-slot empty';
-        partyRowEl.appendChild(emptySlot);
-      }
-      partyRowEl.style.display = 'flex';
-    } else {
-      partyRowEl.style.display = 'none';
-    }
-  }
+  renderStagePreviewParty(!!st.unlocked);
 
   if (stageDetailBarEl) stageDetailBarEl.classList.add('show');
 }

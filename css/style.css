@@ -3259,10 +3259,12 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   gap: 10px;
 }
 
-/* 上部：ワイドなステージ風景・ジオラマプレビュー */
+/* 上部：ステージ風景・ジオラマプレビュー。
+   2026/12/09 変更(実機指摘): 固定高さの横長帯だとキャラが小さく、下に大きな空白が
+   残っていた。余った縦の余白をプレビューが吸収して下へ広がり、キャラが主役に
+   見える大きさにする。高さが足りない画面では縮んでフッターを画面内に残す */
 #stage-preview-hero {
   position: relative;
-  height: 175px;
   border-radius: 14px;
   border: 3px solid var(--c-brown-800);
   box-shadow: 0 4px 12px rgba(0,0,0,0.22);
@@ -3271,9 +3273,8 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   display: flex;
   align-items: center;
   justify-content: center;
-  /* 高さが足りない画面ではプレビューが縮んで、フッターを画面内に残す */
-  flex: 0 1 auto;
-  min-height: 64px;
+  flex: 1 1 230px;
+  min-height: 150px;
 }
 #stage-detail-scene-preview {
   position: absolute;
@@ -3510,9 +3511,11 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   background: var(--cream);
   color: var(--c-orange-800);
 }
-/* 本文：短い説明を主役にし、詳細情報は必要なときだけ展開 */
+/* 本文：3行程度の説明を主役にし、食材ヒントは必要なときだけ展開。
+   2026/12/09 変更: 本文自体は伸びず、余白はプレビューへ回す。
+   詳細を開いて本文が長くなったときだけ本文内スクロールになる */
 #stage-preview-body {
-  flex: 1 1 auto;
+  flex: 0 1 auto;
   min-height: 0;
   display: flex;
   flex-direction: column;
@@ -3520,14 +3523,17 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   overflow-y: auto;
 }
 .stage-desc-text {
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 750;
   color: var(--c-brown-900b);
-  line-height: 1.55;
-  padding: 6px 10px;
+  line-height: 1.65;
+  /* ステージごとに高さが跳ねないよう、3行分の高さを確保する */
+  min-height: calc(1.65em * 3 + 16px);
+  padding: 8px 12px;
   background: var(--c-gray-50);
   border-radius: 8px;
   border-left: 4px solid var(--c-amber-600);
+  box-sizing: border-box;
 }
 #stage-select-extra-details {
   flex: 0 0 auto;
@@ -3611,7 +3617,7 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   border-radius: 0 6px 6px 0;
 }
 #stage-detail-readiness {
-  padding: 6px 9px;
+  padding: 5px 9px;
   border-radius: 6px;
   background: var(--c-gray-50b);
   border: 1.5px solid var(--c-green-400c);
@@ -3620,7 +3626,8 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   font-weight: 800;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 1px;
+  line-height: 1.45;
 }
 #stage-detail-readiness.has-warning {
   background: var(--c-amber-50);
@@ -3643,27 +3650,47 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   color: var(--c-brown-800b);
 }
 
-/* 下部アクションバー */
+/* 下部アクションバー：左に出発前チェックとパーティ、右に出発操作。
+   2026/12/09 変更(実機指摘): 右下の空白をなくすため、折りたたみの中にあった
+   チェックとパーティをここへ寄せた */
 #stage-preview-footer {
   display: flex;
-  align-items: center;
-  justify-content: flex-end;
+  align-items: flex-end;
+  justify-content: space-between;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: 8px 14px;
   padding-top: 8px;
   border-top: 1.5px solid var(--c-amber-200e);
   margin-top: auto;
   flex-shrink: 0;
 }
-#stage-detail-party-wrap {
+#stage-preview-depart-info {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 5px;
+  flex: 1 1 240px;
+  min-width: 0;
+}
+#stage-preview-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+  flex-shrink: 0;
+  margin-left: auto;
+}
+#stage-detail-party-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
 }
 .party-label {
   font-size: var(--fs-xs);
   font-weight: 900;
   color: var(--c-amber-600);
+  white-space: nowrap;
 }
 #stage-detail-party {
   display: flex;
@@ -3703,9 +3730,9 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   /* 2026/12/07: 白文字で4.5:1を満たすよう暗くした (旧 orange-400b は2.4:1) */
   background: linear-gradient(180deg, var(--c-orange-600) 0%, var(--c-red-700) 100%);
   color: var(--white);
-  font-size: 16px;
+  font-size: 17px;
   font-weight: 900;
-  padding: 10px 32px;
+  padding: 12px 36px;
   border-radius: 999px;
   border: 2.5px solid var(--white);
   box-shadow: 0 4px 12px rgba(232, 85, 13, 0.45), inset 0 1px 0 rgba(255,255,255,0.6);
@@ -3779,7 +3806,14 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
     padding: 10px 12px;
   }
   #stage-preview-hero {
-    height: 120px;
+    flex-basis: 150px;
+    min-height: 104px;
+  }
+  .stage-desc-text {
+    min-height: calc(1.65em * 2 + 16px);
+  }
+  #stage-preview-depart-info {
+    flex-basis: 200px;
   }
   .stage-art-prop { font-size: 32px; }
   .stage-art-prop-left { font-size: 27px; }
@@ -4000,7 +4034,9 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
      (2026/08/17 修正: 下部バー→中央ポップアップ化にともない、レイアウトを作り直し)
      (2026/08/17 追加: 見出しバー+左右2カラム+パーティアバター列構成に合わせて調整) */
   #stage-detail-banner { padding: 8px 40px 8px 12px; }
-  #stage-detail-scene-preview { height: 62px; }
+  /* 2026/12/09 修正: 旧詳細バー向けの62px固定が残り、プレビューが細い帯になっていた。
+     inset:0 でヒーローいっぱいに広げる */
+  #stage-detail-scene-preview { height: auto; }
   #stage-detail-boss-wrap { width: 74px; height: 74px; }
   #stage-detail-lv-badge { font-size: var(--fs-xs); padding: 3px 8px; }
   #stage-detail-name { font-size: 13px; margin-bottom: 4px; }
@@ -13131,7 +13167,7 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   #stage-select-content { grid-template-columns: minmax(150px, .42fr) minmax(0, 1fr); min-height: 0; }
   #stage-list-pane { overflow-y: auto; }
   #stage-detail-pane { padding: 8px 12px 10px; gap: 7px; }
-  #stage-preview-hero { height: clamp(130px, 34dvh, 205px); }
+  #stage-preview-hero { flex-basis: clamp(130px, 34dvh, 205px); min-height: 110px; }
   #stage-preview-footer .btn { min-height: 42px; }
   #battle-bottom-bar { min-height: 52px; }
   #battle-actions { bottom: max(58px, calc(env(safe-area-inset-bottom) + 52px)); }
@@ -14939,10 +14975,17 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
 }
 
 /* 横向き(高さ520px以下・幅701px以上): ステージ選択の詳細。
-   プレビュー(130px)が高くて出発ボタンが100pxほど下に行きすぎていたため、少し低くしてすき間も詰める。 */
+   プレビューは余白を吸収するが、出発ボタンと下部のチェックが画面内に残るよう
+   下限と基準を詰める。説明は2行分の高さにし、本文が長ければスクロールする。 */
 @media (orientation: landscape) and (max-height: 520px) and (min-width: 701px) {
-  #stage-preview-hero { height: clamp(96px, 30dvh, 130px); }
+  #stage-preview-hero { flex-basis: clamp(104px, 30dvh, 140px); min-height: 92px; }
   #stage-detail-pane { gap: 5px; }
+  .stage-desc-text { min-height: calc(1.65em * 2 + 14px); padding: 6px 10px; }
+  #stage-preview-depart-info { flex-direction: row; align-items: center; gap: 8px; }
+  #stage-detail-readiness { flex: 1 1 auto; min-width: 0; }
+  .stage-detail-party-slot { width: 30px; height: 30px; }
+  .party-label { display: none; }
+  .btn-depart-hero { padding: 9px 26px; font-size: 15px; }
 }
 
 /* 横向き(高さ520px以下・幅701px以上): EXステージ選択。
@@ -15424,11 +15467,15 @@ body.field-ui-blocked #hud {
   #village-shop-modal .vt-shop-box { width: min(94vw, 880px); padding: 20px 22px; }
   #village-shop-modal .vt-shop-rows { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 22px; }
 
-  /* ステージ選択: 手帳ボードを画面幅いっぱいに近づける */
+  /* ステージ選択: 手帳ボードを画面幅いっぱいに近づける。
+     プレビューは余白を吸収して大きく見せ、キャラが主役になる高さを取る */
   #stage-select-book-board { width: min(1320px, 97vw); max-height: min(780px, calc(100vh - 84px)); }
   #stage-list-pane { flex: 0 0 36%; min-width: 330px; padding: 14px 16px 22px 22px; }
   #stage-detail-pane { padding: 14px 22px 18px; }
-  #stage-preview-hero { height: 215px; }
+  #stage-preview-hero { flex-basis: 300px; min-height: 250px; }
+  .stage-desc-text { font-size: 13.5px; }
+  .stage-preview-enemy-chip { min-width: 100px; padding: 6px 9px; }
+  .stage-preview-enemy-chip strong { font-size: 13px; }
   #ex-stage-select-grid { grid-template-columns: repeat(auto-fill, minmax(175px, 1fr)); padding: 8px 28px 24px; }
   #ex-stage-detail-bar { width: min(640px, 92vw); }
 
@@ -15489,6 +15536,7 @@ body.field-ui-blocked #hud {
   #dex-grid { grid-template-columns: repeat(auto-fill, minmax(108px, 1fr)); }
   #inventory-box { width: min(1320px, 94vw); }
   #stage-select-book-board { width: min(1440px, 97vw); }
+  #stage-preview-hero { flex-basis: 340px; }
 }
 
 /* 村の店の箱: 幅と余白はクラス側で持ち、PCでは上のブロックで広げる */

@@ -112,6 +112,12 @@ function showDenpaStatusModal(fighter: Fighter, options: {
   const btnNext = document.getElementById('btn-denpa-status-next') as HTMLButtonElement | null;
 
   if (elLv) elLv.textContent = String(level);
+  // 2026/12/09 追加(レベルアップカード改善): レベルアップ時は「Lv.4 → 5」のように
+  // 変化前も出す。ステータス確認(isLevelUp=false)では出さない。
+  const elLvBefore = document.getElementById('denpa-lv-before');
+  if (elLvBefore) elLvBefore.textContent = (r && r.startLevel < level) ? `${r.startLevel} → ` : '';
+  const elBox = modal.querySelector('.denpa-status-box');
+  if (elBox) elBox.classList.toggle('is-levelup', isLevelUp);
   // 2026/12/03 追加: かびた仲間は「かびた○○」と出す
   if (elName) elName.textContent = (typeof getMoldedDisplayName === 'function') ? getMoldedDisplayName(fighter) : fighter.name;
 
@@ -129,22 +135,52 @@ function showDenpaStatusModal(fighter: Fighter, options: {
     : 0;
   if (elNextExp) elNextExp.textContent = level >= MAX_LEVEL ? '最大レベル' : String(nextExpNeed);
 
+  // 2026/12/09 追加(レベルアップカード改善): 次のレベルまでの進捗バー。
+  // 現在レベルの必要経験値に対する今の経験値の割合を出す(表示のみ)。
+  const elExpBarFill = document.getElementById('denpa-exp-bar-fill');
+  const elExpBarLabel = document.getElementById('denpa-exp-bar-label');
+  if (elExpBarFill || elExpBarLabel) {
+    const curExp = fighter.exp || 0;
+    const needExp = (typeof calcNextExp === 'function') ? calcNextExp(level) : 0;
+    const pct = level >= MAX_LEVEL ? 100
+      : (needExp > 0 ? Math.max(0, Math.min(100, Math.round(curExp / needExp * 100))) : 0);
+    if (elExpBarLabel) {
+      elExpBarLabel.textContent = level >= MAX_LEVEL ? '最大レベル' : `${curExp} / ${needExp}`;
+    }
+    if (elExpBarFill) {
+      elExpBarFill.style.width = '0%';
+      const applyWidth = () => { elExpBarFill.style.width = `${pct}%`; };
+      if (typeof requestAnimationFrame === 'function') requestAnimationFrame(applyWidth);
+      else applyWidth();
+    }
+  }
+
+  // 2026/12/09 追加(レベルアップカード改善): 「65 → 68 +3」のように変化前→変化後を出す。
+  // 変化前は成長量を引いて復元し、ぼうぎょ・すばやさは表示式を変化前の値で評価する
+  // (表示のみの変更で、ステータスの計算自体は変えていない)。
+  const setBeforeAfter = (beforeId: string, gainEl: HTMLElement | null, before: number, after: number) => {
+    const beforeEl = document.getElementById(beforeId);
+    const gain = after - before;
+    if (beforeEl) beforeEl.textContent = (r && gain > 0) ? `${before} → ` : '';
+    if (gainEl) gainEl.textContent = (r && gain > 0) ? `+${gain}` : '';
+  };
+
   if (elHp) elHp.textContent = String(maxHp);
-  if (elGainHp) elGainHp.textContent = (r && r.hpGrow > 0) ? `+${r.hpGrow}` : '';
+  setBeforeAfter('denpa-before-hp', elGainHp, r ? maxHp - r.hpGrow : maxHp, maxHp);
 
   if (elMp) elMp.textContent = String(maxMp);
-  if (elGainMp) elGainMp.textContent = (r && r.mpGrow > 0) ? `+${r.mpGrow}` : '';
+  setBeforeAfter('denpa-before-mp', elGainMp, r ? maxMp - r.mpGrow : maxMp, maxMp);
 
   if (elAtk) elAtk.textContent = String(atk);
-  if (elGainAtk) elGainAtk.textContent = (r && r.atkGrow > 0) ? `+${r.atkGrow}` : '';
+  setBeforeAfter('denpa-before-atk', elGainAtk, r ? atk - r.atkGrow : atk, atk);
 
   if (elDef) elDef.textContent = String(def);
-  const defGrow = r ? Math.max(1, Math.round(r.hpGrow * 0.2 + r.atkGrow * 0.45)) : 0;
-  if (elGainDef) elGainDef.textContent = (r && defGrow > 0) ? `+${defGrow}` : '';
+  const defBefore = r ? Math.round((maxHp - r.hpGrow) * 0.2 + (atk - r.atkGrow) * 0.45) : def;
+  setBeforeAfter('denpa-before-def', elGainDef, defBefore, def);
 
   if (elSpd) elSpd.textContent = String(spd);
-  const spdGrow = r ? Math.max(1, Math.round(1.5 + r.atkGrow * 0.25)) : 0;
-  if (elGainSpd) elGainSpd.textContent = (r && spdGrow > 0) ? `+${spdGrow}` : '';
+  const spdBefore = r ? Math.round(20 + r.startLevel * 1.5 + Math.round((atk - r.atkGrow) * 0.25)) : spd;
+  setBeforeAfter('denpa-before-spd', elGainSpd, spdBefore, spd);
 
   if (elCharArt) {
     elCharArt.src = getFighterIconUrl(fighter);

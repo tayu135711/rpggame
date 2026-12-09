@@ -26,7 +26,9 @@ check('アイテム一覧は2列グリッド', /grid-template-columns:\s*repeat\
 check('対象選択のもどるは全幅', /#item-panel-list > #btn-item-target-back/.test(css) && /#item-panel-list > #btn-skill-target-back/.test(css));
 
 const skillScroll = block('#skill-panel-scroll');
-check('とくぎパネルはスクロールしない(ちらつき解消)', !/overflow-y:\s*auto/.test(skillScroll) && /overflow:\s*visible/.test(skillScroll));
+// 統合方針: とくぎパネルは PR #108 の確保方式(バーの場所を常に確保+横スクロール無効)を維持
+check('とくぎパネルは確保方式(ちらつき解消)', /scrollbar-gutter:\s*stable/.test(skillScroll) && /overflow-x:\s*hidden/.test(skillScroll));
+check('とくぎ選択ボタンは枠込み幅', /\.skill-choice-btn \{[^}]*box-sizing:\s*border-box/.test(css));
 const skillPanel = block('#skill-panel');
 check('とくぎパネルも画面ほぼ全高まで使える', /max-height:\s*calc\(100dvh - 24px\)/.test(skillPanel));
 

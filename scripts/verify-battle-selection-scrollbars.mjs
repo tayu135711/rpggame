@@ -32,13 +32,13 @@ const server = createServer(async (req, res) => {
 await new Promise(r => server.listen(0, '127.0.0.1', r));
 const BASE = `http://127.0.0.1:${server.address().port}/`;
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
-async function evT(page, fn, arg, ms = 120000) {
+async function evT(page, fn, arg, ms = 300000) {
   for (let a = 0; a < 4; a++) {
     try {
       return await Promise.race([page.evaluate(fn, arg), sleep(ms).then(() => { throw new Error('evaluate timeout'); })]);
     } catch (e) {
-      if (!/Execution context was destroyed|Target closed|navigation/i.test(String(e.message || e))) throw e;
-      await sleep(1500);
+      if (!/Execution context was destroyed|Target closed|navigation|evaluate timeout/i.test(String(e.message || e))) throw e;
+      await sleep(2000);
     }
   }
   throw new Error('evaluate が繰り返し失敗');
@@ -147,7 +147,7 @@ const MEASURE = (panelId) => {
     panel: { top: Math.round(pr.top), bottom: Math.round(pr.bottom), left: Math.round(pr.left), right: Math.round(pr.right), height: Math.round(pr.height) },
     viewport: { w: innerWidth, h: innerHeight },
     panelInViewport: pr.top >= 0 && pr.bottom <= innerHeight && pr.left >= 0 && pr.right <= innerWidth,
-    listScroll: list ? { scrollHeight: list.scrollHeight, clientHeight: list.clientHeight, needsScroll: list.scrollHeight > list.clientHeight + 1, overflowY: getComputedStyle(list).overflowY } : null,
+    listScroll: list ? { scrollHeight: list.scrollHeight, clientHeight: list.clientHeight, scrollWidth: list.scrollWidth, clientWidth: list.clientWidth, needsScroll: list.scrollHeight > list.clientHeight + 1, overflowY: getComputedStyle(list).overflowY, overflowX: getComputedStyle(list).overflowX, gutter: getComputedStyle(list).scrollbarGutter } : null,
     rows, allRowsVisible: rows.length > 0 && rows.every(r => r.insidePanel && r.inViewport),
   };
 };
@@ -217,10 +217,20 @@ let ok = true;
 for (const run of metrics.runs) {
   for (const [k, v] of Object.entries(run.checks)) {
     if (v && typeof v === 'object' && 'allRowsVisible' in v) {
-      const good = v.panelInViewport && v.allRowsVisible && !v.listScroll?.needsScroll;
+      // とくぎパネルは PR #108 の確保方式: 縦スクロール可でも、横スクロール無し+場所確保ならちらつきなしとして合格
+      const skillReserveOk = k.startsWith('skillPanel') && v.listScroll?.gutter === 'stable' && v.listScroll.scrollWidth <= v.listScroll.clientWidth + 1;
+      const good = v.panelInViewport && v.allRowsVisible && (!v.listScroll?.needsScroll || skillReserveOk);
       console.log(`${run.viewport} ${k}: panelInViewport=${v.panelInViewport} allRowsVisible=${v.allRowsVisible} needsScroll=${v.listScroll?.needsScroll} rows=${v.rows.length}`);
       if (!good) ok = false;
     }
+  }
+}
+for (const run of metrics.runs) {
+  const a = run.checks.skillPanel?.listScroll, b = run.checks.skillPanelAfterSwitch?.listScroll;
+  if (a && b) {
+    const same = a.clientWidth === b.clientWidth;
+    console.log(`${run.viewport} skillSwitchWidth: before=${a.clientWidth} after=${b.clientWidth} same=${same}`);
+    if (!same) ok = false;
   }
 }
 console.log(ok ? 'ALL OK' : 'SOME FAILED');

@@ -9517,8 +9517,12 @@ body:has(#battle-overlay[style*="flex"]) #toast {
 }
 
 #skill-panel-scroll {
-  /* 2026/12/09 修正: スクロールさせない(バーが出たり消えたりするちらつきの解消) */
-  overflow: visible;
+  /* 2026/12/09 統合方針: とくぎパネルは PR #108 の確保方式を維持する。
+     スクロールバーの場所を常に確保し横スクロールは出さないことで、
+     とくぎ切り替え時のちらつきを解消する。通常の説明はスクロールなしで収まる */
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-gutter: stable;
   min-height: 0;
   flex: 0 1 auto;
 }
@@ -9546,6 +9550,8 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   display: flex;
   align-items: center;
   gap: 6px;
+  /* PR #108: width:100% に padding と枠が足されて横にはみ出すのを防ぐ */
+  box-sizing: border-box;
   width: 100%;
   font-size: 13px;
   font-weight: 700;

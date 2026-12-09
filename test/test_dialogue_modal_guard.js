@@ -113,6 +113,7 @@ function check(name, cond, detail = '') {
 }
 
 const ev = (code) => window.eval(code);
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 const q = (sel) => document.querySelector(sel);
 const qa = (sel) => Array.from(document.querySelectorAll(sel));
 const click = (el) => { if (el) el.dispatchEvent(new window.MouseEvent('click', { bubbles: true })); };
@@ -123,7 +124,12 @@ const click = (el) => { if (el) el.dispatchEvent(new window.MouseEvent('click', 
   check('CoopBattleが公開されている', !!cb);
   check('isDialogueOpenNowが公開されている', typeof window.isDialogueOpenNow === 'function');
 
-  window.CloudSave = { isReady: () => true, apiBase: () => 'https://example.invalid' };
+  window.CloudSave = {
+    isReady: () => true,
+    apiBase: () => 'https://example.invalid',
+    deviceId: () => 'test-device',
+    api: async () => ({ status: 200, body: { eligible: true, partyRegistered: false, wins: 0, losses: 0 } }),
+  };
   ev('window.storyFlags = {}');
   window.STAGES.find(s => s.no === 5).unlocked = true;
   const panel = q('#island-menu-dropdown-panel');
@@ -165,6 +171,18 @@ const click = (el) => { if (el) el.dispatchEvent(new window.MouseEvent('click', 
   check('会話中にご意見箱が開かない', !q('#feedback-modal') || q('#feedback-modal').hidden === true);
   setDialogue(false);
   window.onlineOpenArena();
+  // 2026/12/09 追加(会話選択肢の拡大): 初回は案内会話を先に流すので、選んで進める
+  for (let i = 0; i < 40; i++) {
+    const m = q('#arena-modal');
+    if (m && m.hidden === false) break;
+    if (window.dialogueChoiceOpen) {
+      const opt = q('#dialogue-choice-options button[data-idx="0"]');
+      if (opt) click(opt);
+    } else if (typeof window.advanceDialogue === 'function') {
+      window.advanceDialogue();
+    }
+    await sleep(30);
+  }
   check('会話が終わればアリーナが開く', !!q('#arena-modal') && q('#arena-modal').hidden === false);
 
   // ---- 戦闘開始時の掃除: 開いているモーダルが閉じ、開き直せる ----

@@ -15,6 +15,13 @@ let shrineQuizzes: any[]   = [];
 let shrineAnswers: any[]   = [];
 let shrineStageNo: number | null = null;
 
+/** 学びの回廊の入口があるステージ番号の台帳 (2026/12/09 追加)。
+ *  maze-stage*.ts の spawnCorridorEntrance 呼び出しと対応する。入口を増減したら
+ *  ここも直すこと(test_todo_rewards が呼び出し側と突き合わせて検査する)。
+ *  やること帳の「全ステージ分クリア」の分母はこの台帳の実数から取る。 */
+const CORRIDOR_STAGE_NOS: number[] = [1, 2, 3, 4, 5, 6, 7, 8, 11];
+window.CORRIDOR_STAGE_NOS = CORRIDOR_STAGE_NOS;
+
 /* ---------------------------------------------------------
    学びの回廊の体験型ガイド (2026/10/07 追加)
    村のこどもが口で説明するだけだった回廊を、初めて入るときだけ、指と光る枠で

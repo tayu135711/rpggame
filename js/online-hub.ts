@@ -388,17 +388,79 @@ btn.disabled = false;
 }
 }
 
+/** 2026/12/09 追加(会話選択肢の拡大): みんなと対戦/協力ボスの入口を初めて開くときは、
+ *  スイートポテトの案内と3トーンの返事を先に流してから画面を開く。 */
+function onlineMaybeShowFirstGuide(kind: 'arena' | 'coop', open: () => void): boolean {
+if (!onlineVersusUnlocked()) return false;
+const showDialogueFn = (window as any).showDialogue;
+if (typeof showDialogueFn !== 'function') return false;
+const flags: any = (window as any).storyFlags || (typeof storyFlags !== 'undefined' ? storyFlags : null);
+if (!flags) return false;
+const key = kind === 'arena' ? 'arenaFirstGuideChoice' : 'coopFirstGuideChoice';
+if (flags[key]) return false;
+flags[key] = true;
+if (typeof (window as any).saveGame === 'function') (window as any).saveGame(false);
+const lines = kind === 'arena' ? [
+{ name: 'スイートポテト', text: 'ここは「みんなと対戦」の入口よ。相手はその場にいないけれど、みんなの編成と戦えるの。' },
+{
+choiceTitle: 'みんなと対戦への へんじ',
+choicePrompt: 'なんて返事する？',
+choice: [
+{ label: '編成を整えて挑む！', tone: 'serious', lines: [
+{ name: 'あなた', text: '編成を整えて挑む！' },
+{ name: 'スイートポテト', text: 'その意気！ 強い3体を選んで、勝ちに行きましょう。' },
+]},
+{ label: '楽しそう！', tone: 'normal', lines: [
+{ name: 'あなた', text: '楽しそう！' },
+{ name: 'スイートポテト', text: 'ふふっ、勝っても負けても記録が残るわよ。' },
+]},
+{ label: '相手、寝てても勝てる？', tone: 'funny', lines: [
+{ name: 'あなた', text: '相手、寝てても勝てる？' },
+{ name: 'スイートポテト', text: 'あら、相手の編成はしっかり戦うわよ。油断は禁物よ。' },
+]},
+],
+},
+] : [
+{ name: 'スイートポテト', text: 'ここは協力ボスの入口よ。みんなで力を合わせて、強いボスに挑むの。' },
+{
+choiceTitle: '協力ボスへの へんじ',
+choicePrompt: 'なんて返事する？',
+choice: [
+{ label: 'みんなで勝とう！', tone: 'serious', lines: [
+{ name: 'あなた', text: 'みんなで勝とう！' },
+{ name: 'スイートポテト', text: 'その意気！ ボスの大技の予告を見て、力を合わせてね。' },
+]},
+{ label: '楽しみ！', tone: 'normal', lines: [
+{ name: 'あなた', text: '楽しみ！' },
+{ name: 'スイートポテト', text: 'ふふっ、スタンプで声をかけ合うと戦いやすいわよ。' },
+]},
+{ label: '1人でも大丈夫？', tone: 'funny', lines: [
+{ name: 'あなた', text: '1人でも大丈夫？' },
+{ name: 'スイートポテト', text: 'あら、1人でも挑めるけれど、正面からぶつかるだけでは勝てないわ。工夫が大事よ。' },
+]},
+],
+},
+];
+showDialogueFn(lines, open);
+return true;
+}
+
+/** 協力ボスのロビーを開く(初回は案内会話を先に流す)。 */
+function onlineOpenCoop(): void {
+if (onlineDialogueBusy()) return;
+const cb = (window as any).CoopBattle;
+if (!cb) return;
+if (onlineMaybeShowFirstGuide('coop', () => onlineOpenCoop())) return;
+cb.openLobby();
+}
+
 /** 旧入口の互換: セクション名から機能別画面へ振り分ける。 */
 function onlineOpenFeature(sectionId?: string): void {
 switch (sectionId) {
 case 'presents': onlineOpenPresents(); return;
 case 'feedback': onlineOpenFeedback(); return;
 case 'arena': onlineOpenArena(); return;
-case 'coop': {
-const cb = (window as any).CoopBattle;
-if (cb) cb.openLobby();
-return;
-}
+case 'coop': onlineOpenCoop(); return;
 case 'announce':
 case 'announcements':
 default:
@@ -1190,6 +1252,7 @@ onlineRenderArenaLocked();
 return;
 }
 if (!onlineRequireCloud()) return;
+if (onlineMaybeShowFirstGuide('arena', () => onlineOpenArena())) return;
 const overlay = onlineEnsureArenaModal();
 overlay.hidden = false;
 overlay.style.display = '';
@@ -1808,10 +1871,7 @@ open();
 });
 };
 islandWire('btn-open-arena', () => onlineOpenArena());
-islandWire('btn-open-coop', () => {
-const cb = (window as any).CoopBattle;
-if (cb) cb.openLobby();
-});
+islandWire('btn-open-coop', () => onlineOpenCoop());
 islandWire('btn-open-announcements', () => onlineOpenAnnouncements());
 islandWire('btn-open-presents', () => onlineOpenPresents());
 islandWire('btn-open-feedback', () => onlineOpenFeedback());

@@ -170,6 +170,7 @@ const TAKEO_VOICE_FILES: Record<string, string[] | null> = {
   takeo_148: null, // オープニング「ここは おかしな島だが……」
   takeo_149: null, // 初対面「そういえば あんたに 自己紹介してなかったな。おれは タケオ！」
   takeo_150: null, // ステージ12再会「……よお。」
+  takeo_151: null, // 弱点確認クイズの問いかけ「甘いお菓子に不足しがちな栄養は、どっちだと思う？」(2026/12/09 追加・録音待ち)
 };
 
 const TAKEO_VOICE_BASE_PATH = 'audio/voice/takeo/';

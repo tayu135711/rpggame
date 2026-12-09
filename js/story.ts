@@ -548,6 +548,10 @@ function openDialogueChoice(line: any): void {
     promptEl.textContent = prompt || (title ? '' : 'へんじを えらんでね');
     promptEl.style.display = promptEl.textContent ? 'block' : 'none';
   }
+  // 2026/12/09 追加: 選択肢行に台本ID(voice)があれば、問いかけの表示と同時に再生する。
+  // 音声ファイルがまだ無い行は無音のまま文字だけ出る(通常行と同じ扱い)。
+  dialogueCurrentVoiceId = (typeof line.voice === 'string') ? line.voice : '';
+  if (dialogueCurrentVoiceId && typeof window.playTakeoVoice === 'function') window.playTakeoVoice(dialogueCurrentVoiceId);
   // 選ぶまでは「タップで次へ」の▼を消す(送れないのに送れる表示にしない)
   const indicatorEl = document.getElementById('dialogue-next-indicator');
   if (indicatorEl) indicatorEl.style.display = 'none';
@@ -907,6 +911,9 @@ const STORY: Record<string, any> = {
   weaknessExplainerQuiz: [
     {
       choiceTitle: 'タケオの かくにんクイズ',
+      // 2026/12/09 追加: 問いかけ自体もタケオの声で聞けるよう台本IDを付けた
+      // (takeo_151 は追加録音待ち。届くまでは無音で、文字表示は今まで通り)。
+      voice: 'takeo_151',
       choicePrompt: '甘いお菓子に不足しがちな栄養は、どっちだと思う？',
       choice: [
         {

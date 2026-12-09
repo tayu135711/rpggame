@@ -43,13 +43,14 @@ if (tableMatch) {
     table[m[1]] = m[2] === 'null' ? null : [...m[2].matchAll(/'([^']+)'/g)].map((x) => x[1]);
   }
 }
-check('表は台本146行すべてを持つ', CANONICAL_IDS.every((id) => id in table) && Object.keys(table).length === 150,
+check('表は台本146行すべてを持つ', CANONICAL_IDS.every((id) => id in table) && Object.keys(table).length === 151,
   `表=${Object.keys(table).length}件`);
 check('除外4行は無音(null)', EXCLUDED_IDS.every((id) => table[id] === null));
 check('文言が変わった行は再録音まで無音の集合に入っている',
   /TAKEO_VOICE_RENAMED_SILENT_IDS/.test(voiceSrc)
   && RENAME_PENDING_IDS.every((id) => new RegExp(`TAKEO_VOICE_RENAMED_SILENT_IDS[^;]*'${id}'`).test(voiceSrc)));
 check('？？？名義の予約4行(takeo_147〜150)は録音待ちで無音(null)', RESERVED_IDS.every((id) => table[id] === null));
+check('クイズ問いかけの予約1行(takeo_151)は録音待ちで無音(null)', table['takeo_151'] === null);
 check('分割3行は _a→_b の2ファイル',
   SPLIT_IDS.every((id) => JSON.stringify(table[id]) === JSON.stringify([`${id}_a.mp3`, `${id}_b.mp3`])));
 check('通常行は自分のIDのファイル1つ',

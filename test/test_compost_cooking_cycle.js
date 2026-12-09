@@ -103,9 +103,10 @@ compost(`restoreFieldSaveState({})`);
 check('素材の項目が無い旧セーブでも初期値で復元できる',
   JSON.stringify(compost(`getFieldSaveState()`)) === JSON.stringify({ vegetable: 0, herb: 0, melon: 0 }));
 
-// (4) オアシスの実り交換は残り、おまつり・畑の経路は無い
-check('オアシスの実り交換が残っている',
-  eventSource.includes('openHarvestTradeModal') && eventSource.includes('HARVEST_TRADES'));
+// (4) 実り交換は削除され、おまつり・畑の経路は無い (実り自体はプレゼント育成等で残る)
+check('実り交換は削除されている (2026/12/09)',
+  !eventSource.includes('openHarvestTradeModal') && !eventSource.includes('HARVEST_TRADES')
+  && !eventSource.includes('function tradeHarvestItem'));
 check('おまつり・畑の経路が残っていない',
   !eventSource.includes('openFestivalModal')
   && !compostSource.includes('function addFieldCompanionFertilizer')

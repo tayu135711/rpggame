@@ -72,13 +72,13 @@ const DECORATION_ITEM_DEFS: DecorationItemDef[] = [
 /** ピッカーでテーマ別に並べる順番 */
 const DECORATION_THEME_ORDER: Array<DecorationItemDef['theme']> = ['自然', '和風', '海', 'お菓子', 'ふしぎ'];
 
-/** 家具の種類から定義を引く(宝箱・スタンプ・実り交換など、他ファイルからの付与で使う) */
+/** 家具の種類から定義を引く(宝箱・スタンプなど、他ファイルからの付与で使う) */
 function getDecorationItemDef(itemKey: string): DecorationItemDef | undefined {
   return DECORATION_ITEM_DEFS.find(d => d.key === itemKey);
 }
 window.getDecorationItemDef = getDecorationItemDef;
 
-/** 家具を在庫に足す(宝箱・スタンプ・実り交換・ダイヤショップからの付与で使う)。成功したら true */
+/** 家具を在庫に足す(宝箱・スタンプ・ダイヤショップからの付与で使う)。成功したら true */
 function grantDecorationItem(itemKey: string, count: number = 1): boolean {
   const def = getDecorationItemDef(itemKey);
   if (!def) return false;

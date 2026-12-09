@@ -1671,7 +1671,9 @@ function updateEnemyLevelLabels() {
     if (!e.alive || typeof e.displayLevel !== 'number') continue;
 
     // カメラ前方にいるかどうか(背後のラベルが画面端に貼り付くのを防ぐ)
-    const v = enemyLabelProjV ? enemyLabelProjV.set(e.mesh.position.x, e.mesh.position.y + 1.9, e.mesh.position.z) : new THREE.Vector3(e.mesh.position.x, e.mesh.position.y + 1.9, e.mesh.position.z);
+    // 2026/12/09 変更: ボス級は頭の高さ(labelHeight)に合わせてラベルを出す。通常の敵は従来通り1.9。
+    const labelY = (typeof e.labelHeight === 'number' && Number.isFinite(e.labelHeight)) ? e.labelHeight : 1.9;
+    const v = enemyLabelProjV ? enemyLabelProjV.set(e.mesh.position.x, e.mesh.position.y + labelY, e.mesh.position.z) : new THREE.Vector3(e.mesh.position.x, e.mesh.position.y + labelY, e.mesh.position.z);
     v.project(camera);
     if (v.z > 1) continue;
 

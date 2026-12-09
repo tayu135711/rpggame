@@ -182,28 +182,11 @@ function sailCollectTreasure(id: string, bonusRawCoins: number = 0): void {
     def.berries > 0 ? `野いちご${def.berries}こ` : '',
     def.nuts > 0 ? `木の実${def.nuts}こ` : '',
   ].filter(Boolean).join('と');
-  // 2026/12/09 追加(会話選択肢の拡大): 海のお宝を見つけたときは会話で喜びの返事を選ぶ
+  // 2026/12/10 変更(ユーザーの実機指摘): 海のお宝の返事3択は外し、獲得行だけ残す
   if (typeof showDialogue === 'function') {
     showDialogue([
       { name: '海のお宝', text: `お宝を 引き上げた！ ${coins}G${extras ? 'と' + extras : ''}を 手に入れた${bonusCoins > 0 ? `（完璧な引き上げボーナス +${bonusCoins}G！）` : ''}` },
-      {
-        choiceTitle: '海のお宝への へんじ',
-        choicePrompt: 'なんて言う？',
-        choice: [
-          { label: '大事に使おう！', tone: 'serious', lines: [
-            { name: 'あなた', text: '大事に使おう！' },
-            'お宝は、夕日の光を受けてきらりと光った。',
-          ]},
-          { label: 'やったー！', tone: 'normal', lines: [
-            { name: 'あなた', text: 'やったー！' },
-            '波の音が、祝福するように響いた。',
-          ]},
-          { label: '海賊みたいだね', tone: 'funny', lines: [
-            { name: 'あなた', text: '海賊みたいだね。' },
-            '……海賊ではなく、立派な冒険者だ。たぶん。',
-          ]},
-        ],
-      },
+      
     ]);
   } else if (typeof showToast === 'function') {
     showToast(`お宝を 引き上げた！ ${coins}G${extras ? 'と' + extras : ''}を 手に入れた`);
@@ -4001,7 +3984,7 @@ function sailReturnToPort(): void {
   }, 380);
 }
 
-/** 2026/12/09 追加(会話選択肢の拡大): 新しい海域へ初めて入ったときの会話(返事は3トーン) */
+/** 2026/12/10 変更(ユーザーの実機指摘): 新海域の返事3択は外し、到着の一言だけ残す */
 function sailMaybeShowNewAreaDialogue(areaId: number): void {
   const flags: any = (typeof window.storyFlags !== 'undefined') ? window.storyFlags
     : ((typeof storyFlags !== 'undefined') ? storyFlags : {});
@@ -4013,24 +3996,7 @@ function sailMaybeShowNewAreaDialogue(areaId: number): void {
   const area = sailAreaById(areaId);
   showDialogue([
     { name: area.name, text: `${area.name} に 入った！` },
-    {
-      choiceTitle: area.name + 'への へんじ',
-      choicePrompt: 'なんて言う？',
-      choice: [
-        { label: '新しい海だ！ 進もう！', tone: 'serious', lines: [
-          { name: 'あなた', text: '新しい海だ！ 進もう！' },
-          '船は、新しい海の風を受けて進み出した。',
-        ]},
-        { label: '着いたー！', tone: 'normal', lines: [
-          { name: 'あなた', text: '着いたー！' },
-          '海図に、新しい海域が書き加えられた。',
-        ]},
-        { label: '海の色、違うね', tone: 'funny', lines: [
-          { name: 'あなた', text: '海の色、違うね。' },
-          '海域ごとに、海の顔は違うのだ。',
-        ]},
-      ],
-    },
+    
   ]);
 }
 

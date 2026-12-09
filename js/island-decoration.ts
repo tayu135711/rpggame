@@ -2164,8 +2164,7 @@ function placeDecoration(slotId: string, itemKey: string, prebuiltMesh?: any, ro
   checkDecorationCollectionMilestones();
   reconcileDecorationBonuses();
   if (typeof saveGame === 'function') saveGame(false);
-  // 2026/12/09 追加(会話選択肢の拡大): 家具を初めて飾ったときだけ、感想の返事を3トーンで選ぶ
-  // (編集の邪魔にならないよう、初回のみ)
+  // 2026/12/10 変更(ユーザーの実機指摘): 家具初置きの返事3択は外し、初回の一言だけ残す
   const decoFlags: any = (typeof window.storyFlags !== 'undefined') ? window.storyFlags
     : ((typeof storyFlags !== 'undefined') ? storyFlags : {});
   if (!decoFlags.decoFirstPlacedChoice && typeof showDialogue === 'function') {
@@ -2173,24 +2172,7 @@ function placeDecoration(slotId: string, itemKey: string, prebuiltMesh?: any, ro
     if (typeof saveGame === 'function') saveGame(false);
     showDialogue([
       { name: 'スイートポテト', text: `わあ、${itemDef.label}を飾ったのね！ 島が素敵になったわ。` },
-      {
-        choiceTitle: '家具への へんじ',
-        choicePrompt: 'なんて言う？',
-        choice: [
-          { label: 'もっと素敵な島にする！', tone: 'serious', lines: [
-            { name: 'あなた', text: 'もっと素敵な島にする！' },
-            { name: 'スイートポテト', text: 'ふふっ、楽しみにしてるわ。家具は宝箱でも見つかるのよ。' },
-          ]},
-          { label: 'いい感じだね', tone: 'normal', lines: [
-            { name: 'あなた', text: 'いい感じだね。' },
-            { name: 'スイートポテト', text: 'うんうん。飾る場所で、島の顔が変わるのよ。' },
-          ]},
-          { label: '座ってもいい？', tone: 'funny', lines: [
-            { name: 'あなた', text: '座ってもいい？' },
-            { name: 'スイートポテト', text: 'あらあら。飾った家具は、眺めて楽しむものよ？' },
-          ]},
-        ],
-      },
+      
     ]);
   }
 }
@@ -2539,7 +2521,7 @@ function updateDexStandProximity(): void {
   if (dexstandTalkHintEl) dexstandTalkHintEl.style.display = (near && !shouldHideIslandTalkHints()) ? 'block' : 'none';
   if (!near || !justPressed) return;
   if (typeof isAnyIslandConfirmOpen === 'function' && isAnyIslandConfirmOpen()) return;
-  // 2026/12/09 追加(会話選択肢の拡大): 図鑑台を初めて調べたときは、感想の返事を3トーンで選んでから開く
+  // 2026/12/10 変更(ユーザーの実機指摘): 図鑑台初調べの返事3択は外し、一言のあとすぐ開く
   const flags: any = (typeof window.storyFlags !== 'undefined') ? window.storyFlags
     : ((typeof storyFlags !== 'undefined') ? storyFlags : {});
   if (!flags.dexstandFirstExamineChoice && typeof showDialogue === 'function') {
@@ -2547,24 +2529,7 @@ function updateDexStandProximity(): void {
     if (typeof saveGame === 'function') saveGame(false);
     showDialogue([
       { name: '黄金の図鑑台', text: '黄金の図鑑台が、静かに光っている。' },
-      {
-        choiceTitle: '図鑑台への へんじ',
-        choicePrompt: 'なんて言う？',
-        choice: [
-          { label: 'みんなで集めた証だね', tone: 'serious', lines: [
-            { name: 'あなた', text: 'みんなで集めた証だね。' },
-            '図鑑のページが、誇らしげに光った。',
-          ]},
-          { label: 'きれいだね', tone: 'normal', lines: [
-            { name: 'あなた', text: 'きれいだね。' },
-            '金色の台が、夕日を受けて輝いた。',
-          ]},
-          { label: '曲、聴きたい！', tone: 'funny', lines: [
-            { name: 'あなた', text: '曲、聴きたい！' },
-            'ジュークボックスが、嬉しそうに鳴り始めた。',
-          ]},
-        ],
-      },
+      
     ], () => openDexStandModal());
     return;
   }

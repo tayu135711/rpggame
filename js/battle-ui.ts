@@ -260,38 +260,10 @@ function isCurrentEnemyUncatchable(): boolean {
     || (e as any).isTrainerBattle || (e as any).isArenaBattle));
 }
 
-function clearTurnOrderTimeline(): void {
-  const el = document.getElementById('battle-turn-order');
-  if (!el) return;
-  el.innerHTML = '';
-  el.style.display = 'none';
-}
-
-function updateTurnOrderTimeline(
-  entries: { name: string; isEnemy: boolean }[],
-  currentIndex: number = 0
-): void {
-  const el = document.getElementById('battle-turn-order');
-  if (!el || !battleState) return;
-  const visible = entries.slice(currentIndex, currentIndex + 5);
-  if (visible.length === 0) {
-    clearTurnOrderTimeline();
-    return;
-  }
-  el.style.display = 'flex';
-  el.innerHTML = visible.map((item, idx) => {
-    const isCurrent = idx === 0;
-    const tag = isCurrent ? 'NOW' : 'NEXT';
-    return `<div class="turn-order-item${item.isEnemy ? ' is-enemy' : ''}${isCurrent ? ' is-current' : ''}">
-      <span class="turn-order-tag">${tag}</span>
-      <span class="turn-order-name">${escapeHtml(item.name)}</span>
-    </div>`;
-  }).join('');
-}
-
 /**
  * 2026/12/06 追加: ラウンド演出中(行動の実行・アニメーション再生中)は、
- * 3Dシーンを塞ぐ「胃袋の栄養」パネルと行動順リストをフェードアウトさせる状態クラス。
+ * 3Dシーンを塞ぐ「胃袋の栄養」パネルをフェードアウトさせる状態クラス。
+ * (行動順リストは 2026/12/09 に常時非表示として廃止)
  * 実機の縦持ちでは両パネルで画面上部の大半が覆われ、「何が起きているか分からない」
  * という指摘があったための対応。出す/隠すのは CSS の opacity だけで、
  * display は変えないので、オーバーレイ判定(isAnyOverlayVisible 等)には影響しない。
@@ -2211,13 +2183,6 @@ function nextActor(): void {
   }
 
   if (typeof window.setAllyCommandTurn === 'function') window.setAllyCommandTurn(f); // 2026/11/11: 操作中の味方が顔をカメラへ向ける
-  // コマンド選択中の行動順プレビュー（味方＋敵）を左上に表示
-  const previewEntries: { name: string; isEnemy: boolean }[] = [
-    { name: f.name, isEnemy: false },
-    ...turnQueue.filter((q: Fighter) => q && q.hp > 0).map((q: Fighter) => ({ name: q.name, isEnemy: false })),
-    ...(battleState.enemies || []).filter((e: BattleEnemy) => e.hp > 0).map((e: BattleEnemy) => ({ name: e.type.name, isEnemy: true })),
-  ];
-  updateTurnOrderTimeline(previewEntries, 0);
   // コマンド選択時は操作キャラの斜め後ろ（肩越し）カメラへ滑らかに寄せる
   if (battleJustStarted) {
     if (typeof window.setBattleCameraMode === 'function') window.setBattleCameraMode('command');
@@ -2380,7 +2345,6 @@ function endBattle(): void {
   if (itemPanel) itemPanel.style.display = 'none';
   if (skillPanel) skillPanel.style.display = 'none';
   if (typeof window.clearBattleModels === 'function') window.clearBattleModels();
-  clearTurnOrderTimeline();
   battleState = null;
   window.battleState = null; // 2026/09/01 追加
   // 2026/12/03 追加(da): 挑戦で退避していたパーティを、振り分けの前に戻す。
@@ -2949,11 +2913,6 @@ async function resolveRound(): Promise<void> {
     if (!battleState) { (window as any).isBattleResolving = false; setBattlePerforming(false); return; }
   }
 
-  const timelineEntries = allActions.map(a => ({
-    name: a.fighter ? a.fighter.name : (a.enemy ? a.enemy.type.name : ''),
-    isEnemy: !a.fighter,
-  }));
-
   // 2026/10/13 追加: 敵が先に全滅した等で実行されなかったアイテム行動は、個数を返す
   const executedActions = new Set<unknown>();
   try {
@@ -2975,7 +2934,6 @@ async function resolveRound(): Promise<void> {
       }
       // 捕獲・撃破で戦闘から外れた敵の予約行動も実行しない。
       if (action.enemy && (action.enemy.hp <= 0 || action.enemy.alive === false)) continue;
-      updateTurnOrderTimeline(timelineEntries, actionIdx);
       executedActions.add(action);
       if (typeof action.run === 'function') await action.run();
       // 行動が終わったら定位置へ戻しつつ、次の行動へ素早く繋ぐ

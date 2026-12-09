@@ -349,12 +349,12 @@ function makeSave(coins) {
   await waitFor('コード入力欄', async () => !!document.querySelector('input[placeholder*="XXXX"]'));
   const input = document.querySelector('input[placeholder*="XXXX"]');
   input.value = code;
-  [...document.querySelectorAll('button')].find(b => b.textContent === '復旧する')?.click();
+  [...document.querySelectorAll('button')].find(b => b.textContent === '引き継ぐ')?.click();
   await waitFor('復旧でセーブが戻る', async () => {
     const s = localSave();
     return s && JSON.parse(s).coins === 999;
   });
-  check('引き継ぎコードでセーブ(coins=999)が復旧する', JSON.parse(localSave()).coins === 999);
+  check('引き継ぎコードでセーブ(coins=999)が引き継がれる', JSON.parse(localSave()).coins === 999);
   await dismissCodePromptIfAny();
   await init2.catch(() => {});
 

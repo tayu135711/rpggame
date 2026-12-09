@@ -1878,7 +1878,7 @@ declare function openAppearanceChooser(onDone: () => void): void;
 const settingsBtn = document.getElementById('btn-title-settings');
 const settingsModal = document.getElementById('audio-settings-modal');
 settingsBtn?.addEventListener('click', () => { settingsModal?.classList.add('show'); settingsModal?.setAttribute('aria-hidden', 'false'); });
-document.getElementById('btn-audio-settings-close')?.addEventListener('click', () => { settingsModal?.classList.remove('show'); settingsModal?.setAttribute('aria-hidden', 'true'); });
+document.getElementById('btn-audio-settings-close')?.addEventListener('click', () => { settingsModal?.classList.remove('show'); settingsModal?.setAttribute('aria-hidden', 'true'); if (titleScreenOpen) refreshTitleSaveButtons(); });
 
 /* ---------------------------------------------------------
    タップしてスタート → メニュー (2026/12/06 追加・タイトル作り込み)
@@ -1912,6 +1912,8 @@ function refreshTitleSaveButtons(): boolean {
   return hasSave;
 }
 refreshTitleSaveButtons();
+// 2026/12/09 追加: ファイル読み込み(save.ts)成功時にタイトル側からも呼べるよう公開する
+(window as any).refreshTitleSaveButtons = refreshTitleSaveButtons;
 // 右上入口(お知らせ等)は「タップしてスタート」の前から押せるよう、配線とバッジ取得を先に始める
 try {
   if ((window as any).OnlineHub) (window as any).OnlineHub.wireMenuButton();

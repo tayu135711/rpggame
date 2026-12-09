@@ -566,7 +566,7 @@
 <!-- タイトル画面の音量設定 -->
 <div id="audio-settings-modal" class="modal-overlay" aria-hidden="true">
   <div id="audio-settings-box" class="modal-box tag-panel">
-    <div class="appearance-heading"><span class="appearance-kicker">GAME SETTINGS</span><h2>設定</h2><p>画質と音量を、この端末に合わせて調整できます</p></div>
+    <div class="appearance-heading"><span class="appearance-kicker">GAME SETTINGS</span><h2>設定</h2><p>画質・音量・セーブの引き継ぎを、この端末に合わせて調整できます</p></div>
     <section class="settings-section" aria-label="画質">
       <h3 class="settings-heading">画質</h3>
       <div class="gfx-presets" role="group" aria-label="画質プリセット">
@@ -605,12 +605,6 @@
       <div class="gfx-row"><span class="gfx-label">カメラの距離<small>島とフィールド</small></span>
         <div class="gfx-seg" data-gfx-key="cameraDistance"><button type="button" data-value="near">近い</button><button type="button" data-value="normal">ふつう</button><button type="button" data-value="far">遠い</button></div></div>
     </section>
-    <h3 class="settings-heading">サウンド</h3>
-    <label class="audio-setting-row"><span>音楽</span><input id="bgm-volume-range" type="range" min="0" max="100" step="1" value="40"><output id="bgm-volume-value">40%</output></label>
-    <label class="audio-setting-row"><span>効果音</span><input id="sfx-volume-range" type="range" min="0" max="100" step="1" value="50"><output id="sfx-volume-value">50%</output></label>
-    <div class="gfx-row"><span class="gfx-label">タケオのボイス<small>会話の音声</small></span>
-      <div class="gfx-seg" id="voice-enabled-seg"><button type="button" data-value="false">オフ</button><button type="button" data-value="true">オン</button></div></div>
-    <label class="audio-setting-row"><span>ボイス</span><input id="voice-volume-range" type="range" min="0" max="100" step="1" value="90"><output id="voice-volume-value">90%</output></label>
     <section class="settings-section" id="cloud-settings-section" aria-label="セーブの引き継ぎ">
       <h3 class="settings-heading">セーブの引き継ぎ</h3>
       <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
@@ -619,11 +613,12 @@
       </div>
       <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px;">
         <p id="cloud-settings-status" style="font-size:12px;color:#aaa;margin:0;flex:1;min-width:140px;">セーブ：未設定</p>
-        <button class="btn" id="btn-cloud-sync-now" type="button" style="background:#2b6cb0;">☁️ 今すぐ保存</button>
+        <button class="btn" id="btn-cloud-sync-now" type="button" style="background:#2b6cb0;">🔄 今すぐ保存</button>
       </div>
+      <button class="btn" id="btn-cloud-start" type="button" style="display:none;margin-top:10px;background:#2b6cb0;">🔄 自動保存を始める</button>
       <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px;">
         <button class="btn" id="btn-cloud-issue-code" type="button" style="flex:1;min-width:140px;background:#2f855a;">🔑 引き継ぎコード発行</button>
-        <button class="btn" id="btn-cloud-redeem" type="button" style="flex:1;min-width:140px;background:#b7791f;">📥 コードで復旧</button>
+        <button class="btn" id="btn-cloud-redeem" type="button" style="flex:1;min-width:140px;background:#b7791f;">📲 コードで引き継ぐ</button>
       </div>
       <details style="margin-top:10px;">
         <summary style="font-size:12px;color:#aaa;cursor:pointer;">セーブの引き継ぎについて（保存するもの・引き継ぎコード・削除）</summary>
@@ -640,7 +635,7 @@
           <ul style="margin:0 0 6px;padding-left:18px;">
             <li>端末を変えたときにセーブを取り戻すための合言葉です</li>
             <li>発行したときに1回だけ表示されます。あとから見ることはできません</li>
-            <li>コードと端末の両方を失うと、サーバーに保存したセーブは取り戻せません。大切に控えてください。ファイルに保存しておくと、そちらからも復元できます。</li>
+            <li>コードと端末の両方を失うと、サーバーに保存したセーブは取り戻せません。大切に控えてください。ファイルに保存しておくと、そちらからも読み込めます。</li>
             <li>他の人に見せないでください。知っている人はセーブを引き継げてしまいます</li>
           </ul>
           <p style="margin:0;">データの削除：この画面から、サーバー上のセーブデータをいつでも削除できます。削除すると元に戻せません。端末内のセーブは消えません。</p>
@@ -654,11 +649,19 @@
       <summary class="settings-heading" style="cursor:pointer;padding:12px 0;">くわしい人向けのバックアップ</summary>
       <p style="font-size:12px;color:#aaa;margin:0 0 10px;">普段は使わなくて大丈夫です。サーバーに保存できないときや、不具合を報告するときに、セーブデータをファイルに書き出して使います。</p>
       <div style="display:flex;gap:10px;flex-wrap:wrap;">
-        <button class="btn" id="btn-export-save" type="button" style="flex:1;min-width:140px;background:#2b6cb0;">📥 ファイルに保存</button>
-        <button class="btn" id="btn-import-save-trigger" type="button" style="flex:1;min-width:140px;background:#b7791f;">📤 ファイルから復元</button>
+        <button class="btn" id="btn-export-save" type="button" style="flex:1;min-width:140px;background:#2b6cb0;">💾 ファイルに保存</button>
+        <button class="btn" id="btn-import-save-trigger" type="button" style="flex:1;min-width:140px;background:#b7791f;">📂 ファイルから読み込む</button>
         <input type="file" id="input-import-save" accept=".json,application/json" style="display:none;">
       </div>
     </details>
+    <h3 class="settings-heading">サウンド</h3>
+    <label class="audio-setting-row"><span>音楽</span><input id="bgm-volume-range" type="range" min="0" max="100" step="1" value="40"><output id="bgm-volume-value">40%</output></label>
+    <label class="audio-setting-row"><span>効果音</span><input id="sfx-volume-range" type="range" min="0" max="100" step="1" value="50"><output id="sfx-volume-value">50%</output></label>
+    <div class="gfx-row"><span class="gfx-label">タケオのボイス<small>会話の音声</small></span>
+      <div class="gfx-seg" id="voice-enabled-seg"><button type="button" data-value="false">オフ</button><button type="button" data-value="true">オン</button></div></div>
+    <label class="audio-setting-row"><span>ボイス</span><input id="voice-volume-range" type="range" min="0" max="100" step="1" value="90"><output id="voice-volume-value">90%</output></label>
+    
+    
     <button class="btn audio-settings-close" id="btn-audio-settings-close" type="button">とじる</button>
   </div>
 </div>
@@ -750,7 +753,7 @@
           <button class="btn" id="btn-open-feedback"><span class="menu-btn-icon" style="--menu-icon-bg:#c8f2e0" aria-hidden="true">✉️</span><span class="menu-btn-text"><span class="menu-btn-label">ご意見箱</span><span class="menu-btn-desc">バグ報告・感想を送る</span></span></button>
           <button class="btn" id="btn-open-settings"><span class="menu-btn-icon" style="--menu-icon-bg:#cfd8dc" aria-hidden="true">⚙️</span><span class="menu-btn-text"><span class="menu-btn-label">設定</span><span class="menu-btn-desc">画質・音量・遊びやすさ</span></span></button>
           <button class="btn" id="btn-save-game" style="background:var(--defend);"><span class="menu-btn-icon" style="--menu-icon-bg:#a7e8bd" aria-hidden="true">💾</span><span class="menu-btn-text"><span class="menu-btn-label">セーブ</span><span class="menu-btn-desc">今の状態を記録する</span></span></button>
-          <button class="btn" id="btn-restore-save" style="background:#8a6aa8;" title="直前のセーブに戻す"><span class="menu-btn-icon" style="--menu-icon-bg:#f7cad9" aria-hidden="true">↩️</span><span class="menu-btn-text"><span class="menu-btn-label">復元</span><span class="menu-btn-desc">直前のセーブに戻す</span></span></button>
+          <button class="btn" id="btn-restore-save" style="background:#8a6aa8;" title="直前のセーブに戻す"><span class="menu-btn-icon" style="--menu-icon-bg:#f7cad9" aria-hidden="true">↩️</span><span class="menu-btn-text"><span class="menu-btn-label">直前に戻す</span><span class="menu-btn-desc">セーブを1つ前に戻す</span></span></button>
           <button class="btn" id="btn-return-title" title="セーブしてタイトル画面へ戻る"><span class="menu-btn-icon" style="--menu-icon-bg:#cdeac0" aria-hidden="true">🏠</span><span class="menu-btn-text"><span class="menu-btn-label">タイトルに戻る</span><span class="menu-btn-desc">セーブしてタイトル画面へ</span></span></button>
           <span id="save-meta" aria-live="polite"></span>
         </div>

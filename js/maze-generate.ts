@@ -3549,6 +3549,11 @@ function isStarCappedChestId(id: string | null | undefined): boolean {
   if (EVENT_UNLOCK_GOLD_CHEST_IDS.includes(id)) return true;
   // 2026/12/10 追加(無限の島): 隠しの銀の宝箱も星5を入れない
   if (/^infinite-\d+-f\d+-secret-chest$/.test(id)) return true;
+  // 2026/12/10 修正(再点検): 無限の島の金箱も★4上限にする。再挑戦で宝箱IDが
+  // 新しくなるため無限に入手でき、金箱の★5率(有限前提の調整)と目玉枠が
+  // 「星5はボス再戦・本線金箱・試練のみ」の方針をすり抜けていた。
+  // 無限の島自体の星5はクリア報酬の「しんかいのくつ」(初回のみ)で別枠。
+  if (/^infinite-\d+-f\d+-gold-\d+-\d+$/.test(id)) return true;
   return /^hidden-\d+-f\d+-chest$/.test(id);
 }
 if (typeof window !== 'undefined') (window as any).isStarCappedChestId = isStarCappedChestId;

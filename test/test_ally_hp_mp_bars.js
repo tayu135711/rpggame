@@ -41,7 +41,15 @@ const fnCode = (fnSrc || '')
   .replace('function updateAllyHpList(): void {', 'function updateAllyHpList() {')
   .replace(/\(f: Fighter\)/g, '(f)')
   .replace('const legacyF: any = f;', 'const legacyF = f;')
-  .replace(/ as any/g, '');
+  .replace(/ as any/g, '')
+  // 2026/12/10 追加(協力16体のグループ化): 増えた型注釈も除去する
+  .replace(/\(f: any\)/g, '(f)')
+  .replace(/new Set<any>/g, 'new Set')
+  .replace('(f: Fighter, fighterIndex: number, compact: boolean): string', '(f, fighterIndex, compact)')
+  .replace(/\(f: Fighter, idx: number\)/g, '(f, idx)')
+  .replace(/ as HTMLElement/g, '')
+  .replace('const groups: Array<{ owner: string; own: boolean; items: Array<{ f: Fighter; idx: number }> }> = [];', 'const groups = [];')
+  .replace(/: any(?=[\s=;,)])/g, '');
 
 function escapeHtml(s) {
   return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -62,7 +70,7 @@ const fakeWindow = {
   getFreshnessDotHtml: () => '',
   getFighterIconUrl: () => 'icon.png',
 };
-const fakeEl = { innerHTML: '', querySelectorAll: () => [] };
+const fakeEl = { innerHTML: '', querySelectorAll: () => [], classList: { add() {}, remove() {}, toggle() {} } };
 const fakeDocument = { getElementById: (id) => (id === 'ally-hp-list' ? fakeEl : null) };
 
 const updateAllyHpList = new Function(

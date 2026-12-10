@@ -1621,12 +1621,17 @@ function surpriseIsNearHotspot(r: number, c: number, startR: number, startC: num
 function findSurpriseWalledEdges(grid: MazeCell[][], cols: number, rows: number, startR: number, startC: number, farR: number, farC: number): Array<{ r: number; c: number; dir: 'E' | 'S' }> {
   const edges: Array<{ r: number; c: number; dir: 'E' | 'S' }> = [];
   if (!grid) return edges;
+  // 抜け道は届く場所同士をつなぐ辺だけにする。手組みレイアウトの岩の中の
+  // 辺を選ぶとミミックに永遠に会えず、片側だけ届く辺では倒した先が岩の
+  // 中の行き止まりになるため、両側とも到達できる辺に絞る(2026-12-10)。
+  const reachable = surpriseReachableCells(grid, cols, rows, startR, startC);
   const cellAt = (r: number, c: number): MazeCell | null => (grid[r] && grid[r][c]) ? grid[r][c]! : null;
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
       if (c + 1 < cols) {
         const a = cellAt(r, c), b = cellAt(r, c + 1);
         if (a && b && a.walls && b.walls && a.walls.E === true && b.walls.W === true
+            && reachable.has(`${r},${c}`) && reachable.has(`${r},${c + 1}`)
             && !surpriseIsNearHotspot(r, c, startR, startC, farR, farC)
             && !surpriseIsNearHotspot(r, c + 1, startR, startC, farR, farC)) {
           edges.push({ r, c, dir: 'E' });
@@ -1635,6 +1640,7 @@ function findSurpriseWalledEdges(grid: MazeCell[][], cols: number, rows: number,
       if (r + 1 < rows) {
         const a = cellAt(r, c), b = cellAt(r + 1, c);
         if (a && b && a.walls && b.walls && a.walls.S === true && b.walls.N === true
+            && reachable.has(`${r},${c}`) && reachable.has(`${r + 1},${c}`)
             && !surpriseIsNearHotspot(r, c, startR, startC, farR, farC)
             && !surpriseIsNearHotspot(r + 1, c, startR, startC, farR, farC)) {
           edges.push({ r, c, dir: 'S' });

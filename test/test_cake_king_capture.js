@@ -1,9 +1,9 @@
 /*
-  バースデーケーキ王の捕獲と図鑑分母の入手可能性・回帰テスト (2026/12/09 追加)
-  ユーザー指摘「バースデーケ王は弁当に詰めれないです」への対応。
-  ステージ1のボスはデータ上は捕獲可能で図鑑の分母に入っているのに、
-  戦闘側で常時捕獲不可になっており、全図鑑達成ができなかった。
-  修正: 初回クリア前だけ捕獲不可(倒して物語を進める)、クリア後の再戦では捕獲できる。
+  ボス捕獲(初回不可・再戦可)と図鑑分母の入手可能性・回帰テスト
+  (2026/12/09 追加、2026/12/11 に全ボスへ一般化)
+  ユーザー指摘「バースデーケーキ王は弁当に詰めれないです」への対応が発端。
+  ボスは初回の戦闘では捕獲できず、1回倒したあとの再戦で捕獲できる。
+  判定はボス撃破記録(loreBossDefeatCounts)とステージクリア記録の補いで行う。
   あわせて、図鑑の分母(uncatchable を除く全種)すべてに入手経路があることを固定する。
   実行方法: node test/test_cake_king_capture.js
 */
@@ -57,38 +57,73 @@ function extractFunction(src, name) {
   throw new Error('extract failed: ' + name);
 }
 
-// ---- 1. isCurrentEnemyUncatchable の挙動 ----
+// ---- 1. ボス捕獲ゲート(isBossCaptureLocked / isCurrentEnemyUncatchable)の挙動 ----
 {
-  const fnCode = extractFunction(battleUi, 'isCurrentEnemyUncatchable');
-  const run = (stageNo, cleared, enemy) => {
+  const fnCode = [
+    extractFunction(battleUi, 'bossDefeatCountForCapture'),
+    extractFunction(battleUi, 'isBossCaptureLocked'),
+    extractFunction(battleUi, 'isCurrentEnemyUncatchable'),
+  ].join('\n');
+  const BOSS_MAP = { 1: 1, 2: 9, 3: 13, 12: 41, 17: 54 };
+  const TYPES = [
+    { name: 'チョコドロップ' }, { name: 'バースデーケーキ王' },
+    ...Array.from({ length: 7 }, (_, i) => ({ name: 'ダミー' + i })),
+    { name: '羊羹将軍' },
+    ...Array.from({ length: 3 }, (_, i) => ({ name: 'ダミーB' + i })),
+    { name: 'マスクメロン将軍' },
+  ];
+  const run = (opts, enemy) => {
     const sandbox = {
       window: { currentEnemy: () => enemy },
-      currentStageNo: stageNo,
-      isStageCleared: (no) => !!cleared && no === 1,
+      currentStageNo: opts.stageNo ?? 1,
+      loreBossDefeatCounts: opts.counts || {},
+      STAGE_BOSS_TYPE_IDX: BOSS_MAP,
+      ENEMY_TYPES: TYPES,
+      isStageCleared: (no) => (opts.clearedStages || []).includes(no),
     };
     sandbox.globalThis = sandbox;
     vm.createContext(sandbox);
-    vm.runInContext(fnCode + '\n;globalThis.__f = isCurrentEnemyUncatchable;', sandbox);
-    return sandbox.__f();
+    vm.runInContext(fnCode + '\n;globalThis.__locked = isBossCaptureLocked; globalThis.__uncatchable = isCurrentEnemyUncatchable;', sandbox);
+    return { locked: sandbox.__locked(enemy), uncatchable: sandbox.__uncatchable() };
   };
-  const cakeKing = { isBoss: true, type: { name: 'バースデーケーキ王' } };
-  check('ステージ1ボス・初回クリア前は捕獲不可', run(1, false, cakeKing) === true);
-  check('ステージ1ボス・クリア後の再戦は捕獲できる', run(1, true, cakeKing) === false);
-  check('他ステージのボスは捕獲できる', run(2, false, { isBoss: true, type: { name: '羊羹将軍' } }) === false);
-  check('試練(ステージ10)のステージ1ボス再戦は捕獲できる', run(10, false, cakeKing) === false);
-  check('uncatchable の種は捕獲不可のまま', run(3, true, { isBoss: false, type: { name: '海の精霊', uncatchable: true } }) === true);
-  check('光で復活した敵は捕獲不可のまま', run(3, true, { isBoss: false, revivedByLight: true, type: { name: 'x' } }) === true);
-  check('トレーナー戦の敵は捕獲不可のまま', run(3, true, { isBoss: false, isTrainerBattle: true, type: { name: 'x' } }) === true);
-  check('通常の敵は捕獲できる', run(1, false, { isBoss: false, type: { name: 'チョコドロップ' } }) === false);
+  const cakeKing = { isBoss: true, enemyTypeIdx: 1, type: { name: 'バースデーケーキ王' } };
+  const yokan = { isBoss: true, enemyTypeIdx: 9, type: { name: '羊羹将軍' } };
+  const guard = { isBoss: true, isGuardBoss: true, enemyTypeIdx: 36, type: { name: 'カニ衛兵隊長' } };
+  const exBoss = { isBoss: true, isExBoss: true, enemyTypeIdx: 9, type: { name: '怒りの羊羹将軍' } };
+
+  check('ステージ1ボス・初回は捕獲不可', run({}, cakeKing).uncatchable === true);
+  check('ステージ1ボス・1回倒したあとは捕獲できる', run({ counts: { 'バースデーケーキ王': 1 } }, cakeKing).uncatchable === false);
+  check('ステージ1ボス・クリア記録だけでも捕獲できる(旧セーブ補い)', run({ clearedStages: [1] }, cakeKing).uncatchable === false);
+  check('他ステージのボスも初回は捕獲不可', run({ stageNo: 2 }, yokan).uncatchable === true);
+  check('他ステージのボスも1回倒したあとは捕獲できる', run({ stageNo: 2, counts: { '羊羹将軍': 2 } }, yokan).uncatchable === false);
+  check('他ステージのボスもクリア記録で捕獲できる', run({ stageNo: 2, clearedStages: [2] }, yokan).uncatchable === false);
+  check('試練(ステージ10)のステージ1ボス再戦は捕獲できる', run({ stageNo: 10, counts: { 'バースデーケーキ王': 1 } }, cakeKing).uncatchable === false);
+  check('衛兵ボスも初回は捕獲不可', run({ stageNo: 9 }, guard).locked === true);
+  check('衛兵ボスも1回倒したあとは捕獲できる', run({ stageNo: 9, counts: { 'カニ衛兵隊長': 1 } }, guard).locked === false);
+  check('EXボスは素のボスの撃破記録で捕獲できる', run({ stageNo: 2, counts: { '羊羹将軍': 1 } }, exBoss).locked === false);
+  check('常時捕獲不可のボスは再戦案内の対象外(locked=false・uncatchable=true)',
+    (() => { const r = run({ stageNo: 17 }, { isBoss: true, enemyTypeIdx: 54, type: { name: 'のこりび菌王', uncatchable: true } }); return r.locked === false && r.uncatchable === true; })());
+  check('uncatchable の種は捕獲不可のまま', run({ stageNo: 3 }, { isBoss: false, type: { name: '海の精霊', uncatchable: true } }).uncatchable === true);
+  check('光で復活した敵は捕獲不可のまま', run({ stageNo: 3 }, { isBoss: false, revivedByLight: true, type: { name: 'x' } }).uncatchable === true);
+  check('トレーナー戦の敵は捕獲不可のまま', run({ stageNo: 3 }, { isBoss: false, isTrainerBattle: true, type: { name: 'x' } }).uncatchable === true);
+  check('通常の敵は捕獲できる', run({}, { isBoss: false, type: { name: 'チョコドロップ' } }).uncatchable === false);
 }
 
-// ---- 2. 配線(UIを経由しない捕獲実行側の守りとボタン説明) ----
-check('捕獲実行側もクリア後再戦を許す守りになっている',
-  /stage1BossFirstClear/.test(battleCommands) && /isStageCleared\(1\)/.test(battleCommands));
+// ---- 2. 配線(UIを経由しない捕獲実行側の守りと案内) ----
+check('捕獲実行側も同じ判定を使う守りになっている',
+  /isBossCaptureLocked/.test(battleCommands));
 check('常時不可の旧ガードが残っていない',
   !/e\.type\.uncatchable \|\| \(currentStageNo === 1 && e\.isBoss\)/.test(battleCommands));
 check('ボタンの説明で再戦捕獲が分かる',
-  battleUi.includes('ステージ1のボスは クリア後の再戦で 弁当につめられるよ'));
+  battleUi.includes('ボスは 1回 たおしたあとの再戦で 弁当につめられるよ'));
+check('戦闘開始時に初回ボスの案内が出る',
+  battleUi.includes('ボスは まだ 弁当につめられない！ 1回 たおして、もういちど たたかうと つかまえられるよ！'));
+check('戦闘開始時に再戦ボスの案内が出る',
+  battleUi.includes('このボスは 弁当につめられるよ！ 弱らせて チャンスをねらおう！'));
+check('あそびかたにボス捕獲の説明がある',
+  read('index.html').includes('ボスは、はじめての戦いでは弁当につめられません。1回たおしたあと、もういちど戦うと弁当につめられるようになります'));
+check('図鑑の未捕獲ボスに再戦捕獲の案内がある',
+  read('js/island-dex.ts').includes('ボスは 1回 たおしたあとの再戦で 弁当につめられるよ'));
 check('ボス捕獲の成功率補正は現行どおり残っている',
   /BOSS_CATCH_PENALTY/.test(battleCommands) && /e\.isBoss \|\| \(e as any\)\.isGuardBoss/.test(battleCommands));
 

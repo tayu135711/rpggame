@@ -261,19 +261,55 @@ function wait(ms: number): Promise<void> {
   return new Promise(resolve => setBattleTimeout(resolve, (ms * BATTLE_PACE_MULT) / (window.battleTimeScale || 1.0))); 
 }
 
+/**
+ * 2026/12/11 追加(ボス捕獲の一般化): そのボスを通常プレイで倒した回数。
+ * 記録は loreBossDefeatCounts(ボス撃破時に加算)。記録が無い旧セーブでも、
+ * そのボスのステージをクリア済みなら「1回は倒した」として扱う。
+ */
+function bossDefeatCountForCapture(e: any): number {
+  const name = e && e.type && e.type.name;
+  if (!name) return 0;
+  const base = name.startsWith('怒りの') ? name.slice('怒りの'.length) : name;
+  const counts = (typeof loreBossDefeatCounts !== 'undefined' && loreBossDefeatCounts) ? loreBossDefeatCounts : null;
+  let n = counts ? (counts[base] || 0) : 0;
+  if (n <= 0 && typeof isStageCleared === 'function' && typeof STAGE_BOSS_TYPE_IDX !== 'undefined') {
+    const idx = typeof e.enemyTypeIdx === 'number' ? e.enemyTypeIdx
+      : (typeof ENEMY_TYPES !== 'undefined' ? ENEMY_TYPES.findIndex((t: any) => t && t.name === base) : -1);
+    if (idx >= 0) {
+      for (const [stageNo, bossIdx] of Object.entries(STAGE_BOSS_TYPE_IDX)) {
+        if (bossIdx === idx && isStageCleared(Number(stageNo))) { n = 1; break; }
+      }
+    }
+  }
+  return n;
+}
+
+/**
+ * 2026/12/11 追加: ボスは初回の戦闘では捕獲できず、1回倒したあとの再戦で捕獲できる。
+ * 初回は倒して物語を進めるためで、第2形態も初回に必ず見ることになる。
+ * 常時捕獲不可の種(菌王など type.uncatchable)は別扱いで、ここでは false を返す
+ * (「再戦で捕獲できる」案内を出さないため)。
+ */
+function isBossCaptureLocked(e: any): boolean {
+  if (!e || !e.type) return false;
+  if (!e.isBoss && !e.isExBoss) return false;
+  if (e.type.uncatchable) return false;
+  return bossDefeatCountForCapture(e) <= 0;
+}
+(window as any).isBossCaptureLocked = isBossCaptureLocked;
+
 /** 現在ターゲット中の敵が「つかまえられない」相手(精霊の幻など)かどうか (2026/07/28 追加) */
 function isCurrentEnemyUncatchable(): boolean {
   const e = (typeof window.currentEnemy === 'function') ? window.currentEnemy() : null;
-  // 2026/12/09 修正: ステージ1のボスは初回クリア前だけ捕獲不可(初回は倒して物語を進める)。
-  // クリア後の再戦では弁当につめられる。図鑑の分母に入っている種のため、
-  // 常時不可のままだと全図鑑達成ができなかった。
-  const stage1BossFirstClear = currentStageNo === 1 && !!e?.isBoss
-    && !(typeof isStageCleared === 'function' && isStageCleared(1));
+  // 2026/12/11 変更: ボスは初回の戦闘だけ捕獲不可(1回倒したあとの再戦では弁当につめられる)。
+  // 以前はステージ1のボスだけだったが、全ボスへ広げた。図鑑の分母に入っている種は
+  // 再戦で捕獲できるため、全図鑑達成は妨げない。
+  const bossFirstBattle = isBossCaptureLocked(e);
   // 2026/12/04 追加(eb): 光で復活した敵は、分身・召喚と同じくつかまえられない。
   // 2026/12/08 修正(夜間監査): トレーナー戦・アリーナ戦の敵も捕獲不可にする。
   // トレーナーの「少し先のステージの敵」を捕まえて進行を崩せてしまううえ、
   // 最後の1体を捕獲で制すると勝利フラグ・賞金・アリーナ結果が付かなかった。
-  return !!(e && e.type && (e.type.uncatchable || stage1BossFirstClear || (e as any).revivedByLight
+  return !!(e && e.type && (e.type.uncatchable || bossFirstBattle || (e as any).revivedByLight
     || (e as any).isTrainerBattle || (e as any).isArenaBattle));
 }
 
@@ -888,8 +924,8 @@ function updateCommandUI(): void {
     } else if (uncatchable) {
       // 精霊の分身などは幻なので、そもそも「つかまえる」を選べないことを明示する(2026/07/28 追加)
       if (captureTextEl) captureTextEl.textContent = '弁当につめられない';
-      btnCapture.title = (currentStageNo === 1 && (typeof window.currentEnemy === 'function') && window.currentEnemy()?.isBoss)
-        ? 'ステージ1のボスは クリア後の再戦で 弁当につめられるよ'
+      btnCapture.title = ((typeof window.currentEnemy === 'function') && isBossCaptureLocked(window.currentEnemy()))
+        ? 'ボスは 1回 たおしたあとの再戦で 弁当につめられるよ'
         : 'まぼろしの相手は 弁当につめられない';
       btnCapture.classList.add('mp-short');
       // 2026/12/06 追加: 「弁当につめられない」は長いので、狭い画面では折り返して全部見せる
@@ -2152,6 +2188,18 @@ function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = fals
       enemy.type.name + (enemy.isBoss ? '(ボス)' : '');
   }
   log('戦闘開始！');
+  // 2026/12/11 追加(ボス捕獲の案内): ボス捕獲の可否を戦闘開始時に知らせる。
+  // 初回のボス戦では捕獲できないこと、再戦では捕獲できることを子供にも分かるよう出す。
+  // 捕獲経路が無い戦闘(協力・アリーナ・ボスラッシュ・無限の島・トレーナー)では出さない。
+  const captureGuideBattle = !(enemy as any).isCoopBattle && !(enemy as any).isArenaBattle
+    && !(enemy as any).isBossRush && !(enemy as any).isInfiniteBoss && !(enemy as any).isTrainerBattle;
+  if (captureGuideBattle) {
+    if (group.some((en: any) => isBossCaptureLocked(en))) {
+      log('ボスは まだ 弁当につめられない！ 1回 たおして、もういちど たたかうと つかまえられるよ！');
+    } else if (group.some((en: any) => en && (en.isBoss || en.isExBoss) && en.type && !en.type.uncatchable)) {
+      log('このボスは 弁当につめられるよ！ 弱らせて チャンスをねらおう！');
+    }
+  }
   // 2026/12/06 追加(装備拡充): 効果つき装備の戦闘開始効果 (栄養素+1・バフ) を
   // リセット直後に適用する。対戦 (PvP) は別系統なのでここは通らない。
   // 2026/12/08 追加(協力戦闘統合): 協力戦闘では実パーティの胃袋・状態を

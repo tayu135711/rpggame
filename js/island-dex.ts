@@ -2254,9 +2254,17 @@ function renderDexDetailContent(type: any, idx: number, showEvolved: boolean) {
 
   let bodyHtml;
   if (!isCaught) {
+    // 2026/12/11 追加(ボス捕獲の案内): ボスの種は再戦で捕獲できることを図鑑でも知らせる
+    const bossSpeciesIdx = new Set<number>([
+      ...(typeof STAGE_BOSS_TYPE_IDX !== 'undefined' ? Object.values(STAGE_BOSS_TYPE_IDX) : []),
+      36, 37, 38, 40, // ステージ9の衛兵隊長3種とステージ11のおにぎりロード
+    ]);
+    const bossCatchHint = (!type.uncatchable && bossSpeciesIdx.has(idx))
+      ? '<div class="dex-detail-catch-tip">ボスは 1回 たおしたあとの再戦で 弁当につめられるよ</div>'
+      : '';
     bodyHtml = type.uncatchable
       ? `<div class="dex-detail-catch-tip">このモンスターは 弁当につめられない</div>すがたを見たことはあるけど、くわしい情報は まだ わからない……${buildDexLoreHtml(type)}`
-      : `まだ 弁当につめていない……弁当につめると、くわしい情報が わかるようになるよ`;
+      : `${bossCatchHint}まだ 弁当につめていない……弁当につめると、くわしい情報が わかるようになるよ`;
   } else {
     const knowledgeLine = (typeof getMonsterKnowledgeLine === 'function')
       ? getMonsterKnowledgeLine(type.name, 'dex')

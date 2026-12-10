@@ -1565,6 +1565,8 @@ granted = onlineGrantArenaStar5();
 }
 if (!granted) return null;
 claimedArenaRewardMilestones.add(milestoneWins);
+// 2026/12/10 修正(設定の効き点検): 節目報酬のコイン/ダイヤが島の通貨表示に反映されていなかった
+if (typeof w.updateCurrencyUI === 'function') w.updateCurrencyUI();
 if (typeof w.saveGame === 'function') w.saveGame();
 return granted;
 }

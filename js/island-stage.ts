@@ -2083,6 +2083,10 @@ window.regenStamina        = regenStamina;
 window.consumeStamina      = consumeStamina;
 
 function openIslandOverlay() {
+  // 2026/12/10 追加(設定の効き点検): 島へ戻るたびに通貨・胃袋の表示を実数へ合わせ直す。
+  // 付与側で表示更新を漏らした経路があっても、島の表示が古いまま残らないようにする。
+  if (typeof updateCurrencyUI === 'function') updateCurrencyUI();
+  updateStaminaUI();
   // 2026/12/03 追加(dk): 夜の街灯・ホタル・夜の釣り場マーカーを置く(初回だけ。中で一度きりにする)。
   if (typeof window.mountIslandStreetlights === 'function') window.mountIslandStreetlights();
   if (typeof window.mountIslandFireflies === 'function') window.mountIslandFireflies();

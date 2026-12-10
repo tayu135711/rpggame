@@ -310,6 +310,8 @@ function bossRushGrantMilestone(wins: number): number {
   if (bossRushRecord.claimedMilestones.includes(wins)) return 0;
   bossRushRecord.claimedMilestones.push(wins);
   if (typeof window.coins === 'number') window.coins += milestone.coins;
+  // 2026/12/10 修正(設定の効き点検): 節目コインが島の通貨表示に反映されていなかった
+  if (typeof window.updateCurrencyUI === 'function') window.updateCurrencyUI();
   return milestone.coins;
 }
 

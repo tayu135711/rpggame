@@ -344,6 +344,8 @@ function setVoiceSettings(next: { enabled?: boolean; volume?: number }): void {
     localStorage.setItem('capture-rpg-voice-volume', String(voiceVolume));
   } catch { /* localStorage不可環境でも音は使える */ }
   if (!voiceEnabled) stopTakeoVoice();
+  // 2026/12/10 追加(設定の効き点検): ボイスをオフにしたら主人公の読み上げ(TTS)も止める
+  if (!voiceEnabled && typeof window.stopDialogueSpeech === 'function') window.stopDialogueSpeech();
   if (takeoVoiceCurrentAudio) takeoVoiceCurrentAudio.volume = Math.min(1, Math.max(0, voiceVolume));
   syncVoiceSettingUi();
 }

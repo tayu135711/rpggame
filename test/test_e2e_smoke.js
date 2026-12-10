@@ -63,7 +63,8 @@ const dom = new JSDOM(htmlContent, {
 const { window } = dom;
 const document = window.document;
 
-window.requestAnimationFrame = (fn) => setTimeout(fn, 16);
+window.__rafCount = 0;
+window.requestAnimationFrame = (fn) => setTimeout(() => { window.__rafCount++; fn(); }, 16);
 window.cancelAnimationFrame = (id) => clearTimeout(id);
 window.performance = performance;
 window.matchMedia = (query) => ({
@@ -227,10 +228,23 @@ async function drainDialogues(timeoutMs = 30000) {
 }
 /** Zキーを1回押す(近接インタラクト用) */
 async function pressZ(holdMs = 170) {
+  // 固定時間で離すと、負荷でフレーム間隔が伸びたときに1フレームも
+  // サンプリングされず押し損ねる。保持時間とフレーム数の両方を満たすまで押す。
+  const c0 = ev(`window.__rafCount || 0`);
+  const t0 = Date.now();
   ev(`window.keys['z'] = true;`);
-  await sleep(holdMs);
+  while ((ev(`window.__rafCount || 0`) < c0 + 3 || Date.now() - t0 < holdMs) && Date.now() - t0 < 10000) await sleep(10);
   ev(`window.keys['z'] = false;`);
+  const c1 = ev(`window.__rafCount || 0`);
+  const t1 = Date.now();
+  while (ev(`window.__rafCount || 0`) < c1 + 1 && Date.now() - t1 < 10000) await sleep(10);
   await sleep(90);
+}
+/** ゲームループのフレームが n 回進むまで待つ(固定時間待ちの置き換え) */
+async function waitFrames(n, timeoutMs = 10000) {
+  const c0 = ev(`window.__rafCount || 0`);
+  const t0 = Date.now();
+  while (ev(`window.__rafCount || 0`) < c0 + n && Date.now() - t0 < timeoutMs) await sleep(10);
 }
 function click(sel) {
   const el = document.querySelector(sel);
@@ -614,19 +628,22 @@ async function driveBattle(plan, timeoutMs = 300000) {
     /* ===== 島の基本操作: メニューとパーティ確認 ===== */
     console.log('\n[島: メニューとパーティ]');
     click('#btn-island-menu-toggle');
-    await sleep(250);
+    await waitFor('島メニューが開く', () => document.getElementById('island-menu-dropdown-panel').classList.contains('open'), 10000);
     check('島メニューが開く', document.getElementById('island-menu-dropdown-panel').classList.contains('open'));
     click('#btn-open-party');
-    await sleep(300);
+    await waitFor('パーティ画面が開く', () => document.getElementById('party-modal').style.display === 'flex', 10000);
     check('パーティ画面が開く', document.getElementById('party-modal').style.display === 'flex');
     click('#btn-party-close');
-    await sleep(200);
+    await waitFor('パーティ画面が閉じる', () => document.getElementById('party-modal').style.display !== 'flex', 10000);
     check('パーティ画面が閉じる', document.getElementById('party-modal').style.display !== 'flex');
 
     /* ===== タケオの島チュートリアル(実習ツアー) ===== */
     console.log('\n[島チュートリアル: タケオ→つり場→港]');
     ev(`(() => { const p = TAKEO_POS; islandPlayer.position.set(p.x - 0.4, 0, p.z - 1.2); islandPlayer.rotation.y = Math.atan2(p.x - islandPlayer.position.x, p.z - islandPlayer.position.z); })()`);
-    await pressZ();
+    for (let attempt = 0; attempt < 5 && !ev(`typeof dialogueOpen !== 'undefined' && dialogueOpen`); attempt++) {
+      await pressZ();
+      await sleep(300);
+    }
     await waitFor('タケオとの会話が始まる', `typeof dialogueOpen !== 'undefined' && dialogueOpen`, 15000);
     await drainDialogues(45000); // 初対面→島チュートリアルの説明
     check('タケオの説明が終わり、実習ツアーが始まる',
@@ -678,21 +695,32 @@ async function driveBattle(plan, timeoutMs = 300000) {
       // 2026/12/08 変更: 未発見の島はステージ選択にも出ないため、先に発見済みにする
       // (このドライバは「船で発見済みのプレイヤー」として進める前提)
       ev(`if (window.markSailPortVisited) window.markSailPortVisited(${stageNo});`);
-      // いったん港から離れて戻る(近接プロンプトの再表示条件を実プレイ同様に満たす)
-      ev(`islandPlayer.position.set(TAKEO_POS.x, 0, TAKEO_POS.z);`);
-      await sleep(600);
-      ev(`islandPlayer.position.set(PORT_POS.x, 0, PORT_POS.z);`);
-      // 2026/12/06 追加(船移動 Phase 1): ステージ1クリア後は港でムキムキマンの
-      // 航行案内 (一度だけ) が先に出る。読み切ってから出発確認を待つ。
-      await drainDialogues(20000);
-      await waitFor('港の出発確認が出る', `typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen`, 20000);
+      // いったん港から離れて戻る(近接プロンプトの再表示条件を実プレイ同様に満たす)。
+      // 固定600msだと負荷時に「離れた」判定のフレームが来ないまま戻ってしまい、
+      // プロンプトが再表示されないことがある。フレームで離脱を確認し、
+      // 確認が出なければ離脱→接近をやり直す。
+      let confirmShown = false;
+      for (let attempt = 0; attempt < 4 && !confirmShown; attempt++) {
+        ev(`islandPlayer.position.set(TAKEO_POS.x, 0, TAKEO_POS.z);`);
+        await waitFrames(5);
+        ev(`islandPlayer.position.set(PORT_POS.x, 0, PORT_POS.z);`);
+        // 2026/12/06 追加(船移動 Phase 1): ステージ1クリア後は港でムキムキマンの
+        // 航行案内 (一度だけ) が先に出る。読み切ってから出発確認を待つ。
+        await drainDialogues(20000);
+        const t0 = Date.now();
+        while (Date.now() - t0 < 10000) {
+          if (ev(`typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen`)) { confirmShown = true; break; }
+          await sleep(150);
+        }
+      }
+      if (!confirmShown) throw new Error(`タイムアウト(港の出発確認が出る) 状態=${dumpState()}`);
       click('#btn-generic-confirm-yes');
       await waitFor('ステージ選択画面が出る', () => isShown(document.getElementById('stage-select-screen')), 20000);
       const items = [...document.querySelectorAll('#stage-select-screen .stage-list-item')];
       const idx = ev(`STAGES.filter(s => s.unlocked).findIndex(s => s.no === ${stageNo})`);
       if (!items[idx]) throw new Error(`ステージ${stageNo}の項目が無い (項目数=${items.length})`);
       items[idx].click();
-      await sleep(250);
+      await waitFor('ステージが選択される', `typeof selectedStage !== 'undefined' && selectedStage && selectedStage.no === ${stageNo}`, 10000);
       click('#btn-depart');
       // 2026/12/09 追加(会話選択肢の拡大): 初回出発時は見送り会話が先に流れるので、
       // 会話を送りながらステージに入るまで待つ
@@ -721,7 +749,20 @@ async function driveBattle(plan, timeoutMs = 300000) {
       // 環境負荷で update 間隔が120msを超えると抑制が再武装され、回し続けても
       // 抜けられない。押す直前に抑制を外す (ドア入場の確認が目的のため)。
       ev(`updateVillageTown(); vtSuppressUntil = 0; window.keys['z'] = true; updateVillageTown(); window.keys['z'] = false; updateVillageTown();`);
-      await sleep(650); // ドア遷移の暗転(vtBusy)が終わるまで待つ
+      // ドア遷移の暗転(vtBusy)が始まったら終わるまで状態を読み直して待つ。
+      // 固定650msだと負荷時に遷移前の位置を読むことがある。
+      {
+        const t0 = Date.now();
+        while (Date.now() - t0 < 10000) {
+          if (ev(`typeof vtShopOpen !== 'undefined' && vtShopOpen`)) break;
+          if (ev(`typeof vtBusy !== 'undefined' && vtBusy`)) {
+            while (ev(`typeof vtBusy !== 'undefined' && vtBusy`) && Date.now() - t0 < 10000) await sleep(25);
+            break;
+          }
+          if (Date.now() - t0 > 2000) break; // 暗転が始まらなかった(押し損ね)。呼び側の再試行に任せる
+          await sleep(25);
+        }
+      }
     };
     const vtStand = (t, dz = 0) => ev(`player.position.set(${t.x}, 0, ${t.z + dz});`);
     // 状態ベースの村インタラクト(フレーク対策): 固定秒の sleep だけだと、
@@ -766,15 +807,16 @@ async function driveBattle(plan, timeoutMs = 300000) {
     const houseDoors = ev(`vtTargets.filter(t => t.label.includes('はいる') && !t.label.includes('どうぐや') && !t.label.includes('ぶきや'))`);
     let enteredHouseA = false;
     for (const hd of houseDoors) {
-      vtStand(hd); await vtPress();
+      // 1回押しで入れたことにせず、室内へ移るまで押し直す(押し損ね対策)
+      await vtInteractUntil(`player.position.x > 40`, () => hd);
       const d = ev(`Math.hypot(player.position.x - ${chestAPos.x}, player.position.z - ${chestAPos.z})`);
       if (d < 25) { enteredHouseA = true; break; }
-      const exitT = ev(`vtTargets.find(t => t.label === 'そとへ でる')`);
-      if (exitT) { vtStand(exitT); await vtPress(); }
+      await vtInteractUntil(`player.position.x < 40`,
+        () => ev(`vtTargets.find(t => t.label === 'そとへ でる')`));
     }
     check('おばあさんの家(民家A)に入る', enteredHouseA, dumpState());
     ev(`openChest(chests.find(c => c.id === 'village-1-house-a'));`);
-    await sleep(800);
+    await waitFor('宝箱が開く', `openedChestIds.has('village-1-house-a')`, 10000);
     check('宝箱を開ける', ev(`openedChestIds.has('village-1-house-a')`), dumpState());
     // 魚の実習は宝箱の会話が閉じてから状態機械で始まる。完了フラグが立つまで会話を捌き続ける
     {
@@ -800,7 +842,10 @@ async function driveBattle(plan, timeoutMs = 300000) {
     check('村チュートリアルが完了し、ゲートが開く', ev(`villageGateBlocked() === false && openedChestIds.has('tutorial:village1:done')`));
     // 家を出る
     const exit2 = ev(`vtTargets.find(t => t.label === 'そとへ でる')`);
-    if (exit2) { vtStand(exit2); await vtPress(); await sleep(500); }
+    if (exit2) {
+      await vtInteractUntil(`player.position.x < 40`,
+        () => ev(`vtTargets.find(t => t.label === 'そとへ でる')`));
+    }
 
     /* ===== ゲート → 1階 ===== */
     console.log('\n[1階へ]');
@@ -1014,8 +1059,12 @@ async function driveBattle(plan, timeoutMs = 300000) {
       const equipBeforeChest = ev(`playerEquipInventory.length`);
       const storyBeforeChest = ev(`storyItems.size`);
       ev(`player.position.set(${goldChest.x}, 0, ${goldChest.z + 0.8});`);
-      await pressZ();
-      await sleep(800);
+      // 押し損ね・会話に食われる場合に備え、宝箱が開くまで押し直す
+      for (let attempt = 0; attempt < 5 && !ev(`chests.some(c => c.isGolden && c.opened)`); attempt++) {
+        await pressZ();
+        await drainDialogues(5000);
+      }
+      await waitFor('金の宝箱が開く', `chests.some(c => c.isGolden && c.opened)`, 15000);
       await drainDialogues(15000);
       check('ボスの金の宝箱は初回=証のみで装備は増えない(一宝箱には一景品)',
         ev(`storyItems.size === ${storyBeforeChest} + 1 && playerEquipInventory.length === ${equipBeforeChest} && chests.some(c => c.isGolden && c.opened)`),

@@ -51,7 +51,8 @@ const dom = new JSDOM(htmlContent, {
 const { window } = dom;
 const document = window.document;
 
-window.requestAnimationFrame = (fn) => setTimeout(fn, 16);
+window.__rafCount = 0;
+window.requestAnimationFrame = (fn) => setTimeout(() => { window.__rafCount++; fn(); }, 16);
 window.cancelAnimationFrame = (id) => clearTimeout(id);
 window.performance = performance;
 window.matchMedia = (query) => ({
@@ -200,10 +201,31 @@ async function drainDialogues(timeoutMs = 30000) {
 }
 /** Zキーを1回押す(近接インタラクト用) */
 async function pressZ(holdMs = 170) {
+  // 固定時間で離すと、負荷でフレーム間隔が伸びたときに1フレームも
+  // サンプリングされず押し損ねる。保持時間とフレーム数の両方を満たすまで押す。
+  const c0 = ev(`window.__rafCount || 0`);
+  const t0 = Date.now();
   ev(`window.keys['z'] = true;`);
-  await sleep(holdMs);
+  while ((ev(`window.__rafCount || 0`) < c0 + 3 || Date.now() - t0 < holdMs) && Date.now() - t0 < 10000) await sleep(10);
   ev(`window.keys['z'] = false;`);
+  const c1 = ev(`window.__rafCount || 0`);
+  const t1 = Date.now();
+  while (ev(`window.__rafCount || 0`) < c1 + 1 && Date.now() - t1 < 10000) await sleep(10);
   await sleep(90);
+}
+/** ゲームループのフレームが n 回進むまで待つ(固定時間待ちの置き換え) */
+async function waitFrames(n, timeoutMs = 10000) {
+  const c0 = ev(`window.__rafCount || 0`);
+  const t0 = Date.now();
+  while (ev(`window.__rafCount || 0`) < c0 + n && Date.now() - t0 < timeoutMs) await sleep(10);
+}
+/** 確認ダイアログが出るまでZを押し直す(押し損ね対策) */
+async function pressZUntilConfirm(desc) {
+  for (let attempt = 0; attempt < 5 && !ev(`typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen`); attempt++) {
+    await pressZ();
+    await sleep(300);
+  }
+  await waitFor(desc, `typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen`, 20000);
 }
 function click(sel) {
   const el = document.querySelector(sel);
@@ -542,20 +564,31 @@ async function departToStage(stageNo) {
   await drainDialogues(8000);
   // 港から離れて戻る(近接プロンプトの再表示条件を実プレイ同様に満たす)。
   // 退避先はタケオから遠い場所にする(近づくと島チュートリアルが始まってしまうため)
-  ev(`islandPlayer.position.set(15, 0, 15);`);
-  await sleep(600);
-  ev(`islandPlayer.position.set(PORT_POS.x, 0, PORT_POS.z);`);
-  // 2026/12/06 追加(船移動 Phase 1): ステージ1クリア後は港でムキムキマンの
-  // 航行案内 (一度だけ) が先に出ることがある。読み切ってから出発確認を待つ。
-  await drainDialogues(20000);
-  await waitFor('港の出発確認が出る', `typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen`, 20000);
+  // 固定600msだと負荷時に「離れた」判定のフレームが来ないまま戻ってしまい、
+  // プロンプトが再表示されないことがある。フレームで離脱を確認し、
+  // 確認が出なければ離脱→接近をやり直す。
+  let confirmShown = false;
+  for (let attempt = 0; attempt < 4 && !confirmShown; attempt++) {
+    ev(`islandPlayer.position.set(15, 0, 15);`);
+    await waitFrames(5);
+    ev(`islandPlayer.position.set(PORT_POS.x, 0, PORT_POS.z);`);
+    // 2026/12/06 追加(船移動 Phase 1): ステージ1クリア後は港でムキムキマンの
+    // 航行案内 (一度だけ) が先に出ることがある。読み切ってから出発確認を待つ。
+    await drainDialogues(20000);
+    const t0 = Date.now();
+    while (Date.now() - t0 < 10000) {
+      if (ev(`typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen`)) { confirmShown = true; break; }
+      await sleep(150);
+    }
+  }
+  if (!confirmShown) throw new Error(`タイムアウト(港の出発確認が出る) 状態=${dumpState()}`);
   click('#btn-generic-confirm-yes');
   await waitFor('ステージ選択画面が出る', () => isShown(document.getElementById('stage-select-screen')), 20000);
   const items = [...document.querySelectorAll('#stage-select-screen .stage-list-item')];
   const item = items.find(el => (el.querySelector('.stage-item-text')?.textContent || '').trim().startsWith(stageNo + '.'));
   if (!item) throw new Error(`ステージ${stageNo}の項目が無い (項目数=${items.length})`);
   item.click();
-  await sleep(250);
+  await waitFor('ステージが選択される', `typeof selectedStage !== 'undefined' && selectedStage && selectedStage.no === ${stageNo}`, 10000);
   // 2026/12/06 追加(船移動 Phase 1): 未発見の島はメニューから出発できない
   // (発見ゲート)。このドライバは「船で発見済みのプレイヤー」として進める
   ev(`if (window.markSailPortVisited) window.markSailPortVisited(${stageNo});`);
@@ -667,17 +700,15 @@ async function retireToIsland(label = '島へ戻る') {
     // 鳥居7(試練7=怒りの溶岩ステーキ王)の前に立って調べる
     const gate6 = ev(`({ x: altarGates[6].x, z: altarGates[6].z })`);
     ev(`player.position.set(${gate6.x}, 0, ${gate6.z});`);
-    await sleep(500);
-    await pressZ();
-    await waitFor('解放の確認が出る', `typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen`, 20000);
+    await waitFrames(3); // 近接対象の登録フレームを待つ
+    await pressZUntilConfirm('解放の確認が出る');
     click('#btn-generic-confirm-yes');
-    await sleep(600);
+    await waitFor('試練7が解放される', `stageProofs === ${proofsBeforeTrial} - 1 && exStageState[6].unlocked === true`, 10000);
     check('証を1つ払って試練7が解放される',
       ev(`stageProofs === ${proofsBeforeTrial} - 1 && exStageState[6].unlocked === true && exStageState[6].cleared === false`),
       ev('`proofs=${stageProofs} unlocked=${exStageState[6].unlocked}`'));
     // もう一度調べて挑戦する
-    await pressZ();
-    await waitFor('挑戦の確認が出る', `typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen`, 20000);
+    await pressZUntilConfirm('挑戦の確認が出る');
     click('#btn-generic-confirm-yes');
     await waitFor('試練アリーナに入る', `currentMapMode === 'bossArena' && enemies.some(e => e.isExBoss)`, 30000);
     check('試練アリーナに入る', true, dumpState());
@@ -702,7 +733,11 @@ async function retireToIsland(label = '島へ戻る') {
     if (exChest) {
       const equipBeforeChest = ev(`playerEquipInventory.length`);
       ev(`player.position.set(${exChest.x}, 0, ${exChest.z + 0.8});`);
-      await pressZ();
+      // 押し損ね・会話に食われる場合に備え、宝箱が開くまで押し直す
+      for (let attempt = 0; attempt < 5 && !ev(`openedChestIds.has('stage10-ex6-boss-reward-chest')`); attempt++) {
+        await pressZ();
+        await drainDialogues(5000);
+      }
       await settleUntil('祭壇へ戻る', `currentMapMode === 'altar'`, 120000);
       // 宝箱の実物は帰還時に片付くので、開封の証拠は永続する openedChestIds で見る
       // 2026/12/06 宝箱見直し: ボス報酬は「証＋戦利品1品(装備)」で、コインは出ない
@@ -829,7 +864,7 @@ async function retireToIsland(label = '島へ戻る') {
     // 金の宝箱 → 帰還 → 最後の食卓 → 記念撮影 → エンディング → 島、までを捌く
     const backToIsland = await (async () => {
       const t0 = Date.now();
-      let chestTried = false;
+      let chestTries = 0;
       while (Date.now() - t0 < 240000) {
         if (isShown(document.getElementById('island-overlay'))) return true;
         const ending = document.getElementById('ending-overlay');
@@ -845,10 +880,12 @@ async function retireToIsland(label = '島へ戻る') {
         if (await pumpBattleModals()) continue;
         if (await pumpLateModals()) continue;
         if (ev(`typeof dialogueOpen !== 'undefined' && dialogueOpen`)) { ev(`advanceDialogue();`); await sleep(90); continue; }
-        if (!chestTried && ev(`typeof currentMapMode !== 'undefined' && currentMapMode === 'bossArena' && typeof chests !== 'undefined' && chests.some(c => c.isGolden && !c.opened)`)) {
-          chestTried = true;
+        // 宝箱は開くまで押し直す(1回押しで開けたことにしない)
+        if (chestTries < 8 && ev(`typeof currentMapMode !== 'undefined' && currentMapMode === 'bossArena' && typeof chests !== 'undefined' && chests.some(c => c.isGolden && !c.opened)`)) {
+          chestTries++;
           const c = ev(`(() => { const g = chests.find(c => c.isGolden && !c.opened); return { x: g.mesh.position.x, z: g.mesh.position.z }; })()`);
           ev(`player.position.set(${c.x}, 0, ${c.z + 0.8});`);
+          await waitFrames(2);
           await pressZ();
           await sleep(800);
           continue;

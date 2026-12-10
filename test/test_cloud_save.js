@@ -265,10 +265,20 @@ async function clickConfirm(yes) {
   await waitFor('確認ダイアログが閉じる', async () => !(await confirmOpen()));
 }
 async function dismissCodePromptIfAny() {
-  await sleep(600);
-  if (await confirmOpen() && confirmMessage().includes('引き継ぎコード')) {
-    document.getElementById('btn-generic-confirm-no').click();
-    await waitFor('案内が閉じる', async () => !(await confirmOpen()));
+  // 案内は同期完了などの後に遅れて開くことがある。固定600ms待ちだと負荷時に
+  // 開く前に通り過ぎて次の確認と取り違えるため、「案内が開いたら閉じる /
+  // 開かないまま1秒静かなら終わり」を上限5秒まで見届ける
+  const t0 = Date.now();
+  let quietSince = null;
+  while (Date.now() - t0 < 5000) {
+    if (await confirmOpen() && confirmMessage().includes('引き継ぎコード')) {
+      document.getElementById('btn-generic-confirm-no').click();
+      await waitFor('案内が閉じる', async () => !(await confirmOpen()));
+      return;
+    }
+    if (quietSince === null) quietSince = Date.now();
+    if (Date.now() - quietSince >= 1000) return;
+    await sleep(100);
   }
 }
 const cloudState = () => JSON.parse(window.localStorage.getItem('kuutabi_cloud_v1') || '{}');
@@ -451,7 +461,8 @@ function makeProgressedSave() {
     const issuesBefore = window.fetch.counts.issue;
     document.getElementById('btn-cloud-issue-code').click();
     await clickConfirm(true);
-    await sleep(1200);
+    // 中止の理由表示まで待ってから発行回数を数える (固定待ちだと負荷時に処理前の状態を読む)
+    await waitFor('発行中止の理由表示', async () => document.body.textContent.includes('まだ保存できていないため'));
     check('未同期のときはコード発行が中止される', window.fetch.counts.issue === issuesBefore, `issue=${window.fetch.counts.issue}`);
     check('発行中止の理由が表示される', document.body.textContent.includes('まだ保存できていないため'));
     window.fetch.setPutFailure(false);
@@ -509,7 +520,7 @@ function makeProgressedSave() {
       confirmMessage());
     check('確認前はローカルセーブが置き換わらない', JSON.parse(localSave()).coins === 5000);
     await clickConfirm(false); // やめる
-    await sleep(300);
+    await waitFor('取り込み待ちになる', async () => cloudState().redeemAdoptPending === true);
     check('やめたらローカルセーブが守られる', JSON.parse(localSave()).coins === 5000);
     check('やめたら取り込み待ちで同期が止まる', cloudState().redeemAdoptPending === true, JSON.stringify(cloudState()));
     const putsBeforeGuardSync = window.fetch.counts.put;

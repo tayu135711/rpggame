@@ -118,6 +118,17 @@ loadErrors.push(`${relPath}: ${err && err.message}`);
 
 /* ---------------- ドライバ ---------------- */
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+/** 条件が満たされるまで状態を読み直して待つ (固定待ちだと負荷時に処理前の状態を読む) */
+async function waitFor(desc, cond, timeoutMs = 15000) {
+  const t0 = Date.now();
+  for (;;) {
+    let ok = false;
+    try { ok = !!ev(cond); } catch (e) { ok = false; }
+    if (ok) return;
+    if (Date.now() - t0 > timeoutMs) throw new Error(`タイムアウト(${desc})`);
+    await sleep(50);
+  }
+}
 const ev = (code) => window.eval(code);
 let passed = 0, failed = 0;
 function check(name, cond, detail) {
@@ -193,7 +204,7 @@ ev(`computeWarehouse102Rank(3200)`) === 'S' && ev(`computeWarehouse102Rank(3199)
 
 console.log('\n[フロアへの入場]');
 ev(`setupStage102Floor1();`);
-await sleep(250);
+await waitFor('ステージ102のフロア構築', `currentStageNo === 102 && currentMapMode === 'stage' && warehouse102Belts.length >= 1 && warehouse102BellInteract !== null`);
 check('ステージ102のフロアに入る', ev(`currentStageNo === 102 && currentMapMode === 'stage'`),
 ev(`JSON.stringify({ s: currentStageNo, m: currentMapMode})`));
 check('ベルトが1〜2本ある', ev(`warehouse102Belts.length >= 1 && warehouse102Belts.length <= 2`),
@@ -366,13 +377,13 @@ check('終了後は事務室の扉が開く', ev(`warehouse102GateBlocked()`) ==
 
 console.log('\n[ボスの間とクリア処理]');
 ev(`setupLateStageBossArena(102);`);
-await sleep(250);
+await waitFor('ボスの間の構築', `currentMapMode === 'bossArena' && enemies.some(e => e.isBoss && e.type.name === 'たな卸し大佐')`);
 check('ボスの間に入る', ev(`currentMapMode === 'bossArena'`), ev(`String(currentMapMode)`));
 check('ボスはたな卸し大佐', ev(`enemies.some(e => e.isBoss && e.type.name === 'たな卸し大佐')`),
 ev(`JSON.stringify(enemies.map(e => e.type.name))`));
 const clears0 = ev(`eventGardenProgress.warehouseClears`);
 ev(`window.__next = 0; runEventWarehouseFinale(() => { window.__next++;});`);
-await sleep(150);
+await waitFor('クリア処理(next)の呼び出し', `window.__next === 1`);
 check('クリア処理(next)が1回呼ばれる', ev(`window.__next === 1`));
 check('倉庫のクリア回数が増える', ev(`eventGardenProgress.warehouseClears`) === clears0 + 1);
 check('梅干しの精が仲間になる', ev(`pendingRecruits.some(r => r.fighter && r.fighter.name === '梅干しの精')`));

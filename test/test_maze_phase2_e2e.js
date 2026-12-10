@@ -39,7 +39,8 @@ const dom = new JSDOM(htmlContent, {
 const { window } = dom;
 const document = window.document;
 
-window.requestAnimationFrame = (fn) => setTimeout(fn, 16);
+window.__rafCount = 0;
+window.requestAnimationFrame = (fn) => setTimeout(() => { window.__rafCount++; fn(); }, 16);
 window.cancelAnimationFrame = (id) => clearTimeout(id);
 window.performance = performance;
 window.matchMedia = (query) => ({
@@ -188,10 +189,23 @@ async function drainDialogues(timeoutMs = 30000) {
 }
 /** Zキーを1回押す(近接インタラクト用) */
 async function pressZ(holdMs = 170) {
+  // 固定時間で離すと、負荷でフレーム間隔が伸びたときに1フレームも
+  // サンプリングされず押し損ねる。保持時間とフレーム数の両方を満たすまで押す。
+  const c0 = ev(`window.__rafCount || 0`);
+  const t0 = Date.now();
   ev(`window.keys['z'] = true;`);
-  await sleep(holdMs);
+  while ((ev(`window.__rafCount || 0`) < c0 + 3 || Date.now() - t0 < holdMs) && Date.now() - t0 < 10000) await sleep(10);
   ev(`window.keys['z'] = false;`);
+  const c1 = ev(`window.__rafCount || 0`);
+  const t1 = Date.now();
+  while (ev(`window.__rafCount || 0`) < c1 + 1 && Date.now() - t1 < 10000) await sleep(10);
   await sleep(90);
+}
+/** ゲームループのフレームが n 回進むまで待つ(固定時間待ちの置き換え) */
+async function waitFrames(n, timeoutMs = 10000) {
+  const c0 = ev(`window.__rafCount || 0`);
+  const t0 = Date.now();
+  while (ev(`window.__rafCount || 0`) < c0 + n && Date.now() - t0 < timeoutMs) await sleep(10);
 }
 function click(sel) {
   const el = document.querySelector(sel);
@@ -530,20 +544,31 @@ async function departToStage(stageNo) {
   await drainDialogues(8000);
   // 港から離れて戻る(近接プロンプトの再表示条件を実プレイ同様に満たす)。
   // 退避先はタケオから遠い場所にする(近づくと島チュートリアルが始まってしまうため)
-  ev(`islandPlayer.position.set(15, 0, 15);`);
-  await sleep(600);
-  ev(`islandPlayer.position.set(PORT_POS.x, 0, PORT_POS.z);`);
-  // 2026/12/06 追加(船移動 Phase 1): ステージ1クリア後は港でムキムキマンの
-  // 航行案内 (一度だけ) が先に出ることがある。読み切ってから出発確認を待つ。
-  await drainDialogues(20000);
-  await waitFor('港の出発確認が出る', `typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen`, 20000);
+  // 固定600msだと負荷時に「離れた」判定のフレームが来ないまま戻ってしまい、
+  // プロンプトが再表示されないことがある。フレームで離脱を確認し、
+  // 確認が出なければ離脱→接近をやり直す。
+  let confirmShown = false;
+  for (let attempt = 0; attempt < 4 && !confirmShown; attempt++) {
+    ev(`islandPlayer.position.set(15, 0, 15);`);
+    await waitFrames(5);
+    ev(`islandPlayer.position.set(PORT_POS.x, 0, PORT_POS.z);`);
+    // 2026/12/06 追加(船移動 Phase 1): ステージ1クリア後は港でムキムキマンの
+    // 航行案内 (一度だけ) が先に出ることがある。読み切ってから出発確認を待つ。
+    await drainDialogues(20000);
+    const t0 = Date.now();
+    while (Date.now() - t0 < 10000) {
+      if (ev(`typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen`)) { confirmShown = true; break; }
+      await sleep(150);
+    }
+  }
+  if (!confirmShown) throw new Error(`タイムアウト(港の出発確認が出る) 状態=${dumpState()}`);
   click('#btn-generic-confirm-yes');
   await waitFor('ステージ選択画面が出る', () => isShown(document.getElementById('stage-select-screen')), 20000);
   const items = [...document.querySelectorAll('#stage-select-screen .stage-list-item')];
   const item = items.find(el => (el.querySelector('.stage-item-text')?.textContent || '').trim().startsWith(stageNo + '.'));
   if (!item) throw new Error(`ステージ${stageNo}の項目が無い (項目数=${items.length})`);
   item.click();
-  await sleep(250);
+  await waitFor('ステージが選択される', `typeof selectedStage !== 'undefined' && selectedStage && selectedStage.no === ${stageNo}`, 10000);
   // 2026/12/06 追加(船移動 Phase 1): 未発見の島はメニューから出発できない
   // (発見ゲート)。このドライバは「船で発見済みのプレイヤー」として進める
   ev(`if (window.markSailPortVisited) window.markSailPortVisited(${stageNo});`);
@@ -601,9 +626,9 @@ async function fieldSettle(desc, cond, timeoutMs = 90000) {
 /** 座標へ移動してZを押す */
 async function pressZAt(x, z) {
   teleport(x, z);
-  await sleep(350);
+  await waitFrames(2); // 近接対象の登録フレームを待つ(固定時間だと負荷で取りこぼす)
   await pressZ();
-  await sleep(250);
+  await waitFrames(2);
 }
 /** 条件が満たされるまで、座標へ移動してZを押し直す (戦闘が割り込んだら倒して再試行) */
 async function pressZUntil(x, z, cond, desc, timeoutMs = 90000) {
@@ -661,8 +686,8 @@ async function openBossRewardAndReturn(stageNo) {
     `chests.some(c => c.id === 'stage${stageNo}-boss-reward-chest' || (c.isBossReward && !c.opened))`, 60000);
   const pos = ev(`(() => { const c = chests.find(c => c.isBossReward && !c.opened) || chests.find(c => c.id === 'stage${stageNo}-boss-reward-chest'); return c ? { x: c.mesh.position.x, z: c.mesh.position.z, id: c.id } : null; })()`);
   if (pos) {
-    await pressZAt(pos.x, pos.z + 0.8);
-    await fieldSettle('ボス報酬を開ける', `openedChestIds.has('${pos.id}')`, 60000);
+    // 1回押しで開けたことにせず、開くまで押し直す(押し損ね対策)
+    await openChestById(pos.id);
   }
   // クリア帰還が自動で進まなければ探索メニューから帰る
   const returned = await Promise.race([
@@ -850,7 +875,7 @@ async function openBossRewardAndReturn(stageNo) {
       check('壁際操作: 南端に立てる場所がある', !!southSpot, JSON.stringify(southSpot));
       if (southSpot) {
         ev(`player.position.set(${southSpot.x}, player.position.y, ${southSpot.z});`);
-        await sleep(400);
+        await waitFrames(3);
         await drainDialogues(8000);
         ev(`(() => {
           window.__camMinDiff = Infinity;
@@ -862,9 +887,9 @@ async function openBossRewardAndReturn(stageNo) {
           requestAnimationFrame(loop);
           window.keys['s'] = true;
         })()`);
-        await sleep(3500);
+        await waitFrames(120); // 固定時間でなくフレーム数で押し続ける(負荷でサンプル数が減らないように)
         ev(`window.keys['s'] = false;`);
-        await sleep(200);
+        await waitFrames(2);
         const minDiff = ev(`window.__camMinDiff`);
         check('壁際操作: 南壁へ押し続けてもカメラが北へ回らない(視点反転なし)',
           typeof minDiff === 'number' && minDiff > 1.5, `最小z差=${minDiff}`);
@@ -881,11 +906,11 @@ async function openBossRewardAndReturn(stageNo) {
           await drainDialogues(8000);
           if (attempt > 0) {
             ev(`player.position.set(${southSpot.x}, player.position.y, ${southSpot.z});`);
-            await sleep(300);
+            await waitFrames(3);
             await drainDialogues(8000);
           }
           ev(`window.__camMinDiff = Infinity; window.keys['w'] = true;`);
-          await sleep(2500);
+          await waitFrames(90);
           ev(`window.keys['w'] = false;`);
           zAfterW = ev(`player.position.z`);
         }
@@ -901,10 +926,20 @@ async function openBossRewardAndReturn(stageNo) {
     const buttons = ev(`switchButtons.filter(b => b.groupId === 'stage3-f1-fruit-colors').map(b => ({ id: b.id, x: b.x, z: b.z })).sort((a, b) => a.id.localeCompare(b.id))`);
     check('色の順番パズル: ボタンが3つある', buttons.length === 3, JSON.stringify(buttons));
     if (buttons.length === 3) {
-      // まず きいろ(2番目) を押す → リセットされる
-      await pressZAt(buttons[1].x, buttons[1].z);
+      // まず きいろ(2番目) を押す → リセットされる。
+      // 間違い押しは「順番がちがう」トーストで処理完了が分かるため、
+      // トーストが出るまで押し直す(押し損ねのまま「リセット済み」と誤判定しない)。
+      {
+        const t0 = Date.now();
+        while (!ev(`(document.getElementById('toast')?.textContent || '').includes('順番がちがう')`)) {
+          if (Date.now() - t0 > 60000) throw new Error(`タイムアウト(間違い押しが処理される) 状態=${dumpState()}`);
+          if (ev(`typeof battleState !== 'undefined' && !!battleState`)) { await driveBattle(() => '#btn-normal-atk', 180000); continue; }
+          if (await pumpBattleModals()) continue;
+          if (await pumpLateModals()) continue;
+          await pressZAt(buttons[1].x, buttons[1].z);
+        }
+      }
       await fieldSettle('間違い押しが処理される', `typeof battleState === 'undefined' || !battleState`, 60000);
-      await sleep(600);
       check('色の順番パズル: 順番を間違えるとリセットされる',
         ev(`![...pressedSwitchIds].some(id => id.startsWith('stage3-f1-fruit-color-'))`),
         ev(`[...pressedSwitchIds].join(',')`));
@@ -935,10 +970,17 @@ async function openBossRewardAndReturn(stageNo) {
       const cz = (jelly.minZ + jelly.maxZ) / 2;
       const horizontal = (jelly.maxX - jelly.minX) > (jelly.maxZ - jelly.minZ);
       teleport(cx, cz);
-      await sleep(300);
+      await waitFrames(3);
       const key = horizontal ? 'd' : 's';
       ev(`window.keys['${key}'] = true;`);
-      await sleep(2600);
+      // 滑って3.5以上動くまで押し続ける(固定時間だと負荷で移動量が足りないことがある)
+      {
+        const t0 = Date.now();
+        while (Date.now() - t0 < 30000) {
+          if (ev(`Math.abs(player.position.x - ${cx}) > 3.5 || Math.abs(player.position.z - ${cz}) > 3.5`)) break;
+          await sleep(50);
+        }
+      }
       ev(`window.keys['${key}'] = false;`);
       await fieldSettle('ゼリーで滑る', `(() => {
         const dx = Math.abs(player.position.x - ${cx});

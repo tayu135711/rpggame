@@ -282,6 +282,17 @@ for (const relPath of legacyScripts) {
 }
 
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+/** 条件が満たされるまで状態を読み直して待つ (固定待ちだと負荷時に処理前の状態を読む) */
+async function waitFor(desc, cond, timeoutMs = 15000) {
+  const t0 = Date.now();
+  for (;;) {
+    let ok = false;
+    try { ok = !!(await cond()); } catch (e) { ok = false; }
+    if (ok) return;
+    if (Date.now() - t0 > timeoutMs) throw new Error(`タイムアウト(${desc})`);
+    await sleep(50);
+  }
+}
 const ev = (code) => window.eval(code);
 let failed = 0;
 function check(name, cond, detail) {
@@ -314,7 +325,7 @@ async function run() {
     check('R1前提: loadGame(A)が成功する', loaded === true, `loaded=${loaded}`);
     // 設定から引き継ぎコードを入力する経路(cloudRedeem→confirm→取り込み)
     await ev(`cloudRedeem('WXYZ-2345-6789-ABCD')`);
-    await sleep(300);
+    await waitFor('R1: 取り込みでローカルがBになる', () => localCoins() === 738);
     check('R1前提: 取り込みでローカルがBになる', localCoins() === 738, `coins=${localCoins()}`);
     // 古いメモリ(A)のまま少し遊んでオートセーブが走る
     ev('coins += 50; saveGame(false)');

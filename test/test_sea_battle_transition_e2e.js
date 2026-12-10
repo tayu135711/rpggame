@@ -342,7 +342,17 @@ function sampleNow() {
       if (Date.now() - tb > 120000) break;
       await sleep(200);
     }
-    await sleep(500);
+    // 背景フラグが立ち、サンプラーが戦闘状態のサンプルを数件記録するまで待つ
+    // (固定500msだと負荷時にサンプルが足りないまま解析に入ることがある)
+    {
+      const t0 = Date.now();
+      while (Date.now() - t0 < 10000) {
+        const bgOk = ev(`!!window.__seaBattleBg`);
+        const battleSamples = samples.filter(s => s[5] === 1).length;
+        if (bgOk && battleSamples >= 5) break;
+        await sleep(50);
+      }
+    }
     clearInterval(samplerTimer);
     samplerTimer = null;
     check('戦闘画面に到達する', battleShown);

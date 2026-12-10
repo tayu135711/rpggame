@@ -213,7 +213,12 @@ const ev = (code) => window.eval(code);
     queueAction(__f0, () => {}, { coopIntent: { action: 'attack', targetRef: 'boss' } });
     queueAction(__f1, () => {}, { coopIntent: { action: 'guard', targetRef: 'boss' } });
   `);
-  await new Promise((r) => setTimeout(r, 50));
+  // queueAction→送信口まではフレームを跨ぐことがあるため、固定待ちでなく
+  // キャプチャされるまで状態を読み直して待つ
+  {
+    const t0 = Date.now();
+    while (captured === null && Date.now() - t0 < 10000) await new Promise((r) => setTimeout(r, 10));
+  }
   check('意図がキャプチャされてホスト送信口へ渡る',
     Array.isArray(captured) && captured.length === 2
     && captured[0].fighterIndex === 0 && captured[0].action === 'attack' && captured[0].targetRef === 'boss'

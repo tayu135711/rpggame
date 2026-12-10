@@ -283,6 +283,21 @@ for (const relPath of legacyScripts) {
 
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 const ev = (code) => window.eval(code);
+// 同期の静止待ち: デバウンス(1500ms)と進行中の同期が終わり、1700ms静止するまで待つ。
+// 「PUTを出さない」系の否定判定の前に置き、ガード破れのPUTを見逃す偽PASSを防ぐ
+async function waitSyncQuiet(timeoutMs = 30000) {
+  const t0 = Date.now();
+  let quietSince = null;
+  for (;;) {
+    const quiet = ev(`(typeof cloudSyncTimer === 'undefined' || cloudSyncTimer === null) && (typeof cloudSyncInFlight === 'undefined' || !cloudSyncInFlight)`);
+    if (quiet) {
+      if (quietSince === null) quietSince = Date.now();
+      if (Date.now() - quietSince >= 1700) return;
+    } else quietSince = null;
+    if (Date.now() - t0 > timeoutMs) throw new Error('タイムアウト(同期の静止待ち)');
+    await sleep(100);
+  }
+}
 let failed = 0;
 function check(name, cond, detail) {
   if (cond) console.log(`  [PASS] ${name}`);
@@ -325,6 +340,7 @@ async function run() {
       await expectNever(async () => localCoins() !== 738, 600) && localCoins() === 738, `coins=${localCoins()}`);
     // 次回起動の同期でサーバーが上書きされないか
     await ev('CloudSave.syncNow()');
+    await waitSyncQuiet();
     check('T1: 次回同期でサーバーのセーブが初期状態で上書きされない',
       await expectNever(async () => serverCoinsOf('player-1') !== 738, 600) && serverCoinsOf('player-1') === 738,
       `serverCoins=${serverCoinsOf('player-1')}`);
@@ -342,6 +358,7 @@ async function run() {
     ev('coins += 50; saveGame(false)');
     // 検証(30秒処理相当)を進める
     await ev('cloudVerifyServerAdopt()');
+    await waitSyncQuiet();
     check('R1: 引き継いだサーバーのセーブが古い冒険の状態で上書きされない',
       await expectNever(async () => serverCoinsOf('player-2') !== 738, 600) && serverCoinsOf('player-2') === 738,
       `serverCoins=${serverCoinsOf('player-2')}`);
@@ -361,6 +378,7 @@ async function run() {
     check('F1前提: ファイル読み込みでローカルがCになる', localCoins() === 50, `coins=${localCoins()}`);
     // ガードの検証が走っても、意図的な読み込みが取り消されない
     await ev('cloudVerifyServerAdopt()');
+    await waitSyncQuiet();
     check('F1: 意図的なファイル読み込みがガード検証で取り消されない',
       await expectNever(async () => localCoins() !== 50, 600) && localCoins() === 50, `coins=${localCoins()}`);
   }

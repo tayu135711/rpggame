@@ -162,7 +162,8 @@ if (c.mesh && c.mesh.parent) c.mesh.parent.remove(c.mesh);
 (async () => {
 try {
 check('スクリプトが全て読み込める', loadErrors.length === 0, loadErrors.join(' / '));
-await sleep(300);
+// 起動タイマーの完了を固定300msで待たず、必要な状態がそろうまで待つ
+await waitUntil('起動状態がそろう', `typeof SFX !== 'undefined' && typeof storyFlags !== 'undefined' && typeof ENEMY_TYPES !== 'undefined'`);
 ev(`for (const k in SFX) { if (typeof SFX[k] === 'function') SFX[k] = () => {};}`);
 ev(`storyFlags.stage102FloorIntro = true; storyFlags.stage102FinalVictory = true;`);
 ev(`encounterGraceUntil = performance.now() + 600000;`);

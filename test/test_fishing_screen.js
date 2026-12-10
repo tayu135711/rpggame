@@ -131,14 +131,18 @@ async function main() {
   if (schedSrc && arcSrc) {
     const rafQueue = [];
     const rafStub = (cb) => { rafQueue.push(cb); return rafQueue.length; };
-    const makeArc = new Function('requestAnimationFrame', `
+    // 実時間で回すと、負荷でフレーム間隔が伸びたときに放物線の頂点付近を
+    // 1フレームもサンプリングせずに過ぎてしまう。時刻を合成して決定的に回す。
+    let fakeNow = 0;
+    const fakePerformance = { now: () => fakeNow };
+    const makeArc = new Function('requestAnimationFrame', 'performance', `
       const fishingAnimFrames = new Set();
       let fishingAnimGeneration = 0;
       ${stripTypes(schedSrc)}
       ${stripTypes(arcSrc)}
       return animateFishingCastArc;
     `);
-    const animateFishingCastArc = makeArc(rafStub);
+    const animateFishingCastArc = makeArc(rafStub, fakePerformance);
     const marker = {
       position: {
         x: 0, y: 1.4, z: 0,
@@ -148,12 +152,11 @@ async function main() {
     const baseY = 1.4;
     animateFishingCastArc(marker, 0, 0, 10, 0, 160);
     let maxY = marker.position.y;
-    const t0 = Date.now();
-    while (rafQueue.length && Date.now() - t0 < 3000) {
+    for (let step = 0; step < 1000 && rafQueue.length; step++) {
+      fakeNow += 8;
       const cb = rafQueue.shift();
       cb();
       if (marker.position.y > maxY) maxY = marker.position.y;
-      await new Promise(r => setTimeout(r, 6));
     }
     check('放物線の最高点が baseY+0.5 以上になる(山なりが書かれている)', maxY > baseY + 0.5, `maxY=${maxY}`);
     check('着水後は目標位置(baseY)に正確に戻る',

@@ -22,6 +22,16 @@ const js = transformSync('mold-chase.ts', src).code;
 function makeWorld() {
   const dom = new JSDOM('<!doctype html><body></body>', { pretendToBeVisual: true, runScripts: 'outside-only' });
   const w = dom.window;
+  // カビの出現・被弾は乱数依存のため固定シード化する(実行ごとに結果が揺れないように。
+  // シードは環境変数 MOLD_CHASE_SEED で変えられる)
+  let seedState = (Number(process.env.MOLD_CHASE_SEED) || 20261210) >>> 0;
+  w.Math.random = () => {
+    seedState = (seedState + 0x6D2B79F5) >>> 0;
+    let t = seedState;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
   const ctx = new Proxy({}, { get: (t, k) => (k in t ? t[k] : (k === 'createLinearGradient' || k === 'createRadialGradient') ? () => ({ addColorStop() {} }) : () => {}), set: (t, k, v) => { t[k] = v; return true; } });
   w.HTMLCanvasElement.prototype.getContext = () => ctx;
   const rafQueue = [];
@@ -38,12 +48,19 @@ function makeWorld() {
   return { w, api: w.__api, rafQueue, timers, sounds };
 }
 function run(world, seconds, dtMs = 16) {
-  let now = 0, guard = 0;
+  // ゲーム側は開始時に performance.now() を取るため、合成時計の原点を
+  // 実 performance.now() に合わせる(原点0のままだと初フレームで dt が
+  // 大きな負値になり、時間が巻き戻って余裕を食う)。
+  // 終了は固定秒数で切らず、終了の予約(timers)が立つまで上限つきで回す。
+  let now = world.w.performance.now();
+  const start = now;
+  let guard = 0;
   while (world.rafQueue.length && guard++ < 100000) {
     const cb = world.rafQueue.shift();
     now += dtMs;
     cb(now);
-    if (now / 1000 > seconds) break;
+    if (world.timers.length >= 1) break;
+    if ((now - start) / 1000 > seconds + 30) break;
   }
 }
 

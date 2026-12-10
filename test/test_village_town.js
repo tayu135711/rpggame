@@ -407,8 +407,16 @@ async function pressUntil(desc, cond, timeoutMs = 20000) {
     check('宝箱がまだなので、ゲートは閉じたまま', ev('villageGateBlocked()') === true);
     noDlg();
     ev("openChest(chests.find(c => c.id === 'village-1-house-a'));");
-    await sleep(800);
-    ev('updateVillageTown();');
+    // 付与タイマー(550ms)の完了と、毎フレームの完了記録(vtTutorialTick)の両方を待つ
+    await waitUntil('宝箱の付与が完了する', "openedChestIds.has('village-1-house-a')");
+    {
+      const t0 = Date.now();
+      while (!ev("openedChestIds.has('tutorial:village1:done')")) {
+        if (Date.now() - t0 > 15000) throw new Error('タイムアウト(チュートリアル完了が記録される)');
+        ev('updateVillageTown();');
+        await sleep(50);
+      }
+    }
     check('2つとも終えるとゲートが開く(完了が記録される)', ev('villageGateBlocked()') === false && ev("openedChestIds.has('tutorial:village1:done')"));
     check('完了後の案内は「まずは奥のゲートへ」に戻る', ev('getVillageTutorialGuide()') === 'ステージ1：まずは 奥のゲートへ');
     ev('setupStage1();'); noDlg();

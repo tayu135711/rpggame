@@ -431,6 +431,8 @@ const ev = (code) => window.eval(code);
     await sleep(60);
   }
   check('初回案内: 案内会話の返事(選択肢)が出る', guideFlagBefore || guideChoiceSeen);
+  // 最後のクリックで開く場合、ループ直後の即時判定では表示が間に合わないことがある
+  await waitFor('アリーナ画面', () => document.getElementById('arena-modal').hidden === false);
   check('初回案内: 返事を選ぶとアリーナ画面が開く',
     document.getElementById('arena-modal').hidden === false);
   check('初回案内: 既読フラグが立って次回は案内を流さない',

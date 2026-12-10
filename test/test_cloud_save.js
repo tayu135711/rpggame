@@ -242,6 +242,21 @@ for (const relPath of legacyScripts) {
 
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 const ev = (code) => window.eval(code);
+// 同期の静止待ち: デバウンス(1500ms)と進行中の同期が終わり、1700ms静止するまで待つ。
+// 「PUTを出さない」系の否定判定の前に置き、ガード破れのPUTを見逃す偽PASSを防ぐ
+async function waitSyncQuiet(timeoutMs = 30000) {
+  const t0 = Date.now();
+  let quietSince = null;
+  for (;;) {
+    const quiet = ev(`(typeof cloudSyncTimer === 'undefined' || cloudSyncTimer === null) && (typeof cloudSyncInFlight === 'undefined' || !cloudSyncInFlight)`);
+    if (quiet) {
+      if (quietSince === null) quietSince = Date.now();
+      if (Date.now() - quietSince >= 1700) return;
+    } else quietSince = null;
+    if (Date.now() - t0 > timeoutMs) throw new Error('タイムアウト(同期の静止待ち)');
+    await sleep(100);
+  }
+}
 let passed = 0, failed = 0;
 function check(name, cond, detail) {
   if (cond) { passed++; console.log(`  [PASS] ${name}`); }
@@ -432,6 +447,7 @@ function makeProgressedSave() {
     window.localStorage.setItem('capture_rpg_save_v1', makeSave(111));
     ev(`window.CloudSave.onLocalSave(localStorage.getItem('capture_rpg_save_v1'))`);
     await ev(`window.CloudSave.syncNow()`);
+    await waitSyncQuiet();
     check('取り込み待ちの間は同期PUTを出さない',
       await expectNever(async () => window.fetch.counts.put !== putsBeforeBlock, 600), `puts=${window.fetch.counts.put}`);
     const serverSaveRes = await window.fetch('https://kuutabi-backend.onrender.com/api/v1/saves/me', {
@@ -788,6 +804,7 @@ function makeProgressedSave() {
     window.localStorage.setItem('capture_rpg_save_v1', makeSave(222));
     ev(`window.CloudSave.onLocalSave(localStorage.getItem('capture_rpg_save_v1'))`);
     await ev(`window.CloudSave.syncNow()`);
+    await waitSyncQuiet();
     check('revisionが一致していても取り込み完了までPUTを出さない',
       await expectNever(async () => window.fetch.counts.put !== putsBeforeMatch, 600), `puts=${window.fetch.counts.put}`);
     const matchServerRes = await window.fetch('https://kuutabi-backend.onrender.com/api/v1/saves/me', {

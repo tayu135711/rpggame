@@ -186,6 +186,15 @@ async function drainDialogues(timeoutMs = 30000) {
     // 戦闘後モーダル(図鑑登録・レベルアップ・勝利リザルト等)が残っていたら先に捌く
     // (汎用確認は閉じない: 港の出発確認など、文脈側で答えるべき確認が開いている場合がある)
     if (await pumpBattleModals({ dismissConfirm: false })) { quietSince = null; continue; }
+    // 金の宝箱の発表中や遷移ロード中は会話が「開始待ち」で控えている(開いてはいない)。
+    // その間に「静か」と判定して抜けると、後から開いた会話が捌かれず後段の判定を汚す
+    // (smoke版のガードを移植。予約は350〜400ms後＋ロード中は再試行するため、
+    // 静止1秒だけではタイマーの発火遅れをすり抜けることがある)
+    if (ev(`(typeof isDialogueStartPending === 'function' && isDialogueStartPending()) || !!(document.getElementById('golden-chest-fx') && document.getElementById('golden-chest-fx').classList.contains('show')) || (typeof isTransitionLoadingVisible === 'function' && isTransitionLoadingVisible())`)) {
+      quietSince = null;
+      await sleep(120);
+      continue;
+    }
     if (ev(`typeof dialogueOpen !== 'undefined' && dialogueOpen`)) {
       quietSince = null;
       ev(`advanceDialogue();`);
@@ -340,13 +349,25 @@ async function waitForBattleStart(label, timeoutMs = 30000) {
 
 /** ゲートの確認が出るまで待つ。途中でエンカウントしたら戦闘を片付けて待ち直す */
 async function waitForGateConfirm(label, timeoutMs = 30000) {
-  const t0 = Date.now();
+  let deadline = Date.now() + timeoutMs;
   let lastNudge = 0;
-  while (Date.now() - t0 < timeoutMs) {
-    if (ev(`typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen`)) return;
+  while (Date.now() < deadline) {
+    // 偽の出口も同じ文面の確認を出すため、「確認が開いている」だけでは
+    // 本物のゲート確認と取り違える(はいを押すと入口へ戻される)。
+    // 本物のゲートが開いた印(bossGate.promptOpen)で判別し、
+    // 別の確認は「やめる」で閉じて待ち直す。
+    if (ev(`typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen`)) {
+      if (ev(`typeof bossGate !== 'undefined' && bossGate && bossGate.promptOpen === true`)) return;
+      click('#btn-generic-confirm-no');
+      await sleep(200);
+      continue;
+    }
     if (ev(`typeof battleState !== 'undefined' && !!battleState`)) {
+      // 戦闘時間は待ち予算から除外する(戦闘で予算を使い切って誤タイムアウトしない)
+      const battleStart = Date.now();
       await driveBattle(() => '#btn-normal-atk', 120000);
       await drainDialogues(8000);
+      deadline += Date.now() - battleStart;
       continue;
     }
     await pumpBattleModals({ dismissConfirm: false });
@@ -602,7 +623,9 @@ async function retireToIsland(label = '島へ戻る') {
     ev(`window.battleTimeScale = 4;`);
     ev(`for (const k in SFX) { if (typeof SFX[k] === 'function') SFX[k] = () => {}; }`);
     // 2026/12/08 修正(夜間監査): ログインボーナスの受け取り競合を避けるため今日分を受け取り済みにする
-    ev(`(() => { try { const t = getLoginBonusDate(); loginBonusLastDate = t; loginBonusDismissedDate = t; } catch (e) {} })();`);
+    // ログインボーナスは遠未来日付で抑制する。今日の日付だと実行中にJST深夜0時を
+    // 跨いだときモーダルがキューに入って後段の判定を崩す(判定は単調ガードのため遠未来でよい)
+    ev(`(() => { try { loginBonusLastDate = '2999-01-01'; loginBonusDismissedDate = '2999-01-01'; } catch (e) {} })();`);
     ev(`(() => { try {
       const orig = window.openIslandOverlay;
       if (typeof orig === 'function') window.openIslandOverlay = function () { window.__e2eIslandOpenStack = new Error().stack || ''; return orig.apply(this, arguments); };

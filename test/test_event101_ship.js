@@ -153,7 +153,8 @@ ev(`window.keys['z'] = false;`);
 (async () => {
 try {
 check('スクリプトが全て読み込める', loadErrors.length === 0, loadErrors.join(' / '));
-await sleep(300);
+// 起動タイマーの完了を固定300msで待たず、必要な状態がそろうまで待つ
+await waitUntil('起動状態がそろう', `typeof SFX !== 'undefined' && typeof storyFlags !== 'undefined' && typeof ENEMY_TYPES !== 'undefined'`);
 // jsdomのAudioContextモックは不完全で効果音でエラーになるため無音にする(E2Eテストと同じ流儀)
 ev(`for (const k in SFX) { if (typeof SFX[k] === 'function') SFX[k] = () => {}; }`);
 

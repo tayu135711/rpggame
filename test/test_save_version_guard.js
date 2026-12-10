@@ -316,6 +316,21 @@ for (const relPath of legacyScripts) {
 
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 const ev = (code) => window.eval(code);
+// 同期の静止待ち: デバウンス(1500ms)と進行中の同期が終わり、1700ms静止するまで待つ。
+// 「PUTを出さない」系の否定判定の前に置き、ガード破れのPUTを見逃す偽PASSを防ぐ
+async function waitSyncQuiet(timeoutMs = 30000) {
+  const t0 = Date.now();
+  let quietSince = null;
+  for (;;) {
+    const quiet = ev(`(typeof cloudSyncTimer === 'undefined' || cloudSyncTimer === null) && (typeof cloudSyncInFlight === 'undefined' || !cloudSyncInFlight)`);
+    if (quiet) {
+      if (quietSince === null) quietSince = Date.now();
+      if (Date.now() - quietSince >= 1700) return;
+    } else quietSince = null;
+    if (Date.now() - t0 > timeoutMs) throw new Error('タイムアウト(同期の静止待ち)');
+    await sleep(100);
+  }
+}
 const localSave = () => window.localStorage.getItem(SAVE_KEY);
 const toastText = () => (document.getElementById('toast') || {}).textContent || '';
 const bodyText = () => document.body.textContent || '';
@@ -420,6 +435,7 @@ async function run() {
     check('競合の選択(どちらの続きから遊びますか)が出ない', !bodyText().includes('どちらの続きから遊びますか'));
     // 上書き経路を直接呼んでも止まる
     await ev('cloudForceOverwrite()');
+      await waitSyncQuiet();
     check('cloudForceOverwrite でもサーバーの未来版セーブが上書きされない',
       await expectNever(async () => { const s = mock.playerSave('player-1'); return !s || s.save !== S_FUTURE; }, 600)
         && mock.playerSave('player-1').save === S_FUTURE);
@@ -456,6 +472,7 @@ async function run() {
       const before = mock.putCount();
       const serverBefore = mock.playerSave('player-1');
       await ev('cloudSyncNow(true)');
+      await waitSyncQuiet();
       await waitUntil(`${code}: 同期PUTと停止・案内がそろう`, async () =>
         mock.putCount() === before + 1 && ev('cloudCommStopped') === true && dialogVisible());
       check(`${code}: 同期PUTが1回だけ出る`, mock.putCount() === before + 1, `before=${before} after=${mock.putCount()}`);
@@ -467,6 +484,7 @@ async function run() {
         server && serverBefore && server.save === serverBefore.save && server.revision === serverBefore.revision);
       // 再試行してもPUTは出ない
       await ev('cloudSyncNow(true)');
+      await waitSyncQuiet();
       check(`${code}: 再試行してもPUTが出ない`,
         await expectNever(async () => mock.putCount() !== before + 1, 600) && mock.putCount() === before + 1,
         `count=${mock.putCount()}`);
@@ -477,6 +495,7 @@ async function run() {
     mock.setPutError(null);
     mock.seed({ playerId: 'player-1', deviceId: 'device-1', save: S_V4, revision: 5 });
     await ev('cloudSyncNow(true)');
+      await waitSyncQuiet();
     // 競合の選択が出ることを処理完了の合図として待ってから、同期停止になっていないことを見る
     await waitUntil('revision_conflict: 競合の選択が出る', async () => bodyText().includes('どちらの続きから遊びますか'));
     check('revision_conflict: 同期停止にならない', ev('cloudCommStopped') === false);

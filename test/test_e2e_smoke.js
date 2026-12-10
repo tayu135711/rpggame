@@ -409,13 +409,25 @@ function healAllForTest() {
 
 /** ゲートの確認が出るまで待つ。途中でエンカウントしたら戦闘を片付けて待ち直す */
 async function waitForGateConfirm(label, timeoutMs = 30000) {
-  const t0 = Date.now();
+  let deadline = Date.now() + timeoutMs;
   let lastNudge = 0;
-  while (Date.now() - t0 < timeoutMs) {
-    if (ev(`typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen`)) return;
+  while (Date.now() < deadline) {
+    // 偽の出口も同じ文面の確認を出すため、「確認が開いている」だけでは
+    // 本物のゲート確認と取り違える(はいを押すと入口へ戻される)。
+    // 本物のゲートが開いた印(bossGate.promptOpen)で判別し、
+    // 別の確認は「やめる」で閉じて待ち直す。
+    if (ev(`typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen`)) {
+      if (ev(`typeof bossGate !== 'undefined' && bossGate && bossGate.promptOpen === true`)) return;
+      click('#btn-generic-confirm-no');
+      await sleep(200);
+      continue;
+    }
     if (ev(`typeof battleState !== 'undefined' && !!battleState`)) {
+      // 戦闘時間は待ち予算から除外する(戦闘で予算を使い切って誤タイムアウトしない)
+      const battleStart = Date.now();
       await driveBattle(() => '#btn-normal-atk', 120000);
       await drainDialogues(8000);
+      deadline += Date.now() - battleStart;
       continue;
     }
     await pumpBattleModals({ dismissConfirm: false });
@@ -574,7 +586,9 @@ async function driveBattle(plan, timeoutMs = 300000) {
     ev(`for (const k in SFX) { if (typeof SFX[k] === 'function') SFX[k] = () => {}; }`);
     // 2026/12/08 修正(夜間監査): ログインボーナスの受け取り競合でダイヤ絶対値チェックが
     // 崩れるため、今日分は受け取り済みにして決定的にする(1日目はダイヤ+1)。
-    ev(`(() => { try { const t = getLoginBonusDate(); loginBonusLastDate = t; loginBonusDismissedDate = t; } catch (e) {} })();`);
+    // ログインボーナスは遠未来日付で抑制する。今日の日付だと実行中にJST深夜0時を
+    // 跨いだときモーダルがキューに入って後段の判定を崩す(判定は単調ガードのため遠未来でよい)
+    ev(`(() => { try { loginBonusLastDate = '2999-01-01'; loginBonusDismissedDate = '2999-01-01'; } catch (e) {} })();`);
     // 島オーバーレイ再表示の発火元を特定できるよう、呼び出しスタックを記録する
     ev(`(() => { try {
       const orig = window.openIslandOverlay;

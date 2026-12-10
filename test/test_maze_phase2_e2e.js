@@ -174,6 +174,15 @@ async function drainDialogues(timeoutMs = 30000) {
     // 戦闘後モーダル(図鑑登録・レベルアップ・勝利リザルト等)が残っていたら先に捌く
     // (汎用確認は閉じない: 港の出発確認など、文脈側で答えるべき確認が開いている場合がある)
     if (await pumpBattleModals({ dismissConfirm: false })) { quietSince = null; continue; }
+    // 金の宝箱の発表中や遷移ロード中は会話が「開始待ち」で控えている(開いてはいない)。
+    // その間に「静か」と判定して抜けると、後から開いた会話が捌かれず後段の判定を汚す
+    // (smoke版のガードを移植。予約は350〜400ms後＋ロード中は再試行するため、
+    // 静止1秒だけではタイマーの発火遅れをすり抜けることがある)
+    if (ev(`(typeof isDialogueStartPending === 'function' && isDialogueStartPending()) || !!(document.getElementById('golden-chest-fx') && document.getElementById('golden-chest-fx').classList.contains('show')) || (typeof isTransitionLoadingVisible === 'function' && isTransitionLoadingVisible())`)) {
+      quietSince = null;
+      await sleep(120);
+      continue;
+    }
     if (ev(`typeof dialogueOpen !== 'undefined' && dialogueOpen`)) {
       quietSince = null;
       ev(`advanceDialogue();`);
@@ -328,13 +337,25 @@ async function waitForBattleStart(label, timeoutMs = 30000) {
 
 /** ゲートの確認が出るまで待つ。途中でエンカウントしたら戦闘を片付けて待ち直す */
 async function waitForGateConfirm(label, timeoutMs = 30000) {
-  const t0 = Date.now();
+  let deadline = Date.now() + timeoutMs;
   let lastNudge = 0;
-  while (Date.now() - t0 < timeoutMs) {
-    if (ev(`typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen`)) return;
+  while (Date.now() < deadline) {
+    // 偽の出口も同じ文面の確認を出すため、「確認が開いている」だけでは
+    // 本物のゲート確認と取り違える(はいを押すと入口へ戻される)。
+    // 本物のゲートが開いた印(bossGate.promptOpen)で判別し、
+    // 別の確認は「やめる」で閉じて待ち直す。
+    if (ev(`typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen`)) {
+      if (ev(`typeof bossGate !== 'undefined' && bossGate && bossGate.promptOpen === true`)) return;
+      click('#btn-generic-confirm-no');
+      await sleep(200);
+      continue;
+    }
     if (ev(`typeof battleState !== 'undefined' && !!battleState`)) {
+      // 戦闘時間は待ち予算から除外する(戦闘で予算を使い切って誤タイムアウトしない)
+      const battleStart = Date.now();
       await driveBattle(() => '#btn-normal-atk', 120000);
       await drainDialogues(8000);
+      deadline += Date.now() - battleStart;
       continue;
     }
     await pumpBattleModals({ dismissConfirm: false });
@@ -349,7 +370,15 @@ async function waitForGateConfirm(label, timeoutMs = 30000) {
           if (typeof closeIslandOverlay === 'function') closeIslandOverlay(); else io.style.display = 'none';
         }
       })();`);
-      ev(`player.position.set(bossGate.x - 9, 0, bossGate.z - 9);`);
+      // 退避先が偽の出口の近く(発火距離2.0)だと罠の確認が開いてしまうため、
+      // 偽の出口から離れた候補を選ぶ
+      ev(`(() => {
+        const gx = bossGate.x, gz = bossGate.z;
+        const cands = [[gx - 9, gz - 9], [gx + 9, gz - 9], [gx - 9, gz + 9], [gx + 9, gz + 9], [gx, gz + 12]];
+        const fes = (typeof fakeExits !== 'undefined' && Array.isArray(fakeExits)) ? fakeExits.filter(f => !f.used) : [];
+        const spot = cands.find(([x, z]) => fes.every(f => Math.hypot(x - f.x, z - f.z) > 4)) || cands[0];
+        player.position.set(spot[0], 0, spot[1]);
+      })();`);
       ev(`(() => { const io = document.getElementById('island-overlay'); if (io && typeof currentMapMode !== 'undefined' && currentMapMode === 'stage') io.style.display = 'none'; })();`);
       await sleep(700);
       ev(`player.position.set(bossGate.x, 0, bossGate.z - (bossGate.kind === 'stairs' ? 1.0 : 0));`); // 階段は踊り場
@@ -699,7 +728,9 @@ async function openBossRewardAndReturn(stageNo) {
     ev(`(() => { let s = 20261209 >>> 0; Math.random = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; })()`);
     ev(`window.battleTimeScale = 4;`);
     ev(`for (const k in SFX) { if (typeof SFX[k] === 'function') SFX[k] = () => {}; }`);
-    ev(`(() => { try { const t = getLoginBonusDate(); loginBonusLastDate = t; loginBonusDismissedDate = t; } catch (e) {} })();`);
+    // ログインボーナスは遠未来日付で抑制する。今日の日付だと実行中にJST深夜0時を
+    // 跨いだときモーダルがキューに入って後段の判定を崩す(判定は単調ガードのため遠未来でよい)
+    ev(`(() => { try { loginBonusLastDate = '2999-01-01'; loginBonusDismissedDate = '2999-01-01'; } catch (e) {} })();`);
 
     console.log('\n[タイトル → 新規開始 → 島]');
     click('#btn-title-new');
@@ -823,6 +854,8 @@ async function openBossRewardAndReturn(stageNo) {
 
     healPartyFull();
     await winBossBattle();
+    // 戦闘終了を代理条件にせず、クリア記録そのものが書かれるまで待つ
+    await fieldSettle('ステージ2: クリア記録', `openedChestIds.has('stage-cleared:2')`, 60000);
     check('ステージ2: ボスを倒してクリア記録が残る', ev(`openedChestIds.has('stage-cleared:2')`), dumpState());
     await openBossRewardAndReturn(2);
     check('ステージ2: 島へ帰還した', ev(`typeof currentStageNo === 'undefined' || currentStageNo !== 2 || currentMapMode === 'island'`) || isShown(document.getElementById('island-overlay')), dumpState());
@@ -1031,6 +1064,8 @@ async function openBossRewardAndReturn(stageNo) {
 
     healPartyFull();
     await winBossBattle();
+    // 戦闘終了を代理条件にせず、クリア記録そのものが書かれるまで待つ
+    await fieldSettle('ステージ3: クリア記録', `openedChestIds.has('stage-cleared:3')`, 60000);
     check('ステージ3: ボスを倒してクリア記録が残る', ev(`openedChestIds.has('stage-cleared:3')`), dumpState());
     await openBossRewardAndReturn(3);
     check('ステージ3: 島へ帰還した', isShown(document.getElementById('island-overlay')), dumpState());

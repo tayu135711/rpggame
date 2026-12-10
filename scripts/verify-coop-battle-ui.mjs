@@ -443,6 +443,8 @@ try {
     const m = await measure();
     logLine(`[${tag}] setup=${JSON.stringify(setup)} sync=${JSON.stringify(sync)}`);
     logLine(`[${tag}] measure=${JSON.stringify(m)}`);
+    await dismissDialogue();
+    await sleep(300);
     await shot(`${LABEL}-${tag}.png`);
     check(`${tag}: 味方カード${count}枚が出る`, m && m.cards === count, m && `cards=${m.cards}`);
     check(`${tag}: カードが画面からはみ出さない`, m && m.cardOverflow === 0, m && `overflow=${m.cardOverflow}`);
@@ -507,6 +509,8 @@ try {
   check('協力戦闘が始まる', coopReady === true);
   await sleep(800);
 
+  const ONLY = process.env.COOP_UI_ONLY || '';
+  if (!ONLY || ONLY === 'cases') {
   await runCase('pc-16', { width: 1280, height: 720 }, 16, 'hard');
   await runCase('pc-8', { width: 1280, height: 720 }, 8, 'normal');
   await runCase('pc-4', { width: 1280, height: 720 }, 4, 'easy');
@@ -514,6 +518,7 @@ try {
   await runCase('sp915-16', { width: 915, height: 412 }, 16, 'hard');
   await runCase('sp844-8', { width: 844, height: 390 }, 8, 'normal');
   await runCase('sp844-4', { width: 844, height: 390 }, 4, 'easy');
+  }
 
   // 通常戦闘(4体)が壊れていないこと
   await ev(() => { window.CoopBattle._retireBattle(); });
@@ -527,8 +532,27 @@ try {
     g('startBattle')(e);
     return 'started';
   });
+  // 解放モーダル等が残っていると戦闘画面を覆うため閉じる
+  await ev(() => {
+    document.querySelectorAll('button').forEach((b) => {
+      if (b.getClientRects().length && /とじる|閉じる/.test(b.textContent || '')) b.click();
+    });
+  });
+  await sleep(600);
   await startNormal();
-  await sleep(3000);
+  for (let i = 0; i < 30; i++) {
+    const st = await ev(() => {
+      document.querySelectorAll('button').forEach((b) => {
+        if (b.getClientRects().length && /とじる|閉じる/.test(b.textContent || '')) b.click();
+      });
+      const ov = document.getElementById('battle-overlay');
+      const atk = document.getElementById('btn-normal-atk');
+      return { battle: !!ov && ov.getClientRects().length > 0, atk: !!atk && atk.getClientRects().length > 0 && !atk.disabled };
+    });
+    if (st && st.battle && st.atk) break;
+    await sleep(1000);
+  }
+  await sleep(800);
   const normalMeasure = await ev(() => {
     const cards = document.querySelectorAll('.ally-card').length;
     const grouped = !!document.querySelector('#ally-hp-list.ally-list-grouped');

@@ -2364,7 +2364,15 @@ function placeBattleModels(): void {
   const getFightersFn = window.getAllFighters;
   const fighters: any[] = typeof getFightersFn === 'function' ? getFightersFn() : [];
   const n        = fighters.length;
-  const spacing  = Math.min(1.05, 4.6 / Math.max(n, 1));
+  // 2026/12/10 追加(協力16体の画面崩れ修正): 味方7体以上は前後2列に分ける。
+  // 16体を1列に並べると間隔0.29まで潰れてモデル同士が重なり、ボスも隠れていた。
+  // 数値・行動順・当たり判定は変えず、立ち位置(baseX/baseZ)と少しの縮小だけを変える。
+  const twoRows = n >= 7;
+  const rowCount = twoRows ? Math.ceil(n / 2) : Math.max(n, 1);
+  const spacing  = twoRows
+    ? Math.min(1.05, 5.6 / rowCount)
+    : Math.min(1.05, 4.6 / Math.max(n, 1));
+  const crowdScale = n > 12 ? 0.82 : n > 8 ? 0.9 : 1;
   // 主人公・味方ともに小さく見えたため、戦闘中の表示サイズを引き上げる。
   // モンスターの元モデルの高さの差は補正しつつ、元のシルエット差も残す。
   const trainerBattleScale = typeof PLAYER_BATTLE_SCALE !== 'undefined'
@@ -2414,10 +2422,18 @@ function placeBattleModels(): void {
       }
     }
 
-    const currentScale = calculatedScale;
+    const currentScale = calculatedScale * crowdScale;
     m.scale.set(currentScale, currentScale, currentScale);
-    const px = (i - (n - 1) / 2) * spacing;
-    const pz = ALLY_BATTLE_Z;
+    let px = (i - (n - 1) / 2) * spacing;
+    let pz = ALLY_BATTLE_Z;
+    if (twoRows) {
+      const row = i < rowCount ? 0 : 1;
+      const col = row === 0 ? i : i - rowCount;
+      const inRow = row === 0 ? rowCount : n - rowCount;
+      // 奥の列は半間隔ずらして、手前の列の隙間から見えるようにする
+      px = (col - (inRow - 1) / 2) * spacing + (row === 0 ? spacing / 2 : 0);
+      pz = ALLY_BATTLE_Z + (row === 0 ? -0.62 : 0.38);
+    }
     m.position.set(px, 0, pz);
     m.rotation.y        = Math.PI; // 敵の方向を向く
     m.userData.fighter   = f;

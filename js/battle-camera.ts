@@ -178,7 +178,10 @@ function updateIdleCameraForEnemyCount(enemyCount: number, allyCountArg: number 
   // 2026/12/03 変更: 敵の列が奥へ下がった分、待機カメラの注視点も敵側へ 0.3 寄せる
   // (位置はそのまま。画の中心が敵の列に来るようにする)。
   if (totalSpread >= 7) {
-    BATTLE_CAM_IDLE_POS.set(0, 3.05 + sizePullback * 0.62, 5.0 + sizePullback);
+    // 2026/12/10 追加(協力16体): 味方が2列になる人数では、少し高く・引いて
+    // 奥の列とボスが手前の列に隠れにくい画にする(カメラの流れ自体は従来どおり)。
+    const crowdPull = allyCount >= 13 ? 1.2 : allyCount >= 9 ? 0.7 : 0;
+    BATTLE_CAM_IDLE_POS.set(0, 3.05 + sizePullback * 0.62 + crowdPull * 0.5, 5.0 + sizePullback + crowdPull);
     BATTLE_CAM_IDLE_LOOK.set(0, 1.2, -3.3);
   } else if (totalSpread >= 5) {
     BATTLE_CAM_IDLE_POS.set(0, 2.75 + sizePullback * 0.58, 4.15 + sizePullback);
@@ -264,6 +267,13 @@ function updateCommandShoulderCameraTarget(): void {
  */
 function battleAllyRowExtent(allyCount: number): number {
   const n = Math.max(1, Math.floor(allyCount) || 1);
+  // 2026/12/10 追加(協力16体): 配置側(battle-scene.ts)の2列配置と同じ式にする。
+  // 奥の列の半間隔ずらし分も端の広がりに含める。
+  if (n >= 7) {
+    const rowCount = Math.ceil(n / 2);
+    const spacing = Math.min(1.05, 5.6 / rowCount);
+    return ((rowCount - 1) / 2) * spacing + spacing / 2 + 1.0;
+  }
   const spacing = Math.min(1.05, 4.6 / n);
   return ((n - 1) / 2) * spacing + 1.0;
 }

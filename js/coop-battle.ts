@@ -2984,9 +2984,28 @@ function coopEnsureBattleChrome(): HTMLElement | null {
   infoBar.className = 'coop-info-bar';
   root.append(infoBar);
 
+  // 2026/12/10 修正(協力16体の画面崩れ): スタンプ欄は常時表示だとリタイアボタンと
+  // 重なり戦闘画面も覆っていたため、開閉式にする。トグルはリタイアボタンの上に置き、
+  // パネルはその上へ開く。送信経路(coopShowStamp/coopRecordStamp/coopSend)は従来どおり。
+  const stampToggle = document.createElement('button');
+  stampToggle.type = 'button';
+  stampToggle.id = 'coop-stamp-toggle';
+  stampToggle.className = 'btn coop-stamp-toggle';
+  stampToggle.textContent = 'スタンプ';
+  stampToggle.setAttribute('aria-expanded', 'false');
+  stampToggle.setAttribute('aria-controls', 'coop-stamp-bar');
+  root.append(stampToggle);
+
   const stampBar = document.createElement('div');
   stampBar.id = 'coop-stamp-bar';
   stampBar.className = 'coop-stamp-bar';
+  stampBar.hidden = true;
+  stampToggle.addEventListener('click', () => {
+    const open = !!stampBar.hidden;
+    stampBar.hidden = !open;
+    stampToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+    stampToggle.classList.toggle('is-open', open);
+  });
   for (const stamp of COOP_STAMPS) {
     const btn = document.createElement('button');
     btn.type = 'button';
@@ -2998,6 +3017,10 @@ function coopEnsureBattleChrome(): HTMLElement | null {
       // 2026/12/10 追加(ボット参戦): 自分のスタンプもボット反応用に控える(ホストのみ効く)
       coopRecordStamp(coopSession.myId, stamp);
       coopSend({ kind: 'stamp', stamp });
+      // 送ったら閉じて、戦闘画面をすぐ見通せるようにする
+      stampBar.hidden = true;
+      stampToggle.setAttribute('aria-expanded', 'false');
+      stampToggle.classList.remove('is-open');
     });
     stampBar.append(btn);
   }
@@ -3024,6 +3047,19 @@ function coopShowBattleChrome(): void {
   const root = coopEnsureBattleChrome();
   if (!root) return;
   root.style.display = '';
+  // 2026/12/10 追加(協力16体): 敵HPバー等の上部表示を情報バーの下へ寄せるための目印。
+  // コマンド欄側(総攻撃ボタンのはみ出し対策)にも効かせるため overlay にも付ける。
+  const stageWrap = document.getElementById('battle-stage-wrap');
+  if (stageWrap) stageWrap.classList.add('coop-battle-active');
+  const overlayEl = document.getElementById('battle-overlay');
+  if (overlayEl) overlayEl.classList.add('coop-battle-active');
+  const stampBar = document.getElementById('coop-stamp-bar');
+  if (stampBar) stampBar.hidden = true;
+  const stampToggle = document.getElementById('coop-stamp-toggle');
+  if (stampToggle) {
+    stampToggle.setAttribute('aria-expanded', 'false');
+    stampToggle.classList.remove('is-open');
+  }
   const result = document.getElementById('coop-result-panel');
   if (result) result.style.display = 'none';
   const disconnect = document.getElementById('coop-disconnect-panel');
@@ -3032,6 +3068,10 @@ function coopShowBattleChrome(): void {
 
 function coopHideBattleChrome(): void {
   if (coopChromeEl) coopChromeEl.style.display = 'none';
+  const stageWrap = document.getElementById('battle-stage-wrap');
+  if (stageWrap) stageWrap.classList.remove('coop-battle-active');
+  const overlayEl = document.getElementById('battle-overlay');
+  if (overlayEl) overlayEl.classList.remove('coop-battle-active');
   if (coopStampBubbleTimer !== null) { window.clearTimeout(coopStampBubbleTimer); coopStampBubbleTimer = null; }
 }
 
@@ -3062,7 +3102,8 @@ function coopUpdateInfoBar(): void {
   }
   if (state.shieldMax > 0) {
     const pct = Math.max(0, Math.min(100, Math.round((state.shield / state.shieldMax) * 100)));
-    chips.push(`<span class="coop-info-chip coop-shield-chip">${def.shieldName || 'シールド'} ${state.shield}<span class="coop-shield-gauge"><span class="coop-shield-fill" style="--shield-pct:${pct}%"></span></span></span>`);
+    // 2026/12/10 修正(協力16体): シールドは残量/最大を明示し、一目で読める形にする(数値自体は不変)
+    chips.push(`<span class="coop-info-chip coop-shield-chip">${def.shieldName || 'シールド'} ${state.shield}/${state.shieldMax}<span class="coop-shield-gauge"><span class="coop-shield-fill" style="--shield-pct:${pct}%"></span></span></span>`);
   }
   if (state.chargeTurns === 0) chips.push(`<span class="coop-info-chip coop-charge-chip">${def.bigAttackName || '大技'}が来る！</span>`);
   else if (state.chargeTurns > 0) chips.push(`<span class="coop-info-chip coop-charge-chip">${def.chargeStartText || '力をためている…'}</span>`);
@@ -3071,18 +3112,44 @@ function coopUpdateInfoBar(): void {
     chips.push(`<span class="coop-info-chip">${escapeHtml(state.fighters[state.focusIdx]!.name)} を狙っている</span>`);
   }
   if (state.minions.length > 0) chips.push(`<span class="coop-info-chip">${def.minionName || 'しもべ'} ${state.minions.length}体</span>`);
-  const members = s.members.map((m) => {
-    const name = s.displayNames[m] || m;
-    const status = coopMemberStatusText(m);
-    return `<span class="coop-member-status${status === '選択済み' ? ' done' : ''}">${escapeHtml(name)}${m === s.myId ? '（自分）' : ''}：${status}</span>`;
-  }).join('');
+  // 2026/12/10 修正(協力16体の画面崩れ): メンバー状態は「要約＋短いチップ」にする。
+  // 従来は全員分を1つの折り返し行に流し込んでいたため、4人＋ボットで枠が重なって読めなかった。
+  // 誰が選択中か・誰が離脱したかはチップで分かる形を保つ(全文は title に残す)。
+  const shortStatus = (status: string): string => (
+    status === '選択済み' ? '済'
+      : status === '選択中…' ? '選択中'
+        : status === '戦闘不能' ? '不能'
+          : status
+  );
+  const memberEntries = s.members.map((m) => ({
+    name: s.displayNames[m] || m,
+    suffix: m === s.myId ? '（自分）' : '',
+    status: coopMemberStatusText(m),
+    bot: false,
+  }));
   // 2026/12/10 追加(ボット参戦): ボットも情報バーに出す(名前＋ボット印＋状態)
-  const bots = (state.botOwners || []).map((owner) => {
-    const name = (state.botNames && state.botNames[owner]) || s.displayNames[owner] || 'ボット';
-    const status = coopMemberStatusText(owner);
-    return `<span class="coop-member-status coop-bot-status${status === '選択済み' ? ' done' : ''}">${escapeHtml(name)}（ボット）：${status}</span>`;
+  const botEntries = (state.botOwners || []).map((owner) => ({
+    name: (state.botNames && state.botNames[owner]) || s.displayNames[owner] || 'ボット',
+    suffix: '（ボット）',
+    status: coopMemberStatusText(owner),
+    bot: true,
+  }));
+  const allEntries = [...memberEntries, ...botEntries];
+  const doneCount = allEntries.filter((e) => e.status === '選択済み').length;
+  const retiredCount = allEntries.filter((e) => e.status === '離脱').length;
+  const downCount = allEntries.filter((e) => e.status === '戦闘不能').length;
+  const summaryParts: string[] = [];
+  if (s.playing) summaryParts.push('行動中');
+  else summaryParts.push(`選択済み ${doneCount}/${allEntries.length}人`);
+  if (retiredCount > 0) summaryParts.push(`離脱 ${retiredCount}人`);
+  if (downCount > 0) summaryParts.push(`戦闘不能 ${downCount}人`);
+  const summary = `<span class="coop-member-summary">${summaryParts.join('・')}</span>`;
+  const memberChips = allEntries.map((e) => {
+    const cls = e.status === '選択済み' ? ' done' : e.status === '離脱' ? ' retired' : e.status === '戦闘不能' ? ' down' : '';
+    const botCls = e.bot ? ' coop-bot-status' : '';
+    return `<span class="coop-member-status${botCls}${cls}" title="${escapeHtml(e.name)}${e.suffix}：${e.status}"><span class="coop-member-name">${escapeHtml(e.name)}${e.suffix}</span><span class="coop-member-state">${shortStatus(e.status)}</span></span>`;
   }).join('');
-  bar.innerHTML = `${chips.join('')}<span class="coop-info-members">${members}${bots}</span><span id="coop-info-timer" class="coop-info-timer"></span>`;
+  bar.innerHTML = `<span class="coop-info-enemy">${chips.join('')}</span><span class="coop-info-members">${summary}${memberChips}<span id="coop-info-timer" class="coop-info-timer"></span></span>`;
 }
 
 function coopShowStamp(from: string, stamp: string): void {

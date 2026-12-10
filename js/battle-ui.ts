@@ -1044,12 +1044,21 @@ function refreshAllStatusOverheadIcons(): void {
 function updateHpBar(): void {
   const e = (typeof window.currentEnemy === 'function') ? window.currentEnemy() : null;
   if (!e) return;
+  // 2026/12/10 修正(協力16体の画面崩れ): 協力では上の大きなHPバーをボスのゲージとして
+  // 常に表示する。従来はコマンド選択中かつ敵1体のときだけ表示だったため、行動再生中や
+  // しもべ召喚後にボスのHPが画面から消えていた。表示対象はボス敵に固定する
+  // (狙っている相手は下のターゲットチップの強調で分かる。HPの数字は従来どおり出さない)。
+  const coopActive = !!(window as any).coopBattleActive;
+  const coopBoss = (coopActive && battleState && Array.isArray(battleState.enemies))
+    ? battleState.enemies.find((en: any) => en && (en.isCoopBoss || en.isBoss))
+    : null;
+  const gaugeEnemy: any = coopBoss || e;
   // 2026/08/11 修正: 「敵のHPは数字で見せず、緑のバーだけ見えるようにしてほしい」という
   // 要望を受けて、数字テキスト(#enemy-hp-text)の更新をやめた。要素自体はCSS側で非表示にしている
   // (もし将来また数字を出したくなった場合に備え、要素・DOM構造は残したまま中身だけ空にする)。
   const hpTextEl = document.getElementById('enemy-hp-text');
   if (hpTextEl) hpTextEl.textContent = '';
-  const pct = Math.max(0, e.hp / e.maxHp);
+  const pct = Math.max(0, gaugeEnemy.hp / gaugeEnemy.maxHp);
   const bar = document.getElementById('enemy-hpbar');
   if (bar) {
     bar.style.width = (pct * 100) + '%';
@@ -1059,17 +1068,17 @@ function updateHpBar(): void {
   // 2026/12/02(G): ボス戦のときだけ名前を出す(ボスゲージには名前が付くのが普通)。
   // ボスでない敵は今まで通り名前を出さず、ログ/ダメージ文だけで伝える。
   // 名前の表示は boss-gauge のCSSとここだけにまとめてある(外すときはここだけ変える)。
-  if (enemyNameEl) enemyNameEl.textContent = (e.isBoss && e.type && e.type.name) ? e.type.name : '';
+  if (enemyNameEl) enemyNameEl.textContent = (gaugeEnemy.isBoss && gaugeEnemy.type && gaugeEnemy.type.name) ? gaugeEnemy.type.name : '';
   // 2026/09/13 追加: 「ボスのカードの見た目だけ豪華にしたい」との要望で、ボス戦時は
   // HPバーのカード自体に金縁+光彩フレームを付ける
   const enemyHpFloatElForBoss = document.getElementById('enemy-hp-float');
   if (enemyHpFloatElForBoss) {
-    enemyHpFloatElForBoss.classList.toggle('tier-boss-frame', !!e.isBoss);
+    enemyHpFloatElForBoss.classList.toggle('tier-boss-frame', !!gaugeEnemy.isBoss);
     // 2026/12/02(G): ボス戦のときだけゲージを大きくする(boss-gauge)。見た目だけの変更。
-    enemyHpFloatElForBoss.classList.toggle('boss-gauge', !!e.isBoss);
+    enemyHpFloatElForBoss.classList.toggle('boss-gauge', !!gaugeEnemy.isBoss);
   }
   const enemyStatusEl = document.getElementById('enemy-status-badges');
-  if (enemyStatusEl) enemyStatusEl.innerHTML = getStatusBadgesHtml(e);
+  if (enemyStatusEl) enemyStatusEl.innerHTML = getStatusBadgesHtml(gaugeEnemy);
 
   // 弱点栄養は戦闘UIには表示しない(内部の弱点判定・総攻撃効果は維持)。
   const weaknessBadgeEl = document.getElementById('enemy-weakness-badge');
@@ -1100,7 +1109,10 @@ function updateHpBar(): void {
     // (setActionButtons 側のコメント「行動中も単体敵のHPバーは表示したまま」とも一致させる)
     // 敵が2体以上のときは上の大きなHPバーを出さない、という条件は変えない。
     const allOutInProgress = !!(window as any).isAllOutAttackInProgress;
-    enemyHpFloatEl.style.display = (battleState && battleState.enemies.length <= 1 && (commandSelectVisible || allOutInProgress)) ? 'block' : 'none';
+    // 2026/12/10 修正(協力16体): 協力では行動再生中・しもべ召喚後もボスゲージを出し続ける
+    enemyHpFloatEl.style.display = coopActive
+      ? 'block'
+      : (battleState && battleState.enemies.length <= 1 && (commandSelectVisible || allOutInProgress)) ? 'block' : 'none';
   }
   updateEnemyTargetRow();
 
@@ -1139,11 +1151,13 @@ function updateEnemyTargetRow(): void {
     // 従来は i === targetIdx だけで決めていたため、ロックしていないのに「ロック中」と出ていた。
     // 選択中の強調(active クラス)は今まで通り targetIdx で付ける。
     const locked = !!(state as any).isLockedOn && i === state.targetIdx;
+    const coopChipCls = (window as any).coopBattleActive ? ' coop-enemy-chip' : '';
+    const bossChipCls = (e as any).isCoopBoss ? ' coop-boss-chip' : (e as any).isCoopMinion ? ' coop-minion-chip' : '';
     return `
-      <div class="enemy-target-chip${i === state.targetIdx ? ' active' : ''}" data-idx="${i}" title="${escapeHtml(e.type.name)}：HP ${Math.max(0, Math.ceil(e.hp))}/${Math.ceil(e.maxHp)}${locked ? '・ロック中' : ''}" aria-label="${escapeHtml(e.type.name)} HP ${Math.max(0, Math.ceil(e.hp))}/${Math.ceil(e.maxHp)}${locked ? ' ロック中' : ''}">
+      <div class="enemy-target-chip${coopChipCls}${bossChipCls}${i === state.targetIdx ? ' active' : ''}" data-idx="${i}" data-hp-pct="${Math.round(pct)}" title="${escapeHtml(e.type.name)}：HP ${Math.max(0, Math.ceil(e.hp))}/${Math.ceil(e.maxHp)}${locked ? '・ロック中' : ''}" aria-label="${escapeHtml(e.type.name)} HP ${Math.max(0, Math.ceil(e.hp))}/${Math.ceil(e.maxHp)}${locked ? ' ロック中' : ''}">
         ${locked ? '<span class="enemy-target-lock" aria-hidden="true">ロック中</span>' : ''}
         <div class="enemy-target-name">${e.type.name}</div>
-        <div class="hpbar-outer mini"><div class="hpbar-inner" style="width:${pct}%"></div></div>
+        <div class="hpbar-outer mini"><div class="hpbar-inner${pct < 25 ? ' critical' : pct < 50 ? ' low' : ''}" style="width:${pct}%"></div></div>
         ${statusBadges}
       </div>`;
   }).join('');
@@ -1186,7 +1200,16 @@ function updateAllyHpList(): void {
   const el = document.getElementById('ally-hp-list');
   if (!el) return;
   const fighters = (typeof window.getAllFighters === 'function') ? window.getAllFighters() : [];
-  el.innerHTML = fighters.map((f: Fighter) => {
+  // 2026/12/10 追加(協力16体の画面崩れ修正): 協力で味方が5体以上のときは
+  // プレイヤー(ボット含む)ごとに束ね、自分の4体を大きく、他は小さくまとめる。
+  // 16枚を1行に並べると1枚60px前後まで潰れて名前・HP・MPが切れていたため。
+  const coopGrouped = fighters.length > 4 && fighters.some((f: any) => f && f.isCoopFighter);
+  const ownSet = new Set<any>(
+    (coopGrouped && typeof (window as any).coopLocalFighters === 'function')
+      ? (window as any).coopLocalFighters(fighters)
+      : [],
+  );
+  const cardHtml = (f: Fighter, fighterIndex: number, compact: boolean): string => {
     // 2026/12/03 修正(cn): HP/MP の最大値が欠けていたり NaN だったりすると、
     // バーの width が NaN% になってフィルが消えていた。数値を正規化する(表示する数字は変えない)。
     const hpVal = (typeof f.hp === 'number' && Number.isFinite(f.hp)) ? f.hp : 0;
@@ -1219,13 +1242,13 @@ function updateAllyHpList(): void {
     // 2026/12/04 修正(バグ): 状態バッジは本文列(.ally-card-body)の中ではなく、カード全幅の
     // 下段行として出す。本文列は横向き時で約46pxしかなく、バッジ(約93px)が収まらず
     // overflow:hidden で右と下が切れていた。置き場所はテンプレート側(カード直下)で指定。
-    const shortBadgeLabels = typeof window !== 'undefined' && window.innerWidth > window.innerHeight && window.innerHeight <= 520;
+    const shortBadgeLabels = compact || (typeof window !== 'undefined' && window.innerWidth > window.innerHeight && window.innerHeight <= 520);
     const statusBadges = getStatusBadgesHtml(f, false, shortBadgeLabels);
     // 2026/09/13 追加: 「ボスのカードの見た目だけ豪華にしたい(味方の時も)」との要望で、
     // 仲間になったボス(typeRef.bodySlamを持つ種族)のカードにも金縁+光彩フレームを付ける
     const bossAllyCls = (f.typeRef && ((f.typeRef as any).bodySlam || (f.typeRef as any).captureRarityTier)) ? ' tier-boss-frame' : '';
     return `
-      <div class="ally-card${faintedCls}${activeCls}${bossAllyCls}${retiredCls}${botCls} hp-state-${hpPct < 25 ? 'critical' : hpPct < 50 ? 'low' : 'safe'}" data-name="${escapeHtml(f.name)}" aria-label="${escapeHtml(f.name)} HP ${hpNum}/${Math.ceil(maxHpVal)}">
+      <div class="ally-card${compact ? ' compact' : ''}${faintedCls}${activeCls}${bossAllyCls}${retiredCls}${botCls} hp-state-${hpPct < 25 ? 'critical' : hpPct < 50 ? 'low' : 'safe'}" data-name="${escapeHtml(f.name)}" data-fighter-index="${fighterIndex}" aria-label="${escapeHtml(f.name)} HP ${hpNum}/${Math.ceil(maxHpVal)} MP ${Math.floor(apVal)}/${Math.ceil(apMax)}">
         <div class="ally-card-left">
           <div class="ally-card-icon-wrap" style="position:relative;"><img class="ally-card-icon" src="${iconUrl}" alt="${escapeHtml(f.name)}">${freshDot}</div>
           ${levelHtml}
@@ -1247,15 +1270,67 @@ function updateAllyHpList(): void {
         </div>
         ${statusBadges}
       </div>`;
-  }).join('');
+  };
+  if (coopGrouped) {
+    const session = (typeof (window as any).CoopBattle !== 'undefined' && typeof (window as any).CoopBattle._session === 'function')
+      ? (window as any).CoopBattle._session()
+      : null;
+    const groups: Array<{ owner: string; own: boolean; items: Array<{ f: Fighter; idx: number }> }> = [];
+    fighters.forEach((f: Fighter, idx: number) => {
+      const owner = String((f as any).coopOwner || '');
+      let group = groups.find((g) => g.owner === owner);
+      if (!group) {
+        group = { owner, own: ownSet.has(f), items: [] };
+        groups.push(group);
+      }
+      group.items.push({ f, idx });
+    });
+    groups.sort((a, b) => Number(b.own) - Number(a.own));
+    el.classList.add('ally-list-grouped');
+    el.innerHTML = groups.map((group) => {
+      const first: any = group.items[0]?.f;
+      const displayName = (session && session.displayNames && session.displayNames[group.owner]) || '';
+      const label = group.own
+        ? 'あなた'
+        : (first && first.coopBot)
+          ? `${first.coopBotName || displayName || 'ボット'}（ボット）`
+          : (displayName || 'メンバー');
+      let hpSum = 0;
+      let hpMaxSum = 0;
+      let alive = 0;
+      let down = 0;
+      let retired = 0;
+      group.items.forEach(({ f }) => {
+        const hp = (typeof f.hp === 'number' && Number.isFinite(f.hp)) ? Math.max(0, f.hp) : 0;
+        const maxHp = (typeof f.maxHp === 'number' && Number.isFinite(f.maxHp) && f.maxHp > 0) ? f.maxHp : 0;
+        hpSum += hp;
+        hpMaxSum += maxHp;
+        if ((f as any).coopRetired) retired++;
+        else if (hp > 0) alive++;
+        else down++;
+      });
+      const hpPctSum = hpMaxSum > 0 ? Math.round((hpSum / hpMaxSum) * 100) : 0;
+      const summaryParts = [`HP合計 ${hpPctSum}%`, `${alive}/${group.items.length}体`];
+      if (down > 0) summaryParts.push(`戦闘不能 ${down}`);
+      if (retired > 0) summaryParts.push(`離脱 ${retired}`);
+      const cards = group.items.map(({ f, idx }) => cardHtml(f, idx, !group.own)).join('');
+      return `<section class="ally-group ${group.own ? 'ally-group-own' : 'ally-group-compact'}" data-owner="${escapeHtml(group.owner)}" aria-label="${escapeHtml(label)} の味方"><div class="ally-group-head"><span class="ally-group-name">${escapeHtml(label)}</span><span class="ally-group-summary">${summaryParts.join('・')}</span></div><div class="ally-group-cards">${cards}</div></section>`;
+    }).join('');
+  } else {
+    el.classList.remove('ally-list-grouped');
+    el.innerHTML = fighters.map((f: Fighter, idx: number) => cardHtml(f, idx, false)).join('');
+  }
 
   // 2026/12/09 修正(ユーザー実機指摘): 行動中キャラカードのタップは
   // とくぎパネルを開く入口だけにし、攻撃は実行しない。
   // 従来はとくぎが使えないときに「こうげき」を自動実行していた。
   // 攻撃は「こうげき」ボタン(とくぎはパネルの「つかう」)でのみ実行する。
-  el.querySelectorAll('.ally-card').forEach((cardEl, i) => {
+  // 2026/12/10 修正(協力16体): グループ化でDOM順が変わるため、並び順ではなく
+  // data-fighter-index で元の fighters 配列へ対応付ける。
+  el.querySelectorAll('.ally-card').forEach((cardEl) => {
     cardEl.addEventListener('click', () => {
-      const f = fighters[i];
+      const idx = Number((cardEl as HTMLElement).dataset.fighterIndex);
+      const f = fighters[idx];
       if (!f || f.hp <= 0) return;
       if (activeFighter === f && btnSkill && !btnSkill.disabled) {
         btnSkill.click();

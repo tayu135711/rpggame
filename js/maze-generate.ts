@@ -4395,12 +4395,81 @@ function spawnReturnLadder(x: number, z: number, targetX: number, targetZ: numbe
 }
 if (typeof window !== 'undefined') (window as any).spawnReturnLadder = spawnReturnLadder;
 
+const HIDDEN_PITFALL_TRIGGER_DIST = 1.1;
+const HIDDEN_PITFALL_REARM_DIST = 3;
+const RETURN_LADDER_TRIGGER_DIST = 1.8;
+
+/** 落とし穴の1フレーム分の判定: 再武装 (中心から離れたら) と落下開始 */
+function pitfallFrameStep(armed: boolean, dist: number): { armed: boolean; shouldFall: boolean } {
+  let nextArmed = armed;
+  if (!nextArmed && dist > HIDDEN_PITFALL_REARM_DIST) nextArmed = true;
+  return { armed: nextArmed, shouldFall: nextArmed && dist < HIDDEN_PITFALL_TRIGGER_DIST };
+}
+
+/**
+ * はしごの戻り先が落とし穴の判定中心と重なるときの安全な着地点。
+ * 判定範囲 (1.1) の外で、壁・障害物に当たらない場所を8方向から探す。
+ * 見つからなければ中心を返す (戻り直後の無効化で再落下は防ぐ)。
+ */
+function pitfallSafeReturnSpot(pitX: number, pitZ: number, isBlocked: (x: number, z: number) => boolean): { x: number; z: number } {
+  const dirs: Array<[number, number]> = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+  for (const d of [1.7, 2.2, 1.4]) {
+    for (const [dx, dz] of dirs) {
+      const len = Math.hypot(dx, dz);
+      const x = pitX + (dx / len) * d;
+      const z = pitZ + (dz / len) * d;
+      if (!isBlocked(x, z)) return { x, z };
+    }
+  }
+  return { x: pitX, z: pitZ };
+}
+
+/**
+ * はしごで戻る先を決める (2026/12/10 修正)。
+ * 戻り先が落とし穴の中心と重なっていると、登った直後に再落下して往復ループになる
+ * (下の小部屋で再武装されてしまうため)。その場合は落とし穴を無効化し、
+ * 判定範囲の外の安全な着地点へずらす。範囲を出て入り直せば再び落ちられる。
+ */
+function resolveLadderReturn(
+  ladder: { targetX: number; targetZ: number },
+  pitfalls: Array<{ id: string; x: number; z: number }>,
+  isBlocked: (x: number, z: number) => boolean,
+): { x: number; z: number; disarmPitId: string | null } {
+  const pit = pitfalls.find(p => Math.hypot(p.x - ladder.targetX, p.z - ladder.targetZ) < 0.01);
+  if (!pit) return { x: ladder.targetX, z: ladder.targetZ, disarmPitId: null };
+  const spot = pitfallSafeReturnSpot(pit.x, pit.z, isBlocked);
+  return { x: spot.x, z: spot.z, disarmPitId: pit.id };
+}
+
+/** ワープ (落下・はしご・滝の裏など) で位置が跳んだか。跳んだ直後はZ押しっぱなしで反対側の判定を発火させない */
+function isTeleportJump(lastX: number, lastZ: number, x: number, z: number): boolean {
+  return Math.hypot(x - lastX, z - lastZ) > 2;
+}
+
+let returnLadderKeyLatch = false;
+let lastPitfallPlayerX = NaN;
+let lastPitfallPlayerZ = NaN;
+
+/** ワープ直後のZ押しっぱなしで反対側の判定 (はしご・滝の裏) を発火させないためのラッチ状態 */
+function returnLadderKeyLatched(): boolean {
+  return returnLadderKeyLatch;
+}
+if (typeof window !== 'undefined') (window as any).returnLadderKeyLatched = returnLadderKeyLatched;
+
 /** 落とし穴の隠しの落下と戻りはしごの判定 (毎フレーム呼び出す) */
 function updateHiddenPitfalls(dt: number = 0.016): void {
   if (currentMapMode !== 'stage') return;
   const player = window.player;
   if (!player) return;
   const keys = window.keys || {};
+  const keyHeld = !!(keys['z'] || keys['enter']);
+  // ワープ直後は、キーを離すまで反対側の判定を発火させない (往復ループ防止)
+  if (!keyHeld) returnLadderKeyLatch = false;
+  else if (!Number.isNaN(lastPitfallPlayerX) && isTeleportJump(lastPitfallPlayerX, lastPitfallPlayerZ, player.position.x, player.position.z)) {
+    returnLadderKeyLatch = true;
+  }
+  lastPitfallPlayerX = player.position.x;
+  lastPitfallPlayerZ = player.position.z;
   for (const pit of hiddenPitfalls) {
     if (pit.fallT >= 0) {
       pit.fallT += dt / 0.55;
@@ -4409,13 +4478,16 @@ function updateHiddenPitfalls(dt: number = 0.016): void {
         pit.fallT = -1;
         pit.armed = false;
         player.position.set(pit.landingX, 0, pit.landingZ);
+        // 着地点ははしごの判定範囲内 (1.2) のため、Z押しっぱなしで即登り直さないようラッチする
+        returnLadderKeyLatch = true;
         if (typeof window.showToast === 'function') window.showToast('下に 小さな部屋があった！');
       }
       continue;
     }
     const dist = Math.hypot(player.position.x - pit.x, player.position.z - pit.z);
-    if (!pit.armed && dist > 3) pit.armed = true;
-    if (pit.armed && dist < 1.1 && !window.battleState) {
+    const step = pitfallFrameStep(pit.armed, dist);
+    pit.armed = step.armed;
+    if (step.shouldFall && !window.battleState) {
       pit.fallT = 0;
       (pit as any).hole.visible = true;
       if (typeof window.SFX !== 'undefined' && typeof window.SFX.pitfallFall === 'function') window.SFX.pitfallFall();
@@ -4427,10 +4499,19 @@ function updateHiddenPitfalls(dt: number = 0.016): void {
   if (window.battleState) return;
   for (const ladder of returnLadders) {
     const dist = Math.hypot(player.position.x - ladder.x, player.position.z - ladder.z);
-    if (dist > 1.8) continue;
-    if ((keys['z'] || keys['enter']) && performance.now() > returnLadderInteractionUntil) {
+    if (dist > RETURN_LADDER_TRIGGER_DIST) continue;
+    if (keyHeld && !returnLadderKeyLatch && performance.now() > returnLadderInteractionUntil) {
       returnLadderInteractionUntil = performance.now() + 900;
-      player.position.set(ladder.targetX, 0, ladder.targetZ);
+      returnLadderKeyLatch = true;
+      const isBlocked = (x: number, z: number): boolean =>
+        (typeof collidesWithWalls === 'function' && collidesWithWalls(x, z, 0.4)) ||
+        (typeof checkCollision === 'function' && checkCollision(x, z, 0.5));
+      const dest = resolveLadderReturn(ladder, hiddenPitfalls, isBlocked);
+      if (dest.disarmPitId) {
+        const pit = hiddenPitfalls.find(p => p.id === dest.disarmPitId);
+        if (pit) pit.armed = false;
+      }
+      player.position.set(dest.x, 0, dest.z);
       if (typeof window.showToast === 'function') window.showToast('はしごを のぼって戻った');
       return;
     }

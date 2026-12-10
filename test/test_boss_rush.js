@@ -380,7 +380,7 @@ console.log('\n[制覇報酬の定義]');
 const gatePart = shipParts.match(/key: 'figurehead_gate'[\s\S]*?\n  \}/);
 check('船首像「しんかいの門の船首像」がある', !!gatePart && shipParts.includes('しんかいの門の船首像'));
 check('船首像は3効果全部入り', !!gatePart && gatePart[0].includes('fishRadiusMult: 1.6')
-  && gatePart[0].includes('currentResistMult: 0.45') && gatePart[0].includes('nightVision: true'));
+  && gatePart[0].includes('hullDamageMult: 0.5') && gatePart[0].includes('nightVision: true'));
 check('船首像は店・宝箱・試練の入手経路に入らない', !!gatePart
   && !gatePart[0].includes('price:') && !gatePart[0].includes('chestMinStage:') && !gatePart[0].includes('exBaseStage:'));
 check('船首像の入手先表示は「20連戦制覇」', shipParts.includes("return '20連戦制覇'"));

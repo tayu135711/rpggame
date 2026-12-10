@@ -91,7 +91,13 @@ const sailCtx = runBundle([
   extractConst(sailing, 'const SAIL_PORTS', '];'),
   extractConst(sailing, 'const SAIL_PORT_NOS', ';'),
   extractConst(sailing, 'const SAIL_GATES', '];'),
-  extractConst(sailing, 'const SAIL_CURRENTS', '];'),
+  // 2026/12/10 変更: 海流を渦潮ブーストと岩の近道水道へ置き換え
+  extractConst(sailing, 'const SAIL_WHIRLPOOLS', '];'),
+  extractConst(sailing, 'const SAIL_CHANNELS', '];'),
+  extractConst(sailing, 'const SAIL_WHIRLPOOL_RADIUS', ';'),
+  extractConst(sailing, 'const SAIL_WHIRLPOOL_BOOST_MULT', ';'),
+  extractConst(sailing, 'const SAIL_WHIRLPOOL_BOOST_SEC', ';'),
+  extractConst(sailing, 'const SAIL_WHIRLPOOL_COOLDOWN_SEC', ';'),
   extractConst(sailing, 'const SAIL_FISH_SPOTS', '];'),
   extractConst(sailing, 'const SAIL_DRIFT_SPOTS', '];'),
   extractConst(sailing, 'const SAIL_ROCKS', '];'),
@@ -118,7 +124,7 @@ const sailCtx = runBundle([
   extractConst(sailing, 'let sailHullHitCooldownUntil', ';'),
   ...['sailAreaById', 'sailPortByStage', 'sailDockPoint', 'sailAngleDiff', 'sailTurnToward', 'sailApproachSpeed',
     'sailPushOutOfCircles', 'sailClampToSea', 'sailClampToArea', 'sailDistanceToSegment',
-    'sailCurrentPushAt', 'sailRollDriftReward', 'sailPickDriftRespawn',
+    'sailWhirlpoolAt', 'sailWhirlpoolInitialState', 'sailWhirlpoolStep', 'sailWhirlpoolBoostMult', 'sailRollDriftReward', 'sailPickDriftRespawn',
     'isSailingFeatureOn', 'isSailingUnlocked', 'sailIsStageUnlocked', 'sailIsAreaOpen',
     'sailPortVisitedByProgress', 'isSailPortVisited', 'isSailDiscoveryBlocked', 'markSailPortVisited', 'sailIsStage11Visible',
     'sailAreasToAnnounce', 'sailPendingAreaNotices', 'sailEnsureAreaNoticeWatcher',
@@ -168,8 +174,8 @@ check('ゲートは海域の中にある', S(`SAIL_GATES.every(g => {
   const a = SAIL_AREAS.find(x => x.id === g.areaId);
   return Math.hypot(g.x - a.cx, g.z - a.cz) < a.radius - 10;
 })`));
-check('岩礁は大きくなった (2026/12/09: 1.7倍で半径5.3〜7.5、全84個)',
-  S('SAIL_ROCKS.length') === 84 && S('SAIL_ROCKS.every(r => r.r >= 5.3 && r.r <= 7.5)'),
+check('岩礁は大きくなった (2026/12/09: 1.7倍で半径5.3〜7.5、全84個＋水道28個)',
+  S('SAIL_ROCKS.length') === 112 && S('SAIL_ROCKS.every(r => r.r >= 5.3 && r.r <= 7.5)'),
   S('JSON.stringify(SAIL_ROCKS.map(r => r.r))'));
 check('岩礁は港とゲートから離れている', S(`SAIL_ROCKS.every(r =>
   SAIL_PORTS.every(p => p.areaId !== r.areaId || Math.hypot(r.x - p.x, r.z - p.z) > p.landRadius + 14)
@@ -442,11 +448,106 @@ check('Phase 2: 出現位置は遷移先ゲートの判定範囲外 (即再遷�
 const clampedA2 = S('sailClampToArea(1000 + 999, 0, sailAreaById(2))');
 check('Phase 2: sailClampToArea は海域中心の円に収める', near(Math.hypot(clampedA2[0] - 1000, clampedA2[1]), 365, 0.001));
 
-// --- 海流: 帯の中では流れ方向へ、帯の外と他海域では押されない ---
-const pushIn = S('sailCurrentPushAt(-24, -48, 1, SAIL_CURRENTS)'); // 第1海域・ステージ1方面の帯の中心線上 (2026/12/09 間隔拡大で帯も移動)
-check('Phase 2: 海流の帯の中では流れの向きに押される', pushIn[0] < -2.5 && Math.abs(pushIn[1]) < 1.2, JSON.stringify(pushIn));
-check('Phase 2: 海流の帯の外では押されない', JSON.stringify(S('sailCurrentPushAt(60, 60, 1, SAIL_CURRENTS)')) === '[0,0]');
-check('Phase 2: 他海域の海流は効かない', JSON.stringify(S('sailCurrentPushAt(-24, -48, 2, SAIL_CURRENTS)')) === '[0,0]');
+// --- 渦潮ブースト (2026/12/10: 海流の置き換え) ---
+check('渦潮は海域ごとに3個ずつ', [1, 2, 3, 4].every(id => S(`SAIL_WHIRLPOOLS.filter(w => w.areaId === ${id}).length`) === 3));
+check('渦潮: 中心では渦に入っている', S('sailWhirlpoolAt(-73, -90, 1, SAIL_WHIRLPOOLS)?.id') === 'w1a');
+check('渦潮: 半径の外では入っていない', S('sailWhirlpoolAt(-73 + 10, -90, 1, SAIL_WHIRLPOOLS)') === null);
+check('渦潮: 他海域の渦は効かない', S('sailWhirlpoolAt(-73, -90, 2, SAIL_WHIRLPOOLS)') === null);
+{
+  // 入る→発動(3秒×1.6)→離れる→8秒クールダウン→再入場では発動しない→明けたら発動
+  const seq = S(`(() => {
+    let st = sailWhirlpoolInitialState();
+    const at = (x, z, now) => { const r = sailWhirlpoolStep(st, x, z, 1, now, SAIL_WHIRLPOOLS); st = r.state; return r.triggered; };
+    const out = [];
+    out.push(at(0, 0, 0));              // 渦の外
+    out.push(at(-73, -90, 1));          // 入る → 発動
+    out.push(sailWhirlpoolBoostMult(st, 1));
+    out.push(sailWhirlpoolBoostMult(st, 3.9));
+    out.push(sailWhirlpoolBoostMult(st, 4.1)); // 3秒経過 → 終了
+    out.push(at(-73, -90, 5));          // 中に居座っても再発動しない
+    out.push(at(0, 0, 6));              // 離れる → クールダウン開始 (〜14秒)
+    out.push(at(-73, -90, 10));         // クールダウン中 → 発動しない
+    out.push(at(0, 0, 11));             // 離れる → クールダウン再開 (〜19秒)
+    out.push(at(-73, -90, 20));         // 明けた → 発動
+    return out;
+  })()`);
+  check('渦潮: 入ると発動し3秒だけ1.6倍、居座りでは再発動しない',
+    seq[0] === null && seq[1] === 'w1a' && seq[2] === 1.6 && seq[3] === 1.6 && seq[4] === 1 && seq[5] === null,
+    JSON.stringify(seq));
+  check('渦潮: 離れてから8秒は再発動せず、明けたら発動する',
+    seq[6] === null && seq[7] === null && seq[8] === null && seq[9] === 'w1a', JSON.stringify(seq));
+}
+{
+  // 渦の配置検証: 港の接岸動線・ゲート・出現位置・拠点・岩・お宝・巨大生物・魚影・漂流物・敵船と重ならない
+  const whirls = JSON.parse(S('JSON.stringify(SAIL_WHIRLPOOLS)'));
+  const ports = JSON.parse(S('JSON.stringify(SAIL_PORTS)'));
+  const gates = JSON.parse(S('JSON.stringify(SAIL_GATES)'));
+  const rocks = JSON.parse(S('JSON.stringify(SAIL_ROCKS)'));
+  const treasures = JSON.parse(S('JSON.stringify(SAIL_TREASURES)'));
+  const giants = JSON.parse(S('JSON.stringify(SAIL_GIANTS)'));
+  const fish = JSON.parse(S('JSON.stringify(SAIL_FISH_SPOTS)'));
+  const drifts = JSON.parse(S('JSON.stringify(SAIL_DRIFT_SPOTS)'));
+  const ships = JSON.parse(S('JSON.stringify(SAIL_ENEMY_SHIPS)'));
+  const home = JSON.parse(S('JSON.stringify(SAIL_HOME_DOCK)'));
+  const WR = S('SAIL_WHIRLPOOL_RADIUS');
+  const dist = (ax, az, bx, bz) => Math.hypot(ax - bx, az - bz);
+  const bad = [];
+  for (const w of whirls) {
+    const tag = `渦${w.id}(${w.x},${w.z})`;
+    for (const p of ports.filter((q) => q.areaId === w.areaId)) {
+      if (!(dist(w.x, w.z, p.x, p.z) > p.landRadius + WR + 10)) bad.push(`${tag} が港${p.stageNo}に近すぎる`);
+      const dock = S(`sailDockPoint(SAIL_PORTS.find(q => q.stageNo === ${p.stageNo}))`);
+      if (!(dist(w.x, w.z, dock.x, dock.z) > WR + 12)) bad.push(`${tag} が港${p.stageNo}の接岸動線に重なる`);
+    }
+    for (const g of gates) {
+      if (g.areaId === w.areaId && !(dist(w.x, w.z, g.x, g.z) > WR + 10)) bad.push(`${tag} がゲートに近すぎる`);
+      if (g.toAreaId === w.areaId && !(dist(w.x, w.z, g.spawnX, g.spawnZ) > WR + 8)) bad.push(`${tag} が出現位置に近すぎる`);
+    }
+    if (w.areaId === 1 && !(dist(w.x, w.z, home.x, home.z) > WR + 10)) bad.push(`${tag} が拠点の港に近すぎる`);
+    for (const r of rocks.filter((q) => q.areaId === w.areaId)) {
+      if (!(dist(w.x, w.z, r.x, r.z) > r.r + WR)) bad.push(`${tag} が岩(${r.x},${r.z})と重なる`);
+    }
+    for (const t of treasures.filter((q) => q.areaId === w.areaId)) if (!(dist(w.x, w.z, t.x, t.z) > WR + 6)) bad.push(`${tag} がお宝${t.id}に近すぎる`);
+    for (const g of giants.filter((q) => q.areaId === w.areaId)) if (!(dist(w.x, w.z, g.homeX, g.homeZ) > WR + 14)) bad.push(`${tag} が巨大生物${g.id}に近すぎる`);
+    for (const s of fish.filter((q) => q.areaId === w.areaId)) if (!(dist(w.x, w.z, s.x, s.z) > WR + 4)) bad.push(`${tag} が魚影に近すぎる`);
+    for (const s of drifts.filter((q) => q.areaId === w.areaId)) if (!(dist(w.x, w.z, s.x, s.z) > WR + 3)) bad.push(`${tag} が漂流物に近すぎる`);
+    for (const s of ships.filter((q) => q.areaId === w.areaId)) if (!(dist(w.x, w.z, s.x, s.z) > s.patrolR + WR + 4)) bad.push(`${tag} が敵船の巡回円に重なる`);
+  }
+  check('渦潮は港・ゲート・出現位置・岩・お宝・巨大生物・魚影・漂流物・敵船と重ならない', bad.length === 0, bad.slice(0, 8).join(' / '));
+}
+{
+  // 岩の近道水道: 中心線を通れば当たらず、隙間幅は船の当たり半径の2.5倍以上、隙間経由が迂回より短い
+  const channels = JSON.parse(S('JSON.stringify(SAIL_CHANNELS)'));
+  const rocks = JSON.parse(S('JSON.stringify(SAIL_ROCKS)'));
+  const BOAT_R = S('SAIL_BOAT_RADIUS');
+  const dist = (ax, az, bx, bz) => Math.hypot(ax - bx, az - bz);
+  const bad = [];
+  for (const c of channels) {
+    const tag = `水道(海域${c.areaId})`;
+    // 中心線上の61点で岩に当たらない
+    for (let i = 0; i <= 60; i++) {
+      const t = i / 60, x = c.ax + (c.bx - c.ax) * t, z = c.az + (c.bz - c.az) * t;
+      for (const r of rocks.filter((q) => q.areaId === c.areaId)) {
+        if (!(dist(x, z, r.x, r.z) > r.r + BOAT_R)) bad.push(`${tag} 中心線が岩(${r.x},${r.z})に当たる`);
+      }
+    }
+    // 隙間幅: 中心線から最も近い岩までの空き×2
+    let minClear = Infinity;
+    for (const r of rocks.filter((q) => q.areaId === c.areaId)) {
+      const d = S(`sailDistanceToSegment(${r.x}, ${r.z}, ${c.ax}, ${c.az}, ${c.bx}, ${c.bz})`);
+      if (d < 30) minClear = Math.min(minClear, d - r.r);
+    }
+    if (!(minClear * 2 >= BOAT_R * 2.5)) bad.push(`${tag} 隙間が狭すぎる (空き${(minClear * 2).toFixed(2)})`);
+    // 近道: 隙間経由 < 迂回
+    const via = dist(c.fromX, c.fromZ, c.gapX, c.gapZ) + dist(c.gapX, c.gapZ, c.toX, c.toZ);
+    const around = dist(c.fromX, c.fromZ, c.detourX, c.detourZ) + dist(c.detourX, c.detourZ, c.toX, c.toZ);
+    if (!(via < around)) bad.push(`${tag} 近道になっていない (経由${via.toFixed(1)} >= 迂回${around.toFixed(1)})`);
+  }
+  check('岩の近道水道は中心線を通れば当たらず、隙間幅と近道が成立する (全4海域)', channels.length === 4 && bad.length === 0, bad.slice(0, 8).join(' / '));
+}
+check('渦潮の配線がある (最高速への倍率・水しぶき・海図マーカー)',
+  sailing.includes('sailWhirlpoolStep(sailWhirlpoolState') && sailing.includes('spawnFishingSplash') && sailing.includes("kind: 'whirlpool'"));
+check('海流の配線は残っていない', !sailing.includes('sailCurrentPushAt') && !sailing.includes('SAIL_CURRENTS'));
 
 // --- 漂流物の報酬: 種類の境界と量の範囲 ---
 check('Phase 2: 漂流物 r1<0.5 はコイン30〜60', (() => { const r = S('sailRollDriftReward(0.49, 0.5)'); return r.kind === 'coins' && r.amount >= 30 && r.amount <= 60; })());

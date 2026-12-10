@@ -121,9 +121,13 @@ await page.addInitScript((dump) => {
 page.on('pageerror', (e) => console.log('  [pageerror]', String(e.message || e).slice(0, 160)));
 const ev = async (fn, arg) => {
   for (let attempt = 0; ; attempt++) {
-    try { return await page.evaluate(fn, arg); }
-    catch (e) {
-      if (String(e.message || e).includes('Execution context was destroyed') && attempt < 10) { await sleep(2000); continue; }
+    try {
+      return await Promise.race([
+        page.evaluate(fn, arg),
+        sleep(180000).then(() => { throw new Error('evaluate timeout'); }),
+      ]);
+    } catch (e) {
+      if ((String(e.message || e).includes('Execution context was destroyed') || String(e.message || e).includes('evaluate timeout')) && attempt < 10) { await sleep(2000); continue; }
       throw e;
     }
   }
@@ -171,12 +175,17 @@ async function advanceAnyDialogue() {
 }
 async function waitCommandReady(maxMs = 600000) {
   const t0 = Date.now();
+  let iter = 0;
   while (Date.now() - t0 < maxMs) {
+    iter++;
     const s = await stateOf();
+    if (iter % 25 === 0) console.log('  [waitCommand]', iter, JSON.stringify(s && { atkReady: s.atkReady, active: s.active, resolving: s.resolving, dlg: s.dlg, error: s.error, enemies: s.enemies }));
     if (s && s.dlg) { await advanceAnyDialogue(); await sleep(250); continue; }
     if (s && (s.notice || s.loginBonus)) { await dismissPopups(); await sleep(400); continue; }
     if (s && s.victoryClose) { await ev(() => document.getElementById('btn-battle-victory-close')?.click()); await sleep(400); continue; }
     if (s && !s.error && s.atkReady && s.active && !s.resolving) return s;
+    // ボス登場演出など、クリックで進む場面に備えて定期的に画面中央を押す
+    if (iter % 10 === 0) await page.mouse.click(640, 360).catch(() => {});
     await sleep(400);
   }
   throw new Error('コマンド選択状態にならない');
@@ -217,11 +226,23 @@ async function stepCapture(dir, { steps = 160, stepMs = 50, action = null } = {}
     try {
       const shot = await Promise.race([
         session.send('Page.captureScreenshot', { format: 'jpeg', quality: 82 }),
-        sleep(25000).then(() => { throw new Error('screenshot timeout'); }),
+        sleep(8000).then(() => { throw new Error('screenshot timeout'); }),
       ]);
       await writeFile(path.join(OUT, file), Buffer.from(shot.data, 'base64'));
       frames.push({ file, t: i * stepMs });
-    } catch (e) { console.log(`  [shot skip ${dir} ${i}] ${String(e.message || e).slice(0, 80)}`); }
+    } catch (e) {
+      // ボス戦など重い場面では撮影が詰まることがある。フレームを進めて1回だけ撮り直す
+      try {
+        await ev(() => window.__pokeFrame());
+        await sleep(400);
+        const shot2 = await Promise.race([
+          session.send('Page.captureScreenshot', { format: 'jpeg', quality: 82 }),
+          sleep(8000).then(() => { throw new Error('screenshot timeout'); }),
+        ]);
+        await writeFile(path.join(OUT, file), Buffer.from(shot2.data, 'base64'));
+        frames.push({ file, t: i * stepMs });
+      } catch (e2) { console.log(`  [shot skip ${dir} ${i}] ${String(e2.message || e2).slice(0, 80)}`); }
+    }
     // 戦闘が次のコマンド選択に戻ったら少し撮って終わる
     if (i > 30 && i % 10 === 0) {
       const st = await ev(() => ({ resolving: !!window.isBattleResolving, atk: (() => { const b = document.getElementById('btn-normal-atk'); return !!b && b.offsetParent !== null && !b.disabled; })() })).catch(() => null);
@@ -326,7 +347,7 @@ await ev(() => { closeIslandOverlay(); reloadCurrentStage(1); });
 await sleep(2500);
 
 /* ===== A: 味方まぐろ一太刀の通常攻撃 ===== */
-if (!process.env.MOTION_SKIP_AB) {
+if (!process.env.MOTION_SKIP_AB && !process.env.MOTION_ONLY_B) {
   const dir = 'A-ally-maguro-normal';
   await setupBattle({ allyName: 'まぐろ一太刀', enemyName: 'いちごスライム' });
   await guardUntilActor('まぐろ一太刀');
@@ -342,6 +363,12 @@ if (!process.env.MOTION_SKIP_AB) {
   await guardUntilActor('まぐろ一太刀');
   await clickBtn('btn-skill');
   await sleep(1000);
+  console.log('[B] pre', await ev(() => JSON.stringify({
+    active: (typeof activeFighter !== 'undefined' && activeFighter) ? activeFighter.name : null,
+    panel: document.getElementById('skill-panel')?.style.display,
+    skillName: document.getElementById('skill-panel-name')?.textContent,
+    useDisabled: document.getElementById('btn-skill-use')?.disabled,
+  })).catch(() => 'err'));
   let frames;
   const castPromise = stepCapture(dir, { steps: 200, action: async () => {} });
   await sleep(400);
@@ -354,13 +381,36 @@ if (!process.env.MOTION_SKIP_AB) {
   }).catch(() => {});
   await sleep(500);
   await ev(() => { const use = document.getElementById('btn-skill-use'); if (use && use.offsetParent !== null) use.click(); }).catch(() => {});
+  for (let r = 0; r < 6; r++) {
+    await sleep(800);
+    const st = await ev(() => {
+      const use = document.getElementById('btn-skill-use');
+      const panel = document.getElementById('skill-panel');
+      const panelOpen = !!panel && getComputedStyle(panel).display !== 'none';
+      if (panelOpen && use && use.offsetParent !== null && !use.disabled) { use.click(); return 'clicked-use'; }
+      if (panelOpen) {
+        const card = document.querySelector('#skill-panel .skill-card, #skill-panel button, .skill-card');
+        if (card) { card.click(); return 'clicked-card'; }
+      }
+      return panelOpen ? 'panel-open-no-target' : 'panel-closed';
+    }).catch(() => 'err');
+    console.log('[B] skill retry', r, st);
+    const tgt = await ev(() => {
+      const b = document.querySelector('button[data-skill-target]');
+      if (b) { b.click(); return 'clicked-skill-target'; }
+      const ip = document.getElementById('item-panel');
+      return 'itemPanel=' + (ip ? ip.style.display : 'none');
+    }).catch(() => 'err');
+    console.log('[B] target', r, tgt);
+    if (st === 'panel-closed' && tgt !== 'clicked-skill-target') break;
+  }
   frames = await castPromise;
   manifest.scenarios.push({ id: dir, what: '味方まぐろ一太刀のとくぎ', frames });
   console.log('[B] frames', frames.length);
   await endBattleCleanup();
 }
 /* ===== C: マスクメロン将軍の必殺 ===== */
-{
+if (!process.env.MOTION_SKIP_CD) try {
   const dir = 'C-boss-melon';
   await setupBattle({ allyName: null, enemyName: 'マスクメロン将軍', enemyHpPct: 0.3, isBoss: true });
   await waitCommandReady();
@@ -372,9 +422,9 @@ if (!process.env.MOTION_SKIP_AB) {
   console.log(`[C] ultimate=${hit}`);
   manifest.scenarios.push({ id: dir, what: `マスクメロン将軍 必殺あみめディバイド${hit ? '' : '(ログ未確認)'}`, frames, ultimate: hit });
   await endBattleCleanup();
-}
+} catch (e) { console.log('  [scenario error]', String(e.message || e).slice(0, 160)); await endBattleCleanup().catch(() => {}); }
 /* ===== D: カニ衛兵隊長・弐の槍技 ===== */
-{
+if (!process.env.MOTION_SKIP_CD) try {
   const dir = 'D-crab-spear';
   await setupBattle({ allyName: null, enemyName: 'カニ衛兵隊長・弐', enemyHpPct: 0.35, isBoss: true });
   await waitCommandReady();
@@ -385,9 +435,9 @@ if (!process.env.MOTION_SKIP_AB) {
   console.log(`[D] spear=${hit}`);
   manifest.scenarios.push({ id: dir, what: `カニ衛兵隊長・弐 槍の必殺${hit ? '' : '(ログ未確認)'}`, frames, spear: hit });
   await endBattleCleanup();
-}
+} catch (e) { console.log('  [scenario error]', String(e.message || e).slice(0, 160)); await endBattleCleanup().catch(() => {}); }
 /* ===== E: 武器種ごとの通常攻撃(敵側) ===== */
-{
+try {
   const reps = await ev(() => {
     const want = { sword: null, spear: null, hammer: null, staff: null, scissors: null };
     const kindOf = (t) => {
@@ -403,8 +453,10 @@ if (!process.env.MOTION_SKIP_AB) {
     return want;
   }).catch(() => ({}));
   console.log('[E] reps:', JSON.stringify(reps));
+  const onlyKinds = (process.env.MOTION_E_KINDS || '').split(',').filter(Boolean);
   for (const [kind, name] of Object.entries(reps)) {
     if (!name) continue;
+    if (onlyKinds.length && !onlyKinds.includes(kind)) continue;
     const dir = `E-enemy-${kind}`;
     await setupBattle({ allyName: null, enemyName: name });
     await waitCommandReady();
@@ -413,7 +465,18 @@ if (!process.env.MOTION_SKIP_AB) {
     console.log('[E]', kind, name, 'frames', frames.length);
     await endBattleCleanup();
   }
-}
+} catch (e) { console.log('  [scenario error]', String(e.message || e).slice(0, 160)); await endBattleCleanup().catch(() => {}); }
+
+/* ===== F: 丸い球状キャラ(味方いちごスライム)の通常攻撃 ===== */
+if (!process.env.MOTION_SKIP_F) try {
+  const dir = 'F-ally-round-normal';
+  await setupBattle({ allyName: 'いちごスライム', enemyName: 'いちごスライム' });
+  await guardUntilActor('いちごスライム');
+  const frames = await stepCapture(dir, { action: async () => { await clickBtn('btn-normal-atk'); } });
+  manifest.scenarios.push({ id: dir, what: '味方いちごスライム(丸い球状キャラ)の通常攻撃', frames });
+  console.log('[F] frames', frames.length);
+  await endBattleCleanup();
+} catch (e) { console.log('  [scenario error]', String(e.message || e).slice(0, 160)); await endBattleCleanup().catch(() => {}); }
 
 await writeFile(path.join(OUT, 'manifest.json'), JSON.stringify(manifest, null, 2));
 console.log('done:', manifest.scenarios.map(s => `${s.id}:${s.frames.length}`).join(', '));

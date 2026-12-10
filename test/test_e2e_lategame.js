@@ -666,18 +666,31 @@ async function retireToIsland(label = '島へ戻る') {
     const diamondsBeforeTrial = ev(`diamonds`);
     // 鳥居7(試練7=怒りの溶岩ステーキ王)の前に立って調べる
     const gate6 = ev(`({ x: altarGates[6].x, z: altarGates[6].z })`);
-    ev(`player.position.set(${gate6.x}, 0, ${gate6.z});`);
-    await sleep(500);
-    await pressZ();
-    await waitFor('解放の確認が出る', `typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen`, 20000);
+    // 近接判定のフレーム欠落でZを取りこぼすと確認が出ないため、確認が出るまで押し直す
+    {
+      const t0 = Date.now();
+      while (!ev(`typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen`)) {
+        if (Date.now() - t0 > 20000) throw new Error(`タイムアウト(解放の確認が出る) 状態=${dumpState()}`);
+        ev(`player.position.set(${gate6.x}, 0, ${gate6.z});`);
+        await pressZ();
+        await sleep(150);
+      }
+    }
     click('#btn-generic-confirm-yes');
-    await sleep(600);
+    await waitFor('試練7が解放される', `stageProofs === ${proofsBeforeTrial} - 1 && exStageState[6].unlocked === true`, 15000);
     check('証を1つ払って試練7が解放される',
       ev(`stageProofs === ${proofsBeforeTrial} - 1 && exStageState[6].unlocked === true && exStageState[6].cleared === false`),
       ev('`proofs=${stageProofs} unlocked=${exStageState[6].unlocked}`'));
-    // もう一度調べて挑戦する
-    await pressZ();
-    await waitFor('挑戦の確認が出る', `typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen`, 20000);
+    // もう一度調べて挑戦する(確認が出るまで押し直す)
+    {
+      const t0 = Date.now();
+      while (!ev(`typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen`)) {
+        if (Date.now() - t0 > 20000) throw new Error(`タイムアウト(挑戦の確認が出る) 状態=${dumpState()}`);
+        ev(`player.position.set(${gate6.x}, 0, ${gate6.z});`);
+        await pressZ();
+        await sleep(150);
+      }
+    }
     click('#btn-generic-confirm-yes');
     await waitFor('試練アリーナに入る', `currentMapMode === 'bossArena' && enemies.some(e => e.isExBoss)`, 30000);
     check('試練アリーナに入る', true, dumpState());

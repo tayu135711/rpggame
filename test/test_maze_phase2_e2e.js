@@ -632,12 +632,22 @@ async function openChestById(id) {
 }
 /** 階段ゲートで次の階へ進む */
 async function goStairs(nextFloorExpr) {
-  const g = ev(`({ x: bossGate.x, z: bossGate.z })`);
-  teleport(g.x, g.z + 1.6);
-  await waitForGateConfirm('階段の確認が出る', 30000);
-  click('#btn-generic-confirm-yes');
-  await fieldSettle('次の階へ進む', nextFloorExpr, 60000);
-  await drainDialogues(12000);
+  // 確認の「はい」を取りこぼすと遷移が始まらず60秒タイムアウトになるため、
+  // 次の階へ進むまで「ゲート前へ置き直す→確認→はい」を繰り返す
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const g = ev(`({ x: bossGate.x, z: bossGate.z })`);
+    teleport(g.x, g.z + 1.6);
+    await waitForGateConfirm('階段の確認が出る', 30000);
+    click('#btn-generic-confirm-yes');
+    try {
+      await fieldSettle('次の階へ進む', nextFloorExpr, attempt === 2 ? 60000 : 20000);
+      await drainDialogues(12000);
+      return;
+    } catch (e) {
+      if (attempt === 2) throw e;
+      await drainDialogues(8000);
+    }
+  }
 }
 /** ボスゲートからボス戦に入って勝つ */
 async function winBossBattle() {
@@ -661,8 +671,9 @@ async function openBossRewardAndReturn(stageNo) {
     `chests.some(c => c.id === 'stage${stageNo}-boss-reward-chest' || (c.isBossReward && !c.opened))`, 60000);
   const pos = ev(`(() => { const c = chests.find(c => c.isBossReward && !c.opened) || chests.find(c => c.id === 'stage${stageNo}-boss-reward-chest'); return c ? { x: c.mesh.position.x, z: c.mesh.position.z, id: c.id } : null; })()`);
   if (pos) {
-    await pressZAt(pos.x, pos.z + 0.8);
-    await fieldSettle('ボス報酬を開ける', `openedChestIds.has('${pos.id}')`, 60000);
+    // 宝箱はZの押し始め(エッジ)で開くため、負荷でフレームが遅れると1回の押下を取りこぼす。
+    // 通常宝箱(openChestById)と同じく、開くまで押し直す
+    await pressZUntil(pos.x, pos.z + 0.8, `openedChestIds.has('${pos.id}')`, 'ボス報酬を開ける', 60000);
   }
   // クリア帰還が自動で進まなければ探索メニューから帰る
   const returned = await Promise.race([
@@ -854,18 +865,29 @@ async function openBossRewardAndReturn(stageNo) {
         await drainDialogues(8000);
         ev(`(() => {
           window.__camMinDiff = Infinity;
+          window.__camSamples = 0;
           window.__camOn = true;
           const loop = () => {
-            if (window.__camOn) window.__camMinDiff = Math.min(window.__camMinDiff, camera.position.z - player.position.z);
+            if (window.__camOn) {
+              window.__camSamples++;
+              window.__camMinDiff = Math.min(window.__camMinDiff, camera.position.z - player.position.z);
+            }
             requestAnimationFrame(loop);
           };
           requestAnimationFrame(loop);
           window.keys['s'] = true;
         })()`);
-        await sleep(3500);
+        // 固定時間ではなく、十分なサンプル数が取れるまで押し続ける(負荷でフレームが遅れると
+        // 固定3.5秒ではサンプルが十数件しか取れず、判定の根拠が薄くなるため)
+        {
+          const t0 = Date.now();
+          while (ev(`window.__camSamples`) < 30 && Date.now() - t0 < 15000) await sleep(150);
+        }
         ev(`window.keys['s'] = false;`);
         await sleep(200);
         const minDiff = ev(`window.__camMinDiff`);
+        // フレーム欠落時にサンプル0件のまま空虚に合格しないよう、測れた回数も確認する
+        check('壁際操作: カメラのサンプルが十分に取れている(S保持中)', ev(`window.__camSamples`) >= 20, `サンプル=${ev(`window.__camSamples`)}`);
         check('壁際操作: 南壁へ押し続けてもカメラが北へ回らない(視点反転なし)',
           typeof minDiff === 'number' && minDiff > 1.5, `最小z差=${minDiff}`);
         const zBeforeW = ev(`player.position.z`);
@@ -884,13 +906,17 @@ async function openBossRewardAndReturn(stageNo) {
             await sleep(300);
             await drainDialogues(8000);
           }
-          ev(`window.__camMinDiff = Infinity; window.keys['w'] = true;`);
-          await sleep(2500);
+          ev(`window.__camMinDiff = Infinity; window.__camSamples = 0; window.keys['w'] = true;`);
+          {
+            const t0 = Date.now();
+            while (ev(`window.__camSamples`) < 30 && Date.now() - t0 < 12000) await sleep(150);
+          }
           ev(`window.keys['w'] = false;`);
           zAfterW = ev(`player.position.z`);
         }
         ev(`window.__camOn = false;`);
         const minDiffW = ev(`window.__camMinDiff`);
+        check('壁際操作: カメラのサンプルが十分に取れている(W北上中)', ev(`window.__camSamples`) >= 20, `サンプル=${ev(`window.__camSamples`)}`);
         check('壁際操作: Wで北へ動く(入力どおり)', zAfterW < zBeforeW - 0.5, `z ${zBeforeW} -> ${zAfterW}`);
         check('壁際操作: 北上中もカメラは南側のまま', typeof minDiffW === 'number' && minDiffW > 0, `最小z差=${minDiffW}`);
         await drainDialogues(8000);
@@ -901,10 +927,12 @@ async function openBossRewardAndReturn(stageNo) {
     const buttons = ev(`switchButtons.filter(b => b.groupId === 'stage3-f1-fruit-colors').map(b => ({ id: b.id, x: b.x, z: b.z })).sort((a, b) => a.id.localeCompare(b.id))`);
     check('色の順番パズル: ボタンが3つある', buttons.length === 3, JSON.stringify(buttons));
     if (buttons.length === 3) {
-      // まず きいろ(2番目) を押す → リセットされる
-      await pressZAt(buttons[1].x, buttons[1].z);
-      await fieldSettle('間違い押しが処理される', `typeof battleState === 'undefined' || !battleState`, 60000);
-      await sleep(600);
+      // まず きいろ(2番目) を押す → リセットされる。
+      // 押し自体を取りこぼすと「何も押されていない」状態でも下のcheckが合格してしまうため、
+      // リセットの合図(トースト「順番がちがうみたい……」)が出るまで押し直して待つ
+      await pressZUntil(buttons[1].x, buttons[1].z,
+        `(document.getElementById('toast') || {}).innerHTML?.includes('順番がちがう')`,
+        '間違い押しのリセット合図が出る', 60000);
       check('色の順番パズル: 順番を間違えるとリセットされる',
         ev(`![...pressedSwitchIds].some(id => id.startsWith('stage3-f1-fruit-color-'))`),
         ev(`[...pressedSwitchIds].join(',')`));
@@ -934,12 +962,34 @@ async function openBossRewardAndReturn(stageNo) {
       const cx = (jelly.minX + jelly.maxX) / 2;
       const cz = (jelly.minZ + jelly.maxZ) / 2;
       const horizontal = (jelly.maxX - jelly.minX) > (jelly.maxZ - jelly.minZ);
-      teleport(cx, cz);
-      await sleep(300);
-      const key = horizontal ? 'd' : 's';
-      ev(`window.keys['${key}'] = true;`);
-      await sleep(2600);
-      ev(`window.keys['${key}'] = false;`);
+      // 固定2.6秒の保持だと負荷時にフレーム不足で滑り切らず、離した後は二度と条件を満たさない。
+      // また移動はカメラ相対のため、向きによっては壁に当たって3以上滑れない。
+      // 3以上滑るまで押し続け、滑れなければ別の向きのキーで試す(4方向で全方位を覆う)。
+      // 途中でモーダル・戦闘が割り込んだら捌いてから中心へ置き直す
+      const slideKeys = horizontal ? ['d', 'a', 's', 'w'] : ['s', 'w', 'd', 'a'];
+      let slid = false;
+      for (const key of slideKeys) {
+        if (slid) break;
+        for (let attempt = 0; attempt < 2 && !slid; attempt++) {
+          teleport(cx, cz);
+          await sleep(300);
+          await drainDialogues(8000);
+          ev(`window.keys['${key}'] = true;`);
+          const t0 = Date.now();
+          while (Date.now() - t0 < 8000) {
+            slid = ev(`Math.abs(player.position.x - ${cx}) > 3 || Math.abs(player.position.z - ${cz}) > 3`);
+            if (slid) break;
+            if (ev(`typeof battleState !== 'undefined' && !!battleState`)) break;
+            if (await pumpBattleModals()) continue;
+            if (await pumpLateModals()) continue;
+            await sleep(150);
+          }
+          ev(`window.keys['${key}'] = false;`);
+          if (ev(`typeof battleState !== 'undefined' && !!battleState`)) {
+            await driveBattle(() => '#btn-normal-atk', 180000);
+          }
+        }
+      }
       await fieldSettle('ゼリーで滑る', `(() => {
         const dx = Math.abs(player.position.x - ${cx});
         const dz = Math.abs(player.position.z - ${cz});

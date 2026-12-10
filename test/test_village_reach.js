@@ -229,6 +229,18 @@ const sleep = (ms) => new Promise(r => setTimeout(r, ms));
         const out = { start: [sx, sz], startBlocked: window.__blocked(sx, sz), items: [] };
         vtTargets.filter(t => t.x < 30).forEach(t => out.items.push({ what: 'ターゲット:' + t.label, ok: reach(t.x, t.z, t.r - 0.1) }));
         if (bossGate) out.items.push({ what: 'ゲート', ok: reach(bossGate.x, bossGate.z, 1.9) });
+        // 2026/12/10 追加: 階段ゲートは近くまで歩けるだけでは足りず、確認
+        // ダイアログの出る上段(高さ2.0以上)まで立てることを見る。
+        // ゲート中心から1.9以内だけを見ていたため、丸い村(ステージ5・13)で
+        // 踊り場に届かずダイアログが出ない詰みを見逃していた。
+        if (bossGate && bossGate.kind === 'stairs') {
+          let topOk = false;
+          for (let a = 0; a < N && !topOk; a++) for (let b = 0; b < N; b++) {
+            if (seen[a * N + b] && typeof window.stairsGateAtTop === 'function'
+              && window.stairsGateAtTop(a * step - lim, b * step - lim)) { topOk = true; break; }
+          }
+          out.items.push({ what: '階段の上段(確認が出る位置)', ok: topOk });
+        }
         chests.filter(c => c.mesh.position.x < 30).forEach(c => out.items.push({ what: '宝箱:' + c.id, ok: reach(c.mesh.position.x, c.mesh.position.z, 1.3) }));
         villagerNPCs.filter(v => v.mesh.position.x < 30).forEach((v, k) => out.items.push({ what: '村人' + k + '(' + v.mesh.position.x.toFixed(1) + ',' + v.mesh.position.z.toFixed(1) + ')', ok: reach(v.mesh.position.x, v.mesh.position.z, 1.6) }));
         return out;

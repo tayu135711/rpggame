@@ -45,7 +45,7 @@ try {
     if (browser) { await browser.close().catch(() => {}); browser = null; }
     browser = await chromium.launch({
       executablePath: CHROME,
-      args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox', '--disable-dev-shm-usage'],
+      args: ['--disable-gpu', '--enable-unsafe-swiftshader', '--no-sandbox', '--disable-dev-shm-usage', '--disable-background-timer-throttling', '--disable-renderer-backgrounding'],
     });
     const ctx = await browser.newContext({ viewport, serviceWorkers: 'block', deviceScaleFactor: 0.5 });
     page = await ctx.newPage();

@@ -140,8 +140,10 @@ for (const relPath of legacyScripts) {
   check('挙動1: 対象が倒れたら総攻撃は終了し、他の敵にダメージが入らない',
     ev('__enemies[1].hp') <= 0 && ev('__enemies[0].hp') === 1000 && ev('__enemies[2].hp') === 1000,
     'hps=' + ev('__hps()'));
-  check('挙動1b: 終了後のロックは次の生存敵へ移り、ロックは外れる',
-    ev('battleState.enemies[battleState.targetIdx].hp') > 0 && ev('battleState.isLockedOn') === false,
+  // 2026/12/10 PR #155(ロック表示の修正)で、対象が倒れたあとは次の敵へ
+  // 「ロック中」が移って対象になる形になった。ここでは対象が生存敵を指すことだけ固定する。
+  check('挙動1b: 終了後の対象は次の生存敵を指す',
+    ev('battleState.enemies[battleState.targetIdx].hp') > 0,
     'targetIdx=' + ev('battleState.targetIdx') + ' locked=' + ev('battleState.isLockedOn'));
 
   // Case 2: 合計ダメージの水準。atk50×4体、対象HP1000。

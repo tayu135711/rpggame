@@ -769,6 +769,65 @@ html, body {
   0%, 100% { opacity: 0.45; }
   50% { opacity: 1; }
 }
+/* 悪夢ピエロの登場演出 (2026/12/10 追加): 赤い幕が閉じてタイトルが出る */
+#nightmare-curtain {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  pointer-events: none;
+  overflow: hidden;
+  visibility: hidden;
+}
+#nightmare-curtain.open { visibility: visible; }
+.nightmare-curtain-panel {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 52%;
+  background: repeating-linear-gradient(90deg,
+    color-mix(in srgb, var(--red) 62%, var(--ink)) 0 26px,
+    color-mix(in srgb, var(--red) 88%, var(--ink)) 26px 52px);
+  transition: transform 0.55s ease-in-out;
+}
+.nightmare-curtain-panel.left { left: 0; transform: translateX(-102%); }
+.nightmare-curtain-panel.right { right: 0; transform: translateX(102%); }
+#nightmare-curtain.open .nightmare-curtain-panel { transform: translateX(0); }
+.nightmare-curtain-spot {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at center, color-mix(in srgb, var(--gold) 22%, transparent) 0%, transparent 55%);
+  opacity: 0;
+  transition: opacity 0.5s ease 0.3s;
+}
+#nightmare-curtain.open .nightmare-curtain-spot { opacity: 1; }
+.nightmare-curtain-title {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  opacity: 0;
+  transform: scale(0.92);
+  transition: opacity 0.45s ease 0.35s, transform 0.45s ease 0.35s;
+  text-align: center;
+}
+#nightmare-curtain.open .nightmare-curtain-title { opacity: 1; transform: scale(1); }
+.nightmare-curtain-sub {
+  color: var(--gold);
+  font-size: clamp(15px, 2.6vw, 24px);
+  font-weight: 900;
+  letter-spacing: 0.35em;
+  text-shadow: 2px 2px 0 var(--ink);
+}
+.nightmare-curtain-name {
+  color: var(--cream);
+  font-size: clamp(26px, 5.4vw, 52px);
+  font-weight: 950;
+  letter-spacing: 0.06em;
+  text-shadow: 3px 3px 0 var(--ink), 0 0 22px color-mix(in srgb, var(--red) 70%, transparent);
+}
 #stage11-danger-vignette {
   position: fixed;
   inset: 0;
@@ -3806,9 +3865,9 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   border-style: dashed;
 }
 .stage-detail-party-slot.empty::after {
-  content: '?';
+  content: 'あき';
   font-weight: 900;
-  font-size: 14px;
+  font-size: 9px;
   color: var(--c-brown-900b);
 }
 
@@ -3841,6 +3900,18 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   box-shadow: none;
   cursor: not-allowed;
   opacity: 0.7;
+}
+/* 胃袋0: 押す前に出発できないことが分かるよう見た目を弱くする(押すと非常食の案内) */
+.btn-depart-hero.stomach-empty {
+  filter: grayscale(0.55);
+  opacity: 0.78;
+}
+#stage-depart-stomach-note {
+  font-size: var(--fs-xs);
+  font-weight: 850;
+  color: var(--c-orange-800);
+  text-align: center;
+  margin-top: 4px;
 }
 
 /* 戻るボタン */
@@ -5202,6 +5273,10 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
   display: flex;
   flex-direction: column;
   gap: 5px;
+  /* 2026/12/10 修正(実機指摘): 一覧がスクロールする高さを超えるとカードが中身より
+     縮んで行がはみ出し、次のカードに重なっていた。カードは中身の高さで固定し、
+     あふれた分は一覧側でスクロールさせる */
+  flex: 0 0 auto;
   min-height: 43px;
   padding: 7px 9px;
   border: 1.5px solid var(--ink);
@@ -15859,7 +15934,7 @@ body.field-ui-blocked #hud {
   /* その他の主要モーダル */
   #help-box { width: min(800px, 92vw); padding: 24px 28px; }
   #todo-box { width: min(780px, 92vw); }
-  #todo-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; gap: 8px; }
+  #todo-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; align-items: start; gap: 8px; }
   #battle-victory-box { width: min(660px, 92vw); }
   #shrine-quiz-box, #shrine-result-box, #shop-quiz-box { width: min(660px, 92vw); }
   #login-bonus-box { width: min(700px, 92vw); }

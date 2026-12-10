@@ -261,6 +261,13 @@ function interpolateAllyDrawBaseHp(clearedStageNo: number): number {
 
 /** 島の「おえかき小屋」が今使えるか(使えるなら該当チャージを、ロック中なら次の解放条件を返す) */
 function getAllyDrawHutStatus(): { available: AllyDrawExtraCharge | null; nextLocked: AllyDrawExtraCharge | null } {
+  // 2026/12/10 追加(実機指摘「お絵かき小屋を開くと戻れない」対応の安全網):
+  // 導入は戻るなしで必ず描く形だが、先に仲間を捕まえてパーティが埋まる等で導入が
+  // 発火しなかった場合でも、小屋からはじめての仲間を描けるようにしておく。
+  // 完了フラグ drawnFirstAlly が立つのは描いて加入したときだけ(onRecruit 経由)
+  if (typeof storyFlags === 'undefined' || !storyFlags.drawnFirstAlly) {
+    return { available: { requiredStageNo: 0, usedFlag: 'drawnFirstAlly', pendingRevealFlag: 'drawnFirstAllyPendingReveal' }, nextLocked: null };
+  }
   const cleared = getHighestClearedStageNo();
   for (const charge of ALLY_DRAW_EXTRA_CHARGES) {
     const used = typeof storyFlags !== 'undefined' && !!storyFlags[charge.usedFlag];
@@ -300,6 +307,13 @@ let allyDrawOnComplete: (() => void) | null = null;
  * もう1体描けてしまう。加入と同じセーブにフラグを乗せるために使う。
  */
 let allyDrawOnRecruit: (() => void) | null = null;
+
+/**
+ * 2026/12/10 追加(実機指摘「お絵かき小屋を開くと戻れない」): 描かずに閉じたときのコールバック。
+ * 閉じる場合は加入も使用済みフラグも進めず、onComplete の代わりにこちらを呼ぶ
+ * (未指定なら onComplete を呼ぶ。小屋側の onComplete はセーブとラベル更新だけなので安全)。
+ */
+let allyDrawOnCancel: (() => void) | null = null;
 /** 属性ごとの必殺技の仮名 */
 const ALLY_DRAW_SKILL_NAMES: Record<ElementKey, string> = {
   fire:   'ラクガキファイア',
@@ -1684,8 +1698,11 @@ function refreshAllyDrawHintAfterStroke(): void {
 /**
  * お絵かきイベントを開始する(island-scene.tsから呼ばれる)。
  * @param onComplete - 仲間がパーティに加入し、モーダルが閉じたあとに呼ばれる
+ * @param onCancel - 描かずに閉じたときに呼ばれる(未指定なら onComplete を呼ぶ)
+ * @param allowClose - 描かずに閉じられるか。導入(はじめての仲間)は戻るなしの現行どおり false
+ *                     (2026/12/10 ユーザー決定)。通常の小屋は true
  */
-function startCharacterDrawEvent(onComplete: () => void, onRecruit?: () => void): void {
+function startCharacterDrawEvent(onComplete: () => void, onRecruit?: () => void, onCancel?: () => void, allowClose: boolean = true): void {
   const modal = document.getElementById('ally-draw-modal');
   if (!modal) { onComplete(); return; } // モーダルが無い環境では機能自体をスキップする
 
@@ -1701,6 +1718,9 @@ function startCharacterDrawEvent(onComplete: () => void, onRecruit?: () => void)
   allyDrawRedoStack.length = 0;
   allyDrawOnComplete = onComplete;
   allyDrawOnRecruit = onRecruit || null;
+  allyDrawOnCancel = onCancel || null;
+  const closeBtn = document.getElementById('btn-ally-draw-close');
+  if (closeBtn) closeBtn.style.display = allowClose ? '' : 'none';
 
   const nameInput = document.getElementById('ally-draw-name-input') as HTMLInputElement | null;
   if (nameInput) nameInput.value = '';
@@ -1718,9 +1738,32 @@ function startCharacterDrawEvent(onComplete: () => void, onRecruit?: () => void)
   modal.classList.add('show');
   const ctx = setupAllyDrawCanvas();
   updateAllyDrawHint();
-  if (!ctx) { modal.classList.remove('show'); onComplete(); }
+  // 描画できない環境では「描かずに閉じた」扱いにし、完了フラグを進めない
+  if (!ctx) closeAllyDrawEvent();
 }
 window.startCharacterDrawEvent = startCharacterDrawEvent;
+
+/**
+ * 描かずに閉じる(2026/12/10 追加)。加入も使用済みフラグも進めない。
+ * 導入(はじめての仲間)では閉じるボタン自体を出さないため、ここには来ない。
+ */
+function closeAllyDrawEvent(): void {
+  const modal = document.getElementById('ally-draw-modal');
+  if (modal) modal.classList.remove('show');
+  const formEl = document.getElementById('ally-draw-form');
+  const revealEl = document.getElementById('ally-draw-reveal');
+  if (formEl) formEl.style.display = '';
+  if (revealEl) revealEl.classList.remove('show');
+  allyDrawState.drawing = false;
+  const cancel = allyDrawOnCancel;
+  const complete = allyDrawOnComplete;
+  allyDrawOnCancel = null;
+  allyDrawOnComplete = null;
+  allyDrawOnRecruit = null;
+  if (cancel) cancel();
+  else if (complete) complete();
+}
+window.closeAllyDrawEvent = closeAllyDrawEvent;
 
 /**
  * 「できた！」確定時: キャンバスを解析してステータス・属性・見た目を決定し、
@@ -2188,6 +2231,22 @@ async function finishCharacterDraw(): Promise<void> {
 
   document.getElementById('btn-ally-draw-undo')?.addEventListener('click', undoAllyDraw);
   document.getElementById('btn-ally-draw-redo')?.addEventListener('click', redoAllyDraw);
+
+  // 2026/12/10 追加(実機指摘「開くと戻れない」): 描かずに戻れる「とじる」。
+  // 描きかけがあるときは確認を挟み、完成処理中(AI評価待ち)は閉じられないようにする
+  document.getElementById('btn-ally-draw-close')?.addEventListener('click', () => {
+    if ((doneBtn as any).dataset.finishing === '1') return;
+    if (allyDrawState.drawnLength <= 0 || typeof (window as any).openConfirmDialog !== 'function') { closeAllyDrawEvent(); return; }
+    (window as any).openConfirmDialog({
+      id: 'ally-draw-close-confirm',
+      message: '描いたものは保存されません。\nとじて、島にもどりますか？',
+      yesLabel: 'とじる',
+      noLabel: '描きつづける',
+      initialFocus: 'no',
+      keyboardFollowsFocus: true,
+      onYes: closeAllyDrawEvent,
+    });
+  });
 
   doneBtn.addEventListener('click', () => {
     if (allyDrawState.drawnLength < ALLY_DRAW_MIN_LENGTH) {

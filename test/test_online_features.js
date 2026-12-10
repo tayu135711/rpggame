@@ -345,7 +345,13 @@ async function waitFor(label, fn, timeoutMs = 15000) {
   window.startBattle = (seed) => { capturedSeed = seed; };
   await waitFor('対戦相手を探すボタン', async () => [...document.querySelectorAll('#arena-modal button')].some(b => b.textContent === '対戦相手を探す'));
   [...document.querySelectorAll('#arena-modal button')].find(b => b.textContent === '対戦相手を探す').click();
-  await waitFor('VS画面', async () => document.body.textContent.includes('ライバルの編成'));
+  await waitFor('登場演出', async () => {
+    const el = document.getElementById('arena-found');
+    return el && el.textContent.includes('相手が見つかりました') && el.textContent.includes('ライバルの編成');
+  });
+  check('登場演出に相手名が出る', document.getElementById('arena-found').textContent.includes('ライバルの編成'));
+  document.getElementById('arena-found').click();
+  await waitFor('VS画面', async () => [...document.querySelectorAll('#arena-modal button')].some(b => b.textContent === '戦う'));
   check('VS画面に相手名が出る', document.body.textContent.includes('ライバルの編成'));
   check('VS画面に自分の編成と勝敗が出る', document.body.textContent.includes('自分の編成') && document.body.textContent.includes('勝ち 2'));
   [...document.querySelectorAll('#arena-modal button')].find(b => b.textContent === '戦う').click();

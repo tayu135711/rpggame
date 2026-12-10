@@ -2014,7 +2014,7 @@ w.playerEquipInventory.push(item);
 return `星5装備「${item.name}」`;
 }
 
-/** 家具を1種付与する。未所持優先、無ければコイン1500に置換する */
+/** 家具を1種付与する。未所持優先、無ければコイン500に置換する(2026/12/10 経済バランス見直しで1500から変更。家具の店価格は60〜140) */
 function onlineGrantArenaFurniture(): string {
 const w = window as any;
 const defs: any[] = Array.isArray(w.DECORATION_ITEM_DEFS) ? w.DECORATION_ITEM_DEFS : [];
@@ -2022,8 +2022,8 @@ const unowned = defs.filter((d: any) => d && typeof d.key === 'string'
 && d.source !== 'dex' && d.source !== 'infinite'
 && !(typeof w.hasDecorationKind === 'function' && w.hasDecorationKind(d.key)));
 if (!unowned.length || typeof w.grantDecorationItem !== 'function') {
-if (typeof w.coins === 'number') w.coins += 1500;
-return 'コイン1500（家具は全種所持済みのため置換）';
+if (typeof w.coins === 'number') w.coins += 500;
+return 'コイン500（家具は全種所持済みのため置換）';
 }
 const def = unowned[Math.floor(Math.random() * unowned.length)];
 w.grantDecorationItem(def.key, 1);
@@ -2061,12 +2061,25 @@ if (typeof w.saveGame === 'function') w.saveGame();
 return granted;
 }
 
+/**
+ * 2026/12/10 修正(QA回帰確認): 控えを消してよいのは、付与できたときか、
+ * セーブ側の記録に既にあるときだけ。知らない中身(将来の報酬種別・アイテム)
+ * で付与できなかった控えを消すと、サーバー側は受け取り済みなのに報酬だけ
+ * 消えてしまうため、控えに残して付与できる状態で開き直したときに渡す
+ * (プレゼントの付与計画と同じ考え方)。
+ */
+function onlineArenaRewardPendingResolved(pending: any, granted: string | null): boolean {
+if (granted) return true;
+const milestoneWins = Math.floor(Number(pending && pending.milestoneWins) || 0);
+return milestoneWins > 0 && claimedArenaRewardMilestones.has(milestoneWins);
+}
+
 /** 控えが残っていれば付与を完了させる(受け取り直後の離脱対策) */
 function onlineProcessArenaRewardPending(): void {
 const pending = onlineArenaRewardPending();
 if (!pending) return;
 const granted = onlineApplyArenaReward(pending);
-onlineArenaRewardSetPending(null);
+if (onlineArenaRewardPendingResolved(pending, granted)) onlineArenaRewardSetPending(null);
 if (granted && typeof (window as any).showToast === 'function') {
 (window as any).showToast(`勝利のごほうびを受け取りました：${granted}`);
 }
@@ -2087,9 +2100,10 @@ return;
 }
 onlineArenaRewardSetPending(result.body);
 const granted = onlineApplyArenaReward(result.body);
-onlineArenaRewardSetPending(null);
+// 2026/12/10 修正(QA回帰確認): 付与できなかった中身は控えに残す(報酬を消さない)
+if (onlineArenaRewardPendingResolved(result.body, granted)) onlineArenaRewardSetPending(null);
 if (typeof (window as any).showToast === 'function') {
-(window as any).showToast(granted ? `勝利のごほうびを受け取りました：${granted}` : 'ごほうびを受け取りました。');
+(window as any).showToast(granted ? `勝利のごほうびを受け取りました：${granted}` : 'ごほうびを受け取りました。渡せるようになったらお渡しします。');
 }
 void onlineRenderArenaHome();
 }
@@ -2105,31 +2119,86 @@ host.append(onlineArenaEl2('p', 'arena-p', 'ごほうびの情報を取得でき
 return;
 }
 const rewards = result.body;
-const next = Math.floor(Number(rewards.nextMilestoneWins) || 0);
-const toNext = Math.floor(Number(rewards.winsToNext) || 0);
-host.append(onlineArenaEl2('p', 'arena-p', next > 0
-? `通算勝利数：${rewards.totalWins}勝。あと${toNext}勝で次のごほうび（${next}勝）です。`
-: `通算勝利数：${rewards.totalWins}勝。ごほうびは全て達成しました。`));
-const list = onlineArenaEl2('ul', 'arena-rewards-list');
-for (const m of rewards.milestones) {
-const row = onlineArenaEl2('li', `arena-reward-row${m.claimed ? ' claimed' : (m.reached ? ' reached' : '')}`);
-row.append(onlineArenaEl2('span', 'arena-reward-wins', `${m.milestoneWins}勝`));
-row.append(onlineArenaEl2('span', 'arena-reward-label', String(m.label || '')));
-if (m.claimed) {
-row.append(onlineArenaEl2('span', 'arena-reward-state', '受け取り済み'));
-} else if (m.reached) {
+const totalWins = Math.max(0, Math.floor(Number(rewards.totalWins) || 0));
+const milestones: any[] = rewards.milestones;
+// 2026/12/10 見直し(実機指摘): 17段階が同じ見た目で並びスクロールしないと
+// 全体が見えなかったため、「つぎのごほうび」を大きく見せ、進み具合の帯と
+// 17段階の一覧グリッドで全体が1画面に収まる形にした。
+const claimable = milestones.filter((m: any) => m.reached && !m.claimed);
+const nextUnclaimed = milestones.find((m: any) => !m.claimed) || null;
+const claimedCount = milestones.filter((m: any) => m.claimed).length;
+const makeClaimBtn = (milestoneWins: number, cls: string): HTMLButtonElement => {
 const btn = document.createElement('button');
 btn.type = 'button';
-btn.className = 'btn arena-reward-claim-btn';
+btn.className = cls;
 btn.textContent = '受け取る';
-btn.addEventListener('click', () => { void onlineClaimArenaReward(Math.floor(Number(m.milestoneWins) || 0)); });
-row.append(btn);
+btn.addEventListener('click', () => { void onlineClaimArenaReward(milestoneWins); });
+return btn;
+};
+// つぎのごほうび(大きく目立たせる)
+const hero = onlineArenaEl2('div', `arena-reward-next${claimable.length ? ' claimable' : ''}`);
+hero.append(onlineArenaEl2('span', 'arena-reward-next-title', claimable.length ? '受け取れるごほうび' : 'つぎのごほうび'));
+if (nextUnclaimed) {
+const nextWins = Math.max(0, Math.floor(Number(nextUnclaimed.milestoneWins) || 0));
+const toNext = Math.max(0, nextWins - totalWins);
+hero.append(onlineArenaEl2('span', 'arena-reward-next-label', String(nextUnclaimed.label || '')));
+hero.append(onlineArenaEl2('span', 'arena-reward-next-sub', claimable.length
+? `${nextWins}勝のごほうびです。今すぐ受け取れます。`
+: `あと${toNext}勝で次のごほうび（${nextWins}勝）です。`));
+// 前の節目から次の節目までの進み具合のバー
+const prevWins = milestones.reduce((acc: number, m: any) => {
+const w = Math.max(0, Math.floor(Number(m.milestoneWins) || 0));
+return w < nextWins && w > acc ? w : acc;
+}, 0);
+const segTotal = Math.max(1, nextWins - prevWins);
+const segDone = Math.min(segTotal, Math.max(0, totalWins - prevWins));
+const bar = onlineArenaEl2('div', 'arena-reward-next-bar');
+const fill = onlineArenaEl2('div', 'arena-reward-next-fill');
+fill.style.width = `${Math.round((segDone / segTotal) * 100)}%`;
+bar.append(fill);
+hero.append(bar);
+hero.append(onlineArenaEl2('span', 'arena-reward-next-count', `通算${totalWins}勝 ／ 受け取り済み ${claimedCount}／${milestones.length}`));
+if (nextUnclaimed.reached) hero.append(makeClaimBtn(nextWins, 'btn arena-reward-claim-btn arena-reward-claim-btn-big'));
 } else {
-row.append(onlineArenaEl2('span', 'arena-reward-state', `あと${Math.max(0, Math.floor(Number(m.milestoneWins) || 0) - Math.floor(Number(rewards.totalWins) || 0))}勝`));
+hero.append(onlineArenaEl2('span', 'arena-reward-next-label', '全部受け取りました！'));
+hero.append(onlineArenaEl2('span', 'arena-reward-next-sub', `通算${totalWins}勝。ごほうびは全て達成しました。`));
 }
-list.append(row);
+host.append(hero);
+// 進み具合の帯(17段階)
+const band = onlineArenaEl2('div', 'arena-reward-band');
+band.setAttribute('aria-label', `ごほうびの進み具合 ${claimedCount}/${milestones.length}`);
+for (const m of milestones) {
+const wins = Math.max(0, Math.floor(Number(m.milestoneWins) || 0));
+const isNext = nextUnclaimed && wins === Math.max(0, Math.floor(Number(nextUnclaimed.milestoneWins) || 0));
+const seg = onlineArenaEl2('span', `arena-reward-seg${m.claimed ? ' claimed' : (m.reached ? ' reached' : (isNext ? ' next' : ''))}`, m.claimed ? '✓' : String(wins));
+seg.title = `${wins}勝：${String(m.label || '')}${m.claimed ? '（受け取り済み）' : (m.reached ? '（受け取れます）' : '')}`;
+band.append(seg);
 }
-host.append(list);
+host.append(band);
+// 17段階の一覧(グリッドで1画面に収める)
+const grid = onlineArenaEl2('div', 'arena-rewards-grid');
+for (const m of milestones) {
+const wins = Math.max(0, Math.floor(Number(m.milestoneWins) || 0));
+const card = onlineArenaEl2('div', `arena-reward-card${m.claimed ? ' claimed' : (m.reached ? ' reached' : '')}`);
+const top = onlineArenaEl2('div', 'arena-reward-card-top');
+if (m.reached && !m.claimed) {
+// 受け取れるカードはボタンを全幅にして目立たせる(勝利数は下の行に出す)
+top.append(makeClaimBtn(wins, 'btn arena-reward-claim-btn arena-reward-claim-btn-wide'));
+card.append(top);
+card.append(onlineArenaEl2('span', 'arena-reward-label', `${wins}勝 ${String(m.label || '')}`));
+} else {
+top.append(onlineArenaEl2('span', 'arena-reward-wins', `${wins}勝`));
+if (m.claimed) {
+top.append(onlineArenaEl2('span', 'arena-reward-state', '✓ 済み'));
+} else {
+top.append(onlineArenaEl2('span', 'arena-reward-state', `あと${Math.max(0, wins - totalWins)}勝`));
+}
+card.append(top);
+card.append(onlineArenaEl2('span', 'arena-reward-label', String(m.label || '')));
+}
+grid.append(card);
+}
+host.append(grid);
 } catch (err) {
 host.textContent = '';
 host.append(onlineArenaEl2('p', 'arena-p', 'ごほうびの情報を取得できませんでした。'));
@@ -2170,7 +2239,8 @@ host.append(onlineArenaEl2('p', 'arena-p', '対戦履歴を取得できません
 async function onlineRenderArenaRanking(host: HTMLElement): Promise<void> {
 host.textContent = '読み込み中…';
 try {
-const result = await onlineApi('GET', '/api/v1/arena/ranking?limit=20');
+// 表彰台は上位3位だけ見せるが、自分の順位(4位以下)を正確に出すため取得は100件(サーバー上限)
+const result = await onlineApi('GET', '/api/v1/arena/ranking?limit=100');
 const ranking = result.body && Array.isArray(result.body.ranking) ? result.body.ranking : null;
 host.textContent = '';
 if (result.status !== 200 || !ranking) {
@@ -2185,27 +2255,40 @@ const cs = onlineCloud();
 const myId = cs && typeof cs.playerId === 'function' ? String(cs.playerId() || '') : '';
 const myIndex = myId ? ranking.findIndex((r: any) => String(r.playerId || '') === myId) : -1;
 onlineArenaMyRankCache = myIndex >= 0 ? myIndex + 1 : null;
-// 自分の順位が分かるように、先に一行で示す(取得範囲外ならその旨と戦績を出す)
+// 表彰台: 1位が中央で一番高く、2位・3位が左右に並ぶ。4位以下の一覧は出さない。
+// DOM順は1位→2位→3位(読み上げ順)、配置はCSSのgrid-columnで 2位|1位|3位 にする。
+// 3人未満のときは空の段を出さず、1位は中央のままにする。
+const podium = onlineArenaEl2('div', 'arena-ranking-podium');
+podium.setAttribute('role', 'list');
+podium.setAttribute('aria-label', 'ランキング上位3位');
+ranking.slice(0, 3).forEach((r: any, i: number) => {
+const isMine = i === myIndex;
+const place = onlineArenaEl2('div', `arena-podium-place rank-${i + 1}${isMine ? ' mine' : ''}`);
+place.setAttribute('role', 'listitem');
+place.setAttribute('aria-label', `${i + 1}位 ${onlineArenaPlayerDisplayName(r.displayName)} 勝ち${r.wins ?? 0} 負け${r.losses ?? 0}${isMine ? ' あなた' : ''}`);
+const card = onlineArenaEl2('div', 'arena-podium-card');
+card.append(onlineArenaEl2('span', 'arena-ranking-rank', `${i + 1}位`));
+card.append(onlineArenaEl2('span', 'arena-ranking-name', onlineArenaPlayerDisplayName(r.displayName)));
+if (isMine) card.append(onlineArenaEl2('span', 'arena-ranking-you', 'あなた'));
+card.append(onlineArenaEl2('span', 'arena-ranking-record', `勝ち${r.wins ?? 0}／負け${r.losses ?? 0}`));
+place.append(card);
+const step = onlineArenaEl2('div', 'arena-podium-step');
+step.append(onlineArenaEl2('span', 'arena-podium-step-num', `${i + 1}`));
+place.append(step);
+podium.append(place);
+});
+host.append(podium);
+// 自分の順位は表彰台の下に1行で示す(3位以内なら表彰台の「あなた」印でも分かる)
 const mineLine = onlineArenaEl2('p', 'arena-ranking-mine');
 if (myIndex >= 0) {
-mineLine.textContent = `あなたは ${myIndex + 1}位です`;
+const mine = ranking[myIndex];
+mineLine.textContent = `あなたは ${myIndex + 1}位です（勝ち${mine.wins ?? 0}／負け${mine.losses ?? 0}）`;
 } else if (onlineArenaMeCache && (onlineArenaMeCache.wins || onlineArenaMeCache.losses)) {
 mineLine.textContent = `あなたの順位は上位${ranking.length}位の外です（${onlineArenaRecordText(onlineArenaMeCache)}）`;
 } else {
 mineLine.textContent = '対戦すると、ここに順位が載ります';
 }
 host.append(mineLine);
-const list = onlineArenaEl2('ol', 'arena-ranking-list');
-ranking.forEach((r: any, i: number) => {
-const isMine = i === myIndex;
-const row = onlineArenaEl2('li', `arena-ranking-row${isMine ? ' mine' : ''}${i < 3 ? ` rank-${i + 1}` : ''}`);
-row.append(onlineArenaEl2('span', 'arena-ranking-rank', `${i + 1}位`));
-row.append(onlineArenaEl2('span', 'arena-ranking-name', onlineArenaPlayerDisplayName(r.displayName)));
-if (isMine) row.append(onlineArenaEl2('span', 'arena-ranking-you', 'あなた'));
-row.append(onlineArenaEl2('span', 'arena-ranking-record', `勝ち${r.wins ?? 0}／負け${r.losses ?? 0}`));
-list.append(row);
-});
-host.append(list);
 } catch (err) {
 host.textContent = '';
 host.append(onlineArenaEl2('p', 'arena-p', 'ランキングを取得できませんでした。'));
@@ -2262,7 +2345,7 @@ matchId: String(result.body.matchId),
 opponentName: String(result.body.opponentName || '').trim(),
 members: members.slice(0, 4),
 };
-onlineRenderArenaVs();
+onlineShowArenaFoundIntro();
 } catch (err) {
 stopSearchTimer();
 showToast('通信に失敗しました');
@@ -2317,24 +2400,87 @@ const mine = myMax >= oppMax;
 return { mine, text: mine ? '先攻：あなた' : '先攻：相手' };
 }
 
+/** VS画面と登場演出で共通の集計(先攻・両編成のLv合計) */
+let onlineArenaVsSummaryCache: { matchId: string; summary: { firstMove: { mine: boolean; text: string }; opponentLevelTotal: number; myLevelTotal: number } } | null = null;
+
+function onlineArenaVsSummary(): { firstMove: { mine: boolean; text: string }; opponentLevelTotal: number; myLevelTotal: number } {
+const opponent = onlineArenaOpponent;
+if (!opponent) return { firstMove: { mine: true, text: '先攻：あなた' }, opponentLevelTotal: 0, myLevelTotal: 0 };
+// 先攻判定はすばやさ計算に乱数が入るため、同じ対戦では一度決めた結果を使い回す
+// (登場演出とVS画面で先攻表示が食い違わないように)
+if (onlineArenaVsSummaryCache && onlineArenaVsSummaryCache.matchId === opponent.matchId) {
+return onlineArenaVsSummaryCache.summary;
+}
+const firstMove = onlineArenaFirstMove(opponent.members);
+const opponentLevelTotal = opponent.members.reduce((sum: number, m: any) => sum + (onlineArenaNormalize(m).level || 1), 0);
+// 実際に戦う編成(相手に主人公がいない旧登録なら自分も仲間だけ)で合計する
+const myBattleFighters = onlineArenaOpponentHasTrainer()
+? onlineArenaMyFighters()
+: onlineArenaMyFighters().filter((f: any) => !f.isTrainer);
+const myLevelTotal = myBattleFighters.reduce((sum: number, f: any) => sum + (Number(f.level) || 1), 0);
+const summary = { firstMove, opponentLevelTotal, myLevelTotal };
+onlineArenaVsSummaryCache = { matchId: opponent.matchId, summary };
+return summary;
+}
+
+/** 相手が決まった瞬間の登場演出。短く見せてVS画面へ進む(タップで飛ばせる) */
+function onlineShowArenaFoundIntro(): void {
+const body = document.getElementById('arena-body');
+if (!body || !onlineArenaOpponent) return;
+const seq = ++onlineArenaViewSeq;
+const summary = onlineArenaVsSummary();
+onlineArenaFirstMoveText = summary.firstMove.text;
+body.textContent = '';
+const panel = onlineArenaEl2('div', 'arena-found');
+panel.id = 'arena-found';
+panel.append(onlineArenaEl2('p', 'arena-found-title', '相手が見つかりました！'));
+const names = onlineArenaEl2('div', 'arena-found-names');
+names.append(onlineArenaEl2('span', 'arena-found-name arena-found-opponent', onlineArenaOpponentPartyLabel(onlineArenaOpponent.opponentName)));
+names.append(onlineArenaEl2('span', 'arena-vs-mark arena-found-mark', 'VS'));
+names.append(onlineArenaEl2('span', 'arena-found-name arena-found-mine', 'あなたの編成'));
+panel.append(names);
+panel.append(onlineArenaEl2('p', 'arena-found-strength', `相手の強さ：Lv合計 ${summary.opponentLevelTotal}　／　あなたの強さ：Lv合計 ${summary.myLevelTotal}`));
+panel.append(onlineArenaEl2('p', 'arena-found-firstmove', `${summary.firstMove.text}（すばやさで決まります）`));
+panel.append(onlineArenaEl2('p', 'arena-found-hint', 'タップで進む'));
+body.append(panel);
+try {
+const sfx = (window as any).SFX;
+if (sfx && typeof sfx.fanfare === 'function') sfx.fanfare();
+} catch (err) { /* noop */ }
+let advanced = false;
+const advance = () => {
+if (advanced) return;
+advanced = true;
+if (seq !== onlineArenaViewSeq) return;
+onlineRenderArenaVs();
+};
+panel.addEventListener('click', advance);
+window.setTimeout(advance, 1600);
+}
+
+/** 両列で同じ高さの見出しを作る(先攻/後攻バッジと戦績の有無でカード開始位置がずれないように) */
+function onlineArenaVsHead(name: string, levelTotal: number, isFirst: boolean, recordText: string): HTMLElement {
+const head = onlineArenaEl2('div', 'arena-vs-head');
+head.append(onlineArenaEl2('h3', 'arena-vs-name', name));
+head.append(onlineArenaEl2('p', 'arena-vs-strength', `編成の強さ：Lv合計 ${levelTotal}`));
+const meta = onlineArenaEl2('div', 'arena-vs-meta');
+meta.append(onlineArenaEl2('span', `arena-vs-firstmove${isFirst ? '' : ' is-second'}`, isFirst ? '先攻' : '後攻'));
+if (recordText) meta.append(onlineArenaEl2('span', 'arena-vs-record', recordText));
+head.append(meta);
+return head;
+}
+
 function onlineRenderArenaVs(): void {
 const body = document.getElementById('arena-body');
 if (!body || !onlineArenaOpponent) return;
 onlineArenaViewSeq++;
 body.textContent = '';
 const vs = onlineArenaEl2('div', 'arena-vs');
-const firstMove = onlineArenaFirstMove(onlineArenaOpponent.members);
+const summary = onlineArenaVsSummary();
+const firstMove = summary.firstMove;
 onlineArenaFirstMoveText = firstMove.text;
-const opponentLevelTotal = onlineArenaOpponent.members.reduce((sum: number, m: any) => sum + (onlineArenaNormalize(m).level || 1), 0);
-// 実際に戦う編成(相手に主人公がいない旧登録なら自分も仲間だけ)で合計する
-const myBattleFighters = onlineArenaOpponentHasTrainer()
-? onlineArenaMyFighters()
-: onlineArenaMyFighters().filter((f: any) => !f.isTrainer);
-const myLevelTotal = myBattleFighters.reduce((sum: number, f: any) => sum + (Number(f.level) || 1), 0);
 const opponentSide = onlineArenaEl2('section', 'arena-vs-side arena-vs-opponent');
-opponentSide.append(onlineArenaEl2('h3', 'arena-vs-name', onlineArenaOpponentPartyLabel(onlineArenaOpponent.opponentName)));
-opponentSide.append(onlineArenaEl2('p', 'arena-vs-strength', `編成の強さ：Lv合計 ${opponentLevelTotal}`));
-if (!firstMove.mine) opponentSide.append(onlineArenaEl2('span', 'arena-vs-firstmove', '先攻'));
+opponentSide.append(onlineArenaVsHead(onlineArenaOpponentPartyLabel(onlineArenaOpponent.opponentName), summary.opponentLevelTotal, !firstMove.mine, ''));
 opponentSide.append(onlineArenaOpponentCards(onlineArenaOpponent.members));
 vs.append(opponentSide);
 const vsCenter = onlineArenaEl2('div', 'arena-vs-center');
@@ -2342,10 +2488,7 @@ vsCenter.append(onlineArenaEl2('div', 'arena-vs-mark', 'VS'));
 vsCenter.append(onlineArenaEl2('p', 'arena-vs-firstmove-note', `${firstMove.text}（すばやさで決まります）`));
 vs.append(vsCenter);
 const mySide = onlineArenaEl2('section', 'arena-vs-side arena-vs-mine');
-mySide.append(onlineArenaEl2('h3', 'arena-vs-name', '自分の編成'));
-mySide.append(onlineArenaEl2('p', 'arena-vs-strength', `編成の強さ：Lv合計 ${myLevelTotal}`));
-if (firstMove.mine) mySide.append(onlineArenaEl2('span', 'arena-vs-firstmove', '先攻'));
-if (onlineArenaMeCache) mySide.append(onlineArenaEl2('p', 'arena-note', onlineArenaRecordText(onlineArenaMeCache)));
+mySide.append(onlineArenaVsHead('自分の編成', summary.myLevelTotal, firstMove.mine, onlineArenaMeCache ? onlineArenaRecordText(onlineArenaMeCache) : ''));
 mySide.append(onlineArenaMyBattleCards());
 vs.append(mySide);
 body.append(vs);
@@ -2414,27 +2557,6 @@ const islandEl = document.getElementById('island-overlay');
 if (islandEl) islandEl.style.display = 'none';
 showToast(`${onlineArenaOpponentPartyLabel(onlineArenaOpponentName)}と対戦します！`);
 if (typeof (window as any).startBattle === 'function') (window as any).startBattle(seed);
-onlineShowArenaEntrance();
-}
-
-/** 対戦らしい入り: 両編成と先攻を短く見せる(タップで消える) */
-function onlineShowArenaEntrance(): void {
-const overlayEl = document.getElementById('battle-overlay');
-if (!overlayEl) return;
-let el = document.getElementById('arena-entrance');
-if (!el) {
-el = document.createElement('div');
-el.id = 'arena-entrance';
-el.className = 'arena-entrance';
-overlayEl.append(el);
-}
-el.textContent = '';
-el.append(onlineArenaEl2('p', 'arena-entrance-vs', `${onlineArenaOpponentPartyLabel(onlineArenaOpponentName)}　VS　あなたの編成`));
-if (onlineArenaFirstMoveText) el.append(onlineArenaEl2('p', 'arena-entrance-firstmove', onlineArenaFirstMoveText));
-el.style.display = '';
-const hide = () => { if (el) el.style.display = 'none'; };
-el.onclick = hide;
-window.setTimeout(hide, 1600);
 }
 
 /** 互換用: 旧入口からも相手探しへ進める */
@@ -2509,7 +2631,7 @@ if (report.ok) {
 panel.append(rankLine);
 void (async () => {
 try {
-const rankingResult = await onlineApi('GET', '/api/v1/arena/ranking?limit=20');
+const rankingResult = await onlineApi('GET', '/api/v1/arena/ranking?limit=100');
 const ranking = rankingResult.body && Array.isArray(rankingResult.body.ranking) ? rankingResult.body.ranking : null;
 if (rankingResult.status !== 200 || !ranking) return;
 const cs = onlineCloud();

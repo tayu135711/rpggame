@@ -453,13 +453,13 @@ function buildDrawnAllySkillByEffect(
         return {
           role: 'debuff', name: 'からみつきラクガキ', bindTarget: true, hitRate: 1,
           target: 'single', mpCost: 9, effectElement, motion: 'debuff',
-          desc: 'たくさんの線で、敵1体の動きを止める',
+          desc: 'たくさんの線で、敵1体の動きを必ず止める',
         };
       }
       return {
-        role: 'debuff', name: 'にじみラクガキ', atkDebuffMult: 0.75, debuffTurns: 2, hitRate: 0.9,
+        role: 'debuff', name: 'にじみラクガキ', atkDebuffMult: 0.75, debuffTurns: 2, hitRate: 0.95,
         target: 'single', mpCost: 9, effectElement, motion: 'debuff',
-        desc: 'にじんだ絵の力で、敵1体のこうげき力を2ターン下げる',
+        desc: 'にじんだ絵の力で、95%の確率で敵1体のこうげき力を2ターン下げる',
       };
     case 'guard':
       return {

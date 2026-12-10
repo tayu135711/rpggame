@@ -1391,20 +1391,26 @@ function buildDrawnAllyBlobModel(visual: DrawnAllyVisual): any {
 function updateAllyDrawHutButtonLabel(): void {
   const btn = document.getElementById('btn-open-ally-draw-hut');
   if (!btn) return;
-  // ボタンは「ラベル+説明」の2段構造なので、状態表示はラベルだけを差し替える
+  // ボタンは「ラベル+説明」の2段構造。名前はラベルに残し、状態は説明文で伝える
+  // (2026/12/10 UI点検: 長い状態文をラベルに入れると折り返して読みにくかった)
   const labelEl = btn.querySelector<HTMLElement>('.menu-btn-label');
+  const descEl = btn.querySelector<HTMLElement>('.menu-btn-desc');
   const setLabel = (text: string) => {
     if (labelEl) labelEl.textContent = text; else btn.textContent = text;
   };
+  const setDesc = (text: string) => {
+    if (descEl) descEl.textContent = text;
+  };
   const status = getAllyDrawHutStatus();
+  setLabel('おえかき小屋');
   if (status.available) {
-    setLabel('おえかき小屋');
+    setDesc('仲間を描いて増やす');
     btn.classList.remove('locked');
   } else if (status.nextLocked) {
-    setLabel(`おえかき小屋(ステージ${status.nextLocked.requiredStageNo}クリアで解放)`);
+    setDesc(`ステージ${status.nextLocked.requiredStageNo}クリアで解放`);
     btn.classList.add('locked');
   } else {
-    setLabel('おえかき小屋(つかいきった)');
+    setDesc('思いつく子は描ききった');
     btn.classList.add('locked');
   }
 }
@@ -1843,11 +1849,22 @@ function playAllyDrawBirthReveal(fighter: Fighter, onDone: () => void, revealInf
     if (typeof SFX !== 'undefined' && SFX.captureSuccess) SFX.captureSuccess();
   }, 250);
 
-  setTimeout(() => {
+  // 2026/12/10 UI点検: 評価文の長さに応じて読める時間を伸ばし、タップでも進めるようにした。
+  // 最短は従来どおり3600ms。長文でも7000msで自動で進む。
+  const revealTextLength = [evalEl, featuresEl, growthEl, personalityEl, skillEl]
+    .reduce((sum, el) => sum + (el && el.textContent ? el.textContent.length : 0), 0);
+  const revealDurationMs = Math.max(3600, Math.min(7000, 3600 + revealTextLength * 18));
+  let revealFinished = false;
+  const finishReveal = () => {
+    if (revealFinished) return;
+    revealFinished = true;
+    revealEl.removeEventListener('click', finishReveal);
     revealEl.classList.remove('show');
     if (formEl) formEl.style.display = ''; // 次にこのイベントを開いた時のために戻す
     onDone();
-  }, 3600); // 2026/12/09 変更: AI評価の表示が増えたため、読める長さに延長(2800→3600)
+  };
+  revealEl.addEventListener('click', finishReveal);
+  setTimeout(finishReveal, revealDurationMs);
 }
 
 // AI説明の属性(英語)をゲームの属性へ対応づける。合わないものは null(ルール判定を使う)
@@ -2273,10 +2290,13 @@ async function finishCharacterDraw(): Promise<void> {
     (doneBtn as any).dataset.finishing = '1';
     // 2026/12/09 追加: AI評価の待ち時間(数秒〜十数秒)が無反応に見えないよう、
     // 完了ボタンの文字を「みてるよ」表示に変えておく
+    // 2026/12/10 UI点検: 押せない見た目もそろえる(disabled)
     const doneBtnLabel = doneBtn.textContent;
     doneBtn.textContent = 'AIが絵をみてるよ…';
+    (doneBtn as HTMLButtonElement).disabled = true;
     void finishCharacterDraw().finally(() => {
       (doneBtn as any).dataset.finishing = '';
+      (doneBtn as HTMLButtonElement).disabled = false;
       doneBtn.textContent = doneBtnLabel;
     });
   });

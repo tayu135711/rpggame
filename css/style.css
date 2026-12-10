@@ -16763,8 +16763,8 @@ body .ally-card.compact {
   .ally-group-own .ally-card {
     flex: 1 1 0;
     display: grid;
-    grid-template-columns: 20px minmax(0, 1fr) auto;
-    grid-template-areas: "icon name lv" "hp hp hp" "mp mp mp";
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "name lv" "hp hp" "mp mp";
     column-gap: 3px;
     row-gap: 1px;
     align-items: center;
@@ -16773,8 +16773,7 @@ body .ally-card.compact {
   }
   .ally-group-own .ally-card-left,
   .ally-group-own .ally-card-body { display: contents; }
-  .ally-group-own .ally-card-icon-wrap { grid-area: icon; width: 18px; height: 18px; }
-  .ally-group-own .ally-card-icon { width: 15px; height: 15px; }
+  .ally-group-own .ally-card-icon-wrap { display: none; }
   .ally-group-own .ally-card-name { grid-area: name; }
   .ally-group-own .ally-card-level { grid-area: lv; }
   .ally-group-own .hp-row { grid-area: hp; }
@@ -16783,7 +16782,7 @@ body .ally-card.compact {
   /* スマホ横持ちのコンパクトカードは1行の帯にする(名前・HPバー・HP数値・MP数値)。
      2列グリッドだと名前が1文字ずつ縦に折れてカードが伸び、戦闘画面が消えていたため */
   .ally-group-compact .ally-group-cards { display: flex; flex-direction: column; gap: 2px; }
-  .ally-card.compact {
+  body .ally-card.compact {
     display: flex;
     flex-wrap: nowrap;
     align-items: center;

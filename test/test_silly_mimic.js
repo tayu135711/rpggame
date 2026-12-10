@@ -65,9 +65,10 @@ check('定数が window へ公開されている',
     .every((n) => configSrc.includes(`window.${n} = ${n}`)));
 check('逃走コインの計算ヘルパーがあり window へ公開されている',
   /function getSillyMimicEscapeCoins/.test(configSrc) && configSrc.includes('window.getSillyMimicEscapeCoins'));
-check('普通のミミックの出現率(1/6)・ステータス式は変わらない',
+check('普通のミミックの出現率(1/6)は変わらず、強さは帯基準(HP中央値×3・こうげき最大×1.6)',
   num(/const MIMIC_CHEST_ONE_IN\s*=\s*(\d+)/, configSrc) === 6
-  && configSrc.includes('hp: Math.round(60 + 12.5 * s), atk: 8 + 2 * s'));
+  && num(/const MIMIC_HP_BAND_MULT\s*=\s*([\d.]+)/, configSrc) === 3.0
+  && num(/const MIMIC_ATK_BAND_MULT\s*=\s*([\d.]+)/, configSrc) === 1.6);
 
 // ---------- 逃走コイン ----------
 console.log('--- 逃走コイン ---');

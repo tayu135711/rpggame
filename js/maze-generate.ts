@@ -7967,6 +7967,14 @@ function applyClownRouletteResult(elder: any, result: 'jackpot' | 'prize' | 'mis
     }
     if (typeof window.saveGame === 'function') window.saveGame(false);
   } else {
+    // 2026/12/10 追加(ユーザー決定): ハズレのうちまれに「悪夢のポップコーンピエロ」が出る。
+    // 赤い幕の登場演出→仲間の警告→フィールドで追ってくる。捕まると戦闘(逃走可能で、
+    // 逃げれば追跡が再開する)。ボスの間のゲートまで逃げ切れば終わる
+    const nightmareChance = (typeof NIGHTMARE_CLOWN_CHANCE === 'number') ? NIGHTMARE_CLOWN_CHANCE : 0.25;
+    if (Math.random() < nightmareChance) {
+      startNightmareClownStaging(elder);
+      return;
+    }
     if (typeof window.showToast === 'function') {
       window.showToast('ピエロ「あちゃー！ ハズレだよ！ 強い魔物と勝負だ！」');
     }
@@ -7995,6 +8003,164 @@ function applyClownRouletteResult(elder: any, result: 'jackpot' | 'prize' | 'mis
     }
   }
 }
+
+/* ---------------------------------------------------------
+   悪夢のポップコーンピエロの登場演出と追跡 (2026/12/10 追加)
+   赤い幕とタイトル→仲間の警告→フィールドで追ってくる。
+   捕まると戦闘(逃走可能。逃げれば追跡再開)。ボスの間のゲートまで
+   逃げ切るか、75秒逃げ続ければ消える。倒せば豪華な報酬。
+--------------------------------------------------------- */
+let nightmareChaseActive = false;
+let nightmareChaseEnemy: any = null;
+let nightmareChaseElapsed = 0;
+const NIGHTMARE_CHASE_TIME_LIMIT = 75;
+
+function nightmareChaseSetVignette(on: boolean): void {
+  const el = document.getElementById('chase-vignette');
+  if (el) el.style.display = on ? 'block' : 'none';
+}
+
+function startNightmareClownStaging(elder: any): void {
+  const curtain = document.getElementById('nightmare-curtain');
+  (window as any).nightmareStagingActive = true;
+  if (typeof SFX !== 'undefined' && SFX.bossAppear) SFX.bossAppear();
+  if (curtain) curtain.classList.add('open');
+  const spawnAt = elder && elder.mesh
+    ? { x: elder.mesh.position.x, z: elder.mesh.position.z }
+    : { x: player.position.x + 3, z: player.position.z };
+  setTimeout(() => {
+    if (curtain) curtain.classList.remove('open');
+    setTimeout(() => {
+      (window as any).nightmareStagingActive = false;
+      const allyName = (() => {
+        const fighters = (typeof getAllFighters === 'function') ? getAllFighters() : [];
+        const named = fighters.find((f: any) => f && f.name && f.name !== '主人公');
+        return named ? named.name : 'スイートポテト';
+      })();
+      const lines = [
+        { name: allyName, text: 'ヤバそうなヤツに出会ったよ！ あれは…サーカスの悪夢だ！' },
+        { name: '悪夢のポップコーンピエロ', text: 'ヒャハハ！ ボクと遊ぼうよ！ 逃げてもいいんだよ？' },
+        { name: allyName, text: 'かなり強いよ！ ボスの間のゲートまで逃げ切れば大丈夫！' },
+      ];
+      const begin = () => spawnNightmareClownChaser(spawnAt.x, spawnAt.z);
+      if (typeof window.showDialogue === 'function') window.showDialogue(lines, begin);
+      else begin();
+    }, 600);
+  }, 2100);
+}
+
+function spawnNightmareClownChaser(x: number, z: number): void {
+  if (nightmareChaseActive) return;
+  const stats = (typeof getNightmareClownStatsForStage === 'function')
+    ? getNightmareClownStatsForStage(currentStageNo)
+    : { hp: 900, atk: 40 };
+  const type = {
+    name: '悪夢のポップコーンピエロ', color: 0x8f1420,
+    build: window.buildNightmareClown || window.buildPopcornClown || (() => new THREE.Group()),
+    baseHp: stats.hp, atk: stats.atk, catchMod: 0, element: 'dark' as ElementKey, uncatchable: true,
+    fleeResistance: 0.1, moveName: '悪夢ジャグリング',
+    skillProfile: { role: 'attack', name: '悪夢ジャグリング', dmgMult: 0.9, aoe: true, mpCost: 0, effectElement: 'dark', motion: 'smash', desc: '爆ぜるボールを全員に投げつける' },
+  };
+  const mesh = type.build();
+  if (typeof window.enhanceCharacterModel === 'function') {
+    window.enhanceCharacterModel(mesh, { outlineColor: 0x2d2030, accentColor: 0xff617a, accentIntensity: 0.62 });
+  }
+  let labelHeight: number | undefined;
+  let markerPlace: { topY: number; scale: number } | null = null;
+  if (typeof normalizeFieldBossMesh === 'function') {
+    const normalized = normalizeFieldBossMesh(mesh,
+      typeof window.FIELD_GUARD_TARGET_HEIGHT === 'number' ? window.FIELD_GUARD_TARGET_HEIGHT : 3.1,
+      typeof window.FIELD_GUARD_MAX_SPAN === 'number' ? window.FIELD_GUARD_MAX_SPAN : 3.5);
+    labelHeight = normalized.height + 0.5;
+    markerPlace = { topY: normalized.topY, scale: normalized.scale };
+  } else {
+    mesh.scale.set(1.6, 1.6, 1.6);
+    mesh.userData.baseScale = 1.6;
+  }
+  mesh.position.set(x, 0, z);
+  if (window.scene) window.scene.add(mesh);
+  const marker = buildEnemyAlertMarker(true);
+  mesh.add(marker);
+  mesh.userData.chaseMarker = marker;
+  marker.visible = true;
+  marker.material.color.setHex(0xff2020);
+  if (markerPlace && typeof placeFieldBossMarker === 'function') {
+    placeFieldBossMarker(marker, markerPlace.topY, markerPlace.scale, 2.0);
+  }
+  nightmareChaseEnemy = {
+    mesh, type,
+    hp: stats.hp, maxHp: stats.hp,
+    alive: true,
+    isNightmareClown: true,
+    isGuardBoss: false,
+    wasChasing: true,
+    visionRange: 999,
+    visionAngle: -1,
+    wanderTarget: new THREE.Vector3(x, 0, z),
+    wanderTimer: 0,
+    isDiscountSticker: false,
+    fleeWhenSpotted: false,
+    chaseEvent: true,
+    fleeableEvent: true, // 戦闘から逃げられる(逃げれば追跡が再開する)
+    chasePath: [] as Array<{ r: number; c: number }>,
+    chasePathTimer: 0,
+    eventGroupSize: 1,
+    alertMarkerOn: true,
+    rewardCoinMult: 6,
+    rewardExpMult: 3,
+    displayLevel: rollDisplayLevelForStage(currentStageNo || 2, true),
+    labelHeight,
+  };
+  enemies.push(nightmareChaseEnemy);
+  nightmareChaseActive = true;
+  nightmareChaseElapsed = 0;
+  nightmareChaseSetVignette(true);
+  if (typeof window.showToast === 'function') {
+    window.showToast('悪夢のポップコーンピエロが追ってくる！ ボスの間のゲートまで逃げて！', { duration: 4200 });
+  }
+}
+
+function finishNightmareChase(clearedBy: 'escape' | 'defeat' | 'timeout'): void {
+  nightmareChaseActive = false;
+  nightmareChaseSetVignette(false);
+  if (nightmareChaseEnemy) {
+    if (clearedBy !== 'defeat') {
+      nightmareChaseEnemy.alive = false;
+      if (window.scene && nightmareChaseEnemy.mesh) window.scene.remove(nightmareChaseEnemy.mesh);
+      const idx = enemies.indexOf(nightmareChaseEnemy);
+      if (idx >= 0) enemies.splice(idx, 1);
+    }
+    nightmareChaseEnemy = null;
+  }
+  if (typeof window.showToast === 'function') {
+    window.showToast(clearedBy === 'escape'
+      ? '逃げ切った！ 悪夢のピエロは幕の向こうへ消えた……'
+      : clearedBy === 'timeout'
+        ? 'ピエロはあきらめて、幕の向こうへ消えた……'
+        : '悪夢のピエロを倒した！', { duration: 4200 });
+  }
+}
+
+/** 悪夢ピエロ追跡の進行(毎フレーム)。ゴール到達・時間切れ・撃破を判定する。 */
+function updateNightmareClownChase(dt: number): void {
+  if (!nightmareChaseActive) return;
+  if (currentMapMode !== 'stage') { finishNightmareChase('timeout'); return; }
+  if (typeof dialogueOpen !== 'undefined' && dialogueOpen) return;
+  if (battleState) return;
+  if (!nightmareChaseEnemy || !nightmareChaseEnemy.alive) { finishNightmareChase('defeat'); return; }
+  nightmareChaseElapsed += dt;
+  if (nightmareChaseElapsed >= NIGHTMARE_CHASE_TIME_LIMIT) { finishNightmareChase('timeout'); return; }
+  if (bossGate && bossGate.x !== null && bossGate.z !== null) {
+    const gateDist = Math.hypot(player.position.x - bossGate.x, player.position.z - bossGate.z);
+    if (gateDist < 3.4) finishNightmareChase('escape');
+  }
+}
+window.updateNightmareClownChase = updateNightmareClownChase;
+window.nightmareClownChaseState = () => ({
+  active: nightmareChaseActive,
+  enemyAlive: !!(nightmareChaseEnemy && nightmareChaseEnemy.alive),
+  elapsed: nightmareChaseElapsed,
+});
 
 function maybeSpawnMysteryElder(cols: number, rows: number): void {
   if (mysteryElders.length > 0) return;
@@ -8043,7 +8209,7 @@ function updateMysteryElderTrigger(): void {
       // (この更新ループは window.confirmDialogOpen で先に return しているが、順番だけは直しておく)
       if (typeof window.openConfirmDialog === 'function') {
         const opened = window.openConfirmDialog({
-          message: 'ピエロのポップコーン「やっほー！ ルーレット運試し、やってくかい？ 大当たりはコイン倍増、中当たりはきずぐすり、ハズレは強い魔物と勝負だよ！」',
+          message: 'ピエロのポップコーン「やっほー！ ルーレット運試し、やってくかい？ 大当たりはコイン倍増、中当たりはきずぐすり、ハズレは強い魔物と勝負だよ！ たまに、とんでもないのが出るから気をつけてね！」',
           yesLabel: 'ルーレットを回す',
           noLabel: 'やめておく',
           initialFocus: 'no',

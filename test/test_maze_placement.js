@@ -94,7 +94,8 @@ const generateSushiMaze = loadActualFunction('js/maze-stage6.ts', 'generateSushi
 }).invoke;
 const sushiUnwalkableKeys = loadActualFunction('js/maze-stage6.ts', 'sushiUnwalkableKeys', { seafoodUnwalkableKeys }).invoke;
 const surpriseIsNearHotspot = loadActualFunction('js/maze-generate.ts', 'surpriseIsNearHotspot').invoke;
-const findSurpriseCorridorCells = loadActualFunction('js/maze-generate.ts', 'findSurpriseCorridorCells', { surpriseIsNearHotspot }).invoke;
+const surpriseReachableCells = loadActualFunction('js/maze-generate.ts', 'surpriseReachableCells', {}).invoke;
+const findSurpriseCorridorCells = loadActualFunction('js/maze-generate.ts', 'findSurpriseCorridorCells', { surpriseIsNearHotspot, surpriseReachableCells }).invoke;
 const findSurpriseRiverCorridors = loadActualFunction('js/maze-generate.ts', 'findSurpriseRiverCorridors', { findSurpriseCorridorCells }).invoke;
 const findSurpriseRiverSegments = loadActualFunction('js/maze-generate.ts', 'findSurpriseRiverSegments', { surpriseIsNearHotspot, CHOCO_RIVER_MAX_CELLS: 4 }).invoke;
 const validateChocoRiverPlacement = loadActualFunction('js/maze-generate.ts', 'validateChocoRiverPlacement').invoke;

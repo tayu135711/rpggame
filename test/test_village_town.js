@@ -225,6 +225,11 @@ async function warm() { for (let i = 0; i < 16; i++) { ev('updateVillageTown();'
     check('村の空の色に切り替わる(ステージ1はピンク)', ev('window.scene.background.getHex()') === ev('VILLAGE_LOOK[1].sky') && ev('window.scene.fog.color.getHex()') === ev('VILLAGE_LOOK[1].sky'));
     check('光の強さが島・フィールドと同じ水準に収まっている(まぶしさ対策)', ev('window.hemi.intensity') <= 0.75 && ev('window.sun.intensity') <= 0.6);
     check('迷路の石の床が隠れ、草の地面に差し替わっている', ev('mazeFloorMesh.visible') === false);
+    // 2026/12/10 実機指摘: ステージ5の地面が淡い水色で雪や氷のように見えた。
+    // 草として読めるよう、緑が青より強く、淡すぎない色であることを固定する
+    const s5Ground = ev('VILLAGE_LOOK[5].ground');
+    const s5r = (s5Ground >> 16) & 255, s5g = (s5Ground >> 8) & 255, s5b = s5Ground & 255;
+    check('ステージ5の地面は草として読める青緑(緑が青より強く淡すぎない)', s5g > s5b + 20 && s5r < 130 && s5g < 200, `rgb(${s5r},${s5g},${s5b})`);
     check('外周の壁4枚は見えないが、当たり判定は残っている', ev('mazeWallMeshes.filter(m => !m.visible).length') === 4 && ev('mazeWallColliders.length') >= 4);
     check('未クリアではお礼の宝箱が無い', !ids.includes('village-1-thanks'), JSON.stringify(ids));
     check('村人が3人以上いる(従来の村人+おばあさん+こども)', ev('villagerNPCs.length') >= 3, ev('villagerNPCs.length'));

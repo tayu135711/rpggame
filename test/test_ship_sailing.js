@@ -128,6 +128,7 @@ const sailCtx = runBundle([
   ...['sailAreaById', 'sailPortByStage', 'sailDockPoint', 'sailAngleDiff', 'sailTurnToward', 'sailApproachSpeed',
     'sailPushOutOfCircles', 'sailClampToSea', 'sailClampToArea', 'sailDistanceToSegment',
     'sailWhirlpoolAt', 'sailWhirlpoolInitialState', 'sailWhirlpoolStep', 'sailWhirlpoolBoostMult', 'sailRollDriftReward', 'sailPickDriftRespawn',
+    'sailWakeFade', 'sailBoostFxStep', 'sailBoostFov', 'sailBoostWakeFade',
     'isSailingFeatureOn', 'isSailingUnlocked', 'sailIsStageUnlocked', 'sailIsAreaOpen',
     'sailPortVisitedByProgress', 'isSailPortVisited', 'isSailDiscoveryBlocked', 'markSailPortVisited', 'sailIsStage11Visible',
     'sailCompleteRevealedAreas', 'sailMarkAreaRevealed', 'sailIsAreaRevealed',
@@ -553,6 +554,90 @@ check('渦潮の配線がある (最高速への倍率・水しぶき・海図�
   sailing.includes('sailWhirlpoolStep(sailWhirlpoolState') && sailing.includes('spawnFishingSplash') && sailing.includes("kind: 'whirlpool'"));
 check('海流の配線は残っていない', !sailing.includes('sailCurrentPushAt') && !sailing.includes('SAIL_CURRENTS'));
 
+// --- 渦潮ブーストの演出 (2026/12/10 実機指摘: スピード感が足りない) ---
+{
+  const fxAfter = (boosting, seconds) => {
+    let fx = 0;
+    const dt = 1 / 60;
+    for (let t = 0; t < seconds; t += dt) fx = S(`sailBoostFxStep(${fx}, ${boosting}, ${dt})`);
+    return fx;
+  };
+  check('ブースト演出: 開始から0.6秒でほぼ最大になる', fxAfter(true, 0.6) > 0.9, String(fxAfter(true, 0.6)));
+  check('ブースト演出: ブーストしなければ0のまま', fxAfter(false, 2) === 0);
+  let fx = fxAfter(true, 1);
+  const dt = 1 / 60;
+  for (let t = 0; t < 2; t += dt) fx = S(`sailBoostFxStep(${fx}, false, ${dt})`);
+  check('ブースト演出: 終了後2秒でほぼ消える (滑らかに戻る)', fx < 0.05, String(fx));
+  check('ブーストFOV: 強さ0では従来FOVと完全一致', S('sailBoostFov(55, 0)') === 55 && S('sailBoostFov(60, 0)') === 60);
+  check('ブーストFOV: 強さ1で+7度', S('sailBoostFov(55, 1)') === 62 && S('sailBoostFov(60, 1)') === 67);
+  check('ブースト航跡: 強さ0では常に0 (通常航行は無航跡のまま)',
+    S('sailBoostWakeFade(0.5, 10, 0)') === 0 && S('sailBoostWakeFade(0, 10, 0)') === 0);
+  check('ブースト航跡: 強さ1では従来の航跡の濃さになる',
+    Math.abs(S('sailBoostWakeFade(0.5, 10, 1)') - S('sailWakeFade(0.5, 10)')) < 1e-9);
+  check('ブーストの数値は不変 (最高速×1.6・3秒・クールダウン8秒)',
+    sailing.includes('const SAIL_WHIRLPOOL_BOOST_MULT = 1.6;')
+    && sailing.includes('const SAIL_WHIRLPOOL_BOOST_SEC = 3;')
+    && sailing.includes('const SAIL_WHIRLPOOL_COOLDOWN_SEC = 8;'));
+  check('航跡はブースト中だけ出す配線 (強さが無い間は隠す)',
+    /function sailUpdateWake[\s\S]{0,600}const fx = sailBoostFx;[\s\S]{0,300}if \(fx <= 0\.02\)/.test(sailing));
+  check('FOVは sailCameraFrame の外で足す (ズーム仕様の純関数は不変)',
+    sailing.includes('fov: wide ? SAIL_CAM_WIDE_FOV : SAIL_CAM_BASE_FOV,')
+    && sailing.includes('sailBoostFov(camFrame.fov, sailBoostFx)'));
+  check('船の振動は設定「ゆれ」の倍率に連動する',
+    /boostPitch[\s\S]{0,200}getScreenShakeScale/.test(sailing) || sailing.includes('boostShakeScale'));
+  const indexHtml = require('fs').readFileSync(require('path').join(__dirname, '..', 'index.html'), 'utf8');
+  const styleCss = require('fs').readFileSync(require('path').join(__dirname, '..', 'css', 'style.css'), 'utf8');
+  check('スピードラインの表示要素と見た目がある (画面端だけ・操作を邪魔しない)',
+    indexHtml.includes('id="sailing-speed-lines"')
+    && /#sailing-speed-lines \{[^}]*pointer-events: none/.test(styleCss)
+    && styleCss.includes('repeating-conic-gradient'));
+  check('水しぶきは再利用プール (36粒) で軽量',
+    sailing.includes('const N = 36;') && sailing.includes('sailUpdateBoostSpray'));
+}
+
+// --- 上陸確認の範囲 (2026/12/10 実機指摘: あと1mまで出なかった) ---
+{
+  const ports = JSON.parse(S('JSON.stringify(SAIL_PORTS)'));
+  const treasures = JSON.parse(S('JSON.stringify(SAIL_TREASURES)'));
+  const fish = JSON.parse(S('JSON.stringify(SAIL_FISH_SPOTS)'));
+  const gates = JSON.parse(S('JSON.stringify(SAIL_GATES)'));
+  const home = JSON.parse(S('JSON.stringify(SAIL_HOME_DOCK)'));
+  const R = 13; // SAIL_PROMPT_RADIUS (岸からの距離)
+  const dist = (ax, az, bx, bz) => Math.hypot(ax - bx, az - bz);
+  check('上陸確認の半径は13 (岸からの距離)', sailing.includes('const SAIL_PROMPT_RADIUS = 13;'));
+  check('上陸確認は岸からの距離で判定する (桟橋の点ではない)',
+    /targetShoreDist = Math\.hypot\(bx - port\.x, bz - port\.z\) - port\.landRadius;/.test(sailing)
+    && /const atPort = !atHome && !atFish && target !== null && targetShoreDist <= SAIL_PROMPT_RADIUS;/.test(sailing));
+  check('出航直後は出航した港の上陸確認を出さない (離れれば通常どおり)',
+    /if \(departurePort\) sailDeclinedKey = sailPromptKeyFor\(departurePort\);/.test(sailing));
+  let overlap = [];
+  for (let i = 0; i < ports.length; i++) {
+    for (let j = i + 1; j < ports.length; j++) {
+      const a = ports[i], b = ports[j];
+      if (dist(a.x, a.z, b.x, b.z) <= a.landRadius + b.landRadius + 2 * R) overlap.push(`港${a.stageNo}-${b.stageNo}`);
+    }
+  }
+  check('港同士の上陸確認範囲は重ならない', overlap.length === 0, overlap.join(' / '));
+  const treasureClash = treasures.filter(t => ports.some(p =>
+    p.areaId === t.areaId && dist(t.x, t.z, p.x, p.z) <= p.landRadius + R + 13));
+  check('お宝の引き上げ確認 (半径13) が上陸確認に食われない', treasureClash.length === 0,
+    treasureClash.map(t => t.id).join(' / '));
+  const fishClash = fish.filter(f => ports.some(p =>
+    p.areaId === f.areaId && dist(f.x, f.z, p.x, p.z) <= p.landRadius + R + 4.2));
+  check('魚影の誘い (半径4.2) が上陸確認範囲と重ならない', fishClash.length === 0,
+    fishClash.map(f => `${f.x},${f.z}`).join(' / '));
+  const gateClash = gates.filter(g => ports.some(p =>
+    p.areaId === g.areaId && dist(g.x, g.z, p.x, p.z) <= p.landRadius + R + 5.5));
+  check('ゲートの判定 (半径5.5) が上陸確認範囲と重ならない', gateClash.length === 0,
+    gateClash.map(g => `${g.x},${g.z}`).join(' / '));
+  const homeClash = ports.filter(p => p.areaId === 1 && dist(home.x, home.z, p.x, p.z) <= p.landRadius + R + R);
+  check('拠点の帰港確認と港の上陸確認が重ならない', homeClash.length === 0,
+    homeClash.map(p => p.stageNo).join(' / '));
+  const minPortGap = Math.min(...ports.flatMap((a, i) => ports.slice(i + 1)
+    .map(b => dist(a.x, a.z, b.x, b.z) - a.landRadius - b.landRadius)));
+  check('港同士の岸の最小間隔は確認範囲2つ分より広い', minPortGap > 2 * R, `最小間隔=${minPortGap.toFixed(1)}`);
+}
+
 // --- 漂流物の報酬: 種類の境界と量の範囲 ---
 check('Phase 2: 漂流物 r1<0.5 はコイン30〜60', (() => { const r = S('sailRollDriftReward(0.49, 0.5)'); return r.kind === 'coins' && r.amount >= 30 && r.amount <= 60; })());
 check('Phase 2: 漂流物 0.5<=r1<0.8 はえさ+3', (() => { const r = S('sailRollDriftReward(0.5, 0)'); return r.kind === 'bait' && r.amount === 3; })());
@@ -722,7 +807,15 @@ check('城(spire)の半径は9に拡大されている', S('SAIL_PORTS.filter(p 
   check('追加飾りの関数がある', sailingSrc.includes('function decorateSailIslandExtras'));
   check('追加飾りが全ステージ分ある', [1,2,3,4,5,6,7,8,11,12,13,14,15,16].every(n => new RegExp(`case ${n}: \\{`).test(sailingSrc.slice(sailingSrc.indexOf('function decorateSailIslandExtras')))));
   check('城に脇塔がある', sailingSrc.includes('脇塔2本と旗'));
-  check('看板が拡大されている', sailingSrc.includes('sign.scale.setScalar(4.4)'));
+  check('看板が拡大されている', sailingSrc.includes('sign.scale.setScalar(5.6)'));
+  // 2026/12/10 実機指摘: 看板の文字が小さく結晶に隠れて読めなかった
+  check('塔型島の看板も拡大されている', sailingSrc.includes('sign.scale.setScalar(5.4)'));
+  check('看板は結晶 (高さ約4.2) より上に読める高さにある',
+    (sailingSrc.match(/sign\.position\.set\(ux \* \(port\.landRadius \+ 0\.8\), 3\.3,/g) || []).length === 2);
+  check('看板の柱が看板の高さまで届く', sailingSrc.includes('CylinderGeometry(0.14, 0.17, 3.4, 6)'));
+  const scenerySrc = require('fs').readFileSync(require('path').join(__dirname, '..', 'js', 'models-scenery.ts'), 'utf8');
+  check('看板の文字テクスチャが高解像度 (512x192)', scenerySrc.includes('canvas.width = 512; canvas.height = 192;'));
+  check('看板の文字に縁取りがある (遠距離でも潰れない)', scenerySrc.includes('ctx.strokeText(text, 256, 100)'));
 }
 
 console.log(`\n結果: ${passed} passed, ${failed} failed`);

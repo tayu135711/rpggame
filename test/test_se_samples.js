@@ -52,15 +52,22 @@ check('声素材は菌王とトレーナーにだけ付いている',
   battleFx.includes("voice('vCookTaunt')") && battleFx.includes("voice('vOldmanTaunt')") &&
   battleFx.includes("voice('vTroublesome')") && battleFx.includes("voice('vNotYet')") &&
   battleCmd.includes("voice('vOldmanDefeat')") &&
-  !battleUi.includes("'vDodge'") &&
-  !battleCmd.includes("voice('vPirateDefeat')") &&
-  !battleCmd.includes("voice('vBossDefeat')"));
+  !battleUi.includes("'vDodge'"));
 check('菌王のセリフ文字が声に合っている',
   story.includes('どう料理してやろうかのう') && story.includes('年寄りだと甘く見たな？') && story.includes('不覚をとったわい'));
 check('トレーナーの声が配線されている',
-  battleUi.includes('vGreetBoy') && battleCmd.includes("'vDefeat'") && battleCmd.includes("'vFrustrated'") && battleUi.includes("voice('vTrainerWin')"));
+  battleUi.includes('vGreetBoy') && battleCmd.includes("'vBoyDefeat1'") && battleCmd.includes("'vFrustrated'") && battleUi.includes('trainerWinVoiceName'));
 check('トレーナーの敗北の声が配線されている',
-  battleCmd.includes("'vLadyDefeat'") && battleCmd.includes("'vFrustrated'") && battleCmd.includes("'vDefeat'"));
+  battleCmd.includes("'vLadyDefeat'") && battleCmd.includes("'vFrustrated'") && battleCmd.includes("'vGirlDefeat'") &&
+  battleCmd.includes("'vBoyDefeat1'") && battleCmd.includes("'vBoyDefeat2'"));
+// 2026/12/10 追加: トレーナーの声が性別と一致する付け替え(元素材のキャラ帰属で判定)
+check('トレーナーの勝利の声が性別で分かれる',
+  battleUi.includes("'vGirlWin'") && battleUi.includes("'vBoyWin1'") && battleUi.includes("'vBoyWin2'") &&
+  battleUi.includes("trainerGender === 'girl'"));
+check('旧割り当ての声キー(vDefeat/vTrainerWin/vBossDefeat/vPirateDefeat)が残っていない',
+  !battleUi.includes("'vTrainerWin'") && !battleCmd.includes("'vDefeat'") &&
+  !audio.includes("'audio/se/v_defeat.bin'") && !audio.includes("'audio/se/v_trainer_win.bin'") &&
+  !audio.includes("'audio/se/v_boss_defeat.bin'") && !audio.includes("'audio/se/v_pirate_defeat.bin'"));
 
 check('ボス・トレーナーの声がボイス設定とダッキングに連動する',
   audio.includes('isTakeoVoiceEnabled') && audio.includes('getVoiceVolume') &&

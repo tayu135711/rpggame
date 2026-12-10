@@ -75,14 +75,16 @@
 | audio/se/v_oldman_defeat.bin | 「不覚をとったわい…」.mp3 | 菌王の敗北（文字も合わせた） |
 | audio/se/v_villain.bin | 「ヒッヒッヒ、死ぬがよい！」.mp3 | のこりび菌王の必殺技のため中（魔女っぽい声は菌王だけ） |
 | audio/se/v_dodge.bin | 「よけてみせい！」.mp3 | 未使用（同上） |
-| audio/se/v_defeat.bin | 「負けました…」.mp3 | 男性トレーナーの敗北 (女性は下2つと交替) |
-| audio/se/v_trainer_win.bin | 「まだまだ、未熟ということか…」.mp3 | トレーナーに負けたとき |
-| audio/se/v_boss_defeat.bin | 「くっ、こんなはずでは……」.mp3 | 未使用（同上） |
-| audio/se/v_frustrated.bin | 「きーー！くやしーーー！」.mp3 | 女性トレーナーの敗北 (2026/12/08 再割り当て: 人の声はトレーナーへ) |
-| audio/se/v_lady_defeat.bin | 「私もまだまだね…」.mp3 | 女性トレーナーの敗北 (同上) |
-| audio/se/v_pirate_defeat.bin | 「ちくしょー、覚えてろよぉ！」.mp3 | 未使用（同上） |
-| audio/se/v_greet_boy.bin / v_greet_boy2.bin | 「よろしく頼むぞ」.mp3 / 「よろしく頼む」.mp3 | トレーナー戦の開始あいさつ（男の子） |
-| audio/se/v_greet_girl.bin / v_greet_girl2.bin | 「よろしくお願いしますわ」.mp3 / 「よろしくお願いね」.mp3 | トレーナー戦の開始あいさつ（女の子） |
+| audio/se/v_girl_defeat.bin | 「負けました…」.mp3（僧侶見習いの女の子） | 女性トレーナーの敗北 (2026/12/10 性別付け替え: 旧 v_defeat は女性の声だったため女性側へ) |
+| audio/se/v_girl_win.bin | 「まだまだ、未熟ということか…」.mp3（幼い王女） | 女性トレーナーに負けたとき (2026/12/10 性別付け替え: 旧 v_trainer_win は女性の声だったため女性専用に) |
+| audio/se/v_boy_win1.bin | 「やった！」.mp3（主人公の熱血剣士） | 男性トレーナーに負けたとき (2026/12/10 追加) |
+| audio/se/v_boy_win2.bin | 「へへん、どうだ！」.mp3（盗賊の少年） | 男性トレーナーに負けたとき (同上) |
+| audio/se/v_boy_defeat1.bin | 「くっ、こんなはずでは……」.mp3（主人公の熱血剣士） | 男性トレーナーの敗北 (2026/12/10 性別付け替え: 旧 v_boss_defeat を男性側で使用) |
+| audio/se/v_frustrated.bin | 「きーー！くやしーーー！」.mp3（高飛車な魔女） | 女性トレーナーの敗北 (2026/12/08 再割り当て: 人の声はトレーナーへ) |
+| audio/se/v_lady_defeat.bin | 「私もまだまだね…」.mp3（真面目な女剣士） | 女性トレーナーの敗北 (同上) |
+| audio/se/v_boy_defeat2.bin | 「ちくしょー、覚えてろよぉ！」.mp3（盗賊の少年） | 男性トレーナーの敗北 (2026/12/10 性別付け替え: 旧 v_pirate_defeat を男性側で使用) |
+| audio/se/v_greet_boy.bin / v_greet_boy2.bin | 「まっ、よろしくね」.mp3（盗賊の少年） / 「よろしく頼む」.mp3（主人公の熱血剣士） | トレーナー戦の開始あいさつ（男の子） (2026/12/10 性別付け替え: 旧「よろしく頼むぞ」はネクロマンサーの老婆の声だったため差し替え) |
+| audio/se/v_greet_girl.bin / v_greet_girl2.bin | 「よろしくお願いしますわ」.mp3（高飛車な魔女） / 「よろしくお願いね」.mp3（真面目な女剣士） | トレーナー戦の開始あいさつ（女の子） |
 | audio/se/v_notyet.bin | 「まだまだ！」.mp3 | 菌王がHP4分の1を切ったとき |
 
 未使用の素材（元素材は保管済み）: 回復魔法3、ゲージ回復2、お菓子を食べる2、紙を広げる2、大型船の面舵、海に浮かぶ船、電車のクラクション、声素材の残り（「よろしく」系の一部など）。

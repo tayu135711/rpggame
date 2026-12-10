@@ -1882,6 +1882,9 @@ function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = fals
   if (typeof fakeExits !== 'undefined' && Array.isArray(fakeExits)) {
     fakeExits.forEach((f: any) => { if (f) f.promptOpen = false; });
   }
+  if (typeof candyHouses !== 'undefined' && Array.isArray(candyHouses)) {
+    candyHouses.forEach((h: any) => { if (h) h.promptOpen = false; });
+  }
   if (typeof mysteryElders !== 'undefined' && Array.isArray(mysteryElders)) {
     mysteryElders.forEach((e: any) => { if (e) e.promptOpen = false; });
   }

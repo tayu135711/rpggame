@@ -45,7 +45,37 @@ interface CloudState {
 }
 
 const CLOUD_STATE_KEY = 'kuutabi_cloud_v1';
-const CLOUD_CLIENT_VERSION = '1.0.0';
+// 2026/12/10 変更(旧クライアントのバージョンずれ対策): リリースごとに CLOUD_CLIENT_VERSION を上げる。
+// package.json の version と合わせて上げること。
+// サーバー側の forceUpdateBelow / minClientVersion はこの値と比較され、
+// 古すぎるクライアントは cloudCommStopped で同期を止められる。上げ忘れは
+// test_save_version_guard.js の pins(package.json との一致)で固定する。
+const CLOUD_CLIENT_VERSION = '1.1.0';
+
+// 2026/12/10 追加: サーバーのセーブが未来版のときの案内(セッションに1回だけ)。
+// 未来版セーブは取り込みも上書きもせず、同期を止めたまま更新を案内する。
+let cloudFutureSaveNoticeShown = false;
+function cloudShowFutureSaveNotice(): void {
+  cloudConflictPending = true;
+  cloudSetStatus('conflict');
+  if (cloudFutureSaveNoticeShown) return;
+  cloudFutureSaveNoticeShown = true;
+  if (typeof (window as any).showFutureSaveMessage === 'function') {
+    (window as any).showFutureSaveMessage();
+  } else if (typeof showToast === 'function') {
+    showToast('新しいバージョンのセーブです。ゲームを更新してください');
+  }
+}
+
+/** サーバーのセーブ文字列が未来版かどうか(壊れたJSONは未来版とみなさない)。 */
+function cloudIsFutureSaveData(saveData: string | null): boolean {
+  if (typeof saveData !== 'string') return false;
+  try {
+    return typeof isFutureSaveVersion === 'function' && isFutureSaveVersion(JSON.parse(saveData));
+  } catch (err) {
+    return false;
+  }
+}
 
 function cloudApiBase(): string {
   const configured = (window as any).PVP_WS_BASE_URL;
@@ -191,12 +221,15 @@ function cloudLocalSaveData(): string | null {
 }
 
 function cloudSaveSchemaVersion(saveData: string | null): number {
-  if (!saveData) return 3;
+  // セーブが無い・読めないときは現行の SAVE_VERSION を名乗る(古い版数を
+  // 申告すると、サーバー側の版数判定で古いクライアント扱いになるため)
+  const fallback = (typeof SAVE_VERSION === 'number') ? SAVE_VERSION : 5;
+  if (!saveData) return fallback;
   try {
     const parsed = JSON.parse(saveData);
-    return typeof parsed.version === 'number' ? parsed.version : 3;
+    return typeof parsed.version === 'number' ? parsed.version : fallback;
   } catch (err) {
-    return 3;
+    return fallback;
   }
 }
 
@@ -428,6 +461,13 @@ async function cloudAdoptCloudSaveDetailed(options?: { alreadyCompared?: boolean
     }
     if (result.status !== 200) return 'failed';
     const saveData = result.body.saveData as string;
+    // 2026/12/10 追加: サーバーのセーブが未来版のときは取り込まない。
+    // 取り込むと読み込みで弾かれ、古い形式での上書きにつながるため、
+    // 同期を止めたまま更新を案内する(取り込み待ちのガードは呼び出し側が保持する)。
+    if (cloudIsFutureSaveData(saveData)) {
+      cloudShowFutureSaveNotice();
+      return 'failed';
+    }
     if (typeof saveData !== 'string' || !isValidSaveData(JSON.parse(saveData))) return 'failed';
     const previous = cloudLocalSaveData();
     // 2026/12/09 追加: サーバー側がこの端末より明らかに進んでいない場合は、
@@ -563,6 +603,13 @@ async function cloudVerifyServerAdopt(): Promise<void> {
     }
     const serverSave = result.body.saveData as string;
     const serverRevision = Number(result.body.revision) || 0;
+    // 2026/12/10 追加: サーバーのセーブが未来版のときは、取り込み直しも
+    // 上書きもせず、ガード(PUT停止)を保ったまま更新を案内する。
+    if (cloudIsFutureSaveData(serverSave)) {
+      cloudSetStatus('adopt-pending');
+      cloudShowFutureSaveNotice();
+      return;
+    }
     const localSave = cloudLocalSaveData();
     if (localSave === serverSave) {
       cloudClearServerAdoptPending();
@@ -764,15 +811,35 @@ async function cloudShowConflictDialog(notice?: string): Promise<void> {
     const localSummary = cloudSummarizeSave(cloudLocalSaveData(), Number(localStorage.getItem(`${SAVE_KEY}_savedAt`) || 0));
     let serverSummary: CloudSaveSummary | null = null;
     let serverRevision: number | null = null;
+    let serverSaveData: string | null = null;
     try {
       if (cloudState.deviceId) {
         const result = await cloudApi('GET', '/api/v1/saves/me', undefined, cloudState.deviceId);
         if (result.status === 200 && typeof result.body.saveData === 'string') {
+          serverSaveData = result.body.saveData;
           serverSummary = cloudSummarizeSave(result.body.saveData);
           serverRevision = typeof result.body.revision === 'number' ? result.body.revision : null;
         }
       }
     } catch (err) { /* 取得できなくても選べるよう、材料なしで進める */ }
+
+    // 2026/12/10 追加(旧クライアントのバージョンずれ対策): サーバーのセーブが
+    // 未来版のときは、選択(自動採用・上書き含む)を一切出さない。古い形式で
+    // 上書きすると新しい項目が消えるため、同期を止めたまま更新を案内する。
+    if (cloudIsFutureSaveData(serverSaveData)) {
+      cloudConflictPending = true;
+      cloudSetStatus('conflict');
+      const modal = cloudBuildModal('セーブの更新が必要です');
+      const desc = document.createElement('p');
+      desc.textContent = '新しいバージョンのセーブです。ゲームを更新してください。サーバーのセーブは新しいバージョンで保存されているため、この端末では読み込めません。同期は止まっています。この端末のセーブでそのまま遊べます。';
+      desc.style.cssText = 'font-size:14px;line-height:1.6;margin:0 0 12px;';
+      modal.body.append(desc);
+      modal.body.append(cloudModalButton('とじる', () => {
+        modal.remove();
+        cloudConflictDialogOpen = false;
+      }));
+      return;
+    }
 
     const both = !!(localSummary && serverSummary);
 
@@ -1007,6 +1074,12 @@ async function cloudForceOverwrite(): Promise<void> {
   cloudSaveState(cloudState);
   try {
     const current = await cloudApi('GET', '/api/v1/saves/me', undefined, cloudState.deviceId);
+    // 2026/12/10 追加: サーバーのセーブが未来版のときは上書きしない。
+    // 古い形式で上書きすると新しい項目が消えるため、競合状態に戻して案内する。
+    if (current.status === 200 && cloudIsFutureSaveData(typeof current.body.saveData === 'string' ? current.body.saveData : null)) {
+      cloudShowFutureSaveNotice();
+      return;
+    }
     cloudState.lastRevision = current.status === 200 ? Number(current.body.revision) || 0 : 0;
     cloudSaveState(cloudState);
     await cloudSyncNow(true);
@@ -1128,6 +1201,12 @@ async function cloudRefreshRevisionAfterConfirm(): Promise<void> {
     }
     if (result.status !== 200) {
       cloudSetStatus('offline');
+      return;
+    }
+    // 2026/12/10 追加: サーバーのセーブが未来版のときは、取り込みも同期も
+    // せず、更新を案内する(古い形式での上書き防止)。
+    if (cloudIsFutureSaveData(typeof result.body.saveData === 'string' ? result.body.saveData : null)) {
+      cloudShowFutureSaveNotice();
       return;
     }
     const remoteRevision = Number(result.body.revision) || 0;
@@ -1470,6 +1549,12 @@ async function cloudCheckRemoteAtStartup(): Promise<void> {
     }
     if (result.status !== 200) {
       cloudSetStatus('offline');
+      return;
+    }
+    // 2026/12/10 追加: サーバーのセーブが未来版のときは、取り込みも同期も
+    // せず、更新を案内する(古い形式での上書き防止)。
+    if (cloudIsFutureSaveData(typeof result.body.saveData === 'string' ? result.body.saveData : null)) {
+      cloudShowFutureSaveNotice();
       return;
     }
     const remoteRevision = Number(result.body.revision) || 0;

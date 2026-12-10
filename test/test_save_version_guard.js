@@ -1,0 +1,391 @@
+/*
+  旧クライアントのバージョンずれ対策の回帰テスト(2026/12/10)
+  実測で確定した問題: 古いクライアントが新しいセーブを読み込んで保存・同期すると
+  新項目が無言で消える。原因はセーブのバージョン番号が項目追加後も version 4 の
+  まま据え置きで、未来版ガードが効いていなかったこと。
+  - v5: SAVE_VERSION が 5 で、v4 セーブの移行(不足項目の補完)と未知項目の保持が効く
+  - future: 未来版セーブは「新しいバージョンのセーブです。ゲームを更新してください」と
+    案内され、バックアップ復元の案内経路へ回らない。ファイル経由も同じ
+  - cloud: サーバーのセーブが未来版のとき、競合・上書き・取り込みでサーバーの
+    セーブを古い形式で上書きしない
+  - pins: 版数まわりの固定(SAVE_VERSION・CLOUD_CLIENT_VERSION と package.json の一致)
+  ケースごとに jsdom を作り直すため、引数なし実行時は子プロセスで各ケースを回す。
+*/
+const fs = require('fs');
+const path = require('path');
+
+const caseName = process.argv[2];
+if (!caseName) {
+  const { spawnSync } = require('child_process');
+  let failedCases = 0;
+  for (const c of ['v5', 'future', 'cloud', 'pins']) {
+    console.log(`=== ${c} ===`);
+    const r = spawnSync(process.execPath, [__filename, c], { stdio: 'inherit' });
+    if (r.status !== 0) failedCases++;
+  }
+  console.log(failedCases === 0 ? 'バージョンずれ対策: 全ケース合格' : `バージョンずれ対策: ${failedCases}ケース不合格`);
+  process.exit(failedCases === 0 ? 0 : 1);
+}
+
+const repoRoot = path.join(__dirname, '..');
+let failed = 0;
+function check(name, cond, detail) {
+  if (cond) console.log(`  [PASS] ${name}`);
+  else { failed++; console.log(`  [FAIL] ${name}${detail !== undefined ? ' => ' + detail : ''}`); }
+}
+
+// ---------- pins: 静的固定 ----------
+if (caseName === 'pins') {
+  const configSrc = fs.readFileSync(path.join(repoRoot, 'js/config.ts'), 'utf8');
+  const saveSrc = fs.readFileSync(path.join(repoRoot, 'js/save.ts'), 'utf8');
+  const cloudSrc = fs.readFileSync(path.join(repoRoot, 'js/cloud-save.ts'), 'utf8');
+  const mainSrc = fs.readFileSync(path.join(repoRoot, 'js/main.ts'), 'utf8');
+  const pkg = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8'));
+
+  const saveVersionMatch = configSrc.match(/const SAVE_VERSION = (\d+);/);
+  check('SAVE_VERSION が 5 である', saveVersionMatch && saveVersionMatch[1] === '5', saveVersionMatch && saveVersionMatch[1]);
+  check('項目追加時は版を上げる運用が config のコメントに明記されている',
+    /項目の追加・削除・型変更のいずれでも SAVE_VERSION を上げる/.test(configSrc));
+  check('migrateSaveData に v4→v5 の移行がある', /v < 5/.test(saveSrc) && /data\.version = 5/.test(saveSrc));
+  check('未来版の案内文言が固定されている',
+    saveSrc.includes("const FUTURE_SAVE_MESSAGE = '新しいバージョンのセーブです。ゲームを更新してください';"));
+  check('未知項目の保持(SAVE_KNOWN_FIELDS と持ち越し)がある',
+    saveSrc.includes('SAVE_KNOWN_FIELDS') && saveSrc.includes('preservedUnknownSaveFields'));
+  check('main.ts が未来版の読み込み失敗を汎用文言と分けて扱う',
+    mainSrc.includes('isFutureSaveLoadFailed'));
+  check('cloud-save.ts が未来版サーバーセーブを判定する',
+    cloudSrc.includes('isFutureSaveVersion'));
+  const clientVersionMatch = cloudSrc.match(/const CLOUD_CLIENT_VERSION = '([^']+)';/);
+  check('CLOUD_CLIENT_VERSION が package.json の version と一致する',
+    clientVersionMatch && clientVersionMatch[1] === pkg.version,
+    `client=${clientVersionMatch && clientVersionMatch[1]} pkg=${pkg.version}`);
+  check('CLOUD_CLIENT_VERSION の更新手順がコメントに明記されている',
+    /リリースごとに.*CLOUD_CLIENT_VERSION/.test(cloudSrc) || /CLOUD_CLIENT_VERSION.*リリースごと/.test(cloudSrc));
+  console.log(failed === 0 ? 'pins: 合格' : `pins: ${failed}件不合格`);
+  process.exit(failed === 0 ? 0 : 1);
+}
+
+// ---------- jsdom ケース ----------
+const { JSDOM } = require('jsdom');
+const { transformSync } = require('rolldown/experimental');
+
+const htmlContent = fs.readFileSync(path.join(repoRoot, 'index.html'), 'utf8');
+const mainTs = fs.readFileSync(path.join(repoRoot, 'src/main.ts'), 'utf8');
+const scriptListMatch = mainTs.match(/const legacyScripts = \[([\s\S]*?)\];/);
+const legacyScripts = scriptListMatch[1]
+  .replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '')
+  .split(',').map(s => s.trim().replace(/['"]/g, '')).filter(Boolean);
+
+const dom = new JSDOM(htmlContent, {
+  url: 'http://localhost:5173/',
+  runScripts: 'dangerously',
+  pretendToBeVisual: true,
+});
+const { window } = dom;
+const document = window.document;
+window.requestAnimationFrame = (fn) => setTimeout(fn, 16);
+window.cancelAnimationFrame = (id) => clearTimeout(id);
+window.performance = performance;
+window.matchMedia = (query) => ({
+  matches: false, media: query, onchange: null,
+  addListener: () => {}, removeListener: () => {},
+  addEventListener: () => {}, removeEventListener: () => {},
+  dispatchEvent: () => false,
+});
+const mockAudioParam = {
+  value: 1, setValueAtTime: () => {},
+  linearRampToValueAtTime: () => {}, exponentialRampToValueAtTime: () => {},
+};
+window.AudioContext = class {
+  constructor() { this.destination = { connect: (n) => n }; this.currentTime = 0; this.sampleRate = 44100; }
+  createGain() { const node = { gain: mockAudioParam, connect: (n) => n }; return node; }
+  createOscillator() { const node = { start: () => {}, stop: () => {}, connect: (n) => n, frequency: mockAudioParam }; return node; }
+  createBufferSource() { const node = { start: () => {}, stop: () => {}, connect: (n) => n }; return node; }
+  createBuffer() { return { getChannelData: () => new Float32Array(1) }; }
+  resume() { return Promise.resolve(); }
+};
+window.webkitAudioContext = window.AudioContext;
+window.HTMLMediaElement.prototype.play = () => Promise.resolve();
+window.HTMLMediaElement.prototype.pause = () => {};
+window.HTMLMediaElement.prototype.load = () => {};
+window.Image = class {
+  constructor() { this.src = ''; setTimeout(() => { if (this.onload) this.onload(); }, 1); }
+};
+window.HTMLCanvasElement.prototype.getContext = function (type) {
+  if (type === '2d') {
+    return new Proxy({
+      fillRect: () => {}, clearRect: () => {}, strokeRect: () => {},
+      getImageData: (x, y, w, h) => ({ data: new Uint8ClampedArray(Math.max(4, (w | 0) * (h | 0) * 4)), width: w, height: h }),
+      putImageData: () => {}, createImageData: (w, h) => ({ data: new Uint8ClampedArray(Math.max(4, (w | 0) * (h | 0) * 4)), width: w, height: h }),
+      setTransform: () => {}, drawImage: () => {}, save: () => {}, fillText: () => {}, restore: () => {},
+      beginPath: () => {}, moveTo: () => {}, lineTo: () => {}, closePath: () => {}, stroke: () => {}, fill: () => {},
+      arc: () => {}, measureText: () => ({ width: 10 }), transform: () => {}, rect: () => {}, clip: () => {},
+    }, { get: (t, k) => (k in t ? t[k] : (typeof k === 'string' ? () => ({ addColorStop: () => {} }) : undefined)), set: (t, k, v) => { t[k] = v; return true; } });
+  }
+  return null;
+};
+
+// ---- モックバックエンド(test_save_overwrite_sweep.js と同等・種付け可能) ----
+function makeMockBackend() {
+  const players = new Map();
+  const devices = new Map();
+  let seq = 0;
+  const json = (status, body) => ({ status, json: async () => body });
+  const err = (status, errorCode) => json(status, { errorCode, message: errorCode, retryable: false });
+  const auth = (headers) => {
+    const token = (headers.Authorization || '').replace('Bearer ', '');
+    const device = devices.get(token);
+    if (!device) return { error: err(401, 'invalid_device') };
+    if (device.status === 'pending') return { error: err(403, 'device_pending') };
+    if (device.status === 'transferred') return { error: err(401, 'device_transferred') };
+    if (device.status === 'revoked') return { error: err(401, 'device_revoked') };
+    return { device, token };
+  };
+  const mockFetch = async function mockFetch(url, opts = {}) {
+    const u = new URL(url);
+    const method = opts.method || 'GET';
+    const headers = opts.headers || {};
+    const body = opts.body ? JSON.parse(opts.body) : {};
+    const p = u.pathname;
+    if (p === '/api/v1/version') return json(200, { apiVersion: 1, minClientVersion: '1.0.0', latestClientVersion: '1.1.0', forceUpdateBelow: '1.0.0', updateMessage: '', cloudSaveEnabled: true });
+    if (p === '/api/v1/health') return json(200, { status: 'ok', cloudSaveEnabled: true });
+    if (p === '/api/v1/error-reports') return json(202, { accepted: true });
+    if (p === '/api/v1/presence') return json(200, {});
+    if (p === '/api/v1/telemetry/stage') return json(202, {});
+    if (p === '/api/v1/saves/bootstrap') {
+      const playerId = `player-${++seq}`;
+      const deviceId = `device-${++seq}`;
+      players.set(playerId, { save: null, revision: 0, displayName: null });
+      devices.set(deviceId, { playerId, status: 'pending', operation: 'bootstrap' });
+      return json(200, { deviceId, playerId, pendingExpiresAt: new Date(Date.now() + 1800000).toISOString() });
+    }
+    if (p === '/api/v1/devices/confirm') {
+      const token = (headers.Authorization || '').replace('Bearer ', '');
+      const device = devices.get(token);
+      if (!device) return err(401, 'invalid_device');
+      if (device.status === 'active') return json(200, { playerId: device.playerId, status: 'active' });
+      if (device.status !== 'pending') return err(401, 'invalid_device');
+      device.status = 'active';
+      const player = players.get(device.playerId);
+      if (body.localSaveData) { player.save = body.localSaveData; player.revision += 1; }
+      return json(200, { playerId: device.playerId, status: 'active' });
+    }
+    if (p === '/api/v1/saves/me' && method === 'GET') {
+      const a = auth(headers); if (a.error) return a.error;
+      const player = players.get(a.device.playerId);
+      if (!player.save) return err(404, 'save_not_found');
+      return json(200, { saveData: player.save, revision: player.revision, saveSchemaVersion: 5, updatedAt: new Date().toISOString(), arenaEligible: true });
+    }
+    if (p === '/api/v1/saves/me' && method === 'PUT') {
+      const a = auth(headers); if (a.error) return a.error;
+      const player = players.get(a.device.playerId);
+      if (body.baseRevision !== player.revision) {
+        return json(409, { errorCode: 'revision_conflict', message: 'conflict', retryable: false, currentRevision: player.revision });
+      }
+      player.save = body.saveData; player.revision += 1;
+      return json(200, { revision: player.revision, updatedAt: new Date().toISOString() });
+    }
+    if (p === '/api/v1/players/me' && method === 'GET') {
+      const a = auth(headers); if (a.error) return a.error;
+      return json(200, { playerId: a.device.playerId, displayName: players.get(a.device.playerId).displayName });
+    }
+    return err(404, 'not_found');
+  };
+  mockFetch.seed = ({ playerId, deviceId, save, revision }) => {
+    players.set(playerId, { save, revision, displayName: null });
+    if (deviceId) devices.set(deviceId, { playerId, status: 'active', operation: 'bootstrap' });
+  };
+  mockFetch.playerSave = (playerId) => {
+    const p = players.get(playerId);
+    return p ? { save: p.save, revision: p.revision } : null;
+  };
+  return mockFetch;
+}
+
+const mock = makeMockBackend();
+window.fetch = mock;
+window.PVP_WS_BASE_URL = 'https://kuutabi-backend.onrender.com';
+
+const SAVE_KEY = 'capture_rpg_save_v1';
+function makeSave({ version, coins, maxStage, level, proofs, extra }) {
+  const stages = [];
+  for (let n = 1; n <= 17; n++) stages.push({ no: n, unlocked: n <= maxStage });
+  return JSON.stringify({
+    version, savedAt: 1000000, updatedAt: 1000000,
+    coins, diamonds: 0, stageProofs: proofs,
+    trainer: { level, hp: 100, maxHp: 100, atk: 10, maxMp: 10, mp: 10, exp: 0 },
+    party: [], box: [], equipInventory: [], stages,
+    ...(extra || {}),
+  });
+}
+// v4 セーブ(v5 で補う項目を持たず、未知項目 futureFieldX を持つ)
+const S_V4 = makeSave({ version: 4, coins: 100, maxStage: 5, level: 18, proofs: 4, extra: { futureFieldX: { nested: [1, 2], note: 'keep-me' } } });
+// 未来版セーブ(version 6)
+const S_FUTURE = makeSave({ version: 6, coins: 999, maxStage: 9, level: 30, proofs: 8, extra: { futureFieldX: 'from-the-future' } });
+// バックアップ欄の正常な v4 セーブ
+const S_BACKUP = makeSave({ version: 4, coins: 555, maxStage: 3, level: 10, proofs: 2 });
+
+function seedCloudState(overrides) {
+  const state = {
+    deviceId: 'device-1', playerId: 'player-1', lastRevision: 1, lastSyncAt: 1000000,
+    dirty: false, pending: null, transferred: false,
+    codePromptedFirstSave: true, codePromptedProgress: true, setupDismissedAt: 0,
+    displayName: '', pendingDisplayName: '', redeemAdoptPending: false,
+    serverAdoptPending: false, serverAdoptRevision: 0, serverAdoptStaleHash: '', serverAdoptSaveHash: '',
+    ...overrides,
+  };
+  window.localStorage.setItem('kuutabi_cloud_v1', JSON.stringify(state));
+}
+
+if (caseName === 'v5') {
+  window.localStorage.setItem(SAVE_KEY, S_V4);
+  window.localStorage.setItem(`${SAVE_KEY}_savedAt`, '1000000');
+  seedCloudState({});
+  mock.seed({ playerId: 'player-1', deviceId: 'device-1', save: S_V4, revision: 1 });
+} else if (caseName === 'future') {
+  window.localStorage.setItem(SAVE_KEY, S_FUTURE);
+  window.localStorage.setItem(`${SAVE_KEY}_backup`, S_BACKUP);
+  window.localStorage.setItem(`${SAVE_KEY}_savedAt`, '1000000');
+  seedCloudState({});
+  mock.seed({ playerId: 'player-1', deviceId: 'device-1', save: S_FUTURE, revision: 1 });
+} else if (caseName === 'cloud') {
+  window.localStorage.setItem(SAVE_KEY, S_V4);
+  window.localStorage.setItem(`${SAVE_KEY}_savedAt`, '1000000');
+  seedCloudState({ lastRevision: 1 });
+  mock.seed({ playerId: 'player-1', deviceId: 'device-1', save: S_FUTURE, revision: 5 });
+} else {
+  console.error('unknown case', caseName);
+  process.exit(2);
+}
+
+const loadErrors = [];
+for (const relPath of legacyScripts) {
+  const fullPath = path.join(repoRoot, relPath);
+  if (!fs.existsSync(fullPath)) { loadErrors.push(`${relPath}: ファイルが無い`); continue; }
+  const rawCode = fs.readFileSync(fullPath, 'utf8');
+  let jsCode = rawCode;
+  if (relPath.endsWith('.ts')) {
+    try { jsCode = transformSync(fullPath, rawCode).code; }
+    catch (e) { loadErrors.push(`${relPath}: transpile失敗 ${e.message}`); continue; }
+  }
+  try {
+    const scriptEl = document.createElement('script');
+    scriptEl.textContent = jsCode;
+    document.head.appendChild(scriptEl);
+    if (relPath.includes('three.min.js') && window.THREE) {
+      window.THREE.WebGLRenderer = function (opts) {
+        return {
+          domElement: (opts && opts.canvas) || document.createElement('canvas'),
+          setSize: () => {}, setScale: () => {}, setPixelRatio: () => {}, getPixelRatio: () => 1,
+          setClearColor: () => {}, getClearColor: () => new window.THREE.Color(0),
+          getClearAlpha: () => 1, render: () => {}, dispose: () => {},
+          shadowMap: { enabled: false }, outputEncoding: 3001,
+          capabilities: { isWebGL2: false },
+          getSize: (t) => { if (t) { t.x = 800; t.y = 600; return t; } return { width: 800, height: 600 }; },
+          getDrawingBufferSize: (t) => { if (t) { t.x = 800; t.y = 600; return t; } return { width: 800, height: 600 }; },
+          setRenderTarget: () => {}, getRenderTarget: () => null, clear: () => {}, getContext: () => ({}),
+        };
+      };
+    }
+  } catch (err) {
+    loadErrors.push(`${relPath}: ${err && err.message}`);
+  }
+}
+
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+const ev = (code) => window.eval(code);
+const localSave = () => window.localStorage.getItem(SAVE_KEY);
+const toastText = () => (document.getElementById('toast') || {}).textContent || '';
+const bodyText = () => document.body.textContent || '';
+
+async function run() {
+  console.log(`case=${caseName} loadErrors=${loadErrors.length}`);
+  if (loadErrors.length) console.log(loadErrors.slice(0, 5).join('\n'));
+
+  if (caseName === 'v5') {
+    check('SAVE_VERSION が 5 である', ev('SAVE_VERSION') === 5, ev('SAVE_VERSION'));
+    const loaded = ev('loadGame(false)');
+    check('v4 セーブが読み込める', loaded === true, `loaded=${loaded}`);
+    const built = JSON.parse(ev('JSON.stringify(buildSaveData())'));
+    check('セーブ組み立てで version が現行 SAVE_VERSION(5) になる', built.version === 5, `version=${built.version}`);
+    check('未知項目 futureFieldX が組み立て結果に持ち越される',
+      built.futureFieldX && built.futureFieldX.note === 'keep-me' && built.futureFieldX.nested[1] === 2,
+      JSON.stringify(built.futureFieldX));
+    check('既知項目は現行値で上書きされる(coins)', built.coins === 100, `coins=${built.coins}`);
+    const known = ev('Array.from(SAVE_KNOWN_FIELDS)');
+    const builtKeys = Object.keys(built).filter(k => k !== 'futureFieldX');
+    const missing = builtKeys.filter(k => !known.includes(k));
+    check('SAVE_KNOWN_FIELDS が buildSaveData の全キーを網羅する(ずれ固定)', missing.length === 0, missing.join(','));
+    const migrated = JSON.parse(ev(`JSON.stringify(migrateSaveData(JSON.parse(${JSON.stringify(S_V4)})))`));
+    check('v4→v5 移行で version が 5 になる', migrated.version === 5, `version=${migrated.version}`);
+    check('移行で不足項目が補われる(claimedPresentIds 等)',
+      Array.isArray(migrated.claimedPresentIds) && migrated.decoHpBonusApplied === 0
+      && migrated.seenShopAssortmentTier === 0 && migrated.dexCompletedAt === null,
+      JSON.stringify({ c: migrated.claimedPresentIds, h: migrated.decoHpBonusApplied, s: migrated.seenShopAssortmentTier, d: migrated.dexCompletedAt }));
+    check('移行で既存の値は壊れない', migrated.coins === 100 && migrated.futureFieldX.note === 'keep-me');
+    // 保存→再読み込みでも未知項目が残る
+    ev('saveGame(false)');
+    await sleep(100);
+    const persisted = JSON.parse(localSave());
+    check('保存後のセーブにも未知項目が残る', persisted.futureFieldX && persisted.futureFieldX.note === 'keep-me' && persisted.version === 5);
+    // はじめから(deleteSave)では未知項目を持ち越さない
+    ev('deleteSave()');
+    ev('saveGame(false)');
+    await sleep(100);
+    const fresh = JSON.parse(localSave());
+    check('はじめからのセーブに前の未知項目が残らない', !('futureFieldX' in fresh), JSON.stringify(fresh.futureFieldX));
+  }
+
+  if (caseName === 'future') {
+    const loaded = ev('loadGame(false)');
+    check('未来版セーブは読み込めない', loaded === false, `loaded=${loaded}`);
+    check('未来版として判定される', ev('isFutureSaveLoadFailed()') === true);
+    ev('tryRestoreSaveBackup()');
+    await sleep(100);
+    check('未来版では更新案内が出る', toastText().includes('新しいバージョンのセーブです。ゲームを更新してください'), toastText());
+    check('未来版ではバックアップ復元の案内へ回らない', !bodyText().includes('バックアップから 戻しますか'));
+    check('未来版セーブが上書きされていない', localSave() === S_FUTURE);
+    // ファイル経由(restoreSaveContent / importSaveFromFile)も同じ文言
+    ev(`restoreSaveContent(${JSON.stringify(S_FUTURE)}, 'ファイルから読み込みました！')`);
+    await sleep(100);
+    check('restoreSaveContent(未来版)で更新案内が出る', toastText().includes('新しいバージョンのセーブです。ゲームを更新してください'), toastText());
+    check('restoreSaveContent(未来版)でローカルが書き換わらない', localSave() === S_FUTURE);
+    ev(`(function(){ const f = new File([${JSON.stringify(S_FUTURE)}], 'save.json', { type: 'application/json' }); importSaveFromFile(f); })()`);
+    await sleep(400);
+    check('ファイル読み込み(未来版)で更新案内が出る', toastText().includes('新しいバージョンのセーブです。ゲームを更新してください'), toastText());
+    check('ファイル読み込み(未来版)でローカルが書き換わらない', localSave() === S_FUTURE);
+  }
+
+  if (caseName === 'cloud') {
+    const loaded = ev('loadGame(false)');
+    check('前提: ローカル(v4)が読み込める', loaded === true, `loaded=${loaded}`);
+    // 読み込み時の移行でローカルは v5 形に書き直されることがある。その状態を基準にする
+    const localAfterLoad = localSave();
+    const localAfterLoadParsed = JSON.parse(localAfterLoad);
+    check('前提: 移行後のローカルは進行が同じ(coins 100・未知項目保持)',
+      localAfterLoadParsed.coins === 100 && localAfterLoadParsed.futureFieldX.note === 'keep-me');
+    await ev('cloudCheckRemoteAtStartup()');
+    await sleep(400);
+    const server = mock.playerSave('player-1');
+    check('起動時チェックでサーバーの未来版セーブが上書きされない', server && server.save === S_FUTURE);
+    check('ローカルセーブが未来版で書き換わらない', localSave() === localAfterLoad);
+    check('未来版の案内が出る(トーストかダイアログ)',
+      toastText().includes('新しいバージョンのセーブです') || bodyText().includes('新しいバージョンのセーブです'),
+      toastText());
+    check('競合の選択(どちらの続きから遊びますか)が出ない', !bodyText().includes('どちらの続きから遊びますか'));
+    // 上書き経路を直接呼んでも止まる
+    await ev('cloudForceOverwrite()');
+    await sleep(300);
+    const server2 = mock.playerSave('player-1');
+    check('cloudForceOverwrite でもサーバーの未来版セーブが上書きされない', server2 && server2.save === S_FUTURE);
+    // 取り込みも未来版を受け付けない
+    const adopt = await ev('cloudAdoptCloudSaveDetailed()');
+    check('取り込みが未来版を受け付けない', adopt === 'failed', `adopt=${adopt}`);
+    check('取り込み失敗後もローカルが書き換わらない', localSave() === localAfterLoad);
+  }
+
+  console.log(failed === 0 ? `${caseName}: 合格` : `${caseName}: ${failed}件不合格`);
+  process.exit(failed === 0 ? 0 : 1);
+}
+
+run().catch((err) => { console.error(err); process.exit(1); });

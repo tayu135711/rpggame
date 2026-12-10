@@ -554,8 +554,60 @@ let festivalFruitsConverted = false;
 /** 換金で増えたコイン数(ロード成功時のトースト用。セーブには残さない)。 */
 let festivalFruitConversionCoins = 0;
 
+// 2026/12/10 追加(旧クライアントのバージョンずれ対策): 読み込んだセーブの
+// 未知項目(このクライアントが知らないトップレベル項目)の持ち越し。
+// 将来このクライアントが「古い側」になったとき、知らない項目を次のセーブで
+// 落として消してしまわないための防御。既知項目は buildSaveData の現行値で
+// 上書きし、未知項目だけを持ち越す。SAVE_KNOWN_FIELDS は buildSaveData が
+// 書き出す全キーの一覧で、項目を足したらここにも足すこと
+// (test_save_version_guard.js がずれを固定する)。
+const SAVE_KNOWN_FIELDS = new Set<string>([
+  'version', 'savedAt', 'updatedAt', 'coins', 'diamonds', 'stageProofs',
+  'trainer', 'party', 'box', 'equipInventory',
+  'signatureEquipInventory', 'signatureEquipObtained',
+  'stages', 'openedChests', 'pressedSwitches', 'brokenCrackedWalls',
+  'stage12SolvedRooms', 'storyItems', 'storyFlags', 'claimedPresentIds',
+  'stamina', 'lastStaminaTick', 'pendingFoodPoisons',
+  'fishCount', 'fishFoodCount',
+  'loginBonusLastDate', 'loginBonusClaimedDays', 'loginBonusCyclesCompleted',
+  'loginBonusDismissedDate', 'emergencyFoodLastAt',
+  'fishInventory', 'nutrientBuffer', 'eatenBonus', 'fishStock',
+  'takeoAffinity', 'takeoRecruited', 'fishingRodTier', 'baitCount',
+  'dailyQuizCount', 'dailyQuizResetAt', 'dailyQuizDayKey',
+  'discoveredMonsters', 'caughtMonsters', 'seenEvolvedMonsters',
+  'discoveredWeaknesses', 'eatenMonsters', 'caughtCounts',
+  'loreMaxLevels', 'loreBossDefeatCounts', 'clearedCorridors',
+  'exStageState', 'seenShopAssortmentTier', 'consumables',
+  'decorationInventory', 'placedDecorations', 'freeDecorations',
+  'placedDecorationRotations',
+  'decoHpBonusApplied', 'decoAtkBonusApplied', 'decoMpBonusApplied',
+  'islandExpansionLevel', 'potionCompensationGranted',
+  'dexClaimedMilestones', 'dexHpBonus', 'dexAtkBonus',
+  'dexSpeedBonusMult', 'dexExpBonusMult', 'dexCoinBonusMult', 'dexCompletedAt',
+  'cooking', 'compost', 'field', 'festivalFruitsConverted',
+  'sailing', 'bossRushGate', 'infiniteIsland', 'eventGarden',
+  'islandMovableDecorations',
+]);
+let preservedUnknownSaveFields: Record<string, unknown> = {};
+
+/** 読み込んだセーブから未知項目だけを控える(loadGame 成功時に呼ぶ)。 */
+function captureUnknownSaveFields(data: any): void {
+  preservedUnknownSaveFields = {};
+  if (!data || typeof data !== 'object') return;
+  for (const key of Object.keys(data)) {
+    if (SAVE_KNOWN_FIELDS.has(key)) continue;
+    // プロトタイプ汚染につながるキーは持ち越さない
+    if (key === '__proto__' || key === 'constructor' || key === 'prototype') continue;
+    try {
+      preservedUnknownSaveFields[key] = JSON.parse(JSON.stringify(data[key]));
+    } catch (err) { /* JSON化できない値は持ち越さない */ }
+  }
+}
+
 function buildSaveData(): SaveData {
   return {
+    // 未知項目を先に置き、既知項目は現行値で上書きする
+    ...preservedUnknownSaveFields,
     version: (typeof SAVE_VERSION !== 'undefined') ? SAVE_VERSION : 1,
     savedAt: Date.now(),
     updatedAt: Date.now(),
@@ -720,6 +772,30 @@ let saveLoadFailed = false;
 // しまう。読み込み済みでない間は、既存セーブがある場合に限り saveGame を
 // 何も書かずに返す。立つのは loadGame 成功時と deleteSave(はじめから)のとき。
 
+// 2026/12/10 追加(旧クライアントのバージョンずれ対策): 未来版セーブの判定と案内。
+// このクライアントより新しいバージョンのセーブは受け付けない(受け付けると
+// 次回セーブで現行バージョンへ黙って書き直され、新しい項目が消えてしまう)。
+// 壊れたセーブとは案内を分け、バックアップ復元の案内経路へ回さない。
+const FUTURE_SAVE_MESSAGE = '新しいバージョンのセーブです。ゲームを更新してください';
+
+function isFutureSaveVersion(data: any): boolean {
+  return !!data && typeof data === 'object' && !Array.isArray(data)
+    && typeof data.version === 'number' && Number.isFinite(data.version)
+    && typeof SAVE_VERSION !== 'undefined' && data.version > SAVE_VERSION;
+}
+
+/** 直近の loadGame 失敗が未来版セーブによるものかどうか。 */
+let saveLoadFailedFutureVersion = false;
+function isFutureSaveLoadFailed(): boolean {
+  return saveLoadFailedFutureVersion;
+}
+window.isFutureSaveLoadFailed = isFutureSaveLoadFailed;
+
+function showFutureSaveMessage(): void {
+  if (typeof showToast === 'function') showToast(FUTURE_SAVE_MESSAGE);
+}
+window.showFutureSaveMessage = showFutureSaveMessage;
+
 /**
  * 2026/12/03 追加(バグ修正の弾・S2): セーブデータの形をざっくり検証する。
  * loadGame() の JSON.parse 直後と、インポート(importSaveFromFile)で使う。
@@ -730,8 +806,9 @@ function isValidSaveData(data: any): boolean {
   if (!data || typeof data !== 'object' || Array.isArray(data)) return false;
   if (typeof data.version !== 'undefined' && (typeof data.version !== 'number' || !Number.isFinite(data.version) || data.version < 1)) return false;
   // 2026/12/08 追加(監視監査): このクライアントより新しいバージョンのセーブは受け付けない。
-  // 受け付けると次回セーブで現行バージョンへ黙って書き直され、新しい項目が消えてしまう。
-  if (typeof data.version === 'number' && typeof SAVE_VERSION !== 'undefined' && data.version > SAVE_VERSION) return false;
+  // 関数抜き出し評価のテストでも壊れないよう、isFutureSaveVersion と同じ条件を
+  // ここに直接書く(判定の意味は isFutureSaveVersion と同一に保つこと)。
+  if (typeof data.version === 'number' && Number.isFinite(data.version) && typeof SAVE_VERSION !== 'undefined' && data.version > SAVE_VERSION) return false;
   if (typeof data.coins !== 'undefined' && typeof data.coins !== 'number') return false;
   if (typeof data.diamonds !== 'undefined' && typeof data.diamonds !== 'number') return false;
   if (typeof data.party !== 'undefined' && !Array.isArray(data.party)) return false;
@@ -749,6 +826,12 @@ function isValidSaveData(data: any): boolean {
  * 復元に成功したら、もう一度「つづきから」を押してもらう(島は開かない)。
  */
 function tryRestoreSaveBackup(): boolean {
+  // 2026/12/10 追加: 未来版セーブは壊れているわけではないので、バックアップ
+  // 復元の案内へ回さず、更新案内だけを出す(セーブ自体はそのまま残る)。
+  if (saveLoadFailedFutureVersion) {
+    showFutureSaveMessage();
+    return true;
+  }
   let backup: string | null = null;
   try { backup = localStorage.getItem(`${SAVE_KEY}_backup`); } catch (err) { backup = null; }
   if (!backup) {
@@ -910,6 +993,29 @@ function migrateSaveData(data: SaveData): SaveData {
     v = 4;
   }
 
+  if (v < 5) {
+    // v4→v5 (2026/12/10 旧クライアントのバージョンずれ対策): v4 のまま追加
+    // されていた項目を明示的に補う。読み込み側にも個別フォールバックはあるが、
+    // 移行で形をそろえておくことで、次回セーブで項目が欠けたままにならない。
+    // 既にある値は上書きしない。
+    const fillIfMissing = (key: string, value: unknown) => {
+      if ((data as any)[key] === undefined) (data as any)[key] = value;
+    };
+    fillIfMissing('claimedPresentIds', []);
+    fillIfMissing('signatureEquipInventory', []);
+    fillIfMissing('signatureEquipObtained', []);
+    fillIfMissing('brokenCrackedWalls', []);
+    fillIfMissing('stage12SolvedRooms', []);
+    fillIfMissing('loginBonusCyclesCompleted', 0);
+    fillIfMissing('seenShopAssortmentTier', 0);
+    fillIfMissing('decoHpBonusApplied', 0);
+    fillIfMissing('decoAtkBonusApplied', 0);
+    fillIfMissing('decoMpBonusApplied', 0);
+    fillIfMissing('dexCompletedAt', null);
+    data.version = 5;
+    v = 5;
+  }
+
   return data;
 }
 
@@ -933,9 +1039,19 @@ function loadGame(showMsg: boolean = true): boolean {
     saveLoadFailed = true;
     return false;
   }
+  // 2026/12/10 追加(旧クライアントのバージョンずれ対策): 未来版セーブは
+  // 壊れたセーブと分けて記録する。案内は更新案内にし、バックアップ復元の
+  // 案内へ回さない(tryRestoreSaveBackup がこのフラグを見る)。セーブ自体は
+  // 上書きしない(saveLoadFailed で保存も止まる)。
+  if (isFutureSaveVersion(data)) {
+    saveLoadFailed = true;
+    saveLoadFailedFutureVersion = true;
+    return false;
+  }
   // 2026/12/03 追加(バグ修正の弾・S2): 形の違うデータを弾く(半分だけ適用されるのを防ぐ)。
   if (!isValidSaveData(data)) {
     saveLoadFailed = true;
+    saveLoadFailedFutureVersion = false;
     return false;
   }
 
@@ -944,6 +1060,8 @@ function loadGame(showMsg: boolean = true): boolean {
   festivalFruitConversionCoins = 0;
   try { data = migrateSaveData(data); }
   catch (err) { console.warn('マイグレーション失敗(続行):', err); }
+  // 2026/12/10 追加: 未知項目を控えて、次のセーブで落とさないようにする
+  captureUnknownSaveFields(data);
 
   // 2026/12/03 追加(バグ修正の弾・S2/S3): 適用全体を try/catch で囲む。適用中に投げられても、
   // 半分だけ適用された状態で島に入らないよう、フラグを立てて false を返す。
@@ -1607,6 +1725,7 @@ function loadGame(showMsg: boolean = true): boolean {
   // (補償の saveGame() より先に解除する。解除が後だと、補償の保存がブロックされて
   //  フラグだけメモリに残り、次回ロードで補償がもう一度走ってしまうため)
   saveLoadFailed = false;
+  saveLoadFailedFutureVersion = false;
   // 2026/12/10 追加: メモリがセーブの内容になったので、以後のセーブ書き込みを許可する
   (window as any).__kuutabiSaveStateLoaded = true;
 
@@ -1651,6 +1770,9 @@ function loadGame(showMsg: boolean = true): boolean {
 function deleteSave(): void {
   // 2026/12/03 追加(バグ修正の弾・S1): はじめから遊ぶときは、読み込み失敗のブロックも解除する。
   saveLoadFailed = false;
+  saveLoadFailedFutureVersion = false;
+  // 2026/12/10 追加: 前のセーブの未知項目を新しい冒険へ持ち越さない
+  preservedUnknownSaveFields = {};
   // 2026/12/10 追加: 新しい冒険のメモリ状態が正になるため、以後のセーブ書き込みを許可する
   (window as any).__kuutabiSaveStateLoaded = true;
   festivalFruitsConverted = false;
@@ -1723,6 +1845,11 @@ function restoreSaveContent(content: string, successMessage: string): void {
     // 上書きされて復元元が失われていた。壊れている場合は何も書き換えない。
     let parsed: any = null;
     try { parsed = JSON.parse(content); } catch (err) { parsed = null; }
+    // 2026/12/10 追加: 未来版セーブは壊れているわけではないので、更新案内を出す
+    if (parsed && isFutureSaveVersion(parsed)) {
+      showFutureSaveMessage();
+      return;
+    }
     if (!parsed || !isValidSaveData(parsed)) {
       showToast('セーブを 戻せませんでした…');
       return;
@@ -1820,6 +1947,11 @@ function importSaveFromFile(file: File): void {
         return;
       }
       const data = JSON.parse(content);
+      // 2026/12/10 追加: 未来版セーブは形式エラーではなく更新案内を出す
+      if (isFutureSaveVersion(data)) {
+        showFutureSaveMessage();
+        return;
+      }
       // 基本的な構造チェック (2026/12/03 修正(バグ修正の弾・S2): isValidSaveData で強くする。
       // 旧チェックは「trainer・party・coins・version のどれか1つ」だけで、型の違うデータも通っていた)
       if (!isValidSaveData(data)) {

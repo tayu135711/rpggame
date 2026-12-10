@@ -1866,6 +1866,7 @@ function openRetireConfirmDialog(): void {
     yesLabel: 'もどる',
     noLabel: 'やめる',
     initialFocus: 'no',
+    keyboardFollowsFocus: true, // 2026/12/10 誤タップ点検: 探索リタイアも決定キーが「やめる」を実行するようにする
     onYes: () => {
     // 戦闘中メニューからのリタイアでも、島へ移る前に戦闘の状態・カメラ・
     // 一時エフェクトを通常の終了処理で片付ける。フィールド側のリタイアでは

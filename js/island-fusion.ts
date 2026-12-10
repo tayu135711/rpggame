@@ -385,6 +385,8 @@ function executeFusion() {
       message: `${fighterA.name} と ${fighterB.name} を合成しますか？\nコイン${FUSION_COST_COINS}と2体が消えます。`,
       yesLabel: 'がっせいする',
       noLabel: 'やめる',
+      initialFocus: 'no',
+      keyboardFollowsFocus: true, // 2026/12/10 誤タップ点検: 取り返しのつかない確認は「やめる」側を初期選択にし、決定キーもフォーカス側を実行する
       onYes: runFusion,
     });
   } else {

@@ -1847,6 +1847,8 @@ function importSaveFromFile(file: File): void {
         message: '選択したセーブデータを読み込みますか？\n現在の進行状況は置き換えられます。',
         yesLabel: '読み込む',
         noLabel: 'やめる',
+        initialFocus: 'no',
+        keyboardFollowsFocus: true, // 2026/12/10 誤タップ点検: 取り返しのつかない確認は「やめる」側を初期選択にし、決定キーもフォーカス側を実行する
         onYes: () => {
           const run = () => restoreSaveContent(content, 'ファイルから読み込みました！');
           if (typeof (window as any).withLoadingOverlay === 'function') void (window as any).withLoadingOverlay('読み込み中…', run);

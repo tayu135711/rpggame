@@ -1895,6 +1895,8 @@ function showMukimukiExpansionOffer(): void {
         message: `島の拡張Dを ${price}G で買う？ 島の半径が広がって、デコスポットが3か所増えるよ！（所持金: ${coinsNow}G）`,
         yesLabel: '広げる',
         noLabel: 'やめる',
+        initialFocus: 'no',
+        keyboardFollowsFocus: true, // 2026/12/10 誤タップ点検: 取り返しのつかない確認は「やめる」側を初期選択にし、決定キーもフォーカス側を実行する
         onYes: () => { buyIslandExpansionD(); },
       });
     }
@@ -1954,6 +1956,8 @@ function showMukimukiExpansionOfferE(): void {
         message: `島の拡張Eを ${price}G で買う？ 島の半径が広がって、南の浜辺とデコスポットが3か所増えるよ！（所持金: ${coinsNow}G）`,
         yesLabel: '広げる',
         noLabel: 'やめる',
+        initialFocus: 'no',
+        keyboardFollowsFocus: true, // 2026/12/10 誤タップ点検: 取り返しのつかない確認は「やめる」側を初期選択にし、決定キーもフォーカス側を実行する
         onYes: () => { buyIslandExpansionE(); },
       });
     }
@@ -2017,6 +2021,8 @@ function showMukimukiExpansionOfferF(): void {
         message: `島の拡張Fを ${price}G で買う？ 島が最大まで広がって、夕日の入り江とデコスポットが3か所増えるよ！（所持金: ${coinsNow}G）`,
         yesLabel: '広げる',
         noLabel: 'やめる',
+        initialFocus: 'no',
+        keyboardFollowsFocus: true, // 2026/12/10 誤タップ点検: 取り返しのつかない確認は「やめる」側を初期選択にし、決定キーもフォーカス側を実行する
         onYes: () => { buyIslandExpansionF(); },
       });
     }

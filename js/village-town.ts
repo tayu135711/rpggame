@@ -1341,13 +1341,30 @@ function vtBuy(key: string): void {
   const flag = `vshop:${vtStageNo}:${w.key}`;
   if (w.locked || (w.once && openedChestIds.has(flag))) return;
   if (coins < w.price) { vtRenderShop('コインが たりないみたいだね……'); return; }
-  coins -= w.price;
-  w.give();
-  if (w.once) openedChestIds.add(flag);
-  if (typeof updateCurrencyUI === 'function') updateCurrencyUI();
-  if (typeof saveGame === 'function') saveGame(false);
-  if (typeof SFX !== 'undefined' && typeof SFX.chest === 'function') SFX.chest();
-  vtRenderShop(vtShopKind === 'arms' ? `まいど！「${w.name}」は もちものから そうびできるよ。` : `まいど！ ${w.name}を てにいれた！`);
+  const doVtBuy = () => {
+    // 確認中に条件が変わっていたら買わない(再チェック)
+    if (w.locked || (w.once && openedChestIds.has(flag)) || coins < w.price) return;
+    coins -= w.price;
+    w.give();
+    if (w.once) openedChestIds.add(flag);
+    if (typeof updateCurrencyUI === 'function') updateCurrencyUI();
+    if (typeof saveGame === 'function') saveGame(false);
+    if (typeof SFX !== 'undefined' && typeof SFX.chest === 'function') SFX.chest();
+    vtRenderShop(vtShopKind === 'arms' ? `まいど！「${w.name}」は もちものから そうびできるよ。` : `まいど！ ${w.name}を てにいれた！`);
+  };
+  // 2026/12/10 誤タップ点検: 一度だけの高い品(装備★4以上・とっておき)は確認を挟む。
+  // 消耗品の即買いは従来どおり。確認UIが無い環境では即購入する。
+  if (!(w.once && w.price >= 300) || typeof (window as any).openConfirmDialog !== 'function') { doVtBuy(); return; }
+  const opened = (window as any).openConfirmDialog({
+    id: 'village-buy-confirm',
+    message: `${w.name}を ${w.price}コインで買いますか？\n（所持金 ${coins}コイン → ${coins - w.price}コイン）`,
+    yesLabel: '買う',
+    noLabel: 'やめる',
+    initialFocus: 'no',
+    keyboardFollowsFocus: true,
+    onYes: doVtBuy,
+  });
+  if (!opened && typeof showToast === 'function') showToast('いま 確認中だよ');
 }
 
 /* ---------------------------------------------------------

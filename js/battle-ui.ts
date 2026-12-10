@@ -3490,9 +3490,13 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
     if (target.hp <= 0) {
       log(`${escapeHtml(target.name)} は たおれた！`);
       if (typeof window.triggerFaintEffect === 'function') window.triggerFaintEffect(targetModel);
-    } else if (typeof window.maybeEquipCounterAttack === 'function') {
-      // 2026/12/09 追加(星5は最強格): 反撃
-      window.maybeEquipCounterAttack(target, e);
+    } else {
+      if (typeof window.maybeEquipCounterAttack === 'function') {
+        // 2026/12/09 追加(星5は最強格): 反撃
+        window.maybeEquipCounterAttack(target, e);
+      }
+      // 2026/12/10 追加(うに大王のとげの反撃)
+      if (typeof window.maybeUrchinThornCounterOnAllyHit === 'function') window.maybeUrchinThornCounterOnAllyHit(target, e);
     }
   };
   const strikeMotion = async (motionUsed: string, targetModel: any, element: string): Promise<void> => {
@@ -4240,6 +4244,8 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
 
   // 2026/12/09 追加(星5は最強格): 状態異常無効+反撃の星5装備 (反撃はデバフ判定の前)
   if (typeof window.maybeEquipCounterAttack === 'function') window.maybeEquipCounterAttack(target, e);
+  // 2026/12/10 追加(うに大王のとげの反撃): 装備反撃とは別枠で発動する
+  if (typeof window.maybeUrchinThornCounterOnAllyHit === 'function') window.maybeUrchinThornCounterOnAllyHit(target, e);
   // 反撃で倒れた敵のデバフ・自己回復・ため抽選は行わない
   if (!battleState || e.hp <= 0 || (e as { alive?: boolean }).alive === false) return;
   const statusGuarded = typeof window.getEquipStatusGuardItem === 'function' && !!window.getEquipStatusGuardItem(target);
@@ -4766,9 +4772,13 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
     if (target.hp <= 0) {
       log(`${escapeHtml(target.name)} は たおれた！`);
       if (typeof window.triggerFaintEffect === 'function') window.triggerFaintEffect(targetModel);
-    } else if (typeof window.maybeEquipCounterAttack === 'function') {
-      // 2026/12/09 追加(星5は最強格): 反撃
-      window.maybeEquipCounterAttack(target, e);
+    } else {
+      if (typeof window.maybeEquipCounterAttack === 'function') {
+        // 2026/12/09 追加(星5は最強格): 反撃
+        window.maybeEquipCounterAttack(target, e);
+      }
+      // 2026/12/10 追加(うに大王のとげの反撃)
+      if (typeof window.maybeUrchinThornCounterOnAllyHit === 'function') window.maybeUrchinThornCounterOnAllyHit(target, e);
     }
     // 2026/12/02 追加(ブレス・武器の薙ぎ払い): ブレスと武器の必殺技は1人ずつ間をあけて当てる
     // (薙ぎ払いの先端と合わせる)。それ以外は今まで通り 70ms。
@@ -4783,39 +4793,54 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
   }
 
   const survivors = targets.filter(t => t.hp > 0);
+  // 2026/12/10 変更(阻害の確率化): 必殺の阻害は対象ごとに50%で判定する(以前は全員に確定)。
+  // 味方の必殺も同じ判定 (battle-commands.ts)。外れた相手には「きかなかった！」を出す。
+  const rollUltDebuff = (): boolean => (typeof window.rollUltimateDebuff === 'function') ? window.rollUltimateDebuff() : Math.random() < 0.5;
   if (e.type.ultimateEffect === 'debuff') {
+    let ultHitCount = 0;
     survivors.forEach(t => {
+      if (!rollUltDebuff()) { log(`${escapeHtml(t.name)} には きかなかった！`); return; }
+      ultHitCount++;
       const mergedEnemyUltAtkDown = (typeof mergeBuffMultState === 'function') ? mergeBuffMultState(t.atkDebuffMult, t.atkDebuffTurns, (e.type.debuffAtkMult as number) || 0.7, (e.type.debuffTurns as number) || 2, 'lower') : { mult: (e.type.debuffAtkMult as number) || 0.7, turns: (e.type.debuffTurns as number) || 2 };
       t.atkDebuffMult  = mergedEnemyUltAtkDown.mult;
       t.atkDebuffTurns = mergedEnemyUltAtkDown.turns;
     });
-    if (survivors.length > 0) log(`<span style="color:var(--dark);">パーティ ぜんいんの こうげきりょくが さがった！</span>`);
+    if (ultHitCount > 0) log(`<span style="color:var(--dark);">パーティの こうげきりょくが さがった！</span>`);
   } else if (e.type.ultimateEffect === 'defDown') {
+    let ultHitCount = 0;
     survivors.forEach(t => {
+      if (!rollUltDebuff()) { log(`${escapeHtml(t.name)} には きかなかった！`); return; }
+      ultHitCount++;
       const mergedEnemyUltDefDown = (typeof mergeSharedBuffMultState === 'function') ? mergeSharedBuffMultState(t.defBuffMult, t.defBuffTurns, (e.type.debuffDefMult as number) || 1.4, (e.type.debuffTurns as number) || 2) : { mult: (e.type.debuffDefMult as number) || 1.4, turns: (e.type.debuffTurns as number) || 2 };
       t.defBuffMult  = mergedEnemyUltDefDown.mult;
       t.defBuffTurns = mergedEnemyUltDefDown.turns;
     });
-    if (survivors.length > 0) log(`<span style="color:var(--dark);">パーティ ぜんいんの ぼうぎょりょくが さがった！</span>`);
+    if (ultHitCount > 0) log(`<span style="color:var(--dark);">パーティの ぼうぎょりょくが さがった！</span>`);
   } else if (e.type.ultimateEffect === 'spdDown') {
+    let ultHitCount = 0;
     survivors.forEach(t => {
+      if (!rollUltDebuff()) { log(`${escapeHtml(t.name)} には きかなかった！`); return; }
+      ultHitCount++;
       const mergedEnemyUltSpdDown = (typeof mergeSharedBuffMultState === 'function') ? mergeSharedBuffMultState(t.spdBuffMult, t.spdBuffTurns, (e.type.debuffSpdMult as number) || 0.6, (e.type.debuffTurns as number) || 2) : { mult: (e.type.debuffSpdMult as number) || 0.6, turns: (e.type.debuffTurns as number) || 2 };
       t.spdBuffMult  = mergedEnemyUltSpdDown.mult;
       t.spdBuffTurns = mergedEnemyUltSpdDown.turns;
     });
-    if (survivors.length > 0) log(`<span style="color:var(--dark);">パーティ ぜんいんの すばやさが さがった！</span>`);
+    if (ultHitCount > 0) log(`<span style="color:var(--dark);">パーティの すばやさが さがった！</span>`);
   } else if (e.type.ultimateEffect === 'poison' || e.type.ultimateEffect === 'burn') {
     // 2026/09/08 追加: 継続ダメージ(毒/やけど)状態。ラウンド終了時に
     // finishRoundBookkeeping() 側で最大HPの一定割合を毎ターン削る。
     const isBurn = e.type.ultimateEffect === 'burn';
     const label  = (e.type.dotLabel as string) || (isBurn ? 'やけど' : 'どく');
+    let ultHitCount = 0;
     survivors.forEach(t => {
+      if (!rollUltDebuff()) { log(`${escapeHtml(t.name)} には きかなかった！`); return; }
+      ultHitCount++;
       t.dotTurns       = (e.type.dotTurns as number) || 3;
       t.dotPctPerTurn  = (e.type.dotPctPerTurn as number) || 0.06;
       t.dotLabel       = label;
       t.dotColorVar    = isBurn ? '--red' : '--defend';
     });
-    if (survivors.length > 0) log(`<span style="color:var(${isBurn ? '--red' : '--defend'});">パーティ ぜんいんが 「${label}」状態になった！</span>`);
+    if (ultHitCount > 0) log(`<span style="color:var(${isBurn ? '--red' : '--defend'});">パーティが 「${label}」状態になった！</span>`);
   } else if (e.type.ultimateEffect === 'doubleStrike') {
     // 2026/09/08 追加: 大バサミで二段構えの追撃。1発ずつは軽めだが着実に削る。
     if (survivors.length > 0) {
@@ -4876,16 +4901,25 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
         if (target.hp <= 0) {
           log(`${escapeHtml(target.name)} は たおれた！`);
           if (typeof window.triggerFaintEffect === 'function') window.triggerFaintEffect(targetModel);
+        } else if (typeof window.maybeUrchinThornCounterOnAllyHit === 'function') {
+          // 2026/12/10 追加(うに大王のとげの反撃): 必殺技の追撃は別の1撃なので、ここでも発動する
+          window.maybeUrchinThornCounterOnAllyHit(target, e);
         }
         await wait(60);
       }
     }
   } else if (e.type.ultimateEffect === 'bind') {
     // 2026/09/08 追加: 根っこに絡めとり、生存者の中から1体をランダムで拘束(次の行動を封じる)
+    // 2026/12/10 変更(阻害の確率化): 拘束は選ばれた1体への60%判定 (以前は確定)。
     if (survivors.length > 0) {
       const boundTarget = survivors[Math.floor(Math.random() * survivors.length)]!;
-      boundTarget.bound = true;
-      log(`<span style="color:var(--dark);">${escapeHtml(boundTarget.name)}は 根っこに 絡めとられた！</span>`);
+      const bindHit = (typeof window.rollUltimateBind === 'function') ? window.rollUltimateBind() : Math.random() < 0.6;
+      if (bindHit) {
+        boundTarget.bound = true;
+        log(`<span style="color:var(--dark);">${escapeHtml(boundTarget.name)}は 根っこに 絡めとられた！</span>`);
+      } else {
+        log(`${escapeHtml(boundTarget.name)} には きかなかった！`);
+      }
     }
   } else if (e.type.ultimateEffect === 'sleep') {
     // 2026/09/08 追加: 全員に眠気(各自確率で1ターン行動不能)
@@ -4924,15 +4958,17 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
     log(`<span style="color:var(--red);">${e.type.name}は 閃光を まとい、こうげきりょくが 上がった！</span>`);
   } else if (e.type.ultimateEffect === 'dispel') {
     // 2026/09/08 追加: パーティにかかっている強化効果をすべて打ち消す
+    // 2026/12/10 変更(阻害の確率化): 強化打ち消しも対象ごとに50%で判定する。
     let dispelled = false;
     survivors.forEach(t => {
+      if (!rollUltDebuff()) { log(`${escapeHtml(t.name)} には きかなかった！`); return; }
       if ((t.atkBuffTurns || 0) > 0 || (t.defBuffTurns || 0) > 0 || (t.spdBuffTurns || 0) > 0 || (t.critBuffTurns || 0) > 0) dispelled = true;
       t.atkBuffTurns = 0; t.atkBuffMult = 1;
       t.defBuffTurns = 0; t.defBuffMult = 1;
       t.spdBuffTurns = 0; t.spdBuffMult = 1;
       t.critBuffTurns = 0; t.critBuffPct = 0;
     });
-    if (dispelled) log(`<span style="color:var(--dark);">パーティの 強化効果が すべて 打ち消された…</span>`);
+    if (dispelled) log(`<span style="color:var(--dark);">パーティの 強化効果が 打ち消された…</span>`);
   } else if (isOnigiriUltimate && e.type.stunOnSurvive) {
     if (survivors.length > 0) {
       log(`<span style="color:var(--gold);">${e.type.name}「おれの ひっさつわざを たえるだと!!？？」</span>`);

@@ -385,6 +385,8 @@ async function executeAllOutAttack(
     if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(tMesh, { big: false, damage: dmg, critical: allOutCrit, sourceMesh: model });
     if (typeof window.showDamagePopup === 'function') window.showDamagePopup(dmg, false, false, 'enemy', allOutCrit);
     updateHpBar();
+    // 2026/12/10 追加(うに大王のとげの反撃): 総攻撃の1撃ごとにも発動する
+    if (typeof window.maybeUrchinThornCounterOnEnemyHit === 'function') window.maybeUrchinThornCounterOnEnemyHit(target, f);
 
     if (target.hp <= 0) {
       handleEnemyDefeated(target);
@@ -1381,6 +1383,12 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
     log('<span style="color:var(--purple);">なかま全員が すばやくなった！</span>');
   }
 
+  // 2026/12/10 追加(うに大王のとげの反撃): とくぎが当たった敵ごとに1回発動する
+  // (多段ヒット演出の分割表示では重ねない)。倒れた敵からは発動しない。
+  if (typeof window.maybeUrchinThornCounterOnEnemyHit === 'function') {
+    targets.forEach((t: BattleEnemy) => window.maybeUrchinThornCounterOnEnemyHit(t, fighter));
+  }
+
   const defeatedTargets = targets.filter((t: BattleEnemy) => t.hp <= 0);
   if (defeatedTargets.length > 0) {
     defeatedTargets.forEach((t: BattleEnemy) => handleEnemyDefeated(t));
@@ -1593,46 +1601,61 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
 
   // 2026/09/08 追加: 仲間になったボスの必殺技でも、敵側だった時と同じ追加効果を発動できるようにする
   const allySurvivors = targets.filter((t: BattleEnemy) => t.hp > 0);
+  // 2026/12/10 変更(阻害の確率化): 必殺の阻害は対象ごとに50%で判定する(以前は全員に確定)。
+  // 外れた相手には「きかなかった！」を出す。敵側の必殺も同じ判定 (battle-ui.ts)。
+  const rollUltDebuff = (): boolean => (typeof window.rollUltimateDebuff === 'function') ? window.rollUltimateDebuff() : Math.random() < 0.5;
   if (typeRef.ultimateEffect === 'debuff') {
     // 2026/09/09 追加: カニ衛兵隊長・参の「こうげきダウン」を仲間版にも反映
+    let ultHitCount = 0;
     allySurvivors.forEach((t: BattleEnemy) => {
+      if (!rollUltDebuff()) { log(`${t.type.name} には きかなかった！`); return; }
+      ultHitCount++;
       // 2026/12/02 追加(技ログ): 攻撃デバフの上書き(前の倍率→新しい倍率)を数える。OFFなら何もしない。
       const mergedUltAtkDown = (typeof mergeBuffMultState === 'function') ? mergeBuffMultState(t.atkDebuffMult, t.atkDebuffTurns, (typeRef.debuffAtkMult as number) || 0.7, (typeRef.debuffTurns as number) || 2, 'lower') : { mult: (typeRef.debuffAtkMult as number) || 0.7, turns: (typeRef.debuffTurns as number) || 2 };
       if (typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') window.skillLogBuffApplied(t.type.name, moveName, 'atkDown', t.atkDebuffMult, mergedUltAtkDown.mult, mergedUltAtkDown.turns);
       t.atkDebuffMult  = mergedUltAtkDown.mult;
       t.atkDebuffTurns = mergedUltAtkDown.turns;
     });
-    if (allySurvivors.length > 0) log(`<span style="color:var(--dark);">てき ぜんいんの こうげきりょくが さがった！</span>`);
+    if (ultHitCount > 0) log(`<span style="color:var(--dark);">てきの こうげきりょくが さがった！</span>`);
   } else if (typeRef.ultimateEffect === 'defDown') {
     // 2026/09/09 追加: カニ衛兵隊長・弐の「ぼうぎょダウン」を仲間版にも反映
+    let ultHitCount = 0;
     allySurvivors.forEach((t: BattleEnemy) => {
+      if (!rollUltDebuff()) { log(`${t.type.name} には きかなかった！`); return; }
+      ultHitCount++;
       // 2026/12/02 追加(技ログ): 防御デバフの上書き(前の倍率→新しい倍率)を数える。OFFなら何もしない。
       const mergedUltDefDown = (typeof mergeSharedBuffMultState === 'function') ? mergeSharedBuffMultState(t.defBuffMult, t.defBuffTurns, (typeRef.debuffDefMult as number) || 1.4, (typeRef.debuffTurns as number) || 2) : { mult: (typeRef.debuffDefMult as number) || 1.4, turns: (typeRef.debuffTurns as number) || 2 };
       if (typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') window.skillLogBuffApplied(t.type.name, moveName, 'defDown', t.defBuffMult, mergedUltDefDown.mult, mergedUltDefDown.turns);
       t.defBuffMult  = mergedUltDefDown.mult;
       t.defBuffTurns = mergedUltDefDown.turns;
     });
-    if (allySurvivors.length > 0) log(`<span style="color:var(--dark);">てき ぜんいんの ぼうぎょりょくが さがった！</span>`);
+    if (ultHitCount > 0) log(`<span style="color:var(--dark);">てきの ぼうぎょりょくが さがった！</span>`);
   } else if (typeRef.ultimateEffect === 'spdDown') {
     // 2026/09/09 追加: マスクメロン将軍の「すばやさダウン」を仲間版にも反映
+    let ultHitCount = 0;
     allySurvivors.forEach((t: BattleEnemy) => {
+      if (!rollUltDebuff()) { log(`${t.type.name} には きかなかった！`); return; }
+      ultHitCount++;
       // 2026/12/02 追加(技ログ): すばやさデバフの上書き(前の倍率→新しい倍率)を数える。OFFなら何もしない。
       const mergedUltSpdDown = (typeof mergeSharedBuffMultState === 'function') ? mergeSharedBuffMultState(t.spdBuffMult, t.spdBuffTurns, (typeRef.debuffSpdMult as number) || 0.6, (typeRef.debuffTurns as number) || 2) : { mult: (typeRef.debuffSpdMult as number) || 0.6, turns: (typeRef.debuffTurns as number) || 2 };
       if (typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') window.skillLogBuffApplied(t.type.name, moveName, 'spd', t.spdBuffMult, mergedUltSpdDown.mult, mergedUltSpdDown.turns);
       t.spdBuffMult  = mergedUltSpdDown.mult;
       t.spdBuffTurns = mergedUltSpdDown.turns;
     });
-    if (allySurvivors.length > 0) log(`<span style="color:var(--dark);">てき ぜんいんの すばやさが さがった！</span>`);
+    if (ultHitCount > 0) log(`<span style="color:var(--dark);">てきの すばやさが さがった！</span>`);
   } else if (typeRef.ultimateEffect === 'poison' || typeRef.ultimateEffect === 'burn') {
     const isBurn = typeRef.ultimateEffect === 'burn';
     const label  = (typeRef.dotLabel as string) || (isBurn ? 'やけど' : 'どく');
+    let ultHitCount = 0;
     allySurvivors.forEach((t: BattleEnemy) => {
+      if (!rollUltDebuff()) { log(`${t.type.name} には きかなかった！`); return; }
+      ultHitCount++;
       t.dotTurns      = (typeRef.dotTurns as number) || 3;
       t.dotPctPerTurn = (typeRef.dotPctPerTurn as number) || 0.06;
       t.dotLabel      = label;
       t.dotColorVar   = isBurn ? '--red' : '--defend';
     });
-    if (allySurvivors.length > 0) log(`<span style="color:var(${isBurn ? '--red' : '--defend'});">てき ぜんいんが 「${label}」状態になった！</span>`);
+    if (ultHitCount > 0) log(`<span style="color:var(${isBurn ? '--red' : '--defend'});">てきが 「${label}」状態になった！</span>`);
   } else if (typeRef.ultimateEffect === 'doubleStrike' && allySurvivors.length > 0) {
     log(`<span style="color:var(--red);">たたみかける ふりきり追撃！</span>`);
     for (const target of allySurvivors) {
@@ -1659,9 +1682,15 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
     }
     updateHpBar();
   } else if (typeRef.ultimateEffect === 'bind' && allySurvivors.length > 0) {
+    // 2026/12/10 変更(阻害の確率化): 拘束は選ばれた1体への60%判定 (以前は確定)。
     const boundTarget = allySurvivors[Math.floor(Math.random() * allySurvivors.length)]!;
-    boundTarget.bound = true;
-    log(`<span style="color:var(--dark);">${boundTarget.type.name}は 根っこに 絡めとられた！</span>`);
+    const bindHit = (typeof window.rollUltimateBind === 'function') ? window.rollUltimateBind() : Math.random() < 0.6;
+    if (bindHit) {
+      boundTarget.bound = true;
+      log(`<span style="color:var(--dark);">${boundTarget.type.name}は 根っこに 絡めとられた！</span>`);
+    } else {
+      log(`${boundTarget.type.name} には きかなかった！`);
+    }
   } else if (typeRef.ultimateEffect === 'sleep') {
     const sleepChance = (typeRef.sleepChance as number) || 0.4;
     const sleepers = allySurvivors.filter(() => Math.random() < sleepChance);
@@ -1696,13 +1725,17 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
   } else if (typeRef.ultimateEffect === 'dispel') {
     // 2026/09/11 修正: 敵側(battle-ui.ts)はatk/def/spd/critの4種すべてを打ち消すのに対し、
     // 仲間側はatk/defの2種しか打ち消していない食い違いがあったため揃えた。
+    // 2026/12/10 変更(阻害の確率化): 強化打ち消しも対象ごとに50%で判定する。
+    let dispelHitCount = 0;
     allySurvivors.forEach((t: BattleEnemy) => {
+      if (!rollUltDebuff()) { log(`${t.type.name} には きかなかった！`); return; }
+      dispelHitCount++;
       t.atkBuffTurns = 0; t.atkBuffMult = 1;
       t.defBuffTurns = 0; t.defBuffMult = 1;
       t.spdBuffTurns = 0; t.spdBuffMult = 1;
       t.critBuffTurns = 0; t.critBuffPct = 0;
     });
-    if (allySurvivors.length > 0) log(`<span style="color:var(--dark);">てきの 強化効果が すべて 打ち消された…</span>`);
+    if (dispelHitCount > 0) log(`<span style="color:var(--dark);">てきの 強化効果が 打ち消された…</span>`);
   }
 
   // 2026/12/03 追加(da): 必殺技の追加効果(こんらん・おこり)。既存の ultimateEffect とは
@@ -1728,6 +1761,12 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
     window.showAreaDamageSummary(totalDmg, targets.length);
   }
   log(`てき ぜんいんに ごうけい ${totalDmg} の ダメージ！`);
+
+  // 2026/12/10 追加(うに大王のとげの反撃): 必殺技が当たった敵ごとに1回発動する
+  // (追撃(doubleStrike)込みで1回)。倒れた敵からは発動しない。
+  if (typeof window.maybeUrchinThornCounterOnEnemyHit === 'function') {
+    targets.forEach((t: BattleEnemy) => window.maybeUrchinThornCounterOnEnemyHit(t, fighter));
+  }
 
   const defeatedTargets = targets.filter((t: BattleEnemy) => t.hp <= 0);
   if (defeatedTargets.length > 0) {
@@ -1858,6 +1897,8 @@ async function executeSingleAttackCore(fighter: Fighter, element: string | null,
   updateHpBar();
   // 2026/12/06 追加(装備拡充): 攻撃時デバフ装備 (ねばねばエプロン) の判定
   if (typeof window.maybeApplyEquipDebuffOnHit === 'function') window.maybeApplyEquipDebuffOnHit(fighter, e);
+  // 2026/12/10 追加(うに大王のとげの反撃)
+  if (typeof window.maybeUrchinThornCounterOnEnemyHit === 'function') window.maybeUrchinThornCounterOnEnemyHit(e, fighter);
 
   if (e.hp <= 0) {
     handleEnemyDefeated(e);
@@ -1868,7 +1909,8 @@ async function executeSingleAttackCore(fighter: Fighter, element: string | null,
   }
 
   // ★5頭装備(王冠)の特殊能力: 通常攻撃時に25%の確率で2回攻撃 (2026/12/09 星5は最強格で15%→25%)
-  if (!element && fighter.equips && fighter.equips['頭'] && fighter.equips['頭'].rarity === 5
+  // とげの反撃で倒れた場合は追撃しない
+  if (!element && fighter.hp > 0 && fighter.equips && fighter.equips['頭'] && fighter.equips['頭'].rarity === 5
       && Math.random() < 0.25) {
     await wait(180);
     if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
@@ -1902,6 +1944,8 @@ async function executeSingleAttackCore(fighter: Fighter, element: string | null,
     updateHpBar();
     // 2026/12/06 追加(装備拡充): 追撃でも攻撃時デバフ装備の判定を行う
     if (typeof window.maybeApplyEquipDebuffOnHit === 'function') window.maybeApplyEquipDebuffOnHit(fighter, e);
+    // 2026/12/10 追加(うに大王のとげの反撃): 王冠の追撃は別の1撃なので、ここでも発動する
+    if (typeof window.maybeUrchinThornCounterOnEnemyHit === 'function') window.maybeUrchinThornCounterOnEnemyHit(e, fighter);
     if (e.hp <= 0) {
       handleEnemyDefeated(e);
       await wait(Math.max(200, motionEndAt - battleNow()));
@@ -2026,6 +2070,8 @@ async function executeMagicForkAttack(fighter: Fighter, lockedTarget: BattleEnem
   if (typeof window.showDamagePopup === 'function') window.showDamagePopup(dmg, isBigHit, false, 'enemy', isBigHit);
   updateHpBar();
   log(`<span style="color:var(--gold);">魔法のフォークで ${dmg} の ダメージ！</span>`);
+  // 2026/12/10 追加(うに大王のとげの反撃)
+  if (typeof window.maybeUrchinThornCounterOnEnemyHit === 'function') window.maybeUrchinThornCounterOnEnemyHit(e, fighter);
 
   if (e.hp <= 0) {
     handleEnemyDefeated(e);

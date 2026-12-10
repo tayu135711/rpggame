@@ -16114,6 +16114,7 @@ body.field-ui-blocked #hud {
 .coop-bot-call-btn, .coop-bot-remove-btn, .coop-bot-fetch-btn { flex: 0 0 auto; }
 .coop-bot-fetch-btn { margin-top: 6px; }
 .coop-bot-error { font-size: var(--fs-xs); font-weight: 700; color: var(--c-red-200); }
+.coop-bot-band-reason { font-size: var(--fs-xs); color: var(--c-red-200); }
 .coop-bot-status { border-style: dashed; }
 
 /* 参加キャラ選択カード */

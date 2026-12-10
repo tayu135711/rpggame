@@ -16,9 +16,6 @@ js/battle-commands.ts|TS2345|Argument of type 'number | undefined' is not assign
 js/battle-commands.ts|TS2345|Argument of type 'number | undefined' is not assignable to parameter of type 'number'.
 js/battle-commands.ts|TS2345|Argument of type 'number | undefined' is not assignable to parameter of type 'number'.
 js/battle-commands.ts|TS2345|Argument of type 'number | undefined' is not assignable to parameter of type 'number'.
-js/battle-coop.ts|TS18047|'target' is possibly 'null'.
-js/battle-coop.ts|TS18047|'target' is possibly 'null'.
-js/battle-coop.ts|TS18047|'target' is possibly 'null'.
 js/battle-coop.ts|TS2345|Argument of type 'number | undefined' is not assignable to parameter of type 'number'.
 js/battle-coop.ts|TS2345|Argument of type 'number | undefined' is not assignable to parameter of type 'number'.
 js/battle-effects.ts|TS2352|Conversion of type 'number' to type 'Timeout' may be a mistake because neither type sufficiently overlaps with the other. If this was intentional, convert the expression to 'unknown' first.

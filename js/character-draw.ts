@@ -2159,17 +2159,31 @@ async function finishCharacterDraw(): Promise<void> {
   });
 
   clearBtn.addEventListener('click', () => {
-    const ctx = canvas.getContext('2d');
-    if (ctx) clearAllyDrawCanvas(ctx, canvas);
-    allyDrawState.drawnLength = 0;
-    allyDrawState.strokeCount = 0;
-    allyDrawState.bucketEnclosedSamples = 0;
-    allyDrawState.bucketEdgeSamples = 0;
-    allyDrawBucketSampleClasses = new Uint8Array(allyDrawBucketSampleClasses.length);
-    allyDrawUndoStack.length = 0;
-    allyDrawRedoStack.length = 0;
-    updateAllyDrawUndoButtons();
-    updateAllyDrawHint();
+    const doClear = () => {
+      // 2026/12/10 誤タップ点検: 消す前の状態を「1手もどす」に残し、誤タップでも戻せるようにする
+      saveAllyDrawUndoPoint(canvas);
+      const ctx = canvas.getContext('2d');
+      if (ctx) clearAllyDrawCanvas(ctx, canvas);
+      allyDrawState.drawnLength = 0;
+      allyDrawState.strokeCount = 0;
+      allyDrawState.bucketEnclosedSamples = 0;
+      allyDrawState.bucketEdgeSamples = 0;
+      allyDrawBucketSampleClasses = new Uint8Array(allyDrawBucketSampleClasses.length);
+      updateAllyDrawUndoButtons();
+      updateAllyDrawHint();
+    };
+    // 2026/12/10 誤タップ点検: 描いたものがあるときは確認を挟む(「できた！」の隣で誤タップしやすい)。
+    // 白紙のときと確認UIが無い環境では即実行する。
+    if (allyDrawState.drawnLength <= 0 || typeof (window as any).openConfirmDialog !== 'function') { doClear(); return; }
+    (window as any).openConfirmDialog({
+      id: 'ally-draw-clear-confirm',
+      message: '描いたものを 全部消して やりなおしますか？\n（消したあとも「1手もどす」で戻せます）',
+      yesLabel: 'やりなおす',
+      noLabel: 'やめる',
+      initialFocus: 'no',
+      keyboardFollowsFocus: true,
+      onYes: doClear,
+    });
   });
 
   document.getElementById('btn-ally-draw-undo')?.addEventListener('click', undoAllyDraw);

@@ -863,14 +863,33 @@ function sellEquipItem(equipId: number) {
   if (eq.equippedTo) return; // 装備中は売れない(念のための二重チェック)
 
   const price = EQUIP_SELL_PRICE_BY_RARITY[eq.rarity as Rarity] || 5;
-  playerEquipInventory.splice(idx, 1);
-  coins += price;
-  if (typeof SFX !== 'undefined' && typeof SFX.coin === 'function') SFX.coin(); // 2026/12/04 SE監査: 売買の成立音(他のコイン場面と同じ)
-  if (typeof updateCurrencyUI === 'function') updateCurrencyUI();
-  showToast(`${eq.name} を 売って ${price}コイン手に入れた！`);
-  if (shopDialogueEl) shopDialogueEl.textContent = 'まいど！ また 何か持ってきてね';
-  if (typeof saveGame === 'function') saveGame(false);
-  renderItemShopList();
+  const doSell = () => {
+    // 確認中に装備状態が変わっていたら売らない(再チェック)
+    const at = playerEquipInventory.findIndex(e => String(e.id) === String(equipId));
+    if (at === -1 || playerEquipInventory[at]!.equippedTo) return;
+    playerEquipInventory.splice(at, 1);
+    coins += price;
+    if (typeof SFX !== 'undefined' && typeof SFX.coin === 'function') SFX.coin(); // 2026/12/04 SE監査: 売買の成立音(他のコイン場面と同じ)
+    if (typeof updateCurrencyUI === 'function') updateCurrencyUI();
+    showToast(`${eq.name} を 売って ${price}コイン手に入れた！`);
+    if (shopDialogueEl) shopDialogueEl.textContent = 'まいど！ また 何か持ってきてね';
+    if (typeof saveGame === 'function') saveGame(false);
+    renderItemShopList();
+  };
+  // 2026/12/10 誤タップ点検: 売却は取り返しがつかない(★5でも数コインで消える)ため確認を挟む。
+  // 確認UIが無い環境では従来どおり即売却する(テスト環境の互換)。
+  if (typeof openConfirmDialog !== 'function') { doSell(); return; }
+  const stars = '★'.repeat(eq.rarity);
+  const opened = openConfirmDialog({
+    id: 'equip-sell-confirm',
+    message: `${eq.name}（${stars}）を ${price}コインで売りますか？\n売った装備は もどってきません。${eq.rarity >= 4 ? '\nレアな装備だよ。本当に いい？' : ''}`,
+    yesLabel: '売る',
+    noLabel: 'やめる',
+    initialFocus: 'no',
+    keyboardFollowsFocus: true,
+    onYes: doSell,
+  });
+  if (!opened && typeof showToast === 'function') showToast('いま 確認中だよ');
 }
 
 /**
@@ -1175,26 +1194,43 @@ function buyFishingRod() {
     triggerSweetPotatoReaction('sad');
     return;
   }
-  coins -= rod.price;
-  if (typeof SFX !== 'undefined' && typeof SFX.coin === 'function') SFX.coin(); // 2026/12/04 SE監査: 売買の成立音(他のコイン場面と同じ)
-  fishingRodTier = nextTier;
-  baitCount += rod.bundledBait;
-  window.fishingRodTier = fishingRodTier;
-  window.baitCount = baitCount;
-  updateCurrencyUI();
-  // 2026/12/09 追加(ユーザー承認): ランクアップの瞬間。購入が成立した時だけ、
-  // ファンファーレとスイートポテトの反応で「ランクアップ！」を伝える。
-  // 失敗・条件未達では出さない(上の分岐で return 済み)。既に上位竿を持つセーブでも出ない。
-  if (typeof SFX !== 'undefined' && typeof SFX.fanfare === 'function') SFX.fanfare();
-  if (typeof window.applyFishingRodTierVisual === 'function') window.applyFishingRodTierVisual(fishingRodTier);
-  if (typeof updateFishUI === 'function') updateFishUI();
-  showToast(`🎣 ランクアップ！ ${rod.name} を 手に入れた！`, { duration: 3600 });
-  if (shopDialogueEl) shopDialogueEl.textContent = nextTier >= 3
-    ? 'ランクアップだね！ でんせつの竿だよ…！ 虹色に光る糸で、すごい魚が つれそうだね！'
-    : 'ランクアップだね！ 青い竿に銀のリール、その竿なら いい魚が つれそうだね！';
-  triggerSweetPotatoReaction('happy');
-  if (typeof saveGame === 'function') saveGame(false);
-  renderItemShopList();
+  const doBuyRod = () => {
+    // 確認中に条件が変わっていたら買わない(再チェック)
+    if (fishingRodTier !== nextTier - 1 || coins < rod.price) return;
+    coins -= rod.price;
+    if (typeof SFX !== 'undefined' && typeof SFX.coin === 'function') SFX.coin(); // 2026/12/04 SE監査: 売買の成立音(他のコイン場面と同じ)
+    fishingRodTier = nextTier;
+    baitCount += rod.bundledBait;
+    window.fishingRodTier = fishingRodTier;
+    window.baitCount = baitCount;
+    updateCurrencyUI();
+    // 2026/12/09 追加(ユーザー承認): ランクアップの瞬間。購入が成立した時だけ、
+    // ファンファーレとスイートポテトの反応で「ランクアップ！」を伝える。
+    // 失敗・条件未達では出さない(上の分岐で return 済み)。既に上位竿を持つセーブでも出ない。
+    if (typeof SFX !== 'undefined' && typeof SFX.fanfare === 'function') SFX.fanfare();
+    if (typeof window.applyFishingRodTierVisual === 'function') window.applyFishingRodTierVisual(fishingRodTier);
+    if (typeof updateFishUI === 'function') updateFishUI();
+    showToast(`🎣 ランクアップ！ ${rod.name} を 手に入れた！`, { duration: 3600 });
+    if (shopDialogueEl) shopDialogueEl.textContent = nextTier >= 3
+      ? 'ランクアップだね！ でんせつの竿だよ…！ 虹色に光る糸で、すごい魚が つれそうだね！'
+      : 'ランクアップだね！ 青い竿に銀のリール、その竿なら いい魚が つれそうだね！';
+    triggerSweetPotatoReaction('happy');
+    if (typeof saveGame === 'function') saveGame(false);
+    renderItemShopList();
+  };
+  // 2026/12/10 誤タップ点検: 600/2500コインの大きな買い物は確認を挟む(消耗品の即買いは従来どおり)。
+  // 確認UIが無い環境では従来どおり即購入する(テスト環境の互換)。
+  if (typeof openConfirmDialog !== 'function') { doBuyRod(); return; }
+  const opened = openConfirmDialog({
+    id: 'rod-buy-confirm',
+    message: `${rod.name}を ${rod.price}コインで買いますか？\n（所持金 ${coins}コイン → ${coins - rod.price}コイン）`,
+    yesLabel: '買う',
+    noLabel: 'やめる',
+    initialFocus: 'no',
+    keyboardFollowsFocus: true,
+    onYes: doBuyRod,
+  });
+  if (!opened && typeof showToast === 'function') showToast('いま 確認中だよ');
 }
 
 function buyBait() {
@@ -1477,7 +1513,7 @@ function confirmDiamondPurchase(message: string, yesLabel: string, onYes: () => 
     // (M3)。汎用ダイアログには全面の暗幕が無く、店のボタンが裏から押せてしまうため、
     // ダイアログ表示中に別のダイヤ商品をタップしても購入だけが黙って消えていた。
     // 購入が二重になることはないが、何も起きないのは分かりにくいので一言出す。
-    const opened = openConfirmDialog({ id: 'diamond-shop-buy', message, yesLabel, noLabel: 'やめる', initialFocus: 'no', onYes });
+    const opened = openConfirmDialog({ id: 'diamond-shop-buy', message, yesLabel, noLabel: 'やめる', initialFocus: 'no', keyboardFollowsFocus: true, onYes }); // 2026/12/10 誤タップ点検: ダイヤ購入は決定キーも「やめる」側を初期実行にする
     if (!opened && typeof showToast === 'function') showToast('いま 確認中だよ');
   } else {
     onYes();

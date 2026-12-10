@@ -1995,7 +1995,20 @@ function coopRenderLobby(): void {
   h.className = 'coop-lobby-title';
   h.textContent = '協力ボスバトル';
   header.append(h);
-  header.append(coopBtn(coopSession ? '部屋を出る' : 'とじる', () => coopClose(), 'btn coop-lobby-close-btn'));
+  header.append(coopBtn(coopSession ? '部屋を出る' : 'とじる', () => {
+    // 2026/12/10 誤タップ点検: 部屋に入っているときは確認を挟む(誤タップで部屋を閉じない)。
+    if (!coopSession || typeof (window as any).openConfirmDialog !== 'function') { coopClose(); return; }
+    const opened = (window as any).openConfirmDialog({
+      id: 'coop-leave-confirm',
+      message: '部屋を出ますか？\n（みんなとの待ち合わせが 終わります）',
+      yesLabel: '部屋を出る',
+      noLabel: 'やめる',
+      initialFocus: 'no',
+      keyboardFollowsFocus: true,
+      onYes: () => coopClose(),
+    });
+    if (!opened && typeof showToast === 'function') showToast('いま 確認中だよ');
+  }, 'btn coop-lobby-close-btn'));
   body.append(header);
 
   if (!coopSession) {

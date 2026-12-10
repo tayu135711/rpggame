@@ -147,6 +147,12 @@ check('敵の通常攻撃・とくぎ・アリーナ・ボス必殺技・追撃�
 // どく等の継続ダメージ処理には配線しない
 const dotStart = battleUiSrc.indexOf('e.hp = Math.max(0, e.hp - dotDmg)');
 check('継続ダメージでは発動しない (配線なし)', !battleUiSrc.slice(Math.max(0, dotStart - 600), dotStart + 200).includes('maybeUrchinThornCounter'));
+// 2026/12/10 修正(QA回帰確認): ボス必殺技の追撃でも装備反撃が判定される(本撃と同じ扱い)
+{
+  const chaseStart = battleUiSrc.indexOf('たたみかける ふりきり追撃');
+  const chaseBody = battleUiSrc.slice(chaseStart, chaseStart + 6000);
+  check('ボス必殺技の追撃で装備反撃も判定される', chaseBody.includes('maybeEquipCounterAttack(target, e)') && chaseBody.includes('maybeUrchinThornCounterOnAllyHit(target, e)'));
+}
 // 装備反撃 (maybeEquipCounterAttack) の中からは発動しない (連鎖防止)
 const equipCounterStart = partySrc.indexOf('function maybeEquipCounterAttack');
 const equipCounterEnd = partySrc.indexOf('window.maybeEquipCounterAttack', equipCounterStart);

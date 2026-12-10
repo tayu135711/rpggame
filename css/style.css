@@ -16312,16 +16312,52 @@ body.field-ui-blocked #hud {
 .arena-actions .btn { min-height: 44px; }
 .arena-fight-btn { min-width: 150px; font-size: var(--fs-md); padding: 10px 30px; }
 
-/* ランキング(最小限。整形はD担当) */
+/* ランキング: 表彰台(1位が中央で一番高く、2位・3位が左右)。4位以下の一覧は出さない */
 .arena-ranking { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
-.arena-ranking-row {
-  display: flex; align-items: center; gap: 10px; padding: 6px 10px;
+.arena-ranking-podium {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 1fr);
+  align-items: end; gap: 8px; width: 100%; max-width: 680px; margin: 6px auto 0;
+}
+.arena-podium-place { display: flex; flex-direction: column; align-items: stretch; min-width: 0; grid-row: 1; }
+.arena-podium-place.rank-1 { grid-column: 2; }
+.arena-podium-place.rank-2 { grid-column: 1; }
+.arena-podium-place.rank-3 { grid-column: 3; }
+.arena-podium-card {
+  display: flex; flex-direction: column; align-items: center; gap: 3px;
+  padding: 8px 6px; margin-bottom: 6px; text-align: center;
   background: var(--paper); border: 2px solid var(--ink); border-radius: 10px; font-size: var(--fs-sm);
 }
-.arena-ranking-row.mine { border-color: var(--plum); background: var(--c-amber-100, var(--cream)); box-shadow: 2px 2px 0 var(--plum); }
-.arena-ranking-rank { font-weight: 950; color: var(--gold); min-width: 3em; }
-.arena-ranking-name { flex: 1 1 auto; min-width: 0; font-weight: 900; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.arena-ranking-record { font-weight: 800; color: var(--plum); }
+.arena-podium-place.rank-1 .arena-podium-card { border-color: var(--gold); box-shadow: 0 0 0 2px var(--gold), 2px 2px 0 var(--ink); }
+.arena-podium-place.rank-2 .arena-podium-card { border-color: color-mix(in srgb, var(--ink) 42%, var(--white)); }
+.arena-podium-place.rank-3 .arena-podium-card { border-color: color-mix(in srgb, var(--gold) 62%, var(--ink)); }
+.arena-podium-place.mine .arena-podium-card { border-color: var(--plum); background: var(--c-amber-100, var(--cream)); box-shadow: 0 0 0 2px var(--plum), 2px 2px 0 var(--ink); }
+.arena-podium-step {
+  display: flex; align-items: flex-start; justify-content: center;
+  border: 2px solid var(--ink); border-bottom-width: 3px; border-radius: 8px 8px 0 0;
+  background: var(--cream);
+}
+.arena-podium-place.rank-1 .arena-podium-step { height: 64px; background: var(--gold); }
+.arena-podium-place.rank-2 .arena-podium-step { height: 44px; background: color-mix(in srgb, var(--ink) 22%, var(--white)); }
+.arena-podium-place.rank-3 .arena-podium-step { height: 30px; background: color-mix(in srgb, var(--gold) 55%, var(--ink)); }
+.arena-podium-place.mine .arena-podium-step { box-shadow: inset 0 0 0 2px var(--plum); }
+.arena-podium-step-num { font-size: var(--fs-lg); font-weight: 950; color: var(--ink); line-height: 1.2; }
+.arena-ranking-rank { font-weight: 950; color: var(--plum); }
+.arena-podium-place.rank-1 .arena-ranking-rank { color: var(--gold); font-size: var(--fs-md); }
+.arena-ranking-name { max-width: 100%; min-width: 0; font-weight: 900; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.arena-podium-place.rank-1 .arena-ranking-name { font-size: var(--fs-md); }
+.arena-ranking-record { font-weight: 800; color: var(--plum); white-space: nowrap; }
+/* スマホ横持ち: 表彰台を低くして1画面に収める */
+@media (orientation: landscape) and (max-height: 540px) {
+  .arena-ranking-podium { gap: 5px; margin-top: 2px; }
+  .arena-podium-card { padding: 4px 3px; margin-bottom: 4px; font-size: var(--fs-xs); gap: 1px; }
+  .arena-podium-place.rank-1 .arena-ranking-name { font-size: var(--fs-sm); }
+  .arena-podium-place.rank-1 .arena-ranking-rank { font-size: var(--fs-sm); }
+  .arena-podium-place.rank-1 .arena-podium-step { height: 40px; }
+  .arena-podium-place.rank-2 .arena-podium-step { height: 28px; }
+  .arena-podium-place.rank-3 .arena-podium-step { height: 19px; }
+  .arena-podium-step-num { font-size: var(--fs-md); }
+  .arena-ranking-mine { margin-top: 5px; }
+}
 
 /* 結果パネル */
 .arena-result { text-align: center; padding: 14px; border: 2px solid var(--ink); border-radius: 10px; background: var(--paper); box-shadow: 3px 3px 0 var(--ink); }
@@ -16416,12 +16452,8 @@ body.field-ui-blocked #hud {
 .arena-locked-title, .coop-locked-title { margin: 0 0 6px; font-size: var(--fs-md); font-weight: 950; color: var(--plum); }
 .coop-lobby-note { font-size: var(--fs-xs); font-weight: 700; opacity: .85; }
 
-/* ランキング: 自分の順位と上位の色分け */
-.arena-ranking-mine { font-size: var(--fs-sm); font-weight: 950; color: var(--plum); margin: 0 0 8px; }
-.arena-ranking-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; max-height: 46dvh; overflow-y: auto; }
-.arena-ranking-row.rank-1 { border-color: var(--gold); box-shadow: 0 0 0 2px var(--gold), 2px 2px 0 var(--ink); }
-.arena-ranking-row.rank-2 { border-color: color-mix(in srgb, var(--ink) 42%, var(--white)); }
-.arena-ranking-row.rank-3 { border-color: color-mix(in srgb, var(--gold) 62%, var(--ink)); }
+/* ランキング: 自分の順位(表彰台の下に1行)と「あなた」印 */
+.arena-ranking-mine { font-size: var(--fs-sm); font-weight: 950; color: var(--plum); margin: 8px 0 0; text-align: center; }
 .arena-ranking-you {
   flex: 0 0 auto; font-size: var(--fs-xs); font-weight: 900; color: var(--white);
   background: var(--plum); border: 1.5px solid var(--ink); border-radius: 999px; padding: 1px 8px;
@@ -16554,7 +16586,6 @@ body.field-ui-blocked #hud {
   .arena-fighter-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 .arena-ranking-rank { color: var(--plum); }
-.arena-ranking-row.rank-1 .arena-ranking-rank { color: var(--gold); }
 
 /* スマホ横持ち(844x390級): VSは3列を保ち、ロビーの入口・部屋も横並びを保つ */
 @media (orientation: landscape) and (max-height: 540px) and (min-width: 700px) {

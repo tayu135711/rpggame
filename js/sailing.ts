@@ -283,7 +283,10 @@ function sailTreasureMapForChest(
   rand: () => number,
 ): string | null {
   const grantable = (id: string) => !owned(id) && !collected(id);
-  if (input.rarity === 'gold' && !input.starCapped && grantable('t1b')) {
+  // 2026/12/10 修正(再点検): 無限の島の金箱は星5対策で星上限つきになったが、
+  // 地図枠だけは対象に残す(既存セーブで本線の金箱を開け切った場合の t1b 入手源)。
+  const infiniteGold = /^infinite-\d+-f\d+-gold-\d+-\d+$/.test(input.chestId || '');
+  if (input.rarity === 'gold' && (!input.starCapped || infiniteGold) && grantable('t1b')) {
     if ((input.stageNo !== null && input.stageNo >= 5) || rand() < 0.3) return 't1b';
     return null;
   }

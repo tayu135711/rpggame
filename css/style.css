@@ -2125,6 +2125,17 @@ body #battle-actions {
   color: var(--red);
   margin-bottom: 1px;
 }
+/* 2026/12/10 追加(ボット参戦): ボットの味方のカード印 */
+.ally-card-bot {
+  font-size: var(--fs-xs);
+  font-weight: 900;
+  color: var(--white);
+  background: var(--blue);
+  border-radius: 4px;
+  padding: 0 4px;
+  margin-bottom: 1px;
+  text-align: center;
+}
 /* 2026/12/09 追加(戦闘リタイア): 協力で離脱した味方のカード */
 .ally-card.coop-retired { opacity: 0.55; filter: grayscale(0.7); }
 .ally-card-retired {
@@ -16027,6 +16038,17 @@ body.field-ui-blocked #hud {
 .coop-member-fighters { font-size: var(--fs-xs); font-weight: 700; opacity: .8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .coop-ready-badge { flex: 0 0 auto; font-size: var(--fs-xs); font-weight: 950; padding: 2px 9px; border-radius: 999px; border: 1.5px solid var(--ink); background: var(--paper); opacity: .75; }
 .coop-ready-badge.ready { background: var(--green); color: var(--white); opacity: 1; }
+
+/* ボット参戦(2026/12/10) */
+.coop-bot-list, .coop-bot-candidates { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+.coop-bot-row {
+  display: flex; align-items: center; gap: 8px; padding: 6px 8px;
+  background: var(--cream); border: 2px dashed var(--blue); border-radius: 10px;
+}
+.coop-bot-call-btn, .coop-bot-remove-btn, .coop-bot-fetch-btn { flex: 0 0 auto; }
+.coop-bot-fetch-btn { margin-top: 6px; }
+.coop-bot-error { font-size: var(--fs-xs); font-weight: 700; color: var(--c-red-200); }
+.coop-bot-status { border-style: dashed; }
 
 /* 参加キャラ選択カード */
 .coop-fighter-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }

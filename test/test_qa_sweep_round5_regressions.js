@@ -75,8 +75,9 @@ function check(label, ok, detail) {
 
 // ---------- R5-3: 図鑑の発見数がタケオ込みで計算される ----------
 {
+  // 2026/12/10 追随: 発見の分子は実在する名前だけ数える形になった(タケオ分 +1 は維持)
   check('図鑑の発見数はタケオ分を含む discoveredCount で計算される',
-    dexSrc.includes('const discoveredCount = discovered.size + (takeoProfile ? 1 : 0);'));
+    dexSrc.includes('const discoveredCount = Array.from(discovered).filter') && dexSrc.includes('+ (takeoProfile ? 1 : 0);'));
   check('図鑑の進捗表示は discoveredCount を使う',
     dexSrc.includes('発見 ${discoveredCount}/${totalDexCount}'));
 }

@@ -2,9 +2,9 @@
  * test/test_allout_single_target.js — 総攻撃は単体攻撃の回帰チェック (2026/12/07 仕様確定)
  * 仕様(ユーザー確定): 総攻撃は全体攻撃ではなく、選んでいる敵1体への単体攻撃。
  * - 通常総攻撃: ロックの有無にかかわらず、押した時点で選ばれていた敵に全員で集中する。
- *   対象が倒れたら次の生存敵へ1回だけ選び直し、以後も集中する(分散しない)。
+ *   2026/12/10 仕様変更: 対象が倒れたら次の敵へ乗り換えず、総攻撃はそこで終了する。
  * - 特殊総攻撃(連携攻撃): coopPickTarget で1体だけを狙い、ダメージはその敵だけに入る。
- *   途中で倒れたら生存者へ乗り換える(全体には当たらない)。
+ *   2026/12/10 仕様変更: 途中で倒れたら乗り換えずに終了する(全体には当たらない)。
  * 実行方法: node test/test_allout_single_target.js
  */
 const fs = require('fs');
@@ -28,14 +28,14 @@ const body = fnMatch ? fnMatch[0] : '';
 check('分散ローテーション(enemyRotation)が無い', !/enemyRotation/.test(body),
   'ロックなしで敵を順番に分散して狙う処理が残っている');
 check('押した時点の選択対象を集中先にする(focusEnemyAtStart)', /focusEnemyAtStart/.test(body));
-check('集中先が倒れたら次の生存敵へ選び直す', /if \(!focusTarget \|\| focusTarget\.hp <= 0\) focusTarget = aliveEnemies\[0\]/.test(body));
+check('集中先が倒れたら総攻撃は終了する(乗り換えない)', !/focusTarget = aliveEnemies\[0\]/.test(body) && /focusTarget\.hp <= 0[\s\S]{0,200}?break;/.test(body));
 check('ダメージは集中先の敵だけに入る', /target\.hp -= dmg/.test(body) && !/enemies\.forEach\([^)]*hp -=/.test(body));
 
 // --- 特殊総攻撃(連携攻撃) ---
 check('連携攻撃の対象は coopPickTarget で1体に決まる', /function coopPickTarget/.test(coop) && /let target = coopPickTarget\(lockedTarget\)/.test(coop));
 check('連携攻撃のダメージは対象1体だけに入る', /target\.hp -= row\.dmg/.test(coop) && /target\.hp -= plan\.finisher/.test(coop));
 check('連携攻撃に全体ダメージのループが無い', !/enemies\.forEach\([^)]*hp -=/.test(coop) && !/aliveEnemies\.forEach/.test(coop));
-check('対象が倒れたら生存者へ乗り換える(retargetCoopIfNeeded)', /retargetCoopIfNeeded/.test(coop));
+check('対象が倒れたら乗り換えずに終了する(retargetCoopIfNeededが無い)', !/retargetCoopIfNeeded/.test(coop) && /coopTargetAlive/.test(coop));
 
 // =========================================================
 // 挙動チェック: 実際の関数を jsdom 上で動かし、敵3体のHPの減り方で単体か確かめる
@@ -153,11 +153,12 @@ for (const relPath of legacyScripts) {
     ev('__enemies[2].hp') < 1000 && ev('__enemies[0].hp') === 1000 && ev('__enemies[1].hp') === 1000,
     'hps=' + ev('__hps()'));
 
-  // Case C: 通常総攻撃で対象(敵B)が途中で倒れたら、残りは次の生存敵(敵A)に集中し、敵Cには当たらない。
+  // Case C: 通常総攻撃で対象(敵B)が途中で倒れたら、総攻撃はそこで終了する。
+  // 2026/12/10 仕様変更: 次の生存敵(敵A)へ乗り換えず、敵A・敵Cには当たらない。
   ev('__reset(); __enemies[1].hp = 5; nutrientBuffer.length = 0; battleState.targetIdx = 1; battleState.isLockedOn = false; queuedAllOutLockedTarget = __enemies[1]; queuedAllOutWasLocked = false;');
   await ev('executeAllOutAttack(__fighters, false, null)');
-  check('挙動C: 対象が途中で倒れたら次の生存敵に集中し、3体目には当たらない',
-    ev('__enemies[1].hp') <= 0 && ev('__enemies[0].hp') < 1000 && ev('__enemies[2].hp') === 1000,
+  check('挙動C: 対象が途中で倒れたら総攻撃は終了し、他の敵には当たらない',
+    ev('__enemies[1].hp') <= 0 && ev('__enemies[0].hp') === 1000 && ev('__enemies[2].hp') === 1000,
     'hps=' + ev('__hps()'));
 
   console.log(`総攻撃単体チェック: ${failed ? failed + ' failed' : 'all passed'}`);

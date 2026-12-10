@@ -652,7 +652,11 @@ function coopPlanDamage(fighters: Fighter[], target: BattleEnemy, element: strin
     if (impairment && (impairment.failed || impairment.missed)) {
       return { fighter: f, dmg: 0, crit: false, blocked: true, note: impairment.reasonText || 'ふらふらで うまく うごけない' };
     }
-    let dmg = Math.max(1, Math.round(f.atk + Math.random() * 5));
+    // 2026/12/10 追加(総攻撃の強さ調整): 通常総攻撃と同じく1人ぶんに
+    // ALL_OUT_DAMAGE_MULT(0.42)を掛ける。属性相性・自属性・コンボ倍率はその上に乗るため、
+    // 栄養を使う連携攻撃は通常総攻撃より明確に強いまま(config.ts の実測コメント参照)。
+    const allOutMult = (typeof (window as any).ALL_OUT_DAMAGE_MULT === 'number') ? (window as any).ALL_OUT_DAMAGE_MULT : 1;
+    let dmg = Math.max(1, Math.round((f.atk + Math.random() * 5) * allOutMult));
     if ((f.atkDebuffTurns || 0) > 0) dmg = Math.round(dmg * (f.atkDebuffMult ?? 1));
     if ((f.atkBuffTurns || 0) > 0) dmg = Math.round(dmg * (f.atkBuffMult ?? 1));
     // 2026/12/03 追加(バグ修正の弾・B4): おこりの味方はこうげき力が上がる(既定1.3倍)。
@@ -782,7 +786,10 @@ function applyNutrientComboEffects(
   }
 
   // --- 敵へのデバフ ---
-  if (comboPlan.atkDebuff) {
+  // 2026/12/10 仕様変更: 対象が倒れている場合は敵側の効果(デバフ・弱点ボーナス)を
+  // 付けない。味方へのバフ・回復・弱体解除はコンボの報酬としてそのまま適用する。
+  const targetAlive = target.hp > 0;
+  if (targetAlive && comboPlan.atkDebuff) {
     // 既存より強い方(=値が小さい方)だけ残す。既存のとくぎには影響しない。
     const cur = target.atkDebuffMult ?? 1;
     const next = Math.min(cur, comboPlan.atkDebuff);
@@ -792,7 +799,7 @@ function applyNutrientComboEffects(
     target.atkDebuffTurns = Math.max(target.atkDebuffTurns ?? 0, turns);
     msgs.push(`敵の攻撃力ダウン(${turns}T)`);
   }
-  if (comboPlan.defDebuff) {
+  if (targetAlive && comboPlan.defDebuff) {
     // 敵の defBuffMult は 1.15 などで「大きいほど被ダメが増える」(味方と逆)
     // 大きい方を残す(強いデバフを維持する)
     const cur = target.defBuffMult ?? 1;
@@ -811,13 +818,17 @@ function applyNutrientComboEffects(
     const weak: string = (window as any).getEnemyNutrientWeakness(target.type);
     const spent: string[] = comboPlan.nutrientsToSpend || [];
     if (weak && spent.includes(weak)) {
-      weaknessHit = true;
       // 図鑑の栄養メモ用: この敵の弱点をついたことを記録する(初めてのときだけセーブもする)
+      // 対象が倒れていても「弱点をついた」事実は記録する(ボーナスダメージだけ付けない)。
       if (typeof window.markWeaknessDiscovered === 'function') {
         if (window.markWeaknessDiscovered(target.type.name) && typeof window.saveGame === 'function') {
           window.saveGame(false);
         }
       }
+      if (!targetAlive) {
+        // 対象死亡で打ち切った場合は弱点ボーナス・足止めを付けない
+      } else {
+      weaknessHit = true;
       // 弱点ボーナス: 合計ダメージの25%を追加 (割合は stomach.ts の NUTRIENT_WEAKNESS_BONUS_RATE)
       bonusDmg = Math.max(1, Math.round(baseSum * NUTRIENT_WEAKNESS_BONUS_RATE));
       target.hp -= bonusDmg;
@@ -845,6 +856,7 @@ function applyNutrientComboEffects(
       // 中身はトースト表示で、ターン進行は止めない(stomach.ts の maybeShowWeaknessHitTip)。
       if (typeof window !== 'undefined' && typeof (window as any).maybeShowWeaknessHitTip === 'function') {
         (window as any).maybeShowWeaknessHitTip();
+      }
       }
     }
   }
@@ -960,34 +972,14 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient, balanc
     }
   };
 
-  // 2026/12/03 追加(cn): 的が途中で倒れたら、複数敵のときだけ生存者へ乗り換える。
-  // 通常総攻撃と同じ考え方(倒れたら次の生存者へ)。単体敵では乗り換え先が無いので、
-  // 今まで通り最後まで演出する(既存テスト test_coop_attack.js の期待)。
-  // 乗り換え時は、ダメージ・炎の柱・カメラの中心(cx/cz)・targetIdx も新しい的へ移す。
-  // ダメージの数値(開始前に確定したプラン)は変えない。
-  const retargetCoopIfNeeded = (): boolean => {
-    if (!target || target.hp > 0) return false;
-    if (!battleState || battleState.enemies.length <= 1) return false;
-    const next = battleState.enemies.find((en: BattleEnemy) => en.hp > 0);
-    if (!next) return false;
-    const nextMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(next) : next.mesh;
-    if (!nextMesh) return false;
-    target = next;
-    tMesh = nextMesh;
-    cx = (tMesh.userData.baseX !== undefined) ? tMesh.userData.baseX : tMesh.position.x;
-    cz = (tMesh.userData.baseZ !== undefined) ? tMesh.userData.baseZ : tMesh.position.z;
-    ctx.cx = cx;
-    ctx.cz = cz;
-    const nextIdx = battleState.enemies.indexOf(target);
-    if (nextIdx !== -1) battleState.targetIdx = nextIdx;
-    // 炎の柱は集結の開始(5.2秒)まで現れないので、それより前なら新しい的の足元へ移す。
-    // 既に柱が立っている(集結以降)場合は動かさない。
-    if (battleNow() - start < COOP_PHASE.gatherFrom) {
-      disposePillar();
-      disposePillar = spawnCoopFirePillar(cx, cz, start + COOP_PHASE.gatherFrom, element);
-    }
-    return true;
-  };
+  // 2026/12/10 仕様変更(ユーザー決定): 的が途中で倒れたら次の敵へ乗り換えず、
+  // 連携攻撃はそこで終了する(通常総攻撃と同じ終了条件)。残りの突撃と
+  // フィニッシュのダメージは行わない。実際に与えたダメージだけを合計に数える。
+  // (2026/12/03 の「複数敵のときだけ生存者へ乗り換える」はこの仕様で置き換えた)
+  let appliedSum = 0;
+  let appliedFinisher = 0;
+  let coopEndedByKill = false;
+  const coopTargetAlive = (): boolean => !!target && target.hp > 0;
 
   // --- 時刻どおりに起こす出来事 ---
   const events: { at: number; run: () => void }[] = [];
@@ -1021,13 +1013,14 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient, balanc
   plan.rows.forEach((row, i) => {
     events.push({ at: coopStrikeStart(i, n) + 40, run: () => { if (window.SFX && typeof window.SFX.attack === 'function') window.SFX.attack('thrust'); } });
     events.push({ at: coopStrikeImpactAt(i, n), run: () => {
-      // 2026/12/03 追加(cn): 前の突撃で的が倒れていたら、ここで生存者へ乗り換える。
-      retargetCoopIfNeeded();
+      // 2026/12/10 仕様変更: 前の突撃で的が倒れていたら、乗り換えずにここで終了する。
+      if (!coopTargetAlive()) { coopEndedByKill = true; return; }
       if (row.blocked) {
         log(`<span style="color:#a08a3a;">${escapeHtml(row.fighter.name)}は ${row.note}</span>`);
         return;
       }
       target.hp -= row.dmg;
+      appliedSum += row.dmg;
       // 2026/12/02 追加(技ログ): 連携攻撃は logDamage を通らないので、ここで技ごとに数える。OFFなら何もしない。
       if (typeof window !== 'undefined' && typeof window.skillLogRecordHit === 'function') window.skillLogRecordHit(row.fighter.name, target.type.name, row.dmg, { crit: row.crit, skill: (comboPlan && comboPlan.name) || '連携攻撃' });
       if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(tMesh, { big: false, damage: row.dmg, critical: row.crit, weakness: plan.affinity > 1.0, sourceMesh: meshes[i] || null });
@@ -1055,11 +1048,12 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient, balanc
 
   // 叩きつけ: フィニッシュ
   events.push({ at: COOP_PHASE.gatherEnd + 100, run: () => {
-    // 2026/12/03 追加(cn): 乱舞で的が倒れていたら、フィニッシュも生存者へ向ける。
-    retargetCoopIfNeeded();
+    // 2026/12/10 仕様変更: 乱舞で的が倒れていたら、フィニッシュは行わない(乗り換えない)。
+    if (!coopTargetAlive()) { coopEndedByKill = true; return; }
     if (balanced) shatterBalancedNutritionBurst();
     if (plan.finisher > 0) {
       target.hp -= plan.finisher;
+      appliedFinisher = plan.finisher;
       if (typeof window.showDamagePopup === 'function') window.showDamagePopup(plan.finisher, true, false, 'enemy', false);
       updateHpBar();
     }
@@ -1090,8 +1084,11 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient, balanc
   let weaknessHit = false;
   // 2026/11/19 修正: 以前はコンボのときだけ呼んでいたため、単発の連携攻撃で弱点の栄養を使っても
   // 弱点ヒットが起きなかった(画面には「弱点で大ダメージ」と出ていたのに)。単発でも弱点判定をする。
+  if (coopEndedByKill) log('対象を たおした！ れんけいこうげきは ここまで！');
   if (comboPlan && typeof applyNutrientComboEffects === 'function') {
-    const fx = applyNutrientComboEffects(comboPlan, fighters, target, plan.sum + plan.finisher);
+    // 2026/12/10 仕様変更: 弱点ボーナスの土台は「実際に与えたダメージ」にする
+    // (対象死亡で打ち切った分は数えない)。
+    const fx = applyNutrientComboEffects(comboPlan, fighters, target, appliedSum + appliedFinisher);
     bonusDmg = fx.bonusDmg;
     weaknessHit = fx.weaknessHit;
     if (fx.toastMsg && typeof window.showToast === 'function') {
@@ -1121,7 +1118,8 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient, balanc
     updateAllyHpList();
   }
 
-  const total = plan.sum + plan.finisher + bonusDmg;
+  // 2026/12/10 仕様変更: 合計は実際に与えたダメージだけを数える(打ち切り分は含めない)。
+  const total = appliedSum + appliedFinisher + bonusDmg;
   const affinityText = plan.affinity > 1.0 ? '（こうかばつぐん）' : plan.affinity < 1.0 ? '（いまひとつ）' : '';
   const weaknessText = weaknessHit ? ` 【💥弱点ヒット！ +${bonusDmg}】` : '';
   if (typeof window.setBattleActionStatus === 'function') {

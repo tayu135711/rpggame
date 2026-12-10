@@ -77,7 +77,7 @@ const SAIL_PORTS: SailPortDef[] = [
   { stageNo: 2,  name: 'わがしのしま',       x: 146, z: -122,  landRadius: 15, areaId: 1, kind: 'island', sandColor: 0xe8d8a8, landColor: 0x77b255 },
   // 第2海域「うみかぜ海」
   { stageNo: 3,  name: 'フルーツパーラーのしま', x: 881, z: -99,  landRadius: 15, areaId: 2, kind: 'island', sandColor: 0xf0dfae, landColor: 0x8fce62 },
-  { stageNo: 4,  name: 'カニ軍団のしま',     x: 1136, z: -85,  landRadius: 15, areaId: 2, kind: 'island', sandColor: 0xe6cf9e, landColor: 0x9db98a },
+  { stageNo: 4,  name: 'カニ軍団のしま',     x: 1136, z: -85,  landRadius: 15, areaId: 2, kind: 'island', sandColor: 0xdfc184, landColor: 0x7ca85c },
   { stageNo: 5,  name: '海の精霊の修行の場', x: 973, z: -197, landRadius: 15, areaId: 2, kind: 'island', sandColor: 0xd8ecf2, landColor: 0x7fc4c9 },
   { stageNo: 6,  name: '魚介のしま',         x: 1160, z: 68,   landRadius: 15, areaId: 2, kind: 'island', sandColor: 0xe8d8a8, landColor: 0x6fae5e },
   // 第3海域「あらなみ海」
@@ -2209,6 +2209,17 @@ function sailGlowMat(color: number): any {
   return new THREE.MeshBasicMaterial({ color });
 }
 
+/** 島名看板の柱 (看板を地形より高く立てて読みやすくする。2026/12/10 実機指摘) */
+function sailAddSignPosts(g: any, x: number, z: number, rotY: number): void {
+  const postMat = sailMat(0x5a4230);
+  [-1.7, 1.7].forEach((side) => {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.17, 2.6, 6), postMat);
+    post.position.set(x + Math.cos(rotY) * side, 1.3, z - Math.sin(rotY) * side);
+    post.userData.sailSignPost = true;
+    g.add(post);
+  });
+}
+
 function buildSailIslandBase(port: SailPortDef): any {
   const g = new THREE.Group();
   const sand = new THREE.Mesh(new THREE.CircleGeometry(port.landRadius + 1.6, 24), sailMat(port.sandColor));
@@ -2235,13 +2246,16 @@ function buildSailIslandBase(port: SailPortDef): any {
   pier.rotation.y = Math.atan2(dockLocal.x, dockLocal.z);
   g.add(pier);
   // 島名の看板 (桟橋の付け根に立て、海域の中心のほうを向ける)
+  // 2026/12/10 修正(実機指摘): 看板が低く島の地形と重なって読みにくかった。
+  // 桟橋側へ少し出し、柱つきで高く立てて地形より上に読める位置へ置く。
   if (typeof buildSignboard === 'function') {
     const sign = buildSignboard(port.name, '#fff8ec');
     sign.userData.sailSignStageNo = port.stageNo;
     sign.scale.setScalar(4.4);
-    sign.position.set(ux * (port.landRadius - 1.5), 1.1, uz * (port.landRadius - 1.5));
+    sign.position.set(ux * (port.landRadius + 0.4), 2.5, uz * (port.landRadius + 0.4));
     sign.rotation.y = Math.atan2(ux, uz);
     g.add(sign);
+    sailAddSignPosts(g, sign.position.x, sign.position.z, sign.rotation.y);
   }
   return g;
 }
@@ -2627,9 +2641,10 @@ function buildSailSpireIsland(port: SailPortDef): any {
     const sign = buildSignboard(port.name, '#fff8ec');
     sign.userData.sailSignStageNo = port.stageNo;
     sign.scale.setScalar(4.2);
-    sign.position.set(ux * (port.landRadius - 0.5), 1.1, uz * (port.landRadius - 0.5));
+    sign.position.set(ux * (port.landRadius + 0.4), 2.5, uz * (port.landRadius + 0.4));
     sign.rotation.y = Math.atan2(ux, uz);
     g.add(sign);
+    sailAddSignPosts(g, sign.position.x, sign.position.z, sign.rotation.y);
   }
   return g;
 }
@@ -2649,7 +2664,7 @@ const sailIslandVisuals: any[] = [];
 
 function sailBuildConcealFog(port: SailPortDef): any {
   const g = new THREE.Group();
-  const fogMat = new THREE.MeshStandardMaterial({ color: 0xc3ced6, flatShading: true, transparent: true, opacity: 0.55 });
+  const fogMat = new THREE.MeshStandardMaterial({ color: 0xc3ced6, flatShading: true, transparent: true, opacity: 0.42 });
   const r = port.landRadius;
   [[0, 0, r * 0.62], [-r * 0.5, r * 0.3, r * 0.42], [r * 0.5, -r * 0.25, r * 0.46], [r * 0.15, r * 0.55, r * 0.38], [-r * 0.2, -r * 0.5, r * 0.4]].forEach(([x, z, s]) => {
     const puff = new THREE.Mesh(new THREE.SphereGeometry(s, 8, 6), fogMat);
@@ -2659,7 +2674,7 @@ function sailBuildConcealFog(port: SailPortDef): any {
   });
   const dome = new THREE.Mesh(
     new THREE.SphereGeometry(r * 1.05, 14, 9),
-    new THREE.MeshBasicMaterial({ color: 0xd7e2ea, transparent: true, opacity: 0.28, depthWrite: false })
+    new THREE.MeshBasicMaterial({ color: 0xd7e2ea, transparent: true, opacity: 0.15, depthWrite: false })
   );
   dome.scale.y = 0.42;
   dome.position.y = 0.6;
@@ -2708,8 +2723,11 @@ function sailApplyIslandConcealment(entry: any): void {
       if (o.userData.sailOrigColor === undefined) o.userData.sailOrigColor = o.material.color.getHex();
       o.material.color.setHex(concealed ? 0x9fb0bc : o.userData.sailOrigColor);
     } else if (o.userData && o.userData.sailBasePart) {
+      // 2026/12/10 修正(実機指摘): 旧霧色は砂と草の明度差が小さく、
+      // 島全体が白っぽい塊に見えて形が読み取れなかった。砂は暖かい
+      // 薄色・草は深い緑灰にして、霧の中でも島の層が分かる差を付ける。
       o.material.color.setHex(concealed
-        ? (o.userData.sailBasePart === 'sand' ? 0xb9c4c9 : 0x8fa3a8)
+        ? (o.userData.sailBasePart === 'sand' ? 0xcdbfa0 : 0x6e8f78)
         : o.userData.sailOrigColor);
     }
   });

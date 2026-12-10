@@ -4285,8 +4285,8 @@ async function performBossSummonAlly(e: BattleEnemy): Promise<void> {
     if (typeof window.setSkillCameraStyle === 'function') window.setSkillCameraStyle('wide');
   }
   log(`<span style="color:var(--dark);">${e.type.name}の 「${e.type.summonMoveName || 'てかを よぶ'}」！</span>`);
-  // 2026/12/08 変更(音): 声素材は菌王とトレーナーにだけ付ける(ユーザーの指定)。菌王の召喚は「出でよ、我がしもべよ！」
-  if ((e as any).enemyTypeIdx === 54 && typeof window.SFX !== 'undefined' && typeof window.SFX.voice === 'function') window.SFX.voice('vSummon');
+  // 2026/12/10 変更(音): 菌王の召喚は3形態とも「出でよ、我がしもべよ！」(声素材は菌王とトレーナーにだけ付ける)
+  if ([52, 53, 54].includes((e as any).enemyTypeIdx) && typeof window.SFX !== 'undefined' && typeof window.SFX.voice === 'function') window.SFX.voice('vSummon');
   if (typeof window.showSkillBanner === 'function') window.showSkillBanner(e.type.summonMoveName || 'てかを よぶ', bossElement);
   if (typeof window.triggerAttackMotion === 'function') window.triggerAttackMotion(mesh, { x: 0, z: 1 }, 'roll', { element: bossElement });
   const summonMotionMs = (typeof window.getAttackMotionDuration === 'function') ? window.getAttackMotionDuration('roll', true) : 1150;
@@ -4559,9 +4559,10 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
   // 2026/12/03(第14弾 di): ためを大きく分かりやすくした。大きさ 1.08→1.20 倍、体が細かく震える、
   // 足元に属性色の光の輪が脈打つ。どれも見た目だけのもので、技の数値は変えていない。
   if (typeof window.SFX !== 'undefined' && typeof window.SFX.bossChargeUp === 'function') window.SFX.bossChargeUp();
-  // 2026/12/08 変更(音): ため中の声は菌王だけ「ヒッヒッヒ、死ぬがよい！」(声素材は菌王とトレーナーにだけ付ける)
-  if ((e as any).enemyTypeIdx === 54 && typeof window.SFX !== 'undefined' && typeof window.SFX.voice === 'function') {
-    window.SFX.voice('vVillain');
+  // 2026/12/10 変更(音): ため中の声は菌王(3形態)だけ「食らい尽くせ！」。
+  // 「ヒッヒッヒ、死ぬがよい！」は第1形態移行(本性をあらわす場面)へ移した。
+  if ([52, 53, 54].includes((e as any).enemyTypeIdx) && typeof window.SFX !== 'undefined' && typeof window.SFX.voice === 'function') {
+    window.SFX.voice('vDevour');
   }
   if (typeof window.spawnSkillChargeEffect === 'function') window.spawnSkillChargeEffect(mesh, bossElement2);
   if (typeof window.spawnBossChargeGlow === 'function') window.spawnBossChargeGlow(mesh, bossElement2);

@@ -8,6 +8,10 @@
     案内され、バックアップ復元の案内経路へ回らない。ファイル経由も同じ
   - cloud: サーバーのセーブが未来版のとき、競合・上書き・取り込みでサーバーの
     セーブを古い形式で上書きしない
+  - update409: サーバーが古いクライアントとして409(save_schema_downgrade /
+    client_downgrade / client_update_required)を返したら、同期を止めて
+    「ゲームを更新してください」と案内し、上書きの再試行をしない。
+    revision_conflict は従来どおり競合として扱う
   - pins: 版数まわりの固定(SAVE_VERSION・CLOUD_CLIENT_VERSION と package.json の一致)
   ケースごとに jsdom を作り直すため、引数なし実行時は子プロセスで各ケースを回す。
 */
@@ -18,7 +22,7 @@ const caseName = process.argv[2];
 if (!caseName) {
   const { spawnSync } = require('child_process');
   let failedCases = 0;
-  for (const c of ['v5', 'future', 'cloud', 'pins']) {
+  for (const c of ['v5', 'future', 'cloud', 'update409', 'pins']) {
     console.log(`=== ${c} ===`);
     const r = spawnSync(process.execPath, [__filename, c], { stdio: 'inherit' });
     if (r.status !== 0) failedCases++;
@@ -61,6 +65,11 @@ if (caseName === 'pins') {
     `client=${clientVersionMatch && clientVersionMatch[1]} pkg=${pkg.version}`);
   check('CLOUD_CLIENT_VERSION の更新手順がコメントに明記されている',
     /リリースごとに.*CLOUD_CLIENT_VERSION/.test(cloudSrc) || /CLOUD_CLIENT_VERSION.*リリースごと/.test(cloudSrc));
+  check('サーバー409(更新必須3種)の受け止めがある',
+    cloudSrc.includes('save_schema_downgrade') && cloudSrc.includes('client_downgrade')
+    && cloudSrc.includes('client_update_required') && cloudSrc.includes('cloudStopForUpdateRequired'));
+  check('更新必須409の案内文言が「ゲームを更新してください」である',
+    cloudSrc.includes("cloudShowUpdateGuidance('ゲームを更新してください。"));
   console.log(failed === 0 ? 'pins: 合格' : `pins: ${failed}件不合格`);
   process.exit(failed === 0 ? 0 : 1);
 }
@@ -130,6 +139,8 @@ function makeMockBackend() {
   const players = new Map();
   const devices = new Map();
   let seq = 0;
+  let putErrorCode = null;
+  let putAttempts = 0;
   const json = (status, body) => ({ status, json: async () => body });
   const err = (status, errorCode) => json(status, { errorCode, message: errorCode, retryable: false });
   const auth = (headers) => {
@@ -177,8 +188,12 @@ function makeMockBackend() {
       return json(200, { saveData: player.save, revision: player.revision, saveSchemaVersion: 5, updatedAt: new Date().toISOString(), arenaEligible: true });
     }
     if (p === '/api/v1/saves/me' && method === 'PUT') {
+      putAttempts++;
       const a = auth(headers); if (a.error) return a.error;
       const player = players.get(a.device.playerId);
+      if (putErrorCode) {
+        return json(409, { errorCode: putErrorCode, message: 'ゲームを更新してください', retryable: false, currentRevision: player.revision });
+      }
       if (body.baseRevision !== player.revision) {
         return json(409, { errorCode: 'revision_conflict', message: 'conflict', retryable: false, currentRevision: player.revision });
       }
@@ -199,6 +214,8 @@ function makeMockBackend() {
     const p = players.get(playerId);
     return p ? { save: p.save, revision: p.revision } : null;
   };
+  mockFetch.setPutError = (code) => { putErrorCode = code; };
+  mockFetch.putCount = () => putAttempts;
   return mockFetch;
 }
 
@@ -253,6 +270,11 @@ if (caseName === 'v5') {
   window.localStorage.setItem(`${SAVE_KEY}_savedAt`, '1000000');
   seedCloudState({ lastRevision: 1 });
   mock.seed({ playerId: 'player-1', deviceId: 'device-1', save: S_FUTURE, revision: 5 });
+} else if (caseName === 'update409') {
+  window.localStorage.setItem(SAVE_KEY, S_V4);
+  window.localStorage.setItem(`${SAVE_KEY}_savedAt`, '1000000');
+  seedCloudState({ lastRevision: 1 });
+  mock.seed({ playerId: 'player-1', deviceId: 'device-1', save: S_V4, revision: 1 });
 } else {
   console.error('unknown case', caseName);
   process.exit(2);
@@ -382,6 +404,47 @@ async function run() {
     const adopt = await ev('cloudAdoptCloudSaveDetailed()');
     check('取り込みが未来版を受け付けない', adopt === 'failed', `adopt=${adopt}`);
     check('取り込み失敗後もローカルが書き換わらない', localSave() === localAfterLoad);
+  }
+
+  if (caseName === 'update409') {
+    const loaded = ev('loadGame(false)');
+    check('前提: ローカル(v4)が読み込める', loaded === true, `loaded=${loaded}`);
+    const dialogVisible = () => {
+      const panel = document.getElementById('generic-confirm-panel');
+      return !!panel && panel.style.display === 'block';
+    };
+    const dialogText = () => (document.getElementById('generic-confirm-message') || {}).textContent || '';
+    // 起動時同期などが済むのを待ってから基準を取る
+    await sleep(600);
+    for (const code of ['save_schema_downgrade', 'client_downgrade', 'client_update_required']) {
+      ev('cloudCommStopped = false; cloudUpdateRequiredShown = false; cloudConflictPending = false; cloudLatestSaveData = null; cloudLastSyncedSaveData = null; cloudPermanentFailSaveData = null; cloudRetryAt = 0;');
+      ev("closeConfirmDialog()");
+      mock.setPutError(code);
+      const before = mock.putCount();
+      const serverBefore = mock.playerSave('player-1');
+      await ev('cloudSyncNow(true)');
+      await sleep(200);
+      check(`${code}: 同期PUTが1回だけ出る`, mock.putCount() === before + 1, `before=${before} after=${mock.putCount()}`);
+      check(`${code}: 同期が止まる(cloudCommStopped)`, ev('cloudCommStopped') === true);
+      check(`${code}: 「ゲームを更新してください」の案内が出る`,
+        dialogVisible() && dialogText().includes('ゲームを更新してください'), dialogText());
+      const server = mock.playerSave('player-1');
+      check(`${code}: サーバーのセーブが上書きされない`,
+        server && serverBefore && server.save === serverBefore.save && server.revision === serverBefore.revision);
+      // 再試行してもPUTは出ない
+      await ev('cloudSyncNow(true)');
+      await sleep(200);
+      check(`${code}: 再試行してもPUTが出ない`, mock.putCount() === before + 1, `count=${mock.putCount()}`);
+    }
+    // revision_conflict は従来どおり競合として扱う(更新必須と混同しない)
+    ev('cloudCommStopped = false; cloudUpdateRequiredShown = false; cloudConflictPending = false; cloudLatestSaveData = null; cloudLastSyncedSaveData = null; cloudPermanentFailSaveData = null; cloudRetryAt = 0;');
+    ev("closeConfirmDialog()");
+    mock.setPutError(null);
+    mock.seed({ playerId: 'player-1', deviceId: 'device-1', save: S_V4, revision: 5 });
+    await ev('cloudSyncNow(true)');
+    await sleep(600);
+    check('revision_conflict: 同期停止にならない', ev('cloudCommStopped') === false);
+    check('revision_conflict: 競合の選択が出る', bodyText().includes('どちらの続きから遊びますか'), toastText());
   }
 
   console.log(failed === 0 ? `${caseName}: 合格` : `${caseName}: ${failed}件不合格`);

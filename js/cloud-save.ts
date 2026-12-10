@@ -67,6 +67,24 @@ function cloudShowFutureSaveNotice(): void {
   }
 }
 
+// 2026/12/10 追加(旧クライアントのバージョンずれ対策): サーバーが「このクライアントは
+// 古い」として409で同期PUTを拒否したときの受け止め。同期を止めて更新を案内し、
+// 上書きの再試行はしない(再試行しても同じ拒否になるうえ、古い形式での上書きが
+// 新項目を消す事故につながるため)。同版でキーが消えるPUTはサーバー側で世代を
+// 保全して受け付けられるため、ここには来ない(通常の同期成功として扱う)。
+let cloudUpdateRequiredShown = false;
+function cloudIsUpdateRequiredCode(code: string): boolean {
+  return code === 'save_schema_downgrade' || code === 'client_downgrade' || code === 'client_update_required';
+}
+function cloudStopForUpdateRequired(): void {
+  cloudCommStopped = true;
+  if (cloudSyncTimer !== null) { window.clearTimeout(cloudSyncTimer); cloudSyncTimer = null; }
+  cloudSetStatus('stopped');
+  if (cloudUpdateRequiredShown) return;
+  cloudUpdateRequiredShown = true;
+  cloudShowUpdateGuidance('ゲームを更新してください。ページを再読み込みすると最新版になります。');
+}
+
 /** サーバーのセーブ文字列が未来版かどうか(壊れたJSONは未来版とみなさない)。 */
 function cloudIsFutureSaveData(saveData: string | null): boolean {
   if (typeof saveData !== 'string') return false;
@@ -381,6 +399,12 @@ async function cloudSyncNow(force = false): Promise<void> {
       if (cloudSyncTimer !== null) { window.clearTimeout(cloudSyncTimer); cloudSyncTimer = null; }
       cloudSetStatus('conflict');
       void cloudShowConflictDialog();
+      return;
+    }
+    // 2026/12/10 追加: サーバーが古いクライアントとして拒否した409は、
+    // 同期を止めて更新を案内する(上書きの再試行はしない)。
+    if (result.status === 409 && cloudIsUpdateRequiredCode(code)) {
+      cloudStopForUpdateRequired();
       return;
     }
     if (result.status === 401 && (code === 'device_transferred' || code === 'device_revoked')) {
@@ -1165,6 +1189,13 @@ async function cloudConfirmPending(): Promise<boolean> {
       return true;
     }
     const code = cloudErrorCode(result);
+    // 2026/12/10 追加: 確定(confirm)でも古いクライアントとして拒否されたら、
+    // 同期を止めて更新を案内する。pending は捨てない(更新後の再読み込みで
+    // まだ有効なら確定を再開できる)。
+    if (result.status === 409 && cloudIsUpdateRequiredCode(code)) {
+      cloudStopForUpdateRequired();
+      return false;
+    }
     if (result.status === 410 || code === 'pending_expired' || result.status === 401) {
       const operation = pending.operation;
       cloudState.pending = null;

@@ -50,7 +50,7 @@ const pctx = {
 };
 vm.createContext(pctx);
 vm.runInContext(strip('profile.ts', timingSrc + '\n' + profileSrc + '\n' + poolSrc)
-  + '\nthis.api = { getCharacterMotionProfile, resolveCharacterNormalMotion, resolveCharacterMotionIdentity, characterMotionProfileForMesh, pickEnemyNormalMotion, getAttackMotionDuration, getAttackMotionStrikeDelay, registerMotionParts, applyMotionParts, resetMotionParts, motionPartSwing };', pctx);
+  + '\nthis.api = { getCharacterMotionProfile, resolveCharacterNormalMotion, resolveCharacterMotionIdentity, characterMotionProfileForMesh, pickEnemyNormalMotion, getAttackMotionDuration, getAttackMotionStrikeDelay, registerMotionParts, applyMotionParts, resetMotionParts, motionPartSwing, sharpBodyPulse };', pctx);
 const api = pctx.api;
 
 const profiles = enemies.map(e => api.getCharacterMotionProfile(e));
@@ -409,6 +409,46 @@ api.applyMotionParts(partModel, 0.3, 0.55, 'bolt', prof);
 check('撃つ技では構えでパーツを前に出す(通常攻撃と違う形)', sidePart.node.rotation.x < sidePart.baseX - 0.4, String(sidePart.node.rotation.x));
 api.resetMotionParts(partModel);
 check('終わりには元の角度に戻る', sidePart.node.rotation.x === sidePart.baseX && sidePart.node.rotation.z === sidePart.baseZ);
+
+// 2026/12/10 試作(sharp): 溜め・加速・伸び・余韻の強化と、拍の区切り不変
+console.log('\n[試作] sharp代表キャラ');
+const sharpNames = ['まぐろ一太刀', '本まぐろ一太刀', 'マスクメロン将軍', '大将軍マスクメロン', '期限切れ缶づめ兵', 'もりのぬし'];
+for (const n of sharpNames) {
+  check(`sharp代表: ${n} は swingSharp`, api.getCharacterMotionProfile(n).swingSharp === true);
+}
+check('sharp代表以外は従来どおり(いちごスライム)', api.getCharacterMotionProfile('いちごスライム').swingSharp === false);
+check('期限切れ缶づめ兵は槍の突き(thrust)', api.getCharacterMotionProfile('期限切れ缶づめ兵').signatureMotion === 'thrust');
+{
+  // 構え: sharp は途中で -1 を行き過ぎ、構え終わりでは -1 に収まる
+  let minSharp = 0;
+  for (let t = 0.01; t < 0.39; t += 0.01) minSharp = Math.min(minSharp, api.motionPartSwing(t, 0.55, true));
+  check('sharp構え: 途中で少し行き過ぎる(溜めの張り)', minSharp < -1.02, String(minSharp));
+  check('sharp構え: 構え終わりは -1', Math.abs(api.motionPartSwing(0.39, 0.55, true) + 1) < 0.02, String(api.motionPartSwing(0.39, 0.55, true)));
+  // 発動: sharp は中盤で遅く、振り抜き直前で追いつく(加速)
+  const midT = 0.39 + 0.13; // 発動区間の中点
+  check('sharp発動: 中盤は通常より遅れている(加速の溜め)', api.motionPartSwing(midT, 0.55, true) < api.motionPartSwing(midT, 0.55, false),
+    `${api.motionPartSwing(midT, 0.55, true)} vs ${api.motionPartSwing(midT, 0.55, false)}`);
+  check('sharp発動: 振り抜きは +1(当たる瞬間は不変)', Math.abs(api.motionPartSwing(0.65, 0.55, true) - 1) < 0.02, String(api.motionPartSwing(0.65, 0.55, true)));
+  // 余韻: sharp は戻り中盤でも振れが残る
+  check('sharp余韻: 戻りの中盤で振れが長く残る', Math.abs(api.motionPartSwing(0.8, 0.55, true)) > Math.abs(api.motionPartSwing(0.8, 0.55, false)),
+    `${api.motionPartSwing(0.8, 0.55, true)} vs ${api.motionPartSwing(0.8, 0.55, false)}`);
+  check('sharp: t=0とt=1で0', api.motionPartSwing(0, 0.55, true) === 0 && api.motionPartSwing(1, 0.55, true) === 0);
+}
+{
+  // 体の伸び縮み: 構え終わりで沈み、命中直後で伸び、終わりに等倍へ戻る(連続)
+  const w = api.sharpBodyPulse(0.39, 0.55);
+  const s = api.sharpBodyPulse(0.61, 0.55);
+  const e = api.sharpBodyPulse(1, 0.55);
+  check('sharp体: 構え終わりで沈む(sy<1)', Math.abs(w.sy - 0.93) < 0.02 && w.sxz > 1, JSON.stringify(w));
+  check('sharp体: 命中直後で伸びる(sy>1.1)', Math.abs(s.sy - 1.13) < 0.02 && s.sxz < 1, JSON.stringify(s));
+  check('sharp体: 終わりは等倍', e.sy === 1 && e.sxz === 1, JSON.stringify(e));
+  // 区切りの前後で跳ばない
+  const before = api.sharpBodyPulse(0.609, 0.55).sy;
+  const after = api.sharpBodyPulse(0.611, 0.55).sy;
+  check('sharp体: 命中区切りで跳ばない', Math.abs(before - after) < 0.02, `${before} -> ${after}`);
+}
+check('sharp: 武器本体の踏み込みは加速する', fxSrc.includes('Math.pow(tp, 2.2)'));
+check('sharp: 斬撃の弧は振り抜き後も長く残る', fxSrc.includes('arcSharp'));
 
 // 全キャラ点検: 本体と味付けの重なり対策
 console.log('\n[点検] 組み合わせの重なり対策');

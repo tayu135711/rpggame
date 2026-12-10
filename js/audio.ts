@@ -667,6 +667,9 @@ const BGM_TRACK_GAIN: Record<string, number> = {
   'stage10.bin': 0.462, // -9.3 LUFS
   'stage105.bin': 0.462, // -9.3 LUFS
   'strong_enemy.bin': 0.496, // -9.9 LUFS (2026/12/10 PeriTune「Fight2」)
+  'ending.bin': 0.510, // -10.16 LUFS (2026/12/10 PeriTune「PV_Emotional」)
+  'village.bin': 0.496, // -9.91 LUFS (2026/12/10 PeriTune「Village_Fete」)
+  'stage9.bin': 0.505, // -10.08 LUFS (2026/12/10 PeriTune「Limpid_Water」)
 };
 let bgmTrackGainFactor = 1;
 function setBgmTrackGainForSrc(src?: string): void {
@@ -697,6 +700,9 @@ const BGM_LOOP_POINTS: Record<string, { start: number; end: number }> = {
   'strong_enemy.bin': { start: 0, end: 156.300 },
   'stage1.bin': { start: 0.566, end: 180.982 },
   'title.bin': { start: 0.321, end: 175.796 },
+  'ending.bin': { start: 0, end: 120.702 },
+  'village.bin': { start: 0.165, end: 100.064 },
+  'stage9.bin': { start: 0.404, end: 317.456 },
   'upbeat_area.bin': { start: 0.127, end: 203.985 },
 };
 let bgmLoopWatcherStarted = false;

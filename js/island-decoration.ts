@@ -2556,6 +2556,8 @@ function buildDexStandTrackList(): { label: string; path: string; loop: boolean 
     byPath.set(path, { labels: [label], path, loop });
   };
   add('タイトル', BGM_PATHS.title);
+  add('エンディング', BGM_PATHS.ending);
+  add('村', BGM_PATHS.village);
   add('島', BGM_PATHS.island);
   add('船の旅・ひだまり海', typeof getSailBgm === 'function' ? getSailBgm(1) : BGM_PATHS.sailArea1);
   add('船の旅・うみかぜ海', typeof getSailBgm === 'function' ? getSailBgm(2) : BGM_PATHS.sailArea2);

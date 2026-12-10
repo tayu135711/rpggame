@@ -345,7 +345,16 @@ async function waitForGateConfirm(label, timeoutMs = 30000) {
   const t0 = Date.now();
   let lastNudge = 0;
   while (Date.now() - t0 < timeoutMs) {
-    if (ev(`typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen`)) return;
+    // 偽の出口も同じ文面の確認を出すため、「確認が開いている」だけでは
+    // 本物のゲート確認と取り違える(はいを押すと入口へ戻される)。
+    // 本物のゲートが開いた印(bossGate.promptOpen)で判別し、
+    // 別の確認は「やめる」で閉じて待ち直す。
+    if (ev(`typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen`)) {
+      if (ev(`typeof bossGate !== 'undefined' && bossGate && bossGate.promptOpen === true`)) return;
+      click('#btn-generic-confirm-no');
+      await sleep(200);
+      continue;
+    }
     if (ev(`typeof battleState !== 'undefined' && !!battleState`)) {
       await driveBattle(() => '#btn-normal-atk', 120000);
       await drainDialogues(8000);
@@ -363,7 +372,15 @@ async function waitForGateConfirm(label, timeoutMs = 30000) {
           if (typeof closeIslandOverlay === 'function') closeIslandOverlay(); else io.style.display = 'none';
         }
       })();`);
-      ev(`player.position.set(bossGate.x - 9, 0, bossGate.z - 9);`);
+      // 退避先が偽の出口の近く(発火距離2.0)だと罠の確認が開いてしまうため、
+      // 偽の出口から離れた候補を選ぶ
+      ev(`(() => {
+        const gx = bossGate.x, gz = bossGate.z;
+        const cands = [[gx - 9, gz - 9], [gx + 9, gz - 9], [gx - 9, gz + 9], [gx + 9, gz + 9], [gx, gz + 12]];
+        const fes = (typeof fakeExits !== 'undefined' && Array.isArray(fakeExits)) ? fakeExits.filter(f => !f.used) : [];
+        const spot = cands.find(([x, z]) => fes.every(f => Math.hypot(x - f.x, z - f.z) > 4)) || cands[0];
+        player.position.set(spot[0], 0, spot[1]);
+      })();`);
       ev(`(() => { const io = document.getElementById('island-overlay'); if (io && typeof currentMapMode !== 'undefined' && currentMapMode === 'stage') io.style.display = 'none'; })();`);
       await sleep(700);
       ev(`player.position.set(bossGate.x, 0, bossGate.z - (bossGate.kind === 'stairs' ? 1.0 : 0));`); // 階段は踊り場

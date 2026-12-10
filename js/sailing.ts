@@ -740,8 +740,14 @@ const SAIL_CAM_ZOOM_MAX = 2.6;
 const SAIL_CAM_ZOOM_WHEEL_STEP = 1.12;
 /** 現在のズームが目標へ追いつく速さ (1/s)。急に跳ばず滑らかに引く/寄る */
 const SAIL_CAM_ZOOM_FOLLOW_RATE = 7;
-/** 上陸/帰港の確認を出す距離 */
-const SAIL_PROMPT_RADIUS = 7.5;
+/**
+ * 上陸/帰港の確認を出す距離 (2026/12/10 実機指摘で 7.5 → 13 へ拡大)。
+ * 港は「島の岸からの距離」(中心までの距離 − landRadius) で判定するので、
+ * HUD の「あと○m」と同じ物差しで、どの向きから近づいても あと13m で
+ * 確認が出る。以前は桟橋の先の点からの距離 7.5 だったため、桟橋の
+ * 反対側では あと1m まで近づいても出なかった。拠点の港は点からの距離。
+ */
+const SAIL_PROMPT_RADIUS = 13;
 
 /**
  * 岩礁 (当たり判定つきの障害物)。航路のど真ん中は避けて配置する。
@@ -1234,6 +1240,32 @@ function sailWhirlpoolBoostMult(state: SailWhirlpoolState, now: number): number 
 }
 
 /**
+ * ブースト演出の強さ (0〜1) を1ステップ進める (2026/12/10 実機指摘:
+ * 「渦潮に乗った！」は出るがスピード感が足りない)。加速の数値
+ * (最高速×1.6・3秒・クールダウン8秒) は変えず、FOV・スピードライン・
+ * 航跡・水しぶき・船の振動の見た目だけをこの値で滑らかに出し入れする。
+ * ブースト中は速く立ち上がり、終わったらゆっくり戻す。
+ */
+function sailBoostFxStep(fx: number, boosting: boolean, dt: number): number {
+  const target = boosting ? 1 : 0;
+  const rate = boosting ? 5 : 2.2;
+  const next = fx + (target - fx) * (1 - Math.exp(-rate * Math.max(0, dt)));
+  return Math.max(0, Math.min(1, next));
+}
+
+/** ブースト中のFOV (演出の強さ0では従来のFOVと完全一致、1で+7度) */
+function sailBoostFov(baseFov: number, fx: number): number {
+  const f = Math.max(0, Math.min(1, fx));
+  return baseFov + 7 * f;
+}
+
+/** ブースト中だけ出す航跡の濃さ (演出の強さ0では常に0 = 通常航行は無航跡のまま) */
+function sailBoostWakeFade(ageSec: number, speed: number, fx: number): number {
+  const f = Math.max(0, Math.min(1, fx));
+  return sailWakeFade(ageSec, speed) * f;
+}
+
+/**
  * 漂流物の報酬抽選 (r1 で種類、r2 で量)。経済を壊さない小ささに留める:
  * コイン (30〜60) / えさ+3 / あたり (コイン 90〜120)。
  */
@@ -1638,6 +1670,12 @@ let sailInfiniteIslandVisual: { group: any; fogRing: any; pillarMat: any } | nul
 let sailWhirlpoolVisuals: Array<{ def: SailWhirlpoolDef; group: any; mats: any[] }> = [];
 /** 渦潮ブーストの状態 (セッション内のみ) */
 let sailWhirlpoolState: SailWhirlpoolState = sailWhirlpoolInitialState();
+/** ブースト演出の強さ 0〜1 (FOV・スピードライン・航跡・水しぶき・振動の共通のつまみ) */
+let sailBoostFx = 0;
+/** ブースト中の水しぶき (再利用する小さな粒のプール。スマホでも重くならない量) */
+let sailBoostSpray: any = null;
+let sailBoostSprayData: Array<{ vx: number; vy: number; vz: number; life: number }> = [];
+let sailBoostSprayLastAt = 0;
 /** 魚影スポットの見た目 */
 let sailFishSpotVisuals: Array<{ def: SailFishSpotDef; ripples: any[]; shadow: any; phase: number }> = [];
 /** 漂流物の状態 (セーブには残さない、その航行かぎり) */
@@ -2205,6 +2243,24 @@ function sailIsShipDockUsable(stageNo: number): boolean {
   return isSailPortVisited(stageNo) && sailIsAreaOpen(sailAreaById(port.areaId));
 }
 
+/**
+ * 出航する港を決める (2026/12/10 実機指摘: ステージ選択で選んだ島の港から
+ * 出航できず、拠点の島から始まってしまっていた)。
+ * 希望の港 (ステージ選択で選んだステージ等) が停泊港として使えるならそこ、
+ * 使えない (港でない・未発見・海域が閉じている) なら今の停泊港、
+ * それも使えなければ拠点の島 (0)。希望が無いときは停泊港から。
+ * 出航の実行と「船で出航する」ボタンの表示の両方がこの判定を使うので、
+ * 表示と実際の出航港がずれない。
+ */
+function sailPickDepartureStageNo(
+  requestedStageNo: number | undefined,
+  dockStageNo: number,
+  isUsable: (stageNo: number) => boolean
+): number {
+  if (requestedStageNo !== undefined && isUsable(requestedStageNo)) return requestedStageNo;
+  return isUsable(dockStageNo) ? dockStageNo : 0;
+}
+
 /* ---------------------------------------------------------
    セーブ (任意項目 sailing)。「航行中」の状態は保存しない。
 --------------------------------------------------------- */
@@ -2339,9 +2395,9 @@ function sailGlowMat(color: number): any {
 /** 島名看板の柱 (看板を地形より高く立てて読みやすくする。2026/12/10 実機指摘) */
 function sailAddSignPosts(g: any, x: number, z: number, rotY: number): void {
   const postMat = sailMat(0x5a4230);
-  [-1.7, 1.7].forEach((side) => {
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.17, 2.6, 6), postMat);
-    post.position.set(x + Math.cos(rotY) * side, 1.3, z - Math.sin(rotY) * side);
+  [-2.2, 2.2].forEach((side) => {
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.17, 3.4, 6), postMat);
+    post.position.set(x + Math.cos(rotY) * side, 1.7, z - Math.sin(rotY) * side);
     post.userData.sailSignPost = true;
     g.add(post);
   });
@@ -2375,11 +2431,14 @@ function buildSailIslandBase(port: SailPortDef): any {
   // 島名の看板 (桟橋の付け根に立て、海域の中心のほうを向ける)
   // 2026/12/10 修正(実機指摘): 看板が低く島の地形と重なって読みにくかった。
   // 桟橋側へ少し出し、柱つきで高く立てて地形より上に読める位置へ置く。
+  // 同日再修正: 文字が小さく、手前の結晶 (高さ約4.2) に隠れて読めなかった。
+  // 看板を大きく (scale 5.6)・高く (y3.3、上端約4.6) し、少し沖へ出して
+  // 飾りより上に読める位置にした。文字自体の高解像度化は buildSignboard 側。
   if (typeof buildSignboard === 'function') {
     const sign = buildSignboard(port.name, '#fff8ec');
     sign.userData.sailSignStageNo = port.stageNo;
-    sign.scale.setScalar(4.4);
-    sign.position.set(ux * (port.landRadius + 0.4), 2.5, uz * (port.landRadius + 0.4));
+    sign.scale.setScalar(5.6);
+    sign.position.set(ux * (port.landRadius + 0.8), 3.3, uz * (port.landRadius + 0.8));
     sign.rotation.y = Math.atan2(ux, uz);
     g.add(sign);
     sailAddSignPosts(g, sign.position.x, sign.position.z, sign.rotation.y);
@@ -2767,8 +2826,9 @@ function buildSailSpireIsland(port: SailPortDef): any {
   if (typeof buildSignboard === 'function') {
     const sign = buildSignboard(port.name, '#fff8ec');
     sign.userData.sailSignStageNo = port.stageNo;
-    sign.scale.setScalar(4.2);
-    sign.position.set(ux * (port.landRadius + 0.4), 2.5, uz * (port.landRadius + 0.4));
+    // 2026/12/10 再修正: 通常の島と同じく大きく・高く・少し沖へ (門より上に読める位置)
+    sign.scale.setScalar(5.4);
+    sign.position.set(ux * (port.landRadius + 0.8), 3.3, uz * (port.landRadius + 0.8));
     sign.rotation.y = Math.atan2(ux, uz);
     g.add(sign);
     sailAddSignPosts(g, sign.position.x, sign.position.z, sign.rotation.y);
@@ -4208,10 +4268,10 @@ function startSailing(startStageNo?: number): void {
   // 出航時点で発見記録を進行記録とそろえる (クリア直後の出航でも
   // クリア済みの島が「？？？」にならないように)
   backfillSailVisitedPorts();
-  // 出航する港を決める。停泊港が使えない状態 (未発見・海域が閉じている等)
-  // なら拠点の島から始める
-  const wantDock = startStageNo !== undefined ? startStageNo : sailShipDockStageNo;
-  const departureStageNo = sailIsShipDockUsable(wantDock) ? wantDock : 0;
+  // 出航する港を決める。希望の港 (ステージ選択で選んだ島・直接移動先) が
+  // 使えるならそこ、使えない状態 (港でない・未発見・海域が閉じている等)
+  // なら停泊港、それも駄目なら拠点の島から始める
+  const departureStageNo = sailPickDepartureStageNo(startStageNo, sailShipDockStageNo, sailIsShipDockUsable);
   const departurePort = sailPortByStage(departureStageNo);
   sailShipDockStageNo = departureStageNo;
   // 2026/12/09 追加: 初回出航の案内は出航した時点で役目を終える (セーブにも残す)
@@ -4269,9 +4329,13 @@ function startSailing(startStageNo?: number): void {
   sailCamYaw = sailHeading;
   sailTime = 0;
   sailWhirlpoolState = sailWhirlpoolInitialState();
+  sailBoostFx = 0;
   sailPromptTarget = null;
   sailDeclinedKey = null;
   sailHomeArmed = false; // 港を離れるまでは帰港確認を出さない (出航直後に誤って出ないように)
+  // 2026/12/10 追加: 出航した港の上陸確認も、港を離れるまでは出さない
+  // (出航直後に「上陸しますか？」と聞かれるのを防ぐ。離れれば通常どおり聞く)
+  if (departurePort) sailDeclinedKey = sailPromptKeyFor(departurePort);
   sailResetBigShipPresence(); // 大きな強敵船の気配は出航ごとに初期化する
 
   // フォグとカメラの遠方は航行用に広げ、終わったら控えた値へ戻す
@@ -4356,6 +4420,10 @@ function endSailingMode(restoreHeroToPort: boolean): void {
   if (sailBowFoamL) sailBowFoamL.material.opacity = 0;
   if (sailBowFoamR) sailBowFoamR.material.opacity = 0;
   if (sailSternFoam) sailSternFoam.material.opacity = 0;
+  // ブースト演出も消す (FOV・スピードライン・水しぶきを航行終了後に残さない)
+  sailBoostFx = 0;
+  if (sailBoostSpray) sailBoostSpray.visible = false;
+  sailApplyBoostSpeedLines();
   sailPromptTarget = null;
   sailDeclinedKey = null;
   sailHomeArmed = false;
@@ -4803,11 +4871,16 @@ function sailMaybeShowPrompt(): void {
   // 対象は今いる海域のものだけ (他の海域は 1000 単位で遠いが、明示して絞る)。
   let target: SailPortDef | null = null;
   let targetDist = Infinity;
+  let targetShoreDist = Infinity;
   SAIL_PORTS.filter(p => p.areaId === sailCurrentAreaId).forEach(port => {
     if (port.kind === 'hidden' && !sailIsStage11Visible()) return; // 姿が見えていない島は対象外
     const dock = sailDockPoint(port);
     const d = Math.hypot(bx - dock.x, bz - dock.z);
-    if (d < targetDist) { targetDist = d; target = port; }
+    if (d < targetDist) {
+      targetDist = d; target = port;
+      // 上陸確認は岸からの距離で判定する (HUD の「あと○m」と同じ物差し)
+      targetShoreDist = Math.hypot(bx - port.x, bz - port.z) - port.landRadius;
+    }
   });
   const homeDist = sailCurrentAreaId === 1
     ? Math.hypot(bx - SAIL_HOME_DOCK.x, bz - SAIL_HOME_DOCK.z) : Infinity;
@@ -4836,7 +4909,9 @@ function sailMaybeShowPrompt(): void {
   const atFish = !atHome && fishSpot !== null && fishDist <= SAIL_FISH_SPOT_RADIUS * fishRadiusMult && fishDist <= targetDist;
   const nearFish = boatSlow && atFish;
 
-  const atPort = !atHome && !atFish && target !== null && targetDist <= SAIL_PROMPT_RADIUS;
+  // 2026/12/10 変更(実機指摘): 桟橋の点からの距離ではなく岸からの距離で
+  // 判定し、どの向きから近づいても あと13m で確認が出るようにした
+  const atPort = !atHome && !atFish && target !== null && targetShoreDist <= SAIL_PROMPT_RADIUS;
   const nearPort = boatSlow && atPort;
   // 2026/12/08 追加: 巨大海亀の甲羅の島への上陸
   const turtleState = sailGiants.find(g => g.def.kind === 'turtle' && g.def.areaId === sailCurrentAreaId) || null;
@@ -5261,16 +5336,23 @@ function sailUpdateSeaVisuals(dt: number): void {
 
 /** 航跡のリボンと船首・船尾の泡を更新する */
 function sailUpdateWake(now: number): void {
-  // 2026/12/08 変更: V字の航跡と泡は実機で不要と言われたので表示しない
-  if (sailWakeMesh) sailWakeMesh.visible = false;
-  if (sailBowFoamL) sailBowFoamL.visible = false;
-  if (sailBowFoamR) sailBowFoamR.visible = false;
-  if (sailSternFoam) sailSternFoam.visible = false;
-  return;
+  // 2026/12/08 変更: V字の航跡と泡は実機で不要と言われたので通常航行では表示しない。
+  // 2026/12/10 変更(実機指摘): 渦潮ブースト中だけ、加速の見た目として航跡と
+  // 船首・船尾の泡を出す。濃さは演出の強さ (sailBoostFx) に比例し、ブーストが
+  // 終われば滑らかに消える。通常航行の見た目は従来どおり無航跡。
+  const fx = sailBoostFx;
+  if (fx <= 0.02) {
+    if (sailWakeMesh) sailWakeMesh.visible = false;
+    if (sailBowFoamL) sailBowFoamL.visible = false;
+    if (sailBowFoamR) sailBowFoamR.visible = false;
+    if (sailSternFoam) sailSternFoam.visible = false;
+    if (sailWakePoints.length) sailWakePoints = [];
+    return;
+  }
   const boat = sailBoat();
   if (!boat || !sailWakeMesh) return;
   const speed = Math.abs(sailSpeed);
-  if (speed > 1.4 && now - sailWakeLastAt > 110) {
+  if (speed > 1.4 && now - sailWakeLastAt > 80) {
     sailWakeLastAt = now;
     sailWakePoints.push({ x: boat.position.x, z: boat.position.z, heading: sailHeading, bornAt: now, speed });
     if (sailWakePoints.length > 40) sailWakePoints.shift();
@@ -5283,12 +5365,12 @@ function sailUpdateWake(now: number): void {
     const p = sailWakePoints[Math.min(i, Math.max(0, n - 1))];
     if (!p) { posAttr.setXYZ(i * 2, 0, -5, 0); posAttr.setXYZ(i * 2 + 1, 0, -5, 0); continue; }
     const age = (now - p.bornAt) / 1000;
-    const fade = sailWakeFade(age, p.speed);
-    const halfW = 0.55 + age * 0.85;
+    const fade = sailBoostWakeFade(age, p.speed, fx);
+    const halfW = 0.55 + age * 1.1;
     const px = Math.cos(p.heading), pz = -Math.sin(p.heading);
     posAttr.setXYZ(i * 2, p.x - px * halfW, 0.05, p.z - pz * halfW);
     posAttr.setXYZ(i * 2 + 1, p.x + px * halfW, 0.05, p.z + pz * halfW);
-    const c = fade * 0.5;
+    const c = fade * 0.65;
     colAttr.setXYZ(i * 2, c * 0.85, c * 0.95, c);
     colAttr.setXYZ(i * 2 + 1, c * 0.85, c * 0.95, c);
   }
@@ -5296,12 +5378,92 @@ function sailUpdateWake(now: number): void {
   colAttr.needsUpdate = true;
   sailWakeMesh.geometry.setDrawRange(0, Math.max(0, (n - 1) * 6));
   sailWakeMesh.visible = n > 1;
-  // 船首・船尾の泡 (船の子なので位置は自動で付いてくる)
-  const foamBase = Math.max(0, Math.min(1, (speed - 2) / 7));
+  // 船首・船尾の泡 (船の子なので位置は自動で付いてくる)。ブースト中だけ出す
+  const foamBase = Math.max(0, Math.min(1, (speed - 2) / 7)) * fx;
   const pulse = 0.8 + 0.2 * Math.sin(sailTime * 7);
-  if (sailBowFoamL) sailBowFoamL.material.opacity = foamBase * 0.5 * pulse;
-  if (sailBowFoamR) sailBowFoamR.material.opacity = foamBase * 0.5 * (1.6 - pulse);
-  if (sailSternFoam) sailSternFoam.material.opacity = foamBase * 0.65 * pulse;
+  if (sailBowFoamL) { sailBowFoamL.visible = foamBase > 0.02; sailBowFoamL.material.opacity = foamBase * 0.55 * pulse; }
+  if (sailBowFoamR) { sailBowFoamR.visible = foamBase > 0.02; sailBowFoamR.material.opacity = foamBase * 0.55 * (1.6 - pulse); }
+  if (sailSternFoam) { sailSternFoam.visible = foamBase > 0.02; sailSternFoam.material.opacity = foamBase * 0.7 * pulse; }
+}
+
+/** ブースト中の水しぶきの粒プールを用意する (36粒を再利用する) */
+function sailEnsureBoostSpray(): void {
+  if (sailBoostSpray) return;
+  const N = 36;
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 3), 3));
+  // 粒は丸いしぶきに見えるよう、円形のスプライトを貼る (四角い粒にしない)
+  const cvs = document.createElement('canvas');
+  cvs.width = 32; cvs.height = 32;
+  const cctx = cvs.getContext('2d')!;
+  const grad = cctx.createRadialGradient(16, 16, 2, 16, 16, 15);
+  grad.addColorStop(0, 'rgba(255,255,255,1)');
+  grad.addColorStop(0.6, 'rgba(234,247,255,0.85)');
+  grad.addColorStop(1, 'rgba(234,247,255,0)');
+  cctx.fillStyle = grad;
+  cctx.fillRect(0, 0, 32, 32);
+  const tex = new THREE.CanvasTexture(cvs);
+  sailBoostSpray = new THREE.Points(geo, new THREE.PointsMaterial({
+    color: 0xeaf7ff, size: 0.5, map: tex, transparent: true, opacity: 0, depthWrite: false,
+  }));
+  sailBoostSpray.frustumCulled = false;
+  sailBoostSpray.visible = false;
+  sailBoostSprayData = Array.from({ length: N }, () => ({ vx: 0, vy: 0, vz: 0, life: 0 }));
+  islandScene.add(sailBoostSpray);
+}
+
+/** ブースト中の水しぶきを進める (船首の両脇から後ろへ飛ばす) */
+function sailUpdateBoostSpray(dt: number, now: number): void {
+  sailEnsureBoostSpray();
+  if (!sailBoostSpray) return;
+  const fx = sailBoostFx;
+  const boat = sailBoat();
+  if (fx <= 0.05 || !boat) { sailBoostSpray.visible = false; return; }
+  sailBoostSpray.visible = true;
+  sailBoostSpray.material.opacity = 0.85 * fx;
+  const posAttr = sailBoostSpray.geometry.attributes.position;
+  const fxv = Math.sin(sailHeading), fzv = Math.cos(sailHeading);
+  const sxv = Math.cos(sailHeading), szv = -Math.sin(sailHeading);
+  // 少しずつ新しい粒を船首から出す (全粒を毎フレーム出し直さない)
+  if (now - sailBoostSprayLastAt > 70) {
+    sailBoostSprayLastAt = now;
+    let spawned = 0;
+    for (let i = 0; i < sailBoostSprayData.length && spawned < 3; i++) {
+      const d = sailBoostSprayData[i]!;
+      if (d.life > 0) continue;
+      const side = (spawned % 2 === 0 ? 1 : -1) * (0.55 + Math.random() * 0.25);
+      posAttr.setXYZ(i,
+        boat.position.x + fxv * 1.5 + sxv * side,
+        boat.position.y + 0.25,
+        boat.position.z + fzv * 1.5 + szv * side);
+      d.vx = -fxv * (1.6 + Math.random() * 1.2) + sxv * side * 1.6;
+      d.vz = -fzv * (1.6 + Math.random() * 1.2) + szv * side * 1.6;
+      d.vy = 1.5 + Math.random() * 1.1;
+      d.life = 0.55 + Math.random() * 0.25;
+      spawned++;
+    }
+  }
+  for (let i = 0; i < sailBoostSprayData.length; i++) {
+    const d = sailBoostSprayData[i]!;
+    if (d.life <= 0) { posAttr.setXYZ(i, 0, -5, 0); continue; }
+    d.life -= dt;
+    d.vy -= 6.5 * dt;
+    posAttr.setXYZ(i,
+      posAttr.getX(i) + d.vx * dt,
+      Math.max(-4, posAttr.getY(i) + d.vy * dt),
+      posAttr.getZ(i) + d.vz * dt);
+  }
+  posAttr.needsUpdate = true;
+}
+
+/** 画面端のスピードラインを演出の強さに合わせる (ブースト中だけ出す) */
+function sailApplyBoostSpeedLines(): void {
+  const el = document.getElementById('sailing-speed-lines');
+  if (!el) return;
+  const fx = sailingActive ? sailBoostFx : 0;
+  const opacity = fx <= 0.02 ? 0 : fx * (0.72 + 0.28 * Math.sin(sailTime * 9));
+  el.style.opacity = String(Math.round(opacity * 100) / 100);
+  el.style.transform = `scale(1.18) rotate(${Math.sin(sailTime * 2.2) * 1.6}deg)`;
 }
 
 /* ---------------------------------------------------------
@@ -6332,17 +6494,28 @@ function updateSailing(dt: number): void {
   }
 
   // --- 船の見た目 (向き・波の揺れ・オールの漕ぎ) ---
+  // 2026/12/10 追加: 渦潮ブーストの演出の強さを滑らかに出し入れする
+  // (FOV・スピードライン・航跡・水しぶき・振動が共通で使う。数値は不変)
+  sailBoostFx = sailBoostFxStep(sailBoostFx,
+    sailWhirlpoolBoostMult(sailWhirlpoolState, sailTime) > 1, dt);
   const bobPhase = boat.userData && typeof boat.userData.bobPhase === 'number' ? boat.userData.bobPhase : 0;
   const sway = sailHullSway(sailTime, speedFracNow, sailTurnVel, bobPhase);
+  // ブースト中は船首を少し上げ、小さく振動させる (設定「ゆれ」の倍率に連動)
+  const boostShakeScale = (typeof (window as any).getScreenShakeScale === 'function')
+    ? (window as any).getScreenShakeScale() : 1;
+  const boostPitch = sailBoostFx * (0.02 + Math.sin(sailTime * 21) * 0.011 * boostShakeScale);
+  const boostRoll = sailBoostFx * Math.sin(sailTime * 16.5 + 1) * 0.009 * boostShakeScale;
   // 上下は水面の波 (海の改善) と緩やかな船体の揺れを重ねる
   boat.position.y = sailWaveHeight(boat.position.x, boat.position.z, sailTime, sailPresenceLook(SAIL_SEA_LOOKS[sailCurrentAreaId] || SAIL_SEA_LOOKS[1]!, sailBigPresence)) * 0.7
     + sway.y;
   boat.rotation.set(
-    sway.pitch,
+    sway.pitch + boostPitch,
     sailHeading - Math.PI,
     // 2026/12/08 追加: 船体が傷むほど少し傾く
-    sway.roll + (1 - sailHullHp / SAIL_HULL_MAX) * 0.055
+    sway.roll + boostRoll + (1 - sailHullHp / SAIL_HULL_MAX) * 0.055
   );
+  sailUpdateBoostSpray(dt, now);
+  sailApplyBoostSpeedLines();
   sailApplyOarPose(boat, sailOarPhase, sailOarAmp);
 
   // --- 主人公は航行中は表示しない (startSailing で visible=false 済み。
@@ -6366,8 +6539,14 @@ function updateSailing(dt: number): void {
   if (typeof (window as any).updateDashGaugeAnchor === 'function') {
     (window as any).updateDashGaugeAnchor(boat, islandCamera, 3.2);
   }
-  if (typeof (window as any).getPortraitFov === 'function') {
-    const wantFov = (window as any).getPortraitFov(camFrame.fov, islandCamera.aspect);
+  {
+    // 2026/12/10 追加: 渦潮ブースト中はFOVを少し広げてスピード感を出す。
+    // sailCameraFrame 自体は変えないので、ズーム仕様 (0.7〜2.6倍・ズーム1倍で
+    // 従来フレーム一致) はそのまま。演出の強さ0では従来のFOVと完全一致する
+    const boostedFov = sailBoostFov(camFrame.fov, sailBoostFx);
+    const wantFov = (typeof (window as any).getPortraitFov === 'function')
+      ? (window as any).getPortraitFov(boostedFov, islandCamera.aspect)
+      : boostedFov;
     if (Math.abs(islandCamera.fov - wantFov) > 0.01) {
       islandCamera.fov = wantFov;
       islandCamera.updateProjectionMatrix();
@@ -6420,6 +6599,9 @@ function sailHudGuidance(
       const dist = Math.hypot(bx - point.x, bz - point.z);
       const arrived = target.areaId === areaId && dist <= point.arriveRadius;
       const shown = Math.max(0, Math.round(dist - point.shoreAdjust));
+      // 上陸確認が出る距離まで来たら「あと○m」を残さず到着として出す
+      // (確認ダイアログと距離表示が食い違わないように。2026/12/10)
+      if (arrived) return { text: `🧭 ${point.name} に着いた`, arrived };
       return { text: `🧭 ${point.name} ${arrowTo(point.x, point.z)} あと${shown}m`, arrived };
     }
   }
@@ -6457,6 +6639,11 @@ function sailHudGuidance(
   const port: SailPortDef = best;
   // 未発見の島は名前を出さない (未解放の島名も明かさないため「？？？の島」にする)
   const shownName = isVisited(port.stageNo) ? port.name : '？？？の島';
+  // 上陸確認が出る距離 (岸から SAIL_PROMPT_RADIUS 以内) では距離を出さず
+  // 到着として出す (確認ダイアログと「あと○m」が食い違わないように)
+  if (islandShoreDist <= SAIL_PROMPT_RADIUS) {
+    return { text: `🧭 ${shownName} に着いた`, arrived: false };
+  }
   return {
     text: `🧭 ${shownName} ${arrowTo(port.x, port.z)} あと${Math.round(islandShoreDist)}m`,
     arrived: false,
@@ -6545,14 +6732,20 @@ function sailSetMobileActionHidden(hidden: boolean): void {
   if (el) el.style.display = hidden ? 'none' : '';
 }
 
-/** 「船で出航する」ボタンの表示を解放状態に合わせる (ステージ選択を開く時に呼ばれる) */
+/** 「船で出航する」ボタンの表示を解放状態に合わせる (ステージ選択を開く時・選択を変えた時に呼ばれる) */
 function refreshSailDepartButton(): void {
   const btn = document.getElementById('btn-sail-depart');
   if (!btn) return;
   btn.style.display = isSailingUnlocked() ? '' : 'none';
-  // 船が遠くの港にいるときは、出航する港をボタンに書いて迷わないようにする
+  // 出航する港をボタンに書いて迷わないようにする。ステージ選択で島を
+  // 選んでいればその港、そうでなければ停泊港 (出航の実行と同じ判定)
   backfillSailVisitedPorts();
-  const port = sailIsShipDockUsable(sailShipDockStageNo) ? sailPortByStage(sailShipDockStageNo) : null;
+  const requested = (typeof (window as any).getSailDepartStageNo === 'function')
+    ? (window as any).getSailDepartStageNo() : null;
+  const departureStageNo = sailPickDepartureStageNo(
+    (typeof requested === 'number') ? requested : undefined,
+    sailShipDockStageNo, sailIsShipDockUsable);
+  const port = sailPortByStage(departureStageNo);
   btn.textContent = port ? `⛵ 船で出航する（${port.name}の港から）` : '⛵ 船で出航する';
   sailUpdateFirstDepartGuide();
 }

@@ -234,6 +234,34 @@ check('HUD: 行き先に着いたら arrived',
       SAIL_PORTS, SAIL_GATES, id => id <= 2, () => true, false, SAIL_HOME_DOCK`);
     return g.arrived === true;
   })());
+// 2026/12/10 実機指摘: 上陸確認は岸から13mで出る。HUDの「あと○m」と
+// 到着表示が確認の出る距離と一致することを固定する (港2: 中心(146,-122)・半径15)
+check('HUD: 岸から13mで到着表示になり「あと○m」が残らない (海図の行き先)',
+  (() => {
+    const g = guidanceBase(`174, -122, 0, 1,
+      { kind: 'port', areaId: 1, stageNo: 2, toAreaId: 0, name: 'わがしのしま' },
+      SAIL_PORTS, SAIL_GATES, id => id <= 2, () => true, false, SAIL_HOME_DOCK`);
+    return g.arrived === true && g.text.includes('に着いた') && !g.text.includes('あと');
+  })());
+check('HUD: 岸から14mでは「あと14m」で未到着 (海図の行き先)',
+  (() => {
+    const g = guidanceBase(`175, -122, 0, 1,
+      { kind: 'port', areaId: 1, stageNo: 2, toAreaId: 0, name: 'わがしのしま' },
+      SAIL_PORTS, SAIL_GATES, id => id <= 2, () => true, false, SAIL_HOME_DOCK`);
+    return g.arrived === false && g.text.includes('あと14m');
+  })());
+check('HUD: 岸から13mで到着表示になる (行き先なし・一番近い島)',
+  (() => {
+    const g = guidanceBase(`174, -122, 0, 1, null,
+      SAIL_PORTS, SAIL_GATES, id => id <= 2, () => true, false, SAIL_HOME_DOCK`);
+    return g.text.includes('わがしのしま') && g.text.includes('に着いた') && !g.text.includes('あと');
+  })());
+check('HUD: 岸から20mでは「あと20m」が出る (行き先なし)',
+  (() => {
+    const g = guidanceBase(`181, -122, 0, 1, null,
+      SAIL_PORTS, SAIL_GATES, id => id <= 2, () => true, false, SAIL_HOME_DOCK`);
+    return g.text.includes('あと20m');
+  })());
 check('HUD: 近い閉じたゲートは解放条件つきで知らせる',
   (() => {
     // ゲート 2→3 (1320,27) の手前 20m

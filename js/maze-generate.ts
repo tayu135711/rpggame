@@ -1645,14 +1645,47 @@ function findSurpriseWalledEdges(grid: MazeCell[][], cols: number, rows: number,
   return edges;
 }
 
+/** スタートから格子の壁を辿って到達できるセル集合。
+ *  手組みレイアウト(ステージ6の2階など)には開いていないセル(壁4方向)が
+ *  残るため、配置候補は到達できるセルだけに絞る。届かない場所に宝箱や
+ *  驚き要素を置かないための共通ガード(2026-12-10、夜の宝箱が岩の中に
+ *  出た実例への対処)。 */
+function surpriseReachableCells(grid: MazeCell[][], cols: number, rows: number, startR: number, startC: number): Set<string> {
+  const seen = new Set<string>();
+  if (!grid || !grid[startR] || !grid[startR][startC]) return seen;
+  const dirs: Array<[number, number, 'N' | 'S' | 'E' | 'W', 'N' | 'S' | 'E' | 'W']> = [
+    [-1, 0, 'N', 'S'], [1, 0, 'S', 'N'], [0, -1, 'W', 'E'], [0, 1, 'E', 'W'],
+  ];
+  const q: Array<[number, number]> = [[startR, startC]];
+  seen.add(`${startR},${startC}`);
+  while (q.length) {
+    const [r, c] = q.pop()!;
+    const cell = grid[r]![c]!;
+    if (!cell || !cell.walls) continue;
+    for (const [dr, dc, w, ow] of dirs) {
+      const nr = r + dr, nc = c + dc;
+      if (nr < 0 || nc < 0 || nr >= rows || nc >= cols || seen.has(`${nr},${nc}`)) continue;
+      const next = grid[nr]![nc]!;
+      if (!next || !next.walls) continue;
+      if (cell.walls[w] || next.walls[ow]) continue;
+      seen.add(`${nr},${nc}`);
+      q.push([nr, nc]);
+    }
+  }
+  return seen;
+}
+
 /** 行き止まりのセル(3方向が壁)。スタート・最奥の近くは避ける。
- *  (大群のゾーンと偽の出口の置き場所。トレーナー・仲良し2人組と同じ選び方) */
+ *  (大群のゾーンと偽の出口の置き場所。トレーナー・仲良し2人組と同じ選び方)
+ *  スタートから到達できるセルだけを候補にする。 */
 function findSurpriseDeadEnds(grid: MazeCell[][], cols: number, rows: number, startR: number, startC: number, farR: number, farC: number): Array<{ r: number; c: number }> {
   const deadEnds: Array<{ r: number; c: number }> = [];
   if (!grid) return deadEnds;
+  const reachable = surpriseReachableCells(grid, cols, rows, startR, startC);
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
       if (surpriseIsNearHotspot(r, c, startR, startC, farR, farC)) continue;
+      if (!reachable.has(`${r},${c}`)) continue;
       const cell = grid[r]![c]!;
       if (!cell || !cell.walls) continue;
       const wallCount = (['N', 'S', 'E', 'W'] as const).filter(d => cell.walls[d]).length;
@@ -1667,9 +1700,11 @@ function findSurpriseDeadEnds(grid: MazeCell[][], cols: number, rows: number, st
 function findSurpriseCorridorCells(grid: MazeCell[][], cols: number, rows: number, startR: number, startC: number, farR: number, farC: number): Array<{ r: number; c: number; orient: 'ns' | 'ew' }> {
   const cells: Array<{ r: number; c: number; orient: 'ns' | 'ew' }> = [];
   if (!grid) return cells;
+  const reachable = surpriseReachableCells(grid, cols, rows, startR, startC);
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < cols; c++) {
       if (surpriseIsNearHotspot(r, c, startR, startC, farR, farC)) continue;
+      if (!reachable.has(`${r},${c}`)) continue;
       const cell = grid[r]![c]!;
       if (!cell || !cell.walls) continue;
       const w = cell.walls;

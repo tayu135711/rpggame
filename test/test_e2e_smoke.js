@@ -614,13 +614,13 @@ async function driveBattle(plan, timeoutMs = 300000) {
     /* ===== 島の基本操作: メニューとパーティ確認 ===== */
     console.log('\n[島: メニューとパーティ]');
     click('#btn-island-menu-toggle');
-    await sleep(250);
+    await waitFor('島メニューが開く', () => document.getElementById('island-menu-dropdown-panel').classList.contains('open'), 10000);
     check('島メニューが開く', document.getElementById('island-menu-dropdown-panel').classList.contains('open'));
     click('#btn-open-party');
-    await sleep(300);
+    await waitFor('パーティ画面が開く', () => document.getElementById('party-modal').style.display === 'flex', 10000);
     check('パーティ画面が開く', document.getElementById('party-modal').style.display === 'flex');
     click('#btn-party-close');
-    await sleep(200);
+    await waitFor('パーティ画面が閉じる', () => document.getElementById('party-modal').style.display !== 'flex', 10000);
     check('パーティ画面が閉じる', document.getElementById('party-modal').style.display !== 'flex');
 
     /* ===== タケオの島チュートリアル(実習ツアー) ===== */
@@ -774,7 +774,8 @@ async function driveBattle(plan, timeoutMs = 300000) {
     }
     check('おばあさんの家(民家A)に入る', enteredHouseA, dumpState());
     ev(`openChest(chests.find(c => c.id === 'village-1-house-a'));`);
-    await sleep(800);
+    // 宝箱の付与は550ms後。固定800ms待ちではなく開封記録が付くまで待つ
+    await waitFor('宝箱の開封記録が付く', `openedChestIds.has('village-1-house-a')`, 15000);
     check('宝箱を開ける', ev(`openedChestIds.has('village-1-house-a')`), dumpState());
     // 魚の実習は宝箱の会話が閉じてから状態機械で始まる。完了フラグが立つまで会話を捌き続ける
     {

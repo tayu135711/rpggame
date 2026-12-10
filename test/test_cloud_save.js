@@ -257,6 +257,17 @@ async function waitFor(desc, cond, timeoutMs = 30000) {
     await sleep(150);
   }
 }
+/** 窓の間ずっと条件が真にならないことを50ms間隔で見る(否定checkの強化)。一度でも真になれば false */
+async function expectNever(cond, windowMs = 600) {
+  const t0 = Date.now();
+  while (Date.now() - t0 < windowMs) {
+    let hit = false;
+    try { hit = !!(await cond()); } catch (e) { hit = false; }
+    if (hit) return false;
+    await sleep(50);
+  }
+  return true;
+}
 const confirmOpen = () => ev(`window.confirmDialogOpen === true`);
 const confirmMessage = () => (document.getElementById('generic-confirm-message') || {}).textContent || '';
 async function clickConfirm(yes) {
@@ -265,10 +276,15 @@ async function clickConfirm(yes) {
   await waitFor('確認ダイアログが閉じる', async () => !(await confirmOpen()));
 }
 async function dismissCodePromptIfAny() {
-  await sleep(600);
-  if (await confirmOpen() && confirmMessage().includes('引き継ぎコード')) {
-    document.getElementById('btn-generic-confirm-no').click();
-    await waitFor('案内が閉じる', async () => !(await confirmOpen()));
+  // 案内は遅れて出ることがあるため、固定600msではなく最大3秒ポーリングして、出たら閉じる
+  const t0 = Date.now();
+  while (Date.now() - t0 < 3000) {
+    if (await confirmOpen() && confirmMessage().includes('引き継ぎコード')) {
+      document.getElementById('btn-generic-confirm-no').click();
+      await waitFor('案内が閉じる', async () => !(await confirmOpen()));
+      return;
+    }
+    await sleep(80);
   }
 }
 const cloudState = () => JSON.parse(window.localStorage.getItem('kuutabi_cloud_v1') || '{}');
@@ -416,8 +432,8 @@ function makeProgressedSave() {
     window.localStorage.setItem('capture_rpg_save_v1', makeSave(111));
     ev(`window.CloudSave.onLocalSave(localStorage.getItem('capture_rpg_save_v1'))`);
     await ev(`window.CloudSave.syncNow()`);
-    await sleep(300);
-    check('取り込み待ちの間は同期PUTを出さない', window.fetch.counts.put === putsBeforeBlock, `puts=${window.fetch.counts.put}`);
+    check('取り込み待ちの間は同期PUTを出さない',
+      await expectNever(async () => window.fetch.counts.put !== putsBeforeBlock, 600), `puts=${window.fetch.counts.put}`);
     const serverSaveRes = await window.fetch('https://kuutabi-backend.onrender.com/api/v1/saves/me', {
       headers: { Authorization: `Bearer ${cloudState().deviceId}` },
     });
@@ -451,8 +467,8 @@ function makeProgressedSave() {
     const issuesBefore = window.fetch.counts.issue;
     document.getElementById('btn-cloud-issue-code').click();
     await clickConfirm(true);
-    await sleep(1200);
-    check('未同期のときはコード発行が中止される', window.fetch.counts.issue === issuesBefore, `issue=${window.fetch.counts.issue}`);
+    check('未同期のときはコード発行が中止される',
+      await expectNever(async () => window.fetch.counts.issue !== issuesBefore, 1200), `issue=${window.fetch.counts.issue}`);
     check('発行中止の理由が表示される', document.body.textContent.includes('まだ保存できていないため'));
     window.fetch.setPutFailure(false);
     ev(`cloudRetryAt = 0;`);
@@ -509,8 +525,10 @@ function makeProgressedSave() {
       confirmMessage());
     check('確認前はローカルセーブが置き換わらない', JSON.parse(localSave()).coins === 5000);
     await clickConfirm(false); // やめる
-    await sleep(300);
-    check('やめたらローカルセーブが守られる', JSON.parse(localSave()).coins === 5000);
+    // やめた後に遅れて置き換わらないことを、観測窓の間ずっと不変であることで確かめる
+    check('やめたらローカルセーブが守られる',
+      await expectNever(async () => { const s = localSave(); return !s || JSON.parse(s).coins !== 5000; }, 600)
+        && JSON.parse(localSave()).coins === 5000);
     check('やめたら取り込み待ちで同期が止まる', cloudState().redeemAdoptPending === true, JSON.stringify(cloudState()));
     const putsBeforeGuardSync = window.fetch.counts.put;
     await ev(`window.CloudSave.syncNow()`);
@@ -770,8 +788,8 @@ function makeProgressedSave() {
     window.localStorage.setItem('capture_rpg_save_v1', makeSave(222));
     ev(`window.CloudSave.onLocalSave(localStorage.getItem('capture_rpg_save_v1'))`);
     await ev(`window.CloudSave.syncNow()`);
-    await sleep(300);
-    check('revisionが一致していても取り込み完了までPUTを出さない', window.fetch.counts.put === putsBeforeMatch, `puts=${window.fetch.counts.put}`);
+    check('revisionが一致していても取り込み完了までPUTを出さない',
+      await expectNever(async () => window.fetch.counts.put !== putsBeforeMatch, 600), `puts=${window.fetch.counts.put}`);
     const matchServerRes = await window.fetch('https://kuutabi-backend.onrender.com/api/v1/saves/me', {
       headers: { Authorization: `Bearer ${cloudState().deviceId}` },
     });
@@ -811,8 +829,8 @@ function makeProgressedSave() {
     check('minClientVersion未満で状態が停止中になる', ev(`window.CloudSave.status()`) === 'stopped');
     const putsBefore = putCount;
     await ev(`window.CloudSave.syncNow()`);
-    await sleep(300);
-    check('通信停止中はセーブ同期を送らない', putCount === putsBefore, `puts=${putCount}`);
+    check('通信停止中はセーブ同期を送らない',
+      await expectNever(async () => putCount !== putsBefore, 600), `puts=${putCount}`);
     origFetch.setVersionOverride(null);
     window.fetch = origFetch;
   }

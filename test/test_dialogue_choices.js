@@ -95,7 +95,8 @@ async function startDialogue(linesExpr) {
   ev(`window.__cbCount = 0;`);
   ev(`showDialogue(${linesExpr}, () => { window.__cbCount++; });`);
   await waitFor(() => ev(`typeof dialogueOpen !== 'undefined' && dialogueOpen`), '会話が開く');
-  await sleep(30);
+  // 描画はrAF代用(16ms)に依存し得るため、固定30msではなく最初の行(または選択肢)が出るまで待つ
+  await waitFor(() => dialogueText().length > 0 || window.dialogueChoiceOpen === true || !ev(`dialogueOpen`), '最初の行が出る');
 }
 /** 選択肢が出るまで読み進める(最大40行) */
 async function advanceUntilChoice() {
@@ -187,7 +188,7 @@ function checkSourceToneChoice(name, relPath, title) {
     await startDialogue(linesExpr);
     check(`分岐${toneIdx}: 1行目が出る`, dialogueText().includes('頼みを聞いてくれんか'));
     ev(`advanceDialogue();`);
-    await sleep(30);
+    await waitFor(() => window.dialogueChoiceOpen === true && choiceShown(), '選択肢が出る');
     check(`分岐${toneIdx}: 会話ボックス内に選択肢が出る`, window.dialogueChoiceOpen === true && choiceShown());
     check(`分岐${toneIdx}: 中央のクイズモーダルは出ない`, !quizModalShown());
     check(`分岐${toneIdx}: 直前のセリフが文脈として残る`, dialogueText().includes('頼みを聞いてくれんか'), `実際=${dialogueText()}`);
@@ -196,20 +197,23 @@ function checkSourceToneChoice(name, relPath, title) {
     check(`分岐${toneIdx}: ボタンは3つ・順序どおり`,
       JSON.stringify(optionLabels()) === JSON.stringify(['真面目な返事', '普通の返事', '面白い返事']),
       `実際=${JSON.stringify(optionLabels())}`);
-    // 選択肢表示中は advanceDialogue で進まないこと
+    // 選択肢表示中は advanceDialogue で進まないこと(観測窓の間ずっと不変であることを見る)
     ev(`advanceDialogue();`);
-    await sleep(30);
+    for (let i = 0; i < 10; i++) {
+      if (!(window.dialogueChoiceOpen === true && ev(`window.__cbCount`) === 0)) break;
+      await sleep(30);
+    }
     check(`分岐${toneIdx}: 表示中は会話が進まない`, window.dialogueChoiceOpen === true && ev(`window.__cbCount`) === 0);
     clickOption(toneIdx);
-    await sleep(30);
     const expected = ['反応:真面目', '反応:普通', '反応:面白'][toneIdx];
+    await waitFor(() => dialogueText().includes(expected), '選んだ反応行が出る');
     check(`分岐${toneIdx}: 選んだ反応行が差し込まれる`, dialogueText().includes(expected), `実際=${dialogueText()}`);
     check(`分岐${toneIdx}: 選択肢領域が閉じる`, !choiceShown() && window.dialogueChoiceOpen === false);
     ev(`advanceDialogue();`);
-    await sleep(30);
+    await waitFor(() => dialogueText().includes('では頼んだぞ'), '選択肢の後の行が出る');
     check(`分岐${toneIdx}: 選択肢の後の行へ続く`, dialogueText().includes('では頼んだぞ'));
     ev(`advanceDialogue();`);
-    await sleep(30);
+    await waitFor(() => !ev(`dialogueOpen`) && ev(`window.__cbCount`) === 1, '会話が閉じて onComplete が1回');
     check(`分岐${toneIdx}: 会話が閉じて onComplete が1回`, !ev(`dialogueOpen`) && ev(`window.__cbCount`) === 1,
       `cbCount=${ev(`window.__cbCount`)}`);
   }
@@ -226,10 +230,10 @@ function checkSourceToneChoice(name, relPath, title) {
   ]`);
   check('外側の選択肢が出る', await advanceUntilChoice());
   clickOption(0);
-  await sleep(30);
+  await waitFor(() => dialogueText().includes('外側の反応'), '外側の反応が出る');
   check('外側の反応が出る', dialogueText().includes('外側の反応'));
   ev(`advanceDialogue();`);
-  await sleep(30);
+  await waitFor(() => dialogueText().includes('外側の続き'), '外側の続きが出る');
   check('内側の選択肢は出ずに続きへ進む', window.dialogueChoiceOpen !== true && dialogueText().includes('外側の続き'),
     `実際=${dialogueText()}`);
   check('最後まで進んで onComplete が1回', await drainDialogue() && ev(`window.__cbCount`) === 1);
@@ -242,8 +246,8 @@ function checkSourceToneChoice(name, relPath, title) {
     await startDialogue(`window.STAGE_VILLAGE_DIALOGUES[1]`);
     check(`①分岐${toneIdx}: 選択肢にたどり着く`, await advanceUntilChoice());
     clickOption(toneIdx);
-    await sleep(30);
     const expectedFirst = vChoice.choice[toneIdx].lines[0].text;
+    await waitFor(() => dialogueText().includes(expectedFirst), 'そのトーンの返事が出る');
     check(`①分岐${toneIdx}: そのトーンの返事が出る`, dialogueText().includes(expectedFirst), `実際=${dialogueText()}`);
     check(`①分岐${toneIdx}: 最後まで進んで onComplete が1回`, await drainDialogue() && ev(`window.__cbCount`) === 1);
   }
@@ -261,14 +265,14 @@ function checkSourceToneChoice(name, relPath, title) {
   await startDialogue(`window.STORY.weaknessExplainer.concat(window.STORY.weaknessExplainerQuiz)`);
   check('②正解: クイズにたどり着く', await advanceUntilChoice());
   clickOption(optionLabels().indexOf('タンパク質'));
-  await sleep(30);
+  await waitFor(() => dialogueText().includes('その通り'), '「その通り」の反応が出る');
   check('②正解: 「その通り」の反応が出る', dialogueText().includes('その通り'), `実際=${dialogueText()}`);
   check('②正解: 最後まで進んで onComplete が1回', await drainDialogue() && ev(`window.__cbCount`) === 1);
   // 不正解経路
   await startDialogue(`window.STORY.weaknessExplainer.concat(window.STORY.weaknessExplainerQuiz)`);
   check('②不正解: クイズにたどり着く', await advanceUntilChoice());
   clickOption(optionLabels().indexOf('炭水化物'));
-  await sleep(30);
+  await waitFor(() => dialogueText().includes('逆だ逆だ') && dialogueText().includes('タンパク質'), '正解を教える反応が出る');
   check('②不正解: 正解を教える反応が出る', dialogueText().includes('逆だ逆だ') && dialogueText().includes('タンパク質'),
     `実際=${dialogueText()}`);
   check('②不正解: 最後まで進んで onComplete が1回', await drainDialogue() && ev(`window.__cbCount`) === 1);
@@ -283,8 +287,8 @@ function checkSourceToneChoice(name, relPath, title) {
     await startDialogue(`window.STORY.stage1BossIntro`);
     check(`③分岐${toneIdx}: 選択肢にたどり着く`, await advanceUntilChoice());
     clickOption(toneIdx);
-    await sleep(30);
     const expectedFirst = bChoice.choice[toneIdx].lines[0].text;
+    await waitFor(() => dialogueText().includes(expectedFirst), 'そのトーンの返事が出る');
     check(`③分岐${toneIdx}: そのトーンの返事が出る`, dialogueText().includes(expectedFirst), `実際=${dialogueText()}`);
     check(`③分岐${toneIdx}: 最後まで進んで onComplete が1回`, await drainDialogue() && ev(`window.__cbCount`) === 1);
   }
@@ -296,11 +300,15 @@ function checkSourceToneChoice(name, relPath, title) {
   await startDialogue(`window.STORY.takeoFishGiftChoice.concat([{ name: 'タケオ', text: 'お、魚か！ありがとよ。' }])`);
   check('④: 選択肢にたどり着く', await advanceUntilChoice());
   clickOption(2); // 面白トーン
-  await sleep(30);
+  await waitFor(() => dialogueText().includes('特大サイズですよ'), '面白トーンの反応が出る');
   check('④: 面白トーンの反応が出る', dialogueText().includes('特大サイズですよ'));
   check('④: 反応の後に通常の贈り物会話へ続く', await (async () => {
-    ev(`advanceDialogue();`); await sleep(30);           // タケオの反応行
-    ev(`advanceDialogue();`); await sleep(30);           // 通常の贈り物会話
+    // 反応行を読み進めて通常の贈り物会話の行が出るまで、行の変化を条件で待ちながら進める
+    for (let i = 0; i < 10 && !dialogueText().includes('お、魚か！ありがとよ。'); i++) {
+      const before = dialogueText();
+      ev(`advanceDialogue();`);
+      await waitFor(() => dialogueText() !== before || !ev(`dialogueOpen`), '次の行へ進む');
+    }
     return dialogueText().includes('お、魚か！ありがとよ。');
   })());
   check('④: 最後まで進んで onComplete が1回', await drainDialogue() && ev(`window.__cbCount`) === 1);
@@ -405,7 +413,7 @@ function checkSourceToneChoice(name, relPath, title) {
     `stop=${ev(`window.__voiceStop`)} (前=${stopBeforeChoice})`);
   check('選択中はボイスを再生しない', ev(`window.__voicePlay`) === 1, `実際=${ev(`window.__voicePlay`)}`);
   clickOption(0);
-  await sleep(30);
+  await waitFor(() => ev(`window.__voicePlay`) === 2, '反応行のボイスが再生される');
   check('反応行のボイスは再生される', ev(`window.__voicePlay`) === 2, `実際=${ev(`window.__voicePlay`)}`);
   check('最後まで進んで onComplete が1回(ボイス確認)', await drainDialogue() && ev(`window.__cbCount`) === 1);
 

@@ -536,7 +536,8 @@ return false;
 }
 let grantedAny = false;
 if (typeof payload.coins === 'number' && payload.coins > 0) {
-data.coins = (typeof data.coins === 'number' ? data.coins : 0) + payload.coins;
+// 2026/12/10 修正(再点検): 表示は切り捨てるため、付与側も切り捨てて表示と実数を合わせる
+data.coins = (typeof data.coins === 'number' ? data.coins : 0) + Math.floor(payload.coins);
 grantedAny = true;
 }
 if (Array.isArray(payload.items)) {
@@ -587,8 +588,9 @@ if (!onlineGameStarted()) return onlineGrantPresentToSaveData(id, payload, force
 let coinsAdded = 0;
 const itemsAdded: [string, number][] = [];
 if (typeof payload.coins === 'number' && payload.coins > 0 && typeof (window as any).coins === 'number') {
-(window as any).coins += payload.coins;
-coinsAdded = payload.coins;
+// 2026/12/10 修正(再点検): 表示は切り捨てるため、付与側も切り捨てて表示と実数を合わせる
+coinsAdded = Math.floor(payload.coins);
+(window as any).coins += coinsAdded;
 }
 if (Array.isArray(payload.items)) {
 for (const entry of payload.items) {
@@ -691,7 +693,12 @@ function onlinePresentPayloadForRescue(item: any, resultBody: any): any | null {
       if (pending && pending[String(item.id)]) return pending[String(item.id)];
     }
   } catch (err) { /* noop */ }
-  return fromJson(item && item.payloadJson) || fromJson(item && item.payload);
+  const fromItem = fromJson(item && item.payloadJson) || fromJson(item && item.payload);
+  if (fromItem) return fromItem;
+  // 2026/12/10 修正(再点検): カード表示に使っている item.contents も候補にする。
+  // 409応答に payloadJson が無く contents だけが来る形では救済が効かなかった。
+  // contents の形は payload と同じ {coins, items:[{id,qty}]}。
+  return fromJson(item && item.contents);
 }
 
 async function onlineClaimPresent(item: any): Promise<void> {

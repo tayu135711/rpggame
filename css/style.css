@@ -16503,10 +16503,10 @@ body.field-ui-blocked #hud {
 /* ==================================================
    2026/12/10 誤タップ点検: 取り返しのつかない操作の間隔
    - 探索メニューの「島にもどる」は他のボタンと離す
-   - 戦闘コマンドの「リタイア/もどる」行は行動コマンドと離す
+   - 戦闘コマンドの「もどる」行は行動コマンドと離す(リタイアは同日にコマンド欄の外、
+     下部バー左上へ移したため、この間隔指定の対象から外れた)
    - パーティ詳細の「たべる」は編成ボタンと離す
 ================================================== */
 #explore-menu-buttons #btn-retire { margin-top: 10px; }
-#battle-actions .btn.cmd.retire-btn,
 #battle-actions .btn.cmd.back-btn { margin-top: 8px; }
 .denpa-detail-actions .denpa-btn-act.eat { margin-left: 10px; }

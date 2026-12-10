@@ -249,7 +249,9 @@ console.log('--- G. CSS ---');
   const tray = css.match(/\.denpa-tray-slot-remove \{[^}]*width: (\d+)px/);
   check('パーティの✕が26px以上', !!tray && Number(tray[1]) >= 26, tray && tray[1]);
   check('探索リタイアに間隔がある', css.includes('#explore-menu-buttons #btn-retire { margin-top: 10px; }'));
-  check('戦闘リタイア行に間隔がある', css.includes('#battle-actions .btn.cmd.retire-btn'));
+  // 2026/12/10 変更(リタイア配置): リタイアはコマンド欄の外(下部バー左上)へ移し、
+  // コマンドボタンと隣接しない形にしたため、間隔の固定は移設先の配置指定で見る
+  check('戦闘リタイアがコマンド欄から離れて配置されている', css.includes('#battle-bottom-bar #btn-battle-retire-cmd'));
   check('「たべる」に間隔がある', css.includes('.denpa-detail-actions .denpa-btn-act.eat { margin-left: 10px; }'));
   check('タイトルの間隔が12px', css.includes('width: min(370px, 34vw); gap: 12px;'));
 }

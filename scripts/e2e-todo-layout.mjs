@@ -35,19 +35,50 @@ try {
   }
   browser = await chromium.launch({
     executablePath: CHROME,
-    args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox'],
+    args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox', '--disable-dev-shm-usage'],
   });
   for (const vp of [{ name: 'pc', width: 1280, height: 720 }, { name: 'phone', width: 960, height: 540 }]) {
     const ctx = await browser.newContext({ viewport: { width: vp.width, height: vp.height } });
     const page = await ctx.newPage();
     page.on('pageerror', (e) => console.log('[pageerror] ' + String(e).slice(0, 160)));
-    await page.goto(BASE, { waitUntil: 'domcontentloaded', timeout: 180000 });
-    await page.evaluate((save) => {
-      localStorage.setItem('capture_rpg_save_v1', save);
-      try { Object.defineProperty(navigator, 'serviceWorker', { value: { register: () => Promise.resolve({}) } }); } catch (e) {}
+    // フォント取得の待ちとタイトル3Dの重さで起動が詰まるのを避ける(e2e-battle-visuals と同じ手当て)
+    await page.route('https://fonts.googleapis.com/**', (r) => r.abort()).catch(() => {});
+    await page.route('https://fonts.gstatic.com/**', (r) => r.abort()).catch(() => {});
+    await page.addInitScript((save) => {
+      try {
+        localStorage.setItem('capture_rpg_save_v1', save);
+        localStorage.setItem('capture-rpg-graphics-v1', JSON.stringify({
+          renderScale: '0.75', shadow: 'off', bloom: 'off', look: 'off', fpsLimit: 0,
+        }));
+      } catch (e) { /* noop */ }
+      // SW の controllerchange リロードで二重起動→クラッシュするのを防ぐ
+      try {
+        Object.defineProperty(navigator, 'serviceWorker', {
+          value: {
+            register: () => Promise.resolve({ update: () => Promise.resolve(), addEventListener: () => {} }),
+            addEventListener: () => {},
+            controller: null,
+          },
+        });
+      } catch (e) { /* noop */ }
     }, SAVE);
-    await page.reload({ waitUntil: 'domcontentloaded', timeout: 180000 });
-    await page.waitForFunction(() => typeof window.openTodoBook === 'function', null, { timeout: 300000 });
+    await page.goto(BASE, { waitUntil: 'domcontentloaded', timeout: 180000 });
+    await page.waitForFunction(() => typeof window.isGameFullyLoaded === 'function' && window.isGameFullyLoaded() && typeof window.openTodoBook === 'function', null, { timeout: 900000, polling: 500 });
+    // つづきから → 島(やること帳の中身はセーブ適用後の状態で出す)
+    await page.waitForFunction(() => {
+      const b = document.getElementById('btn-title-continue');
+      return b && !b.disabled;
+    }, null, { timeout: 300000, polling: 500 });
+    await page.evaluate(() => document.getElementById('btn-title-continue')?.click());
+    await sleep(4000);
+    await page.evaluate(() => {
+      try {
+        if (typeof dialogueQueue !== 'undefined') dialogueQueue.length = 0;
+        if (typeof dialogueOnComplete !== 'undefined') dialogueOnComplete = null;
+        if (typeof advanceDialogue === 'function') advanceDialogue();
+      } catch (e) { /* noop */ }
+    }).catch(() => {});
+    await sleep(1000);
     await page.evaluate(() => window.openTodoBook());
     await sleep(1200);
     const box = await page.evaluate(() => {
@@ -65,7 +96,11 @@ try {
       return { x: r.x, y: r.y, width: r.width, height: r.height, overflow, cards: document.querySelectorAll('.todo-entry').length };
     });
     console.log(`${vp.name}: cards=${box.cards} overflowRows=${box.overflow}`);
-    await page.screenshot({ path: path.join(OUT, `todo-${vp.name}-${label}.png`), clip: { x: Math.max(0, box.x), y: Math.max(0, box.y), width: box.width, height: box.height } });
+    try {
+      await page.screenshot({ path: path.join(OUT, `todo-${vp.name}-${label}.png`), clip: { x: Math.max(0, box.x), y: Math.max(0, box.y), width: box.width, height: box.height }, timeout: 120000, animations: 'disabled' });
+    } catch (e) {
+      console.log(`${vp.name}: screenshot failed: ` + String(e).slice(0, 120));
+    }
     await ctx.close();
   }
 } finally {

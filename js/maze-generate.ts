@@ -5654,6 +5654,19 @@ function openChest(chest: MazeChest): void {
       : fixedConsumableKey ? 'item'
       : rollChestLootCategory(chestRarity);
     const lootCategory: ChestLootCategory = (starCappedChest && rolledCategory === 'special') ? 'equip' : rolledCategory;
+    // 2026/12/10 追加(お宝地図): 金の宝箱とボス再戦箱には海のお宝の地図枠がある。
+    // 地図が出るときはその地図が宝箱の1品になる (一宝箱には一景品)。枠の判定は sailing.ts 側。
+    const treasureMapId: string | null = (!bossProofOnly && !fixedFurnitureKey && !fixedConsumableKey
+      && typeof (window as any).treasureMapForChest === 'function')
+      ? (window as any).treasureMapForChest({
+          rarity: chestRarity,
+          stageNo: (typeof currentStageNo === 'number' ? currentStageNo : null),
+          isBossReward: !!chest.isBossReward,
+          isFirstClearReward: chest.isFirstClearReward === true,
+          starCapped: starCappedChest,
+          chestId: chest.id || null,
+        })
+      : null;
 
     let gotCoins = 0;
     const lootItems: Array<{ icon: string; label: string; iconHtml?: string }> = [];
@@ -5670,6 +5683,7 @@ function openChest(chest: MazeChest): void {
     let gotConsumableDef: { key: string; name: string; icon: string } | null = null;
     let gotFurnitureDef: { key: string; label: string; icon: string } | null = null;
     let gotShipPartDef: { name: string; effectLabel?: string } | null = null;
+    let treasureMapGranted = false;
 
     const applyCoinReward = () => {
       // コイン額はレア度で段階化 (ブロンズ10〜30 / 銀40〜80 / 金80〜140)
@@ -5716,6 +5730,21 @@ function openChest(chest: MazeChest): void {
 
     if (bossProofGranted) {
       // 証だけを渡したので、カテゴリ抽選の付与はしない (一宝箱には一景品)
+    } else if (treasureMapId && typeof (window as any).grantTreasureMap === 'function'
+      && (window as any).grantTreasureMap(treasureMapId, { silent: true })) {
+      // 2026/12/10 追加(お宝地図): 地図がこの宝箱の1品
+      treasureMapGranted = true;
+      lootItems.push({ icon: '🗺️', iconHtml: '<span>🗺️</span>', label: 'お宝地図' });
+      popupEntries.push({
+        type: 'story',
+        icon: '🗺️',
+        name: 'お宝地図',
+        badgeClass: 'badge-story',
+        subText: '海図に お宝の印が ついたよ'
+      });
+      showcaseIcon = '🗺️';
+      showcaseName = 'お宝地図';
+      showcaseIconHtml = '<span>🗺️</span>';
     } else if (lootCategory === 'coin') {
       applyCoinReward();
     } else if (lootCategory === 'furniture') {
@@ -5765,7 +5794,7 @@ function openChest(chest: MazeChest): void {
     // 2026/12/06 追加(船移動 Phase 4): 試練のボス報酬箱は、条件が合えば装備の代わりに
     // 船パーツを出す (1品の枠はそのまま。パーツが戦利品1品になる)。
     let bossShipPartGranted = false;
-    if (!bossProofGranted && lootCategory === 'equip' && chest.isBossReward && typeof getBossShipPartDrop === 'function') {
+    if (!bossProofGranted && !treasureMapGranted && lootCategory === 'equip' && chest.isBossReward && typeof getBossShipPartDrop === 'function') {
       const partKey = getBossShipPartDrop(chest);
       const partDef = partKey && typeof (window as any).getShipPartDef === 'function'
         ? (window as any).getShipPartDef(partKey) : null;
@@ -5786,7 +5815,7 @@ function openChest(chest: MazeChest): void {
         showcaseIconHtml = '<span>⛵</span>';
       }
     }
-    if (!bossProofGranted && lootCategory === 'equip' && !bossShipPartGranted) {
+    if (!bossProofGranted && !treasureMapGranted && lootCategory === 'equip' && !bossShipPartGranted) {
       // 2026/12/06 変更(宝箱レア度): ボスの金の装備1品の選び方。
       // 試練(EX)は従来の優先 (特技変更装備→船パーツ→固定ドロップ) のまま。
       // 通常ボスの再戦は、星5抽選(確率BOSS_REMATCH_STAR5_CHANCE)→再戦表→ボス固定ドロップ(未所持なら)→ランダムの順。
@@ -5856,7 +5885,7 @@ function openChest(chest: MazeChest): void {
         applyCoinReward();
       }
     }
-    if (lootCategory === 'special') {
+    if (lootCategory === 'special' && !treasureMapGranted) {
       // 2026/12/06 追加(宝箱見直し Phase 4): 金の宝箱の目玉 = 特技変更装備。
       // 出せる項目 (未所持・加入後ステージ) から1つ引いて渡す。
       // 2026/12/06 追加(船移動 Phase 4): 目玉には船パーツも混ざる (kind: 'shipPart')。
@@ -6024,6 +6053,12 @@ function openChest(chest: MazeChest): void {
         chestDialogueLines.push({
           name: '宝箱',
           text: `だいじなもの「${gotItem.name}」を手に入れた！`
+        });
+      }
+      if (treasureMapGranted) {
+        chestDialogueLines.push({
+          name: '宝箱',
+          text: 'お宝地図を手に入れた！\n海図に お宝の印が ついたよ'
         });
       }
       if (gotShipPartDef) {

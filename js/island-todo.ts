@@ -399,6 +399,13 @@ function claimTodoReward(id: string, tierId?: string): void {
   const legacyFinal = todoTierIsFinal(entry, tier) && hasLegacyTodoReward(entry.id);
   const grants = legacyFinal ? tier.reward.grants.filter(g => g.kind !== 'diamond') : tier.reward.grants;
   const grantedLabels = grants.map(applyTodoGrant);
+  // 2026/12/10 追加(お宝地図): 「釣りを楽しむ」のつりざお2段階目の報酬に
+  // 海のお宝 t1a の地図を添える (地図の付与は sailing.ts 側)
+  if (entry.id === 'fishing' && tier.id === 'r2'
+    && typeof (window as any).grantTreasureMap === 'function'
+    && (window as any).grantTreasureMap('t1a', { silent: true })) {
+    grantedLabels.push('お宝地図');
+  }
 
   if (typeof openedChestIds !== 'undefined') {
     openedChestIds.add(todoTierClaimKey(entry.id, tier.id));

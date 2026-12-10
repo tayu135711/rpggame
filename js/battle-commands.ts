@@ -310,18 +310,23 @@ async function executeAllOutAttack(
   // 2026/09/11 修正(バグ): 総攻撃の途中で対象が倒れた場合、以前は
   // 「順番に狙う」フォールバックに合流させていたため、2人目以降の仲間がバラバラの敵を
   // 1体ずつ攻撃してしまい、結局ばらけて見えていた(集中攻撃の意味が無い、との指摘)。
-  // 「今まさに集中攻撃している相手」(focusTarget)を保持し、その相手が倒れた
-  // 瞬間だけ次の的を1回選び直して、以後また全員でその新しい相手に集中する。
+  // 「今まさに集中攻撃している相手」(focusTarget)を保持する。
+  // 2026/12/10 仕様変更(ユーザー決定): 対象が倒れたら次の敵へ乗り換えず、
+  // 総攻撃はそこで終了する。余った味方の攻撃は行わない(とどめ用の技として扱う)。
+  // (2026/12/02 の「倒れたら次の的へ選び直す」はこの仕様で置き換えた。
+  //  当時の不具合「行動を使い切ったのに攻撃しない」は、乗り換えではなく
+  //  「対象を倒したら総攻撃自体が終わる」形で解消する)
   let focusTarget: BattleEnemy | null = focusEnemyAtStart;
 
   for (const f of fighters) {
     const aliveEnemies = battleState.enemies.filter((en: BattleEnemy) => en.hp > 0);
     if (aliveEnemies.length === 0) break; // 敵が全滅していたら残りのキャラは攻撃しない
 
-    // 単体集中: 対象が倒れたら、次の的を1回だけ選び直し、以後は全員でその敵に集中する。
-    // 2026/12/02 修正: 以前はここで break していて、残りの仲間は(行動は使い切ったのに)攻撃しないまま
-    // 総攻撃が終わっていた。「1人倒すと次の味方のターンがなくなる」不具合の原因。
-    if (!focusTarget || focusTarget.hp <= 0) focusTarget = aliveEnemies[0]!;
+    // 対象が倒れていたら総攻撃はここで終了する(次の敵へは乗り換えない)。
+    if (!focusTarget || focusTarget.hp <= 0) {
+      log('対象を たおした！ そうこうげきは ここまで！');
+      break;
+    }
     const target: BattleEnemy = focusTarget;
 
     // 2026/09/10 修正: 総攻撃中、実際にダメージが入る相手(target)と、3Dレティクル・
@@ -357,7 +362,10 @@ async function executeAllOutAttack(
       window.removeKenneyAllOutProp(model, kenneyProp);
     }
 
-    let dmg = Math.max(1, Math.round(f.atk + Math.random() * 5));
+    // 2026/12/10 追加(総攻撃の強さ調整): 1人ぶんに ALL_OUT_DAMAGE_MULT(0.42)を掛ける。
+    // 合計が同帯の雑魚HPの6〜7割程度に収まる水準(config.ts の実測コメント参照)。
+    const allOutMult = (typeof (window as any).ALL_OUT_DAMAGE_MULT === 'number') ? (window as any).ALL_OUT_DAMAGE_MULT : 1;
+    let dmg = Math.max(1, Math.round((f.atk + Math.random() * 5) * allOutMult));
     if ((f.atkDebuffTurns || 0) > 0) dmg = Math.round(dmg * (f.atkDebuffMult ?? 1));
     if ((f.atkBuffTurns || 0) > 0) dmg = Math.round(dmg * (f.atkBuffMult ?? 1));
     // 2026/12/03 追加(バグ修正の弾・B4): おこりの味方はこうげき力が上がる(既定1.3倍)。
@@ -2300,11 +2308,15 @@ window.runMukimukiChallengeVictory = runMukimukiChallengeVictory;
  */
 function runTrainerVictory(e: any): void {
   // 2026/12/08 変更(音): 人らしい声はトレーナーの敗北に使う (ユーザーの指定)。
-  // 女の子トレーナーは「くやしい」「私もまだまだね…」を交互に、男の子は「負けました…」。
+  // 2026/12/10 変更(音): 声の性別をトレーナーの性別に合わせる付け替え(元素材のキャラ帰属で判定)。
+  // 女の子は「きーー！くやしーーー！」「私もまだまだね…」「負けました…」の3種、
+  // 男の子は「くっ、こんなはずでは……」「ちくしょー、覚えてろよぉ！」の2種を回す。
   if (typeof window.SFX !== 'undefined' && typeof window.SFX.voice === 'function') {
     const girl = !!(e && (e as any).trainerGender === 'girl');
     const keyLen = (((e as any).trainerKey || '') as string).length;
-    window.SFX.voice(girl ? (keyLen % 2 === 0 ? 'vFrustrated' : 'vLadyDefeat') : 'vDefeat');
+    const girlVoices = ['vFrustrated', 'vLadyDefeat', 'vGirlDefeat'];
+    const boyVoices = ['vBoyDefeat1', 'vBoyDefeat2'];
+    window.SFX.voice(girl ? girlVoices[keyLen % girlVoices.length] : boyVoices[keyLen % boyVoices.length]);
   }
   const key = (e as any).trainerKey || '';
   const stageNo = currentStageNo ?? 1;
@@ -2741,21 +2753,37 @@ async function executeCapture(isInsuranceRetry: boolean = false, lockedTarget: B
   // 2026/12/07 仕様変更: コマンド選択時に控えた対象へ投げる(倒れていたら次の生存敵へ)
   const e = (typeof resolveCommandTarget === 'function' ? resolveCommandTarget(lockedTarget) : ((typeof window.currentEnemy === 'function') ? window.currentEnemy() : null));
   if (!e) return;
+  // 2026/12/10 追加(捕獲の流れ先表示): 控えた対象と解決先が違う=対象が倒れる等で
+  // 次の生存敵へ流れた。流れ先が捕獲できない相手のときは、行動が消えた理由をログで知らせる。
+  const flowedFrom = (lockedTarget && lockedTarget !== e) ? lockedTarget : null;
+  // 捕獲不可ガード(UI無効化の保険)。捕獲回数を減らすより前に判定する。
   // 2026/12/08 追加(アリーナ作り直しC): アリーナの相手は捕獲できない(UIを経由しない呼び出しからも守る)
-  if ((e as any).isArenaBattle) return;
+  let captureBlocked = !!(e as any).isArenaBattle;
   // 2026/12/09 追加(ボスラッシュ20連戦): 20連戦のボスは捕獲できない(UI無効化の保険)
-  if ((e as any).isBossRush) return;
+  captureBlocked = captureBlocked || !!(e as any).isBossRush;
   // 2026/12/10 追加(無限の島): 中ボス・しんかいの主は捕獲できない(UI無効化の保険)
-  if ((e as any).isInfiniteBoss) return;
+  captureBlocked = captureBlocked || !!(e as any).isInfiniteBoss;
   // ステージ1のボスは最初のクリアでは捕獲不可。UIを経由しない呼び出しからも守る。
   // 2026/12/09 修正: クリア後の再戦では捕獲できる(図鑑の分母に入っているため)。
   const stage1BossFirstClear = currentStageNo === 1 && e.isBoss
     && !(typeof isStageCleared === 'function' && isStageCleared(1));
-  if (e.type && (e.type.uncatchable || stage1BossFirstClear)) return;
+  captureBlocked = captureBlocked || !!(e.type && (e.type.uncatchable || stage1BossFirstClear));
   // 2026/12/04 追加(eb): 光で復活した敵はつかまえられない(分身・召喚と同じ扱い)。
-  if ((e as any).revivedByLight) return;
+  captureBlocked = captureBlocked || !!(e as any).revivedByLight;
   // 2026/12/08 修正(夜間監査): トレーナー戦・アリーナ戦は捕獲不可(UI無効化の保険)
-  if ((e as any).isTrainerBattle || (e as any).isArenaBattle) return;
+  captureBlocked = captureBlocked || !!((e as any).isTrainerBattle || (e as any).isArenaBattle);
+  if (captureBlocked) {
+    // 流れて捕獲できない相手に当たったときだけ理由を表示する(直接選んだ場合は
+    // UIでボタン無効化済みのため従来どおり無言)。捕獲回数は減らさず、
+    // 別の捕獲可能な敵への自動振り替えもしない。
+    if (flowedFrom) {
+      const fromName = (flowedFrom.type && flowedFrom.type.name) ? flowedFrom.type.name : 'てき';
+      const goneText = flowedFrom.hp <= 0 ? `${fromName}は たおれてしまった！` : `${fromName}は もう いない！`;
+      const toName = (e.type && e.type.name) ? e.type.name : 'てき';
+      log(`${goneText} ${toName}は 弁当につめられない…！`);
+    }
+    return;
+  }
 
   if (typeof captureUsesLeft === 'number') {
     captureUsesLeft = Math.max(0, captureUsesLeft - 1);

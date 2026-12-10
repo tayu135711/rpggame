@@ -99,7 +99,11 @@ check('R5-4 ボス戦の逃走判定は生存中の全敵を見る(召喚・分�
   // 集約された(ボタン無効化と実行時保険が同じ判定を使う)。意図は不変:
   // 生存中の全敵を走査し、例外でないボス級が1体でも生きていれば逃走不可。
   battleUiSrc.includes('function battleFleeBlocked(): boolean {')
-  && battleUiSrc.includes('return battleState.enemies.some((en: any) => en && en.hp > 0 && !en.fleeableEvent')
+  // 2026/12/10 追随(逃走フラグ棚卸し): ボス撃破後に召喚した雑魚だけが残っても
+  // 逃走が解けないよう、判定結果を battleState へ保持する形になった。
+  // 生存中の全敵を走査する some() 自体は不変。
+  && battleUiSrc.includes('battleState.enemies.some((en: any) => en && en.hp > 0 && !en.fleeableEvent')
+  && battleUiSrc.includes('fleeBlockedLatch')
   // 2026/12/09 追随(オンライン戦闘統合): 協力ボス(en.isCoopBattle)も逃走不可に加わった。
   && battleUiSrc.includes('(en.isBoss || en.isCoopBattle || en.isGuardBoss')
   && battleCommandsSrc.includes('(window as any).battleFleeBlocked()'));

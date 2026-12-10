@@ -391,7 +391,10 @@ function executeBattleRetire(kind: 'pvp' | 'coop' | 'arena' | 'trainer' | 'norma
     if (kind === 'trainer') {
       // 敗北扱い: トレーナーの勝利の声を出し、勝利フラグは立てない(再挑戦できる)
       try {
-        if (typeof window.SFX !== 'undefined' && typeof window.SFX.voice === 'function') window.SFX.voice('vTrainerWin');
+        if (typeof window.SFX !== 'undefined' && typeof window.SFX.voice === 'function') {
+          const foes: any[] = (battleState && Array.isArray((battleState as any).enemies)) ? (battleState as any).enemies : [];
+          window.SFX.voice(trainerWinVoiceName(foes.find((en: any) => en && en.isTrainerBattle)));
+        }
       } catch (err) { /* 声は失敗しても無視 */ }
       log('リタイアした… トレーナーの勝ちだ');
     } else {
@@ -517,11 +520,18 @@ function arenaTimeoutGuard(): void {
  * 2026/12/08 追加(逃走不可の戦闘): ボス戦・衛兵ボス戦・トレーナー戦・イベント戦
  * (追跡・突撃イベント)・アリーナ戦では逃げられない。
  * fleeableEvent の敵だけの戦闘は例外として逃げられる(現行の配置では使っていない)。
+ * 2026/12/10 変更(逃走フラグ棚卸し): 汎用イベント戦(isEventBattle、仲良し2人組の
+ * 勝負など)を対象に加えた。また、ボスが倒れて召喚した雑魚だけが残った状態でも
+ * ボス戦として逃げられないよう、一度でも逃走不可の敵がいた戦闘では判定を保持する
+ * (倒れた敵は battleState.enemies から取り除かれるため、生存中だけを見ると
+ * ボス撃破後の残党戦で逃走が解けてしまっていた)。
  */
 function battleFleeBlocked(): boolean {
   if (!battleState || !Array.isArray(battleState.enemies)) return false;
-  return battleState.enemies.some((en: any) => en && en.hp > 0 && !en.fleeableEvent
-    && (en.isBoss || en.isCoopBattle || en.isGuardBoss || en.isTrainerFighter || en.isTrainerBattle || en.isArenaBattle || en.chaseEvent || en.chargeEvent || en.isBossRush));
+  const blockedNow = battleState.enemies.some((en: any) => en && en.hp > 0 && !en.fleeableEvent
+    && (en.isBoss || en.isCoopBattle || en.isGuardBoss || en.isTrainerFighter || en.isTrainerBattle || en.isArenaBattle || en.chaseEvent || en.chargeEvent || en.isBossRush || en.isEventBattle));
+  if (blockedNow) (battleState as any).fleeBlockedLatch = true;
+  return blockedNow || !!(battleState as any).fleeBlockedLatch;
 }
 (window as any).battleFleeBlocked = battleFleeBlocked;
 
@@ -1198,6 +1208,10 @@ function updateAllyHpList(): void {
     const coopRetired = !!(f as any).coopRetired;
     const retiredCls = coopRetired ? ' coop-retired' : '';
     const retiredHtml = coopRetired ? '<div class="ally-card-retired">離脱</div>' : '';
+    // 2026/12/10 追加(ボット参戦): ボットの味方はカードに「ボット」印を出す
+    const coopBot = !!(f as any).coopBot;
+    const botCls = coopBot ? ' coop-bot' : '';
+    const botHtml = coopBot ? '<div class="ally-card-bot">ボット</div>' : '';
     const activeCls = (activeFighter && activeFighter === f) ? ' active' : '';
     const levelHtml = f.level ? `<div class="ally-card-level">Lv.${f.level}</div>` : '';
     const freshDot = (typeof window.getFreshnessDotHtml === 'function') ? window.getFreshnessDotHtml(f) : '';
@@ -1211,10 +1225,11 @@ function updateAllyHpList(): void {
     // 仲間になったボス(typeRef.bodySlamを持つ種族)のカードにも金縁+光彩フレームを付ける
     const bossAllyCls = (f.typeRef && ((f.typeRef as any).bodySlam || (f.typeRef as any).captureRarityTier)) ? ' tier-boss-frame' : '';
     return `
-      <div class="ally-card${faintedCls}${activeCls}${bossAllyCls}${retiredCls} hp-state-${hpPct < 25 ? 'critical' : hpPct < 50 ? 'low' : 'safe'}" data-name="${escapeHtml(f.name)}" aria-label="${escapeHtml(f.name)} HP ${hpNum}/${Math.ceil(maxHpVal)}">
+      <div class="ally-card${faintedCls}${activeCls}${bossAllyCls}${retiredCls}${botCls} hp-state-${hpPct < 25 ? 'critical' : hpPct < 50 ? 'low' : 'safe'}" data-name="${escapeHtml(f.name)}" aria-label="${escapeHtml(f.name)} HP ${hpNum}/${Math.ceil(maxHpVal)}">
         <div class="ally-card-left">
           <div class="ally-card-icon-wrap" style="position:relative;"><img class="ally-card-icon" src="${iconUrl}" alt="${escapeHtml(f.name)}">${freshDot}</div>
           ${levelHtml}
+          ${botHtml}
           ${retiredHtml}
         </div>
         <div class="ally-card-body">
@@ -1764,6 +1779,14 @@ function dismissTrainerBattleIntro(): void {
     if (gen !== trainerIntroGeneration) return;
     el.classList.remove('show', 'leaving');
   }, 200));
+}
+
+// 2026/12/10 追加(音): トレーナーの勝利の声を性別で選ぶ(効果音ラボ声素材のキャラ帰属で判定)
+function trainerWinVoiceName(enemy: any): string {
+  const girl = !!(enemy && enemy.trainerGender === 'girl');
+  if (girl) return 'vGirlWin';
+  const keyLen = ((enemy && enemy.trainerKey) || '').length;
+  return keyLen % 2 === 0 ? 'vBoyWin1' : 'vBoyWin2';
 }
 
 function showTrainerBattleIntro(enemy: any): void {
@@ -4262,8 +4285,8 @@ async function performBossSummonAlly(e: BattleEnemy): Promise<void> {
     if (typeof window.setSkillCameraStyle === 'function') window.setSkillCameraStyle('wide');
   }
   log(`<span style="color:var(--dark);">${e.type.name}の 「${e.type.summonMoveName || 'てかを よぶ'}」！</span>`);
-  // 2026/12/08 変更(音): 声素材は菌王とトレーナーにだけ付ける(ユーザーの指定)。菌王の召喚は「出でよ、我がしもべよ！」
-  if ((e as any).enemyTypeIdx === 54 && typeof window.SFX !== 'undefined' && typeof window.SFX.voice === 'function') window.SFX.voice('vSummon');
+  // 2026/12/10 変更(音): 菌王の召喚は3形態とも「出でよ、我がしもべよ！」(声素材は菌王とトレーナーにだけ付ける)
+  if ([52, 53, 54].includes((e as any).enemyTypeIdx) && typeof window.SFX !== 'undefined' && typeof window.SFX.voice === 'function') window.SFX.voice('vSummon');
   if (typeof window.showSkillBanner === 'function') window.showSkillBanner(e.type.summonMoveName || 'てかを よぶ', bossElement);
   if (typeof window.triggerAttackMotion === 'function') window.triggerAttackMotion(mesh, { x: 0, z: 1 }, 'roll', { element: bossElement });
   const summonMotionMs = (typeof window.getAttackMotionDuration === 'function') ? window.getAttackMotionDuration('roll', true) : 1150;
@@ -4536,9 +4559,10 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
   // 2026/12/03(第14弾 di): ためを大きく分かりやすくした。大きさ 1.08→1.20 倍、体が細かく震える、
   // 足元に属性色の光の輪が脈打つ。どれも見た目だけのもので、技の数値は変えていない。
   if (typeof window.SFX !== 'undefined' && typeof window.SFX.bossChargeUp === 'function') window.SFX.bossChargeUp();
-  // 2026/12/08 変更(音): ため中の声は菌王だけ「ヒッヒッヒ、死ぬがよい！」(声素材は菌王とトレーナーにだけ付ける)
-  if ((e as any).enemyTypeIdx === 54 && typeof window.SFX !== 'undefined' && typeof window.SFX.voice === 'function') {
-    window.SFX.voice('vVillain');
+  // 2026/12/10 変更(音): ため中の声は菌王(3形態)だけ「食らい尽くせ！」。
+  // 「ヒッヒッヒ、死ぬがよい！」は第1形態移行(本性をあらわす場面)へ移した。
+  if ([52, 53, 54].includes((e as any).enemyTypeIdx) && typeof window.SFX !== 'undefined' && typeof window.SFX.voice === 'function') {
+    window.SFX.voice('vDevour');
   }
   if (typeof window.spawnSkillChargeEffect === 'function') window.spawnSkillChargeEffect(mesh, bossElement2);
   if (typeof window.spawnBossChargeGlow === 'function') window.spawnBossChargeGlow(mesh, bossElement2);
@@ -4970,11 +4994,13 @@ function finishRoundBookkeeping(): void {
     } else if (typeof window.SFX !== 'undefined' && typeof window.SFX.wipe === 'function') {
       window.SFX.wipe();
     }
-    // 2026/12/08 追加(音): トレーナーに負けたときはトレーナーの声「まだまだ、未熟ということか…」
+    // 2026/12/08 追加(音): トレーナーに負けたときはトレーナーの勝利の声
+    // 2026/12/10 変更(音): 声の性別をトレーナーの性別に合わせる(女の子=「まだまだ、未熟ということか…」、男の子=「やった！」「へへん、どうだ！」)
     try {
       const foes: any[] = (battleState && Array.isArray((battleState as any).enemies)) ? (battleState as any).enemies : [];
-      if (foes.some((en: any) => en && en.isTrainerBattle) && typeof window.SFX !== 'undefined' && typeof window.SFX.voice === 'function') {
-        window.SFX.voice('vTrainerWin');
+      const trainer = foes.find((en: any) => en && en.isTrainerBattle);
+      if (trainer && typeof window.SFX !== 'undefined' && typeof window.SFX.voice === 'function') {
+        window.SFX.voice(trainerWinVoiceName(trainer));
       }
     } catch (err) { /* 声は失敗しても無視 */ }
     const penaltyRatio = typeof window.WIPE_PENALTY_COIN_RATIO === 'number' ? window.WIPE_PENALTY_COIN_RATIO : 0.2;

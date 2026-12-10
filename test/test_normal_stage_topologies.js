@@ -20,16 +20,19 @@ const stage4Constants = {
       x: -8, zSouth: 20, zNorth: 7, anchors: [16.5, 12],
       windDir: 1, windStrength: 1.1, cycleMs: 6200,
       scaffold: { cx: -11.5, cz: 13, hw: 1.8, hl: 4.5 },
-      returnPlank: { x: -11.5, zSouth: 19.5, zNorth: 13 },
+      returnPlank: { x: -11.5, zSouth: 21.6, zNorth: 13 },
+      connector: { cx: -9.4, cz: 13, hw: 1.1, hl: 1.3 },
     },
     {
       x: 9, zSouth: -3.5, zNorth: -16, anchors: [-7, -11.5],
-      windDir: -1, windStrength: 1.5, cycleMs: 5400,
+      windDir: -1, windStrength: 1.3, cycleMs: 6000,
       scaffold: { cx: 12.5, cz: -9.5, hw: 1.8, hl: 4.5 },
-      returnPlank: { x: 12.5, zSouth: -4, zNorth: -9.5 },
+      returnPlank: { x: 12.5, zSouth: -1.2, zNorth: -9.5 },
+      connector: { cx: 10.0, cz: -9.5, hw: 1.1, hl: 1.3 },
     },
   ],
-  STAGE4_BRIDGE_MAX_OFFSET: 0.72,
+  STAGE4_BRIDGE_MAX_OFFSET: 1.0,
+  STAGE4_SAFE_MARGIN: 0.3,
   STAGE4_BRIDGE_ANCHOR_HALF_LENGTH: 1.1,
   STAGE4_BRIDGE_ANCHOR_HALF_WIDTH: 1.65,
 };
@@ -66,13 +69,22 @@ assert(isSafe(0, 27) && isSafe(-8, 14) && isSafe(0, 2) && isSafe(9, -9) && isSaf
 assert(!isSafe(0, 13), '橋の外へ踏み出すと安全地面ではない');
 assert(isSafe(-9.5, 12) && !isBridge(-9.5, 14), '踊り場では広く立てるが、橋の細い区間は狭い');
 assert(isSafe(-11.5, 13) && isSafe(-11.5, 17) && isSafe(12.5, -9.5) && isSafe(12.5, -6),
-  '橋の下の足場と戻り板は安全地面で、風で落ちても岸へ戻れる');
+  '橋の下の足場と戻り板は安全地面（案Aでは宝箱への枝道）');
+// 案A: 足場と橋をつなぐ横板・戻り板の岸接続・縁の余裕
+assert(isSafe(-9.4, 13) && isSafe(10.0, -9.5), '足場と橋をつなぐ横板は安全地面');
+assert(isSafe(-11.5, 20.8) && isSafe(12.5, -1.6), '戻り板は岸の安全範囲まで届く');
+assert(isSafe(-8.95, 14) && isSafe(-11.5, 13.0) && isScaffold(-13.45, 13), '縁に少しはみ出しても安全地面（判定の余裕）');
+assert(!stage4.includes('下の足場に落ちた') && !stage4.includes('ちゃぷん'),
+  '案A: 落下テレポートの文言が残っていない');
+assert(stage4.includes('stage4LastSafeX'), '案A: 縁で止まる判定（直近の安全位置）がある');
 assert(isFieldPositionAllowed(-8, 14) && !isFieldPositionAllowed(0, 13),
   'ステージ4の敵移動判定は安全地面の範囲に限定する');
 assert.strictEqual(JSON.stringify(calculateDrift(0, 2, 0)), '{"dx":0,"dz":0}', '橋の外では風を受けない');
 assert.strictEqual(calculateDrift(-7, 12, 3300).dx, 0, '踊り場では横風をしのげる');
-assert(calculateDrift(-8, 14, 3300).dx > 0.9, '西の橋は東向きの横風が吹く');
-assert(calculateDrift(9, -9.5, 3300).dx < -1.2, '東の橋は西向きで強い横風が吹く');
+// 案A(落下なし): 風は落とす力ではなく進みを遅らせる程度に弱めた
+assert(calculateDrift(-8, 14, 3300).dx > 0.4, '西の橋は東向きの横風が吹く');
+assert(calculateDrift(9, -9.5, 3300).dx < -0.7, '東の橋は西向きの横風が吹く');
+assert(Math.abs(calculateDrift(9, -9.5, 3300).dx) < 1.0, '横風は落下させる強さではない');
 assert(stage4.includes('buildStage4OceanRoute()') && /if \(!isStage4IslandPosition\(x, z\)\) continue/.test(stage4),
   '橋と島を描画し、敵や宝箱は岸へ配置する');
 assert(main.includes('updateStage4RopeBridge(dt)') && main.includes('getStage4RopeBridgeDrift')

@@ -62,7 +62,7 @@ check('初期の選択スロットは船体', ctx.getShipPartsSelectedSlot() ===
 /* ---------- (b) 性能表示 ---------- */
 console.log('(b) 性能表示');
 let rows = ctx.getShipPartsPerfRows();
-check('性能の行は4つ (速度/魚影/海流/夜の視界)', rows.length === 4 && rows.map(r => r.label).join(',') === '航行速度,魚影,海流,夜の視界');
+check('性能の行は4つ (速度/魚影/船体/夜の視界)', rows.length === 4 && rows.map(r => r.label).join(',') === '航行速度,魚影,船体,夜の視界');
 check('素の船では全部ふつう', rows.every(r => r.value === 'ふつう' && r.active === false));
 ctx.grantShipPart('sail_stripe');
 rows = ctx.getShipPartsPerfRows();
@@ -73,7 +73,7 @@ check('つきの船首像で夜の視界が広くなる', rows[3].value === '広
 ctx.grantShipPart('figurehead_whale');
 ctx.equipShipPart('figurehead', 'figurehead_whale');
 rows = ctx.getShipPartsPerfRows();
-check('くじらの船首像で海流が流されにくい表示になる', rows[2].value === '流されにくい' && rows[2].active === true, JSON.stringify(rows[2]));
+check('くじらの船首像で船体が傷みにくい表示になる', rows[2].value === '傷みにくい' && rows[2].active === true, JSON.stringify(rows[2]));
 check('船首像を替えると夜の視界はふつうに戻る', rows[3].value === 'ふつう' && rows[3].active === false);
 ctx.grantShipPart('figurehead_star');
 ctx.equipShipPart('figurehead', 'figurehead_star');

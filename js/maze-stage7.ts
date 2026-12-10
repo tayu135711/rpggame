@@ -786,7 +786,10 @@ function attractStage7NearestEnemy(): void {
     if (d < nearestD) { nearestD = d; nearest = e; }
   }
   if (!nearest) return;
-  nearest.chaseEvent = true;
+  // 2026/12/10 変更(逃走フラグ棚卸し): 追跡イベント用の chaseEvent を借りると、
+  // 通常の雑魚との戦闘まで逃走不可になってしまうため、寄せ専用の印に分けた
+  // (追跡の動きは main.ts が chaseEvent と同じ分岐で処理する)。
+  nearest.stage7Lured = true;
   nearest.chasePathTimer = 0;
   stage7LuredEnemies.push(nearest);
   if (typeof window.showToast === 'function') window.showToast('焼けた においに 敵が 寄ってきた！');
@@ -795,7 +798,7 @@ function attractStage7NearestEnemy(): void {
 /** 寄せた敵を通常の徘徊に戻す */
 function releaseStage7LuredEnemies(): void {
   for (const e of stage7LuredEnemies) {
-    if (e) e.chaseEvent = false;
+    if (e) e.stage7Lured = false;
   }
   stage7LuredEnemies = [];
 }

@@ -6080,6 +6080,13 @@ function maybeTriggerBossPhase2(e: BattleEnemy): void {
     phase2UltimateDesc: cfg.phase2UltimateDesc || e.type.phase2UltimateDesc,
     phase2Dialogue: cfg.phase2Dialogue || e.type.phase2Dialogue,
   });
+  // 2026/12/10 追加(最終ボスの報酬調整): 菌王の覚醒で復活したHPぶんも報酬の基準
+  // (rewardBaseHp)に足す。最終形態への変化時に4形態合計を入れてあり、ここで実際の
+  // 復活HPを加えることで「戦ったHPの合計」と一致する(復活率が変わっても追随する)。
+  if ((e as any).kinKingRewardRevivePending && typeof (e.type as any).rewardBaseHp === 'number') {
+    (e as any).kinKingRewardRevivePending = false;
+    e.type = Object.assign({}, e.type, { rewardBaseHp: (e.type as any).rewardBaseHp + e.hp });
+  }
 
   // 見た目の変化: バトル用モデルを再着色 + 一回り大きくする
   const getEnemyMeshFn = window.enemyMeshFor;
@@ -6113,6 +6120,10 @@ function maybeTriggerBossPhase2(e: BattleEnemy): void {
     if (typeof window.showBattleResultCentered === 'function') window.showBattleResultCentered(lineText, 'bossline');
     if (typeof window.log === 'function') window.log(`<span style="color:var(--red);">${lineText}</span>`);
     if (typeof window.SFX !== 'undefined' && typeof window.SFX.dialogueBlip === 'function') window.SFX.dialogueBlip(0.05);
+    // 2026/12/10 追加(音): 菌王の覚醒復活のセリフ「まだだ……！」に声「まだまだ！」を合わせる。
+    if ((e.enemyTypeIdx as number) === 54 && typeof window.SFX !== 'undefined' && typeof window.SFX.voice === 'function') {
+      window.SFX.voice('vNotYet');
+    }
   }
   // 第2形態への移行時に専用台詞を一度だけ流す。主人公以外の会話と同じ
   // 「ほにゃほにゃ」系の発声チップも、台詞ごとに鳴らす。
@@ -6132,6 +6143,20 @@ function maybeTriggerBossPhase2(e: BattleEnemy): void {
           window.SFX.dialogueBlip(index % 2 === 0 ? 0.05 : -0.04);
         }
       }, 360 + index * 620);
+      // 2026/12/10 追加(音): 菌王の覚醒セリフに声を合わせる。
+      // 1行目「ぐおおお……！」→「ぐおっ！」、2行目「腐らせてやる……」→「手加減せんかい！」。
+      // 声同士が重ならないよう、表示より620ms遅らせて鳴らす。
+      if ((e.enemyTypeIdx as number) === 54) {
+        const voiceName = index === 0 ? 'vRoar' : index === 1 ? 'vNoMercy' : '';
+        if (voiceName) {
+          setBT(() => {
+            if (!window.battleState || e.alive === false || !e.isPhase2) return;
+            if (typeof window.SFX !== 'undefined' && typeof window.SFX.voice === 'function') {
+              window.SFX.voice(voiceName);
+            }
+          }, 980 + index * 620);
+        }
+      }
     });
   }
   // 2026/12/04 追加: のこりび菌王の覚醒だけは、変身の頂点(大きさの変化が跳ねる頃)に
@@ -6285,6 +6310,30 @@ function maybeTransformKinKingForm(e: BattleEnemy): boolean {
   e.hp = newMaxHp;
   e.alive = true;
   (e as any).kinKingForm = formIdx + 1;
+  // 2026/12/10 追加(最終ボスの報酬調整): 菌王の報酬(EXP・コイン)は最終形態のHPだけでなく
+  // 4形態+覚醒の合計HPを基準にする。最終形態への変化時に rewardBaseHp へ4形態ぶんの
+  // 合計HPを入れ、覚醒の復活HPは maybeTriggerBossPhase2 で実値ぶん足す。
+  // 形態ごとのHPは実際の出現・変化と同じ式で計算する(仮の姿は spawnBoss の出現HPに
+  // 配分率を掛ける scaleKinKingForm1Hp と同じ丸め、ボスラッシュのブーストも含む)。
+  // 調整前は最終形態の baseHp(3927)連動で EXP1964 しかなく、実HP合計11404に対して
+  // 少なすぎた(ステージ16ボスの EXP2079 より下)。合計基準では EXP5702 になる。
+  if (formIdx === forms.length - 2) {
+    const boost = (typeof (e as any).bossRushHpBoost === 'number' ? (e as any).bossRushHpBoost : 1);
+    const mults = (typeof window !== 'undefined' && (window as any).KIN_KING_FORM_HP_MULT) || {};
+    let totalHp = 0;
+    forms.forEach((idx, i) => {
+      const t = types[idx];
+      if (!t) return;
+      const m = typeof mults[idx] === 'number' ? mults[idx] : 1;
+      totalHp += i === 0
+        ? Math.max(1, Math.round(Math.round((t.baseHp || 100) * hpMult * boost) * m))
+        : Math.max(1, Math.round((t.baseHp || 100) * hpMult * m * boost));
+    });
+    if (totalHp > 0) {
+      e.type = Object.assign({}, e.type, { rewardBaseHp: totalHp });
+      (e as any).kinKingRewardRevivePending = true;
+    }
+  }
   // 状態異常・バフ・必殺技まわりはリセットする(新しい形態はまっさらな状態で出る)。
   // 2026/12/04 変更(段階4 C-2): 戦闘開始時と共通の resetEnemyBattleStatus(battle-ui.ts)に集約した。
   // 以前の手写しでは angerAtkMult が漏れていたが、常に 1.3 しか代入されないため実挙動は不変。
@@ -6317,7 +6366,10 @@ function maybeTransformKinKingForm(e: BattleEnemy): boolean {
       : newFormNo === 2 ? '菌王ビブリオ大王 第2形態！'
       : '菌王ビブリオ大王 最終形態！', nextType.element);
   }
-  // 2026/12/08 変更(音): 菌王の形態変化の声 (第2形態「どう料理してやろうかのう」/ 最終形態「年寄りだと甘く見たな？」)
+  // 2026/12/10 変更(音): 菌王の形態変化の声をセリフと一致させる。
+  // 第2形態「どう料理してやろうかのう」/ 最終形態「年寄りだと甘く見たな？」は
+  // 中央表示のセリフと同時に出るため即座に鳴らす。第1形態は中央表示が無いため、
+  // セリフ行「ようやく……封印が、とけた……。」が流れるタイミングで下のループ内から鳴らす。
   if (typeof SFX !== 'undefined' && typeof (SFX as any).voice === 'function') {
     if (newFormNo === 2) (SFX as any).voice('vCookTaunt');
     else if (newFormNo === 3) (SFX as any).voice('vOldmanTaunt');
@@ -6347,6 +6399,11 @@ function maybeTransformKinKingForm(e: BattleEnemy): boolean {
         }
         if (typeof window.SFX !== 'undefined' && typeof window.SFX.dialogueBlip === 'function') {
           window.SFX.dialogueBlip(index % 2 === 0 ? 0.05 : -0.04);
+        }
+        // 2026/12/10 追加(音): 第1形態移行は「ようやく……封印が、とけた……。」の行で
+        // 本性をあらわす声「ヒッヒッヒ、死ぬがよい！」を鳴らす(セリフが出るタイミングに合わせる)。
+        if (newFormNo === 1 && index === 1 && typeof window.SFX !== 'undefined' && typeof window.SFX.voice === 'function') {
+          window.SFX.voice('vVillain');
         }
       }, 360 + index * 620);
     });

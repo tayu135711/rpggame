@@ -7989,6 +7989,9 @@ function startPairBattle(enemyName: string): void {
   const enemy: any = {
     type, hp, maxHp: hp, alive: true, isBoss: false, mesh: null,
     eventGroupSize: 1,
+    // 2026/12/10 追加(逃走フラグ棚卸し): 返事の勝負はイベント戦なので逃走不可にする
+    // (逃走判定は battleFleeBlocked の isEventBattle)。リタイアは別扱いで使える。
+    isEventBattle: true,
     atkDebuffMult: 1, atkDebuffTurns: 0, bound: false,
   };
   const begin = () => {

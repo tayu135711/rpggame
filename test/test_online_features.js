@@ -438,7 +438,7 @@ async function waitFor(label, fn, timeoutMs = 15000) {
   ];
   check('スナップショットに技が入る', !!fighters[0].skill && fighters[0].skill.name.length > 0);
   const state = cb._initialState('normal', fighters);
-  check('ボスHPは味方の総数で調整される(2体)', state.bossMaxHp === 2295, String(state.bossMaxHp));
+  check('ボスHPは味方の総数で調整される(2体)', state.bossMaxHp === 3101, String(state.bossMaxHp));
   const hpBefore = state.bossHp;
   const events = cb._resolveTurn(state, { 0: { action: 'attack', target: 'boss' }, 1: { action: 'guard' } });
   check('攻撃でボスHPが減る', state.bossHp < hpBefore);
@@ -567,7 +567,7 @@ async function waitFor(label, fn, timeoutMs = 15000) {
     const lobbyText = document.getElementById('coop-body')?.textContent || '';
     check('ロビーで1体戦とパーティ戦を選べる', lobbyText.includes('1体戦') && lobbyText.includes('パーティ戦'));
     check('ボスHPは4体基準で調整される', cb._initialState('normal', [...fighters, ...fighters]).bossMaxHp === 5400);
-    check('ボスHPは8体で2倍になる', cb._initialState('normal', [...fighters, ...fighters, ...fighters, ...fighters]).bossMaxHp === 10800);
+    check('ボスHPは8体で約1.8倍になる(人数連動)', cb._initialState('normal', [...fighters, ...fighters, ...fighters, ...fighters]).bossMaxHp === 9734);
 
     // コマンド制限時間切れは「ぼうぎょ」扱い、スタンプは8種
     const timeoutState = cb._initialState('easy', fighters);

@@ -1469,7 +1469,7 @@ return `${mm}/${dd} ${hh}:${mi}`;
 }
 
 // ---- みんなと対戦の勝利節目報酬 (2026/12/10 追加) ----
-// 節目は「異なる相手への勝利数」で3勝ごと、30勝まで。各節目は生涯一度だけ。
+// 節目は通算勝利数で3勝ごと、50勝まで(同じ相手への勝利も数える)。各節目は生涯一度だけ。
 // 受け取りの正はサーバーの記録。付与は控え(pending)を残してから行い、
 // セーブ側の記録(claimedArenaRewardMilestones)と同時に確定させる。
 const ONLINE_ARENA_REWARD_PENDING_KEY = 'kuutabi_arena_reward_pending_v1';
@@ -1565,6 +1565,8 @@ granted = onlineGrantArenaStar5();
 }
 if (!granted) return null;
 claimedArenaRewardMilestones.add(milestoneWins);
+// 2026/12/10 修正(設定の効き点検): 節目報酬のコイン/ダイヤが島の通貨表示に反映されていなかった
+if (typeof w.updateCurrencyUI === 'function') w.updateCurrencyUI();
 if (typeof w.saveGame === 'function') w.saveGame();
 return granted;
 }
@@ -1616,8 +1618,8 @@ const rewards = result.body;
 const next = Math.floor(Number(rewards.nextMilestoneWins) || 0);
 const toNext = Math.floor(Number(rewards.winsToNext) || 0);
 host.append(onlineArenaEl2('p', 'arena-p', next > 0
-? `異なる相手への勝利：${rewards.distinctOpponentWins}勝。あと${toNext}勝で次のごほうび（${next}勝）です。`
-: `異なる相手への勝利：${rewards.distinctOpponentWins}勝。ごほうびは全て達成しました。`));
+? `通算勝利数：${rewards.totalWins}勝。あと${toNext}勝で次のごほうび（${next}勝）です。`
+: `通算勝利数：${rewards.totalWins}勝。ごほうびは全て達成しました。`));
 const list = onlineArenaEl2('ul', 'arena-rewards-list');
 for (const m of rewards.milestones) {
 const row = onlineArenaEl2('li', `arena-reward-row${m.claimed ? ' claimed' : (m.reached ? ' reached' : '')}`);
@@ -1633,7 +1635,7 @@ btn.textContent = '受け取る';
 btn.addEventListener('click', () => { void onlineClaimArenaReward(Math.floor(Number(m.milestoneWins) || 0)); });
 row.append(btn);
 } else {
-row.append(onlineArenaEl2('span', 'arena-reward-state', `あと${Math.max(0, Math.floor(Number(m.milestoneWins) || 0) - Math.floor(Number(rewards.distinctOpponentWins) || 0))}勝`));
+row.append(onlineArenaEl2('span', 'arena-reward-state', `あと${Math.max(0, Math.floor(Number(m.milestoneWins) || 0) - Math.floor(Number(rewards.totalWins) || 0))}勝`));
 }
 list.append(row);
 }

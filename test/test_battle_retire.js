@@ -117,11 +117,16 @@ const ev = (code) => window.eval(code);
   const tick = () => new Promise((r) => setTimeout(r, 30));
 
   // ---- DOM: リタイアボタンの配置と文言 ----
+  // 2026/12/10 変更(配置): コマンド欄の「にげる」の隣だと誤ってタップしそうという指摘を受け、
+  // リタイアはコマンド欄の外(下部バーの左上)へ独立配置した。コマンドボタンと隣接しないこと、
+  // 下部バーの子であること(対戦画面へバーごと移す仕組みでそのまま使えること)を固定する
   const actions = document.getElementById('battle-actions');
+  const bottomBar = document.getElementById('battle-bottom-bar');
   const retireCmd = document.getElementById('btn-battle-retire-cmd');
   const runBtn = document.getElementById('btn-run');
-  check('コマンド欄にリタイアボタンがある', !!retireCmd && actions.contains(retireCmd));
-  check('リタイアは「にげる」の直後にある', !!retireCmd && retireCmd.previousElementSibling === runBtn);
+  check('リタイアボタンが下部バーにある', !!retireCmd && bottomBar.contains(retireCmd));
+  check('リタイアはコマンド欄の外にある(コマンドボタンと隣接しない)', !!retireCmd && !actions.contains(retireCmd));
+  check('リタイアは「にげる」の隣にない', !!retireCmd && retireCmd.previousElementSibling !== runBtn && retireCmd.nextElementSibling !== runBtn);
   check('リタイアボタンの文言が「リタイア」', retireCmd.textContent.trim() === 'リタイア');
   check('リタイアボタンに結果が分かる title がある', /報酬なし/.test(retireCmd.getAttribute('title') || ''));
 
@@ -148,8 +153,17 @@ const ev = (code) => window.eval(code);
   // ---- CSS ----
   check('リタイアボタンに専用の色とアイコンがある',
     /\.retire-btn\s*\{\s*--cmd-bg:/.test(css) && css.includes('.icon-retire::before'));
-  check('もどるボタンが全幅でなくなりリタイアと並ぶ',
+  check('もどるボタンは全幅でない(ドックの高さを固定するため)',
     !/#battle-actions #btn-cmd-back \{\s*grid-column: 1 \/ -1;/.test(css));
+  // 2026/12/10 追加(配置): リタイアは下部バーの左上に絶対配置され、コマンド欄(右下)と
+  // 左右で分かれること。左配置・上方向のオフセット・アイコンの描画が移設先でも効くことを固定する
+  check('リタイアは下部バー左上に独立配置されている',
+    /#battle-bottom-bar #btn-battle-retire-cmd \{[^}]*position: absolute;[^}]*left: max\(12px, env\(safe-area-inset-left\)\);[^}]*bottom: calc\(100% \+ 6px\);/.test(css));
+  check('リタイアのアイコンが移設先でも描かれる',
+    css.includes('#battle-bottom-bar #btn-battle-retire-cmd .icon-retire::before')
+    && css.includes('#battle-bottom-bar #btn-battle-retire-cmd .icon-retire::after'));
+  check('小さい画面でもリタイアの左上配置が保たれる',
+    /#battle-bottom-bar #btn-battle-retire-cmd \{ left: max\(8px, env\(safe-area-inset-left\)\); bottom: calc\(100% \+ 4px\);/.test(css));
 
   // ---- 逃走不可の戦闘でもリタイアが選べる ----
   ev(`

@@ -125,6 +125,8 @@ function makeEnv(opts = {}) {
       if (opts.throwInEndSailing) throw new Error('endSailing boom');
     },
     markSailPortVisited: (no) => { calls.push('markVisited:' + no); },
+    // 2026/12/10 追加: 海図の段階開示 (ゲート通過時の呼び出し先スタブ)
+    sailMarkAreaRevealed: (id) => { calls.push('markRevealed:' + id); },
     saveGame: () => { calls.push('saveGame'); },
     showToast: (msg) => { calls.push('toast:' + msg); },
     closeIslandOverlay: () => { calls.push('closeIslandOverlay'); },

@@ -710,25 +710,35 @@ function updateWillOWisps(wisps: any[], dt: number) {
 /** 看板 (canvasテクスチャで文字を描画したプレート) */
 function buildSignboard(text: string, plateColor = '#fff8ec') {
   const canvas = document.createElement('canvas');
-  canvas.width = 256; canvas.height = 96;
+  // 2026/12/10 修正(実機指摘): 航行中の距離から島名の看板が読めなかった。
+  // テクスチャを 256x96 → 512x192 に高解像度化し、文字に縁取りを足して
+  // 遠くでも潰れにくくした (板の大きさと配置は呼び出し側のまま)
+  canvas.width = 512; canvas.height = 192;
   const ctx = canvas.getContext('2d')!;
   ctx.fillStyle = plateColor;
-  ctx.fillRect(0, 0, 256, 96);
+  ctx.fillRect(0, 0, 512, 192);
   ctx.strokeStyle = '#2b1810';
-  ctx.lineWidth = 8;
-  ctx.strokeRect(4, 4, 248, 88);
+  ctx.lineWidth = 16;
+  ctx.strokeRect(8, 8, 496, 176);
   ctx.fillStyle = '#3a2a1a';
   // 2026/08/05 修正: 文字数が多い看板(例:「ダイヤショップ」)がはみ出していたため、
-  // 横幅(240px程度)に収まるようフォントサイズを自動的に縮小する
-  let fontSize = 44;
+  // 横幅に収まるようフォントサイズを自動的に縮小する
+  let fontSize = 88;
   ctx.font = `bold ${fontSize}px "M PLUS Rounded 1c", sans-serif`;
-  while (ctx.measureText(text).width > 236 && fontSize > 20) {
-    fontSize -= 2;
+  while (ctx.measureText(text).width > 472 && fontSize > 40) {
+    fontSize -= 4;
     ctx.font = `bold ${fontSize}px "M PLUS Rounded 1c", sans-serif`;
   }
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(text, 128, 50);
+  // 縁取りで字画を太らせ、遠距離でも読めるようにする
+  if (typeof ctx.strokeText === 'function') {
+    ctx.strokeStyle = '#3a2a1a';
+    ctx.lineWidth = Math.max(4, fontSize * 0.12);
+    ctx.lineJoin = 'round';
+    ctx.strokeText(text, 256, 100);
+  }
+  ctx.fillText(text, 256, 100);
 
   const texture = new THREE.CanvasTexture(canvas);
   texture.needsUpdate = true;

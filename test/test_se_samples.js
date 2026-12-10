@@ -48,13 +48,22 @@ const battleFx = read('js/battle-effects.ts');
 const battleCmd = read('js/battle-commands.ts');
 const story = read('js/story.ts');
 check('声素材は菌王とトレーナーにだけ付いている',
-  battleUi.includes("voice('vSummon')") && battleUi.includes("voice('vVillain')") &&
-  battleFx.includes("voice('vCookTaunt')") && battleFx.includes("voice('vOldmanTaunt')") &&
+  battleUi.includes("voice('vSummon')") && battleUi.includes("voice('vDevour')") &&
+  battleFx.includes("voice('vVillain')") && battleFx.includes("voice('vCookTaunt')") && battleFx.includes("voice('vOldmanTaunt')") &&
   battleFx.includes("voice('vTroublesome')") && battleFx.includes("voice('vNotYet')") &&
   battleCmd.includes("voice('vOldmanDefeat')") &&
   !battleUi.includes("'vDodge'"));
 check('菌王のセリフ文字が声に合っている',
   story.includes('どう料理してやろうかのう') && story.includes('年寄りだと甘く見たな？') && story.includes('不覚をとったわい'));
+// 2026/12/10 追加: 菌王のセリフと声の一致(第1形態移行・覚醒復活・ため・召喚の3形態)
+check('菌王の召喚・ための声が3形態に付いている',
+  battleUi.includes('[52, 53, 54].includes((e as any).enemyTypeIdx)') &&
+  battleUi.includes("voice('vDevour')") && !battleUi.includes("voice('vVillain')"));
+check('菌王の第1形態移行に声が付いている',
+  battleFx.includes("newFormNo === 1 && index === 1") && battleFx.includes("voice('vVillain')"));
+check('菌王の覚醒復活セリフに声が付いている',
+  battleFx.includes("voice('vNotYet')") && battleFx.includes("'vRoar'") && battleFx.includes("'vNoMercy'") &&
+  read('js/config.ts').includes('ぐおおお……！') && read('js/config.ts').includes('腐らせてやる……'));
 check('トレーナーの声が配線されている',
   battleUi.includes('vGreetBoy') && battleCmd.includes("'vBoyDefeat1'") && battleCmd.includes("'vFrustrated'") && battleUi.includes('trainerWinVoiceName'));
 check('トレーナーの敗北の声が配線されている',

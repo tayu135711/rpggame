@@ -361,6 +361,40 @@ async function waitForBattleStart(label, timeoutMs = 30000) {
 }
 
 /** ゲートの確認が出るまで待つ。途中でエンカウントしたら戦闘を片付けて待ち直す */
+/** ゲートの「はい」を押して遷移が完了するまで再挑戦する。
+ *  遷移直前(300ms待ち〜2フレーム譲り)に戦闘が割り込むと、ゲーム側は
+ *  ゲートを再挑戦可能に戻して確認を開き直す。その確認を汎用モーダル捌きが
+ *  「やめる」で閉じると promptAnswered が残り、二度と開かなくなって詰むため、
+ *  遷移完了の条件が満たされるまで「戦闘を倒す→ゲート確認に はい」を繰り返す。 */
+async function passGateUntil(condExpr, desc, timeoutMs = 120000) {
+  const t0 = Date.now();
+  for (;;) {
+    let ok = false;
+    try { ok = !!ev(condExpr); } catch (e) { ok = false; }
+    if (ok) return;
+    if (Date.now() - t0 > timeoutMs) throw new Error(`タイムアウト(${desc}) 状態=${dumpState()}`);
+    if (ev(`typeof battleState !== 'undefined' && !!battleState`)) {
+      await driveBattle(() => '#btn-normal-atk', 180000);
+      await drainDialogues(8000);
+      continue;
+    }
+    if (ev(`typeof bossGate !== 'undefined' && bossGate && bossGate.promptOpen === true`)) {
+      click('#btn-generic-confirm-yes');
+      await sleep(600);
+      continue;
+    }
+    if (ev(`typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen`)) {
+      click('#btn-generic-confirm-no');
+      await sleep(200);
+      continue;
+    }
+    if (ev(`typeof bossGate !== 'undefined' && bossGate && bossGate.triggered === true`)) {
+      await sleep(200); // 遷移処理中。割り込まない
+      continue;
+    }
+    await waitForGateConfirm(desc, 30000);
+  }
+}
 async function waitForGateConfirm(label, timeoutMs = 30000) {
   const t0 = Date.now();
   let lastNudge = 0;
@@ -809,15 +843,11 @@ async function retireToIsland(label = '島へ戻る') {
     check('ステージ17に入る', true, dumpState());
     await drainDialogues(30000); // stage17Intro
     ev(`player.position.set(bossGate.x, 0, bossGate.z - (bossGate.kind === 'stairs' ? 1.0 : 0));`);
-    await waitForGateConfirm('村のゲート確認が出る', 30000);
-    click('#btn-generic-confirm-yes');
-    await waitFor('決戦ロードに入る', `currentMapMode === 'stage' && enemies.length > 0`, 30000);
+    await passGateUntil(`currentMapMode === 'stage' && enemies.length > 0 && typeof bossGate !== 'undefined' && bossGate && bossGate.kind === 'boss'`, '決戦ロードに入る');
     check('決戦ロード(一本道)に入る', true, dumpState());
     await drainDialogues(20000); // stage17FloorIntro
     ev(`player.position.set(bossGate.x, 0, bossGate.z - (bossGate.kind === 'stairs' ? 1.0 : 0));`);
-    await waitForGateConfirm('決戦の間の確認が出る', 30000);
-    click('#btn-generic-confirm-yes');
-    await waitFor('決戦の間に入る', `currentMapMode === 'bossArena' && enemies.some(e => e.isBoss)`, 30000);
+    await passGateUntil(`currentMapMode === 'bossArena' && enemies.some(e => e.isBoss)`, '決戦の間に入る');
     check('決戦の間に入り、仮の姿(寄生虫ビブリオ)がいる',
       ev(`enemies.find(e => e.isBoss).enemyTypeIdx === 68`),
       () => `bossIdx=${ev(`enemies.find(e => e.isBoss)?.enemyTypeIdx`)}`);

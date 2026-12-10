@@ -422,6 +422,40 @@ function healAllForTest() {
 }
 
 /** ゲートの確認が出るまで待つ。途中でエンカウントしたら戦闘を片付けて待ち直す */
+/** ゲートの「はい」を押して遷移が完了するまで再挑戦する。
+ *  遷移直前(300ms待ち〜2フレーム譲り)に戦闘が割り込むと、ゲーム側は
+ *  ゲートを再挑戦可能に戻して確認を開き直す。その確認を汎用モーダル捌きが
+ *  「やめる」で閉じると promptAnswered が残り、二度と開かなくなって詰むため、
+ *  遷移完了の条件が満たされるまで「戦闘を倒す→ゲート確認に はい」を繰り返す。 */
+async function passGateUntil(condExpr, desc, timeoutMs = 120000) {
+  const t0 = Date.now();
+  for (;;) {
+    let ok = false;
+    try { ok = !!ev(condExpr); } catch (e) { ok = false; }
+    if (ok) return;
+    if (Date.now() - t0 > timeoutMs) throw new Error(`タイムアウト(${desc}) 状態=${dumpState()}`);
+    if (ev(`typeof battleState !== 'undefined' && !!battleState`)) {
+      await driveBattle(() => '#btn-normal-atk', 180000);
+      await drainDialogues(8000);
+      continue;
+    }
+    if (ev(`typeof bossGate !== 'undefined' && bossGate && bossGate.promptOpen === true`)) {
+      click('#btn-generic-confirm-yes');
+      await sleep(600);
+      continue;
+    }
+    if (ev(`typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen`)) {
+      click('#btn-generic-confirm-no');
+      await sleep(200);
+      continue;
+    }
+    if (ev(`typeof bossGate !== 'undefined' && bossGate && bossGate.triggered === true`)) {
+      await sleep(200); // 遷移処理中。割り込まない
+      continue;
+    }
+    await waitForGateConfirm(desc, 30000);
+  }
+}
 async function waitForGateConfirm(label, timeoutMs = 30000) {
   const t0 = Date.now();
   let lastNudge = 0;
@@ -869,9 +903,7 @@ async function driveBattle(plan, timeoutMs = 300000) {
     await drainDialogues(15000); // 残っている会話があるとゲート確認が出ないので先に捌く
     // 2026/12/08 変更: 階段ゲートの確認は踊り場(z-1.0)で出るため、踊り場へ立たせる
     ev(`player.position.set(bossGate.x, 0, bossGate.z - 1.0);`);
-    await waitForGateConfirm('ゲートの確認が出る', 30000);
-    click('#btn-generic-confirm-yes');
-    await waitFor('1階に入る', `typeof stage1Floor !== 'undefined' && stage1Floor === 1 && enemies.length >= 5`, 30000);
+    await passGateUntil(`typeof stage1Floor !== 'undefined' && stage1Floor === 1 && enemies.length >= 5`, '1階に入る');
     check('1階に入り、敵が配置される', true, dumpState());
     await drainDialogues(30000); // 匂いの会話→弱点の説明
     // 2026/12/09 追加(迷宮再設計 Phase 1): スポンジの回廊の川・橋スイッチと空っぽ宝箱
@@ -948,9 +980,7 @@ async function driveBattle(plan, timeoutMs = 300000) {
         await departToStage(1);
         await drainDialogues(15000);
         ev(`player.position.set(bossGate.x, 0, bossGate.z - 1.0);`);
-        await waitForGateConfirm('ゲートの確認が出る(再入場)', 30000);
-        click('#btn-generic-confirm-yes');
-        await waitFor('1階に入り直す', `typeof stage1Floor !== 'undefined' && stage1Floor === 1 && enemies.length >= 5`, 30000);
+        await passGateUntil(`typeof stage1Floor !== 'undefined' && stage1Floor === 1 && enemies.length >= 5`, '1階に入り直す');
         await drainDialogues(15000);
       }
       const target = ev(`(() => {
@@ -1028,17 +1058,13 @@ async function driveBattle(plan, timeoutMs = 300000) {
     /* ===== 2階 → ボスの間 → ボス戦 ===== */
     console.log('\n[2階 → ボス戦]');
     ev(`player.position.set(bossGate.x, 0, bossGate.z - 1.0);`); // 階段の踊り場
-    await waitForGateConfirm('階段の確認が出る', 30000);
-    click('#btn-generic-confirm-yes');
-    await waitFor('2階に入る', `typeof stage1Floor !== 'undefined' && stage1Floor === 2`, 30000);
+    await passGateUntil(`typeof stage1Floor !== 'undefined' && stage1Floor === 2`, '2階に入る');
     await drainDialogues(20000);
     // 2026/12/09 追加(迷宮再設計 Phase 1): 2階の回復スポットと近道スイッチ
     check('2階に回復スポットと近道スイッチがある',
       ev(`healSpots.length >= 1 && switchButtons.some(b => b.groupId === 'stage1-f2-shortcut')`), dumpState());
     ev(`player.position.set(bossGate.x, 0, bossGate.z);`);
-    await waitForGateConfirm('ボスゲートの確認が出る', 30000);
-    click('#btn-generic-confirm-yes');
-    await waitFor('ボスの間に入る', `typeof currentMapMode !== 'undefined' && currentMapMode === 'bossArena' && enemies.some(e => e.isBoss)`, 30000);
+    await passGateUntil(`typeof currentMapMode !== 'undefined' && currentMapMode === 'bossArena' && enemies.some(e => e.isBoss)`, 'ボスの間に入る');
     check('ボスの間に入り、バースデーケーキ王がいる',
       ev(`enemies.find(e => e.isBoss).type.name === 'バースデーケーキ王'`),
       () => `boss=${ev(`enemies.find(e => e.isBoss)?.type?.name || '(なし)'`)}`);

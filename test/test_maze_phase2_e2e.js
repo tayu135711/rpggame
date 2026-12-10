@@ -341,6 +341,40 @@ async function waitForBattleStart(label, timeoutMs = 30000) {
 }
 
 /** ゲートの確認が出るまで待つ。途中でエンカウントしたら戦闘を片付けて待ち直す */
+/** ゲートの「はい」を押して遷移が完了するまで再挑戦する。
+ *  遷移直前(300ms待ち〜2フレーム譲り)に戦闘が割り込むと、ゲーム側は
+ *  ゲートを再挑戦可能に戻して確認を開き直す。その確認を汎用モーダル捌きが
+ *  「やめる」で閉じると promptAnswered が残り、二度と開かなくなって詰むため、
+ *  遷移完了の条件が満たされるまで「戦闘を倒す→ゲート確認に はい」を繰り返す。 */
+async function passGateUntil(condExpr, desc, timeoutMs = 120000) {
+  const t0 = Date.now();
+  for (;;) {
+    let ok = false;
+    try { ok = !!ev(condExpr); } catch (e) { ok = false; }
+    if (ok) return;
+    if (Date.now() - t0 > timeoutMs) throw new Error(`タイムアウト(${desc}) 状態=${dumpState()}`);
+    if (ev(`typeof battleState !== 'undefined' && !!battleState`)) {
+      await driveBattle(() => '#btn-normal-atk', 180000);
+      await drainDialogues(8000);
+      continue;
+    }
+    if (ev(`typeof bossGate !== 'undefined' && bossGate && bossGate.promptOpen === true`)) {
+      click('#btn-generic-confirm-yes');
+      await sleep(600);
+      continue;
+    }
+    if (ev(`typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen`)) {
+      click('#btn-generic-confirm-no');
+      await sleep(200);
+      continue;
+    }
+    if (ev(`typeof bossGate !== 'undefined' && bossGate && bossGate.triggered === true`)) {
+      await sleep(200); // 遷移処理中。割り込まない
+      continue;
+    }
+    await waitForGateConfirm(desc, 30000);
+  }
+}
 async function waitForGateConfirm(label, timeoutMs = 30000) {
   const t0 = Date.now();
   let lastNudge = 0;
@@ -676,18 +710,14 @@ async function openChestById(id) {
 async function goStairs(nextFloorExpr) {
   const g = ev(`({ x: bossGate.x, z: bossGate.z })`);
   teleport(g.x, g.z + 1.6);
-  await waitForGateConfirm('階段の確認が出る', 30000);
-  click('#btn-generic-confirm-yes');
-  await fieldSettle('次の階へ進む', nextFloorExpr, 60000);
+  await passGateUntil(nextFloorExpr, '次の階へ進む');
   await drainDialogues(12000);
 }
 /** ボスゲートからボス戦に入って勝つ */
 async function winBossBattle() {
   const g = ev(`({ x: bossGate.x, z: bossGate.z })`);
   teleport(g.x, g.z + 1.6);
-  await waitForGateConfirm('ボスの確認が出る', 30000);
-  click('#btn-generic-confirm-yes');
-  await fieldSettle('ボスの間に入る', `currentMapMode === 'bossArena' || (typeof battleState !== 'undefined' && !!battleState)`, 60000);
+  await passGateUntil(`currentMapMode === 'bossArena'`, 'ボスの間に入る');
   await drainDialogues(15000);
   // ボスに近づくと戦闘が始まる
   if (!ev(`typeof battleState !== 'undefined' && !!battleState`)) {

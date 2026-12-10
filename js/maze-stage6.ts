@@ -51,6 +51,12 @@ let stage6TideNicheShore: { x: number; z: number } | null = null;
 /** 近道の橋の取り外し壁(2枚)と橋の見た目 */
 let stage6TideBridgeHandles: any[] = [];
 let stage6TideBridgeMesh: any = null;
+/** 潮の見た目の部品(2026/12/10 読み取りやすさの改善) */
+let stage6TideDoorPanel: any = null;      // 満潮(小部屋が閉まっているとき)の水のパネル
+let stage6TidePathGroup: any = null;      // 干潮(開いているとき)の砂色の道筋・目印・小部屋の床
+let stage6TideBridgePanels: any[] = [];   // 干潮(橋が使えないとき)の橋の両端の水のパネル
+let stage6TidePulseMeshes: any[] = [];    // 切り替わり5秒前に脈動させる部品
+let stage6TideBadgeSecond: number = -1;   // バッジの残り秒数の表示済み値
 /** 漂流瓶(満潮のたびに流れ着くことがある。1入場1回まで) */
 let stage6BottleSpawned: boolean = false;
 let stage6Bottle: { mesh: any; x: number; z: number; hintUntil: number } | null = null;
@@ -65,6 +71,48 @@ function stage6TideStateAt(elapsedMs: number): { high: boolean; msToSwitch: numb
   return { high, msToSwitch, warn: msToSwitch <= STAGE6_TIDE_WARN_MS, halfIndex: Math.floor(elapsedMs / STAGE6_TIDE_HALF_MS) };
 }
 if (typeof window !== 'undefined') (window as any).stage6TideStateAt = stage6TideStateAt;
+
+/** 潮バッジの文言(残り秒数つき) (純粋関数) */
+function stage6TideBadgeText(high: boolean, msToSwitch: number): string {
+  const sec = Math.max(0, Math.ceil(msToSwitch / 1000));
+  return high ? `満潮 (橋が使える) あと${sec}秒` : `干潮 (道が開いている) あと${sec}秒`;
+}
+if (typeof window !== 'undefined') (window as any).stage6TideBadgeText = stage6TideBadgeText;
+
+/**
+ * ベルトのセルの並びから「セル→ベルトが運ぶ向き」の表を作る (純粋関数)。
+ * 向きはそのセルから次のセルへの向き。チョコの川と逆向きに重なる
+ * 配置を避けるために使う(向きが同じ重なりは可)。
+ */
+function stage6BeltDirMap(cells: Array<{ r: number; c: number }>): Map<string, { dx: number; dz: number } | null> {
+  const map = new Map<string, { dx: number; dz: number } | null>();
+  for (let i = 0; i < cells.length; i++) {
+    const a = cells[i]!;
+    const b = cells[(i + 1) % cells.length]!;
+    map.set(`${a.r},${a.c}`, { dx: Math.sign(b.c - a.c), dz: Math.sign(b.r - a.r) });
+  }
+  return map;
+}
+if (typeof window !== 'undefined') (window as any).stage6BeltDirMap = stage6BeltDirMap;
+
+/** ベルトの筋の位置(区間内の循環位置) (純粋関数)。
+ *  phase は進んだ距離。dirSign が実際の押し流しの向きと一致するため、
+ *  筋は押し流される向きへ動く。戻り値は区間中心からのずれ(-len/2〜len/2)。 */
+function stage6BeltStripeOffset(base: number, phase: number, dirSign: number, len: number): number {
+  if (len <= 0) return 0;
+  const raw = base + phase * dirSign;
+  return ((((raw % len) + len) % len) + len / 2) % len - len / 2 + 0;
+}
+if (typeof window !== 'undefined') (window as any).stage6BeltStripeOffset = stage6BeltStripeOffset;
+
+/** 金の皿の門の発光の強さ (純粋関数)。皿が門に近いほど強く光る。 */
+function stage6GoldGateGlow(dist: number): number {
+  if (dist <= STAGE6_GOLD_GATE_WINDOW) return 1.2;
+  if (dist >= 10) return 0.35;
+  const t = (dist - STAGE6_GOLD_GATE_WINDOW) / (10 - STAGE6_GOLD_GATE_WINDOW);
+  return 1.2 - t * (1.2 - 0.35);
+}
+if (typeof window !== 'undefined') (window as any).stage6GoldGateGlow = stage6GoldGateGlow;
 
 /**
  * 潮のセルに立っているときの押し戻し先を決める (純粋関数)。
@@ -504,6 +552,9 @@ let stage6BeltStartAt: number = 0;
 let stage6BeltDirSign: 1 | -1 = 1;
 let stage6BeltWarnedFlip: number = -1;
 let stage6BeltGuideShown: boolean = false;
+/** ベルトの筋(向きが分かるよう押し流しの向きへ動かす) */
+let stage6BeltStripes: Array<{ mesh: any; len: number; base: number }> = [];
+let stage6BeltStripePhase: number = 0;
 let stage6Plates: Stage6Plate[] = [];
 let stage6GoldGateS: number = 0;
 let stage6GoldGateHandle: any = null;
@@ -521,10 +572,14 @@ function getStage6BeltDriftAt(px: number, pz: number): { dx: number; dz: number 
 }
 if (typeof window !== 'undefined') (window as any).getStage6BeltDriftAt = getStage6BeltDriftAt;
 
-/** ベルトの見た目(帯と筋)を経路に沿って敷く */
+/** ベルトの見た目(帯と筋)を経路に沿って敷く。
+ *  筋は区間ごとに stage6BeltStripes へ控え、毎フレーム押し流しの
+ *  向きへ動かして流れの向きが分かるようにする。 */
 function buildStage6BeltVisual(loop: Stage6BeltLoop): void {
   const scene = window.scene;
   if (!scene) return;
+  stage6BeltStripes = [];
+  stage6BeltStripePhase = 0;
   const beltMat = new THREE.MeshStandardMaterial({ color: 0x3a3f4a, flatShading: true, roughness: 0.6 });
   const stripeMat = new THREE.MeshStandardMaterial({ color: 0x8a93a8, flatShading: true, roughness: 0.5 });
   for (let i = 0; i < loop.points.length; i++) {
@@ -542,6 +597,8 @@ function buildStage6BeltVisual(loop: Stage6BeltLoop): void {
     const stripe2 = stripe.clone();
     stripe2.position.x = -len * 0.25;
     seg.add(stripe2);
+    stage6BeltStripes.push({ mesh: stripe, len, base: len * 0.25 });
+    stage6BeltStripes.push({ mesh: stripe2, len, base: -len * 0.25 });
     seg.position.set((a.x + b.x) / 2, 0.04, (a.z + b.z) / 2);
     seg.rotation.y = Math.atan2(-(b.z - a.z), b.x - a.x);
     scene.add(seg);
@@ -659,6 +716,8 @@ function stopStage6Belt(): void {
   stage6BeltActive = false;
   stage6BeltLoop = null;
   stage6Plates = [];
+  stage6BeltStripes = [];
+  stage6BeltStripePhase = 0;
   stage6GoldGateHandle = null;
   stage6GoldGatePanel = null;
   stage6GoldGateOpen = false;
@@ -777,7 +836,8 @@ function generateSushiMaze(cols: number, rows: number): MazeCell[][] {
   return grid;
 }
 
-/** 潮の橋の見た目(満潮のときだけ出る浮き橋) */
+/** 潮の橋の見た目(満潮のときだけ出る浮き橋)。
+ *  縁に水色の縁取りと両端の目印を付け、渡れる場所だと分かる形にする。 */
 function buildStage6TideBridge(): any {
   const g = new THREE.Group();
   const woodMat = new THREE.MeshStandardMaterial({ color: 0x8a5a2e, flatShading: true, roughness: 0.85 });
@@ -790,7 +850,54 @@ function buildStage6TideBridge(): any {
     rail.position.set(dx, 0.3, 0);
     g.add(rail);
   }
+  // 水色の縁取り(橋の両縁。潮の水の色で「潮で渡れる場所」を示す)
+  const trimMat = new THREE.MeshStandardMaterial({ color: 0x3ac0e0, emissive: 0x1a5a70, emissiveIntensity: 0.5, flatShading: true, roughness: 0.4 });
+  for (const dx of [-1.72, 1.72]) {
+    const trim = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.16, 4.5), trimMat);
+    trim.position.set(dx, 0.14, 0);
+    g.add(trim);
+  }
+  // 両端の目印(円盤と浮かぶ玉。ベルトの降り口と同じ方式)
+  for (const dz of [-2.05, 2.05]) {
+    const disc = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.5, 0.5, 0.06, 12),
+      new THREE.MeshStandardMaterial({ color: 0x3ac0e0, emissive: 0x3ac0e0, emissiveIntensity: 0.35, flatShading: true, roughness: 0.5 })
+    );
+    disc.position.set(0, 0.2, dz);
+    g.add(disc);
+    const orb = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), new THREE.MeshBasicMaterial({ color: 0x3ac0e0 }));
+    orb.position.set(0, 1.2, dz);
+    g.add(orb);
+  }
   g.position.set(cellToWorldX(STAGE6_TIDE_BRIDGE_CELL.c), 0, cellToWorldZ(STAGE6_TIDE_BRIDGE_CELL.r));
+  return g;
+}
+
+/**
+ * 水でふさがれている場所のパネル(水色の半透明+白い泡の縁取り)。
+ * 潮の扉・橋の両端に置き、閉まっているときに「潮で開く場所」だと示す。
+ * horizontal=true は横向きの壁(N/S方向の扉)、false は縦向きの壁。
+ */
+function buildStage6TideWaterPanel(width: number, horizontal: boolean): any {
+  const g = new THREE.Group();
+  const panel = new THREE.Mesh(
+    new THREE.BoxGeometry(horizontal ? width * 0.94 : 0.18, 1.7, horizontal ? 0.18 : width * 0.94),
+    new THREE.MeshStandardMaterial({ color: 0x4fc3e8, transparent: true, opacity: 0.55, emissive: 0x1a5a70, emissiveIntensity: 0.45, flatShading: true, roughness: 0.25 })
+  );
+  panel.position.y = 0.95;
+  g.add(panel);
+  const foamMat = new THREE.MeshStandardMaterial({ color: 0xeaf6ff, emissive: 0xeaf6ff, emissiveIntensity: 0.25, flatShading: true, roughness: 0.5 });
+  // 白い泡の縁取り(上辺と左右の辺)
+  const top = new THREE.Mesh(new THREE.BoxGeometry(horizontal ? width * 0.98 : 0.24, 0.16, horizontal ? 0.24 : width * 0.98), foamMat);
+  top.position.y = 1.84;
+  g.add(top);
+  for (const side of [-1, 1]) {
+    const edge = new THREE.Mesh(new THREE.BoxGeometry(horizontal ? 0.16 : 0.24, 1.7, horizontal ? 0.24 : 0.16), foamMat);
+    if (horizontal) edge.position.set(side * width * 0.47, 0.95, 0);
+    else edge.position.set(0, 0.95, side * width * 0.47);
+    g.add(edge);
+  }
+  g.userData.panelMesh = panel;
   return g;
 }
 
@@ -872,6 +979,11 @@ function setupStage6Floor1(): void {
     const grid      = generateSeafoodValleyMaze(cols, rows);
     const stairCell = findFarthestCell(grid, cols, rows);
     const valleyBlocked = seafoodUnwalkableKeys(grid, cols, rows);
+    // チョコの川がベルトと逆向きに重ならないよう、ベルトの向き表を先に渡す
+    // (resetExploration の中の川の配置で使う。行2は川もベルトも東向きで一致する)
+    if (typeof (window as any).setChocoRiverBeltDirs === 'function') {
+      (window as any).setChocoRiverBeltDirs(stage6BeltDirMap(STAGE6_F1_BELT_CELLS));
+    }
     const valleyBlockedCells = [...valleyBlocked].map(k => {
       const parts = k.split(',');
       return { r: Number(parts[0]), c: Number(parts[1]) };
@@ -913,6 +1025,19 @@ function setupStage6Floor1(): void {
     if (window.scene) window.scene.add(stage6TideBridgeMesh);
     stageDecorations.push(stage6TideBridgeMesh);
     stage6TideBridgeHandles = [];
+    // 干潮(橋が使えないとき)は橋の両端に水のパネルを出す
+    stage6TideBridgePanels = [];
+    {
+      const bx = cellToWorldX(STAGE6_TIDE_BRIDGE_CELL.c);
+      for (const bz of [(cellToWorldZ(2) + cellToWorldZ(3)) / 2, (cellToWorldZ(3) + cellToWorldZ(4)) / 2]) {
+        const panel = buildStage6TideWaterPanel(cellConst, true);
+        panel.position.set(bx, 0, bz);
+        panel.visible = false;
+        if (window.scene) window.scene.add(panel);
+        stageDecorations.push(panel);
+        stage6TideBridgePanels.push(panel);
+      }
+    }
 
     const startX = cellToWorldX(0), startZ = cellToWorldZ(0);
     const player = window.player;
@@ -976,6 +1101,62 @@ function setupStage6Floor1(): void {
 
         spawnChest(niCx, niCz, true, 'stage6-tide-niche-chest');
         stage6TideNicheActive = true;
+
+        // 2026/12/10 読み取りやすさ: 潮の扉の見た目。
+        // 閉まっているとき(満潮)は水のパネルで「潮で開く場所」を示し、
+        // 開いているとき(干潮)は砂色の道筋と目印で通れる場所だと示す。
+        {
+          const horizontal = tideDir.key === 'N' || tideDir.key === 'S';
+          const doorX = stage6TideWallX ?? niCx;
+          const doorZ = stage6TideWallZ ?? niCz;
+          const shore = stage6TideNicheShore ?? { x: niCx, z: niCz };
+          const sceneRef = window.scene;
+          // 水のパネル(満潮のときだけ表示)
+          stage6TideDoorPanel = buildStage6TideWaterPanel(cellConst, horizontal);
+          stage6TideDoorPanel.position.set(doorX, 0, doorZ);
+          stage6TideDoorPanel.visible = true;
+          if (sceneRef) sceneRef.add(stage6TideDoorPanel);
+          stageDecorations.push(stage6TideDoorPanel);
+          // 砂色の道筋・目印・小部屋の床(干潮のときだけ表示)
+          const pathGroup = new THREE.Group();
+          const sandMat = new THREE.MeshStandardMaterial({ color: 0xe8d29a, emissive: 0x6a5a20, emissiveIntensity: 0.25, flatShading: true, roughness: 0.7 });
+          const nicheFloor = new THREE.Mesh(new THREE.BoxGeometry(cellConst - 0.3, 0.05, cellConst - 0.3), sandMat);
+          nicheFloor.position.set(niCx, 0.06, niCz);
+          nicheFloor.receiveShadow = true;
+          pathGroup.add(nicheFloor);
+          const pathLen = Math.hypot(niCx - shore.x, niCz - shore.z) + 0.6;
+          const pathStrip = new THREE.Mesh(
+            new THREE.BoxGeometry(horizontal ? 2.2 : pathLen, 0.05, horizontal ? pathLen : 2.2), sandMat);
+          pathStrip.position.set((shore.x + niCx) / 2, 0.06, (shore.z + niCz) / 2);
+          pathStrip.receiveShadow = true;
+          pathGroup.add(pathStrip);
+          const edgeMat = new THREE.MeshStandardMaterial({ color: 0x3ac0e0, emissive: 0x1a5a70, emissiveIntensity: 0.5, flatShading: true, roughness: 0.4 });
+          for (const side of [-1, 1]) {
+            const edge = new THREE.Mesh(
+              new THREE.BoxGeometry(horizontal ? 0.14 : pathLen, 0.09, horizontal ? pathLen : 0.14), edgeMat);
+            edge.position.set(
+              (shore.x + niCx) / 2 + (horizontal ? side * 1.1 : 0), 0.08,
+              (shore.z + niCz) / 2 + (horizontal ? 0 : side * 1.1));
+            pathGroup.add(edge);
+          }
+          const disc = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.55, 0.55, 0.06, 12),
+            new THREE.MeshStandardMaterial({ color: 0x3ac0e0, emissive: 0x3ac0e0, emissiveIntensity: 0.35, flatShading: true, roughness: 0.5 })
+          );
+          disc.position.set(shore.x, 0.12, shore.z);
+          pathGroup.add(disc);
+          const orb = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 8), new THREE.MeshBasicMaterial({ color: 0x3ac0e0 }));
+          orb.position.set(shore.x, 1.15, shore.z);
+          pathGroup.add(orb);
+          // 脈動は目印だけにかける(道筋全体を拡大すると位置がずれるため)
+          pathGroup.userData.pulseMeshes = [disc, orb];
+          pathGroup.visible = false;
+          if (sceneRef) sceneRef.add(pathGroup);
+          stageDecorations.push(pathGroup);
+          stage6TidePathGroup = pathGroup;
+          stage6TidePulseMeshes = [stage6TideDoorPanel, pathGroup, ...stage6TideBridgePanels];
+          if (stage6TideBridgeMesh) stage6TidePulseMeshes.push(stage6TideBridgeMesh);
+        }
         startStage6TideCycle();
       } else {
         stage6TideNicheActive = false;
@@ -1174,6 +1355,13 @@ function setupStage6Floor2(): void {
     // setupMazeFloor() の前に回した(理由は1かいと同じ)。
     const grid     = generateSushiMaze(cols, rows);
     const bossCell = { r: SUSHI_BOSS_CELL.r, c: SUSHI_BOSS_CELL.c };
+    // 2階のベルトは60秒ごとに反転するため、輪のセルには川を重ねない
+    // (どちら向きでも半分の時間は逆流になるため)
+    if (typeof (window as any).setChocoRiverBeltDirs === 'function') {
+      const ringDirs = new Map<string, { dx: number; dz: number } | null>();
+      for (const cell of SUSHI_RING_CELLS) ringDirs.set(`${cell.r},${cell.c}`, null);
+      (window as any).setChocoRiverBeltDirs(ringDirs);
+    }
     const sushiBlocked = sushiUnwalkableKeys(grid, cols, rows);
     const sushiBlockedCells = [...sushiBlocked].map(k => {
       const parts = k.split(',');
@@ -1442,6 +1630,11 @@ function startStage6TideCycle(): void {
   stage6BottleSpawned = false;
   stage6Bottle = null;
   stage6TideBadgeState = -1;
+  stage6TideBadgeSecond = -1;
+  // 入場直後は満潮: 水のパネル表示・道筋非表示・橋表示・橋パネル非表示
+  if (stage6TideDoorPanel) stage6TideDoorPanel.visible = true;
+  if (stage6TidePathGroup) stage6TidePathGroup.visible = false;
+  for (const p of stage6TideBridgePanels) p.visible = false;
 }
 window.startStage6TideCycle = startStage6TideCycle;
 
@@ -1454,6 +1647,14 @@ function stopStage6TideCycle(): void {
   stage6TideNicheShore = null;
   stage6TideBridgeHandles = [];
   stage6TideBridgeMesh = null;
+  stage6TideDoorPanel = null;
+  stage6TidePathGroup = null;
+  stage6TideBridgePanels = [];
+  stage6TidePulseMeshes = [];
+  stage6TideBadgeSecond = -1;
+  if (typeof (window as any).setChocoRiverBeltDirs === 'function') {
+    (window as any).setChocoRiverBeltDirs(null);
+  }
   const badge = document.getElementById('stage6-tide-badge');
   if (badge) badge.style.display = 'none';
   stage6TideBadgeState = -1;
@@ -1585,6 +1786,9 @@ function updateStage6Tide(): void {
       for (const h of stage6TideBridgeHandles) removeRemovableWallSegment(h);
       stage6TideBridgeHandles = [];
       if (stage6TideBridgeMesh) stage6TideBridgeMesh.visible = true;
+      if (stage6TideDoorPanel) stage6TideDoorPanel.visible = true;
+      if (stage6TidePathGroup) stage6TidePathGroup.visible = false;
+      for (const p of stage6TideBridgePanels) p.visible = false;
       if (typeof window.showToast === 'function') window.showToast('潮が満ちてきた……橋が使えるようになった！');
       stage6MaybeSpawnBottle();
     } else {
@@ -1602,15 +1806,30 @@ function updateStage6Tide(): void {
         addRemovableWallSegment(bx, (cellToWorldZ(3) + cellToWorldZ(4)) / 2, cellConst, wallThick),
       ];
       if (stage6TideBridgeMesh) stage6TideBridgeMesh.visible = false;
+      if (stage6TideDoorPanel) stage6TideDoorPanel.visible = false;
+      if (stage6TidePathGroup) stage6TidePathGroup.visible = true;
+      for (const p of stage6TideBridgePanels) p.visible = true;
       if (typeof window.showToast === 'function') window.showToast('潮が引いた……！ 隠れた道が現れた！');
     }
   }
 
+  // 切り替わり5秒前は、水のパネルと目印を脈動させて場所でも知らせる
+  const pulseScale = st.warn ? 1 + Math.sin(now * 0.012) * 0.07 : 1;
+  for (const m of stage6TidePulseMeshes) {
+    if (!m) continue;
+    const targets = (m.userData && Array.isArray(m.userData.pulseMeshes)) ? m.userData.pulseMeshes : [m];
+    for (const t of targets) {
+      if (t && t.scale && typeof t.scale.setScalar === 'function') t.scale.setScalar(pulseScale);
+    }
+  }
+
   const newState = stage6TideHighApplied ? 0 : 1;
-  if (newState !== stage6TideBadgeState) {
+  const second = Math.max(0, Math.ceil(st.msToSwitch / 1000));
+  if (newState !== stage6TideBadgeState || second !== stage6TideBadgeSecond) {
     stage6TideBadgeState = newState;
-    badge.textContent = stage6TideHighApplied ? '満潮 (橋が使える)' : '干潮 (道が開いている)';
-    badge.style.color = stage6TideHighApplied ? 'var(--ink)' : '#3ac0e0';
+    stage6TideBadgeSecond = second;
+    badge.textContent = stage6TideBadgeText(stage6TideHighApplied, st.msToSwitch);
+    badge.style.color = st.warn ? '#ff9d5c' : (stage6TideHighApplied ? 'var(--ink)' : '#3ac0e0');
     badge.style.display = 'flex';
   }
 }
@@ -1687,6 +1906,12 @@ function updateStage6Belt(dt: number = 0.016): void {
     }
   }
 
+  // ベルトの筋を押し流しの向きへ動かす(流れの向きが分かるように)
+  stage6BeltStripePhase += dt * STAGE6_BELT_SPEED * 0.6;
+  for (const s of stage6BeltStripes) {
+    if (s.mesh) s.mesh.position.x = stage6BeltStripeOffset(s.base, stage6BeltStripePhase, stage6BeltDirSign, s.len);
+  }
+
   // 皿を進める
   for (const plate of stage6Plates) {
     plate.s = ((plate.s + stage6BeltDirSign * STAGE6_BELT_SPEED * dt) % loop.total + loop.total) % loop.total;
@@ -1730,6 +1955,11 @@ function updateStage6Belt(dt: number = 0.016): void {
         || now - stage6GoldGateLastInWindowAt <= STAGE6_GOLD_GATE_GRACE_MS
         || stage6PlayerInKitchen();
       stage6ApplyGoldGate(open);
+      // 金の皿が近づいたら門の板の発光を強めて「もうすぐ開く」ことを示す
+      if (stage6GoldGatePanel && stage6GoldGatePanel.material) {
+        const dist = stage6BeltCircDist(gold.s, stage6GoldGateS, loop.total);
+        stage6GoldGatePanel.material.emissiveIntensity = stage6GoldGateGlow(dist);
+      }
     }
   }
 
@@ -1779,7 +2009,9 @@ function updateStage6Belt(dt: number = 0.016): void {
       if (typeof window.showToast === 'function') window.showToast('……水の音がする');
     }
     if (dist < 2.4) {
-      if ((keys['z'] || keys['enter']) && performance.now() > stage6BeltInteractUntil) {
+      // はしごで戻った直後は着地点が滝の判定範囲内のため、Z押しっぱなしで即再入場させない
+      const ladderLatched = typeof (window as any).returnLadderKeyLatched === 'function' && (window as any).returnLadderKeyLatched();
+      if ((keys['z'] || keys['enter']) && !ladderLatched && performance.now() > stage6BeltInteractUntil) {
         stage6BeltInteractUntil = performance.now() + 900;
         player.position.set(wf.landingX, 0, wf.landingZ);
         if (typeof window.SFX !== 'undefined' && typeof window.SFX.surprisePop === 'function') window.SFX.surprisePop();

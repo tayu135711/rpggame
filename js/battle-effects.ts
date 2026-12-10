@@ -6160,6 +6160,13 @@ function maybeTriggerBossPhase2(e: BattleEnemy): void {
   if (typeof phase2Configs === 'undefined') return;
   const cfg = phase2Configs[e.enemyTypeIdx as number];
   if (!cfg) return;
+  // 2026/12/10 追加: 本戦限定の第2形態(マロンライダー)は、そのステージの本戦でだけ出す。
+  // ボスラッシュは currentStageNo が元のステージ番号になるため、isBossRush で明示的に外す。
+  // EXボスは上の isExBoss チェックで既に外れている。
+  if (typeof cfg.mainStageOnly === 'number') {
+    if (typeof currentStageNo === 'undefined' || currentStageNo !== cfg.mainStageOnly) return;
+    if ((e as any).isBossRush) return;
+  }
 
   e.isPhase2 = true;
   e.alive = true;
@@ -6169,9 +6176,10 @@ function maybeTriggerBossPhase2(e: BattleEnemy): void {
   if (typeof window !== 'undefined' && typeof (window as any).releaseKinKingRot === 'function') (window as any).releaseKinKingRot(e);
   // 第1形態は「倒された」ことを明確にしてから、第2形態のHPで復帰させる。
   // reviveHpPct が未設定の既存ボスは50%復帰に統一する。
+  // 2026/12/10 変更: 復活率の上限を0.9→1.0に上げた(菌王・マロンライダーの100%復活のため)。
   const reviveHpPct = (typeof (cfg as any).reviveHpPct === 'number')
     ? (cfg as any).reviveHpPct : 0.5;
-  e.hp = Math.max(1, Math.round(e.maxHp * Math.max(0.1, Math.min(0.9, reviveHpPct))));
+  e.hp = Math.max(1, Math.round(e.maxHp * Math.max(0.1, Math.min(1.0, reviveHpPct))));
   // 2026/12/02 追加(技ログ): 第2形態への変身を数える。OFFなら何もしない。
   if (typeof window !== 'undefined' && typeof window.skillLogPhase2 === 'function') window.skillLogPhase2(e.type.name, cfg.atkMult || 1, reviveHpPct);
   (e as any).defeatHandled = false;
@@ -6187,6 +6195,15 @@ function maybeTriggerBossPhase2(e: BattleEnemy): void {
   if ((e as any).kinKingRewardRevivePending && typeof (e.type as any).rewardBaseHp === 'number') {
     (e as any).kinKingRewardRevivePending = false;
     e.type = Object.assign({}, e.type, { rewardBaseHp: (e.type as any).rewardBaseHp + e.hp });
+  }
+
+  // 2026/12/10 追加: 専用モデルを持つ第2形態(マロンライダーの剥けた姿)は、
+  // ビルダーを差し替えてモデルを作り直す(菌王の形態変化と同じ placeBattleModels 経路)。
+  // 作り直したあとの再着色・拡大は下の共通処理が新しいメッシュへ行う。
+  if (typeof cfg.phase2BuildName === 'string' && typeof window !== 'undefined'
+      && typeof (window as any)[cfg.phase2BuildName] === 'function') {
+    e.type = Object.assign({}, e.type, { build: (window as any)[cfg.phase2BuildName] });
+    if (typeof window.placeBattleModels === 'function') window.placeBattleModels();
   }
 
   // 見た目の変化: バトル用モデルを再着色 + 一回り大きくする

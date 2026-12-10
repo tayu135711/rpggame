@@ -1,0 +1,164 @@
+/**
+ * test/test_debuff_proc_chance.js — 阻害系とくぎの付与確率 (2026/12/10 ユーザー決定)
+ *
+ * 方針:
+ * - 攻撃もできる阻害系 (ダメージ+状態異常・拘束・デバフ) は付与確率を低めにする
+ *   (足止め25%・攻撃低下40%・状態異常25〜40%。必殺は対象ごと50%・拘束60%)。
+ * - デバフ付与だけの技 (ダメージなし) は高確率 (単体95%・全体80〜85%・必中1)。
+ * - 敵側も同じ SkillDef / 同じ判定を使うため、味方だけ弱くならない。
+ * - 説明文に確率を書く (「○%の確率で〜」、確定なら「必ず」)。
+ *
+ * 確認すること:
+ * 1) 実関数 rollDebuffHit / rollUltimateDebuff / rollUltimateBind が設定値どおりに判定する
+ * 2) 各技の hitRate / 状態異常確率と desc の % が一致する
+ * 3) 味方必殺・敵必殺・協力の付与経路が確率判定を通り、外れたら「きかなかった！」を出す
+ * 4) ダメージ量・MP消費・倍率は変えていない (代表技の数値が従来どおり)
+ *
+ * 実行方法: node test/test_debuff_proc_chance.js
+ */
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+const { transformSync } = require('rolldown/experimental');
+
+const root = path.join(__dirname, '..');
+const configSrc = fs.readFileSync(path.join(root, 'js', 'config.ts'), 'utf8');
+const commandsSrc = fs.readFileSync(path.join(root, 'js', 'battle-commands.ts'), 'utf8');
+const battleUiSrc = fs.readFileSync(path.join(root, 'js', 'battle-ui.ts'), 'utf8');
+const coopSrc = fs.readFileSync(path.join(root, 'js', 'coop-battle.ts'), 'utf8');
+const pvpSrc = fs.readFileSync(path.join(root, 'js', 'pvp-battle.ts'), 'utf8');
+const drawSrc = fs.readFileSync(path.join(root, 'js', 'character-draw.ts'), 'utf8');
+const enemyTypesSrc = fs.readFileSync(path.join(root, 'js', 'models-enemy-types.ts'), 'utf8');
+
+let failed = 0;
+let passed = 0;
+function check(label, ok, detail) {
+  if (ok) { passed++; console.log(`  [PASS] ${label}`); }
+  else { failed++; console.error(`  [FAIL] ${label}${detail ? '\n         ' + detail : ''}`); }
+}
+
+function extractFunction(text, signature) {
+  const lines = text.split('\n');
+  const start = lines.findIndex((l) => l.includes(signature));
+  if (start < 0) return null;
+  let depth = 0;
+  let seenBrace = false;
+  let end = start;
+  for (let i = start; i < lines.length; i++) {
+    for (const ch of lines[i]) {
+      if (ch === '{') { depth++; seenBrace = true; }
+      if (ch === '}') depth--;
+    }
+    end = i;
+    if (seenBrace && depth === 0) break;
+  }
+  return lines.slice(start, end + 1).join('\n');
+}
+
+// --- 1) 実関数の判定 ---
+console.log('--- 実関数の判定 ---');
+const rollSrc = extractFunction(configSrc, 'function rollDebuffHit(');
+const ultDebuffSrc = extractFunction(configSrc, 'function rollUltimateDebuff(');
+const ultBindSrc = extractFunction(configSrc, 'function rollUltimateBind(');
+check('config.ts に rollDebuffHit がある', !!rollSrc);
+check('config.ts に rollUltimateDebuff がある', !!ultDebuffSrc);
+check('config.ts に rollUltimateBind がある', !!ultBindSrc);
+check('ULTIMATE_DEBUFF_CHANCE = 0.5', /const ULTIMATE_DEBUFF_CHANCE = 0\.5;/.test(configSrc));
+check('ULTIMATE_BIND_CHANCE = 0.6', /const ULTIMATE_BIND_CHANCE = 0\.6;/.test(configSrc));
+
+const ctx = vm.createContext({ console });
+vm.runInContext(transformSync(path.join(root, 'js', 'config.ts'),
+  'const ULTIMATE_DEBUFF_CHANCE = 0.5;\nconst ULTIMATE_BIND_CHANCE = 0.6;\n' + rollSrc + '\n' + ultDebuffSrc + '\n' + ultBindSrc).code
+  + '\nglobalThis.rollDebuffHit = rollDebuffHit; globalThis.rollUltimateDebuff = rollUltimateDebuff; globalThis.rollUltimateBind = rollUltimateBind;', ctx);
+
+// 決定的な乱数で境界を確認する (roll < rate)
+check('hitRate 0.25: 0.24 は成功', ctx.rollDebuffHit({ hitRate: 0.25 }, () => 0.24) === true);
+check('hitRate 0.25: 0.25 は失敗', ctx.rollDebuffHit({ hitRate: 0.25 }, () => 0.25) === false);
+check('hitRate 0.4: 0.39 は成功', ctx.rollDebuffHit({ hitRate: 0.4 }, () => 0.39) === true);
+check('hitRate 0.4: 0.4 は失敗', ctx.rollDebuffHit({ hitRate: 0.4 }, () => 0.4) === false);
+check('hitRate 0.95: 0.94 は成功', ctx.rollDebuffHit({ hitRate: 0.95 }, () => 0.94) === true);
+check('hitRate 0.95: 0.95 は失敗', ctx.rollDebuffHit({ hitRate: 0.95 }, () => 0.95) === false);
+check('hitRate 未設定は必中 (0.999 でも成功)', ctx.rollDebuffHit({}, () => 0.999) === true);
+check('必殺デバフ 0.5: 0.49 成功 / 0.5 失敗', ctx.rollUltimateDebuff(() => 0.49) === true && ctx.rollUltimateDebuff(() => 0.5) === false);
+check('必殺拘束 0.6: 0.59 成功 / 0.6 失敗', ctx.rollUltimateBind(() => 0.59) === true && ctx.rollUltimateBind(() => 0.6) === false);
+
+// 統計でも設定値どおりになること (ログ検証相当)
+function seededRate(fn, n) {
+  let seed = 123456789;
+  const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+  let hit = 0;
+  for (let i = 0; i < n; i++) if (fn(rnd)) hit++;
+  return hit / n;
+}
+const r25 = seededRate((r) => ctx.rollDebuffHit({ hitRate: 0.25 }, r), 20000);
+check('統計: hitRate 0.25 は約25%', r25 > 0.23 && r25 < 0.27, String(r25));
+const r95 = seededRate((r) => ctx.rollDebuffHit({ hitRate: 0.95 }, r), 20000);
+check('統計: hitRate 0.95 は約95%', r95 > 0.93 && r95 < 0.97, String(r95));
+const rUlt = seededRate((r) => ctx.rollUltimateDebuff(r), 20000);
+check('統計: 必殺デバフは約50%', rUlt > 0.47 && rUlt < 0.53, String(rUlt));
+
+// --- 2) 技の確率と説明文 ---
+console.log('--- 技の確率と説明文 ---');
+function skillLine(src, name) {
+  const lines = src.split('\n');
+  const idx = lines.findIndex((l) => l.includes(`name: '${name}'`));
+  if (idx < 0) return '';
+  return lines.slice(idx, idx + 5).join('\n');
+}
+function expectSkill(src, name, patterns, label) {
+  const line = skillLine(src, name);
+  check(`${label} (${name}) の定義がある`, !!line);
+  patterns.forEach((p) => check(`${label} (${name}): ${p}`, line.includes(p), line.trim().slice(0, 200)));
+}
+// ダメージ+阻害 (低め)
+expectSkill(configSrc, '大物一本釣り', ['hitRate: 0.25', '25%の確率で 足止め', 'dmgMult: 1.5', 'mpCost: 12'], '攻撃+足止め25%');
+expectSkill(configSrc, 'かぜきり', ['hitRate: 0.4', '40%の確率で 敵のこうげき力を', 'dmgMult: 1.55', 'mpCost: 11'], '攻撃+攻撃低下40%');
+expectSkill(configSrc, '大トロいっせん', ['glareChance: 0.25', '25%の確率で にらんで', 'dmgMult: 1.4', 'mpCost: 11'], '攻撃+にらみ25%');
+expectSkill(configSrc, 'からあげ大旋回', ['angerChance: 0.3', '30%の確率で おこらせる', 'dmgMult: 1.18', 'mpCost: 12'], '攻撃+おこり30%');
+expectSkill(configSrc, 'さかなダンス', ['confuseChance: 0.4', '40%の確率で こんらん', 'dmgMult: 1.5', 'mpCost: 12'], '攻撃+こんらん40%');
+// 阻害のみ・単体 (95% / 必中)
+expectSkill(configSrc, 'のろいのことば', ['hitRate: 0.95', '95%の確率で てきの こうげき力を', 'mpCost: 9'], '阻害のみ95%');
+expectSkill(configSrc, 'もちもちバインド', ['hitRate: 1', '必ず 1ターン', 'mpCost: 7'], '阻害のみ必中');
+expectSkill(configSrc, 'あんこ幻惑の術', ['hitRate: 0.95', '95%の確率で 敵1体を', '50%の確率で こんらん', 'mpCost: 8'], '阻害のみ95%+こんらん50%');
+expectSkill(configSrc, 'なみだのオニオンソース', ['hitRate: 0.95', '95%の確率で 敵1体の', '35%の確率で おこらせる', 'mpCost: 8'], '阻害のみ95%+おこり35%');
+expectSkill(configSrc, 'ぶどうミスト', ['hitRate: 0.95', '95%の確率で 敵1体の', '35%の確率で こんらん', 'mpCost: 7'], '阻害のみ95%+こんらん35%');
+// 阻害のみ・全体 (85% / 80%)
+expectSkill(configSrc, 'にんにく煙幕・大', ['hitRate: 0.85', '85%の確率で てき全員の', '40%の確率で どく', 'mpCost: 10'], '阻害のみ全体85%');
+expectSkill(configSrc, '静かな大祈り', ['hitRate: 0.85', '85%の確率で てき全員の', '30%の確率で どく', 'mpCost: 12'], '阻害のみ全体85%');
+expectSkill(configSrc, '極上パリッと煙幕', ['hitRate: 0.8', '80%の確率で てき全員の攻撃力を', 'mpCost: 13'], '阻害のみ全体80%');
+// お絵かき・協力
+check('からみつきラクガキは必中+「必ず」', drawSrc.includes("name: 'からみつきラクガキ', bindTarget: true, hitRate: 1") && drawSrc.includes('動きを必ず止める'));
+check('にじみラクガキは95%+説明文', drawSrc.includes("name: 'にじみラクガキ', atkDebuffMult: 0.75, debuffTurns: 2, hitRate: 0.95") && drawSrc.includes('95%の確率で敵1体のこうげき力を'));
+check('カビまみれは95%+説明文', coopSrc.includes("name: 'カビまみれ', atkDebuffMult: 0.7, debuffTurns: 2, hitRate: 0.95") && coopSrc.includes('95%の確率で 敵1体の'));
+// 必殺の説明文に確率がある
+const ultDescs = enemyTypesSrc.split('\n').filter((l) => l.includes('ultimateDesc:'));
+const debuffUltLines = enemyTypesSrc.split('\n').filter((l, i, arr) => {
+  const prev = arr.slice(Math.max(0, i - 3), i).join('\n');
+  return l.includes('ultimateDesc:') && /ultimateEffect: '(debuff|defDown|spdDown|poison|burn|bind|dispel)'/.test(prev);
+});
+check('阻害系必殺の説明文が14件ある', debuffUltLines.length === 14, String(debuffUltLines.length));
+check('阻害系必殺の説明文すべてに % がある', debuffUltLines.every((l) => l.includes('%の確率で')), debuffUltLines.filter((l) => !l.includes('%の確率で')).join('\n'));
+check('拘束必殺の説明文は60%', debuffUltLines.filter((l) => l.includes('からめと')).every((l) => l.includes('60%の確率で')));
+check('ねむり必殺の説明文に確率がある', ultDescs.some((l) => l.includes('40%の確率で ねむけ')) && ultDescs.some((l) => l.includes('50%の確率で まばゆさ')));
+check('こんらん追加必殺の説明文に確率がある', ultDescs.some((l) => l.includes('40%の確率で こんらん')) && ultDescs.some((l) => l.includes('50%の確率で こんらん')));
+check('おこり追加必殺の説明文に確率がある', ultDescs.some((l) => l.includes('50%の確率で おこらせる')) && ultDescs.some((l) => l.includes('40%の確率で おこらせる')));
+
+// --- 3) 付与経路の判定 ---
+console.log('--- 付与経路 ---');
+check('味方必殺が rollUltimateDebuff で判定する', commandsSrc.includes('window.rollUltimateDebuff'));
+check('味方必殺が rollUltimateBind で判定する', commandsSrc.includes('window.rollUltimateBind'));
+check('味方必殺の外れに「きかなかった！」が出る', (commandsSrc.match(/には きかなかった！/g) || []).length >= 6);
+check('敵必殺が rollUltimateDebuff で判定する', battleUiSrc.includes('window.rollUltimateDebuff'));
+check('敵必殺が rollUltimateBind で判定する', battleUiSrc.includes('window.rollUltimateBind'));
+check('敵必殺の外れに「きかなかった！」が出る', (battleUiSrc.match(/には きかなかった！/g) || []).length >= 6);
+check('協力の攻撃+足止めが hitRate で判定する', coopSrc.includes('Math.random() < (skill.hitRate ?? 1)'));
+check('協力のデバフ役が hitRate で判定する', coopSrc.includes('const coopDebuffHit = Math.random() < (skill.hitRate ?? 1);'));
+check('協力の外れに「きかなかった！」が出る', (coopSrc.match(/には きかなかった！/g) || []).length >= 2);
+check('PvP が hitRate で判定する (従来どおり)', pvpSrc.includes('hitRate'));
+check('通常の味方・敵経路が rollDebuffHit を使う (従来どおり)', commandsSrc.includes('rollDebuffHit') && battleUiSrc.includes('rollDebuffHit'));
+// バフは対象外 (確定のまま): バフ技に hitRate を付けていない
+const buffLines = configSrc.split('\n').filter((l) => l.includes("role: 'buff'"));
+check('バフ技に hitRate は付いていない', buffLines.every((l) => !l.includes('hitRate')), buffLines.filter((l) => l.includes('hitRate')).join('\n'));
+
+console.log(`\n結果: ${passed} 件成功 / ${failed} 件失敗`);
+if (failed > 0) process.exit(1);

@@ -1792,6 +1792,107 @@ function buildPopcornClown() {
 window.buildPopcornClown = buildPopcornClown;
 
 /**
+ * 悪夢のポップコーンピエロ (2026/12/10 追加: ユーザー決定「かなり強い、見たことない敵」)
+ * ルーレットのハズレでまれに現れる強敵。サーカスの舞台から出てきたような、
+ * 通常の敵と一目で違う大きさ・色・顔にする。捕獲不可・図鑑には載らない。
+ */
+function buildNightmareClown() {
+  const g = new THREE.Group();
+  const stripeA = new THREE.MeshStandardMaterial({ color: 0x8f1420, flatShading: true });
+  const stripeB = new THREE.MeshStandardMaterial({ color: 0xe8ddc8, flatShading: true });
+  const faceMat = new THREE.MeshStandardMaterial({ color: 0xf7f1e3, flatShading: true });
+  const noseMat = new THREE.MeshStandardMaterial({ color: 0xc40f2e, flatShading: true, emissive: 0x550510 });
+  const eyeMat = new THREE.MeshStandardMaterial({ color: 0xffd23e, flatShading: true, emissive: 0xcc8800, emissiveIntensity: 0.9 });
+  const darkMat = new THREE.MeshStandardMaterial({ color: 0x241722, flatShading: true });
+  const popMat = new THREE.MeshStandardMaterial({ color: 0xf3e3bd, flatShading: true });
+  const popMatB = new THREE.MeshStandardMaterial({ color: 0xd9a83e, flatShading: true });
+
+  // 逆台形のポップコーン容器の体(赤と骨色の縦じま、通常より大きく背が高い)
+  for (let i = 0; i < 7; i++) {
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.17, 1.15, 0.62), i % 2 === 0 ? stripeA : stripeB);
+    stripe.position.set(-0.51 + i * 0.17, 0.72, 0);
+    stripe.rotation.z = (i - 3) * 0.045;
+    stripe.castShadow = true;
+    g.add(stripe);
+  }
+  // 容器のふち
+  const rim = new THREE.Mesh(new THREE.BoxGeometry(1.34, 0.1, 0.72), darkMat);
+  rim.position.y = 1.32;
+  g.add(rim);
+  // 大きな白い顔
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.42, 14, 12), faceMat);
+  head.position.y = 1.78;
+  head.scale.set(1, 1.12, 0.92);
+  head.castShadow = true;
+  g.add(head);
+  // 大きな赤い鼻
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 8), noseMat);
+  nose.position.set(0, 1.74, 0.4);
+  g.add(nose);
+  // 光る左右非対称の目(左は大きく、右は細い)
+  const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.075, 8, 8), eyeMat);
+  eyeL.position.set(-0.16, 1.92, 0.36);
+  g.add(eyeL);
+  const eyeR = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 8), eyeMat);
+  eyeR.position.set(0.17, 1.9, 0.37);
+  eyeR.scale.set(1, 1.7, 0.6);
+  g.add(eyeR);
+  // 大きく裂けた笑い口(暗い弧と牙)
+  const mouth = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.035, 6, 14, Math.PI), darkMat);
+  mouth.position.set(0, 1.62, 0.36);
+  mouth.rotation.z = Math.PI;
+  g.add(mouth);
+  for (let i = 0; i < 5; i++) {
+    const tooth = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.09, 5), faceMat);
+    tooth.position.set(-0.16 + i * 0.08, 1.58 - Math.abs(i - 2) * 0.012, 0.38);
+    tooth.rotation.x = Math.PI;
+    g.add(tooth);
+  }
+  // 乱れたポップコーンの髪
+  const hairSpots: Array<[number, number, number, number]> = [
+    [0, 0.34, 0, 0.17], [0.26, 0.24, 0.1, 0.14], [-0.26, 0.24, -0.06, 0.15], [0.08, 0.3, 0.24, 0.13],
+    [-0.1, 0.3, -0.22, 0.14], [0.2, 0.4, -0.14, 0.12], [-0.2, 0.38, 0.16, 0.12], [0, 0.46, 0.02, 0.13],
+  ];
+  hairSpots.forEach(([hx, hy, hz, r], i) => {
+    const pop = new THREE.Mesh(new THREE.SphereGeometry(r, 7, 6), i % 2 === 0 ? popMat : popMatB);
+    pop.position.set(hx, 1.78 + hy, hz);
+    pop.castShadow = true;
+    g.add(pop);
+  });
+  // 長く細い腕と爪
+  for (const side of [-1, 1]) {
+    const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.06, 0.85, 6), darkMat);
+    arm.position.set(side * 0.78, 1.05, 0.05);
+    arm.rotation.z = side * 0.5;
+    arm.castShadow = true;
+    g.add(arm);
+    for (let f = 0; f < 3; f++) {
+      const claw = new THREE.Mesh(new THREE.ConeGeometry(0.025, 0.16, 5), faceMat);
+      claw.position.set(side * (1.02 + f * 0.03), 0.68 - f * 0.02, 0.02 + (f - 1) * 0.07);
+      claw.rotation.z = side * 2.4;
+      g.add(claw);
+    }
+  }
+  // 周りを漂うお手玉ボール(静止配置。戦闘の揺れで動いて見える)
+  const ballColors = [0xc40f2e, 0x2e5fd9, 0xd9a83e, 0x3fae6a];
+  ballColors.forEach((color, i) => {
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 8),
+      new THREE.MeshStandardMaterial({ color, flatShading: true, emissive: color, emissiveIntensity: 0.25 }));
+    const ang = (i / ballColors.length) * Math.PI * 2;
+    ball.position.set(Math.cos(ang) * 0.95, 1.55 + Math.sin(ang * 2) * 0.22, Math.sin(ang) * 0.55);
+    g.add(ball);
+  });
+  // 足元の暗い輪(舞台の影)
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.7, 0.95, 24),
+    new THREE.MeshBasicMaterial({ color: 0x2a0a12, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false }));
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.02;
+  g.add(ring);
+  return g;
+}
+window.buildNightmareClown = buildNightmareClown;
+
+/**
  * ビーチパラソル付きの丸テーブル+スツール (2026/08/13 追加)
  * ステージ3(フルーツパーラーのしま)の村エリア用。南国リゾートのカフェをイメージし、
  * 丸テーブル+パラソル+スツール2脚をひとまとめにしたグループとして返す。

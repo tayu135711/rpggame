@@ -190,7 +190,7 @@ function setupStage13BossArena() {
     applyStageMazeSize(13);
     setupMazeFloor();
     setSweetPotatoMemoryAtmosphere();
-    scene.fog.far = 20;
+    scene.fog.far = 26; // 2026/12/10: 夜に主人公が霧率5割超になるため20→26(ボスの間も見通しを確保)
     wallMat.color.setHex(0x351a2a);
     mazeFloorMat.color.setHex(0x180d18);
     if (minimapWrapEl) minimapWrapEl.style.display = 'none';

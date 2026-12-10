@@ -27,7 +27,7 @@ const checks = [
   ['誕生リビールにAI評価の表示要素がある',
     ['ally-draw-reveal-eval', 'ally-draw-reveal-features', 'ally-draw-reveal-growth', 'ally-draw-reveal-personality']
       .every((id) => html.includes(`id="${id}"`))],
-  ['誕生リビールの表示時間が読める長さになっている', draw.includes('}, 3600);')],
+  ['誕生リビールの表示時間が読める長さになっている', draw.includes('Math.max(3600, Math.min(7000') && draw.includes('revealEl.addEventListener(\'click\', finishReveal)')],
   ['AIが無いときの定型評価文がある', draw.includes('buildDrawnAllyFallbackEvaluation') && draw.includes('じぶんらしい絵だね')],
   ['ステータス画面に性格の表示要素がある', html.includes('id="denpa-status-personality"') && dex.includes('denpa-status-personality')],
   ['AI由来文字列をinnerHTMLに入れない', !draw.includes('evalEl.innerHTML') && draw.includes('evalEl.textContent')],
@@ -54,6 +54,9 @@ const checks = [
     && draw.includes('dataset.drawScale')],
   ['redo(1手すすむ)がある', html.includes('id="btn-ally-draw-redo"') && draw.includes('function redoAllyDraw()')
     && draw.includes('allyDrawRedoStack.length = 0')],
+  // 2026/12/10: 開くと戻れない指摘への対応。描かずに戻れる「とじる」(描きかけは確認つき)
+  ['とじるボタンと閉じる処理がある', html.includes('id="btn-ally-draw-close"') && draw.includes('function closeAllyDrawEvent()')
+    && draw.includes("id: 'ally-draw-close-confirm'")],
   ['バケツの塗りつぶしと予算インクの配線がある', draw.includes('floodFillAllyDrawPixels') && draw.includes('applyAllyDrawBucket')
     && draw.includes('computeDrawnAllyBudgetInk') && draw.includes('analysis.budgetInk / analysis.sampleArea')],
   ['バケツ所有サンプルがundo/redoスナップショットに含まれる', draw.includes('bucketSampleClasses: allyDrawBucketSampleClasses.slice()')

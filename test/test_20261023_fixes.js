@@ -131,7 +131,8 @@ test('強い色づけでも輪郭線(characterOutline)は染めない', () => {
 // ---------------------------------------------------------
 console.log('\n--- ミミックの早期登場 ---');
 const mimicCtx = { MIMIC_FIRST_STAGE: 3, MIMIC_CHEST_ONE_IN: 6 };
-const isMimic = (id, stage) => loadActualFunction('js/maze-generate.ts', 'isMimicChestId', mimicCtx).invoke(id, stage);
+const isMimicFn = loadActualFunction('js/maze-generate.ts', 'isMimicChestId', mimicCtx);
+const isMimic = (id, stage) => isMimicFn.invoke(id, stage);
 test('ステージ1〜2とステージ12(専用の偽宝箱あり)では、ふつうの宝箱はミミックにならない', () => {
   for (let r = 0; r < 20; r++) for (let c = 0; c < 20; c++) {
     assert.strictEqual(isMimic(`stage1-f1-chest-${r}-${c}`, 1), false);
@@ -156,12 +157,33 @@ test('ステージ3以降は約1/6がミミックになり、同じ箱は何度�
   assert.ok(ratio > 0.08 && ratio < 0.28, `ミミック率 ${ratio}`);
   assert.strictEqual(isMimic('stage4-chest-0', 3), isMimic('stage4-chest-0', 3));
 });
-test('ミミックの強さ: ステージ12では従来どおり HP210・こうげき32。早いステージほど弱い', () => {
-  const stats = (s) => loadActualFunction('js/config.ts', 'getMimicStatsForStage', {}).invoke(s);
-  assert.strictEqual(stats(12).hp, 210); assert.strictEqual(stats(12).atk, 32); // (vm別環境のobjectなのでdeepStrictEqualは使わない)
-  assert.ok(stats(3).hp < stats(6).hp && stats(6).hp < stats(12).hp);
+test('ミミックの強さ: 帯の雑魚3体分のHP・帯最大こうげき×1.6(2026/12/10「弱すぎる」指摘で調整)', () => {
+  const env = {
+    STAGE_MOB_TYPE_IDX: { 3: [10, 11, 12], 5: [16, 12, 14, 18, 22, 10], 12: [5, 27, 33, 34] },
+    ENEMY_TYPES: [
+      ...Array.from({ length: 35 }, () => ({ baseHp: 10, atk: 1 })),
+    ],
+    scaleEnemyHp: (h) => Math.round(h * 1.5),
+    MIMIC_HP_BAND_MULT: 3.0, MIMIC_ATK_BAND_MULT: 1.6,
+  };
+  const set = (i, baseHp, atk) => { env.ENEMY_TYPES[i] = { baseHp, atk }; };
+  set(5, 64, 10); set(10, 65, 12); set(11, 74, 15); set(12, 70, 14); set(14, 72, 14);
+  set(16, 80, 15); set(18, 92, 17); set(22, 96, 16); set(27, 108, 19); set(33, 124, 23); set(34, 132, 22);
+  const mimicStatsFn = loadActualFunction('js/config.ts', 'getMimicStatsForStage', env);
+  const stats = (s) => mimicStatsFn.invoke(s);
+  // ステージ5: 帯HP中央値114×3=342、帯最大こうげき17×1.6=27(旧式は122/18で雑魚1体分だった)
+  assert.strictEqual(stats(5).hp, 342); assert.strictEqual(stats(5).atk, 27);
+  // ステージ12: 中央値174×3=522、最大23×1.6=37
+  assert.strictEqual(stats(12).hp, 522); assert.strictEqual(stats(12).atk, 37);
+  assert.ok(stats(3).hp < stats(5).hp && stats(5).hp < stats(12).hp);
   assert.ok(stats(3).atk < stats(12).atk);
+  // 帯データが無いときは旧式に落とす(ステージ17まで延長)
+  const fallbackFn = loadActualFunction('js/config.ts', 'getMimicStatsForStage', {});
+  const fallback = (s) => fallbackFn.invoke(s);
+  assert.strictEqual(fallback(17).hp, 273); assert.strictEqual(fallback(17).atk, 42);
   assert.ok(read('js/maze-generate.ts').includes('baseHp: mimicStats.hp, atk: mimicStats.atk'));
+  // 金・銀・ボス報酬の箱はミミック化しない(従来どおりブロンズだけ)
+  assert.ok(read('js/maze-generate.ts').includes("if (rarity === 'bronze' && isMimicChestId(id, currentStageNo)) { spawnMimicChest(x, z, id); return true; }"));
 });
 test('spawnChest が、ミミック対象の箱を spawnMimicChest へ回す(ブロンズだけ。銀・金・ボス報酬は除く)', () => {
   assert.ok(read('js/maze-generate.ts').includes("if (rarity === 'bronze' && isMimicChestId(id, currentStageNo)) { spawnMimicChest(x, z, id); return true; }"));

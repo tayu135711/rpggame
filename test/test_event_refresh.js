@@ -144,7 +144,22 @@ check('登場確率65%と出現条件が従来どおり',
     const roll = new Function(m[1].replace(/: 'jackpot' \| 'prize' \| 'miss'/g, ''));
     const counts = { jackpot: 0, prize: 0, miss: 0 };
     const N = 10000;
-    for (let i = 0; i < N; i++) counts[roll()]++;
+    // 未シードだと許容±0.02は約4σで、失敗時に再現できない。固定シードで決定的にする
+    // (シードは環境変数 CLOWN_ROULETTE_SEED で変えられる)
+    const origRandom = Math.random;
+    let seedState = (Number(process.env.CLOWN_ROULETTE_SEED) || 20261210) >>> 0;
+    Math.random = () => {
+      seedState = (seedState + 0x6D2B79F5) >>> 0;
+      let t = seedState;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    try {
+      for (let i = 0; i < N; i++) counts[roll()]++;
+    } finally {
+      Math.random = origRandom;
+    }
     const near = (v, target) => Math.abs(v / N - target) < 0.02;
     check(`大当たりが約40% (実測 ${(counts.jackpot / N * 100).toFixed(1)}%)`, near(counts.jackpot, 0.4));
     check(`中当たりが約30% (実測 ${(counts.prize / N * 100).toFixed(1)}%)`, near(counts.prize, 0.3));

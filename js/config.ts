@@ -204,6 +204,12 @@ interface BossPhase2Config {
   phase2Dialogue?: string[];
   /** 変身の瞬間に画面中央へ大きく出す「まだ終わっていない」という負けん気のセリフ(名前と「」は表示側で付ける) */
   phase2Line?: string;
+  /** 復活時のHP割合(最大HP比)。未設定は0.5。1.0で全回復復活 (2026/12/10 追加) */
+  reviveHpPct?: number;
+  /** このステージの本戦でだけ第2形態を出す(ボスラッシュ・EXでは出さない) (2026/12/10 追加) */
+  mainStageOnly?: number;
+  /** 第2形態のモデルを作り直すビルダー関数の名前(window経由)。未設定は再着色+拡大のみ (2026/12/10 追加) */
+  phase2BuildName?: string;
 }
 
 /* ---- 迷路パラメータ ---- */
@@ -754,12 +760,13 @@ const SKILL_CHANGE_EQUIP_DEFS: SkillChangeEquipDef[] = [
     key: 'windBandana', name: 'かぜのバンダナ', part: '頭', rarity: 5,
     forChara: 'trainer', charaName: '主人公', minStage: 10,
     // ゆうきの一撃 (1.3倍/MP8) → 威力もデバフも上回る最強格の技。
-    // ダメージ1.55倍 + 75%で2ターン攻撃力30%ダウン。MP11 が対価。
+    // ダメージ1.55倍 + 40%で2ターン攻撃力30%ダウン。MP11 が対価。
+    // 2026/12/10 変更(阻害の確率化): 攻撃+阻害は付与確率を低めにする方針で 75%→40%。
     skill: {
       role: 'attack', name: 'かぜきり', dmgMult: 1.55, mpCost: 11,
-      atkDebuffMult: 0.70, debuffTurns: 2, hitRate: 0.75,
+      atkDebuffMult: 0.70, debuffTurns: 2, hitRate: 0.4,
       effectElement: 'nature', motion: 'slash',
-      desc: '敵1体に かぜの こうげき。75%の確率で 敵のこうげき力を 大きく下げる',
+      desc: '敵1体に かぜの こうげき。40%の確率で 敵のこうげき力を 大きく下げる',
     },
   },
   {
@@ -1414,8 +1421,8 @@ const ELEMENT_SKILLS: Record<ElementKey, SkillDef> = {
             desc: 'みかた全員のHPを 回復する' },
   nature: { role: 'buff', name: 'みどりのまもり', defBuffMult: 0.7, buffTurns: 3, mpCost: 9,
             desc: 'みかた全員の うけるダメージを 3ターンへらす' },
-  dark:   { role: 'debuff', name: 'のろいのことば', atkDebuffMult: 0.6, debuffTurns: 2, hitRate: 0.85, mpCost: 9,
-            desc: 'てきの こうげき力を 2ターン下げる' },
+  dark:   { role: 'debuff', name: 'のろいのことば', atkDebuffMult: 0.6, debuffTurns: 2, hitRate: 0.95, mpCost: 9,
+            desc: '95%の確率で てきの こうげき力を 2ターン下げる' },
   // 2026/08/03 修正: 「特技で復活できるキャラもほしい」という要望を受け、
   // せいなるひかりに復活効果(revivePct)を追加。
   // 2026/08/14 修正: 「みんなふっかつがほしい」との要望を受け、たおれている1人だけでなく
@@ -1442,19 +1449,19 @@ const ALLY_SKILL_PROFILES: Record<string, SkillDef> = {
   // 行動不能。敵側の技では前から使われていたが、みかたの技では未使用だった)を使い、
   // 3体それぞれ役割がはっきり違う「純粋な足止め/バースト型/持続型」に描き分けた。
   // 純粋な足止め型: こうげき力は下げず、1ターン確実に動きを止める(もちもちして絡みつく)。
-  '大福おばけ':         { role: 'debuff', name: 'もちもちバインド', bindTarget: true, hitRate: 1, target: 'single', mpCost: 7, effectElement: 'dark', motion: 'debuff', desc: '敵1体を 1ターン うごけなくする' },
+  '大福おばけ':         { role: 'debuff', name: 'もちもちバインド', bindTarget: true, hitRate: 1, target: 'single', mpCost: 7, effectElement: 'dark', motion: 'debuff', desc: '敵1体を 必ず 1ターン うごけなくする' },
   // バースト型: 足止め(1ターン)+ こうげき力ダウンを同時にかける、短時間で強く出る型。
   // 忍者らしい幻惑・撹乱のイメージ。
   // 2026/10/13 修正: こうげきダウンを1→2ターンに。「使ったターンも数える」ため1だと、敵が先に動く場面で空振りしていた(足止めは1ターンのまま)
-  'たい焼き忍者':       { role: 'debuff', name: 'あんこ幻惑の術', bindTarget: true, atkDebuffMult: 0.8, debuffTurns: 2, hitRate: 0.9, target: 'single', mpCost: 8, effectElement: 'fire', motion: 'debuff', confuseChance: 0.5, confuseTurns: 2, desc: '敵1体を 1ターン うごけなくし、こうげき力も 少し下げる。こんらんさせることもある' },
+  'たい焼き忍者':       { role: 'debuff', name: 'あんこ幻惑の術', bindTarget: true, atkDebuffMult: 0.8, debuffTurns: 2, hitRate: 0.95, target: 'single', mpCost: 8, effectElement: 'fire', motion: 'debuff', confuseChance: 0.5, confuseTurns: 2, desc: '95%の確率で 敵1体を 1ターン うごけなくし、こうげき力も 少し下げる。50%の確率で こんらんさせることもある' },
   // 持続型: 足止めはせず、こうげき力ダウンをじっくり長く効かせる型。
   // デミグラスソースが目にしみるイメージで、なみだ目状態を長引かせる。
-  'ハンバーグ小僧':     { role: 'debuff', name: 'なみだのオニオンソース', atkDebuffMult: 0.75, debuffTurns: 4, hitRate: 0.8, target: 'single', mpCost: 8, effectElement: 'fire', motion: 'debuff', angerChance: 0.35, angerTurns: 2, desc: '敵1体の こうげき力を 長く下げる。おこらせることもある' },
+  'ハンバーグ小僧':     { role: 'debuff', name: 'なみだのオニオンソース', atkDebuffMult: 0.75, debuffTurns: 4, hitRate: 0.95, target: 'single', mpCost: 8, effectElement: 'fire', motion: 'debuff', angerChance: 0.35, angerTurns: 2, desc: '95%の確率で 敵1体の こうげき力を 長く下げる。35%の確率で おこらせることもある' },
   'みたらし団子三兄弟': { role: 'buff', name: 'だんごステップ', spdBuffMult: 1.3, buffTurns: 2, target: 'single', targetKind: 'alive', mpCost: 7, effectElement: 'nature', motion: 'buff', desc: '選んだ みかた1人を 2ターン速くする' },
   'いちごスライム':     { role: 'heal', name: 'ベリーしずく', healPct: 0.3, target: 'single', targetKind: 'alive', mpCost: 7, effectElement: 'water', motion: 'heal', desc: '選んだ みかた1人のHPを 回復' },
   // 2026/09/13 修正: 名前どおりの「鎧武者」らしい盾役に変更(攻撃役→挑発役)
   'パイナップル鎧武者': { role: 'taunt', name: 'とげとげのかまえ', tauntTurns: 3, selfDefBuffMult: 0.55, mpCost: 8, effectElement: 'nature', motion: 'guard', desc: '自分が 3ターン 敵の こうげきを ひきつけ、うける ダメージも へらす' },
-  'ぶどう妖精トリオ':   { role: 'debuff', name: 'ぶどうミスト', atkDebuffMult: 0.7, debuffTurns: 2, hitRate: 0.85, target: 'single', mpCost: 7, effectElement: 'dark', motion: 'debuff', confuseChance: 0.35, confuseTurns: 2, desc: '敵1体の こうげき力を 下げる。こんらんさせることもある' },
+  'ぶどう妖精トリオ':   { role: 'debuff', name: 'ぶどうミスト', atkDebuffMult: 0.7, debuffTurns: 2, hitRate: 0.95, target: 'single', mpCost: 7, effectElement: 'dark', motion: 'debuff', confuseChance: 0.35, confuseTurns: 2, desc: '95%の確率で 敵1体の こうげき力を 下げる。35%の確率で こんらんさせることもある' },
   // 2026/09/13 修正: 「挑発(ヘイト獲得)の盾役がほしい」との要望で攻撃役→盾役に変更
   'カニマン':           { role: 'taunt', name: 'ハサミがまえ', tauntTurns: 3, selfDefBuffMult: 0.6, mpCost: 8, effectElement: 'water', motion: 'guard', desc: '自分が 3ターン 敵の こうげきを ひきつけ、うける ダメージも へらす' },
   'さけにぎり坊や':     { role: 'heal', name: 'あぶりサーモンケア', healPct: 0.3, target: 'single', targetKind: 'alive', mpCost: 8, effectElement: 'water', motion: 'heal', desc: '選んだ みかた1人のHPを 回復' },
@@ -1468,12 +1475,12 @@ const ALLY_SKILL_PROFILES: Record<string, SkillDef> = {
   // 2026/10/08 修正: 説明は「会心を狙う一撃」なのに会心率が一切かからない普通の高威力技だった。
   // 会心率+30%を実装し、そのぶん基礎威力を1.65→1.4に下げた(期待ダメージはほぼ同じ=1.69。
   // 「安定して強い」から「当たれば大きい賭け」の性格に変えた)
-  'まぐろ一太刀':       { role: 'attack', name: '大トロいっせん', dmgMult: 1.4, critChance: 0.3, mpCost: 11, effectElement: 'dark', motion: 'slash', glareChance: 0.25, glareTurns: 1, desc: '単体に 会心を狙う一撃。にらんで うごけなくすることもできる' },
+  'まぐろ一太刀':       { role: 'attack', name: '大トロいっせん', dmgMult: 1.4, critChance: 0.3, mpCost: 11, effectElement: 'dark', motion: 'slash', glareChance: 0.25, glareTurns: 1, desc: '単体に 会心を狙う一撃。25%の確率で にらんで うごけなくすることもできる' },
   'えびフライ兵士':     { role: 'buff', name: 'えびフライ号令', atkBuffMult: 1.3, buffTurns: 3, target: 'all', mpCost: 10, effectElement: 'fire', motion: 'buff', desc: 'みかた全員の こうげき力を 3ターン上げる' },
   'いくらの大群':       { role: 'buff', name: 'つぶつぶきらめき', critBuffPct: 0.18, buffTurns: 3, target: 'all', mpCost: 9, effectElement: 'nature', motion: 'buff', desc: 'みかた全員の 会心率を 3ターン上げる' },
   // ステージ7以降は、範囲・威力・持続ターンを伸ばして戦術の幅を広げる。
-  'ぎょうざ忍者':       { role: 'debuff', name: 'にんにく煙幕・大', atkDebuffMult: 0.58, debuffTurns: 3, hitRate: 0.75, target: 'all', mpCost: 10, effectElement: 'fire', motion: 'debuff', poisonChance: 0.4, poisonTurns: 3, poisonPct: 0.06, desc: 'てき全員の こうげき力を 3ターン下げる。どくにすることもできる' },
-  'からあげ番長':       { role: 'attack', name: 'からあげ大旋回', dmgMult: 1.18, aoe: true, mpCost: 12, effectElement: 'fire', motion: 'smash', angerChance: 0.3, angerTurns: 2, desc: 'てき全員に 強烈なこうげき。おこらせることもある' },
+  'ぎょうざ忍者':       { role: 'debuff', name: 'にんにく煙幕・大', atkDebuffMult: 0.58, debuffTurns: 3, hitRate: 0.85, target: 'all', mpCost: 10, effectElement: 'fire', motion: 'debuff', poisonChance: 0.4, poisonTurns: 3, poisonPct: 0.06, desc: '85%の確率で てき全員の こうげき力を 3ターン下げる。40%の確率で どくにすることもできる' },
+  'からあげ番長':       { role: 'attack', name: 'からあげ大旋回', dmgMult: 1.18, aoe: true, mpCost: 12, effectElement: 'fire', motion: 'smash', angerChance: 0.3, angerTurns: 2, desc: 'てき全員に 強烈なこうげき。30%の確率で おこらせることもある' },
   'うでぐるぐるソーセージ': { role: 'buff', name: 'ぐるぐるガード・極', defBuffMult: 0.65, buffTurns: 5, target: 'all', mpCost: 11, effectElement: 'fire', motion: 'buff', desc: 'みかた全員を 5ターン守る' },
   'しゃぶしゃぶゆらり': { role: 'heal', name: 'ゆらゆら大回復', healPct: 0.62, target: 'single', targetKind: 'alive', mpCost: 11, effectElement: 'water', motion: 'heal', desc: '選んだ みかた1人を 大回復' },
   // 2026/09/15 修正: 「回復もちを増やしたい」との要望で攻撃役(全体攻撃)→回復役に変更。
@@ -1481,7 +1488,7 @@ const ALLY_SKILL_PROFILES: Record<string, SkillDef> = {
   // まだ確保できているため、こちらを支援側へ回す。
   'くるくるクロワッサン': { role: 'heal', name: 'バターのぬくもり', healPct: 0.32, target: 'single', targetKind: 'alive', mpCost: 8, effectElement: 'fire', motion: 'heal', desc: '選んだ みかた1人のHPを 回復' },
   'メロンパンぼうや':   { role: 'buff', name: 'さくさく大応援', atkBuffMult: 1.32, buffTurns: 4, target: 'all', mpCost: 11, effectElement: 'light', motion: 'buff', desc: 'みかた全員の こうげき力を 4ターン上げる' },
-  'あんぱん地蔵':       { role: 'debuff', name: '静かな大祈り', atkDebuffMult: 0.5, debuffTurns: 4, hitRate: 0.7, target: 'all', mpCost: 12, effectElement: 'dark', motion: 'debuff', poisonChance: 0.3, poisonTurns: 3, poisonPct: 0.06, desc: 'てき全員の こうげき力を 4ターン下げる。どくにすることもできる' },
+  'あんぱん地蔵':       { role: 'debuff', name: '静かな大祈り', atkDebuffMult: 0.5, debuffTurns: 4, hitRate: 0.85, target: 'all', mpCost: 12, effectElement: 'dark', motion: 'debuff', poisonChance: 0.3, poisonTurns: 3, poisonPct: 0.06, desc: '85%の確率で てき全員の こうげき力を 4ターン下げる。30%の確率で どくにすることもできる' },
   'くいしんぼうバゲット': { role: 'attack', name: 'ばくばく大行進', dmgMult: 1.65, mpCost: 12, effectElement: 'nature', motion: 'jump', desc: '単体に とても強いこうげき' },
 };
 
@@ -1495,7 +1502,7 @@ const EVOLVED_SKILL_PROFILES: Record<string, SkillDef> = {
   // 2026/10/08 修正: 説明は「会心率特大」だが会心率の仕組みが無かった。会心率+50%を実装し、基礎威力を2.1→1.65に調整(期待ダメージ2.23で従来比+6%)
   '本まぐろ一太刀':           { role: 'attack', name: '秘剣・極上赤身斬り', dmgMult: 1.65, critChance: 0.5, mpCost: 14, effectElement: 'water', motion: 'slash', desc: '単体に 会心率特大の必殺一閃' },
   'ジャンボえびフライ兵士':   { role: 'buff', name: 'サクサク・タルタル号令', atkBuffMult: 1.45, critBuffPct: 0.2, buffTurns: 4, target: 'all', mpCost: 13, effectElement: 'fire', motion: 'buff', desc: 'みかた全員の攻撃力と会心率を4ターン大アップ' },
-  '一口サイズぎょうざ忍者':   { role: 'debuff', name: '極上パリッと煙幕', atkDebuffMult: 0.45, debuffTurns: 4, hitRate: 0.7, target: 'all', mpCost: 13, effectElement: 'fire', motion: 'debuff', desc: 'てき全員の攻撃力を 4ターン大ダウン' },
+  '一口サイズぎょうざ忍者':   { role: 'debuff', name: '極上パリッと煙幕', atkDebuffMult: 0.45, debuffTurns: 4, hitRate: 0.8, target: 'all', mpCost: 13, effectElement: 'fire', motion: 'debuff', desc: '80%の確率で てき全員の攻撃力を 4ターン大ダウン' },
   '骨付きからあげ番長':       { role: 'attack', name: '灼熱ジューシーナックル', dmgMult: 1.6, aoe: true, mpCost: 14, effectElement: 'fire', motion: 'smash', desc: 'てき全員を 吹き飛ばす灼熱の拳' },
   '岩塩の聖騎士プレッツェル': { role: 'revive', name: '聖なる岩塩リザレクト', revivePct: 0.85, target: 'single', targetKind: 'fainted', mpCost: 15, effectElement: 'light', motion: 'revive', desc: 'たおれた味方1人を HP85%で復活' },
   '大食いくいしんぼうバゲット': { role: 'attack', name: 'もりもりクープスマッシュ', dmgMult: 2.2, mpCost: 14, effectElement: 'nature', motion: 'jump', desc: '単体に 超ド級の粉砕こうげき' },
@@ -1708,6 +1715,25 @@ function rollDebuffHit(skill: { hitRate?: number }, randomFn?: () => number): bo
   const rate = (typeof skill.hitRate === 'number') ? skill.hitRate : 1;
   const roll = (typeof randomFn === 'function') ? randomFn() : Math.random();
   return roll < rate;
+}
+
+/**
+ * 2026/12/10 追加(阻害の確率化・ユーザー決定): 阻害系の付与確率の方針。
+ * - 攻撃もできる阻害系 (ダメージ+状態異常・拘束・デバフ) は付与確率を低めにする
+ *   (足止め25%・攻撃低下40%・状態異常25〜40%。必殺は通常とくぎより少し高くてよい)。
+ * - デバフ付与だけの技 (ダメージなし) は高確率 (単体95%・全体80〜85%・必中1)。
+ * - 敵側の技も同じ SkillDef / 同じ判定を使うため、味方だけ弱くならない。
+ * 必殺の阻害 (全体ダメージ+デバフ) は対象ごとに判定する。以前は全員に確定で付いていた。
+ */
+const ULTIMATE_DEBUFF_CHANCE = 0.5; // 必殺の攻撃/防御/すばやさ低下・どく・やけど・強化打ち消し (対象ごと)
+const ULTIMATE_BIND_CHANCE = 0.6;   // 必殺の拘束 (選ばれた1体への判定)
+function rollUltimateDebuff(randomFn?: () => number): boolean {
+  const roll = (typeof randomFn === 'function') ? randomFn() : Math.random();
+  return roll < ULTIMATE_DEBUFF_CHANCE;
+}
+function rollUltimateBind(randomFn?: () => number): boolean {
+  const roll = (typeof randomFn === 'function') ? randomFn() : Math.random();
+  return roll < ULTIMATE_BIND_CHANCE;
 }
 
 /**
@@ -2477,7 +2503,13 @@ const STAGE_RECOMMENDED_LV_DISPLAY: Record<number, number> = {
   3: 15,  // 式11: 平均12.3でマスクメロン将軍に4回全滅、平均17で突破
   6: 28,  // 式26: 推奨どおりでもうに大王に4回全滅、平均31+復活薬で突破
   11: 58, // 式51: おにぎりロード(旧HP7150)に5回全滅し主人公62前後で撃破。2026/12/07に弱体化(HP6000・攻撃52)したため目安を58へ
-  17: 87, // 式81: 栄養連携と回復薬の在庫が前提、料理未使用で主人公90・5回目に勝利
+  // 2026/12/10 追加: マロンライダーに第2形態(復活100%)が付いたため、式/下限の58から60へ。
+  // シミュレーション(scripts/sim-boss-phase2.mjs)でLv60・準備あり・星3装備中心の勝率約6割。
+  12: 60,
+  // 2026/12/10 変更: 菌王の覚醒復活が50%→100%になったため87→90。
+  // 旧87は「主人公90・5回目に勝利」の実測を少し割り引いた値だったが、復活100%では
+  // シミュレーションでLv90・準備ありの勝率67%、Lv87では41%のため、表示を90に合わせる。
+  17: 90, // 式81: 栄養連携と回復薬の在庫が前提、料理未使用で主人公90・5回目に勝利
 };
 
 /**
@@ -2847,14 +2879,104 @@ const BOSS_SPEECH_LINES: Record<string, { attack?: string[]; skill?: string[]; u
  * ミミック(宝箱に化けた敵)の設定 (2026/10/23 追加)。
  * 以前はステージ12に1体いるだけだった。ステージ3以降の「ふつうの宝箱」の約1/6を、箱の名前(id)から
  * 決まる形でミミックにする(同じ箱はいつ読み込んでも同じ結果・開けた箱は覚えている)。
- * 強さはステージ12で従来どおり HP210・こうげき32 になる式(HP=60+12.5×ステージ、こうげき=8+2×ステージ)。
+ * 強さはそのステージ帯の雑魚から決める (2026/12/10 変更・実機指摘「ミミック弱すぎる」)。
+ * 旧式(HP=60+12.5×ステージ、こうげき=8+2×ステージ、ステージ12で頭打ち)は、
+ * ステージ5で HP122・こうげき18 と雑魚1体分しかなく、4人で集中すれば1ターンで倒れて脅威にならなかった。
+ * 新式は「雑魚3体分のHPを1体に集めた脅威」: HP=帯の雑魚HP(出現倍率込み)中央値×3、
+ * こうげき=帯の雑魚こうげき最大×1.6。ステージ5では HP342・こうげき27 になる。
+ * 帯のデータが取れないときだけ旧式(ステージ17まで延長)に落とす。
  */
 const MIMIC_FIRST_STAGE = 3;
 const MIMIC_CHEST_ONE_IN = 6;
+const MIMIC_HP_BAND_MULT = 3.0; // 帯の雑魚HP中央値に対する倍率(3体分を1体に集める)
+const MIMIC_ATK_BAND_MULT = 1.6; // 帯の雑魚こうげき最大に対する倍率
 function getMimicStatsForStage(stageNo: number | null | undefined): { hp: number; atk: number } {
-  const s = Math.max(1, Math.min(12, (typeof stageNo === 'number' && stageNo >= 1) ? stageNo : 12));
-  return { hp: Math.round(60 + 12.5 * s), atk: 8 + 2 * s };
+  const s = (typeof stageNo === 'number' && stageNo >= 1) ? stageNo : 12;
+  const pools: Record<number, number[]> | null = (typeof STAGE_MOB_TYPE_IDX !== 'undefined') ? STAGE_MOB_TYPE_IDX : null;
+  const types: EnemyTypeLike[] | null = (typeof ENEMY_TYPES !== 'undefined') ? ENEMY_TYPES : null;
+  const pool = pools ? pools[s] : null;
+  if (pool && types) {
+    const fieldHps: number[] = [];
+    let topAtk = 0;
+    for (const idx of pool) {
+      const t = types[idx];
+      if (!t) continue;
+      const baseHp = Number(t.baseHp);
+      const atk = Number(t.atk);
+      if (!Number.isFinite(baseHp) || !Number.isFinite(atk)) continue;
+      fieldHps.push((typeof scaleEnemyHp === 'function') ? scaleEnemyHp(baseHp) : baseHp);
+      if (atk > topAtk) topAtk = atk;
+    }
+    if (fieldHps.length > 0 && topAtk > 0) {
+      fieldHps.sort((a, b) => a - b);
+      const mid = Math.floor(fieldHps.length / 2);
+      const hi = fieldHps[mid] ?? 0;
+      const lo = fieldHps[mid - 1] ?? hi;
+      const median = fieldHps.length % 2 === 1 ? hi : (lo + hi) / 2;
+      return { hp: Math.round(median * MIMIC_HP_BAND_MULT), atk: Math.round(topAtk * MIMIC_ATK_BAND_MULT) };
+    }
+  }
+  const v = Math.max(1, Math.min(17, s));
+  return { hp: Math.round(60 + 12.5 * v), atk: 8 + 2 * v };
 }
+
+/**
+ * 悪夢のポップコーンピエロ (2026/12/10 追加: ユーザー決定「かなり強い、見たことない敵」)
+ * ピエロのルーレットのハズレでまれに現れる強敵。帯のボスより強い水準を狙い、
+ * HP=そのステージのボスHP×2.2、こうげき=ボスこうげき×2.4 とする
+ * (シミュレーションで適正パーティの勝率が低く、準備すれば勝てる水準に合わせた。
+ * scripts/sim-nightmare-clown.mjs)。全体技「悪夢ジャグリング」を持つ。
+ * 捕獲不可・図鑑には載らないため、図鑑の分母(65種)は変わらない。
+ * 逃走は可能で、逃げれば追跡が再開する。ゲートまで逃げ切れば終わる。
+ */
+const NIGHTMARE_CLOWN_BOSS_HP_MULT = 2.2;
+const NIGHTMARE_CLOWN_BOSS_ATK_MULT = 2.4;
+const NIGHTMARE_CLOWN_CHANCE = 0.25; // ルーレットのハズレのうち悪夢ピエロになる割合(全体では約5%/迷路)
+function getNightmareClownStatsForStage(stageNo: number | null | undefined): { hp: number; atk: number } {
+  const s = (typeof stageNo === 'number' && stageNo >= 1) ? stageNo : 12;
+  const types: EnemyTypeLike[] | null = (typeof ENEMY_TYPES !== 'undefined') ? ENEMY_TYPES : null;
+  const bossIdxMap: Record<number, number> | null = (typeof STAGE_BOSS_TYPE_IDX !== 'undefined') ? STAGE_BOSS_TYPE_IDX : null;
+  const bossIdx = bossIdxMap ? bossIdxMap[s] : undefined;
+  const boss = (types && typeof bossIdx === 'number') ? types[bossIdx] : null;
+  if (boss) {
+    const bossHp = Number(boss.baseHp);
+    const bossAtk = Number(boss.atk);
+    if (Number.isFinite(bossHp) && Number.isFinite(bossAtk)) {
+      const bossHpMult = (typeof BOSS_HP_MULT === 'number') ? BOSS_HP_MULT : 7.7;
+      return {
+        hp: Math.round(bossHp * bossHpMult * NIGHTMARE_CLOWN_BOSS_HP_MULT),
+        atk: Math.round(bossAtk * 1.6 * NIGHTMARE_CLOWN_BOSS_ATK_MULT),
+      };
+    }
+  }
+  // ボス台帳に無いステージ(10・11等)は帯の雑魚から代替計算する
+  const pools: Record<number, number[]> | null = (typeof STAGE_MOB_TYPE_IDX !== 'undefined') ? STAGE_MOB_TYPE_IDX : null;
+  const pool = pools ? pools[s] : null;
+  if (pool && types) {
+    const fieldHps: number[] = [];
+    let topAtk = 0;
+    for (const idx of pool) {
+      const t = types[idx];
+      if (!t) continue;
+      const baseHp = Number(t.baseHp);
+      const atk = Number(t.atk);
+      if (!Number.isFinite(baseHp) || !Number.isFinite(atk)) continue;
+      fieldHps.push((typeof scaleEnemyHp === 'function') ? scaleEnemyHp(baseHp) : baseHp);
+      if (atk > topAtk) topAtk = atk;
+    }
+    if (fieldHps.length > 0 && topAtk > 0) {
+      fieldHps.sort((a, b) => a - b);
+      const mid = Math.floor(fieldHps.length / 2);
+      const hi = fieldHps[mid] ?? 0;
+      const lo = fieldHps[mid - 1] ?? hi;
+      const median = fieldHps.length % 2 === 1 ? hi : (lo + hi) / 2;
+      return { hp: Math.round(median * 20), atk: Math.round(topAtk * 5.2) };
+    }
+  }
+  const v = Math.max(1, Math.min(17, s));
+  return { hp: Math.round(600 + 90 * v), atk: 30 + 5 * v };
+}
+window.getNightmareClownStatsForStage = getNightmareClownStatsForStage;
 /**
  * あほなミミック(2026/12/03 追加・db)。普通のミミックのバリエーション。
  * 宝箱の id から決まる決定的な抽選で、ミミックのうち 1/3 があほなミミックになる
@@ -2944,6 +3066,10 @@ const BOSS_PHASE2_CONFIGS: Record<number, BossPhase2Config> = {
     colorIntensity: 0.5,
     scaleMult: 1.22,
     atkMult: 1.35,
+    // 2026/12/10 変更(ユーザー決定): 復活HPは最大HPの100%(従来50%)。総耐久は11404→13367。
+    // シミュレーション(scripts/sim-boss-phase2.mjs): Lv90・星4装備・料理+まんたんぐすり等の
+    // 準備ありで勝率67%、Lv87では41%。推奨Lv表示は90へ上げて真実に合わせた。
+    reviveHpPct: 1.0,
     displaySuffix: '(完全体)',
     bannerText: 'のこりび菌王 完全体！',
     logText: '<b>のこりび菌王の体が真っ赤に燃え上がり、菌王ビブリオ大王の完全な姿があらわれた…！</b>',
@@ -2951,6 +3077,27 @@ const BOSS_PHASE2_CONFIGS: Record<number, BossPhase2Config> = {
     phase2UltimateDesc: '完全体となった菌王が、体に残ったすべての熱を解き放つ、最後の大噴火',
     phase2Dialogue: ['のこりび菌王「ぐおおお……！ これが、われの完全な すがただ……！」', 'のこりび菌王「腐らせてやる……すべてを、腐らせてやる……！」'],
     phase2Line: 'まだだ……！ われは 腐りきってなど、いない……！',
+  },
+  // 2026/12/10 追加(ユーザー決定): マロンライダー(ステージ12ボス)に第2形態を追加。
+  // 殻が割れて中の栗が見える「剥けた姿」。復活HP100%・攻撃×1.1。
+  // シミュレーション: Lv60・星3装備中心・タケオ支援ありで勝率約6割、星3/星4半々で8割超。
+  // ステージ12の本戦のみ(ボスラッシュ・EXでは出さない)。捕獲可否は従来どおり。
+  41: { // マロンライダー(ステージ12ボス)
+    colorHex: 0x8a5a1e,
+    emissiveHex: 0xffb84d,
+    colorIntensity: 0.35,
+    scaleMult: 1.1,
+    atkMult: 1.1,
+    reviveHpPct: 1.0,
+    mainStageOnly: 12,
+    phase2BuildName: 'buildChestnutRiderBossPeeled',
+    displaySuffix: '(剥けた姿)',
+    bannerText: 'マロンライダー、殻が剥けた！',
+    logText: '<b>マロンライダーの殻が ばりばりと割れ、黄金に輝く栗の姿が あらわれた…！</b>',
+    phase2MoveName: 'むきぐり閃光ブレス',
+    phase2UltimateDesc: '殻が剥けて黄金に輝く栗の光を、まばゆい吐息として放つ。光に目がくらみ、ねむけにおそわれることがある',
+    phase2Dialogue: ['マロンライダー「いててて……！ 殻が剥けちまったじゃねえか！」', 'マロンライダー「だがな、剥けた栗は 固いんだぜ！ 財布は渡さねえ！」'],
+    phase2Line: 'まだまだ！ 殻が剥けた栗は、ここからが本番だ！',
   },
 };
 
@@ -3477,6 +3624,10 @@ window.WIPE_PENALTY_COIN_RATIO = WIPE_PENALTY_COIN_RATIO;
 (window as any).mergeBuffMultState = mergeBuffMultState;
 (window as any).mergeSharedBuffMultState = mergeSharedBuffMultState;
 (window as any).rollDebuffHit = rollDebuffHit;
+(window as any).rollUltimateDebuff = rollUltimateDebuff;
+(window as any).rollUltimateBind = rollUltimateBind;
+(window as any).ULTIMATE_DEBUFF_CHANCE = ULTIMATE_DEBUFF_CHANCE;
+(window as any).ULTIMATE_BIND_CHANCE = ULTIMATE_BIND_CHANCE;
 window.DIAMOND_NUTRITION_EQUIP_PRICE = DIAMOND_NUTRITION_EQUIP_PRICE;
 window.DIAMOND_CATCH_INSURANCE_PRICE = DIAMOND_CATCH_INSURANCE_PRICE;
 window.DIAMOND_DECORATION_WILLOWISP_PRICE = DIAMOND_DECORATION_WILLOWISP_PRICE;

@@ -238,10 +238,11 @@ const ev = (code) => window.eval(code);
   s.myId = 'm1'; s.hostId = 'm1'; s.members = ['m1'];
   s.bots = cb._sanitizeBots([{ owner: 'bot:p1', displayName: 'テストさん', levelTotal: 113, fighters: partyFighters }], 1);
   check('ボット一覧の検証: ボットが保持される', s.bots.length === 1 && s.bots[0].fighters.length === 4);
-  s.readyFighters.m1 = [cb._snapshot({ name: '自分', typeRef: { name: 'チョコドロップ', element: 'dark' }, element: 'dark', level: 20, maxHp: 400, hp: 400, atk: 60, maxMp: 30, mp: 30 }, 'm1')];
-  s.readyAvailable.m1 = 1;
+  // 自分はLv合計120(30×4)。ボット(Lv合計113)はレベル帯の中に入る
+  s.readyFighters.m1 = [0, 1, 2, 3].map(i => cb._snapshot({ name: `自分${i}`, typeRef: { name: 'チョコドロップ', element: 'dark' }, element: 'dark', level: 30, maxHp: 400, hp: 400, atk: 60, maxMp: 30, mp: 30 }, 'm1'));
+  s.readyAvailable.m1 = 4;
   cb._hostStartBattle();
-  check('開始: ボットの味方が戦闘に入る', s.started === true && s.state.fighters.length === 5 && s.state.botOwners.join(',') === 'bot:p1');
+  check('開始: ボットの味方が戦闘に入る', s.started === true && s.state.fighters.length === 8 && s.state.botOwners.join(',') === 'bot:p1');
   check('開始: ボットは味方の総数に数える(ボス体力が人数連動)', s.state.bossMaxHp > 0 && s.state.fighters.filter(f => f.isBot).length === 4);
   cb._hostBeginTurn();
   check('ターン開始: ボットは提出済みで選択待ちにならない', s.submittedOwnersAll.has('bot:p1'));
@@ -280,6 +281,81 @@ const ev = (code) => window.eval(code);
   check('表示: 味方カードにボット印がある', battleUiSrc.includes('ally-card-bot') && battleUiSrc.includes('coopBot'));
   check('表示: 情報バーにボットが出る', coopSrc.includes('coop-bot-status') && coopSrc.includes('（ボット）'));
   check('表示: ロビーにボット参戦セクションがある', coopSrc.includes('coopRenderBotSection') && coopSrc.includes('ボット候補を取得'));
+
+  // ---- レベル帯(2026/12/10 ユーザー決定) ----
+  const mkCand = (key, levelEach, mine) => ({
+    key, displayName: mine ? '自分の登録編成' : `候補${key}`, mine: !!mine,
+    levelTotal: levelEach * 4,
+    partyJson: JSON.stringify([0, 1, 2, 3].map(i => ({
+      name: `候補${key}-${i}`, typeName: 'チョコドロップ', element: 'dark', level: levelEach,
+      maxHp: 300, hp: 300, atk: 40, maxMp: 30, mp: 30,
+      skill: { role: 'attack', name: 'テスト技', dmgMult: 1.2, mpCost: 5, effectElement: 'dark', motion: 'smash', desc: 'テスト' },
+    }))),
+  });
+  // 自分 Lv合計86(22+22+21+21) → 帯は 41〜131
+  const bandRange = cb._botBandRange(86);
+  check('帯: Lv合計86の帯は41〜131', bandRange.min === 41 && bandRange.max === 131, JSON.stringify(bandRange));
+  check('帯: Lv合計260は帯外', cb._botInBand(260, 86) === false);
+  check('帯: Lv合計360は帯外', cb._botInBand(360, 86) === false);
+  check('帯: Lv合計100は帯内', cb._botInBand(100, 86) === true);
+  check('帯: Lv合計40は帯外(弱すぎる)', cb._botInBand(40, 86) === false);
+  check('帯: 自分のLv合計が取れないときは制限なし', cb._botBandRange(0) === null && cb._botInBand(999, 0) === true);
+
+  const cands = [mkCand('mine', 99, true), mkCand('p100', 25), mkCand('p260', 65), mkCand('p360', 90), mkCand('p40', 10)];
+  const allowedInfo = cb._botAllowedKeys(cands, 86, 'party');
+  check('帯: 帯内の候補だけ許可される', allowedInfo.allowed.has('p100') && !allowedInfo.allowed.has('p260') && !allowedInfo.allowed.has('p360') && !allowedInfo.allowed.has('p40'));
+  check('帯: 自分の登録編成は帯外でも許可される', allowedInfo.allowed.has('mine'));
+  check('帯: 帯内があるときは救済にならない', allowedInfo.rescued === false);
+  const verdict260 = cb._botVerdict(cands[2], 86, 'party', cands);
+  check('帯: 帯外の判定理由が分かる', verdict260.allowed === false && verdict260.reason.includes('レベルが離れているため呼べません') && verdict260.reason.includes('86') && verdict260.reason.includes('260'), verdict260.reason);
+  check('帯: 自分の登録編成の判定は許可', cb._botVerdict(cands[0], 86, 'party', cands).allowed === true);
+  check('帯: 参加Lv合計は形式で切り替わる(1体戦は先頭1体)', cb._botCandidateTotal(cands[2], 'single') === 65 && cb._botCandidateTotal(cands[2], 'party') === 260);
+
+  // 救済: 帯内に候補が無いときは最も近い候補を許可する
+  const farCands = [mkCand('p260', 65), mkCand('p360', 90), mkCand('p1000', 250)];
+  const rescueInfo = cb._botAllowedKeys(farCands, 86, 'party');
+  check('救済: 帯内が無いときは最も近い候補が許可される', rescueInfo.rescued === true && rescueInfo.allowed.has('p260') && rescueInfo.allowed.has('p360'));
+  check('救済: 判定でも許可になる', cb._botVerdict(farCands[0], 86, 'party', farCands).allowed === true);
+  check('救済: 候補一覧が無いと帯外は呼べない', cb._botVerdict(farCands[0], 86, 'party', null).allowed === false);
+
+  // セッション統合: Lv合計86の編成で帯外ボットは呼べず、帯内と自分の編成は呼べる
+  cb._sessionForTest();
+  const s3 = cb._session();
+  s3.myId = 'm1'; s3.hostId = 'm1'; s3.members = ['m1'];
+  s3.readyFighters.m1 = [22, 22, 21, 21].map((lv, i) => cb._snapshot({ name: `自分${i}`, typeRef: { name: 'チョコドロップ', element: 'dark' }, element: 'dark', level: lv, maxHp: 400, hp: 400, atk: 60, maxMp: 30, mp: 30 }, 'm1'));
+  check('帯: 自分のLv合計が86と取れる', cb._ownLevelTotal(s3) === 86, String(cb._ownLevelTotal(s3)));
+  s3.botParties = cands;
+  cb._addBot(cands[2]); // Lv合計260
+  check('帯: Lv合計260のボットは呼べない', s3.bots.length === 0);
+  cb._addBot(cands[3]); // Lv合計360
+  check('帯: Lv合計360のボットは呼べない', s3.bots.length === 0);
+  cb._addBot(cands[1]); // Lv合計100
+  check('帯: 帯内のボットは呼べる', s3.bots.length === 1 && s3.bots[0].owner === 'bot:p100');
+  cb._addBot(cands[0]); // 自分の登録編成 Lv合計396
+  check('帯: 自分の登録編成は帯外でも呼べる', s3.bots.length === 2 && s3.bots[1].owner === 'bot:mine');
+
+  // 帯から外れた参加中ボットは外れる(自分の編成が弱くなった場合)
+  s3.readyFighters.m1 = [10, 10, 10, 10].map((lv, i) => cb._snapshot({ name: `自分${i}`, typeRef: { name: 'チョコドロップ', element: 'dark' }, element: 'dark', level: lv, maxHp: 400, hp: 400, atk: 60, maxMp: 30, mp: 30 }, 'm1'));
+  const trimmed = cb._trimBotsOutOfBand();
+  check('帯: 帯から外れたボットは外れ、自分の編成は残る', trimmed === true && s3.bots.length === 1 && s3.bots[0].owner === 'bot:mine', JSON.stringify(s3.bots.map(b => b.owner)));
+
+  // 開始時にも帯外ボットは入らない
+  s3.readyFighters.m1 = [22, 22, 21, 21].map((lv, i) => cb._snapshot({ name: `自分${i}`, typeRef: { name: 'チョコドロップ', element: 'dark' }, element: 'dark', level: lv, maxHp: 400, hp: 400, atk: 60, maxMp: 30, mp: 30 }, 'm1'));
+  s3.readyAvailable.m1 = 4;
+  s3.bots = cb._sanitizeBots([{ owner: 'bot:p260', displayName: '候補p260', levelTotal: 260, fighters: cb._botFighters(cands[2].partyJson, 'bot:p260', '候補p260', 'party') }], 1);
+  cb._hostStartBattle();
+  check('帯: 開始時に帯外ボットは戦闘に入らない', s3.started === true && s3.state.fighters.every(f => !f.isBot) && s3.bots.length === 0);
+
+  // ロビー表示: 帯の案内と呼べない理由が出る
+  cb._sessionForTest();
+  const s4 = cb._session();
+  s4.myId = 'm1'; s4.hostId = 'm1'; s4.members = ['m1'];
+  s4.readyFighters.m1 = s3.readyFighters.m1;
+  s4.botParties = cands;
+  cb._renderLobby();
+  const lobbyText = document.body.textContent || '';
+  check('表示: ロビーに呼べる帯の案内が出る', lobbyText.includes('Lv合計41〜131'), lobbyText.slice(0, 200));
+  check('表示: 帯外候補に呼べない理由が出る', lobbyText.includes('レベルが離れているため呼べません'));
 
   console.log(`\n結果: ${passed} 合格 / ${failed} 失敗`);
   process.exit(failed ? 1 : 0);

@@ -1039,6 +1039,129 @@ function coopBotSlotsAvailable(memberCount: number, botCount: number): number {
   return Math.max(0, COOP_MAX_SLOTS - Math.max(0, memberCount) - Math.max(0, botCount));
 }
 
+// ---- ボットのレベル帯(2026/12/10 ユーザー決定) ----
+// 呼べるボットは、ホストの参加編成のLv合計に近い帯だけに絞る。
+// 帯は参加する味方のLv合計どうしで比べる(1体戦は1体ぶん)。
+// 自分の登録編成(bot:mine)は帯の対象外で常時呼べる。
+// 帯の根拠(scripts/sim-coop-bot-band.mjs): 自分Lv合計88でLv合計260の
+// ボットを呼ぶと正面戦略でも勝ててしまい「正面では勝てない水準」が壊れる。
+// 帯の上限1.4倍(≈Lv合計123)では正面は勝てず対処で勝てる水準を保つ。
+const COOP_BOT_BAND_MIN_RATIO = 0.6;
+const COOP_BOT_BAND_MAX_RATIO = 1.4;
+const COOP_BOT_BAND_SLACK = 10; // 低レベル帯で帯が狭くなりすぎないための絶対値の余白
+const COOP_BOT_BAND_RESCUE_COUNT = 3; // 帯内に候補が無いとき、最も近い候補をこの件数まで許可する
+
+/** ホストの参加編成のLv合計(選択済みならその選択、未選択なら現在の編成) */
+function coopOwnLevelTotal(s: CoopSession): number {
+  const cap = coopMaxFightersPerMember(s.format);
+  const ready = s.readyFighters[s.myId];
+  const list = (Array.isArray(ready) && ready.length) ? ready : coopMyFighters();
+  return list.slice(0, cap).reduce((sum: number, f: any) => sum + Math.max(0, Math.floor(Number(f && f.level)) || 0), 0);
+}
+
+/** ボット候補が参加する味方のLv合計(形式の上限で切り捨てた分) */
+function coopBotCandidateLevelTotal(candidate: CoopBotCandidate, format: string): number {
+  const cap = coopMaxFightersPerMember(format);
+  return coopParseBotParty(candidate.partyJson).slice(0, cap)
+    .reduce((sum: number, x: any) => sum + Math.max(0, Math.floor(Number(x && x.level)) || 0), 0);
+}
+
+/** 参加中のボットが参加する味方のLv合計 */
+function coopBotSlotLevelTotal(bot: CoopBotSlot, format: string): number {
+  const cap = coopMaxFightersPerMember(format);
+  return bot.fighters.slice(0, cap).reduce((sum: number, f: CoopFighterState) => sum + Math.max(0, f.level || 0), 0);
+}
+
+/** 呼べる帯のLv合計範囲(自分のLv合計が取れないときは null=制限なし) */
+function coopBotBandRange(ownTotal: number): { min: number; max: number } | null {
+  if (!(ownTotal > 0)) return null;
+  return {
+    min: Math.max(1, Math.floor(ownTotal * COOP_BOT_BAND_MIN_RATIO) - COOP_BOT_BAND_SLACK),
+    max: Math.ceil(ownTotal * COOP_BOT_BAND_MAX_RATIO) + COOP_BOT_BAND_SLACK,
+  };
+}
+
+function coopBotInBand(botTotal: number, ownTotal: number): boolean {
+  const range = coopBotBandRange(ownTotal);
+  if (!range) return true;
+  return botTotal >= range.min && botTotal <= range.max;
+}
+
+/**
+ * 呼べる候補のキー集合。帯内の候補を許可し、帯内に1件も無ければ
+ * 自分のLv合計に最も近い候補(対数距離)を救済として許可する。
+ * 自分の登録編成は常に許可する。
+ */
+function coopBotAllowedKeys(candidates: CoopBotCandidate[], ownTotal: number, format: string): { allowed: Set<string>; rescued: boolean } {
+  const allowed = new Set<string>();
+  const range = coopBotBandRange(ownTotal);
+  if (!range) {
+    for (const c of candidates) allowed.add(c.key);
+    return { allowed, rescued: false };
+  }
+  const others = candidates.filter((c) => !c.mine);
+  for (const c of others) {
+    if (coopBotInBand(coopBotCandidateLevelTotal(c, format), ownTotal)) allowed.add(c.key);
+  }
+  let rescued = false;
+  if (!allowed.size && others.length) {
+    rescued = true;
+    const byDistance = others.slice().sort((a, b) => {
+      const da = Math.abs(Math.log(Math.max(1, coopBotCandidateLevelTotal(a, format)) / ownTotal));
+      const db = Math.abs(Math.log(Math.max(1, coopBotCandidateLevelTotal(b, format)) / ownTotal));
+      return da - db;
+    });
+    for (const c of byDistance.slice(0, COOP_BOT_BAND_RESCUE_COUNT)) allowed.add(c.key);
+  }
+  for (const c of candidates) if (c.mine) allowed.add(c.key);
+  return { allowed, rescued };
+}
+
+/** 候補を呼べるか(帯+救済)。呼べない理由も返す */
+function coopBotCandidateVerdict(
+  candidate: CoopBotCandidate,
+  ownTotal: number,
+  format: string,
+  candidates: CoopBotCandidate[] | null,
+): { allowed: boolean; reason: string } {
+  if (candidate.mine) return { allowed: true, reason: '' };
+  const botTotal = coopBotCandidateLevelTotal(candidate, format);
+  if (coopBotInBand(botTotal, ownTotal)) return { allowed: true, reason: '' };
+  if (candidates && coopBotAllowedKeys(candidates, ownTotal, format).allowed.has(candidate.key)) {
+    return { allowed: true, reason: '' };
+  }
+  const range = coopBotBandRange(ownTotal);
+  return {
+    allowed: false,
+    reason: range
+      ? `レベルが離れているため呼べません（あなたのLv合計${ownTotal}に対して${botTotal}）`
+      : 'レベルが離れているため呼べません',
+  };
+}
+
+/**
+ * 帯から外れた参加中ボットを外す(ホストのみ)。
+ * 自分の編成や形式が変わったとき・開始時に呼ぶ。自分の登録編成は対象外。
+ * 救済で許可されたボットは、候補一覧が手元にある間は外さない。
+ */
+function coopTrimBotsOutOfBand(): boolean {
+  const s = coopSession;
+  if (!s || !coopIsHost() || s.started) return false;
+  const ownTotal = coopOwnLevelTotal(s);
+  if (!coopBotBandRange(ownTotal)) return false;
+  const allowed = s.botParties ? coopBotAllowedKeys(s.botParties, ownTotal, s.format).allowed : null;
+  const kept = s.bots.filter((bot) => {
+    if (bot.mine || bot.owner === 'bot:mine') return true;
+    if (coopBotInBand(coopBotSlotLevelTotal(bot, s.format), ownTotal)) return true;
+    return !!(allowed && allowed.has(bot.owner.replace(/^bot:/, '')));
+  });
+  if (kept.length === s.bots.length) return false;
+  s.bots = kept;
+  showToast('レベル帯から外れたボットが部屋から外れました');
+  coopBroadcastSettings();
+  return true;
+}
+
 /** bot-parties API の partyJson(文字列または配列)をスナップショット配列へ */
 function coopParseBotParty(partyJson: any): any[] {
   let list: any = partyJson;
@@ -1272,6 +1395,9 @@ function coopAddBot(candidate: CoopBotCandidate): void {
     showToast('人数上限（4人分）に達しています');
     return;
   }
+  // 2026/12/10 追加(レベル帯): 自分の編成のLv合計に近いボットだけ呼べる
+  const verdict = coopBotCandidateVerdict(candidate, coopOwnLevelTotal(s), s.format, s.botParties);
+  if (!verdict.allowed) { showToast(verdict.reason); return; }
   const fighters = coopBotFightersFromParty(candidate.partyJson, owner, candidate.displayName, 'party');
   if (!fighters.length) { showToast('この編成には参加できるキャラがいません'); return; }
   s.bots.push({
@@ -2129,6 +2255,7 @@ function coopRenderLobbyRoom(body: HTMLElement, s: CoopSession): void {
       if (!isHost || s.format === fmt.key) return;
       s.format = fmt.key;
       coopClearMyReady();
+      coopTrimBotsOutOfBand();
       coopBroadcastSettings();
       coopRenderLobby();
     }, `btn coop-segment-btn${s.format === fmt.key ? ' active' : ''}`);
@@ -2310,6 +2437,14 @@ function coopRenderBotSection(s: CoopSession, isHost: boolean): HTMLElement {
     return section;
   }
   if (s.botPartiesError) section.append(coopP(s.botPartiesError, 'coop-bot-error'));
+  // 2026/12/10 追加(レベル帯): 呼べる帯と、呼べない候補の理由を見せる
+  const ownTotal = coopOwnLevelTotal(s);
+  const bandRange = coopBotBandRange(ownTotal);
+  const { rescued } = coopBotAllowedKeys(s.botParties, ownTotal, s.format);
+  if (bandRange) {
+    section.append(coopP(`呼べるのは、あなたの編成のLv合計${ownTotal}に近いボットだけだよ（Lv合計${bandRange.min}〜${bandRange.max}）。自分の登録編成はいつでも呼べるよ。`, 'coop-format-note'));
+    if (rescued) section.append(coopP('近い帯のボットがいないため、最も近い候補を表示しています。', 'coop-format-note'));
+  }
   const candList = coopDiv('coop-bot-candidates');
   for (const cand of s.botParties) {
     const owner = cand.mine ? 'bot:mine' : `bot:${cand.key}`;
@@ -2323,9 +2458,11 @@ function coopRenderBotSection(s: CoopSession, isHost: boolean): HTMLElement {
     nameLine.append(nameText);
     info.append(nameLine);
     info.append(coopDiv('coop-member-fighters', `Lv合計 ${cand.levelTotal}：${party.map((x: any) => String((x && x.name) || 'なかま')).join('・')}`));
+    const verdict = coopBotCandidateVerdict(cand, ownTotal, s.format, s.botParties);
+    if (!verdict.allowed && !joined) info.append(coopDiv('coop-bot-band-reason', verdict.reason));
     row.append(info);
-    const callBtn = coopBtn(joined ? '参加中' : '呼ぶ', () => coopAddBot(cand), 'btn coop-bot-call-btn');
-    callBtn.disabled = joined;
+    const callBtn = coopBtn(joined ? '参加中' : verdict.allowed ? '呼ぶ' : '呼べません', () => coopAddBot(cand), 'btn coop-bot-call-btn');
+    callBtn.disabled = joined || !verdict.allowed;
     row.append(callBtn);
     candList.append(row);
   }
@@ -2349,6 +2486,7 @@ function coopSetReady(fighters: any[]): void {
   const capped = fighters.slice(0, coopMaxFightersPerMember(coopSession.format));
   const snapshots = coopApplySnapshotBudget(capped.map((f) => coopFighterSnapshot(f, coopSession!.myId)));
   coopSession.readyFighters[coopSession.myId] = snapshots;
+  coopTrimBotsOutOfBand();
   (coopSession.readyAvailable = coopSession.readyAvailable || {})[coopSession.myId] = coopMyFighters().length;
   coopSend({ kind: 'ready', fighters: snapshots, available: coopMyFighters().length, displayName: coopMyDisplayName() });
   coopRenderLobby();
@@ -2813,6 +2951,7 @@ function coopHostStartBattle(): void {
   // 2026/12/10 追加(ボット参戦): ボットの味方を加える(枠内・形式の上限で切り捨て)。
   // ボットは味方の総数に数えるため、ボスの人数連動にもそのまま効く。
   coopTrimBotsToSlots();
+  coopTrimBotsOutOfBand();
   const botOwners: string[] = [];
   const botNames: Record<string, string> = {};
   for (const bot of s.bots) {
@@ -3906,6 +4045,13 @@ function coopSetupBattleDisplay(state: CoopBattleState, myId: string, hostId: st
   _botFighters: coopBotFightersFromParty,
   _fetchBotParties: coopFetchBotParties,
   _addBot: coopAddBot,
+  _botBandRange: coopBotBandRange,
+  _botInBand: coopBotInBand,
+  _botAllowedKeys: coopBotAllowedKeys,
+  _botVerdict: coopBotCandidateVerdict,
+  _botCandidateTotal: coopBotCandidateLevelTotal,
+  _ownLevelTotal: coopOwnLevelTotal,
+  _trimBotsOutOfBand: coopTrimBotsOutOfBand,
   _removeBot: coopRemoveBot,
   _recordStamp: coopRecordStamp,
   _currentStamp: coopCurrentStamp,

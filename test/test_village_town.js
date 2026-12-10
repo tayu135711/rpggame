@@ -430,26 +430,25 @@ async function warm() { for (let i = 0; i < 16; i++) { ev('updateVillageTown();'
     check('ステージ1の村で点光源を増やしていない(描画が重くなるため)', pf.point === 0, pf.point);
 
 
-    // ---- 地面のまだら: 明・暗の円が同じ高さで重なると面が競合してチカチカする(Zファイティング)ため、
-    //      専用マテリアルの polygonOffset で「下地 < 明 < 暗」の順序を固定している ----
+    // ---- 地面の見た目: まだら・道・広場は1枚のテクスチャ面で描く(境目のない柔らかい濃淡)。
+    //      下地と競合しないよう polygonOffset で順序を固定し、円の面のまだらは残っていない ----
     ev('openedChestIds.clear(); setupStage1();');
-    const patches = ev(`(() => {
-      const out = [];
+    const groundTex = ev(`(() => {
+      const out = { overlays: [], circlePatches: 0 };
       stageDecorations.forEach(d => {
-        if (d.isInstancedMesh && d.geometry && d.geometry.type === 'CircleGeometry') {
-          out.push({ color: d.material.color.getHex(), off: d.material.polygonOffset === true, factor: d.material.polygonOffsetFactor, units: d.material.polygonOffsetUnits });
+        if (d.isInstancedMesh && d.geometry && d.geometry.type === 'CircleGeometry') out.circlePatches++;
+        if (d.isMesh && d.material && d.material.map && d.geometry && d.geometry.type === 'PlaneGeometry'
+          && d.geometry.parameters && d.geometry.parameters.width === 46) {
+          out.overlays.push({ off: d.material.polygonOffset === true, factor: d.material.polygonOffsetFactor, units: d.material.polygonOffsetUnits, transparent: d.material.transparent === true });
         }
       });
       return out;
     })()`);
-    check('地面のまだらは明・暗の2組とも polygonOffset で面の競合を防いでいる',
-      patches.length === 2 && patches.every(p => p.off && p.factor < 0 && p.units < 0), JSON.stringify(patches));
-    if (patches.length === 2) {
-      const liteP = patches[0].color > patches[1].color ? patches[0] : patches[1];
-      const darkP = patches[0].color > patches[1].color ? patches[1] : patches[0];
-      check('地面のまだらは暗い方が明るい方より手前に出る(重なりが常に同じ模様になる)',
-        darkP.factor < liteP.factor && darkP.units < liteP.units, JSON.stringify(patches));
-    }
+    check('地面はテクスチャ面1枚で描かれ polygonOffset で下地との競合を防いでいる',
+      groundTex.overlays.length === 1 && groundTex.overlays[0].off && groundTex.overlays[0].factor < 0 && groundTex.overlays[0].transparent,
+      JSON.stringify(groundTex));
+    check('円の面のまだらは残っていない(境目が多角形に見えるため廃止)',
+      groundTex.circlePatches === 0, JSON.stringify(groundTex));
 
 
     // ---- 会話中はキーを奪わない / 住人の顔アイコン / 表記 ----

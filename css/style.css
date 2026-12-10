@@ -16621,6 +16621,7 @@ body #ally-hp-list.ally-list-grouped {
 .ally-group-cards { display: flex; gap: 4px; min-width: 0; }
 .ally-group-own .ally-group-cards { flex: 1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
 .ally-group-own .ally-card { width: auto; max-width: none; }
+.ally-group-own .ally-card-name { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
 .ally-group-compact .ally-group-cards {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -16646,7 +16647,7 @@ body .ally-card.compact {
 .ally-card.compact .ally-card-icon { width: 18px; height: 18px; }
 .ally-card.compact .ally-card-level { grid-area: lv; font-size: var(--fs-xs); line-height: 1.1; }
 .ally-card.compact .ally-card-bot,
-.ally-card.compact .ally-card-retired { position: absolute; top: 15px; right: 2px; font-size: var(--fs-xs); line-height: 1.15; padding: 0 3px; }
+.ally-card.compact .ally-card-retired { position: absolute; bottom: 2px; right: 2px; font-size: var(--fs-xs); line-height: 1.15; padding: 0 3px; }
 .ally-card.compact .ally-card-name { grid-area: name; font-size: var(--fs-xs); line-height: 1.15; white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
 .ally-card.compact .hp-row { grid-area: hp; gap: 3px; }
 .ally-card.compact .ap-row { grid-area: mp; gap: 3px; }

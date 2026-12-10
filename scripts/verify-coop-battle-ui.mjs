@@ -416,7 +416,7 @@ try {
     // セーブ由来の会話(つりざお受け渡し等)が残っていると画面を覆うため進めて閉じる。
     // 行動再生中ではなくコマンド選択の画面で測るため、こうげきボタンが有効になるまで待つ。
     const dismissDialogue = async () => {
-      for (let i = 0; i < 40; i++) {
+      for (let i = 0; i < 240; i++) {
         const dlg = await ev(() => {
           const g = (n) => { try { return eval(n); } catch (e) { return undefined; } };
           if (g('dialogueOpen') !== true) return false;
@@ -425,7 +425,7 @@ try {
           return true;
         });
         if (!dlg) break;
-        await sleep(400);
+        await sleep(150);
       }
     };
     await dismissDialogue();

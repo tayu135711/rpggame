@@ -1922,12 +1922,19 @@ function renderDexGrid() {
 
   const extraAllyCount = (takeoProfile ? 1 : 0) + (sweetProfile ? 1 : 0);
   const totalDexCount = ENEMY_TYPES.length + extraAllyCount;
-  const caughtCount = Array.from(caught).filter(name => ENEMY_TYPES.some((type: any) => type.name === name)).length
+  // 2026/12/10 修正(再点検): 分子も分母(つかまえられる種+味方2人)と同じ基準にする。
+  // 捕獲不可のムキムキマンは加入時に caughtMonsters へ入るため、ENEMY_TYPES に
+  // 含まれる名前を数えると分母を超えて「68/67」のような表示になっていた。
+  const caughtCount = Array.from(caught).filter(name => ENEMY_TYPES.some((type: any) => type.name === name && !type.uncatchable)).length
     + (sweetPotatoJoined ? 1 : 0) + (takeoProfile ? 1 : 0);
   // 2026/12/04 修正(バグ): 「発見」の分子は discovered.size をそのまま使っていたが、タケオは
   // 戦闘で遭遇しないため discoveredMonsters に永遠に入らず、発見だけ満タンに届かなかった。
   // タケオは開始時からの仲間でセルも常時表示され、捕獲側でも +1 済みなので、発見側も同じく数える。
-  const discoveredCount = discovered.size + (takeoProfile ? 1 : 0);
+  // 2026/12/10 修正(再点検): 発見の分子も実在する名前だけ数える。
+  // 種の改名・削除で古い名前が残るセーブでは分母を超えうるため、ENEMY_TYPES の名前と
+  // スイートポテト(味方プロフィール分)だけに絞る。
+  const discoveredCount = Array.from(discovered).filter(name => name === 'スイートポテト' || ENEMY_TYPES.some((type: any) => type.name === name)).length
+    + (takeoProfile ? 1 : 0);
   // 2026/12/08 修正(全図鑑達成報酬): 「弁当につめた」の分母は全種ではなく、つかまえられる種+味方2人。
   // 菌王3形態などつかまえられない種まで分母に入れると、集め切っても満タンに見えなかった。
   const capturableTotal = (typeof getDexCapturableTotal === 'function') ? getDexCapturableTotal() : ENEMY_TYPES.length;
@@ -1953,7 +1960,8 @@ function renderDexGrid() {
         ? DEX_MILESTONES.find((m: any) => !(typeof dexClaimedMilestones !== 'undefined' && dexClaimedMilestones.has(m.count)))
         : null;
       if (nextMilestone) {
-        const remain = Math.max(0, nextMilestone.count - caught.size);
+        // 2026/12/10 修正(再点検): 残数もマイルストーン判定と同じ捕獲可能種基準にする
+        const remain = Math.max(0, nextMilestone.count - caughtCapturable);
         bannerEl.innerHTML = `<span class="dex-next-reward">つぎのごほうび：あと ${remain}種で「${nextMilestone.label}」</span>`;
       } else {
         const remain = Math.max(0, capturableTotal - caughtCapturable);

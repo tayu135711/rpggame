@@ -37,7 +37,9 @@ const end = configSrc.indexOf('window.checkDexMilestones = checkDexMilestones;')
 if (start < 0 || end < 0) throw new Error('checkDexMilestones 周辺が config.ts に見つからない');
 const slice = configSrc.slice(start, end + 'window.checkDexMilestones = checkDexMilestones;'.length);
 // caughtMonsters はこの塊の外(2272行目)で宣言されているため、テスト用に同名で用意する。
-const snippet = 'let caughtMonsters = new Set();\n' + slice;
+// 2026/12/10 追随: マイルストーン判定が捕獲可能種基準になったため、テスト用の
+// ダミー種名(モンスター1..70)に対応する ENEMY_TYPES も用意する(全て捕獲可能)。
+const snippet = 'let caughtMonsters = new Set();\nconst ENEMY_TYPES = Array.from({ length: 70 }, (_, i) => ({ name: \'モンスター\' + (i + 1) }));\n' + slice;
 const js = transformSync(path.join(root, 'js/config.ts'), snippet).code;
 
 /**

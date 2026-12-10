@@ -145,19 +145,32 @@ async function advanceAnyDialogue() {
     return 'burst-done';
   }).catch(() => null);
 }
-// 実時間でコマンド選択状態を待つ(モーション証拠と同じ方式。ステップ駆動は
-// 攻撃の計測時だけ使う。戦闘開始直後にステップ駆動へ切り替えると
-// ローディング待ちと噛み合わずブラウザが落ちることがあった)
-async function waitCommandReady(maxMs = 600000) {
+// 実時間でコマンド選択状態を待つ。evaluate には時間切れを付け、高負荷で
+// 詰まってもループが進んで状態が見えるようにする(モーション証拠の方式)。
+// ステップ駆動は攻撃の計測時だけ使う(戦闘開始直後のステップ駆動は
+// ローディングと噛み合わずブラウザが落ちることがあった)。
+function evT(fn, arg, ms = 25000) {
+  return Promise.race([
+    ev(fn, arg),
+    sleep(ms).then(() => { throw new Error(`evaluate timeout (${ms}ms)`); }),
+  ]);
+}
+async function waitCommandReady(maxMs = 900000) {
   const t0 = Date.now();
   while (Date.now() - t0 < maxMs) {
-    const s = await stateOf();
+    const s = await evT(() => {
+      if (typeof battleState === 'undefined' || !battleState) return null;
+      return {
+        resolving: !!window.isBattleResolving,
+        active: (typeof activeFighter !== 'undefined' && activeFighter) ? activeFighter.name : null,
+        atkReady: (() => { const b = document.getElementById('btn-normal-atk'); return !!b && b.offsetParent !== null && !b.disabled; })(),
+        dlg: typeof dialogueOpen !== 'undefined' ? dialogueOpen : false,
+      };
+    }).catch((e) => ({ error: true, why: String(e && e.message || e).slice(0, 80) }));
     if (s && s.dlg) { await advanceAnyDialogue(); await sleep(250); continue; }
-    if (s && (s.notice || s.loginBonus)) { await dismissPopups(); await sleep(400); continue; }
-    if (s && s.victoryClose) { await ev(() => document.getElementById('btn-battle-victory-close')?.click()).catch(() => {}); await sleep(400); continue; }
     if (s && !s.error && s.atkReady && s.active && !s.resolving) return s;
-    if (Math.floor((Date.now() - t0) / 20000) !== Math.floor((Date.now() - t0 - 400) / 20000)) console.log('[cmd-wait]', JSON.stringify(s));
-    await sleep(400);
+    console.log('[cmd-wait]', Math.round((Date.now() - t0) / 1000) + 's', JSON.stringify(s));
+    await sleep(600);
   }
   throw new Error('コマンド選択状態にならない');
 }

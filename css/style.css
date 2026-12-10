@@ -16206,7 +16206,7 @@ body.field-ui-blocked #hud {
   .coop-lobby-box { width: 98%; max-height: 97dvh; padding: 8px 12px 8px; }
   .coop-lobby-grid { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 4px 14px; }
   .coop-lobby-section { margin-top: 5px; }
-  .coop-segment-btn { padding: 3px 8px; min-height: 34px; }
+  .coop-segment-btn { padding: 2px 8px; min-height: 40px; }
   .coop-lobby-section-title { margin-bottom: 2px; }
   .coop-lobby-section-title { font-size: var(--fs-sm); margin-bottom: 4px; }
   .coop-step-chip { width: 18px; height: 18px; }
@@ -16217,7 +16217,7 @@ body.field-ui-blocked #hud {
   .coop-boss-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
   .coop-boss-card { flex-direction: column; flex-wrap: nowrap; gap: 3px; padding: 4px; }
   .coop-format-note { display: none; }
-  .coop-boss-canvas { width: 100%; height: 18px; aspect-ratio: auto; object-fit: contain; }
+  .coop-boss-canvas { width: 100%; height: 12px; aspect-ratio: auto; object-fit: contain; }
   .coop-boss-stars { letter-spacing: 0; }
   .coop-boss-meta { gap: 1px 4px; }
   .coop-boss-lock { font-size: var(--fs-xs); padding: 2px 6px; max-width: 92%; white-space: normal; text-align: center; }

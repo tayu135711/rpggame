@@ -56,6 +56,7 @@
 | boss15.bin | Raid2 | PeriTune | PeriTune | boss15（ステージ15ボス 高野豆腐将軍） |
 | boss103.bin | Flap2 | PeriTune | PeriTune | boss103（イベント103ボス ねむたげフランスパン元帥） |
 | boss104.bin | Crisis | PeriTune | PeriTune | boss104（イベント104ボス 冷凍庫の番人） |
+| strong_enemy.bin | Fight2 | PeriTune | PeriTune | strongEnemy（緊張グループの通常戦闘曲。ステージ7・9・10・11・12・16・17の雑魚戦、stage9探索、boss10） |
 
 曲名「（タグなし）」の4曲（box、peaceful_stage、shop、stage_clear）は、
 ファイルのタグ（アルバム=MusMus、アーティスト=watson）で配布元を確認済み。

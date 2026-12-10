@@ -1966,7 +1966,7 @@ function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = fals
   // 2026/09/11 追加: 「魔法のフォーク」の1バトルあたりの残り使用回数(2回)。
   // 2026/12/04 追加(eb): faintedEnemies = 光復活の対象プール。たおれたザコをここへ控えておく
   // (battleState.enemies からは従来どおり即座に外れる。戦闘が終われば battleState ごと破棄される)。
-  battleState = { enemies: group, targetIdx: 0, isLockedOn: false, forkUsesRemaining: 2, faintedEnemies: [] }; // 2026/08/06: 初期状態はロックオンなし
+  battleState = { enemies: group, targetIdx: 0, isLockedOn: true, forkUsesRemaining: 2, faintedEnemies: [] }; // 2026/12/10 修正: 対象は選んだ時点で固定される仕様のため、戦闘開始直後から先頭の敵が固定対象。「ロック中」表示と固定対象を一致させるためロック状態で始める
   // 2026/12/09 追加(ボスラッシュ20連戦): 「○戦目 / 20」表示を戦闘開始で出す
   if (typeof (window as any).updateBossRushIndicator === 'function') (window as any).updateBossRushIndicator();
   window.battleState = battleState; // 2026/09/01 追加: window.battleStateが読み込み時のnullで
@@ -2974,6 +2974,9 @@ function returnToIslandAfterBoss(): void {
     try {
       if (typeof window.openIslandOverlay === 'function') window.openIslandOverlay();
     } catch (err) {
+      // 2026/12/10 修正: 表示だけ戻すと islandOverlayOpen と食い違い、
+      // メインループが島分岐を取れなくなる。フラグも島に戻った状態へ合わせる。
+      if (typeof islandOverlayOpen !== 'undefined') islandOverlayOpen = true;
       const island = document.getElementById('island-overlay');
       if (island) island.style.display = 'flex';
     }
@@ -3566,8 +3569,9 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
     if (!battleState) return;
     (e as any).tauntTurns = skill.tauntTurns || 3;
     if (skill.selfDefBuffMult) {
-      e.defBuffMult = skill.selfDefBuffMult;
-      e.defBuffTurns = Math.max(e.defBuffTurns || 0, skill.tauntTurns || 3);
+      const mergedEnemySelfDef = (typeof mergeSharedBuffMultState === 'function') ? mergeSharedBuffMultState(e.defBuffMult, e.defBuffTurns, skill.selfDefBuffMult, skill.tauntTurns || 3) : { mult: skill.selfDefBuffMult, turns: Math.max(e.defBuffTurns || 0, skill.tauntTurns || 3) };
+      e.defBuffMult = mergedEnemySelfDef.mult;
+      e.defBuffTurns = mergedEnemySelfDef.turns;
     }
     if (typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(mesh, skillElement, 'buff');
     if (typeof window.triggerSupportTargetReaction === 'function') window.triggerSupportTargetReaction(mesh, 'buff');
@@ -3597,10 +3601,10 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
     }
     const buffTurns = skill.buffTurns || 3;
     buffTargets.forEach((t: BattleEnemy) => {
-      if (skill.atkBuffMult) { t.atkBuffMult = skill.atkBuffMult; t.atkBuffTurns = buffTurns; }
-      if (skill.defBuffMult) { t.defBuffMult = skill.defBuffMult; t.defBuffTurns = buffTurns; }
-      if (skill.spdBuffMult) { t.spdBuffMult = skill.spdBuffMult; t.spdBuffTurns = buffTurns; }
-      if (skill.critBuffPct) { t.critBuffPct = skill.critBuffPct; t.critBuffTurns = buffTurns; }
+      if (skill.atkBuffMult) { const m = (typeof mergeBuffMultState === 'function') ? mergeBuffMultState(t.atkBuffMult, t.atkBuffTurns, skill.atkBuffMult, buffTurns, 'higher') : { mult: skill.atkBuffMult, turns: buffTurns }; t.atkBuffMult = m.mult; t.atkBuffTurns = m.turns; }
+      if (skill.defBuffMult) { const m = (typeof mergeSharedBuffMultState === 'function') ? mergeSharedBuffMultState(t.defBuffMult, t.defBuffTurns, skill.defBuffMult, buffTurns) : { mult: skill.defBuffMult, turns: buffTurns }; t.defBuffMult = m.mult; t.defBuffTurns = m.turns; }
+      if (skill.spdBuffMult) { const m = (typeof mergeSharedBuffMultState === 'function') ? mergeSharedBuffMultState(t.spdBuffMult, t.spdBuffTurns, skill.spdBuffMult, buffTurns) : { mult: skill.spdBuffMult, turns: buffTurns }; t.spdBuffMult = m.mult; t.spdBuffTurns = m.turns; }
+      if (skill.critBuffPct) { const m = (typeof mergeBuffMultState === 'function') ? mergeBuffMultState(t.critBuffPct, t.critBuffTurns, skill.critBuffPct, buffTurns, 'higher') : { mult: skill.critBuffPct, turns: buffTurns }; t.critBuffPct = m.mult; t.critBuffTurns = m.turns; }
       const tMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(t) : t.mesh;
       if (typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(tMesh, skillElement, 'buff');
       if (typeof window.triggerSupportTargetReaction === 'function') window.triggerSupportTargetReaction(tMesh, 'buff');
@@ -3675,8 +3679,9 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
           if (statusGuarded) {
             if (!guardLogged && typeof window.equipStatusGuardLog === 'function') window.equipStatusGuardLog(target);
           } else {
-            target.atkDebuffMult = skill.atkDebuffMult;
-            target.atkDebuffTurns = skill.debuffTurns || 2;
+            const mergedArenaAtkDown = (typeof mergeBuffMultState === 'function') ? mergeBuffMultState(target.atkDebuffMult, target.atkDebuffTurns, skill.atkDebuffMult, skill.debuffTurns || 2, 'lower') : { mult: skill.atkDebuffMult, turns: skill.debuffTurns || 2 };
+            target.atkDebuffMult = mergedArenaAtkDown.mult;
+            target.atkDebuffTurns = mergedArenaAtkDown.turns;
             log(`${escapeHtml(target.name)} の こうげきりょくが さがった！`);
           }
         }
@@ -3964,8 +3969,9 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
     if (!battleState) return;
     const livingEnemies = battleState.enemies.filter((en: BattleEnemy) => en.hp > 0);
     livingEnemies.forEach((en: BattleEnemy) => {
-      en.defBuffMult = skill.defBuffMult;
-      en.defBuffTurns = skill.buffTurns || 3;
+      const mergedNatureDef = (typeof mergeSharedBuffMultState === 'function') ? mergeSharedBuffMultState(en.defBuffMult, en.defBuffTurns, skill.defBuffMult, skill.buffTurns || 3) : { mult: skill.defBuffMult, turns: skill.buffTurns || 3 };
+      en.defBuffMult = mergedNatureDef.mult;
+      en.defBuffTurns = mergedNatureDef.turns;
     });
     updateHpBar(); // 2026/10/08 追加: かけた直後に敵のバッジ(DEF↑)へ反映(以前は次の更新まで出なかった)
     if (typeof window.spawnElementEffect === 'function') window.spawnElementEffect(mesh, enemyElement, { skill: true, sourceMesh: mesh });
@@ -4227,8 +4233,9 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
     if (enemyDebuffHit && statusGuarded) {
       if (!skill.bindTarget && typeof window.equipStatusGuardLog === 'function') window.equipStatusGuardLog(target);
     } else if (enemyDebuffHit) {
-      target.atkDebuffMult = skill.atkDebuffMult;
-      target.atkDebuffTurns = skill.debuffTurns;
+      const mergedEnemyAtkDown = (typeof mergeBuffMultState === 'function') ? mergeBuffMultState(target.atkDebuffMult, target.atkDebuffTurns, skill.atkDebuffMult, skill.debuffTurns, 'lower') : { mult: skill.atkDebuffMult, turns: skill.debuffTurns || 0 };
+      target.atkDebuffMult = mergedEnemyAtkDown.mult;
+      target.atkDebuffTurns = mergedEnemyAtkDown.turns;
       log(`${escapeHtml(target.name)} の こうげきりょくが さがった！`);
     } else if (!skill.bindTarget) {
       log(`${escapeHtml(target.name)} には きかなかった！`);
@@ -4749,20 +4756,23 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
   const survivors = targets.filter(t => t.hp > 0);
   if (e.type.ultimateEffect === 'debuff') {
     survivors.forEach(t => {
-      t.atkDebuffMult  = (e.type.debuffAtkMult as number) || 0.7;
-      t.atkDebuffTurns = (e.type.debuffTurns as number) || 2;
+      const mergedEnemyUltAtkDown = (typeof mergeBuffMultState === 'function') ? mergeBuffMultState(t.atkDebuffMult, t.atkDebuffTurns, (e.type.debuffAtkMult as number) || 0.7, (e.type.debuffTurns as number) || 2, 'lower') : { mult: (e.type.debuffAtkMult as number) || 0.7, turns: (e.type.debuffTurns as number) || 2 };
+      t.atkDebuffMult  = mergedEnemyUltAtkDown.mult;
+      t.atkDebuffTurns = mergedEnemyUltAtkDown.turns;
     });
     if (survivors.length > 0) log(`<span style="color:var(--dark);">パーティ ぜんいんの こうげきりょくが さがった！</span>`);
   } else if (e.type.ultimateEffect === 'defDown') {
     survivors.forEach(t => {
-      t.defBuffMult  = (e.type.debuffDefMult as number) || 1.4;
-      t.defBuffTurns = (e.type.debuffTurns as number) || 2;
+      const mergedEnemyUltDefDown = (typeof mergeSharedBuffMultState === 'function') ? mergeSharedBuffMultState(t.defBuffMult, t.defBuffTurns, (e.type.debuffDefMult as number) || 1.4, (e.type.debuffTurns as number) || 2) : { mult: (e.type.debuffDefMult as number) || 1.4, turns: (e.type.debuffTurns as number) || 2 };
+      t.defBuffMult  = mergedEnemyUltDefDown.mult;
+      t.defBuffTurns = mergedEnemyUltDefDown.turns;
     });
     if (survivors.length > 0) log(`<span style="color:var(--dark);">パーティ ぜんいんの ぼうぎょりょくが さがった！</span>`);
   } else if (e.type.ultimateEffect === 'spdDown') {
     survivors.forEach(t => {
-      t.spdBuffMult  = (e.type.debuffSpdMult as number) || 0.6;
-      t.spdBuffTurns = (e.type.debuffTurns as number) || 2;
+      const mergedEnemyUltSpdDown = (typeof mergeSharedBuffMultState === 'function') ? mergeSharedBuffMultState(t.spdBuffMult, t.spdBuffTurns, (e.type.debuffSpdMult as number) || 0.6, (e.type.debuffTurns as number) || 2) : { mult: (e.type.debuffSpdMult as number) || 0.6, turns: (e.type.debuffTurns as number) || 2 };
+      t.spdBuffMult  = mergedEnemyUltSpdDown.mult;
+      t.spdBuffTurns = mergedEnemyUltSpdDown.turns;
     });
     if (survivors.length > 0) log(`<span style="color:var(--dark);">パーティ ぜんいんの すばやさが さがった！</span>`);
   } else if (e.type.ultimateEffect === 'poison' || e.type.ultimateEffect === 'burn') {
@@ -4871,14 +4881,16 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
     if (survivors.length > 0) log(`<span style="color:var(--dark);">ぼうぎょを ものともせず、力づくで 押しつぶした！</span>`);
   } else if (e.type.ultimateEffect === 'guardUp') {
     // 2026/09/08 追加: 自身のぼうぎょりょくを一時的に上げる(被ダメージ軽減)
-    e.defBuffMult  = (e.type.selfDefBuffMult as number) || 0.6;
-    e.defBuffTurns = (e.type.selfBuffTurns as number) || 3;
+    const mergedEnemyGuardUp = (typeof mergeSharedBuffMultState === 'function') ? mergeSharedBuffMultState(e.defBuffMult, e.defBuffTurns, (e.type.selfDefBuffMult as number) || 0.6, (e.type.selfBuffTurns as number) || 3) : { mult: (e.type.selfDefBuffMult as number) || 0.6, turns: (e.type.selfBuffTurns as number) || 3 };
+    e.defBuffMult  = mergedEnemyGuardUp.mult;
+    e.defBuffTurns = mergedEnemyGuardUp.turns;
     updateHpBar(); // 2026/10/08 追加: 敵バッジ(DEF↑)を即反映
     log(`<span style="color:var(--blue);">${e.type.name}は 大盾を構え、ぼうぎょりょくが 上がった！</span>`);
   } else if (e.type.ultimateEffect === 'selfBuff') {
     // 2026/09/08 追加: 自身のこうげきりょくを一時的に上げる
-    e.atkBuffMult  = (e.type.selfAtkBuffMult as number) || 1.35;
-    e.atkBuffTurns = (e.type.selfBuffTurns as number) || 2;
+    const mergedEnemySelfBuff = (typeof mergeBuffMultState === 'function') ? mergeBuffMultState(e.atkBuffMult, e.atkBuffTurns, (e.type.selfAtkBuffMult as number) || 1.35, (e.type.selfBuffTurns as number) || 2, 'higher') : { mult: (e.type.selfAtkBuffMult as number) || 1.35, turns: (e.type.selfBuffTurns as number) || 2 };
+    e.atkBuffMult  = mergedEnemySelfBuff.mult;
+    e.atkBuffTurns = mergedEnemySelfBuff.turns;
     updateHpBar(); // 2026/10/08 追加: 敵バッジ(ATK↑)を即反映
     log(`<span style="color:var(--red);">${e.type.name}は 閃光を まとい、こうげきりょくが 上がった！</span>`);
   } else if (e.type.ultimateEffect === 'dispel') {

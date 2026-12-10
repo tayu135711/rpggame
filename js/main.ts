@@ -786,7 +786,11 @@ function animate() {
   syncFieldUiBlocked();
 
   const roomBattleActive = (window as any).isRoomBattlePresentationActive === true;
-  const islandVisible = !roomBattleActive && document.getElementById('island-overlay')?.style.display !== 'none';
+  // 2026/12/10 修正(島オーバーレイ残留の根治): 島分岐の判定は表示スタイルだけでなく
+  // islandOverlayOpen(島にいるかどうかの正)も要求する。古いタイマーや店の閉じ処理が
+  // display を書き戻しても、島を出たあとはフィールド更新が止まらない。
+  const islandFlagOpen = typeof islandOverlayOpen === 'undefined' || islandOverlayOpen;
+  const islandVisible = !roomBattleActive && islandFlagOpen && document.getElementById('island-overlay')?.style.display !== 'none';
   const shopVisible   = document.getElementById('shop-screen')?.style.display === 'block';
   // 2026/08/02 修正: ダイヤショップ画面がこの分岐に登録されておらず、開いても何も描画されない
   // (真っ暗な画面になる)バグがあったため追加。

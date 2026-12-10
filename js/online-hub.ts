@@ -15,6 +15,8 @@ const ONLINE_PRESENT_GRANTED_KEY = 'kuutabi_present_granted_v1';
  * save.ts 側で取り込んで移行する(旧セーブは項目なし=空として読む)。
  */
 let claimedPresentIds: Set<string> = new Set();
+// 2026/12/10 追加(みんなと対戦の勝利節目報酬): 受け取り済みの節目(セーブ側の記録)
+let claimedArenaRewardMilestones: Set<number> = new Set();
 
 function onlinePresentGrantedSet(): Set<string> {
   const w = (window as any).claimedPresentIds;
@@ -1390,6 +1392,14 @@ record.append(onlineArenaEl2('span', 'arena-record-text', eligible
 : '今のセーブは検証を通っていないため、みんなと対戦に参加できません。'));
 body.append(record);
 
+// 2026/12/10 追加(勝利節目報酬): 3勝ごとの報酬と「あとN勝で次の報酬」表示
+const rewardsSection = onlineArenaEl2('section', 'arena-section');
+rewardsSection.append(onlineArenaEl2('h3', 'arena-section-title', '勝利のごほうび'));
+const rewardsHost = onlineArenaEl2('div', 'arena-rewards');
+rewardsSection.append(rewardsHost);
+body.append(rewardsSection);
+void onlineRenderArenaRewards(rewardsHost);
+
 const partySection = onlineArenaEl2('section', 'arena-section');
 partySection.append(onlineArenaEl2('h3', 'arena-section-title', '登録編成'));
 partySection.append(onlineArenaEl2('p', 'arena-p', 'いまの仲間編成が登録されます。編成を変えたら登録し直してください。'));
@@ -1456,6 +1466,182 @@ const dd = String(t.getDate()).padStart(2, '0');
 const hh = String(t.getHours()).padStart(2, '0');
 const mi = String(t.getMinutes()).padStart(2, '0');
 return `${mm}/${dd} ${hh}:${mi}`;
+}
+
+// ---- みんなと対戦の勝利節目報酬 (2026/12/10 追加) ----
+// 節目は「異なる相手への勝利数」で3勝ごと、30勝まで。各節目は生涯一度だけ。
+// 受け取りの正はサーバーの記録。付与は控え(pending)を残してから行い、
+// セーブ側の記録(claimedArenaRewardMilestones)と同時に確定させる。
+const ONLINE_ARENA_REWARD_PENDING_KEY = 'kuutabi_arena_reward_pending_v1';
+
+function onlineArenaRewardPending(): any {
+try {
+const raw = localStorage.getItem(ONLINE_ARENA_REWARD_PENDING_KEY);
+return raw ? JSON.parse(raw) : null;
+} catch (err) { return null; }
+}
+
+function onlineArenaRewardSetPending(value: any): void {
+try {
+if (value) localStorage.setItem(ONLINE_ARENA_REWARD_PENDING_KEY, JSON.stringify(value));
+else localStorage.removeItem(ONLINE_ARENA_REWARD_PENDING_KEY);
+} catch (err) { /* 控えが残せなくても付与自体は進める */ }
+}
+
+/** 星5装備を1品付与する。未所持プールから選び、全種所持済みならコイン5000に置換する */
+function onlineGrantArenaStar5(): string {
+const w = window as any;
+const pool: any[] = [];
+const table = w.BOSS_STAR5_DROP_TABLE;
+if (table && typeof table === 'object' && typeof w.resolveBossStar5SpecForBoss === 'function') {
+for (const bossName of Object.keys(table)) {
+const spec = w.resolveBossStar5SpecForBoss(bossName);
+if (!spec || (typeof w.ownsEquipNamed === 'function' && w.ownsEquipNamed(spec.name))) continue;
+if (spec.effectEquipKey && typeof w.getEffectEquipDef === 'function') {
+const def = w.getEffectEquipDef(spec.effectEquipKey);
+if (def && def.rarity !== 5) continue;
+}
+pool.push(spec);
+}
+}
+const skillDefs: any[] = Array.isArray(w.SKILL_CHANGE_EQUIP_DEFS) ? w.SKILL_CHANGE_EQUIP_DEFS : [];
+for (const def of skillDefs) {
+if (!def || def.rarity !== 5 || typeof def.name !== 'string') continue;
+if (typeof w.ownsEquipNamed === 'function' && w.ownsEquipNamed(def.name)) continue;
+pool.push({ name: def.name, part: def.part, rarity: 5, skillChangeKey: def.key });
+}
+if (!pool.length || typeof w.createFixedEquipItem !== 'function' || !Array.isArray(w.playerEquipInventory)) {
+if (typeof w.coins === 'number') w.coins += 5000;
+return 'コイン5000（星5装備は全種所持済みのため置換）';
+}
+const spec = pool[Math.floor(Math.random() * pool.length)];
+const item = w.createFixedEquipItem(spec);
+if (!item) {
+if (typeof w.coins === 'number') w.coins += 5000;
+return 'コイン5000（星5装備は全種所持済みのため置換）';
+}
+w.playerEquipInventory.push(item);
+return `星5装備「${item.name}」`;
+}
+
+/** 家具を1種付与する。未所持優先、無ければコイン1500に置換する */
+function onlineGrantArenaFurniture(): string {
+const w = window as any;
+const defs: any[] = Array.isArray(w.DECORATION_ITEM_DEFS) ? w.DECORATION_ITEM_DEFS : [];
+const unowned = defs.filter((d: any) => d && typeof d.key === 'string'
+&& d.source !== 'dex' && d.source !== 'infinite'
+&& !(typeof w.hasDecorationKind === 'function' && w.hasDecorationKind(d.key)));
+if (!unowned.length || typeof w.grantDecorationItem !== 'function') {
+if (typeof w.coins === 'number') w.coins += 1500;
+return 'コイン1500（家具は全種所持済みのため置換）';
+}
+const def = unowned[Math.floor(Math.random() * unowned.length)];
+w.grantDecorationItem(def.key, 1);
+return `家具「${def.label}」`;
+}
+
+/** 節目報酬を付与する。付与内容の説明文を返す。既に付与済みなら null */
+function onlineApplyArenaReward(claim: any): string | null {
+const w = window as any;
+const milestoneWins = Math.floor(Number(claim && claim.milestoneWins) || 0);
+if (!milestoneWins) return null;
+if (claimedArenaRewardMilestones.has(milestoneWins)) return null;
+let granted = '';
+if (claim.type === 'coins' && typeof claim.coins === 'number' && claim.coins > 0 && typeof w.coins === 'number') {
+w.coins += claim.coins;
+granted = `コイン${claim.coins}`;
+} else if (claim.type === 'diamonds' && typeof claim.diamonds === 'number' && claim.diamonds > 0 && typeof w.diamonds === 'number') {
+w.diamonds += claim.diamonds;
+granted = `ダイヤ${claim.diamonds}`;
+} else if (claim.type === 'item' && typeof claim.itemId === 'string' && ONLINE_PRESENT_ITEM_KEYS.includes(claim.itemId)
+&& w.consumables && typeof w.consumables === 'object') {
+const qty = Math.max(1, Math.floor(Number(claim.itemQty) || 1));
+w.consumables[claim.itemId] = (typeof w.consumables[claim.itemId] === 'number' ? w.consumables[claim.itemId] : 0) + qty;
+granted = String(claim.label || claim.itemId);
+} else if (claim.type === 'furniture') {
+granted = onlineGrantArenaFurniture();
+} else if (claim.type === 'star5') {
+granted = onlineGrantArenaStar5();
+}
+if (!granted) return null;
+claimedArenaRewardMilestones.add(milestoneWins);
+if (typeof w.saveGame === 'function') w.saveGame();
+return granted;
+}
+
+/** 控えが残っていれば付与を完了させる(受け取り直後の離脱対策) */
+function onlineProcessArenaRewardPending(): void {
+const pending = onlineArenaRewardPending();
+if (!pending) return;
+const granted = onlineApplyArenaReward(pending);
+onlineArenaRewardSetPending(null);
+if (granted && typeof (window as any).showToast === 'function') {
+(window as any).showToast(`勝利のごほうびを受け取りました：${granted}`);
+}
+}
+
+async function onlineClaimArenaReward(milestoneWins: number): Promise<void> {
+const result = await onlineApi('POST', '/api/v1/arena/rewards/claim', { milestoneWins });
+if (result.status !== 200 || !result.body) {
+if (typeof (window as any).showToast === 'function') (window as any).showToast('ごほうびを受け取れませんでした。');
+return;
+}
+if (result.body.alreadyClaimed) {
+// サーバー側で受け取り済み。セーブ側の記録だけそろえる
+claimedArenaRewardMilestones.add(milestoneWins);
+if (typeof (window as any).saveGame === 'function') (window as any).saveGame();
+void onlineRenderArenaHome();
+return;
+}
+onlineArenaRewardSetPending(result.body);
+const granted = onlineApplyArenaReward(result.body);
+onlineArenaRewardSetPending(null);
+if (typeof (window as any).showToast === 'function') {
+(window as any).showToast(granted ? `勝利のごほうびを受け取りました：${granted}` : 'ごほうびを受け取りました。');
+}
+void onlineRenderArenaHome();
+}
+
+async function onlineRenderArenaRewards(host: HTMLElement): Promise<void> {
+host.textContent = '読み込み中…';
+onlineProcessArenaRewardPending();
+try {
+const result = await onlineApi('GET', '/api/v1/arena/rewards');
+host.textContent = '';
+if (result.status !== 200 || !result.body || !Array.isArray(result.body.milestones)) {
+host.append(onlineArenaEl2('p', 'arena-p', 'ごほうびの情報を取得できませんでした。'));
+return;
+}
+const rewards = result.body;
+const next = Math.floor(Number(rewards.nextMilestoneWins) || 0);
+const toNext = Math.floor(Number(rewards.winsToNext) || 0);
+host.append(onlineArenaEl2('p', 'arena-p', next > 0
+? `異なる相手への勝利：${rewards.distinctOpponentWins}勝。あと${toNext}勝で次のごほうび（${next}勝）です。`
+: `異なる相手への勝利：${rewards.distinctOpponentWins}勝。ごほうびは全て達成しました。`));
+const list = onlineArenaEl2('ul', 'arena-rewards-list');
+for (const m of rewards.milestones) {
+const row = onlineArenaEl2('li', `arena-reward-row${m.claimed ? ' claimed' : (m.reached ? ' reached' : '')}`);
+row.append(onlineArenaEl2('span', 'arena-reward-wins', `${m.milestoneWins}勝`));
+row.append(onlineArenaEl2('span', 'arena-reward-label', String(m.label || '')));
+if (m.claimed) {
+row.append(onlineArenaEl2('span', 'arena-reward-state', '受け取り済み'));
+} else if (m.reached) {
+const btn = document.createElement('button');
+btn.type = 'button';
+btn.className = 'btn arena-reward-claim-btn';
+btn.textContent = '受け取る';
+btn.addEventListener('click', () => { void onlineClaimArenaReward(Math.floor(Number(m.milestoneWins) || 0)); });
+row.append(btn);
+} else {
+row.append(onlineArenaEl2('span', 'arena-reward-state', `あと${Math.max(0, Math.floor(Number(m.milestoneWins) || 0) - Math.floor(Number(rewards.distinctOpponentWins) || 0))}勝`));
+}
+list.append(row);
+}
+host.append(list);
+} catch (err) {
+host.textContent = '';
+host.append(onlineArenaEl2('p', 'arena-p', 'ごほうびの情報を取得できませんでした。'));
+}
 }
 
 async function onlineRenderArenaHistory(host: HTMLElement): Promise<void> {
@@ -1850,6 +2036,22 @@ rankLine.textContent = `順位は上位${ranking.length}位の外です`;
 })();
 }
 panel.append(onlineArenaEl2('p', 'arena-note', '味方のHPとMPは戦闘前に戻っています。'));
+// 2026/12/10 追加(勝利節目報酬): 結果画面にも次のごほうびまでの残り勝数を出す
+const rewardLine = onlineArenaEl2('p', 'arena-result-reward-progress', '');
+panel.append(rewardLine);
+void (async () => {
+try {
+const rewardsResult = await onlineApi('GET', '/api/v1/arena/rewards');
+if (rewardsResult.status !== 200 || !rewardsResult.body) return;
+const next = Math.floor(Number(rewardsResult.body.nextMilestoneWins) || 0);
+const toNext = Math.floor(Number(rewardsResult.body.winsToNext) || 0);
+const claimable = Array.isArray(rewardsResult.body.milestones)
+&& rewardsResult.body.milestones.some((m: any) => m && m.reached && !m.claimed);
+rewardLine.textContent = claimable
+? '勝利のごほうびを受け取れます。「みんなと対戦へ戻る」から受け取ってください。'
+: (next > 0 ? `あと${toNext}勝で次のごほうび（${next}勝）です。` : '勝利のごほうびは全て達成しました。');
+} catch (err) { /* 取れなくても結果表示はそのまま */ }
+})();
 body.append(panel);
 const actions = onlineArenaEl2('div', 'arena-actions');
 const againBtn = document.createElement('button');

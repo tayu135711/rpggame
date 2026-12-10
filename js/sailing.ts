@@ -5357,6 +5357,9 @@ function sailRestoreSeaBattleContext(): void {
 
 /** 戦闘後に航行画面へ戻す (島オーバーレイの再表示とBGM) */
 function sailRestoreIslandViewAfterBattle(): void {
+  // 2026/12/10 修正: 航行が終わったあと(帰港・上陸・リタイア後)に呼ばれても
+  // 島オーバーレイを再表示しない。航行中の戦闘復帰だけが対象。
+  if (!sailingActive) return;
   const io = document.getElementById('island-overlay');
   if (io) io.style.display = 'flex';
   // 戦闘終了処理が「フィールドへ戻った」と判断して再表示したフィールド用HUDを、

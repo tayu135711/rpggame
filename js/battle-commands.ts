@@ -213,7 +213,7 @@ async function executeAllOutAttack(
   queuedAllOutWasLocked = false;
   // 2026/12/07 修正: 総攻撃の実行でプレイヤーのロックがずれる不具合。
   // 演出中は表示追従のため targetIdx を今の的へ寄せるが、終わったら開始時点の
-  // ロック(対象とロック有無)へ戻す。ロック対象が倒れていたら次の生存敵へ移し、ロックは外れる。
+  // ロック(対象とロック有無)へ戻す。ロック対象が倒れていたら次の生存敵へ移し、ロック状態は保つ(2026/12/10)。
   const lockRestoreEnemy: BattleEnemy | null = battleState.enemies[battleState.targetIdx] || lockedEnemyAtStart || null;
   const lockRestoreWasLocked = !!battleState.isLockedOn;
   const restorePlayerLock = (): void => {
@@ -223,8 +223,14 @@ async function executeAllOutAttack(
       battleState.isLockedOn = lockRestoreWasLocked;
     } else {
       const nextAlive = battleState.enemies.find((en: BattleEnemy) => en.hp > 0);
-      if (nextAlive) battleState.targetIdx = battleState.enemies.indexOf(nextAlive);
-      battleState.isLockedOn = false;
+      if (nextAlive) {
+        battleState.targetIdx = battleState.enemies.indexOf(nextAlive);
+        // 2026/12/10 修正: 移った先の敵がそのまま固定対象になるため、ロック状態を保つ
+        // (「ロック中」表示と実際に固定される対象を一致させる)
+        battleState.isLockedOn = true;
+      } else {
+        battleState.isLockedOn = false;
+      }
     }
     updateHpBar();
   };
@@ -304,18 +310,23 @@ async function executeAllOutAttack(
   // 2026/09/11 修正(バグ): 総攻撃の途中で対象が倒れた場合、以前は
   // 「順番に狙う」フォールバックに合流させていたため、2人目以降の仲間がバラバラの敵を
   // 1体ずつ攻撃してしまい、結局ばらけて見えていた(集中攻撃の意味が無い、との指摘)。
-  // 「今まさに集中攻撃している相手」(focusTarget)を保持し、その相手が倒れた
-  // 瞬間だけ次の的を1回選び直して、以後また全員でその新しい相手に集中する。
+  // 「今まさに集中攻撃している相手」(focusTarget)を保持する。
+  // 2026/12/10 仕様変更(ユーザー決定): 対象が倒れたら次の敵へ乗り換えず、
+  // 総攻撃はそこで終了する。余った味方の攻撃は行わない(とどめ用の技として扱う)。
+  // (2026/12/02 の「倒れたら次の的へ選び直す」はこの仕様で置き換えた。
+  //  当時の不具合「行動を使い切ったのに攻撃しない」は、乗り換えではなく
+  //  「対象を倒したら総攻撃自体が終わる」形で解消する)
   let focusTarget: BattleEnemy | null = focusEnemyAtStart;
 
   for (const f of fighters) {
     const aliveEnemies = battleState.enemies.filter((en: BattleEnemy) => en.hp > 0);
     if (aliveEnemies.length === 0) break; // 敵が全滅していたら残りのキャラは攻撃しない
 
-    // 単体集中: 対象が倒れたら、次の的を1回だけ選び直し、以後は全員でその敵に集中する。
-    // 2026/12/02 修正: 以前はここで break していて、残りの仲間は(行動は使い切ったのに)攻撃しないまま
-    // 総攻撃が終わっていた。「1人倒すと次の味方のターンがなくなる」不具合の原因。
-    if (!focusTarget || focusTarget.hp <= 0) focusTarget = aliveEnemies[0]!;
+    // 対象が倒れていたら総攻撃はここで終了する(次の敵へは乗り換えない)。
+    if (!focusTarget || focusTarget.hp <= 0) {
+      log('対象を たおした！ そうこうげきは ここまで！');
+      break;
+    }
     const target: BattleEnemy = focusTarget;
 
     // 2026/09/10 修正: 総攻撃中、実際にダメージが入る相手(target)と、3Dレティクル・
@@ -351,7 +362,10 @@ async function executeAllOutAttack(
       window.removeKenneyAllOutProp(model, kenneyProp);
     }
 
-    let dmg = Math.max(1, Math.round(f.atk + Math.random() * 5));
+    // 2026/12/10 追加(総攻撃の強さ調整): 1人ぶんに ALL_OUT_DAMAGE_MULT(0.42)を掛ける。
+    // 合計が同帯の雑魚HPの6〜7割程度に収まる水準(config.ts の実測コメント参照)。
+    const allOutMult = (typeof (window as any).ALL_OUT_DAMAGE_MULT === 'number') ? (window as any).ALL_OUT_DAMAGE_MULT : 1;
+    let dmg = Math.max(1, Math.round((f.atk + Math.random() * 5) * allOutMult));
     if ((f.atkDebuffTurns || 0) > 0) dmg = Math.round(dmg * (f.atkDebuffMult ?? 1));
     if ((f.atkBuffTurns || 0) > 0) dmg = Math.round(dmg * (f.atkBuffMult ?? 1));
     // 2026/12/03 追加(バグ修正の弾・B4): おこりの味方はこうげき力が上がる(既定1.3倍)。
@@ -741,8 +755,37 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
   }
   if (preImpairment && preImpairment.flavorText) log(`<span style="color:#a08a3a;">${escapeHtml(fighter.name)}は ${preImpairment.flavorText}</span>`);
 
-  fighter.mp = Math.max(0, (fighter.mp || 0) - (skill.mpCost || 0));
-  updateAllyHpList();
+  // 2026/12/10 修正(回復技のMP無駄): 実行時点で対象が無効ならMPを消費しない。
+  // 対象の有効判定は演出の前に行う(行動は順番に実行されるため、演出中に状態は変わらない)。
+  // 別の味方への自動振り替えはしない(PvPの「味方対象は流れない」規則とそろえる)。
+  const allies: Fighter[] = (typeof window.getAllFighters === 'function') ? window.getAllFighters() : [];
+  const living = allies.filter(f => f.hp > 0);
+  const selectedAllies = skill.target === 'single' && selectedTarget ? [selectedTarget] : living;
+  const debuffEnemy = (typeof resolveCommandTarget === 'function' ? resolveCommandTarget(lockedTarget) : ((typeof window.currentEnemy === 'function') ? window.currentEnemy() : null));
+  const hasHealEffect = !!skill.healPct;
+  const hasReviveEffect = !!skill.revivePct;
+  const hasBuffEffect = !!(skill.atkBuffMult || skill.critBuffPct || skill.defBuffMult || skill.spdBuffMult);
+  const hasDebuffEffect = !!(skill.bindTarget || skill.atkDebuffMult || skill.confuseChance || skill.angerChance || skill.glareChance || skill.poisonChance);
+  const hasTauntEffect = !!skill.tauntTurns;
+  let supportHasValidTarget = false;
+  if (hasHealEffect && selectedAllies.some(f => f.hp > 0)) supportHasValidTarget = true;
+  if (hasReviveEffect) {
+    const faintedNow = (selectedTarget ? [selectedTarget] : allies.filter(f => f.hp <= 0)).filter(f => f.hp <= 0);
+    if (faintedNow.length > 0) supportHasValidTarget = true;
+  }
+  if (hasBuffEffect && selectedAllies.some(f => f.hp > 0)) supportHasValidTarget = true;
+  if (hasTauntEffect) supportHasValidTarget = true;
+  if (hasDebuffEffect && debuffEnemy && debuffEnemy.hp > 0) supportHasValidTarget = true;
+  if (!hasHealEffect && !hasReviveEffect && !hasBuffEffect && !hasDebuffEffect && !hasTauntEffect) supportHasValidTarget = true;
+  let supportInvalidLog: string | null = null;
+  if (!supportHasValidTarget) {
+    if (hasReviveEffect) supportInvalidLog = 'たおれている みかたは いなかった。';
+    else if (hasHealEffect && selectedTarget) supportInvalidLog = `<b>${escapeHtml(selectedTarget.name)}</b>は たおれていて かいふくできなかった！`;
+    else if (hasHealEffect) supportInvalidLog = '回復できる みかたが いなかった。';
+    else if (hasBuffEffect && selectedTarget) supportInvalidLog = `<b>${escapeHtml(selectedTarget.name)}</b>は たおれていて こうかは なかった！`;
+    else if (hasDebuffEffect) supportInvalidLog = 'てきが いなかった！';
+    else supportInvalidLog = 'たいしょうが いなかった。';
+  }
   const model = findModelFor(fighter);
   const effectElement: ElementKey = skill.effectElement || fighter.element || 'nature';
   if (typeof window.showAllyModel === 'function') window.showAllyModel(fighter, true);
@@ -766,6 +809,15 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
   }
   await wait(500); // 補助技も本人の表情と技名を確認できる間を取る
   if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
+  if (!supportHasValidTarget) {
+    // 対象が無効: MPは消費せず、理由が分かるログを出して終わる
+    if (supportInvalidLog) log(supportInvalidLog);
+    battleActionVariant = 'default';
+    battleCameraActionLocked = false;
+    return;
+  }
+  fighter.mp = Math.max(0, (fighter.mp || 0) - (skill.mpCost || 0));
+  updateAllyHpList();
   if (typeof window.triggerSupportSkillMotion === 'function') window.triggerSupportSkillMotion(model, skill.role);
   if (typeof window.setSkillCameraStyle === 'function') {
     window.setSkillCameraStyle(skill.role === 'heal' ? 'wide' : skill.role === 'revive' ? 'medium' : skill.role === 'debuff' ? 'low' : 'close');
@@ -773,9 +825,6 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
   if (typeof window.triggerSkillCameraBeat === 'function') window.triggerSkillCameraBeat(skill.role === 'revive' ? 0.12 : 0.16);
   if (typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(model, effectElement, skill.role);
 
-  const allies: Fighter[] = (typeof window.getAllFighters === 'function') ? window.getAllFighters() : [];
-  const living = allies.filter(f => f.hp > 0);
-  const selectedAllies = skill.target === 'single' && selectedTarget ? [selectedTarget] : living;
   // 2カット目 = 効果を受ける味方を正面から映す(顔と回復の数字が見える)。相手の敵を弱らせる技(debuff)は対象外
   if (typeof window.cineCut === 'function' && skill.role !== 'debuff') {
     const supportMeshes = (skill.revivePct ? allies.filter(f => f.hp <= 0 || f === fighter) : selectedAllies).map(f => findModelFor(f)).filter(Boolean);
@@ -834,57 +883,63 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
   // 「選んだ みかた1人を 2ターン速くする」(みたらし団子三兄弟)が、実際は全員に効いていた
   // (全とくぎを実戦で撃って検出)。target:'single'のとくぎは選んだ1人だけに付ける。
   const buffWho: string | null = (skill.target === 'single' && selectedAllies.length === 1 && selectedAllies[0]) ? selectedAllies[0].name : null;
+  // 2026/12/10 修正: バフは生きている味方にだけ付ける(倒れた味方へ付けても意味がないため)
+  const buffTargets = selectedAllies.filter(f => f.hp > 0);
   if (skill.atkBuffMult) {
-    selectedAllies.forEach(f => {
+    buffTargets.forEach(f => {
       // 2026/12/02 追加(技ログ): バフの上書き(前の倍率→新しい倍率)を数える。OFFなら何もしない。
-      if (typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') window.skillLogBuffApplied(f.name, skill.name, 'atk', f.atkBuffMult, skill.atkBuffMult, skill.buffTurns || 3);
-      f.atkBuffMult = skill.atkBuffMult;
-      f.atkBuffTurns = skill.buffTurns || 3;
+      const mergedAtkBuff = (typeof mergeBuffMultState === 'function') ? mergeBuffMultState(f.atkBuffMult, f.atkBuffTurns, skill.atkBuffMult, skill.buffTurns || 3, 'higher') : { mult: skill.atkBuffMult, turns: skill.buffTurns || 3 };
+      if (typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') window.skillLogBuffApplied(f.name, skill.name, 'atk', f.atkBuffMult, mergedAtkBuff.mult, mergedAtkBuff.turns);
+      f.atkBuffMult = mergedAtkBuff.mult;
+      f.atkBuffTurns = mergedAtkBuff.turns;
       const fMesh = findModelFor(f);
       if (fMesh && fMesh !== model && typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(fMesh, effectElement, 'buff');
       // 2026/12/03(第14弾 di): バフを受ける側も跳ねる
       if (fMesh && fMesh !== model && typeof window.triggerSupportTargetReaction === 'function') window.triggerSupportTargetReaction(fMesh, 'buff');
     });
-    log(`<span style="color:var(--red);">${buffWho ? `${buffWho} の` : 'みかた全員の'} こうげき力が 上がった！</span>`);
+    if (buffTargets.length > 0) log(`<span style="color:var(--red);">${buffWho ? `${buffWho} の` : 'みかた全員の'} こうげき力が 上がった！</span>`);
   }
   if (skill.critBuffPct) {
-    selectedAllies.forEach(f => {
+    buffTargets.forEach(f => {
       // 2026/12/02 追加(技ログ): バフの上書き(前の倍率→新しい倍率)を数える。OFFなら何もしない。
-      if (typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') window.skillLogBuffApplied(f.name, skill.name, 'crit', f.critBuffPct, skill.critBuffPct, skill.buffTurns || 3);
-      f.critBuffPct = skill.critBuffPct;
-      f.critBuffTurns = skill.buffTurns || 3;
+      const mergedCritBuff = (typeof mergeBuffMultState === 'function') ? mergeBuffMultState(f.critBuffPct, f.critBuffTurns, skill.critBuffPct, skill.buffTurns || 3, 'higher') : { mult: skill.critBuffPct, turns: skill.buffTurns || 3 };
+      if (typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') window.skillLogBuffApplied(f.name, skill.name, 'crit', f.critBuffPct, mergedCritBuff.mult, mergedCritBuff.turns);
+      f.critBuffPct = mergedCritBuff.mult;
+      f.critBuffTurns = mergedCritBuff.turns;
       const fMesh = findModelFor(f);
       if (fMesh && fMesh !== model && typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(fMesh, effectElement, 'buff');
       // 2026/12/03(第14弾 di): バフを受ける側も跳ねる
       if (fMesh && fMesh !== model && typeof window.triggerSupportTargetReaction === 'function') window.triggerSupportTargetReaction(fMesh, 'buff');
     });
-    log(`<span style="color:var(--gold);">${buffWho ? `${buffWho} の` : 'みかた全員の'} 会心率が 上がった！</span>`);
+    if (buffTargets.length > 0) log(`<span style="color:var(--gold);">${buffWho ? `${buffWho} の` : 'みかた全員の'} 会心率が 上がった！</span>`);
   }
   if (skill.defBuffMult) {
-    selectedAllies.forEach(f => {
+    buffTargets.forEach(f => {
       // 2026/12/02 追加(技ログ): バフの上書き(前の倍率→新しい倍率)を数える。OFFなら何もしない。
-      if (typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') window.skillLogBuffApplied(f.name, skill.name, 'def', f.defBuffMult, skill.defBuffMult, skill.buffTurns || 3);
-      f.defBuffMult = skill.defBuffMult;
-      f.defBuffTurns = skill.buffTurns || 3;
+      const mergedDefBuff = (typeof mergeSharedBuffMultState === 'function') ? mergeSharedBuffMultState(f.defBuffMult, f.defBuffTurns, skill.defBuffMult, skill.buffTurns || 3) : { mult: skill.defBuffMult, turns: skill.buffTurns || 3 };
+      if (typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') window.skillLogBuffApplied(f.name, skill.name, 'def', f.defBuffMult, mergedDefBuff.mult, mergedDefBuff.turns);
+      f.defBuffMult = mergedDefBuff.mult;
+      f.defBuffTurns = mergedDefBuff.turns;
       const fMesh = findModelFor(f);
       if (fMesh && fMesh !== model && typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(fMesh, effectElement, 'buff');
       // 2026/12/03(第14弾 di): バフを受ける側も跳ねる
       if (fMesh && fMesh !== model && typeof window.triggerSupportTargetReaction === 'function') window.triggerSupportTargetReaction(fMesh, 'buff');
     });
-    log(`<span style="color:var(--blue);">${buffWho ?? 'みかた全員'} が かたくなった！</span>`);
+    if (buffTargets.length > 0) log(`<span style="color:var(--blue);">${buffWho ?? 'みかた全員'} が かたくなった！</span>`);
   }
   if (skill.spdBuffMult) {
-    selectedAllies.forEach(f => {
+    buffTargets.forEach(f => {
       // 2026/12/02 追加(技ログ): バフの上書き(前の倍率→新しい倍率)を数える。OFFなら何もしない。
-      if (typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') window.skillLogBuffApplied(f.name, skill.name, 'spd', f.spdBuffMult, skill.spdBuffMult, skill.buffTurns || 3);
-      f.spdBuffMult = skill.spdBuffMult;
-      f.spdBuffTurns = skill.buffTurns || 3;
+      const mergedSpdBuff = (typeof mergeSharedBuffMultState === 'function') ? mergeSharedBuffMultState(f.spdBuffMult, f.spdBuffTurns, skill.spdBuffMult, skill.buffTurns || 3) : { mult: skill.spdBuffMult, turns: skill.buffTurns || 3 };
+      if (typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') window.skillLogBuffApplied(f.name, skill.name, 'spd', f.spdBuffMult, mergedSpdBuff.mult, mergedSpdBuff.turns);
+      f.spdBuffMult = mergedSpdBuff.mult;
+      f.spdBuffTurns = mergedSpdBuff.turns;
       const fMesh = findModelFor(f);
       if (fMesh && fMesh !== model && typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(fMesh, effectElement, 'buff');
       // 2026/12/03(第14弾 di): バフを受ける側も跳ねる
       if (fMesh && fMesh !== model && typeof window.triggerSupportTargetReaction === 'function') window.triggerSupportTargetReaction(fMesh, 'buff');
     });
-    log(`<span style="color:var(--purple);">${buffWho ?? 'みかた全員'} が すばやくなった！</span>`);
+    if (buffTargets.length > 0) log(`<span style="color:var(--purple);">${buffWho ?? 'みかた全員'} が すばやくなった！</span>`);
   }
   // 2026/09/13 追加: 挑発(ヘイト獲得)の盾役とくぎ。自分自身に「敵の通常攻撃を
   // 引きつける」状態と、任意で自分専用の被ダメージ軽減を付与する。
@@ -892,14 +947,16 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
     fighter.tauntTurns = skill.tauntTurns;
     if (skill.selfDefBuffMult) {
       // 2026/12/02 追加(技ログ): 挑発の自己防御バフも defBuffMult を上書きする。OFFなら何もしない。
-      if (typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') window.skillLogBuffApplied(fighter.name, skill.name, 'def', fighter.defBuffMult, skill.selfDefBuffMult, skill.tauntTurns);
-      fighter.defBuffMult = skill.selfDefBuffMult;
-      fighter.defBuffTurns = Math.max(fighter.defBuffTurns || 0, skill.tauntTurns);
+      const mergedSelfDef = (typeof mergeSharedBuffMultState === 'function') ? mergeSharedBuffMultState(fighter.defBuffMult, fighter.defBuffTurns, skill.selfDefBuffMult, skill.tauntTurns) : { mult: skill.selfDefBuffMult, turns: Math.max(fighter.defBuffTurns || 0, skill.tauntTurns) };
+      if (typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') window.skillLogBuffApplied(fighter.name, skill.name, 'def', fighter.defBuffMult, mergedSelfDef.mult, mergedSelfDef.turns);
+      fighter.defBuffMult = mergedSelfDef.mult;
+      fighter.defBuffTurns = mergedSelfDef.turns;
     }
     log(`<span style="color:var(--blue);">${escapeHtml(fighter.name)}が てきの こうげきを ひきつけた！</span>`);
   }
   // 2026/12/07 仕様変更: 単体デバフの対象もコマンド選択時の控えで決める(味方対象の補助は対象外)
-  const enemy = (typeof resolveCommandTarget === 'function' ? resolveCommandTarget(lockedTarget) : ((typeof window.currentEnemy === 'function') ? window.currentEnemy() : null));
+  // 2026/12/10: 対象の有効判定で使った解決結果をそのまま使う
+  const enemy = debuffEnemy;
   // 2026/12/06 追加(宝箱見直し Phase 3): 専用装備の上乗せ (あんこの手裏剣=こんらん率、
   // もちもちお守り=デバフ命中率) を反映した技のコピー。以後のデバフ判定はこのコピーで回す
   // (元の skill 定義や表示は変えない)。
@@ -934,9 +991,10 @@ async function executeSupportSkill(fighter: Fighter, skill: SkillDef, selectedTa
       if (!hit) { log(`${target.type.name} には きかなかった！`); return; }
       hitCount++;
       // 2026/12/02 追加(技ログ): 攻撃デバフの上書き(前の倍率→新しい倍率)を数える。OFFなら何もしない。
-      if (typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') window.skillLogBuffApplied(target.type.name, skill.name, 'atkDown', target.atkDebuffMult, skill.atkDebuffMult, skill.debuffTurns || 2);
-      target.atkDebuffMult = skill.atkDebuffMult;
-      target.atkDebuffTurns = skill.debuffTurns || 2;
+      const mergedAtkDown = (typeof mergeBuffMultState === 'function') ? mergeBuffMultState(target.atkDebuffMult, target.atkDebuffTurns, skill.atkDebuffMult, skill.debuffTurns || 2, 'lower') : { mult: skill.atkDebuffMult, turns: skill.debuffTurns || 2 };
+      if (typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') window.skillLogBuffApplied(target.type.name, skill.name, 'atkDown', target.atkDebuffMult, mergedAtkDown.mult, mergedAtkDown.turns);
+      target.atkDebuffMult = mergedAtkDown.mult;
+      target.atkDebuffTurns = mergedAtkDown.turns;
       // 2026/12/03(第14弾 di): デバフを受けた敵も身をすくめる
       const tMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(target) : (target as any).mesh;
       if (tMesh && typeof window.triggerSupportTargetReaction === 'function') window.triggerSupportTargetReaction(tMesh, 'debuff');
@@ -1278,9 +1336,10 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
     if (typeof window.getAllFighters === 'function') {
       window.getAllFighters().filter((f: Fighter) => f.hp > 0).forEach((f: Fighter) => {
         // 2026/12/02 追加(技ログ): バフの上書き(前の倍率→新しい倍率)を数える。OFFなら何もしない。
-        if (typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') window.skillLogBuffApplied(f.name, skill.name, 'atk', f.atkBuffMult, skill.atkBuffMult, skill.buffTurns);
-        f.atkBuffMult = skill.atkBuffMult;
-        f.atkBuffTurns = skill.buffTurns;
+        const mergedAtkBuff = (typeof mergeBuffMultState === 'function') ? mergeBuffMultState(f.atkBuffMult, f.atkBuffTurns, skill.atkBuffMult, skill.buffTurns, 'higher') : { mult: skill.atkBuffMult, turns: skill.buffTurns || 0 };
+        if (typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') window.skillLogBuffApplied(f.name, skill.name, 'atk', f.atkBuffMult, mergedAtkBuff.mult, mergedAtkBuff.turns);
+        f.atkBuffMult = mergedAtkBuff.mult;
+        f.atkBuffTurns = mergedAtkBuff.turns;
         const fMesh = findModelFor(f);
         if (fMesh && typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(fMesh, skillElement, 'buff');
         // 2026/12/03(第14弾 di): バフを受ける側も跳ねる
@@ -1293,9 +1352,10 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
     if (typeof window.getAllFighters === 'function') {
       window.getAllFighters().filter((f: Fighter) => f.hp > 0).forEach((f: Fighter) => {
         // 2026/12/02 追加(技ログ): バフの上書き(前の倍率→新しい倍率)を数える。OFFなら何もしない。
-        if (typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') window.skillLogBuffApplied(f.name, skill.name, 'def', f.defBuffMult, skill.defBuffMult, skill.buffTurns);
-        f.defBuffMult = skill.defBuffMult;
-        f.defBuffTurns = skill.buffTurns;
+        const mergedDefBuff = (typeof mergeSharedBuffMultState === 'function') ? mergeSharedBuffMultState(f.defBuffMult, f.defBuffTurns, skill.defBuffMult, skill.buffTurns) : { mult: skill.defBuffMult, turns: skill.buffTurns || 0 };
+        if (typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') window.skillLogBuffApplied(f.name, skill.name, 'def', f.defBuffMult, mergedDefBuff.mult, mergedDefBuff.turns);
+        f.defBuffMult = mergedDefBuff.mult;
+        f.defBuffTurns = mergedDefBuff.turns;
         const fMesh = findModelFor(f);
         if (fMesh && typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(fMesh, skillElement, 'buff');
         // 2026/12/03(第14弾 di): バフを受ける側も跳ねる
@@ -1308,9 +1368,10 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
     if (typeof window.getAllFighters === 'function') {
       window.getAllFighters().filter((f: Fighter) => f.hp > 0).forEach((f: Fighter) => {
         // 2026/12/02 追加(技ログ): バフの上書き(前の倍率→新しい倍率)を数える。OFFなら何もしない。
-        if (typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') window.skillLogBuffApplied(f.name, skill.name, 'spd', f.spdBuffMult, skill.spdBuffMult, skill.buffTurns);
-        f.spdBuffMult = skill.spdBuffMult;
-        f.spdBuffTurns = skill.buffTurns;
+        const mergedSpdBuff = (typeof mergeSharedBuffMultState === 'function') ? mergeSharedBuffMultState(f.spdBuffMult, f.spdBuffTurns, skill.spdBuffMult, skill.buffTurns) : { mult: skill.spdBuffMult, turns: skill.buffTurns || 0 };
+        if (typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') window.skillLogBuffApplied(f.name, skill.name, 'spd', f.spdBuffMult, mergedSpdBuff.mult, mergedSpdBuff.turns);
+        f.spdBuffMult = mergedSpdBuff.mult;
+        f.spdBuffTurns = mergedSpdBuff.turns;
         const fMesh = findModelFor(f);
         if (fMesh && typeof window.spawnSupportSkillEffect === 'function') window.spawnSupportSkillEffect(fMesh, skillElement, 'buff');
         // 2026/12/03(第14弾 di): バフを受ける側も跳ねる
@@ -1351,9 +1412,10 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
   if (skill.atkDebuffMult) {
     if (debuffHit) {
       // 2026/12/02 追加(技ログ): 攻撃デバフの上書き(前の倍率→新しい倍率)を数える。OFFなら何もしない。
-      if (typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') window.skillLogBuffApplied(e.type.name, skill.name, 'atkDown', e.atkDebuffMult, skill.atkDebuffMult, skill.debuffTurns);
-      e.atkDebuffMult = skill.atkDebuffMult;
-      e.atkDebuffTurns = skill.debuffTurns;
+      const mergedAtkDown = (typeof mergeBuffMultState === 'function') ? mergeBuffMultState(e.atkDebuffMult, e.atkDebuffTurns, skill.atkDebuffMult, skill.debuffTurns, 'lower') : { mult: skill.atkDebuffMult, turns: skill.debuffTurns || 0 };
+      if (typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') window.skillLogBuffApplied(e.type.name, skill.name, 'atkDown', e.atkDebuffMult, mergedAtkDown.mult, mergedAtkDown.turns);
+      e.atkDebuffMult = mergedAtkDown.mult;
+      e.atkDebuffTurns = mergedAtkDown.turns;
       // 2026/12/03(第14弾 di): デバフを受けた敵も身をすくめる
       const eMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(e) : (e as any).mesh;
       if (eMesh && typeof window.triggerSupportTargetReaction === 'function') window.triggerSupportTargetReaction(eMesh, 'debuff');
@@ -1535,27 +1597,30 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
     // 2026/09/09 追加: カニ衛兵隊長・参の「こうげきダウン」を仲間版にも反映
     allySurvivors.forEach((t: BattleEnemy) => {
       // 2026/12/02 追加(技ログ): 攻撃デバフの上書き(前の倍率→新しい倍率)を数える。OFFなら何もしない。
-      if (typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') window.skillLogBuffApplied(t.type.name, moveName, 'atkDown', t.atkDebuffMult, (typeRef.debuffAtkMult as number) || 0.7, (typeRef.debuffTurns as number) || 2);
-      t.atkDebuffMult  = (typeRef.debuffAtkMult as number) || 0.7;
-      t.atkDebuffTurns = (typeRef.debuffTurns as number) || 2;
+      const mergedUltAtkDown = (typeof mergeBuffMultState === 'function') ? mergeBuffMultState(t.atkDebuffMult, t.atkDebuffTurns, (typeRef.debuffAtkMult as number) || 0.7, (typeRef.debuffTurns as number) || 2, 'lower') : { mult: (typeRef.debuffAtkMult as number) || 0.7, turns: (typeRef.debuffTurns as number) || 2 };
+      if (typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') window.skillLogBuffApplied(t.type.name, moveName, 'atkDown', t.atkDebuffMult, mergedUltAtkDown.mult, mergedUltAtkDown.turns);
+      t.atkDebuffMult  = mergedUltAtkDown.mult;
+      t.atkDebuffTurns = mergedUltAtkDown.turns;
     });
     if (allySurvivors.length > 0) log(`<span style="color:var(--dark);">てき ぜんいんの こうげきりょくが さがった！</span>`);
   } else if (typeRef.ultimateEffect === 'defDown') {
     // 2026/09/09 追加: カニ衛兵隊長・弐の「ぼうぎょダウン」を仲間版にも反映
     allySurvivors.forEach((t: BattleEnemy) => {
       // 2026/12/02 追加(技ログ): 防御デバフの上書き(前の倍率→新しい倍率)を数える。OFFなら何もしない。
-      if (typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') window.skillLogBuffApplied(t.type.name, moveName, 'defDown', t.defBuffMult, (typeRef.debuffDefMult as number) || 1.4, (typeRef.debuffTurns as number) || 2);
-      t.defBuffMult  = (typeRef.debuffDefMult as number) || 1.4;
-      t.defBuffTurns = (typeRef.debuffTurns as number) || 2;
+      const mergedUltDefDown = (typeof mergeSharedBuffMultState === 'function') ? mergeSharedBuffMultState(t.defBuffMult, t.defBuffTurns, (typeRef.debuffDefMult as number) || 1.4, (typeRef.debuffTurns as number) || 2) : { mult: (typeRef.debuffDefMult as number) || 1.4, turns: (typeRef.debuffTurns as number) || 2 };
+      if (typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') window.skillLogBuffApplied(t.type.name, moveName, 'defDown', t.defBuffMult, mergedUltDefDown.mult, mergedUltDefDown.turns);
+      t.defBuffMult  = mergedUltDefDown.mult;
+      t.defBuffTurns = mergedUltDefDown.turns;
     });
     if (allySurvivors.length > 0) log(`<span style="color:var(--dark);">てき ぜんいんの ぼうぎょりょくが さがった！</span>`);
   } else if (typeRef.ultimateEffect === 'spdDown') {
     // 2026/09/09 追加: マスクメロン将軍の「すばやさダウン」を仲間版にも反映
     allySurvivors.forEach((t: BattleEnemy) => {
       // 2026/12/02 追加(技ログ): すばやさデバフの上書き(前の倍率→新しい倍率)を数える。OFFなら何もしない。
-      if (typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') window.skillLogBuffApplied(t.type.name, moveName, 'spd', t.spdBuffMult, (typeRef.debuffSpdMult as number) || 0.6, (typeRef.debuffTurns as number) || 2);
-      t.spdBuffMult  = (typeRef.debuffSpdMult as number) || 0.6;
-      t.spdBuffTurns = (typeRef.debuffTurns as number) || 2;
+      const mergedUltSpdDown = (typeof mergeSharedBuffMultState === 'function') ? mergeSharedBuffMultState(t.spdBuffMult, t.spdBuffTurns, (typeRef.debuffSpdMult as number) || 0.6, (typeRef.debuffTurns as number) || 2) : { mult: (typeRef.debuffSpdMult as number) || 0.6, turns: (typeRef.debuffTurns as number) || 2 };
+      if (typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') window.skillLogBuffApplied(t.type.name, moveName, 'spd', t.spdBuffMult, mergedUltSpdDown.mult, mergedUltSpdDown.turns);
+      t.spdBuffMult  = mergedUltSpdDown.mult;
+      t.spdBuffTurns = mergedUltSpdDown.turns;
     });
     if (allySurvivors.length > 0) log(`<span style="color:var(--dark);">てき ぜんいんの すばやさが さがった！</span>`);
   } else if (typeRef.ultimateEffect === 'poison' || typeRef.ultimateEffect === 'burn') {
@@ -1616,15 +1681,17 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
     else log(`<span style="color:var(--defend);">${escapeHtml(fighter.name)}は 力を吸いとったが、HPは まんたんだ！</span>`);
   } else if (typeRef.ultimateEffect === 'guardUp') {
     // 2026/12/02 追加(技ログ): 自己防御バフの上書き(前の倍率→新しい倍率)を数える。OFFなら何もしない。
-    if (typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') window.skillLogBuffApplied(fighter.name, moveName, 'def', fighter.defBuffMult, (typeRef.selfDefBuffMult as number) || 0.6, (typeRef.selfBuffTurns as number) || 3);
-    fighter.defBuffMult  = (typeRef.selfDefBuffMult as number) || 0.6;
-    fighter.defBuffTurns = (typeRef.selfBuffTurns as number) || 3;
+    const mergedGuardUp = (typeof mergeSharedBuffMultState === 'function') ? mergeSharedBuffMultState(fighter.defBuffMult, fighter.defBuffTurns, (typeRef.selfDefBuffMult as number) || 0.6, (typeRef.selfBuffTurns as number) || 3) : { mult: (typeRef.selfDefBuffMult as number) || 0.6, turns: (typeRef.selfBuffTurns as number) || 3 };
+    if (typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') window.skillLogBuffApplied(fighter.name, moveName, 'def', fighter.defBuffMult, mergedGuardUp.mult, mergedGuardUp.turns);
+    fighter.defBuffMult  = mergedGuardUp.mult;
+    fighter.defBuffTurns = mergedGuardUp.turns;
     log(`<span style="color:var(--blue);">${escapeHtml(fighter.name)}は 大盾を構え、ぼうぎょりょくが 上がった！</span>`);
   } else if (typeRef.ultimateEffect === 'selfBuff') {
     // 2026/12/02 追加(技ログ): 自己攻撃バフの上書き(前の倍率→新しい倍率)を数える。OFFなら何もしない。
-    if (typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') window.skillLogBuffApplied(fighter.name, moveName, 'atk', fighter.atkBuffMult, (typeRef.selfAtkBuffMult as number) || 1.35, (typeRef.selfBuffTurns as number) || 2);
-    fighter.atkBuffMult  = (typeRef.selfAtkBuffMult as number) || 1.35;
-    fighter.atkBuffTurns = (typeRef.selfBuffTurns as number) || 2;
+    const mergedSelfBuff = (typeof mergeBuffMultState === 'function') ? mergeBuffMultState(fighter.atkBuffMult, fighter.atkBuffTurns, (typeRef.selfAtkBuffMult as number) || 1.35, (typeRef.selfBuffTurns as number) || 2, 'higher') : { mult: (typeRef.selfAtkBuffMult as number) || 1.35, turns: (typeRef.selfBuffTurns as number) || 2 };
+    if (typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') window.skillLogBuffApplied(fighter.name, moveName, 'atk', fighter.atkBuffMult, mergedSelfBuff.mult, mergedSelfBuff.turns);
+    fighter.atkBuffMult  = mergedSelfBuff.mult;
+    fighter.atkBuffTurns = mergedSelfBuff.turns;
     log(`<span style="color:var(--red);">${escapeHtml(fighter.name)}は 閃光を まとい、こうげきりょくが 上がった！</span>`);
   } else if (typeRef.ultimateEffect === 'dispel') {
     // 2026/09/11 修正: 敵側(battle-ui.ts)はatk/def/spd/critの4種すべてを打ち消すのに対し、
@@ -2121,7 +2188,6 @@ function removeEnemyFromBattle(e: BattleEnemy): boolean {
   // 参照を退避しておき、配列がずれた後もその同じ敵を指すようインデックスを追跡し直す。
   const trackedTarget = battleState.enemies[battleState.targetIdx];
   if (idx !== -1) {
-    if (idx === battleState.targetIdx) battleState.isLockedOn = false;
     battleState.enemies.splice(idx, 1);
     if (Array.isArray(window.enemyBattleModels)) {
       const m = window.enemyBattleModels[idx];
@@ -2160,6 +2226,10 @@ function removeEnemyFromBattle(e: BattleEnemy): boolean {
   if (battleState.targetIdx >= battleState.enemies.length) {
     battleState.targetIdx = Math.max(0, battleState.enemies.length - 1);
   }
+  // 2026/12/10 修正: 対象は選んだ時点で固定される仕様のため、対象が残りの敵へ
+  // 移ったあともその敵が固定対象になる。「ロック中」表示と固定対象を一致させるため、
+  // 敵が残っている間はロック状態を保つ(以前はロック中の敵が倒れると表示だけ外れていた)。
+  battleState.isLockedOn = battleState.enemies.length > 0;
 
   if (battleState.enemies.length > 0) {
     updateHpBar();

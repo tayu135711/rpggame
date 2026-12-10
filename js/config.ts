@@ -1602,6 +1602,17 @@ function scaleCoinReward(amount: number): number {
 const ENEMY_HP_MULT = 1.5;
 const ENEMY_ATK_MULT = 0.75;
 /**
+ * 2026/12/10 追加(総攻撃の強さ調整): 総攻撃・連携攻撃の1人ぶんダメージに掛ける倍率。
+ * 実測(scripts/measure-allout-damage.mjs): 従来は1人ぶん=通常攻撃そのままで、
+ * 育てたパーティ4体の合計は同帯の雑魚HPの118〜202%(帯中央147〜184%)あり、
+ * 対象が倒れると次の敵へ乗り換える仕様と合わせて複数体が一瞬で溶けていた。
+ * 0.42 を掛けると合計は帯中央で62〜69%(S17のみ77%)に収まり、
+ * 「とどめ用」の水準になる。連携攻撃はこの倍率の上に属性相性・自属性・コンボ倍率と
+ * フィニッシュ(合計の75%)が乗るため、栄養を使うぶん通常総攻撃より明確に強いまま。
+ * 通常攻撃・とくぎの倍率は変えていない。
+ */
+const ALL_OUT_DAMAGE_MULT = 0.42;
+/**
  * 2026/12/03 追加(dw): 敵ボスの必殺技の1人あたりのダメージ倍率。
  * performBossUltimateCore のメインの1撃だけに掛ける(doubleStrike の追撃には掛けない)。
  * おにぎりロードは別途 ultimateDmgMult 1.7(親が models-enemy-types.ts で設定)があり、
@@ -1642,6 +1653,47 @@ function scaleEnemyHp(baseHp: number): number {
 function scaleEnemyAtk(atk: number): number {
   if (!(atk > 0)) return 1;
   return Math.max(1, Math.round(atk * ENEMY_ATK_MULT));
+}
+
+/**
+ * 2026/12/10 追加(数値監査・バフの上書き): バフ/デバフの重ねがけは「強い方を残す」。
+ * 従来は単純上書きで、弱いバフ(攻撃1.25)が強いバフ(1.45)を下げたり、挑発の自己防御
+ * (0.45)が防御バフ(0.78)で上書きされて被ダメージが増えたりしていた。協力戦闘の
+ * デバフ側(battle-coop.ts)だけが「既存より強い方だけ残す」実装だったため、全経路を
+ * その意味にそろえる。持続ターンは長い方を取る(協力側のデバフと同じ)。
+ * strongerWhen: 'higher'=大きいほど強い(攻撃バフ・会心バフ)、'lower'=小さいほど強い(攻撃デバフ)。
+ */
+function mergeBuffMultState(
+  curMult: number | undefined, curTurns: number | undefined,
+  newMult: number | undefined, newTurns: number | undefined,
+  strongerWhen: 'higher' | 'lower',
+): { mult: number; turns: number } {
+  const turns = newTurns || 0;
+  if (typeof newMult !== 'number') return { mult: typeof curMult === 'number' ? curMult : 1, turns: curTurns || 0 };
+  if (!((curTurns || 0) > 0) || typeof curMult !== 'number') return { mult: newMult, turns };
+  const mult = strongerWhen === 'higher' ? Math.max(curMult, newMult) : Math.min(curMult, newMult);
+  return { mult, turns: Math.max(curTurns || 0, turns) };
+}
+
+/**
+ * 2026/12/10 追加(数値監査・バフの上書き): 防御・すばやさはバフとデバフが同じ枠を
+ * 共有する(防御: 1未満=かたい/1超=やわらかい、すばやさ: 1超=速い/1未満=遅い)。
+ * 同じ向き同士は強い方(1から遠い方)を残し、逆向き同士は従来どおり後勝ちにする
+ * (防御バフで防御デバフを打ち消す・その逆、という駆け引きは現行のまま)。
+ */
+function mergeSharedBuffMultState(
+  curMult: number | undefined, curTurns: number | undefined,
+  newMult: number | undefined, newTurns: number | undefined,
+): { mult: number; turns: number } {
+  const turns = newTurns || 0;
+  if (typeof newMult !== 'number') return { mult: typeof curMult === 'number' ? curMult : 1, turns: curTurns || 0 };
+  if (!((curTurns || 0) > 0) || typeof curMult !== 'number' || curMult === 1 || newMult === 1) {
+    return { mult: newMult, turns };
+  }
+  const sameSide = (curMult < 1 && newMult < 1) || (curMult > 1 && newMult > 1);
+  if (!sameSide) return { mult: newMult, turns };
+  const mult = curMult < 1 ? Math.min(curMult, newMult) : Math.max(curMult, newMult);
+  return { mult, turns: Math.max(curTurns || 0, turns) };
 }
 
 /**
@@ -1949,14 +2001,14 @@ const BGM_PATHS: Record<string, string> = {
   // フォールバックによりステージ1(ケーキのしま)の曲が流用されてしまっていたバグを修正。
   stage8:     'audio/title.bin',          // ステージ8 (パン屋さんの島) 探索中(title.mp3と同一音源のため統合)
   boss8:      'audio/boss_alt2.bin',        // ステージ8ボス(大あくびフランスパン将軍)。2026/12/02 差し替え: 仮のstage_generic1から、将軍らしい重みのあるboss_alt2へ(新しいmp3は無いので既存曲で対応)
-  stage9:     'audio/battle.bin',  // ステージ9(カニロードの城)の衛兵隊長3連戦+タケオ戦。玉座の間の緊張感に合わせて流用
+  stage9:     'audio/strong_enemy.bin',  // ステージ9(カニロードの城)の衛兵隊長3連戦+タケオ戦。玉座の間の緊張感に合わせて緊張グループ曲(2026/12/10 Fight2復活で統一)
   boss9:      'audio/boss_alt3.bin',     // ステージ9 本当のボス(カニロード)。同じ蟹系ボスのケガ二マン(boss4)と共通の曲にすることで、蟹一族つながりを意図的に持たせている
   stageClear: 'audio/stage_clear.bin',   // ステージクリア時(1回だけ再生)
   shrine:     'audio/stage10.bin', // 学びの回廊: 神社用BGM (2026/12/09 stage10と合わせてPeriTune「Strategy4」へ)
   // 2026/10/21 追加: stage10が未登録で、戦闘後やパーティ画面を閉じた時にステージ1(ケーキのしま)の曲へフォールバックしていた。
   // 入口(maze-stage10.ts)で流しているshrineと同じ曲にそろえる。
   stage10:    'audio/stage10.bin', // ステージ10 (証の祭壇) 探索中 (2026/12/09 PeriTune「Strategy4」へ差し替え。ボス曲の探索流用を解消)
-  boss10:     'audio/battle.bin',  // EXステージ(証の祭壇)の色違い強敵戦用 (2026/08/10 追加。今まで未使用だった曲を活用)
+  boss10:     'audio/strong_enemy.bin',  // EXステージ(証の祭壇)の色違い強敵戦用 (2026/12/10 緊張グループ曲 Fight2 へ復帰)
   stage11:    'audio/haunted_house.bin', // ステージ11(？？？)探索中 (2026/08/12 追加。消えゆく灯りの不穏さに合わせ、今まで未使用だった曲を活用)
   boss11:     'audio/dragon_stage.bin',   // ステージ11ボス戦 (2026/12/02 差し替え: 仮のstage_generic2から、深淵の最終ボスらしい重厚なdragon_stageへ。新しいmp3は無いので既存曲で対応)
   stage12:    'audio/forest_plain.bin',  // ステージ12(不気味な森)探索中 (2026/08/15 追加)
@@ -2011,7 +2063,7 @@ const BGM_PATHS: Record<string, string> = {
   // stageGeneric1/superPeaceful/forestPlainは、その後stage6〜13/boss6〜13側で
   // 実際に使われるようになったため、下の「未使用」からは外した(値そのものは
   // getStageBgm/getBossBgm経由で参照され続けているのでキー自体は残す)。
-  strongEnemy:   'audio/battle.bin',    // 2026/12/08 出どころ不明のstrong_enemyから差し替え(boss6/boss10・stage9探索中で使用中)
+  strongEnemy:   'audio/strong_enemy.bin',    // 2026/12/10 PeriTune「Fight2」へ差し替え(緊張グループの通常戦闘曲。以前は battle.bin と同一ファイルで2グループ制が無効だった)
   desert:        'audio/desert.bin',          // stage7探索中・boss15で使用中
   desertLine:    'audio/desert.bin',     // stage15で使用中(2026/12/08 desert_lineから差し替え)
   snowStage:     'audio/snow_stage.bin',      // stage14で使用中
@@ -2031,7 +2083,9 @@ const BGM_PATHS: Record<string, string> = {
  * @returns {string}
  */
 function getStageBgm(stageNo: number): string {
-  return BGM_PATHS[`stage${stageNo}`] ?? BGM_PATHS.stage1 ?? '';
+  const path = BGM_PATHS[`stage${stageNo}`];
+  if (!path) console.warn(`[BGM] stage${stageNo} が未登録のため stage1 の曲へフォールバックします`);
+  return path ?? BGM_PATHS.stage1 ?? '';
 }
 
 /**
@@ -2040,7 +2094,9 @@ function getStageBgm(stageNo: number): string {
  * @returns {string}
  */
 function getBossBgm(stageNo: number): string {
-  return BGM_PATHS[`boss${stageNo}`] ?? BGM_PATHS.boss1 ?? '';
+  const path = BGM_PATHS[`boss${stageNo}`];
+  if (!path) console.warn(`[BGM] boss${stageNo} が未登録のため boss1 の曲へフォールバックします`);
+  return path ?? BGM_PATHS.boss1 ?? '';
 }
 
 /**
@@ -2080,7 +2136,7 @@ function getBossBgmForBattle(stageNo: number, enemyTypeIdx?: number): string {
 /**
  * ステージごとの通常戦闘(雑魚戦)BGM (2026/12/05 追加)
  * 今まで通常戦闘は全ステージ共通で battle.mp3 だったため、ステージのテーマに合わせて
- * 割り当てる。使える戦闘向きの既存曲は実質 battle.mp3 と strong_enemy.mp3 の2曲だけ
+ * 割り当てる。使える戦闘向きの曲は battle.mp3 と strong_enemy.mp3(PeriTune「Fight2」)の2曲
  * (他は探索曲・ボス曲・専用演出曲)なので、割り当ては2グループ制にする:
  *   ・通常グループ(表に無いステージ): battle.mp3(従来通り)
  *   ・緊張グループ(下の表): strong_enemy.mp3(強敵戦の曲。boss6/boss10や
@@ -3392,10 +3448,13 @@ window.WIPE_PENALTY_COIN_RATIO = WIPE_PENALTY_COIN_RATIO;
 (window as any).scaleCoinReward = scaleCoinReward;
 (window as any).ENEMY_HP_MULT = ENEMY_HP_MULT;
 (window as any).ENEMY_ATK_MULT = ENEMY_ATK_MULT;
+(window as any).ALL_OUT_DAMAGE_MULT = ALL_OUT_DAMAGE_MULT;
 (window as any).BOSS_ULTIMATE_DMG_MULT = BOSS_ULTIMATE_DMG_MULT;
 (window as any).BOSS_WATER_HEAL_PCT = BOSS_WATER_HEAL_PCT;
 (window as any).scaleEnemyHp = scaleEnemyHp;
 (window as any).scaleEnemyAtk = scaleEnemyAtk;
+(window as any).mergeBuffMultState = mergeBuffMultState;
+(window as any).mergeSharedBuffMultState = mergeSharedBuffMultState;
 (window as any).rollDebuffHit = rollDebuffHit;
 window.DIAMOND_NUTRITION_EQUIP_PRICE = DIAMOND_NUTRITION_EQUIP_PRICE;
 window.DIAMOND_CATCH_INSURANCE_PRICE = DIAMOND_CATCH_INSURANCE_PRICE;

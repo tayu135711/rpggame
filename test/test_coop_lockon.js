@@ -12,6 +12,9 @@
  * 直し方(A): 的が倒れたら生存者へ乗り換える(通常総攻撃と同じ考え方)。乗り換え時は
  *   cx/cz/tMesh・炎の柱の中心・targetIdx も移す。単体敵では今まで通り最後まで演出する。
  *   総攻撃中はチップ/キャンバスのターゲット変更を無効化する。
+ * 2026/12/10 仕様変更: 的が倒れたら乗り換えず、連携攻撃はそこで終了する
+ *   (通常総攻撃と同じ終了条件)。残りの突撃・フィニッシュのダメージは行わず、
+ *   合計は実際に与えたダメージだけを数える。
  * 直し方(B): 「ロック中」表示は isLockedOn && targetIdx にする。連携攻撃の開始時に
  *   isLockedOn を立て、終了時に元へ戻す。
  * 実行方法: node test/test_coop_lockon.js
@@ -50,22 +53,19 @@ const coop = extractFunction(coopSrc, 'async function executeCoopAttack(');
 check('executeCoopAttack が見つかる', !!coop);
 const coopBody = coop || '';
 
-// ---------- A: 的が倒れたら生存者へ乗り換える ----------
-check('乗り換えの関数 retargetCoopIfNeeded がある', coopBody.includes('const retargetCoopIfNeeded'));
-check('乗り換えは的のHPが0以下のときだけ', /if \(!target \|\| target\.hp > 0\) return false;/.test(coopBody));
-check('乗り換えは複数敵のときだけ(単体では今まで通り)', /if \(!battleState \|\| battleState\.enemies\.length <= 1\) return false;/.test(coopBody));
-check('乗り換え先は生きている敵から選ぶ', /battleState\.enemies\.find\(\(en: BattleEnemy\) => en\.hp > 0\)/.test(coopBody));
-check('乗り換え時は tMesh を新しい的へ移す', coopBody.includes('tMesh = nextMesh;'));
-check('乗り換え時はカメラの中心 cx/cz を移す', coopBody.includes('ctx.cx = cx;') && coopBody.includes('ctx.cz = cz;'));
-check('乗り換え時は targetIdx を新しい的へ移す', /const nextIdx = battleState\.enemies\.indexOf\(target\);\s*\n\s*if \(nextIdx !== -1\) battleState\.targetIdx = nextIdx;/.test(coopBody));
-check('乗り換え時は集結前なら炎の柱も新しい的へ移す', /disposePillar\(\);\s*\n\s*disposePillar = spawnCoopFirePillar\(cx, cz, start \+ COOP_PHASE\.gatherFrom, element\);/.test(coopBody));
-const retargetCalls = (coopBody.match(/retargetCoopIfNeeded\(\);/g) || []).length;
-check('乗り換えは突撃とフィニッシュの両方から呼ばれる', retargetCalls >= 2, `呼び出し=${retargetCalls}回`);
-check('乗り換え先のモデルが無ければ乗り換えない(安全側)', /if \(!nextMesh\) return false;/.test(coopBody));
+// ---------- A: 的が倒れたら乗り換えずに終了する (2026/12/10 仕様変更) ----------
+check('乗り換えの関数 retargetCoopIfNeeded が無い', !coopBody.includes('retargetCoopIfNeeded'));
+check('的の生存判定 coopTargetAlive がある', coopBody.includes('const coopTargetAlive'));
+check('突撃は的が倒れていたらダメージを行わない', /if \(!coopTargetAlive\(\)\) \{ coopEndedByKill = true; return; \}/.test(coopBody));
+const aliveGuards = (coopBody.match(/coopTargetAlive\(\)/g) || []).length;
+check('生存判定は突撃とフィニッシュの両方で使われる', aliveGuards >= 2, `使用=${aliveGuards}回`);
+check('実際に与えたダメージだけを数える(appliedSum/appliedFinisher)', coopBody.includes('appliedSum += row.dmg;') && coopBody.includes('appliedFinisher = plan.finisher;'));
+check('合計は実際に与えたダメージから作る', coopBody.includes('const total = appliedSum + appliedFinisher + bonusDmg;'));
+check('終了が分かるログを出す', coopBody.includes('対象を たおした！ れんけいこうげきは ここまで！'));
 // 単体敵の既存の期待を壊していないこと
 check('単体敵の既存テストの期待(途中で倒れても演出は最後まで)が残っている',
   coopTestSrc.includes('敵が途中で倒れても、演出は最後まで流れ、撃破の処理は終わったあとに1回だけ'));
-check('撃破は今まで通り最後に1回だけ(乗り換えで増えない)',
+check('撃破は今まで通り最後に1回だけ',
   /if \(target\.hp <= 0\) handleEnemyDefeated\(target\);/.test(coopBody));
 
 // ---------- A: 総攻撃中はターゲット変更を無効化 ----------

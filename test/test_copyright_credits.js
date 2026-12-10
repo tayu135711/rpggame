@@ -45,9 +45,15 @@ check('ラスボス曲: PeriTuneの.binで同梱され旧mp3は無い', (() => {
     && !fs.existsSync(path.join(root, 'audio/final_battle.mp3'));
 })());
 check('音源: 出どころ不明4曲と未使用2曲が削除されている', (() => {
-  const gone = ['mid_boss', 'boss2_wagashi', 'desert_line', 'strong_enemy', 'stage_generic2', 'chest_mimic'];
+  // strong_enemy は 2026/12/10 に PeriTune「Fight2」(出どころ確認済み)で同名復活したため対象外
+  const gone = ['mid_boss', 'boss2_wagashi', 'desert_line', 'stage_generic2', 'chest_mimic'];
   const config = read('js/config.ts');
   return gone.every((n) => !fs.existsSync(path.join(root, `audio/${n}.mp3`)) && !config.includes(`audio/${n}.`));
+})());
+check('音源: strong_enemy.bin は PeriTune「Fight2」として台帳に載っている', (() => {
+  const ledger = read('docs/music-credits.md');
+  return fs.existsSync(path.join(root, 'audio/strong_enemy.bin'))
+    && ledger.includes('| strong_enemy.bin | Fight2 | PeriTune |');
 })());
 check('音源: BGMは全て .bin で同梱され mp3 が残っていない', (() => {
   const mp3s = fs.readdirSync(path.join(root, 'audio')).filter((f) => f.endsWith('.mp3'));

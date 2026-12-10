@@ -26,8 +26,8 @@ check('解放時の説明会話（スイートポテト）に育成が引き継�
   storySrc.includes('プレゼントで 育てた分も 引き継がれないんだって。'));
 
 const voiceSrc = read('js/voice.ts');
-check('文言が変わった takeo_054 は再録音まで無音の集合に入っている',
-  /TAKEO_VOICE_RENAMED_SILENT_IDS[^;]*'takeo_054'/.test(voiceSrc));
+check('takeo_054 は再録音済みで無音の集合に入っていない',
+  !/TAKEO_VOICE_RENAMED_SILENT_IDS[^;]*'takeo_054'/.test(voiceSrc));
 
 console.log(`\ntest_fusion_growth_note: ${pass} passed, ${fail} failed`);
 process.exit(fail > 0 ? 1 : 0);

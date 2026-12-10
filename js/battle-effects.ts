@@ -2687,8 +2687,10 @@ function spawnUltimateWeaponFX(mesh: BattleObject3DLike, weaponKey: keyof typeof
       bodyW = Math.max(0.5, size.x); bodyH = Math.max(0.6, size.y); bodyD = Math.max(0.5, size.z);
     }
   } catch (e) { /* サイズが取れなくても既定値で出す */ }
+  // 2026/12/10 変更(必殺の刃の読み取り改善): 斬撃系の武器を少し大きくし、
+  // 回転・追撃の場面でも刃そのものが画面で読めるようにする。数値・時間は不変。
   const weaponScale = style === 'slash'
-    ? Math.max(1.15, Math.min(1.7, bodyH * 0.78))
+    ? Math.max(1.28, Math.min(1.85, bodyH * 0.85))
     : Math.max(1, Math.min(1.45, bodyH * 0.62));
   // 武器は攻撃者の現在の位置に追従し、体の前(相手側)に出す。
   // 丸い体で剣が隠れたり、踏み込みに置いていかれたりしないようにする。
@@ -2716,13 +2718,21 @@ function spawnUltimateWeaponFX(mesh: BattleObject3DLike, weaponKey: keyof typeof
   // 2026/12/10 試作(sharp代表): 振り抜いた後の弧を少し長く残し、余韻として読めるようにする
   const arcSharp = (() => { try { return !!characterMotionProfileForMesh(mesh).swingSharp; } catch (e) { return false; } })();
   let slashArc: any = null;
+  let slashArcTrail: any = null;
   if (style === 'slash') {
-    const arcGeo = new THREE.RingGeometry(0.52, 0.74, 24, 1, -0.4, 2.2);
+    // 2026/12/10 変更(必殺の刃の読み取り改善): 弧を太く・広くし、後ろに薄い残像の弧を重ねて
+    // 振りの軌跡そのものが読めるようにする。必殺の回転中でも軌跡が残って刃の動きが伝わる。
+    const arcGeo = new THREE.RingGeometry(0.46, 0.9, 24, 1, -0.5, 2.6);
     const arcMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false });
     slashArc = new THREE.Mesh(arcGeo, arcMat);
     slashArc.scale.setScalar(weaponScale);
     markBattleTransient(slashArc);
     battleScene.add(slashArc);
+    const trailMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false });
+    slashArcTrail = new THREE.Mesh(arcGeo, trailMat);
+    slashArcTrail.scale.setScalar(weaponScale);
+    markBattleTransient(slashArcTrail);
+    battleScene.add(slashArcTrail);
   }
 
   // 召喚のきらめき
@@ -2737,7 +2747,7 @@ function spawnUltimateWeaponFX(mesh: BattleObject3DLike, weaponKey: keyof typeof
     // 2026/09/11 追加: 着弾の瞬間だけ一瞬だけ膨らませる「衝撃パルス」。
     // スクワッシュ&ストレッチの簡易版で、カメラシェイク・フラッシュに視覚的な「重み」を足す。
     const hitAt = group.userData.hitAt as number | undefined;
-    const impactPulse = (hitAt !== undefined && t - hitAt < 0.09) ? (1 - (t - hitAt) / 0.09) * 0.22 : 0;
+    const impactPulse = (hitAt !== undefined && t - hitAt < 0.09) ? (1 - (t - hitAt) / 0.09) * (style === 'slash' ? 0.3 : 0.22) : 0;
 
     const anchor = anchorFor();
     if (t < 0.28) {
@@ -2818,14 +2828,21 @@ function spawnUltimateWeaponFX(mesh: BattleObject3DLike, weaponKey: keyof typeof
     }
     if (slashArc) {
       const arcP = t < 0.28 ? 0 : t < strikeAt ? (t - 0.28) / Math.max(0.01, strikeAt - 0.28) : 1;
-      const arcFade = t < strikeAt ? arcP : (arcSharp
-        ? Math.pow(Math.max(0, 1 - (t - strikeAt) / Math.max(0.01, 1 - strikeAt)), 0.55)
-        : Math.max(0, 1 - (t - strikeAt) / Math.max(0.01, 1 - strikeAt)));
+      // 2026/12/10 変更: 振り抜き後の弧を長く残す(sharp代表は指数0.4、それ以外も0.75で少し長めに)。
+      const arcFade = t < strikeAt ? arcP : Math.pow(Math.max(0, 1 - (t - strikeAt) / Math.max(0.01, 1 - strikeAt)), arcSharp ? 0.4 : 0.75);
       slashArc.position.set(group.position.x, group.position.y, group.position.z + forwardZ * 0.06);
       slashArc.rotation.z = group.rotation.z - sideSign * 0.4;
-      slashArc.scale.setScalar(weaponScale * (0.8 + 0.45 * arcP));
-      slashArc.material.opacity = 0.55 * arcFade;
+      slashArc.scale.setScalar(weaponScale * (0.85 + 0.55 * arcP));
+      slashArc.material.opacity = 0.72 * arcFade;
       slashArc.visible = arcFade > 0.01;
+      if (slashArcTrail) {
+        // 残像の弧: 本体の少し後ろの角度に薄く重ね、振りの方向が読めるようにする。
+        slashArcTrail.position.copy(slashArc.position);
+        slashArcTrail.rotation.z = slashArc.rotation.z + sideSign * 0.38;
+        slashArcTrail.scale.setScalar(weaponScale * (0.8 + 0.5 * arcP));
+        slashArcTrail.material.opacity = 0.34 * arcFade;
+        slashArcTrail.visible = arcFade > 0.01;
+      }
     }
 
     if (!group.userData.hit && t >= strikeAt) {
@@ -2842,6 +2859,7 @@ function spawnUltimateWeaponFX(mesh: BattleObject3DLike, weaponKey: keyof typeof
         restoreHeldWeaponAfterUltimate(mesh);
         battleScene.remove(group); disposeModel(group);
         if (slashArc) { battleScene.remove(slashArc); slashArc.geometry.dispose(); slashArc.material.dispose(); }
+        if (slashArcTrail) { battleScene.remove(slashArcTrail); slashArcTrail.material.dispose(); }
       } catch (e) { /* noop */ }
       return;
     }
@@ -4731,8 +4749,11 @@ function updateAttackMotions() {
             const settleStart = Math.min(0.92, strikeAt + 0.08);
             const settle = Math.max(0, 1 - Math.max(0, t - settleStart) / (1 - settleStart));
             if (motion === 'sword' || motion === 'dualblade' || motion === 'lavasword' || motion === 'naginata' || motion === 'goldscissors') {
-              mesh.userData.armR.rotation.x = -1.05 * charge + 1.35 * release;
-              mesh.userData.armL.rotation.x = -0.28 * charge + 0.35 * release;
+              // 2026/12/10 変更(必殺の刃の読み取り改善): 腕の振り下ろしに加速を付け、
+              // 構えで止めてから着弾の瞬間に一気に振り抜く緩急にする。着弾時刻は不変。
+              const releaseEased = Math.pow(release, 1.8);
+              mesh.userData.armR.rotation.x = -1.05 * charge + 1.35 * releaseEased;
+              mesh.userData.armL.rotation.x = -0.28 * charge + 0.35 * releaseEased;
               mesh.userData.armR.rotation.z = -0.42 * charge;
               mesh.userData.armL.rotation.z = 0.22 * charge;
             } else if (motion === 'pincer') {

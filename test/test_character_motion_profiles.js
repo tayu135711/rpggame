@@ -449,6 +449,10 @@ check('期限切れ缶づめ兵は槍の突き(thrust)', api.getCharacterMotionP
 }
 check('sharp: 武器本体の踏み込みは加速する', fxSrc.includes('Math.pow(tp, 2.2)'));
 check('sharp: 斬撃の弧は振り抜き後も長く残る', fxSrc.includes('arcSharp'));
+check('必殺の刃: 斬撃の弧は太く広い', fxSrc.includes('RingGeometry(0.46, 0.9'));
+check('必殺の刃: 弧の濃さと残像がある', fxSrc.includes('0.72 * arcFade') && fxSrc.includes('slashArcTrail'));
+check('必殺の刃: 斬撃武器は大きく表示される', fxSrc.includes('Math.max(1.28, Math.min(1.85'));
+check('必殺の刃: 腕の振り下ろしに加速がある', fxSrc.includes('releaseEased = Math.pow(release, 1.8)'));
 
 // 全キャラ点検: 本体と味付けの重なり対策
 console.log('\n[点検] 組み合わせの重なり対策');

@@ -26,6 +26,11 @@ function extractNumber(src, constName) {
   return m ? parseFloat(m[1]) : null;
 }
 const GRILL_ATTRACT = extractNumber(s7Src, 'STAGE7_GRILL_ATTRACT_SECONDS');
+const GRILL_RADIUS = extractNumber(s7Src, 'STAGE7_GRILL_ATTRACT_RADIUS');
+const GRILL_MAX = extractNumber(s7Src, 'STAGE7_GRILL_ATTRACT_MAX');
+const GRILL_CHASE = extractNumber(s7Src, 'STAGE7_GRILL_CHASE_SPEED');
+const GRILL_RELEASE = extractNumber(s7Src, 'STAGE7_GRILL_RELEASE_SECONDS');
+const CHASE_EVENT_SPEED = extractNumber(mainSrc, 'CHASE_EVENT_SPEED');
 const POP_PERIOD = extractNumber(s7Src, 'STAGE7_POPCORN_PERIOD');
 const POP_AT = extractNumber(s7Src, 'STAGE7_POPCORN_POP_AT');
 const FLAME_PERIOD = extractNumber(s7Src, 'STAGE7_FLAME_PERIOD');
@@ -34,7 +39,9 @@ const FLAME_WARN = extractNumber(s7Src, 'STAGE7_FLAME_WARN_SECONDS');
 const PLAYER_SPEED = extractNumber(configSrc, 'PLAYER_SPEED');
 const CELL = extractNumber(configSrc, 'CELL') || 4;
 
-check('網の敵寄せは3秒', GRILL_ATTRACT === 3, `GRILL_ATTRACT=${GRILL_ATTRACT}`);
+check('網の再発動は3秒ごと', GRILL_ATTRACT === 3, `GRILL_ATTRACT=${GRILL_ATTRACT}`);
+check('網の寄せ範囲は14・最大3体', GRILL_RADIUS === 14 && GRILL_MAX === 3, `RADIUS=${GRILL_RADIUS} MAX=${GRILL_MAX}`);
+check('網の解除は離れて2.5秒', GRILL_RELEASE === 2.5, `RELEASE=${GRILL_RELEASE}`);
 check('火柱の周期は4秒', FLAME_PERIOD === 4, `FLAME_PERIOD=${FLAME_PERIOD}`);
 check('ポップコーンの周期は4秒・弾けるのは3.2秒時点', POP_PERIOD === 4 && POP_AT === 3.2,
   `POP_PERIOD=${POP_PERIOD} POP_AT=${POP_AT}`);
@@ -42,6 +49,8 @@ check('ポップコーンの周期は4秒・弾けるのは3.2秒時点', POP_PE
 // ---- 実コードの読み込み ----
 const constDeps = {
   STAGE7_GRILL_ATTRACT_SECONDS: GRILL_ATTRACT,
+  STAGE7_GRILL_ATTRACT_RADIUS: GRILL_RADIUS,
+  STAGE7_GRILL_ATTRACT_MAX: GRILL_MAX,
   STAGE7_POPCORN_PERIOD: POP_PERIOD,
   STAGE7_POPCORN_POP_AT: POP_AT,
   STAGE7_FLAME_PERIOD: FLAME_PERIOD,
@@ -52,7 +61,8 @@ const stage7FlameStateAt = loadActualFunction('js/maze-stage7.ts', 'stage7FlameS
 const stage7FlamePassableSeconds = loadActualFunction('js/maze-stage7.ts', 'stage7FlamePassableSeconds', constDeps).invoke;
 const stage7PopcornPhaseAt = loadActualFunction('js/maze-stage7.ts', 'stage7PopcornPhaseAt', constDeps).invoke;
 const stage7CoalOutcome = loadActualFunction('js/maze-stage7.ts', 'stage7CoalOutcome').invoke;
-const stage7GrillNextTimer = loadActualFunction('js/maze-stage7.ts', 'stage7GrillNextTimer', constDeps).invoke;
+const stage7GrillNextState = loadActualFunction('js/maze-stage7.ts', 'stage7GrillNextState', constDeps).invoke;
+const stage7SelectGrillLureTargets = loadActualFunction('js/maze-stage7.ts', 'stage7SelectGrillLureTargets', constDeps).invoke;
 const mazeFindPath = loadActualFunction('js/maze-generate.ts', 'mazeFindPath').invoke;
 const findStage7PopcornLanding = loadActualFunction('js/maze-stage7.ts', 'findStage7PopcornLanding', { mazeFindPath }).invoke;
 
@@ -80,26 +90,72 @@ const findStage7PopcornLanding = loadActualFunction('js/maze-stage7.ts', 'findSt
   check('火柱: 周期が繰り返す', stage7FlameStateAt(0.5, 0) === stage7FlameStateAt(0.5 + FLAME_PERIOD * 3, 0));
 }
 
-// ---- 網セル: 敵寄せタイマーと通り抜け ----
+// ---- 網セル: 踏んだらすぐ寄せる・範囲と速さ ----
 {
-  let r = stage7GrillNextTimer(true, 0, 1.5);
-  check('網: 1.5秒では寄せない', !r.attract && Math.abs(r.timer - 1.5) < 1e-9);
-  r = stage7GrillNextTimer(true, r.timer, 1.4);
-  check('網: 2.9秒では寄せない', !r.attract);
-  r = stage7GrillNextTimer(true, r.timer, 0.2);
-  check('網: 3秒で敵を寄せてタイマーが戻る', r.attract && r.timer === 0);
-  r = stage7GrillNextTimer(false, 2.9, 0.5);
-  check('網: 離れるとタイマーが0に戻る', !r.attract && r.timer === 0);
-  const crossing = CELL / PLAYER_SPEED;
-  check('網: セル1つ分の横断は3秒未満 (立ち止まらなければ通り抜けられる)',
-    crossing < GRILL_ATTRACT, `crossing=${crossing.toFixed(2)}`);
-  check('網: 寄せる敵は一番近い1体だけ (経路追跡を付ける)',
-    // 2026/12/10 変更(逃走フラグ棚卸し): 追跡イベント用の chaseEvent を借りると
-    // 通常の雑魚戦まで逃走不可になるため、寄せ専用の stage7Lured に分けた。
-    /nearest\.stage7Lured = true/.test(s7Src) && /焼けた においに 敵が 寄ってきた/.test(s7Src)
-    && !/nearest\.chaseEvent = true/.test(s7Src));
-  check('網: HPを減らす処理が無い (移動の圧だけ)',
-    !/stage7Grill[\s\S]{0,2000}hp\s*-=/.test(s7Src) && !/damagePlayer|takeDamage/.test(s7Src.split('updateStage7Gimmicks')[1] || ''));
+  // 入った瞬間に発動する
+  let r = stage7GrillNextState(false, true, 0, 0.016);
+  check('網: 踏んだ瞬間に発動する', r.attract && r.onGrill && r.timer === 0);
+  // 立ち続けると3秒ごとに再発動
+  r = stage7GrillNextState(true, true, 0, 1.5);
+  check('網: 立ち続けて1.5秒では再発動しない', !r.attract && Math.abs(r.timer - 1.5) < 1e-9);
+  r = stage7GrillNextState(true, true, r.timer, 1.4);
+  check('網: 2.9秒では再発動しない', !r.attract);
+  r = stage7GrillNextState(true, true, r.timer, 0.2);
+  check('網: 3秒で再発動してタイマーが戻る', r.attract && r.timer === 0);
+  // 離れるとタイマーが戻り、入り直すと即発動
+  r = stage7GrillNextState(true, false, 2.9, 0.5);
+  check('網: 離れるとタイマーが0に戻る', !r.attract && r.timer === 0 && !r.onGrill);
+  r = stage7GrillNextState(r.onGrill, true, r.timer, 0.016);
+  check('網: 入り直すと即発動する', r.attract);
+  // 飛翔中 (ポップコーン) は発動しない
+  r = stage7GrillNextState(false, true, 0, 0.016, true);
+  check('網: 飛翔中は発動しない', !r.attract && !r.onGrill);
+  r = stage7GrillNextState(true, true, 2.9, 0.5, true);
+  check('網: 飛翔中は再発動もしない', !r.attract && r.timer === 0);
+
+  // 対象の選び方: 範囲14以内を近い順に最大3体、衛兵ボスと寄せ済みは除く
+  const cands = [
+    { x: 20, z: 0 },                       // 範囲外
+    { x: 5, z: 0 },                        // 2番目に近い
+    { x: 1, z: 0 },                        // 一番近い
+    { x: 2, z: 0, isGuardBoss: true },     // 衛兵ボスは除く
+    { x: 3, z: 0, stage7Lured: true },     // 寄せ済みは除く
+    { x: 9, z: 0 },                        // 3番目
+    { x: 13, z: 0 },                       // 4番目 (上限で落ちる)
+    { x: 14, z: 0 },                       // 境界 (範囲内だが上限で落ちる)
+  ];
+  const picked = stage7SelectGrillLureTargets(cands, 0, 0);
+  check('網: 範囲内の敵を近い順に最大3体まで寄せる',
+    JSON.stringify(picked) === JSON.stringify([2, 1, 5]), JSON.stringify(picked));
+  check('網: 範囲外の敵だけなら寄せない',
+    stage7SelectGrillLureTargets([{ x: 15, z: 0 }], 0, 0).length === 0);
+  check('網: 境界14ちょうどは範囲内',
+    stage7SelectGrillLureTargets([{ x: 14, z: 0 }], 0, 0).length === 1);
+
+  // 速さと解除: 追跡はプレイヤーより遅く、離れて2.5秒で解ける
+  check('網: 追跡速度がプレイヤー速度未満 (逃げ切れる)',
+    GRILL_CHASE === 4.35 && CHASE_EVENT_SPEED === GRILL_CHASE && GRILL_CHASE < PLAYER_SPEED,
+    `chase=${GRILL_CHASE} main=${CHASE_EVENT_SPEED} player=${PLAYER_SPEED}`);
+  check('網: 離れて2.5秒で寄せが解ける配線',
+    /stage7GrillOffTimer >= STAGE7_GRILL_RELEASE_SECONDS/.test(s7Src) && /releaseStage7LuredEnemies\(\)/.test(s7Src));
+  check('網: 寄せる敵に寄せ専用の印を付ける (逃走判定を借りない)',
+    /e\.stage7Lured = true/.test(s7Src) && !/\.chaseEvent = true/.test(s7Src.split('attractStage7GrillEnemies')[1] || ''));
+  check('網: 踏んだ予告 (ジューッ音・湯気・気づいた表示) がある',
+    /grillSizzle/.test(s7Src) && /spawnStage7SteamBurst/.test(s7Src) &&
+    /ジューッ！ 焼けたにおいで敵が気づいた！/.test(s7Src));
+  check('網: 近づいたときの案内が「踏むと寄る」内容',
+    /熱い鉄板だ！ 踏むと ジューッと焼けて 敵が 寄ってくるよ/.test(s7Src));
+  check('網: 敵の数値 (HP・攻撃) を変える処理が無い',
+    !/attractStage7GrillEnemies[\s\S]{0,1500}\.(hp|atk|attack|maxHp)\s*[-+*/]?=/.test(s7Src) &&
+    !/updateStage7Gimmicks[\s\S]{0,9000}hp\s*-=/.test(s7Src));
+  check('網: 飛翔中の高さ条件が発動判定に入っている',
+    /player\.position\.y > 0\.5/.test(s7Src) && /stage7GrillNextState\(stage7GrillWasOn, onGrill, stage7GrillTimer, dt, airborne\)/.test(s7Src));
+  check('鉄板の見た目: 網に湯気とオレンジの縁取りがある',
+    /steamPuffs/.test(scenerySrc) && /熱い鉄板の目印/.test(scenerySrc));
+  check('鉄板の見た目: ポップコーンにも湯気と縁取りがある',
+    (scenerySrc.match(/steamPuffs/g) || []).length >= 2 && /TorusGeometry\(1\.52/.test(scenerySrc));
+  check('鉄板の見た目: 乗っている間は光と湯気が強まる',
+    /onThis \? 1 : 0\.45/.test(s7Src) && /1\.45 \+ Math\.sin/.test(s7Src));
 }
 
 // ---- ポップコーン: 周期と着地点の帰還 ----

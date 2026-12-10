@@ -1524,14 +1524,16 @@ function buildPuddingFloor() {
 /**
  * 焼き網の床 (2026/12/09 追加・迷宮再設計 Phase 3 ステージ7)
  * 1セル分の焼き網。鉄の格子の下で炭が赤く光る。乗ってもダメージは無く、
- * 立ち止まると敵が寄ってくる「火加減」ギミックの床。炭の光は
+ * 踏むとジューッと焼けて敵が寄ってくる「火加減」ギミックの床。炭の光は
  * userData.embers に入れ、呼び出し側が明滅させる。
  */
 function buildGrillCellProp() {
   const g = new THREE.Group();
   const frameMat = new THREE.MeshStandardMaterial({ color: 0x2e2a28, flatShading: true, roughness: 0.7, metalness: 0.4 });
   const barMat = new THREE.MeshStandardMaterial({ color: 0x4a4440, flatShading: true, roughness: 0.5, metalness: 0.6 });
-  const emberMat = new THREE.MeshStandardMaterial({ color: 0xff5a1e, emissive: 0xff3c00, emissiveIntensity: 0.9, flatShading: true });
+  // 2026/12/10 変更: 焚き火に見えないよう炭の光を強め、熱い鉄板だと分かる形にした
+  const emberMat = new THREE.MeshStandardMaterial({ color: 0xff5a1e, emissive: 0xff3c00, emissiveIntensity: 1.25, flatShading: true });
+  const rimMat = new THREE.MeshStandardMaterial({ color: 0xff7a1e, emissive: 0xff4d00, emissiveIntensity: 0.9, flatShading: true, roughness: 0.5 });
   // 炭火の面
   const embers = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.12, 3.4), emberMat);
   embers.position.y = 0.06;
@@ -1542,6 +1544,12 @@ function buildGrillCellProp() {
   const frame = new THREE.Mesh(new THREE.BoxGeometry(3.7, 0.16, 3.7), frameMat);
   frame.position.y = 0.02;
   g.add(frame);
+  // 枠の縁のオレンジの縁取り (熱い鉄板の目印)
+  for (const [rx, rz, rw, rd] of [[0, -1.8, 3.7, 0.12], [0, 1.8, 3.7, 0.12], [-1.8, 0, 0.12, 3.7], [1.8, 0, 0.12, 3.7]] as Array<[number, number, number, number]>) {
+    const rim = new THREE.Mesh(new THREE.BoxGeometry(rw, 0.2, rd), rimMat);
+    rim.position.set(rx, 0.12, rz);
+    g.add(rim);
+  }
   // 格子 (縦横の鉄棒)
   for (let i = -2; i <= 2; i++) {
     const barV = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.07, 3.5), barMat);
@@ -1551,6 +1559,20 @@ function buildGrillCellProp() {
     barH.position.set(0, 0.16, i * 0.7);
     g.add(barH);
   }
+  // 湯気 (白い粒が上がる。呼び出し側が userData.steamPuffs を動かす)
+  const steamPuffs: Array<{ mesh: any; phase: number; x: number; z: number }> = [];
+  for (let i = 0; i < 6; i++) {
+    const puff = new THREE.Mesh(
+      new THREE.SphereGeometry(0.2 + (i % 3) * 0.06, 8, 6),
+      new THREE.MeshStandardMaterial({ color: 0xffffff, flatShading: true, transparent: true, opacity: 0.4, roughness: 1 })
+    );
+    const sx = Math.sin(i * 2.4) * 0.9;
+    const sz = Math.cos(i * 1.9) * 0.9;
+    puff.position.set(sx, 0.4, sz);
+    g.add(puff);
+    steamPuffs.push({ mesh: puff, phase: i / 6, x: sx, z: sz });
+  }
+  g.userData.steamPuffs = steamPuffs;
   return g;
 }
 
@@ -1569,6 +1591,27 @@ function buildPopcornLauncherProp() {
   plate.receiveShadow = true;
   plate.castShadow = true;
   g.add(plate);
+  // 2026/12/10 追加: 網と同じオレンジの縁取りと湯気で「熱い鉄板」の見た目をそろえる
+  const rim = new THREE.Mesh(
+    new THREE.TorusGeometry(1.52, 0.07, 8, 24),
+    new THREE.MeshStandardMaterial({ color: 0xff7a1e, emissive: 0xff4d00, emissiveIntensity: 0.9, flatShading: true, roughness: 0.5 })
+  );
+  rim.rotation.x = -Math.PI / 2;
+  rim.position.y = 0.15;
+  g.add(rim);
+  const steamPuffs: Array<{ mesh: any; phase: number; x: number; z: number }> = [];
+  for (let i = 0; i < 4; i++) {
+    const puff = new THREE.Mesh(
+      new THREE.SphereGeometry(0.15 + (i % 2) * 0.05, 8, 6),
+      new THREE.MeshStandardMaterial({ color: 0xffffff, flatShading: true, transparent: true, opacity: 0.35, roughness: 1 })
+    );
+    const sx = Math.sin(i * 2.1 + 0.7) * 0.7;
+    const sz = Math.cos(i * 1.7 + 0.4) * 0.7;
+    puff.position.set(sx, 0.35, sz);
+    g.add(puff);
+    steamPuffs.push({ mesh: puff, phase: i / 4, x: sx, z: sz });
+  }
+  g.userData.steamPuffs = steamPuffs;
   // 弾ける前のコーンの粒
   const kernel = new THREE.Mesh(new THREE.SphereGeometry(0.3, 8, 6), kernelMat);
   kernel.position.y = 0.34;

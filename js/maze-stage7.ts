@@ -569,8 +569,8 @@ window.updateStage7HeatGauge = updateStage7HeatGauge;
 
 /* ---------------------------------------------------------
    迷宮再設計 Phase 3 (2026/12/09 追加): ステージ7のギミック
-   1階: 火加減 (網のセルに3秒以上立つと一番近い敵が寄ってくる。
-        HPは減らない。移動の圧だけ) / ポップコーン (鉄板で弾けて
+   1階: 火加減 (網のセルを踏むとジューッと焼けて、範囲内の敵が
+        寄ってくる。HPは減らない。移動の圧だけ) / ポップコーン (鉄板で弾けて
         壁を越える近道。往復ペアで着地点から必ず戻れる) /
         炭掘り (隠し・浅。食材か宝箱、たまに煙で敵が1体だけ現れる)
    2階: 火柱 (4秒周期。噴いている間は通れない。ダメージなし) /
@@ -579,6 +579,11 @@ window.updateStage7HeatGauge = updateStage7HeatGauge;
 --------------------------------------------------------- */
 const STAGE7_GRILL_ATTRACT_SECONDS: number = 3;
 const STAGE7_GRILL_RELEASE_SECONDS: number = 2.5;
+/** 2026/12/10 追加: 網を踏んだらすぐ寄せる。対象は範囲14(約3.5セル)以内の敵を最大3体まで。
+ *  追跡速度は main.ts の CHASE_EVENT_SPEED(4.35)と同値で、プレイヤー速度4.8より遅いため逃げ切れる */
+const STAGE7_GRILL_ATTRACT_RADIUS: number = 14;
+const STAGE7_GRILL_ATTRACT_MAX: number = 3;
+const STAGE7_GRILL_CHASE_SPEED: number = 4.35;
 const STAGE7_POPCORN_PERIOD: number = 4;
 const STAGE7_POPCORN_POP_AT: number = 3.2;
 const STAGE7_FLAME_PERIOD: number = 4;
@@ -613,12 +618,39 @@ function stage7CoalOutcome(roll: number): 'ingredient' | 'chest' | 'enemy' {
   return 'enemy';
 }
 
-/** 網の上の滞在タイマーの進み方 (純粋関数)。3秒たつと敵を寄せてタイマーを戻す */
-function stage7GrillNextTimer(onGrill: boolean, timer: number, dt: number): { timer: number; attract: boolean } {
-  if (!onGrill) return { timer: 0, attract: false };
+/** 網の寄せ対象を選ぶ (純粋関数)。範囲14以内の敵を近い順に最大3体まで。
+ *  衛兵ボスと寄せ済みの敵は除く。戻り値は候補配列の添字 */
+function stage7SelectGrillLureTargets(
+  candidates: Array<{ x: number; z: number; isGuardBoss?: boolean; stage7Lured?: boolean }>,
+  playerX: number,
+  playerZ: number
+): number[] {
+  const scored: Array<{ index: number; dist: number }> = [];
+  for (let i = 0; i < candidates.length; i++) {
+    const cand = candidates[i]!;
+    if (cand.isGuardBoss || cand.stage7Lured) continue;
+    const dist = Math.hypot(cand.x - playerX, cand.z - playerZ);
+    if (dist > STAGE7_GRILL_ATTRACT_RADIUS) continue;
+    scored.push({ index: i, dist });
+  }
+  scored.sort((a, b) => a.dist - b.dist || a.index - b.index);
+  return scored.slice(0, STAGE7_GRILL_ATTRACT_MAX).map(s => s.index);
+}
+
+/** 網の発動状態 (純粋関数)。セルに入った瞬間に発動し、立ち続けると3秒ごとに再発動する。
+ *  飛翔中(airborne)は発動しない。離れるとタイマーは戻る */
+function stage7GrillNextState(
+  wasOnGrill: boolean,
+  onGrill: boolean,
+  timer: number,
+  dt: number,
+  airborne: boolean = false
+): { timer: number; attract: boolean; onGrill: boolean } {
+  if (!onGrill || airborne) return { timer: 0, attract: false, onGrill: false };
+  if (!wasOnGrill) return { timer: 0, attract: true, onGrill: true };
   const next = timer + dt;
-  if (next >= STAGE7_GRILL_ATTRACT_SECONDS) return { timer: 0, attract: true };
-  return { timer: next, attract: false };
+  if (next >= STAGE7_GRILL_ATTRACT_SECONDS) return { timer: 0, attract: true, onGrill: true };
+  return { timer: next, attract: false, onGrill: true };
 }
 
 interface Stage7GrillCell { x: number; z: number; r: number; c: number; mesh: any; }
@@ -630,6 +662,7 @@ interface Stage7Popcorn {
 interface Stage7FlamePillar { x: number; z: number; r: number; c: number; mesh: any; offset: number; hintShown: boolean; }
 let stage7GrillCells: Stage7GrillCell[] = [];
 let stage7GrillTimer: number = 0;
+let stage7GrillWasOn: boolean = false;
 let stage7GrillOffTimer: number = 0;
 let stage7GrillHintShown: boolean = false;
 let stage7LuredEnemies: any[] = [];
@@ -643,11 +676,13 @@ let stage7ColdRoom: { x: number; z: number; r: number; c: number } | null = null
 let stage7ColdHintShown: boolean = false;
 let stage7IronTableRoom: { x: number; z: number } | null = null;
 let stage7SmokePuffs: Array<{ mesh: any; t: number }> = [];
+let stage7SteamBursts: Array<{ mesh: any; t: number }> = [];
 
 /** フロア開始時にギミックの状態を初期化する (見た目は clearStageObjects が片付ける) */
 function resetStage7Gimmicks(): void {
   stage7GrillCells = [];
   stage7GrillTimer = 0;
+  stage7GrillWasOn = false;
   stage7GrillOffTimer = 0;
   stage7GrillHintShown = false;
   stage7LuredEnemies = [];
@@ -661,6 +696,7 @@ function resetStage7Gimmicks(): void {
   stage7ColdHintShown = false;
   stage7IronTableRoom = null;
   stage7SmokePuffs = [];
+  stage7SteamBursts = [];
 }
 
 function spawnStage7GrillCell(x: number, z: number, r: number, c: number): void {
@@ -773,26 +809,71 @@ function spawnStage7SmokePuffs(x: number, z: number): void {
   }
 }
 
-/** 網の上に立ち止まったとき、一番近い敵を寄せる (経路追跡で近づいてくる) */
-function attractStage7NearestEnemy(): void {
-  const player = window.player;
-  if (!player || typeof enemies === 'undefined') return;
-  let nearest: any = null;
-  let nearestD = Infinity;
-  for (const e of enemies) {
-    if (!e || !e.mesh || e.isGuardBoss) continue;
-    if (stage7LuredEnemies.includes(e)) continue;
-    const d = Math.hypot(e.mesh.position.x - player.position.x, e.mesh.position.z - player.position.z);
-    if (d < nearestD) { nearestD = d; nearest = e; }
+/** 鉄板の湯気を動かす (白い粒が上がって消える繰り返し)。strength 0〜1 で強さが変わる */
+function animateStage7Steam(mesh: any, now: number, strength: number): void {
+  const puffs = mesh?.userData?.steamPuffs;
+  if (!Array.isArray(puffs)) return;
+  for (const p of puffs) {
+    const phase = (now * 0.00045 * (0.8 + strength * 0.5) + p.phase) % 1;
+    p.mesh.position.y = 0.35 + phase * (1.1 + strength * 0.5);
+    p.mesh.position.x = p.x + Math.sin(now * 0.002 + p.phase * 9) * 0.08;
+    p.mesh.scale.setScalar((0.85 + phase * 1.1) * (0.85 + strength * 0.4));
+    if (p.mesh.material) p.mesh.material.opacity = (1 - phase) * (0.42 + strength * 0.35);
+    p.mesh.visible = true;
   }
-  if (!nearest) return;
-  // 2026/12/10 変更(逃走フラグ棚卸し): 追跡イベント用の chaseEvent を借りると、
-  // 通常の雑魚との戦闘まで逃走不可になってしまうため、寄せ専用の印に分けた
-  // (追跡の動きは main.ts が chaseEvent と同じ分岐で処理する)。
-  nearest.stage7Lured = true;
-  nearest.chasePathTimer = 0;
-  stage7LuredEnemies.push(nearest);
-  if (typeof window.showToast === 'function') window.showToast('焼けた においに 敵が 寄ってきた！');
+}
+
+/** 網を踏んだときの湯気の噴き出し (白い球が上がって消える) */
+function spawnStage7SteamBurst(x: number, z: number): void {
+  for (let i = 0; i < 5; i++) {
+    const puff = new THREE.Mesh(
+      new THREE.SphereGeometry(0.26 + (i % 3) * 0.08, 8, 6),
+      new THREE.MeshStandardMaterial({ color: 0xffffff, flatShading: true, transparent: true, opacity: 0.6, roughness: 1 })
+    );
+    puff.position.set(x + Math.sin(i * 2.2) * 0.8, 0.4, z + Math.cos(i * 1.8) * 0.8);
+    if (window.scene) window.scene.add(puff);
+    stageDecorations.push(puff);
+    stage7SteamBursts.push({ mesh: puff, t: -i * 0.08 });
+  }
+}
+
+/** 網を踏んだとき、範囲内の敵を寄せる (経路追跡で近づいてくる)。寄せた数を返す */
+function attractStage7GrillEnemies(): number {
+  const player = window.player;
+  if (!player || typeof enemies === 'undefined') return 0;
+  const valid: any[] = [];
+  const candidates: Array<{ x: number; z: number; isGuardBoss?: boolean; stage7Lured?: boolean }> = [];
+  for (const e of enemies) {
+    if (!e || !e.mesh) continue;
+    valid.push(e);
+    candidates.push({
+      x: e.mesh.position.x,
+      z: e.mesh.position.z,
+      isGuardBoss: !!e.isGuardBoss,
+      stage7Lured: stage7LuredEnemies.includes(e),
+    });
+  }
+  const targets = stage7SelectGrillLureTargets(candidates, player.position.x, player.position.z);
+  for (const idx of targets) {
+    const e = valid[idx];
+    // 2026/12/10 変更(逃走フラグ棚卸し): 追跡イベント用の chaseEvent を借りると、
+    // 通常の雑魚との戦闘まで逃走不可になってしまうため、寄せ専用の印に分けた
+    // (追跡の動きは main.ts が chaseEvent と同じ分岐で処理する)。
+    e.stage7Lured = true;
+    e.chasePathTimer = 0;
+    stage7LuredEnemies.push(e);
+  }
+  return targets.length;
+}
+
+/** 網を踏んだ瞬間の発動 (ジューッ音・湯気・敵が気づいた予告) */
+function triggerStage7Grill(g: Stage7GrillCell): void {
+  if (typeof window.SFX !== 'undefined' && typeof window.SFX.grillSizzle === 'function') window.SFX.grillSizzle();
+  spawnStage7SteamBurst(g.x, g.z);
+  const lured = attractStage7GrillEnemies();
+  if (lured > 0 && typeof window.showToast === 'function') {
+    window.showToast('ジューッ！ 焼けたにおいで敵が気づいた！');
+  }
 }
 
 /** 寄せた敵を通常の徘徊に戻す */
@@ -847,24 +928,33 @@ function updateStage7Gimmicks(dt: number): void {
   const now = performance.now();
   const cellConst = typeof window.CELL === 'number' ? window.CELL : 4;
 
-  // --- 火加減: 網のセルの滞在 ---
+  // --- 火加減: 網のセルを踏んだらすぐ寄せる (立ち続けると3秒ごとに再発動) ---
   if (stage7GrillCells.length) {
     let onGrill = false;
+    let activeGrill: Stage7GrillCell | null = null;
+    const airborne = player.position.y > 0.5;
     for (let i = 0; i < stage7GrillCells.length; i++) {
       const g = stage7GrillCells[i]!;
       const dx = Math.abs(player.position.x - g.x);
       const dz = Math.abs(player.position.z - g.z);
-      if (dx <= cellConst / 2 && dz <= cellConst / 2) onGrill = true;
+      const onThis = dx <= cellConst / 2 && dz <= cellConst / 2 && !airborne;
+      if (onThis) { onGrill = true; activeGrill = g; }
       const embers = g.mesh?.userData?.embers;
-      if (embers?.material) embers.material.emissiveIntensity = 0.8 + Math.sin(now * 0.008 + i * 1.7) * 0.25;
+      if (embers?.material) {
+        embers.material.emissiveIntensity = onThis
+          ? 1.45 + Math.sin(now * 0.012 + i * 1.7) * 0.3
+          : 1.0 + Math.sin(now * 0.008 + i * 1.7) * 0.25;
+      }
+      animateStage7Steam(g.mesh, now, onThis ? 1 : 0.45);
       if (!stage7GrillHintShown && Math.hypot(dx, dz) < 4.5) {
         stage7GrillHintShown = true;
-        if (typeof window.showToast === 'function') window.showToast('網の上は 熱い！ 立ち止まると 敵が 寄ってくるよ');
+        if (typeof window.showToast === 'function') window.showToast('熱い鉄板だ！ 踏むと ジューッと焼けて 敵が 寄ってくるよ');
       }
     }
-    const next = stage7GrillNextTimer(onGrill, stage7GrillTimer, dt);
+    const next = stage7GrillNextState(stage7GrillWasOn, onGrill, stage7GrillTimer, dt, airborne);
     stage7GrillTimer = next.timer;
-    if (next.attract) attractStage7NearestEnemy();
+    stage7GrillWasOn = next.onGrill;
+    if (next.attract && activeGrill) triggerStage7Grill(activeGrill);
     if (onGrill) {
       stage7GrillOffTimer = 0;
     } else if (stage7LuredEnemies.length) {
@@ -892,6 +982,7 @@ function updateStage7Gimmicks(dt: number): void {
       if (phase === 'heat') {
         const ph = ((stage7PopcornClock + pop.offset) % STAGE7_POPCORN_PERIOD + STAGE7_POPCORN_PERIOD) % STAGE7_POPCORN_PERIOD;
         const heatT = Math.min(1, ph / STAGE7_POPCORN_POP_AT);
+        animateStage7Steam(pop.mesh, now, 0.4 + heatT * 0.4);
         if (kernel) {
           kernel.visible = true;
           kernel.scale.set(1 + heatT * 0.35, 1.25 + heatT * 0.4, 1 + heatT * 0.35);
@@ -899,6 +990,7 @@ function updateStage7Gimmicks(dt: number): void {
         }
         if (puff) puff.visible = false;
       } else {
+        animateStage7Steam(pop.mesh, now, 1);
         if (kernel) kernel.visible = false;
         if (puff) puff.visible = true;
         // 弾ける瞬間 (弾けている間) に乗っていれば飛ぶ。乗り損ねても次の周期が来る
@@ -943,6 +1035,23 @@ function updateStage7Gimmicks(dt: number): void {
         } else {
           player.position.z = pillar.z - STAGE7_FLAME_BLOCK_RADIUS;
         }
+      }
+    }
+  }
+
+  // --- 網を踏んだときの湯気の噴き出し ---
+  if (stage7SteamBursts.length) {
+    for (let i = stage7SteamBursts.length - 1; i >= 0; i--) {
+      const s = stage7SteamBursts[i]!;
+      s.t += dt;
+      if (s.t < 0) { s.mesh.visible = false; continue; }
+      s.mesh.visible = true;
+      s.mesh.position.y += dt * 1.6;
+      s.mesh.scale.setScalar(1 + s.t * 1.1);
+      if (s.mesh.material) s.mesh.material.opacity = Math.max(0, 0.6 - s.t * 0.55);
+      if (s.t > 1.1) {
+        if (window.scene) window.scene.remove(s.mesh);
+        stage7SteamBursts.splice(i, 1);
       }
     }
   }
@@ -992,3 +1101,23 @@ function updateStage7Gimmicks(dt: number): void {
   }
 }
 window.updateStage7Gimmicks = updateStage7Gimmicks;
+// 撮影・検証用 (getMazeTrapsDebug と同じ作法)
+(window as any).getStage7GrillDebug = () => ({
+  cells: stage7GrillCells.map(g => ({ x: g.x, z: g.z, r: g.r, c: g.c })),
+  popcorns: stage7Popcorns.map(p => ({ x: p.x, z: p.z })),
+  luredCount: stage7LuredEnemies.length,
+  grillTimer: stage7GrillTimer,
+  grillWasOn: stage7GrillWasOn,
+  enemies: (typeof enemies !== 'undefined' && Array.isArray(enemies))
+    ? enemies.map((e: any, i: number) => ({ i, x: e?.mesh?.position?.x, z: e?.mesh?.position?.z, lured: !!e?.stage7Lured, guard: !!e?.isGuardBoss }))
+    : null,
+});
+// 撮影・検証用: 敵の退避と寄せ対象の配置
+(window as any).stage7DebugMoveEnemy = (index: number, x: number, z: number) => {
+  if (typeof enemies === 'undefined' || !Array.isArray(enemies)) return false;
+  const e: any = enemies[index];
+  if (!e || !e.mesh) return false;
+  e.mesh.position.set(x, 0, z);
+  e.homeX = x; e.homeZ = z;
+  return true;
+};

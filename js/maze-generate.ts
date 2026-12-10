@@ -3406,6 +3406,18 @@ let mazeTraps: MazeTrap[] = [];
 let trapStunUntil = 0;      // とげ・杵で動けない間(performance.now() 基準)
 let trapInvulnUntil = 0;    // わなダメージの無敵期間
 let trapHintShown = false;  // このフロアでわなの説明を出したか
+/** わなに近づいたときの案内を出す距離 (判定半径より手前で分かるように) */
+const TRAP_NEAR_HINT_RADIUS = 5;
+let trapNearHintShownKinds = new Set<string>();
+
+/** わなに近づいたときの案内文 (種類ごと、一度だけ出す) (純粋関数) */
+function trapNearHintText(kind: MazeTrapKind): string {
+  if (kind === 'thorn') return 'くりのいがだ！ とげに触れると 少しダメージを受けるよ。避けて通ろう';
+  if (kind === 'press') return 'もちつきの杵だ！ 影が濃くなったら 離れよう';
+  if (kind === 'honey') return 'はちみつの床だ！ 乗ると足が遅くなるよ';
+  return '炭酸の吹き出し口だ！ 泡が出ている間は 押し戻されるよ';
+}
+if (typeof window !== 'undefined') (window as any).trapNearHintText = trapNearHintText;
 
 /** わなの見た目を作る。どれも「見て分かる」形にする。 */
 function buildTrapMesh(kind: MazeTrapKind): { group: any; pestle: any; shadow: any; bubbles: any } {
@@ -3507,6 +3519,7 @@ function clearMazeTraps(): void {
   trapStunUntil = 0;
   trapInvulnUntil = 0;
   trapHintShown = false;
+  trapNearHintShownKinds = new Set<string>();
 }
 if (typeof window !== 'undefined') (window as any).clearMazeTraps = clearMazeTraps;
 
@@ -3650,6 +3663,12 @@ function updateMazeTraps(dt: number): void {
   const pz = player.position.z;
   for (const t of mazeTraps) {
     const dist = Math.hypot(px - t.x, pz - t.z);
+    // 2026/12/10 追加: わなに近づいた時点で一度だけ種類に応じた案内を出す
+    // (ダメージを受けた後ではなく、触れる前に分かるように)
+    if (dist < TRAP_NEAR_HINT_RADIUS && !trapNearHintShownKinds.has(t.kind)) {
+      trapNearHintShownKinds.add(t.kind);
+      if (typeof window.showToast === 'function') window.showToast(trapNearHintText(t.kind));
+    }
     if (t.kind === 'thorn') {
       if (dist < TRAP_THORN_RADIUS && now >= t.cooldownUntil && now >= trapInvulnUntil) {
         t.cooldownUntil = now + TRAP_THORN_COOLDOWN_SEC * 1000;
@@ -4474,7 +4493,10 @@ let jellySlideLastX = 0;
 let jellySlideLastZ = 0;
 let jellySlideStuckT = 0;
 let jellyPitfallTiles: any[] = [];
+let jellyHintShown = false;
 const JELLY_SLIDE_SPEED = 7.5;
+/** ゼリーの床の案内を出す距離 (床の縁から) */
+const JELLY_HINT_DISTANCE = 3.5;
 
 /** 滑る方向を決める (入力ベクトルを正規化。ほぼ0なら null) (純粋関数) */
 function computeJellySlideDirection(vx: number, vz: number): { dx: number; dz: number } | null {
@@ -4492,6 +4514,22 @@ function jellyRectAt(rects: JellyRect[], x: number, z: number): JellyRect | null
   return null;
 }
 if (typeof window !== 'undefined') (window as any).jellyRectAt = jellyRectAt;
+
+/** 座標からゼリーの床の縁までの距離 (床の上なら0) (純粋関数) */
+function jellyRectDistance(rect: JellyRect, x: number, z: number): number {
+  const dx = Math.max(rect.minX - x, 0, x - rect.maxX);
+  const dz = Math.max(rect.minZ - z, 0, z - rect.maxZ);
+  return Math.hypot(dx, dz);
+}
+if (typeof window !== 'undefined') (window as any).jellyRectDistance = jellyRectDistance;
+
+/** ゼリーの床に近づいたときの案内文 (純粋関数) */
+function jellyNearHintText(kind: 'jelly' | 'wet'): string {
+  return kind === 'wet'
+    ? '濡れた床だ！ 乗ると滑って止まれないよ'
+    : 'ゼリーの床だ！ 乗ると滑って止まれないよ';
+}
+if (typeof window !== 'undefined') (window as any).jellyNearHintText = jellyNearHintText;
 
 /**
  * ゼリーの床を敷く (2026/12/09 追加・迷宮再設計 Phase 2)。
@@ -4543,6 +4581,16 @@ function updateJellyFloors(dt: number = 0.016): void {
   if (currentMapMode !== 'stage') return;
   const player = window.player;
   if (!player) return;
+  // 2026/12/10 追加: 床に近づいた時点で一度だけ案内を出す (乗る前に分かるように)
+  if (!jellyHintShown) {
+    for (const rect of jellyRects) {
+      if (jellyRectDistance(rect, player.position.x, player.position.z) < JELLY_HINT_DISTANCE) {
+        jellyHintShown = true;
+        if (typeof window.showToast === 'function') window.showToast(jellyNearHintText(rect.kind));
+        break;
+      }
+    }
+  }
   // 落とし穴は離れたら再び落ちられるようにする
   for (const pit of jellyPitfallTiles) {
     if (pit.used && Math.hypot(player.position.x - pit.x, player.position.z - pit.z) > 3) pit.used = false;
@@ -10713,7 +10761,7 @@ function clearStageObjects(): void {
   if (typeof crackedSecrets !== 'undefined') crackedSecrets = [];
   if (typeof hiddenPitfalls !== 'undefined') hiddenPitfalls = [];
   if (typeof returnLadders !== 'undefined') returnLadders = [];
-  if (typeof jellyRects !== 'undefined') { jellyRects = []; jellySlideDir = null; jellyPitfallTiles = []; }
+  if (typeof jellyRects !== 'undefined') { jellyRects = []; jellySlideDir = null; jellyPitfallTiles = []; jellyHintShown = false; }
 
   // 2026/09/18追加: ステージ6の干潮/満潮バッジ(#stage6-tide-badge)がstopStage6TideCycle()
   // を呼ぶ場所が無く、一度表示されると島マップ等に戻っても最後の表示("満潮"等)が

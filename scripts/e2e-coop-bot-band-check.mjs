@@ -36,6 +36,13 @@ await ctx.addInitScript(() => {
   } catch (e) { /* 保存できない環境では既定のまま */ }
 });
 const page = await ctx.newPage();
+// 外部通信(クラウドセーブ等)は遮断する。ロビーの表示確認が目的で、
+// 外部接続のタイムアウトで起動が止まるのを避けるため
+await page.route('**/*', (route) => {
+  const url = route.request().url();
+  if (url.startsWith('http://127.0.0.1') || url.startsWith('data:') || url.startsWith('blob:')) route.continue();
+  else route.abort();
+});
 const shot = async (name) => { try { await page.screenshot({ path: path.join(OUT, name + '.png'), timeout: 90000 }); } catch (e) { console.log(`(screenshot ${name} skipped: ${String(e && e.message || e).slice(0, 80)})`); } };
 const safeEval = async (fn, arg) => {
   for (let i = 0; i < 30; i++) {
@@ -48,27 +55,62 @@ const safeEval = async (fn, arg) => {
   throw new Error('evaluate が繰り返し失敗');
 };
 
-await page.goto(BASE, { waitUntil: 'commit' });
-// タイトル→新規開始→島到達まで待つ
-for (let i = 0; i < 60; i++) {
-  const ready = await safeEval(() => !!(window.CoopBattle && window.STAGES));
-  if (ready) break;
-  await sleep(1000);
+console.log('goto', BASE);
+await page.goto(BASE, { waitUntil: 'domcontentloaded', timeout: 120000 });
+console.log('loaded');
+// タイトルを進めてゲームを起動する(ロビー表示に CoopBattle の読み込みが要るため)
+const waitShown = async (id, ms = 180000) => {
+  await page.waitForFunction((elId) => {
+    const el = document.getElementById(elId);
+    if (!el) return false;
+    const c = getComputedStyle(el); const r = el.getBoundingClientRect();
+    return c.display !== 'none' && c.visibility !== 'hidden' && r.width > 0 && r.height > 0;
+  }, id, { timeout: ms, polling: 500 });
+};
+const clickCenter = async (selector) => {
+  const box = await safeEval((sel) => {
+    const el = document.querySelector(sel);
+    if (!el) return null;
+    const r = el.getBoundingClientRect();
+    if (r.width === 0 || r.height === 0) return null;
+    return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+  }, selector);
+  if (!box) return false;
+  await page.mouse.click(box.x, box.y).catch(() => {});
+  return true;
+};
+await waitShown('title-tap-start');
+console.log('title shown');
+{
+  const t0 = Date.now();
+  for (;;) {
+    await clickCenter('#title-tap-start');
+    await sleep(800);
+    const shown = await safeEval(() => {
+      const el = document.getElementById('btn-title-new');
+      return !!el && el.offsetParent !== null;
+    });
+    if (shown) break;
+    if (Date.now() - t0 > 120000) throw new Error('タイトルメニューが開かない');
+  }
 }
+await clickCenter('#btn-title-new');
+console.log('new game clicked');
+// 確認ダイアログが出たら肯定側を押す
+await sleep(1500);
 await safeEval(() => {
-  const btns = [...document.querySelectorAll('button')];
-  const b = btns.find(x => /はじめから|新規|スタート/.test(x.textContent || ''));
-  if (b) b.click();
+  const dlg = document.querySelector('.confirm-dialog, #confirm-dialog, .modal.show');
+  if (!dlg) return;
+  const btns = [...dlg.querySelectorAll('button')];
+  const ok = btns.find(b => /はい|はじめる|OK/.test(b.textContent || ''));
+  if (ok) ok.click();
 });
-for (let i = 0; i < 90; i++) {
-  const onIsland = await safeEval(() => {
-    const el = document.querySelector('#island-ui, .island-ui, #hud');
-    return !!el && el.offsetParent !== null || !!window.TRAINER;
-  });
-  if (onIsland) break;
-  await sleep(1000);
-}
-await sleep(2000);
+await waitShown('btn-appearance-start');
+console.log('appearance shown');
+await clickCenter('#btn-appearance-start');
+await page.waitForFunction(() => !!(window.CoopBattle && window.STAGES), { timeout: 180000, polling: 500 });
+console.log('coopbattle ready');
+await sleep(1000);
 
 // ロビーを開き、テスト用セッションで候補を表示する
 const setup = await safeEval(() => {

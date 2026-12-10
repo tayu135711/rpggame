@@ -249,8 +249,8 @@ console.log('--- 3) ギョーザ忍者 ---');
 {
   const g = ctx.buildGyozaNinja();
   const ms = meshes(g);
-  // 目(円錐): 管の前面(z=0.53)の前に出す
-  const eyes = ms.filter((o) => o.geometry.type === 'ConeGeometry' && approx(o.position.y, 0.44) && approx(Math.abs(o.position.x), 0.12));
+  // 目(丸い目): 管の前面(z=0.53)の前に出す
+  const eyes = ms.filter((o) => o.geometry.type === 'SphereGeometry' && approx(geoParam(o, 'radius'), 0.042, 0.005) && approx(o.position.y, 0.44) && approx(Math.abs(o.position.x), 0.12));
   check('ギョーザの目が2つある', eyes.length === 2);
   check('ギョーザの目が管の前面の外にある', eyes.length === 2 && eyes.every((o) => o.position.z > 0.53));
   // ハチマキ: 管の前面に出て、幅0.36
@@ -624,8 +624,8 @@ console.log('--- 18) ハンバーグ小僧 ---');
     if (bb.max.z > 0.44 && bb.max.z < 0.48 && bb.min.z > 0.38) smileOk = true;
   });
   check('スカルプトの笑顔がパティの前面に出ている', smileOk);
-  // スカルプトの焼き目のバー: 4本、z=0.33、短い(高さ0.2)
-  const charBars = ms.filter((o) => o.geometry.type === 'BoxGeometry' && approx(geoParam(o, 'height'), 0.2) && approx(o.position.z, 0.33));
+  // スカルプトの焼き目のバー: 4本、z=0.33、短い(高さ0.12、目の下)
+  const charBars = ms.filter((o) => o.geometry.type === 'BoxGeometry' && approx(geoParam(o, 'height'), 0.12) && approx(o.position.z, 0.33) && approx(o.position.y, 0.37));
   check('スカルプトの焼き目のバーが4本あり、パティの前面に出ている', charBars.length === 4);
   // スカルプトの目は無い(54)
   const sEyes = ms.filter((o) => isWhite(o) && approx(o.position.y, 0.55) && approx(Math.abs(o.position.x), 0.13));
@@ -845,10 +845,10 @@ console.log('--- 40) からあげ番長 ---');
 {
   const g = ctx.buildKaraageBoss();
   const ms = meshes(g);
-  const collar = ms.filter((o) => o.geometry.type === 'BoxGeometry' && approx(geoParam(o, 'width'), 0.4, 0.005) && approx(geoParam(o, 'height'), 0.14, 0.005) && approx(o.position.y, 0.68));
+  const collar = ms.filter((o) => o.geometry.type === 'BoxGeometry' && approx(geoParam(o, 'width'), 0.32, 0.005) && approx(geoParam(o, 'height'), 0.08, 0.005) && approx(o.position.y, 0.72));
   check('からあげ番長の襟が本体に載っている', collar.length === 1);
-  const cones = ms.filter((o) => o.geometry.type === 'ConeGeometry' && approx(o.position.y, 0.78));
-  check('スカルプトのコーンが3個あり、本体の上面に載っている', cones.length === 3);
+  const topBumps = ms.filter((o) => o.geometry.type === 'SphereGeometry' && approx(o.position.y, 0.78) && approx(o.scale.x, 0.07, 0.005));
+  check('スカルプトの衣の盛り上がりが3個あり、本体の上面に載っている', topBumps.length === 3);
   const sEyes = ms.filter((o) => isWhite(o) && approx(o.position.y, 0.54) && approx(Math.abs(o.position.x), 0.14));
   check('スカルプトの目は無い(二重目)', sEyes.length === 0);
 }
@@ -859,7 +859,7 @@ console.log('--- 43) ソーセージ ---');
   const sEyes = ms.filter((o) => isWhite(o) && approx(o.position.y, 0.63) && approx(Math.abs(o.position.x), 0.1));
   check('スカルプトの目は無い(二重目)', sEyes.length === 0);
   // ベースの目は残っている(渦の先端、y=0.72)
-  const baseEyes = ms.filter((o) => o.geometry.type === 'SphereGeometry' && approx(geoParam(o, 'radius'), 0.04, 0.005) && approx(o.position.y, 0.72) && approx(o.position.z, 0.14));
+  const baseEyes = ms.filter((o) => o.geometry.type === 'SphereGeometry' && approx(geoParam(o, 'radius'), 0.05, 0.005) && approx(o.position.y, 0.72) && approx(o.position.z, 0.14));
   check('ベースの目が残っている', baseEyes.length === 2);
 }
 console.log('--- 44) しゃぶしゃぶ ---');

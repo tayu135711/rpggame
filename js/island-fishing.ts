@@ -708,6 +708,12 @@ function addCaughtFishToStock(catchInfo: { name: string; sizeCm: number }, sea =
   }
   syncFishCounts();
   window.fishCount = fishCount;
+  // 2026/12/10 追加(お宝地図): ブリ/マグロを釣ると海のお宝 t2a の地図
+  if ((catchInfo.name === 'ブリ' || catchInfo.name === 'マグロ'
+    || (lastFishingDoubleCatch && (lastFishingDoubleCatch.name === 'ブリ' || lastFishingDoubleCatch.name === 'マグロ')))
+    && typeof (window as any).grantTreasureMap === 'function') {
+    (window as any).grantTreasureMap('t2a');
+  }
   updateFishUI();
   if (typeof saveGame === 'function') saveGame(false);
 }

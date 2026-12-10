@@ -161,6 +161,125 @@ function sailTreasureCollected(id: string): boolean {
   return !!flags['treasure_' + id];
 }
 
+/* ---------------------------------------------------------
+   お宝地図ゲート (2026/12/10 追加・ユーザー決定)
+   海のお宝8か所は、それぞれのお宝地図を手に入れるまで
+   海図の印も現地の光も出ず、引き上げもできない。
+   地図の入手経路は分散させ、豪華なお宝ほど後半に置く:
+   - t1a (800): やること帳「釣りを楽しむ」つりざお2段階目の報酬受取
+   - t1b (800): 金の宝箱の地図枠 (30%抽選、ステージ5以降の金箱は確定)
+   - t2a (1500): ブリ/マグロの初釣り
+   - t2b (1500): でかクジラとの初遭遇
+   - t3a (2500): ステージ7〜12のボス再戦箱の初回
+   - t3b (2500): 甲羅の島への初上陸
+   - t4a (4000): 巨大な影を初めてまく
+   - t4b (4000): ステージ13〜16・イベントのボス再戦箱の初回
+   条件を満たし済みの既存セーブは、航行開始・海図表示・各イベント時に
+   遅延付与される。回収済みのお宝の地図は付与しない (回収済みのまま)。
+--------------------------------------------------------- */
+function sailTreasureMapOwned(id: string): boolean {
+  const flags: any = (typeof window.storyFlags !== 'undefined') ? window.storyFlags
+    : ((typeof storyFlags !== 'undefined') ? storyFlags : {});
+  return !!flags['treasure_map_' + id];
+}
+
+function sailTreasureMapGrantable(id: string): boolean {
+  return !sailTreasureMapOwned(id) && !sailTreasureCollected(id);
+}
+
+/** お宝地図を渡す。既に持っている・回収済みのときは何もしない */
+function sailGrantTreasureMap(id: string, opts?: { silent?: boolean }): boolean {
+  if (!sailTreasureMapGrantable(id)) return false;
+  const flags: any = (typeof window.storyFlags !== 'undefined') ? window.storyFlags
+    : ((typeof storyFlags !== 'undefined') ? storyFlags : {});
+  flags['treasure_map_' + id] = true;
+  const st = sailTreasures.find(t => t.def.id === id);
+  if (st && st.mesh) st.mesh.visible = true;
+  if (!opts || !opts.silent) {
+    if (typeof (window as any).SFX !== 'undefined' && typeof (window as any).SFX.fanfare === 'function') (window as any).SFX.fanfare();
+    if (typeof showToast === 'function') showToast('お宝地図を手に入れた！ 海図に お宝の印が ついたよ', { duration: 4000 });
+  }
+  if (typeof saveGame === 'function') saveGame(false);
+  return true;
+}
+(window as any).grantTreasureMap = sailGrantTreasureMap;
+(window as any).sailTreasureMapOwned = sailTreasureMapOwned;
+
+interface SailTreasureMapEligibilityCtx {
+  todoFishingR2Claimed: boolean;
+  rareFishInStock: boolean;
+  whaleSeen: boolean;
+  turtleLanded: boolean;
+  shadowSeen: boolean;
+}
+
+/** 宝箱以外の経路で地図の入手条件を満たしているか (純粋関数) */
+function sailTreasureMapEligible(id: string, ctx: SailTreasureMapEligibilityCtx): boolean {
+  switch (id) {
+    case 't1a': return ctx.todoFishingR2Claimed;
+    case 't2a': return ctx.rareFishInStock;
+    case 't2b': return ctx.whaleSeen;
+    case 't3b': return ctx.turtleLanded;
+    case 't4a': return ctx.shadowSeen;
+    default: return false;
+  }
+}
+
+/** 条件を満たしている地図をまとめて付与する (既存セーブの遅延付与もここ) */
+function sailCheckTreasureMapGrants(): void {
+  const flags: any = (typeof window.storyFlags !== 'undefined') ? window.storyFlags
+    : ((typeof storyFlags !== 'undefined') ? storyFlags : {});
+  const fishInv: any = (typeof (window as any).fishInventory !== 'undefined') ? (window as any).fishInventory : {};
+  const ctx: SailTreasureMapEligibilityCtx = {
+    todoFishingR2Claimed: (typeof openedChestIds !== 'undefined') && openedChestIds.has('todo-reward:fishing:r2'),
+    rareFishInStock: (fishInv['ブリ'] || 0) > 0 || (fishInv['マグロ'] || 0) > 0,
+    whaleSeen: sailGiantSeen('whale'),
+    turtleLanded: !!flags.giantTurtleLanded,
+    shadowSeen: sailGiantSeen('shadow'),
+  };
+  for (const def of SAIL_TREASURES) {
+    if (sailTreasureMapEligible(def.id, ctx)) sailGrantTreasureMap(def.id);
+  }
+}
+(window as any).checkTreasureMapGrants = sailCheckTreasureMapGrants;
+
+interface SailTreasureMapChestInput {
+  rarity: string;
+  stageNo: number | null;
+  isBossReward: boolean;
+  isFirstClearReward: boolean;
+  starCapped: boolean;
+  chestId: string | null;
+}
+
+/**
+ * 宝箱の地図枠 (純粋関数)。地図が出るときはその地図のIDを返す。
+ * 金の宝箱は t1b の枠 (30%抽選、ステージ5以降は確定が天井)。
+ * ボス再戦箱は帯ごとに t3a / t4b を初回だけ出す。試練(EX)箱は対象外。
+ * 隠しの金箱 (星上限つき) には地図を入れない。
+ */
+function sailTreasureMapForChest(
+  input: SailTreasureMapChestInput,
+  owned: (id: string) => boolean,
+  collected: (id: string) => boolean,
+  rand: () => number,
+): string | null {
+  const grantable = (id: string) => !owned(id) && !collected(id);
+  if (input.rarity === 'gold' && !input.starCapped && grantable('t1b')) {
+    if ((input.stageNo !== null && input.stageNo >= 5) || rand() < 0.3) return 't1b';
+    return null;
+  }
+  if (input.rarity === 'bossGold' && input.isBossReward && !input.isFirstClearReward) {
+    if (/^stage10-ex\d+-boss-reward-chest$/.test(input.chestId || '')) return null;
+    const s = input.stageNo;
+    if (s !== null && s >= 7 && s <= 12 && grantable('t3a')) return 't3a';
+    if (s !== null && s >= 13 && grantable('t4b')) return 't4b';
+  }
+  return null;
+}
+(window as any).treasureMapForChest = (input: SailTreasureMapChestInput) =>
+  sailTreasureMapForChest(input, sailTreasureMapOwned, sailTreasureCollected, Math.random);
+
 /** 海のお宝を引き上げる。bonusRawCoins は引き上げミニゲームの完璧ボーナス(未換算) */
 function sailCollectTreasure(id: string, bonusRawCoins: number = 0): void {
   const def = SAIL_TREASURES.find(t => t.id === id);
@@ -437,7 +556,8 @@ function sailSalvageClose(collected: boolean): void {
 
 function sailStartSalvage(id: string): void {
   const def = SAIL_TREASURES.find(t => t.id === id);
-  if (!def || sailTreasureCollected(id) || sailSalvageOpen) return;
+  // 2026/12/10 追加(お宝地図): 地図がないお宝は引き上げられない
+  if (!def || sailTreasureCollected(id) || !sailTreasureMapOwned(id) || sailSalvageOpen) return;
   sailSalvageEls = sailSalvageBuildDom();
   sailSalvageState = sailSalvageNewState(def, sailSalvageFailsByTreasure[def.id] || 0, Math.random);
   sailSalvageOpen = true;
@@ -1426,6 +1546,14 @@ function sailPresenceLook(look: SailSeaLookDef, presence: number): SailSeaLookDe
    状態
 --------------------------------------------------------- */
 let sailVisitedPorts: Set<number> = new Set();
+/** 開けた海域 (2026/12/10 追加・海図の段階開示): 海図で島の形と名前が見える海域。
+ *  その海域に入ったか、その海域の港を発見したときに開く。第1海域は出航時点で開く */
+let sailRevealedAreas: Set<number> = new Set([1]);
+/** 前回の海図表示時点で開けていた海域 (めくる演出の対象判定用。セーブには残さない) */
+let sailChartShownRevealed: Set<number> = new Set([1]);
+/** めくる演出の進行 (対象海域と 0〜1 の進み具合。演出中だけ使う) */
+let sailChartAnimAreas: Set<number> = new Set();
+let sailChartAnimT = 1;
 let sailingActive = false;
 let sailSeaBuilt = false;
 let sailAreaGroups: Map<number, any> = new Map();
@@ -1667,6 +1795,48 @@ function isSailDiscoveryBlocked(stageNo: number): boolean {
 function markSailPortVisited(stageNo: number): void {
   if (!SAIL_PORT_NOS.includes(stageNo)) return;
   sailVisitedPorts.add(stageNo);
+  // 港を発見した海域は海図で開ける (2026/12/10 海図の段階開示)
+  const port = sailPortByStage(stageNo);
+  if (port) sailMarkAreaRevealed(port.areaId);
+}
+
+/**
+ * 開けた海域の補完 (2026/12/10 追加・海図の段階開示。純粋関数)。
+ * セーブの revealedAreas に加え、発見済み港の海域・解放お知らせ済みの海域・
+ * 入った記録 (areaSeen) の海域を開けた扱いにする。旧セーブでも到達済みの
+ * 海域が開けた状態で始まる。第1海域は常に対象。
+ */
+function sailCompleteRevealedAreas(
+  saved: any,
+  visitedPorts: Set<number>,
+  announcedAreas: Set<number>,
+  seenAreaIds: number[],
+  ports: SailPortDef[],
+  areaIds: number[]
+): Set<number> {
+  const out = new Set<number>([1]);
+  const add = (v: any) => {
+    const id = Math.floor(Number(v));
+    if (areaIds.includes(id)) out.add(id);
+  };
+  if (Array.isArray(saved)) saved.forEach(add);
+  ports.forEach(p => { if (visitedPorts.has(p.stageNo)) out.add(p.areaId); });
+  announcedAreas.forEach(add);
+  (seenAreaIds || []).forEach(add);
+  return out;
+}
+
+/** 海域を開けた扱いにする (入った・港を発見したとき)。新しく開けたらセーブする */
+function sailMarkAreaRevealed(areaId: number): void {
+  if (!SAIL_AREAS.some(a => a.id === areaId)) return;
+  if (sailRevealedAreas.has(areaId)) return;
+  sailRevealedAreas.add(areaId);
+  if (typeof saveGame === 'function') saveGame(false);
+}
+
+/** 海図で開けている海域か (島の形と名前が見えるか) */
+function sailIsAreaRevealed(areaId: number): boolean {
+  return sailRevealedAreas.has(areaId);
 }
 
 /** ステージ11の島影が見える状態か (発見済み、またはこの航行で姿を見つけた) */
@@ -1747,14 +1917,16 @@ function sailChartTargetPoint(
   areaId: number,
   ports: SailPortDef[],
   gates: SailGateDef[],
-  homeDock: { x: number; z: number }
+  homeDock: { x: number; z: number },
+  // 2026/12/10 追加(段階開示): 入っていない海域の名前は案内でも伏せる
+  revealed: (areaId: number) => boolean = () => true
 ): { x: number; z: number; name: string; shoreAdjust: number; arriveRadius: number } | null {
   if (target.areaId !== areaId) {
     const gate = sailNextGateToward(areaId, target.areaId, gates);
     if (!gate) return null;
     return {
       x: gate.x, z: gate.z,
-      name: `${sailAreaById(gate.toAreaId).name}へのゲート`,
+      name: revealed(gate.toAreaId) ? `${sailAreaById(gate.toAreaId).name}へのゲート` : '次の海へのゲート',
       shoreAdjust: 0,
       arriveRadius: SAIL_GATE_RADIUS,
     };
@@ -1806,7 +1978,8 @@ function sailChartTargetPoint(
 interface SailChartPanel { areaId: number; x: number; y: number; w: number; h: number; headerH: number }
 function sailChartLayout(w: number, h: number): SailChartPanel[] {
   const gap = 8;
-  const headerH = 24;
+  // 2026/12/10 変更(段階開示): 海域名を大きく読めるようヘッダーを高くした
+  const headerH = 30;
   const panelW = (w - gap * (SAIL_AREAS.length + 1)) / SAIL_AREAS.length;
   const panelH = h - gap * 2;
   return SAIL_AREAS.map((area, i) => ({
@@ -1849,11 +2022,16 @@ function sailChartBuildMarkers(
   // 2026/12/09 追加(ボスラッシュ20連戦): ステージ17クリア後だけ謎のゲートを出す
   bossRushUnlocked: () => boolean = () => false,
   // 2026/12/10 追加(無限の島): ステージ17クリア後だけ霧の島を出す
-  infiniteUnlocked: () => boolean = () => false
+  infiniteUnlocked: () => boolean = () => false,
+  // 2026/12/10 追加(海図の段階開示): 開けていない海域の島・マーカー・名前は一切出さない
+  revealed: (areaId: number) => boolean = () => true,
+  // 2026/12/10 追加(お宝地図): 地図を手に入れたお宝だけ印を出す
+  treasureMapOwned: (id: string) => boolean = () => true
 ): SailChartMarker[] {
   const markers: SailChartMarker[] = [];
   const panelOf = (areaId: number) => panels.find(p => p.areaId === areaId) || panels[0]!;
   SAIL_PORTS.forEach(port => {
+    if (!revealed(port.areaId)) return;
     if (port.kind === 'hidden' && !stage11Visible) return;
     if (!visited.has(port.stageNo) && !stageUnlocked(port.stageNo)) return;
     const area = sailAreaById(port.areaId);
@@ -1872,7 +2050,7 @@ function sailChartBuildMarkers(
   }
   // 2026/12/08 追加: 巨大生物の気配 (開いている海域だけ)
   SAIL_GIANTS.forEach(giant => {
-    if (!isOpen(giant.areaId)) return;
+    if (!isOpen(giant.areaId) || !revealed(giant.areaId)) return;
     const area = sailAreaById(giant.areaId);
     const [x, y] = sailChartWorldToPanel(area, giant.homeX, giant.homeZ, sailChartMapRect(panelOf(giant.areaId)));
     markers.push({
@@ -1882,7 +2060,7 @@ function sailChartBuildMarkers(
   });
   // 2026/12/10 追加: 渦潮ブーストの位置 (開いている海域だけ)
   SAIL_WHIRLPOOLS.forEach(whirl => {
-    if (!isOpen(whirl.areaId)) return;
+    if (!isOpen(whirl.areaId) || !revealed(whirl.areaId)) return;
     const area = sailAreaById(whirl.areaId);
     const [x, y] = sailChartWorldToPanel(area, whirl.x, whirl.z, sailChartMapRect(panelOf(whirl.areaId)));
     markers.push({
@@ -1891,7 +2069,7 @@ function sailChartBuildMarkers(
     });
   });
   SAIL_TREASURES.forEach(treasure => {
-    if (!isOpen(treasure.areaId) || treasureCollected(treasure.id)) return;
+    if (!isOpen(treasure.areaId) || !revealed(treasure.areaId) || treasureCollected(treasure.id) || !treasureMapOwned(treasure.id)) return;
     const area = sailAreaById(treasure.areaId);
     const [x, y] = sailChartWorldToPanel(area, treasure.x, treasure.z, sailChartMapRect(panelOf(treasure.areaId)));
     markers.push({
@@ -1900,16 +2078,18 @@ function sailChartBuildMarkers(
     });
   });
   SAIL_GATES.forEach(gate => {
+    if (!revealed(gate.areaId)) return;
     const area = sailAreaById(gate.areaId);
     const [x, y] = sailChartWorldToPanel(area, gate.x, gate.z, sailChartMapRect(panelOf(gate.areaId)));
     markers.push({
       kind: 'gate', areaId: gate.areaId, stageNo: 0, toAreaId: gate.toAreaId,
       // 2026/12/08 変更: まだ開いていない海域の名前は伏せる
-      name: isOpen(gate.toAreaId) ? gate.label : null, visited: false, open: isOpen(gate.toAreaId), x, y, r: 9,
+      // 2026/12/10 変更(段階開示): 解放済みでも入っていない海域の名前は伏せる
+      name: isOpen(gate.toAreaId) && revealed(gate.toAreaId) ? gate.label : null, visited: false, open: isOpen(gate.toAreaId), x, y, r: 9,
     });
   });
   // 2026/12/09 追加(ボスラッシュ20連戦): 謎のゲート(第4海域)。解放前は出さない
-  if (bossRushUnlocked()) {
+  if (bossRushUnlocked() && revealed(4)) {
     const gate = (typeof window !== 'undefined' && (window as any).BOSS_RUSH_GATE) || { areaId: 4, x: 3000, z: 155 };
     const area = sailAreaById(gate.areaId);
     const [x, y] = sailChartWorldToPanel(area, gate.x, gate.z, sailChartMapRect(panelOf(gate.areaId)));
@@ -1919,7 +2099,7 @@ function sailChartBuildMarkers(
     });
   }
   // 2026/12/10 追加(無限の島): 霧の島(第4海域)。解放前は出さない
-  if (infiniteUnlocked()) {
+  if (infiniteUnlocked() && revealed(4)) {
     const pos = (typeof window !== 'undefined' && (window as any).INFINITE_ISLAND_POS) || { areaId: 4, x: 3000, z: -290 };
     const area = sailAreaById(pos.areaId);
     const [x, y] = sailChartWorldToPanel(area, pos.x, pos.z, sailChartMapRect(panelOf(pos.areaId)));
@@ -1943,7 +2123,8 @@ function sailChartTargetFromMarker(marker: SailChartMarker): SailChartTarget | n
   if (marker.kind === 'treasure') return null; // お宝も目印だけ
   if (marker.kind === 'whirlpool') return null; // 渦潮も目印だけ
   if (marker.kind === 'gate') {
-    return { kind: 'gate', areaId: marker.areaId, stageNo: 0, toAreaId: marker.toAreaId, name: `${marker.name || ''}へのゲート` };
+    // 2026/12/10 変更(段階開示): 入っていない海域へのゲートは行き先の名前を伏せる
+    return { kind: 'gate', areaId: marker.areaId, stageNo: 0, toAreaId: marker.toAreaId, name: marker.name ? `${marker.name}へのゲート` : '次の海へのゲート' };
   }
   // 2026/12/09 追加(ボスラッシュ20連戦): 謎のゲートも行き先にできる
   if (marker.kind === 'bossRush') {
@@ -2022,12 +2203,14 @@ function sailIsShipDockUsable(stageNo: number): boolean {
 /* ---------------------------------------------------------
    セーブ (任意項目 sailing)。「航行中」の状態は保存しない。
 --------------------------------------------------------- */
-function getSailingSaveState(): { visitedPorts: number[]; announcedAreas: number[]; announcedReveals: number[]; shipDock: number; departedOnce: boolean; shipParts?: any; hullHp?: number } {
+function getSailingSaveState(): { visitedPorts: number[]; announcedAreas: number[]; announcedReveals: number[]; revealedAreas: number[]; shipDock: number; departedOnce: boolean; shipParts?: any; hullHp?: number } {
   // クリア済みの島は保存にも発見済みとして残す (判定は isSailPortVisited 側でも
   // 進行記録を見るが、記録自体をそろえておくと次回以降の表示が安定する)
   backfillSailVisitedPorts();
-  const state: { visitedPorts: number[]; announcedAreas: number[]; announcedReveals: number[]; shipDock: number; departedOnce: boolean; shipParts?: any; hullHp?: number } = {
+  const state: { visitedPorts: number[]; announcedAreas: number[]; announcedReveals: number[]; revealedAreas: number[]; shipDock: number; departedOnce: boolean; shipParts?: any; hullHp?: number } = {
     visitedPorts: Array.from(sailVisitedPorts).sort((a, b) => a - b),
+    // 2026/12/10 追加: 海図で開けた海域 (段階開示)。読み込み時に他記録から補完する
+    revealedAreas: Array.from(sailRevealedAreas).sort((a, b) => a - b),
     // 2026/12/07 追加: 海域解放のお知らせを出した海域 (二重に出さないため)
     announcedAreas: Array.from(sailAnnouncedAreas).sort((a, b) => a - b),
     // 2026/12/07 追加: ステージ解放の演出を出し終えたステージ (二重に出さないため)
@@ -2094,6 +2277,21 @@ function restoreSailingSaveState(state: any): void {
     });
   }
   sailEnsureAreaNoticeWatcher();
+  // 2026/12/10 追加: 海図で開けた海域の復元。項目が無い旧セーブは発見済み港・
+  // 解放お知らせ済み・入った記録 (areaSeen) から補完し、到達済みの海域が
+  // 開けた状態で始まる。復元時点の開け具合は「表示済み」としてめくる演出の
+  // 対象から外す (昔開けた海域の演出が遡って出ないように)。
+  {
+    const flags: any = (typeof window.storyFlags !== 'undefined') ? window.storyFlags
+      : ((typeof storyFlags !== 'undefined') ? storyFlags : {});
+    const seenAreaIds = SAIL_AREAS.filter(a => !!flags['areaSeen_' + a.id]).map(a => a.id);
+    sailRevealedAreas = sailCompleteRevealedAreas(
+      state ? state.revealedAreas : undefined,
+      sailVisitedPorts, sailAnnouncedAreas, seenAreaIds,
+      SAIL_PORTS, SAIL_AREAS.map(a => a.id)
+    );
+    sailChartShownRevealed = new Set(sailRevealedAreas);
+  }
   // 2026/12/07 追加: 船の停泊港の復元。項目が無い旧セーブは拠点の島 (0)。
   // 発見記録や海域の開閉と食い違う値 (手編集セーブ等) も拠点の島へ戻す。
   sailShipDockStageNo = sailNormalizeShipDock(state ? state.shipDock : undefined, SAIL_PORT_NOS);
@@ -3613,7 +3811,8 @@ function buildSailAreaGroup(area: SailAreaDef): any {
     ring.position.y = 0.15;
     g.add(ring);
     g.position.set(def.x, 0, def.z);
-    g.visible = !sailTreasureCollected(def.id);
+    // 2026/12/10 追加(お宝地図): 地図を手に入れるまで現地の光は出さない
+    g.visible = !sailTreasureCollected(def.id) && sailTreasureMapOwned(def.id);
     group.add(g);
     sailTreasures.push({ def, mesh: g });
   });
@@ -3972,6 +4171,9 @@ function startSailing(startStageNo?: number): void {
   if (typeof (window as any).SFX !== 'undefined' && typeof (window as any).SFX.shipWhistle === 'function') (window as any).SFX.shipWhistle();
   buildSailSea();
   sailCurrentAreaId = departurePort ? departurePort.areaId : 1;
+  sailMarkAreaRevealed(sailCurrentAreaId);
+  // 2026/12/10 追加(お宝地図): 条件を満たし済みの地図を出航時に付与する
+  sailCheckTreasureMapGrants();
   sailRefreshGateVisuals();
   sailRefreshHiddenIsland();
   sailApplyAreaVisibility();
@@ -4213,6 +4415,7 @@ function sailTravelThroughGate(gate: SailGateDef): void {
     try {
       sailCurrentAreaId = gate.toAreaId;
       sailPlayAreaBgm();
+      sailMarkAreaRevealed(sailCurrentAreaId);
       const boat = sailBoat();
       if (boat) {
         boat.position.set(gate.spawnX, 0, gate.spawnZ);
@@ -4348,6 +4551,7 @@ function sailDoFastTravel(stageNo: number): void {
           const arrival = sailPortArrival(port);
           sailCurrentAreaId = port.areaId;
           sailPlayAreaBgm();
+          sailMarkAreaRevealed(sailCurrentAreaId);
           boat.position.set(arrival.x, 0, arrival.z);
           sailHeading = arrival.heading;
           sailCamYaw = arrival.heading;
@@ -4585,7 +4789,7 @@ function sailMaybeShowPrompt(): void {
   // 2026/12/08 追加: 海のお宝
   let treasureDef: SailTreasureDef | null = null;
   let treasureDist = Infinity;
-  SAIL_TREASURES.filter(t => t.areaId === sailCurrentAreaId && !sailTreasureCollected(t.id)).forEach(t => {
+  SAIL_TREASURES.filter(t => t.areaId === sailCurrentAreaId && !sailTreasureCollected(t.id) && sailTreasureMapOwned(t.id)).forEach(t => {
     const d = Math.hypot(bx - t.x, bz - t.z);
     if (d < treasureDist) { treasureDist = d; treasureDef = t; }
   });
@@ -5126,6 +5330,8 @@ function sailUpdateBigShipPresence(dt: number, now: number, bx: number, bz: numb
 --------------------------------------------------------- */
 function sailGiantToastFirst(state: SailGiantState, text: string): void {
   if (!sailGiantMarkSeen(state.def.id)) return;
+  // 2026/12/10 追加(お宝地図): でかクジラ初遭遇で t2b の地図
+  sailCheckTreasureMapGrants();
   // 2026/12/09 追加(会話選択肢の拡大): 初回遭遇はトーストではなく会話で出し、返事を3トーンで選ぶ
   if (typeof showDialogue !== 'function') {
     if (typeof showToast === 'function') showToast(text);
@@ -5284,6 +5490,8 @@ function sailUpdateGiants(dt: number, now: number, holdPosition: boolean): void 
             } else if (typeof showToast === 'function') {
               showToast('影を まいた！');
             }
+            // 2026/12/10 追加(お宝地図): 影を初めてまくと t4a の地図
+            sailCheckTreasureMapGrants();
           }
         } else {
           st.escapeHold = 0;
@@ -5335,6 +5543,8 @@ function sailLandOnTurtle(): void {
     if (typeof showToast === 'function') showToast('甲羅の島で ひとやすみした。なかま全員 かんぜんかいふく！');
   }
   if (typeof (window as any).SFX !== 'undefined' && typeof (window as any).SFX.cure === 'function') (window as any).SFX.cure();
+  // 2026/12/10 追加(お宝地図): 甲羅の島への初上陸で t3b の地図
+  sailCheckTreasureMapGrants();
   if (typeof saveGame === 'function') saveGame(false);
 }
 (window as any).sailLandOnTurtle = sailLandOnTurtle;
@@ -6116,13 +6326,15 @@ function sailHudGuidance(
   isOpen: (areaId: number) => boolean,
   isVisited: (stageNo: number) => boolean,
   stage11Visible: boolean,
-  homeDock: { x: number; z: number }
+  homeDock: { x: number; z: number },
+  // 2026/12/10 追加(段階開示): 入っていない海域の名前は案内でも伏せる
+  revealed: (areaId: number) => boolean = () => true
 ): { text: string; arrived: boolean } {
   const arrowTo = (tx: number, tz: number) =>
     sailBearingArrow(sailAngleDiff(camYaw, sailBearingTo(bx, bz, tx, tz)));
   // 海図で選んだ行き先
   if (target) {
-    const point = sailChartTargetPoint(target, areaId, ports, gates, homeDock);
+    const point = sailChartTargetPoint(target, areaId, ports, gates, homeDock, revealed);
     if (point) {
       const dist = Math.hypot(bx - point.x, bz - point.z);
       const arrived = target.areaId === areaId && dist <= point.arriveRadius;
@@ -6134,8 +6346,9 @@ function sailHudGuidance(
   // 近い閉じたゲートは、解放条件つきで知らせる (開いていないことが分かりにくい、への対応)
   if (near.closed && near.closed.dist < 24) {
     const toArea = sailAreaById(near.closed.gate.toAreaId);
+    const toName = revealed(toArea.id) ? toArea.name : '次の海';
     return {
-      text: `🔒 ${toArea.name}へのゲート ${arrowTo(near.closed.gate.x, near.closed.gate.z)} あと${Math.round(near.closed.dist)}m・ステージ${toArea.unlockStageNo}で開く`,
+      text: `🔒 ${toName}へのゲート ${arrowTo(near.closed.gate.x, near.closed.gate.z)} あと${Math.round(near.closed.dist)}m・ステージ${toArea.unlockStageNo}で開く`,
       arrived: false,
     };
   }
@@ -6151,8 +6364,9 @@ function sailHudGuidance(
   // 開いたゲートの方が島より近ければ、ゲートへの案内を出す
   if (near.open && near.open.dist < islandShoreDist) {
     const toArea = sailAreaById(near.open.gate.toAreaId);
+    const toName = revealed(toArea.id) ? toArea.name : '次の海';
     return {
-      text: `🌊 ${toArea.name}へのゲート ${arrowTo(near.open.gate.x, near.open.gate.z)} あと${Math.round(near.open.dist)}m`,
+      text: `🌊 ${toName}へのゲート ${arrowTo(near.open.gate.x, near.open.gate.z)} あと${Math.round(near.open.dist)}m`,
       arrived: false,
     };
   }
@@ -6184,7 +6398,8 @@ function sailUpdateHudLabel(bx: number, bz: number): void {
     areaId => sailIsAreaOpen(sailAreaById(areaId)),
     isSailPortVisited,
     sailIsStage11Visible(),
-    SAIL_HOME_DOCK
+    SAIL_HOME_DOCK,
+    sailIsAreaRevealed
   );
   if (guidance.arrived) sailChartTarget = null;
   // 敵船が近いときは警告を添える (2026/12/06)。追跡中はその旨を出す (2026/12/07)
@@ -6595,7 +6810,7 @@ function sailDrawSeaChart(): void {
   const cssW = canvas.clientWidth;
   if (cssW <= 0) return;
   const gap = 8;
-  const headerH = 24;
+  const headerH = 30;
   const panelW = (cssW - gap * (SAIL_AREAS.length + 1)) / SAIL_AREAS.length;
   const cssH = Math.round(panelW + headerH + gap * 2 + 8);
   canvas.style.height = `${cssH}px`;
@@ -6607,6 +6822,9 @@ function sailDrawSeaChart(): void {
   ctx.scale(dpr, dpr);
   const panels = sailChartLayout(cssW, cssH);
   const ship = sailChartShipState();
+  // 今いる海域は開けた扱いにする (2026/12/10 段階開示。入場点でも付けているが、
+  // 停泊港から開いた場合など経路によらずそろえる)
+  sailMarkAreaRevealed(ship.areaId);
   // 海図のマーカーは発見記録の集合から作るので、描く前に進行記録とそろえる
   backfillSailVisitedPorts();
   sailChartMarkers = sailChartBuildMarkers(
@@ -6615,7 +6833,9 @@ function sailDrawSeaChart(): void {
     stageNo => sailIsStageUnlocked(stageNo),
     id => sailTreasureCollected(id),
     () => typeof (window as any).isBossRushUnlocked === 'function' && (window as any).isBossRushUnlocked(),
-    () => typeof (window as any).isInfiniteIslandUnlocked === 'function' && (window as any).isInfiniteIslandUnlocked()
+    () => typeof (window as any).isInfiniteIslandUnlocked === 'function' && (window as any).isInfiniteIslandUnlocked(),
+    sailIsAreaRevealed,
+    id => sailTreasureMapOwned(id)
   );
   const seaTints = ['#cdeefb', '#b5e2f6', '#9fd2ee', '#84bce4'];
   const ink = '#3a2a20';
@@ -6662,7 +6882,6 @@ function sailDrawSeaChart(): void {
   // パネル (海域の範囲)
   panels.forEach(panel => {
     const area = sailAreaById(panel.areaId);
-    const open = sailIsAreaOpen(area);
     const isCurrent = panel.areaId === ship.areaId;
     const rect = sailChartMapRect(panel);
     sailChartRoundRect(ctx, panel.x, panel.y, panel.w, panel.h, 8);
@@ -6701,28 +6920,35 @@ function sailDrawSeaChart(): void {
       ctx.arc(wx + 7, wy, 4, Math.PI * 0.15, Math.PI * 0.85);
       ctx.stroke();
     }
-    if (!open) {
-      // 未開の海は斜線の霧
-      ctx.fillStyle = 'rgba(90,100,120,0.45)';
+    const revealed = sailIsAreaRevealed(area.id);
+    if (!revealed) {
+      // 2026/12/10 変更(段階開示): 入っていない海域は霧の覆いで島の形も見せない
+      ctx.fillStyle = 'rgba(96,106,128,0.72)';
       ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
-      ctx.strokeStyle = 'rgba(58,42,32,0.25)';
+      ctx.strokeStyle = 'rgba(58,42,32,0.3)';
       ctx.lineWidth = 1;
       for (let hx = rect.x - rect.h; hx < rect.x + rect.w; hx += 12) {
         ctx.beginPath(); ctx.moveTo(hx, rect.y + rect.h); ctx.lineTo(hx + rect.h, rect.y); ctx.stroke();
       }
+      // 大きな「？」
+      ctx.fillStyle = 'rgba(243,229,195,0.85)';
+      ctx.font = `bold ${Math.max(28, Math.round(rect.h * 0.34))}px "M PLUS Rounded 1c", sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('？', rect.x + rect.w / 2, rect.y + rect.h / 2);
     }
     ctx.restore();
     ctx.strokeStyle = ink;
     ctx.lineWidth = 1;
     ctx.strokeRect(rect.x, rect.y, rect.w, rect.h);
-    // 海域名 (未解放は鍵つき)
+    // 海域名 (2026/12/10 変更・段階開示): 開けた海域だけ名前を大きく出す。
+    // スマホ横持ちでも読めるようパネル幅に合わせて文字を大きくする
     ctx.fillStyle = ink;
-    ctx.font = 'bold 13px "M PLUS Rounded 1c", sans-serif';
+    const nameFontPx = Math.max(13, Math.min(20, Math.round(panel.w * 0.11)));
+    ctx.font = `bold ${nameFontPx}px "M PLUS Rounded 1c", sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    // 2026/12/08 修正(監視監査): 未解放の海域は名前を伏せる(海図で海域名が分かる問題)。
-    // 霧の見た目は上の斜線ハッチで出すため、暗い重ね塗りはしない
-    ctx.fillText(open ? area.name : '🔒 ？？？', panel.x + panel.w / 2, panel.y + panel.headerH / 2 + 1);
+    ctx.fillText(revealed ? area.name : '？', panel.x + panel.w / 2, panel.y + panel.headerH / 2 + 1);
   });
   // ゲート同士を結ぶ破線 (隣の海域へのつながり)
   ctx.strokeStyle = 'rgba(31,127,193,0.55)';
@@ -6961,7 +7187,8 @@ function sailDrawSeaChart(): void {
     ctx.textBaseline = 'middle';
     ctx.strokeStyle = 'rgba(255,255,255,0.9)';
     ctx.lineWidth = 3;
-    const label = m.open ? `${m.name}へ` : `ステージ${need}`;
+    // 2026/12/10 変更(段階開示): 開通していても入っていない海域は名前を伏せる
+    const label = m.name ? `${m.name}へ` : (m.open ? '次の海へ' : `ステージ${need}`);
     // ラベルはパネルの内側へ寄せ、隣のパネルのラベルと重ならないようにする
     const east = m.toAreaId > m.areaId;
     ctx.textAlign = east ? 'right' : 'left';
@@ -6970,17 +7197,18 @@ function sailDrawSeaChart(): void {
     ctx.fillStyle = ink;
     ctx.fillText(label, lx, m.y);
   });
-  // 未解放海域の解放条件 (パネルの下部。マーカーと重ならない位置)
+  // 未開海域の開き方 (パネルの下部。マーカーと重ならない位置)
   panels.forEach(panel => {
     const area = sailAreaById(panel.areaId);
-    if (sailIsAreaOpen(area)) return;
+    if (sailIsAreaRevealed(area.id)) return;
     const rect = sailChartMapRect(panel);
     ctx.font = 'bold 12px "M PLUS Rounded 1c", sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.strokeStyle = 'rgba(255,255,255,0.9)';
     ctx.lineWidth = 3;
-    const text = `ステージ${area.unlockStageNo}を解放すると開く`;
+    // 2026/12/10 変更(段階開示): 解放済みでも入っていない海域は入ると開く
+    const text = sailIsAreaOpen(area) ? 'この海に入ると開く' : `ステージ${area.unlockStageNo}を解放すると開く`;
     ctx.strokeText(text, rect.x + rect.w / 2, rect.y + rect.h - 12);
     ctx.fillStyle = ink;
     ctx.fillText(text, rect.x + rect.w / 2, rect.y + rect.h - 12);
@@ -7019,6 +7247,32 @@ function sailDrawSeaChart(): void {
   ctx.textAlign = 'right';
   ctx.textBaseline = 'middle';
   ctx.fillText('北 ↑', cssW - 12, cssH - 14);
+  // めくる演出 (2026/12/10 追加・段階開示): 前回の表示以降に開けた海域は、
+  // 霧の覆いが右へ剥がれていく形で開く (openSeaChart が進み具合を進める)
+  if (sailChartAnimAreas.size && sailChartAnimT < 1) {
+    panels.forEach(panel => {
+      if (!sailChartAnimAreas.has(panel.areaId)) return;
+      const rect = sailChartMapRect(panel);
+      const peelX = rect.x + rect.w * sailChartAnimT;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(rect.x, rect.y, rect.w, rect.h);
+      ctx.clip();
+      ctx.fillStyle = 'rgba(96,106,128,0.72)';
+      ctx.fillRect(peelX, rect.y, rect.x + rect.w - peelX, rect.h);
+      ctx.strokeStyle = 'rgba(58,42,32,0.3)';
+      ctx.lineWidth = 1;
+      for (let hx = peelX - rect.h; hx < rect.x + rect.w; hx += 12) {
+        ctx.beginPath(); ctx.moveTo(hx, rect.y + rect.h); ctx.lineTo(hx + rect.h, rect.y); ctx.stroke();
+      }
+      // 剥がれる境目の明るい縁
+      ctx.fillStyle = 'rgba(243,229,195,0.95)';
+      ctx.fillRect(peelX - 2, rect.y, 4, rect.h);
+      ctx.fillStyle = 'rgba(58,42,32,0.35)';
+      ctx.fillRect(peelX + 2, rect.y, 2, rect.h);
+      ctx.restore();
+    });
+  }
   sailUpdateChartFooter();
 }
 
@@ -7063,15 +7317,48 @@ function openSeaChart(): void {
     (window as any).closeConfirmDialog('sail-home');
     (window as any).closeConfirmDialog('sail-fish');
   }
+  // 2026/12/10 追加(お宝地図): 海図を開く前に、条件を満たし済みの地図を付与する
+  sailCheckTreasureMapGrants();
   sailPromptTarget = null;
   openModal('sea-chart-modal');
-  sailDrawSeaChart();
+  // めくる演出 (2026/12/10 追加・段階開示): 前回の表示以降に開けた海域があれば、
+  // 霧の覆いが剥がれるアニメーション (約0.8秒) で開く
+  sailMarkAreaRevealed(sailChartShipState().areaId);
+  const newlyRevealed = new Set([...sailRevealedAreas].filter(id => !sailChartShownRevealed.has(id)));
+  if (newlyRevealed.size && typeof window.requestAnimationFrame === 'function') {
+    sailChartAnimAreas = newlyRevealed;
+    sailChartAnimT = 0;
+    sailDrawSeaChart();
+    const startedAt = performance.now();
+    const step = () => {
+      if (!sailChartOpen) return;
+      const t = Math.min(1, (performance.now() - startedAt) / 800);
+      sailChartAnimT = 1 - (1 - t) * (1 - t);
+      sailDrawSeaChart();
+      if (t < 1) {
+        window.requestAnimationFrame(step);
+      } else {
+        sailChartAnimAreas = new Set();
+        sailChartAnimT = 1;
+        sailChartShownRevealed = new Set(sailRevealedAreas);
+        sailDrawSeaChart();
+      }
+    };
+    window.requestAnimationFrame(step);
+  } else {
+    sailChartShownRevealed = new Set(sailRevealedAreas);
+    sailDrawSeaChart();
+  }
   const closeBtn = document.getElementById('btn-sea-chart-close') as HTMLButtonElement | null;
   if (closeBtn) closeBtn.focus();
 }
 
 function closeSeaChart(): void {
   sailChartOpen = false;
+  // 演出の途中で閉じたら開けた扱いのまま次回は演出なしで出す
+  sailChartAnimAreas = new Set();
+  sailChartAnimT = 1;
+  sailChartShownRevealed = new Set(sailRevealedAreas);
   closeModal('sea-chart-modal');
 }
 
@@ -7140,6 +7427,8 @@ function getSailLayout(): any {
 (window as any).markSailPortVisited = markSailPortVisited;
 (window as any).refreshSailDepartButton = refreshSailDepartButton;
 (window as any).getSailingSaveState = getSailingSaveState;
+// 2026/12/10 追加(段階開示): 開けた海域の確認用 (検証スクリプトが使う)
+(window as any).getSailRevealedAreas = () => Array.from(sailRevealedAreas).sort((a, b) => a - b);
 (window as any).restoreSailingSaveState = restoreSailingSaveState;
 (window as any).getSailCurrentAreaId = getSailCurrentAreaId;
 // 2026/12/07 追加(ロード画面の見直し): 海戦ローディングの行き先表示用。
@@ -7198,7 +7487,8 @@ function getSailLayout(): any {
     sailCamYaw, sailCurrentAreaId, sailChartTarget,
     SAIL_PORTS, SAIL_GATES,
     areaId => sailIsAreaOpen(sailAreaById(areaId)),
-    isSailPortVisited, sailIsStage11Visible(), SAIL_HOME_DOCK
+    isSailPortVisited, sailIsStage11Visible(), SAIL_HOME_DOCK,
+    sailIsAreaRevealed
   );
 };
 

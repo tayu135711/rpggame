@@ -113,6 +113,9 @@ const sailCtx = runBundle([
   extractConst(sailing, 'const SAIL_DRIFT_RADIUS', ';'),
   extractConst(sailing, 'const SAIL_ENEMY_SHIP_HULL_RADIUS', ';'),
   extractConst(sailing, 'let sailVisitedPorts', ';'),
+  // 2026/12/10 追加: 海図の段階開示 (開けた海域)
+  extractConst(sailing, 'let sailRevealedAreas', ';'),
+  extractConst(sailing, 'let sailChartShownRevealed', ';'),
   extractConst(sailing, 'let sailStage11Revealed', ';'),
   extractConst(sailing, 'let sailAnnouncedAreas', ';'),
   extractConst(sailing, 'let sailAreaNoticeTimer', ';'),
@@ -127,6 +130,7 @@ const sailCtx = runBundle([
     'sailWhirlpoolAt', 'sailWhirlpoolInitialState', 'sailWhirlpoolStep', 'sailWhirlpoolBoostMult', 'sailRollDriftReward', 'sailPickDriftRespawn',
     'isSailingFeatureOn', 'isSailingUnlocked', 'sailIsStageUnlocked', 'sailIsAreaOpen',
     'sailPortVisitedByProgress', 'isSailPortVisited', 'isSailDiscoveryBlocked', 'markSailPortVisited', 'sailIsStage11Visible',
+    'sailCompleteRevealedAreas', 'sailMarkAreaRevealed', 'sailIsAreaRevealed',
     'sailAreasToAnnounce', 'sailPendingAreaNotices', 'sailEnsureAreaNoticeWatcher',
     'sailNormalizeShipDock', 'sailIsShipDockUsable',
     'sailHullSpeedMult', 'sailHullDamageForSpeed',
@@ -354,7 +358,7 @@ check('回帰: 未クリア・未到達のステージ2は従来どおりブロ�
 check('回帰: 保存状態にもクリア済みステージ1が発見済みとして残る',
   JSON.stringify(S('getSailingSaveState().visitedPorts')) === '[1]', JSON.stringify(S('getSailingSaveState()')));
 S('markSailPortVisited(2)');
-check('保存状態は visitedPorts・announcedAreas・announcedReveals・shipDock・departedOnce・hullHp を持つ', JSON.stringify(Object.keys(S('getSailingSaveState()'))) === '["visitedPorts","announcedAreas","announcedReveals","shipDock","departedOnce","hullHp"]');
+check('保存状態は visitedPorts・revealedAreas・announcedAreas・announcedReveals・shipDock・departedOnce・hullHp を持つ', JSON.stringify(Object.keys(S('getSailingSaveState()'))) === '["visitedPorts","revealedAreas","announcedAreas","announcedReveals","shipDock","departedOnce","hullHp"]');
 check('保存状態に 1 と 2 が入る', JSON.stringify(S('getSailingSaveState().visitedPorts')) === '[1,2]');
 check('停泊港の初期値は拠点の島 (0)', S('getSailingSaveState().shipDock') === 0);
 // --- 2026/12/09: 初回出航の案内 (departedOnce) ---

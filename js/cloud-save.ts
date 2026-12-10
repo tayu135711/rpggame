@@ -813,6 +813,8 @@ function cloudConfirmAdoptBehindSave(serverSummary: CloudSaveSummary, localSumma
       message: `サーバーのセーブは、この端末のセーブより進んでいないようです。\nサーバー: ${cloudProgressLine(serverSummary)}\nこの端末: ${cloudProgressLine(localSummary)}\n「サーバーのセーブを読み込む」を押すと、この端末の続きは遊べなくなります。`,
       yesLabel: 'サーバーのセーブを読み込む',
       noLabel: 'やめる',
+      initialFocus: 'no',
+      keyboardFollowsFocus: true, // 2026/12/10 誤タップ点検: 取り返しのつかない確認は「やめる」側を初期選択にし、決定キーもフォーカス側を実行する
       onYes: () => resolve(true),
       onNo: () => resolve(false),
     });
@@ -1119,6 +1121,8 @@ function cloudShowTransferredDialog(): void {
     message: 'この端末のセーブは 別の端末へ 引き継がれました。\nこの端末のセーブは そのまま遊べます。\n引き継ぎコードで この端末に 戻しますか？',
     yesLabel: 'コードで戻す',
     noLabel: 'このまま遊ぶ',
+    initialFocus: 'no',
+    keyboardFollowsFocus: true, // 2026/12/10 誤タップ点検: 取り返しのつかない確認は「やめる」側を初期選択にし、決定キーもフォーカス側を実行する
     onYes: () => cloudOpenRedeemDialog(),
     onNo: () => { /* ローカルのまま */ },
   });
@@ -1412,6 +1416,8 @@ function cloudPromptIssueCode(message: string): void {
     message: `${message}\nコードは一度だけ表示されます。メモして、人に見せないでください。\n新しいコードを発行すると、前に発行したコードは使えなくなります。`,
     yesLabel: '発行する',
     noLabel: 'あとで',
+    initialFocus: 'no',
+    keyboardFollowsFocus: true, // 2026/12/10 誤タップ点検: 取り返しのつかない確認は「やめる」側を初期選択にし、決定キーもフォーカス側を実行する
     onYes: () => { void cloudIssueCode(); },
     onNo: () => { /* あとで */ },
   });
@@ -1964,6 +1970,8 @@ function cloudWireSettingsButtons(): void {
       message: 'サーバー上のセーブとアカウント情報を すべて削除します。\nこの端末のセーブは残りますが、サーバーからは取り戻せなくなります。\n本当に削除しますか？',
       yesLabel: '削除する',
       noLabel: 'やめる',
+      initialFocus: 'no',
+      keyboardFollowsFocus: true, // 2026/12/10 誤タップ点検: 取り返しのつかない確認は「やめる」側を初期選択にし、決定キーもフォーカス側を実行する
       onYes: () => { void cloudDeleteAccount(); },
       onNo: () => { /* やめる */ },
     });

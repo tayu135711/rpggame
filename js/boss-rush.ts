@@ -429,6 +429,7 @@ function bossRushGateUpdate(boatX: number, boatZ: number, areaId: number, blocke
       yesLabel: '挑む',
       noLabel: 'やめる',
       initialFocus: 'no',
+      keyboardFollowsFocus: true, // 2026/12/10 誤タップ点検: 近づくと出る確認のため決定キーの誤爆を防ぐ
       onYes: () => {
         if (typeof (window as any).sailEnterBossRushGate === 'function') (window as any).sailEnterBossRushGate();
       },

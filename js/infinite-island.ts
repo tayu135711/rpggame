@@ -776,6 +776,7 @@ function infiniteIslandUpdate(): void {
       yesLabel: '島へ戻る',
       noLabel: 'まだ潜る',
       initialFocus: 'no',
+      keyboardFollowsFocus: true, // 2026/12/10 誤タップ点検: 帰還も決定キーが安全側を実行する
       onYes: () => {
         finishInfiniteRun('return');
         if (typeof openIslandOverlay === 'function') openIslandOverlay();
@@ -825,6 +826,7 @@ function infiniteIslandGateUpdate(boatX: number, boatZ: number, areaId: number, 
       yesLabel: '潜る',
       noLabel: 'やめる',
       initialFocus: 'no',
+      keyboardFollowsFocus: true, // 2026/12/10 誤タップ点検: 近づくと出る確認のため決定キーの誤爆を防ぐ
       onYes: () => {
         if (cp > 0) {
           openConfirmDialog({

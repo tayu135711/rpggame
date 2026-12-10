@@ -58,6 +58,7 @@ const dom = new JSDOM(`<!DOCTYPE html><body>
     <div id="eat-confirm-desc"></div>
     <div id="eat-confirm-skip-row"><input type="checkbox" id="eat-confirm-skip"></div>
     <button id="btn-eat-yes"></button>
+    <button id="btn-eat-no"></button>
   </div>
 </body>`);
 const doc = dom.window.document;
@@ -83,6 +84,7 @@ const sandbox = {
   eatConfirmSkipRow: doc.getElementById('eat-confirm-skip-row'),
   eatConfirmSkipBox: doc.getElementById('eat-confirm-skip'),
   btnEatYes: doc.getElementById('btn-eat-yes'),
+  btnEatNo: doc.getElementById('btn-eat-no'),
 };
 vm.createContext(sandbox);
 vm.runInContext(transformSync('eat.ts', fnBody('openEatConfirm')).code, sandbox);
@@ -90,6 +92,7 @@ const statsText = () => doc.getElementById('eat-confirm-stats').textContent;
 const descText = () => doc.getElementById('eat-confirm-desc').textContent;
 
 sandbox.openEatConfirm(0, 'fresh', false);
+check('初期フォーカスは「やめる」側（誤タップ点検 2026/12/10）', doc.activeElement === doc.getElementById('btn-eat-no'));
 check('タイトルはキャラ名のまま', doc.getElementById('eat-confirm-title').textContent === 'ドーナツリング を 食べますか？');
 check('胃袋 +1 が出る', statsText().includes('胃袋 +1'), statsText());
 check('伸びるステータスが出る', statsText().includes('伸びるステータス：あなたの MP'), statsText());

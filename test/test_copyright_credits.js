@@ -55,6 +55,15 @@ check('音源: strong_enemy.bin は PeriTune「Fight2」として台帳に載っ
   return fs.existsSync(path.join(root, 'audio/strong_enemy.bin'))
     && ledger.includes('| strong_enemy.bin | Fight2 | PeriTune |');
 })());
+check('音源: 使い回し解消3曲がPeriTuneとして台帳に載っている', (() => {
+  const ledger = read('docs/music-credits.md');
+  return fs.existsSync(path.join(root, 'audio/ending.bin'))
+    && fs.existsSync(path.join(root, 'audio/village.bin'))
+    && fs.existsSync(path.join(root, 'audio/stage9.bin'))
+    && ledger.includes('| ending.bin | PV_Emotional | PeriTune |')
+    && ledger.includes('| village.bin | Village_Fete | PeriTune |')
+    && ledger.includes('| stage9.bin | Limpid_Water | PeriTune |');
+})());
 check('音源: BGMは全て .bin で同梱され mp3 が残っていない', (() => {
   const mp3s = fs.readdirSync(path.join(root, 'audio')).filter((f) => f.endsWith('.mp3'));
   const config = read('js/config.ts');

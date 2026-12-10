@@ -2599,7 +2599,13 @@ function startContinueGame(): void {
   if (typeof loadGame === 'function') {
     const loaded = loadGame(false);
     if (!loaded) {
-      if (typeof window.tryRestoreSaveBackup === 'function') window.tryRestoreSaveBackup();
+      // 2026/12/10 追加(旧クライアントのバージョンずれ対策): 未来版セーブは
+      // バックアップ復元の案内へ回さず、更新案内を出す(tryRestoreSaveBackup
+      // 側でも同じ分岐を持つが、無い場合の文言もそろえる)。
+      if (typeof (window as any).isFutureSaveLoadFailed === 'function' && (window as any).isFutureSaveLoadFailed()) {
+        if (typeof (window as any).showFutureSaveMessage === 'function') (window as any).showFutureSaveMessage();
+        else if (typeof showToast === 'function') showToast('新しいバージョンのセーブです。ゲームを更新してください');
+      } else if (typeof window.tryRestoreSaveBackup === 'function') window.tryRestoreSaveBackup();
       else if (typeof showToast === 'function') showToast('セーブデータを よめませんでした…');
       return;
     }

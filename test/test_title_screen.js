@@ -230,6 +230,20 @@ if (pumpTimer2) pumpTimer2.fn();
 check('キュー: 島に戻ると表示される', bonusModal().style.display === 'flex');
 get('closeLoginBonus()');
 
+// ---------- ロゴ(食パンの帆の船、2026/12/10 ユーザー選択) ----------
+check('ロゴ: タイトルにロゴ画像がある', html.includes('id="title-logo-img"') && html.includes('icons/icon-512.png'));
+check('ロゴ: ロゴ画像のCSSがある', css.includes('#title-logo-img'));
+for (const f of ['icon-512.png', 'icon-192.png', 'icon-512-maskable.png', 'icon-192-maskable.png', 'apple-touch-icon.png']) {
+  const p1 = path.join(root, 'icons', f);
+  const p2 = path.join(root, 'public', 'icons', f);
+  const ok = fs.existsSync(p1) && fs.existsSync(p2)
+    && fs.readFileSync(p1).equals(fs.readFileSync(p2))
+    && fs.statSync(p1).size > 10000;
+  check(`ロゴ: ${f} が両置き場で一致する`, ok);
+}
+const png512 = fs.readFileSync(path.join(root, 'icons', 'icon-512.png'));
+check('ロゴ: icon-512 は512x512 PNG', png512.readUInt32BE(16) === 512 && png512.readUInt32BE(20) === 512);
+
 if (failed > 0) {
   console.error(`\n結果: ${failed} 件失敗`);
   process.exit(1);

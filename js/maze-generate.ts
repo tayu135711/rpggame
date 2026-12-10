@@ -1647,6 +1647,44 @@ interface CandyHouse {
 let wallMimics: WallMimic[] = [];
 let pitfalls: Pitfall[] = [];
 let chocoRivers: ChocoRiver[] = [];
+/**
+ * チョコの川とベルト(運ぶ床)の向きの競合を避けるための表。
+ * ステージ6のセットアップが resetExploration() の前に設定する。
+ * キーは `${r},${c}`、値はベルトが運ぶ向き。null は「ベルトの向きが
+ * 周期で反転するなど、川を重ねてはいけないセル」を表す。
+ * 表が無いフロア(ベルトが無い)では競合判定をしない。
+ */
+let chocoRiverBeltDirs: Map<string, { dx: number; dz: number } | null> | null = null;
+function setChocoRiverBeltDirs(map: Map<string, { dx: number; dz: number } | null> | null): void {
+  chocoRiverBeltDirs = map;
+}
+if (typeof window !== 'undefined') (window as any).setChocoRiverBeltDirs = setChocoRiverBeltDirs;
+
+/**
+ * 川の流れがベルトの向きと競合するか (純粋関数)。
+ * 川のセルがベルトのセルと重なり、ベルトの向きが川の流れと違う
+ * (または重ね禁止の null) 場合は競合。向きが同じ重なりは競合しない
+ * (ステージ6・1階の行2のように、川とベルトが同じ向きに運ぶ区間)。
+ */
+function chocoRiverConflictsBelt(
+  cells: Array<{ r: number; c: number }>,
+  axis: 'x' | 'z',
+  dirSign: 1 | -1,
+  beltDirs: Map<string, { dx: number; dz: number } | null> | null
+): boolean {
+  if (!beltDirs) return false;
+  const flowX = axis === 'x' ? dirSign : 0;
+  const flowZ = axis === 'z' ? dirSign : 0;
+  for (const cell of cells) {
+    const key = `${cell.r},${cell.c}`;
+    if (!beltDirs.has(key)) continue;
+    const beltDir = beltDirs.get(key);
+    if (!beltDir) return true;
+    if (beltDir.dx !== flowX || beltDir.dz !== flowZ) return true;
+  }
+  return false;
+}
+if (typeof window !== 'undefined') (window as any).chocoRiverConflictsBelt = chocoRiverConflictsBelt;
 let swarmZones: SwarmZone[] = [];
 let fakeExits: FakeExit[] = [];
 let foodRain: FoodRainState | null = null;
@@ -2793,6 +2831,8 @@ function spawnSurpriseElementsForStage(grid: MazeCell[][], startR: number = 0, s
       for (const cells of variants) {
         const check = validateChocoRiverPlacement(grid, cols, rows, startR, startC, farR, farC, cells, seed.axis, mimicBlockedEdges);
         if (!check.ok) continue;
+        // ベルトと逆向きに重なる川は置かない(逆流防止。向きが同じ重なりは可)
+        if (chocoRiverConflictsBelt(cells, seed.axis, check.dirSign, chocoRiverBeltDirs)) continue;
         if (cells.length >= 3) { chosen = { axis: seed.axis, cells, check }; break; }
         if (!fallback) fallback = { axis: seed.axis, cells, check };
       }
@@ -2807,6 +2847,7 @@ function spawnSurpriseElementsForStage(grid: MazeCell[][], startR: number = 0, s
           const seg = segments[(segStartIdx + i) % segments.length]!;
           const check = validateChocoRiverPlacement(grid, cols, rows, startR, startC, farR, farC, seg.cells, seg.axis, mimicBlockedEdges);
           if (!check.ok) continue;
+          if (chocoRiverConflictsBelt(seg.cells, seg.axis, check.dirSign, chocoRiverBeltDirs)) continue;
           if (seg.cells.length >= 3) chosen = { axis: seg.axis, cells: seg.cells, check };
           else if (!fallback) fallback = { axis: seg.axis, cells: seg.cells, check };
         }

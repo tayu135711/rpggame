@@ -169,6 +169,9 @@ interface VillageStory {
 const VILLAGE_HINT_BACK = 'そういえば、どうぐやの裏の木かげに、誰かが隠した箱があるらしいよ。';
 const VILLAGE_HINT_HOUSE = 'この家の宝箱かい？ ああ、開けていいよ。年寄りには もう重くてねえ。';
 const VILLAGE_CHILD_ARMS = 'ぶきやの装備は 1つずつしかないんだって！ 早い者勝ちだよ！';
+// 2026/12/11 追加(ユーザー提案): ボス捕獲のルールを村の子供NPCのセリフで知らせる
+const VILLAGE_CHILD_BOSS_CAPTURE = 'ボスはね、はじめての戦いでは 弁当につめられないんだって。1回 たおしてから もういちど 戦うと、つかまえられるように なるんだよ！';
+const VILLAGE_CHILD_BOSS_CAPTURE_CLEAR = 'ボスを たおしたんだね！ もういちど 戦えば、今度は 弁当につめられるよ！';
 const VILLAGE_CHILD_SECRET = 'ぼくの家の奥に、金色の宝箱があるんだ。みんなには 内緒だよ！';
 const VILLAGE_BOARD_HINT = 'ボスを倒すと、この村に いいことがあるとか……？';
 const VILLAGE_BOARD_THANKS = 'ボスを倒してくれて ありがとう！ 広場の宝箱は、村からの お礼です。';
@@ -192,11 +195,13 @@ const VILLAGE_STORY: Record<number, VillageStory> = {
     child: [
       VILLAGE_CHILD_ARMS,
       VILLAGE_CHILD_SECRET,
+      VILLAGE_CHILD_BOSS_CAPTURE,
       'ダンジョンのどこかに「学びの回廊」の鳥居があるんだって。くぐってクイズに挑戦すると、コインがもらえるらしいよ！',
     ],
     childClear: [
       '甘い匂いが 戻ってきた！ 旅の人、ありがとう！',
       'ぶきやに「とっておき」が 並んでるよ。見にいってみて！',
+      VILLAGE_CHILD_BOSS_CAPTURE_CLEAR,
     ],
     board: VILLAGE_BOARD_HINT, boardClear: VILLAGE_BOARD_THANKS,
     keeper: {
@@ -224,8 +229,9 @@ const VILLAGE_STORY: Record<number, VillageStory> = {
       'ここのみんなは 海の精霊の幻なんだって。でも、さわると あったかいでしょ？',
       VILLAGE_CHILD_ARMS,
       VILLAGE_CHILD_SECRET,
+      VILLAGE_CHILD_BOSS_CAPTURE,
     ],
-    childClear: ['遠くで、大きなケーキや ようかんの人たちが 手を振ってたよ。……なんでだろう。'],
+    childClear: ['遠くで、大きなケーキや ようかんの人たちが 手を振ってたよ。……なんでだろう。', VILLAGE_CHILD_BOSS_CAPTURE_CLEAR],
     board: 'ここで出会うものは みな幻。でも、手に入る力は 本物です。',
     boardClear: '修行完了！ 広場の宝箱は、精霊たちからの贈り物です。',
     keeper: {
@@ -253,8 +259,9 @@ const VILLAGE_STORY: Record<number, VillageStory> = {
       'ぼく、いつか 釣りの名人に なるんだ！ 港のおかみさんに 教わってるんだよ。',
       VILLAGE_CHILD_ARMS,
       VILLAGE_CHILD_SECRET,
+      VILLAGE_CHILD_BOSS_CAPTURE,
     ],
-    childClear: ['うに大王の 海の幸、すっごく おいしかった！ ありがとう！'],
+    childClear: ['うに大王の 海の幸、すっごく おいしかった！ ありがとう！', VILLAGE_CHILD_BOSS_CAPTURE_CLEAR],
     board: 'この先は 魚介のしま。つりざおを お忘れなく！', boardClear: VILLAGE_BOARD_THANKS,
     keeper: {
       item: 'へい、らっしゃい！ 海の男は くすりを けちらねえもんだ。',
@@ -281,8 +288,9 @@ const VILLAGE_STORY: Record<number, VillageStory> = {
       '夜になると、森の奥で 灯りが ゆらゆら動くんだ……。こわいよ……。',
       VILLAGE_CHILD_ARMS,
       VILLAGE_CHILD_SECRET,
+      VILLAGE_CHILD_BOSS_CAPTURE,
     ],
-    childClear: ['森が また 静かに なったよ。もう こわくない！ ありがとう！'],
+    childClear: ['森が また 静かに なったよ。もう こわくない！ ありがとう！', VILLAGE_CHILD_BOSS_CAPTURE_CLEAR],
     board: '不気味な森。……視線を 感じても、立ち止まらないこと。', boardClear: VILLAGE_BOARD_THANKS,
     keeper: {
       item: '……いらっしゃい。こんな森で 店を開けてる物好きは、うちくらいさ。',
@@ -309,8 +317,9 @@ const VILLAGE_STORY: Record<number, VillageStory> = {
       'ここの人たちは、みんな 誰かの思い出から できてるんだって。',
       VILLAGE_CHILD_ARMS,
       VILLAGE_CHILD_SECRET,
+      VILLAGE_CHILD_BOSS_CAPTURE,
     ],
-    childClear: ['胸のあたりが ぽかぽかするんだ。ありがとう。'],
+    childClear: ['胸のあたりが ぽかぽかするんだ。ありがとう。', VILLAGE_CHILD_BOSS_CAPTURE_CLEAR],
     board: '記憶の祭壇は 北のゲートの先。……忘れたくないものを、思い浮かべて。',
     boardClear: '記憶は 消えなかった。広場の宝箱は、この村からの 贈り物です。',
     keeper: {
@@ -325,8 +334,8 @@ const VILLAGE_STORY_DEFAULT: VillageStory = {
   grannyName: 'おばあさん', childName: 'こども', signA: 'おばあの家', signB: 'こどもの家',
   granny: ['おや、いらっしゃい。ゆっくりしておいき。', VILLAGE_HINT_BACK, VILLAGE_HINT_HOUSE],
   grannyClear: ['ありがとう。広場の宝箱は、村からの お礼だよ。'],
-  child: [VILLAGE_CHILD_ARMS, VILLAGE_CHILD_SECRET],
-  childClear: ['ありがとう、旅の人！'],
+  child: [VILLAGE_CHILD_ARMS, VILLAGE_CHILD_SECRET, VILLAGE_CHILD_BOSS_CAPTURE],
+  childClear: ['ありがとう、旅の人！', VILLAGE_CHILD_BOSS_CAPTURE_CLEAR],
   board: VILLAGE_BOARD_HINT, boardClear: VILLAGE_BOARD_THANKS,
   keeper: {
     item: 'いらっしゃい！ なにに するかね？', arms: 'うちの装備は 1つずつしか ないよ。',

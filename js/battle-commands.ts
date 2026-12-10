@@ -2826,11 +2826,13 @@ async function executeCapture(isInsuranceRetry: boolean = false, lockedTarget: B
   captureBlocked = captureBlocked || !!(e as any).isBossRush;
   // 2026/12/10 追加(無限の島): 中ボス・しんかいの主は捕獲できない(UI無効化の保険)
   captureBlocked = captureBlocked || !!(e as any).isInfiniteBoss;
-  // ステージ1のボスは最初のクリアでは捕獲不可。UIを経由しない呼び出しからも守る。
-  // 2026/12/09 修正: クリア後の再戦では捕獲できる(図鑑の分母に入っているため)。
-  const stage1BossFirstClear = currentStageNo === 1 && e.isBoss
-    && !(typeof isStageCleared === 'function' && isStageCleared(1));
-  captureBlocked = captureBlocked || !!(e.type && (e.type.uncatchable || stage1BossFirstClear));
+  // ボスは初回の戦闘では捕獲不可。UIを経由しない呼び出しからも守る。
+  // 2026/12/11 変更: ステージ1のボスだけだった判定を全ボスへ広げた
+  // (1回倒したあとの再戦では捕獲できる。判定は battle-ui.ts の isBossCaptureLocked)。
+  const bossFirstBattle = typeof (window as any).isBossCaptureLocked === 'function'
+    ? (window as any).isBossCaptureLocked(e)
+    : (currentStageNo === 1 && e.isBoss && !(typeof isStageCleared === 'function' && isStageCleared(1)));
+  captureBlocked = captureBlocked || !!(e.type && (e.type.uncatchable || bossFirstBattle));
   // 2026/12/04 追加(eb): 光で復活した敵はつかまえられない(分身・召喚と同じ扱い)。
   captureBlocked = captureBlocked || !!(e as any).revivedByLight;
   // 2026/12/08 修正(夜間監査): トレーナー戦・アリーナ戦は捕獲不可(UI無効化の保険)

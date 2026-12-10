@@ -6,7 +6,8 @@
     - ステージ12の本戦のみ(ボスラッシュ・EX・他ステージでは出ない)
     - 捕獲可否は従来どおり(捕獲ゲートに第2形態の追加条件なし)
   ・ステージ12ボス戦へのタケオ支援参戦
-    - ストーリー条件(撃破前のみ)・ボスラッシュ除外・正式加入済みは二重に出ない
+    - 初回(ステージ12未クリア)の戦いだけ参戦し、クリア後の再戦では参戦しない(2026/12/11 ユーザー決定)
+    - ボスラッシュ・協力・アリーナ・無限の島では出ない。正式加入済みは二重に出ない
     - 支援行動: 傷ついた味方(55%以下)へ45%でおべんとう回復(30%)、35%でとくぎ、残り通常攻撃
     - 全滅判定は従来どおり本来のパーティだけ(getPlayerFighters)で、タケオが倒れても敗北にならない
   ・戦闘前後の会話にタケオの新規行(takeo_177/178)が無音配線されていること
@@ -175,16 +176,43 @@ console.log('\n[3. 剥けた姿のモデル]');
 /* ---------- 4. タケオ支援参戦 ---------- */
 console.log('\n[4. タケオ支援参戦]');
 {
-  const ctx = loadFns(battleUi, ['function isTakeoStoryGuestAllowed'], {}, 'battle-ui.ts');
+  const ctx = loadFns(battleUi, ['function isTakeoStoryGuestAllowed', 'function isStage12TakeoGuestAllowed'], {}, 'battle-ui.ts');
   check('ステージ12は撃破前だけゲスト参戦できる',
     ctx.isTakeoStoryGuestAllowed(12, {}) === true && ctx.isTakeoStoryGuestAllowed(12, { seenBossVictory_stage12: true }) === false);
   check('ステージ4・9の条件は従来どおり',
     ctx.isTakeoStoryGuestAllowed(4, { seenTakeoCurseAftermath: true }) === false
     && ctx.isTakeoStoryGuestAllowed(9, { seenBossVictory_stage9: true }) === false
     && ctx.isTakeoStoryGuestAllowed(4, {}) === true);
-  check('ステージ12の参戦条件(ボス戦・ボスラッシュ除外・加入済み除外)がある',
-    battleUi.includes('const isStage12BossWithTakeo') && battleUi.includes('!(enemy as any).isBossRush')
+  // 2026/12/11 ユーザー決定: ステージ12のタケオ参戦は初回(未クリア)だけ。クリア後の再戦では参戦しない
+  const boss12 = { isBoss: true };
+  check('ステージ12ボス・未クリア(初回)はタケオが参戦する',
+    ctx.isStage12TakeoGuestAllowed(boss12, 12, {}, false, false) === true);
+  check('ステージ12ボス・クリア後の再戦はタケオが参戦しない',
+    ctx.isStage12TakeoGuestAllowed(boss12, 12, {}, true, false) === false);
+  check('旧セーブ想定: 勝利フラグが無くてもクリア済みなら再戦扱いで参戦しない',
+    ctx.isStage12TakeoGuestAllowed(boss12, 12, { seenBossVictory_stage12: false }, true, false) === false);
+  check('未クリアで敗北して再挑戦する場合は参戦する(初回扱い)',
+    ctx.isStage12TakeoGuestAllowed(boss12, 12, { seenBossIntro_stage12: true }, false, false) === true);
+  check('加入済み(正式な仲間)ならゲスト参戦しない',
+    ctx.isStage12TakeoGuestAllowed(boss12, 12, {}, false, true) === false);
+  check('ボスラッシュ・協力・アリーナ・無限の島のボス戦には参戦しない',
+    ctx.isStage12TakeoGuestAllowed({ isBoss: true, isBossRush: true }, 12, {}, false, false) === false
+    && ctx.isStage12TakeoGuestAllowed({ isBoss: true, isCoopBattle: true }, 12, {}, false, false) === false
+    && ctx.isStage12TakeoGuestAllowed({ isBoss: true, isArenaBattle: true }, 12, {}, false, false) === false
+    && ctx.isStage12TakeoGuestAllowed({ isBoss: true, isInfiniteBoss: true }, 12, {}, false, false) === false);
+  check('他のステージのボス戦・通常戦闘にはステージ12の参戦判定が漏れない',
+    ctx.isStage12TakeoGuestAllowed(boss12, 11, {}, false, false) === false
+    && ctx.isStage12TakeoGuestAllowed(boss12, 13, {}, false, false) === false
+    && ctx.isStage12TakeoGuestAllowed({ isBoss: false }, 12, {}, false, false) === false);
+  check('ステージ12の参戦条件(クリア判定・支援役配線)がある',
+    battleUi.includes('const isStage12BossWithTakeo = isStage12TakeoGuestAllowed(')
+    && battleUi.includes('isStageCleared(12)')
     && battleUi.includes('support: isStage12BossWithTakeo'));
+  check('ステージ4・9のボス戦でもラッシュ・協力・アリーナ・無限ではゲスト参戦しない',
+    battleUi.includes('const guestExcludedBattle') && battleUi.includes('!guestExcludedBattle'));
+  check('ボス導入・勝利の会話は一度きり(再戦で参戦セリフが出ない)',
+    battleUi.includes('showDialogueOnce(introFlag, lines') && battleUi.includes('seenBossIntro_stage')
+    && read('js/battle-commands.ts').includes('showDialogueOnce(`seenBossVictory_stage${currentStageNo}`, lines'));
   check('全滅判定は本来のパーティだけ(タケオが倒れても敗北にならない既存の仕組み)',
     partySrc.includes('function getPlayerFighters()') && partySrc.includes('ゲストNPCは、本人が生きているだけでは全滅を防げない'));
 

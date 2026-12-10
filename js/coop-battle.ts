@@ -154,7 +154,7 @@ const COOP_MINI_TYPES: Record<string, any> = {
     skillProfile: { role: 'heal', name: 'プリンぷるぷる', healPct: 0.35, target: 'single', targetKind: 'alive', mpCost: 8, effectElement: 'light', motion: 'heal', desc: '選んだ みかた1人を 回復する' },
     build: () => { const g = buildCoopPudding(); g.scale.set(0.55, 0.55, 0.55); return g; } },
   'カビ寿司': { name: 'カビ寿司', element: 'dark', color: 0x4a7c3f, captureBaseHp: 110,
-    skillProfile: { role: 'debuff', name: 'カビまみれ', atkDebuffMult: 0.7, debuffTurns: 2, hitRate: 0.9, target: 'single', mpCost: 8, effectElement: 'dark', motion: 'debuff', desc: '敵1体の こうげき力を 下げる' },
+    skillProfile: { role: 'debuff', name: 'カビまみれ', atkDebuffMult: 0.7, debuffTurns: 2, hitRate: 0.95, target: 'single', mpCost: 8, effectElement: 'dark', motion: 'debuff', desc: '95%の確率で 敵1体の こうげき力を 下げる' },
     build: () => { const g = buildCoopSushiChef(); g.scale.set(0.55, 0.55, 0.55); return g; } },
   'れいぞうこミニ': { name: 'れいぞうこミニ', element: 'water', color: 0xdfe9ee, captureBaseHp: 130,
     skillProfile: { role: 'buff', name: 'ひえひえバリア', defBuffMult: 0.65, buffTurns: 3, target: 'all', mpCost: 10, effectElement: 'water', motion: 'buff', desc: 'みかた全員を 3ターン守る' },
@@ -583,9 +583,14 @@ function coopApplySkill(state: CoopBattleState, fighterIdx: number, target: stri
         coopDamageToBoss(state, dmg, element, events, f.name, fighterIdx, crit, true);
       }
       if (skill.bindTarget) {
+        // 2026/12/10 変更(阻害の確率化): 攻撃+足止めは付与確率 (hitRate) で判定する。
         // ボスの次の行動を止める（chargeTurnsを1遅らせる形で表現）
-        if (state.chargeTurns >= 0) state.chargeTurns += 1;
-        events.push({ kind: 'debuff', actor: f.name, ...actorBase, targetRef: 'boss', text: `${state.bossName} の動きが鈍った` });
+        if (Math.random() < (skill.hitRate ?? 1)) {
+          if (state.chargeTurns >= 0) state.chargeTurns += 1;
+          events.push({ kind: 'debuff', actor: f.name, ...actorBase, targetRef: 'boss', text: `${state.bossName} の動きが鈍った` });
+        } else {
+          events.push({ kind: 'info', actor: f.name, ...actorBase, targetRef: 'boss', text: `${state.bossName} には きかなかった！` });
+        }
       }
       break;
     }
@@ -632,6 +637,13 @@ function coopApplySkill(state: CoopBattleState, fighterIdx: number, target: stri
       break;
     }
     case 'debuff': {
+      // 2026/12/10 変更(阻害の確率化): 協力でも通常戦闘と同じ hitRate で判定する
+      // (以前は命中判定が無く確定だった)。足止めと攻撃力ダウンは同じ1回の判定。
+      const coopDebuffHit = Math.random() < (skill.hitRate ?? 1);
+      if (!coopDebuffHit) {
+        events.push({ kind: 'info', actor: f.name, ...actorBase, targetRef: 'boss', text: `${state.bossName} には きかなかった！` });
+        break;
+      }
       if (skill.atkDebuffMult) {
         state.bossAtk = Math.max(1, Math.round(state.bossAtk * skill.atkDebuffMult));
         events.push({ kind: 'debuff', actor: f.name, ...actorBase, targetRef: 'boss', text: `${state.bossName} の攻撃力が下がった！` });

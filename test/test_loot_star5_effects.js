@@ -543,7 +543,7 @@ console.log('\n[star5-effects] 特技変更装備 第2弾 (星5)');
   const hero = { isTrainer: true, equips: { '頭': { skillChangeKey: 'windBandana' }, '服': null, '足': null } };
   const heroSkill = partyFns.getEquippedSkillChangeSkill(hero);
   check('かぜのバンダナ: 主人公のとくぎが かぜきり に差し替わる',
-    heroSkill && heroSkill.name === 'かぜきり' && heroSkill.dmgMult === 1.55 && heroSkill.atkDebuffMult === 0.70 && heroSkill.hitRate === 0.75 && heroSkill.mpCost === 11);
+    heroSkill && heroSkill.name === 'かぜきり' && heroSkill.dmgMult === 1.55 && heroSkill.atkDebuffMult === 0.70 && heroSkill.hitRate === 0.4 && heroSkill.mpCost === 11); // 2026/12/10 阻害確率化で 0.75→0.4
   const takeoWrong = { isTakeoAlly: true, equips: { '頭': { skillChangeKey: 'windBandana' }, '服': null, '足': null } };
   check('かぜのバンダナ: タケオが付けても発動しない',
     partyFns.getEquippedSkillChangeSkill(takeoWrong) === null);

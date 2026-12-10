@@ -367,12 +367,13 @@
   .pvp-dialog { max-height: min(96dvh, 900px); padding: 12px 16px; }
   .pvp-overlay:not(.is-battle) .pvp-dialog-header { top: -12px; padding-top: 12px; margin-top: -12px; padding-bottom: 6px; }
   .pvp-room-lead { display: none; }
-  .pvp-room-grid { gap: 8px; margin: 8px 0; }
-  .pvp-room-card { padding: 10px; gap: 6px; }
-  .pvp-room-card-text { font-size: var(--fs-xs); line-height: 1.5; }
-  .pvp-dialog .pvp-room-primary-btn { min-height: 44px; }
-  #pvp-room-code { min-height: 44px; font-size: 18px; }
-  #pvp-room-status { padding: 8px 10px; }
+  .pvp-room-grid { gap: 8px; margin: 6px 0; }
+  .pvp-room-card { padding: 8px 10px; gap: 4px; }
+  .pvp-room-card-title { font-size: var(--fs-sm); }
+  .pvp-room-card-text { font-size: var(--fs-xs); line-height: 1.45; }
+  .pvp-dialog .pvp-room-primary-btn { min-height: 40px; }
+  #pvp-room-code { min-height: 40px; font-size: 18px; }
+  #pvp-room-status { padding: 6px 10px; font-size: var(--fs-sm); line-height: 1.45; }
 }
 
 .pvp-battle-log {

@@ -1553,6 +1553,8 @@ interface CharacterMotionProfile {
   fxCountMult: number;
   fxSpeed: number;
   fxSpin: number;
+  // 2026/12/10 試作: 構えの溜め・振りの加速・命中時の体の伸び・戻りの余韻を強める代表キャラ
+  swingSharp: boolean;
   boltShape: string;
   boltArc: number;
   slashAngle: number;
@@ -1634,16 +1636,19 @@ const CHARACTER_MOTION_OVERRIDES: Record<string, Partial<CharacterMotionProfile>
   // 武器を持つキャラは、通常攻撃で武器を振る(2026/12/09: 剣を持つのに使わない指摘への対応)
   '羊羹将軍': { signatureMotion: 'slash' },
   '大将軍羊羹': { signatureMotion: 'slash' },
-  'マスクメロン将軍': { signatureMotion: 'slash' },
-  '大将軍マスクメロン': { signatureMotion: 'slash' },
+  'マスクメロン将軍': { signatureMotion: 'slash', swingSharp: true },
+  '大将軍マスクメロン': { signatureMotion: 'slash', swingSharp: true },
   '溶岩ステーキ王': { signatureMotion: 'slash' },
   '灼熱の溶岩ステーキ王': { signatureMotion: 'slash' },
   'プレッツェルの騎士': { signatureMotion: 'slash' },
   '岩塩の聖騎士プレッツェル': { signatureMotion: 'slash' },
   '高野豆腐将軍': { signatureMotion: 'slash' },
   'カビパン海賊': { signatureMotion: 'slash' },
-  'まぐろ一太刀': { signatureMotion: 'slash' },
-  '本まぐろ一太刀': { signatureMotion: 'slash' },
+  'まぐろ一太刀': { signatureMotion: 'slash', swingSharp: true },
+  '本まぐろ一太刀': { signatureMotion: 'slash', swingSharp: true },
+  // 2026/12/10 試作の代表: 槍(期限切れ缶づめ兵)と丸い球状(もりのぬし)
+  '期限切れ缶づめ兵': { signatureMotion: 'thrust', swingSharp: true },
+  'もりのぬし': { swingSharp: true },
   '大あくびフランスパン将軍': { signatureMotion: 'smash' },
   '目覚めのフランスパン将軍': { signatureMotion: 'smash' },
   'キーンとひめ': { signatureMotion: 'smash' },
@@ -1804,6 +1809,7 @@ function getCharacterMotionProfile(input: any): CharacterMotionProfile {
     boltShape: pick(CHARACTER_MOTION_BOLT_SHAPES, 2, 1),
     boltArc: 0.12 + ((seed * 11) % 35) / 100,
     slashAngle: (((seed * 43) % 180) / 180) * Math.PI - Math.PI / 2,
+    swingSharp: false,
   };
   const override = CHARACTER_MOTION_OVERRIDES[id.name];
   if (override) Object.assign(profile, override);
@@ -1936,17 +1942,51 @@ function registerMotionParts(mesh: BattleObject3DLike): MotionPart[] {
 }
 window.registerMotionParts = registerMotionParts;
 
-/** 3拍子の振り: 構え(-1)→発動(+1)→余韻(0へ収まる)。t=0とt=1で0 */
-function motionPartSwing(t: number, strikeT: number): number {
+/** 3拍子の振り: 構え(-1)→発動(+1)→余韻(0へ収まる)。t=0とt=1で0
+ *  sharp(2026/12/10 試作): 構えで少し行き過ぎて溜め、振りは加速し、余韻は長く残す。
+ *  拍の区切り(構え終わり・振り抜き・全体の長さ)は変えないので当たる瞬間は同じ。 */
+function motionPartSwing(t: number, strikeT: number, sharp: boolean = false): number {
   const sr = Math.max(0.1, Math.min(0.9, strikeT));
   const windupEnd = Math.max(0.05, sr - 0.16);
   const strikeEnd = Math.min(0.97, sr + 0.10);
   if (t <= 0 || t >= 1) return 0;
-  if (t < windupEnd) { const p = t / windupEnd; return -(1 - Math.pow(1 - p, 3)); }
-  if (t < strikeEnd) { const p = (t - windupEnd) / (strikeEnd - windupEnd); return -1 + 2 * p * p; }
+  if (t < windupEnd) {
+    const p = t / windupEnd;
+    const base = 1 - Math.pow(1 - p, 3);
+    // sharp: 途中で少し行き過ぎ(-1.07付近)てから構えに収まる=溜めの張り
+    return sharp ? -(base + 0.07 * Math.sin(p * Math.PI)) : -base;
+  }
+  if (t < strikeEnd) {
+    const p = (t - windupEnd) / (strikeEnd - windupEnd);
+    // sharp: 3乗で加速し、振り抜き直前が最速になる
+    return sharp ? -1 + 2 * p * p * p : -1 + 2 * p * p;
+  }
   const p = (t - strikeEnd) / (1 - strikeEnd);
-  return (1 - p) * Math.cos(p * Math.PI * 2.5);
+  // sharp: 減衰を緩めて1往復の余韻を長く残す
+  return sharp ? Math.pow(1 - p, 0.75) * Math.cos(p * Math.PI * 2) : (1 - p) * Math.cos(p * Math.PI * 2.5);
 }
+
+/** sharp代表キャラの体の伸び縮み: 構えで沈み、命中で伸び、戻りで弾む。t=1で等倍に戻る */
+function sharpBodyPulse(t: number, strikeT: number): { sy: number; sxz: number } {
+  const sr = Math.max(0.1, Math.min(0.9, strikeT));
+  const windupEnd = Math.max(0.05, sr - 0.16);
+  const strikeEnd = Math.min(0.97, sr + 0.06);
+  if (t <= 0 || t >= 1) return { sy: 1, sxz: 1 };
+  if (t < windupEnd) {
+    const p = t / windupEnd;
+    const e = 1 - Math.pow(1 - p, 3);
+    return { sy: 1 - 0.07 * e, sxz: 1 + 0.04 * e };
+  }
+  if (t < strikeEnd) {
+    const p = (t - windupEnd) / (strikeEnd - windupEnd);
+    const e = p * p * p;
+    return { sy: 0.93 + 0.20 * e, sxz: 1.04 - 0.07 * e };
+  }
+  const q = (t - strikeEnd) / (1 - strikeEnd);
+  const d = Math.pow(1 - q, 1.5) * Math.cos(q * Math.PI * 2);
+  return { sy: 1 + 0.13 * d, sxz: 1 - 0.03 * d };
+}
+window.sharpBodyPulse = sharpBodyPulse;
 
 /** パーツを3拍子で動かす。技の種類で発動の形を変える */
 function applyMotionParts(mesh: BattleObject3DLike, t: number, strikeT: number, motionType: string, profile: any): void {
@@ -1963,7 +2003,9 @@ function applyMotionParts(mesh: BattleObject3DLike, t: number, strikeT: number, 
   // 転がる・回る本体ではパーツの振りも弱める(軸の重なりで崩れないように)
   const swingScale = (motionType === 'roll' || motionType === 'spin') ? 0.5 : 1;
   const sr = Math.max(0.1, Math.min(0.9, strikeT));
-  const windupHold = t < sr ? Math.min(1, t / Math.max(0.05, sr - 0.16)) : 0;
+  const sharp = !!(profile && profile.swingSharp);
+  // sharp: 構えの保持を少し早く完成させ、溜めたまま振りに入る
+  const windupHold = t < sr ? Math.min(1, t / Math.max(0.05, sr - (sharp ? 0.20 : 0.16))) : 0;
   // 平手打ち・爪・頭突きは本体に専用の腕の動きがあるので、腕系パーツはそちらに任せる
   const dedicatedArms = motionType === 'slap' || motionType === 'claw' || motionType === 'doubleSlap' || motionType === 'headbutt';
   // 自然な動きにするため、パーツごとに少し遅れて追いかける(腕が先、帽子やしっぽは後)
@@ -1972,7 +2014,7 @@ function applyMotionParts(mesh: BattleObject3DLike, t: number, strikeT: number, 
     const n = p.node;
     if (!n) continue;
     if (dedicatedArms && (p.role === 'armR' || p.role === 'armL' || p.role === 'sideR' || p.role === 'sideL' || p.role === 'front')) continue;
-    const swing = motionPartSwing(Math.max(0, t - lagFor(p.role)), strikeT) * swingScale;
+    const swing = motionPartSwing(Math.max(0, t - lagFor(p.role)), strikeT, sharp) * swingScale;
     if (p.role === 'weapon') {
       // 武器を振る: 構えで後ろへ引いて、当たる瞬間に振り抜く。種類で振り方を変える
       if (motionType === 'bolt') {
@@ -2671,6 +2713,8 @@ function spawnUltimateWeaponFX(mesh: BattleObject3DLike, weaponKey: keyof typeof
   battleScene.add(group);
 
   // 斬撃の軌跡: 剣そのものが体に重なっても、振りの弧が画面で読めるようにする
+  // 2026/12/10 試作(sharp代表): 振り抜いた後の弧を少し長く残し、余韻として読めるようにする
+  const arcSharp = (() => { try { return !!characterMotionProfileForMesh(mesh).swingSharp; } catch (e) { return false; } })();
   let slashArc: any = null;
   if (style === 'slash') {
     const arcGeo = new THREE.RingGeometry(0.52, 0.74, 24, 1, -0.4, 2.2);
@@ -2774,7 +2818,9 @@ function spawnUltimateWeaponFX(mesh: BattleObject3DLike, weaponKey: keyof typeof
     }
     if (slashArc) {
       const arcP = t < 0.28 ? 0 : t < strikeAt ? (t - 0.28) / Math.max(0.01, strikeAt - 0.28) : 1;
-      const arcFade = t < strikeAt ? arcP : Math.max(0, 1 - (t - strikeAt) / Math.max(0.01, 1 - strikeAt));
+      const arcFade = t < strikeAt ? arcP : (arcSharp
+        ? Math.pow(Math.max(0, 1 - (t - strikeAt) / Math.max(0.01, 1 - strikeAt)), 0.55)
+        : Math.max(0, 1 - (t - strikeAt) / Math.max(0.01, 1 - strikeAt)));
       slashArc.position.set(group.position.x, group.position.y, group.position.z + forwardZ * 0.06);
       slashArc.rotation.z = group.rotation.z - sideSign * 0.4;
       slashArc.scale.setScalar(weaponScale * (0.8 + 0.45 * arcP));
@@ -4805,39 +4851,63 @@ function updateAttackMotions() {
         const wpnBaseRotY = mesh.userData.baseRotationY ?? (enemyBattleModels.includes(mesh) ? 0 : Math.PI);
         const windupEnd = 0.28;
         const strikeEnd = a.type === 'clamp' ? 0.55 : a.type === 'smash' ? 0.56 : 0.5;
+        // 2026/12/10 試作(sharp): 構えは深く沈んで引き、踏み込みは加速し、命中で体が伸び、戻りは少し行き過ぎて収まる
+        const sharp = !!(a.characterProfile && a.characterProfile.swingSharp);
+        const pull = sharp ? (a.type === 'thrust' ? 0.24 : 0.17) : (a.type === 'thrust' ? 0.18 : 0.12);
+        const travel = sharp ? (a.type === 'clamp' ? 0.19 : a.type === 'thrust' ? 0.60 : 0.42) : (a.type === 'clamp' ? 0.15 : a.type === 'thrust' ? 0.46 : 0.35);
+        const twist = sharp ? 0.38 : 0.3;
         if (t < windupEnd) {
           const tp = t / windupEnd;
           const side = a.type === 'slash' ? Math.sin(tp * Math.PI) * 0.12 : 0;
           mesh.position.x = a.baseX + side;
-          mesh.position.z = a.baseZ - wpnFwd * tp * (a.type === 'thrust' ? 0.18 : 0.12); // 技ごとに構えの深さを変える
-          const s = baseScale * (1 - tp * 0.05);
-          mesh.scale.set(s, s, s);
+          mesh.position.z = a.baseZ - wpnFwd * tp * pull; // 技ごとに構えの深さを変える
+          if (sharp) {
+            mesh.scale.set(baseScale * (1 + tp * 0.05), baseScale * (1 - tp * 0.07), baseScale * (1 + tp * 0.05));
+          } else {
+            const s = baseScale * (1 - tp * 0.05);
+            mesh.scale.set(s, s, s);
+          }
           if (a.type === 'smash') mesh.rotation.x = -tp * 0.2;
           if (a.type === 'thrust') mesh.rotation.x = -tp * 0.08;
-          if (a.type === 'slash') mesh.rotation.y = wpnBaseRotY - tp * 0.3; // 斬る前に体をひねって構える
+          if (a.type === 'slash') mesh.rotation.y = wpnBaseRotY - tp * twist; // 斬る前に体をひねって構える
         } else if (t < strikeEnd) {
           const tp = (t - windupEnd) / (strikeEnd - windupEnd);
-          const eased = 1 - Math.pow(1 - tp, 2);
+          const eased = sharp ? Math.pow(tp, 2.2) : 1 - Math.pow(1 - tp, 2);
           const side = a.type === 'slash' ? Math.sin(tp * Math.PI) * 0.24 : 0;
           mesh.position.x = a.baseX + side;
-          mesh.position.z = a.baseZ + wpnFwd * (-(a.type === 'thrust' ? 0.18 : 0.12) + eased * (a.type === 'clamp' ? 0.15 : a.type === 'thrust' ? 0.46 : 0.35));
-          const s = baseScale * (1 + eased * (a.type === 'clamp' ? 0.06 : 0.12));
-          mesh.scale.set(s, s, s);
+          mesh.position.z = a.baseZ + wpnFwd * (-pull + eased * travel);
+          if (sharp) {
+            mesh.scale.set(baseScale * (1 + eased * 0.03), baseScale * (1 + eased * (a.type === 'clamp' ? 0.10 : 0.18)), baseScale * (1 + eased * 0.03));
+          } else {
+            const s = baseScale * (1 + eased * (a.type === 'clamp' ? 0.06 : 0.12));
+            mesh.scale.set(s, s, s);
+          }
           if (a.type === 'smash') mesh.rotation.x = -0.15 + eased * 0.35;
           if (a.type === 'smash') mesh.position.y = Math.sin(tp * Math.PI) * 0.12;
           if (a.type === 'thrust') mesh.rotation.x = -0.08 + eased * 0.12;
-          if (a.type === 'slash') mesh.rotation.y = wpnBaseRotY - 0.3 + eased * 0.8; // ひねりを戻しながら振り抜く
+          if (a.type === 'slash') mesh.rotation.y = wpnBaseRotY - twist + eased * (sharp ? 0.95 : 0.8); // ひねりを戻しながら振り抜く
         } else {
           const tp = (t - strikeEnd) / (1 - strikeEnd);
-          const easedBack = 1 - Math.pow(1 - tp, 3);
+          const easedBack = sharp
+            ? 1 - Math.pow(1 - tp, 3) + 0.07 * Math.sin(tp * Math.PI) * (1 - tp)
+            : 1 - Math.pow(1 - tp, 3);
           mesh.position.x = a.baseX + (a.type === 'slash' ? 0.12 * (1 - easedBack) : 0);
-          const peak = a.type === 'clamp' ? 0.03 : a.type === 'thrust' ? 0.34 : 0.23;
+          const peak = sharp ? travel - pull : (a.type === 'clamp' ? 0.03 : a.type === 'thrust' ? 0.34 : 0.23);
           mesh.position.z = a.baseZ + wpnFwd * peak * (1 - easedBack);
-          const s = baseScale * (1 + (a.type === 'clamp' ? 0.06 : 0.12) * (1 - easedBack));
-          mesh.scale.set(s, s, s);
+          if (sharp) {
+            const land = Math.sin(tp * Math.PI) * (1 - tp);
+            mesh.scale.set(
+              baseScale * (1 + 0.03 * (1 - easedBack) + 0.03 * land),
+              baseScale * (1 + (a.type === 'clamp' ? 0.10 : 0.18) * (1 - easedBack) - 0.05 * land),
+              baseScale * (1 + 0.03 * (1 - easedBack) + 0.03 * land),
+            );
+          } else {
+            const s = baseScale * (1 + (a.type === 'clamp' ? 0.06 : 0.12) * (1 - easedBack));
+            mesh.scale.set(s, s, s);
+          }
           // 前のめり(smash 0.2 / thrust 0.04)を戻す。前フレームの値に頼ると基準リセットで跳ぶ
           mesh.rotation.x = (a.type === 'smash' ? 0.2 : a.type === 'thrust' ? 0.04 : 0) * (1 - easedBack);
-          mesh.rotation.y = wpnBaseRotY + (a.type === 'slash' ? 0.5 : 0) * (1 - easedBack); // 振り抜きのひねり(斬るだけ0.5)を戻す
+          mesh.rotation.y = wpnBaseRotY + (a.type === 'slash' ? (sharp ? 0.57 : 0.5) : 0) * (1 - easedBack); // 振り抜きのひねり(斬るだけ0.5)を戻す
         }
         if (t >= 1) {
           mesh.position.set(a.baseX, 0, a.baseZ);
@@ -5532,6 +5602,16 @@ function updateAttackMotions() {
             mesh.userData.armR.rotation.x += armWave * 0.6;
           }
         }
+      }
+
+      // 2026/12/10 試作(sharp代表): 本体と味付けの上に、命中で伸びて戻りで弾む体の伸び縮みを重ねる。
+      // 丸い球状のキャラは手足を作らず、この伸び縮みだけで表現する。当たる瞬間は変えない
+      if (cp && cp.swingSharp && t > 0 && t < 1 && !a.lordSmash) {
+        const pulseStrikeT = a.type === 'bolt' ? 0.46
+          : a.type === 'doubleSlap' ? 0.415
+          : (typeof a.travelStrike === 'number' ? a.travelStrike : ((typeof ATTACK_MOTION_STRIKE_RATIOS !== 'undefined' ? (ATTACK_MOTION_STRIKE_RATIOS as any)[a.type] : undefined) ?? 0.55));
+        const pulse = sharpBodyPulse(t, pulseStrikeT);
+        mesh.scale.set(mesh.scale.x * pulse.sxz, mesh.scale.y * pulse.sy, mesh.scale.z * pulse.sxz);
       }
 
       // 2026/12/09 追加: パーツ(腕・爪・帽子・しっぽなど)を構え→発動→余韻の3拍子で振らせる。

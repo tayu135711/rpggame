@@ -6591,7 +6591,12 @@ function setupStageVillage(stageNo: number, opts: StageVillageOptions): void {
     if (typeof opts.decorateFn === 'function') opts.decorateFn(startX, startZ, half);
     if (useTown) buildVillageTown(stageNo, half);
 
-    spawnBossGate(0, -(half - 1.5), {
+    // 2026/12/10 修正(ステージ5から進めない実機報告): 丸い村では外周の壁
+    // ブロック(1.6角)が北側でゲート中心から0.7しか離れず、階段の踊り場に
+    // 立てる場所が無かった。丸い村ではゲートを少し南へ移して踊り場を確保する。
+    // 村の壁メッシュは非表示で柵もゲート前は切れているため見た目の食い込みはない。
+    const villageGateZ = (useTown && vtShape === 'round') ? -(half - 2.4) : -(half - 1.5);
+    spawnBossGate(0, villageGateZ, {
       kind:  'stairs',
       label: 'ダンジョンへ すすみますか？',
       desc:  'この先が本来の探索エリアです',
@@ -6650,6 +6655,17 @@ function ensureVillageDecorReachability(half: number): void {
     for (const v of npcs) if (v.mesh && v.mesh.position.x < 30 && !reach(seen, v.mesh.position.x, v.mesh.position.z, 1.6)) return false;
     if (typeof bossGate !== 'undefined' && bossGate && bossGate.x !== null && bossGate.z !== null
       && !reach(seen, bossGate.x, bossGate.z, 1.9)) return false;
+    // 2026/12/10 追加: 階段ゲートは「近くまで歩ける」だけでは足りず、確認
+    // ダイアログの出る上段(高さ2.0以上)まで実際に立てることが必要。
+    // ゲート中心から1.9以内だけを見ていたため、丸い村の踊り場に届かない
+    // 詰みを見逃していた。飾りが階段の上段を塞いでいたら取り除く。
+    if (typeof bossGate !== 'undefined' && bossGate && bossGate.kind === 'stairs') {
+      let topReachable = false;
+      for (let a = 0; a < N && !topReachable; a++) for (let b = 0; b < N; b++) {
+        if (seen[a * N + b] && stairsGateAtTop(a * step - lim, b * step - lim)) { topReachable = true; break; }
+      }
+      if (!topReachable) return false;
+    }
     return true;
   };
   while (villageVariationDecors.length > 0 && !allReachable(computeSeen())) {
@@ -9684,12 +9700,27 @@ function stairsHeightAt(x: number, z: number): number {
   const lz = z - bossGate.z;
   if (Math.abs(lx) < 1.15 && lz < 1.05 && lz > -1.45) {
     if (lz <= -1.0) return 2.5;
-    const stepIdx = Math.min(4, Math.max(0, Math.floor((1.0 - lz) / 0.4)));
+    const stepIdx = Math.min(4, Math.max(0, Math.floor((1.0 - lz) / 0.4 + 1e-9)));
     return 0.5 * (stepIdx + 1);
   }
   return 0;
 }
 (window as any).stairsHeightAt = stairsHeightAt;
+
+/**
+ * 階段ゲートの確認ダイアログを出す「上段」の判定 (2026/12/10 修正)。
+ * 以前はゲート中心からの座標の閾値(北へ0.6以上)で判定していたが、丸い村
+ * (ステージ5・13)では外周の壁ブロックが近く、閾値を満たす場所自体が
+ * 存在せずダイアログが永遠に出なかった(ステージ5から進めない実機報告)。
+ * 座標の閾値ではなく、階段の上段(高さ2.0以上=4段目以降)に立っている
+ * ことで判定し、村や迷宮の幾何がずれても詰まないようにする。
+ * 階段の下(高さ0)や下段では出ない従来の意図はそのまま保つ。
+ */
+const STAIRS_GATE_TOP_HEIGHT = 2.0;
+function stairsGateAtTop(x: number, z: number): boolean {
+  return stairsHeightAt(x, z) >= STAIRS_GATE_TOP_HEIGHT;
+}
+(window as any).stairsGateAtTop = stairsGateAtTop;
 
 function updateStairsStepUp(dt: number): void {
   const player = (window as any).player;

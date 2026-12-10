@@ -3183,7 +3183,10 @@ window.isDexComplete = isDexComplete;
  */
 function checkDexMilestones(): void {
   if (typeof caughtMonsters === 'undefined') return;
-  const count = caughtMonsters.size;
+  // 2026/12/10 修正(再点検): 数える基準をつかまえられる種に統一する。
+  // caughtMonsters.size には捕獲不可のムキムキマン(加入時に登録される)も入り、
+  // マイルストーンが捕獲可能種1種分早く付いて表示(分母=捕獲可能種+味方)と食い違っていた。
+  const count = getDexCaughtCapturableCount();
   for (const m of DEX_MILESTONES) {
     if (count < m.count || dexClaimedMilestones.has(m.count)) continue;
     dexClaimedMilestones.add(m.count);
@@ -3191,6 +3194,13 @@ function checkDexMilestones(): void {
     const allFighters: Fighter[] = [];
     if (typeof window.getAllFighters === 'function') allFighters.push(...window.getAllFighters());
     if (Array.isArray(window.box)) allFighters.push(...window.box);
+    // 2026/12/10 修正(再点検): 保留中の捕獲個体(マイルストーン到達のきっかけになった個体を含む)にも適用する。
+    // 保留中はパーティ/ボックスにいないため、含めないとその個体だけボーナスを受け取れなかった。
+    if (typeof window.getPendingRecruitFighters === 'function') {
+      for (const f of window.getPendingRecruitFighters()) {
+        if (f && !allFighters.includes(f)) allFighters.push(f);
+      }
+    }
 
     if (typeof m.hpBonus === 'number') {
       dexHpBonus += m.hpBonus;

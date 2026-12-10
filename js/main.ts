@@ -1082,8 +1082,12 @@ function animate() {
       const gateDist = Math.hypot(player.position.x - gateX, player.position.z - gateZ);
       // 2026/12/08 変更: 階段ゲートは登りきった踊り場でだけ確認を出す
       // (以前は階段の下に立っただけで出ていた)。ボスゲートは従来どおり距離で出す。
+      // 2026/12/10 修正: 判定を座標の閾値(北へ0.6以上)から「階段の上段
+      // (高さ2.0以上)に立っていること」へ変えた。丸い村(ステージ5・13)では
+      // 外周の壁が近く閾値を満たす場所が無く、ダイアログが永遠に出なかった。
       const stairsAtTop = gate.kind !== 'stairs'
-        || ((player.position.z - gateZ) < -0.6 && Math.abs(player.position.x - gateX) < 1.3);
+        || (typeof (window as any).stairsGateAtTop === 'function'
+          && (window as any).stairsGateAtTop(player.position.x, player.position.z));
       if (gateDist < 2.0 && stairsAtTop && !gate.promptAnswered) {
         // 2026/10/01 追加: ステージ1の村のチュートリアル中は、やることを終えるまでゲートが開かない(village-town.ts)。
         // 閉じている間はタケオが理由を話し、離れるまで再度は出さない
@@ -1628,11 +1632,16 @@ function pickEnemyWanderTarget(e: any): void {
   const dist = Math.hypot(e.mesh.position.x - e.homeX, e.mesh.position.z - e.homeZ);
   if (dist > ENEMY_HOME_RADIUS) {
     e.wanderTarget.set(e.homeX, 0, e.homeZ);
-    e.returningHome = true;
     e.homePathTimer = 0;
-    // 帰巣を選び直すたびに進捗監視をリセットする
-    e.homeBestDist = dist;
-    e.homeStuckTimer = 0;
+    // 2026/12/10 修正(再点検): 進捗監視のリセットは「帰巣に入った瞬間」と
+    // 「追跡などでホームから大きく離れ直したとき」だけにする。帰巣中の
+    // 選び直し(2〜5秒ごと)で毎回リセットすると、壁に張り付いた敵の
+    // 打ち切り(4秒)が選び直しのたびに振り出しに戻り大幅に遅れていた。
+    if (!e.returningHome || typeof e.homeBestDist !== 'number' || dist > e.homeBestDist + ENEMY_HOME_RADIUS) {
+      e.homeBestDist = dist;
+      e.homeStuckTimer = 0;
+    }
+    e.returningHome = true;
     return;
   }
   e.returningHome = false;

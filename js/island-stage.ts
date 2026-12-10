@@ -2642,7 +2642,7 @@ function renderEventStageCard(): void {
     { no: 102, name: '忘れられた倉庫', desc: '期限切れ食材の倉庫をかたづけて、大佐を倒そう', enemies: '期限切れ缶づめ兵・期限切れおべんとう兵' },
     { no: 103, name: 'おかし工房の市場', desc: 'おかし工房の市場で買い物して、元帥を倒そう', enemies: 'シュークリームぼうず・キャンディツイスト' },
     { no: 104, name: '星くず宇宙ステーション', desc: '宇宙ステーションの奥で、冷凍庫の番人を倒そう', enemies: 'いちごかき氷の精・ソフトクリームスライム' },
-    { no: 105, name: '魚のうらみ', desc: 'うらみを持った魚たちを鎮めて、うに大王を倒そう', enemies: 'さけにぎり坊や・まぐろ一太刀' },
+    { no: 105, name: '魚のうらみ', desc: 'うらみを持った魚たちを鎮めて、ギョロリ大王を倒そう', enemies: 'さけにぎり坊や・まぐろ一太刀' },
   ];
   directEvents.forEach((event) => {
     const unlocked = isEventStageUnlocked(event.no);
@@ -2682,14 +2682,16 @@ function selectDirectEventStage(stageNo: number, tileEl: HTMLElement): void {
     102: '期限切れ食材の倉庫をかたづけて、大佐を倒そう。古倉庫に眠っていた食材たちが次々に立ちはだかってくる。期限を見ながら、奥の在庫まで一掃しよう。',
     103: 'おかし工房の市場で買い物して、元帥を倒そう。甘い香りの屋台が並ぶ市場では、買い物と値引き交渉も楽しめる。甘い香りの裏に、手ごわい敵が潜んでいる。',
     104: '宇宙ステーションの奥で、冷凍庫の番人を倒そう。冷凍食材が漂う回廊では、アイスの精たちが中央管制室を守っている。重力の渦に乗って、奥へ進もう。',
-    105: 'うらみを持った魚たちを鎮めて、うに大王を倒そう。タケオに魚をあげすぎて集まった魚たちの、うらみの声が響いている。海の仲間たちを越えて、奥を目指そう。',
+    105: 'うらみを持った魚たちを鎮めて、ギョロリ大王を倒そう。タケオに魚をあげすぎて集まった魚たちの、うらみの声が響いている。海の仲間たちを越えて、奥を目指そう。',
   };
   const unlocked = isEventStageUnlocked(stageNo);
   // 曜日ゲート (2026/12/05 追加・Phase 1): 入口の状態は「未解放／きょうは閉まっている／
   // 開いている」の3つを区別して出す(解放条件と曜日の案内を混ぜない)。
   const openToday = unlocked && isEventOpenToday(stageNo);
   const scenePreview = document.getElementById('stage-detail-scene-preview');
-  const diorama = typeof (window as any).getStagePreviewDioramaUrl === 'function'
+  // 未解放のうちはジオラマを生成しない (メイン詳細と同じ扱い)。
+  // 暗転してもモンスターのシルエットが読めてしまうため、画像自体を付けない。
+  const diorama = unlocked && typeof (window as any).getStagePreviewDioramaUrl === 'function'
     ? (window as any).getStagePreviewDioramaUrl(stageNo)
     : null;
   if (scenePreview) {
@@ -2710,7 +2712,8 @@ function selectDirectEventStage(stageNo: number, tileEl: HTMLElement): void {
   // 推奨Lvは相当ステージ番号(9など)ではなく、getStageLevelInfo の実レベル帯で出す
   // (101: 推奨41・登場35〜60 / 102: 51・43〜71 / 103: 36・31〜54 / 104: 56・48〜77)。
   const levelInfo = typeof getStageLevelInfo === 'function' ? getStageLevelInfo(stageNo) : null;
-  setText('stage-detail-lv-badge', levelInfo ? `イベント / 推奨 Lv.${levelInfo.recommended}〜` : 'イベントステージ');
+  // 未解放のうちは推奨Lvの数値を出さない (メイン詳細の未解放表示とそろえる)。
+  setText('stage-detail-lv-badge', !unlocked ? 'イベント / ？？？' : levelInfo ? `イベント / 推奨 Lv.${levelInfo.recommended}〜` : 'イベントステージ');
   const monsterLabels: Record<number, string> = {
     101: 'カビパン海賊 / カビみかん砲手',
     102: '期限切れ缶づめ兵 / 期限切れおべんとう兵',
@@ -2727,7 +2730,16 @@ function selectDirectEventStage(stageNo: number, tileEl: HTMLElement): void {
       ? (monsterLabels[stageNo] ?? '').split(' / ').filter(Boolean).map((name, index) => `<span class="stage-preview-enemy-chip ${index < 2 ? 'featured' : ''}"><strong>${name}</strong><small>${index < 2 ? '代表敵' : '道中にも出現'}</small></span>`).join('')
       : '<span class="stage-preview-enemy-locked">？？？</span>';
   }
-  setText('stage-detail-desc', descriptions[stageNo] ?? 'イベントステージへ出発できます。');
+  // 未解放のうちは詳細の説明もカードと同じ目的1行だけにする
+  // (3行の紹介文には敵や場面の手がかりが入るため、解放後にだけ出す)。
+  const purposes: Record<number, string> = {
+    101: 'カビ海賊の難破船を探索して、船長を倒そう',
+    102: '期限切れ食材の倉庫をかたづけて、大佐を倒そう',
+    103: 'おかし工房の市場で買い物して、元帥を倒そう',
+    104: '宇宙ステーションの奥で、冷凍庫の番人を倒そう',
+    105: 'うらみを持った魚たちを鎮めて、ギョロリ大王を倒そう',
+  };
+  setText('stage-detail-desc', unlocked ? (descriptions[stageNo] ?? 'イベントステージへ出発できます。') : (purposes[stageNo] ?? '？？？'));
   // 下部のパーティ列はイベント詳細でも出す (未解放のときは伏せる)
   renderStagePreviewParty(unlocked);
   const lv = document.getElementById('stage-detail-lv-badge');
@@ -2767,7 +2779,7 @@ function selectDirectEventStage(stageNo: number, tileEl: HTMLElement): void {
     102: { mood: '廃線沿いの古倉庫に眠る期限切れ食材が暴れ出した。大佐を倒して在庫を一掃しよう。', hint: '期限切れ食材の兵士たちをかたづけ、たな卸し大佐を倒して倉庫を制圧しよう。' },
     103: { mood: 'パンとお菓子が生き物になった不思議な工房市場。屋台で買い物もできる。甘い香りの裏に手ごわい敵が潜む。', hint: 'シュークリームぼうずやキャンディツイストに注意。屋台では買い物と値引き交渉ができる！' },
     104: { mood: '冷凍食材が漂う宇宙ステーション回廊。アイスの精たちが中央管制室を守っている。', hint: 'いちごかき氷の精・ソフトクリームスライムを越えて中央管制室へ。重力の渦に乗ると、浮かぶカプセルに手が届く。' },
-    105: { mood: 'タケオに魚をあげすぎて、海の魚たちがうらみを持って集まってきた。', hint: 'さけにぎり坊や・まぐろ一太刀・えびフライ兵士を越えて、うに大王を鎮めよう。' },
+    105: { mood: 'タケオに魚をあげすぎて、海の魚たちがうらみを持って集まってきた。', hint: 'さけにぎり坊や・まぐろ一太刀・えびフライ兵士を越えて、ギョロリ大王を鎮めよう。' },
   };
   if (discovery) {
     const dt = discoveryTexts[stageNo] ?? { mood: 'イベントステージを探索しよう', hint: 'モンスターを弁当につめて仲間にしよう。' };

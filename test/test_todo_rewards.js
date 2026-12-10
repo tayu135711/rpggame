@@ -192,9 +192,9 @@ const doc = window.document;
   ev(`openedChestIds.add('stage-cleared:4');`);
   check('ステージ4クリア記録で s4 が達成、s8 は未達成', tierOf('main-stage', 's4').achieved && !tierOf('main-stage', 's8').achieved);
   ev(`clearedCorridors = new Set([1, 2, 3, 4, 5]);`);
-  check('回廊5ステージ分で k1/k5 が達成、kall は未達成(分母は台帳の9)',
+  check('回廊5ステージ分で k1/k5 が達成、kall は未達成(詳細は総数を出さず件数だけ)',
     tierOf('corridor', 'k1').achieved && tierOf('corridor', 'k5').achieved && !tierOf('corridor', 'kall').achieved
-    && entryOf('corridor').detail.includes('5/9'), entryOf('corridor').detail);
+    && entryOf('corridor').detail.includes('5ステージ分') && !entryOf('corridor').detail.includes('/9'), entryOf('corridor').detail);
   check('回廊はクリア数0でも鍵表示にならない(ステージ1解放で遊べる)', entryOf('corridor').state === 'active');
   ev(`fishingRodTier = 2; window.fishingRodTier = 2;`);
   check('竿2段階目で r2 が達成、r3 は未達成', tierOf('fishing', 'r2').achieved && !tierOf('fishing', 'r3').achieved);

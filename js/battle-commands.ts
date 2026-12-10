@@ -2308,11 +2308,15 @@ window.runMukimukiChallengeVictory = runMukimukiChallengeVictory;
  */
 function runTrainerVictory(e: any): void {
   // 2026/12/08 変更(音): 人らしい声はトレーナーの敗北に使う (ユーザーの指定)。
-  // 女の子トレーナーは「くやしい」「私もまだまだね…」を交互に、男の子は「負けました…」。
+  // 2026/12/10 変更(音): 声の性別をトレーナーの性別に合わせる付け替え(元素材のキャラ帰属で判定)。
+  // 女の子は「きーー！くやしーーー！」「私もまだまだね…」「負けました…」の3種、
+  // 男の子は「くっ、こんなはずでは……」「ちくしょー、覚えてろよぉ！」の2種を回す。
   if (typeof window.SFX !== 'undefined' && typeof window.SFX.voice === 'function') {
     const girl = !!(e && (e as any).trainerGender === 'girl');
     const keyLen = (((e as any).trainerKey || '') as string).length;
-    window.SFX.voice(girl ? (keyLen % 2 === 0 ? 'vFrustrated' : 'vLadyDefeat') : 'vDefeat');
+    const girlVoices = ['vFrustrated', 'vLadyDefeat', 'vGirlDefeat'];
+    const boyVoices = ['vBoyDefeat1', 'vBoyDefeat2'];
+    window.SFX.voice(girl ? girlVoices[keyLen % girlVoices.length] : boyVoices[keyLen % boyVoices.length]);
   }
   const key = (e as any).trainerKey || '';
   const stageNo = currentStageNo ?? 1;

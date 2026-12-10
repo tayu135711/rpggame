@@ -1206,8 +1206,10 @@ function animate() {
           e.chargeToPlayer = false;
           triggerEncounter(e);
         }
-      } else if (e.chaseEvent) {
+      } else if (e.chaseEvent || e.stage7Lured) {
         // === 追跡イベント (2026/12/08 追加: ステージ11「おにぎりの亡霊」) ===
+        // 2026/12/10 追加: ステージ7の網で寄せた敵(stage7Lured)も同じ追跡の動きを使う。
+        // ただし寄せた敵は通常の雑魚なので、戦闘の逃走判定(chaseEvent)には含めない。
         // 迷路の壁を考慮した最短経路(BFS)でプレイヤーを追う。戦闘直後の猶予中は止まる。
         const CHASE_EVENT_SPEED = 4.35; // プレイヤー速度4.8より少し遅い。迷路の遠回りで差がつく
         e.alertMarkerOn = true;

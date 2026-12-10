@@ -8,7 +8,7 @@
      (maze-generate.ts の CHEST_SPECIAL_POOL。基本4種も 2026/12/08 から
      宝箱でも出る。店は「買えば確実」、宝箱は「運」。未所持のみ出るため
      重複はない) / 試練の報酬箱 (海の精霊)。
-   - 効果は航行まわりだけ: 帆=航行速度、船首像=魚影・海流・夜の視界。
+   - 効果は航行まわりだけ: 帆=航行速度、船首像=魚影・船体の傷み・夜の視界。
      船体と大砲は見た目専用 (船バトルは 2026/12/06 のユーザー決定で撤廃済みのため、
      戦闘系の効果は付けない)。
    - 見た目は models-scenery.ts の成長 (growthGroup) とは別レイヤーの
@@ -37,7 +37,7 @@ interface ShipPartDef {
   bossRushReward?: boolean; // 20連戦制覇報酬 (入手先表示用)
   speedMult?: number;      // 帆: 航行速度の倍率
   fishRadiusMult?: number; // 船首像: 魚影スポットの判定半径の倍率
-  currentResistMult?: number; // 船首像: 海流の押しの倍率 (小さいほど流されにくい)
+  hullDamageMult?: number; // 船首像: 岩にぶつかったときの船体の傷みの倍率 (小さいほど傷みにくい)
   nightVision?: boolean;   // 船首像: 夜の航行フォグを広げる
   hullColor?: number;      // 船体: 船体の色
 }
@@ -75,15 +75,15 @@ const SHIP_PART_DEFS: ShipPartDef[] = [
   { key: 'figurehead_star', slot: 'figurehead', name: 'ほしの船首像', icon: '⭐', price: 500, chestMinStage: 2,
     desc: '星の形の船首像。魚たちが興味を示すらしい。', effectLabel: '魚影に 近づきやすい', fishRadiusMult: 1.6 },
   { key: 'figurehead_whale', slot: 'figurehead', name: 'くじらの船首像', icon: '🐳', chestMinStage: 6,
-    desc: 'くじらの形の船首像。海の流れに逆らう力がある。', effectLabel: '海流に 流されにくい', currentResistMult: 0.45 },
+    desc: 'くじらの形の船首像。丈夫な作りで、岩にぶつかっても船体が傷みにくい。', effectLabel: '岩の傷みが 半分になる', hullDamageMult: 0.5 },
   { key: 'figurehead_moon', slot: 'figurehead', name: 'つきの船首像', icon: '🌙', chestMinStage: 10,
     desc: '三日月の形の船首像。月の光で夜の海が見渡せる。', effectLabel: '夜の視界が 広くなる', nightVision: true },
   // 2026/12/09 追加(ボスラッシュ20連戦): 制覇限定。price/chestMinStage/exBaseStage を
   // 付けないことで店・金の宝箱・試練の入手経路に入らない。効果は船首像3種の全部入り。
   { key: 'figurehead_gate', slot: 'figurehead', name: 'しんかいの門の船首像', icon: '⛩️', bossRushReward: true,
     desc: '20連戦を制覇した証。金色の門が船の進む先を照らす。',
-    effectLabel: '魚影・海流耐性・夜の視界 ぜんぶ入り',
-    fishRadiusMult: 1.6, currentResistMult: 0.45, nightVision: true },
+    effectLabel: '魚影・岩の傷み軽減・夜の視界 ぜんぶ入り',
+    fishRadiusMult: 1.6, hullDamageMult: 0.5, nightVision: true },
 ];
 
 function getShipPartDef(key: string): ShipPartDef | null {
@@ -196,10 +196,10 @@ function getShipSailSpeedMult(): number {
   return def && def.speedMult ? def.speedMult : 1;
 }
 
-function getShipCurrentResistMult(): number {
+function getShipHullDamageMult(): number {
   if (!shipPartsFeatureOn()) return 1;
   const def = equippedShipPartDef('figurehead');
-  return def && def.currentResistMult ? def.currentResistMult : 1;
+  return def && def.hullDamageMult ? def.hullDamageMult : 1;
 }
 
 function getShipFishRadiusMult(): number {
@@ -705,12 +705,12 @@ interface ShipPerfRow { label: string; value: string; active: boolean }
 function getShipPartsPerfRows(): ShipPerfRow[] {
   const speed = getShipSailSpeedMult();
   const fish = getShipFishRadiusMult();
-  const current = getShipCurrentResistMult();
+  const hullDmg = getShipHullDamageMult();
   const night = hasShipNightVision();
   return [
     { label: '航行速度', value: speed > 1 ? `+${Math.round((speed - 1) * 100)}%` : 'ふつう', active: speed > 1 },
     { label: '魚影', value: fish > 1 ? '近づきやすい' : 'ふつう', active: fish > 1 },
-    { label: '海流', value: current < 1 ? '流されにくい' : 'ふつう', active: current < 1 },
+    { label: '船体', value: hullDmg < 1 ? '傷みにくい' : 'ふつう', active: hullDmg < 1 },
     { label: '夜の視界', value: night ? '広い' : 'ふつう', active: night },
   ];
 }
@@ -743,7 +743,7 @@ function shipPartsCommentFor(slot: ShipCustomizeSlot): string {
     sail_stripe: 'しましま帆は目立つし速い。いい組み合わせだ',
     sail_spirit: '精霊の帆は風の乗りが違うぜ。海を駆けるのが楽しみだな',
     figurehead_star: 'ほしの船首像は魚を寄せる。釣りがはかどるぞ',
-    figurehead_whale: 'くじらの船首像は海流に強い。潮に逆らって進めるぜ',
+    figurehead_whale: 'くじらの船首像は岩に強い。ぶつけても傷みが半分だぜ',
     figurehead_moon: 'つきの船首像があれば、夜の海も怖くないぜ',
   };
   return lines[def.key] || 'いい組み合わせだ。その調子で組んでくれ';
@@ -1213,7 +1213,7 @@ function offerShipPartsAfterTalk(fallback: () => void): void {
 (window as any).getShipPartsSaveState = getShipPartsSaveState;
 (window as any).restoreShipPartsSaveState = restoreShipPartsSaveState;
 (window as any).getShipSailSpeedMult = getShipSailSpeedMult;
-(window as any).getShipCurrentResistMult = getShipCurrentResistMult;
+(window as any).getShipHullDamageMult = getShipHullDamageMult;
 (window as any).getShipFishRadiusMult = getShipFishRadiusMult;
 (window as any).hasShipNightVision = hasShipNightVision;
 (window as any).getShipFlagCandidates = getShipFlagCandidates;

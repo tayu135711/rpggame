@@ -391,7 +391,10 @@ function executeBattleRetire(kind: 'pvp' | 'coop' | 'arena' | 'trainer' | 'norma
     if (kind === 'trainer') {
       // 敗北扱い: トレーナーの勝利の声を出し、勝利フラグは立てない(再挑戦できる)
       try {
-        if (typeof window.SFX !== 'undefined' && typeof window.SFX.voice === 'function') window.SFX.voice('vTrainerWin');
+        if (typeof window.SFX !== 'undefined' && typeof window.SFX.voice === 'function') {
+          const foes: any[] = (battleState && Array.isArray((battleState as any).enemies)) ? (battleState as any).enemies : [];
+          window.SFX.voice(trainerWinVoiceName(foes.find((en: any) => en && en.isTrainerBattle)));
+        }
       } catch (err) { /* 声は失敗しても無視 */ }
       log('リタイアした… トレーナーの勝ちだ');
     } else {
@@ -517,11 +520,18 @@ function arenaTimeoutGuard(): void {
  * 2026/12/08 追加(逃走不可の戦闘): ボス戦・衛兵ボス戦・トレーナー戦・イベント戦
  * (追跡・突撃イベント)・アリーナ戦では逃げられない。
  * fleeableEvent の敵だけの戦闘は例外として逃げられる(現行の配置では使っていない)。
+ * 2026/12/10 変更(逃走フラグ棚卸し): 汎用イベント戦(isEventBattle、仲良し2人組の
+ * 勝負など)を対象に加えた。また、ボスが倒れて召喚した雑魚だけが残った状態でも
+ * ボス戦として逃げられないよう、一度でも逃走不可の敵がいた戦闘では判定を保持する
+ * (倒れた敵は battleState.enemies から取り除かれるため、生存中だけを見ると
+ * ボス撃破後の残党戦で逃走が解けてしまっていた)。
  */
 function battleFleeBlocked(): boolean {
   if (!battleState || !Array.isArray(battleState.enemies)) return false;
-  return battleState.enemies.some((en: any) => en && en.hp > 0 && !en.fleeableEvent
-    && (en.isBoss || en.isCoopBattle || en.isGuardBoss || en.isTrainerFighter || en.isTrainerBattle || en.isArenaBattle || en.chaseEvent || en.chargeEvent || en.isBossRush));
+  const blockedNow = battleState.enemies.some((en: any) => en && en.hp > 0 && !en.fleeableEvent
+    && (en.isBoss || en.isCoopBattle || en.isGuardBoss || en.isTrainerFighter || en.isTrainerBattle || en.isArenaBattle || en.chaseEvent || en.chargeEvent || en.isBossRush || en.isEventBattle));
+  if (blockedNow) (battleState as any).fleeBlockedLatch = true;
+  return blockedNow || !!(battleState as any).fleeBlockedLatch;
 }
 (window as any).battleFleeBlocked = battleFleeBlocked;
 
@@ -1764,6 +1774,14 @@ function dismissTrainerBattleIntro(): void {
     if (gen !== trainerIntroGeneration) return;
     el.classList.remove('show', 'leaving');
   }, 200));
+}
+
+// 2026/12/10 追加(音): トレーナーの勝利の声を性別で選ぶ(効果音ラボ声素材のキャラ帰属で判定)
+function trainerWinVoiceName(enemy: any): string {
+  const girl = !!(enemy && enemy.trainerGender === 'girl');
+  if (girl) return 'vGirlWin';
+  const keyLen = ((enemy && enemy.trainerKey) || '').length;
+  return keyLen % 2 === 0 ? 'vBoyWin1' : 'vBoyWin2';
 }
 
 function showTrainerBattleIntro(enemy: any): void {
@@ -4970,11 +4988,13 @@ function finishRoundBookkeeping(): void {
     } else if (typeof window.SFX !== 'undefined' && typeof window.SFX.wipe === 'function') {
       window.SFX.wipe();
     }
-    // 2026/12/08 追加(音): トレーナーに負けたときはトレーナーの声「まだまだ、未熟ということか…」
+    // 2026/12/08 追加(音): トレーナーに負けたときはトレーナーの勝利の声
+    // 2026/12/10 変更(音): 声の性別をトレーナーの性別に合わせる(女の子=「まだまだ、未熟ということか…」、男の子=「やった！」「へへん、どうだ！」)
     try {
       const foes: any[] = (battleState && Array.isArray((battleState as any).enemies)) ? (battleState as any).enemies : [];
-      if (foes.some((en: any) => en && en.isTrainerBattle) && typeof window.SFX !== 'undefined' && typeof window.SFX.voice === 'function') {
-        window.SFX.voice('vTrainerWin');
+      const trainer = foes.find((en: any) => en && en.isTrainerBattle);
+      if (trainer && typeof window.SFX !== 'undefined' && typeof window.SFX.voice === 'function') {
+        window.SFX.voice(trainerWinVoiceName(trainer));
       }
     } catch (err) { /* 声は失敗しても無視 */ }
     const penaltyRatio = typeof window.WIPE_PENALTY_COIN_RATIO === 'number' ? window.WIPE_PENALTY_COIN_RATIO : 0.2;

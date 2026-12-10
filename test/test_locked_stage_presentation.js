@@ -58,6 +58,14 @@ check('解放済みイベントは敵チップを出す',
   direct.includes("(monsterLabels[stageNo] ?? '').split(' / ')") && direct.includes('stage-preview-enemy-chip'));
 check('未解放の解放条件説明は長文を付けない',
   !direct.includes('条件を満たすとイベントタブから出発できるようになります'));
+check('未解放ではジオラマを生成しない (暗転でもシルエットが読めるため)',
+  direct.includes('const diorama = unlocked && typeof (window as any).getStagePreviewDioramaUrl'));
+check('未解放では推奨Lvの数値を出さない',
+  direct.includes("!unlocked ? 'イベント / ？？？' : levelInfo"));
+check('未解放の説明はカードと同じ目的1行だけにする',
+  direct.includes('const purposes: Record<number, string>')
+  && direct.includes('unlocked ? (descriptions[stageNo]')
+  && direct.includes('purposes[stageNo]'));
 
 console.log('--- イベントのレベル帯 ---');
 {
@@ -111,6 +119,38 @@ check('未解放イベントカードは暗い見た目になる',
   && css.includes('background: linear-gradient(135deg, rgb(100,116,139), rgb(51,65,85));'));
 check('未解放カードは選択中もロックらしく見える',
   css.includes('.stage-list-item.locked.selected') && css.includes('.stage-list-item.event-stage-item.locked.selected'));
+
+console.log('--- メイン一覧・港・ファストトラベル ---');
+const gridStart = stage.indexOf('function renderStageSelectGrid()');
+const gridEnd = stage.indexOf('function selectStage(', gridStart);
+const grid = stage.slice(gridStart, gridEnd);
+check('メイン一覧は未解放ステージを出さない',
+  grid.includes('if (!st.unlocked) return;'));
+check('メイン一覧は解放済みでも未発見の島を出さない',
+  grid.includes('if (discoveryBlocked) return;'));
+const sailing = fs.readFileSync(path.join(root, 'js/sailing.ts'), 'utf8');
+check('上陸は発見登録より前に未解放港で止める',
+  sailing.indexOf('if (!sailIsPortLandable(port.stageNo))') >= 0
+  && sailing.indexOf('if (!sailIsPortLandable(port.stageNo))') < sailing.indexOf('markSailPortVisited(port.stageNo);'));
+check('未解放港の理由表示がある',
+  sailing.includes('まだ行けない。${sailLockedPortReason(port.stageNo)}'));
+
+console.log('--- やること帳 ---');
+const todo = fs.readFileSync(path.join(root, 'js/island-todo.ts'), 'utf8');
+check('やること帳はステージ総数を出さない',
+  !todo.includes('${cleared}/${mainStages.length}') && todo.includes('${cleared} ステージクリア'));
+check('やること帳は未解放・未発見の島名を伏せる',
+  todo.includes('const nextStageConcealed') && todo.includes('つぎの島を船で探そう')
+  && todo.includes('nextStageConcealed\n        ? `${cleared} ステージクリア・つぎの島を船で探そう`'));
+check('やること帳は回廊の総数を出さない',
+  !todo.includes('${corridorCount}/${corridorTotal}') && todo.includes('${corridorCount}ステージ分を クリア済み'));
+
+console.log('--- ロード画面情報 ---');
+const modal = fs.readFileSync(path.join(root, 'js/modal-manager.ts'), 'utf8');
+check('未解放・未発見のロード情報は名前も種族も伏せる',
+  modal.includes("if (concealed) return { name: '？？？', species: [] };")
+  && modal.includes('found.unlocked === false')
+  && modal.includes('w.isSailDiscoveryBlocked(stageNo)'));
 
 console.log(`\n結果: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

@@ -246,12 +246,19 @@ function todoEntries(): TodoEntry[] {
     entries.push(entry);
   };
 
+  // 未解放ステージは総数も島名も明かさない (ステージ選択に出さない方針とそろえる)。
+  // 解放済みでも船で未発見の島は名前を伏せ、探す案内にする。
+  const nextStageConcealed = !!nextStage && (!nextStage.unlocked
+    || (typeof (window as any).isSailDiscoveryBlocked === 'function'
+      && (window as any).isSailDiscoveryBlocked(nextStage.no)));
   pushEntry({
     id: 'main-stage',
     title: nextStage ? `ステージ${nextStage.no}へ進む` : 'メインステージを すべて攻略',
     detail: nextStage
-      ? `${cleared}/${mainStages.length} ステージクリア・${nextStage.name}を めざそう`
-      : `${cleared}/${mainStages.length} ステージクリア`,
+      ? (nextStageConcealed
+        ? `${cleared} ステージクリア・つぎの島を船で探そう`
+        : `${cleared} ステージクリア・${nextStage.name}を めざそう`)
+      : `${cleared} ステージクリア`,
     state: 'active',
     tiers: [
       { id: 's4', label: 'ステージ4クリア', achieved: stageClearedNo(4), reward: todoReward(todoDiamond(5), todoItem('potion', 3)) },
@@ -286,7 +293,8 @@ function todoEntries(): TodoEntry[] {
   pushEntry({
     id: 'corridor',
     title: '学びの回廊を クリアする',
-    detail: `${corridorCount}/${corridorTotal}ステージ分を クリア済み`,
+    // 回廊の総数も伏せる (未解放のうちから総数が分かってしまうため)。
+    detail: `${corridorCount}ステージ分を クリア済み`,
     state: 'active',
     attention: false,
     tiers: [

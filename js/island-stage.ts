@@ -2689,7 +2689,9 @@ function selectDirectEventStage(stageNo: number, tileEl: HTMLElement): void {
   // 開いている」の3つを区別して出す(解放条件と曜日の案内を混ぜない)。
   const openToday = unlocked && isEventOpenToday(stageNo);
   const scenePreview = document.getElementById('stage-detail-scene-preview');
-  const diorama = typeof (window as any).getStagePreviewDioramaUrl === 'function'
+  // 未解放のうちはジオラマを生成しない (メイン詳細と同じ扱い)。
+  // 暗転してもモンスターのシルエットが読めてしまうため、画像自体を付けない。
+  const diorama = unlocked && typeof (window as any).getStagePreviewDioramaUrl === 'function'
     ? (window as any).getStagePreviewDioramaUrl(stageNo)
     : null;
   if (scenePreview) {
@@ -2710,7 +2712,8 @@ function selectDirectEventStage(stageNo: number, tileEl: HTMLElement): void {
   // 推奨Lvは相当ステージ番号(9など)ではなく、getStageLevelInfo の実レベル帯で出す
   // (101: 推奨41・登場35〜60 / 102: 51・43〜71 / 103: 36・31〜54 / 104: 56・48〜77)。
   const levelInfo = typeof getStageLevelInfo === 'function' ? getStageLevelInfo(stageNo) : null;
-  setText('stage-detail-lv-badge', levelInfo ? `イベント / 推奨 Lv.${levelInfo.recommended}〜` : 'イベントステージ');
+  // 未解放のうちは推奨Lvの数値を出さない (メイン詳細の未解放表示とそろえる)。
+  setText('stage-detail-lv-badge', !unlocked ? 'イベント / ？？？' : levelInfo ? `イベント / 推奨 Lv.${levelInfo.recommended}〜` : 'イベントステージ');
   const monsterLabels: Record<number, string> = {
     101: 'カビパン海賊 / カビみかん砲手',
     102: '期限切れ缶づめ兵 / 期限切れおべんとう兵',
@@ -2727,7 +2730,16 @@ function selectDirectEventStage(stageNo: number, tileEl: HTMLElement): void {
       ? (monsterLabels[stageNo] ?? '').split(' / ').filter(Boolean).map((name, index) => `<span class="stage-preview-enemy-chip ${index < 2 ? 'featured' : ''}"><strong>${name}</strong><small>${index < 2 ? '代表敵' : '道中にも出現'}</small></span>`).join('')
       : '<span class="stage-preview-enemy-locked">？？？</span>';
   }
-  setText('stage-detail-desc', descriptions[stageNo] ?? 'イベントステージへ出発できます。');
+  // 未解放のうちは詳細の説明もカードと同じ目的1行だけにする
+  // (3行の紹介文には敵や場面の手がかりが入るため、解放後にだけ出す)。
+  const purposes: Record<number, string> = {
+    101: 'カビ海賊の難破船を探索して、船長を倒そう',
+    102: '期限切れ食材の倉庫をかたづけて、大佐を倒そう',
+    103: 'おかし工房の市場で買い物して、元帥を倒そう',
+    104: '宇宙ステーションの奥で、冷凍庫の番人を倒そう',
+    105: 'うらみを持った魚たちを鎮めて、うに大王を倒そう',
+  };
+  setText('stage-detail-desc', unlocked ? (descriptions[stageNo] ?? 'イベントステージへ出発できます。') : (purposes[stageNo] ?? '？？？'));
   // 下部のパーティ列はイベント詳細でも出す (未解放のときは伏せる)
   renderStagePreviewParty(unlocked);
   const lv = document.getElementById('stage-detail-lv-badge');

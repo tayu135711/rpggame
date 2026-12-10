@@ -331,6 +331,9 @@ let dailyNoticeCardMarks: (() => void)[] = [];
 
 function canShowDailyNotice(): boolean {
   if (typeof islandOverlayOpen !== 'undefined' && !islandOverlayOpen) return false;
+  // 2026/12/10 追加(実機指摘の横展開): 航行中にお知らせカードが割り込むと
+  // 操船入力が遮断されるため、島へ戻るまで表示を待つ (キューは保持される)
+  if (typeof (window as any).isSailingActive === 'function' && (window as any).isSailingActive()) return false;
   if (typeof dialogueOpen !== 'undefined' && dialogueOpen) return false;
   if (typeof isIslandMenuOpen === 'function' && isIslandMenuOpen()) return false;
   if (loginBonusOpen) return false;

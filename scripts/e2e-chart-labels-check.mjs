@@ -136,6 +136,21 @@ async function waitSailingInputReady(page, timeoutMs = 120000) {
       blocked: typeof sailInputBlocked === 'function' ? sailInputBlocked() : null,
       dlg: typeof dialogueOpen !== 'undefined' ? dialogueOpen : null,
       chart: typeof sailChartOpen !== 'undefined' ? sailChartOpen : null,
+      confirm: typeof confirmDialogOpen !== 'undefined' ? confirmDialogOpen : null,
+      islandMenu: typeof isIslandMenuOpen === 'function' ? isIslandMenuOpen() : null,
+      loading: typeof window.isTransitionLoadingVisible === 'function' ? window.isTransitionLoadingVisible() : null,
+      salvage: typeof sailSalvageOpen !== 'undefined' ? sailSalvageOpen : null,
+      transitioning: typeof sailTransitioning !== 'undefined' ? sailTransitioning : null,
+      active: typeof sailingActive !== 'undefined' ? sailingActive : null,
+      visibleOverlays: Array.from(document.querySelectorAll('.modal-overlay, .online-feature-overlay, .pvp-overlay'))
+        .filter(e => e.style.display === 'flex' || e.style.display === 'block' || e.classList.contains('show'))
+        .map(e => `${e.id || e.className}:${e.style.display}`),
+      anyModal: typeof isAnyModalOpen === 'function' ? isAnyModalOpen() : null,
+      anyOverlay: typeof isAnyOverlayVisible === 'function' ? isAnyOverlayVisible() : null,
+      dropdown: !!document.getElementById('island-menu-dropdown-panel')?.classList.contains('open'),
+      eatConfirm: typeof eatConfirmOpen !== 'undefined' ? eatConfirmOpen : null,
+      decoPreview: typeof decorationPreviewActive !== 'undefined' ? decorationPreviewActive : null,
+      settingsShow: !!document.getElementById('audio-settings-modal')?.classList.contains('show'),
     })).catch(() => null);
     if (st && !st.blocked && !st.dlg && !st.chart) return;
     if (Date.now() - t0 > timeoutMs) throw new Error(`航行入力が遮断されたまま: ${JSON.stringify(st)}`);
@@ -151,6 +166,10 @@ async function dismissInterrupts(page) {
     if (close && modal && modal.style.display !== 'none') close.click();
     const noticeClose = document.getElementById('btn-notice-close') || document.getElementById('btn-announcement-close');
     if (noticeClose && noticeClose.getClientRects().length > 0) noticeClose.click();
+    const daily = document.getElementById('daily-notice-modal');
+    if (daily && daily.classList.contains('show')) {
+      (document.getElementById('btn-daily-notice-ok') || document.getElementById('btn-daily-notice-close'))?.click();
+    }
   }).catch(() => {});
   await sleep(400);
 }
@@ -286,6 +305,28 @@ async function departFromHome(page, reseed) {
   throw new Error('出航できない');
 }
 
+const pageErrors = [];
+function attachErrors(page) {
+  page.on('pageerror', e => pageErrors.push(String(e && e.message || e).slice(0, 300)));
+  page.on('console', m => { if (m.type() === 'error') pageErrors.push('console: ' + m.text().slice(0, 300)); });
+}
+const promptDiag = async (page) => safeEval(page, () => {
+  const before = document.getElementById('btn-sail-action')?.style.display;
+  let callErr = null;
+  try { sailMaybeShowPrompt(); } catch (e) { callErr = String(e && e.message || e); }
+  return {
+    btnBefore: before,
+    btnAfter: document.getElementById('btn-sail-action')?.style.display,
+    btnText: document.getElementById('btn-sail-action')?.textContent,
+    callErr,
+    ctx: typeof sailPromptContext !== 'undefined' ? sailPromptContext.forceKey : null,
+    hasInput: typeof sailHasInputNow !== 'undefined' ? sailHasInputNow : null,
+    turtleWalk: typeof sailTurtleWalkActive !== 'undefined' ? sailTurtleWalkActive : null,
+    homeArmed: typeof sailHomeArmed !== 'undefined' ? sailHomeArmed : null,
+    inputVec: [typeof sailInputVecX !== 'undefined' ? sailInputVecX : null, typeof sailInputVecZ !== 'undefined' ? sailInputVecZ : null],
+    keys: typeof sailKeys !== 'undefined' ? Array.from(sailKeys) : null,
+  };
+}).catch(e => ({ err: String(e) }));
 const confirmState = async (page) => safeEval(page, () => {
   const yes = document.getElementById('btn-generic-confirm-yes');
   const msg = document.getElementById('generic-confirm-message');
@@ -311,6 +352,47 @@ async function waitConfirm(page, timeoutMs = 30000) {
     if (c.shown) return { ...c, waitedMs: Date.now() - t0 };
     if (Date.now() - t0 > timeoutMs) return { ...c, waitedMs: Date.now() - t0 };
     await sleep(400);
+  }
+}
+const diagState = async (page) => safeEval(page, () => {
+  const boat = islandPort.userData.boat;
+  return {
+    x: boat.position.x, z: boat.position.z, area: sailCurrentAreaId,
+    speed: sailSpeed, ema: typeof sailActualSpeedEma !== 'undefined' ? sailActualSpeedEma : null,
+    blocked: typeof sailInputBlocked === 'function' ? sailInputBlocked() : null,
+    transitioning: typeof sailTransitioning !== 'undefined' ? sailTransitioning : null,
+    battlePending: typeof seaBattlePending !== 'undefined' ? seaBattlePending : null,
+    battleActive: typeof seaBattleActive !== 'undefined' ? seaBattleActive : null,
+    dlg: typeof dialogueOpen !== 'undefined' ? dialogueOpen : null,
+    confirm: typeof confirmDialogOpen !== 'undefined' ? confirmDialogOpen : null,
+    chart: typeof sailChartOpen !== 'undefined' ? sailChartOpen : null,
+    islandMenu: typeof isIslandMenuOpen === 'function' ? isIslandMenuOpen() : null,
+    loading: typeof window.isTransitionLoadingVisible === 'function' ? window.isTransitionLoadingVisible() : null,
+    fish: typeof seaFishState !== 'undefined' ? seaFishState : null,
+    salvage: typeof sailSalvageOpen !== 'undefined' ? sailSalvageOpen : null,
+    sailTime: typeof sailTime !== 'undefined' ? sailTime : null,
+    keysW: typeof keys !== 'undefined' ? !!keys['w'] : null,
+    pinch: typeof sailPinchActive !== 'undefined' ? sailPinchActive : null,
+    inputVec: [typeof sailInputVecX !== 'undefined' ? sailInputVecX : null, typeof sailInputVecZ !== 'undefined' ? sailInputVecZ : null],
+    hasFocus: document.hasFocus(),
+    activeEl: document.activeElement ? (document.activeElement.id || document.activeElement.tagName) : null,
+  };
+}).catch(e => ({ err: String(e) }));
+// 前進を押し続けながら船の状態を監視し、条件を満たすか時間切れまで待つ
+// (swiftshader では実時間よりゲーム時間が遅いため固定待ちにしない)
+async function holdForwardUntil(page, predicate, timeoutMs = 90000) {
+  await page.keyboard.down('w');
+  const t0 = Date.now();
+  let last = null;
+  try {
+    for (;;) {
+      last = await diagState(page);
+      if (last && !last.err && predicate(last)) return last;
+      if (Date.now() - t0 > timeoutMs) return last;
+      await sleep(500);
+    }
+  } finally {
+    // 呼び出し側で離す場合があるため、ここでは離さない
   }
 }
 async function placeBoat(page, x, z, heading) {
@@ -343,7 +425,7 @@ try {
   /* ===== 海図ラベル (PC・スマホ横持ち・未開封) ===== */
   {
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
-    const page = await ctx.newPage();
+    const page = await ctx.newPage(); attachErrors(page);
     await boot(page);
     await dismissInterrupts(page);
     await seedFull(page);
@@ -421,19 +503,30 @@ try {
       window.restoreSailingSaveState({ visitedPorts: ports, announcedAreas: [1, 2, 3, 4], revealedAreas: [1, 2, 3, 4], shipDock: 0 });
     }, ALL_PORTS);
     await drainDialogue(page);
+    await shot(page, 'before-landing.png');
+    const preDiag = await safeEval(page, () => ({
+      boat: window.getSailBoatState ? window.getSailBoatState() : null,
+      titleTap: (() => { const el = document.getElementById('title-tap-start'); return el ? { display: el.style.display, rects: el.getClientRects().length } : null; })(),
+      titleScreen: (() => { const el = document.getElementById('title-screen'); return el ? { display: el.style.display, rects: el.getClientRects().length } : null; })(),
+      islandOverlay: (() => { const el = document.getElementById('island-overlay'); return el ? el.style.display : null; })(),
+      sailingHud: (() => { const el = document.getElementById('sailing-hud'); return el ? { display: el.style.display, rects: el.getClientRects().length } : null; })(),
+    })).catch(e => ({ err: String(e) }));
+    console.log(`  上陸確認前の状態: ${JSON.stringify(preDiag)}`);
     const p1 = PORTS[1];
     const d1 = dockOf(p1);
     const headingToPort = Math.atan2(-d1.ux, -d1.uz);
     // 桟橋の沖30mから前進を押し続ける: 押し続け中は案内ボタンだけ出て、離すと確認が出る
     await placeBoat(page, d1.x + d1.ux * 30, d1.z + d1.uz * 30, headingToPort);
     await waitSailingInputReady(page);
-    await page.keyboard.down('w');
-    await sleep(9000);
+    // 岸に着く (岸からの距離がほぼ0で実速度が落ちる) まで押し続ける
+    const shoreDistOf = (st) => Math.hypot(st.x - p1.x, st.z - p1.z) - 15;
+    const held = await holdForwardUntil(page, st => shoreDistOf(st) <= 2.5 && st.ema !== null && st.ema < 0.8, 120000);
+    const pDiag = await promptDiag(page);
     const holdBtn = await actionButtonState(page);
     const holdDlg = await confirmState(page);
     await shot(page, 'landing-hold-forward.png');
     record('landing-button-while-holding', holdBtn.shown && !!holdBtn.text && holdBtn.text.includes('上陸する') && !holdDlg.shown,
-      `前進押し続け中: 案内ボタン=${holdBtn.shown} (${holdBtn.text}) 確認=${holdDlg.shown} speed=${holdDlg.speed?.toFixed(2)}`);
+      `前進押し続け中: 案内ボタン=${holdBtn.shown} (${holdBtn.text}) 確認=${holdDlg.shown} speed=${holdDlg.speed?.toFixed(2)} diag=${JSON.stringify(held)} prompt=${JSON.stringify(pDiag)} errors=${JSON.stringify(pageErrors.slice(0, 5))}`);
     await page.keyboard.up('w');
     const hold = await waitConfirm(page, 15000);
     record('landing-release-opens', hold.shown && !!hold.msg && hold.msg.includes('上陸しますか'),
@@ -473,9 +566,10 @@ try {
     await placeBoat(page, d1.x + d1.ux * 60, d1.z + d1.uz * 60, headingToPort);
     await sleep(1500);
     await placeBoat(page, d1.x, d1.z, headingToPort);
-    const re = await waitConfirm(page, 20000);
+    const re = await waitConfirm(page, 40000);
+    const reDiag = re.shown ? null : await diagState(page);
     record('landing-reapproach', re.shown && !!re.msg && re.msg.includes('上陸しますか'),
-      `離れて再接近: 確認=${re.shown} msg=${re.msg}`);
+      `離れて再接近: 確認=${re.shown} msg=${re.msg} diag=${JSON.stringify(reDiag)}`);
     if (re.shown) await safeEval(page, () => document.getElementById('btn-generic-confirm-no')?.click());
     await sleep(600);
 
@@ -483,14 +577,13 @@ try {
     await placeBoat(page, p1.x - d1.ux * 45, p1.z - d1.uz * 45, Math.atan2(d1.ux, d1.uz));
     await waitSailingInputReady(page);
     await dismissInterrupts(page);
-    await page.keyboard.down('w');
-    await sleep(9000);
+    const backHeld = await holdForwardUntil(page, st => shoreDistOf(st) <= 2.5 && st.ema !== null && st.ema < 0.8, 120000);
     const backBtn = await actionButtonState(page);
     await page.keyboard.up('w');
-    const back = await waitConfirm(page, 15000);
+    const back = await waitConfirm(page, 30000);
     await shot(page, 'landing-backside.png');
     record('landing-backside-hold', backBtn.shown && back.shown && !!back.msg && back.msg.includes('上陸しますか'),
-      `反対側から接岸: 押し続け中ボタン=${backBtn.shown} 離した後確認=${back.shown} msg=${back.msg}`);
+      `反対側から接岸: 押し続け中ボタン=${backBtn.shown} 離した後確認=${back.shown} msg=${back.msg} diag=${JSON.stringify(backHeld)}`);
     if (back.shown) await safeEval(page, () => document.getElementById('btn-generic-confirm-no')?.click());
     await sleep(600);
 
@@ -552,8 +645,7 @@ try {
         const sx = t.x + Math.cos(ang) * 45, sz = t.z + Math.sin(ang) * 45;
         await placeBoat(page, sx, sz, Math.atan2(t.x - sx, t.z - sz));
         await dismissInterrupts(page);
-    await page.keyboard.down('w');
-        await sleep(8000);
+        await holdForwardUntil(page, st => Math.hypot(st.x - t.x, st.z - t.z) <= 11 && st.ema !== null && st.ema < 0.8, 120000);
         await page.keyboard.up('w');
         const st = await safeEval(page, () => {
           const boat = islandPort.userData.boat;
@@ -629,7 +721,7 @@ try {
   /* ===== 未発見港 + 出航直後の抑止 ===== */
   {
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 720 } });
-    const page = await ctx.newPage();
+    const page = await ctx.newPage(); attachErrors(page);
     await boot(page);
     await dismissInterrupts(page);
     const seedUndiscovered = async (p) => {
@@ -662,14 +754,13 @@ try {
     const headingToPort = Math.atan2(-d1.ux, -d1.uz);
     await placeBoat(page, d1.x + d1.ux * 30, d1.z + d1.uz * 30, headingToPort);
     await waitSailingInputReady(page);
-    await page.keyboard.down('w');
-    await sleep(9000);
+    const undisHeld = await holdForwardUntil(page, st => Math.hypot(st.x - p1.x, st.z - p1.z) - 15 <= 2.5 && st.ema !== null && st.ema < 0.8, 120000);
     const undisBtn = await actionButtonState(page);
     await page.keyboard.up('w');
-    const undis = await waitConfirm(page, 15000);
+    const undis = await waitConfirm(page, 30000);
     await shot(page, 'landing-undiscovered.png');
     record('landing-undiscovered-hold', undisBtn.shown && undis.shown && !!undis.msg && undis.msg.includes('島を見つけた'),
-      `未発見港へ接岸: 押し続け中ボタン=${undisBtn.shown} 離した後確認=${undis.shown} msg=${undis.msg}`);
+      `未発見港へ接岸: 押し続け中ボタン=${undisBtn.shown} 離した後確認=${undis.shown} msg=${undis.msg} diag=${JSON.stringify(undisHeld)}`);
     if (undis.shown) {
       await safeEval(page, () => document.getElementById('btn-generic-confirm-yes')?.click());
       const landed = await waitBoat(page, (b) => !b.active, 60000).catch(() => null);

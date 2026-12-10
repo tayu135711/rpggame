@@ -647,6 +647,22 @@ function isTakeoStoryGuestAllowed(stageNo: number | null | undefined, flags: any
 }
 window.isTakeoStoryGuestAllowed = isTakeoStoryGuestAllowed;
 
+/**
+ * 2026/12/11 追加(ユーザー決定): ステージ12のマロンライダー戦でタケオが支援参戦するのは
+ * 初回(ステージ12未クリア)の戦いだけ。クリア後の再戦では参戦しない。
+ * 判定はステージ12のクリア済みかどうかを正とし、旧セーブでもクリア済みなら再戦扱いにする。
+ * ボスラッシュ・協力・アリーナ・無限の島のボス戦にも出さない。
+ */
+function isStage12TakeoGuestAllowed(enemy: any, stageNo: number | null | undefined, flags: any, stage12Cleared: boolean, takeoPermanent: boolean): boolean {
+  if (!enemy || !enemy.isBoss) return false;
+  if (stageNo !== 12) return false;
+  if (enemy.isBossRush || enemy.isCoopBattle || enemy.isArenaBattle || enemy.isInfiniteBoss) return false;
+  if (takeoPermanent) return false;
+  if (stage12Cleared) return false;
+  return isTakeoStoryGuestAllowed(12, flags || {});
+}
+(window as any).isStage12TakeoGuestAllowed = isStage12TakeoGuestAllowed;
+
 let battleTutorialPracticeActive: boolean = false;
 let battleTutorialStepIndex: number = 0;
 
@@ -2078,11 +2094,16 @@ function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = fals
   const isMukimukiChallenge = (typeof isMukimukimanChallengeActive === 'function' && isMukimukimanChallengeActive());
   // 2026/12/10 追加(ユーザー決定): ステージ12のボス戦は、タケオを蝕んでいた気配の正体との
   // 戦いのため、タケオが支援役として参戦する(おべんとう回復+とくぎ+通常攻撃)。
-  // ボスラッシュのマロンライダー戦(currentStageNo=12になる)には出さない。
-  // 撃破後は正式加入するため、再戦ではゲスト枠に出さない(isTakeoStoryGuestAllowed)。
-  const isStage12BossWithTakeo = !!enemy.isBoss && currentStageNo === 12 && !(enemy as any).isBossRush
-    && !takeoAlreadyPermanent && takeoWithPartyInStory(12);
-  if (typeof window.buildTakeoGuestFighter === 'function' && !isMukimukiChallenge &&
+  // 2026/12/11 変更(ユーザー決定): 参戦するのは初回(ステージ12未クリア)の戦いだけ。
+  // クリア後の再戦では参戦しない(判定は isStage12TakeoGuestAllowed)。
+  // ボスラッシュ・協力・アリーナ・無限の島のボス戦にも出さない。
+  const stage12ClearedNow = typeof isStageCleared === 'function' && isStageCleared(12);
+  const isStage12BossWithTakeo = isStage12TakeoGuestAllowed(enemy, currentStageNo, storyFlagsNow, stage12ClearedNow, takeoAlreadyPermanent);
+  // 2026/12/11 追加(同系統確認): ボスラッシュ・協力・アリーナ・無限の島では、
+  // ステージ4・9のボス戦でもタケオのゲスト参戦を出さない。
+  const guestExcludedBattle = !!(enemy as any).isBossRush || !!(enemy as any).isCoopBattle
+    || !!(enemy as any).isArenaBattle || !!(enemy as any).isInfiniteBoss;
+  if (typeof window.buildTakeoGuestFighter === 'function' && !isMukimukiChallenge && !guestExcludedBattle &&
       ((enemy.isBoss && (currentStageNo === 4 || currentStageNo === 9) && !takeoAlreadyPermanent && takeoWithPartyInStory(currentStageNo)) || takeoStillTaggingAlongStage1 || isStage12BossWithTakeo)) {
     takeoGuestActive = true;
     takeoFighter = (window.buildTakeoGuestFighter as (opts?: { support?: boolean }) => Fighter)({ support: isStage12BossWithTakeo });

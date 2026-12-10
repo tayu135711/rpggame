@@ -1779,6 +1779,7 @@ function coopClose(): void {
   if (coopSession && coopSession.timer !== null) window.clearInterval(coopSession.timer);
   coopSession = null;
   coopLobbySelectedFighter = null;
+  coopBotCandidatesOpen = false;
   if (coopEl) coopEl.hidden = true;
 }
 
@@ -1813,6 +1814,19 @@ let coopLobbyEntryBoss = 'easy';
 let coopLobbySelectedFighter: any = null;
 /** メンバーアイコンのキャッシュ(メンバー+種族ごとに1回だけ作る) */
 const coopMemberIconCache: Record<string, string> = {};
+/** 2026/12/10 追加(ロビー組み直し): ボット候補リストを開いているか(再描画でも保つ) */
+let coopBotCandidatesOpen = false;
+
+/** 2026/12/10 追加(ロビー組み直し): 手順番号つきの見出し(上から順に進める目印) */
+function coopStepTitle(step: number, text: string): HTMLElement {
+  const title = coopDiv('coop-lobby-section-title');
+  const chip = coopDiv('coop-step-chip', String(step));
+  chip.setAttribute('aria-hidden', 'true');
+  const label = document.createElement('span');
+  label.textContent = text;
+  title.append(chip, label);
+  return title;
+}
 
 const COOP_GIMMICK_INFO: Record<string, { label: string; icon: string }> = {
   charge: { label: 'ためて全体大技', icon: '<path d="M8 1 L3 8.5 H6.4 L5.2 13 L11.5 5.2 H8.2 Z" fill="currentColor" stroke="none"/>' },
@@ -1843,6 +1857,10 @@ function coopBossLocked(def: CoopBossDef): boolean {
   return def.key === 'strongest' && !coopHardCleared();
 }
 
+const COOP_DIFFICULTY_LABELS: Record<string, string> = {
+  easy: 'かんたん', normal: 'ふつう', hard: 'むずかしい', strongest: '最強',
+};
+
 function coopBossCard(def: CoopBossDef, opts: { selected: boolean; onSelect: (() => void) | null }): HTMLButtonElement {
   const locked = coopBossLocked(def);
   const card = document.createElement('button');
@@ -1859,6 +1877,7 @@ function coopBossCard(def: CoopBossDef, opts: { selected: boolean; onSelect: (()
   card.append(canvas);
   coopRenderBossModel(canvas, def);
 
+  const info = coopDiv('coop-boss-info');
   const nameRow = coopDiv('coop-boss-name-row');
   const name = document.createElement('span');
   name.className = 'coop-boss-name';
@@ -1867,10 +1886,14 @@ function coopBossCard(def: CoopBossDef, opts: { selected: boolean; onSelect: (()
   element.className = `coop-element-chip element-${def.element}`;
   element.textContent = `${COOP_ELEMENT_NAMES[def.element] || def.element}属性`;
   nameRow.append(name, element);
-  card.append(nameRow);
+  if (opts.selected) nameRow.append(coopDiv('coop-boss-selected-chip', '選択中'));
+  info.append(nameRow);
 
   const stars = COOP_BOSSES.findIndex((b) => b.key === def.key) + 1;
   const meta = coopDiv('coop-boss-meta');
+  const diffEl = document.createElement('span');
+  diffEl.className = 'coop-boss-difficulty';
+  diffEl.textContent = COOP_DIFFICULTY_LABELS[def.key] || '';
   const starEl = document.createElement('span');
   starEl.className = 'coop-boss-stars';
   starEl.setAttribute('aria-label', `難易度 ${stars}`);
@@ -1878,13 +1901,14 @@ function coopBossCard(def: CoopBossDef, opts: { selected: boolean; onSelect: (()
   const reward = document.createElement('span');
   reward.className = 'coop-boss-reward';
   reward.textContent = `報酬 コイン${def.coins}`;
-  meta.append(starEl, reward);
-  card.append(meta);
-  card.append(coopDiv('coop-boss-mini', `初回クリアで「${def.miniName}」が仲間に`));
+  meta.append(diffEl, starEl, reward);
+  info.append(meta);
+  info.append(coopDiv('coop-boss-mini', `初回クリアで「${def.miniName}」が仲間に`));
 
   const gimmicks = coopDiv('coop-boss-gimmicks');
   def.gimmicks.forEach((g) => gimmicks.append(coopGimmickChip(g)));
-  card.append(gimmicks);
+  info.append(gimmicks);
+  card.append(info);
 
   if (coopBossCleared(def.key)) card.append(coopDiv('coop-boss-cleared', 'クリア済み'));
   if (locked) card.append(coopDiv('coop-boss-lock', 'むずかしいクリアで解放'));
@@ -2020,7 +2044,9 @@ function coopRenderLobby(): void {
 
 /** 部屋に入る前の入口画面: ボス選び+部屋を作る/コードで参加/1人で挑戦 */
 function coopRenderLobbyEntry(body: HTMLElement): void {
-  body.append(coopP('みんなで力を合わせてボスを倒そう。1人でも挑戦できるよ。', 'coop-lobby-lead'));
+  const scroll = coopDiv('coop-lobby-scroll');
+  body.append(scroll);
+  scroll.append(coopP('みんなで力を合わせてボスを倒そう。1人でも挑戦できるよ。', 'coop-lobby-lead'));
 
   const bossSection = coopDiv('coop-lobby-section');
   bossSection.append(coopDiv('coop-lobby-section-title', '挑むボス'));
@@ -2032,7 +2058,7 @@ function coopRenderLobbyEntry(body: HTMLElement): void {
     }));
   }
   bossSection.append(bossGrid);
-  body.append(bossSection);
+  scroll.append(bossSection);
 
   const entryGrid = coopDiv('coop-entry-grid');
 
@@ -2082,18 +2108,23 @@ function coopRenderLobbyEntry(body: HTMLElement): void {
   soloCard.append(coopBtn('1人で挑戦', () => coopStartSolo(coopLobbyEntryBoss), 'btn coop-entry-btn coop-solo-btn'));
   entryGrid.append(soloCard);
 
-  body.append(entryGrid);
+  scroll.append(entryGrid);
 }
 
-/** 部屋の中のロビー: 部屋コード・形式・ボス・メンバー・参加キャラ・開始 */
+/** 部屋の中のロビー: 部屋コード・形式・ボス・メンバー・参加キャラ・開始
+ * 2026/12/10 組み直し: 手順順(形式→ボス→メンバー→参加キャラ→ボット)に並べ、
+ * 開始ボタンは画面下の固定バーに常時出す。中身だけがスクロールする。 */
 function coopRenderLobbyRoom(body: HTMLElement, s: CoopSession): void {
   const isHost = coopIsHost();
+  const myReady = coopReadyValid(s.myId);
+  const allReady = coopAllReady(s);
+  const readyCount = s.members.filter((m) => coopReadyValid(m)).length;
 
-  // 部屋コード(1人挑戦では代わりに挑戦中表示)
+  // 部屋コード(1人挑戦では代わりに挑戦中表示)。1行に収める。
   const roomPanel = coopDiv('coop-room-panel');
   if (s.solo) {
     roomPanel.append(coopDiv('coop-room-label', '1人で挑戦'));
-    roomPanel.append(coopP('準備ができたら戦闘開始！'));
+    roomPanel.append(coopP('準備ができたら、下のボタンで戦闘開始！', 'coop-room-note'));
   } else {
     roomPanel.append(coopDiv('coop-room-label', '部屋コード'));
     const codeRow = coopDiv('coop-room-code-row');
@@ -2110,13 +2141,14 @@ function coopRenderLobbyRoom(body: HTMLElement, s: CoopSession): void {
   }
   body.append(roomPanel);
 
+  const scroll = coopDiv('coop-lobby-scroll');
   const grid = coopDiv('coop-lobby-grid');
   const left = coopDiv('coop-lobby-col');
   const right = coopDiv('coop-lobby-col');
 
-  // 形式(セグメント切替。変更はホストのみ)
+  // 手順1: 形式(セグメント切替。変更はホストのみ)
   const formatSection = coopDiv('coop-lobby-section');
-  formatSection.append(coopDiv('coop-lobby-section-title', isHost ? '形式（ホストが選択）' : '形式'));
+  formatSection.append(coopStepTitle(1, isHost ? '形式（ホストが選択）' : '形式'));
   const segment = coopDiv('coop-segment');
   segment.setAttribute('role', 'group');
   segment.setAttribute('aria-label', '形式');
@@ -2140,9 +2172,9 @@ function coopRenderLobbyRoom(body: HTMLElement, s: CoopSession): void {
   formatSection.append(coopP(s.format === 'single' ? '1人につき1体だけ参加するよ。' : 'パーティ全員で参加するよ。', 'coop-format-note'));
   left.append(formatSection);
 
-  // ボス選択カード(変更はホストのみ。ゲストは選択中のボスが見える)
+  // 手順2: ボス選択カード(変更はホストのみ。ゲストは選択中のボスが見える)
   const bossSection = coopDiv('coop-lobby-section');
-  bossSection.append(coopDiv('coop-lobby-section-title', isHost ? 'ボス（ホストが選択）' : 'ボス'));
+  bossSection.append(coopStepTitle(2, isHost ? 'ボス（ホストが選択）' : 'ボス'));
   const bossGrid = coopDiv('coop-boss-grid');
   for (const def of COOP_BOSSES) {
     bossGrid.append(coopBossCard(def, {
@@ -2157,9 +2189,10 @@ function coopRenderLobbyRoom(body: HTMLElement, s: CoopSession): void {
   bossSection.append(bossGrid);
   left.append(bossSection);
 
-  // メンバー一覧
+  // 手順3: メンバー一覧(参加中のボットと空き枠も同じ欄に出す)
+  const occupied = s.members.length + s.bots.length;
   const memberSection = coopDiv('coop-lobby-section');
-  memberSection.append(coopDiv('coop-lobby-section-title', `メンバー（${s.members.length}/4）`));
+  memberSection.append(coopStepTitle(3, `メンバー（${occupied}/4人分）`));
   const memberList = coopDiv('coop-member-list');
   for (const memberId of s.members) {
     const ready = coopReadyValid(memberId);
@@ -2187,17 +2220,42 @@ function coopRenderLobbyRoom(body: HTMLElement, s: CoopSession): void {
     row.append(coopDiv(`coop-ready-badge${ready ? ' ready' : ''}`, ready ? '準備OK' : '準備中'));
     memberList.append(row);
   }
+  // 参加中のボットはメンバー欄に反映する(外す操作もここで)
+  for (const bot of s.bots) {
+    const row = coopDiv('coop-member-row ready coop-bot-member-row');
+    row.append(coopDiv('coop-member-icon coop-member-icon-empty coop-bot-icon', 'ボ'));
+    const info = coopDiv('coop-member-info');
+    const nameLine = coopDiv('coop-member-name');
+    const nameText = document.createElement('span');
+    nameText.textContent = `${bot.displayName}（ボット）`;
+    nameLine.append(nameText);
+    info.append(nameLine);
+    const shown = s.format === 'single' ? bot.fighters.slice(0, 1) : bot.fighters;
+    info.append(coopDiv('coop-member-fighters', `Lv合計 ${bot.levelTotal}：${shown.map((f) => f.name).join('・')}`));
+    row.append(info);
+    row.append(coopDiv('coop-ready-badge ready', '準備OK'));
+    if (isHost) {
+      row.append(coopBtn('外す', () => coopRemoveBot(bot.owner), 'btn coop-bot-remove-btn'));
+    }
+    memberList.append(row);
+  }
+  // 空き枠(全体像が掴めるよう4枠まで出す)
+  for (let i = occupied; i < COOP_MAX_SLOTS; i++) {
+    const row = coopDiv('coop-member-slot-empty');
+    row.append(coopDiv('coop-member-icon coop-member-icon-empty coop-slot-icon', '＋'));
+    const info = coopDiv('coop-member-info');
+    info.append(coopDiv('coop-member-name', 'あき'));
+    info.append(coopDiv('coop-member-fighters', s.solo ? '下のボット参戦から味方を呼べるよ' : '友達の参加待ち／ボットも呼べるよ'));
+    row.append(info);
+    memberList.append(row);
+  }
   memberSection.append(memberList);
   right.append(memberSection);
 
-  // 2026/12/10 追加(ボット参戦): 登録編成をNPC味方として呼ぶ(操作はホストのみ)
-  right.append(coopRenderBotSection(s, isHost));
-
-  // 自分の参加キャラ選択
+  // 手順4: 自分の参加キャラ選択
   const pickSection = coopDiv('coop-lobby-section');
-  pickSection.append(coopDiv('coop-lobby-section-title', s.format === 'single' ? '参加キャラ（1体選ぶ）' : '参加キャラ（パーティ全員）'));
+  pickSection.append(coopStepTitle(4, s.format === 'single' ? 'あなたの参加キャラ（1体選ぶ）' : 'あなたの参加キャラ（パーティ全員）'));
   const myFighters = coopMyFighters();
-  const myReady = coopReadyValid(s.myId);
   if (!myFighters.length) {
     pickSection.append(coopP('参加できるキャラがいません。'));
   } else {
@@ -2240,66 +2298,63 @@ function coopRenderLobbyRoom(body: HTMLElement, s: CoopSession): void {
   }
   right.append(pickSection);
 
-  // 開始
-  const startSection = coopDiv('coop-lobby-section coop-start-section');
+  // 手順5: ボット参戦(任意。候補は畳んで見せる)
+  right.append(coopRenderBotSection(s, isHost));
+
+  grid.append(left, right);
+  scroll.append(grid);
+  body.append(scroll);
+
+  // 固定バー: 開始ボタンと状態を常に見せる
+  const footer = coopDiv('coop-lobby-footer');
+  const bossDef = COOP_BOSSES.find((b) => b.key === s.difficulty) || COOP_BOSSES[0]!;
+  const status = coopDiv('coop-footer-status');
+  status.append(coopDiv('coop-footer-summary', `${bossDef.name}（${COOP_DIFFICULTY_LABELS[bossDef.key] || ''}）・${s.format === 'single' ? '1体戦' : 'パーティ戦'}｜準備OK ${readyCount}/${s.members.length}人${s.bots.length ? `・ボット${s.bots.length}体` : ''}`));
+  let reason = '';
+  if (allReady) {
+    reason = isHost ? 'みんな準備OK。いざ出発！' : 'ホストの開始を待っています…';
+  } else if (!myReady) {
+    reason = s.format === 'single' ? '手順4で参加キャラを選ぶと準備OKになるよ。' : '手順4の「準備OK」を押してね。';
+  } else {
+    const waiting = s.members.filter((m) => !coopReadyValid(m)).map((m) => s.displayNames[m] || m);
+    reason = `${waiting.join('・')}の準備待ちだよ。`;
+  }
+  status.append(coopDiv('coop-footer-reason', reason));
+  footer.append(status);
   if (isHost) {
-    const allReady = coopAllReady(s);
-    const readyCount = s.members.filter((m) => coopReadyValid(m)).length;
     const startBtn = coopBtn(
       allReady ? '戦闘開始！' : `全員の準備待ち（${readyCount}/${s.members.length}）`,
       () => { if (coopAllReady(s)) coopHostStartBattle(); },
       `btn coop-start-btn${allReady ? ' ready' : ''}`,
     );
     startBtn.disabled = !allReady;
-    startSection.append(startBtn);
-    startSection.append(coopP(allReady ? 'みんな準備OK。いざ出発！' : '全員が準備OKになると開始できるよ。', 'coop-start-note'));
+    footer.append(startBtn);
   } else {
-    startSection.append(coopP(myReady ? 'ホストの開始を待っています…' : '参加キャラを選ぶと準備OKになるよ。', 'coop-start-note'));
+    footer.append(coopDiv(`coop-footer-wait${myReady ? ' ready' : ''}`, myReady ? 'ホストの開始待ち' : '準備中'));
   }
-  right.append(startSection);
-
-  grid.append(left, right);
-  body.append(grid);
+  body.append(footer);
 }
 
-/** 2026/12/10 追加(ボット参戦): ロビーのボット参戦セクション(候補取得・呼ぶ・外す) */
+/** 2026/12/10 追加(ボット参戦): ロビーのボット参戦セクション(候補取得・呼ぶ・外す)
+ * 2026/12/10 組み直し: 参加中のボットはメンバー欄へ移し、候補は畳んで
+ * あなたの編成の強さに近い順に見せる。 */
 function coopRenderBotSection(s: CoopSession, isHost: boolean): HTMLElement {
   const section = coopDiv('coop-lobby-section coop-bot-section');
-  section.append(coopDiv('coop-lobby-section-title', isHost ? 'ボット参戦（ホストが選択）' : 'ボット参戦'));
+  section.append(coopStepTitle(5, isHost ? 'ボット参戦（任意・ホストが選択）' : 'ボット参戦（任意）'));
   section.append(coopP('みんなと対戦に登録された編成を、NPCの味方として呼べるよ。ボットは自動で戦い、スタンプに反応するよ。', 'coop-format-note'));
   section.append(coopP(s.format === 'single' ? '1体戦では、編成の先頭1体が参加するよ。' : 'パーティ戦では、編成の全員が参加するよ。', 'coop-format-note'));
 
-  // 参加中のボット
-  if (s.bots.length) {
-    const list = coopDiv('coop-bot-list');
-    for (const bot of s.bots) {
-      const row = coopDiv('coop-bot-row');
-      const info = coopDiv('coop-member-info');
-      const nameLine = coopDiv('coop-member-name');
-      const nameText = document.createElement('span');
-      nameText.textContent = `${bot.displayName}（ボット）`;
-      nameLine.append(nameText);
-      info.append(nameLine);
-      const shown = s.format === 'single' ? bot.fighters.slice(0, 1) : bot.fighters;
-      info.append(coopDiv('coop-member-fighters', `Lv合計 ${bot.levelTotal}：${shown.map((f) => f.name).join('・')}`));
-      row.append(info);
-      if (isHost) {
-        row.append(coopBtn('外す', () => coopRemoveBot(bot.owner), 'btn coop-bot-remove-btn'));
-      }
-      list.append(row);
-    }
-    section.append(list);
-  } else {
-    section.append(coopP('ボットはまだ参加していません。', 'coop-ready-note'));
+  if (!isHost) {
+    section.append(coopP('ボットはホストが選ぶよ。参加中のボットはメンバー欄に出るよ。', 'coop-ready-note'));
+    return section;
   }
-
-  if (!isHost) return section;
 
   const slots = coopBotSlotsAvailable(s.members.length, s.bots.length);
   if (slots <= 0) {
     section.append(coopP('人数上限（4人分）に達しています。', 'coop-ready-note'));
     return section;
   }
+  section.append(coopP(`あと${slots}体呼べるよ。呼んだボットはメンバー欄に反映されるよ。`, 'coop-ready-note'));
   if (s.botPartiesLoading) {
     section.append(coopP('ボット候補を取得しています…', 'coop-ready-note'));
     return section;
@@ -2310,27 +2365,42 @@ function coopRenderBotSection(s: CoopSession, isHost: boolean): HTMLElement {
     return section;
   }
   if (s.botPartiesError) section.append(coopP(s.botPartiesError, 'coop-bot-error'));
-  const candList = coopDiv('coop-bot-candidates');
-  for (const cand of s.botParties) {
-    const owner = cand.mine ? 'bot:mine' : `bot:${cand.key}`;
-    const joined = s.bots.some((b) => b.owner === owner);
-    const party = coopParseBotParty(cand.partyJson);
-    const row = coopDiv('coop-bot-row');
-    const info = coopDiv('coop-member-info');
-    const nameLine = coopDiv('coop-member-name');
-    const nameText = document.createElement('span');
-    nameText.textContent = cand.displayName;
-    nameLine.append(nameText);
-    info.append(nameLine);
-    info.append(coopDiv('coop-member-fighters', `Lv合計 ${cand.levelTotal}：${party.map((x: any) => String((x && x.name) || 'なかま')).join('・')}`));
-    row.append(info);
-    const callBtn = coopBtn(joined ? '参加中' : '呼ぶ', () => coopAddBot(cand), 'btn coop-bot-call-btn');
-    callBtn.disabled = joined;
-    row.append(callBtn);
-    candList.append(row);
+
+  // あなたの編成の強さ(Lv合計)に近い順に並べる
+  const myTotal = coopMyFighters().reduce((sum, f) => sum + (Number(f.level) || 0), 0);
+  const sorted = [...s.botParties].sort((a, b) => Math.abs(a.levelTotal - myTotal) - Math.abs(b.levelTotal - myTotal));
+
+  const toggle = coopBtn(
+    coopBotCandidatesOpen ? 'ボット候補を閉じる' : `ボット候補を見る（${sorted.length}件・強さの近い順）`,
+    () => { coopBotCandidatesOpen = !coopBotCandidatesOpen; coopRenderLobby(); },
+    'btn coop-bot-toggle',
+  );
+  toggle.setAttribute('aria-expanded', coopBotCandidatesOpen ? 'true' : 'false');
+  section.append(toggle);
+
+  if (coopBotCandidatesOpen) {
+    const candList = coopDiv('coop-bot-candidates');
+    for (const cand of sorted) {
+      const owner = cand.mine ? 'bot:mine' : `bot:${cand.key}`;
+      const joined = s.bots.some((b) => b.owner === owner);
+      const party = coopParseBotParty(cand.partyJson);
+      const row = coopDiv('coop-bot-row');
+      const info = coopDiv('coop-member-info');
+      const nameLine = coopDiv('coop-member-name');
+      const nameText = document.createElement('span');
+      nameText.textContent = cand.displayName;
+      nameLine.append(nameText);
+      info.append(nameLine);
+      info.append(coopDiv('coop-member-fighters', `Lv合計 ${cand.levelTotal}：${party.map((x: any) => String((x && x.name) || 'なかま')).join('・')}`));
+      row.append(info);
+      const callBtn = coopBtn(joined ? '参加中' : '呼ぶ', () => coopAddBot(cand), 'btn coop-bot-call-btn');
+      callBtn.disabled = joined;
+      row.append(callBtn);
+      candList.append(row);
+    }
+    section.append(candList);
+    section.append(coopBtn('候補を更新', () => { void coopFetchBotParties(); }, 'btn coop-bot-fetch-btn'));
   }
-  section.append(candList);
-  section.append(coopBtn('候補を更新', () => { void coopFetchBotParties(); }, 'btn coop-bot-fetch-btn'));
   return section;
 }
 

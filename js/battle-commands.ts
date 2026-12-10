@@ -3020,6 +3020,16 @@ function discardPendingRecruits(): void {
 }
 window.discardPendingRecruits = discardPendingRecruits;
 
+/**
+ * 2026/12/10 追加(再点検): 図鑑マイルストーンのボーナス適用先に保留中の個体を含めるための窓口。
+ * マイルストーン到達のきっかけになった捕獲個体は保留中(パーティ/ボックス未配置)のため、
+ * 適用先から漏れると、その個体だけHP・攻撃ボーナスを恒久に受け取れなかった。
+ */
+function getPendingRecruitFighters(): Fighter[] {
+  return pendingRecruits.map((r) => r.fighter);
+}
+window.getPendingRecruitFighters = getPendingRecruitFighters;
+
 /** 保留中の捕獲個体を、パーティ(空きがあれば)またはボックスへ加える。 */
 function flushPendingRecruits(): void {
   if (!pendingRecruits.length) return;

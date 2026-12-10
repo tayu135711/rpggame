@@ -247,8 +247,8 @@ function buildStage4OceanRoute(): void {
     group.add(scaffold);
     // 足場の縁取り(橋と色が紛れないよう、足場の輪郭を明るくする)
     const trimMat = STAGE4_GUIDE_MATERIAL;
-    [[0, -s.hl, s.hw * 2 + 0.2, 0.18], [0, s.hl, s.hw * 2 + 0.2, 0.18],
-     [-s.hw, 0, 0.18, s.hl * 2 + 0.2], [s.hw, 0, 0.18, s.hl * 2 + 0.2]].forEach(([ox, oz, w, d]) => {
+    ([[0, -s.hl, s.hw * 2 + 0.2, 0.18], [0, s.hl, s.hw * 2 + 0.2, 0.18],
+     [-s.hw, 0, 0.18, s.hl * 2 + 0.2], [s.hw, 0, 0.18, s.hl * 2 + 0.2]] as [number, number, number, number][]).forEach(([ox, oz, w, d]) => {
       const trim = new THREE.Mesh(new THREE.BoxGeometry(w, 0.05, d), trimMat);
       trim.position.set(s.cx + ox, 0.16, s.cz + oz);
       group.add(trim);

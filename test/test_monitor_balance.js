@@ -60,7 +60,7 @@ check('イカ商人クイズの再提示も時計戻しで復活しない', shop
 // 5. BGMループポイント
 check('BGM_LOOP_POINTS 表がある', audioSrc.includes('const BGM_LOOP_POINTS'));
 const loopEntries = [...audioSrc.matchAll(/'([a-z0-9_]+\.bin)': \{ start: ([\d.]+), end: ([\d.]+) \}/g)];
-check('ループポイントが18曲分ある', loopEntries.length === 18, String(loopEntries.length));
+check('ループポイントが21曲分ある', loopEntries.length === 21, String(loopEntries.length));
 check('全ループポイントで start < end', loopEntries.every(m => Number(m[2]) < Number(m[3])));
 check('battle の継ぎ目(約2.1秒)が対象に入っている', audioSrc.includes("'battle.bin': { start: 0.297, end: 211.267 }"));
 check('ループポイント適用時は el.loop=false で制御する', audioSrc.includes('el.loop = false; // 継ぎ目は watcher / ended ハンドラで制御する'));

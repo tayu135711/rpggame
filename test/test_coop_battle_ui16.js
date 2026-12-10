@@ -168,7 +168,7 @@ const ev = (code) => window.eval(code);
   check('16体: 自分の4枚は大きく(compactでない)', groups[0].querySelectorAll('.ally-card:not(.compact)').length === 4);
   check('16体: 他の12枚はcompact', document.querySelectorAll('.ally-card.compact').length === 12, String(document.querySelectorAll('.ally-card.compact').length));
   const heads = Array.from(document.querySelectorAll('.ally-group-head')).map(h => h.textContent);
-  check('16体: グループ見出しにHP合計要約', heads.every(h => h.includes('HP合計')), heads.join(' / '));
+  check('16体: グループ見出しにHP合計要約', heads.every(h => h.includes('HP ')), heads.join(' / '));
   check('16体: ボット印が残る', Array.from(cards16).some(c => c.textContent.includes('ボット')));
   check('16体: 全カードにHP/MP数値', Array.from(cards16).every(c => c.querySelector('.hp-num') && c.querySelector('.hp-num').textContent !== '' && c.querySelector('.ap-val') && c.querySelector('.ap-val').textContent !== ''));
   check('16体: data-fighter-indexが全カードにある', Array.from(cards16).every(c => c.dataset.fighterIndex !== undefined));
@@ -240,8 +240,8 @@ const ev = (code) => window.eval(code);
   // ---- 配置の式(2列)がカメラと一致する ----
   const sceneSrc = fs.readFileSync(path.join(root, 'js/battle-scene.ts'), 'utf8');
   const camSrc = fs.readFileSync(path.join(root, 'js/battle-camera.ts'), 'utf8');
-  check('配置: 7体以上で2列', sceneSrc.includes('const twoRows = n >= 7;') && sceneSrc.includes('5.6 / rowCount'));
-  check('配置: カメラの広がりも同じ式', camSrc.includes('5.6 / rowCount') && camSrc.includes('n >= 7'));
+  check('配置: 7体以上で2列', sceneSrc.includes('const twoRows = n >= 7;') && sceneSrc.includes('6.4 / rowCount'));
+  check('配置: カメラの広がりも同じ式', camSrc.includes('6.4 / rowCount') && camSrc.includes('n >= 7'));
   check('配置: 人数が多いとき少し縮める', sceneSrc.includes('crowdScale'));
 
   console.log(`\n結果: ${passed} passed, ${failed} failed`);

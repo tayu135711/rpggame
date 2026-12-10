@@ -2370,9 +2370,9 @@ function placeBattleModels(): void {
   const twoRows = n >= 7;
   const rowCount = twoRows ? Math.ceil(n / 2) : Math.max(n, 1);
   const spacing  = twoRows
-    ? Math.min(1.05, 5.6 / rowCount)
+    ? Math.min(1.05, 6.4 / rowCount)
     : Math.min(1.05, 4.6 / Math.max(n, 1));
-  const crowdScale = n > 12 ? 0.82 : n > 8 ? 0.9 : 1;
+  const crowdScale = n > 12 ? 0.78 : n > 8 ? 0.88 : 1;
   // 主人公・味方ともに小さく見えたため、戦闘中の表示サイズを引き上げる。
   // モンスターの元モデルの高さの差は補正しつつ、元のシルエット差も残す。
   const trainerBattleScale = typeof PLAYER_BATTLE_SCALE !== 'undefined'
@@ -2432,7 +2432,7 @@ function placeBattleModels(): void {
       const inRow = row === 0 ? rowCount : n - rowCount;
       // 奥の列は半間隔ずらして、手前の列の隙間から見えるようにする
       px = (col - (inRow - 1) / 2) * spacing + (row === 0 ? spacing / 2 : 0);
-      pz = ALLY_BATTLE_Z + (row === 0 ? -0.62 : 0.38);
+      pz = ALLY_BATTLE_Z + (row === 0 ? -0.9 : 0.5);
     }
     m.position.set(px, 0, pz);
     m.rotation.y        = Math.PI; // 敵の方向を向く

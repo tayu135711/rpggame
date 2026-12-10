@@ -16602,8 +16602,9 @@ body #ally-hp-list.ally-list-grouped {
 .ally-group-compact { flex: 1 1 0; }
 .ally-group-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 6px;
+  gap: 1px 6px;
   min-width: 0;
   padding: 0 2px;
   color: var(--white);
@@ -16618,8 +16619,8 @@ body #ally-hp-list.ally-list-grouped {
 }
 .ally-group-summary { margin-left: auto; white-space: nowrap; opacity: 0.85; font-weight: 700; }
 .ally-group-cards { display: flex; gap: 4px; min-width: 0; }
-.ally-group-own .ally-group-cards { flex: 1; }
-.ally-group-own .ally-card { flex: 1 1 0; max-width: none; }
+.ally-group-own .ally-group-cards { flex: 1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+.ally-group-own .ally-card { width: auto; max-width: none; }
 .ally-group-compact .ally-group-cards {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -16631,26 +16632,31 @@ body .ally-card.compact {
   min-width: 0;
   max-width: none;
   padding: 2px 4px;
-  gap: 3px;
-  align-items: flex-start;
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  grid-template-areas: "icon name lv" "hp hp hp" "mp mp mp" "badges badges badges";
+  column-gap: 3px;
+  row-gap: 1px;
+  align-items: center;
+  position: relative;
 }
-.ally-card.compact .ally-card-left { gap: 1px; }
-.ally-card.compact .ally-card-icon-wrap { width: 22px; height: 22px; border-width: 1px; border-radius: 5px; }
+.ally-card.compact .ally-card-left,
+.ally-card.compact .ally-card-body { display: contents; }
+.ally-card.compact .ally-card-icon-wrap { grid-area: icon; width: 22px; height: 22px; border-width: 1px; border-radius: 5px; }
 .ally-card.compact .ally-card-icon { width: 18px; height: 18px; }
-.ally-card.compact .ally-card-level { font-size: var(--fs-xs); line-height: 1.1; }
+.ally-card.compact .ally-card-level { grid-area: lv; font-size: var(--fs-xs); line-height: 1.1; }
 .ally-card.compact .ally-card-bot,
-.ally-card.compact .ally-card-retired { font-size: var(--fs-xs); line-height: 1.15; padding: 0 3px; }
-.ally-card.compact .ally-card-body { gap: 2px; }
-.ally-card.compact .ally-card-name { font-size: var(--fs-xs); line-height: 1.15; white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
-.ally-card.compact .hp-row,
-.ally-card.compact .ap-row { gap: 3px; }
+.ally-card.compact .ally-card-retired { position: absolute; top: 15px; right: 2px; font-size: var(--fs-xs); line-height: 1.15; padding: 0 3px; }
+.ally-card.compact .ally-card-name { grid-area: name; font-size: var(--fs-xs); line-height: 1.15; white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+.ally-card.compact .hp-row { grid-area: hp; gap: 3px; }
+.ally-card.compact .ap-row { grid-area: mp; gap: 3px; }
 .ally-card.compact .hp-label,
 .ally-card.compact .ap-label { font-size: var(--fs-xs); margin-right: 0; }
 .ally-card.compact .hpbar-outer.small,
 .ally-card.compact .ap-bar-outer { height: 7px; }
 .ally-card.compact .hp-num { font-size: var(--fs-xs); min-width: 32px; }
 .ally-card.compact .ap-val { font-size: var(--fs-xs); min-width: 26px; }
-.ally-card.compact .status-badges { gap: 2px; }
+.ally-card.compact .status-badges { grid-area: badges; gap: 2px; }
 .ally-card.compact .status-badge { font-size: var(--fs-xs); padding: 0 4px; line-height: 1.35; border-width: 1px; }
 
 /* 上部: 敵情報の行とメンバー要約の行を分け、折り返しの重なりをなくす */
@@ -16752,29 +16758,19 @@ body .ally-card.compact {
   .ally-group-head { font-size: var(--fs-xs); }
   .ally-group-summary { font-size: var(--fs-xs); }
   /* コンパクトカードはアイコンを外して名前・HP・MPの幅を確保する(名前が読めることを優先) */
+  .ally-group-own .ally-group-cards { display: flex; }
+  .ally-group-own .ally-card { flex: 1 1 0; }
   .ally-card.compact {
-    display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas: "name lv" "hp hp" "mp mp" "marks marks" "badges badges";
-    column-gap: 3px;
-    row-gap: 1px;
-    align-items: center;
+    grid-template-areas: "name lv" "hp hp" "mp mp" "badges badges";
   }
-  .ally-card.compact .ally-card-left,
-  .ally-card.compact .ally-card-body { display: contents; }
   .ally-card.compact .ally-card-icon-wrap { display: none; }
-  .ally-card.compact .ally-card-name { grid-area: name; font-size: var(--fs-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .ally-card.compact .ally-card-level { grid-area: lv; font-size: var(--fs-xs); }
-  .ally-card.compact .hp-row { grid-area: hp; }
-  .ally-card.compact .ap-row { grid-area: mp; }
-  .ally-card.compact .ally-card-bot { grid-area: marks; justify-self: start; }
-  .ally-card.compact .ally-card-retired { grid-area: marks; justify-self: end; }
-  .ally-card.compact .status-badges { grid-area: badges; }
+  .ally-card.compact .ally-card-name { font-size: var(--fs-xs); }
   .ally-card.compact .hp-num { font-size: var(--fs-xs); min-width: 30px; }
   .ally-card.compact .ap-val { font-size: var(--fs-xs); min-width: 24px; }
-  #battle-stage-wrap.coop-battle-active #enemy-hp-float { top: 68px; padding: 2px 8px; }
-  #battle-stage-wrap.coop-battle-active #enemy-target-stack { top: 126px; }
-  #battle-stage-wrap.coop-battle-active #battle-nutrition-feedback { top: 68px; }
+  #battle-stage-wrap.coop-battle-active #enemy-hp-float { top: 58px; padding: 2px 8px; }
+  #battle-stage-wrap.coop-battle-active #enemy-target-stack { top: 112px; }
+  #battle-stage-wrap.coop-battle-active #battle-nutrition-feedback { top: 58px; }
   .coop-info-bar { max-width: 98vw; padding: 2px 5px; gap: 2px; }
   .coop-member-status { max-width: 132px; padding: 0 5px; }
   .coop-charge-chip { font-size: var(--fs-xs); padding: 1px 7px; }
@@ -16789,5 +16785,5 @@ body .ally-card.compact {
     padding: 5px;
   }
   .coop-stamp-bubble { bottom: 100px; }
-  .enemy-target-chip.coop-enemy-chip { min-width: 104px; }
+  .enemy-target-chip.coop-enemy-chip { min-width: 100px; padding: 2px 6px; }
 }

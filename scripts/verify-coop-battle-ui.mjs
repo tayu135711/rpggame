@@ -413,18 +413,32 @@ try {
     const setup = await setupCoop(count, bossKey);
     await sleep(2500);
     const sync = await syncCoop();
-    // セーブ由来の会話(つりざお受け渡し等)が残っていると画面を覆うため進めて閉じる
-    for (let i = 0; i < 40; i++) {
-      const dlg = await ev(() => {
-        const g = (n) => { try { return eval(n); } catch (e) { return undefined; } };
-        if (g('dialogueOpen') !== true) return false;
-        const b = document.querySelector('.dialogue-choice-btn') || document.querySelector('.quiz-option-btn');
-        if (b) b.click(); else if (typeof window.advanceDialogue === 'function') window.advanceDialogue();
-        return true;
+    // セーブ由来の会話(つりざお受け渡し等)が残っていると画面を覆うため進めて閉じる。
+    // 行動再生中ではなくコマンド選択の画面で測るため、こうげきボタンが有効になるまで待つ。
+    const dismissDialogue = async () => {
+      for (let i = 0; i < 40; i++) {
+        const dlg = await ev(() => {
+          const g = (n) => { try { return eval(n); } catch (e) { return undefined; } };
+          if (g('dialogueOpen') !== true) return false;
+          const b = document.querySelector('.dialogue-choice-btn') || document.querySelector('.quiz-option-btn');
+          if (b) b.click(); else if (typeof window.advanceDialogue === 'function') window.advanceDialogue();
+          return true;
+        });
+        if (!dlg) break;
+        await sleep(400);
+      }
+    };
+    await dismissDialogue();
+    for (let i = 0; i < 60; i++) {
+      const ready = await ev(() => {
+        const b = document.getElementById('btn-normal-atk');
+        return !!b && b.getClientRects().length > 0 && !b.disabled;
       });
-      if (!dlg) break;
-      await sleep(400);
+      if (ready) break;
+      await dismissDialogue();
+      await sleep(1000);
     }
+    await dismissDialogue();
     await sleep(1200);
     const m = await measure();
     logLine(`[${tag}] setup=${JSON.stringify(setup)} sync=${JSON.stringify(sync)}`);

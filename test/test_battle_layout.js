@@ -264,7 +264,7 @@ const css = fs.readFileSync(path.join(repoRoot, 'css/style.css'), 'utf8');
     const sceneSrc = fs.readFileSync(path.join(repoRoot, 'js/battle-scene.ts'), 'utf8');
     check('味方の配置は定数を使っている(1.4直書きが残っていない)', /(?:const|let) pz = ALLY_BATTLE_Z;/.test(sceneSrc) && !/const pz = 1\.4/.test(sceneSrc));
     // 2026/12/10 追加(協力16体): 2列配置の奥行きずらしも定数基準であること
-    check('2列配置の奥行きも定数基準', sceneSrc.includes('pz = ALLY_BATTLE_Z + (row === 0 ? -0.62 : 0.38);'));
+    check('2列配置の奥行きも定数基準', sceneSrc.includes('pz = ALLY_BATTLE_Z + (row === 0 ? -0.9 : 0.5);'));
     const fxSrc = fs.readFileSync(path.join(repoRoot, 'js/battle-effects.ts'), 'utf8');
     check('敵の遠距離攻撃の狙い位置も、定数を使っている(味方へ向かうとき)', /aimingAtAllies \? \(window\.ALLY_BATTLE_Z \?\? 0\.2\)/.test(fxSrc));
 

@@ -1310,7 +1310,7 @@ function updateAllyHpList(): void {
         else down++;
       });
       const hpPctSum = hpMaxSum > 0 ? Math.round((hpSum / hpMaxSum) * 100) : 0;
-      const summaryParts = [`HP合計 ${hpPctSum}%`, `${alive}/${group.items.length}体`];
+      const summaryParts = [`HP ${hpPctSum}%`, `${alive}/${group.items.length}体`];
       if (down > 0) summaryParts.push(`戦闘不能 ${down}`);
       if (retired > 0) summaryParts.push(`離脱 ${retired}`);
       const cards = group.items.map(({ f, idx }) => cardHtml(f, idx, !group.own)).join('');

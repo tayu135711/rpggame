@@ -10,7 +10,8 @@
                 (prepareStageEntryDeparture / commitStageEntryDeparture)。
      Phase 1  … 第1海域「ひだまり海」: ステージ1・2。
      Phase 2  … 海域を全域へ拡張 (第2〜第4海域 + 全ステージの島の配置)、
-                海流・漂流物・海上釣り (魚影スポット) を追加。
+                漂流物・海上釣り (魚影スポット) を追加 (海流は2026/12/10に
+                渦潮ブーストと岩の近道水道へ置き換えた)。
      仕上げ   … 航行カメラを低め・水平寄りにし、航行中は主人公を映さない
                 (船が主役の画にする)。ステージ選択で未発見ステージの
                 詳細を伏せる表示は island-stage.ts 側 (発見ゲート連動)。
@@ -666,10 +667,23 @@ const SAIL_ROCKS: Array<{ x: number; z: number; r: number; areaId: number }> = [
   { x: 2040, z: 240, r: 7.1, areaId: 3 },
   { x: 2772, z: -52, r: 6.8, areaId: 4 }, { x: 3230, z: 140, r: 6.5, areaId: 4 }, { x: 2940, z: 250, r: 6.1, areaId: 4 },
   { x: 3090, z: -250, r: 7.1, areaId: 4 },
+  // 2026/12/10 追加: 岩の近道水道 (SAIL_CHANNELS)。航路を横切る岩の壁に
+  // 隙間 (見た目幅8) を空け、隙間を通る方が壁の端を回るより短い。
+  // 配置は全直線航路を塞がないこと等を test_ship_sailing で固定する。
+  { x: 178, z: -84, r: 6.2, areaId: 1 }, { x: 169, z: -76, r: 6.2, areaId: 1 }, { x: 160, z: -67, r: 6.2, areaId: 1 },
+  { x: 192, z: -98, r: 6.2, areaId: 1 }, { x: 201, z: -107, r: 6.2, areaId: 1 }, { x: 210, z: -116, r: 6.2, areaId: 1 },
+  { x: 1214, z: 57, r: 6.2, areaId: 2 }, { x: 1222, z: 66, r: 6.2, areaId: 2 }, { x: 1230, z: 75, r: 6.2, areaId: 2 },
+  { x: 1201, z: 41, r: 6.2, areaId: 2 }, { x: 1193, z: 32, r: 6.2, areaId: 2 }, { x: 1185, z: 23, r: 6.2, areaId: 2 },
+  { x: 1962, z: 51, r: 6.2, areaId: 3 }, { x: 1963, z: 39, r: 6.2, areaId: 3 }, { x: 1965, z: 26, r: 6.2, areaId: 3 },
+  { x: 1966, z: 14, r: 6.2, areaId: 3 }, { x: 1959, z: 71, r: 6.2, areaId: 3 }, { x: 1958, z: 83, r: 6.2, areaId: 3 },
+  { x: 1957, z: 95, r: 6.2, areaId: 3 }, { x: 1955, z: 107, r: 6.2, areaId: 3 },
+  { x: 2834, z: 16, r: 6.2, areaId: 4 }, { x: 2841, z: 6, r: 6.2, areaId: 4 }, { x: 2848, z: -4, r: 6.2, areaId: 4 },
+  { x: 2855, z: -14, r: 6.2, areaId: 4 }, { x: 2822, z: 33, r: 6.2, areaId: 4 }, { x: 2815, z: 43, r: 6.2, areaId: 4 },
+  { x: 2808, z: 53, r: 6.2, areaId: 4 }, { x: 2801, z: 63, r: 6.2, areaId: 4 },
 ];
 
 /* ---------------------------------------------------------
-   海域間ゲート (海流の出口)。渦巻く海流の輪に触れると暗転して
+   海域間ゲート。渦巻く光の輪に触れると暗転して
    隣の海域へ出る。開いていない海域へのゲートは灰色で回らず、
    障害物として船を押し返す (詰みにはならない)。
 --------------------------------------------------------- */
@@ -696,30 +710,60 @@ const SAIL_GATE_RADIUS = 5.5;
 const SAIL_GATE_NOTICE_RADIUS = 15;
 
 /* ---------------------------------------------------------
-   海流 (流れの帯)。帯の中では船が流れの向きへ押される。
-   速い移動路にも、進路の邪魔にもなる、穏やかな強さにする。
+   渦潮ブースト (2026/12/10 追加: 海流の置き換え)。渦に入ると
+   3秒だけ最高速が1.6倍になる。渦ごとに、離れてから8秒は
+   再発動しない (渦の上に居座って無限加速できないように)。
+   海図にも渦の位置が出る。任意の寄り道で、進行には必須でない。
 --------------------------------------------------------- */
-interface SailCurrentDef {
+interface SailWhirlpoolDef {
+  id: string;
   areaId: number;
-  x1: number; z1: number;  // 帯の中心線の始点 (ワールド)
-  x2: number; z2: number;  // 帯の中心線の終点 (ワールド)
-  halfWidth: number;       // 帯の半幅
-  strength: number;        // 押す速さ (船の最高速 10.5 に対して穏やかに)
+  x: number; z: number;  // 渦の中心 (ワールド)
 }
 
-const SAIL_CURRENTS: SailCurrentDef[] = [
-  // 第1海域: 拠点→ステージ1方面、拠点→南方面
-  { areaId: 1, x1: 41, z1: -27, x2: -88, z2: -68, halfWidth: 7, strength: 3.2 },
-  { areaId: 1, x1: 17, z1: -143, x2: 7, z2: -184, halfWidth: 6, strength: 3.0 },
-  // 第2海域: 入口→ステージ3方面、ステージ4→東ゲート方面
-  { areaId: 2, x1: 823, z1: -41, x2: 918, z2: -75, halfWidth: 7, strength: 3.2 },
-  { areaId: 2, x1: 1088, z1: -51, x2: 1187, z2: 14, halfWidth: 7, strength: 3.2 },
-  // 第3海域: 入口→ステージ7方面、尖塔 (ステージ9) 方面
-  { areaId: 3, x1: 1823, z1: 27, x2: 1912, z2: -41, halfWidth: 7, strength: 3.2 },
-  { areaId: 3, x1: 1993, z1: -143, x2: 1983, z2: -177, halfWidth: 6, strength: 3.0 },
-  // 第4海域: 入口→ステージ12方面、ステージ16方面
-  { areaId: 4, x1: 2823, z1: -61, x2: 2912, z2: -68, halfWidth: 7, strength: 3.2 },
-  { areaId: 4, x1: 3010, z1: -143, x2: 3003, z2: -180, halfWidth: 6, strength: 3.0 },
+const SAIL_WHIRLPOOLS: SailWhirlpoolDef[] = [
+  { id: 'w1a', areaId: 1, x: -73, z: -90 },
+  { id: 'w1b', areaId: 1, x: 279, z: -80 },
+  { id: 'w1c', areaId: 1, x: 106, z: -2 },
+  { id: 'w2a', areaId: 2, x: 936, z: -82 },
+  { id: 'w2b', areaId: 2, x: 1278, z: 57 },
+  { id: 'w2c', areaId: 2, x: 731, z: -75 },
+  { id: 'w3a', areaId: 3, x: 1923, z: -72 },
+  { id: 'w3b', areaId: 3, x: 2289, z: -7 },
+  { id: 'w3c', areaId: 3, x: 2129, z: -158 },
+  { id: 'w4a', areaId: 4, x: 2914, z: -71 },
+  { id: 'w4b', areaId: 4, x: 3157, z: -11 },
+  { id: 'w4c', areaId: 4, x: 3072, z: -187 },
+];
+/** 渦に入ったと判定する半径 */
+const SAIL_WHIRLPOOL_RADIUS = 4;
+/** ブースト中の最高速の倍率 (ダッシュ1.5倍とは重なる) */
+const SAIL_WHIRLPOOL_BOOST_MULT = 1.6;
+/** ブーストの持続秒数 */
+const SAIL_WHIRLPOOL_BOOST_SEC = 3;
+/** 渦を離れてから再発動できるまでの秒数 */
+const SAIL_WHIRLPOOL_COOLDOWN_SEC = 8;
+
+/* ---------------------------------------------------------
+   岩の近道水道 (2026/12/10 追加)。航路を横切る岩の壁 (SAIL_ROCKS
+   末尾の水道岩) の隙間を通ると、壁の端を回るより短い。
+   a→b は隙間の中心線 (隙間中心±30)、from→to は水道が結ぶ航路の
+   両端 (桟橋・ゲート)、detour は壁の端を回る中継点。
+   隙間の中心線を通れば岩に当たらないことと、隙間経由が迂回より
+   短いことを test_ship_sailing で固定する。
+--------------------------------------------------------- */
+interface SailChannelDef {
+  areaId: number;
+  ax: number; az: number; bx: number; bz: number;         // 隙間の中心線
+  fromX: number; fromZ: number; toX: number; toZ: number; // 航路の両端
+  gapX: number; gapZ: number;                             // 隙間の中心
+  detourX: number; detourZ: number;                       // 迂回の中継点
+}
+const SAIL_CHANNELS: SailChannelDef[] = [
+  { areaId: 1, ax: 157, az: -101, bx: 213, bz: -81, fromX: 133, fromZ: -111, toX: 320, toZ: -41, gapX: 185, gapZ: -91, detourX: 218, detourZ: -124 },
+  { areaId: 2, ax: 1178, az: 55, bx: 1236, bz: 43, fromX: 1144, fromZ: 61, toX: 1320, toZ: 27, gapX: 1207, gapZ: 49, detourX: 1238, detourZ: 84 },
+  { areaId: 3, ax: 1991, az: 65, bx: 1931, bz: 57, fromX: 2148, fromZ: 83, toX: 1680, toZ: 27, gapX: 1961, gapZ: 61, detourX: 1954, detourZ: 119 },
+  { areaId: 4, ax: 2854, az: 40, bx: 2802, bz: 10, fromX: 2927, fromZ: 82, toX: 2680, toZ: -61, gapX: 2828, gapZ: 25, detourX: 2794, detourZ: 73 },
 ];
 
 /* ---------------------------------------------------------
@@ -739,10 +783,11 @@ const SAIL_FISH_SPOT_RADIUS = 4.2;
 interface SailDriftSpotDef { areaId: number; x: number; z: number; }
 
 const SAIL_DRIFT_SPOTS: SailDriftSpotDef[] = [
-  { areaId: 1, x: -42, z: -119 }, { areaId: 1, x: 119, z: -170 }, { areaId: 1, x: -102, z: -187 },
-  { areaId: 2, x: 932, z: -34 }, { areaId: 2, x: 1068, z: -162 }, { areaId: 2, x: 864, z: 102 },
-  { areaId: 3, x: 1966, z: -102 }, { areaId: 3, x: 2085, z: -170 }, { areaId: 3, x: 1830, z: -102 },
-  { areaId: 4, x: 2966, z: -119 }, { areaId: 4, x: 3102, z: 119 }, { areaId: 4, x: 2830, z: 68 },
+  // 2026/12/10 変更: 各海域1つずつを岩の近道水道の出口へ移した (水道を通るご褒美)
+  { areaId: 1, x: -42, z: -119 }, { areaId: 1, x: 200, z: -85 }, { areaId: 1, x: -102, z: -187 },
+  { areaId: 2, x: 932, z: -34 }, { areaId: 2, x: 1223, z: 46 }, { areaId: 2, x: 864, z: 102 },
+  { areaId: 3, x: 1945, z: 59 }, { areaId: 3, x: 2085, z: -170 }, { areaId: 3, x: 1830, z: -102 },
+  { areaId: 4, x: 2966, z: -119 }, { areaId: 4, x: 3102, z: 119 }, { areaId: 4, x: 2814, z: 17 },
 ];
 /** 漂流物に触れたと判定する距離 */
 const SAIL_DRIFT_RADIUS = 2.4;
@@ -1013,21 +1058,56 @@ function sailDistanceToSegment(x: number, z: number, x1: number, z1: number, x2:
   return Math.hypot(x - (x1 + dx * t), z - (z1 + dz * t));
 }
 
-/**
- * 海流の押し量。帯の中にいれば流れの向き (始点→終点) × strength、
- * 外なら [0, 0]。海域が違う海流は無視する。
- */
-function sailCurrentPushAt(x: number, z: number, areaId: number, currents: SailCurrentDef[]): [number, number] {
-  let px = 0, pz = 0;
-  for (const c of currents) {
-    if (c.areaId !== areaId) continue;
-    if (sailDistanceToSegment(x, z, c.x1, c.z1, c.x2, c.z2) > c.halfWidth) continue;
-    const dx = c.x2 - c.x1, dz = c.z2 - c.z1;
-    const len = Math.hypot(dx, dz) || 1;
-    px += (dx / len) * c.strength;
-    pz += (dz / len) * c.strength;
+/** 船が入っている渦 (同じ海域で半径以内)。なければ null */
+function sailWhirlpoolAt(x: number, z: number, areaId: number, whirlpools: SailWhirlpoolDef[]): SailWhirlpoolDef | null {
+  for (const w of whirlpools) {
+    if (w.areaId !== areaId) continue;
+    if (Math.hypot(x - w.x, z - w.z) <= SAIL_WHIRLPOOL_RADIUS) return w;
   }
-  return [px, pz];
+  return null;
+}
+
+/** 渦潮ブーストの状態 (セッション内のみ。セーブには残さない) */
+interface SailWhirlpoolState {
+  boostUntil: number;                        // この時刻まで最高速が上がる
+  insideId: string | null;                   // 今入っている渦
+  cooldownUntil: Record<string, number>;     // 渦ごとの再発動可能時刻
+}
+function sailWhirlpoolInitialState(): SailWhirlpoolState {
+  return { boostUntil: 0, insideId: null, cooldownUntil: {} };
+}
+
+/**
+ * 渦潮ブーストを1ステップ進める (純関数)。
+ * 渦に入った瞬間にクールダウンが明けていれば発動し、離れた瞬間に
+ * その渦のクールダウン (離れてから8秒) が始まる。
+ */
+function sailWhirlpoolStep(
+  state: SailWhirlpoolState, x: number, z: number, areaId: number, now: number,
+  whirlpools: SailWhirlpoolDef[]
+): { state: SailWhirlpoolState; triggered: string | null } {
+  const inside = sailWhirlpoolAt(x, z, areaId, whirlpools);
+  const next: SailWhirlpoolState = {
+    boostUntil: state.boostUntil,
+    insideId: inside ? inside.id : null,
+    cooldownUntil: { ...state.cooldownUntil },
+  };
+  let triggered: string | null = null;
+  if (inside && inside.id !== state.insideId) {
+    if (now >= (next.cooldownUntil[inside.id] || 0)) {
+      next.boostUntil = now + SAIL_WHIRLPOOL_BOOST_SEC;
+      triggered = inside.id;
+    }
+  }
+  if (!inside && state.insideId) {
+    next.cooldownUntil[state.insideId] = now + SAIL_WHIRLPOOL_COOLDOWN_SEC;
+  }
+  return { state: next, triggered };
+}
+
+/** ブースト中なら最高速の倍率、そうでなければ1 */
+function sailWhirlpoolBoostMult(state: SailWhirlpoolState, now: number): number {
+  return now < state.boostUntil ? SAIL_WHIRLPOOL_BOOST_MULT : 1;
 }
 
 /**
@@ -1409,7 +1489,7 @@ let sailChartTarget: SailChartTarget | null = null;
 let sailChartOpen = false;
 /** 海図のマーカー (描画とタップ判定で共用する。座標はキャンバスのCSSピクセル) */
 interface SailChartMarker {
-  kind: 'port' | 'gate' | 'home' | 'ship' | 'giant' | 'treasure' | 'bossRush' | 'infinite';
+  kind: 'port' | 'gate' | 'home' | 'ship' | 'giant' | 'treasure' | 'bossRush' | 'infinite' | 'whirlpool';
   areaId: number;
   stageNo: number;
   toAreaId: number;
@@ -1423,8 +1503,10 @@ let sailChartMarkers: SailChartMarker[] = [];
 let sailBossRushGateVisual: { group: any; ring: any; pillarMat: any; orb: any } | null = null;
 // 2026/12/10 追加(無限の島): 霧の島の見た目(島+霧の輪+光の柱)
 let sailInfiniteIslandVisual: { group: any; fogRing: any; pillarMat: any } | null = null;
-/** 海流の矢印 (流れるアニメーション用) */
-let sailCurrentVisuals: Array<{ def: SailCurrentDef; arrows: any[] }> = [];
+/** 渦潮の見た目 (回転アニメーション用) */
+let sailWhirlpoolVisuals: Array<{ def: SailWhirlpoolDef; group: any; mats: any[] }> = [];
+/** 渦潮ブーストの状態 (セッション内のみ) */
+let sailWhirlpoolState: SailWhirlpoolState = sailWhirlpoolInitialState();
 /** 魚影スポットの見た目 */
 let sailFishSpotVisuals: Array<{ def: SailFishSpotDef; ripples: any[]; shadow: any; phase: number }> = [];
 /** 漂流物の状態 (セーブには残さない、その航行かぎり) */
@@ -1798,6 +1880,16 @@ function sailChartBuildMarkers(
       name: '巨大生物の気配', visited: false, open: false, x, y, r: 7,
     });
   });
+  // 2026/12/10 追加: 渦潮ブーストの位置 (開いている海域だけ)
+  SAIL_WHIRLPOOLS.forEach(whirl => {
+    if (!isOpen(whirl.areaId)) return;
+    const area = sailAreaById(whirl.areaId);
+    const [x, y] = sailChartWorldToPanel(area, whirl.x, whirl.z, sailChartMapRect(panelOf(whirl.areaId)));
+    markers.push({
+      kind: 'whirlpool', areaId: whirl.areaId, stageNo: 0, toAreaId: 0,
+      name: '渦潮', visited: false, open: false, x, y, r: 7,
+    });
+  });
   SAIL_TREASURES.forEach(treasure => {
     if (!isOpen(treasure.areaId) || treasureCollected(treasure.id)) return;
     const area = sailAreaById(treasure.areaId);
@@ -1849,6 +1941,7 @@ function sailChartTargetFromMarker(marker: SailChartMarker): SailChartTarget | n
   if (marker.kind === 'ship') return null;
   if (marker.kind === 'giant') return null; // 気配は目印だけ (行き先にはしない)
   if (marker.kind === 'treasure') return null; // お宝も目印だけ
+  if (marker.kind === 'whirlpool') return null; // 渦潮も目印だけ
   if (marker.kind === 'gate') {
     return { kind: 'gate', areaId: marker.areaId, stageNo: 0, toAreaId: marker.toAreaId, name: `${marker.name || ''}へのゲート` };
   }
@@ -2027,7 +2120,7 @@ function backfillSailVisitedPorts(): void {
 }
 
 /* ---------------------------------------------------------
-   海の見た目 (遠景の島・岩礁・水面・ゲート・海流・魚影・漂流物)。
+   海の見た目 (遠景の島・岩礁・水面・ゲート・渦潮・魚影・漂流物)。
    初回の出航時に海域ごとに一度だけ作る。遠景モデルは記号的な
    低ポリで、影は落とさない (描画負荷と影カメラの範囲外対策)。
    表示は現在の海域のグループだけに絞る。
@@ -3095,7 +3188,7 @@ function sailEnsureWake(): void {
   sailSternFoam.scale.set(1.6, 0.8, 1);
 }
 
-/** 海域1つ分の見た目を作る (水面・島・岩礁・ゲート・海流・魚影・漂流物) */
+/** 海域1つ分の見た目を作る (水面・島・岩礁・ゲート・渦潮・魚影・漂流物) */
 function buildSailAreaGroup(area: SailAreaDef): any {
   const group = new THREE.Group();
   group.name = 'sailSea' + area.id;
@@ -3244,7 +3337,7 @@ function buildSailAreaGroup(area: SailAreaDef): any {
     group.add(rockGroup);
   });
 
-  // 海域間ゲート (渦巻く海流の輪 + 開いたゲートの光の柱 + 閉じたゲートのバリア)
+  // 海域間ゲート (渦巻く光の輪 + 開いたゲートの光の柱 + 閉じたゲートのバリア)
   // 2026/12/07 追加: 水面の輪だけでは遠くから気づけないため、開いたゲートには
   // 光の柱と浮かぶ光の玉、閉じたゲートには灰色のバリアと柱を足し、
   // 行き先ラベルを浮かべて「どこへ行けるか／何で開くか」が分かるようにした。
@@ -3385,28 +3478,45 @@ function buildSailAreaGroup(area: SailAreaDef): any {
     sailInfiniteIslandVisual = { group: fogGroup, fogRing, pillarMat: pillarMat2 };
   }
 
-  // 海流 (半透明の帯と、流れていく矢印)
-  SAIL_CURRENTS.filter(c => c.areaId === area.id).forEach(c => {
-    const len = Math.hypot(c.x2 - c.x1, c.z2 - c.z1);
-    const midX = (c.x1 + c.x2) / 2, midZ = (c.z1 + c.z2) / 2;
-    const band = new THREE.Mesh(
-      new THREE.PlaneGeometry(len, c.halfWidth * 2),
-      new THREE.MeshBasicMaterial({ color: 0x9fe0ff, transparent: true, opacity: 0.13, depthWrite: false, side: THREE.DoubleSide })
-    );
-    band.rotation.x = -Math.PI / 2;
-    band.rotation.z = -Math.atan2(c.z2 - c.z1, c.x2 - c.x1);
-    band.position.set(midX, -0.04, midZ);
-    group.add(band);
-    const arrows: any[] = [];
-    for (let i = 0; i < 4; i++) {
-      const arrow = new THREE.Mesh(new THREE.ConeGeometry(0.5, 1.6, 4),
-        new THREE.MeshBasicMaterial({ color: 0xd8f6ff, transparent: true, opacity: 0.65 }));
-      arrow.rotation.x = -Math.PI / 2;
-      arrow.rotation.z = -Math.atan2(c.z2 - c.z1, c.x2 - c.x1) - Math.PI / 2;
-      group.add(arrow);
-      arrows.push(arrow);
+  // 渦潮ブースト (回る渦巻き。引きのカメラでも分かる大きさにする)
+  SAIL_WHIRLPOOLS.filter(w => w.areaId === area.id).forEach(w => {
+    const wgroup = new THREE.Group();
+    wgroup.position.set(w.x, 0, w.z);
+    const mats: any[] = [];
+    const discMat = new THREE.MeshBasicMaterial({ color: 0x1f7fc4, transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide });
+    const disc = new THREE.Mesh(new THREE.CircleGeometry(SAIL_WHIRLPOOL_RADIUS + 1.2, 24), discMat);
+    disc.rotation.x = -Math.PI / 2;
+    disc.position.y = -0.03;
+    wgroup.add(disc);
+    mats.push(discMat);
+    const coreMat = new THREE.MeshBasicMaterial({ color: 0x0d4d80, transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide });
+    const core = new THREE.Mesh(new THREE.CircleGeometry(1.6, 20), coreMat);
+    core.rotation.x = -Math.PI / 2;
+    core.position.y = -0.02;
+    wgroup.add(core);
+    mats.push(coreMat);
+    const ringMat = new THREE.MeshBasicMaterial({ color: 0xeafcff, transparent: true, opacity: 0.9, depthWrite: false });
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(3.6, 0.3, 8, 28), ringMat);
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = 0.05;
+    wgroup.add(ring);
+    mats.push(ringMat);
+    const ring2 = new THREE.Mesh(new THREE.TorusGeometry(2.0, 0.22, 8, 24), ringMat);
+    ring2.rotation.x = Math.PI / 2;
+    ring2.position.y = 0.05;
+    wgroup.add(ring2);
+    const coneMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95, depthWrite: false });
+    for (let i = 0; i < 3; i++) {
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(0.8, 2.4, 4), coneMat);
+      const ang = (i / 3) * Math.PI * 2;
+      cone.position.set(Math.cos(ang) * 2.6, 0.1, Math.sin(ang) * 2.6);
+      cone.rotation.x = -Math.PI / 2;
+      cone.rotation.z = -ang;
+      wgroup.add(cone);
     }
-    sailCurrentVisuals.push({ def: c, arrows });
+    mats.push(coneMat);
+    group.add(wgroup);
+    sailWhirlpoolVisuals.push({ def: w, group: wgroup, mats });
   });
 
   // 魚影スポット (波紋と、水面下を泳ぐ魚の影)
@@ -3881,6 +3991,7 @@ function startSailing(startStageNo?: number): void {
   sailInputVecZ = 0;
   sailCamYaw = sailHeading;
   sailTime = 0;
+  sailWhirlpoolState = sailWhirlpoolInitialState();
   sailPromptTarget = null;
   sailDeclinedKey = null;
   sailHomeArmed = false; // 港を離れるまでは帰港確認を出さない (出航直後に誤って出ないように)
@@ -5674,7 +5785,17 @@ function updateSailing(dt: number): void {
     ? window.updateDashStamina(dt, wantsShipDash && hasInput, hasInput)
     : wantsShipDash && hasInput;
   const shipDashMult = shipDashing ? 1.5 : 1.0;
-  const maxSpeedNow = SAIL_MAX_SPEED * weatherMult * partsSpeedMult * shipDashMult * sailHullSpeedMult(sailHullHp);
+  // 2026/12/10 追加: 渦潮ブースト (渦に入ると3秒だけ最高速1.6倍。ダッシュと重なる)
+  const whirlStep = sailWhirlpoolStep(sailWhirlpoolState, boat.position.x, boat.position.z, sailCurrentAreaId, sailTime, SAIL_WHIRLPOOLS);
+  sailWhirlpoolState = whirlStep.state;
+  if (whirlStep.triggered) {
+    const wdef = SAIL_WHIRLPOOLS.find(w => w.id === whirlStep.triggered);
+    if (wdef && typeof (window as any).spawnFishingSplash === 'function') (window as any).spawnFishingSplash(wdef.x, wdef.z, 2.2);
+    if (typeof SFX !== 'undefined' && typeof SFX.pickup === 'function') SFX.pickup();
+    if (typeof showToast === 'function') showToast('渦潮に乗った！ 加速！');
+  }
+  const whirlpoolMult = sailWhirlpoolBoostMult(sailWhirlpoolState, sailTime);
+  const maxSpeedNow = SAIL_MAX_SPEED * weatherMult * partsSpeedMult * shipDashMult * whirlpoolMult * sailHullSpeedMult(sailHullHp);
   let targetSpeed = 0;
   let dockBraking = false;
   let alignFactor = 1;
@@ -5716,13 +5837,6 @@ function updateSailing(dt: number): void {
   if (Math.abs(sailSpeed) > 0.01 || !fishingLock) {
     let nx = boat.position.x + Math.sin(sailHeading) * sailSpeed * surge * dt;
     let nz = boat.position.z + Math.cos(sailHeading) * sailSpeed * surge * dt;
-    // 海流: 帯の中では流れに押される (入力が無くても流される)
-    const [pushX, pushZ] = sailCurrentPushAt(nx, nz, sailCurrentAreaId, SAIL_CURRENTS);
-    // 2026/12/06 追加(Phase 4): くじらの船首像は海流の押しを弱める
-    const currentResistMult = typeof (window as any).getShipCurrentResistMult === 'function'
-      ? (window as any).getShipCurrentResistMult() : 1;
-    nx += pushX * currentResistMult * dt;
-    nz += pushZ * currentResistMult * dt;
     // 障害物 (今の海域の島・岩礁・閉じたゲート・拠点の島) の外へ押し出してから、海域に収める
     const obstacles: Array<{ x: number; z: number; r: number }> = [];
     if (sailCurrentAreaId === 1) obstacles.push({ x: 0, z: 0, r: SAIL_HUB_KEEP_OUT });
@@ -5744,7 +5858,10 @@ function updateSailing(dt: number): void {
     const rockHit = SAIL_ROCKS.some(r => r.areaId === sailCurrentAreaId
       && Math.hypot(nx - r.x, nz - r.z) < r.r + SAIL_BOAT_RADIUS);
     if (rockHit && sailTime >= sailHullHitCooldownUntil) {
-      const dmg = sailHullDamageForSpeed(Math.abs(sailSpeed));
+      // 2026/12/10 変更: くじらの船首像は岩の傷みを半分にする (旧: 海流耐性)
+      const hullDamageMult = typeof (window as any).getShipHullDamageMult === 'function'
+        ? (window as any).getShipHullDamageMult() : 1;
+      const dmg = Math.round(sailHullDamageForSpeed(Math.abs(sailSpeed)) * hullDamageMult);
       if (dmg > 0) {
         sailHullHp = Math.max(1, sailHullHp - dmg);
         sailHullHitCooldownUntil = sailTime + 1.5;
@@ -5765,7 +5882,7 @@ function updateSailing(dt: number): void {
   // 2026/12/07 修正: 閉じたゲートは障害物として船を押し返す (中心から6.3以上離れる) ため、
   // 接触距離 (5.5) で判定していた従来の案内トーストは一度も出なかった。
   // 閉じたゲートは少し離れた位置から解放条件を案内する。
-  // また、海図などのモーダルで入力が止まっている間は、海流で流されても遷移しない。
+  // また、海図などのモーダルで入力が止まっている間は遷移しない。
   let traveled = false;
   if (!blocked && !sailTransitioning && !seaBattlePending && !seaBattleActive && now >= sailGateCooldownUntil) {
     for (const gate of SAIL_GATES.filter(gt => gt.areaId === sailCurrentAreaId)) {
@@ -5848,7 +5965,7 @@ function updateSailing(dt: number): void {
     }
   }
 
-  // --- 見た目のアニメーション (ゲート・海流・魚影・ウキ・跳ねる魚) ---
+  // --- 見た目のアニメーション (ゲート・渦潮・魚影・ウキ・跳ねる魚) ---
   sailGateVisuals.forEach(v => {
     if (v.def.areaId !== sailCurrentAreaId) return;
     if (sailIsAreaOpen(sailAreaById(v.def.toAreaId))) {
@@ -5858,17 +5975,18 @@ function updateSailing(dt: number): void {
       if (v.orb) v.orb.position.y = 6.2 + Math.sin(sailTime * 1.4 + v.phase) * 0.5;
     }
   });
-  sailCurrentVisuals.forEach(v => {
+  sailWhirlpoolVisuals.forEach(v => {
     if (v.def.areaId !== sailCurrentAreaId) return;
-    const len = Math.hypot(v.def.x2 - v.def.x1, v.def.z2 - v.def.z1) || 1;
-    v.arrows.forEach((arrow, i) => {
-      const t = (sailTime * v.def.strength / len + i / v.arrows.length) % 1;
-      arrow.position.set(
-        v.def.x1 + (v.def.x2 - v.def.x1) * t,
-        0.0,
-        v.def.z1 + (v.def.z2 - v.def.z1) * t
-      );
-    });
+    v.group.rotation.y -= dt * 2.2;
+    // クールダウン中は薄く、ブースト発動中は少し大きく見せる
+    const cooling = sailTime < (sailWhirlpoolState.cooldownUntil[v.def.id] || 0);
+    const boosting = sailWhirlpoolState.insideId === v.def.id && sailTime < sailWhirlpoolState.boostUntil;
+    const opacityScale = cooling ? 0.35 : 1;
+    v.mats[0].opacity = 0.30 * opacityScale;
+    v.mats[1].opacity = 0.75 * opacityScale;
+    v.mats[2].opacity = 0.8 * opacityScale;
+    const sc = boosting ? 1.15 : 1;
+    v.group.scale.set(sc, 1, sc);
   });
   sailFishSpotVisuals.forEach(v => {
     if (v.def.areaId !== sailCurrentAreaId) return;
@@ -6722,6 +6840,27 @@ function sailDrawSeaChart(): void {
     ctx.fillStyle = ink;
     ctx.fillText('巨大生物の気配', m.x, m.y + m.r + 9);
   });
+  // 渦潮ブースト (渦巻きの印)
+  sailChartMarkers.filter(m => m.kind === 'whirlpool').forEach(m => {
+    ctx.strokeStyle = '#1f7fc1';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.arc(m.x, m.y, m.r, Math.PI * 0.2, Math.PI * 1.7);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(m.x, m.y, m.r * 0.55, Math.PI * 1.1, Math.PI * 2.6);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(m.x, m.y, 1.6, 0, Math.PI * 2);
+    ctx.fillStyle = '#1f7fc1';
+    ctx.fill();
+    ctx.font = 'bold 10px "M PLUS Rounded 1c", sans-serif';
+    ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+    ctx.lineWidth = 3;
+    ctx.strokeText('渦潮', m.x, m.y + m.r + 9);
+    ctx.fillStyle = ink;
+    ctx.fillText('渦潮', m.x, m.y + m.r + 9);
+  });
   // 2026/12/09 追加(ボスラッシュ20連戦): 謎のゲート(金色の輪)
   sailChartMarkers.filter(m => m.kind === 'bossRush').forEach(m => {
     ctx.beginPath();
@@ -6962,7 +7101,8 @@ function getSailLayout(): any {
     areas: SAIL_AREAS,
     ports: SAIL_PORTS,
     gates: SAIL_GATES,
-    currents: SAIL_CURRENTS,
+    whirlpools: SAIL_WHIRLPOOLS,
+    channels: SAIL_CHANNELS,
     fishSpots: SAIL_FISH_SPOTS,
     driftSpots: SAIL_DRIFT_SPOTS,
     currentAreaId: sailCurrentAreaId,

@@ -507,10 +507,10 @@ check('takeo_011/012 は親の新文言(魚は胃袋を満たさない仕様)が
 {
   const seg = storySrc.slice(storySrc.indexOf('takeoRodGift:'), storySrc.indexOf('takeoTutorialPortReached:'));
   check('新規セリフ3種が追加されている', seg.includes('takeoRodGiftCatchUp:') && seg.includes('sweetPotatoRodGiftCatchUp:') && seg.includes('俺の予備のつりざおだ'));
-  // 2026/12/10 更新: 撮り直し台本の棚卸しで takeo_166〜170 を配線した(録音待ちで表は null=無音)
-  check('新規セリフは録音待ち配線(takeo_166〜170 が付き、表は無音)',
+  // 2026/12/10 更新: 追加録音で takeo_166〜170 が有効化された(表はファイル参照)
+  check('新規セリフは録音済み配線(takeo_166〜170 が付き、表はファイル参照)',
     ['takeo_166', 'takeo_167', 'takeo_168', 'takeo_169', 'takeo_170'].every((id) => seg.includes(`voice: '${id}'`)) &&
-    ['takeo_166', 'takeo_167', 'takeo_168', 'takeo_169', 'takeo_170'].every((id) => new RegExp(`${id}: null`).test(voiceSrc)));
+    ['takeo_166', 'takeo_167', 'takeo_168', 'takeo_169', 'takeo_170'].every((id) => new RegExp(`${id}: \\[\\'${id}\.mp3\\'\]`).test(voiceSrc)));
 }
 check('チュートリアル接続: つり場ステップに id とプレゼント処理がある',
   sceneSrc.includes("id: 'fishing'") && sceneSrc.includes('grantTakeoRodGift') && sceneSrc.includes('getTakeoRodGiftLines'));

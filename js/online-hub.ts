@@ -228,12 +228,93 @@ mpPotion: 'MPのくすり', catchInsurance: 'もういっかい！', expBoostBat
 premiumBait: 'とくせいえさ', expBoostGoldBattles: 'けいけんブースト・ゴールド', catchInsuranceGold: 'もういっかい！ゴールド',
 };
 
+// ---- プレゼント拡張(2026/12/10): ダイヤ・装備・家具・キャラの配布 ----
+// 装備は「名前つき装備」のカタログで配る。id は効果つき/特技変更は定義キー、
+// 名前つきの素の装備は名前そのもの(所持判定 ownsEquipNamed と同じ基準)。
+// 専用装備(SIGNATURE_EQUIP_DEFS)は種ごとに複数持てるためカタログに入れない。
+interface OnlinePresentEquipEntry {
+id: string;
+name: string;
+part: string;
+rarity: number;
+effectEquipKey?: string;
+skillChangeKey?: string;
+specialEffect?: string;
+}
+
+function onlinePresentEquipCatalog(): OnlinePresentEquipEntry[] {
+const w = window as any;
+const entries: OnlinePresentEquipEntry[] = [];
+const seenNames = new Set<string>();
+const push = (e: OnlinePresentEquipEntry) => {
+if (!e.name || seenNames.has(e.name)) return;
+seenNames.add(e.name);
+entries.push(e);
+};
+if (Array.isArray(w.EFFECT_EQUIP_DEFS)) {
+for (const d of w.EFFECT_EQUIP_DEFS) push({ id: d.key, name: d.name, part: d.part, rarity: d.rarity, effectEquipKey: d.key });
+}
+if (Array.isArray(w.SKILL_CHANGE_EQUIP_DEFS)) {
+for (const d of w.SKILL_CHANGE_EQUIP_DEFS) push({ id: d.key, name: d.name, part: d.part, rarity: d.rarity, skillChangeKey: d.key });
+}
+const star5 = w.BOSS_STAR5_DROP_TABLE;
+if (star5 && typeof star5 === 'object') {
+for (const spec of Object.values(star5) as any[]) {
+if (!spec || !spec.name) continue;
+push({ id: spec.effectEquipKey || spec.name, name: spec.name, part: spec.part, rarity: spec.rarity, effectEquipKey: spec.effectEquipKey });
+if (spec.plainName) push({ id: spec.plainName, name: spec.plainName, part: spec.part, rarity: spec.rarity });
+}
+}
+const fixed = w.BOSS_FIXED_DROP_TABLE;
+if (fixed && typeof fixed === 'object') {
+for (const spec of Object.values(fixed) as any[]) {
+if (!spec || !spec.name) continue;
+push({ id: spec.effectEquipKey || spec.skillChangeKey || spec.name, name: spec.name, part: spec.part, rarity: spec.rarity, effectEquipKey: spec.effectEquipKey, skillChangeKey: spec.skillChangeKey, specialEffect: spec.specialEffect });
+}
+}
+return entries;
+}
+
+function onlinePresentEquipEntry(id: string): OnlinePresentEquipEntry | null {
+return onlinePresentEquipCatalog().find(e => e.id === id) || null;
+}
+
+function onlinePresentFurnitureDef(key: string): any {
+const w = window as any;
+if (typeof w.getDecorationItemDef === 'function') return w.getDecorationItemDef(key) || null;
+if (Array.isArray(w.DECORATION_ITEM_DEFS)) return w.DECORATION_ITEM_DEFS.find((d: any) => d.key === key) || null;
+return null;
+}
+
+function onlinePresentSpeciesType(idx: number): any {
+const w = window as any;
+if (!Array.isArray(w.ENEMY_TYPES)) return null;
+if (!Number.isInteger(idx) || idx < 0 || idx >= w.ENEMY_TYPES.length) return null;
+return w.ENEMY_TYPES[idx] || null;
+}
+
+/** キャラの表示名(レベル指定で進化条件を満たす場合は進化後の名前)。 */
+function onlinePresentCharacterLabel(entry: any): string | null {
+const type = onlinePresentSpeciesType(Math.floor(Number(entry && entry.speciesIdx)));
+if (!type) return null;
+const level = (entry && typeof entry.level === 'number' && Number.isFinite(entry.level)) ? Math.floor(entry.level) : null;
+const evolveLv = (typeof EVOLVE_LEVEL === 'number') ? EVOLVE_LEVEL : 30;
+const canEvolve = (typeof EVOLUTION_ALLOWED_NAMES !== 'undefined')
+? EVOLUTION_ALLOWED_NAMES.has(type.name)
+: !!type.evolvedBuild;
+const evolved = level !== null && level >= evolveLv && canEvolve && !!type.evolvedBuild;
+const name = evolved ? (type.evolvedName || type.name) : type.name;
+return level !== null ? `${name} Lv${level}` : `${name}（主人公レベル）`;
+}
+
 /** 中身(contents / payload)を表示用の文字列リストにする。知らないIDは出さない(付与もされないため)。 */
 function onlinePresentContentsParts(contents: any): string[] {
 const parts: string[] = [];
 if (!contents || typeof contents !== 'object') return parts;
 const coins = Math.floor(Number(contents.coins) || 0);
 if (coins > 0) parts.push(`コイン${coins}`);
+const diamonds = Math.floor(Number(contents.diamonds) || 0);
+if (diamonds > 0) parts.push(`ダイヤ ${diamonds}`);
 if (Array.isArray(contents.items)) {
 for (const entry of contents.items) {
 const name = ONLINE_PRESENT_ITEM_NAMES[String((entry && entry.id) || '')];
@@ -241,12 +322,30 @@ const qty = Math.max(0, Math.floor(Number(entry && entry.qty) || 0));
 if (name && qty > 0) parts.push(qty > 1 ? `${name}×${qty}` : name);
 }
 }
+if (Array.isArray(contents.equipment)) {
+for (const id of contents.equipment) {
+const entry = onlinePresentEquipEntry(String(id || ''));
+if (entry) parts.push(`装備「${entry.name}」`);
+}
+}
+if (Array.isArray(contents.furniture)) {
+for (const key of contents.furniture) {
+const def = onlinePresentFurnitureDef(String(key || ''));
+if (def) parts.push(`家具「${def.label}」`);
+}
+}
+if (Array.isArray(contents.characters)) {
+for (const entry of contents.characters) {
+const label = onlinePresentCharacterLabel(entry);
+if (label) parts.push(`${label} が仲間になる`);
+}
+}
 return parts;
 }
 
 /** 受け取りトースト用に中身を要約する。品目が多いときは先頭3つ＋「など」。 */
-function onlinePresentReceivedToast(contents: any): string {
-const parts = onlinePresentContentsParts(contents);
+function onlinePresentReceivedToast(contents: any, grantedParts?: string[]): string {
+const parts = (grantedParts && grantedParts.length > 0) ? grantedParts : onlinePresentContentsParts(contents);
 if (parts.length === 0) return 'プレゼントを受け取りました！';
 const shown = parts.slice(0, 3).join('、');
 return `${shown}${parts.length > 3 ? 'など' : ''}を受け取りました！`;
@@ -520,16 +619,193 @@ return true;
 // 2026/12/10 修正(再点検): consumables の全キーと対応させる(とくせいえさ・ゴールド系2種が漏れていた)
 const ONLINE_PRESENT_ITEM_KEYS = ['potion', 'revive', 'catchInsurance', 'mpPotion', 'potionM', 'potionL', 'potionMax', 'reviveM', 'reviveMax', 'expBoostBattles', 'sweetScent', 'premiumBait', 'expBoostGoldBattles', 'catchInsuranceGold'];
 
+// ---- プレゼント拡張(2026/12/10): 付与計画 ----
+// payload を検証して付与計画にする。知らないID・範囲外の値が混ざっていたら
+// null を返し、何も付与せず付与済みにもしない(中身が消える事故を防ぐ)。
+// 旧クライアントは新しい中身だけのプレゼントを付与できず控え(pending)に残すため、
+// 新しいクライアントで開き直せば受け取れる。
+interface OnlinePresentPlan {
+coins: number;
+diamonds: number;
+items: { id: string; qty: number }[];
+equipment: OnlinePresentEquipEntry[];
+furniture: any[];
+characters: { speciesIdx: number; level: number | null }[];
+}
+
+function onlinePresentPlan(payload: any): OnlinePresentPlan | null {
+if (!payload || typeof payload !== 'object') return null;
+const plan: OnlinePresentPlan = { coins: 0, diamonds: 0, items: [], equipment: [], furniture: [], characters: [] };
+const readAmount = (v: any): number | null => {
+if (v === undefined || v === null) return 0;
+const n = Number(v);
+if (!Number.isFinite(n) || n < 0) return null;
+return Math.floor(n);
+};
+const coins = readAmount(payload.coins);
+const diamonds = readAmount(payload.diamonds);
+if (coins === null || diamonds === null) return null;
+plan.coins = coins;
+plan.diamonds = diamonds;
+if (payload.items !== undefined) {
+if (!Array.isArray(payload.items)) return null;
+for (const entry of payload.items) {
+const itemId = String((entry && entry.id) || '');
+const qty = Math.floor(Number(entry && entry.qty) || 0);
+if (!ONLINE_PRESENT_ITEM_KEYS.includes(itemId)) return null;
+if (qty > 0) plan.items.push({ id: itemId, qty });
+}
+}
+if (payload.equipment !== undefined) {
+if (!Array.isArray(payload.equipment)) return null;
+for (const id of payload.equipment) {
+const entry = onlinePresentEquipEntry(String(id || ''));
+if (!entry) return null;
+plan.equipment.push(entry);
+}
+}
+if (payload.furniture !== undefined) {
+if (!Array.isArray(payload.furniture)) return null;
+for (const key of payload.furniture) {
+const def = onlinePresentFurnitureDef(String(key || ''));
+if (!def) return null;
+plan.furniture.push(def);
+}
+}
+if (payload.characters !== undefined) {
+if (!Array.isArray(payload.characters)) return null;
+for (const entry of payload.characters) {
+const idx = Math.floor(Number(entry && entry.speciesIdx));
+if (!onlinePresentSpeciesType(idx)) return null;
+let level: number | null = null;
+if (entry && entry.level !== undefined && entry.level !== null) {
+const lv = Math.floor(Number(entry.level));
+if (!Number.isFinite(lv) || lv < 1 || lv > 99) return null;
+level = lv;
+}
+plan.characters.push({ speciesIdx: idx, level });
+}
+}
+const hasAny = plan.coins > 0 || plan.diamonds > 0 || plan.items.length > 0
+|| plan.equipment.length > 0 || plan.furniture.length > 0 || plan.characters.length > 0;
+return hasAny ? plan : null;
+}
+
+/** 装備の重複変換額: どうぐやの売却価格(EQUIP_SELL_PRICE_BY_RARITY)と同額。 */
+function onlinePresentEquipConvertCoins(entry: OnlinePresentEquipEntry): number {
+const table = (typeof EQUIP_SELL_PRICE_BY_RARITY !== 'undefined') ? EQUIP_SELL_PRICE_BY_RARITY : null;
+const price = table ? (table as any)[entry.rarity] : undefined;
+return (typeof price === 'number' && price > 0) ? price : 10;
+}
+
+/** 家具の重複変換額: どうぐやの価格。売っていない家具(price 0)は100コイン換算。 */
+function onlinePresentFurnitureConvertCoins(def: any): number {
+return (typeof def.price === 'number' && def.price > 0) ? def.price : 100;
+}
+
+function onlinePresentCreateEquipItem(entry: OnlinePresentEquipEntry): any {
+const w = window as any;
+if (entry.effectEquipKey && typeof w.createEffectEquipItem === 'function') {
+const item = w.createEffectEquipItem(entry.effectEquipKey);
+if (item) return item;
+}
+if (typeof w.createFixedEquipItem === 'function') {
+return w.createFixedEquipItem({ name: entry.name, part: entry.part, rarity: entry.rarity, specialEffect: entry.specialEffect, skillChangeKey: entry.skillChangeKey, effectEquipKey: entry.effectEquipKey });
+}
+return null;
+}
+
+/**
+ * プレゼントのキャラを仲間として生成する。捕獲(battle-commands.ts)と同じ
+ * calcRecruitStats を土台にし、レベルぶんの平均成長(HP+4・こうげき+1.5/レベル。
+ * gainExp の乱数成長の平均)を足す。進化条件(EVOLVE_LEVEL)を満たせば
+ * 進化済みの姿で渡す(gainExp の進化処理と同じ補正)。
+ */
+function onlineBuildPresentFighter(type: any, level: number): any {
+const w = window as any;
+const lv = Math.max(1, Math.min(100, Math.floor(level) || 1));
+const captureBaseHp = (typeof type.captureBaseHp === 'number') ? type.captureBaseHp : type.baseHp;
+const isBossLike = !!(type.bodySlam || type.captureRarityTier);
+const stats = (typeof w.calcRecruitStats === 'function')
+? w.calcRecruitStats(captureBaseHp, isBossLike)
+: { maxHp: Math.round(captureBaseHp * 1.15 * (isBossLike ? 1.3 : 1)), atk: Math.round((5 + captureBaseHp / 9) * (isBossLike ? 1.3 : 1)) };
+let maxHp = stats.maxHp + 4 * (lv - 1);
+let atk = stats.atk + Math.round(1.5 * (lv - 1));
+let rarity = 1;
+if (typeof w.rollMonsterCaptureRarity === 'function') {
+const rolled = Math.floor(Number(w.rollMonsterCaptureRarity(type)) || 1);
+rarity = Math.max(1, Math.min(5, rolled));
+}
+const mpMax = (typeof w.calcMaxMp === 'function') ? w.calcMaxMp(lv)
+: (typeof w.mpMaxForLevel === 'function') ? w.mpMaxForLevel(lv)
+: (typeof w.SKILL_MP_MAX !== 'undefined' ? w.SKILL_MP_MAX : 30);
+const fighter: any = {
+name: type.name,
+typeName: type.name,
+color: type.color,
+hp: maxHp,
+maxHp,
+atk,
+typeRef: type,
+element: type.element,
+level: lv,
+exp: 0,
+rarity,
+mp: mpMax,
+maxMp: mpMax,
+equips: { 頭: null, 服: null, 足: null },
+};
+const evolveLv = (typeof EVOLVE_LEVEL === 'number') ? EVOLVE_LEVEL : 30;
+const canEvolve = (typeof EVOLUTION_ALLOWED_NAMES !== 'undefined')
+? EVOLUTION_ALLOWED_NAMES.has(type.name)
+: !!type.evolvedBuild;
+if (lv >= evolveLv && canEvolve && type.evolvedBuild) {
+fighter.evolved = true;
+fighter.name = type.evolvedName || type.name;
+fighter.maxHp += Math.round(fighter.maxHp * 0.3);
+fighter.atk += Math.round(fighter.atk * 0.3);
+fighter.hp = fighter.maxHp;
+if (typeof EVOLVED_SKILL_PROFILES !== 'undefined' && EVOLVED_SKILL_PROFILES[fighter.name]) {
+fighter.skillProfile = Object.assign({}, EVOLVED_SKILL_PROFILES[fighter.name]);
+}
+if (typeof seenEvolvedMonsters !== 'undefined' && seenEvolvedMonsters && typeof seenEvolvedMonsters.add === 'function') {
+seenEvolvedMonsters.add(type.name);
+}
+}
+if (typeof w.initFreshness === 'function') w.initFreshness(fighter);
+return fighter;
+}
+
+/** セーブJSONへ入れる形(serializeMonster と同じ項目)に変換する。 */
+function onlinePresentSerializeFighter(fighter: any): any {
+return {
+typeName: fighter.typeRef ? fighter.typeRef.name : fighter.name,
+evolved: !!fighter.evolved,
+freshnessElapsedMs: (typeof fighter.freshnessElapsedMs === 'number') ? fighter.freshnessElapsedMs : 0,
+freshnessDecayMult: (typeof fighter.freshnessDecayMult === 'number') ? fighter.freshnessDecayMult : 1,
+hp: fighter.hp, maxHp: fighter.maxHp, atk: fighter.atk,
+level: fighter.level || 1, exp: fighter.exp || 0, rarity: fighter.rarity || 1,
+mp: fighter.mp, maxMp: fighter.maxMp,
+equips: { 頭: null, 服: null, 足: null },
+};
+}
+
+interface OnlinePresentGrantResult { granted: boolean; parts: string[] }
+
 // タイトル画面での付与: 保存済みセーブJSONへ直接足す。付与済みの控え
 // (presentGrantedIds)も同じ書き込みに入れるので、付与直後に閉じても二重付与にならない。
-function onlineGrantPresentToSaveData(id: string, payload: any, force: boolean = false): boolean {
+// 図鑑マイルストーンの判定はゲーム開始後(onlineProcessPendingPresentGrants)に回す。
+function onlineGrantPresentToSaveDataDetailed(id: string, payload: any, force: boolean = false): OnlinePresentGrantResult {
+const fail: OnlinePresentGrantResult = { granted: false, parts: [] };
+const plan = onlinePresentPlan(payload);
+if (!plan) return fail;
 const key = (typeof SAVE_KEY !== 'undefined') ? SAVE_KEY : 'capture_rpg_save_v1';
 let raw: string | null = null;
-try { raw = localStorage.getItem(key); } catch (err) { return false; }
-if (!raw) return false; // セーブがまだ無い。ゲーム開始時に付与する(控えは残す)
+try { raw = localStorage.getItem(key); } catch (err) { return fail; }
+if (!raw) return fail; // セーブがまだ無い。ゲーム開始時に付与する(控えは残す)
 let data: any = null;
-try { data = JSON.parse(raw); } catch (err) { return false; }
-if (!data || typeof data !== 'object') return false;
+try { data = JSON.parse(raw); } catch (err) { return fail; }
+if (!data || typeof data !== 'object') return fail;
 if (!force && ((Array.isArray(data.presentGrantedIds) && data.presentGrantedIds.map(String).includes(id)) || (Array.isArray(data.claimedPresentIds) && data.claimedPresentIds.map(String).includes(id)))) {
 const granted = onlineLoadJsonSet(ONLINE_PRESENT_GRANTED_KEY);
 granted.add(id);
@@ -537,24 +813,91 @@ onlineSaveJsonSet(ONLINE_PRESENT_GRANTED_KEY, granted);
 // 2026/12/09 夜間点検で修正: メモリ側の集合にも反映する。反映しないと
 // 付与済みの控え(pending)が片付かず、トースト判定も食い違う。
 onlinePresentGrantedSet().add(id);
-return false;
+return fail;
 }
-let grantedAny = false;
-if (typeof payload.coins === 'number' && payload.coins > 0) {
-data.coins = (typeof data.coins === 'number' ? data.coins : 0) + payload.coins;
-grantedAny = true;
+const parts: string[] = [];
+let convertCoins = 0;
+if (plan.coins > 0) {
+data.coins = (typeof data.coins === 'number' ? data.coins : 0) + plan.coins;
+parts.push(`コイン${plan.coins}`);
 }
-if (Array.isArray(payload.items)) {
+if (plan.diamonds > 0) {
+data.diamonds = (typeof data.diamonds === 'number' ? data.diamonds : 0) + plan.diamonds;
+parts.push(`ダイヤ ${plan.diamonds}`);
+}
+if (plan.items.length > 0) {
 if (!data.consumables || typeof data.consumables !== 'object') data.consumables = {};
-for (const entry of payload.items) {
-const itemId = String(entry.id || '');
-const qty = Math.max(0, Math.floor(Number(entry.qty) || 0));
-if (qty <= 0 || !ONLINE_PRESENT_ITEM_KEYS.includes(itemId)) continue;
-data.consumables[itemId] = (typeof data.consumables[itemId] === 'number' ? data.consumables[itemId] : 0) + qty;
-grantedAny = true;
+for (const entry of plan.items) {
+data.consumables[entry.id] = (typeof data.consumables[entry.id] === 'number' ? data.consumables[entry.id] : 0) + entry.qty;
+const name = ONLINE_PRESENT_ITEM_NAMES[entry.id] || entry.id;
+parts.push(entry.qty > 1 ? `${name}×${entry.qty}` : name);
 }
 }
-if (!grantedAny) return false;
+if (plan.equipment.length > 0) {
+if (!Array.isArray(data.equipInventory)) data.equipInventory = [];
+for (const entry of plan.equipment) {
+const owned = data.equipInventory.some((it: any) => it && ((entry.effectEquipKey && it.effectEquipKey === entry.effectEquipKey)
+|| (entry.skillChangeKey && it.skillChangeKey === entry.skillChangeKey) || it.name === entry.name));
+if (owned) {
+const c = onlinePresentEquipConvertCoins(entry);
+convertCoins += c;
+parts.push(`装備「${entry.name}」は持っていたのでコイン${c}に変わりました`);
+} else {
+const item = onlinePresentCreateEquipItem(entry);
+if (!item) return fail;
+data.equipInventory.push({
+id: item.id, name: item.name, part: item.part, rarity: item.rarity,
+hpBonus: item.hpBonus, atkBonus: item.atkBonus, specialEffect: item.specialEffect,
+skillChangeKey: item.skillChangeKey, effectEquipKey: item.effectEquipKey,
+});
+parts.push(`装備「${entry.name}」`);
+}
+}
+}
+if (plan.furniture.length > 0) {
+if (!data.decorationInventory || typeof data.decorationInventory !== 'object') data.decorationInventory = {};
+const placedValues = (data.placedDecorations && typeof data.placedDecorations === 'object') ? Object.values(data.placedDecorations) : [];
+const freeKeys = Array.isArray(data.freeDecorations) ? data.freeDecorations.map((r: any) => r && r.itemKey) : [];
+for (const def of plan.furniture) {
+const owned = (data.decorationInventory[def.key] || 0) > 0 || placedValues.includes(def.key) || freeKeys.includes(def.key);
+if (owned) {
+const c = onlinePresentFurnitureConvertCoins(def);
+convertCoins += c;
+parts.push(`家具「${def.label}」は持っていたのでコイン${c}に変わりました`);
+} else {
+data.decorationInventory[def.key] = (data.decorationInventory[def.key] || 0) + 1;
+parts.push(`家具「${def.label}」`);
+}
+}
+}
+if (plan.characters.length > 0) {
+if (!Array.isArray(data.party)) data.party = [];
+if (!Array.isArray(data.box)) data.box = [];
+const trainerLevel = (data.trainer && typeof data.trainer.level === 'number') ? data.trainer.level : 1;
+const maxParty = (typeof (window as any).MAX_PARTY === 'number') ? (window as any).MAX_PARTY : 3;
+for (const entry of plan.characters) {
+const type = onlinePresentSpeciesType(entry.speciesIdx);
+if (!type) return fail;
+const fighter = onlineBuildPresentFighter(type, entry.level !== null ? entry.level : trainerLevel);
+const serialized = onlinePresentSerializeFighter(fighter);
+if (data.party.length < maxParty) data.party.push(serialized);
+else data.box.push(serialized);
+// 図鑑登録(捕獲不可種も登録する。達成・マイルストーン判定は捕獲可能種だけで数える現行仕様)
+if (!Array.isArray(data.caughtMonsters)) data.caughtMonsters = [];
+if (!data.caughtMonsters.includes(type.name)) data.caughtMonsters.push(type.name);
+if (!Array.isArray(data.discoveredMonsters)) data.discoveredMonsters = [];
+if (!data.discoveredMonsters.includes(type.name)) data.discoveredMonsters.push(type.name);
+if (fighter.evolved) {
+if (!Array.isArray(data.seenEvolvedMonsters)) data.seenEvolvedMonsters = [];
+if (!data.seenEvolvedMonsters.includes(type.name)) data.seenEvolvedMonsters.push(type.name);
+}
+parts.push(`${fighter.name} Lv${fighter.level} が仲間になりました`);
+}
+}
+if (convertCoins > 0) {
+data.coins = (typeof data.coins === 'number' ? data.coins : 0) + convertCoins;
+}
+if (parts.length === 0) return fail;
 data.presentGrantedIds = [...(Array.isArray(data.presentGrantedIds) ? data.presentGrantedIds.map(String) : []), id];
 // H-5: セーブ側の付与済み記録(claimedPresentIds)にも残し、読み込み後の判定と一致させる
 data.claimedPresentIds = [...(Array.isArray(data.claimedPresentIds) ? data.claimedPresentIds.map(String) : []), id];
@@ -565,7 +908,7 @@ try {
 localStorage.setItem(`${key}_backup`, raw);
 localStorage.setItem(key, next);
 localStorage.setItem(`${key}_savedAt`, String(Date.now()));
-} catch (err) { return false; }
+} catch (err) { return fail; }
 const granted = onlineLoadJsonSet(ONLINE_PRESENT_GRANTED_KEY);
 granted.add(id);
 onlineSaveJsonSet(ONLINE_PRESENT_GRANTED_KEY, granted);
@@ -573,43 +916,152 @@ onlineSaveJsonSet(ONLINE_PRESENT_GRANTED_KEY, granted);
 onlinePresentGrantedSet().add(id);
 const cs = onlineCloud();
 if (cs && typeof cs.onLocalSave === 'function') cs.onLocalSave(next);
-return true;
+return { granted: true, parts };
 }
 
-function onlineGrantPresentIfNeeded(item: any, force: boolean = false): boolean {
+function onlineGrantPresentToSaveData(id: string, payload: any, force: boolean = false): boolean {
+return onlineGrantPresentToSaveDataDetailed(id, payload, force).granted;
+}
+
+function onlineGrantPresentDetailed(item: any, force: boolean = false): OnlinePresentGrantResult {
 // H-5: 付与済み判定はセーブ側の記録(claimedPresentIds)で行う。
 // 旧 localStorage 記録が残っていれば先に取り込んでから判定する。
 // force はサーバーが新規受け取りを記録した直後(200応答)だけに使う:
 // サーバー側の受け取り記録が正であり、セーブ側の記録が残っていても付与する。
+const fail: OnlinePresentGrantResult = { granted: false, parts: [] };
 onlineMigratePresentGranted();
 const granted = onlinePresentGrantedSet();
 const id = String(item.id);
-if (!force && granted.has(id)) return false;
+if (!force && granted.has(id)) return fail;
 const payload = item.payload || {};
-if (!onlineGameStarted()) return onlineGrantPresentToSaveData(id, payload, force);
+if (!onlineGameStarted()) return onlineGrantPresentToSaveDataDetailed(id, payload, force);
+const plan = onlinePresentPlan(payload);
+if (!plan) return fail;
+const w = window as any;
 // ゲーム開始後: 変数へ付与 → 付与済み記録を入れてセーブ、の順にする
-// (付与と記録を同じ書き込みで確定させ、セーブ失敗時は両方戻す)。
-let coinsAdded = 0;
-const itemsAdded: [string, number][] = [];
-if (typeof payload.coins === 'number' && payload.coins > 0 && typeof (window as any).coins === 'number') {
-(window as any).coins += payload.coins;
-coinsAdded = payload.coins;
+// (付与と記録を同じ書き込みで確定させ、セーブ失敗時は全部戻す)。
+// 戻せるよう、触る状態は先に控えておく。
+const bag = (typeof consumables !== 'undefined' && consumables) ? consumables : w.consumables;
+const partyArr: any[] = Array.isArray(w.party) ? w.party : [];
+const boxArr: any[] = Array.isArray(w.box) ? w.box : [];
+const snapshot = {
+coins: (typeof w.coins === 'number') ? w.coins : 0,
+diamonds: (typeof w.diamonds === 'number') ? w.diamonds : 0,
+consumables: bag ? { ...bag } : null,
+equipInventoryLength: Array.isArray(w.playerEquipInventory) ? w.playerEquipInventory.length : 0,
+decorationInventory: (typeof w.decorationInventory === 'object' && w.decorationInventory) ? { ...w.decorationInventory } : null,
+party: [...partyArr],
+box: [...boxArr],
+caughtMonsters: (typeof caughtMonsters !== 'undefined' && caughtMonsters && typeof caughtMonsters.forEach === 'function') ? new Set(caughtMonsters) : null,
+discoveredMonsters: (typeof discoveredMonsters !== 'undefined' && discoveredMonsters && typeof discoveredMonsters.forEach === 'function') ? new Set(discoveredMonsters) : null,
+seenEvolvedMonsters: (typeof seenEvolvedMonsters !== 'undefined' && seenEvolvedMonsters && typeof seenEvolvedMonsters.forEach === 'function') ? new Set(seenEvolvedMonsters) : null,
+loreMaxLevels: (typeof loreMaxLevels === 'object' && loreMaxLevels) ? { ...loreMaxLevels } : null,
+};
+const restoreSnapshot = () => {
+w.coins = snapshot.coins;
+w.diamonds = snapshot.diamonds;
+if (bag && snapshot.consumables) {
+for (const k of Object.keys(bag)) delete bag[k];
+Object.assign(bag, snapshot.consumables);
 }
-if (Array.isArray(payload.items)) {
-for (const entry of payload.items) {
-const itemId = String(entry.id || '');
-const qty = Math.max(0, Math.floor(Number(entry.qty) || 0));
-if (qty <= 0) continue;
-// H-5: 付与先は現在の実体(レキシカルな consumables)を優先する。
-// window.consumables はセーブ読み込みで実体が差し替わると古い参照になりうる。
-const bag = (typeof consumables !== 'undefined' && consumables) ? consumables : (window as any).consumables;
-if (bag && typeof bag[itemId] === 'number') {
-bag[itemId] += qty;
-itemsAdded.push([itemId, qty]);
+if (Array.isArray(w.playerEquipInventory)) w.playerEquipInventory.length = snapshot.equipInventoryLength;
+if (snapshot.decorationInventory && typeof w.decorationInventory === 'object' && w.decorationInventory) {
+for (const k of Object.keys(w.decorationInventory)) delete w.decorationInventory[k];
+Object.assign(w.decorationInventory, snapshot.decorationInventory);
+}
+partyArr.length = 0; partyArr.push(...snapshot.party);
+boxArr.length = 0; boxArr.push(...snapshot.box);
+const restoreSet = (target: any, snap: Set<string> | null) => {
+if (!target || !snap || typeof target.clear !== 'function') return;
+target.clear();
+snap.forEach(v => target.add(v));
+};
+restoreSet((typeof caughtMonsters !== 'undefined') ? caughtMonsters : null, snapshot.caughtMonsters);
+restoreSet((typeof discoveredMonsters !== 'undefined') ? discoveredMonsters : null, snapshot.discoveredMonsters);
+restoreSet((typeof seenEvolvedMonsters !== 'undefined') ? seenEvolvedMonsters : null, snapshot.seenEvolvedMonsters);
+if (snapshot.loreMaxLevels && typeof loreMaxLevels === 'object' && loreMaxLevels) {
+for (const k of Object.keys(loreMaxLevels)) delete loreMaxLevels[k];
+Object.assign(loreMaxLevels, snapshot.loreMaxLevels);
+}
+};
+const parts: string[] = [];
+let convertCoins = 0;
+const newPartyFighters: any[] = [];
+let dexFirstCatch = false;
+try {
+if (plan.coins > 0) {
+if (typeof w.coins !== 'number') throw new Error('present-ungrantable');
+w.coins += plan.coins;
+parts.push(`コイン${plan.coins}`);
+}
+if (plan.diamonds > 0) {
+if (typeof w.diamonds !== 'number') throw new Error('present-ungrantable');
+w.diamonds += plan.diamonds;
+parts.push(`ダイヤ ${plan.diamonds}`);
+}
+for (const entry of plan.items) {
+if (!bag || typeof bag[entry.id] !== 'number') throw new Error('present-ungrantable');
+bag[entry.id] += entry.qty;
+const name = ONLINE_PRESENT_ITEM_NAMES[entry.id] || entry.id;
+parts.push(entry.qty > 1 ? `${name}×${entry.qty}` : name);
+}
+for (const entry of plan.equipment) {
+const inv: any[] = Array.isArray(w.playerEquipInventory) ? w.playerEquipInventory : [];
+const owned = inv.some((it: any) => it && ((entry.effectEquipKey && it.effectEquipKey === entry.effectEquipKey)
+|| (entry.skillChangeKey && it.skillChangeKey === entry.skillChangeKey) || it.name === entry.name));
+if (owned) {
+const c = onlinePresentEquipConvertCoins(entry);
+convertCoins += c;
+parts.push(`装備「${entry.name}」は持っていたのでコイン${c}に変わりました`);
+} else {
+const equipItem = onlinePresentCreateEquipItem(entry);
+if (!equipItem) throw new Error('present-ungrantable');
+inv.push(equipItem);
+parts.push(`装備「${entry.name}」`);
 }
 }
+for (const def of plan.furniture) {
+const owned = (typeof w.hasDecorationKind === 'function')
+? w.hasDecorationKind(def.key)
+: (typeof w.getDecorationOwnedCount === 'function' ? w.getDecorationOwnedCount(def.key) > 0 : false);
+if (owned) {
+const c = onlinePresentFurnitureConvertCoins(def);
+convertCoins += c;
+parts.push(`家具「${def.label}」は持っていたのでコイン${c}に変わりました`);
+} else {
+if (typeof w.decorationInventory !== 'object' || !w.decorationInventory) throw new Error('present-ungrantable');
+w.decorationInventory[def.key] = (w.decorationInventory[def.key] || 0) + 1;
+parts.push(`家具「${def.label}」`);
 }
-if (coinsAdded <= 0 && itemsAdded.length === 0) return false;
+}
+for (const entry of plan.characters) {
+const type = onlinePresentSpeciesType(entry.speciesIdx);
+if (!type) throw new Error('present-ungrantable');
+const trainerLevel = (w.TRAINER && typeof w.TRAINER.level === 'number') ? w.TRAINER.level : 1;
+const fighter = onlineBuildPresentFighter(type, entry.level !== null ? entry.level : trainerLevel);
+const maxParty = (typeof w.MAX_PARTY === 'number') ? w.MAX_PARTY : 3;
+if (partyArr.length < maxParty) {
+partyArr.push(fighter);
+newPartyFighters.push(fighter);
+} else {
+boxArr.push(fighter);
+}
+// 図鑑登録(捕獲不可種も登録する。達成・マイルストーン判定は捕獲可能種だけで数える現行仕様)
+if (typeof w.markMonsterCaught === 'function') {
+if (w.markMonsterCaught(type.name)) dexFirstCatch = true;
+}
+if (typeof w.recordLoreMaxLevel === 'function') w.recordLoreMaxLevel(type.name, fighter.level);
+parts.push(`${fighter.name} Lv${fighter.level} が仲間になりました`);
+}
+if (convertCoins > 0) {
+if (typeof w.coins !== 'number') throw new Error('present-ungrantable');
+w.coins += convertCoins;
+}
+} catch (err) {
+restoreSnapshot();
+return fail;
+}
+if (parts.length === 0) { restoreSnapshot(); return fail; }
 // 2026/12/10 修正(セーブ上書き経路の横展開点検): 付与済み記録をセーブ前に
 // 集合へ入れ、付与と記録を同じセーブ書き込みで確定させる。セーブ後に
 // 記録すると、そのセーブには記録が入らず、次回セーブ前に閉じると
@@ -617,19 +1069,32 @@ if (coinsAdded <= 0 && itemsAdded.length === 0) return false;
 // 記録も一緒に戻す(控え(pending)から再付与できる)。
 granted.add(id);
 let saved = true;
-try { saved = (typeof (window as any).saveGame === 'function') ? (window as any).saveGame(false) : true; } catch (err) { saved = false; }
+try { saved = (typeof w.saveGame === 'function') ? w.saveGame(false) : true; } catch (err) { saved = false; }
 if (!saved) {
 // セーブできなかったら付与を取り消して、次回に回す
 granted.delete(id);
-if (coinsAdded > 0) (window as any).coins -= coinsAdded;
-for (const [itemId, qty] of itemsAdded) { const bagNow = (typeof consumables !== 'undefined' && consumables) ? consumables : (window as any).consumables; if (bagNow && typeof bagNow[itemId] === 'number') bagNow[itemId] -= qty; }
-return false;
+restoreSnapshot();
+return fail;
 }
 // H-5: 正はセーブ側の記録(saveGame で保存・クラウド同期される)。
 // 旧 localStorage へも併記し、旧クライアントへ戻っても二重付与しないようにする。
 onlineSaveJsonSet(ONLINE_PRESENT_GRANTED_KEY, granted);
-if (typeof (window as any).updateCurrencyUI === 'function') (window as any).updateCurrencyUI();
-return true;
+// セーブ確定後の反映(追従モデル・図鑑マイルストーン・家具コンプリート)。
+// マイルストーンは内部でセーブするが、付与済み記録は既に確定済みなので二重付与にはならない。
+for (const fighter of newPartyFighters) {
+if (fighter.typeRef && typeof w.addFieldFollower === 'function') {
+try { w.addFieldFollower(fighter.typeRef, fighter); } catch (err) { /* 追従モデルは次回読み込みで作り直される */ }
+}
+}
+if (dexFirstCatch && typeof w.checkDexMilestones === 'function') w.checkDexMilestones();
+if (plan.furniture.length > 0 && typeof w.checkDecorationCollectionMilestones === 'function') w.checkDecorationCollectionMilestones();
+if (typeof w.updatePartyPanel === 'function') w.updatePartyPanel();
+if (typeof w.updateCurrencyUI === 'function') w.updateCurrencyUI();
+return { granted: true, parts };
+}
+
+function onlineGrantPresentIfNeeded(item: any, force: boolean = false): boolean {
+return onlineGrantPresentDetailed(item, force).granted;
 }
 
 const ONLINE_PRESENT_PENDING_KEY = 'kuutabi_present_pending_v1';
@@ -661,7 +1126,10 @@ return !!data && ((Array.isArray(data.claimedPresentIds) && data.claimedPresentI
 function onlineProcessPendingPresentGrants(): void {
 try {
 const raw = localStorage.getItem(ONLINE_PRESENT_PENDING_KEY);
-if (!raw) return;
+if (!raw) {
+// 控えが無くても、タイトル画面付与分の図鑑マイルストーン追いつきは行う(下の共通処理へ)
+throw { __presentNoPending: true };
+}
 const pending = JSON.parse(raw) as Record<string, any>;
 let changed = false;
 for (const [id, payload] of Object.entries(pending)) {
@@ -677,6 +1145,11 @@ changed = true;
 }
 if (changed) localStorage.setItem(ONLINE_PRESENT_PENDING_KEY, JSON.stringify(pending));
 } catch (err) { /* noop */ }
+// 2026/12/10 追加(プレゼント拡張): タイトル画面でセーブJSONへ付与したキャラの
+// 図鑑マイルストーン判定は、ゲーム開始後のここで追いつかせる(冪等)。
+if (onlineGameStarted() && typeof (window as any).checkDexMilestones === 'function') {
+try { (window as any).checkDexMilestones(); } catch (err) { /* 次回に回す */ }
+}
 }
 
 /** H-5: alreadyClaimed 応答からの救済用に、付与内容(payload)を探す */
@@ -718,7 +1191,8 @@ const grantedBefore = onlinePresentAlreadyGranted(String(item.id));
 // サーバーが新規受け取りを記録した直後(alreadyClaimed でない200)だけ、
 // セーブ側の記録が残っていても付与する。受け取り済み応答では救済判定に任せる。
 const isFreshClaim = !(result.body && result.body.alreadyClaimed);
-const grantedNow = onlineGrantPresentIfNeeded({ id: item.id, payload }, isFreshClaim);
+const grantResult = onlineGrantPresentDetailed({ id: item.id, payload }, isFreshClaim);
+const grantedNow = grantResult.granted;
 if (grantedNow) {
 try {
 const raw = localStorage.getItem(ONLINE_PRESENT_PENDING_KEY);
@@ -735,7 +1209,7 @@ onlineProcessPendingPresentGrants();
 // ある場合は「受け取り済みでした」。どちらでもない場合は付与保留(pending)で
 // ゲーム開始時に付与されるため、受け取りトーストを出す。
 const alreadyGranted = grantedBefore || onlinePresentAlreadyGranted(String(item.id));
-showToast(grantedNow ? onlinePresentReceivedToast(payload) : (alreadyGranted ? '受け取り済みでした' : onlinePresentReceivedToast(payload)));
+showToast(grantedNow ? onlinePresentReceivedToast(payload, grantResult.parts) : (alreadyGranted ? '受け取り済みでした' : onlinePresentReceivedToast(payload)));
 onlineRerenderPresentsIfOpen();
 } else if (result.status === 409 || (result.body && (result.body.errorCode === 'already_claimed' || result.body.errorCode === 'alreadyClaimed'))) {
 // サーバー側は受け取り済み。控えが残っていればここで付与する
@@ -744,8 +1218,11 @@ onlineProcessPendingPresentGrants();
 // 付与内容が分かる範囲で一度だけ付与して記録する(記録があれば付与しない)。
 const payload = onlinePresentPayloadForRescue(item, result.body);
 let rescued = false;
+let rescueParts: string[] = [];
 if (payload) {
-rescued = onlineGrantPresentIfNeeded({ id: item.id, payload });
+const rescueResult = onlineGrantPresentDetailed({ id: item.id, payload });
+rescued = rescueResult.granted;
+rescueParts = rescueResult.parts;
 if (rescued) {
 try {
 const raw = localStorage.getItem(ONLINE_PRESENT_PENDING_KEY);
@@ -759,7 +1236,7 @@ localStorage.setItem(ONLINE_PRESENT_PENDING_KEY, JSON.stringify(pending));
 }
 // 2026/12/09 効果音見直し: プレゼント受け取り成功にファンファーレを付けた
 if (rescued && typeof (window as any).SFX !== 'undefined' && typeof (window as any).SFX.fanfare === 'function') (window as any).SFX.fanfare();
-showToast(rescued ? onlinePresentReceivedToast(payload) : '受け取り済みでした');
+showToast(rescued ? onlinePresentReceivedToast(payload, rescueParts) : '受け取り済みでした');
 onlineRerenderPresentsIfOpen();
 } else if (result.status === 410) {
 showToast('このプレゼントは期限切れです');
@@ -2236,6 +2713,11 @@ refreshVersusMenuButtons: onlineRefreshVersusMenuButtons,
 wireMenuButton: onlineWireMenuButton,
 fighterSnapshot: onlineFighterSnapshot,
 grantPresentIfNeeded: onlineGrantPresentIfNeeded,
+grantPresentDetailed: onlineGrantPresentDetailed,
+presentContentsParts: onlinePresentContentsParts,
+presentEquipCatalog: onlinePresentEquipCatalog,
+presentPlan: onlinePresentPlan,
+buildPresentFighter: onlineBuildPresentFighter,
 claimPresent: onlineClaimPresent,
 processPendingPresentGrants: onlineProcessPendingPresentGrants,
 presentGrantedSet: onlinePresentGrantedSet,

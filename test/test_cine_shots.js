@@ -120,6 +120,10 @@ context.cineCut('impact', { name: 'あなた', motion: 'normal', caster: striker
 assert(context.battleCamera.position.z <= 0.3 - 0.55 + 1e-6, '着弾のアップは味方の列より前から撮る(味方の体で敵が隠れない)');
 assert(context.battleCamera.position.z > bigFoe.position.z + 0.5, '敵の手前から撮る');
 assert(context.battleCamera.fov > 36, '近いときは画角を広げて敵の全身を入れる');
+// 近接ガード(最小距離の押し戻し)が働く終点でも、味方の列より後ろへ押し出されない
+settle();
+assert(context.battleCamera.position.z <= 0.3 - 0.55 + 1e-6, '着弾の終点でも味方の列より前から撮る(近接ガードと両立する)');
+assert(context.battleCamera.position.z > bigFoe.position.z + 0.5, '終点でも敵の手前から撮る');
 context.cineEnd();
 
 // 4. 味方の列を正面から(敵の全体技)

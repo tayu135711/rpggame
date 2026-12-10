@@ -290,7 +290,9 @@ async function waitFor(label, fn, timeoutMs = 15000) {
   // 2026/12/09 追加(会話選択肢の拡大): 初回はスイートポテトの案内会話を先に流す
   await waitFor('アリーナ初回案内', async () => document.body.textContent.includes('みんなと対戦'));
   check('アリーナ初回案内が出る', document.body.textContent.includes('みんなと対戦'));
-  for (let i = 0; i < 30; i++) {
+  // 回数上限ではなく時間予算で捌く(負荷で会話描画が遅れても進められる)
+  const arenaGuideDeadline = Date.now() + 20000;
+  while (Date.now() < arenaGuideDeadline) {
     const arenaModal = document.getElementById('arena-modal');
     if (arenaModal && arenaModal.hidden === false) break;
     if (window.dialogueChoiceOpen) {
@@ -311,7 +313,9 @@ async function waitFor(label, fn, timeoutMs = 15000) {
   const coopBtn = document.getElementById('btn-open-coop');
   coopBtn.click();
   let coopGuideChoiceSeen = false;
-  for (let i = 0; i < 40; i++) {
+  // 回数上限(40回×80ms=3.2秒)ではなく時間予算で捌く
+  const coopGuideDeadline = Date.now() + 20000;
+  while (Date.now() < coopGuideDeadline) {
     const cm = document.getElementById('coop-modal');
     if (cm && cm.hidden === false) break;
     if (window.dialogueChoiceOpen) {
@@ -324,6 +328,8 @@ async function waitFor(label, fn, timeoutMs = 15000) {
     await sleep(80);
   }
   check('協力初回案内: 案内会話の返事(選択肢)が出る', coopGuideChoiceSeen);
+  // 最後のクリックで開く場合、ループ直後の即時判定では表示が間に合わないことがある
+  await waitFor('協力ロビー', async () => !!document.getElementById('coop-modal') && document.getElementById('coop-modal').hidden === false);
   check('協力初回案内: 返事を選ぶと協力ロビーが開く',
     !!document.getElementById('coop-modal') && document.getElementById('coop-modal').hidden === false);
   check('協力初回案内: 既読フラグが立って次回は案内を流さない',

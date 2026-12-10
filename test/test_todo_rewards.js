@@ -325,6 +325,17 @@ const doc = window.document;
   }
   ev(`window.closeTodoBook ? window.closeTodoBook() : null;`);
 
+  // ---- カードのはみ出し防止(2026/12/10 実機指摘) ----
+  // 一覧がスクロールする高さを超えると、flexの縮みでカードが中身より低くなり
+  // 行が次のカードに重なっていた。カードは中身の高さで固定する
+  {
+    const css = read('css/style.css');
+    const entryBlock = (css.match(/\.todo-entry \{[^}]*\}/) || [''])[0];
+    check('やることカードは中身の高さで固定される(flex: 0 0 auto)', entryBlock.includes('flex: 0 0 auto;'));
+    check('やること一覧はスクロールできる', /#todo-list \{[^}]*overflow-y: auto;/.test(css));
+    check('PC広画面の2列表示でもカードは中身の高さになる', css.includes('align-items: start; gap: 8px; }'));
+  }
+
   console.log(`\ntest_todo_rewards: ${passed}件 合格 / ${failed}件 不合格`);
   process.exit(failed > 0 ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

@@ -192,6 +192,17 @@ function check(name, cond, extra) {
   else { failed++; console.log(`  [FAIL] ${name}${extra !== undefined ? ' => ' + extra : ''}`); }
 }
 const ev = (code) => window.eval(code);
+/** 条件が満たされるまで状態を読み直して待つ(固定待ちの置き換え)。上限を過ぎたら失敗として投げる */
+async function waitUntil(desc, cond, timeoutMs = 15000) {
+  const t0 = Date.now();
+  for (;;) {
+    let ok = false;
+    try { ok = typeof cond === 'string' ? !!ev(cond) : !!(await cond()); } catch (e) { ok = false; }
+    if (ok) return;
+    if (Date.now() - t0 > timeoutMs) throw new Error(`タイムアウト(${desc})`);
+    await sleep(80);
+  }
+}
 async function press() {
   ev("window.keys = window.keys || {}; window.keys['z'] = true;");
   ev("updateVillageTown();");
@@ -202,6 +213,26 @@ function stand(x, z) { ev(`window.player.position.set(${x}, 0, ${z});`); }
 // 実際のゲームは毎フレーム(約16ms)updateVillageTown()を呼ぶ。探索ループが止まっていた直後の誤爆防止(350ms)を
 // 抜けるまで、同じように呼び続けてからキーを押す。
 async function warm() { for (let i = 0; i < 16; i++) { ev('updateVillageTown();'); await sleep(30); } }
+/**
+ * 条件が満たされるまでZを押し直す。
+ * ゲーム側は更新間隔が120msを超えた状態でキーが押されると誤爆防止で350ms入力を抑止するため、
+ * 負荷で warm の間隔が伸びると1回の press が取りこぼされる。間隔を詰めて温め直し、
+ * 抑止が解けるのを待って押し直す(2026/12/11 負荷時実行で実際に取りこぼしを観測)。
+ */
+async function pressUntil(desc, cond, timeoutMs = 20000) {
+  const t0 = Date.now();
+  for (;;) {
+    let ok = false;
+    try { ok = !!ev(cond); } catch (e) { ok = false; }
+    if (ok) return;
+    if (Date.now() - t0 > timeoutMs) throw new Error(`タイムアウト(${desc})`);
+    for (let i = 0; i < 20; i++) { ev('updateVillageTown();'); await sleep(10); }
+    await press();
+    try { ok = !!ev(cond); } catch (e) { ok = false; }
+    if (ok) return;
+    await sleep(400);
+  }
+}
 
 (async () => {
   ev('window.startOpeningSequence = function () {};'); // 起動演出は村と無関係。テスト中に世代カウンターを進めないよう無効化
@@ -237,11 +268,11 @@ async function warm() { for (let i = 0; i < 16; i++) { ev('updateVillageTown();'
     // どうぐやに入る
     const itemDoor = ev("vtTargets.find(t => t.label === 'どうぐやに はいる')");
     stand(itemDoor.x, itemDoor.z);
-    await warm();
     const gen0 = ev('window.mazeSceneGeneration');
-    await press();
+    await pressUntil('入口で暗転が始まる', 'vtBusy === true');
     check('入口でZを押すと暗転が始まる', ev('vtBusy') === true);
-    await sleep(400);
+    // 家遷移は240msタイマーのため、固定400ms待ちだと負荷時に遷移前の位置を読む。移動完了を条件で待つ
+    await waitUntil('どうぐやの中へ移動する', `vtBusy === false && Math.abs(window.player.position.x - 70) < 3`);
     check('どうぐやの中(x=70付近)へ移動している', Math.abs(ev('window.player.position.x') - 70) < 3, ev('window.player.position.x'));
     check('家の中は暗い背景に切り替わる', ev('window.scene.background.getHex()') === ev('VILLAGE_INDOOR_LOOK.sky'));
     check('移動後は暗転フラグが戻っている', ev('vtBusy') === false);
@@ -249,10 +280,9 @@ async function warm() { for (let i = 0; i < 16; i++) { ev('updateVillageTown();'
     // 買い物(どうぐ)
     const itemShop = ev("vtTargets.find(t => t.label === 'どうぐを みる')");
     stand(itemShop.x, itemShop.z + 1.3);
-    await warm();
     ev('coins = 1000;');
     const potion0 = ev('consumables.potion');
-    await press();
+    await pressUntil('どうぐやの店が開く', 'vtShopOpen === true');
     check('カウンターでZを押すと店の画面が開く', ev('vtShopOpen') === true && window.document.getElementById('village-shop-modal').style.display === 'flex');
     const potionOpen = ev('consumables.potion');
     check('はじめてのどうぐやではサービスで きずぐすり3個(チュートリアル)', potionOpen === potion0 + 3, potionOpen - potion0);
@@ -269,19 +299,19 @@ async function warm() { for (let i = 0; i < 16; i++) { ev('updateVillageTown();'
     // 外へ出る
     const exit1 = ev("vtTargets.find(t => t.label === 'そとへ でる' && t.x < 80)");
     stand(exit1.x, exit1.z);
-    await warm();
-    await press();
-    await sleep(400);
+    await pressUntil('出口で暗転が始まる', 'vtBusy === true');
+    await waitUntil('村の外へ戻る', `vtBusy === false && window.player.position.x < 20`);
     check('出口を使うと村の外(x<20)へ戻る', ev('window.player.position.x') < 20, ev('window.player.position.x'));
     check('外へ出ると村の空に戻る', ev('window.scene.background.getHex()') === ev('VILLAGE_LOOK[1].sky'));
 
     // ぶきや: 装備は買い切り
     const armsDoor = ev("vtTargets.find(t => t.label === 'ぶきやに はいる')");
     stand(armsDoor.x, armsDoor.z);
-    await warm(); await press(); await sleep(400);
+    await pressUntil('ぶきやの入口で暗転が始まる', 'vtBusy === true');
+    await waitUntil('ぶきやの中へ移動する', `vtBusy === false && window.player.position.x > 50`);
     const armsShop = ev("vtTargets.find(t => t.label === 'そうびを みる')");
     stand(armsShop.x, armsShop.z + 1.3);
-    await warm(); await press();
+    await pressUntil('ぶきやの店が開く', 'vtShopOpen === true');
     check('ぶきやの画面が開く', ev('vtShopOpen') === true && ev("vtShopKind") === 'arms');
     ev('coins = 5000;');
     const inv0 = ev('playerEquipInventory.length');
@@ -296,7 +326,8 @@ async function warm() { for (let i = 0; i < 16; i++) { ev('updateVillageTown();'
 
     // 宝箱: 開封済みは再生成で復活しない
     ev("openChest(chests.find(c => c.id === 'village-1-back'));");
-    await sleep(800);
+    // 宝箱の付与は550ms後。固定800ms待ちではなく開封記録が付くまで待つ
+    await waitUntil('宝箱の開封記録が付く', `openedChestIds.has('village-1-back')`);
     check('宝箱を開けると開封済みIDに入る', ev("openedChestIds.has('village-1-back')"));
     ev('setupStage1();');
     check('村を作り直しても開けた宝箱は復活しない', !ev('chests.map(c => c.id)').includes('village-1-back') && ev('chests.map(c => c.id)').includes('village-1-house-a'));
@@ -323,7 +354,8 @@ async function warm() { for (let i = 0; i < 16; i++) { ev('updateVillageTown();'
     ev("vtBuy('best');");
     check('クリア後は「とっておき」を買える(星2の服。序盤の段階分けで上限は星2)', ev("openedChestIds.has('vshop:1:best')") && ev("playerEquipInventory[playerEquipInventory.length-1].rarity") === 2);
     ev("openChest(chests.find(c => c.id === 'village-1-thanks'));");
-    await sleep(800);
+    // 金箱の付与は720ms後。村を作り直す前に開封記録の確定を待つ(付与前に作り直すと判定が競合する)
+    await waitUntil('お礼の宝箱の開封記録が付く', `openedChestIds.has('village-1-thanks')`);
     ev('setupStage1();');
     check('開けたお礼の宝箱は村を作り直しても復活しない', !ev('chests.map(c => c.id)').includes('village-1-thanks'));
     ev("window.STAGES.find(s => s.no === 2).unlocked = false;");
@@ -375,8 +407,16 @@ async function warm() { for (let i = 0; i < 16; i++) { ev('updateVillageTown();'
     check('宝箱がまだなので、ゲートは閉じたまま', ev('villageGateBlocked()') === true);
     noDlg();
     ev("openChest(chests.find(c => c.id === 'village-1-house-a'));");
-    await sleep(800);
-    ev('updateVillageTown();');
+    // 付与タイマー(550ms)の完了と、毎フレームの完了記録(vtTutorialTick)の両方を待つ
+    await waitUntil('宝箱の付与が完了する', "openedChestIds.has('village-1-house-a')");
+    {
+      const t0 = Date.now();
+      while (!ev("openedChestIds.has('tutorial:village1:done')")) {
+        if (Date.now() - t0 > 15000) throw new Error('タイムアウト(チュートリアル完了が記録される)');
+        ev('updateVillageTown();');
+        await sleep(50);
+      }
+    }
     check('2つとも終えるとゲートが開く(完了が記録される)', ev('villageGateBlocked()') === false && ev("openedChestIds.has('tutorial:village1:done')"));
     check('完了後の案内は「まずは奥のゲートへ」に戻る', ev('getVillageTutorialGuide()') === 'ステージ1：まずは 奥のゲートへ');
     ev('setupStage1();'); noDlg();

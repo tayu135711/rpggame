@@ -366,7 +366,10 @@ check('clearStageObjects でトレーナーも片付ける',
 check('トレーナー本人がバトルに参加する (支援役・捕獲不可・報酬なし)',
   sceneSrc.includes('isTrainerFighter: true') && sceneSrc.includes('おうえんパンチ') &&
   sceneSrc.includes('rewardExpMult: 0, rewardCoinMult: 0') &&
-  uiSrc.includes('hpBeforeHeal') && !uiSrc.includes('おべんとうを あげた') && cmdSrc.includes('へとへとに なった'));
+  uiSrc.includes('hpBeforeHeal') &&
+  // 敵側トレーナーの回復は無言のまま(味方側タケオ支援のおべんとうログとは別)
+  !uiSrc.slice(uiSrc.indexOf('if ((e as any).isTrainerFighter'), uiSrc.indexOf('if ((e as any).isTrainerFighter') + 1400).includes('おべんとうを あげた') &&
+  cmdSrc.includes('へとへとに なった'));
 check('敵4体の配置がある (モンスター3体＋トレーナー)',
   sceneSrc.includes('count === 3') && sceneSrc.includes('-2.4'));
 check('先の敵を連れているときは軽い予告セリフが出る',

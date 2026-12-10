@@ -54,6 +54,9 @@ const checks = [
     && draw.includes('dataset.drawScale')],
   ['redo(1手すすむ)がある', html.includes('id="btn-ally-draw-redo"') && draw.includes('function redoAllyDraw()')
     && draw.includes('allyDrawRedoStack.length = 0')],
+  // 2026/12/10: 開くと戻れない指摘への対応。描かずに戻れる「とじる」(描きかけは確認つき)
+  ['とじるボタンと閉じる処理がある', html.includes('id="btn-ally-draw-close"') && draw.includes('function closeAllyDrawEvent()')
+    && draw.includes("id: 'ally-draw-close-confirm'")],
   ['バケツの塗りつぶしと予算インクの配線がある', draw.includes('floodFillAllyDrawPixels') && draw.includes('applyAllyDrawBucket')
     && draw.includes('computeDrawnAllyBudgetInk') && draw.includes('analysis.budgetInk / analysis.sampleArea')],
   ['バケツ所有サンプルがundo/redoスナップショットに含まれる', draw.includes('bucketSampleClasses: allyDrawBucketSampleClasses.slice()')

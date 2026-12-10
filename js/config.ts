@@ -204,6 +204,12 @@ interface BossPhase2Config {
   phase2Dialogue?: string[];
   /** 変身の瞬間に画面中央へ大きく出す「まだ終わっていない」という負けん気のセリフ(名前と「」は表示側で付ける) */
   phase2Line?: string;
+  /** 復活時のHP割合(最大HP比)。未設定は0.5。1.0で全回復復活 (2026/12/10 追加) */
+  reviveHpPct?: number;
+  /** このステージの本戦でだけ第2形態を出す(ボスラッシュ・EXでは出さない) (2026/12/10 追加) */
+  mainStageOnly?: number;
+  /** 第2形態のモデルを作り直すビルダー関数の名前(window経由)。未設定は再着色+拡大のみ (2026/12/10 追加) */
+  phase2BuildName?: string;
 }
 
 /* ---- 迷路パラメータ ---- */
@@ -2497,7 +2503,13 @@ const STAGE_RECOMMENDED_LV_DISPLAY: Record<number, number> = {
   3: 15,  // 式11: 平均12.3でマスクメロン将軍に4回全滅、平均17で突破
   6: 28,  // 式26: 推奨どおりでもうに大王に4回全滅、平均31+復活薬で突破
   11: 58, // 式51: おにぎりロード(旧HP7150)に5回全滅し主人公62前後で撃破。2026/12/07に弱体化(HP6000・攻撃52)したため目安を58へ
-  17: 87, // 式81: 栄養連携と回復薬の在庫が前提、料理未使用で主人公90・5回目に勝利
+  // 2026/12/10 追加: マロンライダーに第2形態(復活100%)が付いたため、式/下限の58から60へ。
+  // シミュレーション(scripts/sim-boss-phase2.mjs)でLv60・準備あり・星3装備中心の勝率約6割。
+  12: 60,
+  // 2026/12/10 変更: 菌王の覚醒復活が50%→100%になったため87→90。
+  // 旧87は「主人公90・5回目に勝利」の実測を少し割り引いた値だったが、復活100%では
+  // シミュレーションでLv90・準備ありの勝率67%、Lv87では41%のため、表示を90に合わせる。
+  17: 90, // 式81: 栄養連携と回復薬の在庫が前提、料理未使用で主人公90・5回目に勝利
 };
 
 /**
@@ -2867,14 +2879,104 @@ const BOSS_SPEECH_LINES: Record<string, { attack?: string[]; skill?: string[]; u
  * ミミック(宝箱に化けた敵)の設定 (2026/10/23 追加)。
  * 以前はステージ12に1体いるだけだった。ステージ3以降の「ふつうの宝箱」の約1/6を、箱の名前(id)から
  * 決まる形でミミックにする(同じ箱はいつ読み込んでも同じ結果・開けた箱は覚えている)。
- * 強さはステージ12で従来どおり HP210・こうげき32 になる式(HP=60+12.5×ステージ、こうげき=8+2×ステージ)。
+ * 強さはそのステージ帯の雑魚から決める (2026/12/10 変更・実機指摘「ミミック弱すぎる」)。
+ * 旧式(HP=60+12.5×ステージ、こうげき=8+2×ステージ、ステージ12で頭打ち)は、
+ * ステージ5で HP122・こうげき18 と雑魚1体分しかなく、4人で集中すれば1ターンで倒れて脅威にならなかった。
+ * 新式は「雑魚3体分のHPを1体に集めた脅威」: HP=帯の雑魚HP(出現倍率込み)中央値×3、
+ * こうげき=帯の雑魚こうげき最大×1.6。ステージ5では HP342・こうげき27 になる。
+ * 帯のデータが取れないときだけ旧式(ステージ17まで延長)に落とす。
  */
 const MIMIC_FIRST_STAGE = 3;
 const MIMIC_CHEST_ONE_IN = 6;
+const MIMIC_HP_BAND_MULT = 3.0; // 帯の雑魚HP中央値に対する倍率(3体分を1体に集める)
+const MIMIC_ATK_BAND_MULT = 1.6; // 帯の雑魚こうげき最大に対する倍率
 function getMimicStatsForStage(stageNo: number | null | undefined): { hp: number; atk: number } {
-  const s = Math.max(1, Math.min(12, (typeof stageNo === 'number' && stageNo >= 1) ? stageNo : 12));
-  return { hp: Math.round(60 + 12.5 * s), atk: 8 + 2 * s };
+  const s = (typeof stageNo === 'number' && stageNo >= 1) ? stageNo : 12;
+  const pools: Record<number, number[]> | null = (typeof STAGE_MOB_TYPE_IDX !== 'undefined') ? STAGE_MOB_TYPE_IDX : null;
+  const types: EnemyTypeLike[] | null = (typeof ENEMY_TYPES !== 'undefined') ? ENEMY_TYPES : null;
+  const pool = pools ? pools[s] : null;
+  if (pool && types) {
+    const fieldHps: number[] = [];
+    let topAtk = 0;
+    for (const idx of pool) {
+      const t = types[idx];
+      if (!t) continue;
+      const baseHp = Number(t.baseHp);
+      const atk = Number(t.atk);
+      if (!Number.isFinite(baseHp) || !Number.isFinite(atk)) continue;
+      fieldHps.push((typeof scaleEnemyHp === 'function') ? scaleEnemyHp(baseHp) : baseHp);
+      if (atk > topAtk) topAtk = atk;
+    }
+    if (fieldHps.length > 0 && topAtk > 0) {
+      fieldHps.sort((a, b) => a - b);
+      const mid = Math.floor(fieldHps.length / 2);
+      const hi = fieldHps[mid] ?? 0;
+      const lo = fieldHps[mid - 1] ?? hi;
+      const median = fieldHps.length % 2 === 1 ? hi : (lo + hi) / 2;
+      return { hp: Math.round(median * MIMIC_HP_BAND_MULT), atk: Math.round(topAtk * MIMIC_ATK_BAND_MULT) };
+    }
+  }
+  const v = Math.max(1, Math.min(17, s));
+  return { hp: Math.round(60 + 12.5 * v), atk: 8 + 2 * v };
 }
+
+/**
+ * 悪夢のポップコーンピエロ (2026/12/10 追加: ユーザー決定「かなり強い、見たことない敵」)
+ * ピエロのルーレットのハズレでまれに現れる強敵。帯のボスより強い水準を狙い、
+ * HP=そのステージのボスHP×2.2、こうげき=ボスこうげき×2.4 とする
+ * (シミュレーションで適正パーティの勝率が低く、準備すれば勝てる水準に合わせた。
+ * scripts/sim-nightmare-clown.mjs)。全体技「悪夢ジャグリング」を持つ。
+ * 捕獲不可・図鑑には載らないため、図鑑の分母(65種)は変わらない。
+ * 逃走は可能で、逃げれば追跡が再開する。ゲートまで逃げ切れば終わる。
+ */
+const NIGHTMARE_CLOWN_BOSS_HP_MULT = 2.2;
+const NIGHTMARE_CLOWN_BOSS_ATK_MULT = 2.4;
+const NIGHTMARE_CLOWN_CHANCE = 0.25; // ルーレットのハズレのうち悪夢ピエロになる割合(全体では約5%/迷路)
+function getNightmareClownStatsForStage(stageNo: number | null | undefined): { hp: number; atk: number } {
+  const s = (typeof stageNo === 'number' && stageNo >= 1) ? stageNo : 12;
+  const types: EnemyTypeLike[] | null = (typeof ENEMY_TYPES !== 'undefined') ? ENEMY_TYPES : null;
+  const bossIdxMap: Record<number, number> | null = (typeof STAGE_BOSS_TYPE_IDX !== 'undefined') ? STAGE_BOSS_TYPE_IDX : null;
+  const bossIdx = bossIdxMap ? bossIdxMap[s] : undefined;
+  const boss = (types && typeof bossIdx === 'number') ? types[bossIdx] : null;
+  if (boss) {
+    const bossHp = Number(boss.baseHp);
+    const bossAtk = Number(boss.atk);
+    if (Number.isFinite(bossHp) && Number.isFinite(bossAtk)) {
+      const bossHpMult = (typeof BOSS_HP_MULT === 'number') ? BOSS_HP_MULT : 7.7;
+      return {
+        hp: Math.round(bossHp * bossHpMult * NIGHTMARE_CLOWN_BOSS_HP_MULT),
+        atk: Math.round(bossAtk * 1.6 * NIGHTMARE_CLOWN_BOSS_ATK_MULT),
+      };
+    }
+  }
+  // ボス台帳に無いステージ(10・11等)は帯の雑魚から代替計算する
+  const pools: Record<number, number[]> | null = (typeof STAGE_MOB_TYPE_IDX !== 'undefined') ? STAGE_MOB_TYPE_IDX : null;
+  const pool = pools ? pools[s] : null;
+  if (pool && types) {
+    const fieldHps: number[] = [];
+    let topAtk = 0;
+    for (const idx of pool) {
+      const t = types[idx];
+      if (!t) continue;
+      const baseHp = Number(t.baseHp);
+      const atk = Number(t.atk);
+      if (!Number.isFinite(baseHp) || !Number.isFinite(atk)) continue;
+      fieldHps.push((typeof scaleEnemyHp === 'function') ? scaleEnemyHp(baseHp) : baseHp);
+      if (atk > topAtk) topAtk = atk;
+    }
+    if (fieldHps.length > 0 && topAtk > 0) {
+      fieldHps.sort((a, b) => a - b);
+      const mid = Math.floor(fieldHps.length / 2);
+      const hi = fieldHps[mid] ?? 0;
+      const lo = fieldHps[mid - 1] ?? hi;
+      const median = fieldHps.length % 2 === 1 ? hi : (lo + hi) / 2;
+      return { hp: Math.round(median * 20), atk: Math.round(topAtk * 5.2) };
+    }
+  }
+  const v = Math.max(1, Math.min(17, s));
+  return { hp: Math.round(600 + 90 * v), atk: 30 + 5 * v };
+}
+window.getNightmareClownStatsForStage = getNightmareClownStatsForStage;
 /**
  * あほなミミック(2026/12/03 追加・db)。普通のミミックのバリエーション。
  * 宝箱の id から決まる決定的な抽選で、ミミックのうち 1/3 があほなミミックになる
@@ -2964,6 +3066,10 @@ const BOSS_PHASE2_CONFIGS: Record<number, BossPhase2Config> = {
     colorIntensity: 0.5,
     scaleMult: 1.22,
     atkMult: 1.35,
+    // 2026/12/10 変更(ユーザー決定): 復活HPは最大HPの100%(従来50%)。総耐久は11404→13367。
+    // シミュレーション(scripts/sim-boss-phase2.mjs): Lv90・星4装備・料理+まんたんぐすり等の
+    // 準備ありで勝率67%、Lv87では41%。推奨Lv表示は90へ上げて真実に合わせた。
+    reviveHpPct: 1.0,
     displaySuffix: '(完全体)',
     bannerText: 'のこりび菌王 完全体！',
     logText: '<b>のこりび菌王の体が真っ赤に燃え上がり、菌王ビブリオ大王の完全な姿があらわれた…！</b>',
@@ -2971,6 +3077,27 @@ const BOSS_PHASE2_CONFIGS: Record<number, BossPhase2Config> = {
     phase2UltimateDesc: '完全体となった菌王が、体に残ったすべての熱を解き放つ、最後の大噴火',
     phase2Dialogue: ['のこりび菌王「ぐおおお……！ これが、われの完全な すがただ……！」', 'のこりび菌王「腐らせてやる……すべてを、腐らせてやる……！」'],
     phase2Line: 'まだだ……！ われは 腐りきってなど、いない……！',
+  },
+  // 2026/12/10 追加(ユーザー決定): マロンライダー(ステージ12ボス)に第2形態を追加。
+  // 殻が割れて中の栗が見える「剥けた姿」。復活HP100%・攻撃×1.1。
+  // シミュレーション: Lv60・星3装備中心・タケオ支援ありで勝率約6割、星3/星4半々で8割超。
+  // ステージ12の本戦のみ(ボスラッシュ・EXでは出さない)。捕獲可否は従来どおり。
+  41: { // マロンライダー(ステージ12ボス)
+    colorHex: 0x8a5a1e,
+    emissiveHex: 0xffb84d,
+    colorIntensity: 0.35,
+    scaleMult: 1.1,
+    atkMult: 1.1,
+    reviveHpPct: 1.0,
+    mainStageOnly: 12,
+    phase2BuildName: 'buildChestnutRiderBossPeeled',
+    displaySuffix: '(剥けた姿)',
+    bannerText: 'マロンライダー、殻が剥けた！',
+    logText: '<b>マロンライダーの殻が ばりばりと割れ、黄金に輝く栗の姿が あらわれた…！</b>',
+    phase2MoveName: 'むきぐり閃光ブレス',
+    phase2UltimateDesc: '殻が剥けて黄金に輝く栗の光を、まばゆい吐息として放つ。光に目がくらみ、ねむけにおそわれることがある',
+    phase2Dialogue: ['マロンライダー「いててて……！ 殻が剥けちまったじゃねえか！」', 'マロンライダー「だがな、剥けた栗は 固いんだぜ！ 財布は渡さねえ！」'],
+    phase2Line: 'まだまだ！ 殻が剥けた栗は、ここからが本番だ！',
   },
 };
 

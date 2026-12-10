@@ -67,7 +67,10 @@ function check(name, ok, detail) {
 
 const browser = await chromium.launch({ headless: true, executablePath: process.env.E2E_CHROMIUM_PATH || `${process.env.HOME}/.cache/ms-playwright/chromium_headless_shell-1255/chrome-headless-shell-linux64/chrome-headless-shell`, args: ['--use-gl=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'] });
 await mkdir(OUT, { recursive: true });
-const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+const page = await browser.newPage({ viewport: { width: 800, height: 450 } });
+await page.addInitScript(() => {
+  try { localStorage.setItem('kuutabi-graphics-settings-v1', JSON.stringify({ renderScale: 0.5, fpsLimit: 30, antialias: false, shadowMode: 'none' })); } catch {}
+});
 page.on('pageerror', e => console.log('[pageerror]', String(e && e.message || e).slice(0, 200)));
 await page.goto(BASE, { waitUntil: 'commit', timeout: 300000 });
 
@@ -155,44 +158,64 @@ async function playerPos() {
     try { encounterLocked = true; } catch {}
     const p = window.player.position;
     const pit = hiddenPitfalls.find(q => q.id === 'stage7-f2-cold-pitfall');
-    return { x: p.x, y: p.y, z: p.z, armed: pit.armed, fallT: pit.fallT, battle: !!window.battleState };
+    return {
+      x: p.x, y: p.y, z: p.z, armed: pit.armed, fallT: pit.fallT, battle: !!window.battleState,
+      dlg: typeof dialogueOpen !== 'undefined' ? dialogueOpen : null,
+      confirm: window.confirmDialogOpen === true,
+      mode: typeof currentMapMode !== 'undefined' ? currentMapMode : null,
+      menu: typeof isFieldMenuOpen === 'function' ? isFieldMenuOpen() : null,
+      gate: typeof window.graphicsFrameGate === 'function' ? window.graphicsFrameGate() : null,
+      frames: window.__frames ?? null, pitCalls: window.__pitCalls ?? null,
+      portrait: typeof portraitOrientationBlocked !== 'undefined' ? portraitOrientationBlocked : null,
+    };
   });
 }
 async function waitPos(pred, timeoutMs, label) {
   const t0 = Date.now();
+  let lastFrames = -1, stallPolls = 0;
   for (;;) {
     const s = await playerPos();
     if (pred(s)) return s;
     if (Date.now() - t0 > timeoutMs) throw new Error(`timeout: ${label} last=${JSON.stringify(s)}`);
+    // headless では rAF がほぼ止まるため、更新を手で進める (rAF と二重でも判定は同じ)
+    await safeEval(page, () => { for (let i = 0; i < 5; i++) window.updateHiddenPitfalls(0.05); });
     await sleep(200);
   }
 }
 const distToPit = (s) => Math.hypot(s.x - geo.pitX, s.z - geo.pitZ);
 const distToLanding = (s) => Math.hypot(s.x - geo.landingX, s.z - geo.landingZ);
 
-// 落とし穴を有効化して中心に立つ → 落ちる
+// 落とし穴を有効化して中心に立つ → 落ちる (落下中に撮影を挟むと進行が止まるため撮影は着地後)
+await safeEval(page, () => {
+  window.__frames = 0; window.__pitCalls = 0;
+  const loop = () => { window.__frames++; requestAnimationFrame(loop); };
+  requestAnimationFrame(loop);
+  const orig = window.updateHiddenPitfalls;
+  window.updateHiddenPitfalls = (dt) => { window.__pitCalls++; return orig(dt); };
+});
 await safeEval(page, () => { window.armHiddenPitfall('stage7-f2-cold-pitfall'); });
+// 落下前からZを押しっぱなしにする (着地直後の登り直し防止の確認)
+await page.keyboard.down('z');
 await safeEval(page, (g) => { window.player.position.set(g.pitX, 0, g.pitZ); }, geo);
-await sleep(300);
-await shot(page, '01-pitfall.png');
-const fell = await waitPos(s => distToLanding(s) < 0.5 && s.fallT < 0, 20000, '落下して小部屋へ着地');
+const fell = await waitPos(s => distToLanding(s) < 0.5 && s.fallT < 0, 90000, '落下して小部屋へ着地');
 check('落とし穴に落ちて小部屋へ着地する', true, `pos=${fell.x.toFixed(2)},${fell.z.toFixed(2)}`);
 await shot(page, '02-small-room.png');
 
-// 着地直後にZを押しっぱなしにしても登り直さない
-await page.keyboard.down('z');
+// Zを押しっぱなしのまま待っても登り直さない
 await sleep(2500);
+await safeEval(page, () => { for (let i = 0; i < 10; i++) window.updateHiddenPitfalls(0.05); });
 const heldAfterFall = await playerPos();
 check('着地直後にZ押しっぱなしでも登り直さない', distToLanding(heldAfterFall) < 2.5,
   `pos=${heldAfterFall.x.toFixed(2)},${heldAfterFall.z.toFixed(2)}`);
 await page.keyboard.up('z');
 await sleep(400);
+await safeEval(page, () => { for (let i = 0; i < 5; i++) window.updateHiddenPitfalls(0.05); });
 
 // はしごの前に立ってZを押す → 登って判定範囲の外へ戻る
 await safeEval(page, (g) => { window.player.position.set(g.ladderX, 0, g.ladderZ); }, geo);
 await sleep(300);
 await page.keyboard.down('z');
-const returned = await waitPos(s => distToLanding(s) > 5, 20000, 'はしごを登って戻る');
+const returned = await waitPos(s => distToLanding(s) > 5, 90000, 'はしごを登って戻る');
 check('はしごを登って2階へ戻る', true, `pos=${returned.x.toFixed(2)},${returned.z.toFixed(2)}`);
 check('着地点は落とし穴の判定範囲の外', distToPit(returned) > 1.1, `dist=${distToPit(returned).toFixed(2)}`);
 check('戻った直後は落とし穴が無効化されている', returned.armed === false, `armed=${returned.armed}`);
@@ -208,17 +231,19 @@ await shot(page, '03-returned.png');
 // 中心へ歩いても、離れて再武装するまでは落ちない
 await safeEval(page, (g) => { window.player.position.set(g.pitX, 0, g.pitZ); }, geo);
 await sleep(1500);
+await safeEval(page, () => { for (let i = 0; i < 10; i++) window.updateHiddenPitfalls(0.05); });
 const onCenter = await playerPos();
-check('戻った直後に中心へ立っても落ちない', distToLanding(onCenter) > 5 && onCenter.fallT < 0,
-  `pos=${onCenter.x.toFixed(2)},${onCenter.z.toFixed(2)}`);
+check('戻った直後に中心へ立っても落ちない', onCenter.fallT < 0 && Math.abs(onCenter.y) < 0.01 && onCenter.armed === false,
+  `pos=${onCenter.x.toFixed(2)},${onCenter.z.toFixed(2)} armed=${onCenter.armed}`);
 
 // 離れて入り直すと再び落ちられる
 await safeEval(page, (g) => { window.player.position.set(g.pitX + 6, 0, g.pitZ); }, geo);
 await sleep(800);
+await safeEval(page, () => { for (let i = 0; i < 10; i++) window.updateHiddenPitfalls(0.05); });
 const rearmed = await playerPos();
 check('離れると再武装する', rearmed.armed === true, `armed=${rearmed.armed}`);
 await safeEval(page, (g) => { window.player.position.set(g.pitX, 0, g.pitZ); }, geo);
-const refell = await waitPos(s => distToLanding(s) < 0.5 && s.fallT < 0, 20000, '入り直して再び落ちる');
+const refell = await waitPos(s => distToLanding(s) < 0.5 && s.fallT < 0, 90000, '入り直して再び落ちる');
 check('入り直すと再び落ちられる', true, `pos=${refell.x.toFixed(2)},${refell.z.toFixed(2)}`);
 await shot(page, '04-refall.png');
 

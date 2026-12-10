@@ -1960,6 +1960,8 @@ async function executeSingleAttackCore(fighter: Fighter, element: string | null,
   battleCameraActionLocked = false;
 }
 window.executeSingleAttack = executeSingleAttack;
+// 2026/12/10 追加(ステージ12のタケオ支援): ゲストNPCのとくぎ実行をbattle-ui側から呼ぶため公開する
+window.executeSkillAttack = executeSkillAttack;
 
 /**
  * 2026/12/03 追加(da): こんらんした味方の行動。生きている味方の中からランダムに
@@ -2728,6 +2730,21 @@ function handleEnemyDefeated(e: BattleEnemy): void {
   // EXP・コインと同じく「倒した時点」で確定させる (全滅で巻き戻らない既存の流れに合わせる)。
   // typeof ガードは、関数を抜き出して使うテスト環境でも壊れないようにするため (recordFaintedEnemy と同じ)。
   if (typeof maybeDropSignatureEquip === 'function') maybeDropSignatureEquip(e);
+
+  // 2026/12/10 追加(悪夢ピエロ): 倒すと装備を1品落とす。レア度は帯の金の宝箱抽選に合わせるが、
+  // 星5の入手方針(ボス再戦・金の宝箱・試練・協力・アリーナ)を守るため★4までに抑える
+  if ((e as any).isNightmareClown && typeof window.createEquipItem === 'function') {
+    const rolled = (typeof window.rollGoldenChestRarity === 'function')
+      ? window.rollGoldenChestRarity(typeof currentStageNo === 'number' ? currentStageNo : null)
+      : 3;
+    const rarity = Math.max(1, Math.min(4, rolled || 3));
+    const drop = window.createEquipItem(rarity as Rarity);
+    if (drop) {
+      if (Array.isArray(window.playerEquipInventory)) window.playerEquipInventory.push(drop);
+      log(`悪夢のポップコーンピエロは ${'★'.repeat(rarity)}そうび「${drop.name}」を落とした！`);
+      if (typeof window.saveGame === 'function') window.saveGame(false);
+    }
+  }
 
   // 2026/12/03 追加(da): ボスがたおれたら、その分身も消える(経験値・コインは付かない)。
   // 2026/12/03 変更(バグ修正の弾・大1): 分身だけでなく、召喚された仲間も同じく消える。

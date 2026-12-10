@@ -94,34 +94,43 @@ check('列: 下限2.6', cineMinLookDistance('row', 1.6, 1.6, 2.4) === 2.6,
   check('下限0のときは何もしない', pos.z === 0.5);
 }
 
-// ---------- 数値再現: いちごスライムへの通常攻撃(証拠Aの構図) ----------
-// 配置: 味方の列 z=-0.1(ALLY_BATTLE_Z)、敵 z=-2.2。敵の高さ1.25・幅1.05・奥行き1.0。
-// 旧: dist = max(0.9, min(2.3, (-0.1-0.55) - (-1.7))) = 1.05 → 終点の注視点距離1.36、
-//     敵が画面の高さの約9割を占める(体で埋まる)。
-// 新: dist下限1.5 + 注視点距離の下限2.13 → 敵は約6割に収まる。
+// ---------- 数値再現: 大きい敵への着弾(味方の列より前に置く制約つき) ----------
+// test_cine_shots の構図: 味方の元の位置 baseZ=0.3、敵 z=-2.5・高さ1.8・幅1.4・奥行き1.4。
+// カメラは味方の列より前(z <= 0.3-0.55=-0.25)に置く制約がある。
+// 旧: dist=1.55、終点の注視点距離2.01、画角53° → 敵が画面の高さの約9割を占める。
+// 新: 列を越えない範囲で注視点距離を2.30まで押し戻し、足りない分は画角を
+//     広げる(61.5°) → 敵は約7割に収まり、カメラは列より前に残る。
 {
-  const h = 1.25, w = 1.05, depth = 1.0, homeZ = -0.1, enemyZ = -2.2;
+  const h = 1.8, w = 1.4, depth = 1.4, homeZ = 0.3, enemyZ = -2.5;
   const boxMaxZ = enemyZ + depth / 2;
+  const limitZ = homeZ - 0.55;
   const baseDist = Math.max(2.3, h * 1.8, w * 1.6);
-  const oldDist = Math.max(0.9, Math.min(baseDist, (homeZ - 0.55) - boxMaxZ));
-  const oldLook = oldDist * 0.82 + depth / 2;
-  const oldFov = Math.min(58, Math.max(36, (2 * Math.atan((h * 0.72) / oldDist)) * 180 / Math.PI)) - 5;
-  const oldCover = (2 * Math.atan((h / 2) / oldLook) * 180 / Math.PI) / oldFov;
-  check('旧構図では敵が画面の8割以上を占める(再現)', oldCover >= 0.8, `cover=${oldCover.toFixed(2)} look=${oldLook.toFixed(2)}`);
-  const newDist = Math.max(1.5, Math.min(baseDist, (homeZ - 0.55) - boxMaxZ));
-  const minLook = cineMinLookDistance('impact', h, w, newDist);
-  const newLook = Math.max(newDist * 0.82 + depth / 2, minLook);
-  const newFov = Math.min(58, Math.max(36, (2 * Math.atan((h * 0.72) / newDist)) * 180 / Math.PI)) - 5;
-  const newCover = (2 * Math.atan((h / 2) / newLook) * 180 / Math.PI) / newFov;
-  check('新構図では敵が画面の7割以下に収まる', newCover <= 0.7, `cover=${newCover.toFixed(2)} look=${newLook.toFixed(2)}`);
-  check('新構図でも寄りの近さは保たれる(注視点距離2.5以下)', newLook <= 2.5, `look=${newLook.toFixed(2)}`);
+  const dist = Math.max(0.9, Math.min(baseDist, limitZ - boxMaxZ));
+  // 終点(toPos)と注視点(fromLook)。横ずらし0.14・低めの高さは代表値
+  const look = { x: 0, y: h * 0.55, z: enemyZ };
+  const toPos = { x: 0.14, y: h * 0.55 - 0.22 * h, z: boxMaxZ + dist * 0.82 };
+  const toDist = Math.hypot(toPos.x - look.x, toPos.y - look.y, toPos.z - look.z);
+  const oldFov = Math.min(58, Math.max(36, (2 * Math.atan((h * 0.72) / dist)) * 180 / Math.PI)) - 5;
+  const oldCover = (2 * Math.atan((h / 2) / toDist) * 180 / Math.PI) / oldFov;
+  check('旧構図では敵が画面の8割以上を占める(再現)', oldCover >= 0.8, `cover=${oldCover.toFixed(2)} look=${toDist.toFixed(2)}`);
+  const desired = cineMinLookDistance('impact', h, w, dist);
+  const cap = toDist * Math.max(0, (limitZ - look.z) / (toPos.z - look.z));
+  const minLook = Math.min(desired, cap);
+  const effDist = Math.max(toDist, minLook);
+  const newFov = Math.min(88, Math.max(36, (2 * Math.atan((h * 0.84) / effDist)) * 180 / Math.PI)) - 5;
+  const newCover = (2 * Math.atan((h / 2) / effDist) * 180 / Math.PI) / newFov;
+  check('新構図では敵が画面の7割半以下に収まる', newCover <= 0.75, `cover=${newCover.toFixed(2)} look=${effDist.toFixed(2)} fov=${newFov.toFixed(1)}`);
+  check('押し戻してもカメラは味方の列より前に残る', look.z + (toPos.z - look.z) * (effDist / toDist) <= limitZ + 1e-9,
+    `z=${(look.z + (toPos.z - look.z) * (effDist / toDist)).toFixed(2)} limit=${limitZ}`);
+  check('新構図でも寄りの近さは保たれる(注視点距離2.5以下)', effDist <= 2.5, `look=${effDist.toFixed(2)}`);
 }
 
 // ---------- 配線の確認 ----------
-// 着弾の距離の下限が0.9から1.5へ上がっている
-check('着弾の距離下限は1.5', cameraSrc.includes('dist = Math.max(1.5, Math.min(dist, (homeZ - 0.55) - box.max.z))'));
-// 押し出しの余白の下限が0.30になっている(表面すれすれで画面が埋まるのを防ぐ)
-check('押し出し余白の下限は0.30', cameraSrc.includes('const avoidMargin = 0.30 + 0.25 * (1 - b)'));
+// 着弾は味方の列より前に置く制約を守り、距離の下限は列を越えない範囲で決まる
+check('着弾は味方の列より前の制約を守る', cameraSrc.includes('limitZ = homeZ - 0.55') && cameraSrc.includes('minLookDist = Math.min(minLookDist, cap)'));
+// 押し出しの余白: 映す相手・本人は下限0.30(表面すれすれで画面が埋まるのを防ぐ)、
+// それ以外のモデルは移行後0.02に戻る(避けた構図を後から動かさない)
+check('押し出し余白の下限は0.30', cameraSrc.includes('const modelMargin = 0.30 + 0.25 * (1 - b)') && cameraSrc.includes('const blendMargin = 0.02 + 0.25 * (1 - b)'));
 // 全カットで minLookDist が設定され、毎フレームの姿勢計算で保証される
 check('全カットで最小距離を設定する', (cameraSrc.match(/minLookDist = cineMinLookDistance/g) || []).length === 4,
   `実際: ${(cameraSrc.match(/minLookDist = cineMinLookDistance/g) || []).length}`);

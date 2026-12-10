@@ -898,14 +898,16 @@ function cineComputePose(now: number): void {
     cinePos.y += Math.sin(Math.PI * b) * Math.min(0.9, travel * 0.22);
   }
   if ((s.avoidBoxes && s.avoidBoxes.length) || (s.avoidModels && s.avoidModels.length)) {
-    // 広げる量は移行中だけ大きくする。移行が終わっても下限0.30は残す:
-    // 箱の表面すれすれ(0.02)だと近クリップ面より手前に体が来て画面が埋まるため
-    // (2026/12/10、モーション証拠の指摘対応)。正しい終点の構図は下限より
-    // 遠いので、通常のカットでは押し出しは働かない。
-    const avoidMargin = 0.30 + 0.25 * (1 - b);
-    const boxes: any[] = (s.avoidBoxes || []).map((bx: any) => bx.clone().expandByScalar(avoidMargin));
+    // 広げる量は移行中だけ大きくする。映す相手・本人(avoidModels)は移行後も
+    // 下限0.30を残す: 箱の表面すれすれ(0.02)だと近クリップ面より手前に体が
+    // 来て画面が埋まるため(2026/12/10、モーション証拠の指摘対応)。
+    // それ以外のモデル(avoidBoxes)は移行中の通過防止だけが目的で、移行後は
+    // 従来どおり0.02に戻す(置き直しで避けた構図を後から動かさないため)。
+    const blendMargin = 0.02 + 0.25 * (1 - b);
+    const modelMargin = 0.30 + 0.25 * (1 - b);
+    const boxes: any[] = (s.avoidBoxes || []).map((bx: any) => bx.clone().expandByScalar(blendMargin));
     (s.avoidModels || []).forEach((m: any) => {
-      const mb = cineAvoidBoxFor(m, avoidMargin);
+      const mb = cineAvoidBoxFor(m, modelMargin);
       if (mb) boxes.push(mb);
     });
     if (boxes.length) cinePushCameraOutOfBoxes(cinePos, boxes);
@@ -1023,19 +1025,32 @@ function cineCut(kind: string, opts: any = {}): void {
     let dist = Math.max(2.3, h * 1.8, w * 1.6);
     // 味方の列より前(敵側)にカメラを置く。列の中に入ると、手前の味方の体が敵を隠してしまう。
     // 技を出した本人が踏み込んでいても列の位置は変わらないので、本人の「元の位置(baseZ)」を基準にする
+    let limitZ: number | undefined;
     if (opts.caster) {
       const homeZ = (opts.caster.userData && typeof opts.caster.userData.baseZ === 'number') ? opts.caster.userData.baseZ : opts.caster.position.z;
-      // 下限1.5(2026/12/10): 以前は0.9まで詰められ、敵の体で画面が埋まった。
-      // 列に近づく分は押し出しガードが受け持つので、寄りの流れは変わらない
-      dist = Math.max(1.5, Math.min(dist, (homeZ - 0.55) - box.max.z));
+      limitZ = homeZ - 0.55;
+      dist = Math.max(0.9, Math.min(dist, limitZ - box.max.z));
     }
     minLookDist = cineMinLookDistance('impact', h, w, dist);
     const lowY = cy - (profile.impactLow ? 0.28 : -0.2) * h;
     fromPos = new THREE.Vector3(cx + profile.impactSide * w, lowY, box.max.z + dist);
     toPos = new THREE.Vector3(cx + profile.impactSide * w * 0.45, lowY + (profile.impactLow ? 0.06 : -0.06) * h, box.max.z + dist * 0.82);
     fromLook = new THREE.Vector3(cx, cy, cz); toLook = fromLook.clone();
+    // 2026/12/10 修正(近接ガード): 味方の列より前という制約があるときは、
+    // 列を越えない範囲で注視点までの距離の下限を決める。列を越えて押し戻すと
+    // 手前の味方の体で敵が隠れてしまうため。距離で稼げない分は画角を広げて、
+    // 敵の体で画面が埋まらないようにする(寄る→命中→引くの流れは変えない)。
+    let effDist = toPos.distanceTo(fromLook);
+    if (limitZ !== undefined) {
+      const dz = toPos.z - fromLook.z;
+      if (dz > 0.01) {
+        const cap = effDist * Math.max(0, (limitZ - fromLook.z) / dz);
+        if (cap > 0) minLookDist = Math.min(minLookDist, cap);
+      }
+    }
+    effDist = Math.max(effDist, minLookDist);
     // 近いときは画角を広げて、敵の全身がおさまるようにする(近づくほど広角)
-    fromFov = Math.min(58, Math.max(36, (2 * Math.atan((h * 0.72) / dist)) * 180 / Math.PI)); toFov = fromFov - 5;
+    fromFov = Math.min(88, Math.max(36, (2 * Math.atan((h * 0.84) / effDist)) * 180 / Math.PI)); toFov = fromFov - 5;
     dur = opts.dur || 700; lines = !opts.basic; impact = true; // basic=通常こうげき: 集中線は出さない
   } else if (kind === 'row' && opts.targets && opts.targets.length) {
     const box = cineBounds(opts.targets);

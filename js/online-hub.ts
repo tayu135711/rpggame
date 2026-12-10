@@ -2014,7 +2014,7 @@ w.playerEquipInventory.push(item);
 return `星5装備「${item.name}」`;
 }
 
-/** 家具を1種付与する。未所持優先、無ければコイン1500に置換する */
+/** 家具を1種付与する。未所持優先、無ければコイン500に置換する(2026/12/10 経済バランス見直しで1500から変更。家具の店価格は60〜140) */
 function onlineGrantArenaFurniture(): string {
 const w = window as any;
 const defs: any[] = Array.isArray(w.DECORATION_ITEM_DEFS) ? w.DECORATION_ITEM_DEFS : [];
@@ -2022,8 +2022,8 @@ const unowned = defs.filter((d: any) => d && typeof d.key === 'string'
 && d.source !== 'dex' && d.source !== 'infinite'
 && !(typeof w.hasDecorationKind === 'function' && w.hasDecorationKind(d.key)));
 if (!unowned.length || typeof w.grantDecorationItem !== 'function') {
-if (typeof w.coins === 'number') w.coins += 1500;
-return 'コイン1500（家具は全種所持済みのため置換）';
+if (typeof w.coins === 'number') w.coins += 500;
+return 'コイン500（家具は全種所持済みのため置換）';
 }
 const def = unowned[Math.floor(Math.random() * unowned.length)];
 w.grantDecorationItem(def.key, 1);
@@ -2105,31 +2105,81 @@ host.append(onlineArenaEl2('p', 'arena-p', 'ごほうびの情報を取得でき
 return;
 }
 const rewards = result.body;
-const next = Math.floor(Number(rewards.nextMilestoneWins) || 0);
-const toNext = Math.floor(Number(rewards.winsToNext) || 0);
-host.append(onlineArenaEl2('p', 'arena-p', next > 0
-? `通算勝利数：${rewards.totalWins}勝。あと${toNext}勝で次のごほうび（${next}勝）です。`
-: `通算勝利数：${rewards.totalWins}勝。ごほうびは全て達成しました。`));
-const list = onlineArenaEl2('ul', 'arena-rewards-list');
-for (const m of rewards.milestones) {
-const row = onlineArenaEl2('li', `arena-reward-row${m.claimed ? ' claimed' : (m.reached ? ' reached' : '')}`);
-row.append(onlineArenaEl2('span', 'arena-reward-wins', `${m.milestoneWins}勝`));
-row.append(onlineArenaEl2('span', 'arena-reward-label', String(m.label || '')));
-if (m.claimed) {
-row.append(onlineArenaEl2('span', 'arena-reward-state', '受け取り済み'));
-} else if (m.reached) {
+const totalWins = Math.max(0, Math.floor(Number(rewards.totalWins) || 0));
+const milestones: any[] = rewards.milestones;
+// 2026/12/10 見直し(実機指摘): 17段階が同じ見た目で並びスクロールしないと
+// 全体が見えなかったため、「つぎのごほうび」を大きく見せ、進み具合の帯と
+// 17段階の一覧グリッドで全体が1画面に収まる形にした。
+const claimable = milestones.filter((m: any) => m.reached && !m.claimed);
+const nextUnclaimed = milestones.find((m: any) => !m.claimed) || null;
+const claimedCount = milestones.filter((m: any) => m.claimed).length;
+const makeClaimBtn = (milestoneWins: number, cls: string): HTMLButtonElement => {
 const btn = document.createElement('button');
 btn.type = 'button';
-btn.className = 'btn arena-reward-claim-btn';
+btn.className = cls;
 btn.textContent = '受け取る';
-btn.addEventListener('click', () => { void onlineClaimArenaReward(Math.floor(Number(m.milestoneWins) || 0)); });
-row.append(btn);
+btn.addEventListener('click', () => { void onlineClaimArenaReward(milestoneWins); });
+return btn;
+};
+// つぎのごほうび(大きく目立たせる)
+const hero = onlineArenaEl2('div', `arena-reward-next${claimable.length ? ' claimable' : ''}`);
+hero.append(onlineArenaEl2('span', 'arena-reward-next-title', claimable.length ? '受け取れるごほうび' : 'つぎのごほうび'));
+if (nextUnclaimed) {
+const nextWins = Math.max(0, Math.floor(Number(nextUnclaimed.milestoneWins) || 0));
+const toNext = Math.max(0, nextWins - totalWins);
+hero.append(onlineArenaEl2('span', 'arena-reward-next-label', String(nextUnclaimed.label || '')));
+hero.append(onlineArenaEl2('span', 'arena-reward-next-sub', claimable.length
+? `${nextWins}勝のごほうびです。今すぐ受け取れます。`
+: `あと${toNext}勝で次のごほうび（${nextWins}勝）です。`));
+// 前の節目から次の節目までの進み具合のバー
+const prevWins = milestones.reduce((acc: number, m: any) => {
+const w = Math.max(0, Math.floor(Number(m.milestoneWins) || 0));
+return w < nextWins && w > acc ? w : acc;
+}, 0);
+const segTotal = Math.max(1, nextWins - prevWins);
+const segDone = Math.min(segTotal, Math.max(0, totalWins - prevWins));
+const bar = onlineArenaEl2('div', 'arena-reward-next-bar');
+const fill = onlineArenaEl2('div', 'arena-reward-next-fill');
+fill.style.width = `${Math.round((segDone / segTotal) * 100)}%`;
+bar.append(fill);
+hero.append(bar);
+hero.append(onlineArenaEl2('span', 'arena-reward-next-count', `通算${totalWins}勝 ／ 受け取り済み ${claimedCount}／${milestones.length}`));
+if (nextUnclaimed.reached) hero.append(makeClaimBtn(nextWins, 'btn arena-reward-claim-btn arena-reward-claim-btn-big'));
 } else {
-row.append(onlineArenaEl2('span', 'arena-reward-state', `あと${Math.max(0, Math.floor(Number(m.milestoneWins) || 0) - Math.floor(Number(rewards.totalWins) || 0))}勝`));
+hero.append(onlineArenaEl2('span', 'arena-reward-next-label', '全部受け取りました！'));
+hero.append(onlineArenaEl2('span', 'arena-reward-next-sub', `通算${totalWins}勝。ごほうびは全て達成しました。`));
 }
-list.append(row);
+host.append(hero);
+// 進み具合の帯(17段階)
+const band = onlineArenaEl2('div', 'arena-reward-band');
+band.setAttribute('aria-label', `ごほうびの進み具合 ${claimedCount}/${milestones.length}`);
+for (const m of milestones) {
+const wins = Math.max(0, Math.floor(Number(m.milestoneWins) || 0));
+const isNext = nextUnclaimed && wins === Math.max(0, Math.floor(Number(nextUnclaimed.milestoneWins) || 0));
+const seg = onlineArenaEl2('span', `arena-reward-seg${m.claimed ? ' claimed' : (m.reached ? ' reached' : (isNext ? ' next' : ''))}`, m.claimed ? '✓' : String(wins));
+seg.title = `${wins}勝：${String(m.label || '')}${m.claimed ? '（受け取り済み）' : (m.reached ? '（受け取れます）' : '')}`;
+band.append(seg);
 }
-host.append(list);
+host.append(band);
+// 17段階の一覧(グリッドで1画面に収める)
+const grid = onlineArenaEl2('div', 'arena-rewards-grid');
+for (const m of milestones) {
+const wins = Math.max(0, Math.floor(Number(m.milestoneWins) || 0));
+const card = onlineArenaEl2('div', `arena-reward-card${m.claimed ? ' claimed' : (m.reached ? ' reached' : '')}`);
+const top = onlineArenaEl2('div', 'arena-reward-card-top');
+top.append(onlineArenaEl2('span', 'arena-reward-wins', `${wins}勝`));
+if (m.claimed) {
+top.append(onlineArenaEl2('span', 'arena-reward-state', '✓ 済み'));
+} else if (m.reached) {
+top.append(makeClaimBtn(wins, 'btn arena-reward-claim-btn'));
+} else {
+top.append(onlineArenaEl2('span', 'arena-reward-state', `あと${Math.max(0, wins - totalWins)}勝`));
+}
+card.append(top);
+card.append(onlineArenaEl2('span', 'arena-reward-label', String(m.label || '')));
+grid.append(card);
+}
+host.append(grid);
 } catch (err) {
 host.textContent = '';
 host.append(onlineArenaEl2('p', 'arena-p', 'ごほうびの情報を取得できませんでした。'));

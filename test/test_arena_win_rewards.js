@@ -59,6 +59,8 @@ function makeSandbox(extra) {
   const api = sb.__api;
   check('コイン付与', api.onlineApplyArenaReward({ milestoneWins: 3, type: 'coins', coins: 1000 }) === 'コイン1000' && sb.window.coins === 1100);
   check('同じ節目の二重付与なし', api.onlineApplyArenaReward({ milestoneWins: 3, type: 'coins', coins: 1000 }) === null && sb.window.coins === 1100);
+  // 2026/12/10 経済バランス見直し: 額が変わっても受け取り済みの節目は再付与されない
+  check('額変更後も受け取り済みは再付与なし', api.onlineApplyArenaReward({ milestoneWins: 3, type: 'coins', coins: 100 }) === null && sb.window.coins === 1100);
   check('ダイヤ付与', api.onlineApplyArenaReward({ milestoneWins: 15, type: 'diamonds', diamonds: 10 }) === 'ダイヤ10' && sb.window.diamonds === 15);
   check('アイテム付与', api.onlineApplyArenaReward({ milestoneWins: 6, type: 'item', itemId: 'potionMax', itemQty: 2, label: 'きずぐすりMAX×2' }) === 'きずぐすりMAX×2' && sb.window.consumables.potionMax === 3);
   check('記録が入る', api.claimed.has(3) && api.claimed.has(15) && api.claimed.has(6));
@@ -80,7 +82,7 @@ function makeSandbox(extra) {
     hasDecorationKind: () => true,
     grantDecorationItem: () => true,
   });
-  check('家具全種所持済みはコイン置換', sb.__api.onlineApplyArenaReward({ milestoneWins: 24, type: 'furniture' }).includes('コイン1500') && sb.window.coins === 1600);
+  check('家具全種所持済みはコイン置換', sb.__api.onlineApplyArenaReward({ milestoneWins: 24, type: 'furniture' }).includes('コイン500') && sb.window.coins === 600);
 }
 
 {
@@ -115,6 +117,16 @@ check('あとN勝の表示がある', hub.includes('あと${toNext}勝で次の�
 check('受け取りボタンがある', hub.includes("'受け取る'") && hub.includes('/api/v1/arena/rewards/claim'));
 check('結果画面にも残り勝数が出る', hub.includes('arena-result-reward-progress'));
 check('控え(pending)で離脱に備える', hub.includes('ONLINE_ARENA_REWARD_PENDING_KEY') && hub.includes('onlineProcessArenaRewardPending'));
+// 2026/12/10 見直し(実機指摘): つぎのごほうび+進み具合の帯+一覧グリッド
+check('つぎのごほうびの大きな表示がある', hub.includes('arena-reward-next') && hub.includes("'つぎのごほうび'"));
+check('受け取れる状態の表示がある', hub.includes("'受け取れるごほうび'") && hub.includes('arena-reward-claim-btn-big'));
+check('進み具合の帯がある', hub.includes('arena-reward-band') && hub.includes('arena-reward-seg'));
+check('17段階の一覧グリッドがある', hub.includes('arena-rewards-grid') && hub.includes('arena-reward-card'));
+{
+  const css = read('css/style.css');
+  check('帯とグリッドのCSSがある', css.includes('.arena-reward-band') && css.includes('.arena-rewards-grid') && css.includes('.arena-reward-next.claimable'));
+  check('低い画面高さ向けの縮小CSSがある', css.includes('@media (max-height: 500px)'));
+}
 
 console.log(`\n結果: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

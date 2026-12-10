@@ -135,6 +135,8 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
   // 2026/12/03 修正(dw): 必殺技のバリエーション。defDown から poison(どく)に変更。
   // とげに どくが ぬってある演出に合わせた。
   { name: 'うに大王',   color: 0x241830, build: buildUniKing, baseHp: 210, captureBaseHp: 189, atk: 27, catchMod: 0.5, element: 'water',
+    // 2026/12/10 追加(ユーザー提案): とげの反撃。攻撃を受けると攻撃者に相手の最大HPの2%のダメージ
+    thornCounter: true,
     fleeResistance: 0.9, bodySlam: true, captureRarityTier: 'miniboss', moveName: 'とげとげインパクト', ultimateMotion: 'spikes',
     ultimateEffect: 'poison', dotTurns: 3, dotPctPerTurn: 0.06, dotLabel: 'どく', spikeAttack: true,
     ultimateDesc: 'するどい とげの束で つらぬく。とげの どくで てき ぜんいんが どく状態になる',

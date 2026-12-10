@@ -1779,7 +1779,9 @@ function updateStage6Belt(dt: number = 0.016): void {
       if (typeof window.showToast === 'function') window.showToast('……水の音がする');
     }
     if (dist < 2.4) {
-      if ((keys['z'] || keys['enter']) && performance.now() > stage6BeltInteractUntil) {
+      // はしごで戻った直後は着地点が滝の判定範囲内のため、Z押しっぱなしで即再入場させない
+      const ladderLatched = typeof (window as any).returnLadderKeyLatched === 'function' && (window as any).returnLadderKeyLatched();
+      if ((keys['z'] || keys['enter']) && !ladderLatched && performance.now() > stage6BeltInteractUntil) {
         stage6BeltInteractUntil = performance.now() + 900;
         player.position.set(wf.landingX, 0, wf.landingZ);
         if (typeof window.SFX !== 'undefined' && typeof window.SFX.surprisePop === 'function') window.SFX.surprisePop();

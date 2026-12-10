@@ -506,10 +506,15 @@ onlineOpenAnnouncements();
 // 初期状態のセーブで本物のセーブを上書きしてしまう。タイトルでは保存済み
 // セーブJSONへ直接付与し、ゲーム開始後は変数へ付与してセーブする。
 function onlineGameStarted(): boolean {
-// タイトル画面が閉じている(表示が消えている)かどうかで判定する
+// 2026/12/10 修正(再点検): 判定は titleScreenOpen フラグを優先する。
+// closeTitleScreen はフラグを落としてから processPendingGrants を呼ぶが、
+// 表示(display:none)を消すのはその後のため、表示だけで判定すると
+// ゲーム開始直後の付与がセーブJSON経路になり、読み込み済みのメモリ値で
+// 次のセーブに上書きされて付与分が消えていた。
+try { if (typeof titleScreenOpen !== 'undefined') return !titleScreenOpen; } catch (err) { /* 表示判定へ落とす */ }
 const el = document.getElementById('title-screen');
 if (el) return el.style.display === 'none';
-try { return typeof titleScreenOpen === 'undefined' ? true : !titleScreenOpen; } catch (err) { return true; }
+return true;
 }
 
 // 2026/12/10 修正(再点検): consumables の全キーと対応させる(とくせいえさ・ゴールド系2種が漏れていた)

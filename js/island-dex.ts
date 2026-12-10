@@ -1651,7 +1651,16 @@ const ISLAND_MENU_UNLOCKS = [
   { buttonId: 'btn-open-ally-draw-hut', sectionId: 'play', unlocked: () => {
     if (typeof getAllyDrawHutStatus !== 'function') return false;
     const status = getAllyDrawHutStatus();
-    return !!status?.available;
+    if (status?.available) return true;
+    // 2026/12/10 UI点検: 一度でも描いた後は、次に描けるまでも小屋を見せて
+    // 解放条件を伝える(対戦系と同じ「黙って消さない」扱い)。初回描画前は従来どおり出さない。
+    const flags = typeof storyFlags !== 'undefined' ? storyFlags : null;
+    if (flags && (flags.drawnAllyExtra1Used || flags.drawnAllyExtra2Used)) return true;
+    const lists: any[] = [
+      typeof party !== 'undefined' ? party : [],
+      (window as any).box || [],
+    ];
+    return lists.some((list) => Array.isArray(list) && list.some((f: any) => f && f.isDrawnAlly));
   } },
   { buttonId: 'btn-open-inventory', sectionId: 'common', unlocked: () =>
     typeof getIslandGrowthStageCount === 'function' && getIslandGrowthStageCount() >= 1 },

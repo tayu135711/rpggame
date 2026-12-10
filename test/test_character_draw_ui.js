@@ -27,7 +27,7 @@ const checks = [
   ['誕生リビールにAI評価の表示要素がある',
     ['ally-draw-reveal-eval', 'ally-draw-reveal-features', 'ally-draw-reveal-growth', 'ally-draw-reveal-personality']
       .every((id) => html.includes(`id="${id}"`))],
-  ['誕生リビールの表示時間が読める長さになっている', draw.includes('}, 3600);')],
+  ['誕生リビールの表示時間が読める長さになっている', draw.includes('Math.max(3600, Math.min(7000') && draw.includes('revealEl.addEventListener(\'click\', finishReveal)')],
   ['AIが無いときの定型評価文がある', draw.includes('buildDrawnAllyFallbackEvaluation') && draw.includes('じぶんらしい絵だね')],
   ['ステータス画面に性格の表示要素がある', html.includes('id="denpa-status-personality"') && dex.includes('denpa-status-personality')],
   ['AI由来文字列をinnerHTMLに入れない', !draw.includes('evalEl.innerHTML') && draw.includes('evalEl.textContent')],

@@ -756,8 +756,8 @@
         </div>
         <div class="island-menu-section island-menu-section-row" data-menu-section="otayori">
           <div class="island-menu-section-title">おたより</div>
-          <button class="btn island-menu-compact-btn" id="btn-open-announcements"><span class="menu-btn-icon" style="--menu-icon-bg:#ffe9a8" aria-hidden="true">📢</span><span class="menu-btn-text"><span class="menu-btn-label">お知らせ<span id="island-announce-badge" class="menu-unread-dot" style="display:none;" aria-label="未読あり"></span></span></span></button>
-          <button class="btn island-menu-compact-btn" id="btn-open-presents"><span class="menu-btn-icon" style="--menu-icon-bg:#ffc8dd" aria-hidden="true">🎁</span><span class="menu-btn-text"><span class="menu-btn-label">プレゼント<span id="island-present-badge" class="menu-unread-dot" style="display:none;" aria-label="未受取あり"></span></span></span></button>
+          <button class="btn island-menu-compact-btn" id="btn-open-announcements"><span class="menu-btn-icon" style="--menu-icon-bg:#ffe9a8" aria-hidden="true">📢</span><span class="menu-btn-text"><span class="menu-btn-label">お知らせ<span id="island-announce-badge" class="menu-unread-dot" style="display:none;" aria-label="未読あり"></span></span><span class="menu-btn-desc">運営からのお知らせ</span></span></button>
+          <button class="btn island-menu-compact-btn" id="btn-open-presents"><span class="menu-btn-icon" style="--menu-icon-bg:#ffc8dd" aria-hidden="true">🎁</span><span class="menu-btn-text"><span class="menu-btn-label">プレゼント<span id="island-present-badge" class="menu-unread-dot" style="display:none;" aria-label="未受取あり"></span></span><span class="menu-btn-desc">受け取れるプレゼント</span></span></button>
         </div>
         <div class="island-menu-section island-menu-section-last" data-menu-section="system">
           <div class="island-menu-section-title">システム</div>
@@ -806,13 +806,22 @@
       <button class="btn" id="pvp-close" type="button" aria-label="対戦画面を閉じる">とじる</button>
     </header>
     <div id="pvp-room-setup">
-      <p>部屋を作ってコードを友だちに伝えるか、受け取ったコードを入力してください。</p>
-      <div class="pvp-room-controls">
-        <button class="btn" id="pvp-create-room" type="button">部屋を作る</button>
-        <label for="pvp-room-code">部屋コード</label>
-        <input id="pvp-room-code" type="text" inputmode="text" autocomplete="off" maxlength="6" placeholder="K7QX2M">
-        <button class="btn" id="pvp-join-room" type="button">部屋に入る</button>
-        <button class="btn" id="pvp-copy-code" type="button">コードをコピー</button>
+      <p class="pvp-room-lead">部屋を作ってコードを友だちに伝えるか、受け取ったコードを入力してください。</p>
+      <div class="pvp-room-controls pvp-room-grid">
+        <div class="pvp-room-card">
+          <h3 class="pvp-room-card-title">部屋を作る</h3>
+          <p class="pvp-room-card-text">コードができます。友だちに伝えて、入ってくるのを待とう。</p>
+          <button class="btn pvp-room-primary-btn" id="pvp-create-room" type="button">部屋を作る</button>
+          <button class="btn pvp-room-copy-btn" id="pvp-copy-code" type="button" disabled>コードをコピー</button>
+        </div>
+        <div class="pvp-room-card">
+          <h3 class="pvp-room-card-title">コードで入る</h3>
+          <p class="pvp-room-card-text">友だちから受け取った6文字のコードを入力してください。</p>
+          <label class="pvp-room-code-label" for="pvp-room-code">部屋コード</label>
+          <input id="pvp-room-code" type="text" inputmode="text" autocomplete="off" maxlength="6" placeholder="K7QX2M" aria-describedby="pvp-room-code-hint">
+          <span class="pvp-room-code-hint" id="pvp-room-code-hint">6文字の英数字です。Enterキーでも入れます。</span>
+          <button class="btn pvp-room-primary-btn" id="pvp-join-room" type="button">部屋に入る</button>
+        </div>
       </div>
     </div>
     <p id="pvp-room-status" role="status" aria-live="polite">部屋を作るか、友だちのコードを入力してください。</p>
@@ -1855,10 +1864,13 @@
       <div id="ally-draw-reveal-element"></div>
       <div id="ally-draw-reveal-skill"></div>
       <!-- 2026/12/09 追加: AI評価(評価の一言・特徴・伸びた能力・性格)。中身は playAllyDrawBirthReveal が差し込む -->
-      <div id="ally-draw-reveal-eval"></div>
-      <div id="ally-draw-reveal-features"></div>
-      <div id="ally-draw-reveal-growth"></div>
-      <div id="ally-draw-reveal-personality"></div>
+      <div id="ally-draw-reveal-eval-card">
+        <div id="ally-draw-reveal-eval"></div>
+        <div id="ally-draw-reveal-features"></div>
+        <div id="ally-draw-reveal-growth"></div>
+        <div id="ally-draw-reveal-personality"></div>
+      </div>
+      <div id="ally-draw-reveal-hint">タップで進む</div>
     </div>
   </div>
 </div>

@@ -114,6 +114,35 @@ if (typeof text === 'string') el.textContent = text;
 return el;
 }
 
+/** 空・エラー・読み込みの見せ方を通常画面のカード表現にそろえる(2026/12/10 UI点検)。
+ * エラー時は「もう一度ためす」で同じ画面の再描画だけを行う(通信の仕組みは変えない)。 */
+function onlineStateCard(text: string, opts?: { loading?: boolean; onRetry?: () => void }): HTMLElement {
+const card = onlineFeatureEl2('div', 'online-state-card');
+if (opts && opts.loading) card.append(onlineFeatureEl2('span', 'online-spinner'));
+card.append(onlineFeatureEl2('p', 'online-state-text', text));
+if (opts && opts.onRetry) {
+const retryBtn = document.createElement('button');
+retryBtn.type = 'button';
+retryBtn.className = 'btn online-state-retry-btn';
+retryBtn.textContent = 'もう一度ためす';
+retryBtn.addEventListener('click', () => { if (opts.onRetry) opts.onRetry(); });
+card.append(retryBtn);
+}
+return card;
+}
+
+/** 期限までの残り日数の表示(7日以内だけ添える)。期限切れはその旨を出す。 */
+function onlineExpiryRemainingText(expiresAt: any): string {
+if (!expiresAt) return '';
+const t = new Date(String(expiresAt)).getTime();
+if (Number.isNaN(t)) return '';
+const days = Math.ceil((t - Date.now()) / 86400000);
+if (days < 0) return '（期限切れ）';
+if (days === 0) return '（今日まで）';
+if (days <= 7) return `（あと${days}日）`;
+return '';
+}
+
 function onlineFormatDate(value: any): string {
 if (!value) return '';
 const d = new Date(String(value));
@@ -176,16 +205,16 @@ async function onlineRenderAnnouncements(body: HTMLElement): Promise<void> {
 body.textContent = '';
 body.append(onlineFeatureEl2('p', 'online-feature-lead', '運営からのお知らせです。'));
 const list = onlineFeatureEl2('div', 'announce-list');
-list.append(onlineFeatureEl2('p', 'online-feature-p', '読み込み中…'));
+list.append(onlineStateCard('読み込み中…', { loading: true }));
 body.append(list);
 const result = await onlineApi('GET', '/api/v1/announcements');
 const items = result.body && Array.isArray(result.body.announcements) ? result.body.announcements : null;
 list.textContent = '';
 if (result.status !== 200 || !items) {
-list.append(onlineFeatureEl2('p', 'online-feature-p', 'お知らせを取得できませんでした。'));
+list.append(onlineStateCard('お知らせを取得できませんでした。', { onRetry: () => { void onlineRenderAnnouncements(body); } }));
 return;
 }
-if (items.length === 0) list.append(onlineFeatureEl2('p', 'online-feature-p', 'お知らせはありません。'));
+if (items.length === 0) list.append(onlineStateCard('お知らせはありません。'));
 const read = onlineLoadJsonSet(ONLINE_READ_KEY);
 for (const item of items) {
 const id = String(item.id);
@@ -198,6 +227,7 @@ dot.setAttribute('aria-label', '未読');
 head.append(dot);
 }
 head.append(onlineFeatureEl2('span', 'announce-title', String(item.title || '')));
+if (unread) head.append(onlineFeatureEl2('span', 'announce-unread-chip', '未読'));
 const dateText = onlineFormatDate(item.publishedAt);
 if (dateText) head.append(onlineFeatureEl2('span', 'announce-date', dateText));
 card.append(head);
@@ -363,31 +393,44 @@ async function onlineRenderPresents(body: HTMLElement): Promise<void> {
 body.textContent = '';
 body.append(onlineFeatureEl2('p', 'online-feature-lead', '受け取れるプレゼントの一覧です。'));
 const list = onlineFeatureEl2('div', 'present-list');
-list.append(onlineFeatureEl2('p', 'online-feature-p', '読み込み中…'));
+list.append(onlineStateCard('読み込み中…', { loading: true }));
 body.append(list);
 onlineProcessPendingPresentGrants();
 const result = await onlineApi('GET', '/api/v1/presents');
 const items = result.body && Array.isArray(result.body.presents) ? result.body.presents : null;
 list.textContent = '';
 if (result.status !== 200 || !items) {
-list.append(onlineFeatureEl2('p', 'online-feature-p', result.status === 401
+list.append(onlineStateCard(result.status === 401
 ? 'セーブの自動保存を始めると使えます（設定から）。'
-: 'プレゼントを取得できませんでした。'));
+: 'プレゼントを取得できませんでした。', result.status === 401 ? undefined : { onRetry: () => { void onlineRenderPresents(body); } }));
 return;
 }
-if (items.length === 0) list.append(onlineFeatureEl2('p', 'online-feature-p', 'プレゼントはありません。'));
-for (const item of items) {
+if (items.length === 0) list.append(onlineStateCard('プレゼントはありません。'));
+// 未受取を先に並べる(受け取るものが下に埋もれないように)。同じ組の中はサーバーの順のまま。
+const sortedItems = items.slice().sort((a: any, b: any) => Number(!!a.claimed) - Number(!!b.claimed));
+for (const item of sortedItems) {
 const card = onlineFeatureEl2('div', `present-card${item.claimed ? ' claimed' : ''}`);
 const info = onlineFeatureEl2('div', 'present-info');
 info.append(onlineFeatureEl2('span', 'present-title', String(item.title || 'プレゼント')));
 // 中身が分かるときはカードに出す(受け取り済みでも出す)。旧サーバー応答では contents が無く、何も出ない。
+// 1行連結だと品目の切れ目が読み取りにくいため、品目ごとにチップで並べる。
 const contentsParts = onlinePresentContentsParts(item.contents);
-if (contentsParts.length > 0) info.append(onlineFeatureEl2('span', 'present-contents', `中身：${contentsParts.join('、')}`));
+if (contentsParts.length > 0) {
+const contents = onlineFeatureEl2('span', 'present-contents');
+contents.append(onlineFeatureEl2('span', 'present-contents-label', '中身：'));
+for (const part of contentsParts) contents.append(onlineFeatureEl2('span', 'present-content-chip', part));
+info.append(contents);
+}
 const expiry = onlineFormatDate(item.expiresAt);
-if (expiry) info.append(onlineFeatureEl2('span', 'present-expiry', `期限: ${expiry}`));
+if (expiry) {
+const remaining = onlineExpiryRemainingText(item.expiresAt);
+const expiryEl = onlineFeatureEl2('span', `present-expiry${remaining ? ' expiry-soon' : ''}`, `期限: ${expiry}${remaining}`);
+info.append(expiryEl);
+}
 card.append(info);
+const actions = onlineFeatureEl2('div', 'present-actions');
 if (item.claimed) {
-card.append(onlineFeatureEl2('span', 'present-claimed-chip', '受け取り済み'));
+actions.append(onlineFeatureEl2('span', 'present-claimed-chip', '受け取り済み'));
 // このセーブへ適用済みなら受け取り直すボタンは出さない。
 // セーブに記録が無い(初期化・復旧で中身が入っていない)場合だけ受け取り直せる。
 if (!onlinePresentAlreadyGranted(String(item.id))) {
@@ -395,17 +438,18 @@ const reclaimBtn = document.createElement('button');
 reclaimBtn.type = 'button';
 reclaimBtn.className = 'btn present-claim-btn present-reclaim-btn';
 reclaimBtn.textContent = '受け取り直す';
-reclaimBtn.addEventListener('click', () => { void onlineClaimPresent(item); });
-card.append(reclaimBtn);
+reclaimBtn.addEventListener('click', () => { void onlineClaimPresent(item, reclaimBtn); });
+actions.append(reclaimBtn);
 }
 } else {
 const claimBtn = document.createElement('button');
 claimBtn.type = 'button';
 claimBtn.className = 'btn present-claim-btn';
 claimBtn.textContent = '受け取る';
-claimBtn.addEventListener('click', () => { void onlineClaimPresent(item); });
-card.append(claimBtn);
+claimBtn.addEventListener('click', () => { void onlineClaimPresent(item, claimBtn); });
+actions.append(claimBtn);
 }
+card.append(actions);
 list.append(card);
 }
 onlineUpdateBadges(
@@ -451,16 +495,20 @@ select.append(opt);
 catLabel.append(select);
 form.append(catLabel);
 const textLabel = onlineFeatureEl2('label', 'feedback-label', '内容');
+textLabel.append(onlineFeatureEl2('span', 'feedback-hint', 'どの画面で・何が起きたか・いつ頃かを書いてもらえると助かります。'));
 const textarea = document.createElement('textarea');
 textarea.className = 'feedback-textarea';
 textarea.maxLength = 1000;
 textarea.rows = 5;
-textarea.placeholder = '内容を入力してください';
+textarea.placeholder = '例：ステージ5の村で、門の前で止まってしまいました';
 textLabel.append(textarea);
 form.append(textLabel);
 const meta = onlineFeatureEl2('div', 'feedback-meta');
 const count = onlineFeatureEl2('span', 'feedback-count', '0 / 1000');
-textarea.addEventListener('input', () => { count.textContent = `${textarea.value.length} / 1000`; });
+textarea.addEventListener('input', () => {
+count.textContent = `${textarea.value.length} / 1000`;
+count.classList.toggle('near-limit', textarea.value.length >= 900);
+});
 meta.append(count);
 form.append(meta);
 const sendBtn = document.createElement('button');
@@ -1177,7 +1225,22 @@ function onlinePresentPayloadForRescue(item: any, resultBody: any): any | null {
   return fromJson(item && item.contents);
 }
 
-async function onlineClaimPresent(item: any): Promise<void> {
+async function onlineClaimPresent(item: any, btn?: HTMLButtonElement): Promise<void> {
+// 通信中はボタンを止めて「受け取り中…」と出す(二重押しの手応えなしを防ぐ)。
+// 付与の仕組み自体は変えない(サーバー側の二重付与防止は従来どおり)。
+let restoreBtn: (() => void) | null = null;
+if (btn) {
+if (btn.disabled) return;
+const label = btn.textContent;
+btn.disabled = true;
+btn.setAttribute('aria-busy', 'true');
+btn.textContent = '受け取り中…';
+restoreBtn = () => {
+btn.disabled = false;
+btn.removeAttribute('aria-busy');
+btn.textContent = label;
+};
+}
 try {
 const result = await onlineApi('POST', `/api/v1/presents/${item.id}/claim`, {});
 if (result.status === 200) {
@@ -1251,6 +1314,8 @@ showToast('受け取れませんでした');
 }
 } catch (err) {
 showToast('通信に失敗しました');
+} finally {
+if (restoreBtn) restoreBtn();
 }
 }
 
@@ -1731,7 +1796,7 @@ iconUrl: onlineArenaFighterIcon(f),
 name: String(f.name || 'なかま'),
 level: f.level || 1,
 element: f.element,
-hpText: `HP ${Math.round(f.hp ?? f.maxHp ?? 0)}/${Math.round(f.maxHp || f.hp || 0)} / MP ${Math.round(f.mp ?? f.maxMp ?? 0)}/${Math.round(f.maxMp || 0)}`,
+hpText: `HP${Math.round(f.hp ?? f.maxHp ?? 0)}/${Math.round(f.maxHp || f.hp || 0)}・MP${Math.round(f.mp ?? f.maxMp ?? 0)}/${Math.round(f.maxMp || 0)}`,
 skillName: skill ? String(skill.name || '') : '',
 drawn: !!f.isDrawnAlly,
 }));
@@ -1830,6 +1895,20 @@ const panel = onlineArenaEl2('div', 'arena-locked');
 panel.append(onlineArenaEl2('h3', 'arena-locked-title', 'まだ遊べません'));
 panel.append(onlineArenaEl2('p', 'arena-p', onlineVersusLockedText()));
 panel.append(onlineArenaEl2('p', 'arena-note', 'お知らせ・プレゼントボックス・ご意見箱は今から使えます。'));
+// 文面で伝えるだけでなく、その場で開けるようにする(2026/12/10 UI点検)
+const lockedActions = onlineArenaEl2('div', 'arena-locked-actions');
+const announceBtn = document.createElement('button');
+announceBtn.type = 'button';
+announceBtn.className = 'btn';
+announceBtn.textContent = 'お知らせを見る';
+announceBtn.addEventListener('click', () => { onlineCloseArena(); onlineOpenAnnouncements(); });
+const presentsBtn = document.createElement('button');
+presentsBtn.type = 'button';
+presentsBtn.className = 'btn';
+presentsBtn.textContent = 'プレゼントボックス';
+presentsBtn.addEventListener('click', () => { onlineCloseArena(); onlineOpenPresents(); });
+lockedActions.append(announceBtn, presentsBtn);
+panel.append(lockedActions);
 body.append(panel);
 }
 
@@ -1861,14 +1940,14 @@ const body = document.getElementById('arena-body');
 if (!body) return;
 const seq = ++onlineArenaViewSeq;
 body.textContent = '';
-body.append(onlineArenaEl2('p', 'arena-p', '読み込み中…'));
+body.append(onlineStateCard('読み込み中…', { loading: true }));
 const meResult = await onlineApi('GET', '/api/v1/arena/me');
 if (seq !== onlineArenaViewSeq) return;
 body.textContent = '';
 if (meResult.status !== 200) {
-body.append(onlineArenaEl2('p', 'arena-p', meResult.status === 401
+body.append(onlineStateCard(meResult.status === 401
 ? 'セーブの自動保存を始めると使えます（設定から）。'
-: 'みんなと対戦の情報を取得できませんでした。'));
+: 'みんなと対戦の情報を取得できませんでした。', meResult.status === 401 ? undefined : { onRetry: () => { void onlineRenderArenaHome(); } }));
 return;
 }
 const me = meResult.body || {};
@@ -1881,6 +1960,16 @@ record.append(onlineArenaEl2('span', 'arena-record-text', eligible
 ? `${onlineArenaRecordText(me)}${registered ? '（編成登録済み）' : '（編成未登録）'}`
 : '今のセーブは検証を通っていないため、みんなと対戦に参加できません。'));
 body.append(record);
+
+// スマホ横持ちでは対戦セクションが下の方にあるため、戦績のすぐ下にも
+// 同じ「対戦相手を探す」を置く(表示は高さの低い横画面だけ。2026/12/10 UI点検)
+const quickFindBtn = document.createElement('button');
+quickFindBtn.type = 'button';
+quickFindBtn.className = 'btn arena-main-btn arena-find-btn arena-quick-find';
+quickFindBtn.textContent = '対戦相手を探す';
+quickFindBtn.disabled = !eligible;
+quickFindBtn.addEventListener('click', () => { void onlineFindArenaOpponent(); });
+body.append(quickFindBtn);
 
 // 2026/12/10 追加(勝利節目報酬): 3勝ごとの報酬と「あとN勝で次の報酬」表示
 const rewardsSection = onlineArenaEl2('section', 'arena-section');
@@ -1896,14 +1985,14 @@ partySection.append(onlineArenaEl2('p', 'arena-p', 'いまの仲間編成が登�
 partySection.append(onlineArenaMyPartyCards());
 const registerBtn = document.createElement('button');
 registerBtn.type = 'button';
-registerBtn.className = 'btn arena-main-btn';
+registerBtn.className = 'btn arena-main-btn arena-register-btn';
 registerBtn.textContent = '編成を登録する';
 registerBtn.disabled = !eligible;
 registerBtn.addEventListener('click', () => { void onlineRegisterArenaParty(); });
 partySection.append(registerBtn);
 body.append(partySection);
 
-const battleSection = onlineArenaEl2('section', 'arena-section');
+const battleSection = onlineArenaEl2('section', 'arena-section arena-battle-section');
 battleSection.append(onlineArenaEl2('h3', 'arena-section-title', '対戦'));
 battleSection.append(onlineArenaEl2('p', 'arena-p', '相手の編成は、相手の技や見た目そのままで登場します。アイテム・捕獲・にげる・栄養コンボは使えません（総攻撃は使えます）。'));
 const findBtn = document.createElement('button');
@@ -2307,6 +2396,7 @@ const stopSearchTimer = () => { if (searchTimer !== null) { window.clearInterval
 if (body) {
 body.textContent = '';
 const searchPanel = onlineArenaEl2('div', 'arena-searching');
+searchPanel.append(onlineArenaEl2('span', 'online-spinner arena-search-spinner'));
 searchPanel.append(onlineArenaEl2('p', 'arena-searching-title', '相手を探しています…'));
 const searchCount = onlineArenaEl2('p', 'arena-searching-count', '0秒');
 searchPanel.append(searchCount);

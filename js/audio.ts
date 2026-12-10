@@ -83,6 +83,8 @@ const SE_SAMPLE_PATHS: Record<string, string> = {
   eat: 'audio/se/eat.bin',
   shipWhistle: 'audio/se/ship_whistle.bin',
   shipCrash: 'audio/se/ship_crash.bin',
+  // 2026/12/10 追加(敵船の気づき表示): 効果音ラボ「警告音1」
+  enemyNotice: 'audio/se/enemy_notice.bin',
   warpSe: 'audio/se/warp.bin',
   // 2026/12/09 効果音見直し: 属性技の質感を属性に合った実音源へ差し替え
   fireMagic: 'audio/se/fire_magic.bin',
@@ -400,6 +402,8 @@ const SFX: Record<string, (...args: any[]) => void> = {
   shipWhistle() { if (!playSample('shipWhistle', 0.45)) { sweep(220, 330, 0.4, 'triangle', 0.12); } },
   /** 敵船との接触 (2026/12/08 追加、効果音ラボ「船が岩に衝突」) */
   shipCrash()   { if (!playSample('shipCrash', 0.6)) { noiseBurst(0.25, 900, 200, 'lowpass', 0.2); } },
+  /** 敵船がこちらに気づいたときの発見音 (2026/12/10 追加) */
+  enemyNotice() { if (!playSample('enemyNotice', 0.55)) { beep(1320, 0.07, 'square', 0.12); beep(1320, 0.07, 'square', 0.12, 0.11); beep(1760, 0.09, 'square', 0.12, 0.22); } },
   /** 崩れる音 (最終ボス撃破など) */
   collapse()    { if (!playSample('collapse', 0.5)) { noiseBurst(0.4, 600, 150, 'lowpass', 0.16); } },
   /** 海図・図鑑を開く紙の音 */

@@ -61,6 +61,7 @@
 | audio/se/eat.bin | お菓子を食べる1.mp3 | 食べる音 |
 | audio/se/ship_whistle.bin | 大型船の汽笛1.mp3 | 出航の汽笛 |
 | audio/se/ship_crash.bin | 船が岩に衝突.mp3 | 敵船との接触音 |
+| audio/se/enemy_notice.bin | 警告音1.mp3（warning1.mp3） | 敵船の発見音（2026/12/10 追加。1.3秒に切り詰め・−16 LUFS・XORの.bin） |
 | audio/se/warp.bin | ワープ.mp3 | ワープ音 |
 | audio/se/flee.bin | ピューンと逃げる.mp3 | 逃走の試みの音 |
 | audio/se/fall.bin | バタンと倒れる.mp3 | 敵を倒したときの落下音 |

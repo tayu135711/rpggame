@@ -291,7 +291,7 @@ console.log('\n[11] とくぎの数値が仕様通り (ドリフト防止・数�
   check('火・だいばくはつ: 全体・倍率1.15', /fire:\s*\{[^}]*dmgMult: 1\.15, aoe: true/.test(skillsBlock));
   check('水・いやしのしずく: 回復32%', /water:\s*\{[^}]*healPct: 0\.32/.test(skillsBlock));
   check('自然・みどりのまもり: 防御0.7・3ターン', /nature:\s*\{[^}]*defBuffMult: 0\.7, buffTurns: 3/.test(skillsBlock));
-  check('闇・のろいのことば: 攻撃0.6・2ターン・命中85%', /dark:\s*\{[^}]*atkDebuffMult: 0\.6, debuffTurns: 2, hitRate: 0\.85/.test(skillsBlock));
+  check('闇・のろいのことば: 攻撃0.6・2ターン・命中95%', /dark:\s*\{[^}]*atkDebuffMult: 0\.6, debuffTurns: 2, hitRate: 0\.95/.test(skillsBlock));
   check('光・せいなるひかり: 全員復活55%', /light:\s*\{[^}]*revivePct: 0\.55, reviveAll: true/.test(skillsBlock));
   check('おにぎりロードは HP6000・攻撃52 (2026/12/07 弱体化)', /const STAGE11_BOSS_ATK = 52;/.test(configSrc) && /const STAGE11_BOSS_HP\s+= 6000;/.test(configSrc));
   check('とくぎの基礎威力ボーナスは1.3(攻撃技だけ)', /const SKILL_ATTACK_POWER_BONUS = 1\.3;/.test(configSrc) && /\* SKILL_ATTACK_POWER_BONUS/.test(commandsSrc));

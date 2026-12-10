@@ -953,7 +953,8 @@ test('仲間側のdispelが敵側と同じくatk/def/spd/critの4種を打ち消
   const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'battle-commands.ts'), 'utf8');
   const dispelIdx = src.indexOf("typeRef.ultimateEffect === 'dispel'");
   assert.ok(dispelIdx !== -1, '仲間側dispel分岐が見つかること');
-  const body = src.slice(dispelIdx, dispelIdx + 500);
+  const body = src.slice(dispelIdx, dispelIdx + 900);
+  assert.ok(body.includes('rollUltDebuff()'), '強化打ち消しも対象ごとに付与確率で判定すること(2026-12-10 阻害の確率化)');
   assert.ok(body.includes('spdBuffTurns') && body.includes('critBuffTurns'), 'spd/critバフも打ち消し対象に含まれていること');
 });
 

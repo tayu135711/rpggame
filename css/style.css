@@ -366,7 +366,7 @@
 @media (orientation: landscape) and (max-height: 500px) {
   .pvp-dialog { max-height: min(96dvh, 900px); padding: 12px 16px; }
   .pvp-overlay:not(.is-battle) .pvp-dialog-header { top: -12px; padding-top: 12px; margin-top: -12px; padding-bottom: 6px; }
-  .pvp-room-lead { margin-top: 6px; font-size: var(--fs-sm); }
+  .pvp-room-lead { display: none; }
   .pvp-room-grid { gap: 8px; margin: 8px 0; }
   .pvp-room-card { padding: 10px; gap: 6px; }
   .pvp-room-card-text { font-size: var(--fs-xs); line-height: 1.5; }
@@ -14649,10 +14649,10 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   #ally-draw-canvas { width: min(46vw, calc(100dvh - 56px), 260px); border-width: 2px; box-shadow: 3px 3px 0 var(--ink); }
   #ally-draw-controls { gap: 2px; }
   .ally-draw-section-title { display: none; }
-  .ally-draw-swatch { width: 40px; height: 40px; border-width: 2px; box-shadow: 2px 2px 0 var(--ink); }
-  .ally-draw-swatch::after { width: 6px; height: 6px; margin: 17px auto 0; }
-  #ally-draw-palette { gap: 4px; }
-  .ally-draw-brush { min-height: 40px; padding: 2px; gap: 0; }
+  .ally-draw-swatch { width: 36px; height: 36px; border-width: 2px; box-shadow: 2px 2px 0 var(--ink); }
+  .ally-draw-swatch::after { width: 6px; height: 6px; margin: 15px auto 0; }
+  #ally-draw-palette { gap: 4px; grid-template-columns: repeat(5, 36px); }
+  .ally-draw-brush { min-height: 36px; padding: 2px; gap: 0; }
   .ally-draw-brush span { font-size: 12px; }
   .ally-draw-brush small { font-size: var(--fs-xs); line-height: 1.1; }
   .ally-draw-size { min-height: 36px; }

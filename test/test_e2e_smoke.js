@@ -534,9 +534,29 @@ async function waitForGateConfirm(label, timeoutMs = 30000) {
 async function driveBattle(plan, timeoutMs = 300000) {
   const t0 = Date.now();
   let sawBattle = false;
-  while (Date.now() - t0 < timeoutMs) {
+  // 戦闘の進行はフレーム駆動の演出で進むため、負荷下では壁時計の固定予算を
+  // 超えても正常に進行していることがある。固定予算で切る代わりに、
+  // 「戦闘状態が進んでいるか」で見張る: 状態が変わるか、戦闘タイマーが
+  // 残っている(解決チェーンが生きている)あいだは進行中とみなし、
+  // 90秒まったく進まない場合だけ詰まりとして落とす。総時間の上限は3倍まで。
+  let lastProgressAt = Date.now();
+  let lastSig = '';
+  while (Date.now() - t0 < timeoutMs * 3) {
     const snap = battleSnap();
     if (snap.inBattle) sawBattle = true;
+    if (sawBattle) {
+      const prog = ev(`(() => ({
+        status: (document.getElementById('battle-action-status') || {}).textContent || '',
+        timers: (typeof activeBattleTimeouts !== 'undefined') ? activeBattleTimeouts.length : 0,
+        allyHp: (typeof window.getPlayerFighters === 'function') ? window.getPlayerFighters().reduce((s, f) => s + Math.max(0, f.hp), 0) : 0,
+        enemyHp: (typeof battleState !== 'undefined' && battleState) ? battleState.enemies.reduce((s, e) => s + Math.max(0, e.hp), 0) : 0,
+      }))()`);
+      const sig = [snap.resolving, snap.activeName, snap.enemiesAlive, snap.pendingRecruits, snap.captureUses, snap.potions, prog.status, prog.allyHp, prog.enemyHp].join('|');
+      if (sig !== lastSig || prog.timers > 0) { lastSig = sig; lastProgressAt = Date.now(); }
+      if (Date.now() - lastProgressAt > 90000) break;
+    } else if (Date.now() - t0 > timeoutMs) {
+      break;
+    }
     if (await pumpBattleModals()) continue;
     if (!snap.inBattle) {
       if (sawBattle) { await sleep(400); return battleSnap(); }

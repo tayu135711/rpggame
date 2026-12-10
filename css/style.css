@@ -17006,6 +17006,13 @@ body .ally-card.compact {
   /* スマホ横持ちのコンパクトカードは1行の帯にする(名前・HPバー・HP数値・MP数値)。
      2列グリッドだと名前が1文字ずつ縦に折れてカードが伸び、戦闘画面が消えていたため */
   .ally-group-compact .ally-group-cards { display: flex; flex-direction: column; gap: 2px; }
+  body .ally-card .ally-card-name {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    overflow-wrap: anywhere;
+    line-height: 1.15;
+  }
   body .ally-card.compact {
     display: flex;
     flex-wrap: nowrap;
@@ -17017,7 +17024,7 @@ body .ally-card.compact {
   .ally-card.compact .ally-card-icon-wrap { display: none; }
   .ally-card.compact .ally-card-level { display: none; }
   .ally-card.compact .ally-card-bot { display: none; }
-  .ally-card.compact .ally-card-name {
+  body .ally-card.compact .ally-card-name {
     flex: 0 0 96px;
     min-width: 0;
     font-size: var(--fs-xs);

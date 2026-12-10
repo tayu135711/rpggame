@@ -152,6 +152,9 @@ interface SaveData {
   // 2026/12/08 追加(H-5): プレゼントの付与済みID。クラウド同期で端末またぎの
   // 二重付与を防ぐ。旧セーブには無いので任意項目(無ければ空として読む)。
   claimedPresentIds?: string[];
+  // 2026/12/10 追加(みんなと対戦の勝利節目報酬): 受け取り済みの節目(勝利数)。
+  // サーバー側の記録が正だが、付与と記録を同じセーブ書き込みで確定させるため持つ。
+  claimedArenaRewardMilestones?: number[];
   // 2026/12/09 追加(ボスラッシュ20連戦): 最高連勝・制覇・節目受取・手紙・感謝シーン実施済み。
   // 旧セーブには無いので任意項目(無ければ初期値)。旧ボスラッシュ bossRush とは別項目。
   bossRushGate?: {
@@ -566,7 +569,7 @@ const SAVE_KNOWN_FIELDS = new Set<string>([
   'trainer', 'party', 'box', 'equipInventory',
   'signatureEquipInventory', 'signatureEquipObtained',
   'stages', 'openedChests', 'pressedSwitches', 'brokenCrackedWalls',
-  'stage12SolvedRooms', 'storyItems', 'storyFlags', 'claimedPresentIds',
+  'stage12SolvedRooms', 'storyItems', 'storyFlags', 'claimedPresentIds', 'claimedArenaRewardMilestones',
   'stamina', 'lastStaminaTick', 'pendingFoodPoisons',
   'fishCount', 'fishFoodCount',
   'loginBonusLastDate', 'loginBonusClaimedDays', 'loginBonusCyclesCompleted',
@@ -642,6 +645,7 @@ function buildSaveData(): SaveData {
     storyFlags: (typeof storyFlags !== 'undefined') ? storyFlags : {},
     // 2026/12/08 追加(H-5): プレゼント付与済みID(任意項目。旧クライアントは無視する)
     claimedPresentIds: (typeof claimedPresentIds !== 'undefined') ? Array.from(claimedPresentIds) : [],
+    claimedArenaRewardMilestones: (typeof claimedArenaRewardMilestones !== 'undefined') ? Array.from(claimedArenaRewardMilestones) : [],
     // 2026/07/26 追加: スタミナ
     stamina: (typeof stamina !== 'undefined') ? stamina : MAX_STAMINA,
     lastStaminaTick: (typeof lastStaminaTick !== 'undefined') ? lastStaminaTick : Date.now(),
@@ -1002,6 +1006,7 @@ function migrateSaveData(data: SaveData): SaveData {
       if ((data as any)[key] === undefined) (data as any)[key] = value;
     };
     fillIfMissing('claimedPresentIds', []);
+    fillIfMissing('claimedArenaRewardMilestones', []);
     fillIfMissing('signatureEquipInventory', []);
     fillIfMissing('signatureEquipObtained', []);
     fillIfMissing('brokenCrackedWalls', []);
@@ -1332,6 +1337,16 @@ function loadGame(showMsg: boolean = true): boolean {
       } catch (err) { /* 移行できなくても読み込み自体は続ける */ }
     }
     window.claimedPresentIds = claimedPresentIds;
+  }
+
+  // --- みんなと対戦の勝利節目報酬の受け取り済み節目 (2026/12/10 追加) ---
+  if (typeof claimedArenaRewardMilestones !== 'undefined') {
+    claimedArenaRewardMilestones = new Set(
+      Array.isArray((data as any).claimedArenaRewardMilestones)
+        ? (data as any).claimedArenaRewardMilestones.filter((x: unknown) => typeof x === 'number')
+        : [],
+    );
+    (window as any).claimedArenaRewardMilestones = claimedArenaRewardMilestones;
   }
 
   // --- 見た会話の記録 (2026/07/26 追加) ---

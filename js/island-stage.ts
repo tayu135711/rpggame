@@ -1765,7 +1765,27 @@ function playDepartureCutscene(setupFn: () => void, destStageNo?: number | null)
     islandPlayer.rotation.y = playerBoardStartRotY;
 
     if (typeof window.consumeActiveMeal === 'function') window.consumeActiveMeal();
-    setupFn();
+    // 2026/12/10 修正(島オーバーレイ残留の根治): セットアップ関数が例外を投げると
+    // closeIslandOverlay() に到達せず、島オーバーレイが表示されたまま残り、
+    // メインループが島分岐を取り続けてフィールド更新が止まっていた
+    // (e2eの「島オーバーレイ残留でフィールド更新が止まる」の正体)。
+    // セットアップに失敗したら島へ戻して通常操作を再開し、再出発できるようにする。
+    try {
+      setupFn();
+    } catch (err) {
+      console.error('ステージのセットアップに失敗しました', err);
+      openingCutscenePlaying = false; // 通常の移動入力・カメラ追従を再開
+      if (fadeEl) {
+        fadeEl.style.transition = 'none';
+        fadeEl.classList.remove('hidden');
+        void fadeEl.offsetHeight;
+        fadeEl.style.transition = `opacity ${FADE_MS}ms ease`;
+        requestAnimationFrame(() => fadeEl.classList.add('hidden')); // 暗転を解いて島を見せる
+      }
+      openIslandOverlay();
+      showToast('ステージへ行けなかった……島に戻ったよ');
+      return;
+    }
     closeIslandOverlay();
     openingCutscenePlaying = false; // 通常の移動入力・カメラ追従を再開
 
@@ -2093,6 +2113,9 @@ function openIslandOverlay() {
   // スイートポテトの出迎えと3トーンの返事を出す(ステージごとに1回。タイトル表示中は出さない)
   setTimeout(() => {
     try {
+      // 2026/12/10 修正: 900msの間に島を出ていたら出迎えを出さない
+      // (探索中に会話が始まるのを防ぐ。既読フラグも立てないので次回帰還で出る)
+      if (!islandOverlayOpen) return;
       if (document.body.classList.contains('title-screen-active')) return;
       if (typeof showDialogue !== 'function' || typeof storyFlags === 'undefined') return;
       if (typeof dialogueOpen !== 'undefined' && dialogueOpen) return;

@@ -6120,6 +6120,10 @@ function maybeTriggerBossPhase2(e: BattleEnemy): void {
     if (typeof window.showBattleResultCentered === 'function') window.showBattleResultCentered(lineText, 'bossline');
     if (typeof window.log === 'function') window.log(`<span style="color:var(--red);">${lineText}</span>`);
     if (typeof window.SFX !== 'undefined' && typeof window.SFX.dialogueBlip === 'function') window.SFX.dialogueBlip(0.05);
+    // 2026/12/10 追加(音): 菌王の覚醒復活のセリフ「まだだ……！」に声「まだまだ！」を合わせる。
+    if ((e.enemyTypeIdx as number) === 54 && typeof window.SFX !== 'undefined' && typeof window.SFX.voice === 'function') {
+      window.SFX.voice('vNotYet');
+    }
   }
   // 第2形態への移行時に専用台詞を一度だけ流す。主人公以外の会話と同じ
   // 「ほにゃほにゃ」系の発声チップも、台詞ごとに鳴らす。
@@ -6139,6 +6143,20 @@ function maybeTriggerBossPhase2(e: BattleEnemy): void {
           window.SFX.dialogueBlip(index % 2 === 0 ? 0.05 : -0.04);
         }
       }, 360 + index * 620);
+      // 2026/12/10 追加(音): 菌王の覚醒セリフに声を合わせる。
+      // 1行目「ぐおおお……！」→「ぐおっ！」、2行目「腐らせてやる……」→「手加減せんかい！」。
+      // 声同士が重ならないよう、表示より620ms遅らせて鳴らす。
+      if ((e.enemyTypeIdx as number) === 54) {
+        const voiceName = index === 0 ? 'vRoar' : index === 1 ? 'vNoMercy' : '';
+        if (voiceName) {
+          setBT(() => {
+            if (!window.battleState || e.alive === false || !e.isPhase2) return;
+            if (typeof window.SFX !== 'undefined' && typeof window.SFX.voice === 'function') {
+              window.SFX.voice(voiceName);
+            }
+          }, 980 + index * 620);
+        }
+      }
     });
   }
   // 2026/12/04 追加: のこりび菌王の覚醒だけは、変身の頂点(大きさの変化が跳ねる頃)に
@@ -6348,7 +6366,10 @@ function maybeTransformKinKingForm(e: BattleEnemy): boolean {
       : newFormNo === 2 ? '菌王ビブリオ大王 第2形態！'
       : '菌王ビブリオ大王 最終形態！', nextType.element);
   }
-  // 2026/12/08 変更(音): 菌王の形態変化の声 (第2形態「どう料理してやろうかのう」/ 最終形態「年寄りだと甘く見たな？」)
+  // 2026/12/10 変更(音): 菌王の形態変化の声をセリフと一致させる。
+  // 第2形態「どう料理してやろうかのう」/ 最終形態「年寄りだと甘く見たな？」は
+  // 中央表示のセリフと同時に出るため即座に鳴らす。第1形態は中央表示が無いため、
+  // セリフ行「ようやく……封印が、とけた……。」が流れるタイミングで下のループ内から鳴らす。
   if (typeof SFX !== 'undefined' && typeof (SFX as any).voice === 'function') {
     if (newFormNo === 2) (SFX as any).voice('vCookTaunt');
     else if (newFormNo === 3) (SFX as any).voice('vOldmanTaunt');
@@ -6378,6 +6399,11 @@ function maybeTransformKinKingForm(e: BattleEnemy): boolean {
         }
         if (typeof window.SFX !== 'undefined' && typeof window.SFX.dialogueBlip === 'function') {
           window.SFX.dialogueBlip(index % 2 === 0 ? 0.05 : -0.04);
+        }
+        // 2026/12/10 追加(音): 第1形態移行は「ようやく……封印が、とけた……。」の行で
+        // 本性をあらわす声「ヒッヒッヒ、死ぬがよい！」を鳴らす(セリフが出るタイミングに合わせる)。
+        if (newFormNo === 1 && index === 1 && typeof window.SFX !== 'undefined' && typeof window.SFX.voice === 'function') {
+          window.SFX.voice('vVillain');
         }
       }, 360 + index * 620);
     });

@@ -101,6 +101,11 @@ const SE_SAMPLE_PATHS: Record<string, string> = {
   vOldmanDefeat: 'audio/se/v_oldman_defeat.bin',
   vVillain: 'audio/se/v_villain.bin',
   vDodge: 'audio/se/v_dodge.bin',
+  // 2026/12/10 追加(音): 菌王のセリフと声の一致。ため時は「食らい尽くせ！」、
+  // 覚醒復活は「ぐおっ！」「手加減せんかい！」をセリフの場面に合わせて追加した。
+  vDevour: 'audio/se/v_devour.bin',
+  vRoar: 'audio/se/v_roar.bin',
+  vNoMercy: 'audio/se/v_no_mercy.bin',
   // 2026/12/10 変更(音): トレーナーの声を性別と一致させる付け替え。
   // 元素材のキャラ帰属(効果音ラボ公式)で判定し、名前も実態に合わせた。
   vGirlDefeat: 'audio/se/v_girl_defeat.bin',

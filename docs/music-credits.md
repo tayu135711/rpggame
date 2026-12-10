@@ -56,7 +56,10 @@
 | boss15.bin | Raid2 | PeriTune | PeriTune | boss15（ステージ15ボス 高野豆腐将軍） |
 | boss103.bin | Flap2 | PeriTune | PeriTune | boss103（イベント103ボス ねむたげフランスパン元帥） |
 | boss104.bin | Crisis | PeriTune | PeriTune | boss104（イベント104ボス 冷凍庫の番人） |
-| strong_enemy.bin | Fight2 | PeriTune | PeriTune | strongEnemy（緊張グループの通常戦闘曲。ステージ7・9・10・11・12・16・17の雑魚戦、stage9探索、boss10） |
+| strong_enemy.bin | Fight2 | PeriTune | PeriTune | strongEnemy（緊張グループの通常戦闘曲。ステージ7・9・10・11・12・16・17の雑魚戦、boss10） |
+| ending.bin | PV_Emotional | PeriTune | PeriTune | ending（エンディング。2026-12-10 タイトル曲の使い回しから差し替え） |
+| village.bin | Village_Fete | PeriTune | PeriTune | village（各ステージの村エリア。2026-12-10 島の曲「夕餉の街並み」から分離） |
+| stage9.bin | Limpid_Water | PeriTune | PeriTune | stage9（ステージ9探索中。2026-12-10 戦闘曲Fight2の探索流用から差し替え） |
 
 曲名「（タグなし）」の4曲（box、peaceful_stage、shop、stage_clear）は、
 ファイルのタグ（アルバム=MusMus、アーティスト=watson）で配布元を確認済み。

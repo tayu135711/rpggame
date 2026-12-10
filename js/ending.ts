@@ -140,7 +140,7 @@ function showEnding(onClose?: () => void): void {
     closeBtn.style.display = 'block';
   });
 
-  if (typeof playBgm === 'function' && typeof BGM_PATHS !== 'undefined') playBgm(BGM_PATHS.title);
+  if (typeof playBgm === 'function' && typeof BGM_PATHS !== 'undefined') playBgm(BGM_PATHS.ending || BGM_PATHS.title);
 }
 
 /** ステージ17を最後までクリアした時に呼ぶ。まだ見ていなければ、島へ戻る時に流す */

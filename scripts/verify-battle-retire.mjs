@@ -253,6 +253,25 @@ try {
     const rr = run?.getBoundingClientRect();
     const overlap = (a, c) => !!a && !!c && a.left < c.right && c.left < a.right && a.top < c.bottom && c.top < a.bottom;
     const cards = Array.from(document.querySelectorAll('.ally-card')).map((el) => el.getBoundingClientRect());
+    // 2026/12/10 追加(配置変更): コマンドボタン全件との距離を測り、誤タップしにくい分離を数値で示す。
+    // 距離は矩形同士の最短距離(重なっていれば0)。あわせて「リタイアは画面左側・コマンドは右側」の
+    // 左右分離と、コマンド欄の外にあることも確認する
+    const cmdIds = ['btn-normal-atk', 'btn-skill', 'btn-all-out', 'btn-magic-fork', 'btn-item', 'btn-defend', 'btn-capture', 'btn-run', 'btn-cmd-back'];
+    const gapTo = (a, c) => {
+      if (!a || !c) return null;
+      const dx = Math.max(c.left - a.right, a.left - c.right, 0);
+      const dy = Math.max(c.top - a.bottom, a.top - c.bottom, 0);
+      return Math.round(Math.hypot(dx, dy));
+    };
+    const cmdRects = cmdIds.map((id) => {
+      const el = document.getElementById(id);
+      const cr = el?.getBoundingClientRect();
+      return { id, rect: cr && cr.width > 0 && cr.height > 0 ? cr : null };
+    }).filter((x) => x.rect);
+    const gaps = cmdRects.map((x) => ({ id: x.id, gap: gapTo(r, x.rect) }));
+    const minGap = gaps.length ? Math.min(...gaps.map((g) => g.gap)) : null;
+    const actions = document.getElementById('battle-actions');
+    const actionsRect = actions?.getBoundingClientRect();
     return {
       visible: !!r && r.width > 0 && r.height > 0,
       disabled: !!b?.disabled,
@@ -260,6 +279,13 @@ try {
       label: b?.textContent?.trim(),
       inViewport: !!r && r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight,
       overlapsCard: cards.some((c) => overlap(r, c)),
+      outsideActions: !!b && !!actions && !actions.contains(b),
+      overlapsCommand: cmdRects.some((x) => overlap(r, x.rect)),
+      minGapToCommand: minGap,
+      gaps,
+      retireCenterX: r ? Math.round(r.left + r.width / 2) : null,
+      actionsLeft: actionsRect ? Math.round(actionsRect.left) : null,
+      viewportW: innerWidth,
       rect: r ? { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) } : null,
       runRect: rr ? { x: Math.round(rr.x), y: Math.round(rr.y) } : null,
     };
@@ -312,6 +338,12 @@ try {
   check('PC: リタイアボタンが見えて押せる', m1?.visible && !m1.disabled && m1.label === 'リタイア');
   check('PC: リタイアボタンが画面内にある', m1?.inViewport === true);
   check('PC: リタイアボタンが味方カードと重ならない', m1?.overlapsCard === false);
+  // 2026/12/10 追加(配置変更): 誤タップ防止の分離を数値で固定する。コマンドボタンとの最短距離が
+  // 十分に離れていること(隣接グリッドの間隔6pxとは桁違い)、左右で分かれていることを見る
+  check('PC: リタイアはコマンド欄の外にある', m1?.outsideActions === true);
+  check('PC: リタイアがコマンドボタンと重ならない', m1?.overlapsCommand === false);
+  check('PC: リタイアとコマンドボタンの最短距離が100px以上ある', typeof m1?.minGapToCommand === 'number' && m1.minGapToCommand >= 100, 'minGap=' + m1?.minGapToCommand);
+  check('PC: リタイアは画面左側・コマンド欄は右側にある', m1?.retireCenterX < m1?.viewportW / 2 && m1?.actionsLeft > m1?.viewportW / 2);
   await shot('retire-pc-battle.png');
 
   await clickSel('#battle-menu-button');
@@ -431,7 +463,23 @@ try {
   check('SP: リタイアボタンが見えて押せる', mSp?.visible && !mSp.disabled);
   check('SP: リタイアボタンが画面内にある', mSp?.inViewport === true);
   check('SP: リタイアボタンが味方カードと重ならない', mSp?.overlapsCard === false);
+  // 2026/12/10 追加(配置変更): スマホ横持ちでも誤タップしにくい分離であることを数値で固定する
+  check('SP: リタイアはコマンド欄の外にある', mSp?.outsideActions === true);
+  check('SP: リタイアがコマンドボタンと重ならない', mSp?.overlapsCommand === false);
+  check('SP: リタイアとコマンドボタンの最短距離が100px以上ある', typeof mSp?.minGapToCommand === 'number' && mSp.minGapToCommand >= 100, 'minGap=' + mSp?.minGapToCommand);
+  check('SP: リタイアは画面左側・コマンド欄は右側にある', mSp?.retireCenterX < mSp?.viewportW / 2 && mSp?.actionsLeft > mSp?.viewportW / 2);
   await shot('retire-sp-battle.png');
+  // 2026/12/10 追加(配置変更): もう1つのスマホ横持ちサイズ(915×412)でも分離を測る
+  await page.setViewportSize({ width: 915, height: 412 }).catch(() => {});
+  await sleep(1200);
+  const mSp2 = await measureRetire();
+  logLine('  measure(915x412): ' + JSON.stringify(mSp2));
+  check('SP2: リタイアボタンが画面内にある', mSp2?.inViewport === true);
+  check('SP2: リタイアがコマンドボタン・味方カードと重ならない', mSp2?.overlapsCommand === false && mSp2?.overlapsCard === false);
+  check('SP2: リタイアとコマンドボタンの最短距離が100px以上ある', typeof mSp2?.minGapToCommand === 'number' && mSp2.minGapToCommand >= 100, 'minGap=' + mSp2?.minGapToCommand);
+  await shot('retire-sp2-battle.png');
+  await page.setViewportSize({ width: 844, height: 390 }).catch(() => {});
+  await sleep(800);
   await clickSel('#battle-menu-button');
   await sleep(600);
   await shot('retire-sp-menu.png');

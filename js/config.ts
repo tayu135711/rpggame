@@ -2004,7 +2004,7 @@ const BGM_PATHS: Record<string, string> = {
   // フォールバックによりステージ1(ケーキのしま)の曲が流用されてしまっていたバグを修正。
   stage8:     'audio/title.bin',          // ステージ8 (パン屋さんの島) 探索中(title.mp3と同一音源のため統合)
   boss8:      'audio/boss_alt2.bin',        // ステージ8ボス(大あくびフランスパン将軍)。2026/12/02 差し替え: 仮のstage_generic1から、将軍らしい重みのあるboss_alt2へ(新しいmp3は無いので既存曲で対応)
-  stage9:     'audio/strong_enemy.bin',  // ステージ9(カニロードの城)の衛兵隊長3連戦+タケオ戦。玉座の間の緊張感に合わせて緊張グループ曲(2026/12/10 Fight2復活で統一)
+  stage9:     'audio/stage9.bin',        // ステージ9(カニロードの城)探索中 (2026/12/10 PeriTune「Limpid_Water」へ差し替え。戦闘曲Fight2の探索流用を解消。衛兵隊長3連戦+タケオ戦は戦闘側の緊張グループ曲のまま)
   boss9:      'audio/boss_alt3.bin',     // ステージ9 本当のボス(カニロード)。同じ蟹系ボスのケガ二マン(boss4)と共通の曲にすることで、蟹一族つながりを意図的に持たせている
   stageClear: 'audio/stage_clear.bin',   // ステージクリア時(1回だけ再生)
   shrine:     'audio/stage10.bin', // 学びの回廊: 神社用BGM (2026/12/09 stage10と合わせてPeriTune「Strategy4」へ)
@@ -2059,7 +2059,8 @@ const BGM_PATHS: Record<string, string> = {
   // 以前は村エリアでもダンジョン探索用BGMをそのまま流用していて、
   // 「村なのに探索中と同じ緊張感の曲」で無機質に感じる、との指摘を受けて分離した。
   // 村エリアの共通BGM(island.mp3と同一音源のため、2026/11/30にplaza.mp3から統合)。
-  village:    'audio/island.bin',       // 各ステージの村エリア(ダンジョン入口の安全地帯)共通BGM(island.mp3と同一音源のため統合)
+  village:    'audio/village.bin',       // 各ステージの村エリア(ダンジョン入口の安全地帯)共通BGM (2026/12/10 PeriTune「Village_Fete」へ差し替え。島の曲との使い回しを解消。島と広場は現行のまま)
+  ending:     'audio/ending.bin',        // エンディング (2026/12/10 PeriTune「PV_Emotional」へ差し替え。タイトル曲の使い回しを解消)
 
   // --- 予備・未使用の音源(将来のイベント用に確保) ---
   // 2026/09/03 整理: strongEnemy/desert/dragonStage/autumnForest/
@@ -2178,16 +2179,23 @@ const BOSS_CATCH_PENALTY = 0.4; // 2026/08/03 修正: 捕獲確率が高すぎ�
  * セーブデータ (2026/07/24 追加)
  * SAVE_KEY: localStorageのキー。プレイヤーのデータを消さないために変更しない。
  * SAVE_VERSION: data.version フィールドで管理するスキーマバージョン。
- *   フィールド追加など互換性を保つ変更はそのままでよい。
- *   フィールドを削除したり型を変えたりする「破壊的変更」を行うときだけここを上げる。
- *   save.js の migrateSaveData() に v(前) → v(後) の変換ロジックを追記すること。
+ *   2026/12/10 変更(旧クライアントのバージョンずれ対策): 以前は「破壊的変更の
+ *   ときだけ上げる」運用だったが、項目追加後も version 4 のままだったため、
+ *   古いクライアントが新しいセーブを読み込んで保存・同期すると新項目が無言で
+ *   消えることが実測で確定した。今後は項目の追加・削除・型変更のいずれでも SAVE_VERSION を上げる。
+ *   あわせて save.ts の migrateSaveData() に v(前) → v(後) の変換(不足項目の
+ *   補完)を追記すること。未来版ガード(isFutureSaveVersion)が
+ *   古いクライアントの読み込み・上書きを止める前提になる。
  *
  * 2026/08/17: v1→v2。フィールドの追加のみで互換性は保つが、バージョン管理の
  * 土台(migrateSaveData関数)を導入するためバージョン番号を上げた。
  * 2026/12/06: v3→v4。おまつり・畑の削除に伴い、まつりの実りを換金する破壊的変更。
+ * 2026/12/10: v4→v5。v4 以降に追加された項目(プレゼント付与済み記録・家具の
+ * 効果・ボスラッシュ・無限の島・船移動・店の品揃え等)を古いクライアントの
+ * 上書きから守るため版を上げ、不足項目の補完を移行に入れた。
  */
 const SAVE_KEY     = 'capture_rpg_save_v1';
-const SAVE_VERSION = 4;
+const SAVE_VERSION = 5;
 
 /**
  * レア度別 装備ステータスボーナス (1個あたり)

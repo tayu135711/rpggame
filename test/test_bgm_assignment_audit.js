@@ -55,6 +55,9 @@ console.log('\n[緊張グループが通常戦闘曲と別音源]');
 check('strongEnemy が battle と別ファイル', BGM_PATHS.strongEnemy !== BGM_PATHS.battle, `strongEnemy=${BGM_PATHS.strongEnemy} battle=${BGM_PATHS.battle}`);
 check('緊張グループ(ステージ17)の雑魚戦曲が通常曲と異なる', getBattleBgm(17) !== BGM_PATHS.battle);
 check('通常グループ(ステージ1)の雑魚戦曲は battle', getBattleBgm(1) === BGM_PATHS.battle);
+check('ステージ9探索曲は戦闘曲Fight2と別ファイル', BGM_PATHS.stage9 !== BGM_PATHS.strongEnemy, `stage9=${BGM_PATHS.stage9}`);
+check('村の曲は島の曲と別ファイル', BGM_PATHS.village !== BGM_PATHS.island, `village=${BGM_PATHS.village}`);
+check('エンディング曲はタイトル曲と別ファイル', BGM_PATHS.ending !== BGM_PATHS.title, `ending=${BGM_PATHS.ending}`);
 check('strong_enemy.bin の実ファイルがある', fs.existsSync(path.join(root, 'audio/strong_enemy.bin')));
 
 console.log('\n[ゲインとループ設定]');

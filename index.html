@@ -394,18 +394,21 @@
         <span class="cmd-icon icon-run"></span>
         <span>にげる</span>
       </button>
-      <!-- 2026/12/09 追加(戦闘リタイア): 「にげる」の隣に置き、メニューの奥に埋もれさせない。
-           にげるが選べない戦闘でも選べる(逃走とは別扱い)。押すと確認ダイアログが出る -->
-      <button class="btn cmd retire-btn" id="btn-battle-retire-cmd" title="戦闘をあきらめて島に戻る（報酬なし）">
-        <span class="cmd-icon icon-retire"></span>
-        <span>リタイア</span>
-      </button>
       <button class="btn cmd back-btn" id="btn-cmd-back">
         <span class="cmd-icon icon-back"></span>
         <span>もどる</span>
       </button>
       <!-- 2026/08/01 削除: 属性攻撃ボタンは完全に廃止(とくぎと重複のため) -->
     </div>
+
+    <!-- 2026/12/10 変更(戦闘リタイアの配置): コマンド欄の「にげる」の隣だと誤ってタップしそう
+         という指摘を受け、コマンド欄(右下)から離して下部バーの左上に独立配置した。
+         にげるが選べない戦闘でも選べる(逃走とは別扱い)。押すと確認ダイアログが出る。
+         下部バーの子にしておくことで、対戦画面へバーごと移す既存の仕組みでもそのまま使える -->
+    <button class="btn cmd retire-btn" id="btn-battle-retire-cmd" title="戦闘をあきらめて島に戻る（報酬なし）">
+      <span class="cmd-icon icon-retire"></span>
+      <span>リタイア</span>
+    </button>
 
     <!-- 味方HPカードリスト -->
     <div id="ally-hp-list"></div>

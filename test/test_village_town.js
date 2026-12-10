@@ -186,6 +186,19 @@ for (const relPath of legacyScripts) {
    test_boot_sequence.js と同じ読み込み環境に、ステージ1の村を実際に組み立てて確認する。
 ========================================================= */
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+/** 条件が満たされるまで読み直して待つ(固定待ちの置き換え)。宝箱の付与は
+ * 550ms(金・ボス報酬は720ms)タイマーで完了するため、固定800msだと負荷時に
+ * 付与前に判定してしまう。 */
+async function waitUntil(desc, cond, timeoutMs = 15000) {
+  const t0 = Date.now();
+  for (;;) {
+    let ok = false;
+    try { ok = !!ev(cond); } catch (e) { ok = false; }
+    if (ok) return;
+    if (Date.now() - t0 > timeoutMs) throw new Error(`タイムアウト(${desc})`);
+    await sleep(50);
+  }
+}
 let passed = 0, failed = 0;
 function check(name, cond, extra) {
   if (cond) { passed++; console.log(`  [PASS] ${name}`); }
@@ -320,7 +333,7 @@ async function warm() { for (let i = 0; i < 16; i++) { ev('updateVillageTown();'
 
     // 宝箱: 開封済みは再生成で復活しない
     ev("openChest(chests.find(c => c.id === 'village-1-back'));");
-    await sleep(800);
+    await waitUntil('宝箱の付与が完了する', "openedChestIds.has('village-1-back')");
     check('宝箱を開けると開封済みIDに入る', ev("openedChestIds.has('village-1-back')"));
     ev('setupStage1();');
     check('村を作り直しても開けた宝箱は復活しない', !ev('chests.map(c => c.id)').includes('village-1-back') && ev('chests.map(c => c.id)').includes('village-1-house-a'));
@@ -347,7 +360,7 @@ async function warm() { for (let i = 0; i < 16; i++) { ev('updateVillageTown();'
     ev("vtBuy('best');");
     check('クリア後は「とっておき」を買える(星2の服。序盤の段階分けで上限は星2)', ev("openedChestIds.has('vshop:1:best')") && ev("playerEquipInventory[playerEquipInventory.length-1].rarity") === 2);
     ev("openChest(chests.find(c => c.id === 'village-1-thanks'));");
-    await sleep(800);
+    await waitUntil('お礼の宝箱の付与が完了する', "openedChestIds.has('village-1-thanks')");
     ev('setupStage1();');
     check('開けたお礼の宝箱は村を作り直しても復活しない', !ev('chests.map(c => c.id)').includes('village-1-thanks'));
     ev("window.STAGES.find(s => s.no === 2).unlocked = false;");
@@ -399,8 +412,16 @@ async function warm() { for (let i = 0; i < 16; i++) { ev('updateVillageTown();'
     check('宝箱がまだなので、ゲートは閉じたまま', ev('villageGateBlocked()') === true);
     noDlg();
     ev("openChest(chests.find(c => c.id === 'village-1-house-a'));");
-    await sleep(800);
-    ev('updateVillageTown();');
+    // 付与タイマー(550ms)の完了と、毎フレームの完了記録(vtTutorialTick)の両方を待つ
+    await waitUntil('宝箱の付与が完了する', "openedChestIds.has('village-1-house-a')");
+    {
+      const t0 = Date.now();
+      while (!ev("openedChestIds.has('tutorial:village1:done')")) {
+        if (Date.now() - t0 > 15000) throw new Error('タイムアウト(チュートリアル完了が記録される)');
+        ev('updateVillageTown();');
+        await sleep(50);
+      }
+    }
     check('2つとも終えるとゲートが開く(完了が記録される)', ev('villageGateBlocked()') === false && ev("openedChestIds.has('tutorial:village1:done')"));
     check('完了後の案内は「まずは奥のゲートへ」に戻る', ev('getVillageTutorialGuide()') === 'ステージ1：まずは 奥のゲートへ');
     ev('setupStage1();'); noDlg();

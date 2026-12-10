@@ -812,7 +812,9 @@ async function openBossRewardAndReturn(stageNo) {
     ev(`(() => { let s = 20261209 >>> 0; Math.random = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; })()`);
     ev(`window.battleTimeScale = 4;`);
     ev(`for (const k in SFX) { if (typeof SFX[k] === 'function') SFX[k] = () => {}; }`);
-    ev(`(() => { try { const t = getLoginBonusDate(); loginBonusLastDate = t; loginBonusDismissedDate = t; } catch (e) {} })();`);
+    // ログインボーナスは遠未来日付で抑制する。今日の日付だと実行中にJST深夜0時を
+    // 跨いだときモーダルがキューに入って後段の判定を崩す(判定は単調ガードのため遠未来でよい)
+    ev(`(() => { try { loginBonusLastDate = '2999-01-01'; loginBonusDismissedDate = '2999-01-01'; } catch (e) {} })();`);
 
     console.log('\n[タイトル → 新規開始 → 島]');
     click('#btn-title-new');

@@ -294,6 +294,22 @@ async function waitFor(desc, cond, timeoutMs = 15000) {
   }
 }
 const ev = (code) => window.eval(code);
+/** 同期が静止するまで待つ。onLocalSave は1500msデバウンスで同期PUTを予約するため、
+ * 「上書きされない」否定判定は、予約タイマーが消えて実行中でもない状態が
+ * デバウンス(1500ms)を超えて続くまで待たないと、遅れて届くPUTを見逃す。 */
+async function waitSyncQuiet(timeoutMs = 20000) {
+  const t0 = Date.now();
+  let quietSince = null;
+  for (;;) {
+    const quiet = ev(`(typeof cloudSyncTimer === 'undefined' || cloudSyncTimer === null) && (typeof cloudSyncInFlight === 'undefined' || !cloudSyncInFlight)`);
+    if (quiet) {
+      if (quietSince === null) quietSince = Date.now();
+      if (Date.now() - quietSince >= 1700) return;
+    } else quietSince = null;
+    if (Date.now() - t0 > timeoutMs) throw new Error('タイムアウト(同期の静止待ち)');
+    await sleep(100);
+  }
+}
 let failed = 0;
 function check(name, cond, detail) {
   if (cond) console.log(`  [PASS] ${name}`);
@@ -313,7 +329,7 @@ async function run() {
     check('T1: タイトルで離脱してもローカルセーブが初期状態で上書きされない', localCoins() === 738, `coins=${localCoins()}`);
     // 次回起動の同期でサーバーが上書きされないか
     await ev('CloudSave.syncNow()');
-    await sleep(200);
+    await waitSyncQuiet();
     const server = mock.playerSave('player-1');
     const serverCoins = server && server.save ? JSON.parse(server.save).coins : null;
     check('T1: 次回同期でサーバーのセーブが初期状態で上書きされない', serverCoins === 738, `serverCoins=${serverCoins}`);
@@ -332,7 +348,7 @@ async function run() {
     await sleep(100);
     // 検証(30秒処理相当)を進める
     await ev('cloudVerifyServerAdopt()');
-    await sleep(300);
+    await waitSyncQuiet();
     const server = mock.playerSave('player-2');
     const serverCoins = server && server.save ? JSON.parse(server.save).coins : null;
     check('R1: 引き継いだサーバーのセーブが古い冒険の状態で上書きされない', serverCoins === 738, `serverCoins=${serverCoins}`);
@@ -352,7 +368,7 @@ async function run() {
     check('F1前提: ファイル読み込みでローカルがCになる', localCoins() === 50, `coins=${localCoins()}`);
     // ガードの検証が走っても、意図的な読み込みが取り消されない
     await ev('cloudVerifyServerAdopt()');
-    await sleep(300);
+    await waitSyncQuiet();
     check('F1: 意図的なファイル読み込みがガード検証で取り消されない', localCoins() === 50, `coins=${localCoins()}`);
   }
 

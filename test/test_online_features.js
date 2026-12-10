@@ -323,6 +323,8 @@ async function waitFor(label, fn, timeoutMs = 15000) {
     await sleep(80);
   }
   check('協力初回案内: 案内会話の返事(選択肢)が出る', coopGuideChoiceSeen);
+  // 最後のクリックで開く場合、ループ直後の即時判定では表示が間に合わないことがある
+  await waitFor('協力ロビー', async () => !!document.getElementById('coop-modal') && document.getElementById('coop-modal').hidden === false);
   check('協力初回案内: 返事を選ぶと協力ロビーが開く',
     !!document.getElementById('coop-modal') && document.getElementById('coop-modal').hidden === false);
   check('協力初回案内: 既読フラグが立って次回は案内を流さない',

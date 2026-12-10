@@ -732,7 +732,9 @@ async function retireToIsland(label = '島へ戻る') {
     ev(`window.battleTimeScale = 4;`);
     ev(`for (const k in SFX) { if (typeof SFX[k] === 'function') SFX[k] = () => {}; }`);
     // 2026/12/08 修正(夜間監査): ログインボーナスの受け取り競合を避けるため今日分を受け取り済みにする
-    ev(`(() => { try { const t = getLoginBonusDate(); loginBonusLastDate = t; loginBonusDismissedDate = t; } catch (e) {} })();`);
+    // ログインボーナスは遠未来日付で抑制する。今日の日付だと実行中にJST深夜0時を
+    // 跨いだときモーダルがキューに入って後段の判定を崩す(判定は単調ガードのため遠未来でよい)
+    ev(`(() => { try { loginBonusLastDate = '2999-01-01'; loginBonusDismissedDate = '2999-01-01'; } catch (e) {} })();`);
     ev(`(() => { try {
       const orig = window.openIslandOverlay;
       if (typeof orig === 'function') window.openIslandOverlay = function () { window.__e2eIslandOpenStack = new Error().stack || ''; return orig.apply(this, arguments); };

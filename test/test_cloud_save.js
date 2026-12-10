@@ -257,6 +257,22 @@ async function waitFor(desc, cond, timeoutMs = 30000) {
     await sleep(150);
   }
 }
+/** 同期が静止するまで待つ。onLocalSave は1500msデバウンスで同期PUTを予約するため、
+ * 「PUTが出ない」否定判定は、予約タイマーが消えて実行中でもない状態が
+ * デバウンス(1500ms)を超えて続くまで待たないと、ガード破れのPUTを見逃す。 */
+async function waitSyncQuiet(timeoutMs = 30000) {
+  const t0 = Date.now();
+  let quietSince = null;
+  for (;;) {
+    const quiet = ev(`(typeof cloudSyncTimer === 'undefined' || cloudSyncTimer === null) && (typeof cloudSyncInFlight === 'undefined' || !cloudSyncInFlight)`);
+    if (quiet) {
+      if (quietSince === null) quietSince = Date.now();
+      if (Date.now() - quietSince >= 1700) return;
+    } else quietSince = null;
+    if (Date.now() - t0 > timeoutMs) throw new Error('タイムアウト(同期の静止待ち)');
+    await sleep(100);
+  }
+}
 const confirmOpen = () => ev(`window.confirmDialogOpen === true`);
 const confirmMessage = () => (document.getElementById('generic-confirm-message') || {}).textContent || '';
 async function clickConfirm(yes) {
@@ -426,7 +442,7 @@ function makeProgressedSave() {
     window.localStorage.setItem('capture_rpg_save_v1', makeSave(111));
     ev(`window.CloudSave.onLocalSave(localStorage.getItem('capture_rpg_save_v1'))`);
     await ev(`window.CloudSave.syncNow()`);
-    await sleep(300);
+    await waitSyncQuiet();
     check('取り込み待ちの間は同期PUTを出さない', window.fetch.counts.put === putsBeforeBlock, `puts=${window.fetch.counts.put}`);
     const serverSaveRes = await window.fetch('https://kuutabi-backend.onrender.com/api/v1/saves/me', {
       headers: { Authorization: `Bearer ${cloudState().deviceId}` },
@@ -781,7 +797,7 @@ function makeProgressedSave() {
     window.localStorage.setItem('capture_rpg_save_v1', makeSave(222));
     ev(`window.CloudSave.onLocalSave(localStorage.getItem('capture_rpg_save_v1'))`);
     await ev(`window.CloudSave.syncNow()`);
-    await sleep(300);
+    await waitSyncQuiet();
     check('revisionが一致していても取り込み完了までPUTを出さない', window.fetch.counts.put === putsBeforeMatch, `puts=${window.fetch.counts.put}`);
     const matchServerRes = await window.fetch('https://kuutabi-backend.onrender.com/api/v1/saves/me', {
       headers: { Authorization: `Bearer ${cloudState().deviceId}` },
@@ -822,7 +838,7 @@ function makeProgressedSave() {
     check('minClientVersion未満で状態が停止中になる', ev(`window.CloudSave.status()`) === 'stopped');
     const putsBefore = putCount;
     await ev(`window.CloudSave.syncNow()`);
-    await sleep(300);
+    await waitSyncQuiet();
     check('通信停止中はセーブ同期を送らない', putCount === putsBefore, `puts=${putCount}`);
     origFetch.setVersionOverride(null);
     window.fetch = origFetch;

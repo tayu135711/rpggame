@@ -327,6 +327,22 @@ async function waitFor(desc, cond, timeoutMs = 15000) {
   }
 }
 const ev = (code) => window.eval(code);
+/** 同期が静止するまで待つ。onLocalSave は1500msデバウンスで同期PUTを予約するため、
+ * 「上書きされない」否定判定は、予約タイマーが消えて実行中でもない状態が
+ * デバウンス(1500ms)を超えて続くまで待たないと、遅れて届くPUTを見逃す。 */
+async function waitSyncQuiet(timeoutMs = 20000) {
+  const t0 = Date.now();
+  let quietSince = null;
+  for (;;) {
+    const quiet = ev(`(typeof cloudSyncTimer === 'undefined' || cloudSyncTimer === null) && (typeof cloudSyncInFlight === 'undefined' || !cloudSyncInFlight)`);
+    if (quiet) {
+      if (quietSince === null) quietSince = Date.now();
+      if (Date.now() - quietSince >= 1700) return;
+    } else quietSince = null;
+    if (Date.now() - t0 > timeoutMs) throw new Error('タイムアウト(同期の静止待ち)');
+    await sleep(100);
+  }
+}
 const localSave = () => window.localStorage.getItem(SAVE_KEY);
 const toastText = () => (document.getElementById('toast') || {}).textContent || '';
 const bodyText = () => document.body.textContent || '';
@@ -410,7 +426,7 @@ async function run() {
     check('競合の選択(どちらの続きから遊びますか)が出ない', !bodyText().includes('どちらの続きから遊びますか'));
     // 上書き経路を直接呼んでも止まる
     await ev('cloudForceOverwrite()');
-    await sleep(300);
+    await waitSyncQuiet();
     const server2 = mock.playerSave('player-1');
     check('cloudForceOverwrite でもサーバーの未来版セーブが上書きされない', server2 && server2.save === S_FUTURE);
     // 取り込みも未来版を受け付けない
@@ -427,14 +443,14 @@ async function run() {
       return !!panel && panel.style.display === 'block';
     };
     const dialogText = () => (document.getElementById('generic-confirm-message') || {}).textContent || '';
-    // 起動時同期などが済むのを待ってから基準を取る。固定600msだと負荷時に
+    // 起動時同期などが済むのを待ってから基準を取る。固定待ちだと負荷時に
     // 起動時PUTが基準取得の後へずれて回数が合わなくなるため、PUT回数が
-    // 600ms変わらない状態まで待つ
+    // デバウンス(1500ms)を超えて変わらない状態まで待つ
     {
       let lastCount = mock.putCount();
       let stableSince = Date.now();
       const t0 = Date.now();
-      while (Date.now() - stableSince < 600) {
+      while (Date.now() - stableSince < 1700) {
         if (Date.now() - t0 > 15000) throw new Error('タイムアウト(起動時同期の完了待ち)');
         await sleep(100);
         const c = mock.putCount();
@@ -458,7 +474,7 @@ async function run() {
         server && serverBefore && server.save === serverBefore.save && server.revision === serverBefore.revision);
       // 再試行してもPUTは出ない
       await ev('cloudSyncNow(true)');
-      await sleep(200);
+      await waitSyncQuiet();
       check(`${code}: 再試行してもPUTが出ない`, mock.putCount() === before + 1, `count=${mock.putCount()}`);
     }
     // revision_conflict は従来どおり競合として扱う(更新必須と混同しない)

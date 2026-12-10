@@ -1886,7 +1886,6 @@ function coopBossCard(def: CoopBossDef, opts: { selected: boolean; onSelect: (()
   element.className = `coop-element-chip element-${def.element}`;
   element.textContent = `${COOP_ELEMENT_NAMES[def.element] || def.element}属性`;
   nameRow.append(name, element);
-  if (opts.selected) nameRow.append(coopDiv('coop-boss-selected-chip', '選択中'));
   info.append(nameRow);
 
   const stars = COOP_BOSSES.findIndex((b) => b.key === def.key) + 1;
@@ -1902,6 +1901,7 @@ function coopBossCard(def: CoopBossDef, opts: { selected: boolean; onSelect: (()
   reward.className = 'coop-boss-reward';
   reward.textContent = `報酬 コイン${def.coins}`;
   meta.append(diffEl, starEl, reward);
+  if (opts.selected) meta.append(coopDiv('coop-boss-selected-chip', '選択中'));
   info.append(meta);
   info.append(coopDiv('coop-boss-mini', `初回クリアで「${def.miniName}」が仲間に`));
 
@@ -2143,8 +2143,9 @@ function coopRenderLobbyRoom(body: HTMLElement, s: CoopSession): void {
 
   const scroll = coopDiv('coop-lobby-scroll');
   const grid = coopDiv('coop-lobby-grid');
-  const left = coopDiv('coop-lobby-col');
-  const right = coopDiv('coop-lobby-col');
+  const left = coopDiv('coop-lobby-col coop-lobby-col-left');
+  const mid = coopDiv('coop-lobby-col coop-lobby-col-mid');
+  const right = coopDiv('coop-lobby-col coop-lobby-col-right');
 
   // 手順1: 形式(セグメント切替。変更はホストのみ)
   const formatSection = coopDiv('coop-lobby-section');
@@ -2187,6 +2188,11 @@ function coopRenderLobbyRoom(body: HTMLElement, s: CoopSession): void {
     }));
   }
   bossSection.append(bossGrid);
+  // 2026/12/10 追加(ロビー組み直し): 狭い画面でカードのギミック名を省く代わりに、
+  // 選択中ボスの詳細を1行で出す(CSSでスマホ横持ちだけ表示)。
+  const selectedDef = COOP_BOSSES.find((b) => b.key === s.difficulty) || COOP_BOSSES[0]!;
+  const gimmickText = selectedDef.gimmicks.map((g) => (COOP_GIMMICK_INFO[g] || { label: g }).label).join('／');
+  bossSection.append(coopDiv('coop-boss-detail', `${selectedDef.name}（${COOP_ELEMENT_NAMES[selectedDef.element] || selectedDef.element}属性）：${gimmickText}｜初回クリアで「${selectedDef.miniName}」が仲間に`));
   left.append(bossSection);
 
   // 手順3: メンバー一覧(参加中のボットと空き枠も同じ欄に出す)
@@ -2212,10 +2218,14 @@ function coopRenderLobbyRoom(body: HTMLElement, s: CoopSession): void {
     const nameText = document.createElement('span');
     nameText.textContent = `${s.displayNames[memberId] || memberId}${memberId === s.myId ? '（自分）' : ''}`;
     nameLine.append(nameText);
-    if (memberId === s.hostId && !s.solo) nameLine.append(coopDiv('coop-host-badge', 'ホスト'));
     info.append(nameLine);
     const fighters = s.readyFighters[memberId] || [];
-    info.append(coopDiv('coop-member-fighters', ready ? fighters.map((f) => f.name).join('・') : '参加キャラを選んでね'));
+    const fightersLine = coopDiv('coop-member-fighters');
+    if (memberId === s.hostId && !s.solo) fightersLine.append(coopDiv('coop-host-badge', 'ホスト'));
+    const fightersText = document.createElement('span');
+    fightersText.textContent = ready ? fighters.map((f) => f.name).join('・') : '参加キャラを選んでね';
+    fightersLine.append(fightersText);
+    info.append(fightersLine);
     row.append(info);
     row.append(coopDiv(`coop-ready-badge${ready ? ' ready' : ''}`, ready ? '準備OK' : '準備中'));
     memberList.append(row);
@@ -2231,9 +2241,12 @@ function coopRenderLobbyRoom(body: HTMLElement, s: CoopSession): void {
     nameLine.append(nameText);
     info.append(nameLine);
     const shown = s.format === 'single' ? bot.fighters.slice(0, 1) : bot.fighters;
-    info.append(coopDiv('coop-member-fighters', `Lv合計 ${bot.levelTotal}：${shown.map((f) => f.name).join('・')}`));
+    const botFightersLine = coopDiv('coop-member-fighters');
+    const botFightersText = document.createElement('span');
+    botFightersText.textContent = `Lv合計 ${bot.levelTotal}：${shown.map((f) => f.name).join('・')}`;
+    botFightersLine.append(botFightersText);
+    info.append(botFightersLine);
     row.append(info);
-    row.append(coopDiv('coop-ready-badge ready', '準備OK'));
     if (isHost) {
       row.append(coopBtn('外す', () => coopRemoveBot(bot.owner), 'btn coop-bot-remove-btn'));
     }
@@ -2245,12 +2258,16 @@ function coopRenderLobbyRoom(body: HTMLElement, s: CoopSession): void {
     row.append(coopDiv('coop-member-icon coop-member-icon-empty coop-slot-icon', '＋'));
     const info = coopDiv('coop-member-info');
     info.append(coopDiv('coop-member-name', 'あき'));
-    info.append(coopDiv('coop-member-fighters', s.solo ? '下のボット参戦から味方を呼べるよ' : '友達の参加待ち／ボットも呼べるよ'));
+    const slotLine = coopDiv('coop-member-fighters');
+    const slotText = document.createElement('span');
+    slotText.textContent = s.solo ? '下のボット参戦から味方を呼べるよ' : '友達の参加待ち／ボットも呼べるよ';
+    slotLine.append(slotText);
+    info.append(slotLine);
     row.append(info);
     memberList.append(row);
   }
   memberSection.append(memberList);
-  right.append(memberSection);
+  mid.append(memberSection);
 
   // 手順4: 自分の参加キャラ選択
   const pickSection = coopDiv('coop-lobby-section');
@@ -2296,12 +2313,12 @@ function coopRenderLobbyRoom(body: HTMLElement, s: CoopSession): void {
       pickSection.append(coopP('準備OK！　別のキャラを押すと選び直せるよ。', 'coop-ready-note'));
     }
   }
-  right.append(pickSection);
+  mid.append(pickSection);
 
   // 手順5: ボット参戦(任意。候補は畳んで見せる)
   right.append(coopRenderBotSection(s, isHost));
 
-  grid.append(left, right);
+  grid.append(left, mid, right);
   scroll.append(grid);
   body.append(scroll);
 
@@ -2341,7 +2358,7 @@ function coopRenderLobbyRoom(body: HTMLElement, s: CoopSession): void {
 function coopRenderBotSection(s: CoopSession, isHost: boolean): HTMLElement {
   const section = coopDiv('coop-lobby-section coop-bot-section');
   section.append(coopStepTitle(5, isHost ? 'ボット参戦（任意・ホストが選択）' : 'ボット参戦（任意）'));
-  section.append(coopP('みんなと対戦に登録された編成を、NPCの味方として呼べるよ。ボットは自動で戦い、スタンプに反応するよ。', 'coop-format-note'));
+  section.append(coopP('登録編成をNPCの味方として呼べるよ（自動で戦い、スタンプに反応）。', 'coop-format-note'));
   section.append(coopP(s.format === 'single' ? '1体戦では、編成の先頭1体が参加するよ。' : 'パーティ戦では、編成の全員が参加するよ。', 'coop-format-note'));
 
   if (!isHost) {
@@ -2354,7 +2371,7 @@ function coopRenderBotSection(s: CoopSession, isHost: boolean): HTMLElement {
     section.append(coopP('人数上限（4人分）に達しています。', 'coop-ready-note'));
     return section;
   }
-  section.append(coopP(`あと${slots}体呼べるよ。呼んだボットはメンバー欄に反映されるよ。`, 'coop-ready-note'));
+  section.append(coopP(`あと${slots}体呼べるよ。呼んだボットはメンバー欄に出るよ。`, 'coop-ready-note'));
   if (s.botPartiesLoading) {
     section.append(coopP('ボット候補を取得しています…', 'coop-ready-note'));
     return section;
@@ -2391,7 +2408,11 @@ function coopRenderBotSection(s: CoopSession, isHost: boolean): HTMLElement {
       nameText.textContent = cand.displayName;
       nameLine.append(nameText);
       info.append(nameLine);
-      info.append(coopDiv('coop-member-fighters', `Lv合計 ${cand.levelTotal}：${party.map((x: any) => String((x && x.name) || 'なかま')).join('・')}`));
+      const candFightersLine = coopDiv('coop-member-fighters');
+      const candFightersText = document.createElement('span');
+      candFightersText.textContent = `Lv合計 ${cand.levelTotal}：${party.map((x: any) => String((x && x.name) || 'なかま')).join('・')}`;
+      candFightersLine.append(candFightersText);
+      info.append(candFightersLine);
       row.append(info);
       const callBtn = coopBtn(joined ? '参加中' : '呼ぶ', () => coopAddBot(cand), 'btn coop-bot-call-btn');
       callBtn.disabled = joined;

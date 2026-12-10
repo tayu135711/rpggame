@@ -15989,30 +15989,33 @@ body.field-ui-blocked #hud {
    手順順(形式→ボス→メンバー→参加キャラ→ボット)に並べ、開始ボタンは下の固定バー。
    中身だけスクロールし、ボスカードは横型の小さい形で4体全部が見える。
    色は既存トークン(--plum/--ink/--paper/--cream/属性色)と tag-panel の見た目言語に合わせる。 */
-.coop-lobby-box { max-width: 980px; width: 96%; max-height: 92dvh; display: flex; flex-direction: column; overflow: hidden; padding: 12px 16px 12px; }
+.coop-lobby-box { max-width: 1020px; width: 96%; max-height: 96dvh; display: flex; flex-direction: column; overflow: hidden; padding: 6px 16px 6px; }
 .coop-lobby { color: var(--ink); display: flex; flex-direction: column; min-height: 0; flex: 1 1 auto; }
-.coop-lobby-header { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 6px; flex: 0 0 auto; }
+.coop-lobby-header { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 4px; flex: 0 0 auto; }
 .coop-lobby-title { margin: 0; font-size: var(--fs-lg); color: var(--plum); }
 .coop-lobby-close-btn { flex: 0 0 auto; }
 .coop-lobby-p { font-size: var(--fs-sm); margin: 4px 0; line-height: 1.55; }
 .coop-lobby-lead { font-size: var(--fs-sm); font-weight: 700; margin: 2px 0 8px; }
 .coop-lobby-scroll { overflow-y: auto; min-height: 0; flex: 1 1 auto; padding-right: 4px; }
-.coop-lobby-section { margin-top: 10px; }
-.coop-lobby-section-title { display: flex; align-items: center; gap: 7px; font-size: var(--fs-md); font-weight: 950; color: var(--plum); margin-bottom: 6px; }
+.coop-lobby-section { margin-top: 8px; }
+.coop-lobby-section-title { display: flex; align-items: center; gap: 7px; font-size: var(--fs-md); font-weight: 950; color: var(--plum); margin-bottom: 3px; }
 .coop-step-chip {
   display: inline-flex; align-items: center; justify-content: center;
   width: 22px; height: 22px; flex: 0 0 auto; border-radius: 50%;
   background: var(--plum); color: var(--white); font-size: var(--fs-xs); font-weight: 950;
   border: 1.5px solid var(--ink);
 }
-.coop-lobby-grid { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 6px 18px; align-items: start; }
+.coop-lobby-grid { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); grid-template-areas: "left mid" "left right"; gap: 6px 18px; align-items: start; }
+.coop-lobby-col-left { grid-area: left; }
+.coop-lobby-col-mid { grid-area: mid; }
+.coop-lobby-col-right { grid-area: right; }
 .coop-lobby-col { min-width: 0; }
 
 /* ボス選択カード(横型・小さいサムネイルで4体全部が見える) */
 .coop-boss-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .coop-boss-card {
-  position: relative; display: flex; flex-direction: row; align-items: stretch; gap: 8px;
-  padding: 7px; text-align: left; font-family: inherit; color: var(--ink);
+  position: relative; display: flex; flex-direction: row; flex-wrap: wrap; align-items: stretch; gap: 5px;
+  padding: 5px; text-align: left; font-family: inherit; color: var(--ink);
   background: var(--cream); border: 2px solid var(--ink); border-radius: 10px;
   box-shadow: 3px 3px 0 var(--ink); cursor: pointer;
   transition: transform .08s, box-shadow .08s, background .08s;
@@ -16022,30 +16025,31 @@ body.field-ui-blocked #hud {
 .coop-boss-card.locked { cursor: default; }
 .coop-boss-card.locked .coop-boss-canvas { filter: grayscale(1); opacity: .55; }
 .coop-boss-card.locked .coop-boss-info { opacity: .55; }
-.coop-boss-canvas { width: 96px; height: auto; aspect-ratio: 220 / 170; flex: 0 0 auto; align-self: center; background: var(--paper); border: 1.5px solid var(--ink); border-radius: 8px; }
-.coop-boss-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 auto; }
-.coop-boss-name-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.coop-boss-name { font-size: var(--fs-md); font-weight: 950; }
-.coop-boss-selected-chip { font-size: var(--fs-xs); font-weight: 950; color: var(--white); background: var(--plum); border: 1.5px solid var(--ink); border-radius: 999px; padding: 0 8px; }
-.coop-element-chip { font-size: var(--fs-xs); font-weight: 900; color: var(--white); padding: 1px 8px; border-radius: 999px; border: 1.5px solid var(--ink); }
+.coop-boss-canvas { width: 72px; height: auto; aspect-ratio: 220 / 170; flex: 0 0 auto; align-self: center; background: var(--paper); border: 1.5px solid var(--ink); border-radius: 8px; }
+.coop-boss-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 0; }
+.coop-boss-name-row { display: flex; align-items: center; gap: 5px; flex-wrap: nowrap; }
+.coop-boss-name { font-size: var(--fs-sm); font-weight: 950; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.coop-boss-selected-chip { flex: 0 0 auto; font-size: var(--fs-xs); font-weight: 950; color: var(--white); background: var(--plum); border: 1.5px solid var(--ink); border-radius: 999px; padding: 0 7px; }
+.coop-element-chip { flex: 0 0 auto; font-size: var(--fs-xs); font-weight: 900; color: var(--white); padding: 1px 7px; border-radius: 999px; border: 1.5px solid var(--ink); }
 .coop-element-chip.element-fire { background: var(--fire); }
 .coop-element-chip.element-water { background: var(--water); }
 .coop-element-chip.element-nature { background: var(--nature); }
 .coop-element-chip.element-dark { background: var(--dark); }
 .coop-element-chip.element-light { background: var(--light); }
-.coop-boss-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: var(--fs-xs); font-weight: 800; }
+.coop-boss-meta { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; font-size: var(--fs-xs); font-weight: 800; white-space: nowrap; }
 .coop-boss-difficulty { color: var(--plum); font-weight: 950; }
 .coop-boss-stars { color: var(--gold); letter-spacing: 1px; }
 .coop-boss-reward { color: var(--plum); }
-.coop-boss-mini { font-size: var(--fs-xs); font-weight: 700; opacity: .8; }
-.coop-boss-gimmicks { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
+.coop-boss-mini { font-size: var(--fs-xs); font-weight: 700; opacity: .8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.55; padding: 1px 0; }
+.coop-boss-detail { display: none; }
+.coop-boss-gimmicks { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 1px; flex: 1 1 100%; }
 .coop-gimmick-chip {
   display: inline-flex; align-items: center; gap: 4px;
-  font-size: var(--fs-xs); font-weight: 800; line-height: 1.3;
+  font-size: var(--fs-xs); font-weight: 800; line-height: 1.15;
   background: var(--paper); border: 1.5px solid var(--plum); color: var(--plum);
-  border-radius: 999px; padding: 1px 8px 1px 5px;
+  border-radius: 999px; padding: 0 6px 0 4px;
 }
-.coop-gimmick-icon { width: 14px; height: 14px; flex: 0 0 auto; }
+.coop-gimmick-icon { width: 11px; height: 11px; flex: 0 0 auto; }
 .coop-boss-cleared {
   position: absolute; top: 8px; right: 8px;
   font-size: var(--fs-xs); font-weight: 950; color: var(--white);
@@ -16092,14 +16096,14 @@ body.field-ui-blocked #hud {
 
 /* 形式セグメント */
 .coop-segment { display: flex; border: 2px solid var(--ink); border-radius: 10px; overflow: hidden; box-shadow: 3px 3px 0 var(--ink); }
-.coop-segment-btn { flex: 1 1 0; border-radius: 0; box-shadow: none; background: var(--paper); color: var(--ink); }
+.coop-segment-btn { flex: 1 1 0; border-radius: 0; box-shadow: none; background: var(--paper); color: var(--ink); padding: 7px 10px; }
 .coop-segment-btn.active { background: var(--plum); color: var(--white); }
 .coop-segment-btn:disabled { opacity: 1; cursor: default; }
 .coop-segment-btn:disabled:not(.active) { opacity: .55; }
-.coop-format-note { font-size: var(--fs-xs); font-weight: 700; opacity: .85; margin: 4px 0 0; }
+.coop-format-note { font-size: var(--fs-xs); font-weight: 700; opacity: .85; margin: 3px 0 0; line-height: 1.35; }
 
 /* メンバー一覧(ボットと空き枠も同じ欄) */
-.coop-member-list { display: flex; flex-direction: column; gap: 6px; }
+.coop-member-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 .coop-member-row {
   display: flex; align-items: center; gap: 8px; padding: 5px 8px;
   background: var(--paper); border: 2px solid var(--ink); border-radius: 10px;
@@ -16114,10 +16118,12 @@ body.field-ui-blocked #hud {
 .coop-member-icon-empty { display: flex; align-items: center; justify-content: center; font-size: var(--fs-md); font-weight: 950; color: var(--plum); }
 .coop-slot-icon { border-style: dashed; }
 .coop-member-info { flex: 1 1 auto; min-width: 0; }
-.coop-member-name { display: flex; align-items: center; gap: 6px; font-weight: 900; font-size: var(--fs-sm); }
-.coop-host-badge { font-size: var(--fs-xs); font-weight: 950; color: var(--white); background: var(--gold); border: 1.5px solid var(--ink); border-radius: 999px; padding: 0 7px; }
-.coop-member-fighters { font-size: var(--fs-xs); font-weight: 700; opacity: .8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.coop-ready-badge { flex: 0 0 auto; font-size: var(--fs-xs); font-weight: 950; padding: 2px 9px; border-radius: 999px; border: 1.5px solid var(--ink); background: var(--paper); opacity: .75; }
+.coop-member-name { display: flex; align-items: center; gap: 5px; font-weight: 900; font-size: var(--fs-xs); flex-wrap: nowrap; }
+.coop-member-name > span:first-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.coop-host-badge { flex: 0 0 auto; font-size: var(--fs-xs); font-weight: 950; color: var(--white); background: var(--gold); border: 1.5px solid var(--ink); border-radius: 999px; padding: 0 6px; }
+.coop-member-fighters { display: flex; align-items: center; gap: 5px; font-size: var(--fs-xs); font-weight: 700; opacity: .8; white-space: nowrap; overflow: hidden; }
+.coop-member-fighters > span:last-child { overflow: hidden; text-overflow: ellipsis; }
+.coop-ready-badge { flex: 0 0 auto; font-size: var(--fs-xs); font-weight: 950; padding: 1px 7px; border-radius: 999px; border: 1.5px solid var(--ink); background: var(--paper); opacity: .75; }
 .coop-ready-badge.ready { background: var(--green); color: var(--white); opacity: 1; }
 
 /* ボット参戦(2026/12/10、候補は畳んで強さの近い順) */
@@ -16128,7 +16134,7 @@ body.field-ui-blocked #hud {
 }
 .coop-bot-call-btn, .coop-bot-remove-btn, .coop-bot-fetch-btn { flex: 0 0 auto; }
 .coop-bot-fetch-btn { margin-top: 6px; }
-.coop-bot-toggle { width: 100%; margin-top: 6px; }
+.coop-bot-toggle { width: 100%; margin-top: 4px; padding: 8px 12px; }
 .coop-bot-error { font-size: var(--fs-xs); font-weight: 700; color: var(--c-red-200); }
 .coop-bot-status { border-style: dashed; }
 
@@ -16143,7 +16149,7 @@ body.field-ui-blocked #hud {
 .coop-fighter-card:hover:not(:disabled) { transform: translate(-1px, -1px); box-shadow: 3px 3px 0 var(--ink); }
 .coop-fighter-card.selected { border-color: var(--plum); background: var(--c-amber-100, var(--cream)); box-shadow: 3px 3px 0 var(--plum); outline: 2px solid var(--plum); outline-offset: 1px; }
 .coop-fighter-card:disabled { opacity: 1; cursor: default; }
-.coop-fighter-icon { width: 44px; height: 44px; flex: 0 0 auto; border-radius: 8px; border: 1.5px solid var(--ink); background: var(--cream); object-fit: contain; }
+.coop-fighter-icon { width: 40px; height: 40px; flex: 0 0 auto; border-radius: 8px; border: 1.5px solid var(--ink); background: var(--cream); object-fit: contain; }
 .coop-fighter-info { min-width: 0; }
 .coop-fighter-name { font-size: var(--fs-sm); font-weight: 950; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .coop-fighter-stats { font-size: var(--fs-xs); font-weight: 800; color: var(--plum); }
@@ -16172,10 +16178,17 @@ body.field-ui-blocked #hud {
 }
 .coop-footer-wait.ready { background: var(--green); color: var(--white); opacity: 1; }
 
+@media (min-width: 1100px) {
+  .coop-lobby-box { max-width: 1180px; }
+  .coop-lobby-grid { grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: 6px 16px; }
+  .coop-fighter-icon { width: 36px; height: 36px; }
+  .coop-ready-btn { padding: 8px 12px; }
+}
+
 /* 狭い画面: 1列 */
 @media (max-width: 900px) {
   .coop-lobby-box { width: 98%; max-height: 96dvh; padding: 10px 12px 10px; }
-  .coop-lobby-grid { grid-template-columns: minmax(0, 1fr); }
+  .coop-lobby-grid { grid-template-columns: minmax(0, 1fr); grid-template-areas: "left" "mid" "right"; }
   .coop-entry-grid { grid-template-columns: minmax(0, 1fr); }
   .coop-boss-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .coop-room-code { font-size: var(--fs-lg); letter-spacing: 4px; }
@@ -16190,14 +16203,40 @@ body.field-ui-blocked #hud {
 @media (orientation: landscape) and (max-height: 540px) and (min-width: 700px) {
   .coop-lobby-box { width: 98%; max-height: 97dvh; padding: 8px 12px 8px; }
   .coop-lobby-grid { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 4px 14px; }
-  .coop-lobby-section { margin-top: 7px; }
+  .coop-lobby-section { margin-top: 5px; }
+  .coop-segment-btn { padding: 3px 8px; min-height: 34px; }
+  .coop-lobby-section-title { margin-bottom: 2px; }
   .coop-lobby-section-title { font-size: var(--fs-sm); margin-bottom: 4px; }
   .coop-step-chip { width: 18px; height: 18px; }
-  .coop-boss-canvas { width: 64px; }
   .coop-boss-card { padding: 5px; gap: 6px; }
   .coop-boss-name { font-size: var(--fs-sm); }
-  .coop-member-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
+  .coop-member-list { grid-template-columns: minmax(0, 1fr); gap: 5px; }
   .coop-member-icon { width: 30px; height: 30px; }
+  .coop-boss-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
+  .coop-boss-card { flex-direction: column; flex-wrap: nowrap; gap: 3px; padding: 4px; }
+  .coop-format-note { display: none; }
+  .coop-boss-canvas { width: 100%; height: 18px; aspect-ratio: auto; object-fit: contain; }
+  .coop-boss-stars { letter-spacing: 0; }
+  .coop-boss-meta { gap: 1px 4px; }
+  .coop-boss-lock { font-size: var(--fs-xs); padding: 2px 6px; max-width: 92%; white-space: normal; text-align: center; }
+  .coop-boss-meta { line-height: 1.1; }
+  .coop-boss-detail { margin-top: 2px; }
+  .coop-boss-card { padding: 3px; gap: 2px; }
+  .coop-gimmick-icon { width: 10px; height: 10px; }
+  .coop-boss-meta { flex-wrap: wrap; white-space: normal; gap: 2px 6px; }
+  .coop-boss-info { gap: 1px; }
+  .coop-boss-name { font-size: var(--fs-xs); }
+  .coop-element-chip, .coop-boss-selected-chip { display: none; }
+  .coop-boss-detail { display: block; font-size: var(--fs-xs); font-weight: 700; color: var(--plum); margin-top: 4px; line-height: 1.35; }
+  .coop-boss-selected-chip { padding: 0 5px; }
+  .coop-boss-mini { display: none; }
+  .coop-boss-gimmicks { flex: none; margin-top: 1px; }
+  .coop-gimmick-chip span { display: none; }
+  .coop-gimmick-chip { padding: 1px 4px; }
+  .coop-lobby-title { font-size: var(--fs-md); }
+  .coop-room-code { font-size: var(--fs-md); }
+  .coop-footer-summary { font-size: var(--fs-xs); }
+  .coop-footer-reason { font-size: var(--fs-xs); }
   .coop-member-row, .coop-member-slot-empty { padding: 4px 6px; }
   .coop-fighter-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
   .coop-fighter-card { padding: 4px; gap: 5px; }

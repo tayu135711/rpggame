@@ -382,6 +382,23 @@ function coopDamageToFighter(state: CoopBattleState, idx: number, rawDamage: num
   const actorKind = sourceRef.startsWith('minion') ? 'minion' as const : 'boss' as const;
   events.push({ kind: 'boss', actor: sourceName, target: f.name, amount: dmg, actorKind, actorRef: sourceRef, targetRef: `ally${idx}`, targetIndex: idx, element: coopBossDef(state.bossKey).element, text: `${sourceName} の攻撃！ ${f.name} に ${dmg} ダメージ` });
   if (f.hp <= 0) events.push({ kind: 'down', actor: sourceName, target: f.name, actorKind, actorRef: sourceRef, targetRef: `ally${idx}`, targetIndex: idx, text: `${f.name} は たおれた…` });
+  // 2026/12/10 追加(うに大王のとげの反撃): 味方のうに大王が攻撃を受けて生き残ったら、
+  // 攻撃したボス/しもべにその相手の最大HPの2%のダメージ。割合ダメージなのでシールドは貫通する。
+  if (f.hp > 0 && f.typeName === 'うに大王') {
+    if (actorKind === 'minion') {
+      const mi = Number(sourceRef.slice('minion'.length));
+      const m = state.minions[mi];
+      if (m && m.hp > 0) {
+        const thorn = Math.max(1, Math.round(m.maxHp * 0.02));
+        m.hp = Math.max(0, m.hp - thorn);
+        events.push({ kind: 'attack', actor: f.name, target: sourceName, amount: thorn, actorIndex: idx, actorKind: 'fighter', actorRef: `fighter${idx}`, targetRef: sourceRef, skillName: 'とげの反撃', targetDown: m.hp <= 0, text: `${f.name}の とげが 刺さった！ ${sourceName}に ${thorn} ダメージ` });
+      }
+    } else if (state.bossHp > 0) {
+      const thorn = Math.max(1, Math.round(state.bossMaxHp * 0.02));
+      state.bossHp = Math.max(0, state.bossHp - thorn);
+      events.push({ kind: 'attack', actor: f.name, target: state.bossName, amount: thorn, actorIndex: idx, actorKind: 'fighter', actorRef: `fighter${idx}`, targetRef: 'boss', skillName: 'とげの反撃', targetDown: state.bossHp <= 0, text: `${f.name}の とげが 刺さった！ ${state.bossName}に ${thorn} ダメージ` });
+    }
+  }
 }
 
 function coopResolveTurn(state: CoopBattleState, commands: Record<number, { action: string; target?: string }>): CoopEvent[] {

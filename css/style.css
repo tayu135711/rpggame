@@ -16243,12 +16243,30 @@ body.field-ui-blocked #hud {
 .arena-timer-chip { position: absolute; top: 4px; right: 10px; padding: 3px 10px; background: rgba(20,15,20,0.82); border: 2px solid rgba(255,255,255,0.25); border-radius: 999px; color: var(--white); font-size: var(--fs-xs); font-weight: 950; pointer-events: none; z-index: 5; }
 .arena-timer-chip.warning { border-color: var(--gold); color: var(--gold); }
 .arena-vs-center { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; }
-.arena-vs-strength { font-size: var(--fs-xs); font-weight: 950; color: var(--plum); margin: 2px 0 4px; }
-.arena-vs-firstmove { display: inline-block; padding: 1px 8px; border: 1.5px solid var(--ink); border-radius: 999px; background: var(--gold); font-size: var(--fs-xs); font-weight: 950; margin-bottom: 4px; }
+.arena-vs-head { display: flex; flex-direction: column; gap: 2px; margin-bottom: 6px; }
+.arena-vs-strength { font-size: var(--fs-xs); font-weight: 950; color: var(--plum); margin: 0; min-height: 1.4em; line-height: 1.4; }
+.arena-vs-meta { display: flex; align-items: center; gap: 6px; min-height: 22px; }
+.arena-vs-firstmove { display: inline-block; padding: 1px 8px; border: 1.5px solid var(--ink); border-radius: 999px; background: var(--gold); font-size: var(--fs-xs); font-weight: 950; line-height: 1.4; }
+.arena-vs-firstmove.is-second { background: var(--cream); }
+.arena-vs-record { font-size: var(--fs-xs); font-weight: 800; }
 .arena-vs-firstmove-note { font-size: var(--fs-xs); font-weight: 700; margin: 0; text-align: center; }
-.arena-entrance { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; background: rgba(20,15,20,0.55); z-index: 6; cursor: pointer; }
-.arena-entrance-vs { font-size: var(--fs-lg); font-weight: 950; color: var(--white); margin: 0; text-shadow: 2px 2px 0 var(--ink); }
-.arena-entrance-firstmove { font-size: var(--fs-sm); font-weight: 950; color: var(--gold); margin: 0; }
+.arena-found { text-align: center; padding: 30px 12px 26px; cursor: pointer; animation: arena-found-in .35s ease-out; }
+.arena-found-title { font-size: var(--fs-xl); font-weight: 950; color: var(--plum); margin: 0 0 14px; }
+.arena-found-names { display: flex; align-items: center; justify-content: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.arena-found-name { font-size: var(--fs-md); font-weight: 950; }
+.arena-found-opponent { color: var(--red); animation: arena-found-left .4s ease-out; }
+.arena-found-mine { color: var(--plum); animation: arena-found-right .4s ease-out; }
+.arena-found-mark { animation: arena-found-pop .45s ease-out; }
+.arena-found-strength { font-size: var(--fs-sm); font-weight: 900; margin: 0 0 6px; }
+.arena-found-firstmove { font-size: var(--fs-sm); font-weight: 950; color: var(--plum); margin: 0 0 14px; }
+.arena-found-hint { font-size: var(--fs-xs); font-weight: 700; opacity: .7; margin: 0; }
+@keyframes arena-found-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes arena-found-left { from { transform: translateX(-18px); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+@keyframes arena-found-right { from { transform: translateX(18px); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+@keyframes arena-found-pop { 0% { transform: scale(.4); opacity: 0; } 60% { transform: scale(1.15); opacity: 1; } 100% { transform: scale(1); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .arena-found, .arena-found-opponent, .arena-found-mine, .arena-found-mark { animation: none; }
+}
 
 /* 編成カード */
 .arena-fighter-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
@@ -16277,18 +16295,22 @@ body.field-ui-blocked #hud {
 .arena-fighter-skill { font-size: var(--fs-xs); font-weight: 700; opacity: .85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* VS画面 */
-.arena-vs { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 10px; align-items: start; }
-.arena-vs-side { min-width: 0; padding: 10px; border: 2px solid var(--ink); border-radius: 10px; background: var(--paper); box-shadow: 3px 3px 0 var(--ink); }
+.arena-vs { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 10px; align-items: stretch; }
+.arena-vs-side { display: flex; flex-direction: column; min-width: 0; padding: 10px; border: 2px solid var(--ink); border-radius: 10px; background: var(--paper); box-shadow: 3px 3px 0 var(--ink); }
 .arena-vs-opponent { border-color: var(--red); box-shadow: 3px 3px 0 var(--red); }
 .arena-vs-mine { border-color: var(--plum); box-shadow: 3px 3px 0 var(--plum); }
-.arena-vs-name { margin: 0 0 6px; font-size: var(--fs-md); font-weight: 950; color: var(--plum); }
+.arena-vs-name { margin: 0; font-size: var(--fs-md); font-weight: 950; color: var(--plum); height: 1.35em; line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .arena-vs-mark {
   align-self: center; font-size: var(--fs-xl); font-weight: 950; color: var(--white);
   background: var(--plum); border: 2px solid var(--ink); border-radius: 999px;
   box-shadow: 3px 3px 0 var(--ink); padding: 10px 14px;
 }
 .arena-vs .arena-fighter-grid { grid-template-columns: minmax(0, 1fr); }
-.arena-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+.arena-vs .arena-fighter-card { min-height: 76px; }
+.arena-vs .arena-fighter-name-row { flex-wrap: nowrap; }
+.arena-actions { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; margin-top: 14px; }
+.arena-actions .btn { min-height: 44px; }
+.arena-fight-btn { min-width: 150px; font-size: var(--fs-md); padding: 10px 30px; }
 
 /* ランキング(最小限。整形はD担当) */
 .arena-ranking { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
@@ -16539,7 +16561,9 @@ body.field-ui-blocked #hud {
   .arena-vs { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 6px; }
   .arena-vs-side { padding: 6px; }
   .arena-vs .arena-fighter-icon { width: 36px; height: 36px; }
+  .arena-vs .arena-fighter-card { min-height: 54px; }
   .arena-vs-mark { padding: 6px 10px; font-size: var(--fs-lg); }
+  .arena-found { padding: 14px 8px 10px; }
   .coop-entry-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .coop-lobby-grid { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 6px 12px; }
   .coop-info-bar { font-size: var(--fs-xs); max-width: 96vw; }

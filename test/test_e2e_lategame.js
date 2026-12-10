@@ -187,6 +187,15 @@ async function drainDialogues(timeoutMs = 30000) {
     // 戦闘後モーダル(図鑑登録・レベルアップ・勝利リザルト等)が残っていたら先に捌く
     // (汎用確認は閉じない: 港の出発確認など、文脈側で答えるべき確認が開いている場合がある)
     if (await pumpBattleModals({ dismissConfirm: false })) { quietSince = null; continue; }
+    // 金の宝箱の発表中や遷移ロード中は会話が「開始待ち」で控えている(開いてはいない)。
+    // その間に「静か」と判定して抜けると、後から開いた会話が捌かれず後段の判定を汚す
+    // (smoke版のガードを移植。予約は350〜400ms後＋ロード中は再試行するため、
+    // 静止1秒だけではタイマーの発火遅れをすり抜けることがある)
+    if (ev(`(typeof isDialogueStartPending === 'function' && isDialogueStartPending()) || !!(document.getElementById('golden-chest-fx') && document.getElementById('golden-chest-fx').classList.contains('show')) || (typeof isTransitionLoadingVisible === 'function' && isTransitionLoadingVisible())`)) {
+      quietSince = null;
+      await sleep(120);
+      continue;
+    }
     if (ev(`typeof dialogueOpen !== 'undefined' && dialogueOpen`)) {
       quietSince = null;
       ev(`advanceDialogue();`);
@@ -697,11 +706,23 @@ async function retireToIsland(label = '島へ戻る') {
 
 /* ---------------- 通しプレイ本体(中盤〜終盤) ---------------- */
 (async () => {
-  const watchdog = setTimeout(() => {
-    console.log(`\n[FAIL] 全体タイムアウト 状態=${dumpState()}`);
-    console.log(`結果: ${passed} passed / ${failed + 1} failed`);
-    process.exit(1);
-  }, 15 * 60 * 1000);
+  // 全体の保険は壁時計の固定上限でなく「進行が止まったか」で見張る。
+  // 負荷下では進行していても15分を超えることがあるため、合格数と
+  // ゲーム状態の署名が5分変わらない場合だけ詰まりとして落とす
+  // (総時間の上限は60分)。
+  const watchdogStart = Date.now();
+  let watchdogLastProgressAt = Date.now();
+  let watchdogLastSig = '';
+  const watchdog = setInterval(() => {
+    let sig = '';
+    try { sig = `${passed}|${failed}|${dumpState()}`; } catch (e) { sig = `${passed}|${failed}`; }
+    if (sig !== watchdogLastSig) { watchdogLastSig = sig; watchdogLastProgressAt = Date.now(); }
+    if (Date.now() - watchdogLastProgressAt > 5 * 60 * 1000 || Date.now() - watchdogStart > 60 * 60 * 1000) {
+      console.log(`\n[FAIL] 全体タイムアウト 状態=${dumpState()}`);
+      console.log(`結果: ${passed} passed / ${failed + 1} failed`);
+      process.exit(1);
+    }
+  }, 30000);
 
   try {
     check('全スクリプトが読み込みエラーなく起動する', loadErrors.length === 0, loadErrors.slice(0, 3).join(' / '));
@@ -985,7 +1006,7 @@ async function retireToIsland(label = '島へ戻る') {
     failed++;
     console.log(`\n  [FAIL] 途中で中断: ${err.message}\n${err.stack || ''}`);
   } finally {
-    clearTimeout(watchdog);
+    clearInterval(watchdog);
     console.log(`\n結果: ${passed} passed / ${failed} failed`);
     process.exit(failed > 0 ? 1 : 0);
   }

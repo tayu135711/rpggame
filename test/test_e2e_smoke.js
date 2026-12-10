@@ -647,11 +647,23 @@ async function driveBattle(plan, timeoutMs = 300000) {
   // 2026/12/06: 並行作業で混雑した環境ではタイマー駆動の戦闘演出が伸び、
   // 進行しているのに9分で切れることがあった。詰まり検出が目的なので
   // lategame と同じ15分に広げる。
-  const watchdog = setTimeout(() => {
-    console.log(`\n[FAIL] 全体タイムアウト 状態=${dumpState()}`);
-    console.log(`結果: ${passed} passed / ${failed + 1} failed`);
-    process.exit(1);
-  }, 15 * 60 * 1000);
+  // 全体の保険は壁時計の固定上限でなく「進行が止まったか」で見張る。
+  // 負荷下では進行していても15分を超えることがあるため、合格数と
+  // ゲーム状態の署名が5分変わらない場合だけ詰まりとして落とす
+  // (総時間の上限は60分)。
+  const watchdogStart = Date.now();
+  let watchdogLastProgressAt = Date.now();
+  let watchdogLastSig = '';
+  const watchdog = setInterval(() => {
+    let sig = '';
+    try { sig = `${passed}|${failed}|${dumpState()}`; } catch (e) { sig = `${passed}|${failed}`; }
+    if (sig !== watchdogLastSig) { watchdogLastSig = sig; watchdogLastProgressAt = Date.now(); }
+    if (Date.now() - watchdogLastProgressAt > 5 * 60 * 1000 || Date.now() - watchdogStart > 60 * 60 * 1000) {
+      console.log(`\n[FAIL] 全体タイムアウト 状態=${dumpState()}`);
+      console.log(`結果: ${passed} passed / ${failed + 1} failed`);
+      process.exit(1);
+    }
+  }, 30000);
 
   try {
     check('全スクリプトが読み込みエラーなく起動する', loadErrors.length === 0, loadErrors.slice(0, 3).join(' / '));
@@ -1198,7 +1210,7 @@ async function driveBattle(plan, timeoutMs = 300000) {
     failed++;
     console.log(`\n  [FAIL] 途中で中断: ${err.message}\n${err.stack || ''}`);
   } finally {
-    clearTimeout(watchdog);
+    clearInterval(watchdog);
     console.log(`\n結果: ${passed} passed / ${failed} failed`);
     process.exit(failed > 0 ? 1 : 0);
   }

@@ -124,6 +124,15 @@ check('あそびかたにボス捕獲の説明がある',
   read('index.html').includes('ボスは、はじめての戦いでは弁当につめられません。1回たおしたあと、もういちど戦うと弁当につめられるようになります'));
 check('図鑑の未捕獲ボスに再戦捕獲の案内がある',
   read('js/island-dex.ts').includes('ボスは 1回 たおしたあとの再戦で 弁当につめられるよ'));
+check('村の子供NPCがボス捕獲のルールを知らせる(クリア前・クリア後)',
+  (() => {
+    const vt = read('js/village-town.ts');
+    const pre = (vt.match(/VILLAGE_CHILD_BOSS_CAPTURE(?![_A-Z])/g) || []).length;
+    const post = (vt.match(/VILLAGE_CHILD_BOSS_CAPTURE_CLEAR/g) || []).length;
+    return vt.includes('ボスはね、はじめての戦いでは 弁当につめられないんだって。1回 たおしてから もういちど 戦うと、つかまえられるように なるんだよ！')
+      && vt.includes('ボスを たおしたんだね！ もういちど 戦えば、今度は 弁当につめられるよ！')
+      && pre >= 7 && post >= 7; // 定義1+村5件+既定1
+  })());
 check('ボス捕獲の成功率補正は現行どおり残っている',
   /BOSS_CATCH_PENALTY/.test(battleCommands) && /e\.isBoss \|\| \(e as any\)\.isGuardBoss/.test(battleCommands));
 

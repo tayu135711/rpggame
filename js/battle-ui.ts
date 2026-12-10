@@ -4901,9 +4901,14 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
         if (target.hp <= 0) {
           log(`${escapeHtml(target.name)} は たおれた！`);
           if (typeof window.triggerFaintEffect === 'function') window.triggerFaintEffect(targetModel);
-        } else if (typeof window.maybeUrchinThornCounterOnAllyHit === 'function') {
-          // 2026/12/10 追加(うに大王のとげの反撃): 必殺技の追撃は別の1撃なので、ここでも発動する
-          window.maybeUrchinThornCounterOnAllyHit(target, e);
+        } else {
+          // 2026/12/10 修正(QA回帰確認): 追撃は別の1撃なので、本撃と同じく
+          // 装備反撃も判定する(とげの反撃だけ入っていて装備反撃が漏れていた)
+          if (typeof window.maybeEquipCounterAttack === 'function') window.maybeEquipCounterAttack(target, e);
+          if (typeof window.maybeUrchinThornCounterOnAllyHit === 'function') {
+            // 2026/12/10 追加(うに大王のとげの反撃): 必殺技の追撃は別の1撃なので、ここでも発動する
+            window.maybeUrchinThornCounterOnAllyHit(target, e);
+          }
         }
         await wait(60);
       }

@@ -356,6 +356,9 @@ const ev = (code) => window.eval(code);
   const lobbyText = document.body.textContent || '';
   check('表示: ロビーに呼べる帯の案内が出る', lobbyText.includes('Lv合計41〜131'), lobbyText.slice(0, 200));
   check('表示: 帯外候補に呼べない理由が出る', lobbyText.includes('レベルが離れているため呼べません'));
+  // 2026/12/10 修正(QA回帰確認): 候補のLv合計表示は帯判定と同じ基準(形式の上限で切り捨て)
+  const coopSrcForDisplay = require('fs').readFileSync(require('path').join(__dirname, '..', 'js/coop-battle.ts'), 'utf8');
+  check('表示: 候補のLv合計は帯判定と同じ基準', coopSrcForDisplay.includes('Lv合計 ${coopBotCandidateLevelTotal(cand, s.format)}'));
 
   console.log(`\n結果: ${passed} 合格 / ${failed} 失敗`);
   process.exit(failed ? 1 : 0);

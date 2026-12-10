@@ -2486,7 +2486,9 @@ function coopRenderBotSection(s: CoopSession, isHost: boolean): HTMLElement {
     nameText.textContent = cand.displayName;
     nameLine.append(nameText);
     info.append(nameLine);
-    info.append(coopDiv('coop-member-fighters', `Lv合計 ${cand.levelTotal}：${party.map((x: any) => String((x && x.name) || 'なかま')).join('・')}`));
+    // 2026/12/10 修正(QA回帰確認): 帯の判定は形式の上限で切り捨てたLv合計で
+    // 行うため、表示も同じ基準にする(1体戦で表示と呼べない理由の数値がずれない)
+    info.append(coopDiv('coop-member-fighters', `Lv合計 ${coopBotCandidateLevelTotal(cand, s.format)}：${party.map((x: any) => String((x && x.name) || 'なかま')).join('・')}`));
     const verdict = coopBotCandidateVerdict(cand, ownTotal, s.format, s.botParties);
     if (!verdict.allowed && !joined) info.append(coopDiv('coop-bot-band-reason', verdict.reason));
     row.append(info);

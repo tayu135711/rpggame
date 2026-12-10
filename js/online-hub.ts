@@ -2061,12 +2061,25 @@ if (typeof w.saveGame === 'function') w.saveGame();
 return granted;
 }
 
+/**
+ * 2026/12/10 修正(QA回帰確認): 控えを消してよいのは、付与できたときか、
+ * セーブ側の記録に既にあるときだけ。知らない中身(将来の報酬種別・アイテム)
+ * で付与できなかった控えを消すと、サーバー側は受け取り済みなのに報酬だけ
+ * 消えてしまうため、控えに残して付与できる状態で開き直したときに渡す
+ * (プレゼントの付与計画と同じ考え方)。
+ */
+function onlineArenaRewardPendingResolved(pending: any, granted: string | null): boolean {
+if (granted) return true;
+const milestoneWins = Math.floor(Number(pending && pending.milestoneWins) || 0);
+return milestoneWins > 0 && claimedArenaRewardMilestones.has(milestoneWins);
+}
+
 /** 控えが残っていれば付与を完了させる(受け取り直後の離脱対策) */
 function onlineProcessArenaRewardPending(): void {
 const pending = onlineArenaRewardPending();
 if (!pending) return;
 const granted = onlineApplyArenaReward(pending);
-onlineArenaRewardSetPending(null);
+if (onlineArenaRewardPendingResolved(pending, granted)) onlineArenaRewardSetPending(null);
 if (granted && typeof (window as any).showToast === 'function') {
 (window as any).showToast(`勝利のごほうびを受け取りました：${granted}`);
 }
@@ -2087,9 +2100,10 @@ return;
 }
 onlineArenaRewardSetPending(result.body);
 const granted = onlineApplyArenaReward(result.body);
-onlineArenaRewardSetPending(null);
+// 2026/12/10 修正(QA回帰確認): 付与できなかった中身は控えに残す(報酬を消さない)
+if (onlineArenaRewardPendingResolved(result.body, granted)) onlineArenaRewardSetPending(null);
 if (typeof (window as any).showToast === 'function') {
-(window as any).showToast(granted ? `勝利のごほうびを受け取りました：${granted}` : 'ごほうびを受け取りました。');
+(window as any).showToast(granted ? `勝利のごほうびを受け取りました：${granted}` : 'ごほうびを受け取りました。渡せるようになったらお渡しします。');
 }
 void onlineRenderArenaHome();
 }

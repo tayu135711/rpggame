@@ -77,11 +77,14 @@ const onIsland = (x, z, idx) => {
 const isBridge = (x, z) => BRIDGES.some(b =>
   b.anchors.some(a => Math.abs(z - a) <= ANCHOR_HALF_LENGTH && Math.abs(x - b.x) <= ANCHOR_HALF_WIDTH)
   || (Math.abs(x - b.x) <= BRIDGE_MAX_OFFSET && z >= b.zNorth - 0.2 && z <= b.zSouth + 0.2));
+const SAFE_MARGIN = numConst('STAGE4_SAFE_MARGIN');
 const isScaffold = (x, z) => BRIDGES.some(b => {
   const s = b.scaffold;
-  if (Math.abs(x - s.cx) <= s.hw && Math.abs(z - s.cz) <= s.hl) return true;
+  if (Math.abs(x - s.cx) <= s.hw + SAFE_MARGIN && Math.abs(z - s.cz) <= s.hl + SAFE_MARGIN) return true;
+  const c = b.connector;
+  if (Math.abs(x - c.cx) <= c.hw + SAFE_MARGIN && Math.abs(z - c.cz) <= c.hl + SAFE_MARGIN) return true;
   const p = b.returnPlank;
-  return Math.abs(x - p.x) <= BRIDGE_MAX_OFFSET
+  return Math.abs(x - p.x) <= BRIDGE_MAX_OFFSET + SAFE_MARGIN
     && z >= Math.min(p.zSouth, p.zNorth) - 0.2 && z <= Math.max(p.zSouth, p.zNorth) + 0.2;
 });
 const isSafe = (x, z) => isIsland(x, z) || isBridge(x, z) || isScaffold(x, z);
@@ -242,16 +245,37 @@ for (const seed of seeds) {
   if (!reachable(passable, START.x, START.z, BOSS_X, BOSS_Z)) toBossFail++;
   if (!reachable(passable, BOSS_X, BOSS_Z, START.x, START.z)) backFail++;
   if (!entranceChannelClear(passable)) channelFail++;
-  // 風で落ちた下の足場から、橋の南側の岸へ戻れる
+  // 案A: 下の足場(宝箱への枝道)から岸へ戻れるし、横板で橋へも上がれる
   for (const b of BRIDGES) {
     if (!reachable(passable, b.scaffold.cx, b.scaffold.cz, b.x, b.zSouth + 1)) scaffoldFail++;
+    if (!reachable(passable, b.scaffold.cx, b.scaffold.cz, b.x, b.anchors[1])) scaffoldFail++;
+    if (!reachable(passable, START.x, START.z, b.scaffold.cx, b.scaffold.cz)) scaffoldFail++;
   }
 }
 check('除外範囲にランダム配置が置かれない(121シード)', zoneViolations === 0, 'violations=' + zoneViolations);
 check('南の島から2本の橋と中島を経てボスの門へ到達できる(121シード)', toBossFail === 0, 'fail=' + toBossFail);
 check('ボスの門から南の島へ戻れる(121シード)', backFail === 0, 'fail=' + backFail);
 check('橋の出入口の通行帯が全幅あいている(121シード)', channelFail === 0, 'fail=' + channelFail);
-check('下の足場から岸へ戻れる(121シード)', scaffoldFail === 0, 'fail=' + scaffoldFail);
+check('下の足場から岸へ戻れる・橋へ上がれる・入口から足場へ行ける(121シード)', scaffoldFail === 0, 'fail=' + scaffoldFail);
+
+/* ---------- 案A(落下なし)の固定 ---------- */
+check('落下テレポートが廃止されている',
+  !stage4.includes('下の足場に落ちた') && !stage4.includes('ちゃぷん')
+  && stage4.includes('stage4LastSafeX'));
+check('戻り道の目印(矢印・旗・縁取り)がある',
+  stage4.includes('STAGE4_GUIDE_MATERIAL') && stage4.includes('STAGE4_FLAG_MATERIAL')
+  && stage4.includes('addArrow'));
+check('真ん中の宝箱は足場の枝道に置く(ID不変)',
+  /stage4-chest-\$\{i\}/.test(stage4) && stage4.includes('STAGE4_BRIDGES[0]!.scaffold'));
+{
+  // 動画の場面: 足場と橋の境界を横切れる(判定の隙間がない)
+  const passable = passableFactory([], []);
+  check('動画の場面: 足場の中心から橋の踊り場へ歩いて渡れる',
+    reachable(passable, BRIDGES[0].scaffold.cx, BRIDGES[0].scaffold.cz, BRIDGES[0].x, BRIDGES[0].anchors[1])
+    && reachable(passable, BRIDGES[1].scaffold.cx, BRIDGES[1].scaffold.cz, BRIDGES[1].x, BRIDGES[1].anchors[1]));
+  check('動画の場面: 足場の宝箱位置へ入口から到達できる',
+    reachable(passable, START.x, START.z, BRIDGES[0].scaffold.cx - 0.6, BRIDGES[0].scaffold.cz + 3.0));
+}
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

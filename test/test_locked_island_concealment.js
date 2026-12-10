@@ -45,7 +45,7 @@ check('看板の差し替えで位置・大きさ・向きを引き継ぐ',
 check('古い看板のテクスチャを破棄する', /entry\.sign\.material\.map\.dispose\(\)/.test(apply));
 check('テーマ飾りは未解放の間だけ隠す', /entry\.deco\.visible = !concealed/.test(apply));
 check('土台の砂・草は霧色へ落とし解放後は元の色へ戻す',
-  /sailBasePart === 'sand' \? 0xb9c4c9 : 0x8fa3a8/.test(apply) && /o\.userData\.sailOrigColor/.test(apply));
+  /sailBasePart === 'sand' \? 0xcdbfa0 : 0x6e8f78/.test(apply) && /o\.userData\.sailOrigColor/.test(apply));
 check('塔型の島も霧色へ落として形だけ残す',
   /entry\.port\.kind === 'spire'/.test(apply) && /0x9fb0bc/.test(apply));
 check('霧を漂わせる (ステージ11の専用霧とは二重にしない)',
@@ -142,7 +142,7 @@ check('登録時点で未解放の目隠しが掛かる', entry.concealed === tr
 check('看板が「？？？」へ差し替わる', signCalls.length === 1 && signCalls[0] === '？？？', signCalls.join(','));
 check('テーマ飾りが隠れる', deco.visible === false);
 check('霧が付いて見える', !!entry.fog && entry.fog.visible === true);
-check('土台が霧色になる', sand.material.color._hex === 0xb9c4c9 && grass.material.color._hex === 0x8fa3a8);
+check('土台が霧色になる', sand.material.color._hex === 0xcdbfa0 && grass.material.color._hex === 0x6e8f78);
 sandbox.sailRefreshIslandConcealment();
 check('同じ状態の再適用では看板を作り直さない', signCalls.length === 1);
 sandbox.__landable = true;

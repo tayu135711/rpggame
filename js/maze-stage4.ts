@@ -14,7 +14,12 @@
 --------------------------------------------------------- */
 const STAGE4_SEED: number = 470401;
 const STAGE4_HALF: number = 30;
-const STAGE4_BRIDGE_MAX_OFFSET = 0.72;
+// 2026/12/10 修正(実機指摘「判定が厳しい」): 橋板の見た目の半幅は0.95なのに
+// 安全判定は0.72しかなく、板の上に見えても縁で落下していた。見た目いっぱいまで
+// 安全にし、さらに足場・戻り板の判定へ余裕(マージン)を足して、縁に多少
+// はみ出しても落ちない形にした。
+const STAGE4_BRIDGE_MAX_OFFSET = 1.0;
+const STAGE4_SAFE_MARGIN = 0.3;
 const STAGE4_BRIDGE_ANCHOR_HALF_LENGTH = 1.1;
 const STAGE4_BRIDGE_ANCHOR_HALF_WIDTH = 1.65;
 // 島は南・中・北の3つ。中島が探索の中心になる。
@@ -31,13 +36,20 @@ const STAGE4_BRIDGES = [
     x: -8, zSouth: 20, zNorth: 7, anchors: [16.5, 12],
     windDir: 1, windStrength: 1.1, cycleMs: 6200,
     scaffold: { cx: -11.5, cz: 13, hw: 1.8, hl: 4.5 },
-    returnPlank: { x: -11.5, zSouth: 19.5, zNorth: 13 },
+    // 2026/12/10 修正(実機動画): 戻り板の南端(z=19.5)が南の島の安全範囲
+    // (x=-11.5 では z>=20.3)へ届かず、足場から岸へ戻れなかった。
+    // 板を島の内側まで伸ばして確実に接続する。connector は足場と橋を
+    // つなぐ横板で、足場から橋へも段差なく上がれるようにする。
+    returnPlank: { x: -11.5, zSouth: 21.6, zNorth: 13 },
+    connector: { cx: -9.4, cz: 13, hw: 1.1, hl: 1.3 },
   },
   {
     x: 9, zSouth: -3.5, zNorth: -16, anchors: [-7, -11.5],
-    windDir: -1, windStrength: 1.5, cycleMs: 5400,
+    windDir: -1, windStrength: 1.3, cycleMs: 6000,
     scaffold: { cx: 12.5, cz: -9.5, hw: 1.8, hl: 4.5 },
-    returnPlank: { x: 12.5, zSouth: -4, zNorth: -9.5 },
+    // 同上: 中島の安全範囲は x=12.5 で z>=-2.25。旧 zSouth=-4 では届かなかった。
+    returnPlank: { x: 12.5, zSouth: -1.2, zNorth: -9.5 },
+    connector: { cx: 10.0, cz: -9.5, hw: 1.1, hl: 1.3 },
   },
 ];
 const STAGE4_ANCHOR_TOTAL = STAGE4_BRIDGES.reduce((n, b) => n + b.anchors.length, 0);
@@ -59,7 +71,11 @@ const STAGE4_BRIDGE_ENTRANCE_CLEAR_Z = 3.5;
 const STAGE4_ISLAND_MATERIAL = new THREE.MeshStandardMaterial({ color: 0xcbb57d, roughness: 1 });
 const STAGE4_BRIDGE_MATERIAL = new THREE.MeshStandardMaterial({ color: 0x795637, roughness: 0.95 });
 const STAGE4_ROPE_MATERIAL = new THREE.MeshStandardMaterial({ color: 0x493522, roughness: 1 });
-const STAGE4_SCAFFOLD_MATERIAL = new THREE.MeshStandardMaterial({ color: 0x8a6a44, roughness: 1 });
+// 2026/12/10 修正(実機指摘): 足場が橋と同じ茶色で戻り道が読み取れなかった。
+// 足場は明るい板色にし、戻り道には黄色い矢印と岸側の旗で目印を付ける。
+const STAGE4_SCAFFOLD_MATERIAL = new THREE.MeshStandardMaterial({ color: 0xb08a56, roughness: 1 });
+const STAGE4_GUIDE_MATERIAL = new THREE.MeshBasicMaterial({ color: 0xffd34d });
+const STAGE4_FLAG_MATERIAL = new THREE.MeshBasicMaterial({ color: 0xe8483f, side: THREE.DoubleSide });
 
 let stage4BridgeElapsedMs = 0;
 let stage4BridgeWasEntered = false;
@@ -67,6 +83,9 @@ let stage4BridgeWarningCycle = -1;
 let stage4BridgeGustCycle = -1;
 let stage4LastAnchorIndex = -1;
 let stage4CurrentBridgeIndex = -1;
+// 案A(落下なし): 直近の安全位置。海へ出ようとしたらここを基準に縁で止める。
+let stage4LastSafeX = NaN;
+let stage4LastSafeZ = NaN;
 
 function isStage4IslandPosition(x: number, z: number): boolean {
   return STAGE4_ISLANDS.some(island => {
@@ -107,9 +126,13 @@ function isStage4BridgePosition(x: number, z: number): boolean {
 function isStage4ScaffoldPosition(x: number, z: number): boolean {
   return STAGE4_BRIDGES.some(bridge => {
     const s = bridge.scaffold;
-    if (Math.abs(x - s.cx) <= s.hw && Math.abs(z - s.cz) <= s.hl) return true;
+    if (Math.abs(x - s.cx) <= s.hw + STAGE4_SAFE_MARGIN
+      && Math.abs(z - s.cz) <= s.hl + STAGE4_SAFE_MARGIN) return true;
+    const c = bridge.connector;
+    if (Math.abs(x - c.cx) <= c.hw + STAGE4_SAFE_MARGIN
+      && Math.abs(z - c.cz) <= c.hl + STAGE4_SAFE_MARGIN) return true;
     const p = bridge.returnPlank;
-    return Math.abs(x - p.x) <= STAGE4_BRIDGE_MAX_OFFSET
+    return Math.abs(x - p.x) <= STAGE4_BRIDGE_MAX_OFFSET + STAGE4_SAFE_MARGIN
       && z >= Math.min(p.zSouth, p.zNorth) - 0.2 && z <= Math.max(p.zSouth, p.zNorth) + 0.2;
   });
 }
@@ -134,7 +157,9 @@ function calculateStage4BridgeDrift(x: number, z: number, elapsedMs: number): { 
   const bridge = bridgeIndex >= 0 ? STAGE4_BRIDGES[bridgeIndex]! : STAGE4_BRIDGES[0]!;
   const phase = elapsedMs % bridge.cycleMs;
   // 区間ごとに風の向きが決まっており、周期ごとに強弱がつく。
-  const gust = phase >= 3200 && phase < 4400 ? bridge.windDir * bridge.windStrength : 0;
+  // 2026/12/10 変更(案A: 落下なし): 風は橋から落とす力ではなく、
+  // 横へ少し押して進みを遅らせる程度に弱めた。縁では落下せず止まる。
+  const gust = phase >= 3200 && phase < 4400 ? bridge.windDir * bridge.windStrength * 0.55 : 0;
   return { dx: Math.sin(elapsedMs / 620) * 0.14 + gust, dz: 0 };
 }
 
@@ -220,6 +245,14 @@ function buildStage4OceanRoute(): void {
     scaffold.castShadow = false;
     scaffold.receiveShadow = false;
     group.add(scaffold);
+    // 足場の縁取り(橋と色が紛れないよう、足場の輪郭を明るくする)
+    const trimMat = STAGE4_GUIDE_MATERIAL;
+    [[0, -s.hl, s.hw * 2 + 0.2, 0.18], [0, s.hl, s.hw * 2 + 0.2, 0.18],
+     [-s.hw, 0, 0.18, s.hl * 2 + 0.2], [s.hw, 0, 0.18, s.hl * 2 + 0.2]].forEach(([ox, oz, w, d]) => {
+      const trim = new THREE.Mesh(new THREE.BoxGeometry(w, 0.05, d), trimMat);
+      trim.position.set(s.cx + ox, 0.16, s.cz + oz);
+      group.add(trim);
+    });
     const p = bridge.returnPlank;
     const plankLength = Math.abs(p.zSouth - p.zNorth);
     const returnPlank = new THREE.Mesh(
@@ -230,6 +263,42 @@ function buildStage4OceanRoute(): void {
     returnPlank.castShadow = false;
     returnPlank.receiveShadow = false;
     group.add(returnPlank);
+    // 足場と橋をつなぐ横板(足場から橋へ段差なく上がれる)
+    const c = bridge.connector;
+    const connector = new THREE.Mesh(
+      new THREE.BoxGeometry(c.hw * 2, 0.14, c.hl * 2),
+      STAGE4_SCAFFOLD_MATERIAL,
+    );
+    connector.position.set(c.cx, 0.09, c.cz);
+    connector.castShadow = false;
+    connector.receiveShadow = false;
+    group.add(connector);
+    // 戻り道の矢印: 戻り板の上では岸(南)向き、横板の上では橋向き
+    const arrowGeo = new THREE.ConeGeometry(0.34, 0.8, 3);
+    arrowGeo.scale(1, 0.22, 1);
+    arrowGeo.rotateX(Math.PI / 2); // 先端を+z(南)へ向ける
+    const addArrow = (ax: number, az: number, rotY: number) => {
+      const arrow = new THREE.Mesh(arrowGeo, STAGE4_GUIDE_MATERIAL);
+      arrow.rotation.y = rotY;
+      arrow.position.set(ax, 0.18, az);
+      group.add(arrow);
+    };
+    const plankSouth = Math.max(p.zSouth, p.zNorth);
+    const plankNorth = Math.min(p.zSouth, p.zNorth);
+    for (let az = plankNorth + 1.2; az < plankSouth - 0.4; az += 1.7) {
+      addArrow(p.x, az, 0); // +z(岸)向き
+    }
+    addArrow(c.cx, c.cz, bridge.x > c.cx ? Math.PI / 2 : -Math.PI / 2);
+    // 岸側の目印の旗(戻り板の南端)
+    const flagPole = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.06, 0.08, 2.4, 5),
+      STAGE4_ROPE_MATERIAL,
+    );
+    flagPole.position.set(p.x + 0.9, 1.2, plankSouth - 0.4);
+    group.add(flagPole);
+    const flag = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 0.55), STAGE4_FLAG_MATERIAL);
+    flag.position.set(p.x + 1.4, 2.15, plankSouth - 0.4);
+    group.add(flag);
 
     scene.add(group);
     stageDecorations.push(group);
@@ -243,6 +312,8 @@ function resetStage4Bridge(): void {
   stage4BridgeGustCycle = -1;
   stage4LastAnchorIndex = -1;
   stage4CurrentBridgeIndex = -1;
+  stage4LastSafeX = NaN;
+  stage4LastSafeZ = NaN;
 }
 
 function updateStage4RopeBridge(dt: number): void {
@@ -253,29 +324,23 @@ function updateStage4RopeBridge(dt: number): void {
   const x = player.position.x;
   const z = player.position.z;
   if (!isStage4SafePosition(x, z)) {
-    // 風で橋から落ちたら下の足場へ。橋の区間外なら南側の岸へ戻す。
-    const bridgeIndex = STAGE4_BRIDGES.findIndex(bridge =>
-      z >= bridge.zNorth - 2 && z <= bridge.zSouth + 2,
-    );
-    let landX = 0;
-    let landZ = STAGE4_ISLANDS[0]!.cz + 3;
-    let message = 'ちゃぷん！ 岸から もう一度わたろう';
-    if (bridgeIndex >= 0) {
-      const s = STAGE4_BRIDGES[bridgeIndex]!.scaffold;
-      landX = s.cx;
-      landZ = s.cz;
-      message = '下の足場に落ちた。板をたどって岸へ戻ろう';
-    } else if (z < STAGE4_ISLANDS[1]!.cz) {
-      landZ = STAGE4_ISLANDS[1]!.cz + 3;
+    // 2026/12/10 変更(案A: 落下なし、ユーザー決定): 橋や島の縁から
+    // 海へは出られず、縁で止まる。軸ごとに安全な成分だけ残すので、
+    // 縁に沿って滑るように進める。落下・足場へのテレポートは廃止。
+    if (Number.isFinite(stage4LastSafeX) && Number.isFinite(stage4LastSafeZ)) {
+      if (isStage4SafePosition(x, stage4LastSafeZ)) {
+        player.position.z = stage4LastSafeZ;
+      } else if (isStage4SafePosition(stage4LastSafeX, z)) {
+        player.position.x = stage4LastSafeX;
+      } else {
+        player.position.x = stage4LastSafeX;
+        player.position.z = stage4LastSafeZ;
+      }
     }
-    player.position.set(landX, 0, landZ);
-    (window.fieldPartyModels || []).forEach((member: any, i: number) => {
-      member.position.set(landX, 0, landZ + 0.6 * (i + 1));
-    });
-    resetStage4Bridge();
-    if (typeof window.showToast === 'function') window.showToast(message);
     return;
   }
+  stage4LastSafeX = x;
+  stage4LastSafeZ = z;
 
   if (!isStage4BridgePosition(x, z)) {
     resetStage4Bridge();
@@ -314,7 +379,7 @@ function updateStage4RopeBridge(dt: number): void {
   }
   if (phase >= 3200 && phase < 4400 && stage4BridgeGustCycle !== cycle) {
     stage4BridgeGustCycle = cycle;
-    if (typeof window.showToast === 'function') window.showToast('横風！');
+    if (typeof window.showToast === 'function') window.showToast('横風！ 進みが少し遅くなる');
   }
 }
 
@@ -422,8 +487,17 @@ function setupStage4(): void {
       spawnEnemy(spot.x, spot.z, [stage4MobPool[i % stage4MobPool.length]!]);
     }
 
-    // 宝箱は島ごとに1個ずつ(総数は3個のまま。IDは従来どおり)
+    // 宝箱は3個(総数とIDは従来どおり)。2026/12/10 変更(案A): 落下先だった
+    // 下の足場は橋からの枝道になり、真ん中の宝箱(stage4-chest-1)は
+    // 西の橋の足場へ置く。横板から足場へ渡って取りに行く寄り道になる。
     for (let i = 0; i < 3; i++) {
+      if (i === 1) {
+        const s = STAGE4_BRIDGES[0]!.scaffold;
+        const spot = { x: s.cx - 0.6, z: s.cz + 3.0 };
+        placed.push({ x: spot.x, z: spot.z, r: 1.2 });
+        spawnChest(spot.x, spot.z, false, `stage4-chest-${i}`);
+        continue;
+      }
       const spot = randomOpenSpot(2.6, i % STAGE4_ISLANDS.length);
       if (!spot) break;
       placed.push({ x: spot.x, z: spot.z, r: 1.2 });

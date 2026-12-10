@@ -754,17 +754,125 @@ function vtRoundFence(half: number, wood: number): void {
   vtInstanced(new THREE.BoxGeometry(0.16, 1.0, 0.16), 0x6a4a2e, posts);
 }
 
-/** 地面のまだら専用のマテリアル。
- *  明・暗の円はどちらも同じ高さ(0.034)にあり、下地(0.02)とも近いため、重なった部分で
- *  面どうしが競合してカメラを動かすたびにチカチカしていた(Zファイティング)。
- *  polygonOffsetで「下地 < 明 < 暗」の優先順位を常に一定にして、競合を防ぐ。
- *  色・高さ・配置は変えないので、見た目の模様はそのまま。 */
-function vtPatchMat(ground: number, shade: number, offset: number): any {
-  const m = new THREE.MeshStandardMaterial({ color: vtShade(ground, shade), flatShading: true, roughness: 0.9 });
+/** 地面の見た目(まだら・道・広場)を1枚のテクスチャに描く。
+ *  2026/12/10 変更(実機指摘): 円の面を並べるまだらは、境目が多角形の
+ *  平らな面として読めて不自然だった。境目のない柔らかい濃淡と、
+ *  縁をぼかした道・広場をキャンバスに描き、1枚の面に貼る形へ変える。
+ *  下地(0.02)の上に重ねるため polygonOffset で競合を防ぐ。 */
+function vtHexCss(hex: number, alpha: number): string {
+  return `rgba(${(hex >> 16) & 255},${(hex >> 8) & 255},${hex & 255},${alpha})`;
+}
+function vtGroundTexture(ground: number, half: number, shape: VillageShape): any {
+  const S = 1024, E = 46, sc = S / E;
+  const canvas = document.createElement('canvas');
+  canvas.width = S; canvas.height = S;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  const px = (x: number) => (x + E / 2) * sc;
+  const pz = (z: number) => (z + E / 2) * sc;
+  ctx.fillStyle = vtHexCss(ground, 1);
+  ctx.fillRect(0, 0, S, S);
+  // 柔らかいまだら: 中心から薄れる円形グラデーションを重ねる(境目が出ない)
+  for (let i = 0; i < 120; i++) {
+    const x = (Math.random() * 2 - 1) * (half + 3);
+    const z = (Math.random() * 2 - 1) * (half + 3);
+    const r = (0.9 + Math.random() * 2.6) * sc;
+    const lite = i % 2 === 0;
+    const col = vtShade(ground, lite ? 1.05 + Math.random() * 0.05 : 0.9 + Math.random() * 0.05);
+    const g = ctx.createRadialGradient(px(x), pz(z), 0, px(x), pz(z), r);
+    g.addColorStop(0, vtHexCss(col, 0.17));
+    g.addColorStop(1, vtHexCss(col, 0));
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(px(x), pz(z), r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // 細かい粒で草地の質感を足す
+  for (let i = 0; i < 2600; i++) {
+    ctx.fillStyle = Math.random() < 0.5 ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.05)';
+    ctx.fillRect(Math.random() * S, Math.random() * S, 1 + Math.random() * 2, 1 + Math.random() * 2);
+  }
+  // 道: 縁を何層にも分けて薄く広げ、硬い境目を作らない
+  const road = 0xb59a78;
+  const softRect = (x0: number, z0: number, x1: number, z1: number) => {
+    for (let k = 6; k >= 0; k--) {
+      const e = k * 0.1;
+      ctx.fillStyle = vtHexCss(road, k === 0 ? 1 : 0.15);
+      ctx.fillRect(px(x0 - e), pz(z0 - e), (x1 - x0 + e * 2) * sc, (z1 - z0 + e * 2) * sc);
+    }
+    // 道の粒(踏み固めた土の質感)
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(px(x0), pz(z0), (x1 - x0) * sc, (z1 - z0) * sc);
+    ctx.clip();
+    for (let i = 0; i < 260; i++) {
+      ctx.fillStyle = Math.random() < 0.5 ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.06)';
+      ctx.fillRect(px(x0 + Math.random() * (x1 - x0)), pz(z0 + Math.random() * (z1 - z0)), 1.5, 1.5);
+    }
+    ctx.restore();
+  };
+  softRect(-1.4, -(half - 1), 1.4, half - 1);            // 大通り(南北)
+  softRect(-(half - 2), -2.1, half - 2, 0.1);            // 小道(東西・店の前)
+  softRect(-(half - 2), 8.2, half - 2, 10.2);            // 小道(東西・民家の前)
+  // 広場: 円の縁をグラデーションで薄れさせ、輪は柔らかく描く
+  const plazaR = shape === 'round' ? 5.2 : 4.6;
+  const pg = ctx.createRadialGradient(px(0), pz(0), 0, px(0), pz(0), (plazaR + 1.0) * sc);
+  pg.addColorStop(0, vtHexCss(0xcdb894, 1));
+  pg.addColorStop(plazaR / (plazaR + 1.0), vtHexCss(0xcdb894, 1));
+  pg.addColorStop(1, vtHexCss(0xcdb894, 0));
+  ctx.fillStyle = pg;
+  ctx.beginPath();
+  ctx.arc(px(0), pz(0), (plazaR + 1.0) * sc, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(px(0), pz(0), plazaR * sc, 0, Math.PI * 2);
+  ctx.clip();
+  for (let i = 0; i < 320; i++) {
+    const a = Math.random() * Math.PI * 2, rr = Math.sqrt(Math.random()) * plazaR;
+    ctx.fillStyle = Math.random() < 0.5 ? 'rgba(255,255,255,0.05)' : 'rgba(0,0,0,0.05)';
+    ctx.fillRect(px(Math.cos(a) * rr), pz(Math.sin(a) * rr), 1.5, 1.5);
+  }
+  ctx.restore();
+  ctx.strokeStyle = vtHexCss(0x8d7a60, 0.45);
+  ctx.lineWidth = 0.3 * sc;
+  ctx.shadowColor = vtHexCss(0x8d7a60, 0.45);
+  ctx.shadowBlur = 0.35 * sc;
+  ctx.beginPath();
+  ctx.arc(px(0), pz(0), (plazaR + 0.15) * sc, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.shadowBlur = 0;
+  // テクスチャの縁を薄れさせ、下地の色へなじませる(継ぎ目を出さない)
+  ctx.globalCompositeOperation = 'destination-out';
+  const feather = 2 * sc;
+  const edges: Array<[number, number, number, number]> = [
+    [0, 0, feather, 0], [S, 0, S - feather, 0], [0, 0, 0, feather], [0, S, 0, S - feather],
+  ];
+  edges.forEach(([x0, y0, x1, y1]) => {
+    const g = ctx.createLinearGradient(x0, y0, x1, y1);
+    g.addColorStop(0, 'rgba(0,0,0,1)');
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0) || S, Math.abs(y1 - y0) || S);
+  });
+  ctx.globalCompositeOperation = 'source-over';
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.anisotropy = 4;
+  tex.needsUpdate = true;
+  return tex;
+}
+function vtBuildGroundOverlay(ground: number, half: number, shape: VillageShape): void {
+  const tex = vtGroundTexture(ground, half, shape);
+  if (!tex) return;
+  const m = new THREE.MeshStandardMaterial({ map: tex, transparent: true, roughness: 0.95 });
   m.polygonOffset = true;
-  m.polygonOffsetFactor = offset;
-  m.polygonOffsetUnits = offset;
-  return m;
+  m.polygonOffsetFactor = -1;
+  m.polygonOffsetUnits = -1;
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(46, 46), m);
+  mesh.rotation.x = -Math.PI / 2;
+  mesh.position.set(0, 0.03, 0);
+  mesh.receiveShadow = true;
+  vtAdd(mesh);
 }
 
 function vtBuildBackdrop(look: VillageLook, th: VillageTheme, half: number, shape: VillageShape = 'square'): void {
@@ -773,17 +881,7 @@ function vtBuildBackdrop(look: VillageLook, th: VillageTheme, half: number, shap
   // 迷路床(0.01)や元の地形と同じ高さに置くと、村の端や道の下で
   // Zファイティングが起きるため、村の下地は少しだけ上げる。
   vtPlane(120, 120, 0, 0, look.ground, 0.02);
-  // まだらは円の分割を細かくし、明暗の差を小さくして、境目が多角形として目立たないようにする
-  // (2026/12/10 実機指摘: 大きな淡い面と不自然な境目が雪や氷のように見えた)
-  const flat = new THREE.CircleGeometry(1, 24);
-  flat.rotateX(-Math.PI / 2);
-  const lite: VtInst[] = [], dark: VtInst[] = [];
-  for (let i = 0; i < 28; i++) {
-    const r = 0.8 + Math.random() * 1.4;
-    (i % 2 ? dark : lite).push({ x: (Math.random() * 2 - 1) * (half - 1.5), y: 0.034, z: (Math.random() * 2 - 1) * (half - 1.5), sx: r, sz: r });
-  }
-  vtInstanced(flat, vtShade(look.ground, 1.04), lite, false, vtPatchMat(look.ground, 1.04, -1));
-  vtInstanced(flat, vtShade(look.ground, 0.94), dark, false, vtPatchMat(look.ground, 0.94, -2));
+  // まだら・道・広場は vtBuildGround のテクスチャ面で描く(境目のない柔らかい濃淡)
 
   // 外周の壁は見えなくして(当たり判定はそのまま)、木の柵に置き換える。
   // 村の境界にある壁だけを隠す(家の中の壁は村の外れ(x=70〜)にあり、ここではまだ作られていないので、範囲で区別する)
@@ -843,19 +941,8 @@ function vtRectDist(x: number, z: number, r: { x: number; z: number; w: number; 
   return Math.hypot(dx, dz);
 }
 function vtBuildGround(th: VillageTheme, half: number, shape: VillageShape = 'square', rects: { x: number; z: number; w: number; d: number }[] = []): void {
-  const road = 0xb59a78;
-  vtPlane(2.8, half * 2 - 2, 0, 0, road, 0.045);           // 大通り(南北)
-  vtPlane(half * 2 - 4, 2.2, 0, -1.0, road, 0.045);        // 小道(東西・店の前)
-  vtPlane(half * 2 - 4, 2.0, 0, 9.2, road, 0.045);         // 小道(東西・民家の前)
-  const plazaR = shape === 'round' ? 5.2 : 4.6;
-  const plaza = new THREE.Mesh(new THREE.CircleGeometry(plazaR, 32), vtMat(0xcdb894));
-  plaza.rotation.x = -Math.PI / 2;
-  plaza.position.set(0, 0.07, 0);
-  vtAdd(plaza);
-  const ring = new THREE.Mesh(new THREE.RingGeometry(plazaR, plazaR + 0.4, 32), vtMat(0x8d7a60));
-  ring.rotation.x = -Math.PI / 2;
-  ring.position.set(0, 0.075, 0);
-  vtAdd(ring);
+  // まだら・道・広場は1枚のテクスチャ面で描く(縁をぼかして草地へなじませる)
+  vtBuildGroundOverlay(vtLook ? vtLook.ground : VILLAGE_LOOK_DEFAULT.ground, half, shape);
 
   const lamps: { x: number; z: number }[] = [], beds: { x: number; z: number }[] = [];
   [11, 7.2, -5.6, -9.6].forEach(z => { lamps.push({ x: -1.9, z }, { x: 1.9, z }); });

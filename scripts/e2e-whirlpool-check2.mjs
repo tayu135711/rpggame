@@ -136,7 +136,7 @@ async function openTitleMenu() {
       return { menuOpen: !!scr && scr.classList.contains('title-menu-open'), tapShown: !!tap && getComputedStyle(tap).display !== 'none' };
     });
     if (st && st.menuOpen) return;
-    if (st && st.tapShown) await safeEval(() => document.getElementById('title-tap-start').click());
+    if (st && st.tapShown) await safeEval(() => document.getElementById('title-tap-start')?.click());
     if (Date.now() - t0 > 900000) throw new Error('タイトルメニューが開かない');
     await sleep(800);
   }
@@ -232,7 +232,7 @@ try {
   await openTitleMenu();
   await waitFor(() => { const b = document.getElementById('btn-title-new'); return !!b && b.getClientRects().length > 0; }, 300000, 'タイトルの新規ボタン');
   await waitFor(() => typeof window.isGameFullyLoaded !== 'function' || window.isGameFullyLoaded(), 900000, '全スクリプト読み込み');
-  await safeEval(() => document.getElementById('btn-title-new').click());
+  await safeEval(() => document.getElementById('btn-title-new')?.click());
   {
     const t0 = Date.now();
     let lastClick = Date.now();
@@ -245,11 +245,11 @@ try {
       if (st.appearance) break;
       if (Date.now() - t0 > 900000) throw new Error('見た目選択モーダル が時間内に現れない');
       if (st.confirm) { await safeEval(() => document.getElementById('btn-generic-confirm-yes')?.click()); lastClick = Date.now(); }
-      else if (st.title && Date.now() - lastClick > 60000) { await safeEval(() => document.getElementById('btn-title-new').click()); lastClick = Date.now(); }
+      else if (st.title && Date.now() - lastClick > 60000) { await safeEval(() => document.getElementById('btn-title-new')?.click()); lastClick = Date.now(); }
       await sleep(800);
     }
   }
-  await safeEval(() => document.getElementById('btn-appearance-start').click());
+  await safeEval(() => document.getElementById('btn-appearance-start')?.click());
   await sleep(1000);
   await waitIslandControllable();
   await safeEval(() => {
@@ -278,7 +278,7 @@ try {
       const title = await safeEval(() => (typeof titleScreenOpen !== 'undefined' ? titleScreenOpen : true));
       if (!title) break;
       if (Date.now() - t0 > 900000) throw new Error('つづきからでタイトルが閉じない');
-      if (Date.now() - lastClick > 60000) { await safeEval(() => document.getElementById('btn-title-continue').click()); lastClick = Date.now(); }
+      if (Date.now() - lastClick > 60000) { await safeEval(() => document.getElementById('btn-title-continue')?.click()); lastClick = Date.now(); }
       await sleep(800);
     }
   }
@@ -290,7 +290,7 @@ try {
   await sleep(2000);
   let departed = false;
   for (let attempt = 0; attempt < 3 && !departed; attempt++) {
-    await safeEval(() => document.getElementById('btn-sail-depart').click());
+    await safeEval(() => document.getElementById('btn-sail-depart')?.click());
     try { await waitSail(s => s.active, 45000, '航行開始'); departed = true; }
     catch {
       await dismissDialogues().catch(() => {});

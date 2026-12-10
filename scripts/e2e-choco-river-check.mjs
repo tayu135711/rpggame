@@ -302,10 +302,11 @@ async function floodFill() {
   });
 }
 
-/* ---- ステージ6・1階(戻りループが無いため川は置かれない) ---- */
+/* ---- ステージ6・1階(Phase 3 で戻りループができ、行2に川が置かれる) ---- */
 await enterStageFloor('setupStage6Floor1');
 const river1 = await getRiver();
-check('ステージ6・1階: 戻りループが無いためチョコの川を置かない', river1 === null, JSON.stringify(river1));
+check('ステージ6・1階: 行2に東向きのチョコの川がある(ベルトも東向きで逆流しない)',
+  !!river1 && river1.dirX === 1 && river1.dirZ === 0, JSON.stringify(river1));
 if (river1) {
   await driftTest(river1, -1.3, 'ステージ6・1階: 川の北側の壁際の帯でも流される');
   await driftTest(river1, 1.3, 'ステージ6・1階: 川の南側の壁際の帯でも流される');
@@ -363,7 +364,9 @@ console.log('F1 outside points (hidden room area expected):', JSON.stringify(ff1
 /* ---- ステージ6・2階 ---- */
 await enterStageFloor('setupStage6Floor2');
 const river2 = await getRiver();
-check('ステージ6・2階: 戻りループが無いためチョコの川を置かない', river2 === null, JSON.stringify(river2));
+check('ステージ6・2階: 回転寿司の輪に川を重ねない(ベルト反転で逆流するため)',
+  river2 === null || !(river2.cells || []).some(cell => cell.r >= 3 && cell.r <= 7 && cell.c >= 3 && cell.c <= 7 && (cell.r === 3 || cell.r === 7 || cell.c === 3 || cell.c === 7)),
+  JSON.stringify(river2));
 if (river2) {
   await driftTest(river2, -1.3, 'ステージ6・2階: 川の北側の壁際の帯でも流される');
   await page.screenshot({ path: path.join(OUT, 'f2-river-north-strip.png') });

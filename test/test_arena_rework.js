@@ -416,7 +416,9 @@ const ev = (code) => window.eval(code);
   OH.openArena();
   // 2026/12/09 追加(会話選択肢の拡大): 初回は案内会話を先に流すので、選んで進める
   let guideChoiceSeen = false;
-  for (let i = 0; i < 40; i++) {
+  // 回数上限(40回×60ms=2.4秒)ではなく時間予算で捌く(負荷で会話描画が遅れても進められる)
+  const guideDeadline = Date.now() + 20000;
+  while (Date.now() < guideDeadline) {
     const m = document.getElementById('arena-modal');
     if (m && m.hidden === false) break;
     if (window.dialogueChoiceOpen) {

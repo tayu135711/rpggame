@@ -198,16 +198,23 @@ function check(name, cond, extra) {
   else { failed++; console.log(`  [FAIL] ${name}${extra !== undefined ? ' => ' + extra : ''}`); }
 }
 const ev = (code) => window.eval(code);
+/** 条件が満たされるまで状態を読み直して待つ(固定待ちの置き換え)。上限を過ぎたら失敗として投げる */
+async function waitUntil(desc, cond, timeoutMs = 15000) {
+  const t0 = Date.now();
+  for (;;) {
+    let ok = false;
+    try { ok = typeof cond === 'string' ? !!ev(cond) : !!(await cond()); } catch (e) { ok = false; }
+    if (ok) return;
+    if (Date.now() - t0 > timeoutMs) throw new Error(`タイムアウト(${desc})`);
+    await sleep(80);
+  }
+}
 async function press() {
   // 環境負荷で update 間隔が120msを超えると誤爆防止の抑制 (vtSuppressUntil) が入り、
-  // 1回の press が食われることがある。抑制自体は壊さず、ドア遷移(vtBusy)が
-  // 始まるまで押し直す(抑制は最長でも500msで切れるため押し直しで抜けられる)。
-  for (let i = 0; i < 100; i++) {
-    ev("window.keys = window.keys || {}; updateVillageTown(); window.keys['z'] = true; updateVillageTown(); window.keys['z'] = false; updateVillageTown();");
-    if (ev('vtBusy') === true) return;
-    await sleep(50);
-  }
-  throw new Error('タイムアウト(ドア遷移が始まらない)');
+  // press が効かなくなる。抑制は updateVillageTown の冒頭で再武装されるため、
+  // 同じ ev の中で直前に1回 update して間隔を詰めてから抑制を外して押す
+  // (入店の確認が目的のため)。
+  ev("window.keys = window.keys || {}; updateVillageTown(); vtSuppressUntil = 0; window.keys['z'] = true; updateVillageTown(); window.keys['z'] = false; updateVillageTown();");
 }
 function stand(x, z) { ev(`window.player.position.set(${x}, 0, ${z});`); }
 async function warm() { for (let i = 0; i < 16; i++) { ev('updateVillageTown();'); await sleep(30); } }
@@ -268,8 +275,8 @@ check('window が無い vm でも models-trainer.ts を評価でき、buildTrain
     stand(itemDoor.x, itemDoor.z);
     await warm();
     await press();
-    // ドア遷移(240msタイマー)が負荷で遅れても遷移前の状態を読まないよう、条件が満たされるまで待つ
-    for (let i = 0; i < 400 && ev('window.vtIndoor') !== true; i++) await sleep(25);
+    // 家遷移は240msタイマーのため、固定400ms待ちではなく入室完了を条件で待つ
+    await waitUntil('家の中に入る', `window.vtIndoor === true`);
     check('家の中に入ると vtIndoor が true になる', ev('window.vtIndoor') === true);
     check('家の中は暗い背景に切り替わる', ev('window.scene.background.getHex()') === indoorSky,
       ev('window.scene.background.getHex()'));

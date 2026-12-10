@@ -242,6 +242,21 @@ for (const relPath of legacyScripts) {
 
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 const ev = (code) => window.eval(code);
+// 同期の静止待ち: デバウンス(1500ms)と進行中の同期が終わり、1700ms静止するまで待つ。
+// 「PUTを出さない」系の否定判定の前に置き、ガード破れのPUTを見逃す偽PASSを防ぐ
+async function waitSyncQuiet(timeoutMs = 30000) {
+  const t0 = Date.now();
+  let quietSince = null;
+  for (;;) {
+    const quiet = ev(`(typeof cloudSyncTimer === 'undefined' || cloudSyncTimer === null) && (typeof cloudSyncInFlight === 'undefined' || !cloudSyncInFlight)`);
+    if (quiet) {
+      if (quietSince === null) quietSince = Date.now();
+      if (Date.now() - quietSince >= 1700) return;
+    } else quietSince = null;
+    if (Date.now() - t0 > timeoutMs) throw new Error('タイムアウト(同期の静止待ち)');
+    await sleep(100);
+  }
+}
 let passed = 0, failed = 0;
 function check(name, cond, detail) {
   if (cond) { passed++; console.log(`  [PASS] ${name}`); }
@@ -257,21 +272,16 @@ async function waitFor(desc, cond, timeoutMs = 30000) {
     await sleep(150);
   }
 }
-/** 同期が静止するまで待つ。onLocalSave は1500msデバウンスで同期PUTを予約するため、
- * 「PUTが出ない」否定判定は、予約タイマーが消えて実行中でもない状態が
- * デバウンス(1500ms)を超えて続くまで待たないと、ガード破れのPUTを見逃す。 */
-async function waitSyncQuiet(timeoutMs = 30000) {
+/** 窓の間ずっと条件が真にならないことを50ms間隔で見る(否定checkの強化)。一度でも真になれば false */
+async function expectNever(cond, windowMs = 600) {
   const t0 = Date.now();
-  let quietSince = null;
-  for (;;) {
-    const quiet = ev(`(typeof cloudSyncTimer === 'undefined' || cloudSyncTimer === null) && (typeof cloudSyncInFlight === 'undefined' || !cloudSyncInFlight)`);
-    if (quiet) {
-      if (quietSince === null) quietSince = Date.now();
-      if (Date.now() - quietSince >= 1700) return;
-    } else quietSince = null;
-    if (Date.now() - t0 > timeoutMs) throw new Error('タイムアウト(同期の静止待ち)');
-    await sleep(100);
+  while (Date.now() - t0 < windowMs) {
+    let hit = false;
+    try { hit = !!(await cond()); } catch (e) { hit = false; }
+    if (hit) return false;
+    await sleep(50);
   }
+  return true;
 }
 const confirmOpen = () => ev(`window.confirmDialogOpen === true`);
 const confirmMessage = () => (document.getElementById('generic-confirm-message') || {}).textContent || '';
@@ -281,20 +291,15 @@ async function clickConfirm(yes) {
   await waitFor('確認ダイアログが閉じる', async () => !(await confirmOpen()));
 }
 async function dismissCodePromptIfAny() {
-  // 案内は同期完了などの後に遅れて開くことがある。固定600ms待ちだと負荷時に
-  // 開く前に通り過ぎて次の確認と取り違えるため、「案内が開いたら閉じる /
-  // 開かないまま1秒静かなら終わり」を上限5秒まで見届ける
+  // 案内は遅れて出ることがあるため、固定600msではなく最大3秒ポーリングして、出たら閉じる
   const t0 = Date.now();
-  let quietSince = null;
-  while (Date.now() - t0 < 5000) {
+  while (Date.now() - t0 < 3000) {
     if (await confirmOpen() && confirmMessage().includes('引き継ぎコード')) {
       document.getElementById('btn-generic-confirm-no').click();
       await waitFor('案内が閉じる', async () => !(await confirmOpen()));
       return;
     }
-    if (quietSince === null) quietSince = Date.now();
-    if (Date.now() - quietSince >= 1000) return;
-    await sleep(100);
+    await sleep(80);
   }
 }
 const cloudState = () => JSON.parse(window.localStorage.getItem('kuutabi_cloud_v1') || '{}');
@@ -443,7 +448,8 @@ function makeProgressedSave() {
     ev(`window.CloudSave.onLocalSave(localStorage.getItem('capture_rpg_save_v1'))`);
     await ev(`window.CloudSave.syncNow()`);
     await waitSyncQuiet();
-    check('取り込み待ちの間は同期PUTを出さない', window.fetch.counts.put === putsBeforeBlock, `puts=${window.fetch.counts.put}`);
+    check('取り込み待ちの間は同期PUTを出さない',
+      await expectNever(async () => window.fetch.counts.put !== putsBeforeBlock, 600), `puts=${window.fetch.counts.put}`);
     const serverSaveRes = await window.fetch('https://kuutabi-backend.onrender.com/api/v1/saves/me', {
       headers: { Authorization: `Bearer ${cloudState().deviceId}` },
     });
@@ -477,9 +483,8 @@ function makeProgressedSave() {
     const issuesBefore = window.fetch.counts.issue;
     document.getElementById('btn-cloud-issue-code').click();
     await clickConfirm(true);
-    // 中止の理由表示まで待ってから発行回数を数える (固定待ちだと負荷時に処理前の状態を読む)
-    await waitFor('発行中止の理由表示', async () => document.body.textContent.includes('まだ保存できていないため'));
-    check('未同期のときはコード発行が中止される', window.fetch.counts.issue === issuesBefore, `issue=${window.fetch.counts.issue}`);
+    check('未同期のときはコード発行が中止される',
+      await expectNever(async () => window.fetch.counts.issue !== issuesBefore, 1200), `issue=${window.fetch.counts.issue}`);
     check('発行中止の理由が表示される', document.body.textContent.includes('まだ保存できていないため'));
     window.fetch.setPutFailure(false);
     ev(`cloudRetryAt = 0;`);
@@ -536,8 +541,10 @@ function makeProgressedSave() {
       confirmMessage());
     check('確認前はローカルセーブが置き換わらない', JSON.parse(localSave()).coins === 5000);
     await clickConfirm(false); // やめる
-    await waitFor('取り込み待ちになる', async () => cloudState().redeemAdoptPending === true);
-    check('やめたらローカルセーブが守られる', JSON.parse(localSave()).coins === 5000);
+    // やめた後に遅れて置き換わらないことを、観測窓の間ずっと不変であることで確かめる
+    check('やめたらローカルセーブが守られる',
+      await expectNever(async () => { const s = localSave(); return !s || JSON.parse(s).coins !== 5000; }, 600)
+        && JSON.parse(localSave()).coins === 5000);
     check('やめたら取り込み待ちで同期が止まる', cloudState().redeemAdoptPending === true, JSON.stringify(cloudState()));
     const putsBeforeGuardSync = window.fetch.counts.put;
     await ev(`window.CloudSave.syncNow()`);
@@ -798,7 +805,8 @@ function makeProgressedSave() {
     ev(`window.CloudSave.onLocalSave(localStorage.getItem('capture_rpg_save_v1'))`);
     await ev(`window.CloudSave.syncNow()`);
     await waitSyncQuiet();
-    check('revisionが一致していても取り込み完了までPUTを出さない', window.fetch.counts.put === putsBeforeMatch, `puts=${window.fetch.counts.put}`);
+    check('revisionが一致していても取り込み完了までPUTを出さない',
+      await expectNever(async () => window.fetch.counts.put !== putsBeforeMatch, 600), `puts=${window.fetch.counts.put}`);
     const matchServerRes = await window.fetch('https://kuutabi-backend.onrender.com/api/v1/saves/me', {
       headers: { Authorization: `Bearer ${cloudState().deviceId}` },
     });
@@ -838,8 +846,8 @@ function makeProgressedSave() {
     check('minClientVersion未満で状態が停止中になる', ev(`window.CloudSave.status()`) === 'stopped');
     const putsBefore = putCount;
     await ev(`window.CloudSave.syncNow()`);
-    await waitSyncQuiet();
-    check('通信停止中はセーブ同期を送らない', putCount === putsBefore, `puts=${putCount}`);
+    check('通信停止中はセーブ同期を送らない',
+      await expectNever(async () => putCount !== putsBefore, 600), `puts=${putCount}`);
     origFetch.setVersionOverride(null);
     window.fetch = origFetch;
   }

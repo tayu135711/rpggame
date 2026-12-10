@@ -116,18 +116,18 @@ loadErrors.push(`${relPath}: ${err && err.message}`);
 
 /* ---------------- ドライバ ---------------- */
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
-/** 条件が満たされるまで状態を読み直して待つ (固定待ちだと負荷時に処理前の状態を読む) */
-async function waitFor(desc, cond, timeoutMs = 15000) {
+const ev = (code) => window.eval(code);
+/** 条件が満たされるまで状態を読み直して待つ(固定待ちの置き換え)。上限を過ぎたら失敗として投げる */
+async function waitUntil(desc, cond, timeoutMs = 15000) {
   const t0 = Date.now();
   for (;;) {
     let ok = false;
-    try { ok = !!ev(cond); } catch (e) { ok = false; }
+    try { ok = typeof cond === 'string' ? !!ev(cond) : !!(await cond()); } catch (e) { ok = false; }
     if (ok) return;
     if (Date.now() - t0 > timeoutMs) throw new Error(`タイムアウト(${desc})`);
-    await sleep(50);
+    await sleep(80);
   }
 }
-const ev = (code) => window.eval(code);
 let passed = 0, failed = 0;
 function check(name, cond, detail) {
 if (cond) { passed++; console.log(` [PASS] ${name}`);}
@@ -147,7 +147,7 @@ const dialogueTexts = () => ev(`window.__dialogues.flat().map(l => String(l.text
 try {
 check('スクリプトが全て読み込める', loadErrors.length === 0, loadErrors.join(' / '));
 // 起動タイマーの完了を固定300msで待たず、必要な状態がそろうまで待つ
-await waitFor('起動状態がそろう', `typeof SFX !== 'undefined' && typeof storyFlags !== 'undefined' && typeof ENEMY_TYPES !== 'undefined'`);
+await waitUntil('起動状態がそろう', `typeof SFX !== 'undefined' && typeof storyFlags !== 'undefined' && typeof ENEMY_TYPES !== 'undefined'`);
 ev(`for (const k in SFX) { if (typeof SFX[k] === 'function') SFX[k] = () => {}; }`);
 ev(`storyFlags.stage103FloorIntro = true; storyFlags.stage103FinalVictory = true; storyFlags.stage104FloorIntro = true; storyFlags.stage104FinalVictory = true;`);
 ev(`encounterGraceUntil = performance.now() + 600000;`);
@@ -178,7 +178,7 @@ ev(`market103Rush = freshMarket103Rush();`);
 
 console.log('\n[103 フロアへの入場]');
 ev(`setupStage103Floor1();`);
-await waitFor('ステージ103のフロア構築', `currentStageNo === 103 && currentMapMode === 'stage' && marketStallInteract !== null`);
+await waitUntil('ステージ103のフロアに入る', `currentStageNo === 103 && currentMapMode === 'stage'`);
 check('ステージ103のフロアに入る', ev(`currentStageNo === 103 && currentMapMode === 'stage'`),
 ev(`JSON.stringify({ s: currentStageNo, m: currentMapMode })`));
 check('熱風のドリフトゾーンは置かれていない', ev(`lateStageDriftZones.length === 0`),
@@ -274,7 +274,7 @@ check('終了後は大窯の扉が開く', ev(`market103GateBlocked()`) === fals
 console.log('\n[ラッシュ後の屋台は買い物ができる]');
 ev(`(() => { const s = marketStallInteract; player.position.set(s.x, 0, s.z); })()`);
 pressZAndUpdate();
-await waitFor('屋台モーダルの表示', `document.getElementById('market-stall-modal')?.style.display === 'flex'`);
+await waitUntil('屋台の買い物モーダルが開く', () => document.getElementById('market-stall-modal')?.style.display === 'flex');
 check('屋台の買い物モーダルが開く',
 document.getElementById('market-stall-modal')?.style.display === 'flex'
 && (document.getElementById('market-stall-box')?.textContent || '').includes('市場の屋台'),
@@ -283,20 +283,20 @@ ev(`closeMarketStallModal();`);
 
 console.log('\n[103 ボスの間とクリア処理]');
 ev(`setupLateStageBossArena(103);`);
-await waitFor('103ボスの間の構築', `currentMapMode === 'bossArena' && enemies.some(e => e.isBoss && e.type.name === 'ねむたげフランスパン元帥')`);
+await waitUntil('ボスの間に入る', `currentMapMode === 'bossArena'`);
 check('ボスの間に入る', ev(`currentMapMode === 'bossArena'`), ev(`String(currentMapMode)`));
 check('ボスはねむたげフランスパン元帥', ev(`enemies.some(e => e.isBoss && e.type.name === 'ねむたげフランスパン元帥')`),
 ev(`JSON.stringify(enemies.map(e => e.type.name))`));
 const clears103 = ev(`eventGardenProgress.marketClears`);
 ev(`window.__next103 = 0; runEventMarketFinale(() => { window.__next103++; });`);
-await waitFor('103クリア処理(next)の呼び出し', `window.__next103 === 1`);
+await waitUntil('103: クリア処理が呼ばれる', `window.__next103 >= 1`);
 check('103: クリア処理(next)が1回呼ばれる', ev(`window.__next103 === 1`));
 check('103: 市場のクリア回数が増える', ev(`eventGardenProgress.marketClears`) === clears103 + 1);
 check('103: マカロンの精が仲間になる', ev(`pendingRecruits.some(r => r.fighter && r.fighter.name === 'マカロンの精')`));
 
 console.log('\n[104 フロアへの入場]');
 ev(`setupStage104Floor1();`);
-await waitFor('ステージ104のフロア構築', `currentStageNo === 104 && currentMapMode === 'stage' && station104Capsules.length > 0 && station104ConsoleInteract !== null`);
+await waitUntil('ステージ104のフロアに入る', `currentStageNo === 104 && currentMapMode === 'stage'`);
 check('ステージ104のフロアに入る', ev(`currentStageNo === 104 && currentMapMode === 'stage'`),
 ev(`JSON.stringify({ s: currentStageNo, m: currentMapMode })`));
 check('重力の渦が3つ以上ある', ev(`lateStageDriftZones.length >= 3`), ev(`String(lateStageDriftZones.length)`));
@@ -345,7 +345,7 @@ check('完了後は管制室の扉が開く', ev(`station104GateBlocked()`) === 
 
 console.log('\n[時間切れでも集めた分は残る]');
 ev(`setupStage104Floor1();`);
-await waitFor('ステージ104の再構築', `currentStageNo === 104 && station104Run.state === 'idle' && station104Capsules.length > 0 && station104ConsoleInteract !== null`);
+await waitUntil('ステージ104のフロアに再入場する', `currentStageNo === 104 && currentMapMode === 'stage' && station104ConsoleInteract !== null`);
 ev(`station104ConsoleInteract.onUse();`);
 check('再入場で計測を始め直せる', ev(`station104Run.state === 'running'`), ev(`String(station104Run.state)`));
 ev(`(() => { const c = station104Capsules[0]; player.position.set(c.x, 0, c.z); })()`);
@@ -361,12 +361,12 @@ ev(`JSON.stringify({ s: station104Run.state, a: station104Run.attempts })`));
 
 console.log('\n[104 ボスの間とクリア処理]');
 ev(`setupLateStageBossArena(104);`);
-await waitFor('104ボスの間の構築', `currentMapMode === 'bossArena' && enemies.some(e => e.isBoss && e.type.name === '冷凍庫の番人')`);
+await waitUntil('ボスの間に入る', `currentMapMode === 'bossArena'`);
 check('ボスは冷凍庫の番人', ev(`enemies.some(e => e.isBoss && e.type.name === '冷凍庫の番人')`),
 ev(`JSON.stringify(enemies.map(e => e.type.name))`));
 const clears104 = ev(`eventGardenProgress.stationClears`);
 ev(`window.__next104 = 0; runEventSpaceStationFinale(() => { window.__next104++; });`);
-await waitFor('104クリア処理(next)の呼び出し', `window.__next104 === 1`);
+await waitUntil('104: クリア処理が呼ばれる', `window.__next104 >= 1`);
 check('104: クリア処理(next)が1回呼ばれる', ev(`window.__next104 === 1`));
 check('104: ステーションのクリア回数が増える', ev(`eventGardenProgress.stationClears`) === clears104 + 1);
 check('104: シャーベットの精が仲間になる', ev(`pendingRecruits.some(r => r.fighter && r.fighter.name === 'シャーベットの精')`));

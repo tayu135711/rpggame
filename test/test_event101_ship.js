@@ -124,18 +124,18 @@ loadErrors.push(`${relPath}: ${err && err.message}`);
 
 /* ---------------- ドライバ ---------------- */
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
-/** 条件が満たされるまで状態を読み直して待つ (固定待ちだと負荷時に処理前の状態を読む) */
-async function waitFor(desc, cond, timeoutMs = 15000) {
+const ev = (code) => window.eval(code);
+/** 条件が満たされるまで状態を読み直して待つ(固定待ちの置き換え)。上限を過ぎたら失敗として投げる */
+async function waitUntil(desc, cond, timeoutMs = 15000) {
   const t0 = Date.now();
   for (;;) {
     let ok = false;
-    try { ok = !!ev(cond); } catch (e) { ok = false; }
+    try { ok = typeof cond === 'string' ? !!ev(cond) : !!(await cond()); } catch (e) { ok = false; }
     if (ok) return;
     if (Date.now() - t0 > timeoutMs) throw new Error(`タイムアウト(${desc})`);
-    await sleep(50);
+    await sleep(80);
   }
 }
-const ev = (code) => window.eval(code);
 let passed = 0, failed = 0;
 function check(name, cond, detail) {
 if (cond) { passed++; console.log(` [PASS] ${name}`);}
@@ -154,7 +154,7 @@ ev(`window.keys['z'] = false;`);
 try {
 check('スクリプトが全て読み込める', loadErrors.length === 0, loadErrors.join(' / '));
 // 起動タイマーの完了を固定300msで待たず、必要な状態がそろうまで待つ
-await waitFor('起動状態がそろう', `typeof SFX !== 'undefined' && typeof storyFlags !== 'undefined' && typeof ENEMY_TYPES !== 'undefined'`);
+await waitUntil('起動状態がそろう', `typeof SFX !== 'undefined' && typeof storyFlags !== 'undefined' && typeof ENEMY_TYPES !== 'undefined'`);
 // jsdomのAudioContextモックは不完全で効果音でエラーになるため無音にする(E2Eテストと同じ流儀)
 ev(`for (const k in SFX) { if (typeof SFX[k] === 'function') SFX[k] = () => {}; }`);
 
@@ -176,7 +176,7 @@ check('ランク判定: B(それ以外)', ev(`window.computeShip101Rank(4, 0) ==
 
 console.log('\n[船内への入場と3エリアの配置]');
 ev(`setupStage101Floor1();`);
-await waitFor('ステージ101のフロアに入る', `currentStageNo === 101 && currentMapMode === 'stage' && ship101Tracked.length === 8`);
+await waitUntil('ステージ101のフロアに入る', `currentStageNo === 101 && currentMapMode === 'stage'`);
 check('ステージ101のフロアに入る', ev(`currentStageNo === 101 && currentMapMode === 'stage'`), ev(`JSON.stringify({ s: currentStageNo, m: currentMapMode})`));
 check('プレイヤーは甲板の入口(南)から', ev(`Math.abs(player.position.z - 29) < 0.01 && Math.abs(player.position.x) < 0.01`), ev(`JSON.stringify(player.position)`));
 const areas = ev(`ship101Tracked.map(t => t.area + ':' + t.ref.type.name).sort()`);
@@ -224,7 +224,7 @@ const coinsBefore = ev(`coins`);
 const clearsBefore = ev(`eventGardenProgress.wreckClears`);
 const scaled1200 = ev(`typeof window.scaleCoinReward === 'function'? window.scaleCoinReward(1200): 1200`);
 ev(`window.__next = 0; runEventWreckFinale(() => { window.__next++;});`);
-await waitFor('クリア処理(next)が呼ばれる', `window.__next === 1`);
+await waitUntil('クリア処理が呼ばれる', `window.__next >= 1`);
 check('クリア処理(next)が1回呼ばれる', ev(`window.__next === 1`));
 check('難破船のクリア回数が増える', ev(`eventGardenProgress.wreckClears`) === clearsBefore + 1);
 check('章報酬(1200G換算)+ランクB報酬(150G)が入る', ev(`coins`) === coinsBefore + scaled1200 + 150,
@@ -235,7 +235,7 @@ check('ランクのトーストが出る', ev(`window.__toasts.some(t => t.inclu
 
 console.log('\n[ボスの間]');
 ev(`setupLateStageBossArena(101);`);
-await waitFor('ボスの間に入る', `currentMapMode === 'bossArena' && enemies.some(e => e.isBoss)`);
+await waitUntil('ボスの間に入る', `currentMapMode === 'bossArena'`);
 check('ボスの間に入る', ev(`currentMapMode === 'bossArena'`), ev(`String(currentMapMode)`));
 check('ボスはカビカビ船長', ev(`enemies.some(e => e.isBoss && e.type.name === 'カビカビ船長')`));
 

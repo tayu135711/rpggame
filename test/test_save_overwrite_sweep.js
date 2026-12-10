@@ -282,22 +282,10 @@ for (const relPath of legacyScripts) {
 }
 
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
-/** 条件が満たされるまで状態を読み直して待つ (固定待ちだと負荷時に処理前の状態を読む) */
-async function waitFor(desc, cond, timeoutMs = 15000) {
-  const t0 = Date.now();
-  for (;;) {
-    let ok = false;
-    try { ok = !!(await cond()); } catch (e) { ok = false; }
-    if (ok) return;
-    if (Date.now() - t0 > timeoutMs) throw new Error(`タイムアウト(${desc})`);
-    await sleep(50);
-  }
-}
 const ev = (code) => window.eval(code);
-/** 同期が静止するまで待つ。onLocalSave は1500msデバウンスで同期PUTを予約するため、
- * 「上書きされない」否定判定は、予約タイマーが消えて実行中でもない状態が
- * デバウンス(1500ms)を超えて続くまで待たないと、遅れて届くPUTを見逃す。 */
-async function waitSyncQuiet(timeoutMs = 20000) {
+// 同期の静止待ち: デバウンス(1500ms)と進行中の同期が終わり、1700ms静止するまで待つ。
+// 「PUTを出さない」系の否定判定の前に置き、ガード破れのPUTを見逃す偽PASSを防ぐ
+async function waitSyncQuiet(timeoutMs = 30000) {
   const t0 = Date.now();
   let quietSince = null;
   for (;;) {
@@ -317,6 +305,29 @@ function check(name, cond, detail) {
 }
 const localSave = () => window.localStorage.getItem(SAVE_KEY);
 const localCoins = () => { try { return JSON.parse(localSave()).coins; } catch (e) { return null; } };
+const serverCoinsOf = (playerId) => { const s = mock.playerSave(playerId); return s && s.save ? JSON.parse(s.save).coins : null; };
+/** 条件が満たされるまで読み直して待つ(固定待ちの置き換え)。上限を過ぎたら失敗として投げる */
+async function waitUntil(desc, cond, timeoutMs = 15000) {
+  const t0 = Date.now();
+  for (;;) {
+    let ok = false;
+    try { ok = !!(await cond()); } catch (e) { ok = false; }
+    if (ok) return;
+    if (Date.now() - t0 > timeoutMs) throw new Error(`タイムアウト(${desc})`);
+    await sleep(80);
+  }
+}
+/** 窓の間ずっと条件が真にならないことを50ms間隔で見る(否定checkの強化)。一度でも真になれば false */
+async function expectNever(cond, windowMs = 600) {
+  const t0 = Date.now();
+  while (Date.now() - t0 < windowMs) {
+    let hit = false;
+    try { hit = !!(await cond()); } catch (e) { hit = false; }
+    if (hit) return false;
+    await sleep(50);
+  }
+  return true;
+}
 
 async function run() {
   console.log(`case=${caseName} loadErrors=${loadErrors.length}`);
@@ -325,14 +336,14 @@ async function run() {
   if (caseName === 't1') {
     // タイトル状態(loadGame未実行)で beforeunload 相当を発火させる
     window.dispatchEvent(new window.Event('beforeunload'));
-    await sleep(100);
-    check('T1: タイトルで離脱してもローカルセーブが初期状態で上書きされない', localCoins() === 738, `coins=${localCoins()}`);
+    check('T1: タイトルで離脱してもローカルセーブが初期状態で上書きされない',
+      await expectNever(async () => localCoins() !== 738, 600) && localCoins() === 738, `coins=${localCoins()}`);
     // 次回起動の同期でサーバーが上書きされないか
     await ev('CloudSave.syncNow()');
     await waitSyncQuiet();
-    const server = mock.playerSave('player-1');
-    const serverCoins = server && server.save ? JSON.parse(server.save).coins : null;
-    check('T1: 次回同期でサーバーのセーブが初期状態で上書きされない', serverCoins === 738, `serverCoins=${serverCoins}`);
+    check('T1: 次回同期でサーバーのセーブが初期状態で上書きされない',
+      await expectNever(async () => serverCoinsOf('player-1') !== 738, 600) && serverCoinsOf('player-1') === 738,
+      `serverCoins=${serverCoinsOf('player-1')}`);
   }
 
   if (caseName === 'r1') {
@@ -341,17 +352,16 @@ async function run() {
     check('R1前提: loadGame(A)が成功する', loaded === true, `loaded=${loaded}`);
     // 設定から引き継ぎコードを入力する経路(cloudRedeem→confirm→取り込み)
     await ev(`cloudRedeem('WXYZ-2345-6789-ABCD')`);
-    await waitFor('R1: 取り込みでローカルがBになる', () => localCoins() === 738);
+    await waitUntil('取り込みでローカルがBになる', async () => localCoins() === 738);
     check('R1前提: 取り込みでローカルがBになる', localCoins() === 738, `coins=${localCoins()}`);
     // 古いメモリ(A)のまま少し遊んでオートセーブが走る
     ev('coins += 50; saveGame(false)');
-    await sleep(100);
     // 検証(30秒処理相当)を進める
     await ev('cloudVerifyServerAdopt()');
     await waitSyncQuiet();
-    const server = mock.playerSave('player-2');
-    const serverCoins = server && server.save ? JSON.parse(server.save).coins : null;
-    check('R1: 引き継いだサーバーのセーブが古い冒険の状態で上書きされない', serverCoins === 738, `serverCoins=${serverCoins}`);
+    check('R1: 引き継いだサーバーのセーブが古い冒険の状態で上書きされない',
+      await expectNever(async () => serverCoinsOf('player-2') !== 738, 600) && serverCoinsOf('player-2') === 738,
+      `serverCoins=${serverCoinsOf('player-2')}`);
     check('R1: ローカルもBのまま(古い状態が復活しない)', localCoins() === 738, `coins=${localCoins()}`);
   }
 
@@ -364,12 +374,13 @@ async function run() {
         cloudSaveState(cloudState);`);
     // ユーザーが意図的にファイル(C)を読み込む
     ev(`restoreSaveContent(${JSON.stringify(S_C)}, 'ファイルから読み込みました！')`);
-    await sleep(100);
+    await waitUntil('ファイル読み込みでローカルがCになる', async () => localCoins() === 50);
     check('F1前提: ファイル読み込みでローカルがCになる', localCoins() === 50, `coins=${localCoins()}`);
     // ガードの検証が走っても、意図的な読み込みが取り消されない
     await ev('cloudVerifyServerAdopt()');
     await waitSyncQuiet();
-    check('F1: 意図的なファイル読み込みがガード検証で取り消されない', localCoins() === 50, `coins=${localCoins()}`);
+    check('F1: 意図的なファイル読み込みがガード検証で取り消されない',
+      await expectNever(async () => localCoins() !== 50, 600) && localCoins() === 50, `coins=${localCoins()}`);
   }
 
   if (caseName === 'p1') {

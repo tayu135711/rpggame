@@ -315,22 +315,10 @@ for (const relPath of legacyScripts) {
 }
 
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
-/** 条件が満たされるまで状態を読み直して待つ (固定待ちだと負荷時に処理前の状態を読む) */
-async function waitFor(desc, cond, timeoutMs = 15000) {
-  const t0 = Date.now();
-  for (;;) {
-    let ok = false;
-    try { ok = !!(await cond()); } catch (e) { ok = false; }
-    if (ok) return;
-    if (Date.now() - t0 > timeoutMs) throw new Error(`タイムアウト(${desc})`);
-    await sleep(50);
-  }
-}
 const ev = (code) => window.eval(code);
-/** 同期が静止するまで待つ。onLocalSave は1500msデバウンスで同期PUTを予約するため、
- * 「上書きされない」否定判定は、予約タイマーが消えて実行中でもない状態が
- * デバウンス(1500ms)を超えて続くまで待たないと、遅れて届くPUTを見逃す。 */
-async function waitSyncQuiet(timeoutMs = 20000) {
+// 同期の静止待ち: デバウンス(1500ms)と進行中の同期が終わり、1700ms静止するまで待つ。
+// 「PUTを出さない」系の否定判定の前に置き、ガード破れのPUTを見逃す偽PASSを防ぐ
+async function waitSyncQuiet(timeoutMs = 30000) {
   const t0 = Date.now();
   let quietSince = null;
   for (;;) {
@@ -346,6 +334,28 @@ async function waitSyncQuiet(timeoutMs = 20000) {
 const localSave = () => window.localStorage.getItem(SAVE_KEY);
 const toastText = () => (document.getElementById('toast') || {}).textContent || '';
 const bodyText = () => document.body.textContent || '';
+/** 条件が満たされるまで読み直して待つ(固定待ちの置き換え)。上限を過ぎたら失敗として投げる */
+async function waitUntil(desc, cond, timeoutMs = 15000) {
+  const t0 = Date.now();
+  for (;;) {
+    let ok = false;
+    try { ok = !!(await cond()); } catch (e) { ok = false; }
+    if (ok) return;
+    if (Date.now() - t0 > timeoutMs) throw new Error(`タイムアウト(${desc})`);
+    await sleep(80);
+  }
+}
+/** 窓の間ずっと条件が真にならないことを50ms間隔で見る(否定checkの強化)。一度でも真になれば false */
+async function expectNever(cond, windowMs = 600) {
+  const t0 = Date.now();
+  while (Date.now() - t0 < windowMs) {
+    let hit = false;
+    try { hit = !!(await cond()); } catch (e) { hit = false; }
+    if (hit) return false;
+    await sleep(50);
+  }
+  return true;
+}
 
 async function run() {
   console.log(`case=${caseName} loadErrors=${loadErrors.length}`);
@@ -374,13 +384,13 @@ async function run() {
     check('移行で既存の値は壊れない', migrated.coins === 100 && migrated.futureFieldX.note === 'keep-me');
     // 保存→再読み込みでも未知項目が残る
     ev('saveGame(false)');
-    await sleep(100);
+    await waitUntil('保存後のセーブが書き込まれる', async () => { try { return JSON.parse(localSave()).version === 5; } catch (e) { return false; } });
     const persisted = JSON.parse(localSave());
     check('保存後のセーブにも未知項目が残る', persisted.futureFieldX && persisted.futureFieldX.note === 'keep-me' && persisted.version === 5);
     // はじめから(deleteSave)では未知項目を持ち越さない
     ev('deleteSave()');
     ev('saveGame(false)');
-    await sleep(100);
+    await waitUntil('はじめからのセーブが書き込まれる', async () => { try { const f = JSON.parse(localSave()); return !!f && !('futureFieldX' in f); } catch (e) { return false; } });
     const fresh = JSON.parse(localSave());
     check('はじめからのセーブに前の未知項目が残らない', !('futureFieldX' in fresh), JSON.stringify(fresh.futureFieldX));
   }
@@ -390,18 +400,17 @@ async function run() {
     check('未来版セーブは読み込めない', loaded === false, `loaded=${loaded}`);
     check('未来版として判定される', ev('isFutureSaveLoadFailed()') === true);
     ev('tryRestoreSaveBackup()');
-    await waitFor('未来版の更新案内', () => toastText().includes('新しいバージョンのセーブです。ゲームを更新してください'));
+    await waitUntil('未来版の更新案内が出る', async () => toastText().includes('新しいバージョンのセーブです。ゲームを更新してください'));
     check('未来版では更新案内が出る', toastText().includes('新しいバージョンのセーブです。ゲームを更新してください'), toastText());
     check('未来版ではバックアップ復元の案内へ回らない', !bodyText().includes('バックアップから 戻しますか'));
     check('未来版セーブが上書きされていない', localSave() === S_FUTURE);
     // ファイル経由(restoreSaveContent / importSaveFromFile)も同じ文言
     ev(`restoreSaveContent(${JSON.stringify(S_FUTURE)}, 'ファイルから読み込みました！')`);
-    await waitFor('restoreSaveContent(未来版)の更新案内', () => toastText().includes('新しいバージョンのセーブです。ゲームを更新してください'));
+    await waitUntil('restoreSaveContent(未来版)の更新案内が出る', async () => toastText().includes('新しいバージョンのセーブです。ゲームを更新してください'));
     check('restoreSaveContent(未来版)で更新案内が出る', toastText().includes('新しいバージョンのセーブです。ゲームを更新してください'), toastText());
     check('restoreSaveContent(未来版)でローカルが書き換わらない', localSave() === S_FUTURE);
     ev(`(function(){ const f = new File([${JSON.stringify(S_FUTURE)}], 'save.json', { type: 'application/json' }); importSaveFromFile(f); })()`);
-    // FileReader の完了は非同期で、負荷時は400msを超えうるため案内表示まで待つ
-    await waitFor('ファイル読み込み(未来版)の更新案内', () => toastText().includes('新しいバージョンのセーブです。ゲームを更新してください'));
+    await waitUntil('ファイル読み込み(未来版)の更新案内が出る', async () => toastText().includes('新しいバージョンのセーブです。ゲームを更新してください'));
     check('ファイル読み込み(未来版)で更新案内が出る', toastText().includes('新しいバージョンのセーブです。ゲームを更新してください'), toastText());
     check('ファイル読み込み(未来版)でローカルが書き換わらない', localSave() === S_FUTURE);
   }
@@ -415,8 +424,8 @@ async function run() {
     check('前提: 移行後のローカルは進行が同じ(coins 100・未知項目保持)',
       localAfterLoadParsed.coins === 100 && localAfterLoadParsed.futureFieldX.note === 'keep-me');
     await ev('cloudCheckRemoteAtStartup()');
-    // 案内の表示まで待ってから、上書きされていないことを読む (処理前の状態を読まないため)
-    await waitFor('未来版の案内', () => toastText().includes('新しいバージョンのセーブです') || bodyText().includes('新しいバージョンのセーブです'));
+    // 未来版の案内が出ることを処理完了の合図として待ってから、書き換わっていないことを見る
+    await waitUntil('未来版の案内が出る', async () => toastText().includes('新しいバージョンのセーブです') || bodyText().includes('新しいバージョンのセーブです'));
     const server = mock.playerSave('player-1');
     check('起動時チェックでサーバーの未来版セーブが上書きされない', server && server.save === S_FUTURE);
     check('ローカルセーブが未来版で書き換わらない', localSave() === localAfterLoad);
@@ -426,9 +435,10 @@ async function run() {
     check('競合の選択(どちらの続きから遊びますか)が出ない', !bodyText().includes('どちらの続きから遊びますか'));
     // 上書き経路を直接呼んでも止まる
     await ev('cloudForceOverwrite()');
-    await waitSyncQuiet();
-    const server2 = mock.playerSave('player-1');
-    check('cloudForceOverwrite でもサーバーの未来版セーブが上書きされない', server2 && server2.save === S_FUTURE);
+      await waitSyncQuiet();
+    check('cloudForceOverwrite でもサーバーの未来版セーブが上書きされない',
+      await expectNever(async () => { const s = mock.playerSave('player-1'); return !s || s.save !== S_FUTURE; }, 600)
+        && mock.playerSave('player-1').save === S_FUTURE);
     // 取り込みも未来版を受け付けない
     const adopt = await ev('cloudAdoptCloudSaveDetailed()');
     check('取り込みが未来版を受け付けない', adopt === 'failed', `adopt=${adopt}`);
@@ -443,16 +453,14 @@ async function run() {
       return !!panel && panel.style.display === 'block';
     };
     const dialogText = () => (document.getElementById('generic-confirm-message') || {}).textContent || '';
-    // 起動時同期などが済むのを待ってから基準を取る。固定待ちだと負荷時に
-    // 起動時PUTが基準取得の後へずれて回数が合わなくなるため、PUT回数が
-    // デバウンス(1500ms)を超えて変わらない状態まで待つ
+    // 起動時同期などが済むのを待ってから基準を取る(PUT回数が安定するまで待つ)
     {
+      const t0 = Date.now();
       let lastCount = mock.putCount();
       let stableSince = Date.now();
-      const t0 = Date.now();
-      while (Date.now() - stableSince < 1700) {
-        if (Date.now() - t0 > 15000) throw new Error('タイムアウト(起動時同期の完了待ち)');
-        await sleep(100);
+      while (Date.now() - stableSince < 400) {
+        if (Date.now() - t0 > 10000) throw new Error('タイムアウト(起動時同期の安定)');
+        await sleep(80);
         const c = mock.putCount();
         if (c !== lastCount) { lastCount = c; stableSince = Date.now(); }
       }
@@ -464,7 +472,9 @@ async function run() {
       const before = mock.putCount();
       const serverBefore = mock.playerSave('player-1');
       await ev('cloudSyncNow(true)');
-      await waitFor(`${code}: 同期停止と更新案内`, () => ev('cloudCommStopped') === true && dialogVisible() && dialogText().includes('ゲームを更新してください'));
+      await waitSyncQuiet();
+      await waitUntil(`${code}: 同期PUTと停止・案内がそろう`, async () =>
+        mock.putCount() === before + 1 && ev('cloudCommStopped') === true && dialogVisible());
       check(`${code}: 同期PUTが1回だけ出る`, mock.putCount() === before + 1, `before=${before} after=${mock.putCount()}`);
       check(`${code}: 同期が止まる(cloudCommStopped)`, ev('cloudCommStopped') === true);
       check(`${code}: 「ゲームを更新してください」の案内が出る`,
@@ -475,7 +485,9 @@ async function run() {
       // 再試行してもPUTは出ない
       await ev('cloudSyncNow(true)');
       await waitSyncQuiet();
-      check(`${code}: 再試行してもPUTが出ない`, mock.putCount() === before + 1, `count=${mock.putCount()}`);
+      check(`${code}: 再試行してもPUTが出ない`,
+        await expectNever(async () => mock.putCount() !== before + 1, 600) && mock.putCount() === before + 1,
+        `count=${mock.putCount()}`);
     }
     // revision_conflict は従来どおり競合として扱う(更新必須と混同しない)
     ev('cloudCommStopped = false; cloudUpdateRequiredShown = false; cloudConflictPending = false; cloudLatestSaveData = null; cloudLastSyncedSaveData = null; cloudPermanentFailSaveData = null; cloudRetryAt = 0;');
@@ -483,7 +495,9 @@ async function run() {
     mock.setPutError(null);
     mock.seed({ playerId: 'player-1', deviceId: 'device-1', save: S_V4, revision: 5 });
     await ev('cloudSyncNow(true)');
-    await waitFor('revision_conflict: 競合の選択表示', () => bodyText().includes('どちらの続きから遊びますか'));
+      await waitSyncQuiet();
+    // 競合の選択が出ることを処理完了の合図として待ってから、同期停止になっていないことを見る
+    await waitUntil('revision_conflict: 競合の選択が出る', async () => bodyText().includes('どちらの続きから遊びますか'));
     check('revision_conflict: 同期停止にならない', ev('cloudCommStopped') === false);
     check('revision_conflict: 競合の選択が出る', bodyText().includes('どちらの続きから遊びますか'), toastText());
   }

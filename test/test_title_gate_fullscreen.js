@@ -216,12 +216,8 @@ const ev = (code) => window.eval(code);
   check('ステージ5が解放される', ev('isVersusUnlocked()') === true);
   check('解放通知の記録が一度だけ付く', ev('storyFlags.versusUnlockNotified') === true
     && ev('markVersusUnlockNotified()') === false);
-  // 解放通知は1400msタイマーで出る。固定1700ms待ちだと負荷時にタイマーが遅れて
-  // 通知前の状態を読むため、トーストとメニュー更新の両方が済むまで待つ
-  await waitFor('解放通知トーストとメニュー更新', async () =>
-    toasts.some(t => t.includes('部屋コード対戦・みんなと対戦・協力ボスが解放されました'))
-    && document.getElementById('btn-open-arena').querySelector('.menu-btn-desc').textContent === 'ほかのプレイヤーの編成と戦う'
-    && !document.getElementById('btn-open-arena').classList.contains('menu-btn-locked'));
+  // 解放通知は1400msタイマーのため、固定1700ms待ちではなくトースト出現を条件で待つ
+  await waitFor('解放通知トーストが出る', async () => toasts.some(t => t.includes('部屋コード対戦・みんなと対戦・協力ボスが解放されました')));
   check('解放通知トーストが出る', toasts.some(t => t.includes('部屋コード対戦・みんなと対戦・協力ボスが解放されました')), toasts.join('/'));
   check('島メニューの説明文が通常に戻る',
     document.getElementById('btn-open-arena').querySelector('.menu-btn-desc').textContent === 'ほかのプレイヤーの編成と戦う'
@@ -230,7 +226,9 @@ const ev = (code) => window.eval(code);
   // 解放後は各画面が開く
   window.OnlineHub.openArena();
   // 2026/12/09 追加(会話選択肢の拡大): 初回は案内会話を先に流すので、選んで進める
-  for (let i = 0; i < 30; i++) {
+  // 回数上限ではなく時間予算で捌く(負荷で会話描画が遅れても進められる)
+  const arenaGuideDeadline = Date.now() + 20000;
+  while (Date.now() < arenaGuideDeadline) {
     const arenaModal = document.getElementById('arena-modal');
     if (arenaModal && arenaModal.hidden === false) break;
     if (window.dialogueChoiceOpen) {

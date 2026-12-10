@@ -789,7 +789,8 @@ check('仕上げ: マップ名・推奨Lv・注意・食材ヒントも未発見
   selectSrc.includes("sailDiscoveryBlocked ? '？？？'")
   && selectSrc.includes('!sailDiscoveryBlocked && typeof getStageLevelInfo')
   && selectSrc.includes('st.unlocked && !sailDiscoveryBlocked ? getStageCaution')
-  && selectSrc.includes('preview && st.unlocked && !sailDiscoveryBlocked'));
+  // 2026/12/10 変更: 食材ヒント(雰囲気文)は廃止し、メインステージでは発見情報欄自体を出さない
+  && selectSrc.includes("discoveryEl.style.display = 'none'"));
 check('仕上げ: 説明文は未発見の間テーマ文を出さず案内だけにする',
   selectSrc.includes("'⛵ まだ見つけていない島。港から船で出航して、探しに行こう。'")
   && !selectSrc.includes('st.desc + (sailDiscoveryBlocked'));

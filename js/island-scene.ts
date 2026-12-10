@@ -1352,10 +1352,12 @@ function updateIslandTutorialPractice() {
         && typeof showDialogue === 'function'
         && typeof startCharacterDrawEvent === 'function') {
       showDialogue(STORY.takeoDrawAllyIntro, () => {
+        // 導入(はじめての仲間)は戻るなしの現行どおり(2026/12/10 ユーザー決定)。
+        // 描いて加入したときだけ drawnFirstAlly が立つ
         startCharacterDrawEvent(() => {
           storyFlags.drawnFirstAlly = true;
           if (typeof saveGame === 'function') saveGame(false);
-        });
+        }, undefined, undefined, false);
       });
     }
   };

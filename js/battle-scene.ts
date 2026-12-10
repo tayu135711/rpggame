@@ -2456,7 +2456,9 @@ function placeBattleModels(): void {
         ? window.getCharacterAccentColor(e.type?.element, 0xff617a)
         : 0xff617a;
       const isBossType = Boolean(e.isBoss || e.isGuardBoss || e.isExBoss);
-      if (typeof window.enhanceCharacterModel === 'function') window.enhanceCharacterModel(m, isBossType
+      // 2026/12/10 追加: 悪夢ピエロは通常の敵と一目で違う大きさ・輪郭にする(ボス級の強調)
+      const isNightmareClown = !!(e as any).isNightmareClown;
+      if (typeof window.enhanceCharacterModel === 'function') window.enhanceCharacterModel(m, (isBossType || isNightmareClown)
         ? { outlineColor: 0x2d2030, accentColor: enemyAccent, accentIntensity: 0.62 }
         : { outlineColor: 0x2d2030 });
       m.position.set(pos.x, 0, pos.z);
@@ -2468,7 +2470,9 @@ function placeBattleModels(): void {
       const isGiantBoss = isBossType && !!e.isBoss && !!e.type && e.type.name === 'おにぎりロード';
       const targetHeight = isGiantBoss
         ? ONIGIRI_LORD_GIANT_HEIGHT
-        : e.isMimic
+        : isNightmareClown
+          ? 2.6
+          : e.isMimic
           ? 1.55
           : isBossType
             ? (e.isBoss ? 2.35 : (e.isExBoss ? 2.45 : (e.isGuardBoss ? 1.95 : 2.2)))

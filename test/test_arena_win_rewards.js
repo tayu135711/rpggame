@@ -36,7 +36,8 @@ const code = strip([
   sliceFn(hub, 'onlineGrantArenaStar5'),
   sliceFn(hub, 'onlineGrantArenaFurniture'),
   sliceFn(hub, 'onlineApplyArenaReward'),
-  'globalThis.__api = { onlineApplyArenaReward, get claimed() { return claimedArenaRewardMilestones; } };',
+  sliceFn(hub, 'onlineArenaRewardPendingResolved'),
+  'globalThis.__api = { onlineApplyArenaReward, onlineArenaRewardPendingResolved, get claimed() { return claimedArenaRewardMilestones; } };',
 ].join('\n'), 'js/online-hub.ts');
 
 function makeSandbox(extra) {
@@ -105,6 +106,20 @@ function makeSandbox(extra) {
     playerEquipInventory: [],
   });
   check('星5全種所持済みはコイン置換', sb.__api.onlineApplyArenaReward({ milestoneWins: 30, type: 'star5' }).includes('コイン5000') && sb.window.coins === 5100);
+}
+
+console.log('\n[控えの扱い(QA回帰確認)]');
+{
+  const sb = makeSandbox({});
+  const api = sb.__api;
+  // 知らないアイテムの報酬は付与できず、控えを消してよい状態にならない(報酬を消さない)
+  const unknown = { milestoneWins: 33, type: 'item', itemId: 'futureItem', itemQty: 1, label: '将来のアイテム' };
+  check('知らないアイテムは付与されない', api.onlineApplyArenaReward(unknown) === null && !api.claimed.has(33));
+  check('付与できない控えは消さない', api.onlineArenaRewardPendingResolved(unknown, null) === false);
+  check('付与できた控えは消してよい', api.onlineArenaRewardPendingResolved({ milestoneWins: 3 }, 'コイン100') === true);
+  api.onlineApplyArenaReward({ milestoneWins: 33, type: 'coins', coins: 50 });
+  check('記録済みの節目の控えは消してよい', api.onlineArenaRewardPendingResolved(unknown, null) === true);
+  check('受け取り側も控えの解決判定を通す', hub.includes('onlineArenaRewardPendingResolved(result.body, granted)') && hub.includes('onlineArenaRewardPendingResolved(pending, granted)'));
 }
 
 console.log('\n[セーブへの保存と読み込み]');

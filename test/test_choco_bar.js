@@ -141,11 +141,9 @@ console.log('-- 出現の実行 --');
   ctx.applyFieldLimbPolicy = () => {};
   ctx.buildEnemyAlertMarker = () => { const g = new ctx.THREE.Group(); g.visible = true; return g; };
   ctx.rollDisplayLevelForStage = () => 1;
-  // getMimicStatsForStage と同じ式(HP=60+12.5×ステージ、こうげき=8+2×ステージ)
-  ctx.getMimicStatsForStage = (s) => {
-    const v = Math.max(1, Math.min(12, (typeof s === 'number' && s >= 1) ? s : 12));
-    return { hp: Math.round(60 + 12.5 * v), atk: 8 + 2 * v };
-  };
+  // getMimicStatsForStage の帯基準(HP=帯中央値×3、こうげき=帯最大×1.6)をステージ2で再現する
+  // ステージ2の帯: HP出現値 75/84/87 の中央値84×3=252、こうげき最大11×1.6=18
+  ctx.getMimicStatsForStage = () => ({ hp: 252, atk: 18 });
   ctx.ENEMY_TYPES = [{
     name: '板チョコ', color: 0x6b3a1f, build: ctx.buildChocoBar, baseHp: 60, captureBaseHp: 54, atk: 9,
     catchMod: 1.0, element: 'dark', fleeResistance: 0.3, moveName: 'チョコパンチ',
@@ -159,7 +157,7 @@ console.log('-- 出現の実行 --');
   ctx.spawnChocoBar(0, 0);
   const e = ctx.enemies[0];
   check('実行: 板チョコが1体出る', ctx.enemies.length === 1 && e && e.type.name === '板チョコ');
-  check('実行: ステージ2のミミックと同じ強さ(HP85・こうげき12)', e && e.hp === 85 && e.maxHp === 85 && e.type.atk === 12);
+  check('実行: ステージ2のミミックと同じ強さ(HP252・こうげき18)', e && e.hp === 252 && e.maxHp === 252 && e.type.atk === 18);
   check('実行: 守りボス(isGuardBoss)で壁の敵(isChocoBar)', e && e.isGuardBoss === true && e.isChocoBar === true);
   check('実行: 捕獲できる(uncatchable が無い)', e && !e.type.uncatchable);
   check('実行: 闇属性・捕獲しやすさ1.0', e && e.type.element === 'dark' && e.type.catchMod === 1.0);

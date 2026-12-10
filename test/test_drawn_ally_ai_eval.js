@@ -91,7 +91,7 @@ const fallbackEval = loadActualFunction('js/character-draw.ts', 'buildDrawnAllyF
   const debuffBind = buildByEffect('debuff', 'dark', null, 0.8, 0.5, 1, 5);
   check('debuff(線が多い): 束縛・命中1', debuffBind.role === 'debuff' && debuffBind.bindTarget === true && debuffBind.hitRate === 1 && debuffBind.target === 'single', JSON.stringify(debuffBind));
   const debuffAtk = buildByEffect('debuff', 'dark', null, 0.8, 0.5, 1, 2);
-  check('debuff(線が少ない): 攻撃0.75倍・2ターン・命中0.9', debuffAtk.atkDebuffMult === 0.75 && debuffAtk.debuffTurns === 2 && debuffAtk.hitRate === 0.9 && !debuffAtk.bindTarget, JSON.stringify(debuffAtk));
+  check('debuff(線が少ない): 攻撃0.75倍・2ターン・命中0.95', debuffAtk.atkDebuffMult === 0.75 && debuffAtk.debuffTurns === 2 && debuffAtk.hitRate === 0.95 && !debuffAtk.bindTarget, JSON.stringify(debuffAtk));
 
   const guard = buildByEffect('guard', 'nature', null, 0.8, 0.5, 1, 2);
   check('guard: 全体防御0.75・2ターン・MP10', guard.role === 'buff' && guard.defBuffMult === 0.75 && guard.buffTurns === 2 && guard.target === 'all' && guard.mpCost === 10, JSON.stringify(guard));

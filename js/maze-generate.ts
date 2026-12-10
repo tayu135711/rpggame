@@ -1647,6 +1647,44 @@ interface CandyHouse {
 let wallMimics: WallMimic[] = [];
 let pitfalls: Pitfall[] = [];
 let chocoRivers: ChocoRiver[] = [];
+/**
+ * チョコの川とベルト(運ぶ床)の向きの競合を避けるための表。
+ * ステージ6のセットアップが resetExploration() の前に設定する。
+ * キーは `${r},${c}`、値はベルトが運ぶ向き。null は「ベルトの向きが
+ * 周期で反転するなど、川を重ねてはいけないセル」を表す。
+ * 表が無いフロア(ベルトが無い)では競合判定をしない。
+ */
+let chocoRiverBeltDirs: Map<string, { dx: number; dz: number } | null> | null = null;
+function setChocoRiverBeltDirs(map: Map<string, { dx: number; dz: number } | null> | null): void {
+  chocoRiverBeltDirs = map;
+}
+if (typeof window !== 'undefined') (window as any).setChocoRiverBeltDirs = setChocoRiverBeltDirs;
+
+/**
+ * 川の流れがベルトの向きと競合するか (純粋関数)。
+ * 川のセルがベルトのセルと重なり、ベルトの向きが川の流れと違う
+ * (または重ね禁止の null) 場合は競合。向きが同じ重なりは競合しない
+ * (ステージ6・1階の行2のように、川とベルトが同じ向きに運ぶ区間)。
+ */
+function chocoRiverConflictsBelt(
+  cells: Array<{ r: number; c: number }>,
+  axis: 'x' | 'z',
+  dirSign: 1 | -1,
+  beltDirs: Map<string, { dx: number; dz: number } | null> | null
+): boolean {
+  if (!beltDirs) return false;
+  const flowX = axis === 'x' ? dirSign : 0;
+  const flowZ = axis === 'z' ? dirSign : 0;
+  for (const cell of cells) {
+    const key = `${cell.r},${cell.c}`;
+    if (!beltDirs.has(key)) continue;
+    const beltDir = beltDirs.get(key);
+    if (!beltDir) return true;
+    if (beltDir.dx !== flowX || beltDir.dz !== flowZ) return true;
+  }
+  return false;
+}
+if (typeof window !== 'undefined') (window as any).chocoRiverConflictsBelt = chocoRiverConflictsBelt;
 let swarmZones: SwarmZone[] = [];
 let fakeExits: FakeExit[] = [];
 let foodRain: FoodRainState | null = null;
@@ -2793,6 +2831,8 @@ function spawnSurpriseElementsForStage(grid: MazeCell[][], startR: number = 0, s
       for (const cells of variants) {
         const check = validateChocoRiverPlacement(grid, cols, rows, startR, startC, farR, farC, cells, seed.axis, mimicBlockedEdges);
         if (!check.ok) continue;
+        // ベルトと逆向きに重なる川は置かない(逆流防止。向きが同じ重なりは可)
+        if (chocoRiverConflictsBelt(cells, seed.axis, check.dirSign, chocoRiverBeltDirs)) continue;
         if (cells.length >= 3) { chosen = { axis: seed.axis, cells, check }; break; }
         if (!fallback) fallback = { axis: seed.axis, cells, check };
       }
@@ -2807,6 +2847,7 @@ function spawnSurpriseElementsForStage(grid: MazeCell[][], startR: number = 0, s
           const seg = segments[(segStartIdx + i) % segments.length]!;
           const check = validateChocoRiverPlacement(grid, cols, rows, startR, startC, farR, farC, seg.cells, seg.axis, mimicBlockedEdges);
           if (!check.ok) continue;
+          if (chocoRiverConflictsBelt(seg.cells, seg.axis, check.dirSign, chocoRiverBeltDirs)) continue;
           if (seg.cells.length >= 3) chosen = { axis: seg.axis, cells: seg.cells, check };
           else if (!fallback) fallback = { axis: seg.axis, cells: seg.cells, check };
         }
@@ -4395,12 +4436,81 @@ function spawnReturnLadder(x: number, z: number, targetX: number, targetZ: numbe
 }
 if (typeof window !== 'undefined') (window as any).spawnReturnLadder = spawnReturnLadder;
 
+const HIDDEN_PITFALL_TRIGGER_DIST = 1.1;
+const HIDDEN_PITFALL_REARM_DIST = 3;
+const RETURN_LADDER_TRIGGER_DIST = 1.8;
+
+/** 落とし穴の1フレーム分の判定: 再武装 (中心から離れたら) と落下開始 */
+function pitfallFrameStep(armed: boolean, dist: number): { armed: boolean; shouldFall: boolean } {
+  let nextArmed = armed;
+  if (!nextArmed && dist > HIDDEN_PITFALL_REARM_DIST) nextArmed = true;
+  return { armed: nextArmed, shouldFall: nextArmed && dist < HIDDEN_PITFALL_TRIGGER_DIST };
+}
+
+/**
+ * はしごの戻り先が落とし穴の判定中心と重なるときの安全な着地点。
+ * 判定範囲 (1.1) の外で、壁・障害物に当たらない場所を8方向から探す。
+ * 見つからなければ中心を返す (戻り直後の無効化で再落下は防ぐ)。
+ */
+function pitfallSafeReturnSpot(pitX: number, pitZ: number, isBlocked: (x: number, z: number) => boolean): { x: number; z: number } {
+  const dirs: Array<[number, number]> = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+  for (const d of [1.7, 2.2, 1.4]) {
+    for (const [dx, dz] of dirs) {
+      const len = Math.hypot(dx, dz);
+      const x = pitX + (dx / len) * d;
+      const z = pitZ + (dz / len) * d;
+      if (!isBlocked(x, z)) return { x, z };
+    }
+  }
+  return { x: pitX, z: pitZ };
+}
+
+/**
+ * はしごで戻る先を決める (2026/12/10 修正)。
+ * 戻り先が落とし穴の中心と重なっていると、登った直後に再落下して往復ループになる
+ * (下の小部屋で再武装されてしまうため)。その場合は落とし穴を無効化し、
+ * 判定範囲の外の安全な着地点へずらす。範囲を出て入り直せば再び落ちられる。
+ */
+function resolveLadderReturn(
+  ladder: { targetX: number; targetZ: number },
+  pitfalls: Array<{ id: string; x: number; z: number }>,
+  isBlocked: (x: number, z: number) => boolean,
+): { x: number; z: number; disarmPitId: string | null } {
+  const pit = pitfalls.find(p => Math.hypot(p.x - ladder.targetX, p.z - ladder.targetZ) < 0.01);
+  if (!pit) return { x: ladder.targetX, z: ladder.targetZ, disarmPitId: null };
+  const spot = pitfallSafeReturnSpot(pit.x, pit.z, isBlocked);
+  return { x: spot.x, z: spot.z, disarmPitId: pit.id };
+}
+
+/** ワープ (落下・はしご・滝の裏など) で位置が跳んだか。跳んだ直後はZ押しっぱなしで反対側の判定を発火させない */
+function isTeleportJump(lastX: number, lastZ: number, x: number, z: number): boolean {
+  return Math.hypot(x - lastX, z - lastZ) > 2;
+}
+
+let returnLadderKeyLatch = false;
+let lastPitfallPlayerX = NaN;
+let lastPitfallPlayerZ = NaN;
+
+/** ワープ直後のZ押しっぱなしで反対側の判定 (はしご・滝の裏) を発火させないためのラッチ状態 */
+function returnLadderKeyLatched(): boolean {
+  return returnLadderKeyLatch;
+}
+if (typeof window !== 'undefined') (window as any).returnLadderKeyLatched = returnLadderKeyLatched;
+
 /** 落とし穴の隠しの落下と戻りはしごの判定 (毎フレーム呼び出す) */
 function updateHiddenPitfalls(dt: number = 0.016): void {
   if (currentMapMode !== 'stage') return;
   const player = window.player;
   if (!player) return;
   const keys = window.keys || {};
+  const keyHeld = !!(keys['z'] || keys['enter']);
+  // ワープ直後は、キーを離すまで反対側の判定を発火させない (往復ループ防止)
+  if (!keyHeld) returnLadderKeyLatch = false;
+  else if (!Number.isNaN(lastPitfallPlayerX) && isTeleportJump(lastPitfallPlayerX, lastPitfallPlayerZ, player.position.x, player.position.z)) {
+    returnLadderKeyLatch = true;
+  }
+  lastPitfallPlayerX = player.position.x;
+  lastPitfallPlayerZ = player.position.z;
   for (const pit of hiddenPitfalls) {
     if (pit.fallT >= 0) {
       pit.fallT += dt / 0.55;
@@ -4409,13 +4519,16 @@ function updateHiddenPitfalls(dt: number = 0.016): void {
         pit.fallT = -1;
         pit.armed = false;
         player.position.set(pit.landingX, 0, pit.landingZ);
+        // 着地点ははしごの判定範囲内 (1.2) のため、Z押しっぱなしで即登り直さないようラッチする
+        returnLadderKeyLatch = true;
         if (typeof window.showToast === 'function') window.showToast('下に 小さな部屋があった！');
       }
       continue;
     }
     const dist = Math.hypot(player.position.x - pit.x, player.position.z - pit.z);
-    if (!pit.armed && dist > 3) pit.armed = true;
-    if (pit.armed && dist < 1.1 && !window.battleState) {
+    const step = pitfallFrameStep(pit.armed, dist);
+    pit.armed = step.armed;
+    if (step.shouldFall && !window.battleState) {
       pit.fallT = 0;
       (pit as any).hole.visible = true;
       if (typeof window.SFX !== 'undefined' && typeof window.SFX.pitfallFall === 'function') window.SFX.pitfallFall();
@@ -4427,10 +4540,19 @@ function updateHiddenPitfalls(dt: number = 0.016): void {
   if (window.battleState) return;
   for (const ladder of returnLadders) {
     const dist = Math.hypot(player.position.x - ladder.x, player.position.z - ladder.z);
-    if (dist > 1.8) continue;
-    if ((keys['z'] || keys['enter']) && performance.now() > returnLadderInteractionUntil) {
+    if (dist > RETURN_LADDER_TRIGGER_DIST) continue;
+    if (keyHeld && !returnLadderKeyLatch && performance.now() > returnLadderInteractionUntil) {
       returnLadderInteractionUntil = performance.now() + 900;
-      player.position.set(ladder.targetX, 0, ladder.targetZ);
+      returnLadderKeyLatch = true;
+      const isBlocked = (x: number, z: number): boolean =>
+        (typeof collidesWithWalls === 'function' && collidesWithWalls(x, z, 0.4)) ||
+        (typeof checkCollision === 'function' && checkCollision(x, z, 0.5));
+      const dest = resolveLadderReturn(ladder, hiddenPitfalls, isBlocked);
+      if (dest.disarmPitId) {
+        const pit = hiddenPitfalls.find(p => p.id === dest.disarmPitId);
+        if (pit) pit.armed = false;
+      }
+      player.position.set(dest.x, 0, dest.z);
       if (typeof window.showToast === 'function') window.showToast('はしごを のぼって戻った');
       return;
     }
@@ -7845,6 +7967,14 @@ function applyClownRouletteResult(elder: any, result: 'jackpot' | 'prize' | 'mis
     }
     if (typeof window.saveGame === 'function') window.saveGame(false);
   } else {
+    // 2026/12/10 追加(ユーザー決定): ハズレのうちまれに「悪夢のポップコーンピエロ」が出る。
+    // 赤い幕の登場演出→仲間の警告→フィールドで追ってくる。捕まると戦闘(逃走可能で、
+    // 逃げれば追跡が再開する)。ボスの間のゲートまで逃げ切れば終わる
+    const nightmareChance = (typeof NIGHTMARE_CLOWN_CHANCE === 'number') ? NIGHTMARE_CLOWN_CHANCE : 0.25;
+    if (Math.random() < nightmareChance) {
+      startNightmareClownStaging(elder);
+      return;
+    }
     if (typeof window.showToast === 'function') {
       window.showToast('ピエロ「あちゃー！ ハズレだよ！ 強い魔物と勝負だ！」');
     }
@@ -7873,6 +8003,164 @@ function applyClownRouletteResult(elder: any, result: 'jackpot' | 'prize' | 'mis
     }
   }
 }
+
+/* ---------------------------------------------------------
+   悪夢のポップコーンピエロの登場演出と追跡 (2026/12/10 追加)
+   赤い幕とタイトル→仲間の警告→フィールドで追ってくる。
+   捕まると戦闘(逃走可能。逃げれば追跡再開)。ボスの間のゲートまで
+   逃げ切るか、75秒逃げ続ければ消える。倒せば豪華な報酬。
+--------------------------------------------------------- */
+let nightmareChaseActive = false;
+let nightmareChaseEnemy: any = null;
+let nightmareChaseElapsed = 0;
+const NIGHTMARE_CHASE_TIME_LIMIT = 75;
+
+function nightmareChaseSetVignette(on: boolean): void {
+  const el = document.getElementById('chase-vignette');
+  if (el) el.style.display = on ? 'block' : 'none';
+}
+
+function startNightmareClownStaging(elder: any): void {
+  const curtain = document.getElementById('nightmare-curtain');
+  (window as any).nightmareStagingActive = true;
+  if (typeof SFX !== 'undefined' && SFX.bossAppear) SFX.bossAppear();
+  if (curtain) curtain.classList.add('open');
+  const spawnAt = elder && elder.mesh
+    ? { x: elder.mesh.position.x, z: elder.mesh.position.z }
+    : { x: player.position.x + 3, z: player.position.z };
+  setTimeout(() => {
+    if (curtain) curtain.classList.remove('open');
+    setTimeout(() => {
+      (window as any).nightmareStagingActive = false;
+      const allyName = (() => {
+        const fighters = (typeof getAllFighters === 'function') ? getAllFighters() : [];
+        const named = fighters.find((f: any) => f && f.name && f.name !== '主人公');
+        return named ? named.name : 'スイートポテト';
+      })();
+      const lines = [
+        { name: allyName, text: 'ヤバそうなヤツに出会ったよ！ あれは…サーカスの悪夢だ！' },
+        { name: '悪夢のポップコーンピエロ', text: 'ヒャハハ！ ボクと遊ぼうよ！ 逃げてもいいんだよ？' },
+        { name: allyName, text: 'かなり強いよ！ ボスの間のゲートまで逃げ切れば大丈夫！' },
+      ];
+      const begin = () => spawnNightmareClownChaser(spawnAt.x, spawnAt.z);
+      if (typeof window.showDialogue === 'function') window.showDialogue(lines, begin);
+      else begin();
+    }, 600);
+  }, 2100);
+}
+
+function spawnNightmareClownChaser(x: number, z: number): void {
+  if (nightmareChaseActive) return;
+  const stats = (typeof getNightmareClownStatsForStage === 'function')
+    ? getNightmareClownStatsForStage(currentStageNo)
+    : { hp: 900, atk: 40 };
+  const type = {
+    name: '悪夢のポップコーンピエロ', color: 0x8f1420,
+    build: window.buildNightmareClown || window.buildPopcornClown || (() => new THREE.Group()),
+    baseHp: stats.hp, atk: stats.atk, catchMod: 0, element: 'dark' as ElementKey, uncatchable: true,
+    fleeResistance: 0.1, moveName: '悪夢ジャグリング',
+    skillProfile: { role: 'attack', name: '悪夢ジャグリング', dmgMult: 0.9, aoe: true, mpCost: 0, effectElement: 'dark', motion: 'smash', desc: '爆ぜるボールを全員に投げつける' },
+  };
+  const mesh = type.build();
+  if (typeof window.enhanceCharacterModel === 'function') {
+    window.enhanceCharacterModel(mesh, { outlineColor: 0x2d2030, accentColor: 0xff617a, accentIntensity: 0.62 });
+  }
+  let labelHeight: number | undefined;
+  let markerPlace: { topY: number; scale: number } | null = null;
+  if (typeof normalizeFieldBossMesh === 'function') {
+    const normalized = normalizeFieldBossMesh(mesh,
+      typeof window.FIELD_GUARD_TARGET_HEIGHT === 'number' ? window.FIELD_GUARD_TARGET_HEIGHT : 3.1,
+      typeof window.FIELD_GUARD_MAX_SPAN === 'number' ? window.FIELD_GUARD_MAX_SPAN : 3.5);
+    labelHeight = normalized.height + 0.5;
+    markerPlace = { topY: normalized.topY, scale: normalized.scale };
+  } else {
+    mesh.scale.set(1.6, 1.6, 1.6);
+    mesh.userData.baseScale = 1.6;
+  }
+  mesh.position.set(x, 0, z);
+  if (window.scene) window.scene.add(mesh);
+  const marker = buildEnemyAlertMarker(true);
+  mesh.add(marker);
+  mesh.userData.chaseMarker = marker;
+  marker.visible = true;
+  marker.material.color.setHex(0xff2020);
+  if (markerPlace && typeof placeFieldBossMarker === 'function') {
+    placeFieldBossMarker(marker, markerPlace.topY, markerPlace.scale, 2.0);
+  }
+  nightmareChaseEnemy = {
+    mesh, type,
+    hp: stats.hp, maxHp: stats.hp,
+    alive: true,
+    isNightmareClown: true,
+    isGuardBoss: false,
+    wasChasing: true,
+    visionRange: 999,
+    visionAngle: -1,
+    wanderTarget: new THREE.Vector3(x, 0, z),
+    wanderTimer: 0,
+    isDiscountSticker: false,
+    fleeWhenSpotted: false,
+    chaseEvent: true,
+    fleeableEvent: true, // 戦闘から逃げられる(逃げれば追跡が再開する)
+    chasePath: [] as Array<{ r: number; c: number }>,
+    chasePathTimer: 0,
+    eventGroupSize: 1,
+    alertMarkerOn: true,
+    rewardCoinMult: 6,
+    rewardExpMult: 3,
+    displayLevel: rollDisplayLevelForStage(currentStageNo || 2, true),
+    labelHeight,
+  };
+  enemies.push(nightmareChaseEnemy);
+  nightmareChaseActive = true;
+  nightmareChaseElapsed = 0;
+  nightmareChaseSetVignette(true);
+  if (typeof window.showToast === 'function') {
+    window.showToast('悪夢のポップコーンピエロが追ってくる！ ボスの間のゲートまで逃げて！', { duration: 4200 });
+  }
+}
+
+function finishNightmareChase(clearedBy: 'escape' | 'defeat' | 'timeout'): void {
+  nightmareChaseActive = false;
+  nightmareChaseSetVignette(false);
+  if (nightmareChaseEnemy) {
+    if (clearedBy !== 'defeat') {
+      nightmareChaseEnemy.alive = false;
+      if (window.scene && nightmareChaseEnemy.mesh) window.scene.remove(nightmareChaseEnemy.mesh);
+      const idx = enemies.indexOf(nightmareChaseEnemy);
+      if (idx >= 0) enemies.splice(idx, 1);
+    }
+    nightmareChaseEnemy = null;
+  }
+  if (typeof window.showToast === 'function') {
+    window.showToast(clearedBy === 'escape'
+      ? '逃げ切った！ 悪夢のピエロは幕の向こうへ消えた……'
+      : clearedBy === 'timeout'
+        ? 'ピエロはあきらめて、幕の向こうへ消えた……'
+        : '悪夢のピエロを倒した！', { duration: 4200 });
+  }
+}
+
+/** 悪夢ピエロ追跡の進行(毎フレーム)。ゴール到達・時間切れ・撃破を判定する。 */
+function updateNightmareClownChase(dt: number): void {
+  if (!nightmareChaseActive) return;
+  if (currentMapMode !== 'stage') { finishNightmareChase('timeout'); return; }
+  if (typeof dialogueOpen !== 'undefined' && dialogueOpen) return;
+  if (battleState) return;
+  if (!nightmareChaseEnemy || !nightmareChaseEnemy.alive) { finishNightmareChase('defeat'); return; }
+  nightmareChaseElapsed += dt;
+  if (nightmareChaseElapsed >= NIGHTMARE_CHASE_TIME_LIMIT) { finishNightmareChase('timeout'); return; }
+  if (bossGate && bossGate.x !== null && bossGate.z !== null) {
+    const gateDist = Math.hypot(player.position.x - bossGate.x, player.position.z - bossGate.z);
+    if (gateDist < 3.4) finishNightmareChase('escape');
+  }
+}
+window.updateNightmareClownChase = updateNightmareClownChase;
+window.nightmareClownChaseState = () => ({
+  active: nightmareChaseActive,
+  enemyAlive: !!(nightmareChaseEnemy && nightmareChaseEnemy.alive),
+  elapsed: nightmareChaseElapsed,
+});
 
 function maybeSpawnMysteryElder(cols: number, rows: number): void {
   if (mysteryElders.length > 0) return;
@@ -7921,7 +8209,7 @@ function updateMysteryElderTrigger(): void {
       // (この更新ループは window.confirmDialogOpen で先に return しているが、順番だけは直しておく)
       if (typeof window.openConfirmDialog === 'function') {
         const opened = window.openConfirmDialog({
-          message: 'ピエロのポップコーン「やっほー！ ルーレット運試し、やってくかい？ 大当たりはコイン倍増、中当たりはきずぐすり、ハズレは強い魔物と勝負だよ！」',
+          message: 'ピエロのポップコーン「やっほー！ ルーレット運試し、やってくかい？ 大当たりはコイン倍増、中当たりはきずぐすり、ハズレは強い魔物と勝負だよ！ たまに、とんでもないのが出るから気をつけてね！」',
           yesLabel: 'ルーレットを回す',
           noLabel: 'やめておく',
           initialFocus: 'no',

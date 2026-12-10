@@ -262,6 +262,12 @@ function makeGrid() {
   openPath([[5, 5], [6, 5], [7, 5], [8, 5], [8, 6], [8, 7], [8, 8]]); // ゴールへの枝道
   openPath([[3, 5], [3, 6], [3, 7]]); // 届く行き止まり(大群・偽の出口の置き場所)
   openPath([[5, 3], [6, 3], [7, 3]]); // 届く行き止まり2つ目
+  // ループ内側の弦(行2・行3)。(2,3)-(3,3) の壁辺だけ残し、両側とも
+  // 届く抜け道候補にする(壁ミミックの到達ガード 2026/12/10 の検証用)。
+  openPath([[2, 1], [2, 2], [2, 3], [2, 4], [2, 5]]);
+  openPath([[3, 1], [3, 2], [3, 3], [3, 4], [3, 5]]);
+  openPath([[2, 2], [3, 2]]);
+  openPath([[2, 4], [3, 4]]);
   return grid;
 }
 function wallsSnapshot(grid) {
@@ -354,7 +360,7 @@ console.log('-- 候補の探し方 --');
   check('廊下: 東西の廊下が見つかる', corr.some((cd) => cd.r === 1 && cd.c === 3 && cd.orient === 'ew'));
   check('廊下: 南北の廊下が見つかる', corr.some((cd) => cd.r === 6 && cd.c === 3 && cd.orient === 'ns'));
   check('廊下: ループの角(1,1)は含まない', !corr.some((cd) => cd.r === 1 && cd.c === 1));
-  check('廊下: ループの直線12＋枝道3の計15マス', corr.length === 15, `corr=${corr.length}`);
+  check('廊下: ループの直線9＋弦2＋枝道3の計14マス', corr.length === 14, `corr=${corr.length}`);
   const rivers = findRivers(grid, 9, 9, 0, 0, 8, 8);
   check('川の候補: 東西に流れる候補がある', rivers.some((rc) => rc.axis === 'x' && rc.r === 1));
   check('川の候補: 南北に流れる候補がある', rivers.some((rc) => rc.axis === 'z' && rc.c === 5));
@@ -395,6 +401,27 @@ console.log('-- 到達できないセルを候補にしない(手組みレイア
     if (!p || !(p.r === 2 && p.c === 1)) { allReachable = false; badDay = `${dayKey} -> ${JSON.stringify(p)}`; break; }
   }
   check('到達ガード: 夜の宝箱は400日分回しても届くセルだけを選ぶ', allReachable, badDay);
+  // 壁ミミックの辺も同じガード: 両側とも届く辺だけが候補になる。
+  // (2,1)-(3,1)-(3,2)-(2,2) の小さい輪を作ると、(2,1)-(2,2) の壁辺が
+  // 両側到達可能な抜け道候補になる。岩の中の辺は候補にならない。
+  const g2 = [];
+  for (let r = 0; r < 9; r++) {
+    const row = [];
+    for (let c = 0; c < 9; c++) row.push({ visited: true, walls: { N: true, S: true, E: true, W: true } });
+    g2.push(row);
+  }
+  const open2 = (r1, c1, r2, c2) => {
+    if (r2 === r1 + 1) { g2[r1][c1].walls.S = false; g2[r2][c2].walls.N = false; }
+    else if (c2 === c1 + 1) { g2[r1][c1].walls.E = false; g2[r2][c2].walls.W = false; }
+  };
+  open2(0, 0, 1, 0); open2(1, 0, 2, 0); open2(2, 0, 2, 1);
+  open2(2, 1, 3, 1); open2(3, 1, 3, 2); open2(2, 2, 3, 2);
+  const edges2 = findWalledEdges(g2, 9, 9, 0, 0, 8, 8);
+  check('到達ガード: 両側届く壁辺はミミック候補になる', edges2.some((e) => e.r === 2 && e.c === 1 && e.dir === 'E'));
+  const reach2 = new Set(['0,0', '1,0', '2,0', '2,1', '3,1', '3,2', '2,2']);
+  check('到達ガード: 岩の中・片側だけ届く辺はミミック候補にならない',
+    edges2.every((e) => reach2.has(e.r + ',' + e.c) && reach2.has((e.dir === 'E' ? e.r : e.r + 1) + ',' + (e.dir === 'E' ? e.c + 1 : e.c))),
+    JSON.stringify(edges2));
 }
 
 console.log('-- チョコの川の配置検証(詰み防止) --');
@@ -410,7 +437,7 @@ console.log('-- チョコの川の配置検証(詰み防止) --');
   check('配置検証: 戻りループが無い枝道には置けない', spur.ok === false && spur.downstreamToStart === false, JSON.stringify(spur));
   const nonMono = validateRiver(grid, 9, 9, 1, 3, 8, 8, [{ r: 5, c: 2 }, { r: 5, c: 3 }, { r: 5, c: 4 }], 'x');
   check('配置検証: BFS距離が単調でない区間には置けない', nonMono.ok === false && nonMono.reason === 'flow-not-toward-goal', JSON.stringify(nonMono));
-  const blocked = validateRiver(grid, 9, 9, 0, 0, 8, 8, [{ r: 1, c: 2 }, { r: 1, c: 3 }, { r: 1, c: 4 }], 'x', new Set(['5,1,S', '5,2,E', '5,3,E', '5,4,E']));
+  const blocked = validateRiver(grid, 9, 9, 0, 0, 8, 8, [{ r: 1, c: 2 }, { r: 1, c: 3 }, { r: 1, c: 4 }], 'x', new Set(['5,1,S', '5,2,E', '5,3,E', '5,4,E', '2,1,E', '3,1,E', '2,4,E', '3,4,E']));
   check('配置検証: 戻りループが塞がれると置けない', blocked.ok === false && blocked.downstreamToStart === false, JSON.stringify(blocked));
 }
 

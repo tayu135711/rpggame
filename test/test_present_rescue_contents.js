@@ -66,8 +66,11 @@ console.log('\n[コイン付与の切り捨て]');
     const next = hub.indexOf('\nfunction ', s + 10);
     return hub.slice(s, next < 0 ? hub.length : next);
   };
-  check('タイトル付与(JSON経路)はコインを切り捨てる', /Math\.floor\(payload\.coins\)/.test(fnRange('onlineGrantPresentToSaveData')));
-  check('ゲーム内付与はコインを切り捨てる', /Math\.floor\(payload\.coins\)/.test(fnRange('onlineGrantPresentIfNeeded')));
+  // 2026/12/10 プレゼント拡張で切り捨ては付与計画(onlinePresentPlan)へ移した。
+  // 両経路とも計画の plan.coins(切り捨て済み)だけを足すことを確認する。
+  check('付与計画がコインを切り捨てる', /Math\.floor\(n\)/.test(fnRange('onlinePresentPlan')));
+  check('タイトル付与(JSON経路)は計画のコインを足す', /plan\.coins/.test(fnRange('onlineGrantPresentToSaveDataDetailed')));
+  check('ゲーム内付与は計画のコインを足す', /plan\.coins/.test(fnRange('onlineGrantPresentDetailed')));
   const parts = sliceFn(hub, 'onlinePresentContentsParts');
   check('表示側も切り捨てる(前提)', /Math\.floor\(Number\(contents\.coins\)/.test(parts));
 }

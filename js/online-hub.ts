@@ -2167,16 +2167,21 @@ for (const m of milestones) {
 const wins = Math.max(0, Math.floor(Number(m.milestoneWins) || 0));
 const card = onlineArenaEl2('div', `arena-reward-card${m.claimed ? ' claimed' : (m.reached ? ' reached' : '')}`);
 const top = onlineArenaEl2('div', 'arena-reward-card-top');
+if (m.reached && !m.claimed) {
+// 受け取れるカードはボタンを全幅にして目立たせる(勝利数は下の行に出す)
+top.append(makeClaimBtn(wins, 'btn arena-reward-claim-btn arena-reward-claim-btn-wide'));
+card.append(top);
+card.append(onlineArenaEl2('span', 'arena-reward-label', `${wins}勝 ${String(m.label || '')}`));
+} else {
 top.append(onlineArenaEl2('span', 'arena-reward-wins', `${wins}勝`));
 if (m.claimed) {
 top.append(onlineArenaEl2('span', 'arena-reward-state', '✓ 済み'));
-} else if (m.reached) {
-top.append(makeClaimBtn(wins, 'btn arena-reward-claim-btn'));
 } else {
 top.append(onlineArenaEl2('span', 'arena-reward-state', `あと${Math.max(0, wins - totalWins)}勝`));
 }
 card.append(top);
 card.append(onlineArenaEl2('span', 'arena-reward-label', String(m.label || '')));
+}
 grid.append(card);
 }
 host.append(grid);

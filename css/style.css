@@ -16780,13 +16780,37 @@ body .ally-card.compact {
   .ally-group-own .hp-row { grid-area: hp; }
   .ally-group-own .ap-row { grid-area: mp; }
   .ally-group-own .status-badges { position: absolute; bottom: 1px; left: 2px; }
+  /* スマホ横持ちのコンパクトカードは1行の帯にする(名前・HPバー・HP数値・MP数値)。
+     2列グリッドだと名前が1文字ずつ縦に折れてカードが伸び、戦闘画面が消えていたため */
+  .ally-group-compact .ally-group-cards { display: flex; flex-direction: column; gap: 2px; }
   .ally-card.compact {
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas: "name lv" "hp hp" "mp mp";
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 1px 3px;
+    min-height: 24px;
+    padding: 1px 3px;
   }
   .ally-card.compact .ally-card-icon-wrap { display: none; }
-  .ally-card.compact .ally-card-name { font-size: var(--fs-xs); }
-  .ally-card.compact .status-badges { position: absolute; bottom: 1px; left: 2px; }
+  .ally-card.compact .ally-card-level { display: none; }
+  .ally-card.compact .ally-card-bot { display: none; }
+  .ally-card.compact .ally-card-name {
+    flex: 0 1 96px;
+    min-width: 0;
+    font-size: var(--fs-xs);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .ally-card.compact .hp-row { flex: 1 1 40px; min-width: 0; }
+  .ally-card.compact .hp-label { display: none; }
+  .ally-card.compact .hp-num { min-width: 30px; }
+  .ally-card.compact .ap-row { flex: 0 0 auto; }
+  .ally-card.compact .ap-label,
+  .ally-card.compact .ap-bar-outer { display: none; }
+  .ally-card.compact .ap-val { min-width: 22px; color: var(--blue); }
+  .ally-card.compact .status-badges { position: static; flex: 1 1 100%; }
+  .ally-card.compact .ally-card-retired { position: static; }
   .ally-card.compact .hp-num { font-size: var(--fs-xs); min-width: 30px; }
   .ally-card.compact .ap-val { font-size: var(--fs-xs); min-width: 24px; }
   #battle-stage-wrap.coop-battle-active #enemy-hp-float { top: 58px; padding: 2px 8px; }

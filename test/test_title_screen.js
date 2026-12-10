@@ -231,8 +231,10 @@ check('キュー: 島に戻ると表示される', bonusModal().style.display ==
 get('closeLoginBonus()');
 
 // ---------- ロゴ(食パンの帆の船、2026/12/10 ユーザー選択) ----------
-check('ロゴ: タイトルにロゴ画像がある', html.includes('id="title-logo-img"') && html.includes('icons/icon-512.png'));
-check('ロゴ: ロゴ画像のCSSがある', css.includes('#title-logo-img'));
+// 2026/12/10 変更: ロゴ画像はタイトル画面には表示しない(ユーザー実機指摘。LINE等の共有用とアイコン用に残す)
+check('ロゴ: タイトルにロゴ画像を表示しない', !html.includes('id="title-logo-img"'));
+check('ロゴ: ロゴ画像のCSSが残っていない', !css.includes('#title-logo-img'));
+check('ロゴ: 共有用OGP画像がロゴを指す', html.includes('property="og:image"') && html.includes('icons/icon-512.png'));
 for (const f of ['icon-512.png', 'icon-192.png', 'icon-512-maskable.png', 'icon-192-maskable.png', 'apple-touch-icon.png']) {
   const p1 = path.join(root, 'icons', f);
   const p2 = path.join(root, 'public', 'icons', f);

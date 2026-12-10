@@ -2083,7 +2083,24 @@ function initOnlineRoom(): void {
   // 動かないため、対戦のパネルを開いている間だけこちらが処理する
   pvpSkillUseButton?.addEventListener('click', () => { if (pvpSkillPanelFighter !== null) pvpUseSelectedSkill(); });
   pvpSkillCloseButton?.addEventListener('click', () => { if (pvpSkillPanelFighter !== null) pvpCloseSkillPanel(); });
-  document.getElementById('pvp-close')?.addEventListener('click', pvpClose);
+  document.getElementById('pvp-close')?.addEventListener('click', () => {
+    // 2026/12/10 誤タップ点検: 部屋につながっているときは確認を挟む。
+    // 対戦中の誤タップは相手の勝ち(切断負け)になるため、文面でも知らせる。
+    const connected = !!pvpSocket && pvpSocket.readyState < WebSocket.CLOSING;
+    if (!connected || typeof (window as any).openConfirmDialog !== 'function') { pvpClose(); return; }
+    const opened = (window as any).openConfirmDialog({
+      id: 'pvp-close-confirm',
+      message: pvpBattleState
+        ? '対戦の途中です。画面を閉じると あなたの負けになります。\n本当に 閉じますか？'
+        : '部屋を出て 画面を閉じますか？',
+      yesLabel: '閉じる',
+      noLabel: 'やめる',
+      initialFocus: 'no',
+      keyboardFollowsFocus: true,
+      onYes: () => pvpClose(),
+    });
+    if (!opened && typeof showToast === 'function') showToast('いま 確認中だよ');
+  });
   pvpCodeInput?.addEventListener('input', () => {
     // H-2: 入力時に大文字化＋生成集合の文字だけ残す(長さは最大6文字)
     pvpCodeInput.value = pvpCodeInput.value.toUpperCase().split('').filter((ch) => PVP_CODE_ALPHABET.includes(ch)).join('').slice(0, PVP_CODE_LENGTH);

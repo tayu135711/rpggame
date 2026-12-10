@@ -213,6 +213,8 @@ function requestEatFish(kind?: FreshnessStatus, speciesName?: string): void {
       message,
       yesLabel: '食べる',
       noLabel: 'やめる',
+      initialFocus: 'no',
+      keyboardFollowsFocus: true, // 2026/12/10 誤タップ点検: 取り返しのつかない確認は「やめる」側を初期選択にし、決定キーもフォーカス側を実行する
       onYes: () => eatFishOfStatus(target, speciesName),
     });
   } else {
@@ -365,7 +367,8 @@ function openEatConfirm(index: number, status: FreshnessStatus, forceConfirm: bo
   if (eatConfirmSkipBox) eatConfirmSkipBox.checked = false;
 
   eatConfirmPanelEl.style.display = 'block';
-  (btnEatYes as HTMLButtonElement | null)?.focus();
+  // 2026/12/10 誤タップ点検: 仲間を食べるのは取り返しがつかないため、初期選択は「やめる」側にする
+  (btnEatNo as HTMLButtonElement | null)?.focus();
 }
 
 function closeEatConfirm(): void {
@@ -506,10 +509,19 @@ if (btnEatNo) {
 window.addEventListener('keydown', (event: KeyboardEvent) => {
   if (!eatConfirmOpen) return;
   const key = event.key.toLowerCase();
+  // 2026/12/10 誤タップ点検: 決定キーはフォーカス中のボタンを実行する(初期は「やめる」)。
+  // 矢印キーで「食べる」へ移せる。決定キーの連打で仲間を食べてしまう事故を防ぐ。
+  if (key === 'arrowleft' || key === 'arrowright' || key === 'arrowup' || key === 'arrowdown') {
+    event.preventDefault();
+    event.stopPropagation();
+    const focusedNo = document.activeElement === btnEatNo;
+    ((focusedNo ? btnEatYes : btnEatNo) as HTMLButtonElement | null)?.focus();
+    return;
+  }
   if (key === 'enter' || key === 'z' || key === ' ') {
     event.preventDefault();
     event.stopPropagation();
-    (btnEatYes as HTMLButtonElement | null)?.click();
+    ((document.activeElement === btnEatNo ? btnEatNo : btnEatYes) as HTMLButtonElement | null)?.click();
   } else if (key === 'escape' || key === 'x') {
     event.preventDefault();
     event.stopPropagation();
@@ -2118,6 +2130,8 @@ function startStomachEmptyGuidance(): boolean {
       message,
       yesLabel: 'はい',
       noLabel: 'いいえ',
+      initialFocus: 'no',
+      keyboardFollowsFocus: true, // 2026/12/10 誤タップ点検: 取り返しのつかない確認は「やめる」側を初期選択にし、決定キーもフォーカス側を実行する
       onYes: () => { stomachEmptyGuidanceOpen = false; grantEmergencyFood(); },
       onNo: () => {
         stomachEmptyGuidanceOpen = false;

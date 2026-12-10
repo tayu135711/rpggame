@@ -2413,7 +2413,8 @@ function confirmDiamondPrompt(title: string, desc: string): Promise<boolean> {
     if (diamondConfirmTitleEl) diamondConfirmTitleEl.textContent = title;
     if (diamondConfirmDescEl) diamondConfirmDescEl.textContent  = desc;
     diamondConfirmPanelEl.style.display = 'block';
-    btnDiamondConfirmYes.focus();
+    // 2026/12/10 誤タップ点検: ダイヤ消費の確認は「やめる」側を初期選択にする
+    btnDiamondConfirmNo.focus();
     // セーフティネット: 何らかの理由でクリックが処理されなくても、20秒後には
     // 自動的に「使わない」を選んだことにして、ゲームが永久に止まらないようにする
     diamondConfirmWatchdog = setTimeout(() => {
@@ -2460,10 +2461,18 @@ function cancelBattleOverlays(): void {
 window.addEventListener('keydown', (event: KeyboardEvent) => {
   if (!diamondConfirmResolve || diamondConfirmPanelEl?.style.display !== 'block') return;
   const key = event.key.toLowerCase();
+  // 2026/12/10 誤タップ点検: 決定キーはフォーカス中のボタンを実行する(初期は「やめる」)。
+  // 矢印キーで「つかう」へ移せる。戦闘中の決定キー連打でダイヤを誤消費しないようにする。
+  if (key === 'arrowleft' || key === 'arrowright' || key === 'arrowup' || key === 'arrowdown') {
+    event.preventDefault();
+    event.stopPropagation();
+    (document.activeElement === btnDiamondConfirmNo ? btnDiamondConfirmYes : btnDiamondConfirmNo)?.focus();
+    return;
+  }
   if (key === 'enter' || key === 'z' || key === ' ') {
     event.preventDefault();
     event.stopPropagation();
-    btnDiamondConfirmYes?.click();
+    (document.activeElement === btnDiamondConfirmNo ? btnDiamondConfirmNo : btnDiamondConfirmYes)?.click();
   } else if (key === 'escape' || key === 'x') {
     event.preventDefault();
     event.stopPropagation();

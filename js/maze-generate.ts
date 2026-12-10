@@ -7437,6 +7437,8 @@ function updateMysteryElderTrigger(): void {
           message: 'ピエロのポップコーン「やっほー！ ルーレット運試し、やってくかい？ 大当たりはコイン倍増、中当たりはきずぐすり、ハズレは強い魔物と勝負だよ！」',
           yesLabel: 'ルーレットを回す',
           noLabel: 'やめておく',
+          initialFocus: 'no',
+          keyboardFollowsFocus: true, // 2026/12/10 誤タップ点検: 近づくと出る確認のため、決定キーの誤爆で強い魔物戦にならないよう安全側を初期選択にする
           onYes: () => {
             elder.promptOpen = false;
             elder.completed = true;

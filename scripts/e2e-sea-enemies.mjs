@@ -415,6 +415,20 @@ async function battleLoop(mode, timeoutMs = 700000) {
   }
 }
 
+// SWリロード等で goto が中断されても再試行する
+async function gotoRetry(url) {
+  let lastErr;
+  for (let i = 0; i < 5; i++) {
+    try { await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 180000 }); return; }
+    catch (e) {
+      lastErr = e;
+      if (!/ERR_ABORTED|Execution context was destroyed|Target closed|navigation/i.test(String(e && e.message || e))) throw e;
+      await sleep(1500);
+    }
+  }
+  throw lastErr;
+}
+
 // 新タイトル導線: 「タップしてスタート」を押してメニューを開く
 async function tapTitleToMenu() {
   const t0 = Date.now();
@@ -436,7 +450,7 @@ try {
   if (PHASE2) {
     // 前回の実行で仕込んだセーブ (永続プロファイル) から「つづきから」再開する
     progress('phase2 goto');
-    await page.goto(BASE, { waitUntil: 'domcontentloaded', timeout: 180000 });
+    await gotoRetry(BASE);
     await tapTitleToMenu();
     {
       const t0 = Date.now();
@@ -475,7 +489,7 @@ try {
       if (typeof window.markSailPortVisited === 'function') window.markSailPortVisited(1);
       saveGame(false);
     }).catch(() => {});
-    await page.goto(BASE, { waitUntil: 'domcontentloaded', timeout: 180000 });
+    await gotoRetry(BASE);
     await tapTitleToMenu();
     {
       const t0 = Date.now();
@@ -494,7 +508,7 @@ try {
   if (!PHASE2) {
   /* ===== 1. 新規開始 → 島 ===== */
   progress('goto');
-  await page.goto(BASE, { waitUntil: 'domcontentloaded', timeout: 180000 });
+  await gotoRetry(BASE);
   progress('title');
   await tapTitleToMenu();
   // waitForSelector の安定判定が重い環境で詰まるため、evaluate ポーリングで待つ
@@ -577,7 +591,7 @@ try {
   // ブラウザを作り直してメモリを解放し、同じプロファイルで「つづきから」進める
   await browser.close();
   await launchBrowser();
-  await page.goto(BASE, { waitUntil: 'domcontentloaded', timeout: 180000 });
+  await gotoRetry(BASE);
   await tapTitleToMenu();
   // タイトルの「つづきから」が出るまで待つ (重い環境向けに長め。途中経過も記録する)
   {

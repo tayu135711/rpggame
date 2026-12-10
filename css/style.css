@@ -362,6 +362,19 @@
   .pvp-overlay:not(.is-battle) .pvp-dialog-header { top: -14px; padding-top: 14px; margin-top: -14px; }
 }
 
+/* スマホ横持ち: ロビー全体がスクロールなしで収まるよう詰める */
+@media (orientation: landscape) and (max-height: 500px) {
+  .pvp-dialog { max-height: min(96dvh, 900px); padding: 12px 16px; }
+  .pvp-overlay:not(.is-battle) .pvp-dialog-header { top: -12px; padding-top: 12px; margin-top: -12px; padding-bottom: 6px; }
+  .pvp-room-lead { margin-top: 6px; font-size: var(--fs-sm); }
+  .pvp-room-grid { gap: 8px; margin: 8px 0; }
+  .pvp-room-card { padding: 10px; gap: 6px; }
+  .pvp-room-card-text { font-size: var(--fs-xs); line-height: 1.5; }
+  .pvp-dialog .pvp-room-primary-btn { min-height: 44px; }
+  #pvp-room-code { min-height: 44px; font-size: 18px; }
+  #pvp-room-status { padding: 8px 10px; }
+}
+
 .pvp-battle-log {
   max-height: 160px;
   overflow: auto;
@@ -9782,6 +9795,14 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   opacity: .65;
 }
 #btn-ally-draw-done:disabled { opacity: .65; }
+/* スマホ横持ち: リビール全体がスクロールなしで収まるよう詰める */
+@media (orientation: landscape) and (max-height: 500px) {
+  #ally-draw-reveal { padding-top: 6px; }
+  #ally-draw-reveal-icon { width: 72px; height: 72px; margin-bottom: 2px; }
+  #ally-draw-reveal-name { font-size: 16px; }
+  #ally-draw-reveal-eval-card { padding: 6px 12px; margin-top: 6px; }
+  #ally-draw-reveal-hint { margin-top: 6px; }
+}
 
 /* 2026/09/25 追加: 島メニューの「おえかき小屋」ボタンが今使えない(ロック中/使い切り)時の
    見た目。デコモードボタン(ラベル自体でON/OFF表示)・そうびボタン(対象外は別表示に
@@ -14555,7 +14576,7 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
 .ally-draw-brush.selected { border-color: var(--plum); background: var(--c-amber-100); box-shadow: 0 0 0 3px rgba(255,255,255,.8), 0 0 0 5px var(--plum); }
 #ally-draw-element-label { padding: 5px 12px; border-radius: 999px; background: rgba(43,37,64,.09); font-size: var(--fs-xs); font-weight: 800; opacity: 1; }
 #ally-draw-buttons { width: 100%; justify-content: stretch; }
-#ally-draw-buttons .btn { flex: 1; min-height: 44px; }
+#ally-draw-buttons .btn { flex: 1; min-height: 44px; padding: 6px 2px; font-size: var(--fs-xs); white-space: nowrap; }
 #btn-ally-draw-undo, #btn-ally-draw-redo { background: var(--paper); color: var(--ink); border: 2px solid var(--ink); }
 #btn-ally-draw-undo:disabled, #btn-ally-draw-redo:disabled { opacity: .4; cursor: not-allowed; }
 @media (max-width: 640px) {
@@ -14634,7 +14655,7 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   .ally-draw-brush { min-height: 40px; padding: 2px; gap: 0; }
   .ally-draw-brush span { font-size: 12px; }
   .ally-draw-brush small { font-size: var(--fs-xs); line-height: 1.1; }
-  .ally-draw-size { min-height: 30px; }
+  .ally-draw-size { min-height: 36px; }
   .ally-draw-size small { font-size: var(--fs-xs); }
   #ally-draw-element-label { display: none; }
   #ally-draw-name-row label { display: none; }

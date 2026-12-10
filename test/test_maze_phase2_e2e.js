@@ -928,14 +928,27 @@ async function openBossRewardAndReturn(stageNo) {
           window.__camMinDiff = Infinity;
           window.__camOn = true;
           const loop = () => {
-            if (window.__camOn) window.__camMinDiff = Math.min(window.__camMinDiff, camera.position.z - player.position.z);
+            // 戦闘中のカメラは探索と別物のため、サンプルに混ぜない
+            if (window.__camOn && !(typeof battleState !== 'undefined' && battleState)) window.__camMinDiff = Math.min(window.__camMinDiff, camera.position.z - player.position.z);
             requestAnimationFrame(loop);
           };
           requestAnimationFrame(loop);
-          window.keys['s'] = true;
         })()`);
-        await waitFrames(120); // 固定時間でなくフレーム数で押し続ける(負荷でサンプル数が減らないように)
-        ev(`window.keys['s'] = false;`);
+        // 押し続ける間に敵と当たって戦闘が始まったら、倒してから押し直す
+        for (let attempt = 0; attempt < 3; attempt++) {
+          ev(`window.__camMinDiff = Infinity; window.keys['s'] = true;`);
+          let battled = false;
+          for (let f = 0; f < 6; f++) {
+            await waitFrames(20); // 固定時間でなくフレーム数で押し続ける(負荷でサンプル数が減らないように)
+            if (ev(`typeof battleState !== 'undefined' && !!battleState`)) { battled = true; break; }
+          }
+          ev(`window.keys['s'] = false;`);
+          if (!battled) break;
+          await driveBattle(() => '#btn-normal-atk', 180000);
+          await drainDialogues(8000);
+          ev(`player.position.set(${southSpot.x}, player.position.y, ${southSpot.z});`);
+          await waitFrames(3);
+        }
         await waitFrames(2);
         const minDiff = ev(`window.__camMinDiff`);
         check('壁際操作: 南壁へ押し続けてもカメラが北へ回らない(視点反転なし)',
@@ -1019,16 +1032,32 @@ async function openBossRewardAndReturn(stageNo) {
       teleport(cx, cz);
       await waitFrames(3);
       const key = horizontal ? 'd' : 's';
-      ev(`window.keys['${key}'] = true;`);
-      // 滑って3.5以上動くまで押し続ける(固定時間だと負荷で移動量が足りないことがある)
+      // 滑って3.5以上動くまで押し続ける(固定時間だと負荷で移動量が足りないことがある)。
+      // 滑る間に敵と当たって戦闘が始まったら、倒してから滑り直す
       {
         const t0 = Date.now();
-        while (Date.now() - t0 < 30000) {
+        ev(`window.keys['${key}'] = true;`);
+        for (;;) {
           if (ev(`Math.abs(player.position.x - ${cx}) > 3.5 || Math.abs(player.position.z - ${cz}) > 3.5`)) break;
+          if (Date.now() - t0 > 60000) break;
+          if (ev(`typeof battleState !== 'undefined' && !!battleState`)) {
+            ev(`window.keys['${key}'] = false;`);
+            await driveBattle(() => '#btn-normal-atk', 180000);
+            await drainDialogues(8000);
+            teleport(cx, cz);
+            await waitFrames(3);
+            ev(`window.keys['${key}'] = true;`);
+            continue;
+          }
+          if (ev(`typeof dialogueOpen !== 'undefined' && dialogueOpen`)) {
+            ev(`advanceDialogue();`);
+            await sleep(120);
+            continue;
+          }
           await sleep(50);
         }
+        ev(`window.keys['${key}'] = false;`);
       }
-      ev(`window.keys['${key}'] = false;`);
       await fieldSettle('ゼリーで滑る', `(() => {
         const dx = Math.abs(player.position.x - ${cx});
         const dz = Math.abs(player.position.z - ${cz});

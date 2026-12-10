@@ -155,7 +155,7 @@ function formEnemy(idx, hp) {
   check('第3形態は形態変化しない(覚醒は第2形態の仕組みが担当)', (e.hp = 0, ctx.maybeTransformKinKingForm(e) === false));
   const total = Math.round(380 * 7 * 0.4) + 1680 + 2268 + 3570;
   check('4形態のHP合計は8582(フルHPボス×4より短い)', total === 8582, `total=${total}`);
-  check('覚醒の復活(3570の50%=1785)を入れても合計10367', total + Math.round(3570 * 0.5) === 10367);
+  check('覚醒の復活(3570の100%=3570)を入れると合計12152', total + Math.round(3570 * 1.0) === 12152);
 }
 {
   const ctx = makeFormCtx();
@@ -172,8 +172,9 @@ console.log('\n[4. 覚醒(第2形態)と最終ボス]');
   const p2start = config.indexOf('BOSS_PHASE2_CONFIGS');
   const p2block = config.slice(p2start, config.indexOf('\n};', p2start));
   check('BOSS_PHASE2_CONFIGS に 54(のこりび菌王の覚醒)がある', /^  54: \{/m.test(p2block));
-  check('覚醒で最大HPの50%で復活する既存ルールを使う(maybeTriggerBossPhase2 は全ボス共通)',
-    effectsSrc.includes('function maybeTriggerBossPhase2') && read('js/battle-commands.ts').includes('maybeTriggerBossPhase2'));
+  check('覚醒で最大HPの100%で復活する(2026/12/10 変更。maybeTriggerBossPhase2 は全ボス共通)',
+    effectsSrc.includes('function maybeTriggerBossPhase2') && read('js/battle-commands.ts').includes('maybeTriggerBossPhase2')
+    && /54: \{[\s\S]*?reviveHpPct: 1\.0/.test(p2block));
   check('ステージ17のボスは のこりび菌王(idx54)(図鑑設定の代理先)', /17: 54/.test(config));
   check('最終ボス撃破は図鑑のボス撃破記録に残る配線がある', read('js/battle-commands.ts').includes('recordLoreBossDefeatForEnemy(e)'));
 }

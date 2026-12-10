@@ -2936,6 +2936,8 @@ function selectStage(st: any, tileEl: any) {
   document.querySelectorAll('.stage-list-item').forEach(d => d.classList.remove('selected'));
   if (tileEl) tileEl.classList.add('selected');
   selectedStage = st;
+  // 「船で出航する」の出航港表示を選んだ島に合わせる (2026/12/10)
+  if (typeof (window as any).refreshSailDepartButton === 'function') (window as any).refreshSailDepartButton();
   const [c1, c2] = STAGE_THEME_COLORS[st.no] || STAGE_THEME_DEFAULT;
 
   // 発見ゲート (sailing.ts): 未発見の島は、名前・出現する敵・風景・説明などの
@@ -3845,16 +3847,37 @@ btnDepart.addEventListener('click', () => {
 });
 
 /**
+ * 「船で出航する」で出航先にしたいステージ番号 (2026/12/10 実機指摘)。
+ * メインタブで解放済みのステージを選んでいればその番号、イベントタブ・
+ * 未選択・未解放なら null (船の停泊港から出航する従来の動き)。
+ * sailing.ts のボタンの表示 (refreshSailDepartButton) と出航の実行の
+ * 両方がこれを見るので、表示と実際の出航港がずれない。
+ */
+function getSailDepartStageNo(): number | null {
+  if (selectedEventStage) return null;
+  if (!selectedStage || !selectedStage.unlocked) return null;
+  return selectedStage.no;
+}
+(window as any).getSailDepartStageNo = getSailDepartStageNo;
+
+/**
  * 「船で出航する」ボタン (2026/12/06 追加・船移動 Phase 1)。
  * 表示の出し分けは sailing.ts の refreshSailDepartButton が担い、
  * ステージ選択を開くたびにここから声をかける。クリックでステージ選択を
  * 閉じて航行モードへ入る (実際の開始処理は sailing.ts の startSailing)。
+ * 2026/12/10 修正(実機指摘): 選んでいるステージを渡しておらず、どの島を
+ * 選んでいても拠点の島の港から始まっていた。選択中のステージ番号を
+ * 渡し、その島の港から出航する (港として使えない場合は sailing.ts 側の
+ * ガードで停泊港へ戻る)。
  */
 const btnSailDepartEl = document.getElementById('btn-sail-depart');
 if (btnSailDepartEl) {
   btnSailDepartEl.addEventListener('click', () => {
     if (typeof SFX !== 'undefined' && typeof SFX.cursor === 'function') SFX.cursor();
-    if (typeof (window as any).startSailing === 'function') (window as any).startSailing();
+    if (typeof (window as any).startSailing !== 'function') return;
+    const departStageNo = getSailDepartStageNo();
+    if (departStageNo !== null) (window as any).startSailing(departStageNo);
+    else (window as any).startSailing();
   });
 }
 
@@ -3989,6 +4012,8 @@ if (tabStageMainEl) {
     tabStageEventEl?.classList.remove('active');
     document.getElementById('stage-preview-hero')?.classList.remove('event-stage-preview');
     renderStageSelectGrid();
+    // 「船で出航する」の出航港表示をタブに合わせる (2026/12/10)
+    if (typeof (window as any).refreshSailDepartButton === 'function') (window as any).refreshSailDepartButton();
   });
 }
 if (tabStageExEl) {
@@ -4024,6 +4049,8 @@ if (tabStageEventEl) {
     }
     refreshEventTabLoginBadge();
     renderStageSelectGrid();
+    // 「船で出航する」の出航港表示をタブに合わせる (イベントタブは停泊港から。2026/12/10)
+    if (typeof (window as any).refreshSailDepartButton === 'function') (window as any).refreshSailDepartButton();
   });
 }
 

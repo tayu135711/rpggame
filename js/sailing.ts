@@ -1675,6 +1675,8 @@ interface SailEnemyShipState {
   leaveHeading: number;    // 離脱 (捕獲勝利) の進路
   partyIdx: number[];      // 今の編成 (ENEMY_TYPES インデックス)
   labelKey: string;        // ラベル再生成の判定用
+  notice: any;             // 気づき表示「！」のスプライト (2026/12/10 追加)
+  noticeAt: number;        // chase に入った時刻 (performance.now)
 }
 let sailEnemyShips: SailEnemyShipState[] = [];
 /** 海上戦闘の文脈 (戦闘中だけ有効。終わったら必ず戻す) */
@@ -3319,6 +3321,57 @@ function buildSailEnemyShipMesh(big = false): any {
   return g;
 }
 
+/* ---------------------------------------------------------
+   敵船の気づき表示 (2026/12/10 追加・ユーザー依頼)
+   patrol/return から chase に入った瞬間に敵船の上に「！」を出し、
+   発見音 (効果音ラボ「警告音1」) を鳴らす。「！」はフィールドの
+   ボスの「！」(buildEnemyAlertMarker) と同じ系統 (白字＋赤ティント、
+   depthTest 無効)。chase を抜けたら消す。複数同時発見時は音を
+   0.5秒に1回へ間引く。敵船の強さ・発見距離・追跡速度は変えない。
+--------------------------------------------------------- */
+function sailBuildEnemyNoticeMarker(big: boolean): any {
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.font = 'bold 112px Arial, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText('!', 64, 65);
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.needsUpdate = true;
+  const marker = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: texture,
+    color: big ? 0xff5050 : 0xff2020,
+    transparent: true,
+    depthTest: false,
+  }));
+  marker.scale.set(big ? 2.2 : 1.7, big ? 2.2 : 1.7, 1);
+  marker.position.set(0, big ? 7.4 : 6.3, 0);
+  marker.renderOrder = 10;
+  marker.visible = false;
+  return marker;
+}
+
+/** 発見音を鳴らしてよいか (純粋関数)。同時発見の重なりを0.5秒に1回へ間引く */
+function sailEnemyNoticeShouldPlay(nowMs: number, lastPlayedMs: number): boolean {
+  return nowMs - lastPlayedMs >= 500;
+}
+
+/** 「！」のポップ拡大の倍率 (純粋関数)。気づいた直後に少し大きく出て戻る */
+function sailEnemyNoticeScale(ageSec: number): number {
+  if (ageSec < 0) return 1;
+  if (ageSec >= 0.3) return 1;
+  const t = ageSec / 0.3;
+  return 1 + 0.45 * Math.sin(t * Math.PI);
+}
+
+let sailEnemyNoticeSoundAt = -Infinity;
+
 /** 敵船の頭上ラベル (先頭の敵の名前と目安レベル)。編成が変わったら作り直す */
 function sailRefreshEnemyShipLabel(state: SailEnemyShipState): void {
   const repStageNo = sailSeaEnemyRepStage(state.def.areaId, !!state.def.big);
@@ -3781,6 +3834,7 @@ function buildSailAreaGroup(area: SailAreaDef): any {
       def, mesh, label: null, mode: 'patrol', modeAt: 0, respawnAt: 0,
       immunityUntil: 0, x: def.x, z: def.z, heading: 0, patrolT: 0, chaseSpeedNow: 0, leaveHeading: 0,
       partyIdx: sailPickSeaParty(area.id, Math.random, !!def.big), labelKey: '',
+      notice: null, noticeAt: 0,
     };
     sailRefreshEnemyShipLabel(state);
     sailEnemyShips.push(state);
@@ -5558,6 +5612,10 @@ function sailUpdateTreasures(): void {
 (window as any).sailGiantState = () => sailGiants.map(g => ({
   id: g.def.id, mode: g.mode, x: g.x, z: g.z, seen: sailGiantSeen(g.def.id),
 }));
+// 2026/12/10 追加(気づき表示): 確認用に敵船の状態と「！」の表示を出す
+(window as any).sailEnemyShipNoticeState = () => sailEnemyShips.map(s => ({
+  areaId: s.def.areaId, mode: s.mode, notice: !!(s.notice && s.notice.visible),
+}));
 
 function sailUpdateEnemyShips(dt: number, now: number, holdPosition: boolean): void {
   const boat = sailBoat();
@@ -5579,6 +5637,14 @@ function sailUpdateEnemyShips(dt: number, now: number, holdPosition: boolean): v
           if (next === 'chase' && ship.mode === 'patrol') {
             // 巡回の速さから滑らかに加速する
             ship.chaseSpeedNow = ship.def.patrolR * ship.def.patrolSpeed;
+          }
+          // 2026/12/10 追加(気づき表示): chase に入った瞬間に「！」と発見音
+          if (next === 'chase') {
+            ship.noticeAt = now;
+            if (sailEnemyNoticeShouldPlay(now, sailEnemyNoticeSoundAt)) {
+              sailEnemyNoticeSoundAt = now;
+              if (typeof (window as any).SFX !== 'undefined' && typeof (window as any).SFX.enemyNotice === 'function') (window as any).SFX.enemyNotice();
+            }
           }
           ship.mode = next as SailEnemyShipMode;
           ship.modeAt = now;
@@ -5674,6 +5740,18 @@ function sailUpdateEnemyShips(dt: number, now: number, holdPosition: boolean): v
         ship.mesh.visible = true;
         ship.mode = 'patrol';
         ship.immunityUntil = now + 3000;
+      }
+    }
+    // 2026/12/10 追加(気づき表示): chase 中だけ「！」を出す
+    if (!ship.notice && ship.mesh) {
+      ship.notice = sailBuildEnemyNoticeMarker(!!ship.def.big);
+      ship.mesh.add(ship.notice);
+    }
+    if (ship.notice) {
+      ship.notice.visible = ship.mode === 'chase';
+      if (ship.notice.visible) {
+        const s = sailEnemyNoticeScale((now - ship.noticeAt) / 1000) * (ship.def.big ? 2.2 : 1.7);
+        ship.notice.scale.set(s, s, 1);
       }
     }
   }

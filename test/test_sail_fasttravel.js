@@ -14,6 +14,7 @@ const { transformSync } = require('rolldown/experimental');
 const root = path.join(__dirname, '..');
 const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
 const sailing = read('js/sailing.ts');
+const islandStage = read('js/island-stage.ts');
 const indexHtml = read('index.html');
 const styleCss = read('css/style.css');
 
@@ -75,6 +76,7 @@ const ctx = runBundle([
   extractFunction(sailing, 'sailPortByStage'),
   extractFunction(sailing, 'sailDockPoint'),
   extractFunction(sailing, 'sailNormalizeShipDock'),
+  extractFunction(sailing, 'sailPickDepartureStageNo'),
   extractFunction(sailing, 'sailCanFastTravelTo'),
   extractFunction(sailing, 'sailPortArrival'),
 ].join('\n'), {});
@@ -85,6 +87,7 @@ const SAIL_AREAS = pick('SAIL_AREAS');
 const SAIL_PORTS = pick('SAIL_PORTS');
 const SAIL_PORT_NOS = pick('SAIL_PORT_NOS');
 const sailNormalizeShipDock = pick('sailNormalizeShipDock');
+const sailPickDepartureStageNo = pick('sailPickDepartureStageNo');
 const sailCanFastTravelTo = pick('sailCanFastTravelTo');
 const sailPortArrival = pick('sailPortArrival');
 const sailDockPoint = pick('sailDockPoint');
@@ -163,8 +166,10 @@ check('全滅・リタイアで停泊港が拠点の島になる',
   /function onSeaBattleWipe\(\)[\s\S]{0,300}sailShipDockStageNo = 0;/.test(sailing)
   && /function onSeaBattleRetire\(\)[\s\S]{0,300}sailShipDockStageNo = 0;/.test(sailing));
 check('出航は停泊港から始まる (startSailing が停泊港を使う)',
-  /const wantDock = startStageNo !== undefined \? startStageNo : sailShipDockStageNo;/.test(sailing)
+  /sailPickDepartureStageNo\(startStageNo, sailShipDockStageNo, sailIsShipDockUsable\)/.test(sailing)
   && /sailCurrentAreaId = departurePort \? departurePort\.areaId : 1;/.test(sailing));
+check('出航で停泊港がセーブに残る (出航港で sailShipDockStageNo を更新)',
+  /const departureStageNo = sailPickDepartureStageNo\(startStageNo, sailShipDockStageNo, sailIsShipDockUsable\);[\s\S]{0,200}sailShipDockStageNo = departureStageNo;/.test(sailing));
 check('直接移動は確認ダイアログを挟む', /id: 'sail-fasttravel'/.test(sailing) && /openConfirmDialog\(\{[\s\S]{0,200}sail-fasttravel/.test(sailing));
 check('直接移動の到着は暗転を必ず解除する',
   /function sailDoFastTravel[\s\S]{0,2600}sailFadeFromBlack\(450\)/.test(sailing));
@@ -183,6 +188,47 @@ check('あそびかたに停泊港と直接移動の説明がある',
   && indexHtml.includes('海図で見つけた島を選ぶと、その港へ直接移動できます'));
 check('E2E用の停泊港APIが公開されている',
   sailing.includes('getSailShipDockStageNo') && sailing.includes('sailFastTravelToPort = sailFastTravelToPort'));
+
+console.log('--- 出航港の決定 (sailPickDepartureStageNo・2026/12/10 実機指摘) ---');
+{
+  // 使える港 = 発見済みかつ海域が開いている港 (sailIsShipDockUsable の代役)
+  const usable = (set) => (n) => n === 0 || set.has(n);
+  // 再現手順: ステージ選択でステージ4を選び「船で出航する」→ ステージ4の港から始まる
+  check('ステージ4を選択して出航するとステージ4の港から始まる (停泊港が拠点でも)',
+    sailPickDepartureStageNo(4, 0, usable(new Set([4]))) === 4);
+  check('ステージ4を選択して出航すると停泊港も4になる (出航港がそのまま停泊港)',
+    sailPickDepartureStageNo(4, 2, usable(new Set([2, 4]))) === 4);
+  // イベントタブ・未選択 (希望なし) は従来どおり停泊港から
+  check('希望がなければ停泊港から始まる (イベントタブ選択時)',
+    sailPickDepartureStageNo(undefined, 2, usable(new Set([2]))) === 2);
+  check('希望がなく停泊港も拠点なら拠点から始まる',
+    sailPickDepartureStageNo(undefined, 0, usable(new Set())) === 0);
+  // 希望の港が使えないときは壊れず停泊港へ戻る
+  check('希望の港が未発見なら停泊港から始まる (発見の順序を壊さない)',
+    sailPickDepartureStageNo(4, 2, usable(new Set([2]))) === 2);
+  check('希望の港が使えず停泊港も使えなければ拠点から始まる',
+    sailPickDepartureStageNo(16, 15, usable(new Set())) === 0);
+  check('港でない番号 (10・17・イベント101) を希望しても停泊港へ戻る',
+    sailPickDepartureStageNo(10, 3, usable(new Set([3]))) === 3
+    && sailPickDepartureStageNo(101, 3, usable(new Set([3]))) === 3);
+}
+
+console.log('--- ステージ選択「船で出航する」の配線 (2026/12/10 実機指摘) ---');
+check('出航先ステージの決定関数がある (イベントタブ・未選択・未解放は null)',
+  /function getSailDepartStageNo\(\): number \| null \{[\s\S]{0,300}if \(selectedEventStage\) return null;[\s\S]{0,200}if \(!selectedStage \|\| !selectedStage\.unlocked\) return null;[\s\S]{0,120}return selectedStage\.no;/.test(islandStage));
+check('「船で出航する」が選択中ステージを startSailing へ渡す',
+  /const departStageNo = getSailDepartStageNo\(\);[\s\S]{0,200}startSailing\(departStageNo\)/.test(islandStage));
+check('希望がないときは引数なしで呼ぶ (停泊港から・従来どおり)',
+  /if \(departStageNo !== null\) \(window as any\)\.startSailing\(departStageNo\);[\s\S]{0,80}else \(window as any\)\.startSailing\(\);/.test(islandStage));
+check('出航港の決定関数が sailing.ts へ公開されている',
+  /\(window as any\)\.getSailDepartStageNo = getSailDepartStageNo;/.test(islandStage));
+check('ボタン表示も同じ判定を使う (表示と実際の出航港がずれない)',
+  /getSailDepartStageNo\(\)/.test(sailing)
+  && /function refreshSailDepartButton\(\)[\s\S]{0,700}sailPickDepartureStageNo\(/.test(sailing));
+check('選択・タブ切替でボタン表示が追従する',
+  (islandStage.match(/refreshSailDepartButton/g) || []).length >= 4);
+check('ステージ入場処理では停泊港を記録しない (出航ボタン側の修正が本丸)',
+  !/function commitStageEntryDeparture[\s\S]{0,600}sailShipDockStageNo/.test(islandStage));
 
 console.log(`\n結果: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

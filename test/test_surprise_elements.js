@@ -260,6 +260,8 @@ function makeGrid() {
   openPath([[0, 0], [0, 1], [1, 1]]); // 入口→ループ
   openPath([[1, 1], [1, 2], [1, 3], [1, 4], [1, 5], [2, 5], [3, 5], [4, 5], [5, 5], [5, 4], [5, 3], [5, 2], [5, 1], [4, 1], [3, 1], [2, 1], [1, 1]]); // ループ
   openPath([[5, 5], [6, 5], [7, 5], [8, 5], [8, 6], [8, 7], [8, 8]]); // ゴールへの枝道
+  openPath([[3, 5], [3, 6], [3, 7]]); // 届く行き止まり(大群・偽の出口の置き場所)
+  openPath([[5, 3], [6, 3], [7, 3]]); // 届く行き止まり2つ目
   return grid;
 }
 function wallsSnapshot(grid) {
@@ -350,13 +352,49 @@ console.log('-- 候補の探し方 --');
   check('行き止まり: スタート・最奥は含まない', !dead.some((d) => (d.r === 0 && d.c === 0) || (d.r === 8 && d.c === 8)));
   const corr = findCorridors(grid, 9, 9, 0, 0, 8, 8);
   check('廊下: 東西の廊下が見つかる', corr.some((cd) => cd.r === 1 && cd.c === 3 && cd.orient === 'ew'));
-  check('廊下: 南北の廊下が見つかる', corr.some((cd) => cd.r === 3 && cd.c === 5 && cd.orient === 'ns'));
+  check('廊下: 南北の廊下が見つかる', corr.some((cd) => cd.r === 6 && cd.c === 3 && cd.orient === 'ns'));
   check('廊下: ループの角(1,1)は含まない', !corr.some((cd) => cd.r === 1 && cd.c === 1));
   check('廊下: ループの直線12＋枝道3の計15マス', corr.length === 15, `corr=${corr.length}`);
   const rivers = findRivers(grid, 9, 9, 0, 0, 8, 8);
   check('川の候補: 東西に流れる候補がある', rivers.some((rc) => rc.axis === 'x' && rc.r === 1));
   check('川の候補: 南北に流れる候補がある', rivers.some((rc) => rc.axis === 'z' && rc.c === 5));
   check('川の候補: 2マス分のペアになっている', rivers.every((rc) => (rc.axis === 'x' && rc.r2 === rc.r && Math.abs(rc.c2 - rc.c) === 1) || (rc.axis === 'z' && rc.c2 === rc.c && Math.abs(rc.r2 - rc.r) === 1)));
+}
+
+console.log('-- 到達できないセルを候補にしない(手組みレイアウトの岩の中対策) --');
+{
+  // 全壁の9x9に、届く行き止まり(2,1)と、岩の中のセル(5,5:壁4方向)と
+  // 岩の中の廊下ペア(6,6)-(6,7)だけを開いた格子。ステージ6の2階のような
+  // 手組みレイアウトで、開いていないセルが候補に混ざらないことを固定する。
+  const g = [];
+  for (let r = 0; r < 9; r++) {
+    const row = [];
+    for (let c = 0; c < 9; c++) row.push({ visited: true, walls: { N: true, S: true, E: true, W: true } });
+    g.push(row);
+  }
+  const open = (r1, c1, r2, c2) => {
+    if (r2 === r1 + 1) { g[r1][c1].walls.S = false; g[r2][c2].walls.N = false; }
+    else if (c2 === c1 + 1) { g[r1][c1].walls.E = false; g[r2][c2].walls.W = false; }
+  };
+  open(0, 0, 1, 0); open(1, 0, 2, 0); open(2, 0, 2, 1); // (2,1)が届く行き止まり
+  open(6, 6, 6, 7); // 岩の中の廊下ペア(スタートから届かない)
+  const dead = findDeadEnds(g, 9, 9, 0, 0, 8, 8);
+  check('到達ガード: 届く行き止まりは候補になる', dead.some((d) => d.r === 2 && d.c === 1));
+  check('到達ガード: 岩の中のセル(5,5)は行き止まり候補にならない', !dead.some((d) => d.r === 5 && d.c === 5));
+  const corr = findCorridors(g, 9, 9, 0, 0, 8, 8);
+  check('到達ガード: 岩の中の廊下ペアは廊下候補にならない', !corr.some((cd) => cd.r === 6 && (cd.c === 6 || cd.c === 7)));
+  // 夜の宝箱の選び方(日付salt)を400日分回しても、届かないセルは選ばれない
+  let allReachable = true;
+  let badDay = '';
+  for (let i = 0; i < 400; i++) {
+    const d = new Date(Date.UTC(2026, 11, 1 + i));
+    const dayKey = d.toISOString().slice(0, 10);
+    let daySalt = 0;
+    for (let k = 0; k < dayKey.length; k++) daySalt = (daySalt * 31 + dayKey.charCodeAt(k)) >>> 0;
+    const p = pick(dead, 6, 1, 71 + (daySalt % 97));
+    if (!p || !(p.r === 2 && p.c === 1)) { allReachable = false; badDay = `${dayKey} -> ${JSON.stringify(p)}`; break; }
+  }
+  check('到達ガード: 夜の宝箱は400日分回しても届くセルだけを選ぶ', allReachable, badDay);
 }
 
 console.log('-- チョコの川の配置検証(詰み防止) --');

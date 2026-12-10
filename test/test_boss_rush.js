@@ -305,7 +305,7 @@ check('連戦の合間に味方を回復しない (HP/MP持ち越し)',
   !/fighter\.hp\s*=|f\.hp\s*=|hp:\s*f\.maxHp/.test(bossRushSrc.replace(/enemy\.hp = targetHp/, '')));
 check('逃走不可の集約に乗っている', battleUi.includes('en.isBossRush') && /battleFleeBlocked/.test(battleUi));
 check('捕獲ボタンが無効化される', battleUi.includes('bossRushBattle'));
-check('捕獲の実行ガードがある', battleCommands.includes("if ((e as any).isBossRush) return;"));
+check('捕獲の実行ガードがある', battleCommands.includes("captureBlocked = captureBlocked || !!(e as any).isBossRush;"));
 check('計測: 連戦の勝利はステージ計測(win/boss_clear)に入らない',
   // 2026/12/10 変更(無限の島): 無限の島の敵・ボスも同じ除外に加わった
   battleCommands.includes("if (!(e as any).isBossRush && !(e as any).isInfiniteBoss && !(e as any).isInfiniteEnemy) (window as any).reportStageTelemetry('win')")

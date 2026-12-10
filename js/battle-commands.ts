@@ -2753,21 +2753,37 @@ async function executeCapture(isInsuranceRetry: boolean = false, lockedTarget: B
   // 2026/12/07 仕様変更: コマンド選択時に控えた対象へ投げる(倒れていたら次の生存敵へ)
   const e = (typeof resolveCommandTarget === 'function' ? resolveCommandTarget(lockedTarget) : ((typeof window.currentEnemy === 'function') ? window.currentEnemy() : null));
   if (!e) return;
+  // 2026/12/10 追加(捕獲の流れ先表示): 控えた対象と解決先が違う=対象が倒れる等で
+  // 次の生存敵へ流れた。流れ先が捕獲できない相手のときは、行動が消えた理由をログで知らせる。
+  const flowedFrom = (lockedTarget && lockedTarget !== e) ? lockedTarget : null;
+  // 捕獲不可ガード(UI無効化の保険)。捕獲回数を減らすより前に判定する。
   // 2026/12/08 追加(アリーナ作り直しC): アリーナの相手は捕獲できない(UIを経由しない呼び出しからも守る)
-  if ((e as any).isArenaBattle) return;
+  let captureBlocked = !!(e as any).isArenaBattle;
   // 2026/12/09 追加(ボスラッシュ20連戦): 20連戦のボスは捕獲できない(UI無効化の保険)
-  if ((e as any).isBossRush) return;
+  captureBlocked = captureBlocked || !!(e as any).isBossRush;
   // 2026/12/10 追加(無限の島): 中ボス・しんかいの主は捕獲できない(UI無効化の保険)
-  if ((e as any).isInfiniteBoss) return;
+  captureBlocked = captureBlocked || !!(e as any).isInfiniteBoss;
   // ステージ1のボスは最初のクリアでは捕獲不可。UIを経由しない呼び出しからも守る。
   // 2026/12/09 修正: クリア後の再戦では捕獲できる(図鑑の分母に入っているため)。
   const stage1BossFirstClear = currentStageNo === 1 && e.isBoss
     && !(typeof isStageCleared === 'function' && isStageCleared(1));
-  if (e.type && (e.type.uncatchable || stage1BossFirstClear)) return;
+  captureBlocked = captureBlocked || !!(e.type && (e.type.uncatchable || stage1BossFirstClear));
   // 2026/12/04 追加(eb): 光で復活した敵はつかまえられない(分身・召喚と同じ扱い)。
-  if ((e as any).revivedByLight) return;
+  captureBlocked = captureBlocked || !!(e as any).revivedByLight;
   // 2026/12/08 修正(夜間監査): トレーナー戦・アリーナ戦は捕獲不可(UI無効化の保険)
-  if ((e as any).isTrainerBattle || (e as any).isArenaBattle) return;
+  captureBlocked = captureBlocked || !!((e as any).isTrainerBattle || (e as any).isArenaBattle);
+  if (captureBlocked) {
+    // 流れて捕獲できない相手に当たったときだけ理由を表示する(直接選んだ場合は
+    // UIでボタン無効化済みのため従来どおり無言)。捕獲回数は減らさず、
+    // 別の捕獲可能な敵への自動振り替えもしない。
+    if (flowedFrom) {
+      const fromName = (flowedFrom.type && flowedFrom.type.name) ? flowedFrom.type.name : 'てき';
+      const goneText = flowedFrom.hp <= 0 ? `${fromName}は たおれてしまった！` : `${fromName}は もう いない！`;
+      const toName = (e.type && e.type.name) ? e.type.name : 'てき';
+      log(`${goneText} ${toName}は 弁当につめられない…！`);
+    }
+    return;
+  }
 
   if (typeof captureUsesLeft === 'number') {
     captureUsesLeft = Math.max(0, captureUsesLeft - 1);

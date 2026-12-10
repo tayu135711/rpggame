@@ -423,7 +423,7 @@ check('進行表示の器がある', indexHtml.includes('id="infinite-island-ind
 check('勝利分岐が e.isBoss より前に無限の島を処理する',
   battleCommands.indexOf('onInfiniteBossVictory') > 0 && battleCommands.indexOf('onInfiniteBossVictory') < battleCommands.indexOf('} else if (e.isBoss) {'));
 check('階層の勝敗をステージ計測に混ぜない', battleCommands.includes("!(e as any).isInfiniteBoss && !(e as any).isInfiniteEnemy") && battleCommands.includes("reportStageTelemetry('boss_clear')"));
-check('捕獲ガード (executeCapture)', battleCommands.includes('if ((e as any).isInfiniteBoss) return;'));
+check('捕獲ガード (executeCapture)', battleCommands.includes('captureBlocked = captureBlocked || !!(e as any).isInfiniteBoss;'));
 check('捕獲ボタン無効化', battleUi.includes('infiniteBossBattle') && battleUi.includes('btnCapture.disabled'));
 check('逃走不可は isBoss で battleFleeBlocked に入る', battleUi.includes('battleFleeBlocked') && infiniteSrc.includes('isBoss: true') || infiniteSrc.includes('spawnBoss'));
 check('ボス複数回攻撃は後半帯 (3回×60%)', battleUi.includes('isInfiniteBoss) return { count: 3, mult: 0.6 }'));

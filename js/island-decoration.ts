@@ -110,6 +110,7 @@ function getDecorationItemDef(itemKey: string): DecorationItemDef | undefined {
   return DECORATION_ITEM_DEFS.find(d => d.key === itemKey);
 }
 window.getDecorationItemDef = getDecorationItemDef;
+window.DECORATION_ITEM_DEFS = DECORATION_ITEM_DEFS;
 
 /** 家具を在庫に足す(宝箱・スタンプ・ダイヤショップからの付与で使う)。成功したら true */
 function grantDecorationItem(itemKey: string, count: number = 1): boolean {

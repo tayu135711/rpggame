@@ -16637,21 +16637,21 @@ body .ally-card.compact {
 .ally-card.compact .ally-card-left { gap: 1px; }
 .ally-card.compact .ally-card-icon-wrap { width: 22px; height: 22px; border-width: 1px; border-radius: 5px; }
 .ally-card.compact .ally-card-icon { width: 18px; height: 18px; }
-.ally-card.compact .ally-card-level { font-size: 10px; line-height: 1.1; }
+.ally-card.compact .ally-card-level { font-size: var(--fs-xs); line-height: 1.1; }
 .ally-card.compact .ally-card-bot,
-.ally-card.compact .ally-card-retired { font-size: 9px; line-height: 1.15; padding: 0 3px; }
+.ally-card.compact .ally-card-retired { font-size: var(--fs-xs); line-height: 1.15; padding: 0 3px; }
 .ally-card.compact .ally-card-body { gap: 2px; }
-.ally-card.compact .ally-card-name { font-size: 11px; line-height: 1.2; }
+.ally-card.compact .ally-card-name { font-size: var(--fs-xs); line-height: 1.2; }
 .ally-card.compact .hp-row,
 .ally-card.compact .ap-row { gap: 3px; }
 .ally-card.compact .hp-label,
-.ally-card.compact .ap-label { font-size: 9px; margin-right: 0; }
+.ally-card.compact .ap-label { font-size: var(--fs-xs); margin-right: 0; }
 .ally-card.compact .hpbar-outer.small,
 .ally-card.compact .ap-bar-outer { height: 7px; }
 .ally-card.compact .hp-num,
-.ally-card.compact .ap-val { font-size: 10px; min-width: 20px; }
+.ally-card.compact .ap-val { font-size: var(--fs-xs); min-width: 24px; }
 .ally-card.compact .status-badges { gap: 2px; }
-.ally-card.compact .status-badge { font-size: 9px; padding: 0 4px; line-height: 1.35; border-width: 1px; }
+.ally-card.compact .status-badge { font-size: var(--fs-xs); padding: 0 4px; line-height: 1.35; border-width: 1px; }
 
 /* 上部: 敵情報の行とメンバー要約の行を分け、折り返しの重なりをなくす */
 .coop-info-bar {
@@ -16745,11 +16745,11 @@ body .ally-card.compact {
 @media (orientation: landscape) and (max-height: 520px) {
   body #ally-hp-list.ally-list-grouped { gap: 4px; }
   .ally-group { padding: 2px; gap: 2px; }
-  .ally-group-head { font-size: 10px; }
-  .ally-group-summary { font-size: 10px; }
-  .ally-card.compact .ally-card-name { font-size: 10px; }
+  .ally-group-head { font-size: var(--fs-xs); }
+  .ally-group-summary { font-size: var(--fs-xs); }
+  .ally-card.compact .ally-card-name { font-size: var(--fs-xs); }
   .ally-card.compact .hp-num,
-  .ally-card.compact .ap-val { font-size: 9px; min-width: 17px; }
+  .ally-card.compact .ap-val { font-size: var(--fs-xs); min-width: 22px; }
   .ally-card.compact .ally-card-icon-wrap { width: 18px; height: 18px; }
   .ally-card.compact .ally-card-icon { width: 15px; height: 15px; }
   #battle-stage-wrap.coop-battle-active #enemy-hp-float { top: 80px; }

@@ -235,7 +235,7 @@ const ev = (code) => window.eval(code);
   check('CSS: スタンプトグルはリタイアの上(54px)', /\.coop-stamp-toggle\s*\{[^}]*bottom:\s*54px/.test(css));
   check('CSS: 協力中は総攻撃ボタンを出さない', css.includes('#battle-overlay.coop-battle-active #battle-actions .nutrition-allout-wrap'));
   check('CSS: 協力中は敵ゲージを情報バーの下へ', css.includes('#battle-stage-wrap.coop-battle-active #enemy-hp-float'));
-  check('CSS: スマホ横持ちの協力レイアウトがある', css.includes('@media (orientation: landscape) and (max-height: 520px)') && css.includes('.ally-card.compact .ally-card-name { font-size: 10px; }'));
+  check('CSS: スマホ横持ちの協力レイアウトがある', css.includes('@media (orientation: landscape) and (max-height: 520px)') && css.includes('.ally-card.compact .ally-card-name { font-size: var(--fs-xs); }'));
 
   // ---- 配置の式(2列)がカメラと一致する ----
   const sceneSrc = fs.readFileSync(path.join(root, 'js/battle-scene.ts'), 'utf8');

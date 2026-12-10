@@ -612,14 +612,17 @@ function teleport(x, z) {
 }
 /** 戦闘が始まっていたら倒し、会話・モーダルを捌きながら条件を待つ */
 async function fieldSettle(desc, cond, timeoutMs = 90000) {
-  const t0 = Date.now();
+  let deadline = Date.now() + timeoutMs;
   for (;;) {
     let ok = false;
     try { ok = typeof cond === 'string' ? !!ev(cond) : !!(await cond()); } catch (e) { ok = false; }
     if (ok) return true;
-    if (Date.now() - t0 > timeoutMs) throw new Error(`タイムアウト(${desc}) 状態=${dumpState()}`);
+    if (Date.now() > deadline) throw new Error(`タイムアウト(${desc}) 状態=${dumpState()}`);
     if (ev(`typeof battleState !== 'undefined' && !!battleState`)) {
+      // 戦闘時間は待ち予算から除外する(戦闘で予算を使い切って誤タイムアウトしない)
+      const battleStart = Date.now();
       await driveBattle(() => '#btn-normal-atk', 180000);
+      deadline += Date.now() - battleStart;
       continue;
     }
     if (await pumpBattleModals()) continue;
@@ -636,19 +639,62 @@ async function pressZAt(x, z) {
 }
 /** 条件が満たされるまで、座標へ移動してZを押し直す (戦闘が割り込んだら倒して再試行) */
 async function pressZUntil(x, z, cond, desc, timeoutMs = 90000) {
-  const t0 = Date.now();
+  let deadline = Date.now() + timeoutMs;
   for (;;) {
     let ok = false;
     try { ok = !!ev(cond); } catch (e) { ok = false; }
     if (ok) return true;
-    if (Date.now() - t0 > timeoutMs) throw new Error(`タイムアウト(${desc}) 状態=${dumpState()}`);
+    if (Date.now() > deadline) throw new Error(`タイムアウト(${desc}) 状態=${dumpState()}`);
     if (ev(`typeof battleState !== 'undefined' && !!battleState`)) {
+      // 戦闘時間は待ち予算から除外する(戦闘で予算を使い切って誤タイムアウトしない)
+      const battleStart = Date.now();
       await driveBattle(() => '#btn-normal-atk', 180000);
+      deadline += Date.now() - battleStart;
       continue;
     }
     if (await pumpBattleModals()) continue;
     if (await pumpLateModals()) continue;
     await pressZAt(x, z);
+  }
+}
+/**
+ * 隠し落とし穴に落ちて小部屋へ入るまで待つ。
+ * 調べる操作の最中に落下が完了していることがあるため、中心への移動は
+ * 「まだ落ちていない」ことを同じ ev の中で確認してから行う
+ * (落ちたあとに中心へ戻すと、落とし穴は無効化されたまま再武装されず
+ *  永遠に落ちられなくなる)。判定は着地点そのものへの到達で見る。
+ */
+async function fallIntoPitfall(pitId, desc, timeoutMs = 60000) {
+  let deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const st = ev(`(() => {
+      const pit = (typeof hiddenPitfalls !== 'undefined') ? hiddenPitfalls.find(p => p.id === '${pitId}') : null;
+      if (!pit) return null;
+      const dLand = Math.hypot(player.position.x - pit.landingX, player.position.z - pit.landingZ);
+      const dPit = Math.hypot(player.position.x - pit.x, player.position.z - pit.z);
+      return { x: pit.x, z: pit.z, armed: pit.armed, falling: pit.fallT >= 0, dLand, dPit };
+    })()`);
+    if (!st) throw new Error(`落とし穴が無い: ${pitId}`);
+    if (st.dLand < 2.5) return true; // 小部屋の着地点に居る = 落下完了
+    if (Date.now() > deadline) throw new Error(`タイムアウト(${desc}) 状態=${dumpState()} pit=${JSON.stringify(st)}`);
+    if (ev(`typeof battleState !== 'undefined' && !!battleState`)) {
+      // 戦闘時間は待ち予算から除外する(戦闘で予算を使い切って誤タイムアウトしない)
+      const battleStart = Date.now();
+      await driveBattle(() => '#btn-normal-atk', 180000);
+      deadline += Date.now() - battleStart;
+      continue;
+    }
+    if (await pumpBattleModals()) continue;
+    if (await pumpLateModals()) continue;
+    if (!st.falling) {
+      if (st.armed && st.dPit >= 1.1) {
+        teleport(st.x, st.z); // 判定範囲へ入る
+      } else if (!st.armed && st.dPit <= 3) {
+        // 無効化されたまま中心近くに居ると再武装されない。一度離れて再武装させる
+        teleport(st.x + 4, st.z);
+      }
+    }
+    await sleep(150);
   }
 }
 /** 宝箱をIDで開ける */
@@ -835,8 +881,7 @@ async function openBossRewardAndReturn(stageNo) {
     check('隠し(深): 竹の影がある', !!bamboo);
     if (bamboo) {
       await pressZUntil(bamboo.x, bamboo.z, `!!storyFlags['stage2-f2-bamboo-shadow']`, '竹の影を調べた');
-      teleport(bamboo.x, bamboo.z);
-      await fieldSettle('落とし穴に落ちる', `player.position.z > ${bamboo.z} + 4`, 30000);
+      await fallIntoPitfall('stage2-f2-bamboo-pitfall', '落とし穴に落ちる');
       check('隠し(深): 落とし穴の先の小部屋に落ちた', true, dumpState());
       const door2f2 = ev(`(() => { const d = nutritionDoors.find(d => d.id === 'stage2-f2-nutrition-door'); return d ? { x: d.x, z: d.z } : null; })()`);
       if (door2f2) {

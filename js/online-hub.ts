@@ -2170,7 +2170,8 @@ host.append(onlineArenaEl2('p', 'arena-p', '対戦履歴を取得できません
 async function onlineRenderArenaRanking(host: HTMLElement): Promise<void> {
 host.textContent = '読み込み中…';
 try {
-const result = await onlineApi('GET', '/api/v1/arena/ranking?limit=20');
+// 表彰台は上位3位だけ見せるが、自分の順位(4位以下)を正確に出すため取得は100件(サーバー上限)
+const result = await onlineApi('GET', '/api/v1/arena/ranking?limit=100');
 const ranking = result.body && Array.isArray(result.body.ranking) ? result.body.ranking : null;
 host.textContent = '';
 if (result.status !== 200 || !ranking) {
@@ -2185,27 +2186,40 @@ const cs = onlineCloud();
 const myId = cs && typeof cs.playerId === 'function' ? String(cs.playerId() || '') : '';
 const myIndex = myId ? ranking.findIndex((r: any) => String(r.playerId || '') === myId) : -1;
 onlineArenaMyRankCache = myIndex >= 0 ? myIndex + 1 : null;
-// 自分の順位が分かるように、先に一行で示す(取得範囲外ならその旨と戦績を出す)
+// 表彰台: 1位が中央で一番高く、2位・3位が左右に並ぶ。4位以下の一覧は出さない。
+// DOM順は1位→2位→3位(読み上げ順)、配置はCSSのgrid-columnで 2位|1位|3位 にする。
+// 3人未満のときは空の段を出さず、1位は中央のままにする。
+const podium = onlineArenaEl2('div', 'arena-ranking-podium');
+podium.setAttribute('role', 'list');
+podium.setAttribute('aria-label', 'ランキング上位3位');
+ranking.slice(0, 3).forEach((r: any, i: number) => {
+const isMine = i === myIndex;
+const place = onlineArenaEl2('div', `arena-podium-place rank-${i + 1}${isMine ? ' mine' : ''}`);
+place.setAttribute('role', 'listitem');
+place.setAttribute('aria-label', `${i + 1}位 ${onlineArenaPlayerDisplayName(r.displayName)} 勝ち${r.wins ?? 0} 負け${r.losses ?? 0}${isMine ? ' あなた' : ''}`);
+const card = onlineArenaEl2('div', 'arena-podium-card');
+card.append(onlineArenaEl2('span', 'arena-ranking-rank', `${i + 1}位`));
+card.append(onlineArenaEl2('span', 'arena-ranking-name', onlineArenaPlayerDisplayName(r.displayName)));
+if (isMine) card.append(onlineArenaEl2('span', 'arena-ranking-you', 'あなた'));
+card.append(onlineArenaEl2('span', 'arena-ranking-record', `勝ち${r.wins ?? 0}／負け${r.losses ?? 0}`));
+place.append(card);
+const step = onlineArenaEl2('div', 'arena-podium-step');
+step.append(onlineArenaEl2('span', 'arena-podium-step-num', `${i + 1}`));
+place.append(step);
+podium.append(place);
+});
+host.append(podium);
+// 自分の順位は表彰台の下に1行で示す(3位以内なら表彰台の「あなた」印でも分かる)
 const mineLine = onlineArenaEl2('p', 'arena-ranking-mine');
 if (myIndex >= 0) {
-mineLine.textContent = `あなたは ${myIndex + 1}位です`;
+const mine = ranking[myIndex];
+mineLine.textContent = `あなたは ${myIndex + 1}位です（勝ち${mine.wins ?? 0}／負け${mine.losses ?? 0}）`;
 } else if (onlineArenaMeCache && (onlineArenaMeCache.wins || onlineArenaMeCache.losses)) {
 mineLine.textContent = `あなたの順位は上位${ranking.length}位の外です（${onlineArenaRecordText(onlineArenaMeCache)}）`;
 } else {
 mineLine.textContent = '対戦すると、ここに順位が載ります';
 }
 host.append(mineLine);
-const list = onlineArenaEl2('ol', 'arena-ranking-list');
-ranking.forEach((r: any, i: number) => {
-const isMine = i === myIndex;
-const row = onlineArenaEl2('li', `arena-ranking-row${isMine ? ' mine' : ''}${i < 3 ? ` rank-${i + 1}` : ''}`);
-row.append(onlineArenaEl2('span', 'arena-ranking-rank', `${i + 1}位`));
-row.append(onlineArenaEl2('span', 'arena-ranking-name', onlineArenaPlayerDisplayName(r.displayName)));
-if (isMine) row.append(onlineArenaEl2('span', 'arena-ranking-you', 'あなた'));
-row.append(onlineArenaEl2('span', 'arena-ranking-record', `勝ち${r.wins ?? 0}／負け${r.losses ?? 0}`));
-list.append(row);
-});
-host.append(list);
 } catch (err) {
 host.textContent = '';
 host.append(onlineArenaEl2('p', 'arena-p', 'ランキングを取得できませんでした。'));
@@ -2509,7 +2523,7 @@ if (report.ok) {
 panel.append(rankLine);
 void (async () => {
 try {
-const rankingResult = await onlineApi('GET', '/api/v1/arena/ranking?limit=20');
+const rankingResult = await onlineApi('GET', '/api/v1/arena/ranking?limit=100');
 const ranking = rankingResult.body && Array.isArray(rankingResult.body.ranking) ? rankingResult.body.ranking : null;
 if (rankingResult.status !== 200 || !ranking) return;
 const cs = onlineCloud();

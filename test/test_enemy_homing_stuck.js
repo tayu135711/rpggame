@@ -92,6 +92,20 @@ if (updateEnemyHomeProgress) {
     check('進捗停止から数秒で打ち切る', gaveUpAt >= 0 && gaveUpAt < 60, String(gaveUpAt));
   }
 
+  console.log('\n[帰巣中の選び直しで監視がリセットされない]');
+  {
+    // 2026/12/10 追加(再点検): 徘徊ループは2〜5秒ごとに選び直すため、
+    // 選び直しのたびに監視をリセットすると壁張り付きの打ち切りが遅れていた
+    const e = makeEnemy(10, 0, 0, 0);
+    pickEnemyWanderTarget(e);
+    let gaveUpAt = -1;
+    for (let i = 0; i < 200; i++) {
+      if (i % 20 === 19) pickEnemyWanderTarget(e); // 2秒ごとに選び直し
+      if (updateEnemyHomeProgress(e, 10, 0.1)) { gaveUpAt = i; break; }
+    }
+    check('選び直しを繰り返しても約4秒で打ち切る', gaveUpAt >= 35 && gaveUpAt <= 50, String(gaveUpAt));
+  }
+
   console.log('\n[帰巣の再開で監視がリセットされる]');
   {
     const e = makeEnemy(10, 0, 0, 0);

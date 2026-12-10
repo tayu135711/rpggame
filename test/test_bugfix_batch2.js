@@ -624,11 +624,14 @@ check('謎の老人は開けたときだけ promptOpen を立てる',
   /if \(opened\) elder\.promptOpen = true;/.test(mazeSrc));
 check('学びの回廊の入口は開けたときだけ promptOpen を立てる',
   /if \(opened\) c\.promptOpen = true;/.test(mazeSrc));
+check('お菓子の家は開けたときだけ promptOpen を立てる',
+  /if \(opened\) h\.promptOpen = true;/.test(mazeSrc));
 {
   const allPromptOpen = (stripLineComments(mainSrc) + '\n' + stripLineComments(mazeSrc)).match(/.*promptOpen = true.*/g) || [];
   // 2026/12/03(dv): 宝箱の分は showChestConfirm の削除で無くなったので 6→5か所
-  check('promptOpen = true は全部「開けたときだけ」になっている(5か所)',
-    allPromptOpen.length === 5 && allPromptOpen.every((line) => /if \(opened\)/.test(line)),
+  // 2026/12/10: お菓子の家の分が増えて 5→6か所
+  check('promptOpen = true は全部「開けたときだけ」になっている(6か所)',
+    allPromptOpen.length === 6 && allPromptOpen.every((line) => /if \(opened\)/.test(line)),
     `found=${allPromptOpen.length}`);
 }
 {

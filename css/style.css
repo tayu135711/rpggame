@@ -2704,6 +2704,25 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
     linear-gradient(rgba(16, 24, 40, 0.35), rgba(16, 24, 40, 0.35));
 }
 
+/* 渦潮ブーストのスピードライン (2026/12/10 追加)。
+   画面中央は透明にし、端だけに放射状の風の線を出す。不透明度と
+   わずかな回転は sailing.ts の sailApplyBoostSpeedLines が付ける。 */
+#sailing-speed-lines {
+  position: absolute;
+  inset: -12%;
+  z-index: 4;
+  pointer-events: none;
+  opacity: 0;
+  background: repeating-conic-gradient(from 0deg at 50% 50%,
+    rgba(255, 255, 255, 0) 0deg,
+    rgba(255, 255, 255, 0) 5deg,
+    rgba(255, 255, 255, 0.65) 5.7deg,
+    rgba(255, 255, 255, 0) 7deg,
+    rgba(255, 255, 255, 0) 13deg);
+  -webkit-mask-image: radial-gradient(ellipse at center, transparent 52%, black 88%);
+  mask-image: radial-gradient(ellipse at center, transparent 52%, black 88%);
+}
+
 /* 気配に気づいたときの主人公のセリフ (2026/12/07 追加)。
    会話ボックスとは別物で、航行を止めずに下部中央へ短く出す。 */
 #sailing-hero-line {

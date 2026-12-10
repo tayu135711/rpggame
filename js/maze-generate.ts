@@ -825,6 +825,7 @@ function beginMazePlacement(
   if (typeof pitfalls !== 'undefined') for (const p of pitfalls) ledger.claim(p.r, p.c, 'surprise');
   if (typeof swarmZones !== 'undefined') for (const s of swarmZones) ledger.claim(s.r, s.c, 'surprise');
   if (typeof fakeExits !== 'undefined') for (const f of fakeExits) ledger.claim(f.r, f.c, 'surprise');
+  if (typeof candyHouses !== 'undefined') for (const h of candyHouses) ledger.claim(h.r, h.c, 'surprise');
   if (typeof chocoRivers !== 'undefined') {
     for (const river of chocoRivers) {
       const a = placementCellFromWorld(river.minX, river.minZ, cols, rows);
@@ -1475,6 +1476,11 @@ if (typeof window !== 'undefined') {
      囲まれても逃げられる(敵は通常の速さで、戦闘からも逃げられる)。
    5 偽の出口: 本物のゲートそっくりの偽物。入るとスタート地点に戻される。
      見分けのヒントは、扉・看板の色のわずかな違いと、梁・手すりの傾き。
+   6 食べ物の雨(2026/12/10 追加): 30秒間、栄養の拾い物が最大20個降る。
+     キャッチすると栄養が胃袋に入る(胃袋の上限3で自然に頭打ちになる)。
+   7 お菓子の家(2026/12/10 追加): 壁を食べると栄養が入る。3回食べると
+     魔女(そのステージ帯の敵)が現れて逃走不可のイベント戦になる。
+     6と7は1回の入場でどちらか1つまで(決定的に選ぶ。残りは無し)。
    配置は resetExploration() から spawnSurpriseElementsForStage() が呼ぶ。
    決定的(ステージ番号とフロア回数からの計算)で、シード付き乱数を消費しない。
    (チョコ壁と同じ理由。配置の選択に Math.random は使わない。
@@ -1517,6 +1523,26 @@ const FAKE_EXIT_RESET_DIST = 3.2;
 /** 偽の出口の見分けのヒントの色(本物: 扉0xd49b38・看板0xffe45e・矢印0x6fd0ff) */
 const FAKE_EXIT_DOOR_COLOR = 0xa86bc0;
 const FAKE_EXIT_SIGN_COLOR = 0xc080ff;
+/** 食べ物の雨: 降る秒数・落とす間隔・最大数・落とし始めの高さ・落下速度。
+ *  栄養は胃袋の上限(NUTRIENT_BUFFER_MAX=3)で頭打ちになるため、最大20個
+ *  降っても残るのは最後の3個分までで、入手ペースは崩れない。 */
+const FOOD_RAIN_DURATION = 30;
+const FOOD_RAIN_INTERVAL = 1.5;
+const FOOD_RAIN_MAX = 20;
+const FOOD_RAIN_START_Y = 6;
+const FOOD_RAIN_FALL_SPEED = 4;
+/** 食べ物の雨: キャッチできる水平距離と高さ(この高さ以下で近づくと取れる) */
+const FOOD_RAIN_COLLECT_DIST = 1.5;
+const FOOD_RAIN_COLLECT_MAX_Y = 2.2;
+/** 食べ物の雨: 落とすセルの範囲(プレイヤーのセルからチェビシェフ距離でこの以内) */
+const FOOD_RAIN_CELL_RADIUS = 2;
+/** 食べ物の雨・お菓子の家の栄養5種と色(栄養の順に対応) */
+const SURPRISE_NUTRIENTS: Array<'protein' | 'carb' | 'fat' | 'vitamin' | 'mineral'> = ['protein', 'carb', 'fat', 'vitamin', 'mineral'];
+const FOOD_RAIN_COLORS: number[] = [0xff5b5b, 0xffd24a, 0xff9d4d, 0x7ddc5b, 0x9d7bff];
+/** お菓子の家: 近づいたら聞く距離・離れたら再度聞ける距離・魔女が出るまでの回数 */
+const CANDY_HOUSE_TRIGGER_DIST = 2.0;
+const CANDY_HOUSE_RESET_DIST = 3.2;
+const CANDY_HOUSE_MAX_BITES = 3;
 
 interface WallMimic {
   group: any;
@@ -1583,12 +1609,48 @@ interface FakeExit {
   promptOpen: boolean;
   promptAnswered: boolean;
 }
+interface FoodRainDrop {
+  mesh: any;
+  x: number;
+  y: number;
+  z: number;
+  nutrient: 'protein' | 'carb' | 'fat' | 'vitamin' | 'mineral';
+}
+interface FoodRainState {
+  active: boolean;
+  started: boolean;
+  elapsed: number;
+  spawnTimer: number;
+  spawned: number;
+  collected: number;
+  endToastShown: boolean;
+  drops: FoodRainDrop[];
+  /** 落としてよいセル(到達できるセルだけ。配置時に決める) */
+  cells: Array<{ r: number; c: number }>;
+  cols: number;
+  rows: number;
+}
+interface CandyHouse {
+  group: any;
+  walls: any[];
+  x: number;
+  z: number;
+  r: number;
+  c: number;
+  stageNo: number;
+  bites: number;
+  done: boolean;
+  promptOpen: boolean;
+  promptAnswered: boolean;
+}
 
 let wallMimics: WallMimic[] = [];
 let pitfalls: Pitfall[] = [];
 let chocoRivers: ChocoRiver[] = [];
 let swarmZones: SwarmZone[] = [];
 let fakeExits: FakeExit[] = [];
+let foodRain: FoodRainState | null = null;
+let candyHouses: CandyHouse[] = [];
 /** 落下中の状態(落とし穴)。落下中は他の驚き要素を判定しない */
 let pitfallFallState: { pitfall: Pitfall; t: number; phase: 'dropping' | 'transitioning' } | null = null;
 /** 今のフロアのスタート地点(偽の出口・落とし穴の戻り先) */
@@ -1807,6 +1869,81 @@ function surpriseSwarmPool(stageNo: number): number[] {
   const pools = (typeof window !== 'undefined') ? (window as any).STAGE_MOB_TYPE_IDX : null;
   const pool = pools ? pools[stageNo] : null;
   return (pool && pool.length) ? pool.slice() : [0, 1, 2, 3, 4];
+}
+
+/** 食べ物の雨 / お菓子の家のどちらが出るか(決定的)。
+ *  1回の入場でどちらか1つまで。3分の1のフロアはどちらも出ない。
+ *  既存の驚き要素5つとは別枠で、セルは usedCells で競合を避ける。 */
+function surpriseEventKindForFloor(stageNo: number, floorIdx: number): 'rain' | 'candyHouse' | null {
+  const v = (stageNo * 31 + floorIdx * 17 + 97) % 3;
+  if (v === 0) return 'rain';
+  if (v === 1) return 'candyHouse';
+  return null;
+}
+
+/** 到達できる開いたセル(スタート・最奥の近くを除く)。
+ *  食べ物の雨の落とし先と、お菓子の家の予備の置き場所に使う。 */
+function findSurpriseOpenCells(grid: MazeCell[][], cols: number, rows: number, startR: number, startC: number, farR: number, farC: number): Array<{ r: number; c: number }> {
+  const cells: Array<{ r: number; c: number }> = [];
+  if (!grid) return cells;
+  const reachable = surpriseReachableCells(grid, cols, rows, startR, startC);
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      if (!reachable.has(`${r},${c}`)) continue;
+      if (surpriseIsNearHotspot(r, c, startR, startC, farR, farC)) continue;
+      cells.push({ r, c });
+    }
+  }
+  return cells;
+}
+
+/** お菓子の家の魔女の敵タイプ番号。そのステージ帯の雑魚プールから
+ *  一番HPが高いものを選ぶ(決定的。同点はプールの先頭側)。新規の数値は作らない。 */
+function pickCandyWitchTypeIdx(stageNo: number, types: any[]): number {
+  if (!types || types.length === 0) return -1;
+  const pool = surpriseSwarmPool(stageNo).filter(idx => types[idx]);
+  if (pool.length === 0) return -1;
+  let best = pool[0]!;
+  let bestHp = -1;
+  for (const idx of pool) {
+    const hp = (types[idx] && typeof types[idx].baseHp === 'number') ? types[idx].baseHp : 0;
+    if (hp > bestHp) { bestHp = hp; best = idx; }
+  }
+  return best;
+}
+
+/** 食べ物の雨を落とすセル。プレイヤーのセルの近く(チェビシェフ距離
+ *  FOOD_RAIN_CELL_RADIUS 以内)にある到達セルから選ぶ。近くに無ければ
+ *  一番近い到達セル。cells は到達できるセルだけを渡すこと(純粋関数)。 */
+function foodRainDropCell(cells: Array<{ r: number; c: number }>, playerR: number, playerC: number, rand: () => number): { r: number; c: number } | null {
+  if (!cells || cells.length === 0) return null;
+  const near = cells.filter(cell => Math.max(Math.abs(cell.r - playerR), Math.abs(cell.c - playerC)) <= FOOD_RAIN_CELL_RADIUS);
+  if (near.length > 0) return near[Math.floor(rand() * near.length)] ?? near[0]!;
+  let best = cells[0]!;
+  let bestDist = Infinity;
+  for (const cell of cells) {
+    const d = Math.max(Math.abs(cell.r - playerR), Math.abs(cell.c - playerC));
+    if (d < bestDist) { bestDist = d; best = cell; }
+  }
+  return best;
+}
+
+/** 食べ物の雨をキャッチできるか(純粋関数)。水平距離が近く、
+ *  高さがキャッチできる範囲まで下りていること。 */
+function foodRainCanCollect(dropX: number, dropY: number, dropZ: number, playerX: number, playerZ: number): boolean {
+  if (dropY > FOOD_RAIN_COLLECT_MAX_Y || dropY < 0) return false;
+  const dx = dropX - playerX;
+  const dz = dropZ - playerZ;
+  return Math.sqrt(dx * dx + dz * dz) < FOOD_RAIN_COLLECT_DIST;
+}
+
+/** ワールド座標からセルを求める(placementCellFromWorld と同じ式の局所版) */
+function surpriseCellFromWorld(x: number, z: number, cols: number, rows: number): { r: number; c: number } {
+  const cellConst = (typeof window !== 'undefined' && typeof window.CELL === 'number') ? window.CELL : 4;
+  return {
+    c: Math.max(0, Math.min(cols - 1, Math.round(x / cellConst + (cols - 1) / 2))),
+    r: Math.max(0, Math.min(rows - 1, Math.round(z / cellConst + (rows - 1) / 2))),
+  };
 }
 
 /** チョコの川の上にいるかの判定。川の上にいれば流れる方向の単位ベクトルを返す(純粋関数)。 */
@@ -2410,6 +2547,154 @@ function triggerFakeExit(f: FakeExit): void {
   if (typeof window.showToast === 'function') window.showToast('……あれ？ さっきの場所に もどってきた！ 偽の出口だったみたい！');
 }
 
+/** 食べ物の雨の拾い物メッシュ(栄養の色の丸い食べ物) */
+function buildFoodRainDropMesh(color: number): any {
+  const group = new THREE.Group();
+  const ball = new THREE.Mesh(
+    new THREE.SphereGeometry(0.24, 10, 8),
+    new THREE.MeshStandardMaterial({ color, roughness: 0.6 })
+  );
+  group.add(ball);
+  const cap = new THREE.Mesh(
+    new THREE.BoxGeometry(0.2, 0.2, 0.2),
+    new THREE.MeshStandardMaterial({ color: 0xfff2c0, roughness: 0.5 })
+  );
+  cap.position.y = 0.3;
+  group.add(cap);
+  return group;
+}
+
+/** 食べ物の雨を1個落とす。落とし先は到達できるセルだけ(foodRain.cells)。 */
+function spawnFoodRainDrop(player: any): void {
+  if (!foodRain || !player) return;
+  const pc = surpriseCellFromWorld(player.position.x, player.position.z, foodRain.cols, foodRain.rows);
+  const cell = foodRainDropCell(foodRain.cells, pc.r, pc.c, Math.random);
+  if (!cell) return;
+  const nutrientIdx = Math.floor(Math.random() * SURPRISE_NUTRIENTS.length);
+  const nutrient = SURPRISE_NUTRIENTS[nutrientIdx]!;
+  const x = cellToWorldX(cell.c) + (Math.random() - 0.5) * 2.4;
+  const z = cellToWorldZ(cell.r) + (Math.random() - 0.5) * 2.4;
+  const mesh = buildFoodRainDropMesh(FOOD_RAIN_COLORS[nutrientIdx]!);
+  mesh.position.set(x, FOOD_RAIN_START_Y, z);
+  if (window.scene) window.scene.add(mesh);
+  if (typeof stageDecorations !== 'undefined') stageDecorations.push(mesh);
+  foodRain.drops.push({ mesh, x, y: FOOD_RAIN_START_Y, z, nutrient });
+  foodRain.spawned++;
+}
+
+function removeFoodRainDrop(index: number): void {
+  if (!foodRain) return;
+  const drop = foodRain.drops[index];
+  if (!drop) return;
+  if (window.scene && drop.mesh) window.scene.remove(drop.mesh);
+  if (drop.mesh && typeof disposeStageGeometry === 'function') disposeStageGeometry(drop.mesh);
+  if (drop.mesh && typeof stageDecorations !== 'undefined') stageDecorations = stageDecorations.filter(d => d !== drop.mesh);
+  foodRain.drops.splice(index, 1);
+}
+
+/** 栄養を胃袋に入れてトーストで知らせる(食べ物の雨・お菓子の家共通) */
+function grantSurpriseNutrient(nutrient: 'protein' | 'carb' | 'fat' | 'vitamin' | 'mineral', leadText: string): void {
+  if (typeof addNutrient === 'function') addNutrient(nutrient);
+  const name = (typeof (window as any).getNutritionDisplayName === 'function')
+    ? (window as any).getNutritionDisplayName(nutrient) : nutrient;
+  if (typeof window.showToast === 'function') window.showToast(`${leadText}「${name}」が胃袋に入ったよ。`);
+  if (typeof SFX !== 'undefined' && typeof (SFX as any).chest === 'function') (SFX as any).chest();
+}
+
+/** お菓子の家を置く(壁4面とクリームの屋根。食べると壁が1面ずつ消える) */
+function spawnCandyHouse(x: number, z: number, r: number, c: number, stageNo: number): CandyHouse | null {
+  const scene = (typeof window !== 'undefined') ? window.scene : null;
+  if (!scene) return null;
+  const group = new THREE.Group();
+  group.position.set(x, 0, z);
+  const wallMat = new THREE.MeshStandardMaterial({ color: 0xff9db1, roughness: 0.7 });
+  const creamMat = new THREE.MeshStandardMaterial({ color: 0xfff2c0, roughness: 0.6 });
+  const floor = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.12, 1.9), creamMat);
+  floor.position.y = 0.06;
+  group.add(floor);
+  const mkWall = (w: number, d: number, px: number, pz: number): any => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, 1.1, d), wallMat);
+    m.position.set(px, 0.65, pz);
+    group.add(m);
+    return m;
+  };
+  const wallF = mkWall(1.9, 0.12, 0, 0.9);
+  const wallB = mkWall(1.9, 0.12, 0, -0.9);
+  const wallL = mkWall(0.12, 1.7, -0.9, 0);
+  const wallR = mkWall(0.12, 1.7, 0.9, 0);
+  const door = new THREE.Mesh(
+    new THREE.BoxGeometry(0.45, 0.7, 0.06),
+    new THREE.MeshStandardMaterial({ color: 0x8a5a3b, roughness: 0.8 })
+  );
+  door.position.set(0, -0.2, 0.09);
+  wallF.add(door);
+  const roof = new THREE.Mesh(new THREE.ConeGeometry(1.55, 0.85, 4), creamMat);
+  roof.position.y = 1.65;
+  roof.rotation.y = Math.PI / 4;
+  group.add(roof);
+  const marker = new THREE.Mesh(
+    new THREE.SphereGeometry(0.16, 8, 8),
+    new THREE.MeshBasicMaterial({ color: 0xff5b75 })
+  );
+  marker.position.y = 2.4;
+  group.add(marker);
+  scene.add(group);
+  if (typeof stageDecorations !== 'undefined') stageDecorations.push(group);
+  const rec: CandyHouse = {
+    group, walls: [wallF, wallL, wallR, wallB], x, z, r, c, stageNo,
+    bites: 0, done: false, promptOpen: false, promptAnswered: false,
+  };
+  candyHouses.push(rec);
+  return rec;
+}
+
+/** お菓子の家の魔女戦を始める。道中イベント戦と同じ扱い(isEventBattle で逃走不可)。
+ *  魔女はそのステージ帯の雑魚プールから選ぶため、捕獲は通常敵と同じ扱い。 */
+function startCandyWitchBattle(house: CandyHouse): void {
+  const types: any[] = (typeof ENEMY_TYPES !== 'undefined') ? ENEMY_TYPES : ((typeof window !== 'undefined' ? window.ENEMY_TYPES : null) || []);
+  const idx = pickCandyWitchTypeIdx(house.stageNo, types);
+  const type = idx >= 0 ? types[idx] : null;
+  if (!type) {
+    if (typeof window.showToast === 'function') window.showToast('魔女は いなかったみたい…');
+    return;
+  }
+  const hp = (typeof window.scaleEnemyHp === 'function') ? window.scaleEnemyHp(type.baseHp) : type.baseHp;
+  const enemy: any = {
+    type, hp, maxHp: hp, alive: true, isBoss: false, mesh: null,
+    eventGroupSize: 1,
+    isEventBattle: true,
+    atkDebuffMult: 1, atkDebuffTurns: 0, bound: false,
+  };
+  const begin = () => {
+    if (typeof actuallyStartBattle === 'function') actuallyStartBattle(enemy);
+  };
+  if (typeof window.beginBattleWithLoading === 'function') window.beginBattleWithLoading(begin);
+  else begin();
+}
+
+/** お菓子の家の壁を1回食べる。3回目で魔女戦になる。 */
+function eatCandyHouseWall(house: CandyHouse): void {
+  if (house.done) return;
+  house.bites++;
+  const nutrient = SURPRISE_NUTRIENTS[Math.floor(Math.random() * SURPRISE_NUTRIENTS.length)]!;
+  grantSurpriseNutrient(nutrient, 'お菓子の壁を食べた！');
+  const wall = house.walls[house.bites - 1];
+  if (wall) wall.visible = false;
+  if (house.group && house.group.scale && typeof house.group.scale.multiplyScalar === 'function') house.group.scale.multiplyScalar(0.88);
+  house.promptAnswered = true;
+  if (house.bites >= CANDY_HOUSE_MAX_BITES) {
+    house.done = true;
+    if (typeof SFX !== 'undefined' && typeof SFX.surprisePop === 'function') SFX.surprisePop();
+    if (typeof window.showToast === 'function') window.showToast('お菓子の家から 魔女が あらわれた！');
+    if (window.scene && house.group) window.scene.remove(house.group);
+    if (house.group && typeof disposeStageGeometry === 'function') disposeStageGeometry(house.group);
+    if (house.group && typeof stageDecorations !== 'undefined') stageDecorations = stageDecorations.filter(d => d !== house.group);
+    startCandyWitchBattle(house);
+  } else if (house.bites === CANDY_HOUSE_MAX_BITES - 1) {
+    if (typeof window.showToast === 'function') window.showToast('家の中から 怒った声が聞こえる…！');
+  }
+}
+
 /** 今のフロアに驚き要素5つを置く。resetExploration() から呼ぶ。
  *  対象外のステージ・候補が無いフロアでは何もしない。 */
 function spawnSurpriseElementsForStage(grid: MazeCell[][], startR: number = 0, startC: number = 0, stageLabel: string = ''): void {
@@ -2556,6 +2841,30 @@ function spawnSurpriseElementsForStage(grid: MazeCell[][], startR: number = 0, s
     const kind: 'stairs' | 'boss' = (hasFloor2 && floorIdx === 0) ? 'stairs' : 'boss';
     spawnFakeExit(cellToWorldX(fakePick.c), cellToWorldZ(fakePick.r), kind);
   }
+
+  // 6・7 食べ物の雨 / お菓子の家(2026/12/10 追加)。1回の入場でどちらか
+  // 1つまでを決定的に選び、既存の5つとは usedCells で場所を競合させない。
+  const eventKind = surpriseEventKindForFloor(stageNo, floorIdx);
+  if (eventKind === 'rain') {
+    const cells = findSurpriseOpenCells(grid, cols, rows, startR, startC, farR, farC)
+      .filter(cell => !usedCells.has(`${cell.r},${cell.c}`));
+    if (cells.length > 0) {
+      foodRain = {
+        active: true, started: false, elapsed: 0, spawnTimer: 0, spawned: 0,
+        collected: 0, endToastShown: false, drops: [], cells, cols, rows,
+      };
+    }
+  } else if (eventKind === 'candyHouse') {
+    const candyDeadEnds = deadEnds.filter(d => !usedCells.has(`${d.r},${d.c}`));
+    const candyPick = surprisePick(candyDeadEnds, stageNo, floorIdx, 83)
+      ?? surprisePick(
+        findSurpriseOpenCells(grid, cols, rows, startR, startC, farR, farC).filter(cell => !usedCells.has(`${cell.r},${cell.c}`)),
+        stageNo, floorIdx, 83);
+    if (candyPick) {
+      usedCells.add(`${candyPick.r},${candyPick.c}`);
+      spawnCandyHouse(cellToWorldX(candyPick.c), cellToWorldZ(candyPick.r), candyPick.r, candyPick.c, stageNo);
+    }
+  }
 }
 
 /** 夜だけの宝箱(2026/12/03 追加 dk)。夜の時間帯だけ、行き止まりに宝箱が1つ出る。
@@ -2630,12 +2939,26 @@ function clearSurpriseElements(): void {
     if (typeof stageDecorations !== 'undefined') stageDecorations = stageDecorations.filter(d => d !== f.mesh);
   }
   fakeExits = [];
+  if (foodRain) {
+    for (const d of foodRain.drops) {
+      if (scene && d.mesh) scene.remove(d.mesh);
+      if (typeof disposeStageGeometry === 'function' && d.mesh) disposeStageGeometry(d.mesh);
+      if (typeof stageDecorations !== 'undefined') stageDecorations = stageDecorations.filter(s => s !== d.mesh);
+    }
+  }
+  foodRain = null;
+  for (const h of candyHouses) {
+    if (scene && h.group) scene.remove(h.group);
+    if (typeof disposeStageGeometry === 'function' && h.group) disposeStageGeometry(h.group);
+    if (typeof stageDecorations !== 'undefined') stageDecorations = stageDecorations.filter(d => d !== h.group);
+  }
+  candyHouses = [];
 }
 
 /** 驚き要素の毎フレーム更新。main.ts のフィールド探索分岐から呼ぶ
  *  (会話・メニュー・戦闘中はその分岐に入らないので、自然に止まる)。 */
 function updateSurpriseElements(dt: number): void {
-  if (wallMimics.length === 0 && pitfalls.length === 0 && chocoRivers.length === 0 && swarmZones.length === 0 && fakeExits.length === 0) return;
+  if (wallMimics.length === 0 && pitfalls.length === 0 && chocoRivers.length === 0 && swarmZones.length === 0 && fakeExits.length === 0 && !foodRain && candyHouses.length === 0) return;
   if (typeof currentMapMode !== 'undefined' && currentMapMode !== 'stage') return;
   if (typeof isCurrentVillage !== 'undefined' && isCurrentVillage) return;
   if (typeof battleState !== 'undefined' && battleState) return;
@@ -2760,6 +3083,61 @@ function updateSurpriseElements(dt: number): void {
       f.promptAnswered = false;
     }
   }
+
+  // 6 食べ物の雨(30秒間、到達できるセルにだけ落とす。キャッチで栄養)
+  if (foodRain && foodRain.active) {
+    if (!foodRain.started) {
+      foodRain.started = true;
+      if (typeof window.showToast === 'function') window.showToast('空から 食べ物が 降ってきた！ キャッチしてね');
+    }
+    foodRain.elapsed += dt;
+    if (foodRain.spawned < FOOD_RAIN_MAX && foodRain.elapsed < FOOD_RAIN_DURATION) {
+      foodRain.spawnTimer += dt;
+      while (foodRain.spawnTimer >= FOOD_RAIN_INTERVAL && foodRain.spawned < FOOD_RAIN_MAX) {
+        foodRain.spawnTimer -= FOOD_RAIN_INTERVAL;
+        spawnFoodRainDrop(player);
+      }
+    }
+    for (let i = foodRain.drops.length - 1; i >= 0; i--) {
+      const drop = foodRain.drops[i]!;
+      drop.y -= FOOD_RAIN_FALL_SPEED * dt;
+      if (drop.mesh) drop.mesh.position.set(drop.x, drop.y, drop.z);
+      if (foodRainCanCollect(drop.x, drop.y, drop.z, player.position.x, player.position.z)) {
+        const nutrient = drop.nutrient;
+        removeFoodRainDrop(i);
+        foodRain.collected++;
+        grantSurpriseNutrient(nutrient, '食べ物をキャッチ！');
+        continue;
+      }
+      if (drop.y <= 0.15) removeFoodRainDrop(i);
+    }
+    if (foodRain.elapsed >= FOOD_RAIN_DURATION && !foodRain.endToastShown) {
+      foodRain.endToastShown = true;
+      if (typeof window.showToast === 'function') window.showToast('食べ物の雨が やんだよ。');
+    }
+    if (foodRain.elapsed >= FOOD_RAIN_DURATION && foodRain.drops.length === 0) foodRain.active = false;
+  }
+
+  // 7 お菓子の家(近づいたら確認。3回食べると魔女戦)
+  for (const h of candyHouses) {
+    if (h.promptOpen && !(window as any).confirmDialogOpen) h.promptOpen = false;
+    if (h.done || h.promptOpen) continue;
+    const dist = Math.hypot(player.position.x - h.x, player.position.z - h.z);
+    if (dist < CANDY_HOUSE_TRIGGER_DIST && !h.promptAnswered) {
+      if (typeof (window as any).openConfirmDialog === 'function') {
+        const opened = (window as any).openConfirmDialog({
+          message: 'お菓子の家だ！\n壁を ひとくち 食べる？ 甘くて おいしいよ',
+          yesLabel: '食べる',
+          noLabel: 'やめておく',
+          onYes: () => { h.promptOpen = false; eatCandyHouseWall(h); },
+          onNo: () => { h.promptOpen = false; h.promptAnswered = true; },
+        });
+        if (opened) h.promptOpen = true;
+      }
+    } else if (dist > CANDY_HOUSE_RESET_DIST && h.promptAnswered) {
+      h.promptAnswered = false;
+    }
+  }
 }
 if (typeof window !== 'undefined') {
   (window as any).spawnSurpriseElementsForStage = spawnSurpriseElementsForStage;
@@ -2774,6 +3152,11 @@ if (typeof window !== 'undefined') {
   (window as any).findSurpriseRiverSegments = findSurpriseRiverSegments;
   (window as any).surpriseHasFloor2 = surpriseHasFloor2;
   (window as any).surpriseSwarmCount = surpriseSwarmCount;
+  (window as any).surpriseEventKindForFloor = surpriseEventKindForFloor;
+  (window as any).findSurpriseOpenCells = findSurpriseOpenCells;
+  (window as any).pickCandyWitchTypeIdx = pickCandyWitchTypeIdx;
+  (window as any).foodRainDropCell = foodRainDropCell;
+  (window as any).foodRainCanCollect = foodRainCanCollect;
   (window as any).chocoRiverDriftAt = chocoRiverDriftAt;
   (window as any).getChocoRiverDriftAt = getChocoRiverDriftAt;
   (window as any).chocoRiverRemoveUpstreamComponent = chocoRiverRemoveUpstreamComponent;
@@ -2786,6 +3169,13 @@ if (typeof window !== 'undefined') {
     chocoRivers: chocoRivers.map(r => ({ x: r.x, z: r.z, minX: r.minX, maxX: r.maxX, minZ: r.minZ, maxZ: r.maxZ, dirX: r.dirX, dirZ: r.dirZ, axis: r.axis, cells: (r.cells ?? []).map(cell => ({ r: cell.r, c: cell.c })) })),
     swarmZones: swarmZones.map(s => ({ x: s.x, z: s.z, used: s.used })),
     fakeExits: fakeExits.map(f => ({ x: f.x, z: f.z, kind: f.kind, used: f.used })),
+    foodRain: foodRain ? {
+      active: foodRain.active, started: foodRain.started, elapsed: foodRain.elapsed,
+      spawned: foodRain.spawned, collected: foodRain.collected,
+      drops: foodRain.drops.map(d => ({ x: d.x, y: d.y, z: d.z, nutrient: d.nutrient })),
+      cells: foodRain.cells.map(cell => ({ r: cell.r, c: cell.c })),
+    } : null,
+    candyHouses: candyHouses.map(h => ({ x: h.x, z: h.z, r: h.r, c: h.c, bites: h.bites, done: h.done })),
   });
 }
 
@@ -4005,12 +4395,81 @@ function spawnReturnLadder(x: number, z: number, targetX: number, targetZ: numbe
 }
 if (typeof window !== 'undefined') (window as any).spawnReturnLadder = spawnReturnLadder;
 
+const HIDDEN_PITFALL_TRIGGER_DIST = 1.1;
+const HIDDEN_PITFALL_REARM_DIST = 3;
+const RETURN_LADDER_TRIGGER_DIST = 1.8;
+
+/** 落とし穴の1フレーム分の判定: 再武装 (中心から離れたら) と落下開始 */
+function pitfallFrameStep(armed: boolean, dist: number): { armed: boolean; shouldFall: boolean } {
+  let nextArmed = armed;
+  if (!nextArmed && dist > HIDDEN_PITFALL_REARM_DIST) nextArmed = true;
+  return { armed: nextArmed, shouldFall: nextArmed && dist < HIDDEN_PITFALL_TRIGGER_DIST };
+}
+
+/**
+ * はしごの戻り先が落とし穴の判定中心と重なるときの安全な着地点。
+ * 判定範囲 (1.1) の外で、壁・障害物に当たらない場所を8方向から探す。
+ * 見つからなければ中心を返す (戻り直後の無効化で再落下は防ぐ)。
+ */
+function pitfallSafeReturnSpot(pitX: number, pitZ: number, isBlocked: (x: number, z: number) => boolean): { x: number; z: number } {
+  const dirs: Array<[number, number]> = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
+  for (const d of [1.7, 2.2, 1.4]) {
+    for (const [dx, dz] of dirs) {
+      const len = Math.hypot(dx, dz);
+      const x = pitX + (dx / len) * d;
+      const z = pitZ + (dz / len) * d;
+      if (!isBlocked(x, z)) return { x, z };
+    }
+  }
+  return { x: pitX, z: pitZ };
+}
+
+/**
+ * はしごで戻る先を決める (2026/12/10 修正)。
+ * 戻り先が落とし穴の中心と重なっていると、登った直後に再落下して往復ループになる
+ * (下の小部屋で再武装されてしまうため)。その場合は落とし穴を無効化し、
+ * 判定範囲の外の安全な着地点へずらす。範囲を出て入り直せば再び落ちられる。
+ */
+function resolveLadderReturn(
+  ladder: { targetX: number; targetZ: number },
+  pitfalls: Array<{ id: string; x: number; z: number }>,
+  isBlocked: (x: number, z: number) => boolean,
+): { x: number; z: number; disarmPitId: string | null } {
+  const pit = pitfalls.find(p => Math.hypot(p.x - ladder.targetX, p.z - ladder.targetZ) < 0.01);
+  if (!pit) return { x: ladder.targetX, z: ladder.targetZ, disarmPitId: null };
+  const spot = pitfallSafeReturnSpot(pit.x, pit.z, isBlocked);
+  return { x: spot.x, z: spot.z, disarmPitId: pit.id };
+}
+
+/** ワープ (落下・はしご・滝の裏など) で位置が跳んだか。跳んだ直後はZ押しっぱなしで反対側の判定を発火させない */
+function isTeleportJump(lastX: number, lastZ: number, x: number, z: number): boolean {
+  return Math.hypot(x - lastX, z - lastZ) > 2;
+}
+
+let returnLadderKeyLatch = false;
+let lastPitfallPlayerX = NaN;
+let lastPitfallPlayerZ = NaN;
+
+/** ワープ直後のZ押しっぱなしで反対側の判定 (はしご・滝の裏) を発火させないためのラッチ状態 */
+function returnLadderKeyLatched(): boolean {
+  return returnLadderKeyLatch;
+}
+if (typeof window !== 'undefined') (window as any).returnLadderKeyLatched = returnLadderKeyLatched;
+
 /** 落とし穴の隠しの落下と戻りはしごの判定 (毎フレーム呼び出す) */
 function updateHiddenPitfalls(dt: number = 0.016): void {
   if (currentMapMode !== 'stage') return;
   const player = window.player;
   if (!player) return;
   const keys = window.keys || {};
+  const keyHeld = !!(keys['z'] || keys['enter']);
+  // ワープ直後は、キーを離すまで反対側の判定を発火させない (往復ループ防止)
+  if (!keyHeld) returnLadderKeyLatch = false;
+  else if (!Number.isNaN(lastPitfallPlayerX) && isTeleportJump(lastPitfallPlayerX, lastPitfallPlayerZ, player.position.x, player.position.z)) {
+    returnLadderKeyLatch = true;
+  }
+  lastPitfallPlayerX = player.position.x;
+  lastPitfallPlayerZ = player.position.z;
   for (const pit of hiddenPitfalls) {
     if (pit.fallT >= 0) {
       pit.fallT += dt / 0.55;
@@ -4019,13 +4478,16 @@ function updateHiddenPitfalls(dt: number = 0.016): void {
         pit.fallT = -1;
         pit.armed = false;
         player.position.set(pit.landingX, 0, pit.landingZ);
+        // 着地点ははしごの判定範囲内 (1.2) のため、Z押しっぱなしで即登り直さないようラッチする
+        returnLadderKeyLatch = true;
         if (typeof window.showToast === 'function') window.showToast('下に 小さな部屋があった！');
       }
       continue;
     }
     const dist = Math.hypot(player.position.x - pit.x, player.position.z - pit.z);
-    if (!pit.armed && dist > 3) pit.armed = true;
-    if (pit.armed && dist < 1.1 && !window.battleState) {
+    const step = pitfallFrameStep(pit.armed, dist);
+    pit.armed = step.armed;
+    if (step.shouldFall && !window.battleState) {
       pit.fallT = 0;
       (pit as any).hole.visible = true;
       if (typeof window.SFX !== 'undefined' && typeof window.SFX.pitfallFall === 'function') window.SFX.pitfallFall();
@@ -4037,10 +4499,19 @@ function updateHiddenPitfalls(dt: number = 0.016): void {
   if (window.battleState) return;
   for (const ladder of returnLadders) {
     const dist = Math.hypot(player.position.x - ladder.x, player.position.z - ladder.z);
-    if (dist > 1.8) continue;
-    if ((keys['z'] || keys['enter']) && performance.now() > returnLadderInteractionUntil) {
+    if (dist > RETURN_LADDER_TRIGGER_DIST) continue;
+    if (keyHeld && !returnLadderKeyLatch && performance.now() > returnLadderInteractionUntil) {
       returnLadderInteractionUntil = performance.now() + 900;
-      player.position.set(ladder.targetX, 0, ladder.targetZ);
+      returnLadderKeyLatch = true;
+      const isBlocked = (x: number, z: number): boolean =>
+        (typeof collidesWithWalls === 'function' && collidesWithWalls(x, z, 0.4)) ||
+        (typeof checkCollision === 'function' && checkCollision(x, z, 0.5));
+      const dest = resolveLadderReturn(ladder, hiddenPitfalls, isBlocked);
+      if (dest.disarmPitId) {
+        const pit = hiddenPitfalls.find(p => p.id === dest.disarmPitId);
+        if (pit) pit.armed = false;
+      }
+      player.position.set(dest.x, 0, dest.z);
       if (typeof window.showToast === 'function') window.showToast('はしごを のぼって戻った');
       return;
     }

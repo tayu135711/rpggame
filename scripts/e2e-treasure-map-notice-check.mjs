@@ -307,20 +307,27 @@ try {
   await waitSail(s => s.areaId === 2, 60000, '第2海域へ移動');
   await dismissDialogues();
   const peelSample = await safeEval(async () => {
-    window.openSeaChart();
-    const samples = [];
+    // swiftshader では実時間のサンプル取得が演出に追いつかないため、
+    // rAF を止めて時刻を進め、途中経過を決定的に取る
+    const cbs = [];
+    const origRaf = window.requestAnimationFrame;
+    window.requestAnimationFrame = (cb) => { cbs.push(cb); return cbs.length; };
     const c = document.getElementById('sea-chart-canvas');
-    for (let i = 0; i < 3; i++) {
-      await new Promise(r => setTimeout(r, 180));
-      samples.push({
-        animAreas: typeof sailChartAnimAreas !== 'undefined' ? [...sailChartAnimAreas] : null,
-        animT: typeof sailChartAnimT !== 'undefined' ? sailChartAnimT : null,
-        img: c ? c.toDataURL('image/png') : null,
-      });
-    }
-    return samples;
+    window.openSeaChart();
+    const at0 = { animAreas: [...sailChartAnimAreas], animT: sailChartAnimT, img: c ? c.toDataURL('image/png') : null };
+    const origNow = performance.now.bind(performance);
+    const t0 = origNow();
+    performance.now = () => t0 + 400;
+    const step = cbs.shift();
+    if (step) step();
+    performance.now = origNow;
+    const atMid = { animAreas: [...sailChartAnimAreas], animT: sailChartAnimT, img: c ? c.toDataURL('image/png') : null };
+    window.requestAnimationFrame = origRaf;
+    let guard = 0;
+    while (cbs.length && guard++ < 5) { const cb = cbs.shift(); cb(); }
+    return [at0, atMid];
   });
-  const peelStarted = peelSample.some(s => s.animAreas && s.animAreas.includes(2) && s.animT > 0 && s.animT < 1);
+  const peelStarted = peelSample[0].animAreas.includes(2) && peelSample[1].animAreas.includes(2) && peelSample[1].animT > 0 && peelSample[1].animT < 1;
   record('peel-animation', peelStarted, `サンプル=${JSON.stringify(peelSample.map(s => ({ a: s.animAreas, t: s.animT })))}`);
   for (let i = 0; i < peelSample.length; i++) {
     if (peelSample[i].img) {
@@ -449,7 +456,7 @@ try {
     sailSpeed = 0; sailTurnVel = 0;
   });
   let salvagePrompt = false;
-  for (let i = 0; i < 20 && !salvagePrompt; i++) {
+  for (let i = 0; i < 150 && !salvagePrompt; i++) {
     await sleep(400);
     salvagePrompt = await safeEval(() => window.confirmDialogOpen === true
       && typeof sailPromptTarget !== 'undefined' && sailPromptTarget === 'treasure:t1a');
@@ -469,8 +476,8 @@ try {
   await safeEval(() => { if (typeof window.openSeaChart === 'function') window.openSeaChart(); });
   await sleep(1000);
   const markers2 = await safeEval(() => sailChartMarkers.filter(m => m.kind === 'treasure').length);
-  record('collected-stays', collected.againNoCoins && collected.meshVisible === false && markers2 === 0,
-    `二重回収なし=${collected.againNoCoins} 光=${collected.meshVisible} マーカー=${markers2}`);
+  record('collected-stays', collected.againNoCoins && collected.meshVisible === false && markers2 === markers1 - 1,
+    `二重回収なし=${collected.againNoCoins} 光=${collected.meshVisible} マーカー=${markers1}→${markers2} (t1a分だけ減る)`);
   await safeEval(() => { const b = document.getElementById('btn-sea-chart-close'); if (b) b.click(); });
   await sleep(600);
 

@@ -251,6 +251,17 @@ function check(name, cond, detail) {
     const probs = [];
     if (window.__blocked(sx, sz)) probs.push('出現位置が障害物の中');
     if (typeof bossGate !== 'undefined' && bossGate && !reach(bossGate.x, bossGate.z, 1.9)) probs.push('ゲートへ歩けない');
+    // 2026/12/10 追加: 階段ゲートは確認ダイアログの出る上段(高さ2.0以上)まで
+    // 立てることも見る。近くまで歩けるだけでは、丸い村で踊り場に届かず
+    // ダイアログが出ない詰み(ステージ5実機報告)を見逃す。
+    if (typeof bossGate !== 'undefined' && bossGate && bossGate.kind === 'stairs') {
+      let topOk = false;
+      for (let a = 0; a < NX && !topOk; a++) for (let b = 0; b < NZ; b++) {
+        if (seen[a * NZ + b] && typeof window.stairsGateAtTop === 'function'
+          && window.stairsGateAtTop(minX + a * step, minZ + b * step)) { topOk = true; break; }
+      }
+      if (!topOk) probs.push('階段の上段(確認が出る位置)へ歩けない');
+    }
     // 家の中は入口からワープで入る別室なので、フィールド側の点検からは除く(家の中は別途点検)
     const roomCxs = [...new Set((typeof vtTargets !== 'undefined' ? vtTargets : []).filter(t => t.label === 'そとへ でる').map(t => t.x))];
     const inRoom = (x) => roomCxs.some(cx => Math.abs(x - cx) < 6);
@@ -344,6 +355,67 @@ function check(name, cond, detail) {
       if (probs.length) { allOk = false; details.push(`#${k}: ${probs[0]}`); }
     }
     check(`ステージ${n} 村: 飾りの配置が変わっても詰まない`, allOk, details.join(' / '));
+  }
+
+  console.log('[丸い村の階段ゲート通過(ステージ5・13)]');
+  // 2026/12/10 追加(ステージ5から進めない実機報告): 出現位置から実際の移動判定
+  // (軸別移動・壁0.4/障害物0.5)で階段の上段まで歩き、確認ダイアログを開いて
+  // 「はい」でダンジョンへ遷移できることまで通しで見る。
+  for (const n of [5, 13]) {
+    ev(`openedChestIds.clear(); setupStage${n}();`);
+    const walk = ev(`(() => {
+      const sx = window.player.position.x, sz = window.player.position.z;
+      const step = 0.3, lim = 14.2, N = Math.round(lim * 2 / step) + 1;
+      const idx = (x, z) => [Math.round((x + lim) / step), Math.round((z + lim) / step)];
+      const seen = new Uint8Array(N * N);
+      const parent = new Map();
+      const [i0, j0] = idx(sx, sz); seen[i0 * N + j0] = 1;
+      const q = [[i0, j0]];
+      let topKey = null;
+      while (q.length) {
+        const [i, j] = q.shift();
+        const x = i * step - lim, z = j * step - lim;
+        if (window.stairsGateAtTop(x, z)) { topKey = i + ',' + j; break; }
+        for (const [di, dj] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+          const a = i + di, b = j + dj;
+          if (a < 0 || b < 0 || a >= N || b >= N || seen[a * N + b]) continue;
+          if (window.__blocked(a * step - lim, b * step - lim)) continue;
+          seen[a * N + b] = 1; parent.set(a + ',' + b, i + ',' + j); q.push([a, b]);
+        }
+      }
+      if (!topKey) return { ok: false, why: '上段への経路が無い' };
+      const pathPts = [];
+      let key = topKey;
+      while (key) { const [a, b] = key.split(',').map(Number); pathPts.push([a * step - lim, b * step - lim]); key = parent.get(key); }
+      pathPts.reverse();
+      // 経路に沿って実際の軸別移動で歩く
+      let x = sx, z = sz;
+      const canStand = (tx, tz, fx, fz) => !checkCollision(tx, tz, 0.5, fx, fz) && !collidesWithWalls(tx, tz, 0.4, fx, fz);
+      for (const [tx, tz] of pathPts) {
+        for (let guard = 0; guard < 40; guard++) {
+          const dx = tx - x, dz = tz - z;
+          if (Math.hypot(dx, dz) < 0.02) break;
+          const mx = Math.max(-0.08, Math.min(0.08, dx));
+          const mz = Math.max(-0.08, Math.min(0.08, dz));
+          if (canStand(x + mx, z, x, z)) x += mx;
+          if (canStand(x, z + mz, x, z)) z += mz;
+        }
+      }
+      window.player.position.set(x, 0, z);
+      const gateDist = Math.hypot(x - bossGate.x, z - bossGate.z);
+      return {
+        ok: window.stairsGateAtTop(x, z) && gateDist < 2.0,
+        x, z, gateDist, height: window.stairsHeightAt(x, z),
+        gateX: bossGate.x, gateZ: bossGate.z, gateKind: bossGate.kind,
+      };
+    })()`);
+    check(`ステージ${n}: 出現位置から階段の上段まで実際に歩ける`, walk.ok, JSON.stringify(walk));
+    const gateRef = ev(`(() => { window.__gateRef = bossGate; showGateConfirm(); return { promptOpen: bossGate.promptOpen, dialogOpen: window.confirmDialogOpen, message: document.getElementById('generic-confirm-message').textContent }; })()`);
+    check(`ステージ${n}: 上段で確認ダイアログが開く`, gateRef.promptOpen && gateRef.dialogOpen && gateRef.message.includes('ダンジョンへ'), JSON.stringify(gateRef));
+    ev(`document.getElementById('btn-generic-confirm-yes').click();`);
+    await sleep(900);
+    const after = ev(`(() => ({ triggered: window.__gateRef.triggered, isVillage: window.isCurrentVillage, gateChanged: bossGate !== window.__gateRef, playerX: window.player.position.x, playerZ: window.player.position.z }))()`);
+    check(`ステージ${n}: 「はい」で門を通過してダンジョンへ遷移する`, after.triggered && after.isVillage === false && after.gateChanged, JSON.stringify(after));
   }
 
   console.log('[全ての村の家の中]');

@@ -112,6 +112,8 @@ const bundle = [
   extractFunction(mazeGen, 'wallPenetrationDepth'),
   extractFunction(mazeGen, 'collidesWithWalls'),
   extractFunction(mazeGen, 'stairsHeightAt'),
+  extractConst(mazeGen, 'STAIRS_GATE_TOP_HEIGHT'),
+  extractFunction(mazeGen, 'stairsGateAtTop'),
   extractFunction(village, 'vtSpotFree'),
   extractFunction(village, 'vtSafeSpots'),
   extractConst(village, 'VILLAGE_SHAPES'),
@@ -123,7 +125,7 @@ const bundle = [
 ].join('\n');
 vm.runInContext(bundle, sandbox);
 
-const { collidesWithWalls, stairsHeightAt, vtSafeSpots, VILLAGE_SHAPES, VILLAGE_LAYOUTS } = sandbox;
+const { collidesWithWalls, stairsHeightAt, stairsGateAtTop, vtSafeSpots, VILLAGE_SHAPES, VILLAGE_LAYOUTS } = sandbox;
 const setColliders = (v) => sandbox.__setColliders(v);
 const setGate = (v) => sandbox.__setGate(v);
 
@@ -182,9 +184,82 @@ check('ボス門では高さ0', stairsHeightAt(0, -12.6) === 0);
 setGate(null);
 check('ゲートが無ければ高さ0', stairsHeightAt(0, -12.6) === 0);
 
+// --- 階段ゲートの上段判定と到達可能性 (2026/12/10 追加) ---
+// 実機報告: ステージ5の階段を上っても門の先へ進めない。原因は、確認ダイアログの
+// 発火条件「ゲート中心から北へ0.6以上」が丸い村の外周壁に阻まれて満たせなかったこと。
+// 判定は高さ2.0以上(4段目以降)へ変え、丸い村のゲートは少し南へ移した。
+setGate({ kind: 'stairs', x: 0, z: -12.5 });
+check('階段の下では上段判定にならない', stairsGateAtTop(0, -11.0) === false);
+check('下段(1段目)では上段判定にならない', stairsGateAtTop(0, -11.8) === false);
+check('3段目(高さ1.5)では上段判定にならない', stairsGateAtTop(0, -12.6) === false);
+check('4段目(高さ2.0)で上段判定になる', stairsGateAtTop(0, -12.8) === true);
+check('踊り場(高さ2.5)で上段判定になる', stairsGateAtTop(0, -13.7) === true);
+check('階段の横では上段判定にならない', stairsGateAtTop(2.0, -13.7) === false);
+setGate({ kind: 'boss', x: 0, z: -12.5 });
+check('ボス門では上段判定にならない', stairsGateAtTop(0, -13.7) === false);
+
+// 階段ゲートのポータル面の当たり判定(spawnBossGate と同じ)
+function portalCollider(gx, gz) {
+  return { minX: gx - 1.3, maxX: gx + 1.3, minZ: gz - 1.8, maxZ: gz - 1.45 };
+}
+// main.ts の移動と同じ軸別移動で北へ歩き、ダイアログ条件(距離2.0未満かつ上段)へ届くか
+function simulateStairsApproach(colliders, gx, gz, sx, sz, diagonal) {
+  setColliders(colliders.concat([portalCollider(gx, gz)]));
+  setGate({ kind: 'stairs', x: gx, z: gz });
+  let x = sx, z = sz;
+  const step = 4.8 / 60;
+  let dialogReachable = false, minLz = 0, maxHeight = 0;
+  for (let frame = 0; frame < 60 * 20; frame++) {
+    let mx = 0, mz = -step;
+    if (diagonal) {
+      const dx = gx - x, dz = (gz - 1.2) - z;
+      const len = Math.hypot(dx, dz) || 1;
+      mx = (dx / len) * step; mz = (dz / len) * step;
+    }
+    if (!collidesWithWalls(x + mx, z, 0.4, x, z)) x += mx;
+    if (!collidesWithWalls(x, z + mz, 0.4, x, z)) z += mz;
+    if (z - gz < minLz) minLz = z - gz;
+    maxHeight = Math.max(maxHeight, stairsHeightAt(x, z));
+    if (Math.hypot(x - gx, z - gz) < 2.0 && stairsGateAtTop(x, z)) dialogReachable = true;
+  }
+  return { dialogReachable, minLz, maxHeight, x, z };
+}
+
+// 全ての村の形と迷宮内階段ゲートで上段へ届くこと
+const stairsCases = [
+  // [名前, 壁コライダー, ゲートx, ゲートz]
+  ['丸い村(ステージ5・13)', ringColliders(14), 0, -(14 - 2.4)],
+  ['四角い村(ステージ1・12)', squareColliders(14), 0, -(14 - 1.5)],
+  ['L字の村(ステージ6)', squareColliders(14), 0, -(14 - 1.5)],
+  ['小さい村(half=6.5)', squareColliders(6.5), 0, -(6.5 - 1.5)],
+  ['迷宮の階段セル', [{ minX: -2, maxX: 2, minZ: -2.25, maxZ: -1.75 }], 0, 0],
+];
+for (const [name, colliders, gx, gz] of stairsCases) {
+  for (const sx of [gx, gx + 0.5, gx - 0.5, gx + 1.0, gx - 1.0]) {
+    const r = simulateStairsApproach(colliders, gx, gz, sx, gz + 4.5, false);
+    check(`${name}: x=${sx.toFixed(1)}から階段を上って確認が出る位置へ届く`, r.dialogReachable,
+      `最北lz=${r.minLz.toFixed(2)} 最大高さ=${r.maxHeight}`);
+  }
+  const d = simulateStairsApproach(colliders, gx, gz, gx + 3, gz + 4.5, true);
+  check(`${name}: 斜めに近づいても確認が出る位置へ届く`, d.dialogReachable,
+    `最北lz=${d.minLz.toFixed(2)} 最大高さ=${d.maxHeight} 終点=(${d.x.toFixed(2)},${d.z.toFixed(2)})`);
+  const straight = simulateStairsApproach(colliders, gx, gz, gx, gz + 4.5, false);
+  check(`${name}: 踊り場の高さ2.5まで登れる`, straight.maxHeight === 2.5, `最大高さ=${straight.maxHeight}`);
+}
+// 旧配置(丸い村のゲートが北寄り)の再現: 旧条件(北へ0.6)では届かなかったことの固定
+{
+  const old = simulateStairsApproach(ringColliders(14), 0, -12.5, 0, -8, false);
+  check('旧配置の丸い村では北へ0.6の旧条件に届かなかった(再現)', old.minLz > -0.6,
+    `最北lz=${old.minLz.toFixed(2)}`);
+}
+
 // --- 配線の静的チェック ---
 check('主人公の移動が壁の脱出救済を使う', /collidesWithWalls\(tryX, nz, 0\.4, nx, nz\)/.test(mainTs) && /collidesWithWalls\(nx, tryZ, 0\.4, nx, nz\)/.test(mainTs));
 check('階段の確認は横へ離れても出し直せる', /Math\.abs\(player\.position\.x - gateX\) > 1\.6/.test(mainTs));
+check('階段の確認は高さの上段判定を使う', mainTs.includes('stairsGateAtTop(player.position.x, player.position.z)'));
+check('階段の確認に旧座標閾値(北へ0.6)が残っていない', !mainTs.includes('(player.position.z - gateZ) < -0.6'));
+check('丸い村のゲートは南へ移して踊り場を確保する', mazeGen.includes("-(half - 2.4)") && mazeGen.includes("vtShape === 'round'"));
+check('村の飾り到達確認が階段の上段到達も見る', mazeGen.includes('stairsGateAtTop(a * step - lim, b * step - lim)'));
 
 console.log(`\n結果: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

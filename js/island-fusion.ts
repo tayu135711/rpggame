@@ -567,7 +567,10 @@ function openFusionShop() {
 function closeFusionShop() {
   if (!fusionShopUiReady) return;
   fusionShopScreenEl.style.display = 'none';
-  document.getElementById('island-overlay')!.style.display = 'block';
+  // 2026/12/10 修正: 島を出たあとに閉じ処理が走っても島オーバーレイを再表示しない
+  if (typeof islandOverlayOpen === 'undefined' || islandOverlayOpen) {
+    document.getElementById('island-overlay')!.style.display = 'block';
+  }
   fusionShopCooldownUntil = performance.now() + 1500;
   if (typeof playBgm === 'function') playBgm(BGM_PATHS.island);
   const mc = document.getElementById('mobile-controls')!; if (mc) mc.style.removeProperty('display');

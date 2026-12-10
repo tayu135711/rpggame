@@ -485,7 +485,9 @@ check('フィニッシュは3人ぶんの合計の約7.5割(COOP_FINISH_BONUS_RA
   return Math.abs(E3.pop[3].d - Math.round(sum * 0.75)) <= 1;
 })());
 const proteinSingleMult = ev('NUTRIENT_SINGLE_TABLE.protein.dmgMult'); // 単発倍率は表(NUTRIENT_SINGLE_TABLE)から取る。調整してもテストが壊れない
-check('火は草に強い: 敵が草属性(相性1.5)なので「こうかは ばつぐん」。1人ぶんは 攻撃力×1.5×1.6×単発倍率(NUTRIENT_SINGLE_TABLE.protein) 前後', __logsHas('ばつぐん') && E3.pop.slice(0, 3).every((x, i) => { const atk = [20, 12, 10][i]; return x.d >= Math.round(atk * 1.5 * 1.6 * proteinSingleMult) - 1 && x.d <= Math.round((atk + 5) * 1.5 * 1.6 * proteinSingleMult) + 1; }));
+// 2026/12/10 総攻撃の強さ調整: 1人ぶんの土台に ALL_OUT_DAMAGE_MULT(0.42)が掛かる
+const allOutMult = ev('ALL_OUT_DAMAGE_MULT');
+check('火は草に強い: 敵が草属性(相性1.5)なので「こうかは ばつぐん」。1人ぶんは 攻撃力×総攻撃倍率×1.5×1.6×単発倍率(NUTRIENT_SINGLE_TABLE.protein) 前後', __logsHas('ばつぐん') && E3.pop.slice(0, 3).every((x, i) => { const atk = [20, 12, 10][i]; return x.d >= Math.round(atk * allOutMult * 1.5 * 1.6 * proteinSingleMult) - 1 && x.d <= Math.round((atk + 5) * allOutMult * 1.5 * 1.6 * proteinSingleMult) + 1; }));
 check('当たった瞬間に 敵の被弾リアクション・画面の揺れ・衝撃波が起きる(フィニッシュは大きな被弾)', E3.hits.length === 4 && E3.hits[3] === true && E3.shock === 1 && E3.shakes >= 4);
 check('敵は倒れていないので、撃破の処理は呼ばれない', ev('__defeated.length') === 0);
 

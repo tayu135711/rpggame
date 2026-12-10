@@ -176,7 +176,9 @@ console.log('--- C残り2: isFieldMenuOpen() の3モーダル ---');
 // ---------- Q-01: 代表的なガードの再確認(精査81件は全て型だけ・確実なバグ0件) ----------
 console.log('--- Q-01: 代表的な実行時ガードの再確認 ---');
 check('battle-effects: ビーム/斬撃とも points が空なら return する', (read('js/battle-effects.ts').match(/if \(points\.length === 0\) return;/g) || []).length >= 2);
-check('battle-coop: retarget は次の敵が無ければ return し target を null にしない', read('js/battle-coop.ts').includes('if (!next) return false;'));
+// 2026/12/10 仕様変更: 連携攻撃は対象死亡で乗り換えずに終了する(retarget自体が無い)。
+// 対象が倒れた場合は coopTargetAlive のガードでダメージを行わない。
+check('battle-coop: 対象が倒れたら乗り換えずに終了する(coopTargetAliveガード)', read('js/battle-coop.ts').includes('const coopTargetAlive') && !read('js/battle-coop.ts').includes('retargetCoopIfNeeded'));
 check('battle-coop: 開始時に target が無ければ通常総攻撃へ逃げる', read('js/battle-coop.ts').includes('if (!element || !target || !tMesh'));
 check('island-shop: ガチャ削除後も栄養装備の購入は残高チェックをしてから減算する', read('js/island-shop.ts').includes('function buyNutritionEquip(') && read('js/island-shop.ts').indexOf('diamonds < price') < read('js/island-shop.ts').indexOf('diamonds -= price'));
 check('battle-commands: ムキムキマン加入は if (type) の内側で captureBaseHp を使う', /if \(type\) \{\n\s+const captureBaseHp/.test(read('js/battle-commands.ts')));

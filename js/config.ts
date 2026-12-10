@@ -1602,6 +1602,17 @@ function scaleCoinReward(amount: number): number {
 const ENEMY_HP_MULT = 1.5;
 const ENEMY_ATK_MULT = 0.75;
 /**
+ * 2026/12/10 追加(総攻撃の強さ調整): 総攻撃・連携攻撃の1人ぶんダメージに掛ける倍率。
+ * 実測(scripts/measure-allout-damage.mjs): 従来は1人ぶん=通常攻撃そのままで、
+ * 育てたパーティ4体の合計は同帯の雑魚HPの118〜202%(帯中央147〜184%)あり、
+ * 対象が倒れると次の敵へ乗り換える仕様と合わせて複数体が一瞬で溶けていた。
+ * 0.42 を掛けると合計は帯中央で62〜69%(S17のみ77%)に収まり、
+ * 「とどめ用」の水準になる。連携攻撃はこの倍率の上に属性相性・自属性・コンボ倍率と
+ * フィニッシュ(合計の75%)が乗るため、栄養を使うぶん通常総攻撃より明確に強いまま。
+ * 通常攻撃・とくぎの倍率は変えていない。
+ */
+const ALL_OUT_DAMAGE_MULT = 0.42;
+/**
  * 2026/12/03 追加(dw): 敵ボスの必殺技の1人あたりのダメージ倍率。
  * performBossUltimateCore のメインの1撃だけに掛ける(doubleStrike の追撃には掛けない)。
  * おにぎりロードは別途 ultimateDmgMult 1.7(親が models-enemy-types.ts で設定)があり、
@@ -1642,6 +1653,47 @@ function scaleEnemyHp(baseHp: number): number {
 function scaleEnemyAtk(atk: number): number {
   if (!(atk > 0)) return 1;
   return Math.max(1, Math.round(atk * ENEMY_ATK_MULT));
+}
+
+/**
+ * 2026/12/10 追加(数値監査・バフの上書き): バフ/デバフの重ねがけは「強い方を残す」。
+ * 従来は単純上書きで、弱いバフ(攻撃1.25)が強いバフ(1.45)を下げたり、挑発の自己防御
+ * (0.45)が防御バフ(0.78)で上書きされて被ダメージが増えたりしていた。協力戦闘の
+ * デバフ側(battle-coop.ts)だけが「既存より強い方だけ残す」実装だったため、全経路を
+ * その意味にそろえる。持続ターンは長い方を取る(協力側のデバフと同じ)。
+ * strongerWhen: 'higher'=大きいほど強い(攻撃バフ・会心バフ)、'lower'=小さいほど強い(攻撃デバフ)。
+ */
+function mergeBuffMultState(
+  curMult: number | undefined, curTurns: number | undefined,
+  newMult: number | undefined, newTurns: number | undefined,
+  strongerWhen: 'higher' | 'lower',
+): { mult: number; turns: number } {
+  const turns = newTurns || 0;
+  if (typeof newMult !== 'number') return { mult: typeof curMult === 'number' ? curMult : 1, turns: curTurns || 0 };
+  if (!((curTurns || 0) > 0) || typeof curMult !== 'number') return { mult: newMult, turns };
+  const mult = strongerWhen === 'higher' ? Math.max(curMult, newMult) : Math.min(curMult, newMult);
+  return { mult, turns: Math.max(curTurns || 0, turns) };
+}
+
+/**
+ * 2026/12/10 追加(数値監査・バフの上書き): 防御・すばやさはバフとデバフが同じ枠を
+ * 共有する(防御: 1未満=かたい/1超=やわらかい、すばやさ: 1超=速い/1未満=遅い)。
+ * 同じ向き同士は強い方(1から遠い方)を残し、逆向き同士は従来どおり後勝ちにする
+ * (防御バフで防御デバフを打ち消す・その逆、という駆け引きは現行のまま)。
+ */
+function mergeSharedBuffMultState(
+  curMult: number | undefined, curTurns: number | undefined,
+  newMult: number | undefined, newTurns: number | undefined,
+): { mult: number; turns: number } {
+  const turns = newTurns || 0;
+  if (typeof newMult !== 'number') return { mult: typeof curMult === 'number' ? curMult : 1, turns: curTurns || 0 };
+  if (!((curTurns || 0) > 0) || typeof curMult !== 'number' || curMult === 1 || newMult === 1) {
+    return { mult: newMult, turns };
+  }
+  const sameSide = (curMult < 1 && newMult < 1) || (curMult > 1 && newMult > 1);
+  if (!sameSide) return { mult: newMult, turns };
+  const mult = curMult < 1 ? Math.min(curMult, newMult) : Math.max(curMult, newMult);
+  return { mult, turns: Math.max(curTurns || 0, turns) };
 }
 
 /**
@@ -2914,8 +2966,18 @@ const STAGE_MOB_TYPE_IDX: Record<number, number[]> = {
   8: [30, 31, 32, 33, 34],
   // 2026/12/08 追加(監視監査): ステージ9(深海の城)・10もプール未登録で、増援の40%が
   // ステージ1の雑魚になっていた。直前の深海帯(ステージ8)の顔ぶれを登録する。
-  9: [30, 31, 32, 33, 34],
-  10: [30, 31, 32, 33, 34],
+  // 2026/12/10 変更(ステージ9・10の敵割り当て修正): 9・10がステージ8のパン系のまま
+  // だったため、各ステージのテーマに合う顔ぶれへ差し替えた。
+  // ステージ9(カニロードの城): 城の衛兵(カニマン・えびフライ兵士)と、カニロードを
+  // 操っていた寄生虫の手先であるカビの3種。プール中央値は HP130(×1.5で195)で
+  // ステージ8帯と同水準、平均は HP116.2/攻撃19.6。カビ3種はこのステージでも
+  // 出会えるようになるため、図鑑の出現ステージは9になる(ステージ17・101でも従来どおり。
+  // カビ系は従来どおり捕獲不可で、捕獲経路には影響しない)。
+  9: [14, 21, 56, 57, 58],
+  // ステージ10(試練の祭壇): 試練ステージの顔ぶれから、祭壇の守り手らしい戦士系を
+  // 集めた(まぐろ一太刀・えびフライ兵士・ぎょうざ忍者・ハンバーグ小僧・からあげ番長)。
+  // プール中央値は HP112(×1.5で168)でステージ7帯と同水準、平均は HP113.6/攻撃20.4。
+  10: [20, 21, 25, 24, 26],
   // 2026/12/05 追加(敵カーブ調整): ステージ11はプール未登録で、増援が共通フォールバック
   // [0,2,3,4,5](ステージ1の雑魚)から選ばれていた。道中の固定配置(maze-stage11.ts)と
   // 同じ顔ぶれを登録し、増援もこのステージの雑魚から選ばれるようにした。
@@ -3386,10 +3448,13 @@ window.WIPE_PENALTY_COIN_RATIO = WIPE_PENALTY_COIN_RATIO;
 (window as any).scaleCoinReward = scaleCoinReward;
 (window as any).ENEMY_HP_MULT = ENEMY_HP_MULT;
 (window as any).ENEMY_ATK_MULT = ENEMY_ATK_MULT;
+(window as any).ALL_OUT_DAMAGE_MULT = ALL_OUT_DAMAGE_MULT;
 (window as any).BOSS_ULTIMATE_DMG_MULT = BOSS_ULTIMATE_DMG_MULT;
 (window as any).BOSS_WATER_HEAL_PCT = BOSS_WATER_HEAL_PCT;
 (window as any).scaleEnemyHp = scaleEnemyHp;
 (window as any).scaleEnemyAtk = scaleEnemyAtk;
+(window as any).mergeBuffMultState = mergeBuffMultState;
+(window as any).mergeSharedBuffMultState = mergeSharedBuffMultState;
 (window as any).rollDebuffHit = rollDebuffHit;
 window.DIAMOND_NUTRITION_EQUIP_PRICE = DIAMOND_NUTRITION_EQUIP_PRICE;
 window.DIAMOND_CATCH_INSURANCE_PRICE = DIAMOND_CATCH_INSURANCE_PRICE;

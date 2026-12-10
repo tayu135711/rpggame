@@ -94,7 +94,10 @@ const findStage7PopcornLanding = loadActualFunction('js/maze-stage7.ts', 'findSt
   check('網: セル1つ分の横断は3秒未満 (立ち止まらなければ通り抜けられる)',
     crossing < GRILL_ATTRACT, `crossing=${crossing.toFixed(2)}`);
   check('網: 寄せる敵は一番近い1体だけ (経路追跡を付ける)',
-    /nearest\.chaseEvent = true/.test(s7Src) && /焼けた においに 敵が 寄ってきた/.test(s7Src));
+    // 2026/12/10 変更(逃走フラグ棚卸し): 追跡イベント用の chaseEvent を借りると
+    // 通常の雑魚戦まで逃走不可になるため、寄せ専用の stage7Lured に分けた。
+    /nearest\.stage7Lured = true/.test(s7Src) && /焼けた においに 敵が 寄ってきた/.test(s7Src)
+    && !/nearest\.chaseEvent = true/.test(s7Src));
   check('網: HPを減らす処理が無い (移動の圧だけ)',
     !/stage7Grill[\s\S]{0,2000}hp\s*-=/.test(s7Src) && !/damagePlayer|takeDamage/.test(s7Src.split('updateStage7Gimmicks')[1] || ''));
 }

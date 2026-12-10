@@ -129,6 +129,25 @@ const hard2 = api.coopInitialState('hard', dummyFighters(2));
 check('むずかしい2体: HP2872', hard2.bossMaxHp === 2872, String(hard2.bossMaxHp));
 check('むずかしい2体: 攻撃32', hard2.bossAtk === 32, String(hard2.bossAtk));
 
+// ボット込みの人数連動(PR #161のボットも fighters に入るため味方総数に数える)
+function botFighters(n) {
+  return Array.from({ length: n }, (_, i) => ({
+    owner: 'bot:mine', name: `bot${i}`, typeName: 'attacker', element: 'fire',
+    level: 65, hp: 460, maxHp: 460, atk: 82, mp: 50, maxMp: 50, speed: 24,
+    isBot: true, botName: 'テストボット',
+    skill: { name: 'とくぎ', role: 'attack', dmgMult: 1.4, mpCost: 10, effectElement: 'fire' },
+  }));
+}
+const hardWithBots = api.coopInitialState('hard', [...dummyFighters(4), ...botFighters(4)]);
+check('ボット込み8体: HP9013(8体連動)', hardWithBots.bossMaxHp === 9013, String(hardWithBots.bossMaxHp));
+check('ボット込み8体: 攻撃52(8体連動)', hardWithBots.bossAtk === 52, String(hardWithBots.bossAtk));
+check('ボット込み8体: シールド1803(20%)', hardWithBots.shield === 1803, String(hardWithBots.shield));
+check('ボット込み8体: fightersにボットが残る', hardWithBots.fighters.filter((f) => f.isBot).length === 4);
+const f8 = api.coopScalingFactors(8);
+check('8体: 大技倍率4.56', Math.abs(f8.bigAttackMult - 4.56) < 1e-9, String(f8.bigAttackMult));
+const hardBotsOnly16 = api.coopInitialState('hard', [...dummyFighters(4), ...botFighters(12)]);
+check('ボット込み16体: HP16245(16体連動)', hardBotsOnly16.bossMaxHp === 16245, String(hardBotsOnly16.bossMaxHp));
+
 // しもべ回復の上限(ふつう・16体・しもべ6体 → 2.5%/ターン)
 {
   const state = api.coopInitialState('normal', dummyFighters(16));

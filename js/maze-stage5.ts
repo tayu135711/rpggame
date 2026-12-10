@@ -25,6 +25,26 @@ const STAGE5_ENEMY_POOL: number[] = [16, 16, 16, 12, 14, 18, 22, 10];
    旧「光2つ→金箱」のスイッチは廃止した(旧セーブの押下記録は無害に残る)。
 --------------------------------------------------------- */
 
+/* 2026/12/10 修正(実機指摘「2階がほぼ真っ暗で迷宮が見えない」):
+   旧2階は霧 near4/far14 で、迷宮カメラ距離(約11.4)でも主人公が74%霧に沈み、
+   夜(時間帯で far×0.8・near×0.7)では far11.2 となり主人公が霧の先に消えていた。
+   足元と壁の形が読める水準まで緩め、暗さは霧色・背景・壁床色と光の目印で残す。
+   1階(near7/far24・hemi0.78・sun0.46)より色は暗く、夜でも主人公の霧率は約26%。 */
+const STAGE5_F2_FOG_NEAR: number = 10;
+const STAGE5_F2_FOG_FAR: number = 30;
+const STAGE5_F2_HEMI: number = 0.82;
+const STAGE5_F2_SUN: number = 0.48;
+/** ボス前の暗転中だけ使う霧の遠端 (真っ暗にはせず、形がかすかに読める水準) */
+const STAGE5_F2_BLACKOUT_FOG_FAR: number = 16;
+
+/** 霧の割合 (0=霧なし、1=霧色そのもの) (純粋関数) */
+function stage5FogFactorAt(distance: number, near: number, far: number): number {
+  if (far <= near) return distance >= far ? 1 : 0;
+  const t = (distance - near) / (far - near);
+  return t < 0 ? 0 : t > 1 ? 1 : t;
+}
+if (typeof window !== 'undefined') (window as any).stage5FogFactorAt = stage5FogFactorAt;
+
 /** 光を持つと敵の感知範囲が広がる倍率 (純粋関数) */
 function spiritLightVisionMult(carried: boolean): number {
   return carried ? 1.25 : 1;
@@ -146,7 +166,7 @@ function buildSpiritBridgeMesh(cx: number, cz: number, alongX: boolean): any {
     plank.position.set(alongX ? i * 1.25 : 0, 0.35, alongX ? 0 : i * 1.25);
     group.add(plank);
   }
-  const light = new THREE.PointLight(0x8de8ff, 0.8, 5);
+  const light = new THREE.PointLight(0x8de8ff, 0.9, 8);
   light.position.y = 1.0;
   group.add(light);
   group.position.set(cx, 0, cz);
@@ -203,7 +223,7 @@ function spawnSpiritPedestal(x: number, z: number): void {
   );
   orb.position.y = 1.25;
   group.add(orb);
-  const light = new THREE.PointLight(0x8de8ff, 1.1, 7);
+  const light = new THREE.PointLight(0x8de8ff, 1.25, 10);
   light.position.y = 1.3;
   group.add(light);
   group.position.set(x, 0, z);
@@ -218,7 +238,7 @@ function spawnSpiritPedestal(x: number, z: number): void {
     new THREE.MeshStandardMaterial({ color: 0xd8f6ff, emissive: 0x7ad8f0, emissiveIntensity: 1.4, flatShading: true, roughness: 0.3 }),
   );
   carried.add(carriedOrb);
-  const carriedLight = new THREE.PointLight(0x8de8ff, 1.0, 6);
+  const carriedLight = new THREE.PointLight(0x8de8ff, 1.3, 11);
   carried.add(carriedLight);
   carried.visible = false;
   if (window.scene) window.scene.add(carried);
@@ -342,7 +362,7 @@ function startSpiritBossBlackout(): void {
   spiritLightCarried = false;
   applySpiritLightState();
   const scene = window.scene;
-  if (scene && scene.fog) scene.fog.far = 5;
+  if (scene && scene.fog) scene.fog.far = STAGE5_F2_BLACKOUT_FOG_FAR;
   if (spiritHealLight) spiritHealLight.intensity = 0;
   if (typeof window.showToast === 'function') window.showToast('光が……消えた！？ 真っ暗だ……');
 }
@@ -381,7 +401,7 @@ function updateStage5SpiritLight(dt: number): void {
       if (spiritBossBlackout.t <= 0) {
         spiritBossBlackout.active = false;
         const scene = window.scene;
-        if (scene && scene.fog) scene.fog.far = 14;
+        if (scene && scene.fog) scene.fog.far = STAGE5_F2_FOG_FAR;
         if (spiritHealLight) spiritHealLight.intensity = 1.2;
         if (typeof window.showDialogueOnce === 'function') {
           window.showDialogueOnce('stage5-f2-blackout', [
@@ -752,7 +772,7 @@ function setupStage5Floor2(): void {
 
     // 2026/09/28 修正: 「ステージがまぶしい」報告を受けて、ほぼ白に近かった壁色を少し濃くした
     wallMat.color.setHex(0x82b8cc);
-    mazeFloorMat.color.setHex(0x546c74);
+    mazeFloorMat.color.setHex(0x5a7078);
 
     const cols = typeof window.MAZE_COLS === 'number' ? window.MAZE_COLS : 15;
     const rows = typeof window.MAZE_ROWS === 'number' ? window.MAZE_ROWS : 15;
@@ -778,17 +798,18 @@ function setupStage5Floor2(): void {
 
     buildMazeWallsFromGrid(grid, cols, rows);
 
-    // 暗闇の神殿: 霧を濃くして視界を狭くする
+    // 暗闇の神殿: 1階より暗い色味で、光の目印(台座・たいまつ・泉)を頼りに進める。
+    // 霧の範囲は足元と壁の形が読める水準に保つ(旧 near4/far14 は夜に主人公が霧の先へ消えた)。
     {
       const scene = window.scene;
       if (scene && scene.fog) {
-        scene.fog.color.setHex(0x3d6a7a);
-        scene.fog.near = 4;
-        scene.fog.far = 14;
-        scene.background.setHex(0x2e5566);
+        scene.fog.color.setHex(0x46707f);
+        scene.fog.near = STAGE5_F2_FOG_NEAR;
+        scene.fog.far = STAGE5_F2_FOG_FAR;
+        scene.background.setHex(0x335d6d);
       }
-      if (window.hemi) window.hemi.intensity = 0.55;
-      if (window.sun) window.sun.intensity = 0.3;
+      if (window.hemi) window.hemi.intensity = STAGE5_F2_HEMI;
+      if (window.sun) window.sun.intensity = STAGE5_F2_SUN;
     }
 
     // 光で開く近道 (光を持っている間だけ橋がかかる)
@@ -813,7 +834,7 @@ function setupStage5Floor2(): void {
       if (spot) {
         const hx = cellToWorldX(spot.c), hz = cellToWorldZ(spot.r);
         spawnHealSpot(hx, hz);
-        const healLight = new THREE.PointLight(0xaef0c8, 0.7, 6);
+        const healLight = new THREE.PointLight(0xaef0c8, 1.0, 9);
         healLight.position.set(hx, 1.2, hz);
         if (window.scene) window.scene.add(healLight);
         stageDecorations.push(healLight);

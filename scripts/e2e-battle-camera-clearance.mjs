@@ -36,14 +36,14 @@ const browser = await chromium.launch({
   timeout: 600000,
   headless: !process.env.E2E_HEADED,
   executablePath: process.env.E2E_CHROMIUM_PATH || process.env.CHROME_PATH || undefined,
-  args: ['--use-gl=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required', '--disable-dev-shm-usage', '--js-flags=--max-old-space-size=768'],
+  args: ['--use-gl=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required', '--disable-dev-shm-usage', '--js-flags=--max-old-space-size=1536'],
 });
-const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
+const page = await browser.newPage({ viewport: { width: 640, height: 360 } });
 const saveDump = JSON.parse(await readFile(path.join(ROOT, '..', '..', 'playthrough-run', 'save-ending.json'), 'utf8'));
 await page.addInitScript((dump) => {
   for (const [k, v] of Object.entries(dump)) { try { localStorage.setItem(k, v); } catch (e) {} }
   try {
-    localStorage.setItem('capture-rpg-graphics-v1', JSON.stringify({ renderScale: '0.5', shadow: 'off', bloom: 'off', look: 'off', fpsLimit: 0 }));
+    localStorage.setItem('capture-rpg-graphics-v1', JSON.stringify({ renderScale: '0.25', shadow: 'off', bloom: 'off', look: 'off', fpsLimit: 0 }));
     const origNow = performance.now.bind(performance);
     const realSetTimeout = window.setTimeout.bind(window);
     const realClearTimeout = window.clearTimeout.bind(window);
@@ -124,7 +124,7 @@ const stateOf = () => ev(() => {
     notice: (() => { const x = document.getElementById('daily-notice-modal'); return !!x && x.getAttribute('aria-hidden') !== 'true' && getComputedStyle(x).display !== 'none'; })(),
     loginBonus: (() => { const x = document.getElementById('login-bonus-modal'); return !!x && getComputedStyle(x).display !== 'none'; })(),
   };
-}).catch(() => ({ error: true }));
+}).catch((e) => ({ error: true, why: String(e && e.message || e).slice(0, 120) }));
 async function dismissPopups() {
   await ev(() => {
     const lb = document.getElementById('login-bonus-modal');
@@ -145,14 +145,18 @@ async function advanceAnyDialogue() {
     return 'burst-done';
   }).catch(() => null);
 }
+// 実時間でコマンド選択状態を待つ(モーション証拠と同じ方式。ステップ駆動は
+// 攻撃の計測時だけ使う。戦闘開始直後にステップ駆動へ切り替えると
+// ローディング待ちと噛み合わずブラウザが落ちることがあった)
 async function waitCommandReady(maxMs = 600000) {
   const t0 = Date.now();
   while (Date.now() - t0 < maxMs) {
     const s = await stateOf();
     if (s && s.dlg) { await advanceAnyDialogue(); await sleep(250); continue; }
     if (s && (s.notice || s.loginBonus)) { await dismissPopups(); await sleep(400); continue; }
-    if (s && s.victoryClose) { await ev(() => document.getElementById('btn-battle-victory-close')?.click()); await sleep(400); continue; }
+    if (s && s.victoryClose) { await ev(() => document.getElementById('btn-battle-victory-close')?.click()).catch(() => {}); await sleep(400); continue; }
     if (s && !s.error && s.atkReady && s.active && !s.resolving) return s;
+    if (Math.floor((Date.now() - t0) / 20000) !== Math.floor((Date.now() - t0 - 400) / 20000)) console.log('[cmd-wait]', JSON.stringify(s));
     await sleep(400);
   }
   throw new Error('コマンド選択状態にならない');
@@ -179,7 +183,6 @@ async function guardUntilActor(name) {
     const s = await waitCommandReady();
     if (s.active === name) return s;
     await clickBtn('btn-defend');
-    await sleep(700);
   }
   return waitCommandReady();
 }
@@ -230,9 +233,12 @@ await ev(() => document.getElementById('btn-title-continue').click());
       overlay: (() => { const o = document.getElementById('island-overlay'); return !!o && o.style.display !== 'none'; })(),
       titleHidden: (() => { const t = document.getElementById('title-screen'); return !!t && getComputedStyle(t).display === 'none'; })(),
       loading: (() => { const l = document.getElementById('loading-overlay'); return !!l && getComputedStyle(l).display !== 'none'; })(),
+      canBattle: typeof startBattle === 'function' && typeof deserializeMonster === 'function' && Array.isArray(window.party),
     })).catch(() => null);
     if (s && s.dlg) { await advanceAnyDialogue(); await sleep(300); continue; }
-    if (s && s.overlay && s.titleHidden && !s.loading) break;
+    // 戦闘を直接始められる状態なら、タイトルの消え待ちは省略する(高負荷時の描画待ち回避)
+    if (s && s.canBattle && !s.loading && (s.overlay || s.titleHidden)) break;
+    if (Math.floor((Date.now() - t0) / 30000) !== Math.floor((Date.now() - t0 - 600) / 30000)) console.log('[island-wait]', JSON.stringify(s));
     await sleep(600);
   }
 }

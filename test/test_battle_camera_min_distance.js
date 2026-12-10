@@ -94,6 +94,29 @@ check('列: 下限2.6', cineMinLookDistance('row', 1.6, 1.6, 2.4) === 2.6,
   check('下限0のときは何もしない', pos.z === 0.5);
 }
 
+// ---------- 数値再現: いちごスライムへの通常攻撃(証拠Aの構図) ----------
+// 配置: 味方の列 z=-0.1(ALLY_BATTLE_Z)、敵 z=-2.2。敵の高さ1.25・幅1.05・奥行き1.0。
+// 旧: dist = max(0.9, min(2.3, (-0.1-0.55) - (-1.7))) = 1.05 → 終点の注視点距離1.36、
+//     敵が画面の高さの約9割を占める(体で埋まる)。
+// 新: dist下限1.5 + 注視点距離の下限2.13 → 敵は約6割に収まる。
+{
+  const h = 1.25, w = 1.05, depth = 1.0, homeZ = -0.1, enemyZ = -2.2;
+  const boxMaxZ = enemyZ + depth / 2;
+  const baseDist = Math.max(2.3, h * 1.8, w * 1.6);
+  const oldDist = Math.max(0.9, Math.min(baseDist, (homeZ - 0.55) - boxMaxZ));
+  const oldLook = oldDist * 0.82 + depth / 2;
+  const oldFov = Math.min(58, Math.max(36, (2 * Math.atan((h * 0.72) / oldDist)) * 180 / Math.PI)) - 5;
+  const oldCover = (2 * Math.atan((h / 2) / oldLook) * 180 / Math.PI) / oldFov;
+  check('旧構図では敵が画面の8割以上を占める(再現)', oldCover >= 0.8, `cover=${oldCover.toFixed(2)} look=${oldLook.toFixed(2)}`);
+  const newDist = Math.max(1.5, Math.min(baseDist, (homeZ - 0.55) - boxMaxZ));
+  const minLook = cineMinLookDistance('impact', h, w, newDist);
+  const newLook = Math.max(newDist * 0.82 + depth / 2, minLook);
+  const newFov = Math.min(58, Math.max(36, (2 * Math.atan((h * 0.72) / newDist)) * 180 / Math.PI)) - 5;
+  const newCover = (2 * Math.atan((h / 2) / newLook) * 180 / Math.PI) / newFov;
+  check('新構図では敵が画面の7割以下に収まる', newCover <= 0.7, `cover=${newCover.toFixed(2)} look=${newLook.toFixed(2)}`);
+  check('新構図でも寄りの近さは保たれる(注視点距離2.5以下)', newLook <= 2.5, `look=${newLook.toFixed(2)}`);
+}
+
 // ---------- 配線の確認 ----------
 // 着弾の距離の下限が0.9から1.5へ上がっている
 check('着弾の距離下限は1.5', cameraSrc.includes('dist = Math.max(1.5, Math.min(dist, (homeZ - 0.55) - box.max.z))'));

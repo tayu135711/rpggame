@@ -1447,10 +1447,14 @@ if (btnDecorationShop) {
  * を個別に持っていたが、confirm-dialog.tsの汎用システムに一本化した。
  */
 function openDecorationRemoveConfirm(slotId: string): void {
+  // 2026/12/10 誤タップ点検: どの家具をしまうのか名前で分かるようにし、安全側を初期選択にする
+  const itemDef = DECORATION_ITEM_DEFS.find(d => d.key === placedDecorations[slotId]);
   openConfirmDialog({
-    message: 'かたづけますか？',
+    message: `${itemDef ? itemDef.label : 'この家具'}を かたづけますか？\n（家具は なくならず、持ち物に戻ります）`,
     yesLabel: 'かたづける',
     noLabel: 'やめる',
+    initialFocus: 'no',
+    keyboardFollowsFocus: true,
     onYes: () => {
       pushDecorationUndoSnapshot();
       removeDecoration(slotId);
@@ -2338,10 +2342,15 @@ function removeFreeDecoration(id: string): void {
 
 /** じゆう配置の「かたづけますか？」確認(スポット側と同じ汎用ConfirmDialog) */
 function openDecorationFreeRemoveConfirm(id: string): void {
+  // 2026/12/10 誤タップ点検: どの家具をしまうのか名前で分かるようにし、安全側を初期選択にする
+  const rec = freeDecorations.find(r => r.id === id);
+  const itemDef = rec ? DECORATION_ITEM_DEFS.find(d => d.key === rec.itemKey) : undefined;
   openConfirmDialog({
-    message: 'かたづけますか？',
+    message: `${itemDef ? itemDef.label : 'この家具'}を かたづけますか？\n（家具は なくならず、持ち物に戻ります）`,
     yesLabel: 'かたづける',
     noLabel: 'やめる',
+    initialFocus: 'no',
+    keyboardFollowsFocus: true,
     onYes: () => {
       pushDecorationUndoSnapshot();
       removeFreeDecoration(id);

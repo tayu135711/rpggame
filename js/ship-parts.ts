@@ -661,12 +661,31 @@ function buyShipPart(key: string): boolean {
     if (typeof showToast === 'function') showToast('コインが足りない……');
     return false;
   }
-  (window as any).coins = coinsNow - def.price;
-  grantShipPart(key);
-  if (typeof (window as any).updateCurrencyUI === 'function') (window as any).updateCurrencyUI();
-  if (typeof showToast === 'function') showToast(`${def.name} を買った！`);
-  if (typeof (window as any).saveGame === 'function') (window as any).saveGame(false);
-  return true;
+  const doBuyShipPart = (): boolean => {
+    // 確認中に条件が変わっていたら買わない(再チェック)
+    const now = typeof (window as any).coins === 'number' ? (window as any).coins : 0;
+    if (shipPartsOwned.has(key) || now < def.price!) return false;
+    (window as any).coins = now - def.price!;
+    grantShipPart(key);
+    if (typeof (window as any).updateCurrencyUI === 'function') (window as any).updateCurrencyUI();
+    if (typeof showToast === 'function') showToast(`${def.name} を買った！`);
+    if (typeof (window as any).saveGame === 'function') (window as any).saveGame(false);
+    return true;
+  };
+  // 2026/12/10 誤タップ点検: 500〜800コインの船パーツ購入は確認を挟む。
+  // 確認UIが無い環境では従来どおり即購入する。
+  if (typeof (window as any).openConfirmDialog !== 'function') return doBuyShipPart();
+  const opened = (window as any).openConfirmDialog({
+    id: 'ship-part-buy-confirm',
+    message: `${def.name}を ${def.price}コインで買いますか？\n（所持金 ${coinsNow}コイン → ${coinsNow - def.price}コイン）`,
+    yesLabel: '買う',
+    noLabel: 'やめる',
+    initialFocus: 'no',
+    keyboardFollowsFocus: true,
+    onYes: () => { if (doBuyShipPart()) { renderShipPartsUI(); refreshShipPreviewBoat(); } },
+  });
+  if (!opened && typeof showToast === 'function') showToast('いま 確認中だよ');
+  return opened;
 }
 
 /* ---------------------------------------------------------

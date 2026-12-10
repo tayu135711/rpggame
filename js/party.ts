@@ -1309,6 +1309,31 @@ function updateFieldFollowers(dt: number): void {
         model.position.x = nextX;
         model.position.z = nextZ;
         model.rotation.y  = Math.atan2(dx, dz);
+      } else if (dist > 6) {
+        // 2026/12/10 追加(実機動画): ステージ4の細い板の上で安全判定に
+        // 阻まれて仲間が向こう側に取り残され、戻り道で重なって詰まって
+        // 見えた。進めないまま離れたらリーダーの位置へ寄せる
+        // (リーダーの立ち位置は主人公が立てている安全な場所)。
+        model.position.x = leaderPos.x;
+        model.position.z = leaderPos.z;
+      }
+    }
+    // 2026/12/10 追加(実機動画): 細い板の上で仲間同士・主人公と重なって
+    // 戻り道が見えなくなるのを防ぐ。近すぎたら少しだけ離れる
+    // (主人公の移動は仲間と衝突しないが、見た目の詰まりを解消する)。
+    {
+      const sepX = model.position.x - leaderPos.x;
+      const sepZ = model.position.z - leaderPos.z;
+      const sepDist = Math.hypot(sepX, sepZ);
+      if (sepDist > 0.001 && sepDist < 0.55) {
+        const pushX = model.position.x + (sepX / sepDist) * (0.55 - sepDist);
+        const pushZ = model.position.z + (sepZ / sepDist) * (0.55 - sepDist);
+        const isStage4Safe = (window as any).isStage4SafePosition;
+        const isStage4Map = currentStageNo === 4 && currentMapMode === 'stage';
+        if (!isStage4Map || typeof isStage4Safe !== 'function' || isStage4Safe(pushX, pushZ)) {
+          model.position.x = pushX;
+          model.position.z = pushZ;
+        }
       }
     }
     // ふわふわ浮遊。階段の上では段の高さに乗せる(段に埋まって見えた実機報告への対処)

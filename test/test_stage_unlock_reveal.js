@@ -66,6 +66,8 @@ const fnNames = [
   'sailIsStageUnlocked', 'sailIsPortLandable', 'sailStageNameOf', 'sailLockedPortReason',
   'sailPortByStage', 'sailAreaById', 'sailIsAreaOpen',
   'sailPortVisitedByProgress', 'isSailPortVisited', 'markSailPortVisited',
+  // 2026/12/10 追加: 海図の段階開示 (保存/復元の依存)
+  'sailCompleteRevealedAreas', 'sailMarkAreaRevealed', 'sailIsAreaRevealed',
   'backfillSailVisitedPorts', 'sailPendingStageReveals',
   'getSailingSaveState', 'restoreSailingSaveState',
   // 2026/12/07: 停泊港 (直接移動) の保存/復元が restore に加わったため依存も抜く
@@ -79,6 +81,8 @@ function makeEnv() {
   const prelude = `
     const window = {};
     let sailVisitedPorts = new Set();
+    let sailRevealedAreas = new Set([1]);
+    let sailChartShownRevealed = new Set([1]);
     let sailAnnouncedAreas = new Set([1]);
     let sailAnnouncedStageReveals = new Set();
     let sailShipDockStageNo = 0;

@@ -11185,8 +11185,10 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   position: absolute;
   top: -4px;
   right: -4px;
-  width: 18px;
-  height: 18px;
+  /* 2026/12/10 誤タップ点検: 18pxは小さくて見落としやすく、カード選択のつもりで
+     外してしまうため、見た目を大きくして気づけるようにする(当たり判定は見た目+4px) */
+  width: 26px;
+  height: 26px;
   /* 2026/12/07: 白い×で4.5:1を満たすよう暗くした (旧 red-500 は3.3:1) */
   background: var(--c-red-700);
   color: var(--white);
@@ -11203,6 +11205,11 @@ body:has(#battle-overlay[style*="flex"]) #toast {
 }
 .denpa-tray-slot-remove:hover {
   transform: scale(1.2);
+}
+.denpa-tray-slot-remove::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
 }
 .denpa-tray-slot-leader {
   position: absolute;
@@ -12252,7 +12259,7 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   #title-logo-wrap { top: 9%; }
   #title-logo { font-size: min(76px, 17vh); }
   #title-sub { margin-top: 6px; font-size: 12px; }
-  #title-menu { bottom: 8%; gap: 2px; }
+  #title-menu { bottom: 8%; gap: 6px; } /* 2026/12/10 誤タップ点検: 低い画面でも間隔を確保 */
   #title-screen .title-btn { min-height: 40px; font-size: 16px; }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -13514,7 +13521,8 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
 }
 #title-menu {
   left: 7.5%; bottom: max(9%, env(safe-area-inset-bottom));
-  width: min(370px, 34vw); gap: 7px;
+  /* 2026/12/10 誤タップ点検: 「つづきから」と「はじめから」の間隔を広げて押し間違いを防ぐ */
+  width: min(370px, 34vw); gap: 12px;
 }
 #title-screen .title-btn {
   min-height: 56px;
@@ -16491,3 +16499,14 @@ body.field-ui-blocked #hud {
   vertical-align: middle;
   white-space: nowrap;
 }
+
+/* ==================================================
+   2026/12/10 誤タップ点検: 取り返しのつかない操作の間隔
+   - 探索メニューの「島にもどる」は他のボタンと離す
+   - 戦闘コマンドの「リタイア/もどる」行は行動コマンドと離す
+   - パーティ詳細の「たべる」は編成ボタンと離す
+================================================== */
+#explore-menu-buttons #btn-retire { margin-top: 10px; }
+#battle-actions .btn.cmd.retire-btn,
+#battle-actions .btn.cmd.back-btn { margin-top: 8px; }
+.denpa-detail-actions .denpa-btn-act.eat { margin-left: 10px; }

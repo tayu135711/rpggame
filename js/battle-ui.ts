@@ -517,11 +517,18 @@ function arenaTimeoutGuard(): void {
  * 2026/12/08 追加(逃走不可の戦闘): ボス戦・衛兵ボス戦・トレーナー戦・イベント戦
  * (追跡・突撃イベント)・アリーナ戦では逃げられない。
  * fleeableEvent の敵だけの戦闘は例外として逃げられる(現行の配置では使っていない)。
+ * 2026/12/10 変更(逃走フラグ棚卸し): 汎用イベント戦(isEventBattle、仲良し2人組の
+ * 勝負など)を対象に加えた。また、ボスが倒れて召喚した雑魚だけが残った状態でも
+ * ボス戦として逃げられないよう、一度でも逃走不可の敵がいた戦闘では判定を保持する
+ * (倒れた敵は battleState.enemies から取り除かれるため、生存中だけを見ると
+ * ボス撃破後の残党戦で逃走が解けてしまっていた)。
  */
 function battleFleeBlocked(): boolean {
   if (!battleState || !Array.isArray(battleState.enemies)) return false;
-  return battleState.enemies.some((en: any) => en && en.hp > 0 && !en.fleeableEvent
-    && (en.isBoss || en.isCoopBattle || en.isGuardBoss || en.isTrainerFighter || en.isTrainerBattle || en.isArenaBattle || en.chaseEvent || en.chargeEvent || en.isBossRush));
+  const blockedNow = battleState.enemies.some((en: any) => en && en.hp > 0 && !en.fleeableEvent
+    && (en.isBoss || en.isCoopBattle || en.isGuardBoss || en.isTrainerFighter || en.isTrainerBattle || en.isArenaBattle || en.chaseEvent || en.chargeEvent || en.isBossRush || en.isEventBattle));
+  if (blockedNow) (battleState as any).fleeBlockedLatch = true;
+  return blockedNow || !!(battleState as any).fleeBlockedLatch;
 }
 (window as any).battleFleeBlocked = battleFleeBlocked;
 

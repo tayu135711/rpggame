@@ -1,0 +1,120 @@
+/*
+  みんなと対戦の勝利節目報酬テスト (2026/12/10)
+   ・付与(コイン/ダイヤ/アイテム/家具/星5)が1回だけ効くこと
+   ・家具・星5は全種所持済みならコイン置換になること
+   ・セーブ側の記録(claimedArenaRewardMilestones)が保存・読み込みされること
+   ・画面に「あとN勝で次のごほうび」と受け取りボタンが出ること
+*/
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+const { transformSync } = require('rolldown/experimental');
+const root = path.join(__dirname, '..');
+const read = (p) => fs.readFileSync(path.join(root, p), 'utf8').replace(/\r\n/g, '\n');
+let passed = 0, failed = 0;
+function check(name, cond, detail) {
+  if (cond) { passed++; console.log(`  [PASS] ${name}`); }
+  else { failed++; console.log(`  [FAIL] ${name}${detail ? '\n         ' + detail : ''}`); }
+}
+const strip = (code, name = 'x.ts') => transformSync(path.join(root, name), code).code;
+function sliceFn(src, name) {
+  const s = src.indexOf(`function ${name}`);
+  if (s < 0) throw new Error('関数が見つからない: ' + name);
+  // online-hub.ts はインデント無しのため、次の関数定義までを取る
+  const rest = src.slice(s + 10);
+  const next = rest.search(/\n(async )?function /);
+  return src.slice(s, next < 0 ? src.length : s + 10 + next);
+}
+
+const hub = read('js/online-hub.ts');
+const save = read('js/save.ts');
+
+console.log('\n[付与の動作]');
+const code = strip([
+  "const ONLINE_PRESENT_ITEM_KEYS = ['potion', 'revive', 'catchInsurance', 'mpPotion', 'potionM', 'potionL', 'potionMax', 'reviveM', 'reviveMax', 'expBoostBattles', 'sweetScent'];",
+  'let claimedArenaRewardMilestones = new Set();',
+  sliceFn(hub, 'onlineGrantArenaStar5'),
+  sliceFn(hub, 'onlineGrantArenaFurniture'),
+  sliceFn(hub, 'onlineApplyArenaReward'),
+  'globalThis.__api = { onlineApplyArenaReward, get claimed() { return claimedArenaRewardMilestones; } };',
+].join('\n'), 'js/online-hub.ts');
+
+function makeSandbox(extra) {
+  const sandbox = {
+    console,
+    window: {
+      coins: 100, diamonds: 5, consumables: { potionMax: 1 },
+      saveGame() { sandbox.saved = (sandbox.saved || 0) + 1; },
+      ...extra,
+    },
+  };
+  sandbox.window.window = sandbox.window;
+  vm.createContext(sandbox);
+  vm.runInContext(code, sandbox);
+  return sandbox;
+}
+
+{
+  const sb = makeSandbox({});
+  const api = sb.__api;
+  check('コイン付与', api.onlineApplyArenaReward({ milestoneWins: 3, type: 'coins', coins: 1000 }) === 'コイン1000' && sb.window.coins === 1100);
+  check('同じ節目の二重付与なし', api.onlineApplyArenaReward({ milestoneWins: 3, type: 'coins', coins: 1000 }) === null && sb.window.coins === 1100);
+  check('ダイヤ付与', api.onlineApplyArenaReward({ milestoneWins: 15, type: 'diamonds', diamonds: 10 }) === 'ダイヤ10' && sb.window.diamonds === 15);
+  check('アイテム付与', api.onlineApplyArenaReward({ milestoneWins: 6, type: 'item', itemId: 'potionMax', itemQty: 2, label: 'きずぐすりMAX×2' }) === 'きずぐすりMAX×2' && sb.window.consumables.potionMax === 3);
+  check('記録が入る', api.claimed.has(3) && api.claimed.has(15) && api.claimed.has(6));
+  check('付与のたびにセーブ', sb.saved === 3, String(sb.saved));
+}
+
+{
+  const sb = makeSandbox({
+    DECORATION_ITEM_DEFS: [{ key: 'bench', label: 'ベンチ', source: 'shop' }],
+    hasDecorationKind: () => false,
+    grantDecorationItem: (k) => { sb.grantedFurniture = k; return true; },
+  });
+  check('家具は未所持から付与', sb.__api.onlineApplyArenaReward({ milestoneWins: 12, type: 'furniture' }) === '家具「ベンチ」' && sb.grantedFurniture === 'bench');
+}
+
+{
+  const sb = makeSandbox({
+    DECORATION_ITEM_DEFS: [{ key: 'bench', label: 'ベンチ', source: 'shop' }],
+    hasDecorationKind: () => true,
+    grantDecorationItem: () => true,
+  });
+  check('家具全種所持済みはコイン置換', sb.__api.onlineApplyArenaReward({ milestoneWins: 24, type: 'furniture' }).includes('コイン1500') && sb.window.coins === 1600);
+}
+
+{
+  const sb = makeSandbox({
+    BOSS_STAR5_DROP_TABLE: { 'テストボス': {} },
+    resolveBossStar5SpecForBoss: () => ({ name: 'テストの星5', part: 'head', rarity: 5 }),
+    ownsEquipNamed: () => false,
+    createFixedEquipItem: (spec) => ({ name: spec.name, part: spec.part, rarity: 5 }),
+    playerEquipInventory: [],
+  });
+  check('星5は未所持プールから付与', sb.__api.onlineApplyArenaReward({ milestoneWins: 30, type: 'star5' }) === '星5装備「テストの星5」' && sb.window.playerEquipInventory.length === 1);
+}
+
+{
+  const sb = makeSandbox({
+    BOSS_STAR5_DROP_TABLE: { 'テストボス': {} },
+    resolveBossStar5SpecForBoss: () => ({ name: 'テストの星5', part: 'head', rarity: 5 }),
+    ownsEquipNamed: () => true,
+    createFixedEquipItem: () => ({ name: 'x' }),
+    playerEquipInventory: [],
+  });
+  check('星5全種所持済みはコイン置換', sb.__api.onlineApplyArenaReward({ milestoneWins: 30, type: 'star5' }).includes('コイン5000') && sb.window.coins === 5100);
+}
+
+console.log('\n[セーブへの保存と読み込み]');
+check('保存項目がある', save.includes('claimedArenaRewardMilestones: (typeof claimedArenaRewardMilestones'));
+check('読み込み項目がある', save.includes('claimedArenaRewardMilestones = new Set('));
+
+console.log('\n[画面表示]');
+check('ごほうび欄がある', hub.includes("'勝利のごほうび'") && hub.includes('onlineRenderArenaRewards'));
+check('あとN勝の表示がある', hub.includes('あと${toNext}勝で次のごほうび'));
+check('受け取りボタンがある', hub.includes("'受け取る'") && hub.includes('/api/v1/arena/rewards/claim'));
+check('結果画面にも残り勝数が出る', hub.includes('arena-result-reward-progress'));
+check('控え(pending)で離脱に備える', hub.includes('ONLINE_ARENA_REWARD_PENDING_KEY') && hub.includes('onlineProcessArenaRewardPending'));
+
+console.log(`\n結果: ${passed} passed, ${failed} failed`);
+process.exit(failed ? 1 : 0);

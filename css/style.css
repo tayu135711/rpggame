@@ -1941,7 +1941,7 @@ body #battle-actions {
   #battle-actions .btn.cmd.capture-btn .cmd-icon { margin: -3px; }
   #battle-actions #capture-text { letter-spacing: -0.09em; }
   /* 2026/12/10 追加(戦闘リタイアの配置): 小さい画面でも左上配置のまま、すき間だけ詰める */
-  #battle-bottom-bar #btn-battle-retire-cmd { left: max(8px, env(safe-area-inset-left)); bottom: calc(100% + 4px); min-height: 38px; padding: 3px 10px 3px 7px; border-width: 1.5px; }
+  #battle-bottom-bar #btn-battle-retire-cmd { left: max(8px, env(safe-area-inset-left)); bottom: calc(100% + 4px); min-height: 40px; padding: 3px 10px 3px 7px; border-width: 1.5px; }
   #battle-bottom-bar #btn-battle-retire-cmd .cmd-icon { margin: -2px; transform: scale(0.8); }
 }
 .btn:active  { transform: translate(3px, 3px); box-shadow: 0 0 0 var(--ink); }

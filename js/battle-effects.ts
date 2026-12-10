@@ -6080,6 +6080,13 @@ function maybeTriggerBossPhase2(e: BattleEnemy): void {
     phase2UltimateDesc: cfg.phase2UltimateDesc || e.type.phase2UltimateDesc,
     phase2Dialogue: cfg.phase2Dialogue || e.type.phase2Dialogue,
   });
+  // 2026/12/10 追加(最終ボスの報酬調整): 菌王の覚醒で復活したHPぶんも報酬の基準
+  // (rewardBaseHp)に足す。最終形態への変化時に4形態合計を入れてあり、ここで実際の
+  // 復活HPを加えることで「戦ったHPの合計」と一致する(復活率が変わっても追随する)。
+  if ((e as any).kinKingRewardRevivePending && typeof (e.type as any).rewardBaseHp === 'number') {
+    (e as any).kinKingRewardRevivePending = false;
+    e.type = Object.assign({}, e.type, { rewardBaseHp: (e.type as any).rewardBaseHp + e.hp });
+  }
 
   // 見た目の変化: バトル用モデルを再着色 + 一回り大きくする
   const getEnemyMeshFn = window.enemyMeshFor;
@@ -6285,6 +6292,30 @@ function maybeTransformKinKingForm(e: BattleEnemy): boolean {
   e.hp = newMaxHp;
   e.alive = true;
   (e as any).kinKingForm = formIdx + 1;
+  // 2026/12/10 追加(最終ボスの報酬調整): 菌王の報酬(EXP・コイン)は最終形態のHPだけでなく
+  // 4形態+覚醒の合計HPを基準にする。最終形態への変化時に rewardBaseHp へ4形態ぶんの
+  // 合計HPを入れ、覚醒の復活HPは maybeTriggerBossPhase2 で実値ぶん足す。
+  // 形態ごとのHPは実際の出現・変化と同じ式で計算する(仮の姿は spawnBoss の出現HPに
+  // 配分率を掛ける scaleKinKingForm1Hp と同じ丸め、ボスラッシュのブーストも含む)。
+  // 調整前は最終形態の baseHp(3927)連動で EXP1964 しかなく、実HP合計11404に対して
+  // 少なすぎた(ステージ16ボスの EXP2079 より下)。合計基準では EXP5702 になる。
+  if (formIdx === forms.length - 2) {
+    const boost = (typeof (e as any).bossRushHpBoost === 'number' ? (e as any).bossRushHpBoost : 1);
+    const mults = (typeof window !== 'undefined' && (window as any).KIN_KING_FORM_HP_MULT) || {};
+    let totalHp = 0;
+    forms.forEach((idx, i) => {
+      const t = types[idx];
+      if (!t) return;
+      const m = typeof mults[idx] === 'number' ? mults[idx] : 1;
+      totalHp += i === 0
+        ? Math.max(1, Math.round(Math.round((t.baseHp || 100) * hpMult * boost) * m))
+        : Math.max(1, Math.round((t.baseHp || 100) * hpMult * m * boost));
+    });
+    if (totalHp > 0) {
+      e.type = Object.assign({}, e.type, { rewardBaseHp: totalHp });
+      (e as any).kinKingRewardRevivePending = true;
+    }
+  }
   // 状態異常・バフ・必殺技まわりはリセットする(新しい形態はまっさらな状態で出る)。
   // 2026/12/04 変更(段階4 C-2): 戦闘開始時と共通の resetEnemyBattleStatus(battle-ui.ts)に集約した。
   // 以前の手写しでは angerAtkMult が漏れていたが、常に 1.3 しか代入されないため実挙動は不変。

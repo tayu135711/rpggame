@@ -62,7 +62,11 @@ function getStageLoadingInfo(stageNo: number): { name: string; species: string[]
   const found = stages.find((st) => st && st.no === stageNo);
   if (found && typeof found.name === 'string') name = found.name;
   else if (w.EVENT_STAGE_NAMES && typeof w.EVENT_STAGE_NAMES[stageNo] === 'string') name = w.EVENT_STAGE_NAMES[stageNo];
-  if (typeof w.isSailDiscoveryBlocked === 'function' && w.isSailDiscoveryBlocked(stageNo)) name = '？？？';
+  // 未解放・未発見のステージは、名前だけでなく出現種族も伏せる
+  // (呼び出し側が渡し忘れても正体が漏れないようにする)。
+  const concealed = (found && found.unlocked === false)
+    || (typeof w.isSailDiscoveryBlocked === 'function' && w.isSailDiscoveryBlocked(stageNo));
+  if (concealed) return { name: '？？？', species: [] };
 
   const species: string[] = [];
   const enemyTypes: any[] = Array.isArray(w.ENEMY_TYPES) ? w.ENEMY_TYPES : [];

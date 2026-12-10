@@ -16283,7 +16283,10 @@ body.field-ui-blocked #hud {
 .announce-title { flex: 1 1 auto; min-width: 0; font-size: var(--fs-sm); font-weight: 950; color: var(--plum); }
 .announce-date { flex: 0 0 auto; font-size: var(--fs-xs); font-weight: 800; opacity: .75; }
 .announce-body { font-size: var(--fs-sm); margin: 0; line-height: 1.6; white-space: pre-wrap; }
-.announce-image { display: block; width: 100%; max-height: 220px; object-fit: cover; border-radius: 8px; border: 2px solid var(--ink); margin: 6px 0; }
+/* お知らせ画像: 切り取らず全体を表示する。縦横比を保ったままカード幅に収め、
+   極端に縦長の画像だけ高さ上限で縮小する(object-fit: cover の固定高さ切り取りは禁止)。
+   高さは画像の縦横比から自然に決まる。 */
+.announce-image { display: block; width: auto; max-width: 100%; height: auto; max-height: 520px; object-fit: contain; box-sizing: border-box; border-radius: 8px; border: 2px solid var(--ink); margin: 6px auto; }
 
 /* プレゼントボックス: カード＋受け取るボタン＋受け取り済み表示 */
 .present-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }

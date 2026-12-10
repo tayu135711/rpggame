@@ -126,10 +126,22 @@ async function drainDialogue(page, timeoutMs = 60000) {
     await sleep(250);
   }
 }
+// タイトル画面が残っていると島・航行の更新が止まるため、つづきからで閉じる
+async function ensureTitleClosed(page) {
+  await safeEval(page, () => {
+    if (!document.body.classList.contains('title-screen-active')) return;
+    const cont = document.getElementById('btn-title-continue');
+    if (cont && !cont.disabled && cont.getClientRects().length > 0) { cont.click(); return; }
+    const tap = document.getElementById('title-tap-start');
+    if (tap && tap.getClientRects().length > 0) tap.click();
+  }).catch(() => {});
+  await sleep(600);
+}
 // 航行入力が遮断されていない状態まで待つ (会話・割り込みモーダルを片付ける)
 async function waitSailingInputReady(page, timeoutMs = 120000) {
   const t0 = Date.now();
   for (;;) {
+    await ensureTitleClosed(page);
     await dismissInterrupts(page);
     await drainDialogue(page, 5000).catch(() => {});
     const st = await safeEval(page, () => ({
@@ -151,8 +163,9 @@ async function waitSailingInputReady(page, timeoutMs = 120000) {
       eatConfirm: typeof eatConfirmOpen !== 'undefined' ? eatConfirmOpen : null,
       decoPreview: typeof decorationPreviewActive !== 'undefined' ? decorationPreviewActive : null,
       settingsShow: !!document.getElementById('audio-settings-modal')?.classList.contains('show'),
+      titleActive: document.body.classList.contains('title-screen-active'),
     })).catch(() => null);
-    if (st && !st.blocked && !st.dlg && !st.chart) return;
+    if (st && !st.blocked && !st.dlg && !st.chart && !st.titleActive) return;
     if (Date.now() - t0 > timeoutMs) throw new Error(`航行入力が遮断されたまま: ${JSON.stringify(st)}`);
     await sleep(800);
   }
@@ -224,8 +237,9 @@ async function boot(page) {
         startRects: document.getElementById('btn-appearance-start')?.getClientRects().length || 0,
         contEnabled: (() => { const b = document.getElementById('btn-title-continue'); return !!b && !b.disabled && b.getClientRects().length > 0; })(),
         newVisible: (() => { const b = document.getElementById('btn-title-new'); return !!b && b.getClientRects().length > 0; })(),
+        titleActive: document.body.classList.contains('title-screen-active'),
       })).catch(() => null);
-      if (st && st.island && st.overlay) break;
+      if (st && st.island && st.overlay && !st.titleActive) break;
       if (Date.now() - t0 > 600000) throw new Error(`島へ入れない 状態=${JSON.stringify(st)}`);
       if (!st) { await sleep(1000); continue; }
       if (st.appearance && st.startRects > 0) {
@@ -263,7 +277,7 @@ async function seedFull(page) {
       const m = deserializeMonster({ typeName: t.name, hp: 60, maxHp: 60, atk: 12, level: 5, exp: 0, rarity: 3, mp: 30, maxMp: 30, evolved: false, freshnessElapsedMs: 0, equips: { '頭': null, '服': null, '足': null } }, () => null);
       if (m) party.push(m);
     }
-    window.restoreSailingSaveState({ visitedPorts: ports, announcedAreas: [1, 2, 3, 4], revealedAreas: [1, 2, 3, 4], shipDock: 0 });
+    window.restoreSailingSaveState({ visitedPorts: ports, announcedAreas: [1, 2, 3, 4], revealedAreas: [1, 2, 3, 4], shipDock: 0, departedOnce: true });
     saveGame(false);
     return { dock: window.getSailShipDockStageNo(), unlocked: window.isSailingUnlocked() };
   }, [ALL_PORTS, TREASURES]);
@@ -345,6 +359,14 @@ const actionButtonState = async (page) => safeEval(page, () => {
     text: b ? b.textContent : null,
   };
 });
+// 開いている確認ダイアログを「やめる」で閉じる (撮影用の配置で開いた上陸確認の後片付け)
+async function closeConfirm(page) {
+  await safeEval(page, () => {
+    const no = document.getElementById('btn-generic-confirm-no');
+    if (no && no.getClientRects().length > 0) no.click();
+  }).catch(() => {});
+  await sleep(500);
+}
 async function waitConfirm(page, timeoutMs = 30000) {
   const t0 = Date.now();
   for (;;) {
@@ -374,6 +396,8 @@ const diagState = async (page) => safeEval(page, () => {
     keysW: typeof keys !== 'undefined' ? !!keys['w'] : null,
     pinch: typeof sailPinchActive !== 'undefined' ? sailPinchActive : null,
     inputVec: [typeof sailInputVecX !== 'undefined' ? sailInputVecX : null, typeof sailInputVecZ !== 'undefined' ? sailInputVecZ : null],
+    turtle: typeof window.getSailGiantStates === 'function'
+      ? (window.getSailGiantStates().find(g => g.kind === 'turtle') || null) : null,
     hasFocus: document.hasFocus(),
     activeEl: document.activeElement ? (document.activeElement.id || document.activeElement.tagName) : null,
   };
@@ -389,16 +413,55 @@ async function holdForwardUntil(page, predicate, timeoutMs = 90000) {
       last = await diagState(page);
       if (last && !last.err && predicate(last)) return last;
       if (Date.now() - t0 > timeoutMs) return last;
+      // 航行中に会話が割り込んだら片付けてから押し直す (実機では読み進める操作に相当)
+      if (last && last.dlg) {
+        await page.keyboard.up('w');
+        await drainDialogue(page, 20000).catch(() => {});
+        await dismissInterrupts(page);
+        await page.keyboard.down('w');
+      }
       await sleep(500);
     }
   } finally {
     // 呼び出し側で離す場合があるため、ここでは離さない
   }
 }
+// 前進を押し続けながら、海亀の現在位置へ向きを合わせ続ける (亀が動いてすれ違わないように)
+async function holdForwardToTurtle(page, timeoutMs = 90000) {
+  await page.keyboard.down('w');
+  const t0 = Date.now();
+  let last = null;
+  try {
+    for (;;) {
+      last = await diagState(page);
+      if (last && !last.err && last.turtle
+        && Math.hypot(last.x - last.turtle.x, last.z - last.turtle.z) <= 11
+        && last.ema !== null && last.ema < 0.8) return last;
+      if (Date.now() - t0 > timeoutMs) return last;
+      if (last && last.dlg) {
+        await page.keyboard.up('w');
+        await drainDialogue(page, 20000).catch(() => {});
+        await dismissInterrupts(page);
+        await page.keyboard.down('w');
+      } else if (last && last.turtle) {
+        await safeEval(page, ([tx, tz]) => {
+          const boat = islandPort.userData.boat;
+          sailHeading = Math.atan2(tx - boat.position.x, tz - boat.position.z);
+        }, [last.turtle.x, last.turtle.z]).catch(() => {});
+      }
+      await sleep(500);
+    }
+  } finally {
+    // 呼び出し側で離す
+  }
+}
 async function placeBoat(page, x, z, heading) {
   await safeEval(page, ([bx, bz, h]) => {
     const boat = islandPort.userData.boat;
     boat.position.set(bx, boat.position.y, bz);
+    // 座標だけ移すと現在海域の境界へ引き戻されるため、配置先の海域へ切り替える
+    sailCurrentAreaId = bx < 500 ? 1 : bx < 1500 ? 2 : bx < 2500 ? 3 : 4;
+    if (typeof sailApplyAreaVisibility === 'function') sailApplyAreaVisibility();
     sailHeading = h;
     sailCamYaw = h;
     sailSpeed = 0; sailTurnVel = 0;
@@ -410,7 +473,7 @@ async function placeBoat(page, x, z, heading) {
 
 // 港データ (SAIL_PORTS と同じ値)
 const PORTS = {
-  1: { x: -136, z: -99, areaId: 1 }, 5: { x: 973, z: -197, areaId: 2 },
+  1: { x: -136, z: -99, areaId: 1 }, 4: { x: 1136, z: -85, areaId: 2 }, 5: { x: 973, z: -197, areaId: 2 },
 };
 const AREA_C = { 1: [0, 0], 2: [1000, 0] };
 function dockOf(port) {
@@ -485,7 +548,7 @@ try {
     // 未開封 (海域3・4が霧) でも重ならないこと
     await page.setViewportSize({ width: 1280, height: 720 });
     await safeEval(page, (ports) => {
-      window.restoreSailingSaveState({ visitedPorts: ports, announcedAreas: [1, 2], revealedAreas: [1, 2], shipDock: 0 });
+      window.restoreSailingSaveState({ visitedPorts: ports, announcedAreas: [1, 2], revealedAreas: [1, 2], shipDock: 0, departedOnce: true });
     }, ALL_PORTS);
     await sleep(400);
     await safeEval(page, () => { window.closeSeaChart && window.closeSeaChart(); });
@@ -500,7 +563,7 @@ try {
 
     /* ===== 上陸ダイアログ: 前進を押し続けて接岸 ===== */
     await safeEval(page, (ports) => {
-      window.restoreSailingSaveState({ visitedPorts: ports, announcedAreas: [1, 2, 3, 4], revealedAreas: [1, 2, 3, 4], shipDock: 0 });
+      window.restoreSailingSaveState({ visitedPorts: ports, announcedAreas: [1, 2, 3, 4], revealedAreas: [1, 2, 3, 4], shipDock: 0, departedOnce: true });
     }, ALL_PORTS);
     await drainDialogue(page);
     await shot(page, 'before-landing.png');
@@ -603,6 +666,7 @@ try {
     });
     record('sign-not-center', signAtPier.found && Math.abs(signAtPier.ndcX) > 0.35,
       `接岸時の看板中心 NDC x=${signAtPier.ndcX?.toFixed(2)} y=${signAtPier.ndcY?.toFixed(2)} (中央=0)`);
+    await closeConfirm(page);
     await placeBoat(page, d1.x + d1.ux * 45, d1.z + d1.uz * 45, headingToPort);
     await sleep(1500);
     await shot(page, 'sign-distance.png');
@@ -614,6 +678,7 @@ try {
     await shot(page, 'sign-stage5-distance.png');
     await placeBoat(page, d5.x, d5.z, Math.atan2(-d5.ux, -d5.uz));
     await sleep(1500);
+    await closeConfirm(page);
     await shot(page, 'sign-stage5-pier.png');
 
     /* ===== 敵船の表示名 (海賊団風) ===== */
@@ -627,9 +692,20 @@ try {
       await placeBoat(page, target.x + 30, target.z, headingToShip);
       await sleep(2500);
       await shot(page, 'enemy-ship-label.png');
+      await closeConfirm(page);
     }
 
     /* ===== 甲羅の島 (海亀): めり込まない・上陸・歩行・再出航・報酬 ===== */
+    // 接近中に敵船と戦闘に入ると案内ボタンが隠れるため、敵船は遠ざけて猶予を張る
+    await safeEval(page, () => {
+      if (typeof sailEnemyShips !== 'undefined') {
+        sailEnemyShips.forEach(s => {
+          s.immunityUntil = performance.now() + 600000;
+          if (s.mode === 'chase') s.mode = 'return';
+          if (s.def.areaId === 3) { s.x = 1700; s.z = 260; }
+        });
+      }
+    }).catch(() => {});
     const turtle0 = await safeEval(page, () => {
       if (typeof window.getSailGiantStates !== 'function') return null;
       const gs = window.getSailGiantStates();
@@ -642,10 +718,11 @@ try {
       let minDist = Infinity;
       for (const ang of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
         const t = await safeEval(page, () => window.getSailGiantStates().find(g => g.kind === 'turtle'));
-        const sx = t.x + Math.cos(ang) * 45, sz = t.z + Math.sin(ang) * 45;
+        const sx = t.x + Math.cos(ang) * 25, sz = t.z + Math.sin(ang) * 25;
         await placeBoat(page, sx, sz, Math.atan2(t.x - sx, t.z - sz));
+        await closeConfirm(page);
         await dismissInterrupts(page);
-        await holdForwardUntil(page, st => Math.hypot(st.x - t.x, st.z - t.z) <= 11 && st.ema !== null && st.ema < 0.8, 120000);
+        await holdForwardToTurtle(page, 90000);
         await page.keyboard.up('w');
         const st = await safeEval(page, () => {
           const boat = islandPort.userData.boat;
@@ -656,10 +733,21 @@ try {
       }
       record('turtle-no-clip', minDist >= 9.6, `四方接近での最小中心距離=${minDist.toFixed(2)} (下限9.7)`);
       await shot(page, 'turtle-approach.png');
+      // 上陸用に改めて近づく (亀が動いてすれ違った場合に備え、近くへ置いて押し付ける)
+      {
+        const t = await safeEval(page, () => window.getSailGiantStates().find(g => g.kind === 'turtle'));
+        await placeBoat(page, t.x + 14, t.z, Math.atan2(t.x - (t.x + 14), t.z - t.z));
+        await closeConfirm(page);
+        await dismissInterrupts(page);
+        await holdForwardToTurtle(page, 60000);
+        await page.keyboard.up('w');
+        await sleep(1200);
+      }
       // 上陸: 案内ボタン → 確認 → 上陸
       const tBtn = await actionButtonState(page);
+      const tDiag = await diagState(page);
       record('turtle-button', tBtn.shown && !!tBtn.text && tBtn.text.includes('甲羅の島'),
-        `案内ボタン=${tBtn.shown} (${tBtn.text})`);
+        `案内ボタン=${tBtn.shown} (${tBtn.text}) diag=${JSON.stringify(tDiag)}`);
       let tDlg = await waitConfirm(page, 6000);
       if (!tDlg.shown && tBtn.shown) {
         await safeEval(page, () => document.getElementById('btn-sail-action')?.click());
@@ -671,21 +759,30 @@ try {
         await safeEval(page, () => document.getElementById('btn-generic-confirm-yes')?.click());
         await sleep(2500);
         const walk1 = await safeEval(page, () => ({ ...window.getSailTurtleWalkState(), coins: window.coins }));
-        record('turtle-land-reward', walk1.active && walk1.coins === coinsBefore + 1500,
-          `歩行中=${walk1.active} コイン ${coinsBefore}→${walk1.coins}`);
+        const expectedReward = await safeEval(page, () => (typeof window.scaleCoinReward === 'function' ? window.scaleCoinReward(1500) : 1500));
+        record('turtle-land-reward', walk1.active && walk1.coins === coinsBefore + expectedReward,
+          `歩行中=${walk1.active} コイン ${coinsBefore}→${walk1.coins} (期待 +${expectedReward})`);
         await shot(page, 'turtle-on-island.png');
         // 歩行: 前進で位置が変わり、桟橋側へ戻ると「船にもどる」が出る
         await dismissInterrupts(page);
-    await page.keyboard.down('w');
-        await sleep(1800);
+        await page.keyboard.down('w');
+        let walk2 = walk1;
+        for (let i = 0; i < 120; i++) {
+          await sleep(500);
+          walk2 = await safeEval(page, () => window.getSailTurtleWalkState());
+          if (Math.hypot(walk2.lx - walk1.lx, walk2.lz - walk1.lz) > 0.5) break;
+        }
         await page.keyboard.up('w');
-        const walk2 = await safeEval(page, () => window.getSailTurtleWalkState());
         record('turtle-walk', Math.hypot(walk2.lx - walk1.lx, walk2.lz - walk1.lz) > 0.5,
           `歩行 (${walk1.lx.toFixed(1)},${walk1.lz.toFixed(1)})→(${walk2.lx.toFixed(1)},${walk2.lz.toFixed(1)})`);
         await page.keyboard.down('s');
-        await sleep(2500);
+        let pierBtn = await actionButtonState(page);
+        for (let i = 0; i < 120; i++) {
+          await sleep(500);
+          pierBtn = await actionButtonState(page);
+          if (pierBtn.shown && pierBtn.text && pierBtn.text.includes('船にもどる')) break;
+        }
         await page.keyboard.up('s');
-        const pierBtn = await actionButtonState(page);
         record('turtle-pier-button', pierBtn.shown && !!pierBtn.text && pierBtn.text.includes('船にもどる'),
           `桟橋ボタン=${pierBtn.shown} (${pierBtn.text})`);
         if (pierBtn.shown) {
@@ -729,7 +826,8 @@ try {
         if (typeof islandTutorialWaypoints !== 'undefined') islandTutorialWaypoints = null;
         if (typeof islandTutorialAwaitingDialogue !== 'undefined') islandTutorialAwaitingDialogue = false;
         for (let n = 1; n <= 3; n++) openedChestIds.add('stage-cleared:' + n);
-        if (typeof STAGES !== 'undefined') STAGES.forEach(s => { if (s.no <= 5) s.unlocked = true; });
+        // 解放は4まで (5を解放すると「4クリア済み」扱いになり未発見にならない)
+        if (typeof STAGES !== 'undefined') STAGES.forEach(s => { if (s.no <= 4) s.unlocked = true; });
         storyFlags.seenTakeoIslandTutorial = true;
         storyFlags.metTakeo = true;
         storyFlags.drawnFirstAlly = true;
@@ -738,8 +836,8 @@ try {
           const m = deserializeMonster({ typeName: t.name, hp: 60, maxHp: 60, atk: 12, level: 5, exp: 0, rarity: 3, mp: 30, maxMp: 30, evolved: false, freshnessElapsedMs: 0, equips: { '頭': null, '服': null, '足': null } }, () => null);
           if (m) party.push(m);
         }
-        // ケーキのしま (1) は未発見、海域1だけ開封
-        window.restoreSailingSaveState({ visitedPorts: [2], announcedAreas: [1], revealedAreas: [1], shipDock: 0 });
+        // カニ軍団のしま (4) は未発見 (クリア済み1〜3の港は進行で発見済み扱いになるため4を使う)
+        window.restoreSailingSaveState({ visitedPorts: [1], announcedAreas: [1], revealedAreas: [1], shipDock: 0, departedOnce: true });
         saveGame(false);
       });
     };
@@ -749,10 +847,13 @@ try {
     await departFromHome(page, seedUndiscovered);
     await dismissInterrupts(page);
     await drainDialogue(page);
-    const p1 = PORTS[1];
+    const p1 = PORTS[4];
     const d1 = dockOf(p1);
     const headingToPort = Math.atan2(-d1.ux, -d1.uz);
     await placeBoat(page, d1.x + d1.ux * 30, d1.z + d1.uz * 30, headingToPort);
+    await safeEval(page, () => {
+      if (typeof sailEnemyShips !== 'undefined') sailEnemyShips.forEach(s => { s.immunityUntil = performance.now() + 600000; });
+    }).catch(() => {});
     await waitSailingInputReady(page);
     const undisHeld = await holdForwardUntil(page, st => Math.hypot(st.x - p1.x, st.z - p1.z) - 15 <= 2.5 && st.ema !== null && st.ema < 0.8, 120000);
     const undisBtn = await actionButtonState(page);

@@ -83,12 +83,12 @@ try {
       if (!cdpSession) cdpSession = await page.context().newCDPSession(page);
       let res = await Promise.race([
         cdpSession.send('Page.captureScreenshot', { format: 'png', fromSurface: true }),
-        sleep(45000).then(() => null),
+        sleep(90000).then(() => null),
       ]);
       if (!res || !res.data) {
         res = await Promise.race([
           cdpSession.send('Page.captureScreenshot', { format: 'png', fromSurface: false }),
-          sleep(45000).then(() => null),
+          sleep(90000).then(() => null),
         ]);
       }
       if (!res || !res.data) { logLine('  [shot-fail] ' + name + ' timeout'); return; }
@@ -413,6 +413,18 @@ try {
     const setup = await setupCoop(count, bossKey);
     await sleep(2500);
     const sync = await syncCoop();
+    // セーブ由来の会話(つりざお受け渡し等)が残っていると画面を覆うため進めて閉じる
+    for (let i = 0; i < 40; i++) {
+      const dlg = await ev(() => {
+        const g = (n) => { try { return eval(n); } catch (e) { return undefined; } };
+        if (g('dialogueOpen') !== true) return false;
+        const b = document.querySelector('.dialogue-choice-btn') || document.querySelector('.quiz-option-btn');
+        if (b) b.click(); else if (typeof window.advanceDialogue === 'function') window.advanceDialogue();
+        return true;
+      });
+      if (!dlg) break;
+      await sleep(400);
+    }
     await sleep(1200);
     const m = await measure();
     logLine(`[${tag}] setup=${JSON.stringify(setup)} sync=${JSON.stringify(sync)}`);
@@ -422,6 +434,8 @@ try {
     check(`${tag}: カードが画面からはみ出さない`, m && m.cardOverflow === 0, m && `overflow=${m.cardOverflow}`);
     check(`${tag}: カードとコマンド欄が重ならない`, m && m.cardActionOverlap === 0, m && `overlap=${m.cardActionOverlap}`);
     check(`${tag}: HP/MP数値が切れない`, m && m.hpClipped === 0 && m.mpClipped === 0, m && `hp=${m.hpClipped} mp=${m.mpClipped}`);
+    check(`${tag}: 名前が切れない`, m && m.nameClipped.length === 0, m && JSON.stringify(m.nameClipped));
+    check(`${tag}: 下部バーが画面の62%未満`, m && m.bar && m.bar.h < m.vh * 0.62, m && `barH=${m.bar && Math.round(m.bar.h)} vh=${m.vh}`);
     check(`${tag}: ボスゲージが見える`, m && m.enemyFloat && m.enemyFloat.visible, m && JSON.stringify(m.enemyFloat));
     check(`${tag}: 上部の敵表示が重ならない・切れない`, m && !m.topOverlap && m.topOverflow === 0, m && `overlap=${m.topOverlap} overflow=${m.topOverflow}`);
     check(`${tag}: スタンプとリタイア/コマンドが重ならない`, m && !m.stampRetireOverlap && !m.stampActionOverlap, m && `retire=${m.stampRetireOverlap} actions=${m.stampActionOverlap}`);

@@ -16641,15 +16641,15 @@ body .ally-card.compact {
 .ally-card.compact .ally-card-bot,
 .ally-card.compact .ally-card-retired { font-size: var(--fs-xs); line-height: 1.15; padding: 0 3px; }
 .ally-card.compact .ally-card-body { gap: 2px; }
-.ally-card.compact .ally-card-name { font-size: var(--fs-xs); line-height: 1.2; }
+.ally-card.compact .ally-card-name { font-size: var(--fs-xs); line-height: 1.15; white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
 .ally-card.compact .hp-row,
 .ally-card.compact .ap-row { gap: 3px; }
 .ally-card.compact .hp-label,
 .ally-card.compact .ap-label { font-size: var(--fs-xs); margin-right: 0; }
 .ally-card.compact .hpbar-outer.small,
 .ally-card.compact .ap-bar-outer { height: 7px; }
-.ally-card.compact .hp-num,
-.ally-card.compact .ap-val { font-size: var(--fs-xs); min-width: 24px; }
+.ally-card.compact .hp-num { font-size: var(--fs-xs); min-width: 32px; }
+.ally-card.compact .ap-val { font-size: var(--fs-xs); min-width: 26px; }
 .ally-card.compact .status-badges { gap: 2px; }
 .ally-card.compact .status-badge { font-size: var(--fs-xs); padding: 0 4px; line-height: 1.35; border-width: 1px; }
 
@@ -16659,7 +16659,7 @@ body .ally-card.compact {
   flex-wrap: nowrap;
   align-items: stretch;
   gap: 3px;
-  max-width: min(96vw, 860px);
+  max-width: min(98vw, 1020px);
 }
 .coop-info-enemy {
   display: flex;
@@ -16705,9 +16705,9 @@ body .ally-card.compact {
 .coop-charge-chip { font-size: var(--fs-sm); padding: 2px 9px; }
 
 /* 協力中はボスゲージとターゲットチップを情報バーの下へ固定間隔で置く */
-#battle-stage-wrap.coop-battle-active #enemy-hp-float { top: 104px; }
-#battle-stage-wrap.coop-battle-active #enemy-target-stack { top: 158px; }
-#battle-stage-wrap.coop-battle-active #battle-nutrition-feedback { top: 104px; }
+#battle-stage-wrap.coop-battle-active #enemy-hp-float { top: 128px; }
+#battle-stage-wrap.coop-battle-active #enemy-target-stack { top: 200px; }
+#battle-stage-wrap.coop-battle-active #battle-nutrition-feedback { top: 128px; }
 .enemy-target-chip.coop-enemy-chip { min-width: 118px; }
 .enemy-target-chip.coop-boss-chip { border-color: var(--c-amber-200c); }
 .enemy-target-chip.coop-enemy-chip .hpbar-outer.mini { height: 9px; }
@@ -16743,18 +16743,38 @@ body .ally-card.compact {
 #battle-overlay.coop-battle-active #battle-actions .nutrition-allout-wrap { display: none; }
 
 @media (orientation: landscape) and (max-height: 520px) {
-  body #ally-hp-list.ally-list-grouped { gap: 4px; }
+  /* スマホ横持ち16体: 自分の行を全幅にし、他グループは下段に3つ並べる。
+     1行に4グループを並べると自分のカードまで44pxに潰れて名前が読めなかったため */
+  body #ally-hp-list.ally-list-grouped { gap: 4px; flex-wrap: wrap; }
   .ally-group { padding: 2px; gap: 2px; }
+  .ally-group-own { flex: 1 1 100%; }
+  .ally-group-compact { flex: 1 1 30%; }
   .ally-group-head { font-size: var(--fs-xs); }
   .ally-group-summary { font-size: var(--fs-xs); }
-  .ally-card.compact .ally-card-name { font-size: var(--fs-xs); }
-  .ally-card.compact .hp-num,
-  .ally-card.compact .ap-val { font-size: var(--fs-xs); min-width: 22px; }
-  .ally-card.compact .ally-card-icon-wrap { width: 18px; height: 18px; }
-  .ally-card.compact .ally-card-icon { width: 15px; height: 15px; }
-  #battle-stage-wrap.coop-battle-active #enemy-hp-float { top: 80px; }
+  /* コンパクトカードはアイコンを外して名前・HP・MPの幅を確保する(名前が読めることを優先) */
+  .ally-card.compact {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "name lv" "hp hp" "mp mp" "marks marks" "badges badges";
+    column-gap: 3px;
+    row-gap: 1px;
+    align-items: center;
+  }
+  .ally-card.compact .ally-card-left,
+  .ally-card.compact .ally-card-body { display: contents; }
+  .ally-card.compact .ally-card-icon-wrap { display: none; }
+  .ally-card.compact .ally-card-name { grid-area: name; font-size: var(--fs-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ally-card.compact .ally-card-level { grid-area: lv; font-size: var(--fs-xs); }
+  .ally-card.compact .hp-row { grid-area: hp; }
+  .ally-card.compact .ap-row { grid-area: mp; }
+  .ally-card.compact .ally-card-bot { grid-area: marks; justify-self: start; }
+  .ally-card.compact .ally-card-retired { grid-area: marks; justify-self: end; }
+  .ally-card.compact .status-badges { grid-area: badges; }
+  .ally-card.compact .hp-num { font-size: var(--fs-xs); min-width: 30px; }
+  .ally-card.compact .ap-val { font-size: var(--fs-xs); min-width: 24px; }
+  #battle-stage-wrap.coop-battle-active #enemy-hp-float { top: 68px; padding: 2px 8px; }
   #battle-stage-wrap.coop-battle-active #enemy-target-stack { top: 126px; }
-  #battle-stage-wrap.coop-battle-active #battle-nutrition-feedback { top: 80px; }
+  #battle-stage-wrap.coop-battle-active #battle-nutrition-feedback { top: 68px; }
   .coop-info-bar { max-width: 98vw; padding: 2px 5px; gap: 2px; }
   .coop-member-status { max-width: 132px; padding: 0 5px; }
   .coop-charge-chip { font-size: var(--fs-xs); padding: 1px 7px; }

@@ -1990,6 +1990,13 @@ function pvpConnect(rawCode: string): void {
   });
 }
 
+/** コピーボタンは、コピーできるコードがあるときだけ押せる見た目にする(2026/12/10 UI点検) */
+function pvpSyncCopyButton(): void {
+  const copyBtn = document.getElementById('pvp-copy-code') as HTMLButtonElement | null;
+  if (!copyBtn) return;
+  copyBtn.disabled = !pvpValidateRoomCode(pvpCodeInput?.value || '').ok;
+}
+
 /** 部屋コードをクリップボードへコピーする (入力欄にある4〜6文字が対象) */
 async function pvpCopyRoomCode(): Promise<void> {
   const validation = pvpValidateRoomCode(pvpCodeInput?.value || '');
@@ -2038,7 +2045,9 @@ function pvpOpen(): void {
   pvpReset();
   pvpSetStatus('部屋を作るか、友だちのコードを入力してください。');
   pvpOverlay.hidden = false;
-  pvpCodeInput?.focus();
+  pvpSyncCopyButton();
+  // タッチ端末では開いた直後にキーボードが出て画面を覆わないよう、細かいポインタのときだけ入力欄へ寄せる
+  if (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: fine)').matches) pvpCodeInput?.focus();
   pvpWarmBackend();
 }
 
@@ -2073,6 +2082,7 @@ function initOnlineRoom(): void {
   document.getElementById('pvp-create-room')?.addEventListener('click', () => {
     const code = pvpGenerateRoomCode();
     if (pvpCodeInput) pvpCodeInput.value = code;
+    pvpSyncCopyButton();
     pvpSetStatus(`部屋コード ${code} を友だちに伝えてください。接続しています…`);
     pvpConnect(code);
   });
@@ -2104,7 +2114,16 @@ function initOnlineRoom(): void {
   pvpCodeInput?.addEventListener('input', () => {
     // H-2: 入力時に大文字化＋生成集合の文字だけ残す(長さは最大6文字)
     pvpCodeInput.value = pvpCodeInput.value.toUpperCase().split('').filter((ch) => PVP_CODE_ALPHABET.includes(ch)).join('').slice(0, PVP_CODE_LENGTH);
+    pvpSyncCopyButton();
   });
+  // Enterキーでも部屋に入れる(2026/12/10 UI点検)
+  pvpCodeInput?.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      pvpJoinFromInput();
+    }
+  });
+  pvpSyncCopyButton();
   pvpBgButton?.addEventListener('click', () => {
     if (!pvpBgPanel) return;
     pvpBgPanel.hidden = !pvpBgPanel.hidden;

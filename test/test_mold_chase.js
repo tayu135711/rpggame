@@ -107,6 +107,32 @@ function run(world, seconds, dtMs = 16) {
   check('動かずに居続けると、カビに当たる(被弾数が上限以内で数えられる)', results[0].hits >= 1 && results[0].hits < 100, `hits=${results[0].hits}`);
 }
 
+// ---- 時刻が巻き戻っても時間が逆行しない ----
+// タブ復帰などで rAF の時刻が巻き戻ると dt が負になり、経過時間が減って
+// 終了が遅れたり物が逆向きに動いたりする。下限0のクランプで止まることを固定する。
+function framesUntilFinish(rewindAtFrame, rewindMs) {
+  const world = makeWorld();
+  world.api.runMoldChase(() => {});
+  let now = world.w.performance.now();
+  let frames = 0;
+  while (world.rafQueue.length && frames < 100000) {
+    const cb = world.rafQueue.shift();
+    now += 16;
+    if (frames === rewindAtFrame) now -= rewindMs; // 時刻の巻き戻し
+    cb(now);
+    frames++;
+    if (world.timers.length >= 1) break;
+  }
+  return frames;
+}
+{
+  const base = framesUntilFinish(-1, 0);
+  const rewound = framesUntilFinish(100, 5000); // 5秒巻き戻す
+  check('時刻が5秒巻き戻っても、終了までのフレーム数がほぼ変わらない(時間が逆行しない)',
+    Math.abs(rewound - base) <= 2, `base=${base} rewound=${rewound}`);
+  check('dt の下限0クランプが入っている', /Math\.max\(0, Math\.min\(0\.05, \(now - last\) \/ 1000\)\)/.test(src));
+}
+
 // ---- 組み込み(ソースの確認) ----
 const maze = read('js/maze-stage14-16.ts');
 const gen = read('js/maze-generate.ts');

@@ -86,7 +86,7 @@ check('ロック中のチップだけ「ロック中」の文字が出る', uiSr
 check('ロックしていないのに「ロック中」と出る古い書き方が残っていない',
   !uiSrc.includes("${i === state.targetIdx ? '・ロック中' : ''}"));
 check('選択中の強調(active)は今まで通り targetIdx で付ける',
-  uiSrc.includes("enemy-target-chip${i === state.targetIdx ? ' active' : ''}"));
+  uiSrc.includes("${i === state.targetIdx ? ' active' : ''}"));
 check('連携攻撃の開始時に isLockedOn を立てる', coopBody.includes('if (battleState) battleState.isLockedOn = true;'));
 check('連携攻撃の終了時に isLockedOn を元へ戻す', coopBody.includes('if (battleState) battleState.isLockedOn = coopPrevLockedOn;'));
 

@@ -21,9 +21,12 @@ function _mrMat(color: number, opts: { roughness?: number; metalness?: number } 
  * 2パーツ構成にしている。獣は栗のイガをイメージした金茶色のたてがみを持つ
  * 白獅子、ライダーは栗の妖精。
  */
-function buildChestnutRiderBoss(opts: { ally?: boolean } = {}) {
+function buildChestnutRiderBoss(opts: { ally?: boolean; phase2?: boolean } = {}) {
   const g = new THREE.Group();
   const ally = !!opts.ally;
+  // 2026/12/10 追加(第2形態「剥けた姿」): 殻が割れて中の栗が見える形。
+  // たてがみは長く金色に、ライダーの殻は左右に開き、中の栗(実)が顔を出す。
+  const phase2 = !!opts.phase2;
 
   /* ---------- 獣本体(マウント) ---------- */
   const furMat   = _mrMat(0xefe4c8, { roughness: 0.75 });
@@ -92,10 +95,12 @@ function buildChestnutRiderBoss(opts: { ally?: boolean } = {}) {
   });
 
   // たてがみ(栗のイガをイメージした、頭〜首まわりに広がる金茶色のトゲ)
+  // 第2形態ではトゲが長く伸びて金色に輝く(剥けた栗の勢い)
   const maneSpikeCount = 13;
   for (let i = 0; i < maneSpikeCount; i++) {
     const ang = (i / maneSpikeCount) * Math.PI * 2;
-    const spike = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.32 + Math.random() * 0.1, 5), maneMat);
+    const spike = new THREE.Mesh(new THREE.ConeGeometry(0.05, (phase2 ? 0.46 : 0.32) + Math.random() * 0.1, 5),
+      phase2 ? _mrMat(0xe8a83a, { roughness: 0.4, metalness: 0.25 }) : maneMat);
     const rx = Math.cos(ang) * 0.3, rz = Math.sin(ang) * 0.24;
     spike.position.set(rx, 0.94 + Math.sin(ang) * 0.08, 0.32 + rz * 0.4);
     spike.rotation.z = -rx * 1.6;
@@ -138,18 +143,36 @@ function buildChestnutRiderBoss(opts: { ally?: boolean } = {}) {
   const rider = new THREE.Group();
   const shellMat = _mrMat(0x6b3a1e, { roughness: 0.4, metalness: 0.15 });
   const bellyMat = _mrMat(0xe8d2a0, { roughness: 0.6 });
-  const shell = new THREE.Mesh(new THREE.SphereGeometry(0.19, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.72), shellMat);
-  shell.position.y = 0.16;
-  rider.add(shell);
-  const belly = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.42), bellyMat);
-  belly.position.set(0, 0.1, 0.05);
-  belly.rotation.x = -0.1;
-  rider.add(belly);
+  if (!phase2) {
+    const shell = new THREE.Mesh(new THREE.SphereGeometry(0.19, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.72), shellMat);
+    shell.position.y = 0.16;
+    rider.add(shell);
+    const belly = new THREE.Mesh(new THREE.SphereGeometry(0.15, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.42), bellyMat);
+    belly.position.set(0, 0.1, 0.05);
+    belly.rotation.x = -0.1;
+    rider.add(belly);
+  } else {
+    // 第2形態: 殻が左右に割れて開き、中の栗(実)が黄金に輝いて顔を出す
+    const kernelMat = _mrMat(0x8a5524, { roughness: 0.25, metalness: 0.3 });
+    const kernel = new THREE.Mesh(new THREE.SphereGeometry(0.17, 12, 10), kernelMat);
+    kernel.scale.set(1, 1.15, 1);
+    kernel.position.y = 0.17;
+    rider.add(kernel);
+    const kernelTop = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.45), bellyMat);
+    kernelTop.position.y = 0.3;
+    rider.add(kernelTop);
+    [-1, 1].forEach(side => {
+      const half = new THREE.Mesh(new THREE.SphereGeometry(0.2, 10, 8, side < 0 ? Math.PI / 2 : -Math.PI / 2, Math.PI, 0, Math.PI * 0.72), shellMat);
+      half.position.set(side * 0.1, 0.14, 0);
+      half.rotation.z = side * 0.95; // 殻が外へ開く
+      rider.add(half);
+    });
+  }
   // 葉っぱの芽(このゲーム内の食べ物モンスターに共通の「頭の芽」モチーフ)
   const leafMat = _mrMat(0x4a8a3a, { roughness: 0.7 });
   [[-0.05, 0.15], [0.05, 0.1]].forEach(([rz, ry], i) => {
-    const leaf = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.16, 4), leafMat);
-    leaf.position.set(0, 0.32 + ry!, rz!);
+    const leaf = new THREE.Mesh(new THREE.ConeGeometry(0.045, phase2 ? 0.22 : 0.16, 4), leafMat);
+    leaf.position.set(0, (phase2 ? 0.4 : 0.32) + ry!, rz!);
     leaf.rotation.z = i === 0 ? -0.3 : 0.35;
     rider.add(leaf);
   });
@@ -171,8 +194,17 @@ function buildChestnutRiderBoss(opts: { ally?: boolean } = {}) {
   rider.position.set(0, 0.78, 0.12); // 獣の背(たてがみの少し後ろ)にまたがる
   g.add(rider);
 
+  // 第2形態は黄金のオーラで「剥けた栗」の輝きを出す
+  if (phase2 && typeof addAuraRing === 'function') addAuraRing(g, 0xffb84d, 0.02, 1.2);
+
   return g;
 }
+
+/** マロンライダー第2形態(剥けた姿)。BOSS_PHASE2_CONFIGS の phase2BuildName から呼ばれる */
+function buildChestnutRiderBossPeeled() {
+  return buildChestnutRiderBoss({ phase2: true });
+}
+(window as any).buildChestnutRiderBossPeeled = buildChestnutRiderBossPeeled;
 
 /** マロンライダー(なかま/evolved扱い)。オーラリングを追加するだけの簡易差分 */
 function buildChestnutRiderBossEvolved(opts = {}) {

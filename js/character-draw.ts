@@ -261,6 +261,13 @@ function interpolateAllyDrawBaseHp(clearedStageNo: number): number {
 
 /** 島の「おえかき小屋」が今使えるか(使えるなら該当チャージを、ロック中なら次の解放条件を返す) */
 function getAllyDrawHutStatus(): { available: AllyDrawExtraCharge | null; nextLocked: AllyDrawExtraCharge | null } {
+  // 2026/12/10 追加(実機指摘「お絵かき小屋を開くと戻れない」対応の安全網):
+  // 導入は戻るなしで必ず描く形だが、先に仲間を捕まえてパーティが埋まる等で導入が
+  // 発火しなかった場合でも、小屋からはじめての仲間を描けるようにしておく。
+  // 完了フラグ drawnFirstAlly が立つのは描いて加入したときだけ(onRecruit 経由)
+  if (typeof storyFlags === 'undefined' || !storyFlags.drawnFirstAlly) {
+    return { available: { requiredStageNo: 0, usedFlag: 'drawnFirstAlly', pendingRevealFlag: 'drawnFirstAllyPendingReveal' }, nextLocked: null };
+  }
   const cleared = getHighestClearedStageNo();
   for (const charge of ALLY_DRAW_EXTRA_CHARGES) {
     const used = typeof storyFlags !== 'undefined' && !!storyFlags[charge.usedFlag];
@@ -300,6 +307,13 @@ let allyDrawOnComplete: (() => void) | null = null;
  * もう1体描けてしまう。加入と同じセーブにフラグを乗せるために使う。
  */
 let allyDrawOnRecruit: (() => void) | null = null;
+
+/**
+ * 2026/12/10 追加(実機指摘「お絵かき小屋を開くと戻れない」): 描かずに閉じたときのコールバック。
+ * 閉じる場合は加入も使用済みフラグも進めず、onComplete の代わりにこちらを呼ぶ
+ * (未指定なら onComplete を呼ぶ。小屋側の onComplete はセーブとラベル更新だけなので安全)。
+ */
+let allyDrawOnCancel: (() => void) | null = null;
 /** 属性ごとの必殺技の仮名 */
 const ALLY_DRAW_SKILL_NAMES: Record<ElementKey, string> = {
   fire:   'ラクガキファイア',
@@ -453,13 +467,13 @@ function buildDrawnAllySkillByEffect(
         return {
           role: 'debuff', name: 'からみつきラクガキ', bindTarget: true, hitRate: 1,
           target: 'single', mpCost: 9, effectElement, motion: 'debuff',
-          desc: 'たくさんの線で、敵1体の動きを止める',
+          desc: 'たくさんの線で、敵1体の動きを必ず止める',
         };
       }
       return {
-        role: 'debuff', name: 'にじみラクガキ', atkDebuffMult: 0.75, debuffTurns: 2, hitRate: 0.9,
+        role: 'debuff', name: 'にじみラクガキ', atkDebuffMult: 0.75, debuffTurns: 2, hitRate: 0.95,
         target: 'single', mpCost: 9, effectElement, motion: 'debuff',
-        desc: 'にじんだ絵の力で、敵1体のこうげき力を2ターン下げる',
+        desc: 'にじんだ絵の力で、95%の確率で敵1体のこうげき力を2ターン下げる',
       };
     case 'guard':
       return {
@@ -1377,20 +1391,26 @@ function buildDrawnAllyBlobModel(visual: DrawnAllyVisual): any {
 function updateAllyDrawHutButtonLabel(): void {
   const btn = document.getElementById('btn-open-ally-draw-hut');
   if (!btn) return;
-  // ボタンは「ラベル+説明」の2段構造なので、状態表示はラベルだけを差し替える
+  // ボタンは「ラベル+説明」の2段構造。名前はラベルに残し、状態は説明文で伝える
+  // (2026/12/10 UI点検: 長い状態文をラベルに入れると折り返して読みにくかった)
   const labelEl = btn.querySelector<HTMLElement>('.menu-btn-label');
+  const descEl = btn.querySelector<HTMLElement>('.menu-btn-desc');
   const setLabel = (text: string) => {
     if (labelEl) labelEl.textContent = text; else btn.textContent = text;
   };
+  const setDesc = (text: string) => {
+    if (descEl) descEl.textContent = text;
+  };
   const status = getAllyDrawHutStatus();
+  setLabel('おえかき小屋');
   if (status.available) {
-    setLabel('おえかき小屋');
+    setDesc('仲間を描いて増やす');
     btn.classList.remove('locked');
   } else if (status.nextLocked) {
-    setLabel(`おえかき小屋(ステージ${status.nextLocked.requiredStageNo}クリアで解放)`);
+    setDesc(`ステージ${status.nextLocked.requiredStageNo}クリアで解放`);
     btn.classList.add('locked');
   } else {
-    setLabel('おえかき小屋(つかいきった)');
+    setDesc('思いつく子は描ききった');
     btn.classList.add('locked');
   }
 }
@@ -1684,8 +1704,11 @@ function refreshAllyDrawHintAfterStroke(): void {
 /**
  * お絵かきイベントを開始する(island-scene.tsから呼ばれる)。
  * @param onComplete - 仲間がパーティに加入し、モーダルが閉じたあとに呼ばれる
+ * @param onCancel - 描かずに閉じたときに呼ばれる(未指定なら onComplete を呼ぶ)
+ * @param allowClose - 描かずに閉じられるか。導入(はじめての仲間)は戻るなしの現行どおり false
+ *                     (2026/12/10 ユーザー決定)。通常の小屋は true
  */
-function startCharacterDrawEvent(onComplete: () => void, onRecruit?: () => void): void {
+function startCharacterDrawEvent(onComplete: () => void, onRecruit?: () => void, onCancel?: () => void, allowClose: boolean = true): void {
   const modal = document.getElementById('ally-draw-modal');
   if (!modal) { onComplete(); return; } // モーダルが無い環境では機能自体をスキップする
 
@@ -1701,6 +1724,9 @@ function startCharacterDrawEvent(onComplete: () => void, onRecruit?: () => void)
   allyDrawRedoStack.length = 0;
   allyDrawOnComplete = onComplete;
   allyDrawOnRecruit = onRecruit || null;
+  allyDrawOnCancel = onCancel || null;
+  const closeBtn = document.getElementById('btn-ally-draw-close');
+  if (closeBtn) closeBtn.style.display = allowClose ? '' : 'none';
 
   const nameInput = document.getElementById('ally-draw-name-input') as HTMLInputElement | null;
   if (nameInput) nameInput.value = '';
@@ -1718,9 +1744,32 @@ function startCharacterDrawEvent(onComplete: () => void, onRecruit?: () => void)
   modal.classList.add('show');
   const ctx = setupAllyDrawCanvas();
   updateAllyDrawHint();
-  if (!ctx) { modal.classList.remove('show'); onComplete(); }
+  // 描画できない環境では「描かずに閉じた」扱いにし、完了フラグを進めない
+  if (!ctx) closeAllyDrawEvent();
 }
 window.startCharacterDrawEvent = startCharacterDrawEvent;
+
+/**
+ * 描かずに閉じる(2026/12/10 追加)。加入も使用済みフラグも進めない。
+ * 導入(はじめての仲間)では閉じるボタン自体を出さないため、ここには来ない。
+ */
+function closeAllyDrawEvent(): void {
+  const modal = document.getElementById('ally-draw-modal');
+  if (modal) modal.classList.remove('show');
+  const formEl = document.getElementById('ally-draw-form');
+  const revealEl = document.getElementById('ally-draw-reveal');
+  if (formEl) formEl.style.display = '';
+  if (revealEl) revealEl.classList.remove('show');
+  allyDrawState.drawing = false;
+  const cancel = allyDrawOnCancel;
+  const complete = allyDrawOnComplete;
+  allyDrawOnCancel = null;
+  allyDrawOnComplete = null;
+  allyDrawOnRecruit = null;
+  if (cancel) cancel();
+  else if (complete) complete();
+}
+window.closeAllyDrawEvent = closeAllyDrawEvent;
 
 /**
  * 「できた！」確定時: キャンバスを解析してステータス・属性・見た目を決定し、
@@ -1800,11 +1849,22 @@ function playAllyDrawBirthReveal(fighter: Fighter, onDone: () => void, revealInf
     if (typeof SFX !== 'undefined' && SFX.captureSuccess) SFX.captureSuccess();
   }, 250);
 
-  setTimeout(() => {
+  // 2026/12/10 UI点検: 評価文の長さに応じて読める時間を伸ばし、タップでも進めるようにした。
+  // 最短は従来どおり3600ms。長文でも7000msで自動で進む。
+  const revealTextLength = [evalEl, featuresEl, growthEl, personalityEl, skillEl]
+    .reduce((sum, el) => sum + (el && el.textContent ? el.textContent.length : 0), 0);
+  const revealDurationMs = Math.max(3600, Math.min(7000, 3600 + revealTextLength * 18));
+  let revealFinished = false;
+  const finishReveal = () => {
+    if (revealFinished) return;
+    revealFinished = true;
+    revealEl.removeEventListener('click', finishReveal);
     revealEl.classList.remove('show');
     if (formEl) formEl.style.display = ''; // 次にこのイベントを開いた時のために戻す
     onDone();
-  }, 3600); // 2026/12/09 変更: AI評価の表示が増えたため、読める長さに延長(2800→3600)
+  };
+  revealEl.addEventListener('click', finishReveal);
+  setTimeout(finishReveal, revealDurationMs);
 }
 
 // AI説明の属性(英語)をゲームの属性へ対応づける。合わないものは null(ルール判定を使う)
@@ -2189,6 +2249,22 @@ async function finishCharacterDraw(): Promise<void> {
   document.getElementById('btn-ally-draw-undo')?.addEventListener('click', undoAllyDraw);
   document.getElementById('btn-ally-draw-redo')?.addEventListener('click', redoAllyDraw);
 
+  // 2026/12/10 追加(実機指摘「開くと戻れない」): 描かずに戻れる「とじる」。
+  // 描きかけがあるときは確認を挟み、完成処理中(AI評価待ち)は閉じられないようにする
+  document.getElementById('btn-ally-draw-close')?.addEventListener('click', () => {
+    if ((doneBtn as any).dataset.finishing === '1') return;
+    if (allyDrawState.drawnLength <= 0 || typeof (window as any).openConfirmDialog !== 'function') { closeAllyDrawEvent(); return; }
+    (window as any).openConfirmDialog({
+      id: 'ally-draw-close-confirm',
+      message: '描いたものは保存されません。\nとじて、島にもどりますか？',
+      yesLabel: 'とじる',
+      noLabel: '描きつづける',
+      initialFocus: 'no',
+      keyboardFollowsFocus: true,
+      onYes: closeAllyDrawEvent,
+    });
+  });
+
   doneBtn.addEventListener('click', () => {
     if (allyDrawState.drawnLength < ALLY_DRAW_MIN_LENGTH) {
       if (typeof showToast === 'function') showToast('なにか書こう！');
@@ -2214,10 +2290,13 @@ async function finishCharacterDraw(): Promise<void> {
     (doneBtn as any).dataset.finishing = '1';
     // 2026/12/09 追加: AI評価の待ち時間(数秒〜十数秒)が無反応に見えないよう、
     // 完了ボタンの文字を「みてるよ」表示に変えておく
+    // 2026/12/10 UI点検: 押せない見た目もそろえる(disabled)
     const doneBtnLabel = doneBtn.textContent;
     doneBtn.textContent = 'AIが絵をみてるよ…';
+    (doneBtn as HTMLButtonElement).disabled = true;
     void finishCharacterDraw().finally(() => {
       (doneBtn as any).dataset.finishing = '';
+      (doneBtn as HTMLButtonElement).disabled = false;
       doneBtn.textContent = doneBtnLabel;
     });
   });

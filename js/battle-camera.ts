@@ -178,7 +178,10 @@ function updateIdleCameraForEnemyCount(enemyCount: number, allyCountArg: number 
   // 2026/12/03 変更: 敵の列が奥へ下がった分、待機カメラの注視点も敵側へ 0.3 寄せる
   // (位置はそのまま。画の中心が敵の列に来るようにする)。
   if (totalSpread >= 7) {
-    BATTLE_CAM_IDLE_POS.set(0, 3.05 + sizePullback * 0.62, 5.0 + sizePullback);
+    // 2026/12/10 追加(協力16体): 味方が2列になる人数では、少し高く・引いて
+    // 奥の列とボスが手前の列に隠れにくい画にする(カメラの流れ自体は従来どおり)。
+    const crowdPull = allyCount >= 13 ? 1.6 : allyCount >= 9 ? 0.9 : 0;
+    BATTLE_CAM_IDLE_POS.set(0, 3.05 + sizePullback * 0.62 + crowdPull * 0.5, 5.0 + sizePullback + crowdPull);
     BATTLE_CAM_IDLE_LOOK.set(0, 1.2, -3.3);
   } else if (totalSpread >= 5) {
     BATTLE_CAM_IDLE_POS.set(0, 2.75 + sizePullback * 0.58, 4.15 + sizePullback);
@@ -264,6 +267,13 @@ function updateCommandShoulderCameraTarget(): void {
  */
 function battleAllyRowExtent(allyCount: number): number {
   const n = Math.max(1, Math.floor(allyCount) || 1);
+  // 2026/12/10 追加(協力16体): 配置側(battle-scene.ts)の2列配置と同じ式にする。
+  // 奥の列の半間隔ずらし分も端の広がりに含める。
+  if (n >= 7) {
+    const rowCount = Math.ceil(n / 2);
+    const spacing = Math.min(1.05, 6.4 / rowCount);
+    return ((rowCount - 1) / 2) * spacing + spacing / 2 + 1.0;
+  }
   const spacing = Math.min(1.05, 4.6 / n);
   return ((n - 1) / 2) * spacing + 1.0;
 }
@@ -577,6 +587,7 @@ interface CineShot {
   avoidBoxes?: any[];    // カメラが中に入ってはいけないモデルの箱(カット開始時に測る。移行中の通過防止用)
   avoidModels?: any[];   // 毎フレーム箱を測り直す対象(技を出す本人・映す相手。動くため)
   minLookDist?: number;  // 注視点までの最小距離(近すぎて相手の体で画面が埋まるのを防ぐ下限)
+  maxCamZ?: number;      // カメラzの上限(着弾で味方の列より前から撮るための頭打ち)
 }
 const cine: { active: boolean; shot: CineShot | null; baseFov: number; expireAt: number; fx: boolean } =
   { active: false, shot: null, baseFov: 0, expireAt: 0, fx: false };
@@ -914,6 +925,9 @@ function cineComputePose(now: number): void {
   }
   // 注視点への近づきすぎを防ぐ(押し出しのあとに判定し、最後に距離を保証する)
   cineEnforceMinLookDistance(cinePos, cineLook, s.minLookDist || 0);
+  // 着弾では味方の列より前という制約を最後に保証する(押し戻しで列を越えたら列の位置で止める。
+  // 距離で稼げない分は画角の広さで補う設計のため、列の制約を優先する)
+  if (typeof s.maxCamZ === 'number' && cinePos.z > s.maxCamZ) cinePos.z = s.maxCamZ;
 
   // 着弾の瞬間的なズームキック (ヒット時に一瞬画角をキュッと絞り、反動で余韻を残す)
   let fovKick = 0;
@@ -964,6 +978,7 @@ function cineCut(kind: string, opts: any = {}): void {
   let fromPos: any, toPos: any, fromLook: any, toLook: any;
   let fromFov = cam.fov, toFov = cam.fov, dur = opts.dur || 600, lines = false, impact = false;
   let minLookDist = 0;
+  let impactMaxZ: number | undefined;
 
   if (kind === 'face' && opts.caster) {
     if (facing === -1) cineFaceForward(opts.caster);
@@ -1040,13 +1055,17 @@ function cineCut(kind: string, opts: any = {}): void {
     // 列を越えない範囲で注視点までの距離の下限を決める。列を越えて押し戻すと
     // 手前の味方の体で敵が隠れてしまうため。距離で稼げない分は画角を広げて、
     // 敵の体で画面が埋まらないようにする(寄る→命中→引くの流れは変えない)。
+    // 始点・終点の両方で頭打ちを計算し、小さい方を採る(途中の姿勢でも列を越えないため)。
     let effDist = toPos.distanceTo(fromLook);
     if (limitZ !== undefined) {
-      const dz = toPos.z - fromLook.z;
-      if (dz > 0.01) {
-        const cap = effDist * Math.max(0, (limitZ - fromLook.z) / dz);
-        if (cap > 0) minLookDist = Math.min(minLookDist, cap);
-      }
+      impactMaxZ = limitZ;
+      const capFor = (p: any): number => {
+        const dz = p.z - fromLook.z;
+        if (dz <= 0.01) return Infinity;
+        return p.distanceTo(fromLook) * Math.max(0, (limitZ - fromLook.z) / dz);
+      };
+      const cap = Math.min(capFor(fromPos), capFor(toPos)) * 0.97;
+      if (cap > 0 && isFinite(cap)) minLookDist = Math.min(minLookDist, cap);
     }
     effDist = Math.max(effDist, minLookDist);
     // 近いときは画角を広げて、敵の全身がおさまるようにする(近づくほど広角)
@@ -1079,6 +1098,11 @@ function cineCut(kind: string, opts: any = {}): void {
     : [...(opts.targets || [])];
   const avoided = cineAvoidOcclusion(fromPos, toPos, fromLook, excludes.filter(Boolean));
   fromPos = avoided.from; toPos = avoided.to;
+  // 遮蔽回避の置き直しでも味方の列より後ろへ出ないようにする(着弾のみ)
+  if (impactMaxZ !== undefined) {
+    if (fromPos.z > impactMaxZ) fromPos.z = impactMaxZ;
+    if (toPos.z > impactMaxZ) toPos.z = impactMaxZ;
+  }
 
   if (!cine.active) cine.baseFov = cineFovBack ? cineFovBack.to : cam.fov;
   cineFovBack = null;
@@ -1109,6 +1133,7 @@ function cineCut(kind: string, opts: any = {}): void {
     avoidBoxes: cineCollectAvoidBoxes(excludes.filter(Boolean)),
     avoidModels: excludes.filter(Boolean),
     minLookDist,
+    maxCamZ: impactMaxZ,
   };
   cineComputePose(now);
   // 着弾(blendMs=0)は一瞬で切り替える。着弾の数値ポップアップはこの位置を基準に出るため、すぐ反映する。

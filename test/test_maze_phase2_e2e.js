@@ -174,6 +174,15 @@ async function drainDialogues(timeoutMs = 30000) {
     // 戦闘後モーダル(図鑑登録・レベルアップ・勝利リザルト等)が残っていたら先に捌く
     // (汎用確認は閉じない: 港の出発確認など、文脈側で答えるべき確認が開いている場合がある)
     if (await pumpBattleModals({ dismissConfirm: false })) { quietSince = null; continue; }
+    // 金の宝箱の発表中や遷移ロード中は会話が「開始待ち」で控えている(開いてはいない)。
+    // その間に「静か」と判定して抜けると、後から開いた会話が捌かれず後段の判定を汚す
+    // (smoke版のガードを移植。予約は350〜400ms後＋ロード中は再試行するため、
+    // 静止1秒だけではタイマーの発火遅れをすり抜けることがある)
+    if (ev(`(typeof isDialogueStartPending === 'function' && isDialogueStartPending()) || !!(document.getElementById('golden-chest-fx') && document.getElementById('golden-chest-fx').classList.contains('show')) || (typeof isTransitionLoadingVisible === 'function' && isTransitionLoadingVisible())`)) {
+      quietSince = null;
+      await sleep(120);
+      continue;
+    }
     if (ev(`typeof dialogueOpen !== 'undefined' && dialogueOpen`)) {
       quietSince = null;
       ev(`advanceDialogue();`);
@@ -328,13 +337,25 @@ async function waitForBattleStart(label, timeoutMs = 30000) {
 
 /** ゲートの確認が出るまで待つ。途中でエンカウントしたら戦闘を片付けて待ち直す */
 async function waitForGateConfirm(label, timeoutMs = 30000) {
-  const t0 = Date.now();
+  let deadline = Date.now() + timeoutMs;
   let lastNudge = 0;
-  while (Date.now() - t0 < timeoutMs) {
-    if (ev(`typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen`)) return;
+  while (Date.now() < deadline) {
+    // 偽の出口も同じ文面の確認を出すため、「確認が開いている」だけでは
+    // 本物のゲート確認と取り違える(はいを押すと入口へ戻される)。
+    // 本物のゲートが開いた印(bossGate.promptOpen)で判別し、
+    // 別の確認は「やめる」で閉じて待ち直す。
+    if (ev(`typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen`)) {
+      if (ev(`typeof bossGate !== 'undefined' && bossGate && bossGate.promptOpen === true`)) return;
+      click('#btn-generic-confirm-no');
+      await sleep(200);
+      continue;
+    }
     if (ev(`typeof battleState !== 'undefined' && !!battleState`)) {
+      // 戦闘時間は待ち予算から除外する(戦闘で予算を使い切って誤タイムアウトしない)
+      const battleStart = Date.now();
       await driveBattle(() => '#btn-normal-atk', 120000);
       await drainDialogues(8000);
+      deadline += Date.now() - battleStart;
       continue;
     }
     await pumpBattleModals({ dismissConfirm: false });
@@ -349,7 +370,15 @@ async function waitForGateConfirm(label, timeoutMs = 30000) {
           if (typeof closeIslandOverlay === 'function') closeIslandOverlay(); else io.style.display = 'none';
         }
       })();`);
-      ev(`player.position.set(bossGate.x - 9, 0, bossGate.z - 9);`);
+      // 退避先が偽の出口の近く(発火距離2.0)だと罠の確認が開いてしまうため、
+      // 偽の出口から離れた候補を選ぶ
+      ev(`(() => {
+        const gx = bossGate.x, gz = bossGate.z;
+        const cands = [[gx - 9, gz - 9], [gx + 9, gz - 9], [gx - 9, gz + 9], [gx + 9, gz + 9], [gx, gz + 12]];
+        const fes = (typeof fakeExits !== 'undefined' && Array.isArray(fakeExits)) ? fakeExits.filter(f => !f.used) : [];
+        const spot = cands.find(([x, z]) => fes.every(f => Math.hypot(x - f.x, z - f.z) > 4)) || cands[0];
+        player.position.set(spot[0], 0, spot[1]);
+      })();`);
       ev(`(() => { const io = document.getElementById('island-overlay'); if (io && typeof currentMapMode !== 'undefined' && currentMapMode === 'stage') io.style.display = 'none'; })();`);
       await sleep(700);
       ev(`player.position.set(bossGate.x, 0, bossGate.z - (bossGate.kind === 'stairs' ? 1.0 : 0));`); // 階段は踊り場
@@ -583,14 +612,17 @@ function teleport(x, z) {
 }
 /** 戦闘が始まっていたら倒し、会話・モーダルを捌きながら条件を待つ */
 async function fieldSettle(desc, cond, timeoutMs = 90000) {
-  const t0 = Date.now();
+  let deadline = Date.now() + timeoutMs;
   for (;;) {
     let ok = false;
     try { ok = typeof cond === 'string' ? !!ev(cond) : !!(await cond()); } catch (e) { ok = false; }
     if (ok) return true;
-    if (Date.now() - t0 > timeoutMs) throw new Error(`タイムアウト(${desc}) 状態=${dumpState()}`);
+    if (Date.now() > deadline) throw new Error(`タイムアウト(${desc}) 状態=${dumpState()}`);
     if (ev(`typeof battleState !== 'undefined' && !!battleState`)) {
+      // 戦闘時間は待ち予算から除外する(戦闘で予算を使い切って誤タイムアウトしない)
+      const battleStart = Date.now();
       await driveBattle(() => '#btn-normal-atk', 180000);
+      deadline += Date.now() - battleStart;
       continue;
     }
     if (await pumpBattleModals()) continue;
@@ -607,19 +639,62 @@ async function pressZAt(x, z) {
 }
 /** 条件が満たされるまで、座標へ移動してZを押し直す (戦闘が割り込んだら倒して再試行) */
 async function pressZUntil(x, z, cond, desc, timeoutMs = 90000) {
-  const t0 = Date.now();
+  let deadline = Date.now() + timeoutMs;
   for (;;) {
     let ok = false;
     try { ok = !!ev(cond); } catch (e) { ok = false; }
     if (ok) return true;
-    if (Date.now() - t0 > timeoutMs) throw new Error(`タイムアウト(${desc}) 状態=${dumpState()}`);
+    if (Date.now() > deadline) throw new Error(`タイムアウト(${desc}) 状態=${dumpState()}`);
     if (ev(`typeof battleState !== 'undefined' && !!battleState`)) {
+      // 戦闘時間は待ち予算から除外する(戦闘で予算を使い切って誤タイムアウトしない)
+      const battleStart = Date.now();
       await driveBattle(() => '#btn-normal-atk', 180000);
+      deadline += Date.now() - battleStart;
       continue;
     }
     if (await pumpBattleModals()) continue;
     if (await pumpLateModals()) continue;
     await pressZAt(x, z);
+  }
+}
+/**
+ * 隠し落とし穴に落ちて小部屋へ入るまで待つ。
+ * 調べる操作の最中に落下が完了していることがあるため、中心への移動は
+ * 「まだ落ちていない」ことを同じ ev の中で確認してから行う
+ * (落ちたあとに中心へ戻すと、落とし穴は無効化されたまま再武装されず
+ *  永遠に落ちられなくなる)。判定は着地点そのものへの到達で見る。
+ */
+async function fallIntoPitfall(pitId, desc, timeoutMs = 60000) {
+  let deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const st = ev(`(() => {
+      const pit = (typeof hiddenPitfalls !== 'undefined') ? hiddenPitfalls.find(p => p.id === '${pitId}') : null;
+      if (!pit) return null;
+      const dLand = Math.hypot(player.position.x - pit.landingX, player.position.z - pit.landingZ);
+      const dPit = Math.hypot(player.position.x - pit.x, player.position.z - pit.z);
+      return { x: pit.x, z: pit.z, armed: pit.armed, falling: pit.fallT >= 0, dLand, dPit };
+    })()`);
+    if (!st) throw new Error(`落とし穴が無い: ${pitId}`);
+    if (st.dLand < 2.5) return true; // 小部屋の着地点に居る = 落下完了
+    if (Date.now() > deadline) throw new Error(`タイムアウト(${desc}) 状態=${dumpState()} pit=${JSON.stringify(st)}`);
+    if (ev(`typeof battleState !== 'undefined' && !!battleState`)) {
+      // 戦闘時間は待ち予算から除外する(戦闘で予算を使い切って誤タイムアウトしない)
+      const battleStart = Date.now();
+      await driveBattle(() => '#btn-normal-atk', 180000);
+      deadline += Date.now() - battleStart;
+      continue;
+    }
+    if (await pumpBattleModals()) continue;
+    if (await pumpLateModals()) continue;
+    if (!st.falling) {
+      if (st.armed && st.dPit >= 1.1) {
+        teleport(st.x, st.z); // 判定範囲へ入る
+      } else if (!st.armed && st.dPit <= 3) {
+        // 無効化されたまま中心近くに居ると再武装されない。一度離れて再武装させる
+        teleport(st.x + 4, st.z);
+      }
+    }
+    await sleep(150);
   }
 }
 /** 宝箱をIDで開ける */
@@ -632,12 +707,22 @@ async function openChestById(id) {
 }
 /** 階段ゲートで次の階へ進む */
 async function goStairs(nextFloorExpr) {
-  const g = ev(`({ x: bossGate.x, z: bossGate.z })`);
-  teleport(g.x, g.z + 1.6);
-  await waitForGateConfirm('階段の確認が出る', 30000);
-  click('#btn-generic-confirm-yes');
-  await fieldSettle('次の階へ進む', nextFloorExpr, 60000);
-  await drainDialogues(12000);
+  // 確認の「はい」を取りこぼすと遷移が始まらず60秒タイムアウトになるため、
+  // 次の階へ進むまで「ゲート前へ置き直す→確認→はい」を繰り返す
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const g = ev(`({ x: bossGate.x, z: bossGate.z })`);
+    teleport(g.x, g.z + 1.6);
+    await waitForGateConfirm('階段の確認が出る', 30000);
+    click('#btn-generic-confirm-yes');
+    try {
+      await fieldSettle('次の階へ進む', nextFloorExpr, attempt === 2 ? 60000 : 20000);
+      await drainDialogues(12000);
+      return;
+    } catch (e) {
+      if (attempt === 2) throw e;
+      await drainDialogues(8000);
+    }
+  }
 }
 /** ボスゲートからボス戦に入って勝つ */
 async function winBossBattle() {
@@ -661,8 +746,9 @@ async function openBossRewardAndReturn(stageNo) {
     `chests.some(c => c.id === 'stage${stageNo}-boss-reward-chest' || (c.isBossReward && !c.opened))`, 60000);
   const pos = ev(`(() => { const c = chests.find(c => c.isBossReward && !c.opened) || chests.find(c => c.id === 'stage${stageNo}-boss-reward-chest'); return c ? { x: c.mesh.position.x, z: c.mesh.position.z, id: c.id } : null; })()`);
   if (pos) {
-    await pressZAt(pos.x, pos.z + 0.8);
-    await fieldSettle('ボス報酬を開ける', `openedChestIds.has('${pos.id}')`, 60000);
+    // 宝箱はZの押し始め(エッジ)で開くため、負荷でフレームが遅れると1回の押下を取りこぼす。
+    // 通常宝箱(openChestById)と同じく、開くまで押し直す
+    await pressZUntil(pos.x, pos.z + 0.8, `openedChestIds.has('${pos.id}')`, 'ボス報酬を開ける', 60000);
   }
   // クリア帰還が自動で進まなければ探索メニューから帰る
   const returned = await Promise.race([
@@ -688,7 +774,9 @@ async function openBossRewardAndReturn(stageNo) {
     ev(`(() => { let s = 20261209 >>> 0; Math.random = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; })()`);
     ev(`window.battleTimeScale = 4;`);
     ev(`for (const k in SFX) { if (typeof SFX[k] === 'function') SFX[k] = () => {}; }`);
-    ev(`(() => { try { const t = getLoginBonusDate(); loginBonusLastDate = t; loginBonusDismissedDate = t; } catch (e) {} })();`);
+    // ログインボーナスは遠未来日付で抑制する。今日の日付だと実行中にJST深夜0時を
+    // 跨いだときモーダルがキューに入って後段の判定を崩す(判定は単調ガードのため遠未来でよい)
+    ev(`(() => { try { loginBonusLastDate = '2999-01-01'; loginBonusDismissedDate = '2999-01-01'; } catch (e) {} })();`);
 
     console.log('\n[タイトル → 新規開始 → 島]');
     click('#btn-title-new');
@@ -793,8 +881,7 @@ async function openBossRewardAndReturn(stageNo) {
     check('隠し(深): 竹の影がある', !!bamboo);
     if (bamboo) {
       await pressZUntil(bamboo.x, bamboo.z, `!!storyFlags['stage2-f2-bamboo-shadow']`, '竹の影を調べた');
-      teleport(bamboo.x, bamboo.z);
-      await fieldSettle('落とし穴に落ちる', `player.position.z > ${bamboo.z} + 4`, 30000);
+      await fallIntoPitfall('stage2-f2-bamboo-pitfall', '落とし穴に落ちる');
       check('隠し(深): 落とし穴の先の小部屋に落ちた', true, dumpState());
       const door2f2 = ev(`(() => { const d = nutritionDoors.find(d => d.id === 'stage2-f2-nutrition-door'); return d ? { x: d.x, z: d.z } : null; })()`);
       if (door2f2) {
@@ -812,6 +899,8 @@ async function openBossRewardAndReturn(stageNo) {
 
     healPartyFull();
     await winBossBattle();
+    // 戦闘終了を代理条件にせず、クリア記録そのものが書かれるまで待つ
+    await fieldSettle('ステージ2: クリア記録', `openedChestIds.has('stage-cleared:2')`, 60000);
     check('ステージ2: ボスを倒してクリア記録が残る', ev(`openedChestIds.has('stage-cleared:2')`), dumpState());
     await openBossRewardAndReturn(2);
     check('ステージ2: 島へ帰還した', ev(`typeof currentStageNo === 'undefined' || currentStageNo !== 2 || currentMapMode === 'island'`) || isShown(document.getElementById('island-overlay')), dumpState());
@@ -854,18 +943,29 @@ async function openBossRewardAndReturn(stageNo) {
         await drainDialogues(8000);
         ev(`(() => {
           window.__camMinDiff = Infinity;
+          window.__camSamples = 0;
           window.__camOn = true;
           const loop = () => {
-            if (window.__camOn) window.__camMinDiff = Math.min(window.__camMinDiff, camera.position.z - player.position.z);
+            if (window.__camOn) {
+              window.__camSamples++;
+              window.__camMinDiff = Math.min(window.__camMinDiff, camera.position.z - player.position.z);
+            }
             requestAnimationFrame(loop);
           };
           requestAnimationFrame(loop);
           window.keys['s'] = true;
         })()`);
-        await sleep(3500);
+        // 固定時間ではなく、十分なサンプル数が取れるまで押し続ける(負荷でフレームが遅れると
+        // 固定3.5秒ではサンプルが十数件しか取れず、判定の根拠が薄くなるため)
+        {
+          const t0 = Date.now();
+          while (ev(`window.__camSamples`) < 30 && Date.now() - t0 < 15000) await sleep(150);
+        }
         ev(`window.keys['s'] = false;`);
         await sleep(200);
         const minDiff = ev(`window.__camMinDiff`);
+        // フレーム欠落時にサンプル0件のまま空虚に合格しないよう、測れた回数も確認する
+        check('壁際操作: カメラのサンプルが十分に取れている(S保持中)', ev(`window.__camSamples`) >= 20, `サンプル=${ev(`window.__camSamples`)}`);
         check('壁際操作: 南壁へ押し続けてもカメラが北へ回らない(視点反転なし)',
           typeof minDiff === 'number' && minDiff > 1.5, `最小z差=${minDiff}`);
         const zBeforeW = ev(`player.position.z`);
@@ -884,13 +984,17 @@ async function openBossRewardAndReturn(stageNo) {
             await sleep(300);
             await drainDialogues(8000);
           }
-          ev(`window.__camMinDiff = Infinity; window.keys['w'] = true;`);
-          await sleep(2500);
+          ev(`window.__camMinDiff = Infinity; window.__camSamples = 0; window.keys['w'] = true;`);
+          {
+            const t0 = Date.now();
+            while (ev(`window.__camSamples`) < 30 && Date.now() - t0 < 12000) await sleep(150);
+          }
           ev(`window.keys['w'] = false;`);
           zAfterW = ev(`player.position.z`);
         }
         ev(`window.__camOn = false;`);
         const minDiffW = ev(`window.__camMinDiff`);
+        check('壁際操作: カメラのサンプルが十分に取れている(W北上中)', ev(`window.__camSamples`) >= 20, `サンプル=${ev(`window.__camSamples`)}`);
         check('壁際操作: Wで北へ動く(入力どおり)', zAfterW < zBeforeW - 0.5, `z ${zBeforeW} -> ${zAfterW}`);
         check('壁際操作: 北上中もカメラは南側のまま', typeof minDiffW === 'number' && minDiffW > 0, `最小z差=${minDiffW}`);
         await drainDialogues(8000);
@@ -901,10 +1005,12 @@ async function openBossRewardAndReturn(stageNo) {
     const buttons = ev(`switchButtons.filter(b => b.groupId === 'stage3-f1-fruit-colors').map(b => ({ id: b.id, x: b.x, z: b.z })).sort((a, b) => a.id.localeCompare(b.id))`);
     check('色の順番パズル: ボタンが3つある', buttons.length === 3, JSON.stringify(buttons));
     if (buttons.length === 3) {
-      // まず きいろ(2番目) を押す → リセットされる
-      await pressZAt(buttons[1].x, buttons[1].z);
-      await fieldSettle('間違い押しが処理される', `typeof battleState === 'undefined' || !battleState`, 60000);
-      await sleep(600);
+      // まず きいろ(2番目) を押す → リセットされる。
+      // 押し自体を取りこぼすと「何も押されていない」状態でも下のcheckが合格してしまうため、
+      // リセットの合図(トースト「順番がちがうみたい……」)が出るまで押し直して待つ
+      await pressZUntil(buttons[1].x, buttons[1].z,
+        `(document.getElementById('toast') || {}).innerHTML?.includes('順番がちがう')`,
+        '間違い押しのリセット合図が出る', 60000);
       check('色の順番パズル: 順番を間違えるとリセットされる',
         ev(`![...pressedSwitchIds].some(id => id.startsWith('stage3-f1-fruit-color-'))`),
         ev(`[...pressedSwitchIds].join(',')`));
@@ -934,12 +1040,34 @@ async function openBossRewardAndReturn(stageNo) {
       const cx = (jelly.minX + jelly.maxX) / 2;
       const cz = (jelly.minZ + jelly.maxZ) / 2;
       const horizontal = (jelly.maxX - jelly.minX) > (jelly.maxZ - jelly.minZ);
-      teleport(cx, cz);
-      await sleep(300);
-      const key = horizontal ? 'd' : 's';
-      ev(`window.keys['${key}'] = true;`);
-      await sleep(2600);
-      ev(`window.keys['${key}'] = false;`);
+      // 固定2.6秒の保持だと負荷時にフレーム不足で滑り切らず、離した後は二度と条件を満たさない。
+      // また移動はカメラ相対のため、向きによっては壁に当たって3以上滑れない。
+      // 3以上滑るまで押し続け、滑れなければ別の向きのキーで試す(4方向で全方位を覆う)。
+      // 途中でモーダル・戦闘が割り込んだら捌いてから中心へ置き直す
+      const slideKeys = horizontal ? ['d', 'a', 's', 'w'] : ['s', 'w', 'd', 'a'];
+      let slid = false;
+      for (const key of slideKeys) {
+        if (slid) break;
+        for (let attempt = 0; attempt < 2 && !slid; attempt++) {
+          teleport(cx, cz);
+          await sleep(300);
+          await drainDialogues(8000);
+          ev(`window.keys['${key}'] = true;`);
+          const t0 = Date.now();
+          while (Date.now() - t0 < 8000) {
+            slid = ev(`Math.abs(player.position.x - ${cx}) > 3 || Math.abs(player.position.z - ${cz}) > 3`);
+            if (slid) break;
+            if (ev(`typeof battleState !== 'undefined' && !!battleState`)) break;
+            if (await pumpBattleModals()) continue;
+            if (await pumpLateModals()) continue;
+            await sleep(150);
+          }
+          ev(`window.keys['${key}'] = false;`);
+          if (ev(`typeof battleState !== 'undefined' && !!battleState`)) {
+            await driveBattle(() => '#btn-normal-atk', 180000);
+          }
+        }
+      }
       await fieldSettle('ゼリーで滑る', `(() => {
         const dx = Math.abs(player.position.x - ${cx});
         const dz = Math.abs(player.position.z - ${cz});
@@ -981,6 +1109,8 @@ async function openBossRewardAndReturn(stageNo) {
 
     healPartyFull();
     await winBossBattle();
+    // 戦闘終了を代理条件にせず、クリア記録そのものが書かれるまで待つ
+    await fieldSettle('ステージ3: クリア記録', `openedChestIds.has('stage-cleared:3')`, 60000);
     check('ステージ3: ボスを倒してクリア記録が残る', ev(`openedChestIds.has('stage-cleared:3')`), dumpState());
     await openBossRewardAndReturn(3);
     check('ステージ3: 島へ帰還した', isShown(document.getElementById('island-overlay')), dumpState());

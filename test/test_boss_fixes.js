@@ -195,14 +195,21 @@ console.log('\n--- 4-6. 第2形態を増やす ---');
 const phase2BlockStart = configSrc.indexOf('BOSS_PHASE2_CONFIGS');
 const phase2Block = configSrc.slice(phase2BlockStart, configSrc.indexOf('\n};', phase2BlockStart));
 const phase2Keys = [...phase2Block.matchAll(/^  (\d+): \{/gm)].map(m => m[1]);
-check(`第2形態は最終ボスのみ1体(実際: ${phase2Keys.join(',')})`, phase2Keys.length === 1 && phase2Keys[0] === '54');
+check(`第2形態は最終ボスとマロンライダーの2体だけ(実際: ${phase2Keys.join(',')})`,
+  phase2Keys.length === 2 && phase2Keys.includes('54') && phase2Keys.includes('41'));
 function phase2Entry(idx) {
   const m = phase2Block.match(new RegExp(`^  ${idx}: \\{([^}]*)\\},`, 'ms'));
   return m ? m[1] : null;
 }
-// 2026/12/08: 道中のボスの第2形態は廃止した
+// 2026/12/08: 道中のボスの第2形態は廃止した。2026/12/10: マロンライダーだけ例外として追加(ステージ12本戦限定)
 check('おにぎりロードの第2形態はない', !phase2Entry(40));
 check('龍のひげ飴の精の第2形態はない', !phase2Entry(51));
+const p41 = phase2Entry(41);
+check('マロンライダーの第2形態(剥けた姿)がある', !!p41);
+if (p41) {
+  check('マロンライダー第2形態: 復活100%・atkMult 1.1・本戦限定', p41.includes('reviveHpPct: 1.0') && p41.includes('atkMult: 1.1') && p41.includes('mainStageOnly: 12'));
+  check('マロンライダー第2形態: 必殺技名「むきぐり閃光ブレス」', p41.includes("phase2MoveName: 'むきぐり閃光ブレス'"));
+}
 const p54 = phase2Entry(54);
 check('のこりび菌王の第2形態(覚醒)がある', !!p54);
 if (p54) {

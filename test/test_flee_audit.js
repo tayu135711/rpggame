@@ -93,7 +93,7 @@ check(/isEventBattle: true/.test(mazeGenerate) && /function startPairBattle/.tes
   '仲良し2人組の勝負 (startPairBattle) は isEventBattle で始まる');
 check(battleScene.includes('isEventBattle: !!(seedEnemy as any).isEventBattle,'),
   'イベント編成の全員に isEventBattle が付く');
-check(/nearest\.stage7Lured = true/.test(stage7) && !/nearest\.chaseEvent = true/.test(stage7),
+check(/\.stage7Lured = true/.test(stage7) && !/\.chaseEvent = true/.test(stage7),
   'ステージ7の寄せは chaseEvent ではなく stage7Lured を使う');
 check(main.includes('e.chaseEvent || e.stage7Lured'),
   '寄せた敵の追跡の動きは main.ts の追跡分岐で処理される');

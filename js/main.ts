@@ -837,7 +837,7 @@ function animate() {
     if (typeof window.updateFusionMerchantIdle === 'function') window.updateFusionMerchantIdle(dt);
     window.fusionShopRenderer?.render(window.fusionShopScene, window.fusionShopCamera);
 
-  } else if (!battleState && ((typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen) || dialogueOpen || (typeof fishingStartConfirmOpen !== 'undefined' && fishingStartConfirmOpen) || (typeof stageSelectOpen !== 'undefined' && stageSelectOpen) || isFieldMenuOpen())) {
+  } else if (!battleState && ((typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen) || dialogueOpen || (typeof fishingStartConfirmOpen !== 'undefined' && fishingStartConfirmOpen) || (typeof stageSelectOpen !== 'undefined' && stageSelectOpen) || (typeof (window as any).nightmareStagingActive !== 'undefined' && (window as any).nightmareStagingActive) || isFieldMenuOpen())) {
     // 2026/12/04 追加(全面点検): 戦闘中(battleState あり)はこの「操作停止」分岐に入らない。
     // フィールド側の確認ダイアログ等が開いたまま戦闘が始まる競合が残っていた場合でも、
     // 戦闘分岐(仮想時計・モーション更新)が止まって演出が永遠に終わらなくなる事態を防ぐ。
@@ -1057,6 +1057,7 @@ function animate() {
     if (typeof updateStage11Darkness === 'function') updateStage11Darkness(dt);
     if (typeof updateStage11LightOfferings === 'function') updateStage11LightOfferings(dt);
     if (typeof (window as any).updateStage11Chase === 'function') (window as any).updateStage11Chase(dt);
+    if (typeof (window as any).updateNightmareClownChase === 'function') (window as any).updateNightmareClownChase(dt);
     // ステージ12「不気味な森」ギミック (2026/08/15 追加。手作りダンジョンの部屋固有処理)
     if (typeof updateStage12TorchPuzzle === 'function') updateStage12TorchPuzzle();
     if (typeof updateStage12Pitfall === 'function') updateStage12Pitfall();

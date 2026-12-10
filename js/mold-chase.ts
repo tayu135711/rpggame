@@ -337,7 +337,8 @@ function runMoldChase(onDone: (r: MoldChaseResult) => void): void {
 
   const loop = (now: number): void => {
     if (done) return;
-    const dt = Math.min(0.05, (now - last) / 1000);
+    // 下限0: タブ復帰などで時刻が巻き戻っても時間が逆行しないようにする
+    const dt = Math.max(0, Math.min(0.05, (now - last) / 1000));
     last = now;
     try { step(dt); draw(); } catch (err) { console.error('[mold-chase]', err); finish(); return; }
     raf = requestAnimationFrame(loop);

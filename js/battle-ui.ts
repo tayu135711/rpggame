@@ -491,6 +491,12 @@ function arenaTimeoutGuard(): void {
       continue;
     }
     if ((f.angerTurns || 0) > 0 || f.isGuestNPC) {
+      // 2026/12/10 追加(ステージ12): 支援役ゲストは時間切れ経路でも支援行動を選ぶ
+      if (f.isGuestNPC && f.guestSupport && (f.angerTurns || 0) <= 0) {
+        pendingActions.push({ fighter: f, speed: getSpd(f), run: decideGuestSupportRun(f), isDefend: false });
+        queuedFighters.push(f);
+        continue;
+      }
       const aliveEnemies = battleState.enemies.filter((e: BattleEnemy) => e.alive && e.hp > 0);
       const target: BattleEnemy | null = aliveEnemies.length > 0
         ? aliveEnemies[Math.floor(Math.random() * aliveEnemies.length)]!
@@ -598,6 +604,9 @@ function setActionButtons(enabled: boolean): void {
 function isTakeoStoryGuestAllowed(stageNo: number | null | undefined, flags: any): boolean {
   if (stageNo === 4) return !flags.seenTakeoCurseAftermath;
   if (stageNo === 9) return !flags.seenBossVictory_stage9;
+  // 2026/12/10 追加: ステージ12はマロンライダー撃破でタケオが正式加入するため、
+  // 撃破後の再戦ではゲスト参戦しない(加入済みならパーティ側で戦う)。
+  if (stageNo === 12) return !flags.seenBossVictory_stage12;
   return true;
 }
 window.isTakeoStoryGuestAllowed = isTakeoStoryGuestAllowed;
@@ -1044,12 +1053,21 @@ function refreshAllStatusOverheadIcons(): void {
 function updateHpBar(): void {
   const e = (typeof window.currentEnemy === 'function') ? window.currentEnemy() : null;
   if (!e) return;
+  // 2026/12/10 修正(協力16体の画面崩れ): 協力では上の大きなHPバーをボスのゲージとして
+  // 常に表示する。従来はコマンド選択中かつ敵1体のときだけ表示だったため、行動再生中や
+  // しもべ召喚後にボスのHPが画面から消えていた。表示対象はボス敵に固定する
+  // (狙っている相手は下のターゲットチップの強調で分かる。HPの数字は従来どおり出さない)。
+  const coopActive = !!(window as any).coopBattleActive;
+  const coopBoss = (coopActive && battleState && Array.isArray(battleState.enemies))
+    ? battleState.enemies.find((en: any) => en && (en.isCoopBoss || en.isBoss))
+    : null;
+  const gaugeEnemy: any = coopBoss || e;
   // 2026/08/11 修正: 「敵のHPは数字で見せず、緑のバーだけ見えるようにしてほしい」という
   // 要望を受けて、数字テキスト(#enemy-hp-text)の更新をやめた。要素自体はCSS側で非表示にしている
   // (もし将来また数字を出したくなった場合に備え、要素・DOM構造は残したまま中身だけ空にする)。
   const hpTextEl = document.getElementById('enemy-hp-text');
   if (hpTextEl) hpTextEl.textContent = '';
-  const pct = Math.max(0, e.hp / e.maxHp);
+  const pct = Math.max(0, gaugeEnemy.hp / gaugeEnemy.maxHp);
   const bar = document.getElementById('enemy-hpbar');
   if (bar) {
     bar.style.width = (pct * 100) + '%';
@@ -1059,17 +1077,17 @@ function updateHpBar(): void {
   // 2026/12/02(G): ボス戦のときだけ名前を出す(ボスゲージには名前が付くのが普通)。
   // ボスでない敵は今まで通り名前を出さず、ログ/ダメージ文だけで伝える。
   // 名前の表示は boss-gauge のCSSとここだけにまとめてある(外すときはここだけ変える)。
-  if (enemyNameEl) enemyNameEl.textContent = (e.isBoss && e.type && e.type.name) ? e.type.name : '';
+  if (enemyNameEl) enemyNameEl.textContent = (gaugeEnemy.isBoss && gaugeEnemy.type && gaugeEnemy.type.name) ? gaugeEnemy.type.name : '';
   // 2026/09/13 追加: 「ボスのカードの見た目だけ豪華にしたい」との要望で、ボス戦時は
   // HPバーのカード自体に金縁+光彩フレームを付ける
   const enemyHpFloatElForBoss = document.getElementById('enemy-hp-float');
   if (enemyHpFloatElForBoss) {
-    enemyHpFloatElForBoss.classList.toggle('tier-boss-frame', !!e.isBoss);
+    enemyHpFloatElForBoss.classList.toggle('tier-boss-frame', !!gaugeEnemy.isBoss);
     // 2026/12/02(G): ボス戦のときだけゲージを大きくする(boss-gauge)。見た目だけの変更。
-    enemyHpFloatElForBoss.classList.toggle('boss-gauge', !!e.isBoss);
+    enemyHpFloatElForBoss.classList.toggle('boss-gauge', !!gaugeEnemy.isBoss);
   }
   const enemyStatusEl = document.getElementById('enemy-status-badges');
-  if (enemyStatusEl) enemyStatusEl.innerHTML = getStatusBadgesHtml(e);
+  if (enemyStatusEl) enemyStatusEl.innerHTML = getStatusBadgesHtml(gaugeEnemy);
 
   // 弱点栄養は戦闘UIには表示しない(内部の弱点判定・総攻撃効果は維持)。
   const weaknessBadgeEl = document.getElementById('enemy-weakness-badge');
@@ -1100,7 +1118,10 @@ function updateHpBar(): void {
     // (setActionButtons 側のコメント「行動中も単体敵のHPバーは表示したまま」とも一致させる)
     // 敵が2体以上のときは上の大きなHPバーを出さない、という条件は変えない。
     const allOutInProgress = !!(window as any).isAllOutAttackInProgress;
-    enemyHpFloatEl.style.display = (battleState && battleState.enemies.length <= 1 && (commandSelectVisible || allOutInProgress)) ? 'block' : 'none';
+    // 2026/12/10 修正(協力16体): 協力では行動再生中・しもべ召喚後もボスゲージを出し続ける
+    enemyHpFloatEl.style.display = coopActive
+      ? 'block'
+      : (battleState && battleState.enemies.length <= 1 && (commandSelectVisible || allOutInProgress)) ? 'block' : 'none';
   }
   updateEnemyTargetRow();
 
@@ -1139,11 +1160,13 @@ function updateEnemyTargetRow(): void {
     // 従来は i === targetIdx だけで決めていたため、ロックしていないのに「ロック中」と出ていた。
     // 選択中の強調(active クラス)は今まで通り targetIdx で付ける。
     const locked = !!(state as any).isLockedOn && i === state.targetIdx;
+    const coopChipCls = (window as any).coopBattleActive ? ' coop-enemy-chip' : '';
+    const bossChipCls = (e as any).isCoopBoss ? ' coop-boss-chip' : (e as any).isCoopMinion ? ' coop-minion-chip' : '';
     return `
-      <div class="enemy-target-chip${i === state.targetIdx ? ' active' : ''}" data-idx="${i}" title="${escapeHtml(e.type.name)}：HP ${Math.max(0, Math.ceil(e.hp))}/${Math.ceil(e.maxHp)}${locked ? '・ロック中' : ''}" aria-label="${escapeHtml(e.type.name)} HP ${Math.max(0, Math.ceil(e.hp))}/${Math.ceil(e.maxHp)}${locked ? ' ロック中' : ''}">
+      <div class="enemy-target-chip${coopChipCls}${bossChipCls}${i === state.targetIdx ? ' active' : ''}" data-idx="${i}" data-hp-pct="${Math.round(pct)}" title="${escapeHtml(e.type.name)}：HP ${Math.max(0, Math.ceil(e.hp))}/${Math.ceil(e.maxHp)}${locked ? '・ロック中' : ''}" aria-label="${escapeHtml(e.type.name)} HP ${Math.max(0, Math.ceil(e.hp))}/${Math.ceil(e.maxHp)}${locked ? ' ロック中' : ''}">
         ${locked ? '<span class="enemy-target-lock" aria-hidden="true">ロック中</span>' : ''}
         <div class="enemy-target-name">${e.type.name}</div>
-        <div class="hpbar-outer mini"><div class="hpbar-inner" style="width:${pct}%"></div></div>
+        <div class="hpbar-outer mini"><div class="hpbar-inner${pct < 25 ? ' critical' : pct < 50 ? ' low' : ''}" style="width:${pct}%"></div></div>
         ${statusBadges}
       </div>`;
   }).join('');
@@ -1186,7 +1209,16 @@ function updateAllyHpList(): void {
   const el = document.getElementById('ally-hp-list');
   if (!el) return;
   const fighters = (typeof window.getAllFighters === 'function') ? window.getAllFighters() : [];
-  el.innerHTML = fighters.map((f: Fighter) => {
+  // 2026/12/10 追加(協力16体の画面崩れ修正): 協力で味方が5体以上のときは
+  // プレイヤー(ボット含む)ごとに束ね、自分の4体を大きく、他は小さくまとめる。
+  // 16枚を1行に並べると1枚60px前後まで潰れて名前・HP・MPが切れていたため。
+  const coopGrouped = fighters.length > 4 && fighters.some((f: any) => f && f.isCoopFighter);
+  const ownSet = new Set<any>(
+    (coopGrouped && typeof (window as any).coopLocalFighters === 'function')
+      ? (window as any).coopLocalFighters(fighters)
+      : [],
+  );
+  const cardHtml = (f: Fighter, fighterIndex: number, compact: boolean): string => {
     // 2026/12/03 修正(cn): HP/MP の最大値が欠けていたり NaN だったりすると、
     // バーの width が NaN% になってフィルが消えていた。数値を正規化する(表示する数字は変えない)。
     const hpVal = (typeof f.hp === 'number' && Number.isFinite(f.hp)) ? f.hp : 0;
@@ -1219,13 +1251,13 @@ function updateAllyHpList(): void {
     // 2026/12/04 修正(バグ): 状態バッジは本文列(.ally-card-body)の中ではなく、カード全幅の
     // 下段行として出す。本文列は横向き時で約46pxしかなく、バッジ(約93px)が収まらず
     // overflow:hidden で右と下が切れていた。置き場所はテンプレート側(カード直下)で指定。
-    const shortBadgeLabels = typeof window !== 'undefined' && window.innerWidth > window.innerHeight && window.innerHeight <= 520;
+    const shortBadgeLabels = compact || (typeof window !== 'undefined' && window.innerWidth > window.innerHeight && window.innerHeight <= 520);
     const statusBadges = getStatusBadgesHtml(f, false, shortBadgeLabels);
     // 2026/09/13 追加: 「ボスのカードの見た目だけ豪華にしたい(味方の時も)」との要望で、
     // 仲間になったボス(typeRef.bodySlamを持つ種族)のカードにも金縁+光彩フレームを付ける
     const bossAllyCls = (f.typeRef && ((f.typeRef as any).bodySlam || (f.typeRef as any).captureRarityTier)) ? ' tier-boss-frame' : '';
     return `
-      <div class="ally-card${faintedCls}${activeCls}${bossAllyCls}${retiredCls}${botCls} hp-state-${hpPct < 25 ? 'critical' : hpPct < 50 ? 'low' : 'safe'}" data-name="${escapeHtml(f.name)}" aria-label="${escapeHtml(f.name)} HP ${hpNum}/${Math.ceil(maxHpVal)}">
+      <div class="ally-card${compact ? ' compact' : ''}${faintedCls}${activeCls}${bossAllyCls}${retiredCls}${botCls} hp-state-${hpPct < 25 ? 'critical' : hpPct < 50 ? 'low' : 'safe'}" data-name="${escapeHtml(f.name)}" data-fighter-index="${fighterIndex}" aria-label="${escapeHtml(f.name)} HP ${hpNum}/${Math.ceil(maxHpVal)} MP ${Math.floor(apVal)}/${Math.ceil(apMax)}">
         <div class="ally-card-left">
           <div class="ally-card-icon-wrap" style="position:relative;"><img class="ally-card-icon" src="${iconUrl}" alt="${escapeHtml(f.name)}">${freshDot}</div>
           ${levelHtml}
@@ -1247,15 +1279,67 @@ function updateAllyHpList(): void {
         </div>
         ${statusBadges}
       </div>`;
-  }).join('');
+  };
+  if (coopGrouped) {
+    const session = (typeof (window as any).CoopBattle !== 'undefined' && typeof (window as any).CoopBattle._session === 'function')
+      ? (window as any).CoopBattle._session()
+      : null;
+    const groups: Array<{ owner: string; own: boolean; items: Array<{ f: Fighter; idx: number }> }> = [];
+    fighters.forEach((f: Fighter, idx: number) => {
+      const owner = String((f as any).coopOwner || '');
+      let group = groups.find((g) => g.owner === owner);
+      if (!group) {
+        group = { owner, own: ownSet.has(f), items: [] };
+        groups.push(group);
+      }
+      group.items.push({ f, idx });
+    });
+    groups.sort((a, b) => Number(b.own) - Number(a.own));
+    el.classList.add('ally-list-grouped');
+    el.innerHTML = groups.map((group) => {
+      const first: any = group.items[0]?.f;
+      const displayName = (session && session.displayNames && session.displayNames[group.owner]) || '';
+      const label = group.own
+        ? 'あなた'
+        : (first && first.coopBot)
+          ? `${first.coopBotName || displayName || 'ボット'}（ボット）`
+          : (displayName || 'メンバー');
+      let hpSum = 0;
+      let hpMaxSum = 0;
+      let alive = 0;
+      let down = 0;
+      let retired = 0;
+      group.items.forEach(({ f }) => {
+        const hp = (typeof f.hp === 'number' && Number.isFinite(f.hp)) ? Math.max(0, f.hp) : 0;
+        const maxHp = (typeof f.maxHp === 'number' && Number.isFinite(f.maxHp) && f.maxHp > 0) ? f.maxHp : 0;
+        hpSum += hp;
+        hpMaxSum += maxHp;
+        if ((f as any).coopRetired) retired++;
+        else if (hp > 0) alive++;
+        else down++;
+      });
+      const hpPctSum = hpMaxSum > 0 ? Math.round((hpSum / hpMaxSum) * 100) : 0;
+      const summaryParts = [`HP ${hpPctSum}%`, `${alive}/${group.items.length}体`];
+      if (down > 0) summaryParts.push(`戦闘不能 ${down}`);
+      if (retired > 0) summaryParts.push(`離脱 ${retired}`);
+      const cards = group.items.map(({ f, idx }) => cardHtml(f, idx, !group.own)).join('');
+      return `<section class="ally-group ${group.own ? 'ally-group-own' : 'ally-group-compact'}" data-owner="${escapeHtml(group.owner)}" aria-label="${escapeHtml(label)} の味方"><div class="ally-group-head"><span class="ally-group-name">${escapeHtml(label)}</span><span class="ally-group-summary">${summaryParts.join('・')}</span></div><div class="ally-group-cards">${cards}</div></section>`;
+    }).join('');
+  } else {
+    el.classList.remove('ally-list-grouped');
+    el.innerHTML = fighters.map((f: Fighter, idx: number) => cardHtml(f, idx, false)).join('');
+  }
 
   // 2026/12/09 修正(ユーザー実機指摘): 行動中キャラカードのタップは
   // とくぎパネルを開く入口だけにし、攻撃は実行しない。
   // 従来はとくぎが使えないときに「こうげき」を自動実行していた。
   // 攻撃は「こうげき」ボタン(とくぎはパネルの「つかう」)でのみ実行する。
-  el.querySelectorAll('.ally-card').forEach((cardEl, i) => {
+  // 2026/12/10 修正(協力16体): グループ化でDOM順が変わるため、並び順ではなく
+  // data-fighter-index で元の fighters 配列へ対応付ける。
+  el.querySelectorAll('.ally-card').forEach((cardEl) => {
     cardEl.addEventListener('click', () => {
-      const f = fighters[i];
+      const idx = Number((cardEl as HTMLElement).dataset.fighterIndex);
+      const f = fighters[idx];
       if (!f || f.hp <= 0) return;
       if (activeFighter === f && btnSkill && !btnSkill.disabled) {
         btnSkill.click();
@@ -1950,16 +2034,22 @@ function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = fals
   //  ・ステージ4のボス: 「呪いの後日談」(seenTakeoCurseAftermath)でタケオが島を離れたあとに再戦すると出ていた。
   //  ・ステージ9のボス: カニロード撃破の会話で「島には戻れそうにない」と去ったあとに再戦すると出ていた。
   //  初めて挑む=ストーリー上タケオが同行している間だけ、ゲスト参戦させる。
-  // ステージ12は再会・導入会話のみで、タケオはボス戦に参加しない。
+  // 2026/12/10 変更: ステージ12はマロンライダー戦に支援役として参戦するようになった(下記)。
   const storyFlagsNow: any = (typeof window.storyFlags !== 'undefined') ? window.storyFlags : {};
   const takeoWithPartyInStory = (stageNo: number | null | undefined): boolean =>
     isTakeoStoryGuestAllowed(stageNo, storyFlagsNow);
   // 2026/12/03 追加(da): ムキムキマン挑戦は1対1。タケオ・スイートポテトのゲスト参戦はしない。
   const isMukimukiChallenge = (typeof isMukimukimanChallengeActive === 'function' && isMukimukimanChallengeActive());
+  // 2026/12/10 追加(ユーザー決定): ステージ12のボス戦は、タケオを蝕んでいた気配の正体との
+  // 戦いのため、タケオが支援役として参戦する(おべんとう回復+とくぎ+通常攻撃)。
+  // ボスラッシュのマロンライダー戦(currentStageNo=12になる)には出さない。
+  // 撃破後は正式加入するため、再戦ではゲスト枠に出さない(isTakeoStoryGuestAllowed)。
+  const isStage12BossWithTakeo = !!enemy.isBoss && currentStageNo === 12 && !(enemy as any).isBossRush
+    && !takeoAlreadyPermanent && takeoWithPartyInStory(12);
   if (typeof window.buildTakeoGuestFighter === 'function' && !isMukimukiChallenge &&
-      ((enemy.isBoss && (currentStageNo === 4 || currentStageNo === 9) && !takeoAlreadyPermanent && takeoWithPartyInStory(currentStageNo)) || takeoStillTaggingAlongStage1)) {
+      ((enemy.isBoss && (currentStageNo === 4 || currentStageNo === 9) && !takeoAlreadyPermanent && takeoWithPartyInStory(currentStageNo)) || takeoStillTaggingAlongStage1 || isStage12BossWithTakeo)) {
     takeoGuestActive = true;
-    takeoFighter = window.buildTakeoGuestFighter();
+    takeoFighter = (window.buildTakeoGuestFighter as (opts?: { support?: boolean }) => Fighter)({ support: isStage12BossWithTakeo });
   } else {
     takeoGuestActive = false;
   }
@@ -2284,6 +2374,58 @@ function startRound(): void {
 }
 
 /** キューから次のキャラを取り出してコマンド選択を促す。全員選び終わったら resolveRound() へ */
+/**
+ * 2026/12/10 追加(ステージ12): 支援役ゲスト(タケオ)の行動決定。
+ * トレーナー支援役(敵側)と同じ数値で、味方側に置き換えたもの:
+ * 傷ついた味方(HP55%以下・自分含む)がいれば45%でおべんとう回復(最大HPの30%)。
+ * それ以外は35%でとくぎ(MPが足りるとき)、残りは通常攻撃。
+ * 攻撃対象はコマンド選択時点でロック中の敵を控える(通常のゲスト攻撃と同じ作法)。
+ */
+function decideGuestSupportRun(f: Fighter): () => Promise<void> | void {
+  const fighters: Fighter[] = (typeof window.getAllFighters === 'function') ? window.getAllFighters() : [];
+  const hurt = fighters
+    .filter((x: Fighter) => x.hp > 0 && x.maxHp > 0 && x.hp <= x.maxHp * 0.55)
+    .sort((a: Fighter, b: Fighter) => (a.hp / a.maxHp) - (b.hp / b.maxHp))[0];
+  if (hurt && Math.random() < 0.45) {
+    return () => performGuestBentoHeal(f, hurt);
+  }
+  const guestTarget = (typeof window.snapshotCommandTarget === 'function') ? window.snapshotCommandTarget() : null;
+  const skill = (typeof window.getFighterSkillInfo === 'function') ? window.getFighterSkillInfo(f) : null;
+  if (skill && skill.role === 'attack' && (f.mp || 0) >= (skill.mpCost || 0) && Math.random() < 0.35
+      && typeof window.executeSkillAttack === 'function') {
+    return () => window.executeSkillAttack(f, null, undefined, guestTarget);
+  }
+  return () => {
+    if (typeof window.executeSingleAttack === 'function') {
+      return window.executeSingleAttack(f, null, guestTarget);
+    }
+  };
+}
+
+function queueGuestSupportAction(f: Fighter): void {
+  queueAction(f, decideGuestSupportRun(f));
+}
+(window as any).queueGuestSupportAction = queueGuestSupportAction;
+
+/** 支援役ゲストのおべんとう回復(最大HPの30%。トレーナー支援役と同じ回復量) */
+async function performGuestBentoHeal(actor: Fighter, target: Fighter): Promise<void> {
+  if (!battleState || !target || target.hp <= 0) return;
+  const hpBefore = target.hp;
+  target.hp = Math.min(target.maxHp, target.hp + Math.max(1, Math.round(target.maxHp * 0.3)));
+  const healed = target.hp - hpBefore;
+  if (healed <= 0) return;
+  log(`<b>${escapeHtml(actor.name)}</b>は おべんとうを あげた！`);
+  logHeal(target.name, healed);
+  if (typeof window.showAllyModel === 'function') window.showAllyModel(target, true);
+  const targetModel = (typeof window.findModelFor === 'function') ? window.findModelFor(target) : null;
+  if (targetModel && typeof window.spawnHealEffect === 'function') window.spawnHealEffect(targetModel);
+  if (typeof window.showDamagePopup === 'function') window.showDamagePopup(healed, false, true, 'ally');
+  if (typeof window.SFX !== 'undefined' && typeof window.SFX.heal === 'function') window.SFX.heal();
+  updateAllyHpList();
+  await wait(650);
+}
+(window as any).performGuestBentoHeal = performGuestBentoHeal;
+
 function nextActor(): void {
   if (!battleState) return;
   if (turnQueue.length === 0) {
@@ -2349,6 +2491,11 @@ function nextActor(): void {
     if (itemPanel) itemPanel.style.display = 'none';
     if (skillPanel) skillPanel.style.display = 'none';
     setActionButtons(false);
+    // 2026/12/10 追加(ステージ12): 支援役のタケオはおべんとう回復ととくぎも使う
+    if (f.guestSupport) {
+      queueGuestSupportAction(f);
+      return;
+    }
     // 2026/12/07 仕様変更: NPCの自動攻撃も、順番が来た時点でロック中の敵を対象として控える
     const guestTarget = (typeof window.snapshotCommandTarget === 'function') ? window.snapshotCommandTarget() : null;
     queueAction(f, () => {
@@ -3490,9 +3637,13 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
     if (target.hp <= 0) {
       log(`${escapeHtml(target.name)} は たおれた！`);
       if (typeof window.triggerFaintEffect === 'function') window.triggerFaintEffect(targetModel);
-    } else if (typeof window.maybeEquipCounterAttack === 'function') {
-      // 2026/12/09 追加(星5は最強格): 反撃
-      window.maybeEquipCounterAttack(target, e);
+    } else {
+      if (typeof window.maybeEquipCounterAttack === 'function') {
+        // 2026/12/09 追加(星5は最強格): 反撃
+        window.maybeEquipCounterAttack(target, e);
+      }
+      // 2026/12/10 追加(うに大王のとげの反撃)
+      if (typeof window.maybeUrchinThornCounterOnAllyHit === 'function') window.maybeUrchinThornCounterOnAllyHit(target, e);
     }
   };
   const strikeMotion = async (motionUsed: string, targetModel: any, element: string): Promise<void> => {
@@ -4240,6 +4391,8 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
 
   // 2026/12/09 追加(星5は最強格): 状態異常無効+反撃の星5装備 (反撃はデバフ判定の前)
   if (typeof window.maybeEquipCounterAttack === 'function') window.maybeEquipCounterAttack(target, e);
+  // 2026/12/10 追加(うに大王のとげの反撃): 装備反撃とは別枠で発動する
+  if (typeof window.maybeUrchinThornCounterOnAllyHit === 'function') window.maybeUrchinThornCounterOnAllyHit(target, e);
   // 反撃で倒れた敵のデバフ・自己回復・ため抽選は行わない
   if (!battleState || e.hp <= 0 || (e as { alive?: boolean }).alive === false) return;
   const statusGuarded = typeof window.getEquipStatusGuardItem === 'function' && !!window.getEquipStatusGuardItem(target);
@@ -4766,9 +4919,13 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
     if (target.hp <= 0) {
       log(`${escapeHtml(target.name)} は たおれた！`);
       if (typeof window.triggerFaintEffect === 'function') window.triggerFaintEffect(targetModel);
-    } else if (typeof window.maybeEquipCounterAttack === 'function') {
-      // 2026/12/09 追加(星5は最強格): 反撃
-      window.maybeEquipCounterAttack(target, e);
+    } else {
+      if (typeof window.maybeEquipCounterAttack === 'function') {
+        // 2026/12/09 追加(星5は最強格): 反撃
+        window.maybeEquipCounterAttack(target, e);
+      }
+      // 2026/12/10 追加(うに大王のとげの反撃)
+      if (typeof window.maybeUrchinThornCounterOnAllyHit === 'function') window.maybeUrchinThornCounterOnAllyHit(target, e);
     }
     // 2026/12/02 追加(ブレス・武器の薙ぎ払い): ブレスと武器の必殺技は1人ずつ間をあけて当てる
     // (薙ぎ払いの先端と合わせる)。それ以外は今まで通り 70ms。
@@ -4783,39 +4940,54 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
   }
 
   const survivors = targets.filter(t => t.hp > 0);
+  // 2026/12/10 変更(阻害の確率化): 必殺の阻害は対象ごとに50%で判定する(以前は全員に確定)。
+  // 味方の必殺も同じ判定 (battle-commands.ts)。外れた相手には「きかなかった！」を出す。
+  const rollUltDebuff = (): boolean => (typeof window.rollUltimateDebuff === 'function') ? window.rollUltimateDebuff() : Math.random() < 0.5;
   if (e.type.ultimateEffect === 'debuff') {
+    let ultHitCount = 0;
     survivors.forEach(t => {
+      if (!rollUltDebuff()) { log(`${escapeHtml(t.name)} には きかなかった！`); return; }
+      ultHitCount++;
       const mergedEnemyUltAtkDown = (typeof mergeBuffMultState === 'function') ? mergeBuffMultState(t.atkDebuffMult, t.atkDebuffTurns, (e.type.debuffAtkMult as number) || 0.7, (e.type.debuffTurns as number) || 2, 'lower') : { mult: (e.type.debuffAtkMult as number) || 0.7, turns: (e.type.debuffTurns as number) || 2 };
       t.atkDebuffMult  = mergedEnemyUltAtkDown.mult;
       t.atkDebuffTurns = mergedEnemyUltAtkDown.turns;
     });
-    if (survivors.length > 0) log(`<span style="color:var(--dark);">パーティ ぜんいんの こうげきりょくが さがった！</span>`);
+    if (ultHitCount > 0) log(`<span style="color:var(--dark);">パーティの こうげきりょくが さがった！</span>`);
   } else if (e.type.ultimateEffect === 'defDown') {
+    let ultHitCount = 0;
     survivors.forEach(t => {
+      if (!rollUltDebuff()) { log(`${escapeHtml(t.name)} には きかなかった！`); return; }
+      ultHitCount++;
       const mergedEnemyUltDefDown = (typeof mergeSharedBuffMultState === 'function') ? mergeSharedBuffMultState(t.defBuffMult, t.defBuffTurns, (e.type.debuffDefMult as number) || 1.4, (e.type.debuffTurns as number) || 2) : { mult: (e.type.debuffDefMult as number) || 1.4, turns: (e.type.debuffTurns as number) || 2 };
       t.defBuffMult  = mergedEnemyUltDefDown.mult;
       t.defBuffTurns = mergedEnemyUltDefDown.turns;
     });
-    if (survivors.length > 0) log(`<span style="color:var(--dark);">パーティ ぜんいんの ぼうぎょりょくが さがった！</span>`);
+    if (ultHitCount > 0) log(`<span style="color:var(--dark);">パーティの ぼうぎょりょくが さがった！</span>`);
   } else if (e.type.ultimateEffect === 'spdDown') {
+    let ultHitCount = 0;
     survivors.forEach(t => {
+      if (!rollUltDebuff()) { log(`${escapeHtml(t.name)} には きかなかった！`); return; }
+      ultHitCount++;
       const mergedEnemyUltSpdDown = (typeof mergeSharedBuffMultState === 'function') ? mergeSharedBuffMultState(t.spdBuffMult, t.spdBuffTurns, (e.type.debuffSpdMult as number) || 0.6, (e.type.debuffTurns as number) || 2) : { mult: (e.type.debuffSpdMult as number) || 0.6, turns: (e.type.debuffTurns as number) || 2 };
       t.spdBuffMult  = mergedEnemyUltSpdDown.mult;
       t.spdBuffTurns = mergedEnemyUltSpdDown.turns;
     });
-    if (survivors.length > 0) log(`<span style="color:var(--dark);">パーティ ぜんいんの すばやさが さがった！</span>`);
+    if (ultHitCount > 0) log(`<span style="color:var(--dark);">パーティの すばやさが さがった！</span>`);
   } else if (e.type.ultimateEffect === 'poison' || e.type.ultimateEffect === 'burn') {
     // 2026/09/08 追加: 継続ダメージ(毒/やけど)状態。ラウンド終了時に
     // finishRoundBookkeeping() 側で最大HPの一定割合を毎ターン削る。
     const isBurn = e.type.ultimateEffect === 'burn';
     const label  = (e.type.dotLabel as string) || (isBurn ? 'やけど' : 'どく');
+    let ultHitCount = 0;
     survivors.forEach(t => {
+      if (!rollUltDebuff()) { log(`${escapeHtml(t.name)} には きかなかった！`); return; }
+      ultHitCount++;
       t.dotTurns       = (e.type.dotTurns as number) || 3;
       t.dotPctPerTurn  = (e.type.dotPctPerTurn as number) || 0.06;
       t.dotLabel       = label;
       t.dotColorVar    = isBurn ? '--red' : '--defend';
     });
-    if (survivors.length > 0) log(`<span style="color:var(${isBurn ? '--red' : '--defend'});">パーティ ぜんいんが 「${label}」状態になった！</span>`);
+    if (ultHitCount > 0) log(`<span style="color:var(${isBurn ? '--red' : '--defend'});">パーティが 「${label}」状態になった！</span>`);
   } else if (e.type.ultimateEffect === 'doubleStrike') {
     // 2026/09/08 追加: 大バサミで二段構えの追撃。1発ずつは軽めだが着実に削る。
     if (survivors.length > 0) {
@@ -4876,16 +5048,30 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
         if (target.hp <= 0) {
           log(`${escapeHtml(target.name)} は たおれた！`);
           if (typeof window.triggerFaintEffect === 'function') window.triggerFaintEffect(targetModel);
+        } else {
+          // 2026/12/10 修正(QA回帰確認): 追撃は別の1撃なので、本撃と同じく
+          // 装備反撃も判定する(とげの反撃だけ入っていて装備反撃が漏れていた)
+          if (typeof window.maybeEquipCounterAttack === 'function') window.maybeEquipCounterAttack(target, e);
+          if (typeof window.maybeUrchinThornCounterOnAllyHit === 'function') {
+            // 2026/12/10 追加(うに大王のとげの反撃): 必殺技の追撃は別の1撃なので、ここでも発動する
+            window.maybeUrchinThornCounterOnAllyHit(target, e);
+          }
         }
         await wait(60);
       }
     }
   } else if (e.type.ultimateEffect === 'bind') {
     // 2026/09/08 追加: 根っこに絡めとり、生存者の中から1体をランダムで拘束(次の行動を封じる)
+    // 2026/12/10 変更(阻害の確率化): 拘束は選ばれた1体への60%判定 (以前は確定)。
     if (survivors.length > 0) {
       const boundTarget = survivors[Math.floor(Math.random() * survivors.length)]!;
-      boundTarget.bound = true;
-      log(`<span style="color:var(--dark);">${escapeHtml(boundTarget.name)}は 根っこに 絡めとられた！</span>`);
+      const bindHit = (typeof window.rollUltimateBind === 'function') ? window.rollUltimateBind() : Math.random() < 0.6;
+      if (bindHit) {
+        boundTarget.bound = true;
+        log(`<span style="color:var(--dark);">${escapeHtml(boundTarget.name)}は 根っこに 絡めとられた！</span>`);
+      } else {
+        log(`${escapeHtml(boundTarget.name)} には きかなかった！`);
+      }
     }
   } else if (e.type.ultimateEffect === 'sleep') {
     // 2026/09/08 追加: 全員に眠気(各自確率で1ターン行動不能)
@@ -4924,15 +5110,17 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
     log(`<span style="color:var(--red);">${e.type.name}は 閃光を まとい、こうげきりょくが 上がった！</span>`);
   } else if (e.type.ultimateEffect === 'dispel') {
     // 2026/09/08 追加: パーティにかかっている強化効果をすべて打ち消す
+    // 2026/12/10 変更(阻害の確率化): 強化打ち消しも対象ごとに50%で判定する。
     let dispelled = false;
     survivors.forEach(t => {
+      if (!rollUltDebuff()) { log(`${escapeHtml(t.name)} には きかなかった！`); return; }
       if ((t.atkBuffTurns || 0) > 0 || (t.defBuffTurns || 0) > 0 || (t.spdBuffTurns || 0) > 0 || (t.critBuffTurns || 0) > 0) dispelled = true;
       t.atkBuffTurns = 0; t.atkBuffMult = 1;
       t.defBuffTurns = 0; t.defBuffMult = 1;
       t.spdBuffTurns = 0; t.spdBuffMult = 1;
       t.critBuffTurns = 0; t.critBuffPct = 0;
     });
-    if (dispelled) log(`<span style="color:var(--dark);">パーティの 強化効果が すべて 打ち消された…</span>`);
+    if (dispelled) log(`<span style="color:var(--dark);">パーティの 強化効果が 打ち消された…</span>`);
   } else if (isOnigiriUltimate && e.type.stunOnSurvive) {
     if (survivors.length > 0) {
       log(`<span style="color:var(--gold);">${e.type.name}「おれの ひっさつわざを たえるだと!!？？」</span>`);

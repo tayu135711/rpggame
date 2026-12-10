@@ -116,6 +116,36 @@ console.log('ラベル表示判定 (shouldShowEnemyFieldLabel):');
   check('敵なしは非表示', shouldShowEnemyFieldLabel(null, true) === false);
 }
 
+const trapNearHintText = loadActualFunction('js/maze-generate.ts', 'trapNearHintText').invoke;
+const jellyRectDistance = loadActualFunction('js/maze-generate.ts', 'jellyRectDistance').invoke;
+const jellyNearHintText = loadActualFunction('js/maze-generate.ts', 'jellyNearHintText').invoke;
+
+// ---- 近づいたときの案内 (2026/12/10 追加) ----
+console.log('近づいたときの案内:');
+{
+  check('とげ: 触れる前に避け方が分かる', /くりのいがだ/.test(trapNearHintText('thorn')) && /避けて通ろう/.test(trapNearHintText('thorn')));
+  check('杵: 影の予告が分かる', /もちつきの杵だ/.test(trapNearHintText('press')) && /影が濃くなったら/.test(trapNearHintText('press')));
+  check('はちみつ: 遅くなることが分かる', /はちみつの床だ/.test(trapNearHintText('honey')) && /足が遅くなる/.test(trapNearHintText('honey')));
+  check('炭酸: 押し戻しが分かる', /炭酸の吹き出し口だ/.test(trapNearHintText('soda')) && /押し戻される/.test(trapNearHintText('soda')));
+  const rect = { minX: 0, maxX: 4, minZ: 0, maxZ: 4, kind: 'jelly' };
+  check('ゼリー: 床の上は距離0', jellyRectDistance(rect, 2, 2) === 0);
+  check('ゼリー: 床の縁までの距離', Math.abs(jellyRectDistance(rect, 7, 2) - 3) < 1e-9);
+  check('ゼリー: 斜めの距離', Math.abs(jellyRectDistance(rect, 7, 8) - 5) < 1e-9);
+  check('ゼリー: 案内文が滑ることを伝える', jellyNearHintText('jelly') === 'ゼリーの床だ！ 乗ると滑って止まれないよ');
+  check('濡れた床: 案内文が滑ることを伝える', jellyNearHintText('wet') === '濡れた床だ！ 乗ると滑って止まれないよ');
+  const genTs = read('js/maze-generate.ts');
+  check('わな: 近づいた時点で案内を出す配線',
+    /dist < TRAP_NEAR_HINT_RADIUS && !trapNearHintShownKinds\.has\(t\.kind\)/.test(genTs) &&
+    /showToast\(trapNearHintText\(t\.kind\)\)/.test(genTs));
+  check('わな: 案内は種類ごとに一度だけ', /trapNearHintShownKinds\.add\(t\.kind\)/.test(genTs));
+  check('ゼリー: 近づいた時点で案内を出す配線',
+    /jellyRectDistance\(rect, player\.position\.x, player\.position\.z\) < JELLY_HINT_DISTANCE/.test(genTs) &&
+    /showToast\(jellyNearHintText\(rect\.kind\)\)/.test(genTs));
+  check('ゼリー: 案内は一度だけ・フロア切替で戻る',
+    /jellyHintShown = true/.test(genTs) && /jellyHintShown = false/.test(genTs));
+  check('わなの数値は不変 (ダメージ5%・HP1で止まる)',
+    genTs.includes('TRAP_DAMAGE_RATIO = 0.05') && /Math\.max\(1, hp - trapDamageForMaxHp\(maxHp\)\)/.test(genTs));
+}
 // ---- わなのダメージ ----
 console.log('わなのダメージ:');
 {

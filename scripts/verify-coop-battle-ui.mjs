@@ -528,7 +528,10 @@ try {
     const g = (name) => { try { return eval(name); } catch (e) { return undefined; } };
     const types = g('ENEMY_TYPES');
     if (typeof g('startBattle') !== 'function' || !Array.isArray(types) || !types.length) return 'no-start';
-    const e = g('makeEnemy')(types.find((t) => t.name === 'チョコドロップ') || types[0]);
+    const type = types.find((t) => t.name === 'いちごスライム') || types[0];
+    const e = { type, hp: 60, maxHp: 60, alive: true, isBoss: false, mesh: null, atkDebuffMult: 1, atkDebuffTurns: 0, bound: false };
+    if (window.storyFlags) { window.storyFlags.seenTakeoBattlePractice = true; window.storyFlags.seenTakeoFirstBattleAdvice = true; }
+    if (typeof window.closeIslandOverlay === 'function') window.closeIslandOverlay();
     g('startBattle')(e);
     return 'started';
   });
@@ -547,7 +550,8 @@ try {
       });
       const ov = document.getElementById('battle-overlay');
       const atk = document.getElementById('btn-normal-atk');
-      return { battle: !!ov && ov.getClientRects().length > 0, atk: !!atk && atk.getClientRects().length > 0 && !atk.disabled };
+      const g = (n) => { try { return eval(n); } catch (e) { return undefined; } };
+      return { battle: !!g('battleState') && !!ov && ov.getClientRects().length > 0, atk: !!atk && atk.getClientRects().length > 0 && !atk.disabled };
     });
     if (st && st.battle && st.atk) break;
     await sleep(1000);

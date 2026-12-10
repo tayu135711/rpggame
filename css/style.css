@@ -16760,19 +16760,39 @@ body .ally-card.compact {
   .ally-group-summary { font-size: var(--fs-xs); }
   /* コンパクトカードはアイコンを外して名前・HP・MPの幅を確保する(名前が読めることを優先) */
   .ally-group-own .ally-group-cards { display: flex; }
-  .ally-group-own .ally-card { flex: 1 1 0; }
+  .ally-group-own .ally-card {
+    flex: 1 1 0;
+    display: grid;
+    grid-template-columns: 20px minmax(0, 1fr) auto;
+    grid-template-areas: "icon name lv" "hp hp hp" "mp mp mp";
+    column-gap: 3px;
+    row-gap: 1px;
+    align-items: center;
+    position: relative;
+    padding: 2px 4px;
+  }
+  .ally-group-own .ally-card-left,
+  .ally-group-own .ally-card-body { display: contents; }
+  .ally-group-own .ally-card-icon-wrap { grid-area: icon; width: 18px; height: 18px; }
+  .ally-group-own .ally-card-icon { width: 15px; height: 15px; }
+  .ally-group-own .ally-card-name { grid-area: name; }
+  .ally-group-own .ally-card-level { grid-area: lv; }
+  .ally-group-own .hp-row { grid-area: hp; }
+  .ally-group-own .ap-row { grid-area: mp; }
+  .ally-group-own .status-badges { position: absolute; bottom: 1px; left: 2px; }
   .ally-card.compact {
     grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas: "name lv" "hp hp" "mp mp" "badges badges";
+    grid-template-areas: "name lv" "hp hp" "mp mp";
   }
   .ally-card.compact .ally-card-icon-wrap { display: none; }
   .ally-card.compact .ally-card-name { font-size: var(--fs-xs); }
+  .ally-card.compact .status-badges { position: absolute; bottom: 1px; left: 2px; }
   .ally-card.compact .hp-num { font-size: var(--fs-xs); min-width: 30px; }
   .ally-card.compact .ap-val { font-size: var(--fs-xs); min-width: 24px; }
   #battle-stage-wrap.coop-battle-active #enemy-hp-float { top: 58px; padding: 2px 8px; }
-  #battle-stage-wrap.coop-battle-active #enemy-target-stack { top: 112px; }
+  #battle-stage-wrap.coop-battle-active #enemy-target-stack { top: 116px; }
   #battle-stage-wrap.coop-battle-active #battle-nutrition-feedback { top: 58px; }
-  .coop-info-bar { max-width: 98vw; padding: 2px 5px; gap: 2px; }
+  .coop-info-bar { width: min(98vw, 860px); max-width: 98vw; padding: 2px 5px; gap: 2px; }
   .coop-member-status { max-width: 132px; padding: 0 5px; }
   .coop-charge-chip { font-size: var(--fs-xs); padding: 1px 7px; }
   .coop-stamp-toggle { bottom: 52px; left: 8px; min-height: 40px; }

@@ -269,8 +269,22 @@ try {
   let departed = false;
   for (let attempt = 0; attempt < 3 && !departed; attempt++) {
     await safeEval(() => document.getElementById('btn-sail-depart').click());
-    try { await waitSail(s => s.active, 45000, '航行開始'); departed = true; }
-    catch {
+    // 出航の確認ダイアログ・会話の選択肢・通常会話をさばきながら航行開始を待つ
+    const t0 = Date.now();
+    while (Date.now() - t0 < 120000) {
+      const st = await sailState();
+      if (st.active) { departed = true; break; }
+      const d = await safeEval(() => ({
+        dlg: typeof dialogueOpen !== 'undefined' ? dialogueOpen : false,
+        choice: [...document.querySelectorAll('.quiz-option-btn, .dialogue-choice-btn')].some(b => b.getClientRects().length > 0),
+        confirm: window.confirmDialogOpen === true,
+      }));
+      if (d.confirm) await safeEval(() => { const b = document.getElementById('btn-generic-confirm-yes'); if (b) b.click(); });
+      else if (d.choice) await safeEval(() => { const b = [...document.querySelectorAll('.quiz-option-btn, .dialogue-choice-btn')].find(x => x.getClientRects().length > 0); if (b) b.click(); });
+      else if (d.dlg) await safeEval(() => { if (typeof window.advanceDialogue === 'function') window.advanceDialogue(); });
+      await sleep(300);
+    }
+    if (!departed) {
       await dismissDialogues().catch(() => {});
       await safeEval(() => { if (typeof openStageSelectScreen === 'function') openStageSelectScreen(); });
       await sleep(1000);

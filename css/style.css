@@ -17025,7 +17025,7 @@ body .ally-card.compact {
   .ally-card.compact .ally-card-level { display: none; }
   .ally-card.compact .ally-card-bot { display: none; }
   body .ally-card.compact .ally-card-name {
-    flex: 0 0 96px;
+    flex: 0 1 96px;
     min-width: 0;
     font-size: var(--fs-xs);
     line-height: 1.3;
@@ -17035,7 +17035,8 @@ body .ally-card.compact {
   }
   .ally-card.compact .hp-row { flex: 1 1 0; min-width: 0; }
   .ally-card.compact .hp-label { display: none; }
-  .ally-card.compact .hp-num { min-width: 28px; }
+  .ally-card.compact .hp-num { min-width: 26px; }
+  .ally-card.compact .hpbar-outer.small { min-width: 14px; }
   .ally-card.compact .ap-row { flex: 0 0 auto; }
   .ally-card.compact .ap-label,
   .ally-card.compact .ap-bar-outer { display: none; }

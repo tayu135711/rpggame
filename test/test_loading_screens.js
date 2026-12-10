@@ -252,7 +252,17 @@ check('食べ物キャラはCSS図形で描かれている(おにぎり・にん
 check('シーンごとの空の色がある(battle/stairs/fall/cooking)',
   cssSrc.includes('#scene-transition-screen[data-scene="fall"]')
   && cssSrc.includes('#scene-transition-screen[data-scene="cooking"]')
-  && cssSrc.includes('linear-gradient(180deg, var(--c-blue-700)'));
+  && cssSrc.includes('linear-gradient(180deg, rgb(74,105,132) 0%, rgb(42,70,96) 58%, rgb(24,44,64) 100%)'));
+// 2026/12/10 ユーザー指摘: ロード画面周りの背景がうるさい。彩度と柄の動きを落とす。
+check('ロード画面の背景は落ち着いた色と静かな景色になっている',
+  cssSrc.includes('linear-gradient(180deg, rgb(246,205,170) 0%, rgb(225,154,132) 42%, rgb(176,96,94) 74%, rgb(112,62,70) 100%)')
+  && cssSrc.includes('.loading-hill, .loading-sea, .loading-path { filter: saturate(.75) contrast(.96) brightness(1.02); }')
+  && cssSrc.includes('.loading-sea::before { position: absolute; inset: 0; content: \'\'; opacity: .5; background: linear-gradient(180deg, rgba(255,255,255,.18), transparent 55%); animation: none; }')
+  && cssSrc.includes('.loading-path::before { position: absolute; inset: 0; content: \'\'; border-radius: inherit; opacity: .45; background: linear-gradient(180deg, rgba(255,255,255,.16), transparent 60%); animation: none; }')
+  && !cssSrc.includes('loading-sea-shimmer')
+  && !cssSrc.includes('loading-path-move')
+  && cssSrc.includes('animation: transition-food-walk 1.9s cubic-bezier(.36,.03,.62,.98) infinite')
+  && cssSrc.includes('opacity: .28; animation: none;'));
 check('バーは金色の実進捗バーで、流れる不定形アニメーションではない',
   cssSrc.includes('.scene-transition-bar {') && cssSrc.includes('var(--gold)')
   && cssSrc.includes('transition: width .15s linear')

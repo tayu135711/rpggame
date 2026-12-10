@@ -610,7 +610,7 @@ function captureUnknownSaveFields(data: any): void {
 function buildSaveData(): SaveData {
   return {
     // 未知項目を先に置き、既知項目は現行値で上書きする
-    ...preservedUnknownSaveFields,
+    ...(typeof preservedUnknownSaveFields !== 'undefined' ? preservedUnknownSaveFields : {}),
     version: (typeof SAVE_VERSION !== 'undefined') ? SAVE_VERSION : 1,
     savedAt: Date.now(),
     updatedAt: Date.now(),
@@ -832,7 +832,8 @@ function isValidSaveData(data: any): boolean {
 function tryRestoreSaveBackup(): boolean {
   // 2026/12/10 追加: 未来版セーブは壊れているわけではないので、バックアップ
   // 復元の案内へ回さず、更新案内だけを出す(セーブ自体はそのまま残る)。
-  if (saveLoadFailedFutureVersion) {
+  // 関数抜き出し評価のテストでも壊れないよう typeof で守る
+  if (typeof saveLoadFailedFutureVersion !== 'undefined' && saveLoadFailedFutureVersion) {
     showFutureSaveMessage();
     return true;
   }
@@ -1048,7 +1049,7 @@ function loadGame(showMsg: boolean = true): boolean {
   // 壊れたセーブと分けて記録する。案内は更新案内にし、バックアップ復元の
   // 案内へ回さない(tryRestoreSaveBackup がこのフラグを見る)。セーブ自体は
   // 上書きしない(saveLoadFailed で保存も止まる)。
-  if (isFutureSaveVersion(data)) {
+  if (typeof isFutureSaveVersion === 'function' && isFutureSaveVersion(data)) {
     saveLoadFailed = true;
     saveLoadFailedFutureVersion = true;
     return false;
@@ -1861,7 +1862,7 @@ function restoreSaveContent(content: string, successMessage: string): void {
     let parsed: any = null;
     try { parsed = JSON.parse(content); } catch (err) { parsed = null; }
     // 2026/12/10 追加: 未来版セーブは壊れているわけではないので、更新案内を出す
-    if (parsed && isFutureSaveVersion(parsed)) {
+    if (parsed && typeof isFutureSaveVersion === 'function' && isFutureSaveVersion(parsed)) {
       showFutureSaveMessage();
       return;
     }
@@ -1963,7 +1964,7 @@ function importSaveFromFile(file: File): void {
       }
       const data = JSON.parse(content);
       // 2026/12/10 追加: 未来版セーブは形式エラーではなく更新案内を出す
-      if (isFutureSaveVersion(data)) {
+      if (typeof isFutureSaveVersion === 'function' && isFutureSaveVersion(data)) {
         showFutureSaveMessage();
         return;
       }

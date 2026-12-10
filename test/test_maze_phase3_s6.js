@@ -113,6 +113,13 @@ const stage6GoldPlateInWindow = loadActualFunction('js/maze-stage6.ts', 'stage6G
   stage6BeltCircDist, STAGE6_GOLD_GATE_WINDOW: GOLD_WINDOW,
 }).invoke;
 const chocoRiverRemoveUpstreamComponent = loadActualFunction('js/maze-generate.ts', 'chocoRiverRemoveUpstreamComponent').invoke;
+const chocoRiverConflictsBelt = loadActualFunction('js/maze-generate.ts', 'chocoRiverConflictsBelt').invoke;
+const stage6TideBadgeText = loadActualFunction('js/maze-stage6.ts', 'stage6TideBadgeText').invoke;
+const stage6BeltDirMap = loadActualFunction('js/maze-stage6.ts', 'stage6BeltDirMap').invoke;
+const stage6BeltStripeOffset = loadActualFunction('js/maze-stage6.ts', 'stage6BeltStripeOffset').invoke;
+const stage6GoldGateGlow = loadActualFunction('js/maze-stage6.ts', 'stage6GoldGateGlow', {
+  STAGE6_GOLD_GATE_WINDOW: GOLD_WINDOW,
+}).invoke;
 const validateChocoRiverPlacement = loadActualFunction('js/maze-generate.ts', 'validateChocoRiverPlacement').invoke;
 const surpriseIsNearHotspot = loadActualFunction('js/maze-generate.ts', 'surpriseIsNearHotspot').invoke;
 const findSurpriseRiverSegments = loadActualFunction('js/maze-generate.ts', 'findSurpriseRiverSegments', {
@@ -371,6 +378,28 @@ console.log('--- 1階(渓谷)の到達可能性 ---');
     validateChocoRiverPlacement(grid, 15, 7, 0, 0, goal.r, goal.c, seg.cells, seg.axis).ok);
   check('1階: 汎用配置の候補探索でも置ける川の区間が見つかる',
     anyValid === true, `segments=${segments.length}`);
+
+  // 川とベルトの逆流防止: 行2は川もベルトも東向きで競合しない。
+  // 行4の区間は川が東向き・ベルトが西向きで競合するため置けない。
+  const beltDirs = stage6BeltDirMap(F1_BELT_CELLS);
+  check('逆流防止: 行2の川(東向き)はベルトと競合しない',
+    chocoRiverConflictsBelt(riverCells, 'x', vOpen.dirSign, beltDirs) === false,
+    `dirSign=${vOpen.dirSign}`);
+  const row4Cells = [{ r: 4, c: 6 }, { r: 4, c: 7 }];
+  const vRow4 = validateChocoRiverPlacement(grid, 15, 7, 0, 0, goal.r, goal.c, row4Cells, 'x');
+  check('逆流防止: 行4の川(東向き)は西向きベルトと競合する',
+    vRow4.ok === true && chocoRiverConflictsBelt(row4Cells, 'x', vRow4.dirSign, beltDirs) === true,
+    `ok=${vRow4.ok} dirSign=${vRow4.dirSign} reason=${vRow4.reason}`);
+  check('逆流防止: ベルト表が無いフロアでは競合判定をしない',
+    chocoRiverConflictsBelt(riverCells, 'x', 1, null) === false);
+  // 2階の輪は反転するため重ね禁止(null)。輪の区間は川にできない
+  const ringDirs = new Map(RING_CELLS.map(cell => [`${cell.r},${cell.c}`, null]));
+  check('逆流防止: 2階の輪の区間は川と競合する(反転のため重ね禁止)',
+    chocoRiverConflictsBelt([{ r: 7, c: 5 }, { r: 7, c: 6 }], 'x', 1, ringDirs) === true
+    && chocoRiverConflictsBelt([{ r: 3, c: 5 }, { r: 3, c: 6 }], 'x', 1, ringDirs) === true);
+  // ベルトの向き表: 行2は東、行4は西、東の縦列は南
+  check('ベルト向き表: 行2=東・行4=西・(3,8)=南',
+    beltDirs.get('2,3').dx === 1 && beltDirs.get('4,6').dx === -1 && beltDirs.get('3,8').dz === 1);
 }
 
 // ================= 2階の到達可能性 =================
@@ -587,6 +616,35 @@ console.log('--- 配線の静的チェック ---');
     ]), tones.join(','));
   check('選択肢: 主人公の返事に一人称(ぼく/わたし)がない',
     texts.every(t => !t.includes('ぼく') && !t.includes('わたし')), texts.join(' / '));
+
+  // 読み取りやすさ(2026/12/10): 潮のバッジ・筋の動き・金の門の発光
+  check('潮バッジ: 残り秒数が文言に入る',
+    stage6TideBadgeText(true, 32000) === '満潮 (橋が使える) あと32秒'
+    && stage6TideBadgeText(false, 4500) === '干潮 (道が開いている) あと5秒',
+    stage6TideBadgeText(true, 32000) + ' / ' + stage6TideBadgeText(false, 4500));
+  check('ベルトの筋: 押し流しの向きへ動き、区間内で循環する',
+    stage6BeltStripeOffset(0, 1, 1, 4) > stage6BeltStripeOffset(0, 0, 1, 4)
+    && stage6BeltStripeOffset(0, 1, -1, 4) < stage6BeltStripeOffset(0, 0, -1, 4)
+    && Math.abs(stage6BeltStripeOffset(1, 4, 1, 4) - stage6BeltStripeOffset(1, 0, 1, 4)) < 1e-9);
+  check('金の門の発光: 皿が近いほど強く、遠いと通常の強さ',
+    stage6GoldGateGlow(0) > stage6GoldGateGlow(6)
+    && stage6GoldGateGlow(6) > stage6GoldGateGlow(20)
+    && stage6GoldGateGlow(20) === 0.35);
+  check('潮の見た目: 水のパネル・砂色の道筋・橋の縁取りの配線がある',
+    stage6Src.includes('buildStage6TideWaterPanel')
+    && stage6Src.includes('stage6TideDoorPanel')
+    && stage6Src.includes('stage6TidePathGroup')
+    && stage6Src.includes('stage6TideBridgePanels'));
+  check('潮の手がかり: バッジの残り秒数と5秒前の脈動がある',
+    stage6Src.includes('stage6TideBadgeText(stage6TideHighApplied, st.msToSwitch)')
+    && stage6Src.includes('stage6TidePulseMeshes'));
+  check('逆流防止の配線: 両フロアがベルト向き表を渡し、配置側で競合を弾く',
+    (stage6Src.match(/setChocoRiverBeltDirs/g) || []).length >= 2
+    && genSrc.includes('chocoRiverConflictsBelt(cells, seed.axis, check.dirSign, chocoRiverBeltDirs)')
+    && genSrc.includes('chocoRiverConflictsBelt(seg.cells, seg.axis, check.dirSign, chocoRiverBeltDirs)'));
+  const storySrc = read('js/story.ts');
+  check('入場時の会話: 潮の90秒周期の説明がある',
+    storySrc.includes('潮は90秒で満ち引きする'));
 }
 
 console.log(`\n結果: ${passed} passed, ${failed} failed`);

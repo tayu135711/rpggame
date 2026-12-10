@@ -491,6 +491,12 @@ function arenaTimeoutGuard(): void {
       continue;
     }
     if ((f.angerTurns || 0) > 0 || f.isGuestNPC) {
+      // 2026/12/10 追加(ステージ12): 支援役ゲストは時間切れ経路でも支援行動を選ぶ
+      if (f.isGuestNPC && f.guestSupport && (f.angerTurns || 0) <= 0) {
+        pendingActions.push({ fighter: f, speed: getSpd(f), run: decideGuestSupportRun(f), isDefend: false });
+        queuedFighters.push(f);
+        continue;
+      }
       const aliveEnemies = battleState.enemies.filter((e: BattleEnemy) => e.alive && e.hp > 0);
       const target: BattleEnemy | null = aliveEnemies.length > 0
         ? aliveEnemies[Math.floor(Math.random() * aliveEnemies.length)]!
@@ -598,6 +604,9 @@ function setActionButtons(enabled: boolean): void {
 function isTakeoStoryGuestAllowed(stageNo: number | null | undefined, flags: any): boolean {
   if (stageNo === 4) return !flags.seenTakeoCurseAftermath;
   if (stageNo === 9) return !flags.seenBossVictory_stage9;
+  // 2026/12/10 追加: ステージ12はマロンライダー撃破でタケオが正式加入するため、
+  // 撃破後の再戦ではゲスト参戦しない(加入済みならパーティ側で戦う)。
+  if (stageNo === 12) return !flags.seenBossVictory_stage12;
   return true;
 }
 window.isTakeoStoryGuestAllowed = isTakeoStoryGuestAllowed;
@@ -2025,16 +2034,22 @@ function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = fals
   //  ・ステージ4のボス: 「呪いの後日談」(seenTakeoCurseAftermath)でタケオが島を離れたあとに再戦すると出ていた。
   //  ・ステージ9のボス: カニロード撃破の会話で「島には戻れそうにない」と去ったあとに再戦すると出ていた。
   //  初めて挑む=ストーリー上タケオが同行している間だけ、ゲスト参戦させる。
-  // ステージ12は再会・導入会話のみで、タケオはボス戦に参加しない。
+  // 2026/12/10 変更: ステージ12はマロンライダー戦に支援役として参戦するようになった(下記)。
   const storyFlagsNow: any = (typeof window.storyFlags !== 'undefined') ? window.storyFlags : {};
   const takeoWithPartyInStory = (stageNo: number | null | undefined): boolean =>
     isTakeoStoryGuestAllowed(stageNo, storyFlagsNow);
   // 2026/12/03 追加(da): ムキムキマン挑戦は1対1。タケオ・スイートポテトのゲスト参戦はしない。
   const isMukimukiChallenge = (typeof isMukimukimanChallengeActive === 'function' && isMukimukimanChallengeActive());
+  // 2026/12/10 追加(ユーザー決定): ステージ12のボス戦は、タケオを蝕んでいた気配の正体との
+  // 戦いのため、タケオが支援役として参戦する(おべんとう回復+とくぎ+通常攻撃)。
+  // ボスラッシュのマロンライダー戦(currentStageNo=12になる)には出さない。
+  // 撃破後は正式加入するため、再戦ではゲスト枠に出さない(isTakeoStoryGuestAllowed)。
+  const isStage12BossWithTakeo = !!enemy.isBoss && currentStageNo === 12 && !(enemy as any).isBossRush
+    && !takeoAlreadyPermanent && takeoWithPartyInStory(12);
   if (typeof window.buildTakeoGuestFighter === 'function' && !isMukimukiChallenge &&
-      ((enemy.isBoss && (currentStageNo === 4 || currentStageNo === 9) && !takeoAlreadyPermanent && takeoWithPartyInStory(currentStageNo)) || takeoStillTaggingAlongStage1)) {
+      ((enemy.isBoss && (currentStageNo === 4 || currentStageNo === 9) && !takeoAlreadyPermanent && takeoWithPartyInStory(currentStageNo)) || takeoStillTaggingAlongStage1 || isStage12BossWithTakeo)) {
     takeoGuestActive = true;
-    takeoFighter = window.buildTakeoGuestFighter();
+    takeoFighter = (window.buildTakeoGuestFighter as (opts?: { support?: boolean }) => Fighter)({ support: isStage12BossWithTakeo });
   } else {
     takeoGuestActive = false;
   }
@@ -2359,6 +2374,58 @@ function startRound(): void {
 }
 
 /** キューから次のキャラを取り出してコマンド選択を促す。全員選び終わったら resolveRound() へ */
+/**
+ * 2026/12/10 追加(ステージ12): 支援役ゲスト(タケオ)の行動決定。
+ * トレーナー支援役(敵側)と同じ数値で、味方側に置き換えたもの:
+ * 傷ついた味方(HP55%以下・自分含む)がいれば45%でおべんとう回復(最大HPの30%)。
+ * それ以外は35%でとくぎ(MPが足りるとき)、残りは通常攻撃。
+ * 攻撃対象はコマンド選択時点でロック中の敵を控える(通常のゲスト攻撃と同じ作法)。
+ */
+function decideGuestSupportRun(f: Fighter): () => Promise<void> | void {
+  const fighters: Fighter[] = (typeof window.getAllFighters === 'function') ? window.getAllFighters() : [];
+  const hurt = fighters
+    .filter((x: Fighter) => x.hp > 0 && x.maxHp > 0 && x.hp <= x.maxHp * 0.55)
+    .sort((a: Fighter, b: Fighter) => (a.hp / a.maxHp) - (b.hp / b.maxHp))[0];
+  if (hurt && Math.random() < 0.45) {
+    return () => performGuestBentoHeal(f, hurt);
+  }
+  const guestTarget = (typeof window.snapshotCommandTarget === 'function') ? window.snapshotCommandTarget() : null;
+  const skill = (typeof window.getFighterSkillInfo === 'function') ? window.getFighterSkillInfo(f) : null;
+  if (skill && skill.role === 'attack' && (f.mp || 0) >= (skill.mpCost || 0) && Math.random() < 0.35
+      && typeof window.executeSkillAttack === 'function') {
+    return () => window.executeSkillAttack(f, null, undefined, guestTarget);
+  }
+  return () => {
+    if (typeof window.executeSingleAttack === 'function') {
+      return window.executeSingleAttack(f, null, guestTarget);
+    }
+  };
+}
+
+function queueGuestSupportAction(f: Fighter): void {
+  queueAction(f, decideGuestSupportRun(f));
+}
+(window as any).queueGuestSupportAction = queueGuestSupportAction;
+
+/** 支援役ゲストのおべんとう回復(最大HPの30%。トレーナー支援役と同じ回復量) */
+async function performGuestBentoHeal(actor: Fighter, target: Fighter): Promise<void> {
+  if (!battleState || !target || target.hp <= 0) return;
+  const hpBefore = target.hp;
+  target.hp = Math.min(target.maxHp, target.hp + Math.max(1, Math.round(target.maxHp * 0.3)));
+  const healed = target.hp - hpBefore;
+  if (healed <= 0) return;
+  log(`<b>${escapeHtml(actor.name)}</b>は おべんとうを あげた！`);
+  logHeal(target.name, healed);
+  if (typeof window.showAllyModel === 'function') window.showAllyModel(target, true);
+  const targetModel = (typeof window.findModelFor === 'function') ? window.findModelFor(target) : null;
+  if (targetModel && typeof window.spawnHealEffect === 'function') window.spawnHealEffect(targetModel);
+  if (typeof window.showDamagePopup === 'function') window.showDamagePopup(healed, false, true, 'ally');
+  if (typeof window.SFX !== 'undefined' && typeof window.SFX.heal === 'function') window.SFX.heal();
+  updateAllyHpList();
+  await wait(650);
+}
+(window as any).performGuestBentoHeal = performGuestBentoHeal;
+
 function nextActor(): void {
   if (!battleState) return;
   if (turnQueue.length === 0) {
@@ -2424,6 +2491,11 @@ function nextActor(): void {
     if (itemPanel) itemPanel.style.display = 'none';
     if (skillPanel) skillPanel.style.display = 'none';
     setActionButtons(false);
+    // 2026/12/10 追加(ステージ12): 支援役のタケオはおべんとう回復ととくぎも使う
+    if (f.guestSupport) {
+      queueGuestSupportAction(f);
+      return;
+    }
     // 2026/12/07 仕様変更: NPCの自動攻撃も、順番が来た時点でロック中の敵を対象として控える
     const guestTarget = (typeof window.snapshotCommandTarget === 'function') ? window.snapshotCommandTarget() : null;
     queueAction(f, () => {

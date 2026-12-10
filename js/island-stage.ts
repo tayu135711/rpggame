@@ -1697,31 +1697,14 @@ window.playArrivalCutscene = playArrivalCutscene;
  */
 function playDepartureCutscene(setupFn: () => void, destStageNo?: number | null) {
   // 2026/12/09 追加(会話選択肢の拡大): 各ステージへの初回出発時は、スイートポテトの
-  // 見送りと3トーンの返事を先に流す(演出本体はそのあと)
+  // 見送りを先に流す(演出本体はそのあと)。2026/12/10 変更(実機指摘): 返事の選択肢は
+  // 流れを止めるだけなので外し、セリフだけにした
   if (destStageNo && typeof storyFlags !== 'undefined' && typeof showDialogue === 'function'
     && !storyFlags[`sendoff_stage${destStageNo}`]) {
     storyFlags[`sendoff_stage${destStageNo}`] = true;
     if (typeof saveGame === 'function') saveGame(false);
     showDialogue([
-      { name: 'スイートポテト', text: '行ってらっしゃい！ 気をつけてね。' },
-      {
-        choiceTitle: 'スイートポテトへの へんじ',
-        choicePrompt: 'なんて返事する？',
-        choice: [
-          { label: '行ってきます！', tone: 'serious', lines: [
-            { name: 'あなた', text: '行ってきます！' },
-            { name: 'スイートポテト', text: 'うん！ 無事に帰ってきてね。ごはんを用意して待ってるわ。' },
-          ]},
-          { label: 'うん、行ってくる', tone: 'normal', lines: [
-            { name: 'あなた', text: 'うん、行ってくる。' },
-            { name: 'スイートポテト', text: '気をつけてね。お弁当、忘れてない？' },
-          ]},
-          { label: 'お土産、期待してて', tone: 'funny', lines: [
-            { name: 'あなた', text: 'お土産、期待してて。' },
-            { name: 'スイートポテト', text: 'ふふっ、楽しみにしてるわ。でも、無事が一番よ。' },
-          ]},
-        ],
-      },
+      { name: 'スイートポテト', text: '行ってらっしゃい！ 気をつけてね。無事に帰ってきてね。' },
     ], () => playDepartureCutscene(setupFn, destStageNo));
     return;
   }
@@ -2114,7 +2097,7 @@ function openIslandOverlay() {
   if (typeof bossReturnScheduled !== 'undefined') bossReturnScheduled = false;
 
   // 2026/12/09 追加(会話選択肢の拡大): 新しいステージをクリアして島へ戻ったときは、
-  // スイートポテトの出迎えと3トーンの返事を出す(ステージごとに1回。タイトル表示中は出さない)
+  // スイートポテトの出迎えを出す(ステージごとに1回。タイトル表示中は出さない)
   setTimeout(() => {
     try {
       // 2026/12/10 修正: 900msの間に島を出ていたら出迎えを出さない
@@ -2127,26 +2110,9 @@ function openIslandOverlay() {
       if (highest < 1 || storyFlags[`welcomed_stage${highest}`]) return;
       storyFlags[`welcomed_stage${highest}`] = true;
       if (typeof saveGame === 'function') saveGame(false);
+      // 2026/12/10 変更(実機指摘): 返事の選択肢は流れを止めるだけなので外し、セリフだけにした
       showDialogue([
-        { name: 'スイートポテト', text: 'おかえりなさい！ 無事でよかった。' },
-        {
-          choiceTitle: 'スイートポテトへの へんじ',
-          choicePrompt: 'なんて返事する？',
-          choice: [
-            { label: 'ただいま！ 次も頑張る', tone: 'serious', lines: [
-              { name: 'あなた', text: 'ただいま！ 次も頑張る。' },
-              { name: 'スイートポテト', text: 'ふふっ、頼もしいわ。まずは温かいごはんにしましょう。' },
-            ]},
-            { label: 'ただいま', tone: 'normal', lines: [
-              { name: 'あなた', text: 'ただいま。' },
-              { name: 'スイートポテト', text: 'おかえり。ゆっくり休んでね。' },
-            ]},
-            { label: 'お腹すいた……', tone: 'funny', lines: [
-              { name: 'あなた', text: 'お腹すいた……。' },
-              { name: 'スイートポテト', text: 'あらあら。はい、とっておきのごはんよ。' },
-            ]},
-          ],
-        },
+        { name: 'スイートポテト', text: 'おかえりなさい！ 無事でよかった。まずは温かいごはんにしましょう。' },
       ]);
     } catch (e) { /* 出迎えは任意演出。失敗しても島の表示は続ける */ }
   }, 900);
@@ -2486,26 +2452,6 @@ const STAGE_THEME_COLORS: Record<number, string[]> = {
 };
 const STAGE_THEME_DEFAULT = ['#9aa3ad', '#5f6870'];
 
-/** ステージ選択時に見せる「食材の予告」。具体的な全報酬は伏せ、テーマと栄養の方向だけ伝える。 */
-const STAGE_DISCOVERY_PREVIEWS: Record<number, { mood: string; foods: string[]; hint: string }> = {
-  1:  { mood: 'ふわふわ甘い香り', foods: ['ケーキ', 'クリーム', 'いちご'], hint: '甘い食材が、どんな力になるか試してみよう！' },
-  2:  { mood: 'しっとり上品な甘さ', foods: ['あんこ', 'もち', 'お茶菓子'], hint: '落ち着いた甘さの中に、意外な栄養があるかも？' },
-  3:  { mood: '甘酸っぱい香りがいっぱい', foods: ['フルーツ', 'ジュース', 'パフェ'], hint: '色とりどりの食材で、栄養を組み合わせよう！' },
-  4:  { mood: '潮風とカニの気配', foods: ['カニ', 'えび', '海の幸'], hint: '海の食材は、仲間の力をどう変えるだろう？' },
-  5:  { mood: '静かな海に精霊の光', foods: ['しずく', '魚のひかり', '精霊の恵み'], hint: 'いつもと違う栄養のつながりが見つかるかも。' },
-  6:  { mood: '港にただよう磯の香り', foods: ['さけ', 'たこやき', 'まぐろ'], hint: '魚介の食材で、すばやい連携を狙おう！' },
-  7:  { mood: '熱気とおいしい煙', foods: ['ハンバーグ', 'ぎょうざ', 'ステーキ'], hint: '力強い食材。食べる順番も考えてみよう。' },
-  8:  { mood: '焼きたてパンの香り', foods: ['パン', 'ソーセージ', '焼き菓子'], hint: '長く旅をするなら、食材の扱いにも注目。' },
-  9:  { mood: '深い海の底、王の城', foods: ['カニロードのごちそう？', '海の秘宝', '？？？'], hint: 'ここでしか出会えない、特別な食材があるかも。' },
-  10: { mood: '証をたずさえて進む場所', foods: ['？？？', '？？？'], hint: '食材探しとは違う、次の冒険への準備をしよう。' },
-  11: { mood: '灯りの少ない深い場所', foods: ['？？？', '？？？'], hint: '暗闇の先で、物語の答えに近づく。' },
-  12: { mood: '木々の間から視線を感じる森', foods: ['栗', '木の実', '森の恵み'], hint: '保存に強い食材が、旅の助けになるかも。' },
-  13: { mood: '甘くて、ほろ苦い記憶', foods: ['スイートポテト', 'あんぱん', '焼き菓子'], hint: '食材に宿る記憶と、仲間の過去をたどろう。' },
-  14: { mood: '凍った空気ときらめく氷', foods: ['かき氷', '雪の実', '冷たい果実'], hint: '冷気の向こうにある宮殿を目指そう。' },
-  15: { mood: '乾いた風と干し柿の甘み', foods: ['干し柿', '高野豆腐', '砂漠の恵み'], hint: '水を大切にしながら、乾いた道を進もう。' },
-  16: { mood: '熱気と金色のあめ細工', foods: ['龍のひげ飴', '杏仁豆腐', '谷のごちそう'], hint: '熱の奥にいる最後の強敵に備えよう。' },
-};
-
 function updateStageSelectHud(): void {
   const staminaEl = document.getElementById('stage-hud-stamina');
   const coinsEl   = document.getElementById('stage-hud-coins');
@@ -2784,14 +2730,17 @@ function selectDirectEventStage(stageNo: number, tileEl: HTMLElement): void {
   if (discovery) {
     const dt = discoveryTexts[stageNo] ?? { mood: 'イベントステージを探索しよう', hint: 'モンスターを弁当につめて仲間にしよう。' };
     discovery.className = 'stage-discovery has-preview event-discovery';
+    discovery.style.display = '';
+    // 判断に使える情報(解放条件・閉まっている日・待ち受ける敵)だけを出す。雰囲気文は説明文に任せる
     discovery.innerHTML = !unlocked
-      ? `<div class="stage-discovery-label">解放条件</div><div class="stage-discovery-mood">${getEventStageUnlockHint(stageNo)}</div>`
+      ? `<div class="stage-discovery-label">解放条件</div><div class="stage-discovery-hint">${getEventStageUnlockHint(stageNo)}</div>`
       : !openToday
-        ? `<div class="stage-discovery-label">イベントステージ情報</div><div class="stage-discovery-mood">${dt.mood}</div><div class="stage-discovery-hint">🌙 きょうは閉まっているよ。つぎは${getEventNextOpenLabel(stageNo)}に開くよ（日曜は全部開くよ）。</div>`
-        : `<div class="stage-discovery-label">イベントステージ情報</div><div class="stage-discovery-mood">${dt.mood}</div><div class="stage-discovery-hint">${dt.hint}</div>`;
+        ? `<div class="stage-discovery-label">イベントステージ情報</div><div class="stage-discovery-hint">🌙 きょうは閉まっているよ。つぎは${getEventNextOpenLabel(stageNo)}に開くよ（日曜は全部開くよ）。</div>`
+        : `<div class="stage-discovery-label">イベントステージ情報</div><div class="stage-discovery-hint">${dt.hint}</div>`;
   }
   btnDepart.textContent = !unlocked ? '未解放' : !openToday ? 'きょうはお休み' : 'イベントへ出発';
   btnDepart.disabled = !unlocked || !openToday;
+  updateDepartStomachState(unlocked && openToday);
   if (stageDetailBarEl) stageDetailBarEl.classList.add('show');
 }
 
@@ -2876,16 +2825,11 @@ function getStageUnlockHint(stageNo: number): string {
 }
 
 function getStageCaution(stageNo: number): string {
+  // 判断に使えるギミック・注意だけを出す。雰囲気文は説明文に任せる (2026/12/10 実機指摘)
   const cautions: Record<number, string> = {
-    1: '探索の特徴：まずは道を覚えながら、宝箱を探してみよう',
-    2: '探索の特徴：小さな部屋をつなぐ、甘味めぐりの迷路',
-    3: '探索の特徴：分かれ道の先に、色鮮やかな発見が待っている',
-    4: '探索の特徴：潮風の通路。海の気配を追って進もう',
-    5: '探索の特徴：精霊の光を目印に、静かな海を進もう',
     6: 'ギミック：潮の満ち引きで道や宝箱が変わります',
     7: 'ギミック：熱がたまりやすい島です。長居に注意',
     8: '注意：眠っている強敵が待ち構えています',
-    9: '探索の特徴：城の奥へ進むほど、王の気配が近づきます',
     11: 'ギミック：残り時間に注意。灯りを集めて進みます',
     12: 'ギミック：松明の順番と落とし穴に注意',
     13: '注意：見つからないように進む場面があります',
@@ -2902,9 +2846,12 @@ function renderStagePreviewParty(show: boolean): void {
   partyRowEl.innerHTML = '';
   if (show && typeof TRAINER !== 'undefined' && typeof getFighterIconUrl === 'function') {
     const fighters = [TRAINER, ...party];
+    const labelEl = partyWrapEl ? partyWrapEl.querySelector('.party-label') : null;
+    if (labelEl) labelEl.textContent = `出発パーティ（${fighters.length}人）`;
     fighters.forEach(f => {
       const slot = document.createElement('div');
       slot.className = 'stage-detail-party-slot';
+      slot.title = f.name || '';
       try {
         const img = document.createElement('img');
         img.src = getFighterIconUrl(f);
@@ -2924,6 +2871,15 @@ function renderStagePreviewParty(show: boolean): void {
     partyRowEl.style.display = 'none';
     if (partyWrapEl) partyWrapEl.style.display = 'none';
   }
+}
+
+// 胃袋0のとき、出発できないことが押す前に分かる形にする (2026/12/10 実機指摘)。
+// ボタン自体は押せるままにして、押したら非常食の案内が出る従来の導線を保つ
+function updateDepartStomachState(canDepart: boolean): void {
+  const noteEl = document.getElementById('stage-depart-stomach-note');
+  const empty = canDepart && typeof stamina !== 'undefined' && stamina <= 0;
+  if (noteEl) noteEl.style.display = empty ? 'block' : 'none';
+  btnDepart.classList.toggle('stomach-empty', empty);
 }
 
 function selectStage(st: any, tileEl: any) {
@@ -3209,7 +3165,7 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.12;
+    renderer.toneMappingExposure = 1.06;
     renderer.outputEncoding = THREE.sRGBEncoding;
     // 2026/12/03 追加(cu): 撮影中だけ台帳に載せる(ロスト時の数表示用)。撮り終わったら外す。
     if (typeof (window as any).gameRuntime?.registerWebglContext === 'function') (window as any).gameRuntime.registerWebglContext('ジオラマ', canvas);
@@ -3254,9 +3210,12 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
     const floorColor = theme?.floor || 0xdd88aa;
     const wallColor = theme?.wall || 0xbb5577;
     // 背景(空)とかすみ: ステージの明るい色と影色を混ぜて、奥行きが出るようにする
-    const skyColor = new THREE.Color(theme?.light || '#ffe1bc').lerp(new THREE.Color(theme?.shade || '#c98270'), 0.45);
+    // 2026/12/10 修正(実機指摘): 霧が白っぽく濃くて島の形が読み取れなかったため、
+    // 空の色を影色寄りに深くし、霧は島の範囲(カメラから約9以内)にはほぼ掛からない距離へ退けた。
+    // 全ステージ同じ基準で、遠くの海だけがやわらかくかすむ
+    const skyColor = new THREE.Color(theme?.light || '#ffe1bc').lerp(new THREE.Color(theme?.shade || '#c98270'), 0.62);
     renderer.setClearColor(skyColor, 1);
-    scene.fog = new THREE.Fog(skyColor, 7, 17);
+    scene.fog = new THREE.Fog(skyColor, 12, 30);
     // 2026/12/08 改善: 空のグラデーションと島の土台・海で「島」らしく見せる
     try {
       const skyCanvas = document.createElement('canvas');
@@ -3265,7 +3224,7 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
       if (sctx) {
         const grad = sctx.createLinearGradient(0, 0, 0, 128);
         const top = new THREE.Color(theme?.light || '#ffe1bc');
-        const horizon = skyColor.clone().lerp(new THREE.Color('#ffffff'), 0.25);
+        const horizon = skyColor.clone().lerp(new THREE.Color('#ffffff'), 0.10);
         grad.addColorStop(0, '#' + top.getHexString());
         grad.addColorStop(0.62, '#' + horizon.getHexString());
         grad.addColorStop(1, '#' + skyColor.getHexString());
@@ -3679,23 +3638,19 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
         : st.desc;
   }
 
-  // 食材ヒント
+  // ステージ情報は判断に使えるものだけにする (登場モンスターLv・ギミック注意)。
+  // 雰囲気文の食材ヒントは説明文と重なるため出さない (2026/12/10 実機指摘)
   const discoveryEl = document.getElementById('stage-detail-discovery');
   if (discoveryEl) {
-    const preview = STAGE_DISCOVERY_PREVIEWS[st.no];
-    const visualProfile = typeof window.getStageVisualProfile === 'function' ? window.getStageVisualProfile(st.no) : null;
-    if (preview && st.unlocked && !sailDiscoveryBlocked) {
-      discoveryEl.innerHTML = `<div class="stage-discovery-label">この島で出会うかも</div><div class="stage-discovery-mood">${preview.mood}</div><div class="stage-discovery-foods">${preview.foods.map(food => `<span>${food}</span>`).join('')}</div>${visualProfile ? `<div class="stage-discovery-concept">迷路：${visualProfile.mazeConcept}</div>` : ''}<div class="stage-discovery-hint">${preview.hint}</div>`;
-      discoveryEl.className = 'stage-discovery has-preview';
-    } else {
-      discoveryEl.innerHTML = '<div class="stage-discovery-label">この島で出会うもの</div><div class="stage-discovery-locked">？？？</div>';
-      discoveryEl.className = 'stage-discovery';
-    }
+    discoveryEl.innerHTML = '';
+    discoveryEl.className = 'stage-discovery';
+    discoveryEl.style.display = 'none';
   }
 
   // 出発ボタン
   btnDepart.textContent = !st.unlocked ? '条件を満たしてね' : sailDiscoveryBlocked ? '船で探しに行こう' : '出発する';
   btnDepart.disabled    = !st.unlocked;
+  updateDepartStomachState(!!st.unlocked && !sailDiscoveryBlocked);
 
   // 出発前パーティアイコン
   renderStagePreviewParty(!!st.unlocked);

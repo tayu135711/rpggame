@@ -416,7 +416,9 @@ const ev = (code) => window.eval(code);
   OH.openArena();
   // 2026/12/09 追加(会話選択肢の拡大): 初回は案内会話を先に流すので、選んで進める
   let guideChoiceSeen = false;
-  for (let i = 0; i < 40; i++) {
+  // 回数上限(40回×60ms=2.4秒)ではなく時間予算で捌く(負荷で会話描画が遅れても進められる)
+  const guideDeadline = Date.now() + 20000;
+  while (Date.now() < guideDeadline) {
     const m = document.getElementById('arena-modal');
     if (m && m.hidden === false) break;
     if (window.dialogueChoiceOpen) {
@@ -469,15 +471,36 @@ const ev = (code) => window.eval(code);
   check('制限時間: 切れると選んでいない味方がぼうぎょする', ev('TRAINER.defending') === true);
   await waitFor('次ラウンドの制限時間開始', () => ev('arenaCommandTimerState().active') === true);
 
-  // VS画面: 編成の強さと先攻が出て、戦闘開始で登場演出が出る
+  // VS画面: 相手が決まった瞬間に登場演出が出て、タップでVS画面へ進む
   ev('TRAINER.spd = 30; party[0].spd = 25;');
   const findBtn3 = [...document.querySelectorAll('#arena-modal button')].find(b => b.textContent === '対戦相手を探す');
   findBtn3.click();
-  await waitFor('VS画面', () => document.body.textContent.includes('編成の強さ'));
+  await waitFor('登場演出', () => {
+    const el = document.getElementById('arena-found');
+    return el && el.textContent.includes('相手が見つかりました');
+  });
+  check('登場演出: 相手名と強さと先攻が出る',
+    document.getElementById('arena-found').textContent.includes('ライバルの編成')
+    && document.getElementById('arena-found').textContent.includes('Lv合計')
+    && document.getElementById('arena-found').textContent.includes('先攻：あなた'));
+  document.getElementById('arena-found').click();
+  await waitFor('VS画面', () => [...document.querySelectorAll('#arena-modal button')].some(b => b.textContent === '戦う'));
   check('VS: 両編成の強さ(Lv合計)が出る',
     document.body.textContent.includes('Lv合計 42') && document.body.textContent.includes('Lv合計'));
   check('VS: 先攻が分かる', document.body.textContent.includes('先攻：あなた'));
   check('VS: 相手名があるときは名前の編成と出る', document.body.textContent.includes('ライバルの編成'));
+  check('VS: 先攻と後攻のバッジが両側に出る',
+    document.querySelector('.arena-vs-mine .arena-vs-firstmove')?.textContent === '先攻'
+    && document.querySelector('.arena-vs-opponent .arena-vs-firstmove')?.textContent === '後攻');
+  const oppFirstCard = document.querySelector('.arena-vs-opponent .arena-fighter-card');
+  const myFirstCard = document.querySelector('.arena-vs-mine .arena-fighter-card');
+  check('VS: 両列の先頭カードの上端がそろう',
+    !!oppFirstCard && !!myFirstCard
+    && Math.abs(oppFirstCard.getBoundingClientRect().top - myFirstCard.getBoundingClientRect().top) <= 2,
+    `${oppFirstCard?.getBoundingClientRect().top} vs ${myFirstCard?.getBoundingClientRect().top}`);
+  check('VS: 戦う/やめるは中央に並ぶ',
+    fs.readFileSync(path.join(root, 'css/style.css'), 'utf8').includes('.arena-actions { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center;')
+    && document.querySelector('.arena-actions .arena-fight-btn')?.textContent === '戦う');
   const oppStats = [...document.querySelectorAll('.arena-vs-opponent .arena-fighter-stats')].map(el => el.textContent);
   check('VS: 相手カードのHPが現在/最大の形で出る',
     oppStats.length === 2 && oppStats.every(t => /HP \d+\/\d+/.test(t)) && oppStats.some(t => t.includes('HP 300/300')),
@@ -494,21 +517,33 @@ const ev = (code) => window.eval(code);
   mockOpponentName = '';
   const findBtn4 = [...document.querySelectorAll('#arena-modal button')].find(b => b.textContent === '対戦相手を探す');
   findBtn4.click();
-  await waitFor('名前なしVS画面', () => document.body.textContent.includes('なまえのないプレイヤーの編成'));
+  await waitFor('名前なし登場演出', () => {
+    const el = document.getElementById('arena-found');
+    return el && el.textContent.includes('なまえのないプレイヤーの編成');
+  });
+  document.getElementById('arena-found').click();
+  await waitFor('名前なしVS画面', () => [...document.querySelectorAll('#arena-modal button')].some(b => b.textContent === '戦う')
+    && document.body.textContent.includes('なまえのないプレイヤーの編成'));
   check('VS: 名前が空の相手は「なまえのないプレイヤーの編成」と出る',
     document.body.textContent.includes('なまえのないプレイヤーの編成')
     && !document.body.textContent.includes('あいての編成'));
   ev('window.__realStartBattle = window.startBattle; window.startBattle = (seed) => { window.__arenaSeed = seed; };');
   const fightBtn = [...document.querySelectorAll('#arena-modal button')].find(b => b.textContent === '戦う');
   fightBtn.click();
-  await waitFor('登場演出', () => {
-    const el = document.getElementById('arena-entrance');
-    return el && el.style.display !== 'none' && el.textContent.includes('VS');
-  });
-  check('登場演出: 両編成と先攻が出る',
-    document.getElementById('arena-entrance').textContent.includes('なまえのないプレイヤーの編成')
-    && document.getElementById('arena-entrance').textContent.includes('先攻：あなた'));
+  await waitFor('戦闘開始', () => !!ev('window.__arenaSeed'));
+  check('戦闘開始: 登場演出は二重に出ない',
+    !document.getElementById('arena-found') && !document.getElementById('arena-entrance'));
   ev('window.startBattle = window.__realStartBattle;');
+
+  // 登場演出はタップしなくても1〜2秒で自動でVS画面へ進む
+  ev('window.onlineOpenArena();');
+  await waitFor('ホームへ戻る', () => [...document.querySelectorAll('#arena-modal button')].some(b => b.textContent === '対戦相手を探す'));
+  [...document.querySelectorAll('#arena-modal button')].find(b => b.textContent === '対戦相手を探す').click();
+  await waitFor('登場演出(自動進行確認)', () => !!document.getElementById('arena-found'));
+  const introShownAt = Date.now();
+  await waitFor('VS画面(自動進行)', () => [...document.querySelectorAll('#arena-modal button')].some(b => b.textContent === '戦う'), 8000);
+  const autoMs = Date.now() - introShownAt;
+  check('登場演出: 1〜2秒で自動で進む', autoMs >= 1000 && autoMs <= 3500, `${autoMs}ms`);
 
   // 結果表示: 順位の変化が出る
   ev('onlineArenaRankBeforeBattle = 5;');

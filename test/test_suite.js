@@ -1271,9 +1271,17 @@ const hutStatusRuntime = loadActualFunction('js/character-draw.ts', 'getAllyDraw
 });
 const testGetAllyDrawHutStatus = hutStatusRuntime.invoke;
 
-test('getAllyDrawHutStatus: ステージ5クリア前はロック中(ステージ5クリアで解放と案内)', () => {
+test('getAllyDrawHutStatus: はじめての仲間が未完了なら小屋で描ける(導入未発火時の安全網)', () => {
   stageProgressRuntime.context.STAGES = [{ no: 1, unlocked: true }];
   hutStatusRuntime.context.storyFlags = {};
+  const status = testGetAllyDrawHutStatus();
+  assert.strictEqual(status.available.usedFlag, 'drawnFirstAlly');
+  assert.strictEqual(status.nextLocked, null);
+});
+
+test('getAllyDrawHutStatus: ステージ5クリア前はロック中(ステージ5クリアで解放と案内)', () => {
+  stageProgressRuntime.context.STAGES = [{ no: 1, unlocked: true }];
+  hutStatusRuntime.context.storyFlags = { drawnFirstAlly: true };
   const status = testGetAllyDrawHutStatus();
   assert.strictEqual(status.available, null);
   assert.strictEqual(status.nextLocked.requiredStageNo, 5);
@@ -1281,7 +1289,7 @@ test('getAllyDrawHutStatus: ステージ5クリア前はロック中(ステー�
 
 test('getAllyDrawHutStatus: ステージ5クリア後・未使用なら1つ目のチャージが使える', () => {
   stageProgressRuntime.context.STAGES = [{ no: 1, unlocked: true }, { no: 6, unlocked: true }];
-  hutStatusRuntime.context.storyFlags = {};
+  hutStatusRuntime.context.storyFlags = { drawnFirstAlly: true };
   const status = testGetAllyDrawHutStatus();
   assert.strictEqual(status.available.requiredStageNo, 5);
   assert.strictEqual(status.nextLocked, null);
@@ -1289,7 +1297,7 @@ test('getAllyDrawHutStatus: ステージ5クリア後・未使用なら1つ目�
 
 test('getAllyDrawHutStatus: 1つ目を使用済み・ステージ9未満なら2つ目はロック中', () => {
   stageProgressRuntime.context.STAGES = [{ no: 1, unlocked: true }, { no: 6, unlocked: true }];
-  hutStatusRuntime.context.storyFlags = { drawnAllyExtra1Used: true };
+  hutStatusRuntime.context.storyFlags = { drawnFirstAlly: true, drawnAllyExtra1Used: true };
   const status = testGetAllyDrawHutStatus();
   assert.strictEqual(status.available, null);
   assert.strictEqual(status.nextLocked.requiredStageNo, 9);
@@ -1297,14 +1305,14 @@ test('getAllyDrawHutStatus: 1つ目を使用済み・ステージ9未満なら2�
 
 test('getAllyDrawHutStatus: 1つ目を使用済み・ステージ9クリア後なら2つ目が使える', () => {
   stageProgressRuntime.context.STAGES = [{ no: 1, unlocked: true }, { no: 10, unlocked: true }];
-  hutStatusRuntime.context.storyFlags = { drawnAllyExtra1Used: true };
+  hutStatusRuntime.context.storyFlags = { drawnFirstAlly: true, drawnAllyExtra1Used: true };
   const status = testGetAllyDrawHutStatus();
   assert.strictEqual(status.available.requiredStageNo, 9);
 });
 
 test('getAllyDrawHutStatus: 両方使用済みならavailable/nextLockedともnull(つかいきった扱い)', () => {
   stageProgressRuntime.context.STAGES = [{ no: 1, unlocked: true }, { no: 10, unlocked: true }];
-  hutStatusRuntime.context.storyFlags = { drawnAllyExtra1Used: true, drawnAllyExtra2Used: true };
+  hutStatusRuntime.context.storyFlags = { drawnFirstAlly: true, drawnAllyExtra1Used: true, drawnAllyExtra2Used: true };
   const status = testGetAllyDrawHutStatus();
   assert.strictEqual(status.available, null);
   assert.strictEqual(status.nextLocked, null);
@@ -2594,8 +2602,8 @@ test('ステージ選択: 実際の探索画像と食材予告を詳細画面で
   // 表示は renderStageSelectGrid が isStageCleared(st.no) で決める。
   assert.ok(stage.includes('function isStageCleared(stageNo: number)') && stage.includes('stage-cleared:${stageNo}') && stage.includes('nextStage?.unlocked'), 'クリア済みと挑戦可能を区別して表示する');
   assert.ok(stage.includes('const isCleared = isStageCleared(st.no);'), 'ステージ一覧は isStageCleared でクリア表示を決める');
-  assert.ok(html.includes('id="stage-select-extra-details"'), '食材ヒントや出発準備を折りたたんで表示する');
-  assert.ok(stage.includes('STAGE_DISCOVERY_PREVIEWS') && stage.includes('この島で出会うかも'), '食材の予告データがある');
+  assert.ok(html.includes('id="stage-select-extra-details"'), 'ステージ情報を折りたたんで表示する');
+  assert.ok(!stage.includes('STAGE_DISCOVERY_PREVIEWS') && !stage.includes('この島で出会うかも'), '雰囲気文の食材予告は出さない(説明文と重なるため)');
   assert.ok(css.includes('@keyframes stageSceneReveal'), 'ステージ画像の切り替え演出がある');
   assert.ok(css.includes('@keyframes stageArtFloat'), '風景モチーフに軽い動きをつける');
 });
@@ -2611,7 +2619,7 @@ test('ステージ個性: 全ステージに固有のビジュアル系統と迷
   const stage = fs.readFileSync(path.join(__dirname, '..', 'js', 'island-stage.ts'), 'utf8');
   assert.ok(config.includes('STAGE_VISUAL_PROFILES') && config.includes('validateStageVisualProfiles'), 'ステージ個性の台帳と検証がある');
   assert.ok(config.includes('signature:') && config.includes('propFamilies:') && config.includes('mazeConcept:'), '背景・オブジェクト・迷路の識別情報がある');
-  assert.ok(stage.includes('getStageVisualProfile') && stage.includes('stage-discovery-concept'), '選択画面に迷路コンセプトを表示する');
+  assert.ok(!stage.includes('stage-discovery-concept'), '選択画面に雰囲気文の迷路コンセプトは出さない(台帳は config に残る)');
 });
 
 test('ステージ3寄り道: 3色の果実ボタンで隠しパーラーを開く', () => {

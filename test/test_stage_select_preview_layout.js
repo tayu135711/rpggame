@@ -55,7 +55,11 @@ const detailsStart = html.indexOf('id="stage-select-extra-details"');
 const detailsHtml = detailsStart >= 0 ? html.slice(detailsStart, html.indexOf('</details>', detailsStart)) : '';
 check('折りたたみにチェックが残っていない', !detailsHtml.includes('stage-detail-readiness'));
 check('折りたたみにパーティが残っていない', !detailsHtml.includes('stage-detail-party-wrap'));
-check('折りたたみの見出しが食材ヒントだけ', detailsHtml.includes('食材のヒント・探索情報') && !detailsHtml.includes('出発前チェック'));
+check('折りたたみの見出しがステージ情報だけ', detailsHtml.includes('ステージ情報') && !detailsHtml.includes('出発前チェック'));
+check('雰囲気文の食材ヒント欄が残っていない', !detailsHtml.includes('食材のヒント') && !islandStage.includes('STAGE_DISCOVERY_PREVIEWS') && !islandStage.includes('この島で出会うかも'));
+check('ステージ情報は判断材料だけ(モンスターLvとギミック注意)', detailsHtml.includes('stage-detail-monsterlv') && detailsHtml.includes('stage-detail-caution') && !islandStage.includes('探索の特徴：'));
+check('胃袋0の理由表示がある', html.includes('id="stage-depart-stomach-note"') && html.includes('胃袋が空っぽ。出発を押すと非常食の案内が出るよ') && islandStage.includes('updateDepartStomachState'));
+check('パーティ表示に人数が出る', islandStage.includes('出発パーティ（${fighters.length}人）'));
 check('出発ボタンが重複していない', (html.match(/id="btn-open-ex-stage-select"/g) || []).length === 1);
 
 // --- パーティ描画の共通化: メインとイベントの両方が使う ---
@@ -67,6 +71,11 @@ check('パーティ枠の表示切り替えがある', islandStage.includes("par
 check('ジオラマの高さが460', /const height = 460;/.test(islandStage));
 check('ジオラマの引きが1.08', /PULL_BACK = stageNo >= 100 \? 0\.9 : 1\.08/.test(islandStage));
 check('プレビュー画像の位置が40%', (islandStage.match(/center 40%\/cover/g) || []).length >= 2);
+
+// --- プレビューの霧: 島の形が読み取れる濃さ(全ステージ同じ基準) ---
+check('ジオラマの霧が島の範囲に掛からない距離', islandStage.includes('new THREE.Fog(skyColor, 12, 30)'));
+check('空の色が影色寄りで白っぽくない', islandStage.includes("lerp(new THREE.Color(theme?.shade || '#c98270'), 0.62)"));
+check('未解放ステージの目隠し表示が残る', islandStage.includes('st.unlocked && !sailDiscoveryBlocked ? getStagePreviewDioramaUrl(st.no) : null'));
 
 // --- 解放まわりの機能は変えていない ---
 check('未解放ステージを一覧に出さない処理が残る', islandStage.includes('if (!st.unlocked) return;'));

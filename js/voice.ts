@@ -198,6 +198,8 @@ const TAKEO_VOICE_FILES: Record<string, string[] | null> = {
   takeo_174: ['takeo_174.mp3'], // ボスラッシュ・制覇の感謝シーン1行目
   takeo_175: ['takeo_175.mp3'], // ボスラッシュ・制覇の感謝シーン2行目
   takeo_176: ['takeo_176.mp3'], // ボスラッシュ・制覇の感謝シーン3行目
+  takeo_177: null, // ステージ12ボス戦前・一緒に戦う宣言(録音待ち・無音)
+  takeo_178: null, // ステージ12ボス撃破後・おべんとうの感想(録音待ち・無音)
 };
 
 const TAKEO_VOICE_BASE_PATH = 'audio/voice/takeo/';

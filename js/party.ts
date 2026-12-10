@@ -65,6 +65,8 @@ interface Fighter {
   // 2026/12/03 追加(da): ムキムキマンの仲間化ルートで加入した仲間(タケオと同じく「人」なので鮮度は付かない)。
   isMukimukiAlly?: boolean;
   isGuestNPC?: boolean;
+  /** 2026/12/10 追加: ゲストNPCが支援役(おべんとう回復+とくぎ)として動く印。ステージ12のタケオ用 */
+  guestSupport?: boolean;
   // 2026/09/25 追加: タケオとのお絵かきイベント(character-draw.ts)で生まれた、
   // プレイヤー自身が描いたオリジナルの「はじめての仲間」であることを示すフラグ。
   // 捕獲モンスターと同じ扱い(装備不可・図鑑登録なし)の"普通の仲間"として振る舞うが、
@@ -320,7 +322,7 @@ const party: Fighter[] = [];
 let takeoGuestActive = false;
 let takeoFighter: Fighter | null = null;
 
-function buildTakeoGuestFighter(): Fighter {
+function buildTakeoGuestFighter(opts: { support?: boolean } = {}): Fighter {
   const fighters: Fighter[] = [TRAINER, ...party];
   const avgLevel = Math.max(1, Math.round(fighters.reduce((s, f) => s + (f.level || 1), 0) / fighters.length));
   const avgMaxHp = Math.max(20, Math.round(fighters.reduce((s, f) => s + f.maxHp, 0) / fighters.length));
@@ -329,6 +331,13 @@ function buildTakeoGuestFighter(): Fighter {
     name: 'タケオ',
     isTrainer: false,
     isGuestNPC: true, // このフラグが立っているとバトル中はAIが自動で通常こうげきを選ぶ
+    // 2026/12/10 追加(ステージ12): 支援役のときはおべんとう回復ととくぎも使う。
+    // とくぎは恒久仲間のタケオと同じ「一本釣りスラッシュ」。
+    guestSupport: !!opts.support,
+    skillProfile: opts.support ? {
+      role: 'attack', name: '一本釣りスラッシュ', dmgMult: 1.35, mpCost: 9,
+      effectElement: 'light', motion: 'slash', desc: '釣り竿で敵1体を ひきよせて 斬りつける',
+    } : undefined,
     element: 'light',
     typeRef: { name: 'タケオ', build: (typeof buildTakeoNPC === 'function') ? buildTakeoNPC : buildTrainerModel },
     level: avgLevel,

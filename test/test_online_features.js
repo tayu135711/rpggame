@@ -54,6 +54,7 @@ const claimedPresents = new Set();
 let arenaEligible = true;
 let arenaResult409 = false;
 let arenaParty400 = false;
+let rankingMock = [{ playerId: 'x', displayName: 'ライバル', wins: 3, losses: 1 }];
 window.fetch = async (url, opts = {}) => {
   const method = opts.method || 'GET';
   const u = String(url);
@@ -74,7 +75,7 @@ window.fetch = async (url, opts = {}) => {
     partyJson: JSON.stringify([{ typeName: 'チョコドロップ', name: 'チョコ', level: 10, maxHp: 120, hp: 120, atk: 25, maxMp: 30, mp: 30, exp: 0 }]),
   });
   if (u.endsWith('/api/v1/arena/results')) return arenaResult409 ? json(409, { errorCode: 'already_reported' }) : json(200, { wins: 3, losses: 1, rewardCoins: 50 });
-  if (u.includes('/api/v1/arena/ranking')) return json(200, { ranking: [{ playerId: 'x', displayName: 'ライバル', wins: 3, losses: 1 }] });
+  if (u.includes('/api/v1/arena/ranking')) return json(200, { ranking: rankingMock });
   if (u.endsWith('/api/v1/feedback')) return json(202, { accepted: true });
   if (u.endsWith('/api/v1/presence')) return json(200, { ok: true });
   // 2026/12/09: AI一本化。デザイン生成ではなく、描いた絵の評価(describe)を返す
@@ -289,7 +290,9 @@ async function waitFor(label, fn, timeoutMs = 15000) {
   // 2026/12/09 追加(会話選択肢の拡大): 初回はスイートポテトの案内会話を先に流す
   await waitFor('アリーナ初回案内', async () => document.body.textContent.includes('みんなと対戦'));
   check('アリーナ初回案内が出る', document.body.textContent.includes('みんなと対戦'));
-  for (let i = 0; i < 30; i++) {
+  // 回数上限ではなく時間予算で捌く(負荷で会話描画が遅れても進められる)
+  const arenaGuideDeadline = Date.now() + 20000;
+  while (Date.now() < arenaGuideDeadline) {
     const arenaModal = document.getElementById('arena-modal');
     if (arenaModal && arenaModal.hidden === false) break;
     if (window.dialogueChoiceOpen) {
@@ -310,7 +313,9 @@ async function waitFor(label, fn, timeoutMs = 15000) {
   const coopBtn = document.getElementById('btn-open-coop');
   coopBtn.click();
   let coopGuideChoiceSeen = false;
-  for (let i = 0; i < 40; i++) {
+  // 回数上限(40回×80ms=3.2秒)ではなく時間予算で捌く
+  const coopGuideDeadline = Date.now() + 20000;
+  while (Date.now() < coopGuideDeadline) {
     const cm = document.getElementById('coop-modal');
     if (cm && cm.hidden === false) break;
     if (window.dialogueChoiceOpen) {
@@ -328,11 +333,66 @@ async function waitFor(label, fn, timeoutMs = 15000) {
   check('協力初回案内: 既読フラグが立って次回は案内を流さない',
     !!(window.storyFlags && window.storyFlags.coopFirstGuideChoice));
 
-  // ランキング: 順位リストと自分の順位表示
+  // ランキング: 表彰台(上位3位だけ)と自分の順位表示
+  const reopenRanking = async () => {
+    const closeBtn = [...document.querySelectorAll('#arena-modal button')].find(b => b.textContent === 'ランキングを閉じる');
+    if (closeBtn) closeBtn.click();
+    await sleep(60);
+    [...document.querySelectorAll('#arena-modal button')].find(b => b.textContent === 'ランキングを見る').click();
+    await waitFor('ランキング表示', async () => !!document.querySelector('#arena-modal .arena-ranking-podium .arena-podium-place'));
+  };
   [...document.querySelectorAll('#arena-modal button')].find(b => b.textContent === 'ランキングを見る').click();
   await waitFor('ランキング表示', async () => document.body.textContent.includes('ライバル') && document.body.textContent.includes('1位'));
-  check('ランキングが順位リストになる', !!document.querySelector('#arena-modal .arena-ranking-list .arena-ranking-row'));
+  check('ランキングが表彰台になる(1人だけなら1位の段だけ)',
+    document.querySelectorAll('#arena-modal .arena-podium-place').length === 1
+    && !!document.querySelector('#arena-modal .arena-podium-place.rank-1'));
+  check('4位以下の一覧は出ない', !document.querySelector('#arena-modal .arena-ranking-list'));
   check('自分の順位が分かる(範囲外)', document.body.textContent.includes('あなたの順位は上位1位の外です'));
+
+  // 自分が4位: 表彰台は3人まで、自分の順位は表彰台の下に1行
+  const origPlayerId = window.CloudSave.playerId;
+  window.CloudSave.playerId = () => 'me-1';
+  rankingMock = [
+    { playerId: 'p1', displayName: '一位の人', wins: 12, losses: 2 },
+    { playerId: 'p2', displayName: '二位の人', wins: 9, losses: 3 },
+    { playerId: 'p3', displayName: '三位の人', wins: 7, losses: 4 },
+    { playerId: 'me-1', displayName: 'かけ', wins: 5, losses: 2 },
+    { playerId: 'p5', displayName: '五位の人', wins: 3, losses: 6 },
+  ];
+  await reopenRanking();
+  check('表彰台は上位3位だけ', document.querySelectorAll('#arena-modal .arena-podium-place').length === 3);
+  check('表彰台に名前と勝ち負けが出る',
+    document.querySelector('#arena-modal .arena-podium-place.rank-1').textContent.includes('一位の人')
+    && document.querySelector('#arena-modal .arena-podium-place.rank-1').textContent.includes('勝ち12／負け2'));
+  check('4位以下は表彰台に出ない',
+    !document.querySelector('#arena-modal .arena-ranking-podium').textContent.includes('かけ')
+    && !document.querySelector('#arena-modal .arena-ranking-podium').textContent.includes('五位の人'));
+  check('自分が4位のとき表彰台の下に順位が出る',
+    document.querySelector('#arena-modal .arena-ranking-mine').textContent.includes('あなたは 4位です'));
+
+  // 自分が2位: 表彰台の自分の場所に「あなた」印が付く
+  rankingMock = [
+    { playerId: 'p1', displayName: '一位の人', wins: 12, losses: 2 },
+    { playerId: 'me-1', displayName: 'かけ', wins: 9, losses: 1 },
+    { playerId: 'p3', displayName: '三位の人', wins: 7, losses: 4 },
+  ];
+  await reopenRanking();
+  const myPlace = document.querySelector('#arena-modal .arena-podium-place.mine');
+  check('自分が3位以内のとき表彰台に「あなた」印が付く',
+    !!myPlace && myPlace.classList.contains('rank-2') && !!myPlace.querySelector('.arena-ranking-you'));
+
+  // 2人だけ: 1位と2位の段だけが出る
+  rankingMock = [
+    { playerId: 'me-1', displayName: 'かけ', wins: 2, losses: 0 },
+    { playerId: 'p2', displayName: '二位の人', wins: 0, losses: 1 },
+  ];
+  await reopenRanking();
+  check('2人だけのときは1位と2位の段だけ',
+    document.querySelectorAll('#arena-modal .arena-podium-place').length === 2
+    && !!document.querySelector('#arena-modal .arena-podium-place.rank-1.mine')
+    && !document.querySelector('#arena-modal .arena-podium-place.rank-3'));
+  rankingMock = [{ playerId: 'x', displayName: 'ライバル', wins: 3, losses: 1 }];
+  window.CloudSave.playerId = origPlayerId;
 
   // アリーナ登録
   const regBtn = [...document.querySelectorAll('#arena-modal button')].find(b => b.textContent === '編成を登録する');
@@ -345,7 +405,13 @@ async function waitFor(label, fn, timeoutMs = 15000) {
   window.startBattle = (seed) => { capturedSeed = seed; };
   await waitFor('対戦相手を探すボタン', async () => [...document.querySelectorAll('#arena-modal button')].some(b => b.textContent === '対戦相手を探す'));
   [...document.querySelectorAll('#arena-modal button')].find(b => b.textContent === '対戦相手を探す').click();
-  await waitFor('VS画面', async () => document.body.textContent.includes('ライバルの編成'));
+  await waitFor('登場演出', async () => {
+    const el = document.getElementById('arena-found');
+    return el && el.textContent.includes('相手が見つかりました') && el.textContent.includes('ライバルの編成');
+  });
+  check('登場演出に相手名が出る', document.getElementById('arena-found').textContent.includes('ライバルの編成'));
+  document.getElementById('arena-found').click();
+  await waitFor('VS画面', async () => [...document.querySelectorAll('#arena-modal button')].some(b => b.textContent === '戦う'));
   check('VS画面に相手名が出る', document.body.textContent.includes('ライバルの編成'));
   check('VS画面に自分の編成と勝敗が出る', document.body.textContent.includes('自分の編成') && document.body.textContent.includes('勝ち 2'));
   [...document.querySelectorAll('#arena-modal button')].find(b => b.textContent === '戦う').click();
@@ -376,15 +442,15 @@ async function waitFor(label, fn, timeoutMs = 15000) {
   [...document.querySelectorAll('#arena-modal button')].find(b => b.textContent === '島へ戻る').click();
   check('島へ戻るでアリーナ画面が閉じる', document.getElementById('arena-modal').hidden === true);
 
-  // アリーナ仕様: ランキング20件 / 409は記録済みとして戦績を取り直す / 参加不可ではボタン無効
+  // アリーナ仕様: ランキング100件(自分の順位を正確に出すため) / 409は記録済みとして戦績を取り直す / 参加不可ではボタン無効
   // (アリーナは専用画面。入口は OnlineHub.openArena、ランキングは「ランキングを見る」)
   window.OnlineHub.openArena();
   await waitFor('アリーナ再表示', async () => document.getElementById('arena-modal').hidden === false
     && [...document.querySelectorAll('#arena-modal button')].some(b => b.textContent.startsWith('ランキング')));
   const rankBtn2 = [...document.querySelectorAll('#arena-modal button')].find(b => b.textContent === 'ランキングを見る');
   if (rankBtn2) rankBtn2.click();
-  await waitFor('ランキング取得', async () => calls.some(c => c.includes('/arena/ranking?limit=20')));
-  check('ランキングは20件で取得する', calls.some(c => c.includes('/arena/ranking?limit=20')));
+  await waitFor('ランキング取得', async () => calls.some(c => c.includes('/arena/ranking?limit=100')));
+  check('ランキングは100件で取得する', calls.some(c => c.includes('/arena/ranking?limit=100')));
 
   arenaResult409 = true;
   const meCallsBefore = calls.filter(c => c.includes('/arena/me')).length;

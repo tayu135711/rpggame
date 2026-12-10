@@ -197,6 +197,10 @@ function showDenpaStatusModal(fighter: Fighter, options: {
     if (r?.skillUnlocked && r.learnedSkill) {
       elSkillNotice.style.display = 'block';
       elSkillNotice.textContent = `とくぎ「${r.learnedSkill.name}」を おぼえた！`;
+    } else if ((fighter.typeRef as any)?.thornCounter && typeof (window as any).URCHIN_THORN_DESC === 'string') {
+      // 2026/12/10 追加(うに大王のとげの反撃): とくせいの説明をステータスに出す
+      elSkillNotice.style.display = 'block';
+      elSkillNotice.textContent = (window as any).URCHIN_THORN_DESC;
     } else {
       elSkillNotice.style.display = 'none';
     }
@@ -2212,6 +2216,20 @@ function buildDexSignatureEquipHtml(type: any): string {
   `;
 }
 
+/** 2026/12/10 追加(うに大王のとげの反撃): とくせいを持つ種だけ図鑑に説明を出す */
+function buildDexThornCounterHtml(type: any): string {
+  if (!type || !type.thornCounter) return '';
+  const desc = (typeof (window as any).URCHIN_THORN_DESC === 'string')
+    ? (window as any).URCHIN_THORN_DESC
+    : 'とくせい「とげの反撃」：こうげきを うけると、こうげきした相手に 相手の最大HPの2%のダメージを あたえる';
+  return `
+    <div class="dex-signature-box" style="padding:8px 10px; border:1.5px solid var(--ink); border-radius:10px; background:rgba(255,247,214,0.65); text-align:left; font-size:var(--fs-xs); line-height:1.6;">
+      <div style="font-weight:800;">🦔 とくせい</div>
+      <div style="margin-top:2px;">${escapeHtml(desc)}</div>
+    </div>
+  `;
+}
+
 function renderDexDetailContent(type: any, idx: number, showEvolved: boolean) {
   const caught      = (typeof caughtMonsters !== 'undefined') ? caughtMonsters : new Set();
   const evolvedSeen  = (typeof seenEvolvedMonsters !== 'undefined') ? seenEvolvedMonsters : new Set();
@@ -2241,6 +2259,7 @@ function renderDexDetailContent(type: any, idx: number, showEvolved: boolean) {
       ${knowledgeLine ? knowledgeLine : 'この子の豆知識は、まだ研究中みたい…'}
       <div style="margin-top:8px; font-size:var(--fs-xs); opacity:0.7;">これまでに ${count}匹 弁当につめた</div>
       ${buildDexNutritionMemoHtml(type)}
+      ${buildDexThornCounterHtml(type)}
       ${buildDexSignatureEquipHtml(type)}
       ${buildDexLoreHtml(type)}
     `;

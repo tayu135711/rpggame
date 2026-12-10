@@ -385,6 +385,8 @@ async function executeAllOutAttack(
     if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(tMesh, { big: false, damage: dmg, critical: allOutCrit, sourceMesh: model });
     if (typeof window.showDamagePopup === 'function') window.showDamagePopup(dmg, false, false, 'enemy', allOutCrit);
     updateHpBar();
+    // 2026/12/10 追加(うに大王のとげの反撃): 総攻撃の1撃ごとにも発動する
+    if (typeof window.maybeUrchinThornCounterOnEnemyHit === 'function') window.maybeUrchinThornCounterOnEnemyHit(target, f);
 
     if (target.hp <= 0) {
       handleEnemyDefeated(target);
@@ -1381,6 +1383,12 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
     log('<span style="color:var(--purple);">なかま全員が すばやくなった！</span>');
   }
 
+  // 2026/12/10 追加(うに大王のとげの反撃): とくぎが当たった敵ごとに1回発動する
+  // (多段ヒット演出の分割表示では重ねない)。倒れた敵からは発動しない。
+  if (typeof window.maybeUrchinThornCounterOnEnemyHit === 'function') {
+    targets.forEach((t: BattleEnemy) => window.maybeUrchinThornCounterOnEnemyHit(t, fighter));
+  }
+
   const defeatedTargets = targets.filter((t: BattleEnemy) => t.hp <= 0);
   if (defeatedTargets.length > 0) {
     defeatedTargets.forEach((t: BattleEnemy) => handleEnemyDefeated(t));
@@ -1754,6 +1762,12 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
   }
   log(`てき ぜんいんに ごうけい ${totalDmg} の ダメージ！`);
 
+  // 2026/12/10 追加(うに大王のとげの反撃): 必殺技が当たった敵ごとに1回発動する
+  // (追撃(doubleStrike)込みで1回)。倒れた敵からは発動しない。
+  if (typeof window.maybeUrchinThornCounterOnEnemyHit === 'function') {
+    targets.forEach((t: BattleEnemy) => window.maybeUrchinThornCounterOnEnemyHit(t, fighter));
+  }
+
   const defeatedTargets = targets.filter((t: BattleEnemy) => t.hp <= 0);
   if (defeatedTargets.length > 0) {
     defeatedTargets.forEach((t: BattleEnemy) => handleEnemyDefeated(t));
@@ -1883,6 +1897,8 @@ async function executeSingleAttackCore(fighter: Fighter, element: string | null,
   updateHpBar();
   // 2026/12/06 追加(装備拡充): 攻撃時デバフ装備 (ねばねばエプロン) の判定
   if (typeof window.maybeApplyEquipDebuffOnHit === 'function') window.maybeApplyEquipDebuffOnHit(fighter, e);
+  // 2026/12/10 追加(うに大王のとげの反撃)
+  if (typeof window.maybeUrchinThornCounterOnEnemyHit === 'function') window.maybeUrchinThornCounterOnEnemyHit(e, fighter);
 
   if (e.hp <= 0) {
     handleEnemyDefeated(e);
@@ -1893,7 +1909,8 @@ async function executeSingleAttackCore(fighter: Fighter, element: string | null,
   }
 
   // ★5頭装備(王冠)の特殊能力: 通常攻撃時に25%の確率で2回攻撃 (2026/12/09 星5は最強格で15%→25%)
-  if (!element && fighter.equips && fighter.equips['頭'] && fighter.equips['頭'].rarity === 5
+  // とげの反撃で倒れた場合は追撃しない
+  if (!element && fighter.hp > 0 && fighter.equips && fighter.equips['頭'] && fighter.equips['頭'].rarity === 5
       && Math.random() < 0.25) {
     await wait(180);
     if (!battleState) { battleActionVariant = 'default'; battleCameraActionLocked = false; return; }
@@ -1927,6 +1944,8 @@ async function executeSingleAttackCore(fighter: Fighter, element: string | null,
     updateHpBar();
     // 2026/12/06 追加(装備拡充): 追撃でも攻撃時デバフ装備の判定を行う
     if (typeof window.maybeApplyEquipDebuffOnHit === 'function') window.maybeApplyEquipDebuffOnHit(fighter, e);
+    // 2026/12/10 追加(うに大王のとげの反撃): 王冠の追撃は別の1撃なので、ここでも発動する
+    if (typeof window.maybeUrchinThornCounterOnEnemyHit === 'function') window.maybeUrchinThornCounterOnEnemyHit(e, fighter);
     if (e.hp <= 0) {
       handleEnemyDefeated(e);
       await wait(Math.max(200, motionEndAt - battleNow()));
@@ -2051,6 +2070,8 @@ async function executeMagicForkAttack(fighter: Fighter, lockedTarget: BattleEnem
   if (typeof window.showDamagePopup === 'function') window.showDamagePopup(dmg, isBigHit, false, 'enemy', isBigHit);
   updateHpBar();
   log(`<span style="color:var(--gold);">魔法のフォークで ${dmg} の ダメージ！</span>`);
+  // 2026/12/10 追加(うに大王のとげの反撃)
+  if (typeof window.maybeUrchinThornCounterOnEnemyHit === 'function') window.maybeUrchinThornCounterOnEnemyHit(e, fighter);
 
   if (e.hp <= 0) {
     handleEnemyDefeated(e);

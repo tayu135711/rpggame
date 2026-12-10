@@ -3490,9 +3490,13 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
     if (target.hp <= 0) {
       log(`${escapeHtml(target.name)} は たおれた！`);
       if (typeof window.triggerFaintEffect === 'function') window.triggerFaintEffect(targetModel);
-    } else if (typeof window.maybeEquipCounterAttack === 'function') {
-      // 2026/12/09 追加(星5は最強格): 反撃
-      window.maybeEquipCounterAttack(target, e);
+    } else {
+      if (typeof window.maybeEquipCounterAttack === 'function') {
+        // 2026/12/09 追加(星5は最強格): 反撃
+        window.maybeEquipCounterAttack(target, e);
+      }
+      // 2026/12/10 追加(うに大王のとげの反撃)
+      if (typeof window.maybeUrchinThornCounterOnAllyHit === 'function') window.maybeUrchinThornCounterOnAllyHit(target, e);
     }
   };
   const strikeMotion = async (motionUsed: string, targetModel: any, element: string): Promise<void> => {
@@ -4240,6 +4244,8 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
 
   // 2026/12/09 追加(星5は最強格): 状態異常無効+反撃の星5装備 (反撃はデバフ判定の前)
   if (typeof window.maybeEquipCounterAttack === 'function') window.maybeEquipCounterAttack(target, e);
+  // 2026/12/10 追加(うに大王のとげの反撃): 装備反撃とは別枠で発動する
+  if (typeof window.maybeUrchinThornCounterOnAllyHit === 'function') window.maybeUrchinThornCounterOnAllyHit(target, e);
   // 反撃で倒れた敵のデバフ・自己回復・ため抽選は行わない
   if (!battleState || e.hp <= 0 || (e as { alive?: boolean }).alive === false) return;
   const statusGuarded = typeof window.getEquipStatusGuardItem === 'function' && !!window.getEquipStatusGuardItem(target);
@@ -4766,9 +4772,13 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
     if (target.hp <= 0) {
       log(`${escapeHtml(target.name)} は たおれた！`);
       if (typeof window.triggerFaintEffect === 'function') window.triggerFaintEffect(targetModel);
-    } else if (typeof window.maybeEquipCounterAttack === 'function') {
-      // 2026/12/09 追加(星5は最強格): 反撃
-      window.maybeEquipCounterAttack(target, e);
+    } else {
+      if (typeof window.maybeEquipCounterAttack === 'function') {
+        // 2026/12/09 追加(星5は最強格): 反撃
+        window.maybeEquipCounterAttack(target, e);
+      }
+      // 2026/12/10 追加(うに大王のとげの反撃)
+      if (typeof window.maybeUrchinThornCounterOnAllyHit === 'function') window.maybeUrchinThornCounterOnAllyHit(target, e);
     }
     // 2026/12/02 追加(ブレス・武器の薙ぎ払い): ブレスと武器の必殺技は1人ずつ間をあけて当てる
     // (薙ぎ払いの先端と合わせる)。それ以外は今まで通り 70ms。
@@ -4891,6 +4901,9 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
         if (target.hp <= 0) {
           log(`${escapeHtml(target.name)} は たおれた！`);
           if (typeof window.triggerFaintEffect === 'function') window.triggerFaintEffect(targetModel);
+        } else if (typeof window.maybeUrchinThornCounterOnAllyHit === 'function') {
+          // 2026/12/10 追加(うに大王のとげの反撃): 必殺技の追撃は別の1撃なので、ここでも発動する
+          window.maybeUrchinThornCounterOnAllyHit(target, e);
         }
         await wait(60);
       }

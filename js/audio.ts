@@ -25,7 +25,11 @@ function readStoredAudioVolume(key: string, fallback: number): number {
 }
 let sfxVolume: number  = readStoredAudioVolume('capture-rpg-sfx-volume', 0.5);
 let bgmVolume: number  = readStoredAudioVolume('capture-rpg-bgm-volume', 0.4);
-let audioMuted: boolean = false;
+// 2026/12/10 修正(設定の効き点検): ミュートも音量と同じく端末に保存する。
+// 今までは再読み込みのたびにミュートが外れ、「オフにしたのに鳴る」状態になっていた。
+let audioMuted: boolean = (() => {
+  try { return localStorage.getItem('capture-rpg-audio-muted') === '1'; } catch { return false; }
+})();
 
 function ensureAudioCtx(): AudioContext | null {
   if (!audioCtx) {
@@ -743,7 +747,7 @@ function setBgmDucking(on: boolean): void {
   if (next === bgmDuckFactor) return;
   bgmDuckFactor = next;
   const el = getBgmEl();
-  if (el) fadeBgmVolume(el, effectiveBgmVolume(), on ? 120 : 250, bgmFadeToken);
+  if (el) fadeBgmVolume(el, effectiveBgmVolume(), on ? 120 : 250, bgmFadeToken, undefined, true);
 }
 window.setBgmDucking = setBgmDucking;
 
@@ -757,15 +761,20 @@ function createFileAudio(src: string): HTMLAudioElement {
 }
 window.createFileAudio = createFileAudio;
 
-/** 指定した要素のvolumeを、指定ミリ秒かけて目標値へなめらかに変化させる。 */
-function fadeBgmVolume(el: HTMLAudioElement, to: number, duration: number, token: number, onDone?: () => void): void {
+/**
+ * 指定した要素のvolumeを、指定ミリ秒かけて目標値へなめらかに変化させる。
+ * followEffective=true のときは、目標値を毎フレーム effectiveBgmVolume() で取り直す。
+ * 2026/12/10 修正(設定の効き点検): フェード中に音量スライダーを動かすと、開始時点の
+ * 目標値で上書きされ続けて変更が消えていた(次の曲切り替えまで古い音量のまま)。
+ */
+function fadeBgmVolume(el: HTMLAudioElement, to: number, duration: number, token: number, onDone?: () => void, followEffective: boolean = false): void {
   const from = clampAudioVolume(el.volume);
-  const target = clampAudioVolume(to);
   const safeDuration = Math.max(1, duration);
   const start = performance.now();
   const step = (now: number) => {
     if (token !== bgmFadeToken) return; // 途中で別の曲切り替えが割り込んだら打ち切る
     const t = Math.min(1, Math.max(0, (now - start) / safeDuration));
+    const target = followEffective ? effectiveBgmVolume() : clampAudioVolume(to);
     el.volume = clampAudioVolume(from + (target - from) * t);
     if (t < 1) {
       requestAnimationFrame(step);
@@ -886,7 +895,7 @@ function playBgm(src?: string, loop: boolean = true, fadeMs: number = 500, loopK
 
   const targetVol = effectiveBgmVolume();
   if (fadeMs > 0 && !audioMuted) {
-    fadeBgmVolume(nextEl, targetVol, fadeMs, token);
+    fadeBgmVolume(nextEl, targetVol, fadeMs, token, undefined, true);
     fadeBgmVolume(prevEl, 0, fadeMs, token, () => { prevEl.pause(); });
   } else {
     nextEl.volume = targetVol;
@@ -913,8 +922,11 @@ function stopBgm(): void {
 function setAudioMuted(v: boolean): void {
   audioMuted = v;
   window.audioMuted = v; // 2026/08/28 追加: 再代入のたびwindow側も更新(primitiveのため)
+  try { localStorage.setItem('capture-rpg-audio-muted', v ? '1' : '0'); } catch { /* 保存できなくても今回は反映する */ }
   // 2026/12/06 追加(タケオのボイス): ミュートしたら再生中のボイスも止める
   if (v && typeof window.stopTakeoVoice === 'function') window.stopTakeoVoice();
+  // 2026/12/10 追加(設定の効き点検): 主人公の読み上げ(TTS)もミュートで止める
+  if (v && typeof window.stopDialogueSpeech === 'function') window.stopDialogueSpeech();
   bgmFadeToken++; // 進行中のフェードがあれば打ち切り、ミュート状態を確実に反映する
   // 2026/09/17 修正(バグ): 打ち切るだけだと、クロスフェードの最中にミュート操作が割り込んだ場合、
   // フェードアウト中だった非アクティブ側の<audio>要素がpause()も音量確定もされないまま
@@ -967,6 +979,8 @@ window.HAPTICS = HAPTICS;
 /* ミュートボタン */
 const btnMuteToggle = document.getElementById('btn-mute-toggle');
 if (btnMuteToggle) {
+  // 2026/12/10 追加(設定の効き点検): 保存されたミュート状態にボタンの表示を最初から合わせる
+  btnMuteToggle.textContent = audioMuted ? 'オフ' : 'オン';
   btnMuteToggle.addEventListener('click', () => {
     setAudioMuted(!audioMuted);
     btnMuteToggle.textContent = audioMuted ? 'オフ' : 'オン';

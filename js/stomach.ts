@@ -1932,6 +1932,8 @@ function tickFoodPoisonEffect(dtMs: number): void {
   if (typeof TRAINER !== 'undefined') {
     TRAINER.hp = Math.max(1, TRAINER.hp - dmg); // フィールド上では戦闘外死亡を起こさないよう1で下げ止め
   }
+  // 2026/12/10 修正(設定の効き点検): 食中毒で減ったHPがパーティ表示に反映されていなかった
+  if (typeof updatePartyPanel === 'function') updatePartyPanel();
   showToast(`おなかが いたい……食中毒で HPが ${dmg} へった`);
 
   if (activeFoodPoison.screenShake) {

@@ -207,6 +207,8 @@ function stopDialogueSpeech(): void {
   }
   dialogueSpeechUtterance = null;
 }
+// 2026/12/10 追加(設定の効き点検): ミュート/ボイスオフの瞬間に再生中の読み上げも止められるよう公開する
+window.stopDialogueSpeech = stopDialogueSpeech;
 
 /**
  * 2026/08/03 修正、2026/08/04 再復元: rate 1.2 / pitch 1.08 (標準からわずかにしか変えていない)だと、
@@ -232,6 +234,11 @@ if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
 function speakDialogueLine(text: string, speaker: string): void {
   if (!text || !isProtagonistSpeaker(speaker)) return;
   if (typeof window.audioMuted !== 'undefined' && window.audioMuted) return;
+  // 2026/12/10 修正(設定の効き点検): 主人公の読み上げも設定の「ボイス」(オン/オフ・音量)に
+  // 連動させる。今まではボイスをオフにしても読み上げだけ鳴り続け、音量も固定だった。
+  if (typeof window.isTakeoVoiceEnabled === 'function' && !window.isTakeoVoiceEnabled()) return;
+  const voiceVolume = (typeof window.getVoiceVolume === 'function') ? window.getVoiceVolume() : 0.9;
+  if (!(voiceVolume > 0)) return;
   if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
   stopDialogueSpeech();
   const utterance = new SpeechSynthesisUtterance(text);
@@ -239,7 +246,7 @@ function speakDialogueLine(text: string, speaker: string): void {
   utterance.rate   = 1.05; // 2026/09/13修正: 1.45は環境によって「プルプルプルル」のような
                             // つぶれた音になるとの報告を受け、自然な速さに近い値へ調整
   utterance.pitch  = 1.05; // 2026/09/13修正: 1.25は同上の理由で、地声に近いトーンへ調整
-  utterance.volume = 0.9;
+  utterance.volume = Math.min(1, Math.max(0, voiceVolume));
   const voice = pickDialogueVoice();
   if (voice) utterance.voice = voice;
   dialogueSpeechUtterance = utterance;

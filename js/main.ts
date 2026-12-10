@@ -1798,6 +1798,9 @@ function triggerFieldRumble(durationMs = 1400) {
   if (!canvasContainerEl) return;
   // 2026/10/16 追加: 設定の「画面のゆれ」が「なし」なら、フィールドの地鳴りも止める(今までは戦闘のゆれだけが対象だった)
   if (typeof window.getScreenShakeScale === 'function' && window.getScreenShakeScale() === 0) return;
+  const shakeScale = (typeof window.getScreenShakeScale === 'function') ? window.getScreenShakeScale() : 1;
+  // 2026/12/10 修正(設定の効き点検): 「よわい」でも最大の揺れのままだったので、振幅にも倍率を掛ける
+  canvasContainerEl.style.setProperty('--rumble-scale', String(shakeScale));
   canvasContainerEl.classList.remove('field-rumble');
   void canvasContainerEl.offsetWidth; // reflow: アニメーションを確実に再スタートさせる
   canvasContainerEl.classList.add('field-rumble');

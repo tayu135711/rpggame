@@ -16785,32 +16785,36 @@ body .ally-card.compact {
   .ally-group-compact .ally-group-cards { display: flex; flex-direction: column; gap: 2px; }
   .ally-card.compact {
     display: flex;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     align-items: center;
-    gap: 1px 3px;
-    min-height: 24px;
-    padding: 1px 3px;
+    gap: 3px;
+    min-height: 22px;
+    padding: 2px 3px;
   }
   .ally-card.compact .ally-card-icon-wrap { display: none; }
   .ally-card.compact .ally-card-level { display: none; }
   .ally-card.compact .ally-card-bot { display: none; }
   .ally-card.compact .ally-card-name {
-    flex: 0 1 96px;
+    flex: 0 0 96px;
     min-width: 0;
     font-size: var(--fs-xs);
+    line-height: 1.3;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .ally-card.compact .hp-row { flex: 1 1 40px; min-width: 0; }
+  .ally-card.compact .hp-row { flex: 1 1 0; min-width: 0; }
   .ally-card.compact .hp-label { display: none; }
-  .ally-card.compact .hp-num { min-width: 30px; }
+  .ally-card.compact .hp-num { min-width: 28px; }
   .ally-card.compact .ap-row { flex: 0 0 auto; }
   .ally-card.compact .ap-label,
   .ally-card.compact .ap-bar-outer { display: none; }
   .ally-card.compact .ap-val { min-width: 22px; color: var(--blue); }
-  .ally-card.compact .status-badges { position: static; flex: 1 1 100%; }
-  .ally-card.compact .ally-card-retired { position: static; }
+  .ally-card.compact .status-badges { position: absolute; right: 2px; bottom: 1px; }
+  .ally-card.compact .ally-card-retired { position: static; flex: 0 0 auto; }
+  .ally-group-head { flex-wrap: nowrap; }
+  .ally-group-name { flex: 1 1 auto; min-width: 0; }
+  .ally-group-summary { flex: 0 0 auto; }
   .ally-card.compact .hp-num { font-size: var(--fs-xs); min-width: 30px; }
   .ally-card.compact .ap-val { font-size: var(--fs-xs); min-width: 24px; }
   #battle-stage-wrap.coop-battle-active #enemy-hp-float { top: 58px; padding: 2px 8px; }

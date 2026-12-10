@@ -71,6 +71,8 @@ function stripTsAnnotations(code) {
     .replace(/\(scene: SceneTransition, opts\?: TransitionLoadingOptions\)/g, '(scene, opts)')
     .replace(/\(scene: SceneTransition, tipContext\?: \{ kind\?: string; species\?: string\[\] \}\)/g, '(scene, tipContext)')
     .replace(/\(tipContext\?: \{ kind\?: string; species\?: string\[\] \}\)/g, '(tipContext)')
+    // 2026/12/10 追加(ロードバーの滑らかさ): 補間ヘルパーの型注釈
+    .replace(/\((\w+): number\): number/g, '($1)')
     .replace(/\): \{ title: string; content: string \} \| null/g, ')')
     .replace(/\(stageNo: number\): \{ name: string; species: string\[\] \}/g, '(stageNo)')
     .replace(/: string\[\]/g, '')
@@ -116,7 +118,7 @@ check('最低表示時間 TRANSITION_LOADING_MIN_MS がある(全遷移2600ms)',
   && modalSrc.includes('fall: 2600') && modalSrc.includes('start: 2600')
   && modalSrc.includes('cooking: 2600') && modalSrc.includes('stage: 2600'));
 check('最低表示は hideTransitionLoading 側で残り時間を待つ',
-  modalSrc.includes('transitionMinMs() - (transitionNowMs() - transitionLoadingShownAt)'));
+  modalSrc.includes('transitionMinMs() - (transitionHideStartedAt - transitionLoadingShownAt)'));
 check('非表示が始まるときに進捗を 100% へ寄せる',
   modalSrc.includes("barEl.style.width = '100%'"));
 check('ローディング表示中はフィールドの時間を止める(isAnyOverlayVisible に含む)',
@@ -367,6 +369,8 @@ if (loadingBlock) {
   const windowTimers = [];
   const timeoutCalls = [];
   const intervalCalls = [];
+  const intervalFns = [];
+  let fakeScriptPercent = 31;
   let fakeNow = 1000;
   const fakePerformance = { now: () => fakeNow };
   const fireWindowTimer = (ms) => {
@@ -382,9 +386,9 @@ if (loadingBlock) {
       ? { title: '海の豆知識', content: '海の内容だよ' }
       : { title: 'テストの豆知識', content: 'テストの内容だよ' }),
     // 2026/12/06 追加(タイトル作り込み): 起動待ち(start)の進捗ポーリング用
-    getGameScriptLoadProgress: () => ({ settled: 30, total: 97, coreDone: true, percent: 31 }),
+    getGameScriptLoadProgress: () => ({ settled: 30, total: 97, coreDone: true, percent: fakeScriptPercent }),
     setTimeout: (fn, ms) => { windowTimers.push({ fn, ms }); timeoutCalls.push(ms); return windowTimers.length; },
-    setInterval: (fn, ms) => { intervalCalls.push(ms); return intervalCalls.length; },
+    setInterval: (fn, ms) => { intervalCalls.push(ms); intervalFns.push(fn); return intervalCalls.length; },
     clearInterval: () => {},
     STAGES: [{ no: 1, name: 'ケーキのしま' }, { no: 11, name: '？？？' }],
     EVENT_STAGE_NAMES: { 101: 'カビた難破船' },
@@ -484,6 +488,49 @@ if (loadingBlock) {
   check('hideTransitionLoading で表示状態ではなくなり進捗は 100% になる',
     api.isTransitionLoadingVisible() === false
     && progressEl.textContent === 'ゲームのデータを読み込んでいます 100%');
+  fireWindowTimer(320);
+
+  // 進捗バーの滑らかさ: 目標へ飛ばずに寄り、後戻りせず、非表示決定後は
+  // 最低表示の残り時間で 100% に届く(2026/12/10 ユーザー要望)
+  const barWidth = () => parseFloat(barEl.style.width);
+  const tickProgress = (steps) => {
+    const fn = intervalFns[intervalFns.length - 1];
+    const widths = [];
+    for (let i = 0; i < steps; i++) { fakeNow += 33; fn(); widths.push(barWidth()); }
+    return widths;
+  };
+  fakeNow = 40000;
+  api.showTransitionLoading('battle');
+  const battleWidths = tickProgress(30);
+  check('進捗バーは少しずつ進み、1回の更新で飛ばない',
+    battleWidths.every((w, i) => i === 0 || (w >= battleWidths[i - 1] && w - battleWidths[i - 1] < 8)));
+  check('進捗バーは表示中 90% を超えない', battleWidths[battleWidths.length - 1] <= 90);
+  api.hideTransitionLoading();
+  const finishWidths = tickProgress(80);
+  check('非表示が決まると進捗バーは滑らかに 100% へ届く',
+    finishWidths[finishWidths.length - 1] >= 99.9
+    && finishWidths.every((w, i) => i === 0 || w >= finishWidths[i - 1]));
+  fireWindowTimer(2600 - 990); // 残り時間のタイマー(表示から990msで hide)
+  check('最低表示が終わると進捗は 100% のまま消え始める',
+    barEl.style.width === '100%' && screenEl._classes.has('is-exiting'));
+  fireWindowTimer(320);
+
+  fakeScriptPercent = 31;
+  fakeNow = 50000;
+  api.showTransitionLoading('start');
+  fakeScriptPercent = 80;
+  const startWidths = tickProgress(3);
+  check('起動待ちの進捗は実進捗へ一気に飛ばずに寄る',
+    startWidths[0] > 31 && startWidths[0] < 60);
+  const startWidths2 = tickProgress(40);
+  check('起動待ちの進捗は実進捗へ近づく',
+    startWidths2[startWidths2.length - 1] > 78 && startWidths2[startWidths2.length - 1] <= 80);
+  fakeScriptPercent = 50;
+  const startWidths3 = tickProgress(10);
+  check('実進捗が下がっても表示は後戻りしない',
+    startWidths3.every((w) => w >= startWidths2[startWidths2.length - 1] - 0.001));
+  fakeNow = 54000;
+  api.hideTransitionLoading();
   fireWindowTimer(320);
 
   // getStageLoadingInfo: 未発見ステージは「？？？」、種族はモブ+ボス

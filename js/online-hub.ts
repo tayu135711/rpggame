@@ -224,6 +224,8 @@ const ONLINE_PRESENT_ITEM_NAMES: Record<string, string> = {
 potion: 'きずぐすり', potionM: 'いいきずぐすり', potionL: 'すごいきずぐすり', potionMax: 'まんたんぐすり',
 revive: 'ふっかつのくすり', reviveM: 'いいふっかつのくすり', reviveMax: 'せいなるふっかつのくすり',
 mpPotion: 'MPのくすり', catchInsurance: 'もういっかい！', expBoostBattles: 'けいけんブースト', sweetScent: 'あまい香り',
+// 2026/12/10 修正(再点検): 店の品揃えパワーアップ(PR #78)で増えた3種が表示・付与リストから漏れていた
+premiumBait: 'とくせいえさ', expBoostGoldBattles: 'けいけんブースト・ゴールド', catchInsuranceGold: 'もういっかい！ゴールド',
 };
 
 /** 中身(contents / payload)を表示用の文字列リストにする。知らないIDは出さない(付与もされないため)。 */
@@ -510,7 +512,8 @@ if (el) return el.style.display === 'none';
 try { return typeof titleScreenOpen === 'undefined' ? true : !titleScreenOpen; } catch (err) { return true; }
 }
 
-const ONLINE_PRESENT_ITEM_KEYS = ['potion', 'revive', 'catchInsurance', 'mpPotion', 'potionM', 'potionL', 'potionMax', 'reviveM', 'reviveMax', 'expBoostBattles', 'sweetScent'];
+// 2026/12/10 修正(再点検): consumables の全キーと対応させる(とくせいえさ・ゴールド系2種が漏れていた)
+const ONLINE_PRESENT_ITEM_KEYS = ['potion', 'revive', 'catchInsurance', 'mpPotion', 'potionM', 'potionL', 'potionMax', 'reviveM', 'reviveMax', 'expBoostBattles', 'sweetScent', 'premiumBait', 'expBoostGoldBattles', 'catchInsuranceGold'];
 
 // タイトル画面での付与: 保存済みセーブJSONへ直接足す。付与済みの控え
 // (presentGrantedIds)も同じ書き込みに入れるので、付与直後に閉じても二重付与にならない。

@@ -367,15 +367,18 @@ async function waitForBattleStart(label, timeoutMs = 30000) {
  *  「やめる」で閉じると promptAnswered が残り、二度と開かなくなって詰むため、
  *  遷移完了の条件が満たされるまで「戦闘を倒す→ゲート確認に はい」を繰り返す。 */
 async function passGateUntil(condExpr, desc, timeoutMs = 120000) {
-  const t0 = Date.now();
+  let deadline = Date.now() + timeoutMs;
   for (;;) {
     let ok = false;
     try { ok = !!ev(condExpr); } catch (e) { ok = false; }
     if (ok) return;
-    if (Date.now() - t0 > timeoutMs) throw new Error(`タイムアウト(${desc}) 状態=${dumpState()}`);
+    if (Date.now() > deadline) throw new Error(`タイムアウト(${desc}) 状態=${dumpState()}`);
     if (ev(`typeof battleState !== 'undefined' && !!battleState`)) {
+      // 戦闘を倒す時間は遷移待ちの予算に数えない(負荷下では戦闘だけで予算を使い切るため)
+      const battleStart = Date.now();
       await driveBattle(() => '#btn-normal-atk', 180000);
       await drainDialogues(8000);
+      deadline += Date.now() - battleStart;
       continue;
     }
     if (ev(`typeof bossGate !== 'undefined' && bossGate && bossGate.promptOpen === true`)) {
@@ -396,9 +399,9 @@ async function passGateUntil(condExpr, desc, timeoutMs = 120000) {
   }
 }
 async function waitForGateConfirm(label, timeoutMs = 30000) {
-  const t0 = Date.now();
+  let deadline = Date.now() + timeoutMs;
   let lastNudge = 0;
-  while (Date.now() - t0 < timeoutMs) {
+  while (Date.now() < deadline) {
     // 偽の出口も同じ文面の確認を出すため、「確認が開いている」だけでは
     // 本物のゲート確認と取り違える(はいを押すと入口へ戻される)。
     // 本物のゲートが開いた印(bossGate.promptOpen)で判別し、
@@ -410,8 +413,10 @@ async function waitForGateConfirm(label, timeoutMs = 30000) {
       continue;
     }
     if (ev(`typeof battleState !== 'undefined' && !!battleState`)) {
+      const battleStart = Date.now();
       await driveBattle(() => '#btn-normal-atk', 120000);
       await drainDialogues(8000);
+      deadline += Date.now() - battleStart;
       continue;
     }
     await pumpBattleModals({ dismissConfirm: false });

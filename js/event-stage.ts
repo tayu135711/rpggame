@@ -351,7 +351,7 @@ const EVENT_GUIDE_INFO: Record<number, { objective: string; place: string }> = {
     place: 'ステージ選択のイベントタブから出発（日曜だけ）',
   },
   105: {
-    objective: 'うらみを持った魚たちを鎮めて、うに大王を倒そう',
+    objective: 'うらみを持った魚たちを鎮めて、ギョロリ大王を倒そう',
     place: 'ステージ選択のイベントタブから出発',
   },
 };

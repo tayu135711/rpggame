@@ -495,9 +495,9 @@ function setupInfiniteFloor(floor: number): void {
     const theme = INFINITE_THEME_COLORS[themeStage - 1] || INFINITE_THEME_COLORS[0]!;
     wallMat.color.setHex(infiniteDarken(theme.wall, floor));
     mazeFloorMat.color.setHex(infiniteDarken(theme.floor, floor));
-    // 深いほど霧を濃くする
+    // 深いほど霧を濃くする (2026/12/10 修正: 下限16では夜に主人公が霧の先へ消えるため22へ)
     if (window.scene && window.scene.fog) {
-      window.scene.fog.far = Math.max(16, 26 - floor * 0.3);
+      window.scene.fog.far = Math.max(22, 26 - floor * 0.3);
     }
 
     buildMazeWallsFromGrid(grid, cols, rows);

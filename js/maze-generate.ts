@@ -7058,7 +7058,7 @@ function setupBossArena(): void {
     if (scene && scene.fog) {
       scene.fog.color.setHex(0x122a2e);
       scene.fog.near = 6;
-      scene.fog.far  = 22;
+      scene.fog.far  = 26; // 2026/12/10: 夜に主人公が霧率5割超になるため22→26(ボスの間も見通しを確保)
       scene.background.setHex(0x0e2024);
     }
     // 2026/09/08 修正: 全ボスの間の中で最も暗かったため引き上げ(hemi 0.3→0.45, sun 0.12→0.22)
@@ -7071,7 +7071,7 @@ function setupBossArena(): void {
     if (scene && scene.fog) {
       scene.fog.color.setHex(0x3a1208);
       scene.fog.near = 5;
-      scene.fog.far  = 20;
+      scene.fog.far  = 26; // 2026/12/10: 夜に主人公が霧率6割超になるため20→26(ボスの間も見通しを確保)
       scene.background.setHex(0x240a04);
     }
     if (hemi) hemi.intensity = 0.69;
@@ -10909,7 +10909,7 @@ function setShrineAtmosphere(): void {
     if (scene.fog) {
       scene.fog.color.setHex(0x1c1930);
       scene.fog.near = 6;
-      scene.fog.far  = 22;
+      scene.fog.far  = 26; // 2026/12/10: 夜に主人公が霧率5割超になるため22→26
     }
   }
   if (typeof wallMat !== 'undefined')      wallMat.color.setHex(0x2b2b3d);

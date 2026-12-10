@@ -111,7 +111,7 @@ console.log('[3] ローディング画面');
 check('LOADING表示がある', html.includes('id="scene-transition-loading"') && html.includes('LOADING'));
 check('LOADINGのドットが点滅する', css.includes('@keyframes loading-dot-blink'));
 check('起動待ち(start)は実進捗を出す',
-  modalSrc.includes('startTransitionProgressLoop') && modalSrc.includes('ゲームのデータを読み込んでいます ${Math.round(transitionProgressValue)}%'));
+  modalSrc.includes('startTransitionProgressLoop') && modalSrc.includes('ゲームのデータを読み込んでいます ${shownPct}%'));
 check('料理の遷移でも豆知識を出す(文脈別選択)',
   modalSrc.includes('getLoadingTipForContext') && modalSrc.includes("cooking: { title: '料理のじゅんび中'"));
 check('進捗表示先がある', html.includes('id="scene-transition-progress"'));

@@ -245,10 +245,33 @@ async function bootstrap() {
       bootTipFilled = true;
     } catch (e) { /* 豆知識が取れなくても起動はそのまま進む */ }
   };
+  // 2026/12/10 追加(ロードバーの滑らかさ): 実進捗(確定した本数/全体)へ
+  // 表示側で滑らかに寄せる。スクリプトの確定がまとめて来てもバーは飛ばず、
+  // 表示は後戻りしない。％表示もバーと同じ表示値から出す。
+  let bootBarDisplayValue = 0;
+  let bootBarLastAt = performance.now();
+  const bootBarTarget = () => (total > 0 ? (scriptLoadSettledCount / total) * 100 : 100);
+  const paintBootBar = () => {
+    const now = performance.now();
+    const dt = Math.min(100, Math.max(1, now - bootBarLastAt));
+    bootBarLastAt = now;
+    const target = bootBarTarget();
+    if (target > bootBarDisplayValue) {
+      bootBarDisplayValue += (target - bootBarDisplayValue) * (1 - Math.exp(-dt / 200));
+      if (target - bootBarDisplayValue < 0.05) bootBarDisplayValue = target;
+    }
+    if (barEl) barEl.style.width = `${bootBarDisplayValue}%`;
+    if (statusEl && !scriptLoadCoreDone) {
+      const percent = bootBarDisplayValue >= 99.95 ? 100 : Math.min(99, Math.round(bootBarDisplayValue));
+      const text = `ゲームに必要なデータを確認しています ${percent}%`;
+      if (statusEl.textContent !== text) statusEl.textContent = text;
+    }
+  };
+  const bootBarTimer = window.setInterval(paintBootBar, 33);
   const updateSplashStatus = () => {
     fillBootTip();
     if (!statusEl) return;
-    const percent = total > 0 ? Math.round((scriptLoadSettledCount / total) * 100) : 100;
+    const percent = bootBarDisplayValue >= 99.95 ? 100 : Math.min(99, Math.round(bootBarDisplayValue));
     statusEl.textContent = scriptLoadCoreDone
       ? '読み込みが完了しました！'
       : `ゲームに必要なデータを確認しています ${percent}%`;
@@ -278,7 +301,7 @@ async function bootstrap() {
     if (error) failureByIndex.set(index, error);
     settled++;
     scriptLoadSettledCount = settled;
-    if (barEl) barEl.style.width = `${Math.round((settled / total) * 100)}%`;
+    // バーと％は paintBootBar の補間ループが実進捗へ滑らかに寄せる。
     updateSplashStatus();
     // async=false の実行は挿入順どおりなので、コア集合の添え字がすべて
     // settle した時点で、コアは(成功/失敗を含め)確定している。
@@ -328,6 +351,7 @@ async function bootstrap() {
   if (coreFailureIndex >= 0) {
     // コアが1本でも欠けたら、従来どおり機能が欠けたままタイトルへ進ませない。
     // 起動画面にエラーを出して止める(正常時はこの分岐に入らない)。
+    window.clearInterval(bootBarTimer);
     showBootLoadError(failureByIndex.get(coreFailureIndex) ?? new Error('Failed to load core scripts'));
     return;
   }
@@ -354,7 +378,9 @@ async function bootstrap() {
   const screenEl = document.getElementById('boot-loading-screen');
   if (screenEl) {
     screenEl.classList.add('boot-loading-done');
-    setTimeout(() => screenEl.remove(), 600); // フェード完了後にDOMから完全に取り除く
+    setTimeout(() => { window.clearInterval(bootBarTimer); screenEl.remove(); }, 600); // フェード完了後にDOMから完全に取り除く
+  } else {
+    window.clearInterval(bootBarTimer);
   }
   // この時点でタイトルは操作可能。残りのスクリプトはバックグラウンドで
   // 読み込みが続いており、島へ入る操作は js/main.ts 側の関所が完了を待つ。

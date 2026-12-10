@@ -89,6 +89,14 @@ let transitionHideRequested = false;
 let transitionHideTimer: number | null = null;
 let transitionOnHiddenCallbacks: Array<() => void> = [];
 let transitionProgressValue = 0;
+// 2026/12/10 追加(ロードバーの滑らかさ): 表示側の補間状態。
+// 実進捗(start)や経過時間(他シーン)で決まる目標値へ、経過時間に応じた
+// 割合で寄せるため、前回更新時刻と、非表示要求時点の値・残り時間を持つ。
+let transitionProgressLastAt = 0;
+let transitionProgressFirstUpdate = true;
+let transitionHideStartedAt = 0;
+let transitionValueAtHide = 0;
+let transitionRemainingAtHide = 0;
 
 function transitionNowMs(): number {
   return (typeof performance !== 'undefined' && typeof performance.now === 'function')
@@ -191,6 +199,11 @@ function showTransitionLoading(scene: SceneTransition, opts?: TransitionLoadingO
   transitionLoadingScene = scene;
   transitionLoadingShownAt = transitionNowMs();
   transitionProgressValue = 0;
+  transitionProgressLastAt = transitionLoadingShownAt;
+  transitionProgressFirstUpdate = true;
+  transitionHideStartedAt = 0;
+  transitionValueAtHide = 0;
+  transitionRemainingAtHide = 0;
   screen.classList.remove('is-active', 'is-exiting');
   screen.dataset.scene = scene;
   const copy = SCENE_TRANSITION_COPY[scene];
@@ -221,30 +234,62 @@ function showTransitionLoading(scene: SceneTransition, opts?: TransitionLoadingO
 }
 
 let transitionProgressTimer: number | null = null;
-function updateTransitionProgress(): void {
-  const progressEl = document.getElementById('scene-transition-progress');
-  const barEl = document.getElementById('scene-transition-bar');
-  let target: number;
+// 2026/12/10 変更(ロードバーの滑らかさ): 目標値へ一気に合わせず、
+// 経過時間に応じた割合(指数補間)で寄せる。実進捗がまとめて進んでも
+// バーは飛ばず、止まっている間も目標へ静かに近づく。表示値は決して
+// 後戻りしない。非表示が決まったら、最低表示の残り時間でちょうど
+// 100% に届くよう目標を配分し、消える瞬間の跳ねをなくす。
+function transitionEaseOutCubic(t: number): number {
+  const c = Math.min(1, Math.max(0, t));
+  return 1 - Math.pow(1 - c, 3);
+}
+function transitionProgressTarget(now: number): number {
+  if (transitionHideRequested) {
+    if (transitionRemainingAtHide <= 0) return 100;
+    const t = (now - transitionHideStartedAt) / transitionRemainingAtHide;
+    return transitionValueAtHide + (100 - transitionValueAtHide) * transitionEaseOutCubic(t);
+  }
   if (transitionLoadingScene === 'start') {
-    // 起動待ち(start)は読み込みの実進捗をそのまま出す(進捗は src/main.ts が
-    // 公開する getGameScriptLoadProgress)。非表示が始まったら 100% へ寄せる。
+    // 起動待ち(start)は読み込みの実進捗が目標(進捗は src/main.ts が
+    // 公開する getGameScriptLoadProgress)。表示は目標を超えない。
     const w = window as any;
     const progress = (typeof w.getGameScriptLoadProgress === 'function') ? w.getGameScriptLoadProgress() : null;
     const real = progress ? progress.percent : 0;
-    if (transitionHideRequested) {
-      target = 100;
-      transitionProgressValue += (target - transitionProgressValue) * 0.35;
-      if (target - transitionProgressValue < 0.6) transitionProgressValue = target;
-    } else {
-      transitionProgressValue = Math.max(transitionProgressValue, Math.min(99, real));
-    }
-    if (progressEl) progressEl.textContent = `ゲームのデータを読み込んでいます ${Math.round(transitionProgressValue)}%`;
+    return Math.min(99, real);
+  }
+  const elapsed = now - transitionLoadingShownAt;
+  const minMs = transitionMinMs();
+  if (elapsed <= minMs) return 90 * transitionEaseOutCubic(elapsed / minMs);
+  // 最低表示を過ぎてもまだ表示中(重い準備中)は、90% から 97% へ
+  // ゆっくり寄せて止まって見えないようにする(100% は非表示決定後)。
+  return 90 + 7 * (1 - Math.exp(-(elapsed - minMs) / 4000));
+}
+function updateTransitionProgress(): void {
+  const progressEl = document.getElementById('scene-transition-progress');
+  const barEl = document.getElementById('scene-transition-bar');
+  const now = transitionNowMs();
+  const target = transitionProgressTarget(now);
+  if (transitionProgressFirstUpdate) {
+    // 最初の1回だけ目標へ合わせる(start は実進捗から始めるため。
+    // 他シーンは経過0で目標0なので従来どおり0から始まる)。
+    transitionProgressValue = target;
+    transitionProgressFirstUpdate = false;
   } else {
-    const elapsed = transitionNowMs() - transitionLoadingShownAt;
-    target = transitionHideRequested ? 100 : Math.min(90, (elapsed / transitionMinMs()) * 100);
-    transitionProgressValue += (target - transitionProgressValue) * 0.22;
-    if (Math.abs(target - transitionProgressValue) < 0.6) transitionProgressValue = target;
-    if (progressEl) progressEl.textContent = `${Math.round(transitionProgressValue)}%`;
+    const dt = Math.min(100, Math.max(1, now - transitionProgressLastAt));
+    if (target > transitionProgressValue) {
+      const tau = transitionHideRequested ? 120 : 200;
+      transitionProgressValue += (target - transitionProgressValue) * (1 - Math.exp(-dt / tau));
+      if (target - transitionProgressValue < 0.05) transitionProgressValue = target;
+    }
+    // 目標が下がっても表示は後戻りしない(実進捗の揺れ対策)。
+    transitionProgressValue = Math.min(100, Math.max(0, transitionProgressValue));
+  }
+  transitionProgressLastAt = now;
+  const shownPct = transitionProgressValue >= 99.95 ? 100 : Math.min(99, Math.round(transitionProgressValue));
+  if (progressEl) {
+    progressEl.textContent = transitionLoadingScene === 'start'
+      ? `ゲームのデータを読み込んでいます ${shownPct}%`
+      : `${shownPct}%`;
   }
   if (barEl) barEl.style.width = `${transitionProgressValue}%`;
 }
@@ -252,7 +297,7 @@ function startTransitionProgressLoop(): void {
   stopTransitionProgressLoop();
   updateTransitionProgress();
   if (typeof window.setInterval === 'function') {
-    transitionProgressTimer = window.setInterval(updateTransitionProgress, 100);
+    transitionProgressTimer = window.setInterval(updateTransitionProgress, 33);
   }
 }
 function stopTransitionProgressLoop(): void {
@@ -292,7 +337,10 @@ function hideTransitionLoading(onHidden?: () => void): void {
   if (onHidden) transitionOnHiddenCallbacks.push(onHidden);
   if (transitionHideRequested) return;
   transitionHideRequested = true;
-  const remaining = transitionMinMs() - (transitionNowMs() - transitionLoadingShownAt);
+  transitionHideStartedAt = transitionNowMs();
+  transitionValueAtHide = transitionProgressValue;
+  const remaining = transitionMinMs() - (transitionHideStartedAt - transitionLoadingShownAt);
+  transitionRemainingAtHide = Math.max(0, remaining);
   if (remaining <= 0) {
     finishHideTransitionLoading();
     return;

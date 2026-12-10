@@ -528,12 +528,22 @@ try {
     const g = (name) => { try { return eval(name); } catch (e) { return undefined; } };
     const types = g('ENEMY_TYPES');
     if (typeof g('startBattle') !== 'function' || !Array.isArray(types) || !types.length) return 'no-start';
+    // 通常戦闘の4体表示を見るため、パーティを主人公+3体にそろえる
+    const dm = g('deserializeMonster');
+    const partyArr = g('party');
+    if (typeof dm === 'function' && Array.isArray(partyArr)) {
+      partyArr.length = 0;
+      for (const name of ['チョコドロップ', 'ドーナツリング', 'まぐろ一太刀']) {
+        const m = dm({ typeName: name, hp: 500, maxHp: 500, atk: 30, level: 30, exp: 0, rarity: 3, mp: 40, maxMp: 40, evolved: false, freshnessElapsedMs: 0, equips: { '頭': null, '服': null, '足': null } }, () => null);
+        if (m) partyArr.push(m);
+      }
+    }
     const type = types.find((t) => t.name === 'いちごスライム') || types[0];
-    const e = { type, hp: 60, maxHp: 60, alive: true, isBoss: false, mesh: null, atkDebuffMult: 1, atkDebuffTurns: 0, bound: false };
+    const e = { type, hp: 600, maxHp: 600, alive: true, isBoss: false, mesh: null, atkDebuffMult: 1, atkDebuffTurns: 0, bound: false };
     if (window.storyFlags) { window.storyFlags.seenTakeoBattlePractice = true; window.storyFlags.seenTakeoFirstBattleAdvice = true; }
     if (typeof window.closeIslandOverlay === 'function') window.closeIslandOverlay();
     g('startBattle')(e);
-    return 'started';
+    return 'started party=' + (Array.isArray(partyArr) ? partyArr.length : 'none');
   });
   // 解放モーダル等が残っていると戦闘画面を覆うため閉じる
   await ev(() => {
@@ -542,7 +552,7 @@ try {
     });
   });
   await sleep(600);
-  await startNormal();
+  logLine(`[normal-start] ${JSON.stringify(await startNormal())}`);
   for (let i = 0; i < 30; i++) {
     const st = await ev(() => {
       document.querySelectorAll('button').forEach((b) => {
@@ -566,6 +576,18 @@ try {
   });
   logLine(`[normal] ${JSON.stringify(normalMeasure)}`);
   check('通常戦闘: カード4枚・グループ化なし', normalMeasure && normalMeasure.cards === 4 && normalMeasure.grouped === false, JSON.stringify(normalMeasure));
+  for (let i = 0; i < 120; i++) {
+    const dlg = await ev(() => {
+      const g = (n) => { try { return eval(n); } catch (e) { return undefined; } };
+      if (g('dialogueOpen') !== true) return false;
+      const b = document.querySelector('.dialogue-choice-btn') || document.querySelector('.quiz-option-btn');
+      if (b) b.click(); else if (typeof window.advanceDialogue === 'function') window.advanceDialogue();
+      return true;
+    });
+    if (!dlg) break;
+    await sleep(150);
+  }
+  await sleep(400);
   await shot(`${LABEL}-normal-pc.png`);
 } finally {
   if (browser) await browser.close().catch(() => {});

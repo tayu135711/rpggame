@@ -660,7 +660,7 @@ const VILLAGE_LOOK: Record<number, VillageLook> = {
   1:  { sky: 0xe8a8c6, ground: 0x8acb8a, near: 30, far: 80, hemi: 0.7,  sun: 0.55 }, // ケーキ: ピンクの空・ミント色の草
   2:  { sky: 0xa8d8a0, ground: 0x7fb870, near: 30, far: 80, hemi: 0.7,  sun: 0.55 },
   3:  { sky: 0x8fd8e0, ground: 0xd8c88a, near: 30, far: 80, hemi: 0.72, sun: 0.55 },
-  5:  { sky: 0x9fd4e8, ground: 0x86bfb8, near: 28, far: 78, hemi: 0.7,  sun: 0.5  }, // 精霊: 青緑のやわらかい空
+  5:  { sky: 0x9fd4e8, ground: 0x6db38f, near: 28, far: 78, hemi: 0.7,  sun: 0.5  }, // 精霊: 青緑のやわらかい空。地面は草として読める深さの青緑(淡すぎると雪や氷に見えるため 2026/12/10 実機指摘で調整)
   6:  { sky: 0x7cc0ec, ground: 0xc8b88c, near: 30, far: 80, hemi: 0.72, sun: 0.55 }, // 漁村: 海の青い空・砂の地面
   7:  { sky: 0xe8a070, ground: 0x9a7a58, near: 26, far: 74, hemi: 0.68, sun: 0.55 },
   8:  { sky: 0xf0c890, ground: 0xb8a060, near: 28, far: 78, hemi: 0.7,  sun: 0.55 },
@@ -773,15 +773,17 @@ function vtBuildBackdrop(look: VillageLook, th: VillageTheme, half: number, shap
   // 迷路床(0.01)や元の地形と同じ高さに置くと、村の端や道の下で
   // Zファイティングが起きるため、村の下地は少しだけ上げる。
   vtPlane(120, 120, 0, 0, look.ground, 0.02);
-  const flat = new THREE.CircleGeometry(1, 10);
+  // まだらは円の分割を細かくし、明暗の差を小さくして、境目が多角形として目立たないようにする
+  // (2026/12/10 実機指摘: 大きな淡い面と不自然な境目が雪や氷のように見えた)
+  const flat = new THREE.CircleGeometry(1, 24);
   flat.rotateX(-Math.PI / 2);
   const lite: VtInst[] = [], dark: VtInst[] = [];
   for (let i = 0; i < 28; i++) {
     const r = 0.8 + Math.random() * 1.4;
     (i % 2 ? dark : lite).push({ x: (Math.random() * 2 - 1) * (half - 1.5), y: 0.034, z: (Math.random() * 2 - 1) * (half - 1.5), sx: r, sz: r });
   }
-  vtInstanced(flat, vtShade(look.ground, 1.07), lite, false, vtPatchMat(look.ground, 1.07, -1));
-  vtInstanced(flat, vtShade(look.ground, 0.88), dark, false, vtPatchMat(look.ground, 0.88, -2));
+  vtInstanced(flat, vtShade(look.ground, 1.04), lite, false, vtPatchMat(look.ground, 1.04, -1));
+  vtInstanced(flat, vtShade(look.ground, 0.94), dark, false, vtPatchMat(look.ground, 0.94, -2));
 
   // 外周の壁は見えなくして(当たり判定はそのまま)、木の柵に置き換える。
   // 村の境界にある壁だけを隠す(家の中の壁は村の外れ(x=70〜)にあり、ここではまだ作られていないので、範囲で区別する)
@@ -827,7 +829,7 @@ function vtBuildBackdrop(look: VillageLook, th: VillageTheme, half: number, shap
     const rad = 6 + Math.random() * 4;
     hills.push({ x: p.x, y: -rad * 0.1, z: p.z, sx: rad * 1.3, sy: rad * 0.45, sz: rad });
   }
-  vtInstanced(new THREE.SphereGeometry(1, 10, 7), vtShade(look.ground, 0.85), hills);
+  vtInstanced(new THREE.SphereGeometry(1, 16, 10), vtShade(look.ground, 0.78), hills);
 }
 
 /* ---------------------------------------------------------

@@ -1773,7 +1773,7 @@ function dismissTrainerBattleIntro(): void {
 function trainerWinVoiceName(enemy: any): string {
   const girl = !!(enemy && enemy.trainerGender === 'girl');
   if (girl) return 'vGirlWin';
-  const keyLen = (((enemy && enemy.trainerKey) || '') as string).length;
+  const keyLen = ((enemy && enemy.trainerKey) || '').length;
   return keyLen % 2 === 0 ? 'vBoyWin1' : 'vBoyWin2';
 }
 

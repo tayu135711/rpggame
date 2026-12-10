@@ -1208,6 +1208,10 @@ function updateAllyHpList(): void {
     const coopRetired = !!(f as any).coopRetired;
     const retiredCls = coopRetired ? ' coop-retired' : '';
     const retiredHtml = coopRetired ? '<div class="ally-card-retired">離脱</div>' : '';
+    // 2026/12/10 追加(ボット参戦): ボットの味方はカードに「ボット」印を出す
+    const coopBot = !!(f as any).coopBot;
+    const botCls = coopBot ? ' coop-bot' : '';
+    const botHtml = coopBot ? '<div class="ally-card-bot">ボット</div>' : '';
     const activeCls = (activeFighter && activeFighter === f) ? ' active' : '';
     const levelHtml = f.level ? `<div class="ally-card-level">Lv.${f.level}</div>` : '';
     const freshDot = (typeof window.getFreshnessDotHtml === 'function') ? window.getFreshnessDotHtml(f) : '';
@@ -1221,10 +1225,11 @@ function updateAllyHpList(): void {
     // 仲間になったボス(typeRef.bodySlamを持つ種族)のカードにも金縁+光彩フレームを付ける
     const bossAllyCls = (f.typeRef && ((f.typeRef as any).bodySlam || (f.typeRef as any).captureRarityTier)) ? ' tier-boss-frame' : '';
     return `
-      <div class="ally-card${faintedCls}${activeCls}${bossAllyCls}${retiredCls} hp-state-${hpPct < 25 ? 'critical' : hpPct < 50 ? 'low' : 'safe'}" data-name="${escapeHtml(f.name)}" aria-label="${escapeHtml(f.name)} HP ${hpNum}/${Math.ceil(maxHpVal)}">
+      <div class="ally-card${faintedCls}${activeCls}${bossAllyCls}${retiredCls}${botCls} hp-state-${hpPct < 25 ? 'critical' : hpPct < 50 ? 'low' : 'safe'}" data-name="${escapeHtml(f.name)}" aria-label="${escapeHtml(f.name)} HP ${hpNum}/${Math.ceil(maxHpVal)}">
         <div class="ally-card-left">
           <div class="ally-card-icon-wrap" style="position:relative;"><img class="ally-card-icon" src="${iconUrl}" alt="${escapeHtml(f.name)}">${freshDot}</div>
           ${levelHtml}
+          ${botHtml}
           ${retiredHtml}
         </div>
         <div class="ally-card-body">

@@ -1632,11 +1632,16 @@ function pickEnemyWanderTarget(e: any): void {
   const dist = Math.hypot(e.mesh.position.x - e.homeX, e.mesh.position.z - e.homeZ);
   if (dist > ENEMY_HOME_RADIUS) {
     e.wanderTarget.set(e.homeX, 0, e.homeZ);
-    e.returningHome = true;
     e.homePathTimer = 0;
-    // 帰巣を選び直すたびに進捗監視をリセットする
-    e.homeBestDist = dist;
-    e.homeStuckTimer = 0;
+    // 2026/12/10 修正(再点検): 進捗監視のリセットは「帰巣に入った瞬間」と
+    // 「追跡などでホームから大きく離れ直したとき」だけにする。帰巣中の
+    // 選び直し(2〜5秒ごと)で毎回リセットすると、壁に張り付いた敵の
+    // 打ち切り(4秒)が選び直しのたびに振り出しに戻り大幅に遅れていた。
+    if (!e.returningHome || typeof e.homeBestDist !== 'number' || dist > e.homeBestDist + ENEMY_HOME_RADIUS) {
+      e.homeBestDist = dist;
+      e.homeStuckTimer = 0;
+    }
+    e.returningHome = true;
     return;
   }
   e.returningHome = false;

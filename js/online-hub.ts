@@ -1169,7 +1169,12 @@ function onlinePresentPayloadForRescue(item: any, resultBody: any): any | null {
       if (pending && pending[String(item.id)]) return pending[String(item.id)];
     }
   } catch (err) { /* noop */ }
-  return fromJson(item && item.payloadJson) || fromJson(item && item.payload);
+  const fromItem = fromJson(item && item.payloadJson) || fromJson(item && item.payload);
+  if (fromItem) return fromItem;
+  // 2026/12/10 修正(再点検): カード表示に使っている item.contents も候補にする。
+  // 409応答に payloadJson が無く contents だけが来る形では救済が効かなかった。
+  // contents の形は payload と同じ {coins, items:[{id,qty}]}。
+  return fromJson(item && item.contents);
 }
 
 async function onlineClaimPresent(item: any): Promise<void> {

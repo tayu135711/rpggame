@@ -30,6 +30,20 @@ const dom = new JSDOM(htmlContent, {
 
 const { window } = dom;
 
+// 2026/12/10 追加: 配置の乱数を固定シードにして、実行ごとに結果が変わらないようにする。
+// 村の飾りや迷宮生成は Math.random を使うため、無固定だと「たまに落ちる/再現できない」
+// 形になる。シードは環境変数 STUCK_AUDIT_SEED で変えられる(別の配置でも点検できる)。
+{
+  let seedState = (Number(process.env.STUCK_AUDIT_SEED) || 20261210) >>> 0;
+  window.Math.random = () => {
+    seedState = (seedState + 0x6D2B79F5) >>> 0;
+    let t = seedState;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
 // ブラウザ環境モック
 window.requestAnimationFrame = (fn) => setTimeout(fn, 16);
 window.cancelAnimationFrame = (id) => clearTimeout(id);
@@ -200,6 +214,17 @@ for (const relPath of legacyScripts) {
 ========================================================= */
 const ev = (c) => window.eval(c);
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+// 条件が満たされるまで状態を読み直して待つ(固定待ちの置き換え)。
+// 上限を過ぎたら最後に読んだ状態を返し、呼び出し側の判定で失敗になる。
+const waitFor = async (condFn, timeoutMs = 30000, intervalMs = 50) => {
+  const t0 = Date.now();
+  let last = condFn();
+  while (!last.ok && Date.now() - t0 < timeoutMs) {
+    await sleep(intervalMs);
+    last = condFn();
+  }
+  return { ...last, waitedMs: Date.now() - t0 };
+};
 let passed = 0, failed = 0;
 function check(name, cond, detail) {
   if (cond) { passed++; console.log(`  [PASS] ${name}`); }
@@ -413,9 +438,15 @@ function check(name, cond, detail) {
     const gateRef = ev(`(() => { window.__gateRef = bossGate; showGateConfirm(); return { promptOpen: bossGate.promptOpen, dialogOpen: window.confirmDialogOpen, message: document.getElementById('generic-confirm-message').textContent }; })()`);
     check(`ステージ${n}: 上段で確認ダイアログが開く`, gateRef.promptOpen && gateRef.dialogOpen && gateRef.message.includes('ダンジョンへ'), JSON.stringify(gateRef));
     ev(`document.getElementById('btn-generic-confirm-yes').click();`);
-    await sleep(900);
-    const after = ev(`(() => ({ triggered: window.__gateRef.triggered, isVillage: window.isCurrentVillage, gateChanged: bossGate !== window.__gateRef, playerX: window.player.position.x, playerZ: window.player.position.z }))()`);
-    check(`ステージ${n}: 「はい」で門を通過してダンジョンへ遷移する`, after.triggered && after.isVillage === false && after.gateChanged, JSON.stringify(after));
+    // 2026/12/10 修正: 固定900ms待ちをやめ、遷移完了の条件が満たされるまで待つ。
+    // 遷移は setTimeout(300ms)→rAF×2→1階の同期構築で、負荷時は完了まで
+    // 0.9〜1.6秒かかる実測があり、固定待ちでは遷移前の状態を読んで落ちていた。
+    // 待ち上限を過ぎても完了しなければ失敗として報告する(検証内容は不変)。
+    const after = await waitFor(() => {
+      const s = ev(`(() => ({ triggered: window.__gateRef.triggered, isVillage: window.isCurrentVillage, gateChanged: bossGate !== window.__gateRef, playerX: window.player.position.x, playerZ: window.player.position.z }))()`);
+      return { ok: s.triggered && s.isVillage === false && s.gateChanged, ...s };
+    }, 30000);
+    check(`ステージ${n}: 「はい」で門を通過してダンジョンへ遷移する`, after.ok, JSON.stringify(after));
   }
 
   console.log('[全ての村の家の中]');

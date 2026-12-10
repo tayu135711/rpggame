@@ -903,7 +903,7 @@ function cineComputePose(now: number): void {
     // 来て画面が埋まるため(2026/12/10、モーション証拠の指摘対応)。
     // それ以外のモデル(avoidBoxes)は移行中の通過防止だけが目的で、移行後は
     // 従来どおり0.02に戻す(置き直しで避けた構図を後から動かさないため)。
-    const blendMargin = 0.02 + 0.25 * (1 - b);
+    const blendMargin = 0.02 + 0.33 * (1 - b);
     const modelMargin = 0.30 + 0.25 * (1 - b);
     const boxes: any[] = (s.avoidBoxes || []).map((bx: any) => bx.clone().expandByScalar(blendMargin));
     (s.avoidModels || []).forEach((m: any) => {

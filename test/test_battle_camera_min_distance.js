@@ -130,7 +130,7 @@ check('列: 下限2.6', cineMinLookDistance('row', 1.6, 1.6, 2.4) === 2.6,
 check('着弾は味方の列より前の制約を守る', cameraSrc.includes('limitZ = homeZ - 0.55') && cameraSrc.includes('minLookDist = Math.min(minLookDist, cap)'));
 // 押し出しの余白: 映す相手・本人は下限0.30(表面すれすれで画面が埋まるのを防ぐ)、
 // それ以外のモデルは移行後0.02に戻る(避けた構図を後から動かさない)
-check('押し出し余白の下限は0.30', cameraSrc.includes('const modelMargin = 0.30 + 0.25 * (1 - b)') && cameraSrc.includes('const blendMargin = 0.02 + 0.25 * (1 - b)'));
+check('押し出し余白の下限は0.30', cameraSrc.includes('const modelMargin = 0.30 + 0.25 * (1 - b)') && cameraSrc.includes('const blendMargin = 0.02 + 0.33 * (1 - b)'));
 // 全カットで minLookDist が設定され、毎フレームの姿勢計算で保証される
 check('全カットで最小距離を設定する', (cameraSrc.match(/minLookDist = cineMinLookDistance/g) || []).length === 4,
   `実際: ${(cameraSrc.match(/minLookDist = cineMinLookDistance/g) || []).length}`);

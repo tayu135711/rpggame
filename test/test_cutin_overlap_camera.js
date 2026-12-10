@@ -101,9 +101,10 @@ check('cineCut が avoidBoxes / avoidModels を入れる',
   const pose = cameraSrc.slice(poseStart, cameraSrc.indexOf('function cineCut(', poseStart));
   check('移行中はカメラを持ち上げる', pose.includes('Math.sin(Math.PI * b)') && pose.includes('cinePos.y +='));
   check('姿勢計算で箱の外へ押し出す', pose.includes('cinePushCameraOutOfBoxes(cinePos, boxes)'));
-  check('動く対象の箱は毎フレーム測り直す', pose.includes('cineAvoidBoxFor(m, avoidMargin)'));
+  check('動く対象の箱は毎フレーム測り直す', pose.includes('cineAvoidBoxFor(m, modelMargin)'));
   check('箱を広げる量は移行中だけ大きく、終点の構図は動かさない',
-    pose.includes('const avoidMargin = 0.02 + 0.33 * (1 - b);'));
+    pose.includes('const blendMargin = 0.02 + 0.33 * (1 - b);')
+    && pose.includes('const modelMargin = 0.30 + 0.25 * (1 - b);'));
   const followIdx = pose.indexOf('const follow = cineFollowOffset(s);');
   const pushIdx = pose.indexOf('cinePushCameraOutOfBoxes(cinePos, boxes)');
   check('押し出しは追従の後に行う', followIdx >= 0 && pushIdx > followIdx);

@@ -437,6 +437,28 @@ function resolvePvpRound(
     if (target.hp === 0) {
       events.push({ type: 'faint', side: targetSide, fighterIdx: targetIdx });
     }
+    // 2026/12/10 追加(うに大王のとげの反撃): 攻撃を受けて生き残ったうに大王は、
+    // 攻撃者にその最大HPの2%のダメージを返す。乱数を使わないので両クライアントで一致する。
+    if (target.hp > 0 && actor.hp > 0 && target.model?.typeName === 'うに大王') {
+      const thorn = Math.max(1, Math.round(actor.maxHp * 0.02));
+      actor.hp = Math.max(0, actor.hp - thorn);
+      events.push({
+        type: 'damage',
+        side: targetSide,
+        fighterIdx: targetIdx,
+        targetIdx: actorIdx,
+        targetSide: side,
+        damage: thorn,
+        critical: false,
+        affinity: 1,
+        moveName: 'とげの反撃',
+        actionType: 'attack',
+        mpCost: 0,
+      });
+      if (actor.hp === 0) {
+        events.push({ type: 'faint', side, fighterIdx: actorIdx });
+      }
+    }
   };
 
   /** こんらん中の味方攻撃 (通常戦闘の executeConfusedAllyAttack と同じ計算: 会心・ぼうぎょ軽減なし) */

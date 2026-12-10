@@ -1900,6 +1900,78 @@ function maybeEquipCounterAttack(target: Fighter | null | undefined, attacker: B
 window.maybeEquipCounterAttack = maybeEquipCounterAttack;
 
 /**
+ * 2026/12/10 追加(ユーザー提案): うに大王の「とげの反撃」。
+ * 攻撃を受けて生き残ったとき、攻撃してきた相手にその相手の最大HPの2%の
+ * ダメージを与える。割合ダメージなので属性相性・防御・バフは乗らない。
+ * 発動するのは直接の攻撃(通常攻撃・とくぎ・必殺技・総攻撃・連携攻撃・
+ * 魔法のフォーク・追撃)が当たったときだけで、どく等の継続ダメージ・
+ * こんらん攻撃・反撃(装備反撃・とげ同士)では発動しない(連鎖防止)。
+ * 倒れる一撃を受けたときは発動しない(生き残ったときだけ)。
+ * 敵のうに大王・仲間のうに大王(進化形「深海のうに大王」を含む)の両方に付く。
+ */
+const URCHIN_THORN_PCT = 0.02;
+const URCHIN_THORN_DESC = 'とくせい「とげの反撃」：こうげきを うけると、こうげきした相手に 相手の最大HPの2%のダメージを あたえる';
+
+function urchinThornDamage(maxHp: number | null | undefined): number {
+  return Math.max(1, Math.round((maxHp || 1) * URCHIN_THORN_PCT));
+}
+
+function fighterHasUrchinThorns(fighter: Fighter | null | undefined): boolean {
+  return !!(fighter && fighter.typeRef && (fighter.typeRef as any).thornCounter);
+}
+
+function enemyHasUrchinThorns(enemy: BattleEnemy | null | undefined): boolean {
+  return !!(enemy && enemy.type && (enemy.type as any).thornCounter);
+}
+
+/** 敵のうに大王が味方の攻撃を受けた直後に呼ぶ。攻撃した味方へとげのダメージを返す。 */
+function maybeUrchinThornCounterOnEnemyHit(enemy: BattleEnemy | null | undefined, fighter: Fighter | null | undefined): void {
+  if (!enemy || !fighter || enemy.hp <= 0 || fighter.hp <= 0) return;
+  if (!enemyHasUrchinThorns(enemy)) return;
+  const dmg = urchinThornDamage(fighter.maxHp);
+  fighter.hp = Math.max(0, fighter.hp - dmg);
+  const esc = (typeof escapeHtml === 'function') ? escapeHtml : (s: string) => s;
+  log(`<span style="color:var(--dark);">${esc(enemy.type.name)}の とげが 刺さった！ ${esc(fighter.name)}に ${dmg} のダメージ！</span>`);
+  if (typeof window !== 'undefined' && typeof window.skillLogRecordHit === 'function') {
+    window.skillLogRecordHit(enemy.type.name, fighter.name, dmg, { skill: 'とげの反撃' });
+  }
+  const mesh = (typeof findModelFor === 'function') ? findModelFor(fighter) : null;
+  if (typeof window !== 'undefined' && typeof window.showDamagePopup === 'function') {
+    window.showDamagePopup(dmg, false, false, 'ally', false, mesh);
+  }
+  if (typeof window !== 'undefined' && typeof window.updateAllyHpList === 'function') window.updateAllyHpList();
+  if (fighter.hp <= 0) {
+    log(`${esc(fighter.name)} は たおれた！`);
+    if (typeof window !== 'undefined' && typeof window.triggerFaintEffect === 'function') window.triggerFaintEffect(mesh);
+  }
+}
+window.maybeUrchinThornCounterOnEnemyHit = maybeUrchinThornCounterOnEnemyHit;
+
+/** 味方のうに大王が敵の攻撃を受けた直後に呼ぶ。攻撃した敵へとげのダメージを返す。 */
+function maybeUrchinThornCounterOnAllyHit(fighter: Fighter | null | undefined, enemy: BattleEnemy | null | undefined): void {
+  if (!fighter || !enemy || fighter.hp <= 0 || enemy.hp <= 0) return;
+  if (!fighterHasUrchinThorns(fighter)) return;
+  const dmg = urchinThornDamage(enemy.maxHp);
+  enemy.hp = Math.max(0, enemy.hp - dmg);
+  const esc = (typeof escapeHtml === 'function') ? escapeHtml : (s: string) => s;
+  const enemyName = enemy.type ? enemy.type.name : '敵';
+  log(`<span style="color:var(--dark);">${esc(fighter.name)}の とげが 刺さった！ ${esc(enemyName)}に ${dmg} のダメージ！</span>`);
+  if (typeof window !== 'undefined' && typeof window.skillLogRecordHit === 'function') {
+    window.skillLogRecordHit(fighter.name, enemyName, dmg, { skill: 'とげの反撃' });
+  }
+  const mesh = (typeof window !== 'undefined' && typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(enemy) : (enemy as any).mesh;
+  if (typeof window !== 'undefined' && typeof window.showDamagePopup === 'function') {
+    window.showDamagePopup(dmg, false, false, 'enemy', false, mesh);
+  }
+  if (typeof window !== 'undefined' && typeof window.updateHpBar === 'function') window.updateHpBar();
+  if (enemy.hp <= 0 && typeof window !== 'undefined' && typeof (window as any).handleEnemyDefeated === 'function') {
+    (window as any).handleEnemyDefeated(enemy);
+  }
+}
+window.maybeUrchinThornCounterOnAllyHit = maybeUrchinThornCounterOnAllyHit;
+window.URCHIN_THORN_DESC = URCHIN_THORN_DESC;
+
+/**
  * 2026/12/09 追加(星5は最強格): 復活効果 (再生のマント)。
  * ラウンド終了処理の全滅判定の前に呼ばれ、倒れた味方を戦闘中1回だけ
  * 最大HPの30%で復活させる。復活した人数を返す。

@@ -349,8 +349,6 @@ function executeFusion() {
   let isFirstFusionCatch = false;
   if (typeof markMonsterCaught === 'function') {
     isFirstFusionCatch = markMonsterCaught(type.name);
-    // 2026/09/24 追加: 合成で新種を初捕獲した場合も図鑑コンプリート報酬の対象にする
-    if (isFirstFusionCatch && typeof checkDexMilestones === 'function') checkDexMilestones();
   }
 
   let placedIn = 'party';
@@ -361,6 +359,10 @@ function executeFusion() {
     box.push(fused);
     placedIn = 'box';
   }
+  // 2026/09/24 追加: 合成で新種を初捕獲した場合も図鑑コンプリート報酬の対象にする
+  // 2026/12/10 修正(再点検): 判定は配置後に行う。配置前だと合体個体がボーナス適用先
+  // (パーティ/ボックス)に入っておらず、マイルストーン到達時にその個体だけ受け取れなかった。
+  if (isFirstFusionCatch && typeof checkDexMilestones === 'function') checkDexMilestones();
   if (typeof (window as any).queueNewLoreUnlocks === 'function') {
     (window as any).queueNewLoreUnlocks(type.name, loreBeforeFusion);
   }

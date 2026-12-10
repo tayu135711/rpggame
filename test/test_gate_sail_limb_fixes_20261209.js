@@ -57,14 +57,20 @@ check('ゲート遷移の直前に戦闘が始まっていたら遷移しない'
   mainSrc.includes('遷移の直前に戦闘が始まっていたら遷移せず、ゲートを再挑戦可能に戻す'));
 
 // ---------- 2. 上陸ダイアログ ----------
+// 2026/12/10 変更(実機指摘2件): 停止判定は実速度も見る形 (sailPromptBoatSlow) へ、
+// 対象選びは sailPromptDecide へ寄せた。自動表示は入力なし・追われていない・
+// ほぼ停止のときだけ (sailPromptShouldAutoOpen) で、範囲内では案内ボタンが出る。
 check('船がほぼ止まったときだけ確認を出す条件がある',
-  sailSrc.includes('const boatSlow = Math.abs(sailSpeed) < 0.8;'));
-check('上陸確認は停止条件つき', sailSrc.includes('const nearPort = boatSlow && atPort;'));
-check('帰港確認は停止条件つき', sailSrc.includes('const nearHome = boatSlow && atHome;'));
+  sailSrc.includes('return Math.min(Math.abs(sailSpeed), actualSpeed) < 0.8;'));
+check('上陸確認は停止条件つき',
+  sailSrc.includes('function sailPromptShouldAutoOpen(') && sailSrc.includes('return sailPromptBoatSlow(input.sailSpeed, input.actualSpeed);'));
+check('帰港確認は停止条件つき (同じ自動表示判定を通る)',
+  sailSrc.includes('if (!sailPromptShouldAutoOpen({'));
 check('「やめる」の記録は対象から離れたときだけ解除する',
-  sailSrc.includes('if (presenceKey === null) {') && sailSrc.includes('sailDeclinedKey = null;'));
+  sailSrc.includes('const declinedCleared = input.declinedKey === null || !input.presentKeys.includes(input.declinedKey);')
+  && sailSrc.includes('if (evaluated.declinedCleared) sailDeclinedKey = null;'));
 check('動いている間は出さず、「やめる」の記録は保つ',
-  sailSrc.includes('近くにいるが動いている間は出さない'));
+  sailSrc.includes('操船入力を押している間は開かない'));
 check('戦闘割り込みで閉じられた確認は開き直す',
   sailSrc.includes('戦闘割り込み等で外から閉じられた古い待ち状態') && !sailSrc.includes('if (sailPromptTarget === key) return;'));
 check('未解放港の「？？？」表示はそのまま',

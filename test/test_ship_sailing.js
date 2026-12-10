@@ -605,9 +605,11 @@ check('海流の配線は残っていない', !sailing.includes('sailCurrentPush
   const R = 13; // SAIL_PROMPT_RADIUS (岸からの距離)
   const dist = (ax, az, bx, bz) => Math.hypot(ax - bx, az - bz);
   check('上陸確認の半径は13 (岸からの距離)', sailing.includes('const SAIL_PROMPT_RADIUS = 13;'));
+  // 2026/12/10 変更(実機指摘): 判定は sailPromptEvaluate へ寄せた。岸からの距離で判定する形は同じ
   check('上陸確認は岸からの距離で判定する (桟橋の点ではない)',
-    /targetShoreDist = Math\.hypot\(bx - port\.x, bz - port\.z\) - port\.landRadius;/.test(sailing)
-    && /const atPort = !atHome && !atFish && target !== null && targetShoreDist <= SAIL_PROMPT_RADIUS;/.test(sailing));
+    /const shoreDist = Math\.hypot\(bx - port\.x, bz - port\.z\) - port\.landRadius;/.test(sailing)
+    && /if \(shoreDist <= SAIL_PROMPT_RADIUS\) presentKeys\.push\(sailPromptKeyFor\(port\)\);/.test(sailing)
+    && sailing.includes('function sailPromptEvaluate('));
   check('出航直後は出航した港の上陸確認を出さない (離れれば通常どおり)',
     /if \(departurePort\) sailDeclinedKey = sailPromptKeyFor\(departurePort\);/.test(sailing));
   let overlap = [];
@@ -810,8 +812,10 @@ check('城(spire)の半径は9に拡大されている', S('SAIL_PORTS.filter(p 
   check('看板が拡大されている', sailingSrc.includes('sign.scale.setScalar(5.6)'));
   // 2026/12/10 実機指摘: 看板の文字が小さく結晶に隠れて読めなかった
   check('塔型島の看板も拡大されている', sailingSrc.includes('sign.scale.setScalar(5.4)'));
+  // 2026/12/10 変更(実機指摘: 接岸時に視界を塞ぐ): 配置は sailSignPlacement で横へずらす。高さ3.3は維持
   check('看板は結晶 (高さ約4.2) より上に読める高さにある',
-    (sailingSrc.match(/sign\.position\.set\(ux \* \(port\.landRadius \+ 0\.8\), 3\.3,/g) || []).length === 2);
+    (sailingSrc.match(/sign\.position\.set\(place\.x, 3\.3, place\.z\);/g) || []).length === 2
+    && sailingSrc.includes('function sailSignPlacement('));
   check('看板の柱が看板の高さまで届く', sailingSrc.includes('CylinderGeometry(0.14, 0.17, 3.4, 6)'));
   const scenerySrc = require('fs').readFileSync(require('path').join(__dirname, '..', 'js', 'models-scenery.ts'), 'utf8');
   check('看板の文字テクスチャが高解像度 (512x192)', scenerySrc.includes('canvas.width = 512; canvas.height = 192;'));

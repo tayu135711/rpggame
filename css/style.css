@@ -1856,6 +1856,37 @@ body #battle-actions {
 #battle-actions .btn.cmd.back-btn { --cmd-bg: var(--c-blue-700); }
 /* 2026/12/09 追加(戦闘リタイア): あきらめる操作だと分かるよう、にげる・もどるの灰青とは違う暗い赤にする */
 #battle-actions .btn.cmd.retire-btn { --cmd-bg: var(--c-red-900b); }
+/* 2026/12/10 変更(戦闘リタイアの配置): コマンド欄の「にげる」の隣だと誤ってタップしそう
+   という指摘を受け、コマンド欄(右下のドック)から離して下部バーの左上へ独立配置した。
+   下部バーの子なので、対戦画面へバーごと移す既存の仕組みでも位置関係が保たれる。
+   コマンドボタン群とは画面の左右で分かれ、タップ範囲が隣接しない */
+#battle-bottom-bar #btn-battle-retire-cmd {
+  position: absolute;
+  left: max(12px, env(safe-area-inset-left));
+  bottom: calc(100% + 6px);
+  z-index: 20;
+  pointer-events: auto;
+  min-height: 40px;
+  padding: 4px 12px 4px 8px;
+  gap: 6px;
+  justify-content: flex-start;
+  border-radius: 18px;
+  font-size: 12px;
+  background: var(--c-red-900b);
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4), inset 0 -3px 0 rgba(0, 0, 0, 0.18);
+}
+#battle-bottom-bar #btn-battle-retire-cmd .cmd-icon {
+  position: relative;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  font-size: 0;
+  border: 0; background: none; clip-path: none; transform: none; border-radius: 0;
+}
+#battle-bottom-bar #btn-battle-retire-cmd .cmd-icon::before,
+#battle-bottom-bar #btn-battle-retire-cmd .cmd-icon::after { content: ''; position: absolute; box-sizing: border-box; }
+#battle-bottom-bar #btn-battle-retire-cmd span:not(.cmd-icon) { flex: 1 1 auto; min-width: 0; text-align: left; }
 #battle-actions .btn.cmd.skill-btn { background: var(--cmd-bg); }
 #battle-actions .btn.cmd .cmd-icon {
   width: 20px;
@@ -1891,8 +1922,8 @@ body #battle-actions {
 /* もどる: ◀ */
 #battle-actions .icon-back::before { left: 4px; top: 3px; border-top: 7px solid transparent; border-bottom: 7px solid transparent; border-right: 12px solid var(--white); }
 /* リタイア: 白旗(棒+三角の旗) */
-#battle-actions .icon-retire::before { left: 5px; top: 2px; width: 3px; height: 16px; background: var(--white); border-radius: 1px; }
-#battle-actions .icon-retire::after { left: 8px; top: 3px; border-top: 4px solid transparent; border-bottom: 4px solid transparent; border-left: 9px solid var(--white); }
+#battle-actions .icon-retire::before, #battle-bottom-bar #btn-battle-retire-cmd .icon-retire::before { left: 5px; top: 2px; width: 3px; height: 16px; background: var(--white); border-radius: 1px; }
+#battle-actions .icon-retire::after, #battle-bottom-bar #btn-battle-retire-cmd .icon-retire::after { left: 8px; top: 3px; border-top: 4px solid transparent; border-bottom: 4px solid transparent; border-left: 9px solid var(--white); }
 #battle-actions .icon-skill::after, #battle-actions .icon-attack::after, #battle-actions .icon-shield::after, #battle-actions .icon-run::after, #battle-actions .icon-back::after { content: none; }
 /* 2026/12/06 変更(弁当につめる改名): ラベルが長くなったので、文字サイズ(12px基準)は
    変えずに余白と字間を詰めて収める。つめられない表示だけは入りきらない画面で折り返す */
@@ -1909,6 +1940,9 @@ body #battle-actions {
   #battle-actions .btn.cmd.capture-btn { padding-left: 4px; padding-right: 3px; gap: 2px; }
   #battle-actions .btn.cmd.capture-btn .cmd-icon { margin: -3px; }
   #battle-actions #capture-text { letter-spacing: -0.09em; }
+  /* 2026/12/10 追加(戦闘リタイアの配置): 小さい画面でも左上配置のまま、すき間だけ詰める */
+  #battle-bottom-bar #btn-battle-retire-cmd { left: max(8px, env(safe-area-inset-left)); bottom: calc(100% + 4px); min-height: 40px; padding: 3px 10px 3px 7px; border-width: 1.5px; }
+  #battle-bottom-bar #btn-battle-retire-cmd .cmd-icon { margin: -2px; transform: scale(0.8); }
 }
 .btn:active  { transform: translate(3px, 3px); box-shadow: 0 0 0 var(--ink); }
 .btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
@@ -14181,7 +14215,9 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   display: none !important;
 }
 /* 2026/12/09 変更(戦闘リタイア): リタイアボタンが加わり、最終行は「リタイア／もどる」の
-   2列でそろうため、もどるの全幅指定は外した(行数は従来どおり4行のまま) */
+   2列でそろうため、もどるの全幅指定は外した(行数は従来どおり4行のまま)。
+   2026/12/10 変更: リタイアはコマンド欄の外(下部バー左上)へ移したが、もどるを全幅に戻すと
+   フォーク表示時だけ行数が増えてドックの高さが変わるため、半幅のままに保つ(行数は4行で固定) */
 #battle-actions #btn-cmd-back {
   grid-column: auto;
 }
@@ -16467,10 +16503,10 @@ body.field-ui-blocked #hud {
 /* ==================================================
    2026/12/10 誤タップ点検: 取り返しのつかない操作の間隔
    - 探索メニューの「島にもどる」は他のボタンと離す
-   - 戦闘コマンドの「リタイア/もどる」行は行動コマンドと離す
+   - 戦闘コマンドの「もどる」行は行動コマンドと離す(リタイアは同日にコマンド欄の外、
+     下部バー左上へ移したため、この間隔指定の対象から外れた)
    - パーティ詳細の「たべる」は編成ボタンと離す
 ================================================== */
 #explore-menu-buttons #btn-retire { margin-top: 10px; }
-#battle-actions .btn.cmd.retire-btn,
 #battle-actions .btn.cmd.back-btn { margin-top: 8px; }
 .denpa-detail-actions .denpa-btn-act.eat { margin-left: 10px; }

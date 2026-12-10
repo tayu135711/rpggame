@@ -62,7 +62,7 @@ try {
     await page.addInitScript(() => {
       try {
         localStorage.setItem('capture-rpg-graphics-v1', JSON.stringify({
-          renderScale: '0.75', shadow: 'off', bloom: 'off', look: 'off', fpsLimit: 0,
+          renderScale: '0.75', shadow: 'off', bloom: 'off', look: 'off', fpsLimit: 30,
         }));
       } catch (e) { /* noop */ }
     });

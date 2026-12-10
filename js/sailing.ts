@@ -167,7 +167,8 @@ function sailTreasureCollected(id: string): boolean {
    海図の印も現地の光も出ず、引き上げもできない。
    地図の入手経路は分散させ、豪華なお宝ほど後半に置く:
    - t1a (800): やること帳「釣りを楽しむ」つりざお2段階目の報酬受取
-   - t1b (800): 金の宝箱の地図枠 (30%抽選、ステージ5以降の金箱は確定)
+   - t1b (800): 金の宝箱の地図枠 (30%抽選、ステージ5以降の金箱は確定)。
+     地図ゲート導入前にステージ5以降の村のお礼金箱を開け切ったセーブは遅延付与
    - t2a (1500): ブリ/マグロの初釣り
    - t2b (1500): でかクジラとの初遭遇
    - t3a (2500): ステージ7〜12のボス再戦箱の初回
@@ -211,12 +212,28 @@ interface SailTreasureMapEligibilityCtx {
   whaleSeen: boolean;
   turtleLanded: boolean;
   shadowSeen: boolean;
+  goldChestStage5Opened: boolean;
+}
+
+/**
+ * ステージ5以降の本線の金箱 (村のお礼金箱) を開封済みか (純粋関数)。
+ * 地図ゲート導入前に開け切ったセーブへ t1b を遅延付与するための判定。
+ * 星上限つき金箱 (イベント解放・隠し部屋) とボス報酬箱、無限の島の金箱
+ * (繰り返し入手できる) は対象にしない。
+ */
+function sailGoldChestStage5Opened(openedIds: Iterable<string>): boolean {
+  for (const id of openedIds) {
+    const m = /^village-(\d+)-thanks$/.exec(id);
+    if (m && Number(m[1]) >= 5) return true;
+  }
+  return false;
 }
 
 /** 宝箱以外の経路で地図の入手条件を満たしているか (純粋関数) */
 function sailTreasureMapEligible(id: string, ctx: SailTreasureMapEligibilityCtx): boolean {
   switch (id) {
     case 't1a': return ctx.todoFishingR2Claimed;
+    case 't1b': return ctx.goldChestStage5Opened;
     case 't2a': return ctx.rareFishInStock;
     case 't2b': return ctx.whaleSeen;
     case 't3b': return ctx.turtleLanded;
@@ -236,6 +253,7 @@ function sailCheckTreasureMapGrants(): void {
     whaleSeen: sailGiantSeen('whale'),
     turtleLanded: !!flags.giantTurtleLanded,
     shadowSeen: sailGiantSeen('shadow'),
+    goldChestStage5Opened: (typeof openedChestIds !== 'undefined') && sailGoldChestStage5Opened(openedChestIds),
   };
   for (const def of SAIL_TREASURES) {
     if (sailTreasureMapEligible(def.id, ctx)) sailGrantTreasureMap(def.id);

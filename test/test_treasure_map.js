@@ -79,7 +79,7 @@ const ctx = runBundle([
   extractConst(sailing, 'const SAIL_WHIRLPOOLS', '];'),
   ...['sailAreaById', 'sailChartLayout', 'sailChartMapRect',
     'sailChartWorldToPanel', 'sailChartBuildMarkers',
-    'sailTreasureMapEligible', 'sailTreasureMapForChest']
+    'sailTreasureMapEligible', 'sailTreasureMapForChest', 'sailGoldChestStage5Opened']
     .map((n) => extractFunction(sailing, n)),
   'globalThis.SAIL_TREASURES = SAIL_TREASURES;',
 ].join('\n'), {});
@@ -90,16 +90,32 @@ check('お宝IDが t1a〜t4b', JSON.stringify(ctx.SAIL_TREASURES.map(t => t.id))
   === JSON.stringify(['t1a', 't1b', 't2a', 't2b', 't3a', 't3b', 't4a', 't4b']));
 
 /* ===== 入手条件の判定 ===== */
-const base = { todoFishingR2Claimed: false, rareFishInStock: false, whaleSeen: false, turtleLanded: false, shadowSeen: false };
+const base = { todoFishingR2Claimed: false, rareFishInStock: false, whaleSeen: false, turtleLanded: false, shadowSeen: false, goldChestStage5Opened: false };
 check('t1a: やること帳釣りr2受取で条件成立', ctx.sailTreasureMapEligible('t1a', { ...base, todoFishingR2Claimed: true }) === true);
 check('t1a: 未受取では成立しない', ctx.sailTreasureMapEligible('t1a', base) === false);
 check('t2a: レア魚在庫で条件成立', ctx.sailTreasureMapEligible('t2a', { ...base, rareFishInStock: true }) === true);
 check('t2b: クジラ遭遇で条件成立', ctx.sailTreasureMapEligible('t2b', { ...base, whaleSeen: true }) === true);
 check('t3b: 甲羅の島上陸で条件成立', ctx.sailTreasureMapEligible('t3b', { ...base, turtleLanded: true }) === true);
 check('t4a: 影をまくと条件成立', ctx.sailTreasureMapEligible('t4a', { ...base, shadowSeen: true }) === true);
-check('t1b/t3a/t4b は宝箱経路のみ (条件では成立しない)',
-  ['t1b', 't3a', 't4b'].every(id => ctx.sailTreasureMapEligible(id,
-    { todoFishingR2Claimed: true, rareFishInStock: true, whaleSeen: true, turtleLanded: true, shadowSeen: true }) === false));
+check('t3a/t4b は宝箱経路のみ (条件では成立しない)',
+  ['t3a', 't4b'].every(id => ctx.sailTreasureMapEligible(id,
+    { todoFishingR2Claimed: true, rareFishInStock: true, whaleSeen: true, turtleLanded: true, shadowSeen: true, goldChestStage5Opened: true }) === false));
+check('t1b: ステージ5以降の金箱を開封済みで遅延付与の条件成立', ctx.sailTreasureMapEligible('t1b', { ...base, goldChestStage5Opened: true }) === true);
+check('t1b: 金箱未開封では遅延付与の条件は成立しない', ctx.sailTreasureMapEligible('t1b', base) === false);
+check('t1b: 他の条件が全部立っていても金箱開封が無ければ成立しない',
+  ctx.sailTreasureMapEligible('t1b',
+    { todoFishingR2Claimed: true, rareFishInStock: true, whaleSeen: true, turtleLanded: true, shadowSeen: true, goldChestStage5Opened: false }) === false);
+
+/* ===== t1b 遅延付与の金箱開封判定 ===== */
+check('村のお礼金箱 (ステージ5) 開封済みで成立', ctx.sailGoldChestStage5Opened(['village-5-thanks']) === true);
+check('村のお礼金箱 (ステージ16) 開封済みで成立', ctx.sailGoldChestStage5Opened(['stage1-f1-chest-0-0', 'village-16-thanks']) === true);
+check('村のお礼金箱 (ステージ4) だけでは成立しない (確定はステージ5以降)', ctx.sailGoldChestStage5Opened(['village-4-thanks']) === false);
+check('村のお礼金箱 (ステージ1) だけでは成立しない', ctx.sailGoldChestStage5Opened(['village-1-thanks']) === false);
+check('星上限つき金箱 (イベント解放) では成立しない', ctx.sailGoldChestStage5Opened(['stage5-f1-spirit-sanctuary', 'stage6-tide-niche-chest']) === false);
+check('隠し部屋の金箱では成立しない', ctx.sailGoldChestStage5Opened(['hidden-7-f2-chest']) === false);
+check('ボス報酬箱では成立しない', ctx.sailGoldChestStage5Opened(['stage9-boss-reward-chest']) === false);
+check('無限の島の金箱では成立しない (繰り返し入手できるため)', ctx.sailGoldChestStage5Opened(['infinite-123-f3-gold-1-2']) === false);
+check('開封記録なしでは成立しない', ctx.sailGoldChestStage5Opened([]) === false);
 
 /* ===== 宝箱の地図枠 ===== */
 const none = () => false;

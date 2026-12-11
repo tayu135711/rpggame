@@ -418,7 +418,7 @@ function setupStage2Floor1(): void {
     const watergateCell = { r: bridgeR, c: Math.max(0, pond.c0 - 1) };
     const ledgerBlocked = new Set<string>(wagashiBlocked);
     for (const pc of wagashiPondCells(cols, rows)) ledgerBlocked.add(`${pc.r},${pc.c}`);
-    resetExploration(grid, 'ステージ2 (1かい)');
+    resetExploration(grid, 'ステージ2 (1かい)', 0, 0, [stairCell]);
     const ledger = beginMazePlacement(grid, cols, rows, stairCell, ledgerBlocked);
     // 池のセルは ledgerBlocked で配置除外済み (金箱と石は固定で置く)
     ledger.claimFixed(watergateCell.r, watergateCell.c, 'gimmick');
@@ -590,8 +590,8 @@ function setupStage2Floor1(): void {
         if (!ledger.walkable(r, c) || ledger.isClaimed(r, c)) continue;
         if (typeof window.makeTree === 'function') {
           const tree = window.makeTree(
-            cellToWorldX(c) + (Math.random() - 0.5) * 1.5,
-            cellToWorldZ(r) + (Math.random() - 0.5) * 1.5
+            cellToWorldX(c) + decorJitterAxis(grid, r, c, 'x', 1.5, 1.05),
+            cellToWorldZ(r) + decorJitterAxis(grid, r, c, 'z', 1.5, 1.05)
           );
           if (scene) scene.add(tree);
           stageDecorations.push(tree);
@@ -612,8 +612,8 @@ function setupStage2Floor1(): void {
         if (wagashiBlocked.has(`${r},${c}`)) continue;
         if (!ledger.walkable(r, c) || ledger.isClaimed(r, c)) continue;
         spawnTorch(
-          cellToWorldX(c) + (Math.random() - 0.5) * 1.6,
-          cellToWorldZ(r) + (Math.random() - 0.5) * 1.6
+          cellToWorldX(c) + decorJitterAxis(grid, r, c, 'x', 1.6, 0.2),
+          cellToWorldZ(r) + decorJitterAxis(grid, r, c, 'z', 1.6, 0.2)
         );
         ledger.claim(r, c, 'decor');
         torchPlaced++;
@@ -712,7 +712,7 @@ function setupStage2Floor2(): void {
     const deepCell = pickStage2FixedChestCell(ledgerGrid, cols, rows, bossCell, wagashiBlocked);
     const ledgerBlocked = new Set<string>(wagashiBlocked);
     for (const pc of wagashiPondCells(cols, rows, bridgeShift)) ledgerBlocked.add(`${pc.r},${pc.c}`);
-    resetExploration(grid, 'ステージ2 (2かい)');
+    resetExploration(grid, 'ステージ2 (2かい)', 0, 0, [bossCell, deepCell]);
     const ledger = beginMazePlacement(ledgerGrid, cols, rows, bossCell, ledgerBlocked);
     ledger.claimFixed(deepCell.r, deepCell.c, 'chest-fixed');
     ledger.claimFixed(healCell.r, healCell.c, 'heal');
@@ -750,11 +750,7 @@ function setupStage2Floor2(): void {
       pond.w * cellConst, cellConst, 'wet',
     );
 
-    if (bridgeShifted && typeof window.showDialogueOnce === 'function') {
-      window.showDialogueOnce('stage2-f2-bridge-shifted', [
-        { name: '', text: '……あれ？ 橋の場所が 前と少しちがう気がする。' },
-      ]);
-    }
+    // 2026/12/11 削除(ユーザー決定): ずれの気づき会話は伏線系として外した。ずれ自体は残る。
 
     // 隠し(深): 竹の影が示す場所の落とし穴 → 小部屋 → 炭水化物の栄養の扉 → 竹の行灯
     {
@@ -916,8 +912,8 @@ function setupStage2Floor2(): void {
         if (!ledger.walkable(r, c) || ledger.isClaimed(r, c)) continue;
         if (typeof window.makeTree === 'function') {
           const tree = window.makeTree(
-            cellToWorldX(c) + (Math.random() - 0.5) * 1.5,
-            cellToWorldZ(r) + (Math.random() - 0.5) * 1.5
+            cellToWorldX(c) + decorJitterAxis(grid, r, c, 'x', 1.5, 1.05),
+            cellToWorldZ(r) + decorJitterAxis(grid, r, c, 'z', 1.5, 1.05)
           );
           if (scene) scene.add(tree);
           stageDecorations.push(tree);
@@ -938,8 +934,8 @@ function setupStage2Floor2(): void {
         if (wagashiBlocked.has(`${r},${c}`)) continue;
         if (!ledger.walkable(r, c) || ledger.isClaimed(r, c)) continue;
         spawnTorch(
-          cellToWorldX(c) + (Math.random() - 0.5) * 1.6,
-          cellToWorldZ(r) + (Math.random() - 0.5) * 1.6
+          cellToWorldX(c) + decorJitterAxis(grid, r, c, 'x', 1.6, 0.2),
+          cellToWorldZ(r) + decorJitterAxis(grid, r, c, 'z', 1.6, 0.2)
         );
         ledger.claim(r, c, 'decor');
         torchPlaced++;

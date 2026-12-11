@@ -635,7 +635,7 @@ check('フック: 敵の視界に天気を掛ける', mainSrc.includes('getWeath
 check('フック: 島の移動速度に天気を掛ける', islandStageSrc.includes('getWeatherMoveSpeedMult'));
 check('フック: 島を開くときに街灯・ホタル・夜の釣り場を置く',
   islandStageSrc.includes('mountIslandStreetlights') && islandStageSrc.includes('mountIslandFireflies') && islandStageSrc.includes('mountNightFishingSpot'));
-check('フック: resetExploration から夜の宝箱を置く', renderSrc.includes('spawnNightChestForStage(grid, startR, startC, stageLabel)'));
+check('フック: resetExploration から夜の宝箱を置く', renderSrc.includes('spawnNightChestForStage(grid, startR, startC, stageLabel, hotspots)'));
 check('フック: spawnEnemy で天気の置き換えをする', mazeSrc.includes('weatherSubstituteEnemyPool(allowedIndices)'));
 check('フック: 島の発見物が JST を使う', discoverySrc.includes('getGameJstHour'));
 check('読み込み: legacyScripts に weather-time.ts がある', mainTsSrc.includes("'js/weather-time.ts'"));

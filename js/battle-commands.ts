@@ -427,6 +427,8 @@ if (btnCapture) {
   btnCapture.addEventListener('click', () => {
     if (!battleState || btnCapture.disabled || !activeFighter || !activeFighter.isTrainer) return;
     // 2026/08/18 追加: 初めて「つかまえる」を押した時に一言だけ教える
+    // 2026/12/11 変更(最初の15分点検): 敵が弱ってきた時点でも同じ案内を先に出す
+    // (battle-ui.ts updateCommandUI)。フラグ共有のため、どちらか一度だけ出る。
     if (typeof window.storyFlags !== 'undefined' && !window.storyFlags.seenTakeoAdviceCapture
         && typeof window.STORY !== 'undefined' && window.STORY.takeoAdviceCaptureToast) {
       window.storyFlags.seenTakeoAdviceCapture = true;

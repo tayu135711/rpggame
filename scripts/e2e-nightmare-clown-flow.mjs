@@ -23,6 +23,25 @@ const BASE = `http://127.0.0.1:${PORT}/index.html`;
 let passed = 0, failed = 0;
 const LOG_FILE = path.join(OUT, 'check-progress.log');
 fs.writeFileSync(LOG_FILE, '');
+
+async function shot(page, file) {
+  try {
+    await page.evaluate(() => { document.querySelectorAll('canvas').forEach((c) => { c.style.visibility = 'hidden'; }); });
+    await sleep(300);
+    const cdp = await page.context().newCDPSession(page);
+    let buf = null;
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const r = await cdp.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
+      buf = Buffer.from(r.data, 'base64');
+      if (buf.length > 8000) break;
+      await sleep(1200);
+    }
+    fs.writeFileSync(file, buf);
+    await page.evaluate(() => { document.querySelectorAll('canvas').forEach((c) => { c.style.visibility = ''; }); });
+    return true;
+  } catch (e) { console.log('[shot fail] ' + String(e).slice(0, 200)); return false; }
+}
+
 function logLine(s) { console.log(s); try { fs.appendFileSync(LOG_FILE, s + '\n'); } catch (e) {} }
 function check(name, ok, detail) {
   if (ok) { passed++; logLine('  [PASS] ' + name); }
@@ -76,7 +95,7 @@ try {
   const evSafe = async (fn, arg) => { try { return await page.evaluate(fn, arg); } catch (e) { return null; } };
   const shot = async (name) => {
     try {
-      await page.screenshot({ path: path.join(OUT, name), timeout: 120000, animations: 'disabled' });
+      await shot(page, path.join(OUT, name));
       logLine('  [shot] ' + name);
       return true;
     } catch (e) { logLine('  [shot-fail] ' + name + ': ' + String(e).slice(0, 140)); return false; }

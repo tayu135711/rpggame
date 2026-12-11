@@ -664,18 +664,23 @@ function cineAvoidBoxFor(model: any, margin: number): any | null {
   return b;
 }
 
-/** カメラ位置が箱の中にあったら、いちばん近い面の外へ押し出す */
+/**
+ * カメラ位置が箱の中にあったら、いちばん近い面の外へ押し出す。
+ * 2026/12/11 修正(おにぎりロード戦の実機動画対応): 底面(dy1)へは押し出さない。
+ * 箱の低い位置に入ったカメラが底面へ出され、地面より下からボスの顎下を
+ * 見上げる画(モデル内部のように見えるコマ)になっていたため。底が最も近くても
+ * 次に近い面(上面・側面・前後面)へ出す。
+ */
 function cinePushCameraOutOfBoxes(pos: any, boxes: any[]): void {
   for (let pass = 0; pass < 2; pass++) {
     let moved = false;
     boxes.forEach((b: any) => {
       if (!b || !b.containsPoint(pos)) return;
       const dx1 = pos.x - b.min.x, dx2 = b.max.x - pos.x;
-      const dy1 = pos.y - b.min.y, dy2 = b.max.y - pos.y;
+      const dy2 = b.max.y - pos.y;
       const dz1 = pos.z - b.min.z, dz2 = b.max.z - pos.z;
-      const minPen = Math.min(dx1, dx2, dy1, dy2, dz1, dz2);
+      const minPen = Math.min(dx1, dx2, dy2, dz1, dz2);
       if (minPen === dy2) pos.y = b.max.y + 0.02;
-      else if (minPen === dy1) pos.y = b.min.y - 0.02;
       else if (minPen === dx1) pos.x = b.min.x - 0.02;
       else if (minPen === dx2) pos.x = b.max.x + 0.02;
       else if (minPen === dz1) pos.z = b.min.z - 0.02;
@@ -925,6 +930,9 @@ function cineComputePose(now: number): void {
   }
   // 注視点への近づきすぎを防ぐ(押し出しのあとに判定し、最後に距離を保証する)
   cineEnforceMinLookDistance(cinePos, cineLook, s.minLookDist || 0);
+  // 2026/12/11 追加(おにぎりロード戦の実機動画対応): 地面より下へは出さない。
+  // 押し戻し方向が下向きのとき距離保証で地面を割ることがあったため、最後に止める。
+  if (cinePos.y < 0.25) cinePos.y = 0.25;
   // 着弾では味方の列より前という制約を最後に保証する(押し戻しで列を越えたら列の位置で止める。
   // 距離で稼げない分は画角の広さで補う設計のため、列の制約を優先する)
   if (typeof s.maxCamZ === 'number' && cinePos.z > s.maxCamZ) cinePos.z = s.maxCamZ;
@@ -997,6 +1005,17 @@ function cineCut(kind: string, opts: any = {}): void {
         headY = (hb.min.y + hb.max.y) / 2;
         dist = Math.max(0.8, (hb.max.y - hb.min.y) * 5.0) * profile.faceDist; // 頭が画面の高さの3割強になる距離(肩までが入る)
       }
+    }
+    // 2026/12/11 修正(おにぎりロード戦の実機動画対応): 顔アップの距離は高さだけで
+    // 決めていたため、常時武器で奥行きの大きい巨大ボスでは終点(toPos)が武器の
+    // 箱の中に入り、押し出しで武器先端の0.3手前に張り付いて画面が埋まった。
+    // カメラ側の箱の面までの距離(frontOffset)を測り、終点がその面より
+    // clearance だけ手前で止まる距離まで下限を上げる(溜めの拡大1.2倍で
+    // 面が迫る分も clearance に含める)。寄る流れと構図の向きは変えない。
+    const frontOffset = facing === 1 ? (box.max.z - cz) : (cz - box.min.z);
+    if (frontOffset > 0) {
+      const clearance = Math.max(0.6, frontOffset * 0.25);
+      dist = Math.max(dist, (frontOffset + clearance) / 0.78);
     }
     const y = headY + profile.faceHeight * h;
     const x = cx + profile.faceSide * h * (facing === -1 ? 1 : -1);

@@ -306,6 +306,10 @@ function scatterThroneRoomPillars(half: number) {
     const pillar = buildThroneRoomPillar();
     pillar.position.set(x, 0, z);
     pillar.lookAt(0, 0, 0);
+    // 2026/12/11 修正(実機報告): 石柱に当たり判定が無く通り抜けられていた。
+    // 迷路の飾りと同じ安全な障害物候補として登録する(到達可能性は機構側で守る)。
+    pillar.userData = pillar.userData || {};
+    pillar.userData.mazePropObstacleCandidate = true;
     scene.add(pillar);
     stageDecorations.push(pillar);
   });

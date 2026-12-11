@@ -3111,6 +3111,9 @@ function setupStage101Ship(): void {
     spawnTracked(lookout, 0, -3, 'cabin');
 
     spawnHealSpot(0, 2);
+    // 2026/12/11 追加(実機報告の横展開): 船の作り替えで仲良し2人組(カビパン海賊＋
+    // カビみかん砲手)の配置が抜けていたため、船室の西側に置く。
+    if (typeof spawnFriendlyPairAt === 'function') spawnFriendlyPairAt(101, 0, -14, 2);
     // 宝物庫の手前(船長の前)が対決の入口。既存のボスゲート→アリーナの流れを使う。
     spawnBossGate(0, -23, {
       label: 'カビカビ船長に 立ち向かいますか？',

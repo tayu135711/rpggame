@@ -2232,9 +2232,6 @@ body #battle-actions {
    (updateAllyHpList がカード直下に出す)。本文列の中では横幅が足りず、
    バッジがはみ出して overflow:hidden で切れていたため */
 .ally-card > .status-badges { flex: 1 1 100%; margin-top: 0; }
-/* 2026/12/11 追加: 味方カードでは「あと○」の数字が切れないよう、残りターン札は縮めない */
-.ally-card > .status-badges .status-badge { max-width: 100%; }
-.ally-card > .status-badges .status-badge-turns { flex: none; }
 .status-badge {
   position:relative;
   display:inline-flex; align-items:center; gap:3px;
@@ -2297,6 +2294,9 @@ body #battle-actions {
 }
 /* 2026/12/11 追加: デバフの残りターン札も角型にして形をそろえる */
 .status-badge-debuff .status-badge-turns { border-radius: 3px; }
+/* 2026/12/11 追加: 味方カードでは「あと○」の数字が切れないよう、残りターン札は縮めない */
+.ally-card > .status-badges .status-badge { max-width: 100%; }
+.ally-card > .status-badges .status-badge-turns { flex: none; }
 .status-badges.compact { margin-top: 3px; justify-content: center; }
 .status-badges.compact .status-badge { font-size: var(--fs-xs); padding: 0 4px; }
 #enemy-status-badges { justify-content: center; margin-top: 4px; }

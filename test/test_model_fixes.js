@@ -142,34 +142,28 @@ console.log('--- 1) おにぎりロード ---');
   if (nori.length === 1) check('海苔の帯も60°回っている', approx(nori[0].rotation.y, Math.PI / 3, 0.01));
   // 正面の面は z=0.5*r(y)。r(y)=1.0+(y-0.225)/1.65*0.12
   const faceZ = (y) => 0.5 * (1.0 + (y - 0.225) / 1.65 * 0.12);
-  // 目(球 r=0.09): 前面が面より外にある
+  // 目(球 r=0.1を横に伸ばした鋭い目): 前面が面より外にある
   let eyesOk = true, eyesFound = 0;
   ms.forEach((o) => {
-    if (o.geometry.type === 'SphereGeometry' && approx(geoParam(o, 'radius'), 0.09) && approx(o.position.y, 1.38) && approx(Math.abs(o.position.x), 0.22)) {
+    if (o.geometry.type === 'SphereGeometry' && approx(geoParam(o, 'radius'), 0.1) && approx(o.position.y, 1.4) && approx(Math.abs(o.position.x), 0.25) && approx(o.scale.x, 1.45)) {
       eyesFound++;
-      if (!(o.position.z + 0.09 > faceZ(1.38) + 0.02)) eyesOk = false;
+      if (!(o.position.z + 0.1 * 0.55 > faceZ(1.4) + 0.02)) eyesOk = false;
     }
   });
   check('おにぎりロードの目が2つある', eyesFound === 2);
   check('おにぎりロードの目が正面の面の外にある', eyesOk);
-  // ハイライト(球 r=0.03): 目の球の外に出ている
-  let hlOk = true, hlFound = 0;
-  ms.forEach((o) => {
-    if (o.geometry.type === 'SphereGeometry' && approx(geoParam(o, 'radius'), 0.03) && approx(o.position.y, 1.41)) {
-      hlFound++;
-      const dx = o.position.x - (o.position.x < 0 ? -0.22 : 0.22), dy = 0.03, dz = o.position.z - 0.6;
-      const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
-      if (!(d + 0.03 > 0.09)) hlOk = false;
-    }
-  });
-  check('おにぎりロードのハイライトが2つある', hlFound === 2);
-  check('ハイライトが目の球の外に出ている', hlOk);
+  // 虹彩(球 r=0.032): 目の前面に出ている
+  const irises = ms.filter((o) => o.geometry.type === 'SphereGeometry' && approx(geoParam(o, 'radius'), 0.032) && approx(o.position.y, 1.4) && approx(o.position.z, 0.63));
+  check('おにぎりロードの虹彩が2つある', irises.length === 2);
+  // ハイライト(球 r=0.014): 虹彩の外に出ている
+  const hls = ms.filter((o) => o.geometry.type === 'SphereGeometry' && approx(geoParam(o, 'radius'), 0.014, 0.005) && approx(o.position.y, 1.412) && approx(o.position.z, 0.655));
+  check('おにぎりロードのハイライトが2つある', hls.length === 2);
   // 口・牙・ひげ・留め金
-  const mouth = near(ms, 0, 1.15, 0.57);
-  check('口が正面の面の外にある', mouth.length === 1 && mouth[0].position.z + 0.03 > faceZ(1.15));
-  const fangs = ms.filter((o) => o.geometry.type === 'ConeGeometry' && approx(o.position.y, 1.09) && approx(o.position.z, 0.6));
-  check('牙が2つあり、正面の面の外にある', fangs.length === 2);
-  const beard = ms.filter((o) => o.geometry.type === 'ConeGeometry' && o.position.y > 0.8 && o.position.y < 1.0 && approx(o.position.z, 0.56));
+  const mouth = near(ms, 0, 1.12, 0.565);
+  check('口が正面の面の外にある', mouth.length === 1 && mouth[0].position.z + 0.03 > faceZ(1.12));
+  const fangs = ms.filter((o) => o.geometry.type === 'ConeGeometry' && approx(o.position.y, 1.05) && approx(o.position.z, 0.59));
+  check('牙が4つあり、正面の面の外にある', fangs.length === 4);
+  const beard = ms.filter((o) => o.geometry.type === 'ConeGeometry' && o.position.y > 0.65 && o.position.y < 0.85 && approx(o.position.z, 0.5));
   check('ひげが5本あり、正面の面の外にある', beard.length === 5);
   const buckle = near(ms, 0, 0.55, 0.62);
   check('帯の留め金が海苔の帯の正面の外にある', buckle.length === 1 && buckle[0].position.z + 0.05 > 0.59);
@@ -190,10 +184,11 @@ console.log('--- 1) おにぎりロード ---');
   });
   check('米粒が全部、正面の面の外にある', grainsOk);
   // 眉・胸
-  const brows = ms.filter((o) => o.geometry.type === 'BoxGeometry' && approx(o.position.y, 1.52) && approx(o.position.z, 0.58));
+  const brows = ms.filter((o) => o.geometry.type === 'BoxGeometry' && approx(o.position.y, 1.58) && approx(o.position.z, 0.57));
   check('眉が2つあり、正面の面の外にある', brows.length === 2);
-  const pecs = ms.filter((o) => o.geometry.type === 'SphereGeometry' && approx(o.position.y, 1.42) && approx(geoParam(o, 'radius'), 0.32));
-  check('胸の丸みが2つあり、正面に出ている', pecs.length === 2 && pecs.every((o) => approx(o.position.z, 0.6)));
+  check('眉は内側が下がる角度(吊り眉)', brows.every((o) => (o.position.x > 0 ? o.rotation.z > 0.3 : o.rotation.z < -0.3)));
+  const pecs = ms.filter((o) => o.geometry.type === 'SphereGeometry' && approx(o.position.y, 0.98) && approx(geoParam(o, 'radius'), 0.22));
+  check('胸の丸みが2つあり、顔より下にある', pecs.length === 2 && pecs.every((o) => approx(o.position.z, 0.46)));
 }
 
 // =========================================================
@@ -210,10 +205,10 @@ console.log('--- 2) おにぎりロードのスカルプト ---');
   // 米粒18個(小さい球)が正面に出ている
   const sGrains = ms.filter((o) => o.geometry.type === 'SphereGeometry' && approx(o.scale.x, 0.012) && approx(o.position.z, 0.53));
   check('スカルプトの米粒が18個あり、正面の面の外にある', sGrains.length === 18);
-  // 梅(スケール 0.12,0.09,0.11)は横にずらして正面に
-  const ume = ms.filter((o) => o.geometry.type === 'SphereGeometry' && approx(o.scale.x, 0.12) && approx(o.position.y, 0.88));
+  // 梅(スケール 0.1,0.08,0.09)は帯の宝玉として正面に
+  const ume = ms.filter((o) => o.geometry.type === 'SphereGeometry' && approx(o.scale.x, 0.1) && approx(o.position.y, 0.6));
   check('梅がある', ume.length === 1);
-  if (ume.length === 1) check('梅が正面の面の外にある(ひげを避けて横に)', approx(ume[0].position.x, 0.5) && ume[0].position.z + 0.11 > 0.51);
+  if (ume.length === 1) check('梅が正面の面の外にある(帯の宝玉)', approx(ume[0].position.x, 0.52) && ume[0].position.z + 0.09 > 0.51);
   // 三角の帯(R=1.25、3面、z回転π/6)
   const ring = ms.filter((o) => o.geometry.type === 'TorusGeometry' && approx(geoParam(o, 'radius'), 1.25, 0.01) && approx(o.position.y, 0.48));
   check('スカルプトの帯がある', ring.length === 1);
@@ -222,10 +217,10 @@ console.log('--- 2) おにぎりロードのスカルプト ---');
     check('帯が三角(3面)', geoParam(ring[0], 'tubularSegments') === 3);
     check('帯の頂点が海苔の帯の頂点にそろう(z回転π/6)', approx(ring[0].rotation.z, Math.PI / 6, 0.01));
   }
-  // 黒い目(スケール 0.035)が正面に出ている
-  const darkEye = ms.filter((o) => o.geometry.type === 'SphereGeometry' && approx(o.scale.x, 0.035) && approx(o.position.y, 0.68));
-  check('スカルプトの黒い目がある', darkEye.length === 1);
-  if (darkEye.length === 1) check('黒い目が正面の面の外にある', approx(darkEye[0].position.x, 0.45) && darkEye[0].position.z + 0.018 > 0.52);
+  // 黒い留め具(スケール 0.035)が帯の正面に出ている
+  const darkEye = ms.filter((o) => o.geometry.type === 'SphereGeometry' && approx(o.scale.x, 0.035) && approx(o.position.y, 0.6));
+  check('スカルプトの黒い留め具がある', darkEye.length === 1);
+  if (darkEye.length === 1) check('黒い留め具が正面の面の外にある', approx(darkEye[0].position.x, -0.52) && darkEye[0].position.z + 0.018 > 0.52);
   // 進化形: 三角の帯と宝珠、トゲは無い
   const evo = ctx.buildOnigiriLordEvolved();
   const ems = meshes(evo);
@@ -235,9 +230,9 @@ console.log('--- 2) おにぎりロードのスカルプト ---');
     check('進化形の帯のRが海苔の帯の半径(1.167)より大きい', geoParam(eRing[0], 'radius') > 1.167);
     check('進化形の帯が三角(3面)', geoParam(eRing[0], 'tubularSegments') === 3);
   }
-  const eOrb = ems.filter((o) => o.geometry.type === 'SphereGeometry' && approx(o.scale.x, 0.1) && approx(o.position.y, 1.18));
+  const eOrb = ems.filter((o) => o.geometry.type === 'SphereGeometry' && approx(o.scale.x, 0.09) && approx(o.position.y, 0.62));
   check('進化形の宝珠がある', eOrb.length === 1);
-  if (eOrb.length === 1) check('進化形の宝珠が正面の面の外にある', approx(eOrb[0].position.x, 0.55) && eOrb[0].position.z + 0.1 > 0.54);
+  if (eOrb.length === 1) check('進化形の宝珠が正面の面の外にある', approx(eOrb[0].position.x, 0.58) && eOrb[0].position.z + 0.09 > 0.54);
   const eSpikes = ems.filter((o) => o.geometry.type === 'ConeGeometry' && approx(o.position.y, 1.08, 0.03) && Math.abs(o.position.z) < 0.05);
   check('進化形のトゲは無い(顔に重なるため外した)', eSpikes.length === 0);
 }

@@ -29,11 +29,12 @@ function buildOnigiriLord(opts: { ally?: boolean } = {}) {
   body.rotation.y = Math.PI / 3;
   body.castShadow = true;
   g.add(body);
-  // 胸まわりの筋肉の張り(左右に丸みを追加)
-  [-0.42, 0.42].forEach(x => {
-    const pec = new THREE.Mesh(new THREE.SphereGeometry(0.32, 10, 10), riceMat);
-    pec.position.set(x, 1.42, 0.6);
-    pec.scale.set(1, 0.8, 0.7);
+  // 胸まわりの筋肉の張り(2026/12/11 修正: 目の位置にあったため頬・閉じ目に見えた。
+  // 顔より下の胸の位置へ下げ、顔の圧を目と眉で出す)
+  [-0.58, 0.58].forEach(x => {
+    const pec = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 10), riceMat);
+    pec.position.set(x, 0.98, 0.46);
+    pec.scale.set(1.05, 0.7, 0.5);
     g.add(pec);
   });
 
@@ -77,14 +78,28 @@ function buildOnigiriLord(opts: { ally?: boolean } = {}) {
     g.add(strip);
   }
 
-  // 白いひげ(参考画像のふさふさの白ひげを再現。あごの下に垂らす)
-  const beardMat = new THREE.MeshStandardMaterial({ color: 0xf5f0e0, flatShading: true });
+  // 白いひげ(2026/12/11 修正: 細い房が歯に見えたため、太く長くしてあごを包む。
+  // 頬の両脇の房と口ひげで「王の顔」の格を作る)
+  const beardMat = new THREE.MeshStandardMaterial({ color: 0xe9e2d0, flatShading: true });
   for (let i = -2; i <= 2; i++) {
-    const strand = new THREE.Mesh(new THREE.ConeGeometry(0.075, 0.4 - Math.abs(i) * 0.05, 5), beardMat);
-    strand.position.set(i * 0.11, 0.95 - Math.abs(i) * 0.05, 0.56); // 2026/12/03 修正(du): 正面(y=0.95の面z=0.53)の前に出す
-    strand.rotation.x = Math.PI + 0.15;
+    const strand = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.5 - Math.abs(i) * 0.05, 5), beardMat);
+    strand.position.set(i * 0.13, 0.8 - Math.abs(i) * 0.04, 0.5);
+    strand.rotation.x = Math.PI + 0.12;
     g.add(strand);
   }
+  [-0.48, 0.48].forEach(x => {
+    const jaw = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 10), beardMat);
+    jaw.position.set(x, 0.95, 0.48);
+    jaw.scale.set(0.9, 1.2, 0.6);
+    g.add(jaw);
+  });
+  // 口ひげ(口の両端へ垂れる)
+  [-0.15, 0.15].forEach(x => {
+    const mustache = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.055, 0.05), beardMat);
+    mustache.position.set(x, 1.21, 0.575);
+    mustache.rotation.z = x > 0 ? -0.3 : 0.3;
+    g.add(mustache);
+  });
 
   // 王冠がわりの梅干し(頂上の赤い宝玉)
   const umeMat = new THREE.MeshStandardMaterial({ color: 0xc21f3f, flatShading: true, roughness: 0.35 });
@@ -98,48 +113,94 @@ function buildOnigiriLord(opts: { ally?: boolean } = {}) {
   // 金の兜(額当て+左右の突起。参考画像の金色ヘッドギアを翻案)
   // 2026/12/03 修正(du): Rを体の半径(1.11)に合わせ、三角の帯の頂点を体の頂点にそろえる
   // (rotation.z=π/6で、帯の3つの頂点が体の3つの頂点と同じ角度になる)。
-  const band = new THREE.Mesh(new THREE.TorusGeometry(1.15, 0.06, 8, 3), goldMat);
+  const band = new THREE.Mesh(new THREE.TorusGeometry(1.15, 0.08, 8, 3), goldMat);
   band.rotation.set(Math.PI / 2, 0, Math.PI / 6);
   band.position.y = 1.72;
   g.add(band);
-  [-0.34, 0.34].forEach(x => {
-    const horn = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.32, 6), goldMat);
-    horn.position.set(x, 1.98, -0.05);
-    horn.rotation.z = x > 0 ? -0.4 : 0.4;
+  // 額の紋章板と宝玉(2026/12/11 追加: 王冠としての格を出す)
+  const crest = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.18, 0.07), goldMat);
+  crest.position.set(0, 1.8, 0.52);
+  crest.rotation.x = -0.15;
+  g.add(crest);
+  const crestJewel = new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 8), umeMat);
+  crestJewel.position.set(0, 1.8, 0.58);
+  g.add(crestJewel);
+  // 梅干しを受ける金の台座
+  const umeCup = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.11, 0.09, 10), goldMat);
+  umeCup.position.y = 1.97;
+  g.add(umeCup);
+  [-0.4, 0.4].forEach(x => {
+    const horn = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.46, 6), goldMat);
+    horn.position.set(x, 2.04, -0.05);
+    horn.rotation.z = x > 0 ? -0.35 : 0.35;
     g.add(horn);
   });
 
-  // 太く黒い吊り眉(参考画像の激しい怒り顔を再現)
+  // 太く黒い吊り眉(2026/12/11 修正: 内側が上がる角度で困り眉に見えたため、
+  // 内側を下げる角度に直し、長く太くした。眉間の縦皺と重い瞼で視線の圧を出す)
   const browMat = new THREE.MeshStandardMaterial({ color: 0x1a1208, flatShading: true });
-  [-0.26, 0.26].forEach(x => {
-    const brow = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.09, 0.08), browMat);
-    brow.position.set(x, 1.52, 0.58); // 2026/12/03 修正(du): 正面(y=1.52の面z=0.55)の前に出す
-    brow.rotation.z = x > 0 ? -0.5 : 0.5;
+  [-0.28, 0.28].forEach(x => {
+    const brow = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.11, 0.09), browMat);
+    brow.position.set(x, 1.58, 0.57);
+    brow.rotation.z = x > 0 ? 0.45 : -0.45;
     g.add(brow);
+    const lid = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.045, 0.05), browMat);
+    lid.position.set(x > 0 ? 0.25 : -0.25, 1.475, 0.575);
+    lid.rotation.z = x > 0 ? 0.3 : -0.3;
+    g.add(lid);
   });
+  const glabella = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.16, 0.06), browMat);
+  glabella.position.set(0, 1.52, 0.57);
+  g.add(glabella);
 
-  // 目 (2026/08/04パターン踏襲: なかまになったら落ち着いた色にする。2026/12/03 決定: 味方は黒 0x2a2a2a、敵は赤のまま)
-  const eyeMat = new THREE.MeshBasicMaterial({ color: opts.ally ? 0x2a2a2a : 0xff3a1a });
-  [-0.22, 0.22].forEach(ex => {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 10), eyeMat);
-    eye.position.set(ex, 1.38, 0.6); // 2026/12/03 修正(du): 正面(y=1.38の面z=0.54)の前に出す
+  // 目 (2026/12/11 修正: 胸の丸みに埋もれて見えなかった。細く鋭い目に作り直し、
+  // ボスの目は赤くしない方針で、暗い目に金の虹彩を入れた。味方は虹彩を落ち着いた色にする)
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0x14141c });
+  const irisMat = new THREE.MeshBasicMaterial({ color: opts.ally ? 0x9a7a4a : 0xe8b13a });
+  [-0.25, 0.25].forEach(ex => {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.1, 12, 10), eyeMat);
+    eye.position.set(ex, 1.4, 0.56);
+    eye.scale.set(1.45, 0.6, 0.55);
+    eye.rotation.z = ex > 0 ? 0.16 : -0.16;
     g.add(eye);
-    const hl = new THREE.Mesh(new THREE.SphereGeometry(0.03, 6, 6), new THREE.MeshBasicMaterial({ color: 0xffffff }));
-    hl.position.set(ex + 0.03, 1.41, 0.67);
+    const iris = new THREE.Mesh(new THREE.SphereGeometry(0.032, 8, 8), irisMat);
+    iris.position.set(ex, 1.4, 0.63);
+    g.add(iris);
+    const hl = new THREE.Mesh(new THREE.SphereGeometry(0.014, 6, 6), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+    hl.position.set(ex + 0.012, 1.412, 0.655);
     g.add(hl);
   });
 
-  // 牙をむいた口(激怒の表情)
+  // 鼻筋(顔の中心に立体感を出す)
+  const nose = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.18, 0.07),
+    new THREE.MeshStandardMaterial({ color: 0xd9cdb0, flatShading: true, roughness: 0.8 }));
+  nose.position.set(0, 1.27, 0.565);
+  nose.rotation.x = 0.1;
+  g.add(nose);
+
+  // 牙をむいた口(2026/12/11 修正: 小さくて間が抜けて見えたため、横に広くし、
+  // 口角を下げ、牙を大きくした)
   const mouthMat = new THREE.MeshBasicMaterial({ color: 0x3a1008 });
-  const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.11, 0.06), mouthMat);
-  mouth.position.set(0, 1.15, 0.57); // 2026/12/03 修正(du): 正面(y=1.15の面z=0.53)の前に出す
+  const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.1, 0.06), mouthMat);
+  mouth.position.set(0, 1.12, 0.565);
   g.add(mouth);
+  [-0.26, 0.26].forEach(x => {
+    const corner = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.045, 0.05), mouthMat);
+    corner.position.set(x, 1.09, 0.56);
+    corner.rotation.z = x > 0 ? -0.55 : 0.55;
+    g.add(corner);
+  });
   const fangMat = new THREE.MeshStandardMaterial({ color: 0xfffbe8, flatShading: true });
-  [-0.11, 0.11].forEach(x => {
-    const fang = new THREE.Mesh(new THREE.ConeGeometry(0.038, 0.1, 5), fangMat);
-    fang.position.set(x, 1.09, 0.6);
+  [-0.15, 0.15].forEach(x => {
+    const fang = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.15, 5), fangMat);
+    fang.position.set(x, 1.05, 0.59);
     fang.rotation.x = Math.PI;
     g.add(fang);
+  });
+  [-0.07, 0.07].forEach(x => {
+    const lowerFang = new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.09, 5), fangMat);
+    lowerFang.position.set(x, 1.05, 0.59);
+    g.add(lowerFang);
   });
 
   // 太い筋肉質の両腕(上腕+前腕の2段構成、参考画像のマッシブな腕を再現)+ 金の肩当て・腕輪

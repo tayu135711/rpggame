@@ -13,7 +13,7 @@
    - 宝箱の数は開封記録だけを数える(相乗り記録を数えていた水増しを修正)
 ========================================================= */
 
-type TodoRewardGrantKind = 'diamond' | 'coins' | 'item' | 'bait' | 'berry' | 'nuts' | 'shopFurniture' | 'chestFurniture' | 'trophy';
+type TodoRewardGrantKind = 'diamond' | 'coins' | 'item' | 'bait' | 'berry' | 'nuts' | 'shopFurniture' | 'chestFurniture' | 'trophy' | 'treasureMap';
 
 interface TodoRewardGrant {
   kind: TodoRewardGrantKind;
@@ -138,6 +138,12 @@ function todoGrantLabel(grant: TodoRewardGrant): string {
     case 'shopFurniture': return '店売り家具1つ';
     case 'chestFurniture': return '宝箱家具1つ';
     case 'trophy': return 'トロフィー';
+    case 'treasureMap': {
+      // 海域が開いていれば名前つきで見せる (受け取る前から報酬が分かるように)
+      const areaName = (typeof (window as any).treasureMapAreaName === 'function')
+        ? (window as any).treasureMapAreaName('t1a') : null;
+      return areaName ? `お宝地図（${areaName}）` : 'お宝地図';
+    }
   }
 }
 
@@ -154,6 +160,7 @@ const todoNuts = (amount: number): TodoRewardGrant => ({ kind: 'nuts', amount })
 const todoShopFurniture = (): TodoRewardGrant => ({ kind: 'shopFurniture', amount: 1 });
 const todoChestFurniture = (): TodoRewardGrant => ({ kind: 'chestFurniture', amount: 1 });
 const todoTrophy = (): TodoRewardGrant => ({ kind: 'trophy', amount: 1 });
+const todoTreasureMap = (): TodoRewardGrant => ({ kind: 'treasureMap', amount: 1 });
 
 /** 未所持の家具を1つ選ぶ（定義順の先頭）。全部所持なら undefined */
 function pickTodoFurniture(source: 'shop' | 'chest'): { key: string; label: string } | undefined {
@@ -219,6 +226,12 @@ function applyTodoGrant(grant: TodoRewardGrant): string {
         return 'トロフィー';
       }
       return grantTodoCoins(300);
+    case 'treasureMap': {
+      // 海のお宝 t1a の地図 (付与は sailing.ts 側)。入手済みなら正直にそう出す
+      const granted = typeof (window as any).grantTreasureMap === 'function'
+        && (window as any).grantTreasureMap('t1a', { silent: true });
+      return granted ? todoGrantLabel(grant) : 'お宝地図（入手済み）';
+    }
   }
 }
 
@@ -340,7 +353,7 @@ function todoEntries(): TodoEntry[] {
         : 'つりざおはタケオにもらえるよ。島のつり場へ行ってみよう',
     state: 'active',
     tiers: [
-      { id: 'r2', label: 'つりざお2段階目', achieved: rodTier >= 2, reward: todoReward(todoBait(10)) },
+      { id: 'r2', label: 'つりざお2段階目', achieved: rodTier >= 2, reward: todoReward(todoBait(10), todoTreasureMap()) },
       { id: 'r3', label: 'つりざお3段階目', achieved: rodTier >= 3, reward: todoReward(todoDiamond(5), todoBait(10)) },
     ],
   }, false);
@@ -411,13 +424,7 @@ function claimTodoReward(id: string, tierId?: string): void {
   const legacyFinal = todoTierIsFinal(entry, tier) && hasLegacyTodoReward(entry.id);
   const grants = legacyFinal ? tier.reward.grants.filter(g => g.kind !== 'diamond') : tier.reward.grants;
   const grantedLabels = grants.map(applyTodoGrant);
-  // 2026/12/10 追加(お宝地図): 「釣りを楽しむ」のつりざお2段階目の報酬に
-  // 海のお宝 t1a の地図を添える (地図の付与は sailing.ts 側)
-  if (entry.id === 'fishing' && tier.id === 'r2'
-    && typeof (window as any).grantTreasureMap === 'function'
-    && (window as any).grantTreasureMap('t1a', { silent: true })) {
-    grantedLabels.push('お宝地図');
-  }
+  // お宝地図は報酬の1つとして grants に入っている (受け取る前から表示される)
 
   if (typeof openedChestIds !== 'undefined') {
     openedChestIds.add(todoTierClaimKey(entry.id, tier.id));

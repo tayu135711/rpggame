@@ -959,19 +959,53 @@ function vtBuildGround(th: VillageTheme, half: number, shape: VillageShape = 'sq
   vtLanterns(lamps);
   vtFlowerBeds(beds, th.accent);
   // 木は建物と重ならない位置だけに立てる(配置を変えた村で、木が建物の中に生えないようにする)
+  // 2026/12/12 修正: 柵際の木(±12,∓12等)と柵の間の通行幅が0.25しかなく、柵角の
+  // くぼみに入ると出られないポケットになっていた(実プレイ検証で確定)。
+  // 木は柵から通行幅0.9以上を確保できる位置まで内側へ寄せる
+  // (木の当たり半径0.6+プレイヤー0.5+壁判定0.4+余裕0.9 → |座標| <= half-2.65)。
+  const treeLim = half - 2.65;
   const treeSpots = [[-12, -12], [12, -12], [-12, 11.6], [12, 11.6], [12.2, 1.2], [-12.2, 1.2], [-12.6, -8.6], [-8.6, -10.2], [12, -8.4]]
-    .filter(([x, z]) => rects.every(r => vtRectDist(x!, z!, r) >= 1.0))
-    .map(([x, z]) => ({ x: x!, z: z! }));
+    .map(([x, z]) => ({
+      x: Math.max(-treeLim, Math.min(treeLim, x!)),
+      z: Math.max(-treeLim, Math.min(treeLim, z!)),
+    }))
+    .filter(p => rects.every(r => vtRectDist(p.x, p.z, r) >= 1.0))
+    // 建物との間にも細い隙間(通行幅0以上0.9未満)を作らないよう、建物から離す。
+    // 離しきれない木は立てない(隙間先のくぼみポケット防止)。
+    .map(p => {
+      for (const r of rects) {
+        const passage = vtRectDist(p.x, p.z, r) - (0.6 + 0.5) - 0.4;
+        if (passage >= 0 && passage < 0.9) {
+          const cx = Math.max(r.x - r.w / 2, Math.min(p.x, r.x + r.w / 2));
+          const cz = Math.max(r.z - r.d / 2, Math.min(p.z, r.z + r.d / 2));
+          let dx = p.x - cx, dz = p.z - cz;
+          const len = Math.hypot(dx, dz) || 1;
+          dx /= len; dz /= len;
+          const push = 0.95 - passage;
+          p = {
+            x: Math.max(-treeLim, Math.min(treeLim, p.x + dx * push)),
+            z: Math.max(-treeLim, Math.min(treeLim, p.z + dz * push)),
+          };
+        }
+      }
+      return p;
+    })
+    .filter(p => rects.every(r => {
+      const passage = vtRectDist(p.x, p.z, r) - (0.6 + 0.5) - 0.4;
+      return passage < 0 || passage >= 0.9;
+    }));
   vtTreeBatch(treeSpots, th.leaf, true);
 
   // L字の村(漁村)の船着き場: 東側に水たまりと荷箱を置く。水たまりは歩けない(当たり判定つき)
   if (shape === 'L') {
     // 水たまりの2枚の面と、下を通る小道(0.045)は、高さが近いと面が競合してチカチカするため、間隔を広げて重ねる
-    vtPlane(4, 4.5, 11.0, -3.0, 0x4a90c8, 0.065);
-    vtPlane(3.2, 3.7, 11.0, -3.0, 0x6ab0e0, 0.08);
-    obstacles.push({ x: 11.0, z: -3.0, r: 2.4 });
+    // 2026/12/12 修正: 水たまり(11,-3)と北の建物の間の通行幅が0.01しかなく
+    // 細い隙間になっていたため、水たまりを南へ1.0移して通行幅を確保した
+    vtPlane(4, 4.5, 11.0, -2.0, 0x4a90c8, 0.065);
+    vtPlane(3.2, 3.7, 11.0, -2.0, 0x6ab0e0, 0.08);
+    obstacles.push({ x: 11.0, z: -2.0, r: 2.4 });
     vtBarrel(8.3, -0.5);
-    vtBarrel(10.2, -5.9); // ぶきやの入口の前(ドアマットの上)には置かない
+    vtBarrel(10.2, -4.8); // ぶきやの入口の前(ドアマットの上)には置かない
   }
 }
 

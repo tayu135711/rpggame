@@ -5171,6 +5171,21 @@ function addSafePropObstacles(candidates: PropObstacleCandidate[], keyPoints: Ma
   for (const cand of candidates) {
     const reach = cand.r + PLAYER_R;
     if (keyPoints.some((p) => Math.hypot(p.x - cand.x, p.z - cand.z) < reach + KEY_GAP)) continue;
+    // 2026/12/12 追加: 壁や既存の丸障害物との間に「細い隙間」(通行幅0以上0.5未満)を
+    // 作る候補には当たり判定を付けない。隙間先のくぼみに入り込んで出られなくなる
+    // ポケット防止(実プレイ検証で確定。詰まった柵角の通行幅は0.25だった)。
+    // 通路中央の小物が作る0.5以上の両側通路は従来通り許可する。
+    // 隙間が閉じている(通行幅<0)場合は従来通り下の到達確認で判定する。
+    const makesSlit = mazeWallColliders.some((w) => {
+      const dx = cand.x - Math.max(w.minX, Math.min(cand.x, w.maxX));
+      const dz = cand.z - Math.max(w.minZ, Math.min(cand.z, w.maxZ));
+      const passage = Math.hypot(dx, dz) - reach - WALL_R;
+      return passage >= 0 && passage < 0.5;
+    }) || obstacles.some((o) => {
+      const passage = Math.hypot(cand.x - o.x, cand.z - o.z) - reach - (o.r + PLAYER_R);
+      return passage >= 0 && passage < 0.5;
+    });
+    if (makesSlit) continue;
     const newly = [];
     markCircle(cand.x, cand.z, reach, newly);
     const undo = () => { for (const k of newly) blocked[k] = 0; };
@@ -7403,6 +7418,8 @@ function setupStageVillage(stageNo: number, opts: StageVillageOptions): void {
       nextAction: opts.enterDungeon,
     });
 
+    // 2026/12/12 追加: 壁や丸障害物との細い隙間(くぼみポケット)を作る当たり判定を外す
+    pruneVillageSlitObstacles();
     // 2026/12/09 追加: 飾りが入口・宝箱・村人・ゲートへの道を塞いでいないか最終確認する
     if (useTown) ensureVillageDecorReachability(half);
   });
@@ -7418,7 +7435,7 @@ let villageVariationDecors: { group: any; obstacle: { x: number; z: number; r: n
  * 判定は test_village_reach.js と同じ条件(障害物0.5/壁0.4、格子0.3)。
  */
 function ensureVillageDecorReachability(half: number): void {
-  if (!window.scene || villageVariationDecors.length === 0) return;
+  if (!window.scene) return;
   if (typeof checkCollision !== 'function' || typeof collidesWithWalls !== 'function') return;
   const blocked = (x: number, z: number): boolean => collidesWithWalls(x, z, 0.4) || checkCollision(x, z, 0.5);
   const step = 0.3, lim = half + 0.2, N = Math.round(lim * 2 / step) + 1;
@@ -7468,13 +7485,57 @@ function ensureVillageDecorReachability(half: number): void {
     }
     return true;
   };
-  while (villageVariationDecors.length > 0 && !allReachable(computeSeen())) {
-    const d = villageVariationDecors.pop()!;
-    window.scene.remove(d.group);
+  const removeDecor = (d: { group: any; obstacle: { x: number; z: number; r: number } }): void => {
+    window.scene!.remove(d.group);
     const gi = stageDecorations.indexOf(d.group);
     if (gi >= 0) stageDecorations.splice(gi, 1);
     const oi = obstacles.indexOf(d.obstacle as any);
     if (oi >= 0) obstacles.splice(oi, 1);
+  };
+  while (villageVariationDecors.length > 0 && !allReachable(computeSeen())) {
+    removeDecor(villageVariationDecors.pop()!);
+  }
+}
+
+/**
+ * 2026/12/12 追加(実プレイ検証で確定: 村の柵角ポケットで脱出不能):
+ * 壁や他の丸障害物との間に細い隙間(通行幅0以上0.5未満)を作る当たり判定を外す。
+ * 隙間先のくぼみに入り込んで出られなくなるポケット防止。村の飾り(variation)は
+ * 見た目ごと取り除き、それ以外(街灯・花だん・たる・掲示板・家の中の小物など)は
+ * 当たり判定だけ外す(見た目は残る)。水たまり(r2.4)は歩けると不自然なので対象外
+ * (配置側で通行幅を確保済み)。建物は飾り配置後に建つため、村の組み立て完了後に
+ * setupStageVillage から呼ぶ(町の村・小さい村の両方)。
+ */
+function pruneVillageSlitObstacles(): void {
+  if (!window.scene) return;
+  const createsSlit = (ob: { x: number; z: number; r: number }): boolean => {
+    for (const w of mazeWallColliders) {
+      const dx = ob.x - Math.max(w.minX, Math.min(ob.x, w.maxX));
+      const dz = ob.z - Math.max(w.minZ, Math.min(ob.z, w.maxZ));
+      const passage = Math.hypot(dx, dz) - (ob.r + 0.5) - 0.4;
+      if (passage >= 0 && passage < 0.5) return true;
+    }
+    for (const o of obstacles) {
+      if (o === (ob as any)) continue;
+      const passage = Math.hypot(ob.x - o.x, ob.z - o.z) - (ob.r + 0.5) - (o.r + 0.5);
+      if (passage >= 0 && passage < 0.5) return true;
+    }
+    return false;
+  };
+  for (let i = villageVariationDecors.length - 1; i >= 0; i--) {
+    if (createsSlit(villageVariationDecors[i]!.obstacle)) {
+      const d = villageVariationDecors.splice(i, 1)[0]!;
+      window.scene.remove(d.group);
+      const gi = stageDecorations.indexOf(d.group);
+      if (gi >= 0) stageDecorations.splice(gi, 1);
+      const oi = obstacles.indexOf(d.obstacle as any);
+      if (oi >= 0) obstacles.splice(oi, 1);
+    }
+  }
+  for (let guard = 0; guard < 1000; guard++) {
+    const idx = obstacles.findIndex((o) => o.r < 2 && createsSlit(o));
+    if (idx < 0) break;
+    obstacles.splice(idx, 1);
   }
 }
 
@@ -7512,6 +7573,14 @@ function decorateVillageVariation(stageNo: number, half: number): void {
   // 入口の脇1.92に置かれて入口前のポケットを塞いだり、隠し宝箱の脇2.24で宝箱への道を
   // 塞いだりした。最終保証は setupStageVillage 末尾の到達確認(ensureVillageDecorReachability)。
   const decorBlocked = (x: number, z: number, decorR: number): boolean => {
+    // 2026/12/12 追加: 壁との間に細い隙間(通行幅0以上0.5未満)を作る位置は避ける
+    // (くぼみポケット防止。建物との隙間は pruneVillageSlitObstacles で最終確認)
+    for (const w of mazeWallColliders) {
+      const dx = x - Math.max(w.minX, Math.min(x, w.maxX));
+      const dz = z - Math.max(w.minZ, Math.min(z, w.maxZ));
+      const passage = Math.hypot(dx, dz) - (decorR + 0.5) - 0.4;
+      if (passage >= 0 && passage < 0.5) return true;
+    }
     if (Math.abs(x) < 2.2 + decorR && z > -half - 0.5 && z < -half + 3.4 + decorR) return true; // 北のゲートの前
     if (Math.hypot(x, z - (half - 2)) < 2.2 + decorR) return true;               // プレイヤーの開始位置のまわり
     for (const p of placedDecors) if (Math.hypot(x - p.x, z - p.z) < 1.6 + decorR) return true; // すでに置いた飾りのそば
@@ -7524,7 +7593,7 @@ function decorateVillageVariation(stageNo: number, half: number): void {
     const pts: [number, number][] = [vtLayout.barrel, vtLayout.hiddenChest, vtLayout.board, vtLayout.child];
     // たる・隠し宝箱・かんばん・子ども: 宝箱の到達半径1.3+プレイヤー0.5+余白0.3 を確保する
     for (const p of pts) if (Math.hypot(x - p[0], z - p[1]) < decorR + 2.1) return true;
-    if (vtShapeStr === 'L' && Math.hypot(x - 11.0, z + 3.0) < 3.4) return true;  // L字の村の港の水たまり
+    if (vtShapeStr === 'L' && Math.hypot(x - 11.0, z + 2.0) < 3.4) return true;  // L字の村の港の水たまり
     return false;
   };
   const placedDecors: { x: number; z: number }[] = [];

@@ -854,11 +854,7 @@ function setupStage5Floor2(): void {
       done: false, active: false, t: 0,
     };
 
-    if (doorShifted && typeof window.showDialogueOnce === 'function') {
-      window.showDialogueOnce('stage5-f2-door-shifted', [
-        { name: '', text: '……あれ？ 通路が 前と少しちがう気がする。' },
-      ]);
-    }
+    // 2026/12/11 削除(ユーザー決定): ずれの気づき会話は伏線系として外した。ずれ自体は残る。
 
 
     const startX = cellToWorldX(0), startZ = cellToWorldZ(0);

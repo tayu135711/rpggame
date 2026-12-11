@@ -337,11 +337,7 @@ function setupStage7Floor2(): void {
       setupMazeShortcutGate(grid, cols, rows, shortcutEdge, ledger, 'stage7-f2-shortcut', 'stage7-f2-shortcut-switch');
     }
 
-    if (doorShifted && typeof window.showDialogueOnce === 'function') {
-      window.showDialogueOnce('stage7-f2-door-shifted', [
-        { name: '', text: '……あれ？ 通路が 前と少しちがう気がする。' },
-      ]);
-    }
+    // 2026/12/11 削除(ユーザー決定): ずれの気づき会話は伏線系として外した。ずれ自体は残る。
 
     // 2026/12/09 追加(迷宮再設計 Phase 3): 冷蔵室・火柱・隠し(深)
     resetStage7Gimmicks();

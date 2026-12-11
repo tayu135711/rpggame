@@ -149,9 +149,14 @@ console.log('--- B4: 怒りの攻撃×1.3 ---');
   // 連携攻撃の動き: 怒りが無いときとあるときのダメージ比が1.3倍になる
   if (coopFnSrc) {
     const fixedMath = Object.assign(Object.create(Math), { random: () => 0.5 });
+    // 2026/12/11: 連携攻撃の基礎倍率は COOP_ALL_OUT_BASE_MULT(0.5)になったため、
+    // 実定数を config から読んで期待値を計算する(怒り×1.3の検証意図は不変)。
+    const configSrc = fs.readFileSync(path.join(__dirname, '..', 'js', 'config.ts'), 'utf8');
+    const coopBaseMatch = configSrc.match(/const COOP_ALL_OUT_BASE_MULT = ([0-9.]+)/);
+    const coopBase = coopBaseMatch ? parseFloat(coopBaseMatch[1]) : 0.5;
     const ctx = {
       console,
-      window: {},
+      window: { COOP_ALL_OUT_BASE_MULT: coopBase },
       Math: fixedMath,
       COOP_ELEMENT_STAB: 1.0,
       COOP_FINISH_BONUS_RATE: 0.5,
@@ -162,8 +167,10 @@ console.log('--- B4: 怒りの攻撃×1.3 ---');
     const target = { type: { element: 'light' }, defBuffTurns: 0 };
     const calm = fn([{ atk: 100, name: 'テスト', element: 'fire' }], target, 'fire', 1.0);
     const angry = fn([{ atk: 100, name: 'テスト', element: 'fire', angerTurns: 2, angerAtkMult: 1.3 }], target, 'fire', 1.0);
-    check('連携攻撃: 怒り無しは攻撃100→103ダメージ', calm.rows[0].dmg === 103, `dmg=${calm.rows[0].dmg}`);
-    check('連携攻撃: 怒り有りは攻撃100→134ダメージ(×1.3)', angry.rows[0].dmg === 134, `dmg=${angry.rows[0].dmg}`);
+    const expectedCalm = Math.round(Math.round((100 + 2.5) * coopBase) * 1.0 * 1.0 * 1.0);
+    const expectedAngry = Math.round(Math.round((100 + 2.5) * coopBase) * 1.3);
+    check(`連携攻撃: 怒り無しは攻撃100→${expectedCalm}ダメージ`, calm.rows[0].dmg === expectedCalm, `dmg=${calm.rows[0].dmg}`);
+    check(`連携攻撃: 怒り有りは攻撃100→${expectedAngry}ダメージ(×1.3)`, angry.rows[0].dmg === expectedAngry, `dmg=${angry.rows[0].dmg}`);
   }
 }
 

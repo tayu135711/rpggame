@@ -362,8 +362,9 @@ async function executeAllOutAttack(
       window.removeKenneyAllOutProp(model, kenneyProp);
     }
 
-    // 2026/12/10 追加(総攻撃の強さ調整): 1人ぶんに ALL_OUT_DAMAGE_MULT(0.42)を掛ける。
-    // 合計が同帯の雑魚HPの6〜7割程度に収まる水準(config.ts の実測コメント参照)。
+    // 2026/12/10 追加(総攻撃の強さ調整): 1人ぶんに ALL_OUT_DAMAGE_MULT を掛ける。
+    // 2026/12/11 変更: 倍率を1.0にし、1撃を通常攻撃と同水準にした(config.ts の実測コメント参照)。
+    // 対象が倒れたら終了する仕様のため、余った味方の行動が無駄になる分が通常攻撃との差になる。
     const allOutMult = (typeof (window as any).ALL_OUT_DAMAGE_MULT === 'number') ? (window as any).ALL_OUT_DAMAGE_MULT : 1;
     let dmg = Math.max(1, Math.round((f.atk + Math.random() * 5) * allOutMult));
     if ((f.atkDebuffTurns || 0) > 0) dmg = Math.round(dmg * (f.atkDebuffMult ?? 1));
@@ -383,7 +384,7 @@ async function executeAllOutAttack(
     if (typeof window !== 'undefined' && typeof window.skillLogRecordHit === 'function') window.skillLogRecordHit(f.name, target.type.name, dmg, { crit: allOutCrit, skill: '総攻撃' });
     const tMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(target) : target.mesh;
     if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(tMesh, { big: false, damage: dmg, critical: allOutCrit, sourceMesh: model });
-    if (typeof window.showDamagePopup === 'function') window.showDamagePopup(dmg, false, false, 'enemy', allOutCrit);
+    if (typeof window.showDamagePopup === 'function') window.showDamagePopup(dmg, false, false, 'enemy', allOutCrit, null, false, '', '', target.hp <= 0);
     updateHpBar();
     // 2026/12/10 追加(うに大王のとげの反撃): 総攻撃の1撃ごとにも発動する
     if (typeof window.maybeUrchinThornCounterOnEnemyHit === 'function') window.maybeUrchinThornCounterOnEnemyHit(target, f);
@@ -1285,7 +1286,7 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
       if (hIdx === 0 && typeof window.spawnElementEffect === 'function') window.spawnElementEffect(tMesh, skillElement, { skill: true, sourceMesh: model });
       // 2026/12/06 変更(宝箱見直し Phase 4): 多段ヒット技はヒットごとの会心で表示する
       const hitCrit = crits ? !!crits[hIdx] : skillCrit;
-      if (typeof window.showDamagePopup === 'function') window.showDamagePopup(partDmg, isFinalHit, false, 'enemy', isFinalHit && hitCrit);
+      if (typeof window.showDamagePopup === 'function') window.showDamagePopup(partDmg, isFinalHit, false, 'enemy', isFinalHit && hitCrit, null, false, '', '', target.hp <= 0);
     });
     // このヒット段で会心が出たか (多段ヒット技はヒット単位、従来技は skillCrit そのまま)
     const critThisHit = hitPlans.some(p => p.crits ? !!p.crits[hIdx] : skillCrit);
@@ -1426,6 +1427,13 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
   // (多段ヒット演出の分割表示では重ねない)。倒れた敵からは発動しない。
   if (typeof window.maybeUrchinThornCounterOnEnemyHit === 'function') {
     targets.forEach((t: BattleEnemy) => window.maybeUrchinThornCounterOnEnemyHit(t, fighter));
+  }
+
+  // 2026/12/11 追加(ユーザー決定): 爆発系の技は使用者も反動でダメージを受ける。
+  // 使用1回につき1回だけ (全体技でも対象数分は重ならない)。自傷では倒れずHP1で残る。
+  // とげの反撃で倒れた場合は自傷を受けない (applyExplosionSelfDamageToFighter 側で hp を見る)。
+  if (typeof window.applyExplosionSelfDamageToFighter === 'function') {
+    window.applyExplosionSelfDamageToFighter(fighter, skill);
   }
 
   const defeatedTargets = targets.filter((t: BattleEnemy) => t.hp <= 0);
@@ -1634,7 +1642,7 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
     if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(tMesh, { big: true, muteSe: ultIdx > 0 && !isAllyBreathUlt && !isAllyWeaponUlt, sourceMesh: model });
     if (typeof window.spawnElementEffect === 'function') window.spawnElementEffect(tMesh, ultElement, { skill: true, sourceMesh: model });
     // 2026/12/09 修正(実機動画の指摘対応): 全体攻撃の数字は受けた敵の位置に出し、名前を付ける
-    if (typeof window.showDamagePopup === 'function') window.showDamagePopup(dmg, true, false, 'enemy', isCrit, tMesh, true, '', target.type.name);
+    if (typeof window.showDamagePopup === 'function') window.showDamagePopup(dmg, true, false, 'enemy', isCrit, tMesh, true, '', target.type.name, target.hp <= 0);
     // 2026/12/02 追加(ブレス・武器の薙ぎ払い): ブレスと武器の必殺技は1人ずつ間をあけて当てる
     // (薙ぎ払いの先端と合わせる)。それ以外は今まで通り 70ms。
     await wait(isAllyBreathUlt ? allyBreathSweepMs : isAllyWeaponUlt ? allyWeaponSweepMs : 70);
@@ -1720,7 +1728,7 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
       if (typeof window !== 'undefined' && typeof window.skillLogRecordHit === 'function') window.skillLogRecordHit(fighter.name, target.type.name, followDmg, { skill: moveName + '（追撃）' });
       const tMesh2 = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(target) : target.mesh;
       if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(tMesh2, { sourceMesh: model });
-      if (typeof window.showDamagePopup === 'function') window.showDamagePopup(followDmg, false, false, 'enemy', false);
+      if (typeof window.showDamagePopup === 'function') window.showDamagePopup(followDmg, false, false, 'enemy', false, null, false, '', '', target.hp <= 0);
       await wait(60);
     }
     updateHpBar();
@@ -1936,7 +1944,7 @@ async function executeSingleAttackCore(fighter: Fighter, element: string | null,
     (window as any).triggerCameraFovPunch(0.85);
   }
   if (element && typeof window.spawnElementEffect === 'function') window.spawnElementEffect(targetMesh, element, { sourceMesh: model });
-  if (typeof window.showDamagePopup === 'function') window.showDamagePopup(dmg, affinity > 1.0, false, 'enemy', normalCrit || elementCrit, targetMesh, false, affinity > 1.0 ? 'weak' : '');
+  if (typeof window.showDamagePopup === 'function') window.showDamagePopup(dmg, affinity > 1.0, false, 'enemy', normalCrit || elementCrit, targetMesh, false, affinity > 1.0 ? 'weak' : '', '', e.hp <= 0);
   updateHpBar();
   // 2026/12/06 追加(装備拡充): 攻撃時デバフ装備 (ねばねばエプロン) の判定
   if (typeof window.maybeApplyEquipDebuffOnHit === 'function') window.maybeApplyEquipDebuffOnHit(fighter, e);
@@ -1983,7 +1991,7 @@ async function executeSingleAttackCore(fighter: Fighter, element: string | null,
     e.hp -= followDmg;
     logDamage(e.type.name, followDmg, followCrit);
     if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(targetMesh, { sourceMesh: model });
-    if (typeof window.showDamagePopup === 'function') window.showDamagePopup(followDmg, false, false, 'enemy', followCrit);
+    if (typeof window.showDamagePopup === 'function') window.showDamagePopup(followDmg, false, false, 'enemy', followCrit, null, false, '', '', e.hp <= 0);
     updateHpBar();
     // 2026/12/06 追加(装備拡充): 追撃でも攻撃時デバフ装備の判定を行う
     if (typeof window.maybeApplyEquipDebuffOnHit === 'function') window.maybeApplyEquipDebuffOnHit(fighter, e);
@@ -2036,7 +2044,7 @@ async function executeConfusedAllyAttack(f: Fighter): Promise<void> {
   victim.hp = Math.max(0, victim.hp - dmg);
   log(`${escapeHtml(f.name)} は こんらんして ${victim === f ? '自分' : escapeHtml(victim.name)} を こうげきした！ ${dmg} のダメージ！`);
   if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(victimModel, { sourceMesh: model });
-  if (typeof window.showDamagePopup === 'function') window.showDamagePopup(dmg, false, false, 'ally', false, victimModel, true, '', victim.name);
+  if (typeof window.showDamagePopup === 'function') window.showDamagePopup(dmg, false, false, 'ally', false, victimModel, true, '', victim.name, victim.hp <= 0);
   updateAllyHpList();
   await wait(400);
 }
@@ -2112,7 +2120,7 @@ async function executeMagicForkAttack(fighter: Fighter, lockedTarget: BattleEnem
   // 2026/12/02 追加(技ログ): 魔法のフォークは logDamage を通らないので、ここで技ごとに数える。OFFなら何もしない。
   if (typeof window !== 'undefined' && typeof window.skillLogRecordHit === 'function') window.skillLogRecordHit(fighter.name, e.type.name, dmg, { crit: isBigHit, skill: '魔法のフォーク' });
   if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(targetMesh, { big: isBigHit, sourceMesh: model });
-  if (typeof window.showDamagePopup === 'function') window.showDamagePopup(dmg, isBigHit, false, 'enemy', isBigHit);
+  if (typeof window.showDamagePopup === 'function') window.showDamagePopup(dmg, isBigHit, false, 'enemy', isBigHit, null, false, '', '', e.hp <= 0);
   updateHpBar();
   log(`<span style="color:var(--gold);">魔法のフォークで ${dmg} の ダメージ！</span>`);
   // 2026/12/10 追加(うに大王のとげの反撃)

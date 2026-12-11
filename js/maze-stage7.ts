@@ -518,17 +518,29 @@ window.setupStage7Floor2 = setupStage7Floor2;
  * 追加せず、既存のgetFreshnessStatus()の結果を読むだけ。表示は少し間引く(6フレームに1回)。
  */
 let stage7HeatGaugeSkip = 0;
+/** 2026/12/11 追加: 島帰還の片付けからも呼べるよう、ゲージを消して段階を初期化する */
+function hideStage7HeatGauge(): void {
+  stage7HeatGaugeTier = -1;
+  const gaugeEl = document.getElementById('stage7-heat-gauge');
+  if (gaugeEl) gaugeEl.style.display = 'none';
+}
+window.hideStage7HeatGauge = hideStage7HeatGauge;
 function updateStage7HeatGauge(): void {
   const gaugeEl = document.getElementById('stage7-heat-gauge');
   if (!gaugeEl) return;
 
-  const islandVisible = document.getElementById('island-overlay')?.style.display !== 'none';
-  const inStage7 = (typeof currentStageNo !== 'undefined' && currentStageNo === 7 && !islandVisible);
+  // 2026/12/11 修正: 島にいるかどうかは表示スタイルだけでなく islandOverlayOpen
+  // (島にいるかどうかの正)でも判定する。戦闘中・店の中でも出さない。
+  // 呼び出し側(main.ts)もフィールド分岐の外で毎フレーム呼ぶ形に変え、
+  // 場面が変わっても消し残しが起きないようにした。
+  const islandFlagOpen = typeof islandOverlayOpen === 'undefined' || islandOverlayOpen;
+  const islandVisible = islandFlagOpen && document.getElementById('island-overlay')?.style.display !== 'none';
+  const inBattle = typeof battleState !== 'undefined' && !!battleState;
+  const inStage7 = (typeof currentStageNo !== 'undefined' && currentStageNo === 7
+    && (typeof currentMapMode === 'undefined' || currentMapMode === 'stage')
+    && !islandVisible && !inBattle);
   if (!inStage7) {
-    if (stage7HeatGaugeTier !== -1) {
-      stage7HeatGaugeTier = -1;
-      gaugeEl.style.display = 'none';
-    }
+    if (stage7HeatGaugeTier !== -1 || gaugeEl.style.display !== 'none') hideStage7HeatGauge();
     return;
   }
 

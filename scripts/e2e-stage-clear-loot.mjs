@@ -28,6 +28,27 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const BASE = `http://127.0.0.1:${PORT}/index.html`;
 const LOG_FILE = path.join(OUT, 'check-progress.log');
 fs.writeFileSync(LOG_FILE, '');
+
+async function shot(page, file) {
+  try {
+    await page.evaluate(() => { document.querySelectorAll('canvas').forEach((c) => { c.style.visibility = 'hidden'; }); });
+    await sleep(300);
+    const cdp = await page.context().newCDPSession(page);
+    let buf = null;
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const r = await cdp.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
+      buf = Buffer.from(r.data, 'base64');
+      if (buf.length > 8000) break;
+      logLine('shot too small, retry: ' + buf.length);
+      await sleep(1200);
+    }
+    fs.writeFileSync(file, buf);
+    logLine('shot ok: ' + path.basename(file));
+    await page.evaluate(() => { document.querySelectorAll('canvas').forEach((c) => { c.style.visibility = ''; }); });
+    return true;
+  } catch (e) { logLine('shot fail: ' + String(e).slice(0, 200)); return false; }
+}
+
 function logLine(s) { console.log(s); try { fs.appendFileSync(LOG_FILE, s + '\n'); } catch (e) {} }
 
 let browser = null;
@@ -58,6 +79,10 @@ try {
   ];
   const results = [];
   for (const c of cases) {
+    if (!browser || !browser.isConnected()) {
+      browser = await chromium.launch({ executablePath: CHROME, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox', '--disable-dev-shm-usage', '--renderer-process-limit=1'] });
+      logLine('browser relaunched');
+    }
     const ctx = await browser.newContext({ viewport: c.viewport });
     const page = await ctx.newPage();
     page.on('pageerror', (e) => logLine(`[${c.name} pageerror] ` + String(e).slice(0, 240)));
@@ -79,6 +104,7 @@ try {
     await page.waitForFunction(() => { const b = document.getElementById('btn-title-continue'); return b && !b.disabled; }, null, { timeout: 300000, polling: 500 });
     await page.evaluate(() => document.getElementById('btn-title-continue')?.click());
     await sleep(3500);
+    await sleep(900);
     await page.evaluate(() => {
       try { if (typeof dialogueQueue !== 'undefined') dialogueQueue.length = 0; } catch (e) {}
       try { if (typeof dialogueOnComplete !== 'undefined') dialogueOnComplete = null; } catch (e) {}
@@ -172,9 +198,14 @@ try {
       check(`${c.name}: とじるボタンが画面内にある`, info.closeVisible, JSON.stringify(info.closeRect || {}));
     }
 
-    await page.screenshot({ path: path.join(OUT, `${c.name}-full.png`), timeout: 120000, animations: 'disabled' });
-    const boxEl = await page.$('#stage-clear-box');
-    if (boxEl) await boxEl.screenshot({ path: path.join(OUT, `${c.name}-modal.png`), timeout: 120000, animations: 'disabled' });
+    await sleep(900);
+    await page.evaluate(() => {
+      try { if (typeof dialogueQueue !== 'undefined') dialogueQueue.length = 0; } catch (e) {}
+      ['dialogue-box','takeo-tutorial-cursor','takeo-tutorial-ring','takeo-tutorial-lock','island-guide-hint','stage-guide-hint','island-hint','toast','stat-change-overlay'].forEach((id) => { const el = document.getElementById(id); if (el) el.style.display = 'none'; });
+      try { window.dialogueOpen = false; } catch (e) {}
+    });
+    await shot(page, path.join(OUT, `${c.name}-full.png`));
+    fs.writeFileSync(path.join(OUT, 'results.json'), JSON.stringify(results, null, 2));
     await ctx.close();
   }
 

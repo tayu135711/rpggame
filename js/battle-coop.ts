@@ -652,10 +652,12 @@ function coopPlanDamage(fighters: Fighter[], target: BattleEnemy, element: strin
     if (impairment && (impairment.failed || impairment.missed)) {
       return { fighter: f, dmg: 0, crit: false, blocked: true, note: impairment.reasonText || 'ふらふらで うまく うごけない' };
     }
-    // 2026/12/10 追加(総攻撃の強さ調整): 通常総攻撃と同じく1人ぶんに
-    // ALL_OUT_DAMAGE_MULT(0.42)を掛ける。属性相性・自属性・コンボ倍率はその上に乗るため、
-    // 栄養を使う連携攻撃は通常総攻撃より明確に強いまま(config.ts の実測コメント参照)。
-    const allOutMult = (typeof (window as any).ALL_OUT_DAMAGE_MULT === 'number') ? (window as any).ALL_OUT_DAMAGE_MULT : 1;
+    // 2026/12/10 追加(総攻撃の強さ調整): 1人ぶんに基礎倍率を掛ける。
+    // 2026/12/11 変更: 通常総攻撃(1.0)とは分け、連携攻撃専用の COOP_ALL_OUT_BASE_MULT(0.5)を
+    // 使う。共通のまま1.0にするとフルコース弱点が序盤ボスを1回で倒し切る水準になるためで、
+    // 0.5でも属性相性・自属性・コンボ倍率・フィニッシュが乗るため通常総攻撃より明確に強い
+    // (標準ケースで約1.75倍。config.ts の実測コメント参照)。
+    const allOutMult = (typeof (window as any).COOP_ALL_OUT_BASE_MULT === 'number') ? (window as any).COOP_ALL_OUT_BASE_MULT : 0.5;
     let dmg = Math.max(1, Math.round((f.atk + Math.random() * 5) * allOutMult));
     if ((f.atkDebuffTurns || 0) > 0) dmg = Math.round(dmg * (f.atkDebuffMult ?? 1));
     if ((f.atkBuffTurns || 0) > 0) dmg = Math.round(dmg * (f.atkBuffMult ?? 1));
@@ -979,6 +981,11 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient, balanc
   let appliedSum = 0;
   let appliedFinisher = 0;
   let coopEndedByKill = false;
+  // 2026/12/11 追加(とどめのダメージ数字): 撃破処理は演出終了後(7秒後)のため、
+  // 乱舞の途中で倒すととどめの数字が倒れる瞬間の1〜3秒前に消えてしまう。
+  // とどめのダメージを控えておき、撃破処理の直前に再表示して必ず読めるようにする。
+  let coopKillingBlowDmg = 0;
+  let coopKillingBlowCrit = false;
   const coopTargetAlive = (): boolean => !!target && target.hp > 0;
 
   // --- 時刻どおりに起こす出来事 ---
@@ -1026,7 +1033,8 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient, balanc
       if (typeof window !== 'undefined' && typeof window.skillLogRecordHit === 'function') window.skillLogRecordHit(row.fighter.name, target.type.name, row.dmg, { crit: row.crit, skill: (comboPlan && comboPlan.name) || '連携攻撃' });
       if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(tMesh, { big: false, damage: row.dmg, critical: row.crit, weakness: plan.affinity > 1.0, sourceMesh: meshes[i] || null });
       if (typeof window.spawnElementEffect === 'function') window.spawnElementEffect(tMesh, element, { skill: true, sourceMesh: meshes[i] || null });
-      if (typeof window.showDamagePopup === 'function') window.showDamagePopup(row.dmg, plan.affinity > 1.0, false, 'enemy', row.crit, tMesh, false, plan.affinity > 1.0 ? 'weak' : '');
+      if (target.hp <= 0) { coopKillingBlowDmg = row.dmg; coopKillingBlowCrit = row.crit; }
+      if (typeof window.showDamagePopup === 'function') window.showDamagePopup(row.dmg, plan.affinity > 1.0, false, 'enemy', row.crit, tMesh, false, plan.affinity > 1.0 ? 'weak' : '', '', target.hp <= 0);
       shake(0.14);
       flashOrange(0.28);
       pulseCoopAnimeFx(balanced ? '#ffd34e' : elementColor, false, balanced, element);
@@ -1055,7 +1063,8 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient, balanc
     if (plan.finisher > 0) {
       target.hp -= plan.finisher;
       appliedFinisher = plan.finisher;
-      if (typeof window.showDamagePopup === 'function') window.showDamagePopup(plan.finisher, true, false, 'enemy', false);
+      if (target.hp <= 0) { coopKillingBlowDmg = plan.finisher; coopKillingBlowCrit = false; }
+      if (typeof window.showDamagePopup === 'function') window.showDamagePopup(plan.finisher, true, false, 'enemy', false, null, false, '', '', target.hp <= 0);
       updateHpBar();
     }
     if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(tMesh, { big: true, sourceMesh: meshes[0] || null });
@@ -1109,7 +1118,8 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient, balanc
       } catch (e) { /* 演出失敗時も処理は継続 */ }
     }
     if (bonusDmg > 0) {
-      if (typeof window.showDamagePopup === 'function') window.showDamagePopup(bonusDmg, true, false, 'enemy', false);
+      if (target.hp <= 0) { coopKillingBlowDmg = bonusDmg; coopKillingBlowCrit = false; }
+      if (typeof window.showDamagePopup === 'function') window.showDamagePopup(bonusDmg, true, false, 'enemy', false, null, false, '', '', target.hp <= 0);
       updateHpBar();
     }
     // 弱点ヒットの瞬間に「弱点！」の演出表示を出す(ダメージ数字と同じ見せ方。文章は出さない)
@@ -1128,6 +1138,11 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient, balanc
   }
 
   if (!battleState) { (window as any).isAllOutAttackInProgress = false; return; }
+  // 2026/12/11 追加(とどめのダメージ数字): 倒れる瞬間に、控えておいたとどめの
+  // ダメージを大きく再表示する(前のとどめ数字は showDamagePopup 側で置き換わる)。
+  if (target.hp <= 0 && coopKillingBlowDmg > 0 && typeof window.showDamagePopup === 'function') {
+    window.showDamagePopup(coopKillingBlowDmg, true, false, 'enemy', coopKillingBlowCrit, tMesh, false, '', '', true);
+  }
   if (target.hp <= 0) handleEnemyDefeated(target);
   // 2026/12/04 追加(全面点検): 演出中に的が倒れて生存者へ乗り換えた場合、乗り換え前の的は
   // 上の対象から外れ、撃破処理(報酬・除去・勝利判定)が呼ばれないまま HP負数で

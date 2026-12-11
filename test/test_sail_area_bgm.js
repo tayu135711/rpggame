@@ -28,10 +28,19 @@ for (let areaId = 1; areaId <= 4; areaId++) {
 }
 check('割り当て: ひだまり海とうみかぜ海は同じ曲',
   (config.match(/sailArea[12]:\s*'audio\/sail_area1\.bin'/g) || []).length === 2);
-check('割り当て: あらなみ海としんかい封印海域は同じ曲',
-  (config.match(/sailArea[34]:\s*'audio\/sail_area3\.bin'/g) || []).length === 2);
+// 2026/12/11 変更: しんかい封印海域は Depthborn (sail_area4.bin) へ分けた
+check('割り当て: あらなみ海は sail_area3.bin、しんかい封印海域は sail_area4.bin',
+  /sailArea3:\s*'audio\/sail_area3\.bin'/.test(config) && /sailArea4:\s*'audio\/sail_area4\.bin'/.test(config));
 check('同梱形式: 音源そのものではなく .bin で同梱されている',
-  fs.existsSync(path.join(root, 'audio/sail_area1.bin')) && fs.existsSync(path.join(root, 'audio/sail_area3.bin')));
+  fs.existsSync(path.join(root, 'audio/sail_area1.bin')) && fs.existsSync(path.join(root, 'audio/sail_area3.bin'))
+  && fs.existsSync(path.join(root, 'audio/sail_area4.bin')));
+check('同梱形式: sail_area4.bin は XOR 鍵で復号すると mp3 になる', (() => {
+  const bytes = fs.readFileSync(path.join(root, 'audio/sail_area4.bin'));
+  const key = 'kuutabi-sail-bgm';
+  const head = Buffer.alloc(3);
+  for (let i = 0; i < 3; i++) head[i] = bytes[i] ^ key.charCodeAt(i % key.length);
+  return head.toString('latin1') === 'ID3' || (head[0] === 0xff && (head[1] & 0xe0) === 0xe0);
+})());
 check('同梱形式: .bin は mp3 の素の形ではない(先頭がID3/フレーム同期でない)', (() => {
   const head = fs.readFileSync(path.join(root, 'audio/sail_area1.bin')).subarray(0, 3);
   return head.toString('latin1') !== 'ID3' && !(head[0] === 0xff && (head[1] & 0xe0) === 0xe0);

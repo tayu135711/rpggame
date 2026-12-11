@@ -170,7 +170,7 @@ const ev = (code) => window.eval(code);
   check('H-1: 生成コードは6文字', generated.length === 6, generated);
   check('H-1: 生成コードは検証を通る', cb._validateCode(generated).ok === true);
   check('H-2: 小文字は大文字化して通る', cb._validateCode('abc234').ok === true && cb._validateCode('abc234').code === 'ABC234');
-  check('H-2: 4文字の旧コードも通る', cb._validateCode('AB23').ok === true);
+  check('H-2: 4文字の旧コードは通らない', cb._validateCode('AB23').ok === false && cb._validateCode('AB23').reason.includes('6文字'));
   check('H-2: 短すぎると理由が出る', cb._validateCode('AB2').ok === false && cb._validateCode('AB2').reason.length > 0);
   check('H-2: 使えない文字は理由が出る', cb._validateCode('ABIO23').ok === false && cb._validateCode('ABIO23').reason.includes('使えない'));
 

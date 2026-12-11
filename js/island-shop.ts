@@ -1370,7 +1370,7 @@ function openItemShop() {
   renderItemShopList();
   shopDialogueEl.textContent = hasNewArrivals
     ? '新しい品が入ったよ！「新入荷」の印がついてるから見てみて！'
-    : (SWEET_POTATO_LINES[Math.floor(Math.random() * SWEET_POTATO_LINES.length)] ?? '');
+    : ((() => { const entry = SWEET_POTATO_LINES.filter((l) => !l.startsWith('また きてね')); return entry[Math.floor(Math.random() * entry.length)] ?? ''; })());
   triggerSweetPotatoReaction('talk');
   if (typeof playBgm === 'function') playBgm(BGM_PATHS.shop);
   // 2026/08/11 追加: dpad/はなすボタンがショップ画面の上にも浮いて出てしまうため隠す
@@ -1831,7 +1831,7 @@ function openDiamondShop() {
   renderDiamondShopList();
   diamondShopDialogueEl.textContent = hasNewArrivalsDiamond
     ? 'おっ、新しい品が入ったよ！「新入荷」の印を見てみな！'
-    : (SQUID_MERCHANT_LINES[Math.floor(Math.random() * SQUID_MERCHANT_LINES.length)] ?? '');
+    : ((() => { const entry = SQUID_MERCHANT_LINES.filter((l) => !l.startsWith('また きてね')); return entry[Math.floor(Math.random() * entry.length)] ?? ''; })());
   if (typeof playBgm === 'function') playBgm(BGM_PATHS.shop);
   // 2026/08/11 追加: dpad/はなすボタンがダイヤショップ画面の上にも浮いて出てしまうため隠す
   const mc = document.getElementById('mobile-controls')!; if (mc) mc.style.display = 'none';

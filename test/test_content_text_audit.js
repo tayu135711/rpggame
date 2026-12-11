@@ -50,7 +50,7 @@ check('傷んだ仲間の説明', indexHtml.includes('プレゼントで期限�
 check('ステージ4は綱橋', allJs.includes('綱橋を わたって すすむ') && !allCode.includes('いかだで すすむ') && !allCode.includes('イカダで進む'));
 check('ステージ13は光る道', allJs.includes('光る道を たどって すすむ') && !allCode.includes('見つからないように すすむ'));
 check('紋章ヒントは決定操作で出し分け', sources['maze-stage9.ts'].includes('${interactPressLabel()} 調べる') && !sources['maze-stage9.ts'].includes('Zで調べる'));
-check('部屋コードは4〜6文字', indexHtml.includes('4〜6文字のコードを入力') && indexHtml.includes('4〜6文字の英数字です') && allJs.includes('部屋コード（4〜6文字）'));
+check('部屋コードは6文字', indexHtml.includes('6文字のコードを入力') && indexHtml.includes('6文字の英数字です') && allJs.includes('部屋コード（6文字）'));
 
 // §3 一人称
 check('クイズ選択肢に一人称なし', !allJs.includes('ぼくたちが元気な期限') && allJs.includes('期限切れでも元気な期限'));

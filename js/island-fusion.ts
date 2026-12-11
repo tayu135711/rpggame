@@ -201,7 +201,8 @@ function renderFusionShopList() {
     </div>
     <div id="fusion-shop-result" class="fusion-result-note"></div>
     <div class="shop-item-row shop-section-title">なかまを タップして えらぶ（候補 ${fusionCandidates.length}体）</div>
-    <div class="fusion-grid">${gridHtml}</div>`;
+    <div class="fusion-grid">${gridHtml}</div>
+    <div class="fusion-scroll-hint" style="display:none;">▼ 下へスクロールで 全部の候補が見れるよ</div>`;
 
   fusionShopListEl.querySelectorAll('.fusion-cell').forEach(cell => {
     cell.addEventListener('click', () => {
@@ -231,6 +232,19 @@ function renderFusionShopList() {
   if (fusionPanel) fusionPanel.scrollTop = prevPanelScrollTop;
   const newGrid = fusionShopListEl.querySelector?.('.fusion-grid');
   if (newGrid) newGrid.scrollTop = prevGridScrollTop;
+  // 2026/12/11 追加: 候補が枠からはみ出すときだけ「下へスクロール」の案内を出す
+  const scrollHint = fusionShopListEl.querySelector?.('.fusion-scroll-hint') as HTMLElement | null;
+  if (scrollHint && newGrid) {
+    const gridEl = newGrid as HTMLElement;
+    const updateHint = () => {
+      const scrollable = gridEl.scrollHeight > gridEl.clientHeight + 2;
+      const atBottom = gridEl.scrollTop + gridEl.clientHeight >= gridEl.scrollHeight - 4;
+      scrollHint.style.display = scrollable && !atBottom ? 'block' : 'none';
+      gridEl.classList.toggle('fusion-grid-scrollable', scrollable && !atBottom);
+    };
+    gridEl.addEventListener('scroll', updateHint);
+    requestAnimationFrame(updateHint);
+  }
 }
 
 /** 仲間1体をパーティ/ボックスのどちらからでも取り除く(合成の消費用。フィールド追従モデルの後始末も行う) */
@@ -554,7 +568,9 @@ function openFusionShop() {
   if (typeof (window as any).applyShopTheme === 'function') (window as any).applyShopTheme('fusion');
   resizeFusionShopCanvas();
   renderFusionShopList();
-  fusionShopDialogueEl.textContent = FUSION_MERCHANT_LINES[Math.floor(Math.random() * FUSION_MERCHANT_LINES.length)] ?? '';
+  // 2026/12/11 修正: 入店時の挨拶に別れの挨拶(「また きてね〜」)が混ざっていたため除く
+  const fusionEntryLines = FUSION_MERCHANT_LINES.filter((l) => !l.startsWith('また きてね'));
+  fusionShopDialogueEl.textContent = fusionEntryLines[Math.floor(Math.random() * fusionEntryLines.length)] ?? '';
   if (typeof playBgm === 'function') playBgm(BGM_PATHS.shop);
   const mc = document.getElementById('mobile-controls')!; if (mc) mc.style.display = 'none';
   const ma = document.getElementById('mobile-action')!;   if (ma) ma.style.display = 'none';

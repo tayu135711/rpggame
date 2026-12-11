@@ -27,6 +27,20 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const BASE = `http://127.0.0.1:${PORT}/index.html`;
 const LOG_FILE = path.join(OUT, 'check-progress.log');
 fs.writeFileSync(LOG_FILE, '');
+
+async function shot(page, file) {
+  try {
+    await page.evaluate(() => { document.querySelectorAll('canvas').forEach((c) => { c.style.visibility = 'hidden'; }); });
+    await sleep(300);
+    const cdp = await page.context().newCDPSession(page);
+    const r = await cdp.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
+    fs.writeFileSync(file, Buffer.from(r.data, 'base64'));
+    logLine('shot ok: ' + path.basename(file));
+    await page.evaluate(() => { document.querySelectorAll('canvas').forEach((c) => { c.style.visibility = ''; }); });
+    return true;
+  } catch (e) { logLine('shot fail: ' + String(e).slice(0, 200)); return false; }
+}
+
 function logLine(s) { console.log(s); try { fs.appendFileSync(LOG_FILE, s + '\n'); } catch (e) {} }
 function note(s) { logLine('  [note] ' + s); }
 
@@ -52,6 +66,10 @@ try {
   ];
   const results = [];
   for (const c of cases) {
+    if (!browser || !browser.isConnected()) {
+      browser = await chromium.launch({ executablePath: CHROME, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox', '--disable-dev-shm-usage', '--renderer-process-limit=1'] });
+      logLine('browser relaunched');
+    }
     const ctx = await browser.newContext({ viewport: c.viewport });
     const page = await ctx.newPage();
     page.on('pageerror', (e) => logLine(`[${c.name} pageerror] ` + String(e).slice(0, 240)));
@@ -94,6 +112,11 @@ try {
     await sleep(1800);
     await page.evaluate(() => { document.getElementById('stage-preview-footer')?.scrollIntoView({ block: 'end' }); });
     await sleep(700);
+    await page.evaluate(() => {
+      try { if (typeof dialogueQueue !== 'undefined') dialogueQueue.length = 0; } catch (e) {}
+      ['dialogue-box','takeo-tutorial-cursor','takeo-tutorial-ring','takeo-tutorial-lock','island-guide-hint','stage-guide-hint','island-hint'].forEach((id) => { const el = document.getElementById(id); if (el) el.style.display = 'none'; });
+      try { window.dialogueOpen = false; } catch (e) {}
+    });
     const info = await page.evaluate(() => {
       const rect = (el) => el ? { left: el.getBoundingClientRect().left, right: el.getBoundingClientRect().right, top: el.getBoundingClientRect().top, bottom: el.getBoundingClientRect().bottom, width: el.getBoundingClientRect().width, height: el.getBoundingClientRect().height } : null;
       const footer = document.getElementById('stage-preview-footer');
@@ -123,10 +146,9 @@ try {
     });
     note(`${c.name}: ` + JSON.stringify(info));
     results.push({ case: c.name, info });
-    await page.screenshot({ path: path.join(OUT, `${c.name}-full.png`), timeout: 120000, animations: 'disabled' });
-    const footerEl = await page.$('#stage-preview-footer');
-    if (footerEl) await footerEl.screenshot({ path: path.join(OUT, `${c.name}-footer.png`), timeout: 120000, animations: 'disabled' });
-    await ctx.close();
+    await shot(page, path.join(OUT, `${c.name}-full.png`));
+    fs.writeFileSync(path.join(OUT, 'results.json'), JSON.stringify(results, null, 2));
+    try { await ctx.close(); } catch (e) { logLine('ctx close fail: ' + String(e).slice(0, 120)); }
   }
   fs.writeFileSync(path.join(OUT, 'results.json'), JSON.stringify(results, null, 2));
   logLine(`DONE ${phase}`);

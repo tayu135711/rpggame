@@ -402,6 +402,23 @@ function coopDamageToFighter(state: CoopBattleState, idx: number, rawDamage: num
   }
 }
 
+/**
+ * 2026/12/11 変更(協力の流れ先): しもべ対象の解決。通常戦闘と同じく
+ * 「選んだ時点で固定、対象が倒れていれば次の生存敵へ流れる」形にする。
+ * 狙ったしもべが生きていればそのしもべ、倒れていれば次の生存しもべ
+ * (番号順に後ろ→先頭へ回り込む)、しもべが全滅していれば -1(ボス)。
+ */
+function coopResolveMinionTarget(state: CoopBattleState, targetMinion: number): number {
+  const n = state.minions.length;
+  if (targetMinion < 0 || n === 0) return -1;
+  if (state.minions[targetMinion] && state.minions[targetMinion]!.hp > 0) return targetMinion;
+  for (let k = 1; k <= n; k++) {
+    const i = (targetMinion + k) % n;
+    if (state.minions[i] && state.minions[i]!.hp > 0) return i;
+  }
+  return -1;
+}
+
 function coopResolveTurn(state: CoopBattleState, commands: Record<number, { action: string; target?: string }>): CoopEvent[] {
   const def = coopBossDef(state.bossKey);
   const events: CoopEvent[] = [];
@@ -434,11 +451,12 @@ function coopResolveTurn(state: CoopBattleState, commands: Record<number, { acti
         // MPの消費は coopApplySkill 側で、対象が有効なときだけ行う(2026/12/10)
         coopApplySkill(state, actor.idx, cmd.target, events, rand);
       } else {
-        // 通常攻撃
-        const targetMinion = cmd.target && cmd.target.startsWith('minion')
+        // 通常攻撃(2026/12/11 変更: しもべ対象が倒れていたら次の生存しもべへ流れる)
+        const pickedMinion = cmd.target && cmd.target.startsWith('minion')
           ? Number(cmd.target.slice('minion'.length)) : -1;
+        const targetMinion = coopResolveMinionTarget(state, pickedMinion);
         const dmg = Math.max(1, Math.round(f.atk * atkMult * rand(0.9, 1.2)));
-        if (targetMinion >= 0 && state.minions[targetMinion] && state.minions[targetMinion]!.hp > 0) {
+        if (targetMinion >= 0) {
           state.minions[targetMinion]!.hp = Math.max(0, state.minions[targetMinion]!.hp - dmg);
           events.push({ kind: 'attack', actor: f.name, target: def.minionName || 'しもべ', amount: dmg, actorIndex: actor.idx, actorKind: 'fighter', actorRef: `fighter${actor.idx}`, targetRef: `minion${targetMinion}`, element: f.element, targetDown: state.minions[targetMinion]!.hp <= 0, text: `${f.name} の攻撃！ ${def.minionName || 'しもべ'}に ${dmg} ダメージ${state.minions[targetMinion]!.hp <= 0 ? ` ${def.minionName || 'しもべ'}を倒した！` : ''}` });
         } else {
@@ -590,8 +608,9 @@ function coopApplySkill(state: CoopBattleState, fighterIdx: number, target: stri
           }
         });
       } else if (target && target.startsWith('minion')) {
-        const mi = Number(target.slice('minion'.length));
-        if (state.minions[mi] && state.minions[mi]!.hp > 0) {
+        // 2026/12/11 変更(協力の流れ先): しもべ対象が倒れていたら次の生存しもべへ流れる
+        const mi = coopResolveMinionTarget(state, Number(target.slice('minion'.length)));
+        if (mi >= 0) {
           state.minions[mi]!.hp = Math.max(0, state.minions[mi]!.hp - dmg);
           events.push({ kind: 'attack', actor: f.name, target: def.minionName || 'しもべ', amount: dmg, ...actorBase, targetRef: `minion${mi}`, crit, targetDown: state.minions[mi]!.hp <= 0, text: `${def.minionName || 'しもべ'}に ${dmg} ダメージ${crit ? ' 会心！' : ''}` });
         } else {
@@ -599,6 +618,16 @@ function coopApplySkill(state: CoopBattleState, fighterIdx: number, target: stri
         }
       } else {
         coopDamageToBoss(state, dmg, element, events, f.name, fighterIdx, crit, true);
+      }
+      // 2026/12/11 追加(ユーザー決定): 爆発系の技は使用者も反動を受ける。
+      // 使用1回につき1回だけ。自傷では倒れずHP1で残る。乱数を使わないため
+      // ホスト解決の結果は全クライアントで一致する。
+      if (typeof skill.selfDamagePct === 'number' && skill.selfDamagePct > 0 && f.hp > 1) {
+        const selfDmg = Math.min(Math.max(1, Math.round(f.maxHp * skill.selfDamagePct)), f.hp - 1);
+        if (selfDmg > 0) {
+          f.hp = Math.max(1, f.hp - selfDmg);
+          events.push({ kind: 'attack', actor: f.name, target: f.name, amount: selfDmg, ...actorBase, targetRef: `ally${fighterIdx}`, targetIndex: fighterIdx, text: `${f.name} は ばくはつの はんどうで ${selfDmg} ダメージ` });
+        }
       }
       if (skill.bindTarget) {
         // 2026/12/10 変更(阻害の確率化): 攻撃+足止めは付与確率 (hitRate) で判定する。
@@ -770,6 +799,8 @@ function coopSkillSnapshot(skill: any): any {
     // 2026/12/08 追加(アリーナ作り直しC): 相手の技をそのまま再現するため、
     // 多段ヒット・すばやさバフ・状態異常付与も持つ(協力側は未使用項目を無視する)。
     hits: skill.hits, spdBuffMult: skill.spdBuffMult, cleanseSelf: !!skill.cleanseSelf,
+    // 2026/12/11 追加(爆発の自傷): 協力でも使用者へ反動を適用するため割合を持つ。
+    selfDamagePct: skill.selfDamagePct,
     confuseChance: skill.confuseChance, confuseTurns: skill.confuseTurns,
     angerChance: skill.angerChance, angerTurns: skill.angerTurns,
     glareChance: skill.glareChance, glareTurns: skill.glareTurns,
@@ -858,6 +889,7 @@ function coopSanitizeSkill(skill: any): any {
   clampOpt('glareChance', 0, 1);
   clampOpt('poisonChance', 0, 1);
   clampOpt('poisonPct', 0, 1);
+  clampOpt('selfDamagePct', 0, 0.5);
   clampOpt('spdBuffMult', 0, 3);
   clampOpt('atkBuffMult', 0, 3);
   clampOpt('defBuffMult', 0, 3);
@@ -2231,7 +2263,7 @@ function coopRenderLobbyEntry(body: HTMLElement): void {
   const codeInput = document.createElement('input');
   codeInput.type = 'text';
   codeInput.className = 'coop-code-input';
-  codeInput.placeholder = '部屋コード（4〜6文字）';
+  codeInput.placeholder = '部屋コード（6文字）';
   codeInput.maxLength = 6;
   codeInput.autocomplete = 'off';
   codeInput.setAttribute('aria-label', '部屋コード');
@@ -2624,11 +2656,11 @@ function coopBroadcastSettings(): void {
   coopSend({ kind: 'settings', format: coopSession.format, difficulty: coopSession.difficulty, bots: coopSession.bots });
 }
 
-// H-1: 部屋コードは6文字で発行する(発行集合は現行のまま)。参加受付は4〜6文字で、
+// H-1: 部屋コードは6文字で発行する(発行集合は現行のまま)。参加受付は6文字で、
 // 受付集合は発行集合より広く L も受ける(紛らわしい I・O・0・1 だけを除く)。
 const COOP_CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const COOP_CODE_ACCEPT_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-const COOP_CODE_ACCEPT_RE = /^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4,6}$/;
+const COOP_CODE_ACCEPT_RE = /^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}$/;
 const COOP_CODE_LENGTH = 6;
 
 function coopGenerateRoomCode(): string {
@@ -2654,12 +2686,12 @@ function coopCreateRoom(): void {
 
 /**
  * H-2: 手入力の部屋コード検証。大文字化してから、文字種(生成集合)と
- * 長さ(4〜6)を見る。不正なら理由を返し、送信前に表示する。
+ * 長さ(6文字)を見る。不正なら理由を返し、送信前に表示する。
  */
 function coopValidateRoomCode(raw: string): { ok: boolean; code: string; reason: string } {
   const code = String(raw || '').trim().toUpperCase();
-  if (code.length < 4 || code.length > 6) {
-    return { ok: false, code, reason: '部屋コードは4〜6文字で入力してください' };
+  if (code.length !== 6) {
+    return { ok: false, code, reason: '部屋コードは6文字で入力してください' };
   }
   if (!COOP_CODE_ACCEPT_RE.test(code)) {
     for (const ch of code) {
@@ -2667,7 +2699,7 @@ function coopValidateRoomCode(raw: string): { ok: boolean; code: string; reason:
         return { ok: false, code, reason: `「${ch}」は部屋コードに使えない文字です` };
       }
     }
-    return { ok: false, code, reason: '部屋コードは4〜6文字で入力してください' };
+    return { ok: false, code, reason: '部屋コードは6文字で入力してください' };
   }
   return { ok: true, code, reason: '' };
 }
@@ -3712,7 +3744,7 @@ async function coopPlayFighterAttack(ev: CoopEvent): Promise<void> {
   }
   if (ev.element && typeof w.spawnElementEffect === 'function') w.spawnElementEffect(targetMesh, ev.element, { sourceMesh: model });
   if (typeof w.showDamagePopup === 'function') {
-    w.showDamagePopup(amount, !!(ev.weak || ev.crit), false, 'enemy', !!ev.crit, targetMesh);
+    w.showDamagePopup(amount, !!(ev.weak || ev.crit), false, 'enemy', !!ev.crit, targetMesh, false, '', '', !ev.shieldHit && enemy.hp <= 0);
   }
   if (ev.shieldHit) {
     coopLog(`<span class="coop-log-shield">シールドに ${amount} ダメージ${ev.weak ? '（弱点！）' : ''}${(ev.shieldAfter ?? 1) <= 0 ? ' シールドが割れた！' : ''}</span>`);
@@ -3756,7 +3788,7 @@ async function coopPlayEnemyAttack(ev: CoopEvent): Promise<void> {
   }
   if (ev.element && typeof w.spawnElementEffect === 'function') w.spawnElementEffect(allyModel, ev.element, { sourceMesh: mesh });
   if (typeof w.showDamagePopup === 'function') {
-    w.showDamagePopup(amount, false, false, 'ally', false, allyModel);
+    w.showDamagePopup(amount, false, false, 'ally', false, allyModel, false, '', '', fighter.hp <= 0);
   }
   if (typeof w.logDamage === 'function') w.logDamage(fighter.name, amount, false);
   else coopLog(ev.text);
@@ -4075,8 +4107,8 @@ function coopGrantRewards(bossKey: string): string[] {
     ? (bossKey === 'easy' ? 0 : bossKey === 'normal' ? 0.25 : bossKey === 'hard' ? 0.5 : 0.75)
     : 0.15;
   if (Math.random() < equipChance) {
-    const equipName = coopGrantStar5Equip();
-    if (equipName) lines.push(`★5装備「${equipName}」を手に入れた！`);
+    const equipLine = coopGrantStar5Equip();
+    if (equipLine) lines.push(equipLine);
   }
   if (firstClear && bossKey === 'easy') {
     // かんたん初回は家具がもらえる(金の宝箱と同じ抽選で未所持優先)
@@ -4112,16 +4144,31 @@ function coopGrantRewards(bossKey: string): string[] {
   return lines;
 }
 
+/**
+ * 2026/12/11 修正(重複付与): 星5は未所持を優先し、3種とも所持済みなら
+ * コイン5000に置換する(アリーナ節目報酬 onlineGrantArenaStar5 と同じ考え方)。
+ * 所持判定は ownsEquipNamed(所持リスト＋装備中)。戻り値は結果表示の1行
+ */
 function coopGrantStar5Equip(): string | null {
   const keys = ['manpukuHat', 'moistNecklace', 'stickyApron'];
-  const key = keys[Math.floor(Math.random() * keys.length)]!;
-  const create = (window as any).createEffectEquipItem;
+  const g: any = window as any;
+  const create = g.createEffectEquipItem;
   if (typeof create !== 'function') return null;
+  const unowned = keys.filter((key) => {
+    const def = (typeof g.getEffectEquipDef === 'function') ? g.getEffectEquipDef(key) : null;
+    const name = def && typeof def.name === 'string' ? def.name : '';
+    return !(name && typeof g.ownsEquipNamed === 'function' && g.ownsEquipNamed(name));
+  });
+  if (!unowned.length) {
+    if (typeof g.coins === 'number') g.coins += 5000;
+    return 'コイン 5000 を手に入れた！(★5装備は全種所持済みのため置換)';
+  }
+  const key = unowned[Math.floor(Math.random() * unowned.length)]!;
   try {
     const item = create(key);
     if (!item) return null;
-    if (Array.isArray((window as any).playerEquipInventory)) (window as any).playerEquipInventory.push(item);
-    return item.name || key;
+    if (Array.isArray(g.playerEquipInventory)) g.playerEquipInventory.push(item);
+    return `★5装備「${item.name || key}」を手に入れた！`;
   } catch (err) {
     return null;
   }

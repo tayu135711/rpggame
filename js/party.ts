@@ -1894,7 +1894,7 @@ function maybeEquipCounterAttack(target: Fighter | null | undefined, attacker: B
   equipEffectLog(target, eff.item.name, `反撃！ <b>${(typeof escapeHtml === 'function' && attacker.type) ? escapeHtml(attacker.type.name) : (attacker.type ? attacker.type.name : 'てき')}</b> に ${dmg} のダメージ！`);
   const mesh = (typeof window !== 'undefined' && typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(attacker) : (attacker as any).mesh;
   if (typeof window !== 'undefined' && typeof window.showDamagePopup === 'function') {
-    window.showDamagePopup(dmg, false, false, 'enemy', false, mesh);
+    window.showDamagePopup(dmg, false, false, 'enemy', false, mesh, false, '', '', attacker.hp <= 0);
   }
   if (typeof window !== 'undefined' && typeof window.updateHpBar === 'function') window.updateHpBar();
   if (attacker.hp <= 0 && typeof window !== 'undefined' && typeof (window as any).handleEnemyDefeated === 'function') {
@@ -1941,7 +1941,7 @@ function maybeUrchinThornCounterOnEnemyHit(enemy: BattleEnemy | null | undefined
   }
   const mesh = (typeof findModelFor === 'function') ? findModelFor(fighter) : null;
   if (typeof window !== 'undefined' && typeof window.showDamagePopup === 'function') {
-    window.showDamagePopup(dmg, false, false, 'ally', false, mesh);
+    window.showDamagePopup(dmg, false, false, 'ally', false, mesh, false, '', '', fighter.hp <= 0);
   }
   if (typeof window !== 'undefined' && typeof window.updateAllyHpList === 'function') window.updateAllyHpList();
   if (fighter.hp <= 0) {
@@ -1965,7 +1965,7 @@ function maybeUrchinThornCounterOnAllyHit(fighter: Fighter | null | undefined, e
   }
   const mesh = (typeof window !== 'undefined' && typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(enemy) : (enemy as any).mesh;
   if (typeof window !== 'undefined' && typeof window.showDamagePopup === 'function') {
-    window.showDamagePopup(dmg, false, false, 'enemy', false, mesh);
+    window.showDamagePopup(dmg, false, false, 'enemy', false, mesh, false, '', '', enemy.hp <= 0);
   }
   if (typeof window !== 'undefined' && typeof window.updateHpBar === 'function') window.updateHpBar();
   if (enemy.hp <= 0 && typeof window !== 'undefined' && typeof (window as any).handleEnemyDefeated === 'function') {
@@ -1974,6 +1974,56 @@ function maybeUrchinThornCounterOnAllyHit(fighter: Fighter | null | undefined, e
 }
 window.maybeUrchinThornCounterOnAllyHit = maybeUrchinThornCounterOnAllyHit;
 window.URCHIN_THORN_DESC = URCHIN_THORN_DESC;
+
+/**
+ * 2026/12/11 追加(ユーザー決定): 爆発系の技の自傷ダメージ。
+ * 使用者の最大HPの割合 (config.ts の EXPLOSION_SELF_DAMAGE_PCT) を、
+ * 技の使用1回につき1回だけ受ける。自傷では倒れずHP1で残る。
+ * 自傷は反撃の発動経路 (装備反撃・とげの反撃) を通らないため、
+ * 自傷に対して反撃は発動しない。割合ダメージのため防御・バフは乗らない。
+ */
+/** 爆発系のとくぎを使った味方へ自傷を適用する (通常戦闘・アリーナ)。 */
+function applyExplosionSelfDamageToFighter(fighter: Fighter | null | undefined, skill: SkillDef | null | undefined): void {
+  if (!fighter || !skill || fighter.hp <= 0) return;
+  const pct = (typeof skill.selfDamagePct === 'number') ? skill.selfDamagePct : 0;
+  if (pct <= 0) return;
+  const dmg = (typeof window !== 'undefined' && typeof window.explosionSelfDamageAmount === 'function')
+    ? window.explosionSelfDamageAmount(fighter.hp, fighter.maxHp, pct) : 0;
+  if (dmg <= 0) return;
+  fighter.hp = Math.max(1, fighter.hp - dmg);
+  const esc = (typeof escapeHtml === 'function') ? escapeHtml : (s: string) => s;
+  log(`<span style="color:var(--dark);">${esc(fighter.name)} は ばくはつの はんどうで ${dmg} のダメージを うけた！</span>`);
+  if (typeof window !== 'undefined' && typeof window.skillLogRecordHit === 'function') {
+    window.skillLogRecordHit(fighter.name, fighter.name, dmg, { skill: 'ばくはつの反動' });
+  }
+  const mesh = (typeof findModelFor === 'function') ? findModelFor(fighter) : null;
+  if (typeof window !== 'undefined' && typeof window.showDamagePopup === 'function') {
+    window.showDamagePopup(dmg, false, false, 'ally', false, mesh);
+  }
+  if (typeof window !== 'undefined' && typeof window.updateAllyHpList === 'function') window.updateAllyHpList();
+}
+window.applyExplosionSelfDamageToFighter = applyExplosionSelfDamageToFighter;
+
+/** 爆発系の攻撃をした敵へ自傷を適用する (通常戦闘・アリーナ)。敵も自傷では倒れない。 */
+function applyExplosionSelfDamageToEnemy(enemy: BattleEnemy | null | undefined, pct: number): void {
+  if (!enemy || enemy.hp <= 0 || pct <= 0) return;
+  const dmg = (typeof window !== 'undefined' && typeof window.explosionSelfDamageAmount === 'function')
+    ? window.explosionSelfDamageAmount(enemy.hp, enemy.maxHp, pct) : 0;
+  if (dmg <= 0) return;
+  enemy.hp = Math.max(1, enemy.hp - dmg);
+  const esc = (typeof escapeHtml === 'function') ? escapeHtml : (s: string) => s;
+  const enemyName = enemy.type ? enemy.type.name : 'てき';
+  log(`<span style="color:var(--dark);">${esc(enemyName)} は ばくはつの はんどうで ${dmg} のダメージを うけた！</span>`);
+  if (typeof window !== 'undefined' && typeof window.skillLogRecordHit === 'function') {
+    window.skillLogRecordHit(enemyName, enemyName, dmg, { skill: 'ばくはつの反動' });
+  }
+  const mesh = (typeof window !== 'undefined' && typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(enemy) : (enemy as any).mesh;
+  if (typeof window !== 'undefined' && typeof window.showDamagePopup === 'function') {
+    window.showDamagePopup(dmg, false, false, 'enemy', false, mesh);
+  }
+  if (typeof window !== 'undefined' && typeof window.updateHpBar === 'function') window.updateHpBar();
+}
+window.applyExplosionSelfDamageToEnemy = applyExplosionSelfDamageToEnemy;
 
 /**
  * 2026/12/09 追加(星5は最強格): 復活効果 (再生のマント)。

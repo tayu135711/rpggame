@@ -132,15 +132,15 @@ const ev = (code) => window.eval(code);
   // ---- 協力: 検証器(発行集合 ABCDEFGHJKMNPQRSTUVWXYZ23456789、受付は L も可) ----
   check('H-6協力: 小文字は大文字化して通る', cb._validateCode('abc234').ok === true && cb._validateCode('abc234').code === 'ABC234');
   check('H-6協力: 前後の空白は取り除かれる', cb._validateCode('  ABC234 ').ok === true);
-  check('H-6協力: 4文字の旧コードも通る', cb._validateCode('AB23').ok === true);
+  check('H-6協力: 4文字の旧コードは通らない', cb._validateCode('AB23').ok === false && cb._validateCode('AB23').reason.includes('6文字'));
   for (const ch of ['I', 'O', '0', '1']) {
     const r = cb._validateCode(`AB${ch}234`);
     check(`H-6協力: 受付集合に無い「${ch}」は理由付きで拒否`, r.ok === false && r.reason.includes(`「${ch}」`), r.reason);
   }
   check('H-6協力: 受付では L も通る(発行はしない)', cb._validateCode('ABL234').ok === true);
   check('H-6協力: 記号は拒否', cb._validateCode('AB-234').ok === false);
-  check('H-6協力: 3文字は拒否', cb._validateCode('AB2').ok === false && cb._validateCode('AB2').reason.includes('4〜6文字'));
-  check('H-6協力: 7文字は拒否', cb._validateCode('ABC2345').ok === false && cb._validateCode('ABC2345').reason.includes('4〜6文字'));
+  check('H-6協力: 3文字は拒否', cb._validateCode('AB2').ok === false && cb._validateCode('AB2').reason.includes('6文字'));
+  check('H-6協力: 7文字は拒否', cb._validateCode('ABC2345').ok === false && cb._validateCode('ABC2345').reason.includes('6文字'));
   check('H-6協力: 空は拒否', cb._validateCode('').ok === false);
 
   // ---- 協力: 接続関数の内部検証(入力欄を経由しない経路でも塞ぐ) ----
@@ -192,7 +192,7 @@ const ev = (code) => window.eval(code);
   check('H-6 PvP: 不正コードでは接続しない', wsUrls.length === wsBefore);
   check('H-6 PvP: 不正コードの理由が表示される', pvpStatus().includes('使えない'), pvpStatus());
   PRC.connect('AB2');
-  check('H-6 PvP: 短すぎるコードでは接続しない', wsUrls.length === wsBefore && pvpStatus().includes('4〜6文字'), pvpStatus());
+  check('H-6 PvP: 短すぎるコードでは接続しない', wsUrls.length === wsBefore && pvpStatus().includes('6文字'), pvpStatus());
   PRC.connect('k7qx2m');
   check('H-6 PvP: 正しいコードで接続する(大文字化)', wsUrls.length === wsBefore + 1 && wsUrls[wsBefore].includes('code=K7QX2M'), wsUrls.join(','));
 

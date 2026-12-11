@@ -58,7 +58,7 @@ function makeSandbox(extra) {
 {
   const sb = makeSandbox({});
   const api = sb.__api;
-  check('コイン付与', api.onlineApplyArenaReward({ milestoneWins: 3, type: 'coins', coins: 1000 }) === 'コイン1000' && sb.window.coins === 1100);
+  check('コイン付与', api.onlineApplyArenaReward({ milestoneWins: 3, type: 'coins', coins: 1000 }) === 'コイン 1000' && sb.window.coins === 1100);
   check('同じ節目の二重付与なし', api.onlineApplyArenaReward({ milestoneWins: 3, type: 'coins', coins: 1000 }) === null && sb.window.coins === 1100);
   // 2026/12/10 経済バランス見直し: 額が変わっても受け取り済みの節目は再付与されない
   check('額変更後も受け取り済みは再付与なし', api.onlineApplyArenaReward({ milestoneWins: 3, type: 'coins', coins: 100 }) === null && sb.window.coins === 1100);

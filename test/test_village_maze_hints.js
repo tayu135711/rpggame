@@ -226,30 +226,16 @@ async function drainDialogues() {
   check('迷宮から村へ戻ったあとも橋ヒントが発火しない', bv.dialogue === false && bv.bridge === false, backVillage);
   await drainDialogues();
 
-  /* ---- ステージ3: デジャヴ表示 ---- */
-  ev(`setupStage3();`);
-  await sleep(300);
-  await drainDialogues();
-  const villageDejavu = ev(`(() => {
-    stage3DejavuShownF1 = false;
-    stage3DejavuTimerStart = 0;
-    updateStage3Dejavu();
-    return JSON.stringify({ shown: stage3DejavuShownF1, village: isCurrentVillage });
-  })()`);
-  const vd = JSON.parse(villageDejavu);
-  check('ステージ3の村でデジャヴ表示が発火しない', vd.shown === false, villageDejavu);
-
+  /* ---- ステージ3: デジャヴ表示は撤去済み (2026/12/11 ユーザー決定) ---- */
   ev(`setupStage3Floor1();`);
   await sleep(300);
   await drainDialogues();
-  const mazeDejavu = ev(`(() => {
-    stage3DejavuShownF1 = false;
-    stage3DejavuTimerStart = 0;
-    updateStage3Dejavu();
-    return JSON.stringify({ shown: stage3DejavuShownF1, village: isCurrentVillage, dialogue: !!dialogueOpen });
-  })()`);
-  const md = JSON.parse(mazeDejavu);
-  check('ステージ3の迷宮1階でデジャヴ表示が発火する', md.shown === true, mazeDejavu);
+  const dejavuGone = ev(`JSON.stringify({
+    fn: typeof updateStage3Dejavu,
+    shownVar: typeof stage3DejavuShownF1,
+  })`);
+  const dg = JSON.parse(dejavuGone);
+  check('ステージ3のデジャヴ表示が撤去されている', dg.fn === 'undefined' && dg.shownVar === 'undefined', dejavuGone);
   await drainDialogues();
 
   /* ---- 村ではチョコの川の流れ判定も発火しない (2026/12/09 追加報告) ---- */

@@ -130,6 +130,9 @@ interface SkillDef {
   targetKind?: SkillTargetKind;
   effectElement?: ElementKey;
   motion?: SkillMotion;
+  // 2026/12/11 追加: 爆発系の技の目印。モーション側が「溜め→爆発→反動」の
+  // 見せ方を重ねるためのもので、数値・攻撃時間・当たる瞬間は変えない。
+  explosion?: boolean;
   // 2026/09/13 追加(taunt役専用): 自分自身が何ターン敵の通常攻撃を引きつけるか。
   tauntTurns?: number;
   // taunt役が挑発と同時に受けるダメージを減らすための、自分専用の防御バフ倍率
@@ -1412,7 +1415,7 @@ const ELEMENT_SKILLS: Record<ElementKey, SkillDef> = {
   // 防御アップ=自然, すばやさアップ=闇, 復活を全員に拡張=光, 全体回復は水のまま強化)。
   // それに伴い、より多機能になった分も含めてmpCostをさらに引き下げた。
   // 2026/08/17: 複数効果を1つの技へ詰め込む方式を廃止し、属性ごとに役割を分担する。
-  fire:   { role: 'attack', name: 'だいばくはつ', dmgMult: 1.15, aoe: true, mpCost: 12,
+  fire:   { role: 'attack', name: 'だいばくはつ', dmgMult: 1.15, aoe: true, mpCost: 12, explosion: true,
             desc: 'てき全員に ばくはつこうげき！' },
   // 2026/09/15 修正: 「復活もち・回復もちを増やしたい/特技を全体的にはっきり強くしたい」
   // との要望を受け、基本の回復/復活の数値を底上げ(0.28→0.32 / 0.5→0.55)。
@@ -1470,7 +1473,7 @@ const ALLY_SKILL_PROFILES: Record<string, SkillDef> = {
   // アイデンティティを進化前から一貫させるため、進化前から単体復活の専用技を持たせる。
   // (0.35→進化後0.85で、育てるほど復活率が上がる分かりやすい成長曲線にもなる)
   'プレッツェルの騎士': { role: 'revive', name: 'ソルティレスキュー', revivePct: 0.35, target: 'single', targetKind: 'fainted', mpCost: 10, effectElement: 'water', motion: 'revive', desc: 'たおれた みかた1人を HP35%で復活' },
-  'たこやきボンバー':   { role: 'attack', name: 'アツアツ大爆発', dmgMult: 1.0, aoe: true, mpCost: 11, effectElement: 'fire', motion: 'smash', desc: 'てき全員に 大爆発' },
+  'たこやきボンバー':   { role: 'attack', name: 'アツアツ大爆発', dmgMult: 1.0, aoe: true, mpCost: 11, effectElement: 'fire', motion: 'smash', explosion: true, desc: 'てき全員に 大爆発' },
   // 2026/10/08 修正: 説明は「会心を狙う一撃」なのに会心率が一切かからない普通の高威力技だった。
   // 会心率+30%を実装し、そのぶん基礎威力を1.65→1.4に下げた(期待ダメージはほぼ同じ=1.69。
   // 「安定して強い」から「当たれば大きい賭け」の性格に変えた)

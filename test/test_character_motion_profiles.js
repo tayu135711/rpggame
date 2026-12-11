@@ -50,7 +50,7 @@ const pctx = {
 };
 vm.createContext(pctx);
 vm.runInContext(strip('profile.ts', timingSrc + '\n' + profileSrc + '\n' + poolSrc)
-  + '\nthis.api = { getCharacterMotionProfile, resolveCharacterNormalMotion, resolveCharacterMotionIdentity, characterMotionProfileForMesh, pickEnemyNormalMotion, getAttackMotionDuration, getAttackMotionStrikeDelay, registerMotionParts, applyMotionParts, resetMotionParts, motionPartSwing, sharpBodyPulse };', pctx);
+  + '\nthis.api = { getCharacterMotionProfile, resolveCharacterNormalMotion, resolveCharacterMotionIdentity, characterMotionProfileForMesh, pickEnemyNormalMotion, getAttackMotionDuration, getAttackMotionStrikeDelay, registerMotionParts, applyMotionParts, resetMotionParts, motionPartSwing, sharpBodyPulse, explosionBodyPulse };', pctx);
 const api = pctx.api;
 
 const profiles = enemies.map(e => api.getCharacterMotionProfile(e));
@@ -453,6 +453,27 @@ check('必殺の刃: 斬撃の弧は太く広い', fxSrc.includes('RingGeometry(
 check('必殺の刃: 弧の濃さと残像がある', fxSrc.includes('0.72 * arcFade') && fxSrc.includes('slashArcTrail'));
 check('必殺の刃: 斬撃武器は大きく表示される', fxSrc.includes('Math.max(1.28, Math.min(1.85'));
 check('必殺の刃: 腕の振り下ろしに加速がある', fxSrc.includes('releaseEased = Math.pow(release, 1.8)'));
+{
+  // 爆発系の技: 溜めで膨らみ、爆発直後に大きく膨らんで反動で押され、終わりに戻る
+  const sr = 0.6;
+  const charge = api.explosionBodyPulse(sr - 0.01, sr);
+  const burst = api.explosionBodyPulse(sr + 0.03, sr);
+  const recoil = api.explosionBodyPulse(sr + 0.08, sr);
+  const end = api.explosionBodyPulse(1, sr);
+  check('爆発: 溜めで横へ膨らむ', charge.sxz > 1.1 && charge.charge > 0.9 && charge.recoil === 0, JSON.stringify(charge));
+  check('爆発: 爆発直後に大きく膨らむ', burst.sxz > 1.25 && burst.sy > 1.05, JSON.stringify(burst));
+  check('爆発: 爆発後に反動で押される', recoil.recoil > 0.5, JSON.stringify(recoil));
+  check('爆発: 終わりは等倍・反動なし', end.sy === 1 && end.sxz === 1 && end.recoil === 0, JSON.stringify(end));
+  // 区切りの前後で跳ばない(爆発の膨らみは連続に立ち上がる)
+  const b0 = api.explosionBodyPulse(sr - 0.001, sr).sxz;
+  const b1 = api.explosionBodyPulse(sr + 0.001, sr).sxz;
+  check('爆発: 当たる瞬間に跳ばない', Math.abs(b0 - b1) < 0.05, `${b0} -> ${b1}`);
+  // 反動は後半で消える
+  const late = api.explosionBodyPulse(0.97, sr);
+  check('爆発: 反動は後半で消える', late.recoil < 0.05, JSON.stringify(late));
+}
+check('爆発: 演出は当たる瞬間に1回だけ出る', fxSrc.includes('a.explosionFired = true') && fxSrc.includes('spawnExplosionBurstFX(mesh)'));
+check('爆発: 衝撃波と煙の演出がある', fxSrc.includes('衝撃波') && fxSrc.includes('煙'));
 
 // 全キャラ点検: 本体と味付けの重なり対策
 console.log('\n[点検] 組み合わせの重なり対策');

@@ -1988,6 +1988,150 @@ function sharpBodyPulse(t: number, strikeT: number): { sy: number; sxz: number }
 }
 window.sharpBodyPulse = sharpBodyPulse;
 
+/**
+ * 爆発系の技の体の動き(2026/12/11 追加)。
+ * 溜め: 圧がたまるように横へ膨らみ、少し沈む。
+ * 爆発: 当たる瞬間に一気に膨らんで弾ける。
+ * 反動: 爆発のあと後ろへ押され、潰れてから戻る(自分もダメージを受ける
+ * 仕様が入っても、被弾のひるみは攻撃モーション中は表示されないため、
+ * 使用者側の被弾感はこの反動で見せる)。
+ * recoil は攻撃方向と逆向きの押し戻し量(0〜1)。t=0とt=1では等倍・0に戻る。
+ * 攻撃時間と当たる瞬間(strikeT)は元のモーションのまま変えない。
+ */
+function explosionBodyPulse(t: number, strikeT: number): { sy: number; sxz: number; recoil: number; charge: number } {
+  const sr = Math.max(0.15, Math.min(0.9, strikeT));
+  if (t <= 0 || t >= 1) return { sy: 1, sxz: 1, recoil: 0, charge: 0 };
+  if (t < sr) {
+    const p = t / sr;
+    const e = p * p;
+    return { sy: 1 - 0.06 * e, sxz: 1 + 0.17 * e, recoil: 0, charge: p };
+  }
+  const q = (t - sr) / (1 - sr);
+  // 溜めの膨らみは爆発の瞬間からなだらかに引く(区切りで跳ばない)
+  const swell = Math.exp(-q * 6);
+  // 爆発の膨らみ: 直後に最大、すぐ収まる
+  const burst = Math.exp(-q * 9) * (1 - Math.exp(-q * 40));
+  // 反動: 爆発直後に後ろへ押され、ゆっくり戻る
+  const recoil = Math.pow(1 - q, 1.4) * Math.min(1, q * 6);
+  // 潰れ: 反動に合わせて沈み、最後に小さく弾む(爆発の瞬間は0から始まる)
+  const squash = Math.pow(1 - q, 1.6) * Math.sin(q * Math.PI * 1.2);
+  return {
+    sy: 1 - 0.06 * swell + 0.26 * burst - 0.13 * squash,
+    sxz: 1 + 0.17 * swell + 0.30 * burst + 0.05 * squash,
+    recoil,
+    charge: 0,
+  };
+}
+window.explosionBodyPulse = explosionBodyPulse;
+
+/** 爆発の瞬間の演出: 衝撃波の輪・閃光・火の粉・煙(2026/12/11 追加) */
+function spawnExplosionBurstFX(mesh: BattleObject3DLike): void {
+  const bScene = window.battleScene;
+  if (!mesh || !bScene) return;
+  const fxDensity = (typeof (window as any).getEffectDensity === 'function') ? (window as any).getEffectDensity() : 1;
+  const origin = { x: mesh.position.x, y: mesh.position.y, z: mesh.position.z };
+  const disposables: any[] = [];
+  const group: BattleObject3DLike = markBattleTransient(new THREE.Group(), true);
+
+  // 衝撃波: 地面を広がる輪
+  const ringGeo = new THREE.RingGeometry(0.42, 0.55, 36);
+  const ringMat = new THREE.MeshBasicMaterial({ color: 0xffb03a, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false });
+  const ring: BattleObject3DLike = new THREE.Mesh(ringGeo, ringMat);
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.set(0, 0.06, 0);
+  group.add(ring);
+  disposables.push(ringGeo, ringMat);
+
+  // 閃光: 一瞬だけ膨らむ球
+  const flashGeo = new THREE.SphereGeometry(0.5, 14, 10);
+  const flashMat = new THREE.MeshBasicMaterial({ color: 0xffe9a8, transparent: true, opacity: 0.85, depthWrite: false });
+  const flash: BattleObject3DLike = new THREE.Mesh(flashGeo, flashMat);
+  flash.position.set(0, 0.45, 0);
+  group.add(flash);
+  disposables.push(flashGeo, flashMat);
+
+  // 火の粉: 外へ弾ける粒(上限つき)
+  const sparkGeo = new THREE.SphereGeometry(0.045, 6, 5);
+  const sparkMat = new THREE.MeshBasicMaterial({ color: 0xff7a2a, transparent: true, opacity: 0.95 });
+  disposables.push(sparkGeo, sparkMat);
+  const sparks: BattleObject3DLike[] = [];
+  const sparkCount = Math.min(18, Math.max(6, Math.round(16 * fxDensity)));
+  for (let i = 0; i < sparkCount; i++) {
+    const s: BattleObject3DLike = new THREE.Mesh(sparkGeo, sparkMat);
+    const ang = Math.random() * Math.PI * 2;
+    const sp = 1.6 + Math.random() * 1.6;
+    s.position.set(0, 0.4, 0);
+    s.userData.vel = { x: Math.cos(ang) * sp, y: 1.2 + Math.random() * 1.4, z: Math.sin(ang) * sp * 0.7 };
+    s.scale.setScalar(0.7 + Math.random() * 0.7);
+    group.add(s);
+    sparks.push(s);
+  }
+
+  // 煙: 爆発のあとに立ちのぼる灰色の粒(使用者が煤けた感じ)
+  const smokeGeo = new THREE.SphereGeometry(0.09, 7, 6);
+  const smokeMat = new THREE.MeshBasicMaterial({ color: 0x8a8378, transparent: true, opacity: 0.5, depthWrite: false });
+  disposables.push(smokeGeo, smokeMat);
+  const smokes: BattleObject3DLike[] = [];
+  const smokeCount = Math.min(10, Math.max(4, Math.round(9 * fxDensity)));
+  for (let i = 0; i < smokeCount; i++) {
+    const s: BattleObject3DLike = new THREE.Mesh(smokeGeo, smokeMat);
+    s.position.set((Math.random() - 0.5) * 0.3, 0.35 + Math.random() * 0.2, (Math.random() - 0.5) * 0.2);
+    s.userData.vel = { x: (Math.random() - 0.5) * 0.25, y: 0.55 + Math.random() * 0.35, z: (Math.random() - 0.5) * 0.15 };
+    s.userData.delay = 0.08 + Math.random() * 0.15;
+    s.scale.setScalar(0.6);
+    group.add(s);
+    smokes.push(s);
+  }
+
+  group.position.set(origin.x, origin.y, origin.z);
+  bScene.add(group);
+
+  const startedAt = battleNow();
+  const DURATION_MS = 620;
+  const animate = (): void => {
+    if (!window.battleScene) return;
+    const t = Math.min(1, (battleNow() - startedAt) / DURATION_MS);
+    const dt = 1 / 60;
+    // 衝撃波は前半で一気に広がって消える
+    const ringP = Math.min(1, t / 0.55);
+    const ringScale = 0.5 + ringP * ringP * 4.6;
+    ring.scale.set(ringScale, ringScale, 1);
+    ringMat.opacity = 0.9 * (1 - ringP);
+    // 閃光は最初の一瞬だけ
+    const flashP = Math.min(1, t / 0.3);
+    flash.scale.setScalar(0.4 + flashP * 1.9);
+    flashMat.opacity = 0.85 * (1 - flashP);
+    for (const s of sparks) {
+      const v = s.userData.vel;
+      v.y -= 3.4 * dt;
+      s.position.x += v.x * dt;
+      s.position.y += v.y * dt;
+      s.position.z += v.z * dt;
+      if (s.position.y < 0.03) s.position.y = 0.03;
+    }
+    sparkMat.opacity = 0.95 * (1 - Math.max(0, (t - 0.45) / 0.55));
+    for (const s of smokes) {
+      const local = Math.max(0, t - (s.userData.delay || 0));
+      if (local <= 0) continue;
+      const v = s.userData.vel;
+      s.position.x += v.x * dt;
+      s.position.y += v.y * dt;
+      s.position.z += v.z * dt;
+      s.scale.setScalar(0.6 + local * 1.6);
+    }
+    smokeMat.opacity = 0.5 * (1 - Math.max(0, (t - 0.5) / 0.5));
+    if (t < 1) {
+      requestAnimationFrame(animate);
+      return;
+    }
+    const parent: any = (group as any).parent;
+    if (parent) parent.remove(group);
+    for (const d of disposables) { if (d && typeof d.dispose === 'function') d.dispose(); }
+  };
+  requestAnimationFrame(animate);
+}
+window.spawnExplosionBurstFX = spawnExplosionBurstFX;
+
 /** パーツを3拍子で動かす。技の種類で発動の形を変える */
 function applyMotionParts(mesh: BattleObject3DLike, t: number, strikeT: number, motionType: string, profile: any): void {
   const parts: MotionPart[] | undefined = mesh.userData ? mesh.userData.motionParts : undefined;
@@ -2078,7 +2222,7 @@ window.applyMotionParts = applyMotionParts;
 window.resetMotionParts = resetMotionParts;
 window.motionPartSwing = motionPartSwing;
 
-function triggerAttackMotion(mesh: BattleObject3DLike, dir: { x: number; z: number }, type: string = 'normal', meta: { element?: string | null; targetMesh?: BattleObject3DLike | null; bossUltimate?: boolean; bossMotion?: string } = {}): void {
+function triggerAttackMotion(mesh: BattleObject3DLike, dir: { x: number; z: number }, type: string = 'normal', meta: { element?: string | null; targetMesh?: BattleObject3DLike | null; bossUltimate?: boolean; bossMotion?: string; explosion?: boolean } = {}): void {
   if (!mesh) return;
   // 2026/11/12 追加: 主人公の3Dモデルは、技の種類に合わせて殴る/蹴るの動きも流す(体ごとの前進などは従来どおり下の処理)
   if (mesh.userData && mesh.userData.isBlockyHero && typeof window.playBlockyHeroClip === 'function') {
@@ -2119,6 +2263,9 @@ function triggerAttackMotion(mesh: BattleObject3DLike, dir: { x: number; z: numb
     meta: meta || {},
     isEnemy: isEnemyAttacker,
     bossUltimate: !!(meta as any)?.bossUltimate,
+    // 2026/12/11 追加: 爆発系の技は「溜め→爆発→反動」の見せ方を重ねる
+    explosion: !!(meta as any)?.explosion,
+    explosionFired: false,
     bossMotion: (meta as any)?.bossMotion || null,
     characterProfile,
   };
@@ -5518,6 +5665,35 @@ function updateAttackMotions() {
           : (typeof a.travelStrike === 'number' ? a.travelStrike : ((typeof ATTACK_MOTION_STRIKE_RATIOS !== 'undefined' ? (ATTACK_MOTION_STRIKE_RATIOS as any)[a.type] : undefined) ?? 0.55));
         const pulse = sharpBodyPulse(t, pulseStrikeT);
         mesh.scale.set(mesh.scale.x * pulse.sxz, mesh.scale.y * pulse.sy, mesh.scale.z * pulse.sxz);
+      }
+
+      // 2026/12/11 追加: 爆発系の技は、溜めで膨らんで震え、当たる瞬間に爆発し、
+      // 反動で後ろへ押されて潰れる。爆発の演出は当たる瞬間に1回だけ出す。
+      // 攻撃時間と当たる瞬間は元のモーションのまま変えない
+      if (a.explosion && t > 0 && t < 1 && !a.lordSmash && !a.bossUltimate) {
+        const exStrikeT = a.type === 'bolt' ? 0.46
+          : a.type === 'doubleSlap' ? 0.415
+          : (typeof a.travelStrike === 'number' ? a.travelStrike : ((typeof ATTACK_MOTION_STRIKE_RATIOS !== 'undefined' ? (ATTACK_MOTION_STRIKE_RATIOS as any)[a.type] : undefined) ?? 0.55));
+        const ex = explosionBodyPulse(t, exStrikeT);
+        mesh.scale.set(mesh.scale.x * ex.sxz, mesh.scale.y * ex.sy, mesh.scale.z * ex.sxz);
+        const exDirLen = Math.hypot(a.dir.x, a.dir.z) || 1;
+        const edx = a.dir.x / exDirLen;
+        const edz = a.dir.z / exDirLen;
+        if (ex.recoil > 0) {
+          mesh.position.x -= edx * 0.42 * ex.recoil;
+          mesh.position.z -= edz * 0.42 * ex.recoil;
+          mesh.rotation.x -= 0.16 * ex.recoil * (a.isEnemy ? -1 : 1);
+        }
+        if (ex.charge > 0) {
+          // 溜めの震え: 爆発が近づくほど細かく震える
+          const tremble = Math.sin(t * 140) * 0.012 * ex.charge;
+          mesh.position.x += tremble;
+          mesh.position.y += Math.abs(Math.sin(t * 110)) * 0.008 * ex.charge;
+        }
+        if (!a.explosionFired && t >= exStrikeT) {
+          a.explosionFired = true;
+          spawnExplosionBurstFX(mesh);
+        }
       }
 
       // 2026/12/09 追加: パーツ(腕・爪・帽子・しっぽなど)を構え→発動→余韻の3拍子で振らせる。

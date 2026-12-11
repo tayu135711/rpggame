@@ -340,6 +340,7 @@ interface CoopEvent {
   shieldAfter?: number; // 適用後のシールド残量
   targetDown?: boolean; // この一撃で対象(しもべ)が倒れた
   motion?: string;
+  explosion?: boolean; // 2026/12/11 追加: 爆発系の技の再生用
   summon?: boolean;
   minion?: { hp: number; maxHp: number; atk: number };
   chargeStart?: boolean;
@@ -545,7 +546,7 @@ function coopApplySkill(state: CoopBattleState, fighterIdx: number, target: stri
   const skill = f.skill;
   const atkMult = (f.atkBuffTurns && f.atkBuffTurns > 0 && f.atkBuffMult) ? f.atkBuffMult : 1;
   const element = skill.effectElement || f.element;
-  const actorBase = { actorIndex: fighterIdx, actorKind: 'fighter' as const, actorRef: `fighter${fighterIdx}`, skillName: skill.name, element, motion: skill.motion };
+  const actorBase = { actorIndex: fighterIdx, actorKind: 'fighter' as const, actorRef: `fighter${fighterIdx}`, skillName: skill.name, element, motion: skill.motion, explosion: !!skill.explosion };
   // 2026/12/10 修正(回復技のMP無駄): 実行時点で対象が無効ならMPを消費しない。
   // 別の味方への自動振り替えはしない(通常戦闘・PvPと同じ)。
   const coopAllyTarget = (): CoopFighterState => state.fighters[Number((target || 'ally0').slice(4))] || f;
@@ -3696,7 +3697,7 @@ async function coopPlayFighterAttack(ev: CoopEvent): Promise<void> {
   const motionType = ev.motion || (typeof w.resolveCharacterNormalMotion === 'function' ? w.resolveCharacterNormalMotion(fighter) : 'normal');
   const timing = coopMotionTiming(motionType, false);
   if (typeof w.triggerAttackMotion === 'function') {
-    w.triggerAttackMotion(model, { x: 0, z: -1 }, motionType, { element: ev.element || null, targetMesh });
+    w.triggerAttackMotion(model, { x: 0, z: -1 }, motionType, { element: ev.element || null, targetMesh, explosion: !!ev.explosion });
   }
   await coopWait(timing.strikeDelayMs);
   if (!coopAlive()) return;

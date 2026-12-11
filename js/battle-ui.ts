@@ -3761,9 +3761,9 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
       if (typeof window.maybeUrchinThornCounterOnAllyHit === 'function') window.maybeUrchinThornCounterOnAllyHit(target, e);
     }
   };
-  const strikeMotion = async (motionUsed: string, targetModel: any, element: string): Promise<void> => {
+  const strikeMotion = async (motionUsed: string, targetModel: any, element: string, explosion: boolean = false): Promise<void> => {
     if (typeof window.triggerAttackMotion === 'function') {
-      window.triggerAttackMotion(mesh, { x: 0, z: 1 }, motionUsed, { element, targetMesh: targetModel });
+      window.triggerAttackMotion(mesh, { x: 0, z: 1 }, motionUsed, { element, targetMesh: targetModel, explosion });
     }
     const totalMotionMs = (typeof window.getAttackMotionDuration === 'function')
       ? window.getAttackMotionDuration(motionUsed, true) : 1150;
@@ -3917,7 +3917,7 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
   // attack / debuff(ダメージ付きデバフもここで処理する)
   const targets = skill.aoe ? alive.slice() : [primaryTarget];
   const motionUsed = (typeof skill.motion === 'string' && skill.motion) ? skill.motion : 'normal';
-  await strikeMotion(motionUsed, findModelFor(primaryTarget), skillElement);
+  await strikeMotion(motionUsed, findModelFor(primaryTarget), skillElement, !!(skill as any).explosion);
   if (!battleState) return;
   const hasDamage = typeof skill.dmgMult === 'number' && skill.dmgMult > 0;
   const hits = Math.max(1, Math.floor(Number(skill.hits) || 1));
@@ -4356,11 +4356,13 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
   if (bossPlanMult !== null) dmg = Math.max(1, Math.round(dmg * bossPlanMult));
 
   // 2026/12/03 修正(cn): useBodySlam はカメラ決定のために上で抽選済み(確率 0.45 は同じ)。ここでは再抽選しない。
+  // 2026/12/11 追加: 爆発系の技は「溜め→爆発→反動」の見せ方を重ねる
+  const explosionFlag = !!(skill && (skill as any).explosion);
   let motionUsed: string;
   if (e.type && e.type.spikeAttack) {
     motionUsed = 'thrust';
     if (typeof window.triggerAttackMotion === 'function') {
-      window.triggerAttackMotion(mesh, { x: 0, z: 1 }, 'thrust', { element: enemyElement, targetMesh: targetModel });
+      window.triggerAttackMotion(mesh, { x: 0, z: 1 }, 'thrust', { element: enemyElement, targetMesh: targetModel, explosion: explosionFlag });
     }
     if (typeof window.spawnUltimateWeaponFX === 'function') {
       window.spawnUltimateWeaponFX(mesh, 'spikes', { x: 0, z: 1 });
@@ -4370,7 +4372,7 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
     const wcfg = window.ULTIMATE_WEAPON_CONFIGS[ultimateMotionStr];
     motionUsed = wcfg ? wcfg.style : 'normal';
     if (typeof window.triggerAttackMotion === 'function') {
-      window.triggerAttackMotion(mesh, { x: 0, z: 1 }, motionUsed, { element: enemyElement, targetMesh: targetModel });
+      window.triggerAttackMotion(mesh, { x: 0, z: 1 }, motionUsed, { element: enemyElement, targetMesh: targetModel, explosion: explosionFlag });
     }
     if (typeof window.spawnUltimateWeaponFX === 'function') {
       window.spawnUltimateWeaponFX(mesh, ultimateMotionStr as any, { x: 0, z: 1 });
@@ -4379,7 +4381,7 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
   } else if (useBodySlam) {
     motionUsed = 'bodyslam';
     if (typeof window.triggerAttackMotion === 'function') {
-      window.triggerAttackMotion(mesh, { x: 0, z: 1 }, 'bodyslam', { element: e.type ? e.type.element : null });
+      window.triggerAttackMotion(mesh, { x: 0, z: 1 }, 'bodyslam', { element: e.type ? e.type.element : null, explosion: explosionFlag });
     }
     dmg = Math.round(dmg * 1.4); // のしかかりは強力
   } else {
@@ -4395,7 +4397,7 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
       motionUsed = window.pickEnemyAttackVariant(e.type, motionUsed, Math.random());
     }
     if (typeof window.triggerAttackMotion === 'function') {
-      window.triggerAttackMotion(mesh, { x: 0, z: 1 }, motionUsed, { element: e.type ? e.type.element : null, targetMesh: targetModel });
+      window.triggerAttackMotion(mesh, { x: 0, z: 1 }, motionUsed, { element: e.type ? e.type.element : null, targetMesh: targetModel, explosion: explosionFlag });
     }
   }
 

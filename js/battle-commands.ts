@@ -2974,7 +2974,7 @@ async function executeCapture(isInsuranceRetry: boolean = false, lockedTarget: B
       ? window.calcRecruitStats(captureBaseHp, !!e.isBoss)
       : { maxHp: Math.round(captureBaseHp * 1.15 * (e.isBoss ? 1.2 : 1)), hp: Math.round(captureBaseHp * 1.15 * (e.isBoss ? 1.2 : 1) * 0.8), atk: Math.round((5 + captureBaseHp / 9) * (e.isBoss ? 1.2 : 1)) };
     // 2026/12/11 統一(試練まわりの仕様衝突点検): EXボス(怒りの〜)を捕獲したとき、
-    // 図鑑・捕獲記録は素の種族名で数える(撃破記録 recordLoreBossDefeat と同じ寄せ方)。
+    // 図鑑・捕獲記録は素の種族名で数える(ボス撃破記録と同じ寄せ方)。
     // 以前は「怒りの〜」のまま記録されていたため、図鑑の捕獲数に数えられず、素の種族が
     // 未捕獲のまま残り、図鑑登録ポップアップも図鑑に無い種族で出ていた。仲間になる個体も
     // 素の種族として迎える(怒りが収まった姿。ステータスは captureBaseHp 基準で従来どおり)。

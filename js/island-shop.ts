@@ -827,11 +827,25 @@ function buyDecorationItem(itemKey: string): void {
  * 手持ち装備(playerEquipInventory)のうち、誰にも装備されていないものだけを売却対象にする。
  * 装備中のものは先にパーティ編成画面で外してから来てね、という案内を出す。
  */
-function renderItemShopSellRows() {
-  const sellable = playerEquipInventory.filter(eq => !eq.equippedTo);
-  const equippedCount = playerEquipInventory.length - sellable.length;
+/**
+ * 2026/12/11 追加(入手経路監査): 売ると二度と手に入らない一回限り装備かどうか。
+ * しんかいのくつ (無限の島30階層の初回制覇のみ)・おうごんのゲートマント
+ * (ボスラッシュ初回制覇のみ)・旅人の守り (難破船3回クリアで1回だけ) が対象。
+ * 他の名前つき装備は未所持判定の抽選・固定表で再入手できるため対象にしない。
+ */
+function isUnsellableEquip(eq: { name?: string; effectEquipKey?: string } | null | undefined): boolean {
+  if (!eq) return false;
+  if (eq.effectEquipKey === 'abyssShoes' || eq.effectEquipKey === 'gateMantle') return true;
+  return eq.name === 'しんかいのくつ' || eq.name === 'おうごんのゲートマント' || eq.name === '旅人の守り';
+}
+window.isUnsellableEquip = isUnsellableEquip;
 
-  if (sellable.length === 0) {
+function renderItemShopSellRows() {
+  const sellable = playerEquipInventory.filter(eq => !eq.equippedTo && !isUnsellableEquip(eq));
+  const unsellable = playerEquipInventory.filter(eq => !eq.equippedTo && isUnsellableEquip(eq));
+  const equippedCount = playerEquipInventory.length - sellable.length - unsellable.length;
+
+  if (sellable.length === 0 && unsellable.length === 0) {
     return `
       <div class="shop-item-row">
         <div>
@@ -841,7 +855,7 @@ function renderItemShopSellRows() {
       </div>`;
   }
 
-  return sellable.map(eq => {
+  const sellableRows = sellable.map(eq => {
     const price = EQUIP_SELL_PRICE_BY_RARITY[eq.rarity as Rarity] || 5;
     const stars = '★'.repeat(eq.rarity);
     return `
@@ -853,6 +867,19 @@ function renderItemShopSellRows() {
         <button class="btn shop-buy-btn btn-sell-equip" data-equip-id="${eq.id}">${price}コインで売る</button>
       </div>`;
   }).join('');
+  // 一回限り装備は売れないことを見せて、理由も添える (ボタンは無効表示)
+  const unsellableRows = unsellable.map(eq => {
+    const stars = '★'.repeat(eq.rarity);
+    return `
+      <div class="shop-item-row">
+        <div>
+          <div class="shop-item-name">${eq.name}</div>
+          <div class="shop-item-desc">${stars} HP+${eq.hpBonus} 攻撃力+${eq.atkBonus}（限定品のため売れないよ）</div>
+        </div>
+        <button class="btn shop-buy-btn" disabled>売れない</button>
+      </div>`;
+  }).join('');
+  return sellableRows + unsellableRows;
 }
 
 /** 装備1個を売却してコインに変える */
@@ -861,12 +888,21 @@ function sellEquipItem(equipId: number) {
   if (idx === -1) return;
   const eq = playerEquipInventory[idx]!;
   if (eq.equippedTo) return; // 装備中は売れない(念のための二重チェック)
+  // 2026/12/11 追加(入手経路監査): 一回限り装備は売ると再入手できないため売らない
+  const unsellable = (typeof isUnsellableEquip === 'function')
+    ? isUnsellableEquip(eq)
+    : (eq.name === '旅人の守り' || eq.effectEquipKey === 'abyssShoes' || eq.effectEquipKey === 'gateMantle');
+  if (unsellable) {
+    if (typeof showToast === 'function') showToast(`${eq.name} は限定品のため売れないよ`);
+    return;
+  }
 
   const price = EQUIP_SELL_PRICE_BY_RARITY[eq.rarity as Rarity] || 5;
   const doSell = () => {
     // 確認中に装備状態が変わっていたら売らない(再チェック)
     const at = playerEquipInventory.findIndex(e => String(e.id) === String(equipId));
     if (at === -1 || playerEquipInventory[at]!.equippedTo) return;
+    if (typeof isUnsellableEquip === 'function' && isUnsellableEquip(playerEquipInventory[at]!)) return;
     playerEquipInventory.splice(at, 1);
     coins += price;
     if (typeof SFX !== 'undefined' && typeof SFX.coin === 'function') SFX.coin(); // 2026/12/04 SE監査: 売買の成立音(他のコイン場面と同じ)

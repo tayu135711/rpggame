@@ -2914,7 +2914,7 @@ const stageDioramaUrlCache: Record<number, string> = {};
 
 // 各ステージの出現代表モンスター(ENEMY_TYPESのインデックス)
 const STAGE_PREVIEW_MONSTERS: Record<number, [number, number]> = {
-  1:  [0, 3],   // ケーキのしま: チョコドロップ, いちごタルト姫
+  1:  [0, 2],   // ケーキのしま: チョコドロップ, ドーナツリング (2026/12/11 変更: いちごタルト姫はフィールド出現が無いため実際に出現する種へ)
   2:  [6, 7],   // わがしのしま: 大福おばけ, たい焼き忍者
   3:  [10, 11], // フルーツパーラー: いちごスライム, パイナップル鎧武者
   4:  [14, 15], // カニ軍団: カニマン, ケガ二マン
@@ -2940,7 +2940,7 @@ const STAGE_PREVIEW_MONSTERS: Record<number, [number, number]> = {
 // 2026/11/17 追加: 「そのステージにモンスターが住んでいる」感じを出すための群れ(手前の2体のうしろに並ぶ)。
 // ENEMY_TYPESのインデックス。ボス級は入れない。足りないステージは同じ種類を何体か並べる。
 const STAGE_PREVIEW_CROWD: Record<number, number[]> = {
-  1:  [2, 4, 0, 3],
+  1:  [2, 4, 0, 4],
   2:  [8, 6, 7],
   3:  [12, 10, 11],
   4:  [14, 15, 14, 15],
@@ -3145,7 +3145,7 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
   const enemyTypes = (window as any).ENEMY_TYPES;
   if (!enemyTypes) return null;
 
-  const pair = STAGE_PREVIEW_MONSTERS[stageNo] || [0, 3];
+  const pair = STAGE_PREVIEW_MONSTERS[stageNo] || [0, 2];
   const type1 = enemyTypes[pair[0]];
   const type2 = enemyTypes[pair[1]];
   if (!type1 || !type2) return null;

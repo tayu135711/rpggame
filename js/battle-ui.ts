@@ -279,10 +279,38 @@ function bossDefeatCountForCapture(e: any): number {
       for (const [stageNo, bossIdx] of Object.entries(STAGE_BOSS_TYPE_IDX)) {
         if (bossIdx === idx && isStageCleared(Number(stageNo))) { n = 1; break; }
       }
+      // 2026/12/11 追加(衛兵ボスの捕獲ロック): STAGE_BOSS_TYPE_IDX に無い
+      // 衛兵隊長 (idx36〜38、ステージ9) とおにぎりロード (idx40、ステージ11) も、
+      // そのステージをクリア済みなら「1回は倒した」として扱う (旧セーブ補い)
+      if (n <= 0 && idx >= 36 && idx <= 38 && isStageCleared(9)) n = 1;
+      if (n <= 0 && idx === 40 && isStageCleared(11)) n = 1;
     }
   }
   return n;
 }
+
+/**
+ * 2026/12/11 追加(衛兵ボスの捕獲ロック): その敵の種が「ボスの種」かどうか。
+ * ステージボス (STAGE_BOSS_TYPE_IDX) と、表に無い衛兵隊長3種 (idx36〜38)・
+ * おにぎりロード (idx40) が対象。図鑑の未捕獲ボス案内 (island-dex.ts) と同じ集合。
+ * isGuardBoss は通常種の守り配置 (隠し部屋の番人・もち兵隊) や板チョコにも
+ * 付くため、捕獲ロックは種で絞って通常種を巻き込まないようにする。
+ */
+function isBossSpeciesForCapture(e: any): boolean {
+  if (!e || !e.type || typeof e.type.name !== 'string') return false;
+  const base = e.type.name.startsWith('怒りの') ? e.type.name.slice('怒りの'.length) : e.type.name;
+  let idx = typeof e.enemyTypeIdx === 'number' ? e.enemyTypeIdx : -1;
+  if (idx < 0 && typeof ENEMY_TYPES !== 'undefined') {
+    idx = ENEMY_TYPES.findIndex((t: any) => t && t.name === base);
+  }
+  if (idx >= 36 && idx <= 38) return true;
+  if (idx === 40) return true;
+  if (idx >= 0 && typeof STAGE_BOSS_TYPE_IDX !== 'undefined') {
+    return Object.values(STAGE_BOSS_TYPE_IDX).includes(idx);
+  }
+  return false;
+}
+(window as any).isBossSpeciesForCapture = isBossSpeciesForCapture;
 
 /**
  * 2026/12/11 追加: ボスは初回の戦闘では捕獲できず、1回倒したあとの再戦で捕獲できる。
@@ -292,7 +320,11 @@ function bossDefeatCountForCapture(e: any): number {
  */
 function isBossCaptureLocked(e: any): boolean {
   if (!e || !e.type) return false;
-  if (!e.isBoss && !e.isExBoss) return false;
+  // 2026/12/11 変更(入手経路監査): 衛兵ボス (カニ衛兵隊長・壱/弐/参) は実配置では
+  // isGuardBoss のみで isBoss が付かないため、判定から漏れて初回から捕獲できていた。
+  // 「衛兵ボス含む全ボスは初回捕獲不可」の決定に合わせ、ボスの種である守り配置も含める。
+  const guardBoss = !!e.isGuardBoss && isBossSpeciesForCapture(e);
+  if (!e.isBoss && !e.isExBoss && !guardBoss) return false;
   if (e.type.uncatchable) return false;
   return bossDefeatCountForCapture(e) <= 0;
 }
@@ -2217,7 +2249,7 @@ function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = fals
   if (captureGuideBattle) {
     if (group.some((en: any) => isBossCaptureLocked(en))) {
       log('ボスは まだ 弁当につめられない！ 1回 たおして、もういちど たたかうと つかまえられるよ！');
-    } else if (group.some((en: any) => en && (en.isBoss || en.isExBoss) && en.type && !en.type.uncatchable)) {
+    } else if (group.some((en: any) => en && (en.isBoss || en.isExBoss || (en.isGuardBoss && isBossSpeciesForCapture(en))) && en.type && !en.type.uncatchable)) {
       log('このボスは 弁当につめられるよ！ 弱らせて チャンスをねらおう！');
     }
   }

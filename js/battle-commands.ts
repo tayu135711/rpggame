@@ -2648,7 +2648,13 @@ window.maybeDropSignatureEquip = maybeDropSignatureEquip;
  */
 function recordLoreBossDefeatForEnemy(e: BattleEnemy): void {
   if (!e || !e.type) return;
-  if (!e.isBoss && !e.isExBoss) return;
+  // 2026/12/11 変更(衛兵ボスの捕獲ロック): 衛兵隊長 (isGuardBoss のボスの種) の
+  // 撃破も記録する。記録が無いと初回捕獲ロックが永久に解けない。
+  // 通常種の守り配置・板チョコは isBossSpeciesForCapture で除く。
+  const guardBossSpecies = !!(e as any).isGuardBoss
+    && typeof (window as any).isBossSpeciesForCapture === 'function'
+    && (window as any).isBossSpeciesForCapture(e);
+  if (!e.isBoss && !e.isExBoss && !guardBossSpecies) return;
   if ((e as any).isTrainerBattle) return;
   if (typeof window !== 'undefined' && typeof window.recordLoreBossDefeat === 'function') {
     window.recordLoreBossDefeat(e.type.name);

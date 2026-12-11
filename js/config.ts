@@ -741,7 +741,9 @@ const SKILL_CHANGE_EQUIP_DEFS: SkillChangeEquipDef[] = [
   },
   {
     key: 'matchingRibbon', name: 'おそろいのリボン', part: '頭', rarity: 4,
-    forChara: 'sweetPotato', charaName: 'スイートポテト', minStage: 14,
+    // 2026/12/11 変更(入手経路監査): 目玉枠を出せる金の宝箱は村のお礼金箱
+    // (実効ステージ最大13) しか無く、minStage14 では入手不能だったため13へ下げた
+    forChara: 'sweetPotato', charaName: 'スイートポテト', minStage: 13,
     // みんな応援！ (全体バフ/MP10) → 全体回復への役割転換。
     // 回復量は既存の全体回復 いやしのしずく (最大HPの32%/MP9) の 0.94倍に収め、
     // 「バフを失う代わりに回復できる」選択肢として位置づける。

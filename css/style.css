@@ -12297,6 +12297,66 @@ body:has(#battle-overlay[style*="flex"]) #toast {
 #fusion-shop-list-panel .fusion-cell-sub { font-size: var(--fs-xs); }
 #fusion-shop-list-panel .fusion-empty-msg { grid-column: 1 / -1; font-size: 12px; }
 #fusion-shop-list-panel .fusion-result-note { min-height: 16px; margin: -4px 0 8px; font-size: 12px; font-weight: 800; text-align: center; color: var(--plum); }
+/* 2026/12/11 修正(実機指摘): パネルと候補グリッドの二重スクロールで候補カードが
+   画面下で切れていたため、パネルは固定し候補グリッドだけをスクロールさせる。
+   所持金・A/B枠・合成ボタン・候補の見出しは常に見える。 */
+#fusion-shop-list-panel {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  height: min(64vh, calc(100dvh - 205px));
+  max-height: none;
+}
+/* 固定部分(所持金・A/B枠・合成ボタン・見出し)を詰めて、候補グリッドの面積を確保する */
+#fusion-shop-list-panel .shop-wallet-note { margin-bottom: 6px; padding: 4px 8px; }
+#fusion-shop-list-panel .fusion-slots-row { margin: 0 0 6px; }
+#fusion-shop-list-panel .fusion-slot-empty { min-height: 56px; }
+#fusion-shop-list-panel .fusion-slot-filled {
+  display: grid;
+  grid-template-columns: 44px 1fr;
+  grid-template-rows: auto auto;
+  align-items: center;
+  column-gap: 6px;
+  padding: 4px 8px;
+  position: relative;
+  text-align: left;
+}
+#fusion-shop-list-panel .fusion-slot-filled .fusion-slot-icon { grid-row: 1 / 3; width: 44px; height: 44px; }
+#fusion-shop-list-panel .fusion-slot-filled .fusion-slot-label { position: absolute; top: 2px; left: 6px; font-size: 9px; }
+#fusion-shop-list-panel .fusion-slot-filled .fusion-slot-name { text-align: left; }
+#fusion-shop-list-panel .fusion-slot-filled .fusion-slot-sub { text-align: left; }
+#fusion-shop-list-panel .fusion-exec-row { padding: 6px 10px; margin-bottom: 4px; }
+#fusion-shop-list-panel .fusion-exec-row .shop-item-desc { font-size: 11px; line-height: 1.35; }
+#fusion-shop-list-panel .fusion-result-note { margin: 0; }
+#fusion-shop-list-panel .fusion-result-note:empty { display: none; }
+#fusion-shop-list-panel .shop-section-title { margin: 2px 0 4px; padding: 4px 8px; }
+#fusion-shop-list {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+#fusion-shop-list > * { flex: 0 0 auto; }
+#fusion-shop-list-panel .fusion-grid {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  align-content: start;
+  margin-bottom: 4px;
+}
+#fusion-shop-list-panel .fusion-grid-scrollable {
+  -webkit-mask-image: linear-gradient(180deg, black 90%, transparent 100%);
+  mask-image: linear-gradient(180deg, black 90%, transparent 100%);
+}
+.fusion-scroll-hint {
+  text-align: center;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--plum);
+  padding-top: 2px;
+}
 
 /* 祭壇の案内パネルを、下・小さめにする (2026/10/23 変更)。上に出すと、鳥居の額(名札)に重なって読めなかった */
 #altar-info {
@@ -15795,8 +15855,26 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
     bottom: max(16px, env(safe-area-inset-bottom));
     transform: none;
   }
-  /* 合成屋の候補グリッドは横向きではパネル側のスクロールに任せ、二重スクロールをやめる */
+  /* 合成屋は横向きでも候補グリッドだけをスクロールさせる (2026/12/11: 二重スクロール解消) */
+  #fusion-shop-list-panel { height: auto; }
   #fusion-shop-list-panel .fusion-grid { max-height: none; }
+  #fusion-shop-list-panel .fusion-slots-row { margin: 0 0 6px; }
+  #fusion-shop-list-panel .fusion-slot-empty { min-height: 48px; }
+  #fusion-shop-list-panel .fusion-slot-icon { width: 36px; height: 36px; }
+  #fusion-shop-list-panel .fusion-slot-filled { grid-template-columns: 36px 1fr; }
+  #fusion-shop-list-panel .fusion-cell { padding: 4px 3px; }
+  #fusion-shop-list-panel .fusion-cell-icon { width: 32px; height: 32px; }
+  /* 2026/12/11: 横持ちの高さ360pxでも候補が1行以上見えるよう固定部分をさらに詰める */
+  #fusion-shop-list-panel { padding: 8px 10px; }
+  #fusion-shop-list-panel .shop-wallet-note { margin-bottom: 4px; padding: 2px 6px; font-size: 11px; }
+  #fusion-shop-list-panel .fusion-slots-row { margin: 0 0 4px; }
+  #fusion-shop-list-panel .fusion-slot-empty { min-height: 40px; }
+  #fusion-shop-list-panel .fusion-exec-row { padding: 4px 8px; margin-bottom: 2px; flex-wrap: nowrap; }
+  #fusion-shop-list-panel .fusion-exec-row .shop-buy-btn { flex: 0 0 auto; font-size: 11px; padding: 6px 8px; }
+  #fusion-shop-list-panel .fusion-exec-row .shop-item-desc { font-size: 10px; line-height: 1.3; }
+  #fusion-shop-list-panel .shop-section-title { margin: 0 0 2px; padding: 2px 6px; font-size: 11px; }
+  #fusion-shop-list-panel .fusion-cell-name { font-size: 11px; }
+  #fusion-shop-list-panel .fusion-cell-sub { font-size: 10px; }
   /* 2026/12/04 追加: 横向きでは行・ボタン・ヘッダーの余白を少し詰め、
      一画面で見える品数を増やす(タップ高さは .btn 基本の min-height:44px、
      文字サイズは土台ルールの下限12pxをそのまま使う) */
@@ -16142,7 +16220,8 @@ body.field-ui-blocked #hud {
   .shop-list-panel { width: min(900px, 94vw); padding: 18px 20px; }
   #shop-list-panel { max-height: 36vh; }
   #diamond-shop-list-panel { max-height: 36vh; }
-  #fusion-shop-list-panel { max-height: 46vh; }
+  /* 2026/12/11: 候補グリッドだけスクロール。幅は棚の飾りが半端に切れないよう少し狭める */
+  #fusion-shop-list-panel { height: min(62vh, calc(100dvh - 210px)); max-height: none; width: min(780px, 92vw); }
   #item-shop-list {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));

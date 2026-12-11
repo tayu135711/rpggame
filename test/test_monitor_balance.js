@@ -61,8 +61,10 @@ check('イカ商人クイズの再提示も時計戻しで復活しない', shop
 check('BGM_LOOP_POINTS 表がある', audioSrc.includes('const BGM_LOOP_POINTS'));
 const loopEntries = [...audioSrc.matchAll(/'([a-z0-9_]+\.bin)': \{ start: ([\d.]+), end: ([\d.]+) \}/g)];
 // 2026/12/11 音の仕上げ: 無音再測で stage_clear のループ点を追加し22曲分になった
-check('ループポイントが22曲分ある', loopEntries.length === 22, String(loopEntries.length));
+// 2026/12/11 しんかい封印海域BGM: Depthborn (sail_area4.bin) のループ点を追加し23曲分になった
+check('ループポイントが23曲分ある', loopEntries.length === 23, String(loopEntries.length));
 check('stage_clear の継ぎ目(頭0.104秒・末尾0.380秒)が対象に入っている', audioSrc.includes("'stage_clear.bin': { start: 0.104, end: 10.570 }"));
+check('sail_area4 (Depthborn) の継ぎ目(頭0.382秒・末尾117.963秒)が対象に入っている', audioSrc.includes("'sail_area4.bin': { start: 0.382, end: 117.963 }"));
 check('全ループポイントで start < end', loopEntries.every(m => Number(m[2]) < Number(m[3])));
 check('battle の継ぎ目(約2.1秒)が対象に入っている', audioSrc.includes("'battle.bin': { start: 0.297, end: 211.267 }"));
 check('ループポイント適用時は el.loop=false で制御する', audioSrc.includes('el.loop = false; // 継ぎ目は watcher / ended ハンドラで制御する'));

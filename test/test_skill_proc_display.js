@@ -154,11 +154,14 @@ function parseSkills(src, srcName) {
       aoe: /aoe: true/.test(chunk),
       bindTarget: /bindTarget: true/.test(chunk) ? true : undefined,
       atkDebuffMult: num('atkDebuffMult'),
+      defDebuffMult: num('defDebuffMult'),
+      spdDebuffMult: num('spdDebuffMult'),
       hitRate: num('hitRate'),
       confuseChance: num('confuseChance'),
       angerChance: num('angerChance'),
       glareChance: num('glareChance'),
       poisonChance: num('poisonChance'),
+      burnChance: num('burnChance'),
       critChance: num('critChance'),
       desc: descM ? descM[1] : '',
     });
@@ -177,7 +180,7 @@ check('味方技の定義を60件以上拾えた', allSkills.length >= 60, Strin
 function expectedLabel(skill) {
   const parts = [];
   const pct = (r) => Math.round(r * 100);
-  if (skill.bindTarget || typeof skill.atkDebuffMult === 'number') {
+  if (skill.bindTarget || typeof skill.atkDebuffMult === 'number' || typeof skill.defDebuffMult === 'number' || typeof skill.spdDebuffMult === 'number') {
     const rate = typeof skill.hitRate === 'number' ? skill.hitRate : 1;
     if (rate >= 1) parts.push('【必中】');
     else if (skill.role === 'debuff' && skill.target === 'all') parts.push(`【対象ごとに ${pct(rate)}%】`);
@@ -186,7 +189,7 @@ function expectedLabel(skill) {
   const statusPerTarget = skill.target === 'all' || skill.aoe;
   const statuses = [
     ['こんらん', skill.confuseChance], ['おこり', skill.angerChance],
-    ['にらみ', skill.glareChance], ['どく', skill.poisonChance],
+    ['にらみ', skill.glareChance], ['どく', skill.poisonChance], ['やけど', skill.burnChance],
   ];
   statuses.forEach(([word, rate]) => {
     if (typeof rate === 'number' && rate > 0) {
@@ -227,7 +230,7 @@ check('さかなダンス は【こんらん 40%】', labelOf('さかなダン�
 check('ゆうきの連撃 は【会心+10%】', labelOf('ゆうきの連撃') === '【会心+10%】', labelOf('ゆうきの連撃'));
 check('のろいのことば は【95%】', labelOf('のろいのことば') === '【95%】', labelOf('のろいのことば'));
 check('もちもちバインド は【必中】', labelOf('もちもちバインド') === '【必中】', labelOf('もちもちバインド'));
-check('あんこ幻惑の術 は【95%】【こんらん 50%】', labelOf('あんこ幻惑の術') === '【95%】【こんらん 50%】', labelOf('あんこ幻惑の術'));
+check('期限切れのにおい は【対象ごとに 85%】【こんらん 対象ごとに 20%】', labelOf('期限切れのにおい') === '【対象ごとに 85%】【こんらん 対象ごとに 20%】', labelOf('期限切れのにおい'));
 check('にんにく煙幕・大 は【対象ごとに 85%】【どく 対象ごとに 40%】', labelOf('にんにく煙幕・大') === '【対象ごとに 85%】【どく 対象ごとに 40%】', labelOf('にんにく煙幕・大'));
 check('極上パリッと煙幕 は【対象ごとに 80%】', labelOf('極上パリッと煙幕') === '【対象ごとに 80%】', labelOf('極上パリッと煙幕'));
 check('大トロいっせん は【にらみ 25%】【会心+30%】', labelOf('大トロいっせん') === '【にらみ 25%】【会心+30%】', labelOf('大トロいっせん'));
@@ -236,8 +239,8 @@ check('秘剣・極上赤身斬り は【会心+50%】', labelOf('秘剣・極�
 check('にじみラクガキ は【95%】', labelOf('にじみラクガキ') === '【95%】', labelOf('にじみラクガキ'));
 check('からみつきラクガキ は【必中】', labelOf('からみつきラクガキ') === '【必中】', labelOf('からみつきラクガキ'));
 check('するどいラクガキ は【会心+20%】', labelOf('するどいラクガキ') === '【会心+20%】', labelOf('するどいラクガキ'));
-check('カビまみれ は【95%】', labelOf('カビまみれ') === '【95%】', labelOf('カビまみれ'));
-check('カビの王剣 は【会心+20%】', labelOf('カビの王剣') === '【会心+20%】', labelOf('カビの王剣'));
+check('カビまみれ は【95%】【どく 30%】', labelOf('カビまみれ') === '【95%】【どく 30%】', labelOf('カビまみれ'));
+check('カビの王剣 は【会心+25%】', labelOf('カビの王剣') === '【会心+25%】', labelOf('カビの王剣'));
 check('いやしのしずく は表示なし', labelOf('いやしのしずく') === '', labelOf('いやしのしずく'));
 check('ゆうきの一撃 は表示なし', labelOf('ゆうきの一撃') === '', labelOf('ゆうきの一撃'));
 check('みんな応援！ は表示なし', labelOf('みんな応援！') === '', labelOf('みんな応援！'));

@@ -50,7 +50,7 @@ const CLOUD_STATE_KEY = 'kuutabi_cloud_v1';
 // サーバー側の forceUpdateBelow / minClientVersion はこの値と比較され、
 // 古すぎるクライアントは cloudCommStopped で同期を止められる。上げ忘れは
 // test_save_version_guard.js の pins(package.json との一致)で固定する。
-const CLOUD_CLIENT_VERSION = '1.1.0';
+const CLOUD_CLIENT_VERSION = '1.2.0';
 
 // 2026/12/10 追加: サーバーのセーブが未来版のときの案内(セッションに1回だけ)。
 // 未来版セーブは取り込みも上書きもせず、同期を止めたまま更新を案内する。
@@ -127,6 +127,11 @@ function cloudSaveState(state: CloudState): void {
 let cloudState: CloudState = cloudLoadState();
 let cloudStatus: string = 'local'; // local | syncing | synced | offline | stopped | transferred | conflict
 let cloudSyncInFlight = false;
+// 2026/12/11 追加(安定性試験で検出): 「この端末の続きで上書き」処理の実行中。
+// 処理中は定期同期PUTを止め、進行中のPUTが終わってから上書きする。
+// 止めないと古いrevisionの定期PUTが409になり、上書きPUTが実行中PUTに
+// 飲み込まれて選択ダイアログが再表示される競合が起きる。
+let cloudForceOverwriteInFlight = false;
 let cloudSyncTimer: number | null = null;
 let cloudLatestSaveData: string | null = null;
 let cloudRetryAt = 0;
@@ -328,9 +333,18 @@ function cloudScheduleSync(delayMs: number): void {
   }, delayMs);
 }
 
-async function cloudSyncNow(force = false): Promise<void> {
+async function cloudSyncNow(force = false, fromForceOverwrite = false): Promise<void> {
   if (cloudCommStopped) return;
-  if (cloudSyncInFlight) return;
+  // 上書き処理中は他の同期を止める(上書き側のPUTだけを通す)
+  if (cloudForceOverwriteInFlight && !fromForceOverwrite) return;
+  if (cloudSyncInFlight) {
+    if (!force) return;
+    // 強制同期は進行中のPUTが終わるまで待ってから送る(飲み込まれ防止)
+    for (let i = 0; i < 300 && cloudSyncInFlight; i++) {
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    if (cloudSyncInFlight) return;
+  }
   if (!cloudState.deviceId || cloudState.transferred) return;
   if (cloudConflictPending) return;
   // 2026/12/09 追加: 引き継ぎ後の取り込みが終わるまではPUTを出さない。
@@ -414,7 +428,8 @@ async function cloudSyncNow(force = false): Promise<void> {
       cloudConflictPending = true;
       if (cloudSyncTimer !== null) { window.clearTimeout(cloudSyncTimer); cloudSyncTimer = null; }
       cloudSetStatus('conflict');
-      void cloudShowConflictDialog();
+      // 上書き処理中は上書き側が解消するため、選択ダイアログを重ねて出さない
+      if (!cloudForceOverwriteInFlight) void cloudShowConflictDialog();
       return;
     }
     // 2026/12/10 追加: サーバーが古いクライアントとして拒否した409は、
@@ -1267,14 +1282,20 @@ async function cloudShowConflictDialog(notice?: string): Promise<void> {
 }
 
 async function cloudForceOverwrite(): Promise<void> {
-  if (!cloudState.deviceId) return;
-  cloudConflictPending = false;
-  // この端末のセーブで上書きする選択は、引き継ぎの取り込み待ちより優先する
-  cloudState.redeemAdoptPending = false;
-  // 取り込みガードもこの選択で解く(この端末のセーブを正として送る)
-  cloudClearServerAdoptPending();
-  cloudSaveState(cloudState);
+  if (!cloudState.deviceId || cloudForceOverwriteInFlight) return;
+  cloudForceOverwriteInFlight = true;
   try {
+    // 進行中の同期PUTが終わるまで待つ。待たずに進むと古いrevisionの
+    // 定期PUTが409になり、上書きPUTが実行中PUTに飲み込まれる(2026/12/11 検出)
+    for (let i = 0; i < 300 && cloudSyncInFlight; i++) {
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    cloudConflictPending = false;
+    // この端末のセーブで上書きする選択は、引き継ぎの取り込み待ちより優先する
+    cloudState.redeemAdoptPending = false;
+    // 取り込みガードもこの選択で解く(この端末のセーブを正として送る)
+    cloudClearServerAdoptPending();
+    cloudSaveState(cloudState);
     const current = await cloudApi('GET', '/api/v1/saves/me', undefined, cloudState.deviceId);
     // 2026/12/10 追加: サーバーのセーブが未来版のときは上書きしない。
     // 古い形式で上書きすると新しい項目が消えるため、競合状態に戻して案内する。
@@ -1284,9 +1305,13 @@ async function cloudForceOverwrite(): Promise<void> {
     }
     cloudState.lastRevision = current.status === 200 ? Number(current.body.revision) || 0 : 0;
     cloudSaveState(cloudState);
-    await cloudSyncNow(true);
+    // GET待ちの間に競合状態が立っていても、上書きの選択が優先する
+    cloudConflictPending = false;
+    await cloudSyncNow(true, true);
   } catch (err) {
     cloudSetStatus('offline');
+  } finally {
+    cloudForceOverwriteInFlight = false;
   }
 }
 

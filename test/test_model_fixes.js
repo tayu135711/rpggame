@@ -133,6 +133,10 @@ console.log('--- 1) おにぎりロード ---');
 {
   const g = ctx.buildOnigiriLord();
   const ms = meshes(g);
+  // 武器と腕の登録(攻撃モーションで槌と腕が振れる)
+  check('槌が武器として登録されている', !!g.userData.weaponMesh && g.userData.weaponKind === 'hammer');
+  check('両腕が肩軸で登録されている', !!g.userData.armL && !!g.userData.armR);
+  check('槌は左腕の握りにある', !!g.userData.weaponMesh && g.userData.weaponMesh.parent === g.userData.armL);
   // 体は3面の三角柱で、60°回して平らな面を正面に
   const body = ms.filter((o) => o.geometry.type === 'CylinderGeometry' && approx(geoParam(o, 'height'), 1.65) && approx(o.position.y, 1.05));
   check('おにぎりロードの体がある', body.length === 1);

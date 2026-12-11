@@ -128,7 +128,7 @@ check('PvPの通常攻撃は対象が倒れていたら次の生存者へ流れ�
   && pvpSrc.includes('tauntRedirect(side, resolvedTargetIdx)'));
 check('PvPの敵単体技は対象が倒れていたら次の生存者へ流れる',
   pvpSrc.includes('enemyTargetIdx = opp.fighters.findIndex((fighter) => fighter.hp > 0);')
-  && pvpSrc.includes('applyDamage(side, action.fighterIdx, oppSide, enemyTargetIdx, skill)'));
+  && pvpSrc.includes('applyDamage(side, action.fighterIdx, oppSide, enemyTargetIdx, skill, undefined, { chargeFire })'));
 check('PvPの味方対象技(回復・蘇生)は対象を流さない',
   /case 'fainted':[\s\S]{0,200}\? \[action\.targetIdx!\]/.test(pvpSrc));
 

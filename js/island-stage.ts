@@ -59,6 +59,97 @@ movableDecorationTargets.forEach((target: any) => {
     (window as any).registerIslandDynamicObstacle(key, target.x, target.z, target.radius);
   }
 });
+// 2026/12/11 追加(実機指摘: みはらし台の斜めの板に主人公がめり込む):
+// 島の歩ける面の高さ。みはらし台のスロープと床、感謝の広場の台座、桟橋の板の
+// 上では足元をその高さに合わせ、段差が大きすぎる場所(床の縁・手すり・板の横)は
+// 歩いて越えられないようにする。主人公の y は今まで常に 0 だったため、
+// スロープの上に立つと体が板にめり込んでいた。
+const ISLAND_STEP_LIMIT = 0.35; // 歩いて越えられる段差の上限(これを超えると壁扱い)
+interface IslandLookoutSurface { key: string; x: number; z: number; rotY: number }
+const islandLookoutSurfaces: IslandLookoutSurface[] = [];
+(window as any).registerIslandLookoutSurface = (key: string, x: number, z: number, rotY: number) => {
+  const existing = islandLookoutSurfaces.find(s => s.key === key);
+  if (existing) { existing.x = x; existing.z = z; existing.rotY = rotY; }
+  else islandLookoutSurfaces.push({ key, x, z, rotY });
+};
+(window as any).unregisterIslandLookoutSurface = (key: string) => {
+  const index = islandLookoutSurfaces.findIndex(s => s.key === key);
+  if (index >= 0) islandLookoutSurfaces.splice(index, 1);
+};
+// みはらし台のローカル座標での足元の高さ(models-scenery.ts buildLookoutPlatform の寸法):
+// 床は上面 y=1.21・|x|<=1.35・-1.35<=z<=1.35。スロープは幅0.9の板で、上面は
+// z=1.35 で y=1.21、z=3.25 で y≒0.06 の直線(板の中心 y=0.565・傾き tan(0.544)≒0.606)。
+const LOOKOUT_FLOOR_TOP_Y = 1.21;
+const LOOKOUT_FLOOR_HALF = 1.35;
+const LOOKOUT_SLOPE_HALF_WIDTH = 0.5; // 板の半幅0.45+少しだけ
+const LOOKOUT_SLOPE_GUARD_HALF_WIDTH = 0.85; // 板の横に体がかからないための余白
+function islandLookoutSlopeTopY(lz: number): number {
+  return Math.max(0, 0.635 + (2.3 - lz) * 0.606);
+}
+function islandLookoutLocalHeight(lx: number, lz: number): number {
+  if (Math.abs(lx) <= LOOKOUT_FLOOR_HALF && lz >= -LOOKOUT_FLOOR_HALF && lz <= LOOKOUT_FLOOR_HALF) {
+    return LOOKOUT_FLOOR_TOP_Y;
+  }
+  if (Math.abs(lx) <= LOOKOUT_SLOPE_HALF_WIDTH && lz > LOOKOUT_FLOOR_HALF && lz <= 3.35) {
+    return islandLookoutSlopeTopY(lz);
+  }
+  return 0;
+}
+// 板の横・床の下へ体が入らないよう、足元より広い範囲で「越えられない高さ」を返す
+function islandLookoutLocalGuardHeight(lx: number, lz: number): number {
+  if (Math.abs(lx) <= LOOKOUT_FLOOR_HALF + 0.3 && lz >= -LOOKOUT_FLOOR_HALF - 0.3 && lz <= LOOKOUT_FLOOR_HALF) {
+    return LOOKOUT_FLOOR_TOP_Y;
+  }
+  if (Math.abs(lx) <= LOOKOUT_SLOPE_GUARD_HALF_WIDTH && lz > LOOKOUT_FLOOR_HALF && lz <= 3.35) {
+    return islandLookoutSlopeTopY(lz);
+  }
+  return 0;
+}
+function islandLookoutToLocal(surface: IslandLookoutSurface, x: number, z: number): { lx: number; lz: number } {
+  const dx = x - surface.x, dz = z - surface.z;
+  const cos = Math.cos(surface.rotY), sin = Math.sin(surface.rotY);
+  return { lx: dx * cos - dz * sin, lz: dx * sin + dz * cos };
+}
+// 感謝の広場(フェーズC、中心 (0, 12.6)・台座の上面 y=0.12・半径1.6)
+const ISLAND_PLAZA_CENTER = { x: 0, z: 12.6 };
+let islandPlazaBuilt = false;
+(window as any).markIslandPlazaBuilt = () => { islandPlazaBuilt = true; };
+function getIslandGroundHeightAt(x: number, z: number): number {
+  let height = 0;
+  // 桟橋の板の上面(釣り桟橋 y=0.07 / 港の桟橋 y=0.06)
+  if (typeof isOnFishingDock === 'function' && isOnFishingDock(x, z)) height = Math.max(height, 0.07);
+  if (typeof isOnPortDock === 'function' && isOnPortDock(x, z)) height = Math.max(height, 0.06);
+  if (islandPlazaBuilt && Math.hypot(x - ISLAND_PLAZA_CENTER.x, z - ISLAND_PLAZA_CENTER.z) <= 1.6) {
+    height = Math.max(height, 0.12);
+  }
+  for (const surface of islandLookoutSurfaces) {
+    const { lx, lz } = islandLookoutToLocal(surface, x, z);
+    height = Math.max(height, islandLookoutLocalHeight(lx, lz));
+  }
+  return height;
+}
+function getIslandGuardHeightAt(x: number, z: number): number {
+  let height = getIslandGroundHeightAt(x, z);
+  for (const surface of islandLookoutSurfaces) {
+    const { lx, lz } = islandLookoutToLocal(surface, x, z);
+    height = Math.max(height, islandLookoutLocalGuardHeight(lx, lz));
+  }
+  return height;
+}
+// from の高さから to へ歩いて移れるか(上りも下りも段差の上限まで)
+function canIslandStepTo(fromHeight: number, toX: number, toZ: number): boolean {
+  const toHeight = getIslandGroundHeightAt(toX, toZ);
+  if (toHeight - fromHeight > ISLAND_STEP_LIMIT) return false;
+  if (fromHeight - toHeight > ISLAND_STEP_LIMIT) return false;
+  // 板の横や床の下のように、足元は低くても体がかかる場所へは入らない
+  if (getIslandGuardHeightAt(toX, toZ) - fromHeight > ISLAND_STEP_LIMIT) return false;
+  return true;
+}
+(window as any).getIslandGroundHeightAt = getIslandGroundHeightAt;
+(window as any).canIslandStepTo = canIslandStepTo;
+(window as any).islandLookoutLocalHeight = islandLookoutLocalHeight;
+(window as any).islandLookoutLocalGuardHeight = islandLookoutLocalGuardHeight;
+
 function collidesWithIslandObstacles(x: number, z: number, margin = 0.42, fromX?: number, fromZ?: number) {
   // 2026/12/09 追加(詰み防止): すでに障害物の内側にいる(出現・飾りの移動などで
   // 入ってしまった)ときは、めり込みが深くならない動きだけは許す。村の壁
@@ -1271,13 +1362,15 @@ function updateIslandPlayer(dt: number) {
     let nx = islandPlayer.position.x;
     let nz = islandPlayer.position.z;
     let movedX = false, movedZ = false;
+    // 2026/12/11 追加: スロープや床のような段差は、越えられる高さのときだけ進める
+    const fromHeight = getIslandGroundHeightAt(nx, nz);
     const tryX = nx + moveX;
-    if (!collidesWithIslandObstacles(tryX, nz, 0.42, nx, nz)) {
+    if (!collidesWithIslandObstacles(tryX, nz, 0.42, nx, nz) && canIslandStepTo(fromHeight, tryX, nz)) {
       nx = tryX;
       movedX = true;
     }
     const tryZ = nz + moveZ;
-    if (!collidesWithIslandObstacles(nx, tryZ, 0.42, nx, nz)) {
+    if (!collidesWithIslandObstacles(nx, tryZ, 0.42, nx, nz) && canIslandStepTo(getIslandGroundHeightAt(nx, nz), nx, tryZ)) {
       nz = tryZ;
       movedZ = true;
     }
@@ -1344,6 +1437,10 @@ function updateIslandPlayer(dt: number) {
     }
   }
   if (!movingInput && typeof window.updateDashStamina === 'function') window.updateDashStamina(dt, false, false);
+  // 2026/12/11 追加: 足元の高さ(スロープ・床・桟橋・台座)に主人公の y を合わせる
+  const islandGroundY = getIslandGroundHeightAt(islandPlayer.position.x, islandPlayer.position.z);
+  islandPlayer.position.y += (islandGroundY - islandPlayer.position.y) * (1 - Math.exp(-20 * dt));
+  if (Math.abs(islandGroundY - islandPlayer.position.y) < 0.002) islandPlayer.position.y = islandGroundY;
   updateWalkAnimation(islandPlayer, dt, Math.hypot(dx, dz) > 0.05);
   if (typeof window.updateCharacterPresentation === 'function') window.updateCharacterPresentation(islandPlayer, performance.now());
   if (typeof window.updateDashGaugeAnchor === 'function') window.updateDashGaugeAnchor(islandPlayer, islandCamera);

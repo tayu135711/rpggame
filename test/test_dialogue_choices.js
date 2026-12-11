@@ -437,6 +437,21 @@ function checkSourceToneChoice(name, relPath, title) {
       (lines || []).every(l => !window.isDialogueChoiceLine(l)
         || l.choice.every(o => typeof o.onChoose !== 'function'))));
 
+  console.log('\n[会話ボックスの画面内収まり]');
+  // 2026/12/11 実機指摘: ボス戦の会話ボックスが左端で切れた。中央寄せは
+  // transform ではなく独立した translate プロパティで持ち、出現アニメ
+  // (dialogue-box-pop-in / boss-talk-open / .modal-box の ui-modal-pop)が
+  // transform を上書きしても中央寄せが外れない形に固定する。
+  const dlgCssSrc = fs.readFileSync(path.join(repoRoot, 'css/style.css'), 'utf8');
+  const dlgRule = dlgCssSrc.slice(dlgCssSrc.indexOf('#dialogue-box {'), dlgCssSrc.indexOf('#dialogue-box {') + 700);
+  check('会話ボックスは translate プロパティで中央寄せする', dlgRule.includes('translate: -50% 0;'));
+  check('会話ボックスの幅は画面幅から余白を引いた上限つき', dlgRule.includes('width: min(680px, calc(100vw - 24px));'));
+  const popKeyframes = dlgCssSrc.slice(dlgCssSrc.indexOf('@keyframes dialogue-box-pop-in'), dlgCssSrc.indexOf('@keyframes dialogue-box-pop-in') + 220);
+  check('出現アニメは中央寄せ(translateX)を持たない', !popKeyframes.includes('translateX'));
+  const bossKeyframes = dlgCssSrc.slice(dlgCssSrc.indexOf('@keyframes boss-talk-open'), dlgCssSrc.indexOf('@keyframes boss-talk-open') + 260);
+  check('ボス会話アニメも中央寄せ(translateX)を持たない', !bossKeyframes.includes('translateX'));
+  check('PC広画面でも幅は画面幅から余白を引いた上限つき', dlgCssSrc.includes('#dialogue-box { width: min(920px, calc(100vw - 32px));'));
+
   console.log(`\n結果: ${passed} 合格 / ${failed} 失敗`);
   process.exit(failed ? 1 : 0);
 })().catch(e => {

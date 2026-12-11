@@ -190,6 +190,8 @@ console.log('--- B5: 蘇生とくぎのHP上書き ---');
         findModelFor: () => null,
         updateAllyHpList: () => {},
         logAction: () => {},
+        // 2026/12/11 追加(キャラ強さ調整): まねる用の直前とくぎ記録。蘇生の検証には影響しないため空実装にする
+        recordAllySkillForMimic: () => {},
         // 2026/12/04 B-1: escapeHtml は runtime-lifecycle.ts の共通関数になったため、ハーネス側でも用意する
         escapeHtml: (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'),
         log: (m) => logs.push(String(m)),
@@ -466,12 +468,12 @@ console.log('--- E3: 合成の確認 ---');
     check('合成は確認ダイアログを挟む', /id: 'fusion-execute'/.test(fnSrc));
     check('確認の文面に2体の名前と80コインが入る',
       /合成しますか？/.test(fnSrc) && /FUSION_COST_COINS/.test(fnSrc));
-    check('確認の「がっせいする」でだけ実行される', /onYes: runFusion/.test(fnSrc));
+    check('確認の「ごうせいする」でだけ実行される', /onYes: runFusion/.test(fnSrc));
     check('確認を出す前にコイン・仲間を消費しない(消費は runFusion の中だけ)',
       fnSrc.indexOf('const runFusion') >= 0
       && fnSrc.slice(fnSrc.indexOf('const runFusion'), fnSrc.indexOf('openConfirmDialog({')).includes('coins -= FUSION_COST_COINS'));
   }
-  // 合成の動き: 確認が出るまでは何も消費せず、「がっせいする」で初めて消費される
+  // 合成の動き: 確認が出るまでは何も消費せず、「ごうせいする」で初めて消費される
   if (fnSrc) {
     const ctx = {
       console,
@@ -516,9 +518,9 @@ console.log('--- E3: 合成の確認 ---');
     check('確認の文面に2体の名前が入る',
       ctx.confirmCalls[0].message.includes('A') && ctx.confirmCalls[0].message.includes('B'));
     ctx.confirmCalls[0].onYes();
-    check('「がっせいする」でコインが80減る', ctx.coins === 20, `coins=${ctx.coins}`);
-    check('「がっせいする」で仲間2体を消費する', ctx.consumeCalls === 2);
-    check('「がっせいする」で結果が出る', ctx.finalizeCalls === 1);
+    check('「ごうせいする」でコインが80減る', ctx.coins === 20, `coins=${ctx.coins}`);
+    check('「ごうせいする」で仲間2体を消費する', ctx.consumeCalls === 2);
+    check('「ごうせいする」で結果が出る', ctx.finalizeCalls === 1);
   }
 }
 

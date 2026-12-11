@@ -4907,18 +4907,24 @@ html.is-touch-device #mobile-action   { display: block; }
 
 /* ==================================================   会話ウィンドウ (2026/07/26 追加)
 ========================================================= */
+/* 2026/12/11 修正(実機指摘: ボス戦の会話ボックスが左端で切れる):
+   中央寄せを transform の translateX(-50%) ではなく独立した translate プロパティで持つ。
+   transform は出現アニメ(dialogue-box-pop-in / boss-talk-open / .modal-box の ui-modal-pop)が
+   上書きするため、translateX を transform 側に置くとアニメの組み合わせで中央寄せが外れうる。
+   translate プロパティは transform と合成されるので、どのアニメが効いても中央寄せが残る。
+   あわせて幅は画面幅から余白を引いた上限にし、左右にはみ出さない形にする。 */
 @keyframes dialogue-box-pop-in {
-  from { opacity: 0; transform: translateX(-50%) scale(0.96); }
-  to   { opacity: 1; transform: translateX(-50%) scale(1); }
+  from { opacity: 0; transform: scale(0.96); }
+  to   { opacity: 1; transform: scale(1); }
 }
 #dialogue-box {
   animation: dialogue-box-pop-in 0.16s ease-out !important;
   display: none;
   position: fixed;
   left: 50%;
+  translate: -50% 0;
   bottom: max(24px, env(safe-area-inset-bottom));
-  transform: translateX(-50%);
-  width: min(680px, 92vw);
+  width: min(680px, calc(100vw - 24px));
   min-height: 100px;
   z-index: var(--z-confirm);
   padding: 18px 24px 16px;
@@ -4929,13 +4935,13 @@ html.is-touch-device #mobile-action   { display: block; }
 /* 2026/12/02 追加(ボス戦の会話演出): ボス戦の会話のときだけ、会話窓を波打つ紙の形にする。
    紙がパッと広がる開く動き付き。通常の会話は今のまま。 */
 @keyframes boss-talk-open {
-  from { transform: translateX(-50%) rotate(-2.5deg) scaleY(0.55); opacity: 0.4; }
-  to { transform: translateX(-50%) rotate(-0.6deg) scaleY(1); opacity: 1; }
+  from { transform: rotate(-2.5deg) scaleY(0.55); opacity: 0.4; }
+  to { transform: rotate(-0.6deg) scaleY(1); opacity: 1; }
 }
 #dialogue-box.boss-talk {
   background: var(--paper);
   border-radius: 255px 18px 225px 18px / 18px 225px 18px 255px;
-  transform: translateX(-50%) rotate(-0.6deg);
+  transform: rotate(-0.6deg);
   transform-origin: top center;
   box-shadow: 0 6px 18px rgba(42, 31, 51, 0.25);
   animation: boss-talk-open 0.35s ease-out !important;
@@ -15904,8 +15910,15 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   #fusion-shop-list-panel .shop-wallet-note { margin-bottom: 4px; padding: 2px 6px; font-size: 12px; }
   #fusion-shop-list-panel .fusion-slots-row { margin: 0 0 4px; }
   #fusion-shop-list-panel .fusion-slot-empty { min-height: 36px; }
-  #fusion-shop-list-panel .fusion-exec-row { padding: 4px 8px; margin-bottom: 2px; flex-wrap: nowrap; }
-  #fusion-shop-list-panel .fusion-exec-row .shop-buy-btn { flex: 0 0 auto; font-size: 12px; padding: 6px 8px; }
+  /* 2体選ぶと購入ボタンが長くなり説明文の列が細って行が高くなるため、横持ちでは縦積みにして候補の面積を守る */
+  #fusion-shop-list-panel .fusion-exec-row { padding: 4px 8px; margin-bottom: 2px; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 4px; }
+  #fusion-shop-list-panel .fusion-exec-row > div:first-child { flex: 0 1 auto; }
+  #fusion-shop-list-panel .fusion-exec-row .shop-buy-btn { flex: 0 0 auto; align-self: flex-end; font-size: 12px; padding: 6px 8px; }
+  #fusion-shop-list-panel .fusion-slot-icon { width: 30px; height: 30px; }
+  #fusion-shop-list-panel .fusion-slot-filled { grid-template-columns: 30px 1fr; }
+  #fusion-shop-list-panel .fusion-cell-icon { width: 26px; height: 26px; }
+  /* 横持ちでは店名と重なる「食材合成」の見出しを省き、候補1行分の高さを確保する */
+  #fusion-shop-list-panel .fusion-exec-row .shop-item-name { display: none; }
   #fusion-shop-list-panel .fusion-exec-row .shop-item-desc { font-size: 12px; line-height: 1.3; }
   #fusion-shop-list-panel .shop-section-title { margin: 0 0 2px; padding: 2px 6px; font-size: 12px; }
   #fusion-shop-list-panel .fusion-cell-name { font-size: 12px; }
@@ -16315,7 +16328,7 @@ body.field-ui-blocked #hud {
   #evolution-box { width: min(580px, 92vw); }
   #fish-catch-box { width: min(500px, 92vw); }
   .nutrition-note-card { width: min(660px, 92vw); }
-  #dialogue-box { width: min(920px, 92vw); padding: 20px 28px 18px; }
+  #dialogue-box { width: min(920px, calc(100vw - 32px)); padding: 20px 28px 18px; }
 
   /* ミニマップ拡大: キャンバスも画面に合わせて大きくする */
   #minimap-zoom-canvas { width: min(540px, 62vh); height: min(540px, 62vh); }

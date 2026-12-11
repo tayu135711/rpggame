@@ -768,11 +768,22 @@ function buildPhaseCLandmarksIfNeeded(radius: number): void {
   lookout.position.set(Math.sin(lookoutRad) * 12.8, 0, Math.cos(lookoutRad) * 12.8);
   lookout.rotation.y = lookoutRad + Math.PI; // 島の中心を向く
   islandScene.add(lookout);
+  // 2026/12/11 追加: スロープと床を歩ける面として登録する(板へのめり込み防止)
+  if (typeof (window as any).registerIslandLookoutSurface === 'function') {
+    (window as any).registerIslandLookoutSurface('island-lookout-fixed', lookout.position.x, lookout.position.z, lookout.rotation.y);
+  }
 
   const plazaRad = 0;
   const plaza = buildGratitudePlaza();
   plaza.position.set(Math.sin(plazaRad) * 12.6, 0, Math.cos(plazaRad) * 12.6);
   islandScene.add(plaza);
+  // 2026/12/11 追加: 台座の段差(0.12)を足元に反映し、看板の柱ととうろうには当たるようにする
+  if (typeof (window as any).markIslandPlazaBuilt === 'function') (window as any).markIslandPlazaBuilt();
+  if (typeof window.registerIslandDynamicObstacle === 'function') {
+    window.registerIslandDynamicObstacle('island-plaza-sign', plaza.position.x, plaza.position.z, 0.3);
+    window.registerIslandDynamicObstacle('island-plaza-lantern-l', plaza.position.x - 1.15, plaza.position.z + 0.45, 0.3);
+    window.registerIslandDynamicObstacle('island-plaza-lantern-r', plaza.position.x + 1.15, plaza.position.z + 0.45, 0.3);
+  }
 }
 
 /**

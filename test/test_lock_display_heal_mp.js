@@ -112,6 +112,8 @@ function makeSupportSandbox() {
     wait: async () => {},
     updateAllyHpList: () => {},
     findModelFor: () => null,
+    // 2026/12/11 追加(キャラ強さ調整): まねる用の直前とくぎ記録。MP検証には影響しないため空実装にする
+    recordAllySkillForMimic: () => {},
     resolveCommandTarget: (snap) => (snap && snap.hp > 0 ? snap : sb.battleState.enemies.find((e) => e.hp > 0) || null),
     window: {},
   };

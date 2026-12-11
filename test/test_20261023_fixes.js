@@ -314,7 +314,8 @@ test('近くの鳥居は「いちばん近い1本(2.0以内)」を選ぶ。鳥�
 test('導入の説明は新しいキー(stage10-intro-v2)で、順番(鳥居→証→Z→宝箱→ステージ11)が分かる。本殿には進み具合の額がある', () => {
   assert.ok(s10src.includes("showDialogueOnce('stage10-intro-v2'") && !s10src.includes("showDialogueOnce('stage10-intro',"));
   const intro = s10src.slice(s10src.indexOf("showDialogueOnce('stage10-intro-v2'"), s10src.indexOf("showDialogueOnce('stage10-intro-v2'") + 900);
-  ['弧をえがいて', '「証」を 1つ ささげる', 'interactKeyLabel()', '金の宝箱', 'ステージ11'].forEach(k => assert.ok(intro.includes(k), k));
+  // 2026/12/11 短縮: 導入は3行で、順番(鳥居→Z→証→宝箱→ステージ11)が分かる形に保つ
+  ['鳥居は', '証を 1つ ささげる', 'interactKeyLabel()', '金の宝箱', 'ステージ11'].forEach(k => assert.ok(intro.includes(k), k));
   assert.ok(s10src.includes("'本殿'") && s10src.includes('doorMat.emissive.setHex(0xffc34d)'));
 });
 test('案内パネルの「もくひょう」行: 強化ボスを何体たおすとステージ11が開くか(進み具合つき)', () => {
@@ -505,7 +506,7 @@ function renderFusion({ coins, selected }) {
   loadActualFunction('js/island-fusion.ts', 'renderFusionShopList', ctx).invoke();
   return el.innerHTML;
 }
-test('食材合成屋: 並びは「所持コイン → 選んだ2体(A+B) → がっせいするボタン → 仲間の一覧」。ボタンが一覧より先に見える', () => {
+test('食材合成屋: 並びは「所持コイン → 選んだ2体(A+B) → ごうせいするボタン → 仲間の一覧」。ボタンが一覧より先に見える', () => {
   const html = renderFusion({ coins: 500, selected: 2 });
   const at = (k) => html.indexOf(k);
   assert.ok(at('shop-wallet-note') >= 0 && at('shop-wallet-note') < at('fusion-slots-row'));
@@ -516,7 +517,7 @@ test('食材合成屋: 2体そろうまではボタンは押せず「仲間を2�
   const none = renderFusion({ coins: 500, selected: 1 });
   assert.ok(/id="btn-fusion-execute" disabled>仲間を2体えらんでね</.test(none));
   const ok = renderFusion({ coins: 500, selected: 2 });
-  assert.ok(ok.includes('がっせいする（80コイン）') && !/id="btn-fusion-execute"[^>]*disabled/.test(ok));
+  assert.ok(ok.includes('ごうせいする（80コイン）') && !/id="btn-fusion-execute"[^>]*disabled/.test(ok));
 });
 test('食材合成屋: コインが足りないときは、どうぐやと同じ「（コイン不足）」で押せない', () => {
   const html = renderFusion({ coins: 10, selected: 2 });

@@ -884,8 +884,11 @@ test('calcRecruitStats: isBoss=trueを渡すとボーナス倍率でステータ
 
 test('executeCapture: ボス捕獲時にcalcRecruitStatsへisBossを渡している', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'battle-commands.ts'), 'utf8');
-  assert.ok(src.includes('window.calcRecruitStats(captureBaseHp, !!e.isBoss)'),
-    'calcRecruitStats呼び出しでe.isBossを渡していること');
+  // 2026/12/11 変更(キャラ強さ調整): 衛兵ボスにもボス補正を掛けるため isBossCapture に統一
+  assert.ok(src.includes('window.calcRecruitStats(captureBaseHp, isBossCapture)'),
+    'calcRecruitStats呼び出しでisBossCaptureを渡していること');
+  assert.ok(/const isBossCapture = !!e\.isBoss \|\| \(!!e\.isGuardBoss/.test(src),
+    'isBossCaptureが衛兵ボスも含むこと');
 });
 
 // ---------------------------------------------------------
@@ -2182,12 +2185,11 @@ test('きずぐすりの回復ポップアップは、名目の回復量では�
   assert.ok(!fn.includes('showDamagePopup(healAmount'));
 });
 
-test('たい焼き忍者「あんこ幻惑の術」: こうげきダウンは2ターン(使ったターンも数えるため、1だと敵が先に動くと空振りする)で、足止めは付いたまま', () => {
+test('たい焼き忍者「背水の一閃」: 背水の一撃(desperate)で、HPが低いほど威力が上がる', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'js/config.ts'), 'utf8').replace(/\r\n/g, '\n');
-  const line = src.split('\n').find(l => l.includes("name: 'あんこ幻惑の術'"));
+  const line = src.split('\n').find(l => l.includes("name: '背水の一閃'"));
   assert.ok(line, 'とくぎ定義が見つからない');
-  assert.ok(/bindTarget: true/.test(line) && /atkDebuffMult: 0\.8/.test(line));
-  assert.ok(/debuffTurns: 2/.test(line), `debuffTurnsが2でない: ${line}`);
+  assert.ok(/desperate: true/.test(line) && /role: 'attack'/.test(line), `desperateでない: ${line}`);
 });
 
 test('★1ぼうし: バンドは太く(高さ0.1以上)、両面描画で、正面の目印プレートがある', () => {

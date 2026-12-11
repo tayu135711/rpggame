@@ -91,6 +91,8 @@ function makeMockBackend() {
   let failSaveGetOnce = false;
   let failSaveGetSkip = 0;
   let putFailure = false;
+  let delaySaveGetMs = 0;
+  let delaySaveGetSkip = 0;
   const counts = { put: 0, issue: 0 };
   const mockFetch = async function mockFetch(url, opts = {}) {
     const u = new URL(url);
@@ -130,6 +132,7 @@ function makeMockBackend() {
       return json(200, { playerId: device.playerId, status: 'active' });
     }
     if (p === '/api/v1/saves/me' && method === 'GET') {
+      if (delaySaveGetMs > 0) { if (delaySaveGetSkip > 0) { delaySaveGetSkip--; } else { const d = delaySaveGetMs; delaySaveGetMs = 0; await new Promise((r) => setTimeout(r, d)); } }
       if (failSaveGetOnce) { if (failSaveGetSkip > 0) { failSaveGetSkip--; } else { failSaveGetOnce = false; return err(500, 'server_error'); } }
       const a = auth(headers); if (a.error) return a.error;
       const player = players.get(a.device.playerId);
@@ -190,6 +193,7 @@ function makeMockBackend() {
   mockFetch.failNextSaveGet = () => { failSaveGetOnce = true; };
   mockFetch.failSaveGetAfter = (skip) => { failSaveGetSkip = skip; failSaveGetOnce = true; };
   mockFetch.setPutFailure = (v) => { putFailure = !!v; };
+  mockFetch.delaySaveGetAfter = (skip, ms) => { delaySaveGetSkip = skip; delaySaveGetMs = ms; };
   mockFetch.counts = counts;
   return mockFetch;
 }
@@ -597,6 +601,26 @@ function makeProgressedSave() {
     [...document.querySelectorAll('button')].find(b => b.textContent === 'この端末の続きから遊ぶ')?.click();
     await waitFor('この端末のセーブが保存される', async () => (await serverCoins()) === 5000);
     check('この端末の続きを選ぶと進行済みセーブがサーバーへ保存される', (await serverCoins()) === 5000);
+
+    // 2026/12/11 追加(安定性試験で検出): 上書き処理のGET待ちの間に定期同期が
+    // 古いrevisionでPUTして409になると、上書きPUTが飲み込まれて選択
+    // ダイアログが再表示される競合の回帰。上書き中は定期同期を止める。
+    const progressedRace = JSON.parse(makeProgressedSave()); progressedRace.coins = 5002;
+    window.localStorage.setItem('capture_rpg_save_v1', JSON.stringify(progressedRace));
+    ev(`window.CloudSave.onLocalSave(localStorage.getItem('capture_rpg_save_v1'))`);
+    const putInitialRace = await directPut(makeSave(40));
+    check('競合テスト用にサーバーを進められる(競合再現)', putInitialRace.status === 200, `status=${putInitialRace.status}`);
+    await ev(`window.CloudSave.syncNow()`);
+    await waitFor('セーブ選択モーダル(競合再現)', async () => document.body.textContent.includes('どちらの続きから遊びますか？'));
+    // 押下時再取得のGETは通し、上書き処理のGETだけ遅らせる
+    window.fetch.delaySaveGetAfter(1, 900);
+    [...document.querySelectorAll('button')].find(b => b.textContent === 'この端末の続きから遊ぶ')?.click();
+    await new Promise((r) => setTimeout(r, 250));
+    ev(`window.CloudSave.syncNow()`); // 定期同期の割り込みを模す
+    await waitFor('割り込みがあってもこの端末のセーブが保存される', async () => (await serverCoins()) === 5002);
+    check('定期同期の割り込みがあっても上書きが完了する', (await serverCoins()) === 5002);
+    check('上書き完了後に選択ダイアログが再表示されない',
+      await expectNever(async () => document.body.textContent.includes('どちらの続きから遊びますか？'), 600));
 
     // サーバー取得に失敗した簡易表示では材料を比べられていないため、
     // 進行度が低い場合の明示確認(PR #82 の歯止め)を残す(2026/12/09)

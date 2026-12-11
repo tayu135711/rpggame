@@ -97,8 +97,19 @@ const ctx = runBundle([
       }
       obstacles.forEach((o, oi) => {
         if (o.ownerId === placements[i].id) return; // 自分のアイコンの脇は既定位置
-        const ov = sailChartRectOverlap(placements[i], o);
-        if (ov > 0) bad.push('「' + placements[i].text + '」×障害物' + oi + '=' + Math.round(ov));
+        const p2 = placements[i];
+        if (o.ownerId) {
+          // マーカーのアイコンは円。矩形の角が障害物の四角に触れるだけでは
+          // 読み取りにくくならないため、円との距離で判定する (半径+0.5px以上)
+          const cx = o.x + o.w / 2, cy = o.y + o.h / 2, r = o.w / 2 - 1.5;
+          const dx = Math.max(p2.x - cx, 0, cx - (p2.x + p2.w));
+          const dy = Math.max(p2.y - cy, 0, cy - (p2.y + p2.h));
+          const dist = Math.hypot(dx, dy);
+          if (dist < r + 0.5) bad.push('「' + p2.text + '」×アイコン' + oi + ' 距離' + dist.toFixed(1) + '<' + (r + 0.5).toFixed(1));
+          return;
+        }
+        const ov = sailChartRectOverlap(p2, o);
+        if (ov > 0) bad.push('「' + p2.text + '」×障害物' + oi + '=' + Math.round(ov));
       });
       const p = placements[i];
       const inside = panels.some(pp => p.x >= pp.x - 1 && p.x + p.w <= pp.x + pp.w + 1
@@ -221,6 +232,77 @@ check(`全パターン (${scenarioCount}件) でラベルの重なりゼロ・�
   check('ラベル数: 全開け・全発見では島名15件ぶん出る',
     placements.filter(p => p.kind === 'port').length === 15,
     `port=${placements.filter(p => p.kind === 'port').length}`);
+}
+
+/* ================= 進行度・実機状態のパターン (2026/12/11 追加) ================= */
+// 解放ステージ・発見港・お宝地図・回収済み・船位置を実プレイの進行に合わせて変え、
+// ラベル同士の重なりゼロ、1px以上の隙間、アイコンの円への接近なし、地図範囲内を確認する
+{
+  const probe = (cssW, revealedIds, visited, unlockedMax, mapIds, collectedIds, ship, extras) =>
+    S(`(() => {
+      const cssW = ${cssW}, cssH = ${cssHFor(cssW)};
+      const panels = sailChartLayout(cssW, cssH);
+      const revealed = id => ${JSON.stringify(revealedIds)}.includes(id);
+      const markers = sailChartBuildMarkers(panels, new Set(${JSON.stringify(visited)}), true,
+        areaId => ${unlockedMax} >= sailAreaById(areaId).unlockStageNo,
+        ${JSON.stringify(ship)},
+        stageNo => stageNo <= ${unlockedMax},
+        id => ${JSON.stringify(collectedIds)}.includes(id),
+        () => ${extras}, () => ${extras},
+        revealed, id => ${JSON.stringify(mapIds)}.includes(id));
+      const items = sailChartBuildLabelItems(markers, panels);
+      const obstacles = sailChartLabelObstacles(markers, panels, cssW, cssH, revealed);
+      const placements = sailChartLayoutLabels(items, panels, obstacles);
+      const bad = [];
+      const areaOf = p => { const it = items.find(i => i.id === p.id); return it ? it.areaId : 0; };
+      for (let i = 0; i < placements.length; i++) {
+        const p = placements[i];
+        for (let j = i + 1; j < placements.length; j++) {
+          const ov = sailChartRectOverlap(p, placements[j]);
+          if (ov > 0) bad.push('重なり「' + p.text + '」×「' + placements[j].text + '」');
+          else if (sailChartRectOverlap({ x: p.x - 1, y: p.y - 1, w: p.w + 2, h: p.h + 2 }, placements[j]) > 0) {
+            bad.push('隙間不足「' + p.text + '」×「' + placements[j].text + '」');
+          }
+        }
+        const rect = sailChartMapRect(panels.find(pp => pp.areaId === areaOf(p)));
+        if (p.x < rect.x - 0.5 || p.x + p.w > rect.x + rect.w + 0.5 || p.y < rect.y - 0.5 || p.y + p.h > rect.y + rect.h + 0.5) {
+          bad.push('地図範囲外「' + p.text + '」');
+        }
+        for (const m of markers) {
+          if (m.areaId !== areaOf(p)) continue;
+          if (Math.abs(m.x - p.markerX) < 0.01 && Math.abs(m.y - p.markerY) < 0.01) continue;
+          const nx = Math.max(p.x, Math.min(p.x + p.w, m.x));
+          const ny = Math.max(p.y, Math.min(p.y + p.h, m.y));
+          if (Math.hypot(m.x - nx, m.y - ny) < m.r + 0.5) bad.push('アイコン接近「' + p.text + '」×' + m.kind);
+        }
+      }
+      return bad;
+    })()`);
+  const ALL_TREASURES = ['t1a', 't1b', 't2a', 't2b', 't3a', 't3b', 't4a', 't4b'];
+  const scenarios = [];
+  for (const cssW of [640, 844, 1280]) {
+    // 実機スクリーンショットの状態: ステージ11解放・12未解放、海域1-3開封、港1-9発見、船は海域3
+    scenarios.push({ tag: '実機状態', cssW, revealed: [1, 2, 3], visited: [1, 2, 3, 4, 5, 6, 7, 8, 9], unlockedMax: 11, maps: ['t1a', 't1b', 't2a', 't2b', 't3a'], collected: [], ship: { areaId: 3, x: 1985, z: 40 }, extras: false });
+    scenarios.push({ tag: '実機状態・回収済み', cssW, revealed: [1, 2, 3], visited: [1, 2, 3, 4, 5, 6, 7, 8, 9], unlockedMax: 11, maps: ['t1a', 't1b', 't2a', 't2b', 't3a'], collected: ['t1a', 't2a'], ship: { areaId: 3, x: 1985, z: 40 }, extras: false });
+    scenarios.push({ tag: '実機状態・船は海域2', cssW, revealed: [1, 2, 3], visited: [1, 2, 3, 4, 5, 6, 7, 8, 9], unlockedMax: 11, maps: ['t1a', 't1b', 't2a', 't2b', 't3a'], collected: [], ship: { areaId: 2, x: 1000, z: 0 }, extras: false });
+    for (const unlockedMax of [2, 4, 6, 8, 10, 11, 12, 13, 16, 17]) {
+      const revealed = [1];
+      if (unlockedMax >= 5) revealed.push(2);
+      if (unlockedMax >= 9) revealed.push(3);
+      if (unlockedMax >= 12) revealed.push(4);
+      const visited = allPorts.filter(n => n < unlockedMax);
+      const ship = { areaId: revealed[revealed.length - 1], x: 1000, z: 0 };
+      scenarios.push({ tag: `進行${unlockedMax}`, cssW, revealed, visited, unlockedMax, maps: ALL_TREASURES, collected: [], ship, extras: unlockedMax >= 17 });
+      scenarios.push({ tag: `進行${unlockedMax}・地図なし`, cssW, revealed, visited, unlockedMax, maps: [], collected: [], ship, extras: unlockedMax >= 17 });
+    }
+  }
+  const badAll = [];
+  for (const s of scenarios) {
+    probe(s.cssW, s.revealed, s.visited, s.unlockedMax, s.maps, s.collected, s.ship, s.extras)
+      .forEach(b => badAll.push(`${s.tag} w${s.cssW}: ${b}`));
+  }
+  check(`進行度パターン (${scenarios.length}件) で重なり・隙間不足・アイコン接近・範囲外なし`,
+    badAll.length === 0, badAll.slice(0, 12).join('\n'));
 }
 
 /* ================= 配線の静的チェック ================= */

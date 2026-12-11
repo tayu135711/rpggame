@@ -111,7 +111,7 @@ console.log('-- 図鑑登録(ENEMY_TYPES) --');
   check('登録: 闇属性', entry.includes("element: 'dark'"));
   check('登録: 捕獲できる(uncatchable が無い)', !entry.includes('uncatchable'));
   check('登録: 捕獲しやすさはふつう(catchMod 1.0)', entry.includes('catchMod: 1.0'));
-  check('登録: 仲間になったときの基準値がある(baseHp 60・captureBaseHp 54・atk 9)', entry.includes('baseHp: 60') && entry.includes('captureBaseHp: 54') && entry.includes('atk: 9'));
+  check('登録: 仲間になったときの基準値がある(baseHp 60・captureBaseHp 70・atk 9)', entry.includes('baseHp: 60') && entry.includes('captureBaseHp: 70') && entry.includes('atk: 9'));
   check('登録: 通常攻撃名はチョコパンチ', entry.includes("moveName: 'チョコパンチ'"));
   check('登録: 進化はしない(evolvedName が無い)', !entry.includes('evolvedName'));
 }
@@ -175,7 +175,7 @@ console.log('-- 出現の実行 --');
 console.log('-- 仲間まわりの表 --');
 {
   check('鮮度: FRESHNESS_TABLE に板チョコがある(賞味期限タイプ)', /'板チョコ':\s*\{\s*deadlineType: 'best'/.test(configSrc));
-  check('仲間のとくぎ: ALLY_SKILL_PROFILES にチョコレートパンチがある', /'板チョコ':\s*\{\s*role: 'attack', name: 'チョコレートパンチ', dmgMult: 1\.25, mpCost: 7/.test(configSrc));
+  check('仲間のとくぎ: ALLY_SKILL_PROFILES に背水チョコレートパンチがある', /'板チョコ':\s*\{\s*role: 'attack', name: '背水チョコレートパンチ', desperate: true, mpCost: 7/.test(configSrc));
   check('ホームステージ: 図鑑の出現ステージは2', /67: 2/.test(configSrc));
   check('食中毒カテゴリ: 板チョコは乳製品', freshnessSrc.includes("'板チョコ': FOOD_CATEGORY.DAIRY"));
   check('栄養: 板チョコを食べると脂質', stomachSrc.includes("'板チョコ': 'fat'"));

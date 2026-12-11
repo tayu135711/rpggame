@@ -38,9 +38,10 @@ check('固定スポットは16か所(従来の7か所＋拡張Dの3か所＋拡�
   && (deco.match(/minPhase: 'E'/g) || []).length === 3
   && (deco.match(/minPhase: 'F'/g) || []).length === 3);
 check('じゆう配置も動的障害物として登録・解除される(歩行判定に効く)',
-  deco.includes('registerIslandDynamicObstacle(`deco-free:${id}`')
-  && deco.includes('registerIslandDynamicObstacle(`deco-free:${rec.id}`')
-  && deco.includes('unregisterIslandDynamicObstacle(`deco-free:${id}`)'));
+  deco.includes('registerDecorationWalkCollision(`deco-free:${id}`')
+  && deco.includes('registerDecorationWalkCollision(`deco-free:${rec.id}`')
+  && deco.includes('unregisterDecorationWalkCollision(`deco-free:${id}`)')
+  && deco.includes('(window as any).registerIslandDynamicObstacle(key, x, z, getDecorationObstacleRadius(itemKey));'));
 check('ロード後の再構築で じゆう配置も作り直される',
   /function rebuildIslandDecorationsFromState[\s\S]*?rebuildFreeDecorationsFromState\(\);/.test(deco));
 check('エディタで地面タップ→家具選択→ゴースト配置→確定、の経路が配線されている',

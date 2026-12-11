@@ -167,6 +167,7 @@ check('とげの処理がとげを再帰呼び出ししない', count(thornBody,
 {
   const coopDamage = loadActualFunction('js/coop-battle.ts', 'coopDamageToFighter', {
     coopBossDef: () => ({ element: 'water' }),
+    coopFighterActive: (f) => f.hp > 0 && !f.retired,
   }).invoke;
   const state = {
     bossKey: 'normal', bossName: 'カビ寿司職人', bossHp: 5000, bossMaxHp: 5400,
@@ -246,7 +247,7 @@ check('ステータス画面にとくせいの説明が出る', /thornCounter &&
 check('図鑑にとくせいの説明が出る', /buildDexThornCounterHtml\(type\)/.test(islandDexSrc) && /function buildDexThornCounterHtml/.test(islandDexSrc));
 
 // ---- 数値・セーブ形式を変えていない ----
-check('うに大王のHP・攻撃は従来どおり (210/27)', /name: 'うに大王'[\s\S]{0,200}baseHp: 210, captureBaseHp: 189, atk: 27/.test(enemyTypesSrc));
+check('うに大王の敵HP・攻撃は従来どおり (210/27)、仲間時はボス級へ引き上げ', /name: 'うに大王'[\s\S]{0,200}baseHp: 210, captureBaseHp: 268, atk: 27/.test(enemyTypesSrc));
 check('ボスラッシュにうに大王が含まれる (typeIdx 23)', /typeIdx: 23, originStage: 6/.test(read('js/boss-rush.ts')));
 
 console.log(`\n${passed} passed, ${failed} failed`);

@@ -363,6 +363,26 @@ const DECORATION_OBSTACLE_RADII: Record<string, number> = {
 function getDecorationObstacleRadius(itemKey: string): number {
   return DECORATION_OBSTACLE_RADII[itemKey] || 0.72;
 }
+// 2026/12/11 追加: みはらし台は円形の当たり判定ではなく、スロープと床を歩ける面として
+// 登録する(円形のままだと床の手前で止まってしまい、板の上ではめり込んで見えた)。
+// それ以外の家具は従来どおり円形の当たり判定を使う。
+function registerDecorationWalkCollision(key: string, itemKey: string, x: number, z: number, rotation: number): void {
+  if (itemKey === 'lookout') {
+    if (typeof (window as any).unregisterIslandDynamicObstacle === 'function') (window as any).unregisterIslandDynamicObstacle(key);
+    if (typeof (window as any).registerIslandLookoutSurface === 'function') {
+      (window as any).registerIslandLookoutSurface(key, x, z, rotation);
+    }
+    return;
+  }
+  if (typeof (window as any).unregisterIslandLookoutSurface === 'function') (window as any).unregisterIslandLookoutSurface(key);
+  if (typeof (window as any).registerIslandDynamicObstacle === 'function') {
+    (window as any).registerIslandDynamicObstacle(key, x, z, getDecorationObstacleRadius(itemKey));
+  }
+}
+function unregisterDecorationWalkCollision(key: string): void {
+  if (typeof (window as any).unregisterIslandDynamicObstacle === 'function') (window as any).unregisterIslandDynamicObstacle(key);
+  if (typeof (window as any).unregisterIslandLookoutSurface === 'function') (window as any).unregisterIslandLookoutSurface(key);
+}
 
 /** 飾り付けスポット(固定位置)。フェーズB/Cで新しく開ける帯の中に置き、既存の建物・木・桟橋とは重ならない角度・半径を選んである */
 interface DecorationSlot { id: string; x: number; z: number; minPhase: 'B' | 'C' | 'D' | 'E' | 'F'; label: string; }
@@ -1045,7 +1065,7 @@ function syncDecorationSlotsVisibility(): void {
       islandScene.add(mesh);
       decorationPlacedMeshes[slot.id] = mesh;
       if (typeof (window as any).registerIslandDynamicObstacle === 'function') {
-        (window as any).registerIslandDynamicObstacle(`deco:${slot.id}`, slot.x, slot.z, getDecorationObstacleRadius(placedKey || itemDef.key));
+        registerDecorationWalkCollision(`deco:${slot.id}`, placedKey || itemDef.key, slot.x, slot.z, mesh.rotation.y);
       }
     } else {
       if (!decorationModeActive) return;
@@ -1140,7 +1160,7 @@ function rebuildIslandDecorationsFromState(): void {
   Object.keys(decorationSlotMarkers).forEach(id => islandScene.remove(decorationSlotMarkers[id]));
   Object.keys(decorationPlacedMeshes).forEach(id => {
     islandScene.remove(decorationPlacedMeshes[id]);
-    if (typeof (window as any).unregisterIslandDynamicObstacle === 'function') (window as any).unregisterIslandDynamicObstacle(`deco:${id}`);
+    if (typeof (window as any).unregisterIslandDynamicObstacle === 'function') unregisterDecorationWalkCollision(`deco:${id}`);
   });
   decorationSlotMarkers = {};
   decorationPlacedMeshes = {};
@@ -1950,6 +1970,9 @@ function applySlotDecorationRotation(slotId: string, rotation: number): boolean 
   placedDecorationRotations[slotId] = rotation;
   const mesh = decorationPlacedMeshes[slotId];
   if (mesh) mesh.rotation.y = rotation;
+  // 2026/12/11 追加: みはらし台は向きに合わせて歩ける面の向きも合わせる
+  const slot = DECORATION_SLOTS.find(item => item.id === slotId);
+  if (slot) registerDecorationWalkCollision(`deco:${slotId}`, placedDecorations[slotId]!, slot.x, slot.z, rotation);
   setDecorationEditorSelection(slotId);
   if (typeof showToast === 'function') showToast('向きを変えたよ');
   if (typeof saveGame === 'function') saveGame(false);
@@ -1962,6 +1985,8 @@ function applyFreeDecorationRotation(id: string, rotation: number): boolean {
   rec.rotation = rotation;
   const mesh = decorationFreeMeshes[id];
   if (mesh) mesh.rotation.y = rotation;
+  // 2026/12/11 追加: みはらし台は向きに合わせて歩ける面の向きも合わせる
+  registerDecorationWalkCollision(`deco-free:${id}`, rec.itemKey, rec.x, rec.z, rotation);
   setDecorationFreeSelection(id);
   if (typeof showToast === 'function') showToast('向きを変えたよ');
   if (typeof saveGame === 'function') saveGame(false);
@@ -1981,7 +2006,7 @@ function convertSlotDecorationToFree(slotId: string, x: number, z: number, rotat
   delete placedDecorationRotations[slotId];
   delete decorationPlacedMeshes[slotId];
   if (typeof (window as any).unregisterIslandDynamicObstacle === 'function') {
-    (window as any).unregisterIslandDynamicObstacle(`deco:${slotId}`);
+    unregisterDecorationWalkCollision(`deco:${slotId}`);
   }
   const marker = buildDecorationSlotMarker();
   marker.position.set(slot.x, 0, slot.z);
@@ -1995,7 +2020,7 @@ function convertSlotDecorationToFree(slotId: string, x: number, z: number, rotat
   mesh.visible = true;
   decorationFreeMeshes[id] = mesh;
   if (typeof (window as any).registerIslandDynamicObstacle === 'function') {
-    (window as any).registerIslandDynamicObstacle(`deco-free:${id}`, x, z, getDecorationObstacleRadius(itemKey));
+    registerDecorationWalkCollision(`deco-free:${id}`, itemKey, x, z, rotation);
   }
   setDecorationFreeSelection(id);
   if (typeof showToast === 'function') showToast(`${itemDef.label}を 移動したよ！`);
@@ -2018,7 +2043,7 @@ function convertFreeDecorationToSlot(freeId: string, slotId: string, rotation: n
   freeDecorations.splice(index, 1);
   delete decorationFreeMeshes[freeId];
   if (typeof (window as any).unregisterIslandDynamicObstacle === 'function') {
-    (window as any).unregisterIslandDynamicObstacle(`deco-free:${freeId}`);
+    unregisterDecorationWalkCollision(`deco-free:${freeId}`);
   }
   if (decorationSlotMarkers[slotId]) {
     islandScene.remove(decorationSlotMarkers[slotId]);
@@ -2031,7 +2056,7 @@ function convertFreeDecorationToSlot(freeId: string, slotId: string, rotation: n
   mesh.visible = true;
   decorationPlacedMeshes[slotId] = mesh;
   if (typeof (window as any).registerIslandDynamicObstacle === 'function') {
-    (window as any).registerIslandDynamicObstacle(`deco:${slotId}`, slot.x, slot.z, getDecorationObstacleRadius(rec.itemKey));
+    registerDecorationWalkCollision(`deco:${slotId}`, rec.itemKey, slot.x, slot.z, rotation);
   }
   setDecorationEditorSelection(slotId);
   if (typeof showToast === 'function') showToast(`${itemDef.label}を 移動したよ！`);
@@ -2166,7 +2191,7 @@ function placeDecoration(slotId: string, itemKey: string, prebuiltMesh?: any, ro
   islandScene.add(mesh);
   decorationPlacedMeshes[slotId] = mesh;
   if (typeof (window as any).registerIslandDynamicObstacle === 'function') {
-    (window as any).registerIslandDynamicObstacle(`deco:${slotId}`, slot.x, slot.z, getDecorationObstacleRadius(itemKey));
+    registerDecorationWalkCollision(`deco:${slotId}`, itemKey, slot.x, slot.z, mesh.rotation.y);
   }
 
   closeDecorationPicker();
@@ -2220,10 +2245,10 @@ function moveDecorationToSlot(sourceSlotId: string, destinationSlotId: string): 
   islandScene.add(sourceMarker);
   decorationSlotMarkers[sourceSlotId] = sourceMarker;
   if (typeof (window as any).unregisterIslandDynamicObstacle === 'function') {
-    (window as any).unregisterIslandDynamicObstacle(`deco:${sourceSlotId}`);
+    unregisterDecorationWalkCollision(`deco:${sourceSlotId}`);
   }
   if (typeof (window as any).registerIslandDynamicObstacle === 'function') {
-    (window as any).registerIslandDynamicObstacle(`deco:${destinationSlotId}`, destination.x, destination.z, getDecorationObstacleRadius(itemKey));
+    registerDecorationWalkCollision(`deco:${destinationSlotId}`, itemKey, destination.x, destination.z, mesh.rotation.y);
   }
   setDecorationEditorSelection(destinationSlotId);
   if (typeof showToast === 'function') showToast('家具を 移動したよ！');
@@ -2249,7 +2274,7 @@ function removeDecoration(slotId: string): void {
     delete decorationPlacedMeshes[slotId];
   }
   if (typeof (window as any).unregisterIslandDynamicObstacle === 'function') {
-    (window as any).unregisterIslandDynamicObstacle(`deco:${slotId}`);
+    unregisterDecorationWalkCollision(`deco:${slotId}`);
   }
   const marker = buildDecorationSlotMarker();
   marker.position.set(slot.x, 0, slot.z);
@@ -2289,7 +2314,7 @@ function placeFreeDecoration(itemKey: string, x: number, z: number, rotation: nu
   islandScene.add(mesh);
   decorationFreeMeshes[id] = mesh;
   if (typeof (window as any).registerIslandDynamicObstacle === 'function') {
-    (window as any).registerIslandDynamicObstacle(`deco-free:${id}`, x, z, getDecorationObstacleRadius(itemKey));
+    registerDecorationWalkCollision(`deco-free:${id}`, itemKey, x, z, rotation);
   }
 
   closeDecorationPicker();
@@ -2311,7 +2336,7 @@ function moveFreeDecoration(id: string, x: number, z: number): boolean {
   rec.z = z;
   mesh.position.set(x, 0, z);
   if (typeof (window as any).registerIslandDynamicObstacle === 'function') {
-    (window as any).registerIslandDynamicObstacle(`deco-free:${id}`, x, z, getDecorationObstacleRadius(rec.itemKey));
+    registerDecorationWalkCollision(`deco-free:${id}`, rec.itemKey, x, z, rec.rotation);
   }
   return true;
 }
@@ -2331,7 +2356,7 @@ function removeFreeDecoration(id: string): void {
     delete decorationFreeMeshes[id];
   }
   if (typeof (window as any).unregisterIslandDynamicObstacle === 'function') {
-    (window as any).unregisterIslandDynamicObstacle(`deco-free:${id}`);
+    unregisterDecorationWalkCollision(`deco-free:${id}`);
   }
   setDecorationEditorSelection(null);
 
@@ -2370,7 +2395,7 @@ function openDecorationFreeRemoveConfirm(id: string): void {
 function rebuildFreeDecorationsFromState(): void {
   Object.keys(decorationFreeMeshes).forEach(id => {
     islandScene.remove(decorationFreeMeshes[id]);
-    if (typeof (window as any).unregisterIslandDynamicObstacle === 'function') (window as any).unregisterIslandDynamicObstacle(`deco-free:${id}`);
+    if (typeof (window as any).unregisterIslandDynamicObstacle === 'function') unregisterDecorationWalkCollision(`deco-free:${id}`);
   });
   decorationFreeMeshes = {};
   freeDecorationSeq = 0;
@@ -2387,7 +2412,7 @@ function rebuildFreeDecorationsFromState(): void {
     islandScene.add(mesh);
     decorationFreeMeshes[rec.id] = mesh;
     if (typeof (window as any).registerIslandDynamicObstacle === 'function') {
-      (window as any).registerIslandDynamicObstacle(`deco-free:${rec.id}`, rec.x, rec.z, getDecorationObstacleRadius(rec.itemKey));
+      registerDecorationWalkCollision(`deco-free:${rec.id}`, rec.itemKey, rec.x, rec.z, mesh.rotation.y);
     }
   });
 }

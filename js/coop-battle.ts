@@ -375,12 +375,16 @@ interface CoopEvent {
   summon?: boolean;
   minion?: { hp: number; maxHp: number; atk: number };
   chargeStart?: boolean;
+  fighterChargeStart?: boolean; // 2026/12/11 追加: 味方のため開始の再生用
+  chargeRelease?: boolean; // 2026/12/11 追加: ため攻撃の解放の再生用
+  counter?: boolean; // 2026/12/11 追加: 反撃の再生用
+  covered?: boolean; // 2026/12/11 追加: かばって受けた攻撃の再生用(盾の閃光)
   bigAttack?: boolean;
   phase2?: boolean;
   weakness?: string; // 弱点が変わったときの新しい弱点属性
 }
 
-function coopDamageToBoss(state: CoopBattleState, rawDamage: number, element: string, events: CoopEvent[], actorName: string, actorIndex?: number, crit?: boolean, isSkill = false, skillName?: string): void {
+function coopDamageToBoss(state: CoopBattleState, rawDamage: number, element: string, events: CoopEvent[], actorName: string, actorIndex?: number, crit?: boolean, isSkill = false, skillName?: string, extra?: { counter?: boolean }): void {
   const def = coopBossDef(state.bossKey);
   let dmg = rawDamage;
   const isWeak = def.gimmicks.includes('weakness') && element === state.weakness;
@@ -391,7 +395,7 @@ function coopDamageToBoss(state: CoopBattleState, rawDamage: number, element: st
   if (state.minions.some((m) => m.hp > 0)) dmg = Math.max(1, Math.round(dmg * 0.35));
   const base = {
     actorIndex, actorKind: 'fighter' as const, actorRef: `fighter${actorIndex ?? 0}`,
-    targetRef: 'boss', element, crit: !!crit, weak: isWeak, ...(skillName ? { skillName } : {}),
+    targetRef: 'boss', element, crit: !!crit, weak: isWeak, ...(skillName ? { skillName } : {}), ...(extra?.counter ? { counter: true } : {}),
   };
   if (state.shield > 0) {
     // 弱点属性で割るのが正攻法。弱点以外は大きく減衰し、正面から殴るだけでは割りにくい
@@ -427,7 +431,7 @@ function coopDamageToFighter(state: CoopBattleState, idx: number, rawDamage: num
   dmg = Math.max(1, dmg);
   r.hp = Math.max(0, r.hp - dmg);
   const actorKind = sourceRef.startsWith('minion') ? 'minion' as const : 'boss' as const;
-  events.push({ kind: 'boss', actor: sourceName, target: r.name, amount: dmg, actorKind, actorRef: sourceRef, targetRef: `ally${recipientIdx}`, targetIndex: recipientIdx, element: coopBossDef(state.bossKey).element, text: coveredFrom ? `${r.name} が ${coveredFrom.name} を かばった！ ${sourceName} の攻撃！ ${r.name} に ${dmg} ダメージ` : `${sourceName} の攻撃！ ${r.name} に ${dmg} ダメージ` });
+  events.push({ kind: 'boss', actor: sourceName, target: r.name, amount: dmg, actorKind, actorRef: sourceRef, targetRef: `ally${recipientIdx}`, targetIndex: recipientIdx, element: coopBossDef(state.bossKey).element, ...(coveredFrom ? { covered: true } : {}), text: coveredFrom ? `${r.name} が ${coveredFrom.name} を かばった！ ${sourceName} の攻撃！ ${r.name} に ${dmg} ダメージ` : `${sourceName} の攻撃！ ${r.name} に ${dmg} ダメージ` });
   if (r.hp <= 0) {
     r.chargingSkill = null;
     r.chargeTarget = undefined;
@@ -444,10 +448,10 @@ function coopDamageToFighter(state: CoopBattleState, idx: number, rawDamage: num
       const m = state.minions[mi];
       if (m && m.hp > 0) {
         m.hp = Math.max(0, m.hp - cdmg);
-        events.push({ kind: 'attack', actor: r.name, target: sourceName, amount: cdmg, actorIndex: recipientIdx, actorKind: 'fighter', actorRef: `fighter${recipientIdx}`, targetRef: sourceRef, skillName: '反撃', element: r.element, targetDown: m.hp <= 0, text: `${r.name}の 反撃！ ${sourceName}に ${cdmg} ダメージ` });
+        events.push({ kind: 'attack', actor: r.name, target: sourceName, amount: cdmg, actorIndex: recipientIdx, actorKind: 'fighter', actorRef: `fighter${recipientIdx}`, targetRef: sourceRef, skillName: '反撃', counter: true, element: r.element, targetDown: m.hp <= 0, text: `${r.name}の 反撃！ ${sourceName}に ${cdmg} ダメージ` });
       }
     } else if (state.bossHp > 0) {
-      coopDamageToBoss(state, cdmg, r.element, events, r.name, recipientIdx, false, true, '反撃');
+      coopDamageToBoss(state, cdmg, r.element, events, r.name, recipientIdx, false, true, '反撃', { counter: true });
     }
   }
   // 2026/12/10 追加(うに大王のとげの反撃): 味方のうに大王が攻撃を受けて生き残ったら、
@@ -523,7 +527,12 @@ function coopResolveTurn(state: CoopBattleState, commands: Record<number, { acti
         const chargeTarget = f.chargeTarget;
         f.chargingSkill = null;
         f.chargeTarget = undefined;
+        const evStart = events.length;
         coopApplySkill(state, actor.idx, chargeTarget, events, rand, { chargeFire: true });
+        for (let i = evStart; i < events.length; i++) {
+          const ev = events[i];
+          if (ev && ev.kind === 'attack') ev.chargeRelease = true;
+        }
         continue;
       }
       const atkMult = (f.atkBuffTurns && f.atkBuffTurns > 0 && f.atkBuffMult) ? f.atkBuffMult : 1;
@@ -796,7 +805,7 @@ function coopApplySkill(state: CoopBattleState, fighterIdx: number, target: stri
   if (skill.chargeMult && !opts?.chargeFire) {
     f.chargingSkill = skill;
     f.chargeTarget = effectiveTarget;
-    events.push({ kind: 'info', actor: f.name, ...actorBase, text: `${f.name} は 力を ためている！` });
+    events.push({ kind: 'info', actor: f.name, ...actorBase, fighterChargeStart: true, element: skill.effectElement || f.element, text: `${f.name} は 力を ためている！` });
     return;
   }
   switch (skill.role) {
@@ -3889,6 +3898,14 @@ async function coopPlayEvent(ev: CoopEvent, postState: CoopBattleState): Promise
   const s = coopSession;
   if (!s) return;
   const w = window as any;
+  // 2026/12/11 追加(ため・反撃モーション): かばう/反撃の構えの残りターンを
+  // ホストの確定状態へ合わせ、構え中の盾表示が正しく消えるようにする。
+  for (const f of (s.battleFighters || [])) {
+    const post = postState.fighters[f.coopIndex];
+    if (!post) continue;
+    f.coverTurns = post.coverTurns ?? 0;
+    f.counterStanceTurns = post.counterStanceTurns ?? 0;
+  }
   if (ev.kind === 'skill') {
     const fighter = coopFighterAt(ev.actorIndex);
     if (!fighter) { coopLog(ev.text); await coopWait(350); return; }
@@ -3897,6 +3914,11 @@ async function coopPlayEvent(ev: CoopEvent, postState: CoopBattleState): Promise
     if (typeof w.setBattleCameraMode === 'function') w.setBattleCameraMode('action');
     if (typeof w.showSkillBanner === 'function') w.showSkillBanner(ev.skillName || '', ev.element || fighter.element || 'fire');
     if (model && typeof w.spawnSkillChargeEffect === 'function') w.spawnSkillChargeEffect(model, ev.element || fighter.element || 'fire');
+    // 2026/12/11 追加(ため・反撃モーション): かばう/反撃の構えに入ったら盾の光を出す
+    if (model && typeof w.setStanceGlow === 'function') {
+      const stanceKind = (fighter.coverTurns || 0) > 0 ? 'cover' : (fighter.counterStanceTurns || 0) > 0 ? 'counter' : null;
+      if (stanceKind) w.setStanceGlow(model, stanceKind, fighter, -1);
+    }
     if (typeof w.logAction === 'function') w.logAction(fighter.name, ev.skillName || 'とくぎ');
     // 2026/12/10 修正: 対象無効で不発だった技はMPを消費していない。ホストが付けた
     // 実際の消費MP(ev.mpCost)を優先し、無い旧イベントでは従来どおり技のMPを使う。
@@ -4002,6 +4024,16 @@ async function coopPlayEvent(ev: CoopEvent, postState: CoopBattleState): Promise
     await coopPlaySummon(ev);
     return;
   }
+  if (ev.fighterChargeStart) {
+    const fighter = coopFighterAt(ev.actorIndex);
+    const model = (fighter && typeof w.findModelFor === 'function') ? w.findModelFor(fighter) : null;
+    if (model && typeof w.playChargeStartMotion === 'function') w.playChargeStartMotion(model, ev.element || null);
+    if (model && typeof w.setChargeGlow === 'function') w.setChargeGlow(model, true, ev.element || null);
+    coopLog(ev.text);
+    coopUpdateInfoBar();
+    await coopWait(700);
+    return;
+  }
   if (ev.chargeStart) {
     const bossMesh = (s.bossEnemy && typeof w.enemyMeshFor === 'function') ? w.enemyMeshFor(s.bossEnemy) : null;
     if (bossMesh && typeof w.spawnBossChargeGlow === 'function') w.spawnBossChargeGlow(bossMesh, ev.element || 'fire');
@@ -4051,10 +4083,17 @@ async function coopPlayFighterAttack(ev: CoopEvent): Promise<void> {
   // 2026/12/09 変更: 通常攻撃はそのキャラの得意な動きを使う(通常戦闘と同じ)
   const motionType = ev.motion || (typeof w.resolveCharacterNormalMotion === 'function' ? w.resolveCharacterNormalMotion(fighter) : 'normal');
   const timing = coopMotionTiming(motionType, false);
-  if (typeof w.triggerAttackMotion === 'function') {
-    w.triggerAttackMotion(model, { x: 0, z: -1 }, motionType, { element: ev.element || null, targetMesh, explosion: !!ev.explosion });
+  if (ev.counter && typeof w.playCounterMotion === 'function') {
+    // 反撃は受け止めて返す短い動きで見せる
+    w.playCounterMotion(model, targetMesh);
+    await coopWait(230);
+  } else {
+    if (ev.chargeRelease && model && typeof w.setChargeGlow === 'function') w.setChargeGlow(model, false);
+    if (typeof w.triggerAttackMotion === 'function') {
+      w.triggerAttackMotion(model, { x: 0, z: -1 }, motionType, { element: ev.element || null, targetMesh, explosion: !!ev.explosion, chargeRelease: !!ev.chargeRelease });
+    }
+    await coopWait(timing.strikeDelayMs);
   }
-  await coopWait(timing.strikeDelayMs);
   if (!coopAlive()) return;
   const amount = ev.amount || 0;
   if (ev.shieldHit) {
@@ -4105,6 +4144,7 @@ async function coopPlayEnemyAttack(ev: CoopEvent): Promise<void> {
   await coopWait(timing.strikeDelayMs);
   if (!coopAlive()) return;
   const amount = ev.amount || 0;
+  if (ev.covered && allyModel && typeof w.flashStanceShield === 'function') w.flashStanceShield(allyModel);
   fighter.hp = Math.max(0, fighter.hp - amount);
   if (typeof w.triggerHitReaction === 'function') {
     w.triggerHitReaction(allyModel, { element: ev.element, damage: amount, sourceMesh: mesh });

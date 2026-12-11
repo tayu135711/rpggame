@@ -1571,16 +1571,29 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<b
       const motion = event.actionType === 'skill' ? pvpSkillMotion
         : (typeof (window as any).resolveCharacterNormalMotion === 'function' ? (window as any).resolveCharacterNormalMotion(fighter) : 'normal');
       const direction = { x: 0, z: isEnemyAttacker ? 1 : -1 };
-      const strikeDelay = window.getAttackMotionStrikeDelay(motion, isEnemyAttacker);
+      const isCounter = event.moveName === '反撃';
+      const pvpChargeRelease = !!(pvpSkill as any)?.chargeMult
+        && !!pvpView && pvpView[event.side].fighters[event.fighterIdx]?.chargingSkillId === (pvpSkill as any).id;
+      const strikeDelay = isCounter ? 230 : window.getAttackMotionStrikeDelay(motion, isEnemyAttacker);
       const duration = window.getAttackMotionDuration(motion, isEnemyAttacker);
       window.setBattleCameraMode?.('action');
-      window.triggerAttackMotion(attackerModel, direction, motion, {
-        element: fighter.element,
-        targetMesh: targetModel,
-        bossUltimate: Boolean(pvpUltimateMotion),
-        bossMotion: pvpUltimateMotion || undefined,
-        explosion: event.actionType === 'skill' && !!(pvpSkill as any)?.explosion,
-      });
+      if (isCounter && typeof (window as any).playCounterMotion === 'function') {
+        (window as any).playCounterMotion(attackerModel, targetModel);
+      } else {
+        if (pvpChargeRelease) {
+          const viewActor2 = pvpView ? pvpView[event.side].fighters[event.fighterIdx] : undefined;
+          if (viewActor2) viewActor2.chargingSkillId = undefined;
+          if (attackerModel && typeof (window as any).setChargeGlow === 'function') (window as any).setChargeGlow(attackerModel, false);
+        }
+        window.triggerAttackMotion(attackerModel, direction, motion, {
+          element: fighter.element,
+          targetMesh: targetModel,
+          bossUltimate: Boolean(pvpUltimateMotion),
+          bossMotion: pvpUltimateMotion || undefined,
+          explosion: event.actionType === 'skill' && !!(pvpSkill as any)?.explosion,
+          chargeRelease: pvpChargeRelease,
+        });
+      }
       if (pvpUltimateMotion && pvpUltimateMotion !== 'breath'
         && typeof window.spawnUltimateWeaponFX === 'function') {
         window.spawnUltimateWeaponFX(attackerModel, pvpUltimateMotion as any, direction);
@@ -1763,7 +1776,23 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<b
           if (event.stat === 'burn') { viewTarget.dotTurns = skill.burnTurns || 3; viewTarget.dotPctPerTurn = skill.burnPct || 0.06; viewTarget.dotLabel = 'やけど'; }
           if (event.stat === 'counter') { viewTarget.counterStanceTurns = skill.counterTurns || 3; viewTarget.counterMult = skill.counterMult ?? 0.7; }
           if (event.stat === 'cover') { viewTarget.coverTurns = skill.coverTurns || 2; viewTarget.coverMult = skill.coverMult ?? 0.7; }
-          if (event.stat === 'charge') { viewTarget.chargingSkillId = skill.id; }
+          // 2026/12/11 追加(ため・反撃モーション): 構え中の盾の光。かばって受けた
+          // 合図(moveName='かばう')では盾を閃光させる。
+          {
+            const stanceModel = pvpModelForSide(event.side, event.fighterIdx);
+            const stanceFacing = pvpIsLocalSide(event.side) ? -1 : 1;
+            if (stanceModel && event.stat === 'cover' && event.moveName === 'かばう' && typeof (window as any).flashStanceShield === 'function') {
+              (window as any).flashStanceShield(stanceModel);
+            } else if (stanceModel && (event.stat === 'counter' || event.stat === 'cover') && typeof (window as any).setStanceGlow === 'function') {
+              (window as any).setStanceGlow(stanceModel, event.stat === 'cover' ? 'cover' : 'counter', viewTarget, stanceFacing);
+            }
+          }
+          if (event.stat === 'charge') {
+            viewTarget.chargingSkillId = skill.id;
+            const chargeModel = pvpModelForSide(event.side, event.fighterIdx);
+            if (chargeModel && typeof (window as any).playChargeStartMotion === 'function') (window as any).playChargeStartMotion(chargeModel, skill.element || null);
+            if (chargeModel && typeof (window as any).setChargeGlow === 'function') (window as any).setChargeGlow(chargeModel, true, skill.element || null);
+          }
           if (event.stat === 'mpRestore') { viewTarget.mp = Math.min(viewTarget.maxMp, viewTarget.mp + (event.amount || 0)); }
         }
         pvpRefreshHud();
@@ -1820,10 +1849,25 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<b
   return epoch === pvpPresentationEpoch && !pvpFinished;
 }
 
+// 2026/12/11 追加(ため・反撃モーション): ラウンド終了で表示状態が作り直されるため、
+// 構え中の盾表示を新しい表示状態へ結び直す。
+function pvpRefreshStanceGlows(): void {
+  if (!pvpView || typeof (window as any).setStanceGlow !== 'function') return;
+  (['parent', 'child'] as PvpSide[]).forEach((side) => {
+    pvpView![side].fighters.forEach((fighter, idx) => {
+      const model = pvpModelForSide(side, idx);
+      if (!model) return;
+      const kind = (fighter.coverTurns || 0) > 0 ? 'cover' : (fighter.counterStanceTurns || 0) > 0 ? 'counter' : null;
+      (window as any).setStanceGlow(model, kind, fighter, pvpIsLocalSide(side) ? -1 : 1);
+    });
+  });
+}
+
 /** 1ターンの再生が終わったあとの処理: 状態を次のターンへ進め、決着ならリザルト、続くなら次のコマンド選び */
 function pvpAfterRound(result: PvpRoundResult): void {
   pvpBattleState = result.state;
   pvpView = pvpCloneState(result.state);
+  pvpRefreshStanceGlows();
   pvpLocalActions = null;
   pvpRemoteActions = null;
   pvpCmdPicked = [];

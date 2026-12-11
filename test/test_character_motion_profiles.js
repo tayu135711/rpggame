@@ -50,7 +50,7 @@ const pctx = {
 };
 vm.createContext(pctx);
 vm.runInContext(strip('profile.ts', timingSrc + '\n' + profileSrc + '\n' + poolSrc)
-  + '\nthis.api = { getCharacterMotionProfile, resolveCharacterNormalMotion, resolveCharacterMotionIdentity, characterMotionProfileForMesh, pickEnemyNormalMotion, getAttackMotionDuration, getAttackMotionStrikeDelay, registerMotionParts, applyMotionParts, resetMotionParts, motionPartSwing, sharpBodyPulse, explosionBodyPulse };', pctx);
+  + '\nthis.api = { getCharacterMotionProfile, resolveCharacterNormalMotion, resolveCharacterMotionIdentity, characterMotionProfileForMesh, pickEnemyNormalMotion, getAttackMotionDuration, getAttackMotionStrikeDelay, registerMotionParts, applyMotionParts, resetMotionParts, motionPartSwing, sharpBodyPulse, explosionBodyPulse, chargeReleasePulse };', pctx);
 const api = pctx.api;
 
 const profiles = enemies.map(e => api.getCharacterMotionProfile(e));
@@ -593,6 +593,40 @@ const roomSrc = read('js/online-room.ts');
 check('対戦の攻撃とくぎが一律 bolt にならない', !roomSrc.includes("event.actionType === 'skill' ? 'bolt'") && roomSrc.includes('pvpSkillMotion'));
 check('対戦の必殺技で武器FXが出る', roomSrc.includes('spawnUltimateWeaponFX(attackerModel, pvpUltimateMotion'));
 check('対戦の技モーションが相手側へも伝わる', roomSrc.includes("motion: typeof candidate.motion === 'string'") && roomSrc.includes("'spin', 'heal', 'buff', 'jump', 'slash'"));
+
+// ため攻撃・反撃の演出 (2026/12/11)
+{
+  const sr = 0.56;
+  const start = api.chargeReleasePulse(0, sr);
+  const swell = api.chargeReleasePulse(sr - 0.01, sr);
+  const burst = api.chargeReleasePulse(sr + 0.01, sr);
+  const end = api.chargeReleasePulse(1, sr);
+  check('ため解放: 開始は等倍', Math.abs(start.sy - 1) < 1e-9 && Math.abs(start.sxz - 1) < 1e-9);
+  check('ため解放: 当たる直前に膨らむ', swell.sxz > 1.04 && swell.swell > 0.9);
+  check('ため解放: 当たる瞬間に伸びる', burst.sy > 1.1);
+  check('ため解放: 終わりは等倍に戻る', Math.abs(end.sy - 1) < 0.02 && Math.abs(end.sxz - 1) < 0.02);
+  const fxSrc2 = read('js/battle-effects.ts');
+  check('ため解放: 演出は当たる瞬間に1回だけ出る', fxSrc2.includes('a.chargeReleaseFired = true') && fxSrc2.includes('spawnChargeReleaseFX(mesh'));
+  check('ため中: 持続表示のフックがある', fxSrc2.includes('window.setChargeGlow = setChargeGlow') && fxSrc2.includes('updateChargeGlowForMesh(mesh)'));
+  check('ため中: ためが解けたら表示も消える', fxSrc2.includes('!g.entity.chargingSkill && !g.entity.chargingSkillId'));
+  check('ため開始: 構えのモーションと音がある', fxSrc2.includes('window.playChargeStartMotion = playChargeStartMotion') && fxSrc2.includes('SFX.chargeGather'));
+  check('反撃: 受け止めて返す動きがある', fxSrc2.includes('window.playCounterMotion = playCounterMotion') && fxSrc2.includes('spawnCounterSlashFX'));
+  const audioSrc = read('js/audio.ts');
+  check('ため・反撃の音がある', audioSrc.includes('chargeGather()') && audioSrc.includes('chargePulse(') && audioSrc.includes('chargeRelease()') && audioSrc.includes('counterSlash()'));
+  const cmdSrc = read('js/battle-commands.ts');
+  check('味方のため開始と解放が配線される', cmdSrc.includes('playChargeStartMotion(chargeModel, skillElement)') && cmdSrc.includes('chargeRelease: chargeFireMult > 0'));
+  const uiSrc = read('js/battle-ui.ts');
+  check('アリーナ敵のため開始と解放が配線される', uiSrc.includes('playChargeStartMotion(mesh, skillElement)') && uiSrc.includes('arenaChargeFire);'));
+  const partySrc = read('js/party.ts');
+  check('反撃の構えと装備反撃で反撃モーションが出る', (partySrc.match(/playCounterMotion\(/g) || []).length >= 3);
+  const coopSrc = read('js/coop-battle.ts');
+  check('協力のため・反撃が再生側へ伝わる', coopSrc.includes('fighterChargeStart: true') && coopSrc.includes('ev.chargeRelease = true') && coopSrc.includes('counter: true') && coopSrc.includes('playCounterMotion(model, targetMesh)'));
+  check('対戦のため・反撃が再生側へ伝わる', roomSrc.includes("event.stat === 'charge'") && roomSrc.includes('pvpChargeRelease') && roomSrc.includes("event.moveName === '反撃'"));
+  check('構え中: 盾の持続表示のフックがある', fxSrc2.includes('window.setStanceGlow = setStanceGlow') && fxSrc2.includes('updateStanceGlowForMesh(mesh)') && fxSrc2.includes('window.flashStanceShield = flashStanceShield'));
+  check('構え中: かばうと反撃の構えで盾が出る', fxSrc2.includes("stanceGlowDesiredKind") && fxSrc2.includes("(entity.coverTurns || 0) > 0") && fxSrc2.includes("(entity.counterStanceTurns || 0) > 0"));
+  check('かばう: 受け止めた瞬間に盾が閃光する', uiSrc.includes('flashStanceShield(targetModel)') && partySrc.includes('flashStanceShield(coverMesh)'));
+  check('協力・対戦の構え表示が再生側へ伝わる', coopSrc.includes('setStanceGlow(model, stanceKind, fighter, -1)') && coopSrc.includes('ev.covered') && roomSrc.includes('pvpRefreshStanceGlows()') && roomSrc.includes("event.moveName === 'かばう'"));
+}
 
 console.log(`\ncharacter motion profiles test: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

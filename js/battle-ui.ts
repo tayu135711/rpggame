@@ -3788,9 +3788,10 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
       if (typeof window.showSkillBanner === 'function') window.showSkillBanner(String(effectiveSkill.name || 'とくぎ'), skillElement);
       logAction(e.type.name, String(effectiveSkill.name || 'とくぎ'));
       log(`<span style="color:var(--gold); font-weight:bold;">${escapeHtml(e.type.name)} は 力を ためている！</span>`);
-      if (typeof window.spawnSkillChargeEffect === 'function') window.spawnSkillChargeEffect(mesh, skillElement);
+      if (mesh && typeof (window as any).playChargeStartMotion === 'function') (window as any).playChargeStartMotion(mesh, skillElement);
+      else if (typeof window.spawnSkillChargeEffect === 'function') window.spawnSkillChargeEffect(mesh, skillElement);
       const chargeMesh = mesh;
-      if (chargeMesh && typeof (window as any).setChargeGlow === 'function') (window as any).setChargeGlow(chargeMesh, true);
+      if (chargeMesh && typeof (window as any).setChargeGlow === 'function') (window as any).setChargeGlow(chargeMesh, true, skillElement);
       await wait(700);
       battleCameraActionLocked = false;
       return;
@@ -3821,6 +3822,8 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
       arenaCoveredFrom = primaryTarget;
       primaryTarget = coverer;
       log(`<span style="color:var(--blue); font-weight:bold;">${escapeHtml(coverer.name)} が ${escapeHtml(arenaCoveredFrom.name)} を かばった！</span>`);
+      const coverModel = findModelFor(coverer);
+      if (coverModel && typeof (window as any).flashStanceShield === 'function') (window as any).flashStanceShield(coverModel);
     }
   }
 
@@ -3900,9 +3903,9 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
       if (typeof window.maybeUrchinThornCounterOnAllyHit === 'function') window.maybeUrchinThornCounterOnAllyHit(target, e);
     }
   };
-  const strikeMotion = async (motionUsed: string, targetModel: any, element: string, explosion: boolean = false): Promise<void> => {
+  const strikeMotion = async (motionUsed: string, targetModel: any, element: string, explosion: boolean = false, chargeRelease: boolean = false): Promise<void> => {
     if (typeof window.triggerAttackMotion === 'function') {
-      window.triggerAttackMotion(mesh, { x: 0, z: 1 }, motionUsed, { element, targetMesh: targetModel, explosion });
+      window.triggerAttackMotion(mesh, { x: 0, z: 1 }, motionUsed, { element, targetMesh: targetModel, explosion, chargeRelease });
     }
     const totalMotionMs = (typeof window.getAttackMotionDuration === 'function')
       ? window.getAttackMotionDuration(motionUsed, true) : 1150;
@@ -4113,7 +4116,7 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
   // attack / debuff(ダメージ付きデバフもここで処理する)
   const targets = skill.aoe ? alive.slice() : [primaryTarget];
   const motionUsed = (typeof skill.motion === 'string' && skill.motion) ? skill.motion : 'normal';
-  await strikeMotion(motionUsed, findModelFor(primaryTarget), skillElement, !!(skill as any).explosion);
+  await strikeMotion(motionUsed, findModelFor(primaryTarget), skillElement, !!(skill as any).explosion, arenaChargeFire);
   if (!battleState) return;
   const hasDamage = typeof skill.dmgMult === 'number' && skill.dmgMult > 0;
   // 2026/12/11 追加(キャラ強さ調整): 背水の一撃・ため攻撃の倍率
@@ -4725,6 +4728,7 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
   logAction(e.type.name, (skill && (skill as any).name) || 'こうげき', target.name);
   if (coverApplied && coveredFrom) {
     log(`<span style="color:var(--blue); font-weight:bold;">${escapeHtml(target.name)} が ${escapeHtml(coveredFrom.name)} を かばった！</span>`);
+    if (targetModel && typeof (window as any).flashStanceShield === 'function') (window as any).flashStanceShield(targetModel);
   }
   if (defended) log(`<span style="color:var(--defend);">${escapeHtml(target.name)} は ぼうぎょして ダメージを おさえた！</span>`);
   if (clothesGuard) log(`<span style="color:var(--gold);">✦ ${escapeHtml(target.name)}の 服が光った！ ダメージを おさえた！</span>`);

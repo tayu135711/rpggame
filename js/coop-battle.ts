@@ -151,16 +151,16 @@ const COOP_BOSSES: CoopBossDef[] = [
 
 const COOP_MINI_TYPES: Record<string, any> = {
   'ちびプリン': { name: 'ちびプリン', element: 'light', color: 0xf7d774, captureBaseHp: 240,
-    skillProfile: { role: 'heal', name: 'プリンぷるぷる', healPct: 0.35, target: 'single', targetKind: 'alive', mpCost: 8, effectElement: 'light', motion: 'heal', desc: '選んだ みかた1人を 回復する' },
+    skillProfile: { role: 'heal', name: 'プリンぷるぷる', healPct: 0.3, cleanse: 'all', target: 'all', targetKind: 'alive', mpCost: 10, effectElement: 'light', motion: 'heal', desc: 'みかた全員のHPを 回復し、状態異常も治す' },
     build: () => { const g = buildCoopPudding(); g.scale.set(0.55, 0.55, 0.55); return g; } },
   'カビ寿司': { name: 'カビ寿司', element: 'dark', color: 0x4a7c3f, captureBaseHp: 280,
-    skillProfile: { role: 'debuff', name: 'カビまみれ', atkDebuffMult: 0.7, debuffTurns: 2, hitRate: 0.95, target: 'single', mpCost: 8, effectElement: 'dark', motion: 'debuff', desc: '95%の確率で てき1体の こうげきりょくを 下げる' },
+    skillProfile: { role: 'debuff', name: 'カビまみれ', atkDebuffMult: 0.6, debuffTurns: 3, hitRate: 0.95, target: 'single', mpCost: 9, effectElement: 'dark', motion: 'debuff', poisonChance: 0.3, poisonTurns: 3, poisonPct: 0.06, desc: '95%の確率で てき1体の こうげきりょくを 下げる。30%の確率で どくにすることもできる' },
     build: () => { const g = buildCoopSushiChef(); g.scale.set(0.55, 0.55, 0.55); return g; } },
   'れいぞうこミニ': { name: 'れいぞうこミニ', element: 'water', color: 0xdfe9ee, captureBaseHp: 300,
     skillProfile: { role: 'buff', name: 'ひえひえバリア', defBuffMult: 0.65, buffTurns: 3, target: 'all', mpCost: 10, effectElement: 'water', motion: 'buff', desc: 'みかた全員を 3ターン守る' },
     build: () => { const g = buildCoopFridgeGod(); g.scale.set(0.5, 0.5, 0.5); return g; } },
   'カビの王子': { name: 'カビの王子', element: 'dark', color: 0x3d5a34, captureBaseHp: 360,
-    skillProfile: { role: 'attack', name: 'カビの王剣', dmgMult: 1.45, critChance: 0.2, mpCost: 11, effectElement: 'dark', motion: 'slash', desc: 'てき1体に 会心を狙う一撃' },
+    skillProfile: { role: 'attack', name: 'カビの王剣', dmgMult: 1.6, critChance: 0.25, mpCost: 11, effectElement: 'dark', motion: 'slash', desc: 'てき1体に 会心を狙う一撃' },
     build: () => { const g = buildCoopMoldEmperor(); g.scale.set(0.5, 0.5, 0.5); return g; } },
 };
 

@@ -138,6 +138,38 @@ interface SkillDef {
   // taunt役が挑発と同時に受けるダメージを減らすための、自分専用の防御バフ倍率
   // (全体防御バフのdefBuffMultとは別に、対象を自分1人だけに絞るためのフィールド)
   selfDefBuffMult?: number;
+  // 2026/12/11 追加(キャラ強さ調整): 新とくぎ用のフィールド群。
+  // bindTurns: 足止め(bindTarget)の持続ターン。未設定なら1ターン(従来どおり)。
+  bindTurns?: number;
+  // defDebuffMult: ぼうぎょダウン(対象が受けるダメージの倍率。1.4なら×1.4)。
+  // spdDebuffMult: すばやさダウン(対象のすばやさ倍率。0.7なら×0.7)。
+  defDebuffMult?: number;
+  spdDebuffMult?: number;
+  // burnChance/burnTurns/burnPct: やけど付与(どくと同系統の継続ダメージ)。
+  burnChance?: number;
+  burnTurns?: number;
+  burnPct?: number;
+  // lifestealPct: 吸収。攻撃技は与えたダメージの割合、デバフ技は自分の最大HPの割合を回復する。
+  lifestealPct?: number;
+  // cleanse: 状態異常解除。'target'=選んだ味方1体、'all'=味方全員。
+  cleanse?: 'target' | 'all';
+  // mpRestore: 対象(単体技は選んだ味方、全体技は味方全員)のMPをこの量だけ回復する。
+  mpRestore?: number;
+  // counterTurns/counterMult: 反撃の構え。構え中に直接の攻撃を受けたら攻撃×counterMultで反撃する(1ターン1回まで)。
+  counterTurns?: number;
+  counterMult?: number;
+  // coverTurns/coverMult: かばう(全員型)。味方全員への直接の攻撃を代わりに受ける。
+  // かばって受けたダメージは coverMult 倍に軽減される(未設定なら0.7)。
+  coverTurns?: number;
+  coverMult?: number;
+  // chargeMult: ため攻撃の倍率。設定がある技は1ターンためて次ターンに発動する。
+  chargeMult?: number;
+  // mimic: まねる。味方が直前に使ったとくぎをもう一度使う。
+  mimic?: boolean;
+  // desperate: 背水の一撃。倍率は自分のHP割合で決まる(1.2 + (1-HP割合)×1.8)。
+  desperate?: boolean;
+  // nutritionGain: 栄養バッファをこの数だけ増やす(上限3)。
+  nutritionGain?: number;
 }
 
 /** 物語加入キャラ(スイートポテト等)の図鑑プロフィール */
@@ -1438,12 +1470,16 @@ const ALLY_SKILL_PROFILES: Record<string, SkillDef> = {
   // ステージ1〜3は、初めて仲間にした人でも役割を理解しやすいよう単体中心にする。
   'チョコドロップ':       { role: 'attack', name: 'チョコショット', dmgMult: 1.15, mpCost: 7, effectElement: 'dark', motion: 'spin', desc: 'てき1体に 闇のこうげき' },
   // 2026/12/03 追加(dq): 板チョコ。かたいチョコの板でたたく(敵側の通常攻撃名は「チョコパンチ」)。
-  '板チョコ':           { role: 'attack', name: 'チョコレートパンチ', dmgMult: 1.25, mpCost: 7, effectElement: 'dark', motion: 'smash', desc: 'てき1体に かたいチョコの板でたたく' },
+  // 2026/12/11 変更(キャラ強さ調整): 背水の一撃に差し替え。HPが低いほど威力が上がる。
+  '板チョコ':           { role: 'attack', name: '背水チョコレートパンチ', desperate: true, mpCost: 7, effectElement: 'dark', motion: 'smash', desc: '自分のHPが 低いほど 威力が上がる一撃' },
   // 2026/09/13 修正: 「支援役を増やしたい」との要望で攻撃役→回復役に変更
   // (序盤唯一の回復役だったいちごタルト姫より前、ステージ1から回復技を使えるように)
-  'ドーナツリング':     { role: 'heal', name: 'ドーナツヒール', healPct: 0.3, target: 'single', targetKind: 'alive', mpCost: 7, effectElement: 'water', motion: 'heal', desc: '選んだ みかた1人のHPを 回復' },
-  'いちごタルト姫':     { role: 'heal', name: 'いちごケア', healPct: 0.38, target: 'single', targetKind: 'alive', mpCost: 7, effectElement: 'water', motion: 'heal', desc: '選んだ みかた1人のHPを 回復' },
-  '抹茶ロール':         { role: 'buff', name: 'おちゃのまもり', defBuffMult: 0.78, buffTurns: 2, target: 'single', targetKind: 'alive', mpCost: 7, effectElement: 'nature', motion: 'buff', desc: '選んだ みかた1人を 2ターン守る' },
+  // 2026/12/11 変更(キャラ強さ調整): 単体回復の最大級(45%)に引き上げ、単体回復系の重なりを解消。
+  'ドーナツリング':     { role: 'heal', name: 'ドーナツヒール', healPct: 0.45, target: 'single', targetKind: 'alive', mpCost: 7, effectElement: 'water', motion: 'heal', desc: '選んだ みかた1人のHPを 大きく回復' },
+  // 2026/12/11 変更(キャラ強さ調整): 回復+会心率アップで単体回復系と差別化。
+  'いちごタルト姫':     { role: 'heal', name: 'いちごケア', healPct: 0.4, critBuffPct: 0.15, buffTurns: 2, target: 'single', targetKind: 'alive', mpCost: 8, effectElement: 'water', motion: 'heal', desc: '選んだ みかた1人のHPを 回復し、会心率も少し上げる' },
+  // 2026/12/11 変更(キャラ強さ調整): 単体防御バフを軽い全体ガードへ変更(役割の穴を埋める)。
+  '抹茶ロール':         { role: 'buff', name: 'おちゃのまもり', defBuffMult: 0.85, buffTurns: 3, target: 'all', mpCost: 8, effectElement: 'nature', motion: 'buff', desc: 'みかた全員の うけるダメージを 3ターンへらす' },
   // 2026/09/15 修正: 「攻撃技を減らして、デバッファ/ヒーラー/アタッカーを均等くらいに
   // したい」との要望を受け、攻撃役(全体的に多かった)からデバッフ役へ変更。
   // 2026/09/15 追加修正: 3体とも「単体・こうげき力ダウン・2ターン」で中身が同じに
@@ -1451,47 +1487,98 @@ const ALLY_SKILL_PROFILES: Record<string, SkillDef> = {
   // 行動不能。敵側の技では前から使われていたが、みかたの技では未使用だった)を使い、
   // 3体それぞれ役割がはっきり違う「純粋な足止め/バースト型/持続型」に描き分けた。
   // 純粋な足止め型: こうげき力は下げず、1ターン確実に動きを止める(もちもちして絡みつく)。
-  '大福おばけ':         { role: 'debuff', name: 'もちもちバインド', bindTarget: true, hitRate: 1, target: 'single', mpCost: 7, effectElement: 'dark', motion: 'debuff', desc: 'てき1体を 必ず 1ターン うごけなくする' },
+  // 2026/12/11 変更(キャラ強さ調整): 拘束を2ターンへ(必中は維持)。確実な足止めとして成立させる。
+  '大福おばけ':         { role: 'debuff', name: 'もちもちバインド', bindTarget: true, bindTurns: 2, hitRate: 1, target: 'single', mpCost: 7, effectElement: 'dark', motion: 'debuff', desc: 'てき1体を 必ず 2ターン うごけなくする' },
   // バースト型: 足止め(1ターン)+ こうげき力ダウンを同時にかける、短時間で強く出る型。
   // 忍者らしい幻惑・撹乱のイメージ。
   // 2026/10/13 修正: こうげきダウンを1→2ターンに。「使ったターンも数える」ため1だと、敵が先に動く場面で空振りしていた(足止めは1ターンのまま)
-  'たい焼き忍者':       { role: 'debuff', name: 'あんこ幻惑の術', bindTarget: true, atkDebuffMult: 0.8, debuffTurns: 2, hitRate: 0.95, target: 'single', mpCost: 8, effectElement: 'fire', motion: 'debuff', confuseChance: 0.5, confuseTurns: 2, desc: '95%の確率で てき1体を 1ターン うごけなくし、こうげきりょくも 少し下げる。50%の確率で こんらんさせることもある' },
+  // 2026/12/11 変更(キャラ強さ調整): 背水の一撃に差し替え(進化後は奥義・極上小倉乱舞のまま)。
+  'たい焼き忍者':       { role: 'attack', name: '背水の一閃', desperate: true, mpCost: 8, effectElement: 'fire', motion: 'slash', desc: '自分のHPが 低いほど 威力が上がる一撃' },
   // 持続型: 足止めはせず、こうげき力ダウンをじっくり長く効かせる型。
   // デミグラスソースが目にしみるイメージで、なみだ目状態を長引かせる。
   'ハンバーグ小僧':     { role: 'debuff', name: 'なみだのオニオンソース', atkDebuffMult: 0.75, debuffTurns: 4, hitRate: 0.95, target: 'single', mpCost: 8, effectElement: 'fire', motion: 'debuff', angerChance: 0.35, angerTurns: 2, desc: '95%の確率で てき1体の こうげきりょくを 長く下げる。35%の確率で おこらせることもある' },
   'みたらし団子三兄弟': { role: 'buff', name: 'だんごステップ', spdBuffMult: 1.3, buffTurns: 2, target: 'single', targetKind: 'alive', mpCost: 7, effectElement: 'nature', motion: 'buff', desc: '選んだ みかた1人を 2ターン速くする' },
-  'いちごスライム':     { role: 'heal', name: 'ベリーしずく', healPct: 0.3, target: 'single', targetKind: 'alive', mpCost: 7, effectElement: 'water', motion: 'heal', desc: '選んだ みかた1人のHPを 回復' },
+  // 2026/12/11 変更(キャラ強さ調整): 回復40%+状態異常解除で単体回復系と差別化(状態異常解除は役割の穴)。
+  'いちごスライム':     { role: 'heal', name: 'ベリーしずく', healPct: 0.4, cleanse: 'target', target: 'single', targetKind: 'alive', mpCost: 8, effectElement: 'water', motion: 'heal', desc: '選んだ みかた1人のHPを 回復し、状態異常も治す' },
   // 2026/09/13 修正: 名前どおりの「鎧武者」らしい盾役に変更(攻撃役→挑発役)
-  'パイナップル鎧武者': { role: 'taunt', name: 'とげとげのかまえ', tauntTurns: 3, selfDefBuffMult: 0.55, mpCost: 8, effectElement: 'nature', motion: 'guard', desc: '自分が 3ターン てきの こうげきを ひきつけ、うける ダメージも へらす' },
-  'ぶどう妖精トリオ':   { role: 'debuff', name: 'ぶどうミスト', atkDebuffMult: 0.7, debuffTurns: 2, hitRate: 0.95, target: 'single', mpCost: 7, effectElement: 'dark', motion: 'debuff', confuseChance: 0.35, confuseTurns: 2, desc: '95%の確率で てき1体の こうげきりょくを 下げる。35%の確率で こんらんさせることもある' },
+  // 2026/12/11 変更(キャラ強さ調整): 挑発+反撃の構えに強化(カニマンのかばうと役割を分ける)。
+  'パイナップル鎧武者': { role: 'taunt', name: 'とげとげのかまえ', tauntTurns: 3, selfDefBuffMult: 0.55, counterTurns: 3, counterMult: 0.7, mpCost: 9, effectElement: 'nature', motion: 'guard', desc: '自分が 3ターン てきの こうげきを ひきつけ、うけた こうげきに 反撃する' },
+  // 2026/12/11 変更(キャラ強さ調整): まねるに差し替え(妖精のまねっこ)。
+  'ぶどう妖精トリオ':   { role: 'attack', name: '妖精のまねっこ', mimic: true, mpCost: 0, effectElement: 'dark', motion: 'spin', desc: 'みかたが 直前に使った とくぎを まねて使う（MPは まねた技の分だけ使う）' },
   // 2026/09/13 修正: 「挑発(ヘイト獲得)の盾役がほしい」との要望で攻撃役→盾役に変更
-  'カニマン':           { role: 'taunt', name: 'ハサミがまえ', tauntTurns: 3, selfDefBuffMult: 0.6, mpCost: 8, effectElement: 'water', motion: 'guard', desc: '自分が 3ターン てきの こうげきを ひきつけ、うける ダメージも へらす' },
-  'さけにぎり坊や':     { role: 'heal', name: 'あぶりサーモンケア', healPct: 0.3, target: 'single', targetKind: 'alive', mpCost: 8, effectElement: 'water', motion: 'heal', desc: '選んだ みかた1人のHPを 回復' },
+  // 2026/12/11 変更(キャラ強さ調整): かばう(全員型)に差し替え。挑発はパイナップル鎧武者が担う。
+  'カニマン':           { role: 'buff', name: 'ハサミの盾', coverTurns: 2, coverMult: 0.7, mpCost: 9, effectElement: 'water', motion: 'guard', desc: '2ターン、みかた全員への こうげきを 代わりに受ける（うけるダメージは へる）' },
+  // 2026/12/11 変更(キャラ強さ調整): 回復40%+MP回復小で単体回復系と差別化(MP補給は役割の穴)。
+  'さけにぎり坊や':     { role: 'heal', name: 'あぶりサーモンケア', healPct: 0.4, mpRestore: 6, target: 'single', targetKind: 'alive', mpCost: 8, effectElement: 'water', motion: 'heal', desc: '選んだ みかた1人のHPとMPを 回復' },
   // 2026/09/15 修正: 「復活もち・回復もちを増やしたい」との要望。進化後(岩塩の聖騎士
   // プレッツェル)が単体たかい確率で復活させる専用アタッカーだったのに対し、
   // 進化前はデフォルト(水属性→全体回復)任せで無名の技だった。進化後の“復活役”という
   // アイデンティティを進化前から一貫させるため、進化前から単体復活の専用技を持たせる。
   // (0.35→進化後0.85で、育てるほど復活率が上がる分かりやすい成長曲線にもなる)
   'プレッツェルの騎士': { role: 'revive', name: 'ソルティレスキュー', revivePct: 0.35, target: 'single', targetKind: 'fainted', mpCost: 10, effectElement: 'water', motion: 'revive', desc: 'たおれた みかた1人を HP35%で復活' },
-  'たこやきボンバー':   { role: 'attack', name: 'アツアツ大爆発', dmgMult: 1.0, aoe: true, mpCost: 11, effectElement: 'fire', motion: 'smash', explosion: true, desc: 'てき全員に 大爆発' },
+  // 2026/12/11 変更(キャラ強さ調整): 倍率1.1+やけど付与で全体攻撃系と差別化。
+  'たこやきボンバー':   { role: 'attack', name: 'アツアツ大爆発', dmgMult: 1.1, aoe: true, mpCost: 11, effectElement: 'fire', motion: 'smash', explosion: true, burnChance: 0.25, burnTurns: 2, burnPct: 0.05, desc: 'てき全員に 大爆発。25%の確率で やけどさせることもある' },
   // 2026/10/08 修正: 説明は「会心を狙う一撃」なのに会心率が一切かからない普通の高威力技だった。
   // 会心率+30%を実装し、そのぶん基礎威力を1.65→1.4に下げた(期待ダメージはほぼ同じ=1.69。
   // 「安定して強い」から「当たれば大きい賭け」の性格に変えた)
   'まぐろ一太刀':       { role: 'attack', name: '大トロいっせん', dmgMult: 1.4, critChance: 0.3, mpCost: 11, effectElement: 'dark', motion: 'slash', glareChance: 0.25, glareTurns: 1, desc: '単体に 会心を狙う一撃。25%の確率で にらんで うごけなくすることもできる' },
-  'えびフライ兵士':     { role: 'buff', name: 'えびフライ号令', atkBuffMult: 1.3, buffTurns: 3, target: 'all', mpCost: 10, effectElement: 'fire', motion: 'buff', desc: 'みかた全員の こうげきりょくを 3ターン上げる' },
+  // 2026/12/11 変更(キャラ強さ調整): すばやさアップを併せ、さくさく大応援との上位互換関係を解消。
+  'えびフライ兵士':     { role: 'buff', name: 'えびフライ号令', atkBuffMult: 1.3, spdBuffMult: 1.15, buffTurns: 3, target: 'all', mpCost: 11, effectElement: 'fire', motion: 'buff', desc: 'みかた全員の こうげきりょくと すばやさを 3ターン上げる' },
   'いくらの大群':       { role: 'buff', name: 'つぶつぶきらめき', critBuffPct: 0.18, buffTurns: 3, target: 'all', mpCost: 9, effectElement: 'nature', motion: 'buff', desc: 'みかた全員の 会心率を 3ターン上げる' },
   // ステージ7以降は、範囲・威力・持続ターンを伸ばして戦術の幅を広げる。
-  'ぎょうざ忍者':       { role: 'debuff', name: 'にんにく煙幕・大', atkDebuffMult: 0.58, debuffTurns: 3, hitRate: 0.85, target: 'all', mpCost: 10, effectElement: 'fire', motion: 'debuff', poisonChance: 0.4, poisonTurns: 3, poisonPct: 0.06, desc: '85%の確率で てき全員の こうげきりょくを 3ターン下げる。40%の確率で どくにすることもできる' },
+  // 2026/12/11 変更(キャラ強さ調整): すばやさダウンを併せ、静かな大祈り(長期・強力)と差別化。
+  'ぎょうざ忍者':       { role: 'debuff', name: 'にんにく煙幕・大', atkDebuffMult: 0.6, spdDebuffMult: 0.75, debuffTurns: 3, hitRate: 0.85, target: 'all', mpCost: 10, effectElement: 'fire', motion: 'debuff', poisonChance: 0.4, poisonTurns: 3, poisonPct: 0.06, desc: '85%の確率で てき全員の こうげきりょくと すばやさを 3ターン下げる。40%の確率で どくにすることもできる' },
   'からあげ番長':       { role: 'attack', name: 'からあげ大旋回', dmgMult: 1.18, aoe: true, mpCost: 12, effectElement: 'fire', motion: 'smash', angerChance: 0.3, angerTurns: 2, desc: 'てき全員に 強烈なこうげき。30%の確率で おこらせることもある' },
   'うでぐるぐるソーセージ': { role: 'buff', name: 'ぐるぐるガード・極', defBuffMult: 0.65, buffTurns: 5, target: 'all', mpCost: 11, effectElement: 'fire', motion: 'buff', desc: 'みかた全員を 5ターン守る' },
   'しゃぶしゃぶゆらり': { role: 'heal', name: 'ゆらゆら大回復', healPct: 0.62, target: 'single', targetKind: 'alive', mpCost: 11, effectElement: 'water', motion: 'heal', desc: '選んだ みかた1人を 大回復' },
   // 2026/09/15 修正: 「回復もちを増やしたい」との要望で攻撃役(全体攻撃)→回復役に変更。
   // バターのやわらかいイメージを活かし、全体こうげきの数はたこやき/からあげ番長で
   // まだ確保できているため、こちらを支援側へ回す。
-  'くるくるクロワッサン': { role: 'heal', name: 'バターのぬくもり', healPct: 0.32, target: 'single', targetKind: 'alive', mpCost: 8, effectElement: 'fire', motion: 'heal', desc: '選んだ みかた1人のHPを 回復' },
+  // 2026/12/11 変更(キャラ強さ調整): 回復40%+ぼうぎょアップ小で単体回復系と差別化。
+  'くるくるクロワッサン': { role: 'heal', name: 'バターのぬくもり', healPct: 0.4, defBuffMult: 0.85, buffTurns: 2, target: 'single', targetKind: 'alive', mpCost: 8, effectElement: 'fire', motion: 'heal', desc: '選んだ みかた1人のHPを 回復し、2ターン守る' },
   'メロンパンぼうや':   { role: 'buff', name: 'さくさく大応援', atkBuffMult: 1.32, buffTurns: 4, target: 'all', mpCost: 11, effectElement: 'light', motion: 'buff', desc: 'みかた全員の こうげきりょくを 4ターン上げる' },
   'あんぱん地蔵':       { role: 'debuff', name: '静かな大祈り', atkDebuffMult: 0.5, debuffTurns: 4, hitRate: 0.85, target: 'all', mpCost: 12, effectElement: 'dark', motion: 'debuff', poisonChance: 0.3, poisonTurns: 3, poisonPct: 0.06, desc: '85%の確率で てき全員の こうげきりょくを 4ターン下げる。30%の確率で どくにすることもできる' },
   'くいしんぼうバゲット': { role: 'attack', name: 'ばくばく大行進', dmgMult: 1.65, mpCost: 12, effectElement: 'nature', motion: 'jump', desc: '単体に とても強いこうげき' },
+  // 2026/12/11 追加(キャラ強さ調整): 属性技共有の通常種への専用とくぎ(付随効果・MP・倍率で差別化)。
+  'シャーベットの精':   { role: 'heal', name: 'シャーベットシャワー', healPct: 0.35, target: 'all', targetKind: 'alive', mpCost: 9, effectElement: 'water', motion: 'heal', desc: 'みかた全員のHPを 回復する' },
+  'ブルーチーズの精':   { role: 'heal', name: 'ブルーチーズの香り', healPct: 0.3, cleanse: 'all', target: 'all', targetKind: 'alive', mpCost: 10, effectElement: 'water', motion: 'heal', desc: 'みかた全員のHPを 回復し、状態異常も治す' },
+  '杏仁豆腐の精':       { role: 'heal', name: '杏仁の甘い香り', healPct: 0.3, mpRestore: 3, target: 'all', targetKind: 'alive', mpCost: 10, effectElement: 'water', motion: 'heal', desc: 'みかた全員のHPとMPを 回復する' },
+  'するめん':           { role: 'heal', name: 'するめんのうまみ', healPct: 0.28, defBuffMult: 0.9, buffTurns: 2, target: 'all', targetKind: 'alive', mpCost: 9, effectElement: 'water', motion: 'heal', desc: 'みかた全員のHPを 回復し、2ターン守る' },
+  'ソフトクリームスライム': { role: 'heal', name: 'ソフトクリームシャワー', healPct: 0.3, target: 'all', targetKind: 'alive', mpCost: 8, effectElement: 'water', motion: 'heal', desc: 'みかた全員のHPを 回復する' },
+  'いちごかき氷の精':   { role: 'heal', name: 'いちごかき氷シャワー', healPct: 0.26, spdBuffMult: 1.15, buffTurns: 2, target: 'all', targetKind: 'alive', mpCost: 9, effectElement: 'water', motion: 'heal', desc: 'みかた全員のHPを 回復し、2ターン速くする' },
+  '梅干しの精':         { role: 'attack', name: '梅干しボム', dmgMult: 1.15, aoe: true, mpCost: 12, effectElement: 'fire', motion: 'smash', angerChance: 0.25, angerTurns: 2, desc: 'てき全員に こうげき。25%の確率で おこらせることもある' },
+  '小籠包ボム':         { role: 'attack', name: '小籠包ボム・大', dmgMult: 1.25, aoe: true, mpCost: 13, effectElement: 'fire', motion: 'smash', explosion: true, desc: 'てき全員に 強烈なこうげき' },
+  '期限切れ缶づめ兵':   { role: 'attack', name: '期限切れスープ缶', dmgMult: 1.1, aoe: true, mpCost: 11, effectElement: 'fire', motion: 'smash', poisonChance: 0.3, poisonTurns: 3, poisonPct: 0.06, desc: 'てき全員に こうげき。30%の確率で どくにすることもできる' },
+  'キャンディツイスト': { role: 'attack', name: 'キャンディツイスト', dmgMult: 1.15, aoe: true, mpCost: 12, effectElement: 'fire', motion: 'spin', confuseChance: 0.2, confuseTurns: 2, desc: 'てき全員に こうげき。20%の確率で こんらんさせることもある' },
+  '干し柿ゴーレム':     { role: 'buff', name: '干し柿の守り', defBuffMult: 0.65, buffTurns: 3, target: 'all', mpCost: 10, effectElement: 'nature', motion: 'buff', desc: 'みかた全員の うけるダメージを 3ターンへらす' },
+  '期限切れ卵兵':       { role: 'buff', name: '卵兵の号令', defBuffMult: 0.7, atkBuffMult: 1.1, buffTurns: 3, target: 'all', mpCost: 10, effectElement: 'nature', motion: 'buff', desc: 'みかた全員を 3ターン守り、こうげきりょくも少し上げる' },
+  '期限切れおべんとう兵': { role: 'debuff', name: '期限切れのにおい', spdDebuffMult: 0.7, debuffTurns: 3, hitRate: 0.85, target: 'all', mpCost: 10, effectElement: 'dark', motion: 'debuff', confuseChance: 0.2, confuseTurns: 2, desc: '85%の確率で てき全員の すばやさを 3ターン下げる。20%の確率で こんらんさせることもある' },
+  // 2026/12/11 追加(キャラ強さ調整): 栄養を増やすとくぎ(ユーザー案)。1戦闘にパーティ全体で1回まで。
+  '麹の精':             { role: 'buff', name: '発酵のめぐみ', nutritionGain: 1, mpCost: 14, effectElement: 'nature', motion: 'buff', desc: '栄養を 1つ増やす（1戦闘に 1回まで）' },
+  // 2026/12/11 追加(キャラ強さ調整): 全員復活の絞り込み(マカロンの精は軽い全員復活へ)。
+  'マカロンの精':       { role: 'revive', name: 'マカロンの祈り', revivePct: 0.2, reviveAll: true, mpCost: 11, effectElement: 'light', motion: 'revive', desc: 'たおれた みかた全員を HP20%で復活させる' },
+  'シュークリームぼうず': { role: 'revive', name: 'シュークリームレスキュー', revivePct: 0.5, healPct: 0.2, target: 'single', targetKind: 'fainted', mpCost: 10, effectElement: 'light', motion: 'revive', desc: 'たおれた みかた1人を HP50%で復活し、生きている みかた1人のHPも少し回復' },
+  // 2026/12/11 追加(キャラ強さ調整): ボス級の第2のとくぎ(属性技の共有を解消し専用化)。
+  'ダークモンブラン':   { role: 'debuff', name: '闇のモンブラン・ヴェール', atkDebuffMult: 0.6, debuffTurns: 3, hitRate: 0.85, target: 'all', lifestealPct: 0.08, mpCost: 11, effectElement: 'dark', motion: 'debuff', desc: '85%の確率で てき全員の こうげきりょくを 3ターン下げる。自分のHPも少し回復する' },
+  'マロンライダー':     { role: 'debuff', name: 'むきぐり旋風', atkDebuffMult: 0.6, spdDebuffMult: 0.8, debuffTurns: 3, hitRate: 0.85, target: 'all', mpCost: 11, effectElement: 'dark', motion: 'debuff', desc: '85%の確率で てき全員の こうげきりょくと すばやさを 3ターン下げる' },
+  'カニロード':         { role: 'debuff', name: '深海の威圧', defDebuffMult: 1.4, debuffTurns: 3, hitRate: 0.85, target: 'all', mpCost: 11, effectElement: 'dark', motion: 'debuff', desc: '85%の確率で てき全員の ぼうぎょりょくを 3ターン下げる' },
+  'カニ衛兵隊長・壱':   { role: 'buff', name: '衛兵の盾号令', coverTurns: 2, coverMult: 0.7, selfDefBuffMult: 0.65, mpCost: 10, effectElement: 'dark', motion: 'guard', desc: '2ターン、みかた全員への こうげきを 代わりに受け、自分の ぼうぎょも上がる' },
+  '羊羹将軍':           { role: 'debuff', name: '羊羹の重圧', atkDebuffMult: 0.6, defDebuffMult: 1.3, debuffTurns: 3, hitRate: 0.95, target: 'single', mpCost: 10, effectElement: 'dark', motion: 'debuff', desc: '95%の確率で てき1体の こうげきりょくと ぼうぎょりょくを 3ターン下げる' },
+  'おにぎりロード':     { role: 'attack', name: 'おにぎり大行進', dmgMult: 1.3, aoe: true, mpCost: 12, effectElement: 'dark', motion: 'smash', angerChance: 0.25, angerTurns: 2, desc: 'てき全員に おにぎりの大行進。25%の確率で おこらせることもある' },
+  '溶岩ステーキ王':     { role: 'attack', name: '溶岩ステーキ・グリル', dmgMult: 1.2, aoe: true, mpCost: 12, effectElement: 'fire', motion: 'smash', burnChance: 0.35, burnTurns: 3, burnPct: 0.06, desc: 'てき全員に 灼熱のこうげき。35%の確率で やけどさせることもある' },
+  'マスクメロン将軍':   { role: 'buff', name: 'メロンの王命', defBuffMult: 0.75, atkBuffMult: 1.15, buffTurns: 3, target: 'all', mpCost: 10, effectElement: 'nature', motion: 'buff', desc: 'みかた全員を 3ターン守り、こうげきりょくも少し上げる' },
+  'カニ衛兵隊長・参':   { role: 'buff', name: '衛兵の進軍号令', defBuffMult: 0.7, spdBuffMult: 1.15, buffTurns: 3, target: 'all', mpCost: 10, effectElement: 'nature', motion: 'buff', desc: 'みかた全員を 3ターン守り、すばやさも少し上げる' },
+  'もりのぬし':         { role: 'buff', name: 'もりのぬしの加護', defBuffMult: 0.65, buffTurns: 4, target: 'all', mpCost: 11, effectElement: 'nature', motion: 'buff', desc: 'みかた全員の うけるダメージを 4ターンへらす' },
+  'ケガ二マン':         { role: 'heal', name: 'ケガ二マンの手当て', healPct: 0.38, target: 'all', targetKind: 'alive', mpCost: 10, effectElement: 'water', motion: 'heal', desc: 'みかた全員のHPを 大きく回復する' },
+  'うに大王':           { role: 'heal', name: 'うに大王の恵み', healPct: 0.35, target: 'all', targetKind: 'alive', mpCost: 9, effectElement: 'water', motion: 'heal', desc: 'みかた全員のHPを 回復する' },
+  '冷凍庫の番人':       { role: 'heal', name: '冷凍庫の恵み', healPct: 0.38, target: 'all', targetKind: 'alive', mpCost: 10, effectElement: 'water', motion: 'heal', desc: 'みかた全員のHPを 大きく回復する' },
+  'ギョロリ大王':       { role: 'heal', name: 'ギョロリの潮騒', healPct: 0.34, cleanse: 'all', target: 'all', targetKind: 'alive', mpCost: 10, effectElement: 'water', motion: 'heal', desc: 'みかた全員のHPを 回復し、状態異常も治す' },
+  'カニ衛兵隊長・弐':   { role: 'heal', name: '衛兵の手当て', healPct: 0.36, target: 'all', targetKind: 'alive', mpCost: 9, effectElement: 'water', motion: 'heal', desc: 'みかた全員のHPを 回復する' },
+  '大あくびフランスパン将軍': { role: 'attack', name: '大あくびの大爆発', dmgMult: 1.2, aoe: true, mpCost: 12, effectElement: 'fire', motion: 'smash', explosion: true, confuseChance: 0.25, confuseTurns: 2, desc: 'てき全員に 大爆発。25%の確率で こんらんさせることもある' },
+  '龍のひげ飴の精':     { role: 'attack', name: '龍のひげ飴・大渦', chargeMult: 1.8, aoe: true, mpCost: 13, effectElement: 'fire', motion: 'spin', desc: '1ターンためて、てき全員に 大ダメージ' },
+  'バースデーケーキ王': { role: 'revive', name: 'バースデーリザレクト', revivePct: 0.7, target: 'single', targetKind: 'fainted', mpCost: 11, effectElement: 'light', motion: 'revive', desc: 'たおれた みかた1人を HP70%で復活させる' },
+  'カビカビ船長':       { role: 'attack', name: 'カビ砲弾', dmgMult: 1.25, aoe: true, mpCost: 12, effectElement: 'fire', motion: 'smash', explosion: true, poisonChance: 0.35, poisonTurns: 3, poisonPct: 0.06, desc: 'てき全員に カビ砲弾。35%の確率で どくにすることもできる' },
+  '海の精霊':           { role: 'attack', name: 'うつし身の波', mimic: true, mpCost: 0, effectElement: 'water', motion: 'spin', desc: 'みかたが 直前に使った とくぎを まねて使う（MPは まねた技の分だけ使う）' },
 };
 
 /* 進化後モンスター専用の強化とくぎ台帳 (Lv.30到達の進化10体専用) */
@@ -1500,14 +1587,16 @@ const EVOLVED_SKILL_PROFILES: Record<string, SkillDef> = {
   'ダブルいちごタルト姫':     { role: 'heal', name: 'ロイヤルベリーヒール', healPct: 0.55, target: 'all', targetKind: 'alive', mpCost: 12, effectElement: 'light', motion: 'heal', desc: 'みかた全員のHPを 大きく回復' },
   '特上たい焼き忍者':         { role: 'attack', name: '奥義・極上小倉乱舞', dmgMult: 1.85, mpCost: 13, effectElement: 'fire', motion: 'spin', desc: '単体に 怒涛の連続しゅりけん攻撃' },
   // 2026/09/13 修正: 進化前(カニマン)を盾役に変更したことに合わせ、進化後も盾役として強化
-  'ビッグクロー・カニマン':   { role: 'taunt', name: '鋼のハサミがまえ', tauntTurns: 4, selfDefBuffMult: 0.45, mpCost: 12, effectElement: 'water', motion: 'guard', desc: '自分が 4ターン てきの こうげきを ひきつけ、うける ダメージも 大きく へらす' },
+  // 2026/12/11 変更(キャラ強さ調整): 進化後もかばう(全員型)の強化版に統一。
+  'ビッグクロー・カニマン':   { role: 'buff', name: '鋼のハサミの盾', coverTurns: 3, coverMult: 0.65, selfDefBuffMult: 0.55, mpCost: 12, effectElement: 'water', motion: 'guard', desc: '3ターン、みかた全員への こうげきを 代わりに受け、自分の ぼうぎょも大きく上がる' },
   // 2026/10/08 修正: 説明は「会心率特大」だが会心率の仕組みが無かった。会心率+50%を実装し、基礎威力を2.1→1.65に調整(期待ダメージ2.23で従来比+6%)
   '本まぐろ一太刀':           { role: 'attack', name: '秘剣・極上赤身斬り', dmgMult: 1.65, critChance: 0.5, mpCost: 14, effectElement: 'water', motion: 'slash', desc: '単体に 会心率特大の必殺一閃' },
   'ジャンボえびフライ兵士':   { role: 'buff', name: 'サクサク・タルタル号令', atkBuffMult: 1.45, critBuffPct: 0.2, buffTurns: 4, target: 'all', mpCost: 13, effectElement: 'fire', motion: 'buff', desc: 'みかた全員のこうげきりょくと会心率を4ターン大アップ' },
   '一口サイズぎょうざ忍者':   { role: 'debuff', name: '極上パリッと煙幕', atkDebuffMult: 0.45, debuffTurns: 4, hitRate: 0.8, target: 'all', mpCost: 13, effectElement: 'fire', motion: 'debuff', desc: '80%の確率で てき全員のこうげきりょくを 4ターン大ダウン' },
   '骨付きからあげ番長':       { role: 'attack', name: '灼熱ジューシーナックル', dmgMult: 1.6, aoe: true, mpCost: 14, effectElement: 'fire', motion: 'smash', desc: 'てき全員を 吹き飛ばす灼熱の拳' },
   '岩塩の聖騎士プレッツェル': { role: 'revive', name: '聖なる岩塩リザレクト', revivePct: 0.85, target: 'single', targetKind: 'fainted', mpCost: 15, effectElement: 'light', motion: 'revive', desc: 'たおれた味方1人を HP85%で復活' },
-  '大食いくいしんぼうバゲット': { role: 'attack', name: 'もりもりクープスマッシュ', dmgMult: 2.2, mpCost: 14, effectElement: 'nature', motion: 'jump', desc: '単体に 超ド級の粉砕こうげき' },
+  // 2026/12/11 変更(キャラ強さ調整): ため攻撃に差し替え(1ターンためて×2.8)。
+  '大食いくいしんぼうバゲット': { role: 'attack', name: 'ため込みクープスマッシュ', chargeMult: 2.8, mpCost: 14, effectElement: 'nature', motion: 'jump', desc: '1ターンためて、単体に 超ド級の粉砕こうげき' },
 };
 
 // 物語加入キャラ用のプロフィール。通常モンスター図鑑とは別枠で表示する。

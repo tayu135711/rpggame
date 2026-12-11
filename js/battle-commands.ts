@@ -539,6 +539,10 @@ function getFighterSecondSkillInfo(fighter: Fighter): SkillDef | null {
   // 第2のとくぎを選べてしまうとホスト解決と食い違うので出さない。
   if ((fighter as any).isCoopFighter) return null;
   if (!fighter || !fighter.typeRef || !fighter.typeRef.bodySlam) return null;
+  // 2026/12/11 変更(キャラ強さ調整): ボス級の第2のとくぎは、専用プロフィールがあれば
+  // それを優先する(属性技の共有を解消)。専用が無いボス級(全員復活の4種など)は属性技のまま。
+  const dedicated = window.ALLY_SKILL_PROFILES && window.ALLY_SKILL_PROFILES[fighter.typeRef.name as string];
+  if (dedicated) return dedicated;
   if (!fighter.element || !window.ELEMENT_SKILLS) return null;
   return window.ELEMENT_SKILLS[fighter.element] || null;
 }

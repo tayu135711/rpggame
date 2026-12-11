@@ -2246,6 +2246,11 @@ body #battle-actions {
   white-space: nowrap;
   cursor: help;
 }
+/* 2026/12/11 追加(バフ・デバフの見分け): 色(青=バフ/赤=デバフ)に加え形でも区別する。
+   バフは丸い札(999px)、デバフは角のある札(3px+太い枠)。能力の向きは ▲/▼ でも示す */
+.status-badge-buff { border-radius: 999px; }
+.status-badge-debuff { border-radius: 3px; border-width: 2px; }
+.status-badge-dir { font-size: 9px; line-height: 1; }
 .status-badge::after {
   content: attr(data-status-detail);
   position: absolute;
@@ -2287,6 +2292,8 @@ body #battle-actions {
   display:inline-flex; align-items:center; justify-content:center;
   white-space: nowrap;
 }
+/* 2026/12/11 追加: デバフの残りターン札も角型にして形をそろえる */
+.status-badge-debuff .status-badge-turns { border-radius: 3px; }
 .status-badges.compact { margin-top: 3px; justify-content: center; }
 .status-badges.compact .status-badge { font-size: var(--fs-xs); padding: 0 4px; }
 #enemy-status-badges { justify-content: center; margin-top: 4px; }

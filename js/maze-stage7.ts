@@ -115,7 +115,7 @@ function setupStage7Floor1(): void {
     const grid      = generateMaze(cols, rows);
     const stairCell = findFarthestCell(grid, cols, rows);
     braidMaze(grid, cols, rows);
-    resetExploration(grid, 'ステージ7 （1かい）');
+    resetExploration(grid, 'ステージ7 （1かい）', 0, 0, [stairCell]);
     const ledger = beginMazePlacement(grid, cols, rows, stairCell);
 
     buildMazeWallsFromGrid(grid, cols, rows);
@@ -260,8 +260,8 @@ function setupStage7Floor1(): void {
       const r = spot.r, c = spot.c;
       if (typeof window.makeRock === 'function') {
         const coal = window.makeRock(
-          cellToWorldX(c) + (Math.random() - 0.5) * 1.5,
-          cellToWorldZ(r) + (Math.random() - 0.5) * 1.5
+          cellToWorldX(c) + decorJitterAxis(grid, r, c, 'x', 1.5, 1.05),
+          cellToWorldZ(r) + decorJitterAxis(grid, r, c, 'z', 1.5, 1.05)
         );
         if (scene) scene.add(coal);
         stageDecorations.push(coal);
@@ -276,8 +276,8 @@ function setupStage7Floor1(): void {
       if (!spot) break;
       const r = spot.r, c = spot.c;
       spawnTorch(
-        cellToWorldX(c) + (Math.random() - 0.5) * 1.6,
-        cellToWorldZ(r) + (Math.random() - 0.5) * 1.6
+        cellToWorldX(c) + decorJitterAxis(grid, r, c, 'x', 1.6, 0.2),
+        cellToWorldZ(r) + decorJitterAxis(grid, r, c, 'z', 1.6, 0.2)
       );
           decorPlaced2++;
     }
@@ -327,7 +327,7 @@ function setupStage7Floor2(): void {
     if (shortcutEdge) setMazeEdge(grid, shortcutEdge.r, shortcutEdge.c, shortcutEdge.dir, true);
     const ledgerGrid = cloneMazeGrid(grid);
     if (shortcutEdge) setMazeEdge(ledgerGrid, shortcutEdge.r, shortcutEdge.c, shortcutEdge.dir, false);
-    resetExploration(grid, 'ステージ7 （2かい）');
+    resetExploration(grid, 'ステージ7 （2かい）', 0, 0, [bossCell, deepCell]);
     const ledger = beginMazePlacement(ledgerGrid, cols, rows, bossCell);
     ledger.claimFixed(deepCell.r, deepCell.c, 'chest-fixed');
 
@@ -337,11 +337,7 @@ function setupStage7Floor2(): void {
       setupMazeShortcutGate(grid, cols, rows, shortcutEdge, ledger, 'stage7-f2-shortcut', 'stage7-f2-shortcut-switch');
     }
 
-    if (doorShifted && typeof window.showDialogueOnce === 'function') {
-      window.showDialogueOnce('stage7-f2-door-shifted', [
-        { name: '', text: '……あれ？ 通路が 前と少しちがう気がする。' },
-      ]);
-    }
+    // 2026/12/11 削除(ユーザー決定): ずれの気づき会話は伏線系として外した。ずれ自体は残る。
 
     // 2026/12/09 追加(迷宮再設計 Phase 3): 冷蔵室・火柱・隠し(深)
     resetStage7Gimmicks();
@@ -484,8 +480,8 @@ function setupStage7Floor2(): void {
       const r = spot.r, c = spot.c;
       if (typeof window.makeRock === 'function') {
         const coal = window.makeRock(
-          cellToWorldX(c) + (Math.random() - 0.5) * 1.5,
-          cellToWorldZ(r) + (Math.random() - 0.5) * 1.5
+          cellToWorldX(c) + decorJitterAxis(grid, r, c, 'x', 1.5, 1.05),
+          cellToWorldZ(r) + decorJitterAxis(grid, r, c, 'z', 1.5, 1.05)
         );
         if (scene) scene.add(coal);
         stageDecorations.push(coal);
@@ -500,8 +496,8 @@ function setupStage7Floor2(): void {
       if (!spot) break;
       const r = spot.r, c = spot.c;
       spawnTorch(
-        cellToWorldX(c) + (Math.random() - 0.5) * 1.6,
-        cellToWorldZ(r) + (Math.random() - 0.5) * 1.6
+        cellToWorldX(c) + decorJitterAxis(grid, r, c, 'x', 1.6, 0.2),
+        cellToWorldZ(r) + decorJitterAxis(grid, r, c, 'z', 1.6, 0.2)
       );
           decorPlaced2++;
     }

@@ -2390,7 +2390,7 @@ function calcRecruitStats(captureBaseHp: number, isBoss: boolean = false): { max
 const STAGES: StageDef[] = [
   { no:1,  name:'ケーキのしま',  letter:'ケ', unlocked:true,  desc:'あまい かおりがする、さいしょのステージ。ふわふわの クリームと いちごの かおりに つつまれた 小道を すすんで、たからばこを さがしてみよう。まずは 道を おぼえながら、のんびり たんけんの 練習だよ。' },
   { no:2,  name:'わがしのしま',  letter:'わ', unlocked:false, desc:'お茶の かおりが ただよう、日本庭園の しま。池にかかる橋を わたって、茶室を めぐろう。しっとりした あまさの おかしが、部屋ごとに かくれているかもしれない。' },
-  { no:3,  name:'フルーツパーラーのしま', letter:'フ', unlocked:false, desc:'あまずっぱい かおりが ただよう、みなみの しま。色とりどりの フルーツが ならぶ 回廊では、分かれ道の さきに あたらしい 発見が 待っている。……どこか、見おぼえがある 気がするのは きのせい？' },
+  { no:3,  name:'フルーツパーラーのしま', letter:'フ', unlocked:false, desc:'あまずっぱい かおりが ただよう、みなみの しま。色とりどりの フルーツが ならぶ 回廊では、分かれ道の さきに あたらしい 発見が 待っている。' },
   { no:4,  name:'カニ軍団のしま', letter:'カ', unlocked:false, desc:'綱橋を わたって すすむ、あらなみの しま。潮風の 通路では カニたちの 気配が 濃くなり、波の 音に まぎれて 強敵が 近づいてくる。海の 食材を 集めながら、砦の 奥を 目指そう。' },
   { no:5,  name:'海の精霊の修行の場', letter:'精', unlocked:false, desc:'ここで であう ものたちは、みな まぼろし。静かな 海に 精霊の 光が ゆれる 修行の場では、光を 目印に すすむほど 心が 澄んでいく。いつもと ちがう 栄養の つながりも 見つかるかも。' },
   { no:6,  name:'魚介のしま',  letter:'魚', unlocked:false, desc:'さかなの においが ただよう、みなとの しま。潮の 満ち引きで 道や たからばこが 変わるから、水の 高さを 見ながら すすもう。荷揚げ場の 奥では 魚介の ごちそうが 待っている。' },
@@ -2463,7 +2463,7 @@ function validateStageVisualProfiles(): string[] {
   return issues;
 }
 const STAGE_VISUAL_PROFILE_ISSUES = validateStageVisualProfiles();
-if (STAGE_VISUAL_PROFILE_ISSUES.length > 0) console.warn('[config] ステージビジュアル設定:', STAGE_VISUAL_PROFILE_ISSUES);
+if (STAGE_VISUAL_PROFILE_ISSUES.length > 0) console.warn('[config] ステージビジュアル設定：', STAGE_VISUAL_PROFILE_ISSUES);
 window.validateStageVisualProfiles = validateStageVisualProfiles;
 
 /**

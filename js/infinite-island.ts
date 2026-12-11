@@ -478,7 +478,7 @@ function setupInfiniteFloor(floor: number): void {
     const grid = generateMaze(cols, rows, isInfiniteBossFloor(floor) ? { roomCount: 2 } : {});
     if (typeof braidMaze === 'function') braidMaze(grid, cols, rows);
     const goal = findFarthestCell(grid, cols, rows, 0, 0);
-    resetExploration(grid, `無限の島 ${floor}F`);
+    resetExploration(grid, `無限の島 ${floor}F`, 0, 0, [{ r: goal.r, c: goal.c }]);
     const ledger = beginMazePlacement(grid, cols, rows, { r: goal.r, c: goal.c });
     const plan = pickInfiniteFloorPlacements(ledger, floor);
 

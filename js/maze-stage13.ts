@@ -96,7 +96,7 @@ function setupStage13Floor1() {
     const grid = generateMaze(cols, rows, { roomCount: stageMazeSize.roomCount });
     braidMaze(grid, cols, rows);
     const bossCell = findFarthestCell(grid, cols, rows);
-    resetExploration(grid, 'ステージ13 （記憶の回廊）');
+    resetExploration(grid, 'ステージ13 （記憶の回廊）', 0, 0, [bossCell]);
 
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
@@ -167,7 +167,7 @@ function setupStage13Floor1() {
     for (let i = 0; i < 12; i++) {
       const r = Math.floor(Math.random() * rows);
       const c = Math.floor(Math.random() * cols);
-      spawnTorch(cellToWorldX(c) + (Math.random() - 0.5), cellToWorldZ(r) + (Math.random() - 0.5));
+      spawnTorch(cellToWorldX(c) + decorJitterAxis(grid, r, c, 'x', 1.0, 0.2), cellToWorldZ(r) + decorJitterAxis(grid, r, c, 'z', 1.0, 0.2));
     }
 
     // 2026/12/03 追加(dm): 隠し部屋（ひび割れた壁の後ろの小さな部屋）

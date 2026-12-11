@@ -988,7 +988,7 @@ function setupStage6Floor1(): void {
       const parts = k.split(',');
       return { r: Number(parts[0]), c: Number(parts[1]) };
     });
-    resetExploration(grid, 'ステージ6 （1かい）');
+    resetExploration(grid, 'ステージ6 （1かい）', 0, 0, [stairCell]);
     // 2026/12/09 Phase 3: 台帳の距離は潮の橋を閉じた版で計算する
     // (橋は近道なので、本線の距離帯を崩さないため。ステージ1・2と同じ考え方)。
     // ベルトのセルと橋のセルは台帳の配置対象から外す(敵・宝箱・飾り・わなを置かない)。
@@ -1277,8 +1277,8 @@ function setupStage6Floor1(): void {
       const r = spot.r, c = spot.c;
       if (typeof window.makeReefRock === 'function') {
         const reef = window.makeReefRock(
-          cellToWorldX(c) + (Math.random() - 0.5) * 1.5,
-          cellToWorldZ(r) + (Math.random() - 0.5) * 1.5
+          cellToWorldX(c) + decorJitterAxis(grid, r, c, 'x', 1.5, 1.05),
+          cellToWorldZ(r) + decorJitterAxis(grid, r, c, 'z', 1.5, 1.05)
         );
         if (scene) scene.add(reef);
         stageDecorations.push(reef);
@@ -1293,8 +1293,8 @@ function setupStage6Floor1(): void {
       if (!spot) break;
       const r = spot.r, c = spot.c;
       spawnTorch(
-        cellToWorldX(c) + (Math.random() - 0.5) * 1.6,
-        cellToWorldZ(r) + (Math.random() - 0.5) * 1.6
+        cellToWorldX(c) + decorJitterAxis(grid, r, c, 'x', 1.6, 0.2),
+        cellToWorldZ(r) + decorJitterAxis(grid, r, c, 'z', 1.6, 0.2)
       );
           decorPlaced2++;
     }
@@ -1367,7 +1367,7 @@ function setupStage6Floor2(): void {
       const parts = k.split(',');
       return { r: Number(parts[0]), c: Number(parts[1]) };
     });
-    resetExploration(grid, 'ステージ6 （2かい）');
+    resetExploration(grid, 'ステージ6 （2かい）', 0, 0, [bossCell, SUSHI_HEAL_CELL, SUSHI_GATE_RING_CELL, SUSHI_WATERFALL_CELL]);
     neutralizeStage6KitchenMimic(grid);
     // 固定宝箱は入口から一番遠い席のセル(南東の席)。厨房・門・回復・滝のセルは除く
     const distForChest = bfsDistances(grid, cols, rows, 0, 0);
@@ -1569,8 +1569,8 @@ function setupStage6Floor2(): void {
       const r = spot.r, c = spot.c;
       if (typeof window.makeReefRock === 'function') {
         const reef = window.makeReefRock(
-          cellToWorldX(c) + (Math.random() - 0.5) * 1.5,
-          cellToWorldZ(r) + (Math.random() - 0.5) * 1.5
+          cellToWorldX(c) + decorJitterAxis(grid, r, c, 'x', 1.5, 1.05),
+          cellToWorldZ(r) + decorJitterAxis(grid, r, c, 'z', 1.5, 1.05)
         );
         if (scene) scene.add(reef);
         stageDecorations.push(reef);
@@ -1585,8 +1585,8 @@ function setupStage6Floor2(): void {
       if (!spot) break;
       const r = spot.r, c = spot.c;
       spawnTorch(
-        cellToWorldX(c) + (Math.random() - 0.5) * 1.6,
-        cellToWorldZ(r) + (Math.random() - 0.5) * 1.6
+        cellToWorldX(c) + decorJitterAxis(grid, r, c, 'x', 1.6, 0.2),
+        cellToWorldZ(r) + decorJitterAxis(grid, r, c, 'z', 1.6, 0.2)
       );
           decorPlaced2++;
     }

@@ -909,7 +909,7 @@ function cloudProgressScore(s: CloudSaveSummary): number {
 
 function cloudProgressLine(s: CloudSaveSummary): string {
   const stage = s.maxStage > 0 ? `ステージ${s.maxStage}まで` : 'はじめの島';
-  return `${stage}／証${s.proofs}個／Lv ${s.level > 0 ? s.level : '不明'}／コイン${s.coins}／最終セーブ ${cloudFormatSaveTime(s.savedAt)}`;
+  return `${stage}／証${s.proofs}個／Lv ${s.level > 0 ? s.level : '不明'}／コイン ${s.coins}／最終セーブ ${cloudFormatSaveTime(s.savedAt)}`;
 }
 
 /**
@@ -1882,7 +1882,7 @@ function cloudShowMaintenance(message: string): void {
   reassure.style.cssText = 'font-size:14px;line-height:1.7;margin:0 0 14px;';
   const status = document.createElement('p');
   status.id = 'cloud-maintenance-status';
-  status.textContent = '終了を自動で確認しています…';
+  status.textContent = '終了を自動で確認しています……';
   status.style.cssText = 'font-size:13px;opacity:0.75;margin:0 0 16px;';
   const btn = document.createElement('button');
   btn.type = 'button';
@@ -1912,7 +1912,7 @@ function cloudStartMaintenanceWatch(): void {
         const hh = String(now.getHours()).padStart(2, '0');
         const mm = String(now.getMinutes()).padStart(2, '0');
         const ss = String(now.getSeconds()).padStart(2, '0');
-        statusEl.textContent = '終了を自動で確認しています…（最終確認 ' + hh + ':' + mm + ':' + ss + '）';
+        statusEl.textContent = '終了を自動で確認しています……（最終確認 ' + hh + ':' + mm + ':' + ss + '）';
       }
     } catch (err) { /* 通信失敗時は次の確認で再試行 */ }
   };
@@ -1971,7 +1971,7 @@ function cloudShowCodeDialog(code: string): void {
     if (navigator.clipboard) void navigator.clipboard.writeText(code);
     showToast('コピーしました');
   });
-  const closeBtn = cloudModalButton('閉じる', () => modal.remove());
+  const closeBtn = cloudModalButton('とじる', () => modal.remove());
   modal.body.append(note, codeEl, copyBtn, closeBtn);
 }
 
@@ -1989,7 +1989,7 @@ function cloudOpenRedeemDialog(): void {
     if (!code) return;
     modal.remove();
     // 2026/12/09 追加: 通信待ちの間「引き継ぎ中…」を表示する。成功時は再読み込みまで表示を続け、失敗時だけ消す。
-    if (typeof (window as any).showLoadingOverlay === 'function') (window as any).showLoadingOverlay('引き継ぎ中…');
+    if (typeof (window as any).showLoadingOverlay === 'function') (window as any).showLoadingOverlay('引き継ぎ中……');
     void cloudRedeem(code).then((ok) => {
       if (ok) {
         showToast('引き継ぎました。再読み込みします……');

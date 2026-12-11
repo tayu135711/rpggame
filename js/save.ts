@@ -1382,29 +1382,29 @@ function loadGame(showMsg: boolean = true): boolean {
   // 進化済みの個体は進化時の+30%ぶんも含めて加算する。倒れている仲間の現在HPは
   // 増やさない (最大HPだけ上げる)。セーブ形式は変えない (storyFlags の追加のみ)。
   if (typeof storyFlags !== 'undefined' && storyFlags && !storyFlags.bossBalance20261211) {
-    const OLD_CAPTURE_BASE_20261211: Record<string, { old: number; boss: boolean }> = {
-      'チョコドロップ': { old: 32, boss: false },
-      'バースデーケーキ王': { old: 70, boss: true },
-      'ドーナツリング': { old: 36, boss: false },
-      '抹茶ロール': { old: 40, boss: false },
-      'もりのぬし': { old: 58, boss: true },
-      '羊羹将軍': { old: 86, boss: true },
-      'マスクメロン将軍': { old: 104, boss: true },
-      'ケガ二マン': { old: 117, boss: true },
-      '海の精霊': { old: 140, boss: true },
-      'うに大王': { old: 189, boss: true },
-      '溶岩ステーキ王': { old: 225, boss: true },
-      '大あくびフランスパン将軍': { old: 239, boss: true },
-      'カニ衛兵隊長・壱': { old: 220, boss: false },
-      'カニ衛兵隊長・弐': { old: 215, boss: false },
-      'カニ衛兵隊長・参': { old: 225, boss: false },
-      'カニロード': { old: 306, boss: true },
-      'おにぎりロード': { old: 50, boss: true },
-      'カビカビ船長': { old: 324, boss: true },
-      '板チョコ': { old: 54, boss: false },
-      'シュークリームぼうず': { old: 115, boss: false },
-      'ねむたげフランスパン元帥': { old: 252, boss: true },
-      'ギョロリ大王': { old: 270, boss: true },
+    const OLD_CAPTURE_BASE_20261211: Record<string, { old: number; oldBoss: boolean; newBoss: boolean }> = {
+      'チョコドロップ': { old: 32, oldBoss: false, newBoss: false },
+      'バースデーケーキ王': { old: 70, oldBoss: true, newBoss: true },
+      'ドーナツリング': { old: 36, oldBoss: false, newBoss: false },
+      '抹茶ロール': { old: 40, oldBoss: false, newBoss: false },
+      'もりのぬし': { old: 58, oldBoss: true, newBoss: true },
+      '羊羹将軍': { old: 86, oldBoss: true, newBoss: true },
+      'マスクメロン将軍': { old: 104, oldBoss: true, newBoss: true },
+      'ケガ二マン': { old: 117, oldBoss: true, newBoss: true },
+      '海の精霊': { old: 140, oldBoss: true, newBoss: true },
+      'うに大王': { old: 189, oldBoss: true, newBoss: true },
+      '溶岩ステーキ王': { old: 225, oldBoss: true, newBoss: true },
+      '大あくびフランスパン将軍': { old: 239, oldBoss: true, newBoss: true },
+      'カニ衛兵隊長・壱': { old: 220, oldBoss: false, newBoss: true },
+      'カニ衛兵隊長・弐': { old: 215, oldBoss: false, newBoss: true },
+      'カニ衛兵隊長・参': { old: 225, oldBoss: false, newBoss: true },
+      'カニロード': { old: 306, oldBoss: true, newBoss: true },
+      'おにぎりロード': { old: 50, oldBoss: true, newBoss: true },
+      'カビカビ船長': { old: 324, oldBoss: true, newBoss: true },
+      '板チョコ': { old: 54, oldBoss: false, newBoss: false },
+      'シュークリームぼうず': { old: 115, oldBoss: false, newBoss: false },
+      'ねむたげフランスパン元帥': { old: 252, oldBoss: true, newBoss: true },
+      'ギョロリ大王': { old: 270, oldBoss: true, newBoss: true },
     };
     const applyBalanceDelta = (f: Fighter) => {
       const t = f && f.typeRef;
@@ -1413,10 +1413,9 @@ function loadGame(showMsg: boolean = true): boolean {
       if (!entry) return;
       const newBase = (typeof (t as any).captureBaseHp === 'number') ? (t as any).captureBaseHp : t.baseHp;
       if (typeof newBase !== 'number' || newBase <= entry.old) return;
-      const bossMult = entry.boss ? 1.3 : 1;
       const evoMult = f.evolved ? 1.3 : 1;
-      const hpDelta = Math.round((newBase - entry.old) * 1.15 * bossMult * evoMult);
-      const atkDelta = Math.round(((newBase - entry.old) / 9) * bossMult * evoMult);
+      const hpDelta = Math.round((newBase * 1.15 * (entry.newBoss ? 1.3 : 1) - entry.old * 1.15 * (entry.oldBoss ? 1.3 : 1)) * evoMult);
+      const atkDelta = Math.round((((5 + newBase / 9) * (entry.newBoss ? 1.3 : 1)) - ((5 + entry.old / 9) * (entry.oldBoss ? 1.3 : 1))) * evoMult);
       if (hpDelta > 0) {
         f.maxHp += hpDelta;
         if (f.hp > 0) f.hp += hpDelta;

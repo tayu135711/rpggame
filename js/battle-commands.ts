@@ -3285,8 +3285,12 @@ async function executeCapture(isInsuranceRetry: boolean = false, lockedTarget: B
       log(`${e.discountTier === '50' ? '半額' : '3割引き'}個体だった……！ まさかの掘り出し物、星5確定だ！`);
     }
     const captureBaseHp = (typeof e.type.captureBaseHp === 'number') ? e.type.captureBaseHp : e.type.baseHp;
+    // 2026/12/11 追加(キャラ強さ調整): 衛兵ボス (カニ衛兵隊長・壱/弐/参) は isBoss が
+    // 立たない通常戦扱いのため、捕獲時のボス補正 (レベル+11・HP/攻撃×1.3) が漏れていた。
+    // ボス種 (captureRarityTier あり) の衛兵ボスは捕獲時だけボスとして扱う。
+    const isBossCapture = !!e.isBoss || (!!e.isGuardBoss && !!(e.type && e.type.captureRarityTier));
     const calcLv = (typeof window.calcCaptureLevel === 'function')
-      ? window.calcCaptureLevel(rolledRarity, !!e.isBoss, currentStageNo ?? 1) : 1;
+      ? window.calcCaptureLevel(rolledRarity, isBossCapture, currentStageNo ?? 1) : 1;
     // 2026/10/08 変更: 最大MPはレベルで伸びる(捕獲時のレベルcalcLvに応じた値)
     const mpMax = typeof window.calcMaxMp === 'function' ? window.calcMaxMp(calcLv) : (typeof window.SKILL_MP_MAX !== 'undefined' ? window.SKILL_MP_MAX : 30);
     // 2026/09/09 修正: 「主人公・なかま側を強くしてやさしめに」との方針を受け、
@@ -3298,7 +3302,7 @@ async function executeCapture(isInsuranceRetry: boolean = false, lockedTarget: B
     // 2026/09/11 修正: ボス個体を捕獲した時だけ、calcRecruitStats()にisBoss=trueを渡して
     // 雑魚より明確に一段強いステータスにする(「特別感が薄い」との指摘を受けての対応)。
     const recruitStats = (typeof window.calcRecruitStats === 'function')
-      ? window.calcRecruitStats(captureBaseHp, !!e.isBoss)
+      ? window.calcRecruitStats(captureBaseHp, isBossCapture)
       : { maxHp: Math.round(captureBaseHp * 1.15 * (e.isBoss ? 1.2 : 1)), hp: Math.round(captureBaseHp * 1.15 * (e.isBoss ? 1.2 : 1) * 0.8), atk: Math.round((5 + captureBaseHp / 9) * (e.isBoss ? 1.2 : 1)) };
     // 2026/12/11 統一(試練まわりの仕様衝突点検): EXボス(怒りの〜)を捕獲したとき、
     // 図鑑・捕獲記録は素の種族名で数える(ボス撃破記録と同じ寄せ方)。

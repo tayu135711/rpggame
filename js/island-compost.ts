@@ -6,12 +6,10 @@
      トレーナー戦・クイズ・101の付与が使う現役の在庫
    - やさい・ハーブ・星くずメロン (field) … 組み合わせ料理の材料。
      入手はどうぐやでの購入とイベント等の付与(grantFieldHarvest)
-   丘の景色は保存済みの growth 段階のまま固定表示する(成長は増えない)。
-   growth は旧セーブで丘が初期化されないようセーブに残す。
+   堆肥の丘は2026/12/08に要素ごと削除済み。growth 等の旧項目は読み捨てる。
    ファイル名は互換のため island-compost.ts のまま。
 --------------------------------------------------------- */
 interface CompostSaveState {
-  growth: number;
   berries: number;
   nuts: number;
   /** 旧セーブ読み捨て用 (2026/12/06): まつりの実り。読み込み時に
@@ -19,26 +17,8 @@ interface CompostSaveState {
   festivalFruits?: number;
 }
 
-let compostGrowth = 0;
 let compostBerries = 0;
 let compostNuts = 0;
-
-const COMPOST_STAGE_THRESHOLDS = [0, 1, 3, 6, 10];
-const COMPOST_STAGE_NAMES = ['土の丘', '草の丘', '花の丘', '実りのしげみ', '木の実の木'];
-const compostHill = new THREE.Group();
-// 丘の場所。旧位置(6.4, 2.8)はヤシの木(5.6, 2.4)の幹と丘が重なるため、
-// 木から離れた東側の空き地へ移した。港の桟橋・釣り桟橋の一本道(西側)からは遠い。
-const COMPOST_HILL_POS = { x: 7.0, z: 1.2 };
-compostHill.position.set(COMPOST_HILL_POS.x, 0, COMPOST_HILL_POS.z);
-(window as any).compostHill = compostHill;
-
-function getCompostStage(growth: number = compostGrowth): number {
-  let stage = 0;
-  COMPOST_STAGE_THRESHOLDS.forEach((threshold, index) => {
-    if (growth >= threshold) stage = index;
-  });
-  return stage;
-}
 
 let fieldVegetable = 0; // やさいの在庫(組み合わせ料理の材料)
 let fieldHerb = 0; // ハーブの在庫(同上)
@@ -50,12 +30,6 @@ interface FieldSaveState {
   melon: number;
   /** 旧セーブ読み捨て用 (2026/12/06): 畑で育てていた作物。復元時は無視する。 */
   crop?: string | null;
-}
-
-/** 丘を島のシーンに置く。二重追加しない */
-function mountCompostHillToIsland(): void {
-  // 2026/12/08 削除: 堆肥の丘は要素ごと消した (実機で不要と言われた)。
-  // 野いちご・木の実の在庫は交換・料理で使うので残す。
 }
 
 /** 野いちごを使う。プレゼント用。足りなければ false */
@@ -142,66 +116,21 @@ function getFieldHarvestCounts(): { vegetable: number; herb: number; berries: nu
   return { vegetable: fieldVegetable, herb: fieldHerb, berries: compostBerries, nuts: compostNuts, melon: fieldMelon };
 }
 
-function isCompostUnlocked(): boolean {
-  // ゲーム開始直後は不要な土山で島を狭く見せないよう、ステージ1クリア(島拡張)で開放
-  if (typeof getIslandGrowthStageCount === 'function' && getIslandGrowthStageCount() < 1) {
-    return false;
-  }
-  return true;
-}
-
-function disposeCompostHillContents(): void {
-  while (compostHill.children.length) {
-    const child = compostHill.children[0];
-    compostHill.remove(child);
-    child.traverse((object: any) => {
-      object.geometry?.dispose?.();
-      const materials = Array.isArray(object.material) ? object.material : [object.material];
-      materials.forEach((material: any) => material?.dispose?.());
-    });
-  }
-}
-
-function addCompostMesh(geometry: any, color: number, x: number, y: number, z: number): void {
-  const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color, roughness: 1 }));
-  mesh.position.set(x, y, z);
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
-  compostHill.add(mesh);
-}
-
-/**
- * 2026/12/08 削除: 丘の景色は出さない。呼び出し互換のため関数は残し、
- * 既存の丘メッシュがあれば片付けるだけにする。
- */
-function updateCompostHillAppearance(): void {
-  disposeCompostHillContents();
-  compostHill.visible = false;
-  if ((compostHill as any).parent) (compostHill as any).parent.remove(compostHill);
-}
-
 function getCompostSaveState(): CompostSaveState {
-  return { growth: compostGrowth, berries: compostBerries, nuts: compostNuts };
+  return { berries: compostBerries, nuts: compostNuts };
 }
 
 function restoreCompostSaveState(state: Partial<CompostSaveState> | null | undefined): void {
-  compostGrowth = Math.max(0, Math.floor(Number(state?.growth) || 0));
+  // 旧セーブの growth(丘の成長)と festivalFruits(まつりの実り)はここでは読まない。
+  // festivalFruits の換金は save.ts のマイグレーションが一回だけ行う。
   compostBerries = Math.max(0, Math.floor(Number(state?.berries) || 0));
   compostNuts = Math.max(0, Math.floor(Number(state?.nuts) || 0));
-  // 旧セーブの festivalFruits(まつりの実り)はここでは読まない。
-  // 換金は save.ts のマイグレーションが一回だけ行う。
-  updateCompostHillAppearance();
 }
 
-updateCompostHillAppearance();
-mountCompostHillToIsland();
 window.getCompostSaveState = getCompostSaveState;
 window.restoreCompostSaveState = restoreCompostSaveState;
-window.updateCompostHillAppearance = updateCompostHillAppearance;
 window.consumeFieldHarvest = consumeFieldHarvest;
 window.grantFieldHarvest = grantFieldHarvest;
 window.getFieldSaveState = getFieldSaveState;
 window.restoreFieldSaveState = restoreFieldSaveState;
 window.getFieldHarvestCounts = getFieldHarvestCounts;
-window.mountCompostHillToIsland = mountCompostHillToIsland;
-(window as any).compostHill = compostHill;

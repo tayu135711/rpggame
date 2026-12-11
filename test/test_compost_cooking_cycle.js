@@ -71,7 +71,7 @@ vm.createContext(compostContext);
 vm.runInContext(transformSync('island-compost.ts', compostSource).code, compostContext);
 const compost = (expr) => vm.runInContext(expr, compostContext);
 
-// (1) 素材を付与できて、丘の成長は増えない
+// (1) 素材を付与できて、セーブ状態は在庫だけになる
 compost(`restoreCompostSaveState({ growth: 2, berries: 3, nuts: 3 })`);
 compost(`restoreFieldSaveState({ vegetable: 0, herb: 0, melon: 0 })`);
 compost(`grantFieldHarvest('vegetable', 3)`);
@@ -80,8 +80,8 @@ compost(`grantFieldHarvest('melon', 1)`);
 check('素材を付与できる(やさい・ハーブ・星くずメロン)',
   compost(`getFieldSaveState().vegetable`) === 3 && compost(`getFieldSaveState().herb`) === 2
   && compost(`getFieldSaveState().melon`) === 1);
-check('素材の付与で丘の成長は増えない(段階は固定)',
-  compost(`getCompostSaveState().growth`) === 2);
+check('素材の付与でセーブ状態は在庫だけになる (growth は残らない)',
+  JSON.stringify(compost(`getCompostSaveState()`)) === JSON.stringify({ berries: 3, nuts: 3 }));
 check('0以下の付与は無視される',
   (compost(`grantFieldHarvest('vegetable', 0)`), compost(`grantFieldHarvest('vegetable', -2)`),
     compost(`getFieldSaveState().vegetable`) === 3));

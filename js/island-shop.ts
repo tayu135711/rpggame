@@ -331,7 +331,6 @@ const SHOP_THEME_NPCS: Record<ShopThemeKind, any> = {
   diamond: squidMerchantNPC,
   fusion: fusionMerchantNPC,
 };
-let currentShopTheme: ShopThemeKind = 'item';
 let currentShopNpc: any = null;
 
 /** 共用 canvas を開いている店の画面へ付け替える。古い canvas が残っていれば取り除く。 */
@@ -364,7 +363,6 @@ function applyShopTheme(kind: ShopThemeKind): void {
   currentShopNpc = npc;
   shopCamera.position.set(theme.cameraPos[0], theme.cameraPos[1], theme.cameraPos[2]);
   shopCamera.lookAt(theme.cameraLookAt[0], theme.cameraLookAt[1], theme.cameraLookAt[2]);
-  currentShopTheme = kind;
   resizeSharedShopCanvas();
 }
 window.applyShopTheme = applyShopTheme;
@@ -940,10 +938,8 @@ function sellEquipItem(equipId: number) {
  */
 const QUIZ_DAILY_LIMIT = 3;
 let dailyQuizCount    = 0;
-let dailyQuizResetAt  = Date.now();
 // 2026/12/03 追加(小バグS9): 豆知識クイズのリセット日(JSTの日付)。経過時間(1時間=1日)から
-// 日付キーへ統一し、表示の「きょうの のこり」と同じ意味にする。dailyQuizResetAt は
-// 旧セーブ互換のため残す(リセット判定には使わない)。
+// 日付キーへ統一し、表示の「きょうの のこり」と同じ意味にする。
 let dailyQuizDayKey = '';
 
 /** 挑戦できる残り回数を返す。Asia/Tokyo の日付が変わっていたら自動でリセットする */
@@ -954,7 +950,6 @@ function getRemainingQuizAttempts() {
   if (dailyQuizDayKey === '' || todayKey > dailyQuizDayKey) {
     dailyQuizCount   = 0;
     dailyQuizDayKey  = todayKey;
-    dailyQuizResetAt = Date.now();
   }
   return Math.max(0, QUIZ_DAILY_LIMIT - dailyQuizCount);
 }

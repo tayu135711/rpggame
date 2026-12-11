@@ -1453,8 +1453,6 @@ window.updateIslandPlayer = updateIslandPlayer;
 window.islandRenderer = islandRenderer;
 window.islandScene = islandScene;
 window.islandCamera = islandCamera;
-// 丘の景色を島に置く。丘の表示と当たり判定の登録は island-compost.ts 側で行う。
-if (typeof (window as any).mountCompostHillToIsland === 'function') (window as any).mountCompostHillToIsland();
 
 /* ---------------------------------------------------------
    漂着オープニング演出 (2026/08/02 追加, 15シート No.4/No.5)
@@ -2245,7 +2243,6 @@ function openIslandOverlay() {
     // 回復モーションと緑の光の粒をトーストと同じタイミングで出す。
     playIslandHealAnimation();
   }
-  if (typeof updateCompostHillAppearance === 'function') updateCompostHillAppearance();
   takeoNPC.visible = !(typeof storyFlags !== 'undefined' && storyFlags.seenTakeoCurseAftermath);
   checkStage4AftermathEvent();
   checkStage5AftermathEvent();
@@ -4245,7 +4242,6 @@ function shouldHideIslandTalkHints(): boolean {
 window.shouldHideIslandTalkHints = shouldHideIslandTalkHints;
 
 let portPromptAnswered  = false;
-let portCooldownUntil   = 0;
 
 function guardTutorialPortDeparture(): boolean {
   if (typeof window.isIslandTutorialReadyToDepart !== 'function' || window.isIslandTutorialReadyToDepart()) return true;
@@ -4270,7 +4266,6 @@ function hidePortConfirm() {
 
 function updatePortProximity() {
   if (stageSelectOpen) return;
-  if (performance.now() < portCooldownUntil) return;
   const dist = Math.hypot(
     islandPlayer.position.x - PORT_POS.x,
     islandPlayer.position.z - PORT_POS.z

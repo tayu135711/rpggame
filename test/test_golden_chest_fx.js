@@ -170,6 +170,7 @@ let sfxCode = helpers + '\n' + 'const SFX = ' + sfxObj + ';\n'
   + 'return { SFX, setMuted(v) { audioMuted = v; } };';
 sfxCode = sfxCode
   .replace(/const SFX: Record<string, \(\.\.\.args: any\[\]\) => void> = \{/, 'const SFX = {')
+  .replace(/: Record<string, number>/g, '')
   .replace(/: number/g, '')
   .replace(/: string/g, '')
   .replace(/: boolean/g, '')

@@ -300,7 +300,6 @@ const DASH_STAMINA_RECOVER_PER_SEC = 24;
 // 息切れしたら、この値まで回復するまではダッシュできない(Bを押し続けていても歩きになる)。
 const DASH_STAMINA_RESUME = 25;
 let dashStamina = DASH_STAMINA_MAX;
-let dashWasEmpty = false;
 let dashExhausted = false; // 息切れ中(DASH_STAMINA_RESUME まで回復するまでダッシュ不可)
 function updateDashStamina(dt: number, wantsDash: boolean, isMoving: boolean): boolean {
   if (dashExhausted && dashStamina >= DASH_STAMINA_RESUME) dashExhausted = false;
@@ -331,7 +330,6 @@ function updateDashStamina(dt: number, wantsDash: boolean, isMoving: boolean): b
   }
   badge?.classList.toggle('low', ratio < 0.25);
   badge?.classList.toggle('empty', ratio <= 0.001);
-  dashWasEmpty = ratio <= 0.001;
   return canDash;
 }
 window.updateDashStamina = updateDashStamina;
@@ -1093,7 +1091,6 @@ if (typeof ISLAND_GROWTH_MILESTONE_B !== 'undefined' && ISLAND_GROWTH_MILESTONE_
 }
 const FUSION_COST_COINS        = 80;  // 合成1回あたりのコイン消費
 const DIAMOND_CATCH_INSURANCE_PRICE  = 3; // 「もういっかい!」(捕獲保険)の価格(ダイヤ) 2026/12/02刷新: 2→3
-const DIAMOND_DECORATION_WILLOWISP_PRICE = 3; // 限定かざりもの「ウィルオウィスプ」の価格(ダイヤ) 2026/12/03追加(cz)
 // 2026/12/06 削除(ガチャ削除): プレミアムそうびガチャは廃止し、栄養の余韻つき
 // 星4装備はダイヤショップの直接購入に置き換えた。星5は店に置かず宝箱側で出す
 // 方針(装備拡充)はそのまま。既に所持しているガチャ産の装備はそのまま使える。
@@ -1662,10 +1659,6 @@ function scaleEnemyHp(baseHp: number): number {
   if (!(baseHp > 0)) return 1;
   return Math.max(1, Math.round(baseHp * ENEMY_HP_MULT));
 }
-function scaleEnemyAtk(atk: number): number {
-  if (!(atk > 0)) return 1;
-  return Math.max(1, Math.round(atk * ENEMY_ATK_MULT));
-}
 
 /**
  * 2026/12/10 追加(数値監査・バフの上書き): バフ/デバフの重ねがけは「強い方を残す」。
@@ -1783,8 +1776,6 @@ const OFFLINE_DECAY_CAP_MS = 30 * MINUTE_MS;
 const EMERGENCY_FOOD_PRICE = 300;
 // ※ この倍率は「10分の1」という文言でも書いてある場所がある(index.htmlのあそびかたヘルプ、js/island-dex.tsの
 //   ボックスのガイドの一言)。倍率を変えるときは、それらの文言も一緒に直すこと。
-const DAY_MS  = 24 * HOUR_MS;
-
 const FRESHNESS_STATUS = { FRESH: 'FRESH', EXPIRED: 'EXPIRED', SPOILED: 'SPOILED' } as const;
 type FreshnessStatus = typeof FRESHNESS_STATUS[keyof typeof FRESHNESS_STATUS];
 
@@ -2090,22 +2081,8 @@ const BGM_PATHS: Record<string, string> = {
   village:    'audio/village.bin',       // 各ステージの村エリア(ダンジョン入口の安全地帯)共通BGM (2026/12/10 PeriTune「Village_Fete」へ差し替え。島の曲との使い回しを解消。島と広場は現行のまま)
   ending:     'audio/ending.bin',        // エンディング (2026/12/10 PeriTune「PV_Emotional」へ差し替え。タイトル曲の使い回しを解消)
 
-  // --- 予備・未使用の音源(将来のイベント用に確保) ---
-  // 2026/09/03 整理: strongEnemy/desert/dragonStage/autumnForest/
-  // stageGeneric1/superPeaceful/forestPlainは、その後stage6〜13/boss6〜13側で
-  // 実際に使われるようになったため、下の「未使用」からは外した(値そのものは
-  // getStageBgm/getBossBgm経由で参照され続けているのでキー自体は残す)。
+  // strongEnemy は緊張グループの通常戦闘曲 (BATTLE_BGM_TENSION_STAGES 側で使う)。
   strongEnemy:   'audio/strong_enemy.bin',    // 2026/12/10 PeriTune「Fight2」へ差し替え(緊張グループの通常戦闘曲。以前は battle.bin と同一ファイルで2グループ制が無効だった)
-  desert:        'audio/desert.bin',          // stage7探索中・boss15で使用中
-  desertLine:    'audio/desert.bin',     // stage15で使用中(2026/12/08 desert_lineから差し替え)
-  snowStage:     'audio/snow_stage.bin',      // stage14で使用中
-  dragonStage:   'audio/dragon_stage.bin',    // boss7/boss11/boss16で使用中
-  mysteriousForest: 'audio/mysterious_forest.bin', // stage16探索中・boss12で使用中
-  autumnForest:  'audio/autumn_forest.bin',   // stage13で使用中
-  stageGeneric1: 'audio/stage_generic1.bin',  // stage102(倉庫)の探索曲として使用中。元はのこりび菌王の仮あてだったが、2026/12/04 に専用曲(finalBattle)が届いたため最終ボス用からは外れた
-  superPeaceful: 'audio/title.bin',           // stage8で使用中(title.mp3へ統合)
-  forestPlain:   'audio/forest_plain.bin',    // stage12・stage2で使用中
-  plaza:         'audio/island.bin',          // villageで使用中(island.mp3へ統合)
 };
 
 /**
@@ -2470,9 +2447,6 @@ const STAGE_VISUAL_PROFILES: StageVisualProfile[] = [
   // 2026/12/04 追加(eb): ステージ17「最終決戦の間」。カビと胞子に覆われた封印の間。
   { stageNo: 17, signature: 'mold-sealed-final-chamber', atmosphere: 'カビと胞子が漂う、静まりかえった封印の間', propFamilies: ['光るキノコ', 'カビの柱', '封印の松明'], mazeConcept: '封印の松明が順に灯る決戦ロードを進み、菌王と対決する' },
 ];
-function getStageVisualProfile(stageNo: number): StageVisualProfile | null {
-  return STAGE_VISUAL_PROFILES.find(profile => profile.stageNo === stageNo) || null;
-}
 function validateStageVisualProfiles(): string[] {
   const issues: string[] = [];
   const normalStageNos = STAGES.map(stage => stage.no);
@@ -2490,7 +2464,6 @@ function validateStageVisualProfiles(): string[] {
 }
 const STAGE_VISUAL_PROFILE_ISSUES = validateStageVisualProfiles();
 if (STAGE_VISUAL_PROFILE_ISSUES.length > 0) console.warn('[config] ステージビジュアル設定:', STAGE_VISUAL_PROFILE_ISSUES);
-window.getStageVisualProfile = getStageVisualProfile;
 window.validateStageVisualProfiles = validateStageVisualProfiles;
 
 /**
@@ -3622,7 +3595,6 @@ window.WIPE_PENALTY_COIN_RATIO = WIPE_PENALTY_COIN_RATIO;
 (window as any).BOSS_ULTIMATE_DMG_MULT = BOSS_ULTIMATE_DMG_MULT;
 (window as any).BOSS_WATER_HEAL_PCT = BOSS_WATER_HEAL_PCT;
 (window as any).scaleEnemyHp = scaleEnemyHp;
-(window as any).scaleEnemyAtk = scaleEnemyAtk;
 (window as any).mergeBuffMultState = mergeBuffMultState;
 (window as any).mergeSharedBuffMultState = mergeSharedBuffMultState;
 (window as any).rollDebuffHit = rollDebuffHit;
@@ -3632,7 +3604,6 @@ window.WIPE_PENALTY_COIN_RATIO = WIPE_PENALTY_COIN_RATIO;
 (window as any).ULTIMATE_BIND_CHANCE = ULTIMATE_BIND_CHANCE;
 window.DIAMOND_NUTRITION_EQUIP_PRICE = DIAMOND_NUTRITION_EQUIP_PRICE;
 window.DIAMOND_CATCH_INSURANCE_PRICE = DIAMOND_CATCH_INSURANCE_PRICE;
-window.DIAMOND_DECORATION_WILLOWISP_PRICE = DIAMOND_DECORATION_WILLOWISP_PRICE;
 window.DIAMOND_EXP_BOOST_PRICE = DIAMOND_EXP_BOOST_PRICE;
 window.DIAMOND_SWEET_SCENT_PRICE = DIAMOND_SWEET_SCENT_PRICE;
 window.EXP_BOOST_MULT = EXP_BOOST_MULT;

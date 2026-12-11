@@ -768,7 +768,7 @@ function coopApplySkill(state: CoopBattleState, fighterIdx: number, target: stri
   }
   const atkMult = (f.atkBuffTurns && f.atkBuffTurns > 0 && f.atkBuffMult) ? f.atkBuffMult : 1;
   const element = skill.effectElement || f.element;
-  const actorBase = { actorIndex: fighterIdx, actorKind: 'fighter' as const, actorRef: `fighter${fighterIdx}`, skillName: skill.name, element, motion: skill.motion, explosion: !!skill.explosion, actorName: f.name, ...(skill.desperate ? { desperateIntensity: Math.max(0, Math.min(1, 1 - (f.maxHp > 0 ? f.hp / f.maxHp : 1))) } : {}) };
+  const actorBase = { actorIndex: fighterIdx, actorKind: 'fighter' as const, actorRef: `fighter${fighterIdx}`, skillName: skill.name, element, motion: skill.motion, explosion: !!skill.explosion, actorName: f.name, ...(skill.desperate ? { desperateIntensity: 0.15 + 0.85 * Math.max(0, Math.min(1, 1 - (f.maxHp > 0 ? f.hp / f.maxHp : 1))) } : {}) };
   const mpCost = opts?.chargeFire ? 0 : (skill.mpCost || 0);
   // 2026/12/10 修正(回復技のMP無駄): 実行時点で対象が無効ならMPを消費しない。
   // 別の味方への自動振り替えはしない(通常戦闘・PvPと同じ)。

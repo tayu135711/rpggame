@@ -1639,7 +1639,7 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<b
           explosion: event.actionType === 'skill' && !!(pvpSkill as any)?.explosion,
           chargeRelease: pvpChargeRelease,
           desperateIntensity: (pvpSkill as any)?.desperate
-            ? Math.max(0, Math.min(1, 1 - ((pvpView ? pvpView[event.side].fighters[event.fighterIdx]?.hp : fighter.hp) || 0) / Math.max(1, fighter.maxHp)))
+            ? 0.15 + 0.85 * Math.max(0, Math.min(1, 1 - ((pvpView ? pvpView[event.side].fighters[event.fighterIdx]?.hp : fighter.hp) || 0) / Math.max(1, fighter.maxHp)))
             : 0,
         });
       }

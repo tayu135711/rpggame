@@ -3807,6 +3807,9 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
       if (mesh && typeof (window as any).playMimicPose === 'function') (window as any).playMimicPose(mesh);
     }
   }
+  // 2026/12/12 修正(夜間点検): 技を使わなかったターンはまねるの合図フラグを残さない
+  // (残ると次の通常攻撃や別の技で合図が誤って出る)
+  if (!useSkill) (e as any)._arenaMimic = false;
 
   // 2026/12/09 追加(みんなと対戦の体験): 行動前に少し間を入れて、
   // 相手が考えてから動く感じにする(技の使い分けは上の抽選どおり)。
@@ -4123,7 +4126,7 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
   // attack / debuff(ダメージ付きデバフもここで処理する)
   const targets = skill.aoe ? alive.slice() : [primaryTarget];
   const motionUsed = (typeof skill.motion === 'string' && skill.motion) ? skill.motion : 'normal';
-  await strikeMotion(motionUsed, findModelFor(primaryTarget), skillElement, !!(skill as any).explosion, arenaChargeFire, skill.desperate ? Math.max(0, Math.min(1, 1 - (e.hp / Math.max(1, e.maxHp)))) : 0);
+  await strikeMotion(motionUsed, findModelFor(primaryTarget), skillElement, !!(skill as any).explosion, arenaChargeFire, skill.desperate ? 0.15 + 0.85 * Math.max(0, Math.min(1, 1 - (e.hp / Math.max(1, e.maxHp)))) : 0);
   if (!battleState) return;
   const hasDamage = typeof skill.dmgMult === 'number' && skill.dmgMult > 0;
   // 2026/12/11 追加(キャラ強さ調整): 背水の一撃・ため攻撃の倍率

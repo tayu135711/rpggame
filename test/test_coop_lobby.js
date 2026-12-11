@@ -157,7 +157,7 @@ const click = (el) => { if (el) el.dispatchEvent(new window.MouseEvent('click', 
   check('ボスカードが4枚ある', bossCards.length === 4, String(bossCards.length));
   check('各カードに3Dプレビューcanvasがある', bossCards.every((c) => !!c.querySelector('canvas.coop-boss-canvas')));
   check('各カードに名前と属性チップがある', bossCards.every((c) => c.querySelector('.coop-boss-name') && c.querySelector('.coop-element-chip')));
-  check('各カードに難易度星と報酬コインがある', bossCards.every((c) => /★/.test(c.querySelector('.coop-boss-stars').textContent) && /コイン\d+/.test(c.querySelector('.coop-boss-reward').textContent)));
+  check('各カードに難易度星と報酬コインがある', bossCards.every((c) => /★/.test(c.querySelector('.coop-boss-stars').textContent) && /コイン \d+/.test(c.querySelector('.coop-boss-reward').textContent)));
   check('ギミックチップ数が定義と一致する', bossCards.every((c, i) => c.querySelectorAll('.coop-gimmick-chip').length === cb._bosses[i].gimmicks.length));
   check('ギミックチップにアイコンと説明がある', bossCards.every((c) => Array.from(c.querySelectorAll('.coop-gimmick-chip')).every((chip) => chip.querySelector('svg') && chip.textContent.trim().length > 0)));
   check('難易度の星が段階表示になっている',

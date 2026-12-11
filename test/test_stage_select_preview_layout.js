@@ -42,10 +42,17 @@ check('本文が flex:1 で空白を抱えない', !!bodyRule && /flex:\s*0\s+1\
 check('説明文に3行分の高さ確保がある', /\.stage-desc-text\s*\{[^}]*min-height:\s*calc\(1\.65em \* 3/.test(css));
 
 // --- 説明文の長さ: 全メインステージが3行程度 (70字以上) ---
+// 2026/12/11 例外: ステージ10(試練の祭壇)は実機指摘「試練の案内が言葉が多すぎる」を受け、
+// イベント説明と同じ基準で「1行でやることが分かる」短文にする(証・ステージ11条件は残す)。
 const stagesBlock = config.slice(config.indexOf('const STAGES'), config.indexOf('];', config.indexOf('const STAGES')));
 const descs = [...stagesBlock.matchAll(/no:\s*(\d+),[^}]*desc:'([^']*)'/g)];
 check('メインステージの説明が17件ある', descs.length === 17, 'found ' + descs.length);
 descs.forEach(m => {
+  if (m[1] === '10') {
+    check('ステージ10の説明は1行で分かる短文(40字以内・証とステージ11条件つき)',
+      m[2].length <= 40 && m[2].includes('証を ささげて') && m[2].includes('ステージ11'), m[2].length + '字: ' + m[2]);
+    return;
+  }
   check(`ステージ${m[1]}の説明が70字以上`, m[2].length >= 70, m[2].length + '字: ' + m[2]);
 });
 

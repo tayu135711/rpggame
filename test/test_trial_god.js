@@ -114,6 +114,22 @@ test('ステージ11が開いたあとは、戻ってきた時に一度だけ神
   assert.ok(block.includes('本殿の扉が 光っている'));
   assert.ok(block.includes('おにぎりロードに 立ち向かう備えは、整った'));
 });
+test('試練の案内は短く保つ(2026/12/11 実機指摘: 言葉が多すぎる)', () => {
+  const cfg = read('js/config.ts');
+  const desc = cfg.match(/no:10, name:'試練の祭壇'[^}]*desc:'([^']*)'/);
+  assert.ok(desc, 'ステージ10の説明文がある');
+  assert.ok(desc[1].length <= 40, `説明文は1行で分かる長さ: ${desc[1]}`);
+  assert.ok(desc[1].includes('証を ささげて') && desc[1].includes('ステージ11'), '必要な情報(証・ステージ11条件)が残っている');
+  const godBlock = s10.slice(s10.indexOf("showDialogueOnce('stage10-god-intro'"), s10.indexOf("showDialogueOnce('stage10-intro-v2'"));
+  const godLines = godBlock.match(/\{ name:/g) || [];
+  assert.ok(godLines.length <= 5, `神様の初回説明は5行以内: ${godLines.length}`);
+  const introBlock = s10.slice(s10.indexOf("showDialogueOnce('stage10-intro-v2'"), s10.indexOf("showDialogueOnce('stage10-god-stage11-open'"));
+  const introLines = introBlock.match(/\{ name:/g) || [];
+  assert.ok(introLines.length <= 3, `操作説明は3行以内: ${introLines.length}`);
+  const m = s10.match(/const ALTAR_GOD_TRIAL_LINES = \[([\s\S]*?)\];/);
+  const lines = new Function(`return [${m[1]}];`)();
+  assert.ok(lines.every(l => l.length <= 32), '試練開始の一言は短い');
+});
 
 // ---------------------------------------------------------
 console.log('--- 試練を始めるたびの一言 ---');

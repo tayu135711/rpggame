@@ -40,6 +40,15 @@ function buildSave() {
     mk('まぐろ一太刀', 25, true),        // 大トロいっせん 【にらみ 25%】【会心+30%】
   ];
   base.trainer = { ...base.trainer, hp: 200, maxHp: 200, atk: 30, level: 20, mp: 50, maxMp: 50 };
+  // 島の初回会話 (タケオの案内・出迎え等) で撮影が止まらないよう既読フラグを立てる
+  base.storyFlags = {
+    ...(base.storyFlags || {}),
+    metTakeo: true, seenTakeoIslandTutorial: true, seenTakeoBattlePractice: true,
+    seenTakeoFirstBattleAdvice: true, sweetPotatoJoined: true,
+    seenSweetPotatoIslandAfterJoin: true, metSweetPotatoStage: true, metKinako: true,
+    departureCutsceneSeen: true, sailingIntroSeen: true, seenBoxTutorial: true,
+    takeoRodGifted: true, seenEquipManager: true, seenTakeoEquipGuide: true,
+  };
   return JSON.stringify(base);
 }
 
@@ -64,7 +73,7 @@ try {
     if (browser) { await browser.close().catch(() => {}); browser = null; }
     browser = await chromium.launch({
       executablePath: CHROME,
-      args: ['--disable-gpu', '--enable-unsafe-swiftshader', '--no-sandbox', '--disable-dev-shm-usage', '--disable-background-timer-throttling', '--disable-renderer-backgrounding'],
+      args: ['--disable-gpu', '--enable-unsafe-swiftshader', '--no-sandbox', '--disable-dev-shm-usage', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--mute-audio'],
     });
     const ctx = await browser.newContext({ viewport, serviceWorkers: 'block', deviceScaleFactor: 0.5 });
     page = await ctx.newPage();
@@ -137,13 +146,27 @@ try {
       };
     };
     let appearanceStarted = false;
+    let dlgStuck = 0;
     for (;;) {
       const s = state();
-      if (!s.cut && s.island && s.overlay && !s.dlg) return 'island';
+      if (!s.cut && s.island && s.overlay) return 'island';
       if (Date.now() - t0 > budget) return s.cut ? 'cutscene' : JSON.stringify(s);
       if (s.dlg) {
+        dlgStuck++;
         const b = document.querySelector('.dialogue-choice-btn') || document.querySelector('.quiz-option-btn');
-        if (b) b.click(); else if (typeof window.advanceDialogue === 'function') window.advanceDialogue();
+        if (b) b.click();
+        else {
+          document.getElementById('dialogue-box')?.click();
+          if (typeof window.advanceDialogue === 'function') {
+            for (let k = 0; k < 20; k++) window.advanceDialogue();
+          }
+        }
+        // 会話が進まないときはキューを空にして閉じる (撮影用)
+        if (dlgStuck > 40) {
+          try { eval('dialogueQueue.length = 0'); } catch (e) { /* noop */ }
+          if (typeof window.advanceDialogue === 'function') window.advanceDialogue();
+          dlgStuck = 0;
+        }
         await sleep(250); continue;
       }
       if (s.nameModal) {
@@ -195,7 +218,7 @@ try {
         const quick = await ev(() => {
           const g = (n) => { try { return eval(n); } catch (e) { return undefined; } };
           const o = document.getElementById('island-overlay');
-          return !!g('islandPlayer') && !!o && o.style.display !== 'none' && g('dialogueOpen') !== true;
+          return !!g('islandPlayer') && !!o && o.style.display !== 'none';
         });
         logLine('  [boot] recheck quick=' + quick);
         if (quick === true) break;
@@ -217,8 +240,18 @@ try {
         const g = (name) => { try { return eval(name); } catch (e) { return undefined; } };
         if (g('dialogueOpen') === true) {
           const b = document.querySelector('.dialogue-choice-btn') || document.querySelector('.quiz-option-btn');
-          if (b) b.click(); else if (typeof window.advanceDialogue === 'function') window.advanceDialogue();
-          return 'dialogue';
+          if (b) { b.click(); return 'dialogue'; }
+          if (typeof window.advanceDialogue === 'function') {
+            for (let k = 0; k < 100; k++) window.advanceDialogue();
+          }
+          if (g('dialogueOpen') === true) {
+            // 送り切れない会話は箱を隠して戦闘へ進む (撮影用。会話の進行自体は対象外)
+            const box = document.getElementById('dialogue-box');
+            if (box) box.style.display = 'none';
+            document.body.classList.remove('dialogue-active');
+          } else {
+            return 'dialogue';
+          }
         }
         const bs = g('battleState');
         if (!bs) {
@@ -230,6 +263,10 @@ try {
           const type = types.find((t) => t && t.name === 'いちごスライム') || types[0];
           const e = { type, hp: 500, maxHp: 500, alive: true, isBoss: false, mesh: null, atkDebuffMult: 1, atkDebuffTurns: 0, bound: false };
           if (window.storyFlags) { window.storyFlags.seenTakeoBattlePractice = true; window.storyFlags.seenTakeoFirstBattleAdvice = true; }
+          window.__battleStatusSink = (msg) => {
+            const m = String(msg).replace(/<[^>]*>/g, '').match(/^(.+)の番です$/);
+            if (m) window.__lastTurnName = m[1];
+          };
           if (typeof window.closeIslandOverlay === 'function') window.closeIslandOverlay();
           g('startBattle')(e);
           return 'started';
@@ -245,19 +282,35 @@ try {
     return 'timeout';
   };
 
-  // 指定した味方 (battleState.allies の添字) のとくぎパネルを開いて測る
-  const openPanelFor = async (allyIdx) => {
-    await ev((idx) => {
-      const g = (name) => { try { return eval(name); } catch (e) { return undefined; } };
-      const bs = g('battleState');
-      if (!bs) return;
-      // activeFighter は module 束縛のため eval 代入で差し替える
-      eval('activeFighter = battleState.allies[' + idx + ']');
-      if (typeof window.renderSkillPanel === 'function') window.renderSkillPanel();
-      const panel = document.getElementById('skill-panel');
-      if (panel) panel.style.display = 'block';
-    }, allyIdx);
-    await sleep(1200);
+  // 指定した味方のとくぎパネルを実操作で開いて測る。
+  // コマンドは順番制のため、前の味方は「ぼうぎょ」で進めて対象の番にする
+  const activeCardName = () => ev(() => {
+    // 番の表示 (「○○の番です」) をフックで受けて対象を判定する
+    if (window.__lastTurnName) return window.__lastTurnName;
+    const c = document.querySelector('.ally-card.active');
+    return c ? (c.dataset.name || '') : '';
+  });
+  const openPanelFor = async (allyName) => {
+    for (let i = 0; i < 40; i++) {
+      const cur = await activeCardName();
+      logLine(`  [panel-wait] active=${cur} target=${allyName}`);
+      if (cur === allyName) break;
+      await ev(() => { const b = document.getElementById('btn-defend'); if (b && !b.disabled) b.click(); });
+      await sleep(900);
+    }
+    for (let i = 0; i < 30; i++) {
+      const st = await ev(() => {
+        const panel = document.getElementById('skill-panel');
+        const nameEl = document.getElementById('skill-panel-name');
+        if (panel && panel.getClientRects().length > 0 && nameEl && nameEl.textContent) return 'open';
+        const skillBtn = document.getElementById('btn-skill');
+        if (skillBtn && !skillBtn.disabled) skillBtn.click();
+        return 'clicked';
+      });
+      if (st === 'open') break;
+      await sleep(800);
+    }
+    await sleep(800);
     return ev(() => {
       const nameEl = document.getElementById('skill-panel-name');
       const descEl = document.getElementById('skill-panel-desc');
@@ -270,6 +323,9 @@ try {
         listHtml: listEl ? listEl.innerHTML : '',
         panelVisible: !!pr && pr.width > 0 && pr.height > 0,
         panelInView: !!pr && pr.left >= -1 && pr.top >= -1 && pr.right <= window.innerWidth + 1 && pr.bottom <= window.innerHeight + 1,
+        choiceNames: Array.from(document.querySelectorAll('.skill-choice-name')).map((el) => ({
+          text: el.textContent, crushed: el.scrollWidth > el.clientWidth + 1,
+        })),
         procTagRects: Array.from(document.querySelectorAll('.skill-proc-tag')).map((el) => {
           const r = el.getBoundingClientRect();
           return { w: Math.round(r.width), h: Math.round(r.height), inView: r.left >= -1 && r.right <= window.innerWidth + 1 };
@@ -285,6 +341,11 @@ try {
   ];
   for (const sc of scenarios) {
     logLine(`--- ${sc.tag} (${sc.viewport.width}x${sc.viewport.height}) mode=${MODE} ---`);
+    let scenarioDone = false;
+    const passedAtStart = passed;
+    const failedAtStart = failed;
+    for (let attempt = 1; attempt <= 3 && !scenarioDone; attempt++) {
+    if (attempt > 1) { logLine(`  [retry] ${sc.tag} attempt ${attempt}`); passed = passedAtStart; failed = failedAtStart; }
     await launchPage(sc.viewport);
     cdpSession = null;
     await page.goto(BASE, { waitUntil: 'domcontentloaded', timeout: 60000 }).catch((e) => logLine('[goto] ' + String(e).slice(0, 120)));
@@ -293,22 +354,34 @@ try {
     check(`${sc.tag}: 戦闘コマンドまで到達`, st === 'ready', String(st));
     // allies: [主人公, ぶどう妖精トリオ, カニロード, まぐろ一太刀(進化)]
     const cases = [
-      { idx: 1, file: 'grape-mist', expect: '【95%】【こんらん 35%】', listExpect: null },
-      { idx: 2, file: 'crab-ultimate', expect: '【対象ごとに 50%】', listExpect: '【対象ごとに 50%】' },
-      { idx: 3, file: 'maguro-evolved', expect: '【にらみ 25%】【会心+30%】', listExpect: null },
+      { ally: 'ぶどう妖精トリオ', file: 'grape-mist', expect: '【95%】【こんらん 35%】', listExpect: null },
+      { ally: 'カニロード', file: 'crab-ultimate', expect: '【会心 対象ごとに 40%】', listExpect: '【会心 対象ごとに 40%】' },
+      { ally: '本まぐろ一太刀', file: 'maguro-evolved', expect: '【にらみ 25%】【会心+30%】', listExpect: null },
     ];
     for (const c of cases) {
-      const m = await openPanelFor(c.idx);
+      const m = await openPanelFor(c.ally);
       logLine(`  [panel] ${c.file} name=${m ? m.name : '(null)'}`);
       if (MODE === 'after') {
         check(`${sc.tag} ${c.file}: 詳細に ${c.expect} が出る`, !!m && m.descHtml.includes(c.expect), m ? m.descHtml.slice(0, 200) : 'null');
         if (c.listExpect) check(`${sc.tag} ${c.file}: 選択リストにも ${c.listExpect} が出る`, !!m && m.listHtml.includes('skill-choice-proc') && m.listHtml.includes(c.listExpect), m ? m.listHtml.slice(0, 200) : 'null');
+        if (c.listExpect) check(`${sc.tag} ${c.file}: 選択リストの技名が潰れていない`, !!m && m.choiceNames.length > 0 && m.choiceNames.every((n) => !n.crushed), JSON.stringify(m ? m.choiceNames : null));
         check(`${sc.tag} ${c.file}: 確率タグが画面内に収まる`, !!m && m.procTagRects.length > 0 && m.procTagRects.every((r) => r.inView && r.w > 0), JSON.stringify(m ? m.procTagRects : null));
       } else {
         check(`${sc.tag} ${c.file}: 変更前は確率タグが無い`, !!m && !m.descHtml.includes('skill-proc-tag'), m ? m.descHtml.slice(0, 200) : 'null');
       }
       check(`${sc.tag} ${c.file}: パネルが画面内に収まる`, !!m && m.panelVisible && m.panelInView, JSON.stringify(m));
       await shot(`${sc.tag}-${c.file}.png`);
+      await ev(() => {
+        const btns = Array.from(document.querySelectorAll('#skill-panel-buttons button'));
+        const close = btns.find((b) => /とじる|もどる/.test(b.textContent || ''));
+        if (close) close.click();
+        else document.getElementById('btn-cmd-back')?.click();
+      });
+      await sleep(600);
+    }
+    // ブラウザが生きていればシナリオ完了。落ちていたら再試行する
+    const alive = await ev(() => true);
+    scenarioDone = alive === true;
     }
   }
 

@@ -10019,6 +10019,9 @@ body:has(#battle-overlay[style*="flex"]) #toast {
 .skill-choice-btn {
   display: flex;
   align-items: center;
+  /* 2026/12/11 修正(確率表示): 確率の文字が長い行で技名が潰れないよう、
+     入りきらないときは確率とMPが次の行へ折り返す */
+  flex-wrap: wrap;
   gap: 6px;
   /* 2026/12/09 修正(実機指摘): width:100% に padding と枠が足されて横にはみ出し、
      横スクロールバーの原因になっていた。枠込みの幅にする */
@@ -10071,7 +10074,8 @@ body:has(#battle-overlay[style*="flex"]) #toast {
 }
 
 .skill-choice-name {
-  flex: 1;
+  /* 2026/12/11 修正(確率表示): 技名の最低幅を保ち、確率表示に押し潰されないようにする */
+  flex: 1 1 5.5em;
   font-weight: 900;
   overflow: hidden;
   text-overflow: ellipsis;

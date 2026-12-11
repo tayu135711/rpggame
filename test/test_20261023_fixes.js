@@ -314,7 +314,8 @@ test('近くの鳥居は「いちばん近い1本(2.0以内)」を選ぶ。鳥�
 test('導入の説明は新しいキー(stage10-intro-v2)で、順番(鳥居→証→Z→宝箱→ステージ11)が分かる。本殿には進み具合の額がある', () => {
   assert.ok(s10src.includes("showDialogueOnce('stage10-intro-v2'") && !s10src.includes("showDialogueOnce('stage10-intro',"));
   const intro = s10src.slice(s10src.indexOf("showDialogueOnce('stage10-intro-v2'"), s10src.indexOf("showDialogueOnce('stage10-intro-v2'") + 900);
-  ['弧をえがいて', '「証」を 1つ ささげる', 'interactKeyLabel()', '金の宝箱', 'ステージ11'].forEach(k => assert.ok(intro.includes(k), k));
+  // 2026/12/11 短縮: 導入は3行で、順番(鳥居→Z→証→宝箱→ステージ11)が分かる形に保つ
+  ['鳥居は', '証を 1つ ささげる', 'interactKeyLabel()', '金の宝箱', 'ステージ11'].forEach(k => assert.ok(intro.includes(k), k));
   assert.ok(s10src.includes("'本殿'") && s10src.includes('doorMat.emissive.setHex(0xffc34d)'));
 });
 test('案内パネルの「もくひょう」行: 強化ボスを何体たおすとステージ11が開くか(進み具合つき)', () => {

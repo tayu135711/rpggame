@@ -1571,16 +1571,29 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<b
       const motion = event.actionType === 'skill' ? pvpSkillMotion
         : (typeof (window as any).resolveCharacterNormalMotion === 'function' ? (window as any).resolveCharacterNormalMotion(fighter) : 'normal');
       const direction = { x: 0, z: isEnemyAttacker ? 1 : -1 };
-      const strikeDelay = window.getAttackMotionStrikeDelay(motion, isEnemyAttacker);
+      const isCounter = event.moveName === '反撃';
+      const pvpChargeRelease = !!(pvpSkill as any)?.chargeMult
+        && !!pvpView && pvpView[event.side].fighters[event.fighterIdx]?.chargingSkillId === (pvpSkill as any).id;
+      const strikeDelay = isCounter ? 230 : window.getAttackMotionStrikeDelay(motion, isEnemyAttacker);
       const duration = window.getAttackMotionDuration(motion, isEnemyAttacker);
       window.setBattleCameraMode?.('action');
-      window.triggerAttackMotion(attackerModel, direction, motion, {
-        element: fighter.element,
-        targetMesh: targetModel,
-        bossUltimate: Boolean(pvpUltimateMotion),
-        bossMotion: pvpUltimateMotion || undefined,
-        explosion: event.actionType === 'skill' && !!(pvpSkill as any)?.explosion,
-      });
+      if (isCounter && typeof (window as any).playCounterMotion === 'function') {
+        (window as any).playCounterMotion(attackerModel, targetModel);
+      } else {
+        if (pvpChargeRelease) {
+          const viewActor2 = pvpView ? pvpView[event.side].fighters[event.fighterIdx] : undefined;
+          if (viewActor2) viewActor2.chargingSkillId = undefined;
+          if (attackerModel && typeof (window as any).setChargeGlow === 'function') (window as any).setChargeGlow(attackerModel, false);
+        }
+        window.triggerAttackMotion(attackerModel, direction, motion, {
+          element: fighter.element,
+          targetMesh: targetModel,
+          bossUltimate: Boolean(pvpUltimateMotion),
+          bossMotion: pvpUltimateMotion || undefined,
+          explosion: event.actionType === 'skill' && !!(pvpSkill as any)?.explosion,
+          chargeRelease: pvpChargeRelease,
+        });
+      }
       if (pvpUltimateMotion && pvpUltimateMotion !== 'breath'
         && typeof window.spawnUltimateWeaponFX === 'function') {
         window.spawnUltimateWeaponFX(attackerModel, pvpUltimateMotion as any, direction);
@@ -1763,7 +1776,12 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<b
           if (event.stat === 'burn') { viewTarget.dotTurns = skill.burnTurns || 3; viewTarget.dotPctPerTurn = skill.burnPct || 0.06; viewTarget.dotLabel = 'やけど'; }
           if (event.stat === 'counter') { viewTarget.counterStanceTurns = skill.counterTurns || 3; viewTarget.counterMult = skill.counterMult ?? 0.7; }
           if (event.stat === 'cover') { viewTarget.coverTurns = skill.coverTurns || 2; viewTarget.coverMult = skill.coverMult ?? 0.7; }
-          if (event.stat === 'charge') { viewTarget.chargingSkillId = skill.id; }
+          if (event.stat === 'charge') {
+            viewTarget.chargingSkillId = skill.id;
+            const chargeModel = pvpModelForSide(event.side, event.fighterIdx);
+            if (chargeModel && typeof (window as any).playChargeStartMotion === 'function') (window as any).playChargeStartMotion(chargeModel, skill.element || null);
+            if (chargeModel && typeof (window as any).setChargeGlow === 'function') (window as any).setChargeGlow(chargeModel, true, skill.element || null);
+          }
           if (event.stat === 'mpRestore') { viewTarget.mp = Math.min(viewTarget.maxMp, viewTarget.mp + (event.amount || 0)); }
         }
         pvpRefreshHud();

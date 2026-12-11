@@ -14,10 +14,6 @@ let   stage3Floor: number     = 1;
 
 /* 2026/09/03 追加: 既視感演出。操作には一切影響しない、探索中にふと湧く
    雰囲気テキストのみ。各フロアで1回だけ、入場から少し経ってから出す。 */
-const STAGE3_DEJAVU_DELAY_MS = 18000;
-let stage3DejavuShownF1 = false;
-let stage3DejavuShownF2 = false;
-let stage3DejavuTimerStart = 0;
 
 /* ---------------------------------------------------------
    偽の部屋 (2026/12/09 追加・迷宮再設計 Phase 2)
@@ -226,7 +222,6 @@ function setupStage3Floor1(): void {
   currentStageNo = 3;
   currentMapMode = 'stage';
   stage3Floor = 1;
-  stage3DejavuTimerStart = Date.now();
 
   const bgmPaths = window.BGM_PATHS || {};
   if (typeof window.playBgm === 'function') window.playBgm(bgmPaths.stage3);
@@ -604,7 +599,7 @@ function setupStage3Floor1(): void {
   if (typeof window.showDialogueOnce === 'function') {
     window.showDialogueOnce('stage3-f1-color-song', [
       { name: '', text: '♪ あか・きいろ・みどり、じゅんばんに おしてね ♪' },
-      { name: '', text: '……どこからか 歌が聞こえた気がする。色のボタンは順番が大事みたいだ。' },
+      { name: '', text: '色のボタンは、歌の順番に押すのが大事みたいだ。' },
     ]);
   }
 }
@@ -615,7 +610,6 @@ function setupStage3Floor2(): void {
   currentStageNo = 3;
   currentMapMode = 'stage';
   stage3Floor = 2;
-  stage3DejavuTimerStart = Date.now();
 
   const bgmPaths = window.BGM_PATHS || {};
   if (typeof window.playBgm === 'function') window.playBgm(bgmPaths.stage3);
@@ -675,11 +669,7 @@ function setupStage3Floor2(): void {
       }
     }
 
-    if (doorShifted && typeof window.showDialogueOnce === 'function') {
-      window.showDialogueOnce('stage3-f2-door-shifted', [
-        { name: '', text: '……あれ？ 通路が 前と少しちがう気がする。' },
-      ]);
-    }
+    // 2026/12/11 削除(ユーザー決定): ずれの気づき会話は伏線系として外した。ずれ自体は残る。
 
 
     const startX = cellToWorldX(0), startZ = cellToWorldZ(0);
@@ -784,27 +774,5 @@ function setupStage3Floor2(): void {
 }
 window.setupStage3Floor2 = setupStage3Floor2;
 
-/** 2026/09/03 追加: ステージ3の既視感演出(毎フレーム呼び出す)。各フロアで1回だけ、
- * 入場からしばらく経ってからトーストを出す。操作・進行への影響は一切無い。 */
-function updateStage3Dejavu(): void {
-  if (typeof currentStageNo === 'undefined' || currentStageNo !== 3 || currentMapMode !== 'stage') return;
-  // 2026/12/09 修正: 村でも stage3Floor===1 でタイマー初期値0のため、村に入った瞬間に
-  // 迷宮の曲がり角のデジャヴ表示が出てしまっていた。迷宮の中でのみ出す。
-  if (typeof isCurrentVillage !== 'undefined' && isCurrentVillage) return;
-  if (typeof window.dialogueOpen !== 'undefined' && window.dialogueOpen) return;
-  if (window.battleState) return;
+// 2026/12/11 削除(ユーザー決定): 既視感(デジャヴ)の伏線表示は外した。
 
-  const already = stage3Floor === 1 ? stage3DejavuShownF1 : stage3DejavuShownF2;
-  if (already) return;
-  if (Date.now() - stage3DejavuTimerStart < STAGE3_DEJAVU_DELAY_MS) return;
-
-  if (stage3Floor === 1) stage3DejavuShownF1 = true;
-  else stage3DejavuShownF2 = true;
-
-  if (typeof window.showToast === 'function') {
-    window.showToast(stage3Floor === 1
-      ? '（……あれ？ この曲がり角、さっきも見た気がする）'
-      : '（誰かに 名前を呼ばれたような……気のせい、かな）');
-  }
-}
-window.updateStage3Dejavu = updateStage3Dejavu;

@@ -37,7 +37,14 @@ function ensureAudioCtx(): AudioContext | null {
     if (!Ctx) return null;
     audioCtx = new Ctx();
   }
-  if (audioCtx.state === 'suspended') audioCtx.resume();
+  // 2026/12/11 修正(離席復帰): iOS等では離席・割り込みで 'interrupted' になる。
+  // suspended だけ見ていると再開できず、SEもボイスも無音のままになるため両方再開する。
+  if (audioCtx.state === 'suspended' || (audioCtx.state as string) === 'interrupted') {
+    try {
+      const p = audioCtx.resume() as unknown as Promise<void> | undefined;
+      if (p && typeof p.catch === 'function') p.catch(() => {});
+    } catch { /* 再開できなくても次の操作で再試行する */ }
+  }
   return audioCtx;
 }
 
@@ -675,6 +682,10 @@ const SFX: Record<string, (...args: any[]) => void> = {
 // 再生中の側をフェードアウトしながら、もう片方に新しい曲をフェードインで重ねる。
 let bgmActiveSlot: 1 | 2 = 1;
 let bgmFadeToken = 0; // 短時間に連続で曲が切り替わった場合、古いフェードループを打ち切るための世代カウンタ
+// 2026/12/11 追加(離席復帰): 「今はBGMが鳴っているべきか」の再生意図。
+// playBgm で立て、stopBgm(意図的な静寂演出)で下ろす。離席中にブラウザ/OSが
+// 再生を止めても、復帰時に意図が立っていれば再開できるようにするため。
+let bgmIntentPlaying = false;
 
 // HTMLMediaElement.volume は 0〜1 以外を受け付けない。
 // フェードの割り込みやブラウザ側の丸めで一時的に範囲外になっても、
@@ -795,6 +806,9 @@ function applyBgmLoopPoint(el: HTMLAudioElement, file: string, loop: boolean): v
     el.addEventListener('ended', () => {
       const end = Number(el.dataset.loopEnd || 0);
       if (!end) return;
+      // 2026/12/11 修正(離席復帰): stopBgm の意図的な静寂中はループ再開しない。
+      // 非表示中に play() が失敗しても、復帰時の resumeBgmAfterAway が拾う。
+      if (!bgmIntentPlaying) return;
       el.currentTime = Number(el.dataset.loopStart || 0);
       el.play().catch(() => {});
     });
@@ -888,6 +902,7 @@ async function resolveEncodedBgm(path: string): Promise<string> {
 
 /** .bin 形式のBGMを復号して再生する。失敗したら島の曲で代用する。 */
 function playEncodedBgm(path: string, loop: boolean = true, fadeMs: number = 500): void {
+  bgmIntentPlaying = true; // 2026/12/11 追加(離席復帰): 復号待ちの間も再生意図を立てる
   setBgmTrackGainForSrc(path);
   const token = ++encodedBgmToken;
   resolveEncodedBgm(path).then((url) => {
@@ -926,6 +941,7 @@ function maybePlayIslandAmbience(src?: string): void {
 }
 
 function playBgm(src?: string, loop: boolean = true, fadeMs: number = 500, loopKey: string = ''): void {
+  bgmIntentPlaying = true; // 2026/12/11 追加(離席復帰): 再生意図を立てる
   setBgmTrackGainForSrc(src);
   maybePlayIslandAmbience(src);
   // .bin(エンコード済み音源)は復号してから鳴らす。呼び出し側は通常のパスと同じ扱いでよい。
@@ -987,11 +1003,66 @@ function getCurrentBgmSrc(): string | null {
 if (typeof window !== 'undefined') (window as any).getCurrentBgmSrc = getCurrentBgmSrc;
 
 function stopBgm(): void {
+  // 2026/12/11 追加(離席復帰): 意図的な静寂として再生意図を下ろし、復号待ちの
+  // 曲も破棄する(止めた後に復号が終わって鳴り出すのを防ぐ)。
+  bgmIntentPlaying = false;
+  encodedBgmToken++;
   const a = getBgmEl(1);
   const b = getBgmEl(2);
   if (a) a.pause();
   if (b) b.pause();
 }
+
+/**
+ * 離席・タブ切り替え・長時間放置からの復帰時にBGMを再開する (2026/12/11 追加)。
+ * 離席中はブラウザ/OSがメディア再生を止めたり、rAF停止でクロスフェードが
+ * 途中で止まったりするため、場面側が playBgm を呼び直さない限り無音のままになる
+ * (ステージ8ボス戦で離席→復帰後にBGMが無くなっていた実機報告)。
+ * 再生意図(bgmIntentPlaying)が立っているときだけ再開し、stopBgm の静寂演出や
+ * 1回だけの曲の終了後は鳴らさない。音量は常に effectiveBgmVolume()
+ * (ミュート・音量設定・ダッキング・曲別ゲイン込み)へそろえる。
+ * 曲は途中から再開する(頭に戻さない現行方針)。終わっていたループ曲は
+ * ループ開始位置へ戻して再開する。BGM管理は playBgm に集約されているため、
+ * 探索・船・村・島・通常戦闘・協力・アリーナ・タイトルの全場面に効く。
+ */
+function resumeBgmAfterAway(): void {
+  ensureAudioCtx(); // SE/ボイス側の AudioContext も suspended/interrupted から戻す
+  if (!bgmIntentPlaying) return;
+  const el = getBgmEl();
+  if (!el || !el.getAttribute('data-src')) return;
+  const loopEnd = Number(el.dataset.loopEnd || 0);
+  const looping = el.loop || loopEnd > 0;
+  if (el.ended) {
+    if (!looping) { bgmIntentPlaying = false; return; } // 1回だけの曲は終わったら再開しない
+    el.currentTime = Number(el.dataset.loopStart || 0);
+  } else if (loopEnd > 0 && el.currentTime >= loopEnd) {
+    el.currentTime = Number(el.dataset.loopStart || 0);
+  }
+  if (el.paused) {
+    // 離席中に止められた状態: 古いフェードを打ち切り、非アクティブ側を止め、
+    // 音量を実効値へ確定させてから再開する(フェード途中の音量0のままにしない)。
+    bgmFadeToken++;
+    const inactive = getBgmEl(bgmActiveSlot === 1 ? 2 : 1);
+    if (inactive) { inactive.volume = 0; inactive.pause(); }
+    el.volume = effectiveBgmVolume();
+    el.play().catch(() => {}); // 自動再生ポリシーで弾かれたら次の操作(pointerdown等)で再試行する
+  } else if (Math.abs(el.volume - effectiveBgmVolume()) > 0.02) {
+    // 鳴ってはいるが音量が実効値からずれている場合(rAF停止でフェードが止まった等)は
+    // 実効値へそろえる。二重再生はしない。
+    el.volume = effectiveBgmVolume();
+  }
+}
+window.resumeBgmAfterAway = resumeBgmAfterAway;
+
+// 復帰のきっかけ: 画面表示・フォーカス復帰・bfcache復帰・操作再開。
+// どれも「止まっていたら再開する」だけなので、通常時に何度呼ばれても害はない。
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') resumeBgmAfterAway();
+});
+window.addEventListener('focus', resumeBgmAfterAway);
+window.addEventListener('pageshow', resumeBgmAfterAway);
+window.addEventListener('pointerdown', resumeBgmAfterAway, { passive: true });
+window.addEventListener('keydown', resumeBgmAfterAway);
 
 /** ミュート状態を切り替える。効果音・BGM両方に反映される */
 function setAudioMuted(v: boolean): void {

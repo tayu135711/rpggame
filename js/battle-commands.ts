@@ -427,6 +427,8 @@ if (btnCapture) {
   btnCapture.addEventListener('click', () => {
     if (!battleState || btnCapture.disabled || !activeFighter || !activeFighter.isTrainer) return;
     // 2026/08/18 追加: 初めて「つかまえる」を押した時に一言だけ教える
+    // 2026/12/11 変更(最初の15分点検): 敵が弱ってきた時点でも同じ案内を先に出す
+    // (battle-ui.ts updateCommandUI)。フラグ共有のため、どちらか一度だけ出る。
     if (typeof window.storyFlags !== 'undefined' && !window.storyFlags.seenTakeoAdviceCapture
         && typeof window.STORY !== 'undefined' && window.STORY.takeoAdviceCaptureToast) {
       window.storyFlags.seenTakeoAdviceCapture = true;
@@ -2656,7 +2658,13 @@ window.maybeDropSignatureEquip = maybeDropSignatureEquip;
  */
 function recordLoreBossDefeatForEnemy(e: BattleEnemy): void {
   if (!e || !e.type) return;
-  if (!e.isBoss && !e.isExBoss) return;
+  // 2026/12/11 変更(衛兵ボスの捕獲ロック): 衛兵隊長 (isGuardBoss のボスの種) の
+  // 撃破も記録する。記録が無いと初回捕獲ロックが永久に解けない。
+  // 通常種の守り配置・板チョコは isBossSpeciesForCapture で除く。
+  const guardBossSpecies = !!(e as any).isGuardBoss
+    && typeof (window as any).isBossSpeciesForCapture === 'function'
+    && (window as any).isBossSpeciesForCapture(e);
+  if (!e.isBoss && !e.isExBoss && !guardBossSpecies) return;
   if ((e as any).isTrainerBattle) return;
   if (typeof window !== 'undefined' && typeof window.recordLoreBossDefeat === 'function') {
     window.recordLoreBossDefeat(e.type.name);

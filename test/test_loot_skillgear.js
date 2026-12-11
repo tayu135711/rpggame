@@ -147,8 +147,9 @@ check('装備名と技名は設計どおり',
   && defByKey.windBandana.name === 'かぜのバンダナ' && defByKey.windBandana.skill.name === 'かぜきり'
   && defByKey.danceHappi.name === 'おどるはっぴ' && defByKey.danceHappi.skill.name === 'さかなダンス'
   && defByKey.hokuhokuHat.name === 'ほくほくの帽子' && defByKey.hokuhokuHat.skill.name === 'ほくほくガード');
-check('目玉プールの解禁ステージは加入後+段階分け (主人公5 / タケオ7 / スイートポテト14)',
-  defByKey.bravePendant.minStage === 5 && defByKey.bigGameHook.minStage === 7 && defByKey.matchingRibbon.minStage === 14
+check('目玉プールの解禁ステージは加入後+段階分け (主人公5 / タケオ7 / スイートポテト13)',
+  // 2026/12/11 変更(入手経路監査): リボンは14だと目玉枠を出せる金箱 (実効最大13) が無く入手不能のため13
+  defByKey.bravePendant.minStage === 5 && defByKey.bigGameHook.minStage === 7 && defByKey.matchingRibbon.minStage === 13
   && defByKey.windBandana.minStage === 10 && defByKey.danceHappi.minStage === 12 && defByKey.hokuhokuHat.minStage === 15);
 check('部位は頭/服/足のいずれか、レア度は範囲内',
   defs.every(d => ['頭', '服', '足'].includes(d.part) && d.rarity >= 1 && d.rarity <= 5));
@@ -310,7 +311,8 @@ check('CHEST_SPECIAL_POOL に特技変更装備6品のキーが入っている',
   // 2026/12/06 変更(装備拡充): 2品目 (バンダナ10/はっぴ12) が加わり、ステージ14では特技変更5品
   // (このハーネスでは効果つき・船パーツは定義スタブが無いため出ない)
   check('ステージ14では特技変更5品 (ほくほくの帽子は15から)', JSON.stringify(mazeFns2.getAvailableChestSpecialEntries(14).map(e => e.key)) === '["bravePendant","bigGameHook","matchingRibbon","windBandana","danceHappi"]');
-  check('イベント (101) は実効13扱いでリボンと帽子は出ない', JSON.stringify(mazeFns2.getAvailableChestSpecialEntries(101).map(e => e.key)) === '["bravePendant","bigGameHook","windBandana","danceHappi"]');
+  // 2026/12/11 変更(入手経路監査): リボンの解禁を14→13に下げたため実効13で出る (帽子は15からで出ない)
+  check('イベント (101) は実効13扱いでリボンは出るが帽子は出ない', JSON.stringify(mazeFns2.getAvailableChestSpecialEntries(101).map(e => e.key)) === '["bravePendant","bigGameHook","matchingRibbon","windBandana","danceHappi"]');
   const mazeFnsOwned = loadFunctions('js/maze-generate.ts', ['getAvailableChestSpecialEntries'], {
     CHEST_SPECIAL_POOL: specialPool,
     getSkillChangeEquipDef: getDefStub,

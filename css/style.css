@@ -2665,12 +2665,20 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   z-index: 1;
 }
 
-/* 2026/10/27: 島マップ上部の固定案内(タイトル・操作説明・実習案内)は非表示にする。
-   チュートリアルの進行ロジックや会話テキストはそのまま維持する。 */
+/* 2026/10/27: 島マップ上部の固定案内(タイトル・操作説明)は非表示にする。
+   チュートリアルの進行ロジックや会話テキストはそのまま維持する。
+   2026/12/11 変更(最初の15分点検): 目的地案内(#island-guide-hint)は
+   チュートリアル中だけ表示する形にした(表示の切り替えは island-scene.ts)。
+   通常プレイでは従来どおり出ない。 */
 #island-title,
-#island-hint,
-#island-guide-hint {
+#island-hint {
   display: none !important;
+}
+#island-guide-hint {
+  display: none;
+}
+#island-guide-hint.show {
+  display: block;
 }
 
 #island-canvas {

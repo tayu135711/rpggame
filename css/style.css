@@ -691,6 +691,26 @@ html, body {
      セーフエリア回避は各HUD要素側で env() を使って行うため、ここには入れない。 */
 }
 
+/* 2026/12/11 修正(実機報告): 戦闘・メニュー等の文字がブラウザのテキスト選択で
+   まとめて青く塗られるため、ゲーム画面全体では文字選択を止める。
+   名前・部屋コード・ご意見などの入力欄だけは選択・編集できるままにする。 */
+body {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+body img {
+  -webkit-user-drag: none;
+}
+input:not([type="range"]):not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="button"]):not([type="submit"]):not([type="reset"]),
+textarea,
+[contenteditable="true"],
+[contenteditable=""] {
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+}
+
 /* 全画面切替ボタンは廃止(2026/12/08 常時全画面)。右上の余白は各HUD側の
    セーフエリア回避としてそのまま残す(重なりを増やさないため)。 */
 
@@ -3881,10 +3901,19 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   flex-direction: column;
   gap: 1px;
   line-height: 1.45;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 #stage-detail-readiness.has-warning {
   background: var(--c-amber-50);
   border-color: var(--c-amber-400c);
+  color: var(--c-orange-800);
+}
+.readiness-line {
+  display: block;
+  min-width: 0;
+}
+.readiness-level.short {
   color: var(--c-orange-800);
 }
 .readiness-nutrition {
@@ -3916,13 +3945,20 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   border-top: 1.5px solid var(--c-amber-200e);
   margin-top: auto;
   flex-shrink: 0;
+  min-width: 0;
 }
 #stage-preview-depart-info {
   display: flex;
-  flex-direction: column;
-  gap: 5px;
-  flex: 1 1 240px;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  flex: 1 1 340px;
   min-width: 0;
+}
+#stage-detail-readiness {
+  flex: 1 1 280px;
+  min-width: min(100%, 240px);
 }
 #stage-preview-actions {
   display: flex;
@@ -3930,8 +3966,9 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   justify-content: flex-end;
   flex-wrap: wrap;
   gap: 10px;
-  flex: 0 1 auto;
+  flex: 0 0 auto;
   min-width: 0;
+  max-width: 100%;
   margin-left: auto;
 }
 #stage-preview-footer #btn-sail-depart {
@@ -3945,25 +3982,27 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   display: flex;
   align-items: center;
   gap: 8px;
-  flex: 0 1 auto;
+  flex: 0 0 auto;
   min-width: 0;
+  max-width: 100%;
 }
 .party-label {
   font-size: var(--fs-xs);
   font-weight: 900;
   color: var(--c-amber-600);
   white-space: nowrap;
+  flex: 0 0 auto;
 }
 #stage-detail-party {
   display: flex;
   align-items: center;
-  gap: 6px;
-  flex: 1 1 auto;
+  gap: 5px;
+  flex: 0 0 auto;
   min-width: 0;
 }
 .stage-detail-party-slot {
-  flex: 0 1 38px;
-  width: 38px;
+  flex: 0 0 34px;
+  width: 34px;
   height: auto;
   aspect-ratio: 1 / 1;
   min-width: 0;
@@ -4092,7 +4131,7 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
     min-height: calc(1.65em * 2 + 16px);
   }
   #stage-preview-depart-info {
-    flex-basis: 200px;
+    flex: 1 1 100%;
   }
   .stage-art-prop { font-size: 32px; }
   .stage-art-prop-left { font-size: 27px; }
@@ -4321,8 +4360,8 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   #stage-detail-name { font-size: 13px; margin-bottom: 4px; }
   #stage-detail-desc { font-size: var(--fs-xs); }
   #stage-detail-monsterlv { font-size: var(--fs-xs); }
-  #stage-detail-party { padding: 2px 14px 0; gap: 8px; }
-  .stage-detail-party-slot { width: 38px; height: 38px; }
+  #stage-detail-party { padding: 2px 0 0; gap: 5px; }
+  .stage-detail-party-slot { flex-basis: 32px; width: 32px; height: 32px; }
   .stage-detail-party-slot.empty::after { font-size: 13px; }
   #stage-detail-bar .btn { width: calc(100% - 32px); padding: 10px 0; text-align: center; }
 
@@ -5189,7 +5228,9 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
 #cooking-modal.is-cooking-scene #btn-cooking-close { display: none !important; }
 #cooking-modal.is-cooking-scene #cooking-animation { position: fixed; left: 50%; bottom: max(16px, env(safe-area-inset-bottom)); width: min(440px, calc(100vw - 24px)); margin: 0; transform: translateX(-50%); pointer-events: auto; }
 #cooking-modal.is-entering #cooking-box { animation: scene-box-reveal .72s cubic-bezier(.18,.84,.24,1) both; }
-#cooking-box { width: min(390px, 92vw); max-height: 82vh; overflow-y: auto; text-align: center; }
+/* 2026/12/11 UI統一点検: 見出しと「とじる」を固定し、レシピ一覧だけをスクロールさせる */
+#cooking-box { width: min(390px, 92vw); max-height: 82vh; display: flex; flex-direction: column; overflow: hidden; text-align: center; }
+#cooking-box > :not(#cooking-list) { flex: 0 0 auto; }
 .cooking-combo-btn { width: 100%; border-style: dashed; }
 .cooking-combo-preview { margin: 0 0 8px; font-size: var(--fs-xs); font-weight: 800; color: var(--plum); }
 .cooking-status { margin: 0 0 8px; font-size: 12px; font-weight: 800; color: var(--plum); }
@@ -5200,7 +5241,7 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
 #cooking-flow[data-phase="1"] span[data-flow="1"], #cooking-flow[data-phase="2"] span[data-flow="2"], #cooking-flow[data-phase="3"] span[data-flow="3"] { border-color: var(--c-amber-400b); background: var(--c-amber-100b); color: var(--c-brown-700); box-shadow: 0 2px 0 rgba(142,76,39,.14); }
 #cooking-flow[data-phase="2"] span[data-flow="1"] { opacity: .65; }
 #cooking-flow[data-phase="3"] span[data-flow="1"], #cooking-flow[data-phase="3"] span[data-flow="2"] { opacity: .65; }
-#cooking-list { display: grid; gap: 8px; margin: 10px 0 14px; }
+#cooking-list { display: grid; gap: 8px; margin: 10px 0 14px; flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; align-content: start; }
 .cooking-recipe { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; border: 2px solid var(--c-amber-400b); border-radius: 12px; background: var(--c-amber-50); color: var(--ink); cursor: pointer; text-align: left; }
 /* 2026/12/09 追加: 押したことが分かる反応 (実機指摘「押しても反応しない」の再発防止) */
 .cooking-recipe:active { transform: scale(0.985); background: var(--c-amber-100); border-color: var(--c-amber-600); }
@@ -5553,6 +5594,8 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
   padding: 10px 4px;
   margin-bottom: 10px;
 }
+/* 2026/12/11 UI統一点検: 絞り込み0件の案内 */
+.dex-empty-note { grid-column: 1 / -1; padding: 28px 12px; text-align: center; font-weight: 800; color: var(--plum); line-height: 1.6; }
 .dex-cell {
   display: flex;
   flex-direction: column;
@@ -6732,7 +6775,15 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
 }
 #stage-clear-box .modal-title,
 #stage-clear-stagename,
+#stage-clear-loot-heading,
 #btn-stage-clear-close { flex: 0 0 auto; }
+#stage-clear-loot-heading {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--plum);
+  text-align: left;
+  margin-bottom: 6px;
+}
 #btn-stage-clear-close { align-self: center; min-width: 160px; }
 #loot-reveal-icon {
   font-size: 64px;
@@ -10047,6 +10098,9 @@ body:has(#battle-overlay[style*="flex"]) #toast {
 .skill-choice-btn {
   display: flex;
   align-items: center;
+  /* 2026/12/11 修正(確率表示): 確率の文字が長い行で技名が潰れないよう、
+     入りきらないときは確率とMPが次の行へ折り返す */
+  flex-wrap: wrap;
   gap: 6px;
   /* 2026/12/09 修正(実機指摘): width:100% に padding と枠が足されて横にはみ出し、
      横スクロールバーの原因になっていた。枠込みの幅にする */
@@ -10099,7 +10153,10 @@ body:has(#battle-overlay[style*="flex"]) #toast {
 }
 
 .skill-choice-name {
-  flex: 1;
+  /* 2026/12/11 修正(確率表示): 技名は全文の幅を保ち、入りきらないときは
+     確率とMPのほうが次の行へ折り返す (スマホ横持ちでも技名が切れない) */
+  flex: 1 1 5.5em;
+  min-width: min-content;
   font-weight: 900;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -10145,6 +10202,26 @@ body:has(#battle-overlay[style*="flex"]) #toast {
 /* 2026/12/09 追加(実機動画の指摘対応): とくぎ説明の「【対象：〇〇】」は途中で折り返さない */
 .skill-target-tag {
   white-space: nowrap;
+}
+
+/* 2026/12/11 追加(確率表示): 「【対象：〇〇】」の右に出す付与確率。
+   対象表示と区別できるようプラム色の太字にし、途中で折り返さない */
+.skill-proc-tag {
+  white-space: nowrap;
+  font-weight: 900;
+  color: var(--plum);
+}
+
+/* 2026/12/11 追加(確率表示): 選択リストの行に出す付与確率 */
+.skill-choice-proc {
+  font-size: var(--fs-xs);
+  font-weight: 900;
+  color: var(--plum);
+  white-space: nowrap;
+}
+
+.skill-choice-btn.selected .skill-choice-proc {
+  color: var(--white);
 }
 
 #skill-panel-mp {
@@ -10303,6 +10380,11 @@ body:has(#battle-overlay[style*="flex"]) #toast {
    設定画面は項目が増えたので、広い画面ではスクロールなしで収まるよう上限を伸ばす。 */
 #appearance-box, #audio-settings-box { max-height: calc(min(680px, 92vh) - 24px); }
 #audio-settings-box { max-height: calc(min(920px, 92vh) - 52px); }
+/* 2026/12/11 UI統一点検: 見出しと「とじる」を固定し、設定項目だけをスクロールさせる */
+#audio-settings-box { display: flex; flex-direction: column; overflow: hidden; }
+#audio-settings-box > .appearance-heading, #audio-settings-box > .audio-settings-close { flex: 0 0 auto; }
+#audio-settings-box > .audio-settings-close { margin-top: 12px; }
+.settings-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; }
 
 /* 2026/10/16 追加: 設定「文字の大きさ」(js/graphics-settings.ts が --gfx-text-scale を 1 / 1.2 / 1.4 に設定する) */
 #dialogue-text { font-size: calc(14px * var(--gfx-text-scale, 1)); }
@@ -11910,6 +11992,9 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   display: flex;
   align-items: center;
   gap: 4px;
+  /* 2026/12/11 UI統一点検: スマホ横持ちでも押しやすい高さにする */
+  min-height: 40px;
+  box-sizing: border-box;
   padding: 3px 8px;
   border-radius: 8px;
   border: 2px solid var(--c-green-500);
@@ -11991,6 +12076,8 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   align-items: center;
   justify-content: space-between;
   gap: 6px;
+  /* 2026/12/11 UI統一点検: スマホ横持ちでも押しやすい高さにする */
+  min-height: 40px;
   padding: 4px 6px;
   background: var(--white);
   border: 2px solid var(--c-green-400b);
@@ -15594,12 +15681,12 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
     padding: 6px 0 2px;
     background: var(--kt-paper);
   }
-  #stage-preview-depart-info { flex-direction: row; align-items: center; gap: 8px; }
-  #stage-detail-readiness { flex: 1 1 118px; min-width: 0; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 1px 6px; padding: 2px 5px; font-size: var(--fs-xs); line-height: 1.25; }
-  .readiness-nutrition { display: none; }
-  .stage-detail-party-slot { flex-basis: 22px; width: 22px; }
+  #stage-preview-depart-info { flex: 1 1 360px; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+  #stage-detail-readiness { flex: 1 1 190px; min-width: min(100%, 180px); flex-direction: column; align-items: stretch; gap: 0; padding: 3px 6px; font-size: var(--fs-xs); line-height: 1.3; }
+  .readiness-nutrition { display: block; }
+  .stage-detail-party-slot { flex-basis: 24px; width: 24px; }
   #stage-detail-party { gap: 3px; }
-  .party-label { display: none; }
+  .party-label { display: block; }
   .btn-depart-hero { padding: 8px 14px; font-size: 15px; }
   #stage-preview-actions { gap: 6px; }
   #stage-preview-footer #btn-open-ex-stage-select { max-width: 110px; padding: 6px 8px; white-space: normal; line-height: 1.2; }
@@ -16103,7 +16190,7 @@ body.field-ui-blocked #hud {
   #stage-detail-pane { padding: 14px 22px 18px; }
   #stage-preview-hero { flex-basis: 300px; min-height: 230px; }
   #stage-preview-depart-info { flex-direction: row; align-items: center; gap: 12px; }
-  #stage-detail-readiness { flex: 1 1 250px; min-width: 0; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 1px 10px; }
+  #stage-detail-readiness { flex: 1 1 320px; min-width: min(100%, 280px); flex-direction: column; align-items: stretch; gap: 1px; }
   .stage-desc-text { font-size: 13.5px; }
   .stage-preview-enemy-chip { min-width: 100px; padding: 6px 9px; }
   .stage-preview-enemy-chip strong { font-size: 13px; }

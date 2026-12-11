@@ -235,9 +235,9 @@ console.log('--- 実行時: modal-manager.ts の遷移ローディング ---');
   qa.showTransitionLoading('battle');
   assert.equal(qa.isTransitionLoadingVisible(), true);
   assert.equal(screen.classList.contains('is-active'), true);
-  assert.equal(title.textContent, '戦闘準備中…');
+  assert.equal(title.textContent, '戦闘準備中……');
   qa.showTransitionLoading('stairs'); // 二重表示でも壊れない(タイトルが差し替わるだけ)
-  assert.equal(title.textContent, '2かいへ のぼる…');
+  assert.equal(title.textContent, '2かいへ のぼる……');
   assert.equal(qa.isTransitionLoadingVisible(), true);
   qa.hideTransitionLoading();
   // 2026/12/07 変更(ロード画面の見直し): 最低表示時間があるため、hide 直後は

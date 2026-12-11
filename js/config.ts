@@ -130,6 +130,9 @@ interface SkillDef {
   targetKind?: SkillTargetKind;
   effectElement?: ElementKey;
   motion?: SkillMotion;
+  // 2026/12/11 追加: 爆発系の技の目印。モーション側が「溜め→爆発→反動」の
+  // 見せ方を重ねるためのもので、数値・攻撃時間・当たる瞬間は変えない。
+  explosion?: boolean;
   // 2026/09/13 追加(taunt役専用): 自分自身が何ターン敵の通常攻撃を引きつけるか。
   tauntTurns?: number;
   // taunt役が挑発と同時に受けるダメージを減らすための、自分専用の防御バフ倍率
@@ -661,19 +664,19 @@ const EXP_BOOST_GOLD_BATTLES = 5;
 const DIAMOND_CATCH_INSURANCE_GOLD_PRICE = 5;
 const CATCH_INSURANCE_GOLD_BONUS = 0.15;
 const SPECIAL_EQUIP_EFFECT_LABELS: Record<string, string> = {
-  nutritionEcho: '栄養の余韻：最初の栄養連携を1回だけ保存',
+  nutritionEcho: '栄養の余韻：最初の1回は栄養が減らない',
   // 2026/12/06 追加(装備拡充): 効果つき装備 (EFFECT_EQUIP_DEFS) の効果文。
   // 装備画面・宝箱の表示はこの表を引くので、効果の説明はここに書く。
   // 2026/12/09 変更(星5は最強格): 星5効果品の数値に合わせて文言を更新。
   nutrientBoost: '戦闘開始時、ランダムで栄養素が2つ増える',
-  startAtkBuff: '戦闘開始時、こうげき力が2ターン15%上がる',
+  startAtkBuff: '戦闘開始時、こうげきりょくが2ターン15%上がる',
   startSpdBuff: '戦闘開始時、すばやさが3ターン20%上がる',
   regen: 'ラウンド終了時、最大HPの8%とMP4を回復する',
   // 2026/12/09 追加(ボスラッシュ20連戦): 制覇報酬マントの継続回復
   // (2026/12/10 調整: 星5服の固有回復8%+MP3より一段上のHP10%+MP3にした。
   //  名前つき星5「のこりびのマント」(10%+MP5)よりは下。合算上限HP15%/MP8の内側)
   gateRegen: 'ラウンド終了時、最大HPの10%とMP3を回復する',
-  atkDownOnHit: 'こうげき時65%で、敵のこうげき力を3ターン35%下げる',
+  atkDownOnHit: 'こうげき時65%で、てきのこうげきりょくを3ターン35%下げる',
 };
 function getEquipSpecialEffectLabel(effectId: string | undefined | null): string {
   return effectId ? (SPECIAL_EQUIP_EFFECT_LABELS[effectId] || '特別な効果') : '';
@@ -720,7 +723,7 @@ const SKILL_CHANGE_EQUIP_DEFS: SkillChangeEquipDef[] = [
     skill: {
       role: 'attack', name: 'ゆうきの連撃', dmgMult: 1.3, hits: 2, critChance: 0.10, mpCost: 9,
       effectElement: 'light', motion: 'slash',
-      desc: '敵1体に 光の2段こうげき。会心が 出やすい',
+      desc: 'てき1体に 光の2段こうげき。会心が 出やすい',
     },
   },
   {
@@ -734,7 +737,7 @@ const SKILL_CHANGE_EQUIP_DEFS: SkillChangeEquipDef[] = [
       role: 'attack', name: '大物一本釣り', dmgMult: 1.5, mpCost: 12,
       bindTarget: true, hitRate: 0.25,
       effectElement: 'light', motion: 'slash',
-      desc: '敵1体に 大ダメージ。25%の確率で 足止め',
+      desc: 'てき1体に 大ダメージ。25%の確率で 足止め',
     },
   },
   {
@@ -766,7 +769,7 @@ const SKILL_CHANGE_EQUIP_DEFS: SkillChangeEquipDef[] = [
       role: 'attack', name: 'かぜきり', dmgMult: 1.55, mpCost: 11,
       atkDebuffMult: 0.70, debuffTurns: 2, hitRate: 0.4,
       effectElement: 'nature', motion: 'slash',
-      desc: '敵1体に かぜの こうげき。40%の確率で 敵のこうげき力を 大きく下げる',
+      desc: 'てき1体に かぜの こうげき。40%の確率で てきのこうげきりょくを 大きく下げる',
     },
   },
   {
@@ -778,7 +781,7 @@ const SKILL_CHANGE_EQUIP_DEFS: SkillChangeEquipDef[] = [
       role: 'attack', name: 'さかなダンス', dmgMult: 1.5, mpCost: 12,
       confuseChance: 0.40, confuseTurns: 2,
       effectElement: 'water', motion: 'spin',
-      desc: '敵1体に おどりの こうげき。40%の確率で こんらんさせる',
+      desc: 'てき1体に おどりの こうげき。40%の確率で こんらんさせる',
     },
   },
   {
@@ -789,7 +792,7 @@ const SKILL_CHANGE_EQUIP_DEFS: SkillChangeEquipDef[] = [
     skill: {
       role: 'buff', name: 'ほくほくガード', healPct: 0.35, atkBuffMult: 1.35, critBuffPct: 0.20, buffTurns: 3, mpCost: 13,
       effectElement: 'fire', motion: 'buff',
-      desc: 'みかた全員の HPを 大きく回復し、こうげき力と会心率を 上げる',
+      desc: 'みかた全員の HPを 大きく回復し、こうげきりょくと会心率を 上げる',
     },
   },
 ];
@@ -983,7 +986,7 @@ function plainEquipEffectLabel(eff: PlainEquipEffect): string {
     case 'mpRegen': return `ラウンド終了時、MPが${eff.mpRegen || 0}回復する`;
     case 'reviveOnce': return '戦闘中1回だけ、倒れたときに最大HPの30%で復活する';
     case 'statusGuardCounter': return '状態異常を受けず、攻撃されたとき30%で反撃する';
-    case 'partyStartBuff': return '戦闘開始時、みかた全員のこうげき力が3ターン20%上がる';
+    case 'partyStartBuff': return '戦闘開始時、みかた全員のこうげきりょくが3ターン20%上がる';
     default: return '特別な効果';
   }
 }
@@ -1412,8 +1415,8 @@ const ELEMENT_SKILLS: Record<ElementKey, SkillDef> = {
   // 防御アップ=自然, すばやさアップ=闇, 復活を全員に拡張=光, 全体回復は水のまま強化)。
   // それに伴い、より多機能になった分も含めてmpCostをさらに引き下げた。
   // 2026/08/17: 複数効果を1つの技へ詰め込む方式を廃止し、属性ごとに役割を分担する。
-  fire:   { role: 'attack', name: 'だいばくはつ', dmgMult: 1.15, aoe: true, mpCost: 12,
-            desc: 'てきぜんいんに ばくはつこうげき！' },
+  fire:   { role: 'attack', name: 'だいばくはつ', dmgMult: 1.15, aoe: true, mpCost: 12, explosion: true,
+            desc: 'てき全員に ばくはつこうげき！' },
   // 2026/09/15 修正: 「復活もち・回復もちを増やしたい/特技を全体的にはっきり強くしたい」
   // との要望を受け、基本の回復/復活の数値を底上げ(0.28→0.32 / 0.5→0.55)。
   water:  { role: 'heal', name: 'いやしのしずく', healPct: 0.32, mpCost: 9,
@@ -1421,7 +1424,7 @@ const ELEMENT_SKILLS: Record<ElementKey, SkillDef> = {
   nature: { role: 'buff', name: 'みどりのまもり', defBuffMult: 0.7, buffTurns: 3, mpCost: 9,
             desc: 'みかた全員の うけるダメージを 3ターンへらす' },
   dark:   { role: 'debuff', name: 'のろいのことば', atkDebuffMult: 0.6, debuffTurns: 2, hitRate: 0.95, mpCost: 9,
-            desc: '95%の確率で てきの こうげき力を 2ターン下げる' },
+            desc: '95%の確率で てきの こうげきりょくを 2ターン下げる' },
   // 2026/08/03 修正: 「特技で復活できるキャラもほしい」という要望を受け、
   // せいなるひかりに復活効果(revivePct)を追加。
   // 2026/08/14 修正: 「みんなふっかつがほしい」との要望を受け、たおれている1人だけでなく
@@ -1433,9 +1436,9 @@ const ELEMENT_SKILLS: Record<ElementKey, SkillDef> = {
 /* 仲間になったキャラ専用の技台帳。属性ではなく、種族名ごとに役割を決める。 */
 const ALLY_SKILL_PROFILES: Record<string, SkillDef> = {
   // ステージ1〜3は、初めて仲間にした人でも役割を理解しやすいよう単体中心にする。
-  'チョコドロップ':       { role: 'attack', name: 'チョコショット', dmgMult: 1.15, mpCost: 7, effectElement: 'dark', motion: 'spin', desc: '敵1体に 闇のこうげき' },
+  'チョコドロップ':       { role: 'attack', name: 'チョコショット', dmgMult: 1.15, mpCost: 7, effectElement: 'dark', motion: 'spin', desc: 'てき1体に 闇のこうげき' },
   // 2026/12/03 追加(dq): 板チョコ。かたいチョコの板でたたく(敵側の通常攻撃名は「チョコパンチ」)。
-  '板チョコ':           { role: 'attack', name: 'チョコレートパンチ', dmgMult: 1.25, mpCost: 7, effectElement: 'dark', motion: 'smash', desc: '敵1体に かたいチョコの板でたたく' },
+  '板チョコ':           { role: 'attack', name: 'チョコレートパンチ', dmgMult: 1.25, mpCost: 7, effectElement: 'dark', motion: 'smash', desc: 'てき1体に かたいチョコの板でたたく' },
   // 2026/09/13 修正: 「支援役を増やしたい」との要望で攻撃役→回復役に変更
   // (序盤唯一の回復役だったいちごタルト姫より前、ステージ1から回復技を使えるように)
   'ドーナツリング':     { role: 'heal', name: 'ドーナツヒール', healPct: 0.3, target: 'single', targetKind: 'alive', mpCost: 7, effectElement: 'water', motion: 'heal', desc: '選んだ みかた1人のHPを 回復' },
@@ -1448,21 +1451,21 @@ const ALLY_SKILL_PROFILES: Record<string, SkillDef> = {
   // 行動不能。敵側の技では前から使われていたが、みかたの技では未使用だった)を使い、
   // 3体それぞれ役割がはっきり違う「純粋な足止め/バースト型/持続型」に描き分けた。
   // 純粋な足止め型: こうげき力は下げず、1ターン確実に動きを止める(もちもちして絡みつく)。
-  '大福おばけ':         { role: 'debuff', name: 'もちもちバインド', bindTarget: true, hitRate: 1, target: 'single', mpCost: 7, effectElement: 'dark', motion: 'debuff', desc: '敵1体を 必ず 1ターン うごけなくする' },
+  '大福おばけ':         { role: 'debuff', name: 'もちもちバインド', bindTarget: true, hitRate: 1, target: 'single', mpCost: 7, effectElement: 'dark', motion: 'debuff', desc: 'てき1体を 必ず 1ターン うごけなくする' },
   // バースト型: 足止め(1ターン)+ こうげき力ダウンを同時にかける、短時間で強く出る型。
   // 忍者らしい幻惑・撹乱のイメージ。
   // 2026/10/13 修正: こうげきダウンを1→2ターンに。「使ったターンも数える」ため1だと、敵が先に動く場面で空振りしていた(足止めは1ターンのまま)
-  'たい焼き忍者':       { role: 'debuff', name: 'あんこ幻惑の術', bindTarget: true, atkDebuffMult: 0.8, debuffTurns: 2, hitRate: 0.95, target: 'single', mpCost: 8, effectElement: 'fire', motion: 'debuff', confuseChance: 0.5, confuseTurns: 2, desc: '95%の確率で 敵1体を 1ターン うごけなくし、こうげき力も 少し下げる。50%の確率で こんらんさせることもある' },
+  'たい焼き忍者':       { role: 'debuff', name: 'あんこ幻惑の術', bindTarget: true, atkDebuffMult: 0.8, debuffTurns: 2, hitRate: 0.95, target: 'single', mpCost: 8, effectElement: 'fire', motion: 'debuff', confuseChance: 0.5, confuseTurns: 2, desc: '95%の確率で てき1体を 1ターン うごけなくし、こうげきりょくも 少し下げる。50%の確率で こんらんさせることもある' },
   // 持続型: 足止めはせず、こうげき力ダウンをじっくり長く効かせる型。
   // デミグラスソースが目にしみるイメージで、なみだ目状態を長引かせる。
-  'ハンバーグ小僧':     { role: 'debuff', name: 'なみだのオニオンソース', atkDebuffMult: 0.75, debuffTurns: 4, hitRate: 0.95, target: 'single', mpCost: 8, effectElement: 'fire', motion: 'debuff', angerChance: 0.35, angerTurns: 2, desc: '95%の確率で 敵1体の こうげき力を 長く下げる。35%の確率で おこらせることもある' },
+  'ハンバーグ小僧':     { role: 'debuff', name: 'なみだのオニオンソース', atkDebuffMult: 0.75, debuffTurns: 4, hitRate: 0.95, target: 'single', mpCost: 8, effectElement: 'fire', motion: 'debuff', angerChance: 0.35, angerTurns: 2, desc: '95%の確率で てき1体の こうげきりょくを 長く下げる。35%の確率で おこらせることもある' },
   'みたらし団子三兄弟': { role: 'buff', name: 'だんごステップ', spdBuffMult: 1.3, buffTurns: 2, target: 'single', targetKind: 'alive', mpCost: 7, effectElement: 'nature', motion: 'buff', desc: '選んだ みかた1人を 2ターン速くする' },
   'いちごスライム':     { role: 'heal', name: 'ベリーしずく', healPct: 0.3, target: 'single', targetKind: 'alive', mpCost: 7, effectElement: 'water', motion: 'heal', desc: '選んだ みかた1人のHPを 回復' },
   // 2026/09/13 修正: 名前どおりの「鎧武者」らしい盾役に変更(攻撃役→挑発役)
-  'パイナップル鎧武者': { role: 'taunt', name: 'とげとげのかまえ', tauntTurns: 3, selfDefBuffMult: 0.55, mpCost: 8, effectElement: 'nature', motion: 'guard', desc: '自分が 3ターン 敵の こうげきを ひきつけ、うける ダメージも へらす' },
-  'ぶどう妖精トリオ':   { role: 'debuff', name: 'ぶどうミスト', atkDebuffMult: 0.7, debuffTurns: 2, hitRate: 0.95, target: 'single', mpCost: 7, effectElement: 'dark', motion: 'debuff', confuseChance: 0.35, confuseTurns: 2, desc: '95%の確率で 敵1体の こうげき力を 下げる。35%の確率で こんらんさせることもある' },
+  'パイナップル鎧武者': { role: 'taunt', name: 'とげとげのかまえ', tauntTurns: 3, selfDefBuffMult: 0.55, mpCost: 8, effectElement: 'nature', motion: 'guard', desc: '自分が 3ターン てきの こうげきを ひきつけ、うける ダメージも へらす' },
+  'ぶどう妖精トリオ':   { role: 'debuff', name: 'ぶどうミスト', atkDebuffMult: 0.7, debuffTurns: 2, hitRate: 0.95, target: 'single', mpCost: 7, effectElement: 'dark', motion: 'debuff', confuseChance: 0.35, confuseTurns: 2, desc: '95%の確率で てき1体の こうげきりょくを 下げる。35%の確率で こんらんさせることもある' },
   // 2026/09/13 修正: 「挑発(ヘイト獲得)の盾役がほしい」との要望で攻撃役→盾役に変更
-  'カニマン':           { role: 'taunt', name: 'ハサミがまえ', tauntTurns: 3, selfDefBuffMult: 0.6, mpCost: 8, effectElement: 'water', motion: 'guard', desc: '自分が 3ターン 敵の こうげきを ひきつけ、うける ダメージも へらす' },
+  'カニマン':           { role: 'taunt', name: 'ハサミがまえ', tauntTurns: 3, selfDefBuffMult: 0.6, mpCost: 8, effectElement: 'water', motion: 'guard', desc: '自分が 3ターン てきの こうげきを ひきつけ、うける ダメージも へらす' },
   'さけにぎり坊や':     { role: 'heal', name: 'あぶりサーモンケア', healPct: 0.3, target: 'single', targetKind: 'alive', mpCost: 8, effectElement: 'water', motion: 'heal', desc: '選んだ みかた1人のHPを 回復' },
   // 2026/09/15 修正: 「復活もち・回復もちを増やしたい」との要望。進化後(岩塩の聖騎士
   // プレッツェル)が単体たかい確率で復活させる専用アタッカーだったのに対し、
@@ -1470,15 +1473,15 @@ const ALLY_SKILL_PROFILES: Record<string, SkillDef> = {
   // アイデンティティを進化前から一貫させるため、進化前から単体復活の専用技を持たせる。
   // (0.35→進化後0.85で、育てるほど復活率が上がる分かりやすい成長曲線にもなる)
   'プレッツェルの騎士': { role: 'revive', name: 'ソルティレスキュー', revivePct: 0.35, target: 'single', targetKind: 'fainted', mpCost: 10, effectElement: 'water', motion: 'revive', desc: 'たおれた みかた1人を HP35%で復活' },
-  'たこやきボンバー':   { role: 'attack', name: 'アツアツ大爆発', dmgMult: 1.0, aoe: true, mpCost: 11, effectElement: 'fire', motion: 'smash', desc: 'てき全員に 大爆発' },
+  'たこやきボンバー':   { role: 'attack', name: 'アツアツ大爆発', dmgMult: 1.0, aoe: true, mpCost: 11, effectElement: 'fire', motion: 'smash', explosion: true, desc: 'てき全員に 大爆発' },
   // 2026/10/08 修正: 説明は「会心を狙う一撃」なのに会心率が一切かからない普通の高威力技だった。
   // 会心率+30%を実装し、そのぶん基礎威力を1.65→1.4に下げた(期待ダメージはほぼ同じ=1.69。
   // 「安定して強い」から「当たれば大きい賭け」の性格に変えた)
   'まぐろ一太刀':       { role: 'attack', name: '大トロいっせん', dmgMult: 1.4, critChance: 0.3, mpCost: 11, effectElement: 'dark', motion: 'slash', glareChance: 0.25, glareTurns: 1, desc: '単体に 会心を狙う一撃。25%の確率で にらんで うごけなくすることもできる' },
-  'えびフライ兵士':     { role: 'buff', name: 'えびフライ号令', atkBuffMult: 1.3, buffTurns: 3, target: 'all', mpCost: 10, effectElement: 'fire', motion: 'buff', desc: 'みかた全員の こうげき力を 3ターン上げる' },
+  'えびフライ兵士':     { role: 'buff', name: 'えびフライ号令', atkBuffMult: 1.3, buffTurns: 3, target: 'all', mpCost: 10, effectElement: 'fire', motion: 'buff', desc: 'みかた全員の こうげきりょくを 3ターン上げる' },
   'いくらの大群':       { role: 'buff', name: 'つぶつぶきらめき', critBuffPct: 0.18, buffTurns: 3, target: 'all', mpCost: 9, effectElement: 'nature', motion: 'buff', desc: 'みかた全員の 会心率を 3ターン上げる' },
   // ステージ7以降は、範囲・威力・持続ターンを伸ばして戦術の幅を広げる。
-  'ぎょうざ忍者':       { role: 'debuff', name: 'にんにく煙幕・大', atkDebuffMult: 0.58, debuffTurns: 3, hitRate: 0.85, target: 'all', mpCost: 10, effectElement: 'fire', motion: 'debuff', poisonChance: 0.4, poisonTurns: 3, poisonPct: 0.06, desc: '85%の確率で てき全員の こうげき力を 3ターン下げる。40%の確率で どくにすることもできる' },
+  'ぎょうざ忍者':       { role: 'debuff', name: 'にんにく煙幕・大', atkDebuffMult: 0.58, debuffTurns: 3, hitRate: 0.85, target: 'all', mpCost: 10, effectElement: 'fire', motion: 'debuff', poisonChance: 0.4, poisonTurns: 3, poisonPct: 0.06, desc: '85%の確率で てき全員の こうげきりょくを 3ターン下げる。40%の確率で どくにすることもできる' },
   'からあげ番長':       { role: 'attack', name: 'からあげ大旋回', dmgMult: 1.18, aoe: true, mpCost: 12, effectElement: 'fire', motion: 'smash', angerChance: 0.3, angerTurns: 2, desc: 'てき全員に 強烈なこうげき。30%の確率で おこらせることもある' },
   'うでぐるぐるソーセージ': { role: 'buff', name: 'ぐるぐるガード・極', defBuffMult: 0.65, buffTurns: 5, target: 'all', mpCost: 11, effectElement: 'fire', motion: 'buff', desc: 'みかた全員を 5ターン守る' },
   'しゃぶしゃぶゆらり': { role: 'heal', name: 'ゆらゆら大回復', healPct: 0.62, target: 'single', targetKind: 'alive', mpCost: 11, effectElement: 'water', motion: 'heal', desc: '選んだ みかた1人を 大回復' },
@@ -1486,8 +1489,8 @@ const ALLY_SKILL_PROFILES: Record<string, SkillDef> = {
   // バターのやわらかいイメージを活かし、全体こうげきの数はたこやき/からあげ番長で
   // まだ確保できているため、こちらを支援側へ回す。
   'くるくるクロワッサン': { role: 'heal', name: 'バターのぬくもり', healPct: 0.32, target: 'single', targetKind: 'alive', mpCost: 8, effectElement: 'fire', motion: 'heal', desc: '選んだ みかた1人のHPを 回復' },
-  'メロンパンぼうや':   { role: 'buff', name: 'さくさく大応援', atkBuffMult: 1.32, buffTurns: 4, target: 'all', mpCost: 11, effectElement: 'light', motion: 'buff', desc: 'みかた全員の こうげき力を 4ターン上げる' },
-  'あんぱん地蔵':       { role: 'debuff', name: '静かな大祈り', atkDebuffMult: 0.5, debuffTurns: 4, hitRate: 0.85, target: 'all', mpCost: 12, effectElement: 'dark', motion: 'debuff', poisonChance: 0.3, poisonTurns: 3, poisonPct: 0.06, desc: '85%の確率で てき全員の こうげき力を 4ターン下げる。30%の確率で どくにすることもできる' },
+  'メロンパンぼうや':   { role: 'buff', name: 'さくさく大応援', atkBuffMult: 1.32, buffTurns: 4, target: 'all', mpCost: 11, effectElement: 'light', motion: 'buff', desc: 'みかた全員の こうげきりょくを 4ターン上げる' },
+  'あんぱん地蔵':       { role: 'debuff', name: '静かな大祈り', atkDebuffMult: 0.5, debuffTurns: 4, hitRate: 0.85, target: 'all', mpCost: 12, effectElement: 'dark', motion: 'debuff', poisonChance: 0.3, poisonTurns: 3, poisonPct: 0.06, desc: '85%の確率で てき全員の こうげきりょくを 4ターン下げる。30%の確率で どくにすることもできる' },
   'くいしんぼうバゲット': { role: 'attack', name: 'ばくばく大行進', dmgMult: 1.65, mpCost: 12, effectElement: 'nature', motion: 'jump', desc: '単体に とても強いこうげき' },
 };
 
@@ -1497,11 +1500,11 @@ const EVOLVED_SKILL_PROFILES: Record<string, SkillDef> = {
   'ダブルいちごタルト姫':     { role: 'heal', name: 'ロイヤルベリーヒール', healPct: 0.55, target: 'all', targetKind: 'alive', mpCost: 12, effectElement: 'light', motion: 'heal', desc: 'みかた全員のHPを 大きく回復' },
   '特上たい焼き忍者':         { role: 'attack', name: '奥義・極上小倉乱舞', dmgMult: 1.85, mpCost: 13, effectElement: 'fire', motion: 'spin', desc: '単体に 怒涛の連続しゅりけん攻撃' },
   // 2026/09/13 修正: 進化前(カニマン)を盾役に変更したことに合わせ、進化後も盾役として強化
-  'ビッグクロー・カニマン':   { role: 'taunt', name: '鋼のハサミがまえ', tauntTurns: 4, selfDefBuffMult: 0.45, mpCost: 12, effectElement: 'water', motion: 'guard', desc: '自分が 4ターン 敵の こうげきを ひきつけ、うける ダメージも 大きく へらす' },
+  'ビッグクロー・カニマン':   { role: 'taunt', name: '鋼のハサミがまえ', tauntTurns: 4, selfDefBuffMult: 0.45, mpCost: 12, effectElement: 'water', motion: 'guard', desc: '自分が 4ターン てきの こうげきを ひきつけ、うける ダメージも 大きく へらす' },
   // 2026/10/08 修正: 説明は「会心率特大」だが会心率の仕組みが無かった。会心率+50%を実装し、基礎威力を2.1→1.65に調整(期待ダメージ2.23で従来比+6%)
   '本まぐろ一太刀':           { role: 'attack', name: '秘剣・極上赤身斬り', dmgMult: 1.65, critChance: 0.5, mpCost: 14, effectElement: 'water', motion: 'slash', desc: '単体に 会心率特大の必殺一閃' },
-  'ジャンボえびフライ兵士':   { role: 'buff', name: 'サクサク・タルタル号令', atkBuffMult: 1.45, critBuffPct: 0.2, buffTurns: 4, target: 'all', mpCost: 13, effectElement: 'fire', motion: 'buff', desc: 'みかた全員の攻撃力と会心率を4ターン大アップ' },
-  '一口サイズぎょうざ忍者':   { role: 'debuff', name: '極上パリッと煙幕', atkDebuffMult: 0.45, debuffTurns: 4, hitRate: 0.8, target: 'all', mpCost: 13, effectElement: 'fire', motion: 'debuff', desc: '80%の確率で てき全員の攻撃力を 4ターン大ダウン' },
+  'ジャンボえびフライ兵士':   { role: 'buff', name: 'サクサク・タルタル号令', atkBuffMult: 1.45, critBuffPct: 0.2, buffTurns: 4, target: 'all', mpCost: 13, effectElement: 'fire', motion: 'buff', desc: 'みかた全員のこうげきりょくと会心率を4ターン大アップ' },
+  '一口サイズぎょうざ忍者':   { role: 'debuff', name: '極上パリッと煙幕', atkDebuffMult: 0.45, debuffTurns: 4, hitRate: 0.8, target: 'all', mpCost: 13, effectElement: 'fire', motion: 'debuff', desc: '80%の確率で てき全員のこうげきりょくを 4ターン大ダウン' },
   '骨付きからあげ番長':       { role: 'attack', name: '灼熱ジューシーナックル', dmgMult: 1.6, aoe: true, mpCost: 14, effectElement: 'fire', motion: 'smash', desc: 'てき全員を 吹き飛ばす灼熱の拳' },
   '岩塩の聖騎士プレッツェル': { role: 'revive', name: '聖なる岩塩リザレクト', revivePct: 0.85, target: 'single', targetKind: 'fainted', mpCost: 15, effectElement: 'light', motion: 'revive', desc: 'たおれた味方1人を HP85%で復活' },
   '大食いくいしんぼうバゲット': { role: 'attack', name: 'もりもりクープスマッシュ', dmgMult: 2.2, mpCost: 14, effectElement: 'nature', motion: 'jump', desc: '単体に 超ド級の粉砕こうげき' },
@@ -1514,14 +1517,14 @@ const ALLY_DEX_PROFILES: Record<string, AllyDexProfile> = {
     title: '島を導く豪快なベテラン漁師',
     description: '島の港で主人公を迎え、釣りの技と生き抜く知恵を授けてくれた師匠。\n麦わら帽子と愛用の釣り竿を背負い、かつて海を荒らした大物にも怯まない。\n豪快な笑い声の裏に、ある決意を秘めて旅を見守っている。',
     skillName: '一本釣りスラッシュ',
-    skillDesc: '愛用の釣り竿で敵単体を豪快に引き寄せて斬りつける。',
+    skillDesc: '愛用の釣り竿でてき単体を豪快に引き寄せて斬りつける。',
   },
   'スイートポテト': {
     name: 'スイートポテト', element: 'water', role: 'buff', roleName: '応援役',
     title: '記憶を抱いて歩く、やさしい行商人',
-    description: '道具屋の奥で、いつも静かに笑っていた女の子。\n忘れたい記憶を奪われても、仲間と出会った時間だけは手放さなかった。\n戦場では「みんな応援！」で仲間の背中を押し、怖くても一歩前へ進む。',
+    description: '道具屋の奥で、いつも静かに笑っていた女の子。\n忘れたい記憶を封じても、仲間と出会った時間だけは手放さなかった。\n戦場では「みんな応援！」で仲間の背中を押し、怖くても一歩前へ進む。',
     skillName: 'みんな応援！',
-    skillDesc: '味方全員の攻撃力と会心率を3ターン上げる(使ったターンも数える)。',
+    skillDesc: 'みかた全員の こうげきりょくと 会心率を 3ターン上げる（使ったターンも数える）。',
   },
 };
 
@@ -1729,6 +1732,163 @@ function rollUltimateDebuff(randomFn?: () => number): boolean {
 function rollUltimateBind(randomFn?: () => number): boolean {
   const roll = (typeof randomFn === 'function') ? randomFn() : Math.random();
   return roll < ULTIMATE_BIND_CHANCE;
+}
+
+/**
+ * 2026/12/11 追加(確率表示・ユーザー要望): 確率で効く技の「付与確率」を
+ * とくぎ選択画面で選ぶ前に分かるよう、判定と同じ定義から表示用の
+ * 一覧を作る。表示と実際の判定が食い違わないよう、ここが唯一の
+ * 変換元で、パネル側は数字を自前で持たない。
+ * - main: 足止め・攻撃力ダウンの付与 (hitRate)。100% は「必中」と出す
+ *   (95% の技と一目で見分けられるため)。
+ * - 状態異常 (こんらん・おこり・にらみ・どく) は個別の確率を出す。
+ * - 会心 (critChance) は技による上乗せぶんを「会心+30%」と出す。
+ * - 全体技で対象ごとに判定するものは perTarget=true (「対象ごとに」)。
+ * opts で対象ごとの判定かどうかを上書きできる (対戦は targetMode で決まるため)。
+ */
+interface SkillProcEntry {
+  kind: 'main' | 'confuse' | 'anger' | 'glare' | 'poison' | 'crit' | 'bind' | 'sleep';
+  label: string;
+  pct: number | null; // null は必中 (100%)
+  perTarget: boolean;
+}
+
+function skillProcPct(rate: number): number {
+  return Math.round(rate * 100);
+}
+
+function getSkillProcEntries(
+  skill: SkillDef | null | undefined,
+  opts?: { mainPerTarget?: boolean; statusPerTarget?: boolean },
+): SkillProcEntry[] {
+  if (!skill) return [];
+  const entries: SkillProcEntry[] = [];
+  const mainPerTarget = opts && typeof opts.mainPerTarget === 'boolean'
+    ? opts.mainPerTarget
+    : (skill.role === 'debuff' && skill.target === 'all');
+  const statusPerTarget = opts && typeof opts.statusPerTarget === 'boolean'
+    ? opts.statusPerTarget
+    : (skill.target === 'all' || !!skill.aoe);
+  // 足止め・攻撃力ダウンは hitRate の1回の判定でまとめて決まる
+  if (skill.bindTarget || typeof skill.atkDebuffMult === 'number') {
+    const rate = (typeof skill.hitRate === 'number') ? skill.hitRate : 1;
+    entries.push({
+      kind: 'main',
+      label: rate >= 1 ? '必中' : `${skillProcPct(rate)}%`,
+      pct: rate >= 1 ? null : skillProcPct(rate),
+      perTarget: mainPerTarget,
+    });
+  }
+  const statusDefs: { kind: SkillProcEntry['kind']; word: string; rate?: number }[] = [
+    { kind: 'confuse', word: 'こんらん', rate: skill.confuseChance },
+    { kind: 'anger', word: 'おこり', rate: skill.angerChance },
+    { kind: 'glare', word: 'にらみ', rate: skill.glareChance },
+    { kind: 'poison', word: 'どく', rate: skill.poisonChance },
+  ];
+  statusDefs.forEach((def) => {
+    if (typeof def.rate === 'number' && def.rate > 0) {
+      entries.push({
+        kind: def.kind,
+        label: `${def.word} ${skillProcPct(def.rate)}%`,
+        pct: skillProcPct(def.rate),
+        perTarget: statusPerTarget,
+      });
+    }
+  });
+  if (typeof skill.critChance === 'number' && skill.critChance > 0) {
+    entries.push({
+      kind: 'crit',
+      label: `会心+${skillProcPct(skill.critChance)}%`,
+      pct: skillProcPct(skill.critChance),
+      perTarget: false,
+    });
+  }
+  return entries;
+}
+
+function formatSkillProcEntry(entry: SkillProcEntry): string {
+  if (entry.kind === 'main' && entry.pct === null) return '【必中】';
+  if (entry.perTarget) {
+    // 主効果は【対象ごとに 85%】、状態異常などは効果名を先に【どく 対象ごとに 40%】
+    if (entry.kind === 'main') return `【対象ごとに ${entry.label}】`;
+    const sp = entry.label.lastIndexOf(' ');
+    return `【${entry.label.slice(0, sp)} 対象ごとに ${entry.label.slice(sp + 1)}】`;
+  }
+  return `【${entry.label}】`;
+}
+
+function formatSkillProcLabel(
+  skill: SkillDef | null | undefined,
+  opts?: { mainPerTarget?: boolean; statusPerTarget?: boolean },
+): string {
+  return getSkillProcEntries(skill, opts).map(formatSkillProcEntry).join('');
+}
+
+/**
+ * 仲間になったボスの必殺技の付与確率の一覧。必殺の追加効果は
+ * SkillDef ではなく typeRef (ultimateEffect 等) で決まるため別に作る。
+ * 判定は battle-commands.ts の仲間必殺と同じ定数・同じ分岐にそろえる。
+ * 対戦 (PvP) の必殺には追加効果が無いため、対戦側では使わない。
+ */
+function getUltimateProcEntries(typeRef: Record<string, unknown> | null | undefined): SkillProcEntry[] {
+  if (!typeRef) return [];
+  const entries: SkillProcEntry[] = [];
+  const effect = typeRef.ultimateEffect as string | undefined;
+  const debuffEffects = ['debuff', 'defDown', 'spdDown', 'poison', 'burn', 'dispel'];
+  if (effect && debuffEffects.includes(effect)) {
+    entries.push({
+      kind: 'main',
+      label: `${skillProcPct(ULTIMATE_DEBUFF_CHANCE)}%`,
+      pct: skillProcPct(ULTIMATE_DEBUFF_CHANCE),
+      perTarget: true,
+    });
+  } else if (effect === 'bind') {
+    entries.push({
+      kind: 'bind',
+      label: `拘束 ${skillProcPct(ULTIMATE_BIND_CHANCE)}%`,
+      pct: skillProcPct(ULTIMATE_BIND_CHANCE),
+      perTarget: false,
+    });
+  } else if (effect === 'sleep') {
+    const rate = (typeof typeRef.sleepChance === 'number') ? typeRef.sleepChance : 0.4;
+    entries.push({
+      kind: 'sleep',
+      label: `ねむり ${skillProcPct(rate)}%`,
+      pct: skillProcPct(rate),
+      perTarget: true,
+    });
+  } else if (effect === 'crit') {
+    const rate = (typeof typeRef.critChance === 'number') ? typeRef.critChance : 0.4;
+    entries.push({
+      kind: 'crit',
+      label: `会心 ${skillProcPct(rate)}%`,
+      pct: skillProcPct(rate),
+      perTarget: true,
+    });
+  }
+  const confuseRate = typeRef.ultimateConfuseChance as number | undefined;
+  if (typeof confuseRate === 'number' && confuseRate > 0) {
+    entries.push({
+      kind: 'confuse',
+      label: `こんらん ${skillProcPct(confuseRate)}%`,
+      pct: skillProcPct(confuseRate),
+      perTarget: true,
+    });
+  }
+  const angerRate = typeRef.ultimateAngerChance as number | undefined;
+  if (typeof angerRate === 'number' && angerRate > 0) {
+    entries.push({
+      kind: 'anger',
+      label: `おこり ${skillProcPct(angerRate)}%`,
+      pct: skillProcPct(angerRate),
+      perTarget: true,
+    });
+  }
+  return entries;
+}
+
+function formatUltimateProcLabel(typeRef: Record<string, unknown> | null | undefined): string {
+  return getUltimateProcEntries(typeRef).map(formatSkillProcEntry).join('');
 }
 
 /**
@@ -2388,31 +2548,31 @@ function calcRecruitStats(captureBaseHp: number, isBoss: boolean = false): { max
    ステージ定義 (仕様書6-3確定: 食べ物テーマ全10ステージ)
 ========================================================= */
 const STAGES: StageDef[] = [
-  { no:1,  name:'ケーキのしま',  letter:'ケ', unlocked:true,  desc:'あまい かおりがする、さいしょのステージ。ふわふわの クリームと いちごの かおりに つつまれた 小道を すすんで、たからばこを さがしてみよう。まずは 道を おぼえながら、のんびり たんけんの 練習だよ' },
-  { no:2,  name:'わがしのしま',  letter:'わ', unlocked:false, desc:'お茶の かおりが ただよう、にほん庭園の しま。池にかかる橋を わたって、茶室を めぐろう。しっとりした あまさの おかしが、部屋ごとに かくれているかもしれない' },
+  { no:1,  name:'ケーキのしま',  letter:'ケ', unlocked:true,  desc:'あまい かおりがする、さいしょのステージ。ふわふわの クリームと いちごの かおりに つつまれた 小道を すすんで、たからばこを さがしてみよう。まずは 道を おぼえながら、のんびり たんけんの 練習だよ。' },
+  { no:2,  name:'わがしのしま',  letter:'わ', unlocked:false, desc:'お茶の かおりが ただよう、日本庭園の しま。池にかかる橋を わたって、茶室を めぐろう。しっとりした あまさの おかしが、部屋ごとに かくれているかもしれない。' },
   { no:3,  name:'フルーツパーラーのしま', letter:'フ', unlocked:false, desc:'あまずっぱい かおりが ただよう、みなみの しま。色とりどりの フルーツが ならぶ 回廊では、分かれ道の さきに あたらしい 発見が 待っている。' },
-  { no:4,  name:'カニ軍団のしま', letter:'カ', unlocked:false, desc:'いかだで すすむ、あらなみの しま。潮風の 通路では カニたちの 気配が 濃くなり、波の 音に まぎれて 強敵が 近づいてくる。海の 食材を 集めながら、砦の 奥を 目指そう' },
-  { no:5,  name:'海の精霊の修行の場', letter:'精', unlocked:false, desc:'ここで であう ものたちは、みな まぼろし。静かな 海に 精霊の 光が ゆれる 修行の場では、光を 目印に すすむほど 心が 澄んでいく。いつもと ちがう 栄養の つながりも 見つかるかも' },
-  { no:6,  name:'魚介のしま',  letter:'魚', unlocked:false, desc:'さかなの においが ただよう、みなとの しま。潮の 満ち引きで 道や たからばこが 変わるから、水の 高さを 見ながら すすもう。荷揚げ場の 奥では 魚介の ごちそうが 待っている' },
-  { no:7,  name:'焼肉のしま',  letter:'肉', unlocked:false, desc:'グリルの熱気と けむりが たちこめる、灼熱のしま。熱が たまりやすい 鉄板通りでは 長居は 禁物。おいしい 煙の むこうで、力強い 食材たちが 待ち構えている' },
-  { no:8,  name:'パン屋さんの島',  letter:'麦', unlocked:false, desc:'こんがり焼きたての においが ただよう しま。パン屋の 路地には 焼き菓子と ねむそうな 気配が ただよっている。……ねむる将軍を、おこさぬように そっと すすもう' },
-  { no:9,  name:'カニロードの城',  letter:'蟹', unlocked:false, desc:'深い海の底に そびえたつ、王の城。大広間を すすむほど 王の 気配が 近づき、衛兵たちの 目が 厳しくなる。ここでしか 出会えない 特別な 食材も あるかもしれない' },
-  { no:10, name:'試練の祭壇',      letter:'誓', unlocked:false, desc:'これまでのステージクリアの証を ささげて、試練ステージを かいほうしよう。祭壇の 前では 食材探しとは ちがう、次の 冒険への 準備が 待っている。証を たずさえて 進もう' },
+  { no:4,  name:'カニ軍団のしま', letter:'カ', unlocked:false, desc:'綱橋を わたって すすむ、あらなみの しま。潮風の 通路では カニたちの 気配が 濃くなり、波の 音に まぎれて 強敵が 近づいてくる。海の 食材を 集めながら、砦の 奥を 目指そう。' },
+  { no:5,  name:'海の精霊の修行の場', letter:'精', unlocked:false, desc:'ここで であう ものたちは、みな まぼろし。静かな 海に 精霊の 光が ゆれる 修行の場では、光を 目印に すすむほど 心が 澄んでいく。いつもと ちがう 栄養の つながりも 見つかるかも。' },
+  { no:6,  name:'魚介のしま',  letter:'魚', unlocked:false, desc:'さかなの においが ただよう、みなとの しま。潮の 満ち引きで 道や たからばこが 変わるから、水の 高さを 見ながら すすもう。荷揚げ場の 奥では 魚介の ごちそうが 待っている。' },
+  { no:7,  name:'焼肉のしま',  letter:'肉', unlocked:false, desc:'グリルの熱気と けむりが たちこめる、灼熱のしま。熱が たまりやすい 鉄板通りでは 長居は 禁物。おいしい 煙の むこうで、力強い 食材たちが 待ち構えている。' },
+  { no:8,  name:'パン屋さんのしま',  letter:'麦', unlocked:false, desc:'こんがり焼きたての においが ただよう しま。パン屋の 路地には 焼き菓子と ねむそうな 気配が ただよっている。……ねむる将軍を、おこさぬように そっと すすもう。' },
+  { no:9,  name:'カニロードの城',  letter:'蟹', unlocked:false, desc:'深い海の底に そびえたつ、王の城。大広間を すすむほど 王の 気配が 近づき、衛兵たちの 目が 厳しくなる。ここでしか 出会えない 特別な 食材も あるかもしれない。' },
+  { no:10, name:'試練の祭壇',      letter:'誓', unlocked:false, desc:'これまでのステージクリアの証を ささげて、試練ステージを かいほうしよう。祭壇の 前では 食材探しとは ちがう、次の 冒険への 準備が 待っている。証を たずさえて 進もう。' },
   // 2026/08/10 追加: EXステージを7つクリアすると解放される最終エリア。
   // 2026/08/12 実装: 名前はクリアするまで伏せておきたいので、あえて「？？？」のままにしてある。
-  { no:11, name:'？？？',       letter:'?', unlocked:false, desc:'あかりの とぼしい、ふかい ふかい場所。灯りを たよりに すすもう。暗闇の さきでは 残り時間に 気をつけて、物語の 答えに 少しずつ 近づいていく' },
+  { no:11, name:'？？？',       letter:'?', unlocked:false, desc:'あかりの とぼしい、ふかい ふかい場所。灯りを たよりに すすもう。暗闇の さきでは 残り時間に 気をつけて、物語の 答えに 少しずつ 近づいていく。' },
   // 2026/08/15 追加: おにぎりロード撃破後、タケオが島に帰還したことで開放される新章。
   // 「たしか、あの森で財布を落とした気がする……」という話から始まる、タケオの財布探しの旅。
-  { no:12, name:'不気味な森',   letter:'森', unlocked:false, desc:'木々のすきまから、なにかの視線を感じる……タケオの財布は、この奥に？ 松明の 順番と 落とし穴に 気をつけて、胞子の 森道を すすもう。保存に 強い 食材が 旅の 助けになるかも' },
-  { no:13, name:'スイートポテトの記憶', letter:'芋', unlocked:false, desc:'スイートポテトが 封じていた、あまくて ほろ苦い ふるさとの島。夕暮れの 道では 食材に 宿る 記憶と 仲間の 過去が よみがえる。見つからないように すすむ 場面もあるよ' },
+  { no:12, name:'不気味な森',   letter:'森', unlocked:false, desc:'木々のすきまから、なにかの視線を感じる……タケオの財布は、この奥に？ 松明の 順番と 落とし穴に 気をつけて、胞子の 森道を すすもう。保存に 強い 食材が 旅の 助けになるかも。' },
+  { no:13, name:'スイートポテトの記憶', letter:'芋', unlocked:false, desc:'スイートポテトが 封じていた、あまくて ほろ苦い ふるさとの島。夕暮れの 道では 食材に 宿る 記憶と 仲間の 過去が よみがえる。光る道を たどって すすむ 場面もあるよ。' },
   // 2026/11/20 追加: 最終章(ステージ14〜16)。食中毒予防の流れ(冷やす→干す→加熱)に重ねた構成。
   // 14=雪(キーンとひめ) / 15=砂漠(高野豆腐将軍) / 16=龍(龍のひげ飴の精 → 菌王)。
-  { no:14, name:'ひえひえの雪国',     letter:'雪', unlocked:false, desc:'きんと ひえた 空気が はりつめる、こおりの国。氷の 回廊を すすむと、冷気の むこうに 宮殿が 見えてくる。……あたたかい ものが ほしくなる 寒さだよ' },
-  { no:15, name:'ほしがきの砂漠',     letter:'干', unlocked:false, desc:'からからに かわいた 風が ふく、ほしものの 砂漠。みずが とても たいせつな 干し柿砂丘では、乾いた 道を 大切に すすもう。干し柿の あまみが 疲れた 体に しみるはず' },
-  { no:16, name:'龍のひげ飴の谷',     letter:'龍', unlocked:false, desc:'あつい 熱気と きんいろの あめ細工が つづく、龍の谷。この おくに、さいごの ふういんが ある。熱の 奥に いる 最後の 強敵に 備えて、一本道を まっすぐ すすもう' },
+  { no:14, name:'ひえひえの雪国',     letter:'雪', unlocked:false, desc:'きんと ひえた 空気が はりつめる、こおりの国。氷の 回廊を すすむと、冷気の むこうに 宮殿が 見えてくる。……あたたかい ものが ほしくなる 寒さだよ。' },
+  { no:15, name:'ほしがきの砂漠',     letter:'干', unlocked:false, desc:'からからに かわいた 風が ふく、ほしものの 砂漠。みずが とても たいせつな 干し柿砂丘では、乾いた 道を 大切に すすもう。干し柿の あまみが 疲れた 体に しみるはず。' },
+  { no:16, name:'龍のひげ飴の谷',     letter:'龍', unlocked:false, desc:'あつい 熱気と きんいろの あめ細工が つづく、龍の谷。この おくに、さいごの ふういんが ある。熱の 奥に いる 最後の 強敵に 備えて、一本道を まっすぐ すすもう。' },
   // 2026/12/04 追加(eb): ステージ17「最終決戦の間」。ステージ16クリアで解放される最終ステージ。
   // 決戦ロード(一本道)の先で、菌王ビブリオ大王(形態変化する1体)との最終戦が待つ。
-  { no:17, name:'最終決戦の間',     letter:'菌', unlocked:false, desc:'ふういんの おく、カビに おおわれた さいごの間。まっすぐな 決戦ロードの さきで、菌王との 決戦が まっている。ここまで 集めた 仲間と 食材の 力を、すべて ぶつけよう' },
+  { no:17, name:'最終決戦の間',     letter:'菌', unlocked:false, desc:'ふういんの おく、カビに おおわれた さいごの間。まっすぐな 決戦ロードの さきで、菌王との 決戦が まっている。ここまで 集めた 仲間と 食材の 力を、すべて ぶつけよう。' },
 ];
 
 /**
@@ -2463,7 +2623,7 @@ function validateStageVisualProfiles(): string[] {
   return issues;
 }
 const STAGE_VISUAL_PROFILE_ISSUES = validateStageVisualProfiles();
-if (STAGE_VISUAL_PROFILE_ISSUES.length > 0) console.warn('[config] ステージビジュアル設定:', STAGE_VISUAL_PROFILE_ISSUES);
+if (STAGE_VISUAL_PROFILE_ISSUES.length > 0) console.warn('[config] ステージビジュアル設定：', STAGE_VISUAL_PROFILE_ISSUES);
 window.validateStageVisualProfiles = validateStageVisualProfiles;
 
 /**
@@ -2746,9 +2906,9 @@ const BOSS_SPEECH_LINES: Record<string, { attack?: string[]; skill?: string[]; u
     ultimate: ['ぜんぶ まとめて チョキンだ！！'],
   },
   '海の精霊': {
-    attack: ['しずかに しずんでおゆき…', 'うみの いかりを きくがいい…'],
-    skill: ['しおの ながれに のまれなさい…'],
-    ultimate: ['なみに のまれて きえなさい…！！'],
+    attack: ['しずかに しずんでおゆき……', 'うみの いかりを きくがいい……'],
+    skill: ['しおの ながれに のまれなさい……'],
+    ultimate: ['なみに のまれて きえなさい……！！'],
   },
   'うに大王': {
     attack: ['とげとげの おしおきだ！', 'わしの とげを あじわえ！'],
@@ -2761,9 +2921,9 @@ const BOSS_SPEECH_LINES: Record<string, { attack?: string[]; skill?: string[]; u
     ultimate: ['ぜんぶ ウェルダンに してくれる！！'],
   },
   '大あくびフランスパン将軍': {
-    attack: ['ふあぁ… ねむいが こうげきだ…', 'かたい パンの いちげきだ！'],
-    skill: ['ふあぁ… ねむりの あとで しとめる…'],
-    ultimate: ['ねむる まえに… ふきとばす！！'],
+    attack: ['ふあぁ…… ねむいが こうげきだ……', 'かたい パンの いちげきだ！'],
+    skill: ['ふあぁ…… ねむりの あとで しとめる……'],
+    ultimate: ['ねむる まえに…… ふきとばす！！'],
   },
   'カニロード': {
     attack: ['えいへいたちよ みておれ！', 'ロードの ハサミを うけよ！'],
@@ -2782,64 +2942,64 @@ const BOSS_SPEECH_LINES: Record<string, { attack?: string[]; skill?: string[]; u
   },
   // 2026/12/02 置き換え: 旧「黒蜜の記憶喰らい」→「ダークモンブラン」。地雷系のライバル口調。
   'ダークモンブラン': {
-    attack: ['あたしのクリームで とかしちゃうんだから…♪', 'あたしの方が甘いって わからせてあげる…'],
-    skill: ['あたしの甘さに おぼれなさい…♪'],
-    ultimate: ['あたしのダークな甘さで ぜんぶ いただいちゃう…！！'],
+    attack: ['あたしのクリームで とかしちゃうんだから……♪', 'あたしの方が甘いって わからせてあげる……'],
+    skill: ['あたしの甘さに おぼれなさい……♪'],
+    ultimate: ['あたしのダークな甘さで ぜんぶ いただいちゃう……！！'],
   },
   // 2026/11/20 追加: ステージ14〜16のボス
   'キーンとひめ': {
     attack: ['キーン！ あたまが いたく なるでしょ？', 'ひえひえに してあげる！'],
-    skill: ['もっと つめたく なあれ…'],
+    skill: ['もっと つめたく なあれ……'],
     ultimate: ['キーーーン！！ ぜんぶ こおらせるわ！！'],
   },
   '高野豆腐将軍': {
     attack: ['ひからびるまで しぼってやる！', 'ぬくもりを すいとるのだ！'],
-    skill: ['ほしかためて みせよう…'],
+    skill: ['ほしかためて みせよう……'],
     ultimate: ['すべての うるおいを いただく！！'],
   },
   '龍のひげ飴の精': {
-    attack: ['ひげで からめとってあげる', 'あまい あまい ひげだよ…'],
-    skill: ['ねばねば とけないよ…'],
-    ultimate: ['ひげあめの らせんで とじこめる…！！'],
+    attack: ['ひげで からめとってあげる', 'あまい あまい ひげだよ……'],
+    skill: ['ねばねば とけないよ……'],
+    ultimate: ['ひげあめの らせんで とじこめる……！！'],
   },
   // 菌王「ビブリオ大王」3段階(2026/11/20)。仮の姿の寄生虫は 2026/12/04(eb) 追加
   '寄生虫ビブリオ': {
-    attack: ['くろい しぶきを くらえ…', 'よりついて いたぶってやる…'],
-    skill: ['すみついてやる…'],
+    attack: ['くろい しぶきを くらえ……', 'よりついて いたぶってやる……'],
+    skill: ['すみついてやる……'],
     ultimate: ['きせいの どくを くらえ！！'],
   },
   'ベタベタ菌王': {
-    attack: ['ベタベタ くっついて やる！', 'つけつけ つけつけ…'],
-    skill: ['どこにでも ついてやる…'],
+    attack: ['ベタベタ くっついて やる！', 'つけつけ つけつけ……'],
+    skill: ['どこにでも ついてやる……'],
     ultimate: ['ぜんぶ ベタベタに してやるわ！！'],
   },
   'ぷくぷく菌王': {
     attack: ['ふえる ふえる ふえるぞ！', 'ぷくぷく ふくらむぞ！'],
-    skill: ['あっというまに ふえてやる…'],
+    skill: ['あっというまに ふえてやる……'],
     ultimate: ['むげんに ふえて みせよう！！'],
   },
   'のこりび菌王': {
-    attack: ['のこりびで やいてやる！', 'ぐぐぐ…まだ きえぬ！'],
-    skill: ['ねつに よわいと おもうなよ…'],
+    attack: ['のこりびで やいてやる！', 'ぐぐぐ……まだ きえぬ！'],
+    skill: ['ねつに よわいと おもうなよ……'],
     ultimate: ['おなかピーピーに してくれる！！'],
   },
   // イベント難破船のボス(2026/11/21)
   // 2026/12/04 変更(海賊ステージ作り替え): 必殺技が「カビの大砲」になったので台詞も合わせる。
   'カビカビ船長': {
-    attack: ['ワシの 船に ようこそ！', 'カビ カビ カビ…！'],
-    skill: ['じめじめ ぬるぬる…いい あんばいだ…'],
+    attack: ['ワシの 船に ようこそ！', 'カビ カビ カビ……！'],
+    skill: ['じめじめ ぬるぬる……いい あんばいだ……'],
     ultimate: ['カビの大砲、放て！！', '大砲に カビ弾を こめたぞ！'],
   },
   // 第2章のボス(2026/11/21)
   'たな卸し大佐': {
     attack: ['期限を 見ろと いうのか！', 'スタンプを おしてやる！'],
-    skill: ['たな卸しの じかんだ…'],
+    skill: ['たな卸しの じかんだ……'],
     ultimate: ['「期限切れ」の スタンプを くらえ！！'],
   },
   // 第3章のボス(2026/12/04 専用化で追加)
   'ねむたげフランスパン元帥': {
-    attack: ['ふぁぁ… ねむいが、元帥の いちげきだ…', 'こんがり 焼けた こぶしを くらえ…'],
-    skill: ['ふぁぁ… 香りで つつんでやる…'],
+    attack: ['ふぁぁ…… ねむいが、元帥の いちげきだ……', 'こんがり 焼けた こぶしを くらえ……'],
+    skill: ['ふぁぁ…… 香りで つつんでやる……'],
     ultimate: ['大あくびと いっしょに、焼きたての 香りを まき散らす！！'],
   },
   // 第4章のボス(2026/12/04 専用化で追加)
@@ -3045,9 +3205,9 @@ const BOSS_PHASE2_CONFIGS: Record<number, BossPhase2Config> = {
     // シミュレーション(scripts/sim-boss-phase2.mjs): Lv90・星4装備・料理+まんたんぐすり等の
     // 準備ありで勝率67%、Lv87では41%。推奨Lv表示は90へ上げて真実に合わせた。
     reviveHpPct: 1.0,
-    displaySuffix: '(完全体)',
+    displaySuffix: '（完全体）',
     bannerText: 'のこりび菌王 完全体！',
-    logText: '<b>のこりび菌王の体が真っ赤に燃え上がり、菌王ビブリオ大王の完全な姿があらわれた…！</b>',
+    logText: '<b>のこりび菌王の体が真っ赤に燃え上がり、菌王ビブリオ大王の完全な姿があらわれた……！</b>',
     phase2MoveName: '業火のこりび・大噴火',
     phase2UltimateDesc: '完全体となった菌王が、体に残ったすべての熱を解き放つ、最後の大噴火',
     phase2Dialogue: ['のこりび菌王「ぐおおお……！ これが、われの完全な すがただ……！」', 'のこりび菌王「腐らせてやる……すべてを、腐らせてやる……！」'],
@@ -3066,9 +3226,9 @@ const BOSS_PHASE2_CONFIGS: Record<number, BossPhase2Config> = {
     reviveHpPct: 1.0,
     mainStageOnly: 12,
     phase2BuildName: 'buildChestnutRiderBossPeeled',
-    displaySuffix: '(剥けた姿)',
+    displaySuffix: '（剥けた姿）',
     bannerText: 'マロンライダー、殻が剥けた！',
-    logText: '<b>マロンライダーの殻が ばりばりと割れ、黄金に輝く栗の姿が あらわれた…！</b>',
+    logText: '<b>マロンライダーの殻が ばりばりと割れ、黄金に輝く栗の姿が あらわれた……！</b>',
     phase2MoveName: 'むきぐり閃光ブレス',
     phase2UltimateDesc: '殻が剥けて黄金に輝く栗の光を、まばゆい吐息として放つ。光に目がくらみ、ねむけにおそわれることがある',
     phase2Dialogue: ['マロンライダー「いててて……！ 殻が剥けちまったじゃねえか！」', 'マロンライダー「だがな、剥けた栗は 固いんだぜ！ 財布は渡さねえ！」'],
@@ -3187,9 +3347,9 @@ const STORY_ITEMS: Record<number, { id: string; name: string; desc: string }> = 
   1: { id: 'holecake-fragment', name: 'バースデーケーキ王のかけら', desc: 'バースデーケーキ王が最後に見せた、あまい島の記憶のかけら。' },
   2: { id: 'youkan-seal',       name: '羊羹将軍のしるし',       desc: '深い海の底の気配を知る、羊羹将軍からの証。' },
   3: { id: 'melon-crest',       name: 'マスクメロン将軍の紋章', desc: '南の海をわたってきた将軍が背負っていた、網目模様の紋章。' },
-  4: { id: 'kegani-claw',       name: 'ケガ二マンのハサミのかけら', desc: '「カニロードさまに勝てるわけがない…」その言葉とともに残された、硬いハサミの欠片。' },
+  4: { id: 'kegani-claw',       name: 'ケガ二マンのハサミのかけら', desc: '「カニロードさまに勝てるわけがない……」その言葉とともに残された、硬いハサミの欠片。' },
   5: { id: 'spirit-droplet',    name: '精霊の加護のしずく', desc: '修行を終えたあなたに、海の精霊がそっと分けてくれたひとしずく。' },
-  6: { id: 'uni-crown-spike',   name: 'うに大王の王冠のとげ', desc: '「よくぞ このとげを くぐり抜けたな…」と唸った、うに大王の金色のとげ。' },
+  6: { id: 'uni-crown-spike',   name: 'うに大王の王冠のとげ', desc: '「よくぞ このとげを くぐり抜けたな……」と唸った、うに大王の金色のとげ。' },
   7: { id: 'lava-steak-fat',    name: '溶岩ステーキ王の脂身のかけら', desc: '「この暑さの中、よく最後まで もつな……」と唸った、まだほんのり熱いままの脂身。' },
   8: { id: 'baguette-general-medal', name: '大あくびフランスパン将軍の勲章', desc: 'あくびの合間に見せた、焼きたての香りの勲章。' },
   9: { id: 'crab-lord-shell',   name: 'カニロードの甲羅のかけら', desc: '深海の王の甲羅から落ちた、深紅のかけら。' },
@@ -3257,10 +3417,10 @@ interface DexMilestone {
 const DEX_MILESTONES: DexMilestone[] = [
   { count: 10, label: 'あるく速さが 上がった！',           speedBonusMult: 1.15 },
   { count: 20, label: '手に入る けいけんちが 1.2倍に！',    expBonusMult: 1.2 },
-  { count: 30, label: 'なかま全員の 最大HP +50！',        hpBonus: 50 },
+  { count: 30, label: 'みかた全員の 最大HP +50！',        hpBonus: 50 },
   { count: 40, label: '手に入る コインが 1.3倍に！',        coinBonusMult: 1.3 },
-  { count: 50, label: 'なかま全員の こうげき力 +8！',       atkBonus: 8 },
-  { count: 60, label: 'なかま全員の 最大HP +80・こうげき +10！', hpBonus: 80, atkBonus: 10 },
+  { count: 50, label: 'みかた全員の こうげきりょく +8！',       atkBonus: 8 },
+  { count: 60, label: 'みかた全員の 最大HP +80・こうげき +10！', hpBonus: 80, atkBonus: 10 },
 ];
 window.DEX_MILESTONES = DEX_MILESTONES;
 
@@ -3337,7 +3497,7 @@ function checkDexMilestones(): void {
     if (typeof m.coinBonusMult === 'number') dexCoinBonusMult *= m.coinBonusMult;
 
     if (typeof window.showToast === 'function') {
-      window.showToast(`📖 図鑑 ${m.count}種たっせい！ ${m.label}`);
+      window.showToast(`📖 ずかん ${m.count}種たっせい！ ${m.label}`);
     }
     if (typeof window.updatePartyPanel === 'function') window.updatePartyPanel();
     if (typeof window.updateAllyHpList === 'function') window.updateAllyHpList();
@@ -3406,7 +3566,7 @@ function reconcileDexBonuses(): void {
   // 2026/12/09 追加: 換算でボーナスが変わったときは黙って変えず一言知らせる
   // (並び替え前のセーブで一度だけ出る。テーブル不変時は差分0なので出ない)。
   if (changed && typeof window.showToast === 'function') {
-    window.showToast('📖 図鑑のごほうびの順番が変わりました。ボーナスを新しい順番に合わせ直しました', { duration: 5000 });
+    window.showToast('📖 ずかんのごほうびの順番が変わりました。ボーナスを新しい順番に合わせ直しました', { duration: 5000 });
   }
 }
 window.reconcileDexBonuses = reconcileDexBonuses;
@@ -3493,14 +3653,14 @@ function validateStageDefinitions(): string[] {
     if (stage.no === 10 || stage.no === 11) continue;
     // ステージ9は固定配置の待ち構え型で、増援用のランダム雑魚プールを持たない。
     const hasFixedEncounter = stage.no === 9 && Object.values(MONSTER_HOME_STAGE_EXTRA).includes(9);
-    if (!STAGE_MOB_TYPE_IDX[stage.no]?.length && !hasFixedEncounter) issues.push(`stage${stage.no}: 敵編成(STAGE_MOB_TYPE_IDX)がない`);
-    if (STAGE_BOSS_TYPE_IDX[stage.no] == null) issues.push(`stage${stage.no}: ボス設定(STAGE_BOSS_TYPE_IDX)がない`);
+    if (!STAGE_MOB_TYPE_IDX[stage.no]?.length && !hasFixedEncounter) issues.push(`stage${stage.no}: てき編成（STAGE_MOB_TYPE_IDX）がない`);
+    if (STAGE_BOSS_TYPE_IDX[stage.no] == null) issues.push(`stage${stage.no}: ボス設定（STAGE_BOSS_TYPE_IDX）がない`);
     if (!BGM_PATHS[`stage${stage.no}`] && !BGM_PATHS.stage1) issues.push(`stage${stage.no}: BGMがない`);
   }
   return issues;
 }
 const STAGE_DEFINITION_ISSUES = validateStageDefinitions();
-if (STAGE_DEFINITION_ISSUES.length > 0) console.warn('[config] ステージ設定漏れ:', STAGE_DEFINITION_ISSUES);
+if (STAGE_DEFINITION_ISSUES.length > 0) console.warn('[config] ステージ設定漏れ：', STAGE_DEFINITION_ISSUES);
 window.validateStageDefinitions = validateStageDefinitions;
 
 /** ステージ追加・調整時に、推奨Lvが前の通常ステージより下がっていないか検出する。 */
@@ -3511,17 +3671,17 @@ function validateStageDifficultyCurve(): string[] {
   for (const stage of normalStages) {
     const info = getStageLevelInfo(stage.no);
     if (info.recommended < previousRecommended) {
-      issues.push(`stage${stage.no}: 推奨Lv(${info.recommended})が前ステージ(${previousRecommended})より低い`);
+      issues.push(`stage${stage.no}: 推奨Lv(${info.recommended})が前ステージ（${previousRecommended}）より低い`);
     }
     if (info.minLv > info.recommended || info.recommended > info.maxLv) {
-      issues.push(`stage${stage.no}: Lv範囲(${info.minLv}-${info.maxLv})と推奨Lv(${info.recommended})が不整合`);
+      issues.push(`stage${stage.no}: Lv範囲（${info.minLv}-${info.maxLv}）と推奨Lv(${info.recommended})が不整合`);
     }
     previousRecommended = info.recommended;
   }
   return issues;
 }
 const STAGE_DIFFICULTY_ISSUES = validateStageDifficultyCurve();
-if (STAGE_DIFFICULTY_ISSUES.length > 0) console.warn('[config] ステージ難易度曲線:', STAGE_DIFFICULTY_ISSUES);
+if (STAGE_DIFFICULTY_ISSUES.length > 0) console.warn('[config] ステージ難易度曲線：', STAGE_DIFFICULTY_ISSUES);
 window.validateStageDifficultyCurve = validateStageDifficultyCurve;
 
 // 2026/08/28 追加: 以下はconst宣言のためwindowに自動で乗らず、
@@ -3602,6 +3762,10 @@ window.WIPE_PENALTY_COIN_RATIO = WIPE_PENALTY_COIN_RATIO;
 (window as any).rollUltimateBind = rollUltimateBind;
 (window as any).ULTIMATE_DEBUFF_CHANCE = ULTIMATE_DEBUFF_CHANCE;
 (window as any).ULTIMATE_BIND_CHANCE = ULTIMATE_BIND_CHANCE;
+(window as any).getSkillProcEntries = getSkillProcEntries;
+(window as any).formatSkillProcLabel = formatSkillProcLabel;
+(window as any).getUltimateProcEntries = getUltimateProcEntries;
+(window as any).formatUltimateProcLabel = formatUltimateProcLabel;
 window.DIAMOND_NUTRITION_EQUIP_PRICE = DIAMOND_NUTRITION_EQUIP_PRICE;
 window.DIAMOND_CATCH_INSURANCE_PRICE = DIAMOND_CATCH_INSURANCE_PRICE;
 window.DIAMOND_EXP_BOOST_PRICE = DIAMOND_EXP_BOOST_PRICE;

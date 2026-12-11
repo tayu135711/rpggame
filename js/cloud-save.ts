@@ -165,7 +165,7 @@ function cloudSetStatus(status: string): void {
 
 function cloudStatusText(): string {
   switch (cloudStatus) {
-    case 'syncing': return '保存中…';
+    case 'syncing': return '保存中……';
     case 'synced': return '保存済み';
     case 'offline': return 'まだ保存できていません（あとで送ります）';
     case 'stopped': return '停止中（この端末に保存中）';
@@ -704,7 +704,7 @@ async function cloudVerifyServerAdopt(): Promise<void> {
       cloudSetStatus('adopt-pending');
       // 再読み込みの離脱時オートセーブで古い状態を書き戻さない
       (window as any).__kuutabiSuppressSaveForAdoptReload = true;
-      showToast('保存された続きを読み込みました。再読み込みします…');
+      showToast('保存された続きを読み込みました。再読み込みします……');
       window.setTimeout(() => window.location.reload(), 800);
       return;
     }
@@ -752,7 +752,7 @@ async function cloudRetryRedeemAdopt(showDialogOnFailure = true): Promise<boolea
   try {
     const result = await cloudAdoptCloudSaveDetailed({ reloadAfter: true });
     if (result === 'adopted') {
-      showToast('引き継ぎが 完了しました！再読み込みします…');
+      showToast('引き継ぎが 完了しました！再読み込みします……');
       window.setTimeout(() => window.location.reload(), 800);
       return true;
     }
@@ -909,7 +909,7 @@ function cloudProgressScore(s: CloudSaveSummary): number {
 
 function cloudProgressLine(s: CloudSaveSummary): string {
   const stage = s.maxStage > 0 ? `ステージ${s.maxStage}まで` : 'はじめの島';
-  return `${stage}／証${s.proofs}個／Lv ${s.level > 0 ? s.level : '不明'}／コイン${s.coins}／最終セーブ ${cloudFormatSaveTime(s.savedAt)}`;
+  return `${stage}／証${s.proofs}個／Lv ${s.level > 0 ? s.level : '不明'}／コイン ${s.coins}／最終セーブ ${cloudFormatSaveTime(s.savedAt)}`;
 }
 
 /**
@@ -993,11 +993,11 @@ async function cloudShowConflictDialog(notice?: string): Promise<void> {
     if (both && serverSaveData && cloudSavesSubstantivelyEqual(cloudLocalSaveData(), serverSaveData)) {
       if (serverSummary!.savedAt >= localSummary!.savedAt) {
         cloudMarkServerAdoptPending(serverRevision ?? 0, cloudLocalSaveData());
-        if (typeof (window as any).showLoadingOverlay === 'function') (window as any).showLoadingOverlay('読み込み中…');
+        if (typeof (window as any).showLoadingOverlay === 'function') (window as any).showLoadingOverlay('読み込み中……');
         const adoptResult = await cloudAdoptCloudSaveDetailed({ alreadyCompared: true, reloadAfter: true });
         if (adoptResult === 'adopted' || adoptResult === 'no-save') {
           cloudConflictDialogOpen = false;
-          showToast('保存された続きを読み込みました。再読み込みします…');
+          showToast('保存された続きを読み込みました。再読み込みします……');
           window.setTimeout(() => window.location.reload(), 800);
           return;
         }
@@ -1024,11 +1024,11 @@ async function cloudShowConflictDialog(notice?: string): Promise<void> {
       const serverUnplayed = cloudIsUnplayedSave(serverSummary);
       if (localUnplayed) {
         cloudMarkServerAdoptPending(serverRevision ?? 0, cloudLocalSaveData());
-        if (typeof (window as any).showLoadingOverlay === 'function') (window as any).showLoadingOverlay('読み込み中…');
+        if (typeof (window as any).showLoadingOverlay === 'function') (window as any).showLoadingOverlay('読み込み中……');
         const adoptResult = await cloudAdoptCloudSaveDetailed({ alreadyCompared: true, reloadAfter: true });
         if (adoptResult === 'adopted' || adoptResult === 'no-save') {
           cloudConflictDialogOpen = false;
-          showToast('保存された続きを読み込みました。再読み込みします…');
+          showToast('保存された続きを読み込みました。再読み込みします……');
           window.setTimeout(() => window.location.reload(), 800);
           return;
         }
@@ -1196,7 +1196,7 @@ async function cloudShowConflictDialog(notice?: string): Promise<void> {
       modal.remove();
       cloudConflictDialogOpen = false;
       // 取り込みの間「読み込み中…」を表示し、成功時は再読み込みまで続ける
-      if (typeof (window as any).showLoadingOverlay === 'function') (window as any).showLoadingOverlay('読み込み中…');
+      if (typeof (window as any).showLoadingOverlay === 'function') (window as any).showLoadingOverlay('読み込み中……');
       // 取り込み開始時点でガードを立て、再読み込み後の検証までPUTを止める
       cloudMarkServerAdoptPending(serverRevision ?? 0, cloudLocalSaveData());
       // 両方の材料を比べて選んだ場合だけ二重確認を省く。サーバー取得に失敗した簡易表示では
@@ -1205,7 +1205,7 @@ async function cloudShowConflictDialog(notice?: string): Promise<void> {
         // 2026/12/08 修正(夜間監査): 取り込み失敗時もリロードして成功したように見えていた。
         // 失敗時はリロードせず、競合状態を保持して再試行できるようにする。
         if (adoptResult === 'adopted' || adoptResult === 'no-save') {
-          showToast('保存された続きを読み込みました。再読み込みします…');
+          showToast('保存された続きを読み込みました。再読み込みします……');
           window.setTimeout(() => window.location.reload(), 800);
         } else if (adoptResult === 'cancelled') {
           // 進行度の確認でやめた場合は、ローカルを守って選択画面へ戻す
@@ -1241,7 +1241,7 @@ async function cloudShowConflictDialog(notice?: string): Promise<void> {
         if (cloudStatus === 'synced') showToast('この端末の続きを保存しました');
         else showToast('保存できませんでした。通信を確認して、もう一度お試しください');
       };
-      if (typeof (window as any).withLoadingOverlay === 'function') void (window as any).withLoadingOverlay('読み込み中…', run);
+      if (typeof (window as any).withLoadingOverlay === 'function') void (window as any).withLoadingOverlay('読み込み中……', run);
       else void run();
     });
 
@@ -1343,7 +1343,7 @@ async function cloudConfirmPending(): Promise<boolean> {
         // 再読み込みして、メモリを取り込んだセーブにそろえる。
         const adoptResult = await cloudAdoptCloudSaveDetailed({ reloadAfter: true });
         if (adoptResult === 'adopted') {
-          showToast('引き継ぎが 完了しました！再読み込みします…');
+          showToast('引き継ぎが 完了しました！再読み込みします……');
           window.setTimeout(() => window.location.reload(), 800);
         } else if (adoptResult === 'no-save') {
           showToast('保存された続きが 見つかりませんでした。この端末のセーブで 続けます');
@@ -1882,7 +1882,7 @@ function cloudShowMaintenance(message: string): void {
   reassure.style.cssText = 'font-size:14px;line-height:1.7;margin:0 0 14px;';
   const status = document.createElement('p');
   status.id = 'cloud-maintenance-status';
-  status.textContent = '終了を自動で確認しています…';
+  status.textContent = '終了を自動で確認しています……';
   status.style.cssText = 'font-size:13px;opacity:0.75;margin:0 0 16px;';
   const btn = document.createElement('button');
   btn.type = 'button';
@@ -1903,7 +1903,7 @@ function cloudStartMaintenanceWatch(): void {
       const res = await cloudApi('GET', '/api/v1/version');
       const statusEl = document.getElementById('cloud-maintenance-status');
       if (res.status === 200 && res.body && res.body.maintenanceEnabled === false) {
-        if (statusEl) statusEl.textContent = 'メンテナンスが終わりました。再読み込みします…';
+        if (statusEl) statusEl.textContent = 'メンテナンスが終わりました。再読み込みします……';
         try { window.location.reload(); } catch (err) { /* テスト環境など */ }
         return;
       }
@@ -1912,7 +1912,7 @@ function cloudStartMaintenanceWatch(): void {
         const hh = String(now.getHours()).padStart(2, '0');
         const mm = String(now.getMinutes()).padStart(2, '0');
         const ss = String(now.getSeconds()).padStart(2, '0');
-        statusEl.textContent = '終了を自動で確認しています…（最終確認 ' + hh + ':' + mm + ':' + ss + '）';
+        statusEl.textContent = '終了を自動で確認しています……（最終確認 ' + hh + ':' + mm + ':' + ss + '）';
       }
     } catch (err) { /* 通信失敗時は次の確認で再試行 */ }
   };
@@ -1971,7 +1971,7 @@ function cloudShowCodeDialog(code: string): void {
     if (navigator.clipboard) void navigator.clipboard.writeText(code);
     showToast('コピーしました');
   });
-  const closeBtn = cloudModalButton('閉じる', () => modal.remove());
+  const closeBtn = cloudModalButton('とじる', () => modal.remove());
   modal.body.append(note, codeEl, copyBtn, closeBtn);
 }
 
@@ -1989,10 +1989,10 @@ function cloudOpenRedeemDialog(): void {
     if (!code) return;
     modal.remove();
     // 2026/12/09 追加: 通信待ちの間「引き継ぎ中…」を表示する。成功時は再読み込みまで表示を続け、失敗時だけ消す。
-    if (typeof (window as any).showLoadingOverlay === 'function') (window as any).showLoadingOverlay('引き継ぎ中…');
+    if (typeof (window as any).showLoadingOverlay === 'function') (window as any).showLoadingOverlay('引き継ぎ中……');
     void cloudRedeem(code).then((ok) => {
       if (ok) {
-        showToast('引き継ぎました。再読み込みします…');
+        showToast('引き継ぎました。再読み込みします……');
         window.setTimeout(() => window.location.reload(), 800);
       } else if (typeof (window as any).hideLoadingOverlay === 'function') {
         (window as any).hideLoadingOverlay();

@@ -320,7 +320,7 @@ function updateInfiniteIndicator(): void {
   const el = document.getElementById('infinite-island-indicator');
   if (!el) return;
   if (infiniteRun.active && currentMapMode === 'stage' && currentStageNo === INFINITE_STAGE_NO) {
-    const cp = infiniteRecord.checkpoint > 0 ? `　チェックポイント ${infiniteRecord.checkpoint}F` : '';
+    const cp = infiniteRecord.checkpoint > 0 ? ` チェックポイント ${infiniteRecord.checkpoint}F` : '';
     el.textContent = `🌊 無限の島 ${infiniteRun.floor}F / ${INFINITE_TOTAL_FLOORS}${cp}`;
     el.style.display = 'block';
   } else {
@@ -428,7 +428,7 @@ function spawnInfiniteBoss(floor: number, x: number, z: number): void {
     overrides.moveName = 'しんかいのうずしお';
     overrides.ultimateMotion = 'breath';
     overrides.ultimateEffect = 'dispel';
-    overrides.ultimateDesc = 'しんかいの大うずしおを まきおこす。てき ぜんいんの 強化効果を すべて 洗い流してしまう';
+    overrides.ultimateDesc = 'しんかいの大うずしおを まきおこす。てき 全員の 強化効果を すべて 洗い流してしまう';
     overrides.summonAllyIndices = [18, 21, 22];
     overrides.summonMoveName = '深海の魚たちを よびだす';
     overrides.bodySlam = true;
@@ -594,6 +594,8 @@ function beginInfiniteIslandRun(startFloor: number): void {
     }
   }
   infiniteRun = { active: true, floor, runSeed: infiniteRecord.runSeedCounter, startFloor: floor, bossDefeated: false };
+  // 2026/12/11 追加(獲得台帳): 潜行中の獲得も制覇時に一覧で出す
+  if (typeof window !== 'undefined' && typeof (window as any).beginStageRunLedger === 'function') (window as any).beginStageRunLedger({ kind: 'infinite', stageNo: null, label: '無限の島' });
   captureUsesLeft = typeof window.MAX_CAPTURE_USES === 'number' ? window.MAX_CAPTURE_USES : 3;
   if (typeof setRaftVisual === 'function') setRaftVisual(false);
   saveInfiniteRecord();
@@ -611,9 +613,14 @@ function infiniteGrantMilestone(floor: number): { coins: number } {
   if (infiniteRecord.claimedMilestones.includes(floor)) return { coins: 0 };
   infiniteRecord.claimedMilestones.push(floor);
   if (typeof window.coins === 'number') window.coins += m.coins;
+  if (typeof window !== 'undefined' && typeof (window as any).recordStageRunCoins === 'function') (window as any).recordStageRunCoins(m.coins);
   if (typeof consumables !== 'undefined') {
     consumables.potionMax = (consumables.potionMax || 0) + m.potionMax;
     consumables.revive = (consumables.revive || 0) + m.revive;
+    if (typeof window !== 'undefined' && typeof (window as any).recordStageRunItem === 'function') {
+      (window as any).recordStageRunItem('consumable:potionMax', 'まんたんぐすり', m.potionMax, '🧪');
+      (window as any).recordStageRunItem('consumable:revive', 'ふっかつのくすり', m.revive, '🧪');
+    }
   }
   if (typeof updateCurrencyUI === 'function') updateCurrencyUI();
   if (typeof updateInventoryUI === 'function') updateInventoryUI();
@@ -634,11 +641,20 @@ function infiniteGrantClearRewards(): boolean {
   return firstClear;
 }
 
+// 2026/12/11 追加(獲得台帳): 制覇時は潜行中の獲得をステージクリアと同じ一覧で出す
+function showInfiniteClearLoot(): void {
+  if (typeof window !== 'undefined' && typeof (window as any).finishStageRunLedger !== 'function' || typeof (window as any).showStageClearResultModal !== 'function') return;
+  const loot = (window as any).finishStageRunLedger();
+  setTimeout(() => (window as any).showStageClearResultModal(loot, '無限の島', undefined, 'とじる'), 700);
+}
+
 /** 挑戦を終える (制覇・全滅・中断・帰還の共通の締め) */
 function finishInfiniteRun(reason: 'clear' | 'wipe' | 'interrupt' | 'return'): void {
   if (!infiniteRun.active) return;
   const reached = infiniteRun.floor;
   infiniteRun = { active: false, floor: 1, runSeed: 0, startFloor: 1, bossDefeated: false };
+  // 制覇以外では獲得一覧を出さない
+  if (reason !== 'clear' && typeof window !== 'undefined' && typeof (window as any).discardStageRunLedger === 'function') (window as any).discardStageRunLedger();
   infiniteReturnGates = [];
   updateInfiniteIndicator();
   saveInfiniteRecord();
@@ -650,7 +666,7 @@ function finishInfiniteRun(reason: 'clear' | 'wipe' | 'interrupt' | 'return'): v
   } else if (reason === 'return') {
     showToast(`無限の島 ${reached}Fから帰還した。最高記録は ${infiniteRecord.bestFloor}F`);
   } else {
-    showToast(`無限の島の挑戦を終えた (${reached}F)。最高記録は ${infiniteRecord.bestFloor}F`);
+    showToast(`無限の島の挑戦を終えた （${reached}F）。最高記録は ${infiniteRecord.bestFloor}F`);
   }
 }
 
@@ -701,10 +717,12 @@ function onInfiniteBossVictory(e: any): void {
           }
           finishInfiniteRun('clear');
           if (typeof openIslandOverlay === 'function') openIslandOverlay();
+          showInfiniteClearLoot();
         });
       } else {
         finishInfiniteRun('clear');
         if (typeof openIslandOverlay === 'function') openIslandOverlay();
+        showInfiniteClearLoot();
       }
       return;
     }
@@ -752,7 +770,7 @@ function infiniteIslandUpdate(): void {
     if (Math.hypot(player.position.x - gate.x, player.position.z - gate.z) < 2.4) { near = true; break; }
   }
   if (near) {
-    setInfiniteGuide(`無限の島 ${infiniteRun.floor}F：帰還の門 (Zキーで島へ戻る)`);
+    setInfiniteGuide(`無限の島 ${infiniteRun.floor}F：帰還の門 （Zキーで島へ戻る）`);
   } else if (infiniteGateGuideNear) {
     setInfiniteGuide(isInfiniteBossFloor(infiniteRun.floor) && !infiniteRun.bossDefeated
       ? `無限の島 ${infiniteRun.floor}F：奥で強敵が待ち構えている`
@@ -814,7 +832,7 @@ function infiniteIslandGateUpdate(boatX: number, boatZ: number, areaId: number, 
     };
     openConfirmDialog({
       id: 'infinite-island-gate',
-      message: `霧の島だ。中央に深い縦穴が開いている……！\n無限の島 (30階層) に潜りますか？\n・階層は潜るたびに違う迷路になる\n・10・20Fに中ボスと回復泉、30Fに最深部の主\n・島へ戻れば全回復。10・20F到達で再開地点が記録される${recordLine ? `\n${recordLine}` : ''}`,
+      message: `霧の島だ。中央に深い縦穴が開いている……！\n無限の島 （30階層） に潜りますか？\n・階層は潜るたびに違う迷路になる\n・10・20Fに中ボスと回復泉、30Fに最深部の主\n・島へ戻れば全回復。10・20F到達で再開地点が記録される${recordLine ? `\n${recordLine}` : ''}`,
       yesLabel: '潜る',
       noLabel: 'やめる',
       initialFocus: 'no',
@@ -823,7 +841,7 @@ function infiniteIslandGateUpdate(boatX: number, boatZ: number, areaId: number, 
         if (cp > 0) {
           openConfirmDialog({
             id: 'infinite-island-checkpoint',
-            message: `チェックポイント (${cp}F) から再開しますか？\n「1Fから」を選ぶと、宝箱も新しく生成される`,
+            message: `チェックポイント （${cp}F） から再開しますか？\n「1Fから」を選ぶと、宝箱も新しく生成される`,
             yesLabel: `${cp}Fから`,
             noLabel: '1Fから',
             initialFocus: 'yes',
@@ -870,7 +888,7 @@ function maybeInfiniteIslandScene(reopen: () => void): boolean {
     showDialogue([
       { name: 'タケオ', text: '……おい。しんかいの海の南で、霧の島を見た' },
       { name: 'タケオ', text: '島の真ん中に、底の見えない縦穴が開いてる。30階層あるらしい' },
-      { name: 'タケオ', text: '10階ごとに強い奴と回復の泉があるそうだ。覚悟ができたら、海図を頼りに行ってみな' },
+      { name: 'タケオ', text: '10かいごとに強い奴と回復の泉があるそうだ。覚悟ができたら、海図を頼りに行ってみな' },
     ], reopen);
     return true;
   }

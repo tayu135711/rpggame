@@ -358,7 +358,10 @@ function startSpiritBossBlackout(): void {
   if (!spiritBossBlackout || spiritBossBlackout.done) return;
   spiritBossBlackout.done = true;
   spiritBossBlackout.active = true;
-  spiritBossBlackout.t = 3.2;
+  // 2026/12/11 修正(ストーリー発火監査): 暗転3.2秒は門の確認を急いで押すと
+  // 会話が始まる前にアリーナへ入ってしまい、その回の会話が飛んでいた。
+  // 暗転を1.6秒に短くし、発火距離も広げて、門に着く前に会話が始まるようにする。
+  spiritBossBlackout.t = 1.6;
   spiritLightCarried = false;
   applySpiritLightState();
   const scene = window.scene;
@@ -395,7 +398,7 @@ function updateStage5SpiritLight(dt: number): void {
   if (spiritBossBlackout) {
     if (!spiritBossBlackout.done) {
       const d = Math.hypot(player.position.x - spiritBossBlackout.bossX, player.position.z - spiritBossBlackout.bossZ);
-      if (d < 5) startSpiritBossBlackout();
+      if (d < 7) startSpiritBossBlackout();
     } else if (spiritBossBlackout.active) {
       spiritBossBlackout.t -= dt;
       if (spiritBossBlackout.t <= 0) {
@@ -444,7 +447,7 @@ function updateStage5SpiritLight(dt: number): void {
         if (typeof window.SFX !== 'undefined' && typeof window.SFX.pickup === 'function') window.SFX.pickup();
         if (typeof window.showToast === 'function') {
           window.showToast(spiritLightCarried
-            ? '精霊の光を持った！ 光の橋が見える。でも敵に見つかりやすくなる'
+            ? '精霊の光を持った！ 光の橋が見える。でもてきに見つかりやすくなる'
             : '光を台座に戻した');
         }
         return;
@@ -581,7 +584,7 @@ function setupStage5Floor1(): void {
     const grid      = generateMaze(cols, rows);
     const stairCell = findFarthestCell(grid, cols, rows);
     braidMaze(grid, cols, rows);
-    resetExploration(grid, 'ステージ5 (1かい)', 0, 0, [stairCell]);
+    resetExploration(grid, 'ステージ5 （1かい）', 0, 0, [stairCell]);
 
     // 2026/12/09 変更(迷宮再設計 Phase 3): 「光を運ぶ」ギミック。
     // 台座の光を持つと光の橋が現れて金箱の部屋へ入れる。本線(階段)は塞がない。
@@ -792,7 +795,7 @@ function setupStage5Floor2(): void {
     if (shortcutEdge) setMazeEdge(grid, shortcutEdge.r, shortcutEdge.c, shortcutEdge.dir, true);
     const ledgerGrid = cloneMazeGrid(grid);
     if (shortcutEdge) setMazeEdge(ledgerGrid, shortcutEdge.r, shortcutEdge.c, shortcutEdge.dir, false);
-    resetExploration(grid, 'ステージ5 (2かい)', 0, 0, [bossCell, deepCell]);
+    resetExploration(grid, 'ステージ5 （2かい）', 0, 0, [bossCell, deepCell]);
     const ledger = beginMazePlacement(ledgerGrid, cols, rows, bossCell);
     ledger.claimFixed(deepCell.r, deepCell.c, 'chest-fixed');
 

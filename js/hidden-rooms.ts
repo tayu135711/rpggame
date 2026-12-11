@@ -650,15 +650,15 @@ function hiddenRoomHintText(room: HiddenRoom): string {
     const pressed = (typeof switchButtons !== 'undefined')
       ? switchButtons.filter((b: any) => b.groupId === room.switchGroupId && b.pressed).length : 0;
     return pressed >= HIDDEN_ROOM_SWITCH_COUNT
-      ? `ひび割れた壁がある… ${interactPressLabel()} 壊す`
-      : `ひび割れた壁がある… ボタンを ${HIDDEN_ROOM_SWITCH_COUNT - pressed}つ おすと 開きそうだ`;
+      ? `ひび割れた壁がある…… ${interactPressLabel()} 壊す`
+      : `ひび割れた壁がある…… ボタンを ${HIDDEN_ROOM_SWITCH_COUNT - pressed}つ おすと 開きそうだ`;
   }
   if (room.condition === 'defeat') {
     return (room.guardian && room.guardian.alive !== false)
-      ? 'ひび割れた壁がある… 番人を 倒してから 壊せそうだ'
-      : `ひび割れた壁がある… ${interactPressLabel()} 壊す`;
+      ? 'ひび割れた壁がある…… 番人を 倒してから 壊せそうだ'
+      : `ひび割れた壁がある…… ${interactPressLabel()} 壊す`;
   }
-  return `ひび割れた壁がある… ${interactPressLabel()} 壊す`;
+  return `ひび割れた壁がある…… ${interactPressLabel()} 壊す`;
 }
 
 /**
@@ -697,7 +697,7 @@ function updateHiddenRooms(dt: number = 0.016): void {
       markHiddenRoomFlag(room.id, ':cleared');
       if (typeof saveGame === 'function') saveGame(false);
       if (typeof window !== 'undefined' && typeof window.showToast === 'function') {
-        window.showToast(room.kind === 'rare' ? 'レアな敵を倒した！' : 'ミミックを倒した！');
+        window.showToast(room.kind === 'rare' ? 'レアなてきを倒した！' : 'ミミックを倒した！');
       }
     }
 
@@ -765,12 +765,13 @@ function grantHiddenRoomQuizReward(room: HiddenRoom): void {
     ? scaleCoinReward(HIDDEN_ROOM_QUIZ_COIN_BASE + room.stageNo * HIDDEN_ROOM_QUIZ_COIN_PER_STAGE)
     : HIDDEN_ROOM_QUIZ_COIN_BASE + room.stageNo * HIDDEN_ROOM_QUIZ_COIN_PER_STAGE;
   if (typeof window !== 'undefined' && typeof (window as any).coins === 'number') (window as any).coins += coins;
+  if (typeof window !== 'undefined' && typeof (window as any).recordStageRunCoins === 'function') (window as any).recordStageRunCoins(coins);
   if (typeof addCompostBerries === 'function') addCompostBerries(1);
   markHiddenRoomFlag(room.id, ':quiz');
   room.quizDone = true;
   if (typeof saveGame === 'function') saveGame(false);
   if (typeof window !== 'undefined' && typeof window.showToast === 'function') {
-    window.showToast(`クイズに せいかい！ コイン${coins}と 野いちごを もらった！`);
+    window.showToast(`クイズに せいかい！ コイン ${coins}と 野いちごを もらった！`);
   }
 }
 
@@ -811,7 +812,7 @@ function openHiddenRoomQuiz(room: HiddenRoom): void {
   const gateNoEl = (typeof document !== 'undefined') ? document.getElementById('shrine-quiz-gate-no') : null;
   if (!q || !modal || !titleEl || !qEl || !optsEl) {
     if (typeof window !== 'undefined' && typeof window.showToast === 'function') {
-      window.showToast('クイズが 見つからない…');
+      window.showToast('クイズが 見つからない……');
     }
     return;
   }
@@ -845,7 +846,7 @@ function openHiddenRoomQuiz(room: HiddenRoom): void {
         resultEl.style.display = 'block';
         resultEl.innerHTML = correct
           ? `せいかい！ 「${escape(q.correctAnswer)}」だよ。${contentHtml}`
-          : `ざんねん… せいかいは「${escape(q.correctAnswer)}」だよ。${contentHtml}`;
+          : `ざんねん…… せいかいは「${escape(q.correctAnswer)}」だよ。${contentHtml}`;
       }
       if (nextBtn) {
         nextBtn.style.display = 'block';

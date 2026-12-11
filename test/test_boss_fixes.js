@@ -214,7 +214,7 @@ const p54 = phase2Entry(54);
 check('のこりび菌王の第2形態(覚醒)がある', !!p54);
 if (p54) {
   check('のこりび菌王覚醒: scaleMult 1.22・atkMult 1.35', p54.includes('scaleMult: 1.22') && p54.includes('atkMult: 1.35'));
-  check("のこりび菌王覚醒: suffix '(完全体)'", p54.includes("displaySuffix: '(完全体)'"));
+  check("のこりび菌王覚醒: suffix '（完全体）'", p54.includes("displaySuffix: '（完全体）'"));
   check('のこりび菌王覚醒: バナー「のこりび菌王 完全体！」', p54.includes("bannerText: 'のこりび菌王 完全体！'"));
   check('のこりび菌王覚醒: 必殺技名「業火のこりび・大噴火」', p54.includes("phase2MoveName: '業火のこりび・大噴火'"));
   check('のこりび菌王覚醒: セリフ「まだだ……！」', p54.includes('まだだ……！'));

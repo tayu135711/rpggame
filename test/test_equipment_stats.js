@@ -70,7 +70,7 @@ assert(/fighter\.maxHp \+= item\.hpBonus;/.test(party) && /fighter\.atk \+= item
 // 5. 装備変更画面
 const dex = read('js/island-dex.ts');
 assert(dex.includes('いまより HP') && dex.includes('equipDiffHtml(item.hpBonus - currentHp)') && dex.includes('equipDiffHtml(item.atkBonus - currentAtk)'), '一覧の各装備に「いまより」の差が出る');
-assert(dex.includes('getBlockyEquipLookLabel(item.part, item.rarity)') && dex.includes('みため:'), '服・足の装備に「みため」の名前が出る');
+assert(dex.includes('getBlockyEquipLookLabel(item.part, item.rarity)') && dex.includes('みため：'), '服・足の装備に「みため」の名前が出る');
 assert(dex.includes('EQUIP_PART_TRAIT_LABELS[equipmentSelectedPart]'), '部位の見出しに得意な能力(こうげき型など)が出る');
 const css = read('css/style.css');
 ['.equip-trait', '.equip-vs', '.equip-look', '.equip-sub'].forEach(sel => assert(css.includes(sel), `${sel} のCSSがある`));

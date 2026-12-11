@@ -200,7 +200,7 @@ function computeDrawnAllyBudgetInk(totalInk: number, bucketEnclosedSamples: numb
 /** 選択中の色・筆・太さの表示文(例「色：炎（うすい）　筆：マーカー　太さ：ふつう」) */
 function formatAllyDrawSelectionLabel(): string {
   const color = findAllyDrawPaletteColor(allyDrawState.selectedColor);
-  return `色：${color.label}　筆：${ALLY_DRAW_BRUSH_NAMES[allyDrawState.selectedBrush]}　太さ：${ALLY_DRAW_SIZE_NAMES[allyDrawState.selectedSize]}`;
+  return `色：${color.label} 筆：${ALLY_DRAW_BRUSH_NAMES[allyDrawState.selectedBrush]} 太さ：${ALLY_DRAW_SIZE_NAMES[allyDrawState.selectedSize]}`;
 }
 
 /**
@@ -343,19 +343,19 @@ function buildDrawnAllySkill(
   if (aspect >= 1.3) {
     return {
       role: 'attack', name: 'ひろがるラクガキ', dmgMult: 1.05, aoe: true,
-      mpCost: 10, effectElement, motion: 'smash', desc: '横に広い絵から、敵全体へ広がる攻撃',
+      mpCost: 10, effectElement, motion: 'smash', desc: '横に広い絵から、てき全体へ広がる攻撃',
     };
   }
   if (aspect <= 0.72 || primaryShare >= 0.7) {
     return {
       role: 'attack', name: 'するどいラクガキ', dmgMult: 1.35, critChance: 0.2,
-      mpCost: 10, effectElement, motion: 'slash', desc: '細く鋭い絵で、敵1体に会心を狙う一撃',
+      mpCost: 10, effectElement, motion: 'slash', desc: '細く鋭い絵で、てき1体に会心を狙う一撃',
     };
   }
   if (strokeCount >= 4) {
     return {
       role: 'attack', name: 'からみつきラクガキ', dmgMult: 1.05, bindTarget: true,
-      mpCost: 9, effectElement, motion: 'jump', desc: 'たくさんの線で、敵1体の動きを止める',
+      mpCost: 9, effectElement, motion: 'jump', desc: 'たくさんの線で、てき1体の動きを止める',
     };
   }
   return {
@@ -467,13 +467,13 @@ function buildDrawnAllySkillByEffect(
         return {
           role: 'debuff', name: 'からみつきラクガキ', bindTarget: true, hitRate: 1,
           target: 'single', mpCost: 9, effectElement, motion: 'debuff',
-          desc: 'たくさんの線で、敵1体の動きを必ず止める',
+          desc: 'たくさんの線で、てき1体の動きを必ず止める',
         };
       }
       return {
         role: 'debuff', name: 'にじみラクガキ', atkDebuffMult: 0.75, debuffTurns: 2, hitRate: 0.95,
         target: 'single', mpCost: 9, effectElement, motion: 'debuff',
-        desc: 'にじんだ絵の力で、95%の確率で敵1体のこうげき力を2ターン下げる',
+        desc: 'にじんだ絵の力で、95%の確率でてき1体のこうげきりょくを2ターン下げる',
       };
     case 'guard':
       return {
@@ -485,19 +485,19 @@ function buildDrawnAllySkillByEffect(
       if (aspect >= 1.3) {
         return {
           role: 'attack', name: 'ひろがるラクガキ', dmgMult: 1.05, aoe: true,
-          mpCost: 10, effectElement, motion: 'smash', desc: '横に広い絵から、敵全体へ広がる攻撃',
+          mpCost: 10, effectElement, motion: 'smash', desc: '横に広い絵から、てき全体へ広がる攻撃',
         };
       }
       if (aspect <= 0.72 || primaryShare >= 0.7) {
         return {
           role: 'attack', name: 'するどいラクガキ', dmgMult: 1.35, critChance: 0.2,
-          mpCost: 10, effectElement, motion: 'slash', desc: '細く鋭い絵で、敵1体に会心を狙う一撃',
+          mpCost: 10, effectElement, motion: 'slash', desc: '細く鋭い絵で、てき1体に会心を狙う一撃',
         };
       }
       if (strokeCount >= 4) {
         return {
           role: 'attack', name: 'からみつきラクガキ', dmgMult: 1.05, bindTarget: true,
-          mpCost: 9, effectElement, motion: 'jump', desc: 'たくさんの線で、敵1体の動きを止める',
+          mpCost: 9, effectElement, motion: 'jump', desc: 'たくさんの線で、てき1体の動きを止める',
         };
       }
       return {
@@ -1093,7 +1093,7 @@ function requestDrawnAllyArt(dataUrl: string, onReady?: (art: DrawnAllyArt) => v
       drawnAllyArtCache.set(dataUrl, art);
       callbacks.forEach((cb) => cb(art));
     } catch (e) {
-      console.warn('[character-draw] 描いた絵の3D化に失敗(従来の見た目のまま表示します):', e);
+      console.warn('[character-draw] 描いた絵の3D化に失敗（従来の見た目のまま表示します）:', e);
     }
   };
   img.onerror = () => { drawnAllyArtWaiting.delete(dataUrl); };
@@ -1681,7 +1681,7 @@ function updateAllyDrawHint(): void {
   const hintEl = document.getElementById('ally-draw-hint');
   if (!hintEl) return;
   hintEl.textContent = (allyDrawState.drawnLength < ALLY_DRAW_MIN_LENGTH)
-    ? '色を選んで、キャンバスに描いてみよう(いろんな色を使ってもいいよ)'
+    ? '色を選んで、キャンバスに描いてみよう（いろんな色を使ってもいいよ）'
     : 'いい感じ！「できた！」を押して完成させよう';
 }
 
@@ -1992,7 +1992,7 @@ async function finishCharacterDraw(): Promise<void> {
       drawnIconUrl = buildDrawnAllyIconUrl(art);
       drawnAllyArtCache.set(drawnImageDataUrl, art);
     } catch (e) {
-      console.warn('[character-draw] 描いた絵の3D化に失敗(従来の見た目で作成します):', e);
+      console.warn('[character-draw] 描いた絵の3D化に失敗（従来の見た目で作成します）:', e);
     }
   }
 
@@ -2002,7 +2002,7 @@ async function finishCharacterDraw(): Promise<void> {
   let ai: any = null;
   const aiImageDataUrl = cropped ? buildDrawnAllyAiImageDataUrl(cropped) : null;
   if (aiImageDataUrl) {
-    if (typeof showToast === 'function') showToast('絵を見て考え中…');
+    if (typeof showToast === 'function') showToast('絵を見て考え中……');
     ai = await fetchDrawnAllyAiDescription(aiImageDataUrl);
   }
   const aiElement = ai ? mapDrawnAllyAiElement(ai.element) : null;
@@ -2292,7 +2292,7 @@ async function finishCharacterDraw(): Promise<void> {
     // 完了ボタンの文字を「みてるよ」表示に変えておく
     // 2026/12/10 UI点検: 押せない見た目もそろえる(disabled)
     const doneBtnLabel = doneBtn.textContent;
-    doneBtn.textContent = 'AIが絵をみてるよ…';
+    doneBtn.textContent = 'AIが絵をみてるよ……';
     (doneBtn as HTMLButtonElement).disabled = true;
     void finishCharacterDraw().finally(() => {
       (doneBtn as any).dataset.finishing = '';
@@ -2313,7 +2313,7 @@ document.getElementById('btn-open-ally-draw-hut')?.addEventListener('click', () 
   if (!status.available) {
     if (status.nextLocked) {
       if (typeof showToast === 'function') {
-        showToast(`もっと冒険を進めると、また描けるようになるよ(ステージ${status.nextLocked.requiredStageNo}クリアで解放)`);
+        showToast(`もっと冒険を進めると、また描けるようになるよ（ステージ${status.nextLocked.requiredStageNo}クリアで解放）`);
       }
     } else if (typeof showToast === 'function') {
       showToast('もう、思いつく子は描ききっちゃったみたい。');

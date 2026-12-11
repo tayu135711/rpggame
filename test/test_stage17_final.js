@@ -263,7 +263,7 @@ console.log('\n[8. ストーリー補強と配線]');
   check('因果の明示: 寄生虫=菌王の仮の姿だと分かる行がある', intro.includes('タケオに取りつき、カニロードに寄生して操っていた寄生虫') && intro.includes('菌王の仮の姿だった'));
   check('日常の裏付け: 島の食べ物が傷みやすい行がある', intro.includes('島の食べ物も傷みやすくなって'));
   const form1 = story.slice(story.indexOf('stage17FormChange1: ['), story.indexOf('stage17FormChange2: ['));
-  check('菌王自身が過去の悪事を語る(雪の国・干し柿の将軍)', form1.includes('雪の国の食べ物を傷ませたのも、干し柿の将軍の仲間を傷ませたのも'));
+  check('菌王自身が過去の悪事を語る(雪の国・高野豆腐将軍)', form1.includes('雪の国の食べ物を傷ませたのも、高野豆腐将軍の仲間を傷ませたのも'));
   const bossIntro = story.slice(story.indexOf('stage17BossIntro: ['), story.indexOf('stage17FormChange1: ['));
   check('導入は「正体の判明」として書かれている(あの寄生虫だと気づく)', bossIntro.includes('あの寄生虫……！') && bossIntro.includes('仮の姿にすぎん'));
   const reunion = story.slice(story.indexOf('stage12TakeoReunion: ['), story.indexOf('stage12TakeoReunion: [') + 3000);

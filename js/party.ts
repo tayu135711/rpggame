@@ -185,7 +185,7 @@ const TRAINER: Fighter = {
   element: 'light', // 主人公は光属性
   skillProfile: {
     role: 'attack', name: 'ゆうきの一撃', dmgMult: 1.3, mpCost: 8,
-    effectElement: 'light', motion: 'slash', desc: '敵1体に 光のこうげき',
+    effectElement: 'light', motion: 'slash', desc: 'てき1体に 光のこうげき',
   },
   level: 1,
   exp: 0,
@@ -215,7 +215,7 @@ function recruitTakeoPermanently(): Fighter {
     element: 'light',
     skillProfile: {
       role: 'attack', name: '一本釣りスラッシュ', dmgMult: 1.35, mpCost: 9,
-      effectElement: 'light', motion: 'slash', desc: '釣り竿で敵1体を ひきよせて 斬りつける',
+      effectElement: 'light', motion: 'slash', desc: '釣り竿でてき1体を ひきよせて 斬りつける',
     },
     typeRef: { name: 'タケオ', build: (typeof buildTakeoNPC === 'function') ? buildTakeoNPC : buildTrainerModel },
     level: avgLevel,
@@ -258,7 +258,7 @@ function buildSweetPotatoGuestFighter(): Fighter {
       skillProfile: {
         role: 'buff', name: 'みんな応援！', effectElement: 'light',
         atkBuffMult: 1.25, critBuffPct: 0.25, buffTurns: 3, mpCost: 10,
-        desc: 'みかた全員の こうげき力と 会心率を 3ターン上げる',
+        desc: 'みかた全員の こうげきりょくと 会心率を 3ターン上げる',
       },
     },
     level: avgLevel, exp: 0, hp: avgMaxHp + 8, maxHp: avgMaxHp + 8,
@@ -336,7 +336,7 @@ function buildTakeoGuestFighter(opts: { support?: boolean } = {}): Fighter {
     guestSupport: !!opts.support,
     skillProfile: opts.support ? {
       role: 'attack', name: '一本釣りスラッシュ', dmgMult: 1.35, mpCost: 9,
-      effectElement: 'light', motion: 'slash', desc: '釣り竿で敵1体を ひきよせて 斬りつける',
+      effectElement: 'light', motion: 'slash', desc: '釣り竿でてき1体を ひきよせて 斬りつける',
     } : undefined,
     element: 'light',
     typeRef: { name: 'タケオ', build: (typeof buildTakeoNPC === 'function') ? buildTakeoNPC : buildTrainerModel },
@@ -640,6 +640,7 @@ function gainExp(fighter: Fighter, amount: number): void {
       luEntry.hpAfter = fighter.maxHp;
       luEntry.atkAfter = fighter.atk;
       luEntry.evolved  = true;
+      if (typeof window !== 'undefined' && typeof (window as any).recordStageRunEvolution === 'function') (window as any).recordStageRunEvolution(preEvoName, fighter.name);
       luEntry.preEvoName = preEvoName;
       luEntry.preEvoIconUrl = preEvoIconUrl;
       luEntry.postEvoName = fighter.name;
@@ -682,7 +683,7 @@ function getEvolutionInfo(fighter: Fighter | null | undefined): EvolutionInfo | 
     levelReq,
     currentLv,
     remainLv,
-    evolvedName: fighter.typeRef?.evolvedName || (rawName + '(進化後)'),
+    evolvedName: fighter.typeRef?.evolvedName || (rawName + '（進化後）'),
   };
 }
 window.getEvolutionInfo = getEvolutionInfo;
@@ -1231,7 +1232,7 @@ function updatePartyPanel(): void {
       </div>
     `;
   }).join('');
-  list.innerHTML = rows || '<span style="color:#999;">まだ誰もいない…</span>';
+  list.innerHTML = rows || '<span style="color:#999;">まだ誰もいない……</span>';
 }
 
 /* ---------------------------------------------------------
@@ -1753,7 +1754,7 @@ function applyBattleStartEquipEffects(): void {
         if (typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') {
           window.skillLogBuffApplied(fighter.name, item.name, 'atk', before, fighter.atkBuffMult, fighter.atkBuffTurns);
         }
-        equipEffectLog(fighter, item.name, 'こうげき力が 上がった！');
+        equipEffectLog(fighter, item.name, 'こうげきりょくが 上がった！');
       } else if (eff.effectId === 'startSpdBuff' && eff.buffMult) {
         const before = fighter.spdBuffMult || 1;
         fighter.spdBuffMult = Math.max(before, eff.buffMult);
@@ -1772,7 +1773,7 @@ function applyBattleStartEquipEffects(): void {
             window.skillLogBuffApplied(f.name, item.name, 'atk', before, f.atkBuffMult, f.atkBuffTurns);
           }
         });
-        equipEffectLog(fighter, item.name, 'みかた全員の こうげき力が 上がった！');
+        equipEffectLog(fighter, item.name, 'みかた全員の こうげきりょくが 上がった！');
       } else if (eff.effectId === 'nutrientBoost' && !nutrientDone) {
         nutrientDone = true;
         const ids = ['protein', 'carb', 'fat', 'vitamin', 'mineral'];
@@ -1867,9 +1868,9 @@ function maybeApplyEquipDebuffOnHit(fighter: Fighter | null | undefined, enemy: 
     enemy.atkDebuffMult = eff.debuffMult;
     enemy.atkDebuffTurns = Math.max(enemy.atkDebuffTurns || 0, eff.debuffTurns || 3);
     if (typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') {
-      window.skillLogBuffApplied(enemy.type ? enemy.type.name : '敵', eff.item.name, 'atkDown', before, eff.debuffMult, enemy.atkDebuffTurns);
+      window.skillLogBuffApplied(enemy.type ? enemy.type.name : 'てき', eff.item.name, 'atkDown', before, eff.debuffMult, enemy.atkDebuffTurns);
     }
-    equipEffectLog(fighter, eff.item.name, `<b>${(typeof escapeHtml === 'function' && enemy.type) ? escapeHtml(enemy.type.name) : (enemy.type ? enemy.type.name : '敵')}</b> の こうげき力が さがった！`);
+    equipEffectLog(fighter, eff.item.name, `<b>${(typeof escapeHtml === 'function' && enemy.type) ? escapeHtml(enemy.type.name) : (enemy.type ? enemy.type.name : 'てき')}</b> の こうげきりょくが さがった！`);
     if (typeof window !== 'undefined' && typeof window.updateHpBar === 'function') window.updateHpBar();
   });
 }
@@ -1890,7 +1891,7 @@ function maybeEquipCounterAttack(target: Fighter | null | undefined, attacker: B
   if ((target.atkDebuffTurns || 0) > 0) dmg = Math.round(dmg * (target.atkDebuffMult ?? 1));
   if ((attacker.defBuffTurns || 0) > 0) dmg = Math.max(1, Math.round(dmg * (attacker.defBuffMult ?? 1)));
   attacker.hp = Math.max(0, attacker.hp - dmg);
-  equipEffectLog(target, eff.item.name, `反撃！ <b>${(typeof escapeHtml === 'function' && attacker.type) ? escapeHtml(attacker.type.name) : (attacker.type ? attacker.type.name : '敵')}</b> に ${dmg} のダメージ！`);
+  equipEffectLog(target, eff.item.name, `反撃！ <b>${(typeof escapeHtml === 'function' && attacker.type) ? escapeHtml(attacker.type.name) : (attacker.type ? attacker.type.name : 'てき')}</b> に ${dmg} のダメージ！`);
   const mesh = (typeof window !== 'undefined' && typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(attacker) : (attacker as any).mesh;
   if (typeof window !== 'undefined' && typeof window.showDamagePopup === 'function') {
     window.showDamagePopup(dmg, false, false, 'enemy', false, mesh, false, '', '', attacker.hp <= 0);
@@ -1957,7 +1958,7 @@ function maybeUrchinThornCounterOnAllyHit(fighter: Fighter | null | undefined, e
   const dmg = urchinThornDamage(enemy.maxHp);
   enemy.hp = Math.max(0, enemy.hp - dmg);
   const esc = (typeof escapeHtml === 'function') ? escapeHtml : (s: string) => s;
-  const enemyName = enemy.type ? enemy.type.name : '敵';
+  const enemyName = enemy.type ? enemy.type.name : 'てき';
   log(`<span style="color:var(--dark);">${esc(fighter.name)}の とげが 刺さった！ ${esc(enemyName)}に ${dmg} のダメージ！</span>`);
   if (typeof window !== 'undefined' && typeof window.skillLogRecordHit === 'function') {
     window.skillLogRecordHit(fighter.name, enemyName, dmg, { skill: 'とげの反撃' });

@@ -457,7 +457,7 @@ console.log('\n[star5-effects] 効果の発動 (実関数)');
     JSON.stringify(nutrients));
   check('戦闘開始: 発動が戦闘ログに出る (装備名と効果)',
     logs.some(l => l.includes('まんぷくの帽子') && l.includes('増えた'))
-    && logs.some(l => l.includes('はげましのマント') && l.includes('こうげき力が 上がった'))
+    && logs.some(l => l.includes('はげましのマント') && l.includes('こうげきりょくが 上がった'))
     && logs.some(l => l.includes('はやてのくつした') && l.includes('すばやくなった')),
     JSON.stringify(logs));
   // 胃袋が満杯なら増やさない

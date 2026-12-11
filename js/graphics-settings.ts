@@ -405,7 +405,7 @@ function graphicsFrameGate(): boolean {
    設定画面(#audio-settings-modal。タイトルの「設定」と島のメニューの「設定」で共通)
 --------------------------------------------------------- */
 const GFX_PRESET_LABELS: Record<GfxPresetId | 'custom', string> = {
-  light: 'かるい', normal: 'ふつう', high: 'きれい', custom: 'カスタム(個別に調整中)',
+  light: 'かるい', normal: 'ふつう', high: 'きれい', custom: 'カスタム（個別に調整中）',
 };
 
 function gfxRefreshSettingsUi(): void {
@@ -417,7 +417,7 @@ function gfxRefreshSettingsUi(): void {
     btn.setAttribute('aria-pressed', String(on));
   });
   const note = document.getElementById('gfx-preset-note');
-  if (note) note.textContent = `いまの画質: ${GFX_PRESET_LABELS[current]}`;
+  if (note) note.textContent = `いまの画質： ${GFX_PRESET_LABELS[current]}`;
   document.querySelectorAll<HTMLElement>('.gfx-seg[data-gfx-key]').forEach(group => {
     const key = group.dataset.gfxKey as keyof GfxSettings;
     const value = String((s as any)[key]);

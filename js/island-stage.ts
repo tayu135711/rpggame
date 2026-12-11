@@ -347,6 +347,7 @@ function playStageClearCelebrationIfPending(): void {
     const islandEl = document.getElementById('island-overlay');
     if (!islandEl || islandEl.style.display === 'none') {
       (window as any).pendingStageClearCelebration = null;
+      if (typeof window !== 'undefined' && typeof (window as any).discardStageRunLedger === 'function') (window as any).discardStageRunLedger();
       return;
     }
     const loginBonus = typeof document !== 'undefined' ? document.getElementById('login-bonus-modal') : null;
@@ -361,6 +362,7 @@ function playStageClearCelebrationIfPending(): void {
         clearCelebrationWaitTimer = window.setTimeout(tryStart, 300);
       } else {
         (window as any).pendingStageClearCelebration = null;
+        if (typeof window !== 'undefined' && typeof (window as any).discardStageRunLedger === 'function') (window as any).discardStageRunLedger();
       }
       return;
     }
@@ -491,8 +493,16 @@ function finishStageClearCelebration(): void {
 }
 
 function showStageClearCelebrationResult(payload: IslandClearCelebrationState['payload']): void {
+  // 2026/12/11 変更(獲得台帳): 結果表示の時点で台帳を閉じ、入場中の獲得を全部出す。
+  // ボスの宝箱や捕獲の合流はこの時点までに済んでいるため、ここで集計するのが正確。
+  let loot = payload.loot || [];
+  if (typeof window !== 'undefined' && typeof (window as any).finishStageRunLedger === 'function'
+    && typeof window !== 'undefined' && typeof (window as any).isStageRunLedgerActive === 'function'
+    && (window as any).isStageRunLedgerActive()) {
+    loot = (window as any).finishStageRunLedger();
+  }
   if (typeof (window as any).showStageClearResultModal === 'function') {
-    (window as any).showStageClearResultModal(payload.loot || [], payload.stageName || '', undefined, 'とじる');
+    (window as any).showStageClearResultModal(loot, payload.stageName || '', undefined, 'とじる');
   }
 }
 
@@ -1781,7 +1791,7 @@ function playDepartureCutscene(setupFn: () => void, destStageNo?: number | null)
       const destInfo = (typeof (window as any).getStageLoadingInfo === 'function')
         ? (window as any).getStageLoadingInfo(destStageNo) : null;
       (window as any).showTransitionLoading('stage', {
-        title: `${destInfo ? destInfo.name : '？？？'}へ移動中…`,
+        title: `${destInfo ? destInfo.name : '？？？'}へ移動中……`,
         tipContext: { kind: 'stage', species: destInfo ? destInfo.species : [] },
       });
       (window as any).hideTransitionLoading();
@@ -2186,6 +2196,17 @@ function openIslandOverlay() {
     window.dialogueOpen = false; // 2026/09/01 追加
   }
   islandOverlayOpen = true;
+  // 2026/12/11 追加(獲得台帳): クリア演出が待っていない島帰還(全滅・リタイア・中断)は
+  // 獲得一覧を出さないので台帳を捨てる。ボスラッシュ・無限の島の制覇は
+  // 島を開いたあとに結果を出すため、ここでは捨てない。
+  if (!(window as any).pendingStageClearCelebration
+    && typeof window !== 'undefined' && typeof (window as any).getStageRunLedgerKind === 'function'
+    && typeof window !== 'undefined' && typeof (window as any).discardStageRunLedger === 'function') {
+    const ledgerKind = (window as any).getStageRunLedgerKind();
+    if (ledgerKind === 'main' || ledgerKind === 'event' || ledgerKind === 'stage') {
+      (window as any).discardStageRunLedger();
+    }
+  }
   const stageGuideHintEl = document.getElementById('stage-guide-hint');
   if (stageGuideHintEl) stageGuideHintEl.style.display = 'none';
   if (typeof window.triggerSceneFadeReveal === 'function') window.triggerSceneFadeReveal();
@@ -2237,7 +2258,7 @@ function openIslandOverlay() {
   // 探索中の消耗はステージ内だけの駆け引きになり、島は休憩の拠点になる。
   if (typeof healPartyFully === 'function' && healPartyFully()) {
     if (typeof SFX !== 'undefined' && typeof SFX.heal === 'function') SFX.heal();
-    showToast('❤ 島にもどって、なかま全員の HP・MP が かんぜんかいふくした！');
+    showToast('❤ 島にもどって、みかた全員の HP・MP が かんぜんかいふくした！');
     if (typeof saveGame === 'function') saveGame(false);
     // 2026/12/09 追加(実機指摘): 回復したことが見た目で分かるよう、主人公の
     // 回復モーションと緑の光の粒をトーストと同じタイミングで出す。
@@ -2501,7 +2522,7 @@ function getEventStageUnlockHint(stageNo: number): string {
     102: 'ステージ11をクリアすると解放されます',
     103: 'ステージ8をクリアすると解放されます',
     104: 'ステージ12をクリアすると解放されます',
-    105: `タケオに さかなを ${(window as any).FISH_GRUDGE_UNLOCK_FISH || 50}ぴき あげると解放されます`,
+    105: `タケオに さかなを ${(window as any).FISH_GRUDGE_UNLOCK_FISH || 50}匹 あげると解放されます`,
   };
   return hints[stageNo] ?? '探索を進めると解放されます';
 }
@@ -2545,6 +2566,7 @@ function checkEventStageUnlockNotice(): void {
     if (typeof islandOverlayOpen !== 'undefined' && !islandOverlayOpen) return;
     if (typeof dialogueOpen !== 'undefined' && dialogueOpen) { eventUnlockNoticeWatchId = setTimeout(tick, 500); return; }
     if (typeof isIslandMenuOpen === 'function' && isIslandMenuOpen()) { eventUnlockNoticeWatchId = setTimeout(tick, 500); return; }
+    if (typeof stageSelectOpen !== 'undefined' && stageSelectOpen) { eventUnlockNoticeWatchId = setTimeout(tick, 500); return; }
     if (typeof isStageClearPresentationOpen === 'function' && isStageClearPresentationOpen()) { eventUnlockNoticeWatchId = setTimeout(tick, 500); return; }
     const unlocked = EVENT_STAGE_NUMBERS.filter(no => isEventStageUnlocked(no));
     if (!storyFlags.eventUnlockNoticeReady) {
@@ -2563,10 +2585,19 @@ function checkEventStageUnlockNotice(): void {
     if (typeof showToast === 'function') showToast(`★ イベントステージ「${names}」が解放された！`);
     if (typeof showDialogueOnce === 'function') {
       const key = 'seenEventUnlockNotice_' + newly.join('_');
-      showDialogueOnce(key, [
-        { name: 'タケオ', voice: 'takeo_062', text: `おい、見ろよ！「${names}」が解放されたぞ！` },
-        { name: 'タケオ', voice: 'takeo_063', text: 'ステージ選択の「イベント」タブから行ける。気になるなら寄ってみな！' },
-      ]);
+      // 2026/12/11 修正(実機報告・ユーザー決定「システム案内が妥当」):
+      // ステージ4後日談でタケオが島を離れた後は、島のタケオNPCも消えているため、
+      // タケオの顔・声で案内しない。タケオが仲間としてパーティにいる場合は
+      // 同行しているのでタケオでよい。いない場合は上のシステム案内(トースト)と
+      // イベントタブのNEWバッジだけにし、会話は出さない。
+      const takeoPresent = !storyFlags.seenTakeoCurseAftermath
+        || (typeof party !== 'undefined' && Array.isArray(party) && party.some((f: any) => f && (f.isTakeoAlly || f.name === 'タケオ')));
+      if (takeoPresent) {
+        showDialogueOnce(key, [
+          { name: 'タケオ', voice: 'takeo_062', text: `おい、見ろよ！「${names}」が解放されたぞ！` },
+          { name: 'タケオ', voice: 'takeo_063', text: 'ステージ選択の「イベント」タブから行ける。気になるなら寄ってみな！' },
+        ]);
+      }
     }
   };
   eventUnlockNoticeWatchId = setTimeout(tick, 900);
@@ -2623,7 +2654,7 @@ function selectDirectEventStage(stageNo: number, tileEl: HTMLElement): void {
   const descriptions: Record<number, string> = {
     101: 'カビ海賊の難破船を探索して、船長を倒そう。腐った食材を武器にする海賊団が、船長室への道をふさいでいる。甲板から船内へ、順に進んでいこう。',
     102: '期限切れ食材の倉庫をかたづけて、大佐を倒そう。古倉庫に眠っていた食材たちが次々に立ちはだかってくる。期限を見ながら、奥の在庫まで一掃しよう。',
-    103: 'おかし工房の市場で買い物して、元帥を倒そう。甘い香りの屋台が並ぶ市場では、買い物と値引き交渉も楽しめる。甘い香りの裏に、手ごわい敵が潜んでいる。',
+    103: 'おかし工房の市場で買い物して、元帥を倒そう。甘い香りの屋台が並ぶ市場では、買い物と値引き交渉も楽しめる。甘い香りの裏に、手ごわいてきが潜んでいる。',
     104: '宇宙ステーションの奥で、冷凍庫の番人を倒そう。冷凍食材が漂う回廊では、アイスの精たちが中央管制室を守っている。重力の渦に乗って、奥へ進もう。',
     105: 'うらみを持った魚たちを鎮めて、ギョロリ大王を倒そう。タケオに魚をあげすぎて集まった魚たちの、うらみの声が響いている。海の仲間たちを越えて、奥を目指そう。',
   };
@@ -2643,7 +2674,7 @@ function selectDirectEventStage(stageNo: number, tileEl: HTMLElement): void {
       : 'linear-gradient(135deg, #33485c, #121820)';
     scenePreview.classList.toggle('has-image', !!diorama);
     scenePreview.innerHTML = unlocked
-      ? `<span>敵編成プレビュー / ${names[stageNo]}</span>`
+      ? `<span>てき編成プレビュー / ${names[stageNo]}</span>`
       : '<span>🔒 ？？？</span>';
   }
   const previewHero = document.getElementById('stage-preview-hero');
@@ -2664,13 +2695,13 @@ function selectDirectEventStage(stageNo: number, tileEl: HTMLElement): void {
     104: 'いちごかき氷の精 / ソフトクリームスライム',
     105: 'さけにぎり坊や / まぐろ一太刀',
   };
-  setText('stage-detail-monsterlv', !unlocked ? '？？？' : levelInfo ? `登場モンスター: Lv.${levelInfo.minLv}〜${levelInfo.maxLv}` : (monsterLabels[stageNo] ?? '出現モンスター'));
+  setText('stage-detail-monsterlv', !unlocked ? '？？？' : levelInfo ? `登場モンスター： Lv.${levelInfo.minLv}〜${levelInfo.maxLv}` : (monsterLabels[stageNo] ?? '出現モンスター'));
   const enemyListEl = document.getElementById('stage-preview-enemy-list');
   const mapLabelEl = document.getElementById('stage-preview-map-label');
   if (mapLabelEl) mapLabelEl.textContent = unlocked ? (names[stageNo] ?? '探索マップ') : '？？？';
   if (enemyListEl) {
     enemyListEl.innerHTML = unlocked
-      ? (monsterLabels[stageNo] ?? '').split(' / ').filter(Boolean).map((name, index) => `<span class="stage-preview-enemy-chip ${index < 2 ? 'featured' : ''}"><strong>${name}</strong><small>${index < 2 ? '代表敵' : '道中にも出現'}</small></span>`).join('')
+      ? (monsterLabels[stageNo] ?? '').split(' / ').filter(Boolean).map((name, index) => `<span class="stage-preview-enemy-chip ${index < 2 ? 'featured' : ''}"><strong>${name}</strong><small>${index < 2 ? '代表のてき' : '道中にも出現'}</small></span>`).join('')
       : '<span class="stage-preview-enemy-locked">？？？</span>';
   }
   // 未解放のうちは詳細の説明もカードと同じ目的1行だけにする
@@ -2710,8 +2741,14 @@ function selectDirectEventStage(stageNo: number, tileEl: HTMLElement): void {
       readiness.className = 'not-ready';
       readiness.innerHTML = `<strong>🌙 きょうは閉まっているよ</strong><span>つぎは${getEventNextOpenLabel(stageNo)}に開くよ（日曜は全部開くよ）</span>`;
     } else {
-      readiness.className = 'ready';
-      readiness.innerHTML = `<strong>出発前チェック</strong><span>${readinessLabels[stageNo] ?? 'イベントステージへ出発できます'}</span>`;
+      const avgLevel = getStageReadinessAvgLevel();
+      const info = typeof getStageLevelInfo === 'function' ? getStageLevelInfo(stageNo) : null;
+      const recommendedLevel = info ? info.recommended : null;
+      const levelShort = avgLevel != null && recommendedLevel != null && avgLevel < recommendedLevel;
+      readiness.className = levelShort ? 'has-warning' : 'ready';
+      readiness.innerHTML = avgLevel != null
+        ? `<strong>出発前チェック</strong><span class="readiness-line readiness-level${levelShort ? ' short' : ''}">${buildStageReadinessLevelLine(recommendedLevel, avgLevel)}</span><span class="readiness-line">${readinessGoals[stageNo] ?? 'イベントステージへ出発できます'}</span>${buildStageReadinessNutritionLine()}`
+        : `<strong>出発前チェック</strong><span>${readinessLabels[stageNo] ?? 'イベントステージへ出発できます'}</span>`;
     }
     readiness.style.display = 'flex';
   }
@@ -2720,7 +2757,7 @@ function selectDirectEventStage(stageNo: number, tileEl: HTMLElement): void {
   const discoveryTexts: Record<number, { mood: string; hint: string }> = {
     101: { mood: '難破した大型帆船に巣くうカビの海賊団。腐った食材を武器に立ちふさがる。', hint: 'カビパン海賊・カビみかん砲手が待ち受ける。船長室でカビカビ船長に挑め！' },
     102: { mood: '廃線沿いの古倉庫に眠る期限切れ食材が暴れ出した。大佐を倒して在庫を一掃しよう。', hint: '期限切れ食材の兵士たちをかたづけ、たな卸し大佐を倒して倉庫を制圧しよう。' },
-    103: { mood: 'パンとお菓子が生き物になった不思議な工房市場。屋台で買い物もできる。甘い香りの裏に手ごわい敵が潜む。', hint: 'シュークリームぼうずやキャンディツイストに注意。屋台では買い物と値引き交渉ができる！' },
+    103: { mood: 'パンとお菓子が生き物になった不思議な工房市場。屋台で買い物もできる。甘い香りの裏に手ごわいてきが潜む。', hint: 'シュークリームぼうずやキャンディツイストに注意。屋台では買い物と値引き交渉ができる！' },
     104: { mood: '冷凍食材が漂う宇宙ステーション回廊。アイスの精たちが中央管制室を守っている。', hint: 'いちごかき氷の精・ソフトクリームスライムを越えて中央管制室へ。重力の渦に乗ると、浮かぶカプセルに手が届く。' },
     105: { mood: 'タケオに魚をあげすぎて、海の魚たちがうらみを持って集まってきた。', hint: 'さけにぎり坊や・まぐろ一太刀・えびフライ兵士を越えて、ギョロリ大王を鎮めよう。' },
   };
@@ -2743,17 +2780,17 @@ function selectDirectEventStage(stageNo: number, tileEl: HTMLElement): void {
 
 /**
  * ステージをクリア済みかどうか (2026/12/03 追加: E-01)。
- * 以前は window.isStageCleared がどこにも定義されておらず、renderStageSelectGrid の
- * ガード付きフォールバックだけが動いていた。判定はそのフォールバックと同一
- * (stage-cleared:N の記録、または次ステージが解放済み。ステージ10は EX の入口のため
- * 次ステージ解放だけではクリア扱いにしない) にし、表示が変わらないようにする。
- * 村側にも同じ考えの vtIsCleared(village-town.ts) があるが、あちらはステージ10の
- * 例外が無いため、ステージ選択表示はこちらを使う。
+ * 判定は stage-cleared:N の記録、または次ステージが解放済み。
+ * 2026/12/11 統一(試練まわりの仕様衝突点検): ステージ10だけ「次解放ではクリア扱いに
+ * しない」例外があったため、試練を7つ終えてステージ11が開いてもステージ10のタイルが
+ * 永遠に未クリア表示だった。ステージ10の目的は試練でステージ11を開くことなので、
+ * ステージ11解放をもってステージ10クリアとみなす(村側 vtIsCleared とも一致する)。
+ * ステージ10のボス撃破記録(stage-cleared:10)は存在しないため、判定は次解放に寄る。
  */
 function isStageCleared(stageNo: number): boolean {
   const hasClearRecord = typeof openedChestIds !== 'undefined' && openedChestIds.has(`stage-cleared:${stageNo}`);
   const nextStage = (typeof STAGES !== 'undefined') ? STAGES.find(next => next.no === stageNo + 1) : undefined;
-  return hasClearRecord || (stageNo !== 10 && !!nextStage?.unlocked);
+  return hasClearRecord || !!nextStage?.unlocked;
 }
 (window as any).isStageCleared = isStageCleared;
 
@@ -2816,12 +2853,22 @@ function renderStageSelectGrid() {
 
 function getStageUnlockHint(stageNo: number): string {
   if (stageNo === 1) return 'さいしょから あそべるよ';
-  if (stageNo === 11) return window.FEATURE_FLAGS?.exStages ? 'ステージ10の 特別な条件で解放' : 'ステージ9を クリアして解放';
+  if (stageNo === 11) return window.FEATURE_FLAGS?.exStages ? 'ステージ10の試練を7つ乗り越えると解放' : 'ステージ9を クリアして解放';
   if (stageNo >= 12) return '前のステージを クリアして解放';
   return `ステージ${stageNo - 1}を クリアして解放`;
 }
 
 function getStageCaution(stageNo: number): string {
+  // 2026/12/11 追加(試練まわりの仕様衝突点検): ステージ10はメインステージでありながら
+  // 試練の祭壇でもあるため、詳細でも試練の進捗を出す(祭壇・試練タブの表示と一致させる)。
+  if (stageNo === 10 && typeof exStageState !== 'undefined' && Array.isArray(exStageState)) {
+    const needed = (typeof EX_STAGES_NEEDED_FOR_STAGE11 !== 'undefined') ? EX_STAGES_NEEDED_FOR_STAGE11 : 7;
+    const cleared = exStageState.filter(s => s.cleared).length;
+    const st11 = (typeof STAGES !== 'undefined') ? STAGES.find(s => s.no === 11) : null;
+    return (st11 && st11.unlocked)
+      ? `試練クリア ${cleared}/${exStageState.length}（ステージ11は解放ずみ）`
+      : `試練クリア ${Math.min(cleared, needed)}/${needed}（${needed}つでステージ11が開く）`;
+  }
   // 判断に使えるギミック・注意だけを出す。雰囲気文は説明文に任せる (2026/12/10 実機指摘)
   const cautions: Record<number, string> = {
     6: 'ギミック：潮の満ち引きで道や宝箱が変わります',
@@ -2832,6 +2879,48 @@ function getStageCaution(stageNo: number): string {
     13: '注意：見つからないように進む場面があります',
   };
   return cautions[stageNo] || '';
+}
+
+function stageReadinessNutritionName(n: string): string {
+  return typeof (window as any).getNutritionDisplayName === 'function' ? (window as any).getNutritionDisplayName(n) : n;
+}
+
+function buildStageReadinessNutritionLine(): string {
+  const assessment = typeof window.assessNutrition === 'function' && typeof window.getNutritionBuffer === 'function'
+    ? window.assessNutrition(window.getNutritionBuffer())
+    : null;
+  if (!assessment) return '';
+  if (assessment.isBalanced) {
+    return '<span class="readiness-line readiness-nutrition balanced">✓ 栄養：3種類そろった。戦闘でバランス総攻撃が使える</span>';
+  }
+  if (assessment.nutrients.length === 0) {
+    return '<span class="readiness-line readiness-nutrition empty">栄養：まだ空っぽ。ちがう栄養を3種類ためると、戦闘でバランス総攻撃が使える</span>';
+  }
+  const distinct = [...new Set(assessment.nutrients as string[])];
+  const currentText = distinct.map(stageReadinessNutritionName).join('・');
+  if (assessment.repeated.length > 0) {
+    const repeatedText = assessment.repeated.map(stageReadinessNutritionName).join('・');
+    const recovery = (assessment.recoveryNutrients || []).map(stageReadinessNutritionName);
+    if (recovery.length > 0) {
+      const recoveryText = recovery.length === 1 ? recovery[0] : `${recovery.join('・')}のどれか`;
+      return `<span class="readiness-line readiness-nutrition biased">栄養：${repeatedText}が重なっている。次は${recoveryText}を食べると3種類そろい、戦闘でバランス総攻撃が使える</span>`;
+    }
+    return `<span class="readiness-line readiness-nutrition biased">栄養：${repeatedText}が重なっている。今とちがう栄養を食べて3種類にすると、戦闘でバランス総攻撃が使える</span>`;
+  }
+  const need = Math.max(0, 3 - distinct.length);
+  return `<span class="readiness-line readiness-nutrition">栄養：今は${currentText}。今とちがう栄養があと${need}種類で、戦闘でバランス総攻撃が使える</span>`;
+}
+
+function buildStageReadinessLevelLine(recommendedLevel: number | null, avgLevel: number): string {
+  if (recommendedLevel == null) return `パーティ平均Lv.${avgLevel}`;
+  if (avgLevel >= recommendedLevel) return `推奨Lv.${recommendedLevel}：平均Lv.${avgLevel}で届いている`;
+  return `推奨Lv.${recommendedLevel}：平均Lv.${avgLevel}（あと${recommendedLevel - avgLevel}）`;
+}
+
+function getStageReadinessAvgLevel(): number | null {
+  if (typeof TRAINER === 'undefined') return null;
+  const fighters = [TRAINER, ...party];
+  return Math.round(fighters.reduce((sum: number, f: any) => sum + (f.level || 1), 0) / Math.max(1, fighters.length));
 }
 
 // 出発前パーティのアイコン列。メイン・イベントのどちらの詳細でも下部に出すため共通化した
@@ -3527,7 +3616,7 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
       ? uniqueIndices.slice(0, 5).map((idx: number, index: number) => {
           const enemy = enemyTypes[idx];
           const name = enemy?.name || '？？？';
-          const role = index < 2 ? '代表敵' : '道中にも出現';
+          const role = index < 2 ? '代表てき' : '道中にも出現';
           return `<span class="stage-preview-enemy-chip ${index < 2 ? 'featured' : ''}"><strong>${name}</strong><small>${role}</small></span>`;
         }).join('')
       : '<span class="stage-preview-enemy-locked">？？？</span>';
@@ -3561,7 +3650,7 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
   const titleNameEl = document.getElementById('stage-detail-name');
   if (titleNameEl) {
     titleNameEl.textContent = !st.unlocked
-      ? `ステージ${st.no} (未解放)`
+      ? `ステージ${st.no} （未解放）`
       : sailDiscoveryBlocked ? `${st.no}. ？？？` : `${st.no}. ${st.name}`;
   }
 
@@ -3580,7 +3669,7 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
       lvBadgeEl.style.display = 'inline-flex';
     }
     if (monsterLvEl) {
-      monsterLvEl.textContent = `登場モンスター: Lv.${lv.minLv}〜${lv.maxLv}`;
+      monsterLvEl.textContent = `登場モンスター： Lv.${lv.minLv}〜${lv.maxLv}`;
       monsterLvEl.style.display = 'inline-flex';
     }
   } else {
@@ -3595,23 +3684,17 @@ function getStagePreviewDioramaUrl(stageNo: number): string | null {
       const lowHpCount = fighters.filter((f: any) => f.hp < f.maxHp).length;
       const emptyMpCount = fighters.filter((f: any) => typeof f.maxMp === 'number' && f.maxMp > 0 && f.mp <= 0).length;
       const warnings: string[] = [];
-      if (lowHpCount > 0) warnings.push(`HP残少 ${lowHpCount}体`);
-      if (emptyMpCount > 0) warnings.push(`MP空 ${emptyMpCount}体`);
-      if (typeof stamina !== 'undefined' && stamina <= 0) warnings.push('胃袋空っぽ');
-      const nutritionAssessment = typeof window.assessNutrition === 'function' && typeof window.getNutritionBuffer === 'function'
-        ? window.assessNutrition(window.getNutritionBuffer())
-        : null;
-      const nutritionLine = nutritionAssessment
-        ? nutritionAssessment.isBalanced
-          ? '<span class="readiness-nutrition balanced">✓ 栄養バランスOK：総攻撃特別版</span>'
-          : nutritionAssessment.repeated.length > 0
-            ? `<span class="readiness-nutrition biased">栄養：${nutritionAssessment.repeated.map((n: string) => typeof (window as any).getNutritionDisplayName === 'function' ? (window as any).getNutritionDisplayName(n) : n).join('・')}重なり中</span>`
-            : nutritionAssessment.nutrients.length > 0
-              ? `<span class="readiness-nutrition">栄養：あと ${3 - nutritionAssessment.nutrients.length}つでバランス</span>`
-              : '<span class="readiness-nutrition empty">栄養：出発前に食べると総攻撃が変わるよ</span>'
-        : '';
-      readinessEl.className = warnings.length ? 'has-warning' : 'ready';
-      readinessEl.innerHTML = `<strong>出発前チェック (平均Lv.${avgLevel})</strong>${warnings.length ? `<span>⚠ ${warnings.join(' ／ ')}</span>` : '<span>✓ 準備完了！</span>'}${nutritionLine}`;
+      if (lowHpCount > 0) warnings.push(`HPが減っている ${lowHpCount}体`);
+      if (emptyMpCount > 0) warnings.push(`MPが空 ${emptyMpCount}体`);
+      if (typeof stamina !== 'undefined' && stamina <= 0) warnings.push('胃袋が空っぽ');
+      const recommendedLevel = typeof getStageLevelInfo === 'function' ? getStageLevelInfo(st.no).recommended : null;
+      const levelShort = recommendedLevel != null && avgLevel < recommendedLevel;
+      const nutritionLine = buildStageReadinessNutritionLine();
+      const conditionLine = warnings.length
+        ? `<span class="readiness-line">⚠ ${warnings.join(' ／ ')}</span>`
+        : '<span class="readiness-line">✓ HP・MP・胃袋は問題なし</span>';
+      readinessEl.className = warnings.length || levelShort ? 'has-warning' : 'ready';
+      readinessEl.innerHTML = `<strong>出発前チェック</strong><span class="readiness-line readiness-level${levelShort ? ' short' : ''}">${buildStageReadinessLevelLine(recommendedLevel, avgLevel)}</span>${conditionLine}${nutritionLine}`;
       readinessEl.style.display = 'flex';
     } else {
       readinessEl.style.display = 'none';
@@ -3705,7 +3788,7 @@ function prepareStageEntryDeparture(): boolean {
     }
     const helpMsg = (typeof getStomachDepletedHelpMessage === 'function')
       ? getStomachDepletedHelpMessage()
-      : '胃袋が空っぽ…ボックスの子を食べるか、非常食で満たそう';
+      : '胃袋が空っぽ……ボックスの子を食べるか、非常食で満たそう';
     showToast(helpMsg);
     if (typeof SFX !== 'undefined' && typeof SFX.cancel === 'function') SFX.cancel();
     return false;
@@ -3715,6 +3798,11 @@ function prepareStageEntryDeparture(): boolean {
 
 /** 入場の確定処理。胃袋の消費・食中毒の発動判定・学びの回廊の再挑戦リセット。 */
 function commitStageEntryDeparture(req: StageEntryDepartureRequest): void {
+  // 2026/12/11 追加(獲得台帳): この入場で得たものをクリア結果に全部出すため、
+  // 入場時点の控えを取る。ボスラッシュ・無限の島は開始側で専用ラベルに差し替える。
+  if (typeof window !== 'undefined' && typeof (window as any).beginStageRunLedger === 'function') {
+    (window as any).beginStageRunLedger({ kind: req.kind, stageNo: req.stageNo });
+  }
   if (typeof consumeStamina === 'function') consumeStamina(STAMINA_COST_STAGE);
   // 食中毒システム (2026/08/01 追加): ステージへの入場タイミングで、食べたときに
   // 内部で確定させておいた食中毒の発動判定を行う (12_食中毒システム シート item2)
@@ -3857,6 +3945,18 @@ window.reconcileLateStageUnlocks = reconcileLateStageUnlocks;
  */
 function reconcileFeatureFlagUnlocks(): void {
   if (typeof reconcileLateStageUnlocks === 'function') reconcileLateStageUnlocks();
+  // 2026/12/11 追加(試練まわりの仕様衝突点検): 試練7つクリア済みなのにステージ11が
+  // 開いていないセーブ(解放判定の瞬間を逃した・古いセーブ等)でも、ここで開く。
+  // 勝利時の判定(runExBossVictorySequence)は初回クリア時にしか走らないため、
+  // 記録と解放状態の食い違いをステージ選択・祭壇入場のたびに直す。
+  if (window.FEATURE_FLAGS?.exStages && typeof STAGES !== 'undefined'
+    && typeof exStageState !== 'undefined' && Array.isArray(exStageState)) {
+    const needed = (typeof EX_STAGES_NEEDED_FOR_STAGE11 !== 'undefined') ? EX_STAGES_NEEDED_FOR_STAGE11 : 7;
+    const st11 = STAGES.find(s => s.no === 11);
+    if (st11 && !st11.unlocked && exStageState.filter(s => s.cleared).length >= needed) {
+      st11.unlocked = true;
+    }
+  }
   if (window.FEATURE_FLAGS?.exStages) return;
   if (typeof STAGES === 'undefined') return;
   const st10 = STAGES.find(s => s.no === 10);
@@ -4084,9 +4184,14 @@ function selectExStage(exIdx: number, tileEl: any) {
   if (st.unlocked) {
     if (exDescEl) {
       // 2026/12/06 変更(宝箱レア度): 試練の金の宝箱は再挑戦でも出る (装備1品)。いつでもねらえる。
-      exDescEl.textContent = st.cleared
+      // 2026/12/11 追加(試練まわりの仕様衝突点検): 試練ごとの強さの目安が無く、ステージ10の
+      // 推奨Lv1つだけでは試練1〜9の難易度差が読めなかった。EXボスは素のボスの体力1.4倍で
+      // 攻撃は同じため、目安は素のステージの推奨Lvにそろえる(数値は変えない)。
+      const lvInfo = (typeof getStageLevelInfo === 'function') ? getStageLevelInfo(ex.baseStage) : null;
+      const lvText = lvInfo ? `推奨 Lv.${lvInfo.recommended}（ステージ${ex.baseStage}のボスの強化版）` : '';
+      exDescEl.textContent = (st.cleared
         ? 'クリア済み。もう一度いどんで、金の宝箱（装備）をねらおう'
-        : 'かてば きんの たからばこが てにはいる';
+        : 'かてば きんの たからばこが てにはいる') + (lvText ? `　${lvText}` : '');
     }
     if (btnExStageAction) {
       btnExStageAction.textContent = st.cleared ? 'もう一度いどむ' : 'いどむ';
@@ -4096,8 +4201,8 @@ function selectExStage(exIdx: number, tileEl: any) {
     // 2026/10/23 変更: 証が足りないときは、どうすれば手に入るかも書く
     if (exDescEl) {
       exDescEl.textContent = stageProofs >= EX_STAGE_PROOF_COST
-        ? `証を${EX_STAGE_PROOF_COST}つ ささげて解放できるよ(いま ${stageProofs}こ もっている)`
-        : `証が たりないよ(いま ${stageProofs}こ)。ステージを クリアすると 証が もらえる`;
+        ? `証を${EX_STAGE_PROOF_COST}つ ささげて解放できるよ（いま ${stageProofs}こ もっている）`
+        : `証が たりないよ（いま ${stageProofs}こ）。ステージを クリアすると 証が もらえる`;
     }
     if (btnExStageAction) {
       btnExStageAction.textContent = '証をささげて解放する';
@@ -4158,7 +4263,7 @@ function updateExStageSelectProgressUI() {
       ? `ステージ11まで あと${remain}体`
       : 'ステージ11が まもなく解放されます';
   }
-  el.textContent = `解放: ${unlockedCount}/${EX_STAGES.length}　クリア: ${clearedCount}/${EX_STAGES.length}　${stage11Text}`;
+  el.textContent = `解放： ${unlockedCount}/${EX_STAGES.length} クリア： ${clearedCount}/${EX_STAGES.length} ${stage11Text}`;
 }
 
 function openExStageSelectScreen() {

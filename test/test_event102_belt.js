@@ -233,14 +233,14 @@ check('ベルトの上では流れ方向へ2.4のドリフト', Math.abs(drift.m
 console.log('\n[ベルでラッシュ開始]');
 ev(`(() => { const b = warehouse102BellInteract; player.position.set(b.x, 0, b.z);})()`);
 pressZAndUpdate();
-check('開始の会話が出た', ev(`window.__dialogues.flat().some(l => String(l.text || '').includes('棚卸しラッシュ、スタート'))`),
+check('開始の会話が出た', ev(`window.__dialogues.flat().some(l => String(l.text || '').includes('たな卸しラッシュ、スタート'))`),
 ev(`JSON.stringify(window.__dialogues.flat().map(l => l.text))`));
 check('ラッシュが始まった', ev(`warehouse102Rush.state === 'running' && warehouse102Rush.timeLeft > 170`),
 ev(`JSON.stringify({ s: warehouse102Rush.state, t: warehouse102Rush.timeLeft})`));
 check('最初の荷物が流れてきた', ev(`warehouse102CargoList.filter(c =>!c.opened).length === 1`),
 ev(`String(warehouse102CargoList.length)`));
 check('ガイドに残り時間とスコアが出る',
-(document.getElementById('stage-guide-hint')?.textContent || '').includes('棚卸しラッシュ！'),
+(document.getElementById('stage-guide-hint')?.textContent || '').includes('たな卸しラッシュ！'),
 document.getElementById('stage-guide-hint')?.textContent);
 check('ラッシュ中も事務室の扉は開かない', ev(`warehouse102GateBlocked()`) === true);
 ev(`window.__dialogues = [];`);

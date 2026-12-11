@@ -135,7 +135,7 @@ check('ステータスモーダルに育成の効果行がある', htmlSrc.inclu
 check('育成の進み具合(あと何回・上限)と合計を表示する', islandDexSrc.includes('getPresentBonus') && islandDexSrc.includes('育成の合計'));
 check('プレゼントをあげた直後にステータス表示も更新する', islandDexSrc.includes('fighter.maxHp') && /refreshDenpaStatusFreshness[\s\S]{0,1200}?elHp\.textContent/.test(islandDexSrc));
 check('プレゼント欄の案内が育成に触れている', htmlSrc.includes('あげると育って、期限ものびるよ'));
-check('店の野いちご・木の実の説明が育成に触れている', islandShopSrc.includes('最大HPが伸びて') && islandShopSrc.includes('こうげきが伸びて'));
+check('店の野いちご・木の実の説明が育成に触れている', islandShopSrc.includes('最大HPがのびて') && islandShopSrc.includes('こうげきがのびて'));
 check('育成のトースト文言がある(伸びた量と上限)', freshnessSrc.includes('あがった！') && freshnessSrc.includes('の育成は上限だよ'));
 
 // ================= C2. レベルアップで育成MPが消えないこと =================
@@ -160,7 +160,7 @@ check('gainExp の最大MP再計算に育成MP(presentBonusMp)が入っている
 // ================= D. 島帰還の全回復 =================
 console.log('== D. 島帰還の全回復 ==');
 check('openIslandOverlay で healPartyFully を呼ぶ', /function openIslandOverlay\(\)[\s\S]{0,20000}?healPartyFully\(\)/.test(islandStageSrc));
-check('回復したときだけトーストとセーブが走る', islandStageSrc.includes('島にもどって、なかま全員の HP・MP が かんぜんかいふくした！'));
+check('回復したときだけトーストとセーブが走る', islandStageSrc.includes('島にもどって、みかた全員の HP・MP が かんぜんかいふくした！'));
 check('胃袋は島帰還で回復しない(対象外の明記)', islandStageSrc.includes('胃袋は対象外'));
 check('healPartyFully はHP・MPを満タンにする(倒れた仲間も復活)', partySrc.includes('f.hp = f.maxHp') && partySrc.includes('f.mp = f.maxMp'));
 check('島帰還で回復したときだけ主人公の回復モーションを始める', /healPartyFully\(\)\) \{[\s\S]{0,500}?playIslandHealAnimation\(\)/.test(islandStageSrc));

@@ -475,7 +475,7 @@ function vtOpenBoardNutritionQuiz(): void {
         resultEl.innerHTML = `せいかい！<br><span style="color:var(--green); font-size:12px;">${escapeHtml(answer)}</span>${tipHtml}`;
         if (typeof SFX !== 'undefined' && typeof SFX.levelUp === 'function') SFX.levelUp();
       } else {
-        resultEl.innerHTML = `ざんねん…正解は「${escapeHtml(answer)}」<br><span style="color:#aaa; font-size:var(--fs-xs);">${escapeHtml(answer)}</span>${tipHtml}`;
+        resultEl.innerHTML = `ざんねん……正解は「${escapeHtml(answer)}」<br><span style="color:#aaa; font-size:var(--fs-xs);">${escapeHtml(answer)}</span>${tipHtml}`;
         if (typeof SFX !== 'undefined' && typeof SFX.captureFail === 'function') SFX.captureFail();
       }
     }, { once: true });
@@ -1354,7 +1354,7 @@ function vtWares(kind: 'item' | 'arms', th: VillageTheme): VillageWare[] {
       name: `${def.tag}${sample.name}`,
       desc: locked
         ? 'この むらの ボスを たおすと ならぶよ'
-        : `${'★'.repeat(def.rarity)}  ${def.part}  HP+${sample.hpBonus}  攻撃力+${sample.atkBonus}`,
+        : `${'★'.repeat(def.rarity)}  ${def.part === '頭' ? 'あたま' : def.part === '服' ? 'からだ' : 'あし'}  HP+${sample.hpBonus}  こうげきりょく+${sample.atkBonus}`,
       price: VILLAGE_EQUIP_PRICE[def.rarity] ?? 100,
       once: true,
       locked,
@@ -1419,6 +1419,7 @@ function vtOpenShop(kind: 'item' | 'arms', th: VillageTheme): void {
   if (kind === 'item' && vtTutorialPending() && !openedChestIds.has(VT_TUT_SHOP)) {
     openedChestIds.add(VT_TUT_SHOP);                        // チュートリアルの1つ目: どうぐやを開いた
     consumables.potion += 3;
+    if (typeof window !== 'undefined' && typeof (window as any).recordStageRunItem === 'function') (window as any).recordStageRunItem('consumable:potion', 'きずぐすり', 3, '🧪');
     welcome = 'はじめての お客さんには サービスだ！ きずぐすりを 3つ、もっていきな。';
     if (typeof saveGame === 'function') saveGame(false);
     vtTutorialRefresh();
@@ -1444,6 +1445,12 @@ function vtBuy(key: string): void {
     if (w.locked || (w.once && openedChestIds.has(flag)) || coins < w.price) return;
     coins -= w.price;
     w.give();
+    // 2026/12/11 追加(獲得台帳): 村で買ったどうぐも入場中の獲得に入れる (装備は実状態の差分で出る)
+    if (vtShopKind === 'item' && typeof window !== 'undefined' && typeof (window as any).recordStageRunItem === 'function') {
+      const count = w.key === 'potion5' ? 5 : 1;
+      const label = w.key === 'potion5' ? 'きずぐすり' : w.name;
+      (window as any).recordStageRunItem(`consumable:${w.key === 'potion5' ? 'potion' : w.key}`, label, count, '🧪');
+    }
     if (w.once) openedChestIds.add(flag);
     if (typeof updateCurrencyUI === 'function') updateCurrencyUI();
     if (typeof saveGame === 'function') saveGame(false);
@@ -1487,7 +1494,7 @@ function vtTutorialPending(): boolean {
 function vtTutorialGuideText(): string {
   if (!vtTutorialPending()) return VT_GUIDE_DONE;
   const shop = openedChestIds.has(VT_TUT_SHOP), chest = openedChestIds.has(VT_TUT_CHEST);
-  return `村を見てまわろう　どうぐや ${shop ? '✔' : '□'}　たからばこ ${chest ? '✔' : '□'}`;
+  return `村を見てまわろう どうぐや ${shop ? '✔' : '□'} たからばこ ${chest ? '✔' : '□'}`;
 }
 /** 進み具合の反映: 2つ終わっていれば完了を記録し、画面上の案内(目的地表示)を更新する */
 function vtTutorialRefresh(): void {
@@ -1511,13 +1518,13 @@ function villageGateBlocked(): boolean {
   const shop = openedChestIds.has(VT_TUT_SHOP), chest = openedChestIds.has(VT_TUT_CHEST);
   if (shop && chest) { vtTutorialRefresh(); return false; }
   const todo: string[] = [];
-  if (!shop) todo.push('どうぐやで 買いものの練習(西の建物だ)');
-  if (!chest) todo.push('おばあさんの家の 宝箱を あけてみる(南西の家だ)');
+  if (!shop) todo.push('どうぐやで 買いものの練習（西の建物だ）');
+  if (!chest) todo.push('おばあさんの家の 宝箱を あけてみる（南西の家だ）');
   if (typeof showDialogue === 'function') {
     showDialogue(vtTalk('タケオ', [
       'おっと、ゲートの前に まず 村で準備だ。ダンジョンは 何が あるか 分からないからな。',
       `やることは あと ${todo.length}つ。${todo.join('。それと、')}。`,
-      '建物の入口に近づくと出る「Z」の表示を押せば(スマホはタップ)、中に入れるぜ。',
+      '建物の入口に近づくと出る「Z」の表示を押せば（スマホはタップ）、中に入れるぜ。',
     ], ['takeo_083', 'takeo_084', 'takeo_085']));
   }
   return true;
@@ -1746,9 +1753,9 @@ function vtAddHarvestBasket(stageNo: number, th: VillageTheme): void {
       const obstacleIndex = obstacles.indexOf(obstacle);
       if (obstacleIndex >= 0) obstacles.splice(obstacleIndex, 1);
       const saved = typeof saveGame === 'function' ? saveGame(false) : false;
-      if (!saved && typeof showToast === 'function') showToast('収穫祭の進みぐあいを セーブできませんでした…');
+      if (!saved && typeof showToast === 'function') showToast('収穫祭の進みぐあいを セーブできませんでした……');
       const count = vtFestivalCollectedCount();
-      if (typeof showToast === 'function') showToast(`${stop.item}を おまつりに届けた！ (${count}/${Object.keys(HARVEST_FESTIVAL_STOPS).length})`);
+      if (typeof showToast === 'function') showToast(`${stop.item}を おまつりに届けた！ （${count}/${Object.keys(HARVEST_FESTIVAL_STOPS).length}）`);
     },
   });
 }
@@ -1757,7 +1764,7 @@ function vtStartHarvestFestival(th: VillageTheme): void {
   if (openedChestIds.has(HARVEST_FESTIVAL_START_KEY)) return;
   openedChestIds.add(HARVEST_FESTIVAL_START_KEY);
   const saved = typeof saveGame === 'function' ? saveGame(false) : false;
-  if (!saved && typeof showToast === 'function') showToast('収穫祭の準備を セーブできませんでした…');
+  if (!saved && typeof showToast === 'function') showToast('収穫祭の準備を セーブできませんでした……');
   vtAddHarvestBasket(1, th);
   vtFestivalDialogue('おまつり係', [
     '村のみんなで「島の収穫祭」をひらきたいんだ。手伝ってくれる？',
@@ -1786,9 +1793,10 @@ function vtCompleteHarvestFestival(): void {
   }
   openedChestIds.add(HARVEST_FESTIVAL_COMPLETE_KEY);
   coins += 120;
+  if (typeof window !== 'undefined' && typeof (window as any).recordStageRunCoins === 'function') (window as any).recordStageRunCoins(120);
   const saved = typeof saveGame === 'function' ? saveGame(false) : false;
   if (typeof window.updateCurrencyUI === 'function') window.updateCurrencyUI();
-  if (!saved && typeof showToast === 'function') showToast('収穫祭の報酬を セーブできませんでした…');
+  if (!saved && typeof showToast === 'function') showToast('収穫祭の報酬を セーブできませんでした……');
   const th = VILLAGE_THEMES[1] ?? VILLAGE_THEME_DEFAULT;
   vtBuildHarvestFestivalDecor(th);
   vtFestivalDialogue('おまつり係', [

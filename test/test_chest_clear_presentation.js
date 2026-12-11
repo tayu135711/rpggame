@@ -94,16 +94,16 @@ const payloadIdx = finishClearBlock.indexOf('pendingStageClearCelebration = {');
 check('finishClear がクリア保存 (unlockNextStageAndSave) を呼ぶ', unlockIdx >= 0);
 check('保留データはクリア保存の後に置かれる (演出が二重にクリア処理をしない)',
   payloadIdx > unlockIdx && unlockIdx >= 0);
-check('保留データにステージ名と空の戦利品が入る',
-  finishClearBlock.includes('stageName: stageDef ? stageDef.name') && finishClearBlock.includes('loot: [] as any[]'));
+check('保留データにステージ名と獲得台帳の集計が入る (2026/12/11: 宝箱の中身だけではなく入場中の獲得全部)',
+  finishClearBlock.includes('stageName: stageDef ? stageDef.name') && finishClearBlock.includes('buildStageRunLootEntries()') && !finishClearBlock.includes('loot: [] as any[]'));
 check('イベントステージ名のフォールバックがある (101〜104)',
   finishClearBlock.includes("101: 'カビた難破船'") && finishClearBlock.includes("104: '星くず宇宙ステーション'"));
 
 // ---------- (5) ボス報酬箱はアリーナでクリア画面を出さず、保留へ渡す ----------
 check('openChest はアリーナで showStageClearScreen を呼ばなくなった',
   !mazeGen.includes('showStageClearScreen(lootItems'));
-check('ボス報酬箱の戦利品が保留データへ渡る',
-  mazeGen.includes('pendingClear.loot = lootItems;') && mazeGen.includes('pendingClear.hadChest = true;'));
+check('ボス報酬箱を開けたら獲得台帳の集計で保留データを更新する (宝箱の中身で上書きしない)',
+  mazeGen.includes("pendingClear.loot = (typeof window !== 'undefined' && typeof (window as any).buildStageRunLootEntries") && mazeGen.includes('pendingClear.hadChest = true;') && !mazeGen.includes('pendingClear.loot = lootItems;'));
 check('クリア箱の判定は試練 (exBossReturnPending) を除外する',
   mazeGen.includes("const isStageClearChest = sameScene && chest.isBossReward && currentMapMode === 'bossArena' && !exBossReturnPending;"));
 
@@ -114,7 +114,7 @@ check('showStageClearResultModal が window に出ている',
 check('showStageClearScreen は共通リザルトへ委譲する (従来の見た目を維持)',
   mazeGen.includes('showStageClearResultModal(lootQueue, stage ? stage.name : \'\', onClose);'));
 check('戦利品が空のときは「なかった」行が出る',
-  mazeGen.includes('（こんかいの おたからは なかった）'));
+  mazeGen.includes('（この入場で手に入れたものは なかった）'));
 check('閉じるボタンは既定の「しまへ もどる」に戻る',
   mazeGen.includes("btn.textContent = 'しまへ もどる';"));
 
@@ -134,7 +134,7 @@ check('一幕はタップ/キーでスキップできる',
   islandStage.includes('function skipStageClearCelebration(): void') &&
   islandStage.includes('function skipStageClearCelebrationKey(e: KeyboardEvent): void'));
 check('一幕の終わりにリザルト (とじる) が出る',
-  islandStage.includes("showStageClearResultModal(payload.loot || [], payload.stageName || '', undefined, 'とじる')"));
+  islandStage.includes("showStageClearResultModal(loot, payload.stageName || '', undefined, 'とじる')") && islandStage.includes('finishStageRunLedger()'));
 check('仲間モデルは一幕の終わりに片付ける (disposeModel)',
   islandStage.includes('(window as any).disposeModel(model)'));
 check('index.html に #stage-clear-celebration がある', html.includes('id="stage-clear-celebration"'));

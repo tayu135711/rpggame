@@ -477,7 +477,7 @@ function setupStage12Room2() {
     // つながず、間に部屋3「分かれ道の森」を挟むようにした。
     spawnBossGate(0, -lenZ + 1.3, {
       kind: 'stairs',
-      label: 'まだ奥が あるようだ…すすみますか？',
+      label: 'まだ奥が あるようだ……すすみますか？',
       desc:  'この先に入ると、この部屋へは もどれません',
       nextAction: () => setupStage12Room3(),
     });
@@ -642,7 +642,7 @@ function setupStage12Room3() {
     // 以前は直接ボスの間へつながっていた)
     spawnBossGate(0, -lenZ + 1.3, {
       kind: 'stairs',
-      label: 'まだ奥が あるようだ…すすみますか？',
+      label: 'まだ奥が あるようだ……すすみますか？',
       desc:  'この先に入ると、この部屋へは もどれません',
       nextAction: () => setupStage12Room4(),
     });
@@ -960,7 +960,7 @@ function setupStage12Room5() {
     // 奥への扉
     spawnBossGate(0, -lenZ + 1.3, {
       kind: 'stairs',
-      label: 'まだ奥が あるようだ…すすみますか？',
+      label: 'まだ奥が あるようだ……すすみますか？',
       desc:  'この先に入ると、この部屋へは もどれません',
       nextAction: () => setupStage12Room6(),
     });
@@ -1079,7 +1079,7 @@ function setupStage12Room6() {
     // 奥への扉(正しいレーンの突き当たり。ここでようやくボスの間へ)
     spawnBossGate(correctX, -lenZ + 1.3, {
       kind: 'stairs',
-      label: 'この先に ボスの気配がする…すすみますか？',
+      label: 'この先に ボスの気配がする……すすみますか？',
       desc:  'この先に入ると、たおすまで もどれません',
       nextAction: () => setupStage12BossArena(),
     });

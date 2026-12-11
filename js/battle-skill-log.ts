@@ -201,7 +201,7 @@ function skillLogBattleStart(enemy: any): void {
   const battle = skillLogNewBattle();
   try {
     if (enemy) {
-      battle.enemyNames = [enemy.type && enemy.type.name ? enemy.type.name : (enemy.name || '敵')];
+      battle.enemyNames = [enemy.type && enemy.type.name ? enemy.type.name : (enemy.name || 'てき')];
       battle.isBoss = !!enemy.isBoss;
     }
     if (typeof window !== 'undefined') {
@@ -337,7 +337,7 @@ function skillLogBuffApplied(fighterName: string, skillName: string, kind: strin
   if (kind === 'def') {
     skillLogDefBuffSource[fighterName] = skillName;
   } else if (kind === 'defDown') {
-    skillLogDefBuffSource[fighterName] = `${skillName}(防御ダウン)`;
+    skillLogDefBuffSource[fighterName] = `${skillName}（防御ダウン）`;
   }
 }
 
@@ -420,7 +420,7 @@ function skillLogPrintBattle(battle: SkillLogBattle): void {
   const tag = '[技ログ]';
   const bossMark = battle.isBoss ? '（ボス）' : '';
   const stageMark = (battle.stageNo !== null) ? ` / ステージ${battle.stageNo}` : '';
-  console.log(`${tag} 戦闘終了 ─ 敵: ${battle.enemyNames.join('、') || '？'}${bossMark}${stageMark} / ${battle.rounds}ターン / 結果: ${battle.outcome}${battle.bossKillRound !== null ? ` / ボス撃破: ${battle.bossKillRound}ターン目` : ''}`);
+  console.log(`${tag} 戦闘終了 ─ てき： ${battle.enemyNames.join('、') || '？'}${bossMark}${stageMark} / ${battle.rounds}ターン / 結果： ${battle.outcome}${battle.bossKillRound !== null ? ` / ボス撃破: ${battle.bossKillRound}ターン目` : ''}`);
   const skillRows = Object.keys(battle.skills).map((key) => {
     const stat = battle.skills[key]!;
     const buffKeys = Object.keys(stat.byAtkBuff);
@@ -430,32 +430,32 @@ function skillLogPrintBattle(battle: SkillLogBattle): void {
     return { '技': key, '回数': stat.uses, '与ダメージ': stat.damage, '回復量': stat.heal, '会心': stat.crits, '攻撃バフ別与ダメ': buffText };
   });
   if (skillRows.length > 0) {
-    console.log(`${tag} 技ごとの集計:`);
+    console.log(`${tag} 技ごとの集計：`);
     console.table(skillRows);
   } else {
-    console.log(`${tag} 技ごとの集計: (記録なし)`);
+    console.log(`${tag} 技ごとの集計： （記録なし）`);
   }
-  console.log(`${tag} 仲間の行動回数:`, battle.fighterActions);
-  console.log(`${tag} 受けたダメージ: ${battle.incomingDamage} (${battle.incomingHits}回) / うち敵の攻撃デバフ中の被ダメージ: ${battle.incomingWhileAtkDebuffedDamage} (${battle.incomingWhileAtkDebuffedHits}回)`);
+  console.log(`${tag} 仲間の行動回数：`, battle.fighterActions);
+  console.log(`${tag} 受けたダメージ： ${battle.incomingDamage} （${battle.incomingHits}回） / うちてきの攻撃デバフ中の被ダメージ： ${battle.incomingWhileAtkDebuffedDamage} （${battle.incomingWhileAtkDebuffedHits}回）`);
   const mitigatedKeys = Object.keys(battle.mitigated);
   const mitigatedTotal = mitigatedKeys.reduce((sum, k) => sum + (battle.mitigated[k] || 0), 0);
-  console.log(`${tag} 軽減したダメージ合計: ${mitigatedTotal}${mitigatedKeys.length > 0 ? ` (内訳: ${mitigatedKeys.map((k) => `${k}:${battle.mitigated[k]}`).join(' / ')})` : ''}`);
+  console.log(`${tag} 軽減したダメージ合計： ${mitigatedTotal}${mitigatedKeys.length > 0 ? ` (内訳: ${mitigatedKeys.map((k) => `${k}:${battle.mitigated[k]}`).join(' / ')})` : ''}`);
   if (battle.dotDamageDealt > 0 || battle.dotDamageTaken > 0) {
-    console.log(`${tag} 継続ダメージ: 与えた ${battle.dotDamageDealt} / 受けた ${battle.dotDamageTaken}`);
+    console.log(`${tag} 継続ダメージ： 与えた ${battle.dotDamageDealt} / 受けた ${battle.dotDamageTaken}`);
   }
   if (battle.buffEvents.length > 0) {
-    console.log(`${tag} バフ・デバフの適用履歴(上書きの証拠: 前の倍率 → 新しい倍率):`);
+    console.log(`${tag} バフ・デバフの適用履歴（上書きの証拠： 前の倍率 → 新しい倍率）:`);
     console.table(battle.buffEvents.map((ev) => ({ 'ターン': ev.round, '対象': ev.fighter, '技': ev.skill, '種類': ev.kind, '前': ev.oldMult, '後': ev.newMult, '持続': `${ev.turns}ターン` })));
   }
   if (battle.phase2Events.length > 0) {
-    console.log(`${tag} 第2形態:`, battle.phase2Events.map((ev) => `${ev.boss}が${ev.round}ターン目に変身 (攻撃×${ev.atkMult} / HP${Math.round(ev.reviveHpPct * 100)}%で復活)`).join(' / '));
+    console.log(`${tag} 第2形態：`, battle.phase2Events.map((ev) => `${ev.boss}が${ev.round}ターン目に変身 （攻撃×${ev.atkMult} / HP${Math.round(ev.reviveHpPct * 100)}%で復活）`).join(' / '));
   }
   if (battle.coopEvents.length > 0) {
-    console.log(`${tag} 連携攻撃:`);
+    console.log(`${tag} 連携攻撃：`);
     console.table(battle.coopEvents.map((ev) => ({
       'ターン': ev.round, '名前': ev.name, '倍率': `×${ev.dmgMult}`,
       '回復': ev.healPct > 0 ? `${Math.round(ev.healPct * 100)}%` : '—',
-      '敵攻撃ダウン': ev.atkDebuff !== null ? `×${ev.atkDebuff}` : '—',
+      'てき攻撃ダウン': ev.atkDebuff !== null ? `×${ev.atkDebuff}` : '—',
       '味方防御': ev.defBuff !== null ? `×${ev.defBuff}` : '—',
       '味方攻撃': ev.atkBuff !== null ? `×${ev.atkBuff}` : '—',
       '与ダメージ': ev.totalDamage, '回復量': ev.totalHeal,
@@ -465,7 +465,7 @@ function skillLogPrintBattle(battle: SkillLogBattle): void {
     console.log(`${tag} 戦闘終了時の残りHP/MP:`);
     console.table(battle.endHpMp.map((f) => ({ '仲間': f.name, 'HP': `${f.hp}/${f.maxHp}`, 'MP': `${f.mp}/${f.maxMp}` })));
   }
-  console.log(`${tag} セッション合計(このタブを開いてからの全${skillLogSession.battles}戦): 仲間の行動回数:`, skillLogSession.fighterActions);
+  console.log(`${tag} セッション合計（このタブを開いてからの全${skillLogSession.battles}戦）: 仲間の行動回数：`, skillLogSession.fighterActions);
 }
 
 /** 戦闘終了(endBattleのフック)。集計を出して、次の戦闘に備えて片付ける。 */
@@ -625,32 +625,32 @@ function skillLogPvpMatchFinish(outcome?: string): void {
   }
   skillLogPvpMatch = null;
   try {
-    const tag = '[技ログ:対戦]';
-    const firstText = match.firstActorSide === null ? '先手: 不明'
-      : match.firstActorSide === 'local' ? '先手: 自分' : '先手: 相手';
-    const outcomeText = finalOutcome === 'win' ? '勝利' : finalOutcome === 'lose' ? '敗北' : finalOutcome === 'draw' ? '引き分け' : '中断';
-    console.log(`${tag} 試合終了 ─ 勝敗: ${outcomeText} / ${match.rounds}ターン / ${firstText} / 自分の編成: ${match.localNames.join('、') || '？'} / 相手の編成: ${match.remoteNames.join('、') || '？'}`);
+    const tag = '[技ログ：対戦]';
+    const firstText = match.firstActorSide === null ? '先手： 不明'
+      : match.firstActorSide === 'local' ? '先手： 自分' : '先手： 相手';
+    const outcomeText = finalOutcome === 'win' ? 'しょうり' : finalOutcome === 'lose' ? 'はいぼく' : finalOutcome === 'draw' ? '引き分け' : '中断';
+    console.log(`${tag} 試合終了 ─ 勝敗： ${outcomeText} / ${match.rounds}ターン / ${firstText} / 自分の編成： ${match.localNames.join('、') || '？'} / 相手の編成： ${match.remoteNames.join('、') || '？'}`);
     const skillRows = Object.keys(match.skills).map((key) => {
       const stat = match.skills[key]!;
       return { '技': key, '回数': stat.uses, '与ダメージ': stat.damage, '会心': stat.crits };
     });
     if (skillRows.length > 0) {
-      console.log(`${tag} 技ごとの集計:`);
+      console.log(`${tag} 技ごとの集計：`);
       console.table(skillRows);
     }
-    console.log(`${tag} ぼうぎょの回数: ${match.defends} / デバフ技の回数: ${match.debuffs} / たおれた回数: ${match.faints}`);
+    console.log(`${tag} ぼうぎょの回数： ${match.defends} / デバフ技の回数： ${match.debuffs} / たおれた回数： ${match.faints}`);
     const session = skillLogPvpSession;
     const firstRate = session.firstActorMatches > 0
       ? `${Math.round((session.firstActorWins / session.firstActorMatches) * 100)}% (${session.firstActorWins}/${session.firstActorMatches})`
       : '—';
-    console.log(`${tag} セッション合計(${session.matches}試合): 先手の勝率 ${firstRate}`);
+    console.log(`${tag} セッション合計（${session.matches}試合）: 先手の勝率 ${firstRate}`);
     const pickRows = Object.keys(session.picks).map((name) => {
       const picks = session.picks[name] || 0;
       const wins = session.wins[name] || 0;
       return { '仲間': name, '編成回数': picks, '勝ち': wins, '勝率': picks > 0 ? `${Math.round((wins / picks) * 100)}%` : '—' };
     });
     if (pickRows.length > 0) {
-      console.log(`${tag} 仲間ごとの編成回数と勝率:`);
+      console.log(`${tag} 仲間ごとの編成回数と勝率：`);
       console.table(pickRows);
     }
   } catch (e) { /* ログの出力で対戦を止めない */ }
@@ -659,12 +659,12 @@ function skillLogPvpMatchFinish(outcome?: string): void {
 /** 手動で、対戦セッションの編成・勝率をもう一度出す。 */
 function skillLogPvpPrint(): void {
   if (!skillLogEnabled()) {
-    console.log('[技ログ:対戦] ログはOFFです。window.KUUTABI_SKILL_LOG = true で有効にしてください。');
+    console.log('[技ログ：対戦] ログはOFFです。window.KUUTABI_SKILL_LOG = true で有効にしてください。');
     return;
   }
   const session = skillLogPvpSession;
   if (session.matches === 0) {
-    console.log('[技ログ:対戦] まだ集計できる試合がありません。');
+    console.log('[技ログ：対戦] まだ集計できる試合がありません。');
     return;
   }
   const pickRows = Object.keys(session.picks).map((name) => {
@@ -672,7 +672,7 @@ function skillLogPvpPrint(): void {
     const wins = session.wins[name] || 0;
     return { '仲間': name, '編成回数': picks, '勝ち': wins, '勝率': picks > 0 ? `${Math.round((wins / picks) * 100)}%` : '—' };
   });
-  console.log(`[技ログ:対戦] セッション合計(${session.matches}試合):`);
+  console.log(`[技ログ：対戦] セッション合計（${session.matches}試合）:`);
   console.table(pickRows);
 }
 

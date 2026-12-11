@@ -350,10 +350,18 @@ function giveFishToTakeo(): void {
   // 解放済みフラグで判定する(旧条件で解放済みのセーブに解放の台詞を出し直さない)
   const wasUnlocked = !!eventGardenProgress.fishGrudgeUnlocked;
   const justUnlocked = !wasUnlocked && total >= FISH_GRUDGE_UNLOCK_FISH;
-  if (justUnlocked) eventGardenProgress.fishGrudgeUnlocked = true;
+  if (justUnlocked) {
+    eventGardenProgress.fishGrudgeUnlocked = true;
+    // 2026/12/11 修正: この会話で解放を伝えたので、島帰還時の解放通知で
+    // 同じ105をもう一度知らせない。イベントタブのNEWバッジだけ残す。
+    if (typeof storyFlags !== 'undefined') {
+      storyFlags.seenEventUnlock105 = true;
+      storyFlags.eventUnlockBadgePending = true;
+    }
+  }
   if (typeof window.saveGame === 'function') window.saveGame(false);
   const lines: any[] = [
-    { name: 'タケオ', text: `ありがとう！ ${given}ぴき もらったぞ（合計 ${total}ぴき）` },
+    { name: 'タケオ', text: `ありがとう！ ${given}匹 もらったぞ（合計 ${total}匹）` },
     // 2026/12/09 追加(会話選択肢の拡大): 用事の完了時に3トーンで返事を選ぶ。
     // タケオの新規行は録音が無いため無音配線(文字表示のみ)。録音候補は報告に一覧化する。
     {
@@ -368,8 +376,8 @@ function giveFishToTakeo(): void {
           { name: 'あなた', text: 'どういたしまして。' },
           { name: 'タケオ', voice: 'takeo_153', text: 'へへっ、ありがとよ。' },
         ]},
-        { label: '魚、美味しかった？', tone: 'funny', lines: [
-          { name: 'あなた', text: '魚、美味しかった？' },
+        { label: '魚、おいしかった？', tone: 'funny', lines: [
+          { name: 'あなた', text: '魚、おいしかった？' },
           { name: 'タケオ', voice: 'takeo_154', text: 'はっはっは！ まだ食ってねえよ。今夜の楽しみだ。' },
         ]},
       ],
@@ -379,7 +387,7 @@ function giveFishToTakeo(): void {
     lines.push({ name: 'タケオ', text: '……おい、聞いてくれ。あんまり魚をもらいすぎたせいか、海の魚たちが うらみを 持って 集まってるらしい' });
     lines.push({ name: 'タケオ', text: 'イベント「魚のうらみ」が解放されたぞ。ステージ選択のイベントから行ける。……すまんが、鎮めてきてくれ' });
   } else if (!wasUnlocked && total < FISH_GRUDGE_UNLOCK_FISH) {
-    lines.push({ name: 'タケオ', text: `あと ${FISH_GRUDGE_UNLOCK_FISH - total}ぴき くれたら、なにか 起こるかもな` });
+    lines.push({ name: 'タケオ', text: `あと ${FISH_GRUDGE_UNLOCK_FISH - total}匹 くれたら、なにか 起こるかもな` });
   }
   window.showDialogue(lines);
 }
@@ -522,11 +530,13 @@ function grantEventChapterRewards(kind: 'wreck' | 'warehouse' | 'station' | 'mar
   const compostState = typeof window.getCompostSaveState === 'function'
     ? window.getCompostSaveState()
     : { berries: 0, nuts: 0, growth: 0 };
+  const initialBerries = compostState.berries || 0;
+  const initialNuts = compostState.nuts || 0;
   const base = firstClear ? t.first : t.repeat;
   let coins = scaleCoinForEvent(base.coins);
   compostState.berries += base.berries;
   compostState.nuts += base.nuts;
-  const messages: string[] = [`${t.label}クリア！ +${coins}G / 野いちご+${base.berries} / 木の実+${base.nuts}`];
+  const messages: string[] = [`${t.label}クリア！ +${coins}コイン / 野いちご+${base.berries} / 木の実+${base.nuts}`];
   for (const m of t.milestones) {
     if (progress[t.clearsKey] >= m.count && !progress[t.claimedKey].includes(m.count)) {
       progress[t.claimedKey].push(m.count);
@@ -534,7 +544,7 @@ function grantEventChapterRewards(kind: 'wreck' | 'warehouse' | 'station' | 'mar
       coins += milestoneCoins;
       compostState.berries += m.berries;
       compostState.nuts += m.nuts;
-      messages.push(`★ ${t.label}${m.count}回クリア！ +${milestoneCoins}G / 野いちご+${m.berries} / 木の実+${m.nuts}`);
+      messages.push(`★ ${t.label}${m.count}回クリア！ +${milestoneCoins}コイン / 野いちご+${m.berries} / 木の実+${m.nuts}`);
     }
   }
   // 2026/12/09 追加: 「旅人の守り」(限定装備)は実り交換の削除に伴い入手先を
@@ -561,6 +571,12 @@ function grantEventChapterRewards(kind: 'wreck' | 'warehouse' | 'station' | 'mar
   }
   if (typeof window.restoreCompostSaveState === 'function') window.restoreCompostSaveState(compostState);
   if (typeof window.coins === 'number') window.coins += coins;
+  // 2026/12/11 追加(獲得台帳): イベントクリア報酬を入場中の獲得として記録する
+  if (typeof window !== 'undefined' && typeof (window as any).recordStageRunCoins === 'function') (window as any).recordStageRunCoins(coins);
+  if (typeof window !== 'undefined' && typeof (window as any).recordStageRunItem === 'function') {
+    (window as any).recordStageRunItem('berries', '野いちご', (compostState.berries || 0) - initialBerries, '🍓');
+    (window as any).recordStageRunItem('harvest:nuts', '木の実', (compostState.nuts || 0) - initialNuts, '🌰');
+  }
   if (typeof window.updateCurrencyUI === 'function') window.updateCurrencyUI();
   if (typeof window.saveGame === 'function') window.saveGame(false);
   return { firstClear, messages };

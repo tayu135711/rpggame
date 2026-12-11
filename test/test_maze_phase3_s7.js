@@ -142,9 +142,9 @@ const findStage7PopcornLanding = loadActualFunction('js/maze-stage7.ts', 'findSt
     /e\.stage7Lured = true/.test(s7Src) && !/\.chaseEvent = true/.test(s7Src.split('attractStage7GrillEnemies')[1] || ''));
   check('網: 踏んだ予告 (ジューッ音・湯気・気づいた表示) がある',
     /grillSizzle/.test(s7Src) && /spawnStage7SteamBurst/.test(s7Src) &&
-    /ジューッ！ 焼けたにおいで敵が気づいた！/.test(s7Src));
+    /ジューッ！ 焼けたにおいでてきが気づいた！/.test(s7Src));
   check('網: 近づいたときの案内が「踏むと寄る」内容',
-    /熱い鉄板だ！ 踏むと ジューッと焼けて 敵が 寄ってくるよ/.test(s7Src));
+    /熱い鉄板だ！ 踏むと ジューッと焼けて てきが 寄ってくるよ/.test(s7Src));
   check('網: 敵の数値 (HP・攻撃) を変える処理が無い',
     !/attractStage7GrillEnemies[\s\S]{0,1500}\.(hp|atk|attack|maxHp)\s*[-+*/]?=/.test(s7Src) &&
     !/updateStage7Gimmicks[\s\S]{0,9000}hp\s*-=/.test(s7Src));
@@ -220,7 +220,7 @@ const findStage7PopcornLanding = loadActualFunction('js/maze-stage7.ts', 'findSt
     stage7CoalOutcome(0.8) === 'enemy' &&
     stage7CoalOutcome(0.99) === 'enemy');
   check('炭掘り: 敵は1体だけ・即戦闘にしない (逃走可)',
-    /煙が 上がって 敵が あらわれた/.test(s7Src) &&
+    /煙が 上がって てきが あらわれた/.test(s7Src) &&
     !/spawnStage7CoalDig[\s\S]{0,2500}triggerEncounter/.test(s7Src));
   check('炭掘り: kind=coal が基盤に定義されている',
     /'coal'/.test(genSrc) && /kind === 'coal'/.test(genSrc));

@@ -169,7 +169,7 @@ function renderFusionShopList() {
             <div class="fusion-cell-sub">Lv.${f.level || 1} ${stars}</div>
           </div>`;
       }).join('')
-    : `<div class="fusion-empty-msg">(なかまが いないよ)</div>`;
+    : `<div class="fusion-empty-msg">（なかまが いないよ）</div>`;
 
   const canExecute = !!(fusionSelectedA && fusionSelectedB && fusionSelectedA !== fusionSelectedB);
 
@@ -292,8 +292,8 @@ function executeFusion() {
   const fighterB = fusionSelectedB;
   if (!fighterA || !fighterB) return;
   if (coins < FUSION_COST_COINS) {
-    if (resultEl) resultEl.textContent = 'コインが たりないよ…';
-    if (fusionShopDialogueEl) fusionShopDialogueEl.textContent = 'おっと、コインが たりないみたいだね…';
+    if (resultEl) resultEl.textContent = 'コインが たりないよ……';
+    if (fusionShopDialogueEl) fusionShopDialogueEl.textContent = 'おっと、コインが たりないみたいだね……';
     return;
   }
 
@@ -323,7 +323,7 @@ function executeFusion() {
     : { maxHp: Math.round(captureBaseHp * 1.15), hp: Math.round(captureBaseHp * 1.15 * 0.8), atk: Math.round(5 + captureBaseHp / 9) };
   const fusedLevel = calcCaptureLevel(fusedRarity, false, (typeof currentStageNo !== 'undefined' ? (currentStageNo ?? undefined) : 1));
   const fused: Fighter = {
-    name:    type.name ?? '(不明)',
+    name:    type.name ?? '（不明）',
     color:   type.color,
     hp:      recruitStats.hp,
     maxHp:   recruitStats.maxHp,
@@ -486,8 +486,8 @@ function showFusionRevealAnimation(
     }
     if (resultNote) {
       resultNote.textContent = isFirstFusionCatch
-        ? 'はじめての なかま……！ あとで図鑑を チェックしよう'
-        : (placedIn === 'box' ? '(パーティがいっぱいなので ボックスへ)' : '');
+        ? 'はじめての なかま……！ あとでずかんを チェックしよう'
+        : (placedIn === 'box' ? '（パーティがいっぱいなので ボックスへ）' : '');
     }
     if (resultBox) {
       resultBox.style.display = 'flex';
@@ -522,7 +522,7 @@ function finalizeFusionResult(
     const fusedIconUrl = (typeof getFighterIconUrl === 'function') ? getFighterIconUrl(fused) : '';
     resultEl.innerHTML = `
       <img src="${fusedIconUrl}" alt="${fused.name}" class="fusion-result-icon">
-      ${fused.name} が うまれた！<br><span style="color:#e0a83a;">${starsFilled}</span>${placedIn === 'box' ? '(パーティがいっぱいなので ボックスへ)' : ''}`;
+      ${fused.name} が うまれた！<br><span style="color:#e0a83a;">${starsFilled}</span>${placedIn === 'box' ? '（パーティがいっぱいなので ボックスへ）' : ''}`;
   }
   showToast(`${fused.name} が うまれた！`);
 

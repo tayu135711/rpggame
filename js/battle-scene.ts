@@ -1071,7 +1071,7 @@ function applyBattleBgImage(stageNo: number, url: string): void {
     battleBgHazePlane = buildBattleBgHazePlane(new THREE.Color(themeC2).getHex());
     if (battleBgHazePlane) battleBgGroup.add(battleBgHazePlane);
   }).catch((err: any) => {
-    console.warn('[battle-bg] 背景イラストの読み込みに失敗しました:', url, err);
+    console.warn('[battle-bg] 背景イラストの読み込みに失敗しました：', url, err);
   });
 }
 
@@ -2814,7 +2814,7 @@ function showAreaDamageSummary(totalDmg: number, targetCount: number): void {
   // 中央の結果テキストで大きく出す。同じ結果を2か所に出すと二重になるため。
   const avg = targetCount > 0 ? Math.round(totalDmg / targetCount) : 0;
   if (typeof window.showBattleResultCentered === 'function') {
-    window.showBattleResultCentered(`全体攻撃！　平均 ${avg} ダメージ`, 'damage');
+    window.showBattleResultCentered(`全体攻撃！ 平均 ${avg} ダメージ`, 'damage');
   }
 }
 

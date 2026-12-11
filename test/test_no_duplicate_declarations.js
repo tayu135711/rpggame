@@ -50,7 +50,7 @@ check('src/main.ts から legacyScripts を取り出せる', !!legacyMatch);
 const scripts = legacyMatch
   ? [...legacyMatch[1].matchAll(/'([^']+)'/g)].map((x) => x[1])
   : [];
-check('読み込み対象が100ファイルある (走査が空振りしていない。2026/12/06 おまつり撤廃で97→96、12/07 釣り大会撤廃で96→95、12/08 クラウドセーブ追加で95→96、12/08 オンライン追加で96→98、12/09 ボスラッシュ20連戦追加で98→99、12/10 無限の島追加で99→100)', scripts.length === 100, String(scripts.length));
+check('読み込み対象が101ファイルある (走査が空振りしていない。2026/12/06 おまつり撤廃で97→96、12/07 釣り大会撤廃で96→95、12/08 クラウドセーブ追加で95→96、12/08 オンライン追加で96→98、12/09 ボスラッシュ20連戦追加で98→99、12/10 無限の島追加で99→100、12/11 獲得台帳追加で100→101)', scripts.length === 101, String(scripts.length));
 
 const seen = new Map(); // 名前 -> [{file, kind}]
 const parseFailures = [];

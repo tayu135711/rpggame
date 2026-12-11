@@ -86,7 +86,7 @@ function stripTsAnnotations(code) {
 
 // ---------- (1) ローディング画面の土台 (modal-manager.ts) ----------
 check('ローディングの文言に battle / stairs がある',
-  modalSrc.includes("battle: { title: '戦闘準備中…'") && modalSrc.includes("stairs: { title: '2かいへ のぼる…'"));
+  modalSrc.includes("battle: { title: '戦闘準備中……'") && modalSrc.includes("stairs: { title: '2かいへ のぼる……'"));
 check('ローディングの文言に fall がある(落とし穴用・dj追加)',
   modalSrc.includes("fall: { title: 'おちた！'") && modalSrc.includes("'battle' | 'stairs' | 'fall'"));
 check('showTransitionLoading / hideTransitionLoading / afterTwoFrames が定義され window 公開されている',
@@ -402,8 +402,8 @@ if (loadingBlock) {
   const fakeTimeout = (fn, ms) => { timeoutCalls.push(ms); fn(); return timeoutCalls.length; };
   const factory = new Function('window', 'document', 'requestAnimationFrame', 'setTimeout', 'clearTimeout', 'performance', 'SCENE_TRANSITION_COPY', code);
   const COPY = {
-    battle: { title: '戦闘準備中…', caption: 'たべものたちが てくてく移動中……' },
-    stairs: { title: '2かいへ のぼる…', caption: '階段を のぼっています……' },
+    battle: { title: '戦闘準備中……', caption: 'たべものたちが てくてく移動中……' },
+    stairs: { title: '2かいへ のぼる……', caption: '階段を のぼっています……' },
     fall: { title: 'おちた！', caption: 'ゆかの下へ ずるずる……' },
     start: { title: 'ゲームの準備中…', caption: 'たべものたちが てくてく移動中……' },
     cooking: { title: '料理のじゅんび中', caption: '食材をもって 厨房へてくてく……' },
@@ -416,7 +416,7 @@ if (loadingBlock) {
   fakeNow = 1000;
   api.showTransitionLoading('battle');
   check('showTransitionLoading(battle) は「戦闘準備中…」と豆知識カードを表示する',
-    titleEl.textContent === '戦闘準備中…' && tipTitleEl.textContent === 'テストの豆知識'
+    titleEl.textContent === '戦闘準備中……' && tipTitleEl.textContent === 'テストの豆知識'
     && captionEl.textContent === 'テストの内容だよ' && tipCardEl._classes.has('has-tip'));
   check('showTransitionLoading は画面を表示状態にする',
     screenEl._classes.has('is-active') && api.isTransitionLoadingVisible() === true);
@@ -451,7 +451,7 @@ if (loadingBlock) {
   fakeNow = 10000;
   api.showTransitionLoading('stairs', { destination: 'ケーキのしま', tipContext: { kind: 'stairs', species: ['チョコドロップ'] } });
   check('showTransitionLoading(stairs) は「2かいへ のぼる…」と行き先を表示する',
-    titleEl.textContent === '2かいへ のぼる…' && destinationEl.textContent === 'ケーキのしま'
+    titleEl.textContent === '2かいへ のぼる……' && destinationEl.textContent === 'ケーキのしま'
     && destinationEl.style.display === '');
   fakeNow = 14000;
   api.hideTransitionLoading();

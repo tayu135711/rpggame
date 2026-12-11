@@ -134,7 +134,7 @@ console.log('== A. プレゼント本体(実走) ==');
   check('プレゼントで tier=1 になる', r1 === true && ctx.fishingRodTier === 1, `tier=${ctx.fishingRodTier}`);
   check('えさが5こ増える', ctx.baitCount === 5, `bait=${ctx.baitCount}`);
   check('受け取り済みフラグが立つ', ctx.storyFlags.takeoRodGifted === true);
-  check('入手トーストが出る', ctx.__calls.toast.some(t => t.includes('つりざお(はじめての)')), ctx.__calls.toast.join(' | '));
+  check('入手トーストが出る', ctx.__calls.toast.some(t => t.includes('つりざお（はじめての）')), ctx.__calls.toast.join(' | '));
   check('セーブされる', ctx.__calls.save >= 1);
   const r2 = ctx.grantTakeoRodGift();
   check('2回目は渡らない(えさも増えない)', r2 === false && ctx.baitCount === 5 && ctx.fishingRodTier === 1);
@@ -491,13 +491,13 @@ console.log('== D. 静的確認 ==');
 check('2段階目は600コイン＋ステージ9', /じょうきゅうの'\)[^\n]*price: 600,[^\n]*unlockStage: 9/.test(fishingSrc) || /price: 600,\s+unlockStage: 9/.test(fishingSrc));
 check('3段階目は2500コイン＋ステージ14', /price: 2500,\s+unlockStage: 14/.test(fishingSrc));
 check('maze-generate の関門文言が差し替わっている',
-  mazeGenSrc.includes('つりざおが無い…島のタケオに 相談してみよう') &&
+  mazeGenSrc.includes('つりざおがない……島のタケオに 相談してみよう') &&
   (mazeGenSrc.match(/島の タケオに 相談してみよう！/g) || []).length === 2 &&
   !mazeGenSrc.includes('どうぐや(スイートポテト)で買ってこよう'));
 check('maze-stage6.ts に竿の購入案内は無い(変更なし)', !mazeStage6Src.includes('どうぐや(スイートポテト)で買ってこよう'));
 check('island-fishing の竿なし案内が差し替わっている',
   (fishingSrc.match(/島の タケオに 相談してみよう！/g) || []).length === 2 &&
-  fishingSrc.includes('つりざおが 無い(タケオにもらえるよ)') &&
+  fishingSrc.includes('つりざおが ない（タケオにもらえるよ）') &&
   !fishingSrc.includes('どうぐやの スイートポテトに 相談してみよう'));
 check('sailing の竿なし案内が差し替わっている',
   sailingSrc.includes('島の タケオに 相談してみよう！') && !sailingSrc.includes('どうぐやの スイートポテトに 相談してみよう'));

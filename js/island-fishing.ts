@@ -45,7 +45,7 @@ function updateFishUI(): void {
   // (getEdibleFishCount があるのに fishFoodCount(=全部の魚)を使っていた)。
   const edible = (typeof getEdibleFishCount === 'function') ? getEdibleFishCount() : food;
   const ringStatusEl = document.getElementById('fishing-ring-status')!;
-  if (ringStatusEl) ringStatusEl.textContent = `食べられる魚: ${edible}　えさ: ${Math.max(0, Number(baitCount || 0))}こ${(typeof consumables !== 'undefined' && consumables.premiumBait > 0) ? `　とくせいえさ: ${consumables.premiumBait}こ` : ''}`;
+  if (ringStatusEl) ringStatusEl.textContent = `食べられる魚： ${edible} えさ： ${Math.max(0, Number(baitCount || 0))}こ${(typeof consumables !== 'undefined' && consumables.premiumBait > 0) ? `　とくせいえさ: ${consumables.premiumBait}こ` : ''}`;
   // 2026/12/09 追加: 釣り画面に今の竿の効果(レア魚倍率・サイズ上乗せ・連釣率など)を出す
   const rodEffectEl = document.getElementById('fishing-rod-effect');
   if (rodEffectEl) {
@@ -241,6 +241,8 @@ window.consumeOneFish = consumeOneFish;
  */
 function grantPinnedFreshFish(name: string): void {
   fishStock.push({ name, ageMs: 0, cold: false, pinnedFresh: true });
+  // 2026/12/11 追加(獲得台帳): 入場中の獲得として記録する
+  if (typeof window !== 'undefined' && typeof (window as any).recordStageRunItem === 'function') (window as any).recordStageRunItem(`fish:${name}`, name, 1, '🐟');
   syncFishCounts();
   if (typeof updateFishUI === 'function') updateFishUI();
 }
@@ -277,11 +279,11 @@ const FISHING_ROD_TIERS = [
   // 最大化していた。600はステージ9時点の「1ステージ分の稼ぎで買える大きな買い物」、
   // 2500は終盤の貯蓄目標として、非常食300コインや節目報酬(3000〜12000)の経済感と釣り合う水準。
   // 1段階目はタケオのプレゼント専用(price 0・店では売らない)。
-  { name: 'つりざお(はじめての)',    price: 0,    unlockStage: 0,  bundledBait: 5, waitMin: 1200, waitMax: 3000, ringSpinMs: 1300, hitDurationMs: 1700, zoneSizeDeg: 70,
+  { name: 'つりざお（はじめての）',    price: 0,    unlockStage: 0,  bundledBait: 5, waitMin: 1200, waitMax: 3000, ringSpinMs: 1300, hitDurationMs: 1700, zoneSizeDeg: 70,
     rareWeightMult: 1,   sizeBonusCm: 0, doubleCatchRate: 0,    splashPower: 1.6, rodColor: 0xc49a4a, reelColor: 0xaaaaaa, lineColor: 0xffffff },
-  { name: 'つりざお(じょうきゅうの)', price: 600,  unlockStage: 9,  bundledBait: 5, waitMin: 900,  waitMax: 2000, ringSpinMs: 1600, hitDurationMs: 2100, zoneSizeDeg: 85,
+  { name: 'つりざお（じょうきゅうの）', price: 600,  unlockStage: 9,  bundledBait: 5, waitMin: 900,  waitMax: 2000, ringSpinMs: 1600, hitDurationMs: 2100, zoneSizeDeg: 85,
     rareWeightMult: 1.5, sizeBonusCm: 4, doubleCatchRate: 0,    splashPower: 2.2, rodColor: 0x3a7bd5, reelColor: 0xdfe6ee, lineColor: 0xffffff },
-  { name: 'つりざお(でんせつの)',    price: 2500, unlockStage: 14, bundledBait: 8, waitMin: 600,  waitMax: 1400, ringSpinMs: 1900, hitDurationMs: 2500, zoneSizeDeg: 100,
+  { name: 'つりざお（でんせつの）',    price: 2500, unlockStage: 14, bundledBait: 8, waitMin: 600,  waitMax: 1400, ringSpinMs: 1900, hitDurationMs: 2500, zoneSizeDeg: 100,
     rareWeightMult: 2.5, sizeBonusCm: 6, doubleCatchRate: 0.10, splashPower: 2.6, rodColor: 0xf2c230, reelColor: 0xf7d774, lineColor: 0xffe98a },
 ];
 
@@ -469,6 +471,8 @@ function addFishingBait(n: number): void {
   const count = Math.max(0, Math.floor(n));
   if (count <= 0) return;
   baitCount += count;
+  // 2026/12/11 追加(獲得台帳): 入場中の獲得として記録する
+  if (typeof window !== 'undefined' && typeof (window as any).recordStageRunItem === 'function') (window as any).recordStageRunItem('bait', '魚のえさ', count, '🎣');
   window.baitCount = baitCount;
   if (typeof updateFishUI === 'function') updateFishUI();
 }
@@ -697,12 +701,15 @@ function addCaughtFishToStock(catchInfo: { name: string; sizeCm: number }, sea =
   tickFish();
   fishStock.push({ name: catchInfo.name, ageMs: 0, cold: false });
   fishCount += 1;
+  // 2026/12/11 追加(獲得台帳): 迷路の釣りゲートで釣った魚も入場中の獲得に入れる
+  if (typeof window !== 'undefined' && typeof (window as any).recordStageRunItem === 'function') (window as any).recordStageRunItem(`fish:${catchInfo.name}`, catchInfo.name, 1, '🐟');
   queueFishRecipeNotice(catchInfo.name, catchInfo.sizeCm);
   lastFishingDoubleCatch = null;
   if (rollFishingDoubleCatch(fishingRodTier)) {
     const second = sea ? pickSeaFishCatch(fishingRodTier) : pickFishCatch(fishingRodTier);
     fishStock.push({ name: second.name, ageMs: 0, cold: false });
     fishCount += 1;
+    if (typeof window !== 'undefined' && typeof (window as any).recordStageRunItem === 'function') (window as any).recordStageRunItem(`fish:${second.name}`, second.name, 1, '🐟');
     lastFishingDoubleCatch = second;
     queueFishRecipeNotice(second.name, second.sizeCm);
   }
@@ -860,7 +867,7 @@ window.isRareFish = isRareFish;
 function showFishCatchCutin(catchInfo: { name: string; sizeCm: number }, onClose?: () => void): void {
   const modal = document.getElementById('fish-catch-modal');
   if (!modal) {
-    showToast(`<span style="color:var(--green);">魚を つった！ 食べられる魚 ${fishFoodCount}ひき</span>`);
+    showToast(`<span style="color:var(--green);">魚を つった！ 食べられる魚 ${fishFoodCount}匹</span>`);
     // 2026/12/09 修正: ダイアログが出せない環境では、順序を保ったまま通知を出す
     fishCatchPresentationOpen = false;
     flushFishRecipeNotices();
@@ -1857,7 +1864,7 @@ function requestStartFishing() {
     // という食い違いが起きていた。実際の判定関数に統一する。
     const shopUnlocked = (typeof window !== 'undefined' && typeof window.isItemShopUnlocked === 'function') ? window.isItemShopUnlocked() : true;
     if (shopUnlocked) {
-      showToast('えさが ない！どうぐやで えさを 買ってこよう！');
+      showToast('えさが ない！ どうぐやで えさを 買ってこよう！');
     } else {
       showToast('えさが ない！ステージを 進めると どうぐやが開くよ。まずは船で ステージに挑戦してみよう！');
     }
@@ -1875,12 +1882,12 @@ function startFishing() {
     return;
   }
   if (!hasAnyFishingBait()) {
-    showToast('えさが ない！どうぐやで えさを 買ってこよう！');
+    showToast('えさが ない！ どうぐやで えさを 買ってこよう！');
     return;
   }
   // 2026/12/03 変更: えさの消費は spendFishingBait にまとめた(迷路側と同じ入口)。
   if (!spendFishingBait(1)) {
-    showToast('えさが ない！どうぐやで えさを 買ってこよう！');
+    showToast('えさが ない！ どうぐやで えさを 買ってこよう！');
     return;
   }
 
@@ -1949,7 +1956,7 @@ function openFishingRingUI(rod: any, onResult: (success: boolean) => void, catch
   if (!modal || !ringEl || typeof createTimingRing !== 'function') { onResult(true); return; } // 保険: UI/部品が無ければ即成功にして遊びを止めない
 
   // レア魚がかかったときは、種名は出さずに「おおきなもの」とだけ匂わせる(釣り上げる楽しみは残す)
-  if (promptEl) promptEl.textContent = (catchInfo && isRareFish(catchInfo.name)) ? 'おおきな ものが かかった…！ 今だ！' : '…きた！ 今だ！';
+  if (promptEl) promptEl.textContent = (catchInfo && isRareFish(catchInfo.name)) ? 'おおきな ものが かかった……！ 今だ！' : '……きた！ 今だ！';
   if (wrapEl) wrapEl.style.display = 'flex';
   if (actionEl) actionEl.style.opacity = '1';
   modal.style.display = 'block';
@@ -2016,10 +2023,10 @@ function landFish(success: boolean, catchInfo?: { name: string; sizeCm: number }
 function putFishInFridgeAndRefresh(): void {
   const n = putFishInFridge();
   if (n <= 0) {
-    showToast('冷蔵庫に入れる魚は いないよ');
+    showToast('れいぞうこに入れる魚は いないよ');
     return;
   }
-  showToast(`魚を ${n}ひき 冷蔵庫に入れた。傷みが ゆっくりになるよ(止まるわけじゃないよ)`, { duration: 3200 });
+  showToast(`魚を ${n}匹 冷蔵庫に入れた。傷みが ゆっくりになるよ（止まるわけじゃないよ）`, { duration: 3200 });
   updateFishUI();
   if (typeof updateInventoryUI === 'function') updateInventoryUI();
   if (typeof saveGame === 'function') saveGame(false);
@@ -2033,7 +2040,7 @@ function discardSpoiledFishAndRefresh(): void {
     showToast('すてる魚は いないよ');
     return;
   }
-  showToast(`傷んだ魚を ${n}ひき すてた`);
+  showToast(`傷んだ魚を ${n}匹 すてた`);
   updateFishUI();
   if (typeof updateInventoryUI === 'function') updateInventoryUI();
   if (typeof saveGame === 'function') saveGame(false);
@@ -2051,7 +2058,7 @@ function showFishSpoilHintOnce(): void {
     // 釣り直後に出航・戦闘・別画面へ移った場合、古い島専用案内を
     // その画面へ持ち込まない。フラグは保存済みなので、表示を見逃しても再発しない。
     if (!islandOverlayOpen) return;
-    showToast('魚は 時間が たつと 傷むよ。「もちもの」の 冷蔵庫に 入れておくと、傷みが ゆっくりになる！', { duration: 5200 });
+    showToast('魚は 時間が たつと 傷むよ。「もちもの」の れいぞうこに 入れておくと、傷みが ゆっくりになる！', { duration: 5200 });
   }, 2500);
   if (typeof saveGame === 'function') saveGame(false);
 }
@@ -2096,13 +2103,13 @@ function updateFishingProximity() {
     // 2026/12/09 修正: 釣果演出(飛翔→結果ダイアログ)の最中は待機プロンプトを出さない
     fishingTalkHintEl.style.display = (near && fishingState === 'idle' && !fishCatchPresentationOpen && !shouldHideIslandTalkHints()) ? 'block' : 'none';
     if (fishingRodTier <= 0) {
-      fishingTalkHintEl.textContent = 'つりざおが 無い(タケオにもらえるよ)';
+      fishingTalkHintEl.textContent = 'つりざおが ない（タケオにもらえるよ）';
     } else if (!hasAnyFishingBait()) {
-      fishingTalkHintEl.textContent = 'えさが 無い(どうぐやで 買えるよ)';
+      fishingTalkHintEl.textContent = 'えさが ない（どうぐやで 買えるよ）';
     } else {
       // 2026/12/03 修正: ヒントの「食べられる魚」も傷んだ魚を含まない数にする
       const edibleHint = (typeof getEdibleFishCount === 'function') ? getEdibleFishCount() : fishFoodCount;
-      fishingTalkHintEl.textContent = `${interactKeyLabel()} で つりを する（えさ ${baitCount}こ・食べられる魚 ${edibleHint}ひき）`;
+      fishingTalkHintEl.textContent = `${interactKeyLabel()} で つりを する（えさ ${baitCount}こ・食べられる魚 ${edibleHint}匹）`;
     }
   }
 
@@ -2121,7 +2128,7 @@ function updateFishingProximity() {
     if (isAnyIslandConfirmOpen()) return; // 2026/08/11 追加: 他の確認ダイアログと重ねて出さない
     // 2026/12/03 追加: クールダウン中にZを押しても何も起きず、壊れたように見えていたので一言出す
     if (performance.now() < fishingCooldownUntil) {
-      showToast('つりの じゅんびちゅう… もうすこし まってね');
+      showToast('つりの じゅんびちゅう…… もうすこし まってね');
       return;
     }
     requestStartFishing();

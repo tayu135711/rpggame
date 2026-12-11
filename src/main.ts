@@ -13,6 +13,7 @@ const legacyScripts = [
   'js/vendor/CopyShader.js', 'js/vendor/LuminosityHighPassShader.js',
   'js/vendor/UnrealBloomPass.js', 'js/vendor/GLTFLoader.js', 'js/timing-ring.ts', 'js/runtime-lifecycle.ts', // 共通ライフサイクル基盤
   'js/config.ts',
+  'js/stage-run-loot.ts', // 2026/12/11 追加: ステージ入場中の獲得台帳 (クリア結果の一覧表示)
   'js/confirm-dialog.ts', // 2026/09/01 追加: 汎用「はい/いいえ」確認ダイアログ。どのファイルからも使えるよう早めに読み込む
   'js/modal-manager.ts',
   'js/audio.ts', 'js/voice.ts', 'js/story.ts', 'js/models-common.ts', 'js/models-trainer.ts', 'js/models-blocky-hero.ts', 'js/models-villagers.ts',

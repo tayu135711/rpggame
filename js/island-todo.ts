@@ -446,7 +446,7 @@ function renderTodoBook(): void {
   const claimable = entries.reduce((sum, entry) => sum + entry.tiers.filter(tier => isTodoTierClaimable(entry, tier)).length, 0);
   updateTodoAttentionBadge();
   // 「いまの目標」= ロックでなく全段受取済みでない目標、「達成」= 全段受取済みの目標 (2026/12/09 定義)
-  todoSummary.textContent = `いまの目標 ${active}件　・　達成 ${done}件` + (claimable > 0 ? `　・　受取できる報酬 ${claimable}件` : '');
+  todoSummary.textContent = `いまの目標 ${active}件 ・ 達成 ${done}件` + (claimable > 0 ? ` ・ 受取できる報酬 ${claimable}件` : '');
   todoList.innerHTML = entries.map(entry => {
     const icon = entry.state === 'done' ? '✓' : entry.state === 'locked' ? '🔒' : '！';
     const className = `todo-entry ${entry.state}`;

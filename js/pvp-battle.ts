@@ -117,6 +117,8 @@ interface PvpSkill {
   cleanseSelf?: boolean;
   /** 技のモーション (通常戦闘の SkillDef.motion。演出専用で数値には影響しない) */
   motion?: string;
+  /** 爆発系の技か (演出専用) */
+  explosion?: boolean;
 }
 
 interface PvpFighter {

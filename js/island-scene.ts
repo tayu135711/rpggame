@@ -1719,7 +1719,7 @@ function talkToMukimukiMan(): void {
     && !(typeof hasAllProteinCompanions === 'function' && hasAllProteinCompanions())) {
     const missing = getMissingProteinCompanions();
     const lines = ((STORY && STORY.mukimukiProteinHint) || []).map((l: any) => ({
-      name: l.name, text: String(l.text).replace('%MISSING%', missing.join('・') || 'タンパク質の仲間'),
+      name: l.name, text: String(l.text).replace('%MISSING%', missing.join('・') || 'たんぱく質の仲間'),
     }));
     if (lines.length) { showDialogueOnce('seenMukimukiProteinHint', lines); return; }
   }
@@ -1887,13 +1887,13 @@ function showMukimukiExpansionOffer(): void {
   showDialogue(STORY.mukimukiExpansionOffer, () => {
     if (coinsNow < price) {
       showDialogue([
-        { name: 'ムキムキマン', text: `……おっと、今の所持金は ${coinsNow}G だな。${price}G 貯まったら、また声をかけてくれ！` },
+        { name: 'ムキムキマン', text: `……おっと、今の所持金は ${coinsNow}コイン だな。${price}コイン 貯まったら、また声をかけてくれ！` },
       ]);
       return;
     }
     if (typeof openConfirmDialog === 'function') {
       openConfirmDialog({
-        message: `島の拡張Dを ${price}G で買う？ 島の半径が広がって、デコスポットが3か所増えるよ！（所持金: ${coinsNow}G）`,
+        message: `島の拡張Dを ${price}コイン で買う？ 島の半径が広がって、デコスポットが3か所増えるよ！（所持金： ${coinsNow}コイン）`,
         yesLabel: '広げる',
         noLabel: 'やめる',
         initialFocus: 'no',
@@ -1944,17 +1944,17 @@ function showMukimukiExpansionOfferE(): void {
   const coinsNow = (typeof coins === 'number') ? coins : 0;
   showDialogue([
     { name: 'ムキムキマン', text: 'おう！ ちょうどいいところに来たな。島をもっと広げたくないか？' },
-    { name: 'ムキムキマン', text: '今度は南の浜辺だ！ 5000G で島を広げて、ヤシの木の生えた浜辺を作ってやるぜ！ 新しいデコスポットも増えるぞ！' },
+    { name: 'ムキムキマン', text: '今度は南の浜辺だ！ 5000コイン で島を広げて、ヤシの木の生えた浜辺を作ってやるぜ！ 新しいデコスポットも増えるぞ！' },
   ], () => {
     if (coinsNow < price) {
       showDialogue([
-        { name: 'ムキムキマン', text: `……おっと、今の所持金は ${coinsNow}G だな。${price}G 貯まったら、また声をかけてくれ！` },
+        { name: 'ムキムキマン', text: `……おっと、今の所持金は ${coinsNow}コイン だな。${price}コイン 貯まったら、また声をかけてくれ！` },
       ]);
       return;
     }
     if (typeof openConfirmDialog === 'function') {
       openConfirmDialog({
-        message: `島の拡張Eを ${price}G で買う？ 島の半径が広がって、南の浜辺とデコスポットが3か所増えるよ！（所持金: ${coinsNow}G）`,
+        message: `島の拡張Eを ${price}コイン で買う？ 島の半径が広がって、南の浜辺とデコスポットが3か所増えるよ！（所持金： ${coinsNow}コイン）`,
         yesLabel: '広げる',
         noLabel: 'やめる',
         initialFocus: 'no',
@@ -2009,17 +2009,17 @@ function showMukimukiExpansionOfferF(): void {
   const coinsNow = (typeof coins === 'number') ? coins : 0;
   showDialogue([
     { name: 'ムキムキマン', text: 'おう！ いよいよ最後の工事だな。島の北側に、夕日の入り江を作ってやるぜ！' },
-    { name: 'ムキムキマン', text: '10000G で島をいちばん広くできる。パラソルつきの浜辺と、新しいデコスポットが3か所ついてくるぞ！' },
+    { name: 'ムキムキマン', text: '10000コイン で島をいちばん広くできる。パラソルつきの浜辺と、新しいデコスポットが3か所ついてくるぞ！' },
   ], () => {
     if (coinsNow < price) {
       showDialogue([
-        { name: 'ムキムキマン', text: `……おっと、今の所持金は ${coinsNow}G だな。${price}G 貯まったら、また声をかけてくれ！` },
+        { name: 'ムキムキマン', text: `……おっと、今の所持金は ${coinsNow}コイン だな。${price}コイン 貯まったら、また声をかけてくれ！` },
       ]);
       return;
     }
     if (typeof openConfirmDialog === 'function') {
       openConfirmDialog({
-        message: `島の拡張Fを ${price}G で買う？ 島が最大まで広がって、夕日の入り江とデコスポットが3か所増えるよ！（所持金: ${coinsNow}G）`,
+        message: `島の拡張Fを ${price}コイン で買う？ 島が最大まで広がって、夕日の入り江とデコスポットが3か所増えるよ！（所持金： ${coinsNow}コイン）`,
         yesLabel: '広げる',
         noLabel: 'やめる',
         initialFocus: 'no',

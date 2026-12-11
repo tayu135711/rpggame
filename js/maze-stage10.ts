@@ -73,7 +73,19 @@ function buildAltarPlaque(lines: { text: string; size: number; color: string }[]
   });
   const texture = new THREE.CanvasTexture(canvas);
   texture.needsUpdate = true;
-  return new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: texture, transparent: true }));
+  // 2026/12/11 修正(実機指摘「離れて戻ると物体がおかしい」): 額は片面だけの板だったため、
+  // 鳥居の北側(本殿側)から見ると額が消え、鳥居が壊れた枠のように見えていた。
+  // 表と裏の両面に板を貼り、どちらから見ても読める額にする(裏は反転して貼るので文字は正しく読める)。
+  const mat = new THREE.MeshBasicMaterial({ map: texture, transparent: true });
+  const front = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+  front.position.z = 0.012;
+  const back = new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat);
+  back.position.z = -0.012;
+  back.rotation.y = Math.PI;
+  const board = new THREE.Group();
+  board.add(front);
+  board.add(back);
+  return board;
 }
 
 /**
@@ -130,9 +142,9 @@ function buildAltarExGate(exIdx: number): any {
   const kasagi = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.26, 0.36), darkMat);
   kasagi.position.set(0, 3.5, 0); kasagi.castShadow = true; g.add(kasagi);
   const shimaki = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.18, 0.3), pillarMat);
-  shimaki.position.set(0, 3.27, 0); g.add(shimaki);
+  shimaki.position.set(0, 3.27, 0); shimaki.castShadow = true; g.add(shimaki);
   const nuki = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.14, 0.14), pillarMat);
-  nuki.position.set(0, 2.75, 0); g.add(nuki);
+  nuki.position.set(0, 2.75, 0); nuki.castShadow = true; g.add(nuki);
 
   // 額(名札): EX番号・ボス名・いま何ができるか
   const costText = (typeof EX_STAGE_PROOF_COST !== 'undefined') ? EX_STAGE_PROOF_COST : 1;
@@ -158,6 +170,7 @@ function buildAltarExGate(exIdx: number): any {
   [-0.9, 0.9].forEach(x => {
     const post = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.22, 0.12), darkMat);
     post.position.set(x, 3.74, 0.02);
+    post.castShadow = true;
     g.add(post);
   });
 
@@ -168,6 +181,9 @@ function buildAltarExGate(exIdx: number): any {
     new THREE.MeshStandardMaterial({ color: ringColor, emissive: unlocked ? ringColor : 0x000000, emissiveIntensity: unlocked ? 0.8 : 0, roughness: 0.6 })
   );
   ring.position.y = 0.05;
+  // 2026/12/11 追加(実機指摘): 台座が影を受けないと、ボスの影が台座を素通りして床に落ち、
+  // 台座が浮いて見えた。影を受けるようにして接地感を出す。
+  ring.receiveShadow = true;
   g.add(ring);
 
   // 中のボス(解放するまではシルエット)
@@ -271,6 +287,9 @@ function refreshAltarGateVisual(exIdx: number) {
     scene.remove(gate.mesh);
     const di = stageDecorations.indexOf(gate.mesh);
     if (di !== -1) stageDecorations.splice(di, 1);
+    // 2026/12/11 修正: 作り直しのたびに古い鳥居のジオメトリ・材質・額テクスチャが
+    // GPU側に残り続けていた。片付けの共通処理で解放する(再入場の作り直しでも同じ)。
+    if (typeof disposeStageGeometry === 'function') disposeStageGeometry(gate.mesh);
   }
   const mesh = buildAltarExGate(exIdx);
   mesh.position.set(gate.x, 0, gate.z);
@@ -373,6 +392,10 @@ let altarReturnTimeoutId: ReturnType<typeof setTimeout> | null = null;
 function setupStage10() {
   clearAltarUnlockEffects(); // 祭壇を作り直す前に、残っている光の輪を片付ける
   altarGod = null; // 神様の球も作り直すので、いったん参照を外す
+  // 2026/12/11 追加(試練まわりの仕様衝突点検): 試練7つクリア済みでステージ11が
+  // 未解放のままのセーブでも、祭壇に入った時点で解放状態を記録に合わせる
+  // (本殿の額・神様の解放会話が実態と食い違わないように)。
+  if (typeof (window as any).reconcileFeatureFlagUnlocks === 'function') (window as any).reconcileFeatureFlagUnlocks();
   (window as any).exBossReturnPending = false;
   captureUsesLeft = MAX_CAPTURE_USES;
   setRaftVisual(false); // 他ステージから戻ってきた場合に備えてイカダを外す
@@ -538,13 +561,13 @@ function updateAltarInfoPanel(nearIdx: number | null) {
     } else {
       status = '鍵がかかっている'; action = `証が たりない（ステージを クリアすると 証が もらえる）`;
     }
-    html = `<div class="altar-info-name">試練${nearIdx + 1}　${st.unlocked ? ex.name : 'ステージ' + ex.baseStage + 'の ボスの 強化版'}<span class="altar-info-status">　${status}</span></div>`
+    html = `<div class="altar-info-name">試練${nearIdx + 1} ${st.unlocked ? ex.name : 'ステージ' + ex.baseStage + 'の ボスの 強化版'}<span class="altar-info-status"> ${status}</span></div>`
          + `<div class="altar-info-action">${action}</div>`
-         + `<div class="altar-info-goal"><span class="icon-proof" title="証"></span> <b>${proofs}</b>こ　／　${getAltarGoalText()}</div>`;
+         + `<div class="altar-info-goal"><span class="icon-proof" title="証"></span> <b>${proofs}</b>こ ／ ${getAltarGoalText()}</div>`;
   } else {
-    html = `<div class="altar-info-name">試練の祭壇<span class="altar-info-status">　証を${EX_STAGE_PROOF_COST}つ ささげると、鳥居の強化ボスに いどめる</span></div>`
+    html = `<div class="altar-info-name">試練の祭壇<span class="altar-info-status"> 証を${EX_STAGE_PROOF_COST}つ ささげると、鳥居の強化ボスに いどめる</span></div>`
          + `<div class="altar-info-action">鳥居に ちかづいて ${interactKeyLabel()} で しらべよう</div>`
-         + `<div class="altar-info-goal"><span class="icon-proof" title="証"></span> <b>${proofs}</b>こ　／　${getAltarGoalText()}</div>`;
+         + `<div class="altar-info-goal"><span class="icon-proof" title="証"></span> <b>${proofs}</b>こ ／ ${getAltarGoalText()}</div>`;
   }
   if (html !== altarInfoLastHtml) { el.innerHTML = html; altarInfoLastHtml = html; }
   el.style.display = 'block';
@@ -603,7 +626,7 @@ function openAltarGatePrompt(exIdx: number) {
   let label, desc, action;
 
   if (st.unlocked) {
-    label = st.cleared ? `${ex.name}に もう一度 いどみますか？` : `${ex.name}が まちうけている…！ いどみますか？`;
+    label = st.cleared ? `${ex.name}に もう一度 いどみますか？` : `${ex.name}が まちうけている……！ いどみますか？`;
     desc  = 'かてば きんの たからばこが てにはいる';
     // 2026/12/04 移植時調整: 旧ラインでは「試練の間」に入る時に神様の一言が出た。現行には試練の間が
     // 無いため、祭壇の鳥居から挑戦する時(アリーナ入場直後)に声が響く形にした。
@@ -611,10 +634,10 @@ function openAltarGatePrompt(exIdx: number) {
     action = () => { enterExArena(exIdx); showAltarGodTrialLine(); };
   } else if (stageProofs >= EX_STAGE_PROOF_COST) {
     label = `証を${EX_STAGE_PROOF_COST}つ ささげて「EX${exIdx + 1}（ステージ${ex.baseStage}のボスの強化版）」を かいほうしますか？`;
-    desc  = `のこりの証: ${stageProofs}こ (一度かいほうすれば ずっと挑戦できます)`;
+    desc  = `のこりの証： ${stageProofs}こ （一度かいほうすれば ずっと挑戦できます）`;
     action = () => unlockExStage(exIdx);
   } else {
-    showToast('証が たりない…ステージを クリアして 手に入れよう');
+    showToast('証が たりない……ステージを クリアして 手に入れよう');
     return;
   }
 
@@ -628,7 +651,7 @@ function openAltarGatePrompt(exIdx: number) {
 
 /** 証を1つ消費してEXステージを解放する(以後ずっと解放されたまま) */
 function unlockExStage(exIdx: number) {
-  if (stageProofs < EX_STAGE_PROOF_COST) { showToast('証が たりない…'); return; }
+  if (stageProofs < EX_STAGE_PROOF_COST) { showToast('証が たりない……'); return; }
   const ex = EX_STAGES[exIdx];
   const st = exStageState[exIdx];
   if (!ex || !st) return;

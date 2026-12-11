@@ -24,7 +24,7 @@ https://github.com/tayu135711/rpggame
 - BGM: 創作堂さくら紅葉（https://yukizakura.net/）（彼方サーバー・坂田白）
 - BGM: PeriTune（https://peritune.com/）
 - 3Dモデル・効果音: Kenney（https://www.kenney.nl/）
-- 効果音・声素材: 効果音ラボ（https://soundeffect-lab.info/）
+- 効果音・声素材：効果音ラボ（https://soundeffect-lab.info/）
 - タケオの声: 制作者本人
 
 曲ごとの出どころはソースリポジトリの `docs/music-credits.md`、効果音は `docs/se-credits.md` にまとめています。

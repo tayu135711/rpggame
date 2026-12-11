@@ -212,7 +212,7 @@ function updateBossRushIndicator(): void {
   // window.battleState は戦闘開始直後の再同期より前に呼ばれるため、実体の battleState を見る
   const inBattle = typeof battleState !== 'undefined' && !!battleState;
   if (bossRushRun.active && inBattle) {
-    el.textContent = `⚔️ ${bossRushRun.fightIndex + 1}戦目 / ${BOSS_RUSH_TOTAL_FIGHTS}　${bossRushBossName(bossRushRun.fightIndex)}`;
+    el.textContent = `⚔️ ${bossRushRun.fightIndex + 1}戦目 / ${BOSS_RUSH_TOTAL_FIGHTS} ${bossRushBossName(bossRushRun.fightIndex)}`;
     el.style.display = 'block';
   } else {
     el.style.display = 'none';
@@ -296,6 +296,8 @@ function spawnBossRushFight(fightIndex: number): void {
 function beginBossRushRun(): void {
   if (!isBossRushUnlocked()) return;
   bossRushRun = { active: true, fightIndex: 0, wins: 0 };
+  // 2026/12/11 追加(獲得台帳): 20連戦中の獲得も制覇時に一覧で出す
+  if (typeof window !== 'undefined' && typeof (window as any).beginStageRunLedger === 'function') (window as any).beginStageRunLedger({ kind: 'bossRush', stageNo: null, label: 'ボスラッシュ20連戦' });
   currentMapMode = 'bossArena';
   setupBossRushArena();
   if (typeof closeIslandOverlay === 'function') closeIslandOverlay();
@@ -310,6 +312,7 @@ function bossRushGrantMilestone(wins: number): number {
   if (bossRushRecord.claimedMilestones.includes(wins)) return 0;
   bossRushRecord.claimedMilestones.push(wins);
   if (typeof window.coins === 'number') window.coins += milestone.coins;
+  if (typeof window !== 'undefined' && typeof (window as any).recordStageRunCoins === 'function') (window as any).recordStageRunCoins(milestone.coins);
   // 2026/12/10 修正(設定の効き点検): 節目コインが島の通貨表示に反映されていなかった
   if (typeof window.updateCurrencyUI === 'function') window.updateCurrencyUI();
   return milestone.coins;
@@ -334,6 +337,8 @@ function finishBossRushRun(reason: 'clear' | 'wipe' | 'interrupt'): void {
   const wins = bossRushRun.wins;
   if (wins > bossRushRecord.bestStreak) bossRushRecord.bestStreak = wins;
   bossRushRun = { active: false, fightIndex: 0, wins: 0 };
+  // 制覇以外では獲得一覧を出さない
+  if (reason !== 'clear' && typeof window !== 'undefined' && typeof (window as any).discardStageRunLedger === 'function') (window as any).discardStageRunLedger();
   updateBossRushIndicator();
   saveBossRushRecord();
   if (reason === 'clear') {
@@ -341,7 +346,7 @@ function finishBossRushRun(reason: 'clear' | 'wipe' | 'interrupt'): void {
   } else if (reason === 'wipe') {
     if (typeof showToast === 'function') showToast(`20連戦は ${wins}連勝で終わった。最高記録は ${bossRushRecord.bestStreak}連勝`);
   } else {
-    if (typeof showToast === 'function') showToast(`20連戦の挑戦を終えた(${wins}連勝)。最高記録は ${bossRushRecord.bestStreak}連勝`);
+    if (typeof showToast === 'function') showToast(`20連戦の挑戦を終えた（${wins}連勝）。最高記録は ${bossRushRecord.bestStreak}連勝`);
   }
 }
 
@@ -371,6 +376,11 @@ function onBossRushVictory(e: any): void {
       }
       finishBossRushRun('clear');
       if (typeof openIslandOverlay === 'function') openIslandOverlay();
+      // 2026/12/11 追加(獲得台帳): 制覇時は20連戦中の獲得をステージクリアと同じ一覧で出す
+      if (typeof window !== 'undefined' && typeof (window as any).finishStageRunLedger === 'function' && typeof (window as any).showStageClearResultModal === 'function') {
+        const loot = (window as any).finishStageRunLedger();
+        setTimeout(() => (window as any).showStageClearResultModal(loot, 'ボスラッシュ20連戦', undefined, 'とじる'), 700);
+      }
       return;
     }
     // 次の戦いへ。少し間を置いてから出現させる(結果表示と重ならないように)

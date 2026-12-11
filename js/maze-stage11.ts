@@ -80,7 +80,7 @@ function setupStage11() {
     const grid      = generateMaze(MAZE_COLS, MAZE_ROWS);
     const bossCell   = findFarthestCell(grid, MAZE_COLS, MAZE_ROWS);
     braidMaze(grid, MAZE_COLS, MAZE_ROWS);
-    resetExploration(grid, 'ステージ11 (？？？)');
+    resetExploration(grid, 'ステージ11 (？？？)', 0, 0, [bossCell]);
 
     // 壁を配置
     for (let r = 0; r < MAZE_ROWS; r++) {
@@ -196,8 +196,8 @@ function setupStage11() {
       const r = Math.floor(Math.random() * MAZE_ROWS);
       const c = Math.floor(Math.random() * MAZE_COLS);
       spawnTorch(
-        cellToWorldX(c) + (Math.random() - 0.5) * 1.6,
-        cellToWorldZ(r) + (Math.random() - 0.5) * 1.6
+        cellToWorldX(c) + decorJitterAxis(grid, r, c, 'x', 1.6, 0.2),
+        cellToWorldZ(r) + decorJitterAxis(grid, r, c, 'z', 1.6, 0.2)
       );
     }
 

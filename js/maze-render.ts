@@ -801,7 +801,7 @@ if (btnMinimapZoomClose) {
 }
 
 /** ステージ開始時に呼び出す。探索状況をリセットしてミニマップを表示する */
-function resetExploration(grid: MazeCell[][], stageLabel: string, startR: number = 0, startC: number = 0): void {
+function resetExploration(grid: MazeCell[][], stageLabel: string, startR: number = 0, startC: number = 0, hotspots: Array<{ r: number; c: number }> = []): void {
   currentMazeGrid = grid;
   // 2026/12/09 追加: わな配置が階数を使うため、ラベルから階数を記録する
   currentMazeFloorIdx = (stageLabel && stageLabel.indexOf('2かい') >= 0) ? 1 : 0;
@@ -815,11 +815,13 @@ function resetExploration(grid: MazeCell[][], stageLabel: string, startR: number
   if (minimapWrapEl) minimapWrapEl.style.display = 'flex';
   renderMinimap();
   // 2026/12/03 追加(dh): 動くチョコ壁を置く(対象ステージのみ。グリッドから通路の狭所を探す)
-  if (typeof spawnMovingChocolateWallsForStage === 'function') spawnMovingChocolateWallsForStage(grid, startR, startC);
+  // 2026/12/11 修正(配置重なり): 実ゴール/固定宝箱セル(hotspots)を渡し、
+  // 驚き要素・夜の宝箱・動くチョコ壁が門や固定宝箱へ重ならないようにする
+  if (typeof spawnMovingChocolateWallsForStage === 'function') spawnMovingChocolateWallsForStage(grid, startR, startC, hotspots);
   // 2026/12/03 追加(dj): 驚き要素5つを置く(対象ステージのみ。ラベルで階数を判定する)
-  if (typeof spawnSurpriseElementsForStage === 'function') spawnSurpriseElementsForStage(grid, startR, startC, stageLabel);
+  if (typeof spawnSurpriseElementsForStage === 'function') spawnSurpriseElementsForStage(grid, startR, startC, stageLabel, hotspots);
   // 2026/12/03 追加(dk): 夜だけの宝箱を置く(夜の時間帯だけ。対象ステージのみ)
-  if (typeof spawnNightChestForStage === 'function') spawnNightChestForStage(grid, startR, startC, stageLabel);
+  if (typeof spawnNightChestForStage === 'function') spawnNightChestForStage(grid, startR, startC, stageLabel, hotspots);
   // わな4種は beginMazePlacement の最後で台帳を使って置く(ここでは置かない)
 }
 

@@ -544,7 +544,7 @@ console.log('--- 配線 ---');
 check('main.ts のフィールド探索分岐から updateMovingChocolateWalls(dt) を呼んでいる',
   mainSrc.includes('updateMovingChocolateWalls(dt)'));
 check('maze-render.ts の resetExploration() から spawnMovingChocolateWallsForStage() を呼んでいる',
-  renderSrc.includes('spawnMovingChocolateWallsForStage(grid, startR, startC)'));
+  renderSrc.includes('spawnMovingChocolateWallsForStage(grid, startR, startC, hotspots)'));
 check('maze-generate.ts の clearStageObjects() から clearMovingChocolateWalls() を呼んでいる',
   mazeSrc.includes('clearMovingChocolateWalls()'));
 check('audio.ts に SFX.chocoRumble(ゴゴゴ音)がある', /chocoRumble\(\)\s*\{/.test(audioSrc));

@@ -69,7 +69,14 @@ for (const name of ['katana_swing', 'katana_multi', 'iai']) {
 
 // 6. 振り音の音量は打撃音より控えめ
 check('振り音の音量が控えめ(0.5以下)',
-  /playSample\('katanaSwing', 0\.48/.test(audio) && /playSample\('katanaMulti', 0\.5/.test(audio));
+  /playSample\('katanaSwing', 0\.48/.test(audio) && /playSample\('katanaMulti', 0\.42/.test(audio));
+
+// 6b. 2026/12/11 音の仕上げ: 刀音は斬撃系モーションだけ、ブレス・弾では振り音を鳴らさない
+check('刀音は斬撃系(slash/thrust/smash)だけ',
+  /type === 'slash'/.test(audio) && /type === 'thrust'/.test(audio) && /type === 'smash'/.test(audio)
+  && /type === 'breath' \|\| type === 'bolt'\) return/.test(audio));
+check('同じ実音源の再発火は前の音を止める', /stealSampleVoice\(name\)/.test(audio));
+check('属性音は400ms以内の再発火を止める', /lastElementCastAt\[element\]/.test(audio));
 
 // 7. 協力の連携攻撃(2026/12/09 横展開): 打撃音・会心音・大きな打撃音を二重に鳴らさない
 //    突撃の打撃音は triggerHitReaction、会心音は showDamagePopup 経由、

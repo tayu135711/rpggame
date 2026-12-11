@@ -88,6 +88,19 @@ for (const [file, id, label] of safeConfirms) {
     block.slice(0, 200));
 }
 {
+  // 2026/12/11 実機動画: 村のぶきやで購入確認が店の後ろに隠れ「いま 確認中だよ」だけ出た。
+  // 店の重なり順は確認ダイアログ(--z-confirm)より下に保ち、店を閉じるときは確認も取り消す。
+  const vtSrc = read('js/village-town.ts');
+  const shopEl = vtSrc.slice(vtSrc.indexOf("el.id = 'village-shop-modal'"), vtSrc.indexOf("el.id = 'village-shop-modal'") + 700);
+  check('村の店は確認ダイアログより下の層に置く(z-index:300に戻さない)',
+    shopEl.includes('z-index:calc(var(--z-modal) + 5)') && !shopEl.includes('z-index:300;'));
+  const closeFn = vtSrc.slice(vtSrc.indexOf('function vtCloseShop'), vtSrc.indexOf('function vtCloseShop') + 500);
+  check('店を閉じるときは村の購入確認を取り消す(確認だけ残らない)',
+    closeFn.includes("closeConfirmDialog('village-buy-confirm')"));
+  check('確認表示中のEscapeは確認側に任せ店を閉じない',
+    vtSrc.includes('confirmDialogOpen) vtCloseShop()'));
+}
+{
   const saveSrc = read('js/save.ts');
   const i = saveSrc.indexOf('選択したセーブデータを読み込みますか');
   const block = saveSrc.slice(i, i + 700);

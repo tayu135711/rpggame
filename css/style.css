@@ -2246,6 +2246,11 @@ body #battle-actions {
   white-space: nowrap;
   cursor: help;
 }
+/* 2026/12/11 追加(バフ・デバフの見分け): 色(青=バフ/赤=デバフ)に加え形でも区別する。
+   バフは丸い札(999px)、デバフは角のある札(3px+太い枠)。能力の向きは ▲/▼ でも示す */
+.status-badge-buff { border-radius: 999px; }
+.status-badge-debuff { border-radius: 3px; border-width: 2px; }
+.status-badge-dir { font-size: 12px; line-height: 1; }
 .status-badge::after {
   content: attr(data-status-detail);
   position: absolute;
@@ -2287,6 +2292,11 @@ body #battle-actions {
   display:inline-flex; align-items:center; justify-content:center;
   white-space: nowrap;
 }
+/* 2026/12/11 追加: デバフの残りターン札も角型にして形をそろえる */
+.status-badge-debuff .status-badge-turns { border-radius: 3px; }
+/* 2026/12/11 追加: 味方カードでは「あと○」の数字が切れないよう、残りターン札は縮めない */
+.ally-card > .status-badges .status-badge { max-width: 100%; }
+.ally-card > .status-badges .status-badge-turns { flex: none; }
 .status-badges.compact { margin-top: 3px; justify-content: center; }
 .status-badges.compact .status-badge { font-size: var(--fs-xs); padding: 0 4px; }
 #enemy-status-badges { justify-content: center; margin-top: 4px; }
@@ -3360,6 +3370,25 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   position: static;
   padding: 0;
   inset: auto;
+}
+
+/* つぎの目的バナー (2026/12/11 追加): 次のステージ・次に開く島の条件・やること帳 */
+.stage-select-objective {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-bottom: 10px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: var(--c-amber-50);
+  border: 2px solid var(--c-amber-300);
+  color: var(--c-brown-950);
+  font-size: 13px;
+  font-weight: bold;
+  line-height: 1.45;
+}
+.stage-objective-line {
+  overflow-wrap: anywhere;
 }
 
 /* ステージバーアイテム（参考画像の角丸長方形バー） */
@@ -15331,6 +15360,11 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   body .ally-card > .status-badges .status-badge { justify-content: center; white-space: nowrap; padding: 0 1px; min-width: 0; overflow: hidden; gap: 2px; }
   body .ally-card > .status-badges .status-badge-icon { flex: none; }
   body .ally-card > .status-badges .status-badge-turns { margin-left: 0; }
+  /* 2026/12/11 追加: 狭い画面の2列バッジでも「あと○」の数字まで収めるため、
+     アイコンを省き余白を詰める(能力は文字と▲/▼で分かる。カードの高さは変えない) */
+  body .ally-card > .status-badges .status-badge-icon { display: none; }
+  body .ally-card > .status-badges .status-badge { padding: 0 1px; gap: 1px; }
+  body .ally-card > .status-badges .status-badge-turns { padding: 0 1px; }
 }
 
 /* ==================================================   2026/11/27: 狭いスマホ横画面で、画面中央の「敵のHPバー」「敵の選択チップ」が、右の栄養パネル・右下のコマンドボタンに被っていた。

@@ -113,6 +113,8 @@ console.log('--- 3. ステージ11の解放案内 ---');
     console,
   };
   vm.createContext(sandbox);
+  // 解放条件文は getStageUnlockConditionText に共通化されたため、両方を取り込む
+  vm.runInContext(extractFunction(islandStage, 'getStageUnlockConditionText'), sandbox);
   vm.runInContext(extractFunction(islandStage, 'getStageUnlockHint') + '\nthis.__hint = getStageUnlockHint;', sandbox);
   check('ステージ選択のヒントが試練条件を出す', sandbox.__hint(11) === 'ステージ10の試練を7つ乗り越えると解放', sandbox.__hint(11));
 }

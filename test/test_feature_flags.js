@@ -74,7 +74,7 @@ check('ステージ選択画面を開くたびに、解放の付け替えと入�
   /function openStageSelectScreen\(\) \{\n  if \(!guardTutorialPortDeparture\(\)\) return;\n  reconcileFeatureFlagUnlocks\(\);/.test(stageSrc) && /applyFeatureFlagsToStageSelect\(\);\n  const mc = document\.getElementById\('mobile-controls'\)/.test(stageSrc));
 const bcSrc = read('js/battle-commands.ts');
 check('ステージクリアで次のステージを開いた時も、解放の付け替えが走る(ステージ9クリア→10と11が開く)', /nextStage\.unlocked = true;\n[^\n]*\n\s*if \(typeof window\.reconcileFeatureFlagUnlocks === 'function'\) window\.reconcileFeatureFlagUnlocks\(\);/.test(bcSrc));
-check('ステージ11の解放ヒントが、EXを隠している間は「ステージ9をクリア」になる', /if \(stageNo === 11\) return window\.FEATURE_FLAGS\?\.exStages \? .*: 'ステージ9を クリアして解放';/.test(stageSrc));
+check('ステージ11の解放ヒントが、EXを隠している間は「ステージ9をクリア」になる', /if \(!window\.FEATURE_FLAGS\?\.exStages\) return 'ステージ9を クリアして解放';/.test(stageSrc) && /function getStageUnlockHint\(stageNo: number\): string \{\n  return getStageUnlockConditionText\(stageNo\);\n\}/.test(stageSrc));
 check('やること帳の「試練の祭壇に挑戦する」は、EXを隠している間は出ない', /if \(window\.FEATURE_FLAGS\?\.exStages\) \{\n\s*entries\.push\(\{\n\s*id: 'ex-stage'/.test(read('js/island-todo.ts')));
 const dexSrc = read('js/island-dex.ts');
 check('ボックスの「屋台におすそわけ」ボタンはもう無い(おまつり撤廃)', !dexSrc.includes('data-share-member') && !dexSrc.includes('屋台におすそわけ'));

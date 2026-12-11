@@ -99,7 +99,7 @@ const getStatusBadgesHtml = new Function('escapeHtml', shortSrc + '\n' + fnCode 
   const compact = getStatusBadgesHtml({ atkBuffTurns: 2 }, true);
   check('compact では残りターン札を出さない(title のみ)', !compact.includes('status-badge-turns') && compact.includes('のこり2ターン'), compact);
   const short = getStatusBadgesHtml({ atkBuffTurns: 2, atkDebuffTurns: 2 }, false, true);
-  check('短ラベル(攻↑・攻↓)でも ▲/▼ が付く', short.includes('攻↑') && short.includes('攻↓') && short.includes('▲') && short.includes('▼'), short);
+  check('短ラベル(攻)でも ▲/▼ が付く', short.includes('▲') && short.includes('▼') && !short.includes('攻↑'), short);
   check('状態が無ければ空文字', getStatusBadgesHtml({}) === '' && getStatusBadgesHtml(null) === '');
 }
 

@@ -15335,10 +15335,11 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   body .ally-card > .status-badges .status-badge { justify-content: center; white-space: nowrap; padding: 0 1px; min-width: 0; overflow: hidden; gap: 2px; }
   body .ally-card > .status-badges .status-badge-icon { flex: none; }
   body .ally-card > .status-badges .status-badge-turns { margin-left: 0; }
-  /* 2026/12/11 追加: 狭い画面ではバッジを1列に並べて「あと○」の数字まで収める
-     (2列だと12px文字が収まらず数字が切れていた。能力は文字と▲/▼で分かる) */
-  body .ally-card > .status-badges { grid-template-columns: minmax(0, 1fr); }
-  body .ally-card > .status-badges .status-badge { justify-content: flex-start; padding: 0 4px; gap: 2px; }
+  /* 2026/12/11 追加: 狭い画面の2列バッジでも「あと○」の数字まで収めるため、
+     アイコンを省き余白を詰める(能力は文字と▲/▼で分かる。カードの高さは変えない) */
+  body .ally-card > .status-badges .status-badge-icon { display: none; }
+  body .ally-card > .status-badges .status-badge { padding: 0 2px; gap: 1px; }
+  body .ally-card > .status-badges .status-badge-turns { padding: 0 2px; }
 }
 
 /* ==================================================   2026/11/27: 狭いスマホ横画面で、画面中央の「敵のHPバー」「敵の選択チップ」が、右の栄養パネル・右下のコマンドボタンに被っていた。

@@ -3159,7 +3159,7 @@ function updateBreathMuzzleGlow(a: any, mesh: BattleObject3DLike, progress: numb
     a.muzzleGlow = group;
   }
   const g = a.muzzleGlow;
-  // 発射口は spawnBreathBeamFX/spawnBreathSweepFX と同じ位置(正面に少し出す)。
+  // 発射口は spawnBreathSweepFX と同じ位置(正面に少し出す)。
   // 体が立ち上がるのに合わせて、光も口元を追いかける。
   const dir = a.dir || { x: 0, z: 1 };
   const len = Math.hypot(dir.x || 0, dir.z || 0) || 1;
@@ -3178,121 +3178,6 @@ function removeBreathMuzzleGlow(a: any): void {
   a.muzzleGlow = null;
 }
 
-/**
- * ボス必殺技: 口から放つ光線(ブレス)攻撃の演出。2026/08/16 追加(マロンライダー用)。
- * spawnUltimateWeaponFX(武器を召喚して振るう)とは別系統で、代わりに「溜め→発射→減衰」の
- * 光の柱をボスの口元からパーティ全体へ向けて伸ばす。triggerAttackMotion側の'breath'モーション
- * (しゃがむ→頭をもたげる)と並行して呼び出し、同じ命中フレームでビームの衝撃を出す。
- * @param {THREE.Object3D} mesh - ブレスを放つボスの3Dモデル
- * @param {string} element - 属性(ELEMENT_EFFECT_COLORSのキー。ビームの色に使う)
- * @param {object} dir - 攻撃方向 { x, z }(triggerAttackMotionと同じもの)
- */
-function spawnBreathBeamFX(mesh: BattleObject3DLike, element: string, dir: { x?: number; z?: number }) {
-  if (!mesh) return;
-  const color = ELEMENT_EFFECT_COLORS[element] || 0x8a3fe0;
-
-  const muzzleX = (mesh.userData.baseX !== undefined ? mesh.userData.baseX : mesh.position.x) + (dir.x || 0) * 0.5;
-  const muzzleZ = (mesh.userData.baseZ !== undefined ? mesh.userData.baseZ : mesh.position.z) + (dir.z || 0) * 0.7;
-  const muzzleY = 1.05;
-  // パーティ全体 / 敵全体のどちらを薙ぎ払うかは dir の向きで判定する
-  // (2026/08/16 修正: 仲間になったマロンライダーが使う場合はdir.z<0=敵側を狙うため、
-  //  味方陣形の座標に固定していると敵と反対方向に発射されてしまっていた)
-  const aimingAtAllies = (dir.z || 0) > 0;
-  // 2026/12/03 変更: 敵の列が奥へ下がった(z=-2.9〜-3.8)ので、敵を狙うときの着弾点は
-  // 固定値ではなく、いちばん手前の敵の定位置に合わせる(取れなければ -3.0)。
-  const enemyLineZ = (() => {
-    const ms = (window.enemyBattleModels || []).filter((m: any) => m);
-    if (!ms.length) return -3.0;
-    return Math.max(...ms.map((m: any) => (m.userData && m.userData.baseZ !== undefined ? m.userData.baseZ : m.position.z)));
-  })();
-  const targetX = 0, targetZ = aimingAtAllies ? (window.ALLY_BATTLE_Z ?? 0.2) : enemyLineZ, targetY = aimingAtAllies ? 0.65 : 0.75;
-  const dx = targetX - muzzleX, dz = targetZ - muzzleZ, dy = targetY - muzzleY;
-  const fullLen = Math.max(0.5, Math.hypot(dx, dz, dy));
-  const dirNorm = { x: dx / fullLen, y: dy / fullLen, z: dz / fullLen };
-
-  const group: BattleObject3DLike = markBattleTransient(new THREE.Group());
-  group.position.set(muzzleX, muzzleY, muzzleZ);
-  // ビームをdirNorm方向へ向ける(デフォルトで+Y軸方向のジオメトリを、目的の向きへ回転させる)
-  const upAxis = new THREE.Vector3(0, 1, 0);
-  const targetVec = new THREE.Vector3(dirNorm.x, dirNorm.y, dirNorm.z);
-  group.quaternion.setFromUnitVectors(upAxis, targetVec);
-  battleScene.add(group);
-
-  // 発射口できらめく、溜めの光球
-  const chargeMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9 });
-  const charge = new THREE.Mesh(new THREE.SphereGeometry(0.001, 10, 8), chargeMat);
-  group.add(charge);
-
-  // ビーム本体(芯の白light + 属性色の外側)。CylinderGeometryは中心軸がY方向なので、
-  // 上のquaternion設定でそのままdirNorm方向を向く。長さ方向は最初0にしておき、発射時にY方向へ伸ばす。
-  const coreMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95 });
-  const core = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.16, 1, 10, 1, true), coreMat);
-  core.position.y = 0.5; // 生成後にscale.yで実長を制御するため、原点(発射口)を基準に配置
-  core.scale.y = 0.0001;
-  group.add(core);
-
-  const outerMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.45, side: THREE.DoubleSide });
-  const outer = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.55, 1, 12, 1, true), outerMat);
-  outer.position.y = 0.5;
-  outer.scale.y = 0.0001;
-  group.add(outer);
-
-  const isEnemyAttacker = (window.enemyBattleModels || []).includes(mesh);
-  const duration = getAttackMotionDuration('breath', isEnemyAttacker);
-  const strikeAt = getAttackMotionStrikeDelay('breath', isEnemyAttacker) / duration;
-  const start = battleNow();
-  let firedShake = false;
-  (function animate() {
-    const t = Math.min(1, (battleNow() - start) / duration);
-    const chargeEnd = Math.max(0.2, strikeAt - 0.1);
-    const fireEnd = Math.min(0.86, chargeEnd + (strikeAt - chargeEnd) / (0.5 / 1.8));
-
-    if (t < chargeEnd) {
-      const tp = t / chargeEnd;
-      const s = 0.05 + tp * 0.16;
-      charge.scale.set(s, s, s);
-      charge.material.opacity = 0.5 + tp * 0.5;
-    } else if (t < fireEnd) {
-      const tp = (t - chargeEnd) / (fireEnd - chargeEnd);
-      const grow = Math.min(1, tp * 1.8); // 伸びる動作自体は前半で終わらせ、後半は全長を維持
-      charge.scale.set(0.2, 0.2, 0.2);
-      charge.material.opacity = 1 - tp * 0.6;
-      core.scale.y = Math.max(0.0001, grow * fullLen);
-      outer.scale.y = Math.max(0.0001, grow * fullLen);
-      const wobble = 1 + Math.sin(battleNow() * 0.045) * 0.12;
-      core.scale.x = core.scale.z = wobble;
-      outer.scale.x = outer.scale.z = 0.9 + Math.sin(battleNow() * 0.03) * 0.15;
-      if (t >= strikeAt && !firedShake) {
-        firedShake = true;
-        triggerCameraShake(0.24);
-        triggerBattleFlash('#f5ffe8', 0.5);
-      }
-    } else {
-      const tp = (t - fireEnd) / (1 - fireEnd);
-      charge.scale.set(0, 0, 0);
-      core.material.opacity   = Math.max(0, 0.95 - tp * 1.1);
-      outer.material.opacity  = Math.max(0, 0.45 - tp * 0.5);
-      core.scale.y = fullLen;
-      outer.scale.y = fullLen;
-    }
-
-    if (t >= 1) {
-      try { battleScene.remove(group); disposeModel(group); } catch (e) { /* noop */ }
-      return;
-    }
-    requestAnimationFrame(animate);
-  })();
-}
-
-/**
- * ボス必殺技の演出(2026/12/02 追加): ブレスの薙ぎ払い。
- * 参考動画(DQモンスターズの光のブレス)のように、光のブレスがパーティの列を横に薙ぎ払う。
- * 発射口(ボスの口元)から光の先端が味方の列を左から右へなぞっていく。
- * 呼び出し側(battle-ui.ts のボス必殺技のダメージのループ)が同じ間隔(perTargetMs)で
- * ダメージを入れるので、先端の位置とダメージの数字が出るタイミングが合う。
- * 対象はブレス持ちのボス(マロンライダー、ダークモンブラン、龍のひげ飴の精、のこりび菌王)。
- * dir.z が 1 なら味方の列を、-1 なら敵の列を薙ぎ払う(味方側の必殺技は -1 で使う)。
- */
 function spawnBreathSweepFX(mesh: BattleObject3DLike, element: string, targetModels: BattleObject3DLike[], perTargetMs: number = 280, dir: { x?: number; z?: number } = { x: 0, z: 1 }): void {
   if (!mesh || !targetModels || targetModels.length === 0) return;
   const color = ELEMENT_EFFECT_COLORS[element] || 0x8a3fe0;
@@ -3303,7 +3188,7 @@ function spawnBreathSweepFX(mesh: BattleObject3DLike, element: string, targetMod
   const muzzleY = 1.05;
 
   // 薙ぎ払う先端の通り道: 列を左から右へ並べる(パーティも敵も並び順がそのまま左から右)
-  // 敵の列は少し高めの位置をなぞる(spawnBreathBeamFX と同じ高さ)。
+  // 敵の列は少し高めの位置をなぞる。
   const targetY = (dir.z || 0) > 0 ? 0.65 : 0.75;
   const points = targetModels
     .filter((m) => m)
@@ -3320,7 +3205,7 @@ function spawnBreathSweepFX(mesh: BattleObject3DLike, element: string, targetMod
   group.position.set(muzzleX, muzzleY, muzzleZ);
   battleScene.add(group);
 
-  // ビーム本体(芯の白 + 属性色の外側)。spawnBreathBeamFX と同じ作りで、向きと長さを毎フレーム変える。
+  // ビーム本体(芯の白 + 属性色の外側)。向きと長さを毎フレーム変える。
   const coreMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.95 });
   const core = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.16, 1, 10, 1, true), coreMat);
   core.position.y = 0.5;
@@ -6759,7 +6644,6 @@ window.maybeTriggerBossPhase2 = maybeTriggerBossPhase2;
 window.maybeTransformKinKingForm = maybeTransformKinKingForm;
 window.spawnOnigiriRainFX = spawnOnigiriRainFX;
 window.spawnUltimateWeaponFX = spawnUltimateWeaponFX;
-window.spawnBreathBeamFX = spawnBreathBeamFX;
 
 // 2026/08/28 追加: const宣言がwindowに自動で乗らないバグの一括修正(詳細はconfig.ts参照)
 window.ULTIMATE_WEAPON_CONFIGS = ULTIMATE_WEAPON_CONFIGS;

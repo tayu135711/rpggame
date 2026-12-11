@@ -750,14 +750,6 @@ function assessNutrition(buffer: readonly Nutrient[]): NutritionAssessment {
   return { state, nutrients, missing, repeated, isBalanced, recoveryNutrients };
 }
 
-/** 現在の3枠に、次の1つを足してバランスが整うかを判定する。 */
-function canRecoverNutritionBalance(buffer: readonly Nutrient[], next: Nutrient): boolean {
-  const nutrients = buffer
-    .filter((n): n is Nutrient => NUTRIENT_IDS.includes(n as Nutrient))
-    .slice(-NUTRIENT_BUFFER_MAX);
-  return isNutritionBufferBalanced(nutrients.slice(-(NUTRIENT_BUFFER_MAX - 1)).concat(next));
-}
-
 function isBalancedNutrition(buffer: readonly Nutrient[] = nutrientBuffer): boolean {
   return assessNutrition(buffer).isBalanced;
 }
@@ -1040,7 +1032,6 @@ window.getNutritionDisplayName = (n: string) => NUTRIENT_NAMES[n as Nutrient] ||
 // 2026/12/02 追加(豆知識の見直し): 捕獲時の豆知識に「この子を食べるとどの栄養がとれるか」を付けるために公開する
 window.getNutrientOfFighter = getNutrientOfFighter;
 window.assessNutrition = assessNutrition;
-window.canRecoverNutritionBalance = canRecoverNutritionBalance;
 window.isBalancedNutrition = isBalancedNutrition;
 
 function announceNutritionTransition(before: NutritionAssessment, after: NutritionAssessment): void {
@@ -1373,14 +1364,11 @@ window.NUTRIENT_ICONS = NUTRIENT_ICONS;
 window.triggerAllOutFromNutrition = triggerAllOutFromNutrition;
 
 
-/** コンボ×弱点のダメージ乗算上限 (フルコース2.00×弱点1.25 = 2.50 が収まる値) */
-const COMBO_WEAKNESS_MULT_CAP = 2.50;
-
 // ===== バランスボーナス (2026/12/03 追加: 栄養を学べる要素) =====
 // 胃袋の栄養の「種類」がそろうほど、連携攻撃が少しだけ強くなる上乗せボーナス。
 // 設計: 下げる調整は入れない(偏っても今まで通り)。種類が2つで+5%、3つで+10%が上限。
 // 連携倍率への適用は battle-coop.ts 側で行い、最終倍率は既存の上限
-// COMBO_WEAKNESS_MULT_CAP(2.50)で丸められるため、このボーナスが上限と喧嘩することはない
+// (2.50)で丸められるため、このボーナスが上限と喧嘩することはない
 // (最大でも フルコース2.00 × 1.10 = 2.20 で、上限の内側に収まる)。
 
 /** 胃袋の栄養の種類数から、バランスボーナス率を返す (0 / 0.05 / 0.10)。 */
@@ -1660,12 +1648,7 @@ function selectAllOutNutrient(n: string | null): void {
 window.selectAllOutNutrient = selectAllOutNutrient;
 window.pickAllOutNutrient = pickAllOutNutrient; // 2026/12/04 追加(段階1・案2): 誘導実習の発動判定で使う
 
-/**
- * 現在のステージで発動中の連携攻撃の栄養 (2026/10/15 案A / 2026/10/16 ステージ持続)
- * 食べた栄養は最初の総攻撃で1つ消費するが、その属性はステージ中の次の戦闘にも引き継ぐ。
- * 島へ戻る(openIslandOverlay)ときだけ null にリセットされる。
- */
-let activeBattleNutrient: Nutrient | null = null;
+// 栄養の余韻 (装備効果) の残り回数。島へ戻るときに resetActiveBattleNutrient で戻す。
 let nutritionEchoCharges = 1;
 
 function hasNutritionEchoEquipment(): boolean {
@@ -1673,23 +1656,11 @@ function hasNutritionEchoEquipment(): boolean {
     && playerEquipInventory.some((item: EquipItemLike) => item.equippedTo && item.specialEffect === 'nutritionEcho');
 }
 
-function getActiveBattleNutrient(): Nutrient | null {
-  return activeBattleNutrient;
-}
-
-function setActiveBattleNutrient(n: Nutrient | null): void {
-  activeBattleNutrient = n;
-  updateAllOutNutrientUI();
-}
-
 function resetActiveBattleNutrient(): void {
-  activeBattleNutrient = null;
   nutritionEchoCharges = 1;
   updateAllOutNutrientUI();
 }
 
-window.getActiveBattleNutrient = getActiveBattleNutrient;
-window.setActiveBattleNutrient = setActiveBattleNutrient;
 window.resetActiveBattleNutrient = resetActiveBattleNutrient;
 
 /* ---------------------------------------------------------
@@ -1992,23 +1963,6 @@ window.foodPoisonRewardMult = 1;
 // 付けない(救済が詰まらない形を最優先する)。マイナスの所持金はセーブ往復でも保持する
 // (save.ts の coins 復元で 0 クランプしない)。店などの購入は coins < 価格 で弾く形の
 // ため、借金中は自動的に買えなくなる(借金は非常食の救済だけに閉じる)。
-// emergencyFoodLastAt は旧セーブ互換のため残す(保存・復元はするが、判定には使わない)。
-let emergencyFoodLastAt = 0;
-let emergencyFoodMigrated = false;
-/** 緊急食の最後に渡した時刻。旧 localStorage キーが残っていれば一度だけ移行して消す(互換用) */
-function getEmergencyFoodLastAt(): number {
-  if (!emergencyFoodMigrated) {
-    emergencyFoodMigrated = true;
-    if (!emergencyFoodLastAt) {
-      try {
-        const old = Number(localStorage.getItem('emergencyFoodLastAt') || 0);
-        if (old > 0) emergencyFoodLastAt = old;
-        localStorage.removeItem('emergencyFoodLastAt');
-      } catch (_e) { /* noop */ }
-    }
-  }
-  return emergencyFoodLastAt;
-}
 /** 非常食の値段(コイン)。config.ts の EMERGENCY_FOOD_PRICE を参照する */
 function getEmergencyFoodPrice(): number {
   return (typeof EMERGENCY_FOOD_PRICE === 'number' && EMERGENCY_FOOD_PRICE > 0) ? EMERGENCY_FOOD_PRICE : 300;
@@ -2077,7 +2031,6 @@ function grantEmergencyFood(): void {
   }
   const afterCoins = beforeCoins - price;
 
-  emergencyFoodLastAt = Date.now();
   if (typeof stamina !== 'undefined') {
     stamina = Math.min(MAX_STAMINA, stamina + EMERGENCY_FOOD_RESTORE);
   }

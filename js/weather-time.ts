@@ -513,12 +513,6 @@ function updateNightFishingSpot(dt: number, nightFactor: number): void {
   nightFishingSpotMarker.scale.set(s, s, s);
 }
 
-/** 今、夜の釣り場が有効か。 */
-function isNightFishingSpotActive(): boolean {
-  return getGameTimeSlot() === 'evening';
-}
-window.isNightFishingSpotActive = isNightFishingSpotActive;
-
 /* ---------------------------------------------------------
    毎フレームの更新(main.ts の animate() から呼ぶ)
 --------------------------------------------------------- */

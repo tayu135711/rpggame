@@ -941,19 +941,6 @@ html, body {
   letter-spacing: 0.06em;
   text-shadow: 3px 3px 0 var(--ink), 0 0 22px color-mix(in srgb, var(--red) 70%, transparent);
 }
-#stage11-danger-vignette {
-  position: fixed;
-  inset: 0;
-  display: none;
-  pointer-events: none;
-  /* 2026/12/02 追加: ステージ11の残り時間が少ないとき、画面の端だけを赤く染める(危険の合図) */
-  background: radial-gradient(circle at center,
-    rgba(120,0,0,0) 0%,
-    rgba(120,0,0,0) 55%,
-    rgba(120,0,0,0.35) 85%,
-    rgba(80,0,0,0.55) 100%
-  );
-}
 
 /* ステージ11の残り時間バッジ (2026/08/15追加。#stamina-badgeと同じ見た目)
    #stamina-badge(top:14px)・#meal-count-badge(top:48px)の下に並べるため

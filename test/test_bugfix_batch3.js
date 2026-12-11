@@ -248,40 +248,15 @@ console.log('--- S9・21: 日付の JST 統一 ---');
     shopSrc.includes('きょうの のこり'));
 }
 
-// ---------- S10: 緊急食のクールダウンをセーブに入れる ----------
-console.log('--- S10: 緊急食のクールダウン ---');
+// ---------- S10: 緊急食のクールダウン項目は削除済み (2026/12/11 死にコード整理) ----------
+console.log('--- S10: 緊急食のクールダウン項目の削除 ---');
 {
-  check('セーブに emergencyFoodLastAt の項目がある',
-    saveSrc.includes('emergencyFoodLastAt?: number'));
-  check('セーブ時に emergencyFoodLastAt を保存する',
-    saveSrc.includes('emergencyFoodLastAt: (typeof emergencyFoodLastAt'));
-  check('ロード時に emergencyFoodLastAt を復元する',
-    saveSrc.includes('data.emergencyFoodLastAt'));
-  const fnSrc = extractFunction(stomachSrc, 'function getEmergencyFoodLastAt(');
-  check('getEmergencyFoodLastAt が抜き出せる', !!fnSrc);
-  if (fnSrc) {
-    check('旧 localStorage キーが残っていれば一度だけ移行する',
-      fnSrc.includes("localStorage.getItem('emergencyFoodLastAt')")
-      && fnSrc.includes("localStorage.removeItem('emergencyFoodLastAt')"));
-    const removed = [];
-    const ctx = {
-      console,
-      localStorage: {
-        getItem: () => '12345',
-        removeItem: (k) => removed.push(k),
-      },
-      emergencyFoodLastAt: 0,
-      emergencyFoodMigrated: false,
-    };
-    vm.createContext(ctx);
-    const fn = runJsIn(ctx, 'js/stomach.ts', fnSrc, 'getEmergencyFoodLastAt');
-    check('旧キーの時刻が移行されて返る', fn() === 12345);
-    check('移行したら旧キーが消える', removed.includes('emergencyFoodLastAt'));
-    check('2回目は移行し直さない(セーブの値のまま)', fn() === 12345);
-  }
+  check('セーブに emergencyFoodLastAt の項目は無い',
+    !saveSrc.includes('emergencyFoodLastAt'));
+  check('emergencyFoodLastAt の変数・取得関数は削除済み',
+    !stomachSrc.includes('emergencyFoodLastAt') && !stomachSrc.includes('getEmergencyFoodLastAt'));
   // 2026/12/09 変更: 非常食はクールダウン制から300コイン制になった。
-  // getEmergencyFoodLastAt は旧セーブ互換の移行用に残るだけなので、付与・案内は
-  // getEmergencyFoodPrice を使うことと、クールダウン判定が無いことを確認する。
+  // 付与・案内は getEmergencyFoodPrice を使うことと、クールダウン判定が無いことを確認する。
   check('緊急食の付与・文言が getEmergencyFoodPrice を使う',
     (stomachSrc.match(/getEmergencyFoodPrice\(\)/g) || []).length >= 2);
   check('緊急食のクールダウン判定が残っていない',

@@ -330,7 +330,7 @@ check('同じ栄養が続くと偏り状態になり、重複栄養を返す', (
   const a = ev('assessNutrition(["protein", "protein", "vitamin"])');
   return a.state === 'biased' && a.repeated.join(',') === 'protein' && a.missing.includes('mineral');
 })());
-check('偏りから回復できる次の栄養を判定できる', ev('canRecoverNutritionBalance(["protein", "protein", "vitamin"], "mineral")') === true && ev('canRecoverNutritionBalance(["protein", "protein", "vitamin"], "fat")') === true);
+check('偏りから回復できる次の栄養を判定できる', (() => { const r = ev('assessNutrition(["protein", "protein", "vitamin"]).recoveryNutrients'); return r.includes('mineral') && r.includes('fat'); })());
 check('バランス総攻撃は通常の連携攻撃と見分けられる', (() => {
   const source = fs.readFileSync(path.join(repoRoot, 'js/battle-coop.ts'), 'utf8');
   return /balanced \? 'バランス総攻撃！' : 'そうこうげき！'/.test(source)
@@ -561,7 +561,7 @@ ev(`
 await ev('executeAllOutAttack(__fighters)');
 const bufferLenAfter1st = ev('nutrientBuffer.length');
 const logsHadCoop1st = __logsHas('連携攻撃');
-const activeAfter1st = ev('getActiveBattleNutrient()');
+const activeAfter1st = ev('pickAllOutNutrient()');
 ev('__logs.length = 0;');
 await ev('executeAllOutAttack(__fighters)');
 const bufferLenAfter2nd = ev('nutrientBuffer.length');

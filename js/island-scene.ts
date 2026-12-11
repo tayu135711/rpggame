@@ -1449,25 +1449,6 @@ const takeoTalkHintEl = document.getElementById('takeo-talk-hint')!;
 if (takeoTalkHintEl && typeof interactKeyLabel === 'function') takeoTalkHintEl.textContent = `${interactKeyLabel()} で 話す`;
 
 /**
- * プレイヤーが対象物の方を向いているか判定する (2026/08/01 追加)
- * @param {object} targetPos - 対象の座標 {x, z}
- * @param {number} thresholdAngle - 許容する角度（ラジアン）。正面から±60度とする
- */
-function isFacingTarget(targetPos: any, thresholdAngle = Math.PI / 3) {
-  // プレイヤーからターゲットへの角度
-  const angleToTarget = Math.atan2(
-    targetPos.x - islandPlayer.position.x,
-    targetPos.z - islandPlayer.position.z
-  );
-  // プレイヤーの現在のY軸回転との差を計算
-  let diff = islandPlayer.rotation.y - angleToTarget;
-  // -PI から PI の範囲に正規化
-  while (diff < -Math.PI) diff += Math.PI * 2;
-  while (diff > Math.PI) diff -= Math.PI * 2;
-  return Math.abs(diff) <= thresholdAngle;
-}
-
-/**
  * 近づいたら「Z / Enter / Space で話す」ヒントを表示し、キーを押した瞬間だけ話しかける。
  * (2026/07/27 修正: 以前は近づくだけで自動的に話しかけてしまい、通り過ぎるだけで
  *  何度も会話が始まってしまっていたため、決定キー入力式に変更した。

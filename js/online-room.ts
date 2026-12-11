@@ -1185,7 +1185,17 @@ function pvpRenderSkillPanel(): void {
     const countsCastTurn = !skill.bindTarget && !!(skill.buffTurns || skill.debuffTurns || skill.tauntTurns);
     const turnNote = countsCastTurn ? ' ※つかったターンも 数えるよ' : '';
     // 2026/12/09 修正(実機動画の指摘対応): 通常戦闘と同じく「【対象：〇〇】」の途中で折り返さない
-    pvpSkillPanelDesc.innerHTML = `${escapeHtml(meta?.desc || '')}${escapeHtml(aoeNote)}${escapeHtml(turnNote)}<span class="skill-target-tag">【対象：${escapeHtml(pvpTargetModeLabel(skill.targetMode))}】</span>`;
+    // 2026/12/11 追加(確率表示): 対戦でも通常戦闘と同じ付与確率の表示を出す。
+    // 対戦の必殺には追加効果が無いため、技定義側の確率だけが対象になる。
+    // 全体デバフ (enemyAll) は対象ごとに判定する (pvp-battle.ts と同じ)。
+    const procLabel = (typeof window.formatSkillProcLabel === 'function')
+      ? window.formatSkillProcLabel(skill as unknown as SkillDef, {
+        mainPerTarget: skill.targetMode === 'enemyAll',
+        statusPerTarget: skill.targetMode === 'enemyAll',
+      })
+      : '';
+    const procTag = procLabel ? `<span class="skill-proc-tag">${escapeHtml(procLabel)}</span>` : '';
+    pvpSkillPanelDesc.innerHTML = `${escapeHtml(meta?.desc || '')}${escapeHtml(aoeNote)}${escapeHtml(turnNote)}<span class="skill-target-tag">【対象：${escapeHtml(pvpTargetModeLabel(skill.targetMode))}】</span>${procTag}`;
   }
   if (pvpSkillPanelMp) pvpSkillPanelMp.textContent = `ひつようMP: ${skill.mpCost} （のこりMP: ${Math.floor(fighter.mp)}）`;
   if (pvpSkillUseButton) {
@@ -1215,10 +1225,24 @@ function pvpRenderSkillPanel(): void {
     const name = document.createElement('span');
     name.className = 'skill-choice-name';
     name.textContent = entry.name;
+    // 2026/12/11 追加(確率表示): 選択リストの行にも付与確率を出す (通常戦闘と同じ)
+    const entryProcLabel = (typeof window.formatSkillProcLabel === 'function')
+      ? window.formatSkillProcLabel(entry as unknown as SkillDef, {
+        mainPerTarget: entry.targetMode === 'enemyAll',
+        statusPerTarget: entry.targetMode === 'enemyAll',
+      })
+      : '';
     const mp = document.createElement('span');
     mp.className = 'skill-choice-mp';
     mp.textContent = `MP ${entry.mpCost}`;
-    button.append(tag, name, mp);
+    if (entryProcLabel) {
+      const proc = document.createElement('span');
+      proc.className = 'skill-choice-proc';
+      proc.textContent = entryProcLabel;
+      button.append(tag, name, proc, mp);
+    } else {
+      button.append(tag, name, mp);
+    }
     button.addEventListener('click', () => {
       pvpSkillPanelChoice = i;
       pvpRenderSkillPanel();

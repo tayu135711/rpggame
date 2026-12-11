@@ -2012,6 +2012,8 @@ function resolveEnemyCoverTarget(e: BattleEnemy | null | undefined): { target: B
   if (!coverer) return { target: e, covered: false };
   const esc = (typeof escapeHtml === 'function') ? escapeHtml : (s: string) => s;
   log(`<span style="color:var(--blue); font-weight:bold;">${esc(coverer.type.name)} が ${esc(e.type.name)} を かばった！</span>`);
+  const coverMesh = (typeof (window as any).enemyMeshFor === 'function') ? (window as any).enemyMeshFor(coverer) : coverer.mesh;
+  if (coverMesh && typeof (window as any).flashStanceShield === 'function') (window as any).flashStanceShield(coverMesh);
   return { target: coverer, covered: true };
 }
 window.resolveEnemyCoverTarget = resolveEnemyCoverTarget;

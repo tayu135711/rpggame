@@ -622,6 +622,10 @@ check('対戦の技モーションが相手側へも伝わる', roomSrc.includes
   const coopSrc = read('js/coop-battle.ts');
   check('協力のため・反撃が再生側へ伝わる', coopSrc.includes('fighterChargeStart: true') && coopSrc.includes('ev.chargeRelease = true') && coopSrc.includes('counter: true') && coopSrc.includes('playCounterMotion(model, targetMesh)'));
   check('対戦のため・反撃が再生側へ伝わる', roomSrc.includes("event.stat === 'charge'") && roomSrc.includes('pvpChargeRelease') && roomSrc.includes("event.moveName === '反撃'"));
+  check('構え中: 盾の持続表示のフックがある', fxSrc2.includes('window.setStanceGlow = setStanceGlow') && fxSrc2.includes('updateStanceGlowForMesh(mesh)') && fxSrc2.includes('window.flashStanceShield = flashStanceShield'));
+  check('構え中: かばうと反撃の構えで盾が出る', fxSrc2.includes("stanceGlowDesiredKind") && fxSrc2.includes("(entity.coverTurns || 0) > 0") && fxSrc2.includes("(entity.counterStanceTurns || 0) > 0"));
+  check('かばう: 受け止めた瞬間に盾が閃光する', uiSrc.includes('flashStanceShield(targetModel)') && partySrc.includes('flashStanceShield(coverMesh)'));
+  check('協力・対戦の構え表示が再生側へ伝わる', coopSrc.includes('setStanceGlow(model, stanceKind, fighter, -1)') && coopSrc.includes('ev.covered') && roomSrc.includes('pvpRefreshStanceGlows()') && roomSrc.includes("event.moveName === 'かばう'"));
 }
 
 console.log(`\ncharacter motion profiles test: ${passed} passed, ${failed} failed`);

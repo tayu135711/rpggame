@@ -3822,6 +3822,8 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
       arenaCoveredFrom = primaryTarget;
       primaryTarget = coverer;
       log(`<span style="color:var(--blue); font-weight:bold;">${escapeHtml(coverer.name)} が ${escapeHtml(arenaCoveredFrom.name)} を かばった！</span>`);
+      const coverModel = findModelFor(coverer);
+      if (coverModel && typeof (window as any).flashStanceShield === 'function') (window as any).flashStanceShield(coverModel);
     }
   }
 
@@ -4726,6 +4728,7 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
   logAction(e.type.name, (skill && (skill as any).name) || 'こうげき', target.name);
   if (coverApplied && coveredFrom) {
     log(`<span style="color:var(--blue); font-weight:bold;">${escapeHtml(target.name)} が ${escapeHtml(coveredFrom.name)} を かばった！</span>`);
+    if (targetModel && typeof (window as any).flashStanceShield === 'function') (window as any).flashStanceShield(targetModel);
   }
   if (defended) log(`<span style="color:var(--defend);">${escapeHtml(target.name)} は ぼうぎょして ダメージを おさえた！</span>`);
   if (clothesGuard) log(`<span style="color:var(--gold);">✦ ${escapeHtml(target.name)}の 服が光った！ ダメージを おさえた！</span>`);

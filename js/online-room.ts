@@ -1776,6 +1776,17 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<b
           if (event.stat === 'burn') { viewTarget.dotTurns = skill.burnTurns || 3; viewTarget.dotPctPerTurn = skill.burnPct || 0.06; viewTarget.dotLabel = 'やけど'; }
           if (event.stat === 'counter') { viewTarget.counterStanceTurns = skill.counterTurns || 3; viewTarget.counterMult = skill.counterMult ?? 0.7; }
           if (event.stat === 'cover') { viewTarget.coverTurns = skill.coverTurns || 2; viewTarget.coverMult = skill.coverMult ?? 0.7; }
+          // 2026/12/11 追加(ため・反撃モーション): 構え中の盾の光。かばって受けた
+          // 合図(moveName='かばう')では盾を閃光させる。
+          {
+            const stanceModel = pvpModelForSide(event.side, event.fighterIdx);
+            const stanceFacing = pvpIsLocalSide(event.side) ? -1 : 1;
+            if (stanceModel && event.stat === 'cover' && event.moveName === 'かばう' && typeof (window as any).flashStanceShield === 'function') {
+              (window as any).flashStanceShield(stanceModel);
+            } else if (stanceModel && (event.stat === 'counter' || event.stat === 'cover') && typeof (window as any).setStanceGlow === 'function') {
+              (window as any).setStanceGlow(stanceModel, event.stat === 'cover' ? 'cover' : 'counter', viewTarget, stanceFacing);
+            }
+          }
           if (event.stat === 'charge') {
             viewTarget.chargingSkillId = skill.id;
             const chargeModel = pvpModelForSide(event.side, event.fighterIdx);
@@ -1838,10 +1849,25 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<b
   return epoch === pvpPresentationEpoch && !pvpFinished;
 }
 
+// 2026/12/11 追加(ため・反撃モーション): ラウンド終了で表示状態が作り直されるため、
+// 構え中の盾表示を新しい表示状態へ結び直す。
+function pvpRefreshStanceGlows(): void {
+  if (!pvpView || typeof (window as any).setStanceGlow !== 'function') return;
+  (['parent', 'child'] as PvpSide[]).forEach((side) => {
+    pvpView![side].fighters.forEach((fighter, idx) => {
+      const model = pvpModelForSide(side, idx);
+      if (!model) return;
+      const kind = (fighter.coverTurns || 0) > 0 ? 'cover' : (fighter.counterStanceTurns || 0) > 0 ? 'counter' : null;
+      (window as any).setStanceGlow(model, kind, fighter, pvpIsLocalSide(side) ? -1 : 1);
+    });
+  });
+}
+
 /** 1ターンの再生が終わったあとの処理: 状態を次のターンへ進め、決着ならリザルト、続くなら次のコマンド選び */
 function pvpAfterRound(result: PvpRoundResult): void {
   pvpBattleState = result.state;
   pvpView = pvpCloneState(result.state);
+  pvpRefreshStanceGlows();
   pvpLocalActions = null;
   pvpRemoteActions = null;
   pvpCmdPicked = [];

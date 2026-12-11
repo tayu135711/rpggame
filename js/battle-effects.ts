@@ -2389,6 +2389,7 @@ function playCounterMotion(mesh: BattleObject3DLike, targetMesh?: BattleObject3D
     if (len > 0.05) { dx = vx / len; dz = vz / len; }
   }
   mesh.userData.counterAnim = { start: battleNow(), duration: 460, dirX: dx, dirZ: dz, fired: false };
+  flashStanceShield(mesh);
 }
 window.playCounterMotion = playCounterMotion;
 
@@ -2452,6 +2453,129 @@ function updateCounterMotionForMesh(mesh: BattleObject3DLike): void {
   if (!a.fired && t >= 0.5) {
     a.fired = true;
     spawnCounterSlashFX(mesh, a.dirX, a.dirZ);
+  }
+}
+
+// 2026/12/11 追加(ため・反撃モーション): かばう/反撃の構え中の持続表示。
+// 正面の光の盾と足元の輪で「構えている」ことを戦闘画面でも分かるようにする。
+// 見た目だけの変更で、数値・攻撃時間・当たる瞬間は変えない。
+type StanceGlowKind = 'cover' | 'counter';
+
+function stanceGlowDesiredKind(entity: any): StanceGlowKind | null {
+  if (!entity) return null;
+  if ((entity.coverTurns || 0) > 0) return 'cover';
+  if ((entity.counterStanceTurns || 0) > 0) return 'counter';
+  return null;
+}
+
+function stanceGlowFacingFor(mesh: BattleObject3DLike, entity: any): number {
+  const bs: any = (window as any).battleState;
+  if (entity && bs && Array.isArray(bs.enemies) && bs.enemies.includes(entity)) return 1;
+  if ((window.enemyBattleModels || []).includes(mesh)) return 1;
+  return -1;
+}
+
+function setStanceGlow(mesh: BattleObject3DLike, kind: StanceGlowKind | null, entity?: any, facing?: number): void {
+  if (!mesh || !mesh.userData) return;
+  const bScene = window.battleScene;
+  const existing = mesh.userData.stanceGlow;
+  if (!kind) {
+    if (existing) {
+      if (existing.group && bScene) { try { bScene.remove(existing.group); if (window.disposeModel) window.disposeModel(existing.group); } catch (e) {} }
+      delete mesh.userData.stanceGlow;
+    }
+    return;
+  }
+  if (existing && existing.kind === kind) {
+    if (entity) existing.entity = entity;
+    if (typeof facing === 'number') existing.facing = facing;
+    return;
+  }
+  if (existing) setStanceGlow(mesh, null);
+  const color = kind === 'cover' ? 0x4da3ff : 0xffc94d;
+  const group: BattleObject3DLike = markBattleTransient(new THREE.Group());
+  const shield = new THREE.Mesh(
+    new THREE.SphereGeometry(0.5, 14, 10),
+    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.3, side: THREE.DoubleSide, depthWrite: false }),
+  );
+  shield.scale.set(kind === 'cover' ? 1.1 : 0.85, kind === 'cover' ? 1.3 : 1.05, 0.18);
+  shield.position.y = 0.62;
+  group.add(shield);
+  const rim = new THREE.Mesh(
+    new THREE.RingGeometry(0.44, 0.52, 28),
+    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.75, side: THREE.DoubleSide, depthWrite: false }),
+  );
+  rim.scale.set(kind === 'cover' ? 1.1 : 0.85, kind === 'cover' ? 1.3 : 1.05, 1);
+  rim.position.y = 0.62;
+  group.add(rim);
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(0.42, 0.56, 28),
+    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false }),
+  );
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.03;
+  group.add(ring);
+  if (bScene) bScene.add(group);
+  mesh.userData.stanceGlow = {
+    group, shield, rim, ring, kind,
+    entity: entity || chargeGlowEntityFor(mesh),
+    facing: typeof facing === 'number' ? facing : stanceGlowFacingFor(mesh, entity),
+    start: battleNow(), flashStart: 0,
+  };
+}
+window.setStanceGlow = setStanceGlow;
+
+function flashStanceShield(mesh: BattleObject3DLike): void {
+  const g = mesh && mesh.userData ? mesh.userData.stanceGlow : null;
+  if (g) g.flashStart = battleNow();
+}
+window.flashStanceShield = flashStanceShield;
+
+function updateStanceGlowForMesh(mesh: BattleObject3DLike): void {
+  if (!mesh || !mesh.userData) return;
+  const bScene = window.battleScene;
+  const existing = mesh.userData.stanceGlow;
+  if (!bScene || !bScene.children.includes(mesh)) { if (existing) setStanceGlow(mesh, null); return; }
+  const entity = chargeGlowEntityFor(mesh) || (existing ? existing.entity : null);
+  const desired = stanceGlowDesiredKind(entity);
+  if (!desired) { if (existing) setStanceGlow(mesh, null); return; }
+  if (!existing || existing.kind !== desired) {
+    setStanceGlow(mesh, desired, entity, existing ? existing.facing : stanceGlowFacingFor(mesh, entity));
+  }
+  const g = mesh.userData.stanceGlow;
+  if (!g) return;
+  if (entity) g.entity = entity;
+  const now = battleNow();
+  const elapsed = (now - g.start) / 1000;
+  const pulse = 0.5 + 0.5 * Math.sin(elapsed * 3.4);
+  const flashT = g.flashStart ? Math.min(1, (now - g.flashStart) / 260) : 1;
+  const flash = flashT < 1 ? (1 - flashT) : 0;
+  g.group.position.copy(mesh.position);
+  const shieldZ = g.facing * 0.5;
+  g.shield.position.z = shieldZ;
+  g.rim.position.z = shieldZ;
+  const shieldScale = 1 + pulse * 0.05 + flash * 0.18;
+  g.shield.scale.set((g.kind === 'cover' ? 1.1 : 0.85) * shieldScale, (g.kind === 'cover' ? 1.3 : 1.05) * shieldScale, 0.18);
+  g.rim.scale.set((g.kind === 'cover' ? 1.1 : 0.85) * shieldScale, (g.kind === 'cover' ? 1.3 : 1.05) * shieldScale, 1);
+  g.shield.material.opacity = 0.24 + pulse * 0.12 + flash * 0.45;
+  g.rim.material.opacity = 0.6 + pulse * 0.2 + flash * 0.3;
+  g.ring.material.opacity = 0.42 + pulse * 0.2 + flash * 0.25;
+  g.ring.scale.setScalar(1 + pulse * 0.08 + flash * 0.12);
+  // 構えの姿勢: 武器と腕を盾の後ろに構える(ため中はため側の構えを優先)
+  if (!mesh.userData.atkAnim && !mesh.userData.counterAnim && !mesh.userData.chargeGlow) {
+    const weaponPose = g.kind === 'counter' ? -0.7 : -0.45;
+    const parts: MotionPart[] | undefined = mesh.userData.motionParts;
+    if (parts) {
+      for (const p of parts) {
+        if (!p.node) continue;
+        if (p.role === 'weapon') p.node.rotation.x = p.baseX + weaponPose;
+        else if (p.role === 'armR' || p.role === 'armL' || p.role === 'sideR' || p.role === 'sideL' || p.role === 'front') p.node.rotation.x = p.baseX - 0.4;
+      }
+    }
+    if (mesh.userData.armL && mesh.userData.armR) {
+      mesh.userData.armL.rotation.x = -0.4;
+      mesh.userData.armR.rotation.x = -0.4;
+    }
   }
 }
 
@@ -6544,6 +6668,7 @@ function updateAttackMotions() {
     if (typeof updateChargeGlowForMesh === 'function') updateChargeGlowForMesh(mesh);
     if (typeof updateChargeStartMotionForMesh === 'function') updateChargeStartMotionForMesh(mesh);
     if (typeof updateCounterMotionForMesh === 'function') updateCounterMotionForMesh(mesh);
+    if (typeof updateStanceGlowForMesh === 'function') updateStanceGlowForMesh(mesh);
   });
 
   // 全メッシュの更新が終わったあと、コマンド選択中の足元リングと攻撃アニメ状態を更新する

@@ -5709,6 +5709,11 @@ function grantChestConsumable(key: string): boolean {
   const c = consumables as unknown as Record<string, number>;
   if (typeof c[key] !== 'number') return false;
   c[key] += 1;
+  // 2026/12/11 追加(獲得台帳): 宝箱のどうぐを入場中の獲得として記録する
+  if (typeof window !== 'undefined' && typeof (window as any).recordStageRunItem === 'function') {
+    const def = CHEST_CONSUMABLE_POOL.find(it => it.key === key);
+    (window as any).recordStageRunItem(`consumable:${key}`, def ? def.name : key, 1, def ? def.icon : '🎒');
+  }
   return true;
 }
 
@@ -6472,6 +6477,8 @@ function openChest(chest: MazeChest): void {
       gotCoins = (typeof (window as any).scaleCoinReward === 'function' ? (window as any).scaleCoinReward(gotCoins) : gotCoins); // 2026/12/02: コイン全体倍率(config.ts COIN_REWARD_MULT)
       gotCoins = (typeof calcMimicFestivalCoins === 'function') ? calcMimicFestivalCoins(gotCoins) : gotCoins; // 2026/12/02: ミミック祭りの間は宝箱のコイン2倍(このステージ内だけ。ミミックは手前で return 済み)
       if (typeof window.coins === 'number') window.coins += gotCoins;
+      // 2026/12/11 追加(獲得台帳): 宝箱のコインを入場中の獲得として記録する
+      if (typeof window !== 'undefined' && typeof (window as any).recordStageRunCoins === 'function') (window as any).recordStageRunCoins(gotCoins);
       lootItems.push({ icon: '金', iconHtml: '<span class="icon-coin"></span>', label: `コイン +${gotCoins}` });
       popupEntries.push({
         type: 'coin',
@@ -6784,7 +6791,12 @@ function openChest(chest: MazeChest): void {
     const isStageClearChest = sameScene && chest.isBossReward && currentMapMode === 'bossArena' && !exBossReturnPending;
     if (isStageClearChest) {
       const pendingClear = (window as any).pendingStageClearCelebration;
-      if (pendingClear) { pendingClear.loot = lootItems; pendingClear.hadChest = true; }
+      // 2026/12/11 変更(獲得台帳): 宝箱の中身で上書きせず、入場中の獲得全部を台帳から集計し直す
+      if (pendingClear) {
+        pendingClear.loot = (typeof window !== 'undefined' && typeof (window as any).buildStageRunLootEntries === 'function'
+          ? (window as any).buildStageRunLootEntries() : lootItems);
+        pendingClear.hadChest = true;
+      }
       // 保険: 会話を閉じ忘れても帰還できるよう長めのタイマーを張っておく
       // (会話を閉じれば onChestClosed が 1600ms に張り替える)
       if (typeof window.scheduleBossReturn === 'function') window.scheduleBossReturn(120000);
@@ -7025,6 +7037,7 @@ function scheduleSillyMimicEscape(e: any, generation: number, waitMs?: number, a
       ? getSillyMimicEscapeCoins(currentStageNo)
       : 30 + 5 * (currentStageNo || 1);
     if (typeof window.coins === 'number') window.coins += coins;
+    if (typeof window !== 'undefined' && typeof (window as any).recordStageRunCoins === 'function') (window as any).recordStageRunCoins(coins);
     if (typeof window.updateCurrencyUI === 'function') window.updateCurrencyUI();
     if (typeof window.SFX !== 'undefined' && typeof window.SFX.coin === 'function') window.SFX.coin();
     if (typeof window.showToast === 'function') window.showToast(`あほなミミックは コインを ばらまいて 逃げていった！ コイン +${coins}`);
@@ -7075,12 +7088,15 @@ function showStageClearResultModal(lootQueue: any[], stageName: string, onClose?
   if (!modal) { if (onClose) onClose(); return; }
 
   if (stageNameEl) stageNameEl.textContent = stageName || '';
+  // 2026/12/11 追加(獲得台帳): 一覧が入場中の獲得全部であることと件数を出す
+  const headingEl = document.getElementById('stage-clear-loot-heading');
+  if (headingEl) headingEl.textContent = `この入場で手に入れたもの（${lootQueue ? lootQueue.length : 0}件）`;
   if (listEl) {
     listEl.innerHTML = lootQueue && lootQueue.length
       ? lootQueue.map(item =>
           `<div class="stage-clear-loot-row"><span class="stage-clear-loot-icon">${item.iconHtml || item.icon}</span><span>${item.label}</span></div>`
         ).join('')
-      : '<div class="stage-clear-loot-row"><span>（こんかいの おたからは なかった）</span></div>';
+      : '<div class="stage-clear-loot-row"><span>（この入場で手に入れたものは なかった）</span></div>';
     listEl.scrollTop = 0;
   }
   modal.style.display = 'flex';
@@ -8176,6 +8192,7 @@ function applyClownRouletteResult(elder: any, result: 'jackpot' | 'prize' | 'mis
     const curCoins = typeof window.coins === 'number' ? window.coins : 0;
     const reward = Math.max(40, Math.min(500, curCoins));
     if (typeof window.coins === 'number') window.coins += reward;
+    if (typeof window !== 'undefined' && typeof (window as any).recordStageRunCoins === 'function') (window as any).recordStageRunCoins(reward);
     if (typeof window.updateCurrencyUI === 'function') window.updateCurrencyUI();
     if (typeof window.SFX !== 'undefined' && typeof window.SFX.fanfare === 'function') window.SFX.fanfare();
     if (typeof window.showToast === 'function') {
@@ -8185,6 +8202,7 @@ function applyClownRouletteResult(elder: any, result: 'jackpot' | 'prize' | 'mis
   } else if (result === 'prize') {
     const cons = (window as any).consumables;
     if (cons && typeof cons.potion === 'number') cons.potion += 1;
+    if (typeof window !== 'undefined' && typeof (window as any).recordStageRunItem === 'function') (window as any).recordStageRunItem('consumable:potion', 'きずぐすり', 1, '🧪');
     if (typeof window.SFX !== 'undefined' && typeof window.SFX.chest === 'function') window.SFX.chest();
     if (typeof window.showToast === 'function') {
       window.showToast('🎁 中当たり！ きずぐすりを 1こ もらった！');
@@ -8258,7 +8276,7 @@ function startNightmareClownStaging(elder: any): void {
       (window as any).nightmareStagingActive = false;
       const allyName = (() => {
         const fighters = (typeof getAllFighters === 'function') ? getAllFighters() : [];
-        const named = fighters.find((f: any) => f && f.name && f.name !== '主人公');
+        const named = fighters.find((f: any) => f && f.name && !f.isTrainer);
         return named ? named.name : 'スイートポテト';
       })();
       const lines = [
@@ -9039,6 +9057,7 @@ function applyPairReward(reward: any): void {
     const max = Math.max(min, reward.max || 100);
     const n = min + Math.floor(Math.random() * (max - min + 1));
     if (typeof window.coins === 'number') window.coins += n;
+    if (typeof window !== 'undefined' && typeof (window as any).recordStageRunCoins === 'function') (window as any).recordStageRunCoins(n);
     toast(`コイン +${n} をもらった！`);
   } else if (reward.kind === 'bait') {
     const n = reward.n || 2;

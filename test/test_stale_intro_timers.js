@@ -141,17 +141,23 @@ function makeBonusEnv() {
   const timers = new Map();
   let nextId = 1;
   const shown = [];
+  const shownLines = [];
+  const toasts = [];
   const sandbox = {
     console,
     window: {},
+    party: [],
     storyFlags: {},
     STORY: { loginBonusDay7Intro: [{ name: 'タケオ', text: '7日目' }] },
     islandOverlayOpen: false,
     dialogueOpen: false,
     isIslandMenuOpen: () => false,
+    showToast: (m) => toasts.push(m),
+    saveGame: () => {},
     showDialogueOnce: (flagKey, lines, onComplete) => {
       if (sandbox.storyFlags[flagKey]) { if (onComplete) onComplete(); return; }
       shown.push(flagKey);
+      shownLines.push(lines);
       sandbox.storyFlags[flagKey] = true;
       if (onComplete) onComplete();
     },
@@ -167,7 +173,7 @@ function makeBonusEnv() {
       t.fn();
     }
   };
-  return { sandbox, api: sandbox.__api, shown, advanceAll, timers };
+  return { sandbox, api: sandbox.__api, shown, shownLines, toasts, advanceAll, timers };
 }
 
 console.log('\n[7日目紹介: セーブ切替後に誤発火しない]');
@@ -213,6 +219,19 @@ console.log('\n[7日目紹介: 通常の流れでは1回だけ出る]');
   api.checkLoginBonusDay7Intro();
   advanceAll();
   check('二度は表示されない', shown.filter(f => f === 'seenLoginBonusDay7Intro').length === 1);
+}
+
+console.log('\n[7日目紹介: タケオ不在時はシステム案内になる]');
+{
+  const { sandbox, api, shownLines, toasts, advanceAll } = makeBonusEnv();
+  api.setClaimedDays(7);
+  sandbox.islandOverlayOpen = true;
+  sandbox.storyFlags.seenTakeoCurseAftermath = true;
+  api.checkLoginBonusDay7Intro();
+  advanceAll();
+  check('タケオ不在時は会話を出さずシステム案内になる', shownLines.length === 0
+    && toasts.some(m => m.includes('イベントステージ'))
+    && sandbox.storyFlags.seenLoginBonusDay7Intro === true);
 }
 
 console.log(`\n結果: ${passed} passed, ${failed} failed`);

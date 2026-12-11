@@ -447,6 +447,25 @@ function isTextInputFocused(): boolean {
   return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || a.isContentEditable === true;
 }
 
+// 2026/12/11 修正(実機報告): ゲーム画面の文字が長押し・ドラッグで選択され、
+// 青く塗られて見た目が崩れるため、入力欄以外では選択開始と長押しメニューを止める。
+function isEditableSelectionTarget(target: EventTarget | null): boolean {
+  const el = target as HTMLElement | null;
+  if (!el || typeof el.closest !== 'function') return false;
+  const editable = el.closest('textarea, [contenteditable="true"], [contenteditable=""]');
+  if (editable) return true;
+  const input = el.closest('input') as HTMLInputElement | null;
+  if (!input) return false;
+  const type = (input.type || 'text').toLowerCase();
+  return ['', 'text', 'search', 'url', 'tel', 'email', 'password', 'number'].includes(type);
+}
+function preventGameTextSelection(e: Event): void {
+  if (!isEditableSelectionTarget(e.target)) e.preventDefault();
+}
+document.addEventListener('selectstart', preventGameTextSelection, true);
+document.addEventListener('dragstart', preventGameTextSelection, true);
+document.addEventListener('contextmenu', preventGameTextSelection, true);
+
 function reenterGameFullscreenIfNeeded(): void {
   if (!gameFullscreenWanted) return;
   if (document.fullscreenElement) return;

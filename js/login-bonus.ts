@@ -178,6 +178,17 @@ function claimLoginBonus(): void {
  */
 function showLoginBonusDay7Intro(): void {
   if (typeof showDialogueOnce === 'function' && typeof STORY !== 'undefined' && STORY.loginBonusDay7Intro) {
+    // 2026/12/11 修正: タケオが島を離れた後に7日目紹介が残っていた場合、
+    // いないタケオの顔・声でイベント紹介をしない。発言者がいない案内は
+    // システム案内(トースト)にする(ユーザー決定)。
+    const takeoPresent = !(typeof storyFlags !== 'undefined' && storyFlags.seenTakeoCurseAftermath)
+      || (typeof party !== 'undefined' && Array.isArray(party) && party.some((f: any) => f && (f.isTakeoAlly || f.name === 'タケオ')));
+    if (!takeoPresent) {
+      if (typeof showToast === 'function') showToast('海の向こうにイベントステージがある！ ステージ選択の「イベント」タブを見てみよう');
+      if (typeof storyFlags !== 'undefined') storyFlags.seenLoginBonusDay7Intro = true;
+      if (typeof saveGame === 'function') saveGame(false);
+      return;
+    }
     showDialogueOnce('seenLoginBonusDay7Intro', STORY.loginBonusDay7Intro);
   }
 }

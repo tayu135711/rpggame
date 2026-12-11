@@ -337,7 +337,7 @@ function createMazeWallGeometry(width: number, height: number, depth: number, wo
   const stepPattern = theme.wallShape === 'battlement'
     ? { period: 2.5, high: 1, low: 0.78 }
     : theme.wallShape === 'storage-rack'
-      ? { period: 2, high: 0.92, low: 0.72 }
+      ? { period: 2, high: 1, low: 0.72 }
       : null;
   const phaseKey = stepPattern
     ? Math.round((((worldOffset % stepPattern.period) + stepPattern.period) % stepPattern.period) / 0.25)

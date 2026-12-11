@@ -135,7 +135,7 @@ assert.throws(
 );
 
 /* ---------- とくぎ倍率: 共通定数 SKILL_ATTACK_POWER_BONUS と STAB の厳密検証 ---------- */
-assert.match(source, /skill\.dmgMult \* SKILL_ATTACK_POWER_BONUS \* ELEMENT_ATK_STAB/,
+assert.match(source, /baseMult \* SKILL_ATTACK_POWER_BONUS \* ELEMENT_ATK_STAB/,
   '対戦のとくぎ倍率は共通定数 SKILL_ATTACK_POWER_BONUS と STAB を使う');
 assert.doesNotMatch(source, /dmgMult \* 1\.3/, '対戦側に 1.3 の複写が残っていない');
 // pvpRandom と同じ xorshift を再現し、シード固定でダメージを厳密に予測する

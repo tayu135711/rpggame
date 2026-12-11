@@ -147,7 +147,7 @@ function check(label, ok, detail) {
   // ---------- 配線の静的固定 ----------
   console.log('--- 配線 ---');
   check('通常攻撃が coopResolveMinionTarget を通る', coopSrc.includes('const targetMinion = coopResolveMinionTarget(state, pickedMinion)'));
-  check('とくぎ攻撃が coopResolveMinionTarget を通る', coopSrc.includes('const mi = coopResolveMinionTarget(state, Number(target.slice'));
+  check('とくぎ攻撃が coopResolveMinionTarget を通る', coopSrc.includes('const mi = coopResolveMinionTarget(state, Number(effectiveTarget.slice'));
   check('旧来の「しもべが倒れていたらボスへ」の分岐が残っていない',
     !/if \(targetMinion >= 0 && state\.minions\[targetMinion\]/.test(coopSrc)
     && !/if \(state\.minions\[mi\] && state\.minions\[mi\]!\.hp > 0\)/.test(coopSrc));

@@ -1865,7 +1865,7 @@ if (btnDiamondShopExit) {
   btnDiamondShopExit.addEventListener('click', closeDiamondShop);
 }
 
-window.renderPurchaseButton = renderPurchaseButton; // 2026/10/23 追加: 食材合成屋の「がっせいする」ボタンもどうぐやと同じ形にする
+window.renderPurchaseButton = renderPurchaseButton; // 2026/10/23 追加: 食材合成屋の「ごうせいする」ボタンもどうぐやと同じ形にする
 window.diamondShopRenderer = diamondShopRenderer;
 window.diamondShopScene    = diamondShopScene;
 window.diamondShopCamera   = diamondShopCamera;

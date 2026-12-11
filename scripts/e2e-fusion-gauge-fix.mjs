@@ -168,6 +168,27 @@ try {
     console.log(JSON.stringify(m));
     report[`${vp.name}-fusion`] = m;
     await shot(`${vp.name}-fusion`, true);
+    // 2体選んだ状態: 合成ボタンの文言と、A/B枠・候補の見え方を確認する
+    const sel = await ev(async () => {
+      const cells = [...document.querySelectorAll('#fusion-shop-list .fusion-cell')];
+      cells[0]?.click();
+      await new Promise((r) => setTimeout(r, 300));
+      const cells2 = [...document.querySelectorAll('#fusion-shop-list .fusion-cell')];
+      cells2[1]?.click();
+      await new Promise((r) => setTimeout(r, 300));
+      const btn = document.getElementById('btn-fusion-execute');
+      const grid = document.querySelector('#fusion-shop-list .fusion-grid');
+      const firstCell = document.querySelector('#fusion-shop-list .fusion-cell')?.getBoundingClientRect();
+      return {
+        buttonText: btn?.textContent || '',
+        buttonDisabled: !!btn?.disabled,
+        gridClientH: grid?.clientHeight ?? null,
+        firstCellInView: firstCell ? (firstCell.top >= 0 && firstCell.bottom <= window.innerHeight) : null,
+      };
+    });
+    console.log('selected:', JSON.stringify(sel));
+    report[`${vp.name}-fusion-selected`] = sel;
+    await shot(`${vp.name}-fusion-selected`, true);
     await ev(() => { try { closeFusionShop(); } catch (e) {} });
     await sleep(500);
   }

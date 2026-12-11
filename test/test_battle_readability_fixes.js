@@ -49,17 +49,17 @@ check('showDamagePopup に名前ラベルの引数がある', body.includes("lab
 check('名前ラベルを数字の上に付ける', body.includes("labelEl.className = 'damage-popup-label'") && body.includes('labelEl.textContent = label'));
 }
 check('敵の攻撃で味方が受けた数字は本人の位置に出る',
-uiSrc.includes("window.showDamagePopup(dmg, crit, false, 'ally', crit, targetModel)"));
+uiSrc.includes("window.showDamagePopup(dmg, crit, false, 'ally', crit, targetModel, false, '', '', target.hp <= 0)"));
 check('敵の通常攻撃の数字も本人の位置に出る',
-uiSrc.includes("window.showDamagePopup(hitDamage, useBodySlam, false, 'ally', false, targetModel)"));
+uiSrc.includes("window.showDamagePopup(hitDamage, useBodySlam, false, 'ally', false, targetModel, false, '', '', target.hp <= 0)"));
 check('ボス必殺技の全体攻撃の数字に味方の名前が付く',
-uiSrc.includes("window.showDamagePopup(dmg, true, false, 'ally', isCrit, targetModel, true, '', target.name)"));
+uiSrc.includes("window.showDamagePopup(dmg, true, false, 'ally', isCrit, targetModel, true, '', target.name, target.hp <= 0)"));
 check('ボス必殺技の追撃の数字にも名前が付く',
-uiSrc.includes("window.showDamagePopup(followDmg, false, false, 'ally', false, targetModel, true, '', target.name)"));
+uiSrc.includes("window.showDamagePopup(followDmg, false, false, 'ally', false, targetModel, true, '', target.name, target.hp <= 0)"));
 check('味方必殺技の全体攻撃の数字は敵の位置に出て名前が付く',
-commandsSrc.includes("window.showDamagePopup(dmg, true, false, 'enemy', isCrit, tMesh, true, '', target.type.name)"));
+commandsSrc.includes("window.showDamagePopup(dmg, true, false, 'enemy', isCrit, tMesh, true, '', target.type.name, target.hp <= 0)"));
 check('こんらん攻撃の数字に受けた味方の名前が付く',
-commandsSrc.includes("window.showDamagePopup(dmg, false, false, 'ally', false, victimModel, true, '', victim.name)"));
+commandsSrc.includes("window.showDamagePopup(dmg, false, false, 'ally', false, victimModel, true, '', victim.name, victim.hp <= 0)"));
 check('CSS: 名前ラベルの見た目がある', cssSrc.includes('.damage-popup-label {'));
 
 // ---------- 3. 総攻撃の文字の読みやすさ ----------

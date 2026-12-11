@@ -111,9 +111,10 @@ console.log('--- 3. ステージ11の解放案内 ---');
   const sandbox = {
     window: { FEATURE_FLAGS: { exStages: true } },
     console,
+    EX_STAGES_NEEDED_FOR_STAGE11: 7,
   };
   vm.createContext(sandbox);
-  vm.runInContext(extractFunction(islandStage, 'getStageUnlockHint') + '\nthis.__hint = getStageUnlockHint;', sandbox);
+  vm.runInContext(extractFunction(islandStage, 'getStageUnlockConditionText') + '\n' + extractFunction(islandStage, 'getStageUnlockHint') + '\nthis.__hint = getStageUnlockHint;', sandbox);
   check('ステージ選択のヒントが試練条件を出す', sandbox.__hint(11) === 'ステージ10の試練を7つ乗り越えると解放', sandbox.__hint(11));
 }
 {

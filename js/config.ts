@@ -1619,8 +1619,27 @@ const ENEMY_ATK_MULT = 0.75;
  * 「とどめ用」の水準になる。連携攻撃はこの倍率の上に属性相性・自属性・コンボ倍率と
  * フィニッシュ(合計の75%)が乗るため、栄養を使うぶん通常総攻撃より明確に強いまま。
  * 通常攻撃・とくぎの倍率は変えていない。
+ *
+ * 2026/12/11 変更(ユーザー要望「普通総攻撃の威力を普通の攻撃並みに」):
+ * 対象が倒れたら終了する仕様(乗り換えなし)が入ったことで、1.0倍でも
+ * 「複数体が一瞬で溶ける」問題は起きなくなった。実測(scripts/measure-allout-power.mjs):
+ * 0.42倍の総攻撃は通常攻撃だけの戦いより常に弱く(ボス戦の勝率0〜9%・平均ターン約2倍)、
+ * 押す理由の無いボタンになっていた。1.0倍では1撃が通常攻撃と同水準になり、
+ * 合計は雑魚HP中央の119〜202%・ボスHPの4〜31%で、ボスを1回で倒し切ることはない。
+ * 対象が倒れたら終了するため、余った味方の行動が無駄になる分が通常攻撃との差になる。
+ * 連携攻撃は基礎倍率を COOP_ALL_OUT_BASE_MULT(0.5)へ分けた。共通のまま1.0にすると
+ * フルコース弱点が序盤ボス(S2・S6)を1回で倒し切る水準になるためで、0.5では
+ * 標準ケースで通常総攻撃の1.75倍、フルコース弱点でもボスHPの15〜88%に収まる。
  */
-const ALL_OUT_DAMAGE_MULT = 0.42;
+const ALL_OUT_DAMAGE_MULT = 1.0;
+/**
+ * 連携攻撃(栄養総攻撃)の1人ぶんの基礎倍率。通常総攻撃とは分けて持つ。
+ * 連携攻撃はこの上に属性相性(0.5/1.0/1.5)・自属性1.6・コンボ倍率(最大2.5)と
+ * フィニッシュ(合計の75%)が乗るため、0.5でも標準ケース(単発1.25・等倍)で
+ * 通常総攻撃の約1.75倍になる。1.0にするとフルコース弱点が序盤ボスを
+ * 1回で倒し切る(実測177%/123%)ため、0.5に抑える(同88%/61%)。
+ */
+const COOP_ALL_OUT_BASE_MULT = 0.5;
 /**
  * 2026/12/03 追加(dw): 敵ボスの必殺技の1人あたりのダメージ倍率。
  * performBossUltimateCore のメインの1撃だけに掛ける(doubleStrike の追撃には掛けない)。
@@ -3752,6 +3771,7 @@ window.WIPE_PENALTY_COIN_RATIO = WIPE_PENALTY_COIN_RATIO;
 (window as any).ENEMY_HP_MULT = ENEMY_HP_MULT;
 (window as any).ENEMY_ATK_MULT = ENEMY_ATK_MULT;
 (window as any).ALL_OUT_DAMAGE_MULT = ALL_OUT_DAMAGE_MULT;
+(window as any).COOP_ALL_OUT_BASE_MULT = COOP_ALL_OUT_BASE_MULT;
 (window as any).BOSS_ULTIMATE_DMG_MULT = BOSS_ULTIMATE_DMG_MULT;
 (window as any).BOSS_WATER_HEAL_PCT = BOSS_WATER_HEAL_PCT;
 (window as any).scaleEnemyHp = scaleEnemyHp;

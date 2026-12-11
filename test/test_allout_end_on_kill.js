@@ -3,8 +3,9 @@
  * 仕様(ユーザー決定):
  * - 総攻撃は選んだ対象に集中し、対象が倒れたら総攻撃はそこで終了する(次の敵へ乗り換えない)。
  *   余った味方の攻撃は行わない。連携攻撃も同じ(対象死亡で残りの突撃・フィニッシュは行わない)。
- * - 総攻撃の合計ダメージは ALL_OUT_DAMAGE_MULT で抑え、同帯の敵1体のHPの6〜7割程度に収める
- *   (実測は scripts/measure-allout-damage.mjs。育てたパーティ基準で帯中央62〜69%)。
+ * - 総攻撃の1撃は通常攻撃と同水準(ALL_OUT_DAMAGE_MULT=1.0、2026/12/11 ユーザー要望)。
+ *   合計は同帯の雑魚HP中央の119〜202%・ボスHPの4〜31%(実測 scripts/measure-allout-power.mjs)。
+ *   連携攻撃の基礎倍率は COOP_ALL_OUT_BASE_MULT=0.5 に分け、標準ケースで通常総攻撃の約1.75倍。
  * - 終了時のロック復元: 対象が倒れていたら次の生存敵へ移し、ロックは外れる(既存維持)。
  * 実行方法: node test/test_allout_end_on_kill.js
  */
@@ -23,7 +24,8 @@ function check(label, ok, detail) {
 }
 
 // --- 静的チェック ---
-check('ALL_OUT_DAMAGE_MULT が config に定義されている', /const ALL_OUT_DAMAGE_MULT = 0\.42/.test(config));
+check('ALL_OUT_DAMAGE_MULT が 1.0 で config に定義されている', /const ALL_OUT_DAMAGE_MULT = 1\.0/.test(config));
+check('COOP_ALL_OUT_BASE_MULT が 0.5 で config に定義されている', /const COOP_ALL_OUT_BASE_MULT = 0\.5/.test(config));
 const fnMatch = commands.match(/async function executeAllOutAttack\([\s\S]*?\n}\n/);
 check('executeAllOutAttack が見つかる', !!fnMatch);
 const body = fnMatch ? fnMatch[0] : '';
@@ -33,7 +35,7 @@ check('通常総攻撃: 対象死亡でループを終える', /focusTarget\.hp 
 check('通常総攻撃: ダメージに ALL_OUT_DAMAGE_MULT が掛かる', /ALL_OUT_DAMAGE_MULT/.test(body));
 check('連携攻撃: 乗り換え(retargetCoopIfNeeded)が無い', !/retargetCoopIfNeeded/.test(coop),
   '連携攻撃の乗り換え処理が残っている');
-check('連携攻撃: ダメージ計画に ALL_OUT_DAMAGE_MULT が掛かる', /ALL_OUT_DAMAGE_MULT/.test(coop));
+check('連携攻撃: ダメージ計画に COOP_ALL_OUT_BASE_MULT が掛かる', /COOP_ALL_OUT_BASE_MULT/.test(coop));
 
 // =========================================================
 // 挙動チェック (jsdom、起動方法は test_allout_single_target.js と同じ)
@@ -147,13 +149,16 @@ for (const relPath of legacyScripts) {
     'targetIdx=' + ev('battleState.targetIdx') + ' locked=' + ev('battleState.isLockedOn'));
 
   // Case 2: 合計ダメージの水準。atk50×4体、対象HP1000。
-  // 期待値: 4 × (50+2.5) × 0.42 ≒ 88。乱数(rand*5)込みで 75〜105 に収まる。
+  // 期待値: 4 × (50+2.5) × 1.0 ≒ 210(1撃は通常攻撃と同じ50〜55)。乱数(rand*5)込みで 195〜225 に収まる。
   ev('__reset(); nutrientBuffer.length = 0; queuedAllOutLockedTarget = __enemies[1]; queuedAllOutWasLocked = true;');
   await ev('executeAllOutAttack(__fighters, false, null)');
   const total2 = 1000 - ev('__enemies[1].hp');
-  check('挙動2: 総攻撃の合計ダメージが倍率0.42の水準(75〜105)に収まる',
-    total2 >= 75 && total2 <= 105 && ev('__enemies[0].hp') === 1000 && ev('__enemies[2].hp') === 1000,
+  check('挙動2: 総攻撃の合計ダメージが倍率1.0の水準(195〜225)に収まる',
+    total2 >= 195 && total2 <= 225 && ev('__enemies[0].hp') === 1000 && ev('__enemies[2].hp') === 1000,
     'total=' + total2 + ' hps=' + ev('__hps()'));
+  // Case 2b: 1撃が通常攻撃の水準(atk50なら50〜55)であること。倍率が戻るとここで落ちる。
+  check('挙動2b: 1人ぶんの平均ダメージが通常攻撃の水準(48〜57)', total2 / 4 >= 48 && total2 / 4 <= 57,
+    'perHit=' + (total2 / 4));
 
   // Case 3: 連携攻撃(特殊総攻撃)でも対象が倒れたら乗り換えない。
   // 敵BのHPを小さくし、敵A・敵Cにダメージが入らないことを確かめる。

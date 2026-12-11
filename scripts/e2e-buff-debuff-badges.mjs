@@ -297,6 +297,7 @@ async function measure(page, vp) {
         turnsText: turns ? turns.textContent.trim() : null,
         rect: { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width), h: Math.round(r.height) },
         inViewport: r.left >= 0 && r.top >= 0 && r.right <= vpArg.width + 0.5 && r.bottom <= vpArg.height + 0.5,
+        clipped: b.scrollWidth > b.clientWidth + 1 || b.scrollHeight > b.clientHeight + 1,
         visible: r.width > 0 && r.height > 0 && cs.display !== 'none' && cs.visibility !== 'hidden',
       };
     });
@@ -305,6 +306,7 @@ async function measure(page, vp) {
       badgeCount: rows.length,
       visibleCount: visible.length,
       outOfViewport: visible.filter((x) => !x.inViewport).length,
+      clippedCount: visible.filter((x) => x.clipped).length,
       badges: rows,
     };
   }, vp);
@@ -339,7 +341,7 @@ for (const vp of VIEWPORTS.filter((v) => !ONLY || ONLY.includes(v.name))) {
     }).catch(() => null);
     if (enemyBox) await page.screenshot({ timeout: 240000, path: path.join(OUT, `${vp.name}-enemy-badges.png`), clip: enemyBox });
     metrics.runs.push({ viewport: vp.name, ...m });
-    console.log(`  badges=${m.badgeCount} visible=${m.visibleCount} outOfViewport=${m.outOfViewport}`);
+    console.log(`  badges=${m.badgeCount} visible=${m.visibleCount} outOfViewport=${m.outOfViewport} clipped=${m.clippedCount}`);
   } catch (e) {
     console.error(`  [fail] ${vp.name}: ${String(e.message || e).slice(0, 300)}`);
     metrics.runs.push({ viewport: vp.name, error: String(e.message || e).slice(0, 300) });

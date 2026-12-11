@@ -15255,6 +15255,10 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
   body .ally-card > .status-badges .status-badge { justify-content: center; white-space: nowrap; padding: 0 1px; min-width: 0; overflow: hidden; gap: 2px; }
   body .ally-card > .status-badges .status-badge-icon { flex: none; }
   body .ally-card > .status-badges .status-badge-turns { margin-left: 0; }
+  /* 2026/12/11 追加: 狭い画面ではアイコンを省いて「あと○」の数字まで収める(能力は文字と▲/▼で分かる) */
+  body .ally-card > .status-badges .status-badge-icon { display: none; }
+  body .ally-card > .status-badges .status-badge { font-size: 11px; gap: 1px; }
+  body .ally-card > .status-badges .status-badge-turns { font-size: 10px; padding: 0 2px; }
 }
 
 /* ==================================================   2026/11/27: 狭いスマホ横画面で、画面中央の「敵のHPバー」「敵の選択チップ」が、右の栄養パネル・右下のコマンドボタンに被っていた。

@@ -40,7 +40,7 @@ check('ステージ選択ボードが1320pxまで広がる', has(/#stage-select-
 check('設定の箱が900pxまで広がる', has(/#appearance-box, #audio-settings-box\s*\{\s*width:\s*min\(900px/));
 check('やること一覧が2列になる', has(/#todo-list\s*\{[^}]*grid-template-columns:\s*repeat\(2,/));
 check('ログインボーナスが7列になる', has(/#login-bonus-cards\s*\{[^}]*grid-template-columns:\s*repeat\(7,/));
-check('イベント案内が2列になる', has(/#event-guide-list\s*\{[^}]*grid-template-columns:\s*repeat\(2,/));
+check('イベント案内カードのCSSは削除済み', !css.includes('#event-guide-list'));
 check('海図が1140pxまで広がる', has(/#sea-chart-box\s*\{\s*width:\s*min\(1140px/));
 check('1920級で料理が3列になる', /#cooking-list\s*\{[^}]*grid-template-columns:\s*repeat\(3,/.test(wideBlock));
 check('ミニマップ拡大のキャンバスが540pxまで広がる', has(/#minimap-zoom-canvas\s*\{\s*width:\s*min\(540px/));

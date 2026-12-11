@@ -105,7 +105,7 @@ check('素材(木の実)は木の実の財布に入る', compost(`getCompostSave
 compost(`grantFieldHarvest('vegetable', 0)`);
 compost(`grantFieldHarvest('herb', -2)`);
 check('0以下の素材はもらえない', compost(`getFieldSaveState().vegetable`) === 2 && compost(`getFieldSaveState().herb`) === 1);
-check('素材の付与で丘の成長は増えない', compost(`getCompostSaveState().growth`) === 0);
+check('素材の付与でセーブ状態は在庫だけになる', JSON.stringify(compost(`getCompostSaveState()`)) === JSON.stringify({ berries: 0, nuts: 3 }));
 compost(`restoreFieldSaveState({ vegetable: 0, herb: 0, melon: 0 })`);
 check('素材の状態はセーブ・復元できる',
   JSON.stringify(compost(`getFieldSaveState()`)) === JSON.stringify({ vegetable: 0, herb: 0, melon: 0 }));

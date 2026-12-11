@@ -156,7 +156,8 @@ check('成功時のみ既存の回収処理を呼ぶ',
 check('失敗時は回収処理を呼ばず再挑戦を出す',
   /sail-salvage-retry/.test(sailing) && /ロープが切れた/.test(sailing));
 check('ミニゲーム中は操船入力と他の確認を止める',
-  /if \(sailSalvageOpen\) return true;/.test(sailing) && /if \(sailSalvageOpen\) return;/.test(sailing));
+  /if \(sailSalvageOpen\) return true;/.test(sailing)
+  && /if \(sailSalvageOpen\) \{ sailUpdatePromptButton\(null\); return; \}/.test(sailing));
 check('長押し(ポインタ)とスペースの両方で巻ける',
   /pointerdown/.test(sailing) && /e\.key === ' '/.test(sailing));
 check('やめるで閉じられ、お宝は残る(回収しない)',

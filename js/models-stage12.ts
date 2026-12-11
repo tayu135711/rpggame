@@ -5,7 +5,7 @@
    差し替え用。マウント(獣)+ライダー(栗の妖精)の2パーツ構成にし、
    参考動画(エンゼルライダーの「光のブレス」)と同じ、しゃがんで溜めてから
    頭をもたげて全体攻撃を放つ大技を再現する(モーション自体はbattle-effects.js
-   のtriggerAttackMotion 'breath'型、ビームFXはspawnBreathBeamFX)。
+   のtriggerAttackMotion 'breath'型、ビームFXはspawnBreathSweepFX)。
 ========================================================= */
 
 

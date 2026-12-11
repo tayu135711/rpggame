@@ -2649,12 +2649,6 @@ showToast(`${onlineArenaOpponentPartyLabel(onlineArenaOpponentName)}と対戦し
 if (typeof (window as any).startBattle === 'function') (window as any).startBattle(seed);
 }
 
-/** 互換用: 旧入口からも相手探しへ進める */
-async function onlineStartArenaBattle(): Promise<void> {
-onlineOpenArena();
-await onlineFindArenaOpponent();
-}
-
 async function onlineReportArenaResult(result: 'win' | 'lose'): Promise<{ ok: boolean; rewardCoins: number; wins: number | null; losses: number | null }> {
 if (!onlineArenaMatchId) return { ok: false, rewardCoins: 0, wins: null, losses: null };
 const matchId = onlineArenaMatchId;
@@ -2806,10 +2800,6 @@ onlineShowArenaResult('lose', report);
 }, 1200);
 })();
 };
-
-async function onlineShowArenaRanking(host: HTMLElement): Promise<void> {
-await onlineRenderArenaRanking(host);
-}
 
 /** バッジ(未読・未受取)の表示を切り替える。 */
 function onlineSetBadge(id: string, show: boolean): void {

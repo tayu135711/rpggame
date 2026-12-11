@@ -98,6 +98,8 @@ function makeEnv(opts = {}) {
     sailHeading: 0, sailCamYaw: 0, sailTurnVel: 0,
     sailInputVecX: 0, sailInputVecZ: 0, sailSpeed: 0,
     sailPromptTarget: null, sailDeclinedKey: null, sailGateCooldownUntil: 0,
+    // 2026/12/11 追加: 甲羅の島の歩行中は帰港を止める判定 (sailReturnToPort) 用スタブ
+    sailTurtleWalkActive: false,
     sailChartTarget: null,
     // 2026/12/08 追加: 船体ダメージ (港で修理) のスタブ
     SAIL_HULL_MAX: 100,

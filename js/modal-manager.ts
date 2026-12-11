@@ -122,12 +122,6 @@ function getTransitionLoadingTip(tipContext?: { kind?: string; species?: string[
   return null;
 }
 
-function getTransitionLoadingTipLine(): string {
-  const tip = getTransitionLoadingTip();
-  if (tip) return `豆知識: ${tip.title}。${tip.content}`;
-  return TRANSITION_LOADING_TIP_FALLBACK;
-}
-
 // 豆知識カードの描画。fall は驚きの間を殺さないよう固定文だけにする。
 function renderTransitionTip(scene: SceneTransition, tipContext?: { kind?: string; species?: string[] }): void {
   const labelEl = document.getElementById('scene-transition-tip-label');

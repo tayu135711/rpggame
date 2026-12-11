@@ -127,10 +127,9 @@ console.log('\n[2] 出発ガード: 未解放・閉まっている日は出発�
     && !eventSrc.includes('guardEventUnlockEntrance')
     && !eventSrc.includes('eventBuildingUnlocked'));
 
-  // 案内カード: 未解放は locked になる (101 特例は廃止)
-  const guideBody = sliceFn(eventSrc, 'getEventGuideEntries');
-  check('案内カードは未解放を locked にする',
-    guideBody.includes('if (!unlocked)') && !guideBody.includes('wreckClears < 1'));
+  // 案内カードは削除済み (2026/12/11 死にコード整理)。未解放の見せ方は各カードの表示が担う
+  check('案内カードの組み立て関数は削除されている',
+    !eventSrc.includes('function getEventGuideEntries'));
 
   // 隠し宝箱の「解放された」トーストは廃止 (中身の報酬は従来どおり)
   check('隠し宝箱の解放トーストが無い', !mazeGenSrc.includes('unlockMap') && !mazeGenSrc.includes('が解放された！'));

@@ -60,7 +60,7 @@ const fixedPoints = [
 ];
 const discoveries = [...discovery.matchAll(/pos: \{ x: (-?[\d.]+), z: (-?[\d.]+) \}/g)]
   .map((m, i) => [`発見ポイント${i + 1}`, { x: Number(m[1]), z: Number(m[2]) }, 1.5]);
-check('発見ポイントが4件読み取れる', discoveries.length === 4, `実際: ${discoveries.length}件`);
+check('発見ポイントが3件読み取れる(朝の拾い物は撤去済み)', discoveries.length === 3, `実際: ${discoveries.length}件`);
 const slots = [...deco.matchAll(/\.\.\.slotPos\((\d+), ([\d.]+)\)/g)].map(m => {
   const rad = Number(m[1]) * Math.PI / 180;
   return { x: Math.sin(rad) * Number(m[2]), z: Math.cos(rad) * Number(m[2]) };

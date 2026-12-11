@@ -32,7 +32,7 @@ const margin = num(/const ISLAND_DISCOVERY_EDGE_MARGIN\s*=\s*([\d.]+)/, src);
 const dist = (d) => Math.hypot(d.x, d.z);
 
 console.log('\n[island-discovery] 採集ポイントの配置');
-check('4つのポイントを読み取れる', defs.length === 4, `読み取れた数: ${defs.length}`);
+check('3つのポイントを読み取れる(朝の拾い物は撤去済み)', defs.length === 3, `読み取れた数: ${defs.length}`);
 check('依頼の対象(questOnly)は、受注できる序盤島(半径8.5)の内側にある',
   defs.filter(d => d.questOnly).length === 1 && defs.filter(d => d.questOnly).every(d => dist(d) <= radiusA - margin),
   defs.filter(d => d.questOnly).map(d => `${d.id}: 距離${dist(d).toFixed(2)} > ${(radiusA - margin).toFixed(2)}`).join(', '));
@@ -63,8 +63,8 @@ for (let h = 0; h < 24; h++) {
   vm.runInContext(js, ctx);
   slots.push(vm.runInContext('islandDiscoveryTimeSlot()', ctx));
 }
-check('0〜23時のどの時刻も 朝/昼/夜 のいずれかになる(4時台のすき間が無い)', slots.every(s => ['morning', 'day', 'evening'].includes(s)));
-check('5〜9時は朝', slots.slice(5, 10).every(s => s === 'morning'));
+check('0〜23時のどの時刻も 昼/夜 のいずれかになる(朝の拾い物は撤去済み)', slots.every(s => ['day', 'evening'].includes(s)));
+check('5〜9時は昼(朝の時間帯は無い)', slots.slice(5, 10).every(s => s === 'day'));
 check('10〜17時は昼', slots.slice(10, 18).every(s => s === 'day'));
 check('18〜23時と0〜4時は夜', [...slots.slice(18), ...slots.slice(0, 5)].every(s => s === 'evening'), JSON.stringify(slots));
 check('時間帯は Asia/Tokyo を使う(getGameJstHour 経由)', src.includes('getGameJstHour'));
@@ -73,7 +73,7 @@ check('時間帯は Asia/Tokyo を使う(getGameJstHour 経由)', src.includes('
   const ctx = { window: {}, Date: class { getHours() { return 8; } } };
   vm.createContext(ctx);
   vm.runInContext(js, ctx);
-  check('JSTが無ければ端末の時刻を使う(8時→朝)', vm.runInContext('islandDiscoveryTimeSlot()', ctx) === 'morning');
+  check('JSTが無ければ端末の時刻を使う(8時→昼)', vm.runInContext('islandDiscoveryTimeSlot()', ctx) === 'day');
 }
 
 console.log('\n=====================================');

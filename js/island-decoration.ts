@@ -85,7 +85,6 @@ const DECORATION_ITEM_DEFS: DecorationItemDef[] = [
   { key: 'pinetree',   label: 'まつの木',         build: () => buildPineTreeProp(),   icon: '🌲', price: 80,  theme: '自然', source: 'shop', starter: false, unlockStage: 9 , effect: { hp: 4 }},
   { key: 'starfish',   label: 'ひとでのかざり',   build: () => buildStarfishProp(),   icon: '⭐', price: 70,  theme: '海',   source: 'shop', starter: false, unlockStage: 9 , effect: { mp: 2 }},
   { key: 'tidepool',   label: 'しおだまり',       build: () => buildTidePoolProp(),   icon: '🪸', price: 100, theme: '海',   source: 'shop', starter: false, unlockStage: 13 , effect: { hp: 4 }},
-  { key: 'lookout',    label: 'みはらし台',       build: () => buildLookoutPlatform(), icon: '🗼', price: 120, theme: '自然', source: 'shop', starter: false, unlockStage: 13 , effect: { atk: 1 }},
   { key: 'hydrangea',  label: 'あじさいの花だん', build: () => buildFlowerBed([0x8a7fd6, 0x6a9ad6, 0xc9a6e8][Math.floor(Math.random() * 3)]), icon: '💐', price: 130, theme: '自然', source: 'shop', starter: false, unlockStage: 16 , effect: { mp: 2 }},
   { key: 'sunsetparasol', label: 'ゆうやけのパラソル席', build: () => buildParasolTable(0xf28c4b), icon: '🌇', price: 140, theme: '海', source: 'shop', starter: false, unlockStage: 16 , effect: { hp: 6 }},
   { key: 'bamboolantern', label: '竹の行灯',   build: () => buildBambooLanternProp(), icon: '🏮', price: 0,  theme: '和風', source: 'hidden', starter: false, effect: { mp: 2 }},
@@ -351,8 +350,8 @@ const DECORATION_OBSTACLE_RADII: Record<string, number> = {
   dryingnet: 1.0, cupcake: 0.55, candycane: 0.45, glowmushroom: 0.6, willowisp: 0.5,
   // トロフィー(台座つきで小さいので0.55)。
   trophy: 0.55,
-  // 2026/12/09 追加(店の品揃えパワーアップ): 節目の家具8種。みはらし台は台が2.2四方で大きめ。
-  leafytree: 0.7, shellpile: 0.55, pinetree: 0.6, starfish: 0.5, tidepool: 0.75, lookout: 1.2, hydrangea: 0.95, sunsetparasol: 1.05,
+  // 2026/12/09 追加(店の品揃えパワーアップ): 節目の家具8種(みはらし台は2026/12/11撤去)。
+  leafytree: 0.7, shellpile: 0.55, pinetree: 0.6, starfish: 0.5, tidepool: 0.75, hydrangea: 0.95, sunsetparasol: 1.05,
   // 黄金の図鑑台(台座+本で幅0.86。近づいて調べられるよう少し小さめ)。
   dexstand: 0.55,
   // クリームのソファ(幅1.56の横長ソファ)。
@@ -363,25 +362,15 @@ const DECORATION_OBSTACLE_RADII: Record<string, number> = {
 function getDecorationObstacleRadius(itemKey: string): number {
   return DECORATION_OBSTACLE_RADII[itemKey] || 0.72;
 }
-// 2026/12/11 追加: みはらし台は円形の当たり判定ではなく、スロープと床を歩ける面として
-// 登録する(円形のままだと床の手前で止まってしまい、板の上ではめり込んで見えた)。
-// それ以外の家具は従来どおり円形の当たり判定を使う。
+// 家具の歩行判定は円形の当たり判定で登録する(配置・移動・向き変更・撤去の全経路で使う)。
 function registerDecorationWalkCollision(key: string, itemKey: string, x: number, z: number, rotation: number): void {
-  if (itemKey === 'lookout') {
-    if (typeof (window as any).unregisterIslandDynamicObstacle === 'function') (window as any).unregisterIslandDynamicObstacle(key);
-    if (typeof (window as any).registerIslandLookoutSurface === 'function') {
-      (window as any).registerIslandLookoutSurface(key, x, z, rotation);
-    }
-    return;
-  }
-  if (typeof (window as any).unregisterIslandLookoutSurface === 'function') (window as any).unregisterIslandLookoutSurface(key);
+  void rotation;
   if (typeof (window as any).registerIslandDynamicObstacle === 'function') {
     (window as any).registerIslandDynamicObstacle(key, x, z, getDecorationObstacleRadius(itemKey));
   }
 }
 function unregisterDecorationWalkCollision(key: string): void {
   if (typeof (window as any).unregisterIslandDynamicObstacle === 'function') (window as any).unregisterIslandDynamicObstacle(key);
-  if (typeof (window as any).unregisterIslandLookoutSurface === 'function') (window as any).unregisterIslandLookoutSurface(key);
 }
 
 /** 飾り付けスポット(固定位置)。フェーズB/Cで新しく開ける帯の中に置き、既存の建物・木・桟橋とは重ならない角度・半径を選んである */
@@ -403,7 +392,7 @@ const DECORATION_SLOTS: DecorationSlot[] = [
   //   (中心線から約1.5しか離れていない)。222°なら通路から約4離れる。置いてある飾りは、このスロットの位置に追従して動く
   { id: 'decoC3', ...slotPos(222, 12.2), minPhase: 'C', label: '外周スポット（北西）' },
   // 2026/12/03 追加(島の拡張D): 拡張Dの外周(半径13.9)に3か所。既存スポット・建物・
-  // 桟橋のあき(港190〜216°・釣り桟橋300〜326°)・フェーズCのランドマーク(見晴らし台270°・
+  // 桟橋のあき(港190〜216°・釣り桟橋300〜326°)・フェーズCのランドマーク(
   // 感謝の広場0°)と重ならない角度を選んである。既存スポットとの最小間隔は約4.8
   // (decoD2とdecoC1)。minPhase 'D' はステージ進行ではなく拡張Dの購入
   // (islandExpansionLevel>=1)で解放される。
@@ -424,7 +413,7 @@ const DECORATION_SLOTS: DecorationSlot[] = [
 // 所持数・設置状況(varなのでconst宣言と違いwindowへ自動で乗る。セーブ/ロード対象)
 var decorationInventory: Record<string, number> = { bench: 0, flowerbed: 0, lantern: 0, cottage: 0, lamppost: 0, parasol: 0, cratebuoy: 0, palmtree: 0, rock: 0, berrybush: 0, fallenlog: 0, signboard: 0, dryingnet: 0, cupcake: 0, candycane: 0, glowmushroom: 0, willowisp: 0, trophy: 0, dexstand: 0, creamsofa: 0,
   // 2026/12/09 追加(店の品揃えパワーアップ): 節目の家具8種
-  leafytree: 0, shellpile: 0, pinetree: 0, starfish: 0, tidepool: 0, lookout: 0, hydrangea: 0, sunsetparasol: 0, bamboolantern: 0, fruitshelf: 0, spiritlamp: 0, irontable: 0, kilnornament: 0, shipwheel: 0, abyssmonument: 0 };
+  leafytree: 0, shellpile: 0, pinetree: 0, starfish: 0, tidepool: 0, hydrangea: 0, sunsetparasol: 0, bamboolantern: 0, fruitshelf: 0, spiritlamp: 0, irontable: 0, kilnornament: 0, shipwheel: 0, abyssmonument: 0 };
 var placedDecorations: Record<string, string> = {}; // slotId -> itemKey
 
 // 2026/12/03 追加: じゆう配置(固定スポット以外に置いた飾り)と、スポット設置時の向き。
@@ -555,9 +544,8 @@ function canPlaceFreeDecorationAt(radius: number, x: number, z: number, ignoreFr
   // 建物・タケオ・港の本体
   if (DECORATION_FIXED_BUILDINGS.some(b => Math.hypot(x - b.x, z - b.z) < radius + b.radius + 0.2)) return false;
 
-  // フェーズCのランドマーク(見晴らし台=270°・感謝の広場=0°。island-scene.ts の配置と合わせる)
+  // フェーズCのランドマーク(感謝の広場=0°。island-scene.ts の配置と合わせる)
   const landmarkSpots = [
-    { x: Math.sin(270 * Math.PI / 180) * 12.8, z: Math.cos(270 * Math.PI / 180) * 12.8 },
     { x: 0, z: 12.6 },
   ];
   if (landmarkSpots.some(p => Math.hypot(x - p.x, z - p.z) < radius + 1.7 + 0.2)) return false;
@@ -1495,7 +1483,6 @@ function getFreeDecorationPlacementIssue(radius: number, x: number, z: number, i
     return '施設や人の近くには置けないよ';
   }
   const landmarkSpots = [
-    { x: Math.sin(270 * Math.PI / 180) * 12.8, z: Math.cos(270 * Math.PI / 180) * 12.8 },
     { x: 0, z: 12.6 },
   ];
   if (landmarkSpots.some(p => Math.hypot(x - p.x, z - p.z) < radius + 1.7 + 0.2)) return '施設や人の近くには置けないよ';
@@ -1970,7 +1957,6 @@ function applySlotDecorationRotation(slotId: string, rotation: number): boolean 
   placedDecorationRotations[slotId] = rotation;
   const mesh = decorationPlacedMeshes[slotId];
   if (mesh) mesh.rotation.y = rotation;
-  // 2026/12/11 追加: みはらし台は向きに合わせて歩ける面の向きも合わせる
   const slot = DECORATION_SLOTS.find(item => item.id === slotId);
   if (slot) registerDecorationWalkCollision(`deco:${slotId}`, placedDecorations[slotId]!, slot.x, slot.z, rotation);
   setDecorationEditorSelection(slotId);
@@ -1985,7 +1971,6 @@ function applyFreeDecorationRotation(id: string, rotation: number): boolean {
   rec.rotation = rotation;
   const mesh = decorationFreeMeshes[id];
   if (mesh) mesh.rotation.y = rotation;
-  // 2026/12/11 追加: みはらし台は向きに合わせて歩ける面の向きも合わせる
   registerDecorationWalkCollision(`deco-free:${id}`, rec.itemKey, rec.x, rec.z, rotation);
   setDecorationFreeSelection(id);
   if (typeof showToast === 'function') showToast('向きを変えたよ');

@@ -2,7 +2,7 @@
    島の小さな発見 (2026/10/16 追加)
    ・光る食材を拾う
    ・NPCから採集依頼を受ける
-   ・朝/夜だけ現れる時間帯限定の食材を探す
+   ・夜だけ現れる時間帯限定の食材を探す(朝の拾い物は2026/12/11に撤去)
 
    新しい所持品の種類は増やさず、報酬は既存の魚在庫へ入れる。
    そのため図鑑・冷蔵庫・食べる処理・セーブ処理をそのまま再利用できる。
@@ -14,7 +14,7 @@ interface IslandDiscoveryDef {
   pos: { x: number; z: number };
   color: number;
   rewardFish: string;
-  time?: 'morning' | 'evening';
+  time?: 'evening';
   questOnly?: boolean;
   /** true なら足元に小さな丘(盛り上がり)を置き、ポイントをその上に乗せる */
   hill?: boolean;
@@ -35,9 +35,9 @@ const ISLAND_DISCOVERIES: IslandDiscoveryDef[] = [
   // 2026/10/16 修正: 依頼は漂着直後から受けられるのに、木の実は島の外(距離10.4)で2ステージクリアまで
   // 届かなかった。序盤島の内側(距離7.6)へ移し、台詞どおり本当に「丘」を置いた。装飾スロットdecoC1とも離した。
   { id: 'hillBerry', name: '丘のあまい木の実', pos: { x: 7.5, z: 1.3 }, color: 0xe8756d, rewardFish: 'タイ', questOnly: true, hill: true },
-  // 朝/夜限定の2つは、島が少し広がる(2ステージクリア・半径約9.2)と現れる位置。
+  // 夜限定の1つは、島が少し広がる(2ステージクリア・半径約9.2)と現れる位置。
   // 座標は、建物・装飾スロット・港/釣り場の案内の道・境界の岩から離れた場所を探索して決めた。
-  { id: 'morningHerb', name: '朝露ハーブ', pos: { x: 4.9, z: -7.0 }, color: 0x9ee88f, rewardFish: 'イワシ', time: 'morning' },
+  // 朝限定の朝露ハーブは2026/12/11に撤去した(ユーザーの決定。朝の拾い物自体を無くす)。
   { id: 'eveningMoonfish', name: '月明かりの魚影', pos: { x: -8.2, z: 2.5 }, color: 0x8fc9ff, rewardFish: 'ブリ', time: 'evening' },
 ];
 
@@ -48,12 +48,11 @@ const islandDiscoveryCollected = new Set<string>();
 let islandDiscoveryKeyWasDown = false;
 let islandDiscoveryTime = 0;
 
-function islandDiscoveryTimeSlot(): 'morning' | 'day' | 'evening' {
+function islandDiscoveryTimeSlot(): 'day' | 'evening' {
   // 2026/12/03 変更(dk): 端末の時刻ではなく Asia/Tokyo に統一
   // (ログインボーナス・海賊と同じ。weather-time.ts の getGameJstHour)。
+  // 2026/12/11 変更: 朝の拾い物を撤去したため、時間帯は昼/夜だけになった。
   const hour = (typeof window !== 'undefined' && typeof window.getGameJstHour === 'function') ? window.getGameJstHour() : new Date().getHours();
-  if (hour >= 5 && hour < 10) return 'morning';
-  // 2026/10/16 修正: 以前は hour < 4 だったため、4時台だけ朝でも夜でもない「昼」扱いになっていた。
   if (hour >= 18 || hour < 5) return 'evening';
   return 'day';
 }
@@ -170,94 +169,39 @@ function hideIslandDiscoveryHint(): void {
 }
 
 /* ---------------------------------------------------------
-   見晴らし台 (2026/10/23 追加)
-   ステージ13解放後に島の西端へ現れる見晴らし台(island-scene.ts の buildPhaseCLandmarksIfNeeded)は、
-   以前は飾りで、近づいても何も起きなかった。いまは、階段の下で Z / Enter / Space を押すと
-   島ぜんたいを見わたして、「いま ひろえる採集ポイント」の場所に光の柱を立てる(約20秒)。
-   朝・夜だけの採集ポイント(朝露ハーブ・月明かりの魚影)は、いつ現れるかも教えてくれる。
+   光の柱 (2026/10/23 追加)
+   新しく解放された店を知らせる柱(店の紹介 checkShopRevealEvents から)。
+   見晴らし台の採集案内(島を見わたして柱を立てる仕組み)は、見晴らし台の
+   撤去(2026/12/11)にあわせて撤去した。
 --------------------------------------------------------- */
-// 見晴らし台は島の西(x=-12.8)で中心を向いており、階段の下(島側)はおよそ x=-9.6。階段のすぐ手前に立った時だけ反応する
-const LOOKOUT_STAIR_POS = { x: -9.9, z: 0 };
-const LOOKOUT_TRIGGER_RADIUS = 1.5;
-const LOOKOUT_BEAM_SECONDS = 20;
-// kind: 'lookout'=見晴らし台で立てた採集ポイントの柱 / 'shop'=新しく解放された店を知らせる柱(店の紹介 checkShopRevealEvents から)
-const lookoutBeams: { mesh: any; def?: IslandDiscoveryDef; left: number; kind: 'lookout' | 'shop' }[] = [];
+const islandBeams: { mesh: any; left: number }[] = [];
 
 /** 光の柱を1本つくって島に立てる(約7の高さ。どこからでも見える) */
-function createIslandBeam(x: number, z: number, color: number, seconds: number, kind: 'lookout' | 'shop', def?: IslandDiscoveryDef): void {
+function createIslandBeam(x: number, z: number, color: number, seconds: number): void {
   const beam = new THREE.Mesh(
     new THREE.CylinderGeometry(0.11, 0.11, 7, 10, 1, true),
     new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide })
   );
   beam.position.set(x, 3.6, z);
   islandDiscoveryGroup.add(beam);
-  lookoutBeams.push({ mesh: beam, def, left: seconds, kind });
+  islandBeams.push({ mesh: beam, left: seconds });
 }
 
 /** 新しい店の上に光の柱を立てる (2026/10/23 追加。店の紹介 checkShopRevealEvents から呼ぶ) */
 function spawnIslandShopBeam(x: number, z: number, color: number, seconds: number = 40): void {
-  createIslandBeam(x, z, color, seconds, 'shop');
+  createIslandBeam(x, z, color, seconds);
 }
 
-function isLookoutBuilt(): boolean {
-  return typeof phaseCLandmarksBuilt !== 'undefined' && !!phaseCLandmarksBuilt;
-}
-
-/** まだひろっていない採集ポイントを「いま拾える」「あとで現れる」に分ける */
-function surveyIslandDiscoveries(): { now: IslandDiscoveryDef[]; later: IslandDiscoveryDef[] } {
-  const slot = islandDiscoveryTimeSlot();
-  const pending = ISLAND_DISCOVERIES.filter(def => {
-    const collected = islandDiscoveryCollected.has(def.id)
-      || (typeof storyFlags !== 'undefined' && !!storyFlags[islandDiscoveryFlag(def)]);
-    if (collected || !isIslandDiscoveryReachable(def)) return false;
-    if (def.questOnly && !(typeof storyFlags !== 'undefined' && storyFlags.islandForageQuestAccepted)) return false;
-    return true;
-  });
-  return {
-    now: pending.filter(isIslandDiscoveryAvailable),
-    later: pending.filter(def => !!def.time && def.time !== slot),
-  };
-}
-
-function clearLookoutBeams(): void {
-  // 見晴らし台の柱だけ片付ける(新しい店を知らせる柱は残す)
-  for (let i = lookoutBeams.length - 1; i >= 0; i--) {
-    const b = lookoutBeams[i]!;
-    if (b.kind !== 'lookout') continue;
-    islandDiscoveryGroup.remove(b.mesh);
-    b.mesh.geometry?.dispose?.();
-    b.mesh.material?.dispose?.();
-    lookoutBeams.splice(i, 1);
-  }
-}
-
-function openLookoutSurvey(): void {
-  const { now, later } = surveyIslandDiscoveries();
-  const lines: DialogueLine[] = [{ name: '', text: '見晴らし台から、島ぜんたいが 見わたせる。' }];
-  clearLookoutBeams();
-  if (now.length) {
-    lines.push({ name: '', text: `いま ひろえそうな ものが ${now.length}か所 ある！ 光の柱が たっているところだ。（${now.map(d => d.name).join('、')}）` });
-    now.forEach(def => createIslandBeam(def.pos.x, def.pos.z, def.color, LOOKOUT_BEAM_SECONDS, 'lookout', def));
-  } else if (later.length) {
-    const when = (d: IslandDiscoveryDef) => d.time === 'morning' ? '朝（5〜10時）' : '夜（18〜5時）';
-    lines.push({ name: '', text: `いまは ひろえるものが 見あたらない。${later.map(d => `${when(d)}に ${d.name}`).join('、')}が 見つかりそうだ。` });
-  } else {
-    lines.push({ name: '', text: '島の ひろいものは ぜんぶ ひろったようだ。いい景色だ。' });
-  }
-  if (typeof showDialogue === 'function') showDialogue(lines);
-}
-
-/** 光の柱をゆらして、時間が来たら(または拾われたら)消す */
-function updateLookoutBeams(dt: number): void {
-  for (let i = lookoutBeams.length - 1; i >= 0; i--) {
-    const b = lookoutBeams[i]!;
+/** 光の柱をゆらして、時間が来たら消す */
+function updateIslandBeams(dt: number): void {
+  for (let i = islandBeams.length - 1; i >= 0; i--) {
+    const b = islandBeams[i]!;
     b.left -= dt;
-    const gone = b.left <= 0 || (!!b.def && !isIslandDiscoveryAvailable(b.def));
-    if (gone) {
+    if (b.left <= 0) {
       islandDiscoveryGroup.remove(b.mesh);
       b.mesh.geometry?.dispose?.();
       b.mesh.material?.dispose?.();
-      lookoutBeams.splice(i, 1);
+      islandBeams.splice(i, 1);
       continue;
     }
     const fade = Math.min(1, b.left / 3); // 最後の3秒でうすくなる
@@ -267,7 +211,7 @@ function updateLookoutBeams(dt: number): void {
 
 function updateIslandDiscoveries(dt: number): void {
   if (typeof islandPlayer === 'undefined') return;
-  updateLookoutBeams(dt);
+  updateIslandBeams(dt);
   const keyDown = !!(typeof keys !== 'undefined' && (keys['z'] || keys['enter'] || keys[' ']));
 
   let nearDiscovery: IslandDiscoveryDef | null = null;
@@ -286,17 +230,9 @@ function updateIslandDiscoveries(dt: number): void {
     }
   }
 
-  let handledPress = false;
   if (nearDiscovery && keyDown && !islandDiscoveryKeyWasDown && !islandDiscoveryDialogueBusy()) {
     completeIslandDiscovery(nearDiscovery);
     nearDiscovery = null; // 拾った直後は案内を出さない
-    handledPress = true;
-  }
-  // 見晴らし台の階段の下(採集ポイントが近い時はそちらを優先)
-  const nearLookout = !nearDiscovery && !handledPress && isLookoutBuilt()
-    && Math.hypot(islandPlayer.position.x - LOOKOUT_STAIR_POS.x, islandPlayer.position.z - LOOKOUT_STAIR_POS.z) <= LOOKOUT_TRIGGER_RADIUS;
-  if (nearLookout && keyDown && !islandDiscoveryKeyWasDown && !islandDiscoveryDialogueBusy()) {
-    openLookoutSurvey();
   }
   islandDiscoveryKeyWasDown = keyDown;
 
@@ -305,8 +241,6 @@ function updateIslandDiscoveries(dt: number): void {
     setIslandDiscoveryHint(null);
   } else if (nearDiscovery) {
     setIslandDiscoveryHint(`${interactKeyLabel()} で ${nearDiscovery.name}をひろう`);
-  } else if (nearLookout) {
-    setIslandDiscoveryHint(`${interactKeyLabel()} で 島を見わたす`);
   } else {
     setIslandDiscoveryHint(null);
   }

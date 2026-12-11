@@ -28,9 +28,9 @@ check('星5装備を店に置く行が無い(既存方針)', !shop.includes('星
 
 // --- 家具(節目ごとに2種) ---
 const tierFurniture = [...deco.matchAll(/unlockStage: (\d+)/g)].map(m => Number(m[1]));
-check('節目の家具は8種', tierFurniture.length === 8, tierFurniture.length);
-check('節目ごとの家具数は 5:2 / 9:2 / 13:2 / 16:2',
-  [5, 9, 13, 16].every(t => tierFurniture.filter(x => x === t).length === 2));
+check('節目の家具は7種(みはらし台は撤去済み)', tierFurniture.length === 7, tierFurniture.length);
+check('節目ごとの家具数は 5:2 / 9:2 / 13:1 / 16:2',
+  [5, 9, 16].every(t => tierFurniture.filter(x => x === t).length === 2) && tierFurniture.filter(x => x === 13).length === 1);
 check('家具の価格は60〜140コイン(既存の店家具の帯)',
   [...deco.matchAll(/price: (\d+),\s+theme: '(?:自然|海)', source: 'shop', starter: false, unlockStage:/g)]
     .every(m => Number(m[1]) >= 60 && Number(m[1]) <= 140));

@@ -6520,12 +6520,14 @@ function openChest(chest: MazeChest): void {
       // 2026/12/10 追加(お宝地図): 地図がこの宝箱の1品
       treasureMapGranted = true;
       lootItems.push({ icon: '🗺️', iconHtml: '<span>🗺️</span>', label: 'お宝地図' });
+      const mapAreaName = (typeof (window as any).treasureMapAreaName === 'function')
+        ? (window as any).treasureMapAreaName(treasureMapId) : null;
       popupEntries.push({
         type: 'story',
         icon: '🗺️',
         name: 'お宝地図',
         badgeClass: 'badge-story',
-        subText: '海図に お宝の印が ついたよ'
+        subText: mapAreaName ? `${mapAreaName}の お宝の印が 海図に ついたよ` : '海図に お宝の印が ついたよ'
       });
       showcaseIcon = '🗺️';
       showcaseName = 'お宝地図';
@@ -6846,9 +6848,13 @@ function openChest(chest: MazeChest): void {
         });
       }
       if (treasureMapGranted) {
+        const mapAreaName = (typeof (window as any).treasureMapAreaName === 'function' && treasureMapId)
+          ? (window as any).treasureMapAreaName(treasureMapId) : null;
         chestDialogueLines.push({
           name: '宝箱',
-          text: 'お宝地図を手に入れた！\n海図に お宝の印が ついたよ'
+          text: mapAreaName
+            ? `${mapAreaName}の お宝地図を手に入れた！\n海図に お宝の印が ついたよ`
+            : 'お宝地図を手に入れた！\n海図に お宝の印が ついたよ'
         });
       }
       if (gotShipPartDef) {

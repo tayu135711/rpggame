@@ -17,6 +17,7 @@ const sailing = read('js/sailing.ts');
 const maze = read('js/maze-generate.ts');
 const todo = read('js/island-todo.ts');
 const fishing = read('js/island-fishing.ts');
+const indexHtml = read('index.html');
 
 let passed = 0, failed = 0;
 function check(name, cond, detail) {
@@ -79,7 +80,8 @@ const ctx = runBundle([
   extractConst(sailing, 'const SAIL_WHIRLPOOLS', '];'),
   ...['sailAreaById', 'sailChartLayout', 'sailChartMapRect',
     'sailChartWorldToPanel', 'sailChartBuildMarkers',
-    'sailTreasureMapEligible', 'sailTreasureMapForChest', 'sailGoldChestStage5Opened']
+    'sailTreasureMapEligible', 'sailTreasureMapForChest', 'sailGoldChestStage5Opened',
+    'sailTreasureMapToastText']
     .map((n) => extractFunction(sailing, n)),
   'globalThis.SAIL_TREASURES = SAIL_TREASURES;',
 ].join('\n'), {});
@@ -163,7 +165,7 @@ check('海図描画が地図所持を渡す', sailing.includes('id => sailTreasu
 check('入手表示「お宝地図を手に入れた」', sailing.includes('お宝地図を手に入れた'));
 check('遅延付与の呼び出しが5か所以上', (sailing.match(/sailCheckTreasureMapGrants\(\)/g) || []).length >= 5,
   `呼び出し数=${(sailing.match(/sailCheckTreasureMapGrants\(\)/g) || []).length}`);
-check('やること帳フック (t1a)', todo.includes("grantTreasureMap('t1a'") && todo.includes("entry.id === 'fishing'"));
+check('やること帳フック (t1a)', todo.includes("grantTreasureMap('t1a'") && todo.includes("id: 'fishing'"));
 check('釣りフック (t2a)', fishing.includes("grantTreasureMap('t2a'") && fishing.includes("'ブリ'"));
 check('宝箱フック (地図枠)', maze.includes('treasureMapForChest') && maze.includes('treasureMapGranted'));
 check('宝箱の地図は1品 (装備・目玉・船パーツと排他)',
@@ -171,6 +173,28 @@ check('宝箱の地図は1品 (装備・目玉・船パーツと排他)',
   `排他ガード数=${(maze.match(/!treasureMapGranted/g) || []).length}`);
 check('宝箱の獲得行に地図が出る', maze.includes('お宝地図を手に入れた！\\n海図に お宝の印が ついたよ'));
 check('回収済みの地図は付与しない', sailing.includes('!sailTreasureMapOwned(id) && !sailTreasureCollected(id)'));
+
+/* ===== 見せ方監査 (2026/12/12) ===== */
+check('案内文: 海域が分かるときは名前を出す',
+  ctx.sailTreasureMapToastText('ひだまり海') === 'ひだまり海の お宝地図を手に入れた！ 海図に お宝の印が ついたよ');
+check('案内文: 海域が伏せられているときは名前を出さない',
+  ctx.sailTreasureMapToastText(null) === 'お宝地図を手に入れた！ 海図に お宝の印が ついたよ');
+check('案内文: 海域名は開いている海域だけ出す',
+  sailing.includes('sailIsAreaRevealed(def.areaId) ? sailAreaById(def.areaId).name : null'));
+check('一括付与: 案内は1回にまとめる (枚数表示)',
+  sailing.includes('お宝地図を ${granted.length}枚 手に入れた'));
+check('回収そのものも地図なしで止まる (二重の守り)',
+  /function sailCollectTreasure[\s\S]{0,400}!sailTreasureMapOwned\(id\)/.test(sailing));
+check('やること帳: 釣りr2の報酬表示に地図が入る (受け取る前から分かる)',
+  todo.includes('todoReward(todoBait(10), todoTreasureMap())')
+  && todo.includes("case 'treasureMap':"));
+check('やること帳: 地図は報酬の1つとして付与される (特例の後付けではない)',
+  !todo.includes("grantedLabels.push('お宝地図')"));
+check('宝箱: 獲得案内に海域名が出る',
+  maze.includes('treasureMapAreaName') && maze.includes('の お宝の印が 海図に ついたよ'));
+check('あそびかた: お宝地図の存在と入手経路の手がかりがある',
+  indexHtml.includes('お宝地図を手に入れると海図に印がつき')
+  && indexHtml.includes('金の宝箱やボスの再戦宝箱、釣り、巨大生物との出会い'));
 
 console.log(`\ntest_treasure_map: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

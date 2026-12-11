@@ -288,13 +288,31 @@ function sailGrantTreasureMap(id: string, opts?: { silent?: boolean }): boolean 
   if (st && st.mesh) st.mesh.visible = true;
   if (!opts || !opts.silent) {
     if (typeof (window as any).SFX !== 'undefined' && typeof (window as any).SFX.fanfare === 'function') (window as any).SFX.fanfare();
-    if (typeof showToast === 'function') showToast('お宝地図を手に入れた！ 海図に お宝の印が ついたよ', { duration: 4000 });
+    if (typeof showToast === 'function') showToast(sailTreasureMapToastText(sailTreasureMapAreaName(id)), { duration: 4000 });
   }
   if (typeof saveGame === 'function') saveGame(false);
   return true;
 }
 (window as any).grantTreasureMap = sailGrantTreasureMap;
 (window as any).sailTreasureMapOwned = sailTreasureMapOwned;
+
+/**
+ * 地図のお宝がある海域の名前 (開いていない海域は伏せて null)。
+ * 入手案内で「どの海のお宝か」を伝えるために使う (2026/12/12 見せ方監査)。
+ */
+function sailTreasureMapAreaName(id: string): string | null {
+  const def = SAIL_TREASURES.find(t => t.id === id);
+  if (!def) return null;
+  return sailIsAreaRevealed(def.areaId) ? sailAreaById(def.areaId).name : null;
+}
+(window as any).treasureMapAreaName = sailTreasureMapAreaName;
+
+/** 地図入手の案内文 (純関数)。海域が分かるときは名前を出す */
+function sailTreasureMapToastText(areaName: string | null): string {
+  return areaName
+    ? `${areaName}の お宝地図を手に入れた！ 海図に お宝の印が ついたよ`
+    : 'お宝地図を手に入れた！ 海図に お宝の印が ついたよ';
+}
 
 interface SailTreasureMapEligibilityCtx {
   todoFishingR2Claimed: boolean;
@@ -345,8 +363,20 @@ function sailCheckTreasureMapGrants(): void {
     shadowSeen: sailGiantSeen('shadow'),
     goldChestStage5Opened: (typeof openedChestIds !== 'undefined') && sailGoldChestStage5Opened(openedChestIds),
   };
+  // まとめて付与するときは案内を1回にまとめる (トーストの上書きで見落とさないため)
+  const granted: string[] = [];
   for (const def of SAIL_TREASURES) {
-    if (sailTreasureMapEligible(def.id, ctx)) sailGrantTreasureMap(def.id);
+    if (sailTreasureMapEligible(def.id, ctx) && sailGrantTreasureMap(def.id, { silent: true })) {
+      granted.push(def.id);
+    }
+  }
+  if (granted.length > 0) {
+    if (typeof (window as any).SFX !== 'undefined' && typeof (window as any).SFX.fanfare === 'function') (window as any).SFX.fanfare();
+    if (typeof showToast === 'function') {
+      showToast(granted.length === 1
+        ? sailTreasureMapToastText(sailTreasureMapAreaName(granted[0]!))
+        : `お宝地図を ${granted.length}枚 手に入れた！ 海図に お宝の印が ついたよ`, { duration: 4000 });
+    }
   }
 }
 (window as any).checkTreasureMapGrants = sailCheckTreasureMapGrants;
@@ -394,7 +424,8 @@ function sailTreasureMapForChest(
 /** 海のお宝を引き上げる。bonusRawCoins は引き上げミニゲームの完璧ボーナス(未換算) */
 function sailCollectTreasure(id: string, bonusRawCoins: number = 0): void {
   const def = SAIL_TREASURES.find(t => t.id === id);
-  if (!def || sailTreasureCollected(id)) return;
+  // 地図が無いお宝は回収そのものもできない (引き上げ開始の判定と二重に守る)
+  if (!def || sailTreasureCollected(id) || !sailTreasureMapOwned(id)) return;
   const flags: any = (typeof window.storyFlags !== 'undefined') ? window.storyFlags
     : ((typeof storyFlags !== 'undefined') ? storyFlags : {});
   flags['treasure_' + id] = true;

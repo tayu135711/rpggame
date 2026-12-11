@@ -1610,8 +1610,9 @@ const CHARACTER_MOTION_OVERRIDES: Record<string, Partial<CharacterMotionProfile>
   'タケオ': { signatureMotion: 'normal', flavor: 'bowDip', idleStyle: 'sway', armStyle: 'both', hitStyle: 'lean', defendStyle: 'crouch', supportStyle: 'raise', fxShape: 'box', fxPattern: 'wave', fxColor: 0xffd36b },
   'スイートポテト': { signatureMotion: 'wobble', flavor: 'glide', idleStyle: 'float', armStyle: 'spread', hitStyle: 'hop', defendStyle: 'dip', supportStyle: 'twirl', fxShape: 'sphere', fxPattern: 'orbit', fxColor: 0xff9fca },
   'トレーナー': { signatureMotion: 'normal', flavor: 'dashPause', idleStyle: 'hopSteps', armStyle: 'right', hitStyle: 'recoil', defendStyle: 'brace', supportStyle: 'pump', fxShape: 'box', fxPattern: 'scatter', fxColor: 0x86c9ff },
-  'おにぎりロード': { signatureMotion: 'smash', flavor: 'stompSteps', flavorAmp: 0.55, idleStyle: 'stomp', armStyle: 'both', hitStyle: 'recoil', hitAmp: 0.6, defendStyle: 'brace', supportStyle: 'raise', fxShape: 'box', fxPattern: 'scatter' },
-  '黄金おにぎりロード': { signatureMotion: 'smash' },
+  // swingSharp: 2026/12/11 追加。槌の振りが読めない実機指摘への対応(溜め・振り・余韻を鋭く)
+  'おにぎりロード': { signatureMotion: 'smash', swingSharp: true, flavor: 'stompSteps', flavorAmp: 0.55, idleStyle: 'stomp', armStyle: 'both', hitStyle: 'recoil', hitAmp: 0.6, defendStyle: 'brace', supportStyle: 'raise', fxShape: 'box', fxPattern: 'scatter' },
+  '黄金おにぎりロード': { signatureMotion: 'smash', swingSharp: true },
   'ギョロリ大王': { signatureMotion: 'spin', flavor: 'zigzag', idleStyle: 'sway', armStyle: 'spread', hitStyle: 'lean', defendStyle: 'brace', supportStyle: 'raise', fxShape: 'sphere', fxPattern: 'wave', fxColor: 0x6fd0e8 },
   'のこりび菌王': { signatureMotion: 'jump', flavor: 'tremble', idleStyle: 'tremble', armStyle: 'spread', hitStyle: 'shake', defendStyle: 'brace', supportStyle: 'raise', fxShape: 'octa', fxPattern: 'fountain' },
   'ベタベタ菌王': { signatureMotion: 'wobble', flavor: 'squash', idleStyle: 'squashPulse', hitStyle: 'squash', fxShape: 'sphere', fxPattern: 'rise' },
@@ -2677,13 +2678,26 @@ function buildUltimateWeaponMesh(weaponKey: string, color: number): BattleObject
       g.add(slit);
     }
   } else if (weaponKey === 'paddle') {
-    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.05, 0.4, 8), mat(0xc8a878, { roughness: 0.7, metalness: 0 }));
-    handle.position.y = 0.2;
+    // おにぎりロード専用: 本体の金格子槌に合わせた大きな金槌
+    // (2026/12/11 変更: 小さなしゃもじでは巨大な体に埋もれて振りが読めなかった)。
+    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 1.05, 8), mat(0xb3843a, { roughness: 0.6, metalness: 0.15 }));
+    handle.position.y = 0.5;
     g.add(handle);
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.32, 10, 8), mat(color, { roughness: 0.6, metalness: 0 }));
-    head.scale.set(1, 1.15, 0.35);
-    head.position.y = 0.62;
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.8, 0.42), mat(0xd4a838, { roughness: 0.35, metalness: 0.55 }));
+    head.position.y = 1.18;
     g.add(head);
+    [-0.2, 0, 0.2].forEach(off => {
+      const barV = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.82, 0.44), mat(0xb3843a, { roughness: 0.55, metalness: 0.2 }));
+      barV.position.set(off, 1.18, 0);
+      g.add(barV);
+      const barH = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.06, 0.44), mat(0xb3843a, { roughness: 0.55, metalness: 0.2 }));
+      barH.position.set(0, 1.18 + off, 0);
+      g.add(barH);
+    });
+    const rim = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.86, 0.36), glowMat(0xffe066));
+    rim.position.y = 1.18;
+    rim.scale.set(1.05, 1.05, 0.3);
+    g.add(rim);
   } else if (weaponKey === 'scepter') {
     // バースデーケーキ王(ステージ1ボス)専用: 王冠ろうそく型の王笏。
     // 金色の柄+クリーム色の球体クッションの上に、光る「ろうそくの炎」を模した
@@ -2838,7 +2852,9 @@ function spawnUltimateWeaponFX(mesh: BattleObject3DLike, weaponKey: keyof typeof
   // 回転・追撃の場面でも刃そのものが画面で読めるようにする。数値・時間は不変。
   const weaponScale = style === 'slash'
     ? Math.max(1.28, Math.min(1.85, bodyH * 0.85))
-    : Math.max(1, Math.min(1.45, bodyH * 0.62));
+    : style === 'smash'
+      ? Math.max(1.28, Math.min(1.95, bodyH * 0.8))
+      : Math.max(1, Math.min(1.45, bodyH * 0.62));
   // 武器は攻撃者の現在の位置に追従し、体の前(相手側)に出す。
   // 丸い体で剣が隠れたり、踏み込みに置いていかれたりしないようにする。
   const anchorFor = () => ({
@@ -2866,6 +2882,25 @@ function spawnUltimateWeaponFX(mesh: BattleObject3DLike, weaponKey: keyof typeof
   const arcSharp = (() => { try { return !!characterMotionProfileForMesh(mesh).swingSharp; } catch (e) { return false; } })();
   let slashArc: any = null;
   let slashArcTrail: any = null;
+  let smashArc: any = null;
+  let smashArcTrail: any = null;
+  if (style === 'smash') {
+    // 2026/12/11 追加: 叩きつけの軌跡。縦の弧を振りの後ろに残し、槌の振りが読めるようにする。
+    // 弧の面は正面カメラから帯として読めるよう少し傾ける(真横向きだと線になって見えない)。
+    const arcGeo = new THREE.RingGeometry(0.4, 1.05, 24, 1, -0.4, 2.4);
+    const arcMat = new THREE.MeshBasicMaterial({ color: 0xffd76a, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false });
+    smashArc = new THREE.Mesh(arcGeo, arcMat);
+    smashArc.rotation.y = Math.PI / 2 - 0.55;
+    smashArc.scale.setScalar(weaponScale);
+    markBattleTransient(smashArc);
+    battleScene.add(smashArc);
+    const trailMat = new THREE.MeshBasicMaterial({ color: 0xffd76a, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false });
+    smashArcTrail = new THREE.Mesh(arcGeo, trailMat);
+    smashArcTrail.rotation.y = Math.PI / 2 - 0.55;
+    smashArcTrail.scale.setScalar(weaponScale);
+    markBattleTransient(smashArcTrail);
+    battleScene.add(smashArcTrail);
+  }
   if (style === 'slash') {
     // 2026/12/10 変更(必殺の刃の読み取り改善): 弧を太く・広くし、後ろに薄い残像の弧を重ねて
     // 振りの軌跡そのものが読めるようにする。必殺の回転中でも軌跡が残って刃の動きが伝わる。
@@ -2941,18 +2976,18 @@ function spawnUltimateWeaponFX(mesh: BattleObject3DLike, weaponKey: keyof typeof
         group.scale.setScalar(weaponScale * (1 + impactPulse));
         if (t < windupEnd) {
           const tp = easeOutCubic((t - 0.28) / (windupEnd - 0.28));
-          group.position.set(anchor.x, anchor.y + tp * 0.5, anchor.z);
-          group.rotation.x = -tp * 0.8;
+          group.position.set(anchor.x, anchor.y + tp * 0.55, anchor.z);
+          group.rotation.x = -tp * 1.15;
         } else {
           const rawTp = (t - windupEnd) / (strikeAt - windupEnd);
           const drop = Math.pow(rawTp, 2.2);
-          group.position.set(anchor.x, anchor.y + 0.5 - drop * 0.9, anchor.z);
-          group.rotation.x = -0.8 + drop;
+          group.position.set(anchor.x, anchor.y + 0.55 - drop * 1.2, anchor.z);
+          group.rotation.x = -1.15 + drop * 1.5;
         }
       } else {
         const tp = easeOutCubic((t - strikeAt) / (1 - strikeAt));
-        group.position.set(anchor.x, anchor.y - 0.4 * (1 - tp), anchor.z);
-        group.rotation.x = 0.2 * (1 - tp);
+        group.position.set(anchor.x, anchor.y - 0.65 * (1 - tp), anchor.z);
+        group.rotation.x = 0.35 * (1 - tp);
         group.scale.setScalar(weaponScale * (1 - tp * 0.4 + impactPulse));
       }
     } else if (style === 'clamp') {
@@ -2971,6 +3006,22 @@ function spawnUltimateWeaponFX(mesh: BattleObject3DLike, weaponKey: keyof typeof
         right.rotation.z = -0.05 - tp * 0.3;
         const fade = 1 - tp * 0.4;
         group.scale.setScalar(weaponScale * (fade + impactPulse));
+      }
+    }
+    if (smashArc) {
+      const arcP = t < 0.28 ? 0 : t < strikeAt ? (t - 0.28) / Math.max(0.01, strikeAt - 0.28) : 1;
+      const arcFade = t < strikeAt ? arcP : Math.pow(Math.max(0, 1 - (t - strikeAt) / Math.max(0.01, 1 - strikeAt)), arcSharp ? 0.4 : 0.75);
+      smashArc.position.set(group.position.x, group.position.y + 0.55 * weaponScale, group.position.z + forwardZ * 0.06);
+      smashArc.rotation.x = group.rotation.x - 0.3;
+      smashArc.scale.setScalar(weaponScale * (0.95 + 0.55 * arcP));
+      smashArc.material.opacity = 0.7 * arcFade;
+      smashArc.visible = arcFade > 0.01;
+      if (smashArcTrail) {
+        smashArcTrail.position.copy(smashArc.position);
+        smashArcTrail.rotation.x = smashArc.rotation.x + 0.35;
+        smashArcTrail.scale.setScalar(weaponScale * (0.9 + 0.5 * arcP));
+        smashArcTrail.material.opacity = 0.4 * arcFade;
+        smashArcTrail.visible = arcFade > 0.01;
       }
     }
     if (slashArc) {
@@ -3007,6 +3058,8 @@ function spawnUltimateWeaponFX(mesh: BattleObject3DLike, weaponKey: keyof typeof
         battleScene.remove(group); disposeModel(group);
         if (slashArc) { battleScene.remove(slashArc); slashArc.geometry.dispose(); slashArc.material.dispose(); }
         if (slashArcTrail) { battleScene.remove(slashArcTrail); slashArcTrail.material.dispose(); }
+        if (smashArc) { battleScene.remove(smashArc); smashArc.geometry.dispose(); smashArc.material.dispose(); }
+        if (smashArcTrail) { battleScene.remove(smashArcTrail); smashArcTrail.material.dispose(); }
       } catch (e) { /* noop */ }
       return;
     }

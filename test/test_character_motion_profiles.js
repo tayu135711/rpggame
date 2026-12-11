@@ -412,7 +412,7 @@ check('終わりには元の角度に戻る', sidePart.node.rotation.x === sideP
 
 // 2026/12/10 試作(sharp): 溜め・加速・伸び・余韻の強化と、拍の区切り不変
 console.log('\n[試作] sharp代表キャラ');
-const sharpNames = ['まぐろ一太刀', '本まぐろ一太刀', 'マスクメロン将軍', '大将軍マスクメロン', '期限切れ缶づめ兵', 'もりのぬし'];
+const sharpNames = ['まぐろ一太刀', '本まぐろ一太刀', 'マスクメロン将軍', '大将軍マスクメロン', '期限切れ缶づめ兵', 'もりのぬし', 'おにぎりロード', '黄金おにぎりロード'];
 for (const n of sharpNames) {
   check(`sharp代表: ${n} は swingSharp`, api.getCharacterMotionProfile(n).swingSharp === true);
 }
@@ -453,6 +453,10 @@ check('必殺の刃: 斬撃の弧は太く広い', fxSrc.includes('RingGeometry(
 check('必殺の刃: 弧の濃さと残像がある', fxSrc.includes('0.72 * arcFade') && fxSrc.includes('slashArcTrail'));
 check('必殺の刃: 斬撃武器は大きく表示される', fxSrc.includes('Math.max(1.28, Math.min(1.85'));
 check('必殺の刃: 腕の振り下ろしに加速がある', fxSrc.includes('releaseEased = Math.pow(release, 1.8)'));
+check('槌: 叩きつけの軌跡と残像がある', fxSrc.includes('smashArc') && fxSrc.includes('smashArcTrail') && fxSrc.includes('0.7 * arcFade'));
+check('槌: 振りかぶりが大きく、振り下ろしで加速する', fxSrc.includes('-tp * 1.15') && fxSrc.includes('-1.15 + drop * 1.5'));
+check('槌: 武器は体に埋もれない大きさ', fxSrc.includes('Math.max(1.28, Math.min(1.95'));
+check('槌: 金格子の大きな槌メッシュ', fxSrc.includes("weaponKey === 'paddle'") && fxSrc.includes('BoxGeometry(0.8, 0.8, 0.42)'));
 {
   // 爆発系の技: 溜めで膨らみ、爆発直後に大きく膨らんで反動で押され、終わりに戻る
   const sr = 0.6;

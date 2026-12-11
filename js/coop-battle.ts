@@ -797,8 +797,8 @@ function coopApplySkill(state: CoopBattleState, fighterIdx: number, target: stri
     events.push({ kind: 'info', actor: f.name, ...actorBase, text: `${f.name} は ${mimicFrom} の ${skill.name} を まねた！` });
   }
   f.mp -= mpCost;
-  // まねるの記録(必殺・復活系・ため攻撃・まねる自体は記録しない)
-  if (!ownSkill.mimic && !skill.chargeMult && skill.role !== 'revive' && !skill.revivePct) {
+  // まねるの記録(必殺・復活系・ため攻撃・まねる自体・発酵のめぐみは記録しない)
+  if (!ownSkill.mimic && !skill.chargeMult && skill.role !== 'revive' && !skill.revivePct && !skill.nutritionGain) {
     state.lastAllySkill = { skill, fighterName: f.name };
   }
   // ため攻撃: ためたターンはMPを消費して「ため中」になるだけ。発動は次のターン。

@@ -97,8 +97,10 @@ check('pairPositionClearOfWalls がある', /function pairPositionClearOfWalls\(
 check('壁コライダーを半径ぶん広げて判定する',
   /px > col\.minX - radius && px < col\.maxX \+ radius/.test(genSrc));
 check('栄養の扉からも距離を取る', /Math\.hypot\(px - door\.x, pz - door\.z\) < radius \+ 0\.6/.test(genSrc));
-check('pairB は辺から1.4離して置き、距離チェックを通った位置だけ使う',
-  /cellConst \/ 2 - 1\.4/.test(genSrc) && /clearOfWalls\(candX, candZ\)/.test(genSrc));
+check('pairB は pairA のすぐ隣(距離1.6以内)に置く',
+  /function chooseFriendlyPairPartnerPosition\(/.test(genSrc)
+  && /FRIENDLY_PAIR_MAX_DISTANCE = 1\.6/.test(genSrc)
+  && /chooseFriendlyPairPartnerPosition\(/.test(genSrc));
 check('pairA も壁・扉に食い込まない位置へ寄せる',
   /if \(!pairPositionClearOfWalls\(x, z, 0\.7\)\)/.test(genSrc));
 

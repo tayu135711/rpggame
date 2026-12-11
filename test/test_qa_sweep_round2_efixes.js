@@ -62,13 +62,15 @@ check('旧ガード付きフォールバックの三項演算子が残ってい�
   const oldFallback = (no) => {
     const hasClearRecord = sandbox.openedChestIds.has(`stage-cleared:${no}`);
     const nextStage = sandbox.STAGES.find((n) => n.no === no + 1);
-    return hasClearRecord || (no !== 10 && !!nextStage?.unlocked);
+    // 2026/12/11 統一: ステージ10も次(11)解放でクリア扱い(試練7つ達成がステージ10の目的)
+    return hasClearRecord || !!nextStage?.unlocked;
   };
   const cases = [
     { no: 1, cleared: ['stage-cleared:1'], unlockedThrough: 5 },
     { no: 2, cleared: [], unlockedThrough: 5 }, // 次(3)が解放済み → クリア扱い(旧式と同じ)
     { no: 5, cleared: [], unlockedThrough: 5 }, // 次(6)未解放 → 未クリア
-    { no: 10, cleared: [], unlockedThrough: 11 }, // ステージ10は次解放だけではクリア扱いにしない
+    { no: 10, cleared: [], unlockedThrough: 10 }, // ステージ11未解放 → ステージ10は未クリア
+    { no: 10, cleared: [], unlockedThrough: 11 }, // 試練達成で11解放 → ステージ10クリア扱い
     { no: 10, cleared: ['stage-cleared:10'], unlockedThrough: 11 }, // 記録があればクリア
     { no: 16, cleared: [], unlockedThrough: 16 }, // 最終: 次が無い → 未クリア
     { no: 16, cleared: ['stage-cleared:16'], unlockedThrough: 16 },

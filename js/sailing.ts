@@ -1869,6 +1869,12 @@ function sailStageNameOf(stageNo: number): string {
  * その島の名前は、発見済みのときだけ出す (未発見の島名は明かさない)。
  */
 function sailLockedPortReason(stageNo: number): string {
+  // 2026/12/11 修正(試練まわりの仕様衝突点検): ステージ11の解放条件はステージ10の
+  // クリアではなく試練7つクリア。「試練の祭壇をクリアしよう」は実態と合わないため、
+  // 試練の条件そのものを案内する(ステージ選択の解放ヒントと文言をそろえる)。
+  if (stageNo === 11 && (window as any).FEATURE_FLAGS?.exStages) {
+    return 'ステージ10の試練を7つ乗り越えよう！';
+  }
   let frontier = stageNo - 1;
   for (let m = stageNo - 1; m >= 1; m--) {
     const cleared = typeof isStageCleared === 'function' && isStageCleared(m);

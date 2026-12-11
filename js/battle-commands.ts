@@ -2930,14 +2930,24 @@ async function executeCapture(isInsuranceRetry: boolean = false, lockedTarget: B
     const recruitStats = (typeof window.calcRecruitStats === 'function')
       ? window.calcRecruitStats(captureBaseHp, !!e.isBoss)
       : { maxHp: Math.round(captureBaseHp * 1.15 * (e.isBoss ? 1.2 : 1)), hp: Math.round(captureBaseHp * 1.15 * (e.isBoss ? 1.2 : 1) * 0.8), atk: Math.round((5 + captureBaseHp / 9) * (e.isBoss ? 1.2 : 1)) };
+    // 2026/12/11 統一(試練まわりの仕様衝突点検): EXボス(怒りの〜)を捕獲したとき、
+    // 図鑑・捕獲記録は素の種族名で数える(撃破記録 recordLoreBossDefeat と同じ寄せ方)。
+    // 以前は「怒りの〜」のまま記録されていたため、図鑑の捕獲数に数えられず、素の種族が
+    // 未捕獲のまま残り、図鑑登録ポップアップも図鑑に無い種族で出ていた。仲間になる個体も
+    // 素の種族として迎える(怒りが収まった姿。ステータスは captureBaseHp 基準で従来どおり)。
+    const exBaseType = ((e as any).isExBoss && typeof (e as any).exIdx === 'number'
+      && typeof EX_STAGES !== 'undefined' && EX_STAGES[(e as any).exIdx]
+      && typeof ENEMY_TYPES !== 'undefined')
+      ? ENEMY_TYPES[EX_STAGES[(e as any).exIdx].bossTypeIdx] : null;
+    const capturedType = exBaseType || e.type;
     const captured: Fighter = {
-      name:    e.type.name,
-      color:   e.type.color,
+      name:    capturedType.name,
+      color:   capturedType.color,
       hp:      recruitStats.hp,
       maxHp:   recruitStats.maxHp,
       atk:     recruitStats.atk,
-      typeRef: e.type,
-      element: e.type.element,
+      typeRef: capturedType,
+      element: capturedType.element,
       level:   calcLv,
       exp:     0,
       rarity:  rolledRarity,
@@ -2967,10 +2977,12 @@ async function executeCapture(isInsuranceRetry: boolean = false, lockedTarget: B
 
     // 2026/10/13 変更: つかまえた直後に、この戦闘の味方リスト/勝利リザルトにアイコンが出てしまうのは不自然、との指摘。
     // 戦闘中は「保留」にしておき、戦闘が終わるとき(endBattle → flushPendingRecruits)にパーティ/ボックスへ加える。
-    pendingRecruits.push({ fighter: captured, type: e.type });
+    pendingRecruits.push({ fighter: captured, type: capturedType });
     // 2026/12/06 追加: 図鑑「設定」の解放導出用に、捕獲時点のレベルも最高到達として残す
-    if (typeof window.recordLoreMaxLevel === 'function') window.recordLoreMaxLevel(e.type.name, calcLv);
-    log(`${e.type.name} を 弁当につめた！ バトルがおわると なかまになるよ`);
+    if (typeof window.recordLoreMaxLevel === 'function') window.recordLoreMaxLevel(capturedType.name, calcLv);
+    log(exBaseType
+      ? `${e.type.name} を 弁当につめた！ 怒りが収まって ${capturedType.name} として なかまになるよ`
+      : `${e.type.name} を 弁当につめた！ バトルがおわると なかまになるよ`);
 
     // 2026/12/07 変更(豆知識の表示場所): 捕獲時の豆知識と栄養の行は、勝利リザルトではなく
     // 図鑑登録ポップアップ(捕獲の発表画面)で見せる形に戻した。ここでは積まない。
@@ -2978,9 +2990,9 @@ async function executeCapture(isInsuranceRetry: boolean = false, lockedTarget: B
     // 初めて登録される種族の分はポップアップが取り出して出す。
 
     if (typeof window.markMonsterCaught === 'function') {
-      const isFirstCatch = window.markMonsterCaught(e.type.name);
+      const isFirstCatch = window.markMonsterCaught(capturedType.name);
       if (isFirstCatch) {
-        if (typeof pendingDexNewRegistrations !== 'undefined') pendingDexNewRegistrations.push(e.type);
+        if (typeof pendingDexNewRegistrations !== 'undefined') pendingDexNewRegistrations.push(capturedType);
         // 2026/09/24 追加: 図鑑コンプリート報酬のマイルストーン判定(新種のみで十分)
         if (typeof window.checkDexMilestones === 'function') window.checkDexMilestones();
       }

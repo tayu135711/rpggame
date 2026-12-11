@@ -201,6 +201,9 @@ function buildHealSpring() {
   const basinMat = new THREE.MeshStandardMaterial({ color: 0x9a8a6a, flatShading: true, roughness: 1 });
   const basin = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.7, 0.16, 12), basinMat);
   basin.position.y = 0.08;
+  // 2026/12/11 追加(実機指摘): 影が無いと水盤が浮いて見えた。受け皿に影を落とさせ、床にも受ける。
+  basin.castShadow = true;
+  basin.receiveShadow = true;
   g.add(basin);
 
   const waterMat = new THREE.MeshStandardMaterial({ color: 0x6fe0d0, transparent: true, opacity: 0.85, roughness: 0.2 });

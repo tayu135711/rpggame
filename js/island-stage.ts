@@ -2743,17 +2743,17 @@ function selectDirectEventStage(stageNo: number, tileEl: HTMLElement): void {
 
 /**
  * ステージをクリア済みかどうか (2026/12/03 追加: E-01)。
- * 以前は window.isStageCleared がどこにも定義されておらず、renderStageSelectGrid の
- * ガード付きフォールバックだけが動いていた。判定はそのフォールバックと同一
- * (stage-cleared:N の記録、または次ステージが解放済み。ステージ10は EX の入口のため
- * 次ステージ解放だけではクリア扱いにしない) にし、表示が変わらないようにする。
- * 村側にも同じ考えの vtIsCleared(village-town.ts) があるが、あちらはステージ10の
- * 例外が無いため、ステージ選択表示はこちらを使う。
+ * 判定は stage-cleared:N の記録、または次ステージが解放済み。
+ * 2026/12/11 統一(試練まわりの仕様衝突点検): ステージ10だけ「次解放ではクリア扱いに
+ * しない」例外があったため、試練を7つ終えてステージ11が開いてもステージ10のタイルが
+ * 永遠に未クリア表示だった。ステージ10の目的は試練でステージ11を開くことなので、
+ * ステージ11解放をもってステージ10クリアとみなす(村側 vtIsCleared とも一致する)。
+ * ステージ10のボス撃破記録(stage-cleared:10)は存在しないため、判定は次解放に寄る。
  */
 function isStageCleared(stageNo: number): boolean {
   const hasClearRecord = typeof openedChestIds !== 'undefined' && openedChestIds.has(`stage-cleared:${stageNo}`);
   const nextStage = (typeof STAGES !== 'undefined') ? STAGES.find(next => next.no === stageNo + 1) : undefined;
-  return hasClearRecord || (stageNo !== 10 && !!nextStage?.unlocked);
+  return hasClearRecord || !!nextStage?.unlocked;
 }
 (window as any).isStageCleared = isStageCleared;
 
@@ -2816,12 +2816,22 @@ function renderStageSelectGrid() {
 
 function getStageUnlockHint(stageNo: number): string {
   if (stageNo === 1) return 'さいしょから あそべるよ';
-  if (stageNo === 11) return window.FEATURE_FLAGS?.exStages ? 'ステージ10の 特別な条件で解放' : 'ステージ9を クリアして解放';
+  if (stageNo === 11) return window.FEATURE_FLAGS?.exStages ? 'ステージ10の試練を7つ乗り越えると解放' : 'ステージ9を クリアして解放';
   if (stageNo >= 12) return '前のステージを クリアして解放';
   return `ステージ${stageNo - 1}を クリアして解放`;
 }
 
 function getStageCaution(stageNo: number): string {
+  // 2026/12/11 追加(試練まわりの仕様衝突点検): ステージ10はメインステージでありながら
+  // 試練の祭壇でもあるため、詳細でも試練の進捗を出す(祭壇・試練タブの表示と一致させる)。
+  if (stageNo === 10 && typeof exStageState !== 'undefined' && Array.isArray(exStageState)) {
+    const needed = (typeof EX_STAGES_NEEDED_FOR_STAGE11 !== 'undefined') ? EX_STAGES_NEEDED_FOR_STAGE11 : 7;
+    const cleared = exStageState.filter(s => s.cleared).length;
+    const st11 = (typeof STAGES !== 'undefined') ? STAGES.find(s => s.no === 11) : null;
+    return (st11 && st11.unlocked)
+      ? `試練クリア ${cleared}/${exStageState.length}（ステージ11は解放ずみ）`
+      : `試練クリア ${Math.min(cleared, needed)}/${needed}（${needed}つでステージ11が開く）`;
+  }
   // 判断に使えるギミック・注意だけを出す。雰囲気文は説明文に任せる (2026/12/10 実機指摘)
   const cautions: Record<number, string> = {
     6: 'ギミック：潮の満ち引きで道や宝箱が変わります',
@@ -3857,6 +3867,18 @@ window.reconcileLateStageUnlocks = reconcileLateStageUnlocks;
  */
 function reconcileFeatureFlagUnlocks(): void {
   if (typeof reconcileLateStageUnlocks === 'function') reconcileLateStageUnlocks();
+  // 2026/12/11 追加(試練まわりの仕様衝突点検): 試練7つクリア済みなのにステージ11が
+  // 開いていないセーブ(解放判定の瞬間を逃した・古いセーブ等)でも、ここで開く。
+  // 勝利時の判定(runExBossVictorySequence)は初回クリア時にしか走らないため、
+  // 記録と解放状態の食い違いをステージ選択・祭壇入場のたびに直す。
+  if (window.FEATURE_FLAGS?.exStages && typeof STAGES !== 'undefined'
+    && typeof exStageState !== 'undefined' && Array.isArray(exStageState)) {
+    const needed = (typeof EX_STAGES_NEEDED_FOR_STAGE11 !== 'undefined') ? EX_STAGES_NEEDED_FOR_STAGE11 : 7;
+    const st11 = STAGES.find(s => s.no === 11);
+    if (st11 && !st11.unlocked && exStageState.filter(s => s.cleared).length >= needed) {
+      st11.unlocked = true;
+    }
+  }
   if (window.FEATURE_FLAGS?.exStages) return;
   if (typeof STAGES === 'undefined') return;
   const st10 = STAGES.find(s => s.no === 10);
@@ -4084,9 +4106,14 @@ function selectExStage(exIdx: number, tileEl: any) {
   if (st.unlocked) {
     if (exDescEl) {
       // 2026/12/06 変更(宝箱レア度): 試練の金の宝箱は再挑戦でも出る (装備1品)。いつでもねらえる。
-      exDescEl.textContent = st.cleared
+      // 2026/12/11 追加(試練まわりの仕様衝突点検): 試練ごとの強さの目安が無く、ステージ10の
+      // 推奨Lv1つだけでは試練1〜9の難易度差が読めなかった。EXボスは素のボスの体力1.4倍で
+      // 攻撃は同じため、目安は素のステージの推奨Lvにそろえる(数値は変えない)。
+      const lvInfo = (typeof getStageLevelInfo === 'function') ? getStageLevelInfo(ex.baseStage) : null;
+      const lvText = lvInfo ? `推奨 Lv.${lvInfo.recommended}（ステージ${ex.baseStage}のボスの強化版）` : '';
+      exDescEl.textContent = (st.cleared
         ? 'クリア済み。もう一度いどんで、金の宝箱（装備）をねらおう'
-        : 'かてば きんの たからばこが てにはいる';
+        : 'かてば きんの たからばこが てにはいる') + (lvText ? `　${lvText}` : '');
     }
     if (btnExStageAction) {
       btnExStageAction.textContent = st.cleared ? 'もう一度いどむ' : 'いどむ';

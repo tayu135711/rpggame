@@ -600,6 +600,9 @@ function buildTorch(): any {
   const poleMat = new THREE.MeshStandardMaterial({ color: 0x3a2a1a, flatShading: true });
   const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 1.1, 6), poleMat);
   pole.position.y = 0.55;
+  // 2026/12/11 追加(実機指摘): 影が無いと松明が床から浮いて見えた。柱に影を落とさせる
+  // (影キャスター間引きは半径0.2未満を外すが、柱は高さ1.1で残る)。
+  pole.castShadow = true;
   g.add(pole);
 
   const bowlMat = new THREE.MeshStandardMaterial({ color: 0x2a2420, flatShading: true });

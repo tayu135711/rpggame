@@ -32,8 +32,15 @@ function check(name, cond, detail) {
 
 // ---- 定義 ----
 check('自傷の割合は最大HPの10%', /const EXPLOSION_SELF_DAMAGE_PCT = 0\.10;/.test(configSrc));
-check('だいばくはつに selfDamagePct がある', /fire:\s*\{[^}]*selfDamagePct: EXPLOSION_SELF_DAMAGE_PCT/.test(configSrc));
-check('アツアツ大爆発に selfDamagePct がある', /'たこやきボンバー':\s*\{[^}]*selfDamagePct: EXPLOSION_SELF_DAMAGE_PCT/.test(configSrc));
+check('だいばくはつに selfDamagePct がある', /fire:\s*\{[^}]*selfDamagePct: 0\.10/.test(configSrc));
+check('アツアツ大爆発に selfDamagePct がある', /'たこやきボンバー':\s*\{[^}]*selfDamagePct: 0\.10/.test(configSrc));
+check('技定義の自傷割合が定数と一致する', (() => {
+  const m = configSrc.match(/const EXPLOSION_SELF_DAMAGE_PCT = ([\d.]+);/);
+  const pct = m ? parseFloat(m[1]) : NaN;
+  const fire = configSrc.match(/fire:\s*\{[^}]*selfDamagePct: ([\d.]+)/);
+  const tako = configSrc.match(/'たこやきボンバー':\s*\{[^}]*selfDamagePct: ([\d.]+)/);
+  return fire && tako && parseFloat(fire[1]) === pct && parseFloat(tako[1]) === pct;
+})());
 check('だいばくはつの説明文に自傷の量がある', /てき全員に ばくはつこうげき！ 自分も最大HPの10%のダメージを受ける/.test(configSrc));
 check('アツアツ大爆発の説明文に自傷の量がある', /てき全員に 大爆発。自分も最大HPの10%のダメージを受ける/.test(configSrc));
 check('敵の爆発系の通常攻撃名が3件登録されている',
@@ -137,13 +144,13 @@ check('敵の行動で自傷が適用される', /applyExplosionSelfDamageToEnem
 check('ボスの追撃では自傷を重ねない (followUpMult === null のときだけ)',
   /followUpMult === null && e\.hp > 0 && typeof window\.applyExplosionSelfDamageToEnemy/.test(battleUiSrc));
 check('敵の自傷割合は技と通常攻撃名の両方で決まる',
-  /enemyExplosionSelfDamagePct\(skill, e\.type \? e\.type\.moveName : null\)/.test(battleUiSrc));
+  /enemyExplosionSelfDamagePct\(skill, \(e\.type && typeof e\.type\.moveName === 'string'\) \? e\.type\.moveName : null\)/.test(battleUiSrc));
 
 // ---- 配線: アリーナ ----
 check('アリーナの敵のとくぎでも自傷が適用される',
   (battleUiSrc.match(/applyExplosionSelfDamageToEnemy\(e, selfPct\)/g) || []).length >= 2);
 check('アリーナの敵の通常攻撃でも自傷が適用される',
-  /enemyExplosionSelfDamagePct\(null, e\.type \? e\.type\.moveName : null\)/.test(battleUiSrc));
+  /enemyExplosionSelfDamagePct\(null, \(e\.type && typeof e\.type\.moveName === 'string'\) \? e\.type\.moveName : null\)/.test(battleUiSrc));
 
 // ---- 配線: 協力 ----
 check('協力の技スナップショットに selfDamagePct がある', /selfDamagePct: skill\.selfDamagePct/.test(coopSrc));

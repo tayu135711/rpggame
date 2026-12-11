@@ -132,6 +132,7 @@ interface Fighter {
   angerAtkMult?: number;
   // 2026/12/11 追加(キャラ強さ調整): 反撃の構え・かばう・ため攻撃の戦闘中状態。
   // いずれも戦闘中だけの状態で、セーブには残さない (resetFighterBattleStatus で消す)。
+  boundTurns?: number;
   counterStanceTurns?: number;
   counterMult?: number;
   counterUsedThisRound?: boolean;
@@ -1947,6 +1948,60 @@ function maybeCounterStanceAttack(target: Fighter | null | undefined, attacker: 
   }
 }
 window.maybeCounterStanceAttack = maybeCounterStanceAttack;
+
+/**
+ * 2026/12/11 追加(キャラ強さ調整): アリーナ敵の反撃の構え。
+ * 味方の直接攻撃を受けて生き残った敵が、攻撃×counterMult で反撃する
+ * (1ラウンド1回まで)。ダメージには敵の攻撃バフ・攻撃デバフ・おこりと
+ * 味方の防御バフを反映する (味方側の反撃の構えと同方式)。
+ */
+function maybeEnemyCounterStanceAttack(enemy: BattleEnemy | null | undefined, fighter: Fighter | null | undefined): void {
+  if (!enemy || !fighter || enemy.hp <= 0 || fighter.hp <= 0) return;
+  if (((enemy as any).counterStanceTurns || 0) <= 0) return;
+  if ((enemy as any).counterUsedThisRound) return;
+  (enemy as any).counterUsedThisRound = true;
+  let dmg = Math.max(1, Math.round(((enemy.type && enemy.type.atk) || 1) * ((enemy as any).counterMult ?? 0.7)));
+  if ((enemy.atkBuffTurns || 0) > 0) dmg = Math.round(dmg * (enemy.atkBuffMult ?? 1));
+  if ((enemy.atkDebuffTurns || 0) > 0) dmg = Math.round(dmg * (enemy.atkDebuffMult ?? 1));
+  if ((enemy.angerTurns || 0) > 0) dmg = Math.round(dmg * (enemy.angerAtkMult ?? 1.3));
+  if ((fighter.defBuffTurns || 0) > 0) dmg = Math.max(1, Math.round(dmg * (fighter.defBuffMult ?? 1)));
+  fighter.hp = Math.max(0, fighter.hp - dmg);
+  const esc = (typeof escapeHtml === 'function') ? escapeHtml : (s: string) => s;
+  const enemyName = enemy.type ? enemy.type.name : 'てき';
+  log(`<span style="color:var(--gold); font-weight:bold;">${esc(enemyName)}の 反撃！ <b>${esc(fighter.name)}</b> に ${dmg} のダメージ！</span>`);
+  if (typeof window !== 'undefined' && typeof window.skillLogRecordHit === 'function') {
+    window.skillLogRecordHit(enemyName, fighter.name, dmg, { skill: '反撃の構え' });
+  }
+  const mesh = (typeof findModelFor === 'function') ? findModelFor(fighter) : null;
+  if (typeof window !== 'undefined' && typeof window.showDamagePopup === 'function') {
+    window.showDamagePopup(dmg, false, false, 'ally', false, mesh);
+  }
+  if (typeof window !== 'undefined' && typeof window.updateAllyHpList === 'function') window.updateAllyHpList();
+  if (fighter.hp <= 0) {
+    log(`${esc(fighter.name)} は たおれた！`);
+    if (typeof window !== 'undefined' && typeof window.triggerFaintEffect === 'function') window.triggerFaintEffect(mesh);
+  }
+}
+window.maybeEnemyCounterStanceAttack = maybeEnemyCounterStanceAttack;
+
+/**
+ * 2026/12/11 追加(キャラ強さ調整): アリーナ敵のかばう(全員型)。
+ * 挑発中の敵がいないときだけ、味方の単体直接攻撃の対象をかばう側の敵へ寄せる。
+ * 通常の敵はかばう状態を持たないため、通常戦闘では何も起きない。
+ */
+function resolveEnemyCoverTarget(e: BattleEnemy | null | undefined): { target: BattleEnemy | null; covered: boolean } {
+  if (!e || e.hp <= 0) return { target: e ?? null, covered: false };
+  const bs = (typeof window !== 'undefined') ? (window as any).battleState : null;
+  const enemies: BattleEnemy[] = (bs && Array.isArray(bs.enemies)) ? bs.enemies : [];
+  const living = enemies.filter((x: BattleEnemy) => x.hp > 0 && (x as any).alive !== false);
+  if (living.some((x: BattleEnemy) => ((x as any).tauntTurns || 0) > 0)) return { target: e, covered: false };
+  const coverer = living.find((x: BattleEnemy) => x !== e && ((x as any).coverTurns || 0) > 0);
+  if (!coverer) return { target: e, covered: false };
+  const esc = (typeof escapeHtml === 'function') ? escapeHtml : (s: string) => s;
+  log(`<span style="color:var(--blue); font-weight:bold;">${esc(coverer.type.name)} が ${esc(e.type.name)} を かばった！</span>`);
+  return { target: coverer, covered: true };
+}
+window.resolveEnemyCoverTarget = resolveEnemyCoverTarget;
 
 /**
  * 2026/12/10 追加(ユーザー提案): うに大王の「とげの反撃」。

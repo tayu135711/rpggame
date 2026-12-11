@@ -387,6 +387,7 @@ async function executeAllOutAttack(
     updateHpBar();
     // 2026/12/10 追加(うに大王のとげの反撃): 総攻撃の1撃ごとにも発動する
     if (typeof window.maybeUrchinThornCounterOnEnemyHit === 'function') window.maybeUrchinThornCounterOnEnemyHit(target, f);
+    if (typeof window.maybeEnemyCounterStanceAttack === 'function') window.maybeEnemyCounterStanceAttack(target, f);
 
     if (target.hp <= 0) {
       handleEnemyDefeated(target);
@@ -1353,8 +1354,13 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
     return;
   }
   // 2026/12/07 仕様変更: コマンド選択時に控えた対象を攻撃する(倒れていたら次の生存敵へ)
-  const e = (typeof resolveCommandTarget === 'function' ? resolveCommandTarget(lockedTarget) : ((typeof window.currentEnemy === 'function') ? window.currentEnemy() : null));
-  if (!e) return;
+  const resolvedSkill = (typeof resolveCommandTarget === 'function' ? resolveCommandTarget(lockedTarget) : ((typeof window.currentEnemy === 'function') ? window.currentEnemy() : null));
+  if (!resolvedSkill) return;
+  // 2026/12/11 追加(キャラ強さ調整): アリーナ敵のかばうで単体技の対象が寄ることがある(全体技は対象外)
+  const skillCover = (!skill.aoe && typeof window.resolveEnemyCoverTarget === 'function') ? window.resolveEnemyCoverTarget(resolvedSkill) : { target: resolvedSkill, covered: false };
+  const e = skillCover.target!;
+  const skillCovered = skillCover.covered;
+
   const skillElement: ElementKey = skill.effectElement || fighter.element || 'nature';
 
   const preSkillImpairment = (typeof window.checkFreshnessImpairment === 'function') ? window.checkFreshnessImpairment(fighter) : null;
@@ -1505,7 +1511,8 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
       ? ((typeof getEquipWeaknessDamageMult === 'function') ? getEquipWeaknessDamageMult(fighter) : 1) : 1;
     const tMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(target) : target.mesh;
     // 2026/09/08 追加: ボスの自己ぼうぎょ上昇(guardUp)状態を反映する倍率
-    const guardMult = ((target.defBuffTurns || 0) > 0) ? (target.defBuffMult ?? 1) : 1;
+    const guardMult = (((target.defBuffTurns || 0) > 0) ? (target.defBuffMult ?? 1) : 1)
+      * ((skillCovered && target === e) ? ((e as any).coverMult ?? 0.7) : 1);
     if (skillHitCount > 1) {
       // 2026/12/06 追加(宝箱見直し Phase 4): 多段ヒット技は、ヒットごとに基礎抽選と
       // 会心判定を行い、倍率は合計ぶん (skillDmgMult) をヒット数で割って当てる。
@@ -1527,6 +1534,7 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
     }
     let targetDmg = Math.round(dmg * targetAffinity * skillDmgMult * weakEquipMult);
     if ((target.defBuffTurns || 0) > 0) targetDmg = Math.round(targetDmg * (target.defBuffMult ?? 1));
+    if (skillCovered && target === e) targetDmg = Math.max(1, Math.round(targetDmg * ((e as any).coverMult ?? 0.7)));
     // 多段ヒット演出（合計ダメージは一切変えず、3連撃に分割して表示）
     const hits: number[] = targetDmg >= 6
       ? [
@@ -1718,7 +1726,7 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
   // 2026/12/10 追加(うに大王のとげの反撃): とくぎが当たった敵ごとに1回発動する
   // (多段ヒット演出の分割表示では重ねない)。倒れた敵からは発動しない。
   if (typeof window.maybeUrchinThornCounterOnEnemyHit === 'function') {
-    targets.forEach((t: BattleEnemy) => window.maybeUrchinThornCounterOnEnemyHit(t, fighter));
+    targets.forEach((t: BattleEnemy) => { window.maybeUrchinThornCounterOnEnemyHit(t, fighter); if (typeof window.maybeEnemyCounterStanceAttack === 'function') window.maybeEnemyCounterStanceAttack(t, fighter); });
   }
 
   const defeatedTargets = targets.filter((t: BattleEnemy) => t.hp <= 0);
@@ -2138,7 +2146,7 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
   // 2026/12/10 追加(うに大王のとげの反撃): 必殺技が当たった敵ごとに1回発動する
   // (追撃(doubleStrike)込みで1回)。倒れた敵からは発動しない。
   if (typeof window.maybeUrchinThornCounterOnEnemyHit === 'function') {
-    targets.forEach((t: BattleEnemy) => window.maybeUrchinThornCounterOnEnemyHit(t, fighter));
+    targets.forEach((t: BattleEnemy) => { window.maybeUrchinThornCounterOnEnemyHit(t, fighter); if (typeof window.maybeEnemyCounterStanceAttack === 'function') window.maybeEnemyCounterStanceAttack(t, fighter); });
   }
 
   const defeatedTargets = targets.filter((t: BattleEnemy) => t.hp <= 0);
@@ -2171,8 +2179,13 @@ async function executeSingleAttack(fighter: Fighter, element: string | null, loc
 
 async function executeSingleAttackCore(fighter: Fighter, element: string | null, lockedTarget: BattleEnemy | null = null): Promise<void> {
   // 2026/12/07 仕様変更: コマンド選択時に控えた対象を攻撃する(倒れていたら次の生存敵へ)
-  const e = (typeof resolveCommandTarget === 'function' ? resolveCommandTarget(lockedTarget) : ((typeof window.currentEnemy === 'function') ? window.currentEnemy() : null));
-  if (!e) return;
+  const resolvedSingle = (typeof resolveCommandTarget === 'function' ? resolveCommandTarget(lockedTarget) : ((typeof window.currentEnemy === 'function') ? window.currentEnemy() : null));
+  if (!resolvedSingle) return;
+  // 2026/12/11 追加(キャラ強さ調整): アリーナ敵のかばうで対象が寄ることがある
+  const singleCover = (typeof window.resolveEnemyCoverTarget === 'function') ? window.resolveEnemyCoverTarget(resolvedSingle) : { target: resolvedSingle, covered: false };
+  const e = singleCover.target!;
+  const singleCovered = singleCover.covered;
+
 
   const preImpairment = (typeof window.checkFreshnessImpairment === 'function') ? window.checkFreshnessImpairment(fighter) : null;
   if (preImpairment && (preImpairment.failed || preImpairment.missed)) {
@@ -2248,6 +2261,7 @@ async function executeSingleAttackCore(fighter: Fighter, element: string | null,
   }
   // 2026/09/08 追加: ボスの自己ぼうぎょ上昇(guardUp)状態を反映
   if ((e.defBuffTurns || 0) > 0) dmg = Math.round(dmg * (e.defBuffMult ?? 1));
+  if (singleCovered) dmg = Math.max(1, Math.round(dmg * ((e as any).coverMult ?? 0.7)));
 
   // 着弾の短いアップは会心のときだけ(通常ヒットは引きカメラのまま揺れとズームで一連の動きを見せる)
   if ((normalCrit || elementCrit) && typeof window.cineCut === 'function') {
@@ -2272,6 +2286,7 @@ async function executeSingleAttackCore(fighter: Fighter, element: string | null,
   if (typeof window.maybeApplyEquipDebuffOnHit === 'function') window.maybeApplyEquipDebuffOnHit(fighter, e);
   // 2026/12/10 追加(うに大王のとげの反撃)
   if (typeof window.maybeUrchinThornCounterOnEnemyHit === 'function') window.maybeUrchinThornCounterOnEnemyHit(e, fighter);
+  if (typeof window.maybeEnemyCounterStanceAttack === 'function') window.maybeEnemyCounterStanceAttack(e, fighter);
 
   if (e.hp <= 0) {
     handleEnemyDefeated(e);
@@ -2310,6 +2325,7 @@ async function executeSingleAttackCore(fighter: Fighter, element: string | null,
     const followCrit = Math.random() < fighterCritChance(fighter);
     if (followCrit) followDmg = Math.round(followDmg * 1.7);
     if ((e.defBuffTurns || 0) > 0) followDmg = Math.round(followDmg * (e.defBuffMult ?? 1));
+    if (singleCovered) followDmg = Math.max(1, Math.round(followDmg * ((e as any).coverMult ?? 0.7)));
     e.hp -= followDmg;
     logDamage(e.type.name, followDmg, followCrit);
     if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(targetMesh, { sourceMesh: model });
@@ -2319,6 +2335,7 @@ async function executeSingleAttackCore(fighter: Fighter, element: string | null,
     if (typeof window.maybeApplyEquipDebuffOnHit === 'function') window.maybeApplyEquipDebuffOnHit(fighter, e);
     // 2026/12/10 追加(うに大王のとげの反撃): 王冠の追撃は別の1撃なので、ここでも発動する
     if (typeof window.maybeUrchinThornCounterOnEnemyHit === 'function') window.maybeUrchinThornCounterOnEnemyHit(e, fighter);
+  if (typeof window.maybeEnemyCounterStanceAttack === 'function') window.maybeEnemyCounterStanceAttack(e, fighter);
     if (e.hp <= 0) {
       handleEnemyDefeated(e);
       await wait(Math.max(200, motionEndAt - battleNow()));
@@ -2447,6 +2464,7 @@ async function executeMagicForkAttack(fighter: Fighter, lockedTarget: BattleEnem
   log(`<span style="color:var(--gold);">魔法のフォークで ${dmg} の ダメージ！</span>`);
   // 2026/12/10 追加(うに大王のとげの反撃)
   if (typeof window.maybeUrchinThornCounterOnEnemyHit === 'function') window.maybeUrchinThornCounterOnEnemyHit(e, fighter);
+  if (typeof window.maybeEnemyCounterStanceAttack === 'function') window.maybeEnemyCounterStanceAttack(e, fighter);
 
   if (e.hp <= 0) {
     handleEnemyDefeated(e);

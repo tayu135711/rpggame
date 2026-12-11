@@ -1104,6 +1104,16 @@ function getStatusBadgesHtml(entity: Fighter | BattleEnemy | null | undefined, c
   if ((e.tauntTurns || 0) > 0) {
     badges.push({ label: '挑発中', description: 'てきから狙われやすい', turns: e.tauntTurns, colorVar: '--blue', icon: '😡' });
   }
+  // 2026/12/11 追加(キャラ強さ調整): 反撃の構え・かばう・ため攻撃のバッジ。
+  if ((e.counterStanceTurns || 0) > 0) {
+    badges.push({ label: '反撃の構え', description: 'こうげきを受けると 反撃する', turns: e.counterStanceTurns, colorVar: '--gold', icon: '↩️' });
+  }
+  if ((e.coverTurns || 0) > 0) {
+    badges.push({ label: 'かばう', description: 'みかた全員への こうげきを 代わりに受ける', turns: e.coverTurns, colorVar: '--blue', icon: '🛡️' });
+  }
+  if (e.chargingSkill) {
+    badges.push({ label: 'ため中', description: '次のターンに 大技を はなつ', turns: null, colorVar: '--gold', icon: '💥' });
+  }
   // 2026/12/03 追加(da): こんらん・おこり・にらみのバッジ。にらみは敵専用でターン数は持たない。
   if ((e.confuseTurns || 0) > 0) {
     badges.push({ label: 'こんらん', description: '自分のターンに 味方や自分を 攻撃してしまうことがある', turns: e.confuseTurns, colorVar: '--purple', icon: '🌀' });
@@ -1857,6 +1867,10 @@ function resetFighterBattleStatus(f: Fighter): void {
   // 2026/12/03 追加(da): こんらん・おこり・にらみも戦闘が終わったら消す。
   f.confuseTurns = 0;
   f.angerTurns = 0; f.angerAtkMult = 1.3;
+  // 2026/12/11 追加(キャラ強さ調整): 反撃の構え・かばう・ため攻撃も戦闘が終わったら消す。
+  f.counterStanceTurns = 0; f.counterMult = 0.7; f.counterUsedThisRound = false;
+  f.coverTurns = 0; f.coverMult = 0.7;
+  f.chargingSkill = null; f.chargeTargetRef = null;
   // 2026/12/04 追加(eb): 腐敗(仮死状態)も戦闘が終わったら消す。
   (f as any).rotting = false;
 }
@@ -1884,6 +1898,8 @@ function resetEnemyBattleStatus(e: BattleEnemy): void {
   e.ultimateCharged = false; e.ultimateCooldown = 0; (e as any).defeatHandled = false; e.isPhase2 = false; (e as any).phase2DialogueShown = false;
   // 2026/12/06 追加(宝箱見直し Phase 3): もちもちお守りの「ねばり」フラグも戻す
   (e as any).boundSticky = false;
+  // 2026/12/11 追加(キャラ強さ調整): 足止めの残り回数も戻す
+  (e as any).boundTurns = 0;
   // 2026/12/08 追加(アリーナ作り直しC): 挑発(アリーナ敵のtaunt技)も戦闘中だけの状態。
   // アリーナ敵のMP(arenaMp)は戦闘開始時に最大値で作られるため、ここでは触らない。
   (e as any).tauntTurns = 0;
@@ -2552,6 +2568,11 @@ function nextActor(): void {
   if (f.bound) {
     log(`${escapeHtml(f.name)} は からみつかれて うごけない！`);
     f.bound = false;
+    // 2026/12/11 追加(キャラ強さ調整): ため攻撃は拘束で中断する。
+    if (f.chargingSkill) {
+      log(`${escapeHtml(f.name)} の ためは とけてしまった！`);
+      f.chargingSkill = null; f.chargeTargetRef = null;
+    }
     nextActor();
     return;
   }
@@ -2564,12 +2585,19 @@ function nextActor(): void {
   }
   // 戦闘不能になった味方がキューに残っていた場合は、行動選択へ進めない。
   if (f.hp <= 0) {
+    // 2026/12/11 追加(キャラ強さ調整): ため攻撃は倒されたら消滅する (復活しても戻らない)。
+    if (f.chargingSkill) { f.chargingSkill = null; f.chargeTargetRef = null; }
     nextActor();
     return;
   }
   // 2026/12/03 追加(da): こんらん。50%の確率で、味方や自分を攻撃する(コマンドは選べない)。
   if ((f.confuseTurns || 0) > 0 && Math.random() < 0.5) {
     log(`${escapeHtml(f.name)} は こんらんしている！`);
+    // 2026/12/11 追加(キャラ強さ調整): ため攻撃はこんらんが発動したら中断する。
+    if (f.chargingSkill) {
+      log(`${escapeHtml(f.name)} の ためは とけてしまった！`);
+      f.chargingSkill = null; f.chargeTargetRef = null;
+    }
     setActionButtons(false);
     queueAction(f, () => {
       if (typeof window.executeConfusedAllyAttack === 'function') {
@@ -2581,6 +2609,11 @@ function nextActor(): void {
   // 2026/12/03 追加(da): おこり。コマンドは選べず、通常攻撃だけする(こうげき力アップ)。
   if ((f.angerTurns || 0) > 0) {
     log(`${escapeHtml(f.name)} は おこっている！`);
+    // 2026/12/11 追加(キャラ強さ調整): おこりで指示できない間はため攻撃も中断する。
+    if (f.chargingSkill) {
+      log(`${escapeHtml(f.name)} の ためは とけてしまった！`);
+      f.chargingSkill = null; f.chargeTargetRef = null;
+    }
     const aliveEnemies = (battleState && battleState.enemies) ? battleState.enemies.filter((e: BattleEnemy) => e.alive && e.hp > 0) : [];
     // 2026/12/07 修正: おこりのランダム対象はこの行動の控えとして渡し、
     // プレイヤーのロック(targetIdx)は動かさない。
@@ -2591,6 +2624,21 @@ function nextActor(): void {
     queueAction(f, () => {
       if (typeof window.executeSingleAttack === 'function') {
         return window.executeSingleAttack(f, null, angerTarget);
+      }
+    });
+    return;
+  }
+  // 2026/12/11 追加(キャラ強さ調整): ため攻撃の発動。前のターンにためた味方は
+  // コマンド選択をせず、ためた技をそのまま実行する (対象はためた時点の控え)。
+  // ため中の表示 (構え・光) はモーション担当の表示フック (setChargeGlow) へ委ねる。
+  if (f.chargingSkill) {
+    const chargeSkill = f.chargingSkill;
+    const chargeTarget = f.chargeTargetRef || null;
+    log(`<span style="color:var(--gold); font-weight:bold;">${escapeHtml(f.name)} の ためが 完了した！</span>`);
+    setActionButtons(false);
+    queueAction(f, () => {
+      if (typeof window.executeSkillAttack === 'function') {
+        return window.executeSkillAttack(f, null, chargeSkill, chargeTarget);
       }
     });
     return;
@@ -3687,7 +3735,18 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
   const pickFighter = (): Fighter => (taunting.length > 0
     ? taunting[Math.floor(Math.random() * taunting.length)]!
     : alive[Math.floor(Math.random() * alive.length)]!);
-  const primaryTarget = pickFighter();
+  // 2026/12/11 追加(キャラ強さ調整): かばう (全員型)。アリーナでも単体の直接攻撃は
+  // かばう側が代わりに受ける (挑発が優先、全体技は対象外)。
+  let arenaCoveredFrom: Fighter | null = null;
+  let primaryTarget = pickFighter();
+  if (taunting.length === 0) {
+    const coverer = alive.find((f: Fighter) => (f.coverTurns || 0) > 0 && f !== primaryTarget);
+    if (coverer) {
+      arenaCoveredFrom = primaryTarget;
+      primaryTarget = coverer;
+      log(`<span style="color:var(--blue); font-weight:bold;">${escapeHtml(coverer.name)} が ${escapeHtml(arenaCoveredFrom.name)} を かばった！</span>`);
+    }
+  }
 
   // 演出の入り: 技のときだけ寄って、通常攻撃は広い画のまま(通常敵と同じ作法)
   if (typeof window.showAllyModel === 'function') window.showAllyModel(primaryTarget, true);
@@ -3718,13 +3777,15 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
     if ((e.angerTurns || 0) > 0) dmg = Math.round(dmg * (e.angerAtkMult ?? 1.3));
     return dmg;
   };
-  const mitigateDamage = (target: Fighter, rawDmg: number): { dmg: number; defended: boolean; clothesGuard: boolean } => {
+  const mitigateDamage = (target: Fighter, rawDmg: number, covered: boolean = false): { dmg: number; defended: boolean; clothesGuard: boolean } => {
     let dmg = rawDmg;
     let defended = false;
     let clothesGuard = false;
     const defReduction = typeof window.DEFEND_DAMAGE_REDUCTION === 'number' ? window.DEFEND_DAMAGE_REDUCTION : 0.5;
     if (target.defending) { dmg = Math.max(1, Math.round(dmg * defReduction)); defended = true; }
     if ((target.defBuffTurns ?? 0) > 0) dmg = Math.round(dmg * (target.defBuffMult ?? 1));
+    // 2026/12/11 追加(キャラ強さ調整): かばって受けた攻撃は coverMult に軽減 (最低1ダメージ)
+    if (covered) dmg = Math.max(1, Math.round(dmg * (target.coverMult ?? 0.7)));
     if (typeof getSignatureTauntDamageMult === 'function') {
       const medalMult = getSignatureTauntDamageMult(target);
       if (medalMult < 1) dmg = Math.max(1, Math.round(dmg * medalMult));
@@ -3757,6 +3818,8 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
         // 2026/12/09 追加(星5は最強格): 反撃
         window.maybeEquipCounterAttack(target, e);
       }
+      // 2026/12/11 追加(キャラ強さ調整): 反撃の構え
+      if (typeof window.maybeCounterStanceAttack === 'function') window.maybeCounterStanceAttack(target, e);
       // 2026/12/10 追加(うに大王のとげの反撃)
       if (typeof window.maybeUrchinThornCounterOnAllyHit === 'function') window.maybeUrchinThornCounterOnAllyHit(target, e);
     }
@@ -3788,7 +3851,7 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
       ? window.pickEnemyNormalMotion(e.type, Math.random()) : 'normal';
     await strikeMotion(motionUsed, targetModel, enemyElement);
     if (!battleState) return;
-    const mitigated = mitigateDamage(target, rollBaseDmg());
+    const mitigated = mitigateDamage(target, rollBaseDmg(), !!arenaCoveredFrom && target === primaryTarget);
     logAction(e.type.name, 'こうげき', target.name);
     if (mitigated.defended) log(`<span style="color:var(--defend);">${escapeHtml(target.name)} は ぼうぎょして ダメージを おさえた！</span>`);
     if (mitigated.clothesGuard) log(`<span style="color:var(--gold);">✦ ${escapeHtml(target.name)}の 服が光った！ ダメージを おさえた！</span>`);
@@ -3941,7 +4004,7 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
         let dmg = rollBaseDmg();
         if (crit) dmg = Math.round(dmg * 1.7);
         dmg = Math.round(dmg * affinity * ((skill.dmgMult * powerBonus) / hits));
-        const mitigated = mitigateDamage(target, dmg);
+        const mitigated = mitigateDamage(target, dmg, !!arenaCoveredFrom && !skill.aoe && target === primaryTarget);
         if (mitigated.defended) log(`<span style="color:var(--defend);">${escapeHtml(target.name)} は ぼうぎょして ダメージを おさえた！</span>`);
         if (mitigated.clothesGuard) log(`<span style="color:var(--gold);">✦ ${escapeHtml(target.name)}の 服が光った！ ダメージを おさえた！</span>`);
         applyDamageToFighter(target, mitigated.dmg, crit, skillElement);
@@ -4039,17 +4102,15 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
   // 束縛されていたら反撃できない (からみつくツタ の効果)
   if (e.bound) {
     (e as any).bossTurnBlocked = true;
-    e.bound = false;
-    // 2026/12/06 追加(宝箱見直し Phase 3): もちもちお守りの「ねばり」。
-    // 足止めが付いたときに抽選済みのフラグがあれば、もう1行動ぶん足止めが続く。
-    if ((e as any).boundSticky) {
-      (e as any).boundSticky = false;
-      e.bound = true;
-      log(`${e.type.name} は もちもちに からみつかれて まだ うごけない！`);
-      await wait(500);
-      return;
-    }
-    log(`${e.type.name} は からみつかれて うごけない！`);
+    // 2026/12/11 追加(キャラ強さ調整): 足止めの回数 (boundTurns)。既定1回で、
+    // bindTurns:2 の技 (大福おばけ) は2行動ぶん止まる。ねばり (boundSticky) は+1回。
+    const remain = Math.max(0, (((e as any).boundTurns || 1) - 1) + ((e as any).boundSticky ? 1 : 0));
+    (e as any).boundSticky = false;
+    (e as any).boundTurns = remain;
+    e.bound = remain > 0;
+    log(remain > 0
+      ? `${e.type.name} は もちもちに からみつかれて まだ うごけない！`
+      : `${e.type.name} は からみつかれて うごけない！`);
     await wait(500);
     return;
   }
@@ -4173,10 +4234,23 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
   // 2026/09/13 追加: 「挑発(ヘイト獲得)の盾役がほしい」との要望を受け、tauntTurnsが
   // 残っている味方がいる場合だけは例外として、敵の通常攻撃を最優先でそちらへ向ける。
   const taunting    = alive.filter((f: Fighter) => (f.tauntTurns || 0) > 0);
-  const target      = taunting.length > 0
+  let target        = taunting.length > 0
     ? taunting[Math.floor(Math.random() * taunting.length)]
     : alive[Math.floor(Math.random() * alive.length)];
   if (!target) return;
+  // 2026/12/11 追加(キャラ強さ調整): かばう (全員型)。かばう中の味方がいれば、
+  // 単体の直接攻撃はかばう側が代わりに受ける。挑発で引きつけられた攻撃は
+  // 挑発側が受ける (挑発が優先)。全体攻撃 (ボス必殺) と継続ダメージは対象外。
+  let coverApplied = false;
+  let coveredFrom: Fighter | null = null;
+  if (taunting.length === 0) {
+    const coverer = alive.find((f: Fighter) => (f.coverTurns || 0) > 0 && f !== target);
+    if (coverer) {
+      coveredFrom = target;
+      target = coverer;
+      coverApplied = true;
+    }
+  }
   const targetModel = findModelFor(target);
   const mesh        = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(e) : e.mesh;
   // 2026/12/03 修正(cn): 技の抽選をカメラの決定より前に移した。
@@ -4429,6 +4503,14 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
     dmg = Math.round(dmg * (target.defBuffMult ?? 1));
     mitigatedByDefBuff = Math.max(0, before - dmg);
   }
+  // 2026/12/11 追加(キャラ強さ調整): かばって受けた攻撃は coverMult (既定0.7) に軽減。
+  // ぼうぎょ・防御バフの後に掛かり、最低1ダメージは残る。
+  let mitigatedByCover = 0;
+  if (coverApplied) {
+    const before = dmg;
+    dmg = Math.max(1, Math.round(dmg * (target.coverMult ?? 0.7)));
+    mitigatedByCover = Math.max(0, before - dmg);
+  }
   // 2026/12/06 追加(宝箱見直し Phase 3): ハサミの勲章 (カニマンの専用装備)。
   // 挑発している間だけ、受けるダメージを少し減らす。
   let mitigatedByMedal = 0;
@@ -4459,6 +4541,9 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
 
   // 2026/10/08 追加: 敵の通常こうげきにはテキストが一切無く、何をされたか分からなかった
   logAction(e.type.name, (skill && (skill as any).name) || 'こうげき', target.name);
+  if (coverApplied && coveredFrom) {
+    log(`<span style="color:var(--blue); font-weight:bold;">${escapeHtml(target.name)} が ${escapeHtml(coveredFrom.name)} を かばった！</span>`);
+  }
   if (defended) log(`<span style="color:var(--defend);">${escapeHtml(target.name)} は ぼうぎょして ダメージを おさえた！</span>`);
   if (clothesGuard) log(`<span style="color:var(--gold);">✦ ${escapeHtml(target.name)}の 服が光った！ ダメージを おさえた！</span>`);
   const hitDamages = strikeDelays.length > 1
@@ -4508,6 +4593,8 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
 
   // 2026/12/09 追加(星5は最強格): 状態異常無効+反撃の星5装備 (反撃はデバフ判定の前)
   if (typeof window.maybeEquipCounterAttack === 'function') window.maybeEquipCounterAttack(target, e);
+  // 2026/12/11 追加(キャラ強さ調整): 反撃の構え (1ラウンド1回まで。かばって受けた攻撃でも発動)
+  if (typeof window.maybeCounterStanceAttack === 'function') window.maybeCounterStanceAttack(target, e);
   // 2026/12/10 追加(うに大王のとげの反撃): 装備反撃とは別枠で発動する
   if (typeof window.maybeUrchinThornCounterOnAllyHit === 'function') window.maybeUrchinThornCounterOnAllyHit(target, e);
   // 反撃で倒れた敵のデバフ・自己回復・ため抽選は行わない
@@ -5045,6 +5132,8 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
         // 2026/12/09 追加(星5は最強格): 反撃
         window.maybeEquipCounterAttack(target, e);
       }
+      // 2026/12/11 追加(キャラ強さ調整): 反撃の構え
+      if (typeof window.maybeCounterStanceAttack === 'function') window.maybeCounterStanceAttack(target, e);
       // 2026/12/10 追加(うに大王のとげの反撃)
       if (typeof window.maybeUrchinThornCounterOnAllyHit === 'function') window.maybeUrchinThornCounterOnAllyHit(target, e);
     }
@@ -5176,6 +5265,8 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
           // 2026/12/10 修正(QA回帰確認): 追撃は別の1撃なので、本撃と同じく
           // 装備反撃も判定する(とげの反撃だけ入っていて装備反撃が漏れていた)
           if (typeof window.maybeEquipCounterAttack === 'function') window.maybeEquipCounterAttack(target, e);
+          // 2026/12/11 追加(キャラ強さ調整): 反撃の構え (追撃も別の1撃なので判定する)
+          if (typeof window.maybeCounterStanceAttack === 'function') window.maybeCounterStanceAttack(target, e);
           if (typeof window.maybeUrchinThornCounterOnAllyHit === 'function') {
             // 2026/12/10 追加(うに大王のとげの反撃): 必殺技の追撃は別の1撃なので、ここでも発動する
             window.maybeUrchinThornCounterOnAllyHit(target, e);
@@ -5485,6 +5576,18 @@ function finishRoundBookkeeping(): void {
       if ((f.angerTurns || 0) > 0) {
         f.angerTurns = (f.angerTurns || 0) - 1;
         if (f.angerTurns <= 0) f.angerAtkMult = 1.3;
+      }
+      // 2026/12/11 追加(キャラ強さ調整): 反撃の構え・かばうのターン経過。
+      // 反撃の「1ラウンド1回」はラウンド終了で戻す。ため攻撃は倒れたら消滅する。
+      if ((f.counterStanceTurns || 0) > 0) {
+        f.counterStanceTurns = (f.counterStanceTurns || 0) - 1;
+      }
+      f.counterUsedThisRound = false;
+      if ((f.coverTurns || 0) > 0) {
+        f.coverTurns = (f.coverTurns || 0) - 1;
+      }
+      if (f.hp <= 0 && f.chargingSkill) {
+        f.chargingSkill = null; f.chargeTargetRef = null;
       }
     });
   }

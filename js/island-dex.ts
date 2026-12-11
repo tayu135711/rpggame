@@ -2536,7 +2536,7 @@ function updateInventoryUI() {
       fishRows.push({
         icon: '<span class="icon-kanji-badge">傷</span>',
         label: '傷んだ魚',
-        value: `${fishSum.spoiled}ひき${fishBtn('すてる', 'discardSpoiledFishAndRefresh()', 'var(--red)')}`,
+        value: `${fishSum.spoiled}匹${fishBtn('すてる', 'discardSpoiledFishAndRefresh()', 'var(--red)')}`,
       });
     }
 

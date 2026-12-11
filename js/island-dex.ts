@@ -2531,6 +2531,14 @@ function updateInventoryUI() {
       className: 'inventory-row-fridge',
       value: `<span>${fishSum.cold}匹入り${fishSum.warm > 0 ? `（外に ${fishSum.warm}匹）` : ''}</span>${fishSum.warm > 0 ? fishBtn('ぜんぶ入れる', 'putFishInFridgeAndRefresh()', '#4a9ac0') : ''}`,
     });
+    // 2026/12/11 配線: 傷んだ魚(消費期限切れ)を捨てる手段が無かったため、行と「すてる」ボタンを足した
+    if (fishSum.spoiled > 0) {
+      fishRows.push({
+        icon: '<span class="icon-kanji-badge">傷</span>',
+        label: '傷んだ魚',
+        value: `${fishSum.spoiled}ひき${fishBtn('すてる', 'discardSpoiledFishAndRefresh()', 'var(--red)')}`,
+      });
+    }
 
     const nutrientLabels: Record<string, string> = {
       protein: '炎の栄養', mineral: '水の栄養', fat: '闇の栄養', vitamin: '自然の栄養', carb: '通常の栄養',

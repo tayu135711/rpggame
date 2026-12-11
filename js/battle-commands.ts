@@ -1235,8 +1235,12 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
       target.hp -= partDmg;
       // 2026/12/09 修正(音の重なり): 打撃音は triggerHitReaction 側で1回だけ鳴らす。
       // 会心・ダメージ量を渡し、全体攻撃の2体目以降は無音にする。
+      // 2026/12/11 修正(音の仕上げ): 多段ヒット「演出」の分割表示(critsなし)は
+      // 75ms間隔で打撃音が3回重なっていたため、最初と最後(大きな音)だけ鳴らす。
+      // 本物の多段ヒット技(critsあり)はヒットごとに鳴らす。
       const hitCritForSe = crits ? !!crits[hIdx] : skillCrit;
-      if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(tMesh, { big: isFinalHit && !skill.aoe, damage: partDmg, critical: hitCritForSe, muteSe: planIdx > 0, sourceMesh: model });
+      const muteSplitPart = !crits && hIdx > 0 && !isFinalHit;
+      if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(tMesh, { big: isFinalHit && !skill.aoe, damage: partDmg, critical: hitCritForSe, muteSe: planIdx > 0 || muteSplitPart, sourceMesh: model });
       if (typeof (window as any).spawnSlashArcFX === 'function') {
         (window as any).spawnSlashArcFX(tMesh, skillElement, { angle: (hIdx - 1) * 0.85, scale: isFinalHit ? 1.25 : 0.9, sourceMesh: model });
       }
@@ -1560,8 +1564,10 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
     const sweepTargets = targets.map((t: BattleEnemy) => (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(t) : t.mesh).filter(Boolean);
     window.spawnWeaponSweepFX(ultElement, sweepTargets, allyWeaponSweepMs, allyWeaponStyle, { x: 0, z: -1 });
   }
+  let ultHitIndex = 0;
   for (const target of targets) {
     if (target.hp <= 0) continue;
+    const ultIdx = ultHitIndex++;
     let dmg = Math.max(1, Math.round(fighter.atk * (0.9 + Math.random() * 0.3)));
     if ((fighter.atkDebuffTurns || 0) > 0) dmg = Math.round(dmg * (fighter.atkDebuffMult ?? 1));
     if ((fighter.atkBuffTurns || 0) > 0) dmg = Math.round(dmg * (fighter.atkBuffMult ?? 1));
@@ -1588,7 +1594,9 @@ async function executeBossUltimateSkill(fighter: Fighter): Promise<void> {
     if (typeof window !== 'undefined' && typeof window.skillLogRecordHit === 'function') window.skillLogRecordHit(fighter.name, target.type.name, dmg, { crit: isCrit, skill: moveName });
     if (isCrit) log(`<span style="color:var(--red);">✦ 会心の一撃！ ${target.type.name}に 大ダメージ！</span>`);
     const tMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(target) : target.mesh;
-    if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(tMesh, { big: true, sourceMesh: model });
+    // 2026/12/11 修正(音の仕上げ): 薙ぎ払い(220〜280ms間隔)は着弾ごとに鳴らすが、
+    // 一斉着弾(70ms間隔)は大きな打撃音が重なるため2体目以降を無音にする
+    if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(tMesh, { big: true, muteSe: ultIdx > 0 && !isAllyBreathUlt && !isAllyWeaponUlt, sourceMesh: model });
     if (typeof window.spawnElementEffect === 'function') window.spawnElementEffect(tMesh, ultElement, { skill: true, sourceMesh: model });
     // 2026/12/09 修正(実機動画の指摘対応): 全体攻撃の数字は受けた敵の位置に出し、名前を付ける
     if (typeof window.showDamagePopup === 'function') window.showDamagePopup(dmg, true, false, 'enemy', isCrit, tMesh, true, '', target.type.name);
@@ -2648,7 +2656,13 @@ window.maybeDropSignatureEquip = maybeDropSignatureEquip;
  */
 function recordLoreBossDefeatForEnemy(e: BattleEnemy): void {
   if (!e || !e.type) return;
-  if (!e.isBoss && !e.isExBoss) return;
+  // 2026/12/11 変更(衛兵ボスの捕獲ロック): 衛兵隊長 (isGuardBoss のボスの種) の
+  // 撃破も記録する。記録が無いと初回捕獲ロックが永久に解けない。
+  // 通常種の守り配置・板チョコは isBossSpeciesForCapture で除く。
+  const guardBossSpecies = !!(e as any).isGuardBoss
+    && typeof (window as any).isBossSpeciesForCapture === 'function'
+    && (window as any).isBossSpeciesForCapture(e);
+  if (!e.isBoss && !e.isExBoss && !guardBossSpecies) return;
   if ((e as any).isTrainerBattle) return;
   if (typeof window !== 'undefined' && typeof window.recordLoreBossDefeat === 'function') {
     window.recordLoreBossDefeat(e.type.name);

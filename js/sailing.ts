@@ -129,6 +129,59 @@ interface SailGiantState {
 }
 let sailGiants: SailGiantState[] = [];
 const SAIL_SHADOW_CHASE_SPEED = 12.5; // 通常航行(10.5)より速く、ダッシュ(15.75)より遅い
+/**
+ * 巨大生物の当たり判定の半径 (2026/12/10 追加・実機指摘: 甲羅の島に船がめり込む)。
+ * 見た目の最大の張り出しに合わせ、岩と同じ押し出しで船を止める。
+ * 巨大な影は船の下をくぐる仕様なので判定を持たない。
+ */
+const SAIL_TURTLE_COLLISION_R = 8.4;  // 甲羅 (6.5×1.15)・頭 (中心から約9.4) を覆う
+const SAIL_WHALE_COLLISION_R = 4.2;   // 体の張り出しに合わせる (並走位置は11m先なので干渉しない)
+const SAIL_JELLY_COLLISION_R = 4.0;   // 群れの中心のドームに合わせる
+/** 海亀の「岸」からの距離 (甲羅の縁を岸として、上陸判定は港と同じ13m) */
+function sailTurtleShoreDist(dist: number): number {
+  return dist - SAIL_TURTLE_COLLISION_R;
+}
+/** 巨大生物の当たり判定の円 (判定を持たないものは null) */
+function sailGiantObstacle(kind: string, x: number, z: number): { x: number; z: number; r: number } | null {
+  if (kind === 'turtle') return { x, z, r: SAIL_TURTLE_COLLISION_R };
+  if (kind === 'whale') return { x, z, r: SAIL_WHALE_COLLISION_R };
+  if (kind === 'jelly') return { x, z, r: SAIL_JELLY_COLLISION_R };
+  return null; // 巨大な影は船の下をくぐる
+}
+/** 海亀の甲羅の上を歩ける半径 (草地3.6＋砂の縁。純関数) */
+const SAIL_TURTLE_WALK_R = 4.1;
+/** 甲羅の島の桟橋がある側 (海亀ローカルの +z = しっぽ側) */
+const SAIL_TURTLE_PIER_LOCAL_Z = 3.4;
+/**
+ * ワールド座標を海亀ローカル座標へ写す (純関数)。
+ * 海亀の向き heading は進行方向 (atan2(dx,dz))、頭はローカル -z。
+ */
+function sailTurtleLocalPos(tx: number, tz: number, heading: number, wx: number, wz: number): { lx: number; lz: number } {
+  const dx = wx - tx, dz = wz - tz;
+  const fwd = dx * Math.sin(heading) + dz * Math.cos(heading);
+  const side = dx * Math.cos(heading) - dz * Math.sin(heading);
+  return { lx: -side, lz: -fwd };
+}
+/** 海亀ローカル座標をワールド座標へ写す (純関数) */
+function sailTurtleWorldPos(tx: number, tz: number, heading: number, lx: number, lz: number): { x: number; z: number } {
+  const fwd = -lz, side = -lx;
+  return {
+    x: tx + Math.sin(heading) * fwd + Math.cos(heading) * side,
+    z: tz + Math.cos(heading) * fwd - Math.sin(heading) * side,
+  };
+}
+/** 甲羅の上の歩行位置を歩ける範囲へ収める (純関数) */
+function sailTurtleWalkClamp(lx: number, lz: number): { lx: number; lz: number } {
+  const d = Math.hypot(lx, lz);
+  if (d <= SAIL_TURTLE_WALK_R || d < 1e-6) return { lx, lz };
+  const k = SAIL_TURTLE_WALK_R / d;
+  return { lx: lx * k, lz: lz * k };
+}
+/** 甲羅の島の桟橋の船の停泊位置 (純関数)。しっぽ側の沖に船首を向けて止める */
+function sailTurtleBoatAnchor(tx: number, tz: number, heading: number): { x: number; z: number; heading: number } {
+  const p = sailTurtleWorldPos(tx, tz, heading, 0, SAIL_TURTLE_COLLISION_R + 2.6);
+  return { x: p.x, z: p.z, heading: Math.atan2(tx - p.x, tz - p.z) };
+}
 
 /* ---------------------------------------------------------
    海のお宝 (2026/12/08 追加): 海域ごとに2か所。海図に「！」で出て、
@@ -1196,15 +1249,6 @@ function sailClampToArea(x: number, z: number, area: SailAreaDef): [number, numb
   return [lx + area.cx, lz + area.cz];
 }
 
-/** 点 (x, z) が線分 (x1, z1)-(x2, z2) からどれだけ離れているか */
-function sailDistanceToSegment(x: number, z: number, x1: number, z1: number, x2: number, z2: number): number {
-  const dx = x2 - x1, dz = z2 - z1;
-  const lenSq = dx * dx + dz * dz;
-  let t = lenSq > 0 ? ((x - x1) * dx + (z - z1) * dz) / lenSq : 0;
-  t = Math.max(0, Math.min(1, t));
-  return Math.hypot(x - (x1 + dx * t), z - (z1 + dz * t));
-}
-
 /** 船が入っている渦 (同じ海域で半径以内)。なければ null */
 function sailWhirlpoolAt(x: number, z: number, areaId: number, whirlpools: SailWhirlpoolDef[]): SailWhirlpoolDef | null {
   for (const w of whirlpools) {
@@ -1630,8 +1674,14 @@ let sailOarPhase = 0;       // オールの漕ぎ周期の位相 (rad)
 let sailOarAmp = 0;         // オールの漕ぎの強さ (0〜1)。速度に応じて滑らかに変わる
 let sailTransitioning = false; // 上陸・帰港・海域遷移の暗転中は操作を受けない
 let sailPromptTarget: string | null = null;  // 確認表示中の対象 ('home' / 'port:N' / 'fish:N')
-let sailDeclinedKey: string | null = null;   // 「やめる」を選んだ対象 (離れるまで再表示しない)
+let sailDeclinedKey: string | null = null;   // 「やめる」を選んだ対象 (その対象の範囲を出るまで再表示しない)
 let sailHomeArmed = false; // 出航直後は帰港確認を出さない (一度港から離れたら有効化する)
+// 2026/12/10 追加(実機指摘: 接岸しても上陸確認が出ない): 実際の移動速度。
+// 岸に押し付けられると sailSpeed は残るが船は動かないため、確認の
+// 「止まっている」判定は実際の移動でも見る (sailPromptBoatSlow)。
+let sailActualSpeedEma = 0;
+let sailPrevBoatX: number | null = null;
+let sailPrevBoatZ: number | null = null;
 let sailHudLabelAt = 0;
 let sailGateCooldownUntil = 0;   // 海域遷移直後のゲート再判定を抑える
 let sailGateToastAt = 0;         // 閉じたゲートの案内トーストの間引き
@@ -1680,6 +1730,9 @@ interface SailChartMarker {
   x: number; y: number; r: number;
 }
 let sailChartMarkers: SailChartMarker[] = [];
+/** 海図ラベルの配置結果 (重なり回避済み。描画と確認用) */
+let sailChartLabelPlacements: SailChartLabelPlacement[] = [];
+let sailChartLabelCacheKey = '';
 /** 謎のゲート(20連戦)の見た目。ステージ17クリア後に表示する */
 let sailBossRushGateVisual: { group: any; ring: any; pillarMat: any; orb: any } | null = null;
 // 2026/12/10 追加(無限の島): 霧の島の見た目(島+霧の輪+光の柱)
@@ -2202,6 +2255,877 @@ function sailChartTargetFromMarker(marker: SailChartMarker): SailChartTarget | n
 }
 
 /* ---------------------------------------------------------
+   海図ラベルの重なり回避 (2026/12/10 追加・実機指摘)
+   ラベルは種類ごとの固定位置に描いていたため、近いマーカー同士で
+   文字が重なって読めなかった。配置を純関数へ切り出し、優先順位の
+   高いラベル (島名 > ゲート > お宝・巨大生物 > 渦潮) から順に、
+   既に置いたラベルとマーカーのアイコンに重ならない候補位置を
+   選ぶ。ずれたラベルには引き出し線を引く。マーカー自体の位置と
+   タップ判定は変えない。
+--------------------------------------------------------- */
+interface SailChartLabelItem {
+  id: string;
+  kind: SailChartMarker['kind'];
+  text: string;
+  lines?: string[];      // 2行折り返し (狭い画面で長いラベルだけ)
+  fontPx: number;
+  priority: number;      // 小さいほど優先 (元の位置に近く残す)
+  areaId: number;
+  markerX: number; markerY: number; markerR: number;
+  defCx: number; defCy: number;  // 既定の中心
+  w: number; h: number;
+}
+interface SailChartLabelPlacement {
+  id: string;
+  kind: SailChartMarker['kind'];
+  text: string;
+  lines?: string[];
+  fontPx: number;
+  x: number; y: number; w: number; h: number;  // 矩形 (左上)
+  cx: number; cy: number;                      // 中心
+  markerX: number; markerY: number; markerR: number;
+  leader: boolean;  // 引き出し線を引くか
+}
+interface SailChartRect { x: number; y: number; w: number; h: number }
+
+/** ラベル文字の幅の見積もり (全角は1em、白ふち3pxぶんの余白を足して安全側にする) */
+function sailChartLabelWidth(text: string, fontPx: number): number {
+  let w = 3; // 白ふちの余白
+  for (const ch of text) {
+    const cp = ch.codePointAt(0) || 0;
+    if (cp === 0x20) w += fontPx * 0.35;
+    else if (cp < 0x1100) w += fontPx * 0.6;  // 半角英数
+    else w += fontPx * 1.0;                     // 全角 (実寸1em)
+  }
+  return Math.ceil(w);
+}
+
+/**
+ * 狭い画面 (パネルの地図幅が小さいとき) だけ、長いラベルを2行に折る。
+ * 文字の大きさは変えず、横幅だけを詰めて置ける場所を増やす。
+ */
+function sailChartLabelLines(text: string, fontPx: number, mapW: number): { lines: string[]; w: number; h: number } {
+  const single = sailChartLabelWidth(text, fontPx);
+  if (mapW >= 170 || text.length < 5 || single <= mapW * 0.34) {
+    return { lines: [text], w: single, h: fontPx + 5 };
+  }
+  let best: { lines: string[]; w: number } | null = null;
+  // 同じ幅なら前半が長い分け方を選ぶ (「巨大生物/の気配」のような読みやすい切れ目)
+  for (let i = text.length - 2; i >= 2; i--) {
+    const a = text.slice(0, i), b = text.slice(i);
+    const w = Math.max(sailChartLabelWidth(a, fontPx), sailChartLabelWidth(b, fontPx));
+    if (!best || w < best.w) best = { lines: [a, b], w };
+  }
+  const lineH = Math.ceil(fontPx * 1.2);
+  // 2行でもまだ広い長い名前は3行にする (文字の大きさは変えない)
+  if (best!.w > mapW * 0.34 && text.length >= 8) {
+    let best3: { lines: string[]; w: number } | null = null;
+    for (let i = 2; i <= text.length - 4; i++) {
+      for (let j = i + 2; j <= text.length - 2; j++) {
+        const parts = [text.slice(0, i), text.slice(i, j), text.slice(j)];
+        const w = Math.max(...parts.map(p => sailChartLabelWidth(p, fontPx)));
+        if (!best3 || w < best3.w) best3 = { lines: parts, w };
+      }
+    }
+    if (best3 && best3.w < best!.w) {
+      return { lines: best3.lines, w: best3.w, h: fontPx + 4 + lineH * 2 };
+    }
+  }
+  return { lines: best!.lines, w: best!.w, h: fontPx + 4 + lineH };
+}
+
+/** ゲートのラベル文字 (行き先海域が伏せられている間は名前を出さない) */
+function sailChartGateLabelText(marker: SailChartMarker): string {
+  if (marker.name) return `${marker.name}へ`;
+  if (marker.open) return '次の海へ';
+  return `ステージ${sailAreaById(marker.toAreaId).unlockStageNo}`;
+}
+
+/**
+ * 海図に出るラベル項目を作る (純関数)。未発見の港の「？」は島の絵の
+ * 中に描くのでラベルには含めない。船マーカーにもラベルはない。
+ */
+function sailChartBuildLabelItems(
+  markers: SailChartMarker[],
+  panels: SailChartPanel[]
+): SailChartLabelItem[] {
+  const items: SailChartLabelItem[] = [];
+  const panelOf = (areaId: number) => panels.find(p => p.areaId === areaId) || panels[0]!;
+  const push = (
+    m: SailChartMarker, text: string, fontPx: number, priority: number,
+    defCx: number, defCy: number
+  ) => {
+    const mapW = sailChartMapRect(panelOf(m.areaId)).w;
+    const wrapped = sailChartLabelLines(text, fontPx, mapW);
+    items.push({
+      id: `${m.kind}:${m.areaId}:${m.stageNo}:${m.toAreaId}:${Math.round(m.x)},${Math.round(m.y)}`,
+      kind: m.kind, text, lines: wrapped.lines.length > 1 ? wrapped.lines : undefined,
+      fontPx, priority, areaId: m.areaId,
+      markerX: m.x, markerY: m.y, markerR: m.r,
+      defCx, defCy, w: wrapped.w, h: wrapped.h,
+    });
+  };
+  markers.forEach(m => {
+    const rect = sailChartMapRect(panelOf(m.areaId));
+    if (m.kind === 'port') {
+      if (!m.visited || !m.name) return;
+      // 狭い画面では島名も他のラベルと同じ10pxにする (置ける場所を確保するため)
+      const fontPx = rect.w < 170 ? 10 : 11;
+      const h = fontPx + 5;
+      let cy = m.y - m.r - 10;
+      if (cy - h / 2 < rect.y + 2) cy = m.y + m.r + 11;
+      push(m, m.name, fontPx, 0, m.x, cy);
+    } else if (m.kind === 'home') {
+      push(m, '拠点の島', rect.w < 170 ? 10 : 11, 0, m.x, m.y + m.r + 8);
+    } else if (m.kind === 'gate') {
+      const text = sailChartGateLabelText(m);
+      const w = sailChartLabelLines(text, 10, rect.w).w;
+      const east = m.toAreaId > m.areaId;
+      const cx = east ? m.x - m.r - 4 - w / 2 : m.x + m.r + 4 + w / 2;
+      push(m, text, 10, 1, cx, m.y);
+    } else if (m.kind === 'bossRush') {
+      push(m, '謎のゲート', 10, 1, m.x, m.y + m.r + 9);
+    } else if (m.kind === 'infinite') {
+      push(m, '無限の島', 10, 1, m.x, m.y + m.r + 9);
+    } else if (m.kind === 'treasure') {
+      // 狭い画面では短い表示にする (置ける場所を確保するため)
+      push(m, rect.w < 170 ? 'お宝' : 'お宝の気配', 10, 2, m.x, m.y + m.r + 9);
+    } else if (m.kind === 'giant') {
+      push(m, rect.w < 170 ? '巨大生物' : '巨大生物の気配', 10, 2, m.x, m.y + m.r + 9);
+    } else if (m.kind === 'whirlpool') {
+      push(m, '渦潮', 10, 3, m.x, m.y + m.r + 9);
+    }
+  });
+  return items;
+}
+
+/** 矩形同士の重なり面積 (重ならなければ 0) */
+function sailChartRectOverlap(a: SailChartRect, b: SailChartRect): number {
+  const ox = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
+  const oy = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+  return ox > 0 && oy > 0 ? ox * oy : 0;
+}
+
+/**
+ * ラベル配置を決める (純関数)。優先順位の高い順に、既定位置から
+ * 渦巻き状に候補を広げ、置いたラベル・障害物 (マーカーのアイコン、
+ * 羅針盤、未開海域の案内文など) と重ならず既定位置に最も近い
+ * 候補を選ぶ。ラベルは所属パネルの地図範囲からはみ出さない。
+ */
+function sailChartLayoutLabels(
+  items: SailChartLabelItem[],
+  panels: SailChartPanel[],
+  obstacles: SailChartRect[]
+): SailChartLabelPlacement[] {
+  const panelOf = (areaId: number) => panels.find(p => p.areaId === areaId) || panels[0]!;
+  // 優先順位の高い順。同順位では大きいラベルから置く (狭い画面で詰まらないように)
+  const ordered = [...items].sort((a, b) =>
+    a.priority - b.priority || a.areaId - b.areaId || b.w - a.w || a.defCy - b.defCy || a.defCx - b.defCx);
+  // 候補のずれ (既定位置から渦巻き状に広げる。近い順に並べておく)
+  const offsets: Array<[number, number]> = [[0, 0]];
+  [9, 18, 30, 46, 68, 92].forEach(dist => {
+    for (let s = 0; s < 10; s++) {
+      const ang = (s / 10) * Math.PI * 2;
+      offsets.push([Math.cos(ang) * dist, Math.sin(ang) * dist * 0.72]);
+    }
+  });
+  // 海域ごとに障害物と「置いたラベル」を持つ (ラベルは自パネル内だけに置く)
+  const obstaclesByArea = new Map<number, Array<SailChartRect & { ownerId?: string }>>();
+  const placedByArea = new Map<number, SailChartRect[]>();
+  panels.forEach(panel => {
+    const rect = sailChartMapRect(panel);
+    obstaclesByArea.set(panel.areaId,
+      (obstacles as Array<SailChartRect & { ownerId?: string }>).filter(o => sailChartRectOverlap(o, rect) > 0));
+    placedByArea.set(panel.areaId, []);
+  });
+  const result: SailChartLabelPlacement[] = [];
+  for (const item of ordered) {
+    const rect = sailChartMapRect(panelOf(item.areaId));
+    const placedLabels = placedByArea.get(item.areaId) || [];
+    const areaObstacles = obstaclesByArea.get(item.areaId) || [];
+    const minCx = rect.x + item.w / 2 + 1, maxCx = rect.x + rect.w - item.w / 2 - 1;
+    const minCy = rect.y + item.h / 2 + 1, maxCy = rect.y + rect.h - item.h / 2 - 1;
+    // 評価は「ラベル同士の重なり > アイコンとの重なり > 既定位置からの距離」の順。
+    // ラベル同士の重なりゼロが最優先で、アイコンは次点 (狭い画面で詰まらないように)
+    let bestCx = item.defCx, bestCy = item.defCy;
+    let bestLabelOverlap = Infinity, bestObstacleOverlap = Infinity, bestMoved = Infinity;
+    const overlapAt = (cx: number, cy: number): { label: number; obstacle: number } => {
+      const bx = cx - item.w / 2, by = cy - item.h / 2;
+      let label = 0, obstacle = 0;
+      for (const p of placedLabels) {
+        const ovx = Math.min(bx + item.w, p.x + p.w) - Math.max(bx, p.x);
+        if (ovx <= 0) continue;
+        const ovy = Math.min(by + item.h, p.y + p.h) - Math.max(by, p.y);
+        if (ovy > 0) {
+          label += ovx * ovy;
+          if (label > bestLabelOverlap) return { label, obstacle };
+        }
+      }
+      // 自分のマーカーのアイコンは避けない (ラベルはアイコンのすぐ脇が既定位置)
+      for (const o of areaObstacles) {
+        if (o.ownerId === item.id) continue;
+        const ovx = Math.min(bx + item.w, o.x + o.w) - Math.max(bx, o.x);
+        if (ovx <= 0) continue;
+        const ovy = Math.min(by + item.h, o.y + o.h) - Math.max(by, o.y);
+        if (ovy > 0) {
+          obstacle += ovx * ovy;
+          if (label === bestLabelOverlap && obstacle > bestObstacleOverlap) return { label, obstacle };
+        }
+      }
+      return { label, obstacle };
+    };
+    const consider = (cxRaw: number, cyRaw: number): void => {
+      const cx = Math.max(minCx, Math.min(maxCx, cxRaw));
+      const cy = Math.max(minCy, Math.min(maxCy, cyRaw));
+      const ov = overlapAt(cx, cy);
+      if (ov.label > bestLabelOverlap) return;
+      if (ov.label === bestLabelOverlap && ov.obstacle > bestObstacleOverlap) return;
+      const moved = Math.hypot(cx - item.defCx, cy - item.defCy);
+      if (ov.label < bestLabelOverlap || ov.obstacle < bestObstacleOverlap || moved < bestMoved) {
+        bestCx = cx; bestCy = cy;
+        bestLabelOverlap = ov.label; bestObstacleOverlap = ov.obstacle; bestMoved = moved;
+      }
+    };
+    const settled = () => bestLabelOverlap === 0 && bestObstacleOverlap === 0 && bestMoved <= 18;
+    for (const [ox, oy] of offsets) {
+      consider(item.defCx + ox, item.defCy + oy);
+      if (settled()) break; // 既定位置の近くで重なりなし
+    }
+    if (bestLabelOverlap > 0 || bestObstacleOverlap > 0) {
+      // 候補で重なりが消えなければ、パネル全体を格子で探す (狭い画面の保険)。
+      // 重なりゼロの中で既定位置に最も近い場所まで探し切る (後のラベルの場所を塞がないため)
+      for (let gy = minCy; gy <= maxCy; gy += 3) {
+        for (let gx = minCx; gx <= maxCx; gx += 3) {
+          consider(gx, gy);
+          if (bestLabelOverlap === 0 && bestObstacleOverlap === 0 && bestMoved <= 24) break;
+        }
+        if (bestLabelOverlap === 0 && bestObstacleOverlap === 0 && bestMoved <= 24) break;
+      }
+    }
+    placedLabels.push({ x: bestCx - item.w / 2, y: bestCy - item.h / 2, w: item.w, h: item.h });
+    result.push({
+      id: item.id, kind: item.kind, text: item.text, lines: item.lines, fontPx: item.fontPx,
+      x: bestCx - item.w / 2, y: bestCy - item.h / 2, w: item.w, h: item.h, cx: bestCx, cy: bestCy,
+      markerX: item.markerX, markerY: item.markerY, markerR: item.markerR,
+      leader: bestMoved > 12,
+    });
+  }
+  // 貪欲配置のあとの詰め直し。狭い画面では先に置いたラベルが場所を塞ぐことがあるため、
+  // 「他のラベルを固定して自分の最適位置を探す」磨きと、重なりが残るときの格子修復で解消する。
+  // すべて決定的 (同じ入力では同じ配置になる)
+  const itemById = new Map(items.map(i => [i.id, i]));
+  const rectOverlapArea = (ax: number, ay: number, aw: number, ah: number, b: SailChartRect): number => {
+    const ovx = Math.min(ax + aw, b.x + b.w) - Math.max(ax, b.x);
+    if (ovx <= 0) return 0;
+    const ovy = Math.min(ay + ah, b.y + b.h) - Math.max(ay, b.y);
+    return ovy > 0 ? ovx * ovy : 0;
+  };
+  panels.forEach(panel => {
+    const areaId = panel.areaId;
+    const mine = result.filter(r => itemById.get(r.id)?.areaId === areaId);
+    if (mine.length < 2) return;
+    const rect = sailChartMapRect(panel);
+    const areaObstacles = obstaclesByArea.get(areaId) || [];
+    const bounds = (r: SailChartLabelPlacement) => ({
+      minCx: rect.x + r.w / 2, maxCx: rect.x + rect.w - r.w / 2,
+      minCy: rect.y + r.h / 2, maxCy: rect.y + rect.h - r.h / 2,
+    });
+    // 1件ぶんの重なり (ラベル同士・障害物) と既定位置からの距離。
+    // capLabel/capObstacle を超えたら途中で打ち切る (候補の棄却を速くするため)
+    const contrib = (r: SailChartLabelPlacement, cx: number, cy: number, capLabel = Infinity, capObstacle = Infinity): { label: number; obstacle: number; moved: number } => {
+      const item = itemById.get(r.id)!;
+      const bx = cx - r.w / 2, by = cy - r.h / 2;
+      let label = 0, obstacle = 0;
+      for (const o of mine) {
+        if (o === r) continue;
+        label += rectOverlapArea(bx, by, r.w, r.h, o);
+        if (label > capLabel) return { label, obstacle, moved: Infinity };
+      }
+      for (const o of areaObstacles) {
+        if (o.ownerId === r.id) continue;
+        obstacle += rectOverlapArea(bx, by, r.w, r.h, o);
+        if (label === capLabel && obstacle > capObstacle) return { label, obstacle, moved: Infinity };
+      }
+      return { label, obstacle, moved: Math.hypot(cx - item.defCx, cy - item.defCy) };
+    };
+    const totalOverlap = (): number => mine.reduce((sum, r) => {
+      const c = contrib(r, r.cx, r.cy);
+      return sum + c.label + c.obstacle;
+    }, 0);
+    const applyPos = (r: SailChartLabelPlacement, cx: number, cy: number): void => {
+      const b = bounds(r);
+      r.cx = Math.max(b.minCx, Math.min(b.maxCx, cx));
+      r.cy = Math.max(b.minCy, Math.min(b.maxCy, cy));
+      r.x = r.cx - r.w / 2; r.y = r.cy - r.h / 2;
+    };
+    // 磨き: 他を固定して自分の最適位置 (重なりゼロ優先、次に既定位置への近さ) へ寄せる
+    const polish = (): void => {
+      for (let round = 0; round < 2; round++) {
+        let changed = false;
+        for (const r of mine) {
+          const item = itemById.get(r.id)!;
+          const cur = contrib(r, r.cx, r.cy);
+          // 既に重なりなしで既定位置の近傍にあるラベルは磨かない (計算の節約)
+          if (cur.label === 0 && cur.obstacle === 0 && cur.moved <= 18) continue;
+          let bx = r.cx, by = r.cy, bl = cur.label, bo = cur.obstacle, bm = cur.moved;
+          const tryPos = (cx: number, cy: number): void => {
+            const b = bounds(r);
+            const ccx = Math.max(b.minCx, Math.min(b.maxCx, cx));
+            const ccy = Math.max(b.minCy, Math.min(b.maxCy, cy));
+            const c = contrib(r, ccx, ccy, bl, bo);
+            if (c.label < bl || (c.label === bl && (c.obstacle < bo || (c.obstacle === bo && c.moved < bm)))) {
+              bx = ccx; by = ccy; bl = c.label; bo = c.obstacle; bm = c.moved;
+            }
+          };
+          for (const [ox, oy] of offsets) tryPos(item.defCx + ox, item.defCy + oy);
+          // 辺にぴったり寄せる候補 (狭い隙間へ入れるため)。重なりが残るときだけ、
+          // 軸ごとの辺寄せ→辺の組み合わせ→格子の順に探す
+          if (bl > 0 || bo > 0) {
+            const edgeRects: SailChartRect[] = [...mine.filter(o => o !== r), ...areaObstacles];
+            const xs = new Set<number>([r.cx, item.defCx]);
+            const ys = new Set<number>([r.cy, item.defCy]);
+            for (const er of edgeRects) {
+              xs.add(er.x - r.w / 2 - 0.5);
+              xs.add(er.x + er.w + r.w / 2 + 0.5);
+              ys.add(er.y - r.h / 2 - 0.5);
+              ys.add(er.y + er.h + r.h / 2 + 0.5);
+            }
+            for (const ex of xs) { tryPos(ex, r.cy); tryPos(ex, item.defCy); }
+            for (const ey of ys) { tryPos(r.cx, ey); tryPos(item.defCx, ey); }
+            if (bl > 0 || bo > 0) {
+              for (const ex of xs) for (const ey of ys) tryPos(ex, ey);
+            }
+            if (bl > 0 || bo > 0) {
+              const b2 = bounds(r);
+              for (let gy = b2.minCy; gy <= b2.maxCy; gy += 3) {
+                for (let gx = b2.minCx; gx <= b2.maxCx; gx += 3) tryPos(gx, gy);
+              }
+            }
+          }
+          tryPos(r.cx, r.cy);
+          if (bx !== r.cx || by !== r.cy) changed = true;
+          applyPos(r, bx, by);
+        }
+        if (!changed) break;
+      }
+    };
+    polish();
+    // 焼きなまし修復: 重なりが残る海域だけ、ラベル位置を整数格子で動かしながら
+    // 「ラベル同士の重なり×3 + 障害物との重なり×2 + 既定位置からの距離×0.02」を下げる。
+    // 最良状態を保持し、最後に磨きで既定位置へ寄せる。乱数は固定シードで決定的。
+    // 全件の厳密探索: 障害物と重ならない候補位置を列挙し、置ける候補が最も少ない
+    // ラベルから割り当てる。見つかれば重なりゼロが保証される。
+    if (totalOverlap() > 0) {
+      const gx0 = Math.ceil(rect.x), gy0 = Math.ceil(rect.y);
+      const gx1 = Math.floor(rect.x + rect.w), gy1 = Math.floor(rect.y + rect.h);
+      const idxById2 = new Map(mine.map((r, i) => [r.id, i]));
+      const obsFlat2 = areaObstacles.map(o => ({
+        x0: o.x, y0: o.y, x1: o.x + o.w, y1: o.y + o.h,
+        owner: o.ownerId ? (idxById2.get(o.ownerId) ?? -1) : -1,
+      }));
+      const sizes2 = mine.map(r => ({ iw: Math.ceil(r.w), ih: Math.ceil(r.h) }));
+      const defs2 = mine.map(r => { const it = itemById.get(r.id)!; return { cx: it.defCx, cy: it.defCy }; });
+      interface Cand2 { x: number; y: number; moved: number }
+      // 候補生成の高速化: 障害物の占有を累積和にし、セルで重なる位置だけ正確に判定する
+      const GW = Math.max(1, gx1 - gx0), GH = Math.max(1, gy1 - gy0);
+      const obsGrid = new Uint8Array(GW * GH);
+      for (const o of obsFlat2) {
+        const cx0 = Math.max(gx0, Math.floor(o.x0)), cy0 = Math.max(gy0, Math.floor(o.y0));
+        const cx1 = Math.min(gx1, Math.ceil(o.x1)), cy1 = Math.min(gy1, Math.ceil(o.y1));
+        for (let yy = cy0; yy < cy1; yy++) for (let xx = cx0; xx < cx1; xx++) obsGrid[(yy - gy0) * GW + (xx - gx0)] = 1;
+      }
+      const obsII = new Int32Array((GW + 1) * (GH + 1));
+      for (let yy = 0; yy < GH; yy++) {
+        let rowSum = 0;
+        for (let xx = 0; xx < GW; xx++) {
+          rowSum += obsGrid[yy * GW + xx]!;
+          obsII[(yy + 1) * (GW + 1) + (xx + 1)] = obsII[yy * (GW + 1) + (xx + 1)]! + rowSum;
+        }
+      }
+      const obsSum = (x: number, y: number, iw: number, ih: number): number => {
+        const ax = x - gx0, ay = y - gy0, bx = ax + iw, by = ay + ih;
+        return obsII[by * (GW + 1) + bx]! - obsII[ay * (GW + 1) + bx]! - obsII[by * (GW + 1) + ax]! + obsII[ay * (GW + 1) + ax]!;
+      };
+      const candLists = new Map<number, Cand2[]>();
+      let feasible = true;
+      for (let i = 0; i < mine.length; i++) {
+        const { iw, ih } = sizes2[i]!;
+        const list: Cand2[] = [];
+        for (let y = gy0; y + ih <= gy1; y++) {
+          for (let x = gx0; x + iw <= gx1; x++) {
+            let oo = obsSum(x, y, iw, ih);
+            if (oo > 0) {
+              // セルの縁だけが掛かっている場合は正確な矩形判定で確かめる
+              oo = 0;
+              for (const o of obsFlat2) {
+                if (o.owner === i) continue;
+                const ox = Math.min(x + iw, o.x1) - Math.max(x, o.x0);
+                if (ox <= 0) continue;
+                const oy = Math.min(y + ih, o.y1) - Math.max(y, o.y0);
+                if (oy > 0) { oo += ox * oy; break; }
+              }
+            }
+            if (oo === 0) {
+              const r = mine[i]!;
+              list.push({ x, y, moved: Math.hypot(x + r.w / 2 - defs2[i]!.cx, y + r.h / 2 - defs2[i]!.cy) });
+            }
+          }
+        }
+        if (!list.length) { feasible = false; break; }
+        list.sort((a, b) => a.moved - b.moved);
+        candLists.set(i, list);
+      }
+      if (feasible) {
+        const assignment = new Map<number, Cand2>();
+        let nodes = 0;
+        let nodeCap = 1500;
+        const dfs = (lists: Map<number, Cand2[]>): boolean => {
+          if (assignment.size === mine.length) return true;
+          if (++nodes > nodeCap) return false;
+          let pick = -1;
+          let pickList: Cand2[] | null = null;
+          for (const [i, list] of lists) {
+            if (!list.length) return false;
+            if (!pickList || list.length < pickList.length) { pick = i; pickList = list; }
+          }
+          const ps = sizes2[pick]!;
+          for (const c of pickList!) {
+            const next = new Map<number, Cand2[]>();
+            let alive = true;
+            for (const [i, list] of lists) {
+              if (i === pick) continue;
+              const s = sizes2[i]!;
+              const filtered = list.filter(nc => {
+                const ox = Math.min(nc.x + s.iw, c.x + ps.iw) - Math.max(nc.x, c.x);
+                if (ox <= 0) return true;
+                const oy = Math.min(nc.y + s.ih, c.y + ps.ih) - Math.max(nc.y, c.y);
+                return oy <= 0;
+              });
+              if (!filtered.length) { alive = false; break; }
+              next.set(i, filtered);
+            }
+            if (!alive) continue;
+            assignment.set(pick, c);
+            if (dfs(next)) return true;
+            assignment.delete(pick);
+            if (nodes > nodeCap) return false;
+          }
+          return false;
+        };
+        let solved = false;
+        for (const radius of [110, 160, Infinity]) {
+          const limited = new Map<number, Cand2[]>();
+          let ok = true;
+          for (const [i, list] of candLists) {
+            const sub = (radius === Infinity ? list : list.filter(c => c.moved <= radius)).slice(0, 1500);
+            if (!sub.length) { ok = false; break; }
+            limited.set(i, sub);
+          }
+          if (!ok) continue;
+          nodes = 0;
+          nodeCap = radius === Infinity ? 4000 : 1500;
+          assignment.clear();
+          if (dfs(limited)) { solved = true; break; }
+        }
+        if (solved) {
+          mine.forEach((r, i) => {
+            const c = assignment.get(i)!;
+            r.x = c.x; r.y = c.y;
+            r.cx = r.x + r.w / 2; r.cy = r.y + r.h / 2;
+          });
+          polish();
+        }
+      }
+    }
+    const gx0 = Math.ceil(rect.x), gy0 = Math.ceil(rect.y);
+    const gx1 = Math.floor(rect.x + rect.w), gy1 = Math.floor(rect.y + rect.h);
+    const idxById = new Map(mine.map((r, i) => [r.id, i]));
+    const obsFlat = areaObstacles.map(o => ({
+      x0: o.x, y0: o.y, x1: o.x + o.w, y1: o.y + o.h,
+      owner: o.ownerId ? (idxById.get(o.ownerId) ?? -1) : -1,
+    }));
+    const sizes = mine.map(r => ({ iw: Math.ceil(r.w), ih: Math.ceil(r.h) }));
+    const defs = mine.map(r => { const it = itemById.get(r.id)!; return { cx: it.defCx, cy: it.defCy }; });
+    const overlapRect = (ax: number, ay: number, aw: number, ah: number, bx: number, by: number, bw: number, bh: number): number => {
+      const ox = Math.min(ax + aw, bx + bw) - Math.max(ax, bx);
+      if (ox <= 0) return 0;
+      const oy = Math.min(ay + ah, by + bh) - Math.max(ay, by);
+      return oy > 0 ? ox * oy : 0;
+    };
+    let freeCands: Array<Array<{ x: number; y: number; moved: number }>> | null = null;
+    for (let attempt = 0; attempt < 2 && totalOverlap() > 0; attempt++) {
+      if (!freeCands) {
+      // 障害物と重ならない位置をラベルごとに一度だけ列挙する (修復の候補として使い回す)
+      freeCands = mine.map((r, i) => {
+        const iw = sizes[i]!.iw, ih = sizes[i]!.ih;
+        const list: Array<{ x: number; y: number; moved: number }> = [];
+        for (let y = gy0; y + ih <= gy1; y++) {
+          for (let x = gx0; x + iw <= gx1; x++) {
+            let oo = 0;
+            for (const o of obsFlat) {
+              if (o.owner === i) continue;
+              oo += overlapRect(x, y, iw, ih, o.x0, o.y0, o.x1 - o.x0, o.y1 - o.y0);
+              if (oo > 0) break;
+            }
+            if (oo === 0) list.push({ x, y, moved: Math.hypot(x + r.w / 2 - defs[i]!.cx, y + r.h / 2 - defs[i]!.cy) });
+          }
+        }
+        list.sort((a, b) => a.moved - b.moved);
+        return list.slice(0, 1500);
+      });
+      }
+      const cands = freeCands;
+      const pos = mine.map(r => ({
+        x: Math.max(gx0, Math.min(gx1 - Math.ceil(r.w), Math.round(r.x))),
+        y: Math.max(gy0, Math.min(gy1 - Math.ceil(r.h), Math.round(r.y))),
+      }));
+      const scoreOf = (i: number, x: number, y: number): { lo: number; oo: number; moved: number } => {
+        const iw = sizes[i]!.iw, ih = sizes[i]!.ih;
+        const x1 = x + iw, y1 = y + ih;
+        let lo = 0, oo = 0;
+        for (let j = 0; j < mine.length; j++) {
+          if (j === i) continue;
+          const ox = Math.min(x1, pos[j]!.x + sizes[j]!.iw) - Math.max(x, pos[j]!.x);
+          if (ox <= 0) continue;
+          const oy = Math.min(y1, pos[j]!.y + sizes[j]!.ih) - Math.max(y, pos[j]!.y);
+          if (oy > 0) lo += ox * oy;
+        }
+        for (const o of obsFlat) {
+          if (o.owner === i) continue;
+          const ox = Math.min(x1, o.x1) - Math.max(x, o.x0);
+          if (ox <= 0) continue;
+          const oy = Math.min(y1, o.y1) - Math.max(y, o.y0);
+          if (oy > 0) oo += ox * oy;
+        }
+        const r = mine[i]!;
+        return { lo, oo, moved: Math.hypot(x + r.w / 2 - defs[i]!.cx, y + r.h / 2 - defs[i]!.cy) };
+      };
+      const energyOf = (s: { lo: number; oo: number; moved: number }): number => s.lo * 3 + s.oo * 2 + s.moved * 0.02;
+      const totalOf = (): { overlap: number; moved: number } => {
+        let overlap = 0, moved = 0;
+        for (let i = 0; i < mine.length; i++) {
+          const s = scoreOf(i, pos[i]!.x, pos[i]!.y);
+          overlap += s.lo + s.oo;
+          moved += s.moved;
+        }
+        return { overlap, moved };
+      };
+      let seed = (0x9e3779b9 ^ (areaId * 2654435761) ^ (mine.length * 97) ^ (attempt * 0x85ebca6b)) >>> 0;
+      const rand = (): number => {
+        seed = (seed + 0x6d2b79f5) >>> 0;
+        let t = seed;
+        t = Math.imul(t ^ (t >>> 15), t | 1);
+        t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+      let best = totalOf();
+      let bestPos = pos.map(p => ({ ...p }));
+      const iters = 60000;
+      let badCache: number[] = [];
+      for (let iter = 0; iter < iters; iter++) {
+        if (iter % 1000 === 0) {
+          const t = totalOf();
+          if (t.overlap < best.overlap || (t.overlap === best.overlap && t.moved < best.moved)) {
+            best = t;
+            bestPos = pos.map(p => ({ ...p }));
+          }
+          if (best.overlap === 0) break;
+          badCache = mine.map((_, i) => i).filter(i => { const s = scoreOf(i, pos[i]!.x, pos[i]!.y); return s.lo > 0 || s.oo > 0; });
+        }
+        const i = (badCache.length && rand() < 0.75)
+          ? badCache[Math.floor(rand() * badCache.length)]!
+          : Math.floor(rand() * mine.length);
+        const r = mine[i]!;
+        const iw = Math.ceil(r.w), ih = Math.ceil(r.h);
+        const old = scoreOf(i, pos[i]!.x, pos[i]!.y);
+        const oldX = pos[i]!.x, oldY = pos[i]!.y;
+        let nx: number, ny: number;
+        const pick = rand();
+        if (pick < 0.4) {
+          nx = gx0 + Math.floor(rand() * Math.max(1, gx1 - iw - gx0 + 1));
+          ny = gy0 + Math.floor(rand() * Math.max(1, gy1 - ih - gy0 + 1));
+        } else if (pick < 0.7 && obsFlat.length) {
+          const o = obsFlat[Math.floor(rand() * obsFlat.length)]!;
+          const side = Math.floor(rand() * 4);
+          if (side === 0) { nx = Math.floor(o.x0) - iw; ny = Math.floor(o.y0 + rand() * (o.y1 - o.y0)); }
+          else if (side === 1) { nx = Math.ceil(o.x1); ny = Math.floor(o.y0 + rand() * (o.y1 - o.y0)); }
+          else if (side === 2) { nx = Math.floor(o.x0 + rand() * (o.x1 - o.x0)); ny = Math.floor(o.y0) - ih; }
+          else { nx = Math.floor(o.x0 + rand() * (o.x1 - o.x0)); ny = Math.ceil(o.y1); }
+        } else {
+          nx = oldX + Math.floor((rand() - 0.5) * 60);
+          ny = oldY + Math.floor((rand() - 0.5) * 44);
+        }
+        nx = Math.max(gx0, Math.min(gx1 - iw, nx));
+        ny = Math.max(gy0, Math.min(gy1 - ih, ny));
+        if (nx === oldX && ny === oldY) continue;
+        pos[i]!.x = nx; pos[i]!.y = ny;
+        const delta = energyOf(scoreOf(i, nx, ny)) - energyOf(old);
+        const temp = 30 * Math.pow(0.15 / 30, iter / iters);
+        if (delta > 0 && rand() >= Math.exp(-delta / temp)) {
+          pos[i]!.x = oldX; pos[i]!.y = oldY;
+        }
+      }
+      const endT = totalOf();
+      if (endT.overlap < best.overlap || (endT.overlap === best.overlap && endT.moved < best.moved)) {
+        best = endT;
+        bestPos = pos.map(p => ({ ...p }));
+      }
+      mine.forEach((r, i) => {
+        pos[i]!.x = bestPos[i]!.x; pos[i]!.y = bestPos[i]!.y;
+      });
+      // 決定的な修復: 重なっているラベルを全位置走査で置き直し、だめなら相手と2件同時に置き直す
+      const labelOverlapAt = (i: number, x: number, y: number): number => {
+        const iw = sizes[i]!.iw, ih = sizes[i]!.ih;
+        let lo = 0;
+        for (let j = 0; j < mine.length; j++) {
+          if (j === i) continue;
+          lo += overlapRect(x, y, iw, ih, pos[j]!.x, pos[j]!.y, sizes[j]!.iw, sizes[j]!.ih);
+        }
+        return lo;
+      };
+      const scanAll = (i: number): { x: number; y: number; lo: number; oo: number; moved: number } => {
+        for (const c of cands[i]!) {
+          if (labelOverlapAt(i, c.x, c.y) === 0) return { x: c.x, y: c.y, lo: 0, oo: 0, moved: c.moved };
+        }
+        const iw = sizes[i]!.iw, ih = sizes[i]!.ih;
+        let bestS = { x: pos[i]!.x, y: pos[i]!.y, lo: Infinity, oo: Infinity, moved: Infinity };
+        for (let y = gy0; y + ih <= gy1; y++) {
+          for (let x = gx0; x + iw <= gx1; x++) {
+            const s = scoreOf(i, x, y);
+            if (s.lo < bestS.lo || (s.lo === bestS.lo && (s.oo < bestS.oo || (s.oo === bestS.oo && s.moved < bestS.moved)))) {
+              bestS = { x, y, ...s };
+            }
+          }
+        }
+        return bestS;
+      };
+      const zeroCands = (i: number, cap: number): Array<{ x: number; y: number; oo: number; moved: number }> => {
+        const list: Array<{ x: number; y: number; oo: number; moved: number }> = [];
+        for (const c of cands[i]!) {
+          if (labelOverlapAt(i, c.x, c.y) === 0) list.push({ x: c.x, y: c.y, oo: 0, moved: c.moved });
+          if (list.length >= cap) break;
+        }
+        return list;
+      };
+      for (let round = 0; round < 6; round++) {
+        const badIdx = mine.map((_, i) => i).filter(i => { const s = scoreOf(i, pos[i]!.x, pos[i]!.y); return s.lo > 0 || s.oo > 0; });
+        if (!badIdx.length) break;
+        let improved = false;
+        for (const i of badIdx) {
+          const before = scoreOf(i, pos[i]!.x, pos[i]!.y);
+          const bestS = scanAll(i);
+          pos[i]!.x = bestS.x; pos[i]!.y = bestS.y;
+          if (bestS.lo + bestS.oo < before.lo + before.oo) improved = true;
+        }
+        const stillBad = mine.map((_, i) => i).filter(i => { const s = scoreOf(i, pos[i]!.x, pos[i]!.y); return s.lo > 0 || s.oo > 0; });
+        if (!stillBad.length) break;
+        for (const i of stillBad) {
+          const savedI = { ...pos[i]! };
+          let done = false;
+          for (let j = 0; j < mine.length && !done; j++) {
+            if (j === i) continue;
+            const savedJ = { ...pos[j]! };
+            const beforeTotal = totalOf().overlap;
+            pos[i]!.x = -10000; pos[j]!.x = -10000; // 両方を一時的に外す
+            const iCands = zeroCands(i, 40);
+            const jCands = zeroCands(j, 300);
+            let combo: { ix: number; iy: number; jx: number; jy: number } | null = null;
+            let comboScore = Infinity;
+            for (const c of iCands) {
+              pos[i]!.x = c.x; pos[i]!.y = c.y;
+              for (const pc of jCands) {
+                const s = scoreOf(j, pc.x, pc.y);
+                const total = c.oo + s.lo + s.oo;
+                if (total < comboScore) {
+                  comboScore = total;
+                  combo = { ix: c.x, iy: c.y, jx: pc.x, jy: pc.y };
+                  if (total === 0) break;
+                }
+              }
+              if (comboScore === 0) break;
+            }
+            if (combo) {
+              pos[i]!.x = combo.ix; pos[i]!.y = combo.iy;
+              pos[j]!.x = combo.jx; pos[j]!.y = combo.jy;
+              if (totalOf().overlap < beforeTotal) { improved = true; done = true; }
+              else { pos[i]!.x = savedI.x; pos[i]!.y = savedI.y; pos[j]!.x = savedJ.x; pos[j]!.y = savedJ.y; }
+            } else {
+              pos[i]!.x = savedI.x; pos[i]!.y = savedI.y;
+              pos[j]!.x = savedJ.x; pos[j]!.y = savedJ.y;
+            }
+          }
+          if (done) break;
+        }
+        // 3件同時の置き直し (2件で解消できないとき)
+        const badNow = (): number[] => mine.map((_, t) => t).filter(t => { const s = scoreOf(t, pos[t]!.x, pos[t]!.y); return s.lo > 0 || s.oo > 0; });
+        if (badNow().length) {
+          for (const i of badNow()) {
+            const partners = mine.map((_, k) => k).filter(k => k !== i
+              && rectOverlapArea(pos[i]!.x - 30, pos[i]!.y - 30, sizes[i]!.iw + 60, sizes[i]!.ih + 60,
+                { x: pos[k]!.x, y: pos[k]!.y, w: sizes[k]!.iw, h: sizes[k]!.ih }) > 0).slice(0, 5);
+            let done3 = false;
+            for (let a = 0; a < partners.length && !done3; a++) {
+              for (let b = a + 1; b < partners.length && !done3; b++) {
+                const j = partners[a]!, k = partners[b]!;
+                const beforeTotal = totalOf().overlap;
+                const saved = [i, j, k].map(t => ({ ...pos[t]! }));
+                [i, j, k].forEach(t => { pos[t]!.x = -10000; });
+                const iCands = zeroCands(i, 24).filter(c => c.oo === 0);
+                const jCands = zeroCands(j, 200);
+                const kCands = zeroCands(k, 200);
+                let combo3: { ix: number; iy: number; jx: number; jy: number; kx: number; ky: number } | null = null;
+                for (const c of iCands) {
+                  pos[i]!.x = c.x; pos[i]!.y = c.y;
+                  const pc = jCands.find(pc2 => { const s = scoreOf(j, pc2.x, pc2.y); return s.lo === 0 && s.oo === 0; });
+                  if (!pc) continue;
+                  pos[j]!.x = pc.x; pos[j]!.y = pc.y;
+                  const kc = kCands.find(kc2 => { const s = scoreOf(k, kc2.x, kc2.y); return s.lo === 0 && s.oo === 0; });
+                  if (kc) { combo3 = { ix: c.x, iy: c.y, jx: pc.x, jy: pc.y, kx: kc.x, ky: kc.y }; break; }
+                  pos[j]!.x = -10000;
+                }
+                if (combo3) {
+                  pos[i]!.x = combo3.ix; pos[i]!.y = combo3.iy;
+                  pos[j]!.x = combo3.jx; pos[j]!.y = combo3.jy;
+                  pos[k]!.x = combo3.kx; pos[k]!.y = combo3.ky;
+                  if (totalOf().overlap < beforeTotal) { improved = true; done3 = true; }
+                  else [i, j, k].forEach((t, n) => { pos[t]!.x = saved[n]!.x; pos[t]!.y = saved[n]!.y; });
+                } else {
+                  [i, j, k].forEach((t, n) => { pos[t]!.x = saved[n]!.x; pos[t]!.y = saved[n]!.y; });
+                }
+              }
+            }
+            if (done3) break;
+          }
+        }
+        if (!improved) break;
+      }
+      // 部分集合の厳密探索: 重なっているラベルと、その場所を塞いでいるラベルだけを
+      // 対象に、固定した他ラベルと障害物を避ける割り当てを探す
+      {
+        const badIdx = mine.map((_, i) => i).filter(i => { const s = scoreOf(i, pos[i]!.x, pos[i]!.y); return s.lo > 0 || s.oo > 0; });
+        if (badIdx.length) {
+          const subsetSet = new Set<number>(badIdx);
+          mine.forEach((_, j) => {
+            if (subsetSet.has(j)) return;
+            const near = badIdx.some(i => overlapRect(pos[j]!.x, pos[j]!.y, sizes[j]!.iw, sizes[j]!.ih,
+              pos[i]!.x - 24, pos[i]!.y - 24, sizes[i]!.iw + 48, sizes[i]!.ih + 48) > 0);
+            if (near) subsetSet.add(j);
+          });
+          const subset = [...subsetSet].slice(0, 7);
+          const inSubset = new Set(subset);
+          interface Cand3 { x: number; y: number; moved: number }
+          const candLists = new Map<number, Cand3[]>();
+          let feasible = true;
+          for (const i of subset) {
+            const { iw, ih } = sizes[i]!;
+            const list: Cand3[] = [];
+            for (let y = gy0; y + ih <= gy1; y++) {
+              for (let x = gx0; x + iw <= gx1; x++) {
+                let bad = false;
+                for (const o of obsFlat) {
+                  if (o.owner === i) continue;
+                  if (overlapRect(x, y, iw, ih, o.x0, o.y0, o.x1 - o.x0, o.y1 - o.y0) > 0) { bad = true; break; }
+                }
+                if (bad) continue;
+                for (let j = 0; j < mine.length; j++) {
+                  if (inSubset.has(j)) continue;
+                  if (overlapRect(x, y, iw, ih, pos[j]!.x, pos[j]!.y, sizes[j]!.iw, sizes[j]!.ih) > 0) { bad = true; break; }
+                }
+                if (bad) continue;
+                const r = mine[i]!;
+                list.push({ x, y, moved: Math.hypot(x + r.w / 2 - defs[i]!.cx, y + r.h / 2 - defs[i]!.cy) });
+              }
+            }
+            if (!list.length) { feasible = false; break; }
+            list.sort((a, b) => a.moved - b.moved);
+            candLists.set(i, list.slice(0, 1200));
+          }
+          if (feasible) {
+            const assignment = new Map<number, Cand3>();
+            let nodes = 0;
+            const NODE_CAP = 4000;
+            const dfs = (lists: Map<number, Cand3[]>): boolean => {
+              if (assignment.size === subset.length) return true;
+              if (++nodes > NODE_CAP) return false;
+              let pick = -1;
+              let pickList: Cand3[] | null = null;
+              for (const [i, list] of lists) {
+                if (!list.length) return false;
+                if (!pickList || list.length < pickList.length) { pick = i; pickList = list; }
+              }
+              const ps = sizes[pick]!;
+              for (const c of pickList!) {
+                const next = new Map<number, Cand3[]>();
+                let alive = true;
+                for (const [i, list] of lists) {
+                  if (i === pick) continue;
+                  const s = sizes[i]!;
+                  const filtered = list.filter(nc => overlapRect(nc.x, nc.y, s.iw, s.ih, c.x, c.y, ps.iw, ps.ih) === 0);
+                  if (!filtered.length) { alive = false; break; }
+                  next.set(i, filtered);
+                }
+                if (!alive) continue;
+                assignment.set(pick, c);
+                if (dfs(next)) return true;
+                assignment.delete(pick);
+                if (nodes > NODE_CAP) return false;
+              }
+              return false;
+            };
+            if (dfs(new Map(candLists))) {
+              subset.forEach(i => {
+                const c = assignment.get(i)!;
+                pos[i]!.x = c.x; pos[i]!.y = c.y;
+              });
+            }
+          }
+        }
+      }
+      mine.forEach((r, i) => {
+        r.x = pos[i]!.x; r.y = pos[i]!.y;
+        r.cx = r.x + r.w / 2; r.cy = r.y + r.h / 2;
+      });
+      polish();
+    }
+    mine.forEach(r => {
+      const item = itemById.get(r.id)!;
+      r.leader = Math.hypot(r.cx - item.defCx, r.cy - item.defCy) > 12;
+    });
+  });
+  return result;
+}
+
+/** ラベルが避けるべき障害物 (マーカーのアイコン・羅針盤・北表示・未開案内) を作る */
+function sailChartLabelObstacles(
+  markers: SailChartMarker[],
+  panels: SailChartPanel[],
+  cssW: number, cssH: number,
+  revealed: (areaId: number) => boolean
+): SailChartRect[] {
+  const obstacles: Array<SailChartRect & { ownerId?: string }> = [];
+  markers.forEach(m => {
+    // 障害物はアイコンの芯 (記号そのもの) の大きさ。島の絵や円の縁はラベルが
+    // 掛かっても白ふちで読めるため、芯だけを避ける (狭い画面で置ける場所を確保する)
+    const pad = m.kind === 'ship' ? -1 : m.kind === 'home' ? -1
+      : m.kind === 'gate' ? -2.5 : m.kind === 'giant' || m.kind === 'whirlpool' ? -1 : -1.5;
+    obstacles.push({
+      x: m.x - m.r - pad, y: m.y - m.r - pad, w: (m.r + pad) * 2, h: (m.r + pad) * 2,
+      ownerId: `${m.kind}:${m.areaId}:${m.stageNo}:${m.toAreaId}:${Math.round(m.x)},${Math.round(m.y)}`,
+    });
+  });
+  // 羅針盤 (右下) と「北」表示
+  obstacles.push({ x: cssW - 30 - 19, y: cssH - 30 - 19 - 14, w: 38, h: 52 });
+  obstacles.push({ x: cssW - 52, y: cssH - 22, w: 42, h: 14 });
+  // 未開海域の案内文 (パネル下部中央)
+  panels.forEach(panel => {
+    if (revealed(panel.areaId)) return;
+    const rect = sailChartMapRect(panel);
+    obstacles.push({ x: rect.x + 4, y: rect.y + rect.h - 22, w: rect.w - 8, h: 20 });
+  });
+  return obstacles;
+}
+
+/* ---------------------------------------------------------
    船の停泊港と港への直接移動 (2026/12/07 追加)
    実機フィードバック「船の移動元がずっと初期の島からで、遠い海域への
    移動が毎回大変」への対応。船は最後に上陸した港に留まり、出航は
@@ -2410,6 +3334,28 @@ function sailGlowMat(color: number): any {
   return new THREE.MeshBasicMaterial({ color });
 }
 
+/**
+ * 島名看板の配置 (島ローカル座標)。
+ * 2026/12/10 変更(実機指摘: 接岸すると看板が視界いっぱいに広がる):
+ * 桟橋の正面ではなく横へずらし、接岸時の視界中央を塞がないようにした。
+ * 高さと大きさは従来どおり (結晶より上に読める位置を維持)。
+ */
+function sailSignPlacement(port: SailPortDef): { x: number; z: number; rotY: number; lateral: number } {
+  const area = sailAreaById(port.areaId);
+  const dx = area.cx - port.x, dz = area.cz - port.z;
+  const len = Math.hypot(dx, dz) || 1;
+  const ux = dx / len, uz = dz / len;
+  const sideX = -uz, sideZ = ux;
+  const lateral = 4.6;
+  const radial = port.landRadius - 0.3;
+  return {
+    x: ux * radial + sideX * lateral,
+    z: uz * radial + sideZ * lateral,
+    rotY: Math.atan2(ux, uz),
+    lateral,
+  };
+}
+
 /** 島名看板の柱 (看板を地形より高く立てて読みやすくする。2026/12/10 実機指摘) */
 function sailAddSignPosts(g: any, x: number, z: number, rotY: number): void {
   const postMat = sailMat(0x5a4230);
@@ -2446,18 +3392,22 @@ function buildSailIslandBase(port: SailPortDef): any {
   pier.position.set(dockLocal.x / 2, 0.12, dockLocal.z / 2);
   pier.rotation.y = Math.atan2(dockLocal.x, dockLocal.z);
   g.add(pier);
-  // 島名の看板 (桟橋の付け根に立て、海域の中心のほうを向ける)
+  // 島名の看板 (桟橋の横に立て、海域の中心のほうを向ける)
   // 2026/12/10 修正(実機指摘): 看板が低く島の地形と重なって読みにくかった。
-  // 桟橋側へ少し出し、柱つきで高く立てて地形より上に読める位置へ置く。
-  // 同日再修正: 文字が小さく、手前の結晶 (高さ約4.2) に隠れて読めなかった。
-  // 看板を大きく (scale 5.6)・高く (y3.3、上端約4.6) し、少し沖へ出して
-  // 飾りより上に読める位置にした。文字自体の高解像度化は buildSignboard 側。
+  // 柱つきで高く立てて地形より上に読める位置へ置く。
+  // 同日再修正: 文字が小さく、手前の結晶に隠れて読めなかったため、看板を
+  // 大きく (scale 5.6)・高く (y3.3、上端約4.6) した。文字自体の
+  // 高解像度化は buildSignboard 側。
+  // 同日再々修正: 桟橋の正面だと接岸時に視界いっぱいに広がるため、
+  // 配置は sailSignPlacement で桟橋軸から横へずらす。
   if (typeof buildSignboard === 'function') {
     const sign = buildSignboard(port.name, '#fff8ec');
     sign.userData.sailSignStageNo = port.stageNo;
     sign.scale.setScalar(5.6);
-    sign.position.set(ux * (port.landRadius + 0.8), 3.3, uz * (port.landRadius + 0.8));
-    sign.rotation.y = Math.atan2(ux, uz);
+    // 2026/12/10 変更(実機指摘): 桟橋の正面から横へずらし、接岸時の視界を塞がない
+    const place = sailSignPlacement(port);
+    sign.position.set(place.x, 3.3, place.z);
+    sign.rotation.y = place.rotY;
     g.add(sign);
     sailAddSignPosts(g, sign.position.x, sign.position.z, sign.rotation.y);
   }
@@ -2844,10 +3794,12 @@ function buildSailSpireIsland(port: SailPortDef): any {
   if (typeof buildSignboard === 'function') {
     const sign = buildSignboard(port.name, '#fff8ec');
     sign.userData.sailSignStageNo = port.stageNo;
-    // 2026/12/10 再修正: 通常の島と同じく大きく・高く・少し沖へ (門より上に読める位置)
+    // 2026/12/10 再修正: 通常の島と同じく大きく・高く (門より上に読める位置)。
+    // 同日再々修正: 桟橋の正面から横へずらし、接岸時の視界を塞がない
     sign.scale.setScalar(5.4);
-    sign.position.set(ux * (port.landRadius + 0.8), 3.3, uz * (port.landRadius + 0.8));
-    sign.rotation.y = Math.atan2(ux, uz);
+    const place = sailSignPlacement(port);
+    sign.position.set(place.x, 3.3, place.z);
+    sign.rotation.y = place.rotY;
     g.add(sign);
     sailAddSignPosts(g, sign.position.x, sign.position.z, sign.rotation.y);
   }
@@ -3453,16 +4405,53 @@ function sailEnemyNoticeScale(ageSec: number): number {
 
 let sailEnemyNoticeSoundAt = -Infinity;
 
-/** 敵船の頭上ラベル (先頭の敵の名前と目安レベル)。編成が変わったら作り直す */
+/**
+ * 敵船の表示名 (2026/12/10 追加・ユーザー提案)。
+ * 船を指す表示は敵個人の名前ではなく海賊団風の名前にする。弱い海域は
+ * 小さな一家風、強い海域・大船は海賊団風。名前は船の定義 (海域と
+ * 配置順) だけで決まるので、再出現で編成が変わっても同じ船は同じ名前。
+ * 戦闘の中の敵の名前・編成・強さは変えない。
+ */
+const SAIL_ENEMY_SHIP_NAMES: Record<number, string[]> = {
+  1: ['カビパン一家', 'カビもち一家', 'カビきのこ一家'],
+  2: ['カビみかん一家', 'カビハム一家', 'うみかぜ海賊団'],
+  3: ['あらなみ海賊団', 'カビケーキ海賊団', 'カビハム海賊団'],
+  4: ['しんかい海賊団', 'カビきのこ海賊団', 'カビパン大海賊団'],
+};
+const SAIL_BIG_SHIP_NAMES: Record<number, string> = {
+  3: 'カビカビ海賊団',
+  4: 'カビカビ大海賊団',
+};
+
+/** 同じ海域の通常敵船の中で何番目か (再出現で座標が変わっても安定する phase 順) */
+function sailEnemyShipSlot(def: SailEnemyShipDef): number {
+  const same = SAIL_ENEMY_SHIPS
+    .filter(d => d.areaId === def.areaId && !d.big)
+    .sort((a, b) => a.phase - b.phase);
+  const idx = same.findIndex(d => d.phase === def.phase && d.patrolR === def.patrolR);
+  return idx >= 0 ? idx : 0;
+}
+
+/** 敵船の表示名 (海賊団風)。船の定義だけで決まる */
+function sailEnemyShipDisplayName(def: SailEnemyShipDef): string {
+  if (def.big) return SAIL_BIG_SHIP_NAMES[def.areaId] || 'カビカビ海賊団';
+  const names = SAIL_ENEMY_SHIP_NAMES[def.areaId] || SAIL_ENEMY_SHIP_NAMES[1]!;
+  return names[Math.min(names.length - 1, sailEnemyShipSlot(def))]!;
+}
+
+/** 敵船ラベルの文字 (名前＋目安レベル。大船は「でかい船・」で強さを示す) */
+function sailEnemyShipLabelText(def: SailEnemyShipDef, level: number): string {
+  const name = sailEnemyShipDisplayName(def);
+  return def.big ? `でかい船・${name} Lv.${level}` : `${name} Lv.${level}`;
+}
+
+/** 敵船の頭上ラベル (海賊団風の名前と目安レベル)。名前かレベルが変わったら作り直す */
 function sailRefreshEnemyShipLabel(state: SailEnemyShipState): void {
   const repStageNo = sailSeaEnemyRepStage(state.def.areaId, !!state.def.big);
-  const leadIdx = state.partyIdx[0] ?? 0;
-  const types = (typeof window !== 'undefined' && (window as any).ENEMY_TYPES) ? (window as any).ENEMY_TYPES : [];
-  const leadName = types[leadIdx] ? types[leadIdx].name : 'てき船';
   const level = (typeof rollDisplayLevelForStage === 'function')
     ? rollDisplayLevelForStage(repStageNo, false)
     : 1 + 5 * (repStageNo - 1);
-  const text = state.def.big ? `でかい船・${leadName} Lv.${level}` : `${leadName} Lv.${level}`;
+  const text = sailEnemyShipLabelText(state.def, level);
   const key = `${text}`;
   if (state.label && state.labelKey === key) return;
   state.labelKey = key;
@@ -3485,7 +4474,14 @@ function sailRefreshEnemyShipLabel(state: SailEnemyShipState): void {
     ctx.fillStyle = '#ffffff';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = state.def.big ? 'bold 30px sans-serif' : 'bold 34px sans-serif';
+    // 名前が長くても札からはみ出さないよう、測って文字を収める
+    let fontPx = state.def.big ? 30 : 34;
+    ctx.font = `bold ${fontPx}px sans-serif`;
+    const measured = ctx.measureText(text).width;
+    if (measured > W - 28) {
+      fontPx = Math.max(16, Math.floor(fontPx * (W - 28) / measured));
+      ctx.font = `bold ${fontPx}px sans-serif`;
+    }
     ctx.fillText(text, W / 2, 42);
   }
   const tex = new THREE.CanvasTexture(canvas);
@@ -4051,6 +5047,39 @@ function buildSailGiantMesh(def: SailGiantDef): any {
       leaf.rotation.set(Math.sin(ang) * 1.1, 0, -Math.cos(ang) * 1.1);
       g.add(leaf);
     }
+    // 甲羅の島の桟橋 (2026/12/10 追加・実機指摘: 本格的に入りたい)。
+    // しっぽ側 (+z) から沖へ板を伸ばし、上陸地点が分かる目印にする
+    const pier = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.18, 4.8), sailMat(0x9a7448));
+    pier.position.set(0, 0.15, 9.1);
+    g.add(pier);
+    [[-0.7, 7.2], [0.7, 7.2], [-0.7, 10.9], [0.7, 10.9]].forEach(([px, pz]) => {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 1.1, 6), sailMat(0x6a4c2c));
+      post.position.set(px, -0.3, pz);
+      g.add(post);
+    });
+    // 桟橋の根元のランタン (上陸地点の目印)
+    const lampPole = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 1.7, 6), sailMat(0x5a4230));
+    lampPole.position.set(1.15, 1.6, 6.6);
+    g.add(lampPole);
+    const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 8),
+      new THREE.MeshBasicMaterial({ color: 0xffd98a }));
+    lamp.position.set(1.15, 2.55, 6.6);
+    g.add(lamp);
+    // 初回報酬の宝箱 (受け取ったら消える。表示は更新側で切り替える)
+    const chest = new THREE.Group();
+    const chestBox = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.55, 0.65), sailMat(0x8a5a2b));
+    chestBox.position.y = 0.28;
+    chest.add(chestBox);
+    const chestLid = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.2, 0.7), sailMat(0xa8743a));
+    chestLid.position.y = 0.62;
+    chest.add(chestLid);
+    const chestBand = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.8, 0.72), sailMat(0xf2c14e));
+    chestBand.position.y = 0.4;
+    chest.add(chestBand);
+    chest.position.set(-1.9, 3.35, -1.1);
+    chest.rotation.y = 0.5;
+    g.add(chest);
+    g.userData.turtleChest = chest;
     const head = new THREE.Mesh(new THREE.SphereGeometry(1.15, 12, 10), sailMat(0x8aa86a));
     head.position.set(0, 0.2, -8.2);
     g.add(head);
@@ -4350,6 +5379,9 @@ function startSailing(startStageNo?: number): void {
   sailBoostFx = 0;
   sailPromptTarget = null;
   sailDeclinedKey = null;
+  sailPrevBoatX = null;
+  sailPrevBoatZ = null;
+  sailActualSpeedEma = 0;
   sailHomeArmed = false; // 港を離れるまでは帰港確認を出さない (出航直後に誤って出ないように)
   // 2026/12/10 追加: 出航した港の上陸確認も、港を離れるまでは出さない
   // (出航直後に「上陸しますか？」と聞かれるのを防ぐ。離れれば通常どおり聞く)
@@ -4445,6 +5477,8 @@ function endSailingMode(restoreHeroToPort: boolean): void {
   sailPromptTarget = null;
   sailDeclinedKey = null;
   sailHomeArmed = false;
+  sailTurtleWalkActive = false; // 甲羅の島の歩行状態を残さない (主人公の表示は下で戻す)
+  sailUpdatePromptButton(null);
   sailResetBigShipPresence(); // 気配の暗転とセリフを島に残さない
   sailCancelSeaFishing();
   // 航行用の確認ダイアログが開いたままなら閉じる (島に戻った後に残さない)
@@ -4501,6 +5535,11 @@ function endSailingMode(restoreHeroToPort: boolean): void {
 /** 帰港 (無料・無処理)。確認ダイアログと「港にもどる」ボタンの両方から */
 function sailReturnToPort(): void {
   if (!sailingActive || sailTransitioning || seaBattlePending || seaBattleActive) return;
+  // 甲羅の島を歩いている間は、船にもどってから帰る (主人公を置いていかない)
+  if (sailTurtleWalkActive) {
+    if (typeof showToast === 'function') showToast('桟橋から船にもどってから帰ろう');
+    return;
+  }
   // 船は拠点の島の港に停泊する (次の出航はここから)
   sailShipDockStageNo = 0;
   if (typeof saveGame === 'function') saveGame(false);
@@ -4703,7 +5742,8 @@ function sailDoFastTravel(stageNo: number): void {
           sailInputVecZ = 0;
           sailSpeed = 0;
           sailPromptTarget = null;
-          sailDeclinedKey = null;
+          // 到着直後に上陸確認を自動で開かない (案内ボタンからは開ける。出航直後と同じ扱い)
+          sailDeclinedKey = sailPromptKeyFor(port);
           sailGateCooldownUntil = performance.now() + 1500;
           sailWakePoints = [];
           // 到着直後に敵船と接触して即戦闘にならないよう猶予を付ける
@@ -4874,102 +5914,313 @@ function sailPromptKeyFor(port: SailPortDef | null): string {
   return port ? `port:${port.stageNo}` : 'home';
 }
 
+/**
+ * 実際の移動速度の平滑化 (純関数)。岸に押し付けられた船は sailSpeed が
+ * 残っても実際には動かないため、位置の差分から実速度を測る。
+ * テレポート (ゲート遷移など) の一瞬の跳びは上限で抑える。
+ */
+function sailActualSpeedStep(ema: number, dx: number, dz: number, dt: number): number {
+  if (!(dt > 0)) return ema;
+  const inst = Math.min(20, Math.hypot(dx, dz) / dt);
+  const k = 1 - Math.exp(-dt / 0.25);
+  return ema + (inst - ema) * k;
+}
+
+/**
+ * 確認を出してよい「止まっている」判定 (純関数)。
+ * 指令速度が小さいか、実際にほぼ動いていなければ止まっているとみなす。
+ * 桟橋へ前進を押し続けた接岸 (指令速度は上限1.6のまま実移動0) でも
+ * 確認が出るようにするための判定 (2026/12/10 実機指摘)。
+ */
+function sailPromptBoatSlow(sailSpeed: number, actualSpeed: number): boolean {
+  return Math.min(Math.abs(sailSpeed), actualSpeed) < 0.8;
+}
+
+interface SailPromptDecideInput {
+  homeEligible: boolean;   // 帰港確認を出してよい (離港済み・範囲内・最寄り)
+  homePresent: boolean;    // 拠点の港の範囲内
+  portKey: string | null;  // 岸13m以内にいる港のキー (いなければ null)
+  fishKey: string | null;  // 魚影のキー (範囲外なら null)
+  fishEligible: boolean;   // 魚影が桟橋より近い等の優先条件
+  treasureKey: string | null;
+  treasurePresent: boolean;
+  turtlePresent: boolean;
+  declinedKey: string | null;
+  presentKeys: string[];   // 範囲内にいる全対象のキー (declined 解除の判定用)
+}
+
+/**
+ * 確認の対象選び (純関数)。優先順位は 帰港 > お宝 > 海亀 > 魚影 > 港。
+ * 「やめる」を選んだ対象は、その対象の範囲を出るまで飛ばすが、他の対象は
+ * 妨げない (魚影をやめたあと港の確認が出る)。declined の解除は対象ごとの
+ * 範囲離脱で判定する。
+ */
+function sailPromptDecide(input: SailPromptDecideInput): { chosenKey: string | null; declinedCleared: boolean } {
+  const declinedCleared = input.declinedKey === null || !input.presentKeys.includes(input.declinedKey);
+  const declined = declinedCleared ? null : input.declinedKey;
+  const portPresent = input.portKey !== null;
+  const candidates: Array<{ key: string | null; eligible: boolean }> = [
+    { key: 'home', eligible: input.homeEligible },
+    { key: input.treasureKey, eligible: !input.homeEligible && !portPresent && input.treasurePresent },
+    { key: 'turtle', eligible: !input.homeEligible && !portPresent && input.turtlePresent },
+    { key: input.fishKey, eligible: !input.homeEligible && input.fishEligible },
+    { key: input.portKey, eligible: !input.homeEligible && portPresent },
+  ];
+  for (const c of candidates) {
+    if (c.key !== null && c.eligible && c.key !== declined) {
+      return { chosenKey: c.key, declinedCleared };
+    }
+  }
+  return { chosenKey: null, declinedCleared };
+}
+
+interface SailPromptEvalInput {
+  bx: number; bz: number; areaId: number;
+  ports: SailPortDef[];
+  stage11Visible: boolean;
+  homeDock: { x: number; z: number };
+  homeArmed: boolean;
+  fishSpots: SailFishSpotDef[];
+  fishRadiusMult: number;
+  fishCooldownOk: boolean;
+  turtle: { x: number; z: number } | null;
+  treasures: SailTreasureDef[];  // 取得可能 (未取得・地図あり) のものだけ渡す
+  declinedKey: string | null;
+}
+interface SailPromptEval {
+  forceKey: string | null;  // 「やめる」を無視した最優先候補 (案内ボタン用)
+  autoKey: string | null;   // 「やめる」を除いた候補 (自動表示用)
+  declinedCleared: boolean;
+  presentKeys: string[];
+  homeDist: number;
+  portStageNo: number | null;
+  fishKey: string | null;
+  treasureId: string | null;
+  turtlePresent: boolean;
+}
+
+/**
+ * 確認の候補評価 (純関数)。船の位置から、範囲内にいる対象と優先順位で
+ * 選ばれる候補を返す。上陸確認は岸からの距離 (13m) で判定する
+ * (HUD の「あと○m」と同じ物差し。2026/12/10 実機指摘で桟橋の点から変更)。
+ */
+function sailPromptEvaluate(input: SailPromptEvalInput): SailPromptEval {
+  const { bx, bz, areaId } = input;
+  let targetDist = Infinity;
+  let shorePort: SailPortDef | null = null;
+  let shorePortDist = Infinity;
+  const presentKeys: string[] = [];
+  for (const port of input.ports) {
+    if (port.areaId !== areaId) continue;
+    if (port.kind === 'hidden' && !input.stage11Visible) continue; // 姿が見えていない島は対象外
+    const dock = sailDockPoint(port);
+    const d = Math.hypot(bx - dock.x, bz - dock.z);
+    if (d < targetDist) targetDist = d;
+    const shoreDist = Math.hypot(bx - port.x, bz - port.z) - port.landRadius;
+    if (shoreDist < shorePortDist) {
+      shorePortDist = shoreDist; shorePort = port;
+    }
+    if (shoreDist <= SAIL_PROMPT_RADIUS) presentKeys.push(sailPromptKeyFor(port));
+  }
+  const homeDist = areaId === 1
+    ? Math.hypot(bx - input.homeDock.x, bz - input.homeDock.z) : Infinity;
+  if (homeDist <= SAIL_PROMPT_RADIUS) presentKeys.push('home');
+  const homeEligible = input.homeArmed && homeDist <= SAIL_PROMPT_RADIUS && homeDist <= targetDist;
+
+  let fishSpot: SailFishSpotDef | null = null;
+  let fishDist = Infinity;
+  if (input.fishCooldownOk) {
+    for (const spot of input.fishSpots) {
+      if (spot.areaId !== areaId) continue;
+      const d = Math.hypot(bx - spot.x, bz - spot.z);
+      if (d < fishDist) { fishDist = d; fishSpot = spot; }
+    }
+  }
+  const fishPresent = fishSpot !== null && fishDist <= SAIL_FISH_SPOT_RADIUS * input.fishRadiusMult;
+  const fishKey = fishSpot ? `fish:${fishSpot.areaId}:${fishSpot.x}:${fishSpot.z}` : null;
+  if (fishPresent && fishKey) presentKeys.push(fishKey);
+  const fishEligible = fishPresent && fishDist <= targetDist;
+
+  // 海亀も港と同じく「岸 (甲羅の縁) からの距離」で判定する
+  const turtleDist = input.turtle ? Math.hypot(bx - input.turtle.x, bz - input.turtle.z) : Infinity;
+  const turtlePresent = input.turtle !== null && sailTurtleShoreDist(turtleDist) <= SAIL_PROMPT_RADIUS;
+  if (turtlePresent) presentKeys.push('turtle');
+
+  let treasureDef: SailTreasureDef | null = null;
+  let treasureDist = Infinity;
+  for (const t of input.treasures) {
+    if (t.areaId !== areaId) continue;
+    const d = Math.hypot(bx - t.x, bz - t.z);
+    if (d < treasureDist) { treasureDist = d; treasureDef = t; }
+    if (d <= 13) presentKeys.push(`treasure:${t.id}`);
+  }
+  const treasurePresent = treasureDef !== null && treasureDist <= 13;
+  const treasureKey = treasureDef ? `treasure:${treasureDef.id}` : null;
+
+  const portKey = shorePort !== null && shorePortDist <= SAIL_PROMPT_RADIUS ? sailPromptKeyFor(shorePort) : null;
+  const decideInput: SailPromptDecideInput = {
+    homeEligible,
+    homePresent: homeDist <= SAIL_PROMPT_RADIUS,
+    portKey,
+    fishKey,
+    fishEligible,
+    treasureKey,
+    treasurePresent,
+    turtlePresent,
+    declinedKey: input.declinedKey,
+    presentKeys,
+  };
+  const auto = sailPromptDecide(decideInput);
+  const force = sailPromptDecide({ ...decideInput, declinedKey: null });
+  return {
+    forceKey: force.chosenKey,
+    autoKey: auto.chosenKey,
+    declinedCleared: auto.declinedCleared,
+    presentKeys,
+    homeDist,
+    portStageNo: shorePort ? shorePort.stageNo : null,
+    fishKey,
+    treasureId: treasureDef ? treasureDef.id : null,
+    turtlePresent,
+  };
+}
+
+/**
+ * 確認ダイアログを自動で開いてよいか (純関数)。
+ * - 候補がなければ開かない
+ * - 操船入力を押している間は開かない (2026/12/10 実機指摘:
+ *   変なところを押すと開く。押して岸に押し付けられると船が止まって
+ *   見えるため、入力中は自動表示せず案内ボタンに任せる)
+ * - 敵船に追われている間は開かない (航行を遮らない)
+ * - 船がほぼ止まっているときだけ開く (指令速度か実速度の小さい方)
+ */
+function sailPromptShouldAutoOpen(input: {
+  autoKey: string | null;
+  sailSpeed: number;
+  actualSpeed: number;
+  hasInput: boolean;
+  chaseActive: boolean;
+}): boolean {
+  if (!input.autoKey) return false;
+  if (input.hasInput) return false;
+  if (input.chaseActive) return false;
+  return sailPromptBoatSlow(input.sailSpeed, input.actualSpeed);
+}
+
+/** 案内ボタンの表示文字 (候補の種類ごと) */
+function sailPromptButtonLabel(key: string): string {
+  if (key === 'home') return '⚓ 港にもどる';
+  if (key === 'turtle') return '🐢 甲羅の島に上陸';
+  if (key.startsWith('treasure:')) return '💎 お宝を引き上げる';
+  if (key.startsWith('fish:')) return '🎣 釣りをする';
+  return '⚓ 上陸する';
+}
+
+/** 今の確認候補の文脈 (案内ボタンとダイアログが使う) */
+let sailPromptContext: {
+  forceKey: string | null;
+  port: SailPortDef | null;
+  fishSpot: SailFishSpotDef | null;
+  treasureDef: SailTreasureDef | null;
+} = { forceKey: null, port: null, fishSpot: null, treasureDef: null };
+/** 操船入力が入っているか (updateSailing が毎フレーム更新) */
+let sailHasInputNow = false;
+
+/** 案内ボタンの表示を更新する (候補がなければ隠す) */
+function sailUpdatePromptButton(key: string | null): void {
+  const btn = document.getElementById('btn-sail-action');
+  if (!btn) return;
+  if (!key) {
+    btn.style.display = 'none';
+    return;
+  }
+  btn.style.display = '';
+  const label = sailPromptButtonLabel(key);
+  if (btn.textContent !== label) btn.textContent = label;
+}
+
 function sailMaybeShowPrompt(): void {
-  if (sailChartOpen) return; // 海図を開いている間は上陸確認を重ねない (2026/12/08 全体バグチェック)
-  if (sailTransitioning) return;
-  if (seaFishState !== 'idle') return; // 釣りの最中は他の確認を出さない
-  if (typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen) return;
-  if (typeof dialogueOpen !== 'undefined' && dialogueOpen) return;
-  if (sailSalvageOpen) return; // お宝引き上げミニゲーム中は他の確認を重ねない
+  if (sailTurtleWalkActive) return; // 甲羅の島を歩いている間は船の確認を出さない (歩行側がボタンを管理)
+  if (sailChartOpen) { sailUpdatePromptButton(null); return; } // 海図を開いている間は上陸確認を重ねない
+  if (sailTransitioning) { sailUpdatePromptButton(null); return; }
+  if (seaFishState !== 'idle') { sailUpdatePromptButton(null); return; } // 釣りの最中は他の確認を出さない
+  if (typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen) { sailUpdatePromptButton(null); return; }
+  if (typeof dialogueOpen !== 'undefined' && dialogueOpen) { sailUpdatePromptButton(null); return; }
+  if (sailSalvageOpen) { sailUpdatePromptButton(null); return; } // お宝引き上げミニゲーム中は他の確認を重ねない
   const boat = sailBoat();
   if (!boat) return;
   const bx = boat.position.x, bz = boat.position.z;
 
-  // 近くの対象 (目的地の桟橋 or 拠点の港 or 魚影スポット) を探す。
-  // 対象は今いる海域のものだけ (他の海域は 1000 単位で遠いが、明示して絞る)。
-  let target: SailPortDef | null = null;
-  let targetDist = Infinity;
-  let targetShoreDist = Infinity;
-  SAIL_PORTS.filter(p => p.areaId === sailCurrentAreaId).forEach(port => {
-    if (port.kind === 'hidden' && !sailIsStage11Visible()) return; // 姿が見えていない島は対象外
-    const dock = sailDockPoint(port);
-    const d = Math.hypot(bx - dock.x, bz - dock.z);
-    if (d < targetDist) {
-      targetDist = d; target = port;
-      // 上陸確認は岸からの距離で判定する (HUD の「あと○m」と同じ物差し)
-      targetShoreDist = Math.hypot(bx - port.x, bz - port.z) - port.landRadius;
-    }
-  });
-  const homeDist = sailCurrentAreaId === 1
-    ? Math.hypot(bx - SAIL_HOME_DOCK.x, bz - SAIL_HOME_DOCK.z) : Infinity;
-  if (homeDist > SAIL_PROMPT_RADIUS + 2) sailHomeArmed = true; // 一度港を離れたら帰港確認が有効になる
-  // 2026/12/09 変更(実機報告: 上陸ダイアログが近づいただけで出て航行を遮る):
-  // 上陸・帰港・海亀・お宝の確認は、船がほぼ止まったときだけ出す(魚影の誘いと同じ条件)。
-  // 速いまま港の前を通り過ぎるだけでは出さない。
-  const boatSlow = Math.abs(sailSpeed) < 0.8;
-  // 「対象の近くにいるか」は速度と無関係に判定する。「やめる」の記録は、対象から
-  // 離れたときだけ解除する(速くなっただけでは解除しない)。
-  const atHome = sailHomeArmed && homeDist <= SAIL_PROMPT_RADIUS && homeDist <= targetDist;
-  const nearHome = boatSlow && atHome;
-
-  // 魚影スポット: 船がほぼ止まっている時だけ、釣りの誘いを出す
-  let fishSpot: SailFishSpotDef | null = null;
-  let fishDist = Infinity;
-  if (performance.now() >= seaFishCooldownUntil) {
-    SAIL_FISH_SPOTS.filter(s => s.areaId === sailCurrentAreaId).forEach(spot => {
-      const d = Math.hypot(bx - spot.x, bz - spot.z);
-      if (d < fishDist) { fishDist = d; fishSpot = spot; }
-    });
-  }
-  // 2026/12/06 追加(Phase 4): ほしの船首像は魚影の判定半径を広げる
-  const fishRadiusMult = typeof (window as any).getShipFishRadiusMult === 'function'
-    ? (window as any).getShipFishRadiusMult() : 1;
-  const atFish = !atHome && fishSpot !== null && fishDist <= SAIL_FISH_SPOT_RADIUS * fishRadiusMult && fishDist <= targetDist;
-  const nearFish = boatSlow && atFish;
-
-  // 2026/12/10 変更(実機指摘): 桟橋の点からの距離ではなく岸からの距離で
-  // 判定し、どの向きから近づいても あと13m で確認が出るようにした
-  const atPort = !atHome && !atFish && target !== null && targetShoreDist <= SAIL_PROMPT_RADIUS;
-  const nearPort = boatSlow && atPort;
-  // 2026/12/08 追加: 巨大海亀の甲羅の島への上陸
   const turtleState = sailGiants.find(g => g.def.kind === 'turtle' && g.def.areaId === sailCurrentAreaId) || null;
-  const turtleDist = turtleState ? Math.hypot(bx - turtleState.x, bz - turtleState.z) : Infinity;
-  const atTurtle = !atHome && !atPort && turtleState !== null && turtleDist <= 20;
-  const nearTurtle = boatSlow && atTurtle;
-  // 2026/12/08 追加: 海のお宝
-  let treasureDef: SailTreasureDef | null = null;
-  let treasureDist = Infinity;
-  SAIL_TREASURES.filter(t => t.areaId === sailCurrentAreaId && !sailTreasureCollected(t.id) && sailTreasureMapOwned(t.id)).forEach(t => {
-    const d = Math.hypot(bx - t.x, bz - t.z);
-    if (d < treasureDist) { treasureDist = d; treasureDef = t; }
+  const evaluated = sailPromptEvaluate({
+    bx, bz, areaId: sailCurrentAreaId,
+    ports: SAIL_PORTS,
+    stage11Visible: sailIsStage11Visible(),
+    homeDock: SAIL_HOME_DOCK,
+    homeArmed: sailHomeArmed,
+    fishSpots: SAIL_FISH_SPOTS,
+    fishRadiusMult: typeof (window as any).getShipFishRadiusMult === 'function'
+      ? (window as any).getShipFishRadiusMult() : 1,
+    fishCooldownOk: performance.now() >= seaFishCooldownUntil,
+    turtle: turtleState ? { x: turtleState.x, z: turtleState.z } : null,
+    treasures: SAIL_TREASURES.filter(t => !sailTreasureCollected(t.id) && sailTreasureMapOwned(t.id)),
+    declinedKey: sailDeclinedKey,
   });
-  const atTreasure = !atHome && !atPort && !atTurtle && treasureDef !== null && treasureDist <= 13;
-  const nearTreasure = boatSlow && atTreasure;
-  const presenceKey = atHome ? 'home'
-    : (atTreasure ? `treasure:${treasureDef!.id}`
-      : (atTurtle ? 'turtle'
-      : (atFish ? `fish:${fishSpot!.areaId}:${fishSpot!.x}:${fishSpot!.z}`
-        : (atPort ? sailPromptKeyFor(target) : null))));
+  if (evaluated.homeDist > SAIL_PROMPT_RADIUS + 2) sailHomeArmed = true; // 一度港を離れたら帰港確認が有効になる
+  if (evaluated.declinedCleared) sailDeclinedKey = null;
 
-  if (presenceKey === null) {
-    // どの対象からも離れたら「やめる」の記録を解除し、次はまた尋ねる
-    sailDeclinedKey = null;
+  const shorePort = evaluated.portStageNo !== null ? sailPortByStage(evaluated.portStageNo) : null;
+  const fishSpot = evaluated.fishKey
+    ? SAIL_FISH_SPOTS.find(s => `fish:${s.areaId}:${s.x}:${s.z}` === evaluated.fishKey) || null
+    : null;
+  const treasureDef = evaluated.treasureId
+    ? SAIL_TREASURES.find(t => t.id === evaluated.treasureId) || null
+    : null;
+  sailPromptContext = { forceKey: evaluated.forceKey, port: shorePort, fishSpot, treasureDef };
+
+  // 2026/12/10 変更(実機指摘: 変なところを押すと開く): 範囲内ではまず
+  // 案内ボタンを出し、ダイアログの自動表示は「入力なしで止まっている」
+  // ときだけにする。追われている間は自動表示しない。
+  sailUpdatePromptButton(evaluated.forceKey);
+  const chaseActive = sailEnemyShips.some(s => s.def.areaId === sailCurrentAreaId && s.mode === 'chase');
+  if (!sailPromptShouldAutoOpen({
+    autoKey: evaluated.autoKey,
+    sailSpeed,
+    actualSpeed: sailActualSpeedEma,
+    hasInput: sailHasInputNow,
+    chaseActive,
+  })) {
     sailPromptTarget = null;
     return;
   }
-  if (!boatSlow) {
-    // 近くにいるが動いている間は出さない。「やめる」の記録は離れるまで保つ。
-    sailPromptTarget = null;
-    return;
-  }
-  const key = presenceKey;
-  if (sailDeclinedKey === key) return;
+  sailShowPromptDialog(evaluated.autoKey!);
+}
+
+/** 案内ボタンから確認を開く (明示操作なので「やめる」後でも開ける) */
+function sailOpenPromptFromButton(): void {
+  if (sailTurtleWalkActive) { sailTurtleReboard(); return; }
+  if (!sailingActive || sailTransitioning || sailChartOpen) return;
+  if (seaFishState !== 'idle' || sailSalvageOpen) return;
+  if (typeof confirmDialogOpen !== 'undefined' && confirmDialogOpen) return;
+  if (typeof dialogueOpen !== 'undefined' && dialogueOpen) return;
+  if (!sailPromptContext.forceKey) return;
+  sailShowPromptDialog(sailPromptContext.forceKey);
+}
+
+/** 確認ダイアログを開く (自動表示と案内ボタンの共通経路) */
+function sailShowPromptDialog(key: string): void {
+  const shorePort = sailPromptContext.port;
+  const fishSpot = sailPromptContext.fishSpot;
+  const treasureDef = sailPromptContext.treasureDef;
+  const treasureKey = treasureDef ? `treasure:${treasureDef.id}` : null;
+  const fishKey = fishSpot ? `fish:${fishSpot.areaId}:${fishSpot.x}:${fishSpot.z}` : null;
   // 2026/12/09 修正(ゲート確認と同じ系統): ダイアログ表示中は冒頭で return しているため、
   // ここで sailPromptTarget が残っていれば、戦闘割り込み等で外から閉じられた古い待ち状態。
   // そのまま開き直す(以前は return してしまい、離れるまで二度と聞かれなかった)。
   sailPromptTarget = key;
+  sailUpdatePromptButton(null);
 
-  if (nearHome) {
+  if (key === 'home') {
     openConfirmDialog({
       id: 'sail-home',
       message: '港に もどりますか？',
@@ -4978,7 +6229,7 @@ function sailMaybeShowPrompt(): void {
       onYes: () => { sailPromptTarget = null; sailReturnToPort(); },
       onNo: () => { sailDeclinedKey = 'home'; sailPromptTarget = null; },
     });
-  } else if (nearTreasure && treasureDef) {
+  } else if (key === treasureKey && treasureDef) {
     const tDef: SailTreasureDef = treasureDef;
     openConfirmDialog({
       id: 'sail-treasure',
@@ -4988,7 +6239,7 @@ function sailMaybeShowPrompt(): void {
       onYes: () => { sailPromptTarget = null; sailDeclinedKey = `treasure:${tDef.id}`; sailStartSalvage(tDef.id); },
       onNo: () => { sailDeclinedKey = `treasure:${tDef.id}`; sailPromptTarget = null; },
     });
-  } else if (nearTurtle) {
+  } else if (key === 'turtle') {
     openConfirmDialog({
       id: 'sail-turtle',
       message: '甲羅の上に 島がある 巨大海亀だ。甲羅の島に 上陸しますか？',
@@ -4997,7 +6248,7 @@ function sailMaybeShowPrompt(): void {
       onYes: () => { sailPromptTarget = null; sailDeclinedKey = 'turtle'; sailLandOnTurtle(); },
       onNo: () => { sailDeclinedKey = 'turtle'; sailPromptTarget = null; },
     });
-  } else if (nearFish && fishSpot) {
+  } else if (key === fishKey && fishSpot) {
     const spot: SailFishSpotDef = fishSpot;
     openConfirmDialog({
       id: 'sail-fish',
@@ -5007,8 +6258,8 @@ function sailMaybeShowPrompt(): void {
       onYes: () => { sailPromptTarget = null; sailRequestSeaFishing(spot); },
       onNo: () => { sailDeclinedKey = key; sailPromptTarget = null; },
     });
-  } else if (target) {
-    const port: SailPortDef = target;
+  } else if (shorePort) {
+    const port: SailPortDef = shorePort;
     if (!sailIsPortLandable(port.stageNo)) {
       // 2026/12/07 追加: 未解放の港は上陸させず、島名も明かさず理由だけ伝える
       openConfirmDialog({
@@ -5549,7 +6800,11 @@ function sailUpdateBigShipPresence(dt: number, now: number, bx: number, bz: numb
     && !sailTransitioning && !sailChartOpen && !sailInputBlocked()) {
     sailBigLineShown = true;
     sailBigLineUntil = now + 3800;
-    sailShowHeroLine(SAIL_BIG_PRESENCE_LINE);
+    // 2026/12/10 変更(敵船の表示名): 船の名前とそろえる
+    const bigShip = sailEnemyShips.find(s => s.def.big && s.def.areaId === sailCurrentAreaId);
+    sailShowHeroLine(bigShip
+      ? `……大気があれている。${sailEnemyShipDisplayName(bigShip.def)}の でかい船だ…！`
+      : SAIL_BIG_PRESENCE_LINE);
   }
   if (sailBigLineUntil > 0 && now >= sailBigLineUntil) {
     sailBigLineUntil = 0;
@@ -5667,13 +6922,24 @@ function sailUpdateGiants(dt: number, now: number, holdPosition: boolean): void 
           : 'クラゲの群れが 漂っている。夕方になると 光るらしい');
       }
     } else if (st.def.kind === 'turtle') {
-      st.phase += dt * 0.05;
-      const nx = st.def.homeX + Math.cos(st.phase) * 26;
-      const nz = st.def.homeZ + Math.sin(st.phase) * 26;
-      st.heading = Math.atan2(nx - st.x, nz - st.z);
-      st.x = nx; st.z = nz;
+      // 2026/12/10 変更(実機指摘: 甲羅の島へ本格的に入りたい): 船が近くにいる間と
+      // 上陸中は泳ぎを止める (船が置いていかれたり、接岸がぶれたりしない)
+      const turtlePaused = sailTurtleWalkActive || dist < 18;
+      if (!turtlePaused) {
+        st.phase += dt * 0.05;
+        const nx = st.def.homeX + Math.cos(st.phase) * 26;
+        const nz = st.def.homeZ + Math.sin(st.phase) * 26;
+        st.heading = Math.atan2(nx - st.x, nz - st.z);
+        st.x = nx; st.z = nz;
+      }
       st.mesh.position.set(st.x, Math.sin(sailTime * 0.7 + st.phase) * 0.2, st.z);
       st.mesh.rotation.y = st.heading + Math.PI;
+      const chest = st.mesh.userData.turtleChest;
+      if (chest) {
+        const flags: any = (typeof window.storyFlags !== 'undefined') ? window.storyFlags
+          : ((typeof storyFlags !== 'undefined') ? storyFlags : {});
+        chest.visible = !flags.giantTurtleLanded;
+      }
       if (dist < 34) sailGiantToastFirst(st, '甲羅の上に 島がある 巨大海亀だ！ 近づくと 上陸できそう');
     } else {
       // 巨大な影
@@ -5760,31 +7026,198 @@ function sailUpdateGiants(dt: number, now: number, holdPosition: boolean): void 
   }
 }
 
-/** 甲羅の島への上陸 (2026/12/08 追加)。初回は宝物、以降は休憩で全回復 */
+/** 甲羅の島への上陸報酬 (純関数)。初回だけ宝物、以降は休憩の全回復のみ */
+function sailTurtleLandingReward(first: boolean): { coins: number; berries: number; nuts: number; heal: boolean } {
+  return first
+    ? { coins: 1500, berries: 5, nuts: 5, heal: true }
+    : { coins: 0, berries: 0, nuts: 0, heal: true };
+}
+
+/** 甲羅の島を歩いている状態 (2026/12/10 追加) */
+let sailTurtleWalkActive = false;
+let sailTurtleWalkLocal = { lx: 0, lz: 2.6 };
+let sailTurtleWalkHeading = 0;
+let sailTurtleWalkCamYaw = 0;
+
+function sailTurtleStateNow(): SailGiantState | null {
+  return sailGiants.find(g => g.def.kind === 'turtle' && g.def.areaId === sailCurrentAreaId) || null;
+}
+
+/**
+ * 甲羅の島への上陸 (2026/12/08 追加、2026/12/10 に歩ける島へ整備)。
+ * 初回は宝物、以降は休憩で全回復。上陸中は海亀が止まり、船は桟橋に
+ * 係留される。桟橋のそばで「船にもどる」ボタンが出る。
+ */
 function sailLandOnTurtle(): void {
+  if (!sailingActive || sailTransitioning || sailTurtleWalkActive) return;
+  const turtle = sailTurtleStateNow();
+  const boat = sailBoat();
+  if (!turtle || !boat) return;
   const flags: any = (typeof window.storyFlags !== 'undefined') ? window.storyFlags
     : ((typeof storyFlags !== 'undefined') ? storyFlags : {});
   const first = !flags.giantTurtleLanded;
   flags.giantTurtleLanded = true;
   sailGiantMarkSeen('turtle');
-  if (typeof healPartyFully === 'function') healPartyFully();
+  const rewardDef = sailTurtleLandingReward(first);
+  if (rewardDef.heal && typeof healPartyFully === 'function') healPartyFully();
   if (first) {
     const reward = (typeof (window as any).scaleCoinReward === 'function')
-      ? (window as any).scaleCoinReward(1500) : 1500;
+      ? (window as any).scaleCoinReward(rewardDef.coins) : rewardDef.coins;
     if (typeof window.coins === 'number') window.coins += reward;
-    if (typeof window.addCompostBerries === 'function') window.addCompostBerries(5);
-    if (typeof window.addCompostNuts === 'function') window.addCompostNuts(5);
+    if (typeof window.addCompostBerries === 'function') window.addCompostBerries(rewardDef.berries);
+    if (typeof window.addCompostNuts === 'function') window.addCompostNuts(rewardDef.nuts);
     if (typeof window.updateCurrencyUI === 'function') window.updateCurrencyUI();
-    if (typeof showToast === 'function') showToast(`甲羅の島に 上陸した！ 宝物 ${reward}コイン と 野いちご・木の実を 見つけた`);
+    if (typeof showToast === 'function') showToast(`甲羅の島に 上陸した！ 宝物 ${reward}コイン と 野いちご・木の実を 見つけた。桟橋から船にもどれるよ`);
   } else {
-    if (typeof showToast === 'function') showToast('甲羅の島で ひとやすみした。みかた全員 かんぜんかいふく！');
+    if (typeof showToast === 'function') showToast('甲羅の島で ひとやすみした。みかた全員 かんぜんかいふく！ 桟橋から船にもどれるよ');
   }
   if (typeof (window as any).SFX !== 'undefined' && typeof (window as any).SFX.cure === 'function') (window as any).SFX.cure();
   // 2026/12/10 追加(お宝地図): 甲羅の島への初上陸で t3b の地図
   sailCheckTreasureMapGrants();
+  // 船を桟橋に係留し、主人公を甲羅の上へ出す
+  const anchor = sailTurtleBoatAnchor(turtle.x, turtle.z, turtle.heading);
+  boat.position.set(anchor.x, 0, anchor.z);
+  sailHeading = anchor.heading;
+  sailCamYaw = anchor.heading;
+  sailSpeed = 0;
+  sailTurnVel = 0;
+  sailInputVecX = 0;
+  sailInputVecZ = 0;
+  sailTurtleWalkActive = true;
+  sailTurtleWalkLocal = { lx: 0, lz: 2.6 };
+  sailTurtleWalkHeading = turtle.heading;
+  sailTurtleWalkCamYaw = turtle.heading;
+  const hero: any = (typeof window !== 'undefined') ? (window as any).islandPlayer : null;
+  if (hero) hero.visible = true;
+  sailPlaceTurtleWalker();
+  sailSnapTurtleWalkCamera();
   if (typeof saveGame === 'function') saveGame(false);
 }
 (window as any).sailLandOnTurtle = sailLandOnTurtle;
+
+/** 甲羅の島から船にもどる */
+function sailTurtleReboard(): void {
+  if (!sailTurtleWalkActive) return;
+  sailTurtleWalkActive = false;
+  const hero: any = (typeof window !== 'undefined') ? (window as any).islandPlayer : null;
+  if (hero) hero.visible = false;
+  sailSpeed = 0;
+  sailTurnVel = 0;
+  sailInputVecX = 0;
+  sailInputVecZ = 0;
+  sailDeclinedKey = 'turtle'; // すぐ自動で開き直さない (案内ボタンからは再上陸できる)
+  sailUpdatePromptButton(null);
+  if (typeof showToast === 'function') showToast('船にもどった');
+  if (typeof saveGame === 'function') saveGame(false);
+}
+(window as any).sailTurtleReboard = sailTurtleReboard;
+
+/** 主人公を甲羅の上の歩行位置へ置く */
+function sailPlaceTurtleWalker(): void {
+  const turtle = sailTurtleStateNow();
+  const hero: any = (typeof window !== 'undefined') ? (window as any).islandPlayer : null;
+  if (!turtle || !hero) return;
+  const p = sailTurtleWorldPos(turtle.x, turtle.z, turtle.heading, sailTurtleWalkLocal.lx, sailTurtleWalkLocal.lz);
+  const meshY = turtle.mesh ? turtle.mesh.position.y : 0;
+  const r = Math.hypot(sailTurtleWalkLocal.lx, sailTurtleWalkLocal.lz);
+  hero.position.set(p.x, meshY + (r <= 3.6 ? 3.35 : 2.95), p.z);
+  hero.rotation.y = sailTurtleWalkHeading;
+}
+
+/** 甲羅の島の歩行カメラを即座に合わせる */
+function sailSnapTurtleWalkCamera(): void {
+  const hero: any = (typeof window !== 'undefined') ? (window as any).islandPlayer : null;
+  if (!hero || typeof islandCamera === 'undefined') return;
+  const px = hero.position.x, py = hero.position.y, pz = hero.position.z;
+  islandCamera.position.set(
+    px - Math.sin(sailTurtleWalkCamYaw) * 6.5,
+    py + 3.4,
+    pz - Math.cos(sailTurtleWalkCamYaw) * 6.5
+  );
+  islandCamera.lookAt(px, py + 1.2, pz);
+}
+
+/**
+ * 甲羅の島を歩く1フレーム (updateSailing から呼ばれる)。
+ * 船は桟橋に係留したまま、海亀も止まっている。敵船は止めておくので
+ * 歩いている間に戦闘は始まらない。
+ */
+function sailUpdateTurtleWalkFrame(dt: number, now: number, blocked: boolean): void {
+  const boat = sailBoat();
+  const turtle = sailTurtleStateNow();
+  if (!boat || !turtle) { sailTurtleReboard(); return; }
+  // 海の見た目と生物は止めたまま更新する (海亀は sailUpdateGiants 側で停止)
+  sailUpdateSeaVisuals(dt);
+  sailUpdateEnemyShips(dt, now, true);
+  sailUpdateGiants(dt, now, true);
+  sailUpdateTreasures();
+  // 船は桟橋に係留 (海亀が止まっているので位置は変わらない)
+  const anchor = sailTurtleBoatAnchor(turtle.x, turtle.z, turtle.heading);
+  boat.position.set(anchor.x, boat.position.y, anchor.z);
+  boat.rotation.set(0, anchor.heading - Math.PI, 0);
+  sailHeading = anchor.heading;
+  // 歩行入力 (航行と同じスティック/キー、画面基準)
+  let rawX = 0, rawZ = 0;
+  if (!blocked) {
+    const joy = typeof (window as any).getJoystickVector === 'function'
+      ? (window as any).getJoystickVector() : null;
+    if (joy && joy.active) {
+      rawX = joy.x; rawZ = joy.y;
+    } else if (typeof keys !== 'undefined') {
+      if (keys['w'] || keys['arrowup']) rawZ -= 1;
+      if (keys['s'] || keys['arrowdown']) rawZ += 1;
+      if (keys['a'] || keys['arrowleft']) rawX -= 1;
+      if (keys['d'] || keys['arrowright']) rawX += 1;
+      const len = Math.hypot(rawX, rawZ);
+      if (len > 1) { rawX /= len; rawZ /= len; }
+    }
+  }
+  const mag = Math.hypot(rawX, rawZ);
+  const moving = mag > 0.12;
+  if (moving) {
+    const desired = sailDesiredHeading(rawX, rawZ, sailTurtleWalkCamYaw);
+    const speed = 4.2 * Math.min(1, mag);
+    const dx = Math.sin(desired) * speed * dt;
+    const dz = Math.cos(desired) * speed * dt;
+    const cur = sailTurtleWorldPos(turtle.x, turtle.z, turtle.heading, sailTurtleWalkLocal.lx, sailTurtleWalkLocal.lz);
+    const nextLocal = sailTurtleLocalPos(turtle.x, turtle.z, turtle.heading, cur.x + dx, cur.z + dz);
+    sailTurtleWalkLocal = sailTurtleWalkClamp(nextLocal.lx, nextLocal.lz);
+    const diff = sailAngleDiff(desired, sailTurtleWalkHeading);
+    sailTurtleWalkHeading += diff * (1 - Math.exp(-14 * dt));
+    const camDiff = sailAngleDiff(sailTurtleWalkHeading, sailTurtleWalkCamYaw);
+    sailTurtleWalkCamYaw += camDiff * (1 - Math.exp(-2.2 * dt));
+  }
+  sailPlaceTurtleWalker();
+  const hero: any = (typeof window !== 'undefined') ? (window as any).islandPlayer : null;
+  if (hero && typeof (window as any).updateWalkAnimation === 'function') {
+    (window as any).updateWalkAnimation(hero, dt, moving);
+  }
+  if (hero && typeof window.updateCharacterPresentation === 'function') {
+    window.updateCharacterPresentation(hero, performance.now());
+  }
+  // カメラは主人公の後ろから追う
+  if (hero && typeof islandCamera !== 'undefined') {
+    const px = hero.position.x, py = hero.position.y, pz = hero.position.z;
+    const target = new THREE.Vector3(
+      px - Math.sin(sailTurtleWalkCamYaw) * 6.5,
+      py + 3.4,
+      pz - Math.cos(sailTurtleWalkCamYaw) * 6.5
+    );
+    islandCamera.position.lerp(target, 1 - Math.exp(-6 * dt));
+    islandCamera.lookAt(px, py + 1.2, pz);
+  }
+  // 桟橋のそばで「船にもどる」ボタンを出す
+  const btn = document.getElementById('btn-sail-action');
+  if (btn) {
+    const nearPier = sailTurtleWalkLocal.lz >= SAIL_TURTLE_PIER_LOCAL_Z;
+    btn.style.display = nearPier ? '' : 'none';
+    if (nearPier && btn.textContent !== '⛵ 船にもどる') btn.textContent = '⛵ 船にもどる';
+  }
+  if (now - sailHudLabelAt > 200) {
+    sailHudLabelAt = now;
+    sailUpdateHudLabel(boat.position.x, boat.position.z);
+  }
+}
 function sailUpdateTreasures(): void {
   for (const st of sailTreasures) {
     if (st.def.areaId !== sailCurrentAreaId || !st.mesh.visible) continue;
@@ -5872,7 +7305,7 @@ function sailUpdateEnemyShips(dt: number, now: number, holdPosition: boolean): v
       dist = Math.hypot(bx - ship.x, bz - ship.z);
       if (!sailSeenEnemyShipToast && dist < 30) {
         sailSeenEnemyShipToast = true;
-        if (typeof showToast === 'function') showToast('⚠ てき船だ！ 近づくと 戦闘になるよ');
+        if (typeof showToast === 'function') showToast(`⚠ ${sailEnemyShipDisplayName(ship.def)}だ！ 近づくと 戦闘になるよ`);
       }
       const shipRadius = ship.def.big ? SAIL_BIG_SHIP_RADIUS : SAIL_ENEMY_SHIP_RADIUS;
       if (canChase && dist <= shipRadius) {
@@ -6143,9 +7576,9 @@ function onSeaBattleEnd(): void {
         (window as any).coins += bonus;
         if (typeof (window as any).updateCurrencyUI === 'function') (window as any).updateCurrencyUI();
       }
-      if (typeof showToast === 'function') showToast(`でかい船を しずめた！ コイン${bonus}を 見つけた！`);
+      if (typeof showToast === 'function') showToast(`でかい船（${sailEnemyShipDisplayName(ship.def)}）を しずめた！ コイン${bonus}を 見つけた！`);
     } else if (typeof showToast === 'function') {
-      showToast('てき船を しずめた！');
+      showToast(`${sailEnemyShipDisplayName(ship.def)}を しずめた！`);
     }
   } else if (outcome === 'capture') {
     ship.mode = 'leaving';
@@ -6154,7 +7587,7 @@ function onSeaBattleEnd(): void {
     ship.leaveHeading = boat
       ? Math.atan2(ship.x - boat.position.x, ship.z - boat.position.z)
       : ship.heading;
-    if (typeof showToast === 'function') showToast('のりこんだ てき船は さっていった……');
+    if (typeof showToast === 'function') showToast(`のりこんだ ${sailEnemyShipDisplayName(ship.def)}は さっていった……`);
   } else {
     ship.immunityUntil = now + SAIL_ENEMY_SHIP_IMMUNITY_MS;
   }
@@ -6219,6 +7652,12 @@ function updateSailing(dt: number): void {
   const now = performance.now();
   const blocked = sailInputBlocked() || sailTransitioning || seaBattlePending || seaBattleActive;
   const fishingLock = seaFishState !== 'idle';
+  // 甲羅の島を歩いている間は操船の代わりに歩行を進める (2026/12/10 追加)
+  if (sailTurtleWalkActive) {
+    sailHasInputNow = false;
+    sailUpdateTurtleWalkFrame(dt, now, blocked);
+    return;
+  }
 
   // --- 海上釣りの「あわせ」入力 (あわせ中はリングが唯一の入力先) ---
   const fishKeyDown = typeof keys !== 'undefined' && !!(keys['z'] || keys['enter'] || keys[' ']);
@@ -6262,6 +7701,7 @@ function updateSailing(dt: number): void {
   }
   const inputMag = sailApplyDeadzone(Math.hypot(sailInputVecX, sailInputVecZ), SAIL_INPUT_DEADZONE);
   const hasInput = inputMag > 0;
+  sailHasInputNow = hasInput;
   const weatherMult = typeof (window as any).getWeatherMoveSpeedMult === 'function'
     ? (window as any).getWeatherMoveSpeedMult() : 1;
   // 2026/12/06 追加(Phase 4): 帆パーツの速度倍率 (設計: 帆=航行速度)
@@ -6342,6 +7782,12 @@ function updateSailing(dt: number): void {
         && (s.mode === 'patrol' || s.mode === 'chase' || s.mode === 'return')) {
         obstacles.push({ x: s.x, z: s.z, r: 2.4 });
       }
+    });
+    // 巨大生物 (2026/12/10 追加): 体にめり込まないよう岩と同じ押し出しで止める
+    sailGiants.forEach(gst => {
+      if (gst.def.areaId !== sailCurrentAreaId) return;
+      const ob = sailGiantObstacle(gst.def.kind, gst.x, gst.z);
+      if (ob) obstacles.push(ob);
     });
     // 2026/12/08 追加: 岩礁にぶつかったら船体が傷む (速度が速いほど大きい。連打防止に間隔を空ける)
     const rockHit = SAIL_ROCKS.some(r => r.areaId === sailCurrentAreaId
@@ -6584,6 +8030,18 @@ function updateSailing(dt: number): void {
   }
 
   // --- 確認とHUD ---
+  // 2026/12/10 追加(実機指摘: 接岸しても上陸確認が出ない): 実際の移動速度を
+  // 測って「止まっている」判定に使う (岸に押し付けられた船も止まった扱い)。
+  if (sailPrevBoatX === null || sailPrevBoatZ === null) {
+    sailPrevBoatX = boat.position.x;
+    sailPrevBoatZ = boat.position.z;
+    sailActualSpeedEma = Math.abs(sailSpeed);
+  } else {
+    sailActualSpeedEma = sailActualSpeedStep(
+      sailActualSpeedEma, boat.position.x - sailPrevBoatX, boat.position.z - sailPrevBoatZ, dt);
+    sailPrevBoatX = boat.position.x;
+    sailPrevBoatZ = boat.position.z;
+  }
   if (!blocked && !traveled) sailMaybeShowPrompt();
   if (now - sailHudLabelAt > 200) {
     sailHudLabelAt = now;
@@ -7129,6 +8587,22 @@ function sailDrawSeaChart(): void {
     sailIsAreaRevealed,
     id => sailTreasureMapOwned(id)
   );
+  // 2026/12/10 追加(実機指摘: 海図の文字が重なる): ラベル配置を重なり回避で決める。
+  // めくる演出の毎フレーム再計算を避けるため、マーカーと大きさが同じ間は使い回す
+  {
+    const cacheKey = `${cssW}x${cssH}|`
+      // 船マーカーは6px刻みに丸める (航行中に毎フレーム配置を計算し直さないため)
+      + sailChartMarkers.map(m => `${m.kind}${m.stageNo},${m.toAreaId},${m.visited ? 1 : 0},${m.open ? 1 : 0},${m.kind === 'ship' ? Math.round(m.x / 6) : Math.round(m.x)},${m.kind === 'ship' ? Math.round(m.y / 6) : Math.round(m.y)}`).join(';')
+      + '|' + SAIL_AREAS.map(a => sailIsAreaRevealed(a.id) ? '1' : '0').join('');
+    if (cacheKey !== sailChartLabelCacheKey) {
+      sailChartLabelCacheKey = cacheKey;
+      sailChartLabelPlacements = sailChartLayoutLabels(
+        sailChartBuildLabelItems(sailChartMarkers, panels),
+        panels,
+        sailChartLabelObstacles(sailChartMarkers, panels, cssW, cssH, sailIsAreaRevealed)
+      );
+    }
+  }
   const seaTints = ['#cdeefb', '#b5e2f6', '#9fd2ee', '#84bce4'];
   const ink = '#3a2a20';
   // 海図らしい見た目 (2026/12/08 変更): 羊皮紙の枠・経緯線・波の模様・島の形・羅針盤
@@ -7280,15 +8754,7 @@ function sailDrawSeaChart(): void {
     if (m.visited && port) {
       drawIslandBlob(m.x, m.y, m.r + 2, m.stageNo * 31 + 7,
         sailChartCssColor(port.sandColor), sailChartCssColor(port.landColor));
-      ctx.font = 'bold 11px "M PLUS Rounded 1c", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.strokeStyle = 'rgba(255,255,255,0.9)';
-      ctx.lineWidth = 3;
-      const ly = m.y - m.r - 10 < 30 ? m.y + m.r + 11 : m.y - m.r - 10;
-      ctx.strokeText(m.name || '', m.x, ly);
-      ctx.fillStyle = ink;
-      ctx.fillText(m.name || '', m.x, ly);
+      // 島名ラベルは重なり回避の配置で後から描く (2026/12/10)
     } else {
       drawIslandBlob(m.x, m.y, m.r + 2, m.stageNo * 31 + 7, '#b9bec6', '#9aa0a8');
       ctx.fillStyle = '#ffffff';
@@ -7312,12 +8778,6 @@ function sailDrawSeaChart(): void {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText('！', m.x, m.y + 1);
-    ctx.font = 'bold 10px "M PLUS Rounded 1c", sans-serif';
-    ctx.strokeStyle = 'rgba(255,255,255,0.9)';
-    ctx.lineWidth = 3;
-    ctx.strokeText('お宝の気配', m.x, m.y + m.r + 9);
-    ctx.fillStyle = ink;
-    ctx.fillText('お宝の気配', m.x, m.y + m.r + 9);
   });
   // 羅針盤 (右下)
   {
@@ -7351,12 +8811,6 @@ function sailDrawSeaChart(): void {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText('⚓', m.x, m.y);
-    ctx.font = 'bold 11px "M PLUS Rounded 1c", sans-serif';
-    ctx.strokeStyle = 'rgba(255,255,255,0.9)';
-    ctx.lineWidth = 3;
-    ctx.strokeText('拠点の島', m.x, m.y + m.r + 8);
-    ctx.fillStyle = ink;
-    ctx.fillText('拠点の島', m.x, m.y + m.r + 8);
   });
   // 巨大生物の気配
   sailChartMarkers.filter(m => m.kind === 'giant').forEach(m => {
@@ -7369,12 +8823,6 @@ function sailDrawSeaChart(): void {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText('🐋', m.x, m.y + 1);
-    ctx.font = 'bold 10px "M PLUS Rounded 1c", sans-serif';
-    ctx.strokeStyle = 'rgba(255,255,255,0.9)';
-    ctx.lineWidth = 3;
-    ctx.strokeText('巨大生物の気配', m.x, m.y + m.r + 9);
-    ctx.fillStyle = ink;
-    ctx.fillText('巨大生物の気配', m.x, m.y + m.r + 9);
   });
   // 渦潮ブースト (渦巻きの印)
   sailChartMarkers.filter(m => m.kind === 'whirlpool').forEach(m => {
@@ -7390,12 +8838,6 @@ function sailDrawSeaChart(): void {
     ctx.arc(m.x, m.y, 1.6, 0, Math.PI * 2);
     ctx.fillStyle = '#1f7fc1';
     ctx.fill();
-    ctx.font = 'bold 10px "M PLUS Rounded 1c", sans-serif';
-    ctx.strokeStyle = 'rgba(255,255,255,0.9)';
-    ctx.lineWidth = 3;
-    ctx.strokeText('渦潮', m.x, m.y + m.r + 9);
-    ctx.fillStyle = ink;
-    ctx.fillText('渦潮', m.x, m.y + m.r + 9);
   });
   // 2026/12/09 追加(ボスラッシュ20連戦): 謎のゲート(金色の輪)
   sailChartMarkers.filter(m => m.kind === 'bossRush').forEach(m => {
@@ -7408,14 +8850,6 @@ function sailDrawSeaChart(): void {
     ctx.arc(m.x, m.y, 2.2, 0, Math.PI * 2);
     ctx.fillStyle = '#ffe9a8';
     ctx.fill();
-    ctx.font = 'bold 10px "M PLUS Rounded 1c", sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.strokeStyle = 'rgba(255,255,255,0.9)';
-    ctx.lineWidth = 3;
-    ctx.strokeText('謎のゲート', m.x, m.y + m.r + 9);
-    ctx.fillStyle = ink;
-    ctx.fillText('謎のゲート', m.x, m.y + m.r + 9);
   });
   // 2026/12/10 追加(無限の島): 霧の島(青い島+霧の輪)
   sailChartMarkers.filter(m => m.kind === 'infinite').forEach(m => {
@@ -7430,14 +8864,6 @@ function sailDrawSeaChart(): void {
     ctx.arc(m.x, m.y, 2.2, 0, Math.PI * 2);
     ctx.fillStyle = '#dff4ff';
     ctx.fill();
-    ctx.font = 'bold 10px "M PLUS Rounded 1c", sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.strokeStyle = 'rgba(255,255,255,0.9)';
-    ctx.lineWidth = 3;
-    ctx.strokeText('無限の島', m.x, m.y + m.r + 9);
-    ctx.fillStyle = ink;
-    ctx.fillText('無限の島', m.x, m.y + m.r + 9);
   });
   // ゲート
   sailChartMarkers.filter(m => m.kind === 'gate').forEach(m => {
@@ -7474,20 +8900,7 @@ function sailDrawSeaChart(): void {
       ctx.textBaseline = 'middle';
       ctx.fillText('🔒', m.x, m.y + 1);
     }
-    const need = sailAreaById(m.toAreaId).unlockStageNo;
-    ctx.font = 'bold 10px "M PLUS Rounded 1c", sans-serif';
-    ctx.textBaseline = 'middle';
-    ctx.strokeStyle = 'rgba(255,255,255,0.9)';
-    ctx.lineWidth = 3;
-    // 2026/12/10 変更(段階開示): 開通していても入っていない海域は名前を伏せる
-    const label = m.name ? `${m.name}へ` : (m.open ? '次の海へ' : `ステージ${need}`);
-    // ラベルはパネルの内側へ寄せ、隣のパネルのラベルと重ならないようにする
-    const east = m.toAreaId > m.areaId;
-    ctx.textAlign = east ? 'right' : 'left';
-    const lx = east ? m.x - m.r - 4 : m.x + m.r + 4;
-    ctx.strokeText(label, lx, m.y);
-    ctx.fillStyle = ink;
-    ctx.fillText(label, lx, m.y);
+    // 行き先ラベルは重なり回避の配置で後から描く (2026/12/10)
   });
   // 未開海域の開き方 (パネルの下部。マーカーと重ならない位置)
   panels.forEach(panel => {
@@ -7539,6 +8952,42 @@ function sailDrawSeaChart(): void {
   ctx.textAlign = 'right';
   ctx.textBaseline = 'middle';
   ctx.fillText('北 ↑', cssW - 12, cssH - 14);
+  // ラベル (2026/12/10 追加・実機指摘): 重なり回避で決めた位置に描く。
+  // ずれたラベルはマーカーから引き出し線を引く
+  sailChartLabelPlacements.forEach(p => {
+    if (!p.leader) return;
+    const ex = Math.max(p.x, Math.min(p.x + p.w, p.markerX));
+    const ey = Math.max(p.y, Math.min(p.y + p.h, p.markerY));
+    const dx = ex - p.markerX, dy = ey - p.markerY;
+    const d = Math.hypot(dx, dy) || 1;
+    const sx = p.markerX + (dx / d) * (p.markerR + 2);
+    const sy = p.markerY + (dy / d) * (p.markerR + 2);
+    ctx.beginPath();
+    ctx.moveTo(sx, sy);
+    ctx.lineTo(ex, ey);
+    ctx.strokeStyle = 'rgba(58,42,32,0.55)';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+  });
+  sailChartLabelPlacements.forEach(p => {
+    ctx.font = `bold ${p.fontPx}px "M PLUS Rounded 1c", sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+    ctx.lineWidth = 3;
+    ctx.fillStyle = ink;
+    if (p.lines && p.lines.length > 1) {
+      const lineH = Math.ceil(p.fontPx * 1.2);
+      p.lines.forEach((line, i) => {
+        const y = p.cy + (i - (p.lines!.length - 1) / 2) * lineH;
+        ctx.strokeText(line, p.cx, y);
+        ctx.fillText(line, p.cx, y);
+      });
+    } else {
+      ctx.strokeText(p.text, p.cx, p.cy);
+      ctx.fillText(p.text, p.cx, p.cy);
+    }
+  });
   // めくる演出 (2026/12/10 追加・段階開示): 前回の表示以降に開けた海域は、
   // 霧の覆いが右へ剥がれていく形で開く (openSeaChart が進み具合を進める)
   if (sailChartAnimAreas.size && sailChartAnimT < 1) {
@@ -7567,6 +9016,19 @@ function sailDrawSeaChart(): void {
   }
   sailUpdateChartFooter();
 }
+
+(window as any).getSailChartLabelPlacements = () => sailChartLabelPlacements.map(p => ({ ...p }));
+// 確認用フック (敵船の表示名・巨大生物の位置・甲羅の島の歩行状態)
+(window as any).getSailEnemyShipLabels = () => sailEnemyShips.map(s => ({
+  areaId: s.def.areaId, big: !!s.def.big, name: sailEnemyShipDisplayName(s.def),
+  x: s.x, z: s.z, mode: s.mode,
+}));
+(window as any).getSailGiantStates = () => sailGiants.map(g => ({
+  kind: g.def.kind, areaId: g.def.areaId, x: g.x, z: g.z, heading: g.heading,
+}));
+(window as any).getSailTurtleWalkState = () => ({
+  active: sailTurtleWalkActive, lx: sailTurtleWalkLocal.lx, lz: sailTurtleWalkLocal.lz,
+});
 
 function sailUpdateChartFooter(): void {
   const label = document.getElementById('sea-chart-target-label');
@@ -7735,8 +9197,6 @@ function getSailLayout(): any {
 (window as any).onSeaBattleWipe = onSeaBattleWipe;
 (window as any).onSeaBattleRetire = onSeaBattleRetire;
 (window as any).onSeaBattleEnd = onSeaBattleEnd;
-/** E2E・デバッグ用: 海図マーカー一覧 (描画とタップ判定の土台) */
-(window as any).getSailChartMarkers = () => sailChartMarkers.map(m => ({ ...m }));
 /** E2E・デバッグ用: 敵船の状態一覧 */
 (window as any).getSailEnemyShips = () => sailEnemyShips.map(s => ({
   areaId: s.def.areaId, mode: s.mode, x: s.x, z: s.z, partyIdx: s.partyIdx.slice(), big: !!s.def.big,
@@ -7755,8 +9215,8 @@ function getSailLayout(): any {
 (window as any).openSeaChart = openSeaChart;
 (window as any).closeSeaChart = closeSeaChart;
 (window as any).sailOnStageUnlocked = sailOnStageUnlocked;
-/** E2E・デバッグ用: 海図マーカーと行き先 */
-(window as any).getSailChartMarkers = (): SailChartMarker[] => sailChartMarkers;
+/** E2E・デバッグ用: 海図マーカー一覧 (描画とタップ判定の土台)。中身を書き換えられないよう複製を返す */
+(window as any).getSailChartMarkers = (): SailChartMarker[] => sailChartMarkers.map(m => ({ ...m }));
 (window as any).getSailChartTarget = (): SailChartTarget | null => sailChartTarget;
 /** E2E・デバッグ用: 船の停泊港と直接移動 (2026/12/07 追加) */
 (window as any).getSailShipDockStageNo = (): number => sailShipDockStageNo;
@@ -7790,6 +9250,16 @@ if (btnSailReturnEl) {
   btnSailReturnEl.addEventListener('click', () => {
     if (typeof SFX !== 'undefined' && typeof SFX.cursor === 'function') SFX.cursor();
     sailReturnToPort();
+  });
+}
+
+// 上陸などの案内ボタン (2026/12/10 追加): 近づいたときだけ出て、押すと確認が開く
+const btnSailActionEl = document.getElementById('btn-sail-action');
+if (btnSailActionEl) {
+  btnSailActionEl.addEventListener('click', e => {
+    e.stopPropagation();
+    if (typeof SFX !== 'undefined' && typeof SFX.cursor === 'function') SFX.cursor();
+    sailOpenPromptFromButton();
   });
 }
 

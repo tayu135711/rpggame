@@ -2218,7 +2218,8 @@ test('戦闘状況はスクロール履歴を作らず、単一の行動ステ�
   assert.ok(ui.includes('function setBattleActionStatus'));
   const effects = readSrc1013('js/battle-effects.ts');
   assert.ok(effects.includes('window.spawnUltimateWeaponFX = spawnUltimateWeaponFX;'), '敵ボスから武器演出を呼べる');
-  assert.ok(effects.includes('window.spawnBreathBeamFX = spawnBreathBeamFX;'), '敵ボスからブレス演出を呼べる');
+  assert.ok(effects.includes('window.spawnBreathSweepFX = spawnBreathSweepFX;'), '敵ボスからブレス演出を呼べる');
+  assert.ok(!effects.includes('spawnBreathBeamFX'), '旧ビーム版ブレス演出は削除済み');
 });
 
 test('リザルトの経験値/コインは、複数の敵を倒した戦闘では足し合わせ、戦闘開始で0に戻す', () => {

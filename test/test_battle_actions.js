@@ -45,7 +45,8 @@ check('技の属性ごとの音(elementCast)が、技のエフェクトで鳴る
 // 2026/12/09 修正(バグ漏れ点検): 突撃の打撃音は triggerHitReaction、会心音は
 // showDamagePopup 経由で鳴る。以前は coopSfx('hit'/'critHit') を重ねて二重に鳴っていたため、
 // 重ね鳴らしが無いこともあわせて固定する(風切り音 thrust は突撃ごとに残る)。
-check('総攻撃: 突撃ごとの風切り音と、会心の音がある', /SFX\.attack\('thrust'\)/.test(read('js/battle-coop.ts')) && /triggerHitReaction\(tMesh, \{ big: false, damage: row\.dmg, critical: row\.crit/.test(read('js/battle-coop.ts')) && !/coopSfx\(row\.crit \? 'critHit' : 'hit'\)/.test(read('js/battle-coop.ts')));
+// 2026/12/11 音の仕上げ: 突撃の風切り音は刀音(thrust)ではなく体の風切り音(normal)にそろえた
+check('総攻撃: 突撃ごとの風切り音と、会心の音がある', /SFX\.attack\('normal'\)/.test(read('js/battle-coop.ts')) && /triggerHitReaction\(tMesh, \{ big: false, damage: row\.dmg, critical: row\.crit/.test(read('js/battle-coop.ts')) && !/coopSfx\(row\.crit \? 'critHit' : 'hit'\)/.test(read('js/battle-coop.ts')));
 
 /* ---- 勝利ポーズ ---- */
 console.log('\n[victory] 勝利ポーズ');

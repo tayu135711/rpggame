@@ -203,8 +203,7 @@ function battleResultKindForLog(plainText: string): BattleResultKind | null {
 // 2026/11/27: 動きが速すぎて分かりにくいとの指摘で、モーション側(battle-scene.ts の BATTLE_ANIMATION_BASE_SCALE を 1.0 → 0.75)と
 // 同じ比率(÷0.75)で待ち時間も伸ばした。動きだけ遅くして待ちが短いままだと、演出の途中で次の行動が始まってしまう。
 const BATTLE_PACE_MULT: number = 1.15 / 0.75;
-// 2026/09/24 追加: 倍速機能とオートバトル
-window.isAutoBattle = false;
+// 2026/09/24 追加: 倍速機能
 window.battleTimeScale = 1.0;
 
 // 2026/10/22 追加: 戦闘スコープのタイマー一括管理
@@ -279,10 +278,38 @@ function bossDefeatCountForCapture(e: any): number {
       for (const [stageNo, bossIdx] of Object.entries(STAGE_BOSS_TYPE_IDX)) {
         if (bossIdx === idx && isStageCleared(Number(stageNo))) { n = 1; break; }
       }
+      // 2026/12/11 追加(衛兵ボスの捕獲ロック): STAGE_BOSS_TYPE_IDX に無い
+      // 衛兵隊長 (idx36〜38、ステージ9) とおにぎりロード (idx40、ステージ11) も、
+      // そのステージをクリア済みなら「1回は倒した」として扱う (旧セーブ補い)
+      if (n <= 0 && idx >= 36 && idx <= 38 && isStageCleared(9)) n = 1;
+      if (n <= 0 && idx === 40 && isStageCleared(11)) n = 1;
     }
   }
   return n;
 }
+
+/**
+ * 2026/12/11 追加(衛兵ボスの捕獲ロック): その敵の種が「ボスの種」かどうか。
+ * ステージボス (STAGE_BOSS_TYPE_IDX) と、表に無い衛兵隊長3種 (idx36〜38)・
+ * おにぎりロード (idx40) が対象。図鑑の未捕獲ボス案内 (island-dex.ts) と同じ集合。
+ * isGuardBoss は通常種の守り配置 (隠し部屋の番人・もち兵隊) や板チョコにも
+ * 付くため、捕獲ロックは種で絞って通常種を巻き込まないようにする。
+ */
+function isBossSpeciesForCapture(e: any): boolean {
+  if (!e || !e.type || typeof e.type.name !== 'string') return false;
+  const base = e.type.name.startsWith('怒りの') ? e.type.name.slice('怒りの'.length) : e.type.name;
+  let idx = typeof e.enemyTypeIdx === 'number' ? e.enemyTypeIdx : -1;
+  if (idx < 0 && typeof ENEMY_TYPES !== 'undefined') {
+    idx = ENEMY_TYPES.findIndex((t: any) => t && t.name === base);
+  }
+  if (idx >= 36 && idx <= 38) return true;
+  if (idx === 40) return true;
+  if (idx >= 0 && typeof STAGE_BOSS_TYPE_IDX !== 'undefined') {
+    return Object.values(STAGE_BOSS_TYPE_IDX).includes(idx);
+  }
+  return false;
+}
+(window as any).isBossSpeciesForCapture = isBossSpeciesForCapture;
 
 /**
  * 2026/12/11 追加: ボスは初回の戦闘では捕獲できず、1回倒したあとの再戦で捕獲できる。
@@ -292,7 +319,11 @@ function bossDefeatCountForCapture(e: any): number {
  */
 function isBossCaptureLocked(e: any): boolean {
   if (!e || !e.type) return false;
-  if (!e.isBoss && !e.isExBoss) return false;
+  // 2026/12/11 変更(入手経路監査): 衛兵ボス (カニ衛兵隊長・壱/弐/参) は実配置では
+  // isGuardBoss のみで isBoss が付かないため、判定から漏れて初回から捕獲できていた。
+  // 「衛兵ボス含む全ボスは初回捕獲不可」の決定に合わせ、ボスの種である守り配置も含める。
+  const guardBoss = !!e.isGuardBoss && isBossSpeciesForCapture(e);
+  if (!e.isBoss && !e.isExBoss && !guardBoss) return false;
   if (e.type.uncatchable) return false;
   return bossDefeatCountForCapture(e) <= 0;
 }
@@ -2217,7 +2248,7 @@ function actuallyStartBattle(enemy: BattleEnemy, deferRoundStart: boolean = fals
   if (captureGuideBattle) {
     if (group.some((en: any) => isBossCaptureLocked(en))) {
       log('ボスは まだ 弁当につめられない！ 1回 たおして、もういちど たたかうと つかまえられるよ！');
-    } else if (group.some((en: any) => en && (en.isBoss || en.isExBoss) && en.type && !en.type.uncatchable)) {
+    } else if (group.some((en: any) => en && (en.isBoss || en.isExBoss || (en.isGuardBoss && isBossSpeciesForCapture(en))) && en.type && !en.type.uncatchable)) {
       log('このボスは 弁当につめられるよ！ 弱らせて チャンスをねらおう！');
     }
   }
@@ -4886,10 +4917,12 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
     const sweepTargets = targets.filter((t: Fighter) => t.hp > 0).map((t: Fighter) => findModelFor(t)).filter(Boolean);
     window.spawnWeaponSweepFX(bossElement2, sweepTargets, weaponSweepMs, weaponStyle);
   }
+  let enemyUltHitIndex = 0;
   for (const target of targets) {
     // 2026/12/09 追加(星5は最強格): 反撃で倒れたボスの必殺技は残りの味方へ当たらない
     if (!battleState || e.hp <= 0 || (e as { alive?: boolean }).alive === false) break;
     if (target.hp <= 0) continue;
+    const enemyUltIdx = enemyUltHitIndex++;
     const targetModel = findModelFor(target);
 
     // 2026/12/02(タスクC): 敵の攻撃力は ENEMY_ATK_MULT(0.75倍)でまとめて調整する(必殺技も同じ)。
@@ -4982,7 +5015,9 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
     if (isCrit) log(`<span style="color:var(--red);">✦ 会心の一撃！ ${escapeHtml(target.name)}に 大ダメージ！</span>`);
     if (defended) log(`<span style="color:var(--defend);">${escapeHtml(target.name)} は ぼうぎょして ダメージを おさえた！</span>`);
     if (clothesGuard) log(`<span style="color:var(--gold);">✦ ${escapeHtml(target.name)}の 服が光った！ ダメージを おさえた！</span>`);
-    if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(targetModel, { element: bossElement2, big: true, sourceMesh: mesh });
+    // 2026/12/11 修正(音の仕上げ): 薙ぎ払い(220〜280ms間隔)は着弾ごとに鳴らすが、
+    // 一斉着弾は大きな打撃音が重なるため2人目以降を無音にする(味方必殺と同じ形)
+    if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(targetModel, { element: bossElement2, big: true, muteSe: enemyUltIdx > 0 && !isBreathUlt && !ultimateMotion, sourceMesh: mesh });
     // 2026/12/09 修正(実機動画の指摘対応): 全体攻撃の数字には受けた味方の名前を付ける
     if (typeof window.showDamagePopup === 'function') window.showDamagePopup(dmg, true, false, 'ally', isCrit, targetModel, true, '', target.name);
     if (target.hp <= 0) {
@@ -5061,8 +5096,10 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
     // 2026/09/08 追加: 大バサミで二段構えの追撃。1発ずつは軽めだが着実に削る。
     if (survivors.length > 0) {
       log(`<span style="color:var(--red);">たたみかける ふりきり追撃！</span>`);
+      let followHitIndex = 0;
       for (const target of survivors) {
         if (target.hp <= 0) continue;
+        const followIdx = followHitIndex++;
         const targetModel = findModelFor(target);
         // 2026/12/02(タスクC): 追撃も ENEMY_ATK_MULT(0.75倍)でまとめて調整する。
         const enemyAtkMult = (typeof window.ENEMY_ATK_MULT === 'number') ? window.ENEMY_ATK_MULT : 0.75;
@@ -5112,7 +5149,8 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
         totalDmg += followDmg;
         // 2026/12/02 追加(技ログ): 追撃は logDamage を通らないので、ここで技ごとに数える。OFFなら何もしない。
         if (typeof window !== 'undefined' && typeof window.skillLogRecordHit === 'function') window.skillLogRecordHit(e.type.name, target.name, followDmg, { skill: moveName + '（追撃）' });
-        if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(targetModel, { element: bossElement2, sourceMesh: mesh });
+        // 2026/12/11 修正(音の仕上げ): 追撃の波は60ms間隔で全員に当たるため、打撃音は1人目だけ鳴らす
+        if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(targetModel, { element: bossElement2, muteSe: followIdx > 0, sourceMesh: mesh });
         if (typeof window.showDamagePopup === 'function') window.showDamagePopup(followDmg, false, false, 'ally', false, targetModel, true, '', target.name);
         if (target.hp <= 0) {
           log(`${escapeHtml(target.name)} は たおれた！`);

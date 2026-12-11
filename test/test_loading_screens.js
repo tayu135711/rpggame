@@ -99,8 +99,9 @@ check('afterTwoFrames は rAF を2回重ねる',
   modalSrc.includes('requestAnimationFrame(() => requestAnimationFrame(cb))'));
 check('afterTwoFrames は rAF が無い環境では setTimeout で代替する',
   modalSrc.includes('setTimeout(cb, 32)'));
-check('ローディングの豆知識は getLoadingTip() から取る',
-  modalSrc.includes('getLoadingTip') && modalSrc.includes('豆知識： ${tip.title}。${tip.content}'));
+check('ローディングの豆知識は getLoadingTip() から取り、題と内容を分けて出す',
+  modalSrc.includes('getLoadingTip') && modalSrc.includes('tipTitleEl.textContent = tip.title')
+  && modalSrc.includes('caption.textContent = tip.content'));
 check('豆知識が取れなくてもローディングは出す(フォールバックあり)',
   modalSrc.includes('TRANSITION_LOADING_TIP_FALLBACK'));
 check('hideTransitionLoading は is-exiting でフェードアウトし 320ms 後に片付ける',
@@ -340,7 +341,7 @@ check('ローディングのブロックを抜き出せた', !!loadingBlock);
 if (loadingBlock) {
   const code = 'let sceneTransitionTimer = null;\nlet sceneTransitionCleanupTimer = null;\n'
     + stripTsAnnotations(loadingBlock)
-    + '\nreturn { showTransitionLoading, hideTransitionLoading, afterTwoFrames, getTransitionLoadingTipLine, isTransitionLoadingVisible, getStageLoadingInfo };';
+    + '\nreturn { showTransitionLoading, hideTransitionLoading, afterTwoFrames, getTransitionLoadingTip, isTransitionLoadingVisible, getStageLoadingInfo };';
   const screenEl = makeStubEl();
   const titleEl = makeStubEl();
   const captionEl = makeStubEl();
@@ -410,8 +411,8 @@ if (loadingBlock) {
   };
   const api = factory(fakeWindow, fakeDocument, fakeRaf, fakeTimeout, () => {}, fakePerformance, COPY);
 
-  check('getTransitionLoadingTipLine は豆知識1行を返す',
-    api.getTransitionLoadingTipLine() === '豆知識： テストの豆知識。テストの内容だよ');
+  check('getTransitionLoadingTip は豆知識の題と内容を返す',
+    JSON.stringify(api.getTransitionLoadingTip()) === JSON.stringify({ title: 'テストの豆知識', content: 'テストの内容だよ' }));
   fakeNow = 1000;
   api.showTransitionLoading('battle');
   check('showTransitionLoading(battle) は「戦闘準備中…」と豆知識カードを表示する',
@@ -560,8 +561,8 @@ if (loadingBlock) {
   // 豆知識が取れないときはフォールバック文になる
   const fakeWindowNoTip = { getLoadingTip: () => null, setTimeout: fakeWindow.setTimeout };
   const apiNoTip = factory(fakeWindowNoTip, fakeDocument, fakeRaf, fakeTimeout, () => {}, fakePerformance, COPY);
-  check('豆知識が取れないときはフォールバック文になる',
-    apiNoTip.getTransitionLoadingTipLine() === 'たべものたちが てくてく移動中……');
+  check('豆知識が取れないときは null になる (描画側がフォールバック文を出す)',
+    apiNoTip.getTransitionLoadingTip() === null);
 }
 
 // ---------- 実行時チェック: 戦闘開始のほえ演出 (battle-effects.ts を抜き出して動かす) ----------

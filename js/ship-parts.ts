@@ -42,13 +42,6 @@ interface ShipPartDef {
   hullColor?: number;      // 船体: 船体の色
 }
 
-const SHIP_PART_SLOTS: Array<{ slot: ShipPartSlot; label: string; icon: string }> = [
-  { slot: 'hull', label: '船体', icon: '🚢' },
-  { slot: 'cannon', label: '大砲', icon: '💣' },
-  { slot: 'sail', label: '帆', icon: '⛵' },
-  { slot: 'figurehead', label: '船首像', icon: '🗿' },
-];
-
 const SHIP_PART_DEFS: ShipPartDef[] = [
   // --- 船体 (見た目) ---
   { key: 'hull_sturdy', slot: 'hull', name: 'かっちり船体', icon: '🛡️', price: 800, chestMinStage: 4,
@@ -1223,7 +1216,6 @@ function offerShipPartsAfterTalk(fallback: () => void): void {
 }
 
 (window as any).SHIP_PART_DEFS = SHIP_PART_DEFS;
-(window as any).SHIP_PART_SLOTS = SHIP_PART_SLOTS;
 (window as any).getShipPartDef = getShipPartDef;
 (window as any).ownsShipPart = ownsShipPart;
 (window as any).grantShipPart = grantShipPart;

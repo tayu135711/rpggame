@@ -1,5 +1,5 @@
 /**
- * event-stage.ts — イベントステージ(101〜104)の進行・曜日ゲート・案内・報酬
+ * event-stage.ts — イベントステージ(101〜104)の進行・曜日ゲート・報酬
  *
  * 2026/12/07: 実りのオアシス(ステージ99)はユーザーの決定で完全削除した。
  * イベント101〜104への入口はステージ選択の「イベント」タブからの直接出発に一本化し、
@@ -31,8 +31,6 @@ interface EventGardenSaveState {
   claimedMarketMilestones: number[];
   /** 曜日イベントの「きょうは◯◯の日」お知らせを出した日(2026/12/05 追加・曜日イベント Phase 1)。1日1回まで。旧セーブでは '' が既定 */
   weekdayNoticeDay: string;
-  /** 「今日の案内」カードを自動表示した日(2026/12/06 追加・オアシス案内刷新)。1日1回まで。旧セーブでは '' が既定 */
-  guideShownDay: string;
   /** 倉庫デー「棚卸しラッシュ」のベストスコア(2026/12/06 追加・曜日イベント Phase 2)。旧セーブでは 0 が既定 */
   warehouseBestScore: number;
   /** 市場デー「屋台ラッシュ」のベスト売上(2026/12/06 追加・曜日イベント Phase 4)。旧セーブでは 0 が既定 */
@@ -66,7 +64,6 @@ let eventGardenProgress: EventGardenSaveState = {
   marketClears: 0,
   claimedMarketMilestones: [],
   weekdayNoticeDay: '',
-  guideShownDay: '',
   warehouseBestScore: 0,
   marketBestScore: 0,
   stationBestCapsuleTime: 0,
@@ -95,7 +92,6 @@ function getEventGardenSaveState(): EventGardenSaveState {
     marketClears: Math.max(0, Math.floor(eventGardenProgress.marketClears || 0)),
     claimedMarketMilestones: [...new Set(eventGardenProgress.claimedMarketMilestones || [])],
     weekdayNoticeDay: typeof eventGardenProgress.weekdayNoticeDay === 'string' ? eventGardenProgress.weekdayNoticeDay : '',
-    guideShownDay: typeof eventGardenProgress.guideShownDay === 'string' ? eventGardenProgress.guideShownDay : '',
     warehouseBestScore: Math.max(0, Math.floor(eventGardenProgress.warehouseBestScore || 0)),
     marketBestScore: Math.max(0, Math.floor(eventGardenProgress.marketBestScore || 0)),
     stationBestCapsuleTime: Math.max(0, Math.floor(eventGardenProgress.stationBestCapsuleTime || 0)),
@@ -129,7 +125,6 @@ function restoreEventGardenSaveState(raw: Partial<EventGardenSaveState> = {}): v
       ? [...new Set(raw.claimedMarketMilestones.map(Number).filter(n => [3, 5, 10].includes(n)))]
       : [],
     weekdayNoticeDay: typeof raw.weekdayNoticeDay === 'string' ? raw.weekdayNoticeDay : '',
-    guideShownDay: typeof raw.guideShownDay === 'string' ? raw.guideShownDay : '',
     warehouseBestScore: Math.max(0, Math.floor(Number(raw.warehouseBestScore) || 0)),
     marketBestScore: Math.max(0, Math.floor(Number(raw.marketBestScore) || 0)),
     stationBestCapsuleTime: Math.max(0, Math.floor(Number(raw.stationBestCapsuleTime) || 0)),
@@ -319,172 +314,6 @@ function checkEventWeekdayNotice(): void {
 
     markEventWeekdayNoticeShown(today);
   });
-}
-
-/* =========================================================
-   きょうのイベント案内 (2026/12/06 追加、2026/12/07 オアシス削除に伴い移設)
-   実機フィードバック「どこに行けばいいか／今日何が開いているか／
-   何をすればクリアかが全部分からない」を受けた導線。
-   ・ステージ選択のイベントタブを開いたときに1日1回だけ自動で開く
-     (閉じれば再表示しない。タブの案内ボタンから開き直せる)。
-   ・カードには4イベント分の「状態／目的1行／行き先1行」を並べる。
-     長文の説明は足さない(説明は1行＋遊びながら分かる、が方針)。
-   ・曜日ゲート・解放条件そのものは変えない(表示だけ)。
-========================================================= */
-/** 案内カードに出す4イベントの「目的1行」と「行き先1行」。
- * 目的はステージ選択やパネルの要約と矛盾しない文面にそろえる。 */
-const EVENT_GUIDE_INFO: Record<number, { objective: string; place: string }> = {
-  101: {
-    objective: '難破船の奥でカビカビ船長を倒そう',
-    place: 'ステージ選択のイベントタブから出発',
-  },
-  102: {
-    objective: 'たな卸しラッシュで荷物を仕分けして、奥のたな卸し大佐を倒そう',
-    place: 'ステージ選択のイベントタブから出発',
-  },
-  103: {
-    objective: '屋台ラッシュで客の注文に応えて、奥の元帥を倒そう',
-    place: 'ステージ選択のイベントタブから出発',
-  },
-  104: {
-    objective: 'カプセルを集めて管制室を開け、奥の冷凍庫の番人を倒そう',
-    place: 'ステージ選択のイベントタブから出発（日曜だけ）',
-  },
-  105: {
-    objective: 'うらみを持った魚たちを鎮めて、ギョロリ大王を倒そう',
-    place: 'ステージ選択のイベントタブから出発',
-  },
-};
-
-/** 案内カードの1イベント分の表示データ */
-interface EventGuideEntry {
-  stageNo: number;
-  icon: string;
-  name: string;
-  state: 'open' | 'closed' | 'locked';
-  stateLabel: string;
-  objective: string;
-  place: string;
-}
-
-/**
- * 案内カードに出す4イベント分の表示データを組み立てる。
- * 状態はステージ選択と同じ3つ(未解放／きょうは閉まっている／開いている)。
- * unlockedNos を渡せばその一覧で判定する(テスト用)。省略時は
- * isEventStageUnlocked で判定する。
- */
-function getEventGuideEntries(dateStr?: string, unlockedNos?: number[]): EventGuideEntry[] {
-  const today = dateStr || getEventGardenToday();
-  const weekday = getEventWeekdayFromDate(today);
-  return [101, 102, 103, 104, 105].map((stageNo) => {
-    const info = EVENT_WEEKDAY_DAY_INFO[stageNo];
-    const base = EVENT_GUIDE_INFO[stageNo]!;
-    const name = (typeof EVENT_STAGE_NAMES !== 'undefined' && EVENT_STAGE_NAMES[stageNo]) || `イベント${stageNo}`;
-    const unlocked = unlockedNos
-      ? unlockedNos.includes(stageNo)
-      : (typeof isEventStageUnlocked === 'function' ? isEventStageUnlocked(stageNo) : false);
-    let state: EventGuideEntry['state'];
-    let stateLabel: string;
-    if (!unlocked) {
-      state = 'locked';
-      stateLabel = `🔒 ${(typeof getEventStageUnlockHint === 'function') ? getEventStageUnlockHint(stageNo) : 'まだ開いていない'}`;
-    } else if (isEventStageOpenOnWeekday(stageNo, today)) {
-      state = 'open';
-      stateLabel = weekday === 0 ? '今日！（日曜は全部開く）' : '今日！';
-    } else {
-      state = 'closed';
-      stateLabel = `🌙 つぎは${getEventStageNextOpenWeekdayName(stageNo, today)}`;
-    }
-    return { stageNo, icon: info?.icon || '★', name, state, stateLabel, objective: base.objective, place: base.place };
-  });
-}
-
-/** 案内カードの見出しに出す日付(「12月6日（日曜日）」の形) */
-function getEventGuideDateLabel(dateStr?: string): string {
-  const today = dateStr || getEventGardenToday();
-  const month = Number(today.slice(5, 7)) || 0;
-  const day = Number(today.slice(8, 10)) || 0;
-  return `${month}月${day}日（${EVENT_WEEKDAY_NAMES[getEventWeekdayFromDate(today)]}曜日）`;
-}
-
-/** 案内カードを出したことを記録する(自動表示は1日1回まで) */
-function markEventGuideShown(dateStr?: string): void {
-  eventGardenProgress.guideShownDay = dateStr || getEventGardenToday();
-  if (typeof saveGame === 'function') saveGame(false);
-}
-
-/** 案内カードのモーダル(index.html の静的要素)を取得し、初回だけ閉じる操作を配線する */
-function ensureEventGuideModal(): HTMLElement | null {
-  const modal = document.getElementById('event-guide-modal');
-  if (!modal) return null;
-  if (!modal.dataset.wired) {
-    modal.dataset.wired = '1';
-    modal.addEventListener('click', (e) => { if (e.target === modal) closeEventGuideCard(); });
-    document.getElementById('btn-event-guide-close')?.addEventListener('click', () => closeEventGuideCard());
-    document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && isEventGuideCardOpen()) closeEventGuideCard();
-    });
-  }
-  return modal;
-}
-
-function renderEventGuideCard(): void {
-  const dateEl = document.getElementById('event-guide-date');
-  const listEl = document.getElementById('event-guide-list');
-  if (!listEl) return;
-  const today = getEventGardenToday();
-  if (dateEl) dateEl.textContent = getEventGuideDateLabel(today);
-  listEl.innerHTML = getEventGuideEntries(today).map((e) => `
-    <div class="event-guide-item ${e.state}">
-      <div class="event-guide-head">
-        <span class="event-guide-name">${e.icon} ${e.name}</span>
-        <span class="event-guide-state ${e.state}">${e.stateLabel}</span>
-      </div>
-      <div class="event-guide-objective">${e.objective}</div>
-      <div class="event-guide-place">📍 ${e.place}</div>
-    </div>`).join('');
-}
-
-/** 「きょうのイベント案内」カードを開く。イベントタブの自動表示と案内ボタンの両方から使う */
-function openEventGuideCard(): void {
-  const modal = ensureEventGuideModal();
-  if (!modal) return;
-  renderEventGuideCard();
-  modal.style.display = 'flex';
-  markEventGuideShown();
-  if (typeof (window as any).SFX !== 'undefined' && typeof (window as any).SFX.cursor === 'function') (window as any).SFX.cursor();
-}
-
-function closeEventGuideCard(): void {
-  const modal = document.getElementById('event-guide-modal');
-  if (modal) modal.style.display = 'none';
-}
-
-function isEventGuideCardOpen(): boolean {
-  const modal = document.getElementById('event-guide-modal');
-  return !!modal && modal.style.display === 'flex';
-}
-
-let eventGuideWatchId: ReturnType<typeof setTimeout> | null = null;
-
-/**
- * イベントタブを開いたときの自動表示 (2026/12/07 オアシス削除に伴い移設)。
- * island-stage.ts のイベントタブ描画から呼ばれる。1日1回だけ開く。
- * ステージ選択の画面そのものは .modal-overlay ではないため、開いている
- * モーダルの有無では待たない(案内カードはステージ選択の上に重ねて出す)。
- * 会話中だけは会話が閉じるまで待つ。
- */
-function checkEventGuideCard(): void {
-  const today = getEventGardenToday();
-  if (eventGardenProgress.guideShownDay === today) return;
-  if (eventGuideWatchId !== null) return;
-  const tick = () => {
-    eventGuideWatchId = null;
-    if (eventGardenProgress.guideShownDay === today) return;
-    if (typeof dialogueOpen !== 'undefined' && dialogueOpen) { eventGuideWatchId = setTimeout(tick, 500); return; }
-    openEventGuideCard();
-  };
-  eventGuideWatchId = setTimeout(tick, 300);
 }
 
 /** 「旅人の守り」をすでに持っているか(装備中も含む)。限定装備は1回きりなので、
@@ -812,8 +641,3 @@ window.runEventMarketFinale = runEventMarketFinale;
 (window as any).getEventWeekdayNoticeText = getEventWeekdayNoticeText;
 (window as any).markEventWeekdayNoticeShown = markEventWeekdayNoticeShown;
 (window as any).checkEventWeekdayNotice = checkEventWeekdayNotice;
-// イベント案内: 「きょうのイベント案内」カード (ステージ選択のイベントタブから開く)
-(window as any).openEventGuideCard = openEventGuideCard;
-(window as any).closeEventGuideCard = closeEventGuideCard;
-(window as any).checkEventGuideCard = checkEventGuideCard;
-(window as any).getEventGuideEntries = getEventGuideEntries;

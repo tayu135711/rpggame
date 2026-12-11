@@ -358,43 +358,56 @@ check('斬撃の軌跡の弧が命中時に見える', !!slashArc && slashArc.vi
 stepSlash(tm.getAttackMotionDuration('slash', true) + 16);
 check('剣と軌跡は演出終了で片付く', !weaponScene.children.includes(slashGroup) && !weaponScene.children.includes(slashArc));
 
-const breathStart = fxSrc.indexOf('function spawnBreathBeamFX');
-// 2026/12/03 更新: 目印コメントの前後に別の処理(window.* の公開など)が入って「}」直後ではなくなったので、
+// ブレス必殺は薙ぎ払い版 (spawnBreathSweepFX) が本番経路。旧ビーム版は削除済み
+check('旧ビーム版 spawnBreathBeamFX は削除済み', !fxSrc.includes('function spawnBreathBeamFX'));
+const breathStart = fxSrc.indexOf('function spawnBreathSweepFX');
 // 関数自体の閉じ括弧(行頭の「}」)で切り出す。
 const breathEnd = fxSrc.indexOf('\n}\n', breathStart) + 3;
 const breathSrc = fxSrc.slice(breathStart, breathEnd);
+check('spawnBreathSweepFX を抜き出せた', breathStart >= 0 && breathSrc.includes('spawnBreathSweepFX'));
 const breathScene = new THREE.Scene();
 const breathRaf = [];
-const breathImpacts = [];
+const breathShakes = [];
 const breathBoss = new THREE.Group();
 breathBoss.userData.baseX = 0;
 breathBoss.userData.baseZ = -1;
+const breathTargets = [-2, 0, 2].map((x) => { const g = new THREE.Group(); g.position.set(x, 0, 2); return g; });
 const breathCtx = {
-  THREE, Math, window: { enemyBattleModels: [breathBoss], ALLY_BATTLE_Z: 2 },
+  THREE, Math,
+  window: { triggerCameraShake: (v) => breathShakes.push(v) },
   ELEMENT_EFFECT_COLORS: { nature: 0x4fae4f },
   battleScene: breathScene,
   battleNow: () => weaponClock.t,
-  getAttackMotionDuration: tm.getAttackMotionDuration,
-  getAttackMotionStrikeDelay: tm.getAttackMotionStrikeDelay,
   markBattleTransient: node => { node.userData.battleTransient = true; return node; },
-  triggerCameraShake: () => breathImpacts.push('shake'),
-  triggerBattleFlash: () => breathImpacts.push('flash'),
   disposeModel: () => {},
   requestAnimationFrame: fn => breathRaf.push(fn),
 };
 vm.createContext(breathCtx);
-vm.runInContext(strip('breath.ts', breathSrc) + '\nthis.spawn = spawnBreathBeamFX;', breathCtx);
+vm.runInContext(strip('breath.ts', breathSrc) + '\nthis.spawn = spawnBreathSweepFX;', breathCtx);
 weaponClock.t = 500000;
-breathCtx.spawn(breathBoss, 'nature', { x: 0, z: 1 });
+breathCtx.spawn(breathBoss, 'nature', breathTargets, 280, { x: 0, z: 1 });
+const breathGroup = breathScene.children[0];
+check('breath の薙ぎ払いが戦闘シーンに出る', !!breathGroup && breathGroup.userData.battleTransient === true);
+check('breath の発射で画面が揺れる', breathShakes.length === 1);
+const breathHeadWorldX = () => {
+  breathGroup.updateMatrixWorld(true);
+  const head = breathGroup.children.find(c => c.geometry && c.geometry.type === 'SphereGeometry');
+  const v = new THREE.Vector3();
+  head.getWorldPosition(v);
+  return v.x;
+};
 const stepBreath = ms => {
   weaponClock.t = 500000 + ms;
   breathRaf.splice(0).forEach(fn => fn());
 };
-stepBreath(tm.getAttackMotionStrikeDelay('breath', true) - 16);
-check('breath のビーム衝撃は本体の命中フレームより前に出ない', breathImpacts.length === 0);
-stepBreath(tm.getAttackMotionStrikeDelay('breath', true));
-check('breath のビーム衝撃と画面演出が本体の命中フレームに同期する',
-  breathImpacts.join() === 'shake,flash', breathImpacts.join());
+stepBreath(0);
+const breathXStart = breathHeadWorldX();
+stepBreath(560); // 3人ぶんの薙ぎ払い (2区間×280ms) が終わる時刻
+const breathXEnd = breathHeadWorldX();
+check('breath の先端が列を左から右へ薙ぎ払う', breathXStart < -1 && breathXEnd > 1,
+  `start=${breathXStart} end=${breathXEnd}`);
+stepBreath(760); // 薙ぎ払い560ms + 残り200ms で消える
+check('breath の演出は終了で片付く', !breathScene.children.includes(breathGroup));
 
 /* ---------------------------------------------------------
    4b. 近接攻撃の向き直し (triggerAttackMotion)

@@ -158,7 +158,11 @@ const todoTrophy = (): TodoRewardGrant => ({ kind: 'trophy', amount: 1 });
 /** 未所持の家具を1つ選ぶ（定義順の先頭）。全部所持なら undefined */
 function pickTodoFurniture(source: 'shop' | 'chest'): { key: string; label: string } | undefined {
   if (typeof DECORATION_ITEM_DEFS === 'undefined') return undefined;
+  // 2026/12/11 変更(入手経路監査): 節目家具 (unlockStage 付き) は店・金箱と同じく
+  // その節目に着くまでは渡さない。先行する shop 家具を所持済みだと節目家具を
+  // 先取り付与してしまうため、到達判定 (isStageReachedNo) をここでも見る。
   return DECORATION_ITEM_DEFS.find(d => d.source === source
+    && (!d.unlockStage || (typeof isStageReachedNo === 'function' && isStageReachedNo(d.unlockStage)))
     && (typeof hasDecorationKind !== 'function' || !hasDecorationKind(d.key)));
 }
 

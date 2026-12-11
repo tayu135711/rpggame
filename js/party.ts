@@ -1646,12 +1646,6 @@ function getEquippedEffectEquips(fighter: Fighter | null | undefined): Array<{ i
 }
 window.getEquippedEffectEquips = getEquippedEffectEquips;
 
-/** その個体が effectId の効果つき装備を付けているか */
-function hasEquipEffect(fighter: Fighter | null | undefined, effectId: string): boolean {
-  return getEquippedEffectEquips(fighter).some(e => e.def.effectId === effectId);
-}
-window.hasEquipEffect = hasEquipEffect;
-
 /**
  * 2026/12/09 追加(装備レア度の段階分け): 装備効果の統一ビュー。
  * 効果つき装備 (EFFECT_EQUIP_DEFS) と星4・星5通常装備の固有効果

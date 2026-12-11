@@ -147,13 +147,6 @@ function loadBlockySkinTexture(skin: unknown): Promise<any> {
   return blockySkinLoading[key];
 }
 
-/** モデルの絵を差し替える。絵がまだ届いていなければ、届いた時点で差し替わる(それまでは 'e' の絵) */
-function applyBlockySkin(model: any, skin: unknown): void {
-  const key = sanitizeBlockySkin(skin);
-  model.userData.blockySkin = key;
-  applyBlockyParts(model, { head: key, body: key, legs: key }); // 全部位を同じ見た目にする(部品ごとの指定と同じ経路にして、読み込みの順番で絵が逆転しないようにする)
-}
-
 /**
  * 部品ごとに、別の見た目の絵を貼る(頭と服と足を別々に着せ替えるための仕組み)。
  *   head = 頭(顔・髪) / body = 胴と両腕(服) / legs = 両足(ズボン・靴)
@@ -615,7 +608,6 @@ function updateBlockyHeroMixer(model: any, elapsedMs: number): void {
 (window as any).BLOCKY_PLAYER_SKINS = BLOCKY_PLAYER_SKINS;
 (window as any).sanitizeBlockySkin = sanitizeBlockySkin;
 (window as any).loadBlockySkinTexture = loadBlockySkinTexture;
-(window as any).applyBlockySkin = applyBlockySkin;
 (window as any).applyBlockyParts = applyBlockyParts;
 (window as any).blockyRecolorSkin = blockyRecolorSkin;
 (window as any).blockyStripHeadSway = blockyStripHeadSway;

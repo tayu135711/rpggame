@@ -123,7 +123,7 @@ check('ステージ詳細に影の目標チップが残っていない', !stageS
 check('カードの進捗ラベルに「/8」の条件表示が無い',!/討伐 \$\{progress\.piratesDefeated \|\| 0\}\/8/.test(stageSrc));
 check('101の直接カードの説明が難破船中心', stageSrc.includes('カビ海賊の難破船を探索して、船長を倒そう'));
 check('ステージ選択に船バトルへの言及が残っていない',!/船バトル|大砲台/.test(stageSrc));
-check('イベントタブに案内カードの入口がある', stageSrc.includes('きょうのイベント案内'));
+check('イベントタブに案内カードの入口はない', !stageSrc.includes('event-guide-item') && !stageSrc.includes('openEventGuideCard'));
 }
 
 // ---------- 6. オアシスのクエストパネルは削除 (2026/12/07) ----------
@@ -131,8 +131,8 @@ console.log('--- クエストパネル削除 ---');
 {
 check('クエストパネルの生成・要約関数は削除されている',
 !/mountEventGardenQuestHud|getEventGardenQuestSummary/.test(eventSrc));
-check('案内は「きょうのイベント案内」カードに移設されている',
-eventSrc.includes('getEventGuideEntries') && eventSrc.includes('openEventGuideCard'));
+check('案内カード一式は削除されている (2026/12/11 死にコード整理)',
+!/getEventGuideEntries|openEventGuideCard|checkEventGuideCard/.test(eventSrc));
 }
 
 console.log(failed === 0? '\n全テスト合格': `\n${failed} 件失敗`);

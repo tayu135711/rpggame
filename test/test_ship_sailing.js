@@ -126,7 +126,7 @@ const sailCtx = runBundle([
   extractConst(sailing, 'let sailHullHp', ';'),
   extractConst(sailing, 'let sailHullHitCooldownUntil', ';'),
   ...['sailAreaById', 'sailPortByStage', 'sailDockPoint', 'sailAngleDiff', 'sailTurnToward', 'sailApproachSpeed',
-    'sailPushOutOfCircles', 'sailClampToSea', 'sailClampToArea', 'sailDistanceToSegment',
+    'sailPushOutOfCircles', 'sailClampToSea', 'sailClampToArea',
     'sailWhirlpoolAt', 'sailWhirlpoolInitialState', 'sailWhirlpoolStep', 'sailWhirlpoolBoostMult', 'sailRollDriftReward', 'sailPickDriftRespawn',
     'sailWakeFade', 'sailBoostFxStep', 'sailBoostFov', 'sailBoostWakeFade',
     'isSailingFeatureOn', 'isSailingUnlocked', 'sailIsStageUnlocked', 'sailIsAreaOpen',
@@ -147,6 +147,14 @@ const sailCtx = runBundle([
   isEventStageUnlocked: () => false,
 });
 const S = (expr) => vm.runInContext(expr, sailCtx);
+// 点と線分の距離 (テスト側の幾何ヘルパー。ゲーム本体では使わない)
+const segDistPt = (x, z, x1, z1, x2, z2) => {
+  const dx = x2 - x1, dz = z2 - z1;
+  const lenSq = dx * dx + dz * dz;
+  let t = lenSq > 0 ? ((x - x1) * dx + (z - z1) * dz) / lenSq : 0;
+  t = Math.max(0, Math.min(1, t));
+  return Math.hypot(x - (x1 + dx * t), z - (z1 + dz * t));
+};
 
 // --- 2026/12/08: 海域拡大・岩礁・船体ダメージ ---
 // 2026/12/09 変更: 島同士の間隔を広げた (半径215→365、配置は中心から1.7倍)
@@ -220,7 +228,7 @@ check('岩礁の見た目は主岩＋副岩で、沈み込みは浅い (-0.15r�
   const HUB_R = S('SAIL_HUB_KEEP_OUT');
   const dist = (ax, az, bx, bz) => Math.hypot(ax - bx, az - bz);
   const dockOf = (p) => S(`sailDockPoint(SAIL_PORTS.find(q => q.stageNo === ${p.stageNo}))`);
-  const segDist = (r, a, b) => S(`sailDistanceToSegment(${r.x}, ${r.z}, ${a.x}, ${a.z}, ${b.x}, ${b.z})`);
+  const segDist = (r, a, b) => segDistPt(r.x, r.z, a.x, a.z, b.x, b.z);
   const bad = [];
   for (const r of rocks) {
     const tag = `岩(${r.x},${r.z})海域${r.areaId}`;
@@ -539,7 +547,7 @@ check('渦潮: 他海域の渦は効かない', S('sailWhirlpoolAt(-73, -90, 2, 
     // 隙間幅: 中心線から最も近い岩までの空き×2
     let minClear = Infinity;
     for (const r of rocks.filter((q) => q.areaId === c.areaId)) {
-      const d = S(`sailDistanceToSegment(${r.x}, ${r.z}, ${c.ax}, ${c.az}, ${c.bx}, ${c.bz})`);
+      const d = segDistPt(r.x, r.z, c.ax, c.az, c.bx, c.bz);
       if (d < 30) minClear = Math.min(minClear, d - r.r);
     }
     if (!(minClear * 2 >= BOAT_R * 2.5)) bad.push(`${tag} 隙間が狭すぎる (空き${(minClear * 2).toFixed(2)})`);
@@ -605,9 +613,11 @@ check('海流の配線は残っていない', !sailing.includes('sailCurrentPush
   const R = 13; // SAIL_PROMPT_RADIUS (岸からの距離)
   const dist = (ax, az, bx, bz) => Math.hypot(ax - bx, az - bz);
   check('上陸確認の半径は13 (岸からの距離)', sailing.includes('const SAIL_PROMPT_RADIUS = 13;'));
+  // 2026/12/10 変更(実機指摘): 判定は sailPromptEvaluate へ寄せた。岸からの距離で判定する形は同じ
   check('上陸確認は岸からの距離で判定する (桟橋の点ではない)',
-    /targetShoreDist = Math\.hypot\(bx - port\.x, bz - port\.z\) - port\.landRadius;/.test(sailing)
-    && /const atPort = !atHome && !atFish && target !== null && targetShoreDist <= SAIL_PROMPT_RADIUS;/.test(sailing));
+    /const shoreDist = Math\.hypot\(bx - port\.x, bz - port\.z\) - port\.landRadius;/.test(sailing)
+    && /if \(shoreDist <= SAIL_PROMPT_RADIUS\) presentKeys\.push\(sailPromptKeyFor\(port\)\);/.test(sailing)
+    && sailing.includes('function sailPromptEvaluate('));
   check('出航直後は出航した港の上陸確認を出さない (離れれば通常どおり)',
     /if \(departurePort\) sailDeclinedKey = sailPromptKeyFor\(departurePort\);/.test(sailing));
   let overlap = [];
@@ -811,8 +821,10 @@ check('城(spire)の半径は9に拡大されている', S('SAIL_PORTS.filter(p 
   check('看板が拡大されている', sailingSrc.includes('sign.scale.setScalar(5.6)'));
   // 2026/12/10 実機指摘: 看板の文字が小さく結晶に隠れて読めなかった
   check('塔型島の看板も拡大されている', sailingSrc.includes('sign.scale.setScalar(5.4)'));
+  // 2026/12/10 変更(実機指摘: 接岸時に視界を塞ぐ): 配置は sailSignPlacement で横へずらす。高さ3.3は維持
   check('看板は結晶 (高さ約4.2) より上に読める高さにある',
-    (sailingSrc.match(/sign\.position\.set\(ux \* \(port\.landRadius \+ 0\.8\), 3\.3,/g) || []).length === 2);
+    (sailingSrc.match(/sign\.position\.set\(place\.x, 3\.3, place\.z\);/g) || []).length === 2
+    && sailingSrc.includes('function sailSignPlacement('));
   check('看板の柱が看板の高さまで届く', sailingSrc.includes('CylinderGeometry(0.14, 0.17, 3.4, 6)'));
   const scenerySrc = require('fs').readFileSync(require('path').join(__dirname, '..', 'js', 'models-scenery.ts'), 'utf8');
   check('看板の文字テクスチャが高解像度 (512x192)', scenerySrc.includes('canvas.width = 512; canvas.height = 192;'));

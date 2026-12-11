@@ -75,9 +75,9 @@ vm.createContext(compostContext);
 vm.runInContext(transformSync('island-compost.ts', compostSource).code, compostContext);
 const compost = (expr) => vm.runInContext(expr, compostContext);
 
-// (1) 丘の段階(5段階)は保存済み成長度から割り出せる
-check('丘の段階が5段階(0/1/3/6/10)で割り出せる',
-  [0, 1, 2, 3, 4].every((stage, i) => compost(`getCompostStage(${[0, 1, 3, 6, 10][i]})`) === stage));
+// (1) 堆肥の丘の段階判定は削除済み
+check('丘の段階判定 getCompostStage は削除済み',
+  compost(`typeof getCompostStage`) === 'undefined');
 
 // (2) 素材を付与できて料理の材料として見える
 compost(`restoreCompostSaveState({ growth: 6, berries: 1, nuts: 0 })`);
@@ -88,8 +88,8 @@ check('素材が料理の画面で見える数として返る',
   harvest.vegetable === 3 && harvest.herb === 2 && harvest.berries === 1 && harvest.nuts === 0 && harvest.melon === 0);
 check('やさいの付与でやさいスープの解放が呼ばれる',
   unlockCalls.some(([name]) => name === 'やさいスープ'));
-check('素材の付与で丘の成長は増えない',
-  compost(`getCompostSaveState().growth`) === 6 && compost(`getCompostStage()`) === 3);
+check('素材の付与でセーブ状態は在庫だけになる (growth は残らない)',
+  JSON.stringify(compost(`getCompostSaveState()`)) === JSON.stringify({ berries: 1, nuts: 0 }));
 
 // (3) 素材のセーブ・復元と旧セーブ互換
 compost(`restoreFieldSaveState({ crop: 'nuts', vegetable: 5, herb: 2, melon: 1 })`);
@@ -105,8 +105,8 @@ check('セーブに素材の項目(field)が任意項目として追加されて
   saveSource.includes('field?: FieldSaveState') && saveSource.includes('getFieldSaveState()')
   && saveSource.includes('restoreFieldSaveState(data.field'));
 check('堆肥の丘は削除された (景色も当たり判定も出さない)',
-  compostSource.includes('堆肥の丘は要素ごと消した')
-  && !compostSource.includes('islandScene.add(compostHill)')
+  !compostSource.includes('compostHill')
+  && !compostSource.includes('getCompostStage')
   && !compostSource.includes("registerIslandDynamicObstacle('compost-field'"));
 check('畑・おまつりの入口がHTMLとメニューに残っていない',
   !html.includes('id="field-modal"') && !html.includes('id="btn-open-field"') && !html.includes('id="btn-open-festival"')

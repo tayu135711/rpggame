@@ -190,7 +190,6 @@ interface SaveData {
   // 2026/12/03 追加(小バグ29): 「あとで」で閉じた日(JSTの日付)。同じ日の再表示を抑える。
   loginBonusDismissedDate?: string;
   // 2026/12/03 追加(小バグS10): 緊急食のクールダウン(最後に渡した時刻)。今まで localStorage の別キーにあった。
-  emergencyFoodLastAt?: number;
   // 2026/10/13 追加: 魚の種別在庫。旧セーブには無いので任意項目(フォールバックはfishFoodCount→アジ換算)
   fishInventory?: Record<string, number>;
   // 2026/10/13 追加: 魚1匹ずつの傷みの進み(ageMs)と冷蔵庫に入れたか(cold)。
@@ -204,7 +203,6 @@ interface SaveData {
   fishingRodTier: number;
   baitCount: number;
   dailyQuizCount: number;
-  dailyQuizResetAt: number;
   // 2026/12/03 追加(小バグS9): 豆知識クイズのリセット日(JSTの日付)。経過時間(1時間=1日)から日付キーへ統一。
   dailyQuizDayKey?: string;
   discoveredMonsters: string[];
@@ -573,10 +571,10 @@ const SAVE_KNOWN_FIELDS = new Set<string>([
   'stamina', 'lastStaminaTick', 'pendingFoodPoisons',
   'fishCount', 'fishFoodCount',
   'loginBonusLastDate', 'loginBonusClaimedDays', 'loginBonusCyclesCompleted',
-  'loginBonusDismissedDate', 'emergencyFoodLastAt',
+  'loginBonusDismissedDate',
   'fishInventory', 'nutrientBuffer', 'eatenBonus', 'fishStock',
   'takeoAffinity', 'takeoRecruited', 'fishingRodTier', 'baitCount',
-  'dailyQuizCount', 'dailyQuizResetAt', 'dailyQuizDayKey',
+  'dailyQuizCount', 'dailyQuizDayKey',
   'discoveredMonsters', 'caughtMonsters', 'seenEvolvedMonsters',
   'discoveredWeaknesses', 'eatenMonsters', 'caughtCounts',
   'loreMaxLevels', 'loreBossDefeatCounts', 'clearedCorridors',
@@ -669,7 +667,6 @@ function buildSaveData(): SaveData {
     // 2026/12/03 追加(小バグ29): 「あとで」で閉じた日
     loginBonusDismissedDate: (typeof loginBonusDismissedDate === 'string') ? loginBonusDismissedDate : '',
     // 2026/12/03 追加(小バグS10): 緊急食のクールダウン(最後に渡した時刻)
-    emergencyFoodLastAt: (typeof emergencyFoodLastAt === 'number' && Number.isFinite(emergencyFoodLastAt)) ? emergencyFoodLastAt : 0,
     // 2026/10/13 追加: 魚の種別在庫
     fishInventory:  (typeof fishInventory !== 'undefined') ? { ...fishInventory } : {},
     nutrientBuffer: (typeof nutrientBuffer !== 'undefined') ? [...nutrientBuffer] : [],
@@ -686,7 +683,6 @@ function buildSaveData(): SaveData {
     baitCount:      (typeof baitCount === 'number') ? baitCount : 0,
     // 2026/08/05 追加: どうぐやの豆知識クイズ(1日の挑戦回数制限)
     dailyQuizCount:   (typeof dailyQuizCount === 'number') ? dailyQuizCount : 0,
-    dailyQuizResetAt: (typeof dailyQuizResetAt === 'number') ? dailyQuizResetAt : Date.now(),
     // 2026/12/03 追加(小バグS9): 豆知識クイズのリセット日(JSTの日付)
     dailyQuizDayKey: (typeof dailyQuizDayKey === 'string') ? dailyQuizDayKey : '',
 
@@ -739,7 +735,7 @@ function buildSaveData(): SaveData {
     dexCoinBonusMult:  (typeof dexCoinBonusMult === 'number') ? dexCoinBonusMult : 1,
     dexCompletedAt:    (typeof dexCompletedAt === 'string') ? dexCompletedAt : null,
     cooking: (typeof window.getCookingSaveState === 'function') ? window.getCookingSaveState() : { cookedMeals: [], activeMealName: null },
-    compost: (typeof window.getCompostSaveState === 'function') ? window.getCompostSaveState() : { growth: 0, berries: 0, nuts: 0 },
+    compost: (typeof window.getCompostSaveState === 'function') ? window.getCompostSaveState() : { berries: 0, nuts: 0 },
     field: (typeof window.getFieldSaveState === 'function') ? window.getFieldSaveState() : { vegetable: 0, herb: 0, melon: 0 },
     festivalFruitsConverted: festivalFruitsConverted,
     // 2026/12/06 追加(船移動): 発見した島の記録 (任意項目。航行中の状態は保存しない)
@@ -958,7 +954,8 @@ function migrateSaveData(data: SaveData): SaveData {
     if (data.compost && !data.festival?.migratedHarvest) {
       const berries = Math.max(0, Math.floor(Number(data.compost.berries) || 0));
       const nuts = Math.max(0, Math.floor(Number(data.compost.nuts) || 0));
-      const growth = Math.max(0, Math.floor(Number(data.compost.growth) || 0));
+      // growth は削除済みの丘の項目。v2以前の旧セーブにだけ残るため any 経由で読む
+      const growth = Math.max(0, Math.floor(Number((data.compost as any).growth) || 0));
       if (berries > 0 || nuts > 0 || growth > 0) {
         if (!data.festival) {
           data.festival = { day: '', servedToday: [], totalServed: 0, claimedStamps: [] };
@@ -1436,7 +1433,6 @@ function loadGame(showMsg: boolean = true): boolean {
       loginBonusCyclesCompleted = 1;
     }
   }
-  if (typeof emergencyFoodLastAt !== 'undefined') emergencyFoodLastAt = (typeof data.emergencyFoodLastAt === 'number' && Number.isFinite(data.emergencyFoodLastAt)) ? Math.max(0, data.emergencyFoodLastAt) : 0;
   // 2026/12/03 追加(島の拡張D): 旧セーブには無いので無ければ0(未購入)扱い。
   if (typeof islandExpansionLevel !== 'undefined') islandExpansionLevel = (typeof data.islandExpansionLevel === 'number') ? Math.max(0, Math.min(3, data.islandExpansionLevel)) : 0;
   // 2026/10/13 追加: 魚の種別在庫を復元。旧セーブには fishInventory が無いので、
@@ -1502,7 +1498,6 @@ function loadGame(showMsg: boolean = true): boolean {
   window.baitCount      = (typeof baitCount !== 'undefined') ? baitCount : 0;
   // --- どうぐやの豆知識クイズ (2026/08/05 追加) ---
   if (typeof dailyQuizCount !== 'undefined') dailyQuizCount = Math.max(0, Math.floor(numOr(data.dailyQuizCount, 0)));
-  if (typeof dailyQuizResetAt !== 'undefined') dailyQuizResetAt = numOr(data.dailyQuizResetAt, Date.now());
   if (typeof dailyQuizDayKey !== 'undefined') dailyQuizDayKey = (typeof data.dailyQuizDayKey === 'string') ? data.dailyQuizDayKey : '';
 
   // 2026/08/04 追加: モンスター図鑑(17シート参照)

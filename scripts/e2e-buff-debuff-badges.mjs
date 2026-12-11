@@ -98,18 +98,26 @@ async function bootToIsland(page) {
   await ev(() => document.getElementById('btn-title-new')?.click()).catch(() => {});
   await page.waitForFunction(() => typeof window.renderPartyRoster === 'function' && typeof ENEMY_TYPES !== 'undefined', null, { timeout: 300000 }).catch(() => {});
   await sleep(800);
-  for (let i = 0; i < 1200; i++) {
-    const st = await ev(() => {
-      const start = document.getElementById('btn-appearance-start');
-      const rect = start?.getBoundingClientRect();
-      return {
-        confirm: window.confirmDialogOpen === true,
-        startReady: !!start && !!rect && rect.width > 0 && rect.height > 0 && getComputedStyle(start).display !== 'none',
-      };
-    }).catch(() => ({ confirm: false, startReady: false }));
-    if (st.startReady) break;
-    if (st.confirm) await ev(() => document.getElementById('btn-generic-confirm-yes')?.click()).catch(() => {});
-    await sleep(500);
+  {
+    const tA = Date.now();
+    let lastLogA = 0;
+    for (;;) {
+      if (Date.now() - tA > 600000) throw new Error('appearance 画面にならない');
+      const st = await evT(page, () => {
+        const start = document.getElementById('btn-appearance-start');
+        const rect = start?.getBoundingClientRect();
+        return {
+          confirm: window.confirmDialogOpen === true,
+          startReady: !!start && !!rect && rect.width > 0 && rect.height > 0 && getComputedStyle(start).display !== 'none',
+          titleNew: !!document.getElementById('btn-title-new'),
+        };
+      }, null, 30000).catch(() => ({ confirm: false, startReady: false, titleNew: false }));
+      if (Date.now() - lastLogA > 30000) { lastLogA = Date.now(); console.log(`  [boot] appearance-wait ${Math.round((Date.now() - tA) / 1000)}s ${JSON.stringify(st)}`); }
+      if (st.startReady) break;
+      if (st.confirm) await ev(() => document.getElementById('btn-generic-confirm-yes')?.click()).catch(() => {});
+      else if (st.titleNew) await ev(() => document.getElementById('btn-title-new')?.click()).catch(() => {});
+      await sleep(500);
+    }
   }
   await ev(() => document.getElementById('btn-appearance-start')?.click()).catch(() => {});
   const t0 = Date.now();

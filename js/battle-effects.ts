@@ -2241,21 +2241,29 @@ function setChargeGlow(mesh: BattleObject3DLike, on: boolean, element?: string |
   const color = (element && ELEMENT_EFFECT_COLORS[element]) || 0xffe066;
   const group: BattleObject3DLike = markBattleTransient(new THREE.Group());
   const ring = new THREE.Mesh(
-    new THREE.RingGeometry(0.46, 0.62, 28),
-    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false }),
+    new THREE.RingGeometry(0.50, 0.82, 32),
+    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false }),
   );
   ring.rotation.x = -Math.PI / 2;
   ring.position.y = 0.03;
   group.add(ring);
+  // 外へ広がって消える脈動の輪。ためていることが遠目でも分かるようにする
+  const ring2 = new THREE.Mesh(
+    new THREE.RingGeometry(0.56, 0.72, 32),
+    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.4, side: THREE.DoubleSide, depthWrite: false }),
+  );
+  ring2.rotation.x = -Math.PI / 2;
+  ring2.position.y = 0.04;
+  group.add(ring2);
   const shell = new THREE.Mesh(
-    new THREE.SphereGeometry(0.62, 14, 10),
-    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.10, depthWrite: false }),
+    new THREE.SphereGeometry(0.72, 14, 10),
+    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.16, depthWrite: false }),
   );
   shell.position.y = 0.55;
   group.add(shell);
   if (bScene) bScene.add(group);
   mesh.userData.chargeGlow = {
-    group, ring, shell, color,
+    group, ring, ring2, shell, color,
     start: battleNow(), lastSpawn: 0, lastPulseSound: 0, pulseStep: 0,
     particles: [] as BattleObject3DLike[],
     entity: chargeGlowEntityFor(mesh),
@@ -2274,16 +2282,21 @@ function updateChargeGlowForMesh(mesh: BattleObject3DLike): void {
   const elapsed = (now - g.start) / 1000;
   const pulse = 0.5 + 0.5 * Math.sin(elapsed * 6.2);
   g.group.position.copy(mesh.position);
-  g.ring.scale.setScalar(1 + pulse * 0.16);
-  g.ring.material.opacity = 0.45 + pulse * 0.35;
-  g.shell.scale.setScalar(1 + pulse * 0.10);
-  g.shell.material.opacity = 0.07 + pulse * 0.08;
+  g.ring.scale.setScalar(1 + pulse * 0.22);
+  g.ring.material.opacity = 0.62 + pulse * 0.33;
+  if (g.ring2) {
+    const wave = (elapsed * 0.85) % 1;
+    g.ring2.scale.setScalar(1 + wave * 0.95);
+    g.ring2.material.opacity = 0.42 * (1 - wave);
+  }
+  g.shell.scale.setScalar(1 + pulse * 0.12);
+  g.shell.material.opacity = 0.12 + pulse * 0.12;
   // 光の粒が外から中心へ集まる
-  if (now - g.lastSpawn > 110 && g.particles.length < 22) {
+  if (now - g.lastSpawn > 90 && g.particles.length < 26) {
     g.lastSpawn = now;
     for (let i = 0; i < 2; i++) {
       const p = new THREE.Mesh(
-        new THREE.SphereGeometry(0.032, 6, 6),
+        new THREE.SphereGeometry(0.046, 6, 6),
         new THREE.MeshBasicMaterial({ color: g.color, transparent: true, opacity: 0.95, depthWrite: false }),
       );
       const a = Math.random() * Math.PI * 2;
@@ -2348,8 +2361,8 @@ function updateChargeStartMotionForMesh(mesh: BattleObject3DLike): void {
   if (t >= 1) { delete mesh.userData.chargeStartAnim; return; }
   const crouch = t < 0.35 ? Math.sin((t / 0.35) * Math.PI * 0.5) : 1 - (t - 0.35) * 0.35;
   const raise = t < 0.35 ? 1 - Math.pow(1 - t / 0.35, 2) : 1;
-  mesh.scale.set(mesh.scale.x * (1 + crouch * 0.05), mesh.scale.y * (1 - crouch * 0.09), mesh.scale.z * (1 + crouch * 0.05));
-  mesh.position.y -= crouch * 0.03;
+  mesh.scale.set(mesh.scale.x * (1 + crouch * 0.07), mesh.scale.y * (1 - crouch * 0.12), mesh.scale.z * (1 + crouch * 0.07));
+  mesh.position.y -= crouch * 0.04;
   if (t >= 0.35) mesh.position.x += Math.sin(t * 160) * 0.01 * (t - 0.35);
   const parts: MotionPart[] | undefined = mesh.userData.motionParts;
   if (parts) {

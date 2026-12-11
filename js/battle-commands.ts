@@ -560,6 +560,30 @@ function getSkillTargetLabel(skill: SkillDef): string {
 window.getSkillTargetLabel = getSkillTargetLabel;
 
 /**
+ * 2026/12/11 追加(確率表示・ユーザー要望): とくぎパネルに出す付与確率の短い表示。
+ * 数字は判定と同じ定義 (config.ts の formatSkillProcLabel /
+ * formatUltimateProcLabel) から取る。専用装備の上乗せ (もちもちお守り・
+ * あんこの手裏剣) は実際の判定と同じ applySignatureSkillAdjust を通すため、
+ * 装備で確率が上がったぶんも表示に反映される。
+ * 仲間になったボスの必殺技 (第1のとくぎ) は typeRef 側の確率を出す。
+ * 協力では必殺の追加効果が無い (スナップショットの技だけが判定される) ため、
+ * 協力の味方には技定義側の確率だけを出す。
+ */
+function getSkillPanelProcLabel(fighter: Fighter, skill: SkillDef, isUltimate: boolean): string {
+  if (isUltimate && !(fighter as any).isCoopFighter) {
+    return (typeof window.formatUltimateProcLabel === 'function')
+      ? window.formatUltimateProcLabel(fighter.typeRef as Record<string, unknown>)
+      : '';
+  }
+  const effSkill: SkillDef = (typeof applySignatureSkillAdjust === 'function')
+    ? applySignatureSkillAdjust(fighter, skill) : skill;
+  return (typeof window.formatSkillProcLabel === 'function')
+    ? window.formatSkillProcLabel(effSkill)
+    : '';
+}
+window.getSkillPanelProcLabel = getSkillPanelProcLabel;
+
+/**
  * 2026/12/03 追加(da): とくぎパネルの表示上書き。ボス級の仲間の第2のとくぎ(属性とくぎ)を
  * 使うときだけセットする。パネルの選択リストで第1のとくぎ(必殺技)を選び直すと null に戻る。
  */
@@ -593,11 +617,14 @@ function renderSkillChoiceList(): void {
     const cost = c.skill.mpCost || 0;
     const short = (fighter.mp || 0) < cost;
     const selected = c.isSecond ? !!skillPanelSkillOverride : !skillPanelSkillOverride;
+    // 2026/12/11 追加(確率表示): 選ぶ前に付与確率が分かるよう行にも出す
+    const procLabel = getSkillPanelProcLabel(fighter, c.skill, !c.isSecond);
     return `<button type="button" class="btn skill-choice-btn${selected ? ' selected' : ''}${short ? ' mp-short' : ''}" data-skill-choice="${c.isSecond ? 'second' : 'primary'}" aria-pressed="${selected ? 'true' : 'false'}">`
       + `<span class="skill-choice-mark" aria-hidden="true">▶</span>`
       + `<span class="skill-choice-tag">${c.tag}</span>`
       + `<span class="skill-choice-name">${escapeHtml(c.skill.name)}</span>`
       + `<span class="skill-choice-target">${getSkillTargetLabel(c.skill)}</span>`
+      + (procLabel ? `<span class="skill-choice-proc">${escapeHtml(procLabel)}</span>` : '')
       + `<span class="skill-choice-mp">MP ${cost}</span>`
       + `</button>`;
   }).join('');
@@ -625,7 +652,13 @@ function renderSkillPanel(): void {
   const turnNote = countsCastTurn ? ' ※つかったターンも 数えるよ' : '';
   // 2026/12/09 修正(実機動画の指摘対応): 「【対象：〇〇】」の途中で折り返さないよう、
   // 対象の部分だけ改行しない span に入れる
-  if (skillPanelDescEl) skillPanelDescEl.innerHTML = `${escapeHtml(skill.desc || '')}${escapeHtml(turnNote)}<span class="skill-target-tag">【対象：${escapeHtml(targetLabel)}】</span>`;
+  // 2026/12/11 追加(確率表示・ユーザー要望): 確率で効く技は対象の右に
+  // 付与確率を短く出す (【40%】【対象ごとに 85%】【必中】等)。
+  // 説明文の確率の記述はそのまま残し、こちらは一目で分かる要約にする。
+  const isUltimateSkill = !skillPanelSkillOverride && !!(activeFighter.typeRef && activeFighter.typeRef.bodySlam);
+  const procLabel = getSkillPanelProcLabel(activeFighter, skill, isUltimateSkill);
+  const procTag = procLabel ? `<span class="skill-proc-tag">${escapeHtml(procLabel)}</span>` : '';
+  if (skillPanelDescEl) skillPanelDescEl.innerHTML = `${escapeHtml(skill.desc || '')}${escapeHtml(turnNote)}<span class="skill-target-tag">【対象：${escapeHtml(targetLabel)}】</span>${procTag}`;
   if (skillPanelMpEl) skillPanelMpEl.textContent = `ひつようMP: ${mpCost} (のこりMP: ${Math.floor(activeFighter.mp || 0)})`;
   if (btnSkillUse) btnSkillUse.disabled = notEnoughMp;
   // 2026/12/04 追加: 技が2つある仲間では、パネル上部の選択リストもあわせて描き直す

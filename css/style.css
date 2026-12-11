@@ -10119,6 +10119,26 @@ body:has(#battle-overlay[style*="flex"]) #toast {
   white-space: nowrap;
 }
 
+/* 2026/12/11 追加(確率表示): 「【対象：〇〇】」の右に出す付与確率。
+   対象表示と区別できるようプラム色の太字にし、途中で折り返さない */
+.skill-proc-tag {
+  white-space: nowrap;
+  font-weight: 900;
+  color: var(--plum);
+}
+
+/* 2026/12/11 追加(確率表示): 選択リストの行に出す付与確率 */
+.skill-choice-proc {
+  font-size: var(--fs-xs);
+  font-weight: 900;
+  color: var(--plum);
+  white-space: nowrap;
+}
+
+.skill-choice-btn.selected .skill-choice-proc {
+  color: var(--white);
+}
+
 #skill-panel-mp {
   font-size: var(--fs-xs);
   font-weight: 700;

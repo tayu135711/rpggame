@@ -40,15 +40,23 @@ function extractFunction(text, signature) {
   const lines = text.split('\n');
   const start = lines.findIndex((l) => l.includes(signature));
   if (start < 0) return null;
+  // 署名が複数行で型注釈に { } を含む場合があるため、本体の開き括弧
+  // (行末の「) {」や「): 型 {」) から数え始める (2026/12/11 確率表示の関数対応)
+  let bodyStart = -1;
+  for (let i = start; i < Math.min(lines.length, start + 6); i++) {
+    if (/\)\s*(:[^{]+)?\{\s*$/.test(lines[i])) { bodyStart = i; break; }
+  }
+  if (bodyStart < 0) return null;
   let depth = 0;
-  let end = start;
-  for (let i = start; i < lines.length; i++) {
+  let end = bodyStart;
+  for (let i = bodyStart; i < lines.length; i++) {
     const line = lines[i];
     for (const ch of line) {
       if (ch === '{') depth++;
       if (ch === '}') depth--;
     }
-    if (i > start && depth <= 0) { end = i; break; }
+    end = i;
+    if (depth <= 0) break;
   }
   return lines.slice(start, end + 1).join('\n');
 }
@@ -119,12 +127,24 @@ const ctx = vm.createContext({
   btnSkillUse,
 });
 
+const configSrc = fs.readFileSync(path.join(root, 'js', 'config.ts'), 'utf8');
 const parts = [
   'let activeFighter = null;',
+  'const ULTIMATE_DEBUFF_CHANCE = 0.5;',
+  'const ULTIMATE_BIND_CHANCE = 0.6;',
+  extractFunction(configSrc, 'function skillProcPct'),
+  extractFunction(configSrc, 'function getSkillProcEntries'),
+  extractFunction(configSrc, 'function formatSkillProcEntry'),
+  extractFunction(configSrc, 'function formatSkillProcLabel'),
+  extractFunction(configSrc, 'function getUltimateProcEntries'),
+  extractFunction(configSrc, 'function formatUltimateProcLabel'),
+  'window.formatSkillProcLabel = formatSkillProcLabel;',
+  'window.formatUltimateProcLabel = formatUltimateProcLabel;',
   extractFunction(lifecycleSrc, 'function escapeHtml'),
   extractFunction(commandsSrc, 'function getFighterSkillInfo'),
   extractFunction(commandsSrc, 'function getFighterSecondSkillInfo'),
   extractFunction(commandsSrc, 'function getSkillTargetLabel'),
+  extractFunction(commandsSrc, 'function getSkillPanelProcLabel'),
   (commandsSrc.match(/let skillPanelSkillOverride[^;]*;/) || [null])[0],
   extractFunction(commandsSrc, 'function renderSkillChoiceList'),
   extractFunction(commandsSrc, 'function renderSkillPanel'),
@@ -144,7 +164,7 @@ const api = vm.runInContext(
 // ボス級の仲間(捕獲したボス: bodySlam あり)。必殺技は moveName、属性とくぎは火のだいばくはつ
 const bossAlly = {
   name: 'カニロード', element: 'fire', level: 20, mp: 30,
-  typeRef: { name: 'カニロード', bodySlam: true, moveName: 'カニロード・スマッシュ', ultimateDesc: 'てき ぜんいんに必殺の全体こうげき' },
+  typeRef: { name: 'カニロード', bodySlam: true, moveName: 'カニロード・スマッシュ', ultimateEffect: 'debuff', ultimateDesc: 'てき ぜんいんに必殺の全体こうげき' },
 };
 // ふつうの仲間(技は1つだけ)
 const normalAlly = {
@@ -200,6 +220,25 @@ api.__setActiveFighter(normalAlly);
 api.renderSkillPanel();
 check('ふつうの仲間では選択リストが出ない', skillPanelListEl.style.display === 'none' && skillPanelListEl.innerHTML === '');
 check('ふつうの仲間は従来どおり自分の技が表示される', skillPanelNameEl.textContent === 'みずでっぽう');
+check('確率の無い技には確率タグが出ない', !skillPanelDescEl.innerHTML.includes('skill-proc-tag'));
+
+// 8) 確率で効く技は選ぶ前に確率が分かる (2026/12/11 ユーザー要望)
+api.__resetOverride();
+api.__setActiveFighter(bossAlly);
+api.renderSkillPanel();
+check('必殺の詳細に【対象ごとに 50%】が出る', skillPanelDescEl.innerHTML.includes('skill-proc-tag') && skillPanelDescEl.innerHTML.includes('【対象ごとに 50%】'), skillPanelDescEl.innerHTML);
+check('選択リストの必殺行に確率が出る', skillPanelListEl.innerHTML.includes('skill-choice-proc') && skillPanelListEl.innerHTML.includes('【対象ごとに 50%】'));
+skillPanelListEl._buttons[1].click();
+check('確率の無い属性とくぎの詳細には確率タグが出ない', !skillPanelDescEl.innerHTML.includes('skill-proc-tag'), skillPanelDescEl.innerHTML);
+const debuffAlly = {
+  name: 'ぶどう妖精トリオ', element: 'dark', level: 20, mp: 30,
+  typeRef: { name: 'ぶどう妖精トリオ' },
+  skillProfile: { role: 'debuff', name: 'ぶどうミスト', desc: '95%の確率で 敵1体の こうげき力を 下げる。35%の確率で こんらんさせることもある', mpCost: 7, atkDebuffMult: 0.7, debuffTurns: 2, hitRate: 0.95, target: 'single', confuseChance: 0.35, confuseTurns: 2 },
+};
+api.__resetOverride();
+api.__setActiveFighter(debuffAlly);
+api.renderSkillPanel();
+check('デバフ技の詳細に【95%】【こんらん 35%】が出る', skillPanelDescEl.innerHTML.includes('【95%】【こんらん 35%】'), skillPanelDescEl.innerHTML);
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

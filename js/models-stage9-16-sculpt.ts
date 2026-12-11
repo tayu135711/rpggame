@@ -119,14 +119,15 @@
     const nori = material(0x172d26,0.82);
     mesh(g,new T.SphereGeometry(1,18,14),nori,[0,0.42,0.53],[0,0,0],[0.31,0.2,0.055]);
     for(let i=0;i<18;i++){const x=((i%6)-2.5)*0.075;const y=0.62+Math.floor(i/6)*0.055;orb(g,0xffffff,[x,y,0.53],[0.012,0.018,0.009],0.3);}
-    orb(g,0xb82e46,[0.5,0.88,0.54],[0.12,0.09,0.11],0.28);
+    // 2026/12/11 修正: 頬の赤い丸が間の抜けた印象だったため、帯の宝玉へ移した。
+    orb(g,0xb82e46,[0.52,0.6,0.55],[0.1,0.08,0.09],0.28);
     // 三角の帯(本体と同じ向き。頂点が海苔の帯の頂点にそろう)。
     mesh(g,new T.TorusGeometry(1.25,0.018,8,3),material(0xd9b86a,0.38,0.3),[0,0.48,0],[Math.PI/2,0,Math.PI/6]);
-    if(!opts?.ally) orb(g,0x2a1820,[0.45,0.68,0.54],[0.035,0.035,0.018],0.3);
+    if(!opts?.ally) orb(g,0x2a1820,[-0.52,0.6,0.55],[0.035,0.035,0.018],0.3);
   });
   // 2026/12/03 修正(du): 帯を三角にして海苔の帯(y=0.6で半径1.167)に巻く。宝珠を正面に出す。
   // トゲはy=1.08で口・ひげ・目に重なるので外す。R=1.08だと海苔の帯の中に入るので1.25にする。
-  wrap('buildOnigiriLordEvolved', g => { mesh(g,new T.TorusGeometry(1.25,0.025,8,3),material(0xf2d58a,0.38,0.3),[0,0.6,0],[Math.PI/2,0,Math.PI/6]); orb(g,0xff6576,[0.55,1.18,0.54],[0.1,0.1,0.1],0.22); });
+  wrap('buildOnigiriLordEvolved', g => { mesh(g,new T.TorusGeometry(1.25,0.025,8,3),material(0xf2d58a,0.38,0.3),[0,0.6,0],[Math.PI/2,0,Math.PI/6]); orb(g,0xff6576,[0.58,0.62,0.55],[0.09,0.09,0.09],0.22); });
 
   // STAGE 12 — chestnut rider / mimic / bog creature.
   wrap('buildChestnutRiderBoss', (g,opts) => {

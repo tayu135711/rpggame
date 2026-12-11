@@ -3712,7 +3712,7 @@ async function coopPlayFighterAttack(ev: CoopEvent): Promise<void> {
   }
   if (ev.element && typeof w.spawnElementEffect === 'function') w.spawnElementEffect(targetMesh, ev.element, { sourceMesh: model });
   if (typeof w.showDamagePopup === 'function') {
-    w.showDamagePopup(amount, !!(ev.weak || ev.crit), false, 'enemy', !!ev.crit, targetMesh);
+    w.showDamagePopup(amount, !!(ev.weak || ev.crit), false, 'enemy', !!ev.crit, targetMesh, false, '', '', !ev.shieldHit && enemy.hp <= 0);
   }
   if (ev.shieldHit) {
     coopLog(`<span class="coop-log-shield">シールドに ${amount} ダメージ${ev.weak ? '（弱点！）' : ''}${(ev.shieldAfter ?? 1) <= 0 ? ' シールドが割れた！' : ''}</span>`);
@@ -3756,7 +3756,7 @@ async function coopPlayEnemyAttack(ev: CoopEvent): Promise<void> {
   }
   if (ev.element && typeof w.spawnElementEffect === 'function') w.spawnElementEffect(allyModel, ev.element, { sourceMesh: mesh });
   if (typeof w.showDamagePopup === 'function') {
-    w.showDamagePopup(amount, false, false, 'ally', false, allyModel);
+    w.showDamagePopup(amount, false, false, 'ally', false, allyModel, false, '', '', fighter.hp <= 0);
   }
   if (typeof w.logDamage === 'function') w.logDamage(fighter.name, amount, false);
   else coopLog(ev.text);

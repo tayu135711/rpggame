@@ -4088,8 +4088,8 @@ function coopGrantRewards(bossKey: string): string[] {
     ? (bossKey === 'easy' ? 0 : bossKey === 'normal' ? 0.25 : bossKey === 'hard' ? 0.5 : 0.75)
     : 0.15;
   if (Math.random() < equipChance) {
-    const equipName = coopGrantStar5Equip();
-    if (equipName) lines.push(`★5装備「${equipName}」を手に入れた！`);
+    const equipLine = coopGrantStar5Equip();
+    if (equipLine) lines.push(equipLine);
   }
   if (firstClear && bossKey === 'easy') {
     // かんたん初回は家具がもらえる(金の宝箱と同じ抽選で未所持優先)
@@ -4125,16 +4125,31 @@ function coopGrantRewards(bossKey: string): string[] {
   return lines;
 }
 
+/**
+ * 2026/12/11 修正(重複付与): 星5は未所持を優先し、3種とも所持済みなら
+ * コイン5000に置換する(アリーナ節目報酬 onlineGrantArenaStar5 と同じ考え方)。
+ * 所持判定は ownsEquipNamed(所持リスト＋装備中)。戻り値は結果表示の1行
+ */
 function coopGrantStar5Equip(): string | null {
   const keys = ['manpukuHat', 'moistNecklace', 'stickyApron'];
-  const key = keys[Math.floor(Math.random() * keys.length)]!;
-  const create = (window as any).createEffectEquipItem;
+  const g: any = window as any;
+  const create = g.createEffectEquipItem;
   if (typeof create !== 'function') return null;
+  const unowned = keys.filter((key) => {
+    const def = (typeof g.getEffectEquipDef === 'function') ? g.getEffectEquipDef(key) : null;
+    const name = def && typeof def.name === 'string' ? def.name : '';
+    return !(name && typeof g.ownsEquipNamed === 'function' && g.ownsEquipNamed(name));
+  });
+  if (!unowned.length) {
+    if (typeof g.coins === 'number') g.coins += 5000;
+    return 'コイン 5000 を手に入れた！(★5装備は全種所持済みのため置換)';
+  }
+  const key = unowned[Math.floor(Math.random() * unowned.length)]!;
   try {
     const item = create(key);
     if (!item) return null;
-    if (Array.isArray((window as any).playerEquipInventory)) (window as any).playerEquipInventory.push(item);
-    return item.name || key;
+    if (Array.isArray(g.playerEquipInventory)) g.playerEquipInventory.push(item);
+    return `★5装備「${item.name || key}」を手に入れた！`;
   } catch (err) {
     return null;
   }

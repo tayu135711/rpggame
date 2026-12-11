@@ -3449,7 +3449,25 @@ function sailChartLayoutLabels(
       const it = itemById.get(r.id)!;
       return Math.hypot(r.cx - it.defCx, r.cy - it.defCy);
     };
-    if (!mine.some(r => { const c = contribReal(r, r.cx, r.cy); return c.label > 0 || c.obstacle > 0; })
+    // 寄せ直しはラベル同士1px以上の隙間とアイコン接近なしを保つ
+    const hybridBad = (r: SailChartLabelPlacement): boolean =>
+      contrib(r, r.cx, r.cy).label > 0 || contribReal(r, r.cx, r.cy).obstacle > 0;
+    const scanZeroHybrid = (r: SailChartLabelPlacement, cap: number, maxMoved = Infinity): Array<{ cx: number; cy: number; moved: number }> => {
+      const b = bounds(r);
+      const item = itemById.get(r.id)!;
+      const list: Array<{ cx: number; cy: number; moved: number }> = [];
+      for (let gy = b.minCy; gy <= b.maxCy; gy += 1) {
+        for (let gx = b.minCx; gx <= b.maxCx; gx += 1) {
+          if (Math.hypot(gx - item.defCx, gy - item.defCy) >= maxMoved) continue;
+          if (contrib(r, gx, gy).label === 0 && contribReal(r, gx, gy).obstacle === 0) {
+            list.push({ cx: gx, cy: gy, moved: Math.hypot(gx - item.defCx, gy - item.defCy) });
+          }
+        }
+      }
+      list.sort((a, b2) => a.moved - b2.moved);
+      return list.slice(0, cap);
+    };
+    if (!mine.some(hybridBad)
       && mine.some(r => itemById.get(r.id)!.kind !== 'whirlpool' && movedOf(r) > 20)) {
       const order = [...mine].sort((a, b) => itemById.get(a.id)!.priority - itemById.get(b.id)!.priority);
       for (let round = 0; round < 2; round++) {
@@ -3457,10 +3475,10 @@ function sailChartLayoutLabels(
         for (const r of order) {
           // 渦潮は逃げた位置のままにする (島名が元の位置に近く残る形を保つ)
           if (itemById.get(r.id)!.kind === 'whirlpool') continue;
-          const cur = contribReal(r, r.cx, r.cy);
-          if (cur.label > 0 || cur.obstacle > 0) continue;
-          if (cur.moved <= 20) continue;
-          const cands = scanZeroRealPub(r, 1, 5, cur.moved - 0.5);
+          if (hybridBad(r)) continue;
+          const curMoved = movedOf(r);
+          if (curMoved <= 20) continue;
+          const cands = scanZeroHybrid(r, 5, curMoved - 0.5);
           if (cands.length) {
             applyPos(r, cands[0]!.cx, cands[0]!.cy);
             changed = true;
@@ -3473,25 +3491,27 @@ function sailChartLayoutLabels(
           const near: Array<{ cx: number; cy: number; moved: number }> = [];
           for (let gy = b.minCy; gy <= b.maxCy; gy += 1) {
             for (let gx = b.minCx; gx <= b.maxCx; gx += 1) {
-              if (Math.hypot(gx - item.defCx, gy - item.defCy) >= cur.moved - 0.5) continue;
-              const c = contribReal(r, gx, gy);
-              if (c.obstacle === 0) near.push({ cx: gx, cy: gy, moved: c.moved });
+              if (Math.hypot(gx - item.defCx, gy - item.defCy) >= curMoved - 0.5) continue;
+              if (contribReal(r, gx, gy).obstacle === 0) {
+                near.push({ cx: gx, cy: gy, moved: Math.hypot(gx - item.defCx, gy - item.defCy) });
+              }
             }
           }
           near.sort((a, b2) => a.moved - b2.moved);
           for (const cand of near.slice(0, 30)) {
             const blockers = mine.filter(o => o !== r
-              && rectOverlapArea(cand.cx - r.w / 2, cand.cy - r.h / 2, r.w, r.h, o) > 0);
+              && rectOverlapArea(cand.cx - r.w / 2 - 1, cand.cy - r.h / 2 - 1, r.w + 2, r.h + 2,
+                { x: o.x - 1, y: o.y - 1, w: o.w + 2, h: o.h + 2 }) > 0);
             if (!blockers.length || blockers.some(o => itemById.get(o.id)!.priority <= myPri)) continue;
             const saved = mine.map(o => ({ cx: o.cx, cy: o.cy }));
             applyPos(r, cand.cx, cand.cy);
             let ok = true;
             for (const o of blockers) {
-              const oc = scanZeroRealPub(o, 1, 1);
+              const oc = scanZeroHybrid(o, 1);
               if (!oc.length) { ok = false; break; }
               applyPos(o, oc[0]!.cx, oc[0]!.cy);
             }
-            if (ok && !mine.some(o => { const c = contribReal(o, o.cx, o.cy); return c.label > 0 || c.obstacle > 0; })) {
+            if (ok && !mine.some(hybridBad)) {
               changed = true;
               break;
             }

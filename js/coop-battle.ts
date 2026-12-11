@@ -2263,7 +2263,7 @@ function coopRenderLobbyEntry(body: HTMLElement): void {
   const codeInput = document.createElement('input');
   codeInput.type = 'text';
   codeInput.className = 'coop-code-input';
-  codeInput.placeholder = '部屋コード（4〜6文字）';
+  codeInput.placeholder = '部屋コード（6文字）';
   codeInput.maxLength = 6;
   codeInput.autocomplete = 'off';
   codeInput.setAttribute('aria-label', '部屋コード');
@@ -2656,11 +2656,11 @@ function coopBroadcastSettings(): void {
   coopSend({ kind: 'settings', format: coopSession.format, difficulty: coopSession.difficulty, bots: coopSession.bots });
 }
 
-// H-1: 部屋コードは6文字で発行する(発行集合は現行のまま)。参加受付は4〜6文字で、
+// H-1: 部屋コードは6文字で発行する(発行集合は現行のまま)。参加受付は6文字で、
 // 受付集合は発行集合より広く L も受ける(紛らわしい I・O・0・1 だけを除く)。
 const COOP_CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const COOP_CODE_ACCEPT_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-const COOP_CODE_ACCEPT_RE = /^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4,6}$/;
+const COOP_CODE_ACCEPT_RE = /^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}$/;
 const COOP_CODE_LENGTH = 6;
 
 function coopGenerateRoomCode(): string {
@@ -2686,12 +2686,12 @@ function coopCreateRoom(): void {
 
 /**
  * H-2: 手入力の部屋コード検証。大文字化してから、文字種(生成集合)と
- * 長さ(4〜6)を見る。不正なら理由を返し、送信前に表示する。
+ * 長さ(6文字)を見る。不正なら理由を返し、送信前に表示する。
  */
 function coopValidateRoomCode(raw: string): { ok: boolean; code: string; reason: string } {
   const code = String(raw || '').trim().toUpperCase();
-  if (code.length < 4 || code.length > 6) {
-    return { ok: false, code, reason: '部屋コードは4〜6文字で入力してください' };
+  if (code.length !== 6) {
+    return { ok: false, code, reason: '部屋コードは6文字で入力してください' };
   }
   if (!COOP_CODE_ACCEPT_RE.test(code)) {
     for (const ch of code) {
@@ -2699,7 +2699,7 @@ function coopValidateRoomCode(raw: string): { ok: boolean; code: string; reason:
         return { ok: false, code, reason: `「${ch}」は部屋コードに使えない文字です` };
       }
     }
-    return { ok: false, code, reason: '部屋コードは4〜6文字で入力してください' };
+    return { ok: false, code, reason: '部屋コードは6文字で入力してください' };
   }
   return { ok: true, code, reason: '' };
 }

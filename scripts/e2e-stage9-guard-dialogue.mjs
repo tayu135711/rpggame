@@ -246,19 +246,20 @@ async function winGuardBattle() {
     startBattle(seed);
   });
   await waitFor(() => typeof battleState !== 'undefined' && !!battleState, 120000, 'battle start');
-  await ev(() => { battleState.enemies.forEach(e => { e.hp = 1; }); });
   const t0 = Date.now();
   for (;;) {
     const s = await ev(() => {
       const b = document.getElementById('btn-normal-atk');
+      if (typeof battleState !== 'undefined' && battleState) battleState.enemies.forEach(e => { if (e.hp > 1) e.hp = 1; });
       return {
         inBattle: typeof battleState !== 'undefined' && !!battleState,
-        ready: !!b && b.offsetParent !== null && !b.disabled,
+        ready: !!b && !b.disabled,
         dlg: typeof dialogueOpen !== 'undefined' ? dialogueOpen : false,
+        enemies: (typeof battleState !== 'undefined' && battleState) ? battleState.enemies.map(e => e.hp) : [],
       };
-    }).catch(() => ({ inBattle: false, ready: false, dlg: false }));
+    }).catch(() => ({ inBattle: false, ready: false, dlg: false, enemies: [] }));
     if (!s.inBattle) return Date.now() - t0;
-    if (Date.now() - t0 > 300000) throw new Error('battle does not end');
+    if (Date.now() - t0 > 300000) throw new Error(`battle does not end: ${JSON.stringify(s)}`);
     if (s.dlg) { await ev(() => advanceDialogue()).catch(() => {}); await sleep(150); continue; }
     if (s.ready) { await ev(() => document.getElementById('btn-normal-atk')?.click()).catch(() => {}); }
     await sleep(400);
@@ -317,6 +318,8 @@ async function recoverToStage9() {
 }
 
 async function runGuard(n) {
+  // ブート時のリロード競合でタイトルが閉じていない場合があるため、ゲーム開始時と同じ後始末をする
+  await ev(() => { if (typeof titleScreenOpen !== 'undefined' && titleScreenOpen && typeof closeTitleScreen === 'function') closeTitleScreen(); }).catch(() => {});
   const tSetup = Date.now();
   await ev((nn) => setupStage9Arena(nn), n);
   const alreadySeen = await ev((nn) => !!(storyFlags && storyFlags[`stage9-guard${nn}-intro`]), n).catch(() => false);

@@ -2605,8 +2605,9 @@ function sailChartLayoutLabels(
             }
             if (bl > 0 || bo > 0) {
               const b2 = bounds(r);
-              for (let gy = b2.minCy; gy <= b2.maxCy; gy += 3) {
-                for (let gx = b2.minCx; gx <= b2.maxCx; gx += 3) tryPos(gx, gy);
+              // 狭い隙間を取りこぼさないよう1px刻みで探す (重なりが残るときだけ)
+              for (let gy = b2.minCy; gy <= b2.maxCy; gy += 1) {
+                for (let gx = b2.minCx; gx <= b2.maxCx; gx += 1) tryPos(gx, gy);
               }
             }
           }

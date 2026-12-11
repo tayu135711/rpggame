@@ -241,6 +241,7 @@ async function waitFor(fn, timeoutMs, label) {
 
 async function winGuardBattle() {
   await ev(() => {
+    window.battleTimeScale = 6;
     const seed = enemies.find(x => x && x.isGuardBoss && x.alive !== false);
     if (!seed) throw new Error('guard seed not found');
     startBattle(seed);
@@ -262,6 +263,14 @@ async function winGuardBattle() {
     if (Date.now() - t0 > 300000) throw new Error(`battle does not end: ${JSON.stringify(s)}`);
     if (s.dlg) { await ev(() => advanceDialogue()).catch(() => {}); await sleep(150); continue; }
     if (s.ready) { await ev(() => document.getElementById('btn-normal-atk')?.click()).catch(() => {}); }
+    else {
+      // 勝利リザルト/レベルアップ等の進行ボタンを押す
+      await ev(() => {
+        const btns = [...document.querySelectorAll('button')].filter(b => b.offsetParent !== null && !b.disabled);
+        const next = btns.find(b => /つぎ|とじる|OK|すすむ|閉じる/.test(b.textContent || ''));
+        if (next) next.click();
+      }).catch(() => {});
+    }
     await sleep(400);
   }
 }

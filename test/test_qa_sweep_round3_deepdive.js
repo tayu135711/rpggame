@@ -484,12 +484,12 @@ console.log('--- 5) 島の発見・図鑑の端境 ---');
   const discSrc = read('js/island-discovery.ts');
   const saveSrc = read('js/save.ts');
   const cfgSrc = read('js/config.ts');
-  // 発見のカウント: 4か所の定義があり、見晴らし台の「いま/あとで」分けが揃っている
-  check('島の発見ポイントは4か所', (discSrc.match(/id: '(shoreSalt|hillBerry|morningHerb|eveningMoonfish)'/g) || []).length === 4);
-  check('見晴らし台は「いま拾える」「あとで現れる」に分ける', /now: pending\.filter\(isIslandDiscoveryAvailable\)/.test(discSrc)
-    && /later: pending\.filter\(def => !!def\.time && def\.time !== slot\)/.test(discSrc));
-  check('朝/夜の時間帯判定は JST 統一(getGameJstHour)', /window\.getGameJstHour/.test(discSrc)
-    && /hour >= 5 && hour < 10/.test(discSrc) && /hour >= 18 \|\| hour < 5/.test(discSrc));
+  // 発見のカウント: 3か所の定義があり、朝の拾い物と見晴らし台の案内は撤去済み(2026/12/11)
+  check('島の発見ポイントは3か所', (discSrc.match(/id: '(shoreSalt|hillBerry|eveningMoonfish)'/g) || []).length === 3);
+  check('朝の拾い物と見晴らし台の案内は撤去されている', !discSrc.includes("id: 'morningHerb'")
+    && !discSrc.includes('function openLookoutSurvey') && discSrc.includes('function spawnIslandShopBeam'));
+  check('夜の時間帯判定は JST 統一(getGameJstHour)', /window\.getGameJstHour/.test(discSrc)
+    && /hour >= 18 \|\| hour < 5/.test(discSrc));
   check('発見ポイントは島の歩ける範囲の内側だけ表示される', /getCurrentIslandRadius\(\) - ISLAND_DISCOVERY_EDGE_MARGIN/.test(discSrc));
   // 図鑑ボーナス・マイルストーン: B7b の型ずれの回帰ピン
   check('図鑑マイルストーンは数値の Set で復元される(B7b 回帰ピン)',

@@ -2133,6 +2133,452 @@ function spawnExplosionBurstFX(mesh: BattleObject3DLike): void {
 }
 window.spawnExplosionBurstFX = spawnExplosionBurstFX;
 
+/* ---------------------------------------------------------
+   ため攻撃・反撃の演出 (2026/12/11 追加)
+   ため攻撃: ため開始の構え(playChargeStartMotion)→ため中の持続表示
+   (setChargeGlow: 武器を掲げた構え+光の集まり+脈打つ輪+小さな音)→
+   解放の一撃(chargeRelease: 当たる瞬間の閃光と伸び)。
+   反撃: 受け止めて返す短い動き(playCounterMotion)。
+   どれも攻撃時間・当たる瞬間・数値・カメラは変えない。
+--------------------------------------------------------- */
+function chargeReleasePulse(t: number, strikeT: number): { sy: number; sxz: number; swell: number } {
+  const sr = Math.max(0.1, Math.min(0.9, strikeT));
+  if (t < sr) {
+    const p = t / sr;
+    return { sy: 1 - 0.04 * p * p, sxz: 1 + 0.06 * p * p, swell: p };
+  }
+  const dt = (t - sr) / 0.06;
+  const burst = Math.exp(-dt * dt);
+  const settle = Math.max(0, 1 - (t - sr) / Math.max(0.05, 1 - sr));
+  const bounce = Math.sin(Math.min(1, (t - sr) / Math.max(0.05, 1 - sr)) * Math.PI) * 0.03 * settle;
+  return { sy: 1 + 0.14 * burst - bounce, sxz: 1 - 0.05 * burst + bounce * 0.6, swell: 0 };
+}
+window.chargeReleasePulse = chargeReleasePulse;
+
+function spawnChargeReleaseFX(mesh: BattleObject3DLike, element?: string | null): void {
+  const bScene = window.battleScene;
+  if (!mesh || !bScene) return;
+  const color = (element && ELEMENT_EFFECT_COLORS[element]) || 0xffe066;
+  const group: BattleObject3DLike = markBattleTransient(new THREE.Group());
+  group.position.copy(mesh.position);
+  group.position.y += 0.55;
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(0.4, 0.55, 28),
+    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false }),
+  );
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = -0.5;
+  group.add(ring);
+  const flash = new THREE.Mesh(
+    new THREE.SphereGeometry(0.34, 14, 10),
+    new THREE.MeshBasicMaterial({ color: 0xfff6d8, transparent: true, opacity: 0.9, depthWrite: false }),
+  );
+  group.add(flash);
+  const sparks: BattleObject3DLike[] = [];
+  for (let i = 0; i < 12; i++) {
+    const sp = new THREE.Mesh(
+      new THREE.SphereGeometry(0.035, 6, 6),
+      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.95, depthWrite: false }),
+    );
+    const a = (i / 12) * Math.PI * 2 + Math.random() * 0.4;
+    sp.userData.vx = Math.cos(a) * (1.6 + Math.random());
+    sp.userData.vz = Math.sin(a) * (1.6 + Math.random());
+    sp.userData.vy = 1.2 + Math.random() * 1.4;
+    group.add(sp);
+    sparks.push(sp);
+  }
+  bScene.add(group);
+  if (typeof window.SFX !== 'undefined' && typeof window.SFX.chargeRelease === 'function') window.SFX.chargeRelease();
+  const start = battleNow();
+  const duration = 480;
+  (function animateRelease() {
+    const t = (battleNow() - start) / duration;
+    if (t >= 1 || !bScene.children.includes(group)) {
+      try { bScene.remove(group); if (window.disposeModel) window.disposeModel(group); } catch (e) {}
+      return;
+    }
+    ring.scale.setScalar(1 + t * 3.2);
+    ring.material.opacity = 0.85 * (1 - t);
+    flash.scale.setScalar(1 + t * 1.8);
+    flash.material.opacity = 0.9 * (1 - t * t);
+    for (const sp of sparks) {
+      sp.position.x += sp.userData.vx * 0.016;
+      sp.position.z += sp.userData.vz * 0.016;
+      sp.position.y += sp.userData.vy * 0.016;
+      sp.userData.vy -= 0.05;
+      sp.material.opacity = 0.95 * (1 - t);
+    }
+    requestAnimationFrame(animateRelease);
+  })();
+}
+window.spawnChargeReleaseFX = spawnChargeReleaseFX;
+
+function chargeGlowEntityFor(mesh: BattleObject3DLike): any {
+  const bs: any = (window as any).battleState;
+  if (bs && Array.isArray(bs.enemies)) {
+    const e = bs.enemies.find((x: any) => x && (x.mesh === mesh || (typeof (window as any).enemyMeshFor === 'function' && (window as any).enemyMeshFor(x) === mesh)));
+    if (e) return e;
+  }
+  if (typeof (window as any).getPlayerFighters === 'function' && typeof (window as any).findModelFor === 'function') {
+    const f = (window as any).getPlayerFighters().find((x: any) => x && (window as any).findModelFor(x) === mesh);
+    if (f) return f;
+  }
+  return null;
+}
+
+function setChargeGlow(mesh: BattleObject3DLike, on: boolean, element?: string | null): void {
+  if (!mesh || !mesh.userData) return;
+  const bScene = window.battleScene;
+  if (!on) {
+    const g = mesh.userData.chargeGlow;
+    if (g) {
+      if (g.group && bScene) { try { bScene.remove(g.group); if (window.disposeModel) window.disposeModel(g.group); } catch (e) {} }
+      delete mesh.userData.chargeGlow;
+    }
+    return;
+  }
+  if (mesh.userData.chargeGlow) return;
+  const color = (element && ELEMENT_EFFECT_COLORS[element]) || 0xffe066;
+  const group: BattleObject3DLike = markBattleTransient(new THREE.Group());
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(0.50, 0.82, 32),
+    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false }),
+  );
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.03;
+  group.add(ring);
+  // 外へ広がって消える脈動の輪。ためていることが遠目でも分かるようにする
+  const ring2 = new THREE.Mesh(
+    new THREE.RingGeometry(0.56, 0.72, 32),
+    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.4, side: THREE.DoubleSide, depthWrite: false }),
+  );
+  ring2.rotation.x = -Math.PI / 2;
+  ring2.position.y = 0.04;
+  group.add(ring2);
+  const shell = new THREE.Mesh(
+    new THREE.SphereGeometry(0.72, 14, 10),
+    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.16, depthWrite: false }),
+  );
+  shell.position.y = 0.55;
+  group.add(shell);
+  if (bScene) bScene.add(group);
+  mesh.userData.chargeGlow = {
+    group, ring, ring2, shell, color,
+    start: battleNow(), lastSpawn: 0, lastPulseSound: 0, pulseStep: 0,
+    particles: [] as BattleObject3DLike[],
+    entity: chargeGlowEntityFor(mesh),
+  };
+}
+window.setChargeGlow = setChargeGlow;
+
+function updateChargeGlowForMesh(mesh: BattleObject3DLike): void {
+  const g = mesh.userData ? mesh.userData.chargeGlow : null;
+  if (!g) return;
+  const bScene = window.battleScene;
+  if (!bScene || !bScene.children.includes(mesh)) { setChargeGlow(mesh, false); return; }
+  // ためが解けていたら(中断・発動・戦闘終了)表示も消す
+  if (g.entity && !g.entity.chargingSkill && !g.entity.chargingSkillId) { setChargeGlow(mesh, false); return; }
+  const now = battleNow();
+  const elapsed = (now - g.start) / 1000;
+  const pulse = 0.5 + 0.5 * Math.sin(elapsed * 6.2);
+  g.group.position.copy(mesh.position);
+  g.ring.scale.setScalar(1 + pulse * 0.22);
+  g.ring.material.opacity = 0.62 + pulse * 0.33;
+  if (g.ring2) {
+    const wave = (elapsed * 0.85) % 1;
+    g.ring2.scale.setScalar(1 + wave * 0.95);
+    g.ring2.material.opacity = 0.42 * (1 - wave);
+  }
+  g.shell.scale.setScalar(1 + pulse * 0.12);
+  g.shell.material.opacity = 0.12 + pulse * 0.12;
+  // 光の粒が外から中心へ集まる
+  if (now - g.lastSpawn > 90 && g.particles.length < 26) {
+    g.lastSpawn = now;
+    for (let i = 0; i < 2; i++) {
+      const p = new THREE.Mesh(
+        new THREE.SphereGeometry(0.046, 6, 6),
+        new THREE.MeshBasicMaterial({ color: g.color, transparent: true, opacity: 0.95, depthWrite: false }),
+      );
+      const a = Math.random() * Math.PI * 2;
+      p.userData.angle = a;
+      p.userData.radius = 1.05 + Math.random() * 0.25;
+      p.userData.y = 0.15 + Math.random() * 0.75;
+      p.userData.speed = 2.6 + Math.random() * 1.6;
+      g.group.add(p);
+      g.particles.push(p);
+    }
+  }
+  for (let i = g.particles.length - 1; i >= 0; i--) {
+    const p = g.particles[i];
+    p.userData.radius -= 0.016 * p.userData.speed;
+    p.userData.angle += 0.05;
+    p.position.set(Math.cos(p.userData.angle) * p.userData.radius, p.userData.y, Math.sin(p.userData.angle) * p.userData.radius);
+    p.material.opacity = Math.min(0.95, p.userData.radius);
+    if (p.userData.radius <= 0.12) {
+      g.group.remove(p);
+      if (window.disposeModel) window.disposeModel(p);
+      g.particles.splice(i, 1);
+    }
+  }
+  // ため中の小さな音: 少しずつ上がる脈動音で「ためている」ことを耳でも分かるようにする
+  if (now - g.lastPulseSound > 820) {
+    g.lastPulseSound = now;
+    if (typeof window.SFX !== 'undefined' && typeof window.SFX.chargePulse === 'function') window.SFX.chargePulse(g.pulseStep);
+    g.pulseStep = Math.min(6, g.pulseStep + 1);
+  }
+  // 構え: 武器を掲げて小刻みに震え、体は脈打つ
+  if (!mesh.userData.atkAnim) {
+    const tremble = Math.sin(elapsed * 42) * 0.012;
+    mesh.scale.set(mesh.scale.x * (1 + pulse * 0.02), mesh.scale.y * (1 - pulse * 0.015), mesh.scale.z * (1 + pulse * 0.02));
+    mesh.position.x += tremble;
+    const parts: MotionPart[] | undefined = mesh.userData.motionParts;
+    if (parts) {
+      for (const p of parts) {
+        if (!p.node) continue;
+        if (p.role === 'weapon') p.node.rotation.x = p.baseX - 0.85 + Math.sin(elapsed * 30) * 0.03;
+        else if (p.role === 'armR' || p.role === 'armL' || p.role === 'sideR' || p.role === 'sideL' || p.role === 'front') p.node.rotation.x = p.baseX - 0.55 + Math.sin(elapsed * 30) * 0.02;
+      }
+    }
+    if (mesh.userData.armL && mesh.userData.armR) {
+      mesh.userData.armL.rotation.x = -0.55 + Math.sin(elapsed * 30) * 0.02;
+      mesh.userData.armR.rotation.x = -0.55 - Math.sin(elapsed * 30) * 0.02;
+    }
+  }
+}
+
+function playChargeStartMotion(mesh: BattleObject3DLike, element?: string | null): void {
+  if (!mesh || !mesh.userData) return;
+  mesh.userData.chargeStartAnim = { start: battleNow(), duration: 700 };
+  if (typeof window.SFX !== 'undefined' && typeof window.SFX.chargeGather === 'function') window.SFX.chargeGather();
+  if (typeof spawnSkillChargeEffect === 'function') spawnSkillChargeEffect(mesh, element || 'light');
+}
+window.playChargeStartMotion = playChargeStartMotion;
+
+function updateChargeStartMotionForMesh(mesh: BattleObject3DLike): void {
+  const a = mesh.userData ? mesh.userData.chargeStartAnim : null;
+  if (!a) return;
+  const t = Math.min(1, (battleNow() - a.start) / a.duration);
+  if (t >= 1) { delete mesh.userData.chargeStartAnim; return; }
+  const crouch = t < 0.35 ? Math.sin((t / 0.35) * Math.PI * 0.5) : 1 - (t - 0.35) * 0.35;
+  const raise = t < 0.35 ? 1 - Math.pow(1 - t / 0.35, 2) : 1;
+  mesh.scale.set(mesh.scale.x * (1 + crouch * 0.07), mesh.scale.y * (1 - crouch * 0.12), mesh.scale.z * (1 + crouch * 0.07));
+  mesh.position.y -= crouch * 0.04;
+  if (t >= 0.35) mesh.position.x += Math.sin(t * 160) * 0.01 * (t - 0.35);
+  const parts: MotionPart[] | undefined = mesh.userData.motionParts;
+  if (parts) {
+    for (const p of parts) {
+      if (!p.node) continue;
+      if (p.role === 'weapon') p.node.rotation.x = p.baseX - raise * 0.95;
+      else if (p.role === 'armR' || p.role === 'armL' || p.role === 'sideR' || p.role === 'sideL' || p.role === 'front') p.node.rotation.x = p.baseX - raise * 0.6;
+    }
+  }
+  if (mesh.userData.armL && mesh.userData.armR) {
+    mesh.userData.armL.rotation.x = -raise * 0.6;
+    mesh.userData.armR.rotation.x = -raise * 0.6;
+  }
+}
+
+function playCounterMotion(mesh: BattleObject3DLike, targetMesh?: BattleObject3DLike | null): void {
+  if (!mesh || !mesh.userData) return;
+  let dx = 0;
+  let dz = (window.enemyBattleModels || []).includes(mesh) ? 1 : -1;
+  if (targetMesh && targetMesh.position) {
+    const vx = targetMesh.position.x - mesh.position.x;
+    const vz = targetMesh.position.z - mesh.position.z;
+    const len = Math.hypot(vx, vz);
+    if (len > 0.05) { dx = vx / len; dz = vz / len; }
+  }
+  mesh.userData.counterAnim = { start: battleNow(), duration: 460, dirX: dx, dirZ: dz, fired: false };
+  flashStanceShield(mesh);
+}
+window.playCounterMotion = playCounterMotion;
+
+function spawnCounterSlashFX(mesh: BattleObject3DLike, dirX: number, dirZ: number): void {
+  const bScene = window.battleScene;
+  if (!mesh || !bScene) return;
+  const group: BattleObject3DLike = markBattleTransient(new THREE.Group());
+  group.position.set(mesh.position.x + dirX * 0.75, mesh.position.y + 0.7, mesh.position.z + dirZ * 0.75);
+  const arc = new THREE.Mesh(
+    new THREE.RingGeometry(0.3, 0.52, 20, 1, -0.4, 2.2),
+    new THREE.MeshBasicMaterial({ color: 0xffe066, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false }),
+  );
+  arc.rotation.y = Math.atan2(dirX, dirZ);
+  group.add(arc);
+  const flash = new THREE.Mesh(
+    new THREE.SphereGeometry(0.2, 12, 8),
+    new THREE.MeshBasicMaterial({ color: 0xfff6d8, transparent: true, opacity: 0.9, depthWrite: false }),
+  );
+  group.add(flash);
+  bScene.add(group);
+  if (typeof window.SFX !== 'undefined' && typeof window.SFX.counterSlash === 'function') window.SFX.counterSlash();
+  const start = battleNow();
+  (function animateCounterFx() {
+    const t = (battleNow() - start) / 300;
+    if (t >= 1 || !bScene.children.includes(group)) {
+      try { bScene.remove(group); if (window.disposeModel) window.disposeModel(group); } catch (e) {}
+      return;
+    }
+    arc.scale.setScalar(1 + t * 0.9);
+    arc.material.opacity = 0.9 * (1 - t);
+    arc.rotation.z = -t * 1.6;
+    flash.scale.setScalar(1 + t * 1.4);
+    flash.material.opacity = 0.9 * (1 - t);
+    requestAnimationFrame(animateCounterFx);
+  })();
+}
+
+function updateCounterMotionForMesh(mesh: BattleObject3DLike): void {
+  const a = mesh.userData ? mesh.userData.counterAnim : null;
+  if (!a) return;
+  const t = Math.min(1, (battleNow() - a.start) / a.duration);
+  if (t >= 1) { delete mesh.userData.counterAnim; return; }
+  const brace = t < 0.22 ? t / 0.22 : 0;
+  const lunge = t < 0.22 ? 0 : t < 0.5 ? 1 - Math.pow(1 - (t - 0.22) / 0.28, 3) : 1 - (t - 0.5) / 0.5;
+  const swing = t < 0.22 ? -brace * 0.7 : t < 0.5 ? -0.7 + ((t - 0.22) / 0.28) * 1.45 : 0.75 * (1 - (t - 0.5) / 0.5);
+  mesh.position.x += a.dirX * (lunge * 0.38 - brace * 0.08);
+  mesh.position.z += a.dirZ * (lunge * 0.38 - brace * 0.08);
+  mesh.scale.set(mesh.scale.x * (1 + brace * 0.05), mesh.scale.y * (1 - brace * 0.04 + lunge * 0.03), mesh.scale.z * (1 + brace * 0.05));
+  const parts: MotionPart[] | undefined = mesh.userData.motionParts;
+  if (parts) {
+    for (const p of parts) {
+      if (!p.node) continue;
+      if (p.role === 'weapon') p.node.rotation.x = p.baseX + swing;
+      else if (p.role === 'armR' || p.role === 'armL' || p.role === 'sideR' || p.role === 'sideL' || p.role === 'front') p.node.rotation.x = p.baseX + swing * 0.8;
+    }
+  }
+  if (mesh.userData.armL && mesh.userData.armR) {
+    mesh.userData.armL.rotation.x = swing * 0.8;
+    mesh.userData.armR.rotation.x = swing * 0.8;
+  }
+  if (!a.fired && t >= 0.5) {
+    a.fired = true;
+    spawnCounterSlashFX(mesh, a.dirX, a.dirZ);
+  }
+}
+
+// 2026/12/11 追加(ため・反撃モーション): かばう/反撃の構え中の持続表示。
+// 正面の光の盾と足元の輪で「構えている」ことを戦闘画面でも分かるようにする。
+// 見た目だけの変更で、数値・攻撃時間・当たる瞬間は変えない。
+type StanceGlowKind = 'cover' | 'counter';
+
+function stanceGlowDesiredKind(entity: any): StanceGlowKind | null {
+  if (!entity) return null;
+  if ((entity.coverTurns || 0) > 0) return 'cover';
+  if ((entity.counterStanceTurns || 0) > 0) return 'counter';
+  return null;
+}
+
+function stanceGlowFacingFor(mesh: BattleObject3DLike, entity: any): number {
+  const bs: any = (window as any).battleState;
+  if (entity && bs && Array.isArray(bs.enemies) && bs.enemies.includes(entity)) return 1;
+  if ((window.enemyBattleModels || []).includes(mesh)) return 1;
+  return -1;
+}
+
+function setStanceGlow(mesh: BattleObject3DLike, kind: StanceGlowKind | null, entity?: any, facing?: number): void {
+  if (!mesh || !mesh.userData) return;
+  const bScene = window.battleScene;
+  const existing = mesh.userData.stanceGlow;
+  if (!kind) {
+    if (existing) {
+      if (existing.group && bScene) { try { bScene.remove(existing.group); if (window.disposeModel) window.disposeModel(existing.group); } catch (e) {} }
+      delete mesh.userData.stanceGlow;
+    }
+    return;
+  }
+  if (existing && existing.kind === kind) {
+    if (entity) existing.entity = entity;
+    if (typeof facing === 'number') existing.facing = facing;
+    return;
+  }
+  if (existing) setStanceGlow(mesh, null);
+  const color = kind === 'cover' ? 0x4da3ff : 0xffc94d;
+  const group: BattleObject3DLike = markBattleTransient(new THREE.Group());
+  const shield = new THREE.Mesh(
+    new THREE.SphereGeometry(0.5, 14, 10),
+    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.3, side: THREE.DoubleSide, depthWrite: false }),
+  );
+  shield.scale.set(kind === 'cover' ? 1.1 : 0.85, kind === 'cover' ? 1.3 : 1.05, 0.18);
+  shield.position.y = 0.62;
+  group.add(shield);
+  const rim = new THREE.Mesh(
+    new THREE.RingGeometry(0.44, 0.52, 28),
+    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.75, side: THREE.DoubleSide, depthWrite: false }),
+  );
+  rim.scale.set(kind === 'cover' ? 1.1 : 0.85, kind === 'cover' ? 1.3 : 1.05, 1);
+  rim.position.y = 0.62;
+  group.add(rim);
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(0.42, 0.56, 28),
+    new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false }),
+  );
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = 0.03;
+  group.add(ring);
+  if (bScene) bScene.add(group);
+  mesh.userData.stanceGlow = {
+    group, shield, rim, ring, kind,
+    entity: entity || chargeGlowEntityFor(mesh),
+    facing: typeof facing === 'number' ? facing : stanceGlowFacingFor(mesh, entity),
+    start: battleNow(), flashStart: 0,
+  };
+}
+window.setStanceGlow = setStanceGlow;
+
+function flashStanceShield(mesh: BattleObject3DLike): void {
+  const g = mesh && mesh.userData ? mesh.userData.stanceGlow : null;
+  if (g) g.flashStart = battleNow();
+}
+window.flashStanceShield = flashStanceShield;
+
+function updateStanceGlowForMesh(mesh: BattleObject3DLike): void {
+  if (!mesh || !mesh.userData) return;
+  const bScene = window.battleScene;
+  const existing = mesh.userData.stanceGlow;
+  if (!bScene || !bScene.children.includes(mesh)) { if (existing) setStanceGlow(mesh, null); return; }
+  const entity = chargeGlowEntityFor(mesh) || (existing ? existing.entity : null);
+  const desired = stanceGlowDesiredKind(entity);
+  if (!desired) { if (existing) setStanceGlow(mesh, null); return; }
+  if (!existing || existing.kind !== desired) {
+    setStanceGlow(mesh, desired, entity, existing ? existing.facing : stanceGlowFacingFor(mesh, entity));
+  }
+  const g = mesh.userData.stanceGlow;
+  if (!g) return;
+  if (entity) g.entity = entity;
+  const now = battleNow();
+  const elapsed = (now - g.start) / 1000;
+  const pulse = 0.5 + 0.5 * Math.sin(elapsed * 3.4);
+  const flashT = g.flashStart ? Math.min(1, (now - g.flashStart) / 260) : 1;
+  const flash = flashT < 1 ? (1 - flashT) : 0;
+  g.group.position.copy(mesh.position);
+  const shieldZ = g.facing * 0.5;
+  g.shield.position.z = shieldZ;
+  g.rim.position.z = shieldZ;
+  const shieldScale = 1 + pulse * 0.05 + flash * 0.18;
+  g.shield.scale.set((g.kind === 'cover' ? 1.1 : 0.85) * shieldScale, (g.kind === 'cover' ? 1.3 : 1.05) * shieldScale, 0.18);
+  g.rim.scale.set((g.kind === 'cover' ? 1.1 : 0.85) * shieldScale, (g.kind === 'cover' ? 1.3 : 1.05) * shieldScale, 1);
+  g.shield.material.opacity = 0.24 + pulse * 0.12 + flash * 0.45;
+  g.rim.material.opacity = 0.6 + pulse * 0.2 + flash * 0.3;
+  g.ring.material.opacity = 0.42 + pulse * 0.2 + flash * 0.25;
+  g.ring.scale.setScalar(1 + pulse * 0.08 + flash * 0.12);
+  // 構えの姿勢: 武器と腕を盾の後ろに構える(ため中はため側の構えを優先)
+  if (!mesh.userData.atkAnim && !mesh.userData.counterAnim && !mesh.userData.chargeGlow) {
+    const weaponPose = g.kind === 'counter' ? -0.7 : -0.45;
+    const parts: MotionPart[] | undefined = mesh.userData.motionParts;
+    if (parts) {
+      for (const p of parts) {
+        if (!p.node) continue;
+        if (p.role === 'weapon') p.node.rotation.x = p.baseX + weaponPose;
+        else if (p.role === 'armR' || p.role === 'armL' || p.role === 'sideR' || p.role === 'sideL' || p.role === 'front') p.node.rotation.x = p.baseX - 0.4;
+      }
+    }
+    if (mesh.userData.armL && mesh.userData.armR) {
+      mesh.userData.armL.rotation.x = -0.4;
+      mesh.userData.armR.rotation.x = -0.4;
+    }
+  }
+}
+
 /** パーツを3拍子で動かす。技の種類で発動の形を変える */
 function applyMotionParts(mesh: BattleObject3DLike, t: number, strikeT: number, motionType: string, profile: any): void {
   const parts: MotionPart[] | undefined = mesh.userData ? mesh.userData.motionParts : undefined;
@@ -2223,7 +2669,7 @@ window.applyMotionParts = applyMotionParts;
 window.resetMotionParts = resetMotionParts;
 window.motionPartSwing = motionPartSwing;
 
-function triggerAttackMotion(mesh: BattleObject3DLike, dir: { x: number; z: number }, type: string = 'normal', meta: { element?: string | null; targetMesh?: BattleObject3DLike | null; bossUltimate?: boolean; bossMotion?: string; explosion?: boolean } = {}): void {
+function triggerAttackMotion(mesh: BattleObject3DLike, dir: { x: number; z: number }, type: string = 'normal', meta: { element?: string | null; targetMesh?: BattleObject3DLike | null; bossUltimate?: boolean; bossMotion?: string; explosion?: boolean; chargeRelease?: boolean } = {}): void {
   if (!mesh) return;
   // 2026/11/12 追加: 主人公の3Dモデルは、技の種類に合わせて殴る/蹴るの動きも流す(体ごとの前進などは従来どおり下の処理)
   if (mesh.userData && mesh.userData.isBlockyHero && typeof window.playBlockyHeroClip === 'function') {
@@ -2267,6 +2713,9 @@ function triggerAttackMotion(mesh: BattleObject3DLike, dir: { x: number; z: numb
     // 2026/12/11 追加: 爆発系の技は「溜め→爆発→反動」の見せ方を重ねる
     explosion: !!(meta as any)?.explosion,
     explosionFired: false,
+    // 2026/12/11 追加: ため攻撃の解放は、当たる瞬間に閃光と伸びを重ねる
+    chargeRelease: !!(meta as any)?.chargeRelease,
+    chargeReleaseFired: false,
     bossMotion: (meta as any)?.bossMotion || null,
     characterProfile,
   };
@@ -5749,6 +6198,22 @@ function updateAttackMotions() {
         }
       }
 
+      // 2026/12/11 追加: ため攻撃の解放は、ためた力を一気に放つ見せ方にする。
+      // 当たる瞬間までは膨らみ、当たる瞬間に閃光と伸び、戻りでひと弾みする。
+      // 攻撃時間と当たる瞬間は元のモーションのまま変えない
+      if (a.chargeRelease && t > 0 && t < 1 && !a.lordSmash && !a.bossUltimate) {
+        const crStrikeT = a.type === 'bolt' ? 0.46
+          : a.type === 'doubleSlap' ? 0.415
+          : (typeof a.travelStrike === 'number' ? a.travelStrike : ((typeof ATTACK_MOTION_STRIKE_RATIOS !== 'undefined' ? (ATTACK_MOTION_STRIKE_RATIOS as any)[a.type] : undefined) ?? 0.55));
+        const cr = chargeReleasePulse(t, crStrikeT);
+        mesh.scale.set(mesh.scale.x * cr.sxz, mesh.scale.y * cr.sy, mesh.scale.z * cr.sxz);
+        if (cr.swell > 0) mesh.position.x += Math.sin(t * 120) * 0.008 * cr.swell;
+        if (!a.chargeReleaseFired && t >= crStrikeT) {
+          a.chargeReleaseFired = true;
+          spawnChargeReleaseFX(mesh, a.meta ? a.meta.element : null);
+        }
+      }
+
       // 2026/12/09 追加: パーツ(腕・爪・帽子・しっぽなど)を構え→発動→余韻の3拍子で振らせる。
       // 当たる瞬間は本体と同じ比率を使う。終わりには元の角度に戻る
       if (!a.lordSmash && !a.bossUltimate && typeof applyMotionParts === 'function') {
@@ -6198,6 +6663,12 @@ function updateAttackMotions() {
       if (ea) updateEmberKingFx(mesh, ea.emberUltimate ? 0.8 : 0.35);
       else if (mesh.userData.hitAnim || mesh.userData.settleAnim) updateEmberKingFx(mesh, 0.15);
     }
+
+    // 2026/12/11 追加: ため中・ため開始・反撃の重ね演出。本体の更新のあとに足す
+    if (typeof updateChargeGlowForMesh === 'function') updateChargeGlowForMesh(mesh);
+    if (typeof updateChargeStartMotionForMesh === 'function') updateChargeStartMotionForMesh(mesh);
+    if (typeof updateCounterMotionForMesh === 'function') updateCounterMotionForMesh(mesh);
+    if (typeof updateStanceGlowForMesh === 'function') updateStanceGlowForMesh(mesh);
   });
 
   // 全メッシュの更新が終わったあと、コマンド選択中の足元リングと攻撃アニメ状態を更新する

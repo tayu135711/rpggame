@@ -62,6 +62,7 @@ function check(label, ok, detail) {
       check('coverRef/coverIndex はかばう側(ally1)', hit.coverRef === 'ally1' && hit.coverIndex === 1);
       check('coveredRef/coveredIndex は本来の対象(ally0)', hit.coveredRef === 'ally0' && hit.coveredIndex === 0);
       check('targetRef はかばう側のまま(再生の着弾先)', hit.targetRef === 'ally1' && hit.targetIndex === 1);
+      check('盾の閃光用の covered:true も併せて載る(PR #264の再生と両立)', hit.covered === true);
       check('ダメージはかばう側に入る(70%軽減の判定は不変)', st.fighters[1].hp < 1000 && st.fighters[0].hp === 1000,
         `hp=${st.fighters.map((f) => f.hp).join(',')}`);
     }

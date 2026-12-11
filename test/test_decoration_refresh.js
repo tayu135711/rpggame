@@ -78,7 +78,7 @@ const defs = evalArray(deco, 'DECORATION_ITEM_DEFS');
 const tiers = evalArray(config, 'GOLDEN_CHEST_RARITY_TIERS');
 
 console.log('\n[decoration-refresh] 家具の種類');
-check('家具が35種類ある(7種→17種→18種→19種→20種→30種→34種→35種。トロフィー・黄金の図鑑台・隠し家具7種・節目の家具8種・無限の島の記念碑含む)', defs.length === 35, `defs.length=${defs.length}`);
+check('家具が34種類ある(35種→みはらし台の撤去で34種。トロフィー・黄金の図鑑台・隠し家具7種・節目の家具7種・無限の島の記念碑含む)', defs.length === 34 && !defs.some(d => d.key === 'lookout'), `defs.length=${defs.length}`);
 check('黄金の図鑑台の入手先は全図鑑達成(dex)だけ(2026/12/08 全図鑑達成報酬)', defs.find(d => d.key === 'dexstand')?.source === 'dex');
 check('トロフィーの入手先は宝箱(chest)(2026/12/06 ボスラッシュ撤廃で付け替え)', defs.find(d => d.key === 'trophy')?.source === 'chest');
 check('全ての家具にアイコン・価格・テーマ・入手ルート・starterがある',
@@ -91,8 +91,8 @@ check('最初の7種だけがフェーズ報酬(starter)対象', JSON.stringify(
 check('既存7種の値段は30コインのまま',
   defs.filter(d => d.starter).every(d => d.price === 30));
 const newShopPrices = defs.filter(d => !d.starter && d.source === 'shop').map(d => d.price);
-check('どうぐや家具は15種で、値段は50〜140コイン(2026/12/09 節目の家具8種を追加)',
-  newShopPrices.length === 15 && newShopPrices.every(p => p >= 50 && p <= 140), `prices=${newShopPrices.join(',')}`);
+check('どうぐや家具は14種で、値段は50〜140コイン(節目の家具7種。みはらし台は2026/12/11撤去)',
+  newShopPrices.length === 14 && newShopPrices.every(p => p >= 50 && p <= 140), `prices=${newShopPrices.join(',')}`);
 check('宝箱限定の家具は4種(カップケーキ・光るキノコ・ウィルオウィスプ・トロフィー)',
   defs.filter(d => d.source === 'chest').map(d => d.key).sort().join(',') === 'cupcake,glowmushroom,trophy,willowisp'
 
@@ -122,7 +122,7 @@ console.log('\n[decoration-refresh] 新家具のモデル生成');
     'buildParasolTable', 'buildCrateBuoyStack', 'buildPalmTree', 'buildRockClusterProp',
     'buildBerryBushProp', 'buildFallenLogProp', 'buildSignboard', 'buildDryingNet',
     'buildCupcakeProp', 'buildCandyCaneProp', 'buildGlowMushroomClusterProp', 'buildWillOWispProp', 'buildTrophyProp', 'buildDexStand', 'buildCreamSofa',
-    'buildLeafyTreeProp', 'buildShellProp', 'buildPineTreeProp', 'buildStarfishProp', 'buildTidePoolProp', 'buildLookoutPlatform',
+    'buildLeafyTreeProp', 'buildShellProp', 'buildPineTreeProp', 'buildStarfishProp', 'buildTidePoolProp',
     'buildBambooLanternProp', 'buildFruitShelfProp', 'buildShipWheelProp', 'buildSpiritLampProp', 'buildIronTableProp', 'buildKilnOrnamentProp', 'buildAbyssMonumentProp']
     .forEach(name => { builders[name] = (...args) => fakeMesh(); });
   class FakeGroup {

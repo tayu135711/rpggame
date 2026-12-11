@@ -493,6 +493,28 @@ const SFX: Record<string, (...args: any[]) => void> = {
     sweep(600, 1800, 0.8, 'triangle', 0.07); // 明るいきらめきが上がっていく
     beep(1320, 0.08, 'triangle', 0.1, 0.75); // 溜めきった合図
   },
+  // 2026/12/11 追加: ため攻撃の音。chargeGather=ため開始(光が集まる上昇音)、
+  // chargePulse=ため中の小さな脈動音(少しずつ上がる)、chargeRelease=解放の閃光音、
+  // counterSlash=反撃の切り返し音。ボス必殺の溜め音とは分けて作った
+  chargeGather() {
+    sweep(240, 760, 0.65, 'sine', 0.12);
+    [523, 659, 784].forEach((f, i) => beep(f, 0.09, 'triangle', 0.08, 0.12 + i * 0.14));
+    beep(1175, 0.1, 'triangle', 0.1, 0.6);
+  },
+  chargePulse(step: number = 0) {
+    const f = 520 + Math.min(6, Math.max(0, step)) * 45;
+    beep(f, 0.07, 'triangle', 0.05);
+    beep(f * 1.5, 0.05, 'sine', 0.03, 0.04);
+  },
+  chargeRelease() {
+    sweep(900, 1800, 0.12, 'triangle', 0.14);
+    noiseBurst(0.18, 2600, 900, 'bandpass', 0.12);
+    beep(1568, 0.12, 'sine', 0.1, 0.05);
+  },
+  counterSlash() {
+    sweep(1400, 500, 0.09, 'sawtooth', 0.1);
+    beep(2093, 0.06, 'triangle', 0.08, 0.02);
+  },
   evolve()      { [330, 415, 523, 659, 880].forEach((f, i) => beep(f, 0.15, 'triangle', 0.2, i * 0.09)); },
 
   // 2026/12/11 調整(音の仕上げ): coins1は実測-23.1 LUFSで他のSE(-16.4前後)より約7dB小さかったため持ち上げた

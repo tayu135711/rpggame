@@ -5,7 +5,7 @@
  * 再発防止として、品目ごとに入手経路が実在することを機械的に固定する。
  *  (a) 捕獲可能種65種すべてに到達可能な入手経路が1つ以上ある
  *      (出現テーブル・進化の素種・合体・加入のいずれか)
- *  (b) 家具35種すべてが入手プールまたは付与トリガーに含まれる
+ *  (b) 家具34種すべてが入手プールまたは付与トリガーに含まれる(みはらし台は撤去済み)
  *  (c) 装備全品 (汎用45通り+名前つき65品=110品) が入手プール・固定表・店のいずれかに含まれる
  *  (d) 目玉プールの各品目について、minStage 以上の実効ステージで目玉枠を出せる
  *      金の宝箱が実在するか、代替の入手経路がある (おそろいのリボンの死に経路の再発防止)
@@ -232,7 +232,7 @@ console.log('\n[(a) 種族の入手経路]');
 }
 
 /* ============================================================
-   (b) 家具35種の入手経路
+   (b) 家具34種の入手経路
    ============================================================ */
 console.log('\n[(b) 家具の入手経路]');
 {
@@ -246,7 +246,7 @@ console.log('\n[(b) 家具の入手経路]');
     const priceM = /price: (\d+)/.exec(slice);
     defs.push({ key: m[1], label: m[2], source: srcM ? srcM[1] : null, unlockStage: unlockM ? Number(unlockM[1]) : null, price: priceM ? Number(priceM[1]) : null });
   });
-  check('家具は35種', defs.length === 35, `got ${defs.length}`);
+  check('家具は34種', defs.length === 34, `got ${defs.length}`);
 
   // 金箱プールの条件 (rollChestFurnitureKey のフィルタを実コードで確認)
   const rollFn = extractFunction(decorSrc, 'rollChestFurnitureKey');
@@ -277,7 +277,7 @@ console.log('\n[(b) 家具の入手経路]');
     if (d.unlockStage != null && !(d.unlockStage >= 1 && d.unlockStage <= 17)) routes.push('節目到達不能');
     if (routes.length === 0 || routes.includes('節目到達不能')) noRoute.push(`${d.key}(${d.source})`);
   }
-  check('家具35種すべてに入手プールまたは付与トリガーがある', noRoute.length === 0, noRoute.join(', '));
+  check('家具34種すべてに入手プールまたは付与トリガーがある', noRoute.length === 0, noRoute.join(', '));
   const hiddenKeys = defs.filter((d) => d.source === 'hidden').map((d) => d.key);
   check('隠し家具は7種', hiddenKeys.length === 7, hiddenKeys.join(','));
 }

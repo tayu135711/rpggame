@@ -237,17 +237,12 @@ test('ふきだしは 技名バナー(38%)・カットイン(54%)より上の14%
 });
 
 // ---------------------------------------------------------
-console.log('\n--- 見晴らし台の階段・食べた力のカード ---');
-test('見晴らし台の階段は島側(+z)にあり、上端が床の縁(z=1.35・床上面y=1.21)に届く。手前の手すりは入口を空けてある', () => {
+console.log('\n--- 見晴らし台の撤去・食べた力のカード ---');
+test('見晴らし台のモデルは撤去されている(2026/12/11 ユーザーの決定)', () => {
   const m = read('js/models-scenery.ts');
-  assert.ok(m.includes('stair.position.set(0, 0.565, 2.3);') && m.includes('stair.rotation.x = 0.544;'));
-  // 板(長さ2.22・傾き0.544rad)の上端: 中心 + (長さ/2)·(sin→高さ, cos→手前)
-  const L = 2.22, th = 0.544, cy = 0.565, cz = 2.3, half = 0.06;
-  const topY = cy + (L / 2) * Math.sin(th) + half * Math.cos(th);
-  const topZ = cz - (L / 2) * Math.cos(th);
-  assert.ok(Math.abs(topY - 1.21) < 0.06, `上端の高さ ${topY}`);
-  assert.ok(Math.abs(topZ - 1.35) < 0.1, `上端の位置 ${topZ}`);
-  assert.ok(m.includes('railFrontL') && m.includes('railFrontR') && !m.includes('railFront.position'));
+  assert.ok(!m.includes('function buildLookoutPlatform'), '見晴らし台のモデルが残っている');
+  const scene = read('js/island-scene.ts');
+  assert.ok(!scene.includes('buildLookoutPlatform()'), '島に固定の見晴らし台が置かれている');
 });
 test('食べた力のカード(stat-change-overlay)は、島では画面上の看板・ヒントの下に出る', () => {
   const p = read('js/party.ts');
@@ -330,66 +325,45 @@ test('案内パネルの「もくひょう」行: 強化ボスを何体たおす
 });
 
 // ---------------------------------------------------------
-console.log('\n--- 見晴らし台に役割を持たせる(島の採集ポイントを光の柱で教える) ---');
+console.log('\n--- 見晴らし台と朝の拾い物の撤去(2026/12/11 ユーザーの決定) ---');
 const discSrc = read('js/island-discovery.ts');
 const defsSrc = discSrc.slice(discSrc.indexOf('const ISLAND_DISCOVERIES'), discSrc.indexOf('const islandDiscoveryGroup'));
 const DEFS = new Function(`return (${defsSrc.slice(defsSrc.indexOf('= [') + 2, defsSrc.lastIndexOf('];') + 1)});`)();
-function survey(slot, { collected = [], questAccepted = false } = {}) {
-  const ctx = {
-    ISLAND_DISCOVERIES: DEFS, islandDiscoveryCollected: new Set(collected), storyFlags: { islandForageQuestAccepted: questAccepted },
-    islandDiscoveryTimeSlot: () => slot, isIslandDiscoveryReachable: () => true,
-    islandDiscoveryFlag: (d) => `foundIslandDiscovery_${d.id}`,
+test('朝の拾い物(朝露ハーブ)は撤去され、夜の拾い物は残る', () => {
+  assert.ok(!DEFS.some(d => d.id === 'morningHerb'), '朝露ハーブが残っている');
+  assert.ok(!DEFS.some(d => d.time === 'morning'), '朝限定の採集ポイントが残っている');
+  assert.ok(DEFS.some(d => d.id === 'eveningMoonfish' && d.time === 'evening'), '夜の拾い物まで消えている');
+  assert.strictEqual(DEFS.length, 3, '採集ポイントは浜辺の天然塩・丘の木の実・月明かりの魚影の3か所');
+});
+test('時間帯判定は昼/夜だけになり、朝の時間帯では夜の拾い物は出ない', () => {
+  const slotAt = (hour) => loadActualFunction('js/island-discovery.ts', 'islandDiscoveryTimeSlot', {
+    window: { getGameJstHour: () => hour },
+  }).invoke();
+  assert.strictEqual(slotAt(7), 'day');
+  assert.strictEqual(slotAt(12), 'day');
+  assert.strictEqual(slotAt(20), 'evening');
+  assert.strictEqual(slotAt(2), 'evening');
+});
+test('見晴らし台の採集案内(島を見わたす仕組み)は撤去され、店を知らせる光の柱は残る', () => {
+  assert.ok(!discSrc.includes('function openLookoutSurvey'), '島を見わたす案内が残っている');
+  assert.ok(!discSrc.includes('LOOKOUT_STAIR_POS'), '見晴らし台の反応位置が残っている');
+  assert.ok(!discSrc.includes('島を見わたす'), '島を見わたす案内文が残っている');
+  assert.ok(discSrc.includes('function spawnIslandShopBeam'), '店を知らせる柱まで消えている');
+  assert.ok(discSrc.includes('b.left <= 0'), '柱が時間で消える仕組みが無い');
+});
+test('夜の拾い物は夜だけ拾える(依頼前の木の実は出ない)', () => {
+  const available = (slot, questAccepted = false) => {
+    const ctx = {
+      ISLAND_DISCOVERIES: DEFS, islandDiscoveryCollected: new Set(), storyFlags: { islandForageQuestAccepted: questAccepted },
+      islandDiscoveryTimeSlot: () => slot, isIslandDiscoveryReachable: () => true,
+      islandDiscoveryFlag: (d) => `foundIslandDiscovery_${d.id}`,
+    };
+    const fn = loadActualFunction('js/island-discovery.ts', 'isIslandDiscoveryAvailable', ctx);
+    return DEFS.filter(d => fn.invoke(d)).map(d => d.id).sort().join(',');
   };
-  ctx.isIslandDiscoveryAvailable = (d) => loadActualFunction('js/island-discovery.ts', 'isIslandDiscoveryAvailable', ctx).invoke(d);
-  return loadActualFunction('js/island-discovery.ts', 'surveyIslandDiscoveries', ctx).invoke();
-}
-const ids = (arr) => Array.from(arr).map(d => d.id).sort().join(',');
-test('見わたすと、いま拾えるものと「朝/夜になると現れるもの」に分かれる(依頼を受ける前の木の実は出さない)', () => {
-  assert.strictEqual(ids(survey('day').now), 'shoreSalt');
-  assert.strictEqual(ids(survey('day').later), 'eveningMoonfish,morningHerb');
-  assert.strictEqual(ids(survey('morning').now), 'morningHerb,shoreSalt');
-  assert.strictEqual(ids(survey('morning').later), 'eveningMoonfish');
-  assert.ok(ids(survey('day', { questAccepted: true }).now).includes('hillBerry'));
-});
-test('ひろい終わったものは数えない。ぜんぶ拾い終わったら now も later も空', () => {
-  assert.strictEqual(ids(survey('day', { collected: ['shoreSalt'] }).now), '');
-  const all = survey('day', { collected: DEFS.map(d => d.id), questAccepted: true });
-  assert.strictEqual(all.now.length + all.later.length, 0);
-});
-test('見晴らし台を開くと、会話を出し、拾えるものの数だけ光の柱を立てる(同じ場所で押し直すと前の柱は片付く)', () => {
-  const made = [], dialogues = [];
-  const THREE = {
-    Mesh: function (g, m) { this.geometry = g; this.material = m; this.position = { set() {} }; },
-    CylinderGeometry: function () {}, MeshBasicMaterial: function (o) { Object.assign(this, o); }, DoubleSide: 2,
-  };
-  const group = { add: (m) => made.push(m), remove: (m) => made.splice(made.indexOf(m), 1) };
-  const lookoutBeams = [];
-  const ctx = {
-    THREE, islandDiscoveryGroup: group, lookoutBeams, LOOKOUT_BEAM_SECONDS: 20,
-    surveyIslandDiscoveries: () => survey('morning'), showDialogue: (lines) => dialogues.push(lines),
-    clearLookoutBeams: () => { while (lookoutBeams.length) group.remove(lookoutBeams.pop().mesh); },
-  };
-  ctx.createIslandBeam = (...a) => loadActualFunction('js/island-discovery.ts', 'createIslandBeam', ctx).invoke(...a);
-  loadActualFunction('js/island-discovery.ts', 'openLookoutSurvey', ctx).invoke();
-  assert.strictEqual(lookoutBeams.length, 2, 'shoreSalt と morningHerb');
-  assert.strictEqual(made.length, 2);
-  assert.ok(dialogues[0][1].text.includes('2か所'));
-  loadActualFunction('js/island-discovery.ts', 'openLookoutSurvey', ctx).invoke();
-  assert.strictEqual(made.length, 2, '押し直しても柱は増えない');
-});
-test('見晴らし台の階段の下に立つと反応する(階段の先端x≈-9.55が、反応する円の中に入る)。採集ポイントが近い時はそちらが優先', () => {
-  const m = discSrc.match(/LOOKOUT_STAIR_POS = \{ x: (-?[0-9.]+), z: (-?[0-9.]+) \}/);
-  const r = parseFloat(discSrc.match(/LOOKOUT_TRIGGER_RADIUS = ([0-9.]+)/)[1]);
-  const stairBaseX = -12.8 + (2.3 + (2.22 / 2) * Math.cos(0.544)); // 見晴らし台(x=-12.8)・ローカル+z=ワールド+x・階段の下の端
-  assert.ok(Math.abs(parseFloat(m[1]) - stairBaseX) <= r && Math.abs(parseFloat(m[2])) <= r);
-  const eve = DEFS.find(d => d.id === 'eveningMoonfish').pos; // 見晴らし台のそばの採集ポイント
-  assert.ok(Math.hypot(eve.x - parseFloat(m[1]), eve.z - parseFloat(m[2])) > r + 1.35, '2つの反応円が重ならない');
-  assert.ok(discSrc.includes('const nearLookout = !nearDiscovery && !handledPress && isLookoutBuilt()'));
-});
-test('光の柱は時間が来る/拾われると消える。見晴らし台はステージ13解放後(phaseCLandmarksBuilt)にだけ反応する', () => {
-  assert.ok(discSrc.includes('b.left <= 0 || (!!b.def && !isIslandDiscoveryAvailable(b.def))'));
-  assert.ok(/if \(b\.kind !== 'lookout'\) continue;/.test(discSrc), '見晴らし台を押し直しても、店を知らせる柱は消さない');
-  assert.ok(/function isLookoutBuilt\(\): boolean \{\s*return typeof phaseCLandmarksBuilt !== 'undefined' && !!phaseCLandmarksBuilt;/.test(discSrc));
+  assert.strictEqual(available('day'), 'shoreSalt');
+  assert.strictEqual(available('evening'), 'eveningMoonfish,shoreSalt');
+  assert.ok(available('day', true).includes('hillBerry'));
 });
 
 

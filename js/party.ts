@@ -1903,6 +1903,10 @@ function maybeEquipCounterAttack(target: Fighter | null | undefined, attacker: B
   attacker.hp = Math.max(0, attacker.hp - dmg);
   equipEffectLog(target, eff.item.name, `反撃！ <b>${(typeof escapeHtml === 'function' && attacker.type) ? escapeHtml(attacker.type.name) : (attacker.type ? attacker.type.name : 'てき')}</b> に ${dmg} のダメージ！`);
   const mesh = (typeof window !== 'undefined' && typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(attacker) : (attacker as any).mesh;
+  // 2026/12/11 追加: 反撃した瞬間が分かる短い動き(受け止めて返す)
+  if (typeof window !== 'undefined' && typeof (window as any).playCounterMotion === 'function' && typeof findModelFor === 'function') {
+    (window as any).playCounterMotion(findModelFor(target), mesh);
+  }
   if (typeof window !== 'undefined' && typeof window.showDamagePopup === 'function') {
     window.showDamagePopup(dmg, false, false, 'enemy', false, mesh, false, '', '', attacker.hp <= 0);
   }
@@ -1939,6 +1943,10 @@ function maybeCounterStanceAttack(target: Fighter | null | undefined, attacker: 
     window.skillLogRecordHit(target.name, enemyName, dmg, { skill: '反撃の構え' });
   }
   const mesh = (typeof window !== 'undefined' && typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(attacker) : (attacker as any).mesh;
+  // 2026/12/11 追加: 反撃した瞬間が分かる短い動き(受け止めて返す)
+  if (typeof window !== 'undefined' && typeof (window as any).playCounterMotion === 'function' && typeof findModelFor === 'function') {
+    (window as any).playCounterMotion(findModelFor(target), mesh);
+  }
   if (typeof window !== 'undefined' && typeof window.showDamagePopup === 'function') {
     window.showDamagePopup(dmg, false, false, 'enemy', false, mesh);
   }
@@ -1973,6 +1981,11 @@ function maybeEnemyCounterStanceAttack(enemy: BattleEnemy | null | undefined, fi
     window.skillLogRecordHit(enemyName, fighter.name, dmg, { skill: '反撃の構え' });
   }
   const mesh = (typeof findModelFor === 'function') ? findModelFor(fighter) : null;
+  // 2026/12/11 追加: 反撃した瞬間が分かる短い動き(受け止めて返す)
+  if (typeof window !== 'undefined' && typeof (window as any).playCounterMotion === 'function') {
+    const counterMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(enemy) : (enemy as any).mesh;
+    if (counterMesh) (window as any).playCounterMotion(counterMesh, mesh);
+  }
   if (typeof window !== 'undefined' && typeof window.showDamagePopup === 'function') {
     window.showDamagePopup(dmg, false, false, 'ally', false, mesh);
   }
@@ -1999,6 +2012,8 @@ function resolveEnemyCoverTarget(e: BattleEnemy | null | undefined): { target: B
   if (!coverer) return { target: e, covered: false };
   const esc = (typeof escapeHtml === 'function') ? escapeHtml : (s: string) => s;
   log(`<span style="color:var(--blue); font-weight:bold;">${esc(coverer.type.name)} が ${esc(e.type.name)} を かばった！</span>`);
+  const coverMesh = (typeof (window as any).enemyMeshFor === 'function') ? (window as any).enemyMeshFor(coverer) : coverer.mesh;
+  if (coverMesh && typeof (window as any).flashStanceShield === 'function') (window as any).flashStanceShield(coverMesh);
   return { target: coverer, covered: true };
 }
 window.resolveEnemyCoverTarget = resolveEnemyCoverTarget;

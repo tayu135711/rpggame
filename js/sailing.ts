@@ -1249,15 +1249,6 @@ function sailClampToArea(x: number, z: number, area: SailAreaDef): [number, numb
   return [lx + area.cx, lz + area.cz];
 }
 
-/** 点 (x, z) が線分 (x1, z1)-(x2, z2) からどれだけ離れているか */
-function sailDistanceToSegment(x: number, z: number, x1: number, z1: number, x2: number, z2: number): number {
-  const dx = x2 - x1, dz = z2 - z1;
-  const lenSq = dx * dx + dz * dz;
-  let t = lenSq > 0 ? ((x - x1) * dx + (z - z1) * dz) / lenSq : 0;
-  t = Math.max(0, Math.min(1, t));
-  return Math.hypot(x - (x1 + dx * t), z - (z1 + dz * t));
-}
-
 /** 船が入っている渦 (同じ海域で半径以内)。なければ null */
 function sailWhirlpoolAt(x: number, z: number, areaId: number, whirlpools: SailWhirlpoolDef[]): SailWhirlpoolDef | null {
   for (const w of whirlpools) {
@@ -1837,6 +1828,11 @@ function isSailingFeatureOn(): boolean {
 function isSailingUnlocked(): boolean {
   if (!isSailingFeatureOn()) return false;
   return typeof isStageCleared === 'function' ? isStageCleared(1) : false;
+}
+
+/** 2026/12/11 追加(最初の15分点検): 島の目的地案内の表示判定用。初出発済みか。 */
+function hasSailDepartedOnce(): boolean {
+  return !!sailDepartedOnce;
 }
 
 /** ステージが解放 (挑戦可能) か。STAGES の unlocked フラグが正 */
@@ -9183,6 +9179,7 @@ function getSailLayout(): any {
 (window as any).endSailingMode = endSailingMode;
 (window as any).sailReturnToPort = sailReturnToPort;
 (window as any).isSailingUnlocked = isSailingUnlocked;
+(window as any).hasSailDepartedOnce = hasSailDepartedOnce;
 (window as any).isSailDiscoveryBlocked = isSailDiscoveryBlocked;
 (window as any).sailIsPortLandable = sailIsPortLandable;
 (window as any).sailLockedPortReason = sailLockedPortReason;
@@ -9206,8 +9203,6 @@ function getSailLayout(): any {
 (window as any).onSeaBattleWipe = onSeaBattleWipe;
 (window as any).onSeaBattleRetire = onSeaBattleRetire;
 (window as any).onSeaBattleEnd = onSeaBattleEnd;
-/** E2E・デバッグ用: 海図マーカー一覧 (描画とタップ判定の土台) */
-(window as any).getSailChartMarkers = () => sailChartMarkers.map(m => ({ ...m }));
 /** E2E・デバッグ用: 敵船の状態一覧 */
 (window as any).getSailEnemyShips = () => sailEnemyShips.map(s => ({
   areaId: s.def.areaId, mode: s.mode, x: s.x, z: s.z, partyIdx: s.partyIdx.slice(), big: !!s.def.big,
@@ -9226,8 +9221,8 @@ function getSailLayout(): any {
 (window as any).openSeaChart = openSeaChart;
 (window as any).closeSeaChart = closeSeaChart;
 (window as any).sailOnStageUnlocked = sailOnStageUnlocked;
-/** E2E・デバッグ用: 海図マーカーと行き先 */
-(window as any).getSailChartMarkers = (): SailChartMarker[] => sailChartMarkers;
+/** E2E・デバッグ用: 海図マーカー一覧 (描画とタップ判定の土台)。中身を書き換えられないよう複製を返す */
+(window as any).getSailChartMarkers = (): SailChartMarker[] => sailChartMarkers.map(m => ({ ...m }));
 (window as any).getSailChartTarget = (): SailChartTarget | null => sailChartTarget;
 /** E2E・デバッグ用: 船の停泊港と直接移動 (2026/12/07 追加) */
 (window as any).getSailShipDockStageNo = (): number => sailShipDockStageNo;

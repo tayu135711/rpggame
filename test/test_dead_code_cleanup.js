@@ -149,6 +149,11 @@ console.log('\n[dead-code] 2026/12/11 棚卸し分: 削除したものが復活�
   const indexHtml = read('index.html');
   check('#stage11-danger-vignette は無い(残り時間バッジは残る)', !/stage11-danger-vignette/.test(indexHtml) && !/stage11-danger-vignette/.test(style) && /#stage11-timer-badge/.test(style));
   check('傷んだ魚の「すてる」ボタンが配線されている', /discardSpoiledFishAndRefresh\(\)/.test(read('js/island-dex.ts')) && /function discardSpoiledFishAndRefresh/.test(read('js/island-fishing.ts')));
+  const sailing = read('js/sailing.ts');
+  check('sailing の sailDistanceToSegment は無い(テスト側の幾何ヘルパーへ移した)', !/sailDistanceToSegment/.test(sailing));
+  check('getSailChartMarkers の定義は1つだけ(複製を返す)',
+    (sailing.match(/\(window as any\)\.getSailChartMarkers =/g) || []).length === 1
+    && /getSailChartMarkers = \(\): SailChartMarker\[\] => sailChartMarkers\.map/.test(sailing));
 }
 
 console.log(`\ndead code cleanup test: ${passed} passed, ${failed} failed`);

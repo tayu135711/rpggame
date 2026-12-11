@@ -316,6 +316,29 @@ console.log('\n== (d) 既存セーブへの影響と二重表示の防止 ==');
   check('補足はV2がある人だけに出る', stomach.includes('flags.seenWeaknessExplainerV2') && stomach.includes('flags.seenWeaknessHitTip'));
   check('補足は弱点ヒットの結果表示から呼ばれる', battleCoop.includes('maybeShowWeaknessHitTip'));
   check('補足はトースト表示(ターン進行を止めない)', /function maybeShowWeaknessHitTip[\s\S]*?showToast/.test(stomach));
+
+  // --- 最初の15分点検(2026/12/11): 島の目的地案内と捕獲案内の先出し ---
+  const css = read('css/style.css');
+  const islandScene = read('js/island-scene.ts');
+  const sailing = read('js/sailing.ts');
+  const battleUi = read('js/battle-ui.ts');
+  check('島の目的地案内は常時非表示(!important)でない',
+    !/#island-title,\s*#island-hint,\s*#island-guide-hint\s*\{\s*display:\s*none\s*!important/.test(css)
+    && css.includes('#island-guide-hint.show'));
+  check('目的地案内はチュートリアル中だけ表示される',
+    islandScene.includes("islandGuideHintEl.classList.toggle('show', guideHintVisible)")
+    && islandScene.includes('!!wp || !tutorialFinished || !drawnFirstAlly || !departedOnce'));
+  check('初出発の判定はwindow経由で読む(sailing.tsのlet直接参照を避ける)',
+    islandScene.includes('(window as any).hasSailDepartedOnce')
+    && sailing.includes('(window as any).hasSailDepartedOnce = hasSailDepartedOnce'));
+  check('島案内の初出発済みはステージ出発/クリアでも判定する(旧セーブで残らない)',
+    islandScene.includes('storyFlags.departureCutsceneSeen')
+    && islandScene.includes('(window as any).isStageCleared(1)')
+    && islandScene.includes('const departedOnce = sailDepartedOnce || stageDepartureDone'));
+  check('捕獲案内は敵が弱ってきた時点でも先に出る',
+    battleUi.includes('target.hp / target.maxHp <= 0.5')
+    && battleUi.includes('seenTakeoAdviceCapture')
+    && battleUi.includes('takeoAdviceCaptureToast'));
 }
 
 console.log(`\n結果: ${passed} passed / ${failed} failed`);

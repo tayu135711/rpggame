@@ -616,7 +616,7 @@ console.log('-- 島の発見物の時刻の統一 --');
     vm.createContext(dCtx);
     vm.runInContext(stripTs(slotSrc, 'island-discovery.ts'), dCtx);
     const run = (expr) => vm.runInContext(expr, dCtx);
-    check('発見物: JSTの7時 は morning(JSTを使う)', run('islandDiscoveryTimeSlot()') === 'morning');
+    check('発見物: JSTの7時 は day(朝の拾い物は撤去済み。JSTを使う)', run('islandDiscoveryTimeSlot()') === 'day');
     check('発見物: JSTの12時 は day', (() => { dCtx.window.getGameJstHour = () => 12; return run('islandDiscoveryTimeSlot()') === 'day'; })());
     check('発見物: JSTの21時 は evening', (() => { dCtx.window.getGameJstHour = () => 21; return run('islandDiscoveryTimeSlot()') === 'evening'; })());
     check('発見物: JSTの4時 は evening', (() => { dCtx.window.getGameJstHour = () => 4; return run('islandDiscoveryTimeSlot()') === 'evening'; })());

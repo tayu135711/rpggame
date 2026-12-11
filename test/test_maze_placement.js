@@ -297,25 +297,13 @@ function simulateFloor(label, grid, cols, rows, blockedKeys, opts) {
     check(`${label}: 回廊入口へ到達できる`, !!corridor && ledger.dist[corridor.r][corridor.c] >= 0);
   }
 
-  // モンスター会話(相方は開いている隣セルへ)
+  // モンスター会話(2026/12/11 変更: 相方は pairA と同じセルのすぐ隣に置く。
+  // 距離の実測は test_friendly_duo_distance.js が全ステージ・全階で見る)
   const dialogue = ledger.pick('dialogue', { preferDeadEnd: true, bandMin: 0.1, minSeparation: 2, minDistFromStart: 2 });
   check(`${label}: モンスター会話へ到達できる`, !!dialogue && ledger.dist[dialogue.r][dialogue.c] >= 0);
   if (dialogue) {
-    const cell = grid[dialogue.r][dialogue.c];
-    const dirs = [
-      { open: !cell.walls.E, dr: 0, dc: 1 }, { open: !cell.walls.W, dr: 0, dc: -1 },
-      { open: !cell.walls.S, dr: 1, dc: 0 }, { open: !cell.walls.N, dr: -1, dc: 0 },
-    ];
-    let pairOk = false, pairTried = false;
-    for (const d of dirs) {
-      if (!d.open) continue;
-      const nr = dialogue.r + d.dr, nc = dialogue.c + d.dc;
-      if (!ledger.walkable(nr, nc)) continue;
-      pairTried = true;
-      // 相方は開いている隣セルのどれかに置ければよい(実コードは同じセル内に並ぶ)
-      if (ledger.claim(nr, nc, 'dialogue-pair')) { pairOk = true; break; }
-    }
-    check(`${label}: 会話の相方は歩行可能な隣セルに置ける`, pairTried && pairOk);
+    check(`${label}: 会話の相方は同じセル内に並べる(追加のセル確保なし)`,
+      ledger.walkable(dialogue.r, dialogue.c) && ledger.ownerAt(dialogue.r, dialogue.c) === 'dialogue');
   }
 
   // 敵(数は現行どおり)

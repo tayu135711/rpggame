@@ -1948,7 +1948,8 @@ function maybeCounterStanceAttack(target: Fighter | null | undefined, attacker: 
     (window as any).playCounterMotion(findModelFor(target), mesh);
   }
   if (typeof window !== 'undefined' && typeof window.showDamagePopup === 'function') {
-    window.showDamagePopup(dmg, false, false, 'enemy', false, mesh);
+    // 2026/12/11 修正(夜間点検): とどめのときは保持表示にする (装備反撃・とげ反撃とそろえる)
+    window.showDamagePopup(dmg, false, false, 'enemy', false, mesh, false, '', '', attacker.hp <= 0);
   }
   if (typeof window !== 'undefined' && typeof window.updateHpBar === 'function') window.updateHpBar();
   if (attacker.hp <= 0 && typeof window !== 'undefined' && typeof (window as any).handleEnemyDefeated === 'function') {
@@ -1987,7 +1988,8 @@ function maybeEnemyCounterStanceAttack(enemy: BattleEnemy | null | undefined, fi
     if (counterMesh) (window as any).playCounterMotion(counterMesh, mesh);
   }
   if (typeof window !== 'undefined' && typeof window.showDamagePopup === 'function') {
-    window.showDamagePopup(dmg, false, false, 'ally', false, mesh);
+    // 2026/12/11 修正(夜間点検): とどめのときは保持表示にする (装備反撃・とげ反撃とそろえる)
+    window.showDamagePopup(dmg, false, false, 'ally', false, mesh, false, '', '', fighter.hp <= 0);
   }
   if (typeof window !== 'undefined' && typeof window.updateAllyHpList === 'function') window.updateAllyHpList();
   if (fighter.hp <= 0) {

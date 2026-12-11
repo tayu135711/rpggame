@@ -4275,6 +4275,7 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
   // 1ターン動けなくなる(stunOnSurvive)。ボスの通常攻撃・必殺技どちらも封じる
   if ((e.stunTurns || 0) > 0) {
     (e as any).bossTurnBlocked = true;
+    (e as any).chargingSkill = null; // ため攻撃は気絶でも中断する (行動不能系とそろえる)
     e.stunTurns = (e.stunTurns || 0) - 1;
     log(`${e.type.name} は ひっさつわざの はんどうで うごけない！`);
     await wait(500);

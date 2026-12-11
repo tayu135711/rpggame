@@ -1567,6 +1567,8 @@ const ALLY_SKILL_PROFILES: Record<string, SkillDef> = {
   'おにぎりロード':     { role: 'attack', name: 'おにぎり大行進', dmgMult: 1.3, aoe: true, mpCost: 12, effectElement: 'dark', motion: 'smash', angerChance: 0.25, angerTurns: 2, desc: 'てき全員に おにぎりの大行進。25%の確率で おこらせることもある' },
   '溶岩ステーキ王':     { role: 'attack', name: '溶岩ステーキ・グリル', dmgMult: 1.2, aoe: true, mpCost: 12, effectElement: 'fire', motion: 'smash', burnChance: 0.35, burnTurns: 3, burnPct: 0.06, desc: 'てき全員に 灼熱のこうげき。35%の確率で やけどさせることもある' },
   'マスクメロン将軍':   { role: 'buff', name: 'メロンの王命', defBuffMult: 0.75, atkBuffMult: 1.15, buffTurns: 3, target: 'all', mpCost: 10, effectElement: 'nature', motion: 'buff', desc: 'みかた全員を 3ターン守り、こうげきりょくも少し上げる' },
+  // 2026/12/11 追加(キャラ強さ調整): ムキムキマンの専用とくぎ(第2のとくぎ)。筋肉で全員を鼓舞する。
+  'ムキムキマン': { role: 'buff', name: 'ムキムキ筋肉増強', atkBuffMult: 1.3, buffTurns: 3, target: 'all', mpCost: 11, effectElement: 'fire', motion: 'buff', desc: 'みかた全員の こうげきりょくを 3ターン あげる。筋肉は裏切らない' },
   'カニ衛兵隊長・参':   { role: 'buff', name: '衛兵の進軍号令', defBuffMult: 0.7, spdBuffMult: 1.15, buffTurns: 3, target: 'all', mpCost: 10, effectElement: 'nature', motion: 'buff', desc: 'みかた全員を 3ターン守り、すばやさも少し上げる' },
   'もりのぬし':         { role: 'buff', name: 'もりのぬしの加護', defBuffMult: 0.65, buffTurns: 4, target: 'all', mpCost: 11, effectElement: 'nature', motion: 'buff', desc: 'みかた全員の うけるダメージを 4ターンへらす' },
   'ケガ二マン':         { role: 'heal', name: 'ケガ二マンの手当て', healPct: 0.38, target: 'all', targetKind: 'alive', mpCost: 10, effectElement: 'water', motion: 'heal', desc: 'みかた全員のHPを 大きく回復する' },

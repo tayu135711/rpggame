@@ -1405,6 +1405,7 @@ function loadGame(showMsg: boolean = true): boolean {
       'シュークリームぼうず': { old: 115, oldBoss: false, newBoss: false },
       'ねむたげフランスパン元帥': { old: 252, oldBoss: true, newBoss: true },
       'ギョロリ大王': { old: 270, oldBoss: true, newBoss: true },
+      'ムキムキマン': { old: 90, oldBoss: true, newBoss: true },
     };
     const applyBalanceDelta = (f: Fighter) => {
       const t = f && f.typeRef;

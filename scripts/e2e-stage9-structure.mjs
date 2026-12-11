@@ -54,7 +54,7 @@ for (let attempt = 0; attempt < 4 && !browser; attempt++) {
 if (!browser) { console.error('chromium を起動できませんでした'); process.exit(2); }
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
 page.on('pageerror', e => console.log('[pageerror]', String(e).slice(0, 200)));
-function evT(fn, arg, ms = 120000) {
+function evT(fn, arg, ms = 20000) {
   return Promise.race([
     page.evaluate(fn, arg),
     sleep(ms).then(() => { throw new Error(`evaluate timeout (${ms}ms)`); }),
@@ -81,6 +81,7 @@ for (let attempt = 0; attempt < 3; attempt++) {
 }
 if (gotoErr) throw gotoErr;
 await page.waitForFunction(() => typeof window.renderPartyRoster === 'function' && typeof ENEMY_TYPES !== 'undefined', null, { timeout: 900000 });
+console.log('[boot] scripts ready');
 await sleep(1200);
 // 初回ロード直後に自己リロードが起きることがあるため、タイトル操作は再試行する
 for (let attempt = 0; attempt < 5; attempt++) {
@@ -102,11 +103,22 @@ for (let i = 0; i < 1200; i++) {
       startReady: !!start && !!rect && rect.width > 0 && rect.height > 0 && getComputedStyle(start).display !== 'none',
     };
   }).catch(() => ({ confirm: false, startReady: false }));
+  if (i % 5 === 0) console.log(`[boot] appearance-wait ${i} ${JSON.stringify(st)}`);
   if (st.startReady) break;
   if (st.confirm) await ev(() => document.getElementById('btn-generic-confirm-yes')?.click()).catch(() => {});
   await sleep(500);
 }
-await ev(() => document.getElementById('btn-appearance-start')?.click());
+for (let attempt = 0; attempt < 5; attempt++) {
+  try {
+    await ev(() => document.getElementById('btn-appearance-start')?.click());
+    break;
+  } catch (e) {
+    console.log('appearance click retry', attempt, String(e.message || e).slice(0, 120));
+    await page.waitForFunction(() => typeof window.renderPartyRoster === 'function' && typeof ENEMY_TYPES !== 'undefined', null, { timeout: 120000 }).catch(() => {});
+    await ev(() => document.getElementById('btn-title-new')?.click()).catch(() => {});
+    await sleep(3000);
+  }
+}
 {
   const t0 = Date.now();
   for (;;) {
@@ -120,6 +132,7 @@ await ev(() => document.getElementById('btn-appearance-start')?.click());
       confirm: window.confirmDialogOpen === true,
       quiz: (() => { const q = document.getElementById('shrine-quiz-modal'); return !!q && getComputedStyle(q).display !== 'none'; })(),
     })).catch(() => null);
+    if (Math.floor((Date.now() - t0) / 10000) !== Math.floor(((Date.now() - t0) - 400) / 10000)) console.log(`[boot] island-wait ${Math.round((Date.now() - t0) / 1000)}s ${JSON.stringify(s)}`);
     if (!s) { await sleep(500); continue; }
     if (s.confirm) { await ev(() => document.getElementById('btn-generic-confirm-yes')?.click()).catch(() => {}); await sleep(400); continue; }
     if (s.quiz) {
@@ -167,16 +180,44 @@ async function drain() {
 }
 await drain();
 
+// ステージ9へ出発する(出発カットシーン経由。直接 setupStage9 を呼ぶと島の描画が残るため)
+await ev(() => {
+  stamina = MAX_STAMINA;
+  storyFlags.sendoff_stage9 = true;
+  storyFlags.departureCutsceneSeen = true;
+  commitStageEntryDeparture({ kind: 'main', stageNo: 9 });
+  playDepartureCutscene(window.setupStage9, 9);
+});
+{
+  const t0 = Date.now();
+  for (;;) {
+    if (Date.now() - t0 > 600000) throw new Error('ステージ9に入れない');
+    const s = await ev(() => ({
+      stage: typeof currentStageNo !== 'undefined' ? currentStageNo : null,
+      dlg: typeof dialogueOpen !== 'undefined' ? dialogueOpen : false,
+      confirm: window.confirmDialogOpen === true,
+    })).catch(() => null);
+    if (s && s.stage === 9) break;
+    if (s && s.confirm) { await ev(() => document.getElementById('btn-generic-confirm-yes')?.click()).catch(() => {}); }
+    if (s && s.dlg) { await ev(() => { if (typeof window.advanceDialogue === 'function') window.advanceDialogue(); }).catch(() => {}); }
+    // 出発カットシーンのスキップ(2回目以降はタップ/決定で飛ばせる)
+    await page.mouse.click(640, 360).catch(() => {});
+    await sleep(400);
+  }
+}
+console.log('[boot] stage9 entered');
+await drain();
+
 async function shot(name, setupCode) {
-  await ev((code) => { eval(code); }, setupCode);
+  await evT((code) => { eval(code); }, setupCode, 180000);
   await sleep(900);
   await drain();
   await sleep(600);
-  await page.screenshot({ path: path.join(OUT, name + '.png') });
+  await page.screenshot({ path: path.join(OUT, name + '.png'), timeout: 180000, animations: 'disabled' });
   console.log('shot', name);
 }
 
-await shot('01-entrance', `setupStage9(); player.position.set(0, 0, 7);`);
+await shot('01-entrance', `player.position.set(0, 0, 7);`);
 await shot('02-north-of-partition', `player.position.set(0, 0, -3.6);`);
 await shot('03-sw-corner', `player.position.set(-7.5, 0, 7.5);`);
 await shot('04-east-wall-hidden', `player.position.set(7.5, 0, 7);`);

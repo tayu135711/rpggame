@@ -2686,9 +2686,9 @@ function sailChartLayoutLabels(
             if (q === r || done) continue;
             const savedQ = { cx: q.cx, cy: q.cy };
             farAway(r);
-            const qCands = scanZero(q, 1, 100);
+            const qCands = scanZero(q, 2, 100);
             farAway(q);
-            const rCands = scanZero(r, 1, 100);
+            const rCands = scanZero(r, 2, 100);
             for (const rc of rCands) {
               applyPos(r, rc.cx, rc.cy);
               for (const qc of qCands) {
@@ -2758,11 +2758,13 @@ function sailChartLayoutLabels(
       }
     };
     // 実寸で重なりゼロになる候補位置を既定位置に近い順に返す
-    const scanZeroRealPub = (r: SailChartLabelPlacement, step: number, cap: number): Array<{ cx: number; cy: number; moved: number }> => {
+    const scanZeroRealPub = (r: SailChartLabelPlacement, step: number, cap: number, maxMoved = Infinity): Array<{ cx: number; cy: number; moved: number }> => {
       const b = bounds(r);
+      const item = itemById.get(r.id)!;
       const list: Array<{ cx: number; cy: number; moved: number }> = [];
       for (let gy = b.minCy; gy <= b.maxCy; gy += step) {
         for (let gx = b.minCx; gx <= b.maxCx; gx += step) {
+          if (Math.hypot(gx - item.defCx, gy - item.defCy) >= maxMoved) continue;
           const c = contribReal(r, gx, gy);
           if (c.label === 0 && c.obstacle === 0) list.push({ cx: gx, cy: gy, moved: c.moved });
         }
@@ -2804,7 +2806,7 @@ function sailChartLayoutLabels(
         let bestTotal = totalReal();
         let bestState = mine.map(r => ({ cx: r.cx, cy: r.cy }));
         let sinceBest = 0;
-        for (let iter = 0; iter < 3000; iter++) {
+        for (let iter = 0; iter < 1200; iter++) {
           const badIdx: number[] = [];
           mine.forEach((r, i) => { const c = contribReal(r, r.cx, r.cy); if (c.label > 0 || c.obstacle > 0) badIdx.push(i); });
           if (!badIdx.length) return true;
@@ -2817,7 +2819,7 @@ function sailChartLayoutLabels(
           applyPos(r, pick.cx, pick.cy);
           const t = totalReal();
           if (t < bestTotal) { bestTotal = t; bestState = mine.map(r2 => ({ cx: r2.cx, cy: r2.cy })); sinceBest = 0; }
-          else if (++sinceBest > 400) {
+          else if (++sinceBest > 250) {
             mine.forEach((r2, j) => applyPos(r2, bestState[j]!.cx, bestState[j]!.cy));
             sinceBest = 0;
           }
@@ -2852,7 +2854,7 @@ function sailChartLayoutLabels(
           }
           const pr = mine[pick]!;
           for (const c of pickList!) {
-            if (++trials > 60000) return false;
+            if (++trials > 20000) return false;
             const next = new Map<number, RCand[]>();
             let alive = true;
             for (const [i, list] of cur) {
@@ -3443,7 +3445,12 @@ function sailChartLayoutLabels(
     if (mine.some(r => { const c = contribReal(r, r.cx, r.cy); return c.label > 0 || c.obstacle > 0; })) realRepair();
     // 大きく逃げたラベルを、重なりゼロを保ったまま既定位置へ寄せ直す。
     // 優先度の高い島名から先に寄せ、邪魔になる低優先ラベルは逃がす (渦潮が逃げる形を保つ)
-    if (!mine.some(r => { const c = contribReal(r, r.cx, r.cy); return c.label > 0 || c.obstacle > 0; })) {
+    const movedOf = (r: SailChartLabelPlacement): number => {
+      const it = itemById.get(r.id)!;
+      return Math.hypot(r.cx - it.defCx, r.cy - it.defCy);
+    };
+    if (!mine.some(r => { const c = contribReal(r, r.cx, r.cy); return c.label > 0 || c.obstacle > 0; })
+      && mine.some(r => itemById.get(r.id)!.kind !== 'whirlpool' && movedOf(r) > 20)) {
       const order = [...mine].sort((a, b) => itemById.get(a.id)!.priority - itemById.get(b.id)!.priority);
       for (let round = 0; round < 2; round++) {
         let changed = false;
@@ -3452,21 +3459,23 @@ function sailChartLayoutLabels(
           if (itemById.get(r.id)!.kind === 'whirlpool') continue;
           const cur = contribReal(r, r.cx, r.cy);
           if (cur.label > 0 || cur.obstacle > 0) continue;
-          const cands = scanZeroRealPub(r, 1, 5);
-          if (cands.length && cands[0]!.moved < cur.moved - 0.5) {
+          if (cur.moved <= 20) continue;
+          const cands = scanZeroRealPub(r, 1, 5, cur.moved - 0.5);
+          if (cands.length) {
             applyPos(r, cands[0]!.cx, cands[0]!.cy);
             changed = true;
             continue;
           }
           // 入れ替え寄せ: 近い位置を低優先ラベルが塞いでいる場合は相手を逃がす
-          if (cur.moved <= 20) continue;
           const myPri = itemById.get(r.id)!.priority;
+          const item = itemById.get(r.id)!;
           const b = bounds(r);
           const near: Array<{ cx: number; cy: number; moved: number }> = [];
           for (let gy = b.minCy; gy <= b.maxCy; gy += 1) {
             for (let gx = b.minCx; gx <= b.maxCx; gx += 1) {
+              if (Math.hypot(gx - item.defCx, gy - item.defCy) >= cur.moved - 0.5) continue;
               const c = contribReal(r, gx, gy);
-              if (c.obstacle === 0 && c.moved < cur.moved - 0.5) near.push({ cx: gx, cy: gy, moved: c.moved });
+              if (c.obstacle === 0) near.push({ cx: gx, cy: gy, moved: c.moved });
             }
           }
           near.sort((a, b2) => a.moved - b2.moved);

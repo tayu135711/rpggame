@@ -2978,10 +2978,10 @@ async function executeCapture(isInsuranceRetry: boolean = false, lockedTarget: B
     // 以前は「怒りの〜」のまま記録されていたため、図鑑の捕獲数に数えられず、素の種族が
     // 未捕獲のまま残り、図鑑登録ポップアップも図鑑に無い種族で出ていた。仲間になる個体も
     // 素の種族として迎える(怒りが収まった姿。ステータスは captureBaseHp 基準で従来どおり)。
-    const exBaseType = ((e as any).isExBoss && typeof (e as any).exIdx === 'number'
-      && typeof EX_STAGES !== 'undefined' && EX_STAGES[(e as any).exIdx]
-      && typeof ENEMY_TYPES !== 'undefined')
-      ? ENEMY_TYPES[EX_STAGES[(e as any).exIdx].bossTypeIdx] : null;
+    const exDef = ((e as any).isExBoss && typeof (e as any).exIdx === 'number' && typeof EX_STAGES !== 'undefined')
+      ? EX_STAGES[(e as any).exIdx] : undefined;
+    const exBaseType = (exDef && typeof ENEMY_TYPES !== 'undefined')
+      ? (ENEMY_TYPES[exDef.bossTypeIdx] as typeof e.type | undefined) : undefined;
     const capturedType = exBaseType || e.type;
     const captured: Fighter = {
       name:    capturedType.name,

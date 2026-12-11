@@ -631,7 +631,7 @@ check('対戦の技モーションが相手側へも伝わる', roomSrc.includes
   check('背水: HP割合で光が強くなる重ね演出がある', fxSrc2.includes('spawnDesperateBurstFX') && fxSrc2.includes('a.desperateIntensity') && audioSrc.includes('desperateStrike('));
   check('背水: 4経路で強さが渡る', cmdSrc.includes('desperateIntensity: skill.desperate') && uiSrc.includes('desperateIntensity') && coopSrc.includes('desperateIntensity: ev.desperateIntensity') && roomSrc.includes('desperateIntensity: (pvpSkill as any)?.desperate'));
   check('かばう: 飛び出しの動きがある', fxSrc2.includes('window.playCoverStepMotion = playCoverStepMotion') && fxSrc2.includes('updateCoverStepForMesh(mesh)'));
-  check('かばう: 4経路で飛び出す', uiSrc.includes('playCoverStepMotion(targetModel') && partySrc.includes('playCoverStepMotion(coverMesh') && coopSrc.includes('coveredIndex') && roomSrc.includes('playCoverStepMotion(stanceModel'));
+  check('かばう: 4経路で飛び出す', uiSrc.includes('playCoverStepMotion(targetModel') && partySrc.includes('playCoverStepMotion(coverMesh') && coopSrc.includes('coveredIndex') && roomSrc.includes('coveredFromIdx'));
   check('夜間点検: アリーナのまねる合図フラグが残らない', uiSrc.includes('if (!useSkill) (e as any)._arenaMimic = false;'));
   check('夜間点検: 背水は満タンでも弱い合図が出る', cmdSrc.includes('0.15 + 0.85 *') && coopSrc.includes('0.15 + 0.85 *'));
 }

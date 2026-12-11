@@ -1622,6 +1622,11 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<b
       const strikeDelay = isCounter ? 230 : window.getAttackMotionStrikeDelay(motion, isEnemyAttacker);
       const duration = window.getAttackMotionDuration(motion, isEnemyAttacker);
       window.setBattleCameraMode?.('action');
+      // 2026/12/12 修正(かばう合図の統一): 飛び出しは仕様側の damage イベントの
+      // coveredFromIdx(本来の対象)で拾う。targetIdx はかばう側。
+      if (typeof event.coveredFromIdx === 'number' && targetModel && typeof (window as any).playCoverStepMotion === 'function') {
+        (window as any).playCoverStepMotion(targetModel, pvpModelForSide(targetSide, event.coveredFromIdx));
+      }
       if (pvpMimic && attackerModel && typeof (window as any).playMimicPose === 'function') (window as any).playMimicPose(attackerModel);
       if (isCounter && typeof (window as any).playCounterMotion === 'function') {
         (window as any).playCounterMotion(attackerModel, targetModel);
@@ -1832,9 +1837,7 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<b
             const stanceFacing = pvpIsLocalSide(event.side) ? -1 : 1;
             if (stanceModel && event.stat === 'cover' && event.moveName === 'かばう' && typeof (window as any).flashStanceShield === 'function') {
               (window as any).flashStanceShield(stanceModel);
-              if (typeof (window as any).playCoverStepMotion === 'function' && typeof event.targetIdx === 'number') {
-                (window as any).playCoverStepMotion(stanceModel, pvpModelForSide(event.side, event.targetIdx));
-              }
+              // 飛び出しは damage イベントの coveredFromIdx で拾う(2026/12/12 統一)
             } else if (stanceModel && (event.stat === 'counter' || event.stat === 'cover') && typeof (window as any).setStanceGlow === 'function') {
               (window as any).setStanceGlow(stanceModel, event.stat === 'cover' ? 'cover' : 'counter', viewTarget, stanceFacing);
             }

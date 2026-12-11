@@ -97,8 +97,19 @@ const ctx = runBundle([
       }
       obstacles.forEach((o, oi) => {
         if (o.ownerId === placements[i].id) return; // 自分のアイコンの脇は既定位置
-        const ov = sailChartRectOverlap(placements[i], o);
-        if (ov > 0) bad.push('「' + placements[i].text + '」×障害物' + oi + '=' + Math.round(ov));
+        const p2 = placements[i];
+        if (o.ownerId) {
+          // マーカーのアイコンは円。矩形の角が障害物の四角に触れるだけでは
+          // 読み取りにくくならないため、円との距離で判定する (半径+0.5px以上)
+          const cx = o.x + o.w / 2, cy = o.y + o.h / 2, r = o.w / 2 - 1.5;
+          const dx = Math.max(p2.x - cx, 0, cx - (p2.x + p2.w));
+          const dy = Math.max(p2.y - cy, 0, cy - (p2.y + p2.h));
+          const dist = Math.hypot(dx, dy);
+          if (dist < r + 0.5) bad.push('「' + p2.text + '」×アイコン' + oi + ' 距離' + dist.toFixed(1) + '<' + (r + 0.5).toFixed(1));
+          return;
+        }
+        const ov = sailChartRectOverlap(p2, o);
+        if (ov > 0) bad.push('「' + p2.text + '」×障害物' + oi + '=' + Math.round(ov));
       });
       const p = placements[i];
       const inside = panels.some(pp => p.x >= pp.x - 1 && p.x + p.w <= pp.x + pp.w + 1

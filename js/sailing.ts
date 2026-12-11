@@ -2618,6 +2618,57 @@ function sailChartLayoutLabels(
         if (!changed) break;
       }
     };
+    // 最終修復: 磨きでも重なりが残るラベルを、全格子探索とペア移動で解消する。
+    // 狭い海域で障害物の角に少しだけ触れるような残りを残さないための保険。
+    const finalRepair = (): void => {
+      const scanZero = (r: SailChartLabelPlacement, step: number, cap: number): Array<{ cx: number; cy: number; moved: number }> => {
+        const b = bounds(r);
+        const list: Array<{ cx: number; cy: number; moved: number }> = [];
+        for (let gy = b.minCy; gy <= b.maxCy; gy += step) {
+          for (let gx = b.minCx; gx <= b.maxCx; gx += step) {
+            const c = contrib(r, gx, gy, 0, 0);
+            if (c.label === 0 && c.obstacle === 0) list.push({ cx: gx, cy: gy, moved: c.moved });
+          }
+        }
+        list.sort((a, b2) => a.moved - b2.moved);
+        return list.slice(0, cap);
+      };
+      const farAway = (r: SailChartLabelPlacement): void => { r.cx = -10000; r.cy = -10000; r.x = -10000; r.y = -10000; };
+      for (let iter = 0; iter < 3; iter++) {
+        const bad = mine.filter(r => { const c = contrib(r, r.cx, r.cy); return c.label > 0 || c.obstacle > 0; });
+        if (!bad.length) return;
+        let progressed = false;
+        for (const r of bad) {
+          const cur = contrib(r, r.cx, r.cy);
+          if (cur.label === 0 && cur.obstacle === 0) continue;
+          // 単独で全格子探索: 重なりゼロの位置があれば既定位置に最も近いものへ
+          const solo = scanZero(r, 1, 1);
+          if (solo.length) { applyPos(r, solo[0]!.cx, solo[0]!.cy); progressed = true; continue; }
+          // ペア修復: 相手ラベルも一緒に動かして両方ゼロになる組み合わせを探す
+          const savedR = { cx: r.cx, cy: r.cy };
+          let done = false;
+          for (const q of mine) {
+            if (q === r || done) continue;
+            const savedQ = { cx: q.cx, cy: q.cy };
+            farAway(r);
+            const qCands = scanZero(q, 2, 60);
+            farAway(q);
+            const rCands = scanZero(r, 2, 60);
+            for (const rc of rCands) {
+              applyPos(r, rc.cx, rc.cy);
+              for (const qc of qCands) {
+                const c = contrib(q, qc.cx, qc.cy, 0, 0);
+                if (c.label === 0 && c.obstacle === 0) { applyPos(q, qc.cx, qc.cy); done = true; break; }
+              }
+              if (done) break;
+            }
+            if (!done) { applyPos(r, savedR.cx, savedR.cy); applyPos(q, savedQ.cx, savedQ.cy); }
+          }
+          if (done) progressed = true;
+        }
+        if (!progressed) break;
+      }
+    };
     polish();
     // 焼きなまし修復: 重なりが残る海域だけ、ラベル位置を整数格子で動かしながら
     // 「ラベル同士の重なり×3 + 障害物との重なり×2 + 既定位置からの距離×0.02」を下げる。
@@ -3102,6 +3153,7 @@ function sailChartLayoutLabels(
       });
       polish();
     }
+    if (totalOverlap() > 0) { finalRepair(); polish(); }
     mine.forEach(r => {
       const item = itemById.get(r.id)!;
       r.leader = Math.hypot(r.cx - item.defCx, r.cy - item.defCy) > 12;

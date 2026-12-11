@@ -46,7 +46,7 @@ check('通しプレイの☆5期待値は約14個(変更前約35個)', totalAfte
 check('ENEMY_TYPES にギョロリ大王がいる', typesSrc.includes("name: 'ギョロリ大王'"));
 check('ギョロリ大王は idx80(81種目)', (typesSrc.match(/\{ name: '/g) || []).length === 81);
 check('STAGE_BOSS_TYPE_IDX[105] = 80', /105: 80/.test(cfgSrc));
-check('強さはステージ9相当(HP300/攻撃30)', typesSrc.includes('baseHp: 300, captureBaseHp: 270, atk: 30'));
+check('強さはステージ9相当(HP300/攻撃30)、仲間時はボス級へ引き上げ', typesSrc.includes('baseHp: 300, captureBaseHp: 334, atk: 30'));
 check('必殺はうらみの大波(dispel)', typesSrc.includes("ultimateEffect: 'dispel'") && typesSrc.includes('うらみの大波'));
 check('魚のしもべを呼ぶ', typesSrc.includes("summonMoveName: '魚たちを よびだす'"));
 check('進化形がある', typesSrc.includes("evolvedName: '深海のギョロリ大王'"));

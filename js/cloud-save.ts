@@ -50,7 +50,7 @@ const CLOUD_STATE_KEY = 'kuutabi_cloud_v1';
 // サーバー側の forceUpdateBelow / minClientVersion はこの値と比較され、
 // 古すぎるクライアントは cloudCommStopped で同期を止められる。上げ忘れは
 // test_save_version_guard.js の pins(package.json との一致)で固定する。
-const CLOUD_CLIENT_VERSION = '1.1.0';
+const CLOUD_CLIENT_VERSION = '1.2.0';
 
 // 2026/12/10 追加: サーバーのセーブが未来版のときの案内(セッションに1回だけ)。
 // 未来版セーブは取り込みも上書きもせず、同期を止めたまま更新を案内する。

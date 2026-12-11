@@ -133,7 +133,7 @@ console.log('\n--- 3. 難易度曲線 ---');
 const expectedStats = {
   'マロンライダー': [420, 36, 378], 'キーンとひめ': [500, 39, 450],
   '高野豆腐将軍': [540, 40, 486], '龍のひげ飴の精': [580, 41, 522],
-  'ケガ二マン': [130, 19, 117], 'ベタベタ菌王': [480, 41, 432],
+  'ケガ二マン': [130, 19, 268], 'ベタベタ菌王': [480, 41, 432],
 };
 Object.entries(expectedStats).forEach(([name, [hp, atk, capHp]]) => {
   check(`${name} baseHp ${hp}・atk ${atk}・captureBaseHp ${capHp}`,

@@ -1038,6 +1038,20 @@ window.updateNutritionStatusUI = updateNutritionStatusUI;
 window.startNutritionTutorial = startNutritionTutorial;
 window.updateNutritionBattleUI = updateNutritionBattleUI;
 window.getNutritionBuffer = () => nutrientBuffer.slice();
+// 2026/12/11 追加(キャラ強さ調整): 発酵のめぐみ (麹の精) 用。不足している栄養の
+// 種類を優先してバッファへ加える (上限3は addNutrient 側の規則どおり)。
+window.getNutritionBufferCount = () => nutrientBuffer.length;
+window.gainNutritionFromSkill = (count: number) => {
+  const n = Math.max(0, Math.floor(count || 0));
+  for (let i = 0; i < n; i++) {
+    if (nutrientBuffer.length >= NUTRIENT_BUFFER_MAX) break;
+    const missing = NUTRIENT_IDS.filter(id => !nutrientBuffer.includes(id));
+    const pick = missing.length > 0
+      ? missing[Math.floor(Math.random() * missing.length)]!
+      : NUTRIENT_IDS[Math.floor(Math.random() * NUTRIENT_IDS.length)]!;
+    addNutrient(pick);
+  }
+};
 window.getNutritionDisplayName = (n: string) => NUTRIENT_NAMES[n as Nutrient] || n;
 // 2026/12/02 追加(豆知識の見直し): 捕獲時の豆知識に「この子を食べるとどの栄養がとれるか」を付けるために公開する
 window.getNutrientOfFighter = getNutrientOfFighter;

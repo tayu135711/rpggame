@@ -150,17 +150,17 @@ const COOP_BOSSES: CoopBossDef[] = [
 ];
 
 const COOP_MINI_TYPES: Record<string, any> = {
-  'ちびプリン': { name: 'ちびプリン', element: 'light', color: 0xf7d774, captureBaseHp: 90,
-    skillProfile: { role: 'heal', name: 'プリンぷるぷる', healPct: 0.35, target: 'single', targetKind: 'alive', mpCost: 8, effectElement: 'light', motion: 'heal', desc: '選んだ みかた1人を 回復する' },
+  'ちびプリン': { name: 'ちびプリン', element: 'light', color: 0xf7d774, captureBaseHp: 240,
+    skillProfile: { role: 'heal', name: 'プリンぷるぷる', healPct: 0.3, cleanse: 'all', target: 'all', targetKind: 'alive', mpCost: 10, effectElement: 'light', motion: 'heal', desc: 'みかた全員のHPを 回復し、状態異常も治す' },
     build: () => { const g = buildCoopPudding(); g.scale.set(0.55, 0.55, 0.55); return g; } },
-  'カビ寿司': { name: 'カビ寿司', element: 'dark', color: 0x4a7c3f, captureBaseHp: 110,
-    skillProfile: { role: 'debuff', name: 'カビまみれ', atkDebuffMult: 0.7, debuffTurns: 2, hitRate: 0.95, target: 'single', mpCost: 8, effectElement: 'dark', motion: 'debuff', desc: '95%の確率で てき1体の こうげきりょくを 下げる' },
+  'カビ寿司': { name: 'カビ寿司', element: 'dark', color: 0x4a7c3f, captureBaseHp: 280,
+    skillProfile: { role: 'debuff', name: 'カビまみれ', atkDebuffMult: 0.6, debuffTurns: 3, hitRate: 0.95, target: 'single', mpCost: 9, effectElement: 'dark', motion: 'debuff', poisonChance: 0.3, poisonTurns: 3, poisonPct: 0.06, desc: '95%の確率で てき1体の こうげきりょくを 下げる。30%の確率で どくにすることもできる' },
     build: () => { const g = buildCoopSushiChef(); g.scale.set(0.55, 0.55, 0.55); return g; } },
-  'れいぞうこミニ': { name: 'れいぞうこミニ', element: 'water', color: 0xdfe9ee, captureBaseHp: 130,
+  'れいぞうこミニ': { name: 'れいぞうこミニ', element: 'water', color: 0xdfe9ee, captureBaseHp: 300,
     skillProfile: { role: 'buff', name: 'ひえひえバリア', defBuffMult: 0.65, buffTurns: 3, target: 'all', mpCost: 10, effectElement: 'water', motion: 'buff', desc: 'みかた全員を 3ターン守る' },
     build: () => { const g = buildCoopFridgeGod(); g.scale.set(0.5, 0.5, 0.5); return g; } },
-  'カビの王子': { name: 'カビの王子', element: 'dark', color: 0x3d5a34, captureBaseHp: 160,
-    skillProfile: { role: 'attack', name: 'カビの王剣', dmgMult: 1.45, critChance: 0.2, mpCost: 11, effectElement: 'dark', motion: 'slash', desc: 'てき1体に 会心を狙う一撃' },
+  'カビの王子': { name: 'カビの王子', element: 'dark', color: 0x3d5a34, captureBaseHp: 360,
+    skillProfile: { role: 'attack', name: 'カビの王剣', dmgMult: 1.6, critChance: 0.25, mpCost: 11, effectElement: 'dark', motion: 'slash', desc: 'てき1体に 会心を狙う一撃' },
     build: () => { const g = buildCoopMoldEmperor(); g.scale.set(0.5, 0.5, 0.5); return g; } },
 };
 
@@ -194,6 +194,19 @@ interface CoopFighterState {
   defBuffTurns?: number;
   tauntTurns?: number;
   bound?: boolean;
+  // 2026/12/11 追加(キャラ強さ調整): 新とくぎ用の戦闘中状態(旧stateには無いので任意項目)。
+  spdBuffMult?: number;
+  spdBuffTurns?: number;
+  critBuffPct?: number;
+  critBuffTurns?: number;
+  counterStanceTurns?: number;
+  counterMult?: number;
+  counterUsedThisTurn?: boolean;
+  coverTurns?: number;
+  coverMult?: number;
+  chargingSkill?: any;
+  chargeTarget?: string;
+  boundTurns?: number;
   // 2026/12/08 追加(協力戦闘統合): 他クライアントで3Dモデルを再現するための見た目情報。
   // 旧スナップショットには無いので全て任意項目(無ければ既定値で再現する)。
   isTrainer?: boolean;
@@ -234,7 +247,17 @@ interface CoopBattleState {
   phase2: boolean;
   focusIdx: number;
   focusTurnsLeft: number; // 指名の残りターン(切れたら狙い直す)
-  minions: Array<{ hp: number; maxHp: number; atk: number }>;
+  minions: Array<{ hp: number; maxHp: number; atk: number; dotTurns?: number; dotPct?: number; dotLabel?: string }>;
+  // 2026/12/11 追加(キャラ強さ調整): ボスへのデバフ・継続ダメージ・こんらんと、まねるの記録。
+  bossDefDebuffMult?: number;
+  bossDefDebuffTurns?: number;
+  bossSpdMult?: number;
+  bossSpdTurns?: number;
+  bossDotTurns?: number;
+  bossDotPct?: number;
+  bossDotLabel?: string;
+  bossConfuseTurns?: number;
+  lastAllySkill?: { skill: any; fighterName: string } | null;
   fighters: CoopFighterState[];
   turn: number;
   finished: boolean;
@@ -297,7 +320,15 @@ function coopInitialState(bossKey: string, fighters: CoopFighterState[]): CoopBa
     focusIdx: -1,
     focusTurnsLeft: 0,
     minions: [],
-    fighters: fighters.map((f) => ({ ...f, hp: f.maxHp, mp: f.maxMp })),
+    fighters: fighters.map((f) => ({ ...f, hp: f.maxHp, mp: f.maxMp, guarding: false, counterStanceTurns: 0, counterUsedThisTurn: false, coverTurns: 0, chargingSkill: null, chargeTarget: undefined, boundTurns: 0, spdBuffTurns: 0, critBuffTurns: 0 })),
+    bossDefDebuffMult: 1,
+    bossDefDebuffTurns: 0,
+    bossSpdMult: 1,
+    bossSpdTurns: 0,
+    bossDotTurns: 0,
+    bossDotPct: 0,
+    bossConfuseTurns: 0,
+    lastAllySkill: null,
     turn: 1,
     finished: false,
     victory: false,
@@ -349,16 +380,18 @@ interface CoopEvent {
   weakness?: string; // 弱点が変わったときの新しい弱点属性
 }
 
-function coopDamageToBoss(state: CoopBattleState, rawDamage: number, element: string, events: CoopEvent[], actorName: string, actorIndex?: number, crit?: boolean, isSkill = false): void {
+function coopDamageToBoss(state: CoopBattleState, rawDamage: number, element: string, events: CoopEvent[], actorName: string, actorIndex?: number, crit?: boolean, isSkill = false, skillName?: string): void {
   const def = coopBossDef(state.bossKey);
   let dmg = rawDamage;
   const isWeak = def.gimmicks.includes('weakness') && element === state.weakness;
   if (isWeak) dmg = Math.round(dmg * 1.5);
+  // 2026/12/11 追加(キャラ強さ調整): ぼうぎょダウン中は受けるダメージが増える
+  if ((state.bossDefDebuffTurns || 0) > 0 && state.bossDefDebuffMult) dmg = Math.round(dmg * state.bossDefDebuffMult);
   // しもべが生きている間はボスへのダメージが通りにくい(しもべ優先で倒す必要がある)
   if (state.minions.some((m) => m.hp > 0)) dmg = Math.max(1, Math.round(dmg * 0.35));
   const base = {
     actorIndex, actorKind: 'fighter' as const, actorRef: `fighter${actorIndex ?? 0}`,
-    targetRef: 'boss', element, crit: !!crit, weak: isWeak,
+    targetRef: 'boss', element, crit: !!crit, weak: isWeak, ...(skillName ? { skillName } : {}),
   };
   if (state.shield > 0) {
     // 弱点属性で割るのが正攻法。弱点以外は大きく減衰し、正面から殴るだけでは割りにくい
@@ -372,32 +405,66 @@ function coopDamageToBoss(state: CoopBattleState, rawDamage: number, element: st
   events.push({ kind: 'attack', actor: actorName, target: state.bossName, amount: dmg, ...base, text: `${actorName} の攻撃！ ${state.bossName} に ${dmg} ダメージ${isWeak ? '（弱点！）' : ''}` });
 }
 
-function coopDamageToFighter(state: CoopBattleState, idx: number, rawDamage: number, events: CoopEvent[], sourceName: string, sourceRef = 'boss'): void {
+function coopDamageToFighter(state: CoopBattleState, idx: number, rawDamage: number, events: CoopEvent[], sourceName: string, sourceRef = 'boss', opts?: { coverable?: boolean; counterable?: boolean }): void {
   const f = state.fighters[idx];
   if (!f || f.hp <= 0 || f.retired) return;
+  // 2026/12/11 追加(キャラ強さ調整): かばう(全員型)。挑発中がいないときだけ、
+  // 単体への直接攻撃をかばう側が代わりに受ける(全体攻撃は opts.coverable=false)。
+  let recipientIdx = idx;
+  let coveredFrom: CoopFighterState | null = null;
+  if (opts?.coverable !== false) {
+    const taunter = state.fighters.find((x) => coopFighterActive(x) && (x.tauntTurns || 0) > 0);
+    if (!taunter) {
+      const ci = state.fighters.findIndex((x, i) => i !== idx && coopFighterActive(x) && (x.coverTurns || 0) > 0);
+      if (ci >= 0) { coveredFrom = f; recipientIdx = ci; }
+    }
+  }
+  const r = state.fighters[recipientIdx]!;
   let dmg = rawDamage;
-  if (f.guarding) dmg = Math.round(dmg * 0.5);
-  if (f.defBuffTurns && f.defBuffTurns > 0 && f.defBuffMult) dmg = Math.round(dmg * f.defBuffMult);
+  if (r.guarding) dmg = Math.round(dmg * 0.5);
+  if (r.defBuffTurns && r.defBuffTurns > 0 && r.defBuffMult) dmg = Math.round(dmg * r.defBuffMult);
+  if (coveredFrom) dmg = Math.round(dmg * (r.coverMult ?? 0.7));
   dmg = Math.max(1, dmg);
-  f.hp = Math.max(0, f.hp - dmg);
+  r.hp = Math.max(0, r.hp - dmg);
   const actorKind = sourceRef.startsWith('minion') ? 'minion' as const : 'boss' as const;
-  events.push({ kind: 'boss', actor: sourceName, target: f.name, amount: dmg, actorKind, actorRef: sourceRef, targetRef: `ally${idx}`, targetIndex: idx, element: coopBossDef(state.bossKey).element, text: `${sourceName} の攻撃！ ${f.name} に ${dmg} ダメージ` });
-  if (f.hp <= 0) events.push({ kind: 'down', actor: sourceName, target: f.name, actorKind, actorRef: sourceRef, targetRef: `ally${idx}`, targetIndex: idx, text: `${f.name} は たおれた…` });
+  events.push({ kind: 'boss', actor: sourceName, target: r.name, amount: dmg, actorKind, actorRef: sourceRef, targetRef: `ally${recipientIdx}`, targetIndex: recipientIdx, element: coopBossDef(state.bossKey).element, text: coveredFrom ? `${r.name} が ${coveredFrom.name} を かばった！ ${sourceName} の攻撃！ ${r.name} に ${dmg} ダメージ` : `${sourceName} の攻撃！ ${r.name} に ${dmg} ダメージ` });
+  if (r.hp <= 0) {
+    r.chargingSkill = null;
+    r.chargeTarget = undefined;
+    events.push({ kind: 'down', actor: sourceName, target: r.name, actorKind, actorRef: sourceRef, targetRef: `ally${recipientIdx}`, targetIndex: recipientIdx, text: `${r.name} は たおれた…` });
+  }
+  // 2026/12/11 追加(キャラ強さ調整): 反撃の構え。直接攻撃を受けて生き残ったら
+  // 攻撃×counterMult で反撃する(1ターン1回まで。かばって受けた攻撃でも発動)。
+  if (opts?.counterable !== false && r.hp > 0 && (r.counterStanceTurns || 0) > 0 && !r.counterUsedThisTurn) {
+    r.counterUsedThisTurn = true;
+    const cAtkMult = (r.atkBuffTurns && r.atkBuffTurns > 0 && r.atkBuffMult) ? r.atkBuffMult : 1;
+    const cdmg = Math.max(1, Math.round(r.atk * cAtkMult * (r.counterMult ?? 0.7)));
+    if (actorKind === 'minion') {
+      const mi = Number(sourceRef.slice('minion'.length));
+      const m = state.minions[mi];
+      if (m && m.hp > 0) {
+        m.hp = Math.max(0, m.hp - cdmg);
+        events.push({ kind: 'attack', actor: r.name, target: sourceName, amount: cdmg, actorIndex: recipientIdx, actorKind: 'fighter', actorRef: `fighter${recipientIdx}`, targetRef: sourceRef, skillName: '反撃', element: r.element, targetDown: m.hp <= 0, text: `${r.name}の 反撃！ ${sourceName}に ${cdmg} ダメージ` });
+      }
+    } else if (state.bossHp > 0) {
+      coopDamageToBoss(state, cdmg, r.element, events, r.name, recipientIdx, false, true, '反撃');
+    }
+  }
   // 2026/12/10 追加(うに大王のとげの反撃): 味方のうに大王が攻撃を受けて生き残ったら、
   // 攻撃したボス/しもべにその相手の最大HPの2%のダメージ。割合ダメージなのでシールドは貫通する。
-  if (f.hp > 0 && f.typeName === 'うに大王') {
+  if (r.hp > 0 && r.typeName === 'うに大王') {
     if (actorKind === 'minion') {
       const mi = Number(sourceRef.slice('minion'.length));
       const m = state.minions[mi];
       if (m && m.hp > 0) {
         const thorn = Math.max(1, Math.round(m.maxHp * 0.02));
         m.hp = Math.max(0, m.hp - thorn);
-        events.push({ kind: 'attack', actor: f.name, target: sourceName, amount: thorn, actorIndex: idx, actorKind: 'fighter', actorRef: `fighter${idx}`, targetRef: sourceRef, skillName: 'とげの反撃', targetDown: m.hp <= 0, text: `${f.name}の とげが 刺さった！ ${sourceName}に ${thorn} ダメージ` });
+        events.push({ kind: 'attack', actor: r.name, target: sourceName, amount: thorn, actorIndex: recipientIdx, actorKind: 'fighter', actorRef: `fighter${recipientIdx}`, targetRef: sourceRef, skillName: 'とげの反撃', targetDown: m.hp <= 0, text: `${r.name}の とげが 刺さった！ ${sourceName}に ${thorn} ダメージ` });
       }
     } else if (state.bossHp > 0) {
       const thorn = Math.max(1, Math.round(state.bossMaxHp * 0.02));
       state.bossHp = Math.max(0, state.bossHp - thorn);
-      events.push({ kind: 'attack', actor: f.name, target: state.bossName, amount: thorn, actorIndex: idx, actorKind: 'fighter', actorRef: `fighter${idx}`, targetRef: 'boss', skillName: 'とげの反撃', targetDown: state.bossHp <= 0, text: `${f.name}の とげが 刺さった！ ${state.bossName}に ${thorn} ダメージ` });
+      events.push({ kind: 'attack', actor: r.name, target: state.bossName, amount: thorn, actorIndex: recipientIdx, actorKind: 'fighter', actorRef: `fighter${recipientIdx}`, targetRef: 'boss', skillName: 'とげの反撃', targetDown: state.bossHp <= 0, text: `${r.name}の とげが 刺さった！ ${state.bossName}に ${thorn} ダメージ` });
     }
   }
 }
@@ -427,8 +494,8 @@ function coopResolveTurn(state: CoopBattleState, commands: Record<number, { acti
   // 行動順: すばやさ順（味方とボスとしもべ）
   type Actor = { kind: 'fighter' | 'boss' | 'minion'; idx: number; speed: number };
   const actors: Actor[] = [];
-  state.fighters.forEach((f, i) => { if (coopFighterActive(f)) actors.push({ kind: 'fighter', idx: i, speed: f.speed }); });
-  actors.push({ kind: 'boss', idx: -1, speed: state.bossSpeed });
+  state.fighters.forEach((f, i) => { if (coopFighterActive(f)) actors.push({ kind: 'fighter', idx: i, speed: f.speed * (((f.spdBuffTurns || 0) > 0 && f.spdBuffMult) ? f.spdBuffMult : 1) }); });
+  actors.push({ kind: 'boss', idx: -1, speed: state.bossSpeed * (((state.bossSpdTurns || 0) > 0 && state.bossSpdMult) ? state.bossSpdMult : 1) });
   state.minions.forEach((m, i) => { if (m.hp > 0) actors.push({ kind: 'minion', idx: i, speed: 14 }); });
   actors.sort((a, b) => b.speed - a.speed);
 
@@ -438,16 +505,31 @@ function coopResolveTurn(state: CoopBattleState, commands: Record<number, { acti
       const f = state.fighters[actor.idx]!;
       if (!coopFighterActive(f)) continue;
       const cmd = commands[actor.idx] || { action: 'guard' };
-      f.guarding = cmd.action === 'guard';
-      if (f.bound) {
-        f.bound = false;
+      // 2026/12/11 追加(キャラ強さ調整): ため中はぼうぎょできず、行動は自動で発動する。
+      const charging = f.chargingSkill;
+      f.guarding = !charging && cmd.action === 'guard';
+      if (f.bound || (f.boundTurns || 0) > 0) {
+        if ((f.boundTurns || 0) > 0) f.boundTurns = (f.boundTurns || 0) - 1;
+        if ((f.boundTurns || 0) <= 0) f.bound = false;
+        if (charging) {
+          f.chargingSkill = null;
+          f.chargeTarget = undefined;
+          events.push({ kind: 'info', actor: f.name, actorIndex: actor.idx, actorKind: 'fighter', actorRef: `fighter${actor.idx}`, text: `${f.name} の ためは とけてしまった！` });
+        }
         events.push({ kind: 'info', actor: f.name, actorIndex: actor.idx, actorKind: 'fighter', actorRef: `fighter${actor.idx}`, text: `${f.name} は うごけない！` });
+        continue;
+      }
+      if (charging) {
+        const chargeTarget = f.chargeTarget;
+        f.chargingSkill = null;
+        f.chargeTarget = undefined;
+        coopApplySkill(state, actor.idx, chargeTarget, events, rand, { chargeFire: true });
         continue;
       }
       const atkMult = (f.atkBuffTurns && f.atkBuffTurns > 0 && f.atkBuffMult) ? f.atkBuffMult : 1;
       if (cmd.action === 'guard') {
         events.push({ kind: 'guard', actor: f.name, actorIndex: actor.idx, actorKind: 'fighter', actorRef: `fighter${actor.idx}`, text: `${f.name} は ぼうぎょしている` });
-      } else if (cmd.action === 'skill' && f.skill && f.mp >= (f.skill.mpCost || 0)) {
+      } else if (cmd.action === 'skill' && f.skill && (f.skill.mimic || f.mp >= (f.skill.mpCost || 0))) {
         // MPの消費は coopApplySkill 側で、対象が有効なときだけ行う(2026/12/10)
         coopApplySkill(state, actor.idx, cmd.target, events, rand);
       } else {
@@ -477,6 +559,24 @@ function coopResolveTurn(state: CoopBattleState, commands: Record<number, { acti
   }
 
   // ターン終了処理
+  // 2026/12/11 追加(キャラ強さ調整): どく・やけどの継続ダメージ(シールドは貫通する)
+  if ((state.bossDotTurns || 0) > 0 && state.bossHp > 0) {
+    const dotDmg = Math.max(1, Math.round(state.bossMaxHp * (state.bossDotPct || 0.06)));
+    state.bossHp = Math.max(0, state.bossHp - dotDmg);
+    events.push({ kind: 'info', actor: state.bossName, actorKind: 'boss', actorRef: 'boss', targetRef: 'boss', amount: dotDmg, text: `${state.bossName} は 「${state.bossDotLabel || 'どく'}」で ${dotDmg} ダメージ` });
+    state.bossDotTurns = (state.bossDotTurns || 0) - 1;
+  }
+  state.minions.forEach((m, mi) => {
+    if ((m.dotTurns || 0) > 0 && m.hp > 0) {
+      const dotDmg = Math.max(1, Math.round(m.maxHp * (m.dotPct || 0.06)));
+      m.hp = Math.max(0, m.hp - dotDmg);
+      events.push({ kind: 'info', actor: def.minionName || 'しもべ', actorKind: 'minion', actorRef: `minion${mi}`, targetRef: `minion${mi}`, amount: dotDmg, targetDown: m.hp <= 0, text: `${def.minionName || 'しもべ'}は 「${m.dotLabel || 'どく'}」で ${dotDmg} ダメージ` });
+      m.dotTurns = (m.dotTurns || 0) - 1;
+    }
+  });
+  if ((state.bossDefDebuffTurns || 0) > 0) state.bossDefDebuffTurns = (state.bossDefDebuffTurns || 0) - 1;
+  if ((state.bossSpdTurns || 0) > 0) state.bossSpdTurns = (state.bossSpdTurns || 0) - 1;
+  if ((state.bossConfuseTurns || 0) > 0) state.bossConfuseTurns = (state.bossConfuseTurns || 0) - 1;
   state.minions = state.minions.filter((m) => m.hp > 0);
   if (state.bossHp > 0) {
     if (def.gimmicks.includes('summon') && state.minions.length > 0) {
@@ -537,6 +637,12 @@ function coopResolveTurn(state: CoopBattleState, commands: Record<number, { acti
     if (f.atkBuffTurns && f.atkBuffTurns > 0) f.atkBuffTurns -= 1;
     if (f.defBuffTurns && f.defBuffTurns > 0) f.defBuffTurns -= 1;
     if (f.tauntTurns && f.tauntTurns > 0) f.tauntTurns -= 1;
+    if (f.spdBuffTurns && f.spdBuffTurns > 0) f.spdBuffTurns -= 1;
+    if (f.critBuffTurns && f.critBuffTurns > 0) f.critBuffTurns -= 1;
+    if (f.counterStanceTurns && f.counterStanceTurns > 0) f.counterStanceTurns -= 1;
+    if (f.coverTurns && f.coverTurns > 0) f.coverTurns -= 1;
+    f.counterUsedThisTurn = false;
+    if (f.hp <= 0) { f.chargingSkill = null; f.chargeTarget = undefined; }
   });
   // 長期戦対策: 30ターンを超えるとボスが荒ぶって攻撃力が上がり続ける(無限の立て直しを防ぐ)
   // 荒ぶり開始ターン: 少人数ほど戦いが長引くため遅らせる(4体42・8体38・16体34)
@@ -558,19 +664,104 @@ function coopResolveTurn(state: CoopBattleState, commands: Record<number, { acti
   return events;
 }
 
-function coopApplySkill(state: CoopBattleState, fighterIdx: number, target: string | undefined, events: CoopEvent[], rand: (lo: number, hi: number) => number): void {
+// 2026/12/11 追加(キャラ強さ調整): 協力のボスへのデバフ適用(攻撃力・ぼうぎょ・すばやさ・足止め)。
+// 命中判定は呼び出し側で1回だけ行い、ここは当たったときの適用だけを担う。
+function coopApplyBossDebuffs(state: CoopBattleState, skill: any, events: CoopEvent[], actorBase: any): void {
+  if (skill.atkDebuffMult) {
+    state.bossAtk = Math.max(1, Math.round(state.bossAtk * skill.atkDebuffMult));
+    events.push({ kind: 'debuff', actor: actorBase.actorName || '', ...actorBase, targetRef: 'boss', text: `${state.bossName} のこうげきりょくが下がった！` });
+  }
+  if (skill.defDebuffMult) {
+    const m = (typeof mergeSharedBuffMultState === 'function') ? mergeSharedBuffMultState(state.bossDefDebuffMult, state.bossDefDebuffTurns, skill.defDebuffMult, skill.debuffTurns || 2) : { mult: skill.defDebuffMult, turns: skill.debuffTurns || 2 };
+    state.bossDefDebuffMult = m.mult; state.bossDefDebuffTurns = m.turns;
+    events.push({ kind: 'debuff', actor: actorBase.actorName || '', ...actorBase, targetRef: 'boss', text: `${state.bossName} のぼうぎょりょくが下がった！` });
+  }
+  if (skill.spdDebuffMult) {
+    const m = (typeof mergeSharedBuffMultState === 'function') ? mergeSharedBuffMultState(state.bossSpdMult, state.bossSpdTurns, skill.spdDebuffMult, skill.debuffTurns || 2) : { mult: skill.spdDebuffMult, turns: skill.debuffTurns || 2 };
+    state.bossSpdMult = m.mult; state.bossSpdTurns = m.turns;
+    events.push({ kind: 'debuff', actor: actorBase.actorName || '', ...actorBase, targetRef: 'boss', text: `${state.bossName} のすばやさが下がった！` });
+  }
+  if (skill.bindTarget) {
+    // ボスの次の大技を遅らせる(協力の足止め表現。bindTurns ぶん遅れる)
+    if (state.chargeTurns >= 0) state.chargeTurns += (skill.bindTurns || 1);
+    events.push({ kind: 'debuff', actor: actorBase.actorName || '', ...actorBase, targetRef: 'boss', text: `${state.bossName} の動きが鈍った` });
+  }
+}
+
+// 2026/12/11 追加(キャラ強さ調整): 状態異常(こんらん・どく・やけど)の付与抽選。
+// ボス耐性は通常戦闘と同じく こんらん確率と継続ダメージを半分にする。
+function coopApplyBossStatuses(state: CoopBattleState, skill: any, events: CoopEvent[], actorBase: any, targetMinionIdx = -1): void {
+  const bossResist = 0.5;
+  if ((skill.confuseChance || 0) > 0 && Math.random() < skill.confuseChance * bossResist) {
+    state.bossConfuseTurns = skill.confuseTurns || 2;
+    events.push({ kind: 'debuff', actor: actorBase.actorName || '', ...actorBase, targetRef: 'boss', text: `${state.bossName} は こんらんした！` });
+  }
+  const applyDot = (label: string, turns: number, pct: number): void => {
+    if (targetMinionIdx >= 0) {
+      const m = state.minions[targetMinionIdx];
+      if (!m || m.hp <= 0) return;
+      m.dotTurns = turns; m.dotPct = pct; m.dotLabel = label;
+      events.push({ kind: 'debuff', actor: actorBase.actorName || '', ...actorBase, targetRef: `minion${targetMinionIdx}`, text: `${coopBossDef(state.bossKey).minionName || 'しもべ'}は 「${label}」状態になった！` });
+    } else {
+      state.bossDotTurns = turns; state.bossDotPct = pct; state.bossDotLabel = label;
+      events.push({ kind: 'debuff', actor: actorBase.actorName || '', ...actorBase, targetRef: 'boss', text: `${state.bossName} は 「${label}」状態になった！` });
+    }
+  };
+  if ((skill.poisonChance || 0) > 0 && Math.random() < skill.poisonChance) {
+    applyDot('どく', skill.poisonTurns || 3, (skill.poisonPct || 0.06) * bossResist);
+  }
+  if ((skill.burnChance || 0) > 0 && Math.random() < skill.burnChance) {
+    applyDot('やけど', skill.burnTurns || 3, (skill.burnPct || 0.06) * bossResist);
+  }
+}
+
+function coopApplySkill(state: CoopBattleState, fighterIdx: number, target: string | undefined, events: CoopEvent[], rand: (lo: number, hi: number) => number, opts?: { chargeFire?: boolean }): void {
   const def = coopBossDef(state.bossKey);
   const f = state.fighters[fighterIdx]!;
-  const skill = f.skill;
+  const ownSkill = f.skill;
+  if (!ownSkill) return;
+  // 2026/12/11 追加(キャラ強さ調整): まねる。直前の味方とくぎ(ホスト解決順)を
+  // そのまま実行する。MPはまねた技のコスト。もとが無ければMP消費なしで不発。
+  let skill = ownSkill;
+  let mimicFrom: string | null = null;
+  let effectiveTarget = target;
+  if (ownSkill.mimic) {
+    const rec = state.lastAllySkill;
+    if (!rec || !rec.skill) {
+      events.push({ kind: 'skill', actor: f.name, actorIndex: fighterIdx, actorKind: 'fighter', actorRef: `fighter${fighterIdx}`, skillName: ownSkill.name, element: ownSkill.effectElement || f.element, motion: ownSkill.motion, mpCost: 0, text: `${f.name} の ${ownSkill.name}！` });
+      events.push({ kind: 'info', actor: f.name, actorIndex: fighterIdx, actorKind: 'fighter', actorRef: `fighter${fighterIdx}`, text: `${f.name} は まねる もとが ない！` });
+      return;
+    }
+    skill = rec.skill;
+    mimicFrom = rec.fighterName;
+    if (skill.role === 'heal' && skill.target === 'single') {
+      const t = state.fighters[Number((effectiveTarget || 'ally0').slice(4))];
+      if (!t || !coopFighterActive(t)) {
+        const hurt = state.fighters.map((x, i) => ({ x, i })).filter(({ x }) => coopFighterActive(x)).sort((a, b) => (a.x.hp / a.x.maxHp) - (b.x.hp / b.x.maxHp));
+        effectiveTarget = hurt.length ? `ally${hurt[0]!.i}` : `ally${fighterIdx}`;
+      }
+    } else if (skill.role === 'buff' && skill.target === 'single') {
+      effectiveTarget = `ally${fighterIdx}`;
+    } else if (skill.role === 'attack' || skill.role === 'debuff') {
+      if (!effectiveTarget || effectiveTarget.startsWith('ally')) effectiveTarget = 'boss';
+    }
+  }
   const atkMult = (f.atkBuffTurns && f.atkBuffTurns > 0 && f.atkBuffMult) ? f.atkBuffMult : 1;
   const element = skill.effectElement || f.element;
-  const actorBase = { actorIndex: fighterIdx, actorKind: 'fighter' as const, actorRef: `fighter${fighterIdx}`, skillName: skill.name, element, motion: skill.motion, explosion: !!skill.explosion };
+  const actorBase = { actorIndex: fighterIdx, actorKind: 'fighter' as const, actorRef: `fighter${fighterIdx}`, skillName: skill.name, element, motion: skill.motion, explosion: !!skill.explosion, actorName: f.name };
+  const mpCost = opts?.chargeFire ? 0 : (skill.mpCost || 0);
   // 2026/12/10 修正(回復技のMP無駄): 実行時点で対象が無効ならMPを消費しない。
   // 別の味方への自動振り替えはしない(通常戦闘・PvPと同じ)。
-  const coopAllyTarget = (): CoopFighterState => state.fighters[Number((target || 'ally0').slice(4))] || f;
+  const coopAllyTarget = (): CoopFighterState => state.fighters[Number((effectiveTarget || 'ally0').slice(4))] || f;
   let coopSkillValid = true;
   let coopInvalidText = '';
-  if (skill.role === 'heal' && skill.target === 'single') {
+  if (skill.nutritionGain) {
+    coopSkillValid = false;
+    coopInvalidText = '協力では つかえない！';
+  } else if (f.mp < mpCost) {
+    coopSkillValid = false;
+    coopInvalidText = 'MPが たりない！';
+  } else if (skill.role === 'heal' && skill.target === 'single') {
     const t = coopAllyTarget();
     if (!coopFighterActive(t)) {
       coopSkillValid = false;
@@ -581,24 +772,44 @@ function coopApplySkill(state: CoopBattleState, fighterIdx: number, target: stri
       coopSkillValid = false;
       coopInvalidText = 'しかし誰も倒れていなかった';
     }
-  } else if (skill.role === 'buff' && skill.target === 'single') {
+  } else if (skill.role === 'buff' && skill.target === 'single' && !skill.coverTurns && !skill.counterTurns) {
     const t = coopAllyTarget();
     if (!coopFighterActive(t)) {
       coopSkillValid = false;
       coopInvalidText = t.retired ? `${t.name} は りだつしていて こうかは なかった！` : `${t.name} は たおれていて こうかは なかった！`;
     }
   }
-  events.push({ kind: 'skill', actor: f.name, ...actorBase, mpCost: coopSkillValid ? (skill.mpCost || 0) : 0, text: `${f.name} の ${skill.name}！` });
+  events.push({ kind: 'skill', actor: f.name, ...actorBase, mpCost: coopSkillValid ? mpCost : 0, text: `${f.name} の ${skill.name}！` });
   if (!coopSkillValid) {
     events.push({ kind: 'info', actor: f.name, ...actorBase, text: coopInvalidText });
     return;
   }
-  f.mp -= skill.mpCost || 0;
+  if (mimicFrom) {
+    events.push({ kind: 'info', actor: f.name, ...actorBase, text: `${f.name} は ${mimicFrom} の ${skill.name} を まねた！` });
+  }
+  f.mp -= mpCost;
+  // まねるの記録(必殺・復活系・ため攻撃・まねる自体は記録しない)
+  if (!ownSkill.mimic && !skill.chargeMult && skill.role !== 'revive' && !skill.revivePct) {
+    state.lastAllySkill = { skill, fighterName: f.name };
+  }
+  // ため攻撃: ためたターンはMPを消費して「ため中」になるだけ。発動は次のターン。
+  if (skill.chargeMult && !opts?.chargeFire) {
+    f.chargingSkill = skill;
+    f.chargeTarget = effectiveTarget;
+    events.push({ kind: 'info', actor: f.name, ...actorBase, text: `${f.name} は 力を ためている！` });
+    return;
+  }
   switch (skill.role) {
     case 'attack': {
-      const base = Math.round(f.atk * atkMult * (skill.dmgMult || 1.2) * rand(0.9, 1.2));
-      const crit = !!(skill.critChance && Math.random() < skill.critChance);
+      const hpRatio = f.maxHp > 0 ? f.hp / f.maxHp : 1;
+      const mult = skill.desperate
+        ? 1.2 + (1 - hpRatio) * 1.8
+        : (opts?.chargeFire ? (skill.chargeMult || 1.2) : (skill.dmgMult || 1.2));
+      const base = Math.round(f.atk * atkMult * mult * rand(0.9, 1.2));
+      const critChance = (skill.critChance || 0) + (((f.critBuffTurns || 0) > 0) ? (f.critBuffPct || 0) : 0);
+      const crit = critChance > 0 && Math.random() < critChance;
       const dmg = crit ? Math.round(base * 1.5) : base;
+      let hitMinionIdx = -1;
       if (skill.aoe) {
         coopDamageToBoss(state, dmg, element, events, f.name, fighterIdx, crit, true);
         state.minions.forEach((m, mi) => {
@@ -607,10 +818,11 @@ function coopApplySkill(state: CoopBattleState, fighterIdx: number, target: stri
             events.push({ kind: 'attack', actor: f.name, target: def.minionName || 'しもべ', amount: dmg, ...actorBase, targetRef: `minion${mi}`, crit, targetDown: m.hp <= 0, text: `${def.minionName || 'しもべ'}にも ${dmg} ダメージ` });
           }
         });
-      } else if (target && target.startsWith('minion')) {
+      } else if (effectiveTarget && effectiveTarget.startsWith('minion')) {
         // 2026/12/11 変更(協力の流れ先): しもべ対象が倒れていたら次の生存しもべへ流れる
-        const mi = coopResolveMinionTarget(state, Number(target.slice('minion'.length)));
+        const mi = coopResolveMinionTarget(state, Number(effectiveTarget.slice('minion'.length)));
         if (mi >= 0) {
+          hitMinionIdx = mi;
           state.minions[mi]!.hp = Math.max(0, state.minions[mi]!.hp - dmg);
           events.push({ kind: 'attack', actor: f.name, target: def.minionName || 'しもべ', amount: dmg, ...actorBase, targetRef: `minion${mi}`, crit, targetDown: state.minions[mi]!.hp <= 0, text: `${def.minionName || 'しもべ'}に ${dmg} ダメージ${crit ? ' 会心！' : ''}` });
         } else {
@@ -629,22 +841,27 @@ function coopApplySkill(state: CoopBattleState, fighterIdx: number, target: stri
           events.push({ kind: 'attack', actor: f.name, target: f.name, amount: selfDmg, ...actorBase, targetRef: `ally${fighterIdx}`, targetIndex: fighterIdx, text: `${f.name} は ばくはつの はんどうで ${selfDmg} ダメージ` });
         }
       }
-      if (skill.bindTarget) {
-        // 2026/12/10 変更(阻害の確率化): 攻撃+足止めは付与確率 (hitRate) で判定する。
-        // ボスの次の行動を止める（chargeTurnsを1遅らせる形で表現）
-        if (Math.random() < (skill.hitRate ?? 1)) {
-          if (state.chargeTurns >= 0) state.chargeTurns += 1;
-          events.push({ kind: 'debuff', actor: f.name, ...actorBase, targetRef: 'boss', text: `${state.bossName} の動きが鈍った` });
-        } else {
-          events.push({ kind: 'info', actor: f.name, ...actorBase, targetRef: 'boss', text: `${state.bossName} には きかなかった！` });
+      const primaryAlive = hitMinionIdx >= 0 ? (state.minions[hitMinionIdx]!.hp > 0) : state.bossHp > 0;
+      if (primaryAlive) {
+        const hasMainDebuff = skill.bindTarget || skill.atkDebuffMult || skill.defDebuffMult || skill.spdDebuffMult;
+        if (hasMainDebuff) {
+          if (Math.random() < (skill.hitRate ?? 1)) coopApplyBossDebuffs(state, skill, events, actorBase);
+          else events.push({ kind: 'info', actor: f.name, ...actorBase, targetRef: 'boss', text: `${state.bossName} には きかなかった！` });
         }
+        coopApplyBossStatuses(state, skill, events, actorBase, hitMinionIdx);
+      }
+      if (skill.lifestealPct && f.hp > 0 && f.hp < f.maxHp) {
+        const drain = Math.max(1, Math.round(dmg * skill.lifestealPct));
+        const before = f.hp;
+        f.hp = Math.min(f.maxHp, f.hp + drain);
+        if (f.hp > before) events.push({ kind: 'heal', actor: f.name, target: f.name, amount: f.hp - before, ...actorBase, targetRef: `ally${fighterIdx}`, targetIndex: fighterIdx, text: `${f.name} のHPが ${f.hp - before} 回復した` });
       }
       break;
     }
     case 'heal': {
       const pct = skill.healPct || 0.3;
       const targets = skill.target === 'single'
-        ? [state.fighters[Number((target || 'ally0').slice(4))] || f]
+        ? [state.fighters[Number((effectiveTarget || 'ally0').slice(4))] || f]
         : state.fighters.filter((x) => coopFighterActive(x));
       targets.forEach((t) => {
         if (!coopFighterActive(t)) return;
@@ -653,6 +870,15 @@ function coopApplySkill(state: CoopBattleState, fighterIdx: number, target: stri
         const ti = state.fighters.indexOf(t);
         events.push({ kind: 'heal', actor: f.name, target: t.name, amount, ...actorBase, targetRef: `ally${ti}`, targetIndex: ti, text: `${t.name} のHPが ${amount} 回復した` });
       });
+      if (skill.cleanse) {
+        const cts = (skill.cleanse === 'all' ? state.fighters.filter((x) => coopFighterActive(x)) : targets).filter((t) => coopFighterActive(t));
+        cts.forEach((t) => { t.bound = false; t.boundTurns = 0; });
+        events.push({ kind: 'buff', actor: f.name, ...actorBase, text: skill.cleanse === 'all' ? 'みかた全員の からだの へんかが もとにもどった！' : 'からだの へんかが もとにもどった！' });
+      }
+      if (skill.mpRestore) {
+        targets.forEach((t) => { if (coopFighterActive(t)) t.mp = Math.min(t.maxMp, t.mp + (skill.mpRestore || 0)); });
+        events.push({ kind: 'info', actor: f.name, ...actorBase, text: targets.length === 1 ? `${targets[0]!.name} の MPが かいふくした！` : 'みかた全員の MPが かいふくした！' });
+      }
       break;
     }
     case 'revive': {
@@ -668,43 +894,86 @@ function coopApplySkill(state: CoopBattleState, fighterIdx: number, target: stri
         const ti = state.fighters.indexOf(t);
         events.push({ kind: 'revive', actor: f.name, target: t.name, amount: t.hp, ...actorBase, targetRef: `ally${ti}`, targetIndex: ti, text: `${t.name} が復活した！` });
       });
+      // 復活+回復の技(シュークリームレスキュー): いちばん傷ついた生存味方1人を回復する
+      if (skill.healPct) {
+        const living = state.fighters.filter((x) => coopFighterActive(x)).sort((a, b) => (a.hp / a.maxHp) - (b.hp / b.maxHp));
+        const healOne = living[0];
+        if (healOne && healOne.hp < healOne.maxHp) {
+          const before = healOne.hp;
+          healOne.hp = Math.min(healOne.maxHp, healOne.hp + Math.max(1, Math.round(healOne.maxHp * (skill.healPct || 0))));
+          const ti = state.fighters.indexOf(healOne);
+          events.push({ kind: 'heal', actor: f.name, target: healOne.name, amount: healOne.hp - before, ...actorBase, targetRef: `ally${ti}`, targetIndex: ti, text: `${healOne.name} のHPが ${healOne.hp - before} 回復した` });
+        }
+      }
       break;
     }
     case 'buff': {
       const targets = skill.target === 'single'
-        ? [state.fighters[Number((target || 'ally0').slice(4))] || f]
+        ? [state.fighters[Number((effectiveTarget || 'ally0').slice(4))] || f]
         : state.fighters.filter((x) => coopFighterActive(x));
+      let genericApplied = false;
       targets.forEach((t) => {
         if (t.retired) return;
-        if (skill.atkBuffMult) { const m = (typeof mergeBuffMultState === 'function') ? mergeBuffMultState(t.atkBuffMult, t.atkBuffTurns, skill.atkBuffMult, skill.buffTurns || 3, 'higher') : { mult: skill.atkBuffMult, turns: skill.buffTurns || 3 }; t.atkBuffMult = m.mult; t.atkBuffTurns = m.turns; }
-        if (skill.defBuffMult) { const m = (typeof mergeSharedBuffMultState === 'function') ? mergeSharedBuffMultState(t.defBuffMult, t.defBuffTurns, skill.defBuffMult, skill.buffTurns || 3) : { mult: skill.defBuffMult, turns: skill.buffTurns || 3 }; t.defBuffMult = m.mult; t.defBuffTurns = m.turns; }
+        if (skill.atkBuffMult) { const m = (typeof mergeBuffMultState === 'function') ? mergeBuffMultState(t.atkBuffMult, t.atkBuffTurns, skill.atkBuffMult, skill.buffTurns || 3, 'higher') : { mult: skill.atkBuffMult, turns: skill.buffTurns || 3 }; t.atkBuffMult = m.mult; t.atkBuffTurns = m.turns; genericApplied = true; }
+        if (skill.defBuffMult) { const m = (typeof mergeSharedBuffMultState === 'function') ? mergeSharedBuffMultState(t.defBuffMult, t.defBuffTurns, skill.defBuffMult, skill.buffTurns || 3) : { mult: skill.defBuffMult, turns: skill.buffTurns || 3 }; t.defBuffMult = m.mult; t.defBuffTurns = m.turns; genericApplied = true; }
+        if (skill.spdBuffMult) { const m = (typeof mergeSharedBuffMultState === 'function') ? mergeSharedBuffMultState(t.spdBuffMult, t.spdBuffTurns, skill.spdBuffMult, skill.buffTurns || 3) : { mult: skill.spdBuffMult, turns: skill.buffTurns || 3 }; t.spdBuffMult = m.mult; t.spdBuffTurns = m.turns; genericApplied = true; }
+        if (skill.critBuffPct) { const m = (typeof mergeBuffMultState === 'function') ? mergeBuffMultState(t.critBuffPct, t.critBuffTurns, skill.critBuffPct, skill.buffTurns || 3, 'higher') : { mult: skill.critBuffPct, turns: skill.buffTurns || 3 }; t.critBuffPct = m.mult; t.critBuffTurns = m.turns; genericApplied = true; }
       });
-      const singleIdx = skill.target === 'single' ? state.fighters.indexOf(targets[0]!) : undefined;
-      events.push({ kind: 'buff', actor: f.name, ...actorBase, targetIndex: singleIdx, targetRef: singleIdx !== undefined ? `ally${singleIdx}` : undefined, text: `味方の力が上がった！` });
+      if (skill.coverTurns) {
+        state.fighters.forEach((x, i) => { if (i !== fighterIdx) x.coverTurns = 0; });
+        f.coverTurns = skill.coverTurns;
+        f.coverMult = skill.coverMult ?? 0.7;
+      }
+      if (skill.counterTurns) {
+        f.counterStanceTurns = skill.counterTurns;
+        f.counterMult = skill.counterMult ?? 0.7;
+      }
+      if ((skill.coverTurns || skill.counterTurns) && skill.selfDefBuffMult) {
+        const m = (typeof mergeSharedBuffMultState === 'function') ? mergeSharedBuffMultState(f.defBuffMult, f.defBuffTurns, skill.selfDefBuffMult, skill.coverTurns || skill.counterTurns || 3) : { mult: skill.selfDefBuffMult, turns: skill.coverTurns || skill.counterTurns || 3 };
+        f.defBuffMult = m.mult; f.defBuffTurns = m.turns;
+      }
+      if (skill.coverTurns || skill.counterTurns) {
+        const coverText = skill.coverTurns && skill.counterTurns
+          ? `${f.name} が みんなを かばう構えを とった！`
+          : skill.coverTurns ? `${f.name} が みんなを かばう構えを とった！` : `${f.name} は 反撃の構えを とった！`;
+        events.push({ kind: 'buff', actor: f.name, ...actorBase, targetRef: `ally${fighterIdx}`, targetIndex: fighterIdx, text: coverText });
+      }
+      if (genericApplied) {
+        const singleIdx = skill.target === 'single' ? state.fighters.indexOf(targets[0]!) : undefined;
+        events.push({ kind: 'buff', actor: f.name, ...actorBase, targetIndex: singleIdx, targetRef: singleIdx !== undefined ? `ally${singleIdx}` : undefined, text: `味方の力が上がった！` });
+      }
+      if (skill.cleanse) {
+        const cts = (skill.cleanse === 'all' ? state.fighters.filter((x) => coopFighterActive(x)) : targets).filter((t) => coopFighterActive(t));
+        cts.forEach((t) => { t.bound = false; t.boundTurns = 0; });
+        events.push({ kind: 'buff', actor: f.name, ...actorBase, text: 'からだの へんかが もとにもどった！' });
+      }
+      if (skill.mpRestore) {
+        targets.forEach((t) => { if (coopFighterActive(t)) t.mp = Math.min(t.maxMp, t.mp + (skill.mpRestore || 0)); });
+        events.push({ kind: 'info', actor: f.name, ...actorBase, text: 'みかたの MPが かいふくした！' });
+      }
       break;
     }
     case 'debuff': {
       // 2026/12/10 変更(阻害の確率化): 協力でも通常戦闘と同じ hitRate で判定する
-      // (以前は命中判定が無く確定だった)。足止めと攻撃力ダウンは同じ1回の判定。
       const coopDebuffHit = Math.random() < (skill.hitRate ?? 1);
       if (!coopDebuffHit) {
         events.push({ kind: 'info', actor: f.name, ...actorBase, targetRef: 'boss', text: `${state.bossName} には きかなかった！` });
         break;
       }
-      if (skill.atkDebuffMult) {
-        state.bossAtk = Math.max(1, Math.round(state.bossAtk * skill.atkDebuffMult));
-        events.push({ kind: 'debuff', actor: f.name, ...actorBase, targetRef: 'boss', text: `${state.bossName} のこうげきりょくが下がった！` });
-      }
-      if (skill.bindTarget) {
-        if (state.chargeTurns >= 0) state.chargeTurns += 1;
-        events.push({ kind: 'debuff', actor: f.name, ...actorBase, targetRef: 'boss', text: `${state.bossName} の動きが鈍った` });
+      coopApplyBossDebuffs(state, skill, events, actorBase);
+      coopApplyBossStatuses(state, skill, events, actorBase);
+      if (skill.lifestealPct && f.hp > 0 && f.hp < f.maxHp) {
+        const before = f.hp;
+        f.hp = Math.min(f.maxHp, f.hp + Math.max(1, Math.round(f.maxHp * skill.lifestealPct)));
+        if (f.hp > before) events.push({ kind: 'heal', actor: f.name, target: f.name, amount: f.hp - before, ...actorBase, targetRef: `ally${fighterIdx}`, targetIndex: fighterIdx, text: `${f.name} のHPが ${f.hp - before} 回復した` });
       }
       break;
     }
     case 'taunt': {
       f.tauntTurns = skill.tauntTurns || 3;
       if (skill.selfDefBuffMult) { const m = (typeof mergeSharedBuffMultState === 'function') ? mergeSharedBuffMultState(f.defBuffMult, f.defBuffTurns, skill.selfDefBuffMult, skill.tauntTurns || 3) : { mult: skill.selfDefBuffMult, turns: skill.tauntTurns || 3 }; f.defBuffMult = m.mult; f.defBuffTurns = m.turns; }
-      events.push({ kind: 'buff', actor: f.name, ...actorBase, targetRef: `ally${fighterIdx}`, targetIndex: fighterIdx, text: `${f.name} がてきの攻撃を引き受ける！` });
+      if (skill.counterTurns) { f.counterStanceTurns = skill.counterTurns; f.counterMult = skill.counterMult ?? 0.7; }
+      events.push({ kind: 'buff', actor: f.name, ...actorBase, targetRef: `ally${fighterIdx}`, targetIndex: fighterIdx, text: skill.counterTurns ? `${f.name} がてきの攻撃を引き受け、反撃の構えをとった！` : `${f.name} がてきの攻撃を引き受ける！` });
       break;
     }
     default:
@@ -716,6 +985,11 @@ function coopBossAction(state: CoopBattleState, events: CoopEvent[], rand: (lo: 
   const def = coopBossDef(state.bossKey);
   const alive = state.fighters.map((f, i) => ({ f, i })).filter(({ f }) => coopFighterActive(f));
   if (!alive.length) return;
+  // 2026/12/11 追加(キャラ強さ調整): こんらん中は半分の確率で攻撃に失敗する
+  if ((state.bossConfuseTurns || 0) > 0 && Math.random() < 0.5) {
+    events.push({ kind: 'info', actor: state.bossName, actorKind: 'boss', actorRef: 'boss', text: `${state.bossName} は こんらんして うまく攻撃できない！` });
+    return;
+  }
   // シールドが立っている間はボスの攻撃が少し重い(割るのが遅いほど苦しくなる)
   const shieldAtkMult = 1.3 + 0.2 * Math.min(1, Math.max(0, (state.fighters.length - 4) / 4));
   const bossAtkNow = state.shield > 0 ? Math.round(state.bossAtk * shieldAtkMult) : state.bossAtk;
@@ -726,7 +1000,7 @@ function coopBossAction(state: CoopBattleState, events: CoopEvent[], rand: (lo: 
     // 大技の圧は人数が多いほど少し上がる(回復役の数も増えるため、正面で受け続けると崩れる水準に保つ)
     // シールド中の大技はさらに重い(シールドを放置して正面から受け続けると崩れる)
     const bigMult = coopScalingFactors(state.fighters.length).bigAttackMult * (state.shield > 0 ? 1.2 : 1);
-    alive.forEach(({ i }) => coopDamageToFighter(state, i, Math.round(bossAtkNow * bigMult * rand(0.85, 1.15)), events, state.bossName));
+    alive.forEach(({ i }) => coopDamageToFighter(state, i, Math.round(bossAtkNow * bigMult * rand(0.85, 1.15)), events, state.bossName, 'boss', { coverable: false, counterable: true }));
     return;
   }
   // しもべ召喚(味方の総数が多いほど、しもべの上限も増えるが、回復の壁にならない範囲に抑える)。
@@ -805,6 +1079,14 @@ function coopSkillSnapshot(skill: any): any {
     angerChance: skill.angerChance, angerTurns: skill.angerTurns,
     glareChance: skill.glareChance, glareTurns: skill.glareTurns,
     poisonChance: skill.poisonChance, poisonTurns: skill.poisonTurns, poisonPct: skill.poisonPct,
+    // 2026/12/11 追加(キャラ強さ調整): 新とくぎ・付随効果の項目
+    bindTurns: skill.bindTurns, defDebuffMult: skill.defDebuffMult, spdDebuffMult: skill.spdDebuffMult,
+    burnChance: skill.burnChance, burnTurns: skill.burnTurns, burnPct: skill.burnPct,
+    lifestealPct: skill.lifestealPct, cleanse: skill.cleanse, mpRestore: skill.mpRestore,
+    counterTurns: skill.counterTurns, counterMult: skill.counterMult,
+    coverTurns: skill.coverTurns, coverMult: skill.coverMult,
+    chargeMult: skill.chargeMult, mimic: !!skill.mimic, desperate: !!skill.desperate,
+    nutritionGain: skill.nutritionGain,
   };
 }
 
@@ -903,6 +1185,24 @@ function coopSanitizeSkill(skill: any): any {
   clampOpt('angerTurns', 0, 10);
   clampOpt('glareTurns', 0, 10);
   clampOpt('poisonTurns', 0, 10);
+  // 2026/12/11 追加(キャラ強さ調整): 新とくぎ項目の範囲チェック
+  clampOpt('bindTurns', 0, 10);
+  clampOpt('defDebuffMult', 0, 5);
+  clampOpt('spdDebuffMult', 0, 5);
+  clampOpt('burnChance', 0, 1);
+  clampOpt('burnPct', 0, 1);
+  clampOpt('burnTurns', 0, 10);
+  clampOpt('lifestealPct', 0, 1);
+  clampOpt('mpRestore', 0, 999);
+  clampOpt('counterTurns', 0, 10);
+  clampOpt('counterMult', 0, 5);
+  clampOpt('coverTurns', 0, 10);
+  clampOpt('coverMult', 0, 1);
+  clampOpt('chargeMult', 0, 5);
+  clampOpt('nutritionGain', 0, 3);
+  if (s.cleanse !== 'target' && s.cleanse !== 'all') s.cleanse = undefined;
+  s.mimic = !!s.mimic;
+  s.desperate = !!s.desperate;
   clampOpt('hits', 1, 10);
   if (typeof s.name === 'string') s.name = s.name.slice(0, 64);
   if (typeof s.desc === 'string') s.desc = s.desc.slice(0, 500);
@@ -1049,6 +1349,11 @@ function coopSanitizeStartState(rawState: any, members: string[], format: string
   if (typeof state.shieldRegenCount !== 'number') state.shieldRegenCount = 0;
   if (typeof state.focusTurnsLeft !== 'number') state.focusTurnsLeft = 0;
   if (!Array.isArray(state.retiredOwners)) state.retiredOwners = [];
+  if (typeof state.bossDefDebuffTurns !== 'number') state.bossDefDebuffTurns = 0;
+  if (typeof state.bossSpdTurns !== 'number') state.bossSpdTurns = 0;
+  if (typeof state.bossDotTurns !== 'number') state.bossDotTurns = 0;
+  if (typeof state.bossConfuseTurns !== 'number') state.bossConfuseTurns = 0;
+  if (state.lastAllySkill === undefined) state.lastAllySkill = null;
   state.botOwners = botOwners;
   state.botNames = botNames;
   // WS受信上限64KB対策: お絵かき画像で膨らんだ fighters は予算内に収める
@@ -1303,7 +1608,10 @@ function coopBotDecideCommand(
 ): { action: string; target?: string } {
   const f = state.fighters[fighterIdx]!;
   const skill = f.skill;
-  const canSkill = !!skill && f.mp >= (skill.mpCost || 0);
+  // 2026/12/11 追加(キャラ強さ調整): ため中はためた技を返す(ホストが発動に置き換える)。
+  // まねるは記録があるときだけ、発酵のめぐみは協力で使えないので候補にしない。
+  if (f.chargingSkill) return { action: 'skill', target: f.chargeTarget || 'boss' };
+  const canSkill = !!skill && !skill.nutritionGain && (skill.mimic ? (!!state.lastAllySkill && f.mp >= (state.lastAllySkill.skill.mpCost || 0)) : f.mp >= (skill.mpCost || 0));
   const role = skill ? String(skill.role || 'attack') : '';
   const skillElement = skill ? (skill.effectElement || f.element) : f.element;
   const aliveAllies = state.fighters.map((x, i) => ({ x, i })).filter(({ x }) => coopFighterActive(x));
@@ -1355,7 +1663,9 @@ function coopBotDecideCommand(
       if ((f.tauntTurns || 0) <= 0 && rand() < skillBias) return skillCmd();
     } else if (role === 'buff') {
       const alreadyBuffed = (skill.atkBuffMult && (f.atkBuffTurns || 0) > 0)
-        || (skill.defBuffMult && (f.defBuffTurns || 0) > 0);
+        || (skill.defBuffMult && (f.defBuffTurns || 0) > 0)
+        || (skill.coverTurns && (f.coverTurns || 0) > 0)
+        || (skill.counterTurns && (f.counterStanceTurns || 0) > 0);
       if (!alreadyBuffed && rand() < skillBias) return skillCmd(skill.target === 'single' ? `ally${fighterIdx}` : undefined);
     } else if (role === 'debuff') {
       if (rand() < 0.4) return skillCmd('boss');
@@ -1715,6 +2025,17 @@ function coopSyncFromAuthority(state: CoopBattleState): void {
     f.defBuffMult = sf.defBuffMult ?? 1;
     f.defBuffTurns = sf.defBuffTurns ?? 0;
     f.tauntTurns = sf.tauntTurns ?? 0;
+    f.spdBuffMult = sf.spdBuffMult ?? 1;
+    f.spdBuffTurns = sf.spdBuffTurns ?? 0;
+    f.critBuffPct = sf.critBuffPct ?? 0;
+    f.critBuffTurns = sf.critBuffTurns ?? 0;
+    f.counterStanceTurns = sf.counterStanceTurns ?? 0;
+    f.counterMult = sf.counterMult ?? 0.7;
+    f.coverTurns = sf.coverTurns ?? 0;
+    f.coverMult = sf.coverMult ?? 0.7;
+    f.chargingSkill = sf.chargingSkill || null;
+    f.coopChargeTarget = sf.chargeTarget;
+    f.boundTurns = sf.boundTurns ?? 0;
     f.coopRetired = !!sf.retired || s.retiredOwners.has(sf.owner);
     f.coopBot = !!sf.isBot;
     f.coopBotName = sf.botName;
@@ -1725,6 +2046,8 @@ function coopSyncFromAuthority(state: CoopBattleState): void {
   s.minionEnemies = state.minions.map((m, i) => coopBuildMinionEnemy(state, m, i));
   const bs = coopBattleStateNow();
   if (bs) {
+    // 2026/12/11 追加(キャラ強さ調整): まねるのパネル表示用にホストの記録を映す
+    bs.lastAllySkill = state.lastAllySkill || null;
     bs.enemies = [s.bossEnemy, ...s.minionEnemies];
     if (bs.targetIdx >= bs.enemies.length) bs.targetIdx = 0;
     if (typeof (window as any).placeBattleModels === 'function') (window as any).placeBattleModels();

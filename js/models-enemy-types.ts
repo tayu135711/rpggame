@@ -7,22 +7,22 @@
 
 
 const ENEMY_TYPES: EnemyTypeLike[] = [
-  { name: 'チョコドロップ',   color: 0x4a2c17, build: buildChocoGhost,    baseHp: 32, atk: 5, catchMod: 1.3, element: 'dark',
+  { name: 'チョコドロップ',   color: 0x4a2c17, build: buildChocoGhost,    baseHp: 32, captureBaseHp: 47, atk: 5, catchMod: 1.3, element: 'dark',
 
     fleeResistance: 0.12, moveName: 'ダークボール',
     evolvedName: 'ビターチョコドロップ',    evolvedBuild: buildChocoGhostEvolved },
-  { name: 'バースデーケーキ王', color: 0xe0b83a, build: buildCakeKing,      baseHp: 70, atk: 11, catchMod: 0.6, element: 'light',
+  { name: 'バースデーケーキ王', color: 0xe0b83a, build: buildCakeKing,      baseHp: 70, captureBaseHp: 201, atk: 11, catchMod: 0.6, element: 'light',
     fleeResistance: 0.82, bodySlam: true, captureRarityTier: 'miniboss', moveName: 'ホーリークリーム', ultimateMotion: 'scepter',
     ultimateEffect: 'selfBuff', selfAtkBuffMult: 1.35, selfBuffTurns: 2,
     ultimateDesc: '王の光をまとい、自身の こうげきりょくを 2ターン あげる',
     evolvedName: 'バースデーケーキ大王',      evolvedBuild: buildCakeKingEvolved },
-  { name: 'ドーナツリング', color: 0xe8a0c0, build: buildDonutRing,     baseHp: 36, atk: 6, catchMod: 1.2, element: 'fire',
+  { name: 'ドーナツリング', color: 0xe8a0c0, build: buildDonutRing,     baseHp: 36, captureBaseHp: 50, atk: 6, catchMod: 1.2, element: 'fire',
     fleeResistance: 0.24, moveName: 'ブレイズドーナツ',
     evolvedName: 'アツアツドーナツリング', evolvedBuild: buildDonutRingEvolved },
   { name: 'いちごタルト姫', color: 0xd6304a, build: buildTartPrincess,  baseHp: 42, atk: 7, catchMod: 1.0, element: 'water',
     fleeResistance: 0.38, moveName: 'アクアベリー',
     evolvedName: 'ダブルいちごタルト姫',  evolvedBuild: buildTartPrincessEvolved },
-  { name: '抹茶ロール',     color: 0x4a7c3f, build: buildMatchaRoll,    baseHp: 40, atk: 6, catchMod: 1.1, element: 'nature',
+  { name: '抹茶ロール',     color: 0x4a7c3f, build: buildMatchaRoll,    baseHp: 40, captureBaseHp: 60, atk: 6, catchMod: 1.1, element: 'nature',
     fleeResistance: 0.5, moveName: 'リーフ抹茶',
     evolvedName: '特濃抹茶ロール',        evolvedBuild: buildMatchaRollEvolved },
   // 2026/08/14 追加、2026/09/13 方針転換: 野生時は雑魚より強いボスらしいHP(baseHp)の
@@ -40,7 +40,7 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
   // captureRarityTier:'miniboss'・fleeResistance:0.9 はそのまま維持して重厚感を保つ。
   // 2026/09/11 修正: 必殺技の個性化を継続。もりのぬしは「debuff」で他4体と被っていたため、
   // 森の主らしい「根っこで からめとる」bindに変更(未使用効果の1つを割り当て)。
-  { name: 'もりのぬし',     color: 0x8a3a3a, build: buildMushroomBoss,  baseHp: 64, captureBaseHp: 58, atk: 10, catchMod: 0.7, element: 'nature',
+  { name: 'もりのぬし',     color: 0x8a3a3a, build: buildMushroomBoss,  baseHp: 64, captureBaseHp: 174, atk: 10, catchMod: 0.7, element: 'nature',
     fleeResistance: 0.9, bodySlam: true, captureRarityTier: 'miniboss', moveName: 'アースクラッシュ', ultimateMotion: 'fist',
     ultimateEffect: 'bind',
     ultimateDesc: '地面から するどい 木の根を のばし、60%の確率で てきの だれか一人を からめとる。からめとられると しばらく うごけなくなる',
@@ -55,10 +55,12 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
   { name: 'みたらし団子三兄弟', color: 0xf0e0c0, build: buildMitarashiDangoTrio, baseHp: 58, atk: 10, catchMod: 1.1, element: 'nature',
     fleeResistance: 0.3, moveName: 'だんごスピン',
     evolvedName: 'ごまみたらし団子三兄弟', evolvedBuild: buildMitarashiDangoTrioEvolved },
-  { name: '羊羹将軍',       color: 0x4a1a20, build: buildYokanGeneral,        baseHp: 95, captureBaseHp: 86, atk: 16, catchMod: 0.65, element: 'dark',
+  { name: '羊羹将軍',       color: 0x4a1a20, build: buildYokanGeneral,        baseHp: 95, captureBaseHp: 215, atk: 16, catchMod: 0.65, element: 'dark',
     fleeResistance: 0.88, bodySlam: true, captureRarityTier: 'miniboss', moveName: '漆黒ようかんぎり', ultimateMotion: 'sword',
     ultimateEffect: 'crit', critChance: 0.4, critMult: 1.35,
+    allyCritChance: 0.35, allyCritMult: 1.6,
     ultimateDesc: '闇に とぎすまされた 一閃。ときおり てきに 会心の一撃を たたきこむ',
+    allyUltimateDesc: '闇に とぎすまされた 重い一閃。35%の確率で 会心の一撃（1.6倍）を たたきこむ',
     summonAllyIndices: [6, 8], // 大福おばけ・みたらし団子三兄弟(和菓子)
     summonMoveName: '和菓子を よぶ',
     evolvedName: '大将軍羊羹',            evolvedBuild: buildYokanGeneralEvolved },
@@ -73,12 +75,14 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
     fleeResistance: 0.4, moveName: 'パープルミスト',
     canClone: true, cloneMoveName: 'ふえる！',
     evolvedName: 'マスカット妖精トリオ', evolvedBuild: buildGrapeFairyTrioEvolved },
-  { name: 'マスクメロン将軍', color: 0x8fbf5a, build: buildMelonGeneral,      baseHp: 115, captureBaseHp: 104, atk: 19, catchMod: 0.6, element: 'nature',
+  { name: 'マスクメロン将軍', color: 0x8fbf5a, build: buildMelonGeneral,      baseHp: 115, captureBaseHp: 254, atk: 19, catchMod: 0.6, element: 'nature',
     fleeResistance: 0.9, bodySlam: true, captureRarityTier: 'miniboss', moveName: 'あみめディバイド', ultimateMotion: 'dualblade',
     // 2026/09/08 修正: 個性化の一環で crit(他5体と重複)から spdDown に変更。双剣の乱舞で
     // 目がくらみ反応が遅れる、という演出に合わせた
     ultimateEffect: 'spdDown', debuffSpdMult: 0.65, debuffTurns: 2,
+    allyDebuffSpdMult: 0.55, allyDebuffTurns: 3,
     ultimateDesc: 'あみめもようの 双剣が きらめき乱舞する。50%の確率で まぶしさに 目がくらみ すばやさが さがる。40%の確率で こんらんさせることもある',
+    allyUltimateDesc: 'あみめもようの 双剣が きらめき乱舞する。50%の確率で すばやさが 大きく さがる（3ターン）。40%の確率で こんらんさせることもある',
     summonAllyIndices: [12, 10], // ぶどう妖精トリオ・いちごスライム(くだもの)
     summonMoveName: 'くだものを よぶ',
     canClone: true, cloneMoveName: 'あみめの分身',
@@ -94,25 +98,29 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
     evolvedName: 'ビッグクロー・カニマン', evolvedBuild: buildCrabManEvolved },
   // 2026/08/12 修正: baseHp:880 は前後ステージ(115→140)から見て明らかな入力ミスだったため、
   // 自然に収まる130へ修正(880×旧BOSS_HP_MULT28=24,640という異常なHPになっていた)
-  { name: 'ケガ二マン', color: 0x8a4a2a, build: buildKeganiMan, baseHp: 130, captureBaseHp: 117, atk: 19, catchMod: 0.55, element: 'water',
+  { name: 'ケガ二マン', color: 0x8a4a2a, build: buildKeganiMan, baseHp: 130, captureBaseHp: 268, atk: 19, catchMod: 0.55, element: 'water',
     fleeResistance: 0.92, bodySlam: true, captureRarityTier: 'miniboss', moveName: 'ごうもうクラッシュ', ultimateMotion: 'pincer',
     // 2026/12/03 修正(dw): 必殺技のバリエーション。defDown から trueDamage(防御無視)に変更。
     // ごうもうのハサミで力づくで押しつぶす演出に合わせた。S4 の攻撃を 26→30 にする
     // 難易度曲線の調整で atk 16→19(出現時 16×1.6=26 → 19×1.6=30)。
     ultimateEffect: 'trueDamage',
+    allyUltimateDmgMult: 1.3,
     ultimateDesc: 'ごうもうの ハサミで てき 全員を はさみこむ。ぼうぎょを ものともせず、力づくで 押しつぶす',
+    allyUltimateDesc: 'ごうもうの ハサミで てき 全員を はさみこむ。ぼうぎょを ものともせず、力づくで 押しつぶす（威力1.3倍）',
     evolvedName: '大将軍ケガ二マン',       evolvedBuild: buildKeganiManEvolved },
   // 2026/07/28 追加: ステージ5(海の精霊の修行の場)専用モンスター。精霊の幻なのでつかまえられない
   { name: '水しぶきの分身', color: 0x6fd0e8, build: buildWaterEcho, baseHp: 80, atk: 15, catchMod: 1.0, element: 'water',
     uncatchable: true, fleeResistance: 0.3, moveName: 'みずびたし',
     canClone: true, cloneMoveName: 'しぶき分身',
     evolvedName: '波紋の分身',    evolvedBuild: buildWaterEchoEvolved },
-  { name: '海の精霊',   color: 0x2ea8c8, build: buildSeaSpirit, baseHp: 140, atk: 23, catchMod: 0.5, element: 'water',
+  { name: '海の精霊',   color: 0x2ea8c8, build: buildSeaSpirit, baseHp: 140, captureBaseHp: 300, atk: 23, catchMod: 0.5, element: 'water',
     uncatchable: true, fleeResistance: 0.95, bodySlam: true, captureRarityTier: 'miniboss', moveName: 'しおのことわり', ultimateMotion: 'breath',
     // 2026/12/03 追加(dw): ステージ5のボスなのに必殺技が無かったため追加。海のしおが
     // てきの力を吸いとる debuff(こうげきダウン)。bodySlam が無いと必殺技の抽選に入らない。
     ultimateEffect: 'debuff', debuffAtkMult: 0.7, debuffTurns: 2,
+    allyDebuffAtkMult: 0.5, allyDebuffTurns: 3,
     ultimateDesc: '海の しおを まき散らし、50%の確率で てきの 力を すいとる。こうげきりょくが さがる',
+    allyUltimateDesc: '海の しおを まき散らし、50%の確率で てきの 力を 大きく すいとる。こうげきりょくが 3ターン さがる',
     evolvedName: '深海の精霊',    evolvedBuild: buildSeaSpiritEvolved },
   // 2026/08/04 追加: ステージ6(魚介のしま)専用モンスター。テーマは「お寿司・海の幸」
   { name: 'さけにぎり坊や', color: 0xff8f6a, build: buildSakeNigiriKid,   baseHp: 92, atk: 17, catchMod: 1.2, element: 'water',
@@ -134,12 +142,14 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
   // 合わせて こうげきダウン→ぼうぎょダウン(defDown) に変更
   // 2026/12/03 修正(dw): 必殺技のバリエーション。defDown から poison(どく)に変更。
   // とげに どくが ぬってある演出に合わせた。
-  { name: 'うに大王',   color: 0x241830, build: buildUniKing, baseHp: 210, captureBaseHp: 189, atk: 27, catchMod: 0.5, element: 'water',
+  { name: 'うに大王',   color: 0x241830, build: buildUniKing, baseHp: 210, captureBaseHp: 268, atk: 27, catchMod: 0.5, element: 'water',
     // 2026/12/10 追加(ユーザー提案): とげの反撃。攻撃を受けると攻撃者に相手の最大HPの2%のダメージ
     thornCounter: true,
     fleeResistance: 0.9, bodySlam: true, captureRarityTier: 'miniboss', moveName: 'とげとげインパクト', ultimateMotion: 'spikes',
     ultimateEffect: 'poison', dotTurns: 3, dotPctPerTurn: 0.06, dotLabel: 'どく', spikeAttack: true,
+    allyDotPctPerTurn: 0.08,
     ultimateDesc: 'するどい とげの束で つらぬく。50%の確率で とげの どくで どく状態になる',
+    allyUltimateDesc: 'するどい とげの束で つらぬく。50%の確率で 強い どく（毎ターン最大HPの8%）になる',
     summonAllyIndices: [22, 14], // いくらの大群・カニマン(海の幸)
     summonMoveName: '海の幸を よぶ',
     evolvedName: '深海のうに大王',     evolvedBuild: buildUniKingEvolved },
@@ -159,7 +169,7 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
   { name: 'しゃぶしゃぶゆらり',   color: 0xffb0b8, build: buildShabuShabuYurari, baseHp: 100, atk: 17, catchMod: 1.2, element: 'water',
     fleeResistance: 0.5, moveName: 'ゆらゆらポン酢',
     evolvedName: '極上しゃぶしゃぶゆらり',   evolvedBuild: buildShabuShabuYurariEvolved },
-  { name: '溶岩ステーキ王', color: 0x7a3a22, build: buildLavaSteakKing, baseHp: 250, captureBaseHp: 225, atk: 30, catchMod: 0.45, element: 'fire',
+  { name: '溶岩ステーキ王', color: 0x7a3a22, build: buildLavaSteakKing, baseHp: 250, captureBaseHp: 294, atk: 30, catchMod: 0.45, element: 'fire',
     fleeResistance: 0.9, bodySlam: true, captureRarityTier: 'miniboss', moveName: 'ようがんフレア', ultimateMotion: 'lavasword',
     // 2026/12/03 修正(dw): 必殺技のバリエーション。crit から burn(やけど)に変更。
     // 溶岩の剣で こがす演出に合わせた。ultimateAngerChance 0.5 はそのまま。
@@ -188,36 +198,44 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
   // 2026/08/15 修正: 「大あくび」の名前どおり、あくびで眠気を誘う→すばやさダウン(spdDown)に変更
   // 2026/12/03 修正(dw): 必殺技のバリエーション。spdDown から sleep(ねむけ)に変更。
   // 「大あくび」の名前どおり、あくびで ねむけに おそわせる演出に合わせた。
-  { name: '大あくびフランスパン将軍', color: 0xc8944a, build: buildYawningBaguetteGeneral, baseHp: 265, captureBaseHp: 239, atk: 31, catchMod: 0.45, element: 'fire',
+  { name: '大あくびフランスパン将軍', color: 0xc8944a, build: buildYawningBaguetteGeneral, baseHp: 265, captureBaseHp: 315, atk: 31, catchMod: 0.45, element: 'fire',
     fleeResistance: 0.9, bodySlam: true, captureRarityTier: 'miniboss', moveName: 'だいばくはつあくび', ultimateMotion: 'breadclub',
     ultimateEffect: 'sleep', sleepChance: 0.4,
+    allySleepChance: 0.5,
     ultimateDesc: '大きなあくびで 眠気を まき散らす。40%の確率で ねむけに おそわれることがある',
+    allyUltimateDesc: '大きなあくびで 眠気を まき散らす。50%の確率で ねむけに おそわれることがある',
     summonAllyIndices: [33, 34], // くいしんぼうバゲット・プレッツェルの騎士(パン)
     summonMoveName: 'パンを よぶ',
     evolvedName: '目覚めのフランスパン将軍',     evolvedBuild: buildYawningBaguetteGeneralEvolved },
   // 2026/08/06 追加: ステージ9(カニロードの城)専用モンスター。ゲート連続のボスラッシュ構成
-  { name: 'カニ衛兵隊長・壱', color: 0x3a2848, build: buildCrabGuardOne, baseHp: 220, atk: 28, catchMod: 0.6, element: 'dark', captureRarityTier: 'miniboss',
+  { name: 'カニ衛兵隊長・壱', color: 0x3a2848, build: buildCrabGuardOne, baseHp: 220, captureBaseHp: 288, atk: 28, catchMod: 0.6, element: 'dark', captureRarityTier: 'miniboss',
     fleeResistance: 0.7, bodySlam: true, moveName: 'シールドプレス', ultimateMotion: 'towershield',
     // 2026/09/11 修正: 「debuff」で他4体と被っていたため、盾持ちらしい「guardUp」(自身のぼうぎょ上昇)に変更。
     ultimateEffect: 'guardUp', selfDefBuffMult: 0.55, selfBuffTurns: 3,
+    allyUltimatePartyDefMult: 0.85, allyUltimatePartyDefTurns: 2,
     ultimateDesc: '大盾を 深く構えなおし、じっと踏みしめる。ぼうぎょりょくが 大きく 上がる',
+    allyUltimateDesc: '大盾を 深く構えなおし、じっと踏みしめる。自分の ぼうぎょりょくが 大きく 上がり、みかた全員の 守りも 2ターン 上がる',
     evolvedName: '精鋭カニ衛兵隊長・壱',   evolvedBuild: buildCrabGuardOneEvolved },
-  { name: 'カニ衛兵隊長・弐', color: 0x1e3a5a, build: buildCrabGuardTwo, baseHp: 215, atk: 29, catchMod: 0.6, element: 'water', captureRarityTier: 'miniboss',
+  { name: 'カニ衛兵隊長・弐', color: 0x1e3a5a, build: buildCrabGuardTwo, baseHp: 215, captureBaseHp: 288, atk: 29, catchMod: 0.6, element: 'water', captureRarityTier: 'miniboss',
     fleeResistance: 0.7, bodySlam: true, moveName: 'ダブルスピア', ultimateMotion: 'dualspear',
     ultimateEffect: 'defDown', debuffDefMult: 1.3, debuffTurns: 2,
     ultimateDesc: '二本の槍を そろえて突き出す。50%の確率で よろいの隙間を貫かれ、ぼうぎょりょくが さがる',
     evolvedName: '精鋭カニ衛兵隊長・弐',   evolvedBuild: buildCrabGuardTwoEvolved },
-  { name: 'カニ衛兵隊長・参', color: 0x1e4a2c, build: buildCrabGuardThree, baseHp: 225, atk: 27, catchMod: 0.6, element: 'nature', captureRarityTier: 'miniboss',
+  { name: 'カニ衛兵隊長・参', color: 0x1e4a2c, build: buildCrabGuardThree, baseHp: 225, captureBaseHp: 281, atk: 27, catchMod: 0.6, element: 'nature', captureRarityTier: 'miniboss',
     fleeResistance: 0.7, bodySlam: true, moveName: 'ぐんきしんげき', ultimateMotion: 'naginata',
     // 2026/09/11 修正: 「debuff」で他4体と被っていたため、長物を振るう隊長らしい「doubleStrike」(二段追撃)に変更。
     ultimateEffect: 'doubleStrike',
+    allyFollowUpMult: 0.55,
     ultimateDesc: '大薙刀を 二度、なぎ払う。かわしきれず たたみかけるように 追撃を うける',
+    allyUltimateDesc: '大薙刀を 二度、なぎ払う。重い追撃（攻撃×0.55）で たたみかける',
     evolvedName: '精鋭カニ衛兵隊長・参',   evolvedBuild: buildCrabGuardThreeEvolved },
-  { name: 'カニロード', color: 0x4a1030, build: buildCrabLord, baseHp: 340, captureBaseHp: 306, atk: 34, catchMod: 0.35, element: 'dark',
+  { name: 'カニロード', color: 0x4a1030, build: buildCrabLord, baseHp: 340, captureBaseHp: 361, atk: 34, catchMod: 0.35, element: 'dark',
     fleeResistance: 0.95, bodySlam: true, captureRarityTier: 'apex', moveName: 'おうごんのハサミ', ultimateMotion: 'goldscissors',
     // 2026/09/08 修正: apex(ラスボス格)なので他のcritボスより一段強い倍率に個性化
     ultimateEffect: 'crit', critChance: 0.4, critMult: 1.5,
+    allyCritChance: 0.5, allyCritMult: 1.4,
     ultimateDesc: '黄金の大バサミで てき 全員を 挟みこむ。急所を狙い 会心の一撃になることも',
+    allyUltimateDesc: '黄金の大バサミで てき 全員を 挟みこむ。50%の確率で 会心の一撃（1.4倍）になる',
     // 2026/08/15追加(仕様会議⑧): 第2形態(真の姿)専用の必殺技。通常時の「おうごんのハサミ」とは
     // 別物として、専用の技名・演出文・セリフを持つ(performBossUltimate側でe.isPhase2を見て分岐)。
     phase2MoveName: 'まっ赤な十文字ばさみ',
@@ -236,7 +254,7 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
   // 2026/08/15 修正: 必殺技を「おにぎりシャイニングバード」に強化。ちからをためて解放し、
   // 頭上から おにぎりの雨を降らせる特大ダメージ技。耐えたパーティは動揺したロードが
   // 1ターン動けなくなる(stunOnSurvive)。ultimateEffect:'onigiriRain'は performBossUltimate() 側で専用処理。
-  { name: 'おにぎりロード', color: 0xfdf8ec, build: buildOnigiriLord, baseHp: 50, atk: 10, catchMod: 0.3, element: 'dark',
+  { name: 'おにぎりロード', color: 0xfdf8ec, build: buildOnigiriLord, baseHp: 50, captureBaseHp: 321, atk: 10, catchMod: 0.3, element: 'dark',
     fleeResistance: 0.97, bodySlam: true, captureRarityTier: 'apex', moveName: 'おにぎりシャイニングバード', ultimateMotion: 'paddle',
     // 2026/12/03 修正(dw): 必殺技の倍率 1.35→1.7。全ボス一律 ×1.3 と合わせて 2.21 倍。
     ultimateEffect: 'onigiriRain', ultimateDmgMult: 1.7, stunOnSurvive: true,
@@ -260,7 +278,9 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
     fleeResistance: 0.95, bodySlam: true, captureRarityTier: 'miniboss', moveName: 'いがいがスパーク', ultimateMotion: 'breath',
     // 2026/09/11 修正: 「debuff」で他4体と被っていたため、真の最終ボス格らしい強めのCC「sleep」に変更。
     ultimateEffect: 'sleep', sleepChance: 0.5,
+    allySleepChance: 0.4, allyUltimateConfuseChance: 0.3,
     ultimateDesc: '大きく身をかがめて力を溜め、頭をもたげて まばゆい閃光の吐息を 一直線に放つ。50%の確率で まばゆさに 目がくらみ、ねむけに おそわれることがある。40%の確率で おこらせることもある',
+    allyUltimateDesc: 'まばゆい閃光の吐息を 一直線に放つ。40%の確率で ねむけに おそわれ、30%の確率で こんらんし、40%の確率で おこることもある',
     summonAllyIndices: [30, 31], // くるくるクロワッサン・メロンパンぼうや(パン)
     summonMoveName: 'パンを よぶ',
     ultimateAngerChance: 0.4, ultimateAngerTurns: 2,
@@ -318,7 +338,9 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
     // 2026/12/03 修正(dw): 必殺技のバリエーション。bind から doubleStrike(二段追撃)に変更。
     // 難易度曲線の調整で baseHp 520→580、atk 40→41。
     ultimateEffect: 'doubleStrike',
-    ultimateDesc: '細く のびた あめの ひげを 二度、なぎ払う。かわしきれず たたみかけるように 追撃を うける' },
+    allyUltimateConfuseChance: 0.3,
+    ultimateDesc: '細く のびた あめの ひげを 二度、なぎ払う。かわしきれず たたみかけるように 追撃を うける',
+    allyUltimateDesc: '細く のびた あめの ひげを 二度、なぎ払う。追撃のあと、30%の確率で こんらんさせることもある' },
   // --- 菌王「ビブリオ大王」3形態(idx 52〜54) + いい菌の仲間(idx 55) ---
   // 2026/12/04 変更(eb): ステージ17の最終戦で、1体の菌王が ①ベタベタ(第1形態)→
   // ②ぷくぷく(第2形態)→③のこりび(第3形態)と、1回の戦闘の中で形態変化する。
@@ -372,7 +394,7 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
     // (buildEnemyActions)にだけ speedBonus を足し、船員の中で真っ先に動くようにする。
     // HP・攻撃などの基礎数値は変えていない。
     speedBonus: 14 },
-  { name: 'カビカビ船長',         color: 0x2f5f55, build: buildMoldyCaptain,         baseHp: 360, captureBaseHp: 324, atk: 34, catchMod: 0.45, element: 'fire', uncatchable: true,
+  { name: 'カビカビ船長',         color: 0x2f5f55, build: buildMoldyCaptain,         baseHp: 360, captureBaseHp: 380, atk: 34, catchMod: 0.45, element: 'fire', uncatchable: true,
     fleeResistance: 0.95, bodySlam: true, captureRarityTier: 'miniboss', moveName: 'ぬるぬるカビぎり', ultimateMotion: 'cannon',
     // 2026/12/04 変更(海賊ステージ作り替え): 必殺技を「カビの大砲」に改名(全体攻撃+1ターン予告は
     // 既存のボス必殺技の仕組み=ため→確定発動をそのまま使う)。名前は ultimateName を優先表示する
@@ -382,7 +404,9 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
     // 2026/12/04 変更(海賊ステージ作り替え): 大砲のカビ弾の煙、という形で poison は維持する
     // (ダメージ式・どくの数値は変更なし)。
     ultimateEffect: 'poison', dotTurns: 3, dotPctPerTurn: 0.06, dotLabel: 'どく',
+    allyDotPctPerTurn: 0.05, allyDotTurns: 4, allyUltimateConfuseChance: 0.3,
     ultimateDesc: 'カビを つめた 大砲を ぶっぱなす。全体に ダメージを あたえ、50%の確率で カビの煙で どく状態に なることもある',
+    allyUltimateDesc: 'カビを つめた 大砲を ぶっぱなす。50%の確率で 長引く どく（4ターン）になり、30%の確率で こんらんさせることもある',
     summonAllyIndices: [56, 57, 58, 77, 78, 79], // カビの船員たち
     summonMoveName: '船員を よぶ',
     // 2026/12/04 追加(海賊ステージ作り替え): HP半分で一度だけ、台詞つきの召喚ウェーブ
@@ -413,7 +437,7 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
   // 全員集めたら1対1のボス戦に挑戦でき、勝つと仲間になる(捕獲ではない)。
   // baseHp/atkは仮値で、挑戦開始時に TRAINER の強さに合わせて上書きする。
   // 仲間になった後はタケオと同じく「人」なので鮮度は付かない。
-  { name: 'ムキムキマン', color: 0xc0392b, build: buildMukimukiManNPC, baseHp: 100, captureBaseHp: 90, atk: 20, catchMod: 0, element: 'fire',
+  { name: 'ムキムキマン', color: 0xc0392b, build: buildMukimukiManNPC, baseHp: 100, captureBaseHp: 290, atk: 20, catchMod: 0, element: 'fire', // 2026/12/11 変更(キャラ強さ調整): 仲間時の基礎値を最上位級へ(敵側 baseHp は不変)
     uncatchable: true, fleeResistance: 1, bodySlam: true, captureRarityTier: 'miniboss', moveName: 'ムキムキパンチ', ultimateMotion: 'breadclub',
     ultimateEffect: 'selfBuff', selfAtkBuffMult: 1.35, selfBuffTurns: 2,
     ultimateDesc: '筋肉を もりあげて こうげきりょくを 2ターン あげる',
@@ -423,7 +447,7 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
   // 壁からしか出ないが、捕獲できる(図鑑に載る)。進化はしない。手足は付けない。
   // 注意: 捕獲できる全種族が食材合成の素材にもなるため、板チョコも対象に入る。
   // 合成の対象にはならない(STAGE_MOB_TYPE_IDX / STAGE_BOSS_TYPE_IDX のプールにいないため)。
-  { name: '板チョコ', color: 0x6b3a1f, build: buildChocoBar, baseHp: 60, captureBaseHp: 54, atk: 9, catchMod: 1.0, element: 'dark',
+  { name: '板チョコ', color: 0x6b3a1f, build: buildChocoBar, baseHp: 60, captureBaseHp: 70, atk: 9, catchMod: 1.0, element: 'dark',
     fleeResistance: 0.3, moveName: 'チョコパンチ' },
   // 2026/12/04 追加(eb): 菌王ビブリオ大王の「仮の姿」(idx 68)。ステージ17の最終戦で
   // 最初に戦う導入の形態。タケオに取りついた黒いしぶきと、カニロードを操っていた
@@ -444,7 +468,7 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
   // 難易度の目安はステージ8相当(STAGE_LEVEL_ALIAS の 103 = 8)。通常敵はステージ8の
   // 雑魚(baseHp 122〜140 / atk 20〜23)、ボスは将軍(265/31)と同格〜わずかに上。
   // 弱点: 乳製品→たんぱく質 / パン→ミネラル(freshness.ts のカテゴリ表で決まる)。進化形は無し。
-  { name: 'シュークリームぼうず', color: 0xd9a04e, build: buildChouxCreamKid,       baseHp: 128, captureBaseHp: 115, atk: 21, catchMod: 0.95, element: 'light',
+  { name: 'シュークリームぼうず', color: 0xd9a04e, build: buildChouxCreamKid,       baseHp: 128, captureBaseHp: 150, atk: 21, catchMod: 0.95, element: 'light',
     fleeResistance: 0.25, moveName: 'ホイップなげ' },
   { name: 'キャンディツイスト',   color: 0xe8483f, build: buildCandyTwist,         baseHp: 134, captureBaseHp: 121, atk: 22, catchMod: 0.9,  element: 'fire',
     fleeResistance: 0.25, moveName: 'ツイストドリル' },
@@ -452,10 +476,12 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
   // ふやけさせる defDown(同じ効果は衛兵隊長・弐のみで「最大2体」の範囲内)。
   // 2026/12/05 調整(捕獲率): catchMod 0.35→0.4。miniboss帯の下限(マロンライダー・
   // ダークモンブランの0.4)にそろえた(HP残10%・ボス補正込みの期待試行回数 9.7回→8.5回)。
-  { name: 'ねむたげフランスパン元帥', color: 0xb57e33, build: buildSleepyBaguetteMarshal, baseHp: 280, captureBaseHp: 252, atk: 32, catchMod: 0.4, element: 'light',
+  { name: 'ねむたげフランスパン元帥', color: 0xb57e33, build: buildSleepyBaguetteMarshal, baseHp: 280, captureBaseHp: 301, atk: 32, catchMod: 0.4, element: 'light',
     fleeResistance: 0.95, bodySlam: true, captureRarityTier: 'miniboss', moveName: '元帥クラストぎり', ultimateMotion: 'breath',
     ultimateEffect: 'defDown', debuffDefMult: 1.3, debuffTurns: 2,
+    allyDebuffDefMult: 1.5, allyDebuffTurns: 3,
     ultimateDesc: '大きく あくびしながら 焼きたての 香りを まき散らす。50%の確率で 香りに つつまれると 外皮が ふやけて ぼうぎょりょくが さがる',
+    allyUltimateDesc: '焼きたての 香りを まき散らす。50%の確率で ぼうぎょりょくが 大きく さがる（3ターン）',
     summonAllyIndices: [71, 72], // シュークリームぼうず・キャンディツイスト
     summonMoveName: '市場のみんなを よぶ' },
   { name: 'マカロンの精',         color: 0xf28bb4, build: buildMacaronSprite,      baseHp: 170, atk: 27, catchMod: 1.0,  element: 'light',
@@ -471,7 +497,9 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
   { name: '冷凍庫の番人',         color: 0xa8c8d8, build: buildFreezerGuardian,    baseHp: 460, captureBaseHp: 414, atk: 37, catchMod: 0.4,  element: 'water',
     fleeResistance: 0.95, bodySlam: true, captureRarityTier: 'miniboss', moveName: 'フロストハンマー', ultimateMotion: 'breath',
     ultimateEffect: 'trueDamage', ultimateMult: 2.0,
+    allyUltimateDmgMult: 1.55,
     ultimateDesc: '絶対零度の 冷気を はき出す。どんな 守りも 凍りついて 貫かれてしまう',
+    allyUltimateDesc: '絶対零度の 冷気を はき出す。どんな 守りも 凍りついて 貫かれてしまう（威力1.55倍）',
     summonAllyIndices: [43, 44], // いちごかき氷の精・ソフトクリームスライム
     summonMoveName: '冷凍食材を よびだす' },
   { name: 'シャーベットの精',     color: 0xbfe3ff, build: buildSherbetSprite,      baseHp: 185, atk: 30, catchMod: 1.0,  element: 'water',
@@ -492,10 +520,12 @@ const ENEMY_TYPES: EnemyTypeLike[] = [
   // 従来はステージ6のうに大王の流用だったのを、魚モチーフの新ボスに差し替え。
   // 強さはイベント105の水準(ステージ9相当): S8ボス265/29とS9ボス340/33のあいだ。
   // 必殺は「うらみの大波」で強化効果を洗い流す。魚のしもべも呼ぶ。
-  { name: 'ギョロリ大王',         color: 0x3f7f9e, build: buildGyoroKing,          baseHp: 300, captureBaseHp: 270, atk: 30, catchMod: 0.45, element: 'water',
+  { name: 'ギョロリ大王',         color: 0x3f7f9e, build: buildGyoroKing,          baseHp: 300, captureBaseHp: 334, atk: 30, catchMod: 0.45, element: 'water',
     fleeResistance: 0.9, bodySlam: true, captureRarityTier: 'miniboss', moveName: 'うらみの水しぶき', ultimateMotion: 'breath',
     ultimateEffect: 'dispel',
+    allyUltimateSpdDownMult: 0.7, allyUltimateSpdDownTurns: 2,
     ultimateDesc: 'うらみの大波を はき出す。50%の確率で 大波が 強化効果を 洗い流してしまう',
+    allyUltimateDesc: 'うらみの大波を はき出す。50%の確率で 強化効果を 洗い流し、すばやさも さげる',
     summonAllyIndices: [18, 21, 22], // いくらの大群・魚系のしもべ
     summonMoveName: '魚たちを よびだす',
     evolvedName: '深海のギョロリ大王',   evolvedBuild: buildGyoroKingEvolved },

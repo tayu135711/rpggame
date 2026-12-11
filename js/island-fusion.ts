@@ -333,10 +333,12 @@ function executeFusion() {
   // 旧式のまま据え置かれており、2026/09/09に捕獲側だけ強化された式(HP×1.15・ATK底上げ)との間で
   // 実質的なステータスのズレが生じていた(同じcaptureBaseHp・同じレア度でも合成産のほうが弱い)。
   // config.tsのcalcRecruitStats()に一本化し、捕獲と全く同じ式を使うようにした。
+  // 2026/12/11 追加(キャラ強さ調整): 合成結果がボス種のときは捕獲と同じボス補正を掛ける
+  const isBossFusion = !!(type.bodySlam && type.captureRarityTier);
   const recruitStats = (typeof window.calcRecruitStats === 'function')
-    ? window.calcRecruitStats(captureBaseHp)
+    ? window.calcRecruitStats(captureBaseHp, isBossFusion)
     : { maxHp: Math.round(captureBaseHp * 1.15), hp: Math.round(captureBaseHp * 1.15 * 0.8), atk: Math.round(5 + captureBaseHp / 9) };
-  const fusedLevel = calcCaptureLevel(fusedRarity, false, (typeof currentStageNo !== 'undefined' ? (currentStageNo ?? undefined) : 1));
+  const fusedLevel = calcCaptureLevel(fusedRarity, isBossFusion, (typeof currentStageNo !== 'undefined' ? (currentStageNo ?? undefined) : 1));
   const fused: Fighter = {
     name:    type.name ?? '（不明）',
     color:   type.color,

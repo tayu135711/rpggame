@@ -141,7 +141,10 @@ const skillFactor = (s) => (s.dmgMult ?? 1) * SKILL_BONUS * critFactor(s.critCha
 
 /* ---------------- 技テーブルと支配関係 (下位互換) の検出 ---------------- */
 console.log('=== 攻撃とくぎ 実効倍率 (基礎 (atk+2.5) に対する倍率, 相性等倍) ===');
-const EXTRA_KEYS = ['glareChance', 'poisonChance', 'angerChance', 'confuseChance', 'bindTarget', 'atkDebuffMult', 'critBuffPct'];
+// 2026/12/11 追加(キャラ強さ調整): 差別化の付随効果 (やけど・状態異常解除・MP回復・守り・ため・背水等) も追加効果として数える
+const EXTRA_KEYS = ['glareChance', 'poisonChance', 'angerChance', 'confuseChance', 'bindTarget', 'atkDebuffMult', 'critBuffPct',
+  'burnChance', 'defDebuffMult', 'spdDebuffMult', 'cleanse', 'mpRestore', 'defBuffMult', 'spdBuffMult', 'atkBuffMult',
+  'chargeMult', 'desperate', 'mimic', 'coverMult', 'counterMult', 'nutritionGain', 'lifestealPct'];
 const extrasOf = (s) => EXTRA_KEYS.filter((k) => s[k] !== undefined);
 function collectAttackSkills() {
   const list = [];
@@ -203,13 +206,15 @@ console.log('  挑発技の厳密な下位互換:', tauntDom.length ? tauntDom.j
 
 // 既知の異常 (2026/12/04 監査で確認済み・判断待ちとして記録)。集合が変わったら再監査すること。
 // 比較は「支配されている側の技名」の集合で行う (支配する側は複数ありうる)。
-const KNOWN_DOMINATED = ['チョコショット', 'ドーナツヒール', 'ベリーしずく', 'あぶりサーモンケア', 'バターのぬくもり', 'ハサミがまえ'];
+// 2026/12/11 再監査 (キャラ強さ調整): 付随効果つきの差別化で旧リストの大半は解消。
+// 残りは種ごとの入手・特性 (うに大王のとげ反撃等) が異なる全体回復3種で、差は1〜4%のため既知として記録する。
+const KNOWN_DOMINATED = ['いやしのしずく', 'うに大王の恵み', 'シャーベットシャワー'];
 const foundDominated = [...new Set([...atkDom, ...healDom, ...tauntDom].map((d) => d.split(' ← ')[0]))].sort();
 check(JSON.stringify(foundDominated) === JSON.stringify([...KNOWN_DOMINATED].sort()),
   `厳密な下位互換の集合が既知リストと一致 (現在: ${foundDominated.join(' / ') || 'なし'})`);
 const softOnly = [...new Set(atkSoft)].filter((d) => !atkDom.includes(d));
-check(JSON.stringify(softOnly.sort()) === JSON.stringify(['アツアツ大爆発 ← だいばくはつ']),
-  'ソフト下位互換は アツアツ大爆発 ← だいばくはつ のみ (既知・判断待ち)');
+check(JSON.stringify(softOnly.sort()) === JSON.stringify(['だいばくはつ ← 小籠包ボム・大', '小籠包ボム・大 ← 灼熱ジューシーナックル'].sort()),
+  'ソフト下位互換は火全体の段階差2件のみ (既知・判断待ち)');
 
 /* ---------------- 構造チェック (データの配線ミス = 明らかな欠陥の検出) ---------------- */
 console.log('=== 構造チェック ===');

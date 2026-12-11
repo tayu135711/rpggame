@@ -137,6 +137,26 @@ function toPvpSkill(def, fighterElement) {
     poisonTurns: num(def.poisonTurns),
     poisonPct: num(def.poisonPct),
     cleanseSelf: def.cleanseSelf ? true : undefined,
+    // 2026/12/11 追加(キャラ強さ調整): 新とくぎ・付随効果 (online-room.ts の addSkill と同じ変換)
+    bindTurns: num(def.bindTurns),
+    defDebuffMult: num(def.defDebuffMult),
+    spdDebuffMult: num(def.spdDebuffMult),
+    burnChance: num(def.burnChance),
+    burnTurns: num(def.burnTurns),
+    burnPct: num(def.burnPct),
+    lifestealPct: num(def.lifestealPct),
+    cleanse: (def.cleanse === 'target' || def.cleanse === 'all') ? def.cleanse : undefined,
+    mpRestore: num(def.mpRestore),
+    counterTurns: num(def.counterTurns),
+    counterMult: num(def.counterMult),
+    coverTurns: num(def.coverTurns),
+    coverMult: num(def.coverMult),
+    chargeMult: num(def.chargeMult),
+    mimic: def.mimic ? true : undefined,
+    desperate: def.desperate ? true : undefined,
+    nutritionGain: num(def.nutritionGain),
+    explosion: def.explosion ? true : undefined,
+    selfDamagePct: num(def.selfDamagePct),
   };
 }
 
@@ -174,6 +194,13 @@ let verified = 0;
 for (const { species, def } of supportSkills) {
   const skill = toPvpSkill(def, 'nature');
   const label = `${species}「${def.name}」(${def.role}/${skill.targetMode})`;
+
+  // 2026/12/11 追加(キャラ強さ調整): 発酵のめぐみは対戦では使えない (対象なしで運び、ボタン無効)
+  if (def.nutritionGain) {
+    assert.equal(skill.targetMode, 'self', `${label}: 対戦では対象なしになる`);
+    verified++;
+    continue;
+  }
 
   // 対象モードが役割と食い違わない
   if (def.role === 'heal' || def.role === 'buff') {
@@ -249,8 +276,10 @@ for (const { species, def } of supportSkills) {
         const reviveEv = ev.find((e) => e.type === 'revive' && e.moveName === skill.name);
         ok = Boolean(reviveEv) && after.parent.fighters[allyIdx].hp > 0;
         if (ok) {
+          // 2026/12/11 変更(キャラ強さ調整): 蘇生+小回復の複合技は蘇生分に回復分が乗る
+          const expectedHp = Math.min(100, Math.max(1, Math.round(100 * def.revivePct)) + Math.round(100 * (def.healPct || 0)));
           assert.equal(after.parent.fighters[allyIdx].hp,
-            Math.max(1, Math.round(100 * def.revivePct)), `${label}: 蘇生HPが技定義どおり`);
+            expectedHp, `${label}: 蘇生HPが技定義どおり`);
         }
         break;
       }

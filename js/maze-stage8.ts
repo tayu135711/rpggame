@@ -426,7 +426,7 @@ function updateStage8Field(dt: number = 0.016): void {
         if (typeof window.showToast === 'function') {
           window.showToast(wall.kind === 'kiln'
             ? '窯の裏の壁を食べた！ 奥に部屋がある！'
-            : `パンの壁を食べた！ 近道が開いた (あと ${stage8EatState.eatsLeft}回)`);
+            : `パンの壁を食べた！ 近道が開いた （あと ${stage8EatState.eatsLeft}回）`);
         }
       } else if (verdict === 'full') {
         // 2026/12/11 修正(実機指摘): パン壁は近道で本線は別にあることが文言から
@@ -444,7 +444,7 @@ function updateStage8Field(dt: number = 0.016): void {
       if (typeof window.showToast === 'function') {
         window.showToast(stage8EatState.eatsLeft > 0
           ? (wall.kind === 'kiln'
-            ? `${interactPressLabel()} パンの壁を食べる (あと ${stage8EatState.eatsLeft}回)`
+            ? `${interactPressLabel()} パンの壁を食べる （あと ${stage8EatState.eatsLeft}回）`
             : `${interactPressLabel()} パンの壁を食べる (近道・あと ${stage8EatState.eatsLeft}回)`)
           : (wall.kind === 'kiln'
             ? 'パンの壁だ。今は もう食べられない'
@@ -490,7 +490,7 @@ function updateStage8Field(dt: number = 0.016): void {
       if (typeof window.showDialogueOnce === 'function') {
         window.showDialogueOnce('stage8-f1-kiln-ornament', [
           { name: '', text: '窯の置物を見つけた！ 島に飾れる家具だ。' },
-          { name: '', text: '栄養メモ: パンは炭水化物。体を動かすエネルギーのもとになるよ。' },
+          { name: '', text: '栄養メモ： パンは炭水化物。体を動かすエネルギーのもとになるよ。' },
           {
             choiceTitle: '窯の置物のメモ',
             choice: [
@@ -620,7 +620,7 @@ function setupStage8Floor1(): void {
     const kilnCol = stage8PickKilnCol(grid, cols, rows, stairCell);
     const ledgerGrid = cloneMazeGrid(grid);
     for (const e of fermentEdges) setMazeEdge(grid, e.r, e.c, e.dir, true);
-    resetExploration(grid, 'ステージ8 (1かい)', 0, 0, [stairCell]);
+    resetExploration(grid, 'ステージ8 （1かい）', 0, 0, [stairCell]);
     const ledger = beginMazePlacement(ledgerGrid, cols, rows, stairCell);
     if (kilnCol !== null) ledger.claimFixed(0, kilnCol, 'gimmick');
 
@@ -873,7 +873,7 @@ function setupStage8Floor2(): void {
     if (shortcutEdge) setMazeEdge(ledgerGrid, shortcutEdge.r, shortcutEdge.c, shortcutEdge.dir, false);
     for (const e of fermentEdges) setMazeEdge(ledgerGrid, e.r, e.c, e.dir, false);
     if (bakeEdge) setMazeEdge(ledgerGrid, bakeEdge.r, bakeEdge.c, bakeEdge.dir, false);
-    resetExploration(grid, 'ステージ8 (2かい)', 0, 0, [bossCell, deepCell]);
+    resetExploration(grid, 'ステージ8 （2かい）', 0, 0, [bossCell, deepCell]);
     const ledger = beginMazePlacement(ledgerGrid, cols, rows, bossCell);
     ledger.claimFixed(deepCell.r, deepCell.c, 'chest-fixed');
 
@@ -941,7 +941,7 @@ function setupStage8Floor2(): void {
     }
 
     spawnBossGate(stage8GuardGateX, stage8GuardGateZ, {
-      label: '大あくびフランスパン将軍が 待ちうけている…！ すすみますか？',
+      label: '大あくびフランスパン将軍が 待ちうけている……！ すすみますか？',
       desc:  'この先に入ると、たおすまで もどれません',
     });
 
@@ -1024,7 +1024,7 @@ function setupStage8Floor2(): void {
   if (typeof window.showDialogueOnce === 'function') {
     window.showDialogueOnce('stage8-f2-bake-hint', [
       { name: '', text: '窯のスイッチが3つある。焼き色の順に開けると 近道が開きそうだ。' },
-      { name: '', text: '順番は1階の棚のパンで分かるはず。間違えても やり直せるよ。' },
+      { name: '', text: '順番は1かいの棚のパンで分かるはず。間違えても やり直せるよ。' },
     ]);
   }
 }
@@ -1049,7 +1049,7 @@ function updateStage8GuardHint(): void {
     if (tier === 0) {
       hintEl.style.display = 'none';
     } else {
-      hintEl.textContent = tier === 1 ? 'すぅ……すぅ……(そっと ちかづこう)' : 'いびきが 大きい……！ おきちゃうかも……';
+      hintEl.textContent = tier === 1 ? 'すぅ……すぅ……（そっと ちかづこう）' : 'いびきが 大きい……！ おきちゃうかも……';
       hintEl.style.background = tier === 1 ? 'rgba(150, 90, 20, 0.88)' : 'rgba(170, 40, 30, 0.9)';
       hintEl.style.display = 'block';
     }

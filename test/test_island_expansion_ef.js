@@ -338,7 +338,7 @@ check('話しかけると用件メニューが出る(D購入済み・ステー�
 chooseErrand('島を広げる');
 check('「島を広げる」を選ぶと拡張Eの案内のセリフが出る',
   calls.dialogue.length === 2
-  && calls.dialogue[1][1].text.includes('5000G')
+  && calls.dialogue[1][1].text.includes('5000コイン')
   && calls.dialogue[1][1].text.includes('南の浜辺'),
   `dialogue回数: ${calls.dialogue.length}`);
 check('案内のあと確認ダイアログが出て、価格5000Gと所持金6000Gが文面に入る',
@@ -371,7 +371,7 @@ check('お金が足りないときは確認ダイアログが出ず、足りな�
   calls.confirm.length === 0
   && calls.dialogue.length === 3
   && calls.dialogue[2][0].text.includes('3000')
-  && calls.dialogue[2][0].text.includes('5000G'),
+  && calls.dialogue[2][0].text.includes('5000コイン'),
   `dialogue回数: ${calls.dialogue.length}, confirm回数: ${calls.confirm.length}`);
 
 resetFlow();
@@ -421,7 +421,7 @@ chooseErrand('島を広げる');
 check('「島を広げる」を選ぶと拡張Fの案内のセリフが出る(E購入済み・ステージ16クリア・F未購入)',
   calls.dialogue.length === 2
   && calls.dialogue[1][0].text.includes('夕日の入り江')
-  && calls.dialogue[1][1].text.includes('10000G'),
+  && calls.dialogue[1][1].text.includes('10000コイン'),
   `dialogue回数: ${calls.dialogue.length}`);
 check('案内のあと確認ダイアログが出て、価格10000Gと所持金12000Gが文面に入る',
   calls.confirm.length === 1
@@ -452,7 +452,7 @@ check('お金が足りないときは確認ダイアログが出ず、足りな�
   calls.confirm.length === 0
   && calls.dialogue.length === 3
   && calls.dialogue[2][0].text.includes('5000')
-  && calls.dialogue[2][0].text.includes('10000G'),
+  && calls.dialogue[2][0].text.includes('10000コイン'),
   `dialogue回数: ${calls.dialogue.length}, confirm回数: ${calls.confirm.length}`);
 
 resetFlow();
@@ -483,7 +483,7 @@ vm.runInContext('setIslandExpansionLevel(1); talkToMukimukiMan();', ctx);
 chooseErrand('島を広げる');
 check('E未購入ならFよりEの案内が先に出る(順番購入)',
   calls.dialogue.length === 2
-  && calls.dialogue[1][1].text.includes('5000G')
+  && calls.dialogue[1][1].text.includes('5000コイン')
   && calls.dialogue[1][1].text.includes('南の浜辺')
   && calls.confirm.length === 1 && calls.confirm[0].message.includes('5000'));
 

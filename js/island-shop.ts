@@ -171,11 +171,11 @@ const DECORATION_ITEM_PRICE = 30; // 2026/09/01 追加: かざりもの単品売
  * 購入で素材ストック(island-compost.ts)が増える。やさいは初入手でやさいスープのレシピが解放される。 */
 interface MaterialShopItem { kind: 'berries' | 'nuts' | 'vegetable' | 'herb' | 'melon'; name: string; price: number; desc: string; }
 const MATERIAL_SHOP_ITEMS: MaterialShopItem[] = [
-  { kind: 'berries', name: '野いちご', price: 20, desc: '仲間にあげると最大HPが伸びて期限ものびるよ' },
-  { kind: 'nuts', name: '木の実', price: 20, desc: '仲間にあげるとこうげきが伸びて期限ものびるよ。料理の材料にも' },
+  { kind: 'berries', name: '野いちご', price: 20, desc: '仲間にあげると最大HPがのびて、期限も延びるよ' },
+  { kind: 'nuts', name: '木の実', price: 20, desc: '仲間にあげるとこうげきがのびて、期限も延びるよ。料理の材料にも' },
   { kind: 'vegetable', name: 'やさい', price: 30, desc: '組み合わせ料理の材料になるよ' },
   { kind: 'herb', name: 'ハーブ', price: 30, desc: '組み合わせ料理の材料になるよ' },
-  { kind: 'melon', name: '星くずメロン', price: 150, desc: '組み合わせ料理の材料。攻撃力が大きく上がるよ' },
+  { kind: 'melon', name: '星くずメロン', price: 150, desc: '組み合わせ料理の材料。こうげきりょくが大きく上がるよ' },
 ];
 (window as any).MATERIAL_SHOP_ITEMS = MATERIAL_SHOP_ITEMS;
 let itemShopCooldownUntil = 0;
@@ -492,8 +492,8 @@ window.addEventListener('resize', resizeShopCanvas);
 const shopScreenEl   = document.getElementById('shop-screen')!;
 const shopDialogueEl = document.getElementById('shop-dialogue')!;
 const SWEET_POTATO_LINES = [
-  'いらっしゃい！ここは なんでも屋の スイートポテトの お店だよ！',
-  'きずぐすり、いる？たびの おともに どうぞ！',
+  'いらっしゃい！ ここは なんでも屋の スイートポテトの お店だよ！',
+  'きずぐすり、いる？ たびの おともに どうぞ！',
   'また きてね〜！',
 ];
 
@@ -668,7 +668,7 @@ function buyTierItem(key: string): void {
   if (!tier || !tier.price || !isStageReachedNo(tier.unlockStage)) return;
   if (coins < tier.price) {
     showToast('コインが たりないよ！');
-    if (shopDialogueEl) shopDialogueEl.textContent = 'あちゃー、コインが たりないみたいだね…';
+    if (shopDialogueEl) shopDialogueEl.textContent = 'あちゃー、コインが たりないみたいだね……';
     triggerSweetPotatoReaction('sad');
     return;
   }
@@ -744,7 +744,7 @@ function buyMaterialItem(kind: string): void {
   if (!item) return;
   if (coins < item.price) {
     showToast('コインが たりないよ！');
-    if (shopDialogueEl) shopDialogueEl.textContent = 'あちゃー、コインが たりないみたいだね…';
+    if (shopDialogueEl) shopDialogueEl.textContent = 'あちゃー、コインが たりないみたいだね……';
     triggerSweetPotatoReaction('sad');
     return;
   }
@@ -804,7 +804,7 @@ function buyDecorationItem(itemKey: string): void {
   const price = (typeof itemDef.price === 'number' && itemDef.price > 0) ? itemDef.price : DECORATION_ITEM_PRICE;
   if (coins < price) {
     showToast('コインが たりないよ！');
-    if (shopDialogueEl) shopDialogueEl.textContent = 'あちゃー、コインが たりないみたいだね…';
+    if (shopDialogueEl) shopDialogueEl.textContent = 'あちゃー、コインが たりないみたいだね……';
     triggerSweetPotatoReaction('sad');
     return;
   }
@@ -848,7 +848,7 @@ function renderItemShopSellRows() {
       <div class="shop-item-row">
         <div>
           <div class="shop-item-name">売れる そうびが 無いよ</div>
-          <div class="shop-item-desc">${equippedCount > 0 ? 'いま持っているそうびは 全部だれかに装備されてるみたい。パーティ編成画面で外してから来てね' : '宝箱やお店でそうびを手に入れると、ここで売れるようになるよ'}</div>
+          <div class="shop-item-desc">${equippedCount > 0 ? 'いま持っているそうびは 全部だれかに装備されてるみたい。パーティ編成画面ではずしてから来てね' : '宝箱やお店でそうびを手に入れると、ここで売れるようになるよ'}</div>
         </div>
       </div>`;
   }
@@ -960,7 +960,7 @@ function renderShopQuizRow() {
     <div class="shop-item-row">
       <div>
         <div class="shop-item-name">豆知識クイズ</div>
-        <div class="shop-item-desc">正解すると コインかえさを もらえるよ (きょうの のこり ${remaining}かい)</div>
+        <div class="shop-item-desc">正解すると コインか えさを もらえるよ (きょうの のこり ${remaining}かい)</div>
       </div>
       <button class="btn shop-buy-btn" id="btn-shop-quiz-start" ${remaining > 0 ? '' : 'disabled'}>いどむ</button>
     </div>`;
@@ -1024,7 +1024,7 @@ function openShopQuiz() {
         if (typeof SFX !== 'undefined' && typeof SFX.quizCorrect === 'function') SFX.quizCorrect();
       } else {
         resultEl.innerHTML =
-          `ざんねん…正解は「${escapeHtml(quiz.correctAnswer)}」だったよ<br>` +
+          `ざんねん……正解は「${escapeHtml(quiz.correctAnswer)}」だったよ<br>` +
           `<span style="font-size:var(--fs-xs); opacity:0.8;">${escapeHtml(quiz.correctTitle)}</span>${shopQuizContentHtml(quiz.correctContent)}`;
         if (typeof SFX !== 'undefined' && typeof SFX.quizWrong === 'function') SFX.quizWrong();
       }
@@ -1055,9 +1055,9 @@ interface SquidChatQuizQuestion {
   explain: string;
 }
 const SQUID_CHAT_QUIZ_QUESTIONS: SquidChatQuizQuestion[] = [
-  { prompt: '魚に多くて、ごはんに少ない栄養はどっち？', correct: 'タンパク質', wrong: '炭水化物', explain: '魚はタンパク質が豊富。ごはんは炭水化物が中心なんだ。' },
-  { prompt: '野菜や果物に多くて、お肉に少ない栄養はどっち？', correct: 'ビタミン', wrong: 'タンパク質', explain: '野菜や果物はビタミンたっぷり。お肉はビタミンCが少なめなんだ。' },
-  { prompt: 'お豆腐に多くて、ごはんに少ない栄養はどっち？', correct: 'タンパク質', wrong: 'ビタミン', explain: 'お豆腐は大豆からできていて、タンパク質が豊富だよ。' },
+  { prompt: '魚に多くて、ごはんに少ない栄養はどっち？', correct: 'たんぱく質', wrong: '炭水化物', explain: '魚はたんぱく質が豊富。ごはんは炭水化物が中心なんだ。' },
+  { prompt: '野菜や果物に多くて、お肉に少ない栄養はどっち？', correct: 'ビタミン', wrong: 'たんぱく質', explain: '野菜や果物はビタミンたっぷり。お肉はビタミンCが少なめなんだ。' },
+  { prompt: 'お豆腐に多くて、ごはんに少ない栄養はどっち？', correct: 'たんぱく質', wrong: 'ビタミン', explain: 'お豆腐は大豆からできていて、たんぱく質が豊富だよ。' },
 ];
 (window as any).SQUID_CHAT_QUIZ_QUESTIONS = SQUID_CHAT_QUIZ_QUESTIONS;
 
@@ -1221,7 +1221,7 @@ function buyFishingRod() {
   }
   if (coins < rod.price) {
     showToast('コインが たりないよ！');
-    if (shopDialogueEl) shopDialogueEl.textContent = 'あちゃー、コインが たりないみたいだね…';
+    if (shopDialogueEl) shopDialogueEl.textContent = 'あちゃー、コインが たりないみたいだね……';
     triggerSweetPotatoReaction('sad');
     return;
   }
@@ -1243,7 +1243,7 @@ function buyFishingRod() {
     if (typeof updateFishUI === 'function') updateFishUI();
     showToast(`🎣 ランクアップ！ ${rod.name} を 手に入れた！`, { duration: 3600 });
     if (shopDialogueEl) shopDialogueEl.textContent = nextTier >= 3
-      ? 'ランクアップだね！ でんせつの竿だよ…！ 虹色に光る糸で、すごい魚が つれそうだね！'
+      ? 'ランクアップだね！ でんせつの竿だよ……！ 虹色に光る糸で、すごい魚が つれそうだね！'
       : 'ランクアップだね！ 青い竿に銀のリール、その竿なら いい魚が つれそうだね！';
     triggerSweetPotatoReaction('happy');
     if (typeof saveGame === 'function') saveGame(false);
@@ -1267,7 +1267,7 @@ function buyFishingRod() {
 function buyBait() {
   if (coins < BAIT_REFILL_PRICE) {
     showToast('コインが たりないよ！');
-    if (shopDialogueEl) shopDialogueEl.textContent = 'あちゃー、コインが たりないみたいだね…';
+    if (shopDialogueEl) shopDialogueEl.textContent = 'あちゃー、コインが たりないみたいだね……';
     triggerSweetPotatoReaction('sad');
     return;
   }
@@ -1288,7 +1288,7 @@ function buyPremiumBait() {
   if (typeof isStageReachedNo === 'function' && !isStageReachedNo(9)) return;
   if (coins < PREMIUM_BAIT_REFILL_PRICE) {
     showToast('コインが たりないよ！');
-    if (shopDialogueEl) shopDialogueEl.textContent = 'あちゃー、コインが たりないみたいだね…';
+    if (shopDialogueEl) shopDialogueEl.textContent = 'あちゃー、コインが たりないみたいだね……';
     triggerSweetPotatoReaction('sad');
     return;
   }
@@ -1306,7 +1306,7 @@ function buyPremiumBait() {
 function buyPotion() {
   if (coins < POTION_PRICE) {
     showToast('コインが たりないよ！');
-    if (shopDialogueEl) shopDialogueEl.textContent = 'あちゃー、コインが たりないみたいだね…';
+    if (shopDialogueEl) shopDialogueEl.textContent = 'あちゃー、コインが たりないみたいだね……';
     triggerSweetPotatoReaction('sad');
     return;
   }
@@ -1315,7 +1315,7 @@ function buyPotion() {
   if (typeof consumables !== 'undefined') consumables.potion++;
   updateCurrencyUI();
   showToast('きずぐすりを 買った！');
-  if (shopDialogueEl) shopDialogueEl.textContent = 'まいど！だいじに つかってね！';
+  if (shopDialogueEl) shopDialogueEl.textContent = 'まいど！ だいじに つかってね！';
   triggerSweetPotatoReaction('happy');
   if (typeof saveGame === 'function') saveGame(false);
   renderItemShopList();
@@ -1324,7 +1324,7 @@ function buyPotion() {
 function buyRevive() {
   if (coins < REVIVE_PRICE) {
     showToast('コインが たりないよ！');
-    if (shopDialogueEl) shopDialogueEl.textContent = 'あちゃー、コインが たりないみたいだね…';
+    if (shopDialogueEl) shopDialogueEl.textContent = 'あちゃー、コインが たりないみたいだね……';
     triggerSweetPotatoReaction('sad');
     return;
   }
@@ -1343,7 +1343,7 @@ function buyRevive() {
 function buyMpPotion() {
   if (coins < MP_POTION_PRICE) {
     showToast('コインが たりないよ！');
-    if (shopDialogueEl) shopDialogueEl.textContent = 'あちゃー、コインが たりないみたいだね…';
+    if (shopDialogueEl) shopDialogueEl.textContent = 'あちゃー、コインが たりないみたいだね……';
     triggerSweetPotatoReaction('sad');
     return;
   }
@@ -1693,7 +1693,7 @@ function buyExpBoostGold() {
   const battles = (typeof EXP_BOOST_GOLD_BATTLES === 'number') ? EXP_BOOST_GOLD_BATTLES : 5;
   if (diamonds < price) {
     showToast('ダイヤが たりないよ！');
-    if (diamondShopDialogueEl) diamondShopDialogueEl.textContent = 'おっと、ダイヤが たりないみたいだね…';
+    if (diamondShopDialogueEl) diamondShopDialogueEl.textContent = 'おっと、ダイヤが たりないみたいだね……';
     return;
   }
   diamonds -= price;
@@ -1713,7 +1713,7 @@ function buyCatchInsuranceGold() {
   const price = (typeof DIAMOND_CATCH_INSURANCE_GOLD_PRICE === 'number') ? DIAMOND_CATCH_INSURANCE_GOLD_PRICE : 5;
   if (diamonds < price) {
     showToast('ダイヤが たりないよ！');
-    if (diamondShopDialogueEl) diamondShopDialogueEl.textContent = 'おっと、ダイヤが たりないみたいだね…';
+    if (diamondShopDialogueEl) diamondShopDialogueEl.textContent = 'おっと、ダイヤが たりないみたいだね……';
     return;
   }
   diamonds -= price;
@@ -1730,7 +1730,7 @@ function buyCatchInsurance() {
   if (!diamondShopUiReady) return;
   if (diamonds < DIAMOND_CATCH_INSURANCE_PRICE) {
     showToast('ダイヤが たりないよ！');
-    if (diamondShopDialogueEl) diamondShopDialogueEl.textContent = 'おっと、ダイヤが たりないみたいだね…';
+    if (diamondShopDialogueEl) diamondShopDialogueEl.textContent = 'おっと、ダイヤが たりないみたいだね……';
     return;
   }
   diamonds -= DIAMOND_CATCH_INSURANCE_PRICE;
@@ -1750,7 +1750,7 @@ function buyExpBoost() {
   const battles = (typeof EXP_BOOST_BATTLES === 'number') ? EXP_BOOST_BATTLES : 3;
   if (diamonds < price) {
     showToast('ダイヤが たりないよ！');
-    if (diamondShopDialogueEl) diamondShopDialogueEl.textContent = 'おっと、ダイヤが たりないみたいだね…';
+    if (diamondShopDialogueEl) diamondShopDialogueEl.textContent = 'おっと、ダイヤが たりないみたいだね……';
     return;
   }
   diamonds -= price;
@@ -1769,7 +1769,7 @@ function buySweetScent() {
   const price = (typeof DIAMOND_SWEET_SCENT_PRICE === 'number') ? DIAMOND_SWEET_SCENT_PRICE : 5;
   if (diamonds < price) {
     showToast('ダイヤが たりないよ！');
-    if (diamondShopDialogueEl) diamondShopDialogueEl.textContent = 'おっと、ダイヤが たりないみたいだね…';
+    if (diamondShopDialogueEl) diamondShopDialogueEl.textContent = 'おっと、ダイヤが たりないみたいだね……';
     return;
   }
   diamonds -= price;
@@ -1777,7 +1777,7 @@ function buySweetScent() {
   if (typeof consumables !== 'undefined') consumables.sweetScent = (consumables.sweetScent || 0) + 1;
   updateCurrencyUI();
   showToast('あまい香りを 買った！ つぎの1回だけ つめる成功率アップ！');
-  if (diamondShopDialogueEl) diamondShopDialogueEl.textContent = 'つぎにお弁当箱を投げるとき、成功しやすくなるよ！';
+  if (diamondShopDialogueEl) diamondShopDialogueEl.textContent = 'つぎにおべんとう箱を投げるとき、成功しやすくなるよ！';
   if (typeof saveGame === 'function') saveGame(false);
   renderDiamondShopList();
 }
@@ -1798,7 +1798,7 @@ function buyNutritionEquip(part: EquipPartKey, name: string) {
   const price = (typeof DIAMOND_NUTRITION_EQUIP_PRICE === 'number') ? DIAMOND_NUTRITION_EQUIP_PRICE : 20;
   if (diamonds < price) {
     showToast('ダイヤが たりないよ！');
-    if (diamondShopDialogueEl) diamondShopDialogueEl.textContent = 'おっと、ダイヤが たりないみたいだね…';
+    if (diamondShopDialogueEl) diamondShopDialogueEl.textContent = 'おっと、ダイヤが たりないみたいだね……';
     return;
   }
   diamonds -= price;

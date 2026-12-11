@@ -180,7 +180,7 @@ function makeRuntime(overrides) {
   const { ctx, calls } = makeRuntime({ coins: 1000, box: [{ name: 'チョコドロップ' }] });
   ctx.startStomachEmptyGuidance();
   const c1 = calls.confirms[0];
-  check('冷蔵庫に仲間: まず食べるか聞く', c1.message.includes('冷蔵庫にチョコドロップがいるよ') && c1.message.includes('食べて胃袋を満たす'), c1.message);
+  check('冷蔵庫に仲間: まず食べるか聞く', c1.message.includes('れいぞうこにチョコドロップがいるよ') && c1.message.includes('食べて胃袋を満たす'), c1.message);
   c1.onYes();
   check('はい: ボックス画面(たべる導入)が開く', calls.boxGuide === 1);
   check('はい: この時点ではコインも胃袋も変わらない', ctx.coins === 1000 && ctx.stamina === 0);
@@ -188,7 +188,7 @@ function makeRuntime(overrides) {
 {
   const { ctx, calls } = makeRuntime({ coins: 1000, box: [{ name: 'チョコドロップ' }, { name: 'アジスライム' }] });
   ctx.startStomachEmptyGuidance();
-  check('冷蔵庫に複数: 人数を添えて聞く', calls.confirms[0].message.includes('チョコドロップたち(2体)'), calls.confirms[0].message);
+  check('冷蔵庫に複数: 人数を添えて聞く', calls.confirms[0].message.includes('チョコドロップたち（2体）'), calls.confirms[0].message);
   calls.confirms[0].onNo();
   check('いいえ: 非常食の購入確認へ進む', calls.confirms.length === 2 && calls.confirms[1].message.includes('300コインで買う'));
   calls.confirms[1].onYes();
@@ -216,7 +216,7 @@ function makeRuntime(overrides) {
   // どうぐ屋が開いていると先に「えさを買って釣ろう」案内が優先されるため、店未解放で確認する
   const { ctx } = makeRuntime({ coins: 500, window: { isItemShopUnlocked: () => false, openBoxEatGuide: () => {} } });
   const msg = ctx.getStomachDepletedHelpMessage();
-  check('案内: コインが足りる場合は非常食の値段を出す', msg.includes('非常食(300コイン)'), msg);
+  check('案内: コインが足りる場合は非常食の値段を出す', msg.includes('非常食（300コイン）'), msg);
 }
 {
   const { ctx } = makeRuntime({ coins: 0 });

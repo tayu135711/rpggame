@@ -47,9 +47,9 @@ check('解放判定は定数と解放済みフラグを見る',
   islandSrc.includes('(window as any).FISH_GRUDGE_UNLOCK_FISH || 50')
   && islandSrc.includes('garden.fishGrudgeUnlocked'));
 check('解放ヒントは定数から作られる(10ぴきの直書きが無い)',
-  islandSrc.includes('FISH_GRUDGE_UNLOCK_FISH || 50}ぴき あげると解放されます')
+  islandSrc.includes('FISH_GRUDGE_UNLOCK_FISH || 50}匹 あげると解放されます')
   && !islandSrc.includes('さかなを 10ぴき'));
-check('残り匹数の台詞は定数基準', eventSrc.includes('${FISH_GRUDGE_UNLOCK_FISH - total}ぴき くれたら'));
+check('残り匹数の台詞は定数基準', eventSrc.includes('${FISH_GRUDGE_UNLOCK_FISH - total}匹 くれたら'));
 check('表示文に「10ぴき」の旧条件が残っていない(変更履歴コメント除く)',
   !/さかなを 10ぴき|魚を10ぴきあげる|累計10ぴき/.test(eventSrc + islandSrc));
 check('解放時に解放済みフラグを立てる', eventSrc.includes('eventGardenProgress.fishGrudgeUnlocked = true;'));
@@ -168,7 +168,7 @@ console.log('--- 魚渡しの挙動 ---');
     a.state.fishLeft = 1;
     a.api.giveFishToTakeo();
     check('49ぴきでは残り1ぴきの台詞が出て未解放',
-      a.state.lines.some(l => (l.text || '').includes('あと 1ぴき'))
+      a.state.lines.some(l => (l.text || '').includes('あと 1匹'))
       && a.api.getProgress().fishGrudgeUnlocked === false
       && a.api.getProgress().fishGivenToTakeo === 49);
     // もう1ぴきで50到達 → 解放の台詞とフラグ

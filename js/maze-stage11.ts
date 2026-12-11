@@ -80,7 +80,7 @@ function setupStage11() {
     const grid      = generateMaze(MAZE_COLS, MAZE_ROWS);
     const bossCell   = findFarthestCell(grid, MAZE_COLS, MAZE_ROWS);
     braidMaze(grid, MAZE_COLS, MAZE_ROWS);
-    resetExploration(grid, 'ステージ11 (？？？)', 0, 0, [bossCell]);
+    resetExploration(grid, 'ステージ11 （？？？）', 0, 0, [bossCell]);
 
     // 壁を配置
     for (let r = 0; r < MAZE_ROWS; r++) {

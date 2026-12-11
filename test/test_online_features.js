@@ -191,7 +191,7 @@ async function waitFor(label, fn, timeoutMs = 15000) {
   check('プレゼント専用画面が開く', document.getElementById('presents-modal').hidden === false);
   // カードに中身が出る(表示名で解決し、知らないIDは出さない)
   const presentsText = document.getElementById('presents-modal').textContent;
-  check('カードに中身のコインが出る', presentsText.includes('コイン77'), presentsText);
+  check('カードに中身のコインが出る', presentsText.includes('コイン 77'), presentsText);
   check('カードに中身のアイテム名が出る', presentsText.includes('きずぐすり×2'), presentsText);
   check('知らないアイテムIDはそのまま出ない', !presentsText.includes('mysteryItem'), presentsText);
   // contents が無い旧応答のカードは中身行なしで表示される
@@ -210,7 +210,7 @@ async function waitFor(label, fn, timeoutMs = 15000) {
   check('タイトルではセーブJSONへコインが付与される', savedCoins() === 127, String(savedCoins()));
   // 受け取りトーストに中身が含まれる
   const toastText = document.getElementById('toast').textContent;
-  check('受け取りトーストに中身が含まれる', toastText.includes('コイン77') && toastText.includes('きずぐすり×2') && toastText.includes('受け取りました'), toastText);
+  check('受け取りトーストに中身が含まれる', toastText.includes('コイン 77') && toastText.includes('きずぐすり×2') && toastText.includes('受け取りました'), toastText);
   check('タイトルでは変数のコインを触らない', window.coins === 100, String(window.coins));
   const savedAfterClaim = JSON.parse(window.localStorage.getItem('capture_rpg_save_v1'));
   check('セーブに付与済みの控えが残る', Array.isArray(savedAfterClaim.presentGrantedIds) && savedAfterClaim.presentGrantedIds.includes('p1'));
@@ -219,7 +219,7 @@ async function waitFor(label, fn, timeoutMs = 15000) {
   const p1Card = [...document.querySelectorAll('#presents-modal .present-card')].find(c => c.textContent.includes('テストプレゼント'));
   check('適用済みのカードに受け取り直すボタンが出ない', !!p1Card && ![...p1Card.querySelectorAll('button')].some(b => b.textContent === '受け取り直す'));
   // 受け取り済みのカードでも中身が見える
-  check('受け取り済みカードにも中身が出る', document.getElementById('presents-modal').textContent.includes('コイン77'));
+  check('受け取り済みカードにも中身が出る', document.getElementById('presents-modal').textContent.includes('コイン 77'));
   // 応答消失の救済: 付与がセーブへ入らなかった状態(記録もコインも戻す)ではボタンが出て一度だけ付与される
   const lostSave = JSON.parse(window.localStorage.getItem('capture_rpg_save_v1'));
   lostSave.coins = 50;
@@ -242,7 +242,7 @@ async function waitFor(label, fn, timeoutMs = 15000) {
   p0Card.querySelector('button').click();
   await waitFor('多品目プレゼントの付与', async () => savedCoins() === 137);
   const toastText2 = document.getElementById('toast').textContent;
-  check('多品目のトーストは要約される', toastText2.includes('コイン10') && toastText2.includes('などを受け取りました'), toastText2);
+  check('多品目のトーストは要約される', toastText2.includes('コイン 10') && toastText2.includes('などを受け取りました'), toastText2);
 
   // セーブが無い状態の控えは、ゲーム開始時に付与される
   window.localStorage.removeItem('capture_rpg_save_v1');
@@ -337,7 +337,7 @@ async function waitFor(label, fn, timeoutMs = 15000) {
 
   // ランキング: 表彰台(上位3位だけ)と自分の順位表示
   const reopenRanking = async () => {
-    const closeBtn = [...document.querySelectorAll('#arena-modal button')].find(b => b.textContent === 'ランキングを閉じる');
+    const closeBtn = [...document.querySelectorAll('#arena-modal button')].find(b => b.textContent === 'ランキングをとじる');
     if (closeBtn) closeBtn.click();
     await sleep(60);
     [...document.querySelectorAll('#arena-modal button')].find(b => b.textContent === 'ランキングを見る').click();
@@ -433,8 +433,8 @@ async function waitFor(label, fn, timeoutMs = 15000) {
   await waitFor('勝利報酬', async () => window.coins === 210);
   check('勝利で報酬コインが付与される', window.coins === 210, String(window.coins));
   check('結果記録APIが呼ばれる', calls.some(c => c.includes('/arena/results')));
-  await waitFor('結果パネル', async () => document.body.textContent.includes('勝利！') && document.body.textContent.includes('50コイン獲得'));
-  check('結果パネルに勝敗と獲得コインが出る', document.body.textContent.includes('勝利！') && document.body.textContent.includes('50コイン獲得'));
+  await waitFor('結果パネル', async () => document.body.textContent.includes('しょうり！') && document.body.textContent.includes('50コイン獲得'));
+  check('結果パネルに勝敗と獲得コインが出る', document.body.textContent.includes('しょうり！') && document.body.textContent.includes('50コイン獲得'));
   check('結果パネルに更新後の勝敗が出る', document.body.textContent.includes('勝ち 3'));
   check('結果パネルに次の導線がある',
     [...document.querySelectorAll('#arena-modal button')].some(b => b.textContent === 'もう一度対戦')
@@ -658,9 +658,9 @@ async function waitFor(label, fn, timeoutMs = 15000) {
     const endingSrc = fs.readFileSync(path.join(__dirname, '..', 'js', 'ending.ts'), 'utf8');
     const indexSrc = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
     const readmeSrc = fs.readFileSync(path.join(__dirname, '..', 'README.md'), 'utf8');
-    check('スタッフロールに効果音ラボの表記がある', endingSrc.includes('効果音・声素材: 効果音ラボ'));
+    check('スタッフロールに効果音ラボの表記がある', endingSrc.includes('効果音・声素材：効果音ラボ'));
     check('あそびかたに効果音ラボの表記がある', indexSrc.includes('効果音・声素材：効果音ラボ'));
-    check('READMEに効果音ラボの表記がある', readmeSrc.includes('効果音・声素材: 効果音ラボ'));
+    check('READMEに効果音ラボの表記がある', readmeSrc.includes('効果音・声素材：効果音ラボ'));
   }
 
   // 協力: シールド

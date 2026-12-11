@@ -43,8 +43,8 @@ const ENDING_ASSET_CREDITS: string[] = [
 
 /** 効果音の出どころ。台帳(docs/se-credits.md)と食い違わせない */
 const ENDING_SE_CREDITS: string[] = [
-  '効果音・声素材: 効果音ラボ（https://soundeffect-lab.info/）',
-  '効果音: Kenney（https://www.kenney.nl/）',
+  '効果音・声素材：効果音ラボ（https://soundeffect-lab.info/）',
+  '効果音：Kenney（https://www.kenney.nl/）',
 ];
 
 let endingPending = false;

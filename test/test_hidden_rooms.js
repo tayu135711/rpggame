@@ -666,7 +666,7 @@ console.log('-- 倒し済み記録 --');
   if (room.roomEnemy) room.roomEnemy.alive = false;
   update(0.016);
   check('倒し済み: レア敵を倒したら記録される', hasFlag('hidden-2-f0', ':cleared'));
-  check('倒し済み: 倒したトーストが出る', toasts.some((t) => t.includes('レアな敵')));
+  check('倒し済み: 倒したトーストが出る', toasts.some((t) => t.includes('レアなてき')));
   // 壁も壊してから再訪する
   breakWall(room);
   check('倒し済み: 壁も壊れている', hasFlag('hidden-2-f0'));

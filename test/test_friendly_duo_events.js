@@ -147,7 +147,7 @@ check('5種類の遊び方が全部ある', ['talk', 'quiz', 'request', 'hint', 
 const stage2 = DEFS[2] && DEFS[2][0];
 check('ステージ2のペアは大福おばけ＋たい焼き忍者', stage2 && stage2.pairA.name === '大福おばけ' && stage2.pairB && stage2.pairB.name === 'たい焼き忍者');
 check('ステージ2のkindはbattle', stage2 && stage2.kind === 'battle');
-check('ステージ2の会話に「おまえはこしあんはだよな」の行がある', stage2 && stage2.intro.some((l) => l.text.includes('おまえはこしあんはだよな')));
+check('ステージ2の会話に「おまえも こしあん派だよな」の行がある', stage2 && stage2.intro.some((l) => l.text.includes('おまえも こしあん派だよな')));
 const koshi = stage2 && stage2.options.find((o) => o.label.includes('こしあん'));
 const tsubu = stage2 && stage2.options.find((o) => o.label.includes('つぶあん'));
 check('こしあんを選ぶとたい焼き忍者と勝負になる', koshi && koshi.reward.kind === 'battle' && koshi.reward.enemyName === 'たい焼き忍者', JSON.stringify(koshi && koshi.reward));

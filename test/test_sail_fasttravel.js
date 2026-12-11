@@ -184,7 +184,7 @@ check('index.html に直接移動ボタンがある', indexHtml.includes('id="bt
 check('直接移動ボタンのタップ領域が44px以上',
   /#btn-sea-chart-fasttravel \{[^}]*min-height: 44px/.test(styleCss));
 check('あそびかたに停泊港と直接移動の説明がある',
-  indexHtml.includes('船は最後に上陸した港から出航します')
+  indexHtml.includes('船は、選んでいるステージの港から出航します')
   && indexHtml.includes('海図で見つけた島を選ぶと、その港へ直接移動できます'));
 check('E2E用の停泊港APIが公開されている',
   sailing.includes('getSailShipDockStageNo') && sailing.includes('sailFastTravelToPort = sailFastTravelToPort'));

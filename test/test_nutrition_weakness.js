@@ -218,7 +218,7 @@ const EXPECTED_SPECIFIC = {
   '寄生虫ビブリオ': 'protein', // 2026/12/04(eb): 菌王の仮の姿。形態ごとに弱点が回る(protein→carb→fat→mineral)
 };
 const EXPECTED_BY_ELEMENT = { fire: 'mineral', nature: 'protein', water: 'fat', dark: 'carb' };
-const NUTRIENT_NAMES_FOR_TEST = { protein: 'タンパク質', carb: '炭水化物', fat: '脂質', vitamin: 'ビタミン', mineral: 'ミネラル' };
+const NUTRIENT_NAMES_FOR_TEST = { protein: 'たんぱく質', carb: '炭水化物', fat: '脂質', vitamin: 'ビタミン', mineral: 'ミネラル' };
 
 const weakOf = (e) => ev(`getEnemyNutrientWeakness(${JSON.stringify(e)})`);
 const infoOf = (e) => ev(`getEnemyWeaknessInfo(${JSON.stringify(e)})`);
@@ -283,7 +283,7 @@ check('弱点の効果文も今まで通り(ダメージ+25%＆足止め/攻撃�
 // ======== 4. 理由とヒント ========
 check('getEnemyWeaknessInfo が window に公開され、弱点・理由・ヒントを返す', (() => {
   const info = infoOf({ name: 'マスクメロン将軍', element: 'nature' });
-  return info && info.nutrient === 'protein' && info.reason.includes('果物') && info.reason.includes('タンパク質') && typeof info.hint === 'string' && info.hint.length > 0;
+  return info && info.nutrient === 'protein' && info.reason.includes('果物') && info.reason.includes('たんぱく質') && typeof info.hint === 'string' && info.hint.length > 0;
 })());
 check('全ての敵に理由があり、getEnemyNutrientWeakness と一致する', (() => {
   const types = ev('ENEMY_TYPES');
@@ -311,7 +311,7 @@ check('未発見のメモ: ヒントが出て、弱点の栄養名は伏せて�
 check('発見済みのメモ: 弱点の栄養と理由が出る', (() => {
   ev('markWeaknessDiscovered("マスクメロン将軍");');
   const h = ev(`buildDexNutritionMemoHtml(${melonType})`);
-  return h.includes('弱点の栄養：') && h.includes('タンパク質') && h.includes('果物はタンパク質がほとんど入っていない');
+  return h.includes('弱点の栄養：') && h.includes('たんぱく質') && h.includes('果物はたんぱく質がほとんど入っていない');
 })());
 
 // ======== 6. 説明フェーズ ========

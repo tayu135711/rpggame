@@ -387,7 +387,7 @@ if (document.documentElement.classList.contains('is-touch-device') ||
     (window.matchMedia && window.matchMedia('(hover: none) and (pointer: coarse)').matches)) {
   const fieldHud = document.getElementById('hud');
   if (fieldHud) {
-    fieldHud.innerHTML = '画面下のスティックで いどう<br>敵シンボルに近づくとエンカウント';
+    fieldHud.innerHTML = '画面下のスティックで いどう<br>てきシンボルに近づくとエンカウント';
   }
   const islandHintEl = document.getElementById('island-hint');
   if (islandHintEl) {
@@ -1172,8 +1172,8 @@ function animate() {
           storyFlags[stickerFlag] = true;
           if (typeof window.saveGame === 'function') window.saveGame(false);
           window.showToast(e.discountTier === '50'
-            ? '半額シールの敵だ！ 経験値がさらにたくさんもらえる超レアな敵だよ！ 弁当につめると★5確定だけど、すぐに逃げるから気をつけて！'
-            : '値引きシールの敵は、経験値がたくさんもらえるレアな敵だよ！ 弁当につめると★5確定だけど、すぐに逃げるから気をつけて！',
+            ? '半額シールのてきだ！ 経験値がさらにたくさんもらえる超レアなてきだよ！ 弁当につめると★5確定だけど、すぐに逃げるから気をつけて！'
+            : '値引きシールのてきは、経験値がたくさんもらえるレアなてきだよ！ 弁当につめると★5確定だけど、すぐに逃げるから気をつけて！',
             { duration: 5200 });
         }
       }
@@ -1712,7 +1712,7 @@ function triggerEncounter(e: any, hooks?: { beforeBattleStart?: () => void; onAb
   encounterLocked = true;
   const callHook = (fn?: () => void) => {
     if (!fn) return;
-    try { fn(); } catch (err) { console.error('エンカウント演出フック失敗:', err); }
+    try { fn(); } catch (err) { console.error('エンカウント演出フック失敗：', err); }
   };
 
   // 2026/12/04 追加(判断バッチ): 場面の世代(mazeSceneGeneration)を控える。
@@ -1776,7 +1776,7 @@ function triggerEncounter(e: any, hooks?: { beforeBattleStart?: () => void; onAb
         callHook(hooks?.beforeBattleStart);
         startBattle(e);
       } catch (err) {
-        console.error('startBattle失敗:', err);
+        console.error('startBattle失敗：', err);
         callHook(hooks?.onAbort);
       } finally {
         // ④ 黒い状態を少し保ってから、バトル画面へフェードイン
@@ -2033,7 +2033,7 @@ function showGateConfirm() {
         try {
           action();
         } catch (err) {
-          console.error('ボスの間セットアップ失敗:', err);
+          console.error('ボスの間セットアップ失敗：', err);
           gate.triggered = false;
           gate.promptAnswered = false;
           showToast('……何かが おかしい。安全な場所まで もどります。');
@@ -2175,7 +2175,7 @@ function showHealSpotConfirm(spot: any) {
   pendingHealSpot = spot;
   // 2026/12/03 修正(バグ修正の弾・M3): 開けたときだけ promptOpen を立てる(扉と同じ理由)。
   const opened = openConfirmDialog({
-    message: 'いやしのいずみで やすんで なかま全員のHP/MPを 回復しますか？',
+    message: 'いやしのいずみで やすんで みかた全員のHP/MPを 回復しますか？',
     yesLabel: 'やすむ',
     noLabel: 'やめる',
     onYes: () => {
@@ -2186,7 +2186,7 @@ function showHealSpotConfirm(spot: any) {
         s.promptAnswered = true;
         const healed = healPartyFully();
         playSpringHealMotion();
-        showToast(healed ? 'いやしのいずみで やすんだ！なかまが ぜんかいふくした！' : 'いやしのいずみで やすんだ！');
+        showToast(healed ? 'いやしのいずみで やすんだ！ なかまが ぜんかいふくした！' : 'いやしのいずみで やすんだ！');
       }
     },
     onNo: () => {
@@ -2221,7 +2221,7 @@ const settingsBtn = document.getElementById('btn-title-settings');
    表示中は下の操作を受け付けない(連打防止)。失敗経路でも必ず消す。
 --------------------------------------------------------- */
 let loadingOverlayCount = 0;
-function showLoadingOverlay(text = '読み込み中…'): void {
+function showLoadingOverlay(text = '読み込み中……'): void {
   loadingOverlayCount++;
   const el = document.getElementById('loading-overlay');
   if (!el) return;
@@ -2398,7 +2398,7 @@ function refreshTitleTip() {
   if (!titleTipEl || typeof getLoadingTip !== 'function') return;
   const tip = getLoadingTip();
   if (!tip) return;
-  titleTipEl.textContent = `豆知識: ${tip.title} — ${tip.content}`;
+  titleTipEl.textContent = `豆知識： ${tip.title} — ${tip.content}`;
 }
 
 if (typeof playBgm === 'function') playBgm(BGM_PATHS.title);
@@ -2640,7 +2640,7 @@ function startContinueGame(): void {
         if (typeof (window as any).showFutureSaveMessage === 'function') (window as any).showFutureSaveMessage();
         else if (typeof showToast === 'function') showToast('新しいバージョンのセーブです。ゲームを更新してください');
       } else if (typeof window.tryRestoreSaveBackup === 'function') window.tryRestoreSaveBackup();
-      else if (typeof showToast === 'function') showToast('セーブデータを よめませんでした…');
+      else if (typeof showToast === 'function') showToast('セーブデータを よめませんでした……');
       return;
     }
   }
@@ -2653,7 +2653,7 @@ if (btnTitleContinue) {
     if (btnTitleContinue.disabled || isLoadingOverlayVisible()) return;
     if (typeof SFX !== 'undefined' && typeof SFX.menu === 'function') SFX.menu();
     const runContinue = () => {
-      void withLoadingOverlay('読み込み中…', async () => {
+      void withLoadingOverlay('読み込み中……', async () => {
         startContinueGame();
         // 島が表示された直後の1フレームまで表示を続ける
         await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));

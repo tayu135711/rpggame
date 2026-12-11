@@ -75,7 +75,7 @@ if (typeof window !== 'undefined') (window as any).stage6TideStateAt = stage6Tid
 /** 潮バッジの文言(残り秒数つき) (純粋関数) */
 function stage6TideBadgeText(high: boolean, msToSwitch: number): string {
   const sec = Math.max(0, Math.ceil(msToSwitch / 1000));
-  return high ? `満潮 (橋が使える) あと${sec}秒` : `干潮 (道が開いている) あと${sec}秒`;
+  return high ? `満潮 （橋が使える） あと${sec}秒` : `干潮 （道が開いている） あと${sec}秒`;
 }
 if (typeof window !== 'undefined') (window as any).stage6TideBadgeText = stage6TideBadgeText;
 
@@ -988,7 +988,7 @@ function setupStage6Floor1(): void {
       const parts = k.split(',');
       return { r: Number(parts[0]), c: Number(parts[1]) };
     });
-    resetExploration(grid, 'ステージ6 (1かい)', 0, 0, [stairCell]);
+    resetExploration(grid, 'ステージ6 （1かい）', 0, 0, [stairCell]);
     // 2026/12/09 Phase 3: 台帳の距離は潮の橋を閉じた版で計算する
     // (橋は近道なので、本線の距離帯を崩さないため。ステージ1・2と同じ考え方)。
     // ベルトのセルと橋のセルは台帳の配置対象から外す(敵・宝箱・飾り・わなを置かない)。
@@ -1367,7 +1367,7 @@ function setupStage6Floor2(): void {
       const parts = k.split(',');
       return { r: Number(parts[0]), c: Number(parts[1]) };
     });
-    resetExploration(grid, 'ステージ6 (2かい)', 0, 0, [bossCell, SUSHI_HEAL_CELL, SUSHI_GATE_RING_CELL, SUSHI_WATERFALL_CELL]);
+    resetExploration(grid, 'ステージ6 （2かい）', 0, 0, [bossCell, SUSHI_HEAL_CELL, SUSHI_GATE_RING_CELL, SUSHI_WATERFALL_CELL]);
     neutralizeStage6KitchenMimic(grid);
     // 固定宝箱は入口から一番遠い席のセル(南東の席)。厨房・門・回復・滝のセルは除く
     const distForChest = bfsDistances(grid, cols, rows, 0, 0);
@@ -1448,7 +1448,7 @@ function setupStage6Floor2(): void {
             if (typeof window.showDialogueOnce === 'function') {
               window.showDialogueOnce('stage6-f2-shipwheel-memo', [
                 { name: '', text: '船の舵輪を見つけた！ 島に飾れる家具だ。' },
-                { name: '', text: '図鑑メモ: 魚はたんぱく質が豊富。筋肉や体の材料になる。' },
+                { name: '', text: 'ずかんメモ： 魚はたんぱく質が豊富。筋肉や体の材料になる。' },
                 {
                   choiceTitle: '滝の裏のメモ',
                   choice: [
@@ -1499,7 +1499,7 @@ function setupStage6Floor2(): void {
     }
 
     spawnBossGate(cellToWorldX(bossCell.c), cellToWorldZ(bossCell.r), {
-      label: 'うに大王が 待ちうけている…！ すすみますか？',
+      label: 'うに大王が 待ちうけている……！ すすみますか？',
       desc:  'この先に入ると、たおすまで もどれません',
     });
 
@@ -1607,7 +1607,7 @@ function setupStage6Floor2(): void {
           choiceTitle: '回転寿司の迷宮',
           choice: [
             { label: '金の皿を待とう', tone: 'serious', lines: [{ name: '', text: '金の皿のタイミングを 見はらうことにした。' }] },
-            { label: '席を回ってみよう', tone: 'normal', lines: [{ name: '', text: '席には 宝箱や敵がいるかもしれない。' }] },
+            { label: '席を回ってみよう', tone: 'normal', lines: [{ name: '', text: '席には 宝箱やてきがいるかもしれない。' }] },
             { label: 'お寿司、食べたいな', tone: 'funny', lines: [{ name: '', text: 'おなかが鳴る前に 進むことにした。' }] },
           ],
         },

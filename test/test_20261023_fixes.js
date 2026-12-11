@@ -263,7 +263,7 @@ test('島のEXステージ選択画面は鍵のかかったステージも並べ
   assert.ok(fn.includes('ex-stage-locked-tile') && fn.includes("'？？？'"), '鍵つきタイルでボス名を伏せている');
 });
 test('証が足りないときは、どうすれば手に入るかを案内する', () => {
-  assert.ok(read('js/island-stage.ts').includes('証が たりないよ(いま ${stageProofs}こ)。ステージを クリアすると 証が もらえる'));
+  assert.ok(read('js/island-stage.ts').includes('証が たりないよ（いま ${stageProofs}こ）。ステージを クリアすると 証が もらえる'));
 });
 test('祭壇の案内パネル: もっている証・近づいた鳥居の状態・Zで起きること。会話中/確認ダイアログ中・祭壇を出たら消える', () => {
   const s = read('js/maze-stage10.ts');

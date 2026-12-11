@@ -397,7 +397,7 @@ function makeProgressedSave() {
   check('引き継ぎコードが表示される', !!codeMatch, document.body.textContent.slice(0, 200));
   const code = codeMatch[0];
   // コード表示モーダルを閉じる
-  [...document.querySelectorAll('button')].find(b => b.textContent === '閉じる' && b.closest('.modal-overlay'))?.click();
+  [...document.querySelectorAll('button')].find(b => b.textContent === 'とじる' && b.closest('.modal-overlay')?.textContent.match(/[A-Z0-9]{4}-[A-Z0-9]{4}/))?.click(); // コード表示モーダルのとじる(静的モーダルのとじるボタンと区別する)
 
   // 別端末をシミュレート: クラウド状態とローカルセーブを消して復旧する
   window.localStorage.removeItem('kuutabi_cloud_v1');
@@ -426,7 +426,7 @@ function makeProgressedSave() {
     await clickConfirm(true);
     await waitFor('コード表示(取り込み失敗テスト)', async () => /[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}/.test(document.body.textContent));
     const code2 = document.body.textContent.match(/[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}/)[0];
-    [...document.querySelectorAll('button')].find(b => b.textContent === '閉じる' && b.closest('.modal-overlay'))?.click();
+    [...document.querySelectorAll('button')].find(b => b.textContent === 'とじる' && b.closest('.modal-overlay')?.textContent.match(/[A-Z0-9]{4}-[A-Z0-9]{4}/))?.click(); // コード表示モーダルのとじる(静的モーダルのとじるボタンと区別する)
 
     // 別端末をシミュレートし、取り込みのGETを1回だけ失敗させる
     window.localStorage.removeItem('kuutabi_cloud_v1');
@@ -495,7 +495,7 @@ function makeProgressedSave() {
     await clickConfirm(true);
     await waitFor('同期後のコード表示', async () => window.fetch.counts.issue > issuesBefore);
     check('同期できればコードを発行できる', window.fetch.counts.issue > issuesBefore);
-    [...document.querySelectorAll('button')].find(b => b.textContent === '閉じる' && b.closest('.modal-overlay'))?.click();
+    [...document.querySelectorAll('button')].find(b => b.textContent === 'とじる' && b.closest('.modal-overlay')?.textContent.match(/[A-Z0-9]{4}-[A-Z0-9]{4}/))?.click(); // コード表示モーダルのとじる(静的モーダルのとじるボタンと区別する)
     await dismissCodePromptIfAny();
   }
 
@@ -527,7 +527,7 @@ function makeProgressedSave() {
     await clickConfirm(true);
     await waitFor('コード表示(進行度確認テスト)', async () => /[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}/.test(document.body.textContent));
     const code3 = document.body.textContent.match(/[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}/)[0];
-    [...document.querySelectorAll('button')].find(b => b.textContent === '閉じる' && b.closest('.modal-overlay'))?.click();
+    [...document.querySelectorAll('button')].find(b => b.textContent === 'とじる' && b.closest('.modal-overlay')?.textContent.match(/[A-Z0-9]{4}-[A-Z0-9]{4}/))?.click(); // コード表示モーダルのとじる(静的モーダルのとじるボタンと区別する)
     const putInitial = await directPut(makeSave(0));
     check('サーバー側を初期状態にできる', putInitial.status === 200, `status=${putInitial.status}`);
     // ローカルは進行済みセーブにする(同期はさせない)
@@ -827,7 +827,7 @@ function makeProgressedSave() {
     await clickConfirm(true);
     await waitFor('コード表示(revision一致テスト)', async () => /[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}/.test(document.body.textContent));
     const code4 = document.body.textContent.match(/[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}/)[0];
-    [...document.querySelectorAll('button')].find(b => b.textContent === '閉じる' && b.closest('.modal-overlay'))?.click();
+    [...document.querySelectorAll('button')].find(b => b.textContent === 'とじる' && b.closest('.modal-overlay')?.textContent.match(/[A-Z0-9]{4}-[A-Z0-9]{4}/))?.click(); // コード表示モーダルのとじる(静的モーダルのとじるボタンと区別する)
 
     // 引き継ぎ先端末: 自前の登録で revision 1 まで同期しておく
     window.localStorage.removeItem('kuutabi_cloud_v1');

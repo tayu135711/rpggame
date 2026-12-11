@@ -746,7 +746,7 @@ function applyNutrientComboEffects(
       f.atkBuffMult = mergedCoopAtkBuff.mult;
       f.atkBuffTurns = mergedCoopAtkBuff.turns;
     });
-    msgs.push(`味方の攻撃力UP(${turns}T)`);
+    msgs.push(`味方のこうげきりょくUP(${turns}T)`);
   }
   if (comboPlan.defBuff) {
     fighters.forEach((f: Fighter) => {
@@ -757,7 +757,7 @@ function applyNutrientComboEffects(
       f.defBuffMult = mergedCoopDefBuff.mult;
       f.defBuffTurns = mergedCoopDefBuff.turns;
     });
-    msgs.push(turns === 1 ? '被ダメ半減(1T)' : `味方の防御UP(${turns}T)`);
+    msgs.push(turns === 1 ? '被ダメ半減（1T）' : `味方の防御UP(${turns}T)`);
   }
 
   // --- 弱体解除 ---
@@ -797,7 +797,7 @@ function applyNutrientComboEffects(
     if (next < cur && typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') window.skillLogBuffApplied(target.type.name, comboPlan.name, 'atkDown', cur, next, turns);
     target.atkDebuffMult = next;
     target.atkDebuffTurns = Math.max(target.atkDebuffTurns ?? 0, turns);
-    msgs.push(`敵の攻撃力ダウン(${turns}T)`);
+    msgs.push(`てきのこうげきりょくダウン（${turns}T）`);
   }
   if (targetAlive && comboPlan.defDebuff) {
     // 敵の defBuffMult は 1.15 などで「大きいほど被ダメが増える」(味方と逆)
@@ -808,7 +808,7 @@ function applyNutrientComboEffects(
     if (next > cur && typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') window.skillLogBuffApplied(target.type.name, comboPlan.name, 'defDown', cur, next, turns);
     target.defBuffMult = next;
     target.defBuffTurns = Math.max(target.defBuffTurns ?? 0, turns);
-    msgs.push(`敵の防御力ダウン(${turns}T)`);
+    msgs.push(`てきのぼうぎょりょくダウン（${turns}T）`);
   }
 
   // --- 弱点ヒット判定 ---
@@ -846,10 +846,10 @@ function applyNutrientComboEffects(
         if (nextD < curD && typeof window !== 'undefined' && typeof window.skillLogBuffApplied === 'function') window.skillLogBuffApplied(target.type.name, comboPlan.name, 'atkDown', curD, nextD, 2);
         target.atkDebuffMult = nextD;
         target.atkDebuffTurns = Math.max(target.atkDebuffTurns ?? 0, 2);
-        weakExtra = '＆敵の攻撃力ダウン(2T)';
+        weakExtra = '＆てきのこうげきりょくダウン（2T）';
       } else {
         (target as any).bound = true;
-        weakExtra = '＆敵を足止め！';
+        weakExtra = '＆てきを足止め！';
       }
       msgs.push(`💥弱点ヒット！ ${weakNameJa}が刺さって +${bonusDmg}ダメージ${weakExtra}`);
       // 2026/12/04 追加(段階1・案4): 初めて弱点を突いた瞬間に、弱点説明の残りを一度だけ出す。
@@ -921,7 +921,7 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient, balanc
   // 2026/12/02 追加(技ログ): 連携攻撃の開始を控える。OFFなら何もしない。
   if (typeof window !== 'undefined' && typeof window.skillLogCoopStart === 'function') window.skillLogCoopStart(isCombo ? comboPlan.name : '連携攻撃', comboPlan);
   if (isCombo) {
-    log(`<b>そうこうげき！ 【${escapeHtml(comboPlan.name)}】発動！ (${comboPlan.desc})</b>`);
+    log(`<b>そうこうげき！ 【${escapeHtml(comboPlan.name)}】発動！ （${comboPlan.desc}）</b>`);
   } else {
     log(`<b>そうこうげき！ ${nutrientName}の力で ${elementName}の 連携攻撃！</b>`);
   }
@@ -1017,7 +1017,7 @@ async function executeCoopAttack(fighters: Fighter[], nutrient: Nutrient, balanc
       // 2026/12/10 仕様変更: 前の突撃で的が倒れていたら、乗り換えずにここで終了する。
       if (!coopTargetAlive()) { coopEndedByKill = true; return; }
       if (row.blocked) {
-        log(`<span style="color:#a08a3a;">${escapeHtml(row.fighter.name)}は ${row.note}</span>`);
+        log(`<span style="color:#a08a3a;">${escapeHtml(row.fighter.name)} は ${row.note}</span>`);
         return;
       }
       target.hp -= row.dmg;

@@ -53,7 +53,7 @@ check('3か所とも webglcontextlost で preventDefault() している(復旧�
   && count(islandSceneSrc, /webglcontextlost[\s\S]{0,120}?preventDefault\(\)/) >= 1
   && count(battleSceneSrc, /webglcontextlost[\s\S]{0,120}?preventDefault\(\)/) >= 1);
 check('ロスト時の表示に画面名・時刻・コンテキスト数が入る',
-  /画面「\$\{screenName\}」/.test(lifecycleSrc) && /同時コンテキスト数:\$\{count\}/.test(lifecycleSrc) && /時刻：\$\{timeText\}/.test(lifecycleSrc));
+  /画面「\$\{screenName\}」/.test(lifecycleSrc) && /同時コンテキスト数：\$\{count\}/.test(lifecycleSrc) && /時刻：\$\{timeText\}/.test(lifecycleSrc));
 check('ロスト時のボタンは「リロードする」「このまま続ける」',
   /id="wgl-reload"[^>]*>リロードする/.test(lifecycleSrc) && /id="wgl-dismiss"[^>]*>このまま続ける/.test(lifecycleSrc));
 check('ロスト通知のオーバーレイに生の #hex を書いていない(変数だけ)',
@@ -79,8 +79,8 @@ check('冷蔵庫は作り直すときに canvas を新しいものに取り替�
 console.log('\n[B] 図鑑3Dビューアを閉じたら破棄する');
 check('closeDex3DViewer() がレンダラーを dispose() + forceContextLoss() して canvas を外し、次回用に null にする',
   /function closeDex3DViewer[\s\S]*?forceContextLoss[\s\S]*?domElement\.remove\(\)[\s\S]*?_viewerRenderer = null/.test(islandDexSrc));
-check('図鑑は台帳に登録され、閉じたら登録から外れる',
-  /registerWebglContext\('図鑑'/.test(islandDexSrc) && /unregisterWebglContext\(_viewerRenderer\.domElement\)/.test(islandDexSrc));
+check('ずかんは台帳に登録され、とじたら登録から外れる',
+  /registerWebglContext\('ずかん'/.test(islandDexSrc) && /unregisterWebglContext\(_viewerRenderer\.domElement\)/.test(islandDexSrc));
 check('図鑑の作成は今も遅延(初回オープン時だけ作る)',
   /function initDex3DViewer\(\) \{\s*\n  if \(_viewerRenderer\) return;/.test(islandDexSrc));
 check('ビューアの操作リスナーは作り直しても重ねて付けない(付け先は残り続けるDOM)',

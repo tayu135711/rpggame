@@ -350,7 +350,7 @@ function pvpWebSocketUrl(code: string): string {
   if (url.protocol === 'https:') url.protocol = 'wss:';
   else if (url.protocol === 'http:') url.protocol = 'ws:';
   if (url.protocol !== 'ws:' && url.protocol !== 'wss:') {
-    throw new Error('VITE_PVP_WS_BASE_URL は http(s):// または ws(s):// のURLを指定してください。');
+    throw new Error('接続先のURLが正しくありません。');
   }
   url.searchParams.set('code', code);
   return url.toString();
@@ -378,14 +378,14 @@ function pvpSkillTargetMode(skill: SkillDef): PvpTargetMode {
 /** 対戦の対象モードの表示ラベル (とくぎパネル用。通常戦闘の getSkillTargetLabel と同じ文言) */
 function pvpTargetModeLabel(mode: PvpTargetMode): string {
   switch (mode) {
-    case 'enemy': return '敵1体';
-    case 'enemyAll': return '敵全体';
+    case 'enemy': return 'てき1体';
+    case 'enemyAll': return 'てき全体';
     case 'ally': return '味方1体';
     case 'allyAll': return '味方全体';
     case 'fainted': return 'たおれた味方1体';
     case 'faintedAll': return 'たおれた味方全員';
     case 'self': return '自分';
-    default: return '敵1体';
+    default: return 'てき1体';
   }
 }
 
@@ -1100,7 +1100,7 @@ function pvpUpdateCommandUI(): void {
       if (skillTextEl) skillTextEl.textContent = 'とくぎ！';
       skillButton.title = fighter.skills.length >= 2
         ? `${fighter.skills.map((entry) => entry.name).join(' / ')} から えらべるよ`
-        : `${skill.name} (消費MP: ${skill.mpCost})`;
+        : `${skill.name} （消費MP: ${skill.mpCost}）`;
       // 2026/12/05 変更: ボタンはパネルを開く役目になったので、どれか1つでも使える技があれば押せる
       // (足りない技はパネル側の「つかう」が押せなくなる。通常戦闘のパネルと同じ)
       // 2026/12/07 変更: 味方対象の補助技は敵の対象が無くても使えるため、敵対象の有無では止めない
@@ -1122,7 +1122,7 @@ function pvpUpdateCommandUI(): void {
     const confuseNote = (fighter.confuseTurns || 0) > 0 ? '（こんらん中）' : '';
     pvpActionStatus(`「${fighter.name}」は どうする？${confuseNote}`);
   } else if (pvpLocalActions) {
-    pvpActionStatus('あいての選択を まっています…', 'support');
+    pvpActionStatus('あいての選択を まっています……', 'support');
   }
   pvpRefreshHud();
 }
@@ -1197,7 +1197,7 @@ function pvpRenderSkillPanel(): void {
     const procTag = procLabel ? `<span class="skill-proc-tag">${escapeHtml(procLabel)}</span>` : '';
     pvpSkillPanelDesc.innerHTML = `${escapeHtml(meta?.desc || '')}${escapeHtml(aoeNote)}${escapeHtml(turnNote)}<span class="skill-target-tag">【対象：${escapeHtml(pvpTargetModeLabel(skill.targetMode))}】</span>${procTag}`;
   }
-  if (pvpSkillPanelMp) pvpSkillPanelMp.textContent = `ひつようMP: ${skill.mpCost} (のこりMP: ${Math.floor(fighter.mp)})`;
+  if (pvpSkillPanelMp) pvpSkillPanelMp.textContent = `ひつようMP: ${skill.mpCost} （のこりMP: ${Math.floor(fighter.mp)}）`;
   if (pvpSkillUseButton) {
     // 蘇生は復活できる味方がいないと使えない (通常戦闘の対象選択と同じ)。
     // 敵対象の技は狙える敵がいないと使えない。
@@ -1322,7 +1322,7 @@ function pvpSubmitCommands(): void {
     pvpLocalActions = pvpCmdPicked.slice();
     pvpSend({ t: 'cmd', round: pvpBattleState.round, actions: pvpLocalActions });
     pvpUpdateCommandUI();
-    pvpArmTimeout('相手の選択をまっています…', () => pvpFinish('相手が応答しませんでした。あなたの勝ちです！', 'win'));
+    pvpArmTimeout('相手の選択をまっています……', () => pvpFinish('相手が応答しませんでした。あなたの勝ちです！', 'win'));
     pvpResolveIfReady();
   } catch (error) {
     pvpLocalActions = null;
@@ -1465,7 +1465,7 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<b
       const targetTeam = targetSide === 'parent' ? pvpBattleState.parent : pvpBattleState.child;
       const target = targetTeam.fighters[event.targetIdx!];
       if (!target) continue;
-      const weakness = event.affinity! > 1 ? ' 効果ばつぐん！' : event.affinity! < 1 ? ' いまひとつ…' : '';
+      const weakness = event.affinity! > 1 ? ' 効果ばつぐん！' : event.affinity! < 1 ? ' いまひとつ……' : '';
       const critical = event.critical ? ' 会心！' : '';
       if (event.forced === 'confuse') {
         pvpAppendLog(`${fighter.name} は こんらんして ${target === fighter ? '自分' : target.name} を こうげきした！ ${event.damage} のダメージ！`);
@@ -1619,7 +1619,7 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<b
 
     if (event.type === 'buff' || event.type === 'debuff') {
       const buffText: Record<string, string> = {
-        atk: `${fighter.name} の こうげき力が 上がった！`,
+        atk: `${fighter.name} の こうげきりょくが 上がった！`,
         def: `${fighter.name} が かたくなった！`,
         spd: `${fighter.name} が すばやくなった！`,
         crit: `${fighter.name} の 会心率が 上がった！`,
@@ -1628,7 +1628,7 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<b
         atkDown: `${fighter.name} の こうげきりょくが さがった！`,
         bind: `${fighter.name} は からみつかれて うごけなくなった！`,
         confuse: `${fighter.name} は こんらんした！`,
-        anger: `${fighter.name} は おこった！ こうげき力が 上がった！`,
+        anger: `${fighter.name} は おこった！ こうげきりょくが 上がった！`,
         glare: `${fighter.name} は にらまれて うごけなくなった！`,
         poison: `${fighter.name} は 「どく」状態になった！`,
       };
@@ -1737,13 +1737,13 @@ function pvpAfterRound(result: PvpRoundResult): void {
     if (byRoundLimit) {
       pvpAppendLog(`${PVP_MAX_ROUNDS}ラウンドの上限に達したため、残りHPの割合で勝敗を決めました。`);
       pvpFinish(
-        outcome === 'win' ? 'ラウンド上限！ 残りHPの割合で勝利！'
-          : outcome === 'lose' ? 'ラウンド上限！ 残りHPの割合で敗北…'
+        outcome === 'win' ? 'ラウンド上限！ 残りHPの割合でしょうり！'
+          : outcome === 'lose' ? 'ラウンド上限！ 残りHPの割合ではいぼく……'
             : 'ラウンド上限！ 残りHPの割合も同点で引き分け！',
         outcome,
       );
     } else {
-      pvpFinish(outcome === 'win' ? '勝利！' : outcome === 'lose' ? '敗北…' : '引き分け！', outcome);
+      pvpFinish(outcome === 'win' ? 'しょうり！' : outcome === 'lose' ? 'はいぼく……' : '引き分け！', outcome);
     }
     return;
   }
@@ -1756,7 +1756,7 @@ function pvpAfterRound(result: PvpRoundResult): void {
   pvpBeginCommands();
   pvpSetStatus(`${pvpRemoteName} と対戦中`);
   if (pvpRemoteActions) {
-    pvpArmTimeout('相手の選択を受け取りました。行動を決めてください…', () => pvpFinish('時間切れです。相手の勝ちです。', 'lose'));
+    pvpArmTimeout('相手の選択を受け取りました。行動を決めてください……', () => pvpFinish('時間切れです。相手の勝ちです。', 'lose'));
   }
 }
 
@@ -1769,7 +1769,7 @@ function pvpResolveIfReady(): void {
     const roundSeed = pvpRoundSeed(pvpLocalNonce, pvpRemoteNonce!, pvpBattleState.round);
     const result = resolvePvpRound(pvpBattleState, parentActions, childActions, roundSeed);
     pvpResolving = true;
-    pvpSetStatus('行動を読み合い、戦闘の結果を反映しています…');
+    pvpSetStatus('行動を読み合い、戦闘の結果を反映しています……');
     pvpUpdateCommandUI();
     pvpActionStatus('ターン開始！');
     const epoch = pvpPresentationEpoch;
@@ -1827,7 +1827,7 @@ function pvpFinish(message: string, outcome?: PvpOutcome): void {
     if (pvpBgPanel) pvpBgPanel.hidden = true;
     if (pvpResult && pvpResultTitle && pvpResultMessage) {
       pvpResult.dataset.outcome = outcome ?? 'abort';
-      pvpResultTitle.textContent = outcome === 'win' ? 'しょうり！' : outcome === 'lose' ? 'はいぼく…'
+      pvpResultTitle.textContent = outcome === 'win' ? 'しょうり！' : outcome === 'lose' ? 'はいぼく……'
         : outcome === 'draw' ? 'ひきわけ' : 'たいせん しゅうりょう';
       pvpResultMessage.textContent = message;
       pvpResult.hidden = false;
@@ -1859,7 +1859,7 @@ function pvpHandleMessage(data: string): void {
   }
   if (data === 'start') {
     pvpSendHello();
-    pvpArmTimeout('相手の情報を待っています…', () => pvpAbort('相手の応答がありません。対戦を中止しました。'));
+    pvpArmTimeout('相手の情報を待っています……', () => pvpAbort('相手の応答がありません。対戦を中止しました。'));
     return;
   }
   if (data === 'left') {
@@ -1900,11 +1900,11 @@ function pvpHandleMessage(data: string): void {
     pvpRemoteName = message.name || 'あいて';
     if (pvpRemoteNonce === pvpLocalNonce) {
       pvpSendHello();
-      pvpArmTimeout('接続を調整しています…', () => pvpAbort('接続が確立できませんでした。'));
+      pvpArmTimeout('接続を調整しています……', () => pvpAbort('接続が確立できませんでした。'));
       return;
     }
     pvpSendParty();
-    pvpArmTimeout('パーティ情報を交換しています…', () => pvpAbort('相手のパーティ情報が届きません。'));
+    pvpArmTimeout('パーティ情報を交換しています……', () => pvpAbort('相手のパーティ情報が届きません。'));
     return;
   }
   if (message.t === 'party') {
@@ -1929,7 +1929,7 @@ function pvpHandleMessage(data: string): void {
     }
     pvpRemoteActions = message.actions as PvpAction[];
     if (!pvpResolving && !pvpLocalActions) {
-      pvpArmTimeout('相手の選択を受け取りました。行動を決めてください…', () => pvpFinish('時間切れです。相手の勝ちです。', 'lose'));
+      pvpArmTimeout('相手の選択を受け取りました。行動を決めてください……', () => pvpFinish('時間切れです。相手の勝ちです。', 'lose'));
     }
     pvpResolveIfReady();
     return;
@@ -1979,11 +1979,11 @@ function pvpConnect(rawCode: string): void {
     return;
   }
   pvpSocket = socket;
-  pvpArmTimeout('サーバーに接続しています…', () => pvpAbort('接続がタイムアウトしました。'));
+  pvpArmTimeout('サーバーに接続しています……', () => pvpAbort('接続がタイムアウトしました。'));
 
   socket.addEventListener('open', () => {
     pvpStartPing(socket);
-    pvpArmTimeout('相手が入室するのを待っています…', () => pvpAbort('相手が見つかりませんでした。'));
+    pvpArmTimeout('相手が入室するのを待っています……', () => pvpAbort('相手が見つかりませんでした。'));
   });
   socket.addEventListener('message', (event) => {
     try {
@@ -2107,7 +2107,7 @@ function initOnlineRoom(): void {
     const code = pvpGenerateRoomCode();
     if (pvpCodeInput) pvpCodeInput.value = code;
     pvpSyncCopyButton();
-    pvpSetStatus(`部屋コード ${code} を友だちに伝えてください。接続しています…`);
+    pvpSetStatus(`部屋コード ${code} を友だちに伝えてください。接続しています……`);
     pvpConnect(code);
   });
   document.getElementById('pvp-join-room')?.addEventListener('click', pvpJoinFromInput);
@@ -2125,9 +2125,9 @@ function initOnlineRoom(): void {
     const opened = (window as any).openConfirmDialog({
       id: 'pvp-close-confirm',
       message: pvpBattleState
-        ? '対戦の途中です。画面を閉じると あなたの負けになります。\n本当に 閉じますか？'
+        ? '対戦の途中です。画面をとじると あなたの負けになります。\n本当に 閉じますか？'
         : '部屋を出て 画面を閉じますか？',
-      yesLabel: '閉じる',
+      yesLabel: 'とじる',
       noLabel: 'やめる',
       initialFocus: 'no',
       keyboardFollowsFocus: true,

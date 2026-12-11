@@ -556,7 +556,7 @@ function setupStage4(): void {
     }
 
     spawnBossGate(STAGE4_BOSS_X, STAGE4_BOSS_Z, {
-      label: 'ケガ二マンが 待ちうけている…！ すすみますか？',
+      label: 'ケガ二マンが 待ちうけている……！ すすみますか？',
       desc:  'この先に入ると、たおすまで もどれません',
     });
 

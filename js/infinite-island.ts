@@ -320,7 +320,7 @@ function updateInfiniteIndicator(): void {
   const el = document.getElementById('infinite-island-indicator');
   if (!el) return;
   if (infiniteRun.active && currentMapMode === 'stage' && currentStageNo === INFINITE_STAGE_NO) {
-    const cp = infiniteRecord.checkpoint > 0 ? `　チェックポイント ${infiniteRecord.checkpoint}F` : '';
+    const cp = infiniteRecord.checkpoint > 0 ? ` チェックポイント ${infiniteRecord.checkpoint}F` : '';
     el.textContent = `🌊 無限の島 ${infiniteRun.floor}F / ${INFINITE_TOTAL_FLOORS}${cp}`;
     el.style.display = 'block';
   } else {
@@ -428,7 +428,7 @@ function spawnInfiniteBoss(floor: number, x: number, z: number): void {
     overrides.moveName = 'しんかいのうずしお';
     overrides.ultimateMotion = 'breath';
     overrides.ultimateEffect = 'dispel';
-    overrides.ultimateDesc = 'しんかいの大うずしおを まきおこす。てき ぜんいんの 強化効果を すべて 洗い流してしまう';
+    overrides.ultimateDesc = 'しんかいの大うずしおを まきおこす。てき 全員の 強化効果を すべて 洗い流してしまう';
     overrides.summonAllyIndices = [18, 21, 22];
     overrides.summonMoveName = '深海の魚たちを よびだす';
     overrides.bodySlam = true;
@@ -666,7 +666,7 @@ function finishInfiniteRun(reason: 'clear' | 'wipe' | 'interrupt' | 'return'): v
   } else if (reason === 'return') {
     showToast(`無限の島 ${reached}Fから帰還した。最高記録は ${infiniteRecord.bestFloor}F`);
   } else {
-    showToast(`無限の島の挑戦を終えた (${reached}F)。最高記録は ${infiniteRecord.bestFloor}F`);
+    showToast(`無限の島の挑戦を終えた （${reached}F）。最高記録は ${infiniteRecord.bestFloor}F`);
   }
 }
 
@@ -770,7 +770,7 @@ function infiniteIslandUpdate(): void {
     if (Math.hypot(player.position.x - gate.x, player.position.z - gate.z) < 2.4) { near = true; break; }
   }
   if (near) {
-    setInfiniteGuide(`無限の島 ${infiniteRun.floor}F：帰還の門 (Zキーで島へ戻る)`);
+    setInfiniteGuide(`無限の島 ${infiniteRun.floor}F：帰還の門 （Zキーで島へ戻る）`);
   } else if (infiniteGateGuideNear) {
     setInfiniteGuide(isInfiniteBossFloor(infiniteRun.floor) && !infiniteRun.bossDefeated
       ? `無限の島 ${infiniteRun.floor}F：奥で強敵が待ち構えている`
@@ -832,7 +832,7 @@ function infiniteIslandGateUpdate(boatX: number, boatZ: number, areaId: number, 
     };
     openConfirmDialog({
       id: 'infinite-island-gate',
-      message: `霧の島だ。中央に深い縦穴が開いている……！\n無限の島 (30階層) に潜りますか？\n・階層は潜るたびに違う迷路になる\n・10・20Fに中ボスと回復泉、30Fに最深部の主\n・島へ戻れば全回復。10・20F到達で再開地点が記録される${recordLine ? `\n${recordLine}` : ''}`,
+      message: `霧の島だ。中央に深い縦穴が開いている……！\n無限の島 （30階層） に潜りますか？\n・階層は潜るたびに違う迷路になる\n・10・20Fに中ボスと回復泉、30Fに最深部の主\n・島へ戻れば全回復。10・20F到達で再開地点が記録される${recordLine ? `\n${recordLine}` : ''}`,
       yesLabel: '潜る',
       noLabel: 'やめる',
       initialFocus: 'no',
@@ -841,7 +841,7 @@ function infiniteIslandGateUpdate(boatX: number, boatZ: number, areaId: number, 
         if (cp > 0) {
           openConfirmDialog({
             id: 'infinite-island-checkpoint',
-            message: `チェックポイント (${cp}F) から再開しますか？\n「1Fから」を選ぶと、宝箱も新しく生成される`,
+            message: `チェックポイント （${cp}F） から再開しますか？\n「1Fから」を選ぶと、宝箱も新しく生成される`,
             yesLabel: `${cp}Fから`,
             noLabel: '1Fから',
             initialFocus: 'yes',
@@ -888,7 +888,7 @@ function maybeInfiniteIslandScene(reopen: () => void): boolean {
     showDialogue([
       { name: 'タケオ', text: '……おい。しんかいの海の南で、霧の島を見た' },
       { name: 'タケオ', text: '島の真ん中に、底の見えない縦穴が開いてる。30階層あるらしい' },
-      { name: 'タケオ', text: '10階ごとに強い奴と回復の泉があるそうだ。覚悟ができたら、海図を頼りに行ってみな' },
+      { name: 'タケオ', text: '10かいごとに強い奴と回復の泉があるそうだ。覚悟ができたら、海図を頼りに行ってみな' },
     ], reopen);
     return true;
   }

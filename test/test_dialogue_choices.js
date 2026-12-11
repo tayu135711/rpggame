@@ -258,13 +258,13 @@ function checkSourceToneChoice(name, relPath, title) {
   const quizLines = ev(`window.STORY.weaknessExplainerQuiz`);
   const qChoice = choiceLineOf(quizLines);
   check('②: クイズの選択肢行がある', !!qChoice);
-  check('②: 正解印(correct)は「タンパク質」だけに付いている',
+  check('②: 正解印(correct)は「たんぱく質」だけに付いている',
     !!qChoice && qChoice.choice.filter(o => o.correct).length === 1
-      && qChoice.choice.find(o => o.correct).label === 'タンパク質');
+      && qChoice.choice.find(o => o.correct).label === 'たんぱく質');
   // 正解経路
   await startDialogue(`window.STORY.weaknessExplainer.concat(window.STORY.weaknessExplainerQuiz)`);
   check('②正解: クイズにたどり着く', await advanceUntilChoice());
-  clickOption(optionLabels().indexOf('タンパク質'));
+  clickOption(optionLabels().indexOf('たんぱく質'));
   await waitFor(() => dialogueText().includes('その通り'), '「その通り」の反応が出る');
   check('②正解: 「その通り」の反応が出る', dialogueText().includes('その通り'), `実際=${dialogueText()}`);
   check('②正解: 最後まで進んで onComplete が1回', await drainDialogue() && ev(`window.__cbCount`) === 1);

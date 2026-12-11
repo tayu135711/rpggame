@@ -1,10 +1,10 @@
-// 落とし穴の遷移先確認 (2026/12/07 追加)
-//   実機報告「1階の床が抜けたところに入ると2階に上がることがある」の再現と修正確認。
-//   ① ステージ2(2かいあり)の1階の落とし穴に入る → 2かいへ上がらず、ふりだしに戻ること
-//   ② 落とし穴の宝箱(落ちたごほうび)が着地点の近くに出ること
-//   ③ ステージ2の階段は従来どおり2かいへ上がること
-//   ④ ステージ11(2かいなし)の落とし穴もふりだしに戻ること
-// 使い方: npm run build のあと node scripts/e2e-pitfall-transition-check.mjs
+// 追跡イベント「おにぎりの亡霊」(ステージ11) の実ブラウザ確認
+//   ① 亡霊が出現し、迷路を抜けて近づいてくること
+//   ② 捕まると戦闘にならず振り出しへ戻され、亡霊が消えること(2026/12/11 仕様変更)
+//   ③ 振り出しで待っても再出現せず、離れると再出現すること
+//   ④ 戻されても宝箱・撃破の進行が巻き戻らないこと
+//   ⑤ ゲートまで逃げ切ると完了し、報酬500コインが入ること
+// 使い方: npm run build のあと node scripts/e2e-chase-escape.mjs
 import { chromium } from 'playwright-core';
 import { spawn } from 'node:child_process';
 import http from 'node:http';
@@ -313,10 +313,12 @@ try {
       // 追跡の出現を待つ
       let state = window.stage11ChaseState();
       const t0 = Date.now();
-      while (Date.now() - t0 < 120000) {
+      while (Date.now() - t0 < 240000) {
         state = window.stage11ChaseState();
         if (state.active) break;
         if (G('dialogueOpen') === true && typeof window.advanceDialogue === 'function') window.advanceDialogue();
+        // 低fps・再読込で位置が戻る場合に備え、移動先へ置き直す
+        if (Math.hypot(pl.position.x - dest.x, pl.position.z - dest.z) > 2) pl.position.set(dest.x, 0, dest.z);
         // 低fpsで時間条件が進まない場合の保険: 60秒で直接出現させる(出現処理自体の検証になる)
         if (Date.now() - t0 > 60000 && typeof window.stage11ChaseSpawnNow === 'function') window.stage11ChaseSpawnNow();
         await sleep(400);
@@ -355,66 +357,73 @@ try {
     }
   }
   {
-    // 捕まる → 戦闘 → にげる → 追跡再開
+    // 2026/12/11 仕様変更: 捕まる → 戦闘にならず振り出しへ戻る → 亡霊消滅 →
+    // 振り出しで待っても再出現しない → 離れると再出現。進行(宝箱・撃破)は巻き戻らない。
     const r = await page.evaluate(async () => {
       const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       const G = (name) => { try { return eval(name); } catch (e) { return undefined; } };
       const pl = window.player;
       let state = window.stage11ChaseState();
       if (!state.active || !state.enemyPos) return { ok: false, reason: '追跡が続いていない' };
-      // 戦闘実習(初回戦闘のチュートリアル)が走ると「にげる」が無効化されるため、
-      // 実プレイで実習を終えた状態にしておく。
-      if (window.storyFlags) {
-        window.storyFlags.seenTakeoBattlePractice = true;
-        window.storyFlags.seenTakeoAdviceRun = true;
+      // 進行の目印: 宝箱を開けた記録と、倒した敵を1体作る
+      const opened = G('openedChestIds');
+      if (opened && typeof opened.add === 'function') opened.add('stage11-chase-progress-marker');
+      const es = G('enemies');
+      let slain = null;
+      if (Array.isArray(es)) {
+        slain = es.find((e) => e && !e.chaseEvent && e.alive) || null;
+        if (slain) { slain.alive = false; if (window.scene && slain.mesh) window.scene.remove(slain.mesh); }
       }
+      const coinsBefore = window.coins;
       // 亡霊のすぐそばへ移動して捕まる
       pl.position.set(state.enemyPos.x + 0.5, 0, state.enemyPos.z);
       const t0 = Date.now();
-      let battleStarted = false;
+      let caught = false;
       while (Date.now() - t0 < 120000) {
-        if (G('battleState')) { battleStarted = true; break; }
+        state = window.stage11ChaseState();
+        if (!state.active && state.caughtOnce) { caught = true; break; }
+        if (G('battleState')) return { ok: false, reason: '戦闘になってしまった' };
         await sleep(400);
       }
-      if (!battleStarted) return { ok: false, reason: '戦闘が始まらない' };
-      const enemyNames = (G('battleState')?.enemies || []).map((e) => e.type?.name);
-      // にげるを繰り返して戦闘を抜ける。
-      // 新規セーブのLv1編成では逃走成功率が最低値(4%)に張り付き、低fps環境では
-      // 試行回数が足りないため、実プレイ相当のレベルに上げてから逃げる。
-      if (typeof window.getAllFighters === 'function') {
-        window.getAllFighters().forEach((f) => { f.level = 99; f.hp = f.maxHp; });
-      }
-      let fled = false;
-      const diag = [];
-      const t1 = Date.now();
-      let lastDiag = 0;
-      while (Date.now() - t1 < 480000) {
-        if (!G('battleState')) { fled = true; break; }
-        if (typeof window.getAllFighters === 'function') {
-          window.getAllFighters().forEach((f) => { if (f.hp < f.maxHp * 0.5) f.hp = f.maxHp; });
-        }
-        const btn = document.getElementById('btn-run');
-        if (btn && !btn.disabled && btn.getClientRects().length > 0) btn.click();
-        if (Date.now() - lastDiag > 20000) {
-          lastDiag = Date.now();
-          const af = G('activeFighter');
-          diag.push({
-            t: Math.round((Date.now() - t1) / 1000),
-            status: document.getElementById('battle-action-status')?.textContent?.slice(0, 60),
-            runDisabled: btn ? btn.disabled : null,
-            activeFighter: af ? (af.name || af.type?.name || 'yes') : null,
-            partyHp: (typeof window.getAllFighters === 'function') ? window.getAllFighters().map((f) => Math.round(f.hp)) : null,
-            enemyHp: (G('battleState')?.enemies || []).map((e) => Math.round(e.hp)),
-          });
-        }
-        await sleep(900);
-      }
-      await sleep(1500);
+      if (!caught) return { ok: false, reason: '捕まらない', state };
+      const distToEntrance = Math.hypot(pl.position.x - state.entrance.x, pl.position.z - state.entrance.z);
+      const progressKept = !!(opened && opened.has('stage11-chase-progress-marker')) && (!slain || slain.alive === false);
+      const coinsDelta = window.coins - coinsBefore;
+      // 振り出しで待っても即再出現しないこと(離れるまで出ない)
+      await sleep(4000);
       state = window.stage11ChaseState();
-      return { ok: true, enemyNames, fled, chaseStillActive: state.active, enemyAlive: state.enemyAlive, diag: diag.slice(-8) };
+      const stayedHidden = !state.active;
+      // 振り出しから離れると再出現する
+      const grid = G('currentMazeGrid');
+      const startCell = window.worldToCell(state.entrance.x, state.entrance.z);
+      let dest = null;
+      for (let r2 = 0; r2 < grid.length && !dest; r2++) {
+        for (let c2 = 0; c2 < grid[0].length; c2++) {
+          const wx = window.cellToWorldX(c2), wz = window.cellToWorldZ(r2);
+          if (Math.hypot(wx - state.entrance.x, wz - state.entrance.z) < 14) continue;
+          const p = window.mazeFindPath(grid, startCell.r, startCell.c, r2, c2);
+          if (p.length >= 6) { dest = { x: wx, z: wz }; break; }
+        }
+      }
+      if (!dest) return { ok: false, reason: '再出現の移動先なし' };
+      pl.position.set(dest.x, 0, dest.z);
+      const t1 = Date.now();
+      let respawned = false;
+      while (Date.now() - t1 < 120000) {
+        state = window.stage11ChaseState();
+        if (state.active && state.enemyAlive) { respawned = true; break; }
+        if (G('dialogueOpen') === true && typeof window.advanceDialogue === 'function') window.advanceDialogue();
+        await sleep(400);
+      }
+      return { ok: true, distToEntrance, progressKept, coinsDelta, stayedHidden, respawned, cleared: state.cleared };
     }).catch((e) => ({ ok: false, reason: 'evaluate失敗: ' + String(e).slice(0, 200) }));
-    check('追跡: 捕まると戦闘になる', r.ok === true && (r.enemyNames || []).includes('おにぎりの亡霊'), r.reason || JSON.stringify(r.enemyNames || []));
-    if (r.ok) check('追跡: 戦闘から逃げると追跡が続く', r.fled === true && r.chaseStillActive === true && r.enemyAlive === true, JSON.stringify(r));
+    check('追跡: 捕まると振り出しへ戻る(戦闘にならない)', r.ok === true && r.distToEntrance < 2, r.reason || JSON.stringify(r));
+    if (r.ok) {
+      check('追跡: 戻されても進行が巻き戻らない', r.progressKept === true && r.coinsDelta === 0, JSON.stringify(r));
+      check('追跡: 振り出しで待っても即再出現しない', r.stayedHidden === true);
+      check('追跡: 振り出しから離れると再出現する', r.respawned === true && r.cleared === false);
+    }
+    await page.screenshot({ path: path.join(OUT, 'chase-caught-return.png'), timeout: 120000 }).catch(() => {});
   }
   {
     // ゴール(ゲート)へ逃げ切る

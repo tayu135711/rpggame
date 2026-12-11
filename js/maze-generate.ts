@@ -973,17 +973,29 @@ interface MazeRemovableWallHandle {
   collider: MazeWallCollider;
 }
 
-function createMazeWallSegmentMesh(width: number, wallH: number, depth: number): any {
+function createMazeWallSegmentMesh(width: number, wallH: number, depth: number, worldOffset = 0): any {
   const createGeometry = (window as any).createMazeWallGeometry;
   const geometry = typeof createGeometry === 'function'
-    ? createGeometry(width, wallH, depth)
+    ? createGeometry(width, wallH, depth, worldOffset)
     : new THREE.BoxGeometry(width, wallH, depth);
   const mesh = new THREE.Mesh(geometry, wallMat);
   if (depth > width) mesh.rotation.y = Math.PI / 2;
   return mesh;
 }
 
-function addWallSegment(cx: number, cz: number, width: number, depth: number): void {
+/**
+ * 壁セグメントの模様(胸壁の凹凸など)を世界座標に固定するための開始位置。
+ * 2026/12/11 追加(実機報告): 従来はセグメント内の相対位置で凹凸が決まっていたため、
+ * 長さの違う壁がつながる場所で凹凸の位相がずれて「つながっていない」ように見えた。
+ * 横壁は世界X、縦壁(回転して置く)は世界Zの符号反転を模様座標にする。
+ */
+function mazeWallPatternOffset(cx: number, cz: number, width: number, depth: number): number {
+  const horizontal = Math.max(width, depth);
+  return depth > width ? -cz - horizontal / 2 : cx - horizontal / 2;
+}
+if (typeof window !== 'undefined') (window as any).mazeWallPatternOffset = mazeWallPatternOffset;
+
+function addWallSegment(cx: number, cz: number, width: number, depth: number, heightOverride?: number): void {
   if (mazeThemeNeedsColorRefresh) {
     applyMazeVisualTheme(typeof currentStageNo === 'number' ? currentStageNo : 1);
     mazeThemeNeedsColorRefresh = false;
@@ -1002,8 +1014,10 @@ function addWallSegment(cx: number, cz: number, width: number, depth: number): v
     Math.abs(c.minX - rect.minX) < 0.01 && Math.abs(c.maxX - rect.maxX) < 0.01 &&
     Math.abs(c.minZ - rect.minZ) < 0.01 && Math.abs(c.maxZ - rect.maxZ) < 0.01);
   if (isDuplicate) return;
-  const wallH = typeof window.WALL_HEIGHT === 'number' ? window.WALL_HEIGHT : 2.5;
-  const mesh = createMazeWallSegmentMesh(width, wallH, depth);
+  const wallH = typeof heightOverride === 'number' && heightOverride > 0
+    ? heightOverride
+    : (typeof window.WALL_HEIGHT === 'number' ? window.WALL_HEIGHT : 2.5);
+  const mesh = createMazeWallSegmentMesh(width, wallH, depth, mazeWallPatternOffset(cx, cz, width, depth));
   mesh.position.set(cx, 0, cz);
   mesh.castShadow    = true;
   mesh.receiveShadow = true;
@@ -1021,7 +1035,7 @@ function addRemovableWallSegment(cx: number, cz: number, width: number, depth: n
     mazeThemeNeedsColorRefresh = false;
   }
   const wallH = typeof window.WALL_HEIGHT === 'number' ? window.WALL_HEIGHT : 2.5;
-  const mesh = createMazeWallSegmentMesh(width, wallH, depth);
+  const mesh = createMazeWallSegmentMesh(width, wallH, depth, mazeWallPatternOffset(cx, cz, width, depth));
   mesh.position.set(cx, 0, cz);
   mesh.castShadow    = true;
   mesh.receiveShadow = true;
@@ -5184,7 +5198,9 @@ function scheduleSafeStagePropObstacles(): void {
   setTimeout(() => {
     if (generation !== mazeSceneGeneration || currentStageNo !== stageNo || currentMapMode !== 'stage') return;
     const candidates: { x: number; z: number; r: number }[] = [];
-    stageDecorations.filter((obj: any) => obj?.userData?.mazePropObstacleCandidate).forEach((obj: any) => {
+    // 2026/12/11 修正(実機報告): 松明は torches 側に登録されるため、候補の走査に含める
+    const torchList: any[] = (typeof torches !== 'undefined' && Array.isArray(torches)) ? torches : [];
+    [...stageDecorations, ...torchList].filter((obj: any) => obj?.userData?.mazePropObstacleCandidate).forEach((obj: any) => {
       obj.updateWorldMatrix?.(true, true);
       const box = new THREE.Box3().setFromObject(obj);
       if (box.isEmpty()) return;
@@ -5693,6 +5709,11 @@ function grantChestConsumable(key: string): boolean {
   const c = consumables as unknown as Record<string, number>;
   if (typeof c[key] !== 'number') return false;
   c[key] += 1;
+  // 2026/12/11 追加(獲得台帳): 宝箱のどうぐを入場中の獲得として記録する
+  if (typeof window !== 'undefined' && typeof (window as any).recordStageRunItem === 'function') {
+    const def = CHEST_CONSUMABLE_POOL.find(it => it.key === key);
+    (window as any).recordStageRunItem(`consumable:${key}`, def ? def.name : key, 1, def ? def.icon : '🎒');
+  }
   return true;
 }
 
@@ -6456,6 +6477,8 @@ function openChest(chest: MazeChest): void {
       gotCoins = (typeof (window as any).scaleCoinReward === 'function' ? (window as any).scaleCoinReward(gotCoins) : gotCoins); // 2026/12/02: コイン全体倍率(config.ts COIN_REWARD_MULT)
       gotCoins = (typeof calcMimicFestivalCoins === 'function') ? calcMimicFestivalCoins(gotCoins) : gotCoins; // 2026/12/02: ミミック祭りの間は宝箱のコイン2倍(このステージ内だけ。ミミックは手前で return 済み)
       if (typeof window.coins === 'number') window.coins += gotCoins;
+      // 2026/12/11 追加(獲得台帳): 宝箱のコインを入場中の獲得として記録する
+      if (typeof window !== 'undefined' && typeof (window as any).recordStageRunCoins === 'function') (window as any).recordStageRunCoins(gotCoins);
       lootItems.push({ icon: '金', iconHtml: '<span class="icon-coin"></span>', label: `コイン +${gotCoins}` });
       popupEntries.push({
         type: 'coin',
@@ -6768,7 +6791,12 @@ function openChest(chest: MazeChest): void {
     const isStageClearChest = sameScene && chest.isBossReward && currentMapMode === 'bossArena' && !exBossReturnPending;
     if (isStageClearChest) {
       const pendingClear = (window as any).pendingStageClearCelebration;
-      if (pendingClear) { pendingClear.loot = lootItems; pendingClear.hadChest = true; }
+      // 2026/12/11 変更(獲得台帳): 宝箱の中身で上書きせず、入場中の獲得全部を台帳から集計し直す
+      if (pendingClear) {
+        pendingClear.loot = (typeof window !== 'undefined' && typeof (window as any).buildStageRunLootEntries === 'function'
+          ? (window as any).buildStageRunLootEntries() : lootItems);
+        pendingClear.hadChest = true;
+      }
       // 保険: 会話を閉じ忘れても帰還できるよう長めのタイマーを張っておく
       // (会話を閉じれば onChestClosed が 1600ms に張り替える)
       if (typeof window.scheduleBossReturn === 'function') window.scheduleBossReturn(120000);
@@ -7009,6 +7037,7 @@ function scheduleSillyMimicEscape(e: any, generation: number, waitMs?: number, a
       ? getSillyMimicEscapeCoins(currentStageNo)
       : 30 + 5 * (currentStageNo || 1);
     if (typeof window.coins === 'number') window.coins += coins;
+    if (typeof window !== 'undefined' && typeof (window as any).recordStageRunCoins === 'function') (window as any).recordStageRunCoins(coins);
     if (typeof window.updateCurrencyUI === 'function') window.updateCurrencyUI();
     if (typeof window.SFX !== 'undefined' && typeof window.SFX.coin === 'function') window.SFX.coin();
     if (typeof window.showToast === 'function') window.showToast(`あほなミミックは コインを ばらまいて 逃げていった！ コイン +${coins}`);
@@ -7059,12 +7088,15 @@ function showStageClearResultModal(lootQueue: any[], stageName: string, onClose?
   if (!modal) { if (onClose) onClose(); return; }
 
   if (stageNameEl) stageNameEl.textContent = stageName || '';
+  // 2026/12/11 追加(獲得台帳): 一覧が入場中の獲得全部であることと件数を出す
+  const headingEl = document.getElementById('stage-clear-loot-heading');
+  if (headingEl) headingEl.textContent = `この入場で手に入れたもの（${lootQueue ? lootQueue.length : 0}件）`;
   if (listEl) {
     listEl.innerHTML = lootQueue && lootQueue.length
       ? lootQueue.map(item =>
           `<div class="stage-clear-loot-row"><span class="stage-clear-loot-icon">${item.iconHtml || item.icon}</span><span>${item.label}</span></div>`
         ).join('')
-      : '<div class="stage-clear-loot-row"><span>（こんかいの おたからは なかった）</span></div>';
+      : '<div class="stage-clear-loot-row"><span>（この入場で手に入れたものは なかった）</span></div>';
     listEl.scrollTop = 0;
   }
   modal.style.display = 'flex';
@@ -7544,6 +7576,10 @@ function spawnStageThemeLandmark(cols: number, rows: number): void {
   if (typeof currentStageNo !== 'number' || currentMapMode !== 'stage' || !window.scene) return;
   const stageNo = currentStageNo;
   if (stageNo === 10) return; // 祭壇は専用の建築物を持つ
+  // 2026/12/11 修正(実機報告): ステージ9は手作りアリーナで迷路グリッド座標が
+  // アリーナの実座標と対応しないため、ランドマークが壁の外(15,-15)に置かれていた。
+  // 紋章がステージの目印を兼ねるので、ランドマークは置かない。
+  if (stageNo === 9) return;
 
   const cell = typeof window.CELL === 'number' ? window.CELL : 4;
   // 2026/12/09 変更(Phase 0): 固定座標が配置台帳で確保済み・歩行不可なら、近くの空きセルへずらす
@@ -8156,6 +8192,7 @@ function applyClownRouletteResult(elder: any, result: 'jackpot' | 'prize' | 'mis
     const curCoins = typeof window.coins === 'number' ? window.coins : 0;
     const reward = Math.max(40, Math.min(500, curCoins));
     if (typeof window.coins === 'number') window.coins += reward;
+    if (typeof window !== 'undefined' && typeof (window as any).recordStageRunCoins === 'function') (window as any).recordStageRunCoins(reward);
     if (typeof window.updateCurrencyUI === 'function') window.updateCurrencyUI();
     if (typeof window.SFX !== 'undefined' && typeof window.SFX.fanfare === 'function') window.SFX.fanfare();
     if (typeof window.showToast === 'function') {
@@ -8165,6 +8202,7 @@ function applyClownRouletteResult(elder: any, result: 'jackpot' | 'prize' | 'mis
   } else if (result === 'prize') {
     const cons = (window as any).consumables;
     if (cons && typeof cons.potion === 'number') cons.potion += 1;
+    if (typeof window !== 'undefined' && typeof (window as any).recordStageRunItem === 'function') (window as any).recordStageRunItem('consumable:potion', 'きずぐすり', 1, '🧪');
     if (typeof window.SFX !== 'undefined' && typeof window.SFX.chest === 'function') window.SFX.chest();
     if (typeof window.showToast === 'function') {
       window.showToast('🎁 中当たり！ きずぐすりを 1こ もらった！');
@@ -8238,7 +8276,7 @@ function startNightmareClownStaging(elder: any): void {
       (window as any).nightmareStagingActive = false;
       const allyName = (() => {
         const fighters = (typeof getAllFighters === 'function') ? getAllFighters() : [];
-        const named = fighters.find((f: any) => f && f.name && f.name !== '主人公');
+        const named = fighters.find((f: any) => f && f.name && !f.isTrainer);
         return named ? named.name : 'スイートポテト';
       })();
       const lines = [
@@ -8692,6 +8730,113 @@ function pairPositionClearOfWalls(px: number, pz: number, radius: number): boole
 }
 window.pairPositionClearOfWalls = pairPositionClearOfWalls;
 
+/** 仲良し2人組の相方を置く位置の上限距離 (2026/12/11 追加: 実機報告「どのステージでも離れ離れ」)。
+ *  モデル半径0.7×2体が並んで見える距離に収める。 */
+const FRIENDLY_PAIR_MAX_DISTANCE = 1.6;
+
+/**
+ * 仲良し2人組の相方(pairB)の置き場所を選ぶ (2026/12/11 追加)。
+ * 以前は開いた隣セルの中心寄り(共有辺から1.4)に置いていたため、pairA がセル中心でも
+ * 3.9離れ、固定座標のステージでは前ステージのグリッドを引いて5.0まで開いていた。
+ * pairA の周り半径1.2〜1.5の輪から、壁・扉に食い込まず、同じセルか開いた辺の先の
+ * セルに収まる位置を選ぶ。候補が無ければ半径を広げ、最後の保険として隣セル候補を使う。
+ * grid は寸法が cols/rows と合うときだけ使う(手作りステージで古いグリッドを引かない)。
+ */
+function chooseFriendlyPairPartnerPosition(
+  x: number, z: number,
+  grid: MazeCell[][] | null,
+  cols: number, rows: number, cellConst: number,
+  clearOfWalls: (px: number, pz: number) => boolean,
+  canUseCell: (r: number, c: number) => boolean
+): { x: number; z: number; distance: number; claimCell: { r: number; c: number } | null } {
+  const usableGrid = (grid && grid.length === rows && grid[0] && grid[0].length === cols) ? grid : null;
+  const cellOf = (px: number, pz: number): { r: number; c: number } => ({
+    c: Math.round(px / cellConst + (cols - 1) / 2),
+    r: Math.round(pz / cellConst + (rows - 1) / 2),
+  });
+  const here = cellOf(x, z);
+  const cellReachable = (cell: { r: number; c: number }): boolean => {
+    if (!usableGrid) return true;
+    if (cell.r === here.r && cell.c === here.c) return true;
+    const dr = cell.r - here.r, dc = cell.c - here.c;
+    if (Math.abs(dr) + Math.abs(dc) !== 1) return false;
+    const a = usableGrid[here.r]?.[here.c];
+    const b = usableGrid[cell.r]?.[cell.c];
+    if (!a || !b || !a.walls || !b.walls) return false;
+    if (dr === -1) return !a.walls.N && !b.walls.S;
+    if (dr === 1) return !a.walls.S && !b.walls.N;
+    if (dc === 1) return !a.walls.E && !b.walls.W;
+    return !a.walls.W && !b.walls.E;
+  };
+  const accept = (px: number, pz: number): { x: number; z: number; distance: number; claimCell: { r: number; c: number } | null } | null => {
+    if (!clearOfWalls(px, pz)) return null;
+    const cell = cellOf(px, pz);
+    if (!cellReachable(cell)) return null;
+    const sameCell = cell.r === here.r && cell.c === here.c;
+    if (!sameCell && !canUseCell(cell.r, cell.c)) return null;
+    return {
+      x: px, z: pz,
+      distance: Math.hypot(px - x, pz - z),
+      claimCell: sameCell ? null : cell,
+    };
+  };
+  // 開いた方向を優先する(行き止まりでは出口側へ寄る)
+  const openDirs: Array<[number, number]> = [];
+  if (usableGrid) {
+    const cell = usableGrid[here.r]?.[here.c];
+    if (cell && cell.walls) {
+      if (!cell.walls.E) openDirs.push([1, 0]);
+      if (!cell.walls.S) openDirs.push([0, 1]);
+      if (!cell.walls.W) openDirs.push([-1, 0]);
+      if (!cell.walls.N) openDirs.push([0, -1]);
+    }
+  }
+  if (!openDirs.length) openDirs.push([1, 0]);
+  const score = (dx: number, dz: number): number => {
+    let best = -Infinity;
+    for (const [ox, oz] of openDirs) best = Math.max(best, dx * ox + dz * oz);
+    return best;
+  };
+  for (const radii of [[1.2, 1.35, 1.5], [1.8, 2.1, 2.4]]) {
+    const candidates: Array<{ px: number; pz: number; radius: number; s: number }> = [];
+    for (const radius of radii) {
+      for (let k = 0; k < 16; k++) {
+        const ang = (k / 16) * Math.PI * 2;
+        const dx = Math.cos(ang), dz = Math.sin(ang);
+        candidates.push({ px: x + dx * radius, pz: z + dz * radius, radius, s: score(dx, dz) });
+      }
+    }
+    candidates.sort((a, b) => (a.radius - b.radius) || (b.s - a.s));
+    for (const cand of candidates) {
+      const got = accept(cand.px, cand.pz);
+      if (got) return got;
+    }
+  }
+  // 最後の保険: 開いた隣セルの中心寄り(従来方式)。壁・扉チェックと台帳の空きを通ったものだけ。
+  if (usableGrid) {
+    const cell = usableGrid[here.r]?.[here.c];
+    if (cell && cell.walls) {
+      const dirs = [
+        { open: !cell.walls.E, dr: 0, dc: 1 }, { open: !cell.walls.W, dr: 0, dc: -1 },
+        { open: !cell.walls.S, dr: 1, dc: 0 }, { open: !cell.walls.N, dr: -1, dc: 0 },
+      ];
+      for (const d of dirs) {
+        if (!d.open) continue;
+        const nr = here.r + d.dr, nc = here.c + d.dc;
+        const neighbor = usableGrid[nr]?.[nc];
+        if (!neighbor || !neighbor.walls) continue;
+        const candX = (nc - (cols - 1) / 2) * cellConst - d.dc * (cellConst / 2 - 1.4);
+        const candZ = (nr - (rows - 1) / 2) * cellConst - d.dr * (cellConst / 2 - 1.4);
+        const got = accept(candX, candZ);
+        if (got) return got;
+      }
+    }
+  }
+  return { x, z, distance: 0, claimCell: null };
+}
+window.chooseFriendlyPairPartnerPosition = chooseFriendlyPairPartnerPosition;
+window.FRIENDLY_PAIR_MAX_DISTANCE = FRIENDLY_PAIR_MAX_DISTANCE;
+
 /** 友好的モンスターNPCペアを迷路内の指定地点に配置する。
  *  pairA / pairB それぞれにモンスター名とモデルビルダーが要る。
  *  会話は pairA が話しかけられた時に開始し、ペアのやりとりを順に表示する。 */
@@ -8761,59 +8906,33 @@ function spawnMonsterConvoNPCs(
 
   if (pairB) {
     const meshB = makeMesh(pairB.buildFn, pairB.name);
-    // 2026/12/09 修正(Phase 0): 相方は壁の中に入らないよう、開いている隣セル側へ置く。
-    // 2026/12/09 修正(イベント刷新): 扉(栄養の扉・スイッチ扉)のパネルに埋まる実機報告を受け、
-    // 壁コライダーと扉からモデルの半径分(0.7)以上離れた位置だけを選ぶようにした。
-    // 隣セル側の候補は辺から1.4離し(従来0.9)、開いた辺が扉の辺でも候補を弾く。
-    let bx = x + 0.9, bz = z;
+    // 2026/12/11 修正(実機報告「どのステージでも離れ離れ」): 相方は隣セル中心寄りではなく、
+    // pairA のすぐ隣(距離1.6以内)に置く。壁・扉に食い込まないことと、台帳で確保済みの
+    // セルへ入らないことは chooseFriendlyPairPartnerPosition が保証する。
     const grid = (typeof currentMazeGrid !== 'undefined') ? currentMazeGrid : null;
     const cols = typeof window.MAZE_COLS === 'number' ? window.MAZE_COLS : 15;
     const rows = typeof window.MAZE_ROWS === 'number' ? window.MAZE_ROWS : 15;
     const cellConst = typeof window.CELL === 'number' ? window.CELL : 4;
-    const clearOfWalls = (px: number, pz: number): boolean => pairPositionClearOfWalls(px, pz, 0.7);
-    let placedB = false;
-    if (grid) {
-      const cell = placementCellFromWorld(x, z, cols, rows);
-      const here = grid[cell.r]?.[cell.c] ?? null;
-      if (here && here.walls) {
-        const dirs = [
-          { open: !here.walls.E, dr: 0, dc: 1 }, { open: !here.walls.W, dr: 0, dc: -1 },
-          { open: !here.walls.S, dr: 1, dc: 0 }, { open: !here.walls.N, dr: -1, dc: 0 },
-        ];
-        for (const d of dirs) {
-          if (!d.open) continue;
-          const nr = cell.r + d.dr, nc = cell.c + d.dc;
-          const neighbor = grid[nr]?.[nc] ?? null;
-          if (!neighbor || !neighbor.walls) continue;
-          const neighborOpen = !neighbor.walls.N || !neighbor.walls.S || !neighbor.walls.E || !neighbor.walls.W;
-          if (!neighborOpen) continue;
-          const ledger = (typeof currentPlacementLedger !== 'undefined') ? currentPlacementLedger : null;
-          const claimed = !ledger || ledger.claim(nr, nc, 'dialogue-pair');
-          if (claimed) {
-            // 隣セルの中心寄り(共有辺から1.4)に置く。扉の辺なら距離チェックで弾かれる
-            const candX = cellToWorldX(nc) - d.dc * (cellConst / 2 - 1.4);
-            const candZ = cellToWorldZ(nr) - d.dr * (cellConst / 2 - 1.4);
-            if (clearOfWalls(candX, candZ)) { bx = candX; bz = candZ; placedB = true; break; }
-          }
-          // 隣セルが使えない場合は、同じセルの中で開いた方向へ0.9寄せる
-          const sameX = x + d.dc * 0.9, sameZ = z + d.dr * 0.9;
-          if (clearOfWalls(sameX, sameZ)) { bx = sameX; bz = sameZ; placedB = true; break; }
-        }
-      }
-    }
-    if (!placedB) {
-      // 最後の保険: pairA の周りで壁・扉から離れた位置を探す
-      const offsets: Array<[number, number]> = [[0.9, 0], [-0.9, 0], [0, 0.9], [0, -0.9], [0.7, 0.7], [-0.7, 0.7], [0.7, -0.7], [-0.7, -0.7]];
-      for (const [ox, oz] of offsets) {
-        if (clearOfWalls(x + ox, z + oz)) { bx = x + ox; bz = z + oz; placedB = true; break; }
-      }
-      if (!placedB) { bx = x; bz = z; }
-    }
-    meshB.position.set(bx, 0, bz);
+    const ledger = (typeof currentPlacementLedger !== 'undefined') ? currentPlacementLedger : null;
+    const spot = chooseFriendlyPairPartnerPosition(
+      x, z, grid, cols, rows, cellConst,
+      (px: number, pz: number) => pairPositionClearOfWalls(px, pz, 0.7),
+      (r: number, c: number) => !ledger || (ledger.walkable(r, c) && !ledger.isClaimed(r, c))
+    );
+    if (ledger && spot.claimCell) ledger.claim(spot.claimCell.r, spot.claimCell.c, 'dialogue-pair');
+    meshB.position.set(spot.x, 0, spot.z);
+    // 2人組として向き合う(見た目だけ。会話は pairA への話しかけで始まる)
+    meshB.rotation.y = Math.atan2(x - spot.x, z - spot.z);
+    meshA.rotation.y = Math.atan2(spot.x - x, spot.z - z);
+    meshA.userData.friendlyPairPartner = meshB;
+    meshB.userData.friendlyPairPartner = meshA;
+    meshB.userData.isFriendlyPairPartner = true;
     // pairBはセリフなし(姿だけ配置)、pairAに話しかけると両者の掛け合いが始まる
     if (window.scene) window.scene.add(meshB);
     stageDecorations.push(meshB); // クリアアップ時に回収
   }
+  meshA.userData.friendlyPairStageNo = stageNo;
+  meshA.userData.friendlyPairIdx = pairIdx;
 
   const flagKey = getPairFlagKey(stageNo, pairIdx);
   // 2026/12/03 変更(de): 返事を選べるようにする。初回は intro の会話だけを返し、会話が
@@ -8938,6 +9057,7 @@ function applyPairReward(reward: any): void {
     const max = Math.max(min, reward.max || 100);
     const n = min + Math.floor(Math.random() * (max - min + 1));
     if (typeof window.coins === 'number') window.coins += n;
+    if (typeof window.recordStageRunCoins === 'function') window.recordStageRunCoins(n);
     toast(`コイン +${n} をもらった！`);
   } else if (reward.kind === 'bait') {
     const n = reward.n || 2;

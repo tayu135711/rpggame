@@ -358,7 +358,10 @@ function startSpiritBossBlackout(): void {
   if (!spiritBossBlackout || spiritBossBlackout.done) return;
   spiritBossBlackout.done = true;
   spiritBossBlackout.active = true;
-  spiritBossBlackout.t = 3.2;
+  // 2026/12/11 修正(ストーリー発火監査): 暗転3.2秒は門の確認を急いで押すと
+  // 会話が始まる前にアリーナへ入ってしまい、その回の会話が飛んでいた。
+  // 暗転を1.6秒に短くし、発火距離も広げて、門に着く前に会話が始まるようにする。
+  spiritBossBlackout.t = 1.6;
   spiritLightCarried = false;
   applySpiritLightState();
   const scene = window.scene;
@@ -395,7 +398,7 @@ function updateStage5SpiritLight(dt: number): void {
   if (spiritBossBlackout) {
     if (!spiritBossBlackout.done) {
       const d = Math.hypot(player.position.x - spiritBossBlackout.bossX, player.position.z - spiritBossBlackout.bossZ);
-      if (d < 5) startSpiritBossBlackout();
+      if (d < 7) startSpiritBossBlackout();
     } else if (spiritBossBlackout.active) {
       spiritBossBlackout.t -= dt;
       if (spiritBossBlackout.t <= 0) {

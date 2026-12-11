@@ -691,6 +691,26 @@ html, body {
      セーフエリア回避は各HUD要素側で env() を使って行うため、ここには入れない。 */
 }
 
+/* 2026/12/11 修正(実機報告): 戦闘・メニュー等の文字がブラウザのテキスト選択で
+   まとめて青く塗られるため、ゲーム画面全体では文字選択を止める。
+   名前・部屋コード・ご意見などの入力欄だけは選択・編集できるままにする。 */
+body {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+body img {
+  -webkit-user-drag: none;
+}
+input:not([type="range"]):not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="button"]):not([type="submit"]):not([type="reset"]),
+textarea,
+[contenteditable="true"],
+[contenteditable=""] {
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+}
+
 /* 全画面切替ボタンは廃止(2026/12/08 常時全画面)。右上の余白は各HUD側の
    セーフエリア回避としてそのまま残す(重なりを増やさないため)。 */
 
@@ -3881,10 +3901,19 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   flex-direction: column;
   gap: 1px;
   line-height: 1.45;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 #stage-detail-readiness.has-warning {
   background: var(--c-amber-50);
   border-color: var(--c-amber-400c);
+  color: var(--c-orange-800);
+}
+.readiness-line {
+  display: block;
+  min-width: 0;
+}
+.readiness-level.short {
   color: var(--c-orange-800);
 }
 .readiness-nutrition {
@@ -3916,13 +3945,20 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   border-top: 1.5px solid var(--c-amber-200e);
   margin-top: auto;
   flex-shrink: 0;
+  min-width: 0;
 }
 #stage-preview-depart-info {
   display: flex;
-  flex-direction: column;
-  gap: 5px;
-  flex: 1 1 240px;
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  flex: 1 1 340px;
   min-width: 0;
+}
+#stage-detail-readiness {
+  flex: 1 1 280px;
+  min-width: min(100%, 240px);
 }
 #stage-preview-actions {
   display: flex;
@@ -3930,8 +3966,9 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   justify-content: flex-end;
   flex-wrap: wrap;
   gap: 10px;
-  flex: 0 1 auto;
+  flex: 0 0 auto;
   min-width: 0;
+  max-width: 100%;
   margin-left: auto;
 }
 #stage-preview-footer #btn-sail-depart {
@@ -3945,25 +3982,27 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   display: flex;
   align-items: center;
   gap: 8px;
-  flex: 0 1 auto;
+  flex: 0 0 auto;
   min-width: 0;
+  max-width: 100%;
 }
 .party-label {
   font-size: var(--fs-xs);
   font-weight: 900;
   color: var(--c-amber-600);
   white-space: nowrap;
+  flex: 0 0 auto;
 }
 #stage-detail-party {
   display: flex;
   align-items: center;
-  gap: 6px;
-  flex: 1 1 auto;
+  gap: 5px;
+  flex: 0 0 auto;
   min-width: 0;
 }
 .stage-detail-party-slot {
-  flex: 0 1 38px;
-  width: 38px;
+  flex: 0 0 34px;
+  width: 34px;
   height: auto;
   aspect-ratio: 1 / 1;
   min-width: 0;
@@ -4092,7 +4131,7 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
     min-height: calc(1.65em * 2 + 16px);
   }
   #stage-preview-depart-info {
-    flex-basis: 200px;
+    flex: 1 1 100%;
   }
   .stage-art-prop { font-size: 32px; }
   .stage-art-prop-left { font-size: 27px; }
@@ -4321,8 +4360,8 @@ body.title-screen-active #island-canvas-wrap { z-index:0; }
   #stage-detail-name { font-size: 13px; margin-bottom: 4px; }
   #stage-detail-desc { font-size: var(--fs-xs); }
   #stage-detail-monsterlv { font-size: var(--fs-xs); }
-  #stage-detail-party { padding: 2px 14px 0; gap: 8px; }
-  .stage-detail-party-slot { width: 38px; height: 38px; }
+  #stage-detail-party { padding: 2px 0 0; gap: 5px; }
+  .stage-detail-party-slot { flex-basis: 32px; width: 32px; height: 32px; }
   .stage-detail-party-slot.empty::after { font-size: 13px; }
   #stage-detail-bar .btn { width: calc(100% - 32px); padding: 10px 0; text-align: center; }
 
@@ -6732,7 +6771,15 @@ body.dialogue-active #corridor-talk-hint {        /* 2026/11/09 追加: 回廊�
 }
 #stage-clear-box .modal-title,
 #stage-clear-stagename,
+#stage-clear-loot-heading,
 #btn-stage-clear-close { flex: 0 0 auto; }
+#stage-clear-loot-heading {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--plum);
+  text-align: left;
+  margin-bottom: 6px;
+}
 #btn-stage-clear-close { align-self: center; min-width: 160px; }
 #loot-reveal-icon {
   font-size: 64px;
@@ -15600,12 +15647,12 @@ canvas, #canvas-container, #mobile-controls, #mobile-action { touch-action: none
     padding: 6px 0 2px;
     background: var(--kt-paper);
   }
-  #stage-preview-depart-info { flex-direction: row; align-items: center; gap: 8px; }
-  #stage-detail-readiness { flex: 1 1 118px; min-width: 0; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 1px 6px; padding: 2px 5px; font-size: var(--fs-xs); line-height: 1.25; }
-  .readiness-nutrition { display: none; }
-  .stage-detail-party-slot { flex-basis: 22px; width: 22px; }
+  #stage-preview-depart-info { flex: 1 1 360px; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+  #stage-detail-readiness { flex: 1 1 190px; min-width: min(100%, 180px); flex-direction: column; align-items: stretch; gap: 0; padding: 3px 6px; font-size: var(--fs-xs); line-height: 1.3; }
+  .readiness-nutrition { display: block; }
+  .stage-detail-party-slot { flex-basis: 24px; width: 24px; }
   #stage-detail-party { gap: 3px; }
-  .party-label { display: none; }
+  .party-label { display: block; }
   .btn-depart-hero { padding: 8px 14px; font-size: 15px; }
   #stage-preview-actions { gap: 6px; }
   #stage-preview-footer #btn-open-ex-stage-select { max-width: 110px; padding: 6px 8px; white-space: normal; line-height: 1.2; }
@@ -16109,7 +16156,7 @@ body.field-ui-blocked #hud {
   #stage-detail-pane { padding: 14px 22px 18px; }
   #stage-preview-hero { flex-basis: 300px; min-height: 230px; }
   #stage-preview-depart-info { flex-direction: row; align-items: center; gap: 12px; }
-  #stage-detail-readiness { flex: 1 1 250px; min-width: 0; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 1px 10px; }
+  #stage-detail-readiness { flex: 1 1 320px; min-width: min(100%, 280px); flex-direction: column; align-items: stretch; gap: 1px; }
   .stage-desc-text { font-size: 13.5px; }
   .stage-preview-enemy-chip { min-width: 100px; padding: 6px 9px; }
   .stage-preview-enemy-chip strong { font-size: 13px; }

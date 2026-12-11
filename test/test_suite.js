@@ -1064,7 +1064,7 @@ test('battle-commands.ts: ステージ5クリア時にstoryFlags.hasMagicForkが
   const src = fs.readFileSync(path.join(__dirname, '..', 'js', 'battle-commands.ts'), 'utf8');
   const idx = src.indexOf("currentStageNo === 5 && typeof window.gainExp");
   assert.ok(idx !== -1, 'ステージ5専用処理が見つかること');
-  const body = src.slice(idx, idx + 700);
+  const body = src.slice(idx, idx + 900);
   assert.ok(body.includes('window.storyFlags.hasMagicFork = true'), 'hasMagicForkフラグが立てられていること');
 });
 
@@ -2560,7 +2560,7 @@ test('出発前チェック: 島で食べる行動から最初の戦闘へ栄養
   const stage = fs.readFileSync(path.join(__dirname, '..', 'js', 'island-stage.ts'), 'utf8');
   const stomach = fs.readFileSync(path.join(__dirname, '..', 'js', 'stomach.ts'), 'utf8');
   const css = fs.readFileSync(path.join(__dirname, '..', 'css', 'style.css'), 'utf8');
-  assert.ok(stage.includes('出発前に食べると総攻撃が変わるよ'), '出発前に食べる案内がある');
+  assert.ok(stage.includes('戦闘でバランス総攻撃が使える') && stage.includes('ちがう栄養を3種類ためる'), '出発前に食べる案内がある (2026/12/11: 何が足りないかと効果が分かる文言)');
   assert.ok(stage.includes('getNutritionBuffer()'), '出発前チェックが現在の栄養枠を読む');
   assert.ok(stomach.includes('window.getNutritionDisplayName'), '栄養名を画面間で共有できる');
   assert.ok(css.includes('.readiness-nutrition'), '出発前の栄養案内の見た目がある');

@@ -28,7 +28,12 @@ check('PC広画面でプレビュー基準が300px', /#stage-preview-hero\s*\{\s
 check('PC広画面の旧215px固定が残っていない', !/#stage-preview-hero\s*\{\s*height:\s*215px/.test(css));
 check('スマホ横持ち(高さ520以下)でも下限つきで縮む', /flex:\s*0 0 clamp\(56px,\s*17dvh,\s*80px\);\s*min-height:\s*52px/.test(css));
 check('スマホ横持ちでは出発バーが下部に固定される', /#stage-preview-footer\s*\{[^}]*position:\s*sticky;[^}]*bottom:\s*0;/.test(css));
-check('パーティ枠は幅不足で縮んで出発ボタンに重ならない', /\.stage-detail-party-slot\s*\{[^}]*flex:\s*0 1 38px;[^}]*aspect-ratio:\s*1 \/ 1;/.test(css));
+check('パーティ枠は縮まず、幅不足では列ごと折り返す', /\.stage-detail-party-slot\s*\{[^}]*flex:\s*0 0 34px;[^}]*aspect-ratio:\s*1 \/ 1;/.test(css)
+  && /#stage-preview-depart-info\s*\{[^}]*flex-wrap:\s*wrap;/.test(css)
+  && /#stage-detail-party-wrap\s*\{[^}]*flex:\s*0 0 auto;/.test(css));
+check('出発前チェックは推奨Lvとの関係を出す', islandStage.includes('buildStageReadinessLevelLine') && islandStage.includes('推奨Lv.${recommendedLevel}：平均Lv.${avgLevel}で届いている') && islandStage.includes('（あと${recommendedLevel - avgLevel}）'));
+check('栄養表示は不足とそろった後の効果を出す', islandStage.includes('buildStageReadinessNutritionLine') && islandStage.includes('今とちがう栄養があと${need}種類で、戦闘でバランス総攻撃が使える') && islandStage.includes('3種類そろった。戦闘でバランス総攻撃が使える'));
+check('スマホ横持ちでも栄養表示を消さない', !/\.readiness-nutrition\s*\{\s*display:\s*none;\s*\}/.test(css));
 check('旧62px帯ルールが残っていない', !/#stage-detail-scene-preview\s*\{\s*height:\s*62px/.test(css));
 
 // --- 本文は伸びず、余白はプレビューへ ---

@@ -362,8 +362,9 @@ async function executeAllOutAttack(
       window.removeKenneyAllOutProp(model, kenneyProp);
     }
 
-    // 2026/12/10 追加(総攻撃の強さ調整): 1人ぶんに ALL_OUT_DAMAGE_MULT(0.42)を掛ける。
-    // 合計が同帯の雑魚HPの6〜7割程度に収まる水準(config.ts の実測コメント参照)。
+    // 2026/12/10 追加(総攻撃の強さ調整): 1人ぶんに ALL_OUT_DAMAGE_MULT を掛ける。
+    // 2026/12/11 変更: 倍率を1.0にし、1撃を通常攻撃と同水準にした(config.ts の実測コメント参照)。
+    // 対象が倒れたら終了する仕様のため、余った味方の行動が無駄になる分が通常攻撃との差になる。
     const allOutMult = (typeof (window as any).ALL_OUT_DAMAGE_MULT === 'number') ? (window as any).ALL_OUT_DAMAGE_MULT : 1;
     let dmg = Math.max(1, Math.round((f.atk + Math.random() * 5) * allOutMult));
     if ((f.atkDebuffTurns || 0) > 0) dmg = Math.round(dmg * (f.atkDebuffMult ?? 1));

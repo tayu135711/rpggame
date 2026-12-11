@@ -145,7 +145,9 @@ check('弱点ボーナスの数字にとどめ判定を渡す',
   check('合計は実際に与えたダメージだけ(不変)', body.includes('const total = appliedSum + appliedFinisher + bonusDmg;'));
   check('乗り換え処理が無い(不変)', !/retargetCoopIfNeeded/.test(coop));
 }
-check('総攻撃の倍率は不変(ALL_OUT_DAMAGE_MULT=0.42)', /const ALL_OUT_DAMAGE_MULT = 0\.42/.test(config));
+// 2026/12/11 総攻撃の威力調整で倍率を1.0へ変更したため、固定値を追随させる
+// (とどめ数字の仕組み自体は数値に依存しない。倍率の正は test_allout_power.js)
+check('総攻撃の倍率は1.0(ALL_OUT_DAMAGE_MULT=1.0)', /const ALL_OUT_DAMAGE_MULT = 1\.0/.test(config));
 
 /* ---------- 4. 横展開: 各攻撃経路のとどめ判定 ---------- */
 console.log('\n[4. 横展開: 各攻撃経路のとどめ判定]');

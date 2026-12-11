@@ -327,13 +327,13 @@ console.log('--- 3) PvP (online-room.ts) ---');
   ctx.DEFEND_DAMAGE_REDUCTION = 0.5;
   loadTs(ctx, 'js/pvp-battle.ts');
   loadTs(ctx, 'js/online-room.ts');
-  vm.runInContext(`pvpConnect('ABCD')`, ctx);
+  vm.runInContext(`pvpConnect('ABC234')`, ctx);
   const statusEl = els.get('pvp-room-status');
   check('PvP: 1回目の接続でソケットができる', vm.runInContext('!!pvpSocket', ctx));
-  vm.runInContext(`pvpConnect('EFGH')`, ctx);
+  vm.runInContext(`pvpConnect('EFG234')`, ctx);
   check('PvP: 接続中の二重入室は「すでに部屋に入っています。」と出す',
     statusEl.textContent === 'すでに部屋に入っています。', `status=${JSON.stringify(statusEl.textContent)}`);
-  check('PvP: 二重入室でソケットは作り直されない', vm.runInContext('pvpSocket.url', ctx).includes('code=ABCD'));
+  check('PvP: 二重入室でソケットは作り直されない', vm.runInContext('pvpSocket.url', ctx).includes('code=ABC234'));
 }
 
 // =========================================================

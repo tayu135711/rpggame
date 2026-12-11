@@ -182,7 +182,7 @@ const click = (el) => { if (el) el.dispatchEvent(new window.MouseEvent('click', 
   codeInput.dispatchEvent(new window.Event('input', { bubbles: true }));
   click(qa('.coop-entry-btn').find((b) => b.textContent === '参加する'));
   const codeError = q('.coop-code-error');
-  check('不正コードは送信前に理由が表示される', codeError && codeError.hidden === false && codeError.textContent.includes('4〜6文字'), codeError && codeError.textContent);
+  check('不正コードは送信前に理由が表示される', codeError && codeError.hidden === false && codeError.textContent.includes('6文字'), codeError && codeError.textContent);
   check('不正コードでは部屋に入らない', cb._session() === null);
   check('コード検証はcoopValidateRoomCodeを再利用している', cb._validateCode('AB2').ok === false && cb._validateCode('ABC234').ok === true);
 

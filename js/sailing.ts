@@ -2455,12 +2455,14 @@ function sailChartLayoutLabels(
     let bestCx = item.defCx, bestCy = item.defCy;
     let bestLabelOverlap = Infinity, bestObstacleOverlap = Infinity, bestMoved = Infinity;
     const overlapAt = (cx: number, cy: number): { label: number; obstacle: number } => {
-      const bx = cx - item.w / 2, by = cy - item.h / 2;
+      // 文字の白ふちと字形のばらつきに備え、判定だけ1px広げて隙間を確保する
+      const bx = cx - item.w / 2 - 1, by = cy - item.h / 2 - 1;
+      const bw = item.w + 2, bh = item.h + 2;
       let label = 0, obstacle = 0;
       for (const p of placedLabels) {
-        const ovx = Math.min(bx + item.w, p.x + p.w) - Math.max(bx, p.x);
+        const ovx = Math.min(bx + bw, p.x + p.w) - Math.max(bx, p.x);
         if (ovx <= 0) continue;
-        const ovy = Math.min(by + item.h, p.y + p.h) - Math.max(by, p.y);
+        const ovy = Math.min(by + bh, p.y + p.h) - Math.max(by, p.y);
         if (ovy > 0) {
           label += ovx * ovy;
           if (label > bestLabelOverlap) return { label, obstacle };
@@ -2469,9 +2471,9 @@ function sailChartLayoutLabels(
       // 自分のマーカーのアイコンは避けない (ラベルはアイコンのすぐ脇が既定位置)
       for (const o of areaObstacles) {
         if (o.ownerId === item.id) continue;
-        const ovx = Math.min(bx + item.w, o.x + o.w) - Math.max(bx, o.x);
+        const ovx = Math.min(bx + bw, o.x + o.w) - Math.max(bx, o.x);
         if (ovx <= 0) continue;
-        const ovy = Math.min(by + item.h, o.y + o.h) - Math.max(by, o.y);
+        const ovy = Math.min(by + bh, o.y + o.h) - Math.max(by, o.y);
         if (ovy > 0) {
           obstacle += ovx * ovy;
           if (label === bestLabelOverlap && obstacle > bestObstacleOverlap) return { label, obstacle };
@@ -2539,16 +2541,17 @@ function sailChartLayoutLabels(
     // capLabel/capObstacle を超えたら途中で打ち切る (候補の棄却を速くするため)
     const contrib = (r: SailChartLabelPlacement, cx: number, cy: number, capLabel = Infinity, capObstacle = Infinity): { label: number; obstacle: number; moved: number } => {
       const item = itemById.get(r.id)!;
-      const bx = cx - r.w / 2, by = cy - r.h / 2;
+      // 貪欲配置と同じく、判定だけ1px広げて隙間を確保する
+      const bx = cx - r.w / 2 - 1, by = cy - r.h / 2 - 1;
       let label = 0, obstacle = 0;
       for (const o of mine) {
         if (o === r) continue;
-        label += rectOverlapArea(bx, by, r.w, r.h, o);
+        label += rectOverlapArea(bx, by, r.w + 2, r.h + 2, o);
         if (label > capLabel) return { label, obstacle, moved: Infinity };
       }
       for (const o of areaObstacles) {
         if (o.ownerId === r.id) continue;
-        obstacle += rectOverlapArea(bx, by, r.w, r.h, o);
+        obstacle += rectOverlapArea(bx, by, r.w + 2, r.h + 2, o);
         if (label === capLabel && obstacle > capObstacle) return { label, obstacle, moved: Infinity };
       }
       return { label, obstacle, moved: Math.hypot(cx - item.defCx, cy - item.defCy) };
@@ -3109,10 +3112,9 @@ function sailChartLabelObstacles(
 ): SailChartRect[] {
   const obstacles: Array<SailChartRect & { ownerId?: string }> = [];
   markers.forEach(m => {
-    // 障害物はアイコンの芯 (記号そのもの) の大きさ。島の絵や円の縁はラベルが
-    // 掛かっても白ふちで読めるため、芯だけを避ける (狭い画面で置ける場所を確保する)
-    const pad = m.kind === 'ship' ? -1 : m.kind === 'home' ? -1
-      : m.kind === 'gate' ? -2.5 : m.kind === 'giant' || m.kind === 'whirlpool' ? -1 : -1.5;
+    // 障害物はアイコンの円に少し余白を足した大きさ。ラベルの矩形の角が
+    // アイコンの円に入り込んで読み取りにくくならないよう、縁の外側まで避ける
+    const pad = 1.5;
     obstacles.push({
       x: m.x - m.r - pad, y: m.y - m.r - pad, w: (m.r + pad) * 2, h: (m.r + pad) * 2,
       ownerId: `${m.kind}:${m.areaId}:${m.stageNo}:${m.toAreaId}:${Math.round(m.x)},${Math.round(m.y)}`,

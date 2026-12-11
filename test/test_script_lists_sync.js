@@ -48,7 +48,7 @@ const htmlList = [...html.matchAll(/<script[^>]*\ssrc="([^"]+)"/g)].map((x) => x
   .filter((s) => !s.replace(/^\.\//, '').endsWith('src/main.ts'))
   .map(normalize);
 
-check('3か所とも100ファイルある(2026/12/06 おまつり撤廃で97→96、12/07 釣り大会撤廃で96→95、12/08 クラウドセーブ追加で95→96、12/08 オンライン追加で96→98、12/09 ボスラッシュ20連戦追加で98→99、12/10 無限の島追加で99→100)', legacy.length === 100 && swList.length === 100 && htmlList.length === 100,
+check('3か所とも101ファイルある(2026/12/06 おまつり撤廃で97→96、12/07 釣り大会撤廃で96→95、12/08 クラウドセーブ追加で95→96、12/08 オンライン追加で96→98、12/09 ボスラッシュ20連戦追加で98→99、12/10 無限の島追加で99→100、12/11 獲得台帳追加で100→101)', legacy.length === 101 && swList.length === 101 && htmlList.length === 101,
   `legacy=${legacy.length} sw=${swList.length} html=${htmlList.length}`);
 
 function firstDiff(a, b) {

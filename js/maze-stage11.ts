@@ -374,6 +374,7 @@ function finishStage11Chase(): void {
   if (!stage11ChaseCleared()) {
     storyFlags.chaseEscape11Cleared = true;
     if (typeof window.coins === 'number') window.coins += STAGE11_CHASE_REWARD_COINS;
+    if (typeof window !== 'undefined' && typeof (window as any).recordStageRunCoins === 'function') (window as any).recordStageRunCoins(STAGE11_CHASE_REWARD_COINS);
     if (typeof saveGame === 'function') saveGame(false);
     showToast(`ふりきった！ 亡霊は 暗闇へ きえた。ごほうび ${STAGE11_CHASE_REWARD_COINS}コイン！`, { duration: 4600 });
   }

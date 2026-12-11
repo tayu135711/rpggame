@@ -1419,6 +1419,7 @@ function vtOpenShop(kind: 'item' | 'arms', th: VillageTheme): void {
   if (kind === 'item' && vtTutorialPending() && !openedChestIds.has(VT_TUT_SHOP)) {
     openedChestIds.add(VT_TUT_SHOP);                        // チュートリアルの1つ目: どうぐやを開いた
     consumables.potion += 3;
+    if (typeof window !== 'undefined' && typeof (window as any).recordStageRunItem === 'function') (window as any).recordStageRunItem('consumable:potion', 'きずぐすり', 3, '🧪');
     welcome = 'はじめての お客さんには サービスだ！ きずぐすりを 3つ、もっていきな。';
     if (typeof saveGame === 'function') saveGame(false);
     vtTutorialRefresh();
@@ -1444,6 +1445,12 @@ function vtBuy(key: string): void {
     if (w.locked || (w.once && openedChestIds.has(flag)) || coins < w.price) return;
     coins -= w.price;
     w.give();
+    // 2026/12/11 追加(獲得台帳): 村で買ったどうぐも入場中の獲得に入れる (装備は実状態の差分で出る)
+    if (vtShopKind === 'item' && typeof window !== 'undefined' && typeof (window as any).recordStageRunItem === 'function') {
+      const count = w.key === 'potion5' ? 5 : 1;
+      const label = w.key === 'potion5' ? 'きずぐすり' : w.name;
+      (window as any).recordStageRunItem(`consumable:${w.key === 'potion5' ? 'potion' : w.key}`, label, count, '🧪');
+    }
     if (w.once) openedChestIds.add(flag);
     if (typeof updateCurrencyUI === 'function') updateCurrencyUI();
     if (typeof saveGame === 'function') saveGame(false);
@@ -1786,6 +1793,7 @@ function vtCompleteHarvestFestival(): void {
   }
   openedChestIds.add(HARVEST_FESTIVAL_COMPLETE_KEY);
   coins += 120;
+  if (typeof window !== 'undefined' && typeof (window as any).recordStageRunCoins === 'function') (window as any).recordStageRunCoins(120);
   const saved = typeof saveGame === 'function' ? saveGame(false) : false;
   if (typeof window.updateCurrencyUI === 'function') window.updateCurrencyUI();
   if (!saved && typeof showToast === 'function') showToast('収穫祭の報酬を セーブできませんでした…');

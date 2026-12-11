@@ -1739,6 +1739,7 @@ function stage6OpenBottle(): void {
   if (Math.random() < 0.5) {
     const coins = 90 + Math.floor(Math.random() * 61);
     if (typeof window.coins === 'number') window.coins += coins;
+    if (typeof window !== 'undefined' && typeof (window as any).recordStageRunCoins === 'function') (window as any).recordStageRunCoins(coins);
     if (typeof window.SFX !== 'undefined' && typeof window.SFX.coin === 'function') window.SFX.coin();
     if (typeof window.showToast === 'function') window.showToast(`漂流瓶の中に コインが入っていた！ +${coins}`);
     if (typeof window.saveGame === 'function') window.saveGame(false);

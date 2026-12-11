@@ -74,6 +74,7 @@ const PRECACHE_URLS = [
   './js/timing-ring.js',
   './js/runtime-lifecycle.js',
   './js/config.js',
+  './js/stage-run-loot.js',
   './js/confirm-dialog.js',
   './js/modal-manager.js',
   './js/audio.js',

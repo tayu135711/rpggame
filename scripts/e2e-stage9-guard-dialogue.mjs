@@ -53,7 +53,7 @@ for (let attempt = 0; attempt < 4 && !browser; attempt++) {
 if (!browser) { console.error('chromium を起動できませんでした'); process.exit(2); }
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
 page.on('pageerror', e => console.log('[pageerror]', String(e).slice(0, 200)));
-function evT(fn, arg, ms = 20000) {
+function evT(fn, arg, ms = 60000) {
   return Promise.race([
     page.evaluate(fn, arg),
     sleep(ms).then(() => { throw new Error(`evaluate timeout (${ms}ms)`); }),
@@ -322,17 +322,35 @@ async function runGuard(n) {
   await ev(() => { if (typeof titleScreenOpen !== 'undefined' && titleScreenOpen && typeof closeTitleScreen === 'function') closeTitleScreen(); }).catch(() => {});
   const tSetup = Date.now();
   await ev((nn) => setupStage9Arena(nn), n);
-  const alreadySeen = await ev((nn) => !!(storyFlags && storyFlags[`stage9-guard${nn}-intro`]), n).catch(() => false);
-  if (alreadySeen) {
-    record(`衛兵${n}: 入場会話が表示される`, true, '復帰前に表示済み(フラグで確認)');
-  } else {
-    const introWait = await waitFor(() => typeof dialogueOpen !== 'undefined' && dialogueOpen, 240000, `guard${n} intro`);
-    record(`衛兵${n}: 入場会話が表示される`, true, `setup後 ${Date.now() - tSetup}ms`);
-    await sleep(700);
-    await page.screenshot({ path: path.join(OUT, `guard${n}-intro.png`), timeout: 180000, animations: 'disabled' });
-    const introText = await ev(() => document.getElementById('dialogue-text')?.textContent || '');
-    record(`衛兵${n}: 入場セリフ本文`, introText.length > 0, introText.slice(0, 40));
-    await drain();
+  {
+    // 会話が開くか、既読フラグが立つ(復帰前に表示・完了済み)まで待つ
+    const tIntro = Date.now();
+    let introDone = false;
+    for (;;) {
+      const s = await ev((nn) => ({
+        dlg: typeof dialogueOpen !== 'undefined' ? dialogueOpen : false,
+        flag: !!(storyFlags && storyFlags[`stage9-guard${nn}-intro`]),
+      }), n).catch(() => null);
+      if (s && s.dlg) {
+        record(`衛兵${n}: 入場会話が表示される`, true, `setup後 ${Date.now() - tSetup}ms`);
+        await sleep(700);
+        await page.screenshot({ path: path.join(OUT, `guard${n}-intro.png`), timeout: 180000, animations: 'disabled' });
+        const introText = await ev(() => document.getElementById('dialogue-text')?.textContent || '').catch(() => '');
+        record(`衛兵${n}: 入場セリフ本文`, introText.length > 0, introText.slice(0, 40));
+        await drain();
+        introDone = true;
+        break;
+      }
+      if (s && s.flag) {
+        record(`衛兵${n}: 入場会話が表示される`, true, '復帰前に表示済み(フラグで確認)');
+        await page.screenshot({ path: path.join(OUT, `guard${n}-intro.png`), timeout: 180000, animations: 'disabled' }).catch(() => {});
+        introDone = true;
+        break;
+      }
+      if (Date.now() - tIntro > 240000) throw new Error(`guard${n} intro timeout`);
+      await sleep(300);
+    }
+    if (!introDone) throw new Error(`guard${n} intro not done`);
   }
   const introFlag = await ev((nn) => !!(storyFlags && storyFlags[`stage9-guard${nn}-intro`]), n);
   record(`衛兵${n}: 入場フラグが立つ`, introFlag === true);

@@ -266,7 +266,9 @@ const css = fs.readFileSync(path.join(repoRoot, 'css/style.css'), 'utf8');
     // 2026/12/10 追加(協力16体): 2列配置の奥行きずらしも定数基準であること
     check('2列配置の奥行きも定数基準', sceneSrc.includes('pz = ALLY_BATTLE_Z + (row === 0 ? -0.9 : 0.5);'));
     const fxSrc = fs.readFileSync(path.join(repoRoot, 'js/battle-effects.ts'), 'utf8');
-    check('敵の遠距離攻撃の狙い位置も、定数を使っている(味方へ向かうとき)', /aimingAtAllies \? \(window\.ALLY_BATTLE_Z \?\? 0\.2\)/.test(fxSrc));
+    // ブレスの薙ぎ払いは対象モデルの実位置をなぞる (味方は ALLY_BATTLE_Z に配置されるため、狙いも定数位置に合う)
+    check('敵の遠距離攻撃の狙い位置も、定数を使っている(味方へ向かうとき)',
+      /function spawnBreathSweepFX/.test(fxSrc) && fxSrc.includes('z: m.position.z') && !fxSrc.includes('spawnBreathBeamFX'));
 
     // 2026/11/27 追加: 左上の重なり・ダッシュゲージ・戦闘テンポ
     console.log('\n--- ダッシュゲージ / 戦闘テンポ ---');

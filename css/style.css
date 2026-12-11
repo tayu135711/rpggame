@@ -10082,8 +10082,10 @@ body:has(#battle-overlay[style*="flex"]) #toast {
 }
 
 .skill-choice-name {
-  /* 2026/12/11 修正(確率表示): 技名の最低幅を保ち、確率表示に押し潰されないようにする */
+  /* 2026/12/11 修正(確率表示): 技名は全文の幅を保ち、入りきらないときは
+     確率とMPのほうが次の行へ折り返す (スマホ横持ちでも技名が切れない) */
   flex: 1 1 5.5em;
+  min-width: min-content;
   font-weight: 900;
   overflow: hidden;
   text-overflow: ellipsis;

@@ -449,6 +449,7 @@ function pvpBuildLocalTeam(): PvpTeam {
         poisonPct: num(candidate.poisonPct),
         cleanseSelf: candidate.cleanseSelf ? true : undefined,
         motion: typeof candidate.motion === 'string' ? candidate.motion : undefined,
+        explosion: candidate.explosion ? true : undefined,
       });
       meta.set(candidate.name, { desc: candidate.desc || '', aoe: Boolean(candidate.aoe) });
     };
@@ -642,6 +643,7 @@ function pvpReadRemoteTeam(value: unknown): PvpTeam {
         motion: (typeof rawSkill.motion === 'string'
           && ['spin', 'heal', 'buff', 'jump', 'slash', 'debuff', 'smash', 'revive', 'guard'].includes(rawSkill.motion))
           ? rawSkill.motion : undefined,
+        explosion: optFlag(rawSkill.explosion),
       };
     });
     return {
@@ -1507,6 +1509,7 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<b
         targetMesh: targetModel,
         bossUltimate: Boolean(pvpUltimateMotion),
         bossMotion: pvpUltimateMotion || undefined,
+        explosion: event.actionType === 'skill' && !!(pvpSkill as any)?.explosion,
       });
       if (pvpUltimateMotion && pvpUltimateMotion !== 'breath'
         && typeof window.spawnUltimateWeaponFX === 'function') {

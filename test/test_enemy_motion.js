@@ -467,7 +467,7 @@ check('bolt のときは、弾の演出が呼ばれる(向きは弾が相手へ�
 console.log('\n[配線] 敵の通常攻撃・カメラ・窓公開');
 const uiSrc = read('js/battle-ui.ts');
 check('敵の通常攻撃は、表から動きを選び、狙った相手(targetModel)を弾に渡している',
-  /window\.pickEnemyNormalMotion\(e\.type, rand\)/.test(uiSrc) && /\{ element: e\.type \? e\.type\.element : null, targetMesh: targetModel \}/.test(uiSrc));
+  /window\.pickEnemyNormalMotion\(e\.type, rand\)/.test(uiSrc) && /\{ element: e\.type \? e\.type\.element : null, targetMesh: targetModel, explosion: explosionFlag \}/.test(uiSrc));
 check('表が使えない場合は、従来どおりの均等なランダムに戻る(保険)', /rand < 0\.2 \? 'spin' : rand < 0\.4 \? 'jump' : rand < 0\.6 \? 'wobble' : rand < 0\.8 \? 'roll' : 'normal'/.test(uiSrc));
 check('ダメージが入る瞬間は、これまでどおり getAttackMotionStrikeDelay(動きごとの当たる瞬間)で決まる', /getAttackMotionStrikeDelay\(motionUsed, true\)/.test(uiSrc));
 check('bolt のときカメラは「引き(wide)」で、弾が飛ぶ様子が見える', /case 'bolt': return 'wide';/.test(read('js/battle-camera.ts')));

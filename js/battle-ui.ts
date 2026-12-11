@@ -1059,6 +1059,7 @@ function updateCommandUI(): void {
 // 縦に積まれて下部バーが高くなっていた。狭い画面では2文字の短いラベルにして2列に並べる
 const STATUS_BADGE_SHORT_LABELS: Record<string, string> = {
   'こうげきりょく↑': '攻↑', 'こうげきりょく↓': '攻↓', 'ぼうぎょりょく↑': '防↑', 'ぼうぎょりょく↓': '防↓',
+  'SPD↑': '速↑', 'SPD↓': '速↓',
   '会心↑': '会↑', 'ぼうぎょ中': '防御', 'うごけない': '停止', '挑発中': '挑発',
   'こんらん': '混乱', 'おこり': '怒り', 'にらまれ': '睨み', 'きぜつ': '気絶',
 };
@@ -1354,7 +1355,10 @@ function updateAllyHpList(): void {
     // 2026/12/04 修正(バグ): 状態バッジは本文列(.ally-card-body)の中ではなく、カード全幅の
     // 下段行として出す。本文列は横向き時で約46pxしかなく、バッジ(約93px)が収まらず
     // overflow:hidden で右と下が切れていた。置き場所はテンプレート側(カード直下)で指定。
-    const shortBadgeLabels = compact || (typeof window !== 'undefined' && window.innerWidth > window.innerHeight && window.innerHeight <= 520);
+    // 2026/12/11 変更(バフ・デバフの見分け): 味方カードはPCでも幅が狭く、フルラベルだと
+    // 「あと○」の数字がカード端で切れていた。味方カードは常に短いラベル(攻↑・防↓・速↑等)にし、
+    // 能力名は title/aria-label の説明で確認できる形にする(▲/▼で向きも分かる)。
+    const shortBadgeLabels = true;
     const statusBadges = getStatusBadgesHtml(f, false, shortBadgeLabels);
     // 2026/09/13 追加: 「ボスのカードの見た目だけ豪華にしたい(味方の時も)」との要望で、
     // 仲間になったボス(typeRef.bodySlamを持つ種族)のカードにも金縁+光彩フレームを付ける

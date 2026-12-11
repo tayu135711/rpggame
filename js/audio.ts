@@ -724,6 +724,7 @@ const BGM_TRACK_GAIN: Record<string, number> = {
   'peaceful_stage.bin': 0.914, // -15.22 LUFS
   'sail_area1.bin': 1.000, // -16.25 LUFS
   'sail_area3.bin': 1.000, // -16.63 LUFS
+  'sail_area4.bin': 0.658, // -12.37 LUFS (2026/12/11 PeriTune「Depthborn」、しんかい封印海域)
   'sea.bin': 0.462, // -9.29 LUFS
   'shop.bin': 0.606, // -11.65 LUFS
   'snow_stage.bin': 0.732, // -13.29 LUFS
@@ -784,6 +785,9 @@ const BGM_LOOP_POINTS: Record<string, { start: number; end: number }> = {
   // 2026/12/11 実測(音の仕上げ): ループ点の無い17曲を silencedetect(-50dB) で再測し、
   // stage_clear だけ頭0.104秒・末尾0.380秒の無音があったため追加した(他は無音なし)
   'stage_clear.bin': { start: 0.104, end: 10.570 },
+  // 2026/12/11 実測(しんかい封印海域BGM): Depthborn は頭0.382秒・末尾117.963〜121.063秒の無音。
+  // 曲中の98.2〜99.4秒の静寂は演出のため対象外。
+  'sail_area4.bin': { start: 0.382, end: 117.963 },
 };
 let bgmLoopWatcherStarted = false;
 function bgmLoopPointFor(file: string): { start: number; end: number } | null {

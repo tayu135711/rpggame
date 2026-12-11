@@ -3874,7 +3874,7 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
     }
     // 2026/12/09 修正(実機動画の指摘対応): 味方のダメージ数字は受けた本人の位置に出す
     // (以前は位置がランダムで、誰が受けたか分かりにくかった)
-    if (typeof window.showDamagePopup === 'function') window.showDamagePopup(dmg, crit, false, 'ally', crit, targetModel);
+    if (typeof window.showDamagePopup === 'function') window.showDamagePopup(dmg, crit, false, 'ally', crit, targetModel, false, '', '', target.hp <= 0);
     updateAllyHpList();
     if (target.hp <= 0) {
       log(`${escapeHtml(target.name)} は たおれた！`);
@@ -4296,7 +4296,7 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
     // 2026/12/03 修正(小バグ・dsの残り): こんらん中の攻撃にも、おこりの攻撃力アップ(既定1.3倍)を入れる。
     if ((e.angerTurns || 0) > 0) confusedDmg = Math.round(confusedDmg * (e.angerAtkMult ?? 1.3));
     log(`${e.type.name} は こんらんして ${victim === e ? '自分' : victim.type.name} を こうげきした！`);
-    if (typeof window.showDamagePopup === 'function') window.showDamagePopup(confusedDmg, false, false, 'enemy');
+    if (typeof window.showDamagePopup === 'function') window.showDamagePopup(confusedDmg, false, false, 'enemy', false, null, false, '', '', victim.hp - confusedDmg <= 0);
     victim.hp -= confusedDmg;
     updateHpBar();
     if (victim.hp <= 0) {
@@ -4740,7 +4740,7 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
       window.spawnElementEffect(targetModel, enemyElement, { skill: true, sourceMesh: mesh });
     }
     // 2026/12/09 修正(実機動画の指摘対応): 味方のダメージ数字は受けた本人の位置に出す
-    if (typeof window.showDamagePopup === 'function') window.showDamagePopup(hitDamage, useBodySlam, false, 'ally', false, targetModel);
+    if (typeof window.showDamagePopup === 'function') window.showDamagePopup(hitDamage, useBodySlam, false, 'ally', false, targetModel, false, '', '', target.hp <= 0);
     updateAllyHpList();
 
     if (target.hp <= 0) {
@@ -5282,7 +5282,7 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
     // 一斉着弾は大きな打撃音が重なるため2人目以降を無音にする(味方必殺と同じ形)
     if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(targetModel, { element: bossElement2, big: true, muteSe: enemyUltIdx > 0 && !isBreathUlt && !ultimateMotion, sourceMesh: mesh });
     // 2026/12/09 修正(実機動画の指摘対応): 全体攻撃の数字には受けた味方の名前を付ける
-    if (typeof window.showDamagePopup === 'function') window.showDamagePopup(dmg, true, false, 'ally', isCrit, targetModel, true, '', target.name);
+    if (typeof window.showDamagePopup === 'function') window.showDamagePopup(dmg, true, false, 'ally', isCrit, targetModel, true, '', target.name, target.hp <= 0);
     if (target.hp <= 0) {
       log(`${escapeHtml(target.name)} は たおれた！`);
       if (typeof window.triggerFaintEffect === 'function') window.triggerFaintEffect(targetModel);
@@ -5416,7 +5416,7 @@ async function performBossUltimateCore(e: BattleEnemy): Promise<void> {
         if (typeof window !== 'undefined' && typeof window.skillLogRecordHit === 'function') window.skillLogRecordHit(e.type.name, target.name, followDmg, { skill: moveName + '（追撃）' });
         // 2026/12/11 修正(音の仕上げ): 追撃の波は60ms間隔で全員に当たるため、打撃音は1人目だけ鳴らす
         if (typeof window.triggerHitReaction === 'function') window.triggerHitReaction(targetModel, { element: bossElement2, muteSe: followIdx > 0, sourceMesh: mesh });
-        if (typeof window.showDamagePopup === 'function') window.showDamagePopup(followDmg, false, false, 'ally', false, targetModel, true, '', target.name);
+        if (typeof window.showDamagePopup === 'function') window.showDamagePopup(followDmg, false, false, 'ally', false, targetModel, true, '', target.name, target.hp <= 0);
         if (target.hp <= 0) {
           log(`${escapeHtml(target.name)} は たおれた！`);
           if (typeof window.triggerFaintEffect === 'function') window.triggerFaintEffect(targetModel);
@@ -5669,6 +5669,12 @@ function finishRoundBookkeeping(): void {
       // 2026/12/02 追加(技ログ): 敵への継続ダメージを数える。OFFなら何もしない。
       if (typeof window !== 'undefined' && typeof window.skillLogDotDamage === 'function') window.skillLogDotDamage(e.type.name, actualDotDmg, e.dotLabel || 'どく', true);
       log(`<span style="color:var(${e.dotColorVar || '--defend'});">${e.type.name} は 「${e.dotLabel || 'どく'}」で ${actualDotDmg} のダメージを うけた！</span>`);
+      // 2026/12/11 追加(とどめのダメージ数字): 継続ダメージはログだけで数字が出ていなかった。
+      // 数字を出し、とどめ(HP≤0)のときは撃破演出の間も読める保持表示にする。
+      if (actualDotDmg > 0 && typeof window.showDamagePopup === 'function') {
+        const dotMesh = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(e) : null;
+        window.showDamagePopup(actualDotDmg, false, false, 'enemy', false, dotMesh, false, '', '', e.hp <= 0);
+      }
       e.dotTurns = (e.dotTurns || 0) - 1;
       if (e.dotTurns <= 0) { e.dotPctPerTurn = 0; e.dotLabel = undefined; }
       if (e.hp <= 0) {

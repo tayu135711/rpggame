@@ -2,7 +2,7 @@
 const PVP_VERSION = 2;
 const PVP_TIMEOUT_MS = 60_000;
 const PVP_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-// H-1: 部屋コードは6文字で発行する(文字集合は現行のまま)。参加受付は4〜6文字。
+// H-1: 部屋コードは6文字で発行する(文字集合は現行のまま)。旧4文字コードの受付は終了した(2026-12-11)。
 const PVP_CODE_LENGTH = 6;
 
 /**
@@ -323,14 +323,14 @@ function pvpGenerateRoomCode(): string {
 
 /**
  * H-2: 手入力の部屋コード検証。大文字化してから、文字種(生成集合)と
- * 長さ(4〜6)を見る。不正なら理由を返し、送信前に表示する。
+ * 長さ(6文字)を見る。不正なら理由を返し、送信前に表示する。
  * 協力側の coopValidateRoomCode と同じ作法・同じ理由文に揃える
  * (文字集合だけPvP現行の32文字を使う)。
  */
 function pvpValidateRoomCode(raw: string): { ok: boolean; code: string; reason: string } {
   const code = String(raw || '').trim().toUpperCase();
-  if (code.length < 4 || code.length > 6) {
-    return { ok: false, code, reason: '部屋コードは4〜6文字で入力してください' };
+  if (code.length !== PVP_CODE_LENGTH) {
+    return { ok: false, code, reason: '部屋コードは6文字で入力してください' };
   }
   for (const ch of code) {
     if (!PVP_CODE_ALPHABET.includes(ch)) {
@@ -353,6 +353,8 @@ function pvpWebSocketUrl(code: string): string {
     throw new Error('接続先のURLが正しくありません。');
   }
   url.searchParams.set('code', code);
+  // PvP封筒形式への移行: サーバーへ封筒形式であることを知らせる(互換期間中は旧形式の相手とも変換してつながる)
+  url.searchParams.set('fmt', 'envelope');
   return url.toString();
 }
 
@@ -1589,6 +1591,10 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<b
         critical: event.critical,
         sourceMesh: attackerModel,
       });
+      // 2026/12/11 追加(とどめのダメージ数字): HPの反映はこの直後のため、
+      // 反映前のHPから「この一撃で倒れるか」を判定して保持表示にする
+      const pvpTargetHpBefore = pvpView ? pvpView[targetSide].fighters[event.targetIdx!]?.hp : undefined;
+      const pvpKillingBlow = pvpTargetHpBefore !== undefined && pvpTargetHpBefore - (event.damage || 0) <= 0;
       window.showDamagePopup(
         event.damage || 0,
         Number(event.damage) >= 20,
@@ -1596,6 +1602,10 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<b
         pvpIsLocalSide(targetSide) ? 'ally' : 'enemy',
         Boolean(event.critical),
         targetModel,
+        false,
+        '',
+        '',
+        pvpKillingBlow,
       );
       if (event.actionType === 'skill') window.triggerSkillCameraBeat?.(event.critical ? 0.26 : 0.16);
 
@@ -1930,6 +1940,17 @@ function pvpAbort(message: string): void {
   pvpFinish(message);
 }
 
+// PvP封筒形式: {type:'relay', from, data} の封筒をほどく。封筒でなければそのまま返す。
+// 封筒の中身が t を持つオブジェクトでない場合(文字列のサーバー信号偽装など)は null を返す。
+function pvpUnwrapEnvelope(message: unknown): unknown {
+  if (pvpIsRecord(message) && message.type === 'relay' && 'data' in message) {
+    const inner = (message as any).data;
+    if (!pvpIsRecord(inner) || typeof inner.t !== 'string') return null;
+    return inner;
+  }
+  return message;
+}
+
 function pvpHandleMessage(data: string): void {
   // サーバーからの入室拒否（切断コードが届かない経路があるため先にメッセージで来る）
   if (data.startsWith('{"type":"rejected"')) {
@@ -1962,6 +1983,9 @@ function pvpHandleMessage(data: string): void {
     return;
   }
 
+  // PvP封筒形式: {type:'relay', from, data} の封筒はほどいて中身だけを処理する。
+  // 封筒の中身が文字列(start/left等)の場合はサーバー信号の偽装になりうるため無視する。
+  // 旧形式(封筒なし)のメッセージも互換期間中はそのまま受け付ける。
   let message: unknown;
   try {
     message = JSON.parse(data);
@@ -1970,6 +1994,8 @@ function pvpHandleMessage(data: string): void {
     // (将来のサーバー通知で対戦を落とさない)
     return;
   }
+  message = pvpUnwrapEnvelope(message);
+  if (message === null) return;
   if (!pvpIsRecord(message) || typeof message.t !== 'string') {
     // H-9: type フィールドのサーバー通知やレコードでないものは無視する。
     // 既知の種類(hello/party/cmd/bg)の中身不正は従来どおり中断する。
@@ -2110,7 +2136,7 @@ function pvpSyncCopyButton(): void {
   copyBtn.disabled = !pvpValidateRoomCode(pvpCodeInput?.value || '').ok;
 }
 
-/** 部屋コードをクリップボードへコピーする (入力欄にある4〜6文字が対象) */
+/** 部屋コードをクリップボードへコピーする (入力欄にある6文字が対象) */
 async function pvpCopyRoomCode(): Promise<void> {
   const validation = pvpValidateRoomCode(pvpCodeInput?.value || '');
   const code = validation.code;
@@ -2134,7 +2160,7 @@ async function pvpCopyRoomCode(): Promise<void> {
 }
 
 function pvpJoinFromInput(): void {
-  // H-2: 送信前に大文字化・文字種・長さ(4〜6)を検証し、不正なら理由を表示する
+  // H-2: 送信前に大文字化・文字種・長さ(6文字)を検証し、不正なら理由を表示する
   const validation = pvpValidateRoomCode(pvpCodeInput?.value || '');
   if (!validation.ok) {
     pvpSetStatus(validation.reason);
@@ -2256,6 +2282,7 @@ function initOnlineRoom(): void {
   generate: pvpGenerateRoomCode,
   validate: pvpValidateRoomCode,
   connect: pvpConnect,
+  unwrapEnvelope: pvpUnwrapEnvelope,
 };
 
 initOnlineRoom();

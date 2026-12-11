@@ -651,7 +651,7 @@ async function waitFor(label, fn, timeoutMs = 15000) {
 
     // 部屋コードの入力検証と切断理由の表示(監視監査の指摘対応)
     const coopSrc = fs.readFileSync(path.join(__dirname, '..', 'js', 'coop-battle.ts'), 'utf8');
-    check('協力の部屋コード入力は4〜6文字の英数字だけ受ける', coopSrc.includes('/^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{4,6}$/'));
+    check('協力の部屋コード入力は6文字の英数字だけ受ける', coopSrc.includes('/^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}$/'));
     check('協力の切断コード1007で理由を表示する', coopSrc.includes("event.code === 1007 ? '部屋コードが正しくありません。'"));
     check('協力の部屋コード入力欄は6文字まで', coopSrc.includes('codeInput.maxLength = 6'));
     // SEクレジットが全表示面に載っている

@@ -427,6 +427,10 @@ const remaining = onlineExpiryRemainingText(item.expiresAt);
 const expiryEl = onlineFeatureEl2('span', `present-expiry${remaining ? ' expiry-soon' : ''}`, `期限： ${expiry}${remaining}`);
 info.append(expiryEl);
 }
+// 期限切れの未受け取りは30日だけ一覧に残る(受け取ることはできない)
+const presentExpired = !item.claimed && (item.expired === true
+  || (item.expiresAt && new Date(String(item.expiresAt)).getTime() <= Date.now()));
+if (presentExpired) info.append(onlineFeatureEl2('span', 'present-expired-chip', '期限切れ'));
 card.append(info);
 const actions = onlineFeatureEl2('div', 'present-actions');
 if (item.claimed) {
@@ -441,6 +445,8 @@ reclaimBtn.textContent = '受け取り直す';
 reclaimBtn.addEventListener('click', () => { void onlineClaimPresent(item, reclaimBtn); });
 actions.append(reclaimBtn);
 }
+} else if (presentExpired) {
+actions.append(onlineFeatureEl2('span', 'present-claimed-chip', '受け取れません'));
 } else {
 const claimBtn = document.createElement('button');
 claimBtn.type = 'button';
@@ -454,7 +460,7 @@ list.append(card);
 }
 onlineUpdateBadges(
 await onlineHasUnreadAnnouncements(),
-items.some((item: any) => !item.claimed),
+items.some((item: any) => !item.claimed && item.expired !== true),
 );
 }
 
@@ -2107,12 +2113,21 @@ return `星5装備「${item.name}」`;
 function onlineGrantArenaFurniture(): string {
 const w = window as any;
 const defs: any[] = Array.isArray(w.DECORATION_ITEM_DEFS) ? w.DECORATION_ITEM_DEFS : [];
+// 2026/12/11 修正(条件漏れ): 隠しの家具(source='hidden')は迷宮の隠し場所でのみ入手できるため
+// 抽選に入れない。節目の家具(unlockStage付き)は、その節目に着くまでは出さない
+// (金の宝箱の抽選 rollChestFurnitureKey と同じ条件。到達・解放済みの家具だけが対象)
+const stageReached = (no: number): boolean => {
+if (typeof w.isStageReachedNo === 'function') return !!w.isStageReachedNo(no);
+const stages: any[] = Array.isArray(w.STAGES) ? w.STAGES : [];
+return no <= 1 || stages.some((st: any) => st && st.no === no && st.unlocked);
+};
 const unowned = defs.filter((d: any) => d && typeof d.key === 'string'
-&& d.source !== 'dex' && d.source !== 'infinite'
+&& d.source !== 'dex' && d.source !== 'infinite' && d.source !== 'hidden'
+&& (!d.unlockStage || stageReached(d.unlockStage))
 && !(typeof w.hasDecorationKind === 'function' && w.hasDecorationKind(d.key)));
 if (!unowned.length || typeof w.grantDecorationItem !== 'function') {
 if (typeof w.coins === 'number') w.coins += 500;
-return 'コイン500（家具は全種所持済みのため置換）';
+return 'コイン500（抽選対象の家具がないため置換）';
 }
 const def = unowned[Math.floor(Math.random() * unowned.length)];
 w.grantDecorationItem(def.key, 1);
@@ -2837,7 +2852,8 @@ try {
 const result = await onlineApi('GET', '/api/v1/presents');
 const items = result.body && Array.isArray(result.body.presents) ? result.body.presents : null;
 if (result.status !== 200 || !items) return false;
-return items.some((item: any) => !item.claimed);
+return items.some((item: any) => !item.claimed && item.expired !== true
+  && !(item.expiresAt && new Date(String(item.expiresAt)).getTime() <= Date.now()));
 } catch (err) {
 return false;
 }

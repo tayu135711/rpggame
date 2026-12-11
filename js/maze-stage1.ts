@@ -475,7 +475,7 @@ function setupStage1Floor1(): void {
       const parts = k.split(',');
       return { r: Number(parts[0]), c: Number(parts[1]) };
     });
-    resetExploration(grid, 'ステージ1 (1かい)');
+    resetExploration(grid, 'ステージ1 (1かい)', 0, 0, [stairCell]);
     const ledger = beginMazePlacement(grid, cols, rows, stairCell, spongeBlocked);
     // 固定配置を先に確保する(川・橋・スイッチ・空っぽ宝箱・隠し2件・ろうそく)
     for (const segment of SPONGE_RIVER_SEGMENTS) {
@@ -632,8 +632,8 @@ function setupStage1Floor1(): void {
         if (!ledger.walkable(r, c) || ledger.isClaimed(r, c)) continue;
         if (typeof window.makeRock === 'function') {
           const rock = window.makeRock(
-            cellToWorldX(c) + (Math.random() - 0.5) * 1.5,
-            cellToWorldZ(r) + (Math.random() - 0.5) * 1.5
+            cellToWorldX(c) + decorJitterAxis(grid, r, c, 'x', 1.5, 1.05),
+            cellToWorldZ(r) + decorJitterAxis(grid, r, c, 'z', 1.5, 1.05)
           );
           rock.scale.setScalar(0.6);
           if (scene) scene.add(rock);
@@ -653,8 +653,8 @@ function setupStage1Floor1(): void {
         if (spongeBlocked.has(`${r},${c}`)) continue;
         if (!ledger.walkable(r, c) || ledger.isClaimed(r, c)) continue;
         spawnTorch(
-          cellToWorldX(c) + (Math.random() - 0.5) * 1.6,
-          cellToWorldZ(r) + (Math.random() - 0.5) * 1.6
+          cellToWorldX(c) + decorJitterAxis(grid, r, c, 'x', 1.6, 0.2),
+          cellToWorldZ(r) + decorJitterAxis(grid, r, c, 'z', 1.6, 0.2)
         );
         ledger.claim(r, c, 'decor');
         torchPlaced++;
@@ -758,7 +758,7 @@ function setupStage1Floor2(): void {
       const parts = k.split(',');
       return { r: Number(parts[0]), c: Number(parts[1]) };
     });
-    resetExploration(grid, 'ステージ1 (2かい)');
+    resetExploration(grid, 'ステージ1 (2かい)', 0, 0, [bossCell, deepCell]);
     const ledger = beginMazePlacement(ledgerGrid, cols, rows, bossCell, cakeBlocked);
     ledger.claimFixed(deepCell.r, deepCell.c, 'chest-fixed');
     ledger.claimFixed(healCell.r, healCell.c, 'heal');
@@ -849,8 +849,8 @@ function setupStage1Floor2(): void {
         if (!ledger.walkable(r, c) || ledger.isClaimed(r, c)) continue;
         if (typeof window.makeRock === 'function') {
           const rock = window.makeRock(
-            cellToWorldX(c) + (Math.random() - 0.5) * 1.5,
-            cellToWorldZ(r) + (Math.random() - 0.5) * 1.5
+            cellToWorldX(c) + decorJitterAxis(grid, r, c, 'x', 1.5, 1.05),
+            cellToWorldZ(r) + decorJitterAxis(grid, r, c, 'z', 1.5, 1.05)
           );
           rock.scale.setScalar(0.6);
           if (scene) scene.add(rock);
@@ -870,8 +870,8 @@ function setupStage1Floor2(): void {
         if (cakeBlocked.has(`${r},${c}`)) continue;
         if (!ledger.walkable(r, c) || ledger.isClaimed(r, c)) continue;
         spawnTorch(
-          cellToWorldX(c) + (Math.random() - 0.5) * 1.6,
-          cellToWorldZ(r) + (Math.random() - 0.5) * 1.6
+          cellToWorldX(c) + decorJitterAxis(grid, r, c, 'x', 1.6, 0.2),
+          cellToWorldZ(r) + decorJitterAxis(grid, r, c, 'z', 1.6, 0.2)
         );
         ledger.claim(r, c, 'decor');
         torchPlaced++;

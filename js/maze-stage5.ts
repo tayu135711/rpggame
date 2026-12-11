@@ -581,7 +581,7 @@ function setupStage5Floor1(): void {
     const grid      = generateMaze(cols, rows);
     const stairCell = findFarthestCell(grid, cols, rows);
     braidMaze(grid, cols, rows);
-    resetExploration(grid, 'ステージ5 (1かい)');
+    resetExploration(grid, 'ステージ5 (1かい)', 0, 0, [stairCell]);
 
     // 2026/12/09 変更(迷宮再設計 Phase 3): 「光を運ぶ」ギミック。
     // 台座の光を持つと光の橋が現れて金箱の部屋へ入れる。本線(階段)は塞がない。
@@ -727,8 +727,8 @@ function setupStage5Floor1(): void {
       const r = spot.r, c = spot.c;
       if (typeof window.makeReefRock === 'function') {
         const tree = window.makeReefRock(
-          cellToWorldX(c) + (Math.random() - 0.5) * 1.5,
-          cellToWorldZ(r) + (Math.random() - 0.5) * 1.5
+          cellToWorldX(c) + decorJitterAxis(grid, r, c, 'x', 1.5, 1.05),
+          cellToWorldZ(r) + decorJitterAxis(grid, r, c, 'z', 1.5, 1.05)
         );
         if (scene) scene.add(tree);
         stageDecorations.push(tree);
@@ -743,8 +743,8 @@ function setupStage5Floor1(): void {
       if (!spot) break;
       const r = spot.r, c = spot.c;
       spawnTorch(
-        cellToWorldX(c) + (Math.random() - 0.5) * 1.6,
-        cellToWorldZ(r) + (Math.random() - 0.5) * 1.6
+        cellToWorldX(c) + decorJitterAxis(grid, r, c, 'x', 1.6, 0.2),
+        cellToWorldZ(r) + decorJitterAxis(grid, r, c, 'z', 1.6, 0.2)
       );
           decorPlaced2++;
     }
@@ -792,7 +792,7 @@ function setupStage5Floor2(): void {
     if (shortcutEdge) setMazeEdge(grid, shortcutEdge.r, shortcutEdge.c, shortcutEdge.dir, true);
     const ledgerGrid = cloneMazeGrid(grid);
     if (shortcutEdge) setMazeEdge(ledgerGrid, shortcutEdge.r, shortcutEdge.c, shortcutEdge.dir, false);
-    resetExploration(grid, 'ステージ5 (2かい)');
+    resetExploration(grid, 'ステージ5 (2かい)', 0, 0, [bossCell, deepCell]);
     const ledger = beginMazePlacement(ledgerGrid, cols, rows, bossCell);
     ledger.claimFixed(deepCell.r, deepCell.c, 'chest-fixed');
 
@@ -930,8 +930,8 @@ function setupStage5Floor2(): void {
       const r = spot.r, c = spot.c;
       if (typeof window.makeReefRock === 'function') {
         const tree = window.makeReefRock(
-          cellToWorldX(c) + (Math.random() - 0.5) * 1.5,
-          cellToWorldZ(r) + (Math.random() - 0.5) * 1.5
+          cellToWorldX(c) + decorJitterAxis(grid, r, c, 'x', 1.5, 1.05),
+          cellToWorldZ(r) + decorJitterAxis(grid, r, c, 'z', 1.5, 1.05)
         );
         if (scene) scene.add(tree);
         stageDecorations.push(tree);
@@ -946,8 +946,8 @@ function setupStage5Floor2(): void {
       if (!spot) break;
       const r = spot.r, c = spot.c;
       spawnTorch(
-        cellToWorldX(c) + (Math.random() - 0.5) * 1.6,
-        cellToWorldZ(r) + (Math.random() - 0.5) * 1.6
+        cellToWorldX(c) + decorJitterAxis(grid, r, c, 'x', 1.6, 0.2),
+        cellToWorldZ(r) + decorJitterAxis(grid, r, c, 'z', 1.6, 0.2)
       );
           decorPlaced2++;
     }

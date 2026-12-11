@@ -610,7 +610,7 @@ function setupStage8Floor1(): void {
     const kilnCol = stage8PickKilnCol(grid, cols, rows, stairCell);
     const ledgerGrid = cloneMazeGrid(grid);
     for (const e of fermentEdges) setMazeEdge(grid, e.r, e.c, e.dir, true);
-    resetExploration(grid, 'ステージ8 (1かい)');
+    resetExploration(grid, 'ステージ8 (1かい)', 0, 0, [stairCell]);
     const ledger = beginMazePlacement(ledgerGrid, cols, rows, stairCell);
     if (kilnCol !== null) ledger.claimFixed(0, kilnCol, 'gimmick');
 
@@ -777,8 +777,8 @@ function setupStage8Floor1(): void {
       if (!spot) break;
       const r = spot.r, c = spot.c;
       const decor = (Math.random() < 0.6)
-        ? ((typeof window.buildBreadBasketDecor === 'function') ? window.buildBreadBasketDecor(cellToWorldX(c) + (Math.random() - 0.5) * 1.5, cellToWorldZ(r) + (Math.random() - 0.5) * 1.5) : new THREE.Group())
-        : ((typeof window.buildFlourSackDecor === 'function') ? window.buildFlourSackDecor(cellToWorldX(c) + (Math.random() - 0.5) * 1.5, cellToWorldZ(r) + (Math.random() - 0.5) * 1.5) : new THREE.Group());
+        ? ((typeof window.buildBreadBasketDecor === 'function') ? window.buildBreadBasketDecor(cellToWorldX(c) + decorJitterAxis(grid, r, c, 'x', 1.5, 1.05), cellToWorldZ(r) + decorJitterAxis(grid, r, c, 'z', 1.5, 1.05)) : new THREE.Group())
+        : ((typeof window.buildFlourSackDecor === 'function') ? window.buildFlourSackDecor(cellToWorldX(c) + decorJitterAxis(grid, r, c, 'x', 1.5, 1.05), cellToWorldZ(r) + decorJitterAxis(grid, r, c, 'z', 1.5, 1.05)) : new THREE.Group());
       if (scene) scene.add(decor);
       stageDecorations.push(decor);
           decorPlaced1++;
@@ -791,8 +791,8 @@ function setupStage8Floor1(): void {
       if (!spot) break;
       const r = spot.r, c = spot.c;
       spawnTorch(
-        cellToWorldX(c) + (Math.random() - 0.5) * 1.6,
-        cellToWorldZ(r) + (Math.random() - 0.5) * 1.6
+        cellToWorldX(c) + decorJitterAxis(grid, r, c, 'x', 1.6, 0.2),
+        cellToWorldZ(r) + decorJitterAxis(grid, r, c, 'z', 1.6, 0.2)
       );
           decorPlaced2++;
     }
@@ -863,7 +863,7 @@ function setupStage8Floor2(): void {
     if (shortcutEdge) setMazeEdge(ledgerGrid, shortcutEdge.r, shortcutEdge.c, shortcutEdge.dir, false);
     for (const e of fermentEdges) setMazeEdge(ledgerGrid, e.r, e.c, e.dir, false);
     if (bakeEdge) setMazeEdge(ledgerGrid, bakeEdge.r, bakeEdge.c, bakeEdge.dir, false);
-    resetExploration(grid, 'ステージ8 (2かい)');
+    resetExploration(grid, 'ステージ8 (2かい)', 0, 0, [bossCell, deepCell]);
     const ledger = beginMazePlacement(ledgerGrid, cols, rows, bossCell);
     ledger.claimFixed(deepCell.r, deepCell.c, 'chest-fixed');
 
@@ -986,8 +986,8 @@ function setupStage8Floor2(): void {
       if (!spot) break;
       const r = spot.r, c = spot.c;
       const decor = (Math.random() < 0.4)
-        ? ((typeof window.buildBreadBasketDecor === 'function') ? window.buildBreadBasketDecor(cellToWorldX(c) + (Math.random() - 0.5) * 1.5, cellToWorldZ(r) + (Math.random() - 0.5) * 1.5) : new THREE.Group())
-        : ((typeof window.buildFlourSackDecor === 'function') ? window.buildFlourSackDecor(cellToWorldX(c) + (Math.random() - 0.5) * 1.5, cellToWorldZ(r) + (Math.random() - 0.5) * 1.5) : new THREE.Group());
+        ? ((typeof window.buildBreadBasketDecor === 'function') ? window.buildBreadBasketDecor(cellToWorldX(c) + decorJitterAxis(grid, r, c, 'x', 1.5, 1.05), cellToWorldZ(r) + decorJitterAxis(grid, r, c, 'z', 1.5, 1.05)) : new THREE.Group())
+        : ((typeof window.buildFlourSackDecor === 'function') ? window.buildFlourSackDecor(cellToWorldX(c) + decorJitterAxis(grid, r, c, 'x', 1.5, 1.05), cellToWorldZ(r) + decorJitterAxis(grid, r, c, 'z', 1.5, 1.05)) : new THREE.Group());
       if (scene) scene.add(decor);
       stageDecorations.push(decor);
           decorPlaced1++;
@@ -1000,8 +1000,8 @@ function setupStage8Floor2(): void {
       if (!spot) break;
       const r = spot.r, c = spot.c;
       spawnTorch(
-        cellToWorldX(c) + (Math.random() - 0.5) * 1.6,
-        cellToWorldZ(r) + (Math.random() - 0.5) * 1.6
+        cellToWorldX(c) + decorJitterAxis(grid, r, c, 'x', 1.6, 0.2),
+        cellToWorldZ(r) + decorJitterAxis(grid, r, c, 'z', 1.6, 0.2)
       );
           decorPlaced2++;
     }

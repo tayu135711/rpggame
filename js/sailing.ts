@@ -2757,21 +2757,23 @@ function sailChartLayoutLabels(
         if (!progressed) break;
       }
     };
+    // 実寸で重なりゼロになる候補位置を既定位置に近い順に返す
+    const scanZeroRealPub = (r: SailChartLabelPlacement, step: number, cap: number): Array<{ cx: number; cy: number; moved: number }> => {
+      const b = bounds(r);
+      const list: Array<{ cx: number; cy: number; moved: number }> = [];
+      for (let gy = b.minCy; gy <= b.maxCy; gy += step) {
+        for (let gx = b.minCx; gx <= b.maxCx; gx += step) {
+          const c = contribReal(r, gx, gy);
+          if (c.label === 0 && c.obstacle === 0) list.push({ cx: gx, cy: gy, moved: c.moved });
+        }
+      }
+      list.sort((a, b2) => a.moved - b2.moved);
+      return list.slice(0, cap);
+    };
     // 実寸修復: 余白つき判定で解けない場合の最終手段。実寸で重なりゼロになる
     // 配置を単独・ペア・トリプルの全格子探索で探す
     const realRepair = (): void => {
-      const scanZeroReal = (r: SailChartLabelPlacement, step: number, cap: number): Array<{ cx: number; cy: number; moved: number }> => {
-        const b = bounds(r);
-        const list: Array<{ cx: number; cy: number; moved: number }> = [];
-        for (let gy = b.minCy; gy <= b.maxCy; gy += step) {
-          for (let gx = b.minCx; gx <= b.maxCx; gx += step) {
-            const c = contribReal(r, gx, gy);
-            if (c.label === 0 && c.obstacle === 0) list.push({ cx: gx, cy: gy, moved: c.moved });
-          }
-        }
-        list.sort((a, b2) => a.moved - b2.moved);
-        return list.slice(0, cap);
-      };
+      const scanZeroReal = scanZeroRealPub;
       const farAway = (r: SailChartLabelPlacement): void => { r.cx = -10000; r.cy = -10000; r.x = -10000; r.y = -10000; };
       // 全件厳密探索 (実寸判定): 障害物に触れない候補を列挙し、候補の少ない順に割り当てる。
       // 複数ラベルを同時に動かす必要がある詰まった配置でも解ける
@@ -3439,6 +3441,57 @@ function sailChartLayoutLabels(
     }
     if (totalOverlap() > 0) { finalRepair(); polish(); }
     if (mine.some(r => { const c = contribReal(r, r.cx, r.cy); return c.label > 0 || c.obstacle > 0; })) realRepair();
+    // 大きく逃げたラベルを、重なりゼロを保ったまま既定位置へ寄せ直す。
+    // 優先度の高い島名から先に寄せ、邪魔になる低優先ラベルは逃がす (渦潮が逃げる形を保つ)
+    if (!mine.some(r => { const c = contribReal(r, r.cx, r.cy); return c.label > 0 || c.obstacle > 0; })) {
+      const order = [...mine].sort((a, b) => itemById.get(a.id)!.priority - itemById.get(b.id)!.priority);
+      for (let round = 0; round < 2; round++) {
+        let changed = false;
+        for (const r of order) {
+          // 渦潮は逃げた位置のままにする (島名が元の位置に近く残る形を保つ)
+          if (itemById.get(r.id)!.kind === 'whirlpool') continue;
+          const cur = contribReal(r, r.cx, r.cy);
+          if (cur.label > 0 || cur.obstacle > 0) continue;
+          const cands = scanZeroRealPub(r, 1, 5);
+          if (cands.length && cands[0]!.moved < cur.moved - 0.5) {
+            applyPos(r, cands[0]!.cx, cands[0]!.cy);
+            changed = true;
+            continue;
+          }
+          // 入れ替え寄せ: 近い位置を低優先ラベルが塞いでいる場合は相手を逃がす
+          if (cur.moved <= 20) continue;
+          const myPri = itemById.get(r.id)!.priority;
+          const b = bounds(r);
+          const near: Array<{ cx: number; cy: number; moved: number }> = [];
+          for (let gy = b.minCy; gy <= b.maxCy; gy += 1) {
+            for (let gx = b.minCx; gx <= b.maxCx; gx += 1) {
+              const c = contribReal(r, gx, gy);
+              if (c.obstacle === 0 && c.moved < cur.moved - 0.5) near.push({ cx: gx, cy: gy, moved: c.moved });
+            }
+          }
+          near.sort((a, b2) => a.moved - b2.moved);
+          for (const cand of near.slice(0, 30)) {
+            const blockers = mine.filter(o => o !== r
+              && rectOverlapArea(cand.cx - r.w / 2, cand.cy - r.h / 2, r.w, r.h, o) > 0);
+            if (!blockers.length || blockers.some(o => itemById.get(o.id)!.priority <= myPri)) continue;
+            const saved = mine.map(o => ({ cx: o.cx, cy: o.cy }));
+            applyPos(r, cand.cx, cand.cy);
+            let ok = true;
+            for (const o of blockers) {
+              const oc = scanZeroRealPub(o, 1, 1);
+              if (!oc.length) { ok = false; break; }
+              applyPos(o, oc[0]!.cx, oc[0]!.cy);
+            }
+            if (ok && !mine.some(o => { const c = contribReal(o, o.cx, o.cy); return c.label > 0 || c.obstacle > 0; })) {
+              changed = true;
+              break;
+            }
+            mine.forEach((o, j) => applyPos(o, saved[j]!.cx, saved[j]!.cy));
+          }
+        }
+        if (!changed) break;
+      }
+    }
     mine.forEach(r => {
       const item = itemById.get(r.id)!;
       r.leader = Math.hypot(r.cx - item.defCx, r.cy - item.defCy) > 12;

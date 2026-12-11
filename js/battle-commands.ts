@@ -1330,6 +1330,9 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
       return;
     }
     log(`<span style="color:var(--gold); font-weight:bold;">${escapeHtml(fighter.name)} は ${escapeHtml(rec.fighterName)} の ${escapeHtml(recorded.name)} を まねた！</span>`);
+    // 2026/12/11 追加(新とくぎ3案): まねるの合図(短い構えと音)をまねた技の前に重ねる
+    const mimicModel = (typeof window.findModelFor === 'function') ? window.findModelFor(fighter) : null;
+    if (mimicModel && typeof (window as any).playMimicPose === 'function') (window as any).playMimicPose(mimicModel);
     let mimicTarget = selectedTarget;
     if (recorded.target === 'single' && recorded.targetKind) {
       const alliesNow: Fighter[] = (typeof window.getAllFighters === 'function') ? window.getAllFighters() : [];
@@ -1445,7 +1448,7 @@ async function executeSkillAttackCore(fighter: Fighter, selectedTarget: Fighter 
   if (typeof window.triggerAttackMotion === 'function') {
     // 2026/12/03 追加: 単体の近接わざは相手の前まで近づいて当てる。全体わざは対象を渡さない
     const skillTargetMesh = skill.aoe ? null : ((typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(e) : e.mesh);
-    window.triggerAttackMotion(model, { x: 0, z: -1 }, motionType, { element: skillElement, targetMesh: skillTargetMesh, explosion: !!skill.explosion, chargeRelease: chargeFireMult > 0 });
+    window.triggerAttackMotion(model, { x: 0, z: -1 }, motionType, { element: skillElement, targetMesh: skillTargetMesh, explosion: !!skill.explosion, chargeRelease: chargeFireMult > 0, desperateIntensity: skill.desperate ? Math.max(0, Math.min(1, 1 - (fighter.hp / Math.max(1, fighter.maxHp)))) : 0 });
   }
   // 2カット目 = 技を出す本人と相手を横から追う(集中線つき)
   if (typeof window.cineCut === 'function') {

@@ -379,6 +379,9 @@ interface CoopEvent {
   chargeRelease?: boolean; // 2026/12/11 追加: ため攻撃の解放の再生用
   counter?: boolean; // 2026/12/11 追加: 反撃の再生用
   covered?: boolean; // 2026/12/11 追加: かばって受けた攻撃の再生用(盾の閃光)
+  coveredFromIndex?: number; // 2026/12/11 追加: かばわれた味方の番号(飛び出しの再生用)
+  mimic?: boolean; // 2026/12/11 追加: まねるの合図の再生用
+  desperateIntensity?: number; // 2026/12/11 追加: 背水の一撃の強さ(0〜1、再生用)
   bigAttack?: boolean;
   phase2?: boolean;
   weakness?: string; // 弱点が変わったときの新しい弱点属性
@@ -431,7 +434,7 @@ function coopDamageToFighter(state: CoopBattleState, idx: number, rawDamage: num
   dmg = Math.max(1, dmg);
   r.hp = Math.max(0, r.hp - dmg);
   const actorKind = sourceRef.startsWith('minion') ? 'minion' as const : 'boss' as const;
-  events.push({ kind: 'boss', actor: sourceName, target: r.name, amount: dmg, actorKind, actorRef: sourceRef, targetRef: `ally${recipientIdx}`, targetIndex: recipientIdx, element: coopBossDef(state.bossKey).element, ...(coveredFrom ? { covered: true } : {}), text: coveredFrom ? `${r.name} が ${coveredFrom.name} を かばった！ ${sourceName} の攻撃！ ${r.name} に ${dmg} ダメージ` : `${sourceName} の攻撃！ ${r.name} に ${dmg} ダメージ` });
+  events.push({ kind: 'boss', actor: sourceName, target: r.name, amount: dmg, actorKind, actorRef: sourceRef, targetRef: `ally${recipientIdx}`, targetIndex: recipientIdx, element: coopBossDef(state.bossKey).element, ...(coveredFrom ? { covered: true, coveredFromIndex: idx } : {}), text: coveredFrom ? `${r.name} が ${coveredFrom.name} を かばった！ ${sourceName} の攻撃！ ${r.name} に ${dmg} ダメージ` : `${sourceName} の攻撃！ ${r.name} に ${dmg} ダメージ` });
   if (r.hp <= 0) {
     r.chargingSkill = null;
     r.chargeTarget = undefined;
@@ -757,7 +760,7 @@ function coopApplySkill(state: CoopBattleState, fighterIdx: number, target: stri
   }
   const atkMult = (f.atkBuffTurns && f.atkBuffTurns > 0 && f.atkBuffMult) ? f.atkBuffMult : 1;
   const element = skill.effectElement || f.element;
-  const actorBase = { actorIndex: fighterIdx, actorKind: 'fighter' as const, actorRef: `fighter${fighterIdx}`, skillName: skill.name, element, motion: skill.motion, explosion: !!skill.explosion, actorName: f.name };
+  const actorBase = { actorIndex: fighterIdx, actorKind: 'fighter' as const, actorRef: `fighter${fighterIdx}`, skillName: skill.name, element, motion: skill.motion, explosion: !!skill.explosion, actorName: f.name, ...(skill.desperate ? { desperateIntensity: Math.max(0, Math.min(1, 1 - (f.maxHp > 0 ? f.hp / f.maxHp : 1))) } : {}) };
   const mpCost = opts?.chargeFire ? 0 : (skill.mpCost || 0);
   // 2026/12/10 修正(回復技のMP無駄): 実行時点で対象が無効ならMPを消費しない。
   // 別の味方への自動振り替えはしない(通常戦闘・PvPと同じ)。
@@ -794,7 +797,7 @@ function coopApplySkill(state: CoopBattleState, fighterIdx: number, target: stri
     return;
   }
   if (mimicFrom) {
-    events.push({ kind: 'info', actor: f.name, ...actorBase, text: `${f.name} は ${mimicFrom} の ${skill.name} を まねた！` });
+    events.push({ kind: 'info', actor: f.name, ...actorBase, mimic: true, text: `${f.name} は ${mimicFrom} の ${skill.name} を まねた！` });
   }
   f.mp -= mpCost;
   // まねるの記録(必殺・復活系・ため攻撃・まねる自体は記録しない)
@@ -4024,6 +4027,15 @@ async function coopPlayEvent(ev: CoopEvent, postState: CoopBattleState): Promise
     await coopPlaySummon(ev);
     return;
   }
+  if (ev.mimic) {
+    const fighter = coopFighterAt(ev.actorIndex);
+    const model = (fighter && typeof w.findModelFor === 'function') ? w.findModelFor(fighter) : null;
+    if (model && typeof w.playMimicPose === 'function') w.playMimicPose(model);
+    coopLog(ev.text);
+    coopUpdateInfoBar();
+    await coopWait(460);
+    return;
+  }
   if (ev.fighterChargeStart) {
     const fighter = coopFighterAt(ev.actorIndex);
     const model = (fighter && typeof w.findModelFor === 'function') ? w.findModelFor(fighter) : null;
@@ -4090,7 +4102,7 @@ async function coopPlayFighterAttack(ev: CoopEvent): Promise<void> {
   } else {
     if (ev.chargeRelease && model && typeof w.setChargeGlow === 'function') w.setChargeGlow(model, false);
     if (typeof w.triggerAttackMotion === 'function') {
-      w.triggerAttackMotion(model, { x: 0, z: -1 }, motionType, { element: ev.element || null, targetMesh, explosion: !!ev.explosion, chargeRelease: !!ev.chargeRelease });
+      w.triggerAttackMotion(model, { x: 0, z: -1 }, motionType, { element: ev.element || null, targetMesh, explosion: !!ev.explosion, chargeRelease: !!ev.chargeRelease, desperateIntensity: ev.desperateIntensity || 0 });
     }
     await coopWait(timing.strikeDelayMs);
   }
@@ -4134,6 +4146,11 @@ async function coopPlayEnemyAttack(ev: CoopEvent): Promise<void> {
   const mesh = (typeof w.enemyMeshFor === 'function') ? w.enemyMeshFor(enemy) : null;
   const allyModel = (typeof w.findModelFor === 'function') ? w.findModelFor(fighter) : null;
   if (typeof w.setBattleCameraMode === 'function') w.setBattleCameraMode('action');
+  if (ev.covered && allyModel && typeof w.playCoverStepMotion === 'function') {
+    const coveredFighter = (typeof ev.coveredFromIndex === 'number') ? coopFighterAt(ev.coveredFromIndex) : null;
+    const coveredModel = (coveredFighter && typeof w.findModelFor === 'function') ? w.findModelFor(coveredFighter) : null;
+    w.playCoverStepMotion(allyModel, coveredModel);
+  }
   if (typeof w.logAction === 'function') w.logAction(enemy.type.name, 'こうげき', fighter.name);
   // 2026/12/09 変更: ボス・しもべの通常攻撃も、そのキャラの得意な動きを使う
   const enemyMotion = typeof w.resolveCharacterNormalMotion === 'function' ? w.resolveCharacterNormalMotion(enemy) : 'normal';

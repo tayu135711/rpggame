@@ -3740,6 +3740,7 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
   } else if (skill && skill.mimic) {
     const rec = (battleState as any)?.lastArenaEnemySkill;
     arenaSkill = (rec && rec.skill) ? rec.skill : null;
+    if (arenaSkill) (e as any)._arenaMimic = true;
   } else if (skill && skill.nutritionGain) {
     arenaSkill = null;
   }
@@ -3800,6 +3801,11 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
       (e as any).chargingSkill = null;
       if (mesh && typeof (window as any).setChargeGlow === 'function') (window as any).setChargeGlow(mesh, false);
     }
+    // 2026/12/11 追加(新とくぎ3案): まねるの合図(短い構えと音)
+    if ((e as any)._arenaMimic) {
+      (e as any)._arenaMimic = false;
+      if (mesh && typeof (window as any).playMimicPose === 'function') (window as any).playMimicPose(mesh);
+    }
   }
 
   // 2026/12/09 追加(みんなと対戦の体験): 行動前に少し間を入れて、
@@ -3824,6 +3830,7 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
       log(`<span style="color:var(--blue); font-weight:bold;">${escapeHtml(coverer.name)} が ${escapeHtml(arenaCoveredFrom.name)} を かばった！</span>`);
       const coverModel = findModelFor(coverer);
       if (coverModel && typeof (window as any).flashStanceShield === 'function') (window as any).flashStanceShield(coverModel);
+      if (coverModel && typeof (window as any).playCoverStepMotion === 'function') (window as any).playCoverStepMotion(coverModel, findModelFor(arenaCoveredFrom));
     }
   }
 
@@ -3903,9 +3910,9 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
       if (typeof window.maybeUrchinThornCounterOnAllyHit === 'function') window.maybeUrchinThornCounterOnAllyHit(target, e);
     }
   };
-  const strikeMotion = async (motionUsed: string, targetModel: any, element: string, explosion: boolean = false, chargeRelease: boolean = false): Promise<void> => {
+  const strikeMotion = async (motionUsed: string, targetModel: any, element: string, explosion: boolean = false, chargeRelease: boolean = false, desperateIntensity: number = 0): Promise<void> => {
     if (typeof window.triggerAttackMotion === 'function') {
-      window.triggerAttackMotion(mesh, { x: 0, z: 1 }, motionUsed, { element, targetMesh: targetModel, explosion, chargeRelease });
+      window.triggerAttackMotion(mesh, { x: 0, z: 1 }, motionUsed, { element, targetMesh: targetModel, explosion, chargeRelease, desperateIntensity });
     }
     const totalMotionMs = (typeof window.getAttackMotionDuration === 'function')
       ? window.getAttackMotionDuration(motionUsed, true) : 1150;
@@ -4116,7 +4123,7 @@ async function performArenaEnemyAction(e: BattleEnemy, alive: Fighter[]): Promis
   // attack / debuff(ダメージ付きデバフもここで処理する)
   const targets = skill.aoe ? alive.slice() : [primaryTarget];
   const motionUsed = (typeof skill.motion === 'string' && skill.motion) ? skill.motion : 'normal';
-  await strikeMotion(motionUsed, findModelFor(primaryTarget), skillElement, !!(skill as any).explosion, arenaChargeFire);
+  await strikeMotion(motionUsed, findModelFor(primaryTarget), skillElement, !!(skill as any).explosion, arenaChargeFire, skill.desperate ? Math.max(0, Math.min(1, 1 - (e.hp / Math.max(1, e.maxHp)))) : 0);
   if (!battleState) return;
   const hasDamage = typeof skill.dmgMult === 'number' && skill.dmgMult > 0;
   // 2026/12/11 追加(キャラ強さ調整): 背水の一撃・ため攻撃の倍率
@@ -4437,6 +4444,10 @@ async function performEnemyActionCore(e: BattleEnemy): Promise<void> {
     }
   }
   const targetModel = findModelFor(target);
+  // 2026/12/11 追加(新とくぎ3案): かばうの飛び出し(攻撃の予兆に重ねる)
+  if (coverApplied && coveredFrom && targetModel && typeof (window as any).playCoverStepMotion === 'function') {
+    (window as any).playCoverStepMotion(targetModel, findModelFor(coveredFrom));
+  }
   const mesh        = (typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(e) : e.mesh;
   // 2026/12/03 修正(cn): 技の抽選をカメラの決定より前に移した。
   // 従来はカメラを決めたあとに抽選していたため、通常攻撃かどうかが分からないまま

@@ -476,7 +476,8 @@ function resolvePvpRound(
     }
     const target = teamFor(targetSide).fighters[recipientIdx]!;
     if (covered) {
-      events.push({ type: 'buff', side: targetSide, fighterIdx: recipientIdx, stat: 'cover', moveName: 'かばう' });
+      // targetIdx は かばわれた味方の番号(飛び出しの再生用)
+      events.push({ type: 'buff', side: targetSide, fighterIdx: recipientIdx, targetIdx, stat: 'cover', moveName: 'かばう' });
     }
     const baseDamage = Math.max(1, Math.round(actor.atk + random() * 5));
     const affinity = skill ? pvpAffinity(skill.element, target.element) : 1;

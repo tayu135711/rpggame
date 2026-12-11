@@ -515,6 +515,16 @@ const SFX: Record<string, (...args: any[]) => void> = {
     sweep(1400, 500, 0.09, 'sawtooth', 0.1);
     beep(2093, 0.06, 'triangle', 0.08, 0.02);
   },
+  // 2026/12/11 追加: まねるの合図音(短い2音)と背水の一撃の着弾音(HPが低いほど強い)
+  mimicCopy() {
+    beep(784, 0.07, 'triangle', 0.09);
+    beep(1175, 0.09, 'triangle', 0.1, 0.08);
+  },
+  desperateStrike(intensity: number = 0) {
+    const inten = Math.max(0, Math.min(1, intensity));
+    sweep(300 + inten * 300, 900 + inten * 700, 0.1, 'sawtooth', 0.08 + inten * 0.07);
+    noiseBurst(0.12 + inten * 0.1, 1800, 700, 'bandpass', 0.07 + inten * 0.06);
+  },
   evolve()      { [330, 415, 523, 659, 880].forEach((f, i) => beep(f, 0.15, 'triangle', 0.2, i * 0.09)); },
 
   // 2026/12/11 調整(音の仕上げ): coins1は実測-23.1 LUFSで他のSE(-16.4前後)より約7dB小さかったため持ち上げた

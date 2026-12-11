@@ -616,7 +616,7 @@ check('対戦の技モーションが相手側へも伝わる', roomSrc.includes
   const cmdSrc = read('js/battle-commands.ts');
   check('味方のため開始と解放が配線される', cmdSrc.includes('playChargeStartMotion(chargeModel, skillElement)') && cmdSrc.includes('chargeRelease: chargeFireMult > 0'));
   const uiSrc = read('js/battle-ui.ts');
-  check('アリーナ敵のため開始と解放が配線される', uiSrc.includes('playChargeStartMotion(mesh, skillElement)') && uiSrc.includes('arenaChargeFire);'));
+  check('アリーナ敵のため開始と解放が配線される', uiSrc.includes('playChargeStartMotion(mesh, skillElement)') && uiSrc.includes('arenaChargeFire,'));
   const partySrc = read('js/party.ts');
   check('反撃の構えと装備反撃で反撃モーションが出る', (partySrc.match(/playCounterMotion\(/g) || []).length >= 3);
   const coopSrc = read('js/coop-battle.ts');
@@ -626,6 +626,12 @@ check('対戦の技モーションが相手側へも伝わる', roomSrc.includes
   check('構え中: かばうと反撃の構えで盾が出る', fxSrc2.includes("stanceGlowDesiredKind") && fxSrc2.includes("(entity.coverTurns || 0) > 0") && fxSrc2.includes("(entity.counterStanceTurns || 0) > 0"));
   check('かばう: 受け止めた瞬間に盾が閃光する', uiSrc.includes('flashStanceShield(targetModel)') && partySrc.includes('flashStanceShield(coverMesh)'));
   check('協力・対戦の構え表示が再生側へ伝わる', coopSrc.includes('setStanceGlow(model, stanceKind, fighter, -1)') && coopSrc.includes('ev.covered') && roomSrc.includes('pvpRefreshStanceGlows()') && roomSrc.includes("event.moveName === 'かばう'"));
+  check('まねる: 合図の構えと音がある', fxSrc2.includes('window.playMimicPose = playMimicPose') && fxSrc2.includes('updateMimicPoseForMesh(mesh)') && audioSrc.includes('mimicCopy()'));
+  check('まねる: 4経路で合図が出る', cmdSrc.includes('playMimicPose(mimicModel)') && uiSrc.includes('playMimicPose(mesh)') && coopSrc.includes('ev.mimic') && roomSrc.includes('pvpMimic'));
+  check('背水: HP割合で光が強くなる重ね演出がある', fxSrc2.includes('spawnDesperateBurstFX') && fxSrc2.includes('a.desperateIntensity') && audioSrc.includes('desperateStrike('));
+  check('背水: 4経路で強さが渡る', cmdSrc.includes('desperateIntensity: skill.desperate') && uiSrc.includes('desperateIntensity') && coopSrc.includes('desperateIntensity: ev.desperateIntensity') && roomSrc.includes('desperateIntensity: (pvpSkill as any)?.desperate'));
+  check('かばう: 飛び出しの動きがある', fxSrc2.includes('window.playCoverStepMotion = playCoverStepMotion') && fxSrc2.includes('updateCoverStepForMesh(mesh)'));
+  check('かばう: 4経路で飛び出す', uiSrc.includes('playCoverStepMotion(targetModel') && partySrc.includes('playCoverStepMotion(coverMesh') && coopSrc.includes('coveredFromIndex') && roomSrc.includes('playCoverStepMotion(stanceModel'));
 }
 
 console.log(`\ncharacter motion profiles test: ${passed} passed, ${failed} failed`);

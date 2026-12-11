@@ -86,6 +86,46 @@ function makeSandbox(extra) {
   check('家具全種所持済みはコイン置換', sb.__api.onlineApplyArenaReward({ milestoneWins: 24, type: 'furniture' }).includes('コイン500') && sb.window.coins === 600);
 }
 
+// 2026/12/11 修正(条件漏れ): 隠しの家具と未到達の節目家具はアリーナ抽選に入らない
+{
+  const sb = makeSandbox({
+    DECORATION_ITEM_DEFS: [
+      { key: 'creamsofa', label: 'クリームのソファ', source: 'hidden' },
+      { key: 'lookout', label: 'みはらし台', source: 'shop', unlockStage: 13 },
+      { key: 'bench', label: 'ベンチ', source: 'shop' },
+    ],
+    STAGES: [{ no: 13, unlocked: false }],
+    hasDecorationKind: () => false,
+    grantDecorationItem: (k) => { sb.grantedFurniture = k; return true; },
+  });
+  let ok = true;
+  for (let i = 0; i < 30; i++) {
+    sb.__api.onlineApplyArenaReward({ milestoneWins: 12 + i, type: 'furniture' });
+    if (sb.grantedFurniture !== 'bench') { ok = false; break; }
+  }
+  check('隠し家具・未到達の節目家具は抽選に入らない', ok, String(sb.grantedFurniture));
+}
+{
+  const sb = makeSandbox({
+    DECORATION_ITEM_DEFS: [
+      { key: 'lookout', label: 'みはらし台', source: 'shop', unlockStage: 13 },
+    ],
+    STAGES: [{ no: 13, unlocked: true }],
+    hasDecorationKind: () => false,
+    grantDecorationItem: (k) => { sb.grantedFurniture = k; return true; },
+  });
+  check('到達済みの節目家具は抽選に入る', sb.__api.onlineApplyArenaReward({ milestoneWins: 12, type: 'furniture' }) === '家具「みはらし台」' && sb.grantedFurniture === 'lookout');
+}
+{
+  // 隠し家具しか残っていない場合はコイン置換になる(隠しを先取りできない)
+  const sb = makeSandbox({
+    DECORATION_ITEM_DEFS: [{ key: 'creamsofa', label: 'クリームのソファ', source: 'hidden' }],
+    hasDecorationKind: () => false,
+    grantDecorationItem: () => true,
+  });
+  check('隠し家具だけならコイン置換', sb.__api.onlineApplyArenaReward({ milestoneWins: 12, type: 'furniture' }).includes('コイン500') && sb.window.coins === 600);
+}
+
 {
   const sb = makeSandbox({
     BOSS_STAR5_DROP_TABLE: { 'テストボス': {} },

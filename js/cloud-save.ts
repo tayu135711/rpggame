@@ -394,6 +394,22 @@ async function cloudSyncNow(force = false): Promise<void> {
           if (cloudState.dirty) cloudScheduleSync(500);
           return;
         }
+        // 2026/12/11 追加(実機報告対策): 文字列は違っても実質差が無い
+        // (保存時刻などのメタデータだけの差)場合は競合にしない。
+        // この端末の方が新しければ revision を合わせ直して送り直し、
+        // 保存された続きの方が新しければ選択画面側の自動採用に回す。
+        if (current.status === 200 && typeof current.body.saveData === 'string'
+          && cloudSavesSubstantivelyEqual(current.body.saveData, saveData)) {
+          const curSummary = cloudSummarizeSave(current.body.saveData);
+          const mySummary = cloudSummarizeSave(saveData);
+          if (!curSummary || !mySummary || mySummary.savedAt >= curSummary.savedAt) {
+            cloudState.lastRevision = Number(current.body.revision) || cloudState.lastRevision;
+            cloudState.dirty = true;
+            cloudSaveState(cloudState);
+            cloudScheduleSync(300);
+            return;
+          }
+        }
       } catch (err) { /* 確認できなければ従来どおり競合として扱う */ }
       cloudConflictPending = true;
       if (cloudSyncTimer !== null) { window.clearTimeout(cloudSyncTimer); cloudSyncTimer = null; }
@@ -648,8 +664,21 @@ async function cloudVerifyServerAdopt(): Promise<void> {
     }
     const localSummary = cloudSummarizeSave(localSave, Number(localStorage.getItem(`${SAVE_KEY}_savedAt`) || 0));
     const serverSummary = cloudSummarizeSave(serverSave);
+    // 2026/12/11 追加(実機報告対策): 実質差が無い(メタデータだけの差)場合は
+    // 競合にしない。この端末の方が新しければガードを解いて通常同期へ戻し、
+    // 保存された続きの方が新しければ取り込み直し(下の分岐)に回す。
+    const substantivelyEqual = cloudSavesSubstantivelyEqual(localSave, serverSave);
+    if (substantivelyEqual && localSummary && serverSummary && localSummary.savedAt >= serverSummary.savedAt) {
+      cloudClearServerAdoptPending();
+      cloudState.lastRevision = serverRevision;
+      cloudState.dirty = true;
+      cloudSaveState(cloudState);
+      await cloudSyncNow(true);
+      return;
+    }
     const localHash = cloudSaveFingerprint(localSave);
-    const isStaleRewrite = !!localHash && localHash === cloudState.serverAdoptStaleHash;
+    const isStaleRewrite = (!!localHash && localHash === cloudState.serverAdoptStaleHash)
+      || (substantivelyEqual && !!localSummary && !!serverSummary && serverSummary.savedAt > localSummary.savedAt);
     // 進行度(到達ステージ・証・レベル)が取り込んだセーブより後退している
     // ものは、古い状態の書き戻しとみなす。コインだけの増減では判定しない
     const progressBehind = !!(localSummary && serverSummary) && (
@@ -675,7 +704,7 @@ async function cloudVerifyServerAdopt(): Promise<void> {
       cloudSetStatus('adopt-pending');
       // 再読み込みの離脱時オートセーブで古い状態を書き戻さない
       (window as any).__kuutabiSuppressSaveForAdoptReload = true;
-      showToast('サーバーの続きを読み込みました。再読み込みします……');
+      showToast('保存された続きを読み込みました。再読み込みします……');
       window.setTimeout(() => window.location.reload(), 800);
       return;
     }
@@ -728,7 +757,7 @@ async function cloudRetryRedeemAdopt(showDialogOnFailure = true): Promise<boolea
       return true;
     }
     if (result === 'no-save') {
-      showToast('サーバーに セーブが 見つかりませんでした。この端末のセーブで 続けます');
+      showToast('保存された続きが 見つかりませんでした。この端末のセーブで 続けます');
       return true;
     }
     if (result === 'cancelled') {
@@ -754,7 +783,7 @@ function cloudShowRedeemAdoptRetryDialog(): void {
   cloudRedeemAdoptDialogOpen = true;
   const opened = openConfirmDialog({
     id: 'cloud-save-redeem-adopt-retry',
-    message: '引き継ぎは完了しましたが、セーブの読み込みに失敗しました。\n通信を確認して、「もう一度読み込む」を押してください。\n読み込みが終わるまで、サーバーのセーブは上書きされません。',
+    message: '引き継ぎは完了しましたが、セーブの読み込みに失敗しました。\n通信を確認して、「もう一度読み込む」を押してください。\n読み込みが終わるまで、保存された続きは上書きされません。',
     yesLabel: 'もう一度読み込む',
     noLabel: 'あとで',
     onYes: () => { cloudRedeemAdoptDialogOpen = false; void cloudRetryRedeemAdopt(); },
@@ -770,7 +799,13 @@ function cloudShowRedeemAdoptRetryDialog(): void {
 
 // 2026/12/09 作り直し: セーブが食い違うとき、両方の内容を比べて選べる専用モーダル。
 // 競合判定と保存の仕組みは変えず、表示と選択の分かりやすさだけを直す。
-interface CloudSaveSummary { savedAt: number; maxStage: number; level: number; coins: number; proofs: number; }
+interface CloudSaveSummary {
+  savedAt: number; maxStage: number; level: number; coins: number; proofs: number;
+  // 2026/12/11 追加(実機報告対策): 表示5項目が同じでも実質差がある場合に、
+  // 違う項目をカードへ出すための追加材料。
+  diamonds: number; partyCount: number; partyLevelSum: number;
+  boxCount: number; chestCount: number; stamina: number;
+}
 
 function cloudSummarizeSave(saveData: string | null, fallbackSavedAt = 0): CloudSaveSummary | null {
   if (!saveData) return null;
@@ -779,16 +814,92 @@ function cloudSummarizeSave(saveData: string | null, fallbackSavedAt = 0): Cloud
     if (!d || typeof d !== 'object') return null;
     const stages = Array.isArray(d.stages) ? d.stages : [];
     const maxStage = stages.reduce((m: number, st: any) => (st && st.unlocked && typeof st.no === 'number' ? Math.max(m, st.no) : m), 0);
+    const party = Array.isArray(d.party) ? d.party : [];
     return {
       savedAt: typeof d.savedAt === 'number' ? d.savedAt : fallbackSavedAt,
       maxStage,
       level: d.trainer && typeof d.trainer.level === 'number' ? d.trainer.level : 0,
       coins: typeof d.coins === 'number' ? d.coins : 0,
       proofs: typeof d.stageProofs === 'number' ? d.stageProofs : 0,
+      diamonds: typeof d.diamonds === 'number' ? d.diamonds : 0,
+      partyCount: party.length,
+      partyLevelSum: party.reduce((s: number, m: any) => s + (m && typeof m.level === 'number' ? m.level : 0), 0),
+      boxCount: Array.isArray(d.box) ? d.box.length : 0,
+      chestCount: Array.isArray(d.openedChests) ? d.openedChests.length : 0,
+      stamina: typeof d.stamina === 'number' ? d.stamina : 0,
     };
   } catch (err) {
     return null;
   }
+}
+
+/**
+ * 2026/12/11 追加(実機報告対策): 「実質差が無い」判定のための正規化比較。
+ * 保存のたびに変わるメタデータ(savedAt/updatedAt/胃袋の回復時刻)と
+ * 形式の版数(version)は除き、v4→v5移行で補われる項目は欠けていれば
+ * 補った形にそろえる。魚の傷み(ageMs)は時間経過で進むため0にそろえる。
+ * それ以外の項目(進行・所持・仲間・記録など)がすべて一致する場合だけ
+ * 実質差が無いとみなし、選択ダイアログを出さず新しい方を自動採用する。
+ * 判定に使う項目は test_cloud_save.js で固定する。
+ */
+const CLOUD_SAVE_METADATA_KEYS = ['savedAt', 'updatedAt', 'lastStaminaTick', 'version'];
+const CLOUD_SAVE_FILL_DEFAULTS: Record<string, unknown> = {
+  // save.ts migrateSaveData の v3→v4 / v4→v5 補完とそろえる
+  festivalFruitsConverted: true,
+  claimedPresentIds: [],
+  claimedArenaRewardMilestones: [],
+  signatureEquipInventory: [],
+  signatureEquipObtained: [],
+  brokenCrackedWalls: [],
+  stage12SolvedRooms: [],
+  loginBonusCyclesCompleted: 0,
+  seenShopAssortmentTier: 0,
+  decoHpBonusApplied: 0,
+  decoAtkBonusApplied: 0,
+  decoMpBonusApplied: 0,
+  dexCompletedAt: null,
+};
+
+function cloudStableStringify(value: unknown): string {
+  if (value === null || typeof value !== 'object') return JSON.stringify(value) ?? 'null';
+  if (Array.isArray(value)) return `[${value.map(cloudStableStringify).join(',')}]`;
+  const obj = value as Record<string, unknown>;
+  const keys = Object.keys(obj).sort();
+  return `{${keys.map((k) => `${JSON.stringify(k)}:${cloudStableStringify(obj[k])}`).join(',')}}`;
+}
+
+function cloudCanonicalSave(saveData: string | null): string | null {
+  if (!saveData) return null;
+  try {
+    const parsed = JSON.parse(saveData);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+    const d: Record<string, unknown> = { ...parsed };
+    for (const k of CLOUD_SAVE_METADATA_KEYS) delete d[k];
+    for (const [k, v] of Object.entries(CLOUD_SAVE_FILL_DEFAULTS)) {
+      if (d[k] === undefined) d[k] = v;
+    }
+    // 空の入れ物は「無い」と同じ意味として落とす(旧セーブの欠けた項目との一致用)
+    for (const k of Object.keys(d)) {
+      const v = d[k];
+      if (v === null || v === '' || (Array.isArray(v) && v.length === 0)
+        || (typeof v === 'object' && !Array.isArray(v) && Object.keys(v as object).length === 0)) {
+        delete d[k];
+      }
+    }
+    // 魚の傷みは時間経過で進むため、比較では0にそろえる(新しい方を採用すれば実値は保たれる)
+    if (Array.isArray(d.fishStock)) {
+      d.fishStock = (d.fishStock as any[]).map((f) => (f && typeof f === 'object' ? { ...f, ageMs: 0 } : f));
+    }
+    return cloudStableStringify(d);
+  } catch (err) {
+    return null;
+  }
+}
+
+function cloudSavesSubstantivelyEqual(a: string | null, b: string | null): boolean {
+  const ca = cloudCanonicalSave(a);
+  const cb = cloudCanonicalSave(b);
+  return ca !== null && cb !== null && ca === cb;
 }
 
 /** 進行度の比較用スコア。到達ステージと証を主、レベルとコインを従にする。 */
@@ -798,7 +909,7 @@ function cloudProgressScore(s: CloudSaveSummary): number {
 
 function cloudProgressLine(s: CloudSaveSummary): string {
   const stage = s.maxStage > 0 ? `ステージ${s.maxStage}まで` : 'はじめの島';
-  return `${stage}／証${s.proofs}個／Lv ${s.level > 0 ? s.level : '不明'}／コイン ${s.coins}／最終セーブ ${cloudFormatSaveTime(s.savedAt)}`;
+  return `${stage}／証${s.proofs}個／Lv ${s.level > 0 ? s.level : '不明'}／コイン${s.coins}／最終セーブ ${cloudFormatSaveTime(s.savedAt)}`;
 }
 
 /**
@@ -810,8 +921,8 @@ function cloudConfirmAdoptBehindSave(serverSummary: CloudSaveSummary, localSumma
     if (typeof openConfirmDialog !== 'function') { resolve(false); return; }
     const opened = openConfirmDialog({
       id: 'cloud-save-adopt-behind-confirm',
-      message: `サーバーのセーブは、この端末のセーブより進んでいないようです。\nサーバー： ${cloudProgressLine(serverSummary)}\nこの端末： ${cloudProgressLine(localSummary)}\n「サーバーのセーブを読み込む」を押すと、この端末の続きは遊べなくなります。`,
-      yesLabel: 'サーバーのセーブを読み込む',
+      message: `保存された続きは、この端末のセーブより進んでいないようです。\n保存された続き: ${cloudProgressLine(serverSummary)}\nこの端末: ${cloudProgressLine(localSummary)}\n「保存された続きを読み込む」を押すと、この端末の続きは、保存の記録として残ります。`,
+      yesLabel: '保存された続きを読み込む',
       noLabel: 'やめる',
       initialFocus: 'no',
       keyboardFollowsFocus: true, // 2026/12/10 誤タップ点検: 取り返しのつかない確認は「やめる」側を初期選択にし、決定キーもフォーカス側を実行する
@@ -826,6 +937,13 @@ function cloudFormatSaveTime(ts: number): string {
   if (!ts) return '不明';
   const d = new Date(ts);
   return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+/** 競合カード用。秒差で見分けられるよう秒まで出す(2026/12/11 実機報告対策)。 */
+function cloudFormatSaveTimeWithSeconds(ts: number): string {
+  if (!ts) return '不明';
+  const d = new Date(ts);
+  return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`;
 }
 
 let cloudConflictDialogOpen = false;
@@ -857,7 +975,7 @@ async function cloudShowConflictDialog(notice?: string): Promise<void> {
       cloudSetStatus('conflict');
       const modal = cloudBuildModal('セーブの更新が必要です');
       const desc = document.createElement('p');
-      desc.textContent = '新しいバージョンのセーブです。ゲームを更新してください。サーバーのセーブは新しいバージョンで保存されているため、この端末では読み込めません。同期は止まっています。この端末のセーブでそのまま遊べます。';
+      desc.textContent = '新しいバージョンのセーブです。ゲームを更新してください。保存された続きは新しいバージョンで保存されているため、この端末では読み込めません。同期は止まっています。この端末のセーブでそのまま遊べます。';
       desc.style.cssText = 'font-size:14px;line-height:1.6;margin:0 0 12px;';
       modal.body.append(desc);
       modal.body.append(cloudModalButton('とじる', () => {
@@ -868,6 +986,33 @@ async function cloudShowConflictDialog(notice?: string): Promise<void> {
     }
 
     const both = !!(localSummary && serverSummary);
+
+    // 2026/12/11 追加(実機報告対策): 実質差が無い(保存時刻などの
+    // メタデータだけの差)場合は、選択を迫らず新しい方を自動採用する。
+    // 自動採用に失敗したら従来の選択モーダルへ落とす。
+    if (both && serverSaveData && cloudSavesSubstantivelyEqual(cloudLocalSaveData(), serverSaveData)) {
+      if (serverSummary!.savedAt >= localSummary!.savedAt) {
+        cloudMarkServerAdoptPending(serverRevision ?? 0, cloudLocalSaveData());
+        if (typeof (window as any).showLoadingOverlay === 'function') (window as any).showLoadingOverlay('読み込み中……');
+        const adoptResult = await cloudAdoptCloudSaveDetailed({ alreadyCompared: true, reloadAfter: true });
+        if (adoptResult === 'adopted' || adoptResult === 'no-save') {
+          cloudConflictDialogOpen = false;
+          showToast('保存された続きを読み込みました。再読み込みします……');
+          window.setTimeout(() => window.location.reload(), 800);
+          return;
+        }
+        if (typeof (window as any).hideLoadingOverlay === 'function') (window as any).hideLoadingOverlay();
+        cloudClearServerAdoptPending();
+      } else {
+        await cloudForceOverwrite();
+        if (cloudStatus === 'synced') {
+          cloudConflictDialogOpen = false;
+          return;
+        }
+      }
+      cloudConflictPending = true;
+      cloudSetStatus('conflict');
+    }
 
     // 2026/12/09 追加(実機事故対策): 片方が未プレイの初期セーブでもう片方に
     // 進行がある場合は、選ばせず進んでいる方を自動採用する(ユーザー指摘)。
@@ -883,7 +1028,7 @@ async function cloudShowConflictDialog(notice?: string): Promise<void> {
         const adoptResult = await cloudAdoptCloudSaveDetailed({ alreadyCompared: true, reloadAfter: true });
         if (adoptResult === 'adopted' || adoptResult === 'no-save') {
           cloudConflictDialogOpen = false;
-          showToast('サーバーの続きを読み込みました。再読み込みします……');
+          showToast('保存された続きを読み込みました。再読み込みします……');
           window.setTimeout(() => window.location.reload(), 800);
           return;
         }
@@ -891,7 +1036,7 @@ async function cloudShowConflictDialog(notice?: string): Promise<void> {
         cloudClearServerAdoptPending();
         cloudConflictPending = true;
         cloudSetStatus('conflict');
-        showToast('サーバーの続きを読み込めませんでした。通信を確認して、もう一度お試しください');
+        showToast('保存された続きを読み込めませんでした。通信を確認して、もう一度お試しください');
       } else if (serverUnplayed && !localUnplayed) {
         await cloudForceOverwrite();
         if (cloudStatus === 'synced') {
@@ -906,21 +1051,38 @@ async function cloudShowConflictDialog(notice?: string): Promise<void> {
 
     const newerSide = both ? (localSummary!.savedAt === serverSummary!.savedAt ? null : (localSummary!.savedAt > serverSummary!.savedAt ? 'local' : 'server')) : null;
     const aheadSide = both ? (localSummary!.maxStage === serverSummary!.maxStage ? null : (localSummary!.maxStage > serverSummary!.maxStage ? 'local' : 'server')) : null;
-    // 表示項目がすべて一致する場合は「新しい」を付けず、おすすめは同期済みのサーバー側にする
-    const summariesEqual = both
-      && localSummary!.savedAt === serverSummary!.savedAt
-      && localSummary!.maxStage === serverSummary!.maxStage
-      && localSummary!.level === serverSummary!.level
-      && localSummary!.proofs === serverSummary!.proofs
-      && localSummary!.coins === serverSummary!.coins;
-    // おすすめ: 到達ステージが大きい方、同じなら最終セーブが新しい方。表示が一致するときはサーバー側
+    // カードに出す項目。ちがう項目は目立たせて、選ぶ理由が分かるようにする
+    // (2026/12/11 実機報告対策)。最終セーブは秒まで出す。
+    interface ConflictRow { label: string; local: string; server: string; }
+    const conflictRows: ConflictRow[] = both ? [
+      { label: '最終セーブ', local: cloudFormatSaveTimeWithSeconds(localSummary!.savedAt), server: cloudFormatSaveTimeWithSeconds(serverSummary!.savedAt) },
+      { label: '到達ステージ', local: localSummary!.maxStage > 0 ? `ステージ${localSummary!.maxStage}まで` : 'はじめの島', server: serverSummary!.maxStage > 0 ? `ステージ${serverSummary!.maxStage}まで` : 'はじめの島' },
+      { label: '主人公のレベル', local: localSummary!.level > 0 ? `Lv ${localSummary!.level}` : '不明', server: serverSummary!.level > 0 ? `Lv ${serverSummary!.level}` : '不明' },
+      { label: '証の数', local: `${localSummary!.proofs}`, server: `${serverSummary!.proofs}` },
+      { label: 'コイン', local: `${localSummary!.coins}`, server: `${serverSummary!.coins}` },
+      { label: 'ダイヤ', local: `${localSummary!.diamonds}`, server: `${serverSummary!.diamonds}` },
+      { label: 'パーティ', local: `${localSummary!.partyCount}体（合計Lv ${localSummary!.partyLevelSum}）`, server: `${serverSummary!.partyCount}体（合計Lv ${serverSummary!.partyLevelSum}）` },
+      { label: 'ボックスの数', local: `${localSummary!.boxCount}体`, server: `${serverSummary!.boxCount}体` },
+      { label: '開けた宝箱', local: `${localSummary!.chestCount}個`, server: `${serverSummary!.chestCount}個` },
+      { label: '胃袋', local: `${localSummary!.stamina}`, server: `${serverSummary!.stamina}` },
+    ] : [];
+    // 基本5項目は常に出し、追加項目はちがうときだけ出す
+    const visibleRows = conflictRows.filter((r, i) => i < 5 || r.local !== r.server);
+    const anyRowDiffers = visibleRows.some((r) => r.local !== r.server);
+    // 表示項目がすべて一致する場合は「新しい」を付けず、おすすめは保存済みの続きにする
+    const summariesEqual = both && !anyRowDiffers;
+    // おすすめ: 到達ステージが大きい方、同じなら最終セーブが新しい方。
+    // どちらも同じなら進行度スコア、最後は保存済みの続きをすすめる
     const recommended: 'local' | 'server' | null = both
-      ? (summariesEqual ? 'server' : (aheadSide ?? newerSide))
+      ? (summariesEqual
+        ? 'server'
+        : (aheadSide ?? newerSide
+          ?? (cloudProgressScore(localSummary!) > cloudProgressScore(serverSummary!) ? 'local' : 'server')))
       : null;
 
     const modal = cloudBuildModal('どちらの続きから遊びますか？');
     const desc = document.createElement('p');
-    desc.textContent = 'この端末とサーバーで、セーブの内容がちがいます。「この端末の続きから遊ぶ」か「サーバーの続きから遊ぶ」を選んでください。';
+    desc.textContent = 'この端末と、保存されている続きで、内容がちがいます。遊びたい方を選んでください。';
     desc.style.cssText = 'font-size:14px;line-height:1.6;margin:0 0 12px;';
     modal.body.append(desc);
     if (notice) {
@@ -956,18 +1118,24 @@ async function cloudShowConflictDialog(notice?: string): Promise<void> {
         }
         card.append(badgeEl);
       }
-      const rows: [string, string][] = summary ? [
-        ['最終セーブ', cloudFormatSaveTime(summary.savedAt)],
-        ['到達ステージ', summary.maxStage > 0 ? `ステージ${summary.maxStage}まで` : 'はじめの島'],
-        ['主人公のレベル', summary.level > 0 ? `Lv ${summary.level}` : '不明'],
-        ['証の数', `${summary.proofs}`],
-        ['コイン', `${summary.coins}`],
-      ] : [['内容', '確認できませんでした']];
-      for (const [k, v] of rows) {
+      const rows: { label: string; value: string; differs: boolean }[] = summary
+        ? (both
+          ? visibleRows.map((r) => ({ label: r.label, value: side === 'local' ? r.local : r.server, differs: r.local !== r.server }))
+          : [
+            { label: '最終セーブ', value: cloudFormatSaveTimeWithSeconds(summary.savedAt), differs: false },
+            { label: '到達ステージ', value: summary.maxStage > 0 ? `ステージ${summary.maxStage}まで` : 'はじめの島', differs: false },
+            { label: '主人公のレベル', value: summary.level > 0 ? `Lv ${summary.level}` : '不明', differs: false },
+            { label: '証の数', value: `${summary.proofs}`, differs: false },
+            { label: 'コイン', value: `${summary.coins}`, differs: false },
+          ])
+        : [{ label: '内容', value: '確認できませんでした', differs: false }];
+      for (const { label, value, differs } of rows) {
         const row = document.createElement('div');
-        row.style.cssText = 'display:flex;justify-content:space-between;gap:8px;font-size:13px;margin:3px 0;';
-        const keyEl = document.createElement('span'); keyEl.textContent = k; keyEl.style.opacity = '0.8';
-        const valEl = document.createElement('span'); valEl.textContent = v; valEl.style.fontWeight = '700';
+        row.style.cssText = differs
+          ? 'display:flex;justify-content:space-between;gap:8px;font-size:13px;margin:3px 0;padding:2px 6px;border-radius:6px;background:rgba(255,213,79,0.18);'
+          : 'display:flex;justify-content:space-between;gap:8px;font-size:13px;margin:3px 0;padding:2px 6px;';
+        const keyEl = document.createElement('span'); keyEl.textContent = differs ? `${label}（ちがいます）` : label; keyEl.style.opacity = '0.8';
+        const valEl = document.createElement('span'); valEl.textContent = value; valEl.style.fontWeight = '700';
         row.append(keyEl, valEl);
         card.append(row);
       }
@@ -989,6 +1157,8 @@ async function cloudShowConflictDialog(notice?: string): Promise<void> {
       try {
         const result = await cloudApi('GET', '/api/v1/saves/me', undefined, cloudState.deviceId);
         if (result.status !== 200 || typeof result.body.saveData !== 'string') return false;
+        // 実質差が無い更新(メタデータだけの差)は「変わった」とみなさない
+        if (serverSaveData && cloudSavesSubstantivelyEqual(result.body.saveData, serverSaveData)) return false;
         const fresh = cloudSummarizeSave(result.body.saveData);
         if (!fresh) return false;
         const freshRevision = typeof result.body.revision === 'number' ? result.body.revision : null;
@@ -997,7 +1167,13 @@ async function cloudShowConflictDialog(notice?: string): Promise<void> {
           || fresh.maxStage !== serverSummary!.maxStage
           || fresh.level !== serverSummary!.level
           || fresh.proofs !== serverSummary!.proofs
-          || fresh.coins !== serverSummary!.coins;
+          || fresh.coins !== serverSummary!.coins
+          || fresh.diamonds !== serverSummary!.diamonds
+          || fresh.partyCount !== serverSummary!.partyCount
+          || fresh.partyLevelSum !== serverSummary!.partyLevelSum
+          || fresh.boxCount !== serverSummary!.boxCount
+          || fresh.chestCount !== serverSummary!.chestCount
+          || fresh.stamina !== serverSummary!.stamina;
       } catch (err) {
         return false;
       }
@@ -1009,7 +1185,7 @@ async function cloudShowConflictDialog(notice?: string): Promise<void> {
         if (changed) {
           modal.remove();
           cloudConflictDialogOpen = false;
-          void cloudShowConflictDialog('サーバーのセーブが更新されました。もう一度選んでください');
+          void cloudShowConflictDialog('保存された続きが更新されました。もう一度選んでください');
           return;
         }
         run();
@@ -1029,7 +1205,7 @@ async function cloudShowConflictDialog(notice?: string): Promise<void> {
         // 2026/12/08 修正(夜間監査): 取り込み失敗時もリロードして成功したように見えていた。
         // 失敗時はリロードせず、競合状態を保持して再試行できるようにする。
         if (adoptResult === 'adopted' || adoptResult === 'no-save') {
-          showToast('サーバーの続きを読み込みました。再読み込みします……');
+          showToast('保存された続きを読み込みました。再読み込みします……');
           window.setTimeout(() => window.location.reload(), 800);
         } else if (adoptResult === 'cancelled') {
           // 進行度の確認でやめた場合は、ローカルを守って選択画面へ戻す
@@ -1045,7 +1221,7 @@ async function cloudShowConflictDialog(notice?: string): Promise<void> {
           cloudClearServerAdoptPending();
           cloudConflictPending = true;
           cloudSetStatus('conflict');
-          showToast('サーバーの続きを読み込めませんでした。通信を確認して、もう一度お試しください');
+          showToast('保存された続きを読み込めませんでした。通信を確認して、もう一度お試しください');
           void cloudShowConflictDialog();
         }
       }).catch(() => {
@@ -1053,7 +1229,7 @@ async function cloudShowConflictDialog(notice?: string): Promise<void> {
         cloudClearServerAdoptPending();
         cloudConflictPending = true;
         cloudSetStatus('conflict');
-        showToast('サーバーの続きを読み込めませんでした。通信を確認して、もう一度お試しください');
+        showToast('保存された続きを読み込めませんでした。通信を確認して、もう一度お試しください');
         void cloudShowConflictDialog();
       });
     });
@@ -1070,17 +1246,17 @@ async function cloudShowConflictDialog(notice?: string): Promise<void> {
     });
 
     const localBtn = makeCard('local', 'この端末のセーブ', localSummary, 'この端末の続きから遊ぶ', pickLocal);
-    const serverBtn = makeCard('server', 'サーバーのセーブ', serverSummary, 'サーバーの続きから遊ぶ', pickServer);
+    const serverBtn = makeCard('server', '保存されたセーブ', serverSummary, '保存された続きから遊ぶ', pickServer);
 
     if (summariesEqual) {
       const equalNote = document.createElement('p');
-      equalNote.textContent = '表示されている内容は同じです';
+      equalNote.textContent = '表示の項目は同じですが、細かい内容がちがいます';
       equalNote.style.cssText = 'font-size:13px;margin:12px 0 0;text-align:center;';
       modal.body.append(equalNote);
     }
 
     const note = document.createElement('p');
-    note.textContent = '選ばなかった方の続きは遊べなくなります。';
+    note.textContent = '選ばなかった続きも、保存の記録として残ります。';
     note.style.cssText = 'font-size:12px;opacity:0.85;margin:12px 0 0;text-align:center;';
     modal.body.append(note);
 
@@ -1170,7 +1346,7 @@ async function cloudConfirmPending(): Promise<boolean> {
           showToast('引き継ぎが 完了しました！再読み込みします……');
           window.setTimeout(() => window.location.reload(), 800);
         } else if (adoptResult === 'no-save') {
-          showToast('サーバーに セーブが 見つかりませんでした。この端末のセーブで 続けます');
+          showToast('保存された続きが 見つかりませんでした。この端末のセーブで 続けます');
           return false;
         } else if (adoptResult === 'cancelled') {
           // 進行度の確認でやめた場合は、再試行ダイアログを重ねずに
@@ -1321,7 +1497,7 @@ async function cloudRecoverInvalidDevice(): Promise<void> {
     if (typeof openConfirmDialog === 'function') {
       openConfirmDialog({
         id: 'cloud-save-reregistered',
-        message: 'サーバー側の登録が見つからなかったため、この端末のセーブで自動保存を再開しました。\n前の端末で発行した引き継ぎコードは使えなくなっています。新しいコードを発行しますか？',
+        message: '登録が見つからなかったため、この端末のセーブで自動保存を再開しました。\n前の端末で発行した引き継ぎコードは使えなくなっています。新しいコードを発行しますか？',
         yesLabel: '発行する',
         noLabel: 'あとで',
         onYes: () => { void cloudIssueCode(); },
@@ -1605,6 +1781,28 @@ async function cloudCheckRemoteAtStartup(): Promise<void> {
     if (remoteRevision > cloudState.lastRevision) {
       const localSavedAt = Number(localStorage.getItem(`${SAVE_KEY}_savedAt`) || 0);
       const localChangedSinceSync = cloudState.dirty || localSavedAt > cloudState.lastSyncAt;
+      // 2026/12/11 追加(実機報告対策): 実質差が無い(保存時刻などの
+      // メタデータだけの差)場合は競合にせず、新しい方へ寄せる。
+      // この端末の方が新しければ revision を合わせ直して送り、
+      // 保存された続きの方が新しければ通常の取り込みに回す。
+      const remoteSaveData = typeof result.body.saveData === 'string' ? result.body.saveData : null;
+      if (remoteSaveData && cloudSavesSubstantivelyEqual(localSave, remoteSaveData)) {
+        const localSummary = cloudSummarizeSave(localSave, localSavedAt);
+        const remoteSummary = cloudSummarizeSave(remoteSaveData);
+        if (localSummary && remoteSummary && localSummary.savedAt > remoteSummary.savedAt) {
+          cloudState.lastRevision = remoteRevision;
+          cloudState.dirty = true;
+          cloudSaveState(cloudState);
+          await cloudSyncNow(true);
+          return;
+        }
+        const adoptResult = await cloudAdoptCloudSaveDetailed({ alreadyCompared: true, reloadAfter: true });
+        if (adoptResult === 'adopted' || adoptResult === 'no-save') return;
+        cloudConflictPending = true;
+        cloudSetStatus('conflict');
+        void cloudShowConflictDialog();
+        return;
+      }
       if (localChangedSinceSync) {
         cloudConflictPending = true;
         cloudSetStatus('conflict');
@@ -1635,8 +1833,8 @@ function cloudShowSetupDialog(isNewPlayer: boolean): void {
   openConfirmDialog({
     id: 'cloud-save-setup',
     message: isNewPlayer
-      ? 'セーブの自動保存を 使いますか？\nセーブがサーバーにも保存され、端末を変えても引き継げます。\n別の端末で遊んでいた人は、引き継ぎコードで引き継げます。'
-      : 'セーブの自動保存を 始めますか？\nこの端末のセーブがサーバーにも保存されます。\n別の端末のセーブを引き継ぐ場合は、コードで引き継いでください。',
+      ? 'セーブの自動保存を 使いますか？\n端末を変えても、続きを引き継げます。\n別の端末で遊んでいた人は、引き継ぎコードで引き継げます。'
+      : 'セーブの自動保存を 始めますか？\nこの端末のセーブが自動で保存されます。\n別の端末のセーブを引き継ぐ場合は、コードで引き継いでください。',
     yesLabel: '始める',
     noLabel: 'コードで引き継ぐ',
     onYes: () => { void cloudBootstrap(); },
@@ -1684,7 +1882,7 @@ function cloudShowMaintenance(message: string): void {
   reassure.style.cssText = 'font-size:14px;line-height:1.7;margin:0 0 14px;';
   const status = document.createElement('p');
   status.id = 'cloud-maintenance-status';
-  status.textContent = '終了を自動で確認しています……';
+  status.textContent = '終了を自動で確認しています…';
   status.style.cssText = 'font-size:13px;opacity:0.75;margin:0 0 16px;';
   const btn = document.createElement('button');
   btn.type = 'button';
@@ -1714,7 +1912,7 @@ function cloudStartMaintenanceWatch(): void {
         const hh = String(now.getHours()).padStart(2, '0');
         const mm = String(now.getMinutes()).padStart(2, '0');
         const ss = String(now.getSeconds()).padStart(2, '0');
-        statusEl.textContent = '終了を自動で確認しています……（最終確認 ' + hh + ':' + mm + ':' + ss + '）';
+        statusEl.textContent = '終了を自動で確認しています…（最終確認 ' + hh + ':' + mm + ':' + ss + '）';
       }
     } catch (err) { /* 通信失敗時は次の確認で再試行 */ }
   };
@@ -1773,14 +1971,14 @@ function cloudShowCodeDialog(code: string): void {
     if (navigator.clipboard) void navigator.clipboard.writeText(code);
     showToast('コピーしました');
   });
-  const closeBtn = cloudModalButton('とじる', () => modal.remove());
+  const closeBtn = cloudModalButton('閉じる', () => modal.remove());
   modal.body.append(note, codeEl, copyBtn, closeBtn);
 }
 
 function cloudOpenRedeemDialog(): void {
   const modal = cloudBuildModal('引き継ぎコードで引き継ぐ');
   const note = document.createElement('p');
-  note.textContent = '別の端末で発行した引き継ぎコード（16文字）を入力してください。引き継ぐと、この端末のセーブはサーバーのセーブに置き換わります（今のセーブはバックアップに残ります）。';
+  note.textContent = '別の端末で発行した引き継ぎコード（16文字）を入力してください。引き継ぐと、この端末のセーブは保存された続きに置き換わります（今のセーブはバックアップに残ります）。';
   const input = document.createElement('input');
   input.type = 'text';
   input.placeholder = 'XXXX-XXXX-XXXX-XXXX';
@@ -1791,7 +1989,7 @@ function cloudOpenRedeemDialog(): void {
     if (!code) return;
     modal.remove();
     // 2026/12/09 追加: 通信待ちの間「引き継ぎ中…」を表示する。成功時は再読み込みまで表示を続け、失敗時だけ消す。
-    if (typeof (window as any).showLoadingOverlay === 'function') (window as any).showLoadingOverlay('引き継ぎ中……');
+    if (typeof (window as any).showLoadingOverlay === 'function') (window as any).showLoadingOverlay('引き継ぎ中…');
     void cloudRedeem(code).then((ok) => {
       if (ok) {
         showToast('引き継ぎました。再読み込みします……');
@@ -1967,7 +2165,7 @@ function cloudWireSettingsButtons(): void {
     if (typeof openConfirmDialog !== 'function') return;
     openConfirmDialog({
       id: 'cloud-save-delete',
-      message: 'サーバー上のセーブとアカウント情報を すべて削除します。\nこの端末のセーブは残りますが、サーバーからは取り戻せなくなります。\n本当に削除しますか？',
+      message: '保存されたセーブとアカウント情報を すべて削除します。\nこの端末のセーブは残りますが、削除した続きは取り戻せなくなります。\n本当に削除しますか？',
       yesLabel: '削除する',
       noLabel: 'やめる',
       initialFocus: 'no',
@@ -1992,7 +2190,7 @@ async function cloudDeleteAccount(): Promise<void> {
       };
       cloudSaveState(cloudState);
       cloudSetStatus('local');
-      showToast('サーバーのデータを 削除しました');
+      showToast('保存されたデータを 削除しました');
     } else {
       showToast('削除できませんでした');
     }
@@ -2034,6 +2232,8 @@ window.CloudSave = {
   onLocalSaveDeleted: cloudOnLocalSaveDeleted,
   onLocalSaveReplaced: cloudOnLocalSaveReplaced,
   syncNow: () => cloudSyncNow(true),
+  // 2026/12/11 追加(実機報告対策): 実質差判定のテスト用公開
+  savesSubstantivelyEqual: cloudSavesSubstantivelyEqual,
   status: () => cloudStatus,
   wireSettings: cloudWireSettingsButtons,
   showMaintenance: cloudShowMaintenance,

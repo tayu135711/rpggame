@@ -1,6 +1,6 @@
 {
   "name": "rpggame",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "本プロジェクトは機能ごとにファイルが分割されています。編集対象を間違えないようご注意ください。",
   "main": "sw.js",
   "directories": {

@@ -2551,8 +2551,43 @@ function sailChartLayoutLabels(
       }
       for (const o of areaObstacles) {
         if (o.ownerId === r.id) continue;
-        obstacle += rectOverlapArea(bx, by, r.w + 2, r.h + 2, o);
+        if (o.ownerId) {
+          // マーカーのアイコンは円。四角の角に触れるだけの位置も使えるよう、
+          // 実寸の矩形と円との距離で判定する (半径+0.5px 未満の近さだけを罰する)
+          const ocx = o.x + o.w / 2, ocy = o.y + o.h / 2, orad = o.w / 2 - 1.5;
+          const rx = cx - r.w / 2, ry = cy - r.h / 2;
+          const dx = Math.max(rx - ocx, 0, ocx - (rx + r.w));
+          const dy = Math.max(ry - ocy, 0, ocy - (ry + r.h));
+          const dist = Math.hypot(dx, dy);
+          if (dist < orad + 0.5) obstacle += (orad + 0.5 - dist) * 10;
+        } else {
+          obstacle += rectOverlapArea(bx, by, r.w + 2, r.h + 2, o);
+        }
         if (label === capLabel && obstacle > capObstacle) return { label, obstacle, moved: Infinity };
+      }
+      return { label, obstacle, moved: Math.hypot(cx - item.defCx, cy - item.defCy) };
+    };
+    // 実寸判定: ラベル同士の隙間を要求しない版。余白つき判定では置けない
+    // 詰まった海域でも、実寸で重ならなければ読み取りに支障はないため最終手段に使う
+    const contribReal = (r: SailChartLabelPlacement, cx: number, cy: number): { label: number; obstacle: number; moved: number } => {
+      const item = itemById.get(r.id)!;
+      const rx = cx - r.w / 2, ry = cy - r.h / 2;
+      let label = 0, obstacle = 0;
+      for (const o of mine) {
+        if (o === r) continue;
+        label += rectOverlapArea(rx, ry, r.w, r.h, o);
+      }
+      for (const o of areaObstacles) {
+        if (o.ownerId === r.id) continue;
+        if (o.ownerId) {
+          const ocx = o.x + o.w / 2, ocy = o.y + o.h / 2, orad = o.w / 2 - 1.5;
+          const dx = Math.max(rx - ocx, 0, ocx - (rx + r.w));
+          const dy = Math.max(ry - ocy, 0, ocy - (ry + r.h));
+          const dist = Math.hypot(dx, dy);
+          if (dist < orad + 0.5) obstacle += (orad + 0.5 - dist) * 10;
+        } else {
+          obstacle += rectOverlapArea(rx, ry, r.w, r.h, o);
+        }
       }
       return { label, obstacle, moved: Math.hypot(cx - item.defCx, cy - item.defCy) };
     };
@@ -2634,7 +2669,7 @@ function sailChartLayoutLabels(
         return list.slice(0, cap);
       };
       const farAway = (r: SailChartLabelPlacement): void => { r.cx = -10000; r.cy = -10000; r.x = -10000; r.y = -10000; };
-      for (let iter = 0; iter < 3; iter++) {
+      for (let iter = 0; iter < 4; iter++) {
         const bad = mine.filter(r => { const c = contrib(r, r.cx, r.cy); return c.label > 0 || c.obstacle > 0; });
         if (!bad.length) return;
         let progressed = false;
@@ -2651,9 +2686,9 @@ function sailChartLayoutLabels(
             if (q === r || done) continue;
             const savedQ = { cx: q.cx, cy: q.cy };
             farAway(r);
-            const qCands = scanZero(q, 2, 60);
+            const qCands = scanZero(q, 1, 100);
             farAway(q);
-            const rCands = scanZero(r, 2, 60);
+            const rCands = scanZero(r, 1, 100);
             for (const rc of rCands) {
               applyPos(r, rc.cx, rc.cy);
               for (const qc of qCands) {
@@ -2663,6 +2698,246 @@ function sailChartLayoutLabels(
               if (done) break;
             }
             if (!done) { applyPos(r, savedR.cx, savedR.cy); applyPos(q, savedQ.cx, savedQ.cy); }
+          }
+          if (done) { progressed = true; continue; }
+          // トリプル修復: 相手2件も一緒に動かす (狭い海域の詰まった配置向け)
+          for (let qi = 0; qi < mine.length && !done; qi++) {
+            const q = mine[qi]!;
+            if (q === r) continue;
+            for (let ki = qi + 1; ki < mine.length && !done; ki++) {
+              const k = mine[ki]!;
+              if (k === r) continue;
+              const savedQ2 = { cx: q.cx, cy: q.cy };
+              const savedK = { cx: k.cx, cy: k.cy };
+              farAway(r); farAway(q); farAway(k);
+              const rC3 = scanZero(r, 2, 40);
+              const qC3 = scanZero(q, 2, 40);
+              const kC3 = scanZero(k, 2, 40);
+              for (const rc of rC3) {
+                applyPos(r, rc.cx, rc.cy);
+                for (const qc of qC3) {
+                  const cq = contrib(q, qc.cx, qc.cy, 0, 0);
+                  if (cq.label > 0 || cq.obstacle > 0) continue;
+                  applyPos(q, qc.cx, qc.cy);
+                  for (const kc of kC3) {
+                    const ck = contrib(k, kc.cx, kc.cy, 0, 0);
+                    if (ck.label === 0 && ck.obstacle === 0) { applyPos(k, kc.cx, kc.cy); done = true; break; }
+                  }
+                  if (done) break;
+                  farAway(q);
+                }
+                if (done) break;
+              }
+              if (!done) {
+                applyPos(r, savedR.cx, savedR.cy);
+                applyPos(q, savedQ2.cx, savedQ2.cy);
+                applyPos(k, savedK.cx, savedK.cy);
+              }
+            }
+          }
+          if (done) { progressed = true; continue; }
+          // ペアでも解けないときは、自分の重なり合計が最も小さい位置へ寄せて
+          // 次の周回で相手側の修復につなげる (行き詰まりをほどく)
+          const b2 = bounds(r);
+          let bestPos: { cx: number; cy: number; sum: number; moved: number } | null = null;
+          for (let gy = b2.minCy; gy <= b2.maxCy; gy += 1) {
+            for (let gx = b2.minCx; gx <= b2.maxCx; gx += 1) {
+              const c = contrib(r, gx, gy, bestPos ? bestPos.sum : Infinity, bestPos ? bestPos.sum : Infinity);
+              const sum = c.label + c.obstacle;
+              if (!bestPos || sum < bestPos.sum || (sum === bestPos.sum && c.moved < bestPos.moved)) {
+                bestPos = { cx: gx, cy: gy, sum, moved: c.moved };
+              }
+            }
+          }
+          if (bestPos && bestPos.sum < cur.label + cur.obstacle) {
+            applyPos(r, bestPos.cx, bestPos.cy);
+            progressed = true;
+          }
+        }
+        if (!progressed) break;
+      }
+    };
+    // 実寸修復: 余白つき判定で解けない場合の最終手段。実寸で重なりゼロになる
+    // 配置を単独・ペア・トリプルの全格子探索で探す
+    const realRepair = (): void => {
+      const scanZeroReal = (r: SailChartLabelPlacement, step: number, cap: number): Array<{ cx: number; cy: number; moved: number }> => {
+        const b = bounds(r);
+        const list: Array<{ cx: number; cy: number; moved: number }> = [];
+        for (let gy = b.minCy; gy <= b.maxCy; gy += step) {
+          for (let gx = b.minCx; gx <= b.maxCx; gx += step) {
+            const c = contribReal(r, gx, gy);
+            if (c.label === 0 && c.obstacle === 0) list.push({ cx: gx, cy: gy, moved: c.moved });
+          }
+        }
+        list.sort((a, b2) => a.moved - b2.moved);
+        return list.slice(0, cap);
+      };
+      const farAway = (r: SailChartLabelPlacement): void => { r.cx = -10000; r.cy = -10000; r.x = -10000; r.y = -10000; };
+      // 全件厳密探索 (実寸判定): 障害物に触れない候補を列挙し、候補の少ない順に割り当てる。
+      // 複数ラベルを同時に動かす必要がある詰まった配置でも解ける
+      // 最小競合探索: 重なりのあるラベルを1件ずつ、競合が最小になる位置へ動かし続ける。
+      // 複数ラベルの同時移動が必要な詰まった配置でも、連鎖で解けることが多い
+      const minConflicts = (): boolean => {
+        let seed = 123456789;
+        const rnd = (): number => {
+          seed = (seed * 1664525 + 1013904223) >>> 0;
+          return seed / 4294967296;
+        };
+        // 障害物に触れない候補位置を先に列挙し、探索中はラベル同士の重なりだけを見る
+        const savedMC = mine.map(r => ({ cx: r.cx, cy: r.cy }));
+        mine.forEach(r => farAway(r));
+        const candLists = mine.map(r => scanZeroReal(r, 1, 100000));
+        mine.forEach((r, j) => applyPos(r, savedMC[j]!.cx, savedMC[j]!.cy));
+        if (candLists.some(l => !l.length)) return false;
+        const labelSumAt = (idx: number, cx: number, cy: number): number => {
+          const r = mine[idx]!;
+          let s = 0;
+          for (let j = 0; j < mine.length; j++) {
+            if (j === idx) continue;
+            s += rectOverlapArea(cx - r.w / 2, cy - r.h / 2, r.w, r.h, mine[j]!);
+          }
+          return s;
+        };
+        const totalReal = (): number => mine.reduce((s, r) => { const c = contribReal(r, r.cx, r.cy); return s + c.label + c.obstacle; }, 0);
+        let bestTotal = totalReal();
+        let bestState = mine.map(r => ({ cx: r.cx, cy: r.cy }));
+        let sinceBest = 0;
+        for (let iter = 0; iter < 3000; iter++) {
+          const badIdx: number[] = [];
+          mine.forEach((r, i) => { const c = contribReal(r, r.cx, r.cy); if (c.label > 0 || c.obstacle > 0) badIdx.push(i); });
+          if (!badIdx.length) return true;
+          const idx = badIdx[Math.floor(rnd() * badIdx.length)]!;
+          const r = mine[idx]!;
+          const scored = candLists[idx]!.map(c => ({ cx: c.cx, cy: c.cy, sum: labelSumAt(idx, c.cx, c.cy), moved: c.moved }));
+          scored.sort((a, b2) => (a.sum - b2.sum) || (a.moved - b2.moved));
+          const top = scored.slice(0, 5);
+          const pick = top[Math.floor(rnd() * top.length)]!;
+          applyPos(r, pick.cx, pick.cy);
+          const t = totalReal();
+          if (t < bestTotal) { bestTotal = t; bestState = mine.map(r2 => ({ cx: r2.cx, cy: r2.cy })); sinceBest = 0; }
+          else if (++sinceBest > 400) {
+            mine.forEach((r2, j) => applyPos(r2, bestState[j]!.cx, bestState[j]!.cy));
+            sinceBest = 0;
+          }
+        }
+        mine.forEach((r2, j) => applyPos(r2, bestState[j]!.cx, bestState[j]!.cy));
+        return bestTotal === 0;
+      };
+      if (minConflicts()) return;
+      const exactReal = (): boolean => {
+        interface RCand { cx: number; cy: number; moved: number }
+        const savedAll = mine.map(r => ({ cx: r.cx, cy: r.cy }));
+        // 候補は障害物だけを見て列挙する (ラベル同士は探索側で判定する)
+        mine.forEach(r => farAway(r));
+        const lists = new Map<number, RCand[]>();
+        for (let i = 0; i < mine.length; i++) {
+          const list = scanZeroReal(mine[i]!, 2, 1500);
+          if (!list.length) {
+            mine.forEach((r, j) => applyPos(r, savedAll[j]!.cx, savedAll[j]!.cy));
+            return false;
+          }
+          lists.set(i, list);
+        }
+        const assignment = new Map<number, RCand>();
+        let trials = 0;
+        const dfs = (cur: Map<number, RCand[]>): boolean => {
+          if (assignment.size === mine.length) return true;
+          let pick = -1;
+          let pickList: RCand[] | null = null;
+          for (const [i, list] of cur) {
+            if (!list.length) return false;
+            if (!pickList || list.length < pickList.length) { pick = i; pickList = list; }
+          }
+          const pr = mine[pick]!;
+          for (const c of pickList!) {
+            if (++trials > 60000) return false;
+            const next = new Map<number, RCand[]>();
+            let alive = true;
+            for (const [i, list] of cur) {
+              if (i === pick) continue;
+              const o = mine[i]!;
+              const filtered = list.filter(nc => rectOverlapArea(nc.cx - o.w / 2, nc.cy - o.h / 2, o.w, o.h,
+                { x: c.cx - pr.w / 2, y: c.cy - pr.h / 2, w: pr.w, h: pr.h }) === 0);
+              if (!filtered.length) { alive = false; break; }
+              next.set(i, filtered);
+            }
+            if (!alive) continue;
+            assignment.set(pick, c);
+            if (dfs(next)) return true;
+            assignment.delete(pick);
+          }
+          return false;
+        };
+        if (!dfs(lists)) {
+          mine.forEach((r, j) => applyPos(r, savedAll[j]!.cx, savedAll[j]!.cy));
+          return false;
+        }
+        assignment.forEach((c, i) => applyPos(mine[i]!, c.cx, c.cy));
+        return true;
+      };
+      if (exactReal()) return;
+      for (let iter = 0; iter < 3; iter++) {
+        const bad = mine.filter(r => { const c = contribReal(r, r.cx, r.cy); return c.label > 0 || c.obstacle > 0; });
+        if (!bad.length) return;
+        let progressed = false;
+        for (const r of bad) {
+          const cur = contribReal(r, r.cx, r.cy);
+          if (cur.label === 0 && cur.obstacle === 0) continue;
+          const solo = scanZeroReal(r, 1, 1);
+          if (solo.length) { applyPos(r, solo[0]!.cx, solo[0]!.cy); progressed = true; continue; }
+          const savedR = { cx: r.cx, cy: r.cy };
+          let done = false;
+          for (const q of mine) {
+            if (q === r || done) continue;
+            const savedQ = { cx: q.cx, cy: q.cy };
+            farAway(r);
+            const qCands = scanZeroReal(q, 1, 80);
+            farAway(q);
+            const rCands = scanZeroReal(r, 1, 80);
+            for (const rc of rCands) {
+              applyPos(r, rc.cx, rc.cy);
+              for (const qc of qCands) {
+                const c = contribReal(q, qc.cx, qc.cy);
+                if (c.label === 0 && c.obstacle === 0) { applyPos(q, qc.cx, qc.cy); done = true; break; }
+              }
+              if (done) break;
+            }
+            if (!done) { applyPos(r, savedR.cx, savedR.cy); applyPos(q, savedQ.cx, savedQ.cy); }
+          }
+          if (done) { progressed = true; continue; }
+          for (let qi = 0; qi < mine.length && !done; qi++) {
+            const q = mine[qi]!;
+            if (q === r) continue;
+            for (let ki = qi + 1; ki < mine.length && !done; ki++) {
+              const k = mine[ki]!;
+              if (k === r) continue;
+              const savedQ2 = { cx: q.cx, cy: q.cy };
+              const savedK = { cx: k.cx, cy: k.cy };
+              farAway(r); farAway(q); farAway(k);
+              const rC3 = scanZeroReal(r, 2, 40);
+              const qC3 = scanZeroReal(q, 2, 40);
+              const kC3 = scanZeroReal(k, 2, 40);
+              for (const rc of rC3) {
+                applyPos(r, rc.cx, rc.cy);
+                for (const qc of qC3) {
+                  const cq = contribReal(q, qc.cx, qc.cy);
+                  if (cq.label > 0 || cq.obstacle > 0) continue;
+                  applyPos(q, qc.cx, qc.cy);
+                  for (const kc of kC3) {
+                    const ck = contribReal(k, kc.cx, kc.cy);
+                    if (ck.label === 0 && ck.obstacle === 0) { applyPos(k, kc.cx, kc.cy); done = true; break; }
+                  }
+                  if (done) break;
+                  farAway(q);
+                }
+                if (done) break;
+              }
+              if (!done) {
+                applyPos(r, savedR.cx, savedR.cy);
+                applyPos(q, savedQ2.cx, savedQ2.cy);
+                applyPos(k, savedK.cx, savedK.cy);
+              }
+            }
           }
           if (done) progressed = true;
         }
@@ -2682,6 +2957,8 @@ function sailChartLayoutLabels(
       const obsFlat2 = areaObstacles.map(o => ({
         x0: o.x, y0: o.y, x1: o.x + o.w, y1: o.y + o.h,
         owner: o.ownerId ? (idxById2.get(o.ownerId) ?? -1) : -1,
+        // マーカーのアイコンは円として判定する (四角の角の隙間も候補に含める)
+        ocx: o.x + o.w / 2, ocy: o.y + o.h / 2, orad: o.w / 2 - 1.5, isMarker: !!o.ownerId,
       }));
       // 判定の余白 (1px) を含めた大きさで探索する (実寸の矩形は +1 ずらして置く)
       const sizes2 = mine.map(r => ({ iw: Math.ceil(r.w) + 2, ih: Math.ceil(r.h) + 2 }));
@@ -2720,6 +2997,13 @@ function sailChartLayoutLabels(
               oo = 0;
               for (const o of obsFlat2) {
                 if (o.owner === i) continue;
+                if (o.isMarker) {
+                  const rr = mine[i]!;
+                  const dx = Math.max(x + 1 - o.ocx, 0, o.ocx - (x + 1 + rr.w));
+                  const dy = Math.max(y + 1 - o.ocy, 0, o.ocy - (y + 1 + rr.h));
+                  if (Math.hypot(dx, dy) < o.orad + 0.5) { oo = 1; break; }
+                  continue;
+                }
                 const ox = Math.min(x + iw, o.x1) - Math.max(x, o.x0);
                 if (ox <= 0) continue;
                 const oy = Math.min(y + ih, o.y1) - Math.max(y, o.y0);
@@ -2752,7 +3036,7 @@ function sailChartLayoutLabels(
           }
           const ps = sizes2[pick]!;
           for (const c of pickList!) {
-            if (++trials > 1500) return false;
+            if (++trials > 4000) return false;
             const next = new Map<number, Cand2[]>();
             let alive = true;
             for (const [i, list] of lists) {
@@ -2780,7 +3064,7 @@ function sailChartLayoutLabels(
           const limited = new Map<number, Cand2[]>();
           let ok = true;
           for (const [i, list] of candLists) {
-            const sub = (radius === Infinity ? list : list.filter(c => c.moved <= radius)).slice(0, 150);
+            const sub = (radius === Infinity ? list : list.filter(c => c.moved <= radius)).slice(0, 200);
             if (!sub.length) { ok = false; break; }
             limited.set(i, sub);
           }
@@ -3154,6 +3438,7 @@ function sailChartLayoutLabels(
       polish();
     }
     if (totalOverlap() > 0) { finalRepair(); polish(); }
+    if (mine.some(r => { const c = contribReal(r, r.cx, r.cy); return c.label > 0 || c.obstacle > 0; })) realRepair();
     mine.forEach(r => {
       const item = itemById.get(r.id)!;
       r.leader = Math.hypot(r.cx - item.defCx, r.cy - item.defCy) > 12;

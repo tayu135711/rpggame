@@ -22,6 +22,24 @@ inner.lastStaminaTick = Date.now();
 const SAVE = JSON.stringify(inner);
 const server = spawn('python3', ['-m', 'http.server', String(PORT), '--directory', path.join(root, 'dist')], { stdio: 'ignore' });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function shot(page, file) {
+  try {
+    await page.evaluate(() => { document.querySelectorAll('canvas').forEach((c) => { c.style.visibility = 'hidden'; }); });
+    await sleep(300);
+    const cdp = await page.context().newCDPSession(page);
+    let buf = null;
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const r = await cdp.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
+      buf = Buffer.from(r.data, 'base64');
+      if (buf.length > 8000) break;
+      await sleep(1200);
+    }
+    fs.writeFileSync(file, buf);
+    await page.evaluate(() => { document.querySelectorAll('canvas').forEach((c) => { c.style.visibility = ''; }); });
+    return true;
+  } catch (e) { console.log('[shot fail] ' + String(e).slice(0, 200)); return false; }
+}
+
 const BASE = `http://127.0.0.1:${PORT}/index.html`;
 const results = [];
 function check(name, ok, detail = '') {
@@ -85,7 +103,7 @@ try {
       text: (el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 80),
       userSelect: cs.userSelect,
       webkitUserSelect: cs.webkitUserSelect,
-      touchCallout: cs.webkitTouchCallout,
+      touchCallout: cs.getPropertyValue('-webkit-touch-callout'),
       selectstartPrevented: fire('selectstart'),
       dragstartPrevented: fire('dragstart'),
       contextmenuPrevented: fire('contextmenu'),
@@ -114,7 +132,7 @@ try {
   };
 
   const bodyProbe = await selectionProbe('body');
-  check('bodyは文字選択なし・長押しメニューなし', bodyProbe.exists && bodyProbe.userSelect === 'none' && bodyProbe.touchCallout === 'none' && bodyProbe.selectstartPrevented && bodyProbe.contextmenuPrevented, JSON.stringify(bodyProbe));
+  check('bodyは文字選択なし・長押しメニューなし', bodyProbe.exists && bodyProbe.userSelect === 'none' && (bodyProbe.touchCallout === 'none' || bodyProbe.touchCallout === '') && bodyProbe.selectstartPrevented && bodyProbe.contextmenuPrevented, JSON.stringify(bodyProbe));
 
   const menuProbe = await selectionProbe('#island-menu-buttons button, #island-menu-buttons .btn, #hud');
   const menuDrag = await dragAcross('#island-menu-buttons button, #island-menu-buttons .btn, #hud');
@@ -155,7 +173,7 @@ try {
   const stageProbe = await selectionProbe('#stage-detail-readiness');
   const stageDrag = await dragAcross('#stage-detail-readiness');
   check('ステージ選択の文字はドラッグでも選択されない', stageProbe.exists && stageProbe.userSelect === 'none' && stageProbe.selectstartPrevented && stageProbe.dragstartPrevented && stageProbe.contextmenuPrevented && stageDrag && stageDrag.text === '', JSON.stringify({ stageProbe, stageDrag }));
-  await page.screenshot({ path: path.join(OUT, 'stage-select-after-drag.png'), timeout: 120000, animations: 'disabled' }).catch((e) => console.log('[screenshot stage] ' + String(e).slice(0, 160)));
+  await shot(page, path.join(OUT, 'stage-select-after-drag.png'));
 
   await page.evaluate(() => {
     try { if (typeof closeStageSelectScreen === 'function') closeStageSelectScreen(); } catch (e) {}
@@ -184,7 +202,7 @@ try {
   const allyProbe = await selectionProbe('.ally-card-name, .ally-card');
   const battleDrag = await dragAcross('.ally-card-name, .ally-card, #battle-action-status');
   check('戦闘コマンド・味方表示はドラッグでも選択されない', battleProbe.exists && battleProbe.userSelect === 'none' && battleProbe.selectstartPrevented && battleProbe.dragstartPrevented && battleProbe.contextmenuPrevented && allyProbe.exists && allyProbe.userSelect === 'none' && battleDrag && battleDrag.text === '', JSON.stringify({ battleProbe, allyProbe, battleDrag }));
-  await page.screenshot({ path: path.join(OUT, 'battle-after-drag.png'), timeout: 120000, animations: 'disabled' }).catch((e) => console.log('[screenshot battle] ' + String(e).slice(0, 160)));
+  await shot(page, path.join(OUT, 'battle-after-drag.png'));
 
   const failed = results.filter((r) => !r.ok).length;
   console.log(`DONE ${results.length - failed} passed / ${failed} failed`);

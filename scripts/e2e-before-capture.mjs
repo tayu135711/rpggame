@@ -31,24 +31,31 @@ const LOG_FILE = path.join(FOOTER_OUT, 'check-progress.log');
 fs.writeFileSync(LOG_FILE, '');
 function logLine(s) { console.log(s); try { fs.appendFileSync(LOG_FILE, s + '\n'); } catch (e) {} }
 
-async function shot(page, file) {
+async function shot(page, file, clip) {
+  // WebGLキャンバスの合成で落ちるのを避けるため、撮影直前にキャンバスを隠してCDPで切り取る
   try {
-    await page.screenshot({ path: file, timeout: 60000, animations: 'disabled' });
-    logLine('shot ok: ' + path.basename(file));
+    await page.evaluate(() => { document.querySelectorAll('canvas').forEach((c) => { c.style.visibility = 'hidden'; }); });
+    await sleep(300);
+    const cdp = await page.context().newCDPSession(page);
+    const params = { format: 'png', captureBeyondViewport: false };
+    if (clip) params.clip = { x: clip.x, y: clip.y, width: clip.width, height: clip.height, scale: 1 };
+    const r = await cdp.send('Page.captureScreenshot', params);
+    fs.writeFileSync(file, Buffer.from(r.data, 'base64'));
+    logLine('shot ok (cdp): ' + path.basename(file));
+    await page.evaluate(() => { document.querySelectorAll('canvas').forEach((c) => { c.style.visibility = ''; }); });
     return true;
   } catch (e) {
-    logLine('shot fail (playwright): ' + String(e).slice(0, 160));
-    try {
-      const cdp = await page.context().newCDPSession(page);
-      const r = await cdp.send('Page.captureScreenshot', { format: 'png' });
-      fs.writeFileSync(file, Buffer.from(r.data, 'base64'));
-      logLine('shot ok (cdp): ' + path.basename(file));
-      return true;
-    } catch (e2) {
-      logLine('shot fail (cdp): ' + String(e2).slice(0, 160));
-      return false;
-    }
+    logLine('shot fail (cdp): ' + String(e).slice(0, 200));
+    return false;
   }
+}
+async function rectOf(page, selector) {
+  return page.evaluate((sel) => {
+    const el = document.querySelector(sel);
+    if (!el) return null;
+    const r = el.getBoundingClientRect();
+    return { x: Math.max(0, r.left), y: Math.max(0, r.top), width: Math.min(r.width, innerWidth), height: Math.min(r.height, innerHeight) };
+  }, selector);
 }
 
 let browser = null;
@@ -77,6 +84,13 @@ try {
   const clearResults = [];
   for (const c of cases) {
     logLine(`case start: ${c.name}`);
+    if (!browser || !browser.isConnected()) {
+      browser = await chromium.launch({
+        executablePath: CHROME,
+        args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox', '--disable-dev-shm-usage', '--renderer-process-limit=1'],
+      });
+      logLine('browser relaunched');
+    }
     const ctx = await browser.newContext({ viewport: c.viewport });
     const page = await ctx.newPage();
     page.on('pageerror', (e) => logLine(`[${c.name} pageerror] ` + String(e).slice(0, 200)));
@@ -104,6 +118,8 @@ try {
       try { if (typeof dialogueQueue !== 'undefined') dialogueQueue.length = 0; } catch (e) {}
       try { if (typeof dialogueOnComplete !== 'undefined') dialogueOnComplete = null; } catch (e) {}
       document.querySelectorAll('.modal-overlay, .game-modal').forEach((el) => { if (el instanceof HTMLElement) el.style.display = 'none'; });
+      const db = document.getElementById('dialogue-box'); if (db) db.style.display = 'none';
+      try { window.dialogueOpen = false; } catch (e) {}
       const G = (name) => { try { return eval(name); } catch (e) { return undefined; } };
       const trainer = G('TRAINER');
       const partyArr = G('party') || [];
@@ -118,7 +134,12 @@ try {
       if (st && typeof selectStage === 'function') selectStage(st, null);
     });
     await sleep(1800);
-    await page.evaluate(() => { document.getElementById('stage-preview-footer')?.scrollIntoView({ block: 'end' }); });
+    await page.evaluate(() => {
+      try { if (typeof dialogueQueue !== 'undefined') dialogueQueue.length = 0; } catch (e) {}
+      const db = document.getElementById('dialogue-box'); if (db) db.style.display = 'none';
+      try { window.dialogueOpen = false; } catch (e) {}
+      document.getElementById('stage-preview-footer')?.scrollIntoView({ block: 'end' });
+    });
     await sleep(700);
     const finfo = await page.evaluate(() => {
       const rect = (el) => el ? { left: el.getBoundingClientRect().left, right: el.getBoundingClientRect().right, top: el.getBoundingClientRect().top, bottom: el.getBoundingClientRect().bottom, width: el.getBoundingClientRect().width, height: el.getBoundingClientRect().height } : null;
@@ -139,15 +160,12 @@ try {
     logLine(`${c.name} footer: ` + JSON.stringify(finfo));
     footerResults.push({ case: c.name, info: finfo });
     await shot(page, path.join(FOOTER_OUT, `${c.name}-full.png`));
-    try {
-      const footerEl = await page.$('#stage-preview-footer');
-      if (footerEl) await footerEl.screenshot({ path: path.join(FOOTER_OUT, `${c.name}-footer.png`), timeout: 60000, animations: 'disabled' });
-      logLine('footer shot ok');
-    } catch (e) { logLine('footer shot fail: ' + String(e).slice(0, 160)); }
 
     // ステージクリア結果 (旧表示: ボス宝箱の中身だけ)
     await page.evaluate(() => {
       document.querySelectorAll('.modal-overlay, .game-modal').forEach((el) => { if (el instanceof HTMLElement) el.style.display = 'none'; });
+      const db = document.getElementById('dialogue-box'); if (db) db.style.display = 'none';
+      try { window.dialogueOpen = false; } catch (e) {}
       window.showStageClearResultModal(
         [{ icon: '証', iconHtml: '<span class="icon-proof"></span>', label: 'いちごの証' }],
         'ステージ1', undefined, 'とじる');
@@ -163,13 +181,10 @@ try {
     logLine(`${c.name} clear: ` + JSON.stringify(cinfo));
     clearResults.push({ case: c.name, info: cinfo });
     await shot(page, path.join(CLEAR_OUT, `${c.name}-full.png`));
-    try {
-      const boxEl = await page.$('#stage-clear-box');
-      if (boxEl) await boxEl.screenshot({ path: path.join(CLEAR_OUT, `${c.name}-modal.png`), timeout: 60000, animations: 'disabled' });
-      logLine('clear modal shot ok');
-    } catch (e) { logLine('clear modal shot fail: ' + String(e).slice(0, 160)); }
 
-    await ctx.close();
+    fs.writeFileSync(path.join(FOOTER_OUT, 'results.json'), JSON.stringify({ phase: 'before', results: footerResults }, null, 2));
+    fs.writeFileSync(path.join(CLEAR_OUT, 'results.json'), JSON.stringify({ phase: 'before', results: clearResults }, null, 2));
+    try { await ctx.close(); } catch (e) { logLine('ctx close fail: ' + String(e).slice(0, 120)); }
     logLine(`case done: ${c.name}`);
   }
 

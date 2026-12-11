@@ -1058,85 +1058,92 @@ function updateCommandUI(): void {
 // 2026/12/08 追加(実機指摘): スマホ横持ちの味方カードは幅が狭く、バッジが1つずつ
 // 縦に積まれて下部バーが高くなっていた。狭い画面では2文字の短いラベルにして2列に並べる
 const STATUS_BADGE_SHORT_LABELS: Record<string, string> = {
-  'こうげきりょく↑': '攻↑', 'こうげきりょく↓': '攻↓', 'ぼうぎょりょく↑': '防↑', 'ぼうぎょりょく↓': '防↓',
-  '会心↑': '会↑', 'ぼうぎょ中': '防御', 'うごけない': '停止', '挑発中': '挑発',
+  // 2026/12/11 変更: 向きは▲/▼で示すため、短ラベル側の↑/↓は省いて幅を確保する
+  'こうげきりょく↑': '攻', 'こうげきりょく↓': '攻', 'ぼうぎょりょく↑': '防', 'ぼうぎょりょく↓': '防',
+  'SPD↑': '速', 'SPD↓': '速',
+  '会心↑': '会', 'ぼうぎょ中': '防御', 'うごけない': '停止', '挑発中': '挑発',
   'こんらん': '混乱', 'おこり': '怒り', 'にらまれ': '睨み', 'きぜつ': '気絶',
 };
 function getStatusBadgesHtml(entity: Fighter | BattleEnemy | null | undefined, compact?: boolean, shortLabels?: boolean): string {
   if (!entity) return '';
   const e: any = entity;
-  const badges: { label: string; description: string; turns: number | null; colorVar: string; icon: string }[] = [];
+  // 2026/12/11 変更(バフ・デバフの見分け): 色だけでは見分けにくいため、
+  // バフ=青＋丸いバッジ＋▲、デバフ=赤＋角のあるバッジ＋▼ と、色・形・向きの
+  // 3つで区別できる形にする。数値・判定は変えず表示のみの変更。
+  // 状態異常(どく・こんらん等)も不利な状態としてデバフ側(赤・角)にそろえる。
+  const badges: { label: string; description: string; turns: number | null; kind: 'buff' | 'debuff'; dir?: 'up' | 'down'; icon: string }[] = [];
 
   // 2026/09/10 追加: 「ぼうぎょ」コマンドを選んだ後、このラウンドの残り時間ずっとどのキャラが
   // ぼうぎょ中なのか画面から分からなかった問題も同じ根っこのバグなのであわせて表示する
   // (defendingはターン数を持たないラウンド限定のフラグなのでturns:nullで「バッジは出すが丸数字は出さない」扱いにする)
   if (e.defending) {
-    badges.push({ label: 'ぼうぎょ中', description: 'このターンの受けるダメージを軽減', turns: null, colorVar: '--blue', icon: '🛡️' });
+    badges.push({ label: 'ぼうぎょ中', description: 'このターンの受けるダメージを軽減', turns: null, kind: 'buff', icon: '🛡️' });
   }
   // 2026/12/02 追加(F): 足止め/ねむけ(bound)は次の行動ができないのにバッジにすら出ていなかったので出す。
   // (ターン数を持たないフラグなのでturns:nullで「バッジは出すが丸数字は出さない」扱いにする)
   if (e.bound) {
-    badges.push({ label: 'うごけない', description: '次の行動ができない', turns: null, colorVar: '--dark', icon: '💤' });
+    badges.push({ label: 'うごけない', description: '次の行動ができない', turns: null, kind: 'debuff', icon: '💤' });
   }
   if ((e.dotTurns || 0) > 0) {
     const dotLabel = e.dotLabel || 'どく';
-    badges.push({ label: dotLabel, description: '毎ターン継続ダメージ', turns: e.dotTurns, colorVar: e.dotColorVar || '--defend', icon: dotLabel === 'やけど' ? '🔥' : '☠️' });
+    badges.push({ label: dotLabel, description: '毎ターン継続ダメージ', turns: e.dotTurns, kind: 'debuff', icon: dotLabel === 'やけど' ? '🔥' : '☠️' });
   }
   if ((e.atkDebuffTurns || 0) > 0) {
-    badges.push({ label: 'こうげきりょく↓', description: 'こうげきりょくダウン', turns: e.atkDebuffTurns, colorVar: '--red', icon: '🔻' });
+    badges.push({ label: 'こうげきりょく↓', description: 'こうげきりょくダウン', turns: e.atkDebuffTurns, kind: 'debuff', dir: 'down', icon: '🔻' });
   }
   if ((e.atkBuffTurns || 0) > 0) {
-    badges.push({ label: 'こうげきりょく↑', description: 'こうげきりょくアップ', turns: e.atkBuffTurns, colorVar: '--gold', icon: '🔺' });
+    badges.push({ label: 'こうげきりょく↑', description: 'こうげきりょくアップ', turns: e.atkBuffTurns, kind: 'buff', dir: 'up', icon: '🔺' });
   }
   if ((e.defBuffTurns || 0) > 0) {
     // defBuffMult は「受けるダメージへの倍率」なので、1未満=守りが固くなるバフ、1超=弱くなるデバフ
     const isDown = (e.defBuffMult ?? 1) > 1;
-    badges.push({ label: isDown ? 'ぼうぎょりょく↓' : 'ぼうぎょりょく↑', description: isDown ? '受けるダメージが増加' : '受けるダメージが減少', turns: e.defBuffTurns, colorVar: isDown ? '--red' : '--blue', icon: '🛡️' });
+    badges.push({ label: isDown ? 'ぼうぎょりょく↓' : 'ぼうぎょりょく↑', description: isDown ? '受けるダメージが増加' : '受けるダメージが減少', turns: e.defBuffTurns, kind: isDown ? 'debuff' : 'buff', dir: isDown ? 'down' : 'up', icon: '🛡️' });
   }
   if ((e.spdBuffTurns || 0) > 0) {
     const isDown = (e.spdBuffMult ?? 1) < 1;
-    badges.push({ label: isDown ? 'SPD↓' : 'SPD↑', description: isDown ? '行動する速さがダウン' : '行動する速さがアップ', turns: e.spdBuffTurns, colorVar: isDown ? '--red' : '--purple', icon: isDown ? '💨' : '⚡' });
+    badges.push({ label: isDown ? 'SPD↓' : 'SPD↑', description: isDown ? '行動する速さがダウン' : '行動する速さがアップ', turns: e.spdBuffTurns, kind: isDown ? 'debuff' : 'buff', dir: isDown ? 'down' : 'up', icon: isDown ? '💨' : '⚡' });
   }
   if ((e.critBuffTurns || 0) > 0) {
-    badges.push({ label: '会心↑', description: '会心が出やすくなる', turns: e.critBuffTurns, colorVar: '--gold', icon: '✨' });
+    badges.push({ label: '会心↑', description: '会心が出やすくなる', turns: e.critBuffTurns, kind: 'buff', dir: 'up', icon: '✨' });
   }
   // 2026/09/13 追加: 挑発(ヘイト獲得)中の盾役を表示
   if ((e.tauntTurns || 0) > 0) {
-    badges.push({ label: '挑発中', description: 'てきから狙われやすい', turns: e.tauntTurns, colorVar: '--blue', icon: '😡' });
+    badges.push({ label: '挑発中', description: 'てきから狙われやすい', turns: e.tauntTurns, kind: 'buff', icon: '😡' });
   }
   // 2026/12/11 追加(キャラ強さ調整): 反撃の構え・かばう・ため攻撃のバッジ。
   if ((e.counterStanceTurns || 0) > 0) {
-    badges.push({ label: '反撃の構え', description: 'こうげきを受けると 反撃する', turns: e.counterStanceTurns, colorVar: '--gold', icon: '↩️' });
+    badges.push({ label: '反撃の構え', description: 'こうげきを受けると 反撃する', turns: e.counterStanceTurns, kind: 'buff', icon: '↩️' });
   }
   if ((e.coverTurns || 0) > 0) {
-    badges.push({ label: 'かばう', description: 'みかた全員への こうげきを 代わりに受ける', turns: e.coverTurns, colorVar: '--blue', icon: '🛡️' });
+    badges.push({ label: 'かばう', description: 'みかた全員への こうげきを 代わりに受ける', turns: e.coverTurns, kind: 'buff', icon: '🛡️' });
   }
   if (e.chargingSkill) {
-    badges.push({ label: 'ため中', description: '次のターンに 大技を はなつ', turns: null, colorVar: '--gold', icon: '💥' });
+    badges.push({ label: 'ため中', description: '次のターンに 大技を はなつ', turns: null, kind: 'buff', icon: '💥' });
   }
   // 2026/12/03 追加(da): こんらん・おこり・にらみのバッジ。にらみは敵専用でターン数は持たない。
   if ((e.confuseTurns || 0) > 0) {
-    badges.push({ label: 'こんらん', description: '自分のターンに 味方や自分を 攻撃してしまうことがある', turns: e.confuseTurns, colorVar: '--purple', icon: '🌀' });
+    badges.push({ label: 'こんらん', description: '自分のターンに 味方や自分を 攻撃してしまうことがある', turns: e.confuseTurns, kind: 'debuff', icon: '🌀' });
   }
   if ((e.angerTurns || 0) > 0) {
-    badges.push({ label: 'おこり', description: '指示できないけど こうげきりょくが上がる', turns: e.angerTurns, colorVar: '--red', icon: '💢' });
+    badges.push({ label: 'おこり', description: '指示できないけど こうげきりょくが上がる', turns: e.angerTurns, kind: 'debuff', icon: '💢' });
   }
   if ((e.glareTurns || 0) > 0) {
-    badges.push({ label: 'にらまれ', description: 'にらまれて 次の行動ができない', turns: null, colorVar: '--dark', icon: '👁️' });
+    badges.push({ label: 'にらまれ', description: 'にらまれて 次の行動ができない', turns: null, kind: 'debuff', icon: '👁️' });
   }
   // 2026/12/04 修正(全面点検): 気絶(stunTurns)は実体があるのにバッジにも頭上アイコンにも
   // 出ておらず、敵が行動できない理由がログでしか分からなかった。
   if ((e.stunTurns || 0) > 0) {
-    badges.push({ label: 'きぜつ', description: 'きぜつして 次の行動ができない', turns: e.stunTurns, colorVar: '--dark', icon: '💫' });
+    badges.push({ label: 'きぜつ', description: 'きぜつして 次の行動ができない', turns: e.stunTurns, kind: 'debuff', icon: '💫' });
   }
 
   if (!badges.length) return '';
   return `<div class="status-badges${compact ? ' compact' : ''}">` +
     badges.map(b =>
-      `<span class="status-badge" tabindex="0" style="--badge-color:var(${b.colorVar});" title="${escapeHtml(b.description)}${b.turns != null ? `・のこり${b.turns}ターン` : ''}" aria-label="${escapeHtml(b.description)}${b.turns != null ? `・のこり${b.turns}ターン` : ''}" data-status-detail="${escapeHtml(b.description)}${b.turns != null ? `・のこり${b.turns}ターン` : ''}">` +
+      `<span class="status-badge status-badge-${b.kind}" data-kind="${b.kind}" tabindex="0" style="--badge-color:var(${b.kind === 'buff' ? '--blue' : '--red'});" title="${escapeHtml(b.description)}${b.turns != null ? `・のこり${b.turns}ターン` : ''}" aria-label="${escapeHtml(b.description)}${b.turns != null ? `・のこり${b.turns}ターン` : ''}" data-status-detail="${escapeHtml(b.description)}${b.turns != null ? `・のこり${b.turns}ターン` : ''}">` +
         // 2026/12/09 修正(実機動画の指摘対応): 残りターン数の数字だけだと「攻撃力↑1」が
         // 効果量(+1)に見えて迷うため、「あと1」と残りターン数だと分かる書き方にする
-        `<span class="status-badge-icon" aria-hidden="true">${b.icon}</span>${escapeHtml(shortLabels ? (STATUS_BADGE_SHORT_LABELS[b.label] || b.label) : b.label)}${(!compact && b.turns != null) ? `<span class="status-badge-turns">あと${b.turns}</span>` : ''}` +
+        // 2026/12/11 追加: 能力の上がり/下がりは ▲/▼ の形でも分かるようにする(色に頼らない区別)
+        `<span class="status-badge-icon" aria-hidden="true">${b.icon}</span>${b.dir ? `<span class="status-badge-dir" aria-hidden="true">${b.dir === 'up' ? '▲' : '▼'}</span>` : ''}${escapeHtml(shortLabels ? (STATUS_BADGE_SHORT_LABELS[b.label] || b.label) : b.label)}${(!compact && b.turns != null) ? `<span class="status-badge-turns">あと${b.turns}</span>` : ''}` +
       `</span>`
     ).join('') +
     `</div>`;
@@ -1359,7 +1366,10 @@ function updateAllyHpList(): void {
     // 2026/12/04 修正(バグ): 状態バッジは本文列(.ally-card-body)の中ではなく、カード全幅の
     // 下段行として出す。本文列は横向き時で約46pxしかなく、バッジ(約93px)が収まらず
     // overflow:hidden で右と下が切れていた。置き場所はテンプレート側(カード直下)で指定。
-    const shortBadgeLabels = compact || (typeof window !== 'undefined' && window.innerWidth > window.innerHeight && window.innerHeight <= 520);
+    // 2026/12/11 変更(バフ・デバフの見分け): 味方カードはPCでも幅が狭く、フルラベルだと
+    // 「あと○」の数字がカード端で切れていた。味方カードは常に短いラベル(攻↑・防↓・速↑等)にし、
+    // 能力名は title/aria-label の説明で確認できる形にする(▲/▼で向きも分かる)。
+    const shortBadgeLabels = true;
     const statusBadges = getStatusBadgesHtml(f, false, shortBadgeLabels);
     // 2026/09/13 追加: 「ボスのカードの見た目だけ豪華にしたい(味方の時も)」との要望で、
     // 仲間になったボス(typeRef.bodySlamを持つ種族)のカードにも金縁+光彩フレームを付ける

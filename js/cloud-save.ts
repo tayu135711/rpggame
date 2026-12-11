@@ -333,7 +333,7 @@ function cloudScheduleSync(delayMs: number): void {
   }, delayMs);
 }
 
-async function cloudSyncNow(force = false, fromForceOverwrite = false): Promise<void> {
+async function cloudSyncNow(force = false, fromForceOverwrite = false, alignRetried = false): Promise<void> {
   if (cloudCommStopped) return;
   // 上書き処理中は他の同期を止める(上書き側のPUTだけを通す)
   if (cloudForceOverwriteInFlight && !fromForceOverwrite) return;
@@ -369,6 +369,9 @@ async function cloudSyncNow(force = false, fromForceOverwrite = false): Promise<
   }
   cloudSyncInFlight = true;
   cloudSetStatus('syncing');
+  // 実質差が無い競合で revision を合わせ直した場合は、その場で1回だけ送り直す
+  // (予約だけだと上書き処理の成否判定が古い状態を見てしまうため)
+  let retryAfterAlign = false;
   const idempotencyKey = cloudUuid();
   try {
     const result = await cloudApi('PUT', '/api/v1/saves/me', {
@@ -420,6 +423,7 @@ async function cloudSyncNow(force = false, fromForceOverwrite = false): Promise<
             cloudState.lastRevision = Number(current.body.revision) || cloudState.lastRevision;
             cloudState.dirty = true;
             cloudSaveState(cloudState);
+            if (!alignRetried) { retryAfterAlign = true; return; }
             cloudScheduleSync(300);
             return;
           }
@@ -482,6 +486,7 @@ async function cloudSyncNow(force = false, fromForceOverwrite = false): Promise<
   } finally {
     cloudSyncInFlight = false;
   }
+  if (retryAfterAlign) await cloudSyncNow(force, fromForceOverwrite, true);
 }
 
 /** クラウドのセーブをローカルへ取り込む。 */
@@ -1313,6 +1318,10 @@ async function cloudForceOverwrite(): Promise<void> {
   } finally {
     cloudForceOverwriteInFlight = false;
   }
+  // 上書きが競合で終わった場合(上書きPUTが409)は、選択画面へ戻して
+  // 選び直せるようにする。戻さないと再読み込みまで競合を解決できない
+  // (2026/12/11 夜間点検で検出)。
+  if (cloudConflictPending) void cloudShowConflictDialog();
 }
 
 function cloudShowTransferredDialog(): void {
@@ -2168,6 +2177,9 @@ function cloudWireSettingsButtons(): void {
     if (cloudState.redeemAdoptPending) { void cloudRetryRedeemAdopt(); return; }
     // 取り込みガード中は、「今すぐ保存」で一致の検証を進める
     if (cloudState.serverAdoptPending) { void cloudVerifyServerAdopt(); return; }
+    // 競合状態では、同期ではなく選択・案内画面へ戻す
+    // (同期は競合中は止まるため、押しても何も起きない形をなくす)
+    if (cloudConflictPending) { void cloudShowConflictDialog(); return; }
     void cloudSyncNow(true);
   });
   const issueBtn = document.getElementById('btn-cloud-issue-code');

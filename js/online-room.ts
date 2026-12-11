@@ -1496,6 +1496,10 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<b
         critical: event.critical,
         sourceMesh: attackerModel,
       });
+      // 2026/12/11 追加(とどめのダメージ数字): HPの反映はこの直後のため、
+      // 反映前のHPから「この一撃で倒れるか」を判定して保持表示にする
+      const pvpTargetHpBefore = pvpView ? pvpView[targetSide].fighters[event.targetIdx!]?.hp : undefined;
+      const pvpKillingBlow = pvpTargetHpBefore !== undefined && pvpTargetHpBefore - (event.damage || 0) <= 0;
       window.showDamagePopup(
         event.damage || 0,
         Number(event.damage) >= 20,
@@ -1503,6 +1507,10 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<b
         pvpIsLocalSide(targetSide) ? 'ally' : 'enemy',
         Boolean(event.critical),
         targetModel,
+        false,
+        '',
+        '',
+        pvpKillingBlow,
       );
       if (event.actionType === 'skill') window.triggerSkillCameraBeat?.(event.critical ? 0.26 : 0.16);
 

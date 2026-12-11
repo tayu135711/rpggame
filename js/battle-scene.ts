@@ -2736,6 +2736,13 @@ const damagePopupContainer = document.getElementById('damage-popup-container');
 // 会心演出の最終発火時刻(全体攻撃の同時会心で音と演出が重ならないよう間引く)
 let lastCritEffectAt = 0;
 
+// 2026/12/11 追加(とどめのダメージ数字): 通常の数字は1.2秒で消えるが、とどめ
+// (ダメージ適用後にHP≤0)の数字は撃破演出の間も読めるよう長く保持する。
+// 連携攻撃のように撃破処理が演出終了後(7秒後)になる経路では、とどめの数字が
+// 倒れる瞬間の1〜3秒前に消えてしまい「HPが0になっても表記が出ない」ように見えた。
+const DAMAGE_POPUP_HOLD_MS = 1200;
+const KILLING_BLOW_POPUP_HOLD_MS = 2400;
+
 function showDamagePopup(
   dmg: number | string,
   big: boolean = false,
@@ -2746,11 +2753,17 @@ function showDamagePopup(
   areaTarget: boolean = false,
   extraClass: string = '',
   label: string = '',
+  killingBlow: boolean = false,
 ): void {
   if (!damagePopupContainer) return;
+  // とどめの数字は1つだけにする(連携攻撃の撃破直前の再表示で二重に出さない)
+  if (killingBlow) {
+    damagePopupContainer.querySelectorAll('.damage-popup.killing-blow').forEach((old) => old.remove());
+  }
   const el = document.createElement('div');
   el.className = 'damage-popup' + (big ? ' big' : '') + (heal ? ' heal' : '')
-    + (crit ? ' crit' : '') + (areaTarget ? ' area-target' : '') + (extraClass ? ' ' + extraClass : '');
+    + (crit ? ' crit' : '') + (areaTarget ? ' area-target' : '') + (extraClass ? ' ' + extraClass : '')
+    + (killingBlow ? ' killing-blow' : '');
   let x = side === 'enemy' ? 35 + Math.random() * 30 : 60 + Math.random() * 30;
   let y = side === 'enemy' ? 20 + Math.random() * 20 : 45 + Math.random() * 20;
   if (anchor && battleCanvas) {
@@ -2780,7 +2793,7 @@ function showDamagePopup(
     el.textContent = heal ? '+' + dmg : String(dmg);
   }
   damagePopupContainer.appendChild(el);
-  setTimeout(() => el.remove(), 1200);
+  setTimeout(() => el.remove(), killingBlow ? KILLING_BLOW_POPUP_HOLD_MS : DAMAGE_POPUP_HOLD_MS);
 
   // 2026/09 追加: 会心の一撃なら、赤文字ポップアップに加えてフラッシュ・カメラズーム・
   // カットインスタンプをまとめて発火する(演出本体はbattle-camera.jsのtriggerCriticalHitEffect)。
@@ -2994,6 +3007,8 @@ window.limbPolicyFor = limbPolicyFor;
 window.ensureModelArmNodes = ensureModelArmNodes;
 window.updateLockOnReticle = updateLockOnReticle;
 window.showDamagePopup = showDamagePopup;
+window.DAMAGE_POPUP_HOLD_MS = DAMAGE_POPUP_HOLD_MS;
+window.KILLING_BLOW_POPUP_HOLD_MS = KILLING_BLOW_POPUP_HOLD_MS;
 window.showAreaDamageSummary = showAreaDamageSummary;
 window.spawnVictoryParticles = spawnVictoryParticles;
 window.triggerShockwave = triggerShockwave;

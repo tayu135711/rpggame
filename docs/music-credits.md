@@ -45,7 +45,8 @@
 | desert.bin | Quality | 彼方サーバー | 創作堂さくら紅葉 | stage15、desert、desertLine |
 | mysterious_forest.bin | ゼロからの始まり | 彼方サーバー | 創作堂さくら紅葉 | boss12、stage16、mysteriousForest |
 | sail_area1.bin | Emerald Hill | PeriTune | PeriTune | sailArea1、sailArea2（ひだまり海・うみかぜ海） |
-| sail_area3.bin | Frosylva | PeriTune | PeriTune | sailArea3、sailArea4（あらなみ海・しんかい封印海域） |
+| sail_area3.bin | Frosylva | PeriTune | PeriTune | sailArea3（あらなみ海） |
+| sail_area4.bin | Depthborn | PeriTune | PeriTune | sailArea4（しんかい封印海域） |
 | final_battle.bin | Epic Battle | PeriTune | PeriTune | finalBattle（のこりび菌王） |
 | stage105.bin | Splash | PeriTune | PeriTune | stage105（イベント105「魚のうらみ」探索中） |
 | boss105.bin | Raid_FolkMetal | PeriTune | PeriTune | boss105（イベント105「魚のうらみ」ボス戦） |

@@ -364,6 +364,7 @@ function pvpWholeHp(hp: number, maxHp: number): number {
 
 /** 通常戦闘の技定義から、対戦での対象の決まり方を導出する (通常戦闘の対象ラベルと同じ考え方) */
 function pvpSkillTargetMode(skill: SkillDef): PvpTargetMode {
+  if (skill.nutritionGain) return 'self'; // 発酵のめぐみは対戦では使えない(対象なしで運ぶ)
   switch (skill.role) {
     case 'attack': return 'enemy'; // 全体攻撃も対戦では単体が仕様
     case 'debuff': return skill.target === 'all' ? 'enemyAll' : 'enemy';
@@ -448,6 +449,24 @@ function pvpBuildLocalTeam(): PvpTeam {
         poisonTurns: num(candidate.poisonTurns),
         poisonPct: num(candidate.poisonPct),
         cleanseSelf: candidate.cleanseSelf ? true : undefined,
+        // 2026/12/11 追加(キャラ強さ調整): 新とくぎ・付随効果
+        bindTurns: num(candidate.bindTurns),
+        defDebuffMult: num(candidate.defDebuffMult),
+        spdDebuffMult: num(candidate.spdDebuffMult),
+        burnChance: num(candidate.burnChance),
+        burnTurns: num(candidate.burnTurns),
+        burnPct: num(candidate.burnPct),
+        lifestealPct: num(candidate.lifestealPct),
+        cleanse: (candidate.cleanse === 'target' || candidate.cleanse === 'all') ? candidate.cleanse : undefined,
+        mpRestore: num(candidate.mpRestore),
+        counterTurns: num(candidate.counterTurns),
+        counterMult: num(candidate.counterMult),
+        coverTurns: num(candidate.coverTurns),
+        coverMult: num(candidate.coverMult),
+        chargeMult: num(candidate.chargeMult),
+        mimic: candidate.mimic ? true : undefined,
+        desperate: candidate.desperate ? true : undefined,
+        nutritionGain: num(candidate.nutritionGain),
         motion: typeof candidate.motion === 'string' ? candidate.motion : undefined,
         explosion: candidate.explosion ? true : undefined,
       });
@@ -600,7 +619,7 @@ function pvpReadRemoteTeam(value: unknown): PvpTeam {
         attack: ['enemy'],
         debuff: ['enemy', 'enemyAll'],
         heal: ['ally', 'allyAll'],
-        buff: ['ally', 'allyAll'],
+        buff: ['ally', 'allyAll', 'self'],
         revive: ['fainted', 'faintedAll'],
         taunt: ['self'],
       };
@@ -640,6 +659,23 @@ function pvpReadRemoteTeam(value: unknown): PvpTeam {
         poisonTurns: optTurns(rawSkill.poisonTurns),
         poisonPct: optNum(rawSkill.poisonPct, 0, PVP_CAP_SKILL_POISON_PCT),
         cleanseSelf: optFlag(rawSkill.cleanseSelf),
+        bindTurns: optTurns(rawSkill.bindTurns),
+        defDebuffMult: optNum(rawSkill.defDebuffMult, 0.1, 5),
+        spdDebuffMult: optNum(rawSkill.spdDebuffMult, 0.1, 5),
+        burnChance: optNum(rawSkill.burnChance, 0, 1),
+        burnTurns: optTurns(rawSkill.burnTurns),
+        burnPct: optNum(rawSkill.burnPct, 0, PVP_CAP_SKILL_POISON_PCT),
+        lifestealPct: optNum(rawSkill.lifestealPct, 0, 1),
+        cleanse: (rawSkill.cleanse === 'target' || rawSkill.cleanse === 'all') ? rawSkill.cleanse : undefined,
+        mpRestore: optNum(rawSkill.mpRestore, 0, PVP_CAP_SKILL_MP_COST),
+        counterTurns: optTurns(rawSkill.counterTurns),
+        counterMult: optNum(rawSkill.counterMult, 0, 5),
+        coverTurns: optTurns(rawSkill.coverTurns),
+        coverMult: optNum(rawSkill.coverMult, 0, 1),
+        chargeMult: optNum(rawSkill.chargeMult, 0, PVP_CAP_SKILL_DMG_MULT),
+        mimic: optFlag(rawSkill.mimic),
+        desperate: optFlag(rawSkill.desperate),
+        nutritionGain: optNum(rawSkill.nutritionGain, 0, 3),
         motion: (typeof rawSkill.motion === 'string'
           && ['spin', 'heal', 'buff', 'jump', 'slash', 'debuff', 'smash', 'revive', 'guard'].includes(rawSkill.motion))
           ? rawSkill.motion : undefined,
@@ -714,7 +750,13 @@ function pvpIsLocalSide(side: PvpSide): boolean {
 }
 
 function pvpCloneState(state: PvpBattleState): PvpBattleState {
-  return { parent: pvpCloneTeam(state.parent), child: pvpCloneTeam(state.child), round: state.round };
+  return {
+    parent: pvpCloneTeam(state.parent), child: pvpCloneTeam(state.child), round: state.round,
+    lastSkillBySide: state.lastSkillBySide ? {
+      parent: state.lastSkillBySide.parent ? { skill: { ...state.lastSkillBySide.parent.skill }, fighterIdx: state.lastSkillBySide.parent.fighterIdx } : undefined,
+      child: state.lastSkillBySide.child ? { skill: { ...state.lastSkillBySide.child.skill }, fighterIdx: state.lastSkillBySide.child.fighterIdx } : undefined,
+    } : undefined,
+  };
 }
 
 function pvpStartBattle(): void {
@@ -942,7 +984,7 @@ function pvpStatusBadges(fighter: PvpFighter): string[] {
   const badges: string[] = [];
   if ((fighter.atkBuffTurns || 0) > 0) badges.push(`攻↑${fighter.atkBuffTurns}`);
   if ((fighter.defBuffTurns || 0) > 0) badges.push(`守↑${fighter.defBuffTurns}`);
-  if ((fighter.spdBuffTurns || 0) > 0) badges.push(`速↑${fighter.spdBuffTurns}`);
+  if ((fighter.spdBuffTurns || 0) > 0 && (fighter.spdBuffMult ?? 1) >= 1) badges.push(`速↑${fighter.spdBuffTurns}`);
   if ((fighter.critBuffTurns || 0) > 0) badges.push(`会心↑${fighter.critBuffTurns}`);
   if ((fighter.atkDebuffTurns || 0) > 0) badges.push(`攻↓${fighter.atkDebuffTurns}`);
   if ((fighter.tauntTurns || 0) > 0) badges.push(`挑発中${fighter.tauntTurns}`);
@@ -950,7 +992,13 @@ function pvpStatusBadges(fighter: PvpFighter): string[] {
   if ((fighter.confuseTurns || 0) > 0) badges.push(`こんらん${fighter.confuseTurns}`);
   if ((fighter.angerTurns || 0) > 0) badges.push(`おこり${fighter.angerTurns}`);
   if ((fighter.glareTurns || 0) > 0) badges.push(`にらみ${fighter.glareTurns}`);
-  if ((fighter.dotTurns || 0) > 0) badges.push(`どく${fighter.dotTurns}`);
+  if ((fighter.dotTurns || 0) > 0) badges.push(`${fighter.dotLabel || 'どく'}${fighter.dotTurns}`);
+  if ((fighter.defDebuffTurns || 0) > 0) badges.push(`守↓${fighter.defDebuffTurns}`);
+  if ((fighter.spdBuffTurns || 0) > 0 && (fighter.spdBuffMult ?? 1) < 1) badges.push(`速↓${fighter.spdBuffTurns}`);
+  if ((fighter.counterStanceTurns || 0) > 0) badges.push(`反撃の構え${fighter.counterStanceTurns}`);
+  if ((fighter.coverTurns || 0) > 0) badges.push(`かばう中${fighter.coverTurns}`);
+  if (fighter.chargingSkillId) badges.push('ため中');
+  if ((fighter.boundTurns || 0) > 1) badges.push(`足止め${fighter.boundTurns}`);
   return badges;
 }
 
@@ -1064,6 +1112,13 @@ function pvpAutoPickForced(): void {
       const target = pvpEnsureTarget();
       if (target === null) break;
       pvpCmdPicked.push({ fighterIdx: idx, type: 'attack', targetIdx: target });
+      continue;
+    }
+    // ため中はためた技の発動で自動確定する(対象はためた時点の控え)
+    if (fighter.chargingSkillId) {
+      const target = fighter.chargeTargetIdx ?? pvpEnsureTarget();
+      if (target === null || target === undefined) break;
+      pvpCmdPicked.push({ fighterIdx: idx, type: 'skill', targetIdx: target, skillId: fighter.chargingSkillId });
       continue;
     }
     break;
@@ -1197,9 +1252,19 @@ function pvpRenderSkillPanel(): void {
       })
       : '';
     const procTag = procLabel ? `<span class="skill-proc-tag">${escapeHtml(procLabel)}</span>` : '';
-    pvpSkillPanelDesc.innerHTML = `${escapeHtml(meta?.desc || '')}${escapeHtml(aoeNote)}${escapeHtml(turnNote)}<span class="skill-target-tag">【対象：${escapeHtml(pvpTargetModeLabel(skill.targetMode))}】</span>${procTag}`;
+    // 2026/12/11 追加(キャラ強さ調整): まねるは直前の味方とくぎ、発酵のめぐみは使えない表示
+    const mimicRec = skill.mimic ? pvpBattleState.lastSkillBySide?.[pvpOwnSide()] : undefined;
+    const mimicNote = skill.mimic
+      ? (mimicRec ? ` いま まねられる技：${mimicRec.skill.name}（MP${mimicRec.skill.mpCost}）` : ' まねる もとが ない')
+      : '';
+    const nutritionNote = skill.nutritionGain ? ' ※対戦では つかえないよ' : '';
+    pvpSkillPanelDesc.innerHTML = `${escapeHtml(meta?.desc || '')}${escapeHtml(mimicNote)}${escapeHtml(nutritionNote)}${escapeHtml(aoeNote)}${escapeHtml(turnNote)}<span class="skill-target-tag">【対象：${escapeHtml(pvpTargetModeLabel(skill.targetMode))}】</span>${procTag}`;
   }
-  if (pvpSkillPanelMp) pvpSkillPanelMp.textContent = `ひつようMP: ${skill.mpCost} （のこりMP: ${Math.floor(fighter.mp)}）`;
+  const pvpMimicRec = skill.mimic ? pvpBattleState.lastSkillBySide?.[pvpOwnSide()] : undefined;
+  const pvpEffectiveMpCost = skill.mimic ? (pvpMimicRec ? pvpMimicRec.skill.mpCost : 0) : skill.mpCost;
+  if (pvpSkillPanelMp) pvpSkillPanelMp.textContent = skill.mimic && !pvpMimicRec
+    ? `ひつようMP: - （のこりMP: ${Math.floor(fighter.mp)}）`
+    : `ひつようMP: ${pvpEffectiveMpCost} （のこりMP: ${Math.floor(fighter.mp)}）`;
   if (pvpSkillUseButton) {
     // 蘇生は復活できる味方がいないと使えない (通常戦闘の対象選択と同じ)。
     // 敵対象の技は狙える敵がいないと使えない。
@@ -1207,7 +1272,8 @@ function pvpRenderSkillPanel(): void {
     const noReviveTarget = (skill.targetMode === 'fainted' || skill.targetMode === 'faintedAll')
       && !ownFighters.some((entry) => entry.hp <= 0);
     const noEnemyTarget = skill.targetMode === 'enemy' && pvpEnsureTarget() === null;
-    pvpSkillUseButton.disabled = fighter.mp < skill.mpCost || noReviveTarget || noEnemyTarget;
+    const mimicBlocked = !!skill.mimic && (!pvpMimicRec || fighter.mp < pvpMimicRec.skill.mpCost);
+    pvpSkillUseButton.disabled = !!skill.nutritionGain || mimicBlocked || fighter.mp < pvpEffectiveMpCost || noReviveTarget || noEnemyTarget;
   }
   if (!pvpSkillPanelList) return;
   if (fighter.skills.length < 2) {
@@ -1634,6 +1700,13 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<b
         anger: `${fighter.name} は おこった！ こうげきりょくが 上がった！`,
         glare: `${fighter.name} は にらまれて うごけなくなった！`,
         poison: `${fighter.name} は 「どく」状態になった！`,
+        defDown: `${fighter.name} の ぼうぎょりょくが さがった！`,
+        spdDown: `${fighter.name} の すばやさが さがった！`,
+        burn: `${fighter.name} は 「やけど」状態になった！`,
+        counter: `${fighter.name} は 反撃の構えを とった！`,
+        cover: `${fighter.name} が みんなを かばう構えを とった！`,
+        charge: `${fighter.name} は 力を ためている！`,
+        mpRestore: `${fighter.name} の MPが かいふくした！`,
       };
       const text = buffText[event.stat || ''] || `${fighter.name} に 効果があった！`;
       pvpAppendLog(text);
@@ -1660,13 +1733,26 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<b
             viewTarget.tauntTurns = skill.tauntTurns || 0;
             if (skill.selfDefBuffMult) { viewTarget.defBuffMult = skill.selfDefBuffMult; viewTarget.defBuffTurns = Math.max(viewTarget.defBuffTurns || 0, skill.tauntTurns || 0); }
           }
-          if (event.stat === 'cleanse') { viewTarget.atkDebuffTurns = 0; viewTarget.atkDebuffMult = 1; viewTarget.bound = false; }
+          if (event.stat === 'cleanse') {
+            viewTarget.atkDebuffTurns = 0; viewTarget.atkDebuffMult = 1; viewTarget.bound = false; viewTarget.boundTurns = 0;
+            viewTarget.defDebuffTurns = 0; viewTarget.defDebuffMult = 1;
+            if ((viewTarget.spdBuffMult ?? 1) < 1) { viewTarget.spdBuffMult = 1; viewTarget.spdBuffTurns = 0; }
+            viewTarget.confuseTurns = 0; viewTarget.angerTurns = 0; viewTarget.glareTurns = 0;
+            viewTarget.dotTurns = 0; viewTarget.dotPctPerTurn = 0; viewTarget.dotLabel = undefined;
+          }
           if (event.stat === 'atkDown') { viewTarget.atkDebuffMult = skill.atkDebuffMult; viewTarget.atkDebuffTurns = skill.debuffTurns || 2; }
           if (event.stat === 'bind') viewTarget.bound = true;
           if (event.stat === 'confuse') viewTarget.confuseTurns = skill.confuseTurns || 2;
           if (event.stat === 'anger') viewTarget.angerTurns = skill.angerTurns || 2;
           if (event.stat === 'glare') viewTarget.glareTurns = skill.glareTurns || 1;
-          if (event.stat === 'poison') { viewTarget.dotTurns = skill.poisonTurns || 3; viewTarget.dotPctPerTurn = skill.poisonPct || 0.06; }
+          if (event.stat === 'poison') { viewTarget.dotTurns = skill.poisonTurns || 3; viewTarget.dotPctPerTurn = skill.poisonPct || 0.06; viewTarget.dotLabel = 'どく'; }
+          if (event.stat === 'defDown') { viewTarget.defDebuffMult = skill.defDebuffMult; viewTarget.defDebuffTurns = skill.debuffTurns || 2; }
+          if (event.stat === 'spdDown') { viewTarget.spdBuffMult = skill.spdDebuffMult; viewTarget.spdBuffTurns = skill.debuffTurns || 2; }
+          if (event.stat === 'burn') { viewTarget.dotTurns = skill.burnTurns || 3; viewTarget.dotPctPerTurn = skill.burnPct || 0.06; viewTarget.dotLabel = 'やけど'; }
+          if (event.stat === 'counter') { viewTarget.counterStanceTurns = skill.counterTurns || 3; viewTarget.counterMult = skill.counterMult ?? 0.7; }
+          if (event.stat === 'cover') { viewTarget.coverTurns = skill.coverTurns || 2; viewTarget.coverMult = skill.coverMult ?? 0.7; }
+          if (event.stat === 'charge') { viewTarget.chargingSkillId = skill.id; }
+          if (event.stat === 'mpRestore') { viewTarget.mp = Math.min(viewTarget.maxMp, viewTarget.mp + (event.amount || 0)); }
         }
         pvpRefreshHud();
       }
@@ -1703,8 +1789,8 @@ async function pvpAnimateRound(result: PvpRoundResult, epoch: number): Promise<b
     }
 
     if (event.type === 'poison') {
-      pvpAppendLog(`${fighter.name} は 「どく」で ${event.damage} のダメージを うけた！`);
-      pvpActionStatus(`${fighter.name} は 「どく」で ダメージ！`, 'result');
+      pvpAppendLog(`${fighter.name} は 「${event.dotLabel || 'どく'}」で ${event.damage} のダメージを うけた！`);
+      pvpActionStatus(`${fighter.name} は 「${event.dotLabel || 'どく'}」で ダメージ！`, 'result');
       const model = pvpModelForSide(event.side, event.fighterIdx);
       window.showDamagePopup(
         event.damage || 0, false, false,

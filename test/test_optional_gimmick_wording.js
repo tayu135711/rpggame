@@ -48,6 +48,8 @@ check('パン壁は近道の辺だけに置かれる (本線の形を変えな�
   /stage8FindShortcutEdges\(grid, cols, rows, stairCell, fermentKeys, 5, 2\)/.test(stage8Src));
 check('満腹表示で「近道」「食べなくても進める」が分かる',
   stage8Src.includes('この壁は近道だよ。食べなくても回り道で先へ進める'));
+check('パン壁の上限表示は栄養の満ちと混同しない文言',
+  stage8Src.includes('もう食べられない……この壁は近道だよ') && !stage8Src.includes('おなか いっぱい'));
 check('満腹表示で「入り直すと また食べられる」が分かる',
   stage8Src.includes('入り直すと また食べられる'));
 check('旧い満腹表示(進めないと読める文言)が残っていない',
@@ -67,8 +69,37 @@ check('魔女戦は壁を食べたときだけ始まる (進行条件になっ�
   witchCallers === 2 && fnBody(genSrc, 'eatCandyHouseWall').includes('startCandyWitchBattle(house)'));
 check('お菓子の家の確認文で「食べなくても進める」が分かる',
   genSrc.includes('食べなくても先へ進めるよ'));
-check('お菓子の家を食べる処理は胃袋上限で止まらない (栄養は加算のみ)',
-  !/full|いっぱい/.test(fnBody(genSrc, 'eatCandyHouseWall')));
+// 2026/12/11 決定: 食べられない理由は栄養が満ちている状態。栄養総攻撃で消費すれば
+// 島へ戻らなくてもまた食べられ、入り直しでも回復する。
+const stomachSrc = read('js/stomach.ts');
+const isNutrientBufferFull = loadActualFunction('js/stomach.ts', 'isNutrientBufferFull', { NUTRIENT_BUFFER_MAX: 3 }).invoke;
+check('栄養バッファが3つで満ちと判定される',
+  isNutrientBufferFull(['protein', 'carb', 'fat']) === true
+  && isNutrientBufferFull(['protein', 'carb']) === false
+  && isNutrientBufferFull([]) === false);
+{
+  // 入手ペースの確認: 満ちで止まり、1つ消費すれば1回食べられ、家の上限は入場3回まで。
+  // バッファ上限3は不変なので、1入場あたりの保持は最大3のまま崩れない。
+  const buffer = ['protein', 'carb', 'fat'];
+  let bites = 0;
+  const tryEat = () => {
+    if (isNutrientBufferFull(buffer) || bites >= 3) return false;
+    bites++; buffer.push('vitamin'); return true;
+  };
+  check('栄養満ちでは家の壁を食べられない', tryEat() === false && bites === 0);
+  buffer.splice(0, 1); // 栄養総攻撃で1つ消費した状態
+  check('栄養総攻撃で消費した後は食べられる', tryEat() === true && bites === 1);
+  check('消費→食べるを繰り返しても家の上限は入場3回まで',
+    (() => { buffer.splice(0, 1); const a = tryEat(); buffer.splice(0, 1); const b = tryEat(); buffer.splice(0, 1); const c = tryEat(); return a && b && c === false && bites === 3; })());
+  check('入り直すと家の食べ回数が回復する (新規スポーンで bites=0)',
+    /bites: 0, done: false/.test(genSrc));
+}
+check('お菓子の家の食べ処理に栄養満ちガードがある',
+  fnBody(genSrc, 'eatCandyHouseWall').includes('isNutrientBufferFull'));
+check('栄養満ちの表示で回復方法と任意であることが分かる',
+  genSrc.includes('栄養がいっぱい……栄養総攻撃で消費すると また食べられる（食べなくても先へ進めるよ）'));
+check('栄養の上限は3のまま (入手ペース不変)',
+  stomachSrc.includes('const NUTRIENT_BUFFER_MAX = 3;'));
 
 console.log('--- 栄養の扉: 隠し入口で任意であること ---');
 check('栄養の扉のヒントで「開けなくても進める」が分かる',

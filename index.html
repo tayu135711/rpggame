@@ -632,11 +632,11 @@
       <details style="margin-top:10px;">
         <summary style="font-size:12px;color:#aaa;cursor:pointer;">セーブの引き継ぎについて（保存するもの・引き継ぎコード・削除）</summary>
         <div style="font-size:12px;color:#888;line-height:1.7;margin-top:6px;">
-          <p style="margin:0 0 6px;">セーブを自動でサーバーにも保存します。端末を変えても、引き継ぎコードで続きから遊べます。</p>
+          <p style="margin:0 0 6px;">セーブを自動で保存します。端末を変えても、引き継ぎコードで続きから遊べます。</p>
           <p style="margin:0 0 2px;color:#aaa;">保存するもの</p>
           <ul style="margin:0 0 6px;padding-left:18px;">
             <li>セーブデータ（ゲームの進行状況）</li>
-            <li>端末を識別するための情報（ランダムなIDのハッシュ値。元のIDはサーバーに保存しません）</li>
+            <li>端末を識別するための情報（ランダムなIDのハッシュ値。元のIDは保存しません）</li>
             <li>不正利用を防ぐための記録（操作の種類と、IPアドレスを変換した値。90日で自動的に消えます）</li>
           </ul>
           <p style="margin:0 0 6px;">メールアドレスや名前などの個人情報は集めません。表示名を設定した場合のみ、その表示名を保存します。</p>
@@ -644,19 +644,19 @@
           <ul style="margin:0 0 6px;padding-left:18px;">
             <li>端末を変えたときにセーブを取り戻すための合言葉です</li>
             <li>発行したときに1回だけ表示されます。あとから見ることはできません</li>
-            <li>コードと端末の両方を失うと、サーバーに保存したセーブは取り戻せません。大切に控えてください。ファイルに保存しておくと、そちらからも読み込めます。</li>
+            <li>コードと端末の両方を失うと、保存されたセーブは取り戻せません。大切に控えてください。ファイルに保存しておくと、そちらからも読み込めます。</li>
             <li>他の人に見せないでください。知っている人はセーブを引き継げてしまいます</li>
           </ul>
-          <p style="margin:0;">データの削除：この画面から、サーバー上のセーブデータをいつでも削除できます。削除すると元に戻せません。端末内のセーブは消えません。</p>
+          <p style="margin:0;">データの削除：この画面から、保存されたセーブデータをいつでも削除できます。削除すると元に戻せません。端末内のセーブは消えません。</p>
         </div>
       </details>
-      <button class="btn" id="btn-cloud-delete" type="button" style="margin-top:10px;background:#9b2c2c;">サーバーのデータを削除</button>
+      <button class="btn" id="btn-cloud-delete" type="button" style="margin-top:10px;background:#9b2c2c;">保存されたデータを削除</button>
     </section>
     <!-- 2026/12/09 変更: 表向きはサーバーへの自動保存だけにし、ファイルの書き出し/復元は
          折りたたみに残した(機能はそのまま。ボタンとinputのidは不変) -->
     <details class="settings-section" id="file-backup-details" aria-label="くわしい人向けのバックアップ">
       <summary class="settings-heading" style="cursor:pointer;padding:12px 0;">くわしい人向けのバックアップ</summary>
-      <p style="font-size:12px;color:#aaa;margin:0 0 10px;">普段は使わなくて大丈夫です。サーバーに保存できないときや、不具合を報告するときに、セーブデータをファイルに書き出して使います。</p>
+      <p style="font-size:12px;color:#aaa;margin:0 0 10px;">普段は使わなくて大丈夫です。自動保存できないときや、不具合を報告するときに、セーブデータをファイルに書き出して使います。</p>
       <div style="display:flex;gap:10px;flex-wrap:wrap;">
         <button class="btn" id="btn-export-save" type="button" style="flex:1;min-width:140px;background:#2b6cb0;">💾 ファイルに保存</button>
         <button class="btn" id="btn-import-save-trigger" type="button" style="flex:1;min-width:140px;background:#b7791f;">📂 ファイルから読み込む</button>

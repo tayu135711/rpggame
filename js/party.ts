@@ -1894,7 +1894,7 @@ function maybeEquipCounterAttack(target: Fighter | null | undefined, attacker: B
   equipEffectLog(target, eff.item.name, `反撃！ <b>${(typeof escapeHtml === 'function' && attacker.type) ? escapeHtml(attacker.type.name) : (attacker.type ? attacker.type.name : 'てき')}</b> に ${dmg} のダメージ！`);
   const mesh = (typeof window !== 'undefined' && typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(attacker) : (attacker as any).mesh;
   if (typeof window !== 'undefined' && typeof window.showDamagePopup === 'function') {
-    window.showDamagePopup(dmg, false, false, 'enemy', false, mesh);
+    window.showDamagePopup(dmg, false, false, 'enemy', false, mesh, false, '', '', attacker.hp <= 0);
   }
   if (typeof window !== 'undefined' && typeof window.updateHpBar === 'function') window.updateHpBar();
   if (attacker.hp <= 0 && typeof window !== 'undefined' && typeof (window as any).handleEnemyDefeated === 'function') {
@@ -1941,7 +1941,7 @@ function maybeUrchinThornCounterOnEnemyHit(enemy: BattleEnemy | null | undefined
   }
   const mesh = (typeof findModelFor === 'function') ? findModelFor(fighter) : null;
   if (typeof window !== 'undefined' && typeof window.showDamagePopup === 'function') {
-    window.showDamagePopup(dmg, false, false, 'ally', false, mesh);
+    window.showDamagePopup(dmg, false, false, 'ally', false, mesh, false, '', '', fighter.hp <= 0);
   }
   if (typeof window !== 'undefined' && typeof window.updateAllyHpList === 'function') window.updateAllyHpList();
   if (fighter.hp <= 0) {
@@ -1965,7 +1965,7 @@ function maybeUrchinThornCounterOnAllyHit(fighter: Fighter | null | undefined, e
   }
   const mesh = (typeof window !== 'undefined' && typeof window.enemyMeshFor === 'function') ? window.enemyMeshFor(enemy) : (enemy as any).mesh;
   if (typeof window !== 'undefined' && typeof window.showDamagePopup === 'function') {
-    window.showDamagePopup(dmg, false, false, 'enemy', false, mesh);
+    window.showDamagePopup(dmg, false, false, 'enemy', false, mesh, false, '', '', enemy.hp <= 0);
   }
   if (typeof window !== 'undefined' && typeof window.updateHpBar === 'function') window.updateHpBar();
   if (enemy.hp <= 0 && typeof window !== 'undefined' && typeof (window as any).handleEnemyDefeated === 'function') {
